@@ -4,6 +4,21 @@
 
 RunProof 是一个面向有状态工具调用的 **Agent Reliability & Release Engineering Platform**。它帮助工程师查清 Agent 动作产生了什么变化，通过独立证据核验业务状态，并把失败变成可复跑的测试。
 
+## 离线查看三种超时结果
+
+从检出目录用浏览器打开[单文件演示](demo/rpf-133/index.html)，也可以下载 HTML 后在本地打开。切换 A、B、C，查看退款超时后决策时能读到什么、由谁裁决，以及结束后查到了哪些收据。DeepSeek 历史回放记录了四次 Provider 请求。本地打开和切换页面均为零请求。
+
+在仓库根使用已安装且带 SQLite 的 CPython。先复核固定的公开投影，再选择尚不存在的路径，新跑一次确定性 Reference，并独立复核在相同界面导出的结果。
+
+```sh
+python -B -m demo.rpf133_offline verify
+python -B -m runtime.runproof_runtime.effectwitness.timeout_experiment run .local/rpf-128-129/reference-133 --engine reference
+python -B -m demo.rpf133_offline export-reference .local/rpf-128-129/reference-133 .local/rpf-133/reference.html
+python -B -m demo.rpf133_offline verify .local/rpf-133/reference.html --reference .local/rpf-128-129/reference-133
+```
+
+打开 `.local/rpf-133/reference.html` 查看新跑结果。两种模式都使用合成业务。公开回放复核覆盖固定投影。Reference 复核读取本次原始 SQLite 和事件记录。[实测与证据](spikes/rpf-133/RESULT.md)
+
 ## 运行本地 Reference Agent
 
 Windows 需要 PowerShell 7.2+、Node 22+、带 SQLite 的 CPython 3.11+。首次检出后运行一次 `npm ci`。将 `$py` 和 `$node` 分别设为已安装的 python.exe 和 node.exe 的绝对路径。日常在仓库根目录运行一条命令。

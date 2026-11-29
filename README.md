@@ -4,6 +4,21 @@
 
 RunProof is an **Agent Reliability & Release Engineering Platform** for stateful tool use. It helps engineers answer what changed after an Agent action, verify that change against independent evidence, and turn failures into reproducible tests.
 
+## Explore three timeout outcomes offline
+
+Open the [standalone demo](demo/rpf-133/index.html) in a browser from your checkout, or download the HTML and open it locally. Select A, B, and C to see what was readable when the refund timed out, who decided the next step, and which receipts appeared after close. The historical DeepSeek replay records four Provider requests. Opening the page and switching cases use zero requests.
+
+From the repository root, use an installed CPython with SQLite. Verify the pinned public projection, then use fresh paths to generate and independently recheck a deterministic Reference run in the same interface.
+
+```sh
+python -B -m demo.rpf133_offline verify
+python -B -m runtime.runproof_runtime.effectwitness.timeout_experiment run .local/rpf-128-129/reference-133 --engine reference
+python -B -m demo.rpf133_offline export-reference .local/rpf-128-129/reference-133 .local/rpf-133/reference.html
+python -B -m demo.rpf133_offline verify .local/rpf-133/reference.html --reference .local/rpf-128-129/reference-133
+```
+
+Open `.local/rpf-133/reference.html` for the new run. Both modes use synthetic business state. The public replay check covers the fixed projection. The Reference check reads this run's original SQLite and event records. [Acceptance and evidence](spikes/rpf-133/RESULT.md)
+
 ## Run the local Reference Agent
 
 On Windows, install PowerShell 7.2+, Node 22+ and CPython 3.11+ with SQLite. In a fresh checkout run `npm ci` once. Set `$py` and `$node` to the absolute paths of the installed python.exe and node.exe. From the repository root start the experiment with one command.

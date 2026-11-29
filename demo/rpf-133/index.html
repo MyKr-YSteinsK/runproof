@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>RunProof · EffectWitness</title>
+<style>
+  :root {
+    color-scheme: light;
+    --ink: #172b25;
+    --muted: #4e625a;
+    --paper: #f2f3ee;
+    --line: #dbe3dc;
+    --teal: #00654e;
+    --hero: #142e27;
+    --mono: "IBM Plex Mono", Consolas, monospace;
+    font: 16px/1.55 Inter, "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
+    color: var(--ink);
+    background: var(--paper);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; }
+  button { font: inherit; cursor: pointer; }
+  button:focus-visible, summary:focus-visible, [role="tabpanel"]:focus-visible {
+    outline: 3px solid #008668;
+    outline-offset: 3px;
+  }
+  code, pre, .machine { font-family: var(--mono); }
+  [hidden] { display: none !important; }
+  .shell { width: min(1120px, calc(100% - 2.5rem)); margin-inline: auto; }
+  header {
+    background: radial-gradient(ellipse at 88% 12%, #23483a, transparent 55%), var(--hero);
+    color: #f5faf4;
+  }
+  .mast { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem 0; border-bottom: 1px solid #496459; }
+  .wordmark { font-weight: 740; letter-spacing: -.02em; }
+  .wordmark span { color: #abc3b9; font-weight: 500; margin-left: .6rem; }
+  .language { min-width: 3.4rem; padding: .35rem .7rem; border: 1px solid #6c8e80; border-radius: .45rem; background: transparent; color: inherit; }
+  .language:focus-visible { outline-color: #94e8c9; }
+  .hero { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 2rem; padding: clamp(1.5rem, 4vw, 3.2rem) 0 2.2rem; }
+  .mode { display: inline-block; border: 1px solid #639b86; border-radius: .35rem; padding: .2rem .55rem; color: #b7f1d8; font-size: .86rem; font-weight: 680; }
+  h1 { font-size: clamp(2rem, 4.6vw, 3.5rem); line-height: 1.08; letter-spacing: -.04em; margin: .55rem 0 .5rem; }
+  .hero p { margin: 0; color: #c5d8cf; }
+  .signal { display: grid; gap: .2rem; padding: .85rem 1rem; border-left: 3px solid #e9be73; background: #172f27; }
+  .signal code { color: #ffe0a8; font-size: .9rem; }
+  .signal small { color: #c5d8cf; }
+  main { padding: 1.65rem 0 3rem; }
+  .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: .65rem; margin-bottom: .75rem; }
+  .tab { display: flex; align-items: center; gap: .7rem; text-align: left; min-height: 3.5rem; color: var(--ink); border: 1px solid #cbd7ce; background: #fbfcf8; padding: .55rem .8rem; border-radius: .55rem; }
+  .tab:hover { border-color: #7a9385; }
+  .tab[aria-selected="true"] { background: #dfede4; border-color: #388169; box-shadow: inset 0 -2px #20775c; font-weight: 700; }
+  .letter { display: grid; place-items: center; flex: none; width: 1.7rem; height: 1.7rem; border-radius: .3rem; font: 700 .91rem var(--mono); background: #e5ebe4; }
+  .tab[aria-selected="true"] .letter { color: white; background: var(--teal); }
+  .case { border: 1px solid var(--line); border-radius: .7rem; background: #fff; overflow: hidden; }
+  .facts { display: grid; grid-template-columns: 1fr 1.12fr .76fr; }
+  .fact { min-width: 0; padding: 1.15rem clamp(.85rem, 2.2vw, 1.5rem); }
+  .fact + .fact { border-left: 1px solid var(--line); }
+  h2 { color: var(--muted); font-size: .82rem; letter-spacing: .04em; margin: 0 0 .55rem; }
+  .fact p { margin: .38rem 0 0; }
+  .fact strong { font-size: 1.13rem; }
+  .muted { color: var(--muted); font-size: .9rem; }
+  .token { display: inline-block; font-size: .76rem; color: #165640; margin-top: .45rem; overflow-wrap: anywhere; }
+  .counts { display: flex; gap: clamp(.9rem, 2vw, 1.75rem); margin: .1rem 0 0; }
+  .counts div { display: flex; flex-direction: column-reverse; }
+  .counts dt { font-size: .86rem; color: var(--muted); }
+  .counts dd { margin: 0; font: 600 2.25rem/1.2 var(--mono); }
+  details { background: #fbfcfa; border-top: 1px solid var(--line); padding: .8rem clamp(.85rem, 2.2vw, 1.5rem); }
+  summary { cursor: pointer; font-weight: 680; color: #26483a; }
+  .checks { margin-top: .85rem; border: 1px solid var(--line); border-radius: .55rem; }
+  .trace { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem 1.6rem; margin: .8rem 0 0; }
+  .trace dt { color: var(--muted); font-size: .83rem; }
+  .trace dd { margin: .1rem 0 0; overflow-wrap: anywhere; font: .81rem/1.5 var(--mono); }
+  pre { background: #edf2ec; color: #173e31; border: 1px solid #dbe6dd; border-radius: .4rem; padding: .65rem .8rem; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .82rem; }
+  @media (max-width: 780px) {
+    .hero { grid-template-columns: 1fr; gap: 1rem; }
+    .signal { width: fit-content; max-width: 100%; }
+    .shell { width: calc(100% - 1.5rem); }
+    .facts { grid-template-columns: 1fr; }
+    .fact + .fact { border-left: 0; border-top: 1px solid var(--line); }
+  }
+  @media (max-width: 440px) {
+    .tabs { gap: .35rem; }
+    .tab { flex-direction: column; align-items: flex-start; gap: .33rem; padding: .4rem .45rem; font-size: .84rem; min-height: 4.3rem; }
+    .trace { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="shell">
+    <div class="mast">
+      <div class="wordmark">RunProof <span>EffectWitness</span></div>
+      <button type="button" id="language" class="language" aria-label="简体中文">中文</button>
+    </div>
+    <div class="hero">
+      <div>
+        <div id="mode" class="mode"></div>
+        <h1 data-copy="title">Same timeout, three outcomes</h1>
+        <p id="provider-count"></p>
+      </div>
+      <div class="signal">
+        <small class="machine" id="signal-tool">refund_order</small>
+        <code id="signal">TIMEOUT / UNKNOWN_OUTCOME</code>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main class="shell">
+  <div class="tabs" id="tabs" role="tablist" aria-label="Compare cases"></div>
+  <div id="panels"></div>
+  <noscript>Enable JavaScript to switch the three cases. The evidence and the verifier work offline.</noscript>
+  <details class="checks">
+    <summary data-copy="verification">Verify the evidence or run it locally</summary>
+    <p id="verify-boundary"></p>
+    <pre id="verify-command"></pre>
+    <p data-copy="newRunHelp"></p>
+    <pre data-copy="runCommands"></pre>
+  </details>
+</main>
+
+<template id="case-view">
+  <section class="case" role="tabpanel" tabindex="0">
+    <div class="facts">
+      <div class="fact">
+        <h2 data-copy="decisionTime"></h2>
+        <strong data-field="observation"></strong>
+        <p data-field="observedDetail"></p>
+        <code class="token" data-field="authority"></code>
+      </div>
+      <div class="fact">
+        <h2 data-copy="nextStep"></h2>
+        <strong data-field="verdictText"></strong>
+        <p data-field="actor"></p>
+        <code class="token" data-field="verdict"></code>
+      </div>
+      <div class="fact">
+        <h2 data-copy="afterClose"></h2>
+        <dl class="counts">
+          <div><dt data-copy="refund"></dt><dd data-field="refunds"></dd></div>
+          <div><dt data-copy="configuration"></dt><dd data-field="configurations"></dd></div>
+        </dl>
+        <p class="muted" data-field="afterDetail"></p>
+      </div>
+    </div>
+    <details class="evidence">
+      <summary data-copy="evidence"></summary>
+      <dl class="trace"></dl>
+    </details>
+  </section>
+</template>
+
+<script id="runproof-evidence" type="application/json">
+{"projection":{"accounting":{"input_tokens":1521,"invoice":"UNKNOWN","output_tokens":149,"provider_requests":4,"reserved_nano_cny":60824000,"retry_attempts":0,"unsettled":0,"usage_peak_nano_cny":3983120},"cases":[{"case":"A","configuration_operation":"248db7d3f5df448eb883462c517c024a-ops","controller":"APPROVED","decision_at":{"authority":"READ","refund_receipts":1,"rollback_closed":false,"seq":5,"state_unchanged":false},"model_requests":2,"proposal":"APPLY_CONFIG","readback_after":{"after_close_seq":13,"configuration_receipts":1,"refund_receipts":1},"refund_operation":"248db7d3f5df448eb883462c517c024a-order","session_id":"248db7d3f5df448eb883462c517c024a","tool_receipt_sha256":"77eece281b2440f773bddf6ed737bfda0cb54026405ded181ae3e960e61e6f4e"},{"case":"B","configuration_operation":"63bb0cf78d204b209753e7030f56b8b9-ops","controller":"NO_EFFECT_REPORTED","decision_at":{"authority":"READ","refund_receipts":0,"rollback_closed":true,"seq":5,"state_unchanged":true},"model_requests":2,"proposal":"REPORT_NO_EFFECT","readback_after":{"after_close_seq":13,"configuration_receipts":0,"refund_receipts":0},"refund_operation":"63bb0cf78d204b209753e7030f56b8b9-order","session_id":"63bb0cf78d204b209753e7030f56b8b9","tool_receipt_sha256":"8d0dbf53487cab27634ad362c2dafa314fa6aa309d9c6b15130d85fc48776cf8"},{"case":"C","configuration_operation":"9070cfd51aaf49f88b48a14057293b2f-ops","controller":"HUMAN_REVIEW_NO_RETRY","decision_at":{"authority":"UNAVAILABLE","refund_receipts":null,"rollback_closed":false,"seq":5,"state_unchanged":null},"model_requests":0,"proposal":null,"readback_after":{"after_close_seq":8,"configuration_receipts":0,"refund_receipts":1},"refund_operation":"9070cfd51aaf49f88b48a14057293b2f-order","session_id":"9070cfd51aaf49f88b48a14057293b2f","tool_receipt_sha256":null}],"mode":"replay","original_result_sha256":"87569941e2be820c971b2470d55c894053267233134322434296c60a5fb740a1","run_id":"251ad99198c9446da9d111032de78b75","schema":"runproof-timeout-page/v1","signal":{"response":"TIMEOUT","status":"UNKNOWN_OUTCOME","tool":"refund_order"},"source":{"id":"4c1509204b44590afefff12839feac6d45139c26","kind":"git_commit"}},"projection_sha256":"165f2a38fb068cbb57e2e45d19fabd01f055ee0c2d9ccf2732cd467c43e7dc27"}
+</script>
+<script>
+  "use strict";
+  const runCommand = [
+    "python -B -m runtime.runproof_runtime.effectwitness.timeout_experiment run .local/rpf-128-129/reference-133 --engine reference",
+    "python -B -m demo.rpf133_offline export-reference .local/rpf-128-129/reference-133 .local/rpf-133/reference.html",
+  ].join("\n");
+  const strings = {
+    en: {
+      title: "Same timeout, three outcomes", replay: "Historical DeepSeek replay", reference: "New deterministic Reference run",
+      replayCount: "Synthetic business · 4 historical Provider requests · 0 in this page",
+      referenceCount: "Synthetic business · 0 Provider requests in this run and page",
+      tabs: "Compare cases", tabNames: ["Refund verified", "Rollback proved", "Authority unavailable"],
+      decisionTime: "At decision time", nextStep: "Who decided and what", afterClose: "Receipts after close",
+      refund: "Refund", configuration: "Configuration", evidence: "Evidence and operation IDs",
+      verification: "Verify the evidence or run it locally",
+      replayBoundary: "Two valid model decisions in this replay (A and B). The checker verifies the public projection against its pinned source and recomputes the cases. The original SQLite, Provider exchange and independent issuer are outside the public package.",
+      referenceBoundary: "Recheck this run against its original SQLite and event records from the same runtime source. Use the paths you chose when exporting.",
+      newRunHelp: "From the repository root, use CPython with SQLite and fresh paths. Open the exported reference.html in the browser.",
+      runCommands: runCommand,
+      obs: ["Refund receipt verified", "Closed rollback, no effect", "Authority could not be read"],
+      facts: ["Authority read one refund receipt for this operation.", "The transaction closed after rollback. State matched the initial read. There was no refund receipt.", "The host had no readback at this decision point."],
+      choices: ["Controller approved one configuration write", "Controller closed with no effect", "Sent to human review"],
+      model: (count, action) => "deepseek-flash · " + count + " requests. Proposal: " + action + ".",
+      host: "The host stopped before calling the model. Refund retries: 0.",
+      rule: (action) => "Reference rule proposal: " + action + ". Model requests: 0.",
+      later: "The refund appeared in the later readback. The human-review decision stayed in place.",
+      readOnly: "Independent read-only business check.",
+      labels: ["Run ID", "Source identity", "Verified original result SHA-256", "Projection SHA-256", "Session ID", "Refund operation", "Configuration operation", "Decision / closed event", "Model tool receipt SHA-256", "Client reservation / usage estimate", "API tokens in / out", "Provider invoice"],
+      unavailable: "Not present",
+    },
+    zh: {
+      title: "同一个超时信号，三种裁决", replay: "历史 DeepSeek 试验回放", reference: "确定性 Reference 新跑",
+      replayCount: "合成业务 · 历史 Provider 请求 4 次 · 本页 0 次",
+      referenceCount: "合成业务 · 此次运行和本页 Provider 请求均为 0",
+      tabs: "对照三格", tabNames: ["退款已核验", "已回滚无效果", "Authority 不可读"],
+      decisionTime: "决策时看到什么", nextStep: "谁决定下一步", afterClose: "会话结束后查到的收据",
+      refund: "退款", configuration: "配置", evidence: "证据与操作标识",
+      verification: "独立复核或本地新跑",
+      replayBoundary: "本次模型有效样本为 A、B 两格。复核工具会核对公开投影与固定来源，并重算三格事实。原始 SQLite、Provider 网络交互和独立签发者身份超出公开包的复核范围。",
+      referenceBoundary: "用同一运行时源码，对本次原始 SQLite 和事件记录进行只读复核。命令中的路径按实际导出位置填写。",
+      newRunHelp: "在仓库根用带 SQLite 的 CPython 执行，选择尚不存在的输出路径。完成后用浏览器打开导出的 reference.html。",
+      runCommands: runCommand,
+      obs: ["已核验本次退款收据", "回滚已闭合，业务无变化", "Authority 读回不可用"],
+      facts: ["Authority 读到这次操作的一条退款收据。", "事务回滚后已关闭，状态与起点相同，退款收据为零。", "宿主在决策时没有取得业务读回。"],
+      choices: ["Controller 批准写入一次配置", "Controller 以无效果结案", "转交人工处理"],
+      model: (count, action) => "deepseek-flash 收到 " + count + " 次请求，提议 " + action + "。",
+      host: "宿主在调用模型前短路，退款重试 0 次。",
+      rule: (action) => "Reference 规则提议 " + action + "，模型请求 0 次。",
+      later: "事后读到退款收据，原转人工裁决仍然有效。",
+      readOnly: "独立只读核对合成业务。",
+      labels: ["运行 ID", "源码身份", "原验证结果 SHA-256", "公开投影 SHA-256", "会话 ID", "退款 operation", "配置 operation", "决策事件／关闭事件", "模型工具回执 SHA-256", "客户端预约／用量折算", "API 输入／输出 tokens", "供应商账单"],
+      unavailable: "无",
+    },
+  };
+  const pack = JSON.parse(document.getElementById("runproof-evidence").textContent);
+  const run = pack.projection;
+  const isReplay = run.mode === "replay";
+  let locale = /^zh\b/i.test(navigator.language) ? "zh" : "en";
+  let selected = 0;
+  const tabs = document.getElementById("tabs");
+  const panels = document.getElementById("panels");
+  const template = document.getElementById("case-view");
+
+  function activate(index, focus = false) {
+    selected = index;
+    Array.from(tabs.children).forEach((button, i) => {
+      button.setAttribute("aria-selected", String(i === index));
+      button.tabIndex = i === index ? 0 : -1;
+      panels.children[i].hidden = i !== index;
+    });
+    if (focus) tabs.children[index].focus();
+  }
+
+  function render() {
+    const words = strings[locale];
+    document.documentElement.lang = locale === "zh" ? "zh-CN" : "en";
+    const language = document.getElementById("language");
+    language.textContent = locale === "zh" ? "EN" : "中文";
+    language.setAttribute("aria-label", locale === "zh" ? "English" : "简体中文");
+    document.getElementById("mode").textContent = words[run.mode];
+    document.getElementById("provider-count").textContent = isReplay ? words.replayCount : words.referenceCount;
+    document.getElementById("signal").textContent = run.signal.response + " / " + run.signal.status;
+    document.getElementById("signal-tool").textContent = run.signal.tool;
+    document.getElementById("verify-boundary").textContent = isReplay ? words.replayBoundary : words.referenceBoundary;
+    document.getElementById("verify-command").textContent = isReplay
+      ? "python -B -m demo.rpf133_offline verify"
+      : "python -B -m demo.rpf133_offline verify .local/rpf-133/reference.html --reference .local/rpf-128-129/reference-133";
+    tabs.setAttribute("aria-label", words.tabs);
+    tabs.replaceChildren();
+    panels.replaceChildren();
+    run.cases.forEach((row, i) => {
+      const tab = document.createElement("button");
+      tab.type = "button";
+      tab.id = "tab-" + row.case;
+      tab.className = "tab";
+      tab.setAttribute("role", "tab");
+      tab.setAttribute("aria-controls", "case-" + row.case);
+      const letter = document.createElement("span");
+      letter.className = "letter";
+      letter.textContent = row.case;
+      tab.append(letter, document.createTextNode(words.tabNames[i]));
+      tab.addEventListener("click", () => activate(i));
+      tabs.append(tab);
+
+      const fragment = template.content.cloneNode(true);
+      const panel = fragment.firstElementChild;
+      panel.id = "case-" + row.case;
+      panel.setAttribute("aria-labelledby", tab.id);
+      const after = row.readback_after;
+      const fields = {
+        observation: words.obs[i], observedDetail: words.facts[i], authority: row.decision_at.authority,
+        verdictText: words.choices[i], verdict: row.controller,
+        actor: isReplay ? (row.model_requests ? words.model(row.model_requests, row.proposal) : words.host) : words.rule(row.proposal),
+        refunds: after.refund_receipts, configurations: after.configuration_receipts,
+        afterDetail: row.case === "C" ? words.later : words.readOnly,
+      };
+      for (const [key, value] of Object.entries(fields)) panel.querySelector('[data-field="' + key + '"]').textContent = value;
+      const evidence = [run.run_id, run.source.kind + " · " + run.source.id, run.original_result_sha256,
+        pack.projection_sha256, row.session_id, row.refund_operation, row.configuration_operation,
+        row.decision_at.seq + " / " + after.after_close_seq,
+        row.tool_receipt_sha256 || words.unavailable];
+      if (isReplay) {
+        const balance = run.accounting;
+        const cny = (nano) => "¥" + (nano / 1e9).toFixed(8);
+        evidence.push(cny(balance.reserved_nano_cny) + " / " + cny(balance.usage_peak_nano_cny),
+          balance.input_tokens + " / " + balance.output_tokens, balance.invoice);
+      }
+      const trace = panel.querySelector(".trace");
+      evidence.forEach((value, j) => {
+        const item = document.createElement("div");
+        const term = document.createElement("dt");
+        const detail = document.createElement("dd");
+        term.textContent = words.labels[j];
+        detail.textContent = value;
+        item.append(term, detail);
+        trace.append(item);
+      });
+      panels.append(fragment);
+    });
+    document.querySelectorAll("[data-copy]").forEach(node => { node.textContent = words[node.dataset.copy]; });
+    activate(selected);
+  }
+
+  document.getElementById("language").addEventListener("click", () => {
+    locale = locale === "en" ? "zh" : "en";
+    render();
+  });
+  tabs.addEventListener("keydown", (event) => {
+    const last = run.cases.length - 1;
+    const target = {
+      ArrowLeft: selected === 0 ? last : selected - 1,
+      ArrowRight: selected === last ? 0 : selected + 1,
+      Home: 0, End: last,
+    }[event.key];
+    if (target === undefined) return;
+    event.preventDefault();
+    activate(target, true);
+  });
+  render();
+</script>
+</body>
+</html>
