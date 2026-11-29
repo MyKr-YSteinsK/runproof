@@ -8,7 +8,7 @@ RunProof is an **Agent Reliability & Release Engineering Platform** for stateful
 
 Open the [standalone demo](demo/rpf-133/index.html) in a browser from your checkout, or download the HTML and open it locally. Select A, B, and C to see what was readable when the refund timed out, who decided the next step, and which receipts appeared after close. The historical DeepSeek replay records four Provider requests. Opening the page and switching cases use zero requests.
 
-From the repository root, use an installed CPython with SQLite. Verify the pinned public projection, then use fresh paths to generate and independently recheck a deterministic Reference run in the same interface.
+From the repository root, use an installed CPython 3.11+ with SQLite. Verify the pinned public projection, then use fresh paths to generate and independently recheck a deterministic Reference run in the same interface. To check a downloaded copy, pass its HTML path after `verify`.
 
 ```sh
 python -B -m demo.rpf133_offline verify

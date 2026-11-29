@@ -8,7 +8,7 @@ RunProof 是一个面向有状态工具调用的 **Agent Reliability & Release E
 
 从检出目录用浏览器打开[单文件演示](demo/rpf-133/index.html)，也可以下载 HTML 后在本地打开。切换 A、B、C，查看退款超时后决策时能读到什么、由谁裁决，以及结束后查到了哪些收据。DeepSeek 历史回放记录了四次 Provider 请求。本地打开和切换页面均为零请求。
 
-在仓库根使用已安装且带 SQLite 的 CPython。先复核固定的公开投影，再选择尚不存在的路径，新跑一次确定性 Reference，并独立复核在相同界面导出的结果。
+在仓库根使用已安装且带 SQLite 的 CPython 3.11+。先复核固定的公开投影，再选择尚不存在的路径，新跑一次确定性 Reference，并独立复核在相同界面导出的结果。复核下载副本时，在 `verify` 后传入该 HTML 路径。
 
 ```sh
 python -B -m demo.rpf133_offline verify

@@ -2,6 +2,12 @@
 
 > 2026-11-23 接管历史基线。核对基线为 `main@b076d2c4206683ba96eb8ffc6ae2cd290074af0c`。此 SHA 是整理前本地与远端共同基线；当前版本以所在 Git 提交为准。产品合同见 [PROJECT_BRIEF](PROJECT_BRIEF.md)，长期决定见 [DECISIONS](DECISIONS.md)。
 
+## 2026-11-29 · RPF-133 三格离线演示
+
+双语 README 已接入可直接打开的单文件演示。历史模式复用只读核验过的 RPF-132 最小公开投影。新跑模式用现有确定性 Reference 生成自己的合成 SQLite，并在同一界面呈现。A、B、C 分别保留退款／配置收据 1／1、0／0、1／0，C 的转人工裁决沿用当时的不可读证据。Windows Edge 断网点击两种页面均通过，本轮 Provider 0。[离线页面](../../demo/rpf-133/index.html) · [复现与验收证据](../../spikes/rpf-133/RESULT.md)
+
+公开复核核对固定投影和场景语义。Reference 复核读回实际新跑的 SQLite。Windows 无 SDK 聚焦回归 30/30，产品 CI 步骤新增 6 项。Canonical 发行覆盖仍按本次托管运行的合同计量。
+
 ## 2026-11-28 · RPF-132 真实 ReAct 提议与只读复核
 
 在源码 `4c1509204b44590afefff12839feac6d45139c26` 上，Windows 的真实 openJiuwen ReAct 用官方 `deepseek-flash` 完成一次合成退款超时试验。C 在决策时无法读回 Authority，零请求转人工。A、B 各发两帧，四次均收到 HTTP 200 和有效用量。A 提议写配置，独立 Controller 核验退款及工具回执后放行一次。B 报告已回滚且无效果。按 C、A、B 排列，退款／配置收据为 1／0、1／1、0／0。两个有效模型样本均与决策时证据一致。本次累计预约 ¥0.060824，按 usage 与高峰价折算 ¥0.00398312，供应商账单未知。一次性授权已消费，重试与未决占用均为 0。[逐帧用量与裁决](../../spikes/rpf-132/RESULT.md)
