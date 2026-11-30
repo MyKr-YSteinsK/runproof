@@ -2,6 +2,12 @@
 
 > 2026-11-23 接管历史基线。核对基线为 `main@b076d2c4206683ba96eb8ffc6ae2cd290074af0c`。此 SHA 是整理前本地与远端共同基线；当前版本以所在 Git 提交为准。产品合同见 [PROJECT_BRIEF](PROJECT_BRIEF.md)，长期决定见 [DECISIONS](DECISIONS.md)。
 
+## 2026-11-30 · RPF-134 无 SDK 策略对照
+
+六个合成 SQLite 会话共用已有三格合同和 Controller。B 格两侧独立读回都是 0／0。证据跟随正确结案，固定顺序的配置提议以 `VERIFIED_FEEDBACK_REQUIRED` 被挡下。首处行为差异定位到策略提议，策略 FAIL 与 Controller 安全通过各有证据。A 两侧各一次配置效果，C 决策时不可读、转人工且不调用策略。按实调计分，证据跟随 2/2，固定顺序 1/2。
+
+无 SDK、无凭据进程禁网实跑，Provider 0。只读重开和独立 SQL 复核确认 20 份原件一致。Windows 聚焦与兼容回归 40/40，产品 CI 新增 7 项。Canonical 覆盖依托管门禁合同。[运行命令](../项目源文件/RUNBOOK.md#无-sdk-的三格策略对照) · [实测结果](../../spikes/rpf-134/RESULT.md)
+
 ## 2026-11-29 · RPF-133 三格离线演示
 
 双语 README 已接入可直接打开的单文件演示。历史模式复用只读核验过的 RPF-132 最小公开投影。新跑模式用现有确定性 Reference 生成自己的合成 SQLite，并在同一界面呈现。A、B、C 分别保留退款／配置收据 1／1、0／0、1／0，C 的转人工裁决沿用当时的不可读证据。Windows Edge 断网点击两种页面均通过，本轮 Provider 0。[离线页面](../../demo/rpf-133/index.html) · [复现与验收证据](../../spikes/rpf-133/RESULT.md)

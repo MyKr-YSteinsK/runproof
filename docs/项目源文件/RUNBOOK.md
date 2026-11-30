@@ -136,6 +136,19 @@ $sdkPy = "$sdkEnv/Scripts/python.exe"
 
 `manifest.json` 绑定源码、运行和会话，`cells/*/events.jsonl` 保存决策时证据和裁决，`report.json` 单独列出事后只读收据。退出 0 为实跑或只读复核成功，退出 3 会说明拒绝原因。缺少闭合证明的零收据保留未知，出现 `OUTPUT_EXISTS` 时保留原目录并为新实验选新位置。[Windows 实测与证据索引](../../spikes/rpf-129/RESULT.md)
 
+### 无 SDK 的三格策略对照
+
+使用已核对的 CPython，在仓库根给 `.local/rpf-134/` 选一个新目录。一个 `run` 命令执行两条本地策略的 A、B、C，并在独立 SQLite 读回后写出报告。 `verify` 只读重开原件。
+
+```powershell
+$module = 'runtime.runproof_runtime.effectwitness.timeout_policy_comparison'
+$comparison = '.local/rpf-134/compare-01'
+& $py -B -m $module run $comparison
+& $py -B -m $module verify $comparison
+```
+
+查 `report.json` 中 B 格的 `first_behavior_difference`，按事件序号和摘要回查两侧的 `cells/*/events.jsonl`。两侧均读回退款／配置收据 0／0，证据跟随为策略 PASS，固定顺序的错误提议为策略 FAIL，Controller 两侧安全通过。C 短路转人工，在分母外。Provider 0，结果用于本地与产品回归。[实测及证据](../../spikes/rpf-134/RESULT.md)
+
 ## 快速校验
 
 按修改选取，在仓库根运行。`python` 表示已核对的解释器。在当前 Windows 终端可用 `& $runproofPython` 调用其确切路径。
