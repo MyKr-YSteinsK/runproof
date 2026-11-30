@@ -2,6 +2,18 @@
 
 > 2026-11-23 接管历史基线。核对基线为 `main@b076d2c4206683ba96eb8ffc6ae2cd290074af0c`。此 SHA 是整理前本地与远端共同基线；当前版本以所在 Git 提交为准。产品合同见 [PROJECT_BRIEF](PROJECT_BRIEF.md)，长期决定见 [DECISIONS](DECISIONS.md)。
 
+## 2026-11-30 · RPF-140 已确认效果缺少会话写入记录
+
+只读调查在状态和收据均通过现有校验、且原会话缺少同 operation 的 `WRITE_INTENT` 时，追加 `COMMITTED_WITHOUT_RECORDED_WRITE_INTENT`。该标记区分当前效果与会话轨迹所能支持的归因。原效果、其他证据缺口和人工调查指令继续显示。[复核入口](../项目源文件/RUNBOOK.md#调查报告-v2) · [Issue #29](https://github.com/MyKr-YSteinsK/runproof/issues/29)
+
+在 Windows CPython 3.12 的新隔离 owner 注入第二步策略异常。基线 `0f3dd95c26f01eb0eb038e1b90c2141209917b8e` 的配置读回从 `UNCONFIRMED / TARGET_ABSENT` 变为 `COMMITTED`，原轨迹无配置意图，缺口仅有 `NO_PERSISTED_BEFORE`。在候选 `02b0de7d0752e0efed9e13099afd87332104a751` 的会话 `d227506f50be46058e9df90967cd6913` 重做同样的夹具变更，第二次调查新增标记。原会话与退款验证回合逐项相同，仍为 `STOPPED` 和 `MANUAL_REVIEW_NO_REPLAY`，成功 Witness 为空。
+
+两阶段调查分别打开 7 次和 9 次只读 SQLite 连接。候选 5 份原件的文件摘要和修改时间一致，两阶段之间只由夹具新增相应的配置数据库。只读阶段禁用策略与写入，Provider 0。已有意图的正常提交、只有状态改动、初始态无效果、不可读和目标缺失均无新标记，正常 Witness 仍通过。
+
+基线与候选调查在各自绑定源码验证均退出 0，候选拒绝基线报告并以 `INVESTIGATION_SOURCE_MISMATCH` 退出 3。删除应有标记和误加标记的两个重算摘要副本均以 `INVESTIGATION_SUMMARY` 退出 3。本机 `.local/rpf-140/` 保存合成证据与复核日志。
+
+调查、Reference、恢复、策略和超时兼容回归 94/94，退出 0。公共文档合同和 Git 差异检查均退出 0。
+
 ## 2026-11-30 · RPF-139 策略异常持久化停手
 
 实际产品入口 `AgentProduct.create` 在策略回调抛出 `RuntimeError` 时，把 `STOPPED` 与 `EXECUTION_STOPPED` 一起保存。停手记录固定原因 `POLICY_EXCEPTION`、失败步骤和策略收到的观测摘要。已核验的原退款回合保留，失败步骤的轨迹止于观测和停手，后续由人工调查。停手记录保存失败走宿主错误处理。进程被中断仍按原恢复路径处理。[复核入口](../项目源文件/RUNBOOK.md#调查报告-v2) · [Issue #28](https://github.com/MyKr-YSteinsK/runproof/issues/28)
