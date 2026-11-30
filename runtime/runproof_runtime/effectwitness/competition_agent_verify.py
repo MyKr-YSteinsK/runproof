@@ -45,8 +45,16 @@ def verify(raw, anchor=None):
     ident = session["session_id"]
     if not SESSION.fullmatch(ident) or len(session["rounds"]) != 2:
         raise ValueError("SESSION_SHAPE")
+    declared_source = session.get("source")
+    if (not isinstance(declared_source, dict) or not declared_source
+            or any(not name or not isinstance(fingerprint, str) or not re.fullmatch(r"[a-f0-9]{64}", fingerprint)
+                   for name, fingerprint in declared_source.items())):
+        raise ValueError("INVALID_ARTIFACT")
+    expected_source = sources()
+    if declared_source != expected_source:
+        raise ValueError("WITNESS_SOURCE_MISMATCH")
     expected = {"session_id": ident, "mode": MODE, "profile": PROFILE, "status": "COMPLETED",
-                "source": sources(), "limits": LIMITS, "provider_reservations": 0,
+                "source": expected_source, "limits": LIMITS, "provider_reservations": 0,
                 "candidates": frozen(ident), "rounds": [], "events": [], "invariants": list(INVARIANTS)}
     if not REQUEST.fullmatch(session["request_id"]) or not SESSION.fullmatch(session["owner_id"]):
         raise ValueError("OWNER_REQUEST_BINDING")

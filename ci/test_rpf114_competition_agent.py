@@ -64,6 +64,34 @@ class AgentTests(unittest.TestCase):
             with self.assertRaises(product_local_session.Conflict):
                 reopened.create({"mode": MODE, "request_id": "different-request"})
 
+    def test_witness_distinguishes_source_digest_and_chain_errors(self):
+        _, raw = self.run_session()
+        different = strict(raw)
+        different["session"]["source"]["competition_agent_verify.py"] = "0" * 64
+        other_source = canonical(different)
+        with self.assertRaisesRegex(ValueError, "^WITNESS_SOURCE_MISMATCH$"):
+            verify(other_source, sha256(other_source).hexdigest())
+        with self.assertRaisesRegex(ValueError, "^WITNESS_DIGEST$"):
+            verify(other_source, sha256(raw).hexdigest())
+
+        missing_event = strict(raw)
+        del missing_event["session"]["events"][1]
+        same_source = canonical(missing_event)
+        with self.assertRaisesRegex(ValueError, "^WITNESS_CHAIN$"):
+            verify(same_source, sha256(same_source).hexdigest())
+
+    def test_witness_rejects_malformed_source_as_invalid_artifact(self):
+        _, raw = self.run_session()
+        for declared in (None, [], {}, {"agent.py": None}, {"agent.py": "f" * 63}, {"agent.py": "g" * 64}):
+            with self.subTest(declared=declared):
+                artifact = strict(raw)
+                if declared is None:
+                    del artifact["session"]["source"]
+                else:
+                    artifact["session"]["source"] = declared
+                with self.assertRaisesRegex(ValueError, "^INVALID_ARTIFACT$"):
+                    verify(canonical(artifact))
+
     def test_missing_feedback_stops_before_ops(self):
         data, raw = self.run_session(feedback_view=lambda _: None)
         self.assertEqual(data["status"], "STOPPED")
