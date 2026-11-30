@@ -19,12 +19,13 @@ from runtime.runproof_runtime.effectwitness.competition_agent import AgentPolicy
 from runtime.runproof_runtime.effectwitness.competition_agent_investigation import summarize
 from runtime.runproof_runtime.effectwitness.competition_agent_session import AgentProduct, ControllerGate, append, sources
 from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical, digest, strict
-from runtime.runproof_runtime.effectwitness.product_local_ports import OrderPort
+from runtime.runproof_runtime.effectwitness.product_local_ports import OpsPort, OrderPort
 from runtime.runproof_runtime.effectwitness.product_local_session import ROOT, ResponseLost
 
 REQUEST_ID = "rpf116-interruption"
 VERIFIER = "runtime.runproof_runtime.effectwitness.competition_agent_verify"
 DRIVER = "import runpy,sys; runpy.run_path(sys.argv.pop(1), run_name='__main__')"
+UNRECORDED_COMMIT = "COMMITTED_WITHOUT_RECORDED_WRITE_INTENT"
 
 
 def fresh_owner():
@@ -249,7 +250,10 @@ class InvestigationTests(unittest.TestCase):
         owner, ident = session()
         report = read_owner(owner, ident)["report"]
         self.assertEqual(report["session"]["status"], "COMPLETED")
-        self.verify_report(report)
+        for domain in self.verify_report(report)["assessment"]["domains"]:
+            self.assertEqual(domain["effect"], "COMMITTED")
+            self.assertTrue(domain["write_intent"])
+            self.assertNotIn(UNRECORDED_COMMIT, domain["gaps"])
         with AgentProduct(owner).open(readonly=True) as app:
             _, witness = app.lookup("id", ident)
         self.assertEqual(verifier.verify(witness)["status"], "CONTENT_CHECKED_LOCAL")
@@ -474,6 +478,83 @@ class InvestigationTests(unittest.TestCase):
                 self.assertNotEqual(summary["domains"][0]["effect"], "COMMITTED")
                 self.assertEqual(summary["task_completion"], "REQUIRES_SUCCESS_WITNESS")
                 self.assertEqual(owner_hashes(copy), before)
+
+    def test_confirmed_config_effect_without_intent_is_diagnosed_and_verified(self):
+        owner, ident = session(policy=RaiseAtStep(2))
+        initial = read_owner(owner, ident)["report"]
+        initial_ops = self.verify_report(initial)["assessment"]["domains"][1]
+        self.assertEqual(initial_ops["effect"], "UNCONFIRMED")
+        self.assertEqual(initial_ops["gaps"], ["TARGET_ABSENT", "NO_PERSISTED_BEFORE"])
+        record = initial["session"]
+        self.assertEqual(record["status"], "STOPPED")
+
+        # Commit once in the fixture, outside the original session and the read-only phases.
+        port = OpsPort(owner / ident / "ops.sqlite", record["candidates"][1])
+        unchanged = read_owner(owner, ident)["report"]
+        empty_ops = self.verify_report(unchanged)["assessment"]["domains"][1]
+        self.assertEqual(empty_ops["effect"], "NO_EFFECT_OBSERVED")
+        self.assertEqual(empty_ops["gaps"], ["NO_PERSISTED_BEFORE"])
+        port.write_once()
+
+        timestamps = {path: (owner / path).stat().st_mtime_ns for path in owner_hashes(owner)}
+        with (patch.object(AgentPolicy, "propose", side_effect=AssertionError("read-only strategy")) as policy,
+              patch.object(AgentProduct, "save", side_effect=AssertionError("read-only save")) as save,
+              patch.object(OpsPort, "write_once", side_effect=AssertionError("read-only write")) as write,
+              patch.object(sqlite3, "connect", wraps=sqlite3.connect) as sql):
+            observed = read_owner(owner, ident)
+            report = observed["report"]
+            summary = self.verify_report(report)["assessment"]
+            self.assertTrue(sql.call_args_list)
+            self.assertTrue(all(call.args[0].endswith("?mode=ro") and call.kwargs == {"uri": True}
+                                for call in sql.call_args_list))
+            policy.assert_not_called()
+            save.assert_not_called()
+            write.assert_not_called()
+        self.assertEqual(timestamps, {path: (owner / path).stat().st_mtime_ns for path in owner_hashes(owner)})
+        self.assertEqual(report["session"], record)
+        self.assertEqual(len(record["rounds"]), 1)
+        self.assertEqual(report["readings"][0]["snapshot"], record["rounds"][0]["after"])
+        self.assertIsNone(observed["witness_sha256"])
+        order, ops = summary["domains"]
+        self.assertEqual(order, initial["summary"]["domains"][0])
+        self.assertNotIn(UNRECORDED_COMMIT, order["gaps"])
+        self.assertEqual(ops["effect"], "COMMITTED")
+        self.assertFalse(ops["write_intent"])
+        self.assertEqual(ops["gaps"], ["NO_PERSISTED_BEFORE", UNRECORDED_COMMIT])
+        self.assertEqual(summary["next"], "MANUAL_REVIEW_NO_REPLAY")
+        self.assertEqual(summary["task_completion"], "NOT_ESTABLISHED")
+
+        for original, should_report in ((report, True), (initial, False), (unchanged, False)):
+            with self.subTest(effect=original["summary"]["domains"][1]["effect"]):
+                tampered = deepcopy(original)
+                gaps = tampered["summary"]["domains"][1]["gaps"]
+                if should_report:
+                    gaps.remove(UNRECORDED_COMMIT)
+                else:
+                    gaps.append(UNRECORDED_COMMIT)
+                tampered.pop("content_sha256")
+                tampered["content_sha256"] = digest(tampered)
+                with self.assertRaisesRegex(ValueError, "^INVESTIGATION_SUMMARY$"):
+                    verifier.verify(canonical(tampered))
+
+    def test_unconfirmed_config_readback_does_not_report_unrecorded_commit(self):
+        owner, ident = session(policy=RaiseAtStep(2))
+        initial = read_owner(owner, ident)["report"]
+        target = owner / ident / "ops.sqlite"
+        port = OpsPort(target, initial["session"]["candidates"][1])
+        with closing(sqlite3.connect(target.as_uri() + "?mode=rw", uri=True)) as db, db:
+            db.execute("UPDATE state SET payload=? WHERE id=1", (canonical(port.updated()),))
+        mismatched = read_owner(owner, ident)["report"]
+        ops = self.verify_report(mismatched)["assessment"]["domains"][1]
+        self.assertEqual(ops["effect"], "STATE_RECEIPT_MISMATCH")
+        self.assertEqual(ops["gaps"], ["EFFECT_EVIDENCE_INCOMPLETE", "NO_PERSISTED_BEFORE"])
+
+        target.write_bytes(b"synthetic unreadable configuration database")
+        with AgentProduct(owner).open(readonly=True) as app:
+            unreadable = app.investigate(app.lookup("id", ident)[0])
+        ops = self.verify_report(unreadable)["assessment"]["domains"][1]
+        self.assertEqual(ops["effect"], "UNCONFIRMED")
+        self.assertEqual(ops["gaps"], ["TARGET_UNREADABLE", "NO_PERSISTED_BEFORE"])
 
     def test_execution_stops_when_its_receipt_is_unconfirmed(self):
         read = OrderPort.read

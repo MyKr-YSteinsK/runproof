@@ -49,6 +49,8 @@ def summarize(record, readings):
                 gaps.append("EFFECT_EVIDENCE_INCOMPLETE")
         if before is None:
             gaps.append("NO_PERSISTED_BEFORE")
+        if effect == "COMMITTED" and intent is None:
+            gaps.append("COMMITTED_WITHOUT_RECORDED_WRITE_INTENT")
 
         planned = contract["experiment"]["fault"] == "POST_COMMIT_RESPONSE_LOSS"
         observed = any(e["kind"] == "UNKNOWN_OBSERVED" and e["data"]["action_id"] == operation for e in events)
