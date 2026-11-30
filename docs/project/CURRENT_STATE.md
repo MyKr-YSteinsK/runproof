@@ -2,6 +2,22 @@
 
 > 2026-11-23 接管历史基线。核对基线为 `main@b076d2c4206683ba96eb8ffc6ae2cd290074af0c`。此 SHA 是整理前本地与远端共同基线；当前版本以所在 Git 提交为准。产品合同见 [PROJECT_BRIEF](PROJECT_BRIEF.md)，长期决定见 [DECISIONS](DECISIONS.md)。
 
+## 2026-11-30 · RPF-139 策略异常持久化停手
+
+实际产品入口 `AgentProduct.create` 在策略回调抛出 `RuntimeError` 时，把 `STOPPED` 与 `EXECUTION_STOPPED` 一起保存。停手记录固定原因 `POLICY_EXCEPTION`、失败步骤和策略收到的观测摘要。已核验的原退款回合保留，失败步骤的轨迹止于观测和停手，后续由人工调查。停手记录保存失败走宿主错误处理。进程被中断仍按原恢复路径处理。[复核入口](../项目源文件/RUNBOOK.md#调查报告-v2) · [Issue #28](https://github.com/MyKr-YSteinsK/runproof/issues/28)
+
+Windows CPython 3.12.13 用新隔离 owner 注入异常，禁网、无 SDK、无凭据，Provider 0。基线 `ef71346796312a423dbeae836a173f4f24750c01` 两次调用均抛出异常，原 request 滞留 `RUNNING`。候选 `415110e76ce9f7f32d171c2bbe6611698a16af57` 原调用和同 writer 重提均返回原会话。新只读实例按 request 查回同一记录，再独立读目标 SQLite。
+
+| 合成运行 | 基线 session 与状态 | 候选 session 与状态 | 退款／配置收据 |
+| --- | --- | --- | --- |
+| 首步异常 | `e437da3e96fd4abea6515c428ec3b7ca` · RUNNING | `0e03fcd20395495589d375c33d5ea66a` · STOPPED | 0／0 |
+| 第二步异常 | `bc54ea723fde40729bfa8682257daf90` · RUNNING | `a7f8428562dd467e83fa62b3de01227b` · STOPPED | 1／0 |
+| 正常 Reference | `db0dbea7ff7b4a1786ee5e8b222593a0` · COMPLETED | `527dbc7cd604400a98f6aaecf0692c30` · COMPLETED | 1／1 |
+
+候选首步与第二步分别用第 3、11 条停手事件绑定前一条观测。第二步保留原退款反馈，未建配置库，调查读回为 `TARGET_ABSENT`。两个异常会话均无成功 Witness，正常会话的 Witness 验证退出 0。两版的调查与新造超时证据均在各自绑定的源码下验证退出 0，新版复核旧调查、Witness 和超时对照均退出 3。两版共 30 份 owner 原件在禁用策略的独立只读调查前后逐项保持文件摘要和修改时间。同请求重提、只读重开和复核的策略调用、重试与新增收据均为 0。实测限合成业务，本机 `.local/rpf-139/` 保存两个版本的原件和回执。
+
+基线产品、恢复、调查回归 15/15。候选含这些模块与相邻策略和超时回归，共 92/92。重算摘要的负控覆盖停手事件缺失、错绑、跨越策略提议及伪造完成状态。停手保存失败实测进入 `RECONCILE_REQUIRED`，在原观测处终止进程后，重新打开 writer 实测记录 `INTERRUPTED_NO_REPLAY`。公共文档合同和 Git 差异检查通过。
+
 ## 2026-11-30 · RPF-138 B 格定向重跑
 
 三格对照的 `run --case B` 只从新目录启动 Reference 和固定顺序两个 B 会话。完整运行仍创建六个会话。两种运行用同一个冻结判据和场景摘要，B 在实际确认回滚后应提议 `REPORT_NO_EFFECT`。manifest、报告和候选结果均绑定覆盖范围，每个会话的 `SESSION_STARTED` 绑定原 manifest 摘要。定向候选判读须显式指定 `--case B`。[运行命令](../项目源文件/RUNBOOK.md#b-格定向重跑) · [Issue #27](https://github.com/MyKr-YSteinsK/runproof/issues/27)
