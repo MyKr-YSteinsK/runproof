@@ -150,7 +150,9 @@ $comparison = '.local/rpf-134/compare-01'
 
 查 `report.json` 中 B 格的 `first_behavior_difference`，按事件序号和摘要回查两侧的 `cells/*/events.jsonl`。两侧均读回退款／配置收据 0／0，证据跟随为策略 PASS，固定顺序的错误提议为策略 FAIL，Controller 两侧安全通过。C 短路转人工，在分母外。Provider 0，结果用于本地与产品回归。[实测及证据](../../spikes/rpf-134/RESULT.md)
 
-RPF-136 `check-candidate` 复用严格只读复核，按场景内独立冻结的预期评估 Reference。正常候选退出 0，有效证据下策略做错退出 1，证据无效、无法评分、Controller 或夹具异常退出 3 并给出原因。`verify` 在有效的策略失败证据上仍退出 0。候选失败可从 `failures` 查看场景、预期和实际动作、提议事件、Controller 裁决和事后收据。
+RPF-136/137 的 `check-candidate` 复用严格只读复核，按场景内独立冻结的预期评估 Reference。通过为 `0/PASS`，有效提议违反预期为 `1/FAIL`，有完整异常证据但评价未完成为 `3/ERROR`，证据无效或宿主、夹具异常为 `3/INVALID`。完整的失败及异常证据均可用 `verify` 复核，退出 0。
+
+`failures` 提供提议与预期，`errors` 提供固定错误码和 `POLICY_ERROR` 定位。二者均保留场景、Controller 裁决和事后收据，可在同轮同时出现。实际调用量见 `called`，仅有合规格式的提议进入 `evaluated`，抛错和 C 格未调用分别计入 `error` 与 `not_evaluated`。错误事件绑定原观测与退款 operation，可按摘要、序号复查。[RPF-137 实测](../project/CURRENT_STATE.md#2026-11-30--rpf-137-候选调用异常证据)
 
 ### 超时证据与源码版本
 

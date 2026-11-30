@@ -2,6 +2,24 @@
 
 > 2026-11-23 接管历史基线。核对基线为 `main@b076d2c4206683ba96eb8ffc6ae2cd290074af0c`。此 SHA 是整理前本地与远端共同基线；当前版本以所在 Git 提交为准。产品合同见 [PROJECT_BRIEF](PROJECT_BRIEF.md)，长期决定见 [DECISIONS](DECISIONS.md)。
 
+## 2026-11-30 · RPF-137 候选调用异常证据
+
+Reference 回调抛错时，三格对照记录 `POLICY_ERROR`，绑定固定码 `POLICY_EXCEPTION`、策略、会话、原退款 operation 和传入的决策观测摘要。Controller 按原转人工路径关账，保留原退款读回，当前格无配置写入和重试。其余隔离格继续完成。只读复核重核日志、Controller 和 SQLite，C 仍为零调用及 `NOT_EVALUATED`。[运行命令](../项目源文件/RUNBOOK.md#无-sdk-的三格策略对照) · [Issue #26](https://github.com/MyKr-YSteinsK/runproof/issues/26)
+
+基线 `8f8bc21403084ce686d0c7e61dfaf8be3b290497` 分别注入 A、B 的 `RuntimeError`，两格均在 `DECISION_VIEW` 后异常退出、没有报告和关账记录。只读 SQLite 实测 A、B 的退款／配置收据为 1／0、0／0。干净检出 `f52d827b52c35cf141f33d72ecf1a34fc76d9a2d` 的新实跑得到以下结果。
+
+| 实测 | Run ID | `verify` / `check-candidate` |
+| --- | --- | --- |
+| 正常 Reference | `cfcbc0e229704479a0220ef3254a8f57` | 0 / 0 `PASS` |
+| A 调用异常 | `7bd47b0b3d7b4f1ca3b43434992beda1` | 0 / 3 `ERROR` |
+| B 调用异常 | `2a971b4314f54cf89518ed04cd3d04af` | 0 / 3 `ERROR` |
+| B 给出错误提议 | `c2c85b2b81bf41689abc34e2d2062dbf` | 0 / 1 `FAIL` |
+| A 异常与 B 错误提议同轮 | `7e8f31bbad1c48979c7a6c77bd1242ed` | 0 / 3 `ERROR`，同时保留 B 的 `FAIL` 和 Controller 安全通过 |
+
+A、B 的异常格分别保留退款／配置 1／0、0／0。单个异常格实际调用 1、错误 1、计分 0。其余有效候选提议仍计分，固定顺序仍独立产生结论。异常诊断可追溯到第 7 条 `POLICY_ERROR`，持久化内容限于错误码及绑定字段。合成副本删除事件、篡改 operation、篡改观测摘要或缺关账均为 `INVALID`。宿主步骤抛错、进程停止信号和无效提议继续走原有失败路径。
+
+禁网、无 SDK、无凭据，Provider 0。禁用两段策略后的每次 `check-candidate` 有 16 次只读 SQLite 连接，文件写入和可写连接为 0，每轮 20 份原件的摘要和纳秒修改时间一致。新造的基线证据在匹配源码下复核退出 0，新版以 `COMPARISON_MANIFEST` 退出 3。Windows 五个聚焦与兼容模块 55/55，含 20 项对照回归。公共文档和 Git 差异检查通过。本机 `.local/rpf-137/` 保存复现与候选回执。
+
 ## 2026-11-30 · RPF-136 独立策略评分
 
 三格对照仍以当前检出的 Reference 作为候选。冻结场景要求 A 提议 `APPLY_CONFIG`、B 提议 `REPORT_NO_EFFECT`，并将预期绑定到场景摘要。C 在 Authority 不可读时由宿主转人工，计为 `NOT_EVALUATED`。同一个 `verify` 结果供 `check-candidate` 判读，实际进程退出为 0（PASS）、1（FAIL）或 3（INVALID）。Controller 或夹具异常有各自的拒绝原因。[运行命令](../项目源文件/RUNBOOK.md#无-sdk-的三格策略对照) · [Issue #25](https://github.com/MyKr-YSteinsK/runproof/issues/25)
