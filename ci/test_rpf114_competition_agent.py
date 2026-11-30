@@ -1,16 +1,20 @@
 """Causal and admission controls for the offline competition Agent."""
 from contextlib import closing
 from hashlib import sha256
+import json
 import os
 from pathlib import Path
 import sqlite3
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+from uuid import uuid4
 
-from runtime.runproof_runtime.effectwitness import product_local_session
+from runtime.runproof_runtime.effectwitness import competition_agent_source_match as source_match, product_local_session
 from runtime.runproof_runtime.effectwitness.competition_agent import AgentPolicy, MODE, tool_intent
-from runtime.runproof_runtime.effectwitness.competition_agent_session import AgentProduct, ControllerGate, observation
+from runtime.runproof_runtime.effectwitness.competition_agent_session import AgentProduct, ControllerGate, observation, sources
 from runtime.runproof_runtime.effectwitness.competition_agent_verify import verify
 from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical, digest, strict
 from runtime.runproof_runtime.effectwitness.product_local_ports import OrderPort
@@ -159,3 +163,150 @@ class AgentTests(unittest.TestCase):
             self.assertEqual((record["status"], record["events"][-1]["kind"]), ("RUNNING", "WRITE_INTENT"))
             self.assertIsNone(witness)
             self.assertEqual(verify(canonical(app.investigate(record)))["status"], "CONTENT_CHECKED_LOCAL")
+
+
+class SourceMatchTests(unittest.TestCase):
+    def setUp(self):
+        project = Path(__file__).resolve().parents[1]
+        fixture_dir = project / ".local" / "rpf-143"
+        fixture_dir.mkdir(parents=True, exist_ok=True)
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="git-", dir=fixture_dir)))
+        self.repo = self.root / "repo"
+        self.repo.mkdir()
+        self.artifact = self.root / "witness.json"
+        self.env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+        self.env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, PYTHONPATH=str(project))
+        self.git("init", "--quiet", "--object-format=sha1", "--template=")
+        self.git("config", "core.autocrlf", "false")
+        self.assertEqual(source_match.SOURCE_PATHS.keys(), sources().keys())
+        self.declared = {}
+        for name, relative in source_match.SOURCE_PATHS.items():
+            contents = f"fixture bytes for {name}\n".encode("ascii")
+            path = self.repo / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(contents.replace(b"\n", b"\r\n"))
+            self.declared[name] = sha256(contents).hexdigest()
+        self.full = self.commit("complete source")
+        self.write_artifact(self.declared)
+
+    def git(self, *args, input_bytes=None):
+        return subprocess.run(
+            ["git", "-c", "user.name=RPF-143 fixture", "-c", "user.email=fixture@example.invalid", *args],
+            cwd=self.repo, input=input_bytes, capture_output=True, env=self.env, check=True, timeout=15,
+        ).stdout
+
+    def commit(self, message):
+        self.git("add", "--", ".")
+        self.git("commit", "--quiet", "-m", message)
+        return self.git("rev-parse", "HEAD").strip().decode("ascii")
+
+    def write_artifact(self, source, schema=source_match.WITNESS_SCHEMA):
+        self.artifact.write_bytes(canonical({"schema": schema, "session": {"source": source}}))
+
+    def run_match(self, *candidates):
+        trace = self.root / f"{uuid4().hex}.trace"
+        result = subprocess.run(
+            [sys.executable, "-B", "-m", source_match.__name__, str(self.artifact), *candidates],
+            cwd=self.repo, env=self.env | {"GIT_TRACE2_EVENT": str(trace)}, capture_output=True, timeout=30,
+        )
+        data = strict(result.stdout)
+        self.assertEqual(data["kind"], "SOURCE_MATCH_ONLY")
+        events = [json.loads(line) for line in trace.read_bytes().splitlines()] if trace.is_file() else []
+        self.assertFalse(any(entry["event"] == "child_start" for entry in events))
+        commands = {entry["name"] for entry in events if entry["event"] == "cmd_name"}
+        if data["status"] == "INVALID_INPUT":
+            self.assertFalse(commands)
+        else:
+            self.assertEqual(commands - {"cat-file", "ls-tree"}, set())
+            self.assertIn("cat-file", commands)
+            self.assertTrue(all("--no-lazy-fetch" in entry["argv"] for entry in events if entry["event"] == "start"))
+        return result.returncode, data
+
+    def tree_inventory(self):
+        return {path.relative_to(self.repo): (sha256(path.read_bytes()).hexdigest(), path.stat().st_mtime_ns)
+                for path in self.repo.rglob("*") if path.is_file()}
+
+    def test_source_match_reports_multiple_commits_and_normalizes_git_blob_bytes(self):
+        (self.repo / "notes.txt").write_text("docs-only change\n", encoding="ascii")
+        same = self.commit("same source")
+        path = source_match.SOURCE_PATHS["product_local_gateway.py"]
+        self.assertTrue(self.git("cat-file", "blob", f"{self.full}:{path}").endswith(b"\r\n"))
+        (self.repo / path).write_bytes(b"different source\n")
+        different = self.commit("one fingerprint differs")
+        (self.repo / path).write_bytes(b"staged change\n")
+        self.git("add", "--", path)
+        (self.repo / path).write_bytes(b"unstaged change\n")
+        inventory = self.tree_inventory()
+
+        for schema in (source_match.WITNESS_SCHEMA, source_match.INVESTIGATION_SCHEMA):
+            with self.subTest(schema=schema):
+                self.write_artifact(self.declared, schema)
+                original = (self.artifact.read_bytes(), self.artifact.stat().st_mtime_ns)
+                code, result = self.run_match(self.full.upper(), same, different, self.full)
+                self.assertEqual((code, result["status"]), (0, "MULTIPLE_MATCHES"))
+                self.assertEqual(result["matches"], [self.full, same])
+                self.assertEqual(result["non_matches"], [{"sha": different, "different_files": ["product_local_gateway.py"]}])
+                self.assertEqual(result["unavailable"], [])
+                self.assertEqual((self.artifact.read_bytes(), self.artifact.stat().st_mtime_ns), original)
+        code, result = self.run_match(self.full)
+        self.assertEqual((code, result["status"], result["matches"]), (0, "MATCH", [self.full]))
+        self.assertEqual(self.tree_inventory(), inventory)
+
+    def test_source_match_distinguishes_no_match_from_unavailable_local_objects(self):
+        self.write_artifact(self.declared | {"models.py": "0" * 64})
+        code, result = self.run_match(self.full)
+        self.assertEqual((code, result["status"], result["matches"]), (1, "NO_MATCH", []))
+        self.assertEqual(result["non_matches"], [{"sha": self.full, "different_files": ["models.py"]}])
+
+        path = source_match.SOURCE_PATHS["models.py"]
+        existing_blob = self.git("rev-parse", f"{self.full}:{path}").strip().decode("ascii")
+        absent_blob = self.git("hash-object", "--stdin", input_bytes=b"this blob is never stored").strip().decode("ascii")
+        self.git("update-index", "--cacheinfo", f"100644,{absent_blob},{path}")
+        tree = self.git("write-tree", "--missing-ok").strip().decode("ascii")
+        missing_blob_commit = self.git("commit-tree", tree, "-m", "missing local blob").strip().decode("ascii")
+        self.git("update-index", "--force-remove", "--", path)
+        tree = self.git("write-tree").strip().decode("ascii")
+        incomplete_layout = self.git("commit-tree", tree, "-m", "unsupported source layout").strip().decode("ascii")
+        self.git("config", "remote.fixture.promisor", "true")
+        self.git("config", "remote.fixture.url", str(self.root / "unavailable-remote"))
+        before = self.tree_inventory()
+        code, result = self.run_match(self.full, "0" * 40, missing_blob_commit, existing_blob, incomplete_layout)
+        self.assertEqual((code, result["status"], result["matches"]), (4, "INCOMPLETE", []))
+        self.assertEqual(result["non_matches"], [{"sha": self.full, "different_files": ["models.py"]}])
+        self.assertEqual(result["unavailable"], [
+            {"sha": "0" * 40, "reason": "COMMIT_UNAVAILABLE"},
+            {"sha": missing_blob_commit, "reason": "BLOB_UNAVAILABLE"},
+            {"sha": existing_blob, "reason": "UNSUPPORTED_OBJECT_TYPE"},
+            {"sha": incomplete_layout, "reason": "UNSUPPORTED_SOURCE_LAYOUT"},
+        ])
+        self.write_artifact(self.declared)
+        code, result = self.run_match(self.full, missing_blob_commit)
+        self.assertEqual((code, result["status"], result["matches"]), (4, "INCOMPLETE", [self.full]))
+        self.assertEqual(self.tree_inventory(), before)
+
+    def test_source_match_rejects_incomplete_and_invalid_inputs_before_git(self):
+        partial = {key: value for key, value in self.declared.items() if key != "models.py"}
+        inputs = (
+            (canonical({"schema": source_match.WITNESS_SCHEMA, "session": {"source": partial}}), "INVALID_SOURCE_LAYOUT"),
+            (canonical({"schema": source_match.WITNESS_SCHEMA, "session": {
+                "source": partial | {"../models.py": self.declared["models.py"]},
+            }}), "INVALID_SOURCE_LAYOUT"),
+            (canonical({"schema": source_match.INVESTIGATION_SCHEMA, "session": {
+                "source": self.declared | {"models.py": "invalid"},
+            }}), "INVALID_SOURCE_FINGERPRINT"),
+            (b'{"schema":"rpf100-product-witness-v1"}', "UNSUPPORTED_SCHEMA"),
+            (b'{"schema":"duplicate","schema":"duplicate"}', "INVALID_ARTIFACT"),
+            (b" " * (source_match.MAX_WITNESS + 1), "ARTIFACT_SIZE"),
+        )
+        for raw, reason in inputs:
+            with self.subTest(reason=reason):
+                self.artifact.write_bytes(raw)
+                self.assertEqual(self.run_match(self.full), (3, {
+                    "kind": "SOURCE_MATCH_ONLY", "status": "INVALID_INPUT", "reason": reason,
+                }))
+        self.write_artifact(self.declared)
+        for alias in ("HEAD", self.full[:12], self.full + "^{commit}"):
+            with self.subTest(alias=alias):
+                self.assertEqual(self.run_match(self.full, alias), (3, {
+                    "kind": "SOURCE_MATCH_ONLY", "status": "INVALID_INPUT", "reason": "INVALID_CANDIDATE_SHA",
+                }))
