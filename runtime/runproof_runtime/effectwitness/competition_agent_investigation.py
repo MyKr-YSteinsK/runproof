@@ -4,7 +4,9 @@ import re
 import sqlite3
 
 from .competition_agent import INVARIANTS, LIMITS, MODE, PROFILE
-from .competition_agent_session import SCHEMA as WITNESS_SCHEMA, ControllerGate, append, observation, readback, sources
+from .competition_agent_session import (
+    POLICY_EXCEPTION, SCHEMA as WITNESS_SCHEMA, ControllerGate, append, observation, readback, sources,
+)
 from .competition_agent_verify import verify, verify_snapshot
 from .product_local_contracts import REQUEST, SESSION, SUCCESS, canonical, digest, frozen
 from .product_local_ports import OrderPort, OpsPort
@@ -87,8 +89,10 @@ def investigate(owner, record):
 
 def _check_stop(stops, expected_stop, status):
     if expected_stop:
-        origin, reason, terminal_status = expected_stop
-        if stops and stops[0]["origin"] == origin and stops[0]["data"] == {"reason": reason}:
+        origin, data, terminal_status = expected_stop
+        if stops and stops[0]["origin"] == origin and canonical(stops[0]["data"]) == canonical(data):
+            if data["reason"] == POLICY_EXCEPTION and len(stops) != 1:
+                raise ValueError("STOP_BINDING")
             status, stops = terminal_status, stops[1:]
         elif origin == "oracle":
             # An unconfirmed round is persisted together with its stop event.
@@ -175,7 +179,11 @@ def _check_trace(record):
             if replan is not None and canonical(replan) != canonical({"input_feedback_sha256": view_sha}):
                 raise ValueError("FEEDBACK_INPUT_BINDING")
 
+            # The policy can fail only after this observation and before any intent.
+            expected_stop = ("controller", {"reason": POLICY_EXCEPTION, "step": step,
+                                            "observation_sha256": digest(observed)}, "STOPPED")
             intent = take("AGENT_INTENT", "agent")
+            expected_stop = None
             if set(intent) != {"intent"}:
                 raise ValueError("INTENT_BINDING")
             proposal = intent["intent"]
@@ -189,7 +197,7 @@ def _check_trace(record):
                     raise ValueError(verdict)
                 raise ValueError("APPROVED_INTENT_CONTRACT" if approved else "GATE_DECISION_BINDING")
             if verdict != "APPROVED":
-                expected_stop = ("controller", verdict, "STOPPED")
+                expected_stop = ("controller", {"reason": verdict}, "STOPPED")
                 break
 
             write = take("WRITE_INTENT", "controller")
@@ -211,7 +219,7 @@ def _check_trace(record):
             row = _check_round(record["rounds"][step - 1], contract, record, before, authority)
             if row["outcome"]["contract_outcome"] != SUCCESS:
                 persisted_rounds += 1
-                expected_stop = ("oracle", "EFFECT_UNCONFIRMED", "RECONCILE_REQUIRED")
+                expected_stop = ("oracle", {"reason": "EFFECT_UNCONFIRMED"}, "RECONCILE_REQUIRED")
                 break
             attestation = take("VERIFIED_FEEDBACK", "oracle")
             if set(attestation) != {"value", "sha256"} or digest(attestation["value"]) != attestation["sha256"]:

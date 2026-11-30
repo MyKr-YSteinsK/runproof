@@ -44,6 +44,16 @@ def session(**options):
         return owner, record["session_id"]
 
 
+class RaiseAtStep(AgentPolicy):
+    def __init__(self, step):
+        self.step = step
+
+    def propose(self, observed):
+        if observed["step"] == self.step:
+            raise RuntimeError("private test policy error")
+        return super().propose(observed)
+
+
 def event(report, kind, occurrence=0):
     return [item for item in report["session"]["events"] if item["kind"] == kind][occurrence]["data"]
 
@@ -304,6 +314,105 @@ class InvestigationTests(unittest.TestCase):
                 self.assertEqual(observed["sqlite"]["order"] is not None, wrote_order)
                 self.assertIsNone(observed["sqlite"]["ops"])
                 self.assertIs(report["summary"]["domains"][0]["fault"]["triggered"], wrote_order)
+
+    def test_policy_exceptions_stop_before_intent_and_keep_existing_rounds(self):
+        req = {"mode": MODE, "request_id": "rpf139-policy-error"}
+        for step in (1, 2):
+            with self.subTest(step=step):
+                owner = fresh_owner()
+                AgentProduct.initialize(owner)
+                policy = RaiseAtStep(step)
+                with AgentProduct(owner, policy=policy).open() as app:
+                    with patch.object(policy, "propose", wraps=policy.propose) as proposed:
+                        record = app.create(req)
+                        self.assertEqual([call.args[0]["step"] for call in proposed.call_args_list],
+                                         list(range(1, step + 1)))
+                    with patch.object(policy, "propose", side_effect=AssertionError("proposed again")) as repeated:
+                        self.assertEqual(app.create(req), record)
+                        repeated.assert_not_called()
+                    self.assertEqual(app.lookup("request", req["request_id"]), (record, None))
+                self.assertEqual(record["status"], "STOPPED")
+                self.assertEqual(len(record["rounds"]), step - 1)
+                kinds = [row["kind"] for row in record["events"]]
+                for kind in ("AGENT_INTENT", "GATE_DECISION", "WRITE_INTENT"):
+                    self.assertEqual(kinds.count(kind), step - 1)
+                self.assertNotIn("WITNESS_FROZEN", kinds)
+                observed, stop = record["events"][-2:]
+                self.assertEqual((observed["kind"], stop["kind"], stop["origin"]),
+                                 ("AGENT_OBSERVATION", "EXECUTION_STOPPED", "controller"))
+                self.assertEqual(stop["parent_sha256"], observed["sha256"])
+                self.assertEqual(stop["data"], {"reason": "POLICY_EXCEPTION", "step": step,
+                                                "observation_sha256": digest(observed["data"])})
+                if step == 2:
+                    self.assertEqual(observed["data"]["feedback"], record["rounds"][0]["feedback"])
+                with (patch.object(AgentPolicy, "propose", side_effect=AssertionError("read-only strategy")) as propose,
+                      patch.object(AgentProduct, "save", side_effect=AssertionError("read-only save")) as save,
+                      patch.object(sqlite3, "connect", wraps=sqlite3.connect) as connect):
+                    checked = read_owner(owner, record["session_id"])
+                    self.assertEqual(self.verify_report(checked["report"])["assessment"]["next"],
+                                     "MANUAL_REVIEW_NO_REPLAY")
+                    propose.assert_not_called()
+                    save.assert_not_called()
+                    self.assertTrue(connect.call_args_list)
+                    self.assertTrue(all(c.args[0].endswith("?mode=ro") and c.kwargs == {"uri": True}
+                                        for c in connect.call_args_list))
+                report = checked["report"]
+                self.assertEqual(report["session"], record)
+                self.assertEqual(report["readings"][1]["error"], "TARGET_ABSENT")
+                order = checked["sqlite"]["order"]
+                self.assertIsNone(checked["sqlite"]["ops"])
+                if step == 2:
+                    receipts = [row["value"] for row in order["receipts"]]
+                    self.assertEqual(len(receipts), 1)
+                    self.assertEqual(receipts, record["rounds"][0]["after"]["receipts"])
+                else:
+                    self.assertIsNone(order)
+                    self.assertEqual(report["readings"][0]["error"], "TARGET_ABSENT")
+                self.assertIsNone(checked["witness_sha256"])
+                self.assertNotIn(b"private test policy error", canonical(report))
+
+    def test_policy_stop_requires_the_exact_pre_intent_prefix(self):
+        owner, ident = session(policy=RaiseAtStep(2))
+        report = read_owner(owner, ident)["report"]
+        self.verify_report(report)
+        self.reject(report, "STATUS_BINDING", lambda x: x["session"]["events"].pop())
+        self.reject(report, "STATUS_BINDING", lambda x: x["session"].update(status="COMPLETED"))
+        self.reject(report, "STOP_BINDING", lambda x: event(x, "EXECUTION_STOPPED").update(step=1))
+        self.reject(report, "STOP_BINDING", lambda x: event(x, "EXECUTION_STOPPED").update(
+            observation_sha256=digest(event(x, "AGENT_OBSERVATION"))))
+        self.reject(report, "STOP_BINDING", lambda x: x["session"]["events"][-1].update(origin="agent"))
+
+        def after_intent(sample):
+            sample["session"]["events"].insert(-1, {"kind": "AGENT_INTENT", "origin": "agent", "data": {"intent": None}})
+
+        def no_prior_attestation(sample):
+            record = sample["session"]
+            record["events"] = [row for row in record["events"] if row["kind"] != "VERIFIED_FEEDBACK"]
+
+        def append_host_stop(sample):
+            record = sample["session"]
+            record["status"] = "RECONCILE_REQUIRED"
+            record["events"].append({"kind": "EXECUTION_STOPPED", "origin": "controller",
+                                     "data": {"reason": "READBACK_REQUIRED_NO_REPLAY"}})
+
+        self.reject(report, "STOP_BINDING", after_intent)
+        self.reject(report, "EVENT_ORDER", no_prior_attestation)
+        self.reject(report, "STOP_BINDING", append_host_stop)
+
+    def test_process_killed_after_observation_keeps_writer_recovery(self):
+        owner, ident, child = interrupt("AGENT_OBSERVATION", "after")
+        original = inspect_child(owner, ident)
+        record = original["report"]["session"]
+        self.assertNotEqual(original["pid"], child["pid"])
+        self.assertEqual((record["status"], record["events"][-1]["kind"]), ("RUNNING", "AGENT_OBSERVATION"))
+        self.verify_report(original["report"])
+        with patch.object(AgentPolicy, "propose", side_effect=AssertionError("replayed policy")) as propose:
+            with AgentProduct(owner).open() as writer:
+                data = writer.create({"mode": MODE, "request_id": REQUEST_ID})
+                self.assertEqual((data["session_id"], data["status"]), (ident, "RECONCILE_REQUIRED"))
+                self.assertEqual(data["events"][-1]["data"]["reason"], "INTERRUPTED_NO_REPLAY")
+                self.verify_report(writer.investigate(data))
+            propose.assert_not_called()
 
     def test_durable_prefixes_and_fault_evidence(self):
         cases = (

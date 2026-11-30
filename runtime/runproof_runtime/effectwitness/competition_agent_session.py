@@ -12,6 +12,7 @@ from .product_local_ports import OpsPort, OrderPort
 from .product_local_session import Conflict, Product, ResponseLost, safe_path
 
 SCHEMA = "runproof-competition-agent-witness/v2"
+POLICY_EXCEPTION = "POLICY_EXCEPTION"
 SOURCES = ("competition_agent.py", "competition_agent_session.py", "competition_agent_gateway.py",
            "competition_agent_verify.py", "competition_agent_investigation.py")
 
@@ -152,7 +153,18 @@ class AgentProduct(Product):
             if step == 2:
                 self.emit(record, "AGENT_REPLAN", "agent", {"input_feedback_sha256": view.get("sha256") if isinstance(view, dict) else None})
             self.emit(record, "AGENT_OBSERVATION", "agent", observed)
-            proposed = self.policy.propose(deepcopy(observed))
+            propose = self.policy.propose
+            policy_input = deepcopy(observed)
+            try:
+                proposed = propose(policy_input)
+            except RuntimeError:
+                # A failed save leaves the prior prefix for the host error handler.
+                stopped = record | {"status": "STOPPED", "events": record["events"].copy()}
+                self.emit(stopped, "EXECUTION_STOPPED", "controller", {
+                    "reason": POLICY_EXCEPTION, "step": step, "observation_sha256": digest(observed),
+                })
+                record.update(stopped)
+                return
             self.emit(record, "AGENT_INTENT", "agent", {"intent": proposed})
             verdict = gate.admit(proposed, observed, trusted, record["candidates"]) if proposed is not None else "MUST_STOP"
             self.emit(record, "GATE_DECISION", "controller", {"verdict": verdict, "step": step})

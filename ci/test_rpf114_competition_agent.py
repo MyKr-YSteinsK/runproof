@@ -13,6 +13,7 @@ from runtime.runproof_runtime.effectwitness.competition_agent import AgentPolicy
 from runtime.runproof_runtime.effectwitness.competition_agent_session import AgentProduct, ControllerGate, observation
 from runtime.runproof_runtime.effectwitness.competition_agent_verify import verify
 from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical, digest, strict
+from runtime.runproof_runtime.effectwitness.product_local_ports import OrderPort
 
 
 class AgentTests(unittest.TestCase):
@@ -94,3 +95,39 @@ class AgentTests(unittest.TestCase):
         gate.unknown = True
         self.assertEqual(gate.admit(order, observed, None, data["candidates"]), "UNKNOWN_PENDING")
         self.assertEqual(self.receipts(data, "order"), 1)
+
+    def test_policy_stop_save_failure_uses_host_reconciliation(self):
+        save = AgentProduct.save
+        attempted_stops = []
+
+        def fail_stop(app, record, witness=None):
+            tail = record["events"][-1]
+            if tail["kind"] == "EXECUTION_STOPPED" and tail["data"]["reason"] == "POLICY_EXCEPTION":
+                attempted_stops.append(tail)
+                self.assertEqual(record["status"], "STOPPED")
+                raise OSError("injected ledger save failure")
+            return save(app, record, witness)
+
+        with (patch.object(AgentPolicy, "propose", side_effect=RuntimeError("injected policy error")),
+              patch.object(AgentProduct, "save", fail_stop)):
+            data, witness = self.run_session()
+        self.assertEqual(len(attempted_stops), 1)
+        self.assertIsNone(witness)
+        self.assertEqual(data["status"], "RECONCILE_REQUIRED")
+        self.assertEqual([e["data"] for e in data["events"] if e["kind"] == "EXECUTION_STOPPED"],
+                         [{"reason": "READBACK_REQUIRED_NO_REPLAY"}])
+        self.assertEqual([self.receipts(data, d) for d in ("order", "ops")], [0, 0])
+        with AgentProduct(self.owner).open(readonly=True) as app:
+            saved, _ = app.lookup("request", "reference-test")
+            self.assertEqual(saved, data)
+            self.assertEqual(verify(canonical(app.investigate(saved)))["status"], "CONTENT_CHECKED_LOCAL")
+
+    def test_host_runtime_error_after_write_intent_is_not_a_policy_exception(self):
+        with patch.object(OrderPort, "write_once", side_effect=RuntimeError("injected host error")):
+            with self.assertRaisesRegex(RuntimeError, "^injected host error$"):
+                self.run_session()
+        with AgentProduct(self.owner).open(readonly=True) as app:
+            record, witness = app.lookup("request", "reference-test")
+            self.assertEqual((record["status"], record["events"][-1]["kind"]), ("RUNNING", "WRITE_INTENT"))
+            self.assertIsNone(witness)
+            self.assertEqual(verify(canonical(app.investigate(record)))["status"], "CONTENT_CHECKED_LOCAL")
