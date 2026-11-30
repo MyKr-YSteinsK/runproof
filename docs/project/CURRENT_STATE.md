@@ -2,6 +2,26 @@
 
 > 2026-11-23 接管历史基线。核对基线为 `main@b076d2c4206683ba96eb8ffc6ae2cd290074af0c`。此 SHA 是整理前本地与远端共同基线；当前版本以所在 Git 提交为准。产品合同见 [PROJECT_BRIEF](PROJECT_BRIEF.md)，长期决定见 [DECISIONS](DECISIONS.md)。
 
+## 2026-11-30 · RPF-138 B 格定向重跑
+
+三格对照的 `run --case B` 只从新目录启动 Reference 和固定顺序两个 B 会话。完整运行仍创建六个会话。两种运行用同一个冻结判据和场景摘要，B 在实际确认回滚后应提议 `REPORT_NO_EFFECT`。manifest、报告和候选结果均绑定覆盖范围，每个会话的 `SESSION_STARTED` 绑定原 manifest 摘要。定向候选判读须显式指定 `--case B`。[运行命令](../项目源文件/RUNBOOK.md#b-格定向重跑) · [Issue #27](https://github.com/MyKr-YSteinsK/runproof/issues/27)
+
+Windows CPython 3.12.13，禁网、无 SDK、无凭据，Provider 0。基线 `1b4b06a7274f54e06dd5b14483bc2a08c8046f4a` 新造 A 抛错与 B 错提议的合成全套，按已核验的 B 失败选中定向重跑。在 `7a71a7b4f189b67d543cb348102269eab8b79381` 注入同一 B 负控，再取消注入调用现有 Reference。故障来自测试注入。
+
+| 实测 | Run ID | `verify` / `check-candidate` |
+| --- | --- | --- |
+| 基线全套，A 抛错、B 错提议 | `bfa089880d1c41cc8261996b1b2f6625` | 0 / 3 `ERROR`，保留 B 的 `FAIL` |
+| B 定向，错误提议 | `c65c382086494ab794e137889b972e36` | 0 / 1 `FAIL`，0/1 |
+| B 定向，正常 Reference | `8f93560303bb4db28e414661c788392f` | 0 / 0 `PASS`，1/1 |
+| B 定向，调用抛错 | `6c47ce26cc6a4e91a833d0f545582aeb` | 0 / 3 `ERROR`，0 次有效评分 |
+| 正常全套 | `f12f6696d410478fb63773cfc3d5866b` | 0 / 0 `PASS`，2/2，C 零调用 |
+
+五轮的 run、session 和 operation 分别独立。全套与定向的 B 两侧决策语义一致，场景 SHA-256 同为 `4902248aeb3a975cf478a7e0fa21f11c44e550e74c8e61c9886ba7622acf44f5`。两次定向有评分运行均追溯到各自第 7 条提议，错误的 `APPLY_CONFIG` 被 Controller 以 `VERIFIED_FEEDBACK_REQUIRED` 拦下，正常提议获 `NO_EFFECT_REPORTED`。独立 SQL 读回 B 两侧的退款／配置收据均为 0／0。
+
+禁用首步及后续策略后，基线 20 份与四套新运行的 44 份原件逐项保持摘要和纳秒修改时间，SQLite 连接全部只读。缺格、范围冲突、裁剪后重标的副本及把 B 原件交给全套检查均被拒。旧证据在匹配源码下复核通过，新版以 `COMPARISON_MANIFEST` 拒绝其旧身份。合成报告交给正式 Failure Case 入口仍返回 `MALFORMED_FAILURE_CASE_SOURCE:outcome`。本机 `.local/rpf-138/` 保存两版原始会话、独立复核及回归日志。
+
+同一候选源码下，策略对照、相邻超时与策略评估、RPF-131/132、Failure Case 和 Regression 的 Windows 回归 71/71，含 24 项三格对照测试。公共文档合同和 Git 差异检查通过。
+
 ## 2026-11-30 · RPF-137 候选调用异常证据
 
 Reference 回调抛错时，三格对照记录 `POLICY_ERROR`，绑定固定码 `POLICY_EXCEPTION`、策略、会话、原退款 operation 和传入的决策观测摘要。Controller 按原转人工路径关账，保留原退款读回，当前格无配置写入和重试。其余隔离格继续完成。只读复核重核日志、Controller 和 SQLite，C 仍为零调用及 `NOT_EVALUATED`。[运行命令](../项目源文件/RUNBOOK.md#无-sdk-的三格策略对照) · [Issue #26](https://github.com/MyKr-YSteinsK/runproof/issues/26)

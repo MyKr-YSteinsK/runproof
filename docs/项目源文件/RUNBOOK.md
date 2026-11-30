@@ -154,6 +154,19 @@ RPF-136/137 的 `check-candidate` 复用严格只读复核，按场景内独立�
 
 `failures` 提供提议与预期，`errors` 提供固定错误码和 `POLICY_ERROR` 定位。二者均保留场景、Controller 裁决和事后收据，可在同轮同时出现。实际调用量见 `called`，仅有合规格式的提议进入 `evaluated`，抛错和 C 格未调用分别计入 `error` 与 `not_evaluated`。错误事件绑定原观测与退款 operation，可按摘要、序号复查。[RPF-137 实测](../project/CURRENT_STATE.md#2026-11-30--rpf-137-候选调用异常证据)
 
+#### B 格定向重跑
+
+从完整检查的 `failures` 找到 B 格的预期、实际提议和原事件。在对应源码下保留原运行，验证当前 Reference 时给 B 格选择新目录。
+
+```powershell
+$focused = '.local/rpf-134/compare-b-01'
+& $py -B -m $module run $focused --case B
+& $py -B -m $module verify $focused
+& $py -B -m $module check-candidate $focused --case B
+```
+
+定向运行只创建 `B-follow` 和 `B-sequence`。B 的冻结判据仍是确认回滚后提议 `REPORT_NO_EFFECT`。定向输出的 `scope` 为 `["B"]`，有效 Reference 提议计入一次评分。用 `scenario_sha256` 对照全套的判据，用 `source_sha256`、`run_id`、`manifest_sha256` 和 `evidence` 定位源码、会话和原提议事件。完整检查要求 `["A","B","C"]` 的六个会话，对仅 B 的证据返回 `3/INVALID` 和 `COMPARISON_SCOPE_MISMATCH`。定向结论用于本地策略回归，正式晋升遵循 D-011。[RPF-138 实测](../project/CURRENT_STATE.md#2026-11-30--rpf-138-b-格定向重跑)
+
 ### 超时证据与源码版本
 
 RPF-131 预检、RPF-132 验证和发送前读回，以及上面的 RPF-134 验证共用首步退款核验。只读时，从原始 `REFUND_INTENT` 取提议，按事件顺序和冻结的首步观测核验，由原 Controller 重新裁决。缺意图返回 `REFUND_INTENT_MISSING`，错 operation 或错观测绑定返回 `REFUND_NOT_ADMITTED`。RPF-134 的 `verify` 只读 SQLite 并复查原报告，两个策略函数可禁用。
