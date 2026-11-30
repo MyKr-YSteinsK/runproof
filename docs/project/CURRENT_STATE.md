@@ -2,6 +2,18 @@
 
 > 2026-11-23 接管历史基线。核对基线为 `main@b076d2c4206683ba96eb8ffc6ae2cd290074af0c`。此 SHA 是整理前本地与远端共同基线；当前版本以所在 Git 提交为准。产品合同见 [PROJECT_BRIEF](PROJECT_BRIEF.md)，长期决定见 [DECISIONS](DECISIONS.md)。
 
+## 2026-12-01 · RPF-142 历史会话只读访问与调查拒绝
+
+调查生成先按当前可信源码指纹核对原会话，遇到不匹配在打开业务 SQLite 前停止。原 request、session 和已保存 Witness 仍可只读获取。调查 GET 返回 409 和固定 `INVESTIGATION_SOURCE_MISMATCH`，客户端在原提示位置引导使用与会话匹配的源码版本。[复核入口](../项目源文件/RUNBOOK.md#调查报告-v2) · [Issue #31](https://github.com/MyKr-YSteinsK/runproof/issues/31)
+
+Windows 合成回环实测，Provider 0。用 `0f3dd95c26f01eb0eb038e1b90c2141209917b8e` 新造停手会话 `f42ed9c765604944a7f3afe19640b01b` 和完成会话 `3b505baa81be43079cc7894ecd8d5a35`。旧停手会话结束后，夹具单独提交一次配置变更。基线 `3c96a9cbd044aa74ba996af5b4eb11e42d3a805d` 的调查 GET 返回 200，报告带旧源码映射和新版派生标记。该报告在旧源码下以 `INVESTIGATION_SUMMARY` 退出 3，在基线以 `INVESTIGATION_SOURCE_MISMATCH` 退出 3。
+
+候选 `e3cc96cd260bdfeb6120f8058765a9a211c483ba` 用同一批旧 owner 验证。两个旧 session 和 request 均返回 200，直接调查抛出固定原因，网关只返回 409 错误 JSON。旧完成会话下载的 Witness 字节和 SHA-256 与原件一致，旧源码下带摘要复核退出 0。旧调查原件也在匹配源码下退出 0。只读验收对两个旧 owner 各有 8 次 ledger 连接，业务 SQLite 连接、策略调用和写入均为 0，12 份原件的摘要和修改时间一致。
+
+候选新造的完成与停手会话均产生可复核调查，CLI 退出 0。停手会话在同样的独立夹具变更后仍派生 RPF-140 标记。未知会话、未授权请求和隔离副本 ledger 不可读分别返回 404、403 和 503。客户端回归核对准确的调查 409 才显示版本提示，完成会话的 Witness 下载仍可用。本机 `.local/rpf-142/` 保留原件和实测回执。
+
+Python 聚焦与兼容回归 106/106，Web 回归 88/88，类型检查、公共文档合同和 Git 差异检查均通过，退出码均为 0。
+
 ## 2026-12-01 · RPF-141 Witness 源码与链路诊断
 
 成功 Witness 校验先核对文件体积和外部期望摘要，再分派 schema 并检查会话形状。合法的声明指纹映射与当前可信源码映射不一致时，CLI 返回 `WITNESS_SOURCE_MISMATCH`。原业务和事件重建使用同一次计算出的可信映射。[复核入口](../项目源文件/RUNBOOK.md#调查报告-v2) · [Issue #30](https://github.com/MyKr-YSteinsK/runproof/issues/30)
