@@ -6,6 +6,7 @@ import unittest
 from unittest.mock import patch
 
 from runtime.runproof_runtime.effectwitness import timeout_policy_comparison as comparison
+from runtime.runproof_runtime.effectwitness.competition_agent import AgentPolicy
 from runtime.runproof_runtime.effectwitness.competition_agent_session import append
 from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical, strict
 
@@ -100,6 +101,33 @@ class TimeoutPolicyComparisonTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "POLICY_EVIDENCE_MISSING"):
             comparison.verify_suite(self.run)
 
+    def test_missing_refund_intent_is_rejected_even_after_rehash(self):
+        self.replace_events("A", "follow", lambda rows: [row for row in rows if row["kind"] != "REFUND_INTENT"])
+        with self.assertRaisesRegex(ValueError, "^REFUND_INTENT_MISSING$"):
+            comparison.verify_suite(self.run)
+
+    def test_foreign_refund_operation_or_observation_is_rejected_even_after_rehash(self):
+        file = self.run / "cells" / "A-follow" / "events.jsonl"
+        original = file.read_bytes()
+        foreign = self.cases["A"]["sequence"]["business"]["refund"]["operation_id"]
+        edits = {
+            "operation": {"action_id": foreign, "arguments": {"operation_id": foreign}},
+            "observation": {"observation_sha256": "0" * 64},
+        }
+        for name, fields in edits.items():
+            with self.subTest(name=name):
+                def tamper(rows):
+                    intent = next(row for row in rows if row["kind"] == "REFUND_INTENT")
+                    intent["data"]["proposal"].update(fields)
+                    return rows
+
+                try:
+                    self.replace_events("A", "follow", tamper)
+                    with self.assertRaisesRegex(ValueError, "^REFUND_NOT_ADMITTED$"):
+                        comparison.verify_suite(self.run)
+                finally:
+                    file.write_bytes(original)
+
     def test_no_backfill_from_late_authority_even_when_hash_chain_is_rebuilt(self):
         manifest = strict((self.run / "manifest.json").read_bytes())
         cell = next(c for c in manifest["cells"] if c["case"] == "C" and c["policy"] == comparison.ex.FOLLOW)
@@ -124,7 +152,8 @@ class TimeoutPolicyComparisonTests(unittest.TestCase):
 
         original = inventory()
         connect = sqlite3.connect
-        with (patch.object(comparison, "policy_proposal", side_effect=AssertionError("policy executed again")),
+        with (patch.object(AgentPolicy, "propose", side_effect=AssertionError("refund policy executed during verification")),
+              patch.object(comparison, "policy_proposal", side_effect=AssertionError("policy executed during verification")),
               patch.object(sqlite3, "connect", wraps=connect) as sqlite):
             self.assertEqual(comparison.verify_suite(self.run), self.report)
             self.assertGreater(sqlite.call_count, 0)

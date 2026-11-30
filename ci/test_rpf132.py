@@ -3,8 +3,9 @@ from copy import deepcopy
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
+from runtime.runproof_runtime.effectwitness import rpf131_preflight as host, rpf132_trial as trial
 from runtime.runproof_runtime.effectwitness import rpf132 as app, rpf132_budget as ledger, rpf132_protocol as protocol
 from runtime.runproof_runtime.effectwitness import rpf119_journal as files, timeout_jiuwen as sdk
 from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical, strict
@@ -33,6 +34,31 @@ class TrialTests(unittest.TestCase):
 
     def first(self, budget):
         return budget.exchange(self.cell, 1, self.view, None)
+
+    def test_pre_send_demand_checks_recorded_refund_without_running_policy(self):
+        manifest = self.m | {"source": app.source()}
+        folder = self.folder / "A"
+        folder.mkdir()
+        log, _, _, base, _, _ = trial.context(folder, manifest, self.cell, readonly=False)
+        view = host.model_view(base)
+        frame = trial.frame_identity(manifest, self.cell, view, 1, None)
+        log.emit("MODEL_FRAME", "react_model", frame)
+        with patch.object(host.AgentPolicy, "propose", side_effect=AssertionError("refund policy restart")):
+            self.assertEqual(trial.demand(self.folder, manifest, self.cell, frame, []), (view, None))
+
+    def test_readonly_review_checks_recorded_refund_without_running_policy(self):
+        manifest = self.m | {"source": app.source()}
+        cell = self.cell | {"case": "C", "name": "C"}
+        folder = self.folder / "C"
+        folder.mkdir()
+        log, record, gate, view, _, _ = trial.context(folder, manifest, cell, readonly=False)
+        verdict = host.disposition(log, gate, record, view, (None, "AUTHORITY_UNAVAILABLE", 0))
+        host.closed(log, verdict)
+        budget = Mock(attempts=[])
+        with patch.object(host.AgentPolicy, "propose", side_effect=AssertionError("refund policy restart")):
+            result = trial.review_cell(self.folder, manifest, cell, budget)
+        budget.exchange.assert_not_called()
+        self.assertEqual((result["controller"], result["receipts"]), ("HUMAN_REVIEW_NO_RETRY", [1, 0]))
 
     def test_claim_required_and_never_reopened_to_send(self):
         with self.assertRaises(FileNotFoundError):

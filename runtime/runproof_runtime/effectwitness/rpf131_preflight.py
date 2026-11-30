@@ -67,7 +67,15 @@ def initial_context(log, manifest, cell, before):
     record = ex.case_record(manifest, cell)
     obs = observation(record, 1, None)
     gate = ControllerGate()
-    proposal = AgentPolicy().propose(obs)
+    if log.saved is None:
+        proposal = AgentPolicy().propose(obs)
+    else:
+        # SESSION_STARTED precedes the persisted intent. Both rows are checked by emit below.
+        index = len(log.events) + 1
+        ex.require(index < len(log.saved) and log.saved[index]["kind"] == "REFUND_INTENT", "REFUND_INTENT_MISSING")
+        intent = log.saved[index]["data"]
+        ex.require(isinstance(intent, dict) and "proposal" in intent, "REFUND_INTENT_MISSING")
+        proposal = intent["proposal"]
     ex.require(gate.admit(proposal, obs, None, record["candidates"]) == "APPROVED", "REFUND_NOT_ADMITTED")
     log.emit("SESSION_STARTED", "controller", {"run_id": manifest["run_id"], "cell": cell,
                                                "max_frames": frames.PLAN[cell["name"]][1]})

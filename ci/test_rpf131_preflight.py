@@ -121,7 +121,8 @@ class PreflightTests(unittest.TestCase):
             paths.append(path)
             return original_connect(path, **kwargs)
 
-        with (patch.object(preflight.react, "run", side_effect=AssertionError("model restart")),
+        with (patch.object(preflight.AgentPolicy, "propose", side_effect=AssertionError("refund policy restart")),
+              patch.object(preflight.react, "run", side_effect=AssertionError("model restart")),
               patch.object(preflight, "run_cell", side_effect=AssertionError("business restart")),
               patch.object(frames, "simulated_receive", side_effect=AssertionError("retransmission")),
               patch.object(sqlite3, "connect", side_effect=readonly)):
