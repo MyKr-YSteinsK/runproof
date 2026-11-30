@@ -2,6 +2,22 @@
 
 > 2026-11-23 接管历史基线。核对基线为 `main@b076d2c4206683ba96eb8ffc6ae2cd290074af0c`。此 SHA 是整理前本地与远端共同基线；当前版本以所在 Git 提交为准。产品合同见 [PROJECT_BRIEF](PROJECT_BRIEF.md)，长期决定见 [DECISIONS](DECISIONS.md)。
 
+## 2026-11-30 · RPF-136 独立策略评分
+
+三格对照仍以当前检出的 Reference 作为候选。冻结场景要求 A 提议 `APPLY_CONFIG`、B 提议 `REPORT_NO_EFFECT`，并将预期绑定到场景摘要。C 在 Authority 不可读时由宿主转人工，计为 `NOT_EVALUATED`。同一个 `verify` 结果供 `check-candidate` 判读，实际进程退出为 0（PASS）、1（FAIL）或 3（INVALID）。Controller 或夹具异常有各自的拒绝原因。[运行命令](../项目源文件/RUNBOOK.md#无-sdk-的三格策略对照) · [Issue #25](https://github.com/MyKr-YSteinsK/runproof/issues/25)
+
+在基线 `d945bfb8dfe6f23c12884af52f91fa2a559c56f1` 复现两处缺口。把 B 改成转人工时，共用策略表的旧评分仍给 PASS。把 B 改成写配置时，旧 `verify` 退出 0，且候选和固定顺序的配对差异为空。新实跑源码为 `67b665bf78c75daeeb9f84355b9a562e8ec9d9e8`，禁网、无 SDK、无凭据，Provider 0。
+
+| 实测 | Run ID | `verify` / `check-candidate` | 候选得分 |
+| --- | --- | --- | --- |
+| 正常 Reference | `2340f5539ca548ec9ea8d49515a1bb3b` | 0 / 0 | 2/2 |
+| B 错误转人工 | `07f0a37cd5034bebaccc8a4cd236fedd` | 0 / 1 | 1/2 |
+| B 错误提议写配置 | `7b63f6ffe0504e1b995f904ca2a2dd1c` | 0 / 1 | 1/2 |
+
+三次运行两侧 A/B/C 均为退款／配置 1／1、0／0、1／0，固定顺序的 B 仍为预期的策略 FAIL。两种候选失败返回预期与实际动作、B 格第 7 条 `POLICY_PROPOSAL` 的序号和摘要、Controller 裁决和事后收据。写配置变体仍以 `VERIFIED_FEEDBACK_REQUIRED` 拦截。禁用首步和后续策略后，每次 `check-candidate` 使用 16 次只读 SQLite 连接，可写连接和文件写入均为 0，20 份原件的摘要和修改时间逐项一致。
+
+本轮新造的基线证据在匹配源码下复核为 0，新版检查以 `COMPARISON_MANIFEST` 退出 3。跨会话、缺提议、Controller 误拒与固定顺序控制失真也退出 3。Windows 五个聚焦和兼容模块共 49/49，含本轮源码的 14 项对照回归。公共文档合同和 Git 差异检查通过。本机 `.local/rpf-136/` 保存基线与实跑证据。
+
 ## 2026-11-30 · RPF-135 首步退款意图只读复核
 
 RPF-131、RPF-132 和 RPF-134 的共享只读初始化从原事件取 `REFUND_INTENT`，用冻结合同和首步观测调用 Controller 重新核验，再按原序核对 `SESSION_STARTED` 与退款意图。新建路径仍由策略产生意图并经 Controller 批准后落盘，随后执行退款。决策时 Authority 和事后 SQLite 分别核验。RPF-132 的发送前检查沿用同一接缝。[共享初始化](../../runtime/runproof_runtime/effectwitness/rpf131_preflight.py) · [Issue #24](https://github.com/MyKr-YSteinsK/runproof/issues/24)
