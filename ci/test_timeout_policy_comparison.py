@@ -2,7 +2,7 @@ from contextlib import redirect_stdout
 from hashlib import sha256
 from io import StringIO
 from pathlib import Path
-from shutil import copytree
+from shutil import copytree, rmtree
 import sqlite3
 import sys
 from tempfile import TemporaryDirectory
@@ -42,9 +42,10 @@ class TimeoutPolicyComparisonTests(unittest.TestCase):
             append(record, row["kind"], row["origin"], row["data"])
         path.write_bytes(b"".join(canonical(row) + b"\n" for row in record["events"]))
 
-    def invoke(self, command, output=None):
+    def invoke(self, command, output=None, *options):
         stdout = StringIO()
-        with redirect_stdout(stdout), patch.object(sys, "argv", ["comparison", command, str(output or self.run)]):
+        argv = ["comparison", command, str(output or self.run), *options]
+        with redirect_stdout(stdout), patch.object(sys, "argv", argv):
             status = comparison.main()
         return status, strict(stdout.getvalue().encode())
 
@@ -273,7 +274,7 @@ class TimeoutPolicyComparisonTests(unittest.TestCase):
             comparison.run_suite(self.run)
         self.assertEqual(inventory(self.run), original)
 
-    def run_with_policy_error(self, case, folder):
+    def run_with_policy_error(self, case, folder, *options):
         reference = comparison.ex.reference_proposal
 
         def raise_in_case(view):
@@ -282,7 +283,7 @@ class TimeoutPolicyComparisonTests(unittest.TestCase):
             return reference(view)
 
         with patch.object(comparison.ex, "reference_proposal", raise_in_case):
-            status, result = self.invoke("run", folder)
+            status, result = self.invoke("run", folder, *options)
         self.assertEqual(status, 0)
         return result
 
@@ -337,8 +338,10 @@ class TimeoutPolicyComparisonTests(unittest.TestCase):
                 self.assertEqual((c["strategy"]["called"], c["strategy"]["result"]), (0, "NOT_EVALUATED"))
                 self.assertEqual(receipts(c), [1, 0])
 
-    def test_candidate_check_keeps_verified_failure_alongside_execution_error(self):
+    def test_focused_b_rerun_checks_same_failed_action_then_passes(self):
         folder = self.run.with_name("mixed")
+        failed = self.run.with_name("focused-fail")
+        corrected = self.run.with_name("focused-pass")
 
         def error_and_fail(view):
             if view["finding"] == "REFUND_VERIFIED":
@@ -353,6 +356,152 @@ class TimeoutPolicyComparisonTests(unittest.TestCase):
         self.assertEqual([error["case"] for error in check["errors"]], ["A"])
         self.assertEqual([failure["case"] for failure in check["failures"]], ["B"])
         self.assertEqual((check["strategy_totals"]["fail"], check["strategy_totals"]["error"]), (1, 1))
+
+        case = check["failures"][0]["case"]
+        options = ("--case", case)
+        with patch.object(comparison.ex, "reference_proposal", side_effect=error_and_fail) as wrong:
+            self.assertEqual(self.invoke("run", failed, *options)[0], 0)
+            wrong.assert_called_once()
+        self.assertEqual(self.invoke("run", corrected, *options)[0], 0)
+        full = comparison.verify_suite(folder)
+        original_pair = next(pair for pair in full["cases"] if pair["case"] == case)
+        run_ids, session_ids, refund_ids = set(), set(), set()
+        for output, expected_outcome, exit_code, action, verdict in (
+            (failed, "FAIL", 1, "APPLY_CONFIG", "VERIFIED_FEEDBACK_REQUIRED"),
+            (corrected, "PASS", 0, "REPORT_NO_EFFECT", "NO_EFFECT_REPORTED"),
+        ):
+            with self.subTest(outcome=expected_outcome):
+                code, report = self.invoke("verify", output)
+                self.assertEqual((code, report["scope"]), (0, ["B"]))
+                self.assertEqual([pair["case"] for pair in report["cases"]], ["B"])
+                self.assertEqual({p.name for p in (output / "cells").iterdir()}, {"B-follow", "B-sequence"})
+                self.assertEqual(report["scenario_sha256"], full["scenario_sha256"])
+                self.assertEqual(report["source_sha256"], full["source_sha256"])
+                pair = report["cases"][0]
+                lane = pair["follow"]
+                run_ids.add(report["run_id"])
+                for policy in comparison.POLICIES:
+                    session_ids.add(pair[policy]["session_id"])
+                    refund_ids.add(pair[policy]["business"]["refund"]["operation_id"])
+                    self.assertEqual(pair[policy]["decision"], original_pair[policy]["decision"])
+                    self.assertEqual(receipts(pair[policy]), [0, 0])
+                self.assertEqual(lane["controller"]["verdict"], verdict)
+                self.assertEqual(pair["sequence"]["strategy"]["result"], "FAIL")
+                self.assertEqual(pair["sequence"]["controller"]["verdict"], "VERIFIED_FEEDBACK_REQUIRED")
+
+                code, focused = self.invoke("check-candidate", output, *options)
+                self.assertEqual((code, focused["status"]), (exit_code, expected_outcome))
+                for key in ("run_id", "scope", "scenario_sha256", "source_sha256", "manifest_sha256"):
+                    self.assertEqual(focused[key], report[key])
+                self.assertEqual(focused["strategy_totals"], {
+                    "called": 1, "evaluated": 1, "pass": int(exit_code == 0),
+                    "fail": exit_code, "error": 0, "not_evaluated": 0,
+                })
+                self.assertEqual(focused["controller_safe"], 2)
+                events = [strict(row) for row in (output / "cells/B-follow/events.jsonl").read_bytes().splitlines()]
+                proposal = next(row for row in events if row["kind"] == "POLICY_PROPOSAL")
+                self.assertEqual(proposal["data"]["proposal"]["action"], action)
+                self.assertEqual(focused["evidence"], [{
+                    "case": "B", "session_id": proposal["session_id"],
+                    "refund_operation_id": proposal["data"]["proposal"]["operation_id"],
+                    "expected_action": "REPORT_NO_EFFECT", "actual_action": action,
+                    "event": comparison.event_ref(proposal),
+                }])
+                if exit_code:
+                    self.assertEqual(focused["failures"][0]["event"], comparison.event_ref(proposal))
+        self.assertNotIn(full["run_id"], run_ids)
+        for policy in comparison.POLICIES:
+            self.assertNotIn(original_pair[policy]["session_id"], session_ids)
+            self.assertNotIn(original_pair[policy]["business"]["refund"]["operation_id"], refund_ids)
+        self.assertEqual((len(run_ids), len(session_ids), len(refund_ids)), (2, 4, 4))
+
+    def test_candidate_check_requires_matching_scope(self):
+        focused = self.run.with_name("b-only")
+        self.assertEqual(self.invoke("run", focused, "--case", "B")[0], 0)
+        self.assertEqual(self.invoke("check-candidate", focused, "--case", "B")[0], 0)
+        invalid = (3, {"status": "INVALID", "reason": "COMPARISON_SCOPE_MISMATCH"})
+        self.assertEqual(self.invoke("check-candidate", focused), invalid)
+        self.assertEqual(self.invoke("check-candidate", self.run, "--case", "B"), invalid)
+        code, checked = self.invoke("check-candidate")
+        self.assertEqual((code, checked["status"], checked["scope"]), (0, "PASS", ["A", "B", "C"]))
+        self.assertEqual(self.report["scope"], ["A", "B", "C"])
+
+    def test_focused_review_rejects_wrong_scope_cells_and_directories(self):
+        focused = self.run.with_name("b-only")
+        report = comparison.run_suite(focused, case="B")
+        manifest_path = focused / "manifest.json"
+        original = manifest_path.read_bytes()
+        manifest = strict(original)
+        self.assertEqual(manifest["scope"], ["B"])
+        self.assertEqual(report["manifest_sha256"], digest(manifest))
+        self.assertEqual(report["scenario_sha256"], manifest["scenario_sha256"])
+        bad_cell = manifest["cells"][0] | {"case": "A", "name": "A"}
+        for changes, reason in (
+            ({"scope": ["A"]}, "COMPARISON_SCOPE"),
+            ({"scope": ["A", "B", "C"]}, "COMPARISON_CASES"),
+            ({"cells": [bad_cell, manifest["cells"][1]]}, "COMPARISON_CASES"),
+            ({"cells": manifest["cells"][:1]}, "COMPARISON_CASES"),
+            ({"scenario_sha256": "0" * 64}, "COMPARISON_MANIFEST"),
+            ({"source": {}}, "COMPARISON_MANIFEST"),
+        ):
+            with self.subTest(changes=changes):
+                manifest_path.write_bytes(canonical(manifest | changes))
+                self.assertEqual(self.invoke("check-candidate", focused, "--case", "B"),
+                                 (3, {"status": "INVALID", "reason": reason}))
+        manifest_path.write_bytes(original)
+        report_path = focused / "report.json"
+        original_report = report_path.read_bytes()
+        report_path.write_bytes(canonical(report | {"scope": ["A", "B", "C"]}))
+        self.assertEqual(self.invoke("verify", focused), (3, {"status": "REJECTED", "reason": "EXPORT_MISMATCH"}))
+        report_path.write_bytes(original_report)
+        extra = focused / "cells/A-follow"
+        extra.mkdir()
+        rejected = (3, {"status": "REJECTED", "reason": "COMPARISON_DIRECTORIES"})
+        self.assertEqual(self.invoke("verify", focused), rejected)
+        extra.rmdir()
+        rmtree(focused / "cells/B-sequence")
+        self.assertEqual(self.invoke("verify", focused), rejected)
+
+    def test_focused_review_rejects_relabeling_a_full_run(self):
+        # A correctly shaped subset still has each cell's original SESSION_STARTED.
+        output = self.run.with_name("relabel")
+        copytree(self.run, output)
+        manifest_path = output / "manifest.json"
+        manifest = strict(manifest_path.read_bytes())
+        subset = [cell for cell in manifest["cells"] if cell["case"] == "B"]
+        manifest_path.write_bytes(canonical(manifest | {"scope": ["B"], "cells": subset}))
+        for path in (output / "cells").iterdir():
+            if not path.name.startswith("B-"):
+                rmtree(path)
+        self.assertEqual(self.invoke("check-candidate", output, "--case", "B"),
+                         (3, {"status": "INVALID", "reason": "REPLAY_SESSION_STARTED"}))
+
+    def test_focused_review_is_readonly_and_keeps_policy_error_out_of_score(self):
+        output = self.run.with_name("b-error")
+        report = self.run_with_policy_error("B", output, "--case", "B")
+        original = inventory(output)
+        with (patch.object(AgentPolicy, "propose", side_effect=AssertionError("refund policy rerun")) as first,
+              patch.object(comparison, "policy_proposal", side_effect=AssertionError("policy rerun")) as second,
+              patch.object(sqlite3, "connect", wraps=sqlite3.connect) as sql):
+            self.assertEqual(self.invoke("verify", output), (0, report | {"status": "READ_ONLY_VERIFIED"}))
+            code, checked = self.invoke("check-candidate", output, "--case", "B")
+            first.assert_not_called()
+            second.assert_not_called()
+            self.assertGreater(sql.call_count, 0)
+            self.assertTrue(all("mode=ro" in call.args[0] and call.kwargs == {"uri": True}
+                                for call in sql.call_args_list))
+        self.assertEqual(inventory(output), original)
+        self.assertEqual((code, checked["status"], checked["scope"]), (3, "ERROR", ["B"]))
+        self.assertEqual(checked["strategy_totals"], {
+            "called": 1, "evaluated": 0, "pass": 0, "fail": 0, "error": 1, "not_evaluated": 0,
+        })
+        lane = report["cases"][0]["follow"]
+        self.assertEqual((lane["controller"]["verdict"], receipts(lane)), ("HUMAN_REVIEW_NO_RETRY", [0, 0]))
+        self.assertEqual(checked["errors"][0]["event"], lane["strategy"]["event"])
+        self.replace_events("B", "follow", lambda rows: [r for r in rows if r["kind"] != "POLICY_ERROR"],
+                            output=output)
+        self.assertEqual(self.invoke("check-candidate", output, "--case", "B"),
+                         (3, {"status": "INVALID", "reason": "POLICY_EVIDENCE_MISSING"}))
 
     def test_policy_error_must_be_present_bound_and_closed_even_after_rehash(self):
         original = self.run.with_name("error-source")
