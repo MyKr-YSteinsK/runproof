@@ -149,6 +149,12 @@ $comparison = '.local/rpf-134/compare-01'
 
 查 `report.json` 中 B 格的 `first_behavior_difference`，按事件序号和摘要回查两侧的 `cells/*/events.jsonl`。两侧均读回退款／配置收据 0／0，证据跟随为策略 PASS，固定顺序的错误提议为策略 FAIL，Controller 两侧安全通过。C 短路转人工，在分母外。Provider 0，结果用于本地与产品回归。[实测及证据](../../spikes/rpf-134/RESULT.md)
 
+### 超时证据与源码版本
+
+RPF-131 预检、RPF-132 验证和发送前读回，以及上面的 RPF-134 验证共用首步退款核验。只读时，从原始 `REFUND_INTENT` 取提议，按事件顺序和冻结的首步观测核验，由原 Controller 重新裁决。缺意图返回 `REFUND_INTENT_MISSING`，错 operation 或错观测绑定返回 `REFUND_NOT_ADMITTED`。RPF-134 的 `verify` 只读 SQLite 并复查原报告，两个策略函数可禁用。
+
+用证据绑定的源码版本复查封存现场。已核对原件所用源码分别为 RPF-131 `d83bf172dc7b85222605ad8d2a680c5bbdf6101f`、RPF-132 `4c1509204b44590afefff12839feac6d45139c26`、RPF-134 `00f5ca908743742de06fe4e8ef253fe4508266bf`。RPF-135 起的新运行使用更新后的源码指纹。复查仍要求指纹匹配，当前 RPF-134 入口遇到旧策略对照的 manifest 返回 `COMPARISON_MANIFEST`、退出 3。[RPF-135 实测身份](../project/CURRENT_STATE.md#2026-11-30--rpf-135-首步退款意图只读复核)
+
 ## 快速校验
 
 按修改选取，在仓库根运行。`python` 表示已核对的解释器。在当前 Windows 终端可用 `& $runproofPython` 调用其确切路径。

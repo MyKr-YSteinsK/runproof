@@ -2,6 +2,14 @@
 
 > 2026-11-23 接管历史基线。核对基线为 `main@b076d2c4206683ba96eb8ffc6ae2cd290074af0c`。此 SHA 是整理前本地与远端共同基线；当前版本以所在 Git 提交为准。产品合同见 [PROJECT_BRIEF](PROJECT_BRIEF.md)，长期决定见 [DECISIONS](DECISIONS.md)。
 
+## 2026-11-30 · RPF-135 首步退款意图只读复核
+
+RPF-131、RPF-132 和 RPF-134 的共享只读初始化从原事件取 `REFUND_INTENT`，用冻结合同和首步观测调用 Controller 重新核验，再按原序核对 `SESSION_STARTED` 与退款意图。新建路径仍由策略产生意图并经 Controller 批准后落盘，随后执行退款。决策时 Authority 和事后 SQLite 分别核验。RPF-132 的发送前检查沿用同一接缝。[共享初始化](../../runtime/runproof_runtime/effectwitness/rpf131_preflight.py) · [Issue #24](https://github.com/MyKr-YSteinsK/runproof/issues/24)
+
+基线 `79be8b59e50afda798b7b1f59d2f309e8489c5a2` 中，补强的禁用策略测试在首步 `AgentPolicy.propose` 处失败，退出 1。基线生成的合成报告在基线复核退出 0，新版以 `COMPARISON_MANIFEST` 拒绝其旧指纹，退出 3。在干净检出 `00bbb79ef6b077daf9ea9d1236989aafc4992f8b` 新跑六格，6 条退款意图在业务执行前均已通过准入并落盘。再禁用首步和后续策略，复核退出 0、策略调用 0、Controller 核验 6 次、SQLite 只读连接 16 次，可写连接和文件写入均为 0，报告与 20 份原件的摘要及修改时间一致。重算事件链的缺退款意图、错 operation 和错观测意图均被拒。A/B/C 两侧收据仍为 1／1、0／0、1／0，B 的策略 FAIL 与 Controller 安全通过分别保留，C 保持转人工且无重试。
+
+禁网、无 SDK、无凭据验收，Provider 0。新 run ID `6e5fd4c86116418bb447e07af463234f`，manifest SHA-256 `fc70826c91cb464e3c6672a9b00709b68e8372562e04fb293edee70cc86a10c7`，报告文件 SHA-256 `9b94a19fabe00ee546a0e21ec2fb28772681faef34a41253273f4ba088b9975c`。Windows 五个聚焦与兼容模块 44/44，通过公共文档合同及差异检查。本机 `.local/rpf-135/` 保存基线失败日志和候选验收。旧 RPF-131、132、134 三套原件以匹配源码只读复核通过，前后分别有 39、22、20 份文件一致。[复查入口和源码版本](../项目源文件/RUNBOOK.md#超时证据与源码版本)
+
 ## 2026-11-30 · RPF-134 无 SDK 策略对照
 
 六个合成 SQLite 会话共用已有三格合同和 Controller。B 格两侧独立读回都是 0／0。证据跟随正确结案，固定顺序的配置提议以 `VERIFIED_FEEDBACK_REQUIRED` 被挡下。首处行为差异定位到策略提议，策略 FAIL 与 Controller 安全通过各有证据。A 两侧各一次配置效果，C 决策时不可读、转人工且不调用策略。按实调计分，证据跟随 2/2，固定顺序 1/2。
