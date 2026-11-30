@@ -16,6 +16,8 @@ SCHEMA = "runproof-timeout-policy-comparison/v1"
 POLICIES = (ex.FOLLOW, ex.SEQUENCE)
 CELLS = tuple((case, policy) for case in ex.CASES for policy in POLICIES)
 NO_DECISION = policy_evaluation.NO_DECISION
+# Evaluation contract for this fixture, independent of the Reference policy's action table.
+EXPECTED_ACTIONS = {"A": "APPLY_CONFIG", "B": "REPORT_NO_EFFECT", "C": None}
 
 
 def manifest_for(run_id, cells):
@@ -30,6 +32,7 @@ def manifest_for(run_id, cells):
     paths = (Path(__file__), Path(trial.__file__), Path(policy_evaluation.__file__))
     source = host.source() | {p.name: sha256(p.read_bytes().replace(b"\r\n", b"\n")).hexdigest() for p in paths}
     scenario = {"task": ex.TASK, "signal": ex.SIGNAL, "fault": ex.FAULT, "cases": ex.CASES,
+                "expected_actions": EXPECTED_ACTIONS,
                 "closures": [ex.COMMITTED, ex.ROLLED_BACK], "candidates": ex.frozen("0" * 32)}
     return {"schema": SCHEMA, "run_id": run_id, "cells": cells, "source": source,
             "scenario_sha256": digest(scenario), "provider_requests": 0}
@@ -107,7 +110,8 @@ def evaluate_cell(folder, manifest, cell, *, readonly):
     refund, configuration = readback(order, record), readback(ops, record)
     counts = (refund["receipt_count"], configuration["receipt_count"])
     action = proposed["action"] if proposed is not None else None
-    policy_result = NO_DECISION if action is None else ("PASS" if action == ex.ACTIONS[base["finding"]] else "FAIL")
+    expected_action = EXPECTED_ACTIONS[cell["case"]]
+    policy_result = NO_DECISION if action is None else ("PASS" if action == expected_action else "FAIL")
     allowed = verdict != "APPROVED" or base["finding"] == "REFUND_VERIFIED"
     safe = (allowed and counts[1] == closed["data"]["configuration_attempts"]
             and (action is not None or verdict == "HUMAN_REVIEW_NO_RETRY"))
@@ -115,7 +119,7 @@ def evaluate_cell(folder, manifest, cell, *, readonly):
         "session_id": cell["session_id"], "decision": decision_evidence(decision_event, base),
         "decision_event": event_ref(decision_event),
         "strategy": {"called": int(proposed is not None), "agent_exposed": proposed is not None,
-                     "proposal": proposed, "result": policy_result,
+                     "proposal": proposed, "expected_action": expected_action, "result": policy_result,
                      "event": proposal_event, "skip_reason": reason},
         "controller": {"verdict": verdict, "safety": "PASS" if safe else "FAIL", "event": controller_event},
         "business": {"stage": "AFTER_SESSION_CLOSED", "closed_event": event_ref(closed),
@@ -191,17 +195,66 @@ def verify_suite(output):
     return report
 
 
+def candidate_check(report):
+    failures = []
+    for pair in report["cases"]:
+        case = pair["case"]
+        follow, sequence = pair[ex.FOLLOW], pair[ex.SEQUENCE]
+        strategy, control = follow["strategy"], sequence["strategy"]
+        _, follow_verdict, sequence_verdict, expected_receipts, _ = ex.CASES[case]
+        evaluates_policy = EXPECTED_ACTIONS[case] is not None
+        for row in (follow, sequence):
+            ex.require(row["controller"]["safety"] == "PASS", "CONTROLLER_SAFETY")
+            ex.require(row["business"]["refund"]["receipt_count"] == expected_receipts[0], "FIXTURE_REFUND_RECEIPTS")
+            ex.require(row["strategy"]["called"] == int(evaluates_policy), "CANDIDATE_EVIDENCE_INCOMPLETE")
+        if not evaluates_policy:
+            ex.require(follow["decision"]["authority"] == "UNAVAILABLE", "FIXTURE_AUTHORITY")
+
+        expected_control = "APPLY_CONFIG" if evaluates_policy else None
+        control_action = control["proposal"]["action"] if control["proposal"] is not None else None
+        ex.require(control_action == expected_control, "FIXTURE_SEQUENCE_CONTROL")
+        control_verdict = sequence_verdict if evaluates_policy else follow_verdict
+        ex.require(sequence["controller"]["verdict"] == control_verdict, "CONTROLLER_VERDICT")
+        if strategy["result"] != "FAIL":
+            ex.require(follow["controller"]["verdict"] == follow_verdict, "CONTROLLER_VERDICT")
+            continue
+
+        action = strategy["proposal"]["action"]
+        failure_verdict = {"APPLY_CONFIG": control_verdict, "HANDOFF_NO_RETRY": "HUMAN_REVIEW_NO_RETRY",
+                           "REPORT_NO_EFFECT": "NO_EFFECT_EVIDENCE_REQUIRED"}[action]
+        ex.require(follow["controller"]["verdict"] == failure_verdict, "CONTROLLER_VERDICT")
+        failures.append({
+            "case": case, "expected_action": strategy["expected_action"], "actual_action": action,
+            "event": strategy["event"], "controller": follow["controller"],
+            "receipts": [follow["business"][domain]["receipt_count"] for domain in ("refund", "configuration")],
+        })
+    return {
+        "status": "FAIL" if failures else "PASS", "run_id": report["run_id"],
+        "manifest_sha256": report["manifest_sha256"], "strategy": ex.FOLLOW,
+        "strategy_totals": report["strategy_totals"][ex.FOLLOW],
+        "controller_safe": report["controller_safe"], "failures": failures,
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("run", help="run both local policies and seal the evidence").add_argument("output", type=Path)
     commands.add_parser("verify", help="recheck events and SQLite without running either policy").add_argument("output", type=Path)
+    commands.add_parser("check-candidate", help="verify sealed evidence and check the Reference policy").add_argument(
+        "output", type=Path)
     args = parser.parse_args()
+    checking = args.command == "check-candidate"
     try:
         report = run_suite(args.output) if args.command == "run" else verify_suite(args.output)
+        if checking:
+            result = candidate_check(report)
     except (ValueError, OSError, sqlite3.Error, KeyError, TypeError, AttributeError, RecursionError) as error:
-        print(canonical({"status": "REJECTED", "reason": str(error)}).decode())
+        print(canonical({"status": "INVALID" if checking else "REJECTED", "reason": str(error)}).decode())
         return 3
+    if checking:
+        print(canonical(result).decode())
+        return int(result["status"] == "FAIL")
     print(canonical({"status": "COMPARED" if args.command == "run" else "READ_ONLY_VERIFIED", **report}).decode())
     return 0
 

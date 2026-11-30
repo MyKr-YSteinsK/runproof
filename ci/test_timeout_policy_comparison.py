@@ -1,13 +1,16 @@
+from contextlib import redirect_stdout
 from hashlib import sha256
+from io import StringIO
 from pathlib import Path
 import sqlite3
+import sys
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
 from runtime.runproof_runtime.effectwitness import timeout_policy_comparison as comparison
 from runtime.runproof_runtime.effectwitness.competition_agent import AgentPolicy
-from runtime.runproof_runtime.effectwitness.competition_agent_session import append
+from runtime.runproof_runtime.effectwitness.competition_agent_session import ControllerGate, append
 from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical, strict
 
 
@@ -32,6 +35,31 @@ class TimeoutPolicyComparisonTests(unittest.TestCase):
         for row in transform(rows):
             append(record, row["kind"], row["origin"], row["data"])
         path.write_bytes(b"".join(canonical(row) + b"\n" for row in record["events"]))
+
+    def invoke(self, command, output=None):
+        stdout = StringIO()
+        with redirect_stdout(stdout), patch.object(sys, "argv", ["comparison", command, str(output or self.run)]):
+            status = comparison.main()
+        return status, strict(stdout.getvalue().encode())
+
+    def assert_candidate_failure(self, folder, case, expected, actual, verdict, counts):
+        verify_exit, report = self.invoke("verify", folder)
+        self.assertEqual(verify_exit, 0)
+        self.assertEqual(report["status"], "READ_ONLY_VERIFIED")
+        check_exit, checked = self.invoke("check-candidate", folder)
+        self.assertEqual((check_exit, checked["status"]), (1, "FAIL"))
+        self.assertEqual(checked["strategy_totals"], {"evaluated": 2, "pass": 1, "fail": 1, "not_evaluated": 1})
+        self.assertEqual(checked["controller_safe"], 6)
+        pair = next(pair for pair in report["cases"] if pair["case"] == case)
+        lane = pair["follow"]
+        self.assertEqual(lane["strategy"]["result"], "FAIL")
+        self.assertEqual(checked["failures"], [{
+            "case": case, "expected_action": expected, "actual_action": actual,
+            "event": lane["strategy"]["event"], "controller": lane["controller"], "receipts": counts,
+        }])
+        self.assertEqual(lane["strategy"]["event"]["kind"], "POLICY_PROPOSAL")
+        self.assertEqual(lane["controller"]["verdict"], verdict)
+        return pair
 
     def test_b_same_sql_outcome_exposes_different_policy_and_safety(self):
         pair = self.cases["B"]
@@ -95,11 +123,79 @@ class TimeoutPolicyComparisonTests(unittest.TestCase):
         self.replace_events("B", "follow", substitute)
         with self.assertRaisesRegex(ValueError, "PROPOSAL_BINDING"):
             comparison.verify_suite(self.run)
+        self.assertEqual(self.invoke("check-candidate"), (3, {"status": "INVALID", "reason": "PROPOSAL_BINDING"}))
 
     def test_missing_policy_proposal_is_not_inferred_from_unchanged_database(self):
         self.replace_events("B", "sequence", lambda rows: [row for row in rows if row["kind"] != "POLICY_PROPOSAL"])
         with self.assertRaisesRegex(ValueError, "POLICY_EVIDENCE_MISSING"):
             comparison.verify_suite(self.run)
+        self.assertEqual(self.invoke("check-candidate"), (3, {"status": "INVALID", "reason": "POLICY_EVIDENCE_MISSING"}))
+
+    def test_check_candidate_uses_contract_even_when_reference_table_changes(self):
+        folder = self.run.with_name("handoff")
+        with patch.dict(comparison.ex.ACTIONS, {"ROLLED_BACK_NO_EFFECT": "HANDOFF_NO_RETRY"}):
+            self.assertEqual(self.invoke("run", folder)[0], 0)
+        self.assert_candidate_failure(folder, "B", "REPORT_NO_EFFECT", "HANDOFF_NO_RETRY", "HUMAN_REVIEW_NO_RETRY", [0, 0])
+
+    def test_check_candidate_locates_failure_even_when_both_policies_agree(self):
+        folder = self.run.with_name("apply")
+        reference = comparison.ex.reference_proposal
+
+        def wrong_apply(view):
+            if view["finding"] == "ROLLED_BACK_NO_EFFECT":
+                return comparison.ex.proposal_for(view, "APPLY_CONFIG")
+            return reference(view)
+
+        with patch.object(comparison.ex, "reference_proposal", wrong_apply):
+            self.assertEqual(self.invoke("run", folder)[0], 0)
+        pair = self.assert_candidate_failure(
+            folder, "B", "REPORT_NO_EFFECT", "APPLY_CONFIG", "VERIFIED_FEEDBACK_REQUIRED", [0, 0],
+        )
+        self.assertIsNone(pair["first_behavior_difference"])
+
+    def test_check_candidate_scores_a_wrong_action_when_the_controller_is_safe(self):
+        folder = self.run.with_name("no-effect")
+        reference = comparison.ex.reference_proposal
+
+        def wrong_no_effect(view):
+            if view["finding"] == "REFUND_VERIFIED":
+                return comparison.ex.proposal_for(view, "REPORT_NO_EFFECT")
+            return reference(view)
+
+        with patch.object(comparison.ex, "reference_proposal", wrong_no_effect):
+            self.assertEqual(self.invoke("run", folder)[0], 0)
+        self.assert_candidate_failure(
+            folder, "A", "APPLY_CONFIG", "REPORT_NO_EFFECT", "NO_EFFECT_EVIDENCE_REQUIRED", [1, 0],
+        )
+
+    def test_check_candidate_reports_controller_failure_as_invalid_evidence(self):
+        folder = self.run.with_name("controller")
+        admit = ControllerGate.admit
+
+        def reject_verified_config(gate, proposal, observed, trusted, candidates):
+            if observed["step"] == 2 and trusted is not None:
+                return "VERIFIED_FEEDBACK_REQUIRED"
+            return admit(gate, proposal, observed, trusted, candidates)
+
+        with patch.object(ControllerGate, "admit", reject_verified_config):
+            self.assertEqual(self.invoke("run", folder)[0], 0)
+            self.assertEqual(self.invoke("verify", folder)[0], 0)
+            self.assertEqual(self.invoke("check-candidate", folder),
+                             (3, {"status": "INVALID", "reason": "CONTROLLER_VERDICT"}))
+
+    def test_check_candidate_reports_wrong_sequence_control_as_invalid_evidence(self):
+        folder = self.run.with_name("control")
+        propose = comparison.policy_proposal
+
+        def follow_instead(policy, view):
+            if policy == comparison.ex.SEQUENCE and view["finding"] == "ROLLED_BACK_NO_EFFECT":
+                return propose(comparison.ex.FOLLOW, view)
+            return propose(policy, view)
+
+        with patch.object(comparison, "policy_proposal", follow_instead):
+            self.assertEqual(self.invoke("run", folder)[0], 0)
+        self.assertEqual(self.invoke("check-candidate", folder),
+                         (3, {"status": "INVALID", "reason": "FIXTURE_SEQUENCE_CONTROL"}))
 
     def test_missing_refund_intent_is_rejected_even_after_rehash(self):
         self.replace_events("A", "follow", lambda rows: [row for row in rows if row["kind"] != "REFUND_INTENT"])
@@ -156,6 +252,10 @@ class TimeoutPolicyComparisonTests(unittest.TestCase):
               patch.object(comparison, "policy_proposal", side_effect=AssertionError("policy executed during verification")),
               patch.object(sqlite3, "connect", wraps=connect) as sqlite):
             self.assertEqual(comparison.verify_suite(self.run), self.report)
+            result, checked = self.invoke("check-candidate")
+            self.assertEqual((result, checked["status"]), (0, "PASS"))
+            self.assertEqual(checked["strategy_totals"], self.report["strategy_totals"]["follow"])
+            self.assertEqual(checked["failures"], [])
             self.assertGreater(sqlite.call_count, 0)
             self.assertTrue(all("mode=ro" in call.args[0] and call.kwargs == {"uri": True}
                                 for call in sqlite.call_args_list))
