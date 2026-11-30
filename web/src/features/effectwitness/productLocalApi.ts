@@ -1,5 +1,6 @@
 const base = "/effectwitness-product-api";
 export const mode = "CONTROLLED_LOCAL_PRODUCT";
+export const investigationSourceMismatch = "INVESTIGATION_SOURCE_MISMATCH";
 
 export type Capability = { mode: string; remaining: number; blocked: boolean; provider_reservations: number; latest: string | null };
 type Event = { seq: number; kind: string; domain: string | null };
@@ -20,6 +21,12 @@ export type Session = {
 
 export async function requestLocalProduct(path: string, init?: RequestInit) {
   const response = await fetch(base + path, { ...init, cache: "no-store", signal: AbortSignal.timeout(12000) });
+  if (response.status === 409 && (init?.method ?? "GET") === "GET" && /^\/investigation\/[a-f0-9]{32}$/.test(path)) {
+    const value: unknown = await response.json().catch(() => null);
+    if (value && typeof value === "object" && "error" in value && value.error === investigationSourceMismatch) {
+      throw new Error(investigationSourceMismatch);
+    }
+  }
   if (!response.ok) throw new Error(`GATEWAY_${response.status}`);
   return response;
 }

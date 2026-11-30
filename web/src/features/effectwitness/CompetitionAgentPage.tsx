@@ -6,6 +6,7 @@ import {
   readAgentInvestigation, readAgentSession, readAgentWitness,
   type AgentCapability, type AgentEvent, type AgentInvestigation, type AgentSession,
 } from "./competitionAgentApi";
+import { investigationSourceMismatch } from "./productLocalApi";
 import "./competition-agent.css";
 
 const pendingKey = "runproof-competition-agent-pending";
@@ -72,6 +73,15 @@ export async function publishInvestigation(
     read = { state: "unavailable", reason: reasonCode(error, "INVESTIGATION_UNAVAILABLE") };
   }
   if (current()) publish(read);
+}
+
+export function InvestigationUnavailable({ reason, label }: {
+  reason: string; label: (cn: string, en: string) => string;
+}) {
+  const message = reason === investigationSourceMismatch
+    ? label("请用与会话匹配的源码版本生成调查。", "Use the source version that matches this session to generate an investigation.")
+    : label("调查证据暂不可用。可刷新只读结果。", "Investigation evidence unavailable. You can refresh read-only results.");
+  return <p role="status">{message} <code>{reason}</code></p>;
 }
 
 export function InvestigationEvidence({ report, label }: {
@@ -276,10 +286,7 @@ export function CompetitionAgentPage({ search }: { search: string }) {
             </article>;
           })}
           {investigation?.state === "loading" && <p role="status">{l("正在读取本次调查证据。", "Loading investigation evidence.")}</p>}
-          {investigation?.state === "unavailable" && <p role="status">{l(
-            "调查证据暂不可用。可刷新只读结果。",
-            "Investigation evidence unavailable. You can refresh read-only results.",
-          )} <code>{investigation.reason}</code></p>}
+          {investigation?.state === "unavailable" && <InvestigationUnavailable reason={investigation.reason} label={l} />}
           {investigation?.state === "ready" && <InvestigationEvidence report={investigation.report} label={l} />}
           <h3>{session.status === "COMPLETED" ? "Witness" : l("诊断报告", "Investigation report")}</h3>
           {session.status === "COMPLETED" && investigation?.state !== "ready" && <p>{l(
@@ -288,7 +295,7 @@ export function CompetitionAgentPage({ search }: { search: string }) {
           )}</p>}
           <button type="button" disabled={!cap || !exportKind || exportRead?.state === "loading"} onClick={download}>{session.status === "COMPLETED" ? l("下载 Agent Witness", "Download Agent Witness") : l("下载调查报告", "Download investigation")}</button>
           {exportRead?.state === "ready" && <p role="status">SHA-256 <code>{exportRead.hash}</code></p>}
-          {exportRead?.state === "unavailable" && <p role="status">{l(
+          {exportRead?.state === "unavailable" && exportRead.reason !== investigationSourceMismatch && <p role="status">{l(
             "导出失败。可刷新只读结果后再试。",
             "Export unavailable. Refresh read-only results and try again.",
           )} <code>{exportRead.reason}</code></p>}

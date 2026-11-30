@@ -65,7 +65,15 @@ def server_for(product, token, port=8780):
                     if valid.fullmatch(identity):
                         data, witness = product.lookup("request" if kind == "request" else "id", identity)
                         if kind == "investigation" and data and hasattr(product, "investigate"):
-                            self.send_bytes(200, canonical(product.investigate(data)), witness=True)
+                            try:
+                                report = product.investigate(data)
+                            except ValueError as error:
+                                reason = str(error)
+                                if reason != "INVESTIGATION_SOURCE_MISMATCH":
+                                    raise
+                                self.reply(409, {"error": reason})
+                                return
+                            self.send_bytes(200, canonical(report), witness=True)
                             return
                         if kind == "witness" and witness and len(witness) <= MAX_WITNESS:
                             self.send_bytes(200, witness, witness=True)

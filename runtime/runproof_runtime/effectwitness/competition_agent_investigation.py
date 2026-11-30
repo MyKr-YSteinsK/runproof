@@ -69,6 +69,8 @@ def summarize(record, readings):
 
 
 def investigate(owner, record):
+    if record["source"] != sources():
+        raise ValueError("INVESTIGATION_SOURCE_MISMATCH")
     readings = []
     for contract, port_type in zip(record["candidates"], (OrderPort, OpsPort), strict=True):
         reading = {"operation": contract["effect"]["operation_id"],
