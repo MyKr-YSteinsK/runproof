@@ -45,6 +45,8 @@
 
 CLI 返回 `CONTENT_CHECKED_LOCAL` 表示通过内容复核，`VERIFIED_ANCHORED` 还表示与提供的独立摘要一致。诊断同时给出业务读回和任务完成状态。成功任务使用 Witness 复核，外部签发者为 `NOT_ESTABLISHED`。CLI 退出 3 时输出具体拒绝原因。旧诊断 v1 返回 `INVESTIGATION_LEGACY_SCHEMA`，与当前源码不匹配的 v2 返回 `INVESTIGATION_SOURCE_MISMATCH`。保留旧字节并用匹配原 source map 的工程包或源码验证。v1 的无锚内容检查存在本轮记录的语义缺口。
 
+复核成功 Witness 时，`WITNESS_DIGEST` 指文件体积超限或与外部期望摘要不符，优先核对文件与摘要。`WITNESS_SOURCE_MISMATCH` 指格式有效的声明指纹与当前可信源码映射不一致，用可信记录定位匹配的 verifier。该原因仅说明指纹不符，材料完整性和来源仍需独立证据。原件与按可信源码重建的 Witness 字节不一致时，CLI 返回 `WITNESS_CHAIN`。声明缺失或格式无效返回 `INVALID_ARTIFACT`。[RPF-141 实测](../project/CURRENT_STATE.md#2026-12-01--rpf-141-witness-源码与链路诊断)
+
 ## 本地策略对照
 
 在仓库根使用已核对的 `$py`。全量评测尝试 12 个新的合成会话，聚焦命令在一个场景下为两种策略各创建一个会话。确定性策略的运行目录取 `.local/rpf-117/` 或 `.local/rpf-121/` 下的新路径。

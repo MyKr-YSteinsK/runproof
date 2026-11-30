@@ -2,6 +2,27 @@
 
 > 2026-11-23 接管历史基线。核对基线为 `main@b076d2c4206683ba96eb8ffc6ae2cd290074af0c`。此 SHA 是整理前本地与远端共同基线；当前版本以所在 Git 提交为准。产品合同见 [PROJECT_BRIEF](PROJECT_BRIEF.md)，长期决定见 [DECISIONS](DECISIONS.md)。
 
+## 2026-12-01 · RPF-141 Witness 源码与链路诊断
+
+成功 Witness 校验先核对文件体积和外部期望摘要，再分派 schema 并检查会话形状。合法的声明指纹映射与当前可信源码映射不一致时，CLI 返回 `WITNESS_SOURCE_MISMATCH`。原业务和事件重建使用同一次计算出的可信映射。[复核入口](../项目源文件/RUNBOOK.md#调查报告-v2) · [Issue #30](https://github.com/MyKr-YSteinsK/runproof/issues/30)
+
+Windows CPython 3.12，Provider 0。用两个新隔离 owner 从实际产品入口完成合成的退款与配置，每域各一条收据。基线 `6b294c1aa4cd61430dccabfe6b9e355d7e29645c` 生成会话 `a1d9919a00d04958b4f427de34a558c9`，候选 `92f1c690e149365a7c7f3e143cf239ee8fd7d6cd` 生成会话 `5629b127c552474194b36bc20aa34e4b`。基线 Witness 和调查报告的 SHA-256、大小与修改时间经复核一致。
+
+| CLI 实测输入 | 退出码与结论 |
+| --- | --- |
+| 基线 Witness 与正确摘要，基线源码 | 0 / `VERIFIED_ANCHORED` |
+| 同一基线 Witness 与正确摘要，候选源码 | 3 / `WITNESS_SOURCE_MISMATCH` |
+| 同一基线 Witness 与错误摘要，候选源码 | 3 / `WITNESS_DIGEST` |
+| 候选 Witness 删除事件的副本，以及仅替换声明的基线副本 | 3 / `WITNESS_CHAIN` |
+| 声明缺失、错类型、空映射或指纹格式无效 | 3 / `INVALID_ARTIFACT` |
+| 基线调查报告，候选源码 | 3 / `INVESTIGATION_SOURCE_MISMATCH` |
+| 候选 Witness 与正确摘要 | 0 / `VERIFIED_ANCHORED` |
+| 候选 Witness 与候选调查，无外部摘要 | 0 / `CONTENT_CHECKED_LOCAL` |
+
+本机 `.local/rpf-141/` 保存实际生成的原件、分开的合成副本和 CLI 回执。
+
+Reference、调查、恢复、策略和超时兼容回归 96/96，退出 0。公共文档合同和 Git 差异检查均退出 0。
+
 ## 2026-11-30 · RPF-140 已确认效果缺少会话写入记录
 
 只读调查在状态和收据均通过现有校验、且原会话缺少同 operation 的 `WRITE_INTENT` 时，追加 `COMMITTED_WITHOUT_RECORDED_WRITE_INTENT`。该标记区分当前效果与会话轨迹所能支持的归因。原效果、其他证据缺口和人工调查指令继续显示。[复核入口](../项目源文件/RUNBOOK.md#调查报告-v2) · [Issue #29](https://github.com/MyKr-YSteinsK/runproof/issues/29)
