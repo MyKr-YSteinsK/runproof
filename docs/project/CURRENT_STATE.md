@@ -2,6 +2,18 @@
 
 > 2026-11-23 接管历史基线。核对基线为 `main@b076d2c4206683ba96eb8ffc6ae2cd290074af0c`。此 SHA 是整理前本地与远端共同基线；当前版本以所在 Git 提交为准。产品合同见 [PROJECT_BRIEF](PROJECT_BRIEF.md)，长期决定见 [DECISIONS](DECISIONS.md)。
 
+## 2026-12-01 · RPF-143 用本地 Git 对象定位匹配源码
+
+`competition_agent_source_match` 接受现行 Witness v2 或调查 v2 和显式的完整候选 SHA。它按 13 个固定仓库路径读 Git blob，按原规则归一化 CRLF 后逐项比较，结果限定为 `SOURCE_MATCH_ONLY`。出现不可比较的候选时返回 `INCOMPLETE`，并保留已比较的结论。[运行命令](../项目源文件/RUNBOOK.md#从本地-git-候选定位源码) · [Issue #32](https://github.com/MyKr-YSteinsK/runproof/issues/32)
+
+Windows CPython 3.12、Git 2.54.0，Provider 0。基线 `9dd678a19af8258c807a96ee04668fe2c99e7251` 在新隔离 owner 生成会话 `b801a8f986f84f079b8b989b60734b26` 的 Witness 和调查。命令在源码 `f0e5c7b4926c6ccaaa43cb2c2b7207d8e5a74fac` 实跑，两份证据均返回 0 / `MULTIPLE_MATCHES`。完整匹配的提交为 `e3cc96cd260bdfeb6120f8058765a9a211c483ba` 和基线提交。候选 `3c96a9cbd044aa74ba996af5b4eb11e42d3a805d` 的调查和网关指纹不同。
+
+只给不匹配提交或只改一项合法指纹时返回 1 / `NO_MATCH`。缺失提交和隔离夹具的缺失 blob 返回 4 / `INCOMPLETE`。部分映射、无效格式和非完整 SHA 返回 3 / `INVALID_INPUT`。隔离夹具用存有 CRLF 的实际 blob 核对了归一化。损坏事件链的副本仍可定位到匹配源码，原验证器以 `WITNESS_CHAIN` 退出 3。两个未改的原件仍在匹配源码下通过，Witness 带原摘要复核退出 0。
+
+命令执行记录仅见 `cat-file` 和 `ls-tree`。带缺失对象的 promisor 夹具未启动抓取。原证据的摘要、大小、修改时间，以及工作树、HEAD 和 Git index 检查均一致。本机 `.local/rpf-143/` 保存基线原件和实测回执。
+
+Reference、调查、恢复和源码定位回归共 28/28，含 3 项新命令回归。公共文档合同和 Git 差异检查均通过，退出码为 0。
+
 ## 2026-12-01 · RPF-142 历史会话只读访问与调查拒绝
 
 调查生成先按当前可信源码指纹核对原会话，遇到不匹配在打开业务 SQLite 前停止。原 request、session 和已保存 Witness 仍可只读获取。调查 GET 返回 409 和固定 `INVESTIGATION_SOURCE_MISMATCH`，客户端在原提示位置引导使用与会话匹配的源码版本。[复核入口](../项目源文件/RUNBOOK.md#调查报告-v2) · [Issue #31](https://github.com/MyKr-YSteinsK/runproof/issues/31)
