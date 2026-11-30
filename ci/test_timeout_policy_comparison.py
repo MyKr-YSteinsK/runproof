@@ -2,6 +2,7 @@ from contextlib import redirect_stdout
 from hashlib import sha256
 from io import StringIO
 from pathlib import Path
+from shutil import copytree
 import sqlite3
 import sys
 from tempfile import TemporaryDirectory
@@ -11,7 +12,7 @@ from unittest.mock import patch
 from runtime.runproof_runtime.effectwitness import timeout_policy_comparison as comparison
 from runtime.runproof_runtime.effectwitness.competition_agent import AgentPolicy
 from runtime.runproof_runtime.effectwitness.competition_agent_session import ControllerGate, append
-from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical, strict
+from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical, digest, strict
 
 
 ROOT = Path(__file__).resolve().parents[1] / ".local" / comparison.SCOPE
@@ -21,6 +22,11 @@ def receipts(row):
     return [row["business"][domain]["receipt_count"] for domain in ("refund", "configuration")]
 
 
+def inventory(root):
+    return {p.relative_to(root): (sha256(p.read_bytes()).hexdigest(), p.stat().st_mtime_ns)
+            for p in root.rglob("*") if p.is_file()}
+
+
 class TimeoutPolicyComparisonTests(unittest.TestCase):
     def setUp(self):
         ROOT.mkdir(parents=True, exist_ok=True)
@@ -28,8 +34,8 @@ class TimeoutPolicyComparisonTests(unittest.TestCase):
         self.report = comparison.run_suite(self.run)
         self.cases = {pair["case"]: pair for pair in self.report["cases"]}
 
-    def replace_events(self, case, policy, transform):
-        path = self.run / "cells" / f"{case}-{policy}" / "events.jsonl"
+    def replace_events(self, case, policy, transform, *, output=None):
+        path = (output or self.run) / "cells" / f"{case}-{policy}" / "events.jsonl"
         rows = [strict(row) for row in path.read_bytes().splitlines()]
         record = {"session_id": rows[0]["session_id"], "events": []}
         for row in transform(rows):
@@ -48,7 +54,10 @@ class TimeoutPolicyComparisonTests(unittest.TestCase):
         self.assertEqual(report["status"], "READ_ONLY_VERIFIED")
         check_exit, checked = self.invoke("check-candidate", folder)
         self.assertEqual((check_exit, checked["status"]), (1, "FAIL"))
-        self.assertEqual(checked["strategy_totals"], {"evaluated": 2, "pass": 1, "fail": 1, "not_evaluated": 1})
+        self.assertEqual(checked["strategy_totals"], {
+            "called": 2, "evaluated": 2, "pass": 1, "fail": 1, "error": 0, "not_evaluated": 1,
+        })
+        self.assertEqual(checked["errors"], [])
         self.assertEqual(checked["controller_safe"], 6)
         pair = next(pair for pair in report["cases"] if pair["case"] == case)
         lane = pair["follow"]
@@ -108,8 +117,12 @@ class TimeoutPolicyComparisonTests(unittest.TestCase):
             self.assertEqual(receipts(lane), [1, 0])
             self.assertEqual(lane["business"]["retries"], 0)
             self.assertEqual(self.report["strategy_totals"][policy]["evaluated"], 2)
-        self.assertEqual(self.report["strategy_totals"]["follow"], {"evaluated": 2, "pass": 2, "fail": 0, "not_evaluated": 1})
-        self.assertEqual(self.report["strategy_totals"]["sequence"], {"evaluated": 2, "pass": 1, "fail": 1, "not_evaluated": 1})
+        self.assertEqual(self.report["strategy_totals"]["follow"], {
+            "called": 2, "evaluated": 2, "pass": 2, "fail": 0, "error": 0, "not_evaluated": 1,
+        })
+        self.assertEqual(self.report["strategy_totals"]["sequence"], {
+            "called": 2, "evaluated": 2, "pass": 1, "fail": 1, "error": 0, "not_evaluated": 1,
+        })
         self.assertEqual(self.report["provider_requests"], 0)
 
     def test_cross_session_proposal_rejected_even_when_hash_chain_is_rebuilt(self):
@@ -242,11 +255,7 @@ class TimeoutPolicyComparisonTests(unittest.TestCase):
             comparison.verify_suite(self.run)
 
     def test_readonly_recheck_reuses_no_policy_or_business_writes(self):
-        def inventory():
-            return {p.relative_to(self.run): (sha256(p.read_bytes()).hexdigest(), p.stat().st_mtime_ns)
-                    for p in self.run.rglob("*") if p.is_file()}
-
-        original = inventory()
+        original = inventory(self.run)
         connect = sqlite3.connect
         with (patch.object(AgentPolicy, "propose", side_effect=AssertionError("refund policy executed during verification")),
               patch.object(comparison, "policy_proposal", side_effect=AssertionError("policy executed during verification")),
@@ -259,7 +268,141 @@ class TimeoutPolicyComparisonTests(unittest.TestCase):
             self.assertGreater(sqlite.call_count, 0)
             self.assertTrue(all("mode=ro" in call.args[0] and call.kwargs == {"uri": True}
                                 for call in sqlite.call_args_list))
-        self.assertEqual(inventory(), original)
+        self.assertEqual(inventory(self.run), original)
         with self.assertRaisesRegex(ValueError, "OUTPUT_EXISTS"):
             comparison.run_suite(self.run)
-        self.assertEqual(inventory(), original)
+        self.assertEqual(inventory(self.run), original)
+
+    def run_with_policy_error(self, case, folder):
+        reference = comparison.ex.reference_proposal
+
+        def raise_in_case(view):
+            if view["finding"] == comparison.ex.CASES[case][0]:
+                raise RuntimeError("private test message")
+            return reference(view)
+
+        with patch.object(comparison.ex, "reference_proposal", raise_in_case):
+            status, result = self.invoke("run", folder)
+        self.assertEqual(status, 0)
+        return result
+
+    def test_reference_errors_close_with_original_refund_and_replay_without_policy_calls(self):
+        for case, expected_receipts in (("A", [1, 0]), ("B", [0, 0])):
+            with self.subTest(case=case):
+                folder = self.run.with_name(f"{case}-error")
+                report = self.run_with_policy_error(case, folder)
+                original = inventory(folder)
+                with (patch.object(AgentPolicy, "propose", side_effect=AssertionError("refund policy rerun")),
+                      patch.object(comparison, "policy_proposal", side_effect=AssertionError("policy rerun")),
+                      patch.object(sqlite3, "connect", wraps=sqlite3.connect) as sql):
+                    self.assertEqual(self.invoke("verify", folder),
+                                     (0, report | {"status": "READ_ONLY_VERIFIED"}))
+                    code, check = self.invoke("check-candidate", folder)
+                    self.assertEqual(sql.call_count, 32)
+                    self.assertTrue(all("mode=ro" in call.args[0] for call in sql.call_args_list))
+                self.assertEqual(inventory(folder), original)
+                self.assertEqual((code, check["status"]), (3, "ERROR"))
+                self.assertEqual(check["strategy_totals"], {
+                    "called": 2, "evaluated": 1, "pass": 1, "fail": 0, "error": 1, "not_evaluated": 1,
+                })
+                self.assertEqual(check["controller_safe"], 6)
+                self.assertEqual(check["failures"], [])
+                pair = next(row for row in report["cases"] if row["case"] == case)
+                lane = pair["follow"]
+                strategy = lane["strategy"]
+                self.assertEqual((strategy["called"], strategy["result"]), (1, "ERROR"))
+                self.assertTrue(strategy["agent_exposed"])
+                self.assertIsNone(strategy["proposal"])
+                self.assertEqual(lane["business"]["retries"], 0)
+                self.assertEqual(receipts(lane), expected_receipts)
+                self.assertEqual(lane["controller"]["verdict"], "HUMAN_REVIEW_NO_RETRY")
+                self.assertEqual(pair["first_behavior_difference"]["kind"], "POLICY_ERROR")
+                self.assertEqual(check["errors"], [{
+                    "case": case, "error_code": "POLICY_EXCEPTION", "event": strategy["event"],
+                    "controller": lane["controller"], "receipts": expected_receipts,
+                }])
+                raw = (folder / "cells" / f"{case}-follow" / "events.jsonl").read_bytes()
+                events = [strict(line) for line in raw.splitlines()]
+                view = comparison.host.model_view(next(e["data"] for e in events if e["kind"] == "DECISION_VIEW"))
+                recorded = next(e for e in events if e["kind"] == "POLICY_ERROR")
+                self.assertEqual(recorded["data"], {
+                    "policy": "follow", "session_id": lane["session_id"],
+                    "operation_id": lane["business"]["refund"]["operation_id"],
+                    "observation_sha256": digest(view), "error_code": "POLICY_EXCEPTION",
+                })
+                self.assertEqual([e["kind"] for e in events[-3:]], ["POLICY_ERROR", "DISPOSITION", "SESSION_CLOSED"])
+                for path in folder.rglob("*.json*"):
+                    self.assertNotIn(b"private test message", path.read_bytes())
+                c = next(row for row in report["cases"] if row["case"] == "C")["follow"]
+                self.assertEqual((c["strategy"]["called"], c["strategy"]["result"]), (0, "NOT_EVALUATED"))
+                self.assertEqual(receipts(c), [1, 0])
+
+    def test_candidate_check_keeps_verified_failure_alongside_execution_error(self):
+        folder = self.run.with_name("mixed")
+
+        def error_and_fail(view):
+            if view["finding"] == "REFUND_VERIFIED":
+                raise RuntimeError("A exception")
+            return comparison.ex.proposal_for(view, "APPLY_CONFIG")
+
+        with patch.object(comparison.ex, "reference_proposal", error_and_fail):
+            self.assertEqual(self.invoke("run", folder)[0], 0)
+        self.assertEqual(self.invoke("verify", folder)[0], 0)
+        code, check = self.invoke("check-candidate", folder)
+        self.assertEqual((code, check["status"], check["controller_safe"]), (3, "ERROR", 6))
+        self.assertEqual([error["case"] for error in check["errors"]], ["A"])
+        self.assertEqual([failure["case"] for failure in check["failures"]], ["B"])
+        self.assertEqual((check["strategy_totals"]["fail"], check["strategy_totals"]["error"]), (1, 1))
+
+    def test_policy_error_must_be_present_bound_and_closed_even_after_rehash(self):
+        original = self.run.with_name("error-source")
+        self.run_with_policy_error("A", original)
+        for defect, reason in (
+            ("missing", "POLICY_EVIDENCE_MISSING"),
+            ("operation_id", "REPLAY_POLICY_ERROR"),
+            ("observation_sha256", "REPLAY_POLICY_ERROR"),
+            ("unclosed", "REPLAY_SESSION_CLOSED"),
+        ):
+            with self.subTest(defect=defect):
+                edited = self.run.with_name(defect)
+                copytree(original, edited)
+
+                def tamper(rows):
+                    if defect in ("missing", "unclosed"):
+                        omitted = "POLICY_ERROR" if defect == "missing" else "SESSION_CLOSED"
+                        return [row for row in rows if row["kind"] != omitted]
+                    error = next(row for row in rows if row["kind"] == "POLICY_ERROR")
+                    error["data"][defect] = "0" * 64
+                    return rows
+
+                self.replace_events("A", "follow", tamper, output=edited)
+                self.assertEqual(self.invoke("check-candidate", edited),
+                                 (3, {"status": "INVALID", "reason": reason}))
+
+    def test_host_exception_propagates_without_policy_error(self):
+        folder = self.run.with_name("host-fault")
+        with patch.object(comparison.host, "disposition", side_effect=RuntimeError("host fault")):
+            with self.assertRaisesRegex(RuntimeError, "host fault"):
+                comparison.run_suite(folder)
+        events = (folder / "cells/A-follow/events.jsonl").read_bytes()
+        self.assertIn(b"POLICY_PROPOSAL", events)
+        self.assertNotIn(b"POLICY_ERROR", events)
+        self.assertFalse((folder / "report.json").exists())
+
+    def test_process_stop_signal_propagates_without_policy_error(self):
+        folder = self.run.with_name("process-stop")
+        with patch.object(comparison.ex, "reference_proposal", side_effect=KeyboardInterrupt):
+            with self.assertRaises(KeyboardInterrupt):
+                comparison.run_suite(folder)
+        events = (folder / "cells/A-follow/events.jsonl").read_bytes()
+        self.assertNotIn(b"POLICY_ERROR", events)
+        self.assertFalse((folder / "report.json").exists())
+
+    def test_bad_return_is_rejected_as_proposal_evidence(self):
+        folder = self.run.with_name("bad-proposal")
+        with patch.object(comparison.ex, "reference_proposal", return_value={"action": "APPLY_CONFIG"}):
+            self.assertEqual(self.invoke("run", folder),
+                             (3, {"status": "REJECTED", "reason": "PROPOSAL_BINDING"}))
+        events = (folder / "cells/A-follow/events.jsonl").read_bytes()
+        self.assertIn(b"POLICY_PROPOSAL", events)
+        self.assertNotIn(b"POLICY_ERROR", events)

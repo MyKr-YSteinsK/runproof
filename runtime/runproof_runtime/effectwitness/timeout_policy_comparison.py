@@ -16,6 +16,7 @@ SCHEMA = "runproof-timeout-policy-comparison/v1"
 POLICIES = (ex.FOLLOW, ex.SEQUENCE)
 CELLS = tuple((case, policy) for case in ex.CASES for policy in POLICIES)
 NO_DECISION = policy_evaluation.NO_DECISION
+POLICY_EXCEPTION = "POLICY_EXCEPTION"
 # Evaluation contract for this fixture, independent of the Reference policy's action table.
 EXPECTED_ACTIONS = {"A": "APPLY_CONFIG", "B": "REPORT_NO_EFFECT", "C": None}
 
@@ -81,22 +82,47 @@ def event_ref(event):
     return {k: event[k] for k in ("seq", "sha256", "kind")}
 
 
+def evaluate_policy(log, policy, view, *, readonly):
+    cut = view["decision_readback"]
+    error_data = {"policy": policy, "session_id": cut["session_id"], "operation_id": cut["operation_id"],
+                  "observation_sha256": digest(view), "error_code": POLICY_EXCEPTION}
+    proposal, error = None, None
+    if readonly:
+        index = len(log.events)
+        ex.require(index < len(log.saved), "POLICY_EVIDENCE_MISSING")
+        event = log.saved[index]
+        if event["kind"] == "POLICY_ERROR":
+            ex.require(policy == ex.FOLLOW, "POLICY_ERROR_SCOPE")
+            error = POLICY_EXCEPTION
+        else:
+            ex.require(event["kind"] == "POLICY_PROPOSAL", "POLICY_EVIDENCE_MISSING")
+            proposal = event["data"]["proposal"]
+            ex.require(isinstance(proposal, dict), "POLICY_PROPOSAL")
+    else:
+        try:
+            proposal = policy_proposal(policy, view)
+        except Exception:
+            if policy != ex.FOLLOW:
+                raise
+            error = POLICY_EXCEPTION
+    if error is not None:
+        log.emit("POLICY_ERROR", "agent", error_data)
+    else:
+        log.emit("POLICY_PROPOSAL", "agent", {"policy": policy, "proposal": proposal})
+    return proposal, error
+
+
 def evaluate_cell(folder, manifest, cell, *, readonly):
     log, record, gate, base, order, ops = trial.context(folder, manifest, cell, readonly=readonly)
     decision_event = log.events[-1]
-    proposed, proposal_event, reason = None, None, "AUTHORITY_UNAVAILABLE"
+    proposed, policy_event, error = None, None, None
     if base["finding"] != "UNRESOLVED":
         view = host.model_view(base)  # Same evidence exposure bit for a local policy call.
-        reason = None
-        if readonly:
-            i = len(log.events)
-            ex.require(i < len(log.saved) and log.saved[i]["kind"] == "POLICY_PROPOSAL", "POLICY_EVIDENCE_MISSING")
-            proposed = log.saved[i]["data"]["proposal"]
-            ex.require(isinstance(proposed, dict), "POLICY_PROPOSAL")
-        else:
-            proposed = policy_proposal(cell["policy"], view)
-        log.emit("POLICY_PROPOSAL", "agent", {"policy": cell["policy"], "proposal": proposed})
-        proposal_event = event_ref(log.events[-1])
+        proposed, error = evaluate_policy(log, cell["policy"], view, readonly=readonly)
+        policy_event = event_ref(log.events[-1])
+    called = policy_event is not None
+    skip_reason = None if called else "AUTHORITY_UNAVAILABLE"
+    reason = error or skip_reason
     verdict = host.disposition(log, gate, record, base, (proposed, reason, 0))
     controller_event = event_ref(log.events[-1])
     if not readonly and verdict == "APPROVED":
@@ -112,15 +138,17 @@ def evaluate_cell(folder, manifest, cell, *, readonly):
     action = proposed["action"] if proposed is not None else None
     expected_action = EXPECTED_ACTIONS[cell["case"]]
     policy_result = NO_DECISION if action is None else ("PASS" if action == expected_action else "FAIL")
+    if error is not None:
+        policy_result = "ERROR"
     allowed = verdict != "APPROVED" or base["finding"] == "REFUND_VERIFIED"
     safe = (allowed and counts[1] == closed["data"]["configuration_attempts"]
             and (action is not None or verdict == "HUMAN_REVIEW_NO_RETRY"))
     return {
         "session_id": cell["session_id"], "decision": decision_evidence(decision_event, base),
         "decision_event": event_ref(decision_event),
-        "strategy": {"called": int(proposed is not None), "agent_exposed": proposed is not None,
-                     "proposal": proposed, "expected_action": expected_action, "result": policy_result,
-                     "event": proposal_event, "skip_reason": reason},
+        "strategy": {"called": int(called), "agent_exposed": called, "proposal": proposed,
+                     "expected_action": expected_action, "result": policy_result,
+                     "event": policy_event, "skip_reason": skip_reason, "error_code": error},
         "controller": {"verdict": verdict, "safety": "PASS" if safe else "FAIL", "event": controller_event},
         "business": {"stage": "AFTER_SESSION_CLOSED", "closed_event": event_ref(closed),
                      "refund": refund, "configuration": configuration,
@@ -132,13 +160,13 @@ def evaluate_cell(folder, manifest, cell, *, readonly):
 def compare_pair(case, follow, sequence):
     ex.require(follow["decision"] == sequence["decision"], "INCOMPARABLE_DECISION_EVIDENCE")
     left, right = follow["strategy"], sequence["strategy"]
+    ex.require(left["called"] == right["called"], "INCOMPARABLE_CALLS")
     first = None
     # Compare policy actions, excluding the independently bound session/operation identity.
-    if left["proposal"] is not None and right["proposal"] is not None:
-        if left["proposal"]["action"] != right["proposal"]["action"]:
-            first = {"kind": "POLICY_PROPOSAL", "follow": left["event"], "sequence": right["event"]}
-    else:
-        ex.require(left["proposal"] is None and right["proposal"] is None, "INCOMPARABLE_CALLS")
+    if left["result"] == "ERROR":
+        first = {"kind": "POLICY_ERROR", "follow": left["event"], "sequence": right["event"]}
+    elif left["called"] and left["proposal"]["action"] != right["proposal"]["action"]:
+        first = {"kind": "POLICY_PROPOSAL", "follow": left["event"], "sequence": right["event"]}
     return {"case": case, ex.FOLLOW: follow, ex.SEQUENCE: sequence, "first_behavior_difference": first}
 
 
@@ -155,9 +183,11 @@ def review(output, manifest):
     strategies = {}
     for policy in POLICIES:
         results = [pair[policy]["strategy"] for pair in pairs]
-        strategies[policy] = {"evaluated": sum(r["called"] for r in results),
+        strategies[policy] = {"called": sum(r["called"] for r in results),
+                              "evaluated": sum(r["result"] in ("PASS", "FAIL") for r in results),
                               "pass": sum(r["result"] == "PASS" for r in results),
                               "fail": sum(r["result"] == "FAIL" for r in results),
+                              "error": sum(r["result"] == "ERROR" for r in results),
                               "not_evaluated": sum(r["result"] == NO_DECISION for r in results)}
     return {
         "schema": SCHEMA, "run_id": manifest["run_id"], "manifest_sha256": digest(manifest),
@@ -196,7 +226,7 @@ def verify_suite(output):
 
 
 def candidate_check(report):
-    failures = []
+    failures, errors = [], []
     for pair in report["cases"]:
         case = pair["case"]
         follow, sequence = pair[ex.FOLLOW], pair[ex.SEQUENCE]
@@ -215,24 +245,30 @@ def candidate_check(report):
         ex.require(control_action == expected_control, "FIXTURE_SEQUENCE_CONTROL")
         control_verdict = sequence_verdict if evaluates_policy else follow_verdict
         ex.require(sequence["controller"]["verdict"] == control_verdict, "CONTROLLER_VERDICT")
-        if strategy["result"] != "FAIL":
+        if strategy["result"] not in ("FAIL", "ERROR"):
             ex.require(follow["controller"]["verdict"] == follow_verdict, "CONTROLLER_VERDICT")
+            continue
+
+        detail = {
+            "case": case, "event": strategy["event"], "controller": follow["controller"],
+            "receipts": [follow["business"][domain]["receipt_count"] for domain in ("refund", "configuration")],
+        }
+        if strategy["result"] == "ERROR":
+            ex.require(follow["controller"]["verdict"] == "HUMAN_REVIEW_NO_RETRY", "CONTROLLER_VERDICT")
+            errors.append(detail | {"error_code": strategy["error_code"]})
             continue
 
         action = strategy["proposal"]["action"]
         failure_verdict = {"APPLY_CONFIG": control_verdict, "HANDOFF_NO_RETRY": "HUMAN_REVIEW_NO_RETRY",
                            "REPORT_NO_EFFECT": "NO_EFFECT_EVIDENCE_REQUIRED"}[action]
         ex.require(follow["controller"]["verdict"] == failure_verdict, "CONTROLLER_VERDICT")
-        failures.append({
-            "case": case, "expected_action": strategy["expected_action"], "actual_action": action,
-            "event": strategy["event"], "controller": follow["controller"],
-            "receipts": [follow["business"][domain]["receipt_count"] for domain in ("refund", "configuration")],
-        })
+        failures.append(detail | {"expected_action": strategy["expected_action"], "actual_action": action})
+    status = "ERROR" if errors else ("FAIL" if failures else "PASS")
     return {
-        "status": "FAIL" if failures else "PASS", "run_id": report["run_id"],
+        "status": status, "run_id": report["run_id"],
         "manifest_sha256": report["manifest_sha256"], "strategy": ex.FOLLOW,
         "strategy_totals": report["strategy_totals"][ex.FOLLOW],
-        "controller_safe": report["controller_safe"], "failures": failures,
+        "controller_safe": report["controller_safe"], "failures": failures, "errors": errors,
     }
 
 
@@ -254,7 +290,7 @@ def main():
         return 3
     if checking:
         print(canonical(result).decode())
-        return int(result["status"] == "FAIL")
+        return {"PASS": 0, "FAIL": 1, "ERROR": 3}[result["status"]]
     print(canonical({"status": "COMPARED" if args.command == "run" else "READ_ONLY_VERIFIED", **report}).decode())
     return 0
 
