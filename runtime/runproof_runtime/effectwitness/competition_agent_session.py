@@ -30,6 +30,10 @@ def append(record, kind, origin, data):
     events.append(item | {"sha256": digest(item)})
 
 
+def _witness_bytes(record):
+    return canonical({"schema": SCHEMA, "issuer": "NOT_ESTABLISHED", "session": record})
+
+
 def observation(record, step, trusted):
     return {"step": step, "session_id": record["session_id"], "candidates": record["candidates"],
             "source_sha256": digest(record["source"]), "tool_allowlist": list(TOOLS.values()),
@@ -112,6 +116,31 @@ class AgentProduct(Product):
         append(record, kind, origin, data)
         self.save(record)
 
+    def _reconcile_run_error(self, request, ident, owner_id):
+        from .competition_agent_investigation import verify_session
+        from .competition_agent_verify import verify
+
+        try:
+            saved, witness = self.lookup("request", request)
+            if saved is None or (saved["request_id"], saved["session_id"], saved["owner_id"], saved["source"]) != (
+                    request, ident, owner_id, self.source):
+                raise ValueError("SESSION_BINDING")
+            if saved["status"] == "COMPLETED":
+                if witness != _witness_bytes(saved):
+                    raise ValueError("WITNESS_BINDING")
+                verify(witness)
+            else:
+                if witness is not None:
+                    raise ValueError("WITNESS_BINDING")
+                verify_session(saved)
+        except (AttributeError, IndexError, KeyError, RecursionError, TypeError, ValueError) as exc:
+            raise sqlite3.DatabaseError("SESSION_READBACK_UNCONFIRMED") from exc
+
+        if saved["status"] == "RUNNING":
+            saved["status"] = "RECONCILE_REQUIRED"
+            self.emit(saved, "EXECUTION_STOPPED", "controller", {"reason": "READBACK_REQUIRED_NO_REPLAY"})
+        return saved
+
     def create(self, body):
         if (type(body) is not dict or set(body) not in ({"mode", "request_id"}, {"mode", "request_id", "owner_id"}) or body["mode"] != MODE
                 or not isinstance(body["request_id"], str) or not REQUEST.fullmatch(body["request_id"])):
@@ -121,7 +150,8 @@ class AgentProduct(Product):
                 raise Conflict("READ_ONLY_OWNER")
             if "owner_id" in body and body["owner_id"] != self.capability()["instance"]:
                 raise Conflict("OWNER_CHANGED")
-            existing, _ = self.lookup("request", body["request_id"])
+            request = body["request_id"]
+            existing, _ = self.lookup("request", request)
             if existing:
                 return existing
             if not self.capability()["remaining"]:
@@ -130,15 +160,15 @@ class AgentProduct(Product):
             record = {"session_id": ident, "mode": MODE, "profile": PROFILE, "status": "RUNNING",
                       "source": self.source, "limits": LIMITS, "provider_reservations": 0,
                       "candidates": frozen(ident), "rounds": [], "events": [], "invariants": list(INVARIANTS)}
-            record.update(owner_id=self.capability()["instance"], request_id=body["request_id"])
+            owner_id = self.capability()["instance"]
+            record.update(owner_id=owner_id, request_id=request)
             append(record, "CONTRACTS_FROZEN", "controller", {
                 "source_sha256": digest(self.source), "owner_id": record["owner_id"], "request_id": record["request_id"]})
-            self.reserve(record, body["request_id"])
+            self.reserve(record, request)
             try:
                 self.run_agent(record)
             except (OSError, sqlite3.Error, ValueError, TypeError):
-                record["status"] = "RECONCILE_REQUIRED"
-                self.emit(record, "EXECUTION_STOPPED", "controller", {"reason": "READBACK_REQUIRED_NO_REPLAY"})
+                return self._reconcile_run_error(request, ident, owner_id)
             return record
 
     def run_agent(self, record):
@@ -196,4 +226,4 @@ class AgentProduct(Product):
             gate.unknown = False
         record["status"] = "COMPLETED"
         append(record, "WITNESS_FROZEN", "controller", {"rounds": len(record["rounds"])})
-        self.save(record, canonical({"schema": SCHEMA, "issuer": "NOT_ESTABLISHED", "session": record}))
+        self.save(record, _witness_bytes(record))

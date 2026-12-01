@@ -127,8 +127,7 @@ def _check_stop(stops, expected_stop, status):
     if len(stops) != 1 or stops[0]["origin"] != "controller":
         raise ValueError("STOP_BINDING")
     data = stops[0]["data"]
-    if data == {"reason": "READBACK_REQUIRED_NO_REPLAY"}:
-        # The fallback emit can persist a prior decision or attempted freeze whose save failed.
+    if status == "RUNNING" and data == {"reason": "READBACK_REQUIRED_NO_REPLAY"}:
         return "RECONCILE_REQUIRED"
     if (status == "RUNNING" and set(data) == {"reason", "previous", "at", "source"}
             and (data["reason"], data["previous"], data["source"])
@@ -267,15 +266,12 @@ def _check_trace(record):
         raise ValueError("STATUS_BINDING")
 
 
-def verify_report(report, actual, anchor):
-    body = {key: report[key] for key in ("schema", "issuer", "session", "readings", "summary")}
-    if report != body | {"content_sha256": digest(body)}:
-        raise ValueError("INVESTIGATION_DIGEST")
-    record = body["session"]
+def verify_session(record):
+    """Check a source-bound session without reading or changing either business target."""
     ident = record["session_id"]
     if record["source"] != sources():
         raise ValueError("INVESTIGATION_SOURCE_MISMATCH")
-    if (body["issuer"] != "NOT_ESTABLISHED" or record["mode"] != MODE or record["profile"] != PROFILE
+    if (record["mode"] != MODE or record["profile"] != PROFILE
             or not SESSION.fullmatch(ident) or not SESSION.fullmatch(record["owner_id"])
             or not REQUEST.fullmatch(record["request_id"])
             or canonical(record["limits"]) != canonical(LIMITS)
@@ -285,9 +281,19 @@ def verify_report(report, actual, anchor):
             or type(record["events"]) is not list or not record["events"] or type(record["rounds"]) is not list):
         raise ValueError("INVESTIGATION_BINDING")
     _check_trace(record)
+
+
+def verify_report(report, actual, anchor):
+    body = {key: report[key] for key in ("schema", "issuer", "session", "readings", "summary")}
+    if report != body | {"content_sha256": digest(body)}:
+        raise ValueError("INVESTIGATION_DIGEST")
+    if body["issuer"] != "NOT_ESTABLISHED":
+        raise ValueError("INVESTIGATION_BINDING")
+    record = body["session"]
+    verify_session(record)
     if record["status"] == "COMPLETED":
         verify(canonical({"schema": WITNESS_SCHEMA, "issuer": "NOT_ESTABLISHED", "session": record}))
     if canonical(body["summary"]) != canonical(summarize(record, body["readings"])):
         raise ValueError("INVESTIGATION_SUMMARY")
     return {"status": "VERIFIED_ANCHORED" if anchor else "CONTENT_CHECKED_LOCAL", "sha256": actual,
-            "issuer": report["issuer"], "session_id": ident, "assessment": body["summary"]}
+            "issuer": report["issuer"], "session_id": record["session_id"], "assessment": body["summary"]}

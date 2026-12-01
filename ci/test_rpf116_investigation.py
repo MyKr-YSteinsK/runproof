@@ -73,6 +73,28 @@ def session(**options):
         return owner, record["session_id"]
 
 
+@contextmanager
+def save_error_at(app, kind, *, committed=False):
+    save = app.save
+    durable = []
+    later_saves = []
+
+    def inject(record, witness=None):
+        last = record["events"][-1]["kind"]
+        if durable:
+            later_saves.append(last)
+        if durable or last != kind:
+            return save(record, witness)
+        if committed:
+            save(record, witness)
+        with AgentProduct(app.owner).open(readonly=True) as reader:
+            durable.append(reader.lookup("request", record["request_id"]))
+        raise sqlite3.OperationalError("synthetic save error")
+
+    with patch.object(app, "save", side_effect=inject):
+        yield durable, later_saves
+
+
 class RaiseAtStep(AgentPolicy):
     def __init__(self, step):
         self.step = step
@@ -430,6 +452,112 @@ class InvestigationTests(unittest.TestCase):
         self.reject(report, "STOP_BINDING", after_intent)
         self.reject(report, "EVENT_ORDER", no_prior_attestation)
         self.reject(report, "STOP_BINDING", append_host_stop)
+
+    def settle_save_error(self, kind, *, committed=False, **options):
+        owner = fresh_owner()
+        AgentProduct.initialize(owner)
+        request = {"mode": MODE, "request_id": "rpf147-save-error"}
+        with (AgentProduct(owner, **options).open() as app,
+              save_error_at(app, kind, committed=committed) as (durable, later_saves),
+              patch.object(app, "run_agent", wraps=app.run_agent) as run):
+            returned = app.create(request)
+            self.assertEqual(app.create(request), returned)
+            run.assert_called_once()
+        self.assertEqual(len(durable), 1)
+        saved, witness_at_error = durable[0]
+        with AgentProduct(owner).open(readonly=True) as reader:
+            reopened, witness = reader.lookup("request", request["request_id"])
+            self.assertEqual(reader.lookup("id", saved["session_id"]), (reopened, witness))
+        self.assertEqual(returned, reopened)
+        self.assertEqual(reopened["session_id"], saved["session_id"])
+        self.assertEqual(witness, witness_at_error)
+        return saved, read_owner(owner, saved["session_id"]), witness, later_saves
+
+    def assert_stop_after_save_error(self, kind, receipts):
+        saved, observed, witness, later_saves = self.settle_save_error(kind)
+        record = observed["report"]["session"]
+        self.assertIsNone(witness)
+        self.assertEqual((saved["status"], record["status"]), ("RUNNING", "RECONCILE_REQUIRED"))
+        self.assertEqual(record["rounds"], saved["rounds"])
+        self.assertEqual(record["events"][:-1], saved["events"])
+        self.assertNotIn(kind, [event["kind"] for event in record["events"]])
+        self.assertEqual(event(observed["report"], "EXECUTION_STOPPED"), {"reason": "READBACK_REQUIRED_NO_REPLAY"})
+        self.assertEqual(later_saves, ["EXECUTION_STOPPED"])
+        self.assertEqual([len((observed["sqlite"][domain] or {}).get("receipts", [])) for domain in ("order", "ops")],
+                         receipts)
+        result = self.verify_report(observed["report"])["assessment"]
+        self.assertEqual((result["next"], result["task_completion"]), ("MANUAL_REVIEW_NO_REPLAY", "NOT_ESTABLISHED"))
+
+    def test_save_error_before_write_intent_keeps_committed_prefix(self):
+        self.assert_stop_after_save_error("WRITE_INTENT", [0, 0])
+
+    def test_save_error_before_witness_freeze_keeps_committed_prefix(self):
+        self.assert_stop_after_save_error("WITNESS_FROZEN", [1, 1])
+
+    def test_save_error_after_witness_freeze_preserves_completion(self):
+        saved, observed, witness, later_saves = self.settle_save_error("WITNESS_FROZEN", committed=True)
+        self.assertEqual(saved["status"], "COMPLETED")
+        self.assertEqual(observed["report"]["session"], saved)
+        self.assertEqual(later_saves, [])
+        self.assertEqual(observed["witness_sha256"], sha256(witness).hexdigest())
+        self.assertEqual(verifier.verify(witness, observed["witness_sha256"])["status"], "VERIFIED_ANCHORED")
+        self.assertEqual(self.verify_report(observed["report"])["assessment"]["next"], "VERIFY_ORIGINAL_WITNESS")
+
+    def test_save_error_after_policy_stop_preserves_terminal_record(self):
+        saved, observed, witness, later_saves = self.settle_save_error(
+            "EXECUTION_STOPPED", committed=True, policy=RaiseAtStep(2),
+        )
+        self.assertEqual(saved["status"], "STOPPED")
+        self.assertEqual(observed["report"]["session"], saved)
+        self.assertEqual(event(observed["report"], "EXECUTION_STOPPED")["reason"], "POLICY_EXCEPTION")
+        self.assertEqual(later_saves, [])
+        self.assertIsNone(witness)
+        self.verify_report(observed["report"])
+
+    def test_save_error_with_unverified_ledger_attempts_no_fallback_write(self):
+        request = {"mode": MODE, "request_id": "rpf147-no-trusted-read"}
+        for fault in ("unreadable", "missing", "different_source", "missing_witness", "different_witness"):
+            with self.subTest(fault=fault):
+                owner = fresh_owner()
+                AgentProduct.initialize(owner)
+                frozen = fault in ("missing_witness", "different_witness")
+                kind = "WITNESS_FROZEN" if frozen else "WRITE_INTENT"
+                with (AgentProduct(owner).open() as app,
+                      save_error_at(app, kind, committed=frozen) as (durable, later_saves)):
+                    lookup = app.lookup
+
+                    def untrusted(field, identity):
+                        if not durable:
+                            return lookup(field, identity)
+                        record, witness = durable[0]
+                        if fault == "unreadable":
+                            raise sqlite3.OperationalError("synthetic read error")
+                        if fault == "missing":
+                            return None, None
+                        if fault == "different_source":
+                            return record | {"source": {}}, witness
+                        return record, None if fault == "missing_witness" else b"not the saved witness"
+
+                    with (patch.object(app, "lookup", side_effect=untrusted),
+                          patch.object(app, "run_agent", wraps=app.run_agent) as run):
+                        with self.assertRaises(sqlite3.Error):
+                            app.create(request)
+                        run.assert_called_once()
+                    self.assertEqual(app.lookup("request", request["request_id"]), durable[0])
+                    self.assertEqual(later_saves, [])
+
+    def test_report_rejects_fallback_stop_after_witness_freeze(self):
+        owner, ident = session()
+        report = read_owner(owner, ident)["report"]
+        self.verify_report(report)
+
+        def append_fallback(sample):
+            record = sample["session"]
+            record["status"] = "RECONCILE_REQUIRED"
+            record["events"].append({"kind": "EXECUTION_STOPPED", "origin": "controller",
+                                     "data": {"reason": "READBACK_REQUIRED_NO_REPLAY"}})
+
+        self.reject(report, "STOP_BINDING", append_fallback)
 
     def test_process_killed_after_observation_keeps_writer_recovery(self):
         owner, ident, child = interrupt("AGENT_OBSERVATION", "after")
