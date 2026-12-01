@@ -559,6 +559,89 @@ class InvestigationTests(unittest.TestCase):
 
         self.reject(report, "STOP_BINDING", append_fallback)
 
+    def test_reservation_error_after_commit_reconciles_before_agent_starts(self):
+        owner = fresh_owner()
+        AgentProduct.initialize(owner)
+        request = {"mode": MODE, "request_id": "rpf148-committed"}
+        with AgentProduct(owner).open() as app:
+            reserve = app.reserve
+            committed = []
+            marker = owner / "reservation-0"
+
+            def commit_then_fail(record, request_id):
+                reserve(record, request_id)
+                committed.append((app.lookup("request", request_id), marker.read_bytes(), marker.stat().st_mtime_ns))
+                raise sqlite3.OperationalError("synthetic reservation acknowledgement lost")
+
+            with (patch.object(app, "reserve", side_effect=commit_then_fail) as reservation,
+                  patch.object(app, "run_agent", side_effect=AssertionError("unexpected Agent start")) as run,
+                  patch.object(app, "save", wraps=app.save) as save):
+                result = app.create(request)
+                self.assertEqual(app.create(request), result)
+                reservation.assert_called_once()
+                run.assert_not_called()
+                save.assert_called_once_with(result)
+        [(original, old_witness), marker_bytes, marker_mtime] = committed[0]
+        self.assertIsNone(old_witness)
+        self.assertEqual(original["status"], "RUNNING")
+        self.assertEqual([row["kind"] for row in original["events"]], ["CONTRACTS_FROZEN"])
+        self.assertEqual(result["events"][:-1], original["events"])
+        self.assertEqual(result["events"][-1]["data"], {"reason": "READBACK_REQUIRED_NO_REPLAY"})
+        self.assertEqual(result["status"], "RECONCILE_REQUIRED")
+        self.assertEqual(result["rounds"], [])
+        self.assertEqual(list(owner.glob("reservation-*")), [marker])
+        self.assertEqual((marker.read_bytes(), marker.stat().st_mtime_ns), (marker_bytes, marker_mtime))
+        self.assertFalse((owner / original["session_id"]).exists())
+        files = owner_file_facts(owner)
+        for readonly in (True, False):
+            with AgentProduct(owner).open(readonly=readonly) as opened:
+                self.assertEqual(opened.lookup("request", request["request_id"]), (result, None))
+                self.assertEqual(opened.lookup("id", original["session_id"]), (result, None))
+            self.assertEqual(owner_file_facts(owner), files)
+        report = read_owner(owner, original["session_id"])["report"]
+        self.assertEqual(self.verify_report(report)["assessment"]["next"], "MANUAL_REVIEW_NO_REPLAY")
+
+    def test_reservation_error_without_row_preserves_partial_files(self):
+        request = {"mode": MODE, "request_id": "rpf148-incomplete"}
+        for persist_marker in (False, True):
+            with self.subTest(persist_marker=persist_marker):
+                owner = fresh_owner()
+                AgentProduct.initialize(owner)
+                before = owner_file_facts(owner)
+                marker_facts = {}
+                with AgentProduct(owner).open() as app:
+                    write_marker = app.write_marker
+
+                    def fail_before_insert(name, value):
+                        if persist_marker:
+                            write_marker(name, value)
+                            stat = (owner / name).stat()
+                            marker_facts[name] = (sha256(canonical(value)).hexdigest(),
+                                                  stat.st_size, stat.st_mtime_ns)
+                        raise sqlite3.OperationalError("synthetic pre-insert failure")
+
+                    with (patch.object(app, "write_marker", side_effect=fail_before_insert) as mark,
+                          patch.object(app, "run_agent", side_effect=AssertionError("unexpected Agent start")) as run,
+                          patch.object(app, "save", side_effect=AssertionError("unverified save")) as save):
+                        with self.assertRaises(sqlite3.Error):
+                            app.create(request)
+                        mark.assert_called_once()
+                        run.assert_not_called()
+                        save.assert_not_called()
+                self.assertEqual(owner_file_facts(owner), before | marker_facts)
+                ledger = owner / "ledger.sqlite"
+                with closing(sqlite3.connect(ledger.as_uri() + "?mode=ro", uri=True)) as db:
+                    self.assertEqual(db.execute("SELECT count(*) FROM sessions").fetchone(), (0,))
+                for readonly in (True, False):
+                    if persist_marker:
+                        with self.assertRaisesRegex(sqlite3.DatabaseError, "^RESERVATION_COUNT$"):
+                            with AgentProduct(owner).open(readonly=readonly):
+                                self.fail("orphan reservation was admitted")
+                    else:
+                        with AgentProduct(owner).open(readonly=readonly) as opened:
+                            self.assertEqual(opened.lookup("request", request["request_id"]), (None, None))
+                    self.assertEqual(owner_file_facts(owner), before | marker_facts)
+
     def test_process_killed_after_observation_keeps_writer_recovery(self):
         owner, ident, child = interrupt("AGENT_OBSERVATION", "after")
         original = inspect_child(owner, ident)

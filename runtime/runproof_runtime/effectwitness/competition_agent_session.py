@@ -116,7 +116,7 @@ class AgentProduct(Product):
         append(record, kind, origin, data)
         self.save(record)
 
-    def _reconcile_run_error(self, request, ident, owner_id):
+    def _reconcile_create_error(self, request, ident, owner_id):
         from .competition_agent_investigation import verify_session
         from .competition_agent_verify import verify
 
@@ -164,11 +164,11 @@ class AgentProduct(Product):
             record.update(owner_id=owner_id, request_id=request)
             append(record, "CONTRACTS_FROZEN", "controller", {
                 "source_sha256": digest(self.source), "owner_id": record["owner_id"], "request_id": record["request_id"]})
-            self.reserve(record, request)
             try:
+                self.reserve(record, request)
                 self.run_agent(record)
             except (OSError, sqlite3.Error, ValueError, TypeError):
-                return self._reconcile_run_error(request, ident, owner_id)
+                return self._reconcile_create_error(request, ident, owner_id)
             return record
 
     def run_agent(self, record):
