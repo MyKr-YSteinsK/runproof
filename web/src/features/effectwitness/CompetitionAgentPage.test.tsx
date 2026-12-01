@@ -6,7 +6,7 @@ import {
   agentApi, agentExportKind, agentMode, investigationSchema, mayStart, readAgentInvestigation, readAgentSession,
   readAgentWitness, type AgentCapability, type AgentInvestigation, type AgentSession,
 } from "./competitionAgentApi";
-import { investigationSourceMismatch, mode, productApi } from "./productLocalApi";
+import { investigationSessionUnconfirmed, investigationSourceMismatch, mode, productApi } from "./productLocalApi";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -169,6 +169,32 @@ describe("independent Reference Agent reads", () => {
     await expect(readAgentInvestigation(session)).rejects.toThrow(/^GATEWAY_503$/);
     await expect(agentApi.session(session.session_id)).rejects.toThrow(/^GATEWAY_409$/);
     await expect(readAgentWitness(session)).rejects.toThrow(/^GATEWAY_409$/);
+    expect(agentExportKind(session, false)).toBe("witness");
+    await expect(readAgentWitness(session)).resolves.toMatchObject({ hash: expect.stringMatching(/^[a-f0-9]{64}$/) });
+    expect(fetch.mock.calls.every(([, init]) => !init.method)).toBe(true);
+  });
+
+  it("preserves the session and Witness when investigation rejects the original evidence", async () => {
+    const running = { ...session, status: "RUNNING" };
+    const conflict = (status = 409) => Response.json({
+      error: investigationSessionUnconfirmed, details: "untrusted backend details",
+    }, { status });
+    const fetch = fetchReplies(response(capability), response(running), conflict(), conflict(503), conflict(), response(witness));
+    const bound = await readAgentSession(running.session_id, () => null);
+    expect(bound.session).toEqual(running);
+    const publish = vi.fn();
+    await publishInvestigation(bound.session!, () => true, publish);
+    expect(publish.mock.calls).toEqual([[{ state: "unavailable", reason: investigationSessionUnconfirmed }]]);
+    const read = publish.mock.lastCall![0];
+    expect(agentExportKind(running, read.state === "ready")).toBeNull();
+    const en = renderToStaticMarkup(<InvestigationUnavailable reason={read.reason} label={(_, value) => value} />);
+    const zh = renderToStaticMarkup(<InvestigationUnavailable reason={read.reason} label={value => value} />);
+    expect(en).toContain("The original session evidence could not be verified. Preserve the original files.");
+    expect(zh).toContain("原会话证据未通过核验。请保留现场。");
+    expect(en).not.toContain("Use the source version that matches this session");
+    expect(en).not.toContain("untrusted backend details");
+    await expect(readAgentInvestigation(running)).rejects.toThrow(/^GATEWAY_503$/);
+    await expect(agentApi.session(session.session_id)).rejects.toThrow(/^GATEWAY_409$/);
     expect(agentExportKind(session, false)).toBe("witness");
     await expect(readAgentWitness(session)).resolves.toMatchObject({ hash: expect.stringMatching(/^[a-f0-9]{64}$/) });
     expect(fetch.mock.calls.every(([, init]) => !init.method)).toBe(true);

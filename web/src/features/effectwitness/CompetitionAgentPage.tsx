@@ -6,7 +6,7 @@ import {
   readAgentInvestigation, readAgentSession, readAgentWitness,
   type AgentCapability, type AgentEvent, type AgentInvestigation, type AgentSession,
 } from "./competitionAgentApi";
-import { investigationSourceMismatch } from "./productLocalApi";
+import { investigationSessionUnconfirmed, investigationSourceMismatch } from "./productLocalApi";
 import "./competition-agent.css";
 
 const pendingKey = "runproof-competition-agent-pending";
@@ -80,7 +80,9 @@ export function InvestigationUnavailable({ reason, label }: {
 }) {
   const message = reason === investigationSourceMismatch
     ? label("请用与会话匹配的源码版本生成调查。", "Use the source version that matches this session to generate an investigation.")
-    : label("调查证据暂不可用。可刷新只读结果。", "Investigation evidence unavailable. You can refresh read-only results.");
+    : reason === investigationSessionUnconfirmed
+      ? label("原会话证据未通过核验。请保留现场。", "The original session evidence could not be verified. Preserve the original files.")
+      : label("调查证据暂不可用。可刷新只读结果。", "Investigation evidence unavailable. You can refresh read-only results.");
   return <p role="status">{message} <code>{reason}</code></p>;
 }
 
@@ -295,7 +297,8 @@ export function CompetitionAgentPage({ search }: { search: string }) {
           )}</p>}
           <button type="button" disabled={!cap || !exportKind || exportRead?.state === "loading"} onClick={download}>{session.status === "COMPLETED" ? l("下载 Agent Witness", "Download Agent Witness") : l("下载调查报告", "Download investigation")}</button>
           {exportRead?.state === "ready" && <p role="status">SHA-256 <code>{exportRead.hash}</code></p>}
-          {exportRead?.state === "unavailable" && exportRead.reason !== investigationSourceMismatch && <p role="status">{l(
+          {exportRead?.state === "unavailable" && exportRead.reason !== investigationSourceMismatch &&
+            exportRead.reason !== investigationSessionUnconfirmed && <p role="status">{l(
             "导出失败。可刷新只读结果后再试。",
             "Export unavailable. Refresh read-only results and try again.",
           )} <code>{exportRead.reason}</code></p>}

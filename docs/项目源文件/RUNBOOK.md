@@ -39,6 +39,8 @@
 
 查询原 request、session 和下载已有 Witness 都可以只读访问历史记录。若调查 GET 返回 409 / `INVESTIGATION_SOURCE_MISMATCH`，使用与原会话指纹匹配的源码或工程包只读重开后再生成调查。该响应只有固定错误 JSON。[RPF-142 实测](../project/CURRENT_STATE.md#2026-12-01--rpf-142-历史会话只读访问与调查拒绝)
 
+网页调查与无服务入口都先核验原会话与源码，再只读业务库。网页返回 409 / `SESSION_READBACK_UNCONFIRMED` 时，保留该 owner、账本和原证据，按原 request 或 session 只读检查。响应只有固定错误且没有调查摘要，网页会提示保留现场。原 Witness 可独立下载复核。若会话通过核验而某个业务库当前无法读回，网页仍显示可独立复核的调查报告，对应业务读回为 `UNCONFIRMED`。[RPF-154 实测](../project/CURRENT_STATE.md#2026-12-02--rpf-154-网页调查先核验原会话)
+
 报告 `runproof-agent-investigation/v2` 保留原执行读回及新连接读取的当前事实。故障的 `planned` 和 `agent_exposed` 是布尔值。已记录 `UNKNOWN_OBSERVED` 时，`triggered` 与 `observed` 为 `true`。订单写入意图已落盘但该事件缺失时，两项为 JSON `null`，页面显示未知，报告标明 `FAULT_EVENT_NOT_PERSISTED`。订单在写入意图前停止或场景未计划故障时，两项为 `false`。收据用于单独核对业务效果。
 
 策略回调抛出 `RuntimeError` 后，按原 request 只读重开 `STOPPED` 会话。调查末条 `EXECUTION_STOPPED` 的 `POLICY_EXCEPTION` 带失败步骤和观测摘要，可用事件的 `parent_sha256` 定位前一条 `AGENT_OBSERVATION`。已验证的退款回合在原记录中保留，独立读回另列当前收据。未创建的目标库显示 `TARGET_ABSENT`，后续动作是人工调查。[RPF-139 实测](../project/CURRENT_STATE.md#2026-11-30--rpf-139-策略异常持久化停手)

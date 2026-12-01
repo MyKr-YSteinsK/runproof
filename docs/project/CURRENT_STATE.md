@@ -8,6 +8,24 @@ RunProof 从 `33cf231` 快进接回 RPF-148 的 `f713725`。94 个本地历史�
 
 38 份独立工作树已取消登记，原目录及实验文件保留，原登记和分支名与提交的映射存于本机 Git 忽略目录 `.local/one-main-2026-12-01/`。已有的未跟踪研究文件保留原位。唯一开发及交付目录为 `D:/CS/runproof` 的 `main`。 [D-028 补充](DECISIONS.md#2026-12-01-补充唯一工作区与同步验收) · [GPT Project 同步](../项目源文件/00-START_HERE.md#同步-gpt-project)
 
+## 2026-12-02 · RPF-154 网页调查先核验原会话
+
+Reference Agent 的调查 GET 与本地 CLI 共用会话预检，复用 `verify_session`。网页收到 `SESSION_READBACK_UNCONFIRMED` 时显示保全提示，调查下载不可用。按原 request、session 查阅记录及下载原 Witness 继续独立可用。[运行手册](../项目源文件/RUNBOOK.md#调查报告-v2) · [Issue #43](https://github.com/MyKr-YSteinsK/runproof/issues/43)
+
+Windows CPython 3.12.13／SQLite 3.50.4，Provider 0。用基线 `ff7b86e044a3983cacdad8b57e07c47e9db38157` 生成合成现场，再用同一断链 owner 对照 HTTP 和 CLI。候选使用对应新源码的同源合成样本，同时复验基线生成的原历史 owner。
+
+| 合成现场 | HTTP、CLI 和独立复核 |
+| --- | --- |
+| 基线同源断链 | HTTP 200 并读了订单库，CLI 退出 3，HTTP 报告被独立 verifier 以 `EVENT_CHAIN` 拒绝 |
+| 候选同源断链 | HTTP 409 / `SESSION_READBACK_UNCONFIRMED`，无报告、无摘要头、零业务 SQLite 连接。CLI 同样拒绝，原 session 和 request 查询均为 200 |
+| 退款验证后中断、正常完成 | 退款／配置收据分别为 1／0、1／1。各样本的 HTTP 与 CLI 报告逐字节相同，带摘要独立复核通过。完成对照的原 Witness 字节和摘要一致 |
+| 业务目标当前不可读 | HTTP 200、CLI 退出 0，报告逐字节相同，包含 `UNCONFIRMED / TARGET_UNREADABLE`，带摘要独立复核通过 |
+| 基线生成的历史 owner | 原 session、request 及 Witness 的 GET 为 200，字节与基线一致。候选调查在读业务库之前返回 `INVESTIGATION_SOURCE_MISMATCH`，原 Witness 在基线验证器带摘要验证通过 |
+
+未授权请求仍为 403，缺失会话仍为 404。会话核验通过后才出现业务连接，所有 SQLite 读取均为 `mode=ro`，之后设 `query_only=ON`。原现场文件清单、大小、SHA-256 和修改时间一致。网关和调查模块的源码指纹按现有规则变化，历史 owner 仍使用匹配版本复核。原始命令、SQL 与保全快照见 `.local/rpf-154/`。
+
+本机 Reference、恢复、调查及基础 Product 回归 64 项通过，含新增网关回归 2 项。当前 Web 调查测试文件 14 项通过，确认双语提示、调查下载状态和原 Witness 访问。TypeScript、公共文档合同和 Git 差异检查通过。
+
 ## 2026-12-01 · RPF-153 无服务调查入口
 
 `competition_agent_investigate` 按原 request 或 session 单独查询已停止写入的 Reference Agent owner。入口先复用只读查找和 `verify_session`，再调用现有调查生成逻辑，将原格式 `runproof-agent-investigation/v2` 的 canonical JSON 写到 stdout。[运行手册](../项目源文件/RUNBOOK.md#无服务调查) · [Issue #42](https://github.com/MyKr-YSteinsK/runproof/issues/42)

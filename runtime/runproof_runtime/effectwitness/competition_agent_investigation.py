@@ -283,6 +283,16 @@ def verify_session(record):
     _check_trace(record)
 
 
+def verify_investigation_session(record):
+    """Verify an original session and expose only the fixed investigation errors."""
+    try:
+        verify_session(record)
+    except (AttributeError, IndexError, KeyError, RecursionError, TypeError, ValueError) as error:
+        if str(error) == "INVESTIGATION_SOURCE_MISMATCH":
+            raise
+        raise ValueError("SESSION_READBACK_UNCONFIRMED") from error
+
+
 def verify_report(report, actual, anchor):
     body = {key: report[key] for key in ("schema", "issuer", "session", "readings", "summary")}
     if report != body | {"content_sha256": digest(body)}:

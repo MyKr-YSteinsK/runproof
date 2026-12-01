@@ -65,11 +65,14 @@ def server_for(product, token, port=8780):
                     if valid.fullmatch(identity):
                         data, witness = product.lookup("request" if kind == "request" else "id", identity)
                         if kind == "investigation" and data and hasattr(product, "investigate"):
+                            from .competition_agent_investigation import verify_investigation_session
+
                             try:
+                                verify_investigation_session(data)
                                 report = product.investigate(data)
                             except ValueError as error:
                                 reason = str(error)
-                                if reason != "INVESTIGATION_SOURCE_MISMATCH":
+                                if reason not in {"INVESTIGATION_SOURCE_MISMATCH", "SESSION_READBACK_UNCONFIRMED"}:
                                     raise
                                 self.reply(409, {"error": reason})
                                 return

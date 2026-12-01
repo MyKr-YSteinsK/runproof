@@ -5,7 +5,7 @@ from pathlib import Path
 import sqlite3
 import sys
 
-from .competition_agent_investigation import verify_session
+from .competition_agent_investigation import verify_investigation_session
 from .competition_agent_session import AgentProduct
 from .product_local_contracts import REQUEST, SESSION, canonical
 from .product_local_ports import SQLITE_WAL_UNSUPPORTED
@@ -43,17 +43,11 @@ def main(argv=None):
             record, _ = app.lookup(field, identities[0])
             if record is None:
                 return _reject("SESSION_NOT_FOUND", 1)
-            try:
-                verify_session(record)
-            except (AttributeError, IndexError, KeyError, RecursionError, TypeError, ValueError) as error:
-                reason = str(error)
-                if reason != "INVESTIGATION_SOURCE_MISMATCH":
-                    reason = "SESSION_READBACK_UNCONFIRMED"
-                return _reject(reason, 3)
+            verify_investigation_session(record)
             report = app.investigate(record)
     except (AttributeError, IndexError, KeyError, OSError, RecursionError, sqlite3.Error, TypeError, ValueError) as error:
         reason = str(error)
-        if reason not in {SQLITE_WAL_UNSUPPORTED, "INVESTIGATION_SOURCE_MISMATCH"}:
+        if reason not in {SQLITE_WAL_UNSUPPORTED, "INVESTIGATION_SOURCE_MISMATCH", "SESSION_READBACK_UNCONFIRMED"}:
             reason = "READBACK_UNAVAILABLE"
         return _reject(reason, 3)
     sys.stdout.buffer.write(canonical(report))

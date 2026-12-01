@@ -112,6 +112,26 @@ def observe_investigation(*args):
         return code, output.buffer.getvalue(), errors.getvalue(), connections
 
 
+@contextmanager
+def gateway_get(product):
+    token = "a" * 64
+    with server_for(product, token, 0) as server:
+        def get(path, *, authenticated=True):
+            headers = {"Authorization": "Bearer " + token} if authenticated else {}
+            with closing(HTTPConnection("127.0.0.1", server.server_port, timeout=8)) as connection:
+                connection.request("GET", PREFIX + path, headers=headers)
+                response = connection.getresponse()
+                return response.status, response.read(), response.getheader("X-Witness-SHA256")
+
+        worker = Thread(target=server.serve_forever)
+        worker.start()
+        try:
+            yield get
+        finally:
+            server.shutdown()
+            worker.join()
+
+
 def wal_sidecars(path):
     return [path.with_name(path.name + suffix) for suffix in ("-wal", "-shm")]
 
@@ -1483,18 +1503,59 @@ class InvestigationTests(unittest.TestCase):
         self.assertEqual(report["summary"]["task_completion"], "NOT_ESTABLISHED")
         self.assertEqual(report["readings"][1]["error"], "TARGET_ABSENT")
 
+    def test_http_investigation_rejects_unverified_session_before_business_reads(self):
+        owner, ident, _ = interrupt("VERIFIED_FEEDBACK", "after")
+        record = corrupt_recovery_prefix(owner, ident)
+        before = owner_file_facts(owner)
+        with (AgentProduct(owner).open(readonly=True) as app, gateway_get(app) as get,
+              patch.object(sqlite3, "connect", wraps=sqlite3.connect) as connect,
+              patch.object(app, "investigate", wraps=app.investigate) as generate):
+            self.assertEqual(get("/investigation/" + ident),
+                             (409, b'{"error":"SESSION_READBACK_UNCONFIRMED"}', None))
+            connect.assert_called_once_with((owner / "ledger.sqlite").as_uri() + "?mode=ro", uri=True)
+            generate.assert_not_called()
+            self.assertEqual(get("/session/" + ident), (200, canonical(record), None))
+            self.assertEqual(get("/request/" + record["request_id"]), (200, canonical(record), None))
+        self.assertEqual(owner_file_facts(owner), before)
+
+    def test_http_investigation_matches_cli_even_when_current_target_is_unreadable(self):
+        owner, ident = session()
+        with AgentProduct(owner).open(readonly=True) as app, gateway_get(app) as get:
+            _, witness = app.lookup("id", ident)
+            witness_sha256 = sha256(witness).hexdigest()
+            route = "/investigation/" + ident
+            databases = ["ledger.sqlite", f"{ident}/ops.sqlite"]
+            for degraded in (False, True):
+                with self.subTest(degraded=degraded):
+                    if degraded:
+                        (owner / ident / "order.sqlite").write_bytes(b"synthetic unreadable business target")
+                    before = owner_file_facts(owner)
+                    expected = self.assert_investigation(
+                        owner, "--session", ident,
+                        databases=databases if degraded else [*databases, f"{ident}/order.sqlite"],
+                    )
+                    anchor = sha256(expected).hexdigest()
+                    self.assertEqual(get(route), (200, expected, anchor))
+                    order = verifier.verify(expected, anchor)["assessment"]["domains"][0]
+                    self.assertEqual(order["effect"], "UNCONFIRMED" if degraded else "COMMITTED")
+                    if degraded:
+                        self.assertIn("TARGET_UNREADABLE", order["gaps"])
+                    self.assertEqual(get("/witness/" + ident), (200, witness, witness_sha256))
+                    self.assertEqual(owner_file_facts(owner), before)
+            with patch.object(app, "investigate", side_effect=ValueError("synthetic report failure")):
+                self.assertEqual(get(route), (503, b'{"error":"READBACK_UNAVAILABLE"}', None))
+
     def test_historical_investigation_conflict_preserves_session_and_witness_reads(self):
         older_source = sources() | {"competition_agent_investigation.py": "0" * 64}
         with patch.object(competition_agent_session, "sources", return_value=older_source):
             owner, ident = session()
         before = owner_hashes(owner)
-        token = "a" * 64
         route = "/investigation/" + ident
         with (AgentProduct(owner).open(readonly=True) as app,
               patch.object(sqlite3, "connect", wraps=sqlite3.connect) as sql,
               patch.object(AgentPolicy, "propose", side_effect=AssertionError("strategy on read")) as propose,
               patch.object(AgentProduct, "save", side_effect=AssertionError("write on read")) as save,
-              server_for(app, token, 0) as server):
+              gateway_get(app) as get):
             old, witness = app.lookup("id", ident)
             self.assertEqual(old["source"], older_source)
             self.assertIsNotNone(witness)
@@ -1503,27 +1564,12 @@ class InvestigationTests(unittest.TestCase):
                 app.investigate(old)
             sql.assert_not_called()
 
-            def get(path, *, authenticated=True):
-                headers = {"Authorization": "Bearer " + token} if authenticated else {}
-                with closing(HTTPConnection("127.0.0.1", server.server_port, timeout=8)) as connection:
-                    connection.request("GET", PREFIX + path, headers=headers)
-                    response = connection.getresponse()
-                    return response.status, response.read(), response.getheader("X-Witness-SHA256")
-
-            worker = Thread(target=server.serve_forever)
-            worker.start()
-            try:
-                self.assertEqual(get(route), (409, b'{"error":"INVESTIGATION_SOURCE_MISMATCH"}', None))
-                self.assertEqual(get(route, authenticated=False)[0], 403)
-                self.assertEqual(get("/investigation/" + "0" * 32)[0], 404)
-                self.assertEqual(get("/session/" + ident), (200, canonical(old), None))
-                self.assertEqual(get("/request/" + old["request_id"]), (200, canonical(old), None))
-                self.assertEqual(get("/witness/" + ident), (200, witness, sha256(witness).hexdigest()))
-                with patch.object(app, "investigate", side_effect=ValueError("synthetic other failure")):
-                    self.assertEqual(get(route), (503, b'{"error":"READBACK_UNAVAILABLE"}', None))
-            finally:
-                server.shutdown()
-                worker.join()
+            self.assertEqual(get(route), (409, b'{"error":"INVESTIGATION_SOURCE_MISMATCH"}', None))
+            self.assertEqual(get(route, authenticated=False)[0], 403)
+            self.assertEqual(get("/investigation/" + "0" * 32)[0], 404)
+            self.assertEqual(get("/session/" + ident), (200, canonical(old), None))
+            self.assertEqual(get("/request/" + old["request_id"]), (200, canonical(old), None))
+            self.assertEqual(get("/witness/" + ident), (200, witness, sha256(witness).hexdigest()))
             self.assertTrue(sql.call_args_list)
             self.assertTrue(all(c.args[0].endswith("/ledger.sqlite?mode=ro") and c.kwargs == {"uri": True}
                                 for c in sql.call_args_list))
