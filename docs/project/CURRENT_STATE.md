@@ -2,6 +2,12 @@
 
 > 2026-11-23 接管历史基线。核对基线为 `main@b076d2c4206683ba96eb8ffc6ae2cd290074af0c`。此 SHA 是整理前本地与远端共同基线；当前版本以所在 Git 提交为准。产品合同见 [PROJECT_BRIEF](PROJECT_BRIEF.md)，长期决定见 [DECISIONS](DECISIONS.md)。
 
+## 2026-12-01 · 单一工作区与主线同步
+
+RunProof 从 `33cf231` 快进接回 RPF-148 的 `f713725`。94 个本地历史分支和 72 个远端历史分支的提交已由该主线覆盖。RPF-124 的本地验收提交 `ebf1763c55ad0c57c2ba8edbf20d430adbc41f59` 与正式提交的代码一致，旧报告引用其 SHA，因此补接到主线历史并核对主线树未变化。
+
+38 份独立工作树已取消登记，原目录及实验文件保留，原登记和分支名与提交的映射存于本机 Git 忽略目录 `.local/one-main-2026-12-01/`。已有的未跟踪研究文件保留原位。唯一开发及交付目录为 `D:/CS/runproof` 的 `main`。 [D-028 补充](DECISIONS.md#2026-12-01-补充唯一工作区与同步验收) · [GPT Project 同步](../项目源文件/00-START_HERE.md#同步-gpt-project)
+
 ## 2026-12-01 · RPF-148 首次预约报错后的会话收尾
 
 首次预约与后续运行共用 RPF-147 的只读对账。账本行、标记和会话绑定均可核验时，预约报错在同一 writer 中收尾。已提交的 `CONTRACTS_FROZEN` 后只追加一次 `READBACK_REQUIRED_NO_REPLAY`，原 request、session 和 owner 保持一致，调查转人工。[运行说明](../项目源文件/RUNBOOK.md#调查报告-v2) · [Issue #37](https://github.com/MyKr-YSteinsK/runproof/issues/37)

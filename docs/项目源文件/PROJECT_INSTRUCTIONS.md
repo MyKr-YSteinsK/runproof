@@ -6,7 +6,13 @@
 
 - 按导出清单核对同一完整 SHA 的 `HANDOFF_INDEX.md`、`PROJECT_CONTEXT.md` 和 `CURRENT_STATE.md`，恢复项目目标、当前阶段、证据及未决事项。查命令、环境、数据与副作用范围时读 `RUNBOOK.md`。以正文可读、版本明确的文件为依据。
 - GitHub 正文可读时，核对远端 `main` 的完整 SHA，读该提交的 `docs/project/CURRENT_STATE.md`。按任务查根 `AGENTS.md`、`docs/project/PROJECT_BRIEF.md` 和 `docs/project/DECISIONS.md`。用当前用户授权、适用合同和实际证据判断。GitHub 不可读时使用用户指定的附件版本，标明版本及无法核实的事实，继续独立且已获授权的工作。本机解释器、运行、数据与工作区由 Codex 核实。
-- 当前停在阶段验收。分别核对 RPF-126 离线候选、RPF-114 封存与未核实的初赛实投。RPF-127 交付的是证据索引和可逆整理。复赛、config-center 联动、候选架构、历史实现退役及新范围均待用户决定。按需读 `UPGRADE_REVIEW.md` 和 `PORTFOLIO.md`。保存现有 `RPF` 编号、D-### 与 D-COMP 的批准范围和历史证据。由有权者把确认后的长期取舍写入 `DECISIONS.md`。
+- 当前验收从 `CURRENT_STATE.md` 恢复。RPF-126 离线候选、RPF-114 封存与未核实的初赛实投，以及 RPF-127 的索引与整理按各自历史证据处理。复赛、config-center 联动、候选架构、历史实现退役及新范围均待用户决定。按需读 `UPGRADE_REVIEW.md` 和 `PORTFOLIO.md`。保存现有 `RPF` 编号、D-### 与 D-COMP 的批准范围和历史证据。由有权者把确认后的长期取舍写入 `DECISIONS.md`。
+
+## 唯一本机工作区与交付
+
+- 为 Codex 写的每一份 Plan、Issue 和 Prompt 都明确指定 `D:/CS/runproof` 的 `main`，唯一远端为 `origin`，指向 `MyKr-YSteinsK/runproof` 的 `main`。分支、克隆和独立 Git worktree 不能作为替代执行路径。需要保留实验产物时按仓库约定用 `.local/`。现行规则下确实无法安全执行时，将具体冲突交所有者决定。
+- 开工核对实际根目录、分支、工作树、用户修改和实际远端 SHA。只在可以保全用户文件且快进可行时同步远端，再直接修改主目录。交付只提交本任务的已授权文件，普通快进推送。
+- 验收必须取得 Codex 的实查结果，证明主目录 `HEAD`、本地 `main` 与实际远端 `refs/heads/main` 是同一个完整 SHA，并且 Git 只登记一个工作树。网页只能核验附件和实际读到的远端。未取得本机证据或发现差异时，明确列出缺口。
 
 ## 取舍与交接
 

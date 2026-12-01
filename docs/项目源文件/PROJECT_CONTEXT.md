@@ -1,6 +1,6 @@
 # RunProof 项目上下文
 
-**交接状态** 2026-11-27，RPF-127 收口，停在阶段验收。以当前文件所在完整 Git 提交或同提交的 Project 导出清单为准。先读 [接手索引](HANDOFF_INDEX.md) 和 [CURRENT_STATE](../project/CURRENT_STATE.md) 定位实测、旧证据及未核实事项，再按 [同步入口](00-START_HERE.md) 核对同版本文件。从 [PROJECT_BRIEF](../project/PROJECT_BRIEF.md) 与 [DECISIONS](../project/DECISIONS.md) 查稳定合同和已接受决定。实际执行以项目根 [AGENTS.md](../../AGENTS.md) 为入口。
+**交接状态** 2026-12-01。资料版本以文件所在的完整 Git 提交或同提交导出清单为准。最近的实际验收从 [CURRENT_STATE](../project/CURRENT_STATE.md) 读取，RPF-127 的阶段交接由 [接手索引](HANDOFF_INDEX.md) 追溯。实际开发和交付仅在本机 `D:/CS/runproof` 的 `main`，与 `MyKr-YSteinsK/runproof` 的实际远端 `main` 核对。 [同步入口](00-START_HERE.md) · [项目目标](../project/PROJECT_BRIEF.md) · [D-028](../project/DECISIONS.md#d-028main-first-开发与证据分层集成) · [根入口](../../AGENTS.md)
 
 ## 目标与已确认范围
 
@@ -11,7 +11,9 @@ RunProof 让 Agent 工程师可以重现、解释并验证工具失败和业务�
 - 保留并解释 `UNKNOWN_OUTCOME` 与 `RECONCILE_REQUIRED`。有副作用的操作先只读对账，明确授权后才考虑后续动作。Agent、Controller、Authority、Verifier、审批和发布资格各有责任。轨迹只保存可观察事件，遵守敏感数据脱敏与可验证历史不静默重写。
 - 原 v1 的真实 Provider 首选 DeepSeek，业务写只在 Controlled Simulation。现有界面支持 Desktop Web 双语、深链、时间线、State Diff 和证据分层。Counterfactual Replay、完整 durable resume、通用 SDK、多 Agent 与生产接入有各自决策条件。
 
-## 当前可演示闭环
+## 已验证的演示与早期证据
+
+RPF-148 是本次收敛前最近的运行验收。它用本地合成 SQLite 场景验证首次预约报错后的只读核对与会话收尾。该证据按原构建和环境解释，后续运行结果查当前状态。 [RPF-148 实测](../project/CURRENT_STATE.md#2026-12-01--rpf-148-首次预约报错后的会话收尾)
 
 RPF-126 在 Windows 的干净源码检出和独立解包应用中验收了 Reference Agent。源码与包内各完成一次合成订单退款和配置变更。源码会话在调查 GET 503 后可用同一 nonce 只读恢复，新增 POST 与业务写入均为 0。两路 Witness 各自通过内容复核，外部签发者未建立。包的 320 项清单及 SHA-256 见 RPF-126 报告，实跑源码固定为 `bc8f72438677dee69b905a3ffbfe27894bc17d06`。Provider 0。RPF-127 复核和保全既有证据。[RPF-126 验收](../../spikes/rpf-126/RESULT.md) · [RPF-127 收口](../../spikes/rpf-127/RESULT.md)
 
@@ -48,4 +50,4 @@ RPF-114 的工程 ZIP、PPT 和 Submission ZIP 已从封存清单逐项核对。
 
 ## 当前优先级与候选
 
-用户确认作品集价值与实际使用并重。当前停在阶段验收，等用户确认交接范围与下一阶段。复赛改造、重大产品或研究方向、架构迁移、新的真实 Provider 调用、外部联动执行、历史实现退役及 Canonical 覆盖准入变更，按各自权限提请用户决定。config-center 联动仍是待评审候选，RunProof 端现有证据限于固定版本的源码审阅。[升级评审](UPGRADE_REVIEW.md#4-config-center-集成候选) · [作品组合](PORTFOLIO.md)
+用户确认作品集价值与实际使用并重。后续工作以当前任务授权和仓库事实为准。复赛改造、重大产品或研究方向、架构迁移、新的真实 Provider 调用、外部联动执行、历史实现退役及 Canonical 覆盖准入变更，按各自权限提请用户决定。config-center 联动仍是待评审候选，RunProof 端现有证据限于固定版本的源码审阅。[升级评审](UPGRADE_REVIEW.md#4-config-center-集成候选) · [作品组合](PORTFOLIO.md)

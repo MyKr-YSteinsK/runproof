@@ -1,6 +1,6 @@
 # RunProof 阶段验收接手索引
 
-2026-11-27，RPF-127。当前停在阶段验收。阅读本页所在的完整 Git 提交。使用 Project 附件时，以导出清单记录的完整 SHA 与逐文件摘要核对同一版本，再查 [启动入口](00-START_HERE.md) 和 [CURRENT_STATE](../project/CURRENT_STATE.md)。
+2026-11-27 的 RPF-127 阶段验收快照。当前实现与验收按 [CURRENT_STATE](../project/CURRENT_STATE.md)，最新工作区和交付规则按 [同步入口](00-START_HERE.md)。阅读本页所在的完整 Git 提交。使用 Project 附件时，以导出清单记录的完整 SHA 与逐文件摘要核对同一版本，再查 [启动入口](00-START_HERE.md) 和 [CURRENT_STATE](../project/CURRENT_STATE.md)。
 
 | 要核对的事项 | 已确认事实 | 入口 |
 | --- | --- | --- |
