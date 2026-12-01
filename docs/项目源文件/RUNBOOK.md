@@ -43,6 +43,8 @@
 
 策略回调抛出 `RuntimeError` 后，按原 request 只读重开 `STOPPED` 会话。调查末条 `EXECUTION_STOPPED` 的 `POLICY_EXCEPTION` 带失败步骤和观测摘要，可用事件的 `parent_sha256` 定位前一条 `AGENT_OBSERVATION`。已验证的退款回合在原记录中保留，独立读回另列当前收据。未创建的目标库显示 `TARGET_ABSENT`，后续动作是人工调查。[RPF-139 实测](../project/CURRENT_STATE.md#2026-11-30--rpf-139-策略异常持久化停手)
 
+会话保存报错后，用原 request 查回已提交记录。若确认最后仍为 `RUNNING` 且无 Witness，收尾只在这段已提交事件后追加一次 `READBACK_REQUIRED_NO_REPLAY`。此时按调查的 `MANUAL_REVIEW_NO_REPLAY` 核对业务收据。已提交的 `COMPLETED` 继续使用原 Witness。若读回仍失败，保留原 owner 并用只读入口排查。已冻结 Witness 后又追加兜底停手的报告会被当前源码的 verifier 以 `STOP_BINDING` 拒绝。[RPF-147 实测](../project/CURRENT_STATE.md#2026-12-01--rpf-147-账本保存报错后的会话收尾)
+
 当 `domains[].gaps` 出现 `COMMITTED_WITHOUT_RECORDED_WRITE_INTENT`，表示调查读回确认该 operation 的状态和收据，原会话轨迹缺少对应写入意图。该证据只支持当前效果存在，归因、授权和任务完成仍需各自的证据。原 `recorded_status` 和 `next` 继续指导后续调查。[RPF-140 实测](../project/CURRENT_STATE.md#2026-11-30--rpf-140-已确认效果缺少会话写入记录)
 
 当 `domains[].gaps` 出现 `CURRENT_READBACK_DIFFERS_FROM_VERIFIED_ROUND`，分别检查当前读回和原已验证回合。它们对应同一 operation 的不同证据时点，原因仍待调查。当前 `effect` 和原 `recorded_status`、`next` 继续按各自证据显示。原 Witness 供核验执行时的记录。[RPF-144 实测](../project/CURRENT_STATE.md#2026-12-01--rpf-144-标记当前与原已验证读回的差异)

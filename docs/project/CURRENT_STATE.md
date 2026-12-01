@@ -2,6 +2,22 @@
 
 > 2026-11-23 接管历史基线。核对基线为 `main@b076d2c4206683ba96eb8ffc6ae2cd290074af0c`。此 SHA 是整理前本地与远端共同基线；当前版本以所在 Git 提交为准。产品合同见 [PROJECT_BRIEF](PROJECT_BRIEF.md)，长期决定见 [DECISIONS](DECISIONS.md)。
 
+## 2026-12-01 · RPF-147 账本保存报错后的会话收尾
+
+Reference Agent 在预约成功后遇到运行或保存错误，按原 request 只读查回同一 owner、session 和源码的提交记录。已确认的 `RUNNING` 前缀且无 Witness 时补一条 `READBACK_REQUIRED_NO_REPLAY`。已经提交的终态直接返回，完成态要求原 Witness 与记录匹配并通过独立绑定校验。读回不可用或证据不符时返回有界错误，保留现场。[运行说明](../项目源文件/RUNBOOK.md#调查报告-v2) · [Issue #36](https://github.com/MyKr-YSteinsK/runproof/issues/36)
+
+Windows CPython 3.12.13／SQLite 3.50.4，Provider 0。各案使用新合成 owner，在真实保存调用前或提交成功后一次性注入 `sqlite3.OperationalError`。通过原 request、session 与独立 SQLite 查询核对结果。基线为 `e9a7a5d3ebded2186896641568bb330742a21e33`，候选实现为 `fdc4cc7d5e9d6e728290fd328c0e36cb49d97ed2`。
+
+| 注入时点 | 基线收尾 | 候选收尾 | 退款／配置收据 |
+| --- | --- | --- | --- |
+| 首步 `WRITE_INTENT` 保存前 | 从 4 条事件变成 6 条，包含未提交意图和停手 | 从 4 条变成 5 条，已提交前缀后追加一次停手 | 0／0 |
+| `WITNESS_FROZEN` 保存前 | 从 16 条事件变成 18 条，包含未提交冻结和停手，Witness 为空 | 从 16 条变成 17 条，保留两轮已验证读回并追加一次停手 | 1／1 |
+| `WITNESS_FROZEN` 保存成功后 | 改为 `RECONCILE_REQUIRED`，增加停手并清空原 Witness | `COMPLETED` 与 17 条事件保持一致，原 Witness 字节与 SHA-256 一致，账本无新写 | 1／1 |
+
+两次提交前故障的候选调查均给出 `MANUAL_REVIEW_NO_REPLAY`，任务完成未建立。四份候选调查及完成案原 Witness 的独立 CLI 均以 `VERIFIED_ANCHORED` 退出 0。完成案重新计算摘要的错误冻结报告以 `STOP_BINDING` 退出 3。读回不可用负控保持原 `RUNNING` 和 4 条事件，保存与业务重放均为 0。按相同 request 重提和只读重开均回到原会话。基线的调查和 Witness 在其绑定源码通过，候选对原字节返回相应源码不匹配，退出 3。原始输出、独立复核与摘要在本轮工作树的 `.local/rpf-147/`。
+
+新增六项回归在基线均失败，退出 1。候选 Reference、恢复及调查三模块共 39 项，全部通过，含正常策略异常、进程中断恢复及 RPF-146 WAL 拒绝。公共文档合同和 Git 差异检查通过，退出码均为 0。
+
 ## 2026-12-01 · RPF-146 写侧恢复前拒绝 WAL 账本
 
 账本在共用连接入口执行文件头预检，读写均在连接 SQLite 前拒绝 WAL，返回 `SQLITE_WAL_UNSUPPORTED`。只读查询和正常回滚日志库的恢复继续使用原有入口。[运行说明](../项目源文件/RUNBOOK.md#调查报告-v2) · [Issue #35](https://github.com/MyKr-YSteinsK/runproof/issues/35)
