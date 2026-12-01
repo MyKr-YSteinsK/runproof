@@ -1,6 +1,6 @@
 """Semantic negative controls and an offline process checkpoint for Agent investigations."""
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import closing
+from contextlib import closing, contextmanager
 from copy import deepcopy
 from hashlib import sha256
 from http.client import HTTPConnection
@@ -39,6 +39,30 @@ def fresh_owner():
 def owner_hashes(owner):
     return {path.relative_to(owner).as_posix(): sha256(path.read_bytes()).hexdigest()
             for path in sorted(owner.rglob("*")) if path.is_file()}
+
+
+def owner_file_facts(owner):
+    return {name: (value, (owner / name).stat().st_size, (owner / name).stat().st_mtime_ns)
+            for name, value in owner_hashes(owner).items()}
+
+
+def wal_sidecars(path):
+    return [path.with_name(path.name + suffix) for suffix in ("-wal", "-shm")]
+
+
+@contextmanager
+def wal_fixture(target, *, keep_sidecars=False):
+    with closing(sqlite3.connect(target)) as db:
+        if db.execute("PRAGMA journal_mode=WAL").fetchone() != ("wal",):
+            raise AssertionError("WAL fixture was not initialized")
+        if keep_sidecars:
+            db.execute("PRAGMA wal_autocheckpoint=0")
+            db.execute("CREATE TABLE fixture (value INTEGER)")
+            db.execute("INSERT INTO fixture VALUES (1)")
+            db.commit()
+            yield
+            return
+    yield
 
 
 def session(**options):
@@ -546,6 +570,82 @@ class InvestigationTests(unittest.TestCase):
                 feedback["sha256"] = digest(feedback["value"])
                 event(sample, "VERIFIED_FEEDBACK").update(feedback)
                 self.assertEqual(summarize(sample["session"], sample["readings"])["domains"][0]["gaps"], [])
+
+    def test_closed_wal_ledger_refuses_readonly_open_and_lookup_before_sqlite(self):
+        owner, ident = session()
+        with AgentProduct(owner).open(readonly=True) as app:
+            record, witness = app.lookup("id", ident)
+        target = owner / "ledger.sqlite"
+        with wal_fixture(target):
+            before = owner_file_facts(owner)
+            self.assertFalse(any(path.exists() for path in wal_sidecars(target)))
+            app = AgentProduct(owner)
+            with patch.object(sqlite3, "connect", side_effect=AssertionError("WAL ledger connection")) as connect:
+                with self.assertRaisesRegex(sqlite3.OperationalError, "^SQLITE_WAL_UNSUPPORTED$"):
+                    with app.open(readonly=True):
+                        self.fail("WAL ledger admitted")
+                for field, value in (("id", ident), ("request", record["request_id"])):
+                    with self.assertRaisesRegex(sqlite3.OperationalError, "^SQLITE_WAL_UNSUPPORTED$"):
+                        app.lookup(field, value)
+                connect.assert_not_called()
+            self.assertEqual(verifier.verify(witness)["status"], "CONTENT_CHECKED_LOCAL")
+            self.assertEqual(owner_file_facts(owner), before)
+
+    def test_wal_target_keeps_investigation_unconfirmed_without_a_connection(self):
+        owner, ident = session()
+        original = read_owner(owner, ident)["report"]
+        with AgentProduct(owner).open(readonly=True) as app:
+            record, witness = app.lookup("id", ident)
+
+        for index, domain, keep_sidecars in ((0, "order", False), (1, "ops", True)):
+            with self.subTest(domain=domain):
+                copy = ROOT / "tests" / uuid4().hex / owner.name
+                shutil.copytree(owner, copy)
+                target = copy / ident / f"{domain}.sqlite"
+                # The writer is fixture setup only. For the second case it stays open so WAL/SHM remain present.
+                with wal_fixture(target, keep_sidecars=keep_sidecars):
+                    self.assertEqual([path.is_file() for path in wal_sidecars(target)], [keep_sidecars] * 2)
+                    before = owner_file_facts(copy)
+                    target_uri = target.as_uri() + "?mode=ro"
+                    with (patch.object(sqlite3, "connect", wraps=sqlite3.connect) as sql,
+                          patch.object(AgentPolicy, "propose", side_effect=AssertionError("strategy on read")) as policy,
+                          patch.object(AgentProduct, "save", side_effect=AssertionError("write on read")) as save):
+                        with AgentProduct(copy).open(readonly=True) as app:
+                            saved, exported = app.lookup("id", ident)
+                            report = app.investigate(saved)
+                        summary = self.verify_report(report)["assessment"]
+                        self.assertTrue(sql.call_args_list)
+                        self.assertTrue(all(c.args[0] != target_uri and c.args[0].endswith("?mode=ro")
+                                            and c.kwargs == {"uri": True} for c in sql.call_args_list))
+                        policy.assert_not_called()
+                        save.assert_not_called()
+                    self.assertEqual(saved, record)
+                    self.assertEqual(exported, witness)
+                    self.assertEqual(verifier.verify(exported, sha256(witness).hexdigest())["status"], "VERIFIED_ANCHORED")
+                    self.assertEqual(report["readings"][index]["error"], "SQLITE_WAL_UNSUPPORTED")
+                    self.assertIsNone(report["readings"][index]["snapshot"])
+                    gap = summary["domains"][index]
+                    self.assertEqual((gap["effect"], gap["gaps"]), ("UNCONFIRMED", ["SQLITE_WAL_UNSUPPORTED"]))
+                    self.assertEqual(summary["domains"][1 - index], original["summary"]["domains"][1 - index])
+                    self.assertEqual((summary["recorded_status"], summary["task_completion"], summary["next"]),
+                                     ("COMPLETED", "REQUIRES_SUCCESS_WITNESS", "VERIFY_ORIGINAL_WITNESS"))
+                    self.assertEqual(owner_file_facts(copy), before)
+
+    def test_malformed_sqlite_header_keeps_unreadable_behavior(self):
+        owner, ident = session()
+        path = owner / ident / "order.sqlite"
+        prefix = path.read_bytes()[:100]
+        for header in (b"invalid" + prefix[7:18] + b"\x02\x02" + prefix[20:],
+                       prefix[:18] + b"\x02\x02",
+                       prefix[:18] + b"\x01\x02" + prefix[20:]):
+            with self.subTest(header=header[:20]):
+                path.write_bytes(header)
+                before = owner_file_facts(owner)
+                with AgentProduct(owner).open(readonly=True) as app:
+                    report = app.investigate(app.lookup("id", ident)[0])
+                summary = self.verify_report(report)["assessment"]
+                self.assertEqual(summary["domains"][0]["gaps"], ["TARGET_UNREADABLE"])
+                self.assertEqual(owner_file_facts(owner), before)
 
     def test_confirmed_config_effect_without_intent_is_diagnosed_and_verified(self):
         owner, ident = session(policy=RaiseAtStep(2))

@@ -9,12 +9,12 @@ from .competition_agent_session import (
 )
 from .competition_agent_verify import verify, verify_snapshot
 from .product_local_contracts import REQUEST, SESSION, SUCCESS, canonical, digest, frozen
-from .product_local_ports import OrderPort, OpsPort
+from .product_local_ports import SQLITE_WAL_UNSUPPORTED, OrderPort, OpsPort
 from .product_local_session import safe_path
 
 SCHEMA = "runproof-agent-investigation/v2"
 READ_ERRORS = {"TARGET_ABSENT", "TARGET_UNREADABLE", "AUTHORITY_IDENTITY_MISMATCH",
-               "AUTHORITY_OPERATION", "AUTHORITY_STATE"}
+               "AUTHORITY_OPERATION", "AUTHORITY_STATE", SQLITE_WAL_UNSUPPORTED}
 
 
 def _verified_round_after(record, contract, intent):

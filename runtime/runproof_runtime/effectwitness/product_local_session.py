@@ -11,7 +11,7 @@ from uuid import uuid4
 from .product_local_contracts import (BOUNDARY, LIMITS, MODE, REQUEST, SESSION, SCHEMA, SUCCESS, canonical,
                                       decide, digest, fault_flags, feedback, frozen, outcome,
                                       source_identity, strict)
-from .product_local_ports import OrderPort, OpsPort
+from .product_local_ports import OrderPort, OpsPort, preflight_sqlite_read
 
 ROOT = Path(__file__).resolve().parents[3] / ".local" / "rpf-100-product"
 
@@ -104,9 +104,12 @@ class Product:
     def connect(self, *, write=False):
         if write and not self.writable:
             raise Conflict("READ_ONLY_OWNER")
+        ledger = safe_path(self.ledger)
+        if not write:
+            preflight_sqlite_read(ledger)
         for suffix in ("-journal", "-wal", "-shm"):
-            safe_path(str(self.ledger) + suffix)
-        uri = safe_path(self.ledger).as_uri() + ("?mode=rw" if write else "?mode=ro")
+            safe_path(str(ledger) + suffix)
+        uri = ledger.as_uri() + ("?mode=rw" if write else "?mode=ro")
         db = sqlite3.connect(uri, uri=True)
         try:
             if not write:

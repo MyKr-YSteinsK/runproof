@@ -6,6 +6,26 @@ from .product_local_contracts import canonical, digest, strict
 from .ops_oracle import initial_state, expected_receipt
 
 
+SQLITE_WAL_UNSUPPORTED = "SQLITE_WAL_UNSUPPORTED"
+
+
+def preflight_sqlite_read(path):
+    """Check the owned file header before SQLite can open any companion files."""
+    try:
+        with path.open("rb") as stream:
+            header = stream.read(100)
+    except OSError as error:
+        raise sqlite3.OperationalError("unable to open database file") from error
+    versions = header[18:20]  # SQLite file format write and read versions.
+    page_size = int.from_bytes(header[16:18], "big")
+    valid_page_size = page_size == 1 or (512 <= page_size <= 32768 and page_size & (page_size - 1) == 0)
+    if (len(header) != 100 or not header.startswith(b"SQLite format 3\0") or not valid_page_size
+            or header[21:24] != b"\x40\x20\x20" or versions not in (b"\x01\x01", b"\x02\x02")):
+        raise sqlite3.DatabaseError("file is not a database")
+    if versions == b"\x02\x02":
+        raise sqlite3.OperationalError(SQLITE_WAL_UNSUPPORTED)
+
+
 class DomainPort:
     def __init__(self, path, contract, *, readonly=False):
         self.path, self.contract = path, contract
@@ -26,6 +46,7 @@ class DomainPort:
             db.execute("INSERT INTO state VALUES (1, ?)", (canonical(self.initial()),))
 
     def read(self):
+        preflight_sqlite_read(self.path)
         with closing(sqlite3.connect(self.path.as_uri() + "?mode=ro", uri=True)) as db:
             db.execute("PRAGMA query_only=ON")
             db.execute("BEGIN")
