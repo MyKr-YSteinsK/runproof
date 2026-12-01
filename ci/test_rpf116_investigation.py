@@ -29,6 +29,7 @@ REQUEST_ID = "rpf116-interruption"
 VERIFIER = "runtime.runproof_runtime.effectwitness.competition_agent_verify"
 DRIVER = "import runpy,sys; runpy.run_path(sys.argv.pop(1), run_name='__main__')"
 UNRECORDED_COMMIT = "COMMITTED_WITHOUT_RECORDED_WRITE_INTENT"
+READBACK_DIFFERS = "CURRENT_READBACK_DIFFERS_FROM_VERIFIED_ROUND"
 
 
 def fresh_owner():
@@ -450,37 +451,101 @@ class InvestigationTests(unittest.TestCase):
                 self.assertEqual(order["fault"], {"planned": True, "observed": flag, "triggered": flag,
                                                    "agent_exposed": False})
                 self.assertEqual("FAULT_EVENT_NOT_PERSISTED" in order["gaps"], flag is None)
+                self.assertNotIn(READBACK_DIFFERS, order["gaps"])
                 self.assertEqual(observed["files_before"], observed["files_after"])
 
     def test_current_readback_can_differ_from_execution_round(self):
         owner, ident = session()
         original = read_owner(owner, ident)["report"]
-        for issue, gap in (
-            ("absent", "TARGET_ABSENT"),
-            ("unreadable", "TARGET_UNREADABLE"),
-            ("receipt", "EFFECT_EVIDENCE_INCOMPLETE"),
+        with AgentProduct(owner).open(readonly=True) as app:
+            record, witness = app.lookup("id", ident)
+        anchor = sha256(witness).hexdigest()
+        original_files = owner_hashes(owner)
+        self.assertEqual(original["session"], record)
+        self.assertEqual(original["readings"][0]["snapshot"], record["rounds"][0]["after"])
+        self.assertEqual(self.verify_report(original)["assessment"]["domains"][0]["gaps"], [])
+        for issue, effect, gaps in (
+            ("initial", "NO_EFFECT_OBSERVED", [READBACK_DIFFERS]),
+            ("receipt", "STATE_RECEIPT_MISMATCH", ["EFFECT_EVIDENCE_INCOMPLETE", READBACK_DIFFERS]),
+            ("absent", "UNCONFIRMED", ["TARGET_ABSENT"]),
+            ("unreadable", "UNCONFIRMED", ["TARGET_UNREADABLE"]),
+            ("other_operation", "UNCONFIRMED", ["AUTHORITY_OPERATION"]),
         ):
             with self.subTest(issue=issue):
                 copy = ROOT / "tests" / uuid4().hex / owner.name
                 shutil.copytree(owner, copy)
                 target = copy / ident / "order.sqlite"
-                if issue == "absent":
+                if issue in {"initial", "absent"}:
                     target.rename(target.with_suffix(".retained"))
+                    if issue == "initial":
+                        OrderPort(target, record["candidates"][0])
                 elif issue == "unreadable":
                     target.write_bytes(b"synthetic unreadable database")
                 else:
                     with closing(sqlite3.connect(target.as_uri() + "?mode=rw", uri=True)) as db, db:
-                        db.execute("DELETE FROM receipts")
+                        if issue == "other_operation":
+                            db.execute("UPDATE receipts SET operation=?", ("synthetic-other-operation",))
+                        else:
+                            db.execute("DELETE FROM receipts")
                 before = owner_hashes(copy)
-                with AgentProduct(copy).open(readonly=True) as app:
-                    record, _ = app.lookup("id", ident)
-                    report = app.investigate(record)
-                self.assertEqual(report["session"], original["session"])
-                summary = self.verify_report(report)["assessment"]
-                self.assertIn(gap, summary["domains"][0]["gaps"])
-                self.assertNotEqual(summary["domains"][0]["effect"], "COMMITTED")
+                mtimes = {path: (copy / path).stat().st_mtime_ns for path in before}
+                with (patch.object(AgentPolicy, "propose", side_effect=AssertionError("strategy on read")) as policy,
+                      patch.object(AgentProduct, "save", side_effect=AssertionError("write on read")) as save,
+                      patch.object(sqlite3, "connect", wraps=sqlite3.connect) as sql):
+                    with AgentProduct(copy).open(readonly=True) as app:
+                        saved, exported = app.lookup("id", ident)
+                        report = app.investigate(saved)
+                    summary = self.verify_report(report)["assessment"]
+                    self.assertEqual(exported, witness)
+                    self.assertEqual(verifier.verify(exported, anchor)["status"], "VERIFIED_ANCHORED")
+                    self.assertTrue(sql.call_args_list)
+                    self.assertTrue(all(c.args[0].endswith("?mode=ro") and c.kwargs == {"uri": True}
+                                        for c in sql.call_args_list))
+                    policy.assert_not_called()
+                    save.assert_not_called()
+                self.assertEqual(report["session"], record)
+                self.assertEqual(summary["domains"][0]["effect"], effect)
+                self.assertEqual(summary["domains"][0]["gaps"], gaps)
+                self.assertEqual(summary["domains"][1], original["summary"]["domains"][1])
+                self.assertEqual(summary["recorded_status"], "COMPLETED")
                 self.assertEqual(summary["task_completion"], "REQUIRES_SUCCESS_WITNESS")
+                self.assertEqual(summary["next"], "VERIFY_ORIGINAL_WITNESS")
                 self.assertEqual(owner_hashes(copy), before)
+                self.assertEqual(mtimes, {path: (copy / path).stat().st_mtime_ns for path in before})
+                if issue in {"initial", "absent"}:
+                    tampered = deepcopy(report)
+                    flags = tampered["summary"]["domains"][0]["gaps"]
+                    if issue == "initial":
+                        flags.remove(READBACK_DIFFERS)
+                    else:
+                        flags.append(READBACK_DIFFERS)
+                    tampered.pop("content_sha256")
+                    tampered["content_sha256"] = digest(tampered)
+                    with self.assertRaisesRegex(ValueError, "^INVESTIGATION_SUMMARY$"):
+                        verifier.verify(canonical(tampered))
+        self.assertEqual(owner_hashes(owner), original_files)
+
+    def test_readback_difference_requires_the_original_bound_feedback(self):
+        owner, ident = session()
+        report = read_owner(owner, ident)["report"]
+        record = report["session"]
+        order_reading = report["readings"][0]
+        order_reading["snapshot"] = record["rounds"][0]["before"]
+        self.assertEqual(summarize(record, report["readings"])["domains"][0]["gaps"], [READBACK_DIFFERS])
+        sample = deepcopy(record)
+        sample["events"] = [row for row in sample["events"] if row["kind"] != "VERIFIED_FEEDBACK"
+                            or row["data"]["value"]["domain"] != "order"]
+        self.assertEqual(summarize(sample, report["readings"])["domains"][0]["gaps"], [])
+
+        for field, value in (("contract_sha256", "0" * 64), ("after_sha256", "0" * 64), ("session_id", "0" * 32)):
+            with self.subTest(field=field):
+                sample = deepcopy(report)
+                row = sample["session"]["rounds"][0]
+                feedback = row["feedback"]
+                feedback["value"][field] = value
+                feedback["sha256"] = digest(feedback["value"])
+                event(sample, "VERIFIED_FEEDBACK").update(feedback)
+                self.assertEqual(summarize(sample["session"], sample["readings"])["domains"][0]["gaps"], [])
 
     def test_confirmed_config_effect_without_intent_is_diagnosed_and_verified(self):
         owner, ident = session(policy=RaiseAtStep(2))
@@ -571,7 +636,9 @@ class InvestigationTests(unittest.TestCase):
         self.assertEqual(report["session"]["status"], "RECONCILE_REQUIRED")
         self.assertEqual(event(report, "EXECUTION_STOPPED")["reason"], "EFFECT_UNCONFIRMED")
         self.assertEqual(report["session"]["rounds"][0]["after"]["receipts"], [])
-        self.assertEqual(self.verify_report(report)["assessment"]["domains"][0]["effect"], "COMMITTED")
+        order = self.verify_report(report)["assessment"]["domains"][0]
+        self.assertEqual(order["effect"], "COMMITTED")
+        self.assertNotIn(READBACK_DIFFERS, order["gaps"])
         self.assertEqual(report["summary"]["task_completion"], "NOT_ESTABLISHED")
         self.assertEqual(report["readings"][1]["error"], "TARGET_ABSENT")
 

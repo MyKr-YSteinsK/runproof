@@ -3,7 +3,7 @@ from datetime import datetime, timedelta
 import re
 import sqlite3
 
-from .competition_agent import INVARIANTS, LIMITS, MODE, PROFILE
+from .competition_agent import INVARIANTS, LIMITS, MODE, PROFILE, attestation_matches
 from .competition_agent_session import (
     POLICY_EXCEPTION, SCHEMA as WITNESS_SCHEMA, ControllerGate, append, observation, readback, sources,
 )
@@ -15,6 +15,23 @@ from .product_local_session import safe_path
 SCHEMA = "runproof-agent-investigation/v2"
 READ_ERRORS = {"TARGET_ABSENT", "TARGET_UNREADABLE", "AUTHORITY_IDENTITY_MISMATCH",
                "AUTHORITY_OPERATION", "AUTHORITY_STATE"}
+
+
+def _verified_round_after(record, contract, intent):
+    if intent is None or intent["contract_sha256"] != contract["sha256"]:
+        return None
+    for row in record["rounds"]:
+        if row["domain"] != contract["candidate"] or row["outcome"]["contract_outcome"] != SUCCESS:
+            continue
+        feedback = row["feedback"]
+        session_id = record["session_id"]
+        if (attestation_matches(feedback, contract, session_id, digest(record["source"]))
+                and feedback["value"].get("after_sha256") == digest(row["after"])
+                and any(event["kind"] == "VERIFIED_FEEDBACK" and event["origin"] == "oracle"
+                        and event["session_id"] == session_id and event["data"] == feedback
+                        for event in record["events"])):
+            return row["after"]
+    return None
 
 
 def summarize(record, readings):
@@ -40,13 +57,17 @@ def summarize(record, readings):
             gaps.append(error)
         else:
             verify_snapshot(after, contract["candidate"], operation)
-            if canonical(after) == canonical({port.key: port.updated(), "receipts": [port.receipt()]}):
+            current = canonical(after)
+            if current == canonical({port.key: port.updated(), "receipts": [port.receipt()]}):
                 effect = "COMMITTED"
-            elif canonical(after) == canonical({port.key: port.initial(), "receipts": []}):
+            elif current == canonical({port.key: port.initial(), "receipts": []}):
                 effect = "NO_EFFECT_OBSERVED"
             else:
                 effect = "STATE_RECEIPT_MISMATCH"
                 gaps.append("EFFECT_EVIDENCE_INCOMPLETE")
+            verified_after = _verified_round_after(record, contract, intent)
+            if verified_after is not None and current != canonical(verified_after):
+                gaps.append("CURRENT_READBACK_DIFFERS_FROM_VERIFIED_ROUND")
         if before is None:
             gaps.append("NO_PERSISTED_BEFORE")
         if effect == "COMMITTED" and intent is None:
