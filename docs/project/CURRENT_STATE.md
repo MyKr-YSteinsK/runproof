@@ -2,6 +2,18 @@
 
 > 2026-11-23 接管历史基线。核对基线为 `main@b076d2c4206683ba96eb8ffc6ae2cd290074af0c`。此 SHA 是整理前本地与远端共同基线；当前版本以所在 Git 提交为准。产品合同见 [PROJECT_BRIEF](PROJECT_BRIEF.md)，长期决定见 [DECISIONS](DECISIONS.md)。
 
+## 2026-12-01 · RPF-146 写侧恢复前拒绝 WAL 账本
+
+账本在共用连接入口执行文件头预检，读写均在连接 SQLite 前拒绝 WAL，返回 `SQLITE_WAL_UNSUPPORTED`。只读查询和正常回滚日志库的恢复继续使用原有入口。[运行说明](../项目源文件/RUNBOOK.md#调查报告-v2) · [Issue #35](https://github.com/MyKr-YSteinsK/runproof/issues/35)
+
+Windows 原生 CPython 3.12.13／SQLite 3.50.4，Provider 0。合成 owner 在退款已验证、配置尚未写入时终止子进程。基线 `df40da9c4f86ccb1685edfad84a67c7cdc23e0a5` 使用无伴随文件的 WAL 账本实测 1 次 `mode=rw` 连接及 `BEGIN → UPDATE → COMMIT`。独立副本确认会话由 `RUNNING` 变为 `RECONCILE_REQUIRED`，追加 `EXECUTION_STOPPED / INTERRUPTED_NO_REPLAY` 后同一实例查找才拒绝。仅 `ledger.sqlite` 持续变化，退款／配置收据仍为 1／0。新增回归在基线两种 WAL 子例均失败，退出 1。
+
+候选实现 `3d86bb70d16ddc9765d8e3ce1ce9511fdd79d129` 中，关闭后的 WAL 账本和带合法 WAL／SHM 的账本均在交出实例前拒绝。只读打开及按 request、session 查找返回同一原因。两案均无 SQLite 调用，文件清单、长度、SHA-256 和修改时间一致。独立副本确认原 `RUNNING` 状态、原事件序列、已验证退款及 1／0 收据。核验期间策略和业务写入调用均为 0。
+
+回滚日志中断对照可按原 request 和 session 取得同一条恢复记录。首次打开追加一次 `INTERRUPTED_NO_REPLAY`，第二次打开的事件与文件清单一致，收据仍为 1／0。完整会话退款／配置收据各 1 条。正常恢复调查和完整会话 Witness 使用相应摘要通过 CLI 复核，退出 0。本机 `.local/rpf-146/` 保存前后文件清单、独立副本和命令输出。
+
+本地 Reference、恢复及调查三模块 33/33 通过，包含 RPF-145 的 WAL 业务目标回归。公共文档合同与 Git 差异检查均通过，退出码均为 0。
+
 ## 2026-12-01 · RPF-145 只读 SQLite WAL 预检
 
 账本和业务读回在调用 SQLite 前共享文件头预检。遇到 WAL 时返回 `SQLITE_WAL_UNSUPPORTED`。业务调查继续出报告，当前域为 `UNCONFIRMED`。账本的只读打开和查找明确拒绝，HTTP 沿用 503 边界。正常回滚日志库继续使用原读取事务和身份检查。[运行说明](../项目源文件/RUNBOOK.md#调查报告-v2) · [Issue #34](https://github.com/MyKr-YSteinsK/runproof/issues/34)
