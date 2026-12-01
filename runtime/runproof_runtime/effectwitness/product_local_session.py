@@ -105,8 +105,7 @@ class Product:
         if write and not self.writable:
             raise Conflict("READ_ONLY_OWNER")
         ledger = safe_path(self.ledger)
-        if not write:
-            preflight_sqlite_read(ledger)
+        preflight_sqlite_read(ledger)
         for suffix in ("-journal", "-wal", "-shm"):
             safe_path(str(ledger) + suffix)
         uri = ledger.as_uri() + ("?mode=rw" if write else "?mode=ro")

@@ -591,6 +591,32 @@ class InvestigationTests(unittest.TestCase):
             self.assertEqual(verifier.verify(witness)["status"], "CONTENT_CHECKED_LOCAL")
             self.assertEqual(owner_file_facts(owner), before)
 
+    def test_writer_rejects_wal_ledger_before_recovery(self):
+        owner, ident, _ = interrupt("AGENT_REPLAN", "after")
+        original = read_owner(owner, ident)
+        self.assertEqual(original["report"]["session"]["status"], "RUNNING")
+        self.assertEqual(len(original["sqlite"]["order"]["receipts"]), 1)
+        self.assertIsNone(original["sqlite"]["ops"])
+        self.assertIsNone(original["witness_sha256"])
+        for keep_sidecars in (False, True):
+            with self.subTest(keep_sidecars=keep_sidecars):
+                copy = ROOT / "tests" / uuid4().hex / owner.name
+                shutil.copytree(owner, copy)
+                ledger = copy / "ledger.sqlite"
+                with wal_fixture(ledger, keep_sidecars=keep_sidecars):
+                    self.assertEqual([path.is_file() for path in wal_sidecars(ledger)], [keep_sidecars] * 2)
+                    before = owner_file_facts(copy)
+                    app = AgentProduct(copy)
+                    with (patch.object(sqlite3, "connect", wraps=sqlite3.connect) as connect,
+                          patch.object(AgentPolicy, "propose", side_effect=AssertionError("policy replay")) as propose):
+                        with self.assertRaisesRegex(sqlite3.OperationalError, "^SQLITE_WAL_UNSUPPORTED$"):
+                            with app.open():
+                                self.fail("WAL ledger writer was yielded")
+                        self.assertFalse(app.writable)
+                        connect.assert_not_called()
+                        propose.assert_not_called()
+                    self.assertEqual(owner_file_facts(copy), before)
+
     def test_wal_target_keeps_investigation_unconfirmed_without_a_connection(self):
         owner, ident = session()
         original = read_owner(owner, ident)["report"]
