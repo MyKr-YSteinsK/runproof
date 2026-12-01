@@ -2,6 +2,22 @@
 
 > 2026-11-23 接管历史基线。核对基线为 `main@b076d2c4206683ba96eb8ffc6ae2cd290074af0c`。此 SHA 是整理前本地与远端共同基线；当前版本以所在 Git 提交为准。产品合同见 [PROJECT_BRIEF](PROJECT_BRIEF.md)，长期决定见 [DECISIONS](DECISIONS.md)。
 
+## 2026-12-01 · RPF-148 首次预约报错后的会话收尾
+
+首次预约与后续运行共用 RPF-147 的只读对账。账本行、标记和会话绑定均可核验时，预约报错在同一 writer 中收尾。已提交的 `CONTRACTS_FROZEN` 后只追加一次 `READBACK_REQUIRED_NO_REPLAY`，原 request、session 和 owner 保持一致，调查转人工。[运行说明](../项目源文件/RUNBOOK.md#调查报告-v2) · [Issue #37](https://github.com/MyKr-YSteinsK/runproof/issues/37)
+
+Windows CPython 3.12.13／SQLite 3.50.4，Provider 0。基线 `5a3764a10f5d0ca80ffd1a36b16e12ed17975e07` 和候选 `39c591f40fe8df2be858aa75dd233babe68bf34a` 分别使用新合成 owner，在实写前后注入一次 `sqlite3.OperationalError`。
+
+| 注入时点 | SQLite 行／预约标记 | 实测结果 |
+| --- | --- | --- |
+| 标记创建前 | 0／0 | 仍报错，只读查不到记录。原文件清单、长度、SHA-256 和修改时间一致 |
+| 标记提交后、插行前 | 0／1 | 候选以 `RESERVATION_COUNT` 拒绝，只读及 writer 重开继续拒绝。残留标记和其余文件保留 |
+| 预约成功提交后 | 1／1 | 基线创建报错且同一 writer 重提仍为 `RUNNING`，重开才追加 `INTERRUPTED_NO_REPLAY`。候选首次即返回 `RECONCILE_REQUIRED`，两条事件，标记原样保留 |
+
+故障用例的 Agent 执行、策略调用和业务库均为 0。两个负控的兜底保存为 0。同一 request 重提、只读重开和 writer 重开均取得同一候选会话，事件和文件无新增变化，收据为 0／0、Witness 为空。基线及候选的调查独立 CLI 均以 `VERIFIED_ANCHORED` 退出 0。普通完成对照收据为 1／1，Witness 独立 CLI 退出 0。基线新增正例因预约异常未收尾而失败，退出 1。实测记录在本轮工作树的 `.local/rpf-148/`。
+
+Reference、恢复和调查三模块共 41 项通过，包含 RPF-147 保存异常与 RPF-146 WAL 预检。公共文档合同和 Git 差异检查通过，退出码均为 0。
+
 ## 2026-12-01 · RPF-147 账本保存报错后的会话收尾
 
 Reference Agent 在预约成功后遇到运行或保存错误，按原 request 只读查回同一 owner、session 和源码的提交记录。已确认的 `RUNNING` 前缀且无 Witness 时补一条 `READBACK_REQUIRED_NO_REPLAY`。已经提交的终态直接返回，完成态要求原 Witness 与记录匹配并通过独立绑定校验。读回不可用或证据不符时返回有界错误，保留现场。[运行说明](../项目源文件/RUNBOOK.md#调查报告-v2) · [Issue #36](https://github.com/MyKr-YSteinsK/runproof/issues/36)
