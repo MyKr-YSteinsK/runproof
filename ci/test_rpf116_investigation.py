@@ -886,6 +886,66 @@ class InvestigationTests(unittest.TestCase):
         self.assertEqual((invalid["exit"], invalid["output"], invalid["connections"]),
                          (3, {"status": "CHECK_UNAVAILABLE", "reason": "INVALID_ARGUMENTS"}, []))
 
+    def test_writer_recovery_rejects_invalid_event_chain_before_update(self):
+        owner, ident, _ = interrupt("VERIFIED_FEEDBACK", "after")
+        with AgentProduct(owner).open(readonly=True) as reader:
+            original, witness = reader.lookup("id", ident)
+        self.assertIsNone(witness)
+        original["events"][-1]["sha256"] = "0" * 64
+        ledger = owner / "ledger.sqlite"
+        with closing(sqlite3.connect(ledger)) as db, db:
+            db.execute("UPDATE sessions SET payload=? WHERE id=?", (canonical(original), ident))
+        before = owner_file_facts(owner)
+        self.assertEqual(observe_owner_diagnostic(owner)["exit"], 0)
+
+        app = AgentProduct(owner)
+        actual_connect = sqlite3.connect
+        statements = []
+
+        def trace(database, **options):
+            self.assertEqual((database, options), (ledger.as_uri() + "?mode=rw", {"uri": True}))
+            db = actual_connect(database, **options)
+            db.set_trace_callback(statements.append)
+            return db
+
+        with (patch.object(sqlite3, "connect", side_effect=trace) as connect,
+              patch.object(AgentPolicy, "propose", side_effect=AssertionError("policy replay"))):
+            for _ in range(2):
+                with self.assertRaisesRegex(sqlite3.DatabaseError, "^SESSION_READBACK_UNCONFIRMED$") as error:
+                    with app.open():
+                        self.fail("writer admitted a broken event chain")
+                self.assertEqual(str(error.exception.__cause__), "EVENT_CHAIN")
+                self.assertFalse(app.writable)
+            self.assertEqual(connect.call_count, 2)
+        self.assertNotIn("COMMIT", statements)
+        self.assertFalse(any(sql.startswith("UPDATE ") for sql in statements))
+        with AgentProduct(owner).open(readonly=True) as reader:
+            self.assertEqual(reader.lookup("id", ident), (original, None))
+        self.assertEqual(owner_file_facts(owner), before)
+
+    def test_writer_recovery_finalizes_verified_prefixes_once(self):
+        cases = (("WRITE_INTENT", "before", [0, 0]), ("VERIFIED_FEEDBACK", "after", [1, 0]))
+        for kind, timing, counts in cases:
+            with self.subTest(kind=kind):
+                owner, ident, _ = interrupt(kind, timing)
+                original = read_owner(owner, ident)["report"]["session"]
+                with patch.object(AgentPolicy, "propose", side_effect=AssertionError("policy replay")):
+                    with AgentProduct(owner).open() as writer:
+                        finished, witness = writer.lookup("request", original["request_id"])
+                    self.assertEqual(finished["session_id"], ident)
+                    self.assertIsNone(witness)
+                    self.assertEqual(finished["status"], "RECONCILE_REQUIRED")
+                    self.assertEqual(finished["events"][:-1], original["events"])
+                    self.assertEqual(finished["events"][-1]["data"]["reason"], "INTERRUPTED_NO_REPLAY")
+                    before = owner_file_facts(owner)
+                    with AgentProduct(owner).open() as writer:
+                        self.assertEqual(writer.lookup("id", ident), (finished, None))
+                    self.assertEqual(owner_file_facts(owner), before)
+                readback = read_owner(owner, ident)
+                self.assertEqual([len((readback["sqlite"][domain] or {}).get("receipts", []))
+                                  for domain in ("order", "ops")], counts)
+                self.assertEqual(self.verify_report(readback["report"])["assessment"]["next"], "MANUAL_REVIEW_NO_REPLAY")
+
     def test_process_killed_after_observation_keeps_writer_recovery(self):
         owner, ident, child = interrupt("AGENT_OBSERVATION", "after")
         original = inspect_child(owner, ident)

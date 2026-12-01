@@ -8,6 +8,16 @@ RunProof 从 `33cf231` 快进接回 RPF-148 的 `f713725`。94 个本地历史�
 
 38 份独立工作树已取消登记，原目录及实验文件保留，原登记和分支名与提交的映射存于本机 Git 忽略目录 `.local/one-main-2026-12-01/`。已有的未跟踪研究文件保留原位。唯一开发及交付目录为 `D:/CS/runproof` 的 `main`。 [D-028 补充](DECISIONS.md#2026-12-01-补充唯一工作区与同步验收) · [GPT Project 同步](../项目源文件/00-START_HERE.md#同步-gpt-project)
 
+## 2026-12-01 · RPF-151 启动恢复核验原会话前缀
+
+Reference Agent 重开 writer 时，在原写锁和事务内验证待恢复的持久化会话。事件链和业务回合绑定通过后，才追加 `INTERRUPTED_NO_REPLAY`。无法核验时以 `SESSION_READBACK_UNCONFIRMED` 拒绝。原账本仍可按只读入口或结构诊断查看。[运行说明](../项目源文件/RUNBOOK.md#调查报告-v2) · [Issue #40](https://github.com/MyKr-YSteinsK/runproof/issues/40)
+
+Windows CPython 3.12.13／SQLite 3.50.4，Provider 0。用新合成 owner 在退款已验证处终止子进程，再仅在夹具中损坏末条事件摘要。基线 `16094cc421002ae8094bd4a589f9230b670a9fdd` 仍交出 writer，执行一次 `UPDATE` 并提交，事件从 8 到 9。新增负控回归在基线退出 1。候选的结构诊断仍为 `STRUCTURE_OK`，writer 连续两次拒绝，事件维持 8 条、状态为 `RUNNING`。文件清单、长度、SHA-256 和修改时间一致，恢复过程无 `UPDATE`、业务 SQLite 连接、策略调用或 Witness 写入。独立 CLI 以 `EVENT_CHAIN` 退出 3。
+
+正常中断对照分别在首次写入前和退款验证后追加一次原停手事件。重开后事件数保持 5、9，退款／配置收据为 0／0、1／0。两份调查和正常完成会话的原 Witness 均带摘要独立复核，退出 0。正常完成的收据为 1／1。本轮原始输出、记录、SQL 跟踪及 owner 路径见 `.local/rpf-151/`，原账本与收据留在合成 owner 内。
+
+Reference、恢复和调查三模块 49 项通过，包含 RPF-146 至 RPF-150 回归。公共文档合同和 Git 差异检查通过，退出码均为 0。
+
 ## 2026-12-01 · RPF-150 会话账本只读诊断
 
 `competition_agent_owner_check` 对单个已停止写入的 Reference Agent owner 复用账本准入。确认的结构不一致返回 `RESERVATION_COUNT`、当次行数和预约条目数，提示保全现场并人工复核。HTTP 沿用原错误边界。[运行命令](../项目源文件/RUNBOOK.md#账本结构只读诊断) · [Issue #39](https://github.com/MyKr-YSteinsK/runproof/issues/39)

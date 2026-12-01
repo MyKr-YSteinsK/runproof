@@ -94,6 +94,13 @@ class AgentProduct(Product):
     mode = MODE
 
     def interrupted(self, record):
+        from .competition_agent_investigation import verify_session
+
+        try:
+            verify_session(record)
+        except (AttributeError, IndexError, KeyError, RecursionError, TypeError, ValueError) as exc:
+            raise sqlite3.DatabaseError("SESSION_READBACK_UNCONFIRMED") from exc
+
         previous = record["status"]
         record["status"] = "RECONCILE_REQUIRED"
         append(record, "EXECUTION_STOPPED", "controller", {"reason": "INTERRUPTED_NO_REPLAY",

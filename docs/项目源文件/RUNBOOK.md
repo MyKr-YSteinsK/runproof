@@ -51,6 +51,8 @@
 
 当 `domains[].gaps` 出现 `COMMITTED_WITHOUT_RECORDED_WRITE_INTENT`，表示调查读回确认该 operation 的状态和收据，原会话轨迹缺少对应写入意图。该证据只支持当前效果存在，归因、授权和任务完成仍需各自的证据。原 `recorded_status` 和 `next` 继续指导后续调查。[RPF-140 实测](../project/CURRENT_STATE.md#2026-11-30--rpf-140-已确认效果缺少会话写入记录)
 
+writer 重开报 `SESSION_READBACK_UNCONFIRMED` 时，保留 owner 并用只读入口访问原会话。启动恢复须先通过独立的会话前缀核验，随后才记录 `INTERRUPTED_NO_REPLAY`。账本诊断的 `STRUCTURE_OK` 仍只表示结构通过。[RPF-151 实测](../project/CURRENT_STATE.md#2026-12-01--rpf-151-启动恢复核验原会话前缀)
+
 当 `domains[].gaps` 出现 `CURRENT_READBACK_DIFFERS_FROM_VERIFIED_ROUND`，分别检查当前读回和原已验证回合。它们对应同一 operation 的不同证据时点，原因仍待调查。当前 `effect` 和原 `recorded_status`、`next` 继续按各自证据显示。原 Witness 供核验执行时的记录。[RPF-144 实测](../project/CURRENT_STATE.md#2026-12-01--rpf-144-标记当前与原已验证读回的差异)
 
 当 `domains[].gaps` 出现 `SQLITE_WAL_UNSUPPORTED`，产品自有业务库的文件头声明了 WAL 模式，当前读回为 `UNCONFIRMED`。原 Witness 仍供复核。账本的只读打开、查找和写侧恢复均在连接前拒绝 WAL，读取 HTTP 保留通用 503。即使现场没有 `-wal` 或 `-shm` 也会拒绝。保全时保留主库和伴随文件原件。正常回滚日志账本仍可恢复中断会话并记录一次 `INTERRUPTED_NO_REPLAY`。[RPF-145 实测](../project/CURRENT_STATE.md#2026-12-01--rpf-145-只读-sqlite-wal-预检) · [RPF-146 实测](../project/CURRENT_STATE.md#2026-12-01--rpf-146-写侧恢复前拒绝-wal-账本) · [SQLite 只读 WAL](https://www.sqlite.org/wal.html#read_only_databases)
