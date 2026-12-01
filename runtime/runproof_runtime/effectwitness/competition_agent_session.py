@@ -88,6 +88,7 @@ class AgentProduct(Product):
         self.source = sources()
         self.policy = policy or AgentPolicy()
         self.feedback_view = feedback_view or (lambda value: value)
+        self._active_request = None
 
     family = "reference-agent"
     mode = MODE
@@ -116,7 +117,7 @@ class AgentProduct(Product):
         append(record, kind, origin, data)
         self.save(record)
 
-    def _reconcile_create_error(self, request, ident, owner_id):
+    def _reconcile_session(self, request, ident, owner_id):
         from .competition_agent_investigation import verify_session
         from .competition_agent_verify import verify
 
@@ -152,24 +153,31 @@ class AgentProduct(Product):
                 raise Conflict("OWNER_CHANGED")
             request = body["request_id"]
             existing, _ = self.lookup("request", request)
-            if existing:
+            if existing is not None and (existing["status"] != "RUNNING" or self._active_request == request):
                 return existing
-            if not self.capability()["remaining"]:
+            if self._active_request is not None or (existing is None and not self.capability()["remaining"]):
                 raise Conflict("SESSION_NOT_ADMITTED")
-            ident = uuid4().hex
-            record = {"session_id": ident, "mode": MODE, "profile": PROFILE, "status": "RUNNING",
-                      "source": self.source, "limits": LIMITS, "provider_reservations": 0,
-                      "candidates": frozen(ident), "rounds": [], "events": [], "invariants": list(INVARIANTS)}
-            owner_id = self.capability()["instance"]
-            record.update(owner_id=owner_id, request_id=request)
-            append(record, "CONTRACTS_FROZEN", "controller", {
-                "source_sha256": digest(self.source), "owner_id": record["owner_id"], "request_id": record["request_id"]})
+            # The writer guard allows same-thread reentry during an active request.
+            self._active_request = request
             try:
-                self.reserve(record, request)
-                self.run_agent(record)
-            except (OSError, sqlite3.Error, ValueError, TypeError):
-                return self._reconcile_create_error(request, ident, owner_id)
-            return record
+                if existing is not None:
+                    return self._reconcile_session(request, existing["session_id"], existing["owner_id"])
+                ident = uuid4().hex
+                record = {"session_id": ident, "mode": MODE, "profile": PROFILE, "status": "RUNNING",
+                          "source": self.source, "limits": LIMITS, "provider_reservations": 0,
+                          "candidates": frozen(ident), "rounds": [], "events": [], "invariants": list(INVARIANTS)}
+                owner_id = self.capability()["instance"]
+                record.update(owner_id=owner_id, request_id=request)
+                append(record, "CONTRACTS_FROZEN", "controller", {
+                    "source_sha256": digest(self.source), "owner_id": record["owner_id"], "request_id": record["request_id"]})
+                try:
+                    self.reserve(record, request)
+                    self.run_agent(record)
+                except (OSError, sqlite3.Error, ValueError, TypeError):
+                    return self._reconcile_session(request, ident, owner_id)
+                return record
+            finally:
+                self._active_request = None
 
     def run_agent(self, record):
         folder = safe_path(self.owner / record["session_id"])

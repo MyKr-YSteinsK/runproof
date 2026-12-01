@@ -47,6 +47,8 @@
 
 首次预约报错也使用同一只读对账。确认预约行与原标记完整时，原会话立即停止并转人工。查不到预约行或发现孤立标记时，保留 owner 并按账本和标记的实际情况调查。孤立标记会使读取和重开返回 `RESERVATION_COUNT`。[RPF-148 实测](../project/CURRENT_STATE.md#2026-12-01--rpf-148-首次预约报错后的会话收尾)
 
+首次对账失败时，按原 request 的只读查询仍可能看到 `RUNNING`。调用已退出且账本恢复可读时，向原 writer 明确重提同一 request，可对账同一会话并记录一次停手。调查随后给出 `MANUAL_REVIEW_NO_REPLAY`，业务收据照原库核对。活跃请求的重入仍返回当前记录。[RPF-149 实测](../project/CURRENT_STATE.md#2026-12-01--rpf-149-同请求重提收尾停摆会话)
+
 当 `domains[].gaps` 出现 `COMMITTED_WITHOUT_RECORDED_WRITE_INTENT`，表示调查读回确认该 operation 的状态和收据，原会话轨迹缺少对应写入意图。该证据只支持当前效果存在，归因、授权和任务完成仍需各自的证据。原 `recorded_status` 和 `next` 继续指导后续调查。[RPF-140 实测](../project/CURRENT_STATE.md#2026-11-30--rpf-140-已确认效果缺少会话写入记录)
 
 当 `domains[].gaps` 出现 `CURRENT_READBACK_DIFFERS_FROM_VERIFIED_ROUND`，分别检查当前读回和原已验证回合。它们对应同一 operation 的不同证据时点，原因仍待调查。当前 `effect` 和原 `recorded_status`、`next` 继续按各自证据显示。原 Witness 供核验执行时的记录。[RPF-144 实测](../project/CURRENT_STATE.md#2026-12-01--rpf-144-标记当前与原已验证读回的差异)

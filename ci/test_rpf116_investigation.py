@@ -11,7 +11,7 @@ import shutil
 import sqlite3
 import subprocess
 import sys
-from threading import Thread
+from threading import Event, Thread
 import unittest
 from unittest.mock import patch
 from uuid import uuid4
@@ -545,6 +545,146 @@ class InvestigationTests(unittest.TestCase):
                         run.assert_called_once()
                     self.assertEqual(app.lookup("request", request["request_id"]), durable[0])
                     self.assertEqual(later_saves, [])
+
+    def stall_after_refund(self, app, request):
+        lookup = app.lookup
+        with save_error_at(app, "AGENT_REPLAN") as (durable, later_saves):
+            def unavailable(field, identity):
+                if durable:
+                    raise sqlite3.OperationalError("synthetic readback unavailable")
+                return lookup(field, identity)
+
+            with patch.object(app, "lookup", side_effect=unavailable):
+                with self.assertRaisesRegex(sqlite3.OperationalError, "^synthetic readback unavailable$"):
+                    app.create(request)
+        self.assertEqual(later_saves, [])
+        [(saved, witness)] = durable
+        self.assertEqual(saved["status"], "RUNNING")
+        self.assertEqual(saved["events"][-1]["kind"], "VERIFIED_FEEDBACK")
+        self.assertIsNone(witness)
+        self.assertEqual(app.lookup("request", request["request_id"]), (saved, None))
+        return saved
+
+    def test_same_request_finalizes_stalled_run_after_readback_recovers(self):
+        owner = fresh_owner()
+        AgentProduct.initialize(owner)
+        request = {"mode": MODE, "request_id": "rpf149-stalled-refund"}
+        with (AgentProduct(owner).open() as app,
+              patch.object(app, "reserve", wraps=app.reserve) as reserve,
+              patch.object(app, "run_agent", wraps=app.run_agent) as run,
+              patch.object(app.policy, "propose", wraps=app.policy.propose) as propose):
+            saved = self.stall_after_refund(app, request)
+            ident = saved["session_id"]
+            order = owner / ident / "order.sqlite"
+            refund = sqlite_fact(order)
+            self.assertEqual(len(refund["receipts"]), 1)
+            marker = owner / "reservation-0"
+            original_marker = (marker.read_bytes(), marker.stat().st_mtime_ns)
+            # Once the first caller has exited, lookups still expose only the durable prefix.
+            with AgentProduct(owner).open(readonly=True) as reader:
+                self.assertEqual(reader.lookup("id", ident), (saved, None))
+            with patch.object(app, "save", wraps=app.save) as save:
+                finished = app.create(request | {"owner_id": saved["owner_id"]})
+                self.assertEqual(finished["status"], "RECONCILE_REQUIRED")
+                self.assertEqual(app.create(request), finished)
+                save.assert_called_once_with(finished)
+            reserve.assert_called_once()
+            run.assert_called_once()
+            propose.assert_called_once()
+        self.assertEqual(finished["events"][:-1], saved["events"])
+        self.assertEqual(finished["events"][-1]["kind"], "EXECUTION_STOPPED")
+        self.assertEqual(finished["events"][-1]["data"], {"reason": "READBACK_REQUIRED_NO_REPLAY"})
+        self.assertEqual(finished["rounds"], saved["rounds"])
+        self.assertEqual(list(owner.glob("reservation-*")), [marker])
+        self.assertEqual((marker.read_bytes(), marker.stat().st_mtime_ns), original_marker)
+        self.assertEqual(sqlite_fact(order), refund)
+        self.assertFalse((owner / ident / "ops.sqlite").exists())
+        facts = owner_file_facts(owner)
+        for readonly in (True, False):
+            with AgentProduct(owner).open(readonly=readonly) as reopened:
+                self.assertEqual(reopened.lookup("request", request["request_id"]), (finished, None))
+                self.assertEqual(reopened.lookup("id", ident), (finished, None))
+            self.assertEqual(owner_file_facts(owner), facts)
+        self.assertEqual(self.verify_report(read_owner(owner, ident)["report"])["assessment"]["next"],
+                         "MANUAL_REVIEW_NO_REPLAY")
+
+    def test_same_request_rejects_unavailable_or_unverified_stalled_readback(self):
+        owner = fresh_owner()
+        AgentProduct.initialize(owner)
+        request = {"mode": MODE, "request_id": "rpf149-unverified-repeat"}
+        with AgentProduct(owner).open() as app:
+            saved = self.stall_after_refund(app, request)
+            invalid = deepcopy(saved)
+            invalid["events"][-1]["sha256"] = "0" * 64
+            cases = (
+                ("synthetic recheck unavailable", sqlite3.OperationalError("synthetic recheck unavailable")),
+                ("SESSION_READBACK_UNCONFIRMED", (saved | {"owner_id": "0" * 32}, None)),
+                ("SESSION_READBACK_UNCONFIRMED", (invalid, None)),
+                ("SESSION_READBACK_UNCONFIRMED", (saved, b"unexpected witness")),
+            )
+            with (patch.object(app, "save", side_effect=AssertionError("unverified save")) as save,
+                  patch.object(app, "run_agent", side_effect=AssertionError("replayed run")) as run,
+                  patch.object(app, "reserve", side_effect=AssertionError("repeated reservation")) as reserve):
+                for reason, recheck in cases:
+                    with self.subTest(reason=reason, recheck_type=type(recheck).__name__):
+                        with patch.object(app, "lookup", side_effect=[(saved, None), recheck]):
+                            with self.assertRaisesRegex(sqlite3.Error, "^" + reason + "$"):
+                                app.create(request)
+                save.assert_not_called()
+                run.assert_not_called()
+                reserve.assert_not_called()
+            self.assertEqual(app.lookup("request", request["request_id"]), (saved, None))
+
+    def test_active_same_request_reentry_and_concurrent_repeat_share_one_run(self):
+        owner = fresh_owner()
+        AgentProduct.initialize(owner)
+        request = {"mode": MODE, "request_id": "rpf149-active-repeat"}
+        executing, repeating = Event(), Event()
+        frozen_witnesses = []
+        with AgentProduct(owner).open() as app:
+            propose, save = app.policy.propose, app.save
+
+            def active_policy(observed):
+                if observed["step"] == 2:
+                    executing.set()
+                    self.assertTrue(repeating.wait(15))
+                    original, witness = app.lookup("request", request["request_id"])
+                    self.assertEqual(original["status"], "RUNNING")
+                    self.assertIsNone(witness)
+                    self.assertEqual(app.create(request), original)
+                    self.assertEqual(app.lookup("request", request["request_id"]), (original, None))
+                return propose(observed)
+
+            def capture_witness(record, witness=None):
+                save(record, witness)
+                if witness is not None:
+                    self.assertEqual(app.lookup("id", record["session_id"]), (record, witness))
+                    frozen_witnesses.append(witness)
+
+            def repeat():
+                repeating.set()
+                return app.create(request)
+
+            with (patch.object(app.policy, "propose", side_effect=active_policy) as policy,
+                  patch.object(app, "save", side_effect=capture_witness),
+                  patch.object(app, "reserve", wraps=app.reserve) as reserve,
+                  ThreadPoolExecutor(2) as pool):
+                first = pool.submit(app.create, request)
+                self.assertTrue(executing.wait(15))
+                second = pool.submit(repeat)
+                complete = first.result(timeout=20)
+                self.assertEqual(second.result(timeout=20), complete)
+                self.assertEqual(app.create(request), complete)
+                self.assertEqual([c.args[0]["step"] for c in policy.call_args_list], [1, 2])
+                reserve.assert_called_once()
+            readback, witness = app.lookup("request", request["request_id"])
+            self.assertEqual(readback, complete)
+        self.assertEqual(complete["status"], "COMPLETED")
+        self.assertEqual(frozen_witnesses, [witness])
+        self.assertEqual(verifier.verify(witness, sha256(witness).hexdigest())["status"], "VERIFIED_ANCHORED")
+        actual = read_owner(owner, complete["session_id"])
+        self.assertEqual([len(actual["sqlite"][domain]["receipts"]) for domain in ("order", "ops")], [1, 1])
+        self.assertEqual(actual["witness_sha256"], sha256(witness).hexdigest())
 
     def test_report_rejects_fallback_stop_after_witness_freeze(self):
         owner, ident = session()

@@ -8,6 +8,16 @@ RunProof 从 `33cf231` 快进接回 RPF-148 的 `f713725`。94 个本地历史�
 
 38 份独立工作树已取消登记，原目录及实验文件保留，原登记和分支名与提交的映射存于本机 Git 忽略目录 `.local/one-main-2026-12-01/`。已有的未跟踪研究文件保留原位。唯一开发及交付目录为 `D:/CS/runproof` 的 `main`。 [D-028 补充](DECISIONS.md#2026-12-01-补充唯一工作区与同步验收) · [GPT Project 同步](../项目源文件/00-START_HERE.md#同步-gpt-project)
 
+## 2026-12-01 · RPF-149 同请求重提收尾停摆会话
+
+当前 writer 收到原 request 的明确重提时，在 guard 内区分活跃调用和已停摆的 `RUNNING` 前缀。活跃重入和终态沿用原记录。停摆记录按 RPF-147 重新核验 request、session、owner、source 和事件前缀。证据齐备且无 Witness 时只追加一条 `READBACK_REQUIRED_NO_REPLAY`，转人工复核。[运行说明](../项目源文件/RUNBOOK.md#调查报告-v2) · [Issue #38](https://github.com/MyKr-YSteinsK/runproof/issues/38)
+
+在唯一的 `D:/CS/runproof` 主工作区，以 Windows CPython 3.12.13／SQLite 3.50.4 实测，Provider 0。新合成 owner 先验证退款，然后在保存 `AGENT_REPLAN` 前注入错误，并让第一次对账读取暂时失败。基线 `34ab1abd6f569cdcd6db64c3e997217d75e2ff70` 的原调用已经退出，读回恢复后同一 writer 重提仍是 `RUNNING`，事件数为 8，直到重开 writer 才追加 `INTERRUPTED_NO_REPLAY`。候选重提直接返回原 session 的 `RECONCILE_REQUIRED`，事件数由 8 到 9，继续重提、只读重开和 writer 重开均为 9 条。复用原标记，退款／配置收据始终为 1／0，Witness 为空。收尾阶段仅账本更新一次，独立调查 CLI 以 `VERIFIED_ANCHORED` 退出 0。
+
+读回仍不可用、绑定或事件前缀不符、意外出现 Witness 时均有界拒绝，兜底保存和业务重放为 0。活跃同线程重入仍读到 `RUNNING`，并发重提最终复用同一条 `COMPLETED` 会话和一个预约。退款／配置收据各 1 条，原 Witness 与只读重开字节一致，独立 CLI 退出 0。基线新增重提回归退出 1。原始记录、摘要、CLI 输出和 owner 路径索引保存在 `.local/rpf-149/`，引用的 SQLite 与标记留在 `.local/rpf-100-product/` 的本轮合成 owner 内。
+
+Reference、恢复和调查三模块 44 项全部通过，含 RPF-146、RPF-147 和 RPF-148 回归。公共文档合同和 Git 差异检查通过，退出码均为 0。
+
 ## 2026-12-01 · RPF-148 首次预约报错后的会话收尾
 
 首次预约与后续运行共用 RPF-147 的只读对账。账本行、标记和会话绑定均可核验时，预约报错在同一 writer 中收尾。已提交的 `CONTRACTS_FROZEN` 后只追加一次 `READBACK_REQUIRED_NO_REPLAY`，原 request、session 和 owner 保持一致，调查转人工。[运行说明](../项目源文件/RUNBOOK.md#调查报告-v2) · [Issue #37](https://github.com/MyKr-YSteinsK/runproof/issues/37)
