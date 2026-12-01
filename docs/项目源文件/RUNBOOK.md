@@ -45,6 +45,8 @@
 
 当 `domains[].gaps` 出现 `COMMITTED_WITHOUT_RECORDED_WRITE_INTENT`，表示调查读回确认该 operation 的状态和收据，原会话轨迹缺少对应写入意图。该证据只支持当前效果存在，归因、授权和任务完成仍需各自的证据。原 `recorded_status` 和 `next` 继续指导后续调查。[RPF-140 实测](../project/CURRENT_STATE.md#2026-11-30--rpf-140-已确认效果缺少会话写入记录)
 
+当 `domains[].gaps` 出现 `CURRENT_READBACK_DIFFERS_FROM_VERIFIED_ROUND`，分别检查当前读回和原已验证回合。它们对应同一 operation 的不同证据时点，原因仍待调查。当前 `effect` 和原 `recorded_status`、`next` 继续按各自证据显示。原 Witness 供核验执行时的记录。[RPF-144 实测](../project/CURRENT_STATE.md#2026-12-01--rpf-144-标记当前与原已验证读回的差异)
+
 CLI 返回 `CONTENT_CHECKED_LOCAL` 表示通过内容复核，`VERIFIED_ANCHORED` 还表示与提供的独立摘要一致。诊断同时给出业务读回和任务完成状态。成功任务使用 Witness 复核，外部签发者为 `NOT_ESTABLISHED`。CLI 退出 3 时输出具体拒绝原因。旧诊断 v1 返回 `INVESTIGATION_LEGACY_SCHEMA`，与当前源码不匹配的 v2 返回 `INVESTIGATION_SOURCE_MISMATCH`。保留旧字节并用匹配原 source map 的工程包或源码验证。v1 的无锚内容检查存在本轮记录的语义缺口。
 
 复核成功 Witness 时，`WITNESS_DIGEST` 指文件体积超限或与外部期望摘要不符，优先核对文件与摘要。`WITNESS_SOURCE_MISMATCH` 指格式有效的声明指纹与当前可信源码映射不一致，用可信记录定位匹配的 verifier。该原因仅说明指纹不符，材料完整性和来源仍需独立证据。原件与按可信源码重建的 Witness 字节不一致时，CLI 返回 `WITNESS_CHAIN`。声明缺失或格式无效返回 `INVALID_ARTIFACT`。[RPF-141 实测](../project/CURRENT_STATE.md#2026-12-01--rpf-141-witness-源码与链路诊断)

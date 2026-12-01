@@ -2,6 +2,25 @@
 
 > 2026-11-23 接管历史基线。核对基线为 `main@b076d2c4206683ba96eb8ffc6ae2cd290074af0c`。此 SHA 是整理前本地与远端共同基线；当前版本以所在 Git 提交为准。产品合同见 [PROJECT_BRIEF](PROJECT_BRIEF.md)，长期决定见 [DECISIONS](DECISIONS.md)。
 
+## 2026-12-01 · RPF-144 标记当前与原已验证读回的差异
+
+调查报告只在本次成功读取同一 operation 的快照、且原会话存在同域同合同的已验证回合时比较。两个快照的规范化内容不一致即追加 `CURRENT_READBACK_DIFFERS_FROM_VERIFIED_ROUND`。原会话、Witness、当前效果和下一动作按各自记录显示。[复核入口](../项目源文件/RUNBOOK.md#调查报告-v2) · [Issue #33](https://github.com/MyKr-YSteinsK/runproof/issues/33)
+
+Windows CPython 3.12，Provider 0。基线 `08ebb0fe6858abb620e021dcfe34aa3e7e75f6a3` 新造完成会话 `6f7e9a39ed054087a3bf0f32f0983931`。同合同的订单初始库仅置于合成副本中，当前零收据和 `NO_EFFECT_OBSERVED` 仍可复核，基线缺口为空。候选 `0786e66af078fab0f092a2774c720727bd5ed29f` 的完成会话 `23b584586d48407ead1490c44747d0ee` 用相同夹具实测以下结果。
+
+| 当前订单读回 | 效果 | 诊断 |
+| --- | --- | --- |
+| 原同源读回，1 张收据 | `COMMITTED` | 无差异标记 |
+| 同合同初始库，0 张收据 | `NO_EFFECT_OBSERVED` | 新差异标记 |
+| 保留状态，仅移除收据 | `STATE_RECEIPT_MISMATCH` | 原 `EFFECT_EVIDENCE_INCOMPLETE` 和新差异标记并存 |
+| 目标缺失或不可读 | `UNCONFIRMED` | 保留读回错误，无差异标记 |
+
+原退款回合仍为一张收据，所有完成会话副本的原记录和 Witness 字节一致，保持 `COMPLETED`、`REQUIRES_SUCCESS_WITNESS`、`VERIFY_ORIGINAL_WITNESS`。停手负控仍显示 RPF-140 的无写入意图标记。缺少绑定反馈、回合未确认或 operation 不符的回归均无差异标记。只读期间禁用策略和写入，SQLite 仅用只读连接，原件摘要与修改时间一致。
+
+两版原 Witness 与调查在各自绑定源码均通过，候选拒绝旧身份退出 3。添加或删除差异标记的合成副本重算摘要后，均以 `INVESTIGATION_SUMMARY` 退出 3。本机 `.local/rpf-144/` 保存原件、隔离副本和实测记录。
+
+本地 Reference、调查、恢复及源码绑定相关回归 101/101，公共文档合同和 Git 差异检查均通过，退出码均为 0。
+
 ## 2026-12-01 · RPF-143 用本地 Git 对象定位匹配源码
 
 `competition_agent_source_match` 接受现行 Witness v2 或调查 v2 和显式的完整候选 SHA。它按 13 个固定仓库路径读 Git blob，按原规则归一化 CRLF 后逐项比较，结果限定为 `SOURCE_MATCH_ONLY`。出现不可比较的候选时返回 `INCOMPLETE`，并保留已比较的结论。[运行命令](../项目源文件/RUNBOOK.md#从本地-git-候选定位源码) · [Issue #32](https://github.com/MyKr-YSteinsK/runproof/issues/32)
