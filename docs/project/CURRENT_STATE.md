@@ -8,6 +8,23 @@ RunProof 从 `33cf231` 快进接回 RPF-148 的 `f713725`。94 个本地历史�
 
 38 份独立工作树已取消登记，原目录及实验文件保留，原登记和分支名与提交的映射存于本机 Git 忽略目录 `.local/one-main-2026-12-01/`。已有的未跟踪研究文件保留原位。唯一开发及交付目录为 `D:/CS/runproof` 的 `main`。 [D-028 补充](DECISIONS.md#2026-12-01-补充唯一工作区与同步验收) · [GPT Project 同步](../项目源文件/00-START_HERE.md#同步-gpt-project)
 
+## 2026-12-01 · RPF-153 无服务调查入口
+
+`competition_agent_investigate` 按原 request 或 session 单独查询已停止写入的 Reference Agent owner。入口先复用只读查找和 `verify_session`，再调用现有调查生成逻辑，将原格式 `runproof-agent-investigation/v2` 的 canonical JSON 写到 stdout。[运行手册](../项目源文件/RUNBOOK.md#无服务调查) · [Issue #42](https://github.com/MyKr-YSteinsK/runproof/issues/42)
+
+Windows CPython 3.12.13／SQLite 3.50.4，Provider 0。基线 `8065f220aa1505465dfbff477e070a99867e1acd` 下生成合成 owner 并留存原报告。新增入口后，13 项源码指纹及源文件原字节一致。
+
+| 合成现场 | 无服务调查与独立复核 |
+| --- | --- |
+| 退款已验证后中断 | 按 request、session 及重复调用的报告与基线报告逐字节一致。原状态为 `RUNNING`，下一步为 `MANUAL_REVIEW_NO_REPLAY`，退款／配置收据为 1／0。现有 verifier 带摘要退出 0 |
+| 正常完成 | 原报告逐字节一致，收据为 1／1。原 Witness 字节、摘要及带摘要验证结果不变 |
+| 请求不存在、模拟异源、事件链错误 | 依次输出 `SESSION_NOT_FOUND`、`INVESTIGATION_SOURCE_MISMATCH`、`SESSION_READBACK_UNCONFIRMED`。stdout 为空，业务 SQLite 连接为 0 |
+| 业务库当前不可读、WAL 账本 | 前者退出 0，报告含 `UNCONFIRMED / TARGET_UNREADABLE`，带摘要独立复核通过。后者以 `SQLITE_WAL_UNSUPPORTED` 退出 3，SQLite 连接为 0 |
+
+各原 owner 的文件清单、大小、SHA-256 和修改时间一致。跟踪记录确认核验通过后才开始读取业务库。SQLite 连接均为 `mode=ro`，设置 `query_only=ON` 后仅执行事务与查询。PowerShell 7.6.9 原生 stdout 重定向保存 10,767 字节，SHA-256 与保存的基线报告一致，独立 verifier 退出 0。进程、SQL、返回码、原文件快照及复核回执见 `.local/rpf-153/`。
+
+Reference、恢复、调查和基础 Product 回归共 62 项通过，含本轮 4 项新增回归及 RPF-150 至 RPF-152。公共文档合同与 Git 差异检查通过。
+
 ## 2026-12-01 · RPF-152 恢复前缀只读检查
 
 `competition_agent_owner_check --check-recovery` 在一次只读账本事务中核验结构、owner 和当前源码，再按 writer 的候选筛选调用同一个 `verify_session`。退出 0 区分前缀通过与零候选。结构检查继续使用原命令。[运行手册](../项目源文件/RUNBOOK.md#写侧恢复前缀只读检查) · [Issue #41](https://github.com/MyKr-YSteinsK/runproof/issues/41)

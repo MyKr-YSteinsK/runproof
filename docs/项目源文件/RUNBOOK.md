@@ -93,6 +93,33 @@ CLI 返回 `CONTENT_CHECKED_LOCAL` 表示通过内容复核，`VERIFIED_ANCHORED
 
 结果只覆盖本次只读检查。写入、恢复、预算和重试均按各自授权处理。[RPF-152 实测](../project/CURRENT_STATE.md#2026-12-01--rpf-152-恢复前缀只读检查)
 
+### 无服务调查
+
+先停止原 Reference Agent owner 的写入。在仓库根用已核对的 CPython，设置 `$owner` 为 `.local/rpf-100-product/` 下的原目录，`$request` 为原请求 ID。也可改用 `--session $session` 指定原会话 ID。入口先核验原会话和源码，再按现有调查逻辑只读业务库。无需启动服务或 writer。
+
+在 PowerShell 7.4 及以上，把 `$report` 设为 owner 目录外尚不存在的文件。用原生命令的 stdout 重定向保存原始字节，stderr 单独留在终端。[PowerShell 重定向](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_redirection#redirecting-output-from-native-commands)
+
+```powershell
+$investigate = 'runtime.runproof_runtime.effectwitness.competition_agent_investigate'
+$verify = 'runtime.runproof_runtime.effectwitness.competition_agent_verify'
+if (Test-Path -LiteralPath $report) { throw '请选择新报告路径' }
+& $py -B -m $investigate --owner $owner --request $request > $report
+if ($LASTEXITCODE -ne 0) { throw '调查报告生成失败，请查看 stderr' }
+$sha256 = (Get-FileHash -LiteralPath $report -Algorithm SHA256).Hash.ToLowerInvariant()
+& $py -B -m $verify $report --expected-sha256 $sha256
+```
+
+另存报告摘要，后续以已保存的摘要复核原字节。原完成 Witness 仍使用相同验证命令和它自己的摘要独立复核。
+
+| 退出码 | 含义 |
+| --- | --- |
+| 0 | stdout 为 `runproof-agent-investigation/v2`。业务库当前不可读时，查看报告中的 `UNCONFIRMED` 和诊断原因 |
+| 1 | stderr 为 `SESSION_NOT_FOUND`，查无指定记录 |
+| 2 | stderr 为 `INVALID_ARGUMENTS`，检查 owner 参数及唯一的 request 或 session |
+| 3 | stderr 为 `INVESTIGATION_SOURCE_MISMATCH`、`SESSION_READBACK_UNCONFIRMED`、`SQLITE_WAL_UNSUPPORTED` 或 `READBACK_UNAVAILABLE`。保全原 owner，再检查源码、会话链或账本可读性 |
+
+退出 0 只表示报告已生成。按原 `recorded_status`、`next` 和读回结果处理。任务完成由原 Witness 复核，写入和重试需要单独授权。[RPF-153 实测](../project/CURRENT_STATE.md#2026-12-01--rpf-153-无服务调查入口)
+
 ### 从本地 Git 候选定位源码
 
 在仓库根用已核对的 CPython 和支持 `--no-lazy-fetch` 的 Git 执行。把 `$file` 设为原 Witness v2 或调查报告 v2 的路径，传入一小批已知的 40 位提交 SHA。下例从本地 HEAD 的主线选取 6 个候选。命令仅读取候选中的 13 个固定 Git blob，按 CRLF → LF 规则计算指纹。[Git 选项说明](https://git-scm.com/docs/git#Documentation/git.txt---no-lazy-fetch)

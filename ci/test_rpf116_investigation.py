@@ -1,10 +1,10 @@
 """Semantic negative controls and an offline process checkpoint for Agent investigations."""
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import closing, contextmanager, redirect_stdout
+from contextlib import closing, contextmanager, redirect_stderr, redirect_stdout
 from copy import deepcopy
 from hashlib import sha256
 from http.client import HTTPConnection
-from io import StringIO
+from io import BytesIO, StringIO, TextIOWrapper
 import json
 import os
 from pathlib import Path
@@ -18,7 +18,8 @@ from unittest.mock import patch
 from uuid import uuid4
 
 from runtime.runproof_runtime.effectwitness import (
-    competition_agent_owner_check, competition_agent_session, competition_agent_verify as verifier, product_local_session,
+    competition_agent_investigate, competition_agent_owner_check, competition_agent_session,
+    competition_agent_verify as verifier, product_local_session,
 )
 from runtime.runproof_runtime.effectwitness.competition_agent import AgentPolicy, MODE
 from runtime.runproof_runtime.effectwitness.competition_agent_investigation import summarize, verify_session
@@ -86,6 +87,29 @@ def observe_owner_diagnostic(*args):
           redirect_stdout(output)):
         code = competition_agent_owner_check.main([str(arg) for arg in args])
     return {"exit": code, "output": json.loads(output.getvalue()), "connections": connections, "sql": sql}
+
+
+def observe_investigation(*args):
+    actual_connect = sqlite3.connect
+    connections = []
+    errors = StringIO()
+
+    def connect(database, **options):
+        sql = []
+        connections.append({"uri": str(database), "options": options, "sql": sql})
+        db = actual_connect(database, **options)
+        db.set_trace_callback(sql.append)
+        return db
+
+    with (TextIOWrapper(BytesIO(), encoding="utf-8") as output,
+          patch.object(sqlite3, "connect", side_effect=connect),
+          patch.object(product_local_session, "writer_lock", side_effect=AssertionError("writer lock")),
+          patch.object(AgentProduct, "initialize", side_effect=AssertionError("initialize")),
+          patch.object(AgentProduct, "run_agent", side_effect=AssertionError("run agent")),
+          patch.object(AgentPolicy, "propose", side_effect=AssertionError("policy")),
+          redirect_stdout(output), redirect_stderr(errors)):
+        code = competition_agent_investigate.main([str(arg) for arg in args])
+        return code, output.buffer.getvalue(), errors.getvalue(), connections
 
 
 def wal_sidecars(path):
@@ -822,6 +846,87 @@ class InvestigationTests(unittest.TestCase):
                         with AgentProduct(owner).open(readonly=readonly) as opened:
                             self.assertEqual(opened.lookup("request", request["request_id"]), (None, None))
                     self.assertEqual(owner_file_facts(owner), before | marker_facts)
+
+    def assert_investigation(self, owner, *selector, databases, code=0, reason=None):
+        before = owner_file_facts(owner)
+        actual, output, errors, connections = observe_investigation("--owner", owner, *selector)
+        self.assertEqual(actual, code)
+        self.assertEqual({item["uri"] for item in connections},
+                         {(owner / database).as_uri() + "?mode=ro" for database in databases})
+        for item in connections:
+            self.assertEqual(item["options"], {"uri": True})
+            self.assertEqual(item["sql"][:2], ["PRAGMA query_only=ON", "BEGIN"])
+            self.assertTrue(all(line.startswith("SELECT ") for line in item["sql"][2:]))
+        self.assertEqual(owner_file_facts(owner), before)
+        if code:
+            self.assertEqual(output, b"")
+            self.assertEqual(json.loads(errors), {"status": "INVESTIGATION_UNAVAILABLE", "reason": reason})
+        else:
+            self.assertEqual(errors, "")
+        return output
+
+    def test_local_investigation_matches_existing_report_without_replaying(self):
+        owner, ident, _ = interrupt("VERIFIED_FEEDBACK", "after")
+        expected = read_owner(owner, ident)["report"]
+        databases = ["ledger.sqlite", f"{ident}/order.sqlite"]
+        by_request = self.assert_investigation(owner, "--request", REQUEST_ID, databases=databases)
+        by_session = self.assert_investigation(owner, "--session", ident, databases=databases)
+        self.assertEqual(by_request, by_session)
+        self.assertEqual(by_request, canonical(expected))
+        verified = verifier.verify(by_request, sha256(by_request).hexdigest())
+        self.assertEqual(verified["status"], "VERIFIED_ANCHORED")
+        self.assertEqual(verified["assessment"]["recorded_status"], "RUNNING")
+        self.assertEqual(verified["assessment"]["next"], "MANUAL_REVIEW_NO_REPLAY")
+        order, ops = strict(by_request)["readings"]
+        self.assertEqual(len(order["snapshot"]["receipts"]), 1)
+        self.assertEqual((ops["snapshot"], ops["error"]), (None, "TARGET_ABSENT"))
+
+    def test_local_investigation_preserves_witness_with_unreadable_business_target(self):
+        owner, ident = session()
+        with AgentProduct(owner).open(readonly=True) as app:
+            record, witness = app.lookup("id", ident)
+            expected = canonical(app.investigate(record))
+        target = f"{ident}/order.sqlite"
+        databases = ["ledger.sqlite", f"{ident}/ops.sqlite"]
+        complete = self.assert_investigation(owner, "--session", ident, databases=[*databases, target])
+        self.assertEqual(complete, expected)
+        self.assertEqual([len(row["snapshot"]["receipts"]) for row in strict(complete)["readings"]], [1, 1])
+        (owner / target).write_bytes(b"synthetic unreadable business target")
+        degraded = self.assert_investigation(owner, "--session", ident, databases=databases)
+        result = verifier.verify(degraded, sha256(degraded).hexdigest())
+        self.assertEqual(result["status"], "VERIFIED_ANCHORED")
+        self.assertEqual(result["assessment"]["next"], "VERIFY_ORIGINAL_WITNESS")
+        order, ops = result["assessment"]["domains"]
+        self.assertEqual((order["effect"], ops["effect"]), ("UNCONFIRMED", "COMMITTED"))
+        self.assertIn("TARGET_UNREADABLE", order["gaps"])
+        with AgentProduct(owner).open(readonly=True) as reader:
+            self.assertEqual(reader.lookup("id", ident), (record, witness))
+        self.assertEqual(verifier.verify(witness, sha256(witness).hexdigest())["status"], "VERIFIED_ANCHORED")
+
+    def test_local_investigation_refuses_bad_source_chain_and_missing_request_before_targets(self):
+        owner, ident, _ = interrupt("VERIFIED_FEEDBACK", "after")
+        corrupt_recovery_prefix(owner, ident)
+        databases = ["ledger.sqlite"]
+        self.assert_investigation(owner, "--session", ident, databases=databases,
+                                  code=3, reason="SESSION_READBACK_UNCONFIRMED")
+        self.assert_investigation(owner, "--request", "unknown-request", databases=databases,
+                                  code=1, reason="SESSION_NOT_FOUND")
+        historical_source = sources() | {"competition_agent.py": "0" * 64}
+        with patch.object(competition_agent_session, "sources", return_value=historical_source):
+            historical, ident = session()
+        self.assert_investigation(historical, "--session", ident, databases=databases,
+                                  code=3, reason="INVESTIGATION_SOURCE_MISMATCH")
+
+    def test_local_investigation_rejects_wal_and_ambiguous_arguments_before_sqlite(self):
+        owner, ident = session()
+        with wal_fixture(owner / "ledger.sqlite", keep_sidecars=True):
+            self.assert_investigation(owner, "--session", ident, databases=[],
+                                      code=3, reason="SQLITE_WAL_UNSUPPORTED")
+        for selector in ((), ("--session", ident, "--request", "unknown-request"),
+                         ("--session", ident, "--session", ident),
+                         ("--request", "invalid/private path"), ("--unrecognized", "private path")):
+            with self.subTest(selector=selector):
+                self.assert_investigation(owner, *selector, databases=[], code=2, reason="INVALID_ARGUMENTS")
 
     def assert_owner_diagnostic(self, owner, *, code, body, connects=True, recovery=False):
         before = owner_file_facts(owner)
