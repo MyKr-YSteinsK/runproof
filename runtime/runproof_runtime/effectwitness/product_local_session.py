@@ -24,6 +24,13 @@ class ResponseLost(Exception):
     pass
 
 
+class ReservationCountMismatch(sqlite3.DatabaseError):
+    def __init__(self, session_rows, reservation_entries):
+        super().__init__("RESERVATION_COUNT")
+        self.session_rows = session_rows
+        self.reservation_entries = reservation_entries
+
+
 def safe_path(path):
     path = Path(os.path.abspath(path))
     if not path.is_relative_to(ROOT):
@@ -102,6 +109,18 @@ class Product:
             os.fsync(handle.fileno())
 
     def connect(self, *, write=False):
+        db, _ = self._connect_ledger(write=write)
+        return db
+
+    def reservation_counts(self):
+        """Return counts from a validated read-only transaction with a bound owner."""
+        db, counts = self._connect_ledger(write=False)
+        with closing(db):
+            if counts is None:
+                raise sqlite3.DatabaseError("OWNER_BINDING_MISSING")
+            return counts
+
+    def _connect_ledger(self, *, write):
         if write and not self.writable:
             raise Conflict("READ_ONLY_OWNER")
         ledger = safe_path(self.ledger)
@@ -120,6 +139,7 @@ class Product:
             marker = safe_path(self.owner / "owner.json")
             existing = db.execute("SELECT name FROM sqlite_master WHERE name='identity'").fetchone()
             rows = db.execute("SELECT id, request, payload FROM sessions ORDER BY rowid").fetchall()
+            counts = None
             if existing or marker.exists():
                 identity = strict(marker.read_bytes())
                 if (db.execute("SELECT binding FROM identity").fetchall() != [(canonical(identity),)]
@@ -131,8 +151,10 @@ class Product:
                     expected = {"instance": identity["instance"], "id": ident, "request": request}
                     if strict(safe_path(self.owner / f"reservation-{index}").read_bytes()) != expected:
                         raise sqlite3.DatabaseError("RESERVATION_BINDING")
-                if len(list(self.owner.glob("reservation-*"))) != len(rows):
-                    raise sqlite3.DatabaseError("RESERVATION_COUNT")
+                reservation_entries = len(list(self.owner.glob("reservation-*")))
+                if reservation_entries != len(rows):
+                    raise ReservationCountMismatch(len(rows), reservation_entries)
+                counts = len(rows), reservation_entries
             elif not self.readonly or not rows or list(self.owner.glob("reservation-*")):
                 raise sqlite3.DatabaseError("OWNER_BINDING_MISSING")
             for ident, request, raw in rows:
@@ -144,7 +166,7 @@ class Product:
                         or (existing and (record.get("request_id"), record.get("owner_id"))
                             != (request,identity["instance"]))):
                     raise sqlite3.DatabaseError("SESSION_BINDING")
-            return db
+            return db, counts
         except (ValueError, TypeError, KeyError, AttributeError) as exc:
             db.close()
             raise sqlite3.DatabaseError("LEDGER_CONTENT") from exc

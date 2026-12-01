@@ -59,6 +59,22 @@ CLI 返回 `CONTENT_CHECKED_LOCAL` 表示通过内容复核，`VERIFIED_ANCHORED
 
 复核成功 Witness 时，`WITNESS_DIGEST` 指文件体积超限或与外部期望摘要不符，优先核对文件与摘要。`WITNESS_SOURCE_MISMATCH` 指格式有效的声明指纹与当前可信源码映射不一致，用可信记录定位匹配的 verifier。该原因仅说明指纹不符，材料完整性和来源仍需独立证据。原件与按可信源码重建的 Witness 字节不一致时，CLI 返回 `WITNESS_CHAIN`。声明缺失或格式无效返回 `INVALID_ARTIFACT`。[RPF-141 实测](../project/CURRENT_STATE.md#2026-12-01--rpf-141-witness-源码与链路诊断)
 
+### 账本结构只读诊断
+
+先停止该 owner 的写入。在 `D:/CS/runproof` 使用已核对的 CPython，把 `$owner` 设为 `.local/rpf-100-product/` 下原 Reference Agent owner 的目录路径。命令返回一行 JSON。
+
+```powershell
+& $py -B -m runtime.runproof_runtime.effectwitness.competition_agent_owner_check $owner
+```
+
+| 退出码 | 含义 |
+| --- | --- |
+| 0 | `STRUCTURE_OK`，账本与预约结构通过。业务效果和完成态继续通过独立读回和 Witness 复核 |
+| 1 | `STRUCTURE_MISMATCH / RESERVATION_COUNT`，查看 `session_rows`、`reservation_entries`。数量仅描述物理记录。保留原 owner、全部预约标记和伴随文件，转人工复核，避免重放 |
+| 3 | `CHECK_UNAVAILABLE`，按 `reason` 核对 WAL、文件可读性、路径范围或 owner 绑定。缺少可确认的数量时输出省略数量字段 |
+
+诊断使用原账本的只读事务。可从文件清单和 SQLite 跟踪复核保全结果。[RPF-150 实测](../project/CURRENT_STATE.md#2026-12-01--rpf-150-会话账本只读诊断)
+
 ### 从本地 Git 候选定位源码
 
 在仓库根用已核对的 CPython 和支持 `--no-lazy-fetch` 的 Git 执行。把 `$file` 设为原 Witness v2 或调查报告 v2 的路径，传入一小批已知的 40 位提交 SHA。下例从本地 HEAD 的主线选取 6 个候选。命令仅读取候选中的 13 个固定 Git blob，按 CRLF → LF 规则计算指纹。[Git 选项说明](https://git-scm.com/docs/git#Documentation/git.txt---no-lazy-fetch)

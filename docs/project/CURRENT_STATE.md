@@ -8,6 +8,23 @@ RunProof 从 `33cf231` 快进接回 RPF-148 的 `f713725`。94 个本地历史�
 
 38 份独立工作树已取消登记，原目录及实验文件保留，原登记和分支名与提交的映射存于本机 Git 忽略目录 `.local/one-main-2026-12-01/`。已有的未跟踪研究文件保留原位。唯一开发及交付目录为 `D:/CS/runproof` 的 `main`。 [D-028 补充](DECISIONS.md#2026-12-01-补充唯一工作区与同步验收) · [GPT Project 同步](../项目源文件/00-START_HERE.md#同步-gpt-project)
 
+## 2026-12-01 · RPF-150 会话账本只读诊断
+
+`competition_agent_owner_check` 对单个已停止写入的 Reference Agent owner 复用账本准入。确认的结构不一致返回 `RESERVATION_COUNT`、当次行数和预约条目数，提示保全现场并人工复核。HTTP 沿用原错误边界。[运行命令](../项目源文件/RUNBOOK.md#账本结构只读诊断) · [Issue #39](https://github.com/MyKr-YSteinsK/runproof/issues/39)
+
+Windows CPython 3.12.13／SQLite 3.50.4，Provider 0。基线 `8c5a8413528e3eedbccb393a521d5e93792c0410` 重现预约标记提交后、插行前报错。只读入口和 writer 重开均以 `RESERVATION_COUNT` 拒绝，HTTP 返回 `503 / READBACK_UNAVAILABLE`。候选实跑结果如下。
+
+| 合成现场 | CLI 退出与结果 |
+| --- | --- |
+| 孤立预约标记，连续两次诊断 | 1／`RESERVATION_COUNT`，0 行、1 个预约条目，原只读与 writer 仍拒绝，HTTP 仍返回 503 |
+| 空账本／完成会话 | 0／`STRUCTURE_OK`，分别 0／0、1／1。完成对照收据各 1 张，原 Witness 带摘要复核退出 0 |
+| WAL／损坏的主库 | 3／`SQLITE_WAL_UNSUPPORTED`、`LEDGER_UNREADABLE`，两例均零 SQLite 连接，输出无数量字段 |
+| 非 Reference Agent owner／路径越界 | 3／`OWNER_BINDING`、`OWNER_SCOPE`，输出无数量字段 |
+
+所有实际连接均只打开一次账本 `mode=ro`，在本次事务前先执行 `query_only=ON`。诊断的业务库连接、策略调用、写锁和业务写入均为 0。前后文件清单、长度、SHA-256 和修改时间一致，覆盖预约标记、持有原 Witness 的账本和有真实 WAL／SHM 的现场。基线生成的完成 owner 同样通过新诊断，原 Witness 字节一致，继续使用所绑定的基线 verifier。本轮命令与原始输出见 `.local/rpf-150/`，合成 owner 原件位于 `.local/rpf-100-product/`。
+
+Reference、恢复和调查三模块 47 项全部通过，含 RPF-146 至 RPF-149 回归。公共文档合同与 Git 差异检查退出 0。
+
 ## 2026-12-01 · RPF-149 同请求重提收尾停摆会话
 
 当前 writer 收到原 request 的明确重提时，在 guard 内区分活跃调用和已停摆的 `RUNNING` 前缀。活跃重入和终态沿用原记录。停摆记录按 RPF-147 重新核验 request、session、owner、source 和事件前缀。证据齐备且无 Witness 时只追加一条 `READBACK_REQUIRED_NO_REPLAY`，转人工复核。[运行说明](../项目源文件/RUNBOOK.md#调查报告-v2) · [Issue #38](https://github.com/MyKr-YSteinsK/runproof/issues/38)

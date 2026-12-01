@@ -1,9 +1,10 @@
 """Semantic negative controls and an offline process checkpoint for Agent investigations."""
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import closing, contextmanager
+from contextlib import closing, contextmanager, redirect_stdout
 from copy import deepcopy
 from hashlib import sha256
 from http.client import HTTPConnection
+from io import StringIO
 import json
 import os
 from pathlib import Path
@@ -16,7 +17,9 @@ import unittest
 from unittest.mock import patch
 from uuid import uuid4
 
-from runtime.runproof_runtime.effectwitness import competition_agent_session, competition_agent_verify as verifier
+from runtime.runproof_runtime.effectwitness import (
+    competition_agent_owner_check, competition_agent_session, competition_agent_verify as verifier, product_local_session,
+)
 from runtime.runproof_runtime.effectwitness.competition_agent import AgentPolicy, MODE
 from runtime.runproof_runtime.effectwitness.competition_agent_investigation import summarize
 from runtime.runproof_runtime.effectwitness.competition_agent_session import AgentProduct, ControllerGate, append, sources
@@ -44,6 +47,44 @@ def owner_hashes(owner):
 def owner_file_facts(owner):
     return {name: (value, (owner / name).stat().st_size, (owner / name).stat().st_mtime_ns)
             for name, value in owner_hashes(owner).items()}
+
+
+@contextmanager
+def fail_reservation_insert(app, *, persist_marker):
+    write_marker = app.write_marker
+    marker_facts = {}
+
+    def fail(name, value):
+        if persist_marker:
+            write_marker(name, value)
+            info = (app.owner / name).stat()
+            marker_facts[name] = (sha256(canonical(value)).hexdigest(), info.st_size, info.st_mtime_ns)
+        raise sqlite3.OperationalError("synthetic pre-insert failure")
+
+    with patch.object(app, "write_marker", side_effect=fail) as marker:
+        yield marker, marker_facts
+
+
+def observe_owner_diagnostic(*args):
+    actual_connect = sqlite3.connect
+    connections, sql = [], []
+    output = StringIO()
+
+    def connect(database, **options):
+        connections.append({"uri": str(database), "options": options})
+        db = actual_connect(database, **options)
+        db.set_trace_callback(sql.append)
+        return db
+
+    with (patch.object(sqlite3, "connect", side_effect=connect),
+          patch.object(product_local_session, "writer_lock", side_effect=AssertionError("writer lock")),
+          patch.object(AgentProduct, "reserve", side_effect=AssertionError("reserve")),
+          patch.object(AgentProduct, "save", side_effect=AssertionError("save")),
+          patch.object(AgentProduct, "run_agent", side_effect=AssertionError("run agent")),
+          patch.object(AgentPolicy, "propose", side_effect=AssertionError("policy")),
+          redirect_stdout(output)):
+        code = competition_agent_owner_check.main([str(arg) for arg in args])
+    return {"exit": code, "output": json.loads(output.getvalue()), "connections": connections, "sql": sql}
 
 
 def wal_sidecars(path):
@@ -748,26 +789,15 @@ class InvestigationTests(unittest.TestCase):
                 owner = fresh_owner()
                 AgentProduct.initialize(owner)
                 before = owner_file_facts(owner)
-                marker_facts = {}
-                with AgentProduct(owner).open() as app:
-                    write_marker = app.write_marker
-
-                    def fail_before_insert(name, value):
-                        if persist_marker:
-                            write_marker(name, value)
-                            stat = (owner / name).stat()
-                            marker_facts[name] = (sha256(canonical(value)).hexdigest(),
-                                                  stat.st_size, stat.st_mtime_ns)
-                        raise sqlite3.OperationalError("synthetic pre-insert failure")
-
-                    with (patch.object(app, "write_marker", side_effect=fail_before_insert) as mark,
-                          patch.object(app, "run_agent", side_effect=AssertionError("unexpected Agent start")) as run,
-                          patch.object(app, "save", side_effect=AssertionError("unverified save")) as save):
-                        with self.assertRaises(sqlite3.Error):
-                            app.create(request)
-                        mark.assert_called_once()
-                        run.assert_not_called()
-                        save.assert_not_called()
+                with (AgentProduct(owner).open() as app,
+                      fail_reservation_insert(app, persist_marker=persist_marker) as (mark, marker_facts),
+                      patch.object(app, "run_agent", side_effect=AssertionError("unexpected Agent start")) as run,
+                      patch.object(app, "save", side_effect=AssertionError("unverified save")) as save):
+                    with self.assertRaises(sqlite3.Error):
+                        app.create(request)
+                    mark.assert_called_once()
+                    run.assert_not_called()
+                    save.assert_not_called()
                 self.assertEqual(owner_file_facts(owner), before | marker_facts)
                 ledger = owner / "ledger.sqlite"
                 with closing(sqlite3.connect(ledger.as_uri() + "?mode=ro", uri=True)) as db:
@@ -781,6 +811,80 @@ class InvestigationTests(unittest.TestCase):
                         with AgentProduct(owner).open(readonly=readonly) as opened:
                             self.assertEqual(opened.lookup("request", request["request_id"]), (None, None))
                     self.assertEqual(owner_file_facts(owner), before | marker_facts)
+
+    def assert_owner_diagnostic(self, owner, *, code, body, connects=True):
+        before = owner_file_facts(owner)
+        observed = observe_owner_diagnostic(owner)
+        self.assertEqual((observed["exit"], observed["output"]), (code, body))
+        if connects:
+            self.assertEqual(observed["connections"], [
+                {"uri": (owner / "ledger.sqlite").as_uri() + "?mode=ro", "options": {"uri": True}},
+            ])
+            self.assertEqual(observed["sql"][:2], ["PRAGMA query_only=ON", "BEGIN"])
+            self.assertTrue(all(line.startswith("SELECT ") for line in observed["sql"][2:]))
+        else:
+            self.assertEqual((observed["connections"], observed["sql"]), ([], []))
+        self.assertEqual(owner_file_facts(owner), before)
+        return observed
+
+    def test_owner_diagnostic_reuses_reservation_count_rejection(self):
+        owner = fresh_owner()
+        AgentProduct.initialize(owner)
+        with (AgentProduct(owner).open() as app,
+              fail_reservation_insert(app, persist_marker=True)):
+            with self.assertRaisesRegex(sqlite3.DatabaseError, "^RESERVATION_COUNT$"):
+                app.create({"mode": MODE, "request_id": "rpf150-orphan"})
+        before = owner_file_facts(owner)
+        for readonly in (True, False):
+            with self.assertRaisesRegex(sqlite3.DatabaseError, "^RESERVATION_COUNT$"):
+                with AgentProduct(owner).open(readonly=readonly):
+                    self.fail("orphan reservation was admitted")
+        body = {"status": "STRUCTURE_MISMATCH", "reason": "RESERVATION_COUNT", "session_rows": 0,
+                "reservation_entries": 1, "next": "PRESERVE_OWNER_AND_REVIEW_NO_REPLAY"}
+        first = self.assert_owner_diagnostic(owner, code=1, body=body)
+        self.assertEqual(self.assert_owner_diagnostic(owner, code=1, body=body), first)
+        self.assertEqual(owner_file_facts(owner), before)
+
+    def test_owner_diagnostic_checks_empty_and_completed_owners_without_business_reads(self):
+        empty = fresh_owner()
+        AgentProduct.initialize(empty)
+        owner, ident = session()
+        with AgentProduct(owner).open(readonly=True) as app:
+            _, witness = app.lookup("id", ident)
+        for path, count in ((empty, 0), (owner, 1)):
+            self.assert_owner_diagnostic(path, code=0, body={
+                "status": "STRUCTURE_OK", "session_rows": count, "reservation_entries": count,
+            })
+        with AgentProduct(owner).open(readonly=True) as app:
+            self.assertEqual(app.lookup("id", ident)[1], witness)
+        self.assertEqual(verifier.verify(witness, sha256(witness).hexdigest())["status"], "VERIFIED_ANCHORED")
+
+    def test_owner_diagnostic_refuses_wal_corruption_and_unbound_inputs(self):
+        def unavailable(reason):
+            return {"status": "CHECK_UNAVAILABLE", "reason": reason, "next": "PRESERVE_OWNER_AND_REVIEW_NO_REPLAY"}
+
+        wal = fresh_owner()
+        AgentProduct.initialize(wal)
+        target = wal / "ledger.sqlite"
+        with wal_fixture(target, keep_sidecars=True):
+            self.assertTrue(all(path.is_file() for path in wal_sidecars(target)))
+            self.assert_owner_diagnostic(wal, code=3, body=unavailable("SQLITE_WAL_UNSUPPORTED"), connects=False)
+
+        corrupt = fresh_owner()
+        AgentProduct.initialize(corrupt)
+        (corrupt / "ledger.sqlite").write_bytes(b"synthetic invalid ledger")
+        self.assert_owner_diagnostic(corrupt, code=3, body=unavailable("LEDGER_UNREADABLE"), connects=False)
+
+        foreign = fresh_owner()
+        product_local_session.Product.initialize(foreign)
+        self.assert_owner_diagnostic(foreign, code=3, body=unavailable("OWNER_BINDING"))
+
+        rejected = observe_owner_diagnostic(ROOT.parent)
+        self.assertEqual((rejected["exit"], rejected["output"], rejected["connections"]),
+                         (3, unavailable("OWNER_SCOPE"), []))
+        invalid = observe_owner_diagnostic(wal, corrupt)
+        self.assertEqual((invalid["exit"], invalid["output"], invalid["connections"]),
+                         (3, {"status": "CHECK_UNAVAILABLE", "reason": "INVALID_ARGUMENTS"}, []))
 
     def test_process_killed_after_observation_keeps_writer_recovery(self):
         owner, ident, child = interrupt("AGENT_OBSERVATION", "after")
