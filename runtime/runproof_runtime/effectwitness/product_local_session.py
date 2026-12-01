@@ -64,6 +64,13 @@ def add_event(record, kind, domain=None):
     events.append({"seq": len(events) + 1, "kind": kind, "domain": domain})
 
 
+def recovery_candidates(db):
+    for ident, raw in db.execute("SELECT id,payload FROM sessions WHERE witness IS NULL").fetchall():
+        record = strict(raw)
+        if record["status"] in {"ACCEPTED", "RUNNING"}:
+            yield ident, record
+
+
 class Product:
     """One active worker. Interrupted reservations remain consumed."""
 
@@ -109,16 +116,22 @@ class Product:
             os.fsync(handle.fileno())
 
     def connect(self, *, write=False):
-        db, _ = self._connect_ledger(write=write)
+        db, _, _ = self._connect_ledger(write=write)
         return db
 
     def reservation_counts(self):
         """Return counts from a validated read-only transaction with a bound owner."""
-        db, counts = self._connect_ledger(write=False)
+        with self.read_bound_ledger() as (_, counts, _):
+            return counts
+
+    @contextmanager
+    def read_bound_ledger(self):
+        """Keep the validated read-only ledger and its owner binding in one transaction."""
+        db, counts, identity = self._connect_ledger(write=False)
         with closing(db):
             if counts is None:
                 raise sqlite3.DatabaseError("OWNER_BINDING_MISSING")
-            return counts
+            yield db, counts, identity
 
     def _connect_ledger(self, *, write):
         if write and not self.writable:
@@ -140,6 +153,7 @@ class Product:
             existing = db.execute("SELECT name FROM sqlite_master WHERE name='identity'").fetchone()
             rows = db.execute("SELECT id, request, payload FROM sessions ORDER BY rowid").fetchall()
             counts = None
+            identity = None
             if existing or marker.exists():
                 identity = strict(marker.read_bytes())
                 if (db.execute("SELECT binding FROM identity").fetchall() != [(canonical(identity),)]
@@ -166,7 +180,7 @@ class Product:
                         or (existing and (record.get("request_id"), record.get("owner_id"))
                             != (request,identity["instance"]))):
                     raise sqlite3.DatabaseError("SESSION_BINDING")
-            return db, counts
+            return db, counts, identity
         except (ValueError, TypeError, KeyError, AttributeError) as exc:
             db.close()
             raise sqlite3.DatabaseError("LEDGER_CONTENT") from exc
@@ -202,11 +216,9 @@ class Product:
             self.writable = True
             try:
                 with closing(self.connect(write=True)) as db, db:
-                    for ident, raw in db.execute("SELECT id,payload FROM sessions WHERE witness IS NULL").fetchall():
-                        record = strict(raw)
-                        if record["status"] in {"ACCEPTED", "RUNNING"}:
-                            self.interrupted(record)
-                            db.execute("UPDATE sessions SET payload=? WHERE id=?", (canonical(record), ident))
+                    for ident, record in recovery_candidates(db):
+                        self.interrupted(record)
+                        db.execute("UPDATE sessions SET payload=? WHERE id=?", (canonical(record), ident))
                 yield self
             finally:
                 self.writable = False

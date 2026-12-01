@@ -77,6 +77,22 @@ CLI 返回 `CONTENT_CHECKED_LOCAL` 表示通过内容复核，`VERIFIED_ANCHORED
 
 诊断使用原账本的只读事务。可从文件清单和 SQLite 跟踪复核保全结果。[RPF-150 实测](../project/CURRENT_STATE.md#2026-12-01--rpf-150-会话账本只读诊断)
 
+#### 写侧恢复前缀只读检查
+
+对已停止写入的同一个 owner，加 `--check-recovery`。该模式会在账本只读事务中核对 owner 和源码，只检查 writer 会筛出的无 Witness 待恢复会话。
+
+```powershell
+& $py -B -m runtime.runproof_runtime.effectwitness.competition_agent_owner_check --check-recovery $owner
+```
+
+| 退出码 | 含义 |
+| --- | --- |
+| 0 | `RECOVERY_PREFIXES_OK` 表示计入 `recovery_candidates` 的会话均通过前缀核验，`NO_RECOVERY_CANDIDATES` 表示零候选 |
+| 1 | `SESSION_READBACK_UNCONFIRMED` 表示原前缀被 verifier 拒绝，可能同时报告白名单 `prefix_failure`。结构不一致仍返回 `RESERVATION_COUNT` |
+| 3 | `RECOVERY_SOURCE_MISMATCH` 时使用与原 owner 匹配的源码复核。WAL、文件及绑定错误仍按 `reason` 判读 |
+
+结果只覆盖本次只读检查。写入、恢复、预算和重试均按各自授权处理。[RPF-152 实测](../project/CURRENT_STATE.md#2026-12-01--rpf-152-恢复前缀只读检查)
+
 ### 从本地 Git 候选定位源码
 
 在仓库根用已核对的 CPython 和支持 `--no-lazy-fetch` 的 Git 执行。把 `$file` 设为原 Witness v2 或调查报告 v2 的路径，传入一小批已知的 40 位提交 SHA。下例从本地 HEAD 的主线选取 6 个候选。命令仅读取候选中的 13 个固定 Git blob，按 CRLF → LF 规则计算指纹。[Git 选项说明](https://git-scm.com/docs/git#Documentation/git.txt---no-lazy-fetch)

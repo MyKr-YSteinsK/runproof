@@ -21,7 +21,7 @@ from runtime.runproof_runtime.effectwitness import (
     competition_agent_owner_check, competition_agent_session, competition_agent_verify as verifier, product_local_session,
 )
 from runtime.runproof_runtime.effectwitness.competition_agent import AgentPolicy, MODE
-from runtime.runproof_runtime.effectwitness.competition_agent_investigation import summarize
+from runtime.runproof_runtime.effectwitness.competition_agent_investigation import summarize, verify_session
 from runtime.runproof_runtime.effectwitness.competition_agent_session import AgentProduct, ControllerGate, append, sources
 from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical, digest, strict
 from runtime.runproof_runtime.effectwitness.product_local_gateway import PREFIX, server_for
@@ -78,6 +78,7 @@ def observe_owner_diagnostic(*args):
 
     with (patch.object(sqlite3, "connect", side_effect=connect),
           patch.object(product_local_session, "writer_lock", side_effect=AssertionError("writer lock")),
+          patch.object(AgentProduct, "open", side_effect=AssertionError("owner open")),
           patch.object(AgentProduct, "reserve", side_effect=AssertionError("reserve")),
           patch.object(AgentProduct, "save", side_effect=AssertionError("save")),
           patch.object(AgentProduct, "run_agent", side_effect=AssertionError("run agent")),
@@ -205,6 +206,16 @@ def interrupt(kind, timing):
         if len(ident) != 32:
             raise AssertionError(f"checkpoint not reached (child exit {child.returncode})")
     return owner, ident, {"pid": child.pid, "exit": child.returncode, "kind": kind, "timing": timing}
+
+
+def corrupt_recovery_prefix(owner, ident):
+    with AgentProduct(owner).open(readonly=True) as reader:
+        record, witness = reader.lookup("id", ident)
+    assert record["status"] == "RUNNING" and witness is None
+    record["events"][-1]["sha256"] = "0" * 64
+    with closing(sqlite3.connect(owner / "ledger.sqlite")) as db, db:
+        db.execute("UPDATE sessions SET payload=? WHERE id=?", (canonical(record), ident))
+    return record
 
 
 def sqlite_fact(path):
@@ -812,9 +823,10 @@ class InvestigationTests(unittest.TestCase):
                             self.assertEqual(opened.lookup("request", request["request_id"]), (None, None))
                     self.assertEqual(owner_file_facts(owner), before | marker_facts)
 
-    def assert_owner_diagnostic(self, owner, *, code, body, connects=True):
+    def assert_owner_diagnostic(self, owner, *, code, body, connects=True, recovery=False):
         before = owner_file_facts(owner)
-        observed = observe_owner_diagnostic(owner)
+        args = ("--check-recovery", owner) if recovery else (owner,)
+        observed = observe_owner_diagnostic(*args)
         self.assertEqual((observed["exit"], observed["output"]), (code, body))
         if connects:
             self.assertEqual(observed["connections"], [
@@ -886,15 +898,98 @@ class InvestigationTests(unittest.TestCase):
         self.assertEqual((invalid["exit"], invalid["output"], invalid["connections"]),
                          (3, {"status": "CHECK_UNAVAILABLE", "reason": "INVALID_ARGUMENTS"}, []))
 
+    def test_owner_diagnostic_recovery_rejects_event_chain_after_structure_passes(self):
+        owner, ident, _ = interrupt("VERIFIED_FEEDBACK", "after")
+        record = corrupt_recovery_prefix(owner, ident)
+        with self.assertRaisesRegex(ValueError, "^EVENT_CHAIN$"):
+            verify_session(record)
+        self.assert_owner_diagnostic(owner, code=0, body={
+            "status": "STRUCTURE_OK", "session_rows": 1, "reservation_entries": 1,
+        })
+        failure = {"status": "RECOVERY_PREFIX_UNCONFIRMED", "reason": "SESSION_READBACK_UNCONFIRMED",
+                   "next": "PRESERVE_OWNER_AND_REVIEW_NO_REPLAY", "prefix_failure": "EVENT_CHAIN"}
+        first = self.assert_owner_diagnostic(owner, code=1, body=failure, recovery=True)
+        self.assertEqual(first, self.assert_owner_diagnostic(owner, code=1, body=failure, recovery=True))
+
+    def test_owner_diagnostic_recovery_checks_pending_prefixes_and_excludes_terminal_rows(self):
+        pending = {"status": "RECOVERY_PREFIXES_OK", "session_rows": 1, "reservation_entries": 1,
+                   "recovery_candidates": 1}
+        for kind, timing, counts in (("WRITE_INTENT", "before", [0, 0]), ("VERIFIED_FEEDBACK", "after", [1, 0])):
+            with self.subTest(kind=kind):
+                owner, ident, _ = interrupt(kind, timing)
+                before = read_owner(owner, ident)
+                self.assertEqual(before["report"]["session"]["status"], "RUNNING")
+                self.assert_owner_diagnostic(owner, code=0, body=pending, recovery=True)
+                after = read_owner(owner, ident)
+                self.assertEqual(after, before)
+                self.assertEqual([len((after["sqlite"][domain] or {}).get("receipts", []))
+                                  for domain in ("order", "ops")], counts)
+
+        empty = fresh_owner()
+        AgentProduct.initialize(empty)
+        completed, ident = session()
+        stopped, _ = session(policy=RaiseAtStep(1))
+        with AgentProduct(completed).open(readonly=True) as reader:
+            _, witness = reader.lookup("id", ident)
+        for owner, size in ((empty, 0), (completed, 1), (stopped, 1)):
+            self.assert_owner_diagnostic(owner, code=0, body={
+                "status": "NO_RECOVERY_CANDIDATES", "session_rows": size, "reservation_entries": size,
+                "recovery_candidates": 0,
+            }, recovery=True)
+        with AgentProduct(completed).open(readonly=True) as reader:
+            self.assertEqual(reader.lookup("id", ident)[1], witness)
+        self.assertEqual(verifier.verify(witness, sha256(witness).hexdigest())["status"], "VERIFIED_ANCHORED")
+
+    def test_owner_diagnostic_recovery_refuses_unsupported_or_unbound_ledgers(self):
+        def unavailable(reason):
+            return {"status": "CHECK_UNAVAILABLE", "reason": reason, "next": "PRESERVE_OWNER_AND_REVIEW_NO_REPLAY"}
+
+        historical = fresh_owner()
+        old_source = sources() | {"competition_agent_session.py": "0" * 64}
+        with patch.object(competition_agent_session, "sources", return_value=old_source):
+            AgentProduct.initialize(historical)
+            with (AgentProduct(historical).open() as writer,
+                  patch.object(writer, "run_agent", side_effect=KeyboardInterrupt)):
+                with self.assertRaises(KeyboardInterrupt):
+                    writer.create({"mode": MODE, "request_id": "rpf152-historical"})
+        self.assert_owner_diagnostic(historical, code=0, body={
+            "status": "STRUCTURE_OK", "session_rows": 1, "reservation_entries": 1,
+        })
+        self.assert_owner_diagnostic(historical, code=3, body=unavailable("RECOVERY_SOURCE_MISMATCH"), recovery=True)
+
+        wal = fresh_owner()
+        AgentProduct.initialize(wal)
+        with wal_fixture(wal / "ledger.sqlite", keep_sidecars=True):
+            self.assert_owner_diagnostic(wal, code=3, body=unavailable("SQLITE_WAL_UNSUPPORTED"),
+                                         connects=False, recovery=True)
+        corrupt = fresh_owner()
+        AgentProduct.initialize(corrupt)
+        (corrupt / "ledger.sqlite").write_bytes(b"invalid SQLite header")
+        self.assert_owner_diagnostic(corrupt, code=3, body=unavailable("LEDGER_UNREADABLE"),
+                                     connects=False, recovery=True)
+
+        orphan = fresh_owner()
+        AgentProduct.initialize(orphan)
+        with (AgentProduct(orphan).open() as writer,
+              fail_reservation_insert(writer, persist_marker=True)):
+            with self.assertRaisesRegex(sqlite3.DatabaseError, "^RESERVATION_COUNT$"):
+                writer.create({"mode": MODE, "request_id": "rpf152-orphan"})
+        mismatch = {"status": "STRUCTURE_MISMATCH", "reason": "RESERVATION_COUNT", "session_rows": 0,
+                    "reservation_entries": 1, "next": "PRESERVE_OWNER_AND_REVIEW_NO_REPLAY"}
+        self.assert_owner_diagnostic(orphan, code=1, body=mismatch, recovery=True)
+
+        foreign = fresh_owner()
+        product_local_session.Product.initialize(foreign)
+        self.assert_owner_diagnostic(foreign, code=3, body=unavailable("OWNER_BINDING"), recovery=True)
+        invalid = observe_owner_diagnostic("--check-recovery")
+        self.assertEqual((invalid["exit"], invalid["output"], invalid["connections"]), (
+            3, {"status": "CHECK_UNAVAILABLE", "reason": "INVALID_ARGUMENTS"}, [],
+        ))
+
     def test_writer_recovery_rejects_invalid_event_chain_before_update(self):
         owner, ident, _ = interrupt("VERIFIED_FEEDBACK", "after")
-        with AgentProduct(owner).open(readonly=True) as reader:
-            original, witness = reader.lookup("id", ident)
-        self.assertIsNone(witness)
-        original["events"][-1]["sha256"] = "0" * 64
+        original = corrupt_recovery_prefix(owner, ident)
         ledger = owner / "ledger.sqlite"
-        with closing(sqlite3.connect(ledger)) as db, db:
-            db.execute("UPDATE sessions SET payload=? WHERE id=?", (canonical(original), ident))
         before = owner_file_facts(owner)
         self.assertEqual(observe_owner_diagnostic(owner)["exit"], 0)
 

@@ -8,6 +8,23 @@ RunProof 从 `33cf231` 快进接回 RPF-148 的 `f713725`。94 个本地历史�
 
 38 份独立工作树已取消登记，原目录及实验文件保留，原登记和分支名与提交的映射存于本机 Git 忽略目录 `.local/one-main-2026-12-01/`。已有的未跟踪研究文件保留原位。唯一开发及交付目录为 `D:/CS/runproof` 的 `main`。 [D-028 补充](DECISIONS.md#2026-12-01-补充唯一工作区与同步验收) · [GPT Project 同步](../项目源文件/00-START_HERE.md#同步-gpt-project)
 
+## 2026-12-01 · RPF-152 恢复前缀只读检查
+
+`competition_agent_owner_check --check-recovery` 在一次只读账本事务中核验结构、owner 和当前源码，再按 writer 的候选筛选调用同一个 `verify_session`。退出 0 区分前缀通过与零候选。结构检查继续使用原命令。[运行手册](../项目源文件/RUNBOOK.md#写侧恢复前缀只读检查) · [Issue #41](https://github.com/MyKr-YSteinsK/runproof/issues/41)
+
+Windows CPython 3.12.13／SQLite 3.50.4，Provider 0。基线 `08cd6a46dc1a2ab6d18c2649f6b38eea3db4e262` 的断链样本结构检查退出 0，原 writer 以 `SESSION_READBACK_UNCONFIRMED` 拒绝，独立 verifier 返回 `EVENT_CHAIN`。候选用新合成断链 owner 重复运行，结构检查仍退出 0，恢复检查两次均退出 1，报告同一拒绝原因和白名单细节 `EVENT_CHAIN`。writer 对照一致，原 8 条事件仍在。
+
+| 合成现场 | 恢复检查 |
+| --- | --- |
+| 首次写入前、退款验证后 | 各退出 0，均查到 1 条通过前缀，原退款／配置收据为 0／0、1／0 |
+| 空账本、正常完成会话 | 各退出 0，零候选。完成收据 1／1，原 Witness 与只读重开字节一致，带摘要独立复核退出 0 |
+| 两份基线 owner，分别为有效前缀与断链 | 各退出 3，`RECOVERY_SOURCE_MISMATCH`。原结构诊断仍可用 |
+| 孤立预约标记、WAL、坏库、owner 不匹配 | 孤立标记以 `RESERVATION_COUNT`、0／1 退出 1。其余退出 3，WAL 和坏库均零 SQLite 连接 |
+
+实跑命令重复两次结果一致。连接跟踪显示每次最多一次账本 `mode=ro`，先设置 `query_only=ON` 再开始事务，之后仅查询。诊断前后文件清单、大小、SHA-256 和修改时间一致，写锁、业务 SQLite 连接和策略调用均为 0。原始命令、样本索引、SQL、退出码和 WAL／SHM 快照见 `.local/rpf-152/`。
+
+Reference、恢复、调查和基础 Product 四模块共 58 项通过，含 RPF-146 至 RPF-151 的回归。公共文档合同与 Git 差异检查通过。
+
 ## 2026-12-01 · RPF-151 启动恢复核验原会话前缀
 
 Reference Agent 重开 writer 时，在原写锁和事务内验证待恢复的持久化会话。事件链和业务回合绑定通过后，才追加 `INTERRUPTED_NO_REPLAY`。无法核验时以 `SESSION_READBACK_UNCONFIRMED` 拒绝。原账本仍可按只读入口或结构诊断查看。[运行说明](../项目源文件/RUNBOOK.md#调查报告-v2) · [Issue #40](https://github.com/MyKr-YSteinsK/runproof/issues/40)
