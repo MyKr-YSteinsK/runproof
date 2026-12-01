@@ -47,6 +47,8 @@
 
 当 `domains[].gaps` 出现 `CURRENT_READBACK_DIFFERS_FROM_VERIFIED_ROUND`，分别检查当前读回和原已验证回合。它们对应同一 operation 的不同证据时点，原因仍待调查。当前 `effect` 和原 `recorded_status`、`next` 继续按各自证据显示。原 Witness 供核验执行时的记录。[RPF-144 实测](../project/CURRENT_STATE.md#2026-12-01--rpf-144-标记当前与原已验证读回的差异)
 
+当 `domains[].gaps` 出现 `SQLITE_WAL_UNSUPPORTED`，产品自有业务库的文件头声明了 WAL 模式，当前读回为 `UNCONFIRMED`。原 Witness 仍供复核。账本处于 WAL 时，只读打开和查找显式拒绝，HTTP 保留通用 503。预检在打开 SQLite 前执行，即使现场没有 `-wal` 或 `-shm` 也会拒绝。保全时保留主库和伴随文件原件。该入口只支持产品自有的回滚日志库。[RPF-145 实测](../project/CURRENT_STATE.md#2026-12-01--rpf-145-只读-sqlite-wal-预检) · [SQLite 只读 WAL](https://www.sqlite.org/wal.html#read_only_databases)
+
 CLI 返回 `CONTENT_CHECKED_LOCAL` 表示通过内容复核，`VERIFIED_ANCHORED` 还表示与提供的独立摘要一致。诊断同时给出业务读回和任务完成状态。成功任务使用 Witness 复核，外部签发者为 `NOT_ESTABLISHED`。CLI 退出 3 时输出具体拒绝原因。旧诊断 v1 返回 `INVESTIGATION_LEGACY_SCHEMA`，与当前源码不匹配的 v2 返回 `INVESTIGATION_SOURCE_MISMATCH`。保留旧字节并用匹配原 source map 的工程包或源码验证。v1 的无锚内容检查存在本轮记录的语义缺口。
 
 复核成功 Witness 时，`WITNESS_DIGEST` 指文件体积超限或与外部期望摘要不符，优先核对文件与摘要。`WITNESS_SOURCE_MISMATCH` 指格式有效的声明指纹与当前可信源码映射不一致，用可信记录定位匹配的 verifier。该原因仅说明指纹不符，材料完整性和来源仍需独立证据。原件与按可信源码重建的 Witness 字节不一致时，CLI 返回 `WITNESS_CHAIN`。声明缺失或格式无效返回 `INVALID_ARTIFACT`。[RPF-141 实测](../project/CURRENT_STATE.md#2026-12-01--rpf-141-witness-源码与链路诊断)

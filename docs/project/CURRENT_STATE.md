@@ -2,6 +2,23 @@
 
 > 2026-11-23 接管历史基线。核对基线为 `main@b076d2c4206683ba96eb8ffc6ae2cd290074af0c`。此 SHA 是整理前本地与远端共同基线；当前版本以所在 Git 提交为准。产品合同见 [PROJECT_BRIEF](PROJECT_BRIEF.md)，长期决定见 [DECISIONS](DECISIONS.md)。
 
+## 2026-12-01 · RPF-145 只读 SQLite WAL 预检
+
+账本和业务读回在调用 SQLite 前共享文件头预检。遇到 WAL 时返回 `SQLITE_WAL_UNSUPPORTED`。业务调查继续出报告，当前域为 `UNCONFIRMED`。账本的只读打开和查找明确拒绝，HTTP 沿用 503 边界。正常回滚日志库继续使用原读取事务和身份检查。[运行说明](../项目源文件/RUNBOOK.md#调查报告-v2) · [Issue #34](https://github.com/MyKr-YSteinsK/runproof/issues/34)
+
+Windows 原生 CPython 3.12.13／SQLite 3.50.4，Provider 0。用隔离合成 owner 在干净源码基线 `c002159de798335cbbba67c62ca591f7eb546593` 和候选 `411a682473a92f9ae741ea6f78b4d0a9b52c8969` 实测。夹具先准备并提交数据，再进入只读观察。
+
+| 夹具 | 只读结果及文件清单 |
+| --- | --- |
+| 基线订单和账本，各自关闭最后连接后无伴随文件 | 各自在首条 SELECT 时新增 `-wal`、`-shm`，读取完成后两文件仍在，主库大小、SHA-256 和修改时间不变 |
+| 候选订单和账本，同样无伴随文件 | 对各自 WAL 主库的 SQLite 连接均为 0，新增、移除、变更均为 0。账本按 request、session 查找和只读打开均拒绝 |
+| 候选订单，已有 WAL 和 SHM | 夹具写入连接提交后保持空闲。只读阶段该目标的 SQLite 连接为 0，主库与两份伴随文件的大小、SHA-256 和修改时间均相同，清单无差异 |
+| 候选回滚日志库 | 按原 request 和 session 查找，调查继续确认退款／配置收据各 1 条，清单无差异 |
+
+WAL 目标的两份调查均保留原退款回合、原 Witness、`COMPLETED` 和 `VERIFY_ORIGINAL_WITNESS`。订单缺口只有 `SQLITE_WAL_UNSUPPORTED`，没有 RPF-144 差异标记。基线和候选各自的调查与原 Witness 在匹配源码通过 CLI 复核，退出 0。候选验证基线原件分别以 `INVESTIGATION_SOURCE_MISMATCH` 和 `WITNESS_SOURCE_MISMATCH` 退出 3。隔离文件清单、连接记录及 CLI 输出保存在本机 `.local/rpf-145/`。
+
+本地产品、调查、恢复和超时相关回归 110/110，公共文档合同与 Git 差异检查均通过，退出码均为 0。
+
 ## 2026-12-01 · RPF-144 标记当前与原已验证读回的差异
 
 调查报告只在本次成功读取同一 operation 的快照、且原会话存在同域同合同的已验证回合时比较。两个快照的规范化内容不一致即追加 `CURRENT_READBACK_DIFFERS_FROM_VERIFIED_ROUND`。原会话、Witness、当前效果和下一动作按各自记录显示。[复核入口](../项目源文件/RUNBOOK.md#调查报告-v2) · [Issue #33](https://github.com/MyKr-YSteinsK/runproof/issues/33)
