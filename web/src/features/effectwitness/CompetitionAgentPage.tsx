@@ -53,7 +53,8 @@ const faultLabels = [
   ["agent_exposed", "Agent 收到原始故障", "Agent saw the raw fault"],
 ] as const;
 
-type InvestigationRead = { state: "loading" } | { state: "ready"; report: AgentInvestigation }
+type InvestigationRead = { state: "loading" }
+  | ({ state: "ready" } & Awaited<ReturnType<typeof readAgentInvestigation>>)
   | { state: "unavailable"; reason: string };
 type ExportRead = { state: "loading" } | { state: "ready"; hash: string }
   | { state: "unavailable"; reason: string };
@@ -67,8 +68,7 @@ export async function publishInvestigation(
 ) {
   let read: InvestigationRead;
   try {
-    const { report } = await readAgentInvestigation(session);
-    read = { state: "ready", report };
+    read = { state: "ready", ...await readAgentInvestigation(session) };
   } catch (error) {
     read = { state: "unavailable", reason: reasonCode(error, "INVESTIGATION_UNAVAILABLE") };
   }
@@ -167,7 +167,8 @@ export function CompetitionAgentPage({ search }: { search: string }) {
       '.ca-events button[aria-current="step"]')?.focus({ preventScroll: true });
   }, [session?.session_id, selected]);
   const startAllowed = mayStart(cap, pending) && !busy && !notice && !session && !requested;
-  const exportKind = session && agentExportKind(session, investigation?.state === "ready");
+  const investigationFile = investigation?.state === "ready" ? investigation : null;
+  const exportKind = session && agentExportKind(session, investigationFile !== null);
   const sessionNotice = notice === "IDENTITY_NOT_FOUND"
     ? l("找不到所选会话。请核对会话地址。", "Session not found. Check the session address.")
     : notice === "RECONCILE_REQUIRED"
@@ -208,23 +209,19 @@ export function CompetitionAgentPage({ search }: { search: string }) {
     if (!session || !cap || !exportKind || exportRead?.state === "loading") return;
     const epoch = generation.current;
     setExportRead({ state: "loading" });
-    if (exportKind === "investigation") setInvestigation({ state: "loading" });
     try {
-      const currentReport = exportKind === "investigation" ? await readAgentInvestigation(session) : null;
-      const file = currentReport ?? await readAgentWitness(session);
-      if (epoch !== generation.current) return;
-      if (currentReport) setInvestigation({ state: "ready", report: currentReport.report });
+      const file = exportKind === "witness" ? await readAgentWitness(session) : investigationFile;
+      if (!file || epoch !== generation.current) return;
       const url = URL.createObjectURL(new Blob([file.bytes], { type: "application/json" }));
       const link = document.createElement("a");
       link.href = url;
       link.download = session.session_id + "-" + exportKind + ".json";
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      setExportRead({ state: "ready", hash: file.hash });
+      setExportRead(exportKind === "witness" ? { state: "ready", hash: file.hash } : null);
     } catch (error) {
       if (epoch !== generation.current) return;
       const reason = reasonCode(error, "EXPORT_UNAVAILABLE");
-      if (exportKind === "investigation") setInvestigation({ state: "unavailable", reason });
       setExportRead({ state: "unavailable", reason });
     }
   }
@@ -289,7 +286,10 @@ export function CompetitionAgentPage({ search }: { search: string }) {
           })}
           {investigation?.state === "loading" && <p role="status">{l("正在读取本次调查证据。", "Loading investigation evidence.")}</p>}
           {investigation?.state === "unavailable" && <InvestigationUnavailable reason={investigation.reason} label={l} />}
-          {investigation?.state === "ready" && <InvestigationEvidence report={investigation.report} label={l} />}
+          {investigationFile && <>
+            <InvestigationEvidence report={investigationFile.report} label={l} />
+            <p>{l("调查 SHA-256", "Investigation SHA-256")} <code>{investigationFile.hash}</code></p>
+          </>}
           <h3>{session.status === "COMPLETED" ? "Witness" : l("诊断报告", "Investigation report")}</h3>
           {session.status === "COMPLETED" && investigation?.state !== "ready" && <p>{l(
             "已记录完成。下载 Witness 后可用 CLI 复核。",
@@ -297,8 +297,7 @@ export function CompetitionAgentPage({ search }: { search: string }) {
           )}</p>}
           <button type="button" disabled={!cap || !exportKind || exportRead?.state === "loading"} onClick={download}>{session.status === "COMPLETED" ? l("下载 Agent Witness", "Download Agent Witness") : l("下载调查报告", "Download investigation")}</button>
           {exportRead?.state === "ready" && <p role="status">SHA-256 <code>{exportRead.hash}</code></p>}
-          {exportRead?.state === "unavailable" && exportRead.reason !== investigationSourceMismatch &&
-            exportRead.reason !== investigationSessionUnconfirmed && <p role="status">{l(
+          {exportRead?.state === "unavailable" && <p role="status">{l(
             "导出失败。可刷新只读结果后再试。",
             "Export unavailable. Refresh read-only results and try again.",
           )} <code>{exportRead.reason}</code></p>}

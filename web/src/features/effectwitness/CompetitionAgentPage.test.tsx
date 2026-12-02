@@ -265,6 +265,21 @@ describe("independent Reference Agent reads", () => {
     await expect(readAgentWitness(session)).resolves.toMatchObject({ hash: expect.stringMatching(/^[a-f0-9]{64}$/) });
   });
 
+  it("publishes the parsed investigation together with its exact verified bytes and digest", async () => {
+    const running = { ...session, status: "RUNNING" };
+    const report = investigation(running);
+    const raw = JSON.stringify(report, null, 2) + "\n";
+    const bytes = new TextEncoder().encode(raw).buffer;
+    const hash = createHash("sha256").update(raw).digest("hex");
+    const fetch = fetchReplies(new Response(bytes, { headers: {
+      "Content-Length": String(bytes.byteLength), "X-Witness-SHA256": hash,
+    } }));
+    const publish = vi.fn();
+    await publishInvestigation(running, () => true, publish);
+    expect(publish.mock.calls).toEqual([[{ state: "ready", report, bytes, hash }]]);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
   it.each([200, 503])("discards a late investigation %s after a newer session publishes", async status => {
     const next = { ...session, session_id: "c".repeat(32) };
     const nextReport = investigation(next);
@@ -279,6 +294,10 @@ describe("independent Reference Agent reads", () => {
     await publishInvestigation(next, () => activeSession === next.session_id, publish);
     finishOld(status === 200 ? response(investigation(session)) : new Response(null, { status }));
     await old;
-    expect(publish.mock.calls).toEqual([[{ state: "ready", report: nextReport }]]);
+    const raw = JSON.stringify(nextReport);
+    expect(publish.mock.calls).toEqual([[{
+      state: "ready", report: nextReport, bytes: new TextEncoder().encode(raw).buffer,
+      hash: createHash("sha256").update(raw).digest("hex"),
+    }]]);
   });
 });

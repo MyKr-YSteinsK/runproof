@@ -8,6 +8,22 @@ RunProof 从 `33cf231` 快进接回 RPF-148 的 `f713725`。94 个本地历史�
 
 38 份独立工作树已取消登记，原目录及实验文件保留，原登记和分支名与提交的映射存于本机 Git 忽略目录 `.local/one-main-2026-12-01/`。已有的未跟踪研究文件保留原位。唯一开发及交付目录为 `D:/CS/runproof` 的 `main`。 [D-028 补充](DECISIONS.md#2026-12-01-补充唯一工作区与同步验收) · [GPT Project 同步](../项目源文件/00-START_HERE.md#同步-gpt-project)
 
+## 2026-12-02 · RPF-155 下载当前展示的调查报告
+
+网页将解析后的调查报告、校验过的原始字节和 SHA-256 一起交给当前会话的读取状态。下载使用这一份字节。显式刷新才读取新报告，加载和失败期间调查下载不可用。导出失败保留已经展示的报告，完成会话继续独立下载原 Witness。[运行手册](../项目源文件/RUNBOOK.md#调查报告-v2) · [Issue #44](https://github.com/MyKr-YSteinsK/runproof/issues/44)
+
+用 Windows Edge 158.0.4370.45、本地循环地址和合成的顺序响应实测。A 为退款已确认，B 为同一会话的 `UNCONFIRMED`，两份报告均通过现有 CLI 带摘要独立复核。
+
+| 操作 | 浏览器保存结果与请求 |
+| --- | --- |
+| 基线 `1c02443ca030ad65b51e68eb7895bb1280c32648` 显示 A 后下载 | 调查 GET 从 1 次变为 2 次，实际下载 B，预览随之改变 |
+| 候选显示 A 后连续下载两次 | 调查 GET 仍为 1 次。两份保存文件逐字节等于 A，预览和 SHA-256 保持 A |
+| 显式刷新后下载 B | 刷新发出第二次调查 GET。加载期间旧报告和摘要已清除。B 通过后保存文件逐字节等于 B，下载未增加 GET |
+| 导出失败、刷新拒绝、切换时旧响应迟到 | 导出失败保留当前 B。刷新被拒绝时保留原会话保全提示。旧响应已到达浏览器，页面未采用旧报告或摘要 |
+| 完成会话下载 Witness | 通过原 Witness GET 得到原始字节，下载文件带摘要独立复核通过 |
+
+当前 Web 调查测试文件 15 项、TypeScript、公共文档合同和 Git 差异检查通过。13 项源码指纹一致，Provider 0。命令、GET 记录、下载字节和验证回执见 `.local/rpf-155/`。
+
 ## 2026-12-02 · RPF-154 网页调查先核验原会话
 
 Reference Agent 的调查 GET 与本地 CLI 共用会话预检，复用 `verify_session`。网页收到 `SESSION_READBACK_UNCONFIRMED` 时显示保全提示，调查下载不可用。按原 request、session 查阅记录及下载原 Witness 继续独立可用。[运行手册](../项目源文件/RUNBOOK.md#调查报告-v2) · [Issue #43](https://github.com/MyKr-YSteinsK/runproof/issues/43)
