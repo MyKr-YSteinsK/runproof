@@ -23,9 +23,8 @@ import types
 ROOT=Path(__file__).resolve().parents[1]
 SELF=Path(__file__).resolve()
 BASE='26e9bddafd29c5fea4ea604871429b019e35d264'
-PINS={'ci/run-runtime-contract-tests.py':'ccf8d56b32aedb9ea7e5b5f3a4d4f07ae8b9ce51',
-      'ci/runtime-contract-test-matrix.json':'ed827c3dc354c18c9d4b7bc63384805e50e97785',
-      'ci/verify-runtime-coverage-handoff.py':'80e0220af74711cde4f91cfbd3c6102fe52b13c2',
+PINS={'ci/run-runtime-contract-tests.py':'0583403978aef026d6bf6821e91272b72c8e2905',
+      'ci/verify-runtime-coverage-handoff.py':'2d564874842ab2d6119ff705a724b94b9e80b063',
       'ci/run-rpf86-owner-admission.py':'482f14ebc463f623d5de62d38043f88fbce43cb0',
       'runtime/tests/test_effectwitness_pge_dual.py':'f98fb2da033dc62a0d5f785c06b837990912caf6'}
 MAX_JSON=8*1024*1024
@@ -233,8 +232,9 @@ def pilot_receipts(ctx,p,reader,router_finish):
     keys(result,result_keys,'PILOT_RESULT')
     need(result['schema']=='rpf86-owner-admission-pilot-v1' and result['status']=='PASS' and result['source_level']=='SYNTHETIC_OFFLINE_TEST'
          and result['marker']=='TEST_HARNESS_OWNER_SUBSTITUTION' and result['ids']==p.IDS and result['error'] is None,'PILOT_STATUS')
-    need(type(result['dedicated_owner_admission_pilot_pass']) is int and result['dedicated_owner_admission_pilot_pass']==5
-         and type(result['formal_required_unavailable']) is int and result['formal_required_unavailable']==539,'PILOT_COUNTERS')
+    need(type(result['dedicated_owner_admission_pilot_pass']) is int
+         and result['dedicated_owner_admission_pilot_pass']==len(p.IDS)
+         and integer(result['formal_required_unavailable']),'PILOT_COUNTERS')
     for k in ('official_coverage_changed','release_eligible','release_executed','deployment_authorized'):need(result[k] is False,'PILOT_AUTHORITY')
     for k in ('actual_provider_calls','actual_sdk_calls','actual_java_processes','actual_business_writes'):need(type(result[k]) is int and result[k]==0,'REAL_RESOURCE')
     source=expected_pilot_source(p,result['source_identity'])
@@ -283,7 +283,8 @@ def pilot_receipts(ctx,p,reader,router_finish):
          and verification['source_level']=='SYNTHETIC_OFFLINE_TEST' and verification['independent_process'] is True
          and verification['independent_issuer'] is False,'INDEPENDENT_BINDING')
     public=reader.json(root/'public-result.json',root,'public_pilot')
-    need(canonical(public)==canonical(p.public_projection(result)),'PUBLIC_PROJECTION')
+    need(canonical(public)==canonical(p.public_projection(result))
+         and result['formal_required_unavailable']==public['formal_required_unavailable'],'PUBLIC_PROJECTION')
     reader.anchors['physical_manifest']=sha(canonical(files))
     return dict(native_receipt_sha256=reader.anchors['native_receipt'],journal_sha256=reader.anchors['native_journal'],
         independent_receipt_sha256=reader.anchors['independent_receipt'],manifest_sha256=reader.anchors['physical_manifest'],wal_files=wal)
@@ -301,12 +302,13 @@ def reconcile(ctx,ledger,handoff,pilot,output):
     if ctx.synthetic:h.OWNER=local_owner()
     try:
         old_exit,status=h.enforce(ctx.handoff,ctx.ledger,ctx.run_id,ctx.attempt,ctx.commit,synthetic=ctx.synthetic)
-        need(old_exit==1 and status['counts']=={'PASS':688,'SKIP':5,'UNAVAILABLE':539}
-             and status['routes']['DEDICATED_RUNNER']=={'UNAVAILABLE':417}
-             and status['diagnostic_continuation']=='CONTINUE_DIAGNOSTIC_ONLY','ORIGINAL_COVERAGE')
+        need(status['diagnostic_continuation']=='CONTINUE_DIAGNOSTIC_ONLY','ORIGINAL_COVERAGE')
         need(status['evidence_kind']==('SYNTHETIC_OFFLINE_TEST' if ctx.synthetic else 'ROUTER_PROCESS_RECEIPTS'),'ROUTER_EVIDENCE_KIND')
     except Exception as exc:raise Invalid('INVALID_ORIGINAL_HANDOFF') from None
-    original=reader.json(ctx.ledger,ctx.ledger.parent,'router_ledger');reader.read(ctx.handoff,ctx.handoff.parent,'handoff_status')
+    original=reader.json(ctx.ledger,ctx.ledger.parent,'router_ledger')
+    saved_handoff = reader.json(ctx.handoff, ctx.handoff.parent, 'handoff_status')
+    need(reader.anchors['router_ledger'] == status['router_ledger_sha256']
+         and canonical(saved_handoff) == canonical(status), 'ORIGINAL_EVIDENCE_DRIFT')
     rows=[r for m in original['modules'] for r in m['rows']]
     mapping={full:full.removeprefix('runtime.tests.') for full in p.IDS}
     need(len(mapping)==5 and all(x.startswith('test_effectwitness_pge_dual.DualTests.') for x in mapping.values()),'EXACT_FIVE_MAPPING')
@@ -323,16 +325,19 @@ def reconcile(ctx,ledger,handoff,pilot,output):
     accepted={a['router_id'] for a in admitted};effective=[]
     for r in rows:effective.append(dict(id=r['id'],route=r['route'],required=True,original_actual=r['actual'],
         effective_actual='PASS' if r['id'] in accepted else r['actual'],source_lane='RPF86_DEDICATED' if r['id'] in accepted else 'ORIGINAL_ROUTER'))
-    counts=dict(Counter(r['effective_actual'] for r in effective));remaining=counts['UNAVAILABLE']
-    need(len(effective)==len({r['id'] for r in effective})==1232 and len(admitted) in (0,5),'ATOMIC_UNIQUE_COVERAGE')
-    need(counts==({'PASS':693,'SKIP':5,'UNAVAILABLE':534} if admitted else {'PASS':688,'SKIP':5,'UNAVAILABLE':539}),'EFFECTIVE_COUNTS')
+    counts = Counter(row['effective_actual'] for row in effective)
+    required = status['source_validation']['required_methods']
+    need(len(effective) == len({row['id'] for row in effective}) == required, 'ATOMIC_UNIQUE_COVERAGE')
+    remaining_dedicated = sum(row['effective_actual']=='UNAVAILABLE' and row['route']=='DEDICATED_RUNNER'
+                              for row in effective)
     return dict(schema=SCHEMA,run_id=ctx.run_id,attempt=ctx.attempt,commit=ctx.commit,
         evidence_kind='LOCAL_SYNTHETIC_CONTROL_ONLY' if ctx.synthetic else 'HOSTED_SAME_RUN_PROCESS_RECEIPTS',
         source_level='SYNTHETIC_OFFLINE_TEST',no_real_provider_claim=True,
-        original_router=dict(counts=status['counts'],unavailable=539,dedicated_unavailable=417,enforce_exit=old_exit,
+        original_router=dict(counts=status['counts'],unavailable=status['unavailable_required_count'],
+            dedicated_unavailable=status['routes']['DEDICATED_RUNNER'].get('UNAVAILABLE',0),enforce_exit=old_exit,
             ledger_sha256=reader.anchors['router_ledger'],status_sha256=reader.anchors['handoff_status'],evidence_manifest_sha256=status['evidence_manifest_sha256']),
-        admitted_dedicated=admitted,not_admitted=reason,effective_required=dict(methods=effective,counts=counts,required=1232),
-        unavailable_remaining=remaining,dedicated_unavailable_remaining=417-len(admitted),
+        admitted_dedicated=admitted,not_admitted=reason,effective_required=dict(methods=effective,counts=dict(counts),required=required),
+        unavailable_remaining=counts['UNAVAILABLE'],dedicated_unavailable_remaining=remaining_dedicated,
         evidence_anchors=reader.anchors,source_identity=dict(pinned_blobs=PINS,reconciler_lf_sha256=sha(SELF.read_bytes().replace(b'\r\n',b'\n')),workflow_lf_sha256=sha(workflow_raw.replace(b'\r\n',b'\n'))),
         release_eligible=False,release_executed=False,deployment_authorized=False,
         bounded_summary='Derived test ownership only; original Router/Handoff/Pilot unchanged. NO_RELEASE/NO_DEPLOY.')
@@ -359,10 +364,12 @@ def main(argv=None):
         if a.command=='assess':write_result(a.output,value);summary(value);print('RPF87_ASSESSED; admitted_dedicated='+str(len(value['admitted_dedicated']))+'; unavailable_required='+str(value['unavailable_remaining']));return 0
         saved=strict(Reader().read(a.output,a.output.parent,'derived_status'))
         need(canonical(saved)==canonical(value),'DERIVED_STATUS_REVALIDATION')
-        print('RELEASE_BLOCKED_BY_REQUIRED_COVERAGE; unavailable_required='+str(value['unavailable_remaining'])+'; admitted_dedicated='+str(len(value['admitted_dedicated']))+'; NO_RELEASE/NO_DEPLOY')
-        return 1
+        remaining = value['unavailable_remaining']
+        reason = 'RELEASE_BLOCKED_BY_REQUIRED_COVERAGE' if remaining else 'REQUIRED_COVERAGE_SATISFIED'
+        print(f"{reason}; unavailable_required={remaining}; admitted_dedicated={len(value['admitted_dedicated'])}; NO_RELEASE/NO_DEPLOY")
+        return int(remaining > 0)
     except Exception as exc:
         code=str(exc) if isinstance(exc,Invalid) else type(exc).__name__
         safe=code if re.fullmatch('[A-Z][A-Z0-9_]{0,79}',code) else 'INVALID_GATE_INPUT'
-        print('INVALID_GATE_INPUT:'+safe+'; unavailable_required=539; NO_RELEASE/NO_DEPLOY',file=sys.stderr);return 2
+        print('INVALID_GATE_INPUT:'+safe+'; NO_RELEASE/NO_DEPLOY',file=sys.stderr);return 2
 if __name__=='__main__':raise SystemExit(main())

@@ -325,8 +325,8 @@ mvn -q -B test package -f control-plane/pom.xml
 
 普通授权交付沿用 `main` 及 scoped commit/push。检查 GitHub 身份和目标远端，核对推送可能触发的工作流，推送后读回 SHA、关键文件和运行状态。Canonical Gate 是发行证据，失败时保留状态与 required coverage。旧手动 Provider 或 conformance workflow 有独立授权和预算，任何一轮的旧配置不自动续用。
 
-Runtime Router 按 `ci/runtime-contract-test-matrix.json` 检验 `runtime/tests/test_*.py` 的清单及 LF SHA-256，coverage handoff 也绑定整个 matrix。`SOURCE_DRIFT` 表示输入身份校验失败，可能在 Router 生成账本前终止。接管新增的 HTTP transport 负控在 `ci/test_control_plane_client_transport.py` 聚焦执行，已有封存测试与覆盖条件仍可独立核验。
+Runtime Router 读取当前提交的 `ci/runtime-contract-test-inventory.json`。修改普通测试时，在该文件对应模块更新 LF SHA-256、完整有序的 `required_ids` 和受影响的运行要求。Router 在隔离进程发现实际方法，handoff 再逐项核对清单、发现结果与执行回执。数量由清单与本次执行计算。`SOURCE_DRIFT` 表示登记摘要与检出的测试文件不一致。`ci/runtime-contract-test-matrix.json` 供固定源码的专用复验使用。
 
 ### 归档覆盖对账
 
-从同一 Canonical run 与 attempt 取 RPF-85、RPF-87、RPF-89 JSON，可加对应 RPF-90 观察。回查 Actions 的 ZIP 摘要和 checkout，使用 `python -B -m ci.rpf120_reconcile --handoff $handoff --rpf87 $rpf87 --rpf89 $rpf89 --rpf90 $router`。退出 0 表示证据对账成功，发行覆盖结论见 JSON 的 `coverage_gate`。退出 2 保留具体的证据冲突。原 Windows 测试从新 NTFS 隔离根运行，保留 junction 及原进程证据，清单不遍历链接。[正式原件、命令和实测](../../spikes/rpf-120/RESULT.md)
+从同一 Canonical run 与 attempt 取 RPF-85、RPF-87、RPF-89 JSON，可加对应 RPF-90 观察。回查 Actions 的 ZIP 摘要和 checkout，使用 `python -B -m ci.rpf120_reconcile --handoff $handoff --rpf87 $rpf87 --rpf89 $rpf89 --rpf90 $router`。退出 0 表示全部登记方法的覆盖对账成功，退出 2 会给出证据冲突。当前产品范围与结论读取 RPF-89 原件的 `product_runtime_coverage`。原 Windows 测试从新 NTFS 隔离根运行，保留 junction 及原进程证据，清单不遍历链接。[正式原件、命令和实测](../../spikes/rpf-120/RESULT.md)

@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 import uuid
@@ -27,33 +28,37 @@ def overwrite(path, value):
     path.write_bytes(value if isinstance(value, bytes) else json.dumps(value, indent=2).encode())
 
 
-def fixture(root):
-    router, matrix, required = v.sources()
-    baseline = v.strict(v.BASELINE.read_bytes())
-    skipped = {r['id'] for m in baseline['modules'] for r in m['rows'] if r['actual'] == 'SKIP'}
-    assert len(skipped) == 5
-    ledger = dict(schema='rpf84-runtime-ledger-v1', modules=[], coverage_policy='ALL_DISCOVERED_REQUIRED',
-                  overall='REQUIRED_COVERAGE_UNAVAILABLE', portable='PASS', required_modules=57,
-                  required_methods=1232, baseline_sha256=v.lf(v.BASELINE), lane_limit_seconds=1500,
-                  coverage_verified=True, discovered=1232, unique_dispositions=1232)
+def fixture(root, sources=None, skipped=None):
+    router, matrix, inventory_sha = sources or v.sources()
+    if skipped is None:
+        skipped = {tid for module in matrix['modules'] for tid in module['required_ids']
+                   if tid.startswith(('test_docker_integration.DockerIntegrationTests.',
+                                      'test_rpf05_runtime.Rpf05RuntimeTests.'))}
+    total = sum(len(module['required_ids']) for module in matrix['modules'])
+    runner_sha = v.lf(v.RUNNER)
+    ledger = dict(schema='rpf84-runtime-ledger-v2', modules=[], coverage_policy='ALL_DISCOVERED_REQUIRED',
+                  portable='PASS', required_modules=len(matrix['modules']), required_methods=total,
+                  inventory_sha256=inventory_sha, lane_limit_seconds=router.LANE_TIMEOUT,
+                  coverage_verified=True, discovered=total, unique_dispositions=total)
     clock = 1_000_000_000
     def invocation(folder, result):
         nonlocal clock
         log = b'RPF85 SYNTHETIC OFFLINE RECEIPT; NOT A RUNTIME RUN\n'
         rec = dict(exit=0, timeout=False, truncated=False, stdout_sha256=v.digest(log), bytes=len(log),
                    monotonic_start_ns=clock, monotonic_end_ns=clock+1000, child_pid=1000+clock//10000,
-                   runner_sha256=v.lf(v.RUNNER), timeout_limit_seconds=300, child_exited=True,
+                   runner_sha256=runner_sha, timeout_limit_seconds=300, child_exited=True,
                    drain_joined=True, descendant_cleanup='UNAVAILABLE: exact Popen handle only')
         clock += 10000
         write(folder/'launch-receipt.json', rec);write(folder/'output.log', log);write(folder/'result.json', result)
         return rec
     for declaration in matrix['modules']:
         path = declaration['path'];stem = Path(path).stem
-        rows = router.classify(declaration, required[path])
+        ids = declaration['required_ids']
+        rows = router.classify(declaration, ids)
         selected = [r['id'] for r in rows if r['route'] == 'PORTABLE']
-        rec = invocation(root/(stem+'-inventory'), {'ids': required[path]})
+        rec = invocation(root/(stem+'-inventory'), {'ids': ids})
         module = dict(path=path, source_sha256=declaration['source_sha256'], rows=rows,
-                      invocations=[rec], inventory_verified=True, runner_sha256=v.lf(v.RUNNER), matrix_sha256=v.lf(v.MATRIX))
+                      invocations=[rec], inventory_verified=True, runner_sha256=runner_sha, matrix_sha256=inventory_sha)
         for row in rows:
             row.update(actual=('SKIP' if row['id'] in skipped else 'PASS') if row['route']=='PORTABLE' else 'UNAVAILABLE',
                        executed=row['route']=='PORTABLE' and row['id'] not in skipped)
@@ -71,16 +76,60 @@ def fixture(root):
                           tests_run=len(selected)-len(fixture_ids), successful=True, fixture_skips=fixture_ids)
             execution=root/(stem+'-execution')
             module['invocations'].append(invocation(execution,result))
-            selection=dict(inventory=required[path],selected=selected)
+            selection=dict(inventory=ids,selected=selected)
             write(root/(stem+'-selection.json'),selection);write(execution/'selection.json',selection)
             write(execution/'progress.jsonl',b''.join(json.dumps(e).encode()+b'\n' for e in events))
             module.update(tests_run=result['tests_run'],fixture_skips=fixture_ids)
         ledger['modules'].append(module)
     rows=[r for m in ledger['modules'] for r in m['rows']]
     ledger['counts']=dict(v.Counter(r['actual'] for r in rows))
+    ledger['overall'] = 'REQUIRED_COVERAGE_UNAVAILABLE' if ledger['counts'].get('UNAVAILABLE') else 'PASS'
     ledger['routes']={route:dict(v.Counter(r['actual'] for r in rows if r['route']==route)) for route in sorted(router.ROUTES)}
     ledger['lane_finished_monotonic']=clock/1e9+1
     write(root/'ledger.json',ledger)
+
+
+class CurrentInventoryTests(unittest.TestCase):
+    def test_current_inventory_and_bound_results_control_coverage(self):
+        router, _, _ = v.sources()
+        commit = v.git('rev-parse', 'HEAD').decode().strip()
+        core = 'test_inventory.Current.test_core'
+        optional = 'test_inventory.Optional.test_platform'
+        native = 'test_inventory.Native.test_receipt'
+        new = 'test_inventory.Current.test_new'
+        cases = [
+            ([core, optional, native], {'PASS': 1, 'SKIP': 1, 'UNAVAILABLE': 1}, 1),
+            ([core, optional, native, new], {'PASS': 2, 'SKIP': 1, 'UNAVAILABLE': 1}, 1),
+            ([core, new], {'PASS': 2}, 0),
+        ]
+        for ids, counts, expected_exit in cases:
+            with self.subTest(ids=ids), tempfile.TemporaryDirectory() as tmp:
+                rules = ([dict(selector='Native', route='DEDICATED_RUNNER', reason='native test requires a receipt')]
+                         if native in ids else [])
+                module = dict(path='runtime/tests/test_inventory.py', source_sha256='0'*64,
+                              required_ids=ids, rules=rules)
+                inventory = {'modules': [module]}
+                sources = (router, inventory, v.digest(json.dumps(inventory).encode()))
+                owner = Path(tmp).resolve()
+                case = owner/'case'
+                with patch.object(v, 'sources', return_value=sources), patch.object(v, 'OWNER', owner), +                     patch.dict(os.environ, {'GITHUB_ACTIONS': 'false'}):
+                    fixture(case, sources, skipped={optional} & set(ids))
+                    args = (case/'ledger.json', 'local', '1', commit)
+                    report = v.assess(args[0], expected_exit, *args[1:], synthetic=True)
+                    self.assertEqual(report['source_validation']['required_methods'], len(ids))
+                    self.assertEqual(report['counts'], counts)
+                    write(case/'status.json', report)
+                    code, _ = v.enforce(case/'status.json', *args, synthetic=True)
+                    self.assertEqual(code, expected_exit)
+                    receipt = case/'test_inventory-inventory'/'result.json'
+                    overwrite(receipt, {'ids': ids[:-1]})
+                    with self.assertRaisesRegex(v.Invalid, 'DYNAMIC_IDENTITY'):
+                        v.assess(args[0], expected_exit, *args[1:], synthetic=True)
+
+    def test_inventory_must_be_bound_to_checkout_bytes(self):
+        with patch.object(v, 'git', return_value=b'other checkout'):
+            with self.assertRaisesRegex(v.Invalid, 'PINNED_SOURCE_DRIFT'):
+                v.checkout_source(v.MATRIX)
 
 
 class CoverageHandoffTests(unittest.TestCase):

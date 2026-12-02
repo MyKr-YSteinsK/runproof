@@ -96,7 +96,7 @@ jobs:
             runtime.tests.test_effectwitness_config_target.ConfigTargetVerifierBoundaryTests.test_sdk_child_guard_allows_reads_from_resolved_base_python_runtime
           python -B -m unittest -v ci.test_rpf83_ci_preconditions
           python -B -m unittest -v ci.test_run_runtime_contract_tests.DirFdSafetyTests
-          python -B -m unittest -v ci.test_reconcile_rpf88_required_coverage.ProductCoverage
+          python -B -m unittest -v ci.test_reconcile_rpf88_required_coverage.ProductCoverage ci.test_verify_runtime_coverage_handoff.CurrentInventoryTests
 
       - name: Run repository contract checks
         env:

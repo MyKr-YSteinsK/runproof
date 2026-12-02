@@ -56,16 +56,16 @@ def settle(v):
     v['counts'] = dict(Counter(r['actual'] for r in rows))
     v['routes'] = {k: dict(Counter(r['actual'] for r in rows if r['route'] == k)) for k in sorted(d.ROUTES)}
     v['discovered'] = sum(len(m['rows']) for m in v['modules'] if m['inventory_verified'])
-    v['coverage_verified'] = v['discovered'] == 1232
+    v['coverage_verified'] = v['discovered'] == v['required_methods']
     failure = not v['coverage_verified'] or any('error' in m for m in v['modules']) or any(r['actual'] in {'ERROR', 'FAIL'} for r in rows)
     complete = all(r['actual'] in {'PASS', 'SKIP'} for r in rows if r['route'] == 'PORTABLE')
     v['portable'] = 'FAIL' if failure else 'PASS' if complete else 'NOT_RUN'
-    v['overall'] = 'FAIL' if failure else 'REQUIRED_COVERAGE_UNAVAILABLE'
+    v['overall'] = 'FAIL' if failure else 'REQUIRED_COVERAGE_UNAVAILABLE' if v['counts'].get('UNAVAILABLE') else v['portable']
     return v
 
 
 def synthetic(ctx, errors=0):
-    """Only IDs/routes from public frozen metadata; all results/receipts invented here."""
+    """Use registered IDs and routes with synthetic results and receipts."""
     modules = []
     skip = 5
     for path, (source, expected) in ctx['expected'].items():
@@ -90,13 +90,14 @@ def synthetic(ctx, errors=0):
             inv.append(dict(r, exit=1 if any(row['actual'] == 'ERROR' for row in rows) else 0))
         modules.append(dict(path=path, source_sha256=source, rows=rows, invocations=inv,
                             inventory_verified=True, runner_sha256=r['runner_sha256'],
-                            matrix_sha256=ctx['hashes']['ci/runtime-contract-test-matrix.json']))
-    return settle(dict(schema='rpf84-runtime-ledger-v1', modules=modules,
+                            matrix_sha256=ctx['hashes'][d.INVENTORY]))
+    total = sum(len(module['rows']) for module in modules)
+    return settle(dict(schema='rpf84-runtime-ledger-v2', modules=modules,
                        coverage_policy='ALL_DISCOVERED_REQUIRED', overall='', portable='',
-                       required_modules=57, required_methods=1232,
-                       baseline_sha256=ctx['hashes']['spikes/rpf-82/rev-2/classification-ledger.json'],
-                       lane_limit_seconds=1500, coverage_verified=True, discovered=1232,
-                       unique_dispositions=1232, counts={}, routes={}, lane_finished_monotonic=10.0))
+                       required_modules=len(modules), required_methods=total,
+                       inventory_sha256=ctx['hashes'][d.INVENTORY], lane_limit_seconds=1500,
+                       coverage_verified=True, discovered=total, unique_dispositions=total,
+                       counts={}, routes={}, lane_finished_monotonic=10.0))
 
 
 class DiagnosticControls(unittest.TestCase):
@@ -182,7 +183,7 @@ class DiagnosticControls(unittest.TestCase):
             'module_source': lambda v: v['modules'][0].update(source_sha256='0'*64),
             'matrix_source': lambda v: v['modules'][0].update(matrix_sha256='0'*64),
             'router_source': lambda v: v['modules'][0].update(runner_sha256='0'*64),
-            'baseline_source': lambda v: v.update(baseline_sha256='0'*64),
+            'inventory_source': lambda v: v.update(inventory_sha256='0'*64),
             'duplicate_id': lambda v: v['modules'][0]['rows'][1].update(id=v['modules'][0]['rows'][0]['id']),
             'unknown_id': lambda v: v['modules'][0]['rows'][0].update(id='unknown.test'),
             'required': lambda v: v['modules'][0]['rows'][0].update(required=False),

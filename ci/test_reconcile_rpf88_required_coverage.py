@@ -15,6 +15,7 @@ import json
 from pathlib import Path
 import subprocess
 import sys
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -24,10 +25,10 @@ r=importlib.util.module_from_spec(spec);spec.loader.exec_module(r)
 
 class ProductCoverage(unittest.TestCase):
     def setUp(self):
-        # Independent inventory from the original router, including generated test IDs.
-        provenance = json.loads((r.ROOT / 'spikes/rpf-87/coverage-provenance.json').read_bytes())
+        inventory = json.loads((r.ROOT / 'ci/runtime-contract-test-inventory.json').read_bytes())
         self.replays = [dict(id=method, required=True, route='FROZEN_PRIVATE_ARTIFACT',
-                             effective_actual='UNAVAILABLE') for method in provenance['required_ids']
+                             effective_actual='UNAVAILABLE')
+                        for module in inventory['modules'] for method in module['required_ids']
                         if method.startswith('test_effectwitness_pge_r78.FrozenAcceptanceTests.')]
         self.portable = dict(id='test_product.Current.test_readback', required=True,
                              route='PORTABLE', effective_actual='PASS')
@@ -71,6 +72,35 @@ class ProductCoverage(unittest.TestCase):
             with self.assertRaisesRegex(r.Invalid, 'WORKFLOW_UNAUTHORIZED_DELTA'):
                 r.workflow_source(changed, reviewed)
 
+    def test_admission_counts_follow_current_results_and_preserve_new_gaps(self):
+        context = SimpleNamespace(run='local', attempt='1', commit='a'*40, synthetic=True, job='LOCAL_SYNTHETIC_JOB')
+        baseline = local_baseline(context)
+        ids = r.load_pinned(r.R88).IDS
+        original = r.derive(baseline, ids, {}, context)
+
+        rows = baseline['effective_required']['methods']
+        removed = next(row for row in rows if row['effective_actual'] == 'PASS' and row['route'] == 'PORTABLE')
+        rows.remove(removed)
+        rows.extend([
+            dict(removed, id='test_new.Current.test_primary'),
+            dict(removed, id='test_new.Optional.test_platform', original_actual='SKIP', effective_actual='SKIP'),
+            dict(removed, id='test_new.Native.test_evidence', route='DEDICATED_RUNNER',
+                 original_actual='UNAVAILABLE', effective_actual='UNAVAILABLE'),
+        ])
+        recount_baseline(baseline, rows)
+        self.assertEqual(r.validate_baseline(baseline, context), 1)
+        derived = r.derive(baseline, ids, {}, context)
+        self.assertEqual(derived['effective_required']['required'], original['effective_required']['required'] + 2)
+        self.assertEqual(derived['effective_required']['counts']['SKIP'], original['effective_required']['counts']['SKIP'] + 1)
+        self.assertEqual(derived['unavailable_remaining'], original['unavailable_remaining'] + 1)
+        self.assertEqual(derived['dedicated_unavailable_remaining'], original['dedicated_unavailable_remaining'] + 1)
+        self.assertEqual(r.product_coverage(derived['effective_required']['methods'])['status'], 'BLOCKED')
+        fallback = r.derive(baseline, ids, {}, context, 'MISSING_EVIDENCE')
+        self.assertEqual(fallback['unavailable_remaining'], derived['unavailable_remaining'] + len(ids))
+        baseline['unavailable_remaining'] = 0
+        with self.assertRaisesRegex(r.Invalid, 'BASELINE_COUNTS'):
+            r.validate_baseline(baseline, context)
+
 
 class Preconditions(unittest.TestCase):
     def test_source_pins_and_inventory(self):
@@ -112,6 +142,18 @@ def write(p,v):
 def raw_write(p,b):
     p.parent.mkdir(parents=True,exist_ok=True)
     with p.open('xb') as f:f.write(b);f.flush();os.fsync(f.fileno())
+
+def recount_baseline(report, rows):
+    original = r.Counter(row['original_actual'] for row in rows)
+    effective = r.Counter(row['effective_actual'] for row in rows)
+    dedicated = [row for row in rows if row['route'] == 'DEDICATED_RUNNER']
+    report['original_router'] = dict(counts=dict(original), enforce_exit=int(original['UNAVAILABLE'] > 0),
+                                     unavailable=original['UNAVAILABLE'],
+                                     dedicated_unavailable=sum(row['original_actual'] == 'UNAVAILABLE' for row in dedicated))
+    report['effective_required'] = dict(methods=rows, counts=dict(effective), required=len(rows))
+    report['unavailable_remaining'] = effective['UNAVAILABLE']
+    report['dedicated_unavailable_remaining'] = sum(row['effective_actual'] == 'UNAVAILABLE' for row in dedicated)
+
 def local_baseline(c):
     prov=r.strict((r.ROOT/'spikes/rpf-87/coverage-provenance.json').read_bytes());matrix=r.strict((r.ROOT/'ci/runtime-contract-test-matrix.json').read_bytes())
     mods={Path(x['path']).stem:x for x in matrix['modules']};five={x['router_id'] for x in prov['exact_five_mapping']};unavailable=set(prov['original_unavailable_ids']);skips=set([i for i in prov['required_ids'] if i not in unavailable][:5]);rows=[]
@@ -121,7 +163,11 @@ def local_baseline(c):
             if local==rule['selector'] or local.startswith(rule['selector']+'.'):route=rule['route']
         before='UNAVAILABLE' if tid in unavailable else 'SKIP' if tid in skips else 'PASS'
         rows.append(dict(id=tid,route=route,required=True,original_actual=before,effective_actual='PASS' if tid in five else before,source_lane='RPF86_DEDICATED' if tid in five else 'ORIGINAL_ROUTER'))
-    return dict(schema='rpf87-required-coverage-reconciliation-v1',run_id=c.run,attempt=c.attempt,commit=c.commit,evidence_kind='LOCAL_SYNTHETIC_CONTROL_ONLY',original_router=dict(counts={'PASS':688,'SKIP':5,'UNAVAILABLE':539},enforce_exit=1),effective_required=dict(methods=rows,counts={'PASS':693,'SKIP':5,'UNAVAILABLE':534},required=1232),admitted_dedicated=prov['exact_five_mapping'],release_eligible=False,release_executed=False,deployment_authorized=False)
+    report = dict(schema='rpf87-required-coverage-reconciliation-v1', run_id=c.run, attempt=c.attempt, commit=c.commit,
+                  evidence_kind='LOCAL_SYNTHETIC_CONTROL_ONLY', admitted_dedicated=prov['exact_five_mapping'],
+                  release_eligible=False, release_executed=False, deployment_authorized=False)
+    recount_baseline(report, rows)
+    return report
 
 class CheckpointAdmission(unittest.TestCase):
     @classmethod
@@ -187,7 +233,7 @@ class CheckpointAdmission(unittest.TestCase):
         with patch.object(r,'legacy_revalidate',side_effect=r.Invalid('LEGACY_ENFORCE_EXIT')),self.assertRaises(r.Invalid):r.stamp(c,'success')
         self.assertFalse(c.stamp.exists())
         reader=r.Reader();reader.anchors['r87']='a'*64
-        for code in (0,2,True):
+        for code in (-1,2,True):
             with self.assertRaises(r.Invalid):r.checkpoint_value(c,reader,dict(exit=code,stdout_sha256='a'*64),'success')
     def test_18_atomic_mapping_negative_controls(self):
         c=self.context();base=local_baseline(c);ids=self.p.IDS

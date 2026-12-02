@@ -8,6 +8,12 @@ RunProof 从 `33cf231` 快进接回 RPF-148 的 `f713725`。94 个本地历史�
 
 38 份独立工作树已取消登记，原目录及实验文件保留，原登记和分支名与提交的映射存于本机 Git 忽略目录 `.local/one-main-2026-12-01/`。已有的未跟踪研究文件保留原位。唯一开发及交付目录为 `D:/CS/runproof` 的 `main`。 [D-028 补充](DECISIONS.md#2026-12-01-补充唯一工作区与同步验收) · [GPT Project 同步](../项目源文件/00-START_HERE.md#同步-gpt-project)
 
+## 2026-12-02 · RPF-162 用当前清单和本次回执计算 Runtime 覆盖
+
+维护普通 Runtime 测试时，在当前清单更新有序方法 ID、文件摘要及适用的运行要求。Router、handoff、覆盖汇总和诊断按本次发现与回执重新计数。方法、路由、checkout 和回执仍需逐项一致。 [维护命令](../项目源文件/RUNBOOK.md#ci-和交付) · [Issue #51](https://github.com/MyKr-YSteinsK/runproof/issues/51)
+
+初始清单的 1,232 个方法及路由已逐项与基线 `6b1486f28729b5f1a701db43da571ce2a308ae35` 的 Actions 原件核对。本机合成对照中，旧汇总拒绝新增的通过方法及样本中的跳过变化，新汇总接受这两种正常变化并继续拒绝重复方法。当前产品范围沿用 D-031。
+
 ## 2026-12-02 · RPF-161 当前产品的 Runtime 发行检查
 
 当前产品按 `product-runtime/v1` 计算一次覆盖结论。RPF-78 的 67 个私有预测重放方法退出发行范围，同模块 39 个组件检查继续运行。对候选 Agent 的子场景判定在 Actions 摘要单列。 [发行范围决定](DECISIONS.md#d-031按当前支持的产品能力确定发行检查) · [Issue #50](https://github.com/MyKr-YSteinsK/runproof/issues/50)

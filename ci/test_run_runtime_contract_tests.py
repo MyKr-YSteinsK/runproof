@@ -204,12 +204,10 @@ class RouterTests(unittest.TestCase):
             m=copy.deepcopy(self.matrix);mutate(m)
             with self.assertRaises(r.Invalid):r.validate_helper_registry(m)
 
-    def test_required_historical_ids_are_exact_and_unique(self):
-        values=r.required_inventory(r.tracked_modules())
-        self.assertEqual(len(values),57)
-        self.assertEqual(len({x for rows in values.values() for x in rows}),1232)
-        with self.assertRaisesRegex(r.Invalid,'REQUIRED_MODULE_DRIFT'):
-            r.required_inventory(r.tracked_modules()+['runtime/tests/test_extra.py'])
+    def test_required_ids_must_be_unique_and_belong_to_the_module(self):
+        self.reject(lambda m: m['modules'][0]['required_ids'].append(m['modules'][0]['required_ids'][0]))
+        self.reject(lambda m: m['modules'][0].update(required_ids=['test_other.Foreign.test_wrong']))
+        self.reject(lambda m: m['modules'][0].update(required_ids=[]))
 
     def test_forged_skip_and_pass_need_real_progress_events(self):
         for actual in ('SKIP','PASS'):

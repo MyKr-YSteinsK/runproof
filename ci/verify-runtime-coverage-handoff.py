@@ -21,12 +21,10 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 OWNER = ROOT / '.local/rpf-85-coverage-handoff'
 RUNNER = ROOT / 'ci/run-runtime-contract-tests.py'
-MATRIX = ROOT / 'ci/runtime-contract-test-matrix.json'
-BASELINE = ROOT / 'spikes/rpf-82/rev-2/classification-ledger.json'
+MATRIX = ROOT / 'ci/runtime-contract-test-inventory.json'
 MAX_JSON = 8 * 1024 * 1024
 MAX_LOG = 2 * 1024 * 1024
-RUNNER_BLOB = 'ccf8d56b32aedb9ea7e5b5f3a4d4f07ae8b9ce51'
-MATRIX_BLOB = 'ed827c3dc354c18c9d4b7bc63384805e50e97785'
+RUNNER_BLOB = '0583403978aef026d6bf6821e91272b72c8e2905'
 
 
 class Invalid(ValueError):
@@ -103,20 +101,25 @@ def read_bound(path, root, *, limit=MAX_JSON):
     return raw
 
 
+def checkout_source(path):
+    nonlink(path)
+    raw = git('cat-file', 'blob', 'HEAD:' + path.relative_to(ROOT).as_posix()).replace(b'\r\n', b'\n')
+    need(raw == path.read_bytes().replace(b'\r\n', b'\n'), 'PINNED_SOURCE_DRIFT')
+    return raw
+
+
 def sources():
-    # Import only the pinned stdlib supervisor, never a Runtime test module.
-    for path, pin in ((RUNNER, RUNNER_BLOB), (MATRIX, MATRIX_BLOB)):
-        need(git('rev-parse', 'HEAD:' + path.relative_to(ROOT).as_posix()).decode().strip() == pin, 'GIT_SOURCE_BINDING')
-        raw = git('cat-file', 'blob', pin)
-        need(raw.replace(b'\r\n', b'\n') == path.read_bytes().replace(b'\r\n', b'\n'), 'PINNED_SOURCE_DRIFT')
+    # The supervisor is pinned. The inventory belongs to the current checkout.
+    need(git('rev-parse', 'HEAD:' + RUNNER.relative_to(ROOT).as_posix()).decode().strip() == RUNNER_BLOB, 'GIT_SOURCE_BINDING')
+    checkout_source(RUNNER)
+    inventory = checkout_source(MATRIX)
     spec = importlib.util.spec_from_file_location('rpf85_pinned_router', RUNNER)
     router = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(router)
     files = git('ls-files', '--', 'runtime/tests/test_*.py').decode('utf8').splitlines()
-    need(not git('diff', 'HEAD', '--name-only', '--', *files).strip(), 'TEST_TREE_DRIFT')
-    matrix = router.validate_matrix(router.strict(MATRIX.read_bytes()), files)
-    required = router.required_inventory(files)
-    return router, matrix, required
+    need(files and not git('diff', 'HEAD', '--name-only', '--', *files).strip(), 'TEST_TREE_DRIFT')
+    matrix = router.validate_matrix(router.strict(inventory), files)
+    return router, matrix, digest(inventory)
 
 
 RECEIPT_KEYS = {'exit', 'timeout', 'truncated', 'stdout_sha256', 'bytes',
@@ -194,25 +197,29 @@ def assess(ledger_path, runner_exit, run_id, attempt, commit, *, synthetic=False
     root = ledger_path.parent
     raw = read_bound(ledger_path, root)
     ledger = strict(raw)
-    router, matrix, required = sources()
+    router, matrix, matrix_sha = sources()
+    module_count = len(matrix['modules'])
+    method_count = sum(len(module['required_ids']) for module in matrix['modules'])
     expected_top = {'schema', 'modules', 'coverage_policy', 'overall', 'portable', 'required_modules',
-                    'required_methods', 'baseline_sha256', 'lane_limit_seconds', 'coverage_verified',
+                    'required_methods', 'inventory_sha256', 'lane_limit_seconds', 'coverage_verified',
                     'discovered', 'unique_dispositions', 'counts', 'routes', 'lane_finished_monotonic'}
     need(type(ledger) is dict and set(ledger) == expected_top, 'LEDGER_SCHEMA')
-    need(ledger['schema'] == 'rpf84-runtime-ledger-v1' and ledger['coverage_policy'] == 'ALL_DISCOVERED_REQUIRED', 'COVERAGE_POLICY')
-    need(ledger['required_modules'] == 57 and ledger['required_methods'] == 1232
-         and ledger['discovered'] == ledger['unique_dispositions'] == 1232
+    need(ledger['schema'] == 'rpf84-runtime-ledger-v2' and ledger['coverage_policy'] == 'ALL_DISCOVERED_REQUIRED', 'COVERAGE_POLICY')
+    need(all(type(ledger[key]) is int and ledger[key] == method_count
+             for key in ('required_methods', 'discovered', 'unique_dispositions'))
+         and type(ledger['required_modules']) is int and ledger['required_modules'] == module_count
          and ledger['coverage_verified'] is True, 'REQUIRED_IDENTITY')
-    need(ledger['baseline_sha256'] == lf(BASELINE) and ledger['lane_limit_seconds'] == 1500, 'BASELINE_BINDING')
-    need(type(ledger['modules']) is list and len(ledger['modules']) == 57, 'MODULE_COUNT')
+    need(ledger['inventory_sha256'] == matrix_sha and ledger['lane_limit_seconds'] == router.LANE_TIMEOUT, 'INVENTORY_BINDING')
+    need(type(ledger['modules']) is list and len(ledger['modules']) == module_count, 'MODULE_COUNT')
     need(all(type(m) is dict for m in ledger['modules']), 'MODULE_SCHEMA')
     need([m.get('path') for m in ledger['modules']] == [m['path'] for m in matrix['modules']], 'MODULE_IDENTITY')
-    runner_sha, matrix_sha = lf(RUNNER), lf(MATRIX)
+    runner_sha = lf(RUNNER)
     anchors = {}
     all_rows, clocks = [], []
     for module, declaration in zip(ledger['modules'], matrix['modules']):
         path = declaration['path']
-        expected = router.classify(declaration, required[path])
+        ids = declaration['required_ids']
+        expected = router.classify(declaration, ids)
         portable = [r['id'] for r in expected if r['route'] == 'PORTABLE']
         module_keys = {'path', 'source_sha256', 'rows', 'invocations', 'inventory_verified', 'runner_sha256', 'matrix_sha256'}
         need(set(module) == module_keys | ({'tests_run', 'fixture_skips'} if portable else set()), 'MODULE_SCHEMA')
@@ -222,7 +229,7 @@ def assess(ledger_path, runner_exit, run_id, attempt, commit, *, synthetic=False
         stem = Path(path).stem
         inventory, rec = invocation(root / (stem + '-inventory'), root, module['invocations'][0], runner_sha, anchors)
         clocks.append(rec)
-        need(type(inventory) is dict and set(inventory) == {'ids'} and inventory['ids'] == required[path], 'DYNAMIC_IDENTITY')
+        need(type(inventory) is dict and set(inventory) == {'ids'} and inventory['ids'] == ids, 'DYNAMIC_IDENTITY')
         observed = {}
         if portable:
             folder = root / (stem + '-execution')
@@ -231,7 +238,7 @@ def assess(ledger_path, runner_exit, run_id, attempt, commit, *, synthetic=False
             selection_raw = read_bound(root / (stem + '-selection.json'), root)
             child_selection_raw = read_bound(folder / 'selection.json', root)
             need(selection_raw == child_selection_raw
-                 and strict(selection_raw) == {'inventory': required[path], 'selected': portable}, 'SELECTION_BINDING')
+                 and strict(selection_raw) == {'inventory': ids, 'selected': portable}, 'SELECTION_BINDING')
             anchors[stem + '-selection.json'] = digest(selection_raw)
             progress = read_bound(folder / 'progress.jsonl', root)
             anchors[stem + '-execution/progress.jsonl'] = digest(progress)
@@ -250,7 +257,7 @@ def assess(ledger_path, runner_exit, run_id, attempt, commit, *, synthetic=False
             else:
                 need(row['actual'] == 'UNAVAILABLE' and row['executed'] is False, 'UNAVAILABLE_RELABELED')
             all_rows.append(row)
-    need(len(all_rows) == len({x['id'] for x in all_rows}) == 1232, 'UNIQUE_REQUIRED_IDS')
+    need(len(all_rows) == len({x['id'] for x in all_rows}) == method_count, 'UNIQUE_REQUIRED_IDS')
     need(all(a['monotonic_end_ns'] <= b['monotonic_start_ns'] for a, b in zip(clocks, clocks[1:])), 'CHILD_CHRONOLOGY')
     finish = ledger['lane_finished_monotonic']
     need(type(finish) in (int, float) and math.isfinite(finish)
@@ -273,8 +280,8 @@ def assess(ledger_path, runner_exit, run_id, attempt, commit, *, synthetic=False
                 release_executed=False, deployment_authorized=False, unavailable_required_count=unavailable,
                 reason='RELEASE_BLOCKED_BY_REQUIRED_COVERAGE' if unavailable else 'COVERAGE_ONLY_NOT_RELEASE_AUTHORITY',
                 evidence_kind='SYNTHETIC_OFFLINE_TEST' if synthetic else 'ROUTER_PROCESS_RECEIPTS',
-                source_validation=dict(modules=57, required_methods=1232, runner_lf_sha256=runner_sha,
-                                       matrix_lf_sha256=matrix_sha, baseline_lf_sha256=lf(BASELINE),
+                source_validation=dict(modules=module_count, required_methods=method_count, runner_lf_sha256=runner_sha,
+                                       matrix_lf_sha256=matrix_sha,
                                        verifier_lf_sha256=lf(Path(__file__))),
                 evidence_manifest_sha256=digest(json.dumps(anchors, sort_keys=True, separators=(',', ':')).encode()),
                 bounded_summary='Portable evidence verified; required gaps retain the global blocker. NO_RELEASE/NO_DEPLOY.')
@@ -285,8 +292,8 @@ def enforce(status_path, ledger_path, run_id, attempt, commit, *, synthetic=Fals
     status = strict(read_bound(status_path, status_path.parent))
     need(type(status) is dict and type(status.get('router_exit')) is int, 'STATUS_SCHEMA')
     expected = assess(ledger_path, status['router_exit'], run_id, attempt, commit, synthetic=synthetic)
-    need(status == expected, 'STATUS_REVALIDATION')
-    return (0 if status['all_required_status'] == 'PASS' else 1), status
+    need(json.dumps(status, sort_keys=True) == json.dumps(expected, sort_keys=True), 'STATUS_REVALIDATION')
+    return (0 if expected['all_required_status'] == 'PASS' else 1), expected
 
 
 def summary(text):

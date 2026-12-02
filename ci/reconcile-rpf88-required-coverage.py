@@ -24,12 +24,12 @@ import sys
 ROOT=Path(__file__).resolve().parents[1]
 BASE='1b949b60ff6b52a911b7ebcdd8b05a23311a5ba9'
 PINS={
- 'ci/reconcile-rpf86-required-coverage.py':'d477ef1f986cbe93b009c88fc95f3eac4463b79e',
+ 'ci/reconcile-rpf86-required-coverage.py':'8d69fe1928e9e13e665b878ae61a98174c7b8f5f',
  'ci/run-rpf88-r72-owner-scope.py':'6ca463addf0b861dfe1be854ea305d5f5b369c9c',
- 'ci/verify-runtime-coverage-handoff.py':'80e0220af74711cde4f91cfbd3c6102fe52b13c2',
- 'ci/run-runtime-contract-tests.py':'ccf8d56b32aedb9ea7e5b5f3a4d4f07ae8b9ce51',
+ 'ci/verify-runtime-coverage-handoff.py':'2d564874842ab2d6119ff705a724b94b9e80b063',
+ 'ci/run-runtime-contract-tests.py':'0583403978aef026d6bf6821e91272b72c8e2905',
  'ci/runtime-contract-test-matrix.json':'ed827c3dc354c18c9d4b7bc63384805e50e97785',
- '.github/workflows/release-gate.yml':'53faa0dc3f925cf53e0f0d5f99655af20853b74e'}
+ '.github/workflows/release-gate.yml':'a73a8aca3e6a7bddb6e7ca670684adaabb8f3805'}
 class Invalid(ValueError):pass
 def need(ok,code):
     if not ok:raise Invalid(code)
@@ -187,23 +187,62 @@ class Reader:
         after=p.stat();need((before.st_dev,before.st_ino,before.st_size,before.st_mtime_ns)==(after.st_dev,after.st_ino,after.st_size,after.st_mtime_ns) and len(b)<=limit,'READ_CHANGED')
         self.total+=len(b);need(self.total<=64*1024*1024,'TOTAL_SIZE');self.anchors[label]=sha(b);return b
     def json(self,p,root,label):return strict(self.read(p,root,label))
-def validate_baseline(v,c):
-    need(v['schema']=='rpf87-required-coverage-reconciliation-v1' and v['run_id']==c.run and v['attempt']==c.attempt and v['commit']==c.commit,'BASELINE_IDENTITY')
-    need(v['evidence_kind']==('LOCAL_SYNTHETIC_CONTROL_ONLY' if c.synthetic else 'HOSTED_SAME_RUN_PROCESS_RECEIPTS'),'BASELINE_KIND')
-    ms=v['effective_required']['methods'];need(len(ms)==len({x['id'] for x in ms})==1232,'BASELINE_IDS')
-    need(dict(Counter(x['effective_actual'] for x in ms))==v['effective_required']['counts']=={'PASS':693,'SKIP':5,'UNAVAILABLE':534} and v['effective_required']['required']==1232,'BASELINE_COUNTS')
-    need(v['original_router']['counts']=={'PASS':688,'SKIP':5,'UNAVAILABLE':539} and v['original_router']['enforce_exit']==1,'ROUTER_COUNTS')
-    expected={'test_effectwitness_pge_dual.DualTests.'+n for n in ('test_four_paths','test_twenty_one_reanchored_attacks','test_unknown_usage_and_restart','test_scope_lock_budget_and_invalid_selection','test_unknown_mutation_stops_writes_but_allows_readback')}
-    need(len(v['admitted_dedicated'])==5 and {x['router_id'] for x in v['admitted_dedicated']}==expected and {x['id'] for x in ms if x['source_lane']=='RPF86_DEDICATED'}==expected,'BASELINE_FIVE')
-    need(all(x['required'] is True and x['effective_actual'] in ('PASS','SKIP','UNAVAILABLE') for x in ms),'BASELINE_ROWS')
-    need(sum(x['route']=='DEDICATED_RUNNER' and x['effective_actual']=='UNAVAILABLE' for x in ms)==412,'BASELINE_DEDICATED')
-    for k in ('release_eligible','release_executed','deployment_authorized'):need(v[k] is False,'BASELINE_AUTHORITY')
+def matches_counts(declared, actual):
+    return (type(declared) is dict and all(type(count) is int for count in declared.values())
+            and declared == dict(actual))
+
+
+def validate_baseline(value, context):
+    need(value['schema'] == 'rpf87-required-coverage-reconciliation-v1'
+         and (value['run_id'], value['attempt'], value['commit']) == (context.run, context.attempt, context.commit),
+         'BASELINE_IDENTITY')
+    kind = 'LOCAL_SYNTHETIC_CONTROL_ONLY' if context.synthetic else 'HOSTED_SAME_RUN_PROCESS_RECEIPTS'
+    need(value['evidence_kind'] == kind, 'BASELINE_KIND')
+    effective = value['effective_required']
+    rows = effective['methods']
+    need(type(rows) is list and len(rows) > 0 and len({row['id'] for row in rows}) == len(rows), 'BASELINE_IDS')
+    need(type(effective['required']) is int and effective['required'] == len(rows), 'BASELINE_COUNTS')
+
+    expected = {'test_effectwitness_pge_dual.DualTests.' + name for name in (
+        'test_four_paths', 'test_twenty_one_reanchored_attacks', 'test_unknown_usage_and_restart',
+        'test_scope_lock_budget_and_invalid_selection', 'test_unknown_mutation_stops_writes_but_allows_readback',
+    )}
+    admissions = value['admitted_dedicated']
+    need(len(admissions) == len(expected) and {row['router_id'] for row in admissions} == expected
+         and {row['id'] for row in rows if row['source_lane'] == 'RPF86_DEDICATED'} == expected, 'BASELINE_FIVE')
+    for row in rows:
+        original = row['original_actual']
+        portable = row['route'] == 'PORTABLE'
+        need(row['required'] is True and original in (('PASS', 'SKIP') if portable else ('UNAVAILABLE',)), 'BASELINE_ROWS')
+        if row['id'] in expected:
+            need(row['route'] == 'DEDICATED_RUNNER' and row['effective_actual'] == 'PASS', 'BASELINE_ADMISSION')
+        else:
+            need(row['source_lane'] == 'ORIGINAL_ROUTER' and row['effective_actual'] == original, 'BASELINE_TRANSITION')
+    original = value['original_router']
+    before = Counter(row['original_actual'] for row in rows)
+    after = Counter(row['effective_actual'] for row in rows)
+    dedicated = sum(row['route'] == 'DEDICATED_RUNNER' and row['original_actual'] == 'UNAVAILABLE' for row in rows)
+    checks = (
+        (original['enforce_exit'], int(before['UNAVAILABLE'] > 0)),
+        (original['unavailable'], before['UNAVAILABLE']),
+        (original['dedicated_unavailable'], dedicated),
+        (value['unavailable_remaining'], after['UNAVAILABLE']),
+        (value['dedicated_unavailable_remaining'], dedicated - len(admissions)),
+    )
+    need(matches_counts(original['counts'], before) and matches_counts(effective['counts'], after)
+         and all(type(field) is int and field == count for field, count in checks), 'BASELINE_COUNTS')
+    for key in ('release_eligible', 'release_executed', 'deployment_authorized'):
+        need(value[key] is False, 'BASELINE_AUTHORITY')
+    return int(after['UNAVAILABLE'] > 0)
+
+
 def legacy_revalidate(c,reader):
     if c.synthetic:
         # Local model deliberately does NOT claim original upstream execution.
-        v=reader.json(c.r87,c.root,'r87');validate_baseline(v,c)
+        v = reader.json(c.r87, c.root, 'r87')
+        reader.legacy_enforce_exit = validate_baseline(v, c)
         reader.legacy_stdout_sha256=sha(b'LOCAL_SYNTHETIC_UPSTREAM_MODEL_NOT_EXECUTED')
-        return v,dict(exit=1,stdout_sha256=reader.legacy_stdout_sha256)
+        return v, dict(exit=reader.legacy_enforce_exit, stdout_sha256=reader.legacy_stdout_sha256)
     m=load_pinned(R87);buf=io.StringIO()
     OriginalReader=m.Reader
     class BudgetedLegacyReader(OriginalReader):
@@ -212,14 +251,21 @@ def legacy_revalidate(c,reader):
     m.Reader=BudgetedLegacyReader
     args=['enforce','--ledger',str(c.ledger),'--handoff',str(c.handoff),'--pilot',str(c.pilot86),'--output',str(c.r87),'--run-id',c.run,'--attempt',c.attempt,'--commit',c.commit]
     with redirect_stdout(buf):rc=m.main(args)
-    raw=buf.getvalue().encode();need(len(raw)<=2*1024*1024 and type(rc) is int and rc==1,'LEGACY_ENFORCE_EXIT')
-    need(b'unavailable_required=534; admitted_dedicated=5; NO_RELEASE/NO_DEPLOY' in raw,'LEGACY_ENFORCE_REASON')
-    v=reader.json(c.r87,c.root,'r87');validate_baseline(v,c);reader.legacy_stdout_sha256=sha(raw);return v,dict(exit=rc,stdout_sha256=reader.legacy_stdout_sha256)
+    raw = buf.getvalue().encode()
+    need(len(raw) <= 2*1024*1024 and type(rc) is int and rc in (0, 1), 'LEGACY_ENFORCE_EXIT')
+    v = reader.json(c.r87, c.root, 'r87')
+    need(rc == validate_baseline(v, c), 'LEGACY_ENFORCE_EXIT')
+    reason = 'RELEASE_BLOCKED_BY_REQUIRED_COVERAGE' if rc else 'REQUIRED_COVERAGE_SATISFIED'
+    detail = f"{reason}; unavailable_required={v['unavailable_remaining']}; admitted_dedicated={len(v['admitted_dedicated'])}; NO_RELEASE/NO_DEPLOY\n"
+    need(raw == detail.encode(), 'LEGACY_ENFORCE_REASON')
+    reader.legacy_enforce_exit = rc
+    reader.legacy_stdout_sha256 = sha(raw)
+    return v, dict(exit=rc, stdout_sha256=reader.legacy_stdout_sha256)
 def checkpoint_value(c,reader,legacy,outcome):
-    need(outcome=='success' and type(legacy['exit']) is int and legacy['exit']==1,'STEP_OR_LEGACY_FAILURE')
+    need(outcome == 'success' and type(legacy['exit']) is int and legacy['exit'] in (0, 1), 'STEP_OR_LEGACY_FAILURE')
     return dict(schema=STAMP_SCHEMA,run_id=c.run,run_attempt=c.attempt,commit=c.commit,github_job=c.job,
         rpf87_result_sha256=reader.anchors['r87'],rpf87_source_blob=PINS[R87],rpf89_stamp_source_lf_sha256=sha(SELF.read_bytes().replace(b'\r\n',b'\n')),
-        legacy_enforce_exit=1,legacy_enforce_stdout_sha256=legacy['stdout_sha256'],legacy_verified=not c.synthetic,
+        legacy_enforce_exit=legacy['exit'],legacy_enforce_stdout_sha256=legacy['stdout_sha256'],legacy_verified=not c.synthetic,
         postcheck_monotonic_ns=time.monotonic_ns(),postcheck_pid=os.getpid(),scope=SCOPE,synthetic=c.synthetic,rpf87_step_outcome=outcome)
 def stamp(c,outcome):
     need(outcome=='success','STEP_OUTCOME');need(not os.path.lexists(c.stamp),'STAMP_OCCUPIED')
@@ -228,7 +274,9 @@ def check_stamp(s,c,reader,nr,vr):
     fields(s,STAMP_KEYS)
     need(s['schema']==STAMP_SCHEMA and s['run_id']==c.run and s['run_attempt']==c.attempt and s['commit']==c.commit and s['github_job']==c.job,'STAMP_IDENTITY')
     need(s['rpf87_result_sha256']==reader.anchors['r87'] and s['rpf87_source_blob']==PINS[R87] and s['rpf89_stamp_source_lf_sha256']==sha(SELF.read_bytes().replace(b'\r\n',b'\n')),'STAMP_SOURCE_HASH')
-    need(type(s['legacy_enforce_exit']) is int and s['legacy_enforce_exit']==1 and s['legacy_verified'] is (not c.synthetic) and s['rpf87_step_outcome']=='success' and re.fullmatch('[a-f0-9]{64}',s['legacy_enforce_stdout_sha256']),'STAMP_LEGACY')
+    need(type(s['legacy_enforce_exit']) is int and s['legacy_enforce_exit'] == reader.legacy_enforce_exit
+         and s['legacy_verified'] is (not c.synthetic) and s['rpf87_step_outcome']=='success'
+         and re.fullmatch('[a-f0-9]{64}',s['legacy_enforce_stdout_sha256']),'STAMP_LEGACY')
     need(s['legacy_enforce_stdout_sha256']==getattr(reader,'legacy_stdout_sha256',None),'STAMP_LEGACY_STDOUT_HASH')
     need(s['scope']==SCOPE and s['synthetic'] is c.synthetic,'STAMP_SCOPE')
     need(intpos(s['postcheck_pid']) and s['postcheck_pid'] not in (nr['pid'],vr['pid']) and intpos(s['postcheck_monotonic_ns']) and s['postcheck_monotonic_ns']<nr['start_ns'],'STAMP_CHRONOLOGY')
@@ -325,12 +373,15 @@ def derive(base,ids,proof,c,reason=None):
         new=dict(row)
         if row['id'] in accepted:new.update(effective_actual='PASS',source_lane='RPF88_R72_DEDICATED')
         ms.append(new)
-    counts=dict(Counter(x['effective_actual'] for x in ms));need(counts==({'PASS':711,'SKIP':5,'UNAVAILABLE':516} if accepted else {'PASS':693,'SKIP':5,'UNAVAILABLE':534}),'DERIVED_COUNTS')
+    counts = Counter(row['effective_actual'] for row in ms)
+    remaining_dedicated = sum(row['effective_actual'] == 'UNAVAILABLE' and row['route'] == 'DEDICATED_RUNNER'
+                              for row in ms)
     return dict(schema='rpf89-required-coverage-v2',run_id=c.run,run_attempt=c.attempt,commit=c.commit,github_job=c.job,
         evidence_kind='LOCAL_SYNTHETIC_CONTROL_ONLY' if c.synthetic else 'HOSTED_SAME_RUN_POSTCHECK_AND_PRIVATE_RECEIPTS',source_level='SYNTHETIC_OFFLINE_TEST',no_real_provider_claim=True,
         upstream_rpf87_counts=base['effective_required']['counts'],old_admitted=base['admitted_dedicated'],
         new_admitted=[dict(full_id=i,router_id=mapping[i],source_lane='RPF88_R72_DEDICATED',**proof) for i in ids] if accepted else [],not_admitted=reason,
-        effective_required=dict(required=1232,methods=ms,counts=counts),unavailable_remaining=counts['UNAVAILABLE'],dedicated_unavailable_remaining=412-len(accepted),
+        effective_required=dict(required=len(ms),methods=ms,counts=dict(counts)),
+        unavailable_remaining=counts['UNAVAILABLE'],dedicated_unavailable_remaining=remaining_dedicated,
         release_eligible=False,release_executed=False,deployment_authorized=False)
 # RPF-78 replayed a private forecast trace. Limit the exclusion to the
 # reviewed method IDs; any other check in that class remains in scope.

@@ -25,9 +25,8 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 SELF = Path(__file__).resolve()
-MATRIX = ROOT / 'ci/runtime-contract-test-matrix.json'
+MATRIX = ROOT / 'ci/runtime-contract-test-inventory.json'
 OWNER = ROOT / '.local/rpf-84-ci-isolation'
-BASELINE = ROOT / 'spikes/rpf-82/rev-2/classification-ledger.json'
 ROUTES = {'PORTABLE', 'WINDOWS_NATIVE', 'DEDICATED_RUNNER',
           'LEGACY_SDK_PRECONDITION', 'FROZEN_PRIVATE_ARTIFACT', 'LEGACY_OWNER_ROOT'}
 LIMIT = 2 * 1024 * 1024
@@ -96,13 +95,13 @@ def tracked_modules():
 
 def validate_matrix(value, files):
     require(type(value) is dict and set(value) == {'schema', 'required_coverage', 'modules', 'helper_registry'}, 'MATRIX_SCHEMA')
-    require(value['schema'] == 'rpf82-test-matrix-v2' and value['required_coverage'] == 'ALL_DISCOVERED', 'COVERAGE_POLICY')
-    require(type(value['modules']) is list, 'MODULES_TYPE')
+    require(value['schema'] == 'runtime-contract-test-inventory/v1' and value['required_coverage'] == 'ALL_DISCOVERED', 'COVERAGE_POLICY')
+    require(type(value['modules']) is list and bool(value['modules']), 'MODULES_TYPE')
     paths = [m.get('path') for m in value['modules'] if type(m) is dict]
     require(len(paths) == len(value['modules']) and len(set(paths)) == len(paths), 'DUPLICATE_MODULE')
     require(set(paths) == set(files), 'MODULE_INVENTORY_MISMATCH')
     for m in value['modules']:
-        require(set(m) == {'path', 'source_sha256', 'default', 'rules'}, 'MODULE_SCHEMA')
+        require(set(m) == {'path', 'source_sha256', 'default', 'rules', 'required_ids'}, 'MODULE_SCHEMA')
         require(re.fullmatch(r'runtime/tests/test_[a-zA-Z0-9_]+\.py', m['path']) is not None, 'MODULE_PATH')
         require(source_sha(ROOT / m['path']) == m['source_sha256'], 'SOURCE_DRIFT')
         require(m['default'] == 'PORTABLE' and type(m['rules']) is list, 'DEFAULT_ROUTE')
@@ -116,6 +115,9 @@ def validate_matrix(value, files):
             require(type(e['line']) is int and 1 <= e['line'] <= len(lines)
                     and type(e['marker']) is str and len(e['marker']) > 3
                     and e['marker'] in lines[e['line'] - 1], 'PREREQUISITE_EVIDENCE')
+        ids = m['required_ids']
+        require(type(ids) is list and all(type(tid) is str for tid in ids), 'REQUIRED_ID_LIST')
+        classify(m, ids)
     validate_helper_registry(value)
     return value
 
@@ -549,15 +551,6 @@ def child(module, mode, folder):
     return code
 
 
-def required_inventory(files):
-    baseline=strict(BASELINE.read_bytes())
-    modules={m['path']:[r['id'] for r in m['rows']] for m in baseline['modules']}
-    require(len(modules)==len(baseline['modules'])==57 and set(modules)==set(files),'REQUIRED_MODULE_DRIFT')
-    ids=[tid for values in modules.values() for tid in values]
-    require(len(ids)==len(set(ids))==1232,'REQUIRED_ID_DRIFT')
-    return modules
-
-
 def token_transform(raw):
     token=b'model_settings={"max_tokens": 256,'
     require(raw.count(token)==1,'R66_TOKEN_COUNT')
@@ -622,20 +615,24 @@ def partial_progress(rows, events):
 def run(matrix, output, only=None, execute=True):
     files=tracked_modules()
     matrix=validate_matrix(matrix,files)
-    required=required_inventory(files)
+    modules = matrix['modules']
+    expected = [tid for module in modules for tid in module['required_ids']]
+    inventory_sha = source_sha(MATRIX)
+    runner_sha = source_sha(SELF)
     root=owned(output);root.mkdir(parents=True,exist_ok=False)
-    ledger=dict(schema='rpf84-runtime-ledger-v1',modules=[],coverage_policy='ALL_DISCOVERED_REQUIRED',
-                overall='FAIL',portable='NOT_RUN',required_modules=57,required_methods=1232,
-                baseline_sha256=source_sha(BASELINE),lane_limit_seconds=LANE_TIMEOUT)
+    ledger = dict(schema='rpf84-runtime-ledger-v2', modules=[], coverage_policy='ALL_DISCOVERED_REQUIRED',
+                  overall='FAIL', portable='NOT_RUN', required_modules=len(modules),
+                  required_methods=len(expected), inventory_sha256=inventory_sha, lane_limit_seconds=LANE_TIMEOUT)
     failure,uncovered=False,False
     dynamic=[];deadline=time.monotonic()+LANE_TIMEOUT
-    for m in matrix['modules']:
+    for m in modules:
         stem=Path(m['path']).stem
-        rows=classify(m,required[m['path']])
+        ids = m['required_ids']
+        rows = classify(m, ids)
         for row in rows:
             if row['route']!='PORTABLE':row['actual']='UNAVAILABLE';uncovered=True
         record=dict(path=m['path'],source_sha256=m['source_sha256'],rows=rows,invocations=[],
-                    inventory_verified=False,runner_sha256=source_sha(SELF),matrix_sha256=source_sha(MATRIX))
+                    inventory_verified=False,runner_sha256=runner_sha,matrix_sha256=inventory_sha)
         ledger['modules'].append(record)
         invdir=root/(stem+'-inventory')
         selected=[]
@@ -645,7 +642,7 @@ def run(matrix, output, only=None, execute=True):
             require(not receipt['timeout'] and not receipt['truncated'] and receipt['exit']==0,'INVENTORY_PROCESS')
             report=strict((invdir/'result.json').read_bytes())
             require(set(report)=={'ids'},'INVENTORY_SCHEMA')
-            require(report['ids']==required[m['path']],'REQUIRED_ID_DRIFT')
+            require(report['ids'] == ids, 'REQUIRED_ID_DRIFT')
             dynamic.extend(report['ids']);record['inventory_verified']=True
             selected=[r['id'] for r in rows if r['route']=='PORTABLE' and execute and (only is None or m['path'] in only)]
             if selected:
@@ -673,7 +670,6 @@ def run(matrix, output, only=None, execute=True):
             failure=True
         (root/'ledger.json').write_text(json.dumps(ledger,indent=2)+'\n',encoding='utf8')
     rows=[r for m in ledger['modules'] for r in m['rows']]
-    expected=[tid for values in required.values() for tid in values]
     verified=len(dynamic)==len(set(dynamic))==len(expected) and set(dynamic)==set(expected)
     ledger['coverage_verified']=verified
     ledger['discovered']=len(dynamic);ledger['unique_dispositions']=len({r['id'] for r in rows})

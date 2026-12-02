@@ -14,11 +14,10 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).absolute().parents[1]
+INVENTORY = 'ci/runtime-contract-test-inventory.json'
 PINS = {
-    'ci/run-runtime-contract-tests.py': 'ccf8d56b32aedb9ea7e5b5f3a4d4f07ae8b9ce51',
-    'ci/runtime-contract-test-matrix.json': 'ed827c3dc354c18c9d4b7bc63384805e50e97785',
-    'ci/verify-runtime-coverage-handoff.py': '80e0220af74711cde4f91cfbd3c6102fe52b13c2',
-    'spikes/rpf-82/rev-2/classification-ledger.json': '51fefc01b4c4d3b465f7b7584b8384e1b9994c78',
+    'ci/run-runtime-contract-tests.py': '0583403978aef026d6bf6821e91272b72c8e2905',
+    'ci/verify-runtime-coverage-handoff.py': '2d564874842ab2d6119ff705a724b94b9e80b063',
 }
 ROUTES = {'PORTABLE', 'WINDOWS_NATIVE', 'DEDICATED_RUNNER',
           'LEGACY_SDK_PRECONDITION', 'FROZEN_PRIVATE_ARTIFACT', 'LEGACY_OWNER_ROOT'}
@@ -115,29 +114,40 @@ def blob(raw):
 
 
 def context():
-    """Read four public pinned files; derive inventory without importing Router."""
-    actual = git(*['HEAD:' + f for f in PINS])
-    need(actual == list(PINS.values()), 'SOURCE_GIT_DRIFT')
+    """Validate this checkout's inventory without importing Router."""
+    paths = [*PINS, INVENTORY]
+    actual = git(*['HEAD:' + f for f in paths])
+    need(len(actual) == len(paths) and actual[:-1] == list(PINS.values()), 'SOURCE_GIT_DRIFT')
+    blobs = dict(zip(paths, actual))
     sources = {}
-    for f, pin in PINS.items():
+    for f, pin in blobs.items():
         raw = bounded_read(ROOT / f, INPUT_LIMIT)
         lf = raw.replace(b'\r\n', b'\n')
         need(pin in {blob(raw), blob(lf)}, 'SOURCE_WORKTREE_DRIFT')
         sources[f] = lf
-    matrix = strict(sources['ci/runtime-contract-test-matrix.json'])
-    baseline = strict(sources['spikes/rpf-82/rev-2/classification-ledger.json'])
-    inventory = {m['path']: [r['id'] for r in m['rows']] for m in baseline['modules']}
+    matrix = strict(sources[INVENTORY])
+    need(matrix['schema'] == 'runtime-contract-test-inventory/v1'
+         and matrix['required_coverage'] == 'ALL_DISCOVERED'
+         and type(matrix['modules']) is list and bool(matrix['modules']), 'SOURCE_INVENTORY')
     expected = {}
     for m in matrix['modules']:
+        path = m['path']
+        need(re.fullmatch(r'runtime/tests/test_[a-zA-Z0-9_]+\.py', path) is not None
+             and path not in expected and m['default'] == 'PORTABLE'
+             and type(m['required_ids']) is list and bool(m['required_ids']), 'SOURCE_MODULE')
+        prefix = Path(path).stem + '.'
         rows = []
-        for tid in inventory[m['path']]:
-            local = tid[len(Path(m['path']).stem) + 1:]
+        for tid in m['required_ids']:
+            need(type(tid) is str and tid.startswith(prefix), 'SOURCE_METHOD_ID')
+            local = tid[len(prefix):]
+            need(re.fullmatch(r'[A-Za-z0-9_]+\.test_[A-Za-z0-9_]+', local) is not None, 'SOURCE_METHOD_ID')
             matches = [r for r in m['rules'] if local == r['selector'] or local.startswith(r['selector'] + '.')]
             need(len(matches) <= 1, 'SOURCE_ROUTING')
-            rows.append((tid, matches[0]['route'] if matches else 'PORTABLE'))
-        expected[m['path']] = (m['source_sha256'], rows)
-    need(len(expected) == 57 and sum(len(x[1]) for x in expected.values()) == 1232,
-         'SOURCE_INVENTORY')
+            route = matches[0]['route'] if matches else 'PORTABLE'
+            need(route in ROUTES, 'SOURCE_ROUTING')
+            rows.append((tid, route))
+        need(len({tid for tid, _ in rows}) == len(rows), 'SOURCE_INVENTORY')
+        expected[path] = (m['source_sha256'], rows)
     # Only constant Invalid/require codes in pinned Router are eligible for exact attribution.
     codes = set()
     for n in ast.walk(ast.parse(sources['ci/run-runtime-contract-tests.py'])):
@@ -147,7 +157,7 @@ def context():
                 v = n.args[i].value
                 if isinstance(v, str) and re.fullmatch('[A-Z][A-Z0-9_]{0,79}', v):
                     codes.add(v)
-    return dict(expected=expected, hashes={f: sha(b) for f, b in sources.items()}, codes=codes)
+    return dict(expected=expected, hashes={f: sha(b) for f, b in sources.items()}, codes=codes, blobs=blobs)
 
 
 def integer(v, low=0, high=2**63-1):
@@ -189,16 +199,18 @@ def error_code(value, ctx):
 
 
 def project(v, ctx):
+    module_count = len(ctx['expected'])
+    method_count = sum(len(expected) for _, expected in ctx['expected'].values())
     top = {'schema', 'modules', 'coverage_policy', 'overall', 'portable', 'required_modules',
-           'required_methods', 'baseline_sha256', 'lane_limit_seconds', 'coverage_verified',
+           'required_methods', 'inventory_sha256', 'lane_limit_seconds', 'coverage_verified',
            'discovered', 'unique_dispositions', 'counts', 'routes', 'lane_finished_monotonic'}
     need(type(v) is dict and set(v) == top, 'LEDGER_SCHEMA')
-    need(v['schema'] == 'rpf84-runtime-ledger-v1' and v['coverage_policy'] == 'ALL_DISCOVERED_REQUIRED'
-         and type(v['required_modules']) is int and v['required_modules'] == 57
-         and type(v['required_methods']) is int and v['required_methods'] == 1232
-         and v['baseline_sha256'] == ctx['hashes']['spikes/rpf-82/rev-2/classification-ledger.json']
+    need(v['schema'] == 'rpf84-runtime-ledger-v2' and v['coverage_policy'] == 'ALL_DISCOVERED_REQUIRED'
+         and type(v['required_modules']) is int and v['required_modules'] == module_count
+         and type(v['required_methods']) is int and v['required_methods'] == method_count
+         and v['inventory_sha256'] == ctx['hashes'][INVENTORY]
          and type(v['lane_limit_seconds']) is int and v['lane_limit_seconds'] == 1500, 'LEDGER_IDENTITY')
-    need(type(v['modules']) is list and len(v['modules']) == 57, 'MODULE_COUNT')
+    need(type(v['modules']) is list and len(v['modules']) == module_count, 'MODULE_COUNT')
     rows, errors, failures, badmodules, unresolved = [], [], [], [], set()
     discovered = 0
     any_error = False
@@ -207,7 +219,7 @@ def project(v, ctx):
         need(type(m) is dict and required <= set(m) <= required | {'error', 'progress_error', 'tests_run', 'fixture_skips'}, 'MODULE_SCHEMA')
         need(m['path'] == path and m['source_sha256'] == source
              and m['runner_sha256'] == ctx['hashes']['ci/run-runtime-contract-tests.py']
-             and m['matrix_sha256'] == ctx['hashes']['ci/runtime-contract-test-matrix.json'], 'MODULE_SOURCE')
+             and m['matrix_sha256'] == ctx['hashes'][INVENTORY], 'MODULE_SOURCE')
         need(type(m['inventory_verified']) is bool and type(m['rows']) is list
              and len(m['rows']) == len(expected), 'MODULE_ROWS')
         if m['inventory_verified']:
@@ -261,22 +273,22 @@ def project(v, ctx):
             badmodules.append(dict(module=path, error_codes=codes, invocations=receipts,
                                    exact_cause_confirmed=confirmed,
                                    cause_scope='ROUTER_PROTOCOL_ONLY' if confirmed else 'UNRESOLVED'))
-    need(len(rows) == len({r['id'] for r in rows}) == 1232, 'ID_INVENTORY')
+    need(len(rows) == len({r['id'] for r in rows}) == method_count, 'ID_INVENTORY')
     counts = dict(Counter(r['actual'] for r in rows))
     routes = {k: dict(Counter(r['actual'] for r in rows if r['route'] == k)) for k in sorted(ROUTES)}
     def counts_valid(obj, expected):
         return type(obj) is dict and set(obj) == set(expected) and all(type(x) is int and x > 0 for x in obj.values()) and obj == expected
     need(counts_valid(v['counts'], counts) and type(v['routes']) is dict and set(v['routes']) == ROUTES
          and all(counts_valid(v['routes'][k], routes[k]) for k in ROUTES), 'AGGREGATES')
-    verified = discovered == 1232
+    verified = discovered == method_count
     need(type(v['coverage_verified']) is bool and v['coverage_verified'] == verified
          and type(v['discovered']) is int and v['discovered'] == discovered
-         and type(v['unique_dispositions']) is int and v['unique_dispositions'] == 1232
+         and type(v['unique_dispositions']) is int and v['unique_dispositions'] == method_count
          and number(v['lane_finished_monotonic'], 0.000000001, 1e15), 'COVERAGE_SETTLEMENT')
     failed = any_error or bool(errors or failures) or not verified
     complete = all(r['actual'] in {'PASS', 'SKIP'} for r in rows if r['route'] == 'PORTABLE')
     portable = 'FAIL' if failed else 'PASS' if complete else 'NOT_RUN'
-    overall = 'FAIL' if failed else 'REQUIRED_COVERAGE_UNAVAILABLE'
+    overall = 'FAIL' if failed else 'REQUIRED_COVERAGE_UNAVAILABLE' if counts.get('UNAVAILABLE') else portable
     need(v['portable'] == portable and v['overall'] == overall, 'FALSE_GREEN')
     if errors:
         unresolved.add('METHOD_EXCEPTION_DETAIL_NOT_IN_LEDGER')
@@ -373,7 +385,7 @@ def capture(args, env=None):
     code = 0
     try:
         ctx = context()
-        out['source_blobs'] = dict(PINS)
+        out['source_blobs'] = ctx['blobs']
         raw = bounded_read(ledger, INPUT_LIMIT)
         out['ledger_sha256'] = sha(raw)
         ledger_data = strict(raw)
