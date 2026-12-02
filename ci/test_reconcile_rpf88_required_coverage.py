@@ -179,14 +179,22 @@ class CheckpointAdmission(unittest.TestCase):
         return r.Context('local','1',self.commit,True,folder)
     def fixture(self):
         c=self.context();c.root.mkdir();write(c.r87,local_baseline(c));r.stamp(c,'success')
+        latest = time.monotonic_ns()
+
+        def tick():
+            # Several synthetic records can share one OS tick on Windows.
+            nonlocal latest
+            latest = max(time.monotonic_ns(), latest + 1)
+            return latest
+
         # Two real short-lived Python controls emit ONLY protocol metadata.
         # They do not import/run BudgetTests. All candidate evidence is local.
-        nrstart=time.monotonic_ns();z=subprocess.run([sys.executable,'-B','-c',"import os,json;print(json.dumps({'pid':os.getpid(),'kind':'LOCAL_SYNTHETIC_CONTROL_ONLY'}))"],capture_output=True,timeout=10);self.assertEqual(z.returncode,0);pid=json.loads(z.stdout)['pid']
+        nrstart=tick();z=subprocess.run([sys.executable,'-B','-c',"import os,json;print(json.dumps({'pid':os.getpid(),'kind':'LOCAL_SYNTHETIC_CONTROL_ONLY'}))"],capture_output=True,timeout=10);self.assertEqual(z.returncode,0);pid=json.loads(z.stdout)['pid']
         root=c.r88;work=root/'native/work';work.mkdir(parents=True);(root/'native/pycache').mkdir()
-        started=time.monotonic_ns();frames=[];previous=None
+        started=tick();frames=[];previous=None
         def event(kind,data):
             nonlocal previous
-            f=dict(seq=len(frames),previous=previous,pid=pid,time_ns=time.monotonic_ns(),source=self.source['harness_lf_sha256'],kind=kind,data=data);b=r.canonical(f)+b'\n';frames.append(b);previous=r.sha(b)
+            f=dict(seq=len(frames),previous=previous,pid=pid,time_ns=tick(),source=self.source['harness_lf_sha256'],kind=kind,data=data);b=r.canonical(f)+b'\n';frames.append(b);previous=r.sha(b)
         event('INIT',dict(ids=self.p.IDS))
         for d in ('REPO','RUNTIME','TESTS','PACKAGE','EFFECTWITNESS'):event('LISTING',dict(event='os.listdir',directory_id=d,phase='MODULE_IMPORT',caller_kind='CPYTHON_FILEFINDER',decision='ALLOW'))
         calls=[]
@@ -194,25 +202,25 @@ class CheckpointAdmission(unittest.TestCase):
             event('STARTED',dict(id=i))
             if idx in (15,16):
                 run='rpf72-'+format(idx,'016x');p=work/'rpf72'/run/'runs'/('run-'+str(idx))/'business/orders.sqlite3';p.parent.mkdir(parents=True)
-                begin=time.monotonic_ns()
+                begin=tick()
                 with closing(sqlite3.connect(p)) as db:
                     db.execute('CREATE TABLE refunds(amount_minor,status)');db.execute("INSERT INTO refunds VALUES(2500,'COMMITTED')")
                     db.execute('CREATE TABLE orders(refunded_minor,status)');db.execute("INSERT INTO orders VALUES(2500,'REFUNDED')")
                     db.execute('CREATE TABLE synthetic_provenance(method_index)');db.execute('INSERT INTO synthetic_provenance VALUES(?)',(idx,));db.commit()
-                end=time.monotonic_ns()
+                end=tick()
                 for b in (False,True):calls.append(dict(method=i,target=p.relative_to(work).as_posix(),readonly=b,original_forwarded=True,start_ns=begin,end_ns=end))
-                first=dict(seq=0,previous=None,event=dict(kind='OWNER',session_id=run,clock=time.monotonic_ns(),context_sha256='a'*64));first['sha256']=r.sha(r.canonical(first));raw_write(work/'rpf72'/run/'wal.jsonl',r.canonical(first)+b'\n')
+                first=dict(seq=0,previous=None,event=dict(kind='OWNER',session_id=run,clock=tick(),context_sha256='a'*64));first['sha256']=r.sha(r.canonical(first));raw_write(work/'rpf72'/run/'wal.jsonl',r.canonical(first)+b'\n')
             event('STOP',dict(id=i,actual='PASS'))
         event('TERMINAL',dict(status='PASS'));journal=b''.join(frames);raw_write(root/'native/journal.jsonl',journal)
-        rows=self.p.manifest(work);end=time.monotonic_ns();guard=dict(denied={},denial_events=[],observed={'read':1,'write':1,'metadata':1},metadata_intercepts=['os.stat','os.lstat','Path.resolve'],native_boundary='SQLITE_CONNECT_TARGET_ADMISSION',arbitrary_native_syscalls='UNAVAILABLE_NOT_KERNEL_SANDBOX')
+        rows=self.p.manifest(work);end=tick();guard=dict(denied={},denial_events=[],observed={'read':1,'write':1,'metadata':1},metadata_intercepts=['os.stat','os.lstat','Path.resolve'],native_boundary='SQLITE_CONNECT_TARGET_ADMISSION',arbitrary_native_syscalls='UNAVAILABLE_NOT_KERNEL_SANDBOX')
         n=dict(schema='rpf88-native-v1',status='PASS',ids=self.p.IDS,states=dict.fromkeys(self.p.IDS,'PASS'),tests_run=18,source=self.source,pid=pid,start_ns=started,end_ns=end,guard=guard,sqlite_calls=calls,sqlite_module_alias=True,sqlite_wrapper_restored=True,owner_descriptor_restored=True,original_source_unchanged=True,original_test_assertions_unchanged=True,test_only_owner_scope_substitution=True,physical_workspace_fresh=True,source_level='SYNTHETIC_OFFLINE_TEST',logical_owner='rpf-72',workspace_contract_bytes_historically_identical=False,physical_owner=work.relative_to(r.ROOT).as_posix(),manifest=rows,cache_empty=True,error=None,resources=self.p.RESOURCES)
         write(root/'native/child-result.json',n);raw_write(root/'native/output.log',z.stdout)
-        nr=dict(mode='native',pid=pid,exit=0,timeout=False,truncated=False,child_exited=True,drain_joined=True,start_ns=nrstart,end_ns=time.monotonic_ns(),stdout_sha256=r.sha(z.stdout),report_sha256=r.sha((root/'native/child-result.json').read_bytes()));write(root/'native/launch-receipt.json',nr)
-        vrstart=time.monotonic_ns();z2=subprocess.run([sys.executable,'-B','-c',"import os,json;print(json.dumps({'pid':os.getpid(),'kind':'LOCAL_SYNTHETIC_CONTROL_ONLY'}))"],capture_output=True,timeout=10);self.assertEqual(z2.returncode,0);vpid=json.loads(z2.stdout)['pid']
-        vstart=time.monotonic_ns();checked=self.p.validate_native(n,nr,self.source,work,journal)
-        v=checked|dict(schema='rpf88-independent-v1',pid=vpid,native_pid=pid,start_ns=vstart,end_ns=time.monotonic_ns(),source=self.source,native_report_sha256=nr['report_sha256'],resources=self.p.RESOURCES,original_tests_rerun=False)
+        nr=dict(mode='native',pid=pid,exit=0,timeout=False,truncated=False,child_exited=True,drain_joined=True,start_ns=nrstart,end_ns=tick(),stdout_sha256=r.sha(z.stdout),report_sha256=r.sha((root/'native/child-result.json').read_bytes()));write(root/'native/launch-receipt.json',nr)
+        vrstart=tick();z2=subprocess.run([sys.executable,'-B','-c',"import os,json;print(json.dumps({'pid':os.getpid(),'kind':'LOCAL_SYNTHETIC_CONTROL_ONLY'}))"],capture_output=True,timeout=10);self.assertEqual(z2.returncode,0);vpid=json.loads(z2.stdout)['pid']
+        vstart=tick();checked=self.p.validate_native(n,nr,self.source,work,journal)
+        v=checked|dict(schema='rpf88-independent-v1',pid=vpid,native_pid=pid,start_ns=vstart,end_ns=tick(),source=self.source,native_report_sha256=nr['report_sha256'],resources=self.p.RESOURCES,original_tests_rerun=False)
         write(root/'verify/verification.json',v);raw_write(root/'verify/output.log',z2.stdout)
-        vr=dict(mode='verify',pid=vpid,exit=0,timeout=False,truncated=False,child_exited=True,drain_joined=True,start_ns=vrstart,end_ns=time.monotonic_ns(),stdout_sha256=r.sha(z2.stdout),report_sha256=r.sha((root/'verify/verification.json').read_bytes()));write(root/'verify/launch-receipt.json',vr)
+        vr=dict(mode='verify',pid=vpid,exit=0,timeout=False,truncated=False,child_exited=True,drain_joined=True,start_ns=vrstart,end_ns=tick(),stdout_sha256=r.sha(z2.stdout),report_sha256=r.sha((root/'verify/verification.json').read_bytes()));write(root/'verify/launch-receipt.json',vr)
         result=dict(schema='rpf88-result-v1',status='PASS',error=None,source=self.source,native_receipt=nr,verify_receipt=vr,states=n['states'],source_unchanged=True,guard_denied_count=0,native_report_sha256=nr['report_sha256'],verification_sha256=vr['report_sha256'],resources=self.p.RESOURCES)
         write(root/'result.json',result);write(root/'public-result.json',self.p.public_projection(result));write(c.root/'fixture-marker.json',dict(kind='LOCAL_SYNTHETIC_CONTROL_ONLY',original_methods_executed=False))
         return self.context(c.root),n,nr,v,vr

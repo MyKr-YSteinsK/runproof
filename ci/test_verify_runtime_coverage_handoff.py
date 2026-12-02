@@ -66,9 +66,9 @@ def fixture(root, sources=None, skipped=None):
             events=[];fixture_ids=[]
             skip_classes={tid.rsplit('.',1)[0] for tid in selected if tid in skipped}
             for cls in sorted(skip_classes):
-                ids=[x for x in selected if x.startswith(cls+'.')]
-                assert set(ids) <= skipped
-                fixture_ids.extend(ids);events.append(dict(id='setUpClass ('+cls+')',actual='SKIP'))
+                class_ids = [x for x in selected if x.startswith(cls+'.')]
+                assert set(class_ids) <= skipped
+                fixture_ids.extend(class_ids);events.append(dict(id='setUpClass ('+cls+')',actual='SKIP'))
             for tid in selected:
                 if tid not in fixture_ids:
                     events += [dict(id=tid,actual='STARTED'),dict(id=tid,actual='PASS')]
@@ -112,7 +112,11 @@ class CurrentInventoryTests(unittest.TestCase):
                 sources = (router, inventory, v.digest(json.dumps(inventory).encode()))
                 owner = Path(tmp).resolve()
                 case = owner/'case'
-                with patch.object(v, 'sources', return_value=sources), patch.object(v, 'OWNER', owner), +                     patch.dict(os.environ, {'GITHUB_ACTIONS': 'false'}):
+                with (
+                    patch.object(v, 'sources', return_value=sources),
+                    patch.object(v, 'OWNER', owner),
+                    patch.dict(os.environ, {'GITHUB_ACTIONS': 'false'}),
+                ):
                     fixture(case, sources, skipped={optional} & set(ids))
                     args = (case/'ledger.json', 'local', '1', commit)
                     report = v.assess(args[0], expected_exit, *args[1:], synthetic=True)
@@ -154,7 +158,9 @@ class CoverageHandoffTests(unittest.TestCase):
 
     def test_synthetic_positive_continues_but_barrier_rejects(self):
         root=self.fresh();status=self.assess(root)
-        self.assertEqual(status['counts'],{'PASS':688,'SKIP':5,'UNAVAILABLE':539})
+        ledger = v.strict((root/'ledger.json').read_bytes())
+        self.assertEqual(status['counts'], ledger['counts'])
+        self.assertEqual(status['source_validation']['required_methods'], ledger['required_methods'])
         self.assertEqual(status['diagnostic_continuation'],'CONTINUE_DIAGNOSTIC_ONLY')
         self.assertEqual(status['evidence_kind'],'SYNTHETIC_OFFLINE_TEST')
         self.assertFalse(status['release_eligible']);self.assertFalse(status['release_executed']);self.assertFalse(status['deployment_authorized'])
@@ -185,7 +191,7 @@ class CoverageHandoffTests(unittest.TestCase):
         mutations={
             'missing-module':lambda x:x['modules'].pop(),
             'duplicate-module':lambda x:x['modules'].__setitem__(1,copy.deepcopy(x['modules'][0])),
-            'reduced-required':lambda x:x.update(required_methods=693),
+            'reduced-required':lambda x:x.update(required_methods=x['required_methods']-1),
             'fake-coverage':lambda x:x.update(coverage_verified=False),
             'overall-pass':lambda x:x.update(overall='PASS'),
             'portable-failure':lambda x:x.update(portable='FAIL'),

@@ -127,7 +127,7 @@ class DiagnosticControls(unittest.TestCase):
 
     def test_failure_exact_ids_separate_from_fail_and_unknown(self):
         out = d.project(self.bad, self.ctx)
-        self.assertEqual(out['counts'], {'PASS': 676, 'ERROR': 12, 'SKIP': 5, 'UNAVAILABLE': 539})
+        self.assertEqual(out['counts'], self.bad['counts'])
         self.assertEqual(len(out['error_methods']), 12)
         self.assertEqual(out['failed_methods'], [])
         self.assertTrue(all(not m['exact_cause_confirmed'] for m in out['failure_modules']))
@@ -141,7 +141,7 @@ class DiagnosticControls(unittest.TestCase):
 
     def test_healthy_preserves_required_unavailable(self):
         out = d.project(self.good, self.ctx)
-        self.assertEqual(out['counts'], {'PASS': 688, 'SKIP': 5, 'UNAVAILABLE': 539})
+        self.assertEqual(out['counts'], self.good['counts'])
         self.assertEqual(out['validation_status'], 'VALIDATED_NO_PORTABLE_ERROR')
 
     def test_timeout_truncation_partial_and_module_protocol(self):
@@ -319,12 +319,12 @@ class DiagnosticControls(unittest.TestCase):
         self.assertLess(len(child.stdout)+len(child.stderr), 2*1024*1024)
         self.assertLessEqual((p/'observation.json').stat().st_size, d.OUTPUT_LIMIT)
         # Independent verifier: stdlib only, no diagnostic import, no Router import.
-        check = '''import json,hashlib,pathlib,sys
+        check = '''import collections,json,hashlib,pathlib,sys
 p=pathlib.Path(sys.argv[1]);v=json.loads((p/'ledger.json').read_bytes());o=json.loads((p/'observation.json').read_bytes())
 assert o['ledger_sha256']==hashlib.sha256((p/'ledger.json').read_bytes()).hexdigest()
 ids=sorted(r['id'] for m in v['modules'] for r in m['rows'] if r['actual']=='ERROR')
 assert ids==sorted(r['id'] for r in o['error_methods']) and len(ids)==12
-assert o['counts']=={'PASS':676,'ERROR':12,'SKIP':5,'UNAVAILABLE':539}
+assert o['counts']==dict(collections.Counter(r['actual'] for m in v['modules'] for r in m['rows']))
 assert o['evidence_kind']=='LOCAL_SYNTHETIC_CONTROL_ONLY' and not o['release_eligible']
 assert o['validation_status']=='VALIDATED_FAILURE'
 assert not any(x in (p/'observation.json').read_text() for x in ['TOKEN','child_pid','stdout_sha256'])
