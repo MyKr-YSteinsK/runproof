@@ -331,7 +331,7 @@ Runtime Router 读取当前提交的 `ci/runtime-contract-test-inventory.json`�
 
 按 D-031 核准退出当前发行范围的检查记录在 [发行范围清单](../../ci/runtime-product-coverage-scope.json)，每组列出完整方法 ID、运行要求和理由。Canonical 将该文件与本次 checkout 核对，摘要记录在 RPF-89 结果的 `source_identity.product_scope_lf_sha256`。同类的新方法仍按其实际运行要求计入。
 
-在 GitHub Actions 的发版摘要中查看缺少结果的分组、数量和排查入口。专用执行和 Windows 结果按各自的环境与回执要求核对。判断是否补齐时，以同一次运行、同一尝试和同一源码提交为准。
+在 GitHub Actions 的发版摘要中查看缺少结果的分组、数量和排查入口。点击表格下方的分组可展开完整检查 ID。专用执行和 Windows 结果按各自的环境与回执要求核对。判断是否补齐时，以同一次运行、同一尝试和同一源码提交为准。
 
 ### 归档覆盖对账
 

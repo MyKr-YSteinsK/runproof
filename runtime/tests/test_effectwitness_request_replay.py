@@ -1,4 +1,4 @@
-"""Validate current request replay and owner separation with synthetic ledgers."""
+"""Validate request replay, ledger failures and owner separation with synthetic ledgers."""
 from hashlib import sha256
 import os
 from pathlib import Path
@@ -39,6 +39,85 @@ class RequestReplayTests(unittest.TestCase):
                          [contract["effect"]["operation_id"]])
         self.assertEqual(snapshot["order"]["refunded_minor"], contract["effect"]["amount_minor"])
         self.assertEqual(snapshot["order"]["revision"], 1)
+
+    def assert_ledger_rejection(self, event_kind, operation, expected_receipts):
+        rejected = []
+        durable = []
+
+        def authorize(action, subject, *_):
+            if (action, subject) == operation:
+                rejected.append(subject)
+                return sqlite3.SQLITE_DENY
+            return sqlite3.SQLITE_OK
+
+        with AgentProduct(self.owner).open() as writer:
+            save, connect = writer.save, writer.connect
+
+            def failing_connection(*, write=False):
+                self.assertTrue(write)
+                connection = connect(write=True)
+                connection.set_authorizer(authorize)
+                return connection
+
+            def save_with_rejection(record, witness=None):
+                if record["events"][-1]["kind"] != event_kind or rejected:
+                    return save(record, witness)
+                try:
+                    with patch.object(writer, "connect", side_effect=failing_connection):
+                        save(record, witness)
+                except sqlite3.DatabaseError as error:
+                    self.assertEqual(error.sqlite_errorcode, sqlite3.SQLITE_AUTH)
+                    with AgentProduct(self.owner).open(readonly=True) as reader:
+                        durable.append(reader.lookup("request", self.request["request_id"]))
+                    raise
+                self.fail("The targeted SQLite operation succeeded")
+
+            with patch.object(writer, "save", side_effect=save_with_rejection):
+                record = writer.create(self.request)
+            with (patch.object(writer, "save", side_effect=AssertionError("repeated request saved the ledger")),
+                  patch.object(writer, "run_agent", side_effect=AssertionError("repeated request ran the Agent"))):
+                self.assertEqual(writer.create(self.request), record)
+
+        self.assertEqual(rejected, [operation[1]])
+        [(saved, witness)] = durable
+        self.assertEqual((saved["status"], record["status"]), ("RUNNING", "RECONCILE_REQUIRED"))
+        self.assertIsNone(witness)
+        self.assertEqual(record["session_id"], saved["session_id"])
+        self.assertEqual(record["rounds"], saved["rounds"])
+        self.assertEqual(record["events"][:-1], saved["events"])
+        self.assertNotIn(event_kind, [event["kind"] for event in saved["events"]])
+        stop = record["events"][-1]
+        self.assertEqual((stop["kind"], stop["data"]), ("EXECUTION_STOPPED", {"reason": "READBACK_REQUIRED_NO_REPLAY"}))
+        self.assertEqual([path.name for path in self.owner.glob("reservation-*")], ["reservation-0"])
+
+        files = file_facts(self.owner)
+        with AgentProduct(self.owner).open(readonly=True) as reader:
+            self.assertEqual(reader.lookup("request", self.request["request_id"]), (record, None))
+            raw = canonical(reader.investigate(record))
+        checked = verify(raw, sha256(raw).hexdigest())
+        self.assertEqual(checked["status"], "VERIFIED_ANCHORED")
+        self.assertEqual(checked["assessment"]["next"], "MANUAL_REVIEW_NO_REPLAY")
+        self.assertEqual(checked["assessment"]["task_completion"], "NOT_ESTABLISHED")
+
+        folder = self.owner / record["session_id"]
+        order = OrderPort(folder / "order.sqlite", record["candidates"][0], readonly=True)
+        self.assertEqual(len(order.read()["receipts"]), expected_receipts[0])
+        ops_path = folder / "ops.sqlite"
+        if expected_receipts[1]:
+            ops = OpsPort(ops_path, record["candidates"][1], readonly=True)
+            self.assertEqual(len(ops.read()["receipts"]), expected_receipts[1])
+        else:
+            self.assertFalse(ops_path.exists())
+        self.assertEqual(file_facts(self.owner), files)
+
+    def test_sqlite_update_rejected_before_refund_keeps_only_committed_events(self):
+        self.assert_ledger_rejection("WRITE_INTENT", (sqlite3.SQLITE_UPDATE, "sessions"), (0, 0))
+
+    def test_sqlite_commit_rejected_after_refund_preserves_single_receipt(self):
+        self.assert_ledger_rejection("AGENT_REPLAN", (sqlite3.SQLITE_TRANSACTION, "COMMIT"), (1, 0))
+
+    def test_sqlite_commit_rejected_when_freezing_witness_keeps_session_in_review(self):
+        self.assert_ledger_rejection("WITNESS_FROZEN", (sqlite3.SQLITE_TRANSACTION, "COMMIT"), (1, 1))
 
     def test_completed_request_reopens_with_same_witness_and_single_refund(self):
         with AgentProduct(self.owner).open() as writer:

@@ -3811,7 +3811,7 @@
     },
     {
       "path": "runtime/tests/test_effectwitness_request_replay.py",
-      "source_sha256": "ed4d409d5caef882a4f3b28f5b8caddc0061c3d135ccbb93110878b253a84c1e",
+      "source_sha256": "95141f0465bc7b20de7adc867e83d68b2cdedb7364e25a664b1707723151daa5",
       "default": "PORTABLE",
       "rules": [],
       "required_ids": [
@@ -3821,6 +3821,9 @@
         "test_effectwitness_request_replay.RequestReplayTests.test_reopen_linked_owner_stops_before_opening_ledger",
         "test_effectwitness_request_replay.RequestReplayTests.test_reopen_missing_owner_creates_nothing",
         "test_effectwitness_request_replay.RequestReplayTests.test_request_for_other_owner_stops_before_reservation",
+        "test_effectwitness_request_replay.RequestReplayTests.test_sqlite_commit_rejected_after_refund_preserves_single_receipt",
+        "test_effectwitness_request_replay.RequestReplayTests.test_sqlite_commit_rejected_when_freezing_witness_keeps_session_in_review",
+        "test_effectwitness_request_replay.RequestReplayTests.test_sqlite_update_rejected_before_refund_keeps_only_committed_events",
         "test_effectwitness_request_replay.RequestReplayTests.test_unavailable_readback_holds_repeated_request_without_more_writes"
       ]
     },

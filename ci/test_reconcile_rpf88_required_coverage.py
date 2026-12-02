@@ -54,7 +54,9 @@ class ProductCoverage(unittest.TestCase):
         coverage = r.product_coverage(rows, self.scope)
         self.assertEqual((coverage['required'], coverage['passed'], coverage['unavailable'],
                           coverage['status']), (1, 1, 0, 'SATISFIED'))
-        self.assertNotIn('Missing group', r.format_product_summary(coverage, rows))
+        summary = r.format_product_summary(coverage, rows)
+        self.assertNotIn('Missing group', summary)
+        self.assertNotIn('<details>', summary)
 
     def test_windows_scope_requires_exact_method_and_route(self):
         archived = dict(self.portable, id='test_legacy.Windows.test_old_launcher',
@@ -77,15 +79,21 @@ class ProductCoverage(unittest.TestCase):
         rows = [
             archived,
             dict(archived, id='test_current.Windows.test_native'),
-            dict(archived, id='test_current.Runner.test_receipt_a', route='DEDICATED_RUNNER'),
             dict(archived, id='test_current.Runner.test_receipt_b', route='DEDICATED_RUNNER'),
+            dict(archived, id='test_current.Runner.test_receipt_a', route='DEDICATED_RUNNER'),
             dict(self.portable, effective_actual='SKIP'),
+            dict(self.portable, id='test_current.Portable.test_available'),
         ]
         summary = r.format_product_summary(r.product_coverage(rows, scope), rows)
         self.assertIn('3 missing required results', summary)
         self.assertIn('| Dedicated runner (`DEDICATED_RUNNER`) | 2 |', summary)
         self.assertIn('| Windows native (`WINDOWS_NATIVE`) | 1 |', summary)
-        self.assertNotIn('`PORTABLE`', summary)
+        self.assertIn('<summary>Dedicated runner (2 missing)</summary>', summary)
+        self.assertIn('<summary>Windows native (1 missing)</summary>', summary)
+        self.assertEqual(summary.count('<details>'), 2)
+        self.assertEqual([group.split('\n```', 1)[0].splitlines() for group in summary.split('```text\n')[1:]],
+                         [['test_current.Runner.test_receipt_a', 'test_current.Runner.test_receipt_b'],
+                          ['test_current.Windows.test_native']])
 
     def test_inconsistent_or_empty_scope_is_refused(self):
         for rows, reason in [

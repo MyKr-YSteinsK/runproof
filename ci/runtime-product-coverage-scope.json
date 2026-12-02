@@ -1,5 +1,5 @@
 {
-  "policy": "product-runtime/v7",
+  "policy": "product-runtime/v8",
   "exclusions": [
     {
       "route": "FROZEN_PRIVATE_ARTIFACT",
@@ -210,6 +210,34 @@
         "test_effectwitness_pge_r73.FactoryContractTests.test_noncanonical_raw_rejected",
         "test_effectwitness_pge_r73.FactoryContractTests.test_nonwindows_contract_rejected",
         "test_effectwitness_pge_r73.FactoryContractTests.test_request_and_receipt_immutable"
+      ]
+    },
+    {
+      "route": "DEDICATED_RUNNER",
+      "reason": "These RPF-66 methods cover the retired Java and SDK factory, experiment-specific POST and frame limits, or archived raw-clock WAL fields.",
+      "ids": [
+        "test_effectwitness_pge_r66.R66ClockTests.test_equal_clock_actual_rejected_transport",
+        "test_effectwitness_pge_r66.R66ClockTests.test_equal_clock_full_session_keeps_raw_clock",
+        "test_effectwitness_pge_r66.R66ClockTests.test_strictly_increasing_clock_uses_same_wal_order",
+        "test_effectwitness_pge_r66.R66Tests.test_actual_execute_factory_setup_error_cleanup",
+        "test_effectwitness_pge_r66.R66Tests.test_actual_execute_failure_keeps_selection_and_reconcile",
+        "test_effectwitness_pge_r66.R66Tests.test_actual_execute_full_nonmodel_protocol",
+        "test_effectwitness_pge_r66.R66Tests.test_factory_same_objects_and_no_io",
+        "test_effectwitness_pge_r66.R66Tests.test_four_sequences",
+        "test_effectwitness_pge_r66.R66Tests.test_round_limits_and_nonrefund",
+        "test_effectwitness_pge_r66.R66V5Tests.test_pre_send_input_bound_and_sixth_slot"
+      ]
+    },
+    {
+      "route": "DEDICATED_RUNNER",
+      "reason": "These RPF-67 methods cover the retired fixed SDK terminal slot and response fixture, or identity and CLI checks for the historical witness.",
+      "ids": [
+        "test_effectwitness_pge_r67.RPF67Tests.test_actual_sdk_pre_send_preserves_platform_classification",
+        "test_effectwitness_pge_r67.RPF67Tests.test_cli_0_2_3",
+        "test_effectwitness_pge_r67.RPF67Tests.test_legacy_current_source_and_history_are_distinct",
+        "test_effectwitness_pge_r67.RPF67Tests.test_plain_null_production_path",
+        "test_effectwitness_pge_r67.RPF67Tests.test_terminal_bound_minus_exact_plus",
+        "test_effectwitness_pge_r67.RPF67Tests.test_terminal_real_structure_nonzero_prompt"
       ]
     }
   ]

@@ -5,7 +5,7 @@ The diagnose command only describes the original RPF87 native-finish schema.
 """
 from __future__ import annotations
 import argparse
-from collections import Counter
+from collections import Counter, defaultdict
 from contextlib import redirect_stdout, closing
 import io
 import stat
@@ -457,14 +457,22 @@ def format_product_summary(coverage, rows):
         f"{len(coverage['out_of_scope'])} research checks are outside the current product's scope."
     )
     excluded = set(coverage['out_of_scope'])
-    missing = Counter(row['route'] for row in rows
-                      if row['effective_actual'] == 'UNAVAILABLE' and row['id'] not in excluded)
+    missing = defaultdict(list)
+    for row in rows:
+        if row['effective_actual'] == 'UNAVAILABLE' and row['id'] not in excluded:
+            missing[row['route']].append(row['id'])
     if not missing:
         return headline
+    groups = sorted(missing.items(), key=lambda item: (-len(item[1]), item[0]))
     lines = [headline, '', '| Missing group | Checks | Where to check |', '| --- | ---: | --- |']
-    for route, count in sorted(missing.items(), key=lambda item: (-item[1], item[0])):
+    for route, methods in groups:
         label, guidance = MISSING_RESULT_GUIDANCE[route]
-        lines.append(f"| {label} (`{route}`) | {count} | {guidance} |")
+        lines.append(f"| {label} (`{route}`) | {len(methods)} | {guidance} |")
+    lines.extend(['', 'Expand a group to see the missing check IDs.'])
+    for route, methods in groups:
+        label, _ = MISSING_RESULT_GUIDANCE[route]
+        lines.extend(['', '<details>', '', f'<summary>{label} ({len(methods)} missing)</summary>', '',
+                      '```text', *sorted(methods), '```', '', '</details>'])
     return '\n'.join(lines)
 
 
