@@ -384,6 +384,14 @@ def derive(base,ids,proof,c,reason=None):
         unavailable_remaining=counts['UNAVAILABLE'],dedicated_unavailable_remaining=remaining_dedicated,
         release_eligible=False,release_executed=False,deployment_authorized=False)
 PRODUCT_SCOPE_PATH = 'ci/runtime-product-coverage-scope.json'
+MISSING_RESULT_GUIDANCE = {
+    'DEDICATED_RUNNER': ('Dedicated runner', 'Inspect the dedicated runner and its execution record.'),
+    'WINDOWS_NATIVE': ('Windows native', 'Check the Windows environment and the run-bound result.'),
+    'LEGACY_OWNER_ROOT': ('Old owner directory', 'Review whether the current behavior can run in a fresh isolated directory.'),
+    'LEGACY_SDK_PRECONDITION': ('Old SDK', 'Check the SDK prerequisite and whether the current path still needs it.'),
+    'FROZEN_PRIVATE_ARTIFACT': ('Private fixture', 'Check the current product requirement and its permitted evidence source.'),
+    'PORTABLE': ('Cross-platform test', 'Inspect the test process and its result in this run.'),
+}
 
 
 def load_product_scope(commit):
@@ -402,7 +410,7 @@ def exclusion_routes(scope):
     for group in scope['exclusions']:
         fields(group, ('route', 'reason', 'ids'))
         route = group['route']
-        need(route in ('FROZEN_PRIVATE_ARTIFACT', 'DEDICATED_RUNNER', 'LEGACY_SDK_PRECONDITION'),
+        need(route in ('FROZEN_PRIVATE_ARTIFACT', 'DEDICATED_RUNNER', 'LEGACY_SDK_PRECONDITION', 'WINDOWS_NATIVE'),
              'PRODUCT_SCOPE_GROUP_ROUTE')
         need(type(group['reason']) is str and bool(group['reason'].strip()), 'PRODUCT_SCOPE_REASON')
         need(type(group['ids']) is list and bool(group['ids']), 'PRODUCT_SCOPE_IDS')
@@ -438,6 +446,26 @@ def product_coverage(rows, scope):
         'passed': counts['PASS'], 'skipped': counts['SKIP'], 'unavailable': counts['UNAVAILABLE'],
         'out_of_scope': sorted(excluded),
     }
+
+
+def format_product_summary(coverage, rows):
+    headline = (
+        f"Current product Runtime coverage **{coverage['status']}**. "
+        f"Of {coverage['inventory']} recorded checks, {coverage['required']} apply to this product. "
+        f"{coverage['passed']} passed, {coverage['skipped']} allowed skips, "
+        f"{coverage['unavailable']} missing required results. "
+        f"{len(coverage['out_of_scope'])} research checks are outside the current product's scope."
+    )
+    excluded = set(coverage['out_of_scope'])
+    missing = Counter(row['route'] for row in rows
+                      if row['effective_actual'] == 'UNAVAILABLE' and row['id'] not in excluded)
+    if not missing:
+        return headline
+    lines = [headline, '', '| Missing group | Checks | Where to check |', '| --- | ---: | --- |']
+    for route, count in sorted(missing.items(), key=lambda item: (-item[1], item[0])):
+        label, guidance = MISSING_RESULT_GUIDANCE[route]
+        lines.append(f"| {label} (`{route}`) | {count} | {guidance} |")
+    return '\n'.join(lines)
 
 
 def assess_value(c):
@@ -480,11 +508,7 @@ def main(argv=None):
         if a.command=='assess':write_exclusive(c.output,v);print('RPF89_ASSESSED; admitted_r72='+str(len(v['new_admitted']))+'; unavailable_required='+str(v['unavailable_remaining']));return 0
         saved=Reader().read(c.output,c.root,'derived');need(saved==canonical(strict(saved))+b'\n' and canonical(strict(saved))==canonical(v),'DERIVED_REVALIDATION')
         coverage = v['product_runtime_coverage']
-        print(f"Current product Runtime coverage **{coverage['status']}**. "
-              f"Of {coverage['inventory']} recorded checks, {coverage['required']} apply to this product. "
-              f"{coverage['passed']} passed, {coverage['skipped']} allowed skips, "
-              f"{coverage['unavailable']} missing required results. "
-              f"{len(coverage['out_of_scope'])} research checks are outside the current product's scope.")
+        print(format_product_summary(coverage, v['effective_required']['methods']))
         return int(coverage['status'] == 'BLOCKED')
     except Exception as exc:
         code=str(exc) if isinstance(exc,Invalid) or type(exc).__name__=='Invalid' else type(exc).__name__.upper()

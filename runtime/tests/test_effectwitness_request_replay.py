@@ -1,5 +1,6 @@
 """Validate current request replay and owner separation with synthetic ledgers."""
 from hashlib import sha256
+import os
 from pathlib import Path
 from shutil import copytree
 import sqlite3
@@ -119,3 +120,32 @@ class RequestReplayTests(unittest.TestCase):
             with AgentProduct(other).open(readonly=True):
                 self.fail("The ledger belongs to its original owner directory")
         self.assertEqual(file_facts(self.owner_root), original_files)
+
+    def test_reopen_linked_owner_stops_before_opening_ledger(self):
+        original_files = file_facts(self.owner)
+        linked = self.owner_root / "linked-owner"
+        if os.name == "nt":
+            import _winapi
+            _winapi.CreateJunction(str(self.owner), str(linked))
+            self.addCleanup(linked.rmdir)
+        else:
+            linked.symlink_to(self.owner, target_is_directory=True)
+            self.addCleanup(linked.unlink)
+        with (patch.object(sqlite3, "connect", side_effect=AssertionError("unexpected ledger open")),
+              self.assertRaisesRegex(ValueError, "^OWNER_REPARSE$")):
+            with AgentProduct(linked).open(readonly=True):
+                self.fail("Linked owner directory was accepted")
+        self.assertEqual(file_facts(self.owner), original_files)
+
+    def test_reopen_hardlinked_ledger_stops_before_opening_database(self):
+        original_files = file_facts(self.owner)
+        other = self.owner_root / "other-owner"
+        other.mkdir()
+        linked_ledger = other / "ledger.sqlite"
+        os.link(self.owner / "ledger.sqlite", linked_ledger)
+        self.addCleanup(linked_ledger.unlink)
+        with (patch.object(sqlite3, "connect", side_effect=AssertionError("unexpected ledger open")),
+              self.assertRaisesRegex(ValueError, "^OWNER_HARDLINK$")):
+            with AgentProduct(other).open(readonly=True):
+                self.fail("Shared ledger file was accepted")
+        self.assertEqual(file_facts(self.owner), original_files)

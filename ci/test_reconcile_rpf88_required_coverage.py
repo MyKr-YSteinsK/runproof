@@ -50,9 +50,42 @@ class ProductCoverage(unittest.TestCase):
         self.assertEqual(coverage['out_of_scope'], sorted(row['id'] for row in self.excluded))
 
     def test_coverage_can_be_satisfied_when_every_applicable_result_is_present(self):
-        coverage = r.product_coverage([*self.excluded, self.portable], self.scope)
+        rows = [*self.excluded, self.portable]
+        coverage = r.product_coverage(rows, self.scope)
         self.assertEqual((coverage['required'], coverage['passed'], coverage['unavailable'],
                           coverage['status']), (1, 1, 0, 'SATISFIED'))
+        self.assertNotIn('Missing group', r.format_product_summary(coverage, rows))
+
+    def test_windows_scope_requires_exact_method_and_route(self):
+        archived = dict(self.portable, id='test_legacy.Windows.test_old_launcher',
+                        route='WINDOWS_NATIVE', effective_actual='UNAVAILABLE')
+        current = dict(archived, id='test_legacy.Windows.test_new_required_check')
+        scope = {'policy': 'product-runtime/v1', 'exclusions': [
+            {'route': 'WINDOWS_NATIVE', 'reason': 'Archived launcher', 'ids': [archived['id']]},
+        ]}
+        coverage = r.product_coverage([archived, current, self.portable], scope)
+        self.assertEqual((coverage['status'], coverage['required'], coverage['unavailable']), ('BLOCKED', 2, 1))
+        with self.assertRaisesRegex(r.Invalid, '^PRODUCT_SCOPE_ROUTE$'):
+            r.product_coverage([dict(archived, route='DEDICATED_RUNNER'), current, self.portable], scope)
+
+    def test_summary_groups_current_missing_methods_only(self):
+        archived = dict(self.portable, id='test_legacy.Windows.test_old_launcher',
+                        route='WINDOWS_NATIVE', effective_actual='UNAVAILABLE')
+        scope = {'policy': 'product-runtime/v1', 'exclusions': [
+            {'route': 'WINDOWS_NATIVE', 'reason': 'Archived launcher', 'ids': [archived['id']]},
+        ]}
+        rows = [
+            archived,
+            dict(archived, id='test_current.Windows.test_native'),
+            dict(archived, id='test_current.Runner.test_receipt_a', route='DEDICATED_RUNNER'),
+            dict(archived, id='test_current.Runner.test_receipt_b', route='DEDICATED_RUNNER'),
+            dict(self.portable, effective_actual='SKIP'),
+        ]
+        summary = r.format_product_summary(r.product_coverage(rows, scope), rows)
+        self.assertIn('3 missing required results', summary)
+        self.assertIn('| Dedicated runner (`DEDICATED_RUNNER`) | 2 |', summary)
+        self.assertIn('| Windows native (`WINDOWS_NATIVE`) | 1 |', summary)
+        self.assertNotIn('`PORTABLE`', summary)
 
     def test_inconsistent_or_empty_scope_is_refused(self):
         for rows, reason in [

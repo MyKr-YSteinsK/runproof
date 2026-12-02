@@ -588,6 +588,39 @@
       ]
     },
     {
+      "path": "runtime/tests/test_effectwitness_model_preflight.py",
+      "source_sha256": "3e304a8cf292335ef881d2e52a9a3d047c087f3005339d20dd1b9f8467b9cafa",
+      "default": "PORTABLE",
+      "rules": [],
+      "required_ids": [
+        "test_effectwitness_model_preflight.PreflightTests.test_budget_denial_does_not_invoke_transport",
+        "test_effectwitness_model_preflight.PreflightTests.test_byte_caps_are_enforced",
+        "test_effectwitness_model_preflight.PreflightTests.test_complete_frame_and_binding_are_required",
+        "test_effectwitness_model_preflight.PreflightTests.test_foreign_reservation_is_rejected_even_after_rehash",
+        "test_effectwitness_model_preflight.PreflightTests.test_host_frames_and_read_only_reopen",
+        "test_effectwitness_model_preflight.PreflightTests.test_recomputed_export_cannot_hide_pending_budget",
+        "test_effectwitness_model_preflight.PreflightTests.test_requires_persisted_reservation",
+        "test_effectwitness_model_preflight.PreflightTests.test_unknown_send_remains_held_and_blocks_retry"
+      ]
+    },
+    {
+      "path": "runtime/tests/test_effectwitness_model_trial.py",
+      "source_sha256": "5e428df98dfb7501114e832c4a94bd26b7ef19923ce8f3d32ee6bbf34af50494",
+      "default": "PORTABLE",
+      "rules": [],
+      "required_ids": [
+        "test_effectwitness_model_trial.TrialTests.test_ceiling_includes_schema_wrapping_and_currency",
+        "test_effectwitness_model_trial.TrialTests.test_claim_required_and_never_reopened_to_send",
+        "test_effectwitness_model_trial.TrialTests.test_hard_interruption_prefix_preserves_hold",
+        "test_effectwitness_model_trial.TrialTests.test_missing_usage_or_extra_tool_refuses_decision",
+        "test_effectwitness_model_trial.TrialTests.test_pre_send_demand_checks_recorded_refund_without_running_policy",
+        "test_effectwitness_model_trial.TrialTests.test_readonly_review_checks_recorded_refund_without_running_policy",
+        "test_effectwitness_model_trial.TrialTests.test_second_frame_cannot_spend_past_budget",
+        "test_effectwitness_model_trial.TrialTests.test_unknown_write_survives_fresh_reader_and_blocks_next_frame",
+        "test_effectwitness_model_trial.TrialTests.test_wrong_model_action_is_kept_and_second_frame_binds_receipt"
+      ]
+    },
+    {
       "path": "runtime/tests/test_effectwitness_ops.py",
       "source_sha256": "ecabd10f683405864849204e0038f972da3d93f2a4908305ca97913d54b039fd",
       "default": "PORTABLE",
@@ -3778,12 +3811,14 @@
     },
     {
       "path": "runtime/tests/test_effectwitness_request_replay.py",
-      "source_sha256": "97a33247b1fc446e3e3f052dcaf89c97c2a10be0d5cc04aff3461a7396b0c454",
+      "source_sha256": "ed4d409d5caef882a4f3b28f5b8caddc0061c3d135ccbb93110878b253a84c1e",
       "default": "PORTABLE",
       "rules": [],
       "required_ids": [
         "test_effectwitness_request_replay.RequestReplayTests.test_completed_request_reopens_with_same_witness_and_single_refund",
+        "test_effectwitness_request_replay.RequestReplayTests.test_reopen_hardlinked_ledger_stops_before_opening_database",
         "test_effectwitness_request_replay.RequestReplayTests.test_reopen_ledger_in_wrong_named_directory_is_rejected",
+        "test_effectwitness_request_replay.RequestReplayTests.test_reopen_linked_owner_stops_before_opening_ledger",
         "test_effectwitness_request_replay.RequestReplayTests.test_reopen_missing_owner_creates_nothing",
         "test_effectwitness_request_replay.RequestReplayTests.test_request_for_other_owner_stops_before_reservation",
         "test_effectwitness_request_replay.RequestReplayTests.test_unavailable_readback_holds_repeated_request_without_more_writes"

@@ -1,5 +1,5 @@
 {
-  "policy": "product-runtime/v6",
+  "policy": "product-runtime/v7",
   "exclusions": [
     {
       "route": "FROZEN_PRIVATE_ARTIFACT",
@@ -189,6 +189,27 @@
       "ids": [
         "test_effectwitness_pge_r66.R66V5Tests.test_child_exact_diff_and_guards",
         "test_effectwitness_pge_r67.RPF67Tests.test_actual_fixed_sdk_safe_stop"
+      ]
+    },
+    {
+      "route": "WINDOWS_NATIVE",
+      "reason": "These RPF-73 rev-1 methods check the retired research launch factory's command, environment, fixed child settings or serialized request format.",
+      "ids": [
+        "test_effectwitness_pge_r73.FactoryContractTests.test_boolean_and_float_counts_rejected",
+        "test_effectwitness_pge_r73.FactoryContractTests.test_canonical_owner_type_and_source_closure",
+        "test_effectwitness_pge_r73.FactoryContractTests.test_cfg_raw_cannot_drift_or_be_noncanonical",
+        "test_effectwitness_pge_r73.FactoryContractTests.test_command_extra_flag_and_collision_rejected",
+        "test_effectwitness_pge_r73.FactoryContractTests.test_cumulative_limit_changed_and_bool_rejected",
+        "test_effectwitness_pge_r73.FactoryContractTests.test_env_key_extra_and_type_rejected",
+        "test_effectwitness_pge_r73.FactoryContractTests.test_env_reanchored_foreign_home_rejected",
+        "test_effectwitness_pge_r73.FactoryContractTests.test_env_relative_path_and_unknown_absolute_rejected",
+        "test_effectwitness_pge_r73.FactoryContractTests.test_extra_contract_fields_rejected",
+        "test_effectwitness_pge_r73.FactoryContractTests.test_fake_binary_and_child_pin_rejected",
+        "test_effectwitness_pge_r73.FactoryContractTests.test_frozen_env_summary_not_ambient",
+        "test_effectwitness_pge_r73.FactoryContractTests.test_no_frame_or_profile_dependency_shared_method",
+        "test_effectwitness_pge_r73.FactoryContractTests.test_noncanonical_raw_rejected",
+        "test_effectwitness_pge_r73.FactoryContractTests.test_nonwindows_contract_rejected",
+        "test_effectwitness_pge_r73.FactoryContractTests.test_request_and_receipt_immutable"
       ]
     }
   ]
