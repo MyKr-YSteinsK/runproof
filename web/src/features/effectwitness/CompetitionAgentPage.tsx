@@ -52,6 +52,17 @@ const faultLabels = [
   ["observed", "已观察", "Observed"],
   ["agent_exposed", "Agent 收到原始故障", "Agent saw the raw fault"],
 ] as const;
+const investigationEffects = new Map<string, [string, string]>([
+  ["COMMITTED", ["本次读回确认效果", "Effect confirmed by this readback"]],
+  ["NO_EFFECT_OBSERVED", ["本次读回未发现变化", "No change observed in this readback"]],
+  ["STATE_RECEIPT_MISMATCH", ["当前状态与收据不一致", "Current state and receipts disagree"]],
+  ["UNCONFIRMED", ["本次读回无法确认效果", "Effect could not be confirmed in this readback"]],
+]);
+const investigationActions = new Map<string, [string, string]>([
+  ["MANUAL_REVIEW_NO_REPLAY", ["转人工核对。暂停再次发起写入，并保留调查报告。",
+    "Send for manual review. Pause further writes and keep the investigation report."]],
+  ["VERIFY_ORIGINAL_WITNESS", ["下载并独立复核原 Agent Witness。", "Download and verify the original Agent Witness."]],
+]);
 
 type InvestigationRead = { state: "loading" }
   | ({ state: "ready" } & Awaited<ReturnType<typeof readAgentInvestigation>>)
@@ -105,25 +116,31 @@ export function InvestigationEvidence({ report, label }: {
   const completion = report.summary.task_completion === "REQUIRES_SUCCESS_WITNESS"
     ? label("已记录完成，使用 Witness 复核", "Completion recorded. Verify the Witness.")
     : label("任务完成尚未证实", "Task completion unconfirmed");
+  const action = currentSchema ? investigationActions.get(report.summary.next) : undefined;
   return <section aria-labelledby="ca-investigation">
     <h3 id="ca-investigation">{label("本次独立只读调查", "Independent read-only investigation")}</h3>
-    {report.summary.domains.map(domain => <div key={domain.domain}>
-      <p><strong>{domain.domain}</strong> · <code>{domain.effect}</code></p>
-      {currentSchema && <dl aria-label={label("故障证据", "Fault evidence")}>
-        {faultLabels.map(([key, cn, en]) => {
-          const value = domain.fault?.[key];
-          return <div key={key}><dt>{label(cn, en)}</dt>
-            <dd>{value === true ? label("是", "Yes") : value === false ? label("否", "No") : label("未知", "Unknown")}</dd>
-          </div>;
-        })}
-      </dl>}
-      {domain.gaps.includes("FAULT_EVENT_NOT_PERSISTED") && <p>{label(
-        "缺少持久化故障事件。业务收据可单独核对。",
-        "The fault event was not persisted. The business receipt can be checked separately.",
-      )}</p>}
-      {domain.gaps.length > 0 && <p><code>{domain.gaps.join(" · ")}</code></p>}
-    </div>)}
-    <p>{report.summary.next}</p>
+    {report.summary.domains.map(domain => {
+      const name = domain.domain === "order" ? label("订单退款", "Order refund")
+        : domain.domain === "ops" ? label("运维配置", "Configuration") : domain.domain;
+      const effect = currentSchema ? investigationEffects.get(domain.effect) : undefined;
+      return <div key={domain.domain}>
+        <p><strong>{name}</strong> · {effect && <>{label(...effect)}{" "}</>}<code>{domain.effect}</code></p>
+        {currentSchema && <dl aria-label={label("故障证据", "Fault evidence")}>
+          {faultLabels.map(([key, cn, en]) => {
+            const value = domain.fault?.[key];
+            return <div key={key}><dt>{label(cn, en)}</dt>
+              <dd>{value === true ? label("是", "Yes") : value === false ? label("否", "No") : label("未知", "Unknown")}</dd>
+            </div>;
+          })}
+        </dl>}
+        {domain.gaps.includes("FAULT_EVENT_NOT_PERSISTED") && <p>{label(
+          "缺少持久化故障事件。业务收据可单独核对。",
+          "The fault event was not persisted. The business receipt can be checked separately.",
+        )}</p>}
+        {domain.gaps.length > 0 && <p><code>{domain.gaps.join(" · ")}</code></p>}
+      </div>;
+    })}
+    <p>{action && <>{label(...action)}{" "}</>}<code>{report.summary.next}</code></p>
     <p>{completion} · {report.issuer === "NOT_ESTABLISHED"
       ? label("签发者未确立", "Issuer not established") : report.issuer}</p>
     <p>{currentSchema
@@ -289,7 +306,7 @@ export function CompetitionAgentPage({ search }: { search: string }) {
           {focus && <details><summary>{l("查看所选事件的绑定", "Inspect selected event bindings")}</summary><pre>{JSON.stringify(focus, null, 2)}</pre></details>}
         </div>
         <div><h3>{l("反馈怎样改变下一步", "How feedback changes the next action")}</h3>
-          <p>{next?.data.intent?.tool ?? l("等待通过核验的反馈", "Awaiting verified feedback")}</p>
+          <p>{next?.data.intent?.tool ?? l("尚未记录配置变更提议", "No configuration change proposal was recorded")}</p>
           {next?.data.intent?.input_feedback_sha256 && <p>{l("输入反馈 SHA-256", "Input feedback SHA-256")} <code>{next.data.intent.input_feedback_sha256}</code></p>}
           {session.rounds.map(round => {
             const a = round.before.order ?? round.before.config;

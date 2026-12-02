@@ -410,7 +410,8 @@ def exclusion_routes(scope):
     for group in scope['exclusions']:
         fields(group, ('route', 'reason', 'ids'))
         route = group['route']
-        need(route in ('FROZEN_PRIVATE_ARTIFACT', 'DEDICATED_RUNNER', 'LEGACY_SDK_PRECONDITION', 'WINDOWS_NATIVE'),
+        need(route in ('FROZEN_PRIVATE_ARTIFACT', 'DEDICATED_RUNNER', 'LEGACY_SDK_PRECONDITION', 'WINDOWS_NATIVE',
+                       'LEGACY_OWNER_ROOT'),
              'PRODUCT_SCOPE_GROUP_ROUTE')
         need(type(group['reason']) is str and bool(group['reason'].strip()), 'PRODUCT_SCOPE_REASON')
         need(type(group['ids']) is list and bool(group['ids']), 'PRODUCT_SCOPE_IDS')

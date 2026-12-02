@@ -40,15 +40,8 @@ class RequestReplayTests(unittest.TestCase):
         self.assertEqual(snapshot["order"]["refunded_minor"], contract["effect"]["amount_minor"])
         self.assertEqual(snapshot["order"]["revision"], 1)
 
-    def assert_ledger_rejection(self, event_kind, operation, expected_receipts):
-        rejected = []
+    def assert_ledger_rejection(self, event_kind, configure, error_code, expected_receipts):
         durable = []
-
-        def authorize(action, subject, *_):
-            if (action, subject) == operation:
-                rejected.append(subject)
-                return sqlite3.SQLITE_DENY
-            return sqlite3.SQLITE_OK
 
         with AgentProduct(self.owner).open() as writer:
             save, connect = writer.save, writer.connect
@@ -56,17 +49,18 @@ class RequestReplayTests(unittest.TestCase):
             def failing_connection(*, write=False):
                 self.assertTrue(write)
                 connection = connect(write=True)
-                connection.set_authorizer(authorize)
+                self.addCleanup(connection.close)
+                configure(connection)
                 return connection
 
             def save_with_rejection(record, witness=None):
-                if record["events"][-1]["kind"] != event_kind or rejected:
+                if record["events"][-1]["kind"] != event_kind or durable:
                     return save(record, witness)
                 try:
                     with patch.object(writer, "connect", side_effect=failing_connection):
                         save(record, witness)
                 except sqlite3.DatabaseError as error:
-                    self.assertEqual(error.sqlite_errorcode, sqlite3.SQLITE_AUTH)
+                    self.assertEqual(error.sqlite_errorcode, error_code)
                     with AgentProduct(self.owner).open(readonly=True) as reader:
                         durable.append(reader.lookup("request", self.request["request_id"]))
                     raise
@@ -78,7 +72,6 @@ class RequestReplayTests(unittest.TestCase):
                   patch.object(writer, "run_agent", side_effect=AssertionError("repeated request ran the Agent"))):
                 self.assertEqual(writer.create(self.request), record)
 
-        self.assertEqual(rejected, [operation[1]])
         [(saved, witness)] = durable
         self.assertEqual((saved["status"], record["status"]), ("RUNNING", "RECONCILE_REQUIRED"))
         self.assertIsNone(witness)
@@ -110,14 +103,59 @@ class RequestReplayTests(unittest.TestCase):
             self.assertFalse(ops_path.exists())
         self.assertEqual(file_facts(self.owner), files)
 
+    def assert_authorizer_rejection(self, event_kind, operation, expected_receipts):
+        rejected = []
+
+        def authorize(action, subject, *_):
+            if (action, subject) == operation:
+                rejected.append(subject)
+                return sqlite3.SQLITE_DENY
+            return sqlite3.SQLITE_OK
+
+        self.assert_ledger_rejection(event_kind, lambda db: db.set_authorizer(authorize),
+                                     sqlite3.SQLITE_AUTH, expected_receipts)
+        self.assertEqual(rejected, [operation[1]])
+
     def test_sqlite_update_rejected_before_refund_keeps_only_committed_events(self):
-        self.assert_ledger_rejection("WRITE_INTENT", (sqlite3.SQLITE_UPDATE, "sessions"), (0, 0))
+        self.assert_authorizer_rejection("WRITE_INTENT", (sqlite3.SQLITE_UPDATE, "sessions"), (0, 0))
 
     def test_sqlite_commit_rejected_after_refund_preserves_single_receipt(self):
-        self.assert_ledger_rejection("AGENT_REPLAN", (sqlite3.SQLITE_TRANSACTION, "COMMIT"), (1, 0))
+        self.assert_authorizer_rejection("AGENT_REPLAN", (sqlite3.SQLITE_TRANSACTION, "COMMIT"), (1, 0))
 
     def test_sqlite_commit_rejected_when_freezing_witness_keeps_session_in_review(self):
-        self.assert_ledger_rejection("WITNESS_FROZEN", (sqlite3.SQLITE_TRANSACTION, "COMMIT"), (1, 1))
+        self.assert_authorizer_rejection("WITNESS_FROZEN", (sqlite3.SQLITE_TRANSACTION, "COMMIT"), (1, 1))
+
+    def test_sqlite_full_when_freezing_witness_keeps_the_committed_effects(self):
+        def disallow_new_pages(db):
+            pages, = db.execute("PRAGMA page_count").fetchone()
+            self.assertEqual(db.execute(f"PRAGMA max_page_count={pages}").fetchone(), (pages,))
+
+        self.assert_ledger_rejection("WITNESS_FROZEN", disallow_new_pages, sqlite3.SQLITE_FULL, (1, 1))
+
+    def test_feedback_from_another_completed_session_stops_before_configuration(self):
+        other = self.owner_root / "other-owner"
+        AgentProduct.initialize(other)
+        with AgentProduct(other).open() as writer:
+            source = writer.create(self.request)
+        self.assertEqual(source["status"], "COMPLETED")
+        feedback = source["rounds"][0]["feedback"]
+        self.assertEqual(feedback["sha256"], sha256(canonical(feedback["value"])).hexdigest())
+        other_files = file_facts(other)
+
+        with AgentProduct(self.owner, feedback_view=lambda _: feedback).open() as writer:
+            stopped = writer.create(self.request)
+        self.assertNotEqual(stopped["session_id"], source["session_id"])
+        self.assertEqual(stopped["status"], "STOPPED")
+        self.assertEqual(stopped["events"][-1]["data"], {"reason": "MUST_STOP"})
+        self.assert_original_refund(stopped)
+        self.assertFalse((self.owner / stopped["session_id"] / "ops.sqlite").exists())
+        with AgentProduct(self.owner).open(readonly=True) as reader:
+            self.assertEqual(reader.lookup("request", self.request["request_id"]), (stopped, None))
+            raw = canonical(reader.investigate(stopped))
+        checked = verify(raw, sha256(raw).hexdigest())
+        self.assertEqual(checked["status"], "VERIFIED_ANCHORED")
+        self.assertEqual(checked["assessment"]["next"], "MANUAL_REVIEW_NO_REPLAY")
+        self.assertEqual(file_facts(other), other_files)
 
     def test_completed_request_reopens_with_same_witness_and_single_refund(self):
         with AgentProduct(self.owner).open() as writer:

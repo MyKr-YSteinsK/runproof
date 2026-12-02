@@ -27,23 +27,25 @@ describe("reference Agent admission", () => {
   });
 });
 
+const pendingInvestigation: AgentInvestigation = {
+  schema: investigationSchema,
+  issuer: "NOT_ESTABLISHED",
+  session: {
+    session_id: "a".repeat(32), mode: agentMode, profile: "effectwitness-reference/1",
+    status: "RUNNING", provider_reservations: 0, candidates: [], source: {}, events: [], rounds: [],
+  },
+  summary: {
+    next: "MANUAL_REVIEW_NO_REPLAY",
+    task_completion: "NOT_ESTABLISHED",
+    domains: [{
+      domain: "order", effect: "COMMITTED", gaps: ["FAULT_EVENT_NOT_PERSISTED"],
+      fault: { planned: true, triggered: null, observed: null, agent_exposed: false },
+    }],
+  },
+};
+
 it("renders unknown fault evidence separately from yes, no, and task completion", () => {
-  const report: AgentInvestigation = {
-    schema: investigationSchema,
-    issuer: "NOT_ESTABLISHED",
-    session: {
-      session_id: "a".repeat(32), mode: agentMode, profile: "effectwitness-reference/1",
-      status: "RUNNING", provider_reservations: 0, candidates: [], source: {}, events: [], rounds: [],
-    },
-    summary: {
-      next: "MANUAL_REVIEW_NO_REPLAY",
-      task_completion: "NOT_ESTABLISHED",
-      domains: [{
-        domain: "order", effect: "COMMITTED", gaps: ["FAULT_EVENT_NOT_PERSISTED"],
-        fault: { planned: true, triggered: null, observed: null, agent_exposed: false },
-      }],
-    },
-  };
+  const report = pendingInvestigation;
   const en = renderToStaticMarkup(<InvestigationEvidence report={report} label={(_, value) => value} />);
   expect(en).toContain("<dt>Planned</dt><dd>Yes</dd>");
   expect(en).toContain("<dt>Triggered</dt><dd>Unknown</dd>");
@@ -64,6 +66,34 @@ it("renders unknown fault evidence separately from yes, no, and task completion"
   const old = renderToStaticMarkup(<InvestigationEvidence report={legacy} label={(_, value) => value} />);
   expect(old).toContain("Use the original verifier");
   expect(old).not.toContain("<dt>Triggered</dt>");
+});
+
+it("explains current business effects and directs review without changing the recorded codes", () => {
+  const statuses = [
+    ["NO_EFFECT_OBSERVED", "本次读回未发现变化", "No change observed in this readback"],
+    ["COMMITTED", "本次读回确认效果", "Effect confirmed by this readback"],
+    ["UNCONFIRMED", "本次读回无法确认效果", "Effect could not be confirmed in this readback"],
+    ["STATE_RECEIPT_MISMATCH", "当前状态与收据不一致", "Current state and receipts disagree"],
+  ];
+  const report = structuredClone(pendingInvestigation);
+  for (const [effect, cn, en] of statuses) {
+    report.summary.domains[0].effect = effect;
+    const chinese = renderToStaticMarkup(<InvestigationEvidence report={report} label={value => value} />);
+    const english = renderToStaticMarkup(<InvestigationEvidence report={report} label={(_, value) => value} />);
+    expect(chinese).toContain("<strong>订单退款</strong>");
+    expect(chinese).toContain(cn);
+    expect(english).toContain(en);
+    expect(chinese).toContain(`<code>${effect}</code>`);
+    expect(chinese).toContain("转人工核对。暂停再次发起写入，并保留调查报告。");
+    expect(english).toContain("<code>MANUAL_REVIEW_NO_REPLAY</code>");
+  }
+  report.session.status = "COMPLETED";
+  report.summary.next = "VERIFY_ORIGINAL_WITNESS";
+  report.summary.task_completion = "REQUIRES_SUCCESS_WITNESS";
+  const completed = renderToStaticMarkup(<InvestigationEvidence report={report} label={(_, value) => value} />);
+  expect(completed).toContain("Download and verify the original Agent Witness.");
+  expect(completed).toContain("<code>VERIFY_ORIGINAL_WITNESS</code>");
+  expect(completed).not.toContain("Pause further writes");
 });
 
 it("sends one request per session start and preserves each local profile's mode", async () => {

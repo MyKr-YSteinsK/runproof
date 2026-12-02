@@ -3811,11 +3811,12 @@
     },
     {
       "path": "runtime/tests/test_effectwitness_request_replay.py",
-      "source_sha256": "95141f0465bc7b20de7adc867e83d68b2cdedb7364e25a664b1707723151daa5",
+      "source_sha256": "9a7c2132723c9cb6b21a21f04e068ead94831558539be84276d52afbf892f68b",
       "default": "PORTABLE",
       "rules": [],
       "required_ids": [
         "test_effectwitness_request_replay.RequestReplayTests.test_completed_request_reopens_with_same_witness_and_single_refund",
+        "test_effectwitness_request_replay.RequestReplayTests.test_feedback_from_another_completed_session_stops_before_configuration",
         "test_effectwitness_request_replay.RequestReplayTests.test_reopen_hardlinked_ledger_stops_before_opening_database",
         "test_effectwitness_request_replay.RequestReplayTests.test_reopen_ledger_in_wrong_named_directory_is_rejected",
         "test_effectwitness_request_replay.RequestReplayTests.test_reopen_linked_owner_stops_before_opening_ledger",
@@ -3823,6 +3824,7 @@
         "test_effectwitness_request_replay.RequestReplayTests.test_request_for_other_owner_stops_before_reservation",
         "test_effectwitness_request_replay.RequestReplayTests.test_sqlite_commit_rejected_after_refund_preserves_single_receipt",
         "test_effectwitness_request_replay.RequestReplayTests.test_sqlite_commit_rejected_when_freezing_witness_keeps_session_in_review",
+        "test_effectwitness_request_replay.RequestReplayTests.test_sqlite_full_when_freezing_witness_keeps_the_committed_effects",
         "test_effectwitness_request_replay.RequestReplayTests.test_sqlite_update_rejected_before_refund_keeps_only_committed_events",
         "test_effectwitness_request_replay.RequestReplayTests.test_unavailable_readback_holds_repeated_request_without_more_writes"
       ]

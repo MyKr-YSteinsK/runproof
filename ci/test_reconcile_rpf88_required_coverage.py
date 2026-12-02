@@ -70,6 +70,19 @@ class ProductCoverage(unittest.TestCase):
         with self.assertRaisesRegex(r.Invalid, '^PRODUCT_SCOPE_ROUTE$'):
             r.product_coverage([dict(archived, route='DEDICATED_RUNNER'), current, self.portable], scope)
 
+    def test_old_owner_scope_keeps_unlisted_methods_required(self):
+        archived = dict(self.portable, id='test_legacy.Suite.test_old_journal',
+                        route='LEGACY_OWNER_ROOT', effective_actual='UNAVAILABLE')
+        other = dict(archived, id='test_legacy.Suite.test_other_journal')
+        scope = {'policy': 'product-runtime/v1', 'exclusions': [
+            {'route': 'LEGACY_OWNER_ROOT', 'reason': 'Archived journal', 'ids': [archived['id']]},
+        ]}
+        coverage = r.product_coverage([archived, other, self.portable], scope)
+        self.assertEqual(coverage['out_of_scope'], [archived['id']])
+        self.assertEqual((coverage['status'], coverage['required'], coverage['unavailable']), ('BLOCKED', 2, 1))
+        with self.assertRaisesRegex(r.Invalid, '^PRODUCT_SCOPE_ROUTE$'):
+            r.product_coverage([dict(archived, route='WINDOWS_NATIVE'), other, self.portable], scope)
+
     def test_summary_groups_current_missing_methods_only(self):
         archived = dict(self.portable, id='test_legacy.Windows.test_old_launcher',
                         route='WINDOWS_NATIVE', effective_actual='UNAVAILABLE')
