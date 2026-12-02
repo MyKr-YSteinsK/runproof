@@ -1,5 +1,5 @@
 {
-  "policy": "product-runtime/v3",
+  "policy": "product-runtime/v4",
   "exclusions": [
     {
       "route": "FROZEN_PRIVATE_ARTIFACT",
@@ -126,6 +126,14 @@
         "test_effectwitness_pge_r68.R68Tests.test_v3_shape_argument_lengths_and_invalid_raw",
         "test_effectwitness_pge_r68.R68Tests.test_v3_unadmitted_direct_ports_and_business",
         "test_effectwitness_pge_r68.R68Tests.test_wal_receipt_missing_is_permanent"
+      ]
+    },
+    {
+      "route": "FROZEN_PRIVATE_ARTIFACT",
+      "reason": "RPF-75 and RPF-76 check missing files under their private research directories. Product CI exercises the current file verifier with synthetic inputs.",
+      "ids": [
+        "test_effectwitness_pge_r75.OfflinePolicyTests.test_33_cli_missing_file_exit_two",
+        "test_effectwitness_pge_r76.OfflineEvaluationTests.test_44_missing_file_exit_two"
       ]
     }
   ]

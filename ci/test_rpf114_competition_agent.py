@@ -99,6 +99,7 @@ class AgentTests(unittest.TestCase):
         digest_error = {"status": "REJECTED", "reason": "WITNESS_DIGEST"}
         cases = (
             (self.root / "missing.json", None, 3, unreadable),
+            (self.root / "missing.json", anchor, 3, unreadable),
             (self.root, None, 3, unreadable),
             (invalid, None, 3, {"status": "REJECTED", "reason": "INVALID_ARTIFACT"}),
             (oversized, None, 3, digest_error),
