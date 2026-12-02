@@ -14,6 +14,8 @@ RPF-73 rev-2 的 26 项检查依赖实验专有的 Windows 启动回执。按 D-
 
 基线 `a34c063160338c17276f7e3dd7fa0c21a0f4f173` 的 Actions 原件和测试源码逐项对齐这 26 个缺项。RPF-73 rev-1 的 30 项 Windows Factory 检查仍需要同次证据。
 
+实现提交 `e77ffecfa5472d71fb9adc4b4da1a179317822bc` 的产品 CI 通过 177 项 Python、95 项 Web 和 1 项 Node 测试。Canonical 的 1,139 个适用方法中，711 个通过、5 个按规则跳过、423 个缺少可核验结果。只有最终覆盖检查退出 1。已独立复核三份本次 Actions 制品、范围文件摘要和逐项变化。本机通过 35 项聚焦检查，记录见 `.local/rpf-163/`。 [产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/46857554548/job/143377937146) · [发行门禁](https://github.com/MyKr-YSteinsK/runproof/actions/runs/46857554635/job/143377935655)
+
 ## 2026-12-02 · RPF-162 用当前清单和本次回执计算 Runtime 覆盖
 
 维护普通 Runtime 测试时，在当前清单更新有序方法 ID、文件摘要及适用的运行要求。Router、handoff、覆盖汇总和诊断按本次发现与回执重新计数。方法、路由、checkout 和回执仍需逐项一致。 [维护命令](../项目源文件/RUNBOOK.md#ci-和交付) · [Issue #51](https://github.com/MyKr-YSteinsK/runproof/issues/51)
