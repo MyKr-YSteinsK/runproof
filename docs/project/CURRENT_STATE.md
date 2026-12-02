@@ -8,6 +8,14 @@ RunProof 从 `33cf231` 快进接回 RPF-148 的 `f713725`。94 个本地历史�
 
 38 份独立工作树已取消登记，原目录及实验文件保留，原登记和分支名与提交的映射存于本机 Git 忽略目录 `.local/one-main-2026-12-01/`。已有的未跟踪研究文件保留原位。唯一开发及交付目录为 `D:/CS/runproof` 的 `main`。 [D-028 补充](DECISIONS.md#2026-12-01-补充唯一工作区与同步验收) · [GPT Project 同步](../项目源文件/00-START_HERE.md#同步-gpt-project)
 
+## 2026-12-02 · RPF-169 会话目录保护、模型调用额度及发版报告
+
+当前只读重开入口在连接 SQLite 前拒绝链接目录和硬链接账本，原账本摘要和修改时间一致。Windows 用真实目录联接和硬链接，Linux 用目录符号链接和硬链接。发版范围 `product-runtime/v7` 按完整方法 ID 移出 15 项只服务旧 Windows 实验启动器的检查，另有 20 项 Windows 专用检查仍缺结果。 [范围清单](../../ci/runtime-product-coverage-scope.json) · [Issue #58](https://github.com/MyKr-YSteinsK/runproof/issues/58)
+
+产品 CI 与发布检查共用 17 项模型调用回归，验证额度耗尽、发出后结果未知和进程中断时的停发行为。连同七项请求重提与会话目录回归，Windows 和本机隔离 Linux 均通过 24 项，另有 19 项覆盖判定及独立复核回归通过。本机记录见 `.local/rpf-169/`，Provider 调用为 0。 [运行手册](../项目源文件/RUNBOOK.md#ci-和交付)
+
+实现提交 `fadd4a49b7efc4779bc8f0314682828b773ffa68` 的产品 CI 通过 184 项 Python、95 项 Web 和 1 项 Node 测试。三份同次发布检查制品已核对摘要、运行身份和逐项结果，19 项新纳入的检查均在本次运行通过。当前 1,265 项已登记、1,108 项适用、744 项通过、5 项允许跳过、359 项缺少可核验结果。发布摘要列出专用运行器 337 项、Windows 原生 20 项和依赖旧目录 2 项及各自核对入口。发行仍阻断。 [产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/46917322195/job/143588831860) · [发布检查](https://github.com/MyKr-YSteinsK/runproof/actions/runs/46917322382/job/143588833603)
+
 ## 2026-12-02 · RPF-168 退款重提、Windows 只读重开及发版要求
 
 Windows 的 `-Reopen` 在创建启动记录及启动进程前核对保存的 nonce 所指的普通目录和账本。找不到会话与缺失账本分别提示，链接路径会被拒绝。本机原样执行启动脚本，在源码与解包两种合成布局下比较八个前置检查，普通目录继续走原启动路径。 [运行说明](../项目源文件/RUNBOOK.md#本地-reference-agent) · [Issue #57](https://github.com/MyKr-YSteinsK/runproof/issues/57)
