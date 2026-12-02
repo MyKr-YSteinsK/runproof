@@ -1,5 +1,5 @@
 {
-  "policy": "product-runtime/v5",
+  "policy": "product-runtime/v6",
   "exclusions": [
     {
       "route": "FROZEN_PRIVATE_ARTIFACT",
@@ -149,6 +149,46 @@
         "test_effectwitness_pge_r72r3.BudgetTests.test_raw_cfg_duplicate_noncanonical_and_overlong_rejected",
         "test_effectwitness_pge_r72r3.BudgetTests.test_windows_extra_flag_executable_cwd_and_env_rejected",
         "test_effectwitness_pge_r72r3.BudgetTests.test_windows_native_serialized_argv_and_sanitized_env"
+      ]
+    },
+    {
+      "route": "DEDICATED_RUNNER",
+      "reason": "RPF-72 rev-2 verifies the serialized launch and raw configuration of its fixed Windows research SDK child.",
+      "ids": [
+        "test_effectwitness_pge_r72r2.BudgetTests.test_raw_cfg_duplicate_noncanonical_and_overlong_rejected",
+        "test_effectwitness_pge_r72r2.BudgetTests.test_windows_extra_flag_executable_cwd_and_env_rejected",
+        "test_effectwitness_pge_r72r2.BudgetTests.test_windows_native_serialized_argv_and_sanitized_env"
+      ]
+    },
+    {
+      "route": "DEDICATED_RUNNER",
+      "reason": "RPF-72 and its revisions verify fixed research child-process configuration and token schedules. The current runtime uses its own admission limits.",
+      "ids": [
+        "test_effectwitness_pge_r72.BudgetTests.test_actual_cfg_limit_threshold_and_legacy35000",
+        "test_effectwitness_pge_r72.BudgetTests.test_config_fields_domain_pin_and_output_limits",
+        "test_effectwitness_pge_r72.BudgetTests.test_parent_child_noncanonical_bool_and_crossdomain",
+        "test_effectwitness_pge_r72.BudgetTests.test_parent_child_policy_two_domain_totals",
+        "test_effectwitness_pge_r72.BudgetTests.test_parent_contract_rejects_changed_policy",
+        "test_effectwitness_pge_r72r2.BudgetTests.test_actual_cfg_limit_threshold_and_legacy35000",
+        "test_effectwitness_pge_r72r2.BudgetTests.test_component_eleven_slots_permanent_native_caps",
+        "test_effectwitness_pge_r72r2.BudgetTests.test_config_fields_domain_pin_and_output_limits",
+        "test_effectwitness_pge_r72r2.BudgetTests.test_parent_child_noncanonical_bool_and_crossdomain",
+        "test_effectwitness_pge_r72r2.BudgetTests.test_parent_child_policy_two_domain_totals",
+        "test_effectwitness_pge_r72r2.BudgetTests.test_parent_contract_rejects_changed_policy",
+        "test_effectwitness_pge_r72r3.BudgetTests.test_actual_cfg_limit_threshold_and_legacy35000",
+        "test_effectwitness_pge_r72r3.BudgetTests.test_component_eleven_slots_permanent_native_caps",
+        "test_effectwitness_pge_r72r3.BudgetTests.test_config_fields_domain_pin_and_output_limits",
+        "test_effectwitness_pge_r72r3.BudgetTests.test_parent_child_noncanonical_bool_and_crossdomain",
+        "test_effectwitness_pge_r72r3.BudgetTests.test_parent_child_policy_two_domain_totals",
+        "test_effectwitness_pge_r72r3.BudgetTests.test_parent_contract_rejects_changed_policy"
+      ]
+    },
+    {
+      "route": "DEDICATED_RUNNER",
+      "reason": "RPF-66 and RPF-67 compare historical child source bytes and a fixed SDK stop report for their original experiments.",
+      "ids": [
+        "test_effectwitness_pge_r66.R66V5Tests.test_child_exact_diff_and_guards",
+        "test_effectwitness_pge_r67.RPF67Tests.test_actual_fixed_sdk_safe_stop"
       ]
     }
   ]

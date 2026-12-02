@@ -15,6 +15,8 @@
 
 首次在仓库根运行 `npm ci`。设置 `$py` 和 `$node` 为实际 CPython 与 Node 可执行文件的绝对路径。PowerShell 7.2+ 下，日常启动命令为 `.\demo\competition-bundle\start.ps1 -PythonExe $py -NodeExe $node`。启动器输出 URL 和 owner nonce。复用前一次运行时，加 `-Reopen $nonce`；停机用 `.\demo\competition-bundle\stop.ps1 -Nonce $nonce`。解包后在 `app/` 运行同名脚本。入口仅监听 127.0.0.1 的 4187 和 8780。启动器按可执行文件、PID 和创建时间核对进程归属。
 
+只读重开时，启动器会先核对 nonce 对应的目录和账本。如果提示找不到保存的运行，请核对原启动输出的 nonce。如果目录存在但账本缺失，保留目录供调查。
+
 1. 新 owner 页面先查询 capability，用户勾选并启动后产生 request 和 session。记录两者及 owner nonce。第二轮意图里的 `input_feedback_sha256` 可回查第一轮独立效果验证。
 2. 若浏览器超时，刷新原地址，或停止后按原 nonce 只读打开 `/effectwitness/agent?session=<id>&event=<seq>`。已知 request 也能从同源的 `/effectwitness-product-api/request/<id>` 读回。已有 owner 无法初始化或记录不匹配时保留目录调查。
 

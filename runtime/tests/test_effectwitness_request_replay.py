@@ -1,0 +1,121 @@
+"""Validate current request replay and owner separation with synthetic ledgers."""
+from hashlib import sha256
+from pathlib import Path
+from shutil import copytree
+import sqlite3
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+from runtime.runproof_runtime.effectwitness import product_local_session
+from runtime.runproof_runtime.effectwitness.competition_agent import MODE
+from runtime.runproof_runtime.effectwitness.competition_agent_session import AgentProduct
+from runtime.runproof_runtime.effectwitness.competition_agent_verify import verify
+from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical
+from runtime.runproof_runtime.effectwitness.product_local_ports import OpsPort, OrderPort
+from runtime.runproof_runtime.effectwitness.product_local_session import Conflict
+
+
+def file_facts(root):
+    return {path.relative_to(root): (path.read_bytes(), path.stat().st_mtime_ns)
+            for path in root.rglob("*") if path.is_file()}
+
+
+class RequestReplayTests(unittest.TestCase):
+    def setUp(self):
+        scratch = self.enterContext(TemporaryDirectory(prefix="request-replay-"))
+        self.owner_root = Path(scratch).resolve() / "owners"
+        self.enterContext(patch.object(product_local_session, "ROOT", self.owner_root))
+        self.owner = self.owner_root / "original-owner"
+        AgentProduct.initialize(self.owner)
+        self.request = {"mode": MODE, "request_id": "synthetic-refund"}
+
+    def assert_original_refund(self, record):
+        contract = record["candidates"][0]
+        ledger = self.owner / record["session_id"] / "order.sqlite"
+        snapshot = OrderPort(ledger, contract, readonly=True).read()
+        self.assertEqual([receipt["operation_id"] for receipt in snapshot["receipts"]],
+                         [contract["effect"]["operation_id"]])
+        self.assertEqual(snapshot["order"]["refunded_minor"], contract["effect"]["amount_minor"])
+        self.assertEqual(snapshot["order"]["revision"], 1)
+
+    def test_completed_request_reopens_with_same_witness_and_single_refund(self):
+        with AgentProduct(self.owner).open() as writer:
+            submitted = self.request | {"owner_id": writer.capability()["instance"]}
+            first = writer.create(submitted)
+            _, witness = writer.lookup("request", submitted["request_id"])
+        self.assertEqual(first["status"], "COMPLETED")
+        self.assertEqual([event["kind"] for event in first["events"]].count("UNKNOWN_OBSERVED"), 1)
+        self.assertEqual(verify(witness, sha256(witness).hexdigest())["status"], "VERIFIED_ANCHORED")
+        original_files = file_facts(self.owner)
+
+        with AgentProduct(self.owner).open() as reopened:
+            self.assertEqual(reopened.create(submitted), first)
+            self.assertEqual(reopened.lookup("request", submitted["request_id"]), (first, witness))
+        self.assert_original_refund(first)
+        config = OpsPort(self.owner / first["session_id"] / "ops.sqlite", first["candidates"][1], readonly=True)
+        self.assertEqual(len(config.read()["receipts"]), 1)
+        self.assertEqual(file_facts(self.owner), original_files)
+
+    def test_unavailable_readback_holds_repeated_request_without_more_writes(self):
+        original_read = OrderPort.read
+        reads = 0
+
+        def fail_refund_readback(port):
+            nonlocal reads
+            reads += 1
+            if reads == 2:
+                raise sqlite3.OperationalError("synthetic authority unreadable")
+            return original_read(port)
+
+        with AgentProduct(self.owner).open() as writer:
+            submitted = self.request | {"owner_id": writer.capability()["instance"]}
+            with patch.object(OrderPort, "read", fail_refund_readback):
+                first = writer.create(submitted)
+        self.assertEqual(reads, 2)
+        self.assertEqual(first["status"], "RECONCILE_REQUIRED")
+        kinds = [event["kind"] for event in first["events"]]
+        self.assertEqual(kinds.count("UNKNOWN_OBSERVED"), 1)
+        self.assertNotIn("VERIFIED_FEEDBACK", kinds)
+        original_files = file_facts(self.owner)
+
+        with AgentProduct(self.owner).open() as reopened:
+            self.assertEqual(reopened.create(submitted), first)
+            self.assertEqual(reopened.lookup("request", submitted["request_id"]), (first, None))
+        with AgentProduct(self.owner).open(readonly=True) as reader:
+            raw = canonical(reader.investigate(first))
+        checked = verify(raw, sha256(raw).hexdigest())
+        self.assertEqual(checked["status"], "VERIFIED_ANCHORED")
+        self.assertEqual(checked["assessment"]["next"], "MANUAL_REVIEW_NO_REPLAY")
+        self.assert_original_refund(first)
+        self.assertFalse((self.owner / first["session_id"] / "ops.sqlite").exists())
+        self.assertEqual(file_facts(self.owner), original_files)
+
+    def test_request_for_other_owner_stops_before_reservation(self):
+        other = self.owner_root / "other-owner"
+        AgentProduct.initialize(other)
+        with AgentProduct(self.owner).open(readonly=True) as reader:
+            owner_id = reader.capability()["instance"]
+        original_files = file_facts(self.owner_root)
+        with AgentProduct(other).open() as writer:
+            with self.assertRaisesRegex(Conflict, "^OWNER_CHANGED$"):
+                writer.create(self.request | {"owner_id": owner_id})
+            self.assertEqual(writer.lookup("request", self.request["request_id"]), (None, None))
+        self.assertEqual(file_facts(self.owner_root), original_files)
+
+    def test_reopen_missing_owner_creates_nothing(self):
+        missing = self.owner_root / "not-saved"
+        original_files = file_facts(self.owner_root)
+        with self.assertRaisesRegex(ValueError, "^OWNER_REQUIRED$"):
+            with AgentProduct(missing).open(readonly=True):
+                self.fail("No saved run at this path")
+        self.assertFalse(missing.exists())
+        self.assertEqual(file_facts(self.owner_root), original_files)
+
+    def test_reopen_ledger_in_wrong_named_directory_is_rejected(self):
+        other = copytree(self.owner, self.owner_root / "wrong-directory")
+        original_files = file_facts(self.owner_root)
+        with self.assertRaisesRegex(sqlite3.DatabaseError, "^OWNER_BINDING$"):
+            with AgentProduct(other).open(readonly=True):
+                self.fail("The ledger belongs to its original owner directory")
+        self.assertEqual(file_facts(self.owner_root), original_files)

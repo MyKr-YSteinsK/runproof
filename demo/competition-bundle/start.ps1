@@ -63,6 +63,22 @@ if ($checkout) {
 }
 $gatewayModule = if ($agent) { 'competition_agent_gateway' } else { 'rpf112_competition_gateway' }
 $page = if ($agent) { 'agent' } else { 'live-local' }
+if ($Reopen) {
+    if (!$agent) { throw 'Read-only investigation requires the reference Agent.' }
+    $owner = $root
+    foreach ($part in '.local', 'rpf-100-product', "competition-rpf114-$Reopen") {
+        $owner = Join-Path $owner $part
+        if (!(Test-Path -LiteralPath $owner -PathType Container)) {
+            throw 'No saved Reference Agent run for this nonce.'
+        }
+        Confirm-Path $owner
+    }
+    $ledger = Join-Path $owner 'ledger.sqlite'
+    if (!(Test-Path -LiteralPath $ledger -PathType Leaf)) {
+        throw 'The saved Reference Agent run has no session ledger.'
+    }
+    Confirm-Path $ledger
+}
 $PythonExe = Get-Binary $PythonExe 'python.exe'
 $NodeExe = Get-Binary $NodeExe 'node.exe'
 & $PythonExe -I -B -c 'import sys, sqlite3; assert sys.version_info >= (3,11)'
@@ -70,7 +86,6 @@ if ($LASTEXITCODE) { throw 'CPython 3.11+ with SQLite required.' }
 & $NodeExe -e 'if (+process.versions.node.split(".")[0] < 22) process.exit(1)'
 if ($LASTEXITCODE) { throw 'Node 22+ required.' }
 if (Get-NetTCPConnection -State Listen -LocalPort 4187,8780 -ErrorAction SilentlyContinue) { throw 'Demo port occupied.' }
-if ($Reopen -and !$agent) { throw 'Read-only investigation requires the reference Agent.' }
 $nonce = if ($Reopen) { $Reopen } else { [guid]::NewGuid().ToString('N') }
 if (!$agent -and (Test-Path -LiteralPath $local)) { throw 'This extraction already has local state.' }
 if (!(Test-Path -LiteralPath $local)) { $null = New-Item -ItemType Directory -Path $local -Force }
