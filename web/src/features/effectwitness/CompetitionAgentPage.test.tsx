@@ -233,6 +233,28 @@ describe("independent Reference Agent reads", () => {
     expect(fetch.mock.calls.every(([, init]) => !init.method)).toBe(true);
   });
 
+  it("explains how to continue after each source lookup result in both languages", () => {
+    const english = renderToStaticMarkup(
+      <InvestigationUnavailable reason={investigationSourceMismatch} witnessAvailable label={(_, en) => en} />,
+    );
+    const chinese = renderToStaticMarkup(
+      <InvestigationUnavailable reason={investigationSourceMismatch} label={zh => zh} />,
+    );
+    for (const status of ["NO_MATCH", "MULTIPLE_MATCHES", "INCOMPLETE", "INVALID_INPUT"]) {
+      expect(english).toContain(`<dt><code>${status}</code></dt>`);
+      expect(chinese).toContain(`<dt><code>${status}</code></dt>`);
+    }
+    expect(english).toContain("Keep the original file and digest.");
+    expect(english).toContain("a trusted session record");
+    expect(english).toContain("Listed matches cover the candidates checked so far.");
+    expect(chinese).toContain("<code>--max-count=12</code>");
+    expect(chinese).toContain("多个提交的源码指纹相同。");
+    expect(chinese).toContain("已列出的匹配只涵盖已核查的候选。");
+    expect(chinese).toContain("原 Witness v2 或调查报告 v2");
+    const generic = renderToStaticMarkup(<InvestigationUnavailable reason="GATEWAY_503" label={zh => zh} />);
+    expect(generic).not.toContain("MULTIPLE_MATCHES");
+  });
+
   it("preserves the session and Witness when investigation rejects the original evidence", async () => {
     const running = { ...session, status: "RUNNING" };
     const conflict = (status = 409) => Response.json({

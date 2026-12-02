@@ -159,7 +159,7 @@ if ($LASTEXITCODE -ne 0 -or $candidates.Count -eq 0) { throw '无法从本地 Gi
 & $py -B -m $matchSources $file @candidates
 ```
 
-退出 0 的 `MATCH` 或 `MULTIPLE_MATCHES` 列出本批候选中的完整匹配。退出 1 的 `NO_MATCH` 表示本批候选都已比较，且未找到匹配。可以扩大候选范围，或将保全记录中的 40 位提交 SHA 直接传给比较命令。任一候选的对象不可得或布局不支持时，退出 4 / `INCOMPLETE`，已知结果仍在列表中。无效材料或候选 SHA 返回 3 / `INVALID_INPUT`。
+退出 0 的 `MATCH` 或 `MULTIPLE_MATCHES` 列出本批候选中的完整匹配。多个提交命中时，对照可信会话记录确认原提交。退出 1 的 `NO_MATCH` 表示本批候选都已比较，且未找到匹配。保留原文件和摘要，将示例的 `--max-count=6` 改为 `--max-count=12` 再试，或将保全记录中的 40 位提交 SHA 直接传给比较命令。任一候选的对象不可得或布局不支持时，退出 4 / `INCOMPLETE`，已知结果仍在列表中。无效材料或候选 SHA 返回 3 / `INVALID_INPUT`。网页「查找匹配的源码」内也列出了这些结果的下一步。
 
 `SOURCE_MATCH_ONLY` 的结论限于本地候选源码指纹。匹配提交可能有多个，原始来源仍由可信记录确定。使用匹配源码的原验证器对保留的证据做完整复核。[实测结果](../project/CURRENT_STATE.md#2026-12-01--rpf-143-用本地-git-对象定位匹配源码)
 

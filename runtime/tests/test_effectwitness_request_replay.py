@@ -244,6 +244,72 @@ class RequestReplayTests(unittest.TestCase):
         self.assertFalse((self.owner / first["session_id"] / "ops.sqlite").exists())
         self.assertEqual(file_facts(self.owner), original_files)
 
+    def assert_configuration_interruption(self, configure, *, committed):
+        with AgentProduct(self.owner).open() as writer:
+            with patch.object(OpsPort, "write_once", autospec=True, side_effect=configure) as write:
+                record = writer.create(self.request)
+            write.assert_called_once()
+            self.assertEqual(writer.lookup("request", self.request["request_id"]), (record, None))
+        self.assertEqual(record["status"], "RECONCILE_REQUIRED")
+        expected = {"reason": "READBACK_REQUIRED_NO_REPLAY"}
+        self.assertEqual((record["events"][-1]["kind"], record["events"][-1]["data"]),
+                         ("EXECUTION_STOPPED", expected))
+        self.assertEqual([row["domain"] for row in record["rounds"]], ["order"])
+        self.assertNotIn("OPS_EFFECT", [event["kind"] for event in record["events"]])
+
+        original_files = file_facts(self.owner)
+        with (patch.object(OrderPort, "write_once", side_effect=AssertionError("refund replay")),
+              patch.object(OpsPort, "write_once", side_effect=AssertionError("configuration replay"))):
+            with AgentProduct(self.owner).open() as reopened:
+                self.assertEqual(reopened.create(self.request), record)
+            with AgentProduct(self.owner).open(readonly=True) as reader:
+                self.assertEqual(reader.lookup("id", record["session_id"]), (record, None))
+                raw = canonical(reader.investigate(record))
+        checked = verify(raw, sha256(raw).hexdigest())
+        self.assertEqual(checked["status"], "VERIFIED_ANCHORED")
+        assessment = checked["assessment"]
+        self.assertEqual((assessment["next"], assessment["task_completion"]),
+                         ("MANUAL_REVIEW_NO_REPLAY", "NOT_ESTABLISHED"))
+        self.assertEqual([(row["domain"], row["effect"]) for row in assessment["domains"]],
+                         [("order", "COMMITTED"), ("ops", "COMMITTED" if committed else "NO_EFFECT_OBSERVED")])
+        self.assert_original_refund(record)
+        config = OpsPort(self.owner / record["session_id"] / "ops.sqlite", record["candidates"][1], readonly=True)
+        self.assertEqual(config.read(), {"config": config.updated() if committed else config.initial(),
+                                         "receipts": [config.receipt()] if committed else []})
+        self.assertEqual(file_facts(self.owner), original_files)
+
+    def test_config_commit_rejected_stops_without_replaying(self):
+        connect, write_once = sqlite3.connect, OpsPort.write_once
+
+        def authorize(action, subject, *_):
+            if (action, subject) == (sqlite3.SQLITE_TRANSACTION, "COMMIT"):
+                return sqlite3.SQLITE_DENY
+            return sqlite3.SQLITE_OK
+
+        def reject_commit(port):
+            def write_connection(database, **kwargs):
+                self.assertEqual(database, port.path.as_uri() + "?mode=rw")
+                db = connect(database, **kwargs)
+                db.set_authorizer(authorize)
+                return db
+
+            with patch.object(sqlite3, "connect", side_effect=write_connection):
+                with self.assertRaises(sqlite3.DatabaseError) as rejected:
+                    write_once(port)
+            self.assertEqual(rejected.exception.sqlite_errorcode, sqlite3.SQLITE_AUTH)
+            raise rejected.exception
+
+        self.assert_configuration_interruption(reject_commit, committed=False)
+
+    def test_config_response_lost_after_commit_stops_without_replaying(self):
+        write_once = OpsPort.write_once
+
+        def lose_acknowledgement(port):
+            write_once(port)
+            raise OSError("synthetic interruption after configuration commit")
+
+        self.assert_configuration_interruption(lose_acknowledgement, committed=True)
+
     def test_request_for_other_owner_stops_before_reservation(self):
         other = self.owner_root / "other-owner"
         AgentProduct.initialize(other)

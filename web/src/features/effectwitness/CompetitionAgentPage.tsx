@@ -143,6 +143,22 @@ export function InvestigationUnavailable({ reason, label, witnessAvailable = fal
         <p>{label("在 RunProof 仓库根目录打开 PowerShell。将 $py 设为已安装的 Python 路径，将 $file 设为保存的证据文件路径。",
           "Open PowerShell in the RunProof repository root. Set $py to the installed Python path and $file to the saved evidence file.")}</p>
         <pre>{sourceRecoveryCommand}</pre>
+        <dl aria-label={label("源码查找结果", "Source search results")}>
+          <dt><code>NO_MATCH</code></dt>
+          <dd>{label("这批提交里没有匹配。保留原文件和摘要，将命令中的搜索范围扩大到",
+            "These candidates do not match. Keep the original file and digest. Expand the search to")}{" "}
+            <code>--max-count=12</code>{label("，或传入可信记录中的完整提交 SHA。",
+              ", or supply a full commit SHA from a trusted record.")}</dd>
+          <dt><code>MULTIPLE_MATCHES</code></dt>
+          <dd>{label("多个提交的源码指纹相同。对照可信的会话记录确认原提交，再用匹配版本的验证器复核文件。",
+            "Several commits have the same source fingerprints. Check the original commit against a trusted session record and verify the file with a matching version’s verifier.")}</dd>
+          <dt><code>INCOMPLETE</code></dt>
+          <dd>{label("有候选无法读取。已列出的匹配只涵盖已核查的候选。可换用保存有完整历史的本地副本再试。",
+            "Some candidates could not be read. Listed matches cover the candidates checked so far. Try again with a local copy that has the missing history.")}</dd>
+          <dt><code>INVALID_INPUT</code></dt>
+          <dd>{label("请检查文件是否为原 Witness v2 或调查报告 v2，并核对传入的提交 SHA 是否完整。",
+            "Use the original Witness v2 or investigation report v2, and check that any supplied commit SHA is complete.")}</dd>
+        </dl>
         <p>{label("找到匹配后，用对应版本的原验证器核对文件和 SHA-256。",
           "After finding a match, use that version’s verifier to check the original file and its SHA-256.")}</p>
       </details>

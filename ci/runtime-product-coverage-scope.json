@@ -1,5 +1,5 @@
 {
-  "policy": "product-runtime/v10",
+  "policy": "product-runtime/v11",
   "exclusions": [
     {
       "route": "FROZEN_PRIVATE_ARTIFACT",
@@ -285,6 +285,29 @@
       "ids": [
         "test_effectwitness_pge_r72r3.BudgetTests.test_boolean_round_and_unknown_parameter_rejected",
         "test_effectwitness_pge_r72r3.BudgetTests.test_session_reserve_settle_native_parity"
+      ]
+    },
+    {
+      "route": "DEDICATED_RUNNER",
+      "reason": "RPF-72 rev-2 checks the retired trial reservation parameters or JSONL reserve-and-settle audit.",
+      "ids": [
+        "test_effectwitness_pge_r72r2.BudgetTests.test_boolean_round_and_unknown_parameter_rejected",
+        "test_effectwitness_pge_r72r2.BudgetTests.test_session_reserve_settle_native_parity"
+      ]
+    },
+    {
+      "route": "WINDOWS_NATIVE",
+      "reason": "These RPF-73 rev-1 methods check the retired factory's fixed budget view, launch request fields or simulated SDK adapter and registry.",
+      "ids": [
+        "test_effectwitness_pge_r73.FactoryContractTests.test_budget_constants_and_readonly_arithmetic",
+        "test_effectwitness_pge_r73.FactoryContractTests.test_budget_over_slot_bool_and_output_cap",
+        "test_effectwitness_pge_r73.FactoryContractTests.test_budget_view_closed_shape",
+        "test_effectwitness_pge_r73.FactoryContractTests.test_case_domain_and_cross_adapter_rejected",
+        "test_effectwitness_pge_r73.FactoryContractTests.test_cross_owner_and_old_certificate_cwd_rejected",
+        "test_effectwitness_pge_r73.FactoryContractTests.test_domain_tools_and_argument_types",
+        "test_effectwitness_pge_r73.FactoryContractTests.test_missing_registry_or_cross_domain_tool_rejected",
+        "test_effectwitness_pge_r73.FactoryContractTests.test_owner_source_cannot_be_aliased",
+        "test_effectwitness_pge_r73.FactoryContractTests.test_round_bool_and_wrong_role"
       ]
     }
   ]
