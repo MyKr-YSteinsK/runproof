@@ -96,6 +96,25 @@ it("explains current business effects and directs review without changing the re
   expect(completed).not.toContain("Pause further writes");
 });
 
+it("names the evidence gaps while keeping the original codes and recorded completion", () => {
+  const report = structuredClone(pendingInvestigation);
+  report.summary.domains[0].gaps = [
+    "COMMITTED_WITHOUT_RECORDED_WRITE_INTENT", "NO_PERSISTED_BEFORE", "TARGET_ABSENT", "FUTURE_GAP",
+  ];
+  const chinese = renderToStaticMarkup(<InvestigationEvidence report={report} label={value => value} />);
+  const english = renderToStaticMarkup(<InvestigationEvidence report={report} label={(_, value) => value} />);
+  expect(chinese).toContain("已查到业务效果和收据，但原会话缺少对应的写入意图。请核对操作来源。");
+  expect(chinese).toContain("未找到用于只读核对的目标数据库。");
+  expect(english).toContain("Check who initiated the operation.");
+  expect(english).toContain("no saved record of the state before the write");
+  for (const gap of report.summary.domains[0].gaps) expect(english).toContain(`<code>${gap}</code>`);
+  expect(english).toContain("Task completion unconfirmed");
+  const legacy = { ...report, schema: "runproof-agent-investigation/v1" };
+  const old = renderToStaticMarkup(<InvestigationEvidence report={legacy} label={(_, value) => value} />);
+  expect(old).toContain("<code>COMMITTED_WITHOUT_RECORDED_WRITE_INTENT</code>");
+  expect(old).not.toContain("Check who initiated the operation.");
+});
+
 it("sends one request per session start and preserves each local profile's mode", async () => {
   const fetch = vi.fn()
     .mockResolvedValueOnce(new Response('{"session_id":"agent"}'))
@@ -189,12 +208,22 @@ describe("independent Reference Agent reads", () => {
     expect(en).toContain("Use the source version that matches this session to generate an investigation.");
     expect(zh).toContain("请用与会话匹配的源码版本生成调查。");
     expect(en).not.toContain("untrusted backend details");
+    expect(en).toContain("If you saved an original investigation report");
+    expect(en).not.toContain("Download the original Agent Witness");
+    expect(en).toContain("competition_agent_source_match");
+    expect(en).toContain("--first-parent --max-count=6");
+    const completed = renderToStaticMarkup(
+      <InvestigationUnavailable reason={reason} witnessAvailable label={value => value} />,
+    );
+    expect(completed).toContain("下载原 Agent Witness，并保存显示的 SHA-256。");
+    expect(completed).toContain("找到匹配后，用对应版本的原验证器核对文件和 SHA-256。");
 
     await publishInvestigation(session, () => true, publish);
     expect(publish.mock.lastCall).toEqual([{ state: "unavailable", reason: "GATEWAY_409" }]);
     const generic = renderToStaticMarkup(<InvestigationUnavailable reason={publish.mock.lastCall![0].reason}
       label={(_, value) => value} />);
     expect(generic).toContain("Investigation evidence unavailable. You can refresh read-only results.");
+    expect(generic).not.toContain("competition_agent_source_match");
     await expect(readAgentInvestigation(session)).rejects.toThrow(/^GATEWAY_409$/);
     await expect(readAgentInvestigation(session)).rejects.toThrow(/^GATEWAY_503$/);
     await expect(agentApi.session(session.session_id)).rejects.toThrow(/^GATEWAY_409$/);

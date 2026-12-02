@@ -1,5 +1,5 @@
 {
-  "policy": "product-runtime/v9",
+  "policy": "product-runtime/v10",
   "exclusions": [
     {
       "route": "FROZEN_PRIVATE_ARTIFACT",
@@ -268,6 +268,23 @@
       "ids": [
         "test_effectwitness_pge_r81.ConformanceTests.test_injected_fsync_failure_stop",
         "test_effectwitness_pge_r81.ConformanceTests.test_injected_write_failure_stop"
+      ]
+    },
+    {
+      "route": "DEDICATED_RUNNER",
+      "reason": "RPF-71 checks the retired fixed provider slots, trial reservation parameters, or JSONL reserve-and-settle audit.",
+      "ids": [
+        "test_effectwitness_pge_r71.BudgetTests.test_boolean_round_and_unknown_parameter_rejected",
+        "test_effectwitness_pge_r71.BudgetTests.test_component_eleven_slots_permanent_native_caps",
+        "test_effectwitness_pge_r71.BudgetTests.test_session_reserve_settle_native_parity"
+      ]
+    },
+    {
+      "route": "DEDICATED_RUNNER",
+      "reason": "RPF-72 rev-3 checks the retired trial reservation parameters or JSONL reserve-and-settle audit.",
+      "ids": [
+        "test_effectwitness_pge_r72r3.BudgetTests.test_boolean_round_and_unknown_parameter_rejected",
+        "test_effectwitness_pge_r72r3.BudgetTests.test_session_reserve_settle_native_parity"
       ]
     }
   ]

@@ -175,6 +175,41 @@ class RequestReplayTests(unittest.TestCase):
         self.assertEqual(len(config.read()["receipts"]), 1)
         self.assertEqual(file_facts(self.owner), original_files)
 
+    def test_invalid_request_shape_cannot_reserve_or_start(self):
+        original_files = file_facts(self.owner)
+        with AgentProduct(self.owner).open() as writer:
+            with (patch.object(writer, "reserve", side_effect=AssertionError("invalid request reserved an owner")),
+                  patch.object(writer, "run_agent", side_effect=AssertionError("invalid request ran the Agent"))):
+                for invalid in (self.request | {"mode": True}, self.request | {"round": True}):
+                    with self.subTest(request=invalid):
+                        with self.assertRaisesRegex(ValueError, "^INVALID_REQUEST$"):
+                            writer.create(invalid)
+            self.assertEqual(writer.lookup("request", self.request["request_id"]), (None, None))
+            self.assertEqual(writer.capability()["remaining"], 1)
+        self.assertEqual(file_facts(self.owner), original_files)
+
+    def test_consumed_owner_rejects_new_request_and_retains_original(self):
+        with AgentProduct(self.owner).open() as writer:
+            first = writer.create(self.request)
+            saved, witness = writer.lookup("request", self.request["request_id"])
+        self.assertEqual(first["status"], "COMPLETED")
+        self.assertEqual(saved, first)
+        self.assertIsNotNone(witness)
+
+        original_files = file_facts(self.owner)
+        new_request = self.request | {"request_id": "distinct-refund"}
+        with AgentProduct(self.owner).open() as reopened:
+            with (patch.object(reopened, "reserve", side_effect=AssertionError("consumed owner reserved again")),
+                  patch.object(reopened, "run_agent", side_effect=AssertionError("consumed owner ran the Agent again"))):
+                with self.assertRaisesRegex(Conflict, "^SESSION_NOT_ADMITTED$"):
+                    reopened.create(new_request)
+                self.assertEqual(reopened.create(self.request), first)
+            self.assertEqual(reopened.lookup("request", new_request["request_id"]), (None, None))
+            self.assertEqual(reopened.lookup("request", self.request["request_id"]), (first, witness))
+            self.assertEqual(reopened.capability()["remaining"], 0)
+        self.assert_original_refund(first)
+        self.assertEqual(file_facts(self.owner), original_files)
+
     def test_unavailable_readback_holds_repeated_request_without_more_writes(self):
         original_read = OrderPort.read
         reads = 0

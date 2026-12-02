@@ -3811,12 +3811,14 @@
     },
     {
       "path": "runtime/tests/test_effectwitness_request_replay.py",
-      "source_sha256": "9a7c2132723c9cb6b21a21f04e068ead94831558539be84276d52afbf892f68b",
+      "source_sha256": "8436988418fec7b64b2deae2aa0830749dba300b02db36a5d7d8dddaf5f174d9",
       "default": "PORTABLE",
       "rules": [],
       "required_ids": [
         "test_effectwitness_request_replay.RequestReplayTests.test_completed_request_reopens_with_same_witness_and_single_refund",
+        "test_effectwitness_request_replay.RequestReplayTests.test_consumed_owner_rejects_new_request_and_retains_original",
         "test_effectwitness_request_replay.RequestReplayTests.test_feedback_from_another_completed_session_stops_before_configuration",
+        "test_effectwitness_request_replay.RequestReplayTests.test_invalid_request_shape_cannot_reserve_or_start",
         "test_effectwitness_request_replay.RequestReplayTests.test_reopen_hardlinked_ledger_stops_before_opening_database",
         "test_effectwitness_request_replay.RequestReplayTests.test_reopen_ledger_in_wrong_named_directory_is_rejected",
         "test_effectwitness_request_replay.RequestReplayTests.test_reopen_linked_owner_stops_before_opening_ledger",

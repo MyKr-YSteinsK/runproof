@@ -63,6 +63,36 @@ const investigationActions = new Map<string, [string, string]>([
     "Send for manual review. Pause further writes and keep the investigation report."]],
   ["VERIFY_ORIGINAL_WITNESS", ["下载并独立复核原 Agent Witness。", "Download and verify the original Agent Witness."]],
 ]);
+const investigationGaps = new Map<string, [string, string]>([
+  ["COMMITTED_WITHOUT_RECORDED_WRITE_INTENT", ["已查到业务效果和收据，但原会话缺少对应的写入意图。请核对操作来源。",
+    "The effect and receipt are present. The original session has no matching write intent. Check who initiated the operation."]],
+  ["CURRENT_READBACK_DIFFERS_FROM_VERIFIED_ROUND", ["本次查到的状态或收据与执行时的已验证记录不同。请对照两个时点的记录。",
+    "Current state or receipts differ from the verified execution record. Compare the records from both points in time."]],
+  ["NO_PERSISTED_BEFORE", ["原会话缺少写入前的状态记录。", "The original session has no saved record of the state before the write."]],
+  ["TARGET_ABSENT", ["未找到用于只读核对的目标数据库。", "The target database for read-only reconciliation could not be found."]],
+  ["TARGET_UNREADABLE", ["无法读取目标数据库。请保留原件并检查文件是否可读。",
+    "The target database could not be read. Preserve the original and check whether the file is readable."]],
+  ["AUTHORITY_IDENTITY_MISMATCH", ["目标数据库的身份与此会话不符。请核对原目录和数据库。",
+    "The target database identity does not match this session. Check the original directory and database."]],
+  ["AUTHORITY_OPERATION", ["收据与这次要核对的操作不符。请检查操作编号。",
+    "A receipt does not match the operation under investigation. Check the operation ID."]],
+  ["AUTHORITY_STATE", ["无法核对目标数据库里的状态记录。请保留原数据库。",
+    "The state record in the target database could not be verified. Preserve the original database."]],
+  ["SQLITE_WAL_UNSUPPORTED", ["当前只读入口无法核对这种 SQLite 日志模式。请保留数据库和伴随文件。",
+    "This read-only entry point cannot check this SQLite journal mode. Preserve the database and its companion files."]],
+  ["EFFECT_EVIDENCE_INCOMPLETE", ["结论还缺少能相互印证的状态和收据。请核对两份记录。",
+    "The conclusion needs corroborating state and receipt records. Check both records."]],
+  ["FAULT_EVENT_NOT_PERSISTED", ["缺少持久化故障事件。业务收据可单独核对。",
+    "The fault event was not persisted. The business receipt can be checked separately."]],
+]);
+const sourceRecoveryCommand = [
+  "$module = 'runtime.runproof_runtime.effectwitness.competition_agent_source_match'",
+  "$paths = @(& $py -B -c 'from runtime.runproof_runtime.effectwitness.competition_agent_source_match import SOURCE_PATHS; print(*SOURCE_PATHS.values(), sep=chr(10))')",
+  "if ($LASTEXITCODE -ne 0 -or !$paths.Count) { throw 'SOURCE_PATHS_UNAVAILABLE' }",
+  "$candidates = @(git --no-lazy-fetch --no-replace-objects --no-optional-locks --literal-pathspecs rev-list --first-parent --max-count=6 HEAD -- @paths)",
+  "if ($LASTEXITCODE -ne 0 -or !$candidates.Count) { throw 'SOURCE_CANDIDATES_UNAVAILABLE' }",
+  "& $py -B -m $module $file @candidates",
+].join("\n");
 
 type InvestigationRead = { state: "loading" }
   | ({ state: "ready" } & Awaited<ReturnType<typeof readAgentInvestigation>>)
@@ -98,14 +128,29 @@ export async function publishInvestigation(
   if (current()) publish(read);
 }
 
-export function InvestigationUnavailable({ reason, label }: {
-  reason: string; label: (cn: string, en: string) => string;
+export function InvestigationUnavailable({ reason, label, witnessAvailable = false }: {
+  reason: string; label: (cn: string, en: string) => string; witnessAvailable?: boolean;
 }) {
-  const message = reason === investigationSourceMismatch
-    ? label("请用与会话匹配的源码版本生成调查。", "Use the source version that matches this session to generate an investigation.")
-    : reason === investigationSessionUnconfirmed
-      ? label("原会话证据未通过核验。请保留现场。", "The original session evidence could not be verified. Preserve the original files.")
-      : label("调查证据暂不可用。可刷新只读结果。", "Investigation evidence unavailable. You can refresh read-only results.");
+  if (reason === investigationSourceMismatch) {
+    return <>
+      <p role="status">{label("请用与会话匹配的源码版本生成调查。",
+        "Use the source version that matches this session to generate an investigation.")} <code>{reason}</code></p>
+      <p>{witnessAvailable
+        ? label("下载原 Agent Witness，并保存显示的 SHA-256。", "Download the original Agent Witness and save its displayed SHA-256.")
+        : label("如果保存过原调查报告，可用它寻找对应源码。", "If you saved an original investigation report, use it to find the matching source.")}</p>
+      <details id="ca-source-recovery">
+        <summary>{label("查找匹配的源码", "Find matching source")}</summary>
+        <p>{label("在 RunProof 仓库根目录打开 PowerShell。将 $py 设为已安装的 Python 路径，将 $file 设为保存的证据文件路径。",
+          "Open PowerShell in the RunProof repository root. Set $py to the installed Python path and $file to the saved evidence file.")}</p>
+        <pre>{sourceRecoveryCommand}</pre>
+        <p>{label("找到匹配后，用对应版本的原验证器核对文件和 SHA-256。",
+          "After finding a match, use that version’s verifier to check the original file and its SHA-256.")}</p>
+      </details>
+    </>;
+  }
+  const message = reason === investigationSessionUnconfirmed
+    ? label("原会话证据未通过核验。请保留现场。", "The original session evidence could not be verified. Preserve the original files.")
+    : label("调查证据暂不可用。可刷新只读结果。", "Investigation evidence unavailable. You can refresh read-only results.");
   return <p role="status">{message} <code>{reason}</code></p>;
 }
 
@@ -133,11 +178,12 @@ export function InvestigationEvidence({ report, label }: {
             </div>;
           })}
         </dl>}
-        {domain.gaps.includes("FAULT_EVENT_NOT_PERSISTED") && <p>{label(
-          "缺少持久化故障事件。业务收据可单独核对。",
-          "The fault event was not persisted. The business receipt can be checked separately.",
-        )}</p>}
-        {domain.gaps.length > 0 && <p><code>{domain.gaps.join(" · ")}</code></p>}
+        {domain.gaps.length > 0 && <ul aria-label={label("证据缺口", "Evidence gaps")}>
+          {domain.gaps.map(gap => {
+            const explanation = currentSchema || gap === "FAULT_EVENT_NOT_PERSISTED" ? investigationGaps.get(gap) : undefined;
+            return <li key={gap}>{explanation && <>{label(...explanation)}{" "}</>}<code>{gap}</code></li>;
+          })}
+        </ul>}
       </div>;
     })}
     <p>{action && <>{label(...action)}{" "}</>}<code>{report.summary.next}</code></p>
@@ -321,7 +367,8 @@ export function CompetitionAgentPage({ search }: { search: string }) {
             </article>;
           })}
           {investigation?.state === "loading" && <p role="status">{l("正在读取本次调查证据。", "Loading investigation evidence.")}</p>}
-          {investigation?.state === "unavailable" && <InvestigationUnavailable reason={investigation.reason} label={l} />}
+          {investigation?.state === "unavailable" && <InvestigationUnavailable reason={investigation.reason}
+            witnessAvailable={exportAvailability?.witness} label={l} />}
           {investigationFile && <>
             <InvestigationEvidence report={investigationFile.report} label={l} />
             <p>{l("调查 SHA-256", "Investigation SHA-256")} <code>{investigationFile.hash}</code></p>
