@@ -8,6 +8,14 @@ RunProof 从 `33cf231` 快进接回 RPF-148 的 `f713725`。94 个本地历史�
 
 38 份独立工作树已取消登记，原目录及实验文件保留，原登记和分支名与提交的映射存于本机 Git 忽略目录 `.local/one-main-2026-12-01/`。已有的未跟踪研究文件保留原位。唯一开发及交付目录为 `D:/CS/runproof` 的 `main`。 [D-028 补充](DECISIONS.md#2026-12-01-补充唯一工作区与同步验收) · [GPT Project 同步](../项目源文件/00-START_HERE.md#同步-gpt-project)
 
+## 2026-12-02 · RPF-165 移出旧实验私有目录的发行检查
+
+`product-runtime/v4` 移出 RPF-75 和 RPF-76 的两个缺文件检查。标为 `FROZEN_PRIVATE_ARTIFACT` 的检查已全部退出当前发行范围。现行文件验证器的产品回归现在也覆盖带期望摘要但原件缺失的情况，退出 3 并返回 `INVALID_INPUT / ARTIFACT_UNREADABLE`。有效原 Witness 带正确摘要时通过复核。 [发行范围清单](../../ci/runtime-product-coverage-scope.json) · [Issue #54](https://github.com/MyKr-YSteinsK/runproof/issues/54)
+
+本机通过 42 项聚焦测试。用真实命令行区分合成缺失文件、目录和可读取的坏 JSON。基线与候选逐项对账确认 407 个缺项中只移出上述两个方法。实际命令、退出码和摘要见 `.local/rpf-165/`，Provider 调用为 0。
+
+实现提交 `e25c140eac4b3c6c386016921f7c6c844be22ec5` 的产品 CI 通过 177 项 Python、95 项 Web 和 1 项 Node 测试。已对 Canonical 的三份同次运行制品校验摘要、运行身份和逐方法状态。1,121 项适用，711 项通过、5 项允许跳过、405 项缺少可核验结果，发行继续阻断。 [产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/46866504733/job/143409190498) · [发行门禁](https://github.com/MyKr-YSteinsK/runproof/actions/runs/46866504679/job/143409190304)
+
 ## 2026-12-02 · RPF-164 移出旧固定 SDK 实验的发行要求
 
 按 D-031，`product-runtime/v3` 将 RPF-66 和 RPF-68 的 16 个方法移出当前产品发行判定。这组方法依赖早期固定 SDK 子进程及实验夹具。当前预算预约、发送边界、未知结果后的停手和只读复核由现行产品回归验证。 [发行范围清单](../../ci/runtime-product-coverage-scope.json) · [Issue #53](https://github.com/MyKr-YSteinsK/runproof/issues/53)
