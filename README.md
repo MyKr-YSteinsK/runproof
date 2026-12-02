@@ -34,10 +34,12 @@ If investigation evidence is temporarily unavailable, the confirmed session, tim
 Set `$file` to the downloaded JSON's absolute path. In the same checkout, verify its content.
 
 ```powershell
-& $py -B -m runtime.runproof_runtime.effectwitness.competition_agent_verify $file
+& $py -B -m runtime.runproof_runtime.effectwitness.competition_agent_verify_file $file
 ```
 
-`CONTENT_CHECKED_LOCAL` records content verification. The external issuer remains `NOT_ESTABLISHED`. Add `--expected-sha256 $anchor` only when `$anchor` contains a digest obtained from an independent trusted channel. In investigation v2, unknown trigger or observation means the durable fault evidence is missing. Check the SQLite receipt separately. Use the original source version for older artifacts.
+`INVALID_INPUT / ARTIFACT_UNREADABLE` means the verifier could not read the file. Check the path and read access, then retry. If the result is `REJECTED`, the verifier read the file. Use the reported reason to investigate.
+
+`CONTENT_CHECKED_LOCAL` records content verification. The external issuer remains `NOT_ESTABLISHED`. Add `--expected-sha256 $anchor` only when `$anchor` contains a digest obtained from an independent trusted channel. In investigation v2, unknown trigger or observation means the durable fault evidence is missing. Check the SQLite receipt separately. For older artifacts, use the verification command supplied with the matching source version.
 
 Set `$nonce` to the nonce printed at launch. Stop the services and reopen the same owner in read-only mode.
 

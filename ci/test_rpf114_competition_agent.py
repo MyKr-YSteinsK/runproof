@@ -1,6 +1,7 @@
 """Causal and admission controls for the offline competition Agent."""
-from contextlib import closing
+from contextlib import closing, redirect_stdout
 from hashlib import sha256
+from io import StringIO
 import json
 import os
 from pathlib import Path
@@ -13,6 +14,7 @@ from unittest.mock import patch
 from uuid import uuid4
 
 from runtime.runproof_runtime.effectwitness import competition_agent_source_match as source_match, product_local_session
+from runtime.runproof_runtime.effectwitness import competition_agent_verify_file as file_verifier
 from runtime.runproof_runtime.effectwitness.competition_agent import AgentPolicy, MODE, tool_intent
 from runtime.runproof_runtime.effectwitness.competition_agent_session import AgentProduct, ControllerGate, observation, sources
 from runtime.runproof_runtime.effectwitness.competition_agent_verify import verify
@@ -83,6 +85,37 @@ class AgentTests(unittest.TestCase):
         same_source = canonical(missing_event)
         with self.assertRaisesRegex(ValueError, "^WITNESS_CHAIN$"):
             verify(same_source, sha256(same_source).hexdigest())
+
+    def test_file_verifier_preserves_witness_and_distinguishes_unreadable_input(self):
+        _, raw = self.run_session()
+        witness = self.root / "witness.json"
+        witness.write_bytes(raw)
+        anchor = sha256(raw).hexdigest()
+        invalid = self.root / "broken.json"
+        invalid.write_bytes(b"{")
+        oversized = self.root / "oversized.json"
+        oversized.write_bytes(b" " * (file_verifier.MAX_WITNESS + 1))
+        unreadable = {"status": "INVALID_INPUT", "reason": "ARTIFACT_UNREADABLE"}
+        digest_error = {"status": "REJECTED", "reason": "WITNESS_DIGEST"}
+        cases = (
+            (self.root / "missing.json", None, 3, unreadable),
+            (self.root, None, 3, unreadable),
+            (invalid, None, 3, {"status": "REJECTED", "reason": "INVALID_ARTIFACT"}),
+            (oversized, None, 3, digest_error),
+            (invalid, anchor, 3, digest_error),
+            (witness, None, 0, verify(raw)),
+            (witness, anchor, 0, verify(raw, anchor)),
+            (witness, "0" * 64, 3, digest_error),
+        )
+        for path, expected_hash, code, expected in cases:
+            with self.subTest(path=path.name, anchor=expected_hash):
+                args = [sys.executable, "-B", "-m", file_verifier.__name__, str(path)]
+                if expected_hash is not None:
+                    args.extend(["--expected-sha256", expected_hash])
+                result = subprocess.run(args, capture_output=True, timeout=15)
+                self.assertEqual(result.stderr, b"")
+                self.assertEqual(len(result.stdout.splitlines()), 1)
+                self.assertEqual((result.returncode, strict(result.stdout)), (code, expected))
 
     def test_witness_rejects_malformed_source_as_invalid_artifact(self):
         _, raw = self.run_session()
@@ -163,6 +196,32 @@ class AgentTests(unittest.TestCase):
             self.assertEqual((record["status"], record["events"][-1]["kind"]), ("RUNNING", "WRITE_INTENT"))
             self.assertIsNone(witness)
             self.assertEqual(verify(canonical(app.investigate(record)))["status"], "CONTENT_CHECKED_LOCAL")
+
+
+class FileReadTests(unittest.TestCase):
+    def test_file_verifier_separates_bounded_read_failure_from_internal_error(self):
+        path = Path("input.json")
+        raw = b"input bytes"
+        anchor = "1" * 64
+        for read_fails in (True, False):
+            with (self.subTest(read_fails=read_fails), patch.object(Path, "open", autospec=True) as opened,
+                  patch.object(file_verifier, "verify", side_effect=OSError("private source path")) as verify_bytes,
+                  redirect_stdout(StringIO()) as output):
+                read = opened.return_value.__enter__.return_value.read
+                if read_fails:
+                    read.side_effect = OSError("private input path")
+                else:
+                    read.return_value = raw
+                code = file_verifier.main([str(path), "--expected-sha256", anchor])
+                opened.assert_called_once_with(path, "rb")
+                read.assert_called_once_with(file_verifier.MAX_WITNESS + 1)
+                if read_fails:
+                    verify_bytes.assert_not_called()
+                    expected = {"status": "INVALID_INPUT", "reason": "ARTIFACT_UNREADABLE"}
+                else:
+                    verify_bytes.assert_called_once_with(raw, anchor)
+                    expected = {"status": "REJECTED", "reason": "INVALID_ARTIFACT"}
+                self.assertEqual((code, json.loads(output.getvalue())), (3, expected))
 
 
 class SourceMatchTests(unittest.TestCase):

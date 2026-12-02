@@ -34,10 +34,12 @@ Windows 需要 PowerShell 7.2+、Node 22+、带 SQLite 的 CPython 3.11+。首�
 将 `$file` 设为下载所得 JSON 的绝对路径，在同一检出中复核内容。
 
 ```powershell
-& $py -B -m runtime.runproof_runtime.effectwitness.competition_agent_verify $file
+& $py -B -m runtime.runproof_runtime.effectwitness.competition_agent_verify_file $file
 ```
 
-`CONTENT_CHECKED_LOCAL` 表示内容复核通过，外部签发者为 `NOT_ESTABLISHED`。只有从独立可信渠道获得摘要后，才将其赋给 `$anchor` 并添加 `--expected-sha256 $anchor`。调查报告 v2 中，触发或观察为未知表示缺少持久化故障证据。SQLite 收据可单独核验。旧文件请用匹配的原源码版本复核。
+`INVALID_INPUT / ARTIFACT_UNREADABLE` 表示验证器没能读到文件。核对路径和读取权限后可重新复核。若返回 `REJECTED`，说明文件已读到，按返回的原因调查。
+
+`CONTENT_CHECKED_LOCAL` 表示内容复核通过，外部签发者为 `NOT_ESTABLISHED`。只有从独立可信渠道获得摘要后，才将其赋给 `$anchor` 并添加 `--expected-sha256 $anchor`。调查报告 v2 中，触发或观察为未知表示缺少持久化故障证据。SQLite 收据可单独核验。旧文件请使用匹配源码版本随附的验证命令。
 
 将 `$nonce` 设为启动器输出的 nonce。停机后用同一 nonce 只读重开。
 

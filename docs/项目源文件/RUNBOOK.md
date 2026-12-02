@@ -17,7 +17,7 @@
 
 1. 新 owner 页面先查询 capability，用户勾选并启动后产生 request 和 session。记录两者及 owner nonce。第二轮意图里的 `input_feedback_sha256` 可回查第一轮独立效果验证。
 2. 若浏览器超时，刷新原地址，或停止后按原 nonce 只读打开 `/effectwitness/agent?session=<id>&event=<seq>`。已知 request 也能从同源的 `/effectwitness-product-api/request/<id>` 读回。已有 owner 无法初始化或记录不匹配时保留目录调查。
-3. 页面调查按原 environment 和 operation 重开目标 SQLite，展示收据与证据缺口。中断可能保留原 `RUNNING`，调查报告将后续动作列为人工处理。调查就绪后可下载当前报告，完成会话也可下载原 Witness。将 `$file` 设为待复核 JSON 的绝对路径，用 `& $py -B -m runtime.runproof_runtime.effectwitness.competition_agent_verify $file` 复核内容。有独立可信摘要时才添加 `--expected-sha256 $anchor`。历史 Witness 使用记录创建时的 verifier。
+3. 页面调查按原 environment 和 operation 重开目标 SQLite，展示收据与证据缺口。中断可能保留原 `RUNNING`，调查报告将后续动作列为人工处理。调查就绪后可下载当前报告，完成会话也可下载原 Witness。将 `$file` 设为待复核 JSON 的绝对路径，用 `& $py -B -m runtime.runproof_runtime.effectwitness.competition_agent_verify_file $file` 复核内容。有独立可信摘要时才添加 `--expected-sha256 $anchor`。历史工程包使用包内随附的验证命令。
 4. 持久预约及中断回归运行 `& $py -B -m unittest -v ci.test_rpf115_recovery ci.test_rpf116_investigation`。RPF-116 的检查点包含进入 `ResponseLost` 分支以后、写入 `UNKNOWN_OBSERVED` 以前的位置。[运行证据与复现](../../spikes/rpf-116/RESULT.md)
 
 ### RPF-126 离线验收命令
@@ -65,6 +65,8 @@ writer 重开报 `SESSION_READBACK_UNCONFIRMED` 时，保留 owner 并用只读�
 
 CLI 返回 `CONTENT_CHECKED_LOCAL` 表示通过内容复核。`VERIFIED_ANCHORED` 还表示文件字节与调用者提供的期望摘要相符，摘要的来源由调用者核实。调查结果同时给出业务读回和任务完成状态。成功任务使用原 Witness 复核，外部签发者为 `NOT_ESTABLISHED`。CLI 退出 3 时输出具体拒绝原因。旧诊断 v1 返回 `INVESTIGATION_LEGACY_SCHEMA`，与当前源码不匹配的 v2 返回 `INVESTIGATION_SOURCE_MISMATCH`。保留旧字节并用匹配原 source map 的工程包或源码验证。v1 的无锚内容检查存在本轮记录的语义缺口。
 
+文件复核命令退出 3 时，先看 `status`。`INVALID_INPUT / ARTIFACT_UNREADABLE` 表示打开或读取原件失败，先确认路径指向可读的文件。`REJECTED` 表示已经读到文件，按 `reason` 排查。例如，可读的空文件会得到 `INVALID_ARTIFACT`。两种诊断都没有给出业务效果结论。
+
 复核成功 Witness 时，`WITNESS_DIGEST` 指文件体积超限或与外部期望摘要不符，优先核对文件与摘要。`WITNESS_SOURCE_MISMATCH` 指格式有效的声明指纹与当前可信源码映射不一致，用可信记录定位匹配的 verifier。该原因仅说明指纹不符，材料完整性和来源仍需独立证据。原件与按可信源码重建的 Witness 字节不一致时，CLI 返回 `WITNESS_CHAIN`。声明缺失或格式无效返回 `INVALID_ARTIFACT`。[RPF-141 实测](../project/CURRENT_STATE.md#2026-12-01--rpf-141-witness-源码与链路诊断)
 
 ### 账本结构只读诊断
@@ -107,7 +109,7 @@ CLI 返回 `CONTENT_CHECKED_LOCAL` 表示通过内容复核。`VERIFIED_ANCHORED
 
 ```powershell
 $investigate = 'runtime.runproof_runtime.effectwitness.competition_agent_investigate'
-$verify = 'runtime.runproof_runtime.effectwitness.competition_agent_verify'
+$verify = 'runtime.runproof_runtime.effectwitness.competition_agent_verify_file'
 if (Test-Path -LiteralPath $report) { throw '请选择新报告路径' }
 & $py -B -m $investigate --owner $owner --request $request > $report
 if ($LASTEXITCODE -ne 0) { throw '调查报告生成失败，请查看 stderr' }

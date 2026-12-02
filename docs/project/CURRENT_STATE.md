@@ -8,6 +8,12 @@ RunProof 从 `33cf231` 快进接回 RPF-148 的 `f713725`。94 个本地历史�
 
 38 份独立工作树已取消登记，原目录及实验文件保留，原登记和分支名与提交的映射存于本机 Git 忽略目录 `.local/one-main-2026-12-01/`。已有的未跟踪研究文件保留原位。唯一开发及交付目录为 `D:/CS/runproof` 的 `main`。 [D-028 补充](DECISIONS.md#2026-12-01-补充唯一工作区与同步验收) · [GPT Project 同步](../项目源文件/00-START_HERE.md#同步-gpt-project)
 
+## 2026-12-02 · RPF-158 区分证据文件不可读与复核失败
+
+从源码复核下载文件时，使用 `competition_agent_verify_file`。路径缺失、指向目录或读取中断时，命令退出 3 并返回 `INVALID_INPUT / ARTIFACT_UNREADABLE`，维护者可以先定位原件。文件读到后交给原 verifier，损坏 JSON 返回 `REJECTED / INVALID_ARTIFACT`，期望摘要不符返回 `REJECTED / WITNESS_DIGEST`。旧工程包继续使用随附命令。 [运行手册](../项目源文件/RUNBOOK.md#调查报告-v2) · [Issue #47](https://github.com/MyKr-YSteinsK/runproof/issues/47)
+
+本机对同名的缺失路径、目录和损坏文件复现了旧入口的相同诊断。使用 RPF-156 封存的原 Witness 与调查，在无摘要、正确摘要和错摘要三种条件下，新旧入口的输出与退出码逐一相同。调查中的退款仍为 `UNCONFIRMED`。13 项源码指纹逐项相符。11 项聚焦测试通过，覆盖输入读取中断、限量读取和验证阶段的错误。实际命令、退出码和原件保全记录见 `.local/rpf-158/`。Provider 调用为 0。
+
 ## 2026-12-02 · RPF-157 区分调查内容复核与指定原件核对
 
 无服务调查的首次复核现在只需提供报告文件。基线手册从待检文件现算 SHA-256 再作为期望值传回，即使选中了同一会话的另一份合法报告，也会显示 `VERIFIED_ANCHORED`。修订后的手册在已有独立可信摘要时才使用该参数。公共文档检查已覆盖这两个命令示例，旧手册退出 1，修订版退出 0。 [运行手册](../项目源文件/RUNBOOK.md#无服务调查) · [Issue #46](https://github.com/MyKr-YSteinsK/runproof/issues/46)
