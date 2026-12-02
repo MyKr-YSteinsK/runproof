@@ -8,6 +8,14 @@ RunProof 从 `33cf231` 快进接回 RPF-148 的 `f713725`。94 个本地历史�
 
 38 份独立工作树已取消登记，原目录及实验文件保留，原登记和分支名与提交的映射存于本机 Git 忽略目录 `.local/one-main-2026-12-01/`。已有的未跟踪研究文件保留原位。唯一开发及交付目录为 `D:/CS/runproof` 的 `main`。 [D-028 补充](DECISIONS.md#2026-12-01-补充唯一工作区与同步验收) · [GPT Project 同步](../项目源文件/00-START_HERE.md#同步-gpt-project)
 
+## 2026-12-02 · RPF-160 按源码变更选择证据复核候选
+
+运行手册使用比较命令的 13 个指纹路径，从主线第一父链选择最近 6 个相关变更，再交给原工具逐项比较源码。操作者可以扩大候选范围，或传入保全记录中的完整提交 SHA。结果 `SOURCE_MATCH_ONLY` 用于选择源码版本，原件仍需用匹配版本的 verifier 复核。 [运行手册](../项目源文件/RUNBOOK.md#从本地-git-候选定位源码) · [Issue #49](https://github.com/MyKr-YSteinsK/runproof/issues/49)
+
+基线 `c4740846632e2f45c9d1e318b2d793176d64ee9f` 的最近 6 个主线提交共享同一源码映射。旧例对 RPF-153 的原 Witness 和调查均退出 1 / `NO_MATCH`。修订例均匹配 `8065f220aa1505465dfbff477e070a99867e1acd`，退出 0。显式比较时，生成报告的 `ff7b86e044a3983cacdad8b57e07c47e9db38157` 也匹配。RPF-156 原 Witness 的同源对照通过，存在缺失 Git 对象的对照退出 4 / `INCOMPLETE` 并保留已知匹配。当前 verifier 复核旧 Witness 返回 `WITNESS_SOURCE_MISMATCH`。
+
+公共文档检查已覆盖候选选择，旧示例退出 1，修订版退出 0。原件和既有复核回执的摘要、大小及修改时间已核对。实际 PowerShell 命令、退出码及本地 Git 只读轨迹见 `.local/rpf-160/`。Provider 调用为 0。
+
 ## 2026-12-02 · RPF-159 按原请求核对待确认会话
 
 Reference Agent 默认页有当前 owner 的待核对请求时，按原 request ID 读取。查无记录显示 `RECONCILE_REQUIRED` 并保留请求。显式 session 地址可直接打开指定会话，无待核对请求时可从默认页打开最新会话。 [运行手册](../项目源文件/RUNBOOK.md#本地-reference-agent) · [Issue #48](https://github.com/MyKr-YSteinsK/runproof/issues/48)

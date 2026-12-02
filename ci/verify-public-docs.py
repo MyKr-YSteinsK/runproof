@@ -201,9 +201,12 @@ def check_local_links(root: Path, relative_path: str, text: str, errors: list[st
             fail(errors, f"{relative_path}: local link target does not exist: {target}")
 
 
+POWERSHELL_EXAMPLE = re.compile(r"^```powershell\n(.*?)^```$", re.MULTILINE | re.DOTALL)
+
+
 def check_investigation_recipe(text: str, errors: list[str]) -> None:
     section = text.partition("\n### 无服务调查\n")[2].partition("\n### ")[0]
-    examples = re.findall(r"^```powershell\n(.*?)^```$", section, re.MULTILINE | re.DOTALL)
+    examples = POWERSHELL_EXAMPLE.findall(section)
     verify = ["&", "$py", "-B", "-m", "$verify", "$report"]
     generation_example = next((block for block in examples if "competition_agent_investigate" in block), "")
     commands = [line.split() for line in generation_example.splitlines()]
@@ -215,6 +218,19 @@ def check_investigation_recipe(text: str, errors: list[str]) -> None:
     anchored = [*verify, "--expected-sha256", "$anchor"]
     if not any(block.split() == anchored for block in examples):
         fail(errors, f"{RUNBOOK}: show the independent digest check as a separate verifier example")
+
+
+def check_source_match_recipe(text: str, errors: list[str]) -> None:
+    section = text.partition("\n### 从本地 Git 候选定位源码\n")[2].partition("\n## ")[0]
+    example = next((block for block in POWERSHELL_EXAMPLE.findall(section) if "$matchSources" in block), "")
+    sources = "competition_agent_source_match import SOURCE_PATHS"
+    selection = re.search(
+        r"^\$candidates = @\(git --no-lazy-fetch [^\n]*"
+        r"\brev-list --first-parent --max-count=[1-9]\d* HEAD -- @sourcePaths\)$",
+        example, re.MULTILINE,
+    )
+    if sources not in example or "SOURCE_PATHS.values()" not in example or not selection:
+        fail(errors, f"{RUNBOOK}: select recent source-changing candidates using the verifier's source path list")
 
 
 def main() -> int:
@@ -271,7 +287,9 @@ def main() -> int:
             fail(errors, f"governance must remain single-source; unexpected file exists: {forbidden}")
 
     if (root / RUNBOOK).is_file():
-        check_investigation_recipe((root / RUNBOOK).read_text(encoding="utf-8"), errors)
+        runbook_text = (root / RUNBOOK).read_text(encoding="utf-8")
+        check_investigation_recipe(runbook_text, errors)
+        check_source_match_recipe(runbook_text, errors)
     demo_text = (root / "docs/DEMO.md").read_text(encoding="utf-8") if (root / "docs/DEMO.md").is_file() else ""
     root_text = (root / "README.md").read_text(encoding="utf-8") if (root / "README.md").is_file() else ""
     for required_command in (

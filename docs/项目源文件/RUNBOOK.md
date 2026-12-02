@@ -139,15 +139,21 @@ if ($LASTEXITCODE -ne 0) { throw '调查报告生成失败，请查看 stderr' }
 
 ### 从本地 Git 候选定位源码
 
-在仓库根用已核对的 CPython 和支持 `--no-lazy-fetch` 的 Git 执行。把 `$file` 设为原 Witness v2 或调查报告 v2 的路径，传入一小批已知的 40 位提交 SHA。下例从本地 HEAD 的主线选取 6 个候选。命令仅读取候选中的 13 个固定 Git blob，按 CRLF → LF 规则计算指纹。[Git 选项说明](https://git-scm.com/docs/git#Documentation/git.txt---no-lazy-fetch)
+在仓库根用已核对的 CPython 和支持 `--no-lazy-fetch` 的 Git 执行。把 `$file` 设为原 Witness v2 或调查报告 v2 的路径。下例从主线第一父链选取最近 6 个改动过指纹所用文件的提交。比较命令提供路径清单，并读取各候选的 13 个 Git blob，按 CRLF → LF 规则计算指纹。[Git 选项说明](https://git-scm.com/docs/git#Documentation/git.txt---no-lazy-fetch)
 
 ```powershell
 $matchSources = 'runtime.runproof_runtime.effectwitness.competition_agent_source_match'
-$candidates = @(git --no-lazy-fetch rev-list --first-parent --max-count=6 HEAD)
+$sourcePaths = @(& $py -B -c "
+from runtime.runproof_runtime.effectwitness.competition_agent_source_match import SOURCE_PATHS
+print(*SOURCE_PATHS.values(), sep='\n')
+")
+if ($LASTEXITCODE -ne 0 -or $sourcePaths.Count -eq 0) { throw '无法读取源码清单' }
+$candidates = @(git --no-lazy-fetch --no-replace-objects --no-optional-locks --literal-pathspecs rev-list --first-parent --max-count=6 HEAD -- @sourcePaths)
+if ($LASTEXITCODE -ne 0 -or $candidates.Count -eq 0) { throw '无法从本地 Git 历史取得源码候选' }
 & $py -B -m $matchSources $file @candidates
 ```
 
-退出 0 的 `MATCH` 或 `MULTIPLE_MATCHES` 列出候选中的完整匹配。退出 1 的 `NO_MATCH` 表示全部候选可比较且无匹配。任一候选的对象不可得或布局不支持时，退出 4 / `INCOMPLETE`，已知结果仍在列表中。无效材料或候选 SHA 返回 3 / `INVALID_INPUT`。
+退出 0 的 `MATCH` 或 `MULTIPLE_MATCHES` 列出本批候选中的完整匹配。退出 1 的 `NO_MATCH` 表示本批候选都已比较，且未找到匹配。可以扩大候选范围，或将保全记录中的 40 位提交 SHA 直接传给比较命令。任一候选的对象不可得或布局不支持时，退出 4 / `INCOMPLETE`，已知结果仍在列表中。无效材料或候选 SHA 返回 3 / `INVALID_INPUT`。
 
 `SOURCE_MATCH_ONLY` 的结论限于本地候选源码指纹。匹配提交可能有多个，原始来源仍由可信记录确定。使用匹配源码的原验证器对保留的证据做完整复核。[实测结果](../project/CURRENT_STATE.md#2026-12-01--rpf-143-用本地-git-对象定位匹配源码)
 
