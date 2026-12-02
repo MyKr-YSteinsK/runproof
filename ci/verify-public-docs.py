@@ -24,6 +24,8 @@ PAIRS = (
     ("docs/history/CAPABILITY_HISTORY.md", "docs/history/CAPABILITY_HISTORY.zh-CN.md"),
 )
 
+RUNBOOK = "docs/项目源文件/RUNBOOK.md"
+
 REQUIRED_FILES = (
     "README.md",
     "README.zh-CN.md",
@@ -42,6 +44,7 @@ REQUIRED_FILES = (
     "docs/project/PROJECT_BRIEF.md",
     "docs/project/DECISIONS.md",
     "docs/project/CURRENT_STATE.md",
+    RUNBOOK,
     "AGENTS.md",
 )
 
@@ -198,6 +201,22 @@ def check_local_links(root: Path, relative_path: str, text: str, errors: list[st
             fail(errors, f"{relative_path}: local link target does not exist: {target}")
 
 
+def check_investigation_recipe(text: str, errors: list[str]) -> None:
+    section = text.partition("\n### 无服务调查\n")[2].partition("\n### ")[0]
+    examples = re.findall(r"^```powershell\n(.*?)^```$", section, re.MULTILINE | re.DOTALL)
+    verify = ["&", "$py", "-B", "-m", "$verify", "$report"]
+    generation_example = next((block for block in examples if "competition_agent_investigate" in block), "")
+    commands = [line.split() for line in generation_example.splitlines()]
+    checks = [command for command in commands if command[:1] == ["&"] and "$verify" in command]
+    if checks != [verify]:
+        fail(errors, f"{RUNBOOK}: the initial investigation example must verify the report without an expected digest")
+    if re.search(r"^\s*\$anchor\s*=", generation_example, re.MULTILINE | re.IGNORECASE):
+        fail(errors, f"{RUNBOOK}: the initial investigation example must leave the independent digest to the caller")
+    anchored = [*verify, "--expected-sha256", "$anchor"]
+    if not any(block.split() == anchored for block in examples):
+        fail(errors, f"{RUNBOOK}: show the independent digest check as a separate verifier example")
+
+
 def main() -> int:
     args = parse_args()
     root = args.root.resolve()
@@ -251,6 +270,8 @@ def main() -> int:
         if (root / forbidden).exists():
             fail(errors, f"governance must remain single-source; unexpected file exists: {forbidden}")
 
+    if (root / RUNBOOK).is_file():
+        check_investigation_recipe((root / RUNBOOK).read_text(encoding="utf-8"), errors)
     demo_text = (root / "docs/DEMO.md").read_text(encoding="utf-8") if (root / "docs/DEMO.md").is_file() else ""
     root_text = (root / "README.md").read_text(encoding="utf-8") if (root / "README.md").is_file() else ""
     for required_command in (

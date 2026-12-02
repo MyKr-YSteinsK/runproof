@@ -8,6 +8,12 @@ RunProof 从 `33cf231` 快进接回 RPF-148 的 `f713725`。94 个本地历史�
 
 38 份独立工作树已取消登记，原目录及实验文件保留，原登记和分支名与提交的映射存于本机 Git 忽略目录 `.local/one-main-2026-12-01/`。已有的未跟踪研究文件保留原位。唯一开发及交付目录为 `D:/CS/runproof` 的 `main`。 [D-028 补充](DECISIONS.md#2026-12-01-补充唯一工作区与同步验收) · [GPT Project 同步](../项目源文件/00-START_HERE.md#同步-gpt-project)
 
+## 2026-12-02 · RPF-157 区分调查内容复核与指定原件核对
+
+无服务调查的首次复核现在只需提供报告文件。基线手册从待检文件现算 SHA-256 再作为期望值传回，即使选中了同一会话的另一份合法报告，也会显示 `VERIFIED_ANCHORED`。修订后的手册在已有独立可信摘要时才使用该参数。公共文档检查已覆盖这两个命令示例，旧手册退出 1，修订版退出 0。 [运行手册](../项目源文件/RUNBOOK.md#无服务调查) · [Issue #46](https://github.com/MyKr-YSteinsK/runproof/issues/46)
+
+用 CPython 3.12.13 复核上轮封存的合成报告 A、刷新后的 B 和原 Witness。三份文件单独检查均得到 `CONTENT_CHECKED_LOCAL`，各用自己事先保存的摘要均得到 `VERIFIED_ANCHORED`，退出码都是 0。A 的退款为 `COMMITTED`，B 为 `UNCONFIRMED / TARGET_UNREADABLE`。两份调查均要求另验原 Witness，外部签发者均为 `NOT_ESTABLISHED`。交叉使用 A 与 B 的摘要，或混用调查与 Witness 的摘要，四组均退出 3 并返回 `WITNESS_DIGEST`。原件的字节数、摘要和修改时间已核对。命令与诊断见 `.local/rpf-157/baseline.json`、`candidate.json` 和 `docs-regression.json`。Provider 调用为 0。
+
 ## 2026-12-02 · RPF-156 完成会话分别导出调查与原 Witness
 
 Reference Agent 的完成会话同时提供「下载调查报告」和「下载 Agent Witness」。调查按钮保存当前预览的响应字节，使用页面的调查 SHA-256。Witness 按钮读取原执行证据，另行显示 Witness SHA-256。两项独立显示错误，调查加载或拒绝时，已绑定的完成会话仍可下载原 Witness。 [运行手册](../项目源文件/RUNBOOK.md#调查报告-v2) · [Issue #45](https://github.com/MyKr-YSteinsK/runproof/issues/45)

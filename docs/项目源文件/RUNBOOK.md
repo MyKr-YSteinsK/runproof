@@ -63,7 +63,7 @@ writer 重开报 `SESSION_READBACK_UNCONFIRMED` 时，保留 owner 并用只读�
 
 当 `domains[].gaps` 出现 `SQLITE_WAL_UNSUPPORTED`，产品自有业务库的文件头声明了 WAL 模式，当前读回为 `UNCONFIRMED`。原 Witness 仍供复核。账本的只读打开、查找和写侧恢复均在连接前拒绝 WAL，读取 HTTP 保留通用 503。即使现场没有 `-wal` 或 `-shm` 也会拒绝。保全时保留主库和伴随文件原件。正常回滚日志账本仍可恢复中断会话并记录一次 `INTERRUPTED_NO_REPLAY`。[RPF-145 实测](../project/CURRENT_STATE.md#2026-12-01--rpf-145-只读-sqlite-wal-预检) · [RPF-146 实测](../project/CURRENT_STATE.md#2026-12-01--rpf-146-写侧恢复前拒绝-wal-账本) · [SQLite 只读 WAL](https://www.sqlite.org/wal.html#read_only_databases)
 
-CLI 返回 `CONTENT_CHECKED_LOCAL` 表示通过内容复核，`VERIFIED_ANCHORED` 还表示与提供的独立摘要一致。诊断同时给出业务读回和任务完成状态。成功任务使用 Witness 复核，外部签发者为 `NOT_ESTABLISHED`。CLI 退出 3 时输出具体拒绝原因。旧诊断 v1 返回 `INVESTIGATION_LEGACY_SCHEMA`，与当前源码不匹配的 v2 返回 `INVESTIGATION_SOURCE_MISMATCH`。保留旧字节并用匹配原 source map 的工程包或源码验证。v1 的无锚内容检查存在本轮记录的语义缺口。
+CLI 返回 `CONTENT_CHECKED_LOCAL` 表示通过内容复核。`VERIFIED_ANCHORED` 还表示文件字节与调用者提供的期望摘要相符，摘要的来源由调用者核实。调查结果同时给出业务读回和任务完成状态。成功任务使用原 Witness 复核，外部签发者为 `NOT_ESTABLISHED`。CLI 退出 3 时输出具体拒绝原因。旧诊断 v1 返回 `INVESTIGATION_LEGACY_SCHEMA`，与当前源码不匹配的 v2 返回 `INVESTIGATION_SOURCE_MISMATCH`。保留旧字节并用匹配原 source map 的工程包或源码验证。v1 的无锚内容检查存在本轮记录的语义缺口。
 
 复核成功 Witness 时，`WITNESS_DIGEST` 指文件体积超限或与外部期望摘要不符，优先核对文件与摘要。`WITNESS_SOURCE_MISMATCH` 指格式有效的声明指纹与当前可信源码映射不一致，用可信记录定位匹配的 verifier。该原因仅说明指纹不符，材料完整性和来源仍需独立证据。原件与按可信源码重建的 Witness 字节不一致时，CLI 返回 `WITNESS_CHAIN`。声明缺失或格式无效返回 `INVALID_ARTIFACT`。[RPF-141 实测](../project/CURRENT_STATE.md#2026-12-01--rpf-141-witness-源码与链路诊断)
 
@@ -111,13 +111,20 @@ $verify = 'runtime.runproof_runtime.effectwitness.competition_agent_verify'
 if (Test-Path -LiteralPath $report) { throw '请选择新报告路径' }
 & $py -B -m $investigate --owner $owner --request $request > $report
 if ($LASTEXITCODE -ne 0) { throw '调查报告生成失败，请查看 stderr' }
-$sha256 = (Get-FileHash -LiteralPath $report -Algorithm SHA256).Hash.ToLowerInvariant()
-& $py -B -m $verify $report --expected-sha256 $sha256
+& $py -B -m $verify $report
 ```
 
-另存报告摘要，后续以已保存的摘要复核原字节。原完成 Witness 仍使用相同验证命令和它自己的摘要独立复核。
+首次复核成功时，verifier 退出 0 并返回 `CONTENT_CHECKED_LOCAL`。可将输出的 `sha256` 与会话 ID、文件名和采集时间另存，供以后核对这一次的原始字节。查看 `assessment.domains` 判断各项业务效果。若退款仍为 `UNCONFIRMED`，即使文件复核通过，该次调查也未确认退款。
 
-| 退出码 | 含义 |
+取得独立可信渠道保存的**这份报告**的 SHA-256 后，将其赋给 `$anchor` 并运行下面的命令。
+
+```powershell
+& $py -B -m $verify $report --expected-sha256 $anchor
+```
+
+匹配时 verifier 退出 0 并返回 `VERIFIED_ANCHORED`。同一会话刷新后可以产生不同的合法报告，误用上一份不同报告的摘要会退出 3 并返回 `WITNESS_DIGEST`。核对任务完成时，使用原 Witness 文件及其自己的参考摘要。仅持有 Witness 文件时可以先做内容复核。
+
+| 调查生成命令 `competition_agent_investigate` 的退出码 | 含义 |
 | --- | --- |
 | 0 | stdout 为 `runproof-agent-investigation/v2`。业务库当前不可读时，查看报告中的 `UNCONFIRMED` 和诊断原因 |
 | 1 | stderr 为 `SESSION_NOT_FOUND`，查无指定记录 |
