@@ -8,6 +8,14 @@ RunProof 从 `33cf231` 快进接回 RPF-148 的 `f713725`。94 个本地历史�
 
 38 份独立工作树已取消登记，原目录及实验文件保留，原登记和分支名与提交的映射存于本机 Git 忽略目录 `.local/one-main-2026-12-01/`。已有的未跟踪研究文件保留原位。唯一开发及交付目录为 `D:/CS/runproof` 的 `main`。 [D-028 补充](DECISIONS.md#2026-12-01-补充唯一工作区与同步验收) · [GPT Project 同步](../项目源文件/00-START_HERE.md#同步-gpt-project)
 
+## 2026-12-02 · RPF-168 退款重提、Windows 只读重开及发版要求
+
+Windows 的 `-Reopen` 在创建启动记录及启动进程前核对保存的 nonce 所指的普通目录和账本。找不到会话与缺失账本分别提示，链接路径会被拒绝。本机原样执行启动脚本，在源码与解包两种合成布局下比较八个前置检查，普通目录继续走原启动路径。 [运行说明](../项目源文件/RUNBOOK.md#本地-reference-agent) · [Issue #57](https://github.com/MyKr-YSteinsK/runproof/issues/57)
+
+产品 CI 和发布检查共用五项退款重提及 owner 隔离回归。合成退款回复丢失后，原请求重提取得同一会话及原 Witness，独立读取仍只有一笔退款。当时读回不可用时，后续重提维持人工复核，独立读到原退款且没有配置操作。Windows 和 Linux 隔离执行均通过五项，另有 17 项覆盖回归通过。本机记录见 `.local/rpf-168/`，Provider 调用为 0。 [回归](../../runtime/tests/test_effectwitness_request_replay.py)
+
+`product-runtime/v6` 按精确方法 ID 移出 22 个早期实验要求，包含三项旧 Windows SDK 启动格式、17 项旧子进程额度及配置，以及两项固定 SDK 检查。实现提交 `bd9e29876f997713914fab021b051fcd4222a574` 的产品 CI 通过 182 项 Python、95 项 Web 与 1 项 Node 测试。同一次发布检查三份制品已核对摘要、运行身份与方法级结果。1,246 项已登记、1,104 项适用、725 项通过、5 项允许跳过、374 项缺少可核验结果，发行仍阻断。 [发版范围](../../ci/runtime-product-coverage-scope.json) · [产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/46910386503/job/143563865528) · [发布检查](https://github.com/MyKr-YSteinsK/runproof/actions/runs/46910386342/job/143563866092)
+
 ## 2026-12-02 · RPF-167 发布前直接验证退款超时
 
 当前 Runtime 清单登记了九项退款超时回归，发布检查在本次 checkout 中执行并核对各项结果。原产品测试命令仍调用同一组用例。合成对照覆盖退款已确认、回滚无效果和当时查不清时转人工。三种情况均没有重复退款，只读复核能拒绝将事后的读回当作当时已有的证据。 [测试](../../runtime/tests/test_effectwitness_timeout_experiment.py) · [Issue #56](https://github.com/MyKr-YSteinsK/runproof/issues/56)
