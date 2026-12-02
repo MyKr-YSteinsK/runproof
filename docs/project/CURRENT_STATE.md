@@ -8,6 +8,14 @@ RunProof 从 `33cf231` 快进接回 RPF-148 的 `f713725`。94 个本地历史�
 
 38 份独立工作树已取消登记，原目录及实验文件保留，原登记和分支名与提交的映射存于本机 Git 忽略目录 `.local/one-main-2026-12-01/`。已有的未跟踪研究文件保留原位。唯一开发及交付目录为 `D:/CS/runproof` 的 `main`。 [D-028 补充](DECISIONS.md#2026-12-01-补充唯一工作区与同步验收) · [GPT Project 同步](../项目源文件/00-START_HERE.md#同步-gpt-project)
 
+## 2026-12-03 · RPF-170 账本写入拒绝及发版缺项明细
+
+从同一次发布检查逐项核对 RPF-66 和 RPF-67 的 50 个专用缺项。发版范围 `product-runtime/v8` 移出 16 个仅针对旧 Java/SDK 工厂、固定实验次数、旧日志时钟或历史验证夹具的精确方法。其余 34 个方法继续要求结果。 [范围清单](../../ci/runtime-product-coverage-scope.json) · [Issue #59](https://github.com/MyKr-YSteinsK/runproof/issues/59)
+
+新增三项回归让合成会话的 SQLite 连接拒绝账本 UPDATE 或 COMMIT。三案保留原先已提交的 4、8、16 条事件，各追加一次停手，退款／配置收据分别仍为 0／0、1／0、1／1。同一请求重提沿用原会话，完成凭证为空。三份调查原件经独立命令复核退出 0，均给出转人工核对的结论。正常对照仍可完成，原 Witness 独立通过。Windows 和本机隔离 Linux 的请求回归各 10 项通过，另有 6 项保存与重提兼容回归及 19 项覆盖核对通过。Provider 调用为 0，本机记录见 `.local/rpf-170/`。 [请求回归](../../runtime/tests/test_effectwitness_request_replay.py)
+
+实现提交 `c149c49c729a0ca78084dbb7daf17761c752e5a3` 的产品 CI 通过 187 项 Python、95 项 Web 和 1 项 Node 测试。三份同次发布检查的制品已核对摘要、运行身份及逐项结果。1,268 项登记、1,095 项适用、747 项通过、5 项允许跳过、343 项缺结果，发行仍阻断。三个新增用例由本次原始测试执行通过。发版摘要可展开每组的完整检查 ID，按专用 321 项、Windows 20 项和旧目录 2 项与制品逐项一致。 [运行手册](../项目源文件/RUNBOOK.md#ci-和交付) · [产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/46922848654/job/143609069877) · [发布检查摘要](https://github.com/MyKr-YSteinsK/runproof/actions/runs/46922848681)
+
 ## 2026-12-02 · RPF-169 会话目录保护、模型调用额度及发版报告
 
 当前只读重开入口在连接 SQLite 前拒绝链接目录和硬链接账本，原账本摘要和修改时间一致。Windows 用真实目录联接和硬链接，Linux 用目录符号链接和硬链接。发版范围 `product-runtime/v7` 按完整方法 ID 移出 15 项只服务旧 Windows 实验启动器的检查，另有 20 项 Windows 专用检查仍缺结果。 [范围清单](../../ci/runtime-product-coverage-scope.json) · [Issue #58](https://github.com/MyKr-YSteinsK/runproof/issues/58)
