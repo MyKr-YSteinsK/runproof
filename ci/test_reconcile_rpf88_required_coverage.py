@@ -36,6 +36,7 @@ class ProductCoverage(unittest.TestCase):
             ('test_other.Private.test_unreviewed_evidence', 'FROZEN_PRIVATE_ARTIFACT'),
             ('test_effectwitness_pge_r78.FrozenAcceptanceTests.test_new_unreviewed_check', 'FROZEN_PRIVATE_ARTIFACT'),
             ('test_effectwitness_pge_r73r2.RunnerContractTests.test_new_unreviewed_check', 'DEDICATED_RUNNER'),
+            ('test_effectwitness_pge_r68.R68Tests.test_new_unreviewed_sdk_check', 'LEGACY_SDK_PRECONDITION'),
             ('test_effectwitness_pge_r73.FactoryContractTests.test_factory_is_still_required', 'WINDOWS_NATIVE'),
         ]
         missing = [dict(id=method, required=True, route=route, effective_actual='UNAVAILABLE')
@@ -44,7 +45,8 @@ class ProductCoverage(unittest.TestCase):
         rows = [*self.excluded, *missing, component, dict(self.portable, effective_actual='SKIP')]
         coverage = r.product_coverage(rows, self.scope)
         self.assertEqual((coverage['inventory'], coverage['required'], coverage['passed'], coverage['skipped'],
-                          coverage['unavailable'], coverage['status']), (len(self.excluded)+6, 6, 1, 1, 4, 'BLOCKED'))
+                          coverage['unavailable'], coverage['status']),
+                         (len(rows), len(missing) + 2, 1, 1, len(missing), 'BLOCKED'))
         self.assertEqual(coverage['out_of_scope'], sorted(row['id'] for row in self.excluded))
 
     def test_coverage_can_be_satisfied_when_every_applicable_result_is_present(self):

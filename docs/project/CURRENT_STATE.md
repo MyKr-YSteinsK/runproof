@@ -8,6 +8,12 @@ RunProof 从 `33cf231` 快进接回 RPF-148 的 `f713725`。94 个本地历史�
 
 38 份独立工作树已取消登记，原目录及实验文件保留，原登记和分支名与提交的映射存于本机 Git 忽略目录 `.local/one-main-2026-12-01/`。已有的未跟踪研究文件保留原位。唯一开发及交付目录为 `D:/CS/runproof` 的 `main`。 [D-028 补充](DECISIONS.md#2026-12-01-补充唯一工作区与同步验收) · [GPT Project 同步](../项目源文件/00-START_HERE.md#同步-gpt-project)
 
+## 2026-12-02 · RPF-164 移出旧固定 SDK 实验的发行要求
+
+按 D-031，`product-runtime/v3` 将 RPF-66 和 RPF-68 的 16 个方法移出当前产品发行判定。这组方法依赖早期固定 SDK 子进程及实验夹具。当前预算预约、发送边界、未知结果后的停手和只读复核由现行产品回归验证。 [发行范围清单](../../ci/runtime-product-coverage-scope.json) · [Issue #53](https://github.com/MyKr-YSteinsK/runproof/issues/53)
+
+这 16 个已登记 ID 与基线 `13ff6bdb10026671112883cd52c29701ee444d73` 的 Actions 原件及测试源逐项一致。同路由中未登记在范围清单的新方法仍参与发行判定。
+
 ## 2026-12-02 · RPF-163 移出旧 Windows 实验运行器的发行要求
 
 RPF-73 rev-2 的 26 项检查依赖实验专有的 Windows 启动回执。按 D-031 将这组精确 ID 移出当前产品发行判定。现行范围清单同时登记已移出的 RPF-78 私有预测重放项，Canonical 核对当前 checkout 后记录清单摘要。 [发行范围清单](../../ci/runtime-product-coverage-scope.json) · [Issue #52](https://github.com/MyKr-YSteinsK/runproof/issues/52)
