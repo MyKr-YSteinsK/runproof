@@ -8,6 +8,14 @@ RunProof 从 `33cf231` 快进接回 RPF-148 的 `f713725`。94 个本地历史�
 
 38 份独立工作树已取消登记，原目录及实验文件保留，原登记和分支名与提交的映射存于本机 Git 忽略目录 `.local/one-main-2026-12-01/`。已有的未跟踪研究文件保留原位。唯一开发及交付目录为 `D:/CS/runproof` 的 `main`。 [D-028 补充](DECISIONS.md#2026-12-01-补充唯一工作区与同步验收) · [GPT Project 同步](../项目源文件/00-START_HERE.md#同步-gpt-project)
 
+## 2026-12-02 · RPF-167 发布前直接验证退款超时
+
+当前 Runtime 清单登记了九项退款超时回归，发布检查在本次 checkout 中执行并核对各项结果。原产品测试命令仍调用同一组用例。合成对照覆盖退款已确认、回滚无效果和当时查不清时转人工。三种情况均没有重复退款，只读复核能拒绝将事后的读回当作当时已有的证据。 [测试](../../runtime/tests/test_effectwitness_timeout_experiment.py) · [Issue #56](https://github.com/MyKr-YSteinsK/runproof/issues/56)
+
+首次托管验收在 Linux 清理测试临时目录时触发了受保护路径检查。同一 Linux 镜像中复现退出 1，修正测试夹具路径后九项通过并退出 0。Windows 本机两个入口分别通过九项，覆盖链路的 17 项聚焦回归通过。实际命令、退出码和诊断见 `.local/rpf-167/`。Provider 调用为 0。 [首次托管记录](https://github.com/MyKr-YSteinsK/runproof/actions/runs/46888319525/job/143485270623)
+
+修正提交 `4258a0dcd079370f2950bc66d3e97585edd3917f` 的产品 CI 通过 177 项 Python、95 项 Web 和 1 项 Node 测试。发布检查的三份同次制品经摘要及逐项核对，新增的九项均为本次原始执行通过。1,241 项已登记、1,121 项适用、720 项通过、5 项允许跳过、396 项缺少可核验结果。发行仍阻断。 [产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/46890703843/job/143493707393) · [发布检查](https://github.com/MyKr-YSteinsK/runproof/actions/runs/46890703609/job/143493706512)
+
 ## 2026-12-02 · RPF-166 移出旧 Windows 模型组件的启动检查
 
 `product-runtime/v5` 将 RPF-72 rev-3 的九个旧 SDK 启动检查移出当前发行要求，范围涵盖旧 Windows 子进程的命令参数、环境记录和配置格式。该组剩余的 25 个缺项和一个已通过的可移植检查继续计入，涵盖退款结果未知时的停写、SQLite 读回、预算与路径检查。 [发行范围清单](../../ci/runtime-product-coverage-scope.json) · [Issue #55](https://github.com/MyKr-YSteinsK/runproof/issues/55)
