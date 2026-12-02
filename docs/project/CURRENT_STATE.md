@@ -12,7 +12,7 @@ RunProof 从 `33cf231` 快进接回 RPF-148 的 `f713725`。94 个本地历史�
 
 当前产品按 `product-runtime/v1` 计算一次覆盖结论。RPF-78 的 67 个私有预测重放方法退出发行范围，同模块 39 个组件检查继续运行。对候选 Agent 的子场景判定在 Actions 摘要单列。 [发行范围决定](DECISIONS.md#d-031按当前支持的产品能力确定发行检查) · [Issue #50](https://github.com/MyKr-YSteinsK/runproof/issues/50)
 
-本地复算主线 `fa418cd39421e2673688244983856d4fcafe479f` 的正式输入，在 1,232 个原方法中保留 1,165 个必需方法。711 个通过、5 个允许跳过、449 个缺少结果，发行继续阻断。新验收器重新核对本次回执后才输出适用范围。可核对的逐项范围、命令与交付数据见 `.local/rpf-161/`。
+实现提交 `4f231fbf76a1567fcc52e22630915b89276ebbcb` 的托管门禁重新核对本次运行回执。在 1,232 个登记方法中，1,165 个适用，711 个通过、5 个允许跳过、449 个缺少结果。只有最终覆盖检查退出 1，发行继续阻断。本地对两份 Actions 制品核对长度、摘要与 checkout 后，逐项复算得到相同结论。产品 CI 通过 177 项 Python、95 项 Web 和 1 项 Node 测试。 [产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/46846350581/job/143339522071) · [发行门禁](https://github.com/MyKr-YSteinsK/runproof/actions/runs/46846350464/job/143339523327)
 
 ## 2026-12-02 · RPF-160 按源码变更选择证据复核候选
 
