@@ -25,40 +25,63 @@ r=importlib.util.module_from_spec(spec);spec.loader.exec_module(r)
 
 class ProductCoverage(unittest.TestCase):
     def setUp(self):
-        inventory = json.loads((r.ROOT / 'ci/runtime-contract-test-inventory.json').read_bytes())
-        self.replays = [dict(id=method, required=True, route='FROZEN_PRIVATE_ARTIFACT',
-                             effective_actual='UNAVAILABLE')
-                        for module in inventory['modules'] for method in module['required_ids']
-                        if method.startswith('test_effectwitness_pge_r78.FrozenAcceptanceTests.')]
+        self.scope = json.loads((r.ROOT / r.PRODUCT_SCOPE_PATH).read_bytes())
+        self.excluded = [dict(id=method, required=True, route=group['route'], effective_actual='UNAVAILABLE')
+                         for group in self.scope['exclusions'] for method in group['ids']]
         self.portable = dict(id='test_product.Current.test_readback', required=True,
                              route='PORTABLE', effective_actual='PASS')
 
-    def test_only_the_reviewed_private_replay_ids_leave_scope(self):
-        other = dict(self.replays[0], id='test_effectwitness_pge_r75.Private.test_replay')
-        new = dict(self.replays[0], id='test_effectwitness_pge_r78.FrozenAcceptanceTests.test_negative_60')
+    def test_only_explicit_method_ids_leave_scope(self):
+        required = [
+            ('test_other.Private.test_unreviewed_evidence', 'FROZEN_PRIVATE_ARTIFACT'),
+            ('test_effectwitness_pge_r78.FrozenAcceptanceTests.test_new_unreviewed_check', 'FROZEN_PRIVATE_ARTIFACT'),
+            ('test_effectwitness_pge_r73r2.RunnerContractTests.test_new_unreviewed_check', 'DEDICATED_RUNNER'),
+            ('test_effectwitness_pge_r73.FactoryContractTests.test_factory_is_still_required', 'WINDOWS_NATIVE'),
+        ]
+        missing = [dict(id=method, required=True, route=route, effective_actual='UNAVAILABLE')
+                   for method, route in required]
         component = dict(self.portable, id='test_effectwitness_pge_r78.ComponentTests.test_component_12_no_unknown_unlock')
-        rows = [*self.replays, other, new, component, dict(self.portable, effective_actual='SKIP')]
-        coverage = r.product_coverage(rows)
+        rows = [*self.excluded, *missing, component, dict(self.portable, effective_actual='SKIP')]
+        coverage = r.product_coverage(rows, self.scope)
         self.assertEqual((coverage['inventory'], coverage['required'], coverage['passed'], coverage['skipped'],
-                          coverage['unavailable'], coverage['status']), (71, 4, 1, 1, 2, 'BLOCKED'))
-        self.assertEqual(coverage['out_of_scope'], sorted(row['id'] for row in self.replays))
+                          coverage['unavailable'], coverage['status']), (len(self.excluded)+6, 6, 1, 1, 4, 'BLOCKED'))
+        self.assertEqual(coverage['out_of_scope'], sorted(row['id'] for row in self.excluded))
 
     def test_coverage_can_be_satisfied_when_every_applicable_result_is_present(self):
-        coverage = r.product_coverage([*self.replays, self.portable])
+        coverage = r.product_coverage([*self.excluded, self.portable], self.scope)
         self.assertEqual((coverage['required'], coverage['passed'], coverage['unavailable'],
                           coverage['status']), (1, 1, 0, 'SATISFIED'))
 
     def test_inconsistent_or_empty_scope_is_refused(self):
         for rows, reason in [
-            (self.replays, 'PRODUCT_EMPTY_SCOPE'),
-            (self.replays[1:] + [self.portable], 'PRODUCT_REPLAY_INVENTORY'),
-            (self.replays + [self.portable] * 2, 'PRODUCT_METHOD_ID'),
-            ([dict(self.replays[0], route='DEDICATED_RUNNER'), *self.replays[1:], self.portable], 'PRODUCT_REPLAY_ROUTE'),
-            (self.replays + [dict(self.portable, effective_actual='ERROR')], 'PRODUCT_METHOD_STATUS'),
-            (self.replays + [dict(self.portable, effective_actual='SKIP', route='WINDOWS_NATIVE')], 'PRODUCT_SKIP_ROUTE'),
+            (self.excluded, 'PRODUCT_EMPTY_SCOPE'),
+            (self.excluded[1:] + [self.portable], 'PRODUCT_SCOPE_INVENTORY'),
+            (self.excluded + [self.portable] * 2, 'PRODUCT_METHOD_ID'),
+            ([dict(self.excluded[0], route='PORTABLE'), *self.excluded[1:], self.portable], 'PRODUCT_SCOPE_ROUTE'),
+            (self.excluded + [dict(self.portable, effective_actual='ERROR')], 'PRODUCT_METHOD_STATUS'),
+            (self.excluded + [dict(self.portable, effective_actual='SKIP', route='WINDOWS_NATIVE')], 'PRODUCT_SKIP_ROUTE'),
         ]:
             with self.subTest(reason=reason), self.assertRaisesRegex(r.Invalid, reason):
-                r.product_coverage(rows)
+                r.product_coverage(rows, self.scope)
+
+    def test_scope_groups_reject_duplicates_wildcards_and_unknown_routes(self):
+        group = self.scope['exclusions'][0]
+        for changed, reason in [
+            ([group, group], 'PRODUCT_SCOPE_METHOD'),
+            ([dict(group, ids=['test_effectwitness_pge_r73r2.RunnerContractTests.*'])], 'PRODUCT_SCOPE_METHOD'),
+            ([dict(group, route='UNKNOWN_ROUTE')], 'PRODUCT_SCOPE_GROUP_ROUTE'),
+        ]:
+            with self.subTest(reason=reason), self.assertRaisesRegex(r.Invalid, reason):
+                r.exclusion_routes(dict(self.scope, exclusions=changed))
+
+    def test_scope_file_must_match_the_candidate_commit(self):
+        commit = r.git('rev-parse', 'HEAD').decode().strip()
+        scope, digest = r.load_product_scope(commit)
+        raw = (r.ROOT / r.PRODUCT_SCOPE_PATH).read_bytes().replace(b'\r\n', b'\n')
+        self.assertEqual(scope, self.scope)
+        self.assertEqual(digest, r.sha(raw))
+        with patch.object(r, 'git', return_value=b'{}'), self.assertRaisesRegex(r.Invalid, 'PRODUCT_SCOPE_SOURCE'):
+            r.load_product_scope(commit)
 
     def test_one_final_coverage_command_and_exact_workflow_identity(self):
         path = '.github/workflows/release-gate.yml'
@@ -94,7 +117,7 @@ class ProductCoverage(unittest.TestCase):
         self.assertEqual(derived['effective_required']['counts']['SKIP'], original['effective_required']['counts']['SKIP'] + 1)
         self.assertEqual(derived['unavailable_remaining'], original['unavailable_remaining'] + 1)
         self.assertEqual(derived['dedicated_unavailable_remaining'], original['dedicated_unavailable_remaining'] + 1)
-        self.assertEqual(r.product_coverage(derived['effective_required']['methods'])['status'], 'BLOCKED')
+        self.assertEqual(r.product_coverage(derived['effective_required']['methods'], self.scope)['status'], 'BLOCKED')
         fallback = r.derive(baseline, ids, {}, context, 'MISSING_EVIDENCE')
         self.assertEqual(fallback['unavailable_remaining'], derived['unavailable_remaining'] + len(ids))
         baseline['unavailable_remaining'] = 0

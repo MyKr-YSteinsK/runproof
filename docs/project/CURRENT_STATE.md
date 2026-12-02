@@ -8,6 +8,12 @@ RunProof 从 `33cf231` 快进接回 RPF-148 的 `f713725`。94 个本地历史�
 
 38 份独立工作树已取消登记，原目录及实验文件保留，原登记和分支名与提交的映射存于本机 Git 忽略目录 `.local/one-main-2026-12-01/`。已有的未跟踪研究文件保留原位。唯一开发及交付目录为 `D:/CS/runproof` 的 `main`。 [D-028 补充](DECISIONS.md#2026-12-01-补充唯一工作区与同步验收) · [GPT Project 同步](../项目源文件/00-START_HERE.md#同步-gpt-project)
 
+## 2026-12-02 · RPF-163 移出旧 Windows 实验运行器的发行要求
+
+RPF-73 rev-2 的 26 项检查依赖实验专有的 Windows 启动回执。按 D-031 将这组精确 ID 移出当前产品发行判定。现行范围清单同时登记已移出的 RPF-78 私有预测重放项，Canonical 核对当前 checkout 后记录清单摘要。 [发行范围清单](../../ci/runtime-product-coverage-scope.json) · [Issue #52](https://github.com/MyKr-YSteinsK/runproof/issues/52)
+
+基线 `a34c063160338c17276f7e3dd7fa0c21a0f4f173` 的 Actions 原件和测试源码逐项对齐这 26 个缺项。RPF-73 rev-1 的 30 项 Windows Factory 检查仍需要同次证据。
+
 ## 2026-12-02 · RPF-162 用当前清单和本次回执计算 Runtime 覆盖
 
 维护普通 Runtime 测试时，在当前清单更新有序方法 ID、文件摘要及适用的运行要求。Router、handoff、覆盖汇总和诊断按本次发现与回执重新计数。方法、路由、checkout 和回执仍需逐项一致。 [维护命令](../项目源文件/RUNBOOK.md#ci-和交付) · [Issue #51](https://github.com/MyKr-YSteinsK/runproof/issues/51)

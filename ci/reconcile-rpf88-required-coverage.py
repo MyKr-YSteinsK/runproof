@@ -383,18 +383,38 @@ def derive(base,ids,proof,c,reason=None):
         effective_required=dict(required=len(ms),methods=ms,counts=dict(counts)),
         unavailable_remaining=counts['UNAVAILABLE'],dedicated_unavailable_remaining=remaining_dedicated,
         release_eligible=False,release_executed=False,deployment_authorized=False)
-# RPF-78 replayed a private forecast trace. Limit the exclusion to the
-# reviewed method IDs; any other check in that class remains in scope.
-_REPLAY_CLASS = 'test_effectwitness_pge_r78.FrozenAcceptanceTests.'
-_REPLAY_METHODS = frozenset(_REPLAY_CLASS + method for method in (
-    'test_main_order_invariant', 'test_model_from_fit_only', 'test_no_abstention_continuation',
-    'test_original_main', 'test_prediction_truth_is_evaluation_only', 'test_public_model_exact_private',
-    'test_source_freeze', 'test_stress_original', *(f'test_negative_{i:02d}' for i in range(1, 60)),
-))
+PRODUCT_SCOPE_PATH = 'ci/runtime-product-coverage-scope.json'
 
 
-def product_coverage(rows):
+def load_product_scope(commit):
+    raw = Reader().read(ROOT / PRODUCT_SCOPE_PATH, ROOT, 'product_scope').replace(b'\r\n', b'\n')
+    source = git('cat-file', 'blob', f'{commit}:{PRODUCT_SCOPE_PATH}').replace(b'\r\n', b'\n')
+    need(raw == source, 'PRODUCT_SCOPE_SOURCE')
+    return strict(raw), sha(raw)
+
+
+def exclusion_routes(scope):
+    fields(scope, ('policy', 'exclusions'))
+    need(type(scope['policy']) is str and re.fullmatch(r'product-runtime/v[1-9][0-9]*', scope['policy']),
+         'PRODUCT_SCOPE_VERSION')
+    need(type(scope['exclusions']) is list, 'PRODUCT_SCOPE_GROUPS')
+    routes = {}
+    for group in scope['exclusions']:
+        fields(group, ('route', 'reason', 'ids'))
+        route = group['route']
+        need(route in ('FROZEN_PRIVATE_ARTIFACT', 'DEDICATED_RUNNER'), 'PRODUCT_SCOPE_GROUP_ROUTE')
+        need(type(group['reason']) is str and bool(group['reason'].strip()), 'PRODUCT_SCOPE_REASON')
+        need(type(group['ids']) is list and bool(group['ids']), 'PRODUCT_SCOPE_IDS')
+        for method in group['ids']:
+            need(type(method) is str and re.fullmatch(r'test_[A-Za-z0-9_]+\.[A-Za-z0-9_]+\.test_[A-Za-z0-9_]+', method)
+                 and method not in routes, 'PRODUCT_SCOPE_METHOD')
+            routes[method] = route
+    return routes
+
+
+def product_coverage(rows, scope):
     """Apply product scope to freshly verified method results."""
+    excluded = exclusion_routes(scope)
     seen = set()
     counts = Counter()
     for row in rows:
@@ -404,23 +424,26 @@ def product_coverage(rows):
         seen.add(method)
         need(status in ('PASS', 'SKIP', 'UNAVAILABLE'), 'PRODUCT_METHOD_STATUS')
         need(status != 'SKIP' or row['route'] == 'PORTABLE', 'PRODUCT_SKIP_ROUTE')
-        if method in _REPLAY_METHODS:
-            need(row['route'] == 'FROZEN_PRIVATE_ARTIFACT', 'PRODUCT_REPLAY_ROUTE')
+        if method in excluded:
+            need(row['route'] == excluded[method], 'PRODUCT_SCOPE_ROUTE')
         else:
             counts[status] += 1
-    need(_REPLAY_METHODS <= seen, 'PRODUCT_REPLAY_INVENTORY')
+    need(excluded.keys() <= seen, 'PRODUCT_SCOPE_INVENTORY')
     need(counts.total() > 0, 'PRODUCT_EMPTY_SCOPE')
     return {
-        'policy': 'product-runtime/v1',
+        'policy': scope['policy'],
         'status': 'BLOCKED' if counts['UNAVAILABLE'] else 'SATISFIED',
         'inventory': len(seen), 'required': counts.total(),
         'passed': counts['PASS'], 'skipped': counts['SKIP'], 'unavailable': counts['UNAVAILABLE'],
-        'out_of_scope': sorted(_REPLAY_METHODS),
+        'out_of_scope': sorted(excluded),
     }
 
 
 def assess_value(c):
-    need(sha(SELF.read_bytes())==LOADED_SHA,'LOADED_SOURCE_DRIFT');reader=Reader();base,_=legacy_revalidate(c,reader)
+    need(sha(SELF.read_bytes()) == LOADED_SHA, 'LOADED_SOURCE_DRIFT')
+    scope, scope_sha = load_product_scope(c.commit)
+    reader = Reader()
+    base, _ = legacy_revalidate(c, reader)
     source=load_pinned(R88);ids=source.IDS;reason=None;proof={}
     try:
         s=reader.json(c.stamp,c.root,'checkpoint');ids,proof=pilot_revalidate(c,reader,base,s)
@@ -428,8 +451,15 @@ def assess_value(c):
         code=str(e) if isinstance(e,(Invalid,source.Invalid)) else type(e).__name__
         reason=code if re.fullmatch('[A-Z][A-Z0-9_]{0,79}',code) else 'INVALID_RPF88_PRIVATE_EVIDENCE'
     value=derive(base,ids,proof,c,reason);value['evidence_anchors']=reader.anchors
-    value['product_runtime_coverage'] = product_coverage(value['effective_required']['methods'])
-    value['source_identity']=dict(rpf87_blob=PINS[R87],rpf88_blob=PINS[R88],assessor_lf_sha256=sha(SELF.read_bytes().replace(b'\r\n',b'\n')),workflow_lf_sha256=sha(pinned('.github/workflows/release-gate.yml',PINS['.github/workflows/release-gate.yml']).replace(b'\r\n',b'\n')))
+    value['product_runtime_coverage'] = product_coverage(value['effective_required']['methods'], scope)
+    workflow = '.github/workflows/release-gate.yml'
+    value['source_identity'] = {
+        'rpf87_blob': PINS[R87],
+        'rpf88_blob': PINS[R88],
+        'product_scope_lf_sha256': scope_sha,
+        'assessor_lf_sha256': sha(SELF.read_bytes().replace(b'\r\n', b'\n')),
+        'workflow_lf_sha256': sha(pinned(workflow, PINS[workflow]).replace(b'\r\n', b'\n')),
+    }
     return value
 def main(argv=None):
     argv=list(sys.argv[1:] if argv is None else argv)
@@ -453,7 +483,7 @@ def main(argv=None):
               f"Of {coverage['inventory']} recorded checks, {coverage['required']} apply to this product. "
               f"{coverage['passed']} passed, {coverage['skipped']} allowed skips, "
               f"{coverage['unavailable']} missing required results. "
-              f"{len(coverage['out_of_scope'])} private forecast replay checks are outside product scope.")
+              f"{len(coverage['out_of_scope'])} research checks are outside the current product's scope.")
         return int(coverage['status'] == 'BLOCKED')
     except Exception as exc:
         code=str(exc) if isinstance(exc,Invalid) or type(exc).__name__=='Invalid' else type(exc).__name__.upper()
