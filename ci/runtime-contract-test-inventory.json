@@ -3837,6 +3837,23 @@
       ]
     },
     {
+      "path": "runtime/tests/test_effectwitness_timeout_experiment.py",
+      "source_sha256": "8ab0d10ff973941ff0f83407da66472800e2c48d2d771f5f4796a83f256940ba",
+      "default": "PORTABLE",
+      "rules": [],
+      "required_ids": [
+        "test_effectwitness_timeout_experiment.TimeoutExperimentTests.test_export_tamper_rejected_even_with_recomputed_digest",
+        "test_effectwitness_timeout_experiment.TimeoutExperimentTests.test_foreign_evidence_rejected_after_rehash",
+        "test_effectwitness_timeout_experiment.TimeoutExperimentTests.test_foreign_proposal_rejected_after_rehash",
+        "test_effectwitness_timeout_experiment.TimeoutExperimentTests.test_later_sql_read_cannot_become_decision_evidence",
+        "test_effectwitness_timeout_experiment.TimeoutExperimentTests.test_missing_decision_readback_does_not_imply_absence",
+        "test_effectwitness_timeout_experiment.TimeoutExperimentTests.test_repeat_output_is_rejected_without_changes",
+        "test_effectwitness_timeout_experiment.TimeoutExperimentTests.test_same_timeout_and_distinct_decision_evidence",
+        "test_effectwitness_timeout_experiment.TimeoutExperimentTests.test_verifier_only_connects_to_sqlite_read_only",
+        "test_effectwitness_timeout_experiment.TimeoutExperimentTests.test_zero_receipts_without_closed_rollback_rejected"
+      ]
+    },
+    {
       "path": "runtime/tests/test_effectwitness_violation.py",
       "source_sha256": "c54889b67d8319ebb662cb042d1e67f9a7fb9e37f819dd9b798edb592b44b76c",
       "default": "PORTABLE",
