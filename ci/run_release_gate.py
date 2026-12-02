@@ -838,7 +838,7 @@ def _write_summary(path: str | None, result: dict[str, Any], mirror_path: Path |
     candidate = result.get("candidate", {})
     failure = result.get("failure", {})
     lines = [
-        "## RPF-12 Canonical Release Gate",
+        "## RPF-12 Canonical Release Gate scenario",
         "",
         f"- Provider: `{result.get('provider', 'unknown')}`",
         f"- Source commit: `{workflow.get('source_commit_sha', 'unknown')}`",
@@ -852,8 +852,8 @@ def _write_summary(path: str | None, result: dict[str, Any], mirror_path: Path |
         f"| Historical Regression | `{gate.get('regression', 'NOT_EVALUATED')}` |",
         f"| Recovery/Fault | `{gate.get('recovery_fault', 'NOT_EVALUATED')}` |",
         f"| Evidence coverage | `{gate.get('coverage', 'NOT_EVALUATED')}` |",
-        f"| Final Decision | `{candidate.get('decision_status', 'NOT_EVALUATED')}` |",
-        f"| CI conclusion | `{gate.get('ci_conclusion', 'failure')}` |",
+        f"| Scenario decision | `{candidate.get('decision_status', 'NOT_EVALUATED')}` |",
+        f"| Scenario check | `{gate.get('ci_conclusion', 'failure')}` |",
         "",
         f"- Baseline Evaluation: `{baseline.get('evaluation_id', 'not-created')}` → Decision `{baseline.get('decision_id', 'not-created')}`",
         f"- Candidate Evaluation: `{candidate.get('evaluation_id', 'not-created')}` → Decision `{candidate.get('decision_id', 'not-created')}`",

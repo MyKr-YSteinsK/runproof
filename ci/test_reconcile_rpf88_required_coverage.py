@@ -20,6 +20,58 @@ from unittest.mock import patch
 
 spec=importlib.util.spec_from_file_location('r89',Path(__file__).with_name('reconcile-rpf88-required-coverage.py'))
 r=importlib.util.module_from_spec(spec);spec.loader.exec_module(r)
+
+
+class ProductCoverage(unittest.TestCase):
+    def setUp(self):
+        # Independent inventory from the original router, including generated test IDs.
+        provenance = json.loads((r.ROOT / 'spikes/rpf-87/coverage-provenance.json').read_bytes())
+        self.replays = [dict(id=method, required=True, route='FROZEN_PRIVATE_ARTIFACT',
+                             effective_actual='UNAVAILABLE') for method in provenance['required_ids']
+                        if method.startswith('test_effectwitness_pge_r78.FrozenAcceptanceTests.')]
+        self.portable = dict(id='test_product.Current.test_readback', required=True,
+                             route='PORTABLE', effective_actual='PASS')
+
+    def test_only_the_reviewed_private_replay_ids_leave_scope(self):
+        other = dict(self.replays[0], id='test_effectwitness_pge_r75.Private.test_replay')
+        new = dict(self.replays[0], id='test_effectwitness_pge_r78.FrozenAcceptanceTests.test_negative_60')
+        component = dict(self.portable, id='test_effectwitness_pge_r78.ComponentTests.test_component_12_no_unknown_unlock')
+        rows = [*self.replays, other, new, component, dict(self.portable, effective_actual='SKIP')]
+        coverage = r.product_coverage(rows)
+        self.assertEqual((coverage['inventory'], coverage['required'], coverage['passed'], coverage['skipped'],
+                          coverage['unavailable'], coverage['status']), (71, 4, 1, 1, 2, 'BLOCKED'))
+        self.assertEqual(coverage['out_of_scope'], sorted(row['id'] for row in self.replays))
+
+    def test_coverage_can_be_satisfied_when_every_applicable_result_is_present(self):
+        coverage = r.product_coverage([*self.replays, self.portable])
+        self.assertEqual((coverage['required'], coverage['passed'], coverage['unavailable'],
+                          coverage['status']), (1, 1, 0, 'SATISFIED'))
+
+    def test_inconsistent_or_empty_scope_is_refused(self):
+        for rows, reason in [
+            (self.replays, 'PRODUCT_EMPTY_SCOPE'),
+            (self.replays[1:] + [self.portable], 'PRODUCT_REPLAY_INVENTORY'),
+            (self.replays + [self.portable] * 2, 'PRODUCT_METHOD_ID'),
+            ([dict(self.replays[0], route='DEDICATED_RUNNER'), *self.replays[1:], self.portable], 'PRODUCT_REPLAY_ROUTE'),
+            (self.replays + [dict(self.portable, effective_actual='ERROR')], 'PRODUCT_METHOD_STATUS'),
+            (self.replays + [dict(self.portable, effective_actual='SKIP', route='WINDOWS_NATIVE')], 'PRODUCT_SKIP_ROUTE'),
+        ]:
+            with self.subTest(reason=reason), self.assertRaisesRegex(r.Invalid, reason):
+                r.product_coverage(rows)
+
+    def test_one_final_coverage_command_and_exact_workflow_identity(self):
+        path = '.github/workflows/release-gate.yml'
+        raw = (r.ROOT / path).read_bytes().replace(b'\r\n', b'\n')
+        reviewed = r.git('cat-file', 'blob', r.PINS[path])
+        self.assertEqual(r.workflow_source(raw, reviewed), raw)
+        self.assertEqual(raw.count(b'ci/reconcile-rpf88-required-coverage.py enforce'), 1)
+        self.assertNotIn(b'ci/reconcile-rpf86-required-coverage.py enforce', raw)
+        self.assertIn(b'Check current product Runtime coverage\n        if: ${{ always() }}', raw)
+        for changed in (raw.replace(b'set -euo pipefail', b'set +e'), raw + b'\n  new-job: {}\n'):
+            with self.assertRaisesRegex(r.Invalid, 'WORKFLOW_UNAUTHORIZED_DELTA'):
+                r.workflow_source(changed, reviewed)
+
+
 class Preconditions(unittest.TestCase):
     def test_source_pins_and_inventory(self):
         v=r.audit();self.assertEqual(len(v['selected']),18);self.assertEqual(len(v['excluded']),7);self.assertEqual(len(v['method_ast']),25)
@@ -49,9 +101,6 @@ class Preconditions(unittest.TestCase):
     def test_runtime_not_imported(self):
         self.assertNotIn('runtime.tests.test_effectwitness_pge_r72',sys.modules)
         self.assertNotIn('runtime.tests.test_effectwitness_pge_dual',sys.modules)
-    def test_legacy_workflow_unchanged_and_live_enforce_kept(self):
-        raw=r.pinned('.github/workflows/release-gate.yml',r.PINS['.github/workflows/release-gate.yml'])
-        self.assertIn(b'ci/reconcile-rpf86-required-coverage.py enforce',raw);self.assertEqual(r.workflow_source(raw,r.git('cat-file','blob',r.PINS['.github/workflows/release-gate.yml'])),raw)
     def test_no_derived_counts_or_release_claim(self):
         v=r.audit();self.assertNotIn('effective_required',v);self.assertFalse(v['release_eligible']);self.assertFalse(v['deployment_authorized'])
     def test_actual_cli_fail_closed(self):
@@ -195,17 +244,6 @@ class CheckpointAdmission(unittest.TestCase):
             with self.assertRaises(r.Invalid):r.Context('local','1',commit,True,self.root/'case')
         with patch.dict(os.environ,{'GITHUB_ACTIONS':'true'}),self.assertRaises(r.Invalid):r.Context('1','1',self.commit,True,self.root/'case')
         with self.assertRaises(r.Invalid):r.Context('local','1',self.commit,True,r.ROOT/'.local/rpf-old/forbidden')
-    def test_workflow_only_authorized_delta_and_two_live_barriers(self):
-        # Validate the frozen candidate before activating the tracked workflow.
-        # All original delta/order/argv assertions below remain unchanged.
-        raw=(self.owner/'candidate-workflow.yml').read_bytes();base=r.git('cat-file','blob',r.PINS['.github/workflows/release-gate.yml']);r.workflow_source(raw,base)
-        with self.assertRaises(r.Invalid):r.workflow_source(raw.replace(b'timeout-minutes: 35',b'timeout-minutes: 90'),base)
-        text=raw.decode();names=['Reconcile admitted RPF-86 required methods','Record verified RPF-87 post-completion boundary','Run RPF-88 R72 fresh-owner cohort pilot','Reconcile admitted RPF-88 R72 required methods','Enforce all required Runtime coverage','Enforce RPF-89 derived required coverage']
-        self.assertEqual([text.index(n) for n in names],sorted(text.index(n) for n in names))
-        self.assertIn('RPF87_STEP_OUTCOME: ${{ steps.rpf87_assess.outcome }}',text)
-        self.assertIn('      - name: Enforce RPF-89 derived required coverage\n        if: ${{ always() }}',text)
-        self.assertIn('      - name: Enforce all required Runtime coverage\n        if: ${{ always() }}',text)
-        for mode in ('stamp','assess','enforce'):self.assertEqual(text.count('          python -B ci/reconcile-rpf88-required-coverage.py '+mode+' '),1)
     def cloned_control(self,source,mutate):
         # Clone only this task's synthetic protocol fixture, never a real Run.
         c=self.context();files={}

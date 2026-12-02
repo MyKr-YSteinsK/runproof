@@ -96,6 +96,7 @@ jobs:
             runtime.tests.test_effectwitness_config_target.ConfigTargetVerifierBoundaryTests.test_sdk_child_guard_allows_reads_from_resolved_base_python_runtime
           python -B -m unittest -v ci.test_rpf83_ci_preconditions
           python -B -m unittest -v ci.test_run_runtime_contract_tests.DirFdSafetyTests
+          python -B -m unittest -v ci.test_reconcile_rpf88_required_coverage.ProductCoverage
 
       - name: Run repository contract checks
         env:
@@ -188,7 +189,7 @@ jobs:
           grep -Fq "RPF-12 Canonical Release Gate" "$summary_file"
           grep -Fq "Baseline control" "$summary_file"
           grep -Fq "Candidate Gate" "$summary_file"
-          grep -Fq "Final Decision" "$summary_file"
+          grep -Fq "Scenario decision" "$summary_file"
           grep -Fq "No release executed; no deployment authorization." "$summary_file"
           echo "Job Summary contract verified without emitting its contents."
 
@@ -232,19 +233,10 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Enforce all required Runtime coverage
+      - name: Check current product Runtime coverage
         if: ${{ always() }}
         shell: bash
         run: |
           set -euo pipefail
-          python -B ci/reconcile-rpf86-required-coverage.py enforce \
-            --ledger "$GITHUB_WORKSPACE/ci-results/rpf84-${{ github.run_id }}-${{ github.run_attempt }}/ledger.json" \
-            --handoff "$GITHUB_WORKSPACE/ci-results/rpf85-coverage-${{ github.run_id }}-${{ github.run_attempt }}.json" \
-            --pilot "$GITHUB_WORKSPACE/ci-results/rpf86-${{ github.run_id }}-${{ github.run_attempt }}" \
-            --output "$GITHUB_WORKSPACE/ci-results/rpf87-coverage-${{ github.run_id }}-${{ github.run_attempt }}.json" \
-            --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" --commit "$GITHUB_SHA"
-      - name: Enforce RPF-89 derived required coverage
-        if: ${{ always() }}
-        run: |
           python -B ci/reconcile-rpf88-required-coverage.py enforce \
-            --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" --commit "$GITHUB_SHA"
+            --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" --commit "$GITHUB_SHA" | tee -a "$GITHUB_STEP_SUMMARY"

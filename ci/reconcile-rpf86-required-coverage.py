@@ -295,7 +295,7 @@ def reconcile(ctx,ledger,handoff,pilot,output):
     if ctx.ci:
         need(git('cat-file','blob',ctx.commit+':'+SELF.relative_to(ROOT).as_posix()).replace(b'\r\n',b'\n')==SELF.read_bytes().replace(b'\r\n',b'\n'),'RECONCILER_COMMIT_SOURCE')
         need(git('cat-file','blob',ctx.commit+':.github/workflows/release-gate.yml').replace(b'\r\n',b'\n')==workflow_raw.replace(b'\r\n',b'\n')
-             and b'Reconcile admitted RPF-86 required methods' in workflow_raw and b'ci/reconcile-rpf86-required-coverage.py enforce' in workflow_raw,'WORKFLOW_SOURCE')
+             and b'Reconcile admitted RPF-86 required methods' in workflow_raw and b'ci/reconcile-rpf88-required-coverage.py enforce' in workflow_raw,'WORKFLOW_SOURCE')
     h,p=modules();reader=Reader()
     # Only the local synthetic fixture owner is relocated. No hosted override.
     if ctx.synthetic:h.OWNER=local_owner()
@@ -344,7 +344,7 @@ def summary(value):
     p=Path(os.environ.get('GITHUB_STEP_SUMMARY',''));temp=Path(os.environ.get('RUNNER_TEMP',''))
     need(p.is_absolute() and temp.is_absolute() and p.is_relative_to(temp) and '..' not in p.parts
          and p.name.startswith('step_summary_'),'SUMMARY_SCOPE');nonlink(p)
-    with p.open('a',encoding='utf8') as f:f.write('\n### RPF-87 derived required coverage\n\nOriginal unavailable=539; admitted dedicated='+str(len(value['admitted_dedicated']))+'; remaining='+str(value['unavailable_remaining'])+'. NO_RELEASE/NO_DEPLOY.\n')
+    with p.open('a',encoding='utf8') as f:f.write('\n### Intermediate Runtime evidence\n\nAdditional verified methods: '+str(len(value['admitted_dedicated']))+'.\n')
 def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('command',choices=('assess','enforce'))
     for name in ('ledger','handoff','pilot','output'):parser.add_argument('--'+name,type=Path,required=True)

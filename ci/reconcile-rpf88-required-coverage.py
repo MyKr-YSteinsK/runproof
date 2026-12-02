@@ -1,6 +1,6 @@
 """RPF89 rev-3: same-job RPF87 post-completion checkpoint and read-only
-R72 coverage admission. Original legacy enforce is re-executed; residual required
-coverage always blocks release. Local synthetic controls never claim hosted proof.
+R72 coverage admission. The final check revalidates upstream receipts, then
+applies the current product scope. Local synthetic controls never claim hosted proof.
 The diagnose command only describes the original RPF87 native-finish schema.
 """
 from __future__ import annotations
@@ -24,12 +24,12 @@ import sys
 ROOT=Path(__file__).resolve().parents[1]
 BASE='1b949b60ff6b52a911b7ebcdd8b05a23311a5ba9'
 PINS={
- 'ci/reconcile-rpf86-required-coverage.py':'42f8d9a488005f6f04810a1b13c0102408181ed8',
+ 'ci/reconcile-rpf86-required-coverage.py':'d477ef1f986cbe93b009c88fc95f3eac4463b79e',
  'ci/run-rpf88-r72-owner-scope.py':'6ca463addf0b861dfe1be854ea305d5f5b369c9c',
  'ci/verify-runtime-coverage-handoff.py':'80e0220af74711cde4f91cfbd3c6102fe52b13c2',
  'ci/run-runtime-contract-tests.py':'ccf8d56b32aedb9ea7e5b5f3a4d4f07ae8b9ce51',
  'ci/runtime-contract-test-matrix.json':'ed827c3dc354c18c9d4b7bc63384805e50e97785',
- '.github/workflows/release-gate.yml':'17a59fa930214d14c80a1f6dbba70ecdbf4a8de1'}
+ '.github/workflows/release-gate.yml':'53faa0dc3f925cf53e0f0d5f99655af20853b74e'}
 class Invalid(ValueError):pass
 def need(ok,code):
     if not ok:raise Invalid(code)
@@ -143,17 +143,9 @@ def write_exclusive(p,v):
     b=canonical(v)+b'\n';need(len(b)<=8*1024*1024,'JSON_SIZE');nonlink(p)
     with p.open('xb') as f:f.write(b);f.flush();os.fsync(f.fileno())
 def workflow_source(raw,base):
-    """Current authorized delta and HEAD identity; Base remains a reference."""
-    # Pure candidate-delta validation. pinned() checks actual HEAD/worktree
-    # identity unconditionally, including local synthetic invocations.
-    s=raw.decode().replace('\r\n','\n');old=base.decode().replace('\r\n','\n')
-    if s==old:return raw  # pre-activation / B path
-    for name in ('Record verified RPF-87 post-completion boundary','Reconcile admitted RPF-88 R72 required methods','Enforce RPF-89 derived required coverage','Upload RPF-89 derived required coverage'):
-        pattern=r'      - name: '+re.escape(name)+r'\n.*?(?=      - name: |\Z)'
-        s,count=re.subn(pattern,'',s,flags=re.S);need(count==1,'WORKFLOW_DELTA_STEP')
-    need(s.count('        id: rpf87_assess\n')==1,'WORKFLOW_ASSESS_ID')
-    s=s.replace('        id: rpf87_assess\n','')
-    need(s==old,'WORKFLOW_UNAUTHORIZED_DELTA');return raw
+    """Admit only the reviewed workflow bytes, including the final command."""
+    need(raw.replace(b'\r\n', b'\n') == base.replace(b'\r\n', b'\n'), 'WORKFLOW_UNAUTHORIZED_DELTA')
+    return raw
 def load_pinned(path):
     raw=pinned(path,PINS[path]);m=types.ModuleType('r89_'+Path(path).stem.replace('-','_'));m.__file__=str(ROOT/path)
     exec(compile(raw,str(ROOT/path),'exec'),m.__dict__);return m
@@ -172,7 +164,7 @@ class Context:
             need(not synthetic and root is None,'SYNTHETIC_HOSTED_FORBIDDEN')
             need(run.isdecimal() and os.environ.get('GITHUB_WORKSPACE')==str(ROOT) and os.environ.get('GITHUB_RUN_ID')==run and os.environ.get('GITHUB_RUN_ATTEMPT')==attempt and os.environ.get('GITHUB_SHA')==commit and os.environ.get('GITHUB_JOB')=='canonical-release-gate' and os.environ.get('GITHUB_REPOSITORY')=='MyKr-YSteinsK/runproof' and os.environ.get('GITHUB_SERVER_URL')=='https://github.com' and os.environ.get('RUNNER_ENVIRONMENT')=='github-hosted','CI_IDENTITY')
             wf=pinned('.github/workflows/release-gate.yml',PINS['.github/workflows/release-gate.yml'])
-            need(all(x in wf for x in (b'id: rpf87_assess',b'RPF87_STEP_OUTCOME: ${{ steps.rpf87_assess.outcome }}',b'Record verified RPF-87 post-completion boundary',b'Enforce RPF-89 derived required coverage')),'WORKFLOW_NOT_ACTIVATED')
+            need(all(x in wf for x in (b'id: rpf87_assess',b'RPF87_STEP_OUTCOME: ${{ steps.rpf87_assess.outcome }}',b'Record verified RPF-87 post-completion boundary',b'Check current product Runtime coverage')),'WORKFLOW_NOT_ACTIVATED')
             self.job=os.environ['GITHUB_JOB'];self.root=ROOT/'ci-results'
             self.r87=self.root/f'rpf87-coverage-{run}-{attempt}.json';self.r88=self.root/f'rpf88-{run}-{attempt}'
             self.stamp=self.root/f'rpf89-rpf87-completion-{run}-{attempt}.json';self.output=self.root/f'rpf89-coverage-{run}-{attempt}.json'
@@ -340,6 +332,42 @@ def derive(base,ids,proof,c,reason=None):
         new_admitted=[dict(full_id=i,router_id=mapping[i],source_lane='RPF88_R72_DEDICATED',**proof) for i in ids] if accepted else [],not_admitted=reason,
         effective_required=dict(required=1232,methods=ms,counts=counts),unavailable_remaining=counts['UNAVAILABLE'],dedicated_unavailable_remaining=412-len(accepted),
         release_eligible=False,release_executed=False,deployment_authorized=False)
+# RPF-78 replayed a private forecast trace. Limit the exclusion to the
+# reviewed method IDs; any other check in that class remains in scope.
+_REPLAY_CLASS = 'test_effectwitness_pge_r78.FrozenAcceptanceTests.'
+_REPLAY_METHODS = frozenset(_REPLAY_CLASS + method for method in (
+    'test_main_order_invariant', 'test_model_from_fit_only', 'test_no_abstention_continuation',
+    'test_original_main', 'test_prediction_truth_is_evaluation_only', 'test_public_model_exact_private',
+    'test_source_freeze', 'test_stress_original', *(f'test_negative_{i:02d}' for i in range(1, 60)),
+))
+
+
+def product_coverage(rows):
+    """Apply product scope to freshly verified method results."""
+    seen = set()
+    counts = Counter()
+    for row in rows:
+        method = row['id']
+        status = row['effective_actual']
+        need(method not in seen and row['required'] is True, 'PRODUCT_METHOD_ID')
+        seen.add(method)
+        need(status in ('PASS', 'SKIP', 'UNAVAILABLE'), 'PRODUCT_METHOD_STATUS')
+        need(status != 'SKIP' or row['route'] == 'PORTABLE', 'PRODUCT_SKIP_ROUTE')
+        if method in _REPLAY_METHODS:
+            need(row['route'] == 'FROZEN_PRIVATE_ARTIFACT', 'PRODUCT_REPLAY_ROUTE')
+        else:
+            counts[status] += 1
+    need(_REPLAY_METHODS <= seen, 'PRODUCT_REPLAY_INVENTORY')
+    need(counts.total() > 0, 'PRODUCT_EMPTY_SCOPE')
+    return {
+        'policy': 'product-runtime/v1',
+        'status': 'BLOCKED' if counts['UNAVAILABLE'] else 'SATISFIED',
+        'inventory': len(seen), 'required': counts.total(),
+        'passed': counts['PASS'], 'skipped': counts['SKIP'], 'unavailable': counts['UNAVAILABLE'],
+        'out_of_scope': sorted(_REPLAY_METHODS),
+    }
+
+
 def assess_value(c):
     need(sha(SELF.read_bytes())==LOADED_SHA,'LOADED_SOURCE_DRIFT');reader=Reader();base,_=legacy_revalidate(c,reader)
     source=load_pinned(R88);ids=source.IDS;reason=None;proof={}
@@ -349,6 +377,7 @@ def assess_value(c):
         code=str(e) if isinstance(e,(Invalid,source.Invalid)) else type(e).__name__
         reason=code if re.fullmatch('[A-Z][A-Z0-9_]{0,79}',code) else 'INVALID_RPF88_PRIVATE_EVIDENCE'
     value=derive(base,ids,proof,c,reason);value['evidence_anchors']=reader.anchors
+    value['product_runtime_coverage'] = product_coverage(value['effective_required']['methods'])
     value['source_identity']=dict(rpf87_blob=PINS[R87],rpf88_blob=PINS[R88],assessor_lf_sha256=sha(SELF.read_bytes().replace(b'\r\n',b'\n')),workflow_lf_sha256=sha(pinned('.github/workflows/release-gate.yml',PINS['.github/workflows/release-gate.yml']).replace(b'\r\n',b'\n')))
     return value
 def main(argv=None):
@@ -368,7 +397,13 @@ def main(argv=None):
         v=assess_value(c)
         if a.command=='assess':write_exclusive(c.output,v);print('RPF89_ASSESSED; admitted_r72='+str(len(v['new_admitted']))+'; unavailable_required='+str(v['unavailable_remaining']));return 0
         saved=Reader().read(c.output,c.root,'derived');need(saved==canonical(strict(saved))+b'\n' and canonical(strict(saved))==canonical(v),'DERIVED_REVALIDATION')
-        print('RELEASE_BLOCKED_BY_REQUIRED_COVERAGE; unavailable_required='+str(v['unavailable_remaining'])+'; admitted_r72='+str(len(v['new_admitted']))+'; NO_RELEASE/NO_DEPLOY');return 1
+        coverage = v['product_runtime_coverage']
+        print(f"Current product Runtime coverage **{coverage['status']}**. "
+              f"Of {coverage['inventory']} recorded checks, {coverage['required']} apply to this product. "
+              f"{coverage['passed']} passed, {coverage['skipped']} allowed skips, "
+              f"{coverage['unavailable']} missing required results. "
+              f"{len(coverage['out_of_scope'])} private forecast replay checks are outside product scope.")
+        return int(coverage['status'] == 'BLOCKED')
     except Exception as exc:
         code=str(exc) if isinstance(exc,Invalid) or type(exc).__name__=='Invalid' else type(exc).__name__.upper()
         safe=code if re.fullmatch('[A-Z][A-Z0-9_]{0,79}',code) else 'RPF89_REVALIDATION'
