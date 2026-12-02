@@ -8,6 +8,14 @@ RunProof 从 `33cf231` 快进接回 RPF-148 的 `f713725`。94 个本地历史�
 
 38 份独立工作树已取消登记，原目录及实验文件保留，原登记和分支名与提交的映射存于本机 Git 忽略目录 `.local/one-main-2026-12-01/`。已有的未跟踪研究文件保留原位。唯一开发及交付目录为 `D:/CS/runproof` 的 `main`。 [D-028 补充](DECISIONS.md#2026-12-01-补充唯一工作区与同步验收) · [GPT Project 同步](../项目源文件/00-START_HERE.md#同步-gpt-project)
 
+## 2026-12-03 · RPF-171 失败会话提示、账本容量与发版范围
+
+Reference Agent 的网页调查明确区分本次确认效果、未发现变化、无法确认及状态与收据不一致。已停手会话显示记录中是否有配置提议，调查指引转人工、保留报告并暂停进一步写入。完成会话指引复核原 Witness。Windows Edge 158.0.4370.45 通过实际只读产品网关重开五个合成会话，覆盖退款前停手、退款已发生但故障事件没保存、当前无法读回、完成凭证保存失败和正常完成。五份报告及一份原 Witness 的下载字节和 SHA-256 与各自原响应一致，独立文件命令均退出 0。26 次 API 请求全为 GET，五个 owner 的文件摘要与修改时间一致。 [运行手册](../项目源文件/RUNBOOK.md#调查报告-v2) · [Issue #60](https://github.com/MyKr-YSteinsK/runproof/issues/60)
+
+合成账本在冻结完成凭证时达到 SQLite 页数上限，实测 `SQLITE_FULL`。两域收据各一张，任务转人工且没有完成凭证。另一回归用不同会话产生的真实退款反馈，现行 Agent 停在配置写入前，仍能独立核对目标会话那笔退款。Windows 与隔离 Linux 各通过 12 项请求回归，页面模块 21 项、覆盖判定与对账 20 项通过。Provider 调用为 0，本机记录见 `.local/rpf-171/`。
+
+按 `product-runtime/v9` 复核 41 项缺结果的旧检查，移出 RPF-74 和配置旧实验的 10 项及旧 JSONL journal 的 2 项，其余 29 项继续要求结果。实现提交 `9f212d2aafc905044af02df3fdf9a0aa4078a5b4` 的产品 CI 通过 189 项 Python、96 项 Web、1 项 Node。三个同次制品的摘要和身份已核对，两条新增回归在本次通过。1,270 项登记、1,085 项适用、749 项通过、5 项允许跳过、331 项缺结果，包含专用环境 311 项及 Windows 20 项。331 条发版明细与逐项结果一致，发行仍阻断。 [范围清单](../../ci/runtime-product-coverage-scope.json) · [产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/46933647835/job/143649199287) · [发版摘要](https://github.com/MyKr-YSteinsK/runproof/actions/runs/46933647829)
+
 ## 2026-12-03 · RPF-170 账本写入拒绝及发版缺项明细
 
 从同一次发布检查逐项核对 RPF-66 和 RPF-67 的 50 个专用缺项。发版范围 `product-runtime/v8` 移出 16 个仅针对旧 Java/SDK 工厂、固定实验次数、旧日志时钟或历史验证夹具的精确方法。其余 34 个方法继续要求结果。 [范围清单](../../ci/runtime-product-coverage-scope.json) · [Issue #59](https://github.com/MyKr-YSteinsK/runproof/issues/59)
