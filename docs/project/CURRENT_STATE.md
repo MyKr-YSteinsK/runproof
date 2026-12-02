@@ -16,7 +16,7 @@ RunProof 从 `33cf231` 快进接回 RPF-148 的 `f713725`。94 个本地历史�
 
 按 `product-runtime/v11` 核对 RPF-72 rev-2 的 18 项专用缺项和 20 项 Windows 缺项，移出 11 项只服务旧预约、固定额度或模拟 SDK 接口的要求。目录约束、收据完整性和结果未明时停手等 27 项继续要求结果。本机通过 98 项 Web 测试和 20 项覆盖对账测试。Provider 调用为 0，记录见 `.local/rpf-173/`。 [范围清单](../../ci/runtime-product-coverage-scope.json)
 
-实现提交 `ace816e1123ae6048a731f50d86984742384be1a` 已推送到 main。本机按当前范围对账得到 315 个缺项，分别为专用环境 304 项和 Windows 11 项。北京时间 12 月 3 日 02:56 查询时，GitHub Actions 正在恢复，尚未出现该实现提交的产品测试或发布检查。远端结论以实际作业日志为准。 [实现提交检查](https://github.com/MyKr-YSteinsK/runproof/commit/ace816e1123ae6048a731f50d86984742384be1a/checks) · [故障通报](https://www.githubstatus.com/incidents/121bhnw0ptrb)
+实现提交 `ace816e1123ae6048a731f50d86984742384be1a` 的产品 CI 通过 193 项 Python、98 项 Web 和 1 项 Node 测试。已核对同次发布检查三份制品的摘要、身份与逐项结果，两条新增配置回归均在该次原始执行中通过。1,274 项登记、1,073 项适用、753 项通过、5 项允许跳过、315 项缺少结果，其中专用环境 304 项、Windows 11 项。发行仍阻断。 [产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/46947767406/job/143700659304) · [发布前检查](https://github.com/MyKr-YSteinsK/runproof/actions/runs/46947767777)
 
 ## 2026-12-03 · RPF-172 调查缺口、匹配源码与请求边界
 
