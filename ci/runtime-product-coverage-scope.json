@@ -1,5 +1,5 @@
 {
-  "policy": "product-runtime/v4",
+  "policy": "product-runtime/v5",
   "exclusions": [
     {
       "route": "FROZEN_PRIVATE_ARTIFACT",
@@ -134,6 +134,21 @@
       "ids": [
         "test_effectwitness_pge_r75.OfflinePolicyTests.test_33_cli_missing_file_exit_two",
         "test_effectwitness_pge_r76.OfflineEvaluationTests.test_44_missing_file_exit_two"
+      ]
+    },
+    {
+      "route": "DEDICATED_RUNNER",
+      "reason": "RPF-72 rev-3 validates the Windows process arguments, recorded environment and configuration of its fixed research SDK child. The current product uses a different execution path.",
+      "ids": [
+        "test_effectwitness_pge_r72r3.BudgetTests.test_env_reanchored_relative_untrusted_and_key_rejected",
+        "test_effectwitness_pge_r72r3.BudgetTests.test_frozen_env_snapshot_independent_of_input_mutation",
+        "test_effectwitness_pge_r72r3.BudgetTests.test_historical_env_A_accepts_when_host_B_and_native_helper_disabled",
+        "test_effectwitness_pge_r72r3.BudgetTests.test_launch_command_owner_and_cross_domain_reanchor_rejected",
+        "test_effectwitness_pge_r72r3.BudgetTests.test_launch_missing_mapping_and_noncanonical_reject",
+        "test_effectwitness_pge_r72r3.BudgetTests.test_live_actual_env_mismatch_rejects_before_spawn",
+        "test_effectwitness_pge_r72r3.BudgetTests.test_raw_cfg_duplicate_noncanonical_and_overlong_rejected",
+        "test_effectwitness_pge_r72r3.BudgetTests.test_windows_extra_flag_executable_cwd_and_env_rejected",
+        "test_effectwitness_pge_r72r3.BudgetTests.test_windows_native_serialized_argv_and_sanitized_env"
       ]
     }
   ]
