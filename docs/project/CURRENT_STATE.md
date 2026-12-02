@@ -8,6 +8,16 @@ RunProof 从 `33cf231` 快进接回 RPF-148 的 `f713725`。94 个本地历史�
 
 38 份独立工作树已取消登记，原目录及实验文件保留，原登记和分支名与提交的映射存于本机 Git 忽略目录 `.local/one-main-2026-12-01/`。已有的未跟踪研究文件保留原位。唯一开发及交付目录为 `D:/CS/runproof` 的 `main`。 [D-028 补充](DECISIONS.md#2026-12-01-补充唯一工作区与同步验收) · [GPT Project 同步](../项目源文件/00-START_HERE.md#同步-gpt-project)
 
+## 2026-12-03 · RPF-173 配置中断、旧源码查找与发布范围
+
+两个合成会话验证当前配置写入路径。SQLite 拒绝配置库 COMMIT 时，退款／配置收据为 1／0，独立调查为 `NO_EFFECT_OBSERVED`。配置实际提交后丢失主机返回时，退款／配置收据为 1／1，独立调查为 `COMMITTED`。两案都重开同一会话并给出 `MANUAL_REVIEW_NO_REPLAY`，没有完成 Witness，原文件字节及修改时间一致。两份调查另用独立文件命令带摘要复核，均退出 0。Windows 和隔离 Linux 的受约束入口各通过 16 项请求回归。 [Issue #62](https://github.com/MyKr-YSteinsK/runproof/issues/62)
+
+调查页在源码查找命令下解释无匹配、多个匹配、比较未完成及无效输入。Windows Edge 158.0.4370.45 实测了 390 和 1280 像素宽度。在两份旧合成凭证对应的调查 GET 返回 409 后，下载原 Witness。较旧的一份用 6 个候选返回 `NO_MATCH`，扩大到 12 个后匹配 `fdc4cc7d5e9d6e728290fd328c0e36cb49d97ed2`。另一份比较两个显式候选返回 `MULTIPLE_MATCHES`，对应 `8065f220aa1505465dfbff477e070a99867e1acd` 和 `ff7b86e044a3983cacdad8b57e07c47e9db38157`。两个原文件及摘要与网关响应一致，对应版本的验证器均退出 0。12 次 API 请求均为 GET，两个会话目录的指纹与修改时间一致。 [运行手册](../项目源文件/RUNBOOK.md#从本地-git-候选定位源码)
+
+按 `product-runtime/v11` 核对 RPF-72 rev-2 的 18 项专用缺项和 20 项 Windows 缺项，移出 11 项只服务旧预约、固定额度或模拟 SDK 接口的要求。目录约束、收据完整性和结果未明时停手等 27 项继续要求结果。本机通过 98 项 Web 测试和 20 项覆盖对账测试。Provider 调用为 0，记录见 `.local/rpf-173/`。 [范围清单](../../ci/runtime-product-coverage-scope.json)
+
+实现提交 `ace816e1123ae6048a731f50d86984742384be1a` 已推送到 main。本机按当前范围对账得到 315 个缺项，分别为专用环境 304 项和 Windows 11 项。北京时间 12 月 3 日 02:56 查询时，GitHub Actions 正在恢复，尚未出现该实现提交的产品测试或发布检查。远端结论以实际作业日志为准。 [实现提交检查](https://github.com/MyKr-YSteinsK/runproof/commit/ace816e1123ae6048a731f50d86984742384be1a/checks) · [故障通报](https://www.githubstatus.com/incidents/121bhnw0ptrb)
+
 ## 2026-12-03 · RPF-172 调查缺口、匹配源码与请求边界
 
 调查页在诊断码旁解释缺少的证据。查到业务收据但原会话缺少写入意图时，提示核对操作来源。当前读回和执行时的记录不同时，提示分别比较两个时点的证据。遇到源码不匹配，页面会指引保存原 Witness 和 SHA-256，并给出从本地 Git 找匹配源码的 PowerShell 命令。已保存的调查 v2 也可用于找源码。 [运行手册](../项目源文件/RUNBOOK.md#从本地-git-候选定位源码) · [Issue #61](https://github.com/MyKr-YSteinsK/runproof/issues/61)
