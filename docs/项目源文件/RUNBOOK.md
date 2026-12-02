@@ -17,7 +17,7 @@
 
 1. 新 owner 页面先查询 capability，用户勾选并启动后产生 request 和 session。记录两者及 owner nonce。第二轮意图里的 `input_feedback_sha256` 可回查第一轮独立效果验证。
 2. 若浏览器超时，刷新原地址，或停止后按原 nonce 只读打开 `/effectwitness/agent?session=<id>&event=<seq>`。已知 request 也能从同源的 `/effectwitness-product-api/request/<id>` 读回。已有 owner 无法初始化或记录不匹配时保留目录调查。
-3. 页面调查按原 environment 和 operation 重开目标 SQLite，展示收据与证据缺口。中断可能保留原 `RUNNING`，调查报告将后续动作列为人工处理。完成时下载 Witness，其余状态在调查可用时下载报告。将 `$file` 设为下载所得 JSON 的绝对路径，用 `& $py -B -m runtime.runproof_runtime.effectwitness.competition_agent_verify $file` 复核内容。有独立可信摘要时才添加 `--expected-sha256 $anchor`。历史 Witness 使用记录创建时的 verifier。
+3. 页面调查按原 environment 和 operation 重开目标 SQLite，展示收据与证据缺口。中断可能保留原 `RUNNING`，调查报告将后续动作列为人工处理。调查就绪后可下载当前报告，完成会话也可下载原 Witness。将 `$file` 设为待复核 JSON 的绝对路径，用 `& $py -B -m runtime.runproof_runtime.effectwitness.competition_agent_verify $file` 复核内容。有独立可信摘要时才添加 `--expected-sha256 $anchor`。历史 Witness 使用记录创建时的 verifier。
 4. 持久预约及中断回归运行 `& $py -B -m unittest -v ci.test_rpf115_recovery ci.test_rpf116_investigation`。RPF-116 的检查点包含进入 `ResponseLost` 分支以后、写入 `UNKNOWN_OBSERVED` 以前的位置。[运行证据与复现](../../spikes/rpf-116/RESULT.md)
 
 ### RPF-126 离线验收命令
@@ -41,7 +41,9 @@
 
 网页调查与无服务入口都先核验原会话与源码，再只读业务库。网页返回 409 / `SESSION_READBACK_UNCONFIRMED` 时，保留该 owner、账本和原证据，按原 request 或 session 只读检查。响应只有固定错误且没有调查摘要，网页会提示保留现场。原 Witness 可独立下载复核。若会话通过核验而某个业务库当前无法读回，网页仍显示可独立复核的调查报告，对应业务读回为 `UNCONFIRMED`。[RPF-154 实测](../project/CURRENT_STATE.md#2026-12-02--rpf-154-网页调查先核验原会话)
 
-网页的「下载调查报告」保存当前展示报告的原始字节。用页面显示的调查 SHA-256 复核该文件。要读取业务库的最新状态，点「刷新只读结果」，等新报告和摘要出现后再下载。加载中或刷新失败时调查报告不可下载。完成会话的「下载 Agent Witness」继续取得原 Witness。[RPF-155 实测](../project/CURRENT_STATE.md#2026-12-02--rpf-155-下载当前展示的调查报告)
+网页的「下载调查报告」保存当前展示报告的原始字节，文件名为 `<session>-investigation.json`。用页面的「调查 SHA-256」核对该文件。要读取业务库的最新状态，点「刷新只读结果」，等新报告和摘要出现后再下载。加载中或刷新失败时调查按钮禁用。 [RPF-155 实测](../project/CURRENT_STATE.md#2026-12-02--rpf-155-下载当前展示的调查报告)
+
+完成会话还提供「下载 Agent Witness」，保存原 `<session>-witness.json`。该下载有自己的状态和 Witness SHA-256。调查加载或未通过核验时，已绑定的完成会话仍可下载原 Witness。分别保存两份材料，可同时保留当前业务读回与原执行记录。 [RPF-156 实测](../project/CURRENT_STATE.md#2026-12-02--rpf-156-完成会话分别导出调查与原-witness)
 
 报告 `runproof-agent-investigation/v2` 保留原执行读回及新连接读取的当前事实。故障的 `planned` 和 `agent_exposed` 是布尔值。已记录 `UNKNOWN_OBSERVED` 时，`triggered` 与 `observed` 为 `true`。订单写入意图已落盘但该事件缺失时，两项为 JSON `null`，页面显示未知，报告标明 `FAULT_EVENT_NOT_PERSISTED`。订单在写入意图前停止或场景未计划故障时，两项为 `false`。收据用于单独核对业务效果。
 

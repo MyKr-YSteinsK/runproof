@@ -8,6 +8,20 @@ RunProof 从 `33cf231` 快进接回 RPF-148 的 `f713725`。94 个本地历史�
 
 38 份独立工作树已取消登记，原目录及实验文件保留，原登记和分支名与提交的映射存于本机 Git 忽略目录 `.local/one-main-2026-12-01/`。已有的未跟踪研究文件保留原位。唯一开发及交付目录为 `D:/CS/runproof` 的 `main`。 [D-028 补充](DECISIONS.md#2026-12-01-补充唯一工作区与同步验收) · [GPT Project 同步](../项目源文件/00-START_HERE.md#同步-gpt-project)
 
+## 2026-12-02 · RPF-156 完成会话分别导出调查与原 Witness
+
+Reference Agent 的完成会话同时提供「下载调查报告」和「下载 Agent Witness」。调查按钮保存当前预览的响应字节，使用页面的调查 SHA-256。Witness 按钮读取原执行证据，另行显示 Witness SHA-256。两项独立显示错误，调查加载或拒绝时，已绑定的完成会话仍可下载原 Witness。 [运行手册](../项目源文件/RUNBOOK.md#调查报告-v2) · [Issue #45](https://github.com/MyKr-YSteinsK/runproof/issues/45)
+
+Windows Edge 158.0.4370.45 通过本机回环读取合成响应。基线 `caf2fc3a9f938deba805c1838c7199b2536d8641` 展示了通过复核的完成会话调查及其摘要，下载区只有原 Witness。候选的同一会话先显示已确认退款的调查 A，显式刷新后显示退款读回为 `UNCONFIRMED` 的报告 B。两份调查使用同一份原执行记录。
+
+| 操作 | 浏览器结果 |
+| --- | --- |
+| 下载 A 两次并下载原 Witness | 调查 GET 保持 1 次，两份 A 逐字节相同。原 Witness GET 独立进行，等待期间可下载 A，完成后展示各自摘要。中英切换保持报告和摘要 |
+| 刷新至 B，Witness GET 返回 503 | 加载时清除旧调查、摘要和导出状态。刷新使调查 GET 从 1 增至 2，之后保存 B 不增加调查请求。Witness 错误独立显示，B 仍可下载 |
+| 调查拒绝，随后切换到 `RUNNING` | 调查拒绝显示保全提示，原 Witness 仍可下载。上一会话的调查和 Witness 响应在切换后到达，当前页面保留 `RUNNING` 调查，迟到的 Witness 未触发下载 |
+
+候选浏览器保存的六份文件均与各自响应或原 Witness 逐字节相同，核对了 session、request、owner、状态和源码身份。CPython 3.12.13 的现有独立 verifier 使用夹具摘要全部退出 0，签发者为 `NOT_ESTABLISHED`。Provider 调用、POST 和业务库访问均为 0。Web 20 文件共 91 项通过，其中调查页面 16 项，TypeScript 检查通过。请求、原始字节、命令及退出码见 `.local/rpf-156/`。
+
 ## 2026-12-02 · RPF-155 下载当前展示的调查报告
 
 网页将解析后的调查报告、校验过的原始字节和 SHA-256 一起交给当前会话的读取状态。下载使用这一份字节。显式刷新才读取新报告，加载和失败期间调查下载不可用。导出失败保留已经展示的报告，完成会话继续独立下载原 Witness。[运行手册](../项目源文件/RUNBOOK.md#调查报告-v2) · [Issue #44](https://github.com/MyKr-YSteinsK/runproof/issues/44)

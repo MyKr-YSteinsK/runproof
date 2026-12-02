@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AppShell } from "../../components/AppShell";
 import { useI18n } from "../../i18n";
 import {
-  agentApi, agentExportKind, agentMode, investigationSchema, mayStart,
+  agentApi, agentExportAvailability, agentMode, investigationSchema, mayStart,
   readAgentInvestigation, readAgentSession, readAgentWitness,
   type AgentCapability, type AgentEvent, type AgentInvestigation, type AgentSession,
 } from "./competitionAgentApi";
@@ -56,11 +56,23 @@ const faultLabels = [
 type InvestigationRead = { state: "loading" }
   | ({ state: "ready" } & Awaited<ReturnType<typeof readAgentInvestigation>>)
   | { state: "unavailable"; reason: string };
-type ExportRead = { state: "loading" } | { state: "ready"; hash: string }
+type WitnessExport = { state: "loading" } | { state: "ready"; hash: string }
   | { state: "unavailable"; reason: string };
 
 function reasonCode(error: unknown, fallback: string) {
   return error instanceof Error && /^[A-Z][A-Z_0-9]{2,63}$/.test(error.message) ? error.message : fallback;
+}
+
+function saveEvidence(bytes: ArrayBuffer, filename: string) {
+  const url = URL.createObjectURL(new Blob([bytes], { type: "application/json" }));
+  try {
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    link.click();
+  } finally {
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
 }
 
 export async function publishInvestigation(
@@ -132,7 +144,8 @@ export function CompetitionAgentPage({ search }: { search: string }) {
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState(false);
   const [investigation, setInvestigation] = useState<InvestigationRead | null>(null);
-  const [exportRead, setExportRead] = useState<ExportRead | null>(null);
+  const [investigationExportError, setInvestigationExportError] = useState<string | null>(null);
+  const [witnessExport, setWitnessExport] = useState<WitnessExport | null>(null);
   const [selected, setSelected] = useState(() => Number(params.get("event")) || 0);
   const [refresh, setRefresh] = useState(0);
   const generation = useRef(0);
@@ -141,7 +154,9 @@ export function CompetitionAgentPage({ search }: { search: string }) {
   useLayoutEffect(() => {
     const epoch = ++generation.current;
     const current = () => generation.current === epoch;
-    setCap(null); setSession(null); setNotice(""); setInvestigation(null); setExportRead(null); setConfirmation(false);
+    setCap(null); setSession(null); setNotice(""); setInvestigation(null); setConfirmation(false);
+    setInvestigationExportError(null);
+    setWitnessExport(null);
     setSelected(Number(new URLSearchParams(window.location.search).get("event")) || 0);
     async function read() {
       try {
@@ -168,7 +183,7 @@ export function CompetitionAgentPage({ search }: { search: string }) {
   }, [session?.session_id, selected]);
   const startAllowed = mayStart(cap, pending) && !busy && !notice && !session && !requested;
   const investigationFile = investigation?.state === "ready" ? investigation : null;
-  const exportKind = session && agentExportKind(session, investigationFile !== null);
+  const exportAvailability = session && agentExportAvailability(session, investigationFile !== null);
   const sessionNotice = notice === "IDENTITY_NOT_FOUND"
     ? l("找不到所选会话。请核对会话地址。", "Session not found. Check the session address.")
     : notice === "RECONCILE_REQUIRED"
@@ -205,24 +220,28 @@ export function CompetitionAgentPage({ search }: { search: string }) {
       if (epoch === generation.current) {setCap(null); setNotice("RECONCILE_REQUIRED");}
     } finally { submitting.current = false; setBusy(false); setConfirmation(false); }
   }
-  async function download() {
-    if (!session || !cap || !exportKind || exportRead?.state === "loading") return;
-    const epoch = generation.current;
-    setExportRead({ state: "loading" });
+  function downloadInvestigation() {
+    if (!session || !cap || !investigationFile) return;
     try {
-      const file = exportKind === "witness" ? await readAgentWitness(session) : investigationFile;
-      if (!file || epoch !== generation.current) return;
-      const url = URL.createObjectURL(new Blob([file.bytes], { type: "application/json" }));
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = session.session_id + "-" + exportKind + ".json";
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      setExportRead(exportKind === "witness" ? { state: "ready", hash: file.hash } : null);
+      saveEvidence(investigationFile.bytes, session.session_id + "-investigation.json");
+      setInvestigationExportError(null);
+    } catch (error) {
+      setInvestigationExportError(reasonCode(error, "EXPORT_UNAVAILABLE"));
+    }
+  }
+
+  async function downloadWitness() {
+    if (!session || !cap || !exportAvailability?.witness || witnessExport?.state === "loading") return;
+    const epoch = generation.current;
+    setWitnessExport({ state: "loading" });
+    try {
+      const { bytes, hash } = await readAgentWitness(session);
+      if (epoch !== generation.current) return;
+      saveEvidence(bytes, session.session_id + "-witness.json");
+      setWitnessExport({ state: "ready", hash });
     } catch (error) {
       if (epoch !== generation.current) return;
-      const reason = reasonCode(error, "EXPORT_UNAVAILABLE");
-      setExportRead({ state: "unavailable", reason });
+      setWitnessExport({ state: "unavailable", reason: reasonCode(error, "EXPORT_UNAVAILABLE") });
     }
   }
 
@@ -290,17 +309,26 @@ export function CompetitionAgentPage({ search }: { search: string }) {
             <InvestigationEvidence report={investigationFile.report} label={l} />
             <p>{l("调查 SHA-256", "Investigation SHA-256")} <code>{investigationFile.hash}</code></p>
           </>}
-          <h3>{session.status === "COMPLETED" ? "Witness" : l("诊断报告", "Investigation report")}</h3>
-          {session.status === "COMPLETED" && investigation?.state !== "ready" && <p>{l(
-            "已记录完成。下载 Witness 后可用 CLI 复核。",
-            "Completion recorded. Download the Witness to check it with the CLI.",
-          )}</p>}
-          <button type="button" disabled={!cap || !exportKind || exportRead?.state === "loading"} onClick={download}>{session.status === "COMPLETED" ? l("下载 Agent Witness", "Download Agent Witness") : l("下载调查报告", "Download investigation")}</button>
-          {exportRead?.state === "ready" && <p role="status">SHA-256 <code>{exportRead.hash}</code></p>}
-          {exportRead?.state === "unavailable" && <p role="status">{l(
-            "导出失败。可刷新只读结果后再试。",
-            "Export unavailable. Refresh read-only results and try again.",
-          )} <code>{exportRead.reason}</code></p>}
+          <button type="button" disabled={!cap || !exportAvailability?.investigation} onClick={downloadInvestigation}>
+            {l("下载调查报告", "Download investigation")}
+          </button>
+          {investigationExportError && <p role="status">{l(
+            "调查报告下载失败。可重试下载。", "Could not download the investigation. Try the download again.",
+          )} <code>{investigationExportError}</code></p>}
+          {exportAvailability?.witness && <>
+            <h3>{l("原 Agent Witness", "Original Agent Witness")}</h3>
+            {!investigationFile && <p>{l(
+              "已记录完成。下载 Witness 后可用 CLI 复核。",
+              "Completion recorded. Download the Witness to check it with the CLI.",
+            )}</p>}
+            <button type="button" disabled={!cap || witnessExport?.state === "loading"} onClick={downloadWitness}>
+              {l("下载 Agent Witness", "Download Agent Witness")}
+            </button>
+            {witnessExport?.state === "ready" && <p role="status">Witness SHA-256 <code>{witnessExport.hash}</code></p>}
+            {witnessExport?.state === "unavailable" && <p role="status">{l(
+              "Agent Witness 下载失败。可重试下载。", "Could not download the Agent Witness. Try the download again.",
+            )} <code>{witnessExport.reason}</code></p>}
+          </>}
           <details><summary>{l("源码身份", "Source identity")}</summary><pre>{JSON.stringify(session.source, null, 2)}</pre></details>
         </div>
       </div>

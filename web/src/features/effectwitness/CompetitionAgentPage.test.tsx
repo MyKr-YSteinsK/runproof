@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { InvestigationEvidence, InvestigationUnavailable, publishInvestigation } from "./CompetitionAgentPage";
 import {
-  agentApi, agentExportKind, agentMode, investigationSchema, mayStart, readAgentInvestigation, readAgentSession,
+  agentApi, agentExportAvailability, agentMode, investigationSchema, mayStart, readAgentInvestigation, readAgentSession,
   readAgentWitness, type AgentCapability, type AgentInvestigation, type AgentSession,
 } from "./competitionAgentApi";
 import { investigationSessionUnconfirmed, investigationSourceMismatch, mode, productApi } from "./productLocalApi";
@@ -134,7 +134,7 @@ describe("independent Reference Agent reads", () => {
     const fetch = fetchReplies(response(capability), response(session), new Response(null, { status }), response(witness));
     const bound = await readAgentSession(session.session_id, () => null);
     expect(bound.session).toEqual(session);
-    expect(agentExportKind(bound.session!, false)).toBe("witness");
+    expect(agentExportAvailability(bound.session!, false)).toEqual({ investigation: false, witness: true });
     await expect(readAgentInvestigation(bound.session!)).rejects.toThrow("GATEWAY_" + status);
     await expect(readAgentWitness(bound.session!)).resolves.toMatchObject({ hash: expect.stringMatching(/^[a-f0-9]{64}$/) });
     expect(fetch.mock.calls.map(([url]) => url)).toEqual([
@@ -169,7 +169,7 @@ describe("independent Reference Agent reads", () => {
     await expect(readAgentInvestigation(session)).rejects.toThrow(/^GATEWAY_503$/);
     await expect(agentApi.session(session.session_id)).rejects.toThrow(/^GATEWAY_409$/);
     await expect(readAgentWitness(session)).rejects.toThrow(/^GATEWAY_409$/);
-    expect(agentExportKind(session, false)).toBe("witness");
+    expect(agentExportAvailability(session, false)).toEqual({ investigation: false, witness: true });
     await expect(readAgentWitness(session)).resolves.toMatchObject({ hash: expect.stringMatching(/^[a-f0-9]{64}$/) });
     expect(fetch.mock.calls.every(([, init]) => !init.method)).toBe(true);
   });
@@ -186,7 +186,7 @@ describe("independent Reference Agent reads", () => {
     await publishInvestigation(bound.session!, () => true, publish);
     expect(publish.mock.calls).toEqual([[{ state: "unavailable", reason: investigationSessionUnconfirmed }]]);
     const read = publish.mock.lastCall![0];
-    expect(agentExportKind(running, read.state === "ready")).toBeNull();
+    expect(agentExportAvailability(running, read.state === "ready")).toEqual({ investigation: false, witness: false });
     const en = renderToStaticMarkup(<InvestigationUnavailable reason={read.reason} label={(_, value) => value} />);
     const zh = renderToStaticMarkup(<InvestigationUnavailable reason={read.reason} label={value => value} />);
     expect(en).toContain("The original session evidence could not be verified. Preserve the original files.");
@@ -195,7 +195,7 @@ describe("independent Reference Agent reads", () => {
     expect(en).not.toContain("untrusted backend details");
     await expect(readAgentInvestigation(running)).rejects.toThrow(/^GATEWAY_503$/);
     await expect(agentApi.session(session.session_id)).rejects.toThrow(/^GATEWAY_409$/);
-    expect(agentExportKind(session, false)).toBe("witness");
+    expect(agentExportAvailability(session, false)).toEqual({ investigation: false, witness: true });
     await expect(readAgentWitness(session)).resolves.toMatchObject({ hash: expect.stringMatching(/^[a-f0-9]{64}$/) });
     expect(fetch.mock.calls.every(([, init]) => !init.method)).toBe(true);
   });
@@ -210,11 +210,11 @@ describe("independent Reference Agent reads", () => {
     expect(bound).toMatchObject({ session: running, pendingId: request });
     expect(mayStart(bound.capability, true)).toBe(false);
     await expect(readAgentInvestigation(running)).rejects.toThrow("GATEWAY_503");
-    expect(agentExportKind(running, false)).toBeNull();
+    expect(agentExportAvailability(running, false)).toEqual({ investigation: false, witness: false });
     await expect(readAgentWitness(running)).rejects.toThrow("WITNESS_NOT_AVAILABLE");
     const { report } = await readAgentInvestigation(running);
     expect(report.summary.task_completion).toBe("NOT_ESTABLISHED");
-    expect(agentExportKind(running, true)).toBe("investigation");
+    expect(agentExportAvailability(running, true)).toEqual({ investigation: true, witness: false });
     expect(fetch.mock.calls.map(([url, init]) => [url, init.method])).toEqual([
       ["/effectwitness-product-api/capability", undefined], ["/effectwitness-product-api/request/" + request, undefined],
       ["/effectwitness-product-api/investigation/" + session.session_id, undefined],
@@ -263,6 +263,22 @@ describe("independent Reference Agent reads", () => {
     await expect(readAgentWitness(session)).rejects.toThrow("WITNESS_HASH_MISMATCH");
     await expect(readAgentWitness(session)).rejects.toThrow("EVIDENCE_IDENTITY");
     await expect(readAgentWitness(session)).resolves.toMatchObject({ hash: expect.stringMatching(/^[a-f0-9]{64}$/) });
+  });
+
+  it("allows both evidence downloads when a completed investigation is ready", async () => {
+    const report = investigation(session);
+    const fetch = fetchReplies(response(report), response(witness));
+    const publish = vi.fn();
+    await publishInvestigation(session, () => true, publish);
+    const read = publish.mock.lastCall?.[0];
+    expect(read).toMatchObject({ state: "ready", report });
+    expect(agentExportAvailability(session, read.state === "ready")).toEqual({ investigation: true, witness: true });
+    const original = await readAgentWitness(session);
+    expect(new TextDecoder().decode(original.bytes)).toBe(JSON.stringify(witness));
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      "/effectwitness-product-api/investigation/" + session.session_id,
+      "/effectwitness-product-api/witness/" + session.session_id,
+    ]);
   });
 
   it("publishes the parsed investigation together with its exact verified bytes and digest", async () => {

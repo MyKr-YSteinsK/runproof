@@ -123,7 +123,6 @@ export async function readAgentWitness(session: AgentSession) {
   return file;
 }
 
-export function agentExportKind(session: AgentSession, investigationReady: boolean) {
-  if (session.status === "COMPLETED") return "witness";
-  return investigationReady ? "investigation" : null;
+export function agentExportAvailability(session: AgentSession, investigationReady: boolean) {
+  return { investigation: investigationReady, witness: session.status === "COMPLETED" };
 }
