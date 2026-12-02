@@ -14,6 +14,8 @@ RunProof 从 `33cf231` 快进接回 RPF-148 的 `f713725`。94 个本地历史�
 
 初始清单的 1,232 个方法及路由已逐项与基线 `6b1486f28729b5f1a701db43da571ce2a308ae35` 的 Actions 原件核对。本机合成对照中，旧汇总拒绝新增的通过方法及样本中的跳过变化，新汇总接受这两种正常变化并继续拒绝重复方法。当前产品范围沿用 D-031。
 
+实现提交 `8e83756d7e29741f2a14fefdbde3f9b8f6f6b78d` 的产品 CI 通过 177 项 Python、95 项 Web 和 1 项 Node 测试。Canonical 核验了本次 checkout 的清单和 5 项、18 项专用回执，只有最终覆盖检查退出 1。1,165 个适用方法中，711 个通过、5 个按规则跳过、449 个缺少可核验结果。三份 Actions 制品的身份、摘要及逐项计数已独立核对。本机通过 46 项聚焦检查，记录见 `.local/rpf-162/`。 [产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/46853624543/job/143364400033) · [发行门禁](https://github.com/MyKr-YSteinsK/runproof/actions/runs/46853624447/job/143364400544)
+
 ## 2026-12-02 · RPF-161 当前产品的 Runtime 发行检查
 
 当前产品按 `product-runtime/v1` 计算一次覆盖结论。RPF-78 的 67 个私有预测重放方法退出发行范围，同模块 39 个组件检查继续运行。对候选 Agent 的子场景判定在 Actions 摘要单列。 [发行范围决定](DECISIONS.md#d-031按当前支持的产品能力确定发行检查) · [Issue #50](https://github.com/MyKr-YSteinsK/runproof/issues/50)
