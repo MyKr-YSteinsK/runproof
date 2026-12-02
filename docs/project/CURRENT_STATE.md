@@ -14,6 +14,8 @@ RunProof 从 `33cf231` 快进接回 RPF-148 的 `f713725`。94 个本地历史�
 
 这 16 个已登记 ID 与基线 `13ff6bdb10026671112883cd52c29701ee444d73` 的 Actions 原件及测试源逐项一致。同路由中未登记在范围清单的新方法仍参与发行判定。
 
+实现提交 `829f2f95e38c9e51cb2a5ec0803fe713d3bb7480` 的产品 CI 通过 177 项 Python、95 项 Web 和 1 项 Node 测试。Canonical 的 1,123 个适用方法中，711 个通过、5 个按规则跳过、407 个缺少可核验结果。唯一失败项为最终覆盖检查。已独立复核三份同次运行制品、范围文件摘要和逐项变化。本机通过 47 项聚焦检查，记录见 `.local/rpf-164/`。 [产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/46862083975/job/143393709595) · [发行门禁](https://github.com/MyKr-YSteinsK/runproof/actions/runs/46862084016/job/143393709911)
+
 ## 2026-12-02 · RPF-163 移出旧 Windows 实验运行器的发行要求
 
 RPF-73 rev-2 的 26 项检查依赖实验专有的 Windows 启动回执。按 D-031 将这组精确 ID 移出当前产品发行判定。现行范围清单同时登记已移出的 RPF-78 私有预测重放项，Canonical 核对当前 checkout 后记录清单摘要。 [发行范围清单](../../ci/runtime-product-coverage-scope.json) · [Issue #52](https://github.com/MyKr-YSteinsK/runproof/issues/52)
