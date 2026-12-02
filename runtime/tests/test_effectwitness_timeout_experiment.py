@@ -52,7 +52,8 @@ class TimeoutExperimentTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         temporary = cls.enterClassContext(TemporaryDirectory(prefix="timeout-experiment-"))
-        storage = Path(temporary).resolve() / ".local"
+        # Linux cleanup uses relative names, so avoid a nested protected checkout name.
+        storage = Path(temporary).resolve()
         cls.enterClassContext(patch.object(product_local_session, "ROOT", storage / "agent"))
         cls.root = storage / experiment.SCOPE
         cls.good = cls.root / "good"
