@@ -8,6 +8,14 @@ RunProof 从 `33cf231` 快进接回 RPF-148 的 `f713725`。94 个本地历史�
 
 38 份独立工作树已取消登记，原目录及实验文件保留，原登记和分支名与提交的映射存于本机 Git 忽略目录 `.local/one-main-2026-12-01/`。已有的未跟踪研究文件保留原位。唯一开发及交付目录为 `D:/CS/runproof` 的 `main`。 [D-028 补充](DECISIONS.md#2026-12-01-补充唯一工作区与同步验收) · [GPT Project 同步](../项目源文件/00-START_HERE.md#同步-gpt-project)
 
+## 2026-12-02 · RPF-159 按原请求核对待确认会话
+
+Reference Agent 默认页有当前 owner 的待核对请求时，按原 request ID 读取。查无记录显示 `RECONCILE_REQUIRED` 并保留请求。显式 session 地址可直接打开指定会话，无待核对请求时可从默认页打开最新会话。 [运行手册](../项目源文件/RUNBOOK.md#本地-reference-agent) · [Issue #48](https://github.com/MyKr-YSteinsK/runproof/issues/48)
+
+Windows Edge 158.0.4370.45 通过本机回环读取封存的合成会话。基线 `e4e2a40796d4089d8e809ab8de436f8d1dcbf55f` 直接读了另一请求的已完成会话，显示调查摘要和两个导出入口，原待核对请求未被查询。修复后，首次打开和手动刷新均查询原请求。无记录时保留 pending，即使 owner 还有额度也无法起跑。匹配原请求后清除该 pending 并显示对应调查。带显式会话地址和无 pending 的正常访问均通过对照。浏览器请求仅为 GET，业务库及 Provider 调用为 0。
+
+两项请求失败对照在基线上复现，候选的 20 个 Web 测试文件共 95 项通过，类型检查通过。请求、页面状态和实际命令见 `.local/rpf-159/`。
+
 ## 2026-12-02 · RPF-158 区分证据文件不可读与复核失败
 
 从源码复核下载文件时，使用 `competition_agent_verify_file`。路径缺失、指向目录或读取中断时，命令退出 3 并返回 `INVALID_INPUT / ARTIFACT_UNREADABLE`，维护者可以先定位原件。文件读到后交给原 verifier，损坏 JSON 返回 `REJECTED / INVALID_ARTIFACT`，期望摘要不符返回 `REJECTED / WITNESS_DIGEST`。旧工程包继续使用随附命令。 [运行手册](../项目源文件/RUNBOOK.md#调查报告-v2) · [Issue #47](https://github.com/MyKr-YSteinsK/runproof/issues/47)

@@ -17,6 +17,8 @@
 
 1. 新 owner 页面先查询 capability，用户勾选并启动后产生 request 和 session。记录两者及 owner nonce。第二轮意图里的 `input_feedback_sha256` 可回查第一轮独立效果验证。
 2. 若浏览器超时，刷新原地址，或停止后按原 nonce 只读打开 `/effectwitness/agent?session=<id>&event=<seq>`。已知 request 也能从同源的 `/effectwitness-product-api/request/<id>` 读回。已有 owner 无法初始化或记录不匹配时保留目录调查。
+
+   明确的会话地址优先打开指定 session。默认页面先按当前 owner 保存的待核对 request 查询，没有待核对请求时才读取最新会话。若原请求查不到记录，页面会提示请求结果待核对，并保留 request。可刷新只读结果，或按已知 ID 打开指定会话。
 3. 页面调查按原 environment 和 operation 重开目标 SQLite，展示收据与证据缺口。中断可能保留原 `RUNNING`，调查报告将后续动作列为人工处理。调查就绪后可下载当前报告，完成会话也可下载原 Witness。将 `$file` 设为待复核 JSON 的绝对路径，用 `& $py -B -m runtime.runproof_runtime.effectwitness.competition_agent_verify_file $file` 复核内容。有独立可信摘要时才添加 `--expected-sha256 $anchor`。历史工程包使用包内随附的验证命令。
 4. 持久预约及中断回归运行 `& $py -B -m unittest -v ci.test_rpf115_recovery ci.test_rpf116_investigation`。RPF-116 的检查点包含进入 `ResponseLost` 分支以后、写入 `UNKNOWN_OBSERVED` 以前的位置。[运行证据与复现](../../spikes/rpf-116/RESULT.md)
 

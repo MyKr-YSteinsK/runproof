@@ -65,19 +65,22 @@ export async function readAgentSession(requested: string | null, pendingForOwner
   const capability = await agentApi.capability();
   if (capability.mode !== agentMode || capability.provider_reservations !== 0) throw Error("MODE_UNAVAILABLE");
   const pendingId = capability.instance ? pendingForOwner(capability.instance) : null;
-  const sessionId = requested || capability.latest;
-  if (!sessionId && !pendingId) return { capability, session: null, pendingId };
+  const sessionId = requested || (pendingId ? null : capability.latest);
+  const lookupId = sessionId || pendingId;
+  if (!lookupId) return { capability, session: null, pendingId };
 
   let session: AgentSession;
   try {
-    session = sessionId ? await agentApi.session(sessionId) : await agentApi.request(pendingId!);
+    session = sessionId ? await agentApi.session(lookupId) : await agentApi.request(lookupId);
   } catch (error) {
-    if (error instanceof Error && error.message === "GATEWAY_404") throw Error("IDENTITY_NOT_FOUND");
+    if (error instanceof Error && error.message === "GATEWAY_404") {
+      throw Error(sessionId ? "IDENTITY_NOT_FOUND" : "RECONCILE_REQUIRED");
+    }
     throw error;
   }
   if (!session?.session_id || !session.request_id || !capability.instance || session.owner_id !== capability.instance
       || session.mode !== agentMode || session.provider_reservations !== 0
-      || (sessionId ? session.session_id !== sessionId : session.request_id !== pendingId)) {
+      || (sessionId ? session.session_id : session.request_id) !== lookupId) {
     throw Error("SESSION_IDENTITY");
   }
   return { capability, session, pendingId };

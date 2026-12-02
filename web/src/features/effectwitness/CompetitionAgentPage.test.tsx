@@ -222,6 +222,42 @@ describe("independent Reference Agent reads", () => {
     ]);
   });
 
+  it.each([
+    [404, "RECONCILE_REQUIRED"],
+    [503, "GATEWAY_503"],
+  ])("keeps a different latest session out of pending readback after request %s", async (status, reason) => {
+    const pending = "22222222-2222-4222-8222-222222222222";
+    const path = "/effectwitness-product-api";
+    const fetch = vi.fn(async (url: string, _init: RequestInit) => {
+      if (url === path + "/capability") return response(capability);
+      if (url === path + "/request/" + pending) return new Response(null, { status });
+      if (url === path + "/session/" + session.session_id) return response(session);
+      throw Error("UNEXPECTED_REQUEST");
+    });
+    vi.stubGlobal("fetch", fetch);
+
+    await expect(readAgentSession(null, () => pending)).rejects.toThrow(reason);
+    expect(fetch.mock.calls.map(([url, init]) => [url, init.method])).toEqual([
+      [path + "/capability", undefined],
+      [path + "/request/" + pending, undefined],
+    ]);
+  });
+
+  it("uses the exact pending request even when capability advertises a latest session", async () => {
+    const fetch = fetchReplies(response(capability), response(session));
+    const pending = vi.fn(() => request);
+    await expect(readAgentSession(null, pending)).resolves.toEqual({ capability, session, pendingId: request });
+    expect(pending).toHaveBeenCalledWith(owner);
+    expect(fetch.mock.calls[1][0]).toBe("/effectwitness-product-api/request/" + request);
+  });
+
+  it("keeps an explicit session link usable with a different pending request", async () => {
+    const pending = "22222222-2222-4222-8222-222222222222";
+    const fetch = fetchReplies(response(capability), response(session));
+    await expect(readAgentSession(session.session_id, () => pending)).resolves.toEqual({ capability, session, pendingId: pending });
+    expect(fetch.mock.calls[1][0]).toBe("/effectwitness-product-api/session/" + session.session_id);
+  });
+
   it("maps only lookup 404 to a missing session or request", async () => {
     fetchReplies(new Response(null, { status: 404 }), response(capability), new Response(null, { status: 404 }));
     await expect(readAgentSession(session.session_id, () => null)).rejects.toThrow("GATEWAY_404");
