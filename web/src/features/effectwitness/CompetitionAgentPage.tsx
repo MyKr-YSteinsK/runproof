@@ -4,7 +4,7 @@ import { useI18n } from "../../i18n";
 import {
   agentApi, agentExportAvailability, agentMode, investigationSchema, mayStart,
   readAgentInvestigation, readAgentSession, readAgentWitness,
-  type AgentCapability, type AgentEvent, type AgentInvestigation, type AgentSession,
+  type AgentCapability, type AgentEvent, type AgentInvestigation, type AgentSession, type Snapshot,
 } from "./competitionAgentApi";
 import { investigationSessionUnconfirmed, investigationSourceMismatch } from "./productLocalApi";
 import "./competition-agent.css";
@@ -170,6 +170,17 @@ export function InvestigationUnavailable({ reason, label, witnessAvailable = fal
   return <p role="status">{message} <code>{reason}</code></p>;
 }
 
+function readbackState(domain: string, snapshot: Snapshot | null | undefined) {
+  const state = domain === "ops" ? snapshot?.config : domain === "order" ? snapshot?.order : undefined;
+  const versionOrStatus = domain === "ops" ? state?.release : state?.status;
+  const revision = state?.revision;
+  if (typeof versionOrStatus !== "string" || !versionOrStatus || typeof revision !== "number"
+      || !Number.isSafeInteger(revision) || revision < 0) {
+    return undefined;
+  }
+  return { versionOrStatus, revision };
+}
+
 export function InvestigationEvidence({ report, label }: {
   report: AgentInvestigation; label: (cn: string, en: string) => string;
 }) {
@@ -191,10 +202,24 @@ export function InvestigationEvidence({ report, label }: {
       const reading = matches.length === 1 ? matches[0] : undefined;
       const receiptCount = effect && domain.effect !== "UNCONFIRMED" && reading?.error === null
         && Array.isArray(reading.snapshot?.receipts) ? reading.snapshot.receipts.length : undefined;
+      const current = domain.effect === "STATE_RECEIPT_MISMATCH" && receiptCount !== undefined
+        ? readbackState(domain.domain, reading?.snapshot) : undefined;
+      const before = current ? readbackState(domain.domain, domain.before) : undefined;
       return <div key={domain.domain}>
         <p><strong>{name}</strong> · {effect && <>{label(...effect)}{" "}</>}<code>{domain.effect}</code></p>
         {receiptCount !== undefined && <p>{label("本次查到的收据", "Receipts in this readback")}{" "}
           <strong>{receiptCount}</strong>{label(" 条", "")}</p>}
+        {current && <>
+          <dl aria-label={label("状态和收据核对", "State and receipt comparison")}>
+            <div><dt>{label("操作编号", "Operation ID")}</dt><dd><code>{domain.operation}</code></dd></div>
+            {before && <div><dt>{label("写入前记录", "State before the write")}</dt>
+              <dd><code>{before.versionOrStatus}</code> · {label("修订号", "revision")} {before.revision}</dd></div>}
+            <div><dt>{label("本次查到的状态", "State in this readback")}</dt>
+              <dd><code>{current.versionOrStatus}</code> · {label("修订号", "revision")} {current.revision}</dd></div>
+          </dl>
+          <p>{label("保留调查报告，按操作编号核对本次查到的状态和收据。核对完成前暂停再次写入。",
+            "Keep the investigation report and compare the current state and receipts for this operation ID. Pause further writes until the review is complete.")}</p>
+        </>}
         {currentSchema && <dl aria-label={label("故障证据", "Fault evidence")}>
           {faultLabels.map(([key, cn, en]) => {
             const value = domain.fault?.[key];

@@ -18,7 +18,7 @@ type Candidate = {
   candidate: string; sha256: string; execution: Record<string, unknown>;
   effect: Record<string, unknown>; experiment: Record<string, unknown>;
 };
-type Snapshot = { order?: Record<string, unknown>; config?: Record<string, unknown>; receipts: unknown[] };
+export type Snapshot = { order?: Record<string, unknown>; config?: Record<string, unknown>; receipts: unknown[] };
 export type AgentSession = {
   owner_id?: string; request_id?: string; session_id: string; mode: string; profile: string; status: string; provider_reservations: number;
   candidates: Candidate[]; source: Record<string, string>; events: AgentEvent[];
@@ -37,6 +37,7 @@ export type AgentInvestigation = {
     domains: {
       domain: string;
       operation?: string;
+      before?: Snapshot | null;
       effect: string;
       gaps: string[];
       fault: Partial<Record<"planned" | "triggered" | "observed" | "agent_exposed", boolean | null>>;

@@ -1,6 +1,8 @@
 """Validate request replay, ledger failures and owner separation with synthetic ledgers."""
-from contextlib import closing
+from contextlib import closing, redirect_stdout
 from hashlib import sha256
+from io import StringIO
+import json
 import os
 from pathlib import Path
 from shutil import copytree
@@ -10,10 +12,11 @@ import unittest
 from unittest.mock import patch
 
 from runtime.runproof_runtime.effectwitness import product_local_session
-from runtime.runproof_runtime.effectwitness.competition_agent import MODE
-from runtime.runproof_runtime.effectwitness.competition_agent_session import AgentProduct
+from runtime.runproof_runtime.effectwitness.competition_agent import MODE, tool_intent
+from runtime.runproof_runtime.effectwitness.competition_agent_session import AgentProduct, ControllerGate, observation
 from runtime.runproof_runtime.effectwitness.competition_agent_verify import verify
-from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical
+from runtime.runproof_runtime.effectwitness.competition_agent_verify_file import main as verify_file
+from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical, digest
 from runtime.runproof_runtime.effectwitness.product_local_ports import OpsPort, OrderPort
 from runtime.runproof_runtime.effectwitness.product_local_session import Conflict
 
@@ -398,6 +401,89 @@ class RequestReplayTests(unittest.TestCase):
 
     def test_investigation_configuration_state_without_receipt(self):
         self.assert_incomplete_config_evidence(retain_receipt=False)
+
+    def read_file_verdict(self, path, anchor):
+        with redirect_stdout(StringIO()) as output:
+            code = verify_file([str(path), "--expected-sha256", anchor])
+        return code, json.loads(output.getvalue())
+
+    def test_investigation_file_digest_checked_before_decoding(self):
+        record, _ = self.create_completed_session()
+        with AgentProduct(self.owner).open(readonly=True) as reader:
+            raw = canonical(reader.investigate(record))
+        path = self.owner_root / "investigation.json"
+        path.write_bytes(raw)
+        original_files = file_facts(self.owner_root)
+        with patch.object(sqlite3, "connect", side_effect=AssertionError("file verifier opened a database")):
+            with patch("runtime.runproof_runtime.effectwitness.competition_agent_verify.strict",
+                       side_effect=AssertionError("digest mismatch reached JSON decoding")):
+                self.assertEqual(self.read_file_verdict(path, "0" * 64),
+                                 (3, {"status": "REJECTED", "reason": "WITNESS_DIGEST"}))
+            code, result = self.read_file_verdict(path, sha256(raw).hexdigest())
+        self.assertEqual((code, result["status"], result["session_id"]),
+                         (0, "VERIFIED_ANCHORED", record["session_id"]))
+        self.assertEqual(file_facts(self.owner_root), original_files)
+
+    def test_file_verifier_rejects_ambiguous_json(self):
+        samples = (
+            (b'{"field":1,"field":2}', "DUPLICATE_KEY"),
+            (b'{"field":NaN}', "NONFINITE_NUMBER"),
+        )
+        for raw, reason in samples:
+            with self.subTest(reason=reason):
+                path = self.owner_root / f"{reason}.json"
+                path.write_bytes(raw)
+                original_files = file_facts(self.owner_root)
+                with patch.object(sqlite3, "connect", side_effect=AssertionError("file verifier opened a database")):
+                    self.assertEqual(self.read_file_verdict(path, sha256(raw).hexdigest()),
+                                     (3, {"status": "REJECTED", "reason": reason}))
+                self.assertEqual(file_facts(self.owner_root), original_files)
+
+    def test_controller_requires_refund_and_refuses_writes_while_unknown(self):
+        record, _ = self.create_completed_session()
+        refund, config = record["candidates"]
+        trusted = record["rounds"][0]["feedback"]
+        first, second = observation(record, 1, None), observation(record, 2, trusted)
+        refund_intent = tool_intent(refund, 1, digest(first))
+        config_intent = tool_intent(config, 2, digest(second), trusted["sha256"])
+        gate = ControllerGate()
+        self.assertEqual(gate.admit(config_intent, second, trusted, record["candidates"]), "VERIFIED_FEEDBACK_REQUIRED")
+        self.assertEqual(gate.admit(refund_intent, first, None, record["candidates"]), "APPROVED")
+        self.assertEqual(gate.admit(refund_intent, first, None, record["candidates"]), "DUPLICATE_WRITE")
+
+        gate.unknown = True
+        self.assertEqual(gate.admit(refund_intent, first, None, record["candidates"]), "UNKNOWN_PENDING")
+        self.assertEqual(gate.admit(config_intent, second, trusted, record["candidates"]), "UNKNOWN_PENDING")
+        gate.unknown = False
+        self.assertEqual(gate.admit(config_intent, second, trusted, record["candidates"]), "APPROVED")
+        self.assertEqual(gate.admit(config_intent, second, trusted, record["candidates"]), "DUPLICATE_WRITE")
+
+    def test_returned_config_write_requires_authoritative_effect(self):
+        with AgentProduct(self.owner).open() as writer:
+            with patch.object(OpsPort, "write_once", autospec=True, return_value=None) as report_return:
+                record = writer.create(self.request)
+            report_return.assert_called_once()
+            self.assertEqual(writer.lookup("id", record["session_id"]), (record, None))
+        self.assertEqual(record["status"], "RECONCILE_REQUIRED")
+        self.assertEqual(record["events"][-1]["data"], {"reason": "EFFECT_UNCONFIRMED"})
+        self.assertEqual([event["data"]["status"] for event in record["events"]
+                          if event["kind"] == "OPS_EFFECT"], ["RETURNED"])
+        self.assertEqual(record["rounds"][1]["after"]["receipts"], [])
+        self.assert_original_refund(record)
+
+        original_files = file_facts(self.owner)
+        with (patch.object(OrderPort, "write_once", side_effect=AssertionError("refund replay")),
+              patch.object(OpsPort, "write_once", side_effect=AssertionError("configuration replay")),
+              AgentProduct(self.owner).open() as reopened):
+            self.assertEqual(reopened.create(self.request), record)
+            self.assertEqual(reopened.lookup("request", self.request["request_id"]), (record, None))
+        with AgentProduct(self.owner).open(readonly=True) as reader:
+            raw = canonical(reader.investigate(record))
+        checked = verify(raw, sha256(raw).hexdigest())
+        self.assertEqual(checked["status"], "VERIFIED_ANCHORED")
+        self.assertEqual(checked["assessment"]["next"], "MANUAL_REVIEW_NO_REPLAY")
+        self.assertEqual(checked["assessment"]["domains"][1]["effect"], "NO_EFFECT_OBSERVED")
+        self.assertEqual(file_facts(self.owner), original_files)
 
     def test_request_for_other_owner_stops_before_reservation(self):
         other = self.owner_root / "other-owner"

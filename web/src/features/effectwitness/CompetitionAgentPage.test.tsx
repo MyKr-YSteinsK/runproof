@@ -125,6 +125,47 @@ it("shows the next step and counts only receipts from the corresponding current 
   expect(render(zh)).not.toContain("本次查到的收据");
 });
 
+it("shows the matching operation and state for receipt disagreements", () => {
+  const report = structuredClone(pendingInvestigation);
+  const before = { config: { release: "release-v1", revision: 0 }, receipts: [] };
+  const config: AgentInvestigation["summary"]["domains"][number] = {
+    ...report.summary.domains[0], domain: "ops", operation: "apply-1", before,
+    effect: "STATE_RECEIPT_MISMATCH", gaps: ["EFFECT_EVIDENCE_INCOMPLETE"],
+  };
+  report.summary.domains = [config];
+  const other = { operation: "other", error: null, snapshot: { config: { release: "unrelated", revision: 4 }, receipts: [] } };
+  report.readings = [other, {
+    operation: "apply-1", error: null, snapshot: { config: { release: "release-v2", revision: 1 }, receipts: [] },
+  }];
+  const render = (label: (zh: string, en: string) => string) =>
+    renderToStaticMarkup(<InvestigationEvidence report={report} label={label} />);
+  const zh = (value: string) => value;
+  const changed = render(zh);
+  expect(changed).toContain("<dt>操作编号</dt><dd><code>apply-1</code>");
+  expect(changed).toContain("<dt>写入前记录</dt><dd><code>release-v1</code> · 修订号 0");
+  expect(changed).toContain("<dt>本次查到的状态</dt><dd><code>release-v2</code> · 修订号 1");
+  expect(changed).toContain("核对完成前暂停再次写入。");
+  expect(changed).not.toContain("unrelated");
+
+  report.readings = [other, { operation: "apply-1", error: null, snapshot: { ...before, receipts: [{}] } }];
+  const currentInitial = render((_, en) => en);
+  expect(currentInitial).toContain("Receipts in this readback <strong>1</strong>");
+  expect(currentInitial).toContain("<dt>State in this readback</dt><dd><code>release-v1</code> · revision 0");
+  delete config.before;
+  expect(render(zh)).not.toContain("写入前记录");
+  report.readings = [other];
+  expect(render(zh)).not.toContain("状态和收据核对");
+
+  report.readings = [other, {
+    operation: "apply-1", error: null, snapshot: { config: { release: "release-v2", revision: 1 }, receipts: [{}] },
+  }];
+  config.effect = "COMMITTED";
+  expect(render(zh)).not.toContain("状态和收据核对");
+  config.effect = "STATE_RECEIPT_MISMATCH";
+  report.schema = "runproof-agent-investigation/v1";
+  expect(render(zh)).not.toContain("状态和收据核对");
+});
+
 it("names the evidence gaps while keeping the original codes and recorded completion", () => {
   const report = structuredClone(pendingInvestigation);
   report.summary.domains[0].gaps = [

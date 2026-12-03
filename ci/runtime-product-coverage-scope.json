@@ -1,5 +1,5 @@
 {
-  "policy": "product-runtime/v12",
+  "policy": "product-runtime/v13",
   "exclusions": [
     {
       "route": "FROZEN_PRIVATE_ARTIFACT",
@@ -330,6 +330,27 @@
         "test_effectwitness_pge_r72r2.BudgetTests.test_junction_and_torn_receipt",
         "test_effectwitness_pge_r72r3.BudgetTests.test_junction_and_torn_receipt",
         "test_effectwitness_pge_r73.FactoryContractTests.test_real_junction_and_owner_scope"
+      ]
+    },
+    {
+      "route": "DEDICATED_RUNNER",
+      "reason": "These configuration experiments check the retired export probe, Java POST allowance, or fixed research task and session budget protocol.",
+      "ids": [
+        "test_effectwitness_config_pge.ConfigPgeTests.test_export_scope_and_dynamic_outputs_do_not_change_source",
+        "test_effectwitness_config_pge.ConfigPgeTests.test_post_and_jvm_are_not_refundable",
+        "test_effectwitness_config_pge.ConfigPgeTests.test_v4_full_task_and_session_witness_budget_link",
+        "test_effectwitness_config_pge.ConfigPgeTests.test_v4_task_budget_probe_and_session_caps_and_probe_not_witness"
+      ]
+    },
+    {
+      "route": "WINDOWS_NATIVE",
+      "reason": "These RPF-73 checks use the retired Windows SDK factory, callback lifecycle, and simulated results. The current verifier, controller and authority readback have direct product checks.",
+      "ids": [
+        "test_effectwitness_pge_r73.FactoryContractTests.test_anchor_rejection_precedes_sdk_and_any_execution",
+        "test_effectwitness_pge_r73.FactoryContractTests.test_callback_requires_pending_and_cannot_repeat",
+        "test_effectwitness_pge_r73.FactoryContractTests.test_duplicate_and_nonfinite_json",
+        "test_effectwitness_pge_r73.FactoryContractTests.test_fictitious_returns_never_claim_authority",
+        "test_effectwitness_pge_r73.FactoryContractTests.test_unknown_closed_and_error_stop_callbacks"
       ]
     }
   ]
