@@ -1,5 +1,5 @@
 {
-  "policy": "product-runtime/v16",
+  "policy": "product-runtime/v17",
   "exclusions": [
     {
       "route": "FROZEN_PRIVATE_ARTIFACT",
@@ -397,6 +397,29 @@
         "test_effectwitness_pge_r81.ConformanceTests.test_normal_journal_ack",
         "test_effectwitness_pge_r81.ConformanceTests.test_restart_same_journal",
         "test_effectwitness_pge_r81.ConformanceTests.test_torn_new_candidate_rejected"
+      ]
+    },
+    {
+      "route": "DEDICATED_RUNNER",
+      "reason": "These RPF-58 and RPF-59 checks cover historical cold SDK runners and their capture-specific retry and cleanup behavior.",
+      "ids": [
+        "test_effectwitness_pge_select.SelectTests.test_capture_write_failure_never_passes_or_reuses_attempt",
+        "test_effectwitness_pge_select.SelectTests.test_cold_cleanup_failure_keeps_capture",
+        "test_effectwitness_pge_select.SelectTests.test_cold_closed_host_capture_first_and_no_second_after_pass",
+        "test_effectwitness_pge_select.SelectTests.test_cold_malformed_report_captured_failure_spent_no_same_source_retry",
+        "test_effectwitness_pge_select.SelectTests.test_run_sdk_closes_real_host_and_persists_before_postcheck_no_sdk",
+        "test_effectwitness_pge_shared_core.SharedTests.test_capture_write_failure_never_passes_or_reuses_attempt",
+        "test_effectwitness_pge_shared_core.SharedTests.test_cold_cleanup_failure_keeps_capture",
+        "test_effectwitness_pge_shared_core.SharedTests.test_cold_closed_host_capture_first_and_no_second_after_pass",
+        "test_effectwitness_pge_shared_core.SharedTests.test_cold_malformed_report_captured_failure_spent_no_same_source_retry",
+        "test_effectwitness_pge_shared_core.SharedTests.test_run_sdk_closes_real_host_and_persists_before_postcheck_no_sdk"
+      ]
+    },
+    {
+      "route": "DEDICATED_RUNNER",
+      "reason": "The RPF-81 journal writer exclusion is covered by the current SQLite owner test with a competing process, read-only inspection and pending request recovery.",
+      "ids": [
+        "test_effectwitness_pge_r81.ConformanceTests.test_single_writer_kernel_lock"
       ]
     }
   ]

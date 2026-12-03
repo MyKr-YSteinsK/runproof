@@ -69,11 +69,31 @@ export function normalizeAgentSessionId(value: string) {
   return /^[a-f0-9]{32}$/.test(id) ? id : null;
 }
 
-export async function readAgentSession(requested: string | null, pendingForOwner: (owner: string) => string | null) {
+export class AgentLookupFailure extends Error {
+  readonly capability: AgentCapability;
+
+  constructor(reason: "HANDOFF_OWNER_MISMATCH" | "IDENTITY_NOT_FOUND", capability: AgentCapability) {
+    super(reason);
+    this.capability = capability;
+  }
+}
+
+export async function readAgentSession(
+  requested: string | null, pendingForOwner: (owner: string) => string | null,
+  { owner = null, reportSha256 = null }: { owner?: string | null; reportSha256?: string | null } = {},
+) {
   const explicitSession = requested === null ? null : normalizeAgentSessionId(requested);
+  if ((owner !== null || reportSha256 !== null) && (explicitSession === null
+      || (owner !== null && normalizeAgentSessionId(owner) !== owner)
+      || (reportSha256 !== null && !/^[a-f0-9]{64}$/.test(reportSha256)))) {
+    throw Error("INVALID_HANDOFF");
+  }
   if (requested !== null && explicitSession === null) throw Error("INVALID_SESSION_ID");
   const capability = await agentApi.capability();
   if (capability.mode !== agentMode || capability.provider_reservations !== 0) throw Error("MODE_UNAVAILABLE");
+  if (owner !== null && capability.instance !== owner) {
+    throw new AgentLookupFailure("HANDOFF_OWNER_MISMATCH", capability);
+  }
   const pendingId = capability.instance ? pendingForOwner(capability.instance) : null;
   const sessionId = explicitSession ?? (pendingId ? null : capability.latest);
   const lookupId = sessionId || pendingId;
@@ -84,7 +104,8 @@ export async function readAgentSession(requested: string | null, pendingForOwner
     session = sessionId ? await agentApi.session(lookupId) : await agentApi.request(lookupId);
   } catch (error) {
     if (error instanceof Error && error.message === "GATEWAY_404") {
-      throw Error(sessionId ? "IDENTITY_NOT_FOUND" : "RECONCILE_REQUIRED");
+      if (sessionId) throw new AgentLookupFailure("IDENTITY_NOT_FOUND", capability);
+      throw Error("RECONCILE_REQUIRED");
     }
     throw error;
   }

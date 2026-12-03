@@ -26,9 +26,9 @@ from runtime.runproof_runtime.effectwitness.product_local_ports import OpsPort, 
 from runtime.runproof_runtime.effectwitness.product_local_session import Conflict
 
 
-def file_facts(root):
+def file_facts(root, *, omit=()):
     return {path.relative_to(root): (path.read_bytes(), path.stat().st_mtime_ns)
-            for path in root.rglob("*") if path.is_file()}
+            for path in root.rglob("*") if path not in omit and path.is_file()}
 
 
 class RequestReplayTests(unittest.TestCase):
@@ -218,6 +218,88 @@ class RequestReplayTests(unittest.TestCase):
             self.assertEqual(reopened.capability()["remaining"], 0)
         self.assert_original_refund(first)
         self.assertEqual(file_facts(self.owner), original_files)
+
+    def test_same_request_id_is_independent_across_owners(self):
+        first, first_witness = self.create_completed_session()
+        other = self.owner_root / "second-owner"
+        AgentProduct.initialize(other)
+        with AgentProduct(other).open() as writer:
+            second = writer.create(self.request)
+            saved, second_witness = writer.lookup("request", self.request["request_id"])
+        self.assertEqual(saved, second)
+        self.assertEqual(first["request_id"], second["request_id"])
+        self.assertNotEqual(first["owner_id"], second["owner_id"])
+        self.assertNotEqual(first["session_id"], second["session_id"])
+
+        original = file_facts(self.owner_root)
+        for owner, record, witness, foreign in (
+            (self.owner, first, first_witness, second),
+            (other, second, second_witness, first),
+        ):
+            with self.subTest(owner=owner.name), AgentProduct(owner).open(readonly=True) as reader:
+                self.assertEqual(reader.lookup("id", foreign["session_id"]), (None, None))
+                self.assertEqual(reader.lookup("request", self.request["request_id"]), (record, witness))
+                self.assertEqual(reader.capability()["instance"], record["owner_id"])
+                self.assertEqual(verify(witness, sha256(witness).hexdigest())["session_id"], record["session_id"])
+                folder = owner / record["session_id"]
+                order = OrderPort(folder / "order.sqlite", record["candidates"][0], readonly=True)
+                config = OpsPort(folder / "ops.sqlite", record["candidates"][1], readonly=True)
+                self.assertEqual(len(order.read()["receipts"]), 1)
+                self.assertEqual(len(config.read()["receipts"]), 1)
+        self.assertEqual(file_facts(self.owner_root), original)
+
+    def test_pending_owner_excludes_second_process_writer_and_retains_readback(self):
+        write_once = OpsPort.write_once
+
+        def lose_acknowledgement(port):
+            write_once(port)
+            raise OSError("synthetic lost acknowledgement")
+
+        contender = """
+import errno
+import json
+from pathlib import Path
+import sys
+from unittest.mock import patch
+
+from runtime.runproof_runtime.effectwitness import product_local_session
+from runtime.runproof_runtime.effectwitness.competition_agent_session import AgentProduct
+
+owner = Path(sys.argv[1])
+with patch.object(product_local_session, "ROOT", owner.parent):
+    product = AgentProduct(owner)
+    try:
+        with patch.object(product, "connect", side_effect=AssertionError("contender entered SQLite")):
+            with product.open():
+                raise AssertionError("second writer entered the owner")
+    except OSError as error:
+        if error.errno not in {errno.EACCES, errno.EAGAIN}:
+            raise
+    with AgentProduct(owner).open(readonly=True) as reader:
+        record, witness = reader.lookup("request", sys.argv[2])
+    assert witness is None
+    print(json.dumps({"id": record["session_id"], "status": record["status"]}))
+"""
+        lock_file = self.owner / "writer.lock"
+        lock_facts = (lock_file.read_bytes(), lock_file.stat().st_mtime_ns)
+        with AgentProduct(self.owner).open() as writer:
+            with patch.object(OpsPort, "write_once", autospec=True, side_effect=lose_acknowledgement):
+                record = writer.create(self.request)
+            self.assertEqual(record["status"], "RECONCILE_REQUIRED")
+            original = file_facts(self.owner, omit=(lock_file,))
+            result = subprocess.run([sys.executable, "-B", "-c", contender, str(self.owner), self.request["request_id"]],
+                                    cwd=Path(__file__).resolve().parents[2], capture_output=True, text=True, timeout=20)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(json.loads(result.stdout), {"id": record["session_id"], "status": record["status"]})
+            self.assertEqual(file_facts(self.owner, omit=(lock_file,)), original)
+
+        with AgentProduct(self.owner).open() as writer:
+            with patch.object(writer, "reserve", side_effect=AssertionError("pending owner reserved again")):
+                self.assertEqual(writer.create(self.request), record)
+                with self.assertRaisesRegex(Conflict, "^SESSION_NOT_ADMITTED$"):
+                    writer.create(self.request | {"request_id": "another-write"})
+            self.assertEqual(writer.lookup("request", self.request["request_id"]), (record, None))
+        self.assertEqual(file_facts(self.owner), original | {Path("writer.lock"): lock_facts})
 
     def test_unavailable_readback_holds_repeated_request_without_more_writes(self):
         original_read = OrderPort.read
@@ -674,6 +756,36 @@ raise SystemExit(main())
                 path.write_bytes(raw + b"\n")
                 self.assertEqual(self.read_file_verdict(path, sha256(raw).hexdigest()),
                                  (3, {"status": "REJECTED", "reason": "WITNESS_DIGEST"}))
+
+    def test_refreshed_investigations_require_their_own_saved_digest(self):
+        record, witness = self.create_completed_session()
+        original = file_facts(self.owner)
+        with AgentProduct(self.owner).open(readonly=True) as reader:
+            previous = reader.investigate(record)
+            target = self.owner / record["session_id"] / "ops.sqlite"
+            retained = self.owner_root / "retained-configuration.sqlite"
+            target.rename(retained)
+            try:
+                current = reader.investigate(record)
+            finally:
+                retained.rename(target)
+            self.assertEqual(reader.lookup("id", record["session_id"]), (record, witness))
+        self.assertEqual(previous["session"], current["session"])
+        self.assertEqual(previous["summary"]["domains"][1]["effect"], "COMMITTED")
+        self.assertEqual(current["summary"]["domains"][1]["effect"], "UNCONFIRMED")
+        self.assertEqual(current["readings"][1]["error"], "TARGET_ABSENT")
+        originals = [canonical(previous), canonical(current)]
+        expected = [sha256(raw).hexdigest() for raw in originals]
+        self.assertNotEqual(expected[0], expected[1])
+        for index, raw in enumerate(originals):
+            file = self.owner_root / f"retained-report-{index}.json"
+            file.write_bytes(raw)
+            code, result = self.read_file_verdict(file, expected[index])
+            self.assertEqual((code, result["status"], result["session_id"]),
+                             (0, "VERIFIED_ANCHORED", record["session_id"]))
+            self.assertEqual(self.read_file_verdict(file, expected[1 - index]),
+                             (3, {"status": "REJECTED", "reason": "WITNESS_DIGEST"}))
+        self.assertEqual(file_facts(self.owner), original)
 
     def test_saved_artifacts_reject_unproved_claims_after_rehash(self):
         _, artifacts = self.saved_artifacts()

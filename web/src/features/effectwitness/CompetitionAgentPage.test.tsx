@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
-  EvidenceVerification, InvestigationEvidence, InvestigationUnavailable, ManualHandoff, publishInvestigation,
+  EvidenceVerification, HandoffReportComparison, InvestigationEvidence, InvestigationUnavailable, ManualHandoff, publishInvestigation,
 } from "./CompetitionAgentPage";
 import {
   agentApi, agentExportAvailability, agentMode, investigationSchema, mayStart, normalizeAgentSessionId,
@@ -223,6 +223,7 @@ it("gives each export its own file verifier command and outcome guidance", () =>
 it("summarizes verified and unresolved readbacks for the same investigation digest", () => {
   const report = structuredClone(pendingInvestigation);
   report.session.status = "RECONCILE_REQUIRED";
+  report.session.owner_id = "c".repeat(32);
   const order = { ...report.summary.domains[0], operation: "refund-1", gaps: [] };
   report.summary.domains = [order, {
     ...order, domain: "ops", operation: "config-1", effect: "UNCONFIRMED", gaps: ["TARGET_UNREADABLE"],
@@ -231,10 +232,13 @@ it("summarizes verified and unresolved readbacks for the same investigation dige
     { operation: "config-1", error: "TARGET_UNREADABLE", snapshot: null },
     { operation: "refund-1", error: null, snapshot: { order: { status: "REFUNDED", revision: 1 }, receipts: [{}] } },
   ];
-  const first = renderToStaticMarkup(<ManualHandoff report={report} hash={"a".repeat(64)} label={cn => cn} />);
+  const first = renderToStaticMarkup(
+    <ManualHandoff report={report} hash={"a".repeat(64)} label={cn => cn} origin="http://127.0.0.1:4187" />);
   expect(first).toContain(`会话 ${report.session.session_id} · RECONCILE_REQUIRED`);
   expect(first).toContain("任务完成尚未证实 · MANUAL_REVIEW_NO_REPLAY");
   expect(first).toContain("调查 SHA-256 " + "a".repeat(64));
+  expect(first).toContain(`http://127.0.0.1:4187/effectwitness/agent?session=${report.session.session_id}`
+    + `&amp;owner=${report.session.owner_id}&amp;report_sha256=${"a".repeat(64)}`);
   expect(first).toMatch(/订单退款 .*COMMITTED.*refund-1.*REFUNDED.*本次收据 1/);
   expect(first).toMatch(/运维配置 .*UNCONFIRMED.*config-1.*本次收据未知.*无法读取目标数据库。.*TARGET_UNREADABLE/);
   expect(first).not.toContain("本次收据 0");
@@ -250,6 +254,18 @@ it("summarizes verified and unresolved readbacks for the same investigation dige
   report.readings.push(config);
   expect(render()).toMatch(/Configuration .*Receipt count unknown in this readback/);
   expect(render()).not.toContain("release-v1");
+});
+
+it("reports a fingerprint match or a separate refreshed report while keeping the handoff digest", () => {
+  const original = "a".repeat(64);
+  const other = "b".repeat(64);
+  const equal = renderToStaticMarkup(<HandoffReportComparison original={original} current={original} label={cn => cn} />);
+  expect(equal).toContain("当前调查与交接报告一致。");
+  expect(equal).toContain(`交接报告 SHA-256 <code>${original}</code>`);
+  const changed = renderToStaticMarkup(<HandoffReportComparison original={original} current={other} label={(_, en) => en} />);
+  expect(changed).toContain("The current investigation has a different fingerprint.");
+  expect(changed).toContain("Keep the handoff report and check each file separately.");
+  expect(changed).toContain(`Handoff report SHA-256 <code>${original}</code>`);
 });
 
 it("withholds manual handoff for completion or unsupported investigations", () => {
@@ -516,10 +532,39 @@ describe("independent Reference Agent reads", () => {
     expect(pending).not.toHaveBeenCalled();
   });
 
+  it("checks the handoff owner before selecting a session and succeeds after the correct owner opens", async () => {
+    const other = { ...capability, owner: "other", instance: "f".repeat(32) };
+    const fetch = fetchReplies(response(other), response(capability), response(session));
+    const pending = vi.fn(() => "other-pending");
+    const handoff = { owner, reportSha256: "a".repeat(64) };
+    await expect(readAgentSession(session.session_id, pending, handoff)).rejects.toMatchObject({
+      message: "HANDOFF_OWNER_MISMATCH", capability: other,
+    });
+    expect(pending).not.toHaveBeenCalled();
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual(["/effectwitness-product-api/capability"]);
+    await expect(readAgentSession(session.session_id, pending, handoff)).resolves.toMatchObject({ session });
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      "/effectwitness-product-api/capability",
+      "/effectwitness-product-api/capability", "/effectwitness-product-api/session/" + session.session_id,
+    ]);
+  });
+
+  it("rejects handoff metadata without a valid explicit session and fingerprint", async () => {
+    const fetch = fetchReplies();
+    const pending = vi.fn(() => request);
+    await expect(readAgentSession(null, pending, { owner })).rejects.toThrow("INVALID_HANDOFF");
+    await expect(readAgentSession(session.session_id, pending, { owner: "" })).rejects.toThrow("INVALID_HANDOFF");
+    await expect(readAgentSession(session.session_id, pending, { reportSha256: "invalid" })).rejects.toThrow("INVALID_HANDOFF");
+    expect(fetch).not.toHaveBeenCalled();
+    expect(pending).not.toHaveBeenCalled();
+  });
+
   it("maps only lookup 404 to a missing session or request", async () => {
     fetchReplies(new Response(null, { status: 404 }), response(capability), new Response(null, { status: 404 }));
     await expect(readAgentSession(session.session_id, () => null)).rejects.toThrow("GATEWAY_404");
-    await expect(readAgentSession(session.session_id, () => null)).rejects.toThrow("IDENTITY_NOT_FOUND");
+    await expect(readAgentSession(session.session_id, () => null)).rejects.toMatchObject({
+      message: "IDENTITY_NOT_FOUND", capability,
+    });
   });
 
   it("rejects mismatched owner, session, request and mode before any investigation", async () => {

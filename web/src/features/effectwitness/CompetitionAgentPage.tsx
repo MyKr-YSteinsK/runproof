@@ -3,7 +3,7 @@ import { navigate } from "../../app/navigation";
 import { AppShell } from "../../components/AppShell";
 import { useI18n } from "../../i18n";
 import {
-  agentApi, agentExportAvailability, agentMode, investigationSchema, mayStart, normalizeAgentSessionId,
+  AgentLookupFailure, agentApi, agentExportAvailability, agentMode, investigationSchema, mayStart, normalizeAgentSessionId,
   readAgentInvestigation, readAgentSession, readAgentWitness,
   type AgentCapability, type AgentEvent, type AgentInvestigation, type AgentSession, type Snapshot,
 } from "./competitionAgentApi";
@@ -225,7 +225,7 @@ function observedSnapshot(report: AgentInvestigation, domain: InvestigationDomai
   if (reading?.error === null && Array.isArray(reading.snapshot?.receipts)) return reading.snapshot;
 }
 
-function handoffText(report: AgentInvestigation, hash: string, label: Label) {
+function handoffText(report: AgentInvestigation, hash: string, label: Label, origin: string) {
   const { session, summary } = report;
   if (report.schema !== investigationSchema || session.status === "COMPLETED"
       || summary.next !== "MANUAL_REVIEW_NO_REPLAY" || summary.task_completion !== "NOT_ESTABLISHED") {
@@ -251,19 +251,26 @@ function handoffText(report: AgentInvestigation, hash: string, label: Label) {
     }
     return parts.join(" · ");
   });
-  return [
+  const lines = [
     label(...manualReview),
     `${label("会话", "Session")} ${session.session_id} · ${session.status}`,
     `${label("任务完成尚未证实", "Task completion unconfirmed")} · ${summary.next}`,
     `${label("调查 SHA-256", "Investigation SHA-256")} ${hash}`,
-    "",
-    ...domains,
-  ].join("\n");
+  ];
+  const owner = normalizeAgentSessionId(session.owner_id ?? "");
+  const id = normalizeAgentSessionId(session.session_id);
+  if (owner && id && /^[a-f0-9]{64}$/.test(hash)) {
+    const params = new URLSearchParams({ session: id, owner, report_sha256: hash });
+    lines.push(`${label("交接链接", "Handoff link")} ${origin}${route}?${params}`);
+  }
+  return [...lines, "", ...domains].join("\n");
 }
 
-export function ManualHandoff({ report, hash, label }: { report: AgentInvestigation; hash: string; label: Label }) {
+export function ManualHandoff({ report, hash, label, origin = "" }: {
+  report: AgentInvestigation; hash: string; label: Label; origin?: string;
+}) {
   const [result, setResult] = useState<"copied" | "unavailable">();
-  const text = handoffText(report, hash, label);
+  const text = handoffText(report, hash, label, origin);
   if (text === null) return null;
 
   async function copy(value: string) {
@@ -282,6 +289,16 @@ export function ManualHandoff({ report, hash, label }: { report: AgentInvestigat
     {result && <p role="status">{result === "copied" ? label("已复制交接摘要。", "Handoff summary copied.")
       : label("无法访问剪贴板。请选中摘要并手动复制。", "Clipboard unavailable. Select and copy the summary manually.")}</p>}
   </details>;
+}
+
+export function HandoffReportComparison({ original, current, label }: { original: string; current: string; label: Label }) {
+  return <div role="status">
+    <p>{original === current
+      ? label("当前调查与交接报告一致。", "The current investigation matches the handoff report.")
+      : label("当前调查的文件指纹与交接报告不同。请保留原报告，分别核对两份文件。",
+        "The current investigation has a different fingerprint. Keep the handoff report and check each file separately.")}</p>
+    <p>{label("交接报告 SHA-256", "Handoff report SHA-256")} <code>{original}</code></p>
+  </div>;
 }
 
 export function InvestigationEvidence({ report, label }: {
@@ -348,6 +365,8 @@ export function CompetitionAgentPage({ search }: { search: string }) {
   const l = (cn: string, en: string) => zh ? cn : en;
   const params = new URLSearchParams(search);
   const requested = params.get("session");
+  const handoffOwner = params.get("owner");
+  const handoffDigest = params.get("report_sha256");
   const [lookupId, setLookupId] = useState(requested ?? "");
   const [lookupFormatError, setLookupFormatError] = useState(false);
   const [session, setSession] = useState<AgentSession | null>(null);
@@ -373,7 +392,8 @@ export function CompetitionAgentPage({ search }: { search: string }) {
     setSelected(Number(new URLSearchParams(window.location.search).get("event")) || 0);
     async function read() {
       try {
-        const { capability: value, session: data, pendingId: key } = await readAgentSession(requested, pendingRequest);
+        const { capability: value, session: data, pendingId: key } = await readAgentSession(requested, pendingRequest,
+          { owner: handoffOwner, reportSha256: handoffDigest });
         if (!current()) return;
         if (key && value.instance && data?.request_id === key) pendingRequest(value.instance, null);
         setPending(!!(value.instance && pendingRequest(value.instance)));
@@ -383,12 +403,14 @@ export function CompetitionAgentPage({ search }: { search: string }) {
           void publishInvestigation(data, current, setInvestigation);
         }
       } catch (error) {
-        if (current()) setNotice(reasonCode(error, "READBACK_UNAVAILABLE"));
+        if (!current()) return;
+        if (error instanceof AgentLookupFailure) setCap(error.capability);
+        setNotice(reasonCode(error, "READBACK_UNAVAILABLE"));
       }
     }
     void read();
     return () => { generation.current++; };
-  }, [requested, search, refresh]);
+  }, [requested, search, refresh, handoffOwner, handoffDigest]);
 
   useEffect(() => {
     setLookupId(requested ?? "");
@@ -402,13 +424,18 @@ export function CompetitionAgentPage({ search }: { search: string }) {
   const startAllowed = mayStart(cap, pending) && !busy && !notice && !session && requested === null;
   const investigationFile = investigation?.state === "ready" ? investigation : null;
   const exportAvailability = session && agentExportAvailability(session, investigationFile !== null);
-  const sessionNotice = notice === "IDENTITY_NOT_FOUND"
-    ? l("找不到所选会话。请核对编号和当前打开的数据目录。",
-      "Session not found. Check the ID and the data directory currently open.")
-    : notice === "RECONCILE_REQUIRED"
-      ? l("请求结果待核对。请刷新只读结果。", "Request outcome unconfirmed. Refresh read-only results.")
-      : l("暂无法核对会话。请刷新只读结果。", "Session readback unavailable. Refresh read-only results.");
-  const lookupNotice = requested !== null ? notice : "";
+  const sessionMessages: Record<string, [string, string]> = {
+    IDENTITY_NOT_FOUND: ["找不到所选会话。请核对编号和当前打开的数据目录。",
+      "Session not found. Check the ID and the data directory currently open."],
+    HANDOFF_OWNER_MISMATCH: ["当前打开的目录与交接时不同。请打开原数据目录，再刷新只读结果。",
+      "The open data directory differs from the handoff. Open the original directory, then refresh the read-only results."],
+    INVALID_HANDOFF: ["交接链接里的编号或报告指纹格式不正确。请重新复制链接，或按会话编号查找。",
+      "The handoff link has an invalid ID or report fingerprint. Copy the link again or search by session ID."],
+    RECONCILE_REQUIRED: ["请求结果待核对。请刷新只读结果。", "Request outcome unconfirmed. Refresh read-only results."],
+  };
+  const sessionNotice = l(...(sessionMessages[notice] ??
+    ["暂无法核对会话。请刷新只读结果。", "Session readback unavailable. Refresh read-only results."]));
+  const lookupNotice = requested !== null || handoffOwner !== null || handoffDigest !== null ? notice : "";
   const invalidLookup = lookupFormatError || lookupNotice === "INVALID_SESSION_ID";
   function refreshReadback() {
     generation.current++;
@@ -434,6 +461,10 @@ export function CompetitionAgentPage({ search }: { search: string }) {
   }
   function bookmark(id: string, event?: number) {
     const next = new URLSearchParams({ session: id });
+    if (requested && normalizeAgentSessionId(requested) === id) {
+      if (handoffOwner !== null) next.set("owner", handoffOwner);
+      if (handoffDigest !== null) next.set("report_sha256", handoffDigest);
+    }
     if (event) next.set("event", String(event));
     history.replaceState(history.state, "", route + "?" + next.toString());
   }
@@ -507,6 +538,10 @@ export function CompetitionAgentPage({ search }: { search: string }) {
         {invalidLookup
           ? <p id="ca-lookup-error" role="alert">{l("请输入完整的 32 位会话编号。", "Enter the full 32-character session ID.")}</p>
           : lookupNotice && <p role="status">{sessionNotice} <code>{lookupNotice}</code></p>}
+        {lookupNotice && cap && <p>{l("当前数据目录", "Current data directory")} <code>{cap.owner}</code>
+          {cap.instance && <> · <code>{cap.instance}</code></>}</p>}
+        {lookupNotice === "HANDOFF_OWNER_MISMATCH" &&
+          <p>{l("交接目录标识", "Handoff directory ID")} <code>{handoffOwner}</code></p>}
       </form>
     </section>
     <section className="ca-panel" aria-labelledby="ca-start">
@@ -564,8 +599,10 @@ export function CompetitionAgentPage({ search }: { search: string }) {
           {investigationFile && <>
             <InvestigationEvidence report={investigationFile.report} label={l} />
             <p>{l("调查 SHA-256", "Investigation SHA-256")} <code>{investigationFile.hash}</code></p>
+            {handoffDigest &&
+              <HandoffReportComparison original={handoffDigest} current={investigationFile.hash} label={l} />}
             <ManualHandoff key={`${investigationFile.hash}:${zh}`} report={investigationFile.report}
-              hash={investigationFile.hash} label={l} />
+              hash={investigationFile.hash} label={l} origin={window.location.origin} />
           </>}
           <button type="button" disabled={!cap || !exportAvailability?.investigation} onClick={downloadInvestigation}>
             {l("下载调查报告", "Download investigation")}
