@@ -8,6 +8,16 @@ RunProof 从 `33cf231` 快进接回 RPF-148 的 `f713725`。94 个本地历史�
 
 38 份独立工作树已取消登记，原目录及实验文件保留，原登记和分支名与提交的映射存于本机 Git 忽略目录 `.local/one-main-2026-12-01/`。已有的未跟踪研究文件保留原位。唯一开发及交付目录为 `D:/CS/runproof` 的 `main`。 [D-028 补充](DECISIONS.md#2026-12-01-补充唯一工作区与同步验收) · [GPT Project 同步](../项目源文件/00-START_HERE.md#同步-gpt-project)
 
+## 2026-12-03 · RPF-177 只读恢复与人工交接摘要
+
+当前调查在任务完成未证实且需要人工核对时提供交接摘要。摘要包含会话编号、记录状态、各域操作编号、读回结论、可确认的状态和收据数、待核对缺口及当前报告 SHA-256。浏览器拒绝剪贴板时可手动选取文字。刷新等待时旧摘要收起，恢复后的报告与交接文字一同更新。 [Issue #66](https://github.com/MyKr-YSteinsK/runproof/issues/66) · [运行手册](../项目源文件/RUNBOOK.md#调查报告-v2)
+
+Windows Edge 158.0.4370.45 实跑配置提交后工具响应丢失、目标文件暂时不可读、恢复原文件再刷新，以及正常完成对照。恢复前配置为 `UNCONFIRMED / TARGET_UNREADABLE`，收据数未知。恢复后同一会话确认 `release-v2`、修订号 1、配置收据 1。两份报告均为 `MANUAL_REVIEW_NO_REPLAY`，无完成 Witness。390 和 1280 像素下核对摘要，使用隔离的测试剪贴板记录实际复制与拒绝。三份调查和正常会话的原 Witness 用各自摘要复核均退出 0。14 次产品 API 请求均为 GET，两个合成 owner 的原件字节及修改时间一致。
+
+四条新增回归覆盖只读恢复、由实际事件核对三种故障观察、重算摘要后仍拒绝收据及工具记录矛盾、重建哈希链后仍拒绝调换事件次序。Windows 和隔离 Linux 各通过 31 项请求测试，页面聚焦 28 项，覆盖与对账 20 项。Linux 首次在本地 155 秒子进程时限内执行到最后一项时超时，将本地限时调至 195 秒后全组通过。Provider 0，本机记录见 `.local/rpf-177/`。按 `product-runtime/v15` 核对 15 项 RPF-43 和 RPF-49 专用缺项，迁移 9 项，仍有 6 项继续要求结果。 [范围清单](../../ci/runtime-product-coverage-scope.json)
+
+实现提交 `5b355da73df88026cfae4e2dd928a27d54793667` 的产品 CI 通过 208 项 Python、103 项 Web 和 1 项 Node。核对同次发布检查的三个制品和作业日志，四条新增回归均由本次原始运行通过。1,289 项登记、1,052 项适用、768 项通过、5 项允许跳过、279 项缺结果且全部需要专用环境，发行仍阻断。 [产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/47041285179/job/144029954179) · [发布检查](https://github.com/MyKr-YSteinsK/runproof/actions/runs/47041284910)
+
 ## 2026-12-03 · RPF-176 工具返回与下载文件复核
 
 网页时间线把 `OPS_EFFECT / RETURNED` 显示为「配置工具已返回」。独立读回保留业务效果的结论。写入前状态和当前读回均可核对且未发现效果时，调查同时显示操作编号、两次状态及收据数。Windows Edge 158.0.4370.45 实跑两案。工具正常返回但配置仍为 `release-v1`、修订号 0、收据 0 时，调查要求保存报告、转人工核对及暂停重试。正常对照为 `release-v2`、修订号 1、收据 1，可另取原 Witness。两次原请求重提仍是各自的原会话。 [Issue #65](https://github.com/MyKr-YSteinsK/runproof/issues/65)
