@@ -8,6 +8,16 @@ RunProof 从 `33cf231` 快进接回 RPF-148 的 `f713725`。94 个本地历史�
 
 38 份独立工作树已取消登记，原目录及实验文件保留，原登记和分支名与提交的映射存于本机 Git 忽略目录 `.local/one-main-2026-12-01/`。已有的未跟踪研究文件保留原位。唯一开发及交付目录为 `D:/CS/runproof` 的 `main`。 [D-028 补充](DECISIONS.md#2026-12-01-补充唯一工作区与同步验收) · [GPT Project 同步](../项目源文件/00-START_HERE.md#同步-gpt-project)
 
+## 2026-12-03 · RPF-181 独立复核两份已保存的调查报告
+
+交接页可分别复制原报告和当前报告的 PowerShell 命令。两条命令各自对应一个文件路径和 SHA-256。只读 Gateway 或原数据目录不可用时，可从可信交接链接核对原报告指纹，并先复核另一份文件的内容。已有另一份文件的可信指纹时，可以一并核对。 [Issue #70](https://github.com/MyKr-YSteinsK/runproof/issues/70) · [运行手册](../项目源文件/RUNBOOK.md#调查报告-v2)
+
+Windows Edge 158.0.4370.45 在 390 及 1280 像素验证页面，用剪贴板夹具核对复制成功和拒绝时的手动路径。错目录仅请求目录能力，非法交接链接未发出 API 查询。整次 14 次产品请求均为 GET，复制命令期间新增 0 次。关停测试 Gateway 并移开合成 owner 后，用带空格的保存路径实际执行 PowerShell。两份报告分别带各自摘要均通过，无摘要时得到 `CONTENT_CHECKED_LOCAL`。交换摘要均退出 3 / `WITNESS_DIGEST`，缺原文件退出 3 / `ARTIFACT_UNREADABLE`。文件原字节与修改时间一致，未确认的业务效果继续待人工。
+
+Windows 和隔离禁网 Linux 各通过 42 项请求测试，Web 全部 116 项通过，覆盖和对账 20 项通过。新增回归覆盖原目录缺失时独立复核调查及 Witness，以及未授权请求在打开 SQLite 前被拒绝。从 Windows 共享盘只读挂载源码的 Linux 尝试触及 240 秒超时，改用同一实现提交的 Git 源码快照在容器内运行后，用时约 25 秒，容器已移除。Provider 0，证据见 `.local/rpf-181/`。
+
+按 `product-runtime/v19` 复核 32 项专用检查，迁出 10 项已有当前保护的 RPF-48 旧 SDK 和试验机制要求。其余 22 项继续要求结果，包括当前本地 Lab 的 16 项检查。实现提交 `c52c2de20d106b3d7db51d1e658e23aab47e83a1` 的产品 CI 通过 219 项 Python、116 项 Web 和 1 项 Node。发布检查同次日志和三个制品登记 1,300 项，1,031 项适用，779 项通过，5 项允许跳过，247 项缺少结果且均需专用环境。两条新增回归来自本次原始运行，发行仍阻断。 [范围清单](../../ci/runtime-product-coverage-scope.json) · [产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/47060788676/job/144095462331) · [发布检查](https://github.com/MyKr-YSteinsK/runproof/actions/runs/47060788668/job/144095462824)
+
 ## 2026-12-03 · RPF-180 对照交接报告与本次业务读回
 
 交接链接发现当前报告指纹不同时，可在浏览器选择当时保存的原调查报告。通过会话、目录、源码版本和原 SHA-256 核对后，页面按操作编号对照两次查到的退款金额、配置版本、修订号和收据。收据数未知与 0 条分别显示。缺少原件时提示向交接人索取，选错文件时提示具体原因，刷新或切换会话后重新选择。 [Issue #69](https://github.com/MyKr-YSteinsK/runproof/issues/69) · [运行手册](../项目源文件/RUNBOOK.md#调查报告-v2)
