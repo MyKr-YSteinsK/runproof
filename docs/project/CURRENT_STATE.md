@@ -8,6 +8,18 @@ RunProof 从 `33cf231` 快进接回 RPF-148 的 `f713725`。94 个本地历史�
 
 38 份独立工作树已取消登记，原目录及实验文件保留，原登记和分支名与提交的映射存于本机 Git 忽略目录 `.local/one-main-2026-12-01/`。已有的未跟踪研究文件保留原位。唯一开发及交付目录为 `D:/CS/runproof` 的 `main`。 [D-028 补充](DECISIONS.md#2026-12-01-补充唯一工作区与同步验收) · [GPT Project 同步](../项目源文件/00-START_HERE.md#同步-gpt-project)
 
+## 2026-12-03 · RPF-184 同一会话的调查报告可分开保存
+
+网页默认以 `investigation-<指纹前16位>-<会话编号>.json` 保存已核验的调查原字节。下载区、交接摘要和离线复核命令旁统一显示对应名称。旧报告和改过名的报告可按实际路径复核。交接时用短指纹找文件，用完整 SHA-256 核对文件身份。 [Issue #73](https://github.com/MyKr-YSteinsK/runproof/issues/73) · [运行手册](../项目源文件/RUNBOOK.md#调查报告-v2)
+
+Windows Edge 158.0.4370.45 在 390 和 1280 像素实测。基线两份报告字节不同但默认同名，转交进同一目录且禁止覆盖时第二份返回 `EEXIST`。候选能按各自的默认名称写进同一目录，重复下载匹配原字节和文件名，刷新及切换会话后页面使用新报告的名字。候选 29 次 API 请求均为 GET，其中关停 Gateway 后只发生 4 次无法取得能力信息的 GET，下载、选文件和复制未追加调查查询。两套合成数据目录原文件的字节及修改时间核对一致。
+
+Gateway 关闭后用 PowerShell 执行网页复制的命令。两份报告和旧名称的副本用对应完整指纹得到 `VERIFIED_ANCHORED`，互换文件退出 3 / `WITNESS_DIGEST`，缺少交接指纹时两份各自得到 `CONTENT_CHECKED_LOCAL`。完成对照的原 Witness 单独验证通过。验证前后保存文件的字节与修改时间一致。Provider 0，证据见 `.local/rpf-184/`。
+
+本机通过 124 项 Web、类型检查、42 项会话及重提、27 项覆盖、对账与 RPF-124 复验控制，以及文档检查。按 `product-runtime/v22` 核查 RPF-72 rev-2 和 rev-3 的 32 项专用检查，移出两版各自的固定预算槽和会话预约额度要求，共 4 项。其余 28 项继续要求结果，包括原生拒绝绕行、来源、中断、UNKNOWN 停写和读回。 [范围清单](../../ci/runtime-product-coverage-scope.json)
+
+实现提交 `2f1c6d3041c9cb5034b9fc4f1d1dbad2a34b7b2b` 的产品 CI 通过 220 项 Python、124 项 Web 和 1 项 Node。发行检查的同次日志与三个制品登记 1,300 项，1,012 项适用，779 项通过，5 项允许跳过，228 项缺结果且均需专用环境。发行仍阻断。 [产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/47106351789/job/144253075497) · [发行检查](https://github.com/MyKr-YSteinsK/runproof/actions/runs/47106351874/job/144253076001)
+
 ## 2026-12-03 · RPF-183 再次交接仍能找到两份调查
 
 同一会话再次转交时，人工交接摘要分别给出原交接报告和本次调查的链接与 SHA-256。接手人先打开原交接链接，再用保存的原件核对。原件通过网页的会话、来源和指纹核对后，摘要分别列出两次读回和待核对事项。原件缺失时，摘要保留原指纹并提示索取。 [Issue #72](https://github.com/MyKr-YSteinsK/runproof/issues/72) · [运行手册](../项目源文件/RUNBOOK.md#调查报告-v2)
