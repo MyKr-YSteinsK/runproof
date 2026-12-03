@@ -3,6 +3,13 @@ export const mode = "CONTROLLED_LOCAL_PRODUCT";
 export const investigationSourceMismatch = "INVESTIGATION_SOURCE_MISMATCH";
 export const investigationSessionUnconfirmed = "SESSION_READBACK_UNCONFIRMED";
 export const maxEvidenceBytes = 65_536;
+const notAdmittedReply = '{"error":"SESSION_NOT_ADMITTED"}';
+
+export class SessionNotAdmitted extends Error {
+  constructor() {
+    super("SESSION_NOT_ADMITTED");
+  }
+}
 
 export async function evidenceSha256(bytes: ArrayBuffer) {
   return [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))]
@@ -28,6 +35,12 @@ export type Session = {
 
 export async function requestLocalProduct(path: string, init?: RequestInit) {
   const response = await fetch(base + path, { ...init, cache: "no-store", signal: AbortSignal.timeout(12000) });
+  if (response.status === 409 && init?.method === "POST" && path === "/session"
+      && response.headers.get("Content-Type") === "application/json"
+      && response.headers.get("Content-Length") === String(notAdmittedReply.length)
+      && await response.text().catch(() => null) === notAdmittedReply) {
+    throw new SessionNotAdmitted();
+  }
   if (response.status === 409 && (init?.method ?? "GET") === "GET" && /^\/investigation\/[a-f0-9]{32}$/.test(path)) {
     const value: unknown = await response.json().catch(() => null);
     if (value && typeof value === "object" && "error" in value &&

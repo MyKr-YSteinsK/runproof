@@ -505,9 +505,9 @@ with patch.object(product_local_session, "ROOT", owner.parent):
         return record, witness
 
     @contextmanager
-    def readonly_gateway(self):
+    def gateway(self, *, readonly=True):
         token = "a" * 64
-        with AgentProduct(self.owner).open(readonly=True) as reader, server_for(reader, token, 0) as server:
+        with AgentProduct(self.owner).open(readonly=readonly) as product, server_for(product, token, 0) as server:
             def request(path, method="GET", body=None, *, headers=None):
                 headers = {"Authorization": "Bearer " + token, "Origin": ORIGIN,
                            "Content-Type": "application/json"} | (headers or {})
@@ -531,7 +531,7 @@ with patch.object(product_local_session, "ROOT", owner.parent):
         ident = record["session_id"]
         with self.assertRaises(FileExistsError):
             AgentProduct.initialize(self.owner)
-        with self.readonly_gateway() as get:
+        with self.gateway() as get:
             for path in ("/session/" + ident, "/request/" + record["request_id"]):
                 self.assertEqual(get(path), (200, canonical(record), None))
             for invalid in ("mistyped-session", "0" * 32):
@@ -553,7 +553,7 @@ with patch.object(product_local_session, "ROOT", owner.parent):
         ident = record["session_id"]
         original = file_facts(self.owner)
         denied = (403, b'{"error":"GATEWAY_AUTH_REQUIRED"}', None)
-        with self.readonly_gateway() as request:
+        with self.gateway() as request:
             with patch.object(sqlite3, "connect", side_effect=AssertionError("unauthenticated request opened SQLite")) as connect:
                 headers = {"Authorization": "Bearer wrong"}
                 for purpose in ("session", "investigation", "witness"):
@@ -570,7 +570,7 @@ with patch.object(product_local_session, "ROOT", owner.parent):
         original = file_facts(self.owner)
         ident = record["session_id"]
         anchor = sha256(witness).hexdigest()
-        with (self.readonly_gateway() as get,
+        with (self.gateway() as get,
               patch.object(AgentProduct, "investigate", side_effect=AssertionError("invalid session entered readback")) as investigate,
               patch.object(sqlite3, "connect", wraps=sqlite3.connect) as connect):
             self.assertEqual(get("/session/" + ident), (200, canonical(record), None))
@@ -600,15 +600,55 @@ with patch.object(product_local_session, "ROOT", owner.parent):
     def test_readonly_gateway_rejects_new_and_repeated_write_requests(self):
         original_empty = file_facts(self.owner)
         denied = (409, b'{"error":"SESSION_NOT_ADMITTED"}', None)
-        with self.readonly_gateway() as request:
+        with self.gateway() as request:
             self.assertEqual(request("/session", "POST", canonical(self.request)), denied)
         self.assertEqual(file_facts(self.owner), original_empty)
         record, _ = self.create_completed_session()
         original_complete = file_facts(self.owner)
-        with self.readonly_gateway() as request:
+        with self.gateway() as request:
             self.assertEqual(request("/session", "POST", canonical(self.request)), denied)
             self.assertEqual(request("/request/" + self.request["request_id"]), (200, canonical(record), None))
         self.assertEqual(file_facts(self.owner), original_complete)
+
+    def test_writable_gateway_rejects_invalid_submissions_before_reservation(self):
+        with self.gateway(readonly=False) as request:
+            status, capability, _ = request("/capability")
+            self.assertEqual(status, 200)
+            initial = json.loads(capability)
+            payload = canonical(self.request | {"owner_id": initial["instance"]})
+            cases = (
+                ("credential", "/session", "POST", payload, {"Authorization": "Bearer wrong"}, 403, "GATEWAY_AUTH_REQUIRED"),
+                ("host", "/session", "POST", payload, {"Host": "localhost"}, 403, "ORIGIN_REJECTED"),
+                ("origin", "/session", "POST", payload, {"Origin": "http://127.0.0.1:4185"}, 403, "ORIGIN_REJECTED"),
+                ("route", "/unknown", "POST", payload, {}, 404, "NOT_FOUND"),
+                ("method", "/session", "GET", None, {}, 404, "NOT_FOUND"),
+                ("content type", "/session", "POST", payload, {"Content-Type": "text/plain"}, 400, "INVALID_BODY"),
+                ("large body", "/session", "POST", canonical({"padding": "a" * 4096}), {}, 413, "BODY_LIMIT"),
+                ("invalid JSON", "/session", "POST", b"{", {}, 400, "INVALID_REQUEST"),
+                ("invalid fields", "/session", "POST", canonical({"mode": MODE}), {}, 400, "INVALID_REQUEST"),
+            )
+            with patch.object(sqlite3, "connect", side_effect=AssertionError("invalid submission opened SQLite")) as connect:
+                for label, path, method, body, headers, code, reason in cases:
+                    with self.subTest(case=label):
+                        self.assertEqual(request(path, method, body, headers=headers),
+                                         (code, canonical({"error": reason}), None))
+                connect.assert_not_called()
+            self.assertEqual(request("/capability"), (200, capability, None))
+            self.assertEqual(initial["remaining"], 1)
+            path = "/request/" + self.request["request_id"]
+            self.assertEqual(request(path), (404, canonical({"error": "NOT_FOUND"}), None))
+
+            status, body, digest_value = request("/session", "POST", payload)
+            self.assertEqual((status, digest_value), (200, None))
+            record = json.loads(body)
+            self.assertEqual((record["owner_id"], record["status"], record["provider_reservations"]),
+                             (initial["instance"], "COMPLETED", 0))
+            self.assertEqual(request(path), (200, body, None))
+            self.assertEqual(json.loads(request("/capability")[1])["remaining"], 0)
+
+        self.assert_original_refund(record)
+        config = OpsPort(self.owner / record["session_id"] / "ops.sqlite", record["candidates"][1], readonly=True)
+        self.assertEqual(config.read()["receipts"], [config.receipt()])
 
     def verify_current_readback(self, record, witness, databases):
         original_files = file_facts(self.owner)

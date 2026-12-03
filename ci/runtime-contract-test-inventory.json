@@ -3811,7 +3811,7 @@
     },
     {
       "path": "runtime/tests/test_effectwitness_request_replay.py",
-      "source_sha256": "c2350c4b87b2106e9391c6e6df1121b0585b92f26661940a338ee96d64907213",
+      "source_sha256": "234f42416e289d963eeec490fa12e70ef56bf649cef1b11e4fbbdd25ba2ba366",
       "default": "PORTABLE",
       "rules": [],
       "required_ids": [
@@ -3856,7 +3856,8 @@
         "test_effectwitness_request_replay.RequestReplayTests.test_sqlite_update_rejected_before_refund_keeps_only_committed_events",
         "test_effectwitness_request_replay.RequestReplayTests.test_unavailable_readback_holds_repeated_request_without_more_writes",
         "test_effectwitness_request_replay.RequestReplayTests.test_witness_rejects_receipt_and_tool_return_contradictions",
-        "test_effectwitness_request_replay.RequestReplayTests.test_witness_rejects_reordered_events_with_fresh_hashes"
+        "test_effectwitness_request_replay.RequestReplayTests.test_witness_rejects_reordered_events_with_fresh_hashes",
+        "test_effectwitness_request_replay.RequestReplayTests.test_writable_gateway_rejects_invalid_submissions_before_reservation"
       ]
     },
     {

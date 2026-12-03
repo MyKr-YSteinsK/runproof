@@ -23,6 +23,8 @@
    明确的会话或请求地址只查指定编号。默认页面先查当前 owner 保存的待核对请求，无待核对请求才读最新会话。查无记录或网关暂不可用时，按原链接保留编号和目录，结果确认前暂停重试。查回匹配的原会话后，可以下载当前调查并按读回和收据判断。
 
    同一浏览器中打开同一目录的另一张空闲默认页时，另一页会显示待核对请求的原编号和只读链接，暂停开始按钮。确认方清除标记后，另一页会自动只读查询。浏览器存储不可用时，从发起请求的页面复制原链接继续核对。 [RPF-187](https://github.com/MyKr-YSteinsK/runproof/issues/76)
+
+   发起页会分别提示网关明确拒绝、提交回复未确认或发出前目录已切换。前两种情况沿原编号、原目录刷新只读结果，按查回的会话和收据判断业务是否变化。目录在发出前已切换时，页面列出两边的目录标识并提示请求未发出，核对目录再刷新。只读交接链接提供原请求与目录，接手人按实际查回结果复核。 [RPF-188](https://github.com/MyKr-YSteinsK/runproof/issues/77)
 3. 页面调查按原 environment 和 operation 重开目标 SQLite，展示收据与证据缺口。中断可能保留原 `RUNNING`，调查报告将后续动作列为人工处理。调查就绪后可下载当前报告，完成会话也可下载原 Witness。将 `$file` 设为待复核 JSON 的绝对路径，用 `& $py -B -m runtime.runproof_runtime.effectwitness.competition_agent_verify_file $file` 复核内容。有独立可信摘要时才添加 `--expected-sha256 $anchor`。历史工程包使用包内随附的验证命令。
 4. 持久预约及中断回归运行 `& $py -B -m unittest -v ci.test_rpf115_recovery ci.test_rpf116_investigation`。RPF-116 的检查点包含进入 `ResponseLost` 分支以后、写入 `UNKNOWN_OBSERVED` 以前的位置。[运行证据与复现](../../spikes/rpf-116/RESULT.md)
 

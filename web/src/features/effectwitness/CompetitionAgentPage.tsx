@@ -9,11 +9,14 @@ import {
   type AgentCapability, type AgentEvent, type AgentInvestigation, type AgentSession, type Snapshot,
 } from "./competitionAgentApi";
 import { readPendingRequest, savePendingRequest, subscribeToPendingRequest } from "./competitionAgentPending";
-import { investigationSessionUnconfirmed, investigationSourceMismatch } from "./productLocalApi";
+import { investigationSessionUnconfirmed, investigationSourceMismatch, SessionNotAdmitted } from "./productLocalApi";
 import "./competition-agent.css";
 
 const route = "/effectwitness/agent";
 type RecoveryRequest = { requestId: string; ownerId: string };
+type SubmissionFeedback =
+  | ({ kind: "rejected" | "unconfirmed" } & RecoveryRequest)
+  | { kind: "directoryChanged"; expectedOwner: string; currentOwner: string };
 
 function requestRecoveryPath({ requestId, ownerId }: RecoveryRequest) {
   return `${route}?${new URLSearchParams({ request: requestId, owner: ownerId })}`;
@@ -678,6 +681,26 @@ export function AgentRequestRecovery({ requestId, ownerId, label, origin = "" }:
   </aside>;
 }
 
+export function AgentSubmissionNotice({ feedback, label }: { feedback: SubmissionFeedback; label: Label }) {
+  if (feedback.kind === "directoryChanged") {
+    return <div className="ca-effect" role="status">
+      <p><strong>{label("提交前检测到数据目录已切换。请求未发出。", "The data directory changed before submission. The request was never sent.")}</strong></p>
+      <dl>
+        <div><dt>{label("原数据目录标识", "Original data directory ID")}</dt><dd><code>{feedback.expectedOwner}</code></dd></div>
+        <div><dt>{label("当前数据目录标识", "Current data directory ID")}</dt><dd><code>{feedback.currentOwner}</code></dd></div>
+      </dl>
+      <p>{label("请核对目录，再刷新只读结果。", "Check the directory, then refresh read-only results.")}</p>
+    </div>;
+  }
+  return <p role="status">
+    <strong>{feedback.kind === "rejected"
+      ? label("网关拒绝了这次提交。", "The gateway rejected this submission.")
+      : label("没有收到可确认的提交回复。", "No verified submission reply was received.")}</strong>{" "}
+    {label("请刷新只读结果，按原请求编号核对。核对前暂停重试。",
+      "Refresh read-only results for the original request ID. Pause retries until you reconcile it.")}
+  </p>;
+}
+
 export function CompetitionAgentPage({ search }: { search: string }) {
   const zh = useI18n().locale === "zh-CN";
   const l = (cn: string, en: string) => zh ? cn : en;
@@ -699,6 +722,7 @@ export function CompetitionAgentPage({ search }: { search: string }) {
   const [confirmation, setConfirmation] = useState(false);
   const [busy, setBusy] = useState(false);
   const [pendingRecovery, setPendingRecovery] = useState<RecoveryRequest | null>(null);
+  const [submission, setSubmission] = useState<SubmissionFeedback | null>(null);
   const [investigation, setInvestigation] = useState<InvestigationRead | null>(null);
   const [investigationExportError, setInvestigationExportError] = useState<string | null>(null);
   const [witnessExport, setWitnessExport] = useState<WitnessExport | null>(null);
@@ -723,6 +747,7 @@ export function CompetitionAgentPage({ search }: { search: string }) {
     const current = () => generation.current === epoch;
     setCap(null); setSession(null); setNotice(""); setInvestigation(null); setConfirmation(false);
     setPendingRecovery(null);
+    setSubmission(previous => previous?.kind === "directoryChanged" ? null : previous);
     setInvestigationExportError(null);
     setWitnessExport(null);
     setSelected(Number(new URLSearchParams(window.location.search).get("event")) || 0);
@@ -743,6 +768,7 @@ export function CompetitionAgentPage({ search }: { search: string }) {
         }
         setSession(data);
         if (data) {
+          setSubmission(null);
           setInvestigation({ state: "loading" });
           void publishInvestigation(data, current, setInvestigation);
         }
@@ -791,6 +817,9 @@ export function CompetitionAgentPage({ search }: { search: string }) {
   const linkedRecovery = notice && requested === null && requestedRequest && handoffOwner && handoffDigest === null
     ? { requestId: requestedRequest.trim(), ownerId: handoffOwner } : null;
   const recovery = session ? null : pendingRecovery ?? linkedRecovery;
+  const visibleSubmission = !session && submission && (submission.kind === "directoryChanged" ? followsPending
+    : requested === null && handoffDigest === null && requestedRequest === submission.requestId && handoffOwner === submission.ownerId)
+    ? submission : null;
   const investigationFile = investigation?.state === "ready" ? investigation : null;
   const investigationName = session && investigationFile
     ? investigationFilename(session.session_id, investigationFile.hash) : null;
@@ -847,13 +876,21 @@ export function CompetitionAgentPage({ search }: { search: string }) {
   async function start() {
     if (!startAllowed || !confirmation || !cap?.instance || submitting.current) return;
     submitting.current = "checking";
+    setSubmission(null);
     const epoch = generation.current;
     const ownerId = cap.instance;
-    let issued = false;
+    let original: RecoveryRequest | null = null;
     try {
       const fresh = await agentApi.capability();
       if (epoch !== generation.current) return;
-      if (fresh.instance !== ownerId || normalizeAgentSessionId(ownerId) !== ownerId) throw Error("OWNER_CHANGED");
+      if (normalizeAgentSessionId(ownerId) !== ownerId) throw Error("OWNER_CHANGED");
+      if (fresh.instance !== ownerId) {
+        if (!fresh.instance || normalizeAgentSessionId(fresh.instance) !== fresh.instance
+            || fresh.mode !== agentMode || fresh.provider_reservations !== 0) throw Error("OWNER_CHANGED");
+        setCap(null);
+        setSubmission({ kind: "directoryChanged", expectedOwner: ownerId, currentOwner: fresh.instance });
+        return;
+      }
       const pendingId = readPendingRequest(ownerId);
       if (pendingId) {
         showPendingRequest(ownerId, pendingId);
@@ -861,13 +898,13 @@ export function CompetitionAgentPage({ search }: { search: string }) {
       }
       if (!mayStart(fresh, false)) throw Error("OWNER_CHANGED");
       const id = crypto.randomUUID();
-      const original = { requestId: id, ownerId };
+      const request = { requestId: id, ownerId };
       // Keep a bound read-only address even if the tab reloads while the POST is in flight.
-      history.replaceState(history.state, "", requestRecoveryPath(original));
+      history.replaceState(history.state, "", requestRecoveryPath(request));
       savePendingRequest(ownerId, id);
-      setPendingRecovery(original);
+      setPendingRecovery(request);
       setBusy(true);
-      issued = true;
+      original = request;
       submitting.current = "issued";
       const data = await agentApi.start(id, ownerId);
       if (epoch !== generation.current) return;
@@ -877,8 +914,11 @@ export function CompetitionAgentPage({ search }: { search: string }) {
       }
       if (readPendingRequest(ownerId) === id) savePendingRequest(ownerId, null);
       bookmark(data.session_id);
-    } catch {
-      if (epoch === generation.current && !issued) {
+    } catch (error) {
+      if (epoch !== generation.current) return;
+      if (original) {
+        setSubmission({ ...original, kind: error instanceof SessionNotAdmitted ? "rejected" : "unconfirmed" });
+      } else {
         setCap(null);
         setNotice("READBACK_UNAVAILABLE");
       }
@@ -886,8 +926,8 @@ export function CompetitionAgentPage({ search }: { search: string }) {
       submitting.current = null;
       setBusy(false);
       setConfirmation(false);
-      // On a lost reply this selects the original request using the existing GET-only route.
-      if (epoch === generation.current && issued) window.dispatchEvent(new PopStateEvent("popstate"));
+      // Resolve the selected request or session using the GET-only route.
+      if (epoch === generation.current && original) window.dispatchEvent(new PopStateEvent("popstate"));
     }
   }
   function downloadInvestigation() {
@@ -969,10 +1009,11 @@ export function CompetitionAgentPage({ search }: { search: string }) {
     <section className="ca-panel" aria-labelledby="ca-start">
       <h2 id="ca-start">{l("受控双域实验", "Controlled dual-domain experiment")}</h2>
       <p>{l("场景：订单退款 → 只读对账 → 配置变更", "Scenario: refund → read-only reconciliation → configuration change")} · {l("工具白名单", "Tool allowlist")} <code>refund_order, apply_config</code></p>
-      <p role="status">{lookupNotice ? l("尚未打开所选会话。", "The selected session has not opened.")
+      {visibleSubmission ? <AgentSubmissionNotice feedback={visibleSubmission} label={l} /> :
+        <p role="status">{lookupNotice ? l("尚未打开所选会话。", "The selected session has not opened.")
         : notice ? <>{sessionNotice} <code>{notice}</code></>
         : session?.status || (cap ? agentMode : l("正在查询 Gateway", "Checking Gateway"))}
-        {" · "}{l("剩余额度", "Remaining sessions")} {pendingRecovery ? "—" : cap?.remaining ?? "—"}</p>
+        {" · "}{l("剩余额度", "Remaining sessions")} {pendingRecovery ? "—" : cap?.remaining ?? "—"}</p>}
       <label><input type="checkbox" checked={confirmation} disabled={!startAllowed} onChange={e => setConfirmation(e.target.checked)} /> {l("确认执行一次本地实验", "Confirm one local experiment")}</label>
       <div className="ca-actions">
         <button type="button" disabled={!startAllowed || !confirmation} onClick={start}>{l("运行受控 Agent 实验", "Run controlled Agent experiment")}</button>

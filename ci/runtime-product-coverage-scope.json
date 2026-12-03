@@ -1,5 +1,5 @@
 {
-  "policy": "product-runtime/v25",
+  "policy": "product-runtime/v26",
   "exclusions": [
     {
       "route": "FROZEN_PRIVATE_ARTIFACT",
@@ -513,6 +513,15 @@
         "test_effectwitness_pge_shared_core.SharedTests.test_competing_processes_only_one_shared_trial",
         "test_effectwitness_pge_shared_core.SharedTests.test_controls_change_both_synthetic_and_real_source_shapes",
         "test_effectwitness_pge_shared_core.SharedTests.test_two_domains_same_real_core_entry_and_complete_envelope"
+      ]
+    },
+    {
+      "route": "DEDICATED_RUNNER",
+      "reason": "These retired Config Target SDK fixture cases checked a fixed handshake, repeated fixture authentication, and the old route matrix. The current writable Gateway tests admission, rejected input, valid execution and exact readback. Framing, teardown and the active cross-domain Lab contract remain applicable.",
+      "ids": [
+        "test_effectwitness_config_target.ConfigTargetHttpRejectionRegressionTests.test_normal_ready_completion_and_three_callbacks_remain_200",
+        "test_effectwitness_config_target.ConfigTargetHttpRejectionRegressionTests.test_rejection_matrix_preserves_auth_host_origin_type_route_method",
+        "test_effectwitness_config_target.ConfigTargetHttpRejectionRegressionTests.test_twenty_fresh_hosts_two_auth_rejections_sticky_code"
       ]
     }
   ]

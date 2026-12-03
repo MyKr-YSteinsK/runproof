@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
-  AgentRequestRecovery, EvidenceVerification, HandoffBusinessDifferences, HandoffEvidenceVerification, HandoffReportComparison, InvestigationEvidence,
+  AgentRequestRecovery, AgentSubmissionNotice, EvidenceVerification, HandoffBusinessDifferences, HandoffEvidenceVerification, HandoffReportComparison, InvestigationEvidence,
   investigationFilename, InvestigationUnavailable, ManualHandoff, publishInvestigation,
 } from "./CompetitionAgentPage";
 import {
@@ -11,7 +11,7 @@ import {
   readAgentWitness, readHandoffInvestigation, type AgentCapability, type AgentInvestigation, type AgentSession,
 } from "./competitionAgentApi";
 import { readPendingRequest, savePendingRequest, subscribeToPendingRequest } from "./competitionAgentPending";
-import { investigationSessionUnconfirmed, investigationSourceMismatch, maxEvidenceBytes, mode, productApi } from "./productLocalApi";
+import { investigationSessionUnconfirmed, investigationSourceMismatch, maxEvidenceBytes, mode, productApi, SessionNotAdmitted } from "./productLocalApi";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -29,6 +29,74 @@ describe("reference Agent admission", () => {
     expect(mayStart({ ...fresh, latest: "already-started" }, false)).toBe(false);
     expect(mayStart({ ...fresh, blocked: true }, false)).toBe(false);
     expect(mayStart({ ...fresh, provider_reservations: 1 }, false)).toBe(false);
+  });
+});
+
+describe("Agent submission feedback", () => {
+  const owner = "1".repeat(32);
+  const request = "original-request";
+  const record = { ownerId: owner, requestId: request };
+  const refusal = '{"error":"SESSION_NOT_ADMITTED"}';
+  const headers = { "Content-Type": "application/json", "Content-Length": String(refusal.length) };
+
+  it("recognizes the complete Gateway refusal for the submission that was sent", async () => {
+    const fetch = vi.fn().mockResolvedValue(new Response(refusal, { status: 409, headers }));
+    vi.stubGlobal("fetch", fetch);
+    await expect(agentApi.start(request, owner)).rejects.toBeInstanceOf(SessionNotAdmitted);
+    expect(fetch).toHaveBeenCalledExactlyOnceWith("/effectwitness-product-api/session", expect.objectContaining({
+      method: "POST", body: JSON.stringify({ mode: agentMode, request_id: request, owner_id: owner }),
+    }));
+  });
+
+  it("leaves a status-only or different conflict reply unconfirmed", async () => {
+    const responses = [
+      new Response(null, { status: 409 }),
+      new Response(refusal, { status: 409, headers: { ...headers, "Content-Type": "text/html" } }),
+      new Response(refusal, { status: 409, headers: { "Content-Type": "application/json" } }),
+      new Response('{"error":"OWNER_CHANGED"}', { status: 409, headers }),
+      new Response(refusal.slice(0, -1), { status: 409, headers }),
+    ];
+    for (const response of responses) {
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response));
+      await expect(agentApi.start(request, owner)).rejects.toThrow(/^GATEWAY_409$/);
+    }
+  });
+
+  it("keeps an interrupted refusal body unconfirmed even if its headers arrived", async () => {
+    const incomplete = new Response(refusal, { status: 409, headers });
+    vi.spyOn(incomplete, "text").mockRejectedValueOnce(new TypeError("terminated"));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(incomplete));
+    await expect(agentApi.start(request, owner)).rejects.toThrow(/^GATEWAY_409$/);
+  });
+
+  it("keeps submission refusal separate from readback errors and other HTTP statuses", async () => {
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(new Response(refusal, { status: 409, headers }))
+      .mockResolvedValueOnce(new Response(refusal, { status: 503, headers }));
+    vi.stubGlobal("fetch", fetch);
+    await expect(agentApi.request(request)).rejects.toThrow(/^GATEWAY_409$/);
+    await expect(agentApi.start(request, owner)).rejects.toThrow(/^GATEWAY_503$/);
+  });
+
+  it("states separately what the browser observed while keeping original-request readback for both outcomes", () => {
+    const label = (cn: string) => cn;
+    const rejected = renderToStaticMarkup(<AgentSubmissionNotice feedback={{ ...record, kind: "rejected" }} label={label} />);
+    const unconfirmed = renderToStaticMarkup(<AgentSubmissionNotice feedback={{ ...record, kind: "unconfirmed" }} label={label} />);
+    expect(rejected).toContain("网关拒绝了这次提交");
+    expect(unconfirmed).toContain("没有收到可确认的提交回复");
+    for (const markup of [rejected, unconfirmed]) {
+      expect(markup).toContain("按原请求编号核对");
+      expect(markup).not.toContain("请求未发出");
+    }
+  });
+
+  it("shows both directory IDs when preflight stops the request before it is sent", () => {
+    const other = "2".repeat(32);
+    const feedback = { kind: "directoryChanged" as const, expectedOwner: owner, currentOwner: other };
+    const markup = renderToStaticMarkup(<AgentSubmissionNotice feedback={feedback} label={cn => cn} />);
+    expect(markup).toContain("请求未发出");
+    expect(markup).toContain(`<dt>原数据目录标识</dt><dd><code>${owner}</code>`);
+    expect(markup).toContain(`<dt>当前数据目录标识</dt><dd><code>${other}</code>`);
   });
 });
 
