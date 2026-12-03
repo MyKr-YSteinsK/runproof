@@ -113,6 +113,10 @@ def server_for(product, token, port=8780):
                 except ConnectionError:
                     self.close_connection = True
                     return
+                except TimeoutError:
+                    self.close_connection = True
+                    self.reply(408, {"error": "REQUEST_BODY_TIMEOUT"})
+                    return
                 if len(data) != length:
                     raise ValueError("BODY_TRUNCATED")
                 self.reply(200, product.create(strict(data)))

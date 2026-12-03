@@ -58,10 +58,7 @@ test("static routing and API admission reject unexpected inputs without a Gatewa
   }
 });
 
-test("a cancelled upload never reaches the Gateway and the next complete request does", { timeout: 8000 }, async t => {
-  const route = "/effectwitness-product-api/session";
-  const headers = { Origin: "http://127.0.0.1:4187", "Content-Type": "application/json" };
-  const body = Buffer.from(JSON.stringify({ mode: "OFFLINE_REFERENCE_AGENT", request_id: "upload-test" }));
+async function gatewayProxy(t) {
   const accepted = [];
   const upstream = http.createServer(async (request, response) => {
     const chunks = [];
@@ -87,16 +84,25 @@ test("a cancelled upload never reaches the Gateway and the next complete request
     forwarded.push({ method: options.method, route: options.path });
     return dial({ ...options, port: upstream.address().port }, ...args);
   });
+  return { proxy, forwarded, accepted };
+}
 
-  const options = { ...headers, "Content-Length": body.length };
+const sessionRoute = "/effectwitness-product-api/session";
+const submission = Buffer.from(JSON.stringify({ mode: "OFFLINE_REFERENCE_AGENT", request_id: "upload-test" }));
+const uploadHeaders = {
+  Origin: "http://127.0.0.1:4187", "Content-Type": "application/json", "Content-Length": submission.length,
+};
+
+test("a cancelled upload never reaches the Gateway and the next complete request does", { timeout: 8000 }, async t => {
+  const { proxy, forwarded, accepted } = await gatewayProxy(t);
   const arrived = once(proxy, "request");
   const upload = http.request({
-    hostname: "127.0.0.1", port: proxy.address().port, path: route, method: "POST", agent: false,
-    headers: { ...options, Host: "127.0.0.1:4187" }, signal: AbortSignal.timeout(3000),
+    hostname: "127.0.0.1", port: proxy.address().port, path: sessionRoute, method: "POST", agent: false,
+    headers: { ...uploadHeaders, Host: "127.0.0.1:4187" }, signal: AbortSignal.timeout(3000),
   });
   upload.on("error", () => {});
   const clientClosed = new Promise(resolve => upload.once("close", resolve));
-  upload.write(body.subarray(0, Math.floor(body.length / 2)));
+  upload.write(submission.subarray(0, Math.floor(submission.length / 2)));
   const [incoming] = await arrived;
   const serverSocketClosed = new Promise(resolve => incoming.socket.once("close", resolve));
   upload.destroy();
@@ -104,9 +110,38 @@ test("a cancelled upload never reaches the Gateway and the next complete request
   assert.deepEqual(forwarded, []);
   assert.deepEqual(accepted, []);
 
-  const next = await send(proxy, route, { method: "POST", headers: options, body });
+  const next = await send(proxy, sessionRoute, { method: "POST", headers: uploadHeaders, body: submission });
   assert.equal(next.status, 200);
   assert.equal(next.text, '{"status":"ok"}');
-  assert.deepEqual(forwarded, [{ method: "POST", route }]);
-  assert.deepEqual(accepted, [{ method: "POST", route, body }]);
+  assert.deepEqual(forwarded, [{ method: "POST", route: sessionRoute }]);
+  assert.deepEqual(accepted, [{ method: "POST", route: sessionRoute, body: submission }]);
+});
+
+test("a stalled upload expires locally and the next complete request reaches the Gateway", { timeout: 18000 }, async t => {
+  const { proxy, forwarded, accepted } = await gatewayProxy(t);
+  const signal = AbortSignal.timeout(14000);
+  const serverClosed = once(proxy, "request", { signal }).then(([incoming]) =>
+    new Promise(resolve => incoming.socket.once("close", resolve)));
+  const upload = http.request({
+    hostname: "127.0.0.1", port: proxy.address().port, path: sessionRoute, method: "POST", agent: false,
+    headers: { ...uploadHeaders, Host: "127.0.0.1:4187" }, signal,
+  });
+  const response = once(upload, "response", { signal }).then(async ([reply]) => {
+    const end = once(reply, "end", { signal });
+    reply.resume();
+    await end;
+    return reply;
+  });
+  const clientClosed = new Promise(resolve => upload.once("close", resolve));
+  upload.write(submission.subarray(0, Math.floor(submission.length / 2)));
+  const [reply] = await Promise.all([response, serverClosed, clientClosed]);
+  assert.equal(reply.statusCode, 408);
+  assert.deepEqual(forwarded, []);
+  assert.deepEqual(accepted, []);
+
+  const next = await send(proxy, sessionRoute, { method: "POST", headers: uploadHeaders, body: submission });
+  assert.equal(next.status, 200);
+  assert.equal(next.text, '{"status":"ok"}');
+  assert.deepEqual(forwarded, [{ method: "POST", route: sessionRoute }]);
+  assert.deepEqual(accepted, [{ method: "POST", route: sessionRoute, body: submission }]);
 });

@@ -741,6 +741,46 @@ with patch.object(product_local_session, "ROOT", owner.parent):
         config = OpsPort(self.owner / record["session_id"] / "ops.sqlite", record["candidates"][1], readonly=True)
         self.assertEqual(config.read()["receipts"], [config.receipt()])
 
+    def test_writable_gateway_reports_stalled_upload_before_reservation(self):
+        with self.gateway(readonly=False) as (server, request), patch.object(server, "handle_error") as unhandled:
+            before = request("/capability")
+            self.assertEqual(before[0], 200)
+            owner_id = json.loads(before[1])["instance"]
+            payload = canonical(self.request | {"owner_id": owner_id})
+            path = "/request/" + self.request["request_id"]
+            files = file_facts(self.owner, omit=(self.owner / "writer.lock",))
+
+            with (patch.object(AgentProduct, "create", side_effect=AssertionError("incomplete upload reached business handling")) as create,
+                  closing(HTTPConnection("127.0.0.1", server.server_port, timeout=12)) as client):
+                client.request("POST", PREFIX + "/session", payload[:len(payload) // 2], headers={
+                    "Authorization": "Bearer " + self.gateway_token, "Origin": ORIGIN,
+                    "Content-Type": "application/json", "Content-Length": str(len(payload)),
+                })
+                response = client.getresponse()
+                self.assertEqual((response.status, response.read()),
+                                 (408, canonical({"error": "REQUEST_BODY_TIMEOUT"})))
+                self.assertTrue(response.will_close)
+                create.assert_not_called()
+
+            with patch.object(AgentProduct, "create", side_effect=TimeoutError("synthetic business timeout")) as create:
+                self.assertEqual(request("/session", "POST", payload),
+                                 (503, canonical({"error": "RECONCILE_REQUIRED"}), None))
+                create.assert_called_once()
+
+            self.assertEqual(request("/capability"), before)
+            self.assertEqual(request(path), (404, canonical({"error": "NOT_FOUND"}), None))
+            self.assertEqual(file_facts(self.owner, omit=(self.owner / "writer.lock",)), files)
+            status, body, _ = request("/session", "POST", payload)
+            self.assertEqual(status, 200)
+            record = json.loads(body)
+            self.assertEqual(record["status"], "COMPLETED")
+            self.assertEqual(request(path), (200, body, None))
+            unhandled.assert_not_called()
+
+        self.assert_original_refund(record)
+        config = OpsPort(self.owner / record["session_id"] / "ops.sqlite", record["candidates"][1], readonly=True)
+        self.assertEqual(config.read()["receipts"], [config.receipt()])
+
     def verify_current_readback(self, record, witness, databases):
         original_files = file_facts(self.owner)
         with AgentProduct(self.owner).open(readonly=True) as reader:

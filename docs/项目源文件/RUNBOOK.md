@@ -27,6 +27,8 @@
    发起页会分别提示网关明确拒绝、提交回复未确认或发出前目录已切换。前两种情况沿原编号、原目录刷新只读结果，按查回的会话和收据判断业务是否变化。目录在发出前已切换时，页面列出两边的目录标识并提示请求未发出，核对目录再刷新。只读交接链接提供原请求与目录，接手人按实际查回结果复核。 [RPF-188](https://github.com/MyKr-YSteinsK/runproof/issues/77)
 
    回归分别覆盖上传中断和回包中断。上传只收到一部分时，可用原编号与业务收据只读核对。完成写入后的回包中断仍按原编号查回，凭已持久化的业务结果作决定。后端连接中断本身不改变业务记录。 [RPF-189](https://github.com/MyKr-YSteinsK/runproof/issues/78)
+
+   上传正文停住时，直连 Gateway 在读取超时后结束连接并返回 HTTP 408 / `REQUEST_BODY_TIMEOUT`。Node 本地入口也会在上传超时后结束连接。遇到业务阶段的 `RECONCILE_REQUIRED` 时，按原编号查回实际记录和业务收据。 [RPF-190](https://github.com/MyKr-YSteinsK/runproof/issues/79)
 3. 页面调查按原 environment 和 operation 重开目标 SQLite，展示收据与证据缺口。中断可能保留原 `RUNNING`，调查报告将后续动作列为人工处理。调查就绪后可下载当前报告，完成会话也可下载原 Witness。将 `$file` 设为待复核 JSON 的绝对路径，用 `& $py -B -m runtime.runproof_runtime.effectwitness.competition_agent_verify_file $file` 复核内容。有独立可信摘要时才添加 `--expected-sha256 $anchor`。历史工程包使用包内随附的验证命令。
 4. 持久预约及中断回归运行 `& $py -B -m unittest -v ci.test_rpf115_recovery ci.test_rpf116_investigation`。RPF-116 的检查点包含进入 `ResponseLost` 分支以后、写入 `UNKNOWN_OBSERVED` 以前的位置。[运行证据与复现](../../spikes/rpf-116/RESULT.md)
 
