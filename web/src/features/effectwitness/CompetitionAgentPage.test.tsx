@@ -221,6 +221,18 @@ it("gives each export its own file verifier command and outcome guidance", () =>
   }
 });
 
+it("offers the same two source recovery steps for a saved investigation or original Witness", () => {
+  for (const kind of ["investigation", "witness"] as const) {
+    const markup = renderToStaticMarkup(<EvidenceVerification kind={kind} hash={"a".repeat(64)} label={(_, en) => en} />);
+    expect(markup).toContain("Find matching source and verify the file");
+    expect(markup).toContain("Copy the source search command");
+    expect(markup).toContain("Copy the matching-source verifier command");
+    expect(markup).toContain("INVESTIGATION_SOURCE_MISMATCH and WITNESS_SOURCE_MISMATCH");
+    expect(markup.indexOf("SOURCE_MATCH_REQUIRED")).toBeLessThan(markup.indexOf("git --no-lazy-fetch --no-replace-objects --no-optional-locks --literal-pathspecs archive"));
+    expect(markup).toContain("runtime/__init__.py runtime/runproof_runtime");
+  }
+});
+
 it("summarizes verified and unresolved readbacks for the same investigation digest", () => {
   const report = structuredClone(pendingInvestigation);
   report.session.status = "RECONCILE_REQUIRED";
@@ -288,6 +300,17 @@ it("only anchors the original when the gateway did not supply a current report d
   expect(markup).toContain("另一份已保存的报告");
   expect(markup).toContain("CONTENT_CHECKED_LOCAL");
   expect(markup).toContain("<code>--expected-sha256 $currentDigest</code>");
+});
+
+it("places a source recovery guide by the offline handoff commands with user-selected input", () => {
+  const markup = renderToStaticMarkup(<HandoffEvidenceVerification original={"a".repeat(64)} label={cn => cn} />);
+  expect(markup).toContain("查找匹配的源码并继续复核");
+  expect(markup).toContain("这次要复核的原文件路径");
+  expect(markup).toContain("可信记录中选定的完整提交 SHA");
+  expect(markup).toContain("尚不存在的新目录");
+  expect(markup).toContain("SOURCE_EXPORT_EXISTS");
+  expect(markup).toContain("将 $anchor 设为 $null，只检查文件内容");
+  expect(markup.match(/data-source-recovery/g)).toHaveLength(1);
 });
 
 it("does not render runnable commands for invalid digests or duplicate files", () => {

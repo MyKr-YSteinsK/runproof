@@ -12,6 +12,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 from uuid import uuid4
+from zipfile import ZipFile
 
 from runtime.runproof_runtime.effectwitness import competition_agent_source_match as source_match, product_local_session
 from runtime.runproof_runtime.effectwitness import competition_agent_verify_file as file_verifier
@@ -197,6 +198,71 @@ class AgentTests(unittest.TestCase):
             self.assertEqual((record["status"], record["events"][-1]["kind"]), ("RUNNING", "WRITE_INTENT"))
             self.assertIsNone(witness)
             self.assertEqual(verify(canonical(app.investigate(record)))["status"], "CONTENT_CHECKED_LOCAL")
+
+
+    def test_old_investigation_matches_local_git_and_verifies_from_archived_source(self):
+        project = Path(__file__).resolve().parents[1]
+        old_commit = "8065f220aa1505465dfbff477e070a99867e1acd"
+        archive = self.root / "old runtime.zip"
+        snapshot = self.root / "old source"
+        subprocess.run(
+            ["git", "--no-lazy-fetch", "--no-replace-objects", "--no-optional-locks", "--literal-pathspecs",
+             "archive", "--format=zip", f"--output={archive}", old_commit, "--",
+             "runtime/__init__.py", "runtime/runproof_runtime"],
+            cwd=project, check=True, capture_output=True, timeout=30,
+        )
+        with ZipFile(archive) as source_archive:
+            source_archive.extractall(snapshot)
+        legacy_verifier = "runtime.runproof_runtime.effectwitness.competition_agent_verify"
+        self.assertFalse((snapshot / "runtime/runproof_runtime/effectwitness/competition_agent_verify_file.py").exists())
+        python = [sys.executable, "-E", "-S", "-B"]
+        generate_report = """
+from pathlib import Path
+import sys
+from unittest.mock import patch
+from runtime.runproof_runtime.effectwitness import product_local_session
+from runtime.runproof_runtime.effectwitness.competition_agent import MODE
+from runtime.runproof_runtime.effectwitness.competition_agent_session import AgentProduct
+from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical
+
+owner = Path(sys.argv[1])
+with (patch.object(product_local_session, "ROOT", owner.parent),
+      patch("socket.socket", side_effect=AssertionError("offline fixture opened a socket"))):
+    AgentProduct.initialize(owner)
+    with AgentProduct(owner).open() as agent:
+        session = agent.create({"mode": MODE, "request_id": "old-report"})
+        assert session["status"] == "COMPLETED"
+        sys.stdout.buffer.write(canonical(agent.investigate(session)))
+"""
+        prepared = subprocess.run(
+            [*python, "-c", generate_report, str(self.root / "archived owner")],
+            cwd=snapshot, check=True, capture_output=True, timeout=35,
+        )
+        saved = self.root / "saved old report.json"
+        saved.write_bytes(prepared.stdout)
+        file_stat = saved.stat().st_mtime_ns
+        anchor = sha256(prepared.stdout).hexdigest()
+        session_id = strict(prepared.stdout)["session"]["session_id"]
+        current_commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=project, timeout=10).decode("ascii").strip()
+
+        def run_module(module, *args, cwd=project):
+            process = subprocess.run(
+                [*python, "-m", module, str(saved), *args],
+                cwd=cwd, capture_output=True, timeout=35,
+            )
+            return process.returncode, strict(process.stdout)
+
+        self.assertEqual(run_module(file_verifier.__name__, "--expected-sha256", anchor),
+                         (3, {"status": "REJECTED", "reason": "INVESTIGATION_SOURCE_MISMATCH"}))
+        code, match = run_module(source_match.__name__, current_commit, old_commit)
+        self.assertEqual((code, match["kind"], match["status"], match["matches"]), (0, "SOURCE_MATCH_ONLY", "MATCH", [old_commit]))
+        self.assertEqual([item["sha"] for item in match["non_matches"]], [current_commit])
+        code, verified = run_module(legacy_verifier, "--expected-sha256", anchor, cwd=snapshot)
+        self.assertEqual((code, verified["status"], verified["sha256"], verified["session_id"], verified["issuer"]),
+                         (0, "VERIFIED_ANCHORED", anchor, session_id, "NOT_ESTABLISHED"))
+        self.assertEqual(run_module(legacy_verifier, "--expected-sha256", "0" * 64, cwd=snapshot),
+                         (3, {"status": "REJECTED", "reason": "WITNESS_DIGEST"}))
+        self.assertEqual((saved.read_bytes(), saved.stat().st_mtime_ns), (prepared.stdout, file_stat))
 
 
 class FileReadTests(unittest.TestCase):

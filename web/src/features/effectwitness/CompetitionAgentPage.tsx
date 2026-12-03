@@ -96,6 +96,30 @@ const sourceRecoveryCommand = [
   "& $py -B -m $module $file @candidates",
 ].join("\n");
 
+const verifyWithMatchedSourceCommand = [
+  "$savedFile = (Resolve-Path -LiteralPath $file -ErrorAction Stop).ProviderPath",
+  "$match = & $py -B -m runtime.runproof_runtime.effectwitness.competition_agent_source_match $savedFile $commit",
+  "if ($LASTEXITCODE -ne 0) { $match; throw 'SOURCE_MATCH_REQUIRED' }",
+  "if (Test-Path -LiteralPath $copyDir) { throw 'SOURCE_EXPORT_EXISTS' }",
+  "$verifyArgs = @()",
+  "if ($anchor) {",
+  "    if ($anchor -notmatch '^[a-f0-9]{64}$') { throw 'INVALID_EXPECTED_SHA256' }",
+  "    $verifyArgs = @('--expected-sha256', $anchor.ToLowerInvariant())",
+  "}",
+  "$savedCopy = (New-Item -ItemType Directory -Path $copyDir -ErrorAction Stop).FullName",
+  "$zip = Join-Path $savedCopy 'runtime.zip'",
+  'git --no-lazy-fetch --no-replace-objects --no-optional-locks --literal-pathspecs archive --format=zip "--output=$zip" $commit -- runtime/__init__.py runtime/runproof_runtime',
+  "if ($LASTEXITCODE -ne 0) { throw 'SOURCE_EXPORT_FAILED' }",
+  "Expand-Archive -LiteralPath $zip -DestinationPath $savedCopy -ErrorAction Stop",
+  "$verifyModule = 'runtime.runproof_runtime.effectwitness.competition_agent_verify'",
+  "if (Test-Path -LiteralPath (Join-Path $savedCopy 'runtime/runproof_runtime/effectwitness/competition_agent_verify_file.py')) {",
+  "    $verifyModule += '_file'",
+  "}",
+  "Push-Location -LiteralPath $savedCopy",
+  "try { & $py -E -S -B -m $verifyModule $savedFile @verifyArgs }",
+  "finally { Pop-Location }",
+].join("\n");
+
 type InvestigationRead = { state: "loading" }
   | ({ state: "ready" } & Awaited<ReturnType<typeof readAgentInvestigation>>)
   | { state: "unavailable"; reason: string };
@@ -140,36 +164,51 @@ export function InvestigationUnavailable({ reason, label, witnessAvailable = fal
       <p>{witnessAvailable
         ? label("下载原 Agent Witness，并保存显示的 SHA-256。", "Download the original Agent Witness and save its displayed SHA-256.")
         : label("如果保存过原调查报告，可用它寻找对应源码。", "If you saved an original investigation report, use it to find the matching source.")}</p>
-      <details id="ca-source-recovery">
-        <summary>{label("查找匹配的源码", "Find matching source")}</summary>
-        <p>{label("在 RunProof 仓库根目录打开 PowerShell。将 $py 设为已安装的 Python 路径，将 $file 设为保存的证据文件路径。",
-          "Open PowerShell in the RunProof repository root. Set $py to the installed Python path and $file to the saved evidence file.")}</p>
-        <pre>{sourceRecoveryCommand}</pre>
-        <dl aria-label={label("源码查找结果", "Source search results")}>
-          <dt><code>NO_MATCH</code></dt>
-          <dd>{label("这批提交里没有匹配。保留原文件和摘要，将命令中的搜索范围扩大到",
-            "These candidates do not match. Keep the original file and digest. Expand the search to")}{" "}
-            <code>--max-count=12</code>{label("，或传入可信记录中的完整提交 SHA。",
-              ", or supply a full commit SHA from a trusted record.")}</dd>
-          <dt><code>MULTIPLE_MATCHES</code></dt>
-          <dd>{label("多个提交的源码指纹相同。对照可信的会话记录确认原提交，再用匹配版本的验证器复核文件。",
-            "Several commits have the same source fingerprints. Check the original commit against a trusted session record and verify the file with a matching version’s verifier.")}</dd>
-          <dt><code>INCOMPLETE</code></dt>
-          <dd>{label("有候选无法读取。已列出的匹配只涵盖已核查的候选。可换用保存有完整历史的本地副本再试。",
-            "Some candidates could not be read. Listed matches cover the candidates checked so far. Try again with a local copy that has the missing history.")}</dd>
-          <dt><code>INVALID_INPUT</code></dt>
-          <dd>{label("请检查文件是否为原 Witness v2 或调查报告 v2，并核对传入的提交 SHA 是否完整。",
-            "Use the original Witness v2 or investigation report v2, and check that any supplied commit SHA is complete.")}</dd>
-        </dl>
-        <p>{label("找到匹配后，用对应版本的原验证器核对文件和 SHA-256。",
-          "After finding a match, use that version’s verifier to check the original file and its SHA-256.")}</p>
-      </details>
+      <SavedEvidenceSourceRecovery label={label} id="ca-source-recovery" />
     </>;
   }
   const message = reason === investigationSessionUnconfirmed
     ? label("原会话证据未通过核验。请保留现场。", "The original session evidence could not be verified. Preserve the original files.")
     : label("调查证据暂不可用。可刷新只读结果。", "Investigation evidence unavailable. You can refresh read-only results.");
   return <p role="status">{message} <code>{reason}</code></p>;
+}
+
+function SavedEvidenceSourceRecovery({ label, id }: { label: Label; id?: string }) {
+  return <details id={id} data-source-recovery>
+    <summary>{label("查找匹配的源码并继续复核", "Find matching source and verify the file")}</summary>
+    <p>{label("适用于 INVESTIGATION_SOURCE_MISMATCH 和 WITNESS_SOURCE_MISMATCH。在 RunProof 仓库根目录打开 PowerShell，将 $py 设为已安装的 Python 路径，将 $file 设为这次要复核的原文件路径。",
+      "For INVESTIGATION_SOURCE_MISMATCH and WITNESS_SOURCE_MISMATCH, open PowerShell at the RunProof repository root. Set $py to the installed Python path and $file to the original file you want to verify.")}</p>
+    <CopyVerificationCommand heading={label("查找源码", "Find the source")}
+      copyLabel={label("复制查找源码命令", "Copy the source search command")} command={sourceRecoveryCommand} label={label} />
+    <dl aria-label={label("源码查找结果", "Source search results")}>
+      <dt><code>MATCH</code></dt>
+      <dd>{label("比对通过的源码提交列在 matches 中。文件内容还需用该版验证器复核。",
+        "Matches lists the source commits that were checked. Use the corresponding verifier to check the file content.")}</dd>
+      <dt><code>NO_MATCH</code></dt>
+      <dd>{label("这批提交里没有匹配。保留原文件和摘要，将命令中的搜索范围扩大到",
+        "These candidates do not match. Keep the original file and digest. Expand the search to")}{" "}
+        <code>--max-count=12</code>{label("，或传入可信记录中的完整提交 SHA。",
+          ", or supply a full commit SHA from a trusted record.")}</dd>
+      <dt><code>MULTIPLE_MATCHES</code></dt>
+      <dd>{label("多个提交的源码指纹相同。对照可信的会话记录确认原提交，再用匹配版本的验证器复核文件。",
+        "Several commits have the same source fingerprints. Check the original commit against a trusted session record and verify the file with a matching version’s verifier.")}</dd>
+      <dt><code>INCOMPLETE</code></dt>
+      <dd>{label("有候选无法读取。已列出的匹配只涵盖已核查的候选。可换用保存有完整历史的本地副本再试。",
+        "Some candidates could not be read. Listed matches cover the candidates checked so far. Try again with a local copy that has the missing history.")}</dd>
+      <dt><code>INVALID_INPUT</code></dt>
+      <dd>{label("请检查文件是否为原 Witness v2 或调查报告 v2，并核对传入的提交 SHA 是否完整。",
+        "Use the original Witness v2 or investigation report v2, and check that any supplied commit SHA is complete.")}</dd>
+    </dl>
+    <p>{label("找到匹配后，用对应版本的原验证器核对文件和 SHA-256。",
+      "After finding a match, use that version’s verifier to check the original file and its SHA-256.")}</p>
+    <p>{label(
+      "将 $commit 设为可信记录中选定的完整提交 SHA，将 $copyDir 设为 .local 下尚不存在的新目录。把 $anchor 设为这份文件保存的可信 SHA-256。手头没有可信摘要时，将 $anchor 设为 $null，只检查文件内容。",
+      "Set $commit to the full commit SHA you selected using a trusted record, and $copyDir to a new directory under .local. Set $anchor to the trusted digest saved for this file. Set $anchor to $null to check file content without a trusted digest.",
+    )}</p>
+    <CopyVerificationCommand heading={label("用匹配版本复核", "Verify with the matching version")}
+      copyLabel={label("复制匹配后复核命令", "Copy the matching-source verifier command")}
+      command={verifyWithMatchedSourceCommand} label={label} />
+  </details>;
 }
 
 function fileVerificationCommand(file: "$file" | "$handoffFile" | "$currentFile", hash?: string) {
@@ -192,7 +231,7 @@ function FileVerificationResults({ label, contentOnly = false }: { label: Label;
       <dt><code>ARTIFACT_UNREADABLE</code></dt>
       <dd>{label("无法打开文件。检查保存位置和完整文件名。", "The file could not be opened. Check the saved location and full filename.")}</dd>
     </dl>
-    <p>{label("如果验证器报告源码版本不符，用匹配的源码版本复核。", "If the verifier reports a source mismatch, use the matching source version.")}</p>
+    <SavedEvidenceSourceRecovery label={label} />
   </>;
 }
 

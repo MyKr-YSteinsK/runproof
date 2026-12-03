@@ -179,6 +179,36 @@ if ($LASTEXITCODE -ne 0 -or $candidates.Count -eq 0) { throw '无法从本地 Gi
 
 `SOURCE_MATCH_ONLY` 的结论限于本地候选源码指纹。匹配提交可能有多个，原始来源仍由可信记录确定。使用匹配源码的原验证器对保留的证据做完整复核。[实测结果](../project/CURRENT_STATE.md#2026-12-01--rpf-143-用本地-git-对象定位匹配源码)
 
+#### 用匹配的源码继续复核
+
+调查或 Witness 的复核结果出现 `INVESTIGATION_SOURCE_MISMATCH` 或 `WITNESS_SOURCE_MISMATCH` 时，展开「查找匹配的源码并继续复核」。单文件和两份交接报告的复核入口均提供这两步。先用上面的命令找候选，再从可信的会话记录选择一个匹配的完整提交 SHA，赋给 `$commit`。保持 `$py` 为 Python 的绝对路径，`$file` 为要复核的保存文件。把 `$copyDir` 设为 `.local` 下尚不存在的新目录，例如 `.local/source-recheck-01`。把 `$anchor` 设为这份原件的可信 SHA-256，或设为 `$null` 来复核文件内容。
+
+```powershell
+$savedFile = (Resolve-Path -LiteralPath $file -ErrorAction Stop).ProviderPath
+$match = & $py -B -m runtime.runproof_runtime.effectwitness.competition_agent_source_match $savedFile $commit
+if ($LASTEXITCODE -ne 0) { $match; throw 'SOURCE_MATCH_REQUIRED' }
+if (Test-Path -LiteralPath $copyDir) { throw 'SOURCE_EXPORT_EXISTS' }
+$verifyArgs = @()
+if ($anchor) {
+    if ($anchor -notmatch '^[a-f0-9]{64}$') { throw 'INVALID_EXPECTED_SHA256' }
+    $verifyArgs = @('--expected-sha256', $anchor.ToLowerInvariant())
+}
+$savedCopy = (New-Item -ItemType Directory -Path $copyDir -ErrorAction Stop).FullName
+$zip = Join-Path $savedCopy 'runtime.zip'
+git --no-lazy-fetch --no-replace-objects --no-optional-locks --literal-pathspecs archive --format=zip "--output=$zip" $commit -- runtime/__init__.py runtime/runproof_runtime
+if ($LASTEXITCODE -ne 0) { throw 'SOURCE_EXPORT_FAILED' }
+Expand-Archive -LiteralPath $zip -DestinationPath $savedCopy -ErrorAction Stop
+$verifyModule = 'runtime.runproof_runtime.effectwitness.competition_agent_verify'
+if (Test-Path -LiteralPath (Join-Path $savedCopy 'runtime/runproof_runtime/effectwitness/competition_agent_verify_file.py')) {
+    $verifyModule += '_file'
+}
+Push-Location -LiteralPath $savedCopy
+try { & $py -E -S -B -m $verifyModule $savedFile @verifyArgs }
+finally { Pop-Location }
+```
+
+`SOURCE_MATCH_REQUIRED` 时按查找结果选择匹配的提交，`SOURCE_EXPORT_EXISTS` 时给本次复核选择另一个新目录。成功的带摘要复核输出 `VERIFIED_ANCHORED`，仅查内容时输出 `CONTENT_CHECKED_LOCAL`。读回结论仍看报告中各项业务效果。 [RPF-182](https://github.com/MyKr-YSteinsK/runproof/issues/71)
+
 ## 本地策略对照
 
 在仓库根使用已核对的 `$py`。全量评测尝试 12 个新的合成会话，聚焦命令在一个场景下为两种策略各创建一个会话。确定性策略的运行目录取 `.local/rpf-117/` 或 `.local/rpf-121/` 下的新路径。
