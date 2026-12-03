@@ -8,6 +8,12 @@ RunProof 从 `33cf231` 快进接回 RPF-148 的 `f713725`。94 个本地历史�
 
 38 份独立工作树已取消登记，原目录及实验文件保留，原登记和分支名与提交的映射存于本机 Git 忽略目录 `.local/one-main-2026-12-01/`。已有的未跟踪研究文件保留原位。唯一开发及交付目录为 `D:/CS/runproof` 的 `main`。 [D-028 补充](DECISIONS.md#2026-12-01-补充唯一工作区与同步验收) · [GPT Project 同步](../项目源文件/00-START_HERE.md#同步-gpt-project)
 
+## 2026-12-04 · RPF-191 核对请求正文大小边界与后续恢复
+
+在 Windows 上分别走直连 Gateway 和实际 Node 本地入口。4097 字节的合成请求均返回 HTTP 413 / `BODY_LIMIT`。原编号查不到会话，两组目录的字节、修改时间和剩余额度一致。两路均未调用业务创建，Node 未向上游转发超限请求。核对后同编号的 4096 字节合法 JSON 各完成一次退款和一次配置更新。关闭三个监听端口后，两份原凭证独立核验通过。Provider 0。 [Issue #80](https://github.com/MyKr-YSteinsK/runproof/issues/80)
+
+把边界结果加入现有的 Python 与 Node 测试。Windows 上旧测试曾在提前拒绝和客户端发送正文之间遇到连接中止，Python 拒绝用例改为先发长度和 `Expect: 100-continue`，再读服务器的最终回复。完整超限请求仍由本机合成对照覆盖。按 `product-runtime/v27` 保留旧正文组合检查，新增用例覆盖大小边界及后续请求。原始记录见 `.local/rpf-191/`。
+
 ## 2026-12-04 · RPF-190 区分上传等待超时与业务对账
 
 直连 Gateway 在读取请求正文超时时结束连接，返回 HTTP 408 / `REQUEST_BODY_TIMEOUT`。完整请求进入业务阶段后，业务超时仍返回 503 / `RECONCILE_REQUIRED`，按原编号查询记录和业务收据。Node 本地入口沿用已实测的上传超时处理。 [Issue #79](https://github.com/MyKr-YSteinsK/runproof/issues/79) · [运行手册](../项目源文件/RUNBOOK.md#本地-reference-agent)

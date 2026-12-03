@@ -93,6 +93,27 @@ const uploadHeaders = {
   Origin: "http://127.0.0.1:4187", "Content-Type": "application/json", "Content-Length": submission.length,
 };
 
+test("the proxy rejects an oversized body and forwards a complete body at the limit", async t => {
+  const { proxy, forwarded, accepted } = await gatewayProxy(t);
+  const valid = Buffer.alloc(4096, " ");
+  submission.copy(valid);
+  const oversized = Buffer.concat([valid, Buffer.from(" ")]);
+  const denied = await send(proxy, sessionRoute, {
+    method: "POST", headers: { ...uploadHeaders, "Content-Length": oversized.length }, body: oversized,
+  });
+  assert.equal(denied.status, 413);
+  assert.deepEqual(JSON.parse(denied.text), { error: "BODY_LIMIT" });
+  assert.deepEqual(forwarded, []);
+  assert.deepEqual(accepted, []);
+
+  const next = await send(proxy, sessionRoute, {
+    method: "POST", headers: { ...uploadHeaders, "Content-Length": valid.length }, body: valid,
+  });
+  assert.equal(next.status, 200);
+  assert.deepEqual(forwarded, [{ method: "POST", route: sessionRoute }]);
+  assert.deepEqual(accepted, [{ method: "POST", route: sessionRoute, body: valid }]);
+});
+
 test("a cancelled upload never reaches the Gateway and the next complete request does", { timeout: 8000 }, async t => {
   const { proxy, forwarded, accepted } = await gatewayProxy(t);
   const arrived = once(proxy, "request");

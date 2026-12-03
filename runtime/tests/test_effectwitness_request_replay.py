@@ -627,7 +627,8 @@ with patch.object(product_local_session, "ROOT", owner.parent):
                 ("route", "/unknown", "POST", payload, {}, 404, "NOT_FOUND"),
                 ("method", "/session", "GET", None, {}, 404, "NOT_FOUND"),
                 ("content type", "/session", "POST", payload, {"Content-Type": "text/plain"}, 400, "INVALID_BODY"),
-                ("large body", "/session", "POST", canonical({"padding": "a" * 4096}), {}, 413, "BODY_LIMIT"),
+                ("large body", "/session", "POST", None,
+                 {"Content-Length": "4097", "Expect": "100-continue"}, 413, "BODY_LIMIT"),
                 ("invalid JSON", "/session", "POST", b"{", {}, 400, "INVALID_REQUEST"),
                 ("invalid fields", "/session", "POST", canonical({"mode": MODE}), {}, 400, "INVALID_REQUEST"),
             )
@@ -736,6 +737,36 @@ with patch.object(product_local_session, "ROOT", owner.parent):
             self.assertEqual((status, fingerprint), (200, sha256(witness).hexdigest()))
             self.assertEqual(verify(witness, fingerprint)["status"], "VERIFIED_ANCHORED")
             unhandled.assert_not_called()
+
+        self.assert_original_refund(record)
+        config = OpsPort(self.owner / record["session_id"] / "ops.sqlite", record["candidates"][1], readonly=True)
+        self.assertEqual(config.read()["receipts"], [config.receipt()])
+
+    def test_writable_gateway_recovers_after_body_size_rejection(self):
+        with self.gateway(readonly=False) as (_, request):
+            before = request("/capability")
+            self.assertEqual(before[0], 200)
+            owner = json.loads(before[1])
+            self.assertEqual(owner["remaining"], 1)
+            valid = canonical(self.request | {"owner_id": owner["instance"]}).ljust(4096, b" ")
+            self.assertEqual(len(valid), 4096)
+            files = file_facts(self.owner, omit=(self.owner / "writer.lock",))
+            path = "/request/" + self.request["request_id"]
+            with patch.object(AgentProduct, "create") as create:
+                self.assertEqual(request("/session", "POST", headers={
+                    "Content-Length": str(len(valid) + 1), "Expect": "100-continue",
+                }),
+                                 (413, canonical({"error": "BODY_LIMIT"}), None))
+                create.assert_not_called()
+            self.assertEqual(request(path), (404, canonical({"error": "NOT_FOUND"}), None))
+            self.assertEqual(request("/capability"), before)
+            self.assertEqual(file_facts(self.owner, omit=(self.owner / "writer.lock",)), files)
+
+            status, body, _ = request("/session", "POST", valid)
+            self.assertEqual(status, 200)
+            record = json.loads(body)
+            self.assertEqual(record["status"], "COMPLETED")
+            self.assertEqual(request(path), (200, body, None))
 
         self.assert_original_refund(record)
         config = OpsPort(self.owner / record["session_id"] / "ops.sqlite", record["candidates"][1], readonly=True)

@@ -3811,7 +3811,7 @@
     },
     {
       "path": "runtime/tests/test_effectwitness_request_replay.py",
-      "source_sha256": "a80b9d5374cfb0df0ceb9ea0f1b3679878b3167c40bb4d98e3497d995abaab44",
+      "source_sha256": "595a96da8ee87596c191da9ae08f7ba01908df8c4e50e18902229d4220dc700d",
       "default": "PORTABLE",
       "rules": [],
       "required_ids": [
@@ -3859,6 +3859,7 @@
         "test_effectwitness_request_replay.RequestReplayTests.test_witness_rejects_reordered_events_with_fresh_hashes",
         "test_effectwitness_request_replay.RequestReplayTests.test_writable_gateway_discards_cancelled_upload_before_reservation",
         "test_effectwitness_request_replay.RequestReplayTests.test_writable_gateway_keeps_committed_session_when_reply_disconnects",
+        "test_effectwitness_request_replay.RequestReplayTests.test_writable_gateway_recovers_after_body_size_rejection",
         "test_effectwitness_request_replay.RequestReplayTests.test_writable_gateway_rejects_invalid_submissions_before_reservation",
         "test_effectwitness_request_replay.RequestReplayTests.test_writable_gateway_reports_stalled_upload_before_reservation"
       ]
