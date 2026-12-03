@@ -8,6 +8,16 @@ RunProof 从 `33cf231` 快进接回 RPF-148 的 `f713725`。94 个本地历史�
 
 38 份独立工作树已取消登记，原目录及实验文件保留，原登记和分支名与提交的映射存于本机 Git 忽略目录 `.local/one-main-2026-12-01/`。已有的未跟踪研究文件保留原位。唯一开发及交付目录为 `D:/CS/runproof` 的 `main`。 [D-028 补充](DECISIONS.md#2026-12-01-补充唯一工作区与同步验收) · [GPT Project 同步](../项目源文件/00-START_HERE.md#同步-gpt-project)
 
+## 2026-12-03 · RPF-174 调查收据、只读目录与发布范围
+
+调查页先显示下一步，再按操作编号展示本次查到的收据数。配置被 SQLite 拒绝提交显示未发现变化及 0 条收据，配置提交后丢失返回显示已确认效果及 1 条收据，两案都提示暂停写入并转人工。配置库无法读回时显示无法确认，原完成凭证和历史收据仍可独立核对。Windows Edge 158.0.4370.45 在 390 与 1280 像素宽度实测三案，3 份调查和 1 份 Witness 的下载原字节及页面摘要与各自网关响应一致，独立文件 CLI 均退出 0。16 次 API 请求全部为 GET，下载复用当前已展示的报告，三个合成 owner 的文件摘要和修改时间一致。 [运行手册](../项目源文件/RUNBOOK.md#调查报告-v2) · [Issue #63](https://github.com/MyKr-YSteinsK/runproof/issues/63)
+
+发布检查现在直接执行四条当前产品回归。链接的内层会话目录让本次调查在打开业务库前停手，共享的配置数据库文件让调查只读订单库。配置状态和收据任一缺少相互印证时，报告为 `STATE_RECEIPT_MISMATCH`，对应原 Witness 仍可复核。Windows 与隔离 Linux 各通过 20 项请求检查，Web 聚焦测试通过 24 项，覆盖对账通过 20 项。本机 Linux 首次在子进程 85 秒限时内未结束。将限时改为 140 秒并允许容器使用两个 CPU 后，该组原测试全部通过。Provider 0，本机命令、原件与日志见 `.local/rpf-174/`。
+
+`product-runtime/v12` 逐项核对 31 个缺项。移出验证旧目录封装和分文件收据存储的 10 个要求，含 6 个旧 Windows 检查和 4 个 RPF-67 专用检查。余下 21 项继续要求结果。 [范围清单](../../ci/runtime-product-coverage-scope.json)
+
+实现提交 `80b08d76bd183a38a550189cac7230bea864eb51` 的产品 CI 通过 197 项 Python、99 项 Web、1 项 Node 测试。核对同次发布检查三份制品的摘要、身份及逐项明细，四条新的检查均由本次原始运行通过。1,278 项登记、1,067 项适用、757 项通过、5 项允许跳过、305 项缺结果。其中专用环境 300 项、Windows 5 项，发行仍阻断。 [产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/47026178811/job/143979543516) · [发布前检查](https://github.com/MyKr-YSteinsK/runproof/actions/runs/47026178902)
+
 ## 2026-12-03 · RPF-173 配置中断、旧源码查找与发布范围
 
 两个合成会话验证当前配置写入路径。SQLite 拒绝配置库 COMMIT 时，退款／配置收据为 1／0，独立调查为 `NO_EFFECT_OBSERVED`。配置实际提交后丢失主机返回时，退款／配置收据为 1／1，独立调查为 `COMMITTED`。两案都重开同一会话并给出 `MANUAL_REVIEW_NO_REPLAY`，没有完成 Witness，原文件字节及修改时间一致。两份调查另用独立文件命令带摘要复核，均退出 0。Windows 和隔离 Linux 的受约束入口各通过 16 项请求回归。 [Issue #62](https://github.com/MyKr-YSteinsK/runproof/issues/62)
