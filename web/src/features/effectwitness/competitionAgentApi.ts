@@ -69,6 +69,12 @@ export function normalizeAgentSessionId(value: string) {
   return /^[a-f0-9]{32}$/.test(id) ? id : null;
 }
 
+export function normalizeAgentRequestId(value: string) {
+  const id = value.trim();
+  // Match REQUEST in the local product contract and preserve its case-sensitive identity.
+  return /^[A-Za-z0-9_-]{8,80}$/.test(id) ? id : null;
+}
+
 export class AgentLookupFailure extends Error {
   readonly capability: AgentCapability;
 
@@ -80,23 +86,27 @@ export class AgentLookupFailure extends Error {
 
 export async function readAgentSession(
   requested: string | null, pendingForOwner: (owner: string) => string | null,
-  { owner = null, reportSha256 = null }: { owner?: string | null; reportSha256?: string | null } = {},
+  { owner = null, reportSha256 = null, requestId = null }: {
+    owner?: string | null; reportSha256?: string | null; requestId?: string | null;
+  } = {},
 ) {
+  if (requested !== null && requestId !== null) throw Error("AMBIGUOUS_LOOKUP");
   const explicitSession = requested === null ? null : normalizeAgentSessionId(requested);
-  if ((owner !== null || reportSha256 !== null) && (explicitSession === null
-      || (owner !== null && normalizeAgentSessionId(owner) !== owner)
-      || (reportSha256 !== null && !/^[a-f0-9]{64}$/.test(reportSha256)))) {
+  const explicitRequest = requestId === null ? null : normalizeAgentRequestId(requestId);
+  if ((owner !== null && ((!explicitSession && !explicitRequest) || normalizeAgentSessionId(owner) !== owner))
+      || (reportSha256 !== null && (!explicitSession || !/^[a-f0-9]{64}$/.test(reportSha256)))) {
     throw Error("INVALID_HANDOFF");
   }
   if (requested !== null && explicitSession === null) throw Error("INVALID_SESSION_ID");
+  if (requestId !== null && explicitRequest === null) throw Error("INVALID_REQUEST_ID");
   const capability = await agentApi.capability();
   if (capability.mode !== agentMode || capability.provider_reservations !== 0) throw Error("MODE_UNAVAILABLE");
   if (owner !== null && capability.instance !== owner) {
     throw new AgentLookupFailure("HANDOFF_OWNER_MISMATCH", capability);
   }
   const pendingId = capability.instance ? pendingForOwner(capability.instance) : null;
-  const sessionId = explicitSession ?? (pendingId ? null : capability.latest);
-  const lookupId = sessionId || pendingId;
+  const sessionId = explicitSession ?? (explicitRequest || pendingId ? null : capability.latest);
+  const lookupId = sessionId || explicitRequest || pendingId;
   if (!lookupId) return { capability, session: null, pendingId };
 
   let session: AgentSession;
@@ -104,7 +114,7 @@ export async function readAgentSession(
     session = sessionId ? await agentApi.session(lookupId) : await agentApi.request(lookupId);
   } catch (error) {
     if (error instanceof Error && error.message === "GATEWAY_404") {
-      if (sessionId) throw new AgentLookupFailure("IDENTITY_NOT_FOUND", capability);
+      if (sessionId || explicitRequest) throw new AgentLookupFailure("IDENTITY_NOT_FOUND", capability);
       throw Error("RECONCILE_REQUIRED");
     }
     throw error;

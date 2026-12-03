@@ -1,5 +1,5 @@
 {
-  "policy": "product-runtime/v22",
+  "policy": "product-runtime/v23",
   "exclusions": [
     {
       "route": "FROZEN_PRIVATE_ARTIFACT",
@@ -248,6 +248,14 @@
         "test_effectwitness_pge_r74.R74ContractTests.test_real_cli_admission_rejects_reanchored_wrong_owner",
         "test_effectwitness_pge_r74.R74ContractTests.test_slot_rejects_oversized_input",
         "test_effectwitness_pge_r74.R74ContractTests.test_wrong_phase_resource_rejected"
+      ]
+    },
+    {
+      "route": "DEDICATED_RUNNER",
+      "reason": "RPF-74 checks the old same-process budget ledger lock and the fixed SDK slot for second-round feedback. The supported Reference Agent exercises cross-process writer exclusion and refuses configuration writes when feedback is missing or mismatched.",
+      "ids": [
+        "test_effectwitness_pge_r74.R74ContractTests.test_ledger_rejects_second_writer",
+        "test_effectwitness_pge_r74.R74ContractTests.test_round_two_requires_feedback"
       ]
     },
     {

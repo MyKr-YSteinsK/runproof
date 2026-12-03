@@ -18,9 +18,9 @@
 只读重开时，启动器会先核对 nonce 对应的目录和账本。如果提示找不到保存的运行，请核对原启动输出的 nonce。如果目录存在但账本缺失，保留目录供调查。
 
 1. 新 owner 页面先查询 capability，用户勾选并启动后产生 request 和 session。记录两者及 owner nonce。第二轮意图里的 `input_feedback_sha256` 可回查第一轮独立效果验证。
-2. 若浏览器超时，刷新原地址，或停止后按原 nonce 只读打开 `/effectwitness/agent?session=<id>&event=<seq>`。已知 request 也能从同源的 `/effectwitness-product-api/request/<id>` 读回。已有 owner 无法初始化或记录不匹配时保留目录调查。
+2. 若浏览器超时，刷新原地址，或停止后按原 nonce 只读打开 `/effectwitness/agent?session=<id>&event=<seq>`。只知道原请求编号时，在网页「查找原会话」中选择「原请求编号」。已有 owner 无法初始化或记录不匹配时保留目录调查。
 
-   明确的会话地址优先打开指定 session。默认页面先按当前 owner 保存的待核对 request 查询，没有待核对请求时才读取最新会话。若原请求查不到记录，页面会提示请求结果待核对，并保留 request。可刷新只读结果，或按已知 ID 打开指定会话。
+   明确的会话或请求地址只查指定编号，查无记录时显示要查的编号和当前数据目录。默认页面先查当前 owner 保存的待核对 request，无待核对请求才读最新会话。默认待核对请求查无记录时会提示结果待核对，并保留 request。可刷新只读结果，或按已知编号查找。
 3. 页面调查按原 environment 和 operation 重开目标 SQLite，展示收据与证据缺口。中断可能保留原 `RUNNING`，调查报告将后续动作列为人工处理。调查就绪后可下载当前报告，完成会话也可下载原 Witness。将 `$file` 设为待复核 JSON 的绝对路径，用 `& $py -B -m runtime.runproof_runtime.effectwitness.competition_agent_verify_file $file` 复核内容。有独立可信摘要时才添加 `--expected-sha256 $anchor`。历史工程包使用包内随附的验证命令。
 4. 持久预约及中断回归运行 `& $py -B -m unittest -v ci.test_rpf115_recovery ci.test_rpf116_investigation`。RPF-116 的检查点包含进入 `ResponseLost` 分支以后、写入 `UNKNOWN_OBSERVED` 以前的位置。[运行证据与复现](../../spikes/rpf-116/RESULT.md)
 
@@ -41,7 +41,9 @@
 
 ### 调查报告 v2
 
-在 Reference Agent 页打开「查找原会话」，粘贴交接摘要中的完整会话编号。页面会清理首尾空格并接受大写。查无记录时检查编号和当前数据目录。找到旧会话但无法生成新调查时，可以下载原 Witness，再用匹配源码复核。 [RPF-178](https://github.com/MyKr-YSteinsK/runproof/issues/67)
+在 Reference Agent 页打开「查找原会话」，选择「会话编号」或「原请求编号」，粘贴交接摘要里的编号。会话编号接受大写，原请求编号区分大小写。网页清理首尾空格，只查当前数据目录。找不到时核对编号、大小写及目录。找到旧会话但无法生成新调查时，可以下载原 Witness，再用匹配源码复核。 [RPF-178](https://github.com/MyKr-YSteinsK/runproof/issues/67) · [RPF-185](https://github.com/MyKr-YSteinsK/runproof/issues/74)
+
+请求链接可用 `/effectwitness/agent?request=<编号>&owner=<目录标识>`。目录标识使用页面显示的 32 位标识。若两处目录标识不一致，先用原目录启动只读 Gateway，再刷新同一链接。只带 `request` 的地址在当前目录查找，请同时核对页面显示的目录标识和会话编号。
 
 查询原 request、session 和下载已有 Witness 都可以只读访问历史记录。若调查 GET 返回 409 / `INVESTIGATION_SOURCE_MISMATCH`，使用与原会话指纹匹配的源码或工程包只读重开后再生成调查。该响应只有固定错误 JSON。[RPF-142 实测](../project/CURRENT_STATE.md#2026-12-01--rpf-142-历史会话只读访问与调查拒绝)
 

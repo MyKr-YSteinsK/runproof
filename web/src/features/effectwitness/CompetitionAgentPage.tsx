@@ -3,7 +3,8 @@ import { navigate } from "../../app/navigation";
 import { AppShell } from "../../components/AppShell";
 import { useI18n } from "../../i18n";
 import {
-  AgentLookupFailure, agentApi, agentExportAvailability, agentMode, investigationSchema, mayStart, normalizeAgentSessionId,
+  AgentLookupFailure, agentApi, agentExportAvailability, agentMode, investigationSchema, mayStart,
+  normalizeAgentRequestId, normalizeAgentSessionId,
   readAgentInvestigation, readAgentSession, readAgentWitness, readHandoffInvestigation,
   type AgentCapability, type AgentEvent, type AgentInvestigation, type AgentSession, type Snapshot,
 } from "./competitionAgentApi";
@@ -374,6 +375,7 @@ function handoffText(report: AgentInvestigation, hash: string, label: Label, ori
   const lines = [
     label(...manualReview),
     `${label("会话", "Session")} ${session.session_id} · ${session.status}`,
+    ...(session.request_id ? [`${label("原请求编号", "Original request ID")} ${session.request_id}`] : []),
     `${label("任务完成尚未证实", "Task completion unconfirmed")} · ${summary.next}`,
   ];
   const owner = normalizeAgentSessionId(session.owner_id ?? "");
@@ -650,9 +652,13 @@ export function CompetitionAgentPage({ search }: { search: string }) {
   const l = (cn: string, en: string) => zh ? cn : en;
   const params = new URLSearchParams(search);
   const requested = params.get("session");
+  const requestedRequest = params.get("request");
   const handoffOwner = params.get("owner");
   const handoffDigest = params.get("report_sha256");
-  const [lookupId, setLookupId] = useState(requested ?? "");
+  const linkKind = requestedRequest === null ? "session" : "request";
+  const linkId = requestedRequest ?? requested;
+  const [lookupKind, setLookupKind] = useState<"session" | "request">(linkKind);
+  const [lookupId, setLookupId] = useState(linkId ?? "");
   const [lookupFormatError, setLookupFormatError] = useState(false);
   const [session, setSession] = useState<AgentSession | null>(null);
   const [cap, setCap] = useState<AgentCapability | null>(null);
@@ -678,7 +684,7 @@ export function CompetitionAgentPage({ search }: { search: string }) {
     async function read() {
       try {
         const { capability: value, session: data, pendingId: key } = await readAgentSession(requested, pendingRequest,
-          { owner: handoffOwner, reportSha256: handoffDigest });
+          { owner: handoffOwner, reportSha256: handoffDigest, requestId: requestedRequest });
         if (!current()) return;
         if (key && value.instance && data?.request_id === key) pendingRequest(value.instance, null);
         setPending(!!(value.instance && pendingRequest(value.instance)));
@@ -695,35 +701,43 @@ export function CompetitionAgentPage({ search }: { search: string }) {
     }
     void read();
     return () => { generation.current++; };
-  }, [requested, search, refresh, handoffOwner, handoffDigest]);
+  }, [requested, requestedRequest, search, refresh, handoffOwner, handoffDigest]);
 
   useEffect(() => {
-    setLookupId(requested ?? "");
+    setLookupKind(linkKind);
+    setLookupId(linkId ?? "");
     setLookupFormatError(false);
-  }, [requested]);
+  }, [linkKind, linkId]);
 
   useEffect(() => {
     if (session && selected) document.querySelector<HTMLButtonElement>(
       '.ca-events button[aria-current="step"]')?.focus({ preventScroll: true });
   }, [session?.session_id, selected]);
-  const startAllowed = mayStart(cap, pending) && !busy && !notice && !session && requested === null;
+  const explicitLookup = requested !== null || requestedRequest !== null;
+  const startAllowed = mayStart(cap, pending) && !busy && !notice && !session && !explicitLookup;
   const investigationFile = investigation?.state === "ready" ? investigation : null;
   const investigationName = session && investigationFile
     ? investigationFilename(session.session_id, investigationFile.hash) : null;
   const exportAvailability = session && agentExportAvailability(session, investigationFile !== null);
   const sessionMessages: Record<string, [string, string]> = {
-    IDENTITY_NOT_FOUND: ["找不到所选会话。请核对编号和当前打开的数据目录。",
-      "Session not found. Check the ID and the data directory currently open."],
+    IDENTITY_NOT_FOUND: requestedRequest === null
+      ? ["找不到所选会话。请核对编号和当前打开的数据目录。",
+        "Session not found. Check the ID and the data directory currently open."]
+      : ["在当前数据目录找不到该原请求。请核对编号大小写和数据目录。",
+        "The original request was not found in the current data directory. Check the ID's case and the directory."],
     HANDOFF_OWNER_MISMATCH: ["当前打开的目录与交接时不同。请打开原数据目录，再刷新只读结果。",
       "The open data directory differs from the handoff. Open the original directory, then refresh the read-only results."],
-    INVALID_HANDOFF: ["交接链接里的编号或报告指纹格式不正确。请重新复制链接，或按会话编号查找。",
-      "The handoff link has an invalid ID or report fingerprint. Copy the link again or search by session ID."],
+    AMBIGUOUS_LOOKUP: ["链接只能指定一种编号。请选择会话编号或原请求编号重新查找。",
+      "A link can specify one type of ID. Search using the session ID or the original request ID."],
+    INVALID_HANDOFF: ["交接链接里的编号、目录或报告指纹不符合格式。请重新复制链接，或直接按编号查找。",
+      "The handoff link has an invalid ID, directory or report fingerprint. Copy the link again or search by ID."],
     RECONCILE_REQUIRED: ["请求结果待核对。请刷新只读结果。", "Request outcome unconfirmed. Refresh read-only results."],
   };
   const sessionNotice = l(...(sessionMessages[notice] ??
     ["暂无法核对会话。请刷新只读结果。", "Session readback unavailable. Refresh read-only results."]));
-  const lookupNotice = requested !== null || handoffOwner !== null || handoffDigest !== null ? notice : "";
-  const invalidLookup = lookupFormatError || lookupNotice === "INVALID_SESSION_ID";
+  const lookupNotice = explicitLookup || handoffOwner !== null || handoffDigest !== null ? notice : "";
+  const invalidLookup = lookupFormatError || (lookupKind === linkKind &&
+    (lookupNotice === "INVALID_SESSION_ID" || lookupNotice === "INVALID_REQUEST_ID"));
   const pairedVerification = investigationFile?.report.schema === investigationSchema
     && handoffDigest !== null && handoffDigest !== investigationFile.hash;
   function refreshReadback() {
@@ -733,24 +747,26 @@ export function CompetitionAgentPage({ search }: { search: string }) {
   }
   function lookup(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const id = normalizeAgentSessionId(lookupId);
+    const normalize = lookupKind === "request" ? normalizeAgentRequestId : normalizeAgentSessionId;
+    const id = normalize(lookupId);
     if (id === null) {
       setLookupFormatError(true);
       return;
     }
     setLookupFormatError(false);
     setLookupId(id);
-    const query = "?session=" + id;
-    if (search === query) {
+    const sameLookup = lookupKind === linkKind && linkId !== null && normalize(linkId) === id;
+    if (sameLookup && lookupNotice !== "AMBIGUOUS_LOOKUP" && lookupNotice !== "INVALID_HANDOFF") {
       refreshReadback();
     } else {
       generation.current++;
-      navigate(route + query);
+      navigate(route + "?" + new URLSearchParams({ [lookupKind]: id }));
     }
   }
   function bookmark(id: string, event?: number) {
-    const next = new URLSearchParams({ session: id });
-    if (requested && normalizeAgentSessionId(requested) === id) {
+    const next = new URLSearchParams();
+    next.set(linkKind, requestedRequest?.trim() ?? id);
+    if (requestedRequest !== null || (requested && normalizeAgentSessionId(requested) === id)) {
       if (handoffOwner !== null) next.set("owner", handoffOwner);
       if (handoffDigest !== null) next.set("report_sha256", handoffDigest);
     }
@@ -816,23 +832,42 @@ export function CompetitionAgentPage({ search }: { search: string }) {
     <section className="ca-panel" aria-labelledby="ca-lookup">
       <h2 id="ca-lookup">{l("查找原会话", "Find an original session")}</h2>
       <form onSubmit={lookup}>
-        <label htmlFor="ca-lookup-id">{l("会话编号", "Session ID")}</label>
+        <div className="ca-lookup-kind">
+          <label htmlFor="ca-lookup-kind">{l("查找方式", "Find by")}</label>
+          <select id="ca-lookup-kind" value={lookupKind} onChange={event => {
+            setLookupKind(event.target.value === "request" ? "request" : "session");
+            setLookupFormatError(false);
+          }}>
+            <option value="session">{l("会话编号", "Session ID")}</option>
+            <option value="request">{l("原请求编号", "Original request ID")}</option>
+          </select>
+        </div>
+        <label htmlFor="ca-lookup-id">{lookupKind === "request" ? l("原请求编号", "Original request ID")
+          : l("会话编号", "Session ID")}</label>
         <div className="ca-actions ca-session-lookup">
           <input id="ca-lookup-id" type="text" value={lookupId} autoComplete="off" autoCapitalize="none" spellCheck={false}
             aria-invalid={invalidLookup || undefined} aria-describedby={invalidLookup ? "ca-lookup-error" : "ca-lookup-help"}
             onChange={event => { setLookupId(event.target.value); setLookupFormatError(false); }} />
           <button type="submit" disabled={busy}>{l("查找会话", "Find session")}</button>
         </div>
-        <p id="ca-lookup-help">{l("可从交接摘要复制会话编号。", "Paste the session ID from the handoff summary.")}</p>
+        <p id="ca-lookup-help">{lookupKind === "request" ? l(
+          "请求编号区分大小写，仅在当前数据目录查找。",
+          "Request IDs are case-sensitive. Search is limited to the current data directory.",
+        ) : l("可从交接摘要复制会话编号。", "Paste the session ID from the handoff summary.")}</p>
         {invalidLookup
-          ? <p id="ca-lookup-error" role="alert">{l("请输入完整的 32 位会话编号。", "Enter the full 32-character session ID.")}</p>
-          : lookupNotice && <p role="status">{sessionNotice} <code>{lookupNotice}</code></p>}
-        {lookupNotice && cap && <p>{l("当前数据目录", "Current data directory")} <code>{cap.owner}</code>
+          ? <p id="ca-lookup-error" role="alert">{lookupKind === "request" ? l(
+            "请输入有效的原请求编号。编号为 8 到 80 位，可用字母、数字、连字符和下划线。",
+            "Enter a valid original request ID. Use 8 to 80 letters, digits, hyphens or underscores.",
+          ) : l("请输入完整的 32 位会话编号。", "Enter the full 32-character session ID.")}</p>
+          : lookupNotice && <p role="status">{sessionNotice}{" "}
+            {lookupNotice === "IDENTITY_NOT_FOUND" && requestedRequest !== null && <><code>{requestedRequest}</code>{" "}</>}
+            <code>{lookupNotice}</code></p>}
+        {(lookupNotice || requestedRequest !== null) && cap && <p>{l("当前数据目录", "Current data directory")} <code>{cap.owner}</code>
           {cap.instance && <> · <code>{cap.instance}</code></>}</p>}
         {lookupNotice === "HANDOFF_OWNER_MISMATCH" &&
           <p>{l("交接目录标识", "Handoff directory ID")} <code>{handoffOwner}</code></p>}
       </form>
-      {requested && handoffDigest && lookupNotice && lookupNotice !== "INVALID_HANDOFF" &&
+      {requested && handoffDigest && lookupNotice && lookupNotice !== "INVALID_HANDOFF" && lookupNotice !== "AMBIGUOUS_LOOKUP" &&
         <HandoffEvidenceVerification sessionId={requested} original={handoffDigest} label={l} />}
     </section>
     <section className="ca-panel" aria-labelledby="ca-start">
@@ -860,6 +895,7 @@ export function CompetitionAgentPage({ search }: { search: string }) {
     {session && <section className="ca-panel" aria-labelledby="ca-trace">
       <h2 id="ca-trace">{l("Agent 行动与证据", "Agent actions and evidence")}</h2>
       <p>{l("会话", "Session")} <code>{session.session_id}</code> · {session.status}</p>
+      {session.request_id && <p>{l("原请求编号", "Original request ID")} <code>{session.request_id}</code></p>}
       <div className="ca-columns">
         <div><h3>{l("行动时间线", "Action timeline")}</h3>
           <ol className="ca-events">{session.events.filter(item => keyEvents.has(item.kind)).map(event =>

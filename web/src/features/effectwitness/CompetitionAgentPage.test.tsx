@@ -6,7 +6,7 @@ import {
   investigationFilename, InvestigationUnavailable, ManualHandoff, publishInvestigation,
 } from "./CompetitionAgentPage";
 import {
-  agentApi, agentExportAvailability, agentMode, investigationSchema, mayStart, normalizeAgentSessionId,
+  agentApi, agentExportAvailability, agentMode, investigationSchema, mayStart, normalizeAgentRequestId, normalizeAgentSessionId,
   readAgentInvestigation, readAgentSession,
   readAgentWitness, readHandoffInvestigation, type AgentCapability, type AgentInvestigation, type AgentSession,
 } from "./competitionAgentApi";
@@ -287,6 +287,7 @@ it("forwards both file identities before the original file is available", () => 
     + `&amp;owner=${current.session.owner_id}&amp;report_sha256=`;
   expect(text).toContain("原交接报告 SHA-256 " + originalHash);
   expect(text).toContain("原交接链接 " + query + originalHash);
+  expect(text).toContain("原请求编号 " + current.session.request_id);
   expect(text).toContain("本次调查 SHA-256 " + currentHash);
   expect(text).toContain("本次调查链接 " + query + currentHash);
   expect(text).toContain("下一位接手人先打开原交接链接");
@@ -743,6 +744,80 @@ describe("independent Reference Agent reads", () => {
       ["/effectwitness-product-api/session/" + session.session_id, undefined],
       ["/effectwitness-product-api/capability", undefined],
       ["/effectwitness-product-api/session/" + missing, undefined],
+    ]);
+  });
+
+  it("accepts the gateway request ID range and preserves case when trimming pasted text", () => {
+    expect(normalizeAgentRequestId("  Abcd_01-\n")).toBe("Abcd_01-");
+    expect(normalizeAgentRequestId("A".repeat(80))).toBe("A".repeat(80));
+    for (const invalid of ["", "x".repeat(7), "x".repeat(81), "invalid.id", "invalid id", "无效请求编号000"]) {
+      expect(normalizeAgentRequestId(invalid)).toBeNull();
+    }
+  });
+
+  it("uses an explicit request in place of latest and a different saved pending request", async () => {
+    const requestId = "CaseSensitive_42";
+    const match = { ...session, request_id: requestId };
+    const fetch = fetchReplies(response(capability), response(match));
+    await expect(readAgentSession(null, () => "unresolved-other-request", { requestId: " " + requestId + " " }))
+      .resolves.toEqual({ capability, session: match, pendingId: "unresolved-other-request" });
+    expect(fetch.mock.calls.map(([url, init]) => [url, init.method])).toEqual([
+      ["/effectwitness-product-api/capability", undefined],
+      ["/effectwitness-product-api/request/" + requestId, undefined],
+    ]);
+  });
+
+  it("reports a missing explicit request without reading pending or latest sessions", async () => {
+    const requestId = "MissingOriginal";
+    const fetch = fetchReplies(response(capability), new Response(null, { status: 404 }));
+    await expect(readAgentSession(null, () => request, { requestId })).rejects.toMatchObject({
+      message: "IDENTITY_NOT_FOUND", capability,
+    });
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      "/effectwitness-product-api/capability", "/effectwitness-product-api/request/" + requestId,
+    ]);
+  });
+
+  it("checks the bound directory before looking up an original request", async () => {
+    const other = { ...capability, owner: "other", instance: "f".repeat(32) };
+    const fetch = fetchReplies(response(other), response(capability), response(session));
+    const pending = vi.fn(() => null);
+    const lookup = { owner, requestId: request };
+    await expect(readAgentSession(null, pending, lookup)).rejects.toMatchObject({
+      message: "HANDOFF_OWNER_MISMATCH", capability: other,
+    });
+    expect(pending).not.toHaveBeenCalled();
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual(["/effectwitness-product-api/capability"]);
+    await expect(readAgentSession(null, pending, lookup)).resolves.toMatchObject({ session });
+    expect(fetch.mock.calls[2][0]).toBe("/effectwitness-product-api/request/" + request);
+  });
+
+  it("rejects malformed requests, mixed identity links and request links with a report digest before reading", async () => {
+    const fetch = fetchReplies();
+    const pending = vi.fn(() => request);
+    for (const requestId of ["", "invalid.id", "x".repeat(81)]) {
+      await expect(readAgentSession(null, pending, { requestId })).rejects.toThrow("INVALID_REQUEST_ID");
+    }
+    await expect(readAgentSession(session.session_id, pending, { requestId: request })).rejects.toThrow("AMBIGUOUS_LOOKUP");
+    await expect(readAgentSession(null, pending, { requestId: request, reportSha256: "a".repeat(64) }))
+      .rejects.toThrow("INVALID_HANDOFF");
+    await expect(readAgentSession(null, pending, { requestId: request, owner: "other" })).rejects.toThrow("INVALID_HANDOFF");
+    expect(fetch).not.toHaveBeenCalled();
+    expect(pending).not.toHaveBeenCalled();
+  });
+
+  it("rejects a returned record with a different request ID or directory before reading evidence", async () => {
+    const requestId = "CaseSensitive_42";
+    const fetch = fetchReplies(
+      response(capability), response({ ...session, request_id: requestId.toLowerCase() }),
+      response(capability), response({ ...session, request_id: requestId, owner_id: "f".repeat(32) }),
+    );
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await expect(readAgentSession(null, () => null, { requestId })).rejects.toThrow("SESSION_IDENTITY");
+    }
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      "/effectwitness-product-api/capability", "/effectwitness-product-api/request/" + requestId,
+      "/effectwitness-product-api/capability", "/effectwitness-product-api/request/" + requestId,
     ]);
   });
 

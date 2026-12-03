@@ -12,6 +12,8 @@
 .ca-panel details{padding:7px 9px;background:#eaf4f5;border-radius:6px;margin-top:6px;min-width:0}
 .ca-panel pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto}
 .ca-actions,.ca-panel nav{display:flex;gap:10px;flex-wrap:wrap;margin:8px 0}
+.ca-lookup-kind{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.ca-lookup-kind select{padding:6px 8px;border:1px solid #648f90;border-radius:6px;background:#fff;color:#122939;font:inherit}
 .ca-session-lookup input{flex:1 1 17rem;max-width:30rem;min-width:0;padding:7px 10px;border:1px solid #648f90;border-radius:6px;background:#fff;color:#122939;font:inherit}
 .ca-panel nav a{color:#0c6763;text-decoration:underline}
 .ca-contracts,.ca-columns{display:grid;gap:10px;grid-template-columns:repeat(3,minmax(0,1fr))}
