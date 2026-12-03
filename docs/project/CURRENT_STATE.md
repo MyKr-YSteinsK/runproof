@@ -8,6 +8,16 @@ RunProof 从 `33cf231` 快进接回 RPF-148 的 `f713725`。94 个本地历史�
 
 38 份独立工作树已取消登记，原目录及实验文件保留，原登记和分支名与提交的映射存于本机 Git 忽略目录 `.local/one-main-2026-12-01/`。已有的未跟踪研究文件保留原位。唯一开发及交付目录为 `D:/CS/runproof` 的 `main`。 [D-028 补充](DECISIONS.md#2026-12-01-补充唯一工作区与同步验收) · [GPT Project 同步](../项目源文件/00-START_HERE.md#同步-gpt-project)
 
+## 2026-12-03 · RPF-182 从保存的旧证据定位源码并继续复核
+
+保存文件的独立复核区、两份报告的交接区和网关的源码错误提示共用两步操作。先从本地 Git 查找与文件绑定的源码，再用可信记录中选定的完整提交 SHA 做单项匹配。匹配通过才把该提交的 Runtime 文件导出到 `.local` 下的新目录，用对应版本的原验证器核对文件。原报告或 Witness 可以带可信摘要核对原件，也可单独复核内容。 [Issue #71](https://github.com/MyKr-YSteinsK/runproof/issues/71) · [运行手册](../项目源文件/RUNBOOK.md#用匹配的源码继续复核)
+
+Windows Edge 158.0.4370.45 在 390 和 1280 像素模拟没有 Gateway 的交接。只读复用 RPF-153 的旧合成调查，当前命令返回 3 / `INVESTIGATION_SOURCE_MISMATCH`。复制网页两段命令并实跑，找到 `8065f220aa1505465dfbff477e070a99867e1acd`，对应原验证器带摘要返回 `VERIFIED_ANCHORED`，无摘要返回 `CONTENT_CHECKED_LOCAL`。现行文件在匹配版本的文件验证入口也通过。选错提交时在创建导出目录前停止，错摘要退出 3，已有导出目录保留。两次初始 API 请求均为 GET，复制和复核新增 0 次。原报告的字节、修改时间以及仓库 HEAD 和登记工作树前后吻合。
+
+本机通过 118 项 Web 测试、旧版本真实归档复核回归、3 项现行写入准入回归和 20 项覆盖及对账验证。Provider 0，记录见 `.local/rpf-182/`。按 `product-runtime/v20` 审查 RPF-66 和 RPF-67 的 30 项专用检查，迁出 8 项旧 SDK 机制，其余 22 项继续要求结果，包括 RPF-69 复查两份已审阅文件所需的语义与来源防护。 [范围清单](../../ci/runtime-product-coverage-scope.json)
+
+实现提交 `c0224b4b1a3873338b078e0b0ba3942e24d33469` 的产品 CI 通过 220 项 Python、118 项 Web 和 1 项 Node。同次发布检查的日志与三个制品登记 1,300 项，1,023 项适用，779 项通过，5 项允许跳过，239 项缺少结果且均需专用环境。发行仍阻断。 [产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/47068905021/job/144122961611) · [发布检查](https://github.com/MyKr-YSteinsK/runproof/actions/runs/47068905080/job/144122962732)
+
 ## 2026-12-03 · RPF-181 独立复核两份已保存的调查报告
 
 交接页可分别复制原报告和当前报告的 PowerShell 命令。两条命令各自对应一个文件路径和 SHA-256。只读 Gateway 或原数据目录不可用时，可从可信交接链接核对原报告指纹，并先复核另一份文件的内容。已有另一份文件的可信指纹时，可以一并核对。 [Issue #70](https://github.com/MyKr-YSteinsK/runproof/issues/70) · [运行手册](../项目源文件/RUNBOOK.md#调查报告-v2)
