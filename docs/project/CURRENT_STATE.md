@@ -8,6 +8,16 @@ RunProof 从 `33cf231` 快进接回 RPF-148 的 `f713725`。94 个本地历史�
 
 38 份独立工作树已取消登记，原目录及实验文件保留，原登记和分支名与提交的映射存于本机 Git 忽略目录 `.local/one-main-2026-12-01/`。已有的未跟踪研究文件保留原位。唯一开发及交付目录为 `D:/CS/runproof` 的 `main`。 [D-028 补充](DECISIONS.md#2026-12-01-补充唯一工作区与同步验收) · [GPT Project 同步](../项目源文件/00-START_HERE.md#同步-gpt-project)
 
+## 2026-12-03 · RPF-189 请求中断后回收连接并按原编号核对
+
+本机 Gateway 在接收正文或发送回复时遇到对端已断开，结束该连接。如果连接还能回包，网关会拒绝只收到一部分的请求。真实业务错误继续按原有结果处理。写入已完成、回复没到客户端时，原编号和凭证仍可只读查回。 [Issue #78](https://github.com/MyKr-YSteinsK/runproof/issues/78) · [运行手册](../项目源文件/RUNBOOK.md#本地-reference-agent)
+
+Windows 用两个新造合成目录分别直连 Python Gateway、经过实际 Node 本地入口提交。两次基线都复现直连取消后回包引起未处理的 `ConnectionAbortedError`。候选两路都在收到半份正文时断开，浏览器入口上游写入请求为 0，查原编号返回 404，两套目录的字节和修改时间一致，额度均剩 1。确认后发同一编号的完整请求，各有一张退款收据、一张配置收据。三个本机监听端口均关闭，两份新 Witness 在关停后独立验过摘要。Provider 0，原始证据见 `.local/rpf-189/`。
+
+基线新增两项 Python 检查分别触发了未处理异常和错误的二次回复。候选两项均通过，已写入时丢失回包的用例只读找回原结果。61 项请求、证据与超时回归、2 项 Node 本地入口检查、20 项覆盖对账以及文档检查通过。网关源码已变化，RPF-188 原 Witness 在当前版本得到 `WITNESS_SOURCE_MISMATCH`，从相应提交导出的验证器带正确摘要核验原件通过。 [源码匹配手册](../项目源文件/RUNBOOK.md#用匹配的源码继续复核)
+
+核对旧 Config Target 余下两项。按 `product-runtime/v27` 用现行入口回归接替旧 SDK 客户端取消清理，继续要求旧正文与等待边界组合的结果。实现提交 `30235b574450afea5cbba201c5e09d867363256a` 通过 223 项 Python、145 项 Web 和 2 项 Node。发行检查同次日志和三个制品登记 1,303 项，1,001 项适用、782 项通过、5 项允许跳过、214 项缺专用结果。两项新网关检查均取得本次通过记录。发行仍阻断。 [产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/47141798161/job/144379020956) · [发行检查](https://github.com/MyKr-YSteinsK/runproof/actions/runs/47141798491/job/144379020502)
+
 ## 2026-12-03 · RPF-188 区分提交被拒、回复未确认和目录切换
 
 Reference Agent 在发起页分别说明网关明确拒绝、提交回复未确认或发出前目录切换。收到完整标准拒绝回复时，仍沿原请求编号与目录只读查回。发出前发现不同目录时，显示两个目录标识和「请求未发出」。只读交接沿用原编号、目录和真实查回结果。 [Issue #77](https://github.com/MyKr-YSteinsK/runproof/issues/77) · [运行手册](../项目源文件/RUNBOOK.md#本地-reference-agent)
