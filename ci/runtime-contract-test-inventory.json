@@ -3811,7 +3811,7 @@
     },
     {
       "path": "runtime/tests/test_effectwitness_request_replay.py",
-      "source_sha256": "595a96da8ee87596c191da9ae08f7ba01908df8c4e50e18902229d4220dc700d",
+      "source_sha256": "ec70081d77d0e68afd562b347fb7947bdb9f60d3049acaa26e761737db08b576",
       "default": "PORTABLE",
       "rules": [],
       "required_ids": [

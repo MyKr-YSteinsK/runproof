@@ -1,5 +1,6 @@
 """Validate request replay, ledger failures and owner separation with synthetic ledgers."""
 from contextlib import closing, contextmanager, nullcontext, redirect_stdout
+from email.message import Message
 from hashlib import sha256
 from http.client import HTTPConnection, RemoteDisconnected
 from io import StringIO
@@ -615,33 +616,84 @@ with patch.object(product_local_session, "ROOT", owner.parent):
         self.assertEqual(file_facts(self.owner), original_complete)
 
     def test_writable_gateway_rejects_invalid_submissions_before_reservation(self):
-        with self.gateway(readonly=False) as (_, request):
+        with self.gateway(readonly=False) as (server, request), patch.object(server, "handle_error") as unhandled:
             status, capability, _ = request("/capability")
             self.assertEqual(status, 200)
             initial = json.loads(capability)
             payload = canonical(self.request | {"owner_id": initial["instance"]})
-            cases = (
-                ("credential", "/session", "POST", payload, {"Authorization": "Bearer wrong"}, 403, "GATEWAY_AUTH_REQUIRED"),
-                ("host", "/session", "POST", payload, {"Host": "localhost"}, 403, "ORIGIN_REJECTED"),
-                ("origin", "/session", "POST", payload, {"Origin": "http://127.0.0.1:4185"}, 403, "ORIGIN_REJECTED"),
-                ("route", "/unknown", "POST", payload, {}, 404, "NOT_FOUND"),
-                ("method", "/session", "GET", None, {}, 404, "NOT_FOUND"),
-                ("content type", "/session", "POST", payload, {"Content-Type": "text/plain"}, 400, "INVALID_BODY"),
-                ("large body", "/session", "POST", None,
-                 {"Content-Length": "4097", "Expect": "100-continue"}, 413, "BODY_LIMIT"),
-                ("invalid JSON", "/session", "POST", b"{", {}, 400, "INVALID_REQUEST"),
-                ("invalid fields", "/session", "POST", canonical({"mode": MODE}), {}, 400, "INVALID_REQUEST"),
+            files = file_facts(self.owner, omit=(self.owner / "writer.lock",))
+            early_rejections = (
+                ("credential", "/session", {"Authorization": "Bearer wrong"}, 403, "GATEWAY_AUTH_REQUIRED"),
+                ("host", "/session", {"Host": "localhost"}, 403, "ORIGIN_REJECTED"),
+                ("origin", "/session", {"Origin": "http://127.0.0.1:4185"}, 403, "ORIGIN_REJECTED"),
+                ("route", "/unknown", {}, 404, "NOT_FOUND"),
+                ("content type", "/session", {"Content-Type": "text/plain"}, 400, "INVALID_BODY"),
+                ("large body", "/session", {"Content-Length": "4097"}, 413, "BODY_LIMIT"),
+            )
+            invalid_payloads = (
+                ("whitespace", b" "),
+                ("malformed JSON", b"{"),
+                ("missing request ID", canonical({"mode": MODE})),
+                ("missing mode", canonical({"request_id": self.request["request_id"]})),
+            )
+            framing = (
+                ("missing length", (), 400, "INVALID_BODY"),
+                ("negative length", (("Content-Length", "-1"),), 400, "INVALID_BODY"),
+                ("empty body", (("Content-Length", "0"),), 413, "BODY_LIMIT"),
+                ("oversized declaration", (("Content-Length", "99999999999999999999"),), 400, "INVALID_BODY"),
+                ("repeated length", (("Content-Length", "1"), ("Content-Length", "1")), 400, "INVALID_BODY"),
+                ("unsupported transfer framing", (("Transfer-Encoding", "chunked"),), 400, "INVALID_BODY"),
             )
             with patch.object(sqlite3, "connect", side_effect=AssertionError("invalid submission opened SQLite")) as connect:
-                for label, path, method, body, headers, code, reason in cases:
+                # Check the early final reply without racing it with a body upload.
+                waiting = {"Content-Length": str(len(payload)), "Expect": "100-continue"}
+                for label, path, headers, code, reason in early_rejections:
                     with self.subTest(case=label):
-                        self.assertEqual(request(path, method, body, headers=headers),
+                        self.assertEqual(request(path, "POST", headers=waiting | headers),
                                          (code, canonical({"error": reason}), None))
+                self.assertEqual(request("/session"), (404, canonical({"error": "NOT_FOUND"}), None))
+                for label, body in invalid_payloads:
+                    with self.subTest(case=label):
+                        self.assertEqual(request("/session", "POST", body),
+                                         (400, canonical({"error": "INVALID_REQUEST"}), None))
+                # Supply exact headers because request() adds a length for empty POSTs.
+                for label, headers, code, reason in framing:
+                    with (self.subTest(case=label),
+                          closing(HTTPConnection("127.0.0.1", server.server_port, timeout=3)) as client):
+                        client.putrequest("POST", PREFIX + "/session")
+                        client.putheader("Authorization", "Bearer " + self.gateway_token)
+                        client.putheader("Origin", ORIGIN)
+                        client.putheader("Content-Type", "application/json")
+                        for name, value in headers:
+                            client.putheader(name, value)
+                        client.endheaders()
+                        reply = client.getresponse()
+                        self.assertEqual((reply.status, reply.read()), (code, canonical({"error": reason})))
+
+                with self.subTest(case="conflicting framing"):
+                    # Exercise the Gateway's guard with parsed headers in isolation.
+                    handler = object.__new__(server.RequestHandlerClass)
+                    handler.path = PREFIX + "/session"
+                    handler.headers = Message()
+                    handler.headers["Content-Type"] = "application/json"
+                    handler.headers["Content-Length"] = "1"
+                    handler.headers["Transfer-Encoding"] = "chunked"
+                    with (patch.object(handler, "admitted", return_value=True),
+                          patch.object(handler, "reply") as reply):
+                        handler.do_POST()
+                        reply.assert_called_once_with(400, {"error": "INVALID_BODY"})
+
+                denied = (403, canonical({"error": "GATEWAY_AUTH_REQUIRED"}), None)
+                headers = {"Authorization": "Bearer wrong", "Content-Length": str(len(payload))}
+                for close_upload in (False, True):
+                    with self.subTest(case="unadmitted upload", close_upload=close_upload):
+                        self.assertEqual(request("/session", "POST", headers=headers, close_upload=close_upload), denied)
                 connect.assert_not_called()
             self.assertEqual(request("/capability"), (200, capability, None))
             self.assertEqual(initial["remaining"], 1)
             path = "/request/" + self.request["request_id"]
             self.assertEqual(request(path), (404, canonical({"error": "NOT_FOUND"}), None))
+            self.assertEqual(file_facts(self.owner, omit=(self.owner / "writer.lock",)), files)
 
             status, body, digest_value = request("/session", "POST", payload)
             self.assertEqual((status, digest_value), (200, None))
@@ -650,6 +702,7 @@ with patch.object(product_local_session, "ROOT", owner.parent):
                              (initial["instance"], "COMPLETED", 0))
             self.assertEqual(request(path), (200, body, None))
             self.assertEqual(json.loads(request("/capability")[1])["remaining"], 0)
+            unhandled.assert_not_called()
 
         self.assert_original_refund(record)
         config = OpsPort(self.owner / record["session_id"] / "ops.sqlite", record["candidates"][1], readonly=True)

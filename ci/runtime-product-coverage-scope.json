@@ -1,5 +1,5 @@
 {
-  "policy": "product-runtime/v27",
+  "policy": "product-runtime/v28",
   "exclusions": [
     {
       "route": "FROZEN_PRIVATE_ARTIFACT",
@@ -529,6 +529,13 @@
       "reason": "Current Gateway and proxy tests exercise cancellation of a real incomplete upload, continuity, and listener cleanup. The retired Config Target SDK fixture's client abort cleanup is replaced. The broader input framing and stalled-client checks remain applicable.",
       "ids": [
         "test_effectwitness_config_target.ConfigTargetHttpRejectionRegressionTests.test_client_abort_has_bounded_thread_and_port_cleanup"
+      ]
+    },
+    {
+      "route": "DEDICATED_RUNNER",
+      "reason": "Current Gateway and local proxy regressions cover missing, empty, invalid, ambiguous and oversized body framing, incomplete uploads and timeouts, and admission before reading the body. Rejections leave no session or business effects, and the next complete request succeeds. These tests replace the combined framing and timeout check for the retired Config Target SDK fixture.",
+      "ids": [
+        "test_effectwitness_config_target.ConfigTargetHttpRejectionRegressionTests.test_bounded_missing_large_ambiguous_short_and_stalled_body"
       ]
     }
   ]

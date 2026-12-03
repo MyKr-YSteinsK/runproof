@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import http from "node:http";
 import { once } from "node:events";
+import { createConnection } from "node:net";
 import { test } from "node:test";
 import serverModule from "../demo/competition-bundle/competition-server.cjs";
 
@@ -163,6 +164,61 @@ test("a stalled upload expires locally and the next complete request reaches the
   const next = await send(proxy, sessionRoute, { method: "POST", headers: uploadHeaders, body: submission });
   assert.equal(next.status, 200);
   assert.equal(next.text, '{"status":"ok"}');
+  assert.deepEqual(forwarded, [{ method: "POST", route: sessionRoute }]);
+  assert.deepEqual(accepted, [{ method: "POST", route: sessionRoute, body: submission }]);
+});
+
+test("the proxy rejects invalid or unadmitted uploads before forwarding a valid request", { timeout: 12000 }, async t => {
+  const { proxy, forwarded, accepted } = await gatewayProxy(t);
+
+  // A normal HTTP client adds framing for empty POSTs. Send one request with the exact headers.
+  async function upload(headers, { origin = uploadHeaders.Origin, body = "", halfClose = false } = {}) {
+    const socket = createConnection({
+      host: "127.0.0.1", port: proxy.address().port, signal: AbortSignal.timeout(3000),
+    });
+    try {
+      await once(socket, "connect");
+      const request = [
+        `POST ${sessionRoute} HTTP/1.1`, "Host: 127.0.0.1:4187", "Connection: close",
+        `Origin: ${origin}`, "Content-Type: application/json", ...headers, "", body,
+      ].join("\r\n");
+      if (halfClose) socket.end(request);
+      else socket.write(request);
+      const chunks = [];
+      for await (const bytes of socket) chunks.push(bytes);
+      const [head, text] = Buffer.concat(chunks).toString().split("\r\n\r\n", 2);
+      return { status: Number(/^HTTP\/1\.1 (\d{3})\b/.exec(head)?.[1]), text };
+    } finally {
+      socket.destroy();
+    }
+  }
+
+  const framing = [
+    ["missing length", [], "INVALID_BODY"],
+    ["negative length", ["Content-Length: -1"], null],
+    ["empty body", ["Content-Length: 0"], "INVALID_BODY"],
+    ["oversized declaration", ["Content-Length: 99999999999999999999"], null],
+    ["repeated length", ["Content-Length: 1", "Content-Length: 1"], null],
+    ["unsupported transfer framing", ["Transfer-Encoding: chunked"], "INVALID_BODY"],
+  ];
+  for (const [label, headers, reason] of framing) {
+    const reply = await upload(headers);
+    assert.equal(reply.status, 400, label);
+    if (reason) assert.deepEqual(JSON.parse(reply.text), { error: reason }, label);
+  }
+
+  const length = [`Content-Length: ${submission.length}`];
+  for (const halfClose of [false, true]) {
+    const reply = await upload(length, { origin: "http://127.0.0.1:4185", body: "{", halfClose });
+    assert.equal(reply.status, 403);
+    assert.deepEqual(JSON.parse(reply.text), { error: "ORIGIN_REJECTED" });
+  }
+  assert.equal((await upload(length, { body: "{", halfClose: true })).status, 400);
+  assert.deepEqual(forwarded, []);
+  assert.deepEqual(accepted, []);
+
+  const next = await send(proxy, sessionRoute, { method: "POST", headers: uploadHeaders, body: submission });
+  assert.equal(next.status, 200);
   assert.deepEqual(forwarded, [{ method: "POST", route: sessionRoute }]);
   assert.deepEqual(accepted, [{ method: "POST", route: sessionRoute, body: submission }]);
 });

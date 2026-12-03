@@ -8,11 +8,21 @@ RunProof 从 `33cf231` 快进接回 RPF-148 的 `f713725`。94 个本地历史�
 
 38 份独立工作树已取消登记，原目录及实验文件保留，原登记和分支名与提交的映射存于本机 Git 忽略目录 `.local/one-main-2026-12-01/`。已有的未跟踪研究文件保留原位。唯一开发及交付目录为 `D:/CS/runproof` 的 `main`。 [D-028 补充](DECISIONS.md#2026-12-01-补充唯一工作区与同步验收) · [GPT Project 同步](../项目源文件/00-START_HERE.md#同步-gpt-project)
 
+## 2026-12-04 · RPF-192 用现行入口回归接替旧 SDK 正文检查
+
+Windows 上分别直连实际 Gateway 和经过 Node 本地入口。两路各 12 个拒绝场景覆盖缺少或无效长度、空正文、未传完、未获入口许可及完整但格式或字段错误。被入口拒绝的请求没有转发或创建会话。格式完整但字段错误的请求在预约前被拒。两套合成目录的字节与修改时间一致，额度均剩 1，原编号查无会话。复核后同号正常请求每路各有一张退款和配置收据。三个监听端口关闭后，两份凭证均独立验过摘要。Provider 0。 [Issue #81](https://github.com/MyKr-YSteinsK/runproof/issues/81)
+
+在现有 Python 拒绝矩阵和 Node 入口测试覆盖这些边界，继续运行断开、超时和字节上限的对照。Windows 首次回归发现三个既有测试在服务端提前拒绝时仍发送正文，出现连接中止。改为等提前拒绝的最终回复，保留完整错误 JSON 和已截短正文的独立对照。93 项 Python 请求、恢复和调查测试通过，随后复跑最终四项正文回归通过，5 项 Node 入口检查通过。
+
+按 `product-runtime/v28` 仅用当前回归接替旧 Config Target SDK 的正文边界组合检查，未改业务实现和证据协议。用 RPF-191 同次记录对照，新范围的专用缺项由 214 降为 213。跨域 Lab 的四项缺少结果检查仍适用。范围及本机证据见清单和 `.local/rpf-192/`。 [发行范围](../../ci/runtime-product-coverage-scope.json)
+
 ## 2026-12-04 · RPF-191 核对请求正文大小边界与后续恢复
 
 在 Windows 上分别走直连 Gateway 和实际 Node 本地入口。4097 字节的合成请求均返回 HTTP 413 / `BODY_LIMIT`。原编号查不到会话，两组目录的字节、修改时间和剩余额度一致。两路均未调用业务创建，Node 未向上游转发超限请求。核对后同编号的 4096 字节合法 JSON 各完成一次退款和一次配置更新。关闭三个监听端口后，两份原凭证独立核验通过。Provider 0。 [Issue #80](https://github.com/MyKr-YSteinsK/runproof/issues/80)
 
 把边界结果加入现有的 Python 与 Node 测试。Windows 上旧测试曾在提前拒绝和客户端发送正文之间遇到连接中止，Python 拒绝用例改为先发长度和 `Expect: 100-continue`，再读服务器的最终回复。完整超限请求仍由本机合成对照覆盖。按 `product-runtime/v27` 保留旧正文组合检查，新增用例覆盖大小边界及后续请求。原始记录见 `.local/rpf-191/`。
+
+实现提交 `2c64ec9fa12bc892f93d4d40b43fe3f2fe51f6dc` 的产品 CI 通过 225 项 Python、145 项 Web 和 4 项 Node。发行检查同次日志和三个制品登记 1,305 项，1,003 项适用、784 项通过、5 项允许跳过、214 项仍缺专用结果。新增字节边界回归在同一提交下取得通过记录。 [产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/47157476944/job/144435367758) · [发行检查](https://github.com/MyKr-YSteinsK/runproof/actions/runs/47157476966/job/144435369117)
 
 ## 2026-12-04 · RPF-190 区分上传等待超时与业务对账
 
