@@ -269,6 +269,50 @@ it("summarizes verified and unresolved readbacks for the same investigation dige
   expect(render()).not.toContain("release-v1");
 });
 
+it("forwards both file identities before the original file is available", () => {
+  const { current } = handoffReports();
+  const originalHash = "d".repeat(64);
+  const currentHash = "e".repeat(64);
+  const text = renderToStaticMarkup(<ManualHandoff report={current} hash={currentHash} previous={{ hash: originalHash }}
+    label={cn => cn} origin="http://127.0.0.1:4187" />);
+  const query = `http://127.0.0.1:4187/effectwitness/agent?session=${current.session.session_id}`
+    + `&amp;owner=${current.session.owner_id}&amp;report_sha256=`;
+  expect(text).toContain("原交接报告 SHA-256 " + originalHash);
+  expect(text).toContain("原交接链接 " + query + originalHash);
+  expect(text).toContain("本次调查 SHA-256 " + currentHash);
+  expect(text).toContain("本次调查链接 " + query + currentHash);
+  expect(text).toContain("下一位接手人先打开原交接链接");
+  expect(text).toContain("原报告尚未在本页核对");
+  expect(text).not.toContain("原交接报告的读回");
+});
+
+it("keeps gaps in the checked original separate from those in the current investigation", () => {
+  const { original, current } = handoffReports();
+  original.summary.domains[1].effect = "UNCONFIRMED";
+  original.summary.domains[1].gaps = ["TARGET_UNREADABLE"];
+  original.readings![1] = { operation: "config-1", error: "TARGET_UNREADABLE", snapshot: null };
+  current.summary.domains[1].gaps = ["TARGET_ABSENT"];
+  const text = renderToStaticMarkup(<ManualHandoff report={current} hash={"e".repeat(64)}
+    previous={{ hash: "d".repeat(64), report: original }} label={(_, en) => en} />);
+  const [before, after] = text.split("Readback in the current investigation");
+  expect(before).toContain("Readback in the saved handoff report");
+  expect(before).toMatch(/Configuration .*UNCONFIRMED.*config-1.*TARGET_UNREADABLE/);
+  expect(before).not.toContain("TARGET_ABSENT");
+  expect(after).toMatch(/Configuration .*UNCONFIRMED.*config-1.*TARGET_ABSENT/);
+  expect(after).not.toContain("TARGET_UNREADABLE");
+  expect(text).toContain("Task completion unconfirmed · MANUAL_REVIEW_NO_REPLAY");
+});
+
+it("keeps one handoff link when the original fingerprint matches the current report", () => {
+  const { current } = handoffReports();
+  const hash = "e".repeat(64);
+  const text = renderToStaticMarkup(<ManualHandoff report={current} hash={hash} previous={{ hash }}
+    label={(_, en) => en} />);
+  expect(text).toContain("Handoff link /effectwitness/agent?");
+  expect(text.match(/report_sha256=/g)).toHaveLength(1);
+  expect(text).not.toContain("Attach both saved investigation JSON files");
+});
+
 it("reports a fingerprint match or a separate refreshed report while keeping the handoff digest", () => {
   const original = "a".repeat(64);
   const other = "b".repeat(64);

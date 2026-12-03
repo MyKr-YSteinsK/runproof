@@ -330,13 +330,8 @@ function observedSnapshot(report: AgentInvestigation, domain: InvestigationDomai
   if (reading?.error === null && Array.isArray(reading.snapshot?.receipts)) return reading.snapshot;
 }
 
-function handoffText(report: AgentInvestigation, hash: string, label: Label, origin: string) {
-  const { session, summary } = report;
-  if (report.schema !== investigationSchema || session.status === "COMPLETED"
-      || summary.next !== "MANUAL_REVIEW_NO_REPLAY" || summary.task_completion !== "NOT_ESTABLISHED") {
-    return null;
-  }
-  const domains = summary.domains.map(domain => {
+function handoffReadbackLines(report: AgentInvestigation, label: Label) {
+  return report.summary.domains.map(domain => {
     const effect = investigationEffects.get(domain.effect);
     const snapshot = observedSnapshot(report, domain);
     const state = readbackState(domain.domain, snapshot);
@@ -344,7 +339,7 @@ function handoffText(report: AgentInvestigation, hash: string, label: Label, ori
     if (typeof domain.operation === "string" && domain.operation) {
       parts.push(`${label("操作编号", "Operation ID")} ${domain.operation}`);
     }
-    if (state) parts.push(`${label("当前读回", "Current state")} ${state.versionOrStatus} / ${label("修订号", "revision")} ${state.revision}`);
+    if (state) parts.push(`${label("读回状态", "Readback state")} ${state.versionOrStatus} / ${label("修订号", "revision")} ${state.revision}`);
     parts.push(snapshot ? `${label("本次收据", "Receipts in this readback")} ${snapshot.receipts.length}`
       : label("本次收据未知", "Receipt count unknown in this readback"));
     if (domain.gaps.length) {
@@ -356,34 +351,65 @@ function handoffText(report: AgentInvestigation, hash: string, label: Label, ori
     }
     return parts.join(" · ");
   });
+}
+
+type PreviousHandoff = { hash: string; report?: AgentInvestigation };
+
+function handoffText(report: AgentInvestigation, hash: string, label: Label, origin: string, previous?: PreviousHandoff) {
+  const { session, summary } = report;
+  if (report.schema !== investigationSchema || session.status === "COMPLETED"
+      || summary.next !== "MANUAL_REVIEW_NO_REPLAY" || summary.task_completion !== "NOT_ESTABLISHED") {
+    return null;
+  }
   const lines = [
     label(...manualReview),
     `${label("会话", "Session")} ${session.session_id} · ${session.status}`,
     `${label("任务完成尚未证实", "Task completion unconfirmed")} · ${summary.next}`,
-    `${label("调查 SHA-256", "Investigation SHA-256")} ${hash}`,
   ];
   const owner = normalizeAgentSessionId(session.owner_id ?? "");
   const id = normalizeAgentSessionId(session.session_id);
-  if (owner && id && /^[a-f0-9]{64}$/.test(hash)) {
-    const params = new URLSearchParams({ session: id, owner, report_sha256: hash });
-    lines.push(`${label("交接链接", "Handoff link")} ${origin}${route}?${params}`);
+  const domains = handoffReadbackLines(report, label);
+  const currentDigest = `${label("调查 SHA-256", "Investigation SHA-256")} ${hash}`;
+  const fingerprint = /^[a-f0-9]{64}$/;
+  if (!owner || !id || !fingerprint.test(hash)) return [...lines, currentDigest, "", ...domains].join("\n");
+  const link = (digest: string) => `${origin}${route}?${new URLSearchParams({ session: id, owner, report_sha256: digest })}`;
+  if (!previous || previous.hash === hash || !fingerprint.test(previous.hash)) {
+    return [...lines, currentDigest, `${label("交接链接", "Handoff link")} ${link(hash)}`, "", ...domains].join("\n");
   }
-  return [...lines, "", ...domains].join("\n");
+  const originalReadback = previous.report ? [
+    label("原交接报告的读回", "Readback in the saved handoff report"),
+    ...handoffReadbackLines(previous.report, label),
+  ] : [label("原报告尚未在本页核对。缺少原件时，请向交接人索取。",
+    "The original report has yet to be checked here. Ask for the saved file if you do not have it.")];
+  return [
+    ...lines,
+    label("再次转交时，请附上两份保存的调查 JSON。下一位接手人先打开原交接链接。",
+      "Attach both saved investigation JSON files when passing this on. Open the original handoff link first."),
+    `${label("原交接报告 SHA-256", "Original handoff report SHA-256")} ${previous.hash}`,
+    `${label("原交接链接", "Original handoff link")} ${link(previous.hash)}`,
+    `${label("本次调查 SHA-256", "Current investigation SHA-256")} ${hash}`,
+    `${label("本次调查链接", "Current investigation link")} ${link(hash)}`,
+    "",
+    ...originalReadback,
+    "",
+    label("本次调查的读回", "Readback in the current investigation"),
+    ...domains,
+  ].join("\n");
 }
 
-export function ManualHandoff({ report, hash, label, origin = "" }: {
-  report: AgentInvestigation; hash: string; label: Label; origin?: string;
+export function ManualHandoff({ report, hash, label, origin = "", previous }: {
+  report: AgentInvestigation; hash: string; label: Label; origin?: string; previous?: PreviousHandoff;
 }) {
-  const [result, setResult] = useState<"copied" | "unavailable">();
-  const text = handoffText(report, hash, label, origin);
+  const [result, setResult] = useState<{ text: string; status: "copied" | "unavailable" }>();
+  const text = handoffText(report, hash, label, origin, previous);
   if (text === null) return null;
 
   async function copy(value: string) {
     try {
       await navigator.clipboard.writeText(value);
-      setResult("copied");
+      setResult({ text: value, status: "copied" });
     } catch {
-      setResult("unavailable");
+      setResult({ text: value, status: "unavailable" });
     }
   }
 
@@ -391,7 +417,7 @@ export function ManualHandoff({ report, hash, label, origin = "" }: {
     <summary>{label("人工交接摘要", "Manual handoff summary")}</summary>
     <pre>{text}</pre>
     <button type="button" onClick={() => void copy(text)}>{label("复制交接摘要", "Copy handoff summary")}</button>
-    {result && <p role="status">{result === "copied" ? label("已复制交接摘要。", "Handoff summary copied.")
+    {result?.text === text && <p role="status">{result.status === "copied" ? label("已复制交接摘要。", "Handoff summary copied.")
       : label("无法访问剪贴板。请选中摘要并手动复制。", "Clipboard unavailable. Select and copy the summary manually.")}</p>}
   </details>;
 }
@@ -498,42 +524,50 @@ const handoffFileErrors: Record<string, [string, string]> = {
     "The investigation file must be nonempty and at most 64 KiB. Check the saved original."],
 };
 
-function OriginalInvestigationComparison({ expected, current, label }: {
-  expected: string; current: AgentInvestigation; label: Label;
+function InvestigationHandoff({ expected, current, hash, label, origin }: {
+  expected: string | null; current: AgentInvestigation; hash: string; label: Label; origin: string;
 }) {
   const [selection, setSelection] = useState<{ state: "reading" } | { state: "unavailable"; reason: string }
     | { state: "ready"; report: AgentInvestigation }>();
   const generation = useRef(0);
 
-  async function compare(file: File) {
+  async function compare(file: File, digest: string) {
     const epoch = ++generation.current;
     setSelection({ state: "reading" });
     try {
-      const report = await readHandoffInvestigation(file, expected, current);
+      const report = await readHandoffInvestigation(file, digest, current);
       if (epoch === generation.current) setSelection({ state: "ready", report });
     } catch (error) {
       if (epoch === generation.current) setSelection({ state: "unavailable", reason: reasonCode(error, "EVIDENCE_FORMAT") });
     }
   }
 
-  return <div className="ca-handoff-file">
-    <label htmlFor="ca-handoff-original">{label("选择交接时保存的原调查报告", "Choose the saved handoff investigation")}</label>
-    <input id="ca-handoff-original" type="file" accept=".json,application/json" aria-describedby="ca-handoff-file-help" onChange={event => {
-      const input = event.currentTarget;
-      const file = input.files?.[0];
-      input.value = "";
-      if (file) void compare(file);
-    }} />
-    <p id="ca-handoff-file-help">{label("文件只在本机读取。手头没有原件时，请向交接人索取。",
-      "The file is read on this device. If you do not have it, ask the person who handed off the session.")}</p>
-    <div role="status">
-      {selection?.state === "reading" && label("正在核对原报告。", "Checking the saved report.")}
-      {selection?.state === "unavailable" && label(...(handoffFileErrors[selection.reason] ??
-        ["无法读取所选调查文件。请选择保存的调查 JSON。", "Could not read the selected investigation. Choose the saved investigation JSON."]))}
-      {selection?.state === "ready" && label("所选文件与交接 SHA-256 一致。", "The selected file matches the handoff SHA-256.")}
-    </div>
-    {selection?.state === "ready" && <HandoffBusinessDifferences original={selection.report} current={current} label={label} />}
-  </div>;
+  const original = selection?.state === "ready" ? selection.report : undefined;
+  return <>
+    {expected && <>
+      <div className="ca-handoff-file">
+        <label htmlFor="ca-handoff-original">{label("选择交接时保存的原调查报告", "Choose the saved handoff investigation")}</label>
+        <input id="ca-handoff-original" type="file" accept=".json,application/json" aria-describedby="ca-handoff-file-help" onChange={event => {
+          const input = event.currentTarget;
+          const file = input.files?.[0];
+          input.value = "";
+          if (file) void compare(file, expected);
+        }} />
+        <p id="ca-handoff-file-help">{label("文件只在本机读取。手头没有原件时，请向交接人索取。",
+          "The file is read on this device. If you do not have it, ask the person who handed off the session.")}</p>
+        <div role="status">
+          {selection?.state === "reading" && label("正在核对原报告。", "Checking the saved report.")}
+          {selection?.state === "unavailable" && label(...(handoffFileErrors[selection.reason] ??
+            ["无法读取所选调查文件。请选择保存的调查 JSON。", "Could not read the selected investigation. Choose the saved investigation JSON."]))}
+          {original && label("所选文件与交接 SHA-256 一致。", "The selected file matches the handoff SHA-256.")}
+        </div>
+        {original && <HandoffBusinessDifferences original={original} current={current} label={label} />}
+      </div>
+      <HandoffEvidenceVerification original={expected} current={hash} label={label} />
+    </>}
+    <ManualHandoff report={current} hash={hash} label={label} origin={origin}
+      previous={expected ? { hash: expected, report: original } : undefined} />
+  </>;
 }
 
 export function InvestigationEvidence({ report, label }: {
@@ -842,12 +876,8 @@ export function CompetitionAgentPage({ search }: { search: string }) {
             <p>{l("调查 SHA-256", "Investigation SHA-256")} <code>{investigationFile.hash}</code></p>
             {handoffDigest &&
               <HandoffReportComparison original={handoffDigest} current={investigationFile.hash} label={l} />}
-            {handoffDigest && handoffDigest !== investigationFile.hash && investigationFile.report.schema === investigationSchema &&
-              <OriginalInvestigationComparison key={`${handoffDigest}:${investigationFile.hash}`} expected={handoffDigest}
-                current={investigationFile.report} label={l} />}
-            {handoffDigest && pairedVerification &&
-              <HandoffEvidenceVerification original={handoffDigest} current={investigationFile.hash} label={l} />}
-            <ManualHandoff key={`${investigationFile.hash}:${zh}`} report={investigationFile.report}
+            <InvestigationHandoff key={`${handoffDigest}:${investigationFile.hash}`}
+              expected={pairedVerification ? handoffDigest : null} current={investigationFile.report}
               hash={investigationFile.hash} label={l} origin={window.location.origin} />
           </>}
           <button type="button" disabled={!cap || !exportAvailability?.investigation} onClick={downloadInvestigation}>

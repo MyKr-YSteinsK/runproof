@@ -1,5 +1,5 @@
 {
-  "policy": "product-runtime/v20",
+  "policy": "product-runtime/v21",
   "exclusions": [
     {
       "route": "FROZEN_PRIVATE_ARTIFACT",
@@ -462,6 +462,25 @@
         "test_effectwitness_pge_r67.RPF67Tests.test_live_missing_admission_has_no_key_lookup",
         "test_effectwitness_pge_r67.RPF67Tests.test_no_extra_write_or_ticket_on_illegal_tools",
         "test_effectwitness_pge_r67.RPF67Tests.test_response_rejection_matrix"
+      ]
+    },
+    {
+      "route": "DEDICATED_RUNNER",
+      "reason": "These RPF-65 cases exercise the retired Config Center Java and SDK host factory, setup protocol, and HTTP quota settlement. The supported SQLite configuration path has its own intent, receipt and read-only recovery tests.",
+      "ids": [
+        "test_effectwitness_pge_r65.R65Tests.test_actual_execute_full_nonmodel_protocol",
+        "test_effectwitness_pge_r65.R65Tests.test_actual_execute_reaches_same_factory_and_cleans_setup_error",
+        "test_effectwitness_pge_r65.R65Tests.test_missing_broker_factory_mutation_is_rejected",
+        "test_effectwitness_pge_r65.R65Tests.test_post_limit_and_nonrefund",
+        "test_effectwitness_pge_r65.R65Tests.test_production_factory_signature_and_identity"
+      ]
+    },
+    {
+      "route": "DEDICATED_RUNNER",
+      "reason": "These RPF-71 cases cover the retired fixed token and price slots and one-session reservation cap. The supported product tests idempotent requests and rejects new requests for a consumed owner.",
+      "ids": [
+        "test_effectwitness_pge_r71.BudgetTests.test_component_rejects_slot_and_price_forgery",
+        "test_effectwitness_pge_r71.BudgetTests.test_resource_limit_session_once"
       ]
     }
   ]
