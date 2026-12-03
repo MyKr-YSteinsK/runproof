@@ -7,6 +7,8 @@ import os
 from pathlib import Path
 from shutil import copytree
 import sqlite3
+import subprocess
+import sys
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -438,6 +440,74 @@ class RequestReplayTests(unittest.TestCase):
                     self.assertEqual(self.read_file_verdict(path, sha256(raw).hexdigest()),
                                      (3, {"status": "REJECTED", "reason": reason}))
                 self.assertEqual(file_facts(self.owner_root), original_files)
+
+    def saved_artifacts(self):
+        record, witness = self.create_completed_session()
+        with AgentProduct(self.owner).open(readonly=True) as reader:
+            report = canonical(reader.investigate(record))
+        return record["session_id"], {"witness": witness, "investigation": report}
+
+    def test_saved_artifacts_verify_offline_with_or_without_digest(self):
+        session_id, artifacts = self.saved_artifacts()
+        folder = self.owner_root / "saved evidence"
+        folder.mkdir()
+        original_owner = file_facts(self.owner)
+        entry_point = """
+import sys
+
+def deny_external_state(event, args):
+    if event == "sqlite3.connect" or event.startswith("socket."):
+        raise AssertionError(event)
+
+sys.addaudithook(deny_external_state)
+from runtime.runproof_runtime.effectwitness.competition_agent_verify_file import main
+raise SystemExit(main())
+"""
+        for kind, raw in artifacts.items():
+            path = folder / f"{kind}.json"
+            path.write_bytes(raw)
+            fingerprint = sha256(raw).hexdigest()
+            for options, status in (([], "CONTENT_CHECKED_LOCAL"),
+                                    (["--expected-sha256", fingerprint], "VERIFIED_ANCHORED")):
+                with self.subTest(kind=kind, status=status):
+                    checked = subprocess.run(
+                        [sys.executable, "-B", "-c", entry_point, str(path), *options],
+                        cwd=Path(__file__).resolve().parents[2], capture_output=True, text=True, timeout=15,
+                    )
+                    self.assertEqual(checked.returncode, 0, checked.stdout + checked.stderr)
+                    result = json.loads(checked.stdout)
+                    self.assertEqual((result["session_id"], result["sha256"], result["status"], result["issuer"]),
+                                     (session_id, fingerprint, status, "NOT_ESTABLISHED"))
+            self.assertEqual(path.read_bytes(), raw)
+        self.assertEqual(file_facts(self.owner), original_owner)
+
+    def test_saved_artifacts_reject_mutation_against_original_digest(self):
+        _, artifacts = self.saved_artifacts()
+        for kind, raw in artifacts.items():
+            with self.subTest(kind=kind):
+                path = self.owner_root / f"changed {kind}.json"
+                path.write_bytes(raw + b"\n")
+                self.assertEqual(self.read_file_verdict(path, sha256(raw).hexdigest()),
+                                 (3, {"status": "REJECTED", "reason": "WITNESS_DIGEST"}))
+
+    def test_saved_artifacts_reject_unproved_claims_after_rehash(self):
+        _, artifacts = self.saved_artifacts()
+        witness = json.loads(artifacts["witness"])
+        witness["issuer"] = "INDEPENDENT_ISSUER"
+        report = json.loads(artifacts["investigation"])
+        del report["content_sha256"]
+        report["summary"]["task_completion"] = "VERIFIED_COMPLETE"
+        report["content_sha256"] = digest(report)
+        for kind, value, reason in (("witness", witness, "WITNESS_CHAIN"),
+                                    ("investigation", report, "INVESTIGATION_SUMMARY")):
+            with self.subTest(kind=kind):
+                raw = canonical(value)
+                path = self.owner_root / f"rehashed {kind}.json"
+                path.write_bytes(raw)
+                self.assertEqual(self.read_file_verdict(path, sha256(artifacts[kind]).hexdigest()),
+                                 (3, {"status": "REJECTED", "reason": "WITNESS_DIGEST"}))
+                self.assertEqual(self.read_file_verdict(path, sha256(raw).hexdigest()),
+                                 (3, {"status": "REJECTED", "reason": reason}))
 
     def test_controller_requires_refund_and_refuses_writes_while_unknown(self):
         record, _ = self.create_completed_session()

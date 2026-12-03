@@ -32,7 +32,7 @@ const eventLabels: Record<string, [string, string]> = {
   AUTHORITY_READBACK: ["Authority 独立读回", "Authority readback"],
   VERIFIED_FEEDBACK: ["核验结果进入反馈", "Verified feedback"],
   AGENT_REPLAN: ["Agent 接收反馈并重新规划", "Agent replans"],
-  OPS_EFFECT: ["配置变更已执行", "Config effect executed"],
+  OPS_EFFECT: ["配置工具已返回", "Configuration tool returned"],
   WITNESS_FROZEN: ["Witness 已冻结", "Witness frozen"],
   EXECUTION_STOPPED: ["执行停止", "Execution stopped"],
 };
@@ -170,6 +170,29 @@ export function InvestigationUnavailable({ reason, label, witnessAvailable = fal
   return <p role="status">{message} <code>{reason}</code></p>;
 }
 
+export function EvidenceVerification({ kind, hash, label }: {
+  kind: "investigation" | "witness"; hash: string; label: (cn: string, en: string) => string;
+}) {
+  return <details>
+    <summary>{kind === "investigation" ? label("独立复核调查报告", "Verify the investigation file")
+      : label("独立复核原 Witness", "Verify the original Witness file")}</summary>
+    <p>{label(
+      "在 RunProof 仓库根目录打开 PowerShell。把 $py 设为已安装的 Python 路径，把 $file 设为这份下载文件的完整路径。设置变量时用引号包住路径，再运行下面的命令。",
+      "Open PowerShell in the RunProof repository root. Set $py to the installed Python path and $file to the full path of this download. Quote the paths when setting the variables, then run this command.",
+    )}</p>
+    <pre>{`& $py -B -m runtime.runproof_runtime.effectwitness.competition_agent_verify_file $file --expected-sha256 ${hash}`}</pre>
+    <dl>
+      <dt><code>VERIFIED_ANCHORED</code></dt>
+      <dd>{label("文件内容通过复核，且字节与命令中的 SHA-256 一致。", "The file passed verification and its bytes match the SHA-256 in the command.")}</dd>
+      <dt><code>WITNESS_DIGEST</code></dt>
+      <dd>{label("文件与此摘要不匹配。确认选对了下载文件，并使用对应的命令。", "The file does not match this digest. Check that you chose the right download and its command.")}</dd>
+      <dt><code>ARTIFACT_UNREADABLE</code></dt>
+      <dd>{label("无法打开文件。检查保存位置和完整文件名。", "The file could not be opened. Check the saved location and full filename.")}</dd>
+    </dl>
+    <p>{label("如果验证器报告源码版本不符，用匹配的源码版本复核。", "If the verifier reports a source mismatch, use the matching source version.")}</p>
+  </details>;
+}
+
 function readbackState(domain: string, snapshot: Snapshot | null | undefined) {
   const state = domain === "ops" ? snapshot?.config : domain === "order" ? snapshot?.order : undefined;
   const versionOrStatus = domain === "ops" ? state?.release : state?.status;
@@ -202,9 +225,11 @@ export function InvestigationEvidence({ report, label }: {
       const reading = matches.length === 1 ? matches[0] : undefined;
       const receiptCount = effect && domain.effect !== "UNCONFIRMED" && reading?.error === null
         && Array.isArray(reading.snapshot?.receipts) ? reading.snapshot.receipts.length : undefined;
-      const current = domain.effect === "STATE_RECEIPT_MISMATCH" && receiptCount !== undefined
+      const mismatch = domain.effect === "STATE_RECEIPT_MISMATCH";
+      const before = readbackState(domain.domain, domain.before);
+      const compareState = mismatch || (domain.effect === "NO_EFFECT_OBSERVED" && before !== undefined);
+      const current = compareState && receiptCount !== undefined
         ? readbackState(domain.domain, reading?.snapshot) : undefined;
-      const before = current ? readbackState(domain.domain, domain.before) : undefined;
       return <div key={domain.domain}>
         <p><strong>{name}</strong> · {effect && <>{label(...effect)}{" "}</>}<code>{domain.effect}</code></p>
         {receiptCount !== undefined && <p>{label("本次查到的收据", "Receipts in this readback")}{" "}
@@ -217,8 +242,8 @@ export function InvestigationEvidence({ report, label }: {
             <div><dt>{label("本次查到的状态", "State in this readback")}</dt>
               <dd><code>{current.versionOrStatus}</code> · {label("修订号", "revision")} {current.revision}</dd></div>
           </dl>
-          <p>{label("保留调查报告，按操作编号核对本次查到的状态和收据。核对完成前暂停再次写入。",
-            "Keep the investigation report and compare the current state and receipts for this operation ID. Pause further writes until the review is complete.")}</p>
+          {mismatch && <p>{label("保留调查报告，按操作编号核对本次查到的状态和收据。核对完成前暂停再次写入。",
+            "Keep the investigation report and compare the current state and receipts for this operation ID. Pause further writes until the review is complete.")}</p>}
         </>}
         {currentSchema && <dl aria-label={label("故障证据", "Fault evidence")}>
           {faultLabels.map(([key, cn, en]) => {
@@ -428,6 +453,8 @@ export function CompetitionAgentPage({ search }: { search: string }) {
           {investigationExportError && <p role="status">{l(
             "调查报告下载失败。可重试下载。", "Could not download the investigation. Try the download again.",
           )} <code>{investigationExportError}</code></p>}
+          {investigationFile?.report.schema === investigationSchema &&
+            <EvidenceVerification kind="investigation" hash={investigationFile.hash} label={l} />}
           {exportAvailability?.witness && <>
             <h3>{l("原 Agent Witness", "Original Agent Witness")}</h3>
             {!investigationFile && <p>{l(
@@ -437,7 +464,10 @@ export function CompetitionAgentPage({ search }: { search: string }) {
             <button type="button" disabled={!cap || witnessExport?.state === "loading"} onClick={downloadWitness}>
               {l("下载 Agent Witness", "Download Agent Witness")}
             </button>
-            {witnessExport?.state === "ready" && <p role="status">Witness SHA-256 <code>{witnessExport.hash}</code></p>}
+            {witnessExport?.state === "ready" && <>
+              <p role="status">Witness SHA-256 <code>{witnessExport.hash}</code></p>
+              <EvidenceVerification kind="witness" hash={witnessExport.hash} label={l} />
+            </>}
             {witnessExport?.state === "unavailable" && <p role="status">{l(
               "Agent Witness 下载失败。可重试下载。", "Could not download the Agent Witness. Try the download again.",
             )} <code>{witnessExport.reason}</code></p>}

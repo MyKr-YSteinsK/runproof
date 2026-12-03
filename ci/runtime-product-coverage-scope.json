@@ -1,5 +1,5 @@
 {
-  "policy": "product-runtime/v13",
+  "policy": "product-runtime/v14",
   "exclusions": [
     {
       "route": "FROZEN_PRIVATE_ARTIFACT",
@@ -351,6 +351,20 @@
         "test_effectwitness_pge_r73.FactoryContractTests.test_duplicate_and_nonfinite_json",
         "test_effectwitness_pge_r73.FactoryContractTests.test_fictitious_returns_never_claim_authority",
         "test_effectwitness_pge_r73.FactoryContractTests.test_unknown_closed_and_error_stop_callbacks"
+      ]
+    },
+    {
+      "route": "DEDICATED_RUNNER",
+      "reason": "These RPF-43 checks cover the retired capture and cleanup protocol or its earlier Witness verifier. Current product checks exercise owner scope and verify saved evidence through the current offline command.",
+      "ids": [
+        "test_effectwitness_witness.WitnessVerifierTests.test_anchored_and_unanchored_verdicts_are_distinct",
+        "test_effectwitness_witness.WitnessVerifierTests.test_claim_overreach_is_rejected_even_with_a_new_anchor",
+        "test_effectwitness_witness.WitnessVerifierTests.test_duplicate_json_keys_are_rejected",
+        "test_effectwitness_witness.WitnessVerifierTests.test_independent_subprocess_verifies_without_sqlite_provider_or_network",
+        "test_effectwitness_witness.WitnessVerifierTests.test_owner_rpf43_trial_captures_verified_state_before_cleanup",
+        "test_effectwitness_witness.WitnessVerifierTests.test_raw_mutation_and_self_consistent_rehash_do_not_pass_old_anchor",
+        "test_effectwitness_witness.WitnessVerifierTests.test_rpf43_storage_owner_is_exactly_scoped",
+        "test_effectwitness_witness.WitnessVerifierTests.test_witness_issue_builder_freezes_precleanup_observations"
       ]
     }
   ]

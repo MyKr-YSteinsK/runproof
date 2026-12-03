@@ -3811,7 +3811,7 @@
     },
     {
       "path": "runtime/tests/test_effectwitness_request_replay.py",
-      "source_sha256": "9c22ec20d902a768f65fe0624d85c454de06278974183dc601f0cfc9398ff868",
+      "source_sha256": "2f2381afed4141ba60a7cc2efd5f8f386172dc61d0af12d7311384576de63104",
       "default": "PORTABLE",
       "rules": [],
       "required_ids": [
@@ -3834,6 +3834,9 @@
         "test_effectwitness_request_replay.RequestReplayTests.test_reopen_missing_owner_creates_nothing",
         "test_effectwitness_request_replay.RequestReplayTests.test_request_for_other_owner_stops_before_reservation",
         "test_effectwitness_request_replay.RequestReplayTests.test_returned_config_write_requires_authoritative_effect",
+        "test_effectwitness_request_replay.RequestReplayTests.test_saved_artifacts_reject_mutation_against_original_digest",
+        "test_effectwitness_request_replay.RequestReplayTests.test_saved_artifacts_reject_unproved_claims_after_rehash",
+        "test_effectwitness_request_replay.RequestReplayTests.test_saved_artifacts_verify_offline_with_or_without_digest",
         "test_effectwitness_request_replay.RequestReplayTests.test_sqlite_commit_rejected_after_refund_preserves_single_receipt",
         "test_effectwitness_request_replay.RequestReplayTests.test_sqlite_commit_rejected_when_freezing_witness_keeps_session_in_review",
         "test_effectwitness_request_replay.RequestReplayTests.test_sqlite_full_when_freezing_witness_keeps_the_committed_effects",

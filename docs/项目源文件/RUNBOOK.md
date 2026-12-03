@@ -51,9 +51,13 @@
 
 状态与收据不一致时，按网页给出的操作编号对照当次状态、修订号和收据，并参考已记录的写入前状态。保留调查报告，证据核对完成前暂停再次写入。复核原会话是否完成时单独使用原 Witness。
 
+时间线的「配置工具已返回」记录工具返回这一事件。业务效果看独立读回。工具返回后若数据库仍为写入前版本且没有收据，调查可能显示 `NO_EFFECT_OBSERVED`。当报告给出 `MANUAL_REVIEW_NO_REPLAY` 时，保存报告，按操作编号转人工核对，暂停重试。
+
 网页的「下载调查报告」保存当前展示报告的原始字节，文件名为 `<session>-investigation.json`。用页面的「调查 SHA-256」核对该文件。要读取业务库的最新状态，点「刷新只读结果」，等新报告和摘要出现后再下载。加载中或刷新失败时调查按钮禁用。 [RPF-155 实测](../project/CURRENT_STATE.md#2026-12-02--rpf-155-下载当前展示的调查报告)
 
 完成会话还提供「下载 Agent Witness」，保存原 `<session>-witness.json`。该下载有自己的状态和 Witness SHA-256。调查加载或未通过核验时，已绑定的完成会话仍可下载原 Witness。分别保存两份材料，可同时保留当前业务读回与原执行记录。 [RPF-156 实测](../project/CURRENT_STATE.md#2026-12-02--rpf-156-完成会话分别导出调查与原-witness)
+
+展开对应文件下的「独立复核调查报告」或「独立复核原 Witness」。在仓库根用 PowerShell 执行页面的命令。先把 `$py` 和 `$file` 分别设为已安装的 Python 和实际下载文件的完整路径，例如 `$file = 'D:\saved evidence\investigation.json'`。在变量赋值时用引号包住带空格的路径。命令已包含对应文件的摘要。退出 0 / `VERIFIED_ANCHORED` 表示摘要匹配且内容通过复核。退出 3 / `WITNESS_DIGEST` 时核对文件和命令是否对应。退出 3 / `ARTIFACT_UNREADABLE` 时核对文件路径。源码不匹配时使用生成该文件的匹配版本。 [RPF-176](https://github.com/MyKr-YSteinsK/runproof/issues/65)
 
 报告 `runproof-agent-investigation/v2` 保留原执行读回及新连接读取的当前事实。故障的 `planned` 和 `agent_exposed` 是布尔值。已记录 `UNKNOWN_OBSERVED` 时，`triggered` 与 `observed` 为 `true`。订单写入意图已落盘但该事件缺失时，两项为 JSON `null`，页面显示未知，报告标明 `FAULT_EVENT_NOT_PERSISTED`。订单在写入意图前停止或场景未计划故障时，两项为 `false`。收据用于单独核对业务效果。
 

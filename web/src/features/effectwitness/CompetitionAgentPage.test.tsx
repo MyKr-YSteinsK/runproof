@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { InvestigationEvidence, InvestigationUnavailable, publishInvestigation } from "./CompetitionAgentPage";
+import { EvidenceVerification, InvestigationEvidence, InvestigationUnavailable, publishInvestigation } from "./CompetitionAgentPage";
 import {
   agentApi, agentExportAvailability, agentMode, investigationSchema, mayStart, readAgentInvestigation, readAgentSession,
   readAgentWitness, type AgentCapability, type AgentInvestigation, type AgentSession,
@@ -99,10 +99,13 @@ it("explains current business effects and directs review without changing the re
 it("shows the next step and counts only receipts from the corresponding current readback", () => {
   const report = structuredClone(pendingInvestigation);
   const order = { ...report.summary.domains[0], operation: "refund" };
-  const config = { ...order, domain: "ops", operation: "config", effect: "NO_EFFECT_OBSERVED", gaps: [] };
+  const before = { config: { release: "release-v1", revision: 0 }, receipts: [] };
+  const config: AgentInvestigation["summary"]["domains"][number] = {
+    ...order, domain: "ops", operation: "config", before, effect: "NO_EFFECT_OBSERVED", gaps: [],
+  };
   report.summary.domains = [config, order];
   const refund = { operation: "refund", error: null, snapshot: { receipts: [{}] } };
-  const configuration = { operation: "config", error: null, snapshot: { receipts: [] } };
+  const configuration = { operation: "config", error: null, snapshot: before };
   report.readings = [refund, configuration];
   const render = (label: (zh: string, en: string) => string) =>
     renderToStaticMarkup(<InvestigationEvidence report={report} label={label} />);
@@ -112,10 +115,19 @@ it("shows the next step and counts only receipts from the corresponding current 
   const zero = "本次查到的收据 <strong>0</strong> 条";
   expect(cn).toContain(zero);
   expect(cn.indexOf(zero)).toBeLessThan(cn.indexOf("订单退款"));
-  expect(render((_, en) => en)).toContain("Receipts in this readback <strong>1</strong>");
+  expect(cn).toContain("<dt>操作编号</dt><dd><code>config</code>");
+  expect(cn).toContain("<dt>写入前记录</dt><dd><code>release-v1</code> · 修订号 0");
+  const english = render((_, en) => en);
+  expect(english).toContain("<dt>State in this readback</dt><dd><code>release-v1</code> · revision 0");
+  expect(english).toContain("Receipts in this readback <strong>1</strong>");
+  config.before = null;
+  expect(render(zh)).toContain(zero);
+  expect(render(zh)).not.toContain("状态和收据核对");
+  config.before = before;
 
   report.readings = [refund, configuration, configuration];
   expect(render(zh)).not.toContain("本次查到的收据 <strong>0</strong>");
+  expect(render(zh)).not.toContain("状态和收据核对");
   config.effect = "UNCONFIRMED";
   report.readings = [refund, { operation: "config", error: "TARGET_ABSENT", snapshot: null }];
   const unavailable = render(zh);
@@ -183,6 +195,26 @@ it("names the evidence gaps while keeping the original codes and recorded comple
   const old = renderToStaticMarkup(<InvestigationEvidence report={legacy} label={(_, value) => value} />);
   expect(old).toContain("<code>COMMITTED_WITHOUT_RECORDED_WRITE_INTENT</code>");
   expect(old).not.toContain("Check who initiated the operation.");
+});
+
+it("gives each export its own file verifier command and outcome guidance", () => {
+  const reportDigest = "a".repeat(64);
+  const witnessDigest = "b".repeat(64);
+  const investigation = renderToStaticMarkup(
+    <EvidenceVerification kind="investigation" hash={reportDigest} label={cn => cn} />);
+  const witness = renderToStaticMarkup(
+    <EvidenceVerification kind="witness" hash={witnessDigest} label={(_, en) => en} />);
+  const command = "competition_agent_verify_file $file --expected-sha256 ";
+  expect(investigation).toContain("独立复核调查报告");
+  expect(investigation).toContain(command + reportDigest);
+  expect(investigation).not.toContain(witnessDigest);
+  expect(witness).toContain("Verify the original Witness file");
+  expect(witness).toContain(command + witnessDigest);
+  expect(witness).not.toContain(reportDigest);
+  for (const result of ["VERIFIED_ANCHORED", "WITNESS_DIGEST", "ARTIFACT_UNREADABLE"]) {
+    expect(investigation).toContain(`<code>${result}</code>`);
+    expect(witness).toContain(`<code>${result}</code>`);
+  }
 });
 
 it("sends one request per session start and preserves each local profile's mode", async () => {
