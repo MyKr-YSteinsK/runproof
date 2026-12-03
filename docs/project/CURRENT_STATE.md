@@ -8,6 +8,16 @@ RunProof 从 `33cf231` 快进接回 RPF-148 的 `f713725`。94 个本地历史�
 
 38 份独立工作树已取消登记，原目录及实验文件保留，原登记和分支名与提交的映射存于本机 Git 忽略目录 `.local/one-main-2026-12-01/`。已有的未跟踪研究文件保留原位。唯一开发及交付目录为 `D:/CS/runproof` 的 `main`。 [D-028 补充](DECISIONS.md#2026-12-01-补充唯一工作区与同步验收) · [GPT Project 同步](../项目源文件/00-START_HERE.md#同步-gpt-project)
 
+## 2026-12-03 · RPF-179 核对交接目录和报告指纹
+
+人工交接摘要附有包含会话、目录标识和已核验报告 SHA-256 的链接。目录身份不符时在请求会话前提示切回原目录，普通编号 404 时也显示当前目录。原目录打开后通过同一链接刷新。页面分别展示交接指纹和当前指纹，对照结果随现行报告更新，点击时间线事件保留交接信息。 [Issue #68](https://github.com/MyKr-YSteinsK/runproof/issues/68) · [运行手册](../项目源文件/RUNBOOK.md#调查报告-v2)
+
+Windows Edge 158.0.4370.45 在 390 和 1280 像素用两个独占合成 owner 完成验证。错误目录只读 capability，未请求会话和调查。切回原目录后报告逐字节相同；恢复原业务库后，同一会话的新报告确认配置收据 1，与交接报告摘要不同。两份报告分别带各自的摘要独立复核通过，混用摘要退出 3。含无效指纹的链接发出 0 次产品请求；候选 19 次产品 API 全为 GET，两个合成 owner 的原件字节和修改时间一致。
+
+新增三条回归覆盖不同 owner 中同一 request ID 的独立性、待人工会话的跨进程写锁及只读访问、刷新前后各自的原件核对。Windows 和隔离 Linux 各通过 38 项请求测试，聚焦 Web 33 项，覆盖与对账 20 项。Provider 0，本机记录见 `.local/rpf-179/`。按 `product-runtime/v17` 核对 31 项旧检查，退出 10 项 RPF-58／59 冷启动 SDK 机制及 1 项已有当前 SQLite 跨进程写锁验证的旧检查。其余 20 项继续要求结果。 [范围清单](../../ci/runtime-product-coverage-scope.json)
+
+实现提交 `1b0149ed38389af87b6f9bf4da6d0b90c93ea0a2` 的产品 CI 通过 215 项 Python、108 项 Web 和 1 项 Node。发布检查首轮受 Maven Central HTTP 429 限流，日志及两个制品保存在本轮目录。重跑同一 checkout 的第 2 次运行通过上游步骤，三条新增回归来自本次原始运行。核对同次三个制品及逐项日志，1,296 项登记、1,043 项适用、775 项通过、5 项允许跳过，263 项缺少结果且均需专用环境，发行仍阻断。 [产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/47049268575/job/144056755788) · [首轮发布检查](https://github.com/MyKr-YSteinsK/runproof/actions/runs/47049268504/job/144056755846) · [重跑结果](https://github.com/MyKr-YSteinsK/runproof/actions/runs/47049268504/job/144058958817)
+
 ## 2026-12-03 · RPF-178 按编号找回原会话
 
 Reference Agent 页面可粘贴交接摘要里的完整会话编号，支持首尾空格和十六进制大写。空白或非法编号在查库前提示格式错误；格式正确但查无记录时提示核对编号和数据目录。查找可用浏览器前进和后退，选择显式编号时沿用 owner 和会话绑定。 [Issue #67](https://github.com/MyKr-YSteinsK/runproof/issues/67) · [运行手册](../项目源文件/RUNBOOK.md#调查报告-v2)
