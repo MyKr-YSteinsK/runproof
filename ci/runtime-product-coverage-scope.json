@@ -1,5 +1,5 @@
 {
-  "policy": "product-runtime/v21",
+  "policy": "product-runtime/v22",
   "exclusions": [
     {
       "route": "FROZEN_PRIVATE_ARTIFACT",
@@ -477,10 +477,14 @@
     },
     {
       "route": "DEDICATED_RUNNER",
-      "reason": "These RPF-71 cases cover the retired fixed token and price slots and one-session reservation cap. The supported product tests idempotent requests and rejects new requests for a consumed owner.",
+      "reason": "These RPF-71 and RPF-72 cases cover retired fixed token and price slots and one-session reservation caps. The supported product tests idempotent requests and rejects new requests for a consumed owner.",
       "ids": [
         "test_effectwitness_pge_r71.BudgetTests.test_component_rejects_slot_and_price_forgery",
-        "test_effectwitness_pge_r71.BudgetTests.test_resource_limit_session_once"
+        "test_effectwitness_pge_r71.BudgetTests.test_resource_limit_session_once",
+        "test_effectwitness_pge_r72r2.BudgetTests.test_component_rejects_slot_and_price_forgery",
+        "test_effectwitness_pge_r72r2.BudgetTests.test_resource_limit_session_once",
+        "test_effectwitness_pge_r72r3.BudgetTests.test_component_rejects_slot_and_price_forgery",
+        "test_effectwitness_pge_r72r3.BudgetTests.test_resource_limit_session_once"
       ]
     }
   ]

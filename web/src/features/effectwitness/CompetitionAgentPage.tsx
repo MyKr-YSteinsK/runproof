@@ -130,6 +130,10 @@ function reasonCode(error: unknown, fallback: string) {
   return error instanceof Error && /^[A-Z][A-Z_0-9]{2,63}$/.test(error.message) ? error.message : fallback;
 }
 
+export function investigationFilename(sessionId: string, sha256: string) {
+  return `investigation-${sha256.slice(0, 16)}-${sessionId}.json`;
+}
+
 function saveEvidence(bytes: ArrayBuffer, filename: string) {
   const url = URL.createObjectURL(new Blob([bytes], { type: "application/json" }));
   try {
@@ -250,8 +254,8 @@ export function EvidenceVerification({ kind, hash, label }: {
   </details>;
 }
 
-function CopyVerificationCommand({ heading, copyLabel, command, label }: {
-  heading: string; copyLabel: string; command: string; label: Label;
+function CopyVerificationCommand({ heading, copyLabel, command, label, suggestedFilename }: {
+  heading: string; copyLabel: string; command: string; label: Label; suggestedFilename?: string;
 }) {
   const [copied, setCopied] = useState<"yes" | "unavailable">();
   async function copy() {
@@ -264,6 +268,7 @@ function CopyVerificationCommand({ heading, copyLabel, command, label }: {
   }
   return <div>
     <h4>{heading}</h4>
+    {suggestedFilename && <p>{label("建议文件名", "Suggested filename")} <code>{suggestedFilename}</code></p>}
     <pre>{command}</pre>
     <button type="button" onClick={() => void copy()}>{copyLabel}</button>
     {copied && <p role="status">{copied === "yes" ? label("已复制核验命令。", "Verification command copied.")
@@ -271,11 +276,12 @@ function CopyVerificationCommand({ heading, copyLabel, command, label }: {
   </div>;
 }
 
-export function HandoffEvidenceVerification({ original, current, label }: {
-  original: string; current?: string; label: Label;
+export function HandoffEvidenceVerification({ sessionId, original, current, label }: {
+  sessionId: string; original: string; current?: string; label: Label;
 }) {
+  const id = normalizeAgentSessionId(sessionId);
   const fingerprint = /^[a-f0-9]{64}$/;
-  if (!fingerprint.test(original) || (current !== undefined && (!fingerprint.test(current) || original === current))) return null;
+  if (!id || !fingerprint.test(original) || (current !== undefined && (!fingerprint.test(current) || original === current))) return null;
   const handoffCommand = fileVerificationCommand("$handoffFile", original);
   const currentCommand = fileVerificationCommand("$currentFile", current);
   return <details id="ca-handoff-verification">
@@ -286,12 +292,16 @@ export function HandoffEvidenceVerification({ original, current, label }: {
     )}</p>
     <p>{label("交接报告的 SHA-256 来自交接链接。请确认链接来自可信的交接记录。",
       "The handoff report digest comes from the link. Confirm the link against a trusted handoff record.")}</p>
+    <p>{label("文件名里的短指纹方便挑选。给变量赋值时，请使用手头文件的实际名称和路径。",
+      "Use the short fingerprint to locate each file. Set the variables to the actual file paths, with their current names.")}</p>
     <CopyVerificationCommand key={handoffCommand} heading={label("交接报告", "Handoff report")}
-      copyLabel={label("复制交接报告命令", "Copy the handoff report command")} command={handoffCommand} label={label} />
+      copyLabel={label("复制交接报告命令", "Copy the handoff report command")} command={handoffCommand} label={label}
+      suggestedFilename={investigationFilename(id, original)} />
     <CopyVerificationCommand key={currentCommand} heading={current ? label("当前报告", "Current report")
       : label("另一份已保存的报告", "Other saved report")}
       copyLabel={current ? label("复制当前报告命令", "Copy the current report command")
-        : label("复制另一份报告命令", "Copy the other report command")} command={currentCommand} label={label} />
+        : label("复制另一份报告命令", "Copy the other report command")} command={currentCommand} label={label}
+      suggestedFilename={current === undefined ? undefined : investigationFilename(id, current)} />
     {current === undefined && <p>{label(
       "若已保存另一份报告的可信 SHA-256，把 $currentDigest 设为该摘要，再在第二条命令末尾添加",
       "If you saved a trusted digest for the other report, set $currentDigest to that digest and append",
@@ -373,8 +383,10 @@ function handoffText(report: AgentInvestigation, hash: string, label: Label, ori
   const fingerprint = /^[a-f0-9]{64}$/;
   if (!owner || !id || !fingerprint.test(hash)) return [...lines, currentDigest, "", ...domains].join("\n");
   const link = (digest: string) => `${origin}${route}?${new URLSearchParams({ session: id, owner, report_sha256: digest })}`;
+  const currentName = investigationFilename(id, hash);
   if (!previous || previous.hash === hash || !fingerprint.test(previous.hash)) {
-    return [...lines, currentDigest, `${label("交接链接", "Handoff link")} ${link(hash)}`, "", ...domains].join("\n");
+    return [...lines, currentDigest, `${label("调查文件名", "Investigation filename")} ${currentName}`,
+      `${label("交接链接", "Handoff link")} ${link(hash)}`, "", ...domains].join("\n");
   }
   const originalReadback = previous.report ? [
     label("原交接报告的读回", "Readback in the saved handoff report"),
@@ -385,9 +397,13 @@ function handoffText(report: AgentInvestigation, hash: string, label: Label, ori
     ...lines,
     label("再次转交时，请附上两份保存的调查 JSON。下一位接手人先打开原交接链接。",
       "Attach both saved investigation JSON files when passing this on. Open the original handoff link first."),
+    label("文件名中的短指纹便于挑选，核对时使用完整的 SHA-256。",
+      "Use the short fingerprints to find the files and the full SHA-256 digests to verify them."),
     `${label("原交接报告 SHA-256", "Original handoff report SHA-256")} ${previous.hash}`,
+    `${label("原报告建议文件名", "Suggested filename for the original report")} ${investigationFilename(id, previous.hash)}`,
     `${label("原交接链接", "Original handoff link")} ${link(previous.hash)}`,
     `${label("本次调查 SHA-256", "Current investigation SHA-256")} ${hash}`,
+    `${label("本次调查文件名", "Current investigation filename")} ${currentName}`,
     `${label("本次调查链接", "Current investigation link")} ${link(hash)}`,
     "",
     ...originalReadback,
@@ -563,7 +579,7 @@ function InvestigationHandoff({ expected, current, hash, label, origin }: {
         </div>
         {original && <HandoffBusinessDifferences original={original} current={current} label={label} />}
       </div>
-      <HandoffEvidenceVerification original={expected} current={hash} label={label} />
+      <HandoffEvidenceVerification sessionId={current.session.session_id} original={expected} current={hash} label={label} />
     </>}
     <ManualHandoff report={current} hash={hash} label={label} origin={origin}
       previous={expected ? { hash: expected, report: original } : undefined} />
@@ -692,6 +708,8 @@ export function CompetitionAgentPage({ search }: { search: string }) {
   }, [session?.session_id, selected]);
   const startAllowed = mayStart(cap, pending) && !busy && !notice && !session && requested === null;
   const investigationFile = investigation?.state === "ready" ? investigation : null;
+  const investigationName = session && investigationFile
+    ? investigationFilename(session.session_id, investigationFile.hash) : null;
   const exportAvailability = session && agentExportAvailability(session, investigationFile !== null);
   const sessionMessages: Record<string, [string, string]> = {
     IDENTITY_NOT_FOUND: ["找不到所选会话。请核对编号和当前打开的数据目录。",
@@ -761,9 +779,9 @@ export function CompetitionAgentPage({ search }: { search: string }) {
     } finally { submitting.current = false; setBusy(false); setConfirmation(false); }
   }
   function downloadInvestigation() {
-    if (!session || !cap || !investigationFile) return;
+    if (!cap || !investigationFile || !investigationName) return;
     try {
-      saveEvidence(investigationFile.bytes, session.session_id + "-investigation.json");
+      saveEvidence(investigationFile.bytes, investigationName);
       setInvestigationExportError(null);
     } catch (error) {
       setInvestigationExportError(reasonCode(error, "EXPORT_UNAVAILABLE"));
@@ -814,8 +832,8 @@ export function CompetitionAgentPage({ search }: { search: string }) {
         {lookupNotice === "HANDOFF_OWNER_MISMATCH" &&
           <p>{l("交接目录标识", "Handoff directory ID")} <code>{handoffOwner}</code></p>}
       </form>
-      {handoffDigest && lookupNotice && lookupNotice !== "INVALID_HANDOFF" &&
-        <HandoffEvidenceVerification original={handoffDigest} label={l} />}
+      {requested && handoffDigest && lookupNotice && lookupNotice !== "INVALID_HANDOFF" &&
+        <HandoffEvidenceVerification sessionId={requested} original={handoffDigest} label={l} />}
     </section>
     <section className="ca-panel" aria-labelledby="ca-start">
       <h2 id="ca-start">{l("受控双域实验", "Controlled dual-domain experiment")}</h2>
@@ -869,7 +887,8 @@ export function CompetitionAgentPage({ search }: { search: string }) {
           {investigation?.state === "loading" && <p role="status">{l("正在读取本次调查证据。", "Loading investigation evidence.")}</p>}
           {investigation?.state === "unavailable" && <>
             <InvestigationUnavailable reason={investigation.reason} witnessAvailable={exportAvailability?.witness} label={l} />
-            {handoffDigest && !lookupNotice && <HandoffEvidenceVerification original={handoffDigest} label={l} />}
+            {handoffDigest && !lookupNotice &&
+              <HandoffEvidenceVerification sessionId={session.session_id} original={handoffDigest} label={l} />}
           </>}
           {investigationFile && <>
             <InvestigationEvidence report={investigationFile.report} label={l} />
@@ -880,7 +899,9 @@ export function CompetitionAgentPage({ search }: { search: string }) {
               expected={pairedVerification ? handoffDigest : null} current={investigationFile.report}
               hash={investigationFile.hash} label={l} origin={window.location.origin} />
           </>}
-          <button type="button" disabled={!cap || !exportAvailability?.investigation} onClick={downloadInvestigation}>
+          {investigationName && <p id="ca-investigation-filename">{l("下载文件名", "Download filename")} <code>{investigationName}</code></p>}
+          <button type="button" disabled={!cap || !exportAvailability?.investigation} onClick={downloadInvestigation}
+            aria-describedby={investigationName ? "ca-investigation-filename" : undefined}>
             {l("下载调查报告", "Download investigation")}
           </button>
           {investigationExportError && <p role="status">{l(

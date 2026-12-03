@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
   EvidenceVerification, HandoffBusinessDifferences, HandoffEvidenceVerification, HandoffReportComparison, InvestigationEvidence,
-  InvestigationUnavailable, ManualHandoff, publishInvestigation,
+  investigationFilename, InvestigationUnavailable, ManualHandoff, publishInvestigation,
 } from "./CompetitionAgentPage";
 import {
   agentApi, agentExportAvailability, agentMode, investigationSchema, mayStart, normalizeAgentSessionId,
@@ -201,6 +201,14 @@ it("names the evidence gaps while keeping the original codes and recorded comple
   expect(old).not.toContain("Check who initiated the operation.");
 });
 
+it("names downloads with the session and the leading characters of the report fingerprint", () => {
+  const id = pendingInvestigation.session.session_id;
+  const first = "123456789abcdef0" + "a".repeat(48);
+  const second = "0123456789abcdef" + "a".repeat(48);
+  expect(investigationFilename(id, first)).toBe(`investigation-123456789abcdef0-${id}.json`);
+  expect(investigationFilename(id, second)).toBe(`investigation-0123456789abcdef-${id}.json`);
+});
+
 it("gives each export its own file verifier command and outcome guidance", () => {
   const reportDigest = "a".repeat(64);
   const witnessDigest = "b".repeat(64);
@@ -286,6 +294,17 @@ it("forwards both file identities before the original file is available", () => 
   expect(text).not.toContain("原交接报告的读回");
 });
 
+it("pairs the two names in a forwarded summary with the full fingerprints", () => {
+  const { current } = handoffReports();
+  const id = current.session.session_id;
+  const original = "d".repeat(64);
+  const hash = "e".repeat(64);
+  const text = renderToStaticMarkup(<ManualHandoff report={current} hash={hash} previous={{ hash: original }}
+    label={(_, en) => en} />);
+  expect(text).toContain(`Original handoff report SHA-256 ${original}\nSuggested filename for the original report ${investigationFilename(id, original)}`);
+  expect(text).toContain(`Current investigation SHA-256 ${hash}\nCurrent investigation filename ${investigationFilename(id, hash)}`);
+});
+
 it("keeps gaps in the checked original separate from those in the current investigation", () => {
   const { original, current } = handoffReports();
   original.summary.domains[1].effect = "UNCONFIRMED";
@@ -328,7 +347,8 @@ it("reports a fingerprint match or a separate refreshed report while keeping the
 it("pairs each report with its own path variable and the corresponding digest", () => {
   const original = "a".repeat(64);
   const current = "b".repeat(64);
-  const markup = renderToStaticMarkup(<HandoffEvidenceVerification original={original} current={current} label={(_, en) => en} />);
+  const markup = renderToStaticMarkup(<HandoffEvidenceVerification sessionId={pendingInvestigation.session.session_id}
+    original={original} current={current} label={(_, en) => en} />);
   expect(markup).toContain(`$handoffFile --expected-sha256 ${original}</pre>`);
   expect(markup).toContain(`$currentFile --expected-sha256 ${current}</pre>`);
   expect(markup).toContain("Copy the handoff report command");
@@ -338,7 +358,8 @@ it("pairs each report with its own path variable and the corresponding digest", 
 
 it("only anchors the original when the gateway did not supply a current report digest", () => {
   const original = "a".repeat(64);
-  const markup = renderToStaticMarkup(<HandoffEvidenceVerification original={original} label={cn => cn} />);
+  const markup = renderToStaticMarkup(<HandoffEvidenceVerification sessionId={pendingInvestigation.session.session_id}
+    original={original} label={cn => cn} />);
   expect(markup).toContain(`$handoffFile --expected-sha256 ${original}</pre>`);
   expect(markup).toContain("$currentFile</pre>");
   expect(markup).toContain("另一份已保存的报告");
@@ -346,8 +367,21 @@ it("only anchors the original when the gateway did not supply a current report d
   expect(markup).toContain("<code>--expected-sha256 $currentDigest</code>");
 });
 
+it("suggests a filename for the anchored report only when offline", () => {
+  const id = pendingInvestigation.session.session_id;
+  const hash = "f".repeat(64);
+  const markup = renderToStaticMarkup(<HandoffEvidenceVerification sessionId={id.toUpperCase()}
+    original={hash} label={(_, en) => en} />);
+  expect(markup).toContain(`Suggested filename <code>${investigationFilename(id, hash)}</code>`);
+  expect(markup.match(/Suggested filename/g)).toHaveLength(1);
+  expect(markup).toContain(`$handoffFile --expected-sha256 ${hash}</pre>`);
+  expect(markup).toContain("$currentFile</pre>");
+  expect(markup).toContain("actual file paths, with their current names");
+});
+
 it("places a source recovery guide by the offline handoff commands with user-selected input", () => {
-  const markup = renderToStaticMarkup(<HandoffEvidenceVerification original={"a".repeat(64)} label={cn => cn} />);
+  const markup = renderToStaticMarkup(<HandoffEvidenceVerification sessionId={pendingInvestigation.session.session_id}
+    original={"a".repeat(64)} label={cn => cn} />);
   expect(markup).toContain("查找匹配的源码并继续复核");
   expect(markup).toContain("这次要复核的原文件路径");
   expect(markup).toContain("可信记录中选定的完整提交 SHA");
@@ -361,7 +395,8 @@ it("does not render runnable commands for invalid digests or duplicate files", (
   const original = "a".repeat(64);
   const unsafe = original + "&synthetic";
   const render = (first: string, second?: string) => renderToStaticMarkup(
-    <HandoffEvidenceVerification original={first} current={second} label={cn => cn} />,
+    <HandoffEvidenceVerification sessionId={pendingInvestigation.session.session_id}
+      original={first} current={second} label={cn => cn} />,
   );
   expect(render(unsafe)).toBe("");
   expect(render(original, unsafe)).toBe("");

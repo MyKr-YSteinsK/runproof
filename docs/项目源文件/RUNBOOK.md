@@ -63,13 +63,20 @@
 
 时间线的「配置工具已返回」记录工具返回这一事件。业务效果看独立读回。工具返回后若数据库仍为写入前版本且没有收据，调查可能显示 `NO_EFFECT_OBSERVED`。当报告给出 `MANUAL_REVIEW_NO_REPLAY` 时，保存报告，按操作编号转人工核对，暂停重试。
 
-网页的「下载调查报告」保存当前展示报告的原始字节，文件名为 `<session>-investigation.json`。用页面的「调查 SHA-256」核对该文件。要读取业务库的最新状态，点「刷新只读结果」，等新报告和摘要出现后再下载。加载中或刷新失败时调查按钮禁用。 [RPF-155 实测](../project/CURRENT_STATE.md#2026-12-02--rpf-155-下载当前展示的调查报告)
+网页的「下载调查报告」保存当前展示报告的原始字节。默认名称为 `investigation-<指纹前16位>-<会话编号>.json`，同一会话的几份调查可以按短指纹区分。下载区显示本次名称，交接摘要和离线命令旁给出对应文件名。核对文件时使用完整的「调查 SHA-256」。已有的旧文件或改过名的文件可用实际路径复核。要取得最新报告，点「刷新只读结果」，等报告出现后再下载。加载中或刷新失败时调查按钮禁用。 [RPF-155 实测](../project/CURRENT_STATE.md#2026-12-02--rpf-155-下载当前展示的调查报告) · [RPF-184](https://github.com/MyKr-YSteinsK/runproof/issues/73)
 
 完成会话还提供「下载 Agent Witness」，保存原 `<session>-witness.json`。该下载有自己的状态和 Witness SHA-256。调查加载或未通过核验时，已绑定的完成会话仍可下载原 Witness。分别保存两份材料，可同时保留当前业务读回与原执行记录。 [RPF-156 实测](../project/CURRENT_STATE.md#2026-12-02--rpf-156-完成会话分别导出调查与原-witness)
 
 展开对应文件下的「独立复核调查报告」或「独立复核原 Witness」。在仓库根用 PowerShell 执行页面的命令。先把 `$py` 和 `$file` 分别设为已安装的 Python 和实际下载文件的完整路径，例如 `$file = 'D:\saved evidence\investigation.json'`。在变量赋值时用引号包住带空格的路径。命令已包含对应文件的摘要。退出 0 / `VERIFIED_ANCHORED` 表示摘要匹配且内容通过复核。退出 3 / `WITNESS_DIGEST` 时核对文件和命令是否对应。退出 3 / `ARTIFACT_UNREADABLE` 时核对文件路径。源码不匹配时使用生成该文件的匹配版本。 [RPF-176](https://github.com/MyKr-YSteinsK/runproof/issues/65)
 
 交接页显示两份调查时，展开「独立复核两份报告」，分别给 `$handoffFile` 和 `$currentFile` 设置原报告和另一份报告的完整路径。网页会给两份文件各自的核验命令，复制后可在停掉 Gateway 的情况下运行。原数据目录暂不可用时，可信交接链接仍可提供原报告的 SHA-256。另一份报告用页面给出的无摘要命令复核内容，成功时显示 `CONTENT_CHECKED_LOCAL`。如果之前已从可信渠道保存另一份报告的摘要，设置 `$currentDigest` 并在第二条命令末尾添加 `--expected-sha256 $currentDigest`。 [RPF-181](https://github.com/MyKr-YSteinsK/runproof/issues/70)
+
+手上只有两份 JSON 时，在匹配源码的仓库根设置 `$py` 和两份文件的实际路径，直接运行以下命令。成功显示 `CONTENT_CHECKED_LOCAL`，表示该文件的内容通过检查。取得可信交接记录中的两个完整指纹后，分别为对应命令添加 `--expected-sha256` 和该份文件的完整指纹，就能核对是否收到了指定文件。
+
+```powershell
+& $py -B -m runtime.runproof_runtime.effectwitness.competition_agent_verify_file $handoffFile
+& $py -B -m runtime.runproof_runtime.effectwitness.competition_agent_verify_file $currentFile
+```
 
 报告 `runproof-agent-investigation/v2` 保留原执行读回及新连接读取的当前事实。故障的 `planned` 和 `agent_exposed` 是布尔值。已记录 `UNKNOWN_OBSERVED` 时，`triggered` 与 `observed` 为 `true`。订单写入意图已落盘但该事件缺失时，两项为 JSON `null`，页面显示未知，报告标明 `FAULT_EVENT_NOT_PERSISTED`。订单在写入意图前停止或场景未计划故障时，两项为 `false`。收据用于单独核对业务效果。
 
