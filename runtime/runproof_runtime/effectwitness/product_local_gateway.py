@@ -35,8 +35,11 @@ def server_for(product, token, port=8780):
             if witness:
                 self.send_header("Content-Disposition", 'attachment; filename="rpf100-witness.json"')
                 self.send_header("X-Witness-SHA256", file_sha(data))
-            self.end_headers()
-            self.wfile.write(data)
+            try:
+                self.end_headers()
+                self.wfile.write(data)
+            except ConnectionError:
+                self.close_connection = True
 
         def admitted(self, post=False):
             origin = self.headers.get_all("Origin", [])
@@ -105,7 +108,11 @@ def server_for(product, token, port=8780):
                 self.reply(413, {"error": "BODY_LIMIT"})
                 return
             try:
-                data = self.rfile.read(length)
+                try:
+                    data = self.rfile.read(length)
+                except ConnectionError:
+                    self.close_connection = True
+                    return
                 if len(data) != length:
                     raise ValueError("BODY_TRUNCATED")
                 self.reply(200, product.create(strict(data)))

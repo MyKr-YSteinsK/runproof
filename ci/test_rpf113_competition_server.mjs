@@ -4,6 +4,25 @@ import { once } from "node:events";
 import { test } from "node:test";
 import serverModule from "../demo/competition-bundle/competition-server.cjs";
 
+function send(server, path, { method = "GET", headers = {}, body } = {}) {
+  return new Promise((resolve, reject) => {
+    const req = http.request({
+      hostname: "127.0.0.1", port: server.address().port, path, method, agent: false,
+      headers: { Host: "127.0.0.1:4187", ...headers }, signal: AbortSignal.timeout(3000),
+    }, async res => {
+      try {
+        const chunks = [];
+        for await (const chunk of res) chunks.push(chunk);
+        resolve({ status: res.statusCode, text: Buffer.concat(chunks).toString(), headers: res.headers });
+      } catch (error) {
+        reject(error);
+      }
+    });
+    req.on("error", reject);
+    req.end(body);
+  });
+}
+
 test("static routing and API admission reject unexpected inputs without a Gateway", async () => {
   const token = "a".repeat(64);
   const server = serverModule.createServer(new Map([
@@ -13,20 +32,7 @@ test("static routing and API admission reject unexpected inputs without a Gatewa
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   const validOrigin = "http://127.0.0.1:4187";
-  function request(path, { method = "GET", headers = {}, body } = {}) {
-    return new Promise((resolve, reject) => {
-      const req = http.request({
-        hostname: "127.0.0.1", port: server.address().port, path, method,
-        headers: { Host: "127.0.0.1:4187", ...headers },
-      }, async res => {
-        const chunks = [];
-        for await (const chunk of res) chunks.push(chunk);
-        resolve({ status: res.statusCode, text: Buffer.concat(chunks).toString(), headers: res.headers });
-      });
-      req.on("error", reject);
-      req.end(body);
-    });
-  }
+  const request = (path, options) => send(server, path, options);
   try {
     for (const [path, status] of [
       ["/effectwitness/live-local?session=" + "a".repeat(32), 200], ["/assets/main-A1.js", 200],
@@ -50,4 +56,57 @@ test("static routing and API admission reject unexpected inputs without a Gatewa
     server.closeAllConnections();
     await new Promise((resolve, reject) => server.close(err => err ? reject(err) : resolve()));
   }
+});
+
+test("a cancelled upload never reaches the Gateway and the next complete request does", { timeout: 8000 }, async t => {
+  const route = "/effectwitness-product-api/session";
+  const headers = { Origin: "http://127.0.0.1:4187", "Content-Type": "application/json" };
+  const body = Buffer.from(JSON.stringify({ mode: "OFFLINE_REFERENCE_AGENT", request_id: "upload-test" }));
+  const accepted = [];
+  const upstream = http.createServer(async (request, response) => {
+    const chunks = [];
+    for await (const chunk of request) chunks.push(chunk);
+    accepted.push({ method: request.method, route: request.url, body: Buffer.concat(chunks) });
+    response.writeHead(200, { "Content-Type": "application/json" });
+    response.end('{"status":"ok"}');
+  });
+  const proxy = serverModule.createServer(new Map(), "a".repeat(64));
+  t.after(() => Promise.all([proxy, upstream].map(server => {
+    server.closeAllConnections();
+    return new Promise(resolve => server.close(resolve));
+  })));
+  upstream.listen(0, "127.0.0.1");
+  proxy.listen(0, "127.0.0.1");
+  await Promise.all([once(upstream, "listening"), once(proxy, "listening")]);
+
+  const dial = http.request;
+  const forwarded = [];
+  t.mock.method(http, "request", (options, ...args) => {
+    if (options.port !== 8780) return dial(options, ...args);
+    assert.equal(options.hostname, "127.0.0.1");
+    forwarded.push({ method: options.method, route: options.path });
+    return dial({ ...options, port: upstream.address().port }, ...args);
+  });
+
+  const options = { ...headers, "Content-Length": body.length };
+  const arrived = once(proxy, "request");
+  const upload = http.request({
+    hostname: "127.0.0.1", port: proxy.address().port, path: route, method: "POST", agent: false,
+    headers: { ...options, Host: "127.0.0.1:4187" }, signal: AbortSignal.timeout(3000),
+  });
+  upload.on("error", () => {});
+  const clientClosed = new Promise(resolve => upload.once("close", resolve));
+  upload.write(body.subarray(0, Math.floor(body.length / 2)));
+  const [incoming] = await arrived;
+  const serverSocketClosed = new Promise(resolve => incoming.socket.once("close", resolve));
+  upload.destroy();
+  await Promise.all([clientClosed, serverSocketClosed]);
+  assert.deepEqual(forwarded, []);
+  assert.deepEqual(accepted, []);
+
+  const next = await send(proxy, route, { method: "POST", headers: options, body });
+  assert.equal(next.status, 200);
+  assert.equal(next.text, '{"status":"ok"}');
+  assert.deepEqual(forwarded, [{ method: "POST", route }]);
+  assert.deepEqual(accepted, [{ method: "POST", route, body }]);
 });

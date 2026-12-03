@@ -1,5 +1,5 @@
 {
-  "policy": "product-runtime/v26",
+  "policy": "product-runtime/v27",
   "exclusions": [
     {
       "route": "FROZEN_PRIVATE_ARTIFACT",
@@ -522,6 +522,13 @@
         "test_effectwitness_config_target.ConfigTargetHttpRejectionRegressionTests.test_normal_ready_completion_and_three_callbacks_remain_200",
         "test_effectwitness_config_target.ConfigTargetHttpRejectionRegressionTests.test_rejection_matrix_preserves_auth_host_origin_type_route_method",
         "test_effectwitness_config_target.ConfigTargetHttpRejectionRegressionTests.test_twenty_fresh_hosts_two_auth_rejections_sticky_code"
+      ]
+    },
+    {
+      "route": "DEDICATED_RUNNER",
+      "reason": "Current Gateway and proxy tests exercise cancellation of a real incomplete upload, continuity, and listener cleanup. The retired Config Target SDK fixture's client abort cleanup is replaced. The broader input framing and stalled-client checks remain applicable.",
+      "ids": [
+        "test_effectwitness_config_target.ConfigTargetHttpRejectionRegressionTests.test_client_abort_has_bounded_thread_and_port_cleanup"
       ]
     }
   ]

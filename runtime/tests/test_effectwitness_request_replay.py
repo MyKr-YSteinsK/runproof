@@ -1,17 +1,18 @@
 """Validate request replay, ledger failures and owner separation with synthetic ledgers."""
 from contextlib import closing, contextmanager, nullcontext, redirect_stdout
 from hashlib import sha256
-from http.client import HTTPConnection
+from http.client import HTTPConnection, RemoteDisconnected
 from io import StringIO
 import json
 import os
 from pathlib import Path
 from shutil import copytree
+from socket import SHUT_WR, create_connection
 import sqlite3
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
-from threading import Thread
+from threading import Event, Thread
 import unittest
 from unittest.mock import patch
 
@@ -32,6 +33,8 @@ def file_facts(root, *, omit=()):
 
 
 class RequestReplayTests(unittest.TestCase):
+    gateway_token = "a" * 64
+
     def setUp(self):
         scratch = self.enterContext(TemporaryDirectory(prefix="request-replay-"))
         self.owner_root = Path(scratch).resolve() / "owners"
@@ -506,20 +509,21 @@ with patch.object(product_local_session, "ROOT", owner.parent):
 
     @contextmanager
     def gateway(self, *, readonly=True):
-        token = "a" * 64
-        with AgentProduct(self.owner).open(readonly=readonly) as product, server_for(product, token, 0) as server:
-            def request(path, method="GET", body=None, *, headers=None):
-                headers = {"Authorization": "Bearer " + token, "Origin": ORIGIN,
+        with AgentProduct(self.owner).open(readonly=readonly) as product, server_for(product, self.gateway_token, 0) as server:
+            def request(path, method="GET", body=None, *, headers=None, close_upload=False):
+                headers = {"Authorization": "Bearer " + self.gateway_token, "Origin": ORIGIN,
                            "Content-Type": "application/json"} | (headers or {})
                 with closing(HTTPConnection("127.0.0.1", server.server_port, timeout=5)) as connection:
                     connection.request(method, PREFIX + path, body=body, headers=headers)
+                    if close_upload:
+                        connection.sock.shutdown(SHUT_WR)
                     response = connection.getresponse()
                     return response.status, response.read(), response.getheader("X-Witness-SHA256")
 
             worker = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
             worker.start()
             try:
-                yield request
+                yield server, request
             finally:
                 server.shutdown()
                 worker.join(timeout=5)
@@ -531,7 +535,7 @@ with patch.object(product_local_session, "ROOT", owner.parent):
         ident = record["session_id"]
         with self.assertRaises(FileExistsError):
             AgentProduct.initialize(self.owner)
-        with self.gateway() as get:
+        with self.gateway() as (_, get):
             for path in ("/session/" + ident, "/request/" + record["request_id"]):
                 self.assertEqual(get(path), (200, canonical(record), None))
             for invalid in ("mistyped-session", "0" * 32):
@@ -553,7 +557,7 @@ with patch.object(product_local_session, "ROOT", owner.parent):
         ident = record["session_id"]
         original = file_facts(self.owner)
         denied = (403, b'{"error":"GATEWAY_AUTH_REQUIRED"}', None)
-        with self.gateway() as request:
+        with self.gateway() as (_, request):
             with patch.object(sqlite3, "connect", side_effect=AssertionError("unauthenticated request opened SQLite")) as connect:
                 headers = {"Authorization": "Bearer wrong"}
                 for purpose in ("session", "investigation", "witness"):
@@ -570,7 +574,7 @@ with patch.object(product_local_session, "ROOT", owner.parent):
         original = file_facts(self.owner)
         ident = record["session_id"]
         anchor = sha256(witness).hexdigest()
-        with (self.gateway() as get,
+        with (self.gateway() as (_, get),
               patch.object(AgentProduct, "investigate", side_effect=AssertionError("invalid session entered readback")) as investigate,
               patch.object(sqlite3, "connect", wraps=sqlite3.connect) as connect):
             self.assertEqual(get("/session/" + ident), (200, canonical(record), None))
@@ -600,18 +604,18 @@ with patch.object(product_local_session, "ROOT", owner.parent):
     def test_readonly_gateway_rejects_new_and_repeated_write_requests(self):
         original_empty = file_facts(self.owner)
         denied = (409, b'{"error":"SESSION_NOT_ADMITTED"}', None)
-        with self.gateway() as request:
+        with self.gateway() as (_, request):
             self.assertEqual(request("/session", "POST", canonical(self.request)), denied)
         self.assertEqual(file_facts(self.owner), original_empty)
         record, _ = self.create_completed_session()
         original_complete = file_facts(self.owner)
-        with self.gateway() as request:
+        with self.gateway() as (_, request):
             self.assertEqual(request("/session", "POST", canonical(self.request)), denied)
             self.assertEqual(request("/request/" + self.request["request_id"]), (200, canonical(record), None))
         self.assertEqual(file_facts(self.owner), original_complete)
 
     def test_writable_gateway_rejects_invalid_submissions_before_reservation(self):
-        with self.gateway(readonly=False) as request:
+        with self.gateway(readonly=False) as (_, request):
             status, capability, _ = request("/capability")
             self.assertEqual(status, 200)
             initial = json.loads(capability)
@@ -645,6 +649,93 @@ with patch.object(product_local_session, "ROOT", owner.parent):
                              (initial["instance"], "COMPLETED", 0))
             self.assertEqual(request(path), (200, body, None))
             self.assertEqual(json.loads(request("/capability")[1])["remaining"], 0)
+
+        self.assert_original_refund(record)
+        config = OpsPort(self.owner / record["session_id"] / "ops.sqlite", record["candidates"][1], readonly=True)
+        self.assertEqual(config.read()["receipts"], [config.receipt()])
+
+    def test_writable_gateway_discards_cancelled_upload_before_reservation(self):
+        with self.gateway(readonly=False) as (server, request), patch.object(server, "handle_error") as unhandled:
+            port = server.server_port
+            before = request("/capability")
+            self.assertEqual(before[0], 200)
+            initial = json.loads(before[1])
+            self.assertEqual(initial["remaining"], 1)
+            payload = canonical(self.request | {"owner_id": initial["instance"]})
+            partial = payload[:len(payload) // 2]
+            length = {"Content-Length": str(len(payload))}
+            files = file_facts(self.owner, omit=(self.owner / "writer.lock",))
+            entered, finished = Event(), Event()
+            do_post = server.RequestHandlerClass.do_POST
+
+            def observe_post(handler):
+                entered.set()
+                try:
+                    do_post(handler)
+                finally:
+                    finished.set()
+
+            with patch.object(sqlite3, "connect", side_effect=AssertionError("incomplete upload opened SQLite")) as connect:
+                self.assertEqual(request("/session", "POST", partial, headers=length, close_upload=True),
+                                 (400, canonical({"error": "INVALID_REQUEST"}), None))
+                with (patch.object(server.RequestHandlerClass, "do_POST", observe_post),
+                      closing(HTTPConnection("127.0.0.1", port, timeout=3)) as client):
+                    client.request("POST", PREFIX + "/session", partial, headers=length | {
+                        "Authorization": "Bearer " + self.gateway_token, "Origin": ORIGIN,
+                        "Content-Type": "application/json",
+                    })
+                    self.assertTrue(entered.wait(3), "gateway did not receive the interrupted upload")
+                self.assertTrue(finished.wait(3), "interrupted upload did not finish")
+                connect.assert_not_called()
+
+            self.assertEqual(request("/capability"), before)
+            lookup = "/request/" + self.request["request_id"]
+            self.assertEqual(request(lookup), (404, canonical({"error": "NOT_FOUND"}), None))
+            self.assertEqual(file_facts(self.owner, omit=(self.owner / "writer.lock",)), files)
+            status, response, _ = request("/session", "POST", payload)
+            self.assertEqual(status, 200)
+            record = json.loads(response)
+            self.assertEqual(record["status"], "COMPLETED")
+            self.assertEqual(request(lookup), (200, response, None))
+            unhandled.assert_not_called()
+
+        self.assertEqual(server.fileno(), -1)
+        with self.assertRaises(OSError):
+            create_connection(("127.0.0.1", port), timeout=1).close()
+        self.assert_original_refund(record)
+        config = OpsPort(self.owner / record["session_id"] / "ops.sqlite", record["candidates"][1], readonly=True)
+        self.assertEqual(config.read()["receipts"], [config.receipt()])
+
+    def test_writable_gateway_keeps_committed_session_when_reply_disconnects(self):
+        with self.gateway(readonly=False) as (server, request), patch.object(server, "handle_error") as unhandled:
+            payload = canonical(self.request)
+            lookup = "/request/" + self.request["request_id"]
+            with patch.object(AgentProduct, "create", side_effect=OSError("synthetic storage error")):
+                self.assertEqual(request("/session", "POST", payload),
+                                 (503, canonical({"error": "RECONCILE_REQUIRED"}), None))
+            self.assertEqual(request(lookup), (404, canonical({"error": "NOT_FOUND"}), None))
+
+            send_headers = server.RequestHandlerClass.end_headers
+            disconnected = Event()
+
+            def close_during_reply(handler):
+                if handler.command == "POST" and not disconnected.is_set():
+                    disconnected.set()
+                    raise ConnectionAbortedError("synthetic disconnected peer during response")
+                return send_headers(handler)
+
+            with patch.object(server.RequestHandlerClass, "end_headers", close_during_reply):
+                with self.assertRaises(RemoteDisconnected):
+                    request("/session", "POST", payload)
+            self.assertTrue(disconnected.is_set())
+            status, body, _ = request(lookup)
+            self.assertEqual(status, 200)
+            record = json.loads(body)
+            self.assertEqual(record["status"], "COMPLETED")
+            status, witness, fingerprint = request("/witness/" + record["session_id"])
+            self.assertEqual((status, fingerprint), (200, sha256(witness).hexdigest()))
+            self.assertEqual(verify(witness, fingerprint)["status"], "VERIFIED_ANCHORED")
+            unhandled.assert_not_called()
 
         self.assert_original_refund(record)
         config = OpsPort(self.owner / record["session_id"] / "ops.sqlite", record["candidates"][1], readonly=True)
