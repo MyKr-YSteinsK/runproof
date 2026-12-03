@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { navigate } from "../../app/navigation";
 import { AppShell } from "../../components/AppShell";
 import { useI18n } from "../../i18n";
@@ -8,21 +8,10 @@ import {
   readAgentInvestigation, readAgentSession, readAgentWitness, readHandoffInvestigation,
   type AgentCapability, type AgentEvent, type AgentInvestigation, type AgentSession, type Snapshot,
 } from "./competitionAgentApi";
+import { readPendingRequest, savePendingRequest, subscribeToPendingRequest } from "./competitionAgentPending";
 import { investigationSessionUnconfirmed, investigationSourceMismatch } from "./productLocalApi";
 import "./competition-agent.css";
 
-const pendingKey = "runproof-competition-agent-pending";
-const transient = new Map<string, string>();
-function pendingRequest(owner: string, value?: string | null) {
-  const key = pendingKey + ":" + owner;
-  if (value === null) transient.delete(key);
-  else if (value !== undefined) transient.set(key, value);
-  try {
-    if (value === null) localStorage.removeItem(key);
-    else if (value !== undefined) localStorage.setItem(key, value);
-    return transient.get(key) ?? localStorage.getItem(key);
-  } catch { return transient.get(key) ?? null; }
-}
 const route = "/effectwitness/agent";
 type RecoveryRequest = { requestId: string; ownerId: string };
 
@@ -697,6 +686,8 @@ export function CompetitionAgentPage({ search }: { search: string }) {
   const requestedRequest = params.get("request");
   const handoffOwner = params.get("owner");
   const handoffDigest = params.get("report_sha256");
+  const explicitLookup = requested !== null || requestedRequest !== null;
+  const followsPending = !explicitLookup && handoffOwner === null && handoffDigest === null;
   const linkKind = requestedRequest === null ? "session" : "request";
   const linkId = requestedRequest ?? requested;
   const [lookupKind, setLookupKind] = useState<"session" | "request">(linkKind);
@@ -707,7 +698,6 @@ export function CompetitionAgentPage({ search }: { search: string }) {
   const [notice, setNotice] = useState("");
   const [confirmation, setConfirmation] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [pending, setPending] = useState(false);
   const [pendingRecovery, setPendingRecovery] = useState<RecoveryRequest | null>(null);
   const [investigation, setInvestigation] = useState<InvestigationRead | null>(null);
   const [investigationExportError, setInvestigationExportError] = useState<string | null>(null);
@@ -715,7 +705,18 @@ export function CompetitionAgentPage({ search }: { search: string }) {
   const [selected, setSelected] = useState(() => Number(params.get("event")) || 0);
   const [refresh, setRefresh] = useState(0);
   const generation = useRef(0);
-  const submitting = useRef(false);
+  const submitting = useRef<"checking" | "issued" | null>(null);
+  const refreshReadback = useCallback(() => {
+    generation.current++;
+    setCap(null);
+    setRefresh(x => x + 1);
+  }, []);
+  const showPendingRequest = useCallback((ownerId: string, requestId: string) => {
+    setPendingRecovery({ requestId, ownerId });
+    setNotice("RECONCILE_REQUIRED");
+    setConfirmation(false);
+  }, []);
+
   // Invalidate pending results when navigation commits, before the new session can be acted on.
   useLayoutEffect(() => {
     const epoch = ++generation.current;
@@ -727,14 +728,20 @@ export function CompetitionAgentPage({ search }: { search: string }) {
     setSelected(Number(new URLSearchParams(window.location.search).get("event")) || 0);
     async function read() {
       try {
-        const { capability: value, session: data, pendingId: key } = await readAgentSession(requested, pendingRequest,
+        const { capability: value, session: data, pendingId: key } = await readAgentSession(requested, readPendingRequest,
           { owner: handoffOwner, reportSha256: handoffDigest, requestId: requestedRequest });
         if (!current()) return;
-        if (key && value.instance && data?.request_id === key && pendingRequest(value.instance) === key) {
-          pendingRequest(value.instance, null);
+        setCap(value);
+        if (value.instance) {
+          const pendingId = readPendingRequest(value.instance);
+          if (pendingId && data?.request_id === pendingId && (key === pendingId || followsPending)) {
+            savePendingRequest(value.instance, null);
+          } else if (pendingId && followsPending) {
+            showPendingRequest(value.instance, pendingId);
+            return;
+          }
         }
-        setPending(!!(value.instance && pendingRequest(value.instance)));
-        setSession(data); setCap(value);
+        setSession(data);
         if (data) {
           setInvestigation({ state: "loading" });
           void publishInvestigation(data, current, setInvestigation);
@@ -744,7 +751,6 @@ export function CompetitionAgentPage({ search }: { search: string }) {
         if (error instanceof AgentLookupFailure) {
           setCap(error.capability);
           if (error.pendingId && error.capability.instance) {
-            setPending(true);
             setPendingRecovery({ requestId: error.pendingId, ownerId: error.capability.instance });
           }
         }
@@ -753,7 +759,23 @@ export function CompetitionAgentPage({ search }: { search: string }) {
     }
     void read();
     return () => { generation.current++; };
-  }, [requested, requestedRequest, search, refresh, handoffOwner, handoffDigest]);
+  }, [requested, requestedRequest, search, refresh, handoffOwner, handoffDigest, followsPending, showPendingRequest]);
+
+  const loadedOwner = cap?.instance;
+  const displayedRequest = pendingRecovery?.requestId ?? null;
+  useEffect(() => {
+    if (!followsPending || !loadedOwner || session) return;
+    let last = displayedRequest;
+    const syncPending = (requestId: string | null) => {
+      if (submitting.current === "issued" || requestId === last) return;
+      last = requestId;
+      if (requestId) showPendingRequest(loadedOwner, requestId);
+      else refreshReadback();
+    };
+    const unsubscribe = subscribeToPendingRequest(loadedOwner, syncPending);
+    syncPending(readPendingRequest(loadedOwner));
+    return unsubscribe;
+  }, [followsPending, loadedOwner, session, displayedRequest, showPendingRequest, refreshReadback]);
 
   useEffect(() => {
     setLookupKind(linkKind);
@@ -765,8 +787,7 @@ export function CompetitionAgentPage({ search }: { search: string }) {
     if (session && selected) document.querySelector<HTMLButtonElement>(
       '.ca-events button[aria-current="step"]')?.focus({ preventScroll: true });
   }, [session?.session_id, selected]);
-  const explicitLookup = requested !== null || requestedRequest !== null;
-  const startAllowed = mayStart(cap, pending) && !busy && !notice && !session && !explicitLookup;
+  const startAllowed = mayStart(cap, pendingRecovery !== null) && !busy && !notice && !session && !explicitLookup;
   const linkedRecovery = notice && requested === null && requestedRequest && handoffOwner && handoffDigest === null
     ? { requestId: requestedRequest.trim(), ownerId: handoffOwner } : null;
   const recovery = session ? null : pendingRecovery ?? linkedRecovery;
@@ -795,11 +816,6 @@ export function CompetitionAgentPage({ search }: { search: string }) {
     (lookupNotice === "INVALID_SESSION_ID" || lookupNotice === "INVALID_REQUEST_ID"));
   const pairedVerification = investigationFile?.report.schema === investigationSchema
     && handoffDigest !== null && handoffDigest !== investigationFile.hash;
-  function refreshReadback() {
-    generation.current++;
-    setCap(null);
-    setRefresh(x => x + 1);
-  }
   function lookup(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const normalize = lookupKind === "request" ? normalizeAgentRequestId : normalizeAgentSessionId;
@@ -830,30 +846,36 @@ export function CompetitionAgentPage({ search }: { search: string }) {
   }
   async function start() {
     if (!startAllowed || !confirmation || !cap?.instance || submitting.current) return;
-    submitting.current = true;
+    submitting.current = "checking";
     const epoch = generation.current;
     const ownerId = cap.instance;
     let issued = false;
     try {
       const fresh = await agentApi.capability();
       if (epoch !== generation.current) return;
-      if (fresh.instance !== ownerId || normalizeAgentSessionId(ownerId) !== ownerId
-          || !mayStart(fresh, !!pendingRequest(ownerId))) throw Error("OWNER_CHANGED");
+      if (fresh.instance !== ownerId || normalizeAgentSessionId(ownerId) !== ownerId) throw Error("OWNER_CHANGED");
+      const pendingId = readPendingRequest(ownerId);
+      if (pendingId) {
+        showPendingRequest(ownerId, pendingId);
+        return;
+      }
+      if (!mayStart(fresh, false)) throw Error("OWNER_CHANGED");
       const id = crypto.randomUUID();
       const original = { requestId: id, ownerId };
       // Keep a bound read-only address even if the tab reloads while the POST is in flight.
       history.replaceState(history.state, "", requestRecoveryPath(original));
-      pendingRequest(ownerId, id);
+      savePendingRequest(ownerId, id);
       setPendingRecovery(original);
-      setPending(true); setBusy(true);
+      setBusy(true);
       issued = true;
+      submitting.current = "issued";
       const data = await agentApi.start(id, ownerId);
       if (epoch !== generation.current) return;
       if (data.mode !== agentMode || data.request_id !== id || data.owner_id !== ownerId || data.provider_reservations !== 0
           || typeof data.session_id !== "string" || normalizeAgentSessionId(data.session_id) !== data.session_id) {
         throw Error("SESSION_IDENTITY");
       }
-      if (pendingRequest(ownerId) === id) pendingRequest(ownerId, null);
+      if (readPendingRequest(ownerId) === id) savePendingRequest(ownerId, null);
       bookmark(data.session_id);
     } catch {
       if (epoch === generation.current && !issued) {
@@ -861,7 +883,7 @@ export function CompetitionAgentPage({ search }: { search: string }) {
         setNotice("READBACK_UNAVAILABLE");
       }
     } finally {
-      submitting.current = false;
+      submitting.current = null;
       setBusy(false);
       setConfirmation(false);
       // On a lost reply this selects the original request using the existing GET-only route.
@@ -950,7 +972,7 @@ export function CompetitionAgentPage({ search }: { search: string }) {
       <p role="status">{lookupNotice ? l("尚未打开所选会话。", "The selected session has not opened.")
         : notice ? <>{sessionNotice} <code>{notice}</code></>
         : session?.status || (cap ? agentMode : l("正在查询 Gateway", "Checking Gateway"))}
-        {" · "}{l("剩余额度", "Remaining sessions")} {cap?.remaining ?? "—"}</p>
+        {" · "}{l("剩余额度", "Remaining sessions")} {pendingRecovery ? "—" : cap?.remaining ?? "—"}</p>
       <label><input type="checkbox" checked={confirmation} disabled={!startAllowed} onChange={e => setConfirmation(e.target.checked)} /> {l("确认执行一次本地实验", "Confirm one local experiment")}</label>
       <div className="ca-actions">
         <button type="button" disabled={!startAllowed || !confirmation} onClick={start}>{l("运行受控 Agent 实验", "Run controlled Agent experiment")}</button>

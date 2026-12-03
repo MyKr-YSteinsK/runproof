@@ -10,6 +10,7 @@ import {
   readAgentInvestigation, readAgentSession,
   readAgentWitness, readHandoffInvestigation, type AgentCapability, type AgentInvestigation, type AgentSession,
 } from "./competitionAgentApi";
+import { readPendingRequest, savePendingRequest, subscribeToPendingRequest } from "./competitionAgentPending";
 import { investigationSessionUnconfirmed, investigationSourceMismatch, maxEvidenceBytes, mode, productApi } from "./productLocalApi";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -28,6 +29,81 @@ describe("reference Agent admission", () => {
     expect(mayStart({ ...fresh, latest: "already-started" }, false)).toBe(false);
     expect(mayStart({ ...fresh, blocked: true }, false)).toBe(false);
     expect(mayStart({ ...fresh, provider_reservations: 1 }, false)).toBe(false);
+  });
+});
+
+describe("pending requests shared by Agent pages", () => {
+  const owner = "6".repeat(32);
+  const key = "runproof-competition-agent-pending:" + owner;
+
+  function storageFixture() {
+    const values = new Map<string, string>();
+    const storage = {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: vi.fn((key: string, value: string) => values.set(key, value)),
+      removeItem: (key: string) => values.delete(key),
+      clear: () => values.clear(),
+    };
+    const browser = Object.assign(new EventTarget(), { localStorage: storage });
+    vi.stubGlobal("window", browser);
+    function change(key: string | null, newValue: string | null, storageArea = storage) {
+      browser.dispatchEvent(Object.assign(new Event("storage"), { key, newValue, storageArea }));
+    }
+    return { storage, change };
+  }
+
+  it("reads the shared value for this directory when an event arrives late", () => {
+    const { storage, change } = storageFixture();
+    const changed = vi.fn();
+    const stop = subscribeToPendingRequest(owner, changed);
+    storage.setItem(key, "actual-request");
+    change("runproof-competition-agent-pending:other", "other-request");
+    change(key, "session-storage-request", { ...storage });
+    change("unrelated-key", "unrelated-value");
+    expect(changed).not.toHaveBeenCalled();
+    change(key, "older-event-value");
+    expect(changed).toHaveBeenCalledExactlyOnceWith("actual-request");
+    stop?.();
+  });
+
+  it("sees a matching removal or whole-store clear and stops observing after cleanup", () => {
+    const { storage, change } = storageFixture();
+    const changed = vi.fn();
+    const stop = subscribeToPendingRequest(owner, changed);
+    savePendingRequest(owner, "first-request");
+    storage.removeItem(key);
+    change(key, null);
+    expect(readPendingRequest(owner)).toBeNull();
+    savePendingRequest(owner, "second-request");
+    storage.clear();
+    change(null, null);
+    expect(changed.mock.calls).toEqual([[null], [null]]);
+    stop?.();
+    change(key, "after-unsubscribe");
+    expect(changed).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps a request in the current page when saving fails and follows storage after a successful save", () => {
+    const { storage } = storageFixture();
+    storage.setItem.mockImplementationOnce(() => { throw new Error("storage denied"); });
+    savePendingRequest(owner, "retained-request");
+    expect(storage.getItem(key)).toBeNull();
+    expect(readPendingRequest(owner)).toBe("retained-request");
+    savePendingRequest(owner, "saved-request");
+    expect(readPendingRequest(owner)).toBe("saved-request");
+    storage.removeItem(key);
+    expect(readPendingRequest(owner)).toBeNull();
+  });
+
+  it("supports the original-page recovery when accessing local storage is denied", () => {
+    vi.stubGlobal("window", {
+      get localStorage() { throw new Error("storage unavailable"); },
+    });
+    expect(subscribeToPendingRequest(owner, vi.fn())).toBeUndefined();
+    savePendingRequest(owner, "unshared-request");
+    expect(readPendingRequest(owner)).toBe("unshared-request");
+    savePendingRequest(owner, null);
+    expect(readPendingRequest(owner)).toBeNull();
   });
 });
 
