@@ -64,11 +64,18 @@ export function mayStart(cap: AgentCapability | null, pending: boolean) {
     && cap.blocked === false && cap.latest === null && !pending;
 }
 
+export function normalizeAgentSessionId(value: string) {
+  const id = value.trim().toLowerCase();
+  return /^[a-f0-9]{32}$/.test(id) ? id : null;
+}
+
 export async function readAgentSession(requested: string | null, pendingForOwner: (owner: string) => string | null) {
+  const explicitSession = requested === null ? null : normalizeAgentSessionId(requested);
+  if (requested !== null && explicitSession === null) throw Error("INVALID_SESSION_ID");
   const capability = await agentApi.capability();
   if (capability.mode !== agentMode || capability.provider_reservations !== 0) throw Error("MODE_UNAVAILABLE");
   const pendingId = capability.instance ? pendingForOwner(capability.instance) : null;
-  const sessionId = requested || (pendingId ? null : capability.latest);
+  const sessionId = explicitSession ?? (pendingId ? null : capability.latest);
   const lookupId = sessionId || pendingId;
   if (!lookupId) return { capability, session: null, pendingId };
 

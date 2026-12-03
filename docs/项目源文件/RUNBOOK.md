@@ -41,6 +41,8 @@
 
 ### 调查报告 v2
 
+在 Reference Agent 页打开「查找原会话」，粘贴交接摘要中的完整会话编号。页面会清理首尾空格并接受大写。查无记录时检查编号和当前数据目录。找到旧会话但无法生成新调查时，可以下载原 Witness，再用匹配源码复核。 [RPF-178](https://github.com/MyKr-YSteinsK/runproof/issues/67)
+
 查询原 request、session 和下载已有 Witness 都可以只读访问历史记录。若调查 GET 返回 409 / `INVESTIGATION_SOURCE_MISMATCH`，使用与原会话指纹匹配的源码或工程包只读重开后再生成调查。该响应只有固定错误 JSON。[RPF-142 实测](../project/CURRENT_STATE.md#2026-12-01--rpf-142-历史会话只读访问与调查拒绝)
 
 网页调查与无服务入口都先核验原会话与源码，再只读业务库。网页返回 409 / `SESSION_READBACK_UNCONFIRMED` 时，保留该 owner、账本和原证据，按原 request 或 session 只读检查。响应只有固定错误且没有调查摘要，网页会提示保留现场。原 Witness 可独立下载复核。若会话通过核验而某个业务库当前无法读回，网页仍显示可独立复核的调查报告，对应业务读回为 `UNCONFIRMED`。[RPF-154 实测](../project/CURRENT_STATE.md#2026-12-02--rpf-154-网页调查先核验原会话)

@@ -3811,7 +3811,7 @@
     },
     {
       "path": "runtime/tests/test_effectwitness_request_replay.py",
-      "source_sha256": "86536d58b25aae9b02a27f0da045eb25043c4a30b41c78038e9acdab273f0030",
+      "source_sha256": "6e618723b662e4c8a630d2231e06f5d42dcbbdb845f886f42dcefc9d11f9edc6",
       "default": "PORTABLE",
       "rules": [],
       "required_ids": [
@@ -3830,6 +3830,10 @@
         "test_effectwitness_request_replay.RequestReplayTests.test_investigation_file_digest_checked_before_decoding",
         "test_effectwitness_request_replay.RequestReplayTests.test_investigation_linked_session_directory_opens_no_targets",
         "test_effectwitness_request_replay.RequestReplayTests.test_investigation_shared_configuration_file_reads_only_order",
+        "test_effectwitness_request_replay.RequestReplayTests.test_readonly_gateway_refuses_missing_session_tail_before_readback",
+        "test_effectwitness_request_replay.RequestReplayTests.test_readonly_gateway_refuses_source_mismatch_before_readback",
+        "test_effectwitness_request_replay.RequestReplayTests.test_readonly_gateway_rejects_new_and_repeated_write_requests",
+        "test_effectwitness_request_replay.RequestReplayTests.test_readonly_gateway_reopens_exact_session_and_request",
         "test_effectwitness_request_replay.RequestReplayTests.test_reopen_hardlinked_ledger_stops_before_opening_database",
         "test_effectwitness_request_replay.RequestReplayTests.test_reopen_ledger_in_wrong_named_directory_is_rejected",
         "test_effectwitness_request_replay.RequestReplayTests.test_reopen_linked_owner_stops_before_opening_ledger",

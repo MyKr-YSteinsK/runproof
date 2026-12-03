@@ -1,8 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { navigate } from "../../app/navigation";
 import { AppShell } from "../../components/AppShell";
 import { useI18n } from "../../i18n";
 import {
-  agentApi, agentExportAvailability, agentMode, investigationSchema, mayStart,
+  agentApi, agentExportAvailability, agentMode, investigationSchema, mayStart, normalizeAgentSessionId,
   readAgentInvestigation, readAgentSession, readAgentWitness,
   type AgentCapability, type AgentEvent, type AgentInvestigation, type AgentSession, type Snapshot,
 } from "./competitionAgentApi";
@@ -347,6 +348,8 @@ export function CompetitionAgentPage({ search }: { search: string }) {
   const l = (cn: string, en: string) => zh ? cn : en;
   const params = new URLSearchParams(search);
   const requested = params.get("session");
+  const [lookupId, setLookupId] = useState(requested ?? "");
+  const [lookupFormatError, setLookupFormatError] = useState(false);
   const [session, setSession] = useState<AgentSession | null>(null);
   const [cap, setCap] = useState<AgentCapability | null>(null);
   const [notice, setNotice] = useState("");
@@ -388,21 +391,46 @@ export function CompetitionAgentPage({ search }: { search: string }) {
   }, [requested, search, refresh]);
 
   useEffect(() => {
+    setLookupId(requested ?? "");
+    setLookupFormatError(false);
+  }, [requested]);
+
+  useEffect(() => {
     if (session && selected) document.querySelector<HTMLButtonElement>(
       '.ca-events button[aria-current="step"]')?.focus({ preventScroll: true });
   }, [session?.session_id, selected]);
-  const startAllowed = mayStart(cap, pending) && !busy && !notice && !session && !requested;
+  const startAllowed = mayStart(cap, pending) && !busy && !notice && !session && requested === null;
   const investigationFile = investigation?.state === "ready" ? investigation : null;
   const exportAvailability = session && agentExportAvailability(session, investigationFile !== null);
   const sessionNotice = notice === "IDENTITY_NOT_FOUND"
-    ? l("找不到所选会话。请核对会话地址。", "Session not found. Check the session address.")
+    ? l("找不到所选会话。请核对编号和当前打开的数据目录。",
+      "Session not found. Check the ID and the data directory currently open.")
     : notice === "RECONCILE_REQUIRED"
       ? l("请求结果待核对。请刷新只读结果。", "Request outcome unconfirmed. Refresh read-only results.")
       : l("暂无法核对会话。请刷新只读结果。", "Session readback unavailable. Refresh read-only results.");
+  const lookupNotice = requested !== null ? notice : "";
+  const invalidLookup = lookupFormatError || lookupNotice === "INVALID_SESSION_ID";
   function refreshReadback() {
     generation.current++;
     setCap(null);
     setRefresh(x => x + 1);
+  }
+  function lookup(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const id = normalizeAgentSessionId(lookupId);
+    if (id === null) {
+      setLookupFormatError(true);
+      return;
+    }
+    setLookupFormatError(false);
+    setLookupId(id);
+    const query = "?session=" + id;
+    if (search === query) {
+      refreshReadback();
+    } else {
+      generation.current++;
+      navigate(route + query);
+    }
   }
   function bookmark(id: string, event?: number) {
     const next = new URLSearchParams({ session: id });
@@ -465,10 +493,27 @@ export function CompetitionAgentPage({ search }: { search: string }) {
       <div><strong>{l("离线参考 Agent", "Offline reference Agent")}</strong><code>{cap?.profile ?? "effectwitness-reference/1"}</code>
         <span>SQLite · RULE POLICY · PROVIDER 0</span><code>{cap?.owner}</code></div>
     </header>
+    <section className="ca-panel" aria-labelledby="ca-lookup">
+      <h2 id="ca-lookup">{l("查找原会话", "Find an original session")}</h2>
+      <form onSubmit={lookup}>
+        <label htmlFor="ca-lookup-id">{l("会话编号", "Session ID")}</label>
+        <div className="ca-actions ca-session-lookup">
+          <input id="ca-lookup-id" type="text" value={lookupId} autoComplete="off" autoCapitalize="none" spellCheck={false}
+            aria-invalid={invalidLookup || undefined} aria-describedby={invalidLookup ? "ca-lookup-error" : "ca-lookup-help"}
+            onChange={event => { setLookupId(event.target.value); setLookupFormatError(false); }} />
+          <button type="submit" disabled={busy}>{l("查找会话", "Find session")}</button>
+        </div>
+        <p id="ca-lookup-help">{l("可从交接摘要复制会话编号。", "Paste the session ID from the handoff summary.")}</p>
+        {invalidLookup
+          ? <p id="ca-lookup-error" role="alert">{l("请输入完整的 32 位会话编号。", "Enter the full 32-character session ID.")}</p>
+          : lookupNotice && <p role="status">{sessionNotice} <code>{lookupNotice}</code></p>}
+      </form>
+    </section>
     <section className="ca-panel" aria-labelledby="ca-start">
       <h2 id="ca-start">{l("受控双域实验", "Controlled dual-domain experiment")}</h2>
       <p>{l("场景：订单退款 → 只读对账 → 配置变更", "Scenario: refund → read-only reconciliation → configuration change")} · {l("工具白名单", "Tool allowlist")} <code>refund_order, apply_config</code></p>
-      <p role="status">{notice ? <>{sessionNotice} <code>{notice}</code></>
+      <p role="status">{lookupNotice ? l("尚未打开所选会话。", "The selected session has not opened.")
+        : notice ? <>{sessionNotice} <code>{notice}</code></>
         : session?.status || (cap ? agentMode : l("正在查询 Gateway", "Checking Gateway"))}
         {" · "}{l("剩余额度", "Remaining sessions")} {cap?.remaining ?? "—"}</p>
       <label><input type="checkbox" checked={confirmation} disabled={!startAllowed} onChange={e => setConfirmation(e.target.checked)} /> {l("确认执行一次本地实验", "Confirm one local experiment")}</label>

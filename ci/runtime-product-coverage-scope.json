@@ -1,5 +1,5 @@
 {
-  "policy": "product-runtime/v15",
+  "policy": "product-runtime/v16",
   "exclusions": [
     {
       "route": "FROZEN_PRIVATE_ARTIFACT",
@@ -386,6 +386,17 @@
         "test_effectwitness_target_recovery.TargetRecoveryTests.test_task_ledger_uses_one_trial_peak_rate_and_six_request_cap",
         "test_effectwitness_target_recovery.TargetRecoveryTests.test_unanchored_complete_facts_are_still_not_proven",
         "test_effectwitness_target_recovery.TargetRecoveryTests.test_v1_profile_keeps_logical_owner_and_rpf49_is_only_storage_owner"
+      ]
+    },
+    {
+      "route": "DEDICATED_RUNNER",
+      "reason": "These RPF-81 tests use the archived JSONL journal, ticket replay and commit head. Current tests cover the retained SQLite owner, read-only lookup and source or chain refusal before reading effects.",
+      "ids": [
+        "test_effectwitness_pge_r81.ConformanceTests.test_existing_session_rejected",
+        "test_effectwitness_pge_r81.ConformanceTests.test_missing_committed_tail_rejected",
+        "test_effectwitness_pge_r81.ConformanceTests.test_normal_journal_ack",
+        "test_effectwitness_pge_r81.ConformanceTests.test_restart_same_journal",
+        "test_effectwitness_pge_r81.ConformanceTests.test_torn_new_candidate_rejected"
       ]
     }
   ]

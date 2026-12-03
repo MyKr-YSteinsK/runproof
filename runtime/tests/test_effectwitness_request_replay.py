@@ -1,6 +1,7 @@
 """Validate request replay, ledger failures and owner separation with synthetic ledgers."""
-from contextlib import closing, nullcontext, redirect_stdout
+from contextlib import closing, contextmanager, nullcontext, redirect_stdout
 from hashlib import sha256
+from http.client import HTTPConnection
 from io import StringIO
 import json
 import os
@@ -10,6 +11,7 @@ import sqlite3
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+from threading import Thread
 import unittest
 from unittest.mock import patch
 
@@ -19,6 +21,7 @@ from runtime.runproof_runtime.effectwitness.competition_agent_session import Age
 from runtime.runproof_runtime.effectwitness.competition_agent_verify import verify
 from runtime.runproof_runtime.effectwitness.competition_agent_verify_file import main as verify_file
 from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical, digest
+from runtime.runproof_runtime.effectwitness.product_local_gateway import ORIGIN, PREFIX, server_for
 from runtime.runproof_runtime.effectwitness.product_local_ports import OpsPort, OrderPort
 from runtime.runproof_runtime.effectwitness.product_local_session import Conflict
 
@@ -418,6 +421,94 @@ class RequestReplayTests(unittest.TestCase):
         self.assertEqual(saved, record)
         self.assertIsNotNone(witness)
         return record, witness
+
+    @contextmanager
+    def readonly_gateway(self):
+        token = "a" * 64
+        with AgentProduct(self.owner).open(readonly=True) as reader, server_for(reader, token, 0) as server:
+            def request(path, method="GET", body=None):
+                headers = {"Authorization": "Bearer " + token, "Origin": ORIGIN,
+                           "Content-Type": "application/json"}
+                with closing(HTTPConnection("127.0.0.1", server.server_port, timeout=5)) as connection:
+                    connection.request(method, PREFIX + path, body=body, headers=headers)
+                    response = connection.getresponse()
+                    return response.status, response.read(), response.getheader("X-Witness-SHA256")
+
+            worker = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
+            worker.start()
+            try:
+                yield request
+            finally:
+                server.shutdown()
+                worker.join(timeout=5)
+                self.assertFalse(worker.is_alive())
+
+    def test_readonly_gateway_reopens_exact_session_and_request(self):
+        record, witness = self.create_completed_session()
+        original = file_facts(self.owner)
+        ident = record["session_id"]
+        with self.assertRaises(FileExistsError):
+            AgentProduct.initialize(self.owner)
+        with self.readonly_gateway() as get:
+            for path in ("/session/" + ident, "/request/" + record["request_id"]):
+                self.assertEqual(get(path), (200, canonical(record), None))
+            for invalid in ("mistyped-session", "0" * 32):
+                with self.subTest(invalid=invalid):
+                    self.assertNotEqual(invalid, ident)
+                    self.assertEqual(get("/session/" + invalid), (404, b'{"error":"NOT_FOUND"}', None))
+            fingerprint = sha256(witness).hexdigest()
+            self.assertEqual(get("/witness/" + ident), (200, witness, fingerprint))
+            status, investigation, anchor = get("/investigation/" + ident)
+        self.assertEqual(status, 200)
+        self.assertEqual(anchor, sha256(investigation).hexdigest())
+        checked = verify(investigation, anchor)
+        self.assertEqual((checked["status"], checked["session_id"], checked["assessment"]["next"]),
+                         ("VERIFIED_ANCHORED", ident, "VERIFY_ORIGINAL_WITNESS"))
+        self.assertEqual(file_facts(self.owner), original)
+
+    def assert_investigation_refused_but_original_retained(self, record, witness, reason):
+        original = file_facts(self.owner)
+        ident = record["session_id"]
+        anchor = sha256(witness).hexdigest()
+        with (self.readonly_gateway() as get,
+              patch.object(AgentProduct, "investigate", side_effect=AssertionError("invalid session entered readback")) as investigate,
+              patch.object(sqlite3, "connect", wraps=sqlite3.connect) as connect):
+            self.assertEqual(get("/session/" + ident), (200, canonical(record), None))
+            self.assertEqual(get("/investigation/" + ident), (409, canonical({"error": reason}), None))
+            self.assertEqual(get("/witness/" + ident), (200, witness, anchor))
+            investigate.assert_not_called()
+            expected = AgentProduct(self.owner).ledger.as_uri() + "?mode=ro"
+            self.assertEqual([(call.args, call.kwargs) for call in connect.call_args_list],
+                             [((expected,), {"uri": True})] * 3)
+        self.assertEqual(verify(witness, anchor)["status"], "VERIFIED_ANCHORED")
+        self.assertEqual(file_facts(self.owner), original)
+
+    def test_readonly_gateway_refuses_source_mismatch_before_readback(self):
+        record, witness = self.create_completed_session()
+        other_version = record["source"] | {"competition_agent.py": "0" * 64}
+        with patch("runtime.runproof_runtime.effectwitness.competition_agent_investigation.sources",
+                   return_value=other_version):
+            self.assert_investigation_refused_but_original_retained(record, witness, "INVESTIGATION_SOURCE_MISMATCH")
+
+    def test_readonly_gateway_refuses_missing_session_tail_before_readback(self):
+        record, witness = self.create_completed_session()
+        self.assertEqual(record["events"].pop()["kind"], "WITNESS_FROZEN")
+        with AgentProduct(self.owner).open() as writer:
+            writer.save(record, witness)
+        self.assert_investigation_refused_but_original_retained(record, witness, "SESSION_READBACK_UNCONFIRMED")
+
+    def test_readonly_gateway_rejects_new_and_repeated_write_requests(self):
+        original_empty = file_facts(self.owner)
+        denied = (409, b'{"error":"SESSION_NOT_ADMITTED"}', None)
+        with self.readonly_gateway() as request:
+            self.assertEqual(request("/session", "POST", canonical(self.request)), denied)
+        self.assertEqual(file_facts(self.owner), original_empty)
+        record, _ = self.create_completed_session()
+        original_complete = file_facts(self.owner)
+        with self.readonly_gateway() as request:
+            self.assertEqual(request("/session", "POST", canonical(self.request)), denied)
+            self.assertEqual(request("/request/" + self.request["request_id"]), (200, canonical(record), None))
+        self.assertEqual(file_facts(self.owner), original_complete)
 
     def verify_current_readback(self, record, witness, databases):
         original_files = file_facts(self.owner)

@@ -5,7 +5,8 @@ import {
   EvidenceVerification, InvestigationEvidence, InvestigationUnavailable, ManualHandoff, publishInvestigation,
 } from "./CompetitionAgentPage";
 import {
-  agentApi, agentExportAvailability, agentMode, investigationSchema, mayStart, readAgentInvestigation, readAgentSession,
+  agentApi, agentExportAvailability, agentMode, investigationSchema, mayStart, normalizeAgentSessionId,
+  readAgentInvestigation, readAgentSession,
   readAgentWitness, type AgentCapability, type AgentInvestigation, type AgentSession,
 } from "./competitionAgentApi";
 import { investigationSessionUnconfirmed, investigationSourceMismatch, mode, productApi } from "./productLocalApi";
@@ -486,6 +487,33 @@ describe("independent Reference Agent reads", () => {
     const fetch = fetchReplies(response(capability), response(session));
     await expect(readAgentSession(session.session_id, () => pending)).resolves.toEqual({ capability, session, pendingId: pending });
     expect(fetch.mock.calls[1][0]).toBe("/effectwitness-product-api/session/" + session.session_id);
+  });
+
+  it("normalizes a pasted ID and reads only the explicit session without falling back to a pending request", async () => {
+    const missing = "0".repeat(32);
+    const fetch = fetchReplies(response(capability), response(session), response(capability), new Response(null, { status: 404 }));
+    const pending = vi.fn(() => "unresolved-other-request");
+    const pasted = "  " + session.session_id.toUpperCase() + "\n";
+    expect(normalizeAgentSessionId(pasted)).toBe(session.session_id);
+    await expect(readAgentSession(pasted, pending)).resolves.toMatchObject({ session });
+    await expect(readAgentSession(missing, pending)).rejects.toThrow("IDENTITY_NOT_FOUND");
+    expect(fetch.mock.calls.map(([url, init]) => [url, init.method])).toEqual([
+      ["/effectwitness-product-api/capability", undefined],
+      ["/effectwitness-product-api/session/" + session.session_id, undefined],
+      ["/effectwitness-product-api/capability", undefined],
+      ["/effectwitness-product-api/session/" + missing, undefined],
+    ]);
+  });
+
+  it("rejects empty and malformed explicit links before reading capability or pending requests", async () => {
+    const fetch = fetchReplies();
+    const pending = vi.fn(() => "unresolved-request");
+    for (const id of ["", "  ", "z".repeat(32), "a".repeat(31), "/" + session.session_id]) {
+      expect(normalizeAgentSessionId(id)).toBeNull();
+      await expect(readAgentSession(id, pending)).rejects.toThrow("INVALID_SESSION_ID");
+    }
+    expect(fetch).not.toHaveBeenCalled();
+    expect(pending).not.toHaveBeenCalled();
   });
 
   it("maps only lookup 404 to a missing session or request", async () => {
