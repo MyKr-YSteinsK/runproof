@@ -96,6 +96,35 @@ it("explains current business effects and directs review without changing the re
   expect(completed).not.toContain("Pause further writes");
 });
 
+it("shows the next step and counts only receipts from the corresponding current readback", () => {
+  const report = structuredClone(pendingInvestigation);
+  const order = { ...report.summary.domains[0], operation: "refund" };
+  const config = { ...order, domain: "ops", operation: "config", effect: "NO_EFFECT_OBSERVED", gaps: [] };
+  report.summary.domains = [config, order];
+  const refund = { operation: "refund", error: null, snapshot: { receipts: [{}] } };
+  const configuration = { operation: "config", error: null, snapshot: { receipts: [] } };
+  report.readings = [refund, configuration];
+  const render = (label: (zh: string, en: string) => string) =>
+    renderToStaticMarkup(<InvestigationEvidence report={report} label={label} />);
+  const zh = (value: string) => value;
+  const cn = render(zh);
+  expect(cn.indexOf("转人工核对")).toBeLessThan(cn.indexOf("运维配置"));
+  const zero = "本次查到的收据 <strong>0</strong> 条";
+  expect(cn).toContain(zero);
+  expect(cn.indexOf(zero)).toBeLessThan(cn.indexOf("订单退款"));
+  expect(render((_, en) => en)).toContain("Receipts in this readback <strong>1</strong>");
+
+  report.readings = [refund, configuration, configuration];
+  expect(render(zh)).not.toContain("本次查到的收据 <strong>0</strong>");
+  config.effect = "UNCONFIRMED";
+  report.readings = [refund, { operation: "config", error: "TARGET_ABSENT", snapshot: null }];
+  const unavailable = render(zh);
+  expect(unavailable).toContain("本次读回无法确认效果");
+  expect(unavailable).not.toContain("本次查到的收据 <strong>0</strong>");
+  report.schema = "runproof-agent-investigation/v1";
+  expect(render(zh)).not.toContain("本次查到的收据");
+});
+
 it("names the evidence gaps while keeping the original codes and recorded completion", () => {
   const report = structuredClone(pendingInvestigation);
   report.summary.domains[0].gaps = [

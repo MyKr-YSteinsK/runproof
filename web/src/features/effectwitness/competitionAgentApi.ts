@@ -29,12 +29,14 @@ export type AgentInvestigation = {
   schema: string;
   issuer: string;
   session: AgentSession;
+  readings?: { operation: string; error: string | null; snapshot: Snapshot | null }[];
   summary: {
     next: string;
     task_completion: string;
     recorded_status?: string;
     domains: {
       domain: string;
+      operation?: string;
       effect: string;
       gaps: string[];
       fault: Partial<Record<"planned" | "triggered" | "observed" | "agent_exposed", boolean | null>>;

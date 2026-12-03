@@ -1,4 +1,5 @@
 """Validate request replay, ledger failures and owner separation with synthetic ledgers."""
+from contextlib import closing
 from hashlib import sha256
 import os
 from pathlib import Path
@@ -309,6 +310,94 @@ class RequestReplayTests(unittest.TestCase):
             raise OSError("synthetic interruption after configuration commit")
 
         self.assert_configuration_interruption(lose_acknowledgement, committed=True)
+
+    def create_completed_session(self):
+        with AgentProduct(self.owner).open() as writer:
+            record = writer.create(self.request)
+            saved, witness = writer.lookup("id", record["session_id"])
+        self.assertEqual(record["status"], "COMPLETED")
+        self.assertEqual(saved, record)
+        self.assertIsNotNone(witness)
+        return record, witness
+
+    def verify_current_readback(self, record, witness, databases):
+        original_files = file_facts(self.owner)
+        with AgentProduct(self.owner).open(readonly=True) as reader:
+            self.assertEqual(reader.lookup("id", record["session_id"]), (record, witness))
+            with patch.object(sqlite3, "connect", wraps=sqlite3.connect) as connect:
+                report = reader.investigate(record)
+            self.assertEqual([(call.args, call.kwargs) for call in connect.call_args_list], [
+                ((database.as_uri() + "?mode=ro",), {"uri": True}) for database in databases
+            ])
+        raw = canonical(report)
+        checked = verify(raw, sha256(raw).hexdigest())
+        self.assertEqual(checked["status"], "VERIFIED_ANCHORED")
+        self.assertEqual(checked["assessment"]["next"], "VERIFY_ORIGINAL_WITNESS")
+        self.assertEqual(verify(witness, sha256(witness).hexdigest())["status"], "VERIFIED_ANCHORED")
+        self.assertEqual(file_facts(self.owner), original_files)
+        return report
+
+    def test_investigation_linked_session_directory_opens_no_targets(self):
+        record, witness = self.create_completed_session()
+        folder = self.owner / record["session_id"]
+        original = file_facts(folder)
+        retained = folder.with_name("retained-session")
+        folder.rename(retained)
+        if os.name == "nt":
+            import _winapi
+            _winapi.CreateJunction(str(retained), str(folder))
+            self.addCleanup(folder.rmdir)
+        else:
+            folder.symlink_to(retained, target_is_directory=True)
+            self.addCleanup(folder.unlink)
+
+        report = self.verify_current_readback(record, witness, ())
+        self.assertEqual([(row["error"], row["snapshot"]) for row in report["readings"]],
+                         [("TARGET_UNREADABLE", None), ("TARGET_UNREADABLE", None)])
+        self.assertEqual([row["effect"] for row in report["summary"]["domains"]], ["UNCONFIRMED", "UNCONFIRMED"])
+        self.assertEqual(file_facts(retained), original)
+
+    def test_investigation_shared_configuration_file_reads_only_order(self):
+        record, witness = self.create_completed_session()
+        folder = self.owner / record["session_id"]
+        path = folder / "ops.sqlite"
+        retained = folder / "ops.retained"
+        path.rename(retained)
+        os.link(retained, path)
+        self.addCleanup(path.unlink)
+
+        report = self.verify_current_readback(record, witness, (folder / "order.sqlite",))
+        order, config = report["summary"]["domains"]
+        self.assertEqual(order["effect"], "COMMITTED")
+        self.assertEqual(config["effect"], "UNCONFIRMED")
+        self.assertEqual(config["gaps"], ["TARGET_UNREADABLE"])
+        self.assertIsNone(report["readings"][1]["snapshot"])
+
+    def assert_incomplete_config_evidence(self, *, retain_receipt):
+        record, witness = self.create_completed_session()
+        folder = self.owner / record["session_id"]
+        config = OpsPort(folder / "ops.sqlite", record["candidates"][1], readonly=True)
+        with closing(sqlite3.connect(config.path.as_uri() + "?mode=rw", uri=True)) as db, db:
+            if retain_receipt:
+                db.execute("UPDATE state SET payload=? WHERE id=1", (canonical(config.initial()),))
+            else:
+                db.execute("DELETE FROM receipts")
+
+        report = self.verify_current_readback(record, witness, (folder / "order.sqlite", config.path))
+        order, assessed = report["summary"]["domains"]
+        self.assertEqual(order["effect"], "COMMITTED")
+        self.assertEqual(assessed["effect"], "STATE_RECEIPT_MISMATCH")
+        self.assertEqual(assessed["gaps"], ["EFFECT_EVIDENCE_INCOMPLETE", "CURRENT_READBACK_DIFFERS_FROM_VERIFIED_ROUND"])
+        self.assertEqual(report["readings"][1]["snapshot"], {
+            "config": config.initial() if retain_receipt else config.updated(),
+            "receipts": [config.receipt()] if retain_receipt else [],
+        })
+
+    def test_investigation_configuration_receipt_without_matching_state(self):
+        self.assert_incomplete_config_evidence(retain_receipt=True)
+
+    def test_investigation_configuration_state_without_receipt(self):
+        self.assert_incomplete_config_evidence(retain_receipt=False)
 
     def test_request_for_other_owner_stops_before_reservation(self):
         other = self.owner_root / "other-owner"

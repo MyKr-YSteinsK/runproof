@@ -178,14 +178,23 @@ export function InvestigationEvidence({ report, label }: {
     ? label("已记录完成，使用 Witness 复核", "Completion recorded. Verify the Witness.")
     : label("任务完成尚未证实", "Task completion unconfirmed");
   const action = currentSchema ? investigationActions.get(report.summary.next) : undefined;
+  const readings = currentSchema && Array.isArray(report.readings) ? report.readings : [];
   return <section aria-labelledby="ca-investigation">
     <h3 id="ca-investigation">{label("本次独立只读调查", "Independent read-only investigation")}</h3>
+    <p>{action && <>{label(...action)}{" "}</>}<code>{report.summary.next}</code></p>
     {report.summary.domains.map(domain => {
       const name = domain.domain === "order" ? label("订单退款", "Order refund")
         : domain.domain === "ops" ? label("运维配置", "Configuration") : domain.domain;
       const effect = currentSchema ? investigationEffects.get(domain.effect) : undefined;
+      const matches = typeof domain.operation === "string" && domain.operation
+        ? readings.filter(reading => reading?.operation === domain.operation) : [];
+      const reading = matches.length === 1 ? matches[0] : undefined;
+      const receiptCount = effect && domain.effect !== "UNCONFIRMED" && reading?.error === null
+        && Array.isArray(reading.snapshot?.receipts) ? reading.snapshot.receipts.length : undefined;
       return <div key={domain.domain}>
         <p><strong>{name}</strong> · {effect && <>{label(...effect)}{" "}</>}<code>{domain.effect}</code></p>
+        {receiptCount !== undefined && <p>{label("本次查到的收据", "Receipts in this readback")}{" "}
+          <strong>{receiptCount}</strong>{label(" 条", "")}</p>}
         {currentSchema && <dl aria-label={label("故障证据", "Fault evidence")}>
           {faultLabels.map(([key, cn, en]) => {
             const value = domain.fault?.[key];
@@ -202,7 +211,6 @@ export function InvestigationEvidence({ report, label }: {
         </ul>}
       </div>;
     })}
-    <p>{action && <>{label(...action)}{" "}</>}<code>{report.summary.next}</code></p>
     <p>{completion} · {report.issuer === "NOT_ESTABLISHED"
       ? label("签发者未确立", "Issuer not established") : report.issuer}</p>
     <p>{currentSchema
