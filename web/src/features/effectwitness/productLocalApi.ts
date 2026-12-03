@@ -2,6 +2,12 @@ const base = "/effectwitness-product-api";
 export const mode = "CONTROLLED_LOCAL_PRODUCT";
 export const investigationSourceMismatch = "INVESTIGATION_SOURCE_MISMATCH";
 export const investigationSessionUnconfirmed = "SESSION_READBACK_UNCONFIRMED";
+export const maxEvidenceBytes = 65_536;
+
+export async function evidenceSha256(bytes: ArrayBuffer) {
+  return [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))]
+    .map(byte => byte.toString(16).padStart(2, "0")).join("");
+}
 
 export type Capability = { mode: string; remaining: number; blocked: boolean; provider_reservations: number; latest: string | null };
 type Event = { seq: number; kind: string; domain: string | null };
@@ -44,11 +50,10 @@ export const productApi = {
   witness: async (id: string, kind: "witness" | "investigation" = "witness") => {
     const response = await requestLocalProduct("/" + kind + "/" + encodeURIComponent(id));
     const length = Number(response.headers.get("Content-Length"));
-    if (!Number.isInteger(length) || length < 1 || length > 65536) throw new Error("WITNESS_SIZE");
+    if (!Number.isInteger(length) || length < 1 || length > maxEvidenceBytes) throw new Error("WITNESS_SIZE");
     const bytes = await response.arrayBuffer();
     if (bytes.byteLength !== length) throw new Error("WITNESS_SIZE");
-    const hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))]
-      .map(byte => byte.toString(16).padStart(2, "0")).join("");
+    const hash = await evidenceSha256(bytes);
     if (hash !== response.headers.get("X-Witness-SHA256")) throw new Error("WITNESS_HASH_MISMATCH");
     return { bytes, hash };
   },

@@ -1,5 +1,5 @@
 {
-  "policy": "product-runtime/v17",
+  "policy": "product-runtime/v18",
   "exclusions": [
     {
       "route": "FROZEN_PRIVATE_ARTIFACT",
@@ -420,6 +420,18 @@
       "reason": "The RPF-81 journal writer exclusion is covered by the current SQLite owner test with a competing process, read-only inspection and pending request recovery.",
       "ids": [
         "test_effectwitness_pge_r81.ConformanceTests.test_single_writer_kernel_lock"
+      ]
+    },
+    {
+      "route": "DEDICATED_RUNNER",
+      "reason": "These RPF-50 tests use the earlier violation proof format or the experiment's fixed storage. The current product regressions check the original refund and owner, offline file hashing, and the association between readings and receipts.",
+      "ids": [
+        "test_effectwitness_violation.ViolationWitnessTests.test_anchor_and_missing_anchor_statuses",
+        "test_effectwitness_violation.ViolationWitnessTests.test_normal_control_uses_existing_refund_and_satisfies_oracle",
+        "test_effectwitness_violation.ViolationWitnessTests.test_offline_verifier_imports_without_database_network_or_sdk_modules",
+        "test_effectwitness_violation.ViolationWitnessTests.test_rehash_does_not_replace_external_anchor",
+        "test_effectwitness_violation.ViolationWitnessTests.test_rehashed_wrong_receipt_and_authority_owner_are_rejected",
+        "test_effectwitness_violation.ViolationWitnessTests.test_task_owned_storage_keeps_rpf48_logical_owner"
       ]
     }
   ]

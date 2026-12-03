@@ -26,5 +26,12 @@
 .ca-effect{margin-bottom:9px;border-top:1px solid #bfd4d7;padding-top:8px}
 .ca-effect dl{display:flex;flex-wrap:wrap;gap:6px 18px;margin:4px 0 8px}
 .ca-effect dd{margin:0;font-weight:650}
+.ca-handoff-file{margin:10px 0}
+.ca-handoff-file label,.ca-handoff-file input{display:block}
+.ca-handoff-file input{max-width:100%;margin:5px 0 8px}
+.ca-handoff-table{width:100%;table-layout:fixed;border-collapse:collapse;margin-top:8px;text-align:left;font-size:.9em}
+.ca-handoff-table th,.ca-handoff-table td{padding:5px;border:1px solid #bfd4d7;vertical-align:top;white-space:pre-line}
+.ca-handoff-table th{background:#eaf4f5}
+.ca-handoff-table small{display:block;color:#754217}
 @media(max-width:950px){.ca-columns{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:580px){.ca-contracts{grid-template-columns:minmax(0,1fr)}}

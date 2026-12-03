@@ -1,4 +1,4 @@
-import { productApi, requestLocalProduct } from "./productLocalApi";
+import { evidenceSha256, maxEvidenceBytes, productApi, requestLocalProduct } from "./productLocalApi";
 
 export const agentMode = "OFFLINE_REFERENCE_AGENT";
 export const investigationSchema = "runproof-agent-investigation/v2";
@@ -117,36 +117,68 @@ export async function readAgentSession(
   return { capability, session, pendingId };
 }
 
-function boundEvidence<T extends { session: AgentSession }>(bytes: ArrayBuffer, session: AgentSession): T {
-  let evidence: T;
+function decodeEvidence<T>(bytes: ArrayBuffer): T {
   try {
-    evidence = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
   } catch {
     throw Error("EVIDENCE_FORMAT");
   }
+}
+
+function sameSession(record: AgentSession | undefined, session: AgentSession): record is AgentSession {
+  return !!record && !!session.owner_id && !!session.request_id && record.session_id === session.session_id
+    && record.owner_id === session.owner_id && record.request_id === session.request_id
+    && record.mode === agentMode && record.provider_reservations === 0;
+}
+
+function boundEvidence<T extends { session: AgentSession }>(bytes: ArrayBuffer, session: AgentSession): T {
+  const evidence = decodeEvidence<T>(bytes);
   const record = evidence?.session;
-  if (!record || !session.owner_id || !session.request_id || record.session_id !== session.session_id
-      || record.owner_id !== session.owner_id || record.request_id !== session.request_id
-      || record.mode !== agentMode || record.provider_reservations !== 0 || record.status !== session.status) {
+  if (!sameSession(record, session) || record.status !== session.status) {
     throw Error("EVIDENCE_IDENTITY");
   }
   return evidence;
 }
 
-export async function readAgentInvestigation(session: AgentSession) {
-  const file = await agentApi.investigation(session.session_id);
-  const report = boundEvidence<AgentInvestigation>(file.bytes, session);
+function checkInvestigation(report: AgentInvestigation) {
+  const status = report.session.status;
   const summary = report.summary;
-  const completion = session.status === "COMPLETED" ? "REQUIRES_SUCCESS_WITNESS" : "NOT_ESTABLISHED";
+  const completion = status === "COMPLETED" ? "REQUIRES_SUCCESS_WITNESS" : "NOT_ESTABLISHED";
   if ((report.schema !== investigationSchema && report.schema !== legacyInvestigationSchema)
-      || report.issuer !== "NOT_ESTABLISHED" || typeof summary?.next !== "string"
+      || report.issuer !== "NOT_ESTABLISHED" || typeof status !== "string" || typeof summary?.next !== "string"
       || summary.task_completion !== completion || !Array.isArray(summary.domains)
-      || (report.schema === investigationSchema && summary.recorded_status !== session.status)
+      || (report.schema === investigationSchema && summary.recorded_status !== status)
       || !summary.domains.every(domain => typeof domain?.domain === "string" && typeof domain.effect === "string"
         && Array.isArray(domain.gaps) && domain.gaps.every(gap => typeof gap === "string"))) {
     throw Error("INVESTIGATION_FORMAT");
   }
+}
+
+export async function readAgentInvestigation(session: AgentSession) {
+  const file = await agentApi.investigation(session.session_id);
+  const report = boundEvidence<AgentInvestigation>(file.bytes, session);
+  checkInvestigation(report);
   return { ...file, report };
+}
+
+export async function readHandoffInvestigation(file: Blob, expected: string, current: AgentInvestigation) {
+  if (file.size < 1 || file.size > maxEvidenceBytes) throw Error("HANDOFF_REPORT_SIZE");
+  const bytes = await file.arrayBuffer();
+  const original = decodeEvidence<AgentInvestigation>(bytes);
+  if (original?.schema !== investigationSchema && original?.schema !== legacyInvestigationSchema) {
+    throw Error("HANDOFF_REPORT_FORMAT");
+  }
+  if (!sameSession(original?.session, current.session)) throw Error("HANDOFF_REPORT_SESSION");
+  if (await evidenceSha256(bytes) !== expected) throw Error("HANDOFF_REPORT_DIGEST");
+  if (original.schema !== investigationSchema || current.schema !== investigationSchema) throw Error("HANDOFF_REPORT_FORMAT");
+  checkInvestigation(original);
+  const source = original.session.source;
+  const currentSource = Object.entries(current.session.source);
+  if (!source || typeof source !== "object" || Array.isArray(source) || Object.keys(source).length !== currentSource.length
+      || !currentSource.every(([path, hash]) => Object.hasOwn(source, path) && source[path] === hash)) {
+    throw Error("HANDOFF_REPORT_SOURCE");
+  }
+  return original;
 }
 
 export async function readAgentWitness(session: AgentSession) {

@@ -671,6 +671,23 @@ with patch.object(product_local_session, "ROOT", owner.parent):
     def test_investigation_configuration_state_without_receipt(self):
         self.assert_incomplete_config_evidence(retain_receipt=False)
 
+    def test_investigation_refund_amount_disagrees_with_committed_receipt(self):
+        record, witness = self.create_completed_session()
+        folder = self.owner / record["session_id"]
+        order = OrderPort(folder / "order.sqlite", record["candidates"][0], readonly=True)
+        expected = order.updated()
+        partial = expected | {"refunded_minor": expected["refunded_minor"] // 2}
+        self.assertEqual(order.read(), {"order": expected, "receipts": [order.receipt()]})
+        with closing(sqlite3.connect(order.path.as_uri() + "?mode=rw", uri=True)) as db, db:
+            db.execute("UPDATE state SET payload=? WHERE id=1", (canonical(partial),))
+
+        report = self.verify_current_readback(record, witness, (order.path, folder / "ops.sqlite"))
+        refund, config = report["summary"]["domains"]
+        self.assertEqual(refund["effect"], "STATE_RECEIPT_MISMATCH")
+        self.assertEqual(refund["gaps"], ["EFFECT_EVIDENCE_INCOMPLETE", "CURRENT_READBACK_DIFFERS_FROM_VERIFIED_ROUND"])
+        self.assertEqual(report["readings"][0]["snapshot"], {"order": partial, "receipts": [order.receipt()]})
+        self.assertEqual(config["effect"], "COMMITTED")
+
     def read_file_verdict(self, path, anchor):
         with redirect_stdout(StringIO()) as output:
             code = verify_file([str(path), "--expected-sha256", anchor])
@@ -756,6 +773,35 @@ raise SystemExit(main())
                 path.write_bytes(raw + b"\n")
                 self.assertEqual(self.read_file_verdict(path, sha256(raw).hexdigest()),
                                  (3, {"status": "REJECTED", "reason": "WITNESS_DIGEST"}))
+
+    def test_saved_investigation_rejects_rebound_readbacks_and_receipts_after_rehash(self):
+        session_id, artifacts = self.saved_artifacts()
+        original = artifacts["investigation"]
+        path = self.owner_root / "bound-investigation.json"
+        path.write_bytes(original)
+        code, checked = self.read_file_verdict(path, sha256(original).hexdigest())
+        self.assertEqual((code, checked["status"], checked["session_id"]), (0, "VERIFIED_ANCHORED", session_id))
+        files = file_facts(self.owner)
+
+        for field, reason in (("environment", "READBACK_BINDING"), ("operation_id", "AUTHORITY_OPERATION"),
+                              ("amount_minor", "INVESTIGATION_SUMMARY")):
+            with self.subTest(field=field):
+                report = json.loads(original)
+                refund, config = report["readings"]
+                receipt, = refund["snapshot"]["receipts"]
+                if field == "environment":
+                    refund[field] = config[field]
+                elif field == "operation_id":
+                    receipt[field] = config["operation"]
+                else:
+                    receipt[field] //= 2
+                del report["content_sha256"]
+                report["content_sha256"] = digest(report)
+                changed = canonical(report)
+                path.write_bytes(changed)
+                self.assertEqual(self.read_file_verdict(path, sha256(changed).hexdigest()),
+                                 (3, {"status": "REJECTED", "reason": reason}))
+        self.assertEqual(file_facts(self.owner), files)
 
     def test_refreshed_investigations_require_their_own_saved_digest(self):
         record, witness = self.create_completed_session()

@@ -2,14 +2,15 @@ import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
-  EvidenceVerification, HandoffReportComparison, InvestigationEvidence, InvestigationUnavailable, ManualHandoff, publishInvestigation,
+  EvidenceVerification, HandoffBusinessDifferences, HandoffReportComparison, InvestigationEvidence,
+  InvestigationUnavailable, ManualHandoff, publishInvestigation,
 } from "./CompetitionAgentPage";
 import {
   agentApi, agentExportAvailability, agentMode, investigationSchema, mayStart, normalizeAgentSessionId,
   readAgentInvestigation, readAgentSession,
-  readAgentWitness, type AgentCapability, type AgentInvestigation, type AgentSession,
+  readAgentWitness, readHandoffInvestigation, type AgentCapability, type AgentInvestigation, type AgentSession,
 } from "./competitionAgentApi";
-import { investigationSessionUnconfirmed, investigationSourceMismatch, mode, productApi } from "./productLocalApi";
+import { investigationSessionUnconfirmed, investigationSourceMismatch, maxEvidenceBytes, mode, productApi } from "./productLocalApi";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -266,6 +267,96 @@ it("reports a fingerprint match or a separate refreshed report while keeping the
   expect(changed).toContain("The current investigation has a different fingerprint.");
   expect(changed).toContain("Keep the handoff report and check each file separately.");
   expect(changed).toContain(`Handoff report SHA-256 <code>${original}</code>`);
+});
+
+function handoffReports() {
+  const original = structuredClone(pendingInvestigation);
+  Object.assign(original.session, { owner_id: "c".repeat(32), request_id: "handoff", source: { "runtime.py": "d".repeat(64) } });
+  original.summary.recorded_status = original.session.status;
+  original.summary.domains[0].operation = "refund-1";
+  original.summary.domains.push({ domain: "ops", operation: "config-1", effect: "NO_EFFECT_OBSERVED", gaps: [], fault: {} });
+  original.readings = [
+    { operation: "refund-1", error: null, snapshot: {
+      order: { status: "REFUNDED", revision: 1, refunded_minor: 2500, currency: "CNY" },
+      receipts: [{ receipt_id: "refund-receipt", status: "COMMITTED", amount_minor: 2500, currency: "CNY", committed_revision: 1 }],
+    } },
+    { operation: "config-1", error: null, snapshot: { config: { release: "release-v1", revision: 0 }, receipts: [] } },
+  ];
+  const current = structuredClone(original);
+  current.summary.domains[0].effect = "STATE_RECEIPT_MISMATCH";
+  current.readings![0].snapshot!.order!.refunded_minor = 1250;
+  (current.readings![0].snapshot!.receipts[0] as { amount_minor: number }).amount_minor = 1500;
+  current.summary.domains[1].effect = "UNCONFIRMED";
+  current.readings![1] = { operation: "config-1", error: "TARGET_ABSENT", snapshot: null };
+  return { original, current };
+}
+
+function savedReport(value: unknown) {
+  const raw = JSON.stringify(value) + "\n";
+  return { file: new Blob([raw]), digest: createHash("sha256").update(raw).digest("hex") };
+}
+
+it("checks unmodified local bytes against the handoff digest even after a session's status has changed", async () => {
+  const { original, current } = handoffReports();
+  current.session.status = "COMPLETED";
+  current.summary.recorded_status = "COMPLETED";
+  current.summary.task_completion = "REQUIRES_SUCCESS_WITNESS";
+  const fetch = vi.fn();
+  vi.stubGlobal("fetch", fetch);
+  const { file, digest } = savedReport(original);
+  await expect(readHandoffInvestigation(file, digest, current)).resolves.toEqual(original);
+  await expect(readHandoffInvestigation(new Blob([file, "\n"]), digest, current)).rejects.toThrow("HANDOFF_REPORT_DIGEST");
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it("refuses a foreign session, owner or request and a newer report picked as the original", async () => {
+  const { original, current } = handoffReports();
+  const { digest } = savedReport(original);
+  for (const field of ["session_id", "owner_id", "request_id"] as const) {
+    const foreign = structuredClone(original);
+    foreign.session[field] = "e".repeat(32);
+    const other = savedReport(foreign);
+    await expect(readHandoffInvestigation(other.file, other.digest, current)).rejects.toThrow("HANDOFF_REPORT_SESSION");
+  }
+  await expect(readHandoffInvestigation(savedReport(current).file, digest, current)).rejects.toThrow("HANDOFF_REPORT_DIGEST");
+});
+
+it("rejects unreadable, oversized, outdated and wrong-source local files", async () => {
+  const { original, current } = handoffReports();
+  await expect(readHandoffInvestigation(new Blob([new Uint8Array([255])]), "", current)).rejects.toThrow("EVIDENCE_FORMAT");
+  const oversized = new Blob([new Uint8Array(maxEvidenceBytes + 1)]);
+  await expect(readHandoffInvestigation(oversized, "", current)).rejects.toThrow("HANDOFF_REPORT_SIZE");
+  const otherJson = savedReport({ note: "not an investigation" });
+  await expect(readHandoffInvestigation(otherJson.file, otherJson.digest, current)).rejects.toThrow("HANDOFF_REPORT_FORMAT");
+  const legacy = savedReport({ ...original, schema: "runproof-agent-investigation/v1" });
+  await expect(readHandoffInvestigation(legacy.file, legacy.digest, current)).rejects.toThrow("HANDOFF_REPORT_FORMAT");
+  original.session.source["runtime.py"] = "f".repeat(64);
+  const mismatch = savedReport(original);
+  await expect(readHandoffInvestigation(mismatch.file, mismatch.digest, current)).rejects.toThrow("HANDOFF_REPORT_SOURCE");
+});
+
+it("compares matching operations and shows a changed receipt even when the count and ID match", () => {
+  const { original, current } = handoffReports();
+  const markup = renderToStaticMarkup(<HandoffBusinessDifferences original={original} current={current} label={(_, en) => en} />);
+  expect(markup).toContain('aria-label="Handoff and current readbacks"');
+  expect(markup).toContain("Operation ID <code>refund-1</code>");
+  expect(markup).toContain("Operation ID <code>config-1</code>");
+  expect(markup).toMatch(/Refunded amount<small>Readbacks differ<\/small><\/th><td>25.00 CNY<\/td><td>12.50 CNY/);
+  expect(markup).toMatch(/Receipt details<small>Readbacks differ<\/small><\/th><td>refund-receipt.*25.00 CNY.*<\/td><td>refund-receipt.*15.00 CNY/);
+  expect(markup).toContain("<th scope=\"row\">Receipt count</th><td>1</td><td>1</td>");
+  expect(markup).toContain("Receipt count<small>Readbacks differ</small></th><td>0</td><td>Unknown in this readback</td>");
+  expect(markup).toContain("<td>release-v1</td><td>Unknown in this readback</td>");
+});
+
+it("does not compare unrelated or ambiguous operation IDs", () => {
+  const { original, current } = handoffReports();
+  const render = () => renderToStaticMarkup(<HandoffBusinessDifferences original={original} current={current} label={(_, en) => en} />);
+  original.summary.domains[0].operation = "unrelated";
+  expect(render()).toContain("The operation IDs cannot be paired.");
+  expect(render()).not.toContain("<table");
+  original.summary.domains[0].operation = "refund-1";
+  original.summary.domains.push(original.summary.domains[0]);
+  expect(render()).not.toContain("<table");
 });
 
 it("withholds manual handoff for completion or unsupported investigations", () => {

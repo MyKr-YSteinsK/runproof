@@ -4,7 +4,7 @@ import { AppShell } from "../../components/AppShell";
 import { useI18n } from "../../i18n";
 import {
   AgentLookupFailure, agentApi, agentExportAvailability, agentMode, investigationSchema, mayStart, normalizeAgentSessionId,
-  readAgentInvestigation, readAgentSession, readAgentWitness,
+  readAgentInvestigation, readAgentSession, readAgentWitness, readHandoffInvestigation,
   type AgentCapability, type AgentEvent, type AgentInvestigation, type AgentSession, type Snapshot,
 } from "./competitionAgentApi";
 import { investigationSessionUnconfirmed, investigationSourceMismatch } from "./productLocalApi";
@@ -298,6 +298,136 @@ export function HandoffReportComparison({ original, current, label }: { original
       : label("当前调查的文件指纹与交接报告不同。请保留原报告，分别核对两份文件。",
         "The current investigation has a different fingerprint. Keep the handoff report and check each file separately.")}</p>
     <p>{label("交接报告 SHA-256", "Handoff report SHA-256")} <code>{original}</code></p>
+  </div>;
+}
+
+function matchingOperation(domain: "order" | "ops", original: AgentInvestigation, current: AgentInvestigation) {
+  const before = original.summary.domains.filter(value => value.domain === domain);
+  const after = current.summary.domains.filter(value => value.domain === domain);
+  const operation = after[0]?.operation;
+  if (before.length !== 1 || after.length !== 1 || typeof operation !== "string" || !operation
+      || before[0].operation !== operation) return null;
+  return { domain, operation, before: before[0], after: after[0] };
+}
+
+function amountInReport(value: unknown, currency: unknown, label: Label) {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || typeof currency !== "string" || !currency) return;
+  return currency === "CNY" ? `${(value / 100).toFixed(2)} CNY`
+    : label(`${value} ${currency} 最小单位`, `${value} ${currency} minor units`);
+}
+
+function receiptDetails(snapshot: Snapshot | undefined, domain: string, label: Label) {
+  if (!snapshot) return;
+  if (snapshot.receipts.length === 0) return label("无收据", "No receipts");
+  return snapshot.receipts.map(value => {
+    const receipt = value && typeof value === "object" ? value as Record<string, unknown> : {};
+    const revision = domain === "order" ? receipt.committed_revision : receipt.revision;
+    const fields = [receipt.receipt_id, receipt.status, domain === "order"
+      ? amountInReport(receipt.amount_minor, receipt.currency, label) : receipt.release,
+    typeof revision === "number" && Number.isSafeInteger(revision)
+      ? `${label("修订号", "revision")} ${revision}` : undefined];
+    return fields.filter(field => typeof field === "string" && field).join(" · ")
+      || label("详情未知", "Details unknown");
+  }).sort().join("\n");
+}
+
+export function HandoffBusinessDifferences({ original, current, label }: {
+  original: AgentInvestigation; current: AgentInvestigation; label: Label;
+}) {
+  const order = matchingOperation("order", original, current);
+  const ops = matchingOperation("ops", original, current);
+  if (!order || !ops || order.operation === ops.operation) return <p role="status">{label(
+    "两份报告的操作编号无法一一对应。请分别独立复核两份文件。",
+    "The operation IDs cannot be paired. Verify each file independently.",
+  )}</p>;
+
+  const unknown = label("本次读回未知", "Unknown in this readback");
+  return <table className="ca-handoff-table" aria-label={label("交接与本次读回对照", "Handoff and current readbacks")}>
+    <thead><tr>
+      <th scope="col">{label("核对项", "Item")}</th>
+      <th scope="col">{label("交接报告", "Handoff report")}</th>
+      <th scope="col">{label("当前报告", "Current report")}</th>
+    </tr></thead>
+    {[order, ops].map(({ domain, operation, before, after }) => {
+      const previous = observedSnapshot(original, before);
+      const latest = observedSnapshot(current, after);
+      const previousState = readbackState(domain, previous);
+      const latestState = readbackState(domain, latest);
+      const effectLabel = (value: string) => {
+        const words = investigationEffects.get(value);
+        return words && label(...words);
+      };
+      const rows = [
+        [label("效果", "Effect"), effectLabel(before.effect), effectLabel(after.effect)],
+        [domain === "order" ? label("订单状态", "Order status") : label("配置版本", "Configuration version"),
+          previousState?.versionOrStatus, latestState?.versionOrStatus],
+        [label("修订号", "Revision"), previousState?.revision, latestState?.revision],
+        [label("收据数", "Receipt count"), previous?.receipts.length, latest?.receipts.length],
+        [label("收据详情", "Receipt details"), receiptDetails(previous, domain, label), receiptDetails(latest, domain, label)],
+      ];
+      if (domain === "order") rows.splice(2, 0, [label("退款金额", "Refunded amount"),
+        amountInReport(previous?.order?.refunded_minor, previous?.order?.currency, label),
+        amountInReport(latest?.order?.refunded_minor, latest?.order?.currency, label)]);
+      return <tbody key={domain}>
+        <tr><th scope="rowgroup" colSpan={3}>{domainName(domain, label)} · {label("操作编号", "Operation ID")} <code>{operation}</code></th></tr>
+        {rows.map(([name, left, right]) => <tr key={name}>
+          <th scope="row">{name}{left !== right && <small>{label("读回不同", "Readbacks differ")}</small>}</th>
+          <td>{left ?? unknown}</td>
+          <td>{right ?? unknown}</td>
+        </tr>)}
+      </tbody>;
+    })}
+  </table>;
+}
+
+const handoffFileErrors: Record<string, [string, string]> = {
+  HANDOFF_REPORT_SESSION: ["所选文件属于其他会话或数据目录。请选择交接时保存的报告。",
+    "The selected file belongs to another session or data directory. Choose the saved handoff report."],
+  HANDOFF_REPORT_DIGEST: ["所选文件的 SHA-256 与交接摘要不符。请核对原件。",
+    "The selected file's SHA-256 does not match the handoff. Check the original file."],
+  HANDOFF_REPORT_FORMAT: ["两份报告的格式不兼容。请按各自版本独立复核。",
+    "The report formats are incompatible. Verify each file with its matching version."],
+  HANDOFF_REPORT_SOURCE: ["两份报告的源码身份不同。请按各自版本独立复核。",
+    "The reports use different source versions. Verify each file with its matching version."],
+  HANDOFF_REPORT_SIZE: ["调查文件必须非空，且至多 64 KiB。请核对保存的原件。",
+    "The investigation file must be nonempty and at most 64 KiB. Check the saved original."],
+};
+
+function OriginalInvestigationComparison({ expected, current, label }: {
+  expected: string; current: AgentInvestigation; label: Label;
+}) {
+  const [selection, setSelection] = useState<{ state: "reading" } | { state: "unavailable"; reason: string }
+    | { state: "ready"; report: AgentInvestigation }>();
+  const generation = useRef(0);
+
+  async function compare(file: File) {
+    const epoch = ++generation.current;
+    setSelection({ state: "reading" });
+    try {
+      const report = await readHandoffInvestigation(file, expected, current);
+      if (epoch === generation.current) setSelection({ state: "ready", report });
+    } catch (error) {
+      if (epoch === generation.current) setSelection({ state: "unavailable", reason: reasonCode(error, "EVIDENCE_FORMAT") });
+    }
+  }
+
+  return <div className="ca-handoff-file">
+    <label htmlFor="ca-handoff-original">{label("选择交接时保存的原调查报告", "Choose the saved handoff investigation")}</label>
+    <input id="ca-handoff-original" type="file" accept=".json,application/json" aria-describedby="ca-handoff-file-help" onChange={event => {
+      const input = event.currentTarget;
+      const file = input.files?.[0];
+      input.value = "";
+      if (file) void compare(file);
+    }} />
+    <p id="ca-handoff-file-help">{label("文件只在本机读取。手头没有原件时，请向交接人索取。",
+      "The file is read on this device. If you do not have it, ask the person who handed off the session.")}</p>
+    <div role="status">
+      {selection?.state === "reading" && label("正在核对原报告。", "Checking the saved report.")}
+      {selection?.state === "unavailable" && label(...(handoffFileErrors[selection.reason] ??
+        ["无法读取所选调查文件。请选择保存的调查 JSON。", "Could not read the selected investigation. Choose the saved investigation JSON."]))}
+      {selection?.state === "ready" && label("所选文件与交接 SHA-256 一致。", "The selected file matches the handoff SHA-256.")}
+    </div>
+    {selection?.state === "ready" && <HandoffBusinessDifferences original={selection.report} current={current} label={label} />}
   </div>;
 }
 
@@ -601,6 +731,9 @@ export function CompetitionAgentPage({ search }: { search: string }) {
             <p>{l("调查 SHA-256", "Investigation SHA-256")} <code>{investigationFile.hash}</code></p>
             {handoffDigest &&
               <HandoffReportComparison original={handoffDigest} current={investigationFile.hash} label={l} />}
+            {handoffDigest && handoffDigest !== investigationFile.hash && investigationFile.report.schema === investigationSchema &&
+              <OriginalInvestigationComparison key={`${handoffDigest}:${investigationFile.hash}`} expected={handoffDigest}
+                current={investigationFile.report} label={l} />}
             <ManualHandoff key={`${investigationFile.hash}:${zh}`} report={investigationFile.report}
               hash={investigationFile.hash} label={l} origin={window.location.origin} />
           </>}
