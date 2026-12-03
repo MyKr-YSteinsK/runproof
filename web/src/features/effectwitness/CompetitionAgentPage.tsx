@@ -24,6 +24,12 @@ function pendingRequest(owner: string, value?: string | null) {
   } catch { return transient.get(key) ?? null; }
 }
 const route = "/effectwitness/agent";
+type RecoveryRequest = { requestId: string; ownerId: string };
+
+function requestRecoveryPath({ requestId, ownerId }: RecoveryRequest) {
+  return `${route}?${new URLSearchParams({ request: requestId, owner: ownerId })}`;
+}
+
 const eventLabels: Record<string, [string, string]> = {
   CONTRACTS_FROZEN: ["合同冻结", "Contracts frozen"],
   AGENT_OBSERVATION: ["Agent 读取当前观察", "Agent observation"],
@@ -647,6 +653,42 @@ export function InvestigationEvidence({ report, label }: {
   </section>;
 }
 
+export function AgentRequestRecovery({ requestId, ownerId, label, origin = "" }: RecoveryRequest & {
+  label: Label; origin?: string;
+}) {
+  const [copyResult, setCopyResult] = useState<"copied" | "unavailable">();
+  if (normalizeAgentRequestId(requestId) !== requestId || normalizeAgentSessionId(ownerId) !== ownerId) return null;
+  const link = requestRecoveryPath({ requestId, ownerId });
+  const requestLabel = label("原请求编号", "Original request ID");
+  const ownerLabel = label("原目录标识", "Original data directory ID");
+  const linkLabel = label("按原请求只读找回", "Find the original request read-only");
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(`${requestLabel} ${requestId}\n${ownerLabel} ${ownerId}\n${linkLabel} ${origin}${link}`);
+      setCopyResult("copied");
+    } catch {
+      setCopyResult("unavailable");
+    }
+  }
+
+  return <aside id="ca-request-recovery" className="ca-effect" aria-labelledby="ca-request-recovery-title">
+    <h3 id="ca-request-recovery-title">{label("保留原请求", "Keep the original request")}</h3>
+    <dl>
+      <div><dt>{requestLabel}</dt><dd><code>{requestId}</code></dd></div>
+      <div><dt>{ownerLabel}</dt><dd><code>{ownerId}</code></dd></div>
+    </dl>
+    <div className="ca-actions">
+      <a href={link}>{linkLabel}</a>
+      <button type="button" onClick={() => void copy()}>{label("复制请求编号和目录", "Copy the request ID and directory")}</button>
+    </div>
+    {copyResult && <p role="status">{copyResult === "copied"
+      ? label("已复制原请求编号、目录标识和只读链接。", "Copied the original request ID, directory ID and read-only link.")
+      : label("无法访问剪贴板。请手动复制编号、目录标识或链接。",
+        "Clipboard unavailable. Copy the request ID, directory ID or link manually.")}</p>}
+  </aside>;
+}
+
 export function CompetitionAgentPage({ search }: { search: string }) {
   const zh = useI18n().locale === "zh-CN";
   const l = (cn: string, en: string) => zh ? cn : en;
@@ -666,6 +708,7 @@ export function CompetitionAgentPage({ search }: { search: string }) {
   const [confirmation, setConfirmation] = useState(false);
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState(false);
+  const [pendingRecovery, setPendingRecovery] = useState<RecoveryRequest | null>(null);
   const [investigation, setInvestigation] = useState<InvestigationRead | null>(null);
   const [investigationExportError, setInvestigationExportError] = useState<string | null>(null);
   const [witnessExport, setWitnessExport] = useState<WitnessExport | null>(null);
@@ -678,6 +721,7 @@ export function CompetitionAgentPage({ search }: { search: string }) {
     const epoch = ++generation.current;
     const current = () => generation.current === epoch;
     setCap(null); setSession(null); setNotice(""); setInvestigation(null); setConfirmation(false);
+    setPendingRecovery(null);
     setInvestigationExportError(null);
     setWitnessExport(null);
     setSelected(Number(new URLSearchParams(window.location.search).get("event")) || 0);
@@ -686,7 +730,9 @@ export function CompetitionAgentPage({ search }: { search: string }) {
         const { capability: value, session: data, pendingId: key } = await readAgentSession(requested, pendingRequest,
           { owner: handoffOwner, reportSha256: handoffDigest, requestId: requestedRequest });
         if (!current()) return;
-        if (key && value.instance && data?.request_id === key) pendingRequest(value.instance, null);
+        if (key && value.instance && data?.request_id === key && pendingRequest(value.instance) === key) {
+          pendingRequest(value.instance, null);
+        }
         setPending(!!(value.instance && pendingRequest(value.instance)));
         setSession(data); setCap(value);
         if (data) {
@@ -695,7 +741,13 @@ export function CompetitionAgentPage({ search }: { search: string }) {
         }
       } catch (error) {
         if (!current()) return;
-        if (error instanceof AgentLookupFailure) setCap(error.capability);
+        if (error instanceof AgentLookupFailure) {
+          setCap(error.capability);
+          if (error.pendingId && error.capability.instance) {
+            setPending(true);
+            setPendingRecovery({ requestId: error.pendingId, ownerId: error.capability.instance });
+          }
+        }
         setNotice(reasonCode(error, "READBACK_UNAVAILABLE"));
       }
     }
@@ -715,6 +767,9 @@ export function CompetitionAgentPage({ search }: { search: string }) {
   }, [session?.session_id, selected]);
   const explicitLookup = requested !== null || requestedRequest !== null;
   const startAllowed = mayStart(cap, pending) && !busy && !notice && !session && !explicitLookup;
+  const linkedRecovery = notice && requested === null && requestedRequest && handoffOwner && handoffDigest === null
+    ? { requestId: requestedRequest.trim(), ownerId: handoffOwner } : null;
+  const recovery = session ? null : pendingRecovery ?? linkedRecovery;
   const investigationFile = investigation?.state === "ready" ? investigation : null;
   const investigationName = session && investigationFile
     ? investigationFilename(session.session_id, investigationFile.hash) : null;
@@ -777,22 +832,41 @@ export function CompetitionAgentPage({ search }: { search: string }) {
     if (!startAllowed || !confirmation || !cap?.instance || submitting.current) return;
     submitting.current = true;
     const epoch = generation.current;
+    const ownerId = cap.instance;
+    let issued = false;
     try {
       const fresh = await agentApi.capability();
       if (epoch !== generation.current) return;
-      if (fresh.instance !== cap.instance || !mayStart(fresh, !!pendingRequest(cap.instance))) throw Error("OWNER_CHANGED");
+      if (fresh.instance !== ownerId || normalizeAgentSessionId(ownerId) !== ownerId
+          || !mayStart(fresh, !!pendingRequest(ownerId))) throw Error("OWNER_CHANGED");
       const id = crypto.randomUUID();
-      pendingRequest(cap.instance, id);
+      const original = { requestId: id, ownerId };
+      // Keep a bound read-only address even if the tab reloads while the POST is in flight.
+      history.replaceState(history.state, "", requestRecoveryPath(original));
+      pendingRequest(ownerId, id);
+      setPendingRecovery(original);
       setPending(true); setBusy(true);
-      const data = await agentApi.start(id, cap.instance);
+      issued = true;
+      const data = await agentApi.start(id, ownerId);
       if (epoch !== generation.current) return;
-      if (data.mode !== agentMode || data.request_id !== id || data.owner_id !== cap.instance) throw Error("SESSION_IDENTITY");
-      pendingRequest(cap.instance, null);
+      if (data.mode !== agentMode || data.request_id !== id || data.owner_id !== ownerId || data.provider_reservations !== 0
+          || typeof data.session_id !== "string" || normalizeAgentSessionId(data.session_id) !== data.session_id) {
+        throw Error("SESSION_IDENTITY");
+      }
+      if (pendingRequest(ownerId) === id) pendingRequest(ownerId, null);
       bookmark(data.session_id);
-      refreshReadback();
     } catch {
-      if (epoch === generation.current) {setCap(null); setNotice("RECONCILE_REQUIRED");}
-    } finally { submitting.current = false; setBusy(false); setConfirmation(false); }
+      if (epoch === generation.current && !issued) {
+        setCap(null);
+        setNotice("READBACK_UNAVAILABLE");
+      }
+    } finally {
+      submitting.current = false;
+      setBusy(false);
+      setConfirmation(false);
+      // On a lost reply this selects the original request using the existing GET-only route.
+      if (epoch === generation.current && issued) window.dispatchEvent(new PopStateEvent("popstate"));
+    }
   }
   function downloadInvestigation() {
     if (!cap || !investigationFile || !investigationName) return;
@@ -882,6 +956,8 @@ export function CompetitionAgentPage({ search }: { search: string }) {
         <button type="button" disabled={!startAllowed || !confirmation} onClick={start}>{l("运行受控 Agent 实验", "Run controlled Agent experiment")}</button>
         <button type="button" disabled={busy} onClick={refreshReadback}>{l("刷新只读结果", "Refresh read-only results")}</button>
       </div>
+      {recovery && <AgentRequestRecovery key={requestRecoveryPath(recovery)} {...recovery}
+        label={l} origin={window.location.origin} />}
       <div className="ca-contracts">
         {[
           ["Execution", l("工具白名单、操作身份、写入权限", "Allowed tools, operation identity and write permissions"), "execution"],

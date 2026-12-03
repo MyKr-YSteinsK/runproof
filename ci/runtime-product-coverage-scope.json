@@ -1,5 +1,5 @@
 {
-  "policy": "product-runtime/v23",
+  "policy": "product-runtime/v24",
   "exclusions": [
     {
       "route": "FROZEN_PRIVATE_ARTIFACT",
@@ -493,6 +493,16 @@
         "test_effectwitness_pge_r72r2.BudgetTests.test_resource_limit_session_once",
         "test_effectwitness_pge_r72r3.BudgetTests.test_component_rejects_slot_and_price_forgery",
         "test_effectwitness_pge_r72r3.BudgetTests.test_resource_limit_session_once"
+      ]
+    },
+    {
+      "route": "DEDICATED_RUNNER",
+      "reason": "Current tests verify persistent configuration and refund effects with independent SQLite readback and one receipt per operation. The archived pilot CLI provider.drive round-trip and transport use a separate path. Current modeled experiments check feedback/accounting and stop on a transport timeout with unknown usage.",
+      "ids": [
+        "test_effectwitness_ops.OpsTests.test_normal_persistence_independent_reader_and_idempotent_replay",
+        "test_effectwitness_pilot.PilotTests.test_mock_provider_roundtrip_counts_and_submits_real_tool_result",
+        "test_effectwitness_pilot.PilotTests.test_mock_transport_failure_is_one_attempt_no_retry_unknown_usage",
+        "test_effectwitness_pilot.PilotTests.test_persistent_refund_independent_connection_and_diffs"
       ]
     }
   ]

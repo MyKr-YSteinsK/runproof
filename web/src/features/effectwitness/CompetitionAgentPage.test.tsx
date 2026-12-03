@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
-  EvidenceVerification, HandoffBusinessDifferences, HandoffEvidenceVerification, HandoffReportComparison, InvestigationEvidence,
+  AgentRequestRecovery, EvidenceVerification, HandoffBusinessDifferences, HandoffEvidenceVerification, HandoffReportComparison, InvestigationEvidence,
   investigationFilename, InvestigationUnavailable, ManualHandoff, publishInvestigation,
 } from "./CompetitionAgentPage";
 import {
@@ -343,6 +343,24 @@ it("reports a fingerprint match or a separate refreshed report while keeping the
   expect(changed).toContain("The current investigation has a different fingerprint.");
   expect(changed).toContain("Keep the handoff report and check each file separately.");
   expect(changed).toContain(`Handoff report SHA-256 <code>${original}</code>`);
+});
+
+it("presents a read-only recovery link and both original identifiers", () => {
+  const requestId = "Saved_Original_42";
+  const ownerId = "c".repeat(32);
+  const panel = renderToStaticMarkup(<AgentRequestRecovery requestId={requestId} ownerId={ownerId} label={cn => cn} />);
+  expect(panel).toContain(`<code>${requestId}</code>`);
+  expect(panel).toContain(`<code>${ownerId}</code>`);
+  expect(panel).toContain(`href="/effectwitness/agent?request=${requestId}&amp;owner=${ownerId}"`);
+  expect(panel).toContain("复制请求编号和目录");
+});
+
+it("hides recovery links with an invalid request or directory ID", () => {
+  const id = "Saved_Original_42";
+  const owner = "c".repeat(32);
+  for (const [requestId, ownerId] of [["", owner], ["bad request", owner], [id, ""], [id, "Z".repeat(32)]]) {
+    expect(renderToStaticMarkup(<AgentRequestRecovery requestId={requestId} ownerId={ownerId} label={cn => cn} />)).toBe("");
+  }
 });
 
 it("pairs each report with its own path variable and the corresponding digest", () => {
@@ -722,6 +740,41 @@ describe("independent Reference Agent reads", () => {
     await expect(readAgentSession(null, pending)).resolves.toEqual({ capability, session, pendingId: request });
     expect(pending).toHaveBeenCalledWith(owner);
     expect(fetch.mock.calls[1][0]).toBe("/effectwitness-product-api/request/" + request);
+  });
+
+  it("keeps pending identifiers when the original request has no record on either read-only route", async () => {
+    const fetch = fetchReplies(response(capability), new Response(null, { status: 404 }),
+      response(capability), new Response(null, { status: 404 }));
+    const options = { requestId: request, owner };
+    await expect(readAgentSession(null, () => request)).rejects.toMatchObject({
+      message: "RECONCILE_REQUIRED", capability, pendingId: request,
+    });
+    await expect(readAgentSession(null, () => request, options)).rejects.toMatchObject({
+      message: "RECONCILE_REQUIRED", capability, pendingId: request,
+    });
+    expect(fetch.mock.calls.map(([url, init]) => [url, init.method])).toEqual([
+      ["/effectwitness-product-api/capability", undefined], ["/effectwitness-product-api/request/" + request, undefined],
+      ["/effectwitness-product-api/capability", undefined], ["/effectwitness-product-api/request/" + request, undefined],
+    ]);
+  });
+
+  it("preserves the pending context and read failure when the request lookup is unavailable", async () => {
+    const fetch = fetchReplies(response(capability), new Response(null, { status: 503 }));
+    await expect(readAgentSession(null, () => request)).rejects.toMatchObject({
+      message: "GATEWAY_503", capability, pendingId: request,
+    });
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(fetch.mock.calls[1][0]).toBe("/effectwitness-product-api/request/" + request);
+  });
+
+  it("preserves the pending context if a returned record has the wrong request ID", async () => {
+    const fetch = fetchReplies(response(capability), response({ ...session, request_id: "different_request" }));
+    await expect(readAgentSession(null, () => request)).rejects.toMatchObject({
+      message: "SESSION_IDENTITY", capability, pendingId: request,
+    });
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      "/effectwitness-product-api/capability", "/effectwitness-product-api/request/" + request,
+    ]);
   });
 
   it("keeps an explicit session link usable with a different pending request", async () => {

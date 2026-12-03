@@ -17,10 +17,10 @@
 
 只读重开时，启动器会先核对 nonce 对应的目录和账本。如果提示找不到保存的运行，请核对原启动输出的 nonce。如果目录存在但账本缺失，保留目录供调查。
 
-1. 新 owner 页面先查询 capability，用户勾选并启动后产生 request 和 session。记录两者及 owner nonce。第二轮意图里的 `input_feedback_sha256` 可回查第一轮独立效果验证。
-2. 若浏览器超时，刷新原地址，或停止后按原 nonce 只读打开 `/effectwitness/agent?session=<id>&event=<seq>`。只知道原请求编号时，在网页「查找原会话」中选择「原请求编号」。已有 owner 无法初始化或记录不匹配时保留目录调查。
+1. 新 owner 页面先查询 capability，用户勾选并启动后创建原请求编号。发出请求前，地址栏保留带目录标识的只读找回链接。正常取得会话后转到会话地址。记录两者及 owner nonce。第二轮意图里的 `input_feedback_sha256` 可回查第一轮独立效果验证。
+2. 浏览器没有收到完整回复时，在「保留原请求」处复制原请求编号、目录和只读链接。可以刷新当前页，或在原目录重新打开该链接。只知道原请求编号时，在网页「查找原会话」中选择「原请求编号」。已有 owner 无法初始化或记录不匹配时保留目录调查。 [RPF-186](https://github.com/MyKr-YSteinsK/runproof/issues/75)
 
-   明确的会话或请求地址只查指定编号，查无记录时显示要查的编号和当前数据目录。默认页面先查当前 owner 保存的待核对 request，无待核对请求才读最新会话。默认待核对请求查无记录时会提示结果待核对，并保留 request。可刷新只读结果，或按已知编号查找。
+   明确的会话或请求地址只查指定编号。默认页面先查当前 owner 保存的待核对请求，无待核对请求才读最新会话。查无记录或网关暂不可用时，按原链接保留编号和目录，结果确认前暂停重试。查回匹配的原会话后，可以下载当前调查并按读回和收据判断。
 3. 页面调查按原 environment 和 operation 重开目标 SQLite，展示收据与证据缺口。中断可能保留原 `RUNNING`，调查报告将后续动作列为人工处理。调查就绪后可下载当前报告，完成会话也可下载原 Witness。将 `$file` 设为待复核 JSON 的绝对路径，用 `& $py -B -m runtime.runproof_runtime.effectwitness.competition_agent_verify_file $file` 复核内容。有独立可信摘要时才添加 `--expected-sha256 $anchor`。历史工程包使用包内随附的验证命令。
 4. 持久预约及中断回归运行 `& $py -B -m unittest -v ci.test_rpf115_recovery ci.test_rpf116_investigation`。RPF-116 的检查点包含进入 `ResponseLost` 分支以后、写入 `UNKNOWN_OBSERVED` 以前的位置。[运行证据与复现](../../spikes/rpf-116/RESULT.md)
 

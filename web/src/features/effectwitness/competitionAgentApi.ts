@@ -77,10 +77,12 @@ export function normalizeAgentRequestId(value: string) {
 
 export class AgentLookupFailure extends Error {
   readonly capability: AgentCapability;
+  readonly pendingId: string | null;
 
-  constructor(reason: "HANDOFF_OWNER_MISMATCH" | "IDENTITY_NOT_FOUND", capability: AgentCapability) {
+  constructor(reason: string, capability: AgentCapability, pendingId: string | null = null) {
     super(reason);
     this.capability = capability;
+    this.pendingId = pendingId;
   }
 }
 
@@ -109,22 +111,23 @@ export async function readAgentSession(
   const lookupId = sessionId || explicitRequest || pendingId;
   if (!lookupId) return { capability, session: null, pendingId };
 
-  let session: AgentSession;
   try {
-    session = sessionId ? await agentApi.session(lookupId) : await agentApi.request(lookupId);
-  } catch (error) {
-    if (error instanceof Error && error.message === "GATEWAY_404") {
-      if (sessionId || explicitRequest) throw new AgentLookupFailure("IDENTITY_NOT_FOUND", capability);
-      throw Error("RECONCILE_REQUIRED");
+    const session = sessionId ? await agentApi.session(lookupId) : await agentApi.request(lookupId);
+    if (!session?.session_id || !session.request_id || !capability.instance || session.owner_id !== capability.instance
+        || session.mode !== agentMode || session.provider_reservations !== 0
+        || (sessionId ? session.session_id : session.request_id) !== lookupId) {
+      throw Error("SESSION_IDENTITY");
     }
+    return { capability, session, pendingId };
+  } catch (error) {
+    const notFound = error instanceof Error && error.message === "GATEWAY_404";
+    if (!sessionId && lookupId === pendingId) {
+      const reason = notFound || !(error instanceof Error) ? "RECONCILE_REQUIRED" : error.message;
+      throw new AgentLookupFailure(reason, capability, lookupId);
+    }
+    if (notFound) throw new AgentLookupFailure("IDENTITY_NOT_FOUND", capability);
     throw error;
   }
-  if (!session?.session_id || !session.request_id || !capability.instance || session.owner_id !== capability.instance
-      || session.mode !== agentMode || session.provider_reservations !== 0
-      || (sessionId ? session.session_id : session.request_id) !== lookupId) {
-    throw Error("SESSION_IDENTITY");
-  }
-  return { capability, session, pendingId };
 }
 
 function decodeEvidence<T>(bytes: ArrayBuffer): T {
