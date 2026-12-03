@@ -3811,12 +3811,13 @@
     },
     {
       "path": "runtime/tests/test_effectwitness_request_replay.py",
-      "source_sha256": "2f2381afed4141ba60a7cc2efd5f8f386172dc61d0af12d7311384576de63104",
+      "source_sha256": "86536d58b25aae9b02a27f0da045eb25043c4a30b41c78038e9acdab273f0030",
       "default": "PORTABLE",
       "rules": [],
       "required_ids": [
         "test_effectwitness_request_replay.RequestReplayTests.test_completed_request_reopens_with_same_witness_and_single_refund",
         "test_effectwitness_request_replay.RequestReplayTests.test_config_commit_rejected_stops_without_replaying",
+        "test_effectwitness_request_replay.RequestReplayTests.test_config_readback_recovers_without_completing_session",
         "test_effectwitness_request_replay.RequestReplayTests.test_config_response_lost_after_commit_stops_without_replaying",
         "test_effectwitness_request_replay.RequestReplayTests.test_consumed_owner_rejects_new_request_and_retains_original",
         "test_effectwitness_request_replay.RequestReplayTests.test_controller_requires_refund_and_refuses_writes_while_unknown",
@@ -3825,6 +3826,7 @@
         "test_effectwitness_request_replay.RequestReplayTests.test_invalid_request_shape_cannot_reserve_or_start",
         "test_effectwitness_request_replay.RequestReplayTests.test_investigation_configuration_receipt_without_matching_state",
         "test_effectwitness_request_replay.RequestReplayTests.test_investigation_configuration_state_without_receipt",
+        "test_effectwitness_request_replay.RequestReplayTests.test_investigation_fault_flags_follow_persisted_events_after_rehash",
         "test_effectwitness_request_replay.RequestReplayTests.test_investigation_file_digest_checked_before_decoding",
         "test_effectwitness_request_replay.RequestReplayTests.test_investigation_linked_session_directory_opens_no_targets",
         "test_effectwitness_request_replay.RequestReplayTests.test_investigation_shared_configuration_file_reads_only_order",
@@ -3841,7 +3843,9 @@
         "test_effectwitness_request_replay.RequestReplayTests.test_sqlite_commit_rejected_when_freezing_witness_keeps_session_in_review",
         "test_effectwitness_request_replay.RequestReplayTests.test_sqlite_full_when_freezing_witness_keeps_the_committed_effects",
         "test_effectwitness_request_replay.RequestReplayTests.test_sqlite_update_rejected_before_refund_keeps_only_committed_events",
-        "test_effectwitness_request_replay.RequestReplayTests.test_unavailable_readback_holds_repeated_request_without_more_writes"
+        "test_effectwitness_request_replay.RequestReplayTests.test_unavailable_readback_holds_repeated_request_without_more_writes",
+        "test_effectwitness_request_replay.RequestReplayTests.test_witness_rejects_receipt_and_tool_return_contradictions",
+        "test_effectwitness_request_replay.RequestReplayTests.test_witness_rejects_reordered_events_with_fresh_hashes"
       ]
     },
     {

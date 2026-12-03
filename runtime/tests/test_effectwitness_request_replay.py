@@ -1,5 +1,5 @@
 """Validate request replay, ledger failures and owner separation with synthetic ledgers."""
-from contextlib import closing, redirect_stdout
+from contextlib import closing, nullcontext, redirect_stdout
 from hashlib import sha256
 from io import StringIO
 import json
@@ -14,8 +14,8 @@ import unittest
 from unittest.mock import patch
 
 from runtime.runproof_runtime.effectwitness import product_local_session
-from runtime.runproof_runtime.effectwitness.competition_agent import MODE, tool_intent
-from runtime.runproof_runtime.effectwitness.competition_agent_session import AgentProduct, ControllerGate, observation
+from runtime.runproof_runtime.effectwitness.competition_agent import AgentPolicy, MODE, tool_intent
+from runtime.runproof_runtime.effectwitness.competition_agent_session import AgentProduct, ControllerGate, append, observation
 from runtime.runproof_runtime.effectwitness.competition_agent_verify import verify
 from runtime.runproof_runtime.effectwitness.competition_agent_verify_file import main as verify_file
 from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical, digest
@@ -316,6 +316,100 @@ class RequestReplayTests(unittest.TestCase):
 
         self.assert_configuration_interruption(lose_acknowledgement, committed=True)
 
+    def test_config_readback_recovers_without_completing_session(self):
+        write_once = OpsPort.write_once
+
+        def lose_response(port):
+            write_once(port)
+            raise OSError("synthetic response loss after commit")
+
+        with (AgentProduct(self.owner).open() as writer,
+              patch.object(OpsPort, "write_once", autospec=True, side_effect=lose_response)):
+            record = writer.create(self.request)
+        path = self.owner / record["session_id"] / "ops.sqlite"
+        original = file_facts(self.owner)
+        self.assertEqual(record["status"], "RECONCILE_REQUIRED")
+        saved = self.owner_root / "retained-config.sqlite"
+        damaged = self.owner_root / "unreadable-config.sqlite"
+
+        def investigate():
+            with AgentProduct(self.owner).open(readonly=True) as reader:
+                self.assertEqual(reader.lookup("request", self.request["request_id"]), (record, None))
+                with patch.object(sqlite3, "connect", wraps=sqlite3.connect) as connect:
+                    report = reader.investigate(record)
+                self.assertTrue(connect.call_args_list)
+                self.assertTrue(all(call.args[0].endswith("?mode=ro") and call.kwargs == {"uri": True}
+                                    for call in connect.call_args_list))
+            raw = canonical(report)
+            checked = verify(raw, sha256(raw).hexdigest())
+            self.assertEqual(checked["status"], "VERIFIED_ANCHORED")
+            self.assertEqual(checked["assessment"]["next"], "MANUAL_REVIEW_NO_REPLAY")
+            self.assertEqual(checked["assessment"]["task_completion"], "NOT_ESTABLISHED")
+            self.assertEqual(checked["assessment"]["domains"][0]["effect"], "COMMITTED")
+            return report, checked["sha256"]
+
+        path.rename(saved)
+        try:
+            path.write_bytes(b"synthetic unreadable configuration data" * 4)
+            unreadable_files = file_facts(self.owner)
+            unavailable, first_digest = investigate()
+            self.assertEqual(file_facts(self.owner), unreadable_files)
+        finally:
+            if path.exists():
+                path.rename(damaged)
+            saved.rename(path)
+        self.assertEqual(unavailable["readings"][1]["error"], "TARGET_UNREADABLE")
+        self.assertIsNone(unavailable["readings"][1]["snapshot"])
+        self.assertEqual(unavailable["summary"]["domains"][1]["effect"], "UNCONFIRMED")
+
+        with (patch.object(OrderPort, "write_once", side_effect=AssertionError("refund replay")),
+              patch.object(OpsPort, "write_once", side_effect=AssertionError("configuration replay"))):
+            with AgentProduct(self.owner).open() as writer:
+                self.assertEqual(writer.create(self.request), record)
+            restored, second_digest = investigate()
+        self.assertNotEqual(first_digest, second_digest)
+        self.assertEqual(unavailable["session"], restored["session"])
+        self.assertEqual(restored["summary"]["domains"][1]["effect"], "COMMITTED")
+        config = OpsPort(path, record["candidates"][1], readonly=True)
+        self.assertEqual(restored["readings"][1]["snapshot"], {"config": config.updated(), "receipts": [config.receipt()]})
+        self.assertEqual(file_facts(self.owner), original)
+
+    def test_investigation_fault_flags_follow_persisted_events_after_rehash(self):
+        write_once = OrderPort.write_once
+
+        def lose_fault_event(port):
+            write_once(port)
+            raise OSError("synthetic interruption before fault observation")
+
+        cases = (
+            ("not-triggered", patch.object(AgentPolicy, "propose", return_value=None), False),
+            ("not-persisted", patch.object(OrderPort, "write_once", autospec=True, side_effect=lose_fault_event), None),
+            ("observed", nullcontext(), True),
+        )
+        for name, interruption, expected in cases:
+            with self.subTest(name=name):
+                owner = self.owner_root / name
+                AgentProduct.initialize(owner)
+                with AgentProduct(owner).open() as writer, interruption:
+                    record = writer.create(self.request)
+                with AgentProduct(owner).open(readonly=True) as reader:
+                    report = reader.investigate(record)
+                raw = canonical(report)
+                checked = verify(raw, sha256(raw).hexdigest())
+                order = checked["assessment"]["domains"][0]
+                self.assertEqual(order["fault"], {"planned": True, "triggered": expected,
+                                                 "observed": expected, "agent_exposed": False})
+                self.assertEqual("FAULT_EVENT_NOT_PERSISTED" in order["gaps"], expected is None)
+                if expected is None:
+                    self.assertEqual(order["effect"], "COMMITTED")
+                    self.assertEqual(len(report["readings"][0]["snapshot"]["receipts"]), 1)
+                report["summary"]["domains"][0]["fault"].update(triggered=expected is not True, observed=expected is not True)
+                del report["content_sha256"]
+                report["content_sha256"] = digest(report)
+                altered = canonical(report)
+                with self.assertRaisesRegex(ValueError, "^INVESTIGATION_SUMMARY$"):
+                    verify(altered, sha256(altered).hexdigest())
+
     def create_completed_session(self):
         with AgentProduct(self.owner).open() as writer:
             record = writer.create(self.request)
@@ -508,6 +602,45 @@ raise SystemExit(main())
                                  (3, {"status": "REJECTED", "reason": "WITNESS_DIGEST"}))
                 self.assertEqual(self.read_file_verdict(path, sha256(raw).hexdigest()),
                                  (3, {"status": "REJECTED", "reason": reason}))
+
+    def rebuild_witness_chain(self, artifact, events):
+        session = artifact["session"]
+        session["events"] = []
+        for event in events:
+            append(session, event["kind"], event["origin"], event["data"])
+        return canonical(artifact)
+
+    def test_witness_rejects_receipt_and_tool_return_contradictions(self):
+        _, raw = self.create_completed_session()
+        self.assertEqual(verify(raw, sha256(raw).hexdigest())["status"], "VERIFIED_ANCHORED")
+        for domain in ("order", "ops"):
+            for count in (0, 2):
+                with self.subTest(domain=domain, receipt_count=count):
+                    artifact = json.loads(raw)
+                    row = next(row for row in artifact["session"]["rounds"] if row["domain"] == domain)
+                    row["after"]["receipts"] *= count
+                    changed = canonical(artifact)
+                    with self.assertRaisesRegex(ValueError, "^EFFECT_UNCONFIRMED$"):
+                        verify(changed, sha256(changed).hexdigest())
+        artifact = json.loads(raw)
+        events = artifact["session"]["events"]
+        effect = next(event for event in events if event["kind"] == "OPS_EFFECT")
+        effect["data"]["status"] = "UNKNOWN_OUTCOME"
+        altered = self.rebuild_witness_chain(artifact, events)
+        with self.assertRaisesRegex(ValueError, "^WITNESS_CHAIN$"):
+            verify(altered, sha256(altered).hexdigest())
+
+    def test_witness_rejects_reordered_events_with_fresh_hashes(self):
+        _, raw = self.create_completed_session()
+        artifact = json.loads(raw)
+        events = artifact["session"]["events"]
+        index = next(i for i, event in enumerate(events) if event["kind"] == "AGENT_OBSERVATION")
+        self.assertEqual(events[index + 1]["kind"], "AGENT_INTENT")
+        events[index], events[index + 1] = events[index + 1], events[index]
+        self.assertEqual(verify(raw, sha256(raw).hexdigest())["status"], "VERIFIED_ANCHORED")
+        altered = self.rebuild_witness_chain(artifact, events)
+        with self.assertRaisesRegex(ValueError, "^WITNESS_CHAIN$"):
+            verify(altered, sha256(altered).hexdigest())
 
     def test_controller_requires_refund_and_refuses_writes_while_unknown(self):
         record, _ = self.create_completed_session()

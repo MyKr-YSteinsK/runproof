@@ -1,7 +1,9 @@
 import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { EvidenceVerification, InvestigationEvidence, InvestigationUnavailable, publishInvestigation } from "./CompetitionAgentPage";
+import {
+  EvidenceVerification, InvestigationEvidence, InvestigationUnavailable, ManualHandoff, publishInvestigation,
+} from "./CompetitionAgentPage";
 import {
   agentApi, agentExportAvailability, agentMode, investigationSchema, mayStart, readAgentInvestigation, readAgentSession,
   readAgentWitness, type AgentCapability, type AgentInvestigation, type AgentSession,
@@ -215,6 +217,51 @@ it("gives each export its own file verifier command and outcome guidance", () =>
     expect(investigation).toContain(`<code>${result}</code>`);
     expect(witness).toContain(`<code>${result}</code>`);
   }
+});
+
+it("summarizes verified and unresolved readbacks for the same investigation digest", () => {
+  const report = structuredClone(pendingInvestigation);
+  report.session.status = "RECONCILE_REQUIRED";
+  const order = { ...report.summary.domains[0], operation: "refund-1", gaps: [] };
+  report.summary.domains = [order, {
+    ...order, domain: "ops", operation: "config-1", effect: "UNCONFIRMED", gaps: ["TARGET_UNREADABLE"],
+  }];
+  report.readings = [
+    { operation: "config-1", error: "TARGET_UNREADABLE", snapshot: null },
+    { operation: "refund-1", error: null, snapshot: { order: { status: "REFUNDED", revision: 1 }, receipts: [{}] } },
+  ];
+  const first = renderToStaticMarkup(<ManualHandoff report={report} hash={"a".repeat(64)} label={cn => cn} />);
+  expect(first).toContain(`会话 ${report.session.session_id} · RECONCILE_REQUIRED`);
+  expect(first).toContain("任务完成尚未证实 · MANUAL_REVIEW_NO_REPLAY");
+  expect(first).toContain("调查 SHA-256 " + "a".repeat(64));
+  expect(first).toMatch(/订单退款 .*COMMITTED.*refund-1.*REFUNDED.*本次收据 1/);
+  expect(first).toMatch(/运维配置 .*UNCONFIRMED.*config-1.*本次收据未知.*无法读取目标数据库。.*TARGET_UNREADABLE/);
+  expect(first).not.toContain("本次收据 0");
+
+  report.summary.domains[1].effect = "NO_EFFECT_OBSERVED";
+  report.summary.domains[1].gaps = [];
+  const config = { operation: "config-1", error: null, snapshot: { config: { release: "release-v1", revision: 0 }, receipts: [] } };
+  report.readings[0] = config;
+  const render = () => renderToStaticMarkup(<ManualHandoff report={report} hash={"b".repeat(64)} label={(_, en) => en} />);
+  expect(render()).toMatch(/Configuration .*NO_EFFECT_OBSERVED.*config-1.*release-v1.*Receipts in this readback 0/);
+  expect(render()).toContain("Investigation SHA-256 " + "b".repeat(64));
+  expect(render()).not.toContain("a".repeat(64));
+  report.readings.push(config);
+  expect(render()).toMatch(/Configuration .*Receipt count unknown in this readback/);
+  expect(render()).not.toContain("release-v1");
+});
+
+it("withholds manual handoff for completion or unsupported investigations", () => {
+  const report = structuredClone(pendingInvestigation);
+  const render = () => renderToStaticMarkup(<ManualHandoff report={report} hash={"a".repeat(64)} label={cn => cn} />);
+  report.schema = "runproof-agent-investigation/v1";
+  expect(render()).toBe("");
+  report.schema = investigationSchema;
+  report.session.status = "COMPLETED";
+  expect(render()).toBe("");
+  report.session.status = "RUNNING";
+  report.summary.next = "FUTURE_ACTION";
+  expect(render()).toBe("");
 });
 
 it("sends one request per session start and preserves each local profile's mode", async () => {

@@ -58,9 +58,10 @@ const investigationEffects = new Map<string, [string, string]>([
   ["STATE_RECEIPT_MISMATCH", ["当前状态与收据不一致", "Current state and receipts disagree"]],
   ["UNCONFIRMED", ["本次读回无法确认效果", "Effect could not be confirmed in this readback"]],
 ]);
+const manualReview: [string, string] = ["转人工核对。暂停再次发起写入，并保留调查报告。",
+  "Send for manual review. Pause further writes and keep the investigation report."];
 const investigationActions = new Map<string, [string, string]>([
-  ["MANUAL_REVIEW_NO_REPLAY", ["转人工核对。暂停再次发起写入，并保留调查报告。",
-    "Send for manual review. Pause further writes and keep the investigation report."]],
+  ["MANUAL_REVIEW_NO_REPLAY", manualReview],
   ["VERIFY_ORIGINAL_WITNESS", ["下载并独立复核原 Agent Witness。", "Download and verify the original Agent Witness."]],
 ]);
 const investigationGaps = new Map<string, [string, string]>([
@@ -204,6 +205,84 @@ function readbackState(domain: string, snapshot: Snapshot | null | undefined) {
   return { versionOrStatus, revision };
 }
 
+type InvestigationDomain = AgentInvestigation["summary"]["domains"][number];
+type Label = (cn: string, en: string) => string;
+
+function domainName(domain: string, label: Label) {
+  return domain === "order" ? label("订单退款", "Order refund")
+    : domain === "ops" ? label("运维配置", "Configuration") : domain;
+}
+
+function observedSnapshot(report: AgentInvestigation, domain: InvestigationDomain) {
+  if (report.schema !== investigationSchema || !investigationEffects.has(domain.effect)
+      || domain.effect === "UNCONFIRMED" || typeof domain.operation !== "string" || !domain.operation
+      || !Array.isArray(report.readings)) {
+    return undefined;
+  }
+  const matches = report.readings.filter(reading => reading?.operation === domain.operation);
+  const reading = matches.length === 1 ? matches[0] : undefined;
+  if (reading?.error === null && Array.isArray(reading.snapshot?.receipts)) return reading.snapshot;
+}
+
+function handoffText(report: AgentInvestigation, hash: string, label: Label) {
+  const { session, summary } = report;
+  if (report.schema !== investigationSchema || session.status === "COMPLETED"
+      || summary.next !== "MANUAL_REVIEW_NO_REPLAY" || summary.task_completion !== "NOT_ESTABLISHED") {
+    return null;
+  }
+  const domains = summary.domains.map(domain => {
+    const effect = investigationEffects.get(domain.effect);
+    const snapshot = observedSnapshot(report, domain);
+    const state = readbackState(domain.domain, snapshot);
+    const parts = [domainName(domain.domain, label), effect ? `${label(...effect)} (${domain.effect})` : domain.effect];
+    if (typeof domain.operation === "string" && domain.operation) {
+      parts.push(`${label("操作编号", "Operation ID")} ${domain.operation}`);
+    }
+    if (state) parts.push(`${label("当前读回", "Current state")} ${state.versionOrStatus} / ${label("修订号", "revision")} ${state.revision}`);
+    parts.push(snapshot ? `${label("本次收据", "Receipts in this readback")} ${snapshot.receipts.length}`
+      : label("本次收据未知", "Receipt count unknown in this readback"));
+    if (domain.gaps.length) {
+      const reasons = domain.gaps.map(gap => {
+        const explanation = investigationGaps.get(gap);
+        return explanation ? `${label(...explanation)} (${gap})` : gap;
+      });
+      parts.push(`${label("待核对", "Needs review")} ${reasons.join(" ")}`);
+    }
+    return parts.join(" · ");
+  });
+  return [
+    label(...manualReview),
+    `${label("会话", "Session")} ${session.session_id} · ${session.status}`,
+    `${label("任务完成尚未证实", "Task completion unconfirmed")} · ${summary.next}`,
+    `${label("调查 SHA-256", "Investigation SHA-256")} ${hash}`,
+    "",
+    ...domains,
+  ].join("\n");
+}
+
+export function ManualHandoff({ report, hash, label }: { report: AgentInvestigation; hash: string; label: Label }) {
+  const [result, setResult] = useState<"copied" | "unavailable">();
+  const text = handoffText(report, hash, label);
+  if (text === null) return null;
+
+  async function copy(value: string) {
+    try {
+      await navigator.clipboard.writeText(value);
+      setResult("copied");
+    } catch {
+      setResult("unavailable");
+    }
+  }
+
+  return <details>
+    <summary>{label("人工交接摘要", "Manual handoff summary")}</summary>
+    <pre>{text}</pre>
+    <button type="button" onClick={() => void copy(text)}>{label("复制交接摘要", "Copy handoff summary")}</button>
+    {result && <p role="status">{result === "copied" ? label("已复制交接摘要。", "Handoff summary copied.")
+      : label("无法访问剪贴板。请选中摘要并手动复制。", "Clipboard unavailable. Select and copy the summary manually.")}</p>}
+  </details>;
+}
+
 export function InvestigationEvidence({ report, label }: {
   report: AgentInvestigation; label: (cn: string, en: string) => string;
 }) {
@@ -212,24 +291,18 @@ export function InvestigationEvidence({ report, label }: {
     ? label("已记录完成，使用 Witness 复核", "Completion recorded. Verify the Witness.")
     : label("任务完成尚未证实", "Task completion unconfirmed");
   const action = currentSchema ? investigationActions.get(report.summary.next) : undefined;
-  const readings = currentSchema && Array.isArray(report.readings) ? report.readings : [];
   return <section aria-labelledby="ca-investigation">
     <h3 id="ca-investigation">{label("本次独立只读调查", "Independent read-only investigation")}</h3>
     <p>{action && <>{label(...action)}{" "}</>}<code>{report.summary.next}</code></p>
     {report.summary.domains.map(domain => {
-      const name = domain.domain === "order" ? label("订单退款", "Order refund")
-        : domain.domain === "ops" ? label("运维配置", "Configuration") : domain.domain;
+      const name = domainName(domain.domain, label);
       const effect = currentSchema ? investigationEffects.get(domain.effect) : undefined;
-      const matches = typeof domain.operation === "string" && domain.operation
-        ? readings.filter(reading => reading?.operation === domain.operation) : [];
-      const reading = matches.length === 1 ? matches[0] : undefined;
-      const receiptCount = effect && domain.effect !== "UNCONFIRMED" && reading?.error === null
-        && Array.isArray(reading.snapshot?.receipts) ? reading.snapshot.receipts.length : undefined;
+      const snapshot = observedSnapshot(report, domain);
+      const receiptCount = snapshot?.receipts.length;
       const mismatch = domain.effect === "STATE_RECEIPT_MISMATCH";
       const before = readbackState(domain.domain, domain.before);
       const compareState = mismatch || (domain.effect === "NO_EFFECT_OBSERVED" && before !== undefined);
-      const current = compareState && receiptCount !== undefined
-        ? readbackState(domain.domain, reading?.snapshot) : undefined;
+      const current = compareState ? readbackState(domain.domain, snapshot) : undefined;
       return <div key={domain.domain}>
         <p><strong>{name}</strong> · {effect && <>{label(...effect)}{" "}</>}<code>{domain.effect}</code></p>
         {receiptCount !== undefined && <p>{label("本次查到的收据", "Receipts in this readback")}{" "}
@@ -446,6 +519,8 @@ export function CompetitionAgentPage({ search }: { search: string }) {
           {investigationFile && <>
             <InvestigationEvidence report={investigationFile.report} label={l} />
             <p>{l("调查 SHA-256", "Investigation SHA-256")} <code>{investigationFile.hash}</code></p>
+            <ManualHandoff key={`${investigationFile.hash}:${zh}`} report={investigationFile.report}
+              hash={investigationFile.hash} label={l} />
           </>}
           <button type="button" disabled={!cap || !exportAvailability?.investigation} onClick={downloadInvestigation}>
             {l("下载调查报告", "Download investigation")}
