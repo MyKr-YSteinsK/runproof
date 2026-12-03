@@ -508,9 +508,9 @@ with patch.object(product_local_session, "ROOT", owner.parent):
     def readonly_gateway(self):
         token = "a" * 64
         with AgentProduct(self.owner).open(readonly=True) as reader, server_for(reader, token, 0) as server:
-            def request(path, method="GET", body=None):
+            def request(path, method="GET", body=None, *, headers=None):
                 headers = {"Authorization": "Bearer " + token, "Origin": ORIGIN,
-                           "Content-Type": "application/json"}
+                           "Content-Type": "application/json"} | (headers or {})
                 with closing(HTTPConnection("127.0.0.1", server.server_port, timeout=5)) as connection:
                     connection.request(method, PREFIX + path, body=body, headers=headers)
                     response = connection.getresponse()
@@ -546,6 +546,24 @@ with patch.object(product_local_session, "ROOT", owner.parent):
         checked = verify(investigation, anchor)
         self.assertEqual((checked["status"], checked["session_id"], checked["assessment"]["next"]),
                          ("VERIFIED_ANCHORED", ident, "VERIFY_ORIGINAL_WITNESS"))
+        self.assertEqual(file_facts(self.owner), original)
+
+    def test_readonly_gateway_denies_unauthenticated_evidence_access_before_opening_database(self):
+        record, _ = self.create_completed_session()
+        ident = record["session_id"]
+        original = file_facts(self.owner)
+        denied = (403, b'{"error":"GATEWAY_AUTH_REQUIRED"}', None)
+        with self.readonly_gateway() as request:
+            with patch.object(sqlite3, "connect", side_effect=AssertionError("unauthenticated request opened SQLite")) as connect:
+                headers = {"Authorization": "Bearer wrong"}
+                for purpose in ("session", "investigation", "witness"):
+                    with self.subTest(purpose=purpose):
+                        self.assertEqual(request(f"/{purpose}/{ident}", headers=headers), denied)
+                self.assertEqual(request("/session", "POST", canonical(self.request), headers=headers), denied)
+                connect.assert_not_called()
+            status, raw, anchor = request("/investigation/" + ident)
+            self.assertEqual((status, anchor), (200, sha256(raw).hexdigest()))
+            self.assertEqual(verify(raw, anchor)["session_id"], ident)
         self.assertEqual(file_facts(self.owner), original)
 
     def assert_investigation_refused_but_original_retained(self, record, witness, reason):
@@ -688,9 +706,10 @@ with patch.object(product_local_session, "ROOT", owner.parent):
         self.assertEqual(report["readings"][0]["snapshot"], {"order": partial, "receipts": [order.receipt()]})
         self.assertEqual(config["effect"], "COMMITTED")
 
-    def read_file_verdict(self, path, anchor):
+    def read_file_verdict(self, path, anchor=None):
+        options = [] if anchor is None else ["--expected-sha256", anchor]
         with redirect_stdout(StringIO()) as output:
-            code = verify_file([str(path), "--expected-sha256", anchor])
+            code = verify_file([str(path), *options])
         return code, json.loads(output.getvalue())
 
     def test_investigation_file_digest_checked_before_decoding(self):
@@ -763,6 +782,36 @@ raise SystemExit(main())
                     self.assertEqual((result["session_id"], result["sha256"], result["status"], result["issuer"]),
                                      (session_id, fingerprint, status, "NOT_ESTABLISHED"))
             self.assertEqual(path.read_bytes(), raw)
+        self.assertEqual(file_facts(self.owner), original_owner)
+
+    def test_saved_investigation_and_witness_verify_with_original_owner_absent(self):
+        session_id, artifacts = self.saved_artifacts()
+        saved = self.owner_root / "saved files"
+        saved.mkdir()
+        for kind, raw in artifacts.items():
+            (saved / f"{kind}.json").write_bytes(raw)
+        original_files = file_facts(saved)
+        original_owner = file_facts(self.owner)
+        retained = self.owner_root / "temporarily-unavailable"
+        self.owner.rename(retained)
+        try:
+            self.assertFalse(self.owner.exists())
+            with (patch.object(sqlite3, "connect", side_effect=AssertionError("offline file check opened SQLite")),
+                  patch("socket.socket", side_effect=AssertionError("offline file check opened a socket"))):
+                for kind, raw in artifacts.items():
+                    with self.subTest(kind=kind):
+                        path = saved / f"{kind}.json"
+                        digest_of_file = sha256(raw).hexdigest()
+                        code, verified = self.read_file_verdict(path, digest_of_file)
+                        self.assertEqual((code, verified["status"], verified["session_id"], verified["issuer"]),
+                                         (0, "VERIFIED_ANCHORED", session_id, "NOT_ESTABLISHED"))
+                        code, checked = self.read_file_verdict(path)
+                        self.assertEqual((code, checked["status"], checked["sha256"]),
+                                         (0, "CONTENT_CHECKED_LOCAL", digest_of_file))
+            self.assertFalse(self.owner.exists())
+        finally:
+            retained.rename(self.owner)
+        self.assertEqual(file_facts(saved), original_files)
         self.assertEqual(file_facts(self.owner), original_owner)
 
     def test_saved_artifacts_reject_mutation_against_original_digest(self):

@@ -172,8 +172,32 @@ export function InvestigationUnavailable({ reason, label, witnessAvailable = fal
   return <p role="status">{message} <code>{reason}</code></p>;
 }
 
+function fileVerificationCommand(file: "$file" | "$handoffFile" | "$currentFile", hash?: string) {
+  const verifier = "runtime.runproof_runtime.effectwitness.competition_agent_verify_file";
+  return `& $py -B -m ${verifier} ${file}` + (hash === undefined ? "" : ` --expected-sha256 ${hash}`);
+}
+
+function FileVerificationResults({ label, contentOnly = false }: { label: Label; contentOnly?: boolean }) {
+  return <>
+    <dl>
+      <dt><code>VERIFIED_ANCHORED</code></dt>
+      <dd>{label("文件内容通过复核，且字节与命令中的 SHA-256 一致。", "The file passed verification and its bytes match the SHA-256 in the command.")}</dd>
+      {contentOnly && <>
+        <dt><code>CONTENT_CHECKED_LOCAL</code></dt>
+        <dd>{label("只复核文件内容。要确认是之前指定的那一份，还需使用各自保存的可信摘要。",
+          "The file content passed. Use the separately saved digest to check that it is the specific file from the handoff or later readback.")}</dd>
+      </>}
+      <dt><code>WITNESS_DIGEST</code></dt>
+      <dd>{label("文件与此摘要不匹配。确认选对了下载文件，并使用对应的命令。", "The file does not match this digest. Check that you chose the right download and its command.")}</dd>
+      <dt><code>ARTIFACT_UNREADABLE</code></dt>
+      <dd>{label("无法打开文件。检查保存位置和完整文件名。", "The file could not be opened. Check the saved location and full filename.")}</dd>
+    </dl>
+    <p>{label("如果验证器报告源码版本不符，用匹配的源码版本复核。", "If the verifier reports a source mismatch, use the matching source version.")}</p>
+  </>;
+}
+
 export function EvidenceVerification({ kind, hash, label }: {
-  kind: "investigation" | "witness"; hash: string; label: (cn: string, en: string) => string;
+  kind: "investigation" | "witness"; hash: string; label: Label;
 }) {
   return <details>
     <summary>{kind === "investigation" ? label("独立复核调查报告", "Verify the investigation file")
@@ -182,16 +206,58 @@ export function EvidenceVerification({ kind, hash, label }: {
       "在 RunProof 仓库根目录打开 PowerShell。把 $py 设为已安装的 Python 路径，把 $file 设为这份下载文件的完整路径。设置变量时用引号包住路径，再运行下面的命令。",
       "Open PowerShell in the RunProof repository root. Set $py to the installed Python path and $file to the full path of this download. Quote the paths when setting the variables, then run this command.",
     )}</p>
-    <pre>{`& $py -B -m runtime.runproof_runtime.effectwitness.competition_agent_verify_file $file --expected-sha256 ${hash}`}</pre>
-    <dl>
-      <dt><code>VERIFIED_ANCHORED</code></dt>
-      <dd>{label("文件内容通过复核，且字节与命令中的 SHA-256 一致。", "The file passed verification and its bytes match the SHA-256 in the command.")}</dd>
-      <dt><code>WITNESS_DIGEST</code></dt>
-      <dd>{label("文件与此摘要不匹配。确认选对了下载文件，并使用对应的命令。", "The file does not match this digest. Check that you chose the right download and its command.")}</dd>
-      <dt><code>ARTIFACT_UNREADABLE</code></dt>
-      <dd>{label("无法打开文件。检查保存位置和完整文件名。", "The file could not be opened. Check the saved location and full filename.")}</dd>
-    </dl>
-    <p>{label("如果验证器报告源码版本不符，用匹配的源码版本复核。", "If the verifier reports a source mismatch, use the matching source version.")}</p>
+    <pre>{fileVerificationCommand("$file", hash)}</pre>
+    <FileVerificationResults label={label} />
+  </details>;
+}
+
+function CopyVerificationCommand({ heading, copyLabel, command, label }: {
+  heading: string; copyLabel: string; command: string; label: Label;
+}) {
+  const [copied, setCopied] = useState<"yes" | "unavailable">();
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(command);
+      setCopied("yes");
+    } catch {
+      setCopied("unavailable");
+    }
+  }
+  return <div>
+    <h4>{heading}</h4>
+    <pre>{command}</pre>
+    <button type="button" onClick={() => void copy()}>{copyLabel}</button>
+    {copied && <p role="status">{copied === "yes" ? label("已复制核验命令。", "Verification command copied.")
+      : label("剪贴板不可用。请选中命令手动复制。", "Clipboard unavailable. Select and copy the command manually.")}</p>}
+  </div>;
+}
+
+export function HandoffEvidenceVerification({ original, current, label }: {
+  original: string; current?: string; label: Label;
+}) {
+  const fingerprint = /^[a-f0-9]{64}$/;
+  if (!fingerprint.test(original) || (current !== undefined && (!fingerprint.test(current) || original === current))) return null;
+  const handoffCommand = fileVerificationCommand("$handoffFile", original);
+  const currentCommand = fileVerificationCommand("$currentFile", current);
+  return <details id="ca-handoff-verification">
+    <summary>{label("独立复核两份报告", "Verify the two investigation files")}</summary>
+    <p>{label(
+      "只需保存的报告和匹配版本的源码。在 RunProof 仓库根目录打开 PowerShell，把 $py 设为已安装的 Python 路径。把 $handoffFile 和 $currentFile 分别设为交接原报告和另一份报告的完整路径，赋值时用引号包住路径。",
+      "Use the saved files and matching source. In PowerShell at the RunProof repository root, set $py to the installed Python path, and set $handoffFile and $currentFile to the quoted paths of the handoff file and the other report.",
+    )}</p>
+    <p>{label("交接报告的 SHA-256 来自交接链接。请确认链接来自可信的交接记录。",
+      "The handoff report digest comes from the link. Confirm the link against a trusted handoff record.")}</p>
+    <CopyVerificationCommand key={handoffCommand} heading={label("交接报告", "Handoff report")}
+      copyLabel={label("复制交接报告命令", "Copy the handoff report command")} command={handoffCommand} label={label} />
+    <CopyVerificationCommand key={currentCommand} heading={current ? label("当前报告", "Current report")
+      : label("另一份已保存的报告", "Other saved report")}
+      copyLabel={current ? label("复制当前报告命令", "Copy the current report command")
+        : label("复制另一份报告命令", "Copy the other report command")} command={currentCommand} label={label} />
+    {current === undefined && <p>{label(
+      "若已保存另一份报告的可信 SHA-256，把 $currentDigest 设为该摘要，再在第二条命令末尾添加",
+      "If you saved a trusted digest for the other report, set $currentDigest to that digest and append",
+    )} <code>--expected-sha256 $currentDigest</code>{label("。", " to the second command.")}</p>}
+    <FileVerificationResults label={label} contentOnly={current === undefined} />
   </details>;
 }
 
@@ -567,6 +633,8 @@ export function CompetitionAgentPage({ search }: { search: string }) {
     ["暂无法核对会话。请刷新只读结果。", "Session readback unavailable. Refresh read-only results."]));
   const lookupNotice = requested !== null || handoffOwner !== null || handoffDigest !== null ? notice : "";
   const invalidLookup = lookupFormatError || lookupNotice === "INVALID_SESSION_ID";
+  const pairedVerification = investigationFile?.report.schema === investigationSchema
+    && handoffDigest !== null && handoffDigest !== investigationFile.hash;
   function refreshReadback() {
     generation.current++;
     setCap(null);
@@ -673,6 +741,8 @@ export function CompetitionAgentPage({ search }: { search: string }) {
         {lookupNotice === "HANDOFF_OWNER_MISMATCH" &&
           <p>{l("交接目录标识", "Handoff directory ID")} <code>{handoffOwner}</code></p>}
       </form>
+      {handoffDigest && lookupNotice && lookupNotice !== "INVALID_HANDOFF" &&
+        <HandoffEvidenceVerification original={handoffDigest} label={l} />}
     </section>
     <section className="ca-panel" aria-labelledby="ca-start">
       <h2 id="ca-start">{l("受控双域实验", "Controlled dual-domain experiment")}</h2>
@@ -724,8 +794,10 @@ export function CompetitionAgentPage({ search }: { search: string }) {
             </article>;
           })}
           {investigation?.state === "loading" && <p role="status">{l("正在读取本次调查证据。", "Loading investigation evidence.")}</p>}
-          {investigation?.state === "unavailable" && <InvestigationUnavailable reason={investigation.reason}
-            witnessAvailable={exportAvailability?.witness} label={l} />}
+          {investigation?.state === "unavailable" && <>
+            <InvestigationUnavailable reason={investigation.reason} witnessAvailable={exportAvailability?.witness} label={l} />
+            {handoffDigest && !lookupNotice && <HandoffEvidenceVerification original={handoffDigest} label={l} />}
+          </>}
           {investigationFile && <>
             <InvestigationEvidence report={investigationFile.report} label={l} />
             <p>{l("调查 SHA-256", "Investigation SHA-256")} <code>{investigationFile.hash}</code></p>
@@ -734,6 +806,8 @@ export function CompetitionAgentPage({ search }: { search: string }) {
             {handoffDigest && handoffDigest !== investigationFile.hash && investigationFile.report.schema === investigationSchema &&
               <OriginalInvestigationComparison key={`${handoffDigest}:${investigationFile.hash}`} expected={handoffDigest}
                 current={investigationFile.report} label={l} />}
+            {handoffDigest && pairedVerification &&
+              <HandoffEvidenceVerification original={handoffDigest} current={investigationFile.hash} label={l} />}
             <ManualHandoff key={`${investigationFile.hash}:${zh}`} report={investigationFile.report}
               hash={investigationFile.hash} label={l} origin={window.location.origin} />
           </>}
@@ -743,7 +817,7 @@ export function CompetitionAgentPage({ search }: { search: string }) {
           {investigationExportError && <p role="status">{l(
             "调查报告下载失败。可重试下载。", "Could not download the investigation. Try the download again.",
           )} <code>{investigationExportError}</code></p>}
-          {investigationFile?.report.schema === investigationSchema &&
+          {investigationFile?.report.schema === investigationSchema && !pairedVerification &&
             <EvidenceVerification kind="investigation" hash={investigationFile.hash} label={l} />}
           {exportAvailability?.witness && <>
             <h3>{l("原 Agent Witness", "Original Agent Witness")}</h3>

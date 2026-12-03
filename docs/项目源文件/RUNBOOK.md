@@ -67,6 +67,8 @@
 
 展开对应文件下的「独立复核调查报告」或「独立复核原 Witness」。在仓库根用 PowerShell 执行页面的命令。先把 `$py` 和 `$file` 分别设为已安装的 Python 和实际下载文件的完整路径，例如 `$file = 'D:\saved evidence\investigation.json'`。在变量赋值时用引号包住带空格的路径。命令已包含对应文件的摘要。退出 0 / `VERIFIED_ANCHORED` 表示摘要匹配且内容通过复核。退出 3 / `WITNESS_DIGEST` 时核对文件和命令是否对应。退出 3 / `ARTIFACT_UNREADABLE` 时核对文件路径。源码不匹配时使用生成该文件的匹配版本。 [RPF-176](https://github.com/MyKr-YSteinsK/runproof/issues/65)
 
+交接页显示两份调查时，展开「独立复核两份报告」，分别给 `$handoffFile` 和 `$currentFile` 设置原报告和另一份报告的完整路径。网页会给两份文件各自的核验命令，复制后可在停掉 Gateway 的情况下运行。原数据目录暂不可用时，可信交接链接仍可提供原报告的 SHA-256。另一份报告用页面给出的无摘要命令复核内容，成功时显示 `CONTENT_CHECKED_LOCAL`。如果之前已从可信渠道保存另一份报告的摘要，设置 `$currentDigest` 并在第二条命令末尾添加 `--expected-sha256 $currentDigest`。 [RPF-181](https://github.com/MyKr-YSteinsK/runproof/issues/70)
+
 报告 `runproof-agent-investigation/v2` 保留原执行读回及新连接读取的当前事实。故障的 `planned` 和 `agent_exposed` 是布尔值。已记录 `UNKNOWN_OBSERVED` 时，`triggered` 与 `observed` 为 `true`。订单写入意图已落盘但该事件缺失时，两项为 JSON `null`，页面显示未知，报告标明 `FAULT_EVENT_NOT_PERSISTED`。订单在写入意图前停止或场景未计划故障时，两项为 `false`。收据用于单独核对业务效果。
 
 策略回调抛出 `RuntimeError` 后，按原 request 只读重开 `STOPPED` 会话。调查末条 `EXECUTION_STOPPED` 的 `POLICY_EXCEPTION` 带失败步骤和观测摘要，可用事件的 `parent_sha256` 定位前一条 `AGENT_OBSERVATION`。已验证的退款回合在原记录中保留，独立读回另列当前收据。未创建的目标库显示 `TARGET_ABSENT`，后续动作是人工调查。[RPF-139 实测](../project/CURRENT_STATE.md#2026-11-30--rpf-139-策略异常持久化停手)

@@ -3811,7 +3811,7 @@
     },
     {
       "path": "runtime/tests/test_effectwitness_request_replay.py",
-      "source_sha256": "a12c777261724230b584d0dbf943e0ed8ba8214ea7ac69df51f89ddc4102950d",
+      "source_sha256": "c2350c4b87b2106e9391c6e6df1121b0585b92f26661940a338ee96d64907213",
       "default": "PORTABLE",
       "rules": [],
       "required_ids": [
@@ -3832,6 +3832,7 @@
         "test_effectwitness_request_replay.RequestReplayTests.test_investigation_refund_amount_disagrees_with_committed_receipt",
         "test_effectwitness_request_replay.RequestReplayTests.test_investigation_shared_configuration_file_reads_only_order",
         "test_effectwitness_request_replay.RequestReplayTests.test_pending_owner_excludes_second_process_writer_and_retains_readback",
+        "test_effectwitness_request_replay.RequestReplayTests.test_readonly_gateway_denies_unauthenticated_evidence_access_before_opening_database",
         "test_effectwitness_request_replay.RequestReplayTests.test_readonly_gateway_refuses_missing_session_tail_before_readback",
         "test_effectwitness_request_replay.RequestReplayTests.test_readonly_gateway_refuses_source_mismatch_before_readback",
         "test_effectwitness_request_replay.RequestReplayTests.test_readonly_gateway_rejects_new_and_repeated_write_requests",
@@ -3847,6 +3848,7 @@
         "test_effectwitness_request_replay.RequestReplayTests.test_saved_artifacts_reject_mutation_against_original_digest",
         "test_effectwitness_request_replay.RequestReplayTests.test_saved_artifacts_reject_unproved_claims_after_rehash",
         "test_effectwitness_request_replay.RequestReplayTests.test_saved_artifacts_verify_offline_with_or_without_digest",
+        "test_effectwitness_request_replay.RequestReplayTests.test_saved_investigation_and_witness_verify_with_original_owner_absent",
         "test_effectwitness_request_replay.RequestReplayTests.test_saved_investigation_rejects_rebound_readbacks_and_receipts_after_rehash",
         "test_effectwitness_request_replay.RequestReplayTests.test_sqlite_commit_rejected_after_refund_preserves_single_receipt",
         "test_effectwitness_request_replay.RequestReplayTests.test_sqlite_commit_rejected_when_freezing_witness_keeps_session_in_review",

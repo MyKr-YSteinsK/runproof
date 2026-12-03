@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
-  EvidenceVerification, HandoffBusinessDifferences, HandoffReportComparison, InvestigationEvidence,
+  EvidenceVerification, HandoffBusinessDifferences, HandoffEvidenceVerification, HandoffReportComparison, InvestigationEvidence,
   InvestigationUnavailable, ManualHandoff, publishInvestigation,
 } from "./CompetitionAgentPage";
 import {
@@ -267,6 +267,38 @@ it("reports a fingerprint match or a separate refreshed report while keeping the
   expect(changed).toContain("The current investigation has a different fingerprint.");
   expect(changed).toContain("Keep the handoff report and check each file separately.");
   expect(changed).toContain(`Handoff report SHA-256 <code>${original}</code>`);
+});
+
+it("pairs each report with its own path variable and the corresponding digest", () => {
+  const original = "a".repeat(64);
+  const current = "b".repeat(64);
+  const markup = renderToStaticMarkup(<HandoffEvidenceVerification original={original} current={current} label={(_, en) => en} />);
+  expect(markup).toContain(`$handoffFile --expected-sha256 ${original}</pre>`);
+  expect(markup).toContain(`$currentFile --expected-sha256 ${current}</pre>`);
+  expect(markup).toContain("Copy the handoff report command");
+  expect(markup).toContain("Copy the current report command");
+  expect(markup).not.toContain("CONTENT_CHECKED_LOCAL");
+});
+
+it("only anchors the original when the gateway did not supply a current report digest", () => {
+  const original = "a".repeat(64);
+  const markup = renderToStaticMarkup(<HandoffEvidenceVerification original={original} label={cn => cn} />);
+  expect(markup).toContain(`$handoffFile --expected-sha256 ${original}</pre>`);
+  expect(markup).toContain("$currentFile</pre>");
+  expect(markup).toContain("另一份已保存的报告");
+  expect(markup).toContain("CONTENT_CHECKED_LOCAL");
+  expect(markup).toContain("<code>--expected-sha256 $currentDigest</code>");
+});
+
+it("does not render runnable commands for invalid digests or duplicate files", () => {
+  const original = "a".repeat(64);
+  const unsafe = original + "&synthetic";
+  const render = (first: string, second?: string) => renderToStaticMarkup(
+    <HandoffEvidenceVerification original={first} current={second} label={cn => cn} />,
+  );
+  expect(render(unsafe)).toBe("");
+  expect(render(original, unsafe)).toBe("");
+  expect(render(original, original)).toBe("");
 });
 
 function handoffReports() {
