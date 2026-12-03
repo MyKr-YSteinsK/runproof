@@ -8,6 +8,16 @@ RunProof 从 `33cf231` 快进接回 RPF-148 的 `f713725`。94 个本地历史�
 
 38 份独立工作树已取消登记，原目录及实验文件保留，原登记和分支名与提交的映射存于本机 Git 忽略目录 `.local/one-main-2026-12-01/`。已有的未跟踪研究文件保留原位。唯一开发及交付目录为 `D:/CS/runproof` 的 `main`。 [D-028 补充](DECISIONS.md#2026-12-01-补充唯一工作区与同步验收) · [GPT Project 同步](../项目源文件/00-START_HERE.md#同步-gpt-project)
 
+## 2026-12-04 · RPF-190 区分上传等待超时与业务对账
+
+直连 Gateway 在读取请求正文超时时结束连接，返回 HTTP 408 / `REQUEST_BODY_TIMEOUT`。完整请求进入业务阶段后，业务超时仍返回 503 / `RECONCILE_REQUIRED`，按原编号查询记录和业务收据。Node 本地入口沿用已实测的上传超时处理。 [Issue #79](https://github.com/MyKr-YSteinsK/runproof/issues/79) · [运行手册](../项目源文件/RUNBOOK.md#本地-reference-agent)
+
+Windows 下两组新造合成目录各只发送部分正文，客户端保持连接，等服务端结束等待。基线直连 5.020 秒返回 503，Node 本地入口 8.547 秒返回 408。候选直连约 5.012 秒、本地入口约 8.351 秒，都返回 408。两次未完成上传共调用业务创建 0 次，原编号均查无会话，目录字节、修改时间与剩余额度一致。确认后各发一次完整请求，每路各生成一张退款和一张配置收据。三个监听端口关闭后核验两份新凭证均通过。Provider 0，原始记录见 `.local/rpf-190/`。
+
+本机通过 62 项请求与证据回归、3 项 Node 本地入口测试和 20 项覆盖对账测试，公共文档检查通过。新增 Python 用例在基线捕获 503 与 408 错配，在候选同时验证上传超时和业务超时的响应。另用匹配提交复核 RPF-189 原凭证，结果为 `VERIFIED_ANCHORED`。 [源码匹配手册](../项目源文件/RUNBOOK.md#用匹配的源码继续复核)
+
+按 `product-runtime/v27` 保留上一轮的必需范围。旧正文组合检查的上传等待已有现行回归，其他边界仍需结果。实现提交 `5f1b5e3afdc0146a57f12b981a952962933ae7fc` 通过 224 项 Python、145 项 Web 和 3 项 Node。发行检查同次日志和三个制品登记 1,304 项，1,002 项适用、783 项通过、5 项允许跳过、214 项缺专用结果。新增 Python 检查取得本次通过记录，发行仍阻断。 [产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/47152138396/job/144416187882) · [发行检查](https://github.com/MyKr-YSteinsK/runproof/actions/runs/47152138397/job/144416187644)
+
 ## 2026-12-03 · RPF-189 请求中断后回收连接并按原编号核对
 
 本机 Gateway 在接收正文或发送回复时遇到对端已断开，结束该连接。如果连接还能回包，网关会拒绝只收到一部分的请求。真实业务错误继续按原有结果处理。写入已完成、回复没到客户端时，原编号和凭证仍可只读查回。 [Issue #78](https://github.com/MyKr-YSteinsK/runproof/issues/78) · [运行手册](../项目源文件/RUNBOOK.md#本地-reference-agent)
