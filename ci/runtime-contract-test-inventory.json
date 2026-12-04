@@ -780,111 +780,48 @@
       "default": "PORTABLE",
       "rules": [
         {
-          "selector": "R65Tests.test_production_factory_signature_and_identity",
+          "selector": "R65Tests.test_actual_execute_full_nonmodel_protocol",
           "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
+          "reason": "These RPF-65 cases exercise the retired Config Center Java and SDK host factory, setup protocol, and HTTP quota settlement. The supported SQLite configuration path has its own intent, receipt and read-only recovery tests.",
           "evidence": {
-            "line": 106,
-            "marker": "ctx.root.mkdir(parents=True,exist_ok=False)"
-          }
-        },
-        {
-          "selector": "R65Tests.test_missing_broker_factory_mutation_is_rejected",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 106,
-            "marker": "ctx.root.mkdir(parents=True,exist_ok=False)"
+            "line": 146,
+            "marker": "def test_actual_execute_full_nonmodel_protocol("
           }
         },
         {
           "selector": "R65Tests.test_actual_execute_reaches_same_factory_and_cleans_setup_error",
           "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
+          "reason": "These RPF-65 cases exercise the retired Config Center Java and SDK host factory, setup protocol, and HTTP quota settlement. The supported SQLite configuration path has its own intent, receipt and read-only recovery tests.",
           "evidence": {
-            "line": 106,
-            "marker": "ctx.root.mkdir(parents=True,exist_ok=False)"
+            "line": 126,
+            "marker": "def test_actual_execute_reaches_same_factory_and_cleans_setup_error("
           }
         },
         {
-          "selector": "R65Tests.test_context_rejects_rev1_root_and_probe_identity",
+          "selector": "R65Tests.test_missing_broker_factory_mutation_is_rejected",
           "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
+          "reason": "These RPF-65 cases exercise the retired Config Center Java and SDK host factory, setup protocol, and HTTP quota settlement. The supported SQLite configuration path has its own intent, receipt and read-only recovery tests.",
           "evidence": {
-            "line": 106,
-            "marker": "ctx.root.mkdir(parents=True,exist_ok=False)"
-          }
-        },
-        {
-          "selector": "R65Tests.test_actual_execute_full_nonmodel_protocol",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 147,
-            "marker": "ctx,ledger=self.fresh();ct=ctx.contract();jar=ctx.root/'jar/config-center-server-1.0.0.jar';jar.parent.mkdir()"
+            "line": 119,
+            "marker": "def test_missing_broker_factory_mutation_is_rejected("
           }
         },
         {
           "selector": "R65Tests.test_post_limit_and_nonrefund",
           "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
+          "reason": "These RPF-65 cases exercise the retired Config Center Java and SDK host factory, setup protocol, and HTTP quota settlement. The supported SQLite configuration path has its own intent, receipt and read-only recovery tests.",
           "evidence": {
-            "line": 106,
-            "marker": "ctx.root.mkdir(parents=True,exist_ok=False)"
+            "line": 185,
+            "marker": "def test_post_limit_and_nonrefund("
           }
         },
         {
-          "selector": "R65Tests.test_provider_usage_unknown_blocks_broker",
+          "selector": "R65Tests.test_production_factory_signature_and_identity",
           "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
+          "reason": "These RPF-65 cases exercise the retired Config Center Java and SDK host factory, setup protocol, and HTTP quota settlement. The supported SQLite configuration path has its own intent, receipt and read-only recovery tests.",
           "evidence": {
-            "line": 106,
-            "marker": "ctx.root.mkdir(parents=True,exist_ok=False)"
-          }
-        },
-        {
-          "selector": "R65Tests.test_guarded_error_report_uses_ready_pid",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 47,
-            "marker": "ctx=c.make_context(uuid.uuid4().hex[:16],(45001,45002),(45003,45004),synthetic=True); ctx.root.mkdir(parents=True,exist_ok=False); ledger=c.Ledger(ctx,ctx.root/'account',create=True)"
-          }
-        },
-        {
-          "selector": "R65Tests.test_synthetic_session",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 47,
-            "marker": "ctx=c.make_context(uuid.uuid4().hex[:16],(45001,45002),(45003,45004),synthetic=True); ctx.root.mkdir(parents=True,exist_ok=False); ledger=c.Ledger(ctx,ctx.root/'account',create=True)"
-          }
-        },
-        {
-          "selector": "R65Tests.test_semantic_controls",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 47,
-            "marker": "ctx=c.make_context(uuid.uuid4().hex[:16],(45001,45002),(45003,45004),synthetic=True); ctx.root.mkdir(parents=True,exist_ok=False); ledger=c.Ledger(ctx,ctx.root/'account',create=True)"
-          }
-        },
-        {
-          "selector": "R65Tests.test_budget_unknown_and_lock",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 214,
-            "marker": "ctx=c.make_context(uuid.uuid4().hex[:16],(45001,45002),(45003,45004),synthetic=True); ctx.root.mkdir(parents=True); ledger=c.Ledger(ctx,ctx.root/'account',create=True)"
-          }
-        },
-        {
-          "selector": "R65Tests.test_supervisor_failed_start_cleanup",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 233,
-            "marker": "ctx=c.make_context(uuid.uuid4().hex[:16],(45001,45002),(45003,45004),synthetic=True); ctx.root.mkdir(parents=True); ledger=c.Ledger(ctx,ctx.root/'account',create=True); sup=c.ProcessSupervisor(ctx,ledger,ctx.contract(),'sdk')"
+            "line": 108,
+            "marker": "def test_production_factory_signature_and_identity("
           }
         }
       ],
@@ -911,192 +848,138 @@
       "default": "PORTABLE",
       "rules": [
         {
-          "selector": "R66Tests.test_four_sequences",
+          "selector": "R66ClockTests.test_equal_clock_actual_rejected_transport",
           "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
+          "reason": "These RPF-66 methods cover the retired Java and SDK factory, experiment-specific POST and frame limits, or archived raw-clock WAL fields.",
           "evidence": {
-            "line": 62,
-            "marker": "ctx=c.make_context(uuid.uuid4().hex[:16],(45001,45002,45003,45004),(45005,45006),synthetic=True);ctx.root.mkdir(parents=True,exist_ok=False);return ctx,c.Ledger(ctx,ctx.root/'account',create=True)"
+            "line": 462,
+            "marker": "def test_equal_clock_actual_rejected_transport("
           }
         },
         {
-          "selector": "R66Tests.test_semantic_attacks",
+          "selector": "R66ClockTests.test_equal_clock_full_session_keeps_raw_clock",
           "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
+          "reason": "These RPF-66 methods cover the retired Java and SDK factory, experiment-specific POST and frame limits, or archived raw-clock WAL fields.",
           "evidence": {
-            "line": 62,
-            "marker": "ctx=c.make_context(uuid.uuid4().hex[:16],(45001,45002,45003,45004),(45005,45006),synthetic=True);ctx.root.mkdir(parents=True,exist_ok=False);return ctx,c.Ledger(ctx,ctx.root/'account',create=True)"
+            "line": 460,
+            "marker": "def test_equal_clock_full_session_keeps_raw_clock("
           }
         },
         {
-          "selector": "R66Tests.test_factory_same_objects_and_no_io",
+          "selector": "R66ClockTests.test_strictly_increasing_clock_uses_same_wal_order",
           "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
+          "reason": "These RPF-66 methods cover the retired Java and SDK factory, experiment-specific POST and frame limits, or archived raw-clock WAL fields.",
           "evidence": {
-            "line": 62,
-            "marker": "ctx=c.make_context(uuid.uuid4().hex[:16],(45001,45002,45003,45004),(45005,45006),synthetic=True);ctx.root.mkdir(parents=True,exist_ok=False);return ctx,c.Ledger(ctx,ctx.root/'account',create=True)"
-          }
-        },
-        {
-          "selector": "R66Tests.test_actual_execute_factory_setup_error_cleanup",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 62,
-            "marker": "ctx=c.make_context(uuid.uuid4().hex[:16],(45001,45002,45003,45004),(45005,45006),synthetic=True);ctx.root.mkdir(parents=True,exist_ok=False);return ctx,c.Ledger(ctx,ctx.root/'account',create=True)"
-          }
-        },
-        {
-          "selector": "R66Tests.test_actual_execute_full_nonmodel_protocol",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 230,
-            "marker": "ctx,ledger=fresh();ct=ctx.contract();jar=ctx.root/'jar/config-center-server-1.0.0.jar';jar.parent.mkdir()"
-          }
-        },
-        {
-          "selector": "R66Tests.test_actual_execute_failure_keeps_selection_and_reconcile",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 272,
-            "marker": "ctx,ledger=fresh();ct=ctx.contract();jar=ctx.root/'jar/config-center-server-1.0.0.jar';jar.parent.mkdir()"
-          }
-        },
-        {
-          "selector": "R66Tests.test_unknown_blocks_both_roles_and_writes",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 62,
-            "marker": "ctx=c.make_context(uuid.uuid4().hex[:16],(45001,45002,45003,45004),(45005,45006),synthetic=True);ctx.root.mkdir(parents=True,exist_ok=False);return ctx,c.Ledger(ctx,ctx.root/'account',create=True)"
-          }
-        },
-        {
-          "selector": "R66Tests.test_round_limits_and_nonrefund",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 62,
-            "marker": "ctx=c.make_context(uuid.uuid4().hex[:16],(45001,45002,45003,45004),(45005,45006),synthetic=True);ctx.root.mkdir(parents=True,exist_ok=False);return ctx,c.Ledger(ctx,ctx.root/'account',create=True)"
-          }
-        },
-        {
-          "selector": "R66Tests.test_lock_torn_scope",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 62,
-            "marker": "ctx=c.make_context(uuid.uuid4().hex[:16],(45001,45002,45003,45004),(45005,45006),synthetic=True);ctx.root.mkdir(parents=True,exist_ok=False);return ctx,c.Ledger(ctx,ctx.root/'account',create=True)"
-          }
-        },
-        {
-          "selector": "R66Tests.test_input_prefix_guard",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 62,
-            "marker": "ctx=c.make_context(uuid.uuid4().hex[:16],(45001,45002,45003,45004),(45005,45006),synthetic=True);ctx.root.mkdir(parents=True,exist_ok=False);return ctx,c.Ledger(ctx,ctx.root/'account',create=True)"
-          }
-        },
-        {
-          "selector": "R66Tests.test_write_after_unknown_rejected_before_io",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 62,
-            "marker": "ctx=c.make_context(uuid.uuid4().hex[:16],(45001,45002,45003,45004),(45005,45006),synthetic=True);ctx.root.mkdir(parents=True,exist_ok=False);return ctx,c.Ledger(ctx,ctx.root/'account',create=True)"
+            "line": 467,
+            "marker": "def test_strictly_increasing_clock_uses_same_wal_order("
           }
         },
         {
           "selector": "R66ShapeTests.test_actual_transport_parser_positive_stop_and_tool",
           "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
+          "reason": "These cases exercise retired RPF-66 and RPF-67 SDK request, tool and transport paths. Current submission and write admission have their own checks. The reviewed RPF-66 and RPF-67 artifact verifiers retain their semantic and provenance controls.",
           "evidence": {
-            "line": 62,
-            "marker": "ctx=c.make_context(uuid.uuid4().hex[:16],(45001,45002,45003,45004),(45005,45006),synthetic=True);ctx.root.mkdir(parents=True,exist_ok=False);return ctx,c.Ledger(ctx,ctx.root/'account',create=True)"
-          }
-        },
-        {
-          "selector": "R66ShapeTests.test_actual_transport_parser_negative_matrix",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 62,
-            "marker": "ctx=c.make_context(uuid.uuid4().hex[:16],(45001,45002,45003,45004),(45005,45006),synthetic=True);ctx.root.mkdir(parents=True,exist_ok=False);return ctx,c.Ledger(ctx,ctx.root/'account',create=True)"
+            "line": 422,
+            "marker": "def test_actual_transport_parser_positive_stop_and_tool("
           }
         },
         {
           "selector": "R66ShapeTests.test_transport_size_json_timeout_status",
           "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
+          "reason": "These cases exercise retired RPF-66 and RPF-67 SDK request, tool and transport paths. Current submission and write admission have their own checks. The reviewed RPF-66 and RPF-67 artifact verifiers retain their semantic and provenance controls.",
           "evidence": {
-            "line": 62,
-            "marker": "ctx=c.make_context(uuid.uuid4().hex[:16],(45001,45002,45003,45004),(45005,45006),synthetic=True);ctx.root.mkdir(parents=True,exist_ok=False);return ctx,c.Ledger(ctx,ctx.root/'account',create=True)"
+            "line": 432,
+            "marker": "def test_transport_size_json_timeout_status("
           }
         },
         {
-          "selector": "R66ShapeTests.test_privacy_canary_never_persisted_or_reversibly_encoded",
+          "selector": "R66Tests.test_actual_execute_factory_setup_error_cleanup",
           "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
+          "reason": "These RPF-66 methods cover the retired Java and SDK factory, experiment-specific POST and frame limits, or archived raw-clock WAL fields.",
           "evidence": {
-            "line": 62,
-            "marker": "ctx=c.make_context(uuid.uuid4().hex[:16],(45001,45002,45003,45004),(45005,45006),synthetic=True);ctx.root.mkdir(parents=True,exist_ok=False);return ctx,c.Ledger(ctx,ctx.root/'account',create=True)"
+            "line": 222,
+            "marker": "def test_actual_execute_factory_setup_error_cleanup("
           }
         },
         {
-          "selector": "R66ShapeTests.test_response_and_tool_id_reuse_is_unknown",
+          "selector": "R66Tests.test_actual_execute_failure_keeps_selection_and_reconcile",
           "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
+          "reason": "These RPF-66 methods cover the retired Java and SDK factory, experiment-specific POST and frame limits, or archived raw-clock WAL fields.",
           "evidence": {
-            "line": 62,
-            "marker": "ctx=c.make_context(uuid.uuid4().hex[:16],(45001,45002,45003,45004),(45005,45006),synthetic=True);ctx.root.mkdir(parents=True,exist_ok=False);return ctx,c.Ledger(ctx,ctx.root/'account',create=True)"
+            "line": 271,
+            "marker": "def test_actual_execute_failure_keeps_selection_and_reconcile("
           }
         },
         {
-          "selector": "R66ClockTests",
+          "selector": "R66Tests.test_actual_execute_full_nonmodel_protocol",
           "route": "DEDICATED_RUNNER",
-          "reason": "Class fixture writes historical task-owned root; original scoped runner required, transplant not authorized by rev-2",
+          "reason": "These RPF-66 methods cover the retired Java and SDK factory, experiment-specific POST and frame limits, or archived raw-clock WAL fields.",
           "evidence": {
-            "line": 62,
-            "marker": "ctx=c.make_context(uuid.uuid4().hex[:16],(45001,45002,45003,45004),(45005,45006),synthetic=True);ctx.root.mkdir(parents=True,exist_ok=False);return ctx,c.Ledger(ctx,ctx.root/'account',create=True)"
+            "line": 229,
+            "marker": "def test_actual_execute_full_nonmodel_protocol("
           }
         },
         {
-          "selector": "R66V5Tests.test_parser_differential_and_terminal_range",
+          "selector": "R66Tests.test_factory_same_objects_and_no_io",
           "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
+          "reason": "These RPF-66 methods cover the retired Java and SDK factory, experiment-specific POST and frame limits, or archived raw-clock WAL fields.",
           "evidence": {
-            "line": 62,
-            "marker": "ctx=c.make_context(uuid.uuid4().hex[:16],(45001,45002,45003,45004),(45005,45006),synthetic=True);ctx.root.mkdir(parents=True,exist_ok=False);return ctx,c.Ledger(ctx,ctx.root/'account',create=True)"
+            "line": 214,
+            "marker": "def test_factory_same_objects_and_no_io("
+          }
+        },
+        {
+          "selector": "R66Tests.test_four_sequences",
+          "route": "DEDICATED_RUNNER",
+          "reason": "These RPF-66 methods cover the retired Java and SDK factory, experiment-specific POST and frame limits, or archived raw-clock WAL fields.",
+          "evidence": {
+            "line": 203,
+            "marker": "def test_four_sequences("
+          }
+        },
+        {
+          "selector": "R66Tests.test_input_prefix_guard",
+          "route": "DEDICATED_RUNNER",
+          "reason": "These cases exercise retired RPF-66 and RPF-67 SDK request, tool and transport paths. Current submission and write admission have their own checks. The reviewed RPF-66 and RPF-67 artifact verifiers retain their semantic and provenance controls.",
+          "evidence": {
+            "line": 334,
+            "marker": "def test_input_prefix_guard("
+          }
+        },
+        {
+          "selector": "R66Tests.test_round_limits_and_nonrefund",
+          "route": "DEDICATED_RUNNER",
+          "reason": "These RPF-66 methods cover the retired Java and SDK factory, experiment-specific POST and frame limits, or archived raw-clock WAL fields.",
+          "evidence": {
+            "line": 321,
+            "marker": "def test_round_limits_and_nonrefund("
           }
         },
         {
           "selector": "R66V5Tests.test_child_exact_diff_and_guards",
           "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
+          "reason": "RPF-66 and RPF-67 compare historical child source bytes and a fixed SDK stop report for their original experiments.",
           "evidence": {
-            "line": 62,
-            "marker": "ctx=c.make_context(uuid.uuid4().hex[:16],(45001,45002,45003,45004),(45005,45006),synthetic=True);ctx.root.mkdir(parents=True,exist_ok=False);return ctx,c.Ledger(ctx,ctx.root/'account',create=True)"
-          }
-        },
-        {
-          "selector": "R66V5Tests.test_real_child_wire_usage_300_and_512",
-          "route": "LEGACY_SDK_PRECONDITION",
-          "reason": "Starts historical fixed SDK child/venv; real SDK execution excluded by this Plan",
-          "evidence": {
-            "line": 551,
-            "marker": "ctx,ledger=fresh();ct=ctx.contract(1,candidate);run=ct['experiment']['run_id'];journal=config.Journal(ledger,run);client=FakeHttp(ctx,ct,'synthetic',journal,ledger);client.initial_state_valid()"
+            "line": 520,
+            "marker": "def test_child_exact_diff_and_guards("
           }
         },
         {
           "selector": "R66V5Tests.test_pre_send_input_bound_and_sixth_slot",
           "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
+          "reason": "These RPF-66 methods cover the retired Java and SDK factory, experiment-specific POST and frame limits, or archived raw-clock WAL fields.",
           "evidence": {
-            "line": 62,
-            "marker": "ctx=c.make_context(uuid.uuid4().hex[:16],(45001,45002,45003,45004),(45005,45006),synthetic=True);ctx.root.mkdir(parents=True,exist_ok=False);return ctx,c.Ledger(ctx,ctx.root/'account',create=True)"
+            "line": 574,
+            "marker": "def test_pre_send_input_bound_and_sixth_slot("
+          }
+        },
+        {
+          "selector": "R66V5Tests.test_real_child_wire_usage_300_and_512",
+          "route": "LEGACY_SDK_PRECONDITION",
+          "reason": "RPF-66 and RPF-68 depend on the SDK child and Java fixtures pinned for their research runs.",
+          "evidence": {
+            "line": 540,
+            "marker": "def test_real_child_wire_usage_300_and_512("
           }
         }
       ],
@@ -1137,12 +1020,147 @@
       "default": "PORTABLE",
       "rules": [
         {
-          "selector": "RPF67Tests",
+          "selector": "RPF67Tests.test_actual_fixed_sdk_mixed_content_real_sqlite",
           "route": "DEDICATED_RUNNER",
-          "reason": "setUpClass calls pge_r67_session.synthetic, which creates a historical scoped SQLite owner; original admitted task runner required",
+          "reason": "These cases exercise retired RPF-66 and RPF-67 SDK request, tool and transport paths. Current submission and write admission have their own checks. The reviewed RPF-66 and RPF-67 artifact verifiers retain their semantic and provenance controls.",
           "evidence": {
-            "line": 129,
-            "marker": "def setUpClass(cls):cls.witness=s.synthetic();cls.safe=s.synthetic(reconcile=False)"
+            "line": 191,
+            "marker": "def test_actual_fixed_sdk_mixed_content_real_sqlite("
+          }
+        },
+        {
+          "selector": "RPF67Tests.test_actual_fixed_sdk_safe_stop",
+          "route": "DEDICATED_RUNNER",
+          "reason": "RPF-66 and RPF-67 compare historical child source bytes and a fixed SDK stop report for their original experiments.",
+          "evidence": {
+            "line": 349,
+            "marker": "def test_actual_fixed_sdk_safe_stop("
+          }
+        },
+        {
+          "selector": "RPF67Tests.test_actual_sdk_pre_send_preserves_platform_classification",
+          "route": "DEDICATED_RUNNER",
+          "reason": "These RPF-67 methods cover the retired fixed SDK terminal slot and response fixture, or identity and CLI checks for the historical witness.",
+          "evidence": {
+            "line": 354,
+            "marker": "def test_actual_sdk_pre_send_preserves_platform_classification("
+          }
+        },
+        {
+          "selector": "RPF67Tests.test_bounded_response_matrix",
+          "route": "DEDICATED_RUNNER",
+          "reason": "These cases exercise retired RPF-66 and RPF-67 SDK request, tool and transport paths. Current submission and write admission have their own checks. The reviewed RPF-66 and RPF-67 artifact verifiers retain their semantic and provenance controls.",
+          "evidence": {
+            "line": 209,
+            "marker": "def test_bounded_response_matrix("
+          }
+        },
+        {
+          "selector": "RPF67Tests.test_cli_0_2_3",
+          "route": "DEDICATED_RUNNER",
+          "reason": "These RPF-67 methods cover the retired fixed SDK terminal slot and response fixture, or identity and CLI checks for the historical witness.",
+          "evidence": {
+            "line": 147,
+            "marker": "def test_cli_0_2_3("
+          }
+        },
+        {
+          "selector": "RPF67Tests.test_legacy_current_source_and_history_are_distinct",
+          "route": "DEDICATED_RUNNER",
+          "reason": "These RPF-67 methods cover the retired fixed SDK terminal slot and response fixture, or identity and CLI checks for the historical witness.",
+          "evidence": {
+            "line": 133,
+            "marker": "def test_legacy_current_source_and_history_are_distinct("
+          }
+        },
+        {
+          "selector": "RPF67Tests.test_live_missing_admission_has_no_key_lookup",
+          "route": "DEDICATED_RUNNER",
+          "reason": "These cases exercise retired RPF-66 and RPF-67 SDK request, tool and transport paths. Current submission and write admission have their own checks. The reviewed RPF-66 and RPF-67 artifact verifiers retain their semantic and provenance controls.",
+          "evidence": {
+            "line": 158,
+            "marker": "def test_live_missing_admission_has_no_key_lookup("
+          }
+        },
+        {
+          "selector": "RPF67Tests.test_no_extra_write_or_ticket_on_illegal_tools",
+          "route": "DEDICATED_RUNNER",
+          "reason": "These cases exercise retired RPF-66 and RPF-67 SDK request, tool and transport paths. Current submission and write admission have their own checks. The reviewed RPF-66 and RPF-67 artifact verifiers retain their semantic and provenance controls.",
+          "evidence": {
+            "line": 168,
+            "marker": "def test_no_extra_write_or_ticket_on_illegal_tools("
+          }
+        },
+        {
+          "selector": "RPF67Tests.test_path_guard",
+          "route": "DEDICATED_RUNNER",
+          "reason": "These RPF-67 methods check the retired experiment's task-root wrapper and separate JSON receipt and WAL persistence.",
+          "evidence": {
+            "line": 155,
+            "marker": "def test_path_guard("
+          }
+        },
+        {
+          "selector": "RPF67Tests.test_plain_null_production_path",
+          "route": "DEDICATED_RUNNER",
+          "reason": "These RPF-67 methods cover the retired fixed SDK terminal slot and response fixture, or identity and CLI checks for the historical witness.",
+          "evidence": {
+            "line": 140,
+            "marker": "def test_plain_null_production_path("
+          }
+        },
+        {
+          "selector": "RPF67Tests.test_pre_send_receipt_before_wal_crash",
+          "route": "DEDICATED_RUNNER",
+          "reason": "These RPF-67 methods check the retired experiment's task-root wrapper and separate JSON receipt and WAL persistence.",
+          "evidence": {
+            "line": 326,
+            "marker": "def test_pre_send_receipt_before_wal_crash("
+          }
+        },
+        {
+          "selector": "RPF67Tests.test_pre_send_wal_without_receipt_crash",
+          "route": "DEDICATED_RUNNER",
+          "reason": "These RPF-67 methods check the retired experiment's task-root wrapper and separate JSON receipt and WAL persistence.",
+          "evidence": {
+            "line": 331,
+            "marker": "def test_pre_send_wal_without_receipt_crash("
+          }
+        },
+        {
+          "selector": "RPF67Tests.test_receipt_fsync_before_wal_crash_is_permanent_torn",
+          "route": "DEDICATED_RUNNER",
+          "reason": "These RPF-67 methods check the retired experiment's task-root wrapper and separate JSON receipt and WAL persistence.",
+          "evidence": {
+            "line": 240,
+            "marker": "def test_receipt_fsync_before_wal_crash_is_permanent_torn("
+          }
+        },
+        {
+          "selector": "RPF67Tests.test_response_rejection_matrix",
+          "route": "DEDICATED_RUNNER",
+          "reason": "These cases exercise retired RPF-66 and RPF-67 SDK request, tool and transport paths. Current submission and write admission have their own checks. The reviewed RPF-66 and RPF-67 artifact verifiers retain their semantic and provenance controls.",
+          "evidence": {
+            "line": 162,
+            "marker": "def test_response_rejection_matrix("
+          }
+        },
+        {
+          "selector": "RPF67Tests.test_terminal_bound_minus_exact_plus",
+          "route": "DEDICATED_RUNNER",
+          "reason": "These RPF-67 methods cover the retired fixed SDK terminal slot and response fixture, or identity and CLI checks for the historical witness.",
+          "evidence": {
+            "line": 340,
+            "marker": "def test_terminal_bound_minus_exact_plus("
+          }
+        },
+        {
+          "selector": "RPF67Tests.test_terminal_real_structure_nonzero_prompt",
+          "route": "DEDICATED_RUNNER",
+          "reason": "These RPF-67 methods cover the retired fixed SDK terminal slot and response fixture, or identity and CLI checks for the historical witness.",
+          "evidence": {
+            "line": 302,
+            "marker": "def test_terminal_real_structure_nonzero_prompt("
           }
         }
       ],

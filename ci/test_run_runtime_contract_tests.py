@@ -67,6 +67,41 @@ class RouterTests(unittest.TestCase):
     def test_false_prerequisite_fails(self):
         self.reject(lambda m:next(x for x in m['modules'] if x['rules'])['rules'][0]['evidence'].update(marker='UNOBSERVED_FAKE_RECEIPT'))
     def test_weakened_coverage_fails(self):self.reject(lambda m:m.update(required_coverage='PORTABLE_ONLY'))
+    def test_pge_source_copy_rechecks_changed_bytes(self):
+        from runtime.tests import test_effectwitness_pge_r65 as suite
+
+        path = 'runtime/tests/test_effectwitness_pge_r65.py'
+        case = 'test_effectwitness_pge_r65.R65Tests.test_budget_unknown_and_lock'
+        folder = self.folder('pge-copy')
+        folder.mkdir(parents=True)
+        initial = suite.c.sources()
+        original = (r.ROOT / path).read_bytes()
+        with r.pge_harness(suite, path, folder, [case]) as mirror:
+            self.assertEqual(suite.c.sources(), initial)
+            ctx = suite.c.make_context('0123456789abcdef', (45001, 45002), (45003, 45004), synthetic=True)
+            self.assertTrue(ctx.root.is_relative_to(mirror))
+            ctx.root.mkdir(parents=True)
+            copied = mirror / path
+            self.assertEqual(copied.read_bytes(), original)
+            copied.write_bytes(original + b'\n# different source bytes\n')
+            with self.assertRaisesRegex(ValueError, 'CONTEXT_SOURCE_ROOT'):
+                suite.c.TaskContext(ctx.root, ctx.frozen)
+        self.assertEqual(suite.c.ROOT, r.ROOT)
+        self.assertEqual((r.ROOT / path).read_bytes(), original)
+        self.assertEqual(list(folder.iterdir()), [])
+
+    def test_pge_harness_rejects_dedicated_sdk_selection(self):
+        from runtime.tests import test_effectwitness_pge_r66 as suite
+
+        path = 'runtime/tests/test_effectwitness_pge_r66.py'
+        case = 'test_effectwitness_pge_r66.R66V5Tests.test_real_child_wire_usage_300_and_512'
+        folder = self.folder('pge-sdk')
+        folder.mkdir(parents=True)
+        with self.assertRaisesRegex(r.Invalid, 'PGE_PORTABLE_SELECTION'):
+            with r.pge_harness(suite, path, folder, [case]):
+                self.fail('Dedicated SDK case entered the portable workspace')
+        self.assertEqual(list(folder.iterdir()), [])
+
     def test_duplicate_and_nonfinite_json_fail(self):
         for raw in ['{"a":1,"a":2}','{"a":NaN}','{"a":Infinity}']:
             with self.subTest(raw=raw),self.assertRaises(r.Invalid):r.strict(raw)

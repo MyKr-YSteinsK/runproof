@@ -9,6 +9,7 @@ import argparse
 import ast
 import contextlib
 from collections import Counter
+from functools import lru_cache
 import hashlib
 import importlib
 import importlib.util
@@ -16,11 +17,14 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import stat
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 import threading
 import time
+from types import SimpleNamespace
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -389,6 +393,53 @@ def guard(folder):
 R60_PATH = 'runtime/tests/test_effectwitness_lab_cross_domain.py'
 R60_SHA = '06bac79a3a297df75e6ae555468b7bf3be74d4ac190073c39c9545f3348d9773'  # fixed RPF83 harness, all original method bodies unchanged
 
+PGE_TEST_SOURCES = {
+    'runtime/tests/test_effectwitness_pge_r65.py': '24fed9a75823aa1d76f8720b1b9422b62fa01b100f571438792b099eec6131da',
+    'runtime/tests/test_effectwitness_pge_r66.py': '2d6bd1a0d1b9d5f51cf1bef96668859a6cc0d7ab32cce2ca9b76448197200f1b',
+    'runtime/tests/test_effectwitness_pge_r67.py': '23d77100fa046ef6c66980d42e6e0fcc8f0ae7575e2da26035350ded0eadaf97',
+}
+
+
+@contextlib.contextmanager
+def pge_harness(module, path, folder, selection):
+    """Run source-bound PGE tests in a disposable copy owned by the worker."""
+    from unittest.mock import patch
+
+    require(Path(module.__file__).resolve() == ROOT / path
+            and source_sha(ROOT / path) == PGE_TEST_SOURCES[path], 'PGE_HARNESS_SOURCE')
+    manifest = next(row for row in strict(MATRIX.read_bytes())['modules'] if row['path'] == path)
+    portable = {row['id'] for row in classify(manifest, manifest['required_ids']) if row['route'] == 'PORTABLE'}
+    require(set(selection) <= portable, 'PGE_PORTABLE_SELECTION')
+    folder = owned(folder)
+    context = module.c
+    require(context.ROOT == ROOT, 'PGE_SOURCE_ROOT')
+    identity = context.sources()
+    # The context still resolves imports, reads each dependency, and computes
+    # fresh digests on every source check.
+    parser = SimpleNamespace(parse=lru_cache(maxsize=96)(ast.parse),
+                             walk=lru_cache(maxsize=96)(lambda tree: tuple(ast.walk(tree))),
+                             ImportFrom=ast.ImportFrom)
+    with TemporaryDirectory(dir=folder, prefix='pge-') as directory:
+        mirror = owned(Path(directory))
+        for name in identity:
+            relative = Path(name)
+            require(relative.parts and relative.parts[0] in ('runtime', 'spikes')
+                    and not relative.is_absolute() and '..' not in relative.parts, 'PGE_SOURCE_PATH')
+            original = ROOT / relative
+            require(original.resolve() == original and original.is_file(), 'PGE_SOURCE_PATH')
+            copy = mirror / relative
+            copy.parent.mkdir(parents=True, exist_ok=True)
+            copy.write_bytes(original.read_bytes())
+        with patch.object(context, 'ROOT', mirror), patch.object(context, 'ast', parser):
+            require(context.sources() == identity, 'PGE_SOURCE_COPY')
+            try:
+                yield mirror
+            finally:
+                # Clean from the absolute owned path for dir_fd-based removal.
+                storage = mirror / '.local'
+                if storage.exists():
+                    shutil.rmtree(owned(storage))
+
 
 def r60_owner(raw):
     """Versioned test-only adapter: same harness, current authorized owner."""
@@ -529,7 +580,12 @@ def child(module, mode, folder):
         chosen = [t for t in tests if t.id() in selection]
         require([t.id() for t in chosen] == selection, 'DISCOVERY_CHANGED')
         Result.progress_path = folder / 'progress.jsonl'
-        harness=r60_harness(imported,folder) if module==R60_PATH else contextlib.nullcontext()
+        if module == R60_PATH:
+            harness = r60_harness(imported, folder)
+        elif module in PGE_TEST_SOURCES:
+            harness = pge_harness(imported, module, folder, selection)
+        else:
+            harness = contextlib.nullcontext()
         with harness:
             result = unittest.TextTestRunner(verbosity=2, resultclass=Result).run(unittest.TestSuite(chosen))
         fixture_skips=[]
