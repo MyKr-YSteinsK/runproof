@@ -8,6 +8,16 @@ RunProof 从 `33cf231` 快进接回 RPF-148 的 `f713725`。94 个本地历史�
 
 38 份独立工作树已取消登记，原目录及实验文件保留，原登记和分支名与提交的映射存于本机 Git 忽略目录 `.local/one-main-2026-12-01/`。已有的未跟踪研究文件保留原位。唯一开发及交付目录为 `D:/CS/runproof` 的 `main`。 [D-028 补充](DECISIONS.md#2026-12-01-补充唯一工作区与同步验收) · [GPT Project 同步](../项目源文件/00-START_HERE.md#同步-gpt-project)
 
+## 2026-12-05 · RPF-209 将调查交接的完整核验流程接入产品 CI
+
+产品 CI 构建网页后，在真实浏览器下载同一合成会话的两份调查，复制交接链接及两条绑定文件指纹的命令。关掉只读测试服务后，两份文件各用对应命令独立核验均退出 0。原报告核验摘要保留「退款已确认、配置未知、继续转人工」，同会话的另一份文件配原命令退出 3 / `WITNESS_DIGEST`。 [Issue #98](https://github.com/MyKr-YSteinsK/runproof/issues/98)
+
+Windows Edge 的原构建通过，临时把交接命令的文件变量改错后，回归在运行 PowerShell 前失败。首轮 GitHub Chrome 等待调试端点超时，改用所启动浏览器进程的调试管道，修正后 Windows Edge 和 GitHub Chrome 都完成了全流程。两套实测各有 6 次夹具 GET，核验阶段 0 次请求，真实 Provider 0。下载原字节与修改时间核对一致。另通过 148 项本机 Web、类型、构建和公开文档检查。证据见 `.local/rpf-209/`。 [首轮失败日志](https://github.com/MyKr-YSteinsK/runproof/actions/runs/47368165779/job/145163544267)
+
+实现提交 `bf731023a717380df460cbe001bcc83324800ea2` 的产品 CI 共通过 420 项（265 Python、148 Web、6 Node 和 1 原验证器）。Canonical `product-runtime/v33` 的 987 项必需检查为 982 项通过、5 项按规则跳过、0 缺项。核对实际 checkout 和同次三份发行检查制品。 [产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/47370149949/job/145170530023) · [发行检查](https://github.com/MyKr-YSteinsK/runproof/actions/runs/47370149927/job/145170530264)
+
+下一轮从终端核验拒绝的情形继续。分别用错摘要和错版本实测接手人能否判断该换文件还是找匹配源码，优先修复新增的误读卡点。
+
 ## 2026-12-04 · RPF-208 在文件核验后显示业务读回和处置建议
 
 当前文件核验命令可追加 `--summary zh-CN` 或 `--summary en-US`。核验成功后，终端按项显示报告中已确认的业务效果、未确认原因、操作编号和下一步。退款已确认、配置库暂时读不到时，提示保留报告、按编号转人工只读核对并暂停再次写入。原 Witness 摘要指向当时的完成记录。网页给出随页面语言选择的参数。 [Issue #97](https://github.com/MyKr-YSteinsK/runproof/issues/97)
