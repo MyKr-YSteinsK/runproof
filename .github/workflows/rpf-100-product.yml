@@ -55,6 +55,13 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build -- --outDir .local/rpf-100-product/ci-build
+      - name: Verify saved investigation handoff in the browser
+        run: |
+          RPF209_BROWSER="$(command -v google-chrome)"
+          RPF209_PYTHON="$(command -v python)"
+          RPF209_PWSH="$(command -v pwsh)"
+          export RPF209_BROWSER RPF209_PYTHON RPF209_PWSH
+          node --test ci/test_rpf209_evidence_handoff.mjs
       - run: python -B ci/verify-public-docs.py
       - run: python -B runtime/verify-reviewed-artifacts.py
       - run: python -B demo/verify-golden-demo.py --root . --json
