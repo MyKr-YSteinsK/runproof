@@ -400,7 +400,9 @@ PGE_TEST_SOURCES = {
 }
 PGE_OWNER_TEST_SOURCES = {
     'runtime/tests/test_effectwitness_pge_r71.py': 'd11733f56ea35d5db606a5ac2a9d39bbb648ac1ebd5b54cbff5fe84d53ae87d2',
+    'runtime/tests/test_effectwitness_pge_r72.py': 'a770c5027c3dd8d6ac04abc89eec54414f3de15741565d17a67333f56a3ba41b',
     'runtime/tests/test_effectwitness_pge_r72r2.py': '93c8a5ec4bb7142d8bff54b7fb1c9e2615b23ecb96e251bc0b6b61af2a4ec3af',
+    'runtime/tests/test_effectwitness_pge_r72r3.py': '546e23f5552e85f402033ac5b9f33965166e209cbc7d36e023f0559def140c2f',
 }
 
 

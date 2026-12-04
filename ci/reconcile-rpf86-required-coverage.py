@@ -23,8 +23,8 @@ import types
 ROOT=Path(__file__).resolve().parents[1]
 SELF=Path(__file__).resolve()
 BASE='26e9bddafd29c5fea4ea604871429b019e35d264'
-PINS={'ci/run-runtime-contract-tests.py':'d37ed5e07a801ec4068f9f0674c6c6e48c180fef',
-      'ci/verify-runtime-coverage-handoff.py':'37286ce7688958c4ca68522ec7dd525175758cdd',
+PINS={'ci/run-runtime-contract-tests.py':'2b940a1da2b3609ec67c1ade748ad1f61be57a9e',
+      'ci/verify-runtime-coverage-handoff.py':'42d25d3a1038c3c0e2e45a146c05f49652526fd6',
       'ci/run-rpf86-owner-admission.py':'482f14ebc463f623d5de62d38043f88fbce43cb0',
       'runtime/tests/test_effectwitness_pge_dual.py':'f98fb2da033dc62a0d5f785c06b837990912caf6'}
 MAX_JSON=8*1024*1024
