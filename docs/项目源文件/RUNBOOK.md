@@ -171,6 +171,8 @@ if ($LASTEXITCODE -ne 0) { throw '调查报告生成失败，请查看 stderr' }
 
 匹配时 verifier 退出 0 并返回 `VERIFIED_ANCHORED`。同一会话刷新后可以产生不同的合法报告，误用上一份不同报告的摘要会退出 3 并返回 `WITNESS_DIGEST`。核对任务完成时，使用原 Witness 文件及其自己的参考摘要。仅持有 Witness 文件时可以先做内容复核。
 
+在当前版文件核验命令末尾添加 `--summary zh-CN`，可在终端直接读到核验结论、保存报告中的各项业务效果及下一步。英文用 `--summary en-US`。配置显示 `UNCONFIRMED` 或状态与收据不符时，按操作编号对原数据库做只读核对，查清前暂停再次写入。原 Witness 的摘要说明执行时的完成记录，当前业务效果可另做只读调查。命令默认输出 JSON，核验失败仍返回原 JSON 错误码。 [RPF-208](https://github.com/MyKr-YSteinsK/runproof/issues/97)
+
 | 调查生成命令 `competition_agent_investigate` 的退出码 | 含义 |
 | --- | --- |
 | 0 | stdout 为 `runproof-agent-investigation/v2`。业务库当前不可读时，查看报告中的 `UNCONFIRMED` 和诊断原因 |

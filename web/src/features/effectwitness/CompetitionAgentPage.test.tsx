@@ -554,6 +554,7 @@ it("offers both saved-file checks from the ordinary page without a session or ha
   expect(en).toContain("CONTENT_CHECKED_LOCAL");
   expect(en).toContain("VERIFIED_ANCHORED");
   expect(en).toContain("INVESTIGATION_LEGACY_SCHEMA");
+  expect(en).toContain("<code>--summary en-US</code>");
   expect(en).toContain("Find matching source and verify the file");
   expect(en).not.toContain('id="ca-handoff-verification"');
 
@@ -562,6 +563,7 @@ it("offers both saved-file checks from the ordinary page without a session or ha
   expect(zh).toContain("核验已保存的证据文件");
   expect(zh).toContain("复制内容核验命令");
   expect(zh).toContain("复制指纹核验命令");
+  expect(zh).toContain("<code>--summary zh-CN</code>");
   expect(zh).toContain("保留原文件，用生成这份调查的版本复核");
 });
 

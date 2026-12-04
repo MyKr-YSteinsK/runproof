@@ -1,17 +1,104 @@
 """Verify a saved Agent Witness or investigation report with the matching source."""
 import argparse
+from io import TextIOWrapper
 import json
 from pathlib import Path
 import re
+import sys
 
 from .competition_agent_verify import verify
 from .product_local_verify import MAX_WITNESS
+
+SUMMARY_TEXT = {
+    "en-US": {
+        "CONTENT_CHECKED_LOCAL": "File contents verified",
+        "VERIFIED_ANCHORED": "File contents verified and bytes match the supplied SHA-256",
+        "session": "Session",
+        "issuer": "Independent issuer not established",
+        "recorded": "Recorded session status",
+        "readback": "Business effects recorded in the saved investigation",
+        "order": "Order refund",
+        "ops": "Configuration",
+        "operation": "Operation",
+        "gaps": "Evidence gaps",
+        "COMMITTED": "Effect confirmed",
+        "NO_EFFECT_OBSERVED": "No change observed",
+        "STATE_RECEIPT_MISMATCH": "State and receipts disagree",
+        "UNCONFIRMED": "Effect unconfirmed",
+        "TARGET_UNREADABLE": "Target database could not be read",
+        "NOT_ESTABLISHED": "Task completion is unconfirmed",
+        "REQUIRES_SUCCESS_WITNESS": "Completion requires checking the original execution witness",
+        "MANUAL_REVIEW_NO_REPLAY": "Manual read-only review. Keep the investigation report.",
+        "VERIFY_ORIGINAL_WITNESS": "Check the original Agent Witness with its saved fingerprint.",
+        "review": "Check the original database state and receipts read-only using the operation ID.",
+        "pause": "Pause further writes until the review is complete.",
+        "witness": "This verifies the completion recorded during execution. For current business effects, run a new read-only investigation.",
+    },
+    "zh-CN": {
+        "CONTENT_CHECKED_LOCAL": "文件内容通过核验",
+        "VERIFIED_ANCHORED": "文件内容通过核验，字节与指定 SHA-256 一致",
+        "session": "会话编号",
+        "issuer": "独立签发者尚未确立",
+        "recorded": "原会话记录",
+        "readback": "已保存调查中的业务读回",
+        "order": "订单退款",
+        "ops": "运维配置",
+        "operation": "操作编号",
+        "gaps": "证据缺口",
+        "COMMITTED": "效果已确认",
+        "NO_EFFECT_OBSERVED": "未发现变化",
+        "STATE_RECEIPT_MISMATCH": "状态与收据不一致",
+        "UNCONFIRMED": "效果暂无法确认",
+        "TARGET_UNREADABLE": "无法读取目标数据库",
+        "NOT_ESTABLISHED": "任务完成尚未证实",
+        "REQUIRES_SUCCESS_WITNESS": "任务完成需复核原执行凭证",
+        "MANUAL_REVIEW_NO_REPLAY": "保留调查报告，转人工只读核对。",
+        "VERIFY_ORIGINAL_WITNESS": "用原 Agent Witness 及其保存的指纹复核。",
+        "review": "按操作编号只读核对原数据库的状态和收据。",
+        "pause": "查清前暂停再次写入。",
+        "witness": "已核验执行时的完成记录。要核对当前业务效果，请进行新的只读调查。",
+    },
+}
+
+
+def _summary(result, locale):
+    text = SUMMARY_TEXT[locale]
+    status = result["status"]
+    lines = [
+        f"{text[status]} [{status}]",
+        f"{text['session']} {result['session_id']}",
+        f"SHA-256 {result['sha256']}",
+        f"{text['issuer']} [{result['issuer']}]",
+    ]
+    assessment = result.get("assessment")
+    if assessment is None:
+        return "\n".join([*lines, text["witness"]])
+    lines.extend((f"{text['recorded']} {assessment['recorded_status']}", text["readback"]))
+    for domain in assessment["domains"]:
+        effect = domain["effect"]
+        operation = domain["operation"]
+        lines.append(f"{text[domain['domain']]} · {text[effect]} [{effect}] · {text['operation']} {operation}")
+        if domain["gaps"]:
+            gaps = ", ".join(f"{text[gap]} [{gap}]" if gap in text else gap for gap in domain["gaps"])
+            lines.append(f"  {text['gaps']} · {gaps}")
+    completion = assessment["task_completion"]
+    action = assessment["next"]
+    lines.extend((f"{text[completion]} [{completion}]", f"{text[action]} [{action}]"))
+    needs_readback = any(domain["effect"] in ("UNCONFIRMED", "STATE_RECEIPT_MISMATCH")
+                         for domain in assessment["domains"])
+    if needs_readback:
+        lines.append(text["review"])
+    if needs_readback or action == "MANUAL_REVIEW_NO_REPLAY":
+        lines.append(text["pause"])
+    return "\n".join(lines)
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("artifact", type=Path)
     parser.add_argument("--expected-sha256")
+    parser.add_argument("--summary", choices=tuple(SUMMARY_TEXT),
+                        help="show a readable summary on success in the selected language")
     args = parser.parse_args(argv)
 
     try:
@@ -30,7 +117,12 @@ def main(argv=None):
             reason = "INVALID_ARTIFACT"
         print(json.dumps({"status": "REJECTED", "reason": reason}))
         return 3
-    print(json.dumps(result))
+    if args.summary:
+        if isinstance(sys.stdout, TextIOWrapper):
+            sys.stdout.reconfigure(encoding="utf-8")
+        print(_summary(result, args.summary))
+    else:
+        print(json.dumps(result))
     return 0
 
 

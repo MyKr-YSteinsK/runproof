@@ -238,6 +238,10 @@ function FileVerificationResults({ label, contentOnly = false }: { label: Label;
       <dd>{label("这是旧格式调查。保留原文件，用生成这份调查的版本复核。",
         "This investigation uses an older format. Keep the original file and verify it with the version that generated it.")}</dd>
     </dl>
+    <p>{label("用本页给出的当前版本文件核验命令时，在命令末尾加",
+      "With this page’s file-check commands for the current version, append")}{" "}
+      <code>{label("--summary zh-CN", "--summary en-US")}</code>{" "}
+      {label("可以在终端查看业务读回和下一步。", "to see the business findings and next step in the terminal.")}</p>
     <SavedEvidenceSourceRecovery label={label} />
   </>;
 }

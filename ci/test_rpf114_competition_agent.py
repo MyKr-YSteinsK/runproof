@@ -20,7 +20,7 @@ from runtime.runproof_runtime.effectwitness.competition_agent import AgentPolicy
 from runtime.runproof_runtime.effectwitness.competition_agent_session import AgentProduct, ControllerGate, observation, sources
 from runtime.runproof_runtime.effectwitness.competition_agent_verify import verify
 from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical, digest, strict
-from runtime.runproof_runtime.effectwitness.product_local_ports import OrderPort
+from runtime.runproof_runtime.effectwitness.product_local_ports import OpsPort, OrderPort
 
 
 class AgentTests(unittest.TestCase):
@@ -46,6 +46,12 @@ class AgentTests(unittest.TestCase):
         with closing(sqlite3.connect(db.as_uri() + "?mode=ro", uri=True)) as connection:
             connection.execute("PRAGMA query_only=ON")
             return connection.execute("SELECT count(*) FROM receipts").fetchone()[0]
+
+    def run_file_verifier(self, path, *options):
+        result = subprocess.run([sys.executable, "-B", "-m", file_verifier.__name__, str(path), *options],
+                                capture_output=True, env=dict(os.environ, PYTHONIOENCODING="ascii"), timeout=15)
+        self.assertEqual(result.stderr, b"")
+        return result.returncode, result.stdout.decode("utf-8")
 
     def test_feedback_is_causal_and_witness_is_anchored(self):
         data, raw = self.run_session()
@@ -118,6 +124,67 @@ class AgentTests(unittest.TestCase):
                 self.assertEqual(result.stderr, b"")
                 self.assertEqual(len(result.stdout.splitlines()), 1)
                 self.assertEqual((result.returncode, strict(result.stdout)), (code, expected))
+
+    def test_file_summary_guides_manual_review_when_config_readback_is_unavailable(self):
+        write_once = OpsPort.write_once
+
+        def lose_reply(port):
+            write_once(port)
+            raise OSError("synthetic response loss after commit")
+
+        with patch.object(OpsPort, "write_once", autospec=True, side_effect=lose_reply):
+            record, _ = self.run_session()
+        self.assertEqual(record["status"], "RECONCILE_REQUIRED")
+        self.assertEqual([self.receipts(record, domain) for domain in ("order", "ops")], [1, 1])
+        database = self.owner / record["session_id"] / "ops.sqlite"
+        retained = self.root / "retained-config.sqlite"
+        database.rename(retained)
+        try:
+            database.write_bytes(b"synthetic unavailable configuration database")
+            with AgentProduct(self.owner).open(readonly=True) as reader:
+                raw = canonical(reader.investigate(record))
+        finally:
+            retained.replace(database)
+        saved = self.root / "saved mixed report.json"
+        saved.write_bytes(raw)
+        anchor = sha256(raw).hexdigest()
+        code, output = self.run_file_verifier(saved, "--expected-sha256", anchor, "--summary", "zh-CN")
+        self.assertEqual(code, 0)
+        for line in ("VERIFIED_ANCHORED", "订单退款 · 效果已确认 [COMMITTED]",
+                     "运维配置 · 效果暂无法确认 [UNCONFIRMED]", "无法读取目标数据库 [TARGET_UNREADABLE]",
+                     "任务完成尚未证实 [NOT_ESTABLISHED]", "MANUAL_REVIEW_NO_REPLAY", "暂停再次写入"):
+            self.assertIn(line, output)
+        code, machine_output = self.run_file_verifier(saved, "--expected-sha256", anchor)
+        self.assertEqual((code, json.loads(machine_output)), (0, verify(raw, anchor)))
+        code, rejected = self.run_file_verifier(saved, "--expected-sha256", "0" * 64, "--summary", "zh-CN")
+        self.assertEqual((code, json.loads(rejected)), (3, {"status": "REJECTED", "reason": "WITNESS_DIGEST"}))
+        self.assertEqual(saved.read_bytes(), raw)
+
+    def test_file_summary_separates_investigation_from_execution_witness(self):
+        record, raw_witness = self.run_session()
+        self.assertEqual(record["status"], "COMPLETED")
+        with AgentProduct(self.owner).open(readonly=True) as reader:
+            raw_report = canonical(reader.investigate(record))
+        saved_report = self.root / "completed investigation.json"
+        saved_witness = self.root / "original witness.json"
+        saved_report.write_bytes(raw_report)
+        saved_witness.write_bytes(raw_witness)
+
+        code, report = self.run_file_verifier(saved_report, "--summary", "en-US")
+        self.assertEqual(code, 0)
+        self.assertIn("CONTENT_CHECKED_LOCAL", report)
+        self.assertIn("Order refund · Effect confirmed [COMMITTED]", report)
+        self.assertIn("Configuration · Effect confirmed [COMMITTED]", report)
+        self.assertIn("REQUIRES_SUCCESS_WITNESS", report)
+        self.assertIn("VERIFY_ORIGINAL_WITNESS", report)
+        self.assertNotIn("Pause further writes", report)
+
+        code, witness = self.run_file_verifier(saved_witness, "--summary", "en-US")
+        self.assertEqual(code, 0)
+        self.assertIn("completion recorded during execution", witness)
+        self.assertIn("For current business effects, run a new read-only investigation", witness)
+        self.assertNotIn("COMMITTED", witness)
+        self.assertNotIn("Business effects recorded in the saved investigation", witness)
 
     def test_witness_rejects_malformed_source_as_invalid_artifact(self):
         _, raw = self.run_session()
