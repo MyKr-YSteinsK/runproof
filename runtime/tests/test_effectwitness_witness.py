@@ -9,7 +9,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import ExitStack
 from pathlib import Path
+from unittest.mock import patch
 
 from runtime.runproof_runtime.effectwitness.contracts import FrozenContracts, digest, make_contracts, owned_path
 from runtime.runproof_runtime.effectwitness.exploration import SessionBudget, run_trial
@@ -18,20 +20,20 @@ from runtime.runproof_runtime.models import RuntimeFailure
 from runtime.runproof_runtime.effectwitness.witness_verify import (
     EVENT_ORDER, VerificationRejected, canonical, verify_bytes, _derive_fault_activation)
 from runtime.runproof_runtime.effectwitness.witness import _final_bundle, _precleanup_capture
+from runtime.tests.lab_test_workspace import effectwitness_workspace
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ROOT = REPO_ROOT
-TEST_ROOT = REPO_ROOT / ".local" / "rpf-46" / "tmp" / "witness-tests"
+TEST_ROOT: Path
 
 
 def setUpModule():
     from runtime.tests.test_effectwitness_ops import legacy_test_scope
-    global _task_scope
-    _task_scope = legacy_test_scope(globals())
-
-
-def tearDownModule():
-    _task_scope.close()
+    scope = ExitStack()
+    unittest.addModuleCleanup(scope.close)
+    root = scope.enter_context(effectwitness_workspace())
+    scope.enter_context(legacy_test_scope(globals(), root=root))
+    scope.enter_context(patch.dict(globals(), {"TEST_ROOT": root / "witness-tests"}))
 
 
 def _fixture_bundle() -> dict:
@@ -240,6 +242,10 @@ class WitnessVerifierTests(unittest.TestCase):
         result = verify_bytes(violation)
         self.assertEqual(result["status"], "UNANCHORED_INCONCLUSIVE")
         self.assertEqual(result["contract_outcome"], "VIOLATION_CONFIRMED")
+        anchored = verify_bytes(violation, hashlib.sha256(violation).hexdigest())
+        self.assertEqual(anchored["status"], "VERIFIED_ANCHORED")
+        self.assertEqual(anchored["contract_outcome"], "VIOLATION_CONFIRMED")
+        self.assertEqual(anchored["issuer_authenticity"], "NOT_ESTABLISHED")
 
         missing = self._tampered(lambda bundle: bundle["observation"].update(authority_before=None))
         with self.assertRaisesRegex(VerificationRejected, "AUTHORITY_SNAPSHOT_FIELDS"):
@@ -348,13 +354,11 @@ class WitnessVerifierTests(unittest.TestCase):
                 "socket.socket=lambda *a, **k: (_ for _ in ()).throw(AssertionError('network disabled')); "
                 "from runtime.runproof_runtime.effectwitness.witness_verify import main; "
                 "raise SystemExit(main())")
-        env = os.environ.copy()
-        env.pop("DEEPSEEK_API_KEY", None)
-        env["PYTHONDONTWRITEBYTECODE"] = "1"
+        env = {key: os.environ[key] for key in ("SYSTEMROOT", "WINDIR") if key in os.environ}
         env["TEMP"] = str(self.temp_path)
         env["TMP"] = str(self.temp_path)
         env["TMPDIR"] = str(self.temp_path)
-        completed = subprocess.run([sys.executable, "-c", code, str(witness_path),
+        completed = subprocess.run([sys.executable, "-B", "-c", code, str(witness_path),
                                     "--expected-sha256", self.anchor], cwd=REPO_ROOT, env=env,
                                    capture_output=True, text=True, timeout=15, check=False)
         self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)

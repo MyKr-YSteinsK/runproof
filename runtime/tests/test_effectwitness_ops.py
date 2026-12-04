@@ -29,12 +29,10 @@ TASK: Path
 OLD_SHA = "ff4870c3f53251d5bcfc02716ed4e30269bb73ab982c3851485059f30b43391e"
 
 
-def legacy_test_scope(namespace, *, root=None):
+def legacy_test_scope(namespace, *, root):
     """Redirect legacy fixture owners into the caller's test workspace."""
     from runtime.runproof_runtime.effectwitness import contracts, orders, exploration, pge_contracts, __main__
     scope = ExitStack()
-    if root is None:
-        root = REPO / ".local/rpf-46/compat-runtime"
     local = root / ".local/rpf-41"
     pge = root / ".local/rpf-42"
     for module, name, value in ((contracts, "ROOT", root), (contracts, "LOCAL_ROOT", local),
@@ -42,8 +40,7 @@ def legacy_test_scope(namespace, *, root=None):
             (pge_contracts, "ROOT", root), (pge_contracts, "PGE_ROOT", pge),
             (exploration, "ROOT", root), (exploration, "PGE_ROOT", pge)):
         scope.enter_context(patch.object(module, name, value))
-    for key, value in (("ROOT", root), ("LOCAL_ROOT", local), ("PGE_ROOT", pge),
-                       ("TEST_ROOT", REPO / ".local/rpf-46/tmp/witness-tests")):
+    for key, value in (("ROOT", root), ("LOCAL_ROOT", local), ("PGE_ROOT", pge)):
         if key in namespace:
             scope.enter_context(patch.dict(namespace, {key: value}))
     return scope

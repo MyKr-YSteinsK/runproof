@@ -3,13 +3,17 @@ from __future__ import annotations
 import copy
 import hashlib
 import os
+import sqlite3
 import subprocess
 import sys
 import unittest
 import uuid
+from contextlib import closing, ExitStack
 from pathlib import Path
+from unittest.mock import patch
 
-from runtime.runproof_runtime.effectwitness.contracts import ROOT, canonical, owned_path
+from runtime.runproof_runtime.effectwitness import contracts, violation_lab
+from runtime.runproof_runtime.effectwitness.contracts import canonical, owned_path
 from runtime.runproof_runtime.effectwitness.effect_oracle import digest, evaluate_order_effect
 from runtime.runproof_runtime.effectwitness.target_contracts import TargetContracts
 from runtime.runproof_runtime.effectwitness.violation_lab import (
@@ -19,9 +23,24 @@ from runtime.runproof_runtime.effectwitness.violation_witness import (
     SCHEMA_VERSION, WitnessRejected, issue, verify_bytes, verify_content,
 )
 from runtime.runproof_runtime.models import RuntimeFailure
+from runtime.tests.lab_test_workspace import effectwitness_workspace
 
 
-LOCAL = ROOT / ".local" / "rpf-50"
+REPO = Path(__file__).resolve().parents[2]
+LOCAL: Path
+
+
+def setUpModule():
+    scope = ExitStack()
+    unittest.addModuleCleanup(scope.close)
+    root = scope.enter_context(effectwitness_workspace())
+    for relative in violation_lab.SOURCE_FILES:
+        target = root / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes((REPO / relative).read_bytes())
+    scope.enter_context(patch.object(contracts, "ROOT", root))
+    scope.enter_context(patch.object(violation_lab, "ROOT", root))
+    scope.enter_context(patch.dict(globals(), {"LOCAL": root / ".local" / "rpf-50"}))
 
 
 def _refresh_document(evidence: dict) -> dict:
@@ -36,8 +55,24 @@ class ViolationWitnessTests(unittest.TestCase):
         (LOCAL / "runs").mkdir(exist_ok=True)
         cls.control = execute_trial(_make_trial(NORMAL_PROFILE, "rpf50-test-control-" + uuid.uuid4().hex,
                                                 "2026-10-18T00:00:00.000000Z"))
-        cls.defect = execute_trial(_make_trial(DEFECT_PROFILE, "rpf50-test-defect-" + uuid.uuid4().hex,
-                                               "2026-10-18T00:00:00.000000Z"))
+        trial = _make_trial(DEFECT_PROFILE, "rpf50-test-defect-" + uuid.uuid4().hex,
+                            "2026-10-18T00:00:00.000000Z")
+        run_id = trial["contracts"]["experiment"]["run_id"]
+        database = LOCAL / "runs" / run_id / "orders.sqlite3"
+
+        def read_independently(progress):
+            if progress["stage"] != "AUTHORITY_AFTER_READ":
+                return
+            raw = database.read_bytes()
+            modified = database.stat().st_mtime_ns
+            with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True)) as db:
+                order = db.execute("SELECT refunded_minor, status, revision FROM orders").fetchone()
+                receipts = db.execute("SELECT operation_id, receipt_id, amount_minor FROM refunds").fetchall()
+            cls.independent_after = order, receipts
+            if database.read_bytes() != raw or database.stat().st_mtime_ns != modified:
+                raise AssertionError("Independent read changed the trial database")
+
+        cls.defect = execute_trial(trial, progress_callback=read_independently)
         control_raw = _control_document(cls.control)
         cls.evidence = _witness_evidence(cls.defect, cls.control, hashlib.sha256(control_raw).hexdigest())
         cls.witness_raw = issue(cls.evidence)
@@ -48,7 +83,7 @@ class ViolationWitnessTests(unittest.TestCase):
         self.assertEqual(contracts.experiment["owner"], "rpf-48")
         self.assertEqual(self.defect["storage_task"], "rpf-50")
         with self.assertRaises(RuntimeFailure):
-            owned_path(ROOT.parent / "outside-runproof" / "x", task="rpf-50")
+            owned_path(LOCAL.parent / "outside-violation" / "x", task="rpf-50")
         wrong = copy.deepcopy(self.defect["contracts"])
         wrong["experiment"]["owner"] = "rpf-50"
         with self.assertRaises(Exception):
@@ -70,6 +105,10 @@ class ViolationWitnessTests(unittest.TestCase):
         self.assertEqual(after["order"]["status"], "REFUNDED")
         self.assertEqual(len(after["receipts"]), 1)
         self.assertEqual(after["receipts"][0]["amount_minor"], 2500)
+        receipt = after["receipts"][0]
+        self.assertEqual(self.independent_after, (
+            (1250, "REFUNDED", 1), [(receipt["operation_id"], receipt["receipt_id"], 2500)],
+        ))
         self.assertEqual(self.defect["host_steps"], 7)
         self.assertEqual(self.defect["cleanup"]["status"], "RESET_AND_REMOVED")
         self.assertNotEqual(self.control["run"]["run_id"], self.defect["run"]["run_id"])
@@ -200,14 +239,11 @@ sys.meta_path.insert(0, Block())
 from runtime.runproof_runtime.effectwitness.violation_witness import verify_bytes
 print("OFFLINE_IMPORT_OK")
 '''
-        env = dict(os.environ)
+        env = {key: os.environ[key] for key in ("SYSTEMROOT", "WINDIR") if key in os.environ}
         temp = LOCAL / "tmp"
-        cache = LOCAL / "pycache"
         temp.mkdir(parents=True, exist_ok=True)
-        cache.mkdir(parents=True, exist_ok=True)
-        env.update({"TEMP": str(temp), "TMP": str(temp), "TMPDIR": str(temp),
-                    "PYTHONPYCACHEPREFIX": str(cache), "PYTHONDONTWRITEBYTECODE": "1"})
-        result = subprocess.run([sys.executable, "-B", "-c", code], cwd=ROOT, env=env,
+        env.update({"TEMP": str(temp), "TMP": str(temp), "TMPDIR": str(temp)})
+        result = subprocess.run([sys.executable, "-B", "-c", code], cwd=REPO, env=env,
                                 capture_output=True, text=True, timeout=20)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("OFFLINE_IMPORT_OK", result.stdout)

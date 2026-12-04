@@ -8,8 +8,7 @@ import sqlite3
 import unittest
 import uuid
 import io
-from contextlib import redirect_stdout
-from contextlib import closing
+from contextlib import ExitStack, closing, redirect_stdout
 from unittest.mock import patch
 
 from runtime.runproof_runtime.models import RuntimeFailure
@@ -21,16 +20,15 @@ from runtime.runproof_runtime.effectwitness.pge_contracts import PGE_ROOT, LIMIT
 from runtime.runproof_runtime.effectwitness.pge_provider import initial_messages, parse_choice, tool_definitions
 from runtime.runproof_runtime.effectwitness.orders import AuthorityReader, OrderSandbox
 from runtime.runproof_runtime.effectwitness import provider
+from runtime.tests.lab_test_workspace import effectwitness_workspace
 
 
 def setUpModule():
     from runtime.tests.test_effectwitness_ops import legacy_test_scope
-    global _task_scope
-    _task_scope = legacy_test_scope(globals())
-
-
-def tearDownModule():
-    _task_scope.close()
+    scope = ExitStack()
+    unittest.addModuleCleanup(scope.close)
+    root = scope.enter_context(effectwitness_workspace())
+    scope.enter_context(legacy_test_scope(globals(), root=root))
 
 
 class PgeContractTests(unittest.TestCase):
@@ -137,13 +135,16 @@ class PgeContractTests(unittest.TestCase):
 
     def test_exclusive_ledger_corrupt_or_restart_cannot_reopen(self):
         path = PGE_ROOT / ("test-ledger-" + uuid.uuid4().hex + ".json")
-        ledger = Ledger(path, {"reserved": True})
+        Ledger(path, {"reserved": True})
         self.addCleanup(path.unlink)
+        original = path.read_bytes()
         with self.assertRaises(FileExistsError):
             Ledger(path, {})
+        self.assertEqual(path.read_bytes(), original)
         path.write_bytes(b"torn write")
         with self.assertRaises(FileExistsError):
             Ledger(path, {})
+        self.assertEqual(path.read_bytes(), b"torn write")
 
 
 class PgeRuntimeTests(unittest.TestCase):
@@ -236,7 +237,13 @@ class PgeRuntimeTests(unittest.TestCase):
         path.rename(destination)
         sandbox = OrderSandbox(contracts, destination)
         reader = AuthorityReader(sandbox.path, contracts)
-        self.assertEqual(original(reader, contracts.effect["operation_id"])["status"], "COMMITTED")
+        raw = sandbox.path.read_bytes()
+        modified = sandbox.path.stat().st_mtime_ns
+        receipt, = reader.validate(reader.read())["receipts"]
+        self.assertEqual(receipt["status"], "COMMITTED")
+        self.assertEqual(original(reader, contracts.effect["operation_id"]), receipt)
+        self.assertEqual(sandbox.path.read_bytes(), raw)
+        self.assertEqual(sandbox.path.stat().st_mtime_ns, modified)
         sandbox.cleanup()
         with self.assertRaisesRegex(RuntimeFailure, "SESSION_SAFE_STOP"):
             self.session.execute("PGE", "normal")

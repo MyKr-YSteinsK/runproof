@@ -621,7 +621,7 @@
     },
     {
       "path": "runtime/tests/test_effectwitness_ops.py",
-      "source_sha256": "7bb2c2f7e4c6c935f875a4388e353e0ddb0379565f8d2f3667141cdeee4f1320",
+      "source_sha256": "3b77922c34350ec8470c67a156c3182fcaa64f6e85ba10841dba0db86bb804f2",
       "default": "PORTABLE",
       "rules": [
         {
@@ -629,7 +629,7 @@
           "route": "DEDICATED_RUNNER",
           "reason": "Current tests verify persistent configuration and refund effects with independent SQLite readback and one receipt per operation. The archived pilot CLI provider.drive round-trip and transport use a separate path. Current modeled experiments check feedback/accounting and stop on a transport timeout with unknown usage.",
           "evidence": {
-            "line": 104,
+            "line": 101,
             "marker": "def test_normal_persistence_independent_reader_and_idempotent_replay("
           }
         }
@@ -654,28 +654,9 @@
     },
     {
       "path": "runtime/tests/test_effectwitness_pge.py",
-      "source_sha256": "a7963acb6a273e124de348e342e347a5640bdd0053208a9250932ad811920dac",
+      "source_sha256": "c7baf0bbd3722cd6821e00e864459f29e09df06dc569f0f159179cb4a3bf3f3b",
       "default": "PORTABLE",
-      "rules": [
-        {
-          "selector": "PgeRuntimeTests",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Runtime methods execute run_trial/run_session against legacy_test_scope old compat root",
-          "evidence": {
-            "line": 149,
-            "marker": "class PgeRuntimeTests(unittest.TestCase):"
-          }
-        },
-        {
-          "selector": "PgeContractTests.test_exclusive_ledger_corrupt_or_restart_cannot_reopen",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Ledger writes old PGE_ROOT; scoped owner context unavailable",
-          "evidence": {
-            "line": 138,
-            "marker": "def test_exclusive_ledger_corrupt_or_restart_cannot_reopen(self):"
-          }
-        }
-      ],
+      "rules": [],
       "required_ids": [
         "test_effectwitness_pge.PgeContractTests.test_exclusive_ledger_corrupt_or_restart_cannot_reopen",
         "test_effectwitness_pge.PgeContractTests.test_invalid_candidate_tool_args_duplicate_id_and_envelope_rejected",
@@ -3533,151 +3514,79 @@
     },
     {
       "path": "runtime/tests/test_effectwitness_pge_shared_core.py",
-      "source_sha256": "8495b056c0e29ce15da7a32c4200538a2b9e9e201ce482a9fa25d8392533ac58",
+      "source_sha256": "b301a3055108603e56c4f6aa0e32ebed26c057b98b33a8f1c4b9daafb76265d5",
       "default": "PORTABLE",
       "rules": [
         {
-          "selector": "SharedTests.test_two_domains_same_real_core_entry_and_complete_envelope",
+          "selector": "SharedTests.test_capture_write_failure_never_passes_or_reuses_attempt",
           "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
+          "reason": "These RPF-58 and RPF-59 checks cover historical cold SDK runners and their capture-specific retry and cleanup behavior.",
           "evidence": {
-            "line": 46,
-            "marker": "WORK.mkdir(parents=True,exist_ok=True);plan=make_plan();ledger=core.Ledger(WORK/(\"synthetic-\"+uuid.uuid4().hex),plan,create=True);session=core.SharedSession(ledger)"
-          }
-        },
-        {
-          "selector": "SharedTests.test_all_rehashed_semantic_predicates",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 46,
-            "marker": "WORK.mkdir(parents=True,exist_ok=True);plan=make_plan();ledger=core.Ledger(WORK/(\"synthetic-\"+uuid.uuid4().hex),plan,create=True);session=core.SharedSession(ledger)"
-          }
-        },
-        {
-          "selector": "SharedTests.test_repeat_has_no_new_fact_but_authority_namespaces_stay_separate",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 46,
-            "marker": "WORK.mkdir(parents=True,exist_ok=True);plan=make_plan();ledger=core.Ledger(WORK/(\"synthetic-\"+uuid.uuid4().hex),plan,create=True);session=core.SharedSession(ledger)"
-          }
-        },
-        {
-          "selector": "SharedTests.test_controls_change_both_synthetic_and_real_source_shapes",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 46,
-            "marker": "WORK.mkdir(parents=True,exist_ok=True);plan=make_plan();ledger=core.Ledger(WORK/(\"synthetic-\"+uuid.uuid4().hex),plan,create=True);session=core.SharedSession(ledger)"
-          }
-        },
-        {
-          "selector": "SharedTests.test_invalid_missing_authority_never_emits_facts",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 46,
-            "marker": "WORK.mkdir(parents=True,exist_ok=True);plan=make_plan();ledger=core.Ledger(WORK/(\"synthetic-\"+uuid.uuid4().hex),plan,create=True);session=core.SharedSession(ledger)"
-          }
-        },
-        {
-          "selector": "SharedTests.test_unknown_write_and_restart_prevent_new_domain",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 150,
-            "marker": "WORK.mkdir(parents=True,exist_ok=True);return core.Ledger(WORK/(\"budget-\"+uuid.uuid4().hex),make_plan(),create=True)"
-          }
-        },
-        {
-          "selector": "SharedTests.test_double_write_torn_record_lock_and_budget",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 150,
-            "marker": "WORK.mkdir(parents=True,exist_ok=True);return core.Ledger(WORK/(\"budget-\"+uuid.uuid4().hex),make_plan(),create=True)"
-          }
-        },
-        {
-          "selector": "SharedTests.test_strict_ports_paths_domains_and_no_provider",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 150,
-            "marker": "WORK.mkdir(parents=True,exist_ok=True);return core.Ledger(WORK/(\"budget-\"+uuid.uuid4().hex),make_plan(),create=True)"
-          }
-        },
-        {
-          "selector": "SharedTests.test_synthetic_promotion_and_old_witness_rejected",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 46,
-            "marker": "WORK.mkdir(parents=True,exist_ok=True);plan=make_plan();ledger=core.Ledger(WORK/(\"synthetic-\"+uuid.uuid4().hex),plan,create=True);session=core.SharedSession(ledger)"
-          }
-        },
-        {
-          "selector": "SharedTests.test_cold_closed_host_capture_first_and_no_second_after_pass",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 189,
-            "marker": "root=WORK/(\"cold-\"+uuid.uuid4().hex);(root/\"preflight\").mkdir(parents=True);contract=make_plan()[\"trials\"][1]"
-          }
-        },
-        {
-          "selector": "SharedTests.test_cold_malformed_report_captured_failure_spent_no_same_source_retry",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 196,
-            "marker": "root=WORK/(\"cold-fail-\"+uuid.uuid4().hex);(root/\"preflight\").mkdir(parents=True);contract=make_plan()[\"trials\"][1]"
+            "line": 252,
+            "marker": "def test_capture_write_failure_never_passes_or_reuses_attempt("
           }
         },
         {
           "selector": "SharedTests.test_cold_cleanup_failure_keeps_capture",
           "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 205,
-            "marker": "root=WORK/(\"cold-cleanup-\"+uuid.uuid4().hex);(root/\"preflight\").mkdir(parents=True);contract=make_plan()[\"trials\"][1]"
-          }
-        },
-        {
-          "selector": "SharedTests.test_capture_write_failure_never_passes_or_reuses_attempt",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 214,
-            "marker": "root=WORK/(\"cold-write-\"+uuid.uuid4().hex);(root/\"preflight\").mkdir(parents=True);contract=make_plan()[\"trials\"][1];original=config.once"
-          }
-        },
-        {
-          "selector": "SharedTests.test_task_intent_retry_source_limits_torn_and_metadata",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 223,
-            "marker": "WORK.mkdir(parents=True,exist_ok=True);task=core.TaskGuard(WORK/(\"task-\"+uuid.uuid4().hex))"
-          }
-        },
-        {
-          "selector": "SharedTests.test_run_sdk_closes_real_host_and_persists_before_postcheck_no_sdk",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
+          "reason": "These RPF-58 and RPF-59 checks cover historical cold SDK runners and their capture-specific retry and cleanup behavior.",
           "evidence": {
             "line": 243,
-            "marker": "folder=WORK/(\"lifecycle-\"+uuid.uuid4().hex);folder.mkdir(parents=True)"
+            "marker": "def test_cold_cleanup_failure_keeps_capture("
+          }
+        },
+        {
+          "selector": "SharedTests.test_cold_closed_host_capture_first_and_no_second_after_pass",
+          "route": "DEDICATED_RUNNER",
+          "reason": "These RPF-58 and RPF-59 checks cover historical cold SDK runners and their capture-specific retry and cleanup behavior.",
+          "evidence": {
+            "line": 227,
+            "marker": "def test_cold_closed_host_capture_first_and_no_second_after_pass("
+          }
+        },
+        {
+          "selector": "SharedTests.test_cold_malformed_report_captured_failure_spent_no_same_source_retry",
+          "route": "DEDICATED_RUNNER",
+          "reason": "These RPF-58 and RPF-59 checks cover historical cold SDK runners and their capture-specific retry and cleanup behavior.",
+          "evidence": {
+            "line": 234,
+            "marker": "def test_cold_malformed_report_captured_failure_spent_no_same_source_retry("
           }
         },
         {
           "selector": "SharedTests.test_competing_processes_only_one_shared_trial",
           "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
+          "reason": "These cases describe the retired RPF-53 diagnostic ledger and RPF-58 shared trial slot, call entry and mutation fixture shape. Current reference Agent tests verify zero provider reservations, ordered effects, physical writer exclusion, readback and semantic evidence. Dedicated provenance, budget and unknown-outcome checks remain applicable.",
           "evidence": {
-            "line": 150,
-            "marker": "WORK.mkdir(parents=True,exist_ok=True);return core.Ledger(WORK/(\"budget-\"+uuid.uuid4().hex),make_plan(),create=True)"
+            "line": 310,
+            "marker": "def test_competing_processes_only_one_shared_trial("
+          }
+        },
+        {
+          "selector": "SharedTests.test_controls_change_both_synthetic_and_real_source_shapes",
+          "route": "DEDICATED_RUNNER",
+          "reason": "These cases describe the retired RPF-53 diagnostic ledger and RPF-58 shared trial slot, call entry and mutation fixture shape. Current reference Agent tests verify zero provider reservations, ordered effects, physical writer exclusion, readback and semantic evidence. Dedicated provenance, budget and unknown-outcome checks remain applicable.",
+          "evidence": {
+            "line": 163,
+            "marker": "def test_controls_change_both_synthetic_and_real_source_shapes("
+          }
+        },
+        {
+          "selector": "SharedTests.test_run_sdk_closes_real_host_and_persists_before_postcheck_no_sdk",
+          "route": "DEDICATED_RUNNER",
+          "reason": "These RPF-58 and RPF-59 checks cover historical cold SDK runners and their capture-specific retry and cleanup behavior.",
+          "evidence": {
+            "line": 279,
+            "marker": "def test_run_sdk_closes_real_host_and_persists_before_postcheck_no_sdk("
+          }
+        },
+        {
+          "selector": "SharedTests.test_two_domains_same_real_core_entry_and_complete_envelope",
+          "route": "DEDICATED_RUNNER",
+          "reason": "These cases describe the retired RPF-53 diagnostic ledger and RPF-58 shared trial slot, call entry and mutation fixture shape. Current reference Agent tests verify zero provider reservations, ordered effects, physical writer exclusion, readback and semantic evidence. Dedicated provenance, budget and unknown-outcome checks remain applicable.",
+          "evidence": {
+            "line": 151,
+            "marker": "def test_two_domains_same_real_core_entry_and_complete_envelope("
           }
         }
       ],
@@ -3952,16 +3861,61 @@
     },
     {
       "path": "runtime/tests/test_effectwitness_violation.py",
-      "source_sha256": "c54889b67d8319ebb662cb042d1e67f9a7fb9e37f819dd9b798edb592b44b76c",
+      "source_sha256": "69642062fb2d80a51068529b8263bb9f807fd4d7e5c0ab47c772b61f84f4a0ad",
       "default": "PORTABLE",
       "rules": [
         {
-          "selector": "ViolationWitnessTests",
+          "selector": "ViolationWitnessTests.test_anchor_and_missing_anchor_statuses",
           "route": "DEDICATED_RUNNER",
-          "reason": "Class fixture writes historical task-owned root; original scoped runner required, transplant not authorized by rev-2",
+          "reason": "These RPF-50 tests use the earlier violation proof format or the experiment's fixed storage. The current product regressions check the original refund and owner, offline file hashing, and the association between readings and receipts.",
           "evidence": {
-            "line": 35,
-            "marker": "LOCAL.mkdir(parents=True, exist_ok=True)"
+            "line": 117,
+            "marker": "def test_anchor_and_missing_anchor_statuses("
+          }
+        },
+        {
+          "selector": "ViolationWitnessTests.test_normal_control_uses_existing_refund_and_satisfies_oracle",
+          "route": "DEDICATED_RUNNER",
+          "reason": "These RPF-50 tests use the earlier violation proof format or the experiment's fixed storage. The current product regressions check the original refund and owner, offline file hashing, and the association between readings and receipts.",
+          "evidence": {
+            "line": 92,
+            "marker": "def test_normal_control_uses_existing_refund_and_satisfies_oracle("
+          }
+        },
+        {
+          "selector": "ViolationWitnessTests.test_offline_verifier_imports_without_database_network_or_sdk_modules",
+          "route": "DEDICATED_RUNNER",
+          "reason": "These RPF-50 tests use the earlier violation proof format or the experiment's fixed storage. The current product regressions check the original refund and owner, offline file hashing, and the association between readings and receipts.",
+          "evidence": {
+            "line": 229,
+            "marker": "def test_offline_verifier_imports_without_database_network_or_sdk_modules("
+          }
+        },
+        {
+          "selector": "ViolationWitnessTests.test_rehash_does_not_replace_external_anchor",
+          "route": "DEDICATED_RUNNER",
+          "reason": "These RPF-50 tests use the earlier violation proof format or the experiment's fixed storage. The current product regressions check the original refund and owner, offline file hashing, and the association between readings and receipts.",
+          "evidence": {
+            "line": 222,
+            "marker": "def test_rehash_does_not_replace_external_anchor("
+          }
+        },
+        {
+          "selector": "ViolationWitnessTests.test_rehashed_wrong_receipt_and_authority_owner_are_rejected",
+          "route": "DEDICATED_RUNNER",
+          "reason": "These RPF-50 tests use the earlier violation proof format or the experiment's fixed storage. The current product regressions check the original refund and owner, offline file hashing, and the association between readings and receipts.",
+          "evidence": {
+            "line": 133,
+            "marker": "def test_rehashed_wrong_receipt_and_authority_owner_are_rejected("
+          }
+        },
+        {
+          "selector": "ViolationWitnessTests.test_task_owned_storage_keeps_rpf48_logical_owner",
+          "route": "DEDICATED_RUNNER",
+          "reason": "These RPF-50 tests use the earlier violation proof format or the experiment's fixed storage. The current product regressions check the original refund and owner, offline file hashing, and the association between readings and receipts.",
+          "evidence": {
+            "line": 81,
+            "marker": "def test_task_owned_storage_keeps_rpf48_logical_owner("
           }
         }
       ],
@@ -3981,16 +3935,115 @@
     },
     {
       "path": "runtime/tests/test_effectwitness_witness.py",
-      "source_sha256": "c09b7ec975abfd52e3dcb457e073da4390bfb1295616e08765bc056ae70e4853",
+      "source_sha256": "fc3955df0665bf317e0722eec7c422ba92be9e69091d7673af76dd82157ba8af",
       "default": "PORTABLE",
       "rules": [
         {
-          "selector": "WitnessVerifierTests",
+          "selector": "WitnessVerifierTests.test_anchored_and_unanchored_verdicts_are_distinct",
           "route": "DEDICATED_RUNNER",
-          "reason": "Class fixture writes historical task-owned root; original scoped runner required, transplant not authorized by rev-2",
+          "reason": "These RPF-43 checks cover the retired capture and cleanup protocol or its earlier Witness verifier. Current product checks exercise owner scope and verify saved evidence through the current offline command.",
           "evidence": {
-            "line": 169,
-            "marker": "TEST_ROOT.mkdir(parents=True, exist_ok=True)"
+            "line": 188,
+            "marker": "def test_anchored_and_unanchored_verdicts_are_distinct("
+          }
+        },
+        {
+          "selector": "WitnessVerifierTests.test_claim_overreach_is_rejected_even_with_a_new_anchor",
+          "route": "DEDICATED_RUNNER",
+          "reason": "These RPF-43 checks cover the retired capture and cleanup protocol or its earlier Witness verifier. Current product checks exercise owner scope and verify saved evidence through the current offline command.",
+          "evidence": {
+            "line": 207,
+            "marker": "def test_claim_overreach_is_rejected_even_with_a_new_anchor("
+          }
+        },
+        {
+          "selector": "WitnessVerifierTests.test_duplicate_json_keys_are_rejected",
+          "route": "DEDICATED_RUNNER",
+          "reason": "These RPF-43 checks cover the retired capture and cleanup protocol or its earlier Witness verifier. Current product checks exercise owner scope and verify saved evidence through the current offline command.",
+          "evidence": {
+            "line": 367,
+            "marker": "def test_duplicate_json_keys_are_rejected("
+          }
+        },
+        {
+          "selector": "WitnessVerifierTests.test_fault_activation_preserves_negative_and_unknown_evidence",
+          "route": "DEDICATED_RUNNER",
+          "reason": "These RPF-43 checks use the earlier Witness format. Current product regressions verify fault flags, receipt and tool binding, and the event sequence.",
+          "evidence": {
+            "line": 287,
+            "marker": "def test_fault_activation_preserves_negative_and_unknown_evidence("
+          }
+        },
+        {
+          "selector": "WitnessVerifierTests.test_independent_subprocess_verifies_without_sqlite_provider_or_network",
+          "route": "DEDICATED_RUNNER",
+          "reason": "These RPF-43 checks cover the retired capture and cleanup protocol or its earlier Witness verifier. Current product checks exercise owner scope and verify saved evidence through the current offline command.",
+          "evidence": {
+            "line": 350,
+            "marker": "def test_independent_subprocess_verifies_without_sqlite_provider_or_network("
+          }
+        },
+        {
+          "selector": "WitnessVerifierTests.test_missing_receipt_and_tool_result_contradiction_are_rejected",
+          "route": "DEDICATED_RUNNER",
+          "reason": "These RPF-43 checks use the earlier Witness format. Current product regressions verify fault flags, receipt and tool binding, and the event sequence.",
+          "evidence": {
+            "line": 220,
+            "marker": "def test_missing_receipt_and_tool_result_contradiction_are_rejected("
+          }
+        },
+        {
+          "selector": "WitnessVerifierTests.test_nonmonotonic_event_time_is_rejected",
+          "route": "DEDICATED_RUNNER",
+          "reason": "These RPF-43 checks use the earlier Witness format. Current product regressions verify fault flags, receipt and tool binding, and the event sequence.",
+          "evidence": {
+            "line": 262,
+            "marker": "def test_nonmonotonic_event_time_is_rejected("
+          }
+        },
+        {
+          "selector": "WitnessVerifierTests.test_owner_rpf43_trial_captures_verified_state_before_cleanup",
+          "route": "DEDICATED_RUNNER",
+          "reason": "These RPF-43 checks cover the retired capture and cleanup protocol or its earlier Witness verifier. Current product checks exercise owner scope and verify saved evidence through the current offline command.",
+          "evidence": {
+            "line": 298,
+            "marker": "def test_owner_rpf43_trial_captures_verified_state_before_cleanup("
+          }
+        },
+        {
+          "selector": "WitnessVerifierTests.test_planned_but_untriggered_cannot_be_relabelled_triggered",
+          "route": "DEDICATED_RUNNER",
+          "reason": "These RPF-43 checks use the earlier Witness format. Current product regressions verify fault flags, receipt and tool binding, and the event sequence.",
+          "evidence": {
+            "line": 254,
+            "marker": "def test_planned_but_untriggered_cannot_be_relabelled_triggered("
+          }
+        },
+        {
+          "selector": "WitnessVerifierTests.test_raw_mutation_and_self_consistent_rehash_do_not_pass_old_anchor",
+          "route": "DEDICATED_RUNNER",
+          "reason": "These RPF-43 checks cover the retired capture and cleanup protocol or its earlier Witness verifier. Current product checks exercise owner scope and verify saved evidence through the current offline command.",
+          "evidence": {
+            "line": 197,
+            "marker": "def test_raw_mutation_and_self_consistent_rehash_do_not_pass_old_anchor("
+          }
+        },
+        {
+          "selector": "WitnessVerifierTests.test_rpf43_storage_owner_is_exactly_scoped",
+          "route": "DEDICATED_RUNNER",
+          "reason": "These RPF-43 checks cover the retired capture and cleanup protocol or its earlier Witness verifier. Current product checks exercise owner scope and verify saved evidence through the current offline command.",
+          "evidence": {
+            "line": 344,
+            "marker": "def test_rpf43_storage_owner_is_exactly_scoped("
+          }
+        },
+        {
+          "selector": "WitnessVerifierTests.test_witness_issue_builder_freezes_precleanup_observations",
+          "route": "DEDICATED_RUNNER",
+          "reason": "These RPF-43 checks cover the retired capture and cleanup protocol or its earlier Witness verifier. Current product checks exercise owner scope and verify saved evidence through the current offline command.",
+          "evidence": {
+            "line": 327,
+            "marker": "def test_witness_issue_builder_freezes_precleanup_observations("
           }
         }
       ],

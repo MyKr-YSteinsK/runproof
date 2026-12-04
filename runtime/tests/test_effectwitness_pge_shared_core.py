@@ -1,11 +1,23 @@
 """RPF-58 full synthetic sessions, shared physical WAL and semantic rehash controls."""
 import copy,hashlib,json,os,subprocess,sys,time,unittest,uuid
+from contextlib import ExitStack
 from pathlib import Path
 from unittest.mock import patch
 from runtime.runproof_runtime.effectwitness import pge_shared_contracts as c,pge_shared_core as core,pge_shared_verify as v
 from runtime.runproof_runtime.effectwitness import pge_order_port as order,pge_config_port as config,pge_shared_feedback as feedback
+from runtime.tests.lab_test_workspace import effectwitness_workspace
 from runtime.tests.test_effectwitness_config_experiment import synthetic_scene
-WORK=c.WORK/"tests"
+
+WORK: Path
+
+
+def setUpModule():
+    scope = ExitStack()
+    unittest.addModuleCleanup(scope.close)
+    root = scope.enter_context(effectwitness_workspace())
+    scope.enter_context(patch.object(c, "WORK", root))
+    scope.enter_context(patch.dict(globals(), {"WORK": root / "tests"}))
+
 
 def make_plan():return c.plan("rpf58r2-session-"+uuid.uuid4().hex[:16],["rpf58r2-order-"+"1"*16,"rpf58r2-config-"+"2"*16],(45001,46001),c.sources())
 def fake_order(contract,ledger):
@@ -57,7 +69,9 @@ def synthetic_payload():
 def synthetic_cold(contract):
     scene=synthetic_scene("planned-but-inhibited",1,c.sources())
     events=copy.deepcopy(scene["events"])
-    for e in events:e["run_id"]=contract["experiment"]["run_id"]
+    for event in events:
+        # Synthetic events must keep a strict order even when the host clock ties.
+        event.update(run_id=contract["experiment"]["run_id"], monotonic_ns=event["seq"])
     sdk=copy.deepcopy(scene["sdk"]);sdk.pop("identity")
     return {"schema":"rpf58-cold-capture-v2","source_kind":"SYNTHETIC_TEST_ONLY","attempt":1,"source_files":c.sources(),"contract":contract,
         "sdk":sdk,"events":events,"tool_trace":scene["tool_trace"],"completions":scene["completions"],
@@ -123,20 +137,31 @@ def controls(raw,folder):
     return {"correct_missing_wrong":codes,"rehashed_semantic_tamper":result}
 
 class SharedTests(unittest.TestCase):
+    @classmethod
+    def payload(cls):
+        if not hasattr(cls, "_verified_payload"):
+            payload = synthetic_payload()
+            verdict = v.verify_payload(payload)
+            if verdict["source_kind"] != "SYNTHETIC_TEST_ONLY":
+                raise AssertionError("The fixture must verify as synthetic")
+            cls._verified_payload = payload
+            cls.addClassCleanup(delattr, cls, "_verified_payload")
+        return copy.deepcopy(cls._verified_payload)
+
     def test_two_domains_same_real_core_entry_and_complete_envelope(self):
-        p=synthetic_payload();v.verify_payload(p)
+        p=self.payload()
         self.assertEqual([e["data"]["entry"] for e in p["ledger"]["events"] if e["kind"]=="SHARED_PORT_DISPATCH"],["SharedSession.execute_trial"]*2)
     def test_all_rehashed_semantic_predicates(self):
-        p=synthetic_payload()
+        p=self.payload()
         for name,mutate in mutations().items():
             with self.subTest(control=name):
                 q=copy.deepcopy(p);mutate(q);self.assertNotEqual(c.canonical(q),c.canonical(p));reanchor_task_integrity(q);raw=c.canonical(v.seal(q))
                 with self.assertRaises((ValueError,KeyError,IndexError)):v.verify_bytes(raw,hashlib.sha256(raw).hexdigest())
     def test_repeat_has_no_new_fact_but_authority_namespaces_stay_separate(self):
-        p=synthetic_payload();a=p["rows"][0];f=feedback.project(a["contract"],a["evidence"],[a["feedback"]]);self.assertEqual(f["new_fact_ids"],[])
+        p=self.payload();a=p["rows"][0];f=feedback.project(a["contract"],a["evidence"],[a["feedback"]]);self.assertEqual(f["new_fact_ids"],[])
         self.assertTrue(set(a["feedback"]["verified_fact_ids"]).isdisjoint(p["rows"][1]["feedback"]["verified_fact_ids"]))
     def test_controls_change_both_synthetic_and_real_source_shapes(self):
-        p=synthetic_payload()
+        p=self.payload()
         for source in ("SYNTHETIC_TEST_ONLY","BOTH_REAL_CONTROLLED"):
             original=copy.deepcopy(p);original["source_kind"]=source
             if source=="BOTH_REAL_CONTROLLED":original["rows"][1]["evidence"]["source_kind"]="REAL_LOCAL_SDK_FIXTURE_JAVA_HTTP"
@@ -144,32 +169,46 @@ class SharedTests(unittest.TestCase):
                 q=copy.deepcopy(original);mutate(q)
                 with self.subTest(source=source,control=name):self.assertNotEqual(c.canonical(q),c.canonical(original))
     def test_invalid_missing_authority_never_emits_facts(self):
-        p=synthetic_payload();row=p["rows"][0];row["evidence"]["after"]["data"]["receipts"]=[]
+        p=self.payload();row=p["rows"][0];row["evidence"]["after"]["data"]["receipts"]=[]
         with self.assertRaises(ValueError):feedback.project(row["contract"],row["evidence"],[])
     def ledger(self):
         WORK.mkdir(parents=True,exist_ok=True);return core.Ledger(WORK/("budget-"+uuid.uuid4().hex),make_plan(),create=True)
     def test_unknown_write_and_restart_prevent_new_domain(self):
-        t=self.ledger();t.reserve(c.DOMAINS[0],"trial",{"trial":1,"order_trial":1});t.reserve(c.DOMAINS[0],"refund_order",{"sqlite_mutation":1})
-        again=core.Ledger(t.path,t.plan)
-        with self.assertRaisesRegex(ValueError,"UNKNOWN_WRITE_STOP"):again.reserve(c.DOMAINS[0],"retry",{"sqlite_mutation":1})
-        with self.assertRaises(ValueError):again.reserve(c.DOMAINS[1],"trial",{"trial":1,"config_trial":1})
+        ledger = self.ledger()
+        refund, configuration = c.DOMAINS
+        ledger.reserve(refund, "trial", {"trial": 1, "order_trial": 1})
+        reservation = ledger.reserve(refund, "refund_order", {"sqlite_mutation": 1})
+        before = {path.name: (path.read_bytes(), path.stat().st_mtime_ns) for path in ledger.path.iterdir()}
+
+        reopened = core.Ledger(ledger.path, ledger.plan)
+        with self.assertRaisesRegex(ValueError, "UNKNOWN_WRITE_STOP"):
+            reopened.reserve(refund, "retry", {"sqlite_mutation": 1})
+        with self.assertRaisesRegex(ValueError, "UNKNOWN_WRITE_STOP"):
+            reopened.reserve(configuration, "trial", {"trial": 1, "config_trial": 1})
+
+        records = reopened.read()["reservations"]
+        self.assertEqual(len(records), 2)
+        self.assertEqual((records[-1]["id"], records[-1]["status"]), (reservation, "RESERVED"))
+        self.assertEqual({path.name: (path.read_bytes(), path.stat().st_mtime_ns) for path in ledger.path.iterdir()}, before)
     def test_double_write_torn_record_lock_and_budget(self):
         t=self.ledger();t.reserve(c.DOMAINS[0],"trial",{"trial":1,"order_trial":1});r=t.reserve(c.DOMAINS[0],"refund_order",{"sqlite_mutation":1});t.settle(r,{})
         with self.assertRaises(ValueError):t.reserve(c.DOMAINS[0],"refund_order",{"sqlite_mutation":1})
         (t.path/"mutation.lock").write_bytes(b"x")
         with self.assertRaisesRegex(ValueError,"COLLISION"):t.event("BLOCKED")
-        (t.path/"snapshot-0000.json").write_bytes(b"{")
+        snapshot = t.path / "snapshot-0000.json"
+        snapshot.write_bytes(b"{")
         with self.assertRaises(ValueError):core.Ledger(t.path,t.plan)
+        self.assertEqual(snapshot.read_bytes(), b"{")
     def test_strict_ports_paths_domains_and_no_provider(self):
         for d in ("ops","arbitrary", "https://example.com", "subprocess"):
             with self.assertRaises(ValueError):core.domain_port(d)
-        with self.assertRaises(ValueError):c.scoped(c.ROOT/".local/rpf-57/NEVER_ACCESSED")
+        with self.assertRaises(ValueError):c.scoped(c.WORK.parent / "outside-owner" / "NEVER_ACCESSED")
         p=make_plan();p["trials"][0]["execution"]["exe"]="anything"
         with self.assertRaises(ValueError):c.validate_plan(p)
         t=self.ledger()
         with self.assertRaises(ValueError):t.reserve(c.DOMAINS[0],"trial",{"trial":1,"order_trial":1,"provider":1})
     def test_synthetic_promotion_and_old_witness_rejected(self):
-        p=synthetic_payload();p.update(source_kind="BOTH_REAL_CONTROLLED",claim=v.CLAIM)
+        p=self.payload();p.update(source_kind="BOTH_REAL_CONTROLLED",claim=v.CLAIM)
         with self.assertRaises(ValueError):v.verify_payload(p)
         raw=(c.ROOT/"spikes/rpf-57/config-pge-coverage-evidence.json").read_bytes()
         with self.assertRaises(ValueError):v.verify_bytes(raw,hashlib.sha256(raw).hexdigest())
@@ -271,13 +310,14 @@ class SharedTests(unittest.TestCase):
     def test_competing_processes_only_one_shared_trial(self):
         t=self.ledger();code='''import sys,json
 from pathlib import Path
+from runtime.runproof_runtime.effectwitness import pge_shared_contracts as contracts
 from runtime.runproof_runtime.effectwitness.pge_shared_core import Ledger
-p=json.loads(sys.stdin.read());t=Ledger(Path(p['path']),p['plan'])
+p=json.loads(sys.stdin.read());contracts.WORK=Path(p['owner']);t=Ledger(Path(p['path']),p['plan'])
 try:t.reserve('order-refund','trial',{'trial':1,'order_trial':1});print('RESERVED')
 except Exception:print('REJECTED')
 '''
         env={k:os.environ[k] for k in ("SYSTEMROOT","WINDIR","PATH") if k in os.environ}
         children=[subprocess.Popen([sys.executable,"-B","-c",code],cwd=c.ROOT,env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE) for _ in range(2)]
-        out=[p.communicate(json.dumps({"path":str(t.path),"plan":t.plan}).encode(),timeout=30) for p in children]
+        out=[p.communicate(json.dumps({"path":str(t.path),"plan":t.plan,"owner":str(c.WORK)}).encode(),timeout=30) for p in children]
         self.assertTrue(all(not e for o,e in out));self.assertEqual(sum(b"RESERVED" in o for o,e in out),1)
 if __name__=="__main__":unittest.main()
