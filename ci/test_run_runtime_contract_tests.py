@@ -12,6 +12,7 @@ import subprocess
 import sys
 import time
 import hashlib
+from unittest.mock import patch
 
 spec=importlib.util.spec_from_file_location('rpf82_router',Path(__file__).with_name('run-runtime-contract-tests.py'))
 r=importlib.util.module_from_spec(spec)
@@ -199,6 +200,52 @@ class RouterTests(unittest.TestCase):
                 self.fail('Excluded old fixture entered the portable workspace')
         self.assertEqual(list(folder.iterdir()), [])
 
+    def test_select_fixture_clock_and_verified_copy(self):
+        from runtime.tests import test_effectwitness_pge_select as suite
+
+        folder = self.folder('pge-select')
+        folder.mkdir(parents=True)
+        case = 'test_effectwitness_pge_select.SelectTests.test_four_sequences'
+        initial = suite.c.sources()
+        with r.pge_harness(suite, r.SELECT_PATH, folder, [case]) as mirror:
+            self.assertEqual(suite.c.sources(), initial)
+            self.assertEqual(suite.WORK, mirror / r.SELECT_WORK / 'tests')
+            original = suite.synthetic_payload((0, 0))
+            changed = suite.synthetic_payload((0, 0))
+            self.assertEqual(changed, original)
+            events = changed['cold_fixture']['events']
+            events[1]['monotonic_ns'] = events[0]['monotonic_ns']
+            with self.assertRaisesRegex(ValueError, 'COLD_EVENT_ORDER'):
+                suite.v.verify_payload(changed)
+            self.assertEqual(suite.synthetic_payload((0, 0)), original)
+            self.assertFalse(suite.v.verify_payload(original)['research']['domain_changed'])
+            with self.assertRaisesRegex(r.Invalid, 'PGE_UNDECLARED_CHILD'):
+                subprocess.Popen([sys.executable, '-B', '-c', 'pass'])
+        self.assertEqual(suite.c.ROOT, r.ROOT)
+        self.assertFalse(any(p.is_dir() for p in folder.iterdir()))
+
+    def test_target_adapter_keeps_owner_validation_and_dedicated_route(self):
+        from runtime.runproof_runtime.effectwitness import contracts
+        from runtime.runproof_runtime.models import RuntimeFailure
+        from runtime.tests import test_effectwitness_target_agent as suite
+
+        folder = self.folder('target-owner')
+        folder.mkdir(parents=True)
+        prefix = 'test_effectwitness_target_agent.TargetAgentTests.'
+        dedicated = prefix + 'test_scoped_process_timeout_has_no_provider_and_terminates'
+        with self.assertRaisesRegex(r.Invalid, 'TARGET_PORTABLE_SELECTION'):
+            with r.target_harness(suite, folder, [dedicated]):
+                self.fail('Dedicated SDK case entered the portable workspace')
+        self.assertEqual(list(folder.iterdir()), [])
+        selected = prefix + 'test_tool_return_roundtrip_cannot_be_forged'
+        with r.target_harness(suite, folder, [selected]):
+            self.assertTrue(suite.LOCAL.is_relative_to(folder))
+            self.assertEqual(contracts.owned_path(suite.LOCAL, task='rpf-48'), suite.LOCAL)
+            with self.assertRaisesRegex(RuntimeFailure, 'PATH_OUTSIDE_RPF48'):
+                contracts.owned_path(folder / 'outside.sqlite3', task='rpf-48')
+        self.assertEqual(contracts.ROOT, r.ROOT)
+        self.assertEqual(list(folder.iterdir()), [])
+
     def test_duplicate_and_nonfinite_json_fail(self):
         for raw in ['{"a":1,"a":2}','{"a":NaN}','{"a":Infinity}']:
             with self.subTest(raw=raw),self.assertRaises(r.Invalid):r.strict(raw)
@@ -351,7 +398,10 @@ class RouterTests(unittest.TestCase):
 
     def test_deadline_clamps_child_and_prevents_next_launch(self):
         folder=self.folder('deadline')
-        rec=r.launch(['--control','timeout','--output',str(folder)],folder,deadline=time.monotonic()+.5)
+        deadline = time.monotonic() + .5
+        with patch.object(r.subprocess, 'Popen', wraps=subprocess.Popen) as start:
+            rec=r.launch(['--control','timeout','--output',str(folder)],folder,deadline=deadline)
+        self.assertEqual(start.call_args.args[0][-2:], ['--deadline', str(deadline)])
         self.assertTrue(rec['timeout']);self.assertLessEqual(rec['timeout_limit_seconds'],.5)
         self.assertTrue(rec['child_exited']);self.assertTrue(rec['drain_joined'])
         other=self.folder('expired')

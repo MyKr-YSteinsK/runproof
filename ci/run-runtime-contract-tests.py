@@ -9,10 +9,12 @@ import argparse
 import ast
 import contextlib
 from collections import Counter
+from copy import deepcopy
 from functools import lru_cache
 import hashlib
 import importlib
 import importlib.util
+from itertools import count
 import json
 import os
 from pathlib import Path
@@ -268,12 +270,12 @@ def launch(args, folder, timeout=TIMEOUT, deadline=None):
         timeout = min(timeout, deadline-time.monotonic())
     require(0 < timeout <= TIMEOUT, 'SUITE_DEADLINE')
     folder.mkdir(parents=True, exist_ok=False)
-    argv = [sys.executable, '-B', str(SELF), *args]
     start = time.monotonic_ns()
     if deadline is not None:
         timeout=min(timeout,deadline-time.monotonic())
         require(timeout>0,'SUITE_DEADLINE')
         args=[*args,'--deadline',str(deadline)]
+    argv = [sys.executable, '-B', str(SELF), *args]
     p = subprocess.Popen(argv, cwd=ROOT, env=child_environment(folder),
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     chunks, count, overflow = [], 0, threading.Event()
@@ -394,19 +396,62 @@ R60_PATH = 'runtime/tests/test_effectwitness_lab_cross_domain.py'
 R60_SHA = '06bac79a3a297df75e6ae555468b7bf3be74d4ac190073c39c9545f3348d9773'  # fixed RPF83 harness, all original method bodies unchanged
 R74_PATH = 'runtime/tests/test_effectwitness_pge_r74.py'
 R74_WORK = Path('.local/rpf-74')
+SELECT_PATH = 'runtime/tests/test_effectwitness_pge_select.py'
+SELECT_WORK = Path('.local/rpf-59')
+SELECT_LEGACY_CASE = 'spikes/rpf-58/rev-2/cross-domain-portability-evidence.json'
+SELECT_LEGACY_SHA = 'a1ef717ec051453c2b822f2b98c300a5c22344c0c4ba443d4e6c376ae17b62ed'
+CAPABILITY_PATH = 'runtime/tests/test_effectwitness_pge_target_capability.py'
+TARGET_PATH = 'runtime/tests/test_effectwitness_target_agent.py'
+TARGET_SHA = 'acbfd2f5990eb3dfa254d630908e8e0cbfba4656f7af07c1625b859f9dabc04b'
 
 PGE_TEST_SOURCES = {
     'runtime/tests/test_effectwitness_pge_r65.py': '24fed9a75823aa1d76f8720b1b9422b62fa01b100f571438792b099eec6131da',
     'runtime/tests/test_effectwitness_pge_r66.py': '2d6bd1a0d1b9d5f51cf1bef96668859a6cc0d7ab32cce2ca9b76448197200f1b',
     'runtime/tests/test_effectwitness_pge_r67.py': '23d77100fa046ef6c66980d42e6e0fcc8f0ae7575e2da26035350ded0eadaf97',
     R74_PATH: '594013696e29c39b1b798d0b4620dfb164385642abe9a35f4729c561e153d707',
+    SELECT_PATH: '317631f6853d0a10003d0f1143e275233275f50148aac60678571b8e6beeb8e7',
+    CAPABILITY_PATH: 'e27fd150e9c880acea780607f176c3e6c1e73fecf834dac42cbecd6514d533c5',
 }
+PGE_WORK = {R74_PATH: R74_WORK, SELECT_PATH: SELECT_WORK, CAPABILITY_PATH: Path('.local/rpf-62')}
 PGE_OWNER_TEST_SOURCES = {
     'runtime/tests/test_effectwitness_pge_r71.py': 'd11733f56ea35d5db606a5ac2a9d39bbb648ac1ebd5b54cbff5fe84d53ae87d2',
     'runtime/tests/test_effectwitness_pge_r72.py': 'a770c5027c3dd8d6ac04abc89eec54414f3de15741565d17a67333f56a3ba41b',
     'runtime/tests/test_effectwitness_pge_r72r2.py': '93c8a5ec4bb7142d8bff54b7fb1c9e2615b23ecb96e251bc0b6b61af2a4ec3af',
     'runtime/tests/test_effectwitness_pge_r72r3.py': '546e23f5552e85f402033ac5b9f33965166e209cbc7d36e023f0559def140c2f',
 }
+
+
+def portable_ids(path):
+    manifest = next(row for row in strict(MATRIX.read_bytes())['modules'] if row['path'] == path)
+    return {row['id'] for row in classify(manifest, manifest['required_ids']) if row['route'] == 'PORTABLE'}
+
+
+@contextlib.contextmanager
+def select_fixtures(module):
+    from unittest.mock import patch
+    from runtime.runproof_runtime.effectwitness import config_experiment_adapter as fixture_journal
+
+    make_scene, make_payload = module.synthetic_scene, module.synthetic_payload
+
+    def scene(*args, **kwargs):
+        # The synthetic journal requires strictly rising timestamps. Two calls
+        # to the platform clock can fall on the same tick on Windows.
+        clock = SimpleNamespace(monotonic_ns=count(1).__next__)
+        with patch.object(fixture_journal, 'time', clock):
+            return make_scene(*args, **kwargs)
+
+    @lru_cache(maxsize=4)
+    def verified(sequence):
+        payload = make_payload(sequence)
+        # The negative cases must start with evidence the original verifier accepts.
+        module.v.verify_payload(payload)
+        return payload
+
+    def payload(sequence=(0, 1)):
+        return deepcopy(verified(sequence))
+
+    with patch.object(module, 'synthetic_scene', scene), patch.object(module, 'synthetic_payload', payload):
+        yield
 
 
 @contextlib.contextmanager
@@ -417,21 +462,22 @@ def pge_harness(module, path, folder, selection):
     pin = (PGE_TEST_SOURCES | PGE_OWNER_TEST_SOURCES)[path]
     require(Path(module.__file__).resolve() == ROOT / path
             and source_sha(ROOT / path) == pin, 'PGE_HARNESS_SOURCE')
-    manifest = next(row for row in strict(MATRIX.read_bytes())['modules'] if row['path'] == path)
-    portable = {row['id'] for row in classify(manifest, manifest['required_ids']) if row['route'] == 'PORTABLE'}
-    require(set(selection) <= portable, 'PGE_PORTABLE_SELECTION')
+    require(set(selection) <= portable_ids(path), 'PGE_PORTABLE_SELECTION')
     folder = owned(folder)
+    work = PGE_WORK.get(path)
+    if work is not None:
+        require(module.c.WORK == ROOT / work, 'PGE_SOURCE_ROOT')
     if path == R74_PATH:
         from runtime.runproof_runtime.effectwitness import pge_r74_owner_source
 
         owners, readers = (module.c,), (pge_r74_owner_source,)
         sources = pge_r74_owner_source.source_identity
-        require(module.c.WORK == ROOT / R74_WORK, 'PGE_SOURCE_ROOT')
     elif path in PGE_OWNER_TEST_SOURCES:
         owners = readers = (module.s, module.s.native)
         sources = module.s.source_map
     else:
-        owners = readers = (module.c,)
+        owners = (module.c,)
+        readers = () if work is not None else owners
         sources = module.c.sources
     require(all(owner.ROOT == ROOT for owner in owners), 'PGE_SOURCE_ROOT')
     identity = sources()
@@ -442,8 +488,10 @@ def pge_harness(module, path, folder, selection):
                              ImportFrom=ast.ImportFrom)
     with TemporaryDirectory(dir=folder, prefix='pge-') as directory:
         mirror = owned(Path(directory))
-        files = identity['files'] if path == R74_PATH else identity
-        for name in files:
+        files = set(identity['files'] if path == R74_PATH else identity)
+        if path == SELECT_PATH:
+            files.add(SELECT_LEGACY_CASE)
+        for name in sorted(files):
             relative = Path(name)
             require(relative.parts and relative.parts[0] in ('runtime', 'spikes')
                     and not relative.is_absolute() and '..' not in relative.parts, 'PGE_SOURCE_PATH')
@@ -451,22 +499,53 @@ def pge_harness(module, path, folder, selection):
             require(original.resolve() == original and original.is_file(), 'PGE_SOURCE_PATH')
             copy = mirror / relative
             copy.parent.mkdir(parents=True, exist_ok=True)
-            copy.write_bytes(original.read_bytes())
-        with contextlib.ExitStack() as scopes:
-            for owner in owners:
-                scopes.enter_context(patch.object(owner, 'ROOT', mirror))
-            for reader in readers:
-                scopes.enter_context(patch.object(reader, 'ast', parser))
-            if path == R74_PATH:
-                scopes.enter_context(patch.object(module.c, 'WORK', mirror / R74_WORK))
-            require(sources() == identity, 'PGE_SOURCE_COPY')
-            try:
+            raw = original.read_bytes()
+            if name == SELECT_LEGACY_CASE:
+                require(sha(raw) == SELECT_LEGACY_SHA, 'PGE_LEGACY_CASE_IDENTITY')
+            copy.write_bytes(raw)
+        try:
+            with contextlib.ExitStack() as scopes:
+                for owner in owners:
+                    scopes.enter_context(patch.object(owner, 'ROOT', mirror))
+                for reader in readers:
+                    scopes.enter_context(patch.object(reader, 'ast', parser))
+                if work is not None:
+                    scopes.enter_context(patch.object(module.c, 'WORK', mirror / work))
+                require(sources() == identity, 'PGE_SOURCE_COPY')
+                if path == SELECT_PATH:
+                    fixtures = mirror / work / 'tests'
+                    fixtures.mkdir(parents=True)
+                    scopes.enter_context(patch.object(module, 'WORK', fixtures))
+                    scopes.enter_context(select_fixtures(module))
+                    command = [sys.executable, '-I', '-S', '-B', str(SELF), '--pge-select-race', '--output', str(folder)]
+                    scopes.enter_context(reservation_children(SELECT_PATH, folder, command,
+                                                               'pge-select-children-cleanup.json', exact_only=True))
                 yield mirror
-            finally:
-                # Clean from the absolute owned path for dir_fd-based removal.
-                storage = mirror / '.local'
-                if storage.exists():
-                    shutil.rmtree(owned(storage))
+        finally:
+            # Reap children before removing their fixture directories.
+            storage = mirror / '.local'
+            if storage.exists():
+                shutil.rmtree(owned(storage))
+
+
+@contextlib.contextmanager
+def target_harness(module, folder, selection):
+    from unittest.mock import patch
+    from runtime.runproof_runtime.effectwitness import contracts
+
+    require(Path(module.__file__).resolve() == ROOT / TARGET_PATH
+            and source_sha(ROOT / TARGET_PATH) == TARGET_SHA, 'TARGET_HARNESS_SOURCE')
+    require(set(selection) <= portable_ids(TARGET_PATH), 'TARGET_PORTABLE_SELECTION')
+    with TemporaryDirectory(dir=owned(folder), prefix='target-') as directory:
+        scratch = owned(Path(directory))
+        # Keep the real owned_path check and move only the fixture owner.
+        storage = scratch / '.local'
+        try:
+            with patch.object(contracts, 'ROOT', scratch), patch.object(module, 'LOCAL', storage / 'rpf-48/tests'):
+                yield
+        finally:
+            if storage.exists():
+                shutil.rmtree(owned(storage))
 
 
 def r60_owner(raw):
@@ -480,7 +559,22 @@ def r60_harness(module, folder):
     # Adapt that test-only owner validator, never the business Runtime or assertions.
     from unittest.mock import patch
     require(source_sha(ROOT / R60_PATH) == R60_SHA, 'R60_HARNESS_SOURCE')
-    tree=ast.parse((ROOT/R60_PATH).read_text(encoding='utf-8'))
+    # Keep the original fresh-CI admission callable intact. Only the current
+    # source-bound child folder can be used by the original setUpModule.
+    def owner(raw):
+        require(r60_owner(raw)==folder,'R60_ADAPTER_OWNER')
+        return folder
+    command = [sys.executable, '-B', str(SELF), '--r60-race', '--output', str(folder)]
+    with patch.object(module, '_test_owner', owner), reservation_children(R60_PATH, folder, command,
+                                                                           'r60-children-cleanup.json'):
+        yield
+
+
+@contextlib.contextmanager
+def reservation_children(test_path, folder, command, cleanup_file, *, exact_only=False):
+    from unittest.mock import patch
+
+    tree=ast.parse((ROOT/test_path).read_text(encoding='utf-8'))
     method=next(n for n in ast.walk(tree) if isinstance(n,ast.FunctionDef)
                 and n.name=='test_competing_processes_share_provider_reservation')
     code=next(n.value.value for n in ast.walk(method) if isinstance(n,ast.Assign)
@@ -491,34 +585,56 @@ def r60_harness(module, folder):
     def popen(argv, *args, **kwargs):
         if argv == [sys.executable,'-B','-c',code]:
             require(CHILD_DEADLINE is None or time.monotonic()<CHILD_DEADLINE,'SUITE_DEADLINE')
-            argv=[sys.executable,'-B',str(SELF),'--r60-race','--output',str(folder)]
-            p=original(argv,*args,**kwargs);children.append(p)
+            p=original(command,*args,**kwargs);children.append(p)
             communicate=p.communicate
             def bounded(*a,**kw):
                 remaining=30 if CHILD_DEADLINE is None else max(.001,CHILD_DEADLINE-time.monotonic())
                 kw['timeout']=min(kw.get('timeout',30),remaining)
                 try:return communicate(*a,**kw)
                 except subprocess.TimeoutExpired:
-                    p.kill();p.wait();raise
+                    p.kill();p.wait(timeout=5);raise
             p.communicate=bounded
             return p
+        require(not exact_only, 'PGE_UNDECLARED_CHILD')
         return original(argv,*args,**kwargs)
-    # Keep the original fresh-CI admission callable intact. The adapter admits
-    # only this already source-bound child folder, then the original setUpModule
-    # creates rpf60-tests there. No original method or assertion is replaced.
-    def owner(raw):
-        require(r60_owner(raw)==folder,'R60_ADAPTER_OWNER')
-        return folder
-    with patch.object(module,'_test_owner',owner), patch.object(subprocess,'Popen',popen):
+    with patch.object(subprocess,'Popen',popen):
         try:yield
         finally:
             cleanup=[]
             for p in children:
                 killed=p.poll() is None
                 if killed:p.kill()
-                p.wait()
+                p.wait(timeout=5)
                 cleanup.append(dict(pid=p.pid,exit=p.returncode,killed=killed,waited=True))
-            (folder/'r60-children-cleanup.json').write_text(json.dumps(cleanup),encoding='utf8')
+            (folder/cleanup_file).write_text(json.dumps(cleanup),encoding='utf8')
+
+
+def pge_select_race(folder):
+    require(source_sha(ROOT / SELECT_PATH) == PGE_TEST_SOURCES[SELECT_PATH], 'PGE_HARNESS_SOURCE')
+    mirror = owned(Path.cwd())
+    require(mirror.parent == folder and mirror.name.startswith('pge-'), 'PGE_RACE_OWNER')
+    guard(folder)
+    sys.path.insert(0, str(ROOT))
+    from runtime.runproof_runtime.effectwitness import pge_select_contracts as c
+    from runtime.runproof_runtime.effectwitness import pge_select_explorer as explorer, pge_select_session as core
+
+    raw = sys.stdin.buffer.read(LIMIT + 1)
+    require(len(raw) <= LIMIT, 'PGE_RACE_INPUT')
+    data = strict(raw)
+    require(type(data) is dict and set(data) == {'path', 'plan'}, 'PGE_RACE_INPUT')
+    c.ROOT, c.WORK = mirror, mirror / SELECT_WORK
+    ledger_path = owned(data['path'])
+    require(ledger_path.parent == c.WORK / 'tests'
+            and re.fullmatch(r'race-[0-9a-f]{32}', ledger_path.name) is not None, 'PGE_RACE_LEDGER')
+    ledger = core.Ledger(ledger_path, data['plan'])
+    try:
+        ledger.reserve_request('EXPLORER', 1, explorer.body_for(explorer.messages_for([])))
+    except ValueError as exc:
+        require(str(exc) in {'LOCK_COLLISION_OR_UNCLEAN_RESTART', 'UNKNOWN_IO_STOP'}, 'PGE_RACE_UNEXPECTED')
+        print('REJECTED')
+    else:
+        print('RESERVED')
+    return 0
 
 
 def r60_race(folder):
@@ -612,6 +728,8 @@ def child(module, mode, folder):
             harness = r60_harness(imported, folder)
         elif module in PGE_TEST_SOURCES or module in PGE_OWNER_TEST_SOURCES:
             harness = pge_harness(imported, module, folder, selection)
+        elif module == TARGET_PATH:
+            harness = target_harness(imported, folder, selection)
         else:
             harness = contextlib.nullcontext()
         with harness:
@@ -781,12 +899,15 @@ def main():
     parser.add_argument('--selection', type=Path)
     parser.add_argument('--deadline', type=float)
     parser.add_argument('--r60-race', action='store_true')
+    parser.add_argument('--pge-select-race', action='store_true')
     parser.add_argument('--control', choices=['hook', 'sibling', 'crash', 'exit1', 'timeout', 'overflow', 'missing', 'premkdir', 'r66'])
     args = parser.parse_args()
     CHILD_DEADLINE=args.deadline
     try:
         if args.r60_race:
             return r60_race(owned(args.output))
+        if args.pge_select_race:
+            return pge_select_race(owned(args.output))
         if args.control:
             folder=owned(args.output)
             if args.control == 'r66':

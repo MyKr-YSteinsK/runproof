@@ -2908,33 +2908,6 @@
       "default": "PORTABLE",
       "rules": [
         {
-          "selector": "SelectTests.test_rehashed_semantic_controls_all_sequences",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 66,
-            "marker": "WORK.mkdir(parents=True,exist_ok=True);plan=make_plan();ledger=core.Ledger(WORK/(\"synthetic-\"+uuid.uuid4().hex),plan,create=True);session=core.SharedSession(ledger)"
-          }
-        },
-        {
-          "selector": "SelectTests.test_old_certificate_and_synthetic_upgrade_rejected",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 66,
-            "marker": "WORK.mkdir(parents=True,exist_ok=True);plan=make_plan();ledger=core.Ledger(WORK/(\"synthetic-\"+uuid.uuid4().hex),plan,create=True);session=core.SharedSession(ledger)"
-          }
-        },
-        {
-          "selector": "SelectTests.test_four_sequences",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 66,
-            "marker": "WORK.mkdir(parents=True,exist_ok=True);plan=make_plan();ledger=core.Ledger(WORK/(\"synthetic-\"+uuid.uuid4().hex),plan,create=True);session=core.SharedSession(ledger)"
-          }
-        },
-        {
           "selector": "SelectTests.test_cold_closed_host_capture_first_and_no_second_after_pass",
           "route": "DEDICATED_RUNNER",
           "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
@@ -2971,48 +2944,12 @@
           }
         },
         {
-          "selector": "SelectTests.test_task_intent_retry_source_limits_torn_and_metadata",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 277,
-            "marker": "WORK.mkdir(parents=True,exist_ok=True);task=core.TaskGuard(WORK/(\"task-\"+uuid.uuid4().hex))"
-          }
-        },
-        {
           "selector": "SelectTests.test_run_sdk_closes_real_host_and_persists_before_postcheck_no_sdk",
           "route": "DEDICATED_RUNNER",
           "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
           "evidence": {
             "line": 297,
             "marker": "folder=WORK/(\"lifecycle-\"+uuid.uuid4().hex);folder.mkdir(parents=True)"
-          }
-        },
-        {
-          "selector": "SelectTests.test_competing_processes_share_provider_reservation",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Direct Ledger path is WORK under old rpf-59 owner; only RPF60 harness relocation is authorized",
-          "evidence": {
-            "line": 156,
-            "marker": "def test_competing_processes_share_provider_reservation(self):"
-          }
-        },
-        {
-          "selector": "SelectTests.test_deadline_source_namespace_and_no_extra_requests",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Direct Ledger path is WORK under old rpf-59 owner; only RPF60 harness relocation is authorized",
-          "evidence": {
-            "line": 172,
-            "marker": "def test_deadline_source_namespace_and_no_extra_requests(self):"
-          }
-        },
-        {
-          "selector": "SelectTests.test_unknown_write_lock_torn_restart_and_no_refund",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Direct Ledger path is WORK under old rpf-59 owner; only RPF60 harness relocation is authorized",
-          "evidence": {
-            "line": 196,
-            "marker": "def test_unknown_write_lock_torn_restart_and_no_refund(self):"
           }
         }
       ],
@@ -3138,53 +3075,7 @@
       "path": "runtime/tests/test_effectwitness_pge_target_capability.py",
       "source_sha256": "e27fd150e9c880acea780607f176c3e6c1e73fecf834dac42cbecd6514d533c5",
       "default": "PORTABLE",
-      "rules": [
-        {
-          "selector": "CapabilityTests.test_synthetic_full_chain",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 29,
-            "marker": "folder=c.WORK/'tests'/uuid.uuid4().hex;folder.mkdir(parents=True);total=c.TaskLedger(folder/'account',create=True)"
-          }
-        },
-        {
-          "selector": "CapabilityTests.test_fifteen_rehashed_semantic_controls",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 29,
-            "marker": "folder=c.WORK/'tests'/uuid.uuid4().hex;folder.mkdir(parents=True);total=c.TaskLedger(folder/'account',create=True)"
-          }
-        },
-        {
-          "selector": "CapabilityTests.test_unknown_provider_no_more_requests",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 94,
-            "marker": "folder=c.WORK/'tests'/uuid.uuid4().hex;folder.mkdir(parents=True);total=c.TaskLedger(folder/'account',create=True);total.token_pool();broker=b.BrokerLedger(total,'rpf62-test')"
-          }
-        },
-        {
-          "selector": "CapabilityTests.test_no_refund_restart_duplicate_pool_and_torn_wal",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 99,
-            "marker": "folder=c.WORK/'tests'/uuid.uuid4().hex;folder.mkdir(parents=True);total=c.TaskLedger(folder/'account',create=True);total.token_pool();total.reserve('trial')"
-          }
-        },
-        {
-          "selector": "CapabilityTests.test_scope_lock_and_body_budget",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 107,
-            "marker": "folder=c.WORK/'tests'/uuid.uuid4().hex;folder.mkdir(parents=True);total=c.TaskLedger(folder/'account',create=True);total.token_pool();(total.path/'mutation.lock').touch()"
-          }
-        }
-      ],
+      "rules": [],
       "required_ids": [
         "test_effectwitness_pge_target_capability.CapabilityTests.test_capability_static_and_no_role_authority_escalation",
         "test_effectwitness_pge_target_capability.CapabilityTests.test_fifteen_rehashed_semantic_controls",
@@ -3312,7 +3203,88 @@
       "default": "PORTABLE",
       "rules": [
         {
-          "selector": "TargetAgentTests",
+          "selector": "TargetAgentTests.test_documented_index_extension_does_not_relax_business_or_other_fields",
+          "route": "DEDICATED_RUNNER",
+          "reason": "Class fixture writes historical task-owned root; original scoped runner required, transplant not authorized by rev-2",
+          "evidence": {
+            "line": 29,
+            "marker": "LOCAL.mkdir(parents=True, exist_ok=True)"
+          }
+        },
+        {
+          "selector": "TargetAgentTests.test_hard_request_token_trial_budgets",
+          "route": "DEDICATED_RUNNER",
+          "reason": "Class fixture writes historical task-owned root; original scoped runner required, transplant not authorized by rev-2",
+          "evidence": {
+            "line": 29,
+            "marker": "LOCAL.mkdir(parents=True, exist_ok=True)"
+          }
+        },
+        {
+          "selector": "TargetAgentTests.test_missing_authority_does_not_establish_effect",
+          "route": "DEDICATED_RUNNER",
+          "reason": "Class fixture writes historical task-owned root; original scoped runner required, transplant not authorized by rev-2",
+          "evidence": {
+            "line": 29,
+            "marker": "LOCAL.mkdir(parents=True, exist_ok=True)"
+          }
+        },
+        {
+          "selector": "TargetAgentTests.test_missing_credentials_blocks_before_process_or_request",
+          "route": "DEDICATED_RUNNER",
+          "reason": "Class fixture writes historical task-owned root; original scoped runner required, transplant not authorized by rev-2",
+          "evidence": {
+            "line": 29,
+            "marker": "LOCAL.mkdir(parents=True, exist_ok=True)"
+          }
+        },
+        {
+          "selector": "TargetAgentTests.test_observe_first_duplicate_id_and_intent_binding",
+          "route": "DEDICATED_RUNNER",
+          "reason": "Class fixture writes historical task-owned root; original scoped runner required, transplant not authorized by rev-2",
+          "evidence": {
+            "line": 29,
+            "marker": "LOCAL.mkdir(parents=True, exist_ok=True)"
+          }
+        },
+        {
+          "selector": "TargetAgentTests.test_persistent_unknown_usage_and_unclosed_trial_freeze_followups",
+          "route": "DEDICATED_RUNNER",
+          "reason": "Class fixture writes historical task-owned root; original scoped runner required, transplant not authorized by rev-2",
+          "evidence": {
+            "line": 29,
+            "marker": "LOCAL.mkdir(parents=True, exist_ok=True)"
+          }
+        },
+        {
+          "selector": "TargetAgentTests.test_real_loopback_host_rejects_unauthenticated_tool_without_effect",
+          "route": "DEDICATED_RUNNER",
+          "reason": "Class fixture writes historical task-owned root; original scoped runner required, transplant not authorized by rev-2",
+          "evidence": {
+            "line": 29,
+            "marker": "LOCAL.mkdir(parents=True, exist_ok=True)"
+          }
+        },
+        {
+          "selector": "TargetAgentTests.test_scoped_process_timeout_has_no_provider_and_terminates",
+          "route": "DEDICATED_RUNNER",
+          "reason": "Class fixture writes historical task-owned root; original scoped runner required, transplant not authorized by rev-2",
+          "evidence": {
+            "line": 29,
+            "marker": "LOCAL.mkdir(parents=True, exist_ok=True)"
+          }
+        },
+        {
+          "selector": "TargetAgentTests.test_strict_json_and_illegal_arguments_never_reach_database",
+          "route": "DEDICATED_RUNNER",
+          "reason": "Class fixture writes historical task-owned root; original scoped runner required, transplant not authorized by rev-2",
+          "evidence": {
+            "line": 29,
+            "marker": "LOCAL.mkdir(parents=True, exist_ok=True)"
+          }
+        },
+        {
+          "selector": "TargetAgentTests.test_unknown_outcome_requires_agent_reconciliation_no_blind_retry",
           "route": "DEDICATED_RUNNER",
           "reason": "Class fixture writes historical task-owned root; original scoped runner required, transplant not authorized by rev-2",
           "evidence": {
