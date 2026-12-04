@@ -114,6 +114,8 @@ CLI 返回 `CONTENT_CHECKED_LOCAL` 表示通过内容复核。`VERIFIED_ANCHORED
 
 文件复核命令退出 3 时，先看 `status`。`INVALID_INPUT / ARTIFACT_UNREADABLE` 表示打开或读取原件失败，先确认路径指向可读的文件。`REJECTED` 表示已经读到文件，按 `reason` 排查。例如，可读的空文件会得到 `INVALID_ARTIFACT`。两种诊断都没有给出业务效果结论。
 
+用 `--summary zh-CN` 看到 `CONTENT_CHECKED_LOCAL` 时，摘要会提示向原交接人补要可信交接记录中这份原文件的完整 SHA-256。取得后加 `--expected-sha256` 核对手中的副本。核验现场计算的指纹可以留作今后对照。
+
 复核成功 Witness 时，`WITNESS_DIGEST` 指文件体积超限或与外部期望摘要不符，优先核对文件与摘要。`WITNESS_SOURCE_MISMATCH` 指格式有效的声明指纹与当前可信源码映射不一致，用可信记录定位匹配的 verifier。该原因仅说明指纹不符，材料完整性和来源仍需独立证据。原件与按可信源码重建的 Witness 字节不一致时，CLI 返回 `WITNESS_CHAIN`。声明缺失或格式无效返回 `INVALID_ARTIFACT`。[RPF-141 实测](../project/CURRENT_STATE.md#2026-12-01--rpf-141-witness-源码与链路诊断)
 
 ### 账本结构只读诊断
@@ -203,6 +205,8 @@ if ($LASTEXITCODE -ne 0 -or $candidates.Count -eq 0) { throw '无法从本地 Gi
 退出 0 的 `MATCH` 或 `MULTIPLE_MATCHES` 列出本批候选中的完整匹配。多个提交命中时，对照可信会话记录确认原提交。退出 1 的 `NO_MATCH` 表示本批候选都已比较，且未找到匹配。保留原文件和摘要，将示例的 `--max-count=6` 改为 `--max-count=12` 再试，或将保全记录中的 40 位提交 SHA 直接传给比较命令。任一候选的对象不可得或布局不支持时，退出 4 / `INCOMPLETE`，已知结果仍在列表中。无效材料或候选 SHA 返回 3 / `INVALID_INPUT`。网页「查找匹配的源码」内也列出了这些结果的下一步。
 
 `SOURCE_MATCH_ONLY` 的结论限于本地候选源码指纹。匹配提交可能有多个，原始来源仍由可信记录确定。使用匹配源码的原验证器对保留的证据做完整复核。[实测结果](../project/CURRENT_STATE.md#2026-12-01--rpf-143-用本地-git-对象定位匹配源码)
+
+手动查找时，在上面的比较命令末尾添加 `--summary zh-CN` 或 `--summary en-US`。遇到 `NO_MATCH` 或 `INCOMPLETE` 时，终端提示可补要的原提交或源码包。`INCOMPLETE` 时先看已有匹配和不可用列表。所有选项均在 stdout 保留原 JSON，提示写到 stderr。
 
 #### 用匹配的源码继续复核
 

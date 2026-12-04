@@ -12,6 +12,7 @@ from .product_local_verify import MAX_WITNESS
 SUMMARY_TEXT = {
     "en-US": {
         "CONTENT_CHECKED_LOCAL": "File contents verified",
+        "anchor": "Ask the sender for the original file's full SHA-256 from a trusted handoff record, then check this copy with --expected-sha256.",
         "VERIFIED_ANCHORED": "File contents verified and bytes match the supplied SHA-256",
         "session": "Session",
         "issuer": "Independent issuer not established",
@@ -36,6 +37,7 @@ SUMMARY_TEXT = {
     },
     "zh-CN": {
         "CONTENT_CHECKED_LOCAL": "文件内容通过核验",
+        "anchor": "请原交接人提供可信交接记录中这份原文件的完整 SHA-256，再用 --expected-sha256 核对手中的文件。",
         "VERIFIED_ANCHORED": "文件内容通过核验，字节与指定 SHA-256 一致",
         "session": "会话编号",
         "issuer": "独立签发者尚未确立",
@@ -98,6 +100,8 @@ def _summary(result, locale):
         f"SHA-256 {result['sha256']}",
         f"{text['issuer']} [{result['issuer']}]",
     ]
+    if status == "CONTENT_CHECKED_LOCAL":
+        lines.append(text["anchor"])
     assessment = result.get("assessment")
     if assessment is None:
         return "\n".join([*lines, text["witness"]])

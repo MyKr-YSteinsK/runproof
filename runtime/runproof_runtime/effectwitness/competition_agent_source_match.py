@@ -2,10 +2,12 @@
 
 import argparse
 from hashlib import sha256
+from io import TextIOWrapper
 import json
 from pathlib import Path
 import re
 import subprocess
+import sys
 
 from .competition_agent_investigation import SCHEMA as INVESTIGATION_SCHEMA
 from .competition_agent_session import SCHEMA as WITNESS_SCHEMA, SOURCES
@@ -24,6 +26,23 @@ SOURCE_PATHS = {
         *SOURCES,
     )
 } | {"models.py": "runtime/runproof_runtime/models.py"}
+
+SEARCH_HINTS = {
+    "en-US": {
+        "NO_MATCH": (
+            "None of the supplied commits matched. Try more local candidates or ask the sender for "
+            "the full original commit SHA or the exact source package from the handoff record."
+        ),
+        "INCOMPLETE": (
+            "Some candidates could not be compared. Check the matches and unavailable lists. "
+            "If the required version is still missing, obtain its Git objects or ask the sender for the matching source package."
+        ),
+    },
+    "zh-CN": {
+        "NO_MATCH": "本批候选均未匹配。可扩大本地候选范围，或请原交接人提供交接记录中的完整原提交 SHA 或对应源码包。",
+        "INCOMPLETE": "部分候选无法比较。请查看匹配和不可用列表。如仍缺所需版本，请取得对应 Git 对象或向原交接人索取对应源码包。",
+    },
+}
 
 
 class CandidateUnavailable(ValueError):
@@ -97,6 +116,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("artifact", type=Path)
     parser.add_argument("candidates", nargs="+", metavar="SHA")
+    parser.add_argument("--summary", choices=tuple(SEARCH_HINTS),
+                        help="show guidance for an unsuccessful or incomplete search on stderr")
     args = parser.parse_args()
     result = {"kind": "SOURCE_MATCH_ONLY"}
     try:
@@ -128,6 +149,10 @@ def main():
         status, exit_code = ("MULTIPLE_MATCHES" if len(matches) > 1 else "MATCH"), 0
     print(json.dumps(result | {"status": status, "matches": matches,
                               "non_matches": non_matches, "unavailable": unavailable}))
+    if args.summary and (hint := SEARCH_HINTS[args.summary].get(status)):
+        if isinstance(sys.stderr, TextIOWrapper):
+            sys.stderr.reconfigure(encoding="utf-8")
+        print(hint, file=sys.stderr)
     return exit_code
 
 

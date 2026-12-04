@@ -186,6 +186,8 @@ class AgentTests(unittest.TestCase):
         code, report = self.run_file_verifier(saved_report, "--summary", "en-US")
         self.assertEqual(code, 0)
         self.assertIn("CONTENT_CHECKED_LOCAL", report)
+        self.assertIn("original file's full SHA-256 from a trusted handoff record", report)
+        self.assertIn("--expected-sha256", report)
         self.assertIn("Order refund · Effect confirmed [COMMITTED]", report)
         self.assertIn("Configuration · Effect confirmed [COMMITTED]", report)
         self.assertIn("REQUIRES_SUCCESS_WITNESS", report)
@@ -194,10 +196,17 @@ class AgentTests(unittest.TestCase):
 
         code, witness = self.run_file_verifier(saved_witness, "--summary", "en-US")
         self.assertEqual(code, 0)
+        self.assertIn("original file's full SHA-256 from a trusted handoff record", witness)
         self.assertIn("completion recorded during execution", witness)
         self.assertIn("For current business effects, run a new read-only investigation", witness)
         self.assertNotIn("COMMITTED", witness)
         self.assertNotIn("Business effects recorded in the saved investigation", witness)
+
+        code, anchored = self.run_file_verifier(saved_report, "--summary", "zh-CN",
+                                                "--expected-sha256", sha256(raw_report).hexdigest())
+        self.assertEqual(code, 0)
+        self.assertIn("VERIFIED_ANCHORED", anchored)
+        self.assertNotIn("请原交接人", anchored)
 
     def test_witness_rejects_malformed_source_as_invalid_artifact(self):
         _, raw = self.run_session()
@@ -414,12 +423,17 @@ class SourceMatchTests(unittest.TestCase):
     def write_artifact(self, source, schema=source_match.WITNESS_SCHEMA):
         self.artifact.write_bytes(canonical({"schema": schema, "session": {"source": source}}))
 
-    def run_match(self, *candidates):
+    def run_match(self, *candidates, hint=None):
         trace = self.root / f"{uuid4().hex}.trace"
         result = subprocess.run(
             [sys.executable, "-B", "-m", source_match.__name__, str(self.artifact), *candidates],
-            cwd=self.repo, env=self.env | {"GIT_TRACE2_EVENT": str(trace)}, capture_output=True, timeout=30,
+            cwd=self.repo, env=self.env | {"GIT_TRACE2_EVENT": str(trace), "PYTHONIOENCODING": "ascii"},
+            capture_output=True, timeout=30,
         )
+        if hint is None:
+            self.assertEqual(result.stderr, b"")
+        else:
+            self.assertIn(hint, result.stderr.decode("utf-8"))
         data = strict(result.stdout)
         self.assertEqual(data["kind"], "SOURCE_MATCH_ONLY")
         events = [json.loads(line) for line in trace.read_bytes().splitlines()] if trace.is_file() else []
@@ -459,7 +473,7 @@ class SourceMatchTests(unittest.TestCase):
                 self.assertEqual(result["non_matches"], [{"sha": different, "different_files": ["product_local_gateway.py"]}])
                 self.assertEqual(result["unavailable"], [])
                 self.assertEqual((self.artifact.read_bytes(), self.artifact.stat().st_mtime_ns), original)
-        code, result = self.run_match(self.full)
+        code, result = self.run_match(self.full, "--summary", "zh-CN")
         self.assertEqual((code, result["status"], result["matches"]), (0, "MATCH", [self.full]))
         self.assertEqual(self.tree_inventory(), inventory)
 
@@ -468,6 +482,7 @@ class SourceMatchTests(unittest.TestCase):
         code, result = self.run_match(self.full)
         self.assertEqual((code, result["status"], result["matches"]), (1, "NO_MATCH", []))
         self.assertEqual(result["non_matches"], [{"sha": self.full, "different_files": ["models.py"]}])
+        self.assertEqual(self.run_match(self.full, "--summary", "zh-CN", hint="本批候选均未匹配"), (code, result))
 
         path = source_match.SOURCE_PATHS["models.py"]
         existing_blob = self.git("rev-parse", f"{self.full}:{path}").strip().decode("ascii")
@@ -493,6 +508,10 @@ class SourceMatchTests(unittest.TestCase):
         self.write_artifact(self.declared)
         code, result = self.run_match(self.full, missing_blob_commit)
         self.assertEqual((code, result["status"], result["matches"]), (4, "INCOMPLETE", [self.full]))
+        self.assertEqual(
+            self.run_match(self.full, missing_blob_commit, "--summary", "en-US", hint="Check the matches and unavailable lists."),
+            (code, result),
+        )
         self.assertEqual(self.tree_inventory(), before)
 
     def test_source_match_rejects_incomplete_and_invalid_inputs_before_git(self):
