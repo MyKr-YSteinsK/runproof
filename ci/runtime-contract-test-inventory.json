@@ -555,12 +555,13 @@
     },
     {
       "path": "runtime/tests/test_effectwitness_lab_cross_domain_portable.py",
-      "source_sha256": "b35375b7b95813e8312acc57f4d07c84a2e7d823c9fb5c6603eb49d7031d0d36",
+      "source_sha256": "b8777113a13974d7523d4b732994eaa9534d707bc5d5b5fd011c190ba1b282f8",
       "default": "PORTABLE",
       "rules": [],
       "required_ids": [
         "test_effectwitness_lab_cross_domain_portable.CrossDomainGatewayTests.test_invalid_submissions_do_not_create_a_reservation",
         "test_effectwitness_lab_cross_domain_portable.CrossDomainGatewayTests.test_original_request_and_cancelled_session_survive_reopen",
+        "test_effectwitness_lab_cross_domain_portable.CrossDomainGatewayTests.test_reviewed_only_gateway_serves_one_snapshot_and_rejects_writes",
         "test_effectwitness_lab_cross_domain_portable.CrossDomainGatewayTests.test_reviewed_routes_reject_unverified_bytes_and_current_source_mismatch",
         "test_effectwitness_lab_cross_domain_portable.CrossDomainGatewayTests.test_second_process_is_excluded_and_unfinished_snapshot_requires_readback"
       ]

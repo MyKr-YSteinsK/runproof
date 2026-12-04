@@ -78,8 +78,9 @@ class CrossDomainGatewayTests(unittest.TestCase):
         raise AssertionError("synthetic runner may only stop at its checkpoint")
 
     @contextmanager
-    def gateway(self, store):
-        with Gateway(0, TOKEN, ORIGIN, SimpleNamespace(cross_domain=store)) as server:
+    def gateway(self, store, *, reviewed_archive=None):
+        attached = SimpleNamespace(cross_domain=store) if store is not None else None
+        with Gateway(0, TOKEN, ORIGIN, attached, reviewed_archive=reviewed_archive) as server:
             worker = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True)
             worker.start()
             try:
@@ -228,6 +229,24 @@ class CrossDomainGatewayTests(unittest.TestCase):
             capability = self.result(port, "/capabilities", 200)
             self.assertEqual((capability["enabled"], capability["remaining_sessions"]), (False, 0))
             self.rejected(port, "/sessions", 409, "SOURCE_KEY_SDK_JDK_OR_PREFLIGHT_UNAVAILABLE", body=self.body)
+        self.runner.assert_not_called()
+        self.assertEqual(persisted(self.root), {})
+
+    def test_reviewed_only_gateway_serves_one_snapshot_and_rejects_writes(self):
+        witness = b'{"synthetic":"reviewed"}\n'
+        summary = {"source": "REVIEWED", "witness": {"sha256": sha256(witness).hexdigest(), "bytes": len(witness)}}
+        with self.gateway(None, reviewed_archive=(summary, witness)) as port:
+            self.rejected(port, REVIEWED, 401, "AUTH_REQUIRED", headers={"Authorization": ""})
+            self.assertEqual(self.result(port, REVIEWED, 200), summary)
+            self.assertEqual(self.request(port, REVIEWED + "/witness"),
+                             (200, witness, 'attachment; filename="effectwitness.json"'))
+            self.assertEqual(self.result(port, "/capabilities", 200), {
+                "schema_version": projection.SCHEMA, "enabled": False, "reason": "REVIEWED_ONLY", "remaining_sessions": 0,
+            })
+            self.rejected(port, "/sessions", 409, "REVIEWED_ONLY", body=self.body)
+            self.rejected(port, self.lookup, 409, "REVIEWED_ONLY")
+            self.rejected(port, REVIEWED + "/witness?other=1", 409, "REVIEWED_ONLY")
+            self.assertEqual(self.result(port, REVIEWED, 200), summary)
         self.runner.assert_not_called()
         self.assertEqual(persisted(self.root), {})
 

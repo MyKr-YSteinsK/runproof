@@ -11,16 +11,19 @@ from .contracts import canonical
 from .lab_store import LabError, SCHEMA, SessionStore
 
 PREFIX = "/effectwitness-api"
+CROSS_DOMAIN = PREFIX + "/cross-domain"
+REVIEWED_RPF59 = CROSS_DOMAIN + "/reviewed/rpf-59"
 
 
 class Gateway(ThreadingHTTPServer):
     daemon_threads = True
     request_queue_size = 4
 
-    def __init__(self, port, token, origin, store):
+    def __init__(self, port, token, origin, store, *, reviewed_archive=None):
         if len(token) < 32 or origin not in ("http://127.0.0.1:4185", "http://localhost:4185"):
             raise ValueError("GATEWAY_CONFIGURATION_REJECTED")
         self.token, self.origin, self.store = token, origin, store
+        self.reviewed_archive = reviewed_archive
         self.slots = threading.BoundedSemaphore(8)
         super().__init__(("127.0.0.1", port), Handler)
 
@@ -119,16 +122,23 @@ class Handler(BaseHTTPRequestHandler):
                 except (ValueError, UnicodeDecodeError):
                     raise LabError(400, "JSON_REJECTED")
             path = self.path
-            if path.startswith(PREFIX + "/cross-domain"):
+            archive = self.server.reviewed_archive
+            if archive is not None and (self.command != "GET" or path not in
+                                        (REVIEWED_RPF59, REVIEWED_RPF59 + "/witness", CROSS_DOMAIN + "/capabilities")):
+                raise LabError(409, "REVIEWED_ONLY")
+            if path.startswith(CROSS_DOMAIN):
                 from .lab_cross_domain_projection import SCHEMA as CROSS_SCHEMA, reviewed, reviewed_witness
                 cross = getattr(self.server.store,"cross_domain",None)
-                base = PREFIX + "/cross-domain"
-                if self.command == "GET" and path == base + "/reviewed/rpf-59":
-                    self.reply(200,reviewed())
-                elif self.command == "GET" and path == base + "/reviewed/rpf-59/witness":
-                    self.reply(200, reviewed_witness(), raw=True)
+                base = CROSS_DOMAIN
+                if self.command == "GET" and path == REVIEWED_RPF59:
+                    self.reply(200, archive[0] if archive is not None else reviewed())
+                elif self.command == "GET" and path == REVIEWED_RPF59 + "/witness":
+                    self.reply(200, archive[1] if archive is not None else reviewed_witness(), raw=True)
                 elif self.command == "GET" and path == base + "/capabilities":
-                    self.reply(200,cross.capabilities() if cross else {"schema_version":CROSS_SCHEMA,"enabled":False,"reason":"SERVER_OPT_IN_REQUIRED","remaining_sessions":0})
+                    reason = "REVIEWED_ONLY" if archive is not None else "SERVER_OPT_IN_REQUIRED"
+                    self.reply(200, cross.capabilities() if cross else {
+                        "schema_version": CROSS_SCHEMA, "enabled": False, "reason": reason, "remaining_sessions": 0,
+                    })
                 elif cross is None:
                     raise LabError(409,"CROSS_DOMAIN_DISABLED")
                 elif self.command == "POST" and path == base + "/sessions":
@@ -189,16 +199,32 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(503, {"schema_version": SCHEMA, "error_code": "GATEWAY_UNAVAILABLE"})
 
 
+def serve(port, token, store, *, reviewed_archive=None):
+    with Gateway(port, token, "http://127.0.0.1:4185", store, reviewed_archive=reviewed_archive) as server:
+        print("Local controlled Lab listening on 127.0.0.1:" + str(server.server_port), flush=True)
+        try:
+            server.serve_forever(poll_interval=0.2)
+        except KeyboardInterrupt:
+            pass
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--enable-local-simulation", action="store_true")
     parser.add_argument("--enable-paid-order-pge", action="store_true")
     parser.add_argument("--enable-paid-cross-domain-pge", action="store_true")
+    parser.add_argument("--reviewed-only", action="store_true", help="serve the verified RPF-59 archive read-only")
     parser.add_argument("--port", type=int, default=8765)
     args = parser.parse_args()
+    token = os.environ.get("RPF_EW_LAB_GATEWAY_TOKEN", "")
+    if args.reviewed_only:
+        if args.enable_local_simulation or args.enable_paid_order_pge or args.enable_paid_cross_domain_pge:
+            parser.error("--reviewed-only is exclusive with execution options")
+        from .lab_reviewed_archive import load_reviewed_archive
+        serve(args.port, token, None, reviewed_archive=load_reviewed_archive())
+        return
     if not args.enable_local_simulation:
         parser.error("Explicit --enable-local-simulation required")
-    token = os.environ.get("RPF_EW_LAB_GATEWAY_TOKEN", "")
     if args.enable_paid_cross_domain_pge and args.enable_paid_order_pge:
         parser.error("One paid namespace per process")
     if args.enable_paid_cross_domain_pge:
@@ -215,14 +241,7 @@ def main():
             from .lab_cross_domain_projection import CrossDomainStore
             cross=CrossDomainStore(enabled=True)
             store.cross_domain=cross
-        server = Gateway(args.port, token, "http://127.0.0.1:4185", store)
-        print("Local controlled Lab listening on 127.0.0.1:" + str(server.server_port), flush=True)
-        try:
-            server.serve_forever(poll_interval=0.2)
-        except KeyboardInterrupt:
-            pass
-        finally:
-            server.server_close()
+        serve(args.port, token, store)
     finally:
         if cross: cross.close()
         store.close()

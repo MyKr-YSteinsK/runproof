@@ -40,9 +40,7 @@ def projection(payload,source,anchor,size,verdict):
         'boundaries':payload['boundaries'],'source_sha256':c.digest(payload['plan']['source_files']),
         'rationale':'RATIONALE_NOT_RECORDED','cancel_requested':False,'error_code':None}
 
-def _checked_reviewed():
-    from . import pge_select_verify as original
-
+def read_reviewed_bytes():
     try:
         with REVIEWED_PATH.open("rb") as stream:
             raw = stream.read(MAX_REVIEWED_BYTES + 1)
@@ -56,6 +54,13 @@ def _checked_reviewed():
         raw = raw.replace(b"\r\n", b"\n")
         if hashlib.sha256(raw).hexdigest() != REVIEWED_SHA:
             raise LabError(409, "REVIEWED_WITNESS_DIGEST")
+    return raw
+
+
+def _checked_reviewed():
+    from . import pge_select_verify as original
+
+    raw = read_reviewed_bytes()
     try:
         verdict = original.verify_bytes(raw, REVIEWED_SHA)
     except LiveContractRejected as error:

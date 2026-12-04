@@ -57,3 +57,9 @@ jobs:
       - run: python -B ci/verify-public-docs.py
       - run: python -B runtime/verify-reviewed-artifacts.py
       - run: python -B demo/verify-golden-demo.py --root . --json
+      - name: Set up the archived verifier's Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.14.7'
+      - name: Verify the RPF-59 reviewed archive through the current Gateway
+        run: python -B -m unittest -v ci.test_rpf194_reviewed_archive

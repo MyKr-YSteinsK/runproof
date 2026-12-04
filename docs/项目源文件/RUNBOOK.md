@@ -230,6 +230,21 @@ finally { Pop-Location }
 
 ### 复核跨域 Lab 的 RPF-59 原凭证
 
+用当前网页查看历史记录时，在仓库根准备两个 PowerShell 终端。两边的 `RPF_EW_LAB_GATEWAY_TOKEN` 使用同一个新随机值，至少 32 个字符。第一边的 `$py` 指向已核对的 CPython 3.14.7，第二边的 `$node` 指向已核对的 Node。
+
+```powershell
+# 网关终端
+& $py -E -S -B -m runtime.runproof_runtime.effectwitness.lab_gateway --reviewed-only
+
+# 网页终端
+$env:RPF_EW_LAB_ENABLED = '1'
+& $node node_modules/vite/bin/vite.js --host 127.0.0.1 --configLoader runner
+```
+
+打开本机 `http://127.0.0.1:4185/effectwitness/cross-domain/reviewed`。网关先在临时目录导出固定的原提交并运行原验证器，然后用同一份已核验数据提供页面和下载。先点「读取并校验证书原始字节」，校验通过后下载。页面里的用量来自该历史会话。跨域主页显示 `REVIEWED_ONLY` 和 0 个可用会话。
+
+启动时遇到 `REVIEWED_PYTHON_MISMATCH`，核对所用的 CPython 版本。遇到 `REVIEWED_ARCHIVE_UNAVAILABLE`，核对本地 Git 是否已有下方的原提交与文件。凭证校验失败时保留原件，按下方命令单独复核。
+
 已审查页返回 `REVIEWED_SOURCE_MISMATCH` 时，网关已收到请求，当前源码无法复核原凭证。`REVIEWED_WITNESS_DIGEST` 表示文件无法还原成固定指纹对应的原字节。用原提交导出一份副本，保留现有文件。将 `$py` 设为实际 CPython 3.14.7 的路径。若下例的导出目录已存在，换一个 `.local` 下的新路径。
 
 ```powershell
