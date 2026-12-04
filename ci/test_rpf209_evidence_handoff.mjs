@@ -39,17 +39,17 @@ async function until(description, probe, timeout = 12000) {
 
 async function openBrowser(t, exe, scratch, origin) {
   const profile = join(scratch, "browser profile");
-  let socket;
   let processError;
   let stderr = "";
   const child = spawn(exe, [
     "--headless=new", "--disable-background-networking", "--disable-component-update", "--disable-extensions",
     "--disable-sync", "--no-first-run", "--no-default-browser-check", "--proxy-server=http://127.0.0.1:1",
-    "--remote-debugging-address=127.0.0.1", "--remote-debugging-port=0", "--user-data-dir=" + profile,
+    "--remote-debugging-pipe", "--user-data-dir=" + profile,
     ...(process.platform === "linux" ? ["--no-sandbox"] : []),
     "about:blank",
-  ], { cwd: root, windowsHide: true, stdio: ["ignore", "ignore", "pipe"] });
-  child.on("error", error => { processError = error; });
+  ], { cwd: root, windowsHide: true, stdio: ["ignore", "ignore", "pipe", "pipe", "pipe"] });
+  // Chromium reads zero-terminated DevTools messages on fd 3 and replies on fd 4.
+  const [, , , commands, replies] = child.stdio;
   child.stderr.on("data", chunk => { stderr = (stderr + chunk).slice(-3000); });
   const done = new Promise(resolve => child.once("close", resolve));
   const pending = new Map();
@@ -57,30 +57,43 @@ async function openBrowser(t, exe, scratch, origin) {
   let next = 0;
   let closed = false;
 
+  function pipeError(message) {
+    const error = new Error(message + "\nBrowser stderr:\n" + stderr);
+    if (!closed) processError ??= error;
+    for (const reply of pending.values()) reply({ error });
+    pending.clear();
+  }
+  child.on("error", error => pipeError(error.message));
+  commands.on("error", error => pipeError(error.message));
+  replies.on("error", error => pipeError(error.message));
+  replies.on("end", () => pipeError("Browser closed the DevTools pipe"));
+
   function send(method, params = {}, sessionId) {
+    if (processError) return Promise.reject(processError);
     const id = ++next;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         pending.delete(id);
-        reject(new Error("DevTools did not answer " + method));
-      }, 9000);
+        reject(new Error("DevTools did not answer " + method + "\nBrowser stderr:\n" + stderr));
+      }, method === "Browser.getVersion" ? 24000 : 12000);
       pending.set(id, record => {
         clearTimeout(timer);
         if (record.error) reject(new Error(method + ": " + record.error.message));
         else resolve(record.result);
       });
-      socket.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
+      commands.write(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }) + "\0");
     });
   }
 
   async function close() {
     if (closed) return;
     closed = true;
-    if (socket?.readyState === WebSocket.OPEN) {
+    if (!commands.destroyed && child.exitCode === null && child.signalCode === null) {
       // Browser.close may disconnect before acknowledging the command.
       await Promise.race([send("Browser.close").catch(() => {}), done, delay(1200, undefined, { ref: false })]);
-      socket.close();
     }
+    commands.destroy();
+    replies.destroy();
     if (await Promise.race([done.then(() => true), delay(2500, false, { ref: false })])) return;
     if (child.exitCode === null && child.signalCode === null && child.pid) {
       if (process.platform === "win32") spawnSync("C:/Windows/System32/taskkill.exe",
@@ -90,23 +103,7 @@ async function openBrowser(t, exe, scratch, origin) {
     assert.ok(await Promise.race([done.then(() => true), delay(4000, false, { ref: false })]), "browser did not stop");
   }
   t.after(close);
-  const [port, endpoint] = await until("the local DevTools endpoint", async () => {
-    if (processError || child.exitCode !== null) throw processError ?? new Error("Browser exited: " + stderr);
-    try {
-      const lines = (await readFile(join(profile, "DevToolsActivePort"), "utf8")).trim().split(/\r?\n/);
-      return lines.length === 2 && lines;
-    } catch (error) {
-      if (error.code !== "ENOENT") throw error;
-    }
-  });
-  socket = new WebSocket("ws://127.0.0.1:" + port + endpoint);
-  socket.addEventListener("error", () => { processError = new Error("DevTools connection failed"); });
-  socket.addEventListener("close", () => {
-    for (const reply of pending.values()) reply({ error: { message: "DevTools connection closed" } });
-    pending.clear();
-  });
-  socket.addEventListener("message", event => {
-    const message = JSON.parse(event.data);
+  function dispatch(message) {
     if (message.id !== undefined) {
       const reply = pending.get(message.id);
       pending.delete(message.id);
@@ -119,10 +116,12 @@ async function openBrowser(t, exe, scratch, origin) {
         allowed ? { requestId } : { requestId, errorReason: "BlockedByClient" }, message.sessionId)
         .catch(error => { if (!closed) processError = error; });
     } else if (message.method?.startsWith("Browser.download")) events.push(message);
-  });
-  await until("DevTools open", () => {
-    if (processError) throw processError;
-    return socket.readyState === WebSocket.OPEN;
+  }
+  let partial = "";
+  replies.setEncoding("utf8").on("data", chunk => {
+    const frames = (partial + chunk).split("\0");
+    partial = frames.pop();
+    for (const frame of frames) dispatch(JSON.parse(frame));
   });
   const { product } = await send("Browser.getVersion");
   const { targetId } = await send("Target.createTarget", { url: "about:blank" });
