@@ -490,19 +490,9 @@
     },
     {
       "path": "runtime/tests/test_effectwitness_lab.py",
-      "source_sha256": "7807d2a6734015a63304442cb53e0d77c743907d76a4748fdc35e43480a311c4",
+      "source_sha256": "234eaadd5c91ca518c85ba13acf6c8c6fd4a72886ed33c42b46881d6da234a0a",
       "default": "PORTABLE",
-      "rules": [
-        {
-          "selector": "LabTests",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Class fixture writes historical task-owned root; original scoped runner required, transplant not authorized by rev-2",
-          "evidence": {
-            "line": 32,
-            "marker": "TEMP.mkdir(parents=True, exist_ok=True)"
-          }
-        }
-      ],
+      "rules": [],
       "required_ids": [
         "test_effectwitness_lab.LabTests.test_actual_two_domains_http_idempotency_download_and_guarded_offline",
         "test_effectwitness_lab.LabTests.test_auth_origin_host_content_type_body_and_paths_fail_closed",
@@ -574,19 +564,9 @@
     },
     {
       "path": "runtime/tests/test_effectwitness_live_pge.py",
-      "source_sha256": "9d98b9cbddd0024f682e12ab48f9358c1992925a13b712e0acb9067b920c8c79",
+      "source_sha256": "6416666ff7b0bf9dab8c154f0475784024fb41a6749e9277f0c9015bf91e3e32",
       "default": "PORTABLE",
-      "rules": [
-        {
-          "selector": "LiveTests",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Class fixture writes historical task-owned root; original scoped runner required, transplant not authorized by rev-2",
-          "evidence": {
-            "line": 56,
-            "marker": "TEMP.mkdir(parents=True, exist_ok=True)"
-          }
-        }
-      ],
+      "rules": [],
       "required_ids": [
         "test_effectwitness_live_pge.LiveTests.test_cancel_before_execute_consumes_session_and_zero_requests",
         "test_effectwitness_live_pge.LiveTests.test_corrupt_ledger_duplicate_owner_and_repeat_response_lost",

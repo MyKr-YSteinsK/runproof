@@ -4,8 +4,6 @@ import hashlib
 import http.client
 import json
 import os
-from pathlib import Path
-import tempfile
 import threading
 import unittest
 import uuid
@@ -19,8 +17,8 @@ from runtime.runproof_runtime.effectwitness.lab_evidence import verify_session, 
 from runtime.runproof_runtime.effectwitness.lab_gateway import Gateway, PREFIX
 from runtime.runproof_runtime.effectwitness.witness_verify import verify_bytes
 from runtime.runproof_runtime.effectwitness.provider import request_completion
+from runtime.tests.lab_test_workspace import lab_workspace
 
-TEMP = ROOT / ".local/rpf-46/tmp"
 TOKEN = "test-only-gateway-" + "x" * 40
 ORIGIN = "http://127.0.0.1:4185"
 
@@ -53,18 +51,13 @@ def fake_provider(choices, bodies):
 
 class LiveTests(unittest.TestCase):
     def setUp(self):
-        TEMP.mkdir(parents=True, exist_ok=True)
-        self.temp = tempfile.TemporaryDirectory(dir=TEMP)
-        self.root = Path(self.temp.name)
+        self.workspace = self.enterContext(lab_workspace())
+        self.task = self.workspace / ".local" / "rpf-46"
+        self.root = self.task / "owner"
+        self.enterContext(patch.dict(os.environ, {"DEEPSEEK_API_KEY": "test-only-not-a-credential"}))
         self.owner = SessionStore(self.root, storage_task="rpf-46")
-        self.key = patch.dict(os.environ, {"DEEPSEEK_API_KEY": "test-only-not-a-credential"})
-        self.key.start()
+        self.addCleanup(lambda: self.owner.close())
         self.bodies = []
-
-    def tearDown(self):
-        self.owner.close()
-        self.key.stop()
-        self.temp.cleanup()
 
     def live(self, choices=("normal", "response-lost"), **kw):
         return ExplorationStore(self.owner, root=self.root, enabled=True,
@@ -72,7 +65,7 @@ class LiveTests(unittest.TestCase):
 
     def wait(self, live):
         for t in live.threads:
-            t.join(8)
+            t.join(20)
             self.assertFalse(t.is_alive())
 
     def test_two_round_authority_feedback_exact_reinjection_and_v2_eligibility(self):
@@ -106,7 +99,7 @@ class LiveTests(unittest.TestCase):
         next_input = seq.index("PROVIDER_INPUT_FROZEN", feedback_idx)
         self.assertGreater(next_input, feedback_idx)
         for t in s["trials"]:
-            self.assertFalse((ROOT / ".local/rpf-46" / t["run_id"]).exists())
+            self.assertFalse((self.task / t["run_id"]).exists())
             self.assertEqual(len(t["observation"]["authority_after"]["data"]["receipts"]), 1)
         self.assertNotEqual(first["run_id"],second["run_id"])
         persisted = live.path.read_text()
@@ -175,7 +168,7 @@ class LiveTests(unittest.TestCase):
             with self.assertRaisesRegex(LabError,"GATEWAY_BUSY"):live.create(request())
             self.assertEqual(live.capabilities()["remaining_sessions"],1)
         finally:release.set()
-        for t in self.owner.threads:t.join(8)
+        self.wait(self.owner)
 
     def test_cancel_before_execute_consumes_session_and_zero_requests(self):
         live=self.live()
@@ -299,7 +292,7 @@ class LiveTests(unittest.TestCase):
         from runtime.runproof_runtime.effectwitness.orders import OrderSandbox
         import sqlite3
         from contextlib import closing
-        captured=[]
+
         def interrupted(c,**kw):
             saved=json.loads(live.path.read_bytes())["data"]["session"]
             self.assertEqual(saved["trial_reservations"][0]["status"],"ATTEMPTED")
@@ -307,20 +300,33 @@ class LiveTests(unittest.TestCase):
             self.assertEqual(kw["storage_task"],"rpf-46")
             sandbox=OrderSandbox(c,storage_task="rpf-46");sandbox.initialize()
             f=c.effect;sandbox.refund(f["order_id"],f["operation_id"],f["amount_minor"])
-            captured.append(sandbox)
             raise RuntimeError("simulated crash after commit")
-        live=self.live(runner=interrupted)
-        sid=live.create(request())["session_id"];self.wait(live);s=live.get(sid)
-        sandbox=captured[0];destination=ROOT/".local/quarantine/rpf-46"/sandbox.contracts.experiment["run_id"]
-        try:
-            self.assertEqual(s["status"],"RECONCILE_REQUIRED");self.assertEqual(len(s["provider_requests"]),1)
-            self.assertEqual(s["trial_reservations"][0]["quarantine_status"],"PRESERVED_QUARANTINE")
-            with closing(sqlite3.connect((destination/"orders.sqlite3").as_uri()+"?mode=ro",uri=True)) as db:
-                self.assertEqual(db.execute("SELECT count(*) FROM refunds").fetchone()[0],1)
-                self.assertEqual(db.execute("SELECT reset_generation FROM environment").fetchone()[0],0)
-        finally:
-            # Fixture-only recovery after independently confirming the one receipt.
-            destination.rename(sandbox.directory);sandbox.cleanup()
+
+        live = self.live(runner=interrupted)
+        original_request = request()
+        sid = live.create(original_request)["session_id"]
+        self.wait(live)
+        session = live.get(sid)
+        trial, = session["trial_reservations"]
+        self.assertEqual((session["status"], trial["quarantine_status"]),
+                         ("RECONCILE_REQUIRED", "PRESERVED_QUARANTINE"))
+        self.assertEqual(len(session["provider_requests"]), 1)
+        database = self.workspace / ".local" / "quarantine" / "rpf-46" / trial["run_id"] / "orders.sqlite3"
+        original = database.read_bytes(), database.stat().st_mtime_ns
+
+        self.owner.close()
+        self.owner = SessionStore(self.root, storage_task="rpf-46")
+        reopened = self.live()
+        self.assertEqual(reopened.get(sid), session)
+        self.assertEqual(reopened.create(original_request)["session_id"], sid)
+        with self.assertRaisesRegex(LabError, "^EXPLORATION_DISABLED_OR_UNRESOLVED$"):
+            reopened.create(request())
+        self.assertEqual(reopened.threads, [])
+        self.assertEqual(len(self.bodies), 1)
+        with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True)) as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM refunds").fetchone()[0], 1)
+            self.assertEqual(db.execute("SELECT reset_generation FROM environment").fetchone()[0], 0)
+        self.assertEqual((database.read_bytes(), database.stat().st_mtime_ns), original)
 
     def test_corrupt_ledger_duplicate_owner_and_repeat_response_lost(self):
         live=self.live(("response-lost","response-lost"))

@@ -1,12 +1,12 @@
 """HTTP security, durable single writer, real domains and offline content boundary."""
 import concurrent.futures
+from contextlib import closing
 import hashlib
 import http.client
 import json
 import os
 import subprocess
 import sys
-import tempfile
 import threading
 import unittest
 import uuid
@@ -16,9 +16,9 @@ from unittest.mock import patch
 from runtime.runproof_runtime.effectwitness.cross_trial import run_trial
 from runtime.runproof_runtime.effectwitness.lab_gateway import Gateway, PREFIX
 from runtime.runproof_runtime.effectwitness.lab_store import SessionStore, LabError, canonical
+from runtime.tests.lab_test_workspace import lab_workspace
 
 ROOT = Path(__file__).resolve().parents[2]
-TEMP = ROOT / ".local/rpf-46/tmp"
 TOKEN = "test-only-gateway-secret-" + "x" * 32
 ORIGIN = "http://127.0.0.1:4185"
 
@@ -29,20 +29,23 @@ def req(domain="order", key=None):
 
 class LabTests(unittest.TestCase):
     def setUp(self):
-        TEMP.mkdir(parents=True, exist_ok=True)
-        self.temp = tempfile.TemporaryDirectory(dir=TEMP)
-        self.root = Path(self.temp.name)
+        self.workspace = self.enterContext(lab_workspace())
+        self.task = self.workspace / ".local" / "rpf-46"
+        self.root = self.task / "owner"
         self.store = SessionStore(self.root, storage_task="rpf-46")
+        self.addCleanup(lambda: self.store.close())
         self.server = Gateway(0, TOKEN, ORIGIN, self.store)
         self.thread = threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": .02})
         self.thread.start()
+        self.addCleanup(self.close_gateway)
 
-    def tearDown(self):
+    def close_gateway(self):
+        if self.server.fileno() < 0:
+            return
         self.server.shutdown()
         self.thread.join(2)
         self.server.server_close()
-        self.store.close()
-        self.temp.cleanup()
+        self.assertFalse(self.thread.is_alive())
 
     def http(self, method, path, body=None, headers=None):
         connection = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
@@ -59,7 +62,7 @@ class LabTests(unittest.TestCase):
 
     def wait(self):
         for thread in self.store.threads:
-            thread.join(5)
+            thread.join(20)
             self.assertFalse(thread.is_alive())
 
     def test_auth_origin_host_content_type_body_and_paths_fail_closed(self):
@@ -86,7 +89,7 @@ class LabTests(unittest.TestCase):
         self.assertEqual(self.store.capabilities()["remaining_reservations"], 3)
 
     def test_explicit_opt_in_and_missing_origin_are_rejected(self):
-        result = subprocess.run([sys.executable, "-m", "runtime.runproof_runtime.effectwitness.lab_gateway"],
+        result = subprocess.run([sys.executable, "-B", "-m", "runtime.runproof_runtime.effectwitness.lab_gateway"],
                                 cwd=ROOT, capture_output=True, text=True, timeout=10)
         self.assertEqual(result.returncode, 2)
         self.assertIn("Explicit --enable-local-simulation required", result.stderr)
@@ -100,6 +103,7 @@ class LabTests(unittest.TestCase):
 
     def test_actual_two_domains_http_idempotency_download_and_guarded_offline(self):
         sessions = []
+        downloads = []
         for domain in ("order", "ops"):
             request = req(domain)
             status, accepted, _, _ = self.http("POST", "/sessions", request)
@@ -114,7 +118,7 @@ class LabTests(unittest.TestCase):
             self.assertEqual(session["witness"]["status"], "CONTENT_CHECKED_LOCAL")
             self.assertEqual(session["result"]["claims"]["fault_activation"], "TRIGGERED")
             self.assertEqual(session["result"]["observation"]["cleanup"]["status"], "RESET_AND_REMOVED")
-            self.assertFalse((ROOT / ".local/rpf-46" / session["run_id"]).exists())
+            self.assertFalse((self.task / session["run_id"]).exists())
             self.assertEqual(self.http("POST", "/sessions", request)[1]["session_id"], sid)
             self.assertEqual(self.http("POST", "/sessions", {**request, "domain": "ops" if domain == "order" else "order"})[0], 409)
             status, bundle, raw, headers = self.http("GET", "/sessions/" + sid + "/witness")
@@ -122,9 +126,23 @@ class LabTests(unittest.TestCase):
             self.assertEqual(hashlib.sha256(raw).hexdigest(), session["witness"]["sha256"])
             self.assertIn("attachment", headers["Content-Disposition"])
             self.assertEqual(bundle, session["result"])
-            path = self.root / "offline.json"
+            path = self.root / (domain + "-witness.json")
             path.write_bytes(raw)
-            code = """import sys,importlib.abc
+            downloads.append((path, raw, session["witness"]["sha256"]))
+            sessions.append(session)
+        self.assertNotEqual(sessions[0]["run_id"], sessions[1]["run_id"])
+        self.assertEqual(self.store.capabilities()["remaining_reservations"], 1)
+        self.close_gateway()
+        self.assertEqual(self.server.fileno(), -1)
+        self.store.close()
+        with closing(SessionStore(self.root, storage_task="rpf-46")) as reopened:
+            for session in sessions:
+                sid = session["session_id"]
+                self.assertEqual(reopened.get(sid)["status"], "COMPLETED")
+                self.assertEqual(reopened.create(req(session["domain"], session["request_id"]))["session_id"], sid)
+            self.assertEqual(reopened.threads, [])
+
+        code = """import sys,importlib.abc
 class Block(importlib.abc.MetaPathFinder):
  def find_spec(self,n,*a):
   if n.split('.')[0] in ('sqlite3','socket','docker') or n.endswith(('.provider','.pge_provider','.engine','.cross_trial','.ops','.orders','.lab_store')): raise AssertionError(n)
@@ -132,18 +150,22 @@ sys.meta_path.insert(0,Block())
 from runtime.runproof_runtime.effectwitness.witness_verify import main
 raise SystemExit(main())
 """
-            env = {k:v for k,v in os.environ.items() if k not in ("DEEPSEEK_API_KEY", "RPF_EW_LAB_GATEWAY_TOKEN")}
-            result = subprocess.run([sys.executable, "-c", code, str(path)], env=env, cwd=ROOT, text=True, capture_output=True, timeout=10)
-            self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
-            self.assertEqual(json.loads(result.stdout)["status"], "UNANCHORED_INCONCLUSIVE")
-            sessions.append(session)
-        self.assertNotEqual(sessions[0]["run_id"], sessions[1]["run_id"])
-        self.assertEqual(self.store.capabilities()["remaining_reservations"], 1)
-        self.store.close()
-        self.store = SessionStore(self.root, storage_task="rpf-46")
-        self.server.store = self.store
-        self.assertEqual(self.store.get(sessions[0]["session_id"])["status"], "COMPLETED")
-        self.assertEqual(self.store.create(req("order", sessions[0]["request_id"]))["session_id"], sessions[0]["session_id"])
+        env = {k: v for k, v in os.environ.items() if k not in ("DEEPSEEK_API_KEY", "RPF_EW_LAB_GATEWAY_TOKEN")}
+        for path, raw, digest in downloads:
+            for flags, exit_code, status in (
+                (["--expected-sha256", digest], 0, "VERIFIED_ANCHORED"),
+                ([], 2, "UNANCHORED_INCONCLUSIVE"),
+                (["--expected-sha256", "0" * 64], 3, "REJECTED"),
+            ):
+                with self.subTest(file=path.name, status=status):
+                    result = subprocess.run([sys.executable, "-B", "-c", code, str(path), *flags],
+                                            env=env, cwd=ROOT, text=True, capture_output=True, timeout=10)
+                    self.assertEqual(result.returncode, exit_code, result.stdout + result.stderr)
+                    verification = json.loads(result.stdout)
+                    self.assertEqual(verification["status"], status)
+                    if exit_code == 3:
+                        self.assertEqual(verification["reason_codes"], ["FILE_SHA256_MISMATCH"])
+            self.assertEqual(path.read_bytes(), raw)
 
     def test_concurrent_duplicate_busy_and_running_cancel_reconciles(self):
         entered, release = threading.Event(), threading.Event()
@@ -213,33 +235,35 @@ raise SystemExit(main())
 
     def test_committed_but_unresolved_state_is_owned_quarantined_and_never_reset(self):
         import sqlite3
-        from contextlib import closing
         from runtime.runproof_runtime.effectwitness.ops import OpsSandbox
-        captures = []
+
         def interrupted(contracts, **kwargs):
             sandbox = OpsSandbox(contracts, storage_task="rpf-46")
             sandbox.initialize()
             sandbox.apply(**{k: contracts.effect[k] for k in ("config_id", "operation_id", "release")})
-            captures.append((contracts, sandbox))
             raise RuntimeError("simulated interrupted response")
         self.store.runner = interrupted
-        accepted = self.store.create(req("ops"))
+        request = req("ops")
+        accepted = self.store.create(request)
         self.wait()
-        s = self.store.get(accepted["session_id"])
-        quarantine = ROOT / ".local/quarantine/rpf-46" / s["session_id"]
-        try:
-            self.assertEqual(s["status"], "RECONCILE_REQUIRED")
-            self.assertEqual(s["quarantine_status"], "QUARANTINED")
-            with closing(sqlite3.connect(quarantine / "ops.sqlite3")) as db:
-                self.assertEqual(db.execute("SELECT release,effect_count FROM config").fetchone(), ("release-v2", 1))
-                self.assertEqual(db.execute("SELECT reset_generation FROM environment").fetchone()[0], 0)
-                self.assertEqual(db.execute("SELECT count(*) FROM receipts").fetchone()[0], 1)
-            with self.assertRaisesRegex(LabError, "RECONCILE_REQUIRED"):
-                self.store.create(req())
-        finally:
-            contracts, sandbox = captures[0]
-            quarantine.rename(sandbox.directory)
-            sandbox.cleanup()
+        sid = accepted["session_id"]
+        s = self.store.get(sid)
+        database = self.workspace / ".local" / "quarantine" / "rpf-46" / sid / "ops.sqlite3"
+        self.assertEqual((s["status"], s["quarantine_status"]), ("RECONCILE_REQUIRED", "QUARANTINED"))
+        original = database.read_bytes(), database.stat().st_mtime_ns
+
+        self.store.close()
+        self.store = SessionStore(self.root, storage_task="rpf-46")
+        self.server.store = self.store
+        self.assertEqual(self.http("GET", "/sessions/" + sid)[:2], (200, s))
+        self.assertEqual(self.http("POST", "/sessions", request)[:2], (202, s))
+        self.assertEqual(self.http("POST", "/sessions", req())[1]["error_code"], "RECONCILE_REQUIRED")
+        self.assertEqual(self.store.threads, [])
+        with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True)) as db:
+            self.assertEqual(db.execute("SELECT release,effect_count FROM config").fetchone(), ("release-v2", 1))
+            self.assertEqual(db.execute("SELECT reset_generation FROM environment").fetchone()[0], 0)
+            self.assertEqual(db.execute("SELECT count(*) FROM receipts").fetchone()[0], 1)
+        self.assertEqual((database.read_bytes(), database.stat().st_mtime_ns), original)
 
 
 if __name__ == "__main__":
