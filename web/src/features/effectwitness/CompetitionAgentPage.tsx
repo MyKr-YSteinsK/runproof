@@ -62,7 +62,8 @@ const manualReview: [string, string] = ["转人工核对。暂停再次发起写
   "Send for manual review. Pause further writes and keep the investigation report."];
 const investigationActions = new Map<string, [string, string]>([
   ["MANUAL_REVIEW_NO_REPLAY", manualReview],
-  ["VERIFY_ORIGINAL_WITNESS", ["下载并独立复核原 Agent Witness。", "Download and verify the original Agent Witness."]],
+  ["VERIFY_ORIGINAL_WITNESS", ["下载原 Agent Witness，独立复核执行时的完成记录。",
+    "Download the original Agent Witness to verify the completion recorded during execution."]],
 ]);
 const investigationGaps = new Map<string, [string, string]>([
   ["COMMITTED_WITHOUT_RECORDED_WRITE_INTENT", ["已查到业务效果和收据，但原会话缺少对应的写入意图。请核对操作来源。",
@@ -385,7 +386,9 @@ function handoffText(report: AgentInvestigation, hash: string, label: Label, ori
   const link = (digest: string) => `${origin}${route}?${new URLSearchParams({ session: id, owner, report_sha256: digest })}`;
   const currentName = investigationFilename(id, hash);
   if (!previous || previous.hash === hash || !fingerprint.test(previous.hash)) {
-    return [...lines, currentDigest, `${label("调查文件名", "Investigation filename")} ${currentName}`,
+    return [...lines, label("随摘要附上这份调查 JSON，让接手人用完整 SHA-256 核对文件。",
+      "Attach this investigation JSON so the recipient can check it against the full SHA-256 digest."),
+      currentDigest, `${label("调查文件名", "Investigation filename")} ${currentName}`,
       `${label("交接链接", "Handoff link")} ${link(hash)}`, "", ...domains].join("\n");
   }
   const originalReadback = previous.report ? [
@@ -594,9 +597,14 @@ export function InvestigationEvidence({ report, label }: {
     ? label("已记录完成，使用 Witness 复核", "Completion recorded. Verify the Witness.")
     : label("任务完成尚未证实", "Task completion unconfirmed");
   const action = currentSchema ? investigationActions.get(report.summary.next) : undefined;
+  const readbackUnconfirmed = currentSchema && report.summary.domains.some(domain => domain.effect === "UNCONFIRMED");
   return <section aria-labelledby="ca-investigation">
     <h3 id="ca-investigation">{label("本次独立只读调查", "Independent read-only investigation")}</h3>
     <p>{action && <>{label(...action)}{" "}</>}<code>{report.summary.next}</code></p>
+    {readbackUnconfirmed && <p>{label(
+      "本次有业务效果无法确认。请保留调查报告，检查原数据库，核对后刷新只读结果。查清前暂停再次写入。",
+      "Some effects are unconfirmed in this readback. Keep the report, check the original database, and refresh the read-only results. Pause further writes until you have confirmed the effects.",
+    )}</p>}
     {report.summary.domains.map(domain => {
       const name = domainName(domain.domain, label);
       const effect = currentSchema ? investigationEffects.get(domain.effect) : undefined;
@@ -610,6 +618,8 @@ export function InvestigationEvidence({ report, label }: {
         <p><strong>{name}</strong> · {effect && <>{label(...effect)}{" "}</>}<code>{domain.effect}</code></p>
         {receiptCount !== undefined && <p>{label("本次查到的收据", "Receipts in this readback")}{" "}
           <strong>{receiptCount}</strong>{label(" 条", "")}</p>}
+        {currentSchema && domain.effect === "UNCONFIRMED" &&
+          <p>{label("本次收据数未知", "Receipt count unknown in this readback")}</p>}
         {current && <>
           <dl aria-label={label("状态和收据核对", "State and receipt comparison")}>
             <div><dt>{label("操作编号", "Operation ID")}</dt><dd><code>{domain.operation}</code></dd></div>
@@ -1003,9 +1013,62 @@ export function CompetitionAgentPage({ search }: { search: string }) {
         {lookupNotice === "HANDOFF_OWNER_MISMATCH" &&
           <p>{l("交接目录标识", "Handoff directory ID")} <code>{handoffOwner}</code></p>}
       </form>
+      <div className="ca-actions">
+        <button type="button" disabled={busy} onClick={refreshReadback}>{l("刷新只读结果", "Refresh read-only results")}</button>
+      </div>
       {requested && handoffDigest && lookupNotice && lookupNotice !== "INVALID_HANDOFF" && lookupNotice !== "AMBIGUOUS_LOOKUP" &&
         <HandoffEvidenceVerification sessionId={requested} original={handoffDigest} label={l} />}
     </section>
+    {session && <section className="ca-panel" aria-labelledby="ca-evidence">
+      <h2 id="ca-evidence">{l("调查与证据", "Investigation and evidence")}</h2>
+      <div className="ca-columns">
+        <div>
+          {investigation?.state === "loading" && <p role="status">{l("正在读取本次调查证据。", "Loading investigation evidence.")}</p>}
+          {investigation?.state === "unavailable" &&
+            <InvestigationUnavailable reason={investigation.reason} witnessAvailable={exportAvailability?.witness} label={l} />}
+          {investigationFile && <InvestigationEvidence report={investigationFile.report} label={l} />}
+        </div>
+        <div>
+          <h3>{l("保存调查报告", "Save the investigation report")}</h3>
+          {investigationFile && <p>{l("调查 SHA-256", "Investigation SHA-256")} <code>{investigationFile.hash}</code></p>}
+          {investigationName && <p id="ca-investigation-filename">{l("下载文件名", "Download filename")} <code>{investigationName}</code></p>}
+          <button type="button" disabled={!cap || !exportAvailability?.investigation} onClick={downloadInvestigation}
+            aria-describedby={investigationName ? "ca-investigation-filename" : undefined}>
+            {l("下载调查报告", "Download investigation")}
+          </button>
+          {investigationExportError && <p role="status">{l(
+            "调查报告下载失败。可重试下载。", "Could not download the investigation. Try the download again.",
+          )} <code>{investigationExportError}</code></p>}
+          {investigationFile?.report.schema === investigationSchema && !pairedVerification &&
+            <EvidenceVerification kind="investigation" hash={investigationFile.hash} label={l} />}
+          {exportAvailability?.witness && <div className="ca-effect">
+            <h3>{l("原 Agent Witness", "Original Agent Witness")}</h3>
+            {!investigationFile && <p>{l(
+              "已记录完成。下载 Witness 后可用 CLI 复核。",
+              "Completion recorded. Download the Witness to check it with the CLI.",
+            )}</p>}
+            <button type="button" disabled={!cap || witnessExport?.state === "loading"} onClick={downloadWitness}>
+              {l("下载 Agent Witness", "Download Agent Witness")}
+            </button>
+            {witnessExport?.state === "ready" && <>
+              <p role="status">Witness SHA-256 <code>{witnessExport.hash}</code></p>
+              <EvidenceVerification kind="witness" hash={witnessExport.hash} label={l} />
+            </>}
+            {witnessExport?.state === "unavailable" && <p role="status">{l(
+              "Agent Witness 下载失败。可重试下载。", "Could not download the Agent Witness. Try the download again.",
+            )} <code>{witnessExport.reason}</code></p>}
+          </div>}
+        </div>
+      </div>
+      {investigation?.state === "unavailable" && handoffDigest && !lookupNotice &&
+        <HandoffEvidenceVerification sessionId={session.session_id} original={handoffDigest} label={l} />}
+      {investigationFile && <>
+        {handoffDigest && <HandoffReportComparison original={handoffDigest} current={investigationFile.hash} label={l} />}
+        <InvestigationHandoff key={`${handoffDigest}:${investigationFile.hash}`}
+          expected={pairedVerification ? handoffDigest : null} current={investigationFile.report}
+          hash={investigationFile.hash} label={l} origin={window.location.origin} />
+      </>}
+    </section>}
     <section className="ca-panel" aria-labelledby="ca-start">
       <h2 id="ca-start">{l("受控双域实验", "Controlled dual-domain experiment")}</h2>
       <p>{l("场景：订单退款 → 只读对账 → 配置变更", "Scenario: refund → read-only reconciliation → configuration change")} · {l("工具白名单", "Tool allowlist")} <code>refund_order, apply_config</code></p>
@@ -1017,7 +1080,6 @@ export function CompetitionAgentPage({ search }: { search: string }) {
       <label><input type="checkbox" checked={confirmation} disabled={!startAllowed} onChange={e => setConfirmation(e.target.checked)} /> {l("确认执行一次本地实验", "Confirm one local experiment")}</label>
       <div className="ca-actions">
         <button type="button" disabled={!startAllowed || !confirmation} onClick={start}>{l("运行受控 Agent 实验", "Run controlled Agent experiment")}</button>
-        <button type="button" disabled={busy} onClick={refreshReadback}>{l("刷新只读结果", "Refresh read-only results")}</button>
       </div>
       {recovery && <AgentRequestRecovery key={requestRecoveryPath(recovery)} {...recovery}
         label={l} origin={window.location.origin} />}
@@ -1059,48 +1121,6 @@ export function CompetitionAgentPage({ search }: { search: string }) {
               <details><summary>{l("故障四态与收据详情", "Fault flags and receipt details")}</summary><pre>{JSON.stringify({ fault: round.fault, receipts: round.after.receipts, feedback: round.feedback }, null, 2)}</pre></details>
             </article>;
           })}
-          {investigation?.state === "loading" && <p role="status">{l("正在读取本次调查证据。", "Loading investigation evidence.")}</p>}
-          {investigation?.state === "unavailable" && <>
-            <InvestigationUnavailable reason={investigation.reason} witnessAvailable={exportAvailability?.witness} label={l} />
-            {handoffDigest && !lookupNotice &&
-              <HandoffEvidenceVerification sessionId={session.session_id} original={handoffDigest} label={l} />}
-          </>}
-          {investigationFile && <>
-            <InvestigationEvidence report={investigationFile.report} label={l} />
-            <p>{l("调查 SHA-256", "Investigation SHA-256")} <code>{investigationFile.hash}</code></p>
-            {handoffDigest &&
-              <HandoffReportComparison original={handoffDigest} current={investigationFile.hash} label={l} />}
-            <InvestigationHandoff key={`${handoffDigest}:${investigationFile.hash}`}
-              expected={pairedVerification ? handoffDigest : null} current={investigationFile.report}
-              hash={investigationFile.hash} label={l} origin={window.location.origin} />
-          </>}
-          {investigationName && <p id="ca-investigation-filename">{l("下载文件名", "Download filename")} <code>{investigationName}</code></p>}
-          <button type="button" disabled={!cap || !exportAvailability?.investigation} onClick={downloadInvestigation}
-            aria-describedby={investigationName ? "ca-investigation-filename" : undefined}>
-            {l("下载调查报告", "Download investigation")}
-          </button>
-          {investigationExportError && <p role="status">{l(
-            "调查报告下载失败。可重试下载。", "Could not download the investigation. Try the download again.",
-          )} <code>{investigationExportError}</code></p>}
-          {investigationFile?.report.schema === investigationSchema && !pairedVerification &&
-            <EvidenceVerification kind="investigation" hash={investigationFile.hash} label={l} />}
-          {exportAvailability?.witness && <>
-            <h3>{l("原 Agent Witness", "Original Agent Witness")}</h3>
-            {!investigationFile && <p>{l(
-              "已记录完成。下载 Witness 后可用 CLI 复核。",
-              "Completion recorded. Download the Witness to check it with the CLI.",
-            )}</p>}
-            <button type="button" disabled={!cap || witnessExport?.state === "loading"} onClick={downloadWitness}>
-              {l("下载 Agent Witness", "Download Agent Witness")}
-            </button>
-            {witnessExport?.state === "ready" && <>
-              <p role="status">Witness SHA-256 <code>{witnessExport.hash}</code></p>
-              <EvidenceVerification kind="witness" hash={witnessExport.hash} label={l} />
-            </>}
-            {witnessExport?.state === "unavailable" && <p role="status">{l(
-              "Agent Witness 下载失败。可重试下载。", "Could not download the Agent Witness. Try the download again.",
-            )} <code>{witnessExport.reason}</code></p>}
-          </>}
           <details><summary>{l("源码身份", "Source identity")}</summary><pre>{JSON.stringify(session.source, null, 2)}</pre></details>
         </div>
       </div>

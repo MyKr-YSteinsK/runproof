@@ -239,7 +239,7 @@ it("explains current business effects and directs review without changing the re
   report.summary.next = "VERIFY_ORIGINAL_WITNESS";
   report.summary.task_completion = "REQUIRES_SUCCESS_WITNESS";
   const completed = renderToStaticMarkup(<InvestigationEvidence report={report} label={(_, value) => value} />);
-  expect(completed).toContain("Download and verify the original Agent Witness.");
+  expect(completed).toContain("Download the original Agent Witness to verify the completion recorded during execution.");
   expect(completed).toContain("<code>VERIFY_ORIGINAL_WITNESS</code>");
   expect(completed).not.toContain("Pause further writes");
 });
@@ -283,6 +283,39 @@ it("shows the next step and counts only receipts from the corresponding current 
   expect(unavailable).not.toContain("本次查到的收据 <strong>0</strong>");
   report.schema = "runproof-agent-investigation/v1";
   expect(render(zh)).not.toContain("本次查到的收据");
+});
+
+it("keeps the recorded completion distinct from a database that cannot be read now", () => {
+  const report = structuredClone(pendingInvestigation);
+  report.session.status = "COMPLETED";
+  report.summary.recorded_status = "COMPLETED";
+  report.summary.next = "VERIFY_ORIGINAL_WITNESS";
+  report.summary.task_completion = "REQUIRES_SUCCESS_WITNESS";
+  const order = { ...report.summary.domains[0], operation: "refund-1", gaps: [] };
+  const config = {
+    ...order, domain: "ops", operation: "config-1", effect: "UNCONFIRMED", gaps: ["TARGET_UNREADABLE"],
+  };
+  report.summary.domains = [order, config];
+  const refund = { operation: order.operation, error: null, snapshot: { receipts: [{}] } };
+  report.readings = [refund, { operation: config.operation, error: "TARGET_UNREADABLE", snapshot: null }];
+  const render = (label: (zh: string, en: string) => string) =>
+    renderToStaticMarkup(<InvestigationEvidence report={report} label={label} />);
+  const cn = render(zh => zh);
+  expect(cn).toContain("下载原 Agent Witness，独立复核执行时的完成记录。");
+  expect(cn).toContain("检查原数据库，核对后刷新只读结果。查清前暂停再次写入。");
+  expect(cn).toContain("本次查到的收据 <strong>1</strong> 条");
+  expect(cn).toMatch(/运维配置.*<code>UNCONFIRMED<\/code>.*本次收据数未知.*TARGET_UNREADABLE/);
+  expect(cn).not.toContain("本次查到的收据 <strong>0</strong>");
+  const english = render((_, en) => en);
+  expect(english).toContain("check the original database, and refresh the read-only results");
+  expect(english).toContain("Receipt count unknown in this readback");
+  expect(english).toContain("<code>VERIFY_ORIGINAL_WITNESS</code>");
+
+  config.effect = "COMMITTED";
+  config.gaps = [];
+  report.readings[1] = { operation: config.operation, error: null, snapshot: { receipts: [{}] } };
+  expect(render(zh => zh)).not.toContain("查清前暂停再次写入");
+  expect(render((_, en) => en)).not.toContain("Receipt count unknown in this readback");
 });
 
 it("shows the matching operation and state for receipt disagreements", () => {
@@ -401,6 +434,7 @@ it("summarizes verified and unresolved readbacks for the same investigation dige
     <ManualHandoff report={report} hash={"a".repeat(64)} label={cn => cn} origin="http://127.0.0.1:4187" />);
   expect(first).toContain(`会话 ${report.session.session_id} · RECONCILE_REQUIRED`);
   expect(first).toContain("任务完成尚未证实 · MANUAL_REVIEW_NO_REPLAY");
+  expect(first).toContain("随摘要附上这份调查 JSON，让接手人用完整 SHA-256 核对文件。");
   expect(first).toContain("调查 SHA-256 " + "a".repeat(64));
   expect(first).toContain(`http://127.0.0.1:4187/effectwitness/agent?session=${report.session.session_id}`
     + `&amp;owner=${report.session.owner_id}&amp;report_sha256=${"a".repeat(64)}`);
