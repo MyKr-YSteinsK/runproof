@@ -24,7 +24,7 @@ RUNNER = ROOT / 'ci/run-runtime-contract-tests.py'
 MATRIX = ROOT / 'ci/runtime-contract-test-inventory.json'
 MAX_JSON = 8 * 1024 * 1024
 MAX_LOG = 2 * 1024 * 1024
-RUNNER_BLOB = '0583403978aef026d6bf6821e91272b72c8e2905'
+RUNNER_BLOB = 'ea79be19eca4cfc985e8fe44b5f80897fbac8f8b'
 
 
 class Invalid(ValueError):
