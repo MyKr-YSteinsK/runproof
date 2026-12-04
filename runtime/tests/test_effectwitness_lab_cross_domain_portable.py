@@ -1,8 +1,9 @@
-"""Exercise the cross-domain Gateway with a fresh owner and a synthetic runner."""
+"""Exercise cross-domain boundaries with fresh owners and synthetic I/O."""
 from contextlib import closing, contextmanager
 from hashlib import sha256
 from http.client import HTTPConnection
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -13,10 +14,13 @@ import unittest
 from unittest.mock import Mock, patch
 from uuid import uuid4
 
+from runtime.runproof_runtime.effectwitness import config_live_external as sdk_policy
+from runtime.runproof_runtime.effectwitness import lab_cross_domain as core
 from runtime.runproof_runtime.effectwitness import lab_cross_domain_contracts as contracts
 from runtime.runproof_runtime.effectwitness import lab_cross_domain_projection as projection
 from runtime.runproof_runtime.effectwitness import pge_select_verify
 from runtime.runproof_runtime.effectwitness.lab_gateway import Gateway, PREFIX
+from runtime.tests.test_effectwitness_lab_cross_domain import fake_response, make_plan
 
 
 ORIGIN = "http://127.0.0.1:4185"
@@ -249,6 +253,178 @@ class CrossDomainGatewayTests(unittest.TestCase):
             self.assertEqual(self.result(port, REVIEWED, 200), summary)
         self.runner.assert_not_called()
         self.assertEqual(persisted(self.root), {})
+
+
+class CrossDomainSdkGuardTests(unittest.TestCase):
+    port = 43721
+
+    def setUp(self):
+        root = Path(self.enterContext(TemporaryDirectory(prefix="config-sdk-"))).resolve()
+        self.scratch = root / "scratch"
+        self.sdk = root / "sdk"
+        self.runtime = root / "runtime"
+        self.other = root / "outside"
+        for path in (self.scratch, self.sdk, self.runtime, self.other):
+            path.mkdir()
+        self.denied_files = []
+        self.audit = sdk_policy._guard_events(
+            self.port, self.scratch, self.sdk, [self.runtime], root / "child.py", [], self.denied_files,
+        )
+
+    def check_open(self, path, mode="r", flags=os.O_RDONLY):
+        self.audit("open", (str(path), mode, flags))
+
+    def test_sdk_paths_allow_known_reads_and_contain_writes(self):
+        script = self.sdk / "package" / "__init__.py"
+        module = self.runtime / "Library" / "pathlib.py"
+        trace = self.scratch / "trace.json"
+        for path in (script, self.sdk / "__pycache__" / "agent.pyc", module, trace):
+            self.check_open(path)
+        self.check_open(trace, "w", os.O_WRONLY | os.O_CREAT)
+
+        for path, category in ((script, "PINNED_SDK"), (module, "PYTHON_RUNTIME_MAPPED")):
+            with self.subTest(category=category):
+                with self.assertRaisesRegex(PermissionError, "^RPF53_FILE_WRITE_DENIED$"):
+                    self.check_open(path, "w", os.O_WRONLY)
+                self.assertEqual(self.denied_files[-1], {"category": category, "basename": path.name})
+        with self.assertRaisesRegex(PermissionError, "^RPF53_FILE_WRITE_DENIED$"):
+            self.audit("os.chmod", (str(script), 0o600, None))
+        self.assertEqual(self.denied_files[-1]["category"], "PINNED_SDK")
+
+        outside = self.other / script.name
+        outside.write_bytes(b"synthetic outside file")
+        link = self.scratch / "linked-directory"
+        if os.name == "nt":
+            import _winapi
+            _winapi.CreateJunction(str(self.other), str(link))
+            self.addCleanup(link.rmdir)
+        else:
+            link.symlink_to(self.other, target_is_directory=True)
+            self.addCleanup(link.unlink)
+        self.assertEqual(link.resolve(), self.other)
+        for path in (outside, link / script.name):
+            with self.subTest(path=path.name):
+                with self.assertRaisesRegex(PermissionError, "^RPF53_FILE_ACCESS_DENIED$"):
+                    self.check_open(path)
+                self.assertEqual(self.denied_files[-1], {"category": "OUTSIDE_ALLOWED", "basename": script.name})
+        with self.assertRaisesRegex(PermissionError, "^RPF53_FILE_WRITE_DENIED$"):
+            self.check_open(link / "new.json", "w", os.O_WRONLY | os.O_CREAT)
+        self.assertEqual(self.denied_files[-1], {"category": "OUTSIDE_ALLOWED", "basename": "new.json"})
+        self.assertEqual(list(self.other.iterdir()), [outside])
+
+    def test_sdk_runtime_mapping_accepts_only_the_configured_archive(self):
+        version = sys.version_info[:2]
+        archive = self.runtime / f"python{version[0]}{version[1]}.zip"
+        self.assertEqual(sdk_policy._runtime_archive_entry(self.runtime, [str(archive)], version), archive)
+        for path in (self.other / archive.name, self.runtime / "nested" / archive.name,
+                     self.runtime / ".." / self.runtime.name / archive.name):
+            with self.subTest(path=path):
+                self.assertIsNone(sdk_policy._runtime_archive_entry(self.runtime, [str(path)], version))
+        audit = sdk_policy._guard_events(
+            self.port, self.scratch, self.sdk, [archive], self.scratch / "child.py", [], [],
+        )
+        audit("open", (str(archive), "r", os.O_RDONLY))
+        with self.assertRaisesRegex(PermissionError, "^RPF53_FILE_ACCESS_DENIED$"):
+            audit("open", (str(self.runtime / "neighbor.txt"), "r", os.O_RDONLY))
+
+    def test_sdk_socket_and_process_access_is_limited_to_its_host(self):
+        self.audit("socket.connect", (None, ("127.0.0.1", self.port)))
+        for event, args, reason in (
+            ("socket.connect", (None, ("127.0.0.1", self.port + 1)), "NETWORK_DENIED"),
+            ("socket.getaddrinfo", ("outside.invalid", 443), "DNS_DENIED"),
+            ("socket.bind", (None, ("127.0.0.1", 0)), "SOCKET_OPERATION_DENIED"),
+            ("subprocess.Popen", (), "PROCESS_EXEC_DENIED"),
+        ):
+            with self.subTest(event=event), self.assertRaisesRegex(PermissionError, f"^RPF53_{reason}$"):
+                self.audit(event, args)
+
+
+class CrossDomainProviderTests(unittest.TestCase):
+    def setUp(self):
+        self.scratch = Path(self.enterContext(TemporaryDirectory(prefix="cross-domain-provider-"))).resolve()
+        self.enterContext(patch.object(contracts, "WORK", self.scratch))
+
+    def test_shared_contract_parser_rejects_duplicate_keys(self):
+        self.assertEqual(contracts.strict_json(b'{"role":"assistant"}'), {"role": "assistant"})
+        with self.assertRaisesRegex(ValueError, "^DUPLICATE_JSON_KEY$"):
+            contracts.strict_json(b'{"role":"assistant","role":"tool"}')
+
+    def test_oversized_provider_input_stops_before_connection_or_reservation(self):
+        ledger = core.Ledger(self.scratch / "ledger", make_plan(), create=True)
+        original = persisted(ledger.path)
+        save = Mock()
+        with patch.object(contracts.http.client, "HTTPSConnection") as connect:
+            with self.assertRaisesRegex(ValueError, "^PROVIDER_REQUEST_SIZE$"):
+                contracts.request({"oversized": "x" * 3000}, ledger, 1, "synthetic", shape_writer=save)
+        connect.assert_not_called()
+        save.assert_not_called()
+        self.assertEqual(ledger.read()["reservations"], [])
+        self.assertEqual(persisted(ledger.path), original)
+
+    def test_usage_validation_follows_redacted_capture_and_unsettled_attempt_stops_replay(self):
+        body = contracts.body_for(contracts.messages_for([]))
+        marker = "synthetic detail omitted from the response capture"
+        for missing_usage in (False, True):
+            with self.subTest(missing_usage=missing_usage):
+                plan = make_plan()
+                ledger = core.Ledger(self.scratch / f"ledger-{missing_usage}", plan, create=True)
+                capture = self.scratch / f"response-{missing_usage}.json"
+                response = fake_response(contracts.CANDIDATES[1], 1)
+                response["choices"][0]["message"]["content"] = marker
+                observed_usage = response["usage"]
+                if missing_usage:
+                    del response["usage"]
+
+                def reserve_before_send(*_):
+                    state = ledger.read()
+                    self.assertEqual([item["status"] for item in state["reservations"]], ["RESERVED"])
+                    self.assertEqual(state["events"][-1]["kind"], "PROVIDER_REQUEST_FROZEN")
+
+                def save_shape(observation):
+                    with capture.open("xb") as stream:
+                        stream.write(contracts.canonical(observation))
+
+                receive = ledger.received
+
+                def validate_after_capture(attempt, data):
+                    self.assertTrue(capture.is_file())
+                    return receive(attempt, data)
+
+                connection = Mock()
+                connection.request.side_effect = reserve_before_send
+                connection.getresponse.return_value = Mock(
+                    status=200, **{"read.return_value": contracts.canonical(response)},
+                )
+                with (patch.object(contracts.http.client, "HTTPSConnection", return_value=connection),
+                      patch.object(contracts.ssl, "create_default_context", return_value=None),
+                      patch.object(ledger, "received", side_effect=validate_after_capture)):
+                    if missing_usage:
+                        with self.assertRaisesRegex(ValueError, "^USAGE_UNKNOWN$"):
+                            contracts.request(body, ledger, 1, "synthetic", shape_writer=save_shape)
+                    else:
+                        self.assertEqual(contracts.request(body, ledger, 1, "synthetic", shape_writer=save_shape),
+                                         (response, 1))
+                    raw = capture.read_bytes()
+                    observation = contracts.strict_json(raw)
+                    self.assertNotIn(marker.encode(), raw)
+                    self.assertEqual((observation["http_status"], observation["request_sha256"]),
+                                     (200, contracts.digest(body)))
+                    expected_usage = {key: None for key in observed_usage} if missing_usage else observed_usage
+                    self.assertEqual(observation["shape"]["usage"], expected_usage)
+
+                    reopened = core.Ledger(ledger.path, plan)
+                    reservation, = reopened.state["reservations"]
+                    if missing_usage:
+                        self.assertEqual((reservation["status"], reservation["detail"]), ("RESERVED", None))
+                        before = persisted(reopened.path)
+                        with self.assertRaisesRegex(ValueError, "^UNKNOWN_IO_STOP$"):
+                            contracts.request(body, reopened, 2, "synthetic", shape_writer=save_shape)
+                        self.assertEqual(persisted(reopened.path), before)
+                    else:
+                        self.assertEqual((reservation["status"], reservation["detail"]["usage"]),
+                                         ("DONE", observed_usage))
+                connection.request.assert_called_once()
+                connection.close.assert_called_once()
 
 
 if __name__ == "__main__":

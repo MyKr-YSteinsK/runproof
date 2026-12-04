@@ -555,7 +555,7 @@
     },
     {
       "path": "runtime/tests/test_effectwitness_lab_cross_domain_portable.py",
-      "source_sha256": "b8777113a13974d7523d4b732994eaa9534d707bc5d5b5fd011c190ba1b282f8",
+      "source_sha256": "32f522d831bf855c963c76501c47343181ef0ad8c642c1d6548a91b3aa354bd0",
       "default": "PORTABLE",
       "rules": [],
       "required_ids": [
@@ -563,7 +563,13 @@
         "test_effectwitness_lab_cross_domain_portable.CrossDomainGatewayTests.test_original_request_and_cancelled_session_survive_reopen",
         "test_effectwitness_lab_cross_domain_portable.CrossDomainGatewayTests.test_reviewed_only_gateway_serves_one_snapshot_and_rejects_writes",
         "test_effectwitness_lab_cross_domain_portable.CrossDomainGatewayTests.test_reviewed_routes_reject_unverified_bytes_and_current_source_mismatch",
-        "test_effectwitness_lab_cross_domain_portable.CrossDomainGatewayTests.test_second_process_is_excluded_and_unfinished_snapshot_requires_readback"
+        "test_effectwitness_lab_cross_domain_portable.CrossDomainGatewayTests.test_second_process_is_excluded_and_unfinished_snapshot_requires_readback",
+        "test_effectwitness_lab_cross_domain_portable.CrossDomainProviderTests.test_oversized_provider_input_stops_before_connection_or_reservation",
+        "test_effectwitness_lab_cross_domain_portable.CrossDomainProviderTests.test_shared_contract_parser_rejects_duplicate_keys",
+        "test_effectwitness_lab_cross_domain_portable.CrossDomainProviderTests.test_usage_validation_follows_redacted_capture_and_unsettled_attempt_stops_replay",
+        "test_effectwitness_lab_cross_domain_portable.CrossDomainSdkGuardTests.test_sdk_paths_allow_known_reads_and_contain_writes",
+        "test_effectwitness_lab_cross_domain_portable.CrossDomainSdkGuardTests.test_sdk_runtime_mapping_accepts_only_the_configured_archive",
+        "test_effectwitness_lab_cross_domain_portable.CrossDomainSdkGuardTests.test_sdk_socket_and_process_access_is_limited_to_its_host"
       ]
     },
     {

@@ -1,5 +1,5 @@
 {
-  "policy": "product-runtime/v30",
+  "policy": "product-runtime/v31",
   "exclusions": [
     {
       "route": "FROZEN_PRIVATE_ARTIFACT",
@@ -260,7 +260,7 @@
     },
     {
       "route": "DEDICATED_RUNNER",
-      "reason": "RPF-53 checks for the archived external Java and SDK setup, source commit or experiment-specific preflight.",
+      "reason": "RPF-53 checks for the archived external Java and SDK setup, source commit or experiment-specific preflight. The current interpreter's bound archive is checked by a portable cross-domain test.",
       "ids": [
         "test_effectwitness_config_live.ConfigLiveGuardTests.test_contract_is_independent_live_schema",
         "test_effectwitness_config_live.ConfigLiveGuardTests.test_external_source_mismatch_is_rejected",
@@ -555,6 +555,42 @@
         "test_effectwitness_config_pge_coverage.CoverageTests.test_request_role_token_cost_limits",
         "test_effectwitness_config_pge_coverage.CoverageTests.test_two_processes_cannot_double_reserve",
         "test_effectwitness_config_pge_coverage.CoverageTests.test_unknown_reservation_restart_and_exclusive_lock"
+      ]
+    },
+    {
+      "route": "DEDICATED_RUNNER",
+      "reason": "The shared SDK audit and JSON parser still support the current cross-domain configuration path. Portable tests exercise the file and runtime mapping, an actual directory link, host-only networking, process refusal and duplicate object keys.",
+      "ids": [
+        "test_effectwitness_config_live.ConfigLiveGuardTests.test_basename_never_grants_access_to_outside_paths",
+        "test_effectwitness_config_live.ConfigLiveGuardTests.test_duplicate_json_key_is_rejected",
+        "test_effectwitness_config_live.ConfigLiveGuardTests.test_process_dns_and_non_host_socket_operations_are_denied",
+        "test_effectwitness_config_live.ConfigLiveGuardTests.test_sdk_and_mapped_runtime_are_read_only",
+        "test_effectwitness_config_live.ConfigLiveGuardTests.test_symlink_escape_is_resolved_before_allowlist_check",
+        "test_effectwitness_config_live.ConfigLiveGuardTests.test_task_scratch_is_the_only_writable_root"
+      ]
+    },
+    {
+      "route": "DEDICATED_RUNNER",
+      "reason": "These cases use the original RPF-53 paid ledger, Java contract and experiment envelope. Current cross-domain tests cover fixture origin, contract binding, redacted response capture and unresolved reservations. Current Reference Agent tests verify the original anchored evidence and safe readback.",
+      "ids": [
+        "test_effectwitness_config_live.ConfigLiveBudgetTests.test_reported_usage_replaces_reservation_without_exceeding_caps",
+        "test_effectwitness_config_live.ConfigLiveBudgetTests.test_unknown_usage_is_write_ahead_and_blocks_next_request",
+        "test_effectwitness_config_live.ConfigLiveGuardTests.test_contract_mutation_breaks_frozen_digest",
+        "test_effectwitness_config_live.ConfigLiveGuardTests.test_fixture_contract_cannot_be_relabelled_live",
+        "test_effectwitness_config_live.ConfigLiveWitnessTests.test_real_independent_cli_anchors_and_rehashed_tamper",
+        "test_effectwitness_config_live.ConfigLiveWitnessTests.test_total_ledger_reserves_before_network_and_prevents_second_trial"
+      ]
+    },
+    {
+      "route": "DEDICATED_RUNNER",
+      "reason": "These cases use the RPF-56 snapshot and probe-slot ledger. Current cross-domain and Reference Agent tests cover input limits before reservations, unfinished usage, writer exclusion, torn state and restart. A current request test saves the redacted response before validating usage and checks that an unsettled attempt cannot be sent again.",
+      "ids": [
+        "test_effectwitness_config_pge.ConfigPgeTests.test_budget_overrun",
+        "test_effectwitness_config_pge.ConfigPgeTests.test_torn_record_and_collision",
+        "test_effectwitness_config_pge.ConfigPgeTests.test_two_processes_cannot_double_reserve",
+        "test_effectwitness_config_pge.ConfigPgeTests.test_unknown_usage_restart_no_reset",
+        "test_effectwitness_config_pge.ConfigPgeTests.test_v4_shape_is_saved_before_usage_validation_and_parser",
+        "test_effectwitness_config_pge.ConfigPgeTests.test_v4_task_budget_unknown_restart_source_collision_and_probe_no_retry"
       ]
     }
   ]

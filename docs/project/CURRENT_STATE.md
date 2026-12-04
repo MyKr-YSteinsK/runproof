@@ -8,6 +8,14 @@ RunProof 从 `33cf231` 快进接回 RPF-148 的 `f713725`。94 个本地历史�
 
 38 份独立工作树已取消登记，原目录及实验文件保留，原登记和分支名与提交的映射存于本机 Git 忽略目录 `.local/one-main-2026-12-01/`。已有的未跟踪研究文件保留原位。唯一开发及交付目录为 `D:/CS/runproof` 的 `main`。 [D-028 补充](DECISIONS.md#2026-12-01-补充唯一工作区与同步验收) · [GPT Project 同步](../项目源文件/00-START_HERE.md#同步-gpt-project)
 
+## 2026-12-04 · RPF-196 将配置 SDK 的现行保护纳入常规发行检查
+
+跨域 Lab 的配置执行仍通过 `config_live_external.py` 使用文件和网络限制。本轮在新的合成目录验证 SDK 和 Python 运行库只读、临时目录可写、目录联接不能越过限制，以及指定回环端口、DNS 和进程限制。恢复核对 Python 归档路径与相邻文件的边界。共享 JSON 解析器拒绝重复字段。 [Issue #85](https://github.com/MyKr-YSteinsK/runproof/issues/85)
+
+当前请求路径用合成 HTTPS 响应和实际账本核对提交和计费顺序。超额请求在预约与连接前拒绝，账本保持原样。缺少用量时，脱敏响应先落盘，原预约等待核对，重开后拒绝再次发送。正常用量更新原预约。Provider 0。
+
+Windows 常规和隔离运行器各通过 11 项跨域用例。在独立 Git 源码导出目录复跑 18 项旧检查和原 Python 归档检查，共 19 项通过。按 `product-runtime/v31` 用六项现行回归接替 18 个旧专用方法，复用已有契约、证据、互斥和中断恢复的通过结果。原始记录在 `.local/rpf-196/`。 [发行范围](../../ci/runtime-product-coverage-scope.json)
+
 ## 2026-12-04 · RPF-195 将旧配置账本检查迁入现行回归
 
 Windows 用新合成目录和实际回环网关验证配置完成后的坏账本。先提交一次并读回同一会话，再将该目录中的一条会话记录改成无效 JSON。查询和调查返回 503 / `READBACK_UNAVAILABLE`，原编号与新编号提交都返回 503 / `RECONCILE_REQUIRED`，读写两种模式重开均拒绝。损坏后的文件字节和修改时间不变，保留一个预约、一个退款收据和一个配置收据。先前保存的 Witness 仍能独立核验。 [Issue #84](https://github.com/MyKr-YSteinsK/runproof/issues/84)
