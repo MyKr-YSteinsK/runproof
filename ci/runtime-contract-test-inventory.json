@@ -1303,42 +1303,6 @@
       "default": "PORTABLE",
       "rules": [
         {
-          "selector": "BudgetTests.test_immutable_policy_strict_identity",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 12,
-            "marker": "ctx=s.Context(s.OwnerScope('rpf71-'+secrets.token_hex(8)),s.SourceCapsule.observe(),(29001,29002,29003));ctx.root.mkdir(parents=True)"
-          }
-        },
-        {
-          "selector": "BudgetTests.test_native_direct_reserve_denied_before_wal_write",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 12,
-            "marker": "ctx=s.Context(s.OwnerScope('rpf71-'+secrets.token_hex(8)),s.SourceCapsule.observe(),(29001,29002,29003));ctx.root.mkdir(parents=True)"
-          }
-        },
-        {
-          "selector": "BudgetTests.test_native_direct_settle_and_append_denied",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 12,
-            "marker": "ctx=s.Context(s.OwnerScope('rpf71-'+secrets.token_hex(8)),s.SourceCapsule.observe(),(29001,29002,29003));ctx.root.mkdir(parents=True)"
-          }
-        },
-        {
-          "selector": "BudgetTests.test_no_operation_no_sqlite_setup",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 12,
-            "marker": "ctx=s.Context(s.OwnerScope('rpf71-'+secrets.token_hex(8)),s.SourceCapsule.observe(),(29001,29002,29003));ctx.root.mkdir(parents=True)"
-          }
-        },
-        {
           "selector": "BudgetTests.test_session_reserve_settle_native_parity",
           "route": "DEDICATED_RUNNER",
           "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
@@ -1348,70 +1312,7 @@
           }
         },
         {
-          "selector": "BudgetTests.test_duplicate_settlement_is_not_reclaimed",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 12,
-            "marker": "ctx=s.Context(s.OwnerScope('rpf71-'+secrets.token_hex(8)),s.SourceCapsule.observe(),(29001,29002,29003));ctx.root.mkdir(parents=True)"
-          }
-        },
-        {
           "selector": "BudgetTests.test_resource_limit_session_once",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 12,
-            "marker": "ctx=s.Context(s.OwnerScope('rpf71-'+secrets.token_hex(8)),s.SourceCapsule.observe(),(29001,29002,29003));ctx.root.mkdir(parents=True)"
-          }
-        },
-        {
-          "selector": "BudgetTests.test_unknown_refund_stops_new_writes",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 12,
-            "marker": "ctx=s.Context(s.OwnerScope('rpf71-'+secrets.token_hex(8)),s.SourceCapsule.observe(),(29001,29002,29003));ctx.root.mkdir(parents=True)"
-          }
-        },
-        {
-          "selector": "BudgetTests.test_unsettled_refund_stops_second_write",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 12,
-            "marker": "ctx=s.Context(s.OwnerScope('rpf71-'+secrets.token_hex(8)),s.SourceCapsule.observe(),(29001,29002,29003));ctx.root.mkdir(parents=True)"
-          }
-        },
-        {
-          "selector": "BudgetTests.test_crash_check_before_reserve",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 12,
-            "marker": "ctx=s.Context(s.OwnerScope('rpf71-'+secrets.token_hex(8)),s.SourceCapsule.observe(),(29001,29002,29003));ctx.root.mkdir(parents=True)"
-          }
-        },
-        {
-          "selector": "BudgetTests.test_crash_native_reserve_before_confirmation",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 12,
-            "marker": "ctx=s.Context(s.OwnerScope('rpf71-'+secrets.token_hex(8)),s.SourceCapsule.observe(),(29001,29002,29003));ctx.root.mkdir(parents=True)"
-          }
-        },
-        {
-          "selector": "BudgetTests.test_valid_owner_missing_policy_does_not_enter_port",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 12,
-            "marker": "ctx=s.Context(s.OwnerScope('rpf71-'+secrets.token_hex(8)),s.SourceCapsule.observe(),(29001,29002,29003));ctx.root.mkdir(parents=True)"
-          }
-        },
-        {
-          "selector": "BudgetTests.test_wrong_policy_does_not_enter_port",
           "route": "DEDICATED_RUNNER",
           "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
           "evidence": {
@@ -1444,24 +1345,6 @@
           "evidence": {
             "line": 95,
             "marker": "import _winapi"
-          }
-        },
-        {
-          "selector": "BudgetTests.test_real_sqlite_normal_gate_and_policy",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 12,
-            "marker": "ctx=s.Context(s.OwnerScope('rpf71-'+secrets.token_hex(8)),s.SourceCapsule.observe(),(29001,29002,29003));ctx.root.mkdir(parents=True)"
-          }
-        },
-        {
-          "selector": "BudgetTests.test_real_sqlite_unknown_readonly_gate_and_policy",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 12,
-            "marker": "ctx=s.Context(s.OwnerScope('rpf71-'+secrets.token_hex(8)),s.SourceCapsule.observe(),(29001,29002,29003));ctx.root.mkdir(parents=True)"
           }
         },
         {
@@ -1833,51 +1716,6 @@
           }
         },
         {
-          "selector": "BudgetTests.test_source_drift_independent_capsule",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 12,
-            "marker": "ctx=s.Context(s.OwnerScope('rpf72r2-'+secrets.token_hex(8)),s.SourceCapsule.observe(),(29001,29002,29003));ctx.root.mkdir(parents=True)"
-          }
-        },
-        {
-          "selector": "BudgetTests.test_immutable_policy_strict_identity",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 12,
-            "marker": "ctx=s.Context(s.OwnerScope('rpf72r2-'+secrets.token_hex(8)),s.SourceCapsule.observe(),(29001,29002,29003));ctx.root.mkdir(parents=True)"
-          }
-        },
-        {
-          "selector": "BudgetTests.test_native_direct_reserve_denied_before_wal_write",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 12,
-            "marker": "ctx=s.Context(s.OwnerScope('rpf72r2-'+secrets.token_hex(8)),s.SourceCapsule.observe(),(29001,29002,29003));ctx.root.mkdir(parents=True)"
-          }
-        },
-        {
-          "selector": "BudgetTests.test_native_direct_settle_and_append_denied",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 12,
-            "marker": "ctx=s.Context(s.OwnerScope('rpf72r2-'+secrets.token_hex(8)),s.SourceCapsule.observe(),(29001,29002,29003));ctx.root.mkdir(parents=True)"
-          }
-        },
-        {
-          "selector": "BudgetTests.test_no_operation_no_sqlite_setup",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 12,
-            "marker": "ctx=s.Context(s.OwnerScope('rpf72r2-'+secrets.token_hex(8)),s.SourceCapsule.observe(),(29001,29002,29003));ctx.root.mkdir(parents=True)"
-          }
-        },
-        {
           "selector": "BudgetTests.test_session_reserve_settle_native_parity",
           "route": "DEDICATED_RUNNER",
           "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
@@ -1887,70 +1725,7 @@
           }
         },
         {
-          "selector": "BudgetTests.test_duplicate_settlement_is_not_reclaimed",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 12,
-            "marker": "ctx=s.Context(s.OwnerScope('rpf72r2-'+secrets.token_hex(8)),s.SourceCapsule.observe(),(29001,29002,29003));ctx.root.mkdir(parents=True)"
-          }
-        },
-        {
           "selector": "BudgetTests.test_resource_limit_session_once",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 12,
-            "marker": "ctx=s.Context(s.OwnerScope('rpf72r2-'+secrets.token_hex(8)),s.SourceCapsule.observe(),(29001,29002,29003));ctx.root.mkdir(parents=True)"
-          }
-        },
-        {
-          "selector": "BudgetTests.test_unknown_refund_stops_new_writes",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 12,
-            "marker": "ctx=s.Context(s.OwnerScope('rpf72r2-'+secrets.token_hex(8)),s.SourceCapsule.observe(),(29001,29002,29003));ctx.root.mkdir(parents=True)"
-          }
-        },
-        {
-          "selector": "BudgetTests.test_unsettled_refund_stops_second_write",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 12,
-            "marker": "ctx=s.Context(s.OwnerScope('rpf72r2-'+secrets.token_hex(8)),s.SourceCapsule.observe(),(29001,29002,29003));ctx.root.mkdir(parents=True)"
-          }
-        },
-        {
-          "selector": "BudgetTests.test_crash_check_before_reserve",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 12,
-            "marker": "ctx=s.Context(s.OwnerScope('rpf72r2-'+secrets.token_hex(8)),s.SourceCapsule.observe(),(29001,29002,29003));ctx.root.mkdir(parents=True)"
-          }
-        },
-        {
-          "selector": "BudgetTests.test_crash_native_reserve_before_confirmation",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 12,
-            "marker": "ctx=s.Context(s.OwnerScope('rpf72r2-'+secrets.token_hex(8)),s.SourceCapsule.observe(),(29001,29002,29003));ctx.root.mkdir(parents=True)"
-          }
-        },
-        {
-          "selector": "BudgetTests.test_valid_owner_missing_policy_does_not_enter_port",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 12,
-            "marker": "ctx=s.Context(s.OwnerScope('rpf72r2-'+secrets.token_hex(8)),s.SourceCapsule.observe(),(29001,29002,29003));ctx.root.mkdir(parents=True)"
-          }
-        },
-        {
-          "selector": "BudgetTests.test_wrong_policy_does_not_enter_port",
           "route": "DEDICATED_RUNNER",
           "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
           "evidence": {
@@ -1983,24 +1758,6 @@
           "evidence": {
             "line": 169,
             "marker": "import _winapi"
-          }
-        },
-        {
-          "selector": "BudgetTests.test_real_sqlite_normal_gate_and_policy",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 12,
-            "marker": "ctx=s.Context(s.OwnerScope('rpf72r2-'+secrets.token_hex(8)),s.SourceCapsule.observe(),(29001,29002,29003));ctx.root.mkdir(parents=True)"
-          }
-        },
-        {
-          "selector": "BudgetTests.test_real_sqlite_unknown_readonly_gate_and_policy",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 12,
-            "marker": "ctx=s.Context(s.OwnerScope('rpf72r2-'+secrets.token_hex(8)),s.SourceCapsule.observe(),(29001,29002,29003));ctx.root.mkdir(parents=True)"
           }
         },
         {

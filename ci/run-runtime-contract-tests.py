@@ -398,6 +398,10 @@ PGE_TEST_SOURCES = {
     'runtime/tests/test_effectwitness_pge_r66.py': '2d6bd1a0d1b9d5f51cf1bef96668859a6cc0d7ab32cce2ca9b76448197200f1b',
     'runtime/tests/test_effectwitness_pge_r67.py': '23d77100fa046ef6c66980d42e6e0fcc8f0ae7575e2da26035350ded0eadaf97',
 }
+PGE_OWNER_TEST_SOURCES = {
+    'runtime/tests/test_effectwitness_pge_r71.py': 'd11733f56ea35d5db606a5ac2a9d39bbb648ac1ebd5b54cbff5fe84d53ae87d2',
+    'runtime/tests/test_effectwitness_pge_r72r2.py': '93c8a5ec4bb7142d8bff54b7fb1c9e2615b23ecb96e251bc0b6b61af2a4ec3af',
+}
 
 
 @contextlib.contextmanager
@@ -405,16 +409,22 @@ def pge_harness(module, path, folder, selection):
     """Run source-bound PGE tests in a disposable copy owned by the worker."""
     from unittest.mock import patch
 
+    pin = (PGE_TEST_SOURCES | PGE_OWNER_TEST_SOURCES)[path]
     require(Path(module.__file__).resolve() == ROOT / path
-            and source_sha(ROOT / path) == PGE_TEST_SOURCES[path], 'PGE_HARNESS_SOURCE')
+            and source_sha(ROOT / path) == pin, 'PGE_HARNESS_SOURCE')
     manifest = next(row for row in strict(MATRIX.read_bytes())['modules'] if row['path'] == path)
     portable = {row['id'] for row in classify(manifest, manifest['required_ids']) if row['route'] == 'PORTABLE'}
     require(set(selection) <= portable, 'PGE_PORTABLE_SELECTION')
     folder = owned(folder)
-    context = module.c
-    require(context.ROOT == ROOT, 'PGE_SOURCE_ROOT')
-    identity = context.sources()
-    # The context still resolves imports, reads each dependency, and computes
+    if path in PGE_OWNER_TEST_SOURCES:
+        owners = (module.s, module.s.native)
+        sources = module.s.source_map
+    else:
+        owners = (module.c,)
+        sources = module.c.sources
+    require(all(owner.ROOT == ROOT for owner in owners), 'PGE_SOURCE_ROOT')
+    identity = sources()
+    # Each source reader still resolves imports, reads dependencies, and computes
     # fresh digests on every source check.
     parser = SimpleNamespace(parse=lru_cache(maxsize=96)(ast.parse),
                              walk=lru_cache(maxsize=96)(lambda tree: tuple(ast.walk(tree))),
@@ -430,8 +440,11 @@ def pge_harness(module, path, folder, selection):
             copy = mirror / relative
             copy.parent.mkdir(parents=True, exist_ok=True)
             copy.write_bytes(original.read_bytes())
-        with patch.object(context, 'ROOT', mirror), patch.object(context, 'ast', parser):
-            require(context.sources() == identity, 'PGE_SOURCE_COPY')
+        with contextlib.ExitStack() as scopes:
+            for owner in owners:
+                scopes.enter_context(patch.object(owner, 'ROOT', mirror))
+                scopes.enter_context(patch.object(owner, 'ast', parser))
+            require(sources() == identity, 'PGE_SOURCE_COPY')
             try:
                 yield mirror
             finally:
@@ -582,7 +595,7 @@ def child(module, mode, folder):
         Result.progress_path = folder / 'progress.jsonl'
         if module == R60_PATH:
             harness = r60_harness(imported, folder)
-        elif module in PGE_TEST_SOURCES:
+        elif module in PGE_TEST_SOURCES or module in PGE_OWNER_TEST_SOURCES:
             harness = pge_harness(imported, module, folder, selection)
         else:
             harness = contextlib.nullcontext()

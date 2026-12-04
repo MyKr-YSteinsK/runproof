@@ -102,6 +102,46 @@ class RouterTests(unittest.TestCase):
                 self.fail('Dedicated SDK case entered the portable workspace')
         self.assertEqual(list(folder.iterdir()), [])
 
+    def test_pge_owner_harness_checks_native_source_in_same_mirror(self):
+        from runtime.tests import test_effectwitness_pge_r71, test_effectwitness_pge_r72r2
+
+        dependency = Path('runtime/runproof_runtime/effectwitness/pge_r68_context.py')
+        original = (r.ROOT / dependency).read_bytes()
+        for suite, prefix in ((test_effectwitness_pge_r71, 'rpf71'), (test_effectwitness_pge_r72r2, 'rpf72r2')):
+            name = Path(suite.__file__).stem
+            with self.subTest(module=name):
+                folder = self.folder(prefix)
+                folder.mkdir(parents=True)
+                capsule = suite.s.SourceCapsule.observe()
+                with r.pge_harness(suite, f'runtime/tests/{name}.py', folder,
+                                   [f'{name}.BudgetTests.test_no_operation_no_sqlite_setup']) as mirror:
+                    capsule.check()
+                    self.assertEqual(suite.n.ROOT, mirror)
+                    owner = suite.s.OwnerScope(prefix + '-0123456789abcdef')
+                    self.assertTrue(owner.root.is_relative_to(mirror))
+                    owner.root.mkdir(parents=True)
+                    copied = mirror / dependency
+                    self.assertEqual(copied.read_bytes(), original)
+                    copied.write_bytes(original + b'\n# changed dependency bytes\n')
+                    with self.assertRaisesRegex(ValueError, 'SOURCE_DECLARED_OBSERVED'):
+                        capsule.check()
+                self.assertEqual(suite.s.ROOT, r.ROOT)
+                self.assertEqual(suite.n.ROOT, r.ROOT)
+                self.assertEqual(list(folder.iterdir()), [])
+        self.assertEqual((r.ROOT / dependency).read_bytes(), original)
+
+    def test_pge_owner_harness_rejects_native_junction_selection(self):
+        from runtime.tests import test_effectwitness_pge_r72r2 as suite
+
+        path = 'runtime/tests/test_effectwitness_pge_r72r2.py'
+        case = 'test_effectwitness_pge_r72r2.BudgetTests.test_junction_and_torn_receipt'
+        folder = self.folder('pge-junction')
+        folder.mkdir(parents=True)
+        with self.assertRaisesRegex(r.Invalid, 'PGE_PORTABLE_SELECTION'):
+            with r.pge_harness(suite, path, folder, [case]):
+                self.fail('Windows native case entered the portable workspace')
+        self.assertEqual(list(folder.iterdir()), [])
+
     def test_duplicate_and_nonfinite_json_fail(self):
         for raw in ['{"a":1,"a":2}','{"a":NaN}','{"a":Infinity}']:
             with self.subTest(raw=raw),self.assertRaises(r.Invalid):r.strict(raw)
