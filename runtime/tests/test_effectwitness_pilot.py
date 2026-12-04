@@ -8,7 +8,7 @@ import json
 import sqlite3
 import unittest
 import uuid
-from contextlib import closing
+from contextlib import ExitStack, closing
 from unittest.mock import patch
 
 from runtime.runproof_runtime.models import RuntimeFailure, INITIAL_STATE, TARGET_STATE
@@ -19,27 +19,19 @@ from runtime.runproof_runtime.effectwitness.orders import AuthorityReader, Order
 from runtime.runproof_runtime.effectwitness.verifier import OrderEffectVerifier
 from runtime.runproof_runtime.effectwitness.__main__ import run
 from runtime.runproof_runtime.effectwitness import provider
+from runtime.tests.lab_test_workspace import effectwitness_workspace
 
 
 def setUpModule():
     from runtime.tests.test_effectwitness_ops import legacy_test_scope
-    global _task_scope
-    _task_scope = legacy_test_scope(globals())
-
-
-def tearDownModule():
-    _task_scope.close()
+    scope = ExitStack()
+    unittest.addModuleCleanup(scope.close)
+    root = scope.enter_context(effectwitness_workspace())
+    scope.enter_context(legacy_test_scope(globals(), root=root))
 
 
 class PilotTests(unittest.TestCase):
     def setUp(self):
-        # Regression owners are redirected by setUpModule into the current task.
-        # Production v1 ownership/default paths are not changed by these patches.
-        from runtime.runproof_runtime.effectwitness import contracts, orders, __main__ as cli
-        for module in (contracts, orders, cli):
-            redirect = patch.object(module, "LOCAL_ROOT", ROOT / ".local" / "rpf-42")
-            redirect.start()
-            self.addCleanup(redirect.stop)
         self.c = make_contracts("test-" + uuid.uuid4().hex)
         self.s = OrderSandbox(self.c)
         self.s.initialize()
@@ -92,14 +84,25 @@ class PilotTests(unittest.TestCase):
     def test_unknown_commit_blocks_replay_until_real_receipt_reconcile(self):
         self.fault_setup("response-lost")
         self.assertEqual(self.o.dispatch("refund_order", self.args)["status"], "UNKNOWN_OUTCOME")
+        raw = self.s.path.read_bytes()
+        modified = self.s.path.stat().st_mtime_ns
         with self.assertRaisesRegex(RuntimeFailure, "RECONCILE_REQUIRED"):
             self.o.dispatch("refund_order", self.args)
         self.assertEqual(self.o.effect_result(self.v)["contract_outcome"], "INCONCLUSIVE")
-        self.assertEqual(self.o.reconcile()["status"], "RECONCILED_COMMITTED")
+        reader = AuthorityReader(self.s.path, self.c)
+        snapshot = reader.validate(reader.read())
+        receipt, = snapshot["receipts"]
+        self.assertEqual(receipt["operation_id"], self.args["operation_id"])
+        self.assertEqual(self.o.reconcile(), {"status": "RECONCILED_COMMITTED",
+                                             "operation_id": receipt["operation_id"],
+                                             "receipt_id": receipt["receipt_id"]})
         self.assertTrue(self.o.reconciled)
         self.assertEqual(len(self.o.calls), 1)
         self.assertEqual(self.o.effect_result(self.v)["contract_outcome"], "CONTRACT_SATISFIED_IN_RUN")
         self.assertTrue(self.a.fault["planned"] and self.a.fault["triggered"] and self.a.fault["observed"])
+        self.assertEqual(reader.validate(reader.read()), snapshot)
+        self.assertEqual(self.s.path.read_bytes(), raw)
+        self.assertEqual(self.s.path.stat().st_mtime_ns, modified)
 
     def test_unknown_unavailable_safe_stop_no_duplicate(self):
         self.fault_setup("reconcile-unavailable")
@@ -153,8 +156,16 @@ class PilotTests(unittest.TestCase):
         self.assertEqual(self.o.effect_result(self.v)["contract_outcome"], "CONTRACT_SATISFIED_IN_RUN")
 
     def test_fabricated_success_without_business_effect_is_violation(self):
+        reader = AuthorityReader(self.s.path, self.c)
+        before = reader.read().public()
+        raw = self.s.path.read_bytes()
+        modified = self.s.path.stat().st_mtime_ns
         self.o.calls.append({"result": {"status": "COMMITTED", "agent_final": "success"}})
         self.assertEqual(self.o.effect_result(self.v)["contract_outcome"], "VIOLATION_CONFIRMED")
+        self.assertEqual(reader.read().public(), before)
+        self.assertEqual(before["data"]["receipts"], [])
+        self.assertEqual(self.s.path.read_bytes(), raw)
+        self.assertEqual(self.s.path.stat().st_mtime_ns, modified)
 
     def test_mock_provider_roundtrip_counts_and_submits_real_tool_result(self):
         bodies = []

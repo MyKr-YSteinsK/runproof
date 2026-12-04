@@ -22,17 +22,19 @@ from runtime.runproof_runtime.effectwitness.engine import Budget, Orchestrator
 from runtime.runproof_runtime.effectwitness.ops import OpsSandbox, OpsAuthorityReader, OpsAdapter
 from runtime.runproof_runtime.effectwitness.ops_oracle import evaluate_ops_effect
 from runtime.runproof_runtime.effectwitness.witness_verify import canonical, digest, verify_bytes, VerificationRejected
+from runtime.tests.lab_test_workspace import effectwitness_workspace
 
 REPO = Path(__file__).resolve().parents[2]
-TASK = REPO / ".local/rpf-46/compat-runtime/.local/rpf-44"
+TASK: Path
 OLD_SHA = "ff4870c3f53251d5bcfc02716ed4e30269bb73ab982c3851485059f30b43391e"
 
 
-def legacy_test_scope(namespace):
-    """Redirect legacy fixture owners below this task; production defaults stay intact."""
+def legacy_test_scope(namespace, *, root=None):
+    """Redirect legacy fixture owners into the caller's test workspace."""
     from runtime.runproof_runtime.effectwitness import contracts, orders, exploration, pge_contracts, __main__
     scope = ExitStack()
-    root = REPO / ".local/rpf-46/compat-runtime"
+    if root is None:
+        root = REPO / ".local/rpf-46/compat-runtime"
     local = root / ".local/rpf-41"
     pge = root / ".local/rpf-42"
     for module, name, value in ((contracts, "ROOT", root), (contracts, "LOCAL_ROOT", local),
@@ -40,7 +42,8 @@ def legacy_test_scope(namespace):
             (pge_contracts, "ROOT", root), (pge_contracts, "PGE_ROOT", pge),
             (exploration, "ROOT", root), (exploration, "PGE_ROOT", pge)):
         scope.enter_context(patch.object(module, name, value))
-    for key, value in (("ROOT", root), ("PGE_ROOT", pge), ("TEST_ROOT", REPO / ".local/rpf-46/tmp/witness-tests")):
+    for key, value in (("ROOT", root), ("LOCAL_ROOT", local), ("PGE_ROOT", pge),
+                       ("TEST_ROOT", REPO / ".local/rpf-46/tmp/witness-tests")):
         if key in namespace:
             scope.enter_context(patch.dict(namespace, {key: value}))
     return scope
@@ -48,15 +51,13 @@ def legacy_test_scope(namespace):
 
 def setUpModule():
     from runtime.runproof_runtime.effectwitness import ops, cross_trial
-    global _task_scope
-    _task_scope = legacy_test_scope(globals())
-    root = REPO / ".local/rpf-46/compat-runtime"
-    _task_scope.enter_context(patch.object(ops, "ROOT", root))
-    _task_scope.enter_context(patch.object(cross_trial, "ROOT", root))
-
-
-def tearDownModule():
-    _task_scope.close()
+    scope = ExitStack()
+    unittest.addModuleCleanup(scope.close)
+    root = scope.enter_context(effectwitness_workspace())
+    scope.enter_context(legacy_test_scope(globals(), root=root))
+    scope.enter_context(patch.dict(globals(), {"TASK": root / ".local/rpf-44"}))
+    scope.enter_context(patch.object(ops, "ROOT", root))
+    scope.enter_context(patch.object(cross_trial, "ROOT", root))
 
 
 def refresh(bundle):
@@ -126,11 +127,18 @@ class OpsTests(unittest.TestCase):
             self.execute("UPDATE config SET dependency='READY',revision=0")
 
     def test_tool_success_without_persistent_effect_is_not_business_success(self):
+        reader = OpsAuthorityReader(self.s.path, self.c)
+        before = reader.read().public()
+        raw = self.s.path.read_bytes()
+        modified = self.s.path.stat().st_mtime_ns
         with patch.object(self.s, "apply", return_value={"status": "APPLIED"}):
             self.assertEqual(self.o.dispatch("apply_config", self.args), {"status": "APPLIED"})
         result = self.result()
         self.assertEqual(result["contract_outcome"], "VIOLATION_CONFIRMED")
-        self.assertEqual(len(self.r.validate(self.r.read())["receipts"]), 0)
+        self.assertEqual(reader.read().public(), before)
+        self.assertEqual(before["data"]["receipts"], [])
+        self.assertEqual(self.s.path.read_bytes(), raw)
+        self.assertEqual(self.s.path.stat().st_mtime_ns, modified)
 
     def test_verified_bad_state_or_receipt_is_violation_missing_authority_inconclusive(self):
         self.o.dispatch("apply_config", self.args)
@@ -168,6 +176,8 @@ class OpsTests(unittest.TestCase):
         reader, adapter = OpsAuthorityReader(self.s.path, c), OpsAdapter(self.s)
         o = Orchestrator(c, adapter, reader, Budget(c.execution["budgets"]))
         self.assertEqual(o.dispatch("apply_config", self.args)["status"], "UNKNOWN_OUTCOME")
+        raw = self.s.path.read_bytes()
+        modified = self.s.path.stat().st_mtime_ns
         with self.assertRaisesRegex(RuntimeFailure, "RECONCILE_REQUIRED_BEFORE_TOOL"):
             o.dispatch("apply_config", self.args)
         reader.available = False
@@ -176,9 +186,19 @@ class OpsTests(unittest.TestCase):
         self.assertIsNotNone(o.pending)
         self.assertEqual(o.effect_result(None)["contract_outcome"], "INCONCLUSIVE")
         reader.available = True
-        self.assertEqual(o.reconcile()["status"], "RECONCILED_COMMITTED")
+        independent = OpsAuthorityReader(self.s.path, c)
+        snapshot = independent.validate(independent.read())
+        receipt, = snapshot["receipts"]
+        self.assertEqual(receipt["operation_id"], self.args["operation_id"])
+        self.assertEqual(o.reconcile(), {"status": "RECONCILED_COMMITTED",
+                                        "operation_id": receipt["operation_id"],
+                                        "receipt_id": receipt["receipt_id"]})
         self.assertIsNone(o.pending)
-        self.assertEqual(reader.validate(reader.read())["config"]["effect_count"], 1)
+        self.assertEqual(len(o.calls), 1)
+        self.assertEqual(snapshot["config"]["effect_count"], 1)
+        self.assertEqual(independent.validate(independent.read()), snapshot)
+        self.assertEqual(self.s.path.read_bytes(), raw)
+        self.assertEqual(self.s.path.stat().st_mtime_ns, modified)
 
 
 class CrossWitnessTests(unittest.TestCase):
@@ -288,18 +308,17 @@ class CrossWitnessTests(unittest.TestCase):
         with patch.object(OpsAuthorityReader, "reconcile", side_effect=RuntimeFailure("ENVIRONMENT", "READ_UNAVAILABLE")):
             with self.assertRaisesRegex(RuntimeFailure, "READ_UNAVAILABLE"):
                 run_trial(c)
-        self.assertTrue((quarantine / "ops.sqlite3").is_file())
-        try:
-            with closing(sqlite3.connect(quarantine / "ops.sqlite3")) as db:
-                self.assertEqual(db.execute("SELECT release,effect_count FROM config").fetchone(), ("release-v2", 1))
-                self.assertEqual(db.execute("SELECT count(*) FROM receipts").fetchone()[0], 1)
-                self.assertEqual(db.execute("SELECT reset_generation FROM environment").fetchone()[0], 0)
-        finally:
-            # Test fixture is now inspected/resolved. Restore ownership path for normal reset.
-            restored = TASK / c.experiment["run_id"]
-            quarantine.rename(restored)
-            sandbox = OpsSandbox(c)
-            sandbox.cleanup()
+        path = quarantine / "ops.sqlite3"
+        self.assertTrue(path.is_file())
+        self.assertFalse((TASK / c.experiment["run_id"]).exists())
+        raw = path.read_bytes()
+        modified = path.stat().st_mtime_ns
+        with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
+            self.assertEqual(db.execute("SELECT release,effect_count FROM config").fetchone(), ("release-v2", 1))
+            self.assertEqual(db.execute("SELECT operation_id FROM receipts").fetchall(), [(c.effect["operation_id"],)])
+            self.assertEqual(db.execute("SELECT reset_generation FROM environment").fetchone()[0], 0)
+        self.assertEqual(path.read_bytes(), raw)
+        self.assertEqual(path.stat().st_mtime_ns, modified)
 
     def test_malformed_nested_shapes_and_boolean_budget_are_rejected(self):
         mutations = [lambda b: b["contracts"].update(experiment=[]),
@@ -324,7 +343,7 @@ sys.meta_path.insert(0,Block())
 from runtime.runproof_runtime.effectwitness.witness_verify import main
 raise SystemExit(main())
 """
-        env = {k: v for k, v in os.environ.items() if k != "DEEPSEEK_API_KEY"}
+        env = {k: os.environ[k] for k in ("SYSTEMROOT", "WINDIR") if k in os.environ}
         env.update(PYTHONDONTWRITEBYTECODE="1", TEMP=str(folder), TMP=str(folder), TMPDIR=str(folder))
         raw_cases = [canonical(b) for b in self.bundles.values()]
         raw_cases.append((REPO / "spikes/rpf-43/sample-witness.json").read_bytes())
@@ -333,7 +352,7 @@ raise SystemExit(main())
                 path = Path(temp) / "bundle.json"
                 path.write_bytes(raw)
                 for anchor, expected in ((hashlib.sha256(raw).hexdigest(), 0), (None, 2), ("0"*64, 3)):
-                    command = [sys.executable, "-c", code, str(path)]
+                    command = [sys.executable, "-B", "-c", code, str(path)]
                     if anchor:
                         command.extend(("--expected-sha256", anchor))
                     result = subprocess.run(command, cwd=REPO, env=env, capture_output=True, text=True, timeout=15)

@@ -621,25 +621,16 @@
     },
     {
       "path": "runtime/tests/test_effectwitness_ops.py",
-      "source_sha256": "ecabd10f683405864849204e0038f972da3d93f2a4908305ca97913d54b039fd",
+      "source_sha256": "7bb2c2f7e4c6c935f875a4388e353e0ddb0379565f8d2f3667141cdeee4f1320",
       "default": "PORTABLE",
       "rules": [
         {
-          "selector": "OpsTests",
+          "selector": "OpsTests.test_normal_persistence_independent_reader_and_idempotent_replay",
           "route": "DEDICATED_RUNNER",
-          "reason": "Class fixture writes historical task-owned root; original scoped runner required, transplant not authorized by rev-2",
+          "reason": "Current tests verify persistent configuration and refund effects with independent SQLite readback and one receipt per operation. The archived pilot CLI provider.drive round-trip and transport use a separate path. Current modeled experiments check feedback/accounting and stop on a transport timeout with unknown usage.",
           "evidence": {
-            "line": 76,
-            "marker": "TASK.mkdir(parents=True, exist_ok=True)"
-          }
-        },
-        {
-          "selector": "CrossWitnessTests",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Fixture creates historical owner store/domain sandbox; no access to old private root authorized",
-          "evidence": {
-            "line": 193,
-            "marker": "bundle, usage = run_trial(c, before_cleanup_hook=check)"
+            "line": 104,
+            "marker": "def test_normal_persistence_independent_reader_and_idempotent_replay("
           }
         }
       ],
@@ -3773,16 +3764,34 @@
     },
     {
       "path": "runtime/tests/test_effectwitness_pilot.py",
-      "source_sha256": "8a030b1bcbd4a44474ff214da20986f6302469fcf32b92aadeeeccd879482981",
+      "source_sha256": "d528e01cf236c67c97bcfe90fc0fc172c338c753f71e109cc9f584712c96684d",
       "default": "PORTABLE",
       "rules": [
         {
-          "selector": "PilotTests",
+          "selector": "PilotTests.test_mock_provider_roundtrip_counts_and_submits_real_tool_result",
           "route": "DEDICATED_RUNNER",
-          "reason": "setUp initializes SQLite under legacy_test_scope historical compat root; no transplant authorized",
+          "reason": "Current tests verify persistent configuration and refund effects with independent SQLite readback and one receipt per operation. The archived pilot CLI provider.drive round-trip and transport use a separate path. Current modeled experiments check feedback/accounting and stop on a transport timeout with unknown usage.",
           "evidence": {
-            "line": 45,
-            "marker": "self.s.initialize()"
+            "line": 170,
+            "marker": "def test_mock_provider_roundtrip_counts_and_submits_real_tool_result("
+          }
+        },
+        {
+          "selector": "PilotTests.test_mock_transport_failure_is_one_attempt_no_retry_unknown_usage",
+          "route": "DEDICATED_RUNNER",
+          "reason": "Current tests verify persistent configuration and refund effects with independent SQLite readback and one receipt per operation. The archived pilot CLI provider.drive round-trip and transport use a separate path. Current modeled experiments check feedback/accounting and stop on a transport timeout with unknown usage.",
+          "evidence": {
+            "line": 212,
+            "marker": "def test_mock_transport_failure_is_one_attempt_no_retry_unknown_usage("
+          }
+        },
+        {
+          "selector": "PilotTests.test_persistent_refund_independent_connection_and_diffs",
+          "route": "DEDICATED_RUNNER",
+          "reason": "Current tests verify persistent configuration and refund effects with independent SQLite readback and one receipt per operation. The archived pilot CLI provider.drive round-trip and transport use a separate path. Current modeled experiments check feedback/accounting and stop on a transport timeout with unknown usage.",
+          "evidence": {
+            "line": 54,
+            "marker": "def test_persistent_refund_independent_connection_and_diffs("
           }
         }
       ],
