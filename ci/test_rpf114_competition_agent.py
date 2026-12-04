@@ -47,10 +47,13 @@ class AgentTests(unittest.TestCase):
             connection.execute("PRAGMA query_only=ON")
             return connection.execute("SELECT count(*) FROM receipts").fetchone()[0]
 
-    def run_file_verifier(self, path, *options):
+    def run_file_verifier(self, path, *options, hint=None):
         result = subprocess.run([sys.executable, "-B", "-m", file_verifier.__name__, str(path), *options],
                                 capture_output=True, env=dict(os.environ, PYTHONIOENCODING="ascii"), timeout=15)
-        self.assertEqual(result.stderr, b"")
+        if hint is None:
+            self.assertEqual(result.stderr, b"")
+        else:
+            self.assertIn(hint, result.stderr.decode("utf-8"))
         return result.returncode, result.stdout.decode("utf-8")
 
     def test_feedback_is_causal_and_witness_is_anchored(self):
@@ -125,6 +128,12 @@ class AgentTests(unittest.TestCase):
                 self.assertEqual(len(result.stdout.splitlines()), 1)
                 self.assertEqual((result.returncode, strict(result.stdout)), (code, expected))
 
+        for path, expected, hint in ((self.root / "missing.json", unreadable, "read permissions"),
+                                     (oversized, digest_error, "size limit")):
+            with self.subTest(path=path.name):
+                code, output = self.run_file_verifier(path, "--summary", "en-US", hint=hint)
+                self.assertEqual((code, json.loads(output)), (3, expected))
+
     def test_file_summary_guides_manual_review_when_config_readback_is_unavailable(self):
         write_once = OpsPort.write_once
 
@@ -156,7 +165,11 @@ class AgentTests(unittest.TestCase):
             self.assertIn(line, output)
         code, machine_output = self.run_file_verifier(saved, "--expected-sha256", anchor)
         self.assertEqual((code, json.loads(machine_output)), (0, verify(raw, anchor)))
-        code, rejected = self.run_file_verifier(saved, "--expected-sha256", "0" * 64, "--summary", "zh-CN")
+        code, default_rejected = self.run_file_verifier(saved, "--expected-sha256", "0" * 64)
+        self.assertEqual(code, 3)
+        code, rejected = self.run_file_verifier(saved, "--expected-sha256", "0" * 64, "--summary", "zh-CN",
+                                                hint="选回对应文件")
+        self.assertEqual(rejected, default_rejected)
         self.assertEqual((code, json.loads(rejected)), (3, {"status": "REJECTED", "reason": "WITNESS_DIGEST"}))
         self.assertEqual(saved.read_bytes(), raw)
 
@@ -312,14 +325,19 @@ with (patch.object(product_local_session, "ROOT", owner.parent),
         session_id = strict(prepared.stdout)["session"]["session_id"]
         current_commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=project, timeout=10).decode("ascii").strip()
 
-        def run_module(module, *args, cwd=project):
+        def run_module(module, *args, cwd=project, hint=None):
             process = subprocess.run(
                 [*python, "-m", module, str(saved), *args],
                 cwd=cwd, capture_output=True, timeout=35,
             )
+            if hint is not None:
+                self.assertIn(hint, process.stderr.decode("utf-8"))
             return process.returncode, strict(process.stdout)
 
         self.assertEqual(run_module(file_verifier.__name__, "--expected-sha256", anchor),
+                         (3, {"status": "REJECTED", "reason": "INVESTIGATION_SOURCE_MISMATCH"}))
+        self.assertEqual(run_module(file_verifier.__name__, "--expected-sha256", anchor, "--summary", "zh-CN",
+                                    hint="从本地 Git 候选定位源码"),
                          (3, {"status": "REJECTED", "reason": "INVESTIGATION_SOURCE_MISMATCH"}))
         code, match = run_module(source_match.__name__, current_commit, old_commit)
         self.assertEqual((code, match["kind"], match["status"], match["matches"]), (0, "SOURCE_MATCH_ONLY", "MATCH", [old_commit]))

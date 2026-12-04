@@ -60,6 +60,34 @@ SUMMARY_TEXT = {
     },
 }
 
+FAILURE_HINTS = {
+    "en-US": {
+        "ARTIFACT_UNREADABLE": "Check the saved file path and read permissions, then try again.",
+        "WITNESS_DIGEST": "Choose the file that matches the SHA-256 saved in the trusted handoff record.",
+        "oversized": "The file exceeds the verification size limit. Obtain the original export again.",
+        "source": "Keep the file and its trusted SHA-256. Follow the Runbook steps to find matching source in local Git, then verify with that version.",
+    },
+    "zh-CN": {
+        "ARTIFACT_UNREADABLE": "检查保存文件的路径和读取权限，再运行核验。",
+        "WITNESS_DIGEST": "按可信交接记录中保存的 SHA-256 选回对应文件，再运行核验。",
+        "oversized": "文件超出核验大小限制。请重新取得原始导出文件。",
+        "source": "保留文件及其可信 SHA-256。按运行手册「从本地 Git 候选定位源码」找到匹配版本，再用该版本复核。",
+    },
+}
+
+
+def _print_text(message, stream):
+    if isinstance(stream, TextIOWrapper):
+        stream.reconfigure(encoding="utf-8")
+    print(message, file=stream)
+
+
+def _reject(status, reason, locale, hint_key=None):
+    print(json.dumps({"status": status, "reason": reason}))
+    if locale and (hint := FAILURE_HINTS[locale].get(hint_key or reason)):
+        _print_text(hint, sys.stderr)
+    return 3
+
 
 def _summary(result, locale):
     text = SUMMARY_TEXT[locale]
@@ -98,15 +126,14 @@ def main(argv=None):
     parser.add_argument("artifact", type=Path)
     parser.add_argument("--expected-sha256")
     parser.add_argument("--summary", choices=tuple(SUMMARY_TEXT),
-                        help="show a readable summary on success in the selected language")
+                        help="show a readable summary or failure guidance in the selected language")
     args = parser.parse_args(argv)
 
     try:
         with args.artifact.open("rb") as stream:
             raw = stream.read(MAX_WITNESS + 1)
     except OSError:
-        print(json.dumps({"status": "INVALID_INPUT", "reason": "ARTIFACT_UNREADABLE"}))
-        return 3
+        return _reject("INVALID_INPUT", "ARTIFACT_UNREADABLE", args.summary)
 
     try:
         result = verify(raw, args.expected_sha256)
@@ -115,12 +142,14 @@ def main(argv=None):
         reason = str(error) if isinstance(error, ValueError) else ""
         if not re.fullmatch(r"[A-Z][A-Z_0-9]{2,63}", reason):
             reason = "INVALID_ARTIFACT"
-        print(json.dumps({"status": "REJECTED", "reason": reason}))
-        return 3
+        hint_key = None
+        if reason == "WITNESS_DIGEST" and len(raw) > MAX_WITNESS:
+            hint_key = "oversized"
+        elif reason in ("INVESTIGATION_SOURCE_MISMATCH", "WITNESS_SOURCE_MISMATCH"):
+            hint_key = "source"
+        return _reject("REJECTED", reason, args.summary, hint_key)
     if args.summary:
-        if isinstance(sys.stdout, TextIOWrapper):
-            sys.stdout.reconfigure(encoding="utf-8")
-        print(_summary(result, args.summary))
+        _print_text(_summary(result, args.summary), sys.stdout)
     else:
         print(json.dumps(result))
     return 0

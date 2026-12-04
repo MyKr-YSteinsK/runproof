@@ -326,6 +326,7 @@ test("browser downloads and copied commands preserve same-session evidence ident
   const wrongReport = verify(copiedOriginal, currentFile, flag);
   assert.equal(wrongReport.exit, 3, wrongReport.stderr || wrongReport.stdout);
   assert.deepEqual(JSON.parse(wrongReport.stdout), { status: "REJECTED", reason: "WITNESS_DIGEST" });
+  assert.match(wrongReport.stderr, /Choose the file that matches the SHA-256 saved in the trusted handoff record/);
   assert.equal(fixtureServer.requests.length, requests);
   assert.deepEqual(await readFile(originalFile), original.bytes);
   assert.deepEqual(await readFile(currentFile), current.bytes);
