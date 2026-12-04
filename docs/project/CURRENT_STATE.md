@@ -8,6 +8,16 @@ RunProof 从 `33cf231` 快进接回 RPF-148 的 `f713725`。94 个本地历史�
 
 38 份独立工作树已取消登记，原目录及实验文件保留，原登记和分支名与提交的映射存于本机 Git 忽略目录 `.local/one-main-2026-12-01/`。已有的未跟踪研究文件保留原位。唯一开发及交付目录为 `D:/CS/runproof` 的 `main`。 [D-028 补充](DECISIONS.md#2026-12-01-补充唯一工作区与同步验收) · [GPT Project 同步](../项目源文件/00-START_HERE.md#同步-gpt-project)
 
+## 2026-12-04 · RPF-203 验证退款断连后停手并处理 RPF-74 发行缺项
+
+现行 Reference Agent 用新合成 SQLite 提交退款。在退款事务实际提交后注入工具回执丢失，回环客户端也实际遇到 `RemoteDisconnected`。重开后原编号查询与重提返回同一 `RECONCILE_REQUIRED` 会话，新编号返回 409。会话预约和记录各只有一笔，Provider 预约为 0。独立只读连接核对一张 2,500 分、版本 1 的原退款收据，无配置库和完成 Witness。原文件字节和修改时间一致。保存的原调查按正确摘要独立验证退出 0，错误摘要以 `WITNESS_DIGEST` 拒绝并退出 3。 [Issue #92](https://github.com/MyKr-YSteinsK/runproof/issues/92)
+
+RPF-74 原 14 项在新源码导出和合成 owner 中通过。保留测试原字节，按 45 个源文件的身份核对隔离副本，并在子进程的新目录内执行 13 个原缺项。其余常规测试与本轮新增现行回归在 Windows 和无网络 Linux 各组成同样的 26 项，通过。Windows 完整请求重提 49 项、10 项执行器控制、20 项覆盖与对账及公共文档检查通过。新旧源码指纹分别核对通过和拒绝，真实 Provider 0。原始日志和调查原件在 `.local/rpf-203/`。
+
+`product-runtime/v32` 精确移出旧 scripted 账本固定禁用 Provider 资源的一个方法。现行入口继续验证拒绝伪加额度及待确认模型请求阻断后续运行。RPF-74 的原生 UNKNOWN 后仍可预约反例及 rev-4 暂缓决定继续记录。
+
+实现提交 `bc556ffde2dfb480aad7eb015bd3ec738581c700` 的产品 CI 通过 262 项 Python、146 项 Web、5 项 Node 和 1 项原验证器。发行登记 1,318 项、989 项必需、955 项通过、5 项允许跳过、29 项缺少结果、329 项范围外。同次三份制品与实际 checkout 核对通过，13 项原方法和 1 项现行回归新增通过，1 项旧合成要求退出范围，其余逐项结果一致。缺项由 43 降到 29，发行继续阻断。 [产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/47310546469/job/144964471186) · [发行检查](https://github.com/MyKr-YSteinsK/runproof/actions/runs/47310546403/job/144964470682)
+
 ## 2026-12-04 · RPF-202 将 RPF-72 版本来源和恢复纳入常规发行检查
 
 在新的 Windows 源码导出中运行原版 1 项和 rev-3 的 14 项，全部通过。两版完整来源身份分别包含 59 和 84 个文件，各自的凭证通过，互换以 `SOURCE_DECLARED_OBSERVED` 拒绝。只改隔离副本中的 rev-3 专有文件时，原版凭证继续通过，rev-3 旧凭证拒绝，重新观察当前来源后通过。完成对照后恢复副本字节。
