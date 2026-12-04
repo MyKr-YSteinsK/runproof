@@ -8,6 +8,16 @@ RunProof 从 `33cf231` 快进接回 RPF-148 的 `f713725`。94 个本地历史�
 
 38 份独立工作树已取消登记，原目录及实验文件保留，原登记和分支名与提交的映射存于本机 Git 忽略目录 `.local/one-main-2026-12-01/`。已有的未跟踪研究文件保留原位。唯一开发及交付目录为 `D:/CS/runproof` 的 `main`。 [D-028 补充](DECISIONS.md#2026-12-01-补充唯一工作区与同步验收) · [GPT Project 同步](../项目源文件/00-START_HERE.md#同步-gpt-project)
 
+## 2026-12-04 · RPF-204 让实验选择、会话预约和证据核验进入常规发行检查
+
+迁入 18 项现有检查。验证实验选择和返回内容符合授权，两个进程不能重复预约，用量不明、账本损坏或来源不符时安全停手。修复合成配置日志可能同一时刻落两条记录的测试故障。原验证器接受正常的四种序列，仍拒绝相同时间、被改写后重新计算摘要的证据，以及不匹配的原凭证。 [Issue #93](https://github.com/MyKr-YSteinsK/runproof/issues/93)
+
+Windows 和无网络 Linux 各跑通同一批 23 项。Windows 的选择序列长用例耗时约 6 分钟，在延长本机验证时限后完成。执行器和覆盖对账、当前产品回归通过。首轮 GitHub 查到旧样本的 Windows 检出换行与 Git 字节不一致，修正后两种换行都通过，改动样本内容仍被拒绝。用两个实际进程同时预约，从独立重开读得一笔 RESERVED，再次预约被拒绝且两份账本快照字节一致。模型服务调用 0，命令、退出码与原始证据见 \`.local/rpf-204/\`。
+
+实现提交 \`dfa162a3b54d0f8ebbb172d79f54c0943dfaea0e\` 的产品 CI 通过 262 项 Python、146 项 Web、5 项 Node 和 1 项原验证器检查。发行范围 \`product-runtime/v32\` 登记 1,318 项、989 项必需、973 项通过、5 项允许跳过、11 项缺结果、329 项范围外。三份同次制品与实际 checkout 核对通过，缺项从 29 降至 11，发行仍阻断。 [产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/47330309665/job/145031972758) · [发行检查](https://github.com/MyKr-YSteinsK/runproof/actions/runs/47330309713/job/145031973592)
+
+下一轮核查剩余 11 项，优先核对跨域已审查报告的真实下载与独立复核、SQLite 提交后的只读读回，以及旧任务在结果或用量不明时的停写。逐项核实当前产品是否已有可替代的结果和何时仍需专用检查。
+
 ## 2026-12-04 · RPF-203 验证退款断连后停手并处理 RPF-74 发行缺项
 
 现行 Reference Agent 用新合成 SQLite 提交退款。在退款事务实际提交后注入工具回执丢失，回环客户端也实际遇到 `RemoteDisconnected`。重开后原编号查询与重提返回同一 `RECONCILE_REQUIRED` 会话，新编号返回 409。会话预约和记录各只有一笔，Provider 预约为 0。独立只读连接核对一张 2,500 分、版本 1 的原退款收据，无配置库和完成 Witness。原文件字节和修改时间一致。保存的原调查按正确摘要独立验证退出 0，错误摘要以 `WITNESS_DIGEST` 拒绝并退出 3。 [Issue #92](https://github.com/MyKr-YSteinsK/runproof/issues/92)
