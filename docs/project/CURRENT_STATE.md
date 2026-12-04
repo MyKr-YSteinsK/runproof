@@ -8,6 +8,16 @@ RunProof 从 `33cf231` 快进接回 RPF-148 的 `f713725`。94 个本地历史�
 
 38 份独立工作树已取消登记，原目录及实验文件保留，原登记和分支名与提交的映射存于本机 Git 忽略目录 `.local/one-main-2026-12-01/`。已有的未跟踪研究文件保留原位。唯一开发及交付目录为 `D:/CS/runproof` 的 `main`。 [D-028 补充](DECISIONS.md#2026-12-01-补充唯一工作区与同步验收) · [GPT Project 同步](../项目源文件/00-START_HERE.md#同步-gpt-project)
 
+## 2026-12-04 · RPF-208 在文件核验后显示业务读回和处置建议
+
+当前文件核验命令可追加 `--summary zh-CN` 或 `--summary en-US`。核验成功后，终端按项显示报告中已确认的业务效果、未确认原因、操作编号和下一步。退款已确认、配置库暂时读不到时，提示保留报告、按编号转人工只读核对并暂停再次写入。原 Witness 摘要指向当时的完成记录。网页给出随页面语言选择的参数。 [Issue #97](https://github.com/MyKr-YSteinsK/runproof/issues/97)
+
+本机用 Edge 的 390 和 1280 像素宽度核对同一批调查，再关闭测试服务并执行复制的 PowerShell 命令。五份合成输入原件和副本均保全。按旧提交重新执行默认文件核验入口，核对八组 stdout 原字节与退出码，同时确认 13 个证据来源文件一致。中英文摘要保留任务完成和当前业务效果的区别，错误指纹与缺少文件分别按原错误退出。12 次产品请求为只读 GET，文件核验阶段无查询，Provider 0。14 项相关 Python、148 项 Web、类型、构建和公开文档通过。证据见 `.local/rpf-208/`。
+
+实现提交 `909170511ff8244f6fba02de9e282102dab4775b` 的产品 CI 通过 265 项 Python、148 项 Web、5 项 Node 和 1 项原验证器检查。Canonical `product-runtime/v33` 的 987 项必需检查为 982 项通过、5 项按规则跳过、0 缺项。核对实际 checkout 与同次三份发行检查制品。 [产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/47359333794/job/145132296686) · [发行检查](https://github.com/MyKr-YSteinsK/runproof/actions/runs/47359333763/job/145132296625)
+
+下一轮查找现有回归中从网页取证到终端核验的连接缺口。优先复用一份配置读回未知的合成报告，用错摘要和正确证据做对照，验证操作者看到的后续动作与独立验证结论一致。
+
 ## 2026-12-04 · RPF-207 从普通入口核验保存的证据
 
 Reference Agent 普通页新增「核验已保存的证据文件」。接手人可以用现有独立验证器核对调查 JSON 或原 Witness。手上只有文件时核验内容。另有单独保存的可信 SHA-256 时可核对指定字节。源码不符时复用既有查找与原版验证器，出现旧格式提示时保留原件并使用生成它的版本。 [Issue #96](https://github.com/MyKr-YSteinsK/runproof/issues/96)
