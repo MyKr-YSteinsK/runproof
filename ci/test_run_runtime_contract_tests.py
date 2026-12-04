@@ -240,15 +240,69 @@ class RouterTests(unittest.TestCase):
         prefix = 'test_effectwitness_target_agent.TargetAgentTests.'
         dedicated = prefix + 'test_scoped_process_timeout_has_no_provider_and_terminates'
         with self.assertRaisesRegex(r.Invalid, 'TARGET_PORTABLE_SELECTION'):
-            with r.target_harness(suite, folder, [dedicated]):
+            with r.target_harness(suite, r.TARGET_PATH, folder, [dedicated]):
                 self.fail('Dedicated SDK case entered the portable workspace')
         self.assertEqual(list(folder.iterdir()), [])
         selected = prefix + 'test_tool_return_roundtrip_cannot_be_forged'
-        with r.target_harness(suite, folder, [selected]):
+        with r.target_harness(suite, r.TARGET_PATH, folder, [selected]):
             self.assertTrue(suite.LOCAL.is_relative_to(folder))
             self.assertEqual(contracts.owned_path(suite.LOCAL, task='rpf-48'), suite.LOCAL)
             with self.assertRaisesRegex(RuntimeFailure, 'PATH_OUTSIDE_RPF48'):
                 contracts.owned_path(folder / 'outside.sqlite3', task='rpf-48')
+        self.assertEqual(contracts.ROOT, r.ROOT)
+        self.assertEqual(list(folder.iterdir()), [])
+
+    def test_r70_and_portability_harness_recheck_source_copies(self):
+        from runtime.tests import test_effectwitness_pge_portability as portability
+        from runtime.tests import test_effectwitness_pge_r70 as r70
+
+        r70_path = 'runtime/tests/test_effectwitness_pge_r70.py'
+        def check_portability_context():
+            ctx = portability.c.make_context('a' * 16, (8001, 8002), (8003, 8004), synthetic=True)
+            return lambda: portability.c.TaskContext(ctx.root, ctx.frozen)
+
+        def check_r70_capsule():
+            return r70.s.SourceCapsule.observe().check
+
+        cases = (
+            (portability, r.PORTABILITY_PATH, 'PortabilityTests.test_shared_entry_three_config_modes',
+             check_portability_context, 'TASK_SOURCE'),
+            (r70, r70_path, 'OwnerSourceTests.test_actual_sqlite_commit_and_readonly_oracle',
+             check_r70_capsule, 'SOURCE_DECLARED_OBSERVED'),
+        )
+        for module, path, case, observe, rejection in cases:
+            with self.subTest(path=path):
+                folder = self.folder('source-copy')
+                folder.mkdir(parents=True)
+                case = Path(path).stem + '.' + case
+                with r.pge_harness(module, path, folder, [case]) as mirror:
+                    check = observe()
+                    check()
+                    dependency = mirror / 'runtime/runproof_runtime/effectwitness/orders.py'
+                    with dependency.open('ab') as stream:
+                        stream.write(b'\n# changed fixture dependency\n')
+                    with self.assertRaisesRegex(ValueError, rejection):
+                        check()
+                self.assertEqual(list(folder.iterdir()), [])
+
+    def test_recovery_harness_keeps_legacy_methods_out_and_owner_bound(self):
+        from runtime.runproof_runtime.effectwitness import contracts
+        from runtime.runproof_runtime.models import RuntimeFailure
+        from runtime.tests import test_effectwitness_target_recovery as suite
+
+        folder = self.folder('recovery-owner')
+        folder.mkdir(parents=True)
+        prefix = 'test_effectwitness_target_recovery.TargetRecoveryTests.'
+        with self.assertRaisesRegex(r.Invalid, 'TARGET_PORTABLE_SELECTION'):
+            with r.target_harness(suite, r.RECOVERY_PATH, folder, [prefix + 'test_task_ledger_uses_one_trial_peak_rate_and_six_request_cap']):
+                self.fail('Old budget fixture entered the portable suite')
+        self.assertEqual(list(folder.iterdir()), [])
+        with r.target_harness(suite, r.RECOVERY_PATH, folder,
+                              [prefix + 'test_agent_must_reconcile_unknown_and_returns_are_call_bound']):
+            self.assertTrue(suite.LOCAL.is_relative_to(folder))
+            self.assertEqual(contracts.owned_path(suite.LOCAL, task='rpf-49'), suite.LOCAL)
+            with self.assertRaisesRegex(RuntimeFailure, 'PATH_OUTSIDE_RPF48'):
+                contracts.owned_path(suite.LOCAL, task='rpf-48')
         self.assertEqual(contracts.ROOT, r.ROOT)
         self.assertEqual(list(folder.iterdir()), [])
 

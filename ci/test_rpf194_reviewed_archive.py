@@ -21,24 +21,32 @@ class ReviewedArchiveTests(unittest.TestCase):
         before = (original.read_bytes(), original.stat().st_mtime_ns)
         archive = load_reviewed_archive()
         token = "a" * 32
-        with Gateway(0, token, "http://127.0.0.1:4185", None, reviewed_archive=archive) as server:
+        origin = "http://127.0.0.1:4185"
+        with Gateway(0, token, origin, None, reviewed_archive=archive) as server:
             worker = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.03}, daemon=True)
             worker.start()
 
-            def get(path):
+            def request(path, method="GET", body=None):
+                headers = {"Authorization": "Bearer " + token, "Origin": origin,
+                           "Content-Type": "application/json"}
                 with closing(HTTPConnection("127.0.0.1", server.server_port, timeout=5)) as client:
-                    client.request("GET", path, headers={"Authorization": "Bearer " + token})
+                    client.request(method, path, body=body, headers=headers)
                     reply = client.getresponse()
-                    return reply.status, reply.read()
+                    return reply.status, reply.read(), reply.getheader("Content-Disposition")
 
             try:
-                status, metadata = get(REVIEWED_RPF59)
+                status, metadata, _ = request(REVIEWED_RPF59)
                 self.assertEqual(status, 200)
-                status, raw = get(REVIEWED_RPF59 + "/witness")
+                status, raw, disposition = request(REVIEWED_RPF59 + "/witness")
                 self.assertEqual(status, 200)
-                status, disabled = get(CROSS_DOMAIN + "/capabilities")
+                self.assertEqual(disposition, 'attachment; filename="effectwitness.json"')
+                status, disabled, _ = request(CROSS_DOMAIN + "/capabilities")
                 self.assertEqual(status, 200)
-                self.assertEqual(json.loads(disabled)["reason"], "REVIEWED_ONLY")
+                capability = json.loads(disabled)
+                self.assertEqual((capability["reason"], capability["enabled"], capability["remaining_sessions"]),
+                                 ("REVIEWED_ONLY", False, 0))
+                status, denied, _ = request(CROSS_DOMAIN + "/sessions", "POST", "{}")
+                self.assertEqual((status, json.loads(denied)["error_code"]), (409, "REVIEWED_ONLY"))
             finally:
                 server.shutdown()
                 worker.join(timeout=5)
@@ -46,6 +54,8 @@ class ReviewedArchiveTests(unittest.TestCase):
         self.assertEqual(server.fileno(), -1)
         summary = json.loads(metadata)
         self.assertEqual((summary["source"], summary["status"]), ("REVIEWED", "COMPLETED"))
+        self.assertEqual(summary["session_id"], "rpf59-session-966ab13e1fdf471d")
+        self.assertIs(summary["rows"][1]["fault"]["triggered"], False)
         self.assertEqual(summary["witness"]["status"], "OFFLINE_VERIFIER_PASS")
         self.assertEqual(summary["witness"]["issuer_authenticity"], "NOT_ESTABLISHED")
         self.assertEqual(summary["witness"]["verifier"]["source_commit"], SOURCE_COMMIT)

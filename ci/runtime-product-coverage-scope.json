@@ -1,5 +1,5 @@
 {
-  "policy": "product-runtime/v32",
+  "policy": "product-runtime/v33",
   "exclusions": [
     {
       "route": "FROZEN_PRIVATE_ARTIFACT",
@@ -598,6 +598,21 @@
       "reason": "RPF-74's scripted budget ledger bans the provider resource in its historical fixture. Current Reference Agent tests enforce zero calls and reject provider controls in requests. The current exploration test independently verifies that an unresolved provider attempt blocks further runs.",
       "ids": [
         "test_effectwitness_pge_r74.R74ContractTests.test_provider_resource_forbidden"
+      ]
+    },
+    {
+      "route": "DEDICATED_RUNNER",
+      "reason": "The old normal Gateway test expected reviewed evidence to verify against current sources. The RPF-194 reviewed-only route verifies against the anchored source commit. Product CI checks the downloaded bytes, original digest, session and fault projection, and disabled execution. The normal route now checks that a source mismatch rejects summary and download.",
+      "ids": [
+        "test_effectwitness_lab_cross_domain_gateway.GatewayTests.test_reviewed_anchor_projection_and_unavailable_gate"
+      ]
+    },
+    {
+      "route": "DEDICATED_RUNNER",
+      "reason": "The retired RPF-81 JSONL barrier holds a raw TCP send ticket. Current Reference Agent tests exercise a real SQLite lock after refund commit, replay during and after contention, single receipt, read-only recovery and denial of both write domains while unknown. Current exploration tests check an unresolved model attempt blocks new requests.",
+      "ids": [
+        "test_effectwitness_pge_r81.ConformanceTests.test_lock_timeout_fail_closed",
+        "test_effectwitness_pge_r81.ConformanceTests.test_unknown_denies_all_domains_roles_old_send"
       ]
     }
   ]

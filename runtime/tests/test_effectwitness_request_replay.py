@@ -918,6 +918,83 @@ with patch.object(product_local_session, "ROOT", owner.parent):
             self.assertEqual(reader.reservation_counts(), (1, 1))
         self.assertEqual(file_facts(self.owner), original_files)
 
+    def test_refund_session_ledger_busy_preserves_readback_and_blocks_replay(self):
+        ledger = self.owner / "ledger.sqlite"
+        ledger_and_lock = (ledger, self.owner / "writer.lock")
+        write_uri = ledger.as_uri() + "?mode=rw"
+        sqlite_errors = []
+        connect = sqlite3.connect
+        refund = OrderPort.write_once
+
+        class CheckedWriter(sqlite3.Connection):
+            def execute(self, sql, *args):
+                try:
+                    return super().execute(sql, *args)
+                except sqlite3.OperationalError as error:
+                    if sql == "BEGIN IMMEDIATE":
+                        sqlite_errors.append(error.sqlite_errorname)
+                    raise
+
+        def bounded_writer(database, *args, **kwargs):
+            if database == write_uri:
+                kwargs.update(timeout=0.05, factory=CheckedWriter)
+            return connect(database, *args, **kwargs)
+
+        payload = canonical(self.request)
+        lookup = "/request/" + self.request["request_id"]
+        new_payload = canonical(self.request | {"request_id": "second-during-recovery"})
+        busy = (503, canonical({"error": "RECONCILE_REQUIRED"}), None)
+        denied = (409, canonical({"error": "SESSION_NOT_ADMITTED"}), None)
+        with closing(connect(write_uri, uri=True, check_same_thread=False)) as contender:
+            def commit_and_hold_ledger(port):
+                refund(port)
+                contender.execute("BEGIN IMMEDIATE")
+
+            with self.gateway(readonly=False) as (_, request):
+                with (patch.object(sqlite3, "connect", side_effect=bounded_writer),
+                      patch.object(OrderPort, "write_once", autospec=True, side_effect=commit_and_hold_ledger) as write,
+                      patch.object(OpsPort, "write_once", side_effect=AssertionError("unexpected configuration write"))):
+                    self.assertEqual(request("/session", "POST", payload), busy)
+                    status, raw, _ = request(lookup)
+                    self.assertEqual(status, 200)
+                    pending = json.loads(raw)
+                    self.assertEqual(pending["status"], "RUNNING")
+                    self.assertEqual([event["kind"] for event in pending["events"]].count("WRITE_INTENT"), 1)
+                    self.assertEqual(pending["provider_reservations"], 0)
+                    original = file_facts(self.owner, omit=ledger_and_lock)
+                    self.assertEqual(request("/session", "POST", payload), busy)
+                    self.assertEqual(request("/session", "POST", new_payload), denied)
+                    self.assertEqual(request(lookup), (200, raw, None))
+                    self.assertEqual(file_facts(self.owner, omit=ledger_and_lock), original)
+                    write.assert_called_once()
+                contender.rollback()
+        self.assertEqual(sqlite_errors, ["SQLITE_BUSY"] * 3)
+
+        with (patch.object(AgentProduct, "reserve", side_effect=AssertionError("new reservation after restart")),
+              patch.object(OrderPort, "write_once", side_effect=AssertionError("unexpected refund retry")),
+              patch.object(OpsPort, "write_once", side_effect=AssertionError("unexpected configuration write")),
+              self.gateway(readonly=False) as (_, request)):
+            status, raw, _ = request(lookup)
+            self.assertEqual(status, 200)
+            saved = json.loads(raw)
+            self.assertEqual(saved["status"], "RECONCILE_REQUIRED")
+            self.assertEqual(saved["session_id"], pending["session_id"])
+            self.assertEqual(saved["events"][-1]["data"]["reason"], "INTERRUPTED_NO_REPLAY")
+            self.assertEqual(request("/session", "POST", payload), (200, raw, None))
+            self.assertEqual(request("/session", "POST", new_payload), denied)
+            status, raw, anchor = request("/investigation/" + saved["session_id"])
+        self.assertEqual((status, anchor), (200, sha256(raw).hexdigest()))
+        assessment = verify(raw, anchor)["assessment"]
+        self.assertEqual(assessment["domains"][0]["effect"], "COMMITTED")
+        self.assertEqual(assessment["next"], "MANUAL_REVIEW_NO_REPLAY")
+        self.assert_original_refund(saved)
+        folder = self.owner / saved["session_id"]
+        self.assertFalse((folder / "ops.sqlite").exists())
+        self.assertEqual(file_facts(self.owner, omit=ledger_and_lock), original)
+        with AgentProduct(self.owner).open(readonly=True) as reader:
+            self.assertEqual(reader.reservation_counts(), (1, 1))
+            self.assertEqual(reader.lookup("request", self.request["request_id"]), (saved, None))
+
     def test_writable_gateway_recovers_after_body_size_rejection(self):
         with self.gateway(readonly=False) as (_, request):
             before = request("/capability")

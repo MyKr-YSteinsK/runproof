@@ -736,35 +736,7 @@
       "path": "runtime/tests/test_effectwitness_pge_portability.py",
       "source_sha256": "0a900e9f5fa519cdef578d45707f5c01c7540707a0c13695ec59c5924fa18094",
       "default": "PORTABLE",
-      "rules": [
-        {
-          "selector": "PortabilityTests.test_shared_entry_three_config_modes",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 35,
-            "marker": "ctx=c.make_context(uuid.uuid4().hex[:16],(8001,8002),(8003,8004),synthetic=True,mode=mode);ctx.root.mkdir(parents=True);ledger=c.Ledger(ctx,ctx.root/'account',create=True);meta=ledger.reserve('metadata');ledger.settle(meta,status='PASS');ct=ctx.public()['cold_contract'];cold_t=ledger.reserve('cold',domain=c.DOMAINS[1],run_id=ct['experiment']['run_id']);j=config.Journal(ledger,ct['experiment']['run_id']);host=config.Host(ct,config.ConfigLiveMemoryBackend(),j);sdk=drive(host,ct,987);ledger.settle(cold_t,popen_pid=987,status='COMPLETED');cold={'status':'PASS','source_kind':'FIXTURE_SCRIPTED','contract':ct,'sources':c.sources(),'verifier':v.identity(),'sdk':sdk,'tool_trace':host.tool_trace,'completions':host.provider_responses,'events':j.events,'checks':{'synthetic':True}}"
-          }
-        },
-        {
-          "selector": "PortabilityTests.test_twenty_two_reanchored_semantic_attacks",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 35,
-            "marker": "ctx=c.make_context(uuid.uuid4().hex[:16],(8001,8002),(8003,8004),synthetic=True,mode=mode);ctx.root.mkdir(parents=True);ledger=c.Ledger(ctx,ctx.root/'account',create=True);meta=ledger.reserve('metadata');ledger.settle(meta,status='PASS');ct=ctx.public()['cold_contract'];cold_t=ledger.reserve('cold',domain=c.DOMAINS[1],run_id=ct['experiment']['run_id']);j=config.Journal(ledger,ct['experiment']['run_id']);host=config.Host(ct,config.ConfigLiveMemoryBackend(),j);sdk=drive(host,ct,987);ledger.settle(cold_t,popen_pid=987,status='COMPLETED');cold={'status':'PASS','source_kind':'FIXTURE_SCRIPTED','contract':ct,'sources':c.sources(),'verifier':v.identity(),'sdk':sdk,'tool_trace':host.tool_trace,'completions':host.provider_responses,'events':j.events,'checks':{'synthetic':True}}"
-          }
-        },
-        {
-          "selector": "PortabilityTests.test_duplicate_refund_unknown_write_restart_torn_wal",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 81,
-            "marker": "ctx=c.make_context(uuid.uuid4().hex[:16],(8001,8002),(8003,8004),synthetic=True);ctx.root.mkdir(parents=True);ledger=c.Ledger(ctx,ctx.root/'account',create=True);ticket=ledger.reserve('sqlite_refund');ledger.settle(ticket,status='COMMITTED')"
-          }
-        }
-      ],
+      "rules": [],
       "required_ids": [
         "test_effectwitness_pge_portability.PortabilityTests.test_duplicate_refund_unknown_write_restart_torn_wal",
         "test_effectwitness_pge_portability.PortabilityTests.test_host_provider_denial_and_repeat_write",
@@ -1251,24 +1223,6 @@
       "source_sha256": "e346e1a357b859e68a221dd1dc6a03e321e77eb4d08b8be981eaefe1db6d0919",
       "default": "PORTABLE",
       "rules": [
-        {
-          "selector": "OwnerSourceTests.test_actual_sqlite_commit_and_readonly_oracle",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 94,
-            "marker": "ctx,ct,ledger,gate=setup();ctx.root.mkdir(parents=True)"
-          }
-        },
-        {
-          "selector": "OwnerSourceTests.test_torn_wal_and_owner_tamper",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 104,
-            "marker": "ctx,ct,_,_=setup();ctx.root.mkdir(parents=True);ledger=Ledger(ctx,create=True)"
-          }
-        },
         {
           "selector": "OwnerSourceTests.test_real_junction_rejected",
           "route": "WINDOWS_NATIVE",
@@ -3142,7 +3096,7 @@
     },
     {
       "path": "runtime/tests/test_effectwitness_request_replay.py",
-      "source_sha256": "0d5a9323057cad3e06e0ff88e5ce688898e180c7b2e5633ba6a4b1937d24cab4",
+      "source_sha256": "8754ca4d1baf5478e814cf1785a69c89898b6a648e3a02f0f2582988e16e33fc",
       "default": "PORTABLE",
       "rules": [],
       "required_ids": [
@@ -3170,6 +3124,7 @@
         "test_effectwitness_request_replay.RequestReplayTests.test_readonly_gateway_reopens_exact_session_and_request",
         "test_effectwitness_request_replay.RequestReplayTests.test_refreshed_investigations_require_their_own_saved_digest",
         "test_effectwitness_request_replay.RequestReplayTests.test_refund_lost_acknowledgements_hold_replay_and_new_reservations",
+        "test_effectwitness_request_replay.RequestReplayTests.test_refund_session_ledger_busy_preserves_readback_and_blocks_replay",
         "test_effectwitness_request_replay.RequestReplayTests.test_reopen_hardlinked_ledger_stops_before_opening_database",
         "test_effectwitness_request_replay.RequestReplayTests.test_reopen_ledger_in_wrong_named_directory_is_rejected",
         "test_effectwitness_request_replay.RequestReplayTests.test_reopen_linked_owner_stops_before_opening_ledger",
@@ -3318,7 +3273,43 @@
       "default": "PORTABLE",
       "rules": [
         {
-          "selector": "TargetRecoveryTests",
+          "selector": "TargetRecoveryTests.test_offline_recovery_verifier_downgrades_missing_live_facts_and_anchor",
+          "route": "DEDICATED_RUNNER",
+          "reason": "Class fixture writes historical task-owned root; original scoped runner required, transplant not authorized by rev-2",
+          "evidence": {
+            "line": 28,
+            "marker": "LOCAL.mkdir(parents=True, exist_ok=True)"
+          }
+        },
+        {
+          "selector": "TargetRecoveryTests.test_offline_recovery_verifier_rejects_wrong_anchor_and_tampering",
+          "route": "DEDICATED_RUNNER",
+          "reason": "Class fixture writes historical task-owned root; original scoped runner required, transplant not authorized by rev-2",
+          "evidence": {
+            "line": 28,
+            "marker": "LOCAL.mkdir(parents=True, exist_ok=True)"
+          }
+        },
+        {
+          "selector": "TargetRecoveryTests.test_task_ledger_uses_one_trial_peak_rate_and_six_request_cap",
+          "route": "DEDICATED_RUNNER",
+          "reason": "Class fixture writes historical task-owned root; original scoped runner required, transplant not authorized by rev-2",
+          "evidence": {
+            "line": 28,
+            "marker": "LOCAL.mkdir(parents=True, exist_ok=True)"
+          }
+        },
+        {
+          "selector": "TargetRecoveryTests.test_unanchored_complete_facts_are_still_not_proven",
+          "route": "DEDICATED_RUNNER",
+          "reason": "Class fixture writes historical task-owned root; original scoped runner required, transplant not authorized by rev-2",
+          "evidence": {
+            "line": 28,
+            "marker": "LOCAL.mkdir(parents=True, exist_ok=True)"
+          }
+        },
+        {
+          "selector": "TargetRecoveryTests.test_v1_profile_keeps_logical_owner_and_rpf49_is_only_storage_owner",
           "route": "DEDICATED_RUNNER",
           "reason": "Class fixture writes historical task-owned root; original scoped runner required, transplant not authorized by rev-2",
           "evidence": {

@@ -401,8 +401,13 @@ SELECT_WORK = Path('.local/rpf-59')
 SELECT_LEGACY_CASE = 'spikes/rpf-58/rev-2/cross-domain-portability-evidence.json'
 SELECT_LEGACY_SHA = '03aa9ac84f725de982b537a8882b27b764aaf6da9868b9a65a2cdcfd6e4d208d'
 CAPABILITY_PATH = 'runtime/tests/test_effectwitness_pge_target_capability.py'
+PORTABILITY_PATH = 'runtime/tests/test_effectwitness_pge_portability.py'
 TARGET_PATH = 'runtime/tests/test_effectwitness_target_agent.py'
-TARGET_SHA = 'acbfd2f5990eb3dfa254d630908e8e0cbfba4656f7af07c1625b859f9dabc04b'
+RECOVERY_PATH = 'runtime/tests/test_effectwitness_target_recovery.py'
+TARGET_TESTS = {
+    TARGET_PATH: ('acbfd2f5990eb3dfa254d630908e8e0cbfba4656f7af07c1625b859f9dabc04b', 'rpf-48'),
+    RECOVERY_PATH: ('36fc2ebf5a4d86f2f19f0b88f1eadb6c7d8b3b30290463db143749b61f376344', 'rpf-49'),
+}
 
 PGE_TEST_SOURCES = {
     'runtime/tests/test_effectwitness_pge_r65.py': '24fed9a75823aa1d76f8720b1b9422b62fa01b100f571438792b099eec6131da',
@@ -411,9 +416,12 @@ PGE_TEST_SOURCES = {
     R74_PATH: '594013696e29c39b1b798d0b4620dfb164385642abe9a35f4729c561e153d707',
     SELECT_PATH: '317631f6853d0a10003d0f1143e275233275f50148aac60678571b8e6beeb8e7',
     CAPABILITY_PATH: 'e27fd150e9c880acea780607f176c3e6c1e73fecf834dac42cbecd6514d533c5',
+    PORTABILITY_PATH: '0a900e9f5fa519cdef578d45707f5c01c7540707a0c13695ec59c5924fa18094',
 }
 PGE_WORK = {R74_PATH: R74_WORK, SELECT_PATH: SELECT_WORK, CAPABILITY_PATH: Path('.local/rpf-62')}
+PGE_FLAT_SOURCES = {SELECT_PATH, CAPABILITY_PATH, PORTABILITY_PATH}
 PGE_OWNER_TEST_SOURCES = {
+    'runtime/tests/test_effectwitness_pge_r70.py': 'e346e1a357b859e68a221dd1dc6a03e321e77eb4d08b8be981eaefe1db6d0919',
     'runtime/tests/test_effectwitness_pge_r71.py': 'd11733f56ea35d5db606a5ac2a9d39bbb648ac1ebd5b54cbff5fe84d53ae87d2',
     'runtime/tests/test_effectwitness_pge_r72.py': 'a770c5027c3dd8d6ac04abc89eec54414f3de15741565d17a67333f56a3ba41b',
     'runtime/tests/test_effectwitness_pge_r72r2.py': '93c8a5ec4bb7142d8bff54b7fb1c9e2615b23ecb96e251bc0b6b61af2a4ec3af',
@@ -477,7 +485,7 @@ def pge_harness(module, path, folder, selection):
         sources = module.s.source_map
     else:
         owners = (module.c,)
-        readers = () if work is not None else owners
+        readers = () if path in PGE_FLAT_SOURCES else owners
         sources = module.c.sources
     require(all(owner.ROOT == ROOT for owner in owners), 'PGE_SOURCE_ROOT')
     identity = sources()
@@ -531,19 +539,20 @@ def pge_harness(module, path, folder, selection):
 
 
 @contextlib.contextmanager
-def target_harness(module, folder, selection):
+def target_harness(module, path, folder, selection):
     from unittest.mock import patch
     from runtime.runproof_runtime.effectwitness import contracts
 
-    require(Path(module.__file__).resolve() == ROOT / TARGET_PATH
-            and source_sha(ROOT / TARGET_PATH) == TARGET_SHA, 'TARGET_HARNESS_SOURCE')
-    require(set(selection) <= portable_ids(TARGET_PATH), 'TARGET_PORTABLE_SELECTION')
+    pin, task = TARGET_TESTS[path]
+    require(Path(module.__file__).resolve() == ROOT / path
+            and source_sha(ROOT / path) == pin, 'TARGET_HARNESS_SOURCE')
+    require(set(selection) <= portable_ids(path), 'TARGET_PORTABLE_SELECTION')
     with TemporaryDirectory(dir=owned(folder), prefix='target-') as directory:
         scratch = owned(Path(directory))
         # Keep the real owned_path check and move only the fixture owner.
         storage = scratch / '.local'
         try:
-            with patch.object(contracts, 'ROOT', scratch), patch.object(module, 'LOCAL', storage / 'rpf-48/tests'):
+            with patch.object(contracts, 'ROOT', scratch), patch.object(module, 'LOCAL', storage / task / 'tests'):
                 yield
         finally:
             if storage.exists():
@@ -730,8 +739,8 @@ def child(module, mode, folder):
             harness = r60_harness(imported, folder)
         elif module in PGE_TEST_SOURCES or module in PGE_OWNER_TEST_SOURCES:
             harness = pge_harness(imported, module, folder, selection)
-        elif module == TARGET_PATH:
-            harness = target_harness(imported, folder, selection)
+        elif module in TARGET_TESTS:
+            harness = target_harness(imported, module, folder, selection)
         else:
             harness = contextlib.nullcontext()
         with harness:
