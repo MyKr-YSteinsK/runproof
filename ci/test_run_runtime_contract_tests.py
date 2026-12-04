@@ -207,9 +207,14 @@ class RouterTests(unittest.TestCase):
         folder.mkdir(parents=True)
         case = 'test_effectwitness_pge_select.SelectTests.test_four_sequences'
         initial = suite.c.sources()
+        legacy = r.ROOT / r.SELECT_LEGACY_CASE
+        checkout_bytes = legacy.read_bytes()
         with r.pge_harness(suite, r.SELECT_PATH, folder, [case]) as mirror:
             self.assertEqual(suite.c.sources(), initial)
             self.assertEqual(suite.WORK, mirror / r.SELECT_WORK / 'tests')
+            canonical = (mirror / r.SELECT_LEGACY_CASE).read_bytes()
+            self.assertEqual(canonical, checkout_bytes.replace(b'\r\n', b'\n'))
+            self.assertEqual(r.sha(canonical), r.SELECT_LEGACY_SHA)
             original = suite.synthetic_payload((0, 0))
             changed = suite.synthetic_payload((0, 0))
             self.assertEqual(changed, original)
@@ -222,6 +227,7 @@ class RouterTests(unittest.TestCase):
             with self.assertRaisesRegex(r.Invalid, 'PGE_UNDECLARED_CHILD'):
                 subprocess.Popen([sys.executable, '-B', '-c', 'pass'])
         self.assertEqual(suite.c.ROOT, r.ROOT)
+        self.assertEqual(legacy.read_bytes(), checkout_bytes)
         self.assertFalse(any(p.is_dir() for p in folder.iterdir()))
 
     def test_target_adapter_keeps_owner_validation_and_dedicated_route(self):

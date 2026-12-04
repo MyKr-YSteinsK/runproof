@@ -399,7 +399,7 @@ R74_WORK = Path('.local/rpf-74')
 SELECT_PATH = 'runtime/tests/test_effectwitness_pge_select.py'
 SELECT_WORK = Path('.local/rpf-59')
 SELECT_LEGACY_CASE = 'spikes/rpf-58/rev-2/cross-domain-portability-evidence.json'
-SELECT_LEGACY_SHA = 'a1ef717ec051453c2b822f2b98c300a5c22344c0c4ba443d4e6c376ae17b62ed'
+SELECT_LEGACY_SHA = '03aa9ac84f725de982b537a8882b27b764aaf6da9868b9a65a2cdcfd6e4d208d'
 CAPABILITY_PATH = 'runtime/tests/test_effectwitness_pge_target_capability.py'
 TARGET_PATH = 'runtime/tests/test_effectwitness_target_agent.py'
 TARGET_SHA = 'acbfd2f5990eb3dfa254d630908e8e0cbfba4656f7af07c1625b859f9dabc04b'
@@ -501,6 +501,8 @@ def pge_harness(module, path, folder, selection):
             copy.parent.mkdir(parents=True, exist_ok=True)
             raw = original.read_bytes()
             if name == SELECT_LEGACY_CASE:
+                # Verify and copy the Git blob bytes, including on CRLF checkouts.
+                raw = raw.replace(b'\r\n', b'\n')
                 require(sha(raw) == SELECT_LEGACY_SHA, 'PGE_LEGACY_CASE_IDENTITY')
             copy.write_bytes(raw)
         try:
