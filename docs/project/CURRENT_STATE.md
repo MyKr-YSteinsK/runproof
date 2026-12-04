@@ -14,6 +14,8 @@ Windows 用新合成目录和实际回环网关验证配置完成后的坏账本
 
 现有请求回归新增坏账本用例，补查伪加角色或 Provider 额度字段时不预约、配置已写但回执丢失时第二进程不能写入，以及重开后仍能按原编号查到待对账会话。Windows 常规和隔离测试入口各通过 48 项。按 `product-runtime/v30` 迁出 RPF-57 账本组四个老用例。现行 SQLite 的完整性、单次写入和恢复仍有产品回归，RPF-57 的固定角色与报价只适用于其研究 runner。Provider 0。原始记录在 `.local/rpf-195/`。 [发行范围](../../ci/runtime-product-coverage-scope.json)
 
+实现提交 `b048059b3c293213cf4a01955492b957067ca2eb` 的产品 CI 通过 231 项 Python 3.12、146 项 Web、5 项 Node 和 1 项 CPython 3.14.7 原验证器检查。发行检查的日志与同次三个制品登记 1,311 项，1,001 项适用、790 项通过、5 项允许跳过、206 项缺少专用结果。新坏账本用例在同一次运行中通过，缺项由 210 减至 206，差集为 RPF-57 的四个方法。发行继续阻断。 [产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/47257839811/job/144789553188) · [发行检查](https://github.com/MyKr-YSteinsK/runproof/actions/runs/47257839892/job/144789553857)
+
 ## 2026-12-04 · RPF-194 在当前网页只读复核旧凭证
 
 新增 `--reviewed-only` 启动选项。用固定提交中的 RPF-59 原验证器复核原字节，成功后用同一份已核验快照提供已审查页和下载。网关只提供这份历史记录和只读状态。当前普通入口的源码错配仍拒绝。原凭证在匹配源码下使用 CPython 3.14.7 可验过，3.12.13 在原验证器中以 `ACTUAL_CALLABLE` 拒绝。只读启动先检查版本与证据。 [Issue #83](https://github.com/MyKr-YSteinsK/runproof/issues/83) · [使用和复核步骤](../项目源文件/RUNBOOK.md#复核跨域-lab-的-rpf-59-原凭证)
