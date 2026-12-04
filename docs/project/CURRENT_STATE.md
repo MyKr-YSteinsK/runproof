@@ -16,6 +16,8 @@ RunProof 从 `33cf231` 快进接回 RPF-148 的 `f713725`。94 个本地历史�
 
 Windows 常规和隔离运行器各通过 11 项跨域用例。在独立 Git 源码导出目录复跑 18 项旧检查和原 Python 归档检查，共 19 项通过。按 `product-runtime/v31` 用六项现行回归接替 18 个旧专用方法，复用已有契约、证据、互斥和中断恢复的通过结果。原始记录在 `.local/rpf-196/`。 [发行范围](../../ci/runtime-product-coverage-scope.json)
 
+实现提交 `c059aba093a48975bc09bdbfb3d3ecca6d22811d` 的产品 CI 通过 237 项 Python 3.12、146 项 Web、5 项 Node 和 1 项 CPython 3.14.7 原验证器检查。发行检查日志及同次三个制品登记 1,317 项，989 项适用、796 项通过、5 项允许跳过、188 项缺少专用结果。六项新增检查均在同次普通运行中通过。对照基线仅迁出上述 18 个旧方法，缺项从 206 减至 188，发行继续阻断。 [产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/47265745093/job/144815807498) · [发行检查](https://github.com/MyKr-YSteinsK/runproof/actions/runs/47265745066/job/144815806081)
+
 ## 2026-12-04 · RPF-195 将旧配置账本检查迁入现行回归
 
 Windows 用新合成目录和实际回环网关验证配置完成后的坏账本。先提交一次并读回同一会话，再将该目录中的一条会话记录改成无效 JSON。查询和调查返回 503 / `READBACK_UNAVAILABLE`，原编号与新编号提交都返回 503 / `RECONCILE_REQUIRED`，读写两种模式重开均拒绝。损坏后的文件字节和修改时间不变，保留一个预约、一个退款收据和一个配置收据。先前保存的 Witness 仍能独立核验。 [Issue #84](https://github.com/MyKr-YSteinsK/runproof/issues/84)
