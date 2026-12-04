@@ -303,6 +303,11 @@ with patch.object(product_local_session, "ROOT", owner.parent):
                 with self.assertRaisesRegex(Conflict, "^SESSION_NOT_ADMITTED$"):
                     writer.create(self.request | {"request_id": "another-write"})
             self.assertEqual(writer.lookup("request", self.request["request_id"]), (record, None))
+            self.assertEqual(writer.reservation_counts(), (1, 1))
+        self.assertEqual(record["provider_reservations"], 0)
+        self.assert_original_refund(record)
+        config = OpsPort(self.owner / record["session_id"] / "ops.sqlite", record["candidates"][1], readonly=True)
+        self.assertEqual(config.read()["receipts"], [config.receipt()])
         self.assertEqual(file_facts(self.owner), original | {Path("writer.lock"): lock_facts})
 
     def test_unavailable_readback_holds_repeated_request_without_more_writes(self):
@@ -635,6 +640,10 @@ with patch.object(product_local_session, "ROOT", owner.parent):
                 ("malformed JSON", b"{"),
                 ("missing request ID", canonical({"mode": MODE})),
                 ("missing mode", canonical({"request_id": self.request["request_id"]})),
+                ("experiment role", canonical(self.request | {"role": "TARGET"})),
+                ("provider reservation", canonical(self.request | {"provider_reservations": 1})),
+                ("provider token limit", canonical(self.request | {"max_tokens": 21000})),
+                ("provider cost limit", canonical(self.request | {"max_cost_cny": 1})),
             )
             framing = (
                 ("missing length", (), 400, "INVALID_BODY"),
@@ -707,6 +716,48 @@ with patch.object(product_local_session, "ROOT", owner.parent):
         self.assert_original_refund(record)
         config = OpsPort(self.owner / record["session_id"] / "ops.sqlite", record["candidates"][1], readonly=True)
         self.assertEqual(config.read()["receipts"], [config.receipt()])
+
+    def test_writable_gateway_holds_corrupt_ledger_without_replaying_configuration(self):
+        lock = self.owner / "writer.lock"
+        lock_facts = (lock.read_bytes(), lock.stat().st_mtime_ns)
+        original_body = canonical(self.request)
+        original_path = "/request/" + self.request["request_id"]
+        with self.gateway(readonly=False) as (_, request):
+            status, raw, _ = request("/session", "POST", original_body)
+            self.assertEqual(status, 200)
+            record = json.loads(raw)
+            self.assertEqual((record["status"], record["provider_reservations"]), ("COMPLETED", 0))
+            ident = record["session_id"]
+            self.assertEqual(request(original_path), (200, raw, None))
+            self.assertEqual(request("/session", "POST", original_body), (200, raw, None))
+            status, witness, fingerprint = request("/witness/" + ident)
+            self.assertEqual((status, fingerprint), (200, sha256(witness).hexdigest()))
+
+            uri = (self.owner / "ledger.sqlite").as_uri() + "?mode=rw"
+            with closing(sqlite3.connect(uri, uri=True)) as db, db:
+                updated = db.execute("UPDATE sessions SET payload=? WHERE id=?", (b"{", ident))
+                self.assertEqual(updated.rowcount, 1)
+            damaged = file_facts(self.owner, omit=(lock,))
+            for path in (original_path, "/investigation/" + ident):
+                with self.subTest(readback=path):
+                    self.assertEqual(request(path), (503, canonical({"error": "READBACK_UNAVAILABLE"}), None))
+            new_body = canonical(self.request | {"request_id": "another-config"})
+            for body in (original_body, new_body):
+                with self.subTest(submission=body):
+                    self.assertEqual(request("/session", "POST", body),
+                                     (503, canonical({"error": "RECONCILE_REQUIRED"}), None))
+
+        for readonly in (False, True):
+            with self.subTest(readonly=readonly), self.assertRaisesRegex(sqlite3.DatabaseError, "^LEDGER_CONTENT$"):
+                with AgentProduct(self.owner).open(readonly=readonly):
+                    self.fail("Damaged ledger reopened")
+        self.assertEqual([path.name for path in self.owner.glob("reservation-*")], ["reservation-0"])
+        self.assert_original_refund(record)
+        config = OpsPort(self.owner / ident / "ops.sqlite", record["candidates"][1], readonly=True)
+        self.assertEqual(config.read()["receipts"], [config.receipt()])
+        checked = verify(witness, fingerprint)
+        self.assertEqual((checked["status"], checked["session_id"]), ("VERIFIED_ANCHORED", ident))
+        self.assertEqual(file_facts(self.owner), damaged | {Path(lock.name): lock_facts})
 
     def test_writable_gateway_discards_cancelled_upload_before_reservation(self):
         with self.gateway(readonly=False) as (server, request), patch.object(server, "handle_error") as unhandled:

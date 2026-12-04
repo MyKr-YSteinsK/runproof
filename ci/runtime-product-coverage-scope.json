@@ -1,5 +1,5 @@
 {
-  "policy": "product-runtime/v29",
+  "policy": "product-runtime/v30",
   "exclusions": [
     {
       "route": "FROZEN_PRIVATE_ARTIFACT",
@@ -545,6 +545,16 @@
         "test_effectwitness_lab_cross_domain_gateway.GatewayTests.test_one_reservation_request_recovery_cancel_restart",
         "test_effectwitness_lab_cross_domain_gateway.GatewayTests.test_real_http_auth_origin_size_type_and_paths",
         "test_effectwitness_lab_cross_domain_gateway.GatewayTests.test_restart_unresolved_and_second_process_lock"
+      ]
+    },
+    {
+      "route": "DEDICATED_RUNNER",
+      "reason": "Current Reference Agent checks cover the unreadable session ledger, exact request replay, one configuration receipt, restart readback, and cross-process writer exclusion. These replace the retired RPF-57 experiment's JSON snapshot and lock fixtures. Its role, token, and price quotas apply to its own provider runner. The supported offline Gateway refuses provider fields and retains its one-session, zero-provider limits.",
+      "ids": [
+        "test_effectwitness_config_pge_coverage.CoverageTests.test_corrupt_ledger_and_duplicate_post",
+        "test_effectwitness_config_pge_coverage.CoverageTests.test_request_role_token_cost_limits",
+        "test_effectwitness_config_pge_coverage.CoverageTests.test_two_processes_cannot_double_reserve",
+        "test_effectwitness_config_pge_coverage.CoverageTests.test_unknown_reservation_restart_and_exclusive_lock"
       ]
     }
   ]

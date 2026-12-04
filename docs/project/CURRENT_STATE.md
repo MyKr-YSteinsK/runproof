@@ -8,6 +8,12 @@ RunProof 从 `33cf231` 快进接回 RPF-148 的 `f713725`。94 个本地历史�
 
 38 份独立工作树已取消登记，原目录及实验文件保留，原登记和分支名与提交的映射存于本机 Git 忽略目录 `.local/one-main-2026-12-01/`。已有的未跟踪研究文件保留原位。唯一开发及交付目录为 `D:/CS/runproof` 的 `main`。 [D-028 补充](DECISIONS.md#2026-12-01-补充唯一工作区与同步验收) · [GPT Project 同步](../项目源文件/00-START_HERE.md#同步-gpt-project)
 
+## 2026-12-04 · RPF-195 将旧配置账本检查迁入现行回归
+
+Windows 用新合成目录和实际回环网关验证配置完成后的坏账本。先提交一次并读回同一会话，再将该目录中的一条会话记录改成无效 JSON。查询和调查返回 503 / `READBACK_UNAVAILABLE`，原编号与新编号提交都返回 503 / `RECONCILE_REQUIRED`，读写两种模式重开均拒绝。损坏后的文件字节和修改时间不变，保留一个预约、一个退款收据和一个配置收据。先前保存的 Witness 仍能独立核验。 [Issue #84](https://github.com/MyKr-YSteinsK/runproof/issues/84)
+
+现有请求回归新增坏账本用例，补查伪加角色或 Provider 额度字段时不预约、配置已写但回执丢失时第二进程不能写入，以及重开后仍能按原编号查到待对账会话。Windows 常规和隔离测试入口各通过 48 项。按 `product-runtime/v30` 迁出 RPF-57 账本组四个老用例。现行 SQLite 的完整性、单次写入和恢复仍有产品回归，RPF-57 的固定角色与报价只适用于其研究 runner。Provider 0。原始记录在 `.local/rpf-195/`。 [发行范围](../../ci/runtime-product-coverage-scope.json)
+
 ## 2026-12-04 · RPF-194 在当前网页只读复核旧凭证
 
 新增 `--reviewed-only` 启动选项。用固定提交中的 RPF-59 原验证器复核原字节，成功后用同一份已核验快照提供已审查页和下载。网关只提供这份历史记录和只读状态。当前普通入口的源码错配仍拒绝。原凭证在匹配源码下使用 CPython 3.14.7 可验过，3.12.13 在原验证器中以 `ACTUAL_CALLABLE` 拒绝。只读启动先检查版本与证据。 [Issue #83](https://github.com/MyKr-YSteinsK/runproof/issues/83) · [使用和复核步骤](../项目源文件/RUNBOOK.md#复核跨域-lab-的-rpf-59-原凭证)
