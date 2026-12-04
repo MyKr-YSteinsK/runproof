@@ -8,6 +8,16 @@ RunProof 从 `33cf231` 快进接回 RPF-148 的 `f713725`。94 个本地历史�
 
 38 份独立工作树已取消登记，原目录及实验文件保留，原登记和分支名与提交的映射存于本机 Git 忽略目录 `.local/one-main-2026-12-01/`。已有的未跟踪研究文件保留原位。唯一开发及交付目录为 `D:/CS/runproof` 的 `main`。 [D-028 补充](DECISIONS.md#2026-12-01-补充唯一工作区与同步验收) · [GPT Project 同步](../项目源文件/00-START_HERE.md#同步-gpt-project)
 
+## 2026-12-05 · RPF-211 说明离线交接缺少哪些材料
+
+只有证据文件时，核验摘要提示向原交接人补要可信记录中这份原文件的完整 SHA-256。本地源码比较可用 `--summary zh-CN` 或 `--summary en-US`。查不到匹配时提示扩大本批候选或补要完整原提交或对应源码包。候选无法比较时提示先核对已有匹配和不可用列表，再决定补要哪些版本材料。 [Issue #100](https://github.com/MyKr-YSteinsK/runproof/issues/100)
+
+本机复用两份合成报告。默认核验结果和三种源码查找结果的 JSON 原始字节及退出码一致。部分缺失仍报告已找到的匹配，匹配历史源码后的原验证器复核通过，保全输入的字节与修改时间一致。文件核验和源码查找的相关 Python 套件及公开文档检查通过。Provider 0。证据见 `.local/rpf-211/`。
+
+实现提交 `cbe1453627ba594f49363925500e2891b165999d` 的产品 CI 通过 420 项。Canonical `product-runtime/v33` 的 987 项必需检查为 982 项通过、5 项按规则跳过、0 缺项。核对实际 checkout 和同次三份发行检查制品。 [产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/47380841300/job/145208208728) · [发行检查](https://github.com/MyKr-YSteinsK/runproof/actions/runs/47380841280/job/145208208331)
+
+下一轮实走完成会话的发送者交接。核对调查报告和原执行凭证能否连同各自的完整指纹交给接手人。交换文件做拒绝对照。复用现有下载和核验入口，复现后再决定需要修复的步骤。
+
 ## 2026-12-05 · RPF-210 为离线核验失败提供终端操作提示
 
 用 `--summary zh-CN` 或 `--summary en-US` 核验保存的证据时，指纹错配会提示依据可信交接记录换文件，源码不符会提示保留原件及指纹并从本地 Git 寻找匹配版本。不可读文件与超出大小限制也分别给出操作提示。提示输出到 stderr，stdout 继续提供原 JSON 错误。 [Issue #99](https://github.com/MyKr-YSteinsK/runproof/issues/99)
