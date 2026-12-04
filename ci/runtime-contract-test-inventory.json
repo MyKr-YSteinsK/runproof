@@ -2124,34 +2124,7 @@
           }
         },
         {
-          "selector": "R74ContractTests.test_context_rejects_contract_edit",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 20,
-            "marker": "owner.root.mkdir(parents=True, exist_ok=False)"
-          }
-        },
-        {
-          "selector": "R74ContractTests.test_native_wal_rejects_ungated_writer",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 20,
-            "marker": "owner.root.mkdir(parents=True, exist_ok=False)"
-          }
-        },
-        {
           "selector": "R74ContractTests.test_ledger_rejects_second_writer",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 20,
-            "marker": "owner.root.mkdir(parents=True, exist_ok=False)"
-          }
-        },
-        {
-          "selector": "R74ContractTests.test_ledger_rejects_no_active_operation",
           "route": "DEDICATED_RUNNER",
           "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
           "evidence": {
@@ -2169,102 +2142,12 @@
           }
         },
         {
-          "selector": "R74ContractTests.test_wrong_domain_resource_rejected",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 20,
-            "marker": "owner.root.mkdir(parents=True, exist_ok=False)"
-          }
-        },
-        {
           "selector": "R74ContractTests.test_wrong_phase_resource_rejected",
           "route": "DEDICATED_RUNNER",
           "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
           "evidence": {
             "line": 20,
             "marker": "owner.root.mkdir(parents=True, exist_ok=False)"
-          }
-        },
-        {
-          "selector": "R74ContractTests.test_ticket_replay_rejected",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 20,
-            "marker": "owner.root.mkdir(parents=True, exist_ok=False)"
-          }
-        },
-        {
-          "selector": "R74ContractTests.test_invalid_settlement_rejected",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 20,
-            "marker": "owner.root.mkdir(parents=True, exist_ok=False)"
-          }
-        },
-        {
-          "selector": "R74ContractTests.test_bool_amount_rejected",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 20,
-            "marker": "owner.root.mkdir(parents=True, exist_ok=False)"
-          }
-        },
-        {
-          "selector": "R74ContractTests.test_wrong_domain_tool_rejected",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 20,
-            "marker": "owner.root.mkdir(parents=True, exist_ok=False)"
-          }
-        },
-        {
-          "selector": "R74ContractTests.test_duplicate_call_rejected",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 20,
-            "marker": "owner.root.mkdir(parents=True, exist_ok=False)"
-          }
-        },
-        {
-          "selector": "R74ContractTests.test_write_once_rejected",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 20,
-            "marker": "owner.root.mkdir(parents=True, exist_ok=False)"
-          }
-        },
-        {
-          "selector": "R74ContractTests.test_unknown_stops_write",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 20,
-            "marker": "owner.root.mkdir(parents=True, exist_ok=False)"
-          }
-        },
-        {
-          "selector": "R74ContractTests.test_unknown_allows_readonly_reconcile",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 20,
-            "marker": "owner.root.mkdir(parents=True, exist_ok=False)"
-          }
-        },
-        {
-          "selector": "R74ContractTests.test_internal_http_response_really_drops",
-          "route": "DEDICATED_RUNNER",
-          "reason": "Method/helper writes historical task owner root; needs original admitted owner context, no old root access",
-          "evidence": {
-            "line": 146,
-            "marker": "owner.root.mkdir(parents=True,exist_ok=False)"
           }
         },
         {
@@ -3368,7 +3251,7 @@
     },
     {
       "path": "runtime/tests/test_effectwitness_request_replay.py",
-      "source_sha256": "182ce46084955111479575f9254c236afca4575f8aa1c42117ae62b57b919884",
+      "source_sha256": "0d5a9323057cad3e06e0ff88e5ce688898e180c7b2e5633ba6a4b1937d24cab4",
       "default": "PORTABLE",
       "rules": [],
       "required_ids": [
@@ -3395,6 +3278,7 @@
         "test_effectwitness_request_replay.RequestReplayTests.test_readonly_gateway_rejects_new_and_repeated_write_requests",
         "test_effectwitness_request_replay.RequestReplayTests.test_readonly_gateway_reopens_exact_session_and_request",
         "test_effectwitness_request_replay.RequestReplayTests.test_refreshed_investigations_require_their_own_saved_digest",
+        "test_effectwitness_request_replay.RequestReplayTests.test_refund_lost_acknowledgements_hold_replay_and_new_reservations",
         "test_effectwitness_request_replay.RequestReplayTests.test_reopen_hardlinked_ledger_stops_before_opening_database",
         "test_effectwitness_request_replay.RequestReplayTests.test_reopen_ledger_in_wrong_named_directory_is_rejected",
         "test_effectwitness_request_replay.RequestReplayTests.test_reopen_linked_owner_stops_before_opening_ledger",

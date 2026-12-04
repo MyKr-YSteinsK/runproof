@@ -24,10 +24,10 @@ import sys
 ROOT=Path(__file__).resolve().parents[1]
 BASE='1b949b60ff6b52a911b7ebcdd8b05a23311a5ba9'
 PINS={
- 'ci/reconcile-rpf86-required-coverage.py':'c6d1a08b7e84bba00690e4eba4bc632003ed4fe5',
+ 'ci/reconcile-rpf86-required-coverage.py':'acf51d517998618e06d49644a518a5c8b229e199',
  'ci/run-rpf88-r72-owner-scope.py':'6ca463addf0b861dfe1be854ea305d5f5b369c9c',
- 'ci/verify-runtime-coverage-handoff.py':'42d25d3a1038c3c0e2e45a146c05f49652526fd6',
- 'ci/run-runtime-contract-tests.py':'2b940a1da2b3609ec67c1ade748ad1f61be57a9e',
+ 'ci/verify-runtime-coverage-handoff.py':'84fde7f786def3fcdc2ecce9ab65eb58a587a9ba',
+ 'ci/run-runtime-contract-tests.py':'d9547115258aa0de35ca8e85ad8e5ed6fd3b7822',
  'ci/runtime-contract-test-matrix.json':'ed827c3dc354c18c9d4b7bc63384805e50e97785',
  '.github/workflows/release-gate.yml':'a73a8aca3e6a7bddb6e7ca670684adaabb8f3805'}
 class Invalid(ValueError):pass

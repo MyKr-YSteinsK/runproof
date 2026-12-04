@@ -392,11 +392,14 @@ def guard(folder):
 
 R60_PATH = 'runtime/tests/test_effectwitness_lab_cross_domain.py'
 R60_SHA = '06bac79a3a297df75e6ae555468b7bf3be74d4ac190073c39c9545f3348d9773'  # fixed RPF83 harness, all original method bodies unchanged
+R74_PATH = 'runtime/tests/test_effectwitness_pge_r74.py'
+R74_WORK = Path('.local/rpf-74')
 
 PGE_TEST_SOURCES = {
     'runtime/tests/test_effectwitness_pge_r65.py': '24fed9a75823aa1d76f8720b1b9422b62fa01b100f571438792b099eec6131da',
     'runtime/tests/test_effectwitness_pge_r66.py': '2d6bd1a0d1b9d5f51cf1bef96668859a6cc0d7ab32cce2ca9b76448197200f1b',
     'runtime/tests/test_effectwitness_pge_r67.py': '23d77100fa046ef6c66980d42e6e0fcc8f0ae7575e2da26035350ded0eadaf97',
+    R74_PATH: '594013696e29c39b1b798d0b4620dfb164385642abe9a35f4729c561e153d707',
 }
 PGE_OWNER_TEST_SOURCES = {
     'runtime/tests/test_effectwitness_pge_r71.py': 'd11733f56ea35d5db606a5ac2a9d39bbb648ac1ebd5b54cbff5fe84d53ae87d2',
@@ -418,11 +421,17 @@ def pge_harness(module, path, folder, selection):
     portable = {row['id'] for row in classify(manifest, manifest['required_ids']) if row['route'] == 'PORTABLE'}
     require(set(selection) <= portable, 'PGE_PORTABLE_SELECTION')
     folder = owned(folder)
-    if path in PGE_OWNER_TEST_SOURCES:
-        owners = (module.s, module.s.native)
+    if path == R74_PATH:
+        from runtime.runproof_runtime.effectwitness import pge_r74_owner_source
+
+        owners, readers = (module.c,), (pge_r74_owner_source,)
+        sources = pge_r74_owner_source.source_identity
+        require(module.c.WORK == ROOT / R74_WORK, 'PGE_SOURCE_ROOT')
+    elif path in PGE_OWNER_TEST_SOURCES:
+        owners = readers = (module.s, module.s.native)
         sources = module.s.source_map
     else:
-        owners = (module.c,)
+        owners = readers = (module.c,)
         sources = module.c.sources
     require(all(owner.ROOT == ROOT for owner in owners), 'PGE_SOURCE_ROOT')
     identity = sources()
@@ -433,7 +442,8 @@ def pge_harness(module, path, folder, selection):
                              ImportFrom=ast.ImportFrom)
     with TemporaryDirectory(dir=folder, prefix='pge-') as directory:
         mirror = owned(Path(directory))
-        for name in identity:
+        files = identity['files'] if path == R74_PATH else identity
+        for name in files:
             relative = Path(name)
             require(relative.parts and relative.parts[0] in ('runtime', 'spikes')
                     and not relative.is_absolute() and '..' not in relative.parts, 'PGE_SOURCE_PATH')
@@ -445,7 +455,10 @@ def pge_harness(module, path, folder, selection):
         with contextlib.ExitStack() as scopes:
             for owner in owners:
                 scopes.enter_context(patch.object(owner, 'ROOT', mirror))
-                scopes.enter_context(patch.object(owner, 'ast', parser))
+            for reader in readers:
+                scopes.enter_context(patch.object(reader, 'ast', parser))
+            if path == R74_PATH:
+                scopes.enter_context(patch.object(module.c, 'WORK', mirror / R74_WORK))
             require(sources() == identity, 'PGE_SOURCE_COPY')
             try:
                 yield mirror

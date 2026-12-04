@@ -16,8 +16,8 @@ import sys
 ROOT = Path(__file__).absolute().parents[1]
 INVENTORY = 'ci/runtime-contract-test-inventory.json'
 PINS = {
-    'ci/run-runtime-contract-tests.py': '2b940a1da2b3609ec67c1ade748ad1f61be57a9e',
-    'ci/verify-runtime-coverage-handoff.py': '42d25d3a1038c3c0e2e45a146c05f49652526fd6',
+    'ci/run-runtime-contract-tests.py': 'd9547115258aa0de35ca8e85ad8e5ed6fd3b7822',
+    'ci/verify-runtime-coverage-handoff.py': '84fde7f786def3fcdc2ecce9ab65eb58a587a9ba',
 }
 ROUTES = {'PORTABLE', 'WINDOWS_NATIVE', 'DEDICATED_RUNNER',
           'LEGACY_SDK_PRECONDITION', 'FROZEN_PRIVATE_ARTIFACT', 'LEGACY_OWNER_ROOT'}

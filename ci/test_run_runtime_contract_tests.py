@@ -165,6 +165,40 @@ class RouterTests(unittest.TestCase):
                 self.fail('RPF-88 dedicated case entered the portable workspace')
         self.assertEqual(list(folder.iterdir()), [])
 
+    def test_r74_harness_preserves_source_and_owns_workspace(self):
+        from runtime.tests import test_effectwitness_pge_r74 as suite
+
+        folder = self.folder('pge-r74')
+        folder.mkdir(parents=True)
+        capsule = suite.SourceCapsule.observe()
+        owner = suite.OwnerScope('rpf74-0123456789abcdef')
+        case = 'test_effectwitness_pge_r74.R74ContractTests.test_unknown_allows_readonly_reconcile'
+        with r.pge_harness(suite, r.R74_PATH, folder, [case]) as mirror:
+            capsule.check()
+            self.assertEqual(owner.root, mirror / r.R74_WORK / 'sessions' / owner.run_id)
+            owner.root.mkdir(parents=True)
+            copied = mirror / r.R74_PATH
+            original = (r.ROOT / r.R74_PATH).read_bytes()
+            self.assertEqual(copied.read_bytes(), original)
+            copied.write_bytes(original + b'\n# changed source bytes\n')
+            with self.assertRaisesRegex(ValueError, 'SOURCE_DRIFT'):
+                capsule.check()
+        self.assertEqual(suite.c.ROOT, r.ROOT)
+        self.assertEqual(suite.c.WORK, r.ROOT / r.R74_WORK)
+        capsule.check()
+        self.assertEqual(list(folder.iterdir()), [])
+
+    def test_r74_harness_rejects_excluded_fixture(self):
+        from runtime.tests import test_effectwitness_pge_r74 as suite
+
+        folder = self.folder('pge-r74-exclusion')
+        folder.mkdir(parents=True)
+        case = 'test_effectwitness_pge_r74.R74ContractTests.test_provider_resource_forbidden'
+        with self.assertRaisesRegex(r.Invalid, 'PGE_PORTABLE_SELECTION'):
+            with r.pge_harness(suite, r.R74_PATH, folder, [case]):
+                self.fail('Excluded old fixture entered the portable workspace')
+        self.assertEqual(list(folder.iterdir()), [])
+
     def test_duplicate_and_nonfinite_json_fail(self):
         for raw in ['{"a":1,"a":2}','{"a":NaN}','{"a":Infinity}']:
             with self.subTest(raw=raw),self.assertRaises(r.Invalid):r.strict(raw)

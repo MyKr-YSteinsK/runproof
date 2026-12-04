@@ -846,6 +846,78 @@ with patch.object(product_local_session, "ROOT", owner.parent):
         config = OpsPort(self.owner / record["session_id"] / "ops.sqlite", record["candidates"][1], readonly=True)
         self.assertEqual(config.read()["receipts"], [config.receipt()])
 
+    def test_refund_lost_acknowledgements_hold_replay_and_new_reservations(self):
+        write_once = OrderPort.write_once
+        refund_committed = Event()
+        reply_dropped = Event()
+
+        def lose_tool_acknowledgement(port):
+            write_once(port)
+            refund_committed.set()
+            raise OSError("synthetic acknowledgement loss after refund commit")
+
+        payload = canonical(self.request)
+        lookup = "/request/" + self.request["request_id"]
+        with self.gateway(readonly=False) as (server, request):
+            end_headers = server.RequestHandlerClass.end_headers
+
+            def drop_reply(handler):
+                if handler.command == "POST" and refund_committed.is_set():
+                    reply_dropped.set()
+                    raise ConnectionAbortedError("synthetic client reply loss")
+                return end_headers(handler)
+
+            with (patch.object(OrderPort, "write_once", autospec=True, side_effect=lose_tool_acknowledgement) as write,
+                  patch.object(server.RequestHandlerClass, "end_headers", drop_reply)):
+                with self.assertRaises(RemoteDisconnected):
+                    request("/session", "POST", payload)
+            write.assert_called_once()
+            self.assertTrue(reply_dropped.is_set())
+
+        with AgentProduct(self.owner).open(readonly=True) as reader:
+            record, witness = reader.lookup("request", self.request["request_id"])
+            self.assertEqual(reader.reservation_counts(), (1, 1))
+        self.assertIsNone(witness)
+        self.assertEqual(record["status"], "RECONCILE_REQUIRED")
+        self.assertEqual(record["provider_reservations"], 0)
+        self.assertEqual(record["events"][-1]["data"], {"reason": "READBACK_REQUIRED_NO_REPLAY"})
+        self.assertEqual([event["kind"] for event in record["events"]].count("WRITE_INTENT"), 1)
+        folder = self.owner / record["session_id"]
+        original_files = file_facts(self.owner)
+
+        with (patch.object(AgentProduct, "reserve", side_effect=AssertionError("reserved after interruption")),
+              patch.object(OrderPort, "write_once", side_effect=AssertionError("refund replay")),
+              patch.object(OpsPort, "write_once", side_effect=AssertionError("configuration ran after interruption"))):
+            with self.gateway(readonly=False) as (_, request):
+                self.assertEqual(request(lookup), (200, canonical(record), None))
+                self.assertEqual(request("/session", "POST", payload), (200, canonical(record), None))
+                new_request = canonical(self.request | {"request_id": "different-refund"})
+                self.assertEqual(request("/session", "POST", new_request),
+                                 (409, canonical({"error": "SESSION_NOT_ADMITTED"}), None))
+                self.assertEqual(request("/request/different-refund"),
+                                 (404, canonical({"error": "NOT_FOUND"}), None))
+                self.assertEqual(request("/witness/" + record["session_id"]),
+                                 (404, canonical({"error": "NOT_FOUND"}), None))
+                status, investigation, anchor = request("/investigation/" + record["session_id"])
+        self.assertEqual((status, anchor), (200, sha256(investigation).hexdigest()))
+        checked = verify(investigation, anchor)
+        self.assertEqual(checked["status"], "VERIFIED_ANCHORED")
+        self.assertEqual(checked["assessment"]["next"], "MANUAL_REVIEW_NO_REPLAY")
+        self.assertEqual(checked["assessment"]["domains"][0]["effect"], "COMMITTED")
+        self.assertFalse((folder / "ops.sqlite").exists())
+
+        order = OrderPort(folder / "order.sqlite", record["candidates"][0], readonly=True)
+        with closing(sqlite3.connect(order.path.as_uri() + "?mode=ro", uri=True)) as reader:
+            reader.execute("PRAGMA query_only=ON")
+            state, = reader.execute("SELECT payload FROM state").fetchone()
+            receipts = reader.execute("SELECT operation, payload FROM receipts").fetchall()
+        self.assertEqual(json.loads(state), order.updated())
+        self.assertEqual([(operation, json.loads(raw)) for operation, raw in receipts],
+                         [(order.effect["operation_id"], order.receipt())])
+        with AgentProduct(self.owner).open(readonly=True) as reader:
+            self.assertEqual(reader.reservation_counts(), (1, 1))
+        self.assertEqual(file_facts(self.owner), original_files)
+
     def test_writable_gateway_recovers_after_body_size_rejection(self):
         with self.gateway(readonly=False) as (_, request):
             before = request("/capability")

@@ -1,5 +1,5 @@
 {
-  "policy": "product-runtime/v31",
+  "policy": "product-runtime/v32",
   "exclusions": [
     {
       "route": "FROZEN_PRIVATE_ARTIFACT",
@@ -591,6 +591,13 @@
         "test_effectwitness_config_pge.ConfigPgeTests.test_unknown_usage_restart_no_reset",
         "test_effectwitness_config_pge.ConfigPgeTests.test_v4_shape_is_saved_before_usage_validation_and_parser",
         "test_effectwitness_config_pge.ConfigPgeTests.test_v4_task_budget_unknown_restart_source_collision_and_probe_no_retry"
+      ]
+    },
+    {
+      "route": "DEDICATED_RUNNER",
+      "reason": "RPF-74's scripted budget ledger bans the provider resource in its historical fixture. Current Reference Agent tests enforce zero calls and reject provider controls in requests. The current exploration test independently verifies that an unresolved provider attempt blocks further runs.",
+      "ids": [
+        "test_effectwitness_pge_r74.R74ContractTests.test_provider_resource_forbidden"
       ]
     }
   ]
