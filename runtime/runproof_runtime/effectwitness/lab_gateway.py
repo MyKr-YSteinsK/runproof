@@ -120,15 +120,13 @@ class Handler(BaseHTTPRequestHandler):
                     raise LabError(400, "JSON_REJECTED")
             path = self.path
             if path.startswith(PREFIX + "/cross-domain"):
-                from .lab_cross_domain_projection import reviewed,SCHEMA as CROSS_SCHEMA
+                from .lab_cross_domain_projection import SCHEMA as CROSS_SCHEMA, reviewed, reviewed_witness
                 cross = getattr(self.server.store,"cross_domain",None)
                 base = PREFIX + "/cross-domain"
                 if self.command == "GET" and path == base + "/reviewed/rpf-59":
                     self.reply(200,reviewed())
                 elif self.command == "GET" and path == base + "/reviewed/rpf-59/witness":
-                    from .lab_cross_domain_contracts import ROOT
-                    reviewed()
-                    self.reply(200,(ROOT/"spikes/rpf-59/cross-domain-selection-evidence.json").read_bytes(),raw=True)
+                    self.reply(200, reviewed_witness(), raw=True)
                 elif self.command == "GET" and path == base + "/capabilities":
                     self.reply(200,cross.capabilities() if cross else {"schema_version":CROSS_SCHEMA,"enabled":False,"reason":"SERVER_OPT_IN_REQUIRED","remaining_sessions":0})
                 elif cross is None:

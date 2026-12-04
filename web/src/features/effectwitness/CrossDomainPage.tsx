@@ -2,7 +2,7 @@ import {useEffect,useState} from 'react';
 import {AppShell} from '../../components/AppShell';
 import {useI18n} from '../../i18n';
 import {navigate} from '../../app/navigation';
-import {crossCopy} from './crossDomainCopy';
+import {crossCopy, reviewedUnavailable} from './crossDomainCopy';
 import * as api from './crossDomainApi';
 import './lab.css';
 const BASE='/effectwitness/cross-domain';const PENDING='runproof.rpf60.pending';const ACTIVE='runproof.rpf60.active';
@@ -23,7 +23,9 @@ export function CrossDomainPage({path,search}:{path:string;search:string}){
  const selected=s?.events.find(e=>e.event_id===new URLSearchParams(search).get('event'));
  const status=(x:string)=>x+' · '+(c.states[x as keyof typeof c.states]||x);
  return <AppShell lab><section className="ew-lab ew-cross"><header className="ew-heading"><span className="ew-source">{isReviewed?'REVIEWED · RPF-59':sid?'LIVE · RPF-60':'LOCAL GATEWAY'}</span><h1>{c.title}</h1><p>{c.subtitle}</p><nav className="ew-cross-links"><a href={BASE}>{c.back}</a><a href={BASE+'/reviewed'}>{c.reviewed}</a><a href="/effectwitness">{locale==='zh-CN'?'订单 / 运维 Lab':'Order / ops Lab'}</a><a href="/effectwitness/recorded">RPF-46 RECORDED</a><a href="/effectwitness/explorations">{locale==='zh-CN'?'订单 PGE':'Order PGE'}</a></nav></header>
- {(!valid||error)&&<div className="ew-error" role="alert"><strong>{valid?error:'INVALID_LAB_ROUTE'}</strong><p>{c.offline}</p><button onClick={()=>setRev(x=>x+1)}>{c.reconnect}</button></div>}
+ {(!valid||error)&&<div className="ew-error" role="alert"><strong>{valid?error:'INVALID_LAB_ROUTE'}</strong>
+  <p>{isReviewed && error.startsWith('REVIEWED_') ? reviewedUnavailable[locale] : c.offline}</p>
+  <button onClick={()=>setRev(x=>x+1)}>{c.reconnect}</button></div>}
  {!sid&&!isReviewed&&valid&&<section className="ew-panel"><h2>{c.live}</h2><p>{c.limits}</p><p>{c.scope}</p><p>{cap?.reason||'UNAVAILABLE'} · {cap?.remaining_sessions??0}</p><label className="ew-confirm"><input type="checkbox" checked={confirm} onChange={e=>setConfirm(e.target.checked)}/>{c.confirm}</label><button className="ew-primary" disabled={!online||!cap?.enabled||!confirm||busy||!!pending} onClick={()=>void start()}>{c.start}</button>{pending&&<div role="status"><p>{c.unknown}</p><code>{pending}</code><button disabled={busy} onClick={()=>void recover()}>{c.recover}</button></div>}{active&&<p><a href={BASE+'/sessions/'+active}>{active}</a></p>}</section>}
  {s&&<><section className="ew-session" aria-live="polite"><strong>{online?status(s.status):'UNAVAILABLE / SNAPSHOT'}</strong><code>{s.session_id}</code><button onClick={()=>setRev(x=>x+1)}>{c.reconnect}</button>{s.error_code&&<p role="alert">{s.error_code}</p>}{s.source==='LIVE'&&!api.TERMINAL.has(s.status)&&<><button disabled={!online||s.cancel_requested} onClick={()=>void api.cancelSession(s.session_id).then(setS).catch(e=>setError(e.message))}>{c.cancel}</button><p>{c.cancelNote}</p></>}</section>
  <section className="ew-panel"><h2>{c.source}</h2><p>{s.source} · REAL_PROVIDER_EXPLORER · RATIONALE_NOT_RECORDED</p><p>{c.scope}</p><code>{s.source_sha256}</code><p>{c.trust}</p><details><summary>{c.details}</summary><pre>{pretty(s.boundaries)}</pre></details></section>

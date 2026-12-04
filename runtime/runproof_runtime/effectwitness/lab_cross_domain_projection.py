@@ -5,9 +5,12 @@ Transport reuses the existing Origin/Bearer boundary. Never resumes execution.
 import copy,hashlib,os,re,secrets,socket,threading,time,uuid
 from pathlib import Path
 from . import lab_cross_domain_contracts as c,lab_cross_domain as core,lab_cross_domain_verify as v
+from .config_live_contracts import LiveContractRejected
 from .lab_store import LabError
 SCHEMA='rpf60-cross-domain-lab-v1'
+REVIEWED_PATH = c.ROOT / "spikes/rpf-59/cross-domain-selection-evidence.json"
 REVIEWED_SHA='0bb359ca78c7c0415afef30ff959d41112da3f5155e5ae18e68be28735f9996a'
+MAX_REVIEWED_BYTES = 1_500_000
 TERMINAL={'COMPLETED','CANCELLED','RECONCILE_REQUIRED','INCONCLUSIVE','PLATFORM_ERROR'}
 
 def projection(payload,source,anchor,size,verdict):
@@ -37,12 +40,39 @@ def projection(payload,source,anchor,size,verdict):
         'boundaries':payload['boundaries'],'source_sha256':c.digest(payload['plan']['source_files']),
         'rationale':'RATIONALE_NOT_RECORDED','cancel_requested':False,'error_code':None}
 
-def reviewed():
+def _checked_reviewed():
     from . import pge_select_verify as original
-    raw=(c.ROOT/'spikes/rpf-59/cross-domain-selection-evidence.json').read_bytes()
-    c.require(len(raw)<=1500000 and hashlib.sha256(raw).hexdigest()==REVIEWED_SHA,'REVIEWED_RAW_ANCHOR')
-    verdict=original.verify_bytes(raw,REVIEWED_SHA);verdict['verifier_identity']=original.identity()
-    return projection(c.strict_json(raw)['payload'],'REVIEWED',REVIEWED_SHA,len(raw),verdict)
+
+    try:
+        with REVIEWED_PATH.open("rb") as stream:
+            raw = stream.read(MAX_REVIEWED_BYTES + 1)
+    except OSError as error:
+        raise LabError(409, "REVIEWED_WITNESS_UNAVAILABLE") from error
+    if len(raw) > MAX_REVIEWED_BYTES:
+        raise LabError(409, "REVIEWED_WITNESS_DIGEST")
+    if hashlib.sha256(raw).hexdigest() != REVIEWED_SHA:
+        # Git can change checkout line endings. Use recovered bytes only if the
+        # fixed anchor identifies them as the original.
+        raw = raw.replace(b"\r\n", b"\n")
+        if hashlib.sha256(raw).hexdigest() != REVIEWED_SHA:
+            raise LabError(409, "REVIEWED_WITNESS_DIGEST")
+    try:
+        verdict = original.verify_bytes(raw, REVIEWED_SHA)
+    except LiveContractRejected as error:
+        reason = ("REVIEWED_SOURCE_MISMATCH" if error.code == "SOURCE_OR_CLAIM"
+                  else "REVIEWED_WITNESS_UNVERIFIED")
+        raise LabError(409, reason) from error
+    return raw, verdict | {"verifier_identity": original.identity()}
+
+
+def reviewed():
+    raw, verdict = _checked_reviewed()
+    return projection(c.strict_json(raw)["payload"], "REVIEWED", REVIEWED_SHA, len(raw), verdict)
+
+
+def reviewed_witness():
+    raw, _ = _checked_reviewed()
+    return raw
 
 class CrossDomainStore:
     """One durable task quota; request recovery is read-only, restart never runs work."""

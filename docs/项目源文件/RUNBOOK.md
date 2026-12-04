@@ -228,6 +228,29 @@ finally { Pop-Location }
 
 `SOURCE_MATCH_REQUIRED` 时按查找结果选择匹配的提交，`SOURCE_EXPORT_EXISTS` 时给本次复核选择另一个新目录。成功的带摘要复核输出 `VERIFIED_ANCHORED`，仅查内容时输出 `CONTENT_CHECKED_LOCAL`。读回结论仍看报告中各项业务效果。 [RPF-182](https://github.com/MyKr-YSteinsK/runproof/issues/71)
 
+### 复核跨域 Lab 的 RPF-59 原凭证
+
+已审查页返回 `REVIEWED_SOURCE_MISMATCH` 时，网关已收到请求，当前源码无法复核原凭证。`REVIEWED_WITNESS_DIGEST` 表示文件无法还原成固定指纹对应的原字节。用原提交导出一份副本，保留现有文件。将 `$py` 设为实际 CPython 3.14.7 的路径。若下例的导出目录已存在，换一个 `.local` 下的新路径。
+
+```powershell
+$copyDir = (New-Item -ItemType Directory -Path '.local/rpf-59-recheck-01' -ErrorAction Stop).FullName
+$archive = Join-Path $copyDir 'rpf-59.zip'
+$commit = '7ec40ca457b7c749a1264a8f980ffaa8de395354'
+$anchor = '0bb359ca78c7c0415afef30ff959d41112da3f5155e5ae18e68be28735f9996a'
+$witness = 'spikes/rpf-59/cross-domain-selection-evidence.json'
+git -c core.autocrlf=false -c core.eol=lf --no-lazy-fetch --no-replace-objects --no-optional-locks --literal-pathspecs archive --format=zip "--output=$archive" $commit -- runtime $witness spikes/rpf-59/probe.py spikes/rpf-53/probe.py spikes/rpf-55/probe.py spikes/rpf-53/rev-6/config-live-evidence.json
+if ($LASTEXITCODE -ne 0) { throw 'SOURCE_EXPORT_FAILED' }
+Expand-Archive -LiteralPath $archive -DestinationPath $copyDir -ErrorAction Stop
+Push-Location -LiteralPath $copyDir
+try {
+    & $py -E -S -B -m runtime.runproof_runtime.effectwitness.pge_select_verify $witness --sha256 $anchor
+    if ($LASTEXITCODE -ne 0) { throw "VERIFIER_EXIT_$LASTEXITCODE" }
+}
+finally { Pop-Location }
+```
+
+实测验过原件时退出 0 并输出 `PASS`。缺少指纹退出 2，指纹不符退出 3。命令只导出源码和复核凭证，不启动实验或网关。 [原凭证记录](../../spikes/rpf-59/RESULT.md) · [RPF-193](https://github.com/MyKr-YSteinsK/runproof/issues/82)
+
 ## 本地策略对照
 
 在仓库根使用已核对的 `$py`。全量评测尝试 12 个新的合成会话，聚焦命令在一个场景下为两种策略各创建一个会话。确定性策略的运行目录取 `.local/rpf-117/` 或 `.local/rpf-121/` 下的新路径。

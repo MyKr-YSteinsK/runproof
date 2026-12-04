@@ -1,5 +1,5 @@
 {
-  "policy": "product-runtime/v28",
+  "policy": "product-runtime/v29",
   "exclusions": [
     {
       "route": "FROZEN_PRIVATE_ARTIFACT",
@@ -536,6 +536,15 @@
       "reason": "Current Gateway and local proxy regressions cover missing, empty, invalid, ambiguous and oversized body framing, incomplete uploads and timeouts, and admission before reading the body. Rejections leave no session or business effects, and the next complete request succeeds. These tests replace the combined framing and timeout check for the retired Config Target SDK fixture.",
       "ids": [
         "test_effectwitness_config_target.ConfigTargetHttpRejectionRegressionTests.test_bounded_missing_large_ambiguous_short_and_stalled_body"
+      ]
+    },
+    {
+      "route": "DEDICATED_RUNNER",
+      "reason": "The active cross-domain Gateway runs admission, one reservation, original request recovery, cancellation, cross-process lease exclusion and restart readback checks under a fresh synthetic owner in standard CI. These portable checks replace the three historical owner fixtures for the same behavior. The positive reviewed projection remains a required check.",
+      "ids": [
+        "test_effectwitness_lab_cross_domain_gateway.GatewayTests.test_one_reservation_request_recovery_cancel_restart",
+        "test_effectwitness_lab_cross_domain_gateway.GatewayTests.test_real_http_auth_origin_size_type_and_paths",
+        "test_effectwitness_lab_cross_domain_gateway.GatewayTests.test_restart_unresolved_and_second_process_lock"
       ]
     }
   ]
