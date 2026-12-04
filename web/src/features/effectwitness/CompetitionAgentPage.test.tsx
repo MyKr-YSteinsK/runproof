@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+import { I18nProvider } from "../../i18n";
 import {
-  AgentRequestRecovery, AgentSubmissionNotice, EvidenceVerification, HandoffBusinessDifferences, HandoffEvidenceVerification, HandoffReportComparison, InvestigationEvidence,
+  AgentRequestRecovery, AgentSubmissionNotice, CompetitionAgentPage, EvidenceVerification, HandoffBusinessDifferences, HandoffEvidenceVerification, HandoffReportComparison, InvestigationEvidence,
   investigationFilename, InvestigationUnavailable, ManualHandoff, publishInvestigation,
 } from "./CompetitionAgentPage";
 import {
@@ -539,6 +540,29 @@ it("hides recovery links with an invalid request or directory ID", () => {
   for (const [requestId, ownerId] of [["", owner], ["bad request", owner], [id, ""], [id, "Z".repeat(32)]]) {
     expect(renderToStaticMarkup(<AgentRequestRecovery requestId={requestId} ownerId={ownerId} label={cn => cn} />)).toBe("");
   }
+});
+
+it("offers both saved-file checks from the ordinary page without a session or handoff link", () => {
+  const command = "&amp; $py -B -m runtime.runproof_runtime.effectwitness.competition_agent_verify_file $file";
+  const render = () => renderToStaticMarkup(<I18nProvider><CompetitionAgentPage search="" /></I18nProvider>);
+  vi.stubGlobal("navigator", { language: "en-US" });
+  const en = render();
+  expect(en).toContain('<details id="ca-saved-evidence"><summary>Verify a saved evidence file</summary>');
+  expect(en).toContain(`<pre>${command}</pre>`);
+  expect(en).toContain(`<pre>${command} --expected-sha256 $anchor</pre>`);
+  expect(en).toContain("from a separately saved trusted record");
+  expect(en).toContain("CONTENT_CHECKED_LOCAL");
+  expect(en).toContain("VERIFIED_ANCHORED");
+  expect(en).toContain("INVESTIGATION_LEGACY_SCHEMA");
+  expect(en).toContain("Find matching source and verify the file");
+  expect(en).not.toContain('id="ca-handoff-verification"');
+
+  vi.stubGlobal("navigator", { language: "zh-CN" });
+  const zh = render();
+  expect(zh).toContain("核验已保存的证据文件");
+  expect(zh).toContain("复制内容核验命令");
+  expect(zh).toContain("复制指纹核验命令");
+  expect(zh).toContain("保留原文件，用生成这份调查的版本复核");
 });
 
 it("pairs each report with its own path variable and the corresponding digest", () => {

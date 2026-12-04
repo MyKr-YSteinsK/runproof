@@ -227,13 +227,16 @@ function FileVerificationResults({ label, contentOnly = false }: { label: Label;
       <dd>{label("文件内容通过复核，且字节与命令中的 SHA-256 一致。", "The file passed verification and its bytes match the SHA-256 in the command.")}</dd>
       {contentOnly && <>
         <dt><code>CONTENT_CHECKED_LOCAL</code></dt>
-        <dd>{label("只复核文件内容。要确认是之前指定的那一份，还需使用各自保存的可信摘要。",
-          "The file content passed. Use the separately saved digest to check that it is the specific file from the handoff or later readback.")}</dd>
+        <dd>{label("文件内容通过复核。要确认是之前指定的那一份，还需用单独保存的可信摘要核对。",
+          "The file content passed. Use its separately saved trusted digest to confirm it is the specific file you were expecting.")}</dd>
       </>}
       <dt><code>WITNESS_DIGEST</code></dt>
       <dd>{label("文件与此摘要不匹配。确认选对了下载文件，并使用对应的命令。", "The file does not match this digest. Check that you chose the right download and its command.")}</dd>
       <dt><code>ARTIFACT_UNREADABLE</code></dt>
       <dd>{label("无法打开文件。检查保存位置和完整文件名。", "The file could not be opened. Check the saved location and full filename.")}</dd>
+      <dt><code>INVESTIGATION_LEGACY_SCHEMA</code></dt>
+      <dd>{label("这是旧格式调查。保留原文件，用生成这份调查的版本复核。",
+        "This investigation uses an older format. Keep the original file and verify it with the version that generated it.")}</dd>
     </dl>
     <SavedEvidenceSourceRecovery label={label} />
   </>;
@@ -274,6 +277,27 @@ function CopyVerificationCommand({ heading, copyLabel, command, label, suggested
     {copied && <p role="status">{copied === "yes" ? label("已复制核验命令。", "Verification command copied.")
       : label("剪贴板不可用。请选中命令手动复制。", "Clipboard unavailable. Select and copy the command manually.")}</p>}
   </div>;
+}
+
+function SavedEvidenceVerification({ label }: { label: Label }) {
+  return <details id="ca-saved-evidence">
+    <summary>{label("核验已保存的证据文件", "Verify a saved evidence file")}</summary>
+    <p>{label("可以核验已保存的调查 JSON 或原 Agent Witness。Gateway 关闭或原数据目录不可用时，仍可用本机文件和匹配的 RunProof 源码核验。",
+      "Verify a saved investigation JSON or original Agent Witness. You can do this with the file and matching RunProof source while the Gateway and original data directory are unavailable.")}</p>
+    <p>{label("在 RunProof 仓库根打开 PowerShell。把 $py 设为已安装的 Python 路径，把 $file 设为保存文件的完整路径。用引号包住路径。",
+      "Open PowerShell in the RunProof repository root. Set $py to the installed Python path and $file to the full path of the saved file. Quote both paths.")}</p>
+    <p>{label("如果有单独保存的可信记录，将对应文件的完整 SHA-256 指纹转为小写，赋给 $anchor，再运行指纹核验命令。",
+      "To check the fingerprint, set $anchor to this file’s full SHA-256 in lowercase from a separately saved trusted record, then run the fingerprint command.")}</p>
+    <div className="ca-columns">
+      <CopyVerificationCommand heading={label("只有文件", "Check the file content")}
+        copyLabel={label("复制内容核验命令", "Copy the content check command")}
+        command={fileVerificationCommand("$file")} label={label} />
+      <CopyVerificationCommand heading={label("另有可信指纹", "Check against a trusted fingerprint")}
+        copyLabel={label("复制指纹核验命令", "Copy the fingerprint check command")}
+        command={fileVerificationCommand("$file", "$anchor")} label={label} />
+    </div>
+    <FileVerificationResults label={label} contentOnly />
+  </details>;
 }
 
 export function HandoffEvidenceVerification({ sessionId, original, current, label }: {
@@ -1016,6 +1040,7 @@ export function CompetitionAgentPage({ search }: { search: string }) {
       <div className="ca-actions">
         <button type="button" disabled={busy} onClick={refreshReadback}>{l("刷新只读结果", "Refresh read-only results")}</button>
       </div>
+      <SavedEvidenceVerification label={l} />
       {requested && handoffDigest && lookupNotice && lookupNotice !== "INVALID_HANDOFF" && lookupNotice !== "AMBIGUOUS_LOOKUP" &&
         <HandoffEvidenceVerification sessionId={requested} original={handoffDigest} label={l} />}
     </section>

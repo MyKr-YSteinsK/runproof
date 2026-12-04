@@ -79,6 +79,8 @@
 
 展开对应文件下的「独立复核调查报告」或「独立复核原 Witness」。在仓库根用 PowerShell 执行页面的命令。先把 `$py` 和 `$file` 分别设为已安装的 Python 和实际下载文件的完整路径，例如 `$file = 'D:\saved evidence\investigation.json'`。在变量赋值时用引号包住带空格的路径。命令已包含对应文件的摘要。退出 0 / `VERIFIED_ANCHORED` 表示摘要匹配且内容通过复核。退出 3 / `WITNESS_DIGEST` 时核对文件和命令是否对应。退出 3 / `ARTIFACT_UNREADABLE` 时核对文件路径。源码不匹配时使用生成该文件的匹配版本。 [RPF-176](https://github.com/MyKr-YSteinsK/runproof/issues/65)
 
+只收到调查 JSON 或原 Agent Witness 时，可从 Reference Agent 普通页展开「核验已保存的证据文件」。只持有文件就复制内容核验命令。退出 0 / `CONTENT_CHECKED_LOCAL` 表示内容通过复核。如果另有单独保存的可信完整 SHA-256，把它转为小写并设为 `$anchor` 后用指纹核验命令。退出 0 / `VERIFIED_ANCHORED` 也表示字节匹配。遇到源码不符时按「查找匹配的源码并继续复核」操作。`INVESTIGATION_LEGACY_SCHEMA` 要用生成该文件的旧版验证器。原数据目录和 Gateway 暂不可用时仍可运行这些命令。 [RPF-207](https://github.com/MyKr-YSteinsK/runproof/issues/96)
+
 交接页显示两份调查时，展开「独立复核两份报告」，分别给 `$handoffFile` 和 `$currentFile` 设置原报告和另一份报告的完整路径。网页会给两份文件各自的核验命令，复制后可在停掉 Gateway 的情况下运行。原数据目录暂不可用时，可信交接链接仍可提供原报告的 SHA-256。另一份报告用页面给出的无摘要命令复核内容，成功时显示 `CONTENT_CHECKED_LOCAL`。如果之前已从可信渠道保存另一份报告的摘要，设置 `$currentDigest` 并在第二条命令末尾添加 `--expected-sha256 $currentDigest`。 [RPF-181](https://github.com/MyKr-YSteinsK/runproof/issues/70)
 
 手上只有两份 JSON 时，在匹配源码的仓库根设置 `$py` 和两份文件的实际路径，直接运行以下命令。成功显示 `CONTENT_CHECKED_LOCAL`，表示该文件的内容通过检查。取得可信交接记录中的两个完整指纹后，分别为对应命令添加 `--expected-sha256` 和该份文件的完整指纹，就能核对是否收到了指定文件。
