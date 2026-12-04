@@ -1,6 +1,7 @@
 """Keep Lab test owners and sandboxes in a new temporary workspace."""
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
+from shutil import rmtree
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
@@ -18,4 +19,13 @@ def lab_workspace():
         patches.enter_context(patch.object(
             provider.http.client, "HTTPSConnection", side_effect=AssertionError("physical provider transport disabled"),
         ))
-        yield root
+        try:
+            yield root
+        finally:
+            # Start removal at the absolute fixture path so the audit hook sees
+            # the owned directory instead of a relative ".local" entry.
+            storage = root / ".local"
+            if storage.exists():
+                if storage.resolve() != storage:
+                    raise ValueError("Lab fixture storage is linked outside its path")
+                rmtree(storage)
