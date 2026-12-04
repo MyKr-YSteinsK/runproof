@@ -123,7 +123,7 @@ const verifyWithMatchedSourceCommand = [
 type InvestigationRead = { state: "loading" }
   | ({ state: "ready" } & Awaited<ReturnType<typeof readAgentInvestigation>>)
   | { state: "unavailable"; reason: string };
-type WitnessExport = { state: "loading" } | { state: "ready"; hash: string }
+type WitnessExport = { state: "loading" } | { state: "ready"; hash: string; filename: string }
   | { state: "unavailable"; reason: string };
 
 function reasonCode(error: unknown, fallback: string) {
@@ -447,9 +447,31 @@ function handoffText(report: AgentInvestigation, hash: string, label: Label, ori
 export function ManualHandoff({ report, hash, label, origin = "", previous }: {
   report: AgentInvestigation; hash: string; label: Label; origin?: string; previous?: PreviousHandoff;
 }) {
-  const [result, setResult] = useState<{ text: string; status: "copied" | "unavailable" }>();
   const text = handoffText(report, hash, label, origin, previous);
-  if (text === null) return null;
+  return text === null ? null : <HandoffSummary title={label("人工交接摘要", "Manual handoff summary")} text={text} label={label} />;
+}
+
+function CompletedEvidenceHandoff({ id, investigation, witness, label }: {
+  id: string; investigation: { filename: string; hash: string }; witness: { filename: string; hash: string }; label: Label;
+}) {
+  const text = [
+    `${label("会话", "Session")} ${id}`,
+    label("随摘要附上两份 JSON。接手人用各自的完整 SHA-256 核对文件。",
+      "Attach both JSON files. The recipient can check each file against its full SHA-256."),
+    "",
+    label("调查报告（本次业务读回）", "Investigation report (business readback)"),
+    `${label("建议文件名", "Suggested filename")} ${investigation.filename}`,
+    `SHA-256 ${investigation.hash}`,
+    "",
+    label("原 Agent Witness（执行时的完成记录）", "Original Agent Witness (completion recorded during execution)"),
+    `${label("建议文件名", "Suggested filename")} ${witness.filename}`,
+    `SHA-256 ${witness.hash}`,
+  ].join("\n");
+  return <HandoffSummary title={label("完成会话交接摘要", "Completed session handoff")} text={text} label={label} />;
+}
+
+function HandoffSummary({ title, text, label }: { title: string; text: string; label: Label }) {
+  const [result, setResult] = useState<{ text: string; status: "copied" | "unavailable" }>();
 
   async function copy(value: string) {
     try {
@@ -461,7 +483,7 @@ export function ManualHandoff({ report, hash, label, origin = "", previous }: {
   }
 
   return <details>
-    <summary>{label("人工交接摘要", "Manual handoff summary")}</summary>
+    <summary>{title}</summary>
     <pre>{text}</pre>
     <button type="button" onClick={() => void copy(text)}>{label("复制交接摘要", "Copy handoff summary")}</button>
     {result?.text === text && <p role="status">{result.status === "copied" ? label("已复制交接摘要。", "Handoff summary copied.")
@@ -985,8 +1007,9 @@ export function CompetitionAgentPage({ search }: { search: string }) {
     try {
       const { bytes, hash } = await readAgentWitness(session);
       if (epoch !== generation.current) return;
-      saveEvidence(bytes, session.session_id + "-witness.json");
-      setWitnessExport({ state: "ready", hash });
+      const filename = session.session_id + "-witness.json";
+      saveEvidence(bytes, filename);
+      setWitnessExport({ state: "ready", hash, filename });
     } catch (error) {
       if (epoch !== generation.current) return;
       setWitnessExport({ state: "unavailable", reason: reasonCode(error, "EXPORT_UNAVAILABLE") });
@@ -1089,6 +1112,10 @@ export function CompetitionAgentPage({ search }: { search: string }) {
           </div>}
         </div>
       </div>
+      {investigationName && investigationFile?.report.schema === investigationSchema &&
+        exportAvailability?.witness && witnessExport?.state === "ready" &&
+        <CompletedEvidenceHandoff id={session.session_id} investigation={{ filename: investigationName, hash: investigationFile.hash }}
+          witness={witnessExport} label={l} />}
       {investigation?.state === "unavailable" && handoffDigest && !lookupNotice &&
         <HandoffEvidenceVerification sessionId={session.session_id} original={handoffDigest} label={l} />}
       {investigationFile && <>

@@ -11,6 +11,7 @@ import { preview } from "vite";
 const root = process.cwd();
 const route = "/effectwitness/agent";
 const api = "/effectwitness-product-api";
+const evidenceActions = "section[aria-labelledby='ca-evidence']";
 const module = "runtime.runproof_runtime.effectwitness.competition_agent_verify_file";
 const digest = bytes => createHash("sha256").update(bytes).digest("hex");
 
@@ -115,7 +116,8 @@ async function openBrowser(t, exe, scratch, origin) {
       send(allowed ? "Fetch.continueRequest" : "Fetch.failRequest",
         allowed ? { requestId } : { requestId, errorReason: "BlockedByClient" }, message.sessionId)
         .catch(error => { if (!closed) processError = error; });
-    } else if (message.method?.startsWith("Browser.download")) events.push(message);
+    } else if (message.method?.startsWith("Browser.download") || message.method === "Network.responseReceived"
+        || message.method === "Network.loadingFinished") events.push(message);
   }
   let partial = "";
   replies.setEncoding("utf8").on("data", chunk => {
@@ -141,9 +143,7 @@ async function openBrowser(t, exe, scratch, origin) {
   return { send, page, close, events, product };
 }
 
-async function serveFixture(t, build, capability, initial) {
-  const session = initial.data.session;
-  let investigation = initial;
+async function serveFixture(t, build, replies) {
   const requests = [];
   const server = await preview({
     root, configFile: false, envDir: false, logLevel: "error", build: { outDir: build },
@@ -151,15 +151,11 @@ async function serveFixture(t, build, capability, initial) {
     plugins: [{
       name: "runproof-handoff-readonly-fixture",
       configurePreviewServer(server) {
-        server.middlewares.use((request, response, next) => {
+        server.middlewares.use(async (request, response, next) => {
           if (!request.url.startsWith(api + "/")) return next();
           requests.push({ method: request.method, path: request.url });
-          const replies = {
-            [api + "/capability"]: Buffer.from(JSON.stringify(capability)),
-            [api + "/session/" + session.session_id]: Buffer.from(JSON.stringify(session)),
-            [api + "/investigation/" + session.session_id]: investigation.bytes,
-          };
-          const body = request.method === "GET" && replies[request.url];
+          const body = request.method === "GET" && await replies.get(request.url);
+          if (response.destroyed) return;
           if (!body) {
             response.writeHead(404, { "Content-Type": "application/json" });
             response.end('{"error":"UNEXPECTED_FIXTURE_REQUEST"}');
@@ -186,37 +182,50 @@ async function serveFixture(t, build, capability, initial) {
   t.after(close);
   const { address, port } = server.httpServer.address();
   assert.equal(address, "127.0.0.1");
-  return { origin: "http://127.0.0.1:" + port, requests, close, setReport: report => { investigation = report; } };
+  return { origin: "http://127.0.0.1:" + port, requests, close };
 }
 
-test("browser downloads and copied commands preserve same-session evidence identity offline", { timeout: 75000 }, async t => {
-  const browserExe = executable("RPF209_BROWSER");
-  const python = executable("RPF209_PYTHON");
-  const pwsh = executable("RPF209_PWSH");
+async function browserScratch(task) {
   const local = await realpath(join(root, ".local"));
   const build = await realpath(resolve(root, process.env.RPF209_WEB_BUILD ?? ".local/rpf-100-product/ci-build"));
   const buildRelative = relative(local, build);
   assert.ok(buildRelative && !buildRelative.startsWith("..") && !isAbsolute(buildRelative), "the test serves a build under .local");
-  const scratchParent = join(local, "rpf-209");
+  const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
+  assert.ok(["rpf-209", "rpf-212"].includes(scratchTask));
+  const scratchParent = join(local, scratchTask);
   await mkdir(scratchParent, { recursive: true });
+  assert.equal(await realpath(scratchParent), scratchParent);
   const scratch = await mkdtemp(join(scratchParent, "handoff-"));
   const downloads = join(scratch, "saved evidence files");
   await mkdir(downloads);
+  return { build, scratch, downloads };
+}
 
+function prepareEvidence(python, scratch, ...options) {
   const fixture = fileURLToPath(new URL("rpf209_evidence_fixture.py", import.meta.url));
-  const prepared = run(python, ["-I", "-S", "-B", fixture, scratch]);
+  const prepared = run(python, ["-I", "-S", "-B", fixture, scratch, ...options]);
   assert.equal(prepared.exit, 0, prepared.stderr);
-  const capability = JSON.parse(prepared.stdout);
-  const originalBytes = await readFile(join(scratch, "original.json"));
-  const currentBytes = await readFile(join(scratch, "current.json"));
-  const original = { bytes: originalBytes, data: JSON.parse(originalBytes), hash: digest(originalBytes) };
-  const current = { bytes: currentBytes, data: JSON.parse(currentBytes), hash: digest(currentBytes) };
-  const id = original.data.session.session_id;
-  assert.equal(current.data.session.session_id, id);
-  assert.notEqual(current.hash, original.hash);
-  assert.equal(capability.provider_reservations, 0);
+  return JSON.parse(prepared.stdout);
+}
 
-  const fixtureServer = await serveFixture(t, build, capability, original);
+async function readEvidence(file) {
+  const bytes = await readFile(file);
+  return { bytes, data: JSON.parse(bytes), hash: digest(bytes), file, mtime: (await stat(file, { bigint: true })).mtimeNs };
+}
+
+function evidenceReplies(capability, report, witness) {
+  const session = report.data.session;
+  const id = session.session_id;
+  const replies = new Map([
+    [api + "/capability", Buffer.from(JSON.stringify(capability))],
+    [api + "/session/" + id, Buffer.from(JSON.stringify(session))],
+    [api + "/investigation/" + id, report.bytes],
+  ]);
+  if (witness) replies.set(api + "/witness/" + id, witness.bytes);
+  return replies;
+}
+
+async function evidenceBrowser(t, browserExe, scratch, downloads, fixtureServer) {
   const browser = await openBrowser(t, browserExe, scratch, fixtureServer.origin);
   const { send, page, events } = browser;
   await send("Browser.setDownloadBehavior", { behavior: "allowAndName", downloadPath: downloads, eventsEnabled: true });
@@ -245,26 +254,50 @@ test("browser downloads and copied commands preserve same-session evidence ident
     assert.equal(fixtureServer.requests.length, calls);
     return text;
   }
-  async function download(report) {
+  async function download(label, name, expectedBytes, requestCount = 0, savedName = name) {
     const calls = fixtureServer.requests.length;
     const start = events.length;
-    await click("section[aria-labelledby='ca-evidence'] button", "Download investigation");
+    await click(evidenceActions + " button", label);
     const began = await until("browser download", () => events.slice(start).find(event => event.method === "Browser.downloadWillBegin"));
     const { guid, suggestedFilename } = began.params;
     await until("download completion", () => events.slice(start).some(event => event.method === "Browser.downloadProgress"
       && event.params.guid === guid && event.params.state === "completed"));
-    assert.equal(suggestedFilename, "investigation-" + report.hash.slice(0, 16) + "-" + id + ".json");
-    const file = join(downloads, suggestedFilename);
+    assert.equal(suggestedFilename, name);
+    const file = join(downloads, savedName);
     await rename(join(downloads, guid), file);
-    assert.deepEqual(await readFile(file), report.bytes);
-    assert.equal(fixtureServer.requests.length, calls);
+    assert.deepEqual(await readFile(file), expectedBytes);
+    assert.equal(fixtureServer.requests.length, calls + requestCount);
     return file;
   }
   const hasText = text => evaluate("document.querySelector('.competition-agent')?.innerText.includes(" + JSON.stringify(text) + ")");
+  return { browser, page, events, evaluate, click, visit, copy, download, hasText };
+}
+
+function reportFilename(report) {
+  return "investigation-" + report.hash.slice(0, 16) + "-" + report.data.session.session_id + ".json";
+}
+
+test("browser downloads and copied commands preserve same-session evidence identity offline", { timeout: 75000 }, async t => {
+  const browserExe = executable("RPF209_BROWSER");
+  const python = executable("RPF209_PYTHON");
+  const pwsh = executable("RPF209_PWSH");
+  const { build, scratch, downloads } = await browserScratch("rpf-209");
+  const capability = prepareEvidence(python, scratch);
+  const original = await readEvidence(join(scratch, "original.json"));
+  const current = await readEvidence(join(scratch, "current.json"));
+  const id = original.data.session.session_id;
+  assert.equal(current.data.session.session_id, id);
+  assert.notEqual(current.hash, original.hash);
+  assert.equal(capability.provider_reservations, 0);
+
+  const replies = evidenceReplies(capability, original);
+  const fixtureServer = await serveFixture(t, build, replies);
+  const { browser, page, events, evaluate, click, visit, copy, download, hasText } =
+    await evidenceBrowser(t, browserExe, scratch, downloads, fixtureServer);
 
   await visit(fixtureServer.origin + route + "?session=" + id);
   await until("the original readback", () => hasText("Effect could not be confirmed in this readback"));
-  const originalFile = await download(original);
+  const originalFile = await download("Download investigation", reportFilename(original), original.bytes);
   await click(".competition-agent summary", "Manual handoff summary");
   const handoff = await copy("Copy handoff summary");
   const handoffMatch = handoff.match(/^Handoff link (\S+)$/m);
@@ -275,10 +308,10 @@ test("browser downloads and copied commands preserve same-session evidence ident
   assert.equal(link.searchParams.get("owner"), original.data.session.owner_id);
   assert.equal(link.searchParams.get("report_sha256"), original.hash);
 
-  fixtureServer.setReport(current);
+  replies.set(api + "/investigation/" + id, current.bytes);
   await visit(link.href);
   await until("the two different fingerprints", () => hasText("The current investigation has a different fingerprint."));
-  const currentFile = await download(current);
+  const currentFile = await download("Download investigation", reportFilename(current), current.bytes);
   const { root: document } = await page("DOM.getDocument");
   const { nodeId } = await page("DOM.querySelector", { nodeId: document.nodeId, selector: "#ca-handoff-original" });
   assert.ok(nodeId);
@@ -340,4 +373,153 @@ test("browser downloads and copied commands preserve same-session evidence ident
   const offline = { original: checkedOriginal, current: checkedCurrent, wrongReport };
   await writeFile(join(scratch, "result.json"), JSON.stringify({ ...receipt, offline }, null, 2));
   t.diagnostic("RPF-209 " + JSON.stringify(receipt));
+});
+
+test("completed-session handoff pairs the downloaded investigation and original Witness", { timeout: 75000 }, async t => {
+  const browserExe = executable("RPF209_BROWSER");
+  const python = executable("RPF209_PYTHON");
+  const { build, scratch, downloads } = await browserScratch("rpf-212");
+  const capabilities = prepareEvidence(python, scratch, "completed");
+  const [report, witness, refreshed, otherReport, otherWitness] = await Promise.all(
+    ["sender-report", "sender-witness", "refreshed-report", "other-report", "other-witness"]
+      .map(name => readEvidence(join(scratch, name + ".json"))));
+  const id = report.data.session.session_id;
+  const otherId = otherReport.data.session.session_id;
+  assert.notEqual(id, otherId);
+  assert.notEqual(report.hash, refreshed.hash);
+  assert.ok(Object.values(capabilities).every(capability => capability.provider_reservations === 0));
+  const witnessName = id + "-witness.json";
+  const readPath = api + "/investigation/" + id;
+  const witnessPath = api + "/witness/" + id;
+  const replies = evidenceReplies(capabilities.sender, report, witness);
+  const fixtureServer = await serveFixture(t, build, replies);
+  const { browser, page, events, evaluate, click, visit, copy, download, hasText } =
+    await evidenceBrowser(t, browserExe, scratch, downloads, fixtureServer);
+  const summaryTitle = "Completed session handoff";
+
+  function pairedFiles(text, investigation, original) {
+    const entries = [...text.matchAll(/^(?:Suggested filename|建议文件名) (\S+)\nSHA-256 ([a-f0-9]{64})$/gm)]
+      .map(([, name, hash]) => ({ name, hash }));
+    assert.deepEqual(entries, [
+      { name: reportFilename(investigation), hash: investigation.hash },
+      { name: original.data.session.session_id + "-witness.json", hash: original.hash },
+    ]);
+    assert.ok(text.includes(investigation.data.session.session_id));
+    return entries;
+  }
+
+  await visit(fixtureServer.origin + route + "?session=" + id);
+  await until("verified completed investigation", () => hasText(report.hash));
+  assert.equal(await hasText(summaryTitle), false);
+  const savedReport = await download("Download investigation", reportFilename(report), report.bytes);
+  const savedWitness = await download("Download Agent Witness", witnessName, witness.bytes, 1);
+  await click(evidenceActions + " summary", summaryTitle);
+  const copied = await copy("Copy handoff summary");
+  assert.match(copied, /Investigation report \(business readback\)/);
+  assert.match(copied, /Original Agent Witness \(completion recorded during execution\)/);
+  assert.match(copied, /Attach both JSON files/);
+  const [reportPin, witnessPin] = pairedFiles(copied, report, witness);
+
+  await page("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
+  await evaluate("navigator.clipboard.writeText=async()=>{throw new Error('fixture clipboard denied')};true");
+  const fallbackRequests = fixtureServer.requests.length;
+  await click(evidenceActions + " button", "Copy handoff summary");
+  await until("the manual copy fallback", () => hasText("Clipboard unavailable. Select and copy the summary manually."));
+  assert.equal(fixtureServer.requests.length, fallbackRequests);
+  assert.equal(await evaluate("document.documentElement.scrollWidth<=document.documentElement.clientWidth"), true);
+  assert.equal(await evaluate("[...document.querySelectorAll(" + JSON.stringify(evidenceActions + " details[open] > pre")
+    + ")].some(el=>el.innerText===" + JSON.stringify(copied) + "&&el.scrollWidth<=el.clientWidth)"), true);
+  await evaluate("navigator.clipboard.writeText=async text=>handoffCopies.push(text);true");
+
+  const pendingReport = Promise.withResolvers();
+  replies.set(readPath, pendingReport.promise);
+  await click(".competition-agent button", "Refresh read-only results");
+  await until("refresh investigation request", () => fixtureServer.requests.filter(request => request.path === readPath).length === 2);
+  await until("loading investigation", () => hasText("Loading investigation evidence."));
+  assert.equal(await hasText(summaryTitle), false);
+  assert.equal(await hasText(report.hash), false);
+  const savedRefreshedWitness = await download("Download Agent Witness", witnessName, witness.bytes, 1, "refreshed-" + witnessName);
+  assert.equal(await hasText(summaryTitle), false, "a pending investigation has no paired summary");
+  replies.set(readPath, refreshed.bytes);
+  pendingReport.resolve(refreshed.bytes);
+  await until("the refreshed investigation fingerprint", () => hasText(refreshed.hash));
+  const savedRefreshed = await download("Download investigation", reportFilename(refreshed), refreshed.bytes);
+  await click(evidenceActions + " summary", summaryTitle);
+  const copiedRefreshed = await copy("Copy handoff summary");
+  const [refreshedPin] = pairedFiles(copiedRefreshed, refreshed, witness);
+  assert.ok(!copiedRefreshed.includes(report.hash));
+
+  await page("Network.enable");
+  const late = Promise.withResolvers();
+  replies.set(witnessPath, late.promise);
+  const pendingEvents = events.length;
+  await click(evidenceActions + " button", "Download Agent Witness");
+  await until("the old session's held Witness request", () => fixtureServer.requests.filter(request => request.path === witnessPath).length === 3);
+  for (const [path, body] of evidenceReplies(capabilities.other, otherReport, otherWitness)) replies.set(path, body);
+  await evaluate("document.querySelector('#ca-lookup-id').focus();document.querySelector('#ca-lookup-id').select();true");
+  await page("Input.insertText", { text: otherId });
+  await click(".competition-agent button", "Find session");
+  await until("the other session's investigation", () => hasText(otherReport.hash));
+  late.resolve(witness.bytes);
+  const lateReply = await until("the late Witness response after switching", () => events.slice(pendingEvents)
+    .find(event => event.method === "Network.responseReceived" && event.params.response.url === fixtureServer.origin + witnessPath));
+  await until("the late Witness response body", () => events.slice(pendingEvents)
+    .some(event => event.method === "Network.loadingFinished" && event.params.requestId === lateReply.params.requestId));
+  assert.equal(await hasText(summaryTitle), false);
+  await click(".locale-switcher button", "中文");
+  assert.equal(await hasText("完成会话交接摘要"), false);
+  const savedOtherReport = await download("下载调查报告", reportFilename(otherReport), otherReport.bytes);
+  const savedOtherWitness = await download("下载 Agent Witness", otherId + "-witness.json", otherWitness.bytes, 1);
+  await click(evidenceActions + " summary", "完成会话交接摘要");
+  const copiedOther = await copy("复制交接摘要");
+  const [otherReportPin, otherWitnessPin] = pairedFiles(copiedOther, otherReport, otherWitness);
+  assert.ok(!copiedOther.includes(id) && !copiedOther.includes(witness.hash));
+  assert.deepEqual(events.slice(pendingEvents).filter(event => event.method === "Browser.downloadWillBegin")
+    .map(event => event.params.suggestedFilename), [reportFilename(otherReport), otherId + "-witness.json"]);
+  assert.equal(fixtureServer.requests.length, 13);
+  assert.ok(fixtureServer.requests.every(request => request.method === "GET" && replies.has(request.path)));
+  assert.deepEqual(events.filter(event => event.method === "ExternalRequest"), []);
+  await browser.close();
+  await fixtureServer.close();
+
+  const copies = [[savedReport, report], [savedWitness, witness], [savedRefreshed, refreshed], [savedRefreshedWitness, witness],
+    [savedOtherReport, otherReport], [savedOtherWitness, otherWitness]];
+  const savedTimes = () => Promise.all(copies.map(async ([file]) => (await stat(file, { bigint: true })).mtimeNs));
+  const times = await savedTimes();
+  const offline = {};
+  function verify(key, file, pin, session, expected = 0) {
+    const args = ["-E", "-S", "-B", "-m", module, file, "--expected-sha256", pin.hash];
+    const result = run(python, args);
+    assert.equal(result.exit, expected, result.stderr || result.stdout);
+    const verified = JSON.parse(result.stdout);
+    if (expected === 0) {
+      assert.deepEqual([verified.status, verified.sha256, verified.session_id], ["VERIFIED_ANCHORED", pin.hash, session]);
+    } else {
+      assert.deepEqual(verified, { status: "REJECTED", reason: "WITNESS_DIGEST" });
+    }
+    offline[key] = { exe: python, args, ...result };
+    return verified;
+  }
+  verify("investigation", savedReport, reportPin, id);
+  verify("witness", savedWitness, witnessPin, id);
+  const refreshedResult = verify("refreshed", savedRefreshed, refreshedPin, id);
+  assert.deepEqual(refreshedResult.assessment.domains.map(domain => domain.effect), ["COMMITTED", "UNCONFIRMED"]);
+  verify("refreshedWitness", savedRefreshedWitness, witnessPin, id);
+  verify("otherInvestigation", savedOtherReport, otherReportPin, otherId);
+  verify("otherWitness", savedOtherWitness, otherWitnessPin, otherId);
+  verify("witnessAsReport", savedWitness, reportPin, id, 3);
+  verify("reportAsWitness", savedReport, witnessPin, id, 3);
+  verify("oldInvestigation", savedReport, refreshedPin, id, 3);
+  for (const [saved, evidence] of copies) {
+    assert.deepEqual(await readFile(saved), evidence.bytes);
+    assert.deepEqual(await readFile(evidence.file), evidence.bytes);
+    assert.equal((await stat(evidence.file, { bigint: true })).mtimeNs, evidence.mtime);
+  }
+  assert.deepEqual(await savedTimes(), times);
+  const receipt = { browser: browser.product, session: id, otherSession: otherId,
+    report: reportPin, witness: witnessPin, refreshed: refreshedPin, otherReport: otherReportPin, otherWitness: otherWitnessPin,
+    accepted: 6, refused: 3, getRequests: fixtureServer.requests.length, offlineRequests: 0, providerReservations: 0,
+    lateWitnessIgnored: true, clipboardFallback: true, viewports: [1280, 390] };
+  await writeFile(join(scratch, "result.json"), JSON.stringify({ ...receipt, copies: [copied, copiedRefreshed, copiedOther], offline }, null, 2));
+  t.diagnostic("RPF-212 " + JSON.stringify(receipt));
 });

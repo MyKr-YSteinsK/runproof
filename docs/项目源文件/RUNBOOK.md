@@ -77,13 +77,15 @@
 
 完成会话还提供「下载 Agent Witness」，保存原 `<session>-witness.json`。该下载有自己的状态和 Witness SHA-256。调查加载或未通过核验时，已绑定的完成会话仍可下载原 Witness。分别保存两份材料，可同时保留当前业务读回与原执行记录。 [RPF-156 实测](../project/CURRENT_STATE.md#2026-12-02--rpf-156-完成会话分别导出调查与原-witness)
 
+转交完成会话时，先下载调查报告和原 Agent Witness，再展开「完成会话交接摘要」。复制摘要并附上两份 JSON。摘要列出本次业务读回和原执行记录各自的建议文件名及完整 SHA-256。接手人从可信交接记录取各自的指纹，按实际文件路径在普通入口复核。刷新后如需转交最新读回，等调查就绪后再保存这次报告及其新指纹。 [RPF-212](https://github.com/MyKr-YSteinsK/runproof/issues/101)
+
 展开对应文件下的「独立复核调查报告」或「独立复核原 Witness」。在仓库根用 PowerShell 执行页面的命令。先把 `$py` 和 `$file` 分别设为已安装的 Python 和实际下载文件的完整路径，例如 `$file = 'D:\saved evidence\investigation.json'`。在变量赋值时用引号包住带空格的路径。命令已包含对应文件的摘要。退出 0 / `VERIFIED_ANCHORED` 表示摘要匹配且内容通过复核。退出 3 / `WITNESS_DIGEST` 时核对文件和命令是否对应。退出 3 / `ARTIFACT_UNREADABLE` 时核对文件路径。源码不匹配时使用生成该文件的匹配版本。 [RPF-176](https://github.com/MyKr-YSteinsK/runproof/issues/65)
 
 只收到调查 JSON 或原 Agent Witness 时，可从 Reference Agent 普通页展开「核验已保存的证据文件」。只持有文件就复制内容核验命令。退出 0 / `CONTENT_CHECKED_LOCAL` 表示内容通过复核。如果另有单独保存的可信完整 SHA-256，把它转为小写并设为 `$anchor` 后用指纹核验命令。退出 0 / `VERIFIED_ANCHORED` 也表示字节匹配。遇到源码不符时按「查找匹配的源码并继续复核」操作。`INVESTIGATION_LEGACY_SCHEMA` 要用生成该文件的旧版验证器。原数据目录和 Gateway 暂不可用时仍可运行这些命令。 [RPF-207](https://github.com/MyKr-YSteinsK/runproof/issues/96)
 
 交接页显示两份调查时，展开「独立复核两份报告」，分别给 `$handoffFile` 和 `$currentFile` 设置原报告和另一份报告的完整路径。网页会给两份文件各自的核验命令，复制后可在停掉 Gateway 的情况下运行。原数据目录暂不可用时，可信交接链接仍可提供原报告的 SHA-256。另一份报告用页面给出的无摘要命令复核内容，成功时显示 `CONTENT_CHECKED_LOCAL`。如果之前已从可信渠道保存另一份报告的摘要，设置 `$currentDigest` 并在第二条命令末尾添加 `--expected-sha256 $currentDigest`。 [RPF-181](https://github.com/MyKr-YSteinsK/runproof/issues/70)
 
-产品 CI 在构建后用浏览器下载两份调查并复制各自的 PowerShell 命令，关掉本地测试服务后用原件和错配文件做对照。本机复跑时，将 `RPF209_BROWSER`、`RPF209_PYTHON`、`RPF209_PWSH` 设为已核对的 Chromium 系浏览器、CPython 和 PowerShell 完整路径，将 `RPF209_WEB_BUILD` 指向 `.local` 下的当前网页构建。从仓库根运行 `node --test ci/test_rpf209_evidence_handoff.mjs`，每次的两份合成报告和回执保存在 `.local/rpf-209/`。 [RPF-209](https://github.com/MyKr-YSteinsK/runproof/issues/98)
+产品 CI 在构建后用浏览器核对待人工会话的两份调查，也核对完成会话的调查和原 Witness。关掉本地测试服务后，用原文件和错配文件对照。本机复跑时，将 `RPF209_BROWSER`、`RPF209_PYTHON`、`RPF209_PWSH` 设为已核对的 Chromium 系浏览器、CPython 和 PowerShell 完整路径，将 `RPF209_WEB_BUILD` 指向 `.local` 下的当前网页构建。从仓库根运行 `node --test ci/test_rpf209_evidence_handoff.mjs`，合成材料及回执分别保存在 `.local/rpf-209/` 和 `.local/rpf-212/`。也可设 `RPF209_SCRATCH_TASK=rpf-212` 将两项输出保存在本轮目录。 [RPF-209](https://github.com/MyKr-YSteinsK/runproof/issues/98) · [RPF-212](https://github.com/MyKr-YSteinsK/runproof/issues/101)
 
 手上只有两份 JSON 时，在匹配源码的仓库根设置 `$py` 和两份文件的实际路径，直接运行以下命令。成功显示 `CONTENT_CHECKED_LOCAL`，表示该文件的内容通过检查。取得可信交接记录中的两个完整指纹后，分别为对应命令添加 `--expected-sha256` 和该份文件的完整指纹，就能核对是否收到了指定文件。
 

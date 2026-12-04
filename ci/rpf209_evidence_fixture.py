@@ -1,4 +1,4 @@
-"""Generate two same-session reports in one disposable, offline reference owner."""
+"""Generate disposable offline evidence for the browser handoff checks."""
 
 from hashlib import sha256
 import json
@@ -14,10 +14,7 @@ def file_facts(directory):
     }
 
 
-def generate(workspace, scratch):
-    assert scratch.parent == (workspace / ".local/rpf-209").resolve(strict=True)
-    assert scratch.name.startswith("handoff-")
-    sys.path.insert(0, str(workspace))
+def generate(scratch):
     from runtime.runproof_runtime.effectwitness import product_local_session
     from runtime.runproof_runtime.effectwitness.competition_agent import MODE
     from runtime.runproof_runtime.effectwitness.competition_agent_session import AgentProduct
@@ -61,5 +58,55 @@ def generate(workspace, scratch):
     print(json.dumps(capability))
 
 
+def generate_completed(scratch):
+    from runtime.runproof_runtime.effectwitness import product_local_session
+    from runtime.runproof_runtime.effectwitness.competition_agent import MODE
+    from runtime.runproof_runtime.effectwitness.competition_agent_session import AgentProduct
+    from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical
+
+    capabilities = {}
+    with (patch.object(product_local_session, "ROOT", scratch),
+          patch("socket.socket", side_effect=AssertionError("the fixture runs offline"))):
+        for name in ("sender", "other"):
+            owner = scratch / name
+            AgentProduct.initialize(owner)
+            with AgentProduct(owner).open() as writer:
+                session = writer.create({"mode": MODE, "request_id": f"rpf212-{name}"})
+                witness = writer.lookup("id", session["session_id"])[1]
+            assert (session["status"], session["provider_reservations"]) == ("COMPLETED", 0)
+            before = file_facts(owner)
+            with AgentProduct(owner).open(readonly=True) as reader:
+                capabilities[name] = reader.capability()
+                report = reader.investigate(session)
+                assert [item["effect"] for item in report["summary"]["domains"]] == ["COMMITTED", "COMMITTED"]
+                if name == "sender":
+                    database = owner / session["session_id"] / "ops.sqlite"
+                    retained = scratch / "retained completed fixture.sqlite"
+                    database.rename(retained)
+                    try:
+                        database.write_bytes(b"synthetic unreadable database during the next readback")
+                        refreshed = reader.investigate(session)
+                    finally:
+                        retained.replace(database)
+                    assert refreshed["session"] == report["session"] == session
+                    assert [item["effect"] for item in refreshed["summary"]["domains"]] == ["COMMITTED", "UNCONFIRMED"]
+                    with (scratch / "refreshed-report.json").open("xb") as saved:
+                        saved.write(canonical(refreshed))
+            assert file_facts(owner) == before
+            for filename, payload in ((f"{name}-report.json", canonical(report)), (f"{name}-witness.json", witness)):
+                with (scratch / filename).open("xb") as saved:
+                    saved.write(payload)
+    print(json.dumps(capabilities))
+
+
 if __name__ == "__main__":
-    generate(Path.cwd().resolve(strict=True), Path(sys.argv[1]).resolve(strict=True))
+    workspace = Path.cwd().resolve(strict=True)
+    scratch = Path(sys.argv[1]).resolve(strict=True)
+    assert scratch.parent.parent == (workspace / ".local").resolve(strict=True)
+    assert scratch.parent.name in ("rpf-209", "rpf-212") and scratch.name.startswith("handoff-")
+    sys.path.insert(0, str(workspace))
+    if sys.argv[2:] == ["completed"]:
+        generate_completed(scratch)
+    else:
+        assert len(sys.argv) == 2
+        generate(scratch)
