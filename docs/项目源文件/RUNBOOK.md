@@ -106,6 +106,8 @@
 
 当 `domains[].gaps` 出现 `COMMITTED_WITHOUT_RECORDED_WRITE_INTENT`，表示调查读回确认该 operation 的状态和收据，原会话轨迹缺少对应写入意图。该证据只支持当前效果存在，归因、授权和任务完成仍需各自的证据。原 `recorded_status` 和 `next` 继续指导后续调查。[RPF-140 实测](../project/CURRENT_STATE.md#2026-11-30--rpf-140-已确认效果缺少会话写入记录)
 
+调查区会显示这项变更的操作编号、查到的状态和收据数。复制人工交接摘要时一起保留操作编号与报告指纹。接手人也可用 `--summary zh-CN` 看核对指引，按编号对照收据与可信的执行记录，查明由谁发起。若显示 `AUTHORITY_OPERATION`，先核对收据的编号和调查目标。查清前暂停再次写入。 [RPF-214](https://github.com/MyKr-YSteinsK/runproof/issues/103)
+
 writer 重开报 `SESSION_READBACK_UNCONFIRMED` 时，保留 owner 并用只读入口访问原会话。启动恢复须先通过独立的会话前缀核验，随后才记录 `INTERRUPTED_NO_REPLAY`。账本诊断的 `STRUCTURE_OK` 仍只表示结构通过。[RPF-151 实测](../project/CURRENT_STATE.md#2026-12-01--rpf-151-启动恢复核验原会话前缀)
 
 当 `domains[].gaps` 出现 `CURRENT_READBACK_DIFFERS_FROM_VERIFIED_ROUND`，分别检查当前读回和原已验证回合。它们对应同一 operation 的不同证据时点，原因仍待调查。当前 `effect` 和原 `recorded_status`、`next` 继续按各自证据显示。原 Witness 供核验执行时的记录。[RPF-144 实测](../project/CURRENT_STATE.md#2026-12-01--rpf-144-标记当前与原已验证读回的差异)

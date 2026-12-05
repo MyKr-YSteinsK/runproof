@@ -362,21 +362,38 @@ it("shows the matching operation and state for receipt disagreements", () => {
 
 it("names the evidence gaps while keeping the original codes and recorded completion", () => {
   const report = structuredClone(pendingInvestigation);
-  report.summary.domains[0].gaps = [
+  const domain = report.summary.domains[0];
+  Object.assign(domain, { domain: "ops", operation: "apply-1" });
+  domain.gaps = [
     "COMMITTED_WITHOUT_RECORDED_WRITE_INTENT", "NO_PERSISTED_BEFORE", "TARGET_ABSENT", "FUTURE_GAP",
+  ];
+  report.readings = [
+    { operation: "unrelated-operation", error: null, snapshot: { config: { release: "unrelated-version", revision: 3 }, receipts: [] } },
+    { operation: "apply-1", error: null, snapshot: { config: { release: "release-v2", revision: 1 }, receipts: [{}] } },
   ];
   const chinese = renderToStaticMarkup(<InvestigationEvidence report={report} label={value => value} />);
   const english = renderToStaticMarkup(<InvestigationEvidence report={report} label={(_, value) => value} />);
-  expect(chinese).toContain("已查到业务效果和收据，但原会话缺少对应的写入意图。请核对操作来源。");
+  expect(chinese).toContain("<dt>操作编号</dt><dd><code>apply-1</code>");
+  expect(chinese).toContain("<dt>本次查到的状态</dt><dd><code>release-v2</code> · 修订号 1");
+  expect(chinese).toContain("按操作编号对照收据和可信的执行记录");
   expect(chinese).toContain("未找到用于只读核对的目标数据库。");
-  expect(english).toContain("Check who initiated the operation.");
+  expect(english).toContain("Compare the receipt with trusted execution records using the operation ID");
+  expect(english).toContain("Receipts in this readback <strong>1</strong>");
+  expect(english).not.toContain("unrelated-version");
   expect(english).toContain("no saved record of the state before the write");
   for (const gap of report.summary.domains[0].gaps) expect(english).toContain(`<code>${gap}</code>`);
   expect(english).toContain("Task completion unconfirmed");
   const legacy = { ...report, schema: "runproof-agent-investigation/v1" };
   const old = renderToStaticMarkup(<InvestigationEvidence report={legacy} label={(_, value) => value} />);
   expect(old).toContain("<code>COMMITTED_WITHOUT_RECORDED_WRITE_INTENT</code>");
-  expect(old).not.toContain("Check who initiated the operation.");
+  expect(old).not.toContain("Compare the receipt with trusted execution records");
+  expect(old).not.toContain("<dt>Operation ID</dt>");
+
+  domain.gaps = [];
+  const recorded = renderToStaticMarkup(<InvestigationEvidence report={report} label={(_, value) => value} />);
+  expect(recorded).toContain("Receipts in this readback <strong>1</strong>");
+  expect(recorded).not.toContain("<dt>Operation ID</dt>");
+  expect(recorded).not.toContain("Compare the receipt with trusted execution records");
 });
 
 it("names downloads with the session and the leading characters of the report fingerprint", () => {

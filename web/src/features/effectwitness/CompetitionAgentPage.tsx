@@ -65,9 +65,10 @@ const investigationActions = new Map<string, [string, string]>([
   ["VERIFY_ORIGINAL_WITNESS", ["下载原 Agent Witness，独立复核执行时的完成记录。",
     "Download the original Agent Witness to verify the completion recorded during execution."]],
 ]);
+const unrecordedCommit = "COMMITTED_WITHOUT_RECORDED_WRITE_INTENT";
 const investigationGaps = new Map<string, [string, string]>([
-  ["COMMITTED_WITHOUT_RECORDED_WRITE_INTENT", ["已查到业务效果和收据，但原会话缺少对应的写入意图。请核对操作来源。",
-    "The effect and receipt are present. The original session has no matching write intent. Check who initiated the operation."]],
+  [unrecordedCommit, ["已查到业务效果和收据。原会话缺少对应的写入发起记录。请按操作编号对照收据和可信的执行记录，核对由谁发起。",
+    "The readback confirms the effect and its receipt. The original session has no matching record of starting the write. Compare the receipt with trusted execution records using the operation ID to check who initiated it."]],
   ["CURRENT_READBACK_DIFFERS_FROM_VERIFIED_ROUND", ["本次查到的状态或收据与执行时的已验证记录不同。请对照两个时点的记录。",
     "Current state or receipts differ from the verified execution record. Compare the records from both points in time."]],
   ["NO_PERSISTED_BEFORE", ["原会话缺少写入前的状态记录。", "The original session has no saved record of the state before the write."]],
@@ -661,24 +662,26 @@ export function InvestigationEvidence({ report, label }: {
       const snapshot = observedSnapshot(report, domain);
       const receiptCount = snapshot?.receipts.length;
       const mismatch = domain.effect === "STATE_RECEIPT_MISMATCH";
+      const sourceUnconfirmed = currentSchema && domain.effect === "COMMITTED" && domain.gaps.includes(unrecordedCommit);
       const before = readbackState(domain.domain, domain.before);
-      const compareState = mismatch || (domain.effect === "NO_EFFECT_OBSERVED" && before !== undefined);
+      const compareState = mismatch || sourceUnconfirmed || (domain.effect === "NO_EFFECT_OBSERVED" && before !== undefined);
       const current = compareState ? readbackState(domain.domain, snapshot) : undefined;
+      const showOperation = sourceUnconfirmed && typeof domain.operation === "string" && domain.operation.length > 0;
       return <div key={domain.domain}>
         <p><strong>{name}</strong> · {effect && <>{label(...effect)}{" "}</>}<code>{domain.effect}</code></p>
         {receiptCount !== undefined && <p>{label("本次查到的收据", "Receipts in this readback")}{" "}
           <strong>{receiptCount}</strong>{label(" 条", "")}</p>}
         {currentSchema && domain.effect === "UNCONFIRMED" &&
           <p>{label("本次收据数未知", "Receipt count unknown in this readback")}</p>}
-        {current && <>
+        {(current || showOperation) && <>
           <dl aria-label={label("状态和收据核对", "State and receipt comparison")}>
             <div><dt>{label("操作编号", "Operation ID")}</dt><dd><code>{domain.operation}</code></dd></div>
             {before && <div><dt>{label("写入前记录", "State before the write")}</dt>
               <dd><code>{before.versionOrStatus}</code> · {label("修订号", "revision")} {before.revision}</dd></div>}
-            <div><dt>{label("本次查到的状态", "State in this readback")}</dt>
-              <dd><code>{current.versionOrStatus}</code> · {label("修订号", "revision")} {current.revision}</dd></div>
+            {current && <div><dt>{label("本次查到的状态", "State in this readback")}</dt>
+              <dd><code>{current.versionOrStatus}</code> · {label("修订号", "revision")} {current.revision}</dd></div>}
           </dl>
-          {mismatch && <p>{label("保留调查报告，按操作编号核对本次查到的状态和收据。核对完成前暂停再次写入。",
+          {current && mismatch && <p>{label("保留调查报告，按操作编号核对本次查到的状态和收据。核对完成前暂停再次写入。",
             "Keep the investigation report and compare the current state and receipts for this operation ID. Pause further writes until the review is complete.")}</p>}
         </>}
         {currentSchema && <dl aria-label={label("故障证据", "Fault evidence")}>

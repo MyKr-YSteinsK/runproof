@@ -367,6 +367,15 @@ class InvestigationTests(unittest.TestCase):
         self.assertEqual(result["issuer"], "NOT_ESTABLISHED")
         return result
 
+    def file_summary(self, artifact, locale):
+        checked = subprocess.run(
+            [sys.executable, "-S", "-B", "-m", VERIFIER + "_file", str(artifact),
+             "--expected-sha256", sha256(artifact.read_bytes()).hexdigest(), "--summary", locale],
+            env=dict(os.environ, PYTHONIOENCODING="ascii"), capture_output=True, timeout=25,
+        )
+        self.assertEqual((checked.returncode, checked.stderr), (0, b""))
+        return checked.stdout.decode("utf-8")
+
     def reject(self, report, reason, edit):
         sample = revised(report, edit)
         with self.assertRaisesRegex(ValueError, "^" + reason + "$"):
@@ -1272,22 +1281,14 @@ class InvestigationTests(unittest.TestCase):
                 self.assertEqual(summary["next"], "VERIFY_ORIGINAL_WITNESS")
                 if issue == "initial":
                     artifact = copy.parent / "saved investigation.json"
-                    raw = canonical(report)
-                    artifact.write_bytes(raw)
-                    report_digest = sha256(raw).hexdigest()
+                    artifact.write_bytes(canonical(report))
                     for locale, expected in (
                         ("zh-CN", ("本次读回未发现变化", "请对照两个时点", "按操作编号只读核对",
                                    "查清前暂停再次写入")),
                         ("en-US", ("No change observed in this readback", "Compare the two records",
                                    "read-only using the operation ID", "Pause further writes")),
                     ):
-                        checked = subprocess.run(
-                            [sys.executable, "-S", "-B", "-m", VERIFIER + "_file", str(artifact),
-                             "--expected-sha256", report_digest, "--summary", locale],
-                            env=dict(os.environ, PYTHONIOENCODING="ascii"), capture_output=True, timeout=25,
-                        )
-                        self.assertEqual((checked.returncode, checked.stderr), (0, b""))
-                        text = checked.stdout.decode("utf-8")
+                        text = self.file_summary(artifact, locale)
                         for clue in (*expected, READBACK_DIFFERS, order["operation"], "VERIFY_ORIGINAL_WITNESS"):
                             self.assertIn(clue, text)
                 self.assertEqual(owner_hashes(copy), before)
@@ -1473,6 +1474,17 @@ class InvestigationTests(unittest.TestCase):
         self.assertEqual(ops["gaps"], ["NO_PERSISTED_BEFORE", UNRECORDED_COMMIT])
         self.assertEqual(summary["next"], "MANUAL_REVIEW_NO_REPLAY")
         self.assertEqual(summary["task_completion"], "NOT_ESTABLISHED")
+
+        artifact = owner.with_suffix(".investigation.json")
+        artifact.write_bytes(canonical(report))
+        for locale, expected in (
+            ("zh-CN", ("原会话缺少对应的写入发起记录", "按操作编号对照收据和可信的执行记录", "查清前暂停再次写入")),
+            ("en-US", ("no matching record of starting the write", "Compare the receipt with trusted execution records",
+                       "Pause further writes")),
+        ):
+            text = self.file_summary(artifact, locale)
+            for clue in (*expected, ops["operation"], UNRECORDED_COMMIT, "MANUAL_REVIEW_NO_REPLAY", "NOT_ESTABLISHED"):
+                self.assertIn(clue, text)
 
         for original, should_report in ((report, True), (initial, False), (unchanged, False)):
             with self.subTest(effect=original["summary"]["domains"][1]["effect"]):

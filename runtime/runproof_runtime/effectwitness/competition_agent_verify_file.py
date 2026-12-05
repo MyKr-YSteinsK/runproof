@@ -29,6 +29,11 @@ SUMMARY_TEXT = {
         "STATE_RECEIPT_MISMATCH": "State and receipts disagree",
         "UNCONFIRMED": "Effect unconfirmed",
         "TARGET_UNREADABLE": "Target database could not be read",
+        "AUTHORITY_OPERATION": "A receipt's operation ID does not match the requested operation. Check the receipt and the operation ID.",
+        "COMMITTED_WITHOUT_RECORDED_WRITE_INTENT": (
+            "The readback confirms the effect and its receipt. The original session has no matching record of starting the write. "
+            "Compare the receipt with trusted execution records using the operation ID to check who initiated it."
+        ),
         READBACK_DIFFERS: (
             "State or receipts in this readback differ from the verified execution record for this operation. "
             "Compare the two records."
@@ -58,6 +63,8 @@ SUMMARY_TEXT = {
         "STATE_RECEIPT_MISMATCH": "状态与收据不一致",
         "UNCONFIRMED": "效果暂无法确认",
         "TARGET_UNREADABLE": "无法读取目标数据库",
+        "AUTHORITY_OPERATION": "收据的操作编号与调查目标不一致。请核对收据和操作编号。",
+        "COMMITTED_WITHOUT_RECORDED_WRITE_INTENT": "已查到业务效果和收据。原会话缺少对应的写入发起记录。请按操作编号对照收据和可信的执行记录，核对由谁发起。",
         READBACK_DIFFERS: "本次读回的状态或收据与同一操作在执行时的已核验记录不同。请对照两个时点。",
         "NOT_ESTABLISHED": "任务完成尚未证实",
         "REQUIRES_SUCCESS_WITNESS": "任务完成需复核原执行凭证",
