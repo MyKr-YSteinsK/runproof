@@ -83,7 +83,9 @@
 
 只收到调查 JSON 或原 Agent Witness 时，可从 Reference Agent 普通页展开「核验已保存的证据文件」。只持有文件就复制内容核验命令。退出 0 / `CONTENT_CHECKED_LOCAL` 表示内容通过复核。如果另有单独保存的可信完整 SHA-256，把它转为小写并设为 `$anchor` 后用指纹核验命令。退出 0 / `VERIFIED_ANCHORED` 也表示字节匹配。遇到源码不符时按「查找匹配的源码并继续复核」操作。`INVESTIGATION_LEGACY_SCHEMA` 要用生成该文件的旧版验证器。原数据目录和 Gateway 暂不可用时仍可运行这些命令。 [RPF-207](https://github.com/MyKr-YSteinsK/runproof/issues/96)
 
-交接页显示两份调查时，展开「独立复核两份报告」，分别给 `$handoffFile` 和 `$currentFile` 设置原报告和另一份报告的完整路径。网页会给两份文件各自的核验命令，复制后可在停掉 Gateway 的情况下运行。原数据目录暂不可用时，可信交接链接仍可提供原报告的 SHA-256。另一份报告用页面给出的无摘要命令复核内容，成功时显示 `CONTENT_CHECKED_LOCAL`。如果之前已从可信渠道保存另一份报告的摘要，设置 `$currentDigest` 并在第二条命令末尾添加 `--expected-sha256 $currentDigest`。 [RPF-181](https://github.com/MyKr-YSteinsK/runproof/issues/70)
+展开交接页的「独立复核两份报告」，将 `$handoffFile` 和 `$currentFile` 分别设为原报告和另一份报告的完整路径。点击「复制两份报告的对照命令」，可在停掉 Gateway 后核验两份文件并查看对照摘要。终端的报告 A 对应交接原件，报告 B 对应另一份文件。也可分别运行单份核验命令。 [RPF-181](https://github.com/MyKr-YSteinsK/runproof/issues/70) · [RPF-221](https://github.com/MyKr-YSteinsK/runproof/issues/110)
+
+无法取得当前报告时，可信交接链接仍可提供原报告的 SHA-256。此时另一份报告默认只核验内容，成功时显示 `CONTENT_CHECKED_LOCAL`。若之前从可信渠道保存了另一份报告的 SHA-256，设置 `$currentDigest`，在对照命令末尾加 `--compare-sha256 $currentDigest`，或在单独核验另一份报告的命令末尾加 `--expected-sha256 $currentDigest`。
 
 对照表显示「读回缺失，无法比较」时，仍可查看两份调查各自保存的结果。网页提示原会话事件记录无法对应时，请下载并分别核验两份文件。 [RPF-220](https://github.com/MyKr-YSteinsK/runproof/issues/109)
 

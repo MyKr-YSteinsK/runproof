@@ -297,7 +297,7 @@ test("browser downloads and copied commands preserve same-session evidence ident
 
   await visit(fixtureServer.origin + route + "?session=" + id);
   await until("the original readback", () => hasText("Effect could not be confirmed in this readback"));
-  const originalFile = await download("Download investigation", reportFilename(original), original.bytes);
+  const originalFile = await download("Download investigation", reportFilename(original), original.bytes, 0, "handoff report.json");
   await click(".competition-agent summary", "Manual handoff summary");
   const handoff = await copy("Copy handoff summary");
   const handoffMatch = handoff.match(/^Handoff link (\S+)$/m);
@@ -325,7 +325,9 @@ test("browser downloads and copied commands preserve same-session evidence ident
   assert.equal(eventLink.searchParams.get("report_sha256"), original.hash);
   assert.equal(eventLink.searchParams.get("event"), String(write.seq));
   assert.equal(fixtureServer.requests.length, requestsBeforeJump);
-  const currentFile = await download("Download investigation", reportFilename(current), current.bytes);
+  const currentFile = await download("Download investigation", reportFilename(current), current.bytes, 0, "current report.json");
+  const savedTimes = () => Promise.all([originalFile, currentFile].map(async file => (await stat(file, { bigint: true })).mtimeNs));
+  const originalTimes = await savedTimes();
   const { root: document } = await page("DOM.getDocument");
   const { nodeId } = await page("DOM.querySelector", { nodeId: document.nodeId, selector: "#ca-handoff-original" });
   assert.ok(nodeId);
@@ -350,30 +352,54 @@ test("browser downloads and copied commands preserve same-session evidence ident
   await click("#ca-handoff-verification summary", "Verify the two investigation files");
   const copiedOriginal = await copy("Copy the handoff report command");
   const copiedCurrent = await copy("Copy the current report command");
+  const pairButton = "Copy the comparison command";
+  const copiedPair = await copy(pairButton);
   const flag = await evaluate("[...document.querySelectorAll('#ca-handoff-verification code')]"
     + ".find(el=>el.textContent.startsWith('--summary'))?.textContent");
   assert.equal(flag, "--summary en-US");
+  const requests = fixtureServer.requests.length;
+  await page("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
+  await evaluate("navigator.clipboard.writeText=async()=>{throw new Error('fixture clipboard denied')};true");
+  await click("#ca-handoff-verification button", pairButton);
+  await until("manual comparison command fallback", () => hasText("Clipboard unavailable. Select and copy the command manually."));
+  assert.equal(await evaluate(`(() => {
+    const button = [...document.querySelectorAll('#ca-handoff-verification button')].find(el => el.textContent === ${JSON.stringify(pairButton)});
+    const pre = button.parentElement.querySelector('pre');
+    return pre.textContent === ${JSON.stringify(copiedPair)} && pre.scrollWidth <= pre.clientWidth
+      && document.documentElement.scrollWidth <= document.documentElement.clientWidth;
+  })()`), true);
+  assert.equal(fixtureServer.requests.length, requests);
+
+  replies.delete(api + "/capability");
+  await visit(link.href);
+  await until("handoff command when the current report is unavailable", () => evaluate(
+    "document.querySelector('#ca-handoff-verification')?.textContent.includes('Other saved report')"));
+  assert.deepEqual(fixtureServer.requests.slice(requests), [{ method: "GET", path: api + "/capability" }]);
+  await click(".locale-switcher button", "中文");
+  await click("#ca-handoff-verification summary", "独立复核两份报告");
+  const copiedFallbackPair = await copy("复制两份报告的对照命令");
+  const finalRequests = fixtureServer.requests.length;
+  assert.equal(finalRequests, requests + 1);
   assert.ok(fixtureServer.requests.every(request => request.method === "GET"));
   assert.ok(fixtureServer.requests.every(request => [api + "/capability", api + "/session/" + id, api + "/investigation/" + id].includes(request.path)));
   assert.equal(fixtureServer.requests.filter(request => request.path === api + "/investigation/" + id).length, 2);
   assert.deepEqual(events.filter(event => event.method === "ExternalRequest"), []);
-  const requests = fixtureServer.requests.length;
   await browser.close();
   await fixtureServer.close();
 
   // Treat copied shell text as data until it matches the known command for this evidence.
   assert.equal(copiedOriginal, "& $py -B -m " + module + " $handoffFile --expected-sha256 " + original.hash);
   assert.equal(copiedCurrent, "& $py -B -m " + module + " $currentFile --expected-sha256 " + current.hash);
+  assert.equal(copiedPair, copiedOriginal + " --compare $currentFile --compare-sha256 " + current.hash + " --summary en-US");
+  assert.equal(copiedFallbackPair, copiedOriginal + " --compare $currentFile --summary zh-CN");
   const quote = value => "'" + value.replaceAll("'", "''") + "'";
-  const savedTimes = () => Promise.all([originalFile, currentFile].map(async file => (await stat(file, { bigint: true })).mtimeNs));
-  const originalTimes = await savedTimes();
-  function verify(command, handoffFile, options = "") {
+  function verify(command, { handoffFile = originalFile, otherFile = currentFile, options = "" } = {}) {
     const script = "$py = " + quote(python) + "\n$handoffFile = " + quote(handoffFile)
-      + "\n$currentFile = " + quote(currentFile) + "\n" + command + " " + options + "\nexit $LASTEXITCODE";
+      + "\n$currentFile = " + quote(otherFile) + "\n" + command + (options ? " " + options : "") + "\nexit $LASTEXITCODE";
     const encoded = Buffer.from(script, "utf16le").toString("base64");
     return { command: script, ...run(pwsh, ["-NoProfile", "-NonInteractive", "-EncodedCommand", encoded]) };
   }
-  const checkedOriginal = verify(copiedOriginal, originalFile, flag);
+  const checkedOriginal = verify(copiedOriginal, { options: flag });
   assert.equal(checkedOriginal.exit, 0, checkedOriginal.stderr || checkedOriginal.stdout);
   for (const required of ["VERIFIED_ANCHORED", original.hash, id, "Order refund · Effect confirmed [COMMITTED]",
     "Configuration · Effect unconfirmed [UNCONFIRMED]", "TARGET_UNREADABLE", "MANUAL_REVIEW_NO_REPLAY", "Pause further writes"]) {
@@ -394,13 +420,13 @@ test("browser downloads and copied commands preserve same-session evidence ident
   const unavailableReadback = summaryLines[operationLine + 3]?.trim();
   assert.equal(summaryLines[operationLine + 2], "  Execution readback · No verified readback recorded");
   assert.equal(unavailableReadback, "Saved investigation readback · Readback unavailable");
-  const checkedCurrent = verify(copiedCurrent, originalFile);
+  const checkedCurrent = verify(copiedCurrent);
   assert.equal(checkedCurrent.exit, 0, checkedCurrent.stderr || checkedCurrent.stdout);
   const resumed = JSON.parse(checkedCurrent.stdout);
   assert.deepEqual([resumed.status, resumed.sha256, resumed.session_id, resumed.assessment.next],
     ["VERIFIED_ANCHORED", current.hash, id, "MANUAL_REVIEW_NO_REPLAY"]);
   assert.deepEqual(resumed.assessment.domains.map(domain => domain.effect), ["COMMITTED", "COMMITTED"]);
-  const checkedCurrentSummary = verify(copiedCurrent, originalFile, flag);
+  const checkedCurrentSummary = verify(copiedCurrent, { options: flag });
   assert.equal(checkedCurrentSummary.exit, 0);
   const currentLines = checkedCurrentSummary.stdout.split(/\r?\n/);
   const currentOperation = currentLines.indexOf("Configuration · Effect confirmed [COMMITTED] · Operation " + operation);
@@ -408,7 +434,7 @@ test("browser downloads and copied commands preserve same-session evidence ident
   assert.equal(currentLines[currentOperation + 2], "  Execution readback · No verified readback recorded");
   const restoredReadback = currentLines[currentOperation + 3]?.trim();
   assert.equal(restoredReadback, 'Saved investigation readback · Configuration version "release-v2" · Revision 1 · Receipts 1');
-  const compared = verify(copiedOriginal, originalFile, "--compare $currentFile --compare-sha256 " + current.hash);
+  const compared = verify(copiedPair.slice(0, -(flag.length + 1)));
   assert.equal(compared.exit, 0, compared.stderr || compared.stdout);
   const pair = JSON.parse(compared.stdout);
   assert.deepEqual([pair.status, pair.session_id, pair.first.sha256, pair.second.sha256],
@@ -420,11 +446,36 @@ test("browser downloads and copied commands preserve same-session evidence ident
     second: { effect: "COMMITTED", readback: { value: "release-v2", revision: 1, receipt_count: 1 }, error: null },
   });
 
-  const wrongReport = verify(copiedOriginal, currentFile, flag);
+  function comparedFiles(process) {
+    assert.equal(process.exit, 0, process.stderr || process.stdout);
+    return [...process.stdout.matchAll(/^(?:Report|报告) [AB] · SHA-256 ([a-f0-9]{64}) · .+ \[([A-Z_]+)\]$/gm)]
+      .map(([, hash, status]) => ({ hash, status }));
+  }
+  const bothAnchored = [original.hash, current.hash].map(hash => ({ hash, status: "VERIFIED_ANCHORED" }));
+  const checkedPair = verify(copiedPair);
+  const pairFiles = comparedFiles(checkedPair);
+  assert.deepEqual(pairFiles, bothAnchored);
+  assert.match(checkedPair.stdout, /Comparison unavailable/);
+  assert.match(checkedPair.stdout, /Pause further writes/);
+  const fallbackPair = verify(copiedFallbackPair);
+  const fallbackFiles = comparedFiles(fallbackPair);
+  assert.deepEqual(fallbackFiles, [bothAnchored[0], { hash: current.hash, status: "CONTENT_CHECKED_LOCAL" }]);
+  assert.match(fallbackPair.stdout, /读回缺失，无法比较/);
+  const fallbackWithAnchor = verify(copiedFallbackPair, { options: "--compare-sha256 " + current.hash });
+  assert.deepEqual(comparedFiles(fallbackWithAnchor), bothAnchored);
+
+  const swapped = verify(copiedPair, { handoffFile: currentFile, otherFile: originalFile });
+  const wrongSecond = verify(copiedPair, { otherFile: originalFile });
+  for (const [refused, report] of [[swapped, "first"], [wrongSecond, "second"]]) {
+    assert.equal(refused.exit, 3, refused.stderr || refused.stdout);
+    assert.deepEqual(JSON.parse(refused.stdout), { status: "REJECTED", reason: "WITNESS_DIGEST", report });
+  }
+
+  const wrongReport = verify(copiedOriginal, { handoffFile: currentFile, options: flag });
   assert.equal(wrongReport.exit, 3, wrongReport.stderr || wrongReport.stdout);
   assert.deepEqual(JSON.parse(wrongReport.stdout), { status: "REJECTED", reason: "WITNESS_DIGEST" });
   assert.match(wrongReport.stderr, /Choose the file that matches the SHA-256 saved in the trusted handoff record/);
-  assert.equal(fixtureServer.requests.length, requests);
+  assert.equal(fixtureServer.requests.length, finalRequests);
   assert.deepEqual(await readFile(originalFile), original.bytes);
   assert.deepEqual(await readFile(currentFile), current.bytes);
   assert.deepEqual(await savedTimes(), originalTimes);
@@ -437,9 +488,13 @@ test("browser downloads and copied commands preserve same-session evidence ident
     offlineReadback: { operation, original: unavailableReadback, current: restoredReadback },
     pageComparison: { operation, ...pageReadback, addedRequests: comparisonRequests },
     offlineComparison: { operation, status: configuration.status, first: pair.first.sha256, second: pair.second.sha256 },
+    copiedComparison: { files: pairFiles, exit: checkedPair.exit, viewport: 390, clipboardFallback: true,
+      noCurrentReportRequests: finalRequests - requests, fallbackFiles, fallbackExit: fallbackPair.exit, optionalAnchorExit: fallbackWithAnchor.exit,
+      swapped: { exit: swapped.exit, ...JSON.parse(swapped.stdout) }, wrongSecond: { exit: wrongSecond.exit, ...JSON.parse(wrongSecond.stdout) } },
     wrongReport: {exit: wrongReport.exit, reason: "WITNESS_DIGEST"},
   };
-  const offline = { original: checkedOriginal, current: checkedCurrent, compared, wrongReport };
+  const offline = { original: checkedOriginal, current: checkedCurrent, compared, wrongReport,
+    checkedPair, fallbackPair, fallbackWithAnchor, swapped, wrongSecond };
   await writeFile(join(scratch, "result.json"), JSON.stringify({ ...receipt, offline }, null, 2));
   t.diagnostic("RPF-209 " + JSON.stringify(receipt));
 });

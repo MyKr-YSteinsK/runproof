@@ -623,6 +623,8 @@ it("pairs each report with its own path variable and the corresponding digest", 
     original={original} current={current} label={(_, en) => en} />);
   expect(markup).toContain(`$handoffFile --expected-sha256 ${original}</pre>`);
   expect(markup).toContain(`$currentFile --expected-sha256 ${current}</pre>`);
+  expect(markup).toContain(`$handoffFile --expected-sha256 ${original} --compare $currentFile --compare-sha256 ${current} --summary en-US</pre>`);
+  expect(markup).toContain("Copy the comparison command");
   expect(markup).toContain("Copy the handoff report command");
   expect(markup).toContain("Copy the current report command");
   expect(markup).not.toContain("CONTENT_CHECKED_LOCAL");
@@ -637,6 +639,9 @@ it("only anchors the original when the gateway did not supply a current report d
   expect(markup).toContain("另一份已保存的报告");
   expect(markup).toContain("CONTENT_CHECKED_LOCAL");
   expect(markup).toContain("<code>--expected-sha256 $currentDigest</code>");
+  expect(markup).toContain(`$handoffFile --expected-sha256 ${original} --compare $currentFile --summary zh-CN</pre>`);
+  expect(markup).toContain("<code>--compare-sha256 $currentDigest</code>");
+  expect(markup).toContain("复制两份报告的对照命令");
 });
 
 it("suggests a filename for the anchored report only when offline", () => {
@@ -673,6 +678,8 @@ it("does not render runnable commands for invalid digests or duplicate files", (
   expect(render(unsafe)).toBe("");
   expect(render(original, unsafe)).toBe("");
   expect(render(original, original)).toBe("");
+  expect(renderToStaticMarkup(<HandoffEvidenceVerification sessionId="unknown" original={original}
+    current={"b".repeat(64)} label={cn => cn} />)).toBe("");
 });
 
 function handoffReports() {

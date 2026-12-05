@@ -313,6 +313,8 @@ export function HandoffEvidenceVerification({ sessionId, original, current, labe
   if (!id || !fingerprint.test(original) || (current !== undefined && (!fingerprint.test(current) || original === current))) return null;
   const handoffCommand = fileVerificationCommand("$handoffFile", original);
   const currentCommand = fileVerificationCommand("$currentFile", current);
+  const comparisonAnchor = current === undefined ? "" : ` --compare-sha256 ${current}`;
+  const comparisonCommand = `${handoffCommand} --compare $currentFile${comparisonAnchor} ${label("--summary zh-CN", "--summary en-US")}`;
   return <details id="ca-handoff-verification">
     <summary>{label("独立复核两份报告", "Verify the two investigation files")}</summary>
     <p>{label(
@@ -323,6 +325,10 @@ export function HandoffEvidenceVerification({ sessionId, original, current, labe
       "The handoff report digest comes from the link. Confirm the link against a trusted handoff record.")}</p>
     <p>{label("文件名里的短指纹方便挑选。给变量赋值时，请使用手头文件的实际名称和路径。",
       "Use the short fingerprint to locate each file. Set the variables to the actual file paths, with their current names.")}</p>
+    <CopyVerificationCommand key={comparisonCommand} heading={label("在终端对照两份报告", "Compare both reports in the terminal")}
+      copyLabel={label("复制两份报告的对照命令", "Copy the comparison command")} command={comparisonCommand} label={label} />
+    <p>{label("如遇", "If you see")} <code>REPORT_PAIR_MISMATCH</code>{label(
+      "，请核对两份报告的会话和原执行记录。", ", check the session and original execution records in both reports.")}</p>
     <CopyVerificationCommand key={handoffCommand} heading={label("交接报告", "Handoff report")}
       copyLabel={label("复制交接报告命令", "Copy the handoff report command")} command={handoffCommand} label={label}
       suggestedFilename={investigationFilename(id, original)} />
@@ -332,9 +338,10 @@ export function HandoffEvidenceVerification({ sessionId, original, current, labe
         : label("复制另一份报告命令", "Copy the other report command")} command={currentCommand} label={label}
       suggestedFilename={current === undefined ? undefined : investigationFilename(id, current)} />
     {current === undefined && <p>{label(
-      "若已保存另一份报告的可信 SHA-256，把 $currentDigest 设为该摘要，再在第二条命令末尾添加",
-      "If you saved a trusted digest for the other report, set $currentDigest to that digest and append",
-    )} <code>--expected-sha256 $currentDigest</code>{label("。", " to the second command.")}</p>}
+      "另一份报告默认只核验内容。若已保存它的可信 SHA-256，请把 $currentDigest 设为该摘要。在对照命令末尾加",
+      "The other report gets a content check by default. If you saved its trusted SHA-256, set $currentDigest to that digest. Append",
+    )} <code>--compare-sha256 $currentDigest</code>{label("，或在单独核验另一份报告的命令末尾加",
+      " to the comparison command, or append")} <code>--expected-sha256 $currentDigest</code>{label("。", " to the other report’s own command.")}</p>}
     <FileVerificationResults label={label} contentOnly={current === undefined} />
   </details>;
 }
