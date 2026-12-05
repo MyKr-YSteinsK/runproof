@@ -201,6 +201,14 @@ if ($LASTEXITCODE -ne 0) { throw '调查失败，请查看 stderr' }
 
 有旧报告的独立可信完整 SHA-256 时，在生成命令的重定向前加 `--expected-sha256 $anchor`。两份报告各用自己的可信指纹核验。保留采集时间和两份文件，读回相同时文件指纹也可能相同。遇 `REPORT_OWNER_MISMATCH`，查原数据目录。遇 `REPORT_SESSION_MISMATCH`，核对是否给了同一会话的不同记录或较早的数据副本。成功报告里出现 `TARGET_ABSENT` 时，保留报告并按该业务项的未确认结果处理。
 
+只持有两份已保存的 v2 调查时，也可以在一个命令里做对照。将两份文件按你要查看的顺序分别传入，终端按该顺序显示报告 A、B。先核验各自的文件和身份，再按操作对照状态、收据和后续动作。遇有读回缺失的业务项，摘要会标明无法比较。 [RPF-219](https://github.com/MyKr-YSteinsK/runproof/issues/108)
+
+```powershell
+& $py -B -m $verify $original --compare $newReport --summary zh-CN
+```
+
+如果有独立保存的可信指纹，给第一份附加 `--expected-sha256 $originalAnchor`，给第二份附加 `--compare-sha256 $newAnchor`。省略 `--summary` 可取得 JSON 对照结果。出现 `REPORT_PAIR_MISMATCH` 时，核对两份报告是否来自同一会话及同一份持续保留的原执行记录。两份调查各自的文件核验结果可用原单文件命令复查。
+
 | 调查生成命令 `competition_agent_investigate` 的退出码 | 含义 |
 | --- | --- |
 | 0 | stdout 为 `runproof-agent-investigation/v2`。业务库当前不可读时，查看报告中的 `UNCONFIRMED` 和诊断原因 |

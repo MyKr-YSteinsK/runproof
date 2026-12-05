@@ -367,11 +367,15 @@ class InvestigationTests(unittest.TestCase):
         self.assertEqual(result["issuer"], "NOT_ESTABLISHED")
         return result
 
-    def file_summary(self, artifact, locale):
-        checked = subprocess.run(
-            [sys.executable, "-S", "-B", "-m", VERIFIER + "_file", str(artifact),
-             "--expected-sha256", sha256(artifact.read_bytes()).hexdigest(), "--summary", locale],
+    def run_file_verifier(self, artifact, *options):
+        return subprocess.run(
+            [sys.executable, "-S", "-B", "-m", VERIFIER + "_file", str(artifact), *map(str, options)],
             env=dict(os.environ, PYTHONIOENCODING="ascii"), capture_output=True, timeout=25,
+        )
+
+    def file_summary(self, artifact, locale):
+        checked = self.run_file_verifier(
+            artifact, "--expected-sha256", sha256(artifact.read_bytes()).hexdigest(), "--summary", locale,
         )
         self.assertEqual((checked.returncode, checked.stderr), (0, b""))
         return checked.stdout.decode("utf-8")
@@ -1305,6 +1309,37 @@ class InvestigationTests(unittest.TestCase):
                     self.assertIn("Original session events · Agent proposal #3 · Controller decision "
                                   "No matching record · Write intent No matching record", summary)
 
+    def test_file_comparison_accepts_a_verified_prefix_and_refuses_diverging_traces(self):
+        owner, ident, _ = interrupt("VERIFIED_FEEDBACK", "after")
+        first = read_owner(owner, ident)["report"]
+        with patch.object(AgentPolicy, "propose", side_effect=AssertionError("policy replay")):
+            with AgentProduct(owner).open():
+                pass
+        second = read_owner(owner, ident)["report"]
+        self.assertEqual(first["session"]["events"], second["session"]["events"][:-1])
+        original = owner.with_suffix(".running.json")
+        recovered = owner.with_suffix(".recovered.json")
+        original.write_bytes(canonical(first))
+        recovered.write_bytes(canonical(second))
+        for file_a, file_b, statuses in (
+            (original, recovered, ("RUNNING", "RECONCILE_REQUIRED")),
+            (recovered, original, ("RECONCILE_REQUIRED", "RUNNING")),
+        ):
+            checked = self.run_file_verifier(file_a, "--compare", file_b)
+            self.assertEqual((checked.returncode, checked.stderr), (0, b""))
+            paired = json.loads(checked.stdout)
+            self.assertEqual((paired["status"], paired["session_id"]), ("COMPARED", ident))
+            self.assertEqual((paired["first"]["recorded_status"], paired["second"]["recorded_status"]), statuses)
+        divergent = revised(second, lambda report: report["session"]["events"][-1]["data"].update(
+            at="2000-01-01T00:00:00+00:00",
+        ))
+        self.verify_report(divergent)
+        alternate = owner.with_suffix(".alternate-recovery.json")
+        alternate.write_bytes(canonical(divergent))
+        checked = self.run_file_verifier(recovered, "--compare", alternate)
+        self.assertEqual((checked.returncode, checked.stderr), (3, b""))
+        self.assertEqual(json.loads(checked.stdout), {"status": "REJECTED", "reason": "REPORT_PAIR_MISMATCH"})
+
     def test_current_readback_can_differ_from_execution_round(self):
         owner, ident = session()
         original = read_owner(owner, ident)["report"]
@@ -1380,6 +1415,15 @@ class InvestigationTests(unittest.TestCase):
                     self.assertEqual(lines[start + 4], f"  Readback differences · {differences}")
                 else:
                     self.assertNotIn("Readback differences", english)
+                if issue == "changed_receipt":
+                    original_file = owner.with_suffix(".investigation.json")
+                    original_file.write_bytes(canonical(original))
+                    paired = self.run_file_verifier(original_file, "--compare", artifact)
+                    self.assertEqual((paired.returncode, paired.stderr), (0, b""))
+                    comparison = json.loads(paired.stdout)["domains"][0]
+                    self.assertEqual((comparison["operation"], comparison["status"], comparison["changes"]),
+                                     (order["operation"], "CHANGED", ["RECEIPTS"]))
+                    self.assertEqual(comparison["first"]["readback"], comparison["second"]["readback"])
                 if issue == "initial":
                     for text, expected in (
                         (self.file_summary(artifact, "zh-CN"),

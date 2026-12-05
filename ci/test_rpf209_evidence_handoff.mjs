@@ -351,9 +351,9 @@ test("browser downloads and copied commands preserve same-session evidence ident
   const quote = value => "'" + value.replaceAll("'", "''") + "'";
   const savedTimes = () => Promise.all([originalFile, currentFile].map(async file => (await stat(file, { bigint: true })).mtimeNs));
   const originalTimes = await savedTimes();
-  function verify(command, handoffFile, summary = "") {
+  function verify(command, handoffFile, options = "") {
     const script = "$py = " + quote(python) + "\n$handoffFile = " + quote(handoffFile)
-      + "\n$currentFile = " + quote(currentFile) + "\n" + command + " " + summary + "\nexit $LASTEXITCODE";
+      + "\n$currentFile = " + quote(currentFile) + "\n" + command + " " + options + "\nexit $LASTEXITCODE";
     const encoded = Buffer.from(script, "utf16le").toString("base64");
     return { command: script, ...run(pwsh, ["-NoProfile", "-NonInteractive", "-EncodedCommand", encoded]) };
   }
@@ -392,6 +392,17 @@ test("browser downloads and copied commands preserve same-session evidence ident
   assert.equal(currentLines[currentOperation + 2], "  Execution readback · No verified readback recorded");
   const restoredReadback = currentLines[currentOperation + 3]?.trim();
   assert.equal(restoredReadback, 'Saved investigation readback · Configuration version "release-v2" · Revision 1 · Receipts 1');
+  const compared = verify(copiedOriginal, originalFile, "--compare $currentFile --compare-sha256 " + current.hash);
+  assert.equal(compared.exit, 0, compared.stderr || compared.stdout);
+  const pair = JSON.parse(compared.stdout);
+  assert.deepEqual([pair.status, pair.session_id, pair.first.sha256, pair.second.sha256],
+    ["COMPARED", id, original.hash, current.hash]);
+  assert.deepEqual([pair.first.status, pair.second.status], ["VERIFIED_ANCHORED", "VERIFIED_ANCHORED"]);
+  const configuration = pair.domains.find(domain => domain.operation === operation);
+  assert.deepEqual(configuration, { domain: "ops", operation, status: "UNAVAILABLE", changes: [],
+    first: { effect: "UNCONFIRMED", readback: null, error: "TARGET_UNREADABLE" },
+    second: { effect: "COMMITTED", readback: { value: "release-v2", revision: 1, receipt_count: 1 }, error: null },
+  });
 
   const wrongReport = verify(copiedOriginal, currentFile, flag);
   assert.equal(wrongReport.exit, 3, wrongReport.stderr || wrongReport.stdout);
@@ -408,9 +419,10 @@ test("browser downloads and copied commands preserve same-session evidence ident
     timeline: { operation, event: write.seq, kind: write.kind, addedRequests: 0 },
     offlineTrace: { operation, proposal: proposal.seq, decision: decision.seq, write: originalWrite.seq },
     offlineReadback: { operation, original: unavailableReadback, current: restoredReadback },
+    offlineComparison: { operation, status: configuration.status, first: pair.first.sha256, second: pair.second.sha256 },
     wrongReport: {exit: wrongReport.exit, reason: "WITNESS_DIGEST"},
   };
-  const offline = { original: checkedOriginal, current: checkedCurrent, wrongReport };
+  const offline = { original: checkedOriginal, current: checkedCurrent, compared, wrongReport };
   await writeFile(join(scratch, "result.json"), JSON.stringify({ ...receipt, offline }, null, 2));
   t.diagnostic("RPF-209 " + JSON.stringify(receipt));
 });

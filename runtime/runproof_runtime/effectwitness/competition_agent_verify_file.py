@@ -11,6 +11,8 @@ from .product_local_contracts import SUCCESS, canonical
 from .product_local_verify import MAX_WITNESS
 
 READBACK_DIFFERS = "CURRENT_READBACK_DIFFERS_FROM_VERIFIED_ROUND"
+STATE_FIELDS = {"order": ("order", "status"), "ops": ("config", "release")}
+CHANGE_LABELS = {"STATE": "state_changed", "RECEIPTS": "receipts_changed"}
 
 SUMMARY_TEXT = {
     "en-US": {
@@ -41,6 +43,13 @@ SUMMARY_TEXT = {
         "differences": "Readback differences",
         "state_changed": "Business state",
         "receipts_changed": "Receipt records",
+        "comparison": "Saved investigations compared",
+        "comparison_order": "Reports A and B are shown in input order.",
+        "first": "Report A",
+        "second": "Report B",
+        "CHANGED": "Differences between saved readbacks",
+        "UNCHANGED": "Saved readbacks agree",
+        "UNAVAILABLE": "Comparison unavailable",
         "gaps": "Evidence gaps",
         "COMMITTED": "Effect confirmed",
         "NO_EFFECT_OBSERVED": "No change observed in this readback",
@@ -92,6 +101,13 @@ SUMMARY_TEXT = {
         "differences": "两次读回的差异",
         "state_changed": "业务状态",
         "receipts_changed": "收据记录",
+        "comparison": "已对照两份保存的调查",
+        "comparison_order": "报告 A、B 按输入顺序显示。",
+        "first": "报告 A",
+        "second": "报告 B",
+        "CHANGED": "两份调查读回的差异",
+        "UNCHANGED": "两份调查读回一致",
+        "UNAVAILABLE": "读回缺失，无法比较",
         "gaps": "证据缺口",
         "COMMITTED": "效果已确认",
         "NO_EFFECT_OBSERVED": "本次读回未发现变化",
@@ -117,12 +133,16 @@ FAILURE_HINTS = {
         "WITNESS_DIGEST": "Choose the file that matches the SHA-256 saved in the trusted handoff record.",
         "oversized": "The file exceeds the verification size limit. Obtain the original export again.",
         "source": "Keep the file and its trusted SHA-256. Follow the Runbook steps to find matching source in local Git, then verify with that version.",
+        "INVESTIGATION_REQUIRED": "Choose a saved v2 investigation for this input.",
+        "REPORT_PAIR_MISMATCH": "Choose two reports for the same session with a common retained event history.",
     },
     "zh-CN": {
         "ARTIFACT_UNREADABLE": "检查保存文件的路径和读取权限，再运行核验。",
         "WITNESS_DIGEST": "按可信交接记录中保存的 SHA-256 选回对应文件，再运行核验。",
         "oversized": "文件超出核验大小限制。请重新取得原始导出文件。",
         "source": "保留文件及其可信 SHA-256。按运行手册「从本地 Git 候选定位源码」找到匹配版本，再用该版本复核。",
+        "INVESTIGATION_REQUIRED": "请为这一项选择保存的 v2 调查报告。",
+        "REPORT_PAIR_MISMATCH": "请选用属于同一会话且原事件记录相符的两份调查。",
     },
 }
 
@@ -133,9 +153,14 @@ def _print_text(message, stream):
     print(message, file=stream)
 
 
-def _reject(status, reason, locale, hint_key=None):
-    print(json.dumps({"status": status, "reason": reason}))
+def _reject(status, reason, locale, hint_key=None, report=None):
+    result = {"status": status, "reason": reason}
+    if report is not None:
+        result["report"] = report
+    print(json.dumps(result))
     if locale and (hint := FAILURE_HINTS[locale].get(hint_key or reason)):
+        if report is not None:
+            hint = f"{SUMMARY_TEXT[locale][report]} · {hint}"
         _print_text(hint, sys.stderr)
     return 3
 
@@ -160,26 +185,50 @@ def _operation_trace(events, operation, step, text):
             f"{text['decision']} {decision} · {text['write_intent']} {write}")
 
 
-def _snapshot_text(snapshot, key, field, text):
+def _snapshot_fields(snapshot, key, field):
+    if snapshot is None:
+        return None
     state = snapshot[key]
     value = state.get(field)
+    return {"value": value if isinstance(value, str) and value else None,
+            "revision": state.get("revision"), "receipt_count": len(snapshot["receipts"])}
+
+
+def _snapshot_text(detail, field, text):
     # JSON escaping keeps stored text on one terminal line.
-    status = json.dumps(value) if isinstance(value, str) and value else text["unknown_value"]
-    revision = state.get("revision", text["unknown_value"])
+    status = json.dumps(detail["value"]) if detail["value"] is not None else text["unknown_value"]
+    revision = detail["revision"] if detail["revision"] is not None else text["unknown_value"]
     return (f"{text[field]} {status} · {text['revision']} {revision} · "
-            f"{text['receipts']} {len(snapshot['receipts'])}")
+            f"{text['receipts']} {detail['receipt_count']}")
+
+
+def _readback_changes(first, second, key):
+    return [label for name, label in ((key, "STATE"), ("receipts", "RECEIPTS"))
+            if canonical(first[name]) != canonical(second[name])]
+
+
+def _changes_text(changes, text):
+    return " · ".join(text[CHANGE_LABELS[change]] for change in changes)
 
 
 def _readback_lines(domain, execution, saved, text):
-    key, field = ("config", "release") if domain["domain"] == "ops" else ("order", "status")
-    old = text["no_execution_readback"] if execution is None else _snapshot_text(execution, key, field, text)
-    new = text["no_saved_readback"] if saved is None else _snapshot_text(saved, key, field, text)
+    key, field = STATE_FIELDS[domain["domain"]]
+    old = (text["no_execution_readback"] if execution is None
+           else _snapshot_text(_snapshot_fields(execution, key, field), field, text))
+    new = (text["no_saved_readback"] if saved is None
+           else _snapshot_text(_snapshot_fields(saved, key, field), field, text))
     lines = [f"  {text['execution_readback']} · {old}", f"  {text['saved_readback']} · {new}"]
     if READBACK_DIFFERS in domain["gaps"]:
-        fields = ((key, text["state_changed"]), ("receipts", text["receipts_changed"]))
-        changes = " · ".join(label for name, label in fields if canonical(execution[name]) != canonical(saved[name]))
+        changes = _changes_text(_readback_changes(execution, saved, key), text)
         lines.append(f"  {text['differences']} · {changes}")
     return lines
+
+
+def _needs_readback(assessment):
+    return any(
+        domain["effect"] in ("UNCONFIRMED", "STATE_RECEIPT_MISMATCH") or READBACK_DIFFERS in domain["gaps"]
+        for domain in assessment["domains"]
+    )
 
 
 def _summary(result, locale, report):
@@ -213,10 +262,7 @@ def _summary(result, locale, report):
     completion = assessment["task_completion"]
     action = assessment["next"]
     lines.extend((f"{text[completion]} [{completion}]", f"{text[action]} [{action}]"))
-    needs_readback = any(
-        domain["effect"] in ("UNCONFIRMED", "STATE_RECEIPT_MISMATCH") or READBACK_DIFFERS in domain["gaps"]
-        for domain in assessment["domains"]
-    )
+    needs_readback = _needs_readback(assessment)
     if needs_readback:
         lines.append(text["review"])
     if needs_readback or action == "MANUAL_REVIEW_NO_REPLAY":
@@ -224,22 +270,86 @@ def _summary(result, locale, report):
     return "\n".join(lines)
 
 
-def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("artifact", type=Path)
-    parser.add_argument("--expected-sha256")
-    parser.add_argument("--summary", choices=tuple(SUMMARY_TEXT),
-                        help="show a readable summary or failure guidance in the selected language")
-    args = parser.parse_args(argv)
+def _comparison(first, first_report, second, second_report):
+    a, b = first_report["session"], second_report["session"]
+    if any(a[key] != b[key] for key in ("session_id", "owner_id", "request_id")):
+        return None
+    retained = min(len(a["events"]), len(b["events"]))
+    if a["events"][:retained] != b["events"][:retained]:
+        return None
 
+    result = {"status": "COMPARED", "session_id": first["session_id"]}
+    for name, checked in (("first", first), ("second", second)):
+        assessment = checked["assessment"]
+        result[name] = {key: checked[key] for key in ("status", "sha256", "issuer")} | {
+            key: assessment[key] for key in ("recorded_status", "task_completion", "next")
+        }
+        result[name]["needs_readback"] = _needs_readback(assessment)
+    # Verification binds both assessments and readings to the same frozen operation order.
+    paired = zip(first["assessment"]["domains"], first_report["readings"],
+                 second["assessment"]["domains"], second_report["readings"], strict=True)
+    domains = []
+    for left, left_reading, right, right_reading in paired:
+        domain = left["domain"]
+        key, field = STATE_FIELDS[domain]
+        left_snapshot, right_snapshot = left_reading["snapshot"], right_reading["snapshot"]
+        status, changes = "UNAVAILABLE", []
+        if left_snapshot is not None and right_snapshot is not None:
+            changes = _readback_changes(left_snapshot, right_snapshot, key)
+            status = "CHANGED" if changes else "UNCHANGED"
+        domains.append({
+            "domain": domain, "operation": left["operation"], "status": status, "changes": changes,
+            "first": {"effect": left["effect"], "readback": _snapshot_fields(left_snapshot, key, field),
+                      "error": left_reading["error"]},
+            "second": {"effect": right["effect"], "readback": _snapshot_fields(right_snapshot, key, field),
+                       "error": right_reading["error"]},
+        })
+    return result | {"domains": domains}
+
+
+def _comparison_summary(result, locale):
+    text = SUMMARY_TEXT[locale]
+    lines = [f"{text['comparison']} · {text['session']} {result['session_id']}", text["comparison_order"]]
+    for name in ("first", "second"):
+        check = result[name]
+        lines.append(f"{text[name]} · SHA-256 {check['sha256']} · {text[check['status']]} [{check['status']}]")
+        completion = check["task_completion"]
+        action = check["next"]
+        lines.extend((f"  {text['recorded']} {check['recorded_status']} · {text[completion]} [{completion}]",
+                      f"  {text[action]} [{action}]"))
+    for row in result["domains"]:
+        lines.append(f"{text[row['domain']]} · {text['operation']} {row['operation']}")
+        _, field = STATE_FIELDS[row["domain"]]
+        for name in ("first", "second"):
+            reading = row[name]
+            effect = reading["effect"]
+            if reading["readback"] is None:
+                value = f"{text['no_saved_readback']} [{reading['error']}]"
+            else:
+                value = _snapshot_text(reading["readback"], field, text)
+            lines.append(f"  {text[name]} · {text[effect]} [{effect}] · {value}")
+        outcome = text[row["status"]]
+        if row["changes"]:
+            outcome += f" · {_changes_text(row['changes'], text)}"
+        lines.append(f"  {outcome}")
+    files = (result["first"], result["second"])
+    needs_readback = any(check["needs_readback"] for check in files)
+    if needs_readback:
+        lines.append(text["review"])
+    if needs_readback or any(check["next"] == "MANUAL_REVIEW_NO_REPLAY" for check in files):
+        lines.append(text["pause"])
+    return "\n".join(lines)
+
+
+def _checked_file(artifact, anchor, locale, report=None):
     try:
-        with args.artifact.open("rb") as stream:
+        with artifact.open("rb") as stream:
             raw = stream.read(MAX_WITNESS + 1)
     except OSError:
-        return _reject("INVALID_INPUT", "ARTIFACT_UNREADABLE", args.summary)
-
+        _reject("INVALID_INPUT", "ARTIFACT_UNREADABLE", locale, report=report)
+        return None
     try:
-        result = verify(raw, args.expected_sha256)
+        result = verify(raw, anchor)
     except (ValueError, IndexError, KeyError, TypeError, AttributeError, OSError, RecursionError) as error:
         # Keep the original verifier's public reasons for files that could be read.
         reason = str(error) if isinstance(error, ValueError) else ""
@@ -250,7 +360,48 @@ def main(argv=None):
             hint_key = "oversized"
         elif reason in ("INVESTIGATION_SOURCE_MISMATCH", "WITNESS_SOURCE_MISMATCH"):
             hint_key = "source"
-        return _reject("REJECTED", reason, args.summary, hint_key)
+        _reject("REJECTED", reason, locale, hint_key, report)
+        return None
+    return result, raw
+
+
+def _compare_files(first, raw, args):
+    if "assessment" not in first:
+        return _reject("REJECTED", "INVESTIGATION_REQUIRED", args.summary, report="first")
+    checked = _checked_file(args.compare, args.compare_sha256, args.summary, "second")
+    if checked is None:
+        return 3
+    second, other_raw = checked
+    if "assessment" not in second:
+        return _reject("REJECTED", "INVESTIGATION_REQUIRED", args.summary, report="second")
+    comparison = _comparison(first, json.loads(raw), second, json.loads(other_raw))
+    if comparison is None:
+        return _reject("REJECTED", "REPORT_PAIR_MISMATCH", args.summary)
+    if args.summary:
+        _print_text(_comparison_summary(comparison, args.summary), sys.stdout)
+    else:
+        print(json.dumps(comparison))
+    return 0
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("artifact", type=Path)
+    parser.add_argument("--expected-sha256")
+    parser.add_argument("--compare", type=Path, help="compare two verified investigations from the same session")
+    parser.add_argument("--compare-sha256", help="independently saved SHA-256 of the file passed to --compare")
+    parser.add_argument("--summary", choices=tuple(SUMMARY_TEXT),
+                        help="show a readable summary or failure guidance in the selected language")
+    args = parser.parse_args(argv)
+    if args.compare is None and args.compare_sha256 is not None:
+        parser.error("--compare-sha256 requires --compare")
+    checked = _checked_file(args.artifact, args.expected_sha256, args.summary,
+                            "first" if args.compare is not None else None)
+    if checked is None:
+        return 3
+    result, raw = checked
+    if args.compare is not None:
+        return _compare_files(result, raw, args)
     if args.summary:
         # The human summary uses the same bytes verified above.
         report = json.loads(raw) if "assessment" in result else None
