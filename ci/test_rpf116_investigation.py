@@ -938,6 +938,76 @@ class InvestigationTests(unittest.TestCase):
             self.assertEqual(reader.lookup("id", ident), (record, witness))
         self.assertEqual(verifier.verify(witness, sha256(witness).hexdigest())["status"], "VERIFIED_ANCHORED")
 
+    def test_local_investigation_from_report_checks_owner_and_keeps_readback_independent(self):
+        owner, ident = session()
+        with AgentProduct(owner).open(readonly=True) as app:
+            record, witness = app.lookup("id", ident)
+            original = canonical(app.investigate(record))
+        saved = owner.with_suffix(".investigation.json")
+        saved.write_bytes(original)
+        saved_time = saved.stat().st_mtime_ns
+        anchor = sha256(original).hexdigest()
+        selector = ("--from-report", saved, "--expected-sha256", anchor)
+        databases = ["ledger.sqlite", f"{ident}/order.sqlite", f"{ident}/ops.sqlite"]
+        self.assertEqual(self.assert_investigation(owner, *selector, databases=databases), original)
+
+        wrong = fresh_owner()
+        AgentProduct.initialize(wrong)
+        with patch.object(AgentProduct, "lookup", side_effect=AssertionError("lookup in wrong owner")):
+            self.assert_investigation(wrong, *selector, databases=["ledger.sqlite"],
+                                      code=3, reason="REPORT_OWNER_MISMATCH")
+        saved_witness = owner.with_suffix(".witness.json")
+        saved_witness.write_bytes(witness)
+        inconsistent = strict(original)
+        inconsistent["summary"]["next"] = "MANUAL_REVIEW_NO_REPLAY"
+        inconsistent.pop("content_sha256")
+        inconsistent["content_sha256"] = digest(inconsistent)
+        inconsistent_file = owner.with_suffix(".inconsistent.json")
+        inconsistent_file.write_bytes(canonical(inconsistent))
+        for path, reason, flags in (
+            (saved, "WITNESS_DIGEST", ("--expected-sha256", "0" * 64)),
+            (inconsistent_file, "REPORT_INVALID", ()),
+            (saved_witness, "REPORT_REQUIRED", ()),
+            (owner.with_suffix(".absent.json"), "REPORT_UNREADABLE", ()),
+        ):
+            with self.subTest(reason=reason):
+                self.assert_investigation(owner, "--from-report", path, *flags, databases=[], code=3, reason=reason)
+        self.assert_investigation(owner, "--from-report", saved, "--session", ident, databases=[],
+                                  code=2, reason="INVALID_ARGUMENTS")
+
+        target = owner / ident / "order.sqlite"
+        target.rename(target.with_suffix(".retained"))
+        refreshed = self.assert_investigation(owner, "--from-report", saved,
+                                              databases=["ledger.sqlite", f"{ident}/ops.sqlite"])
+        verified = verifier.verify(refreshed)
+        self.assertEqual((verified["session_id"], verified["status"]), (ident, "CONTENT_CHECKED_LOCAL"))
+        self.assertEqual(verified["assessment"]["domains"][0]["gaps"], ["TARGET_ABSENT"])
+        self.assertEqual(strict(refreshed)["session"], record)
+        self.assertEqual((saved.read_bytes(), saved.stat().st_mtime_ns), (original, saved_time))
+        self.assertEqual(verifier.verify(original, anchor)["status"], "VERIFIED_ANCHORED")
+        self.assertEqual(verifier.verify(saved_witness.read_bytes())["status"], "CONTENT_CHECKED_LOCAL")
+
+    def test_local_investigation_from_report_accepts_an_extended_trace_and_rejects_an_older_ledger(self):
+        owner, ident, _ = interrupt("VERIFIED_FEEDBACK", "after")
+        old = read_owner(owner, ident)["report"]
+        original = owner.with_suffix(".running.json")
+        original.write_bytes(canonical(old))
+        stale = ROOT / "tests" / uuid4().hex / owner.name
+        shutil.copytree(owner, stale)
+        with patch.object(AgentPolicy, "propose", side_effect=AssertionError("policy replay")):
+            with AgentProduct(owner).open() as writer:
+                recovered, _ = writer.lookup("id", ident)
+        self.assertEqual(recovered["events"][:-1], old["session"]["events"])
+        self.assertEqual(recovered["status"], "RECONCILE_REQUIRED")
+        current = self.assert_investigation(owner, "--from-report", original,
+                                            databases=["ledger.sqlite", f"{ident}/order.sqlite"])
+        self.assertEqual(strict(current)["session"], recovered)
+        self.assertEqual(verifier.verify(current)["assessment"]["next"], "MANUAL_REVIEW_NO_REPLAY")
+        saved = owner.with_suffix(".recovered.json")
+        saved.write_bytes(current)
+        self.assert_investigation(stale, "--from-report", saved, databases=["ledger.sqlite"],
+                                  code=3, reason="REPORT_SESSION_MISMATCH")
+
     def test_local_investigation_refuses_bad_source_chain_and_missing_request_before_targets(self):
         owner, ident, _ = interrupt("VERIFIED_FEEDBACK", "after")
         corrupt_recovery_prefix(owner, ident)

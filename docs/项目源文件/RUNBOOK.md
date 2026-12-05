@@ -189,12 +189,24 @@ if ($LASTEXITCODE -ne 0) { throw '调查报告生成失败，请查看 stderr' }
 
 查同一操作下的「执行时读回」和「调查报告读回」，可看到状态或配置版本、修订号和收据数。「收据记录」出现于差异行时，可在原文件核对收据内容，包括两次数量相同的情况。调查未取得读回时，摘要直接说明缺失；看到「收据数 0」表示报告确实记录了零张收据。 [RPF-217](https://github.com/MyKr-YSteinsK/runproof/issues/106)
 
+拿到旧的 v2 调查后，也可以用 `--from-report` 找会话。将 `$original` 设为旧报告路径，将 `$owner` 设为已停止写入的候选数据目录，将 `$newReport` 设为目录外尚不存在的路径。命令核验旧报告、目录身份与原会话后再读业务库。原会话后来有已核验的新事件时可以继续调查。输出的新报告按实际路径另存。 [RPF-218](https://github.com/MyKr-YSteinsK/runproof/issues/107)
+
+```powershell
+if (Test-Path -LiteralPath $newReport) { throw '请选择新报告路径' }
+& $py -B -m $investigate --owner $owner --from-report $original > $newReport
+if ($LASTEXITCODE -ne 0) { throw '调查失败，请查看 stderr' }
+& $py -B -m $verify $original --summary zh-CN
+& $py -B -m $verify $newReport --summary zh-CN
+```
+
+有旧报告的独立可信完整 SHA-256 时，在生成命令的重定向前加 `--expected-sha256 $anchor`。两份报告各用自己的可信指纹核验。保留采集时间和两份文件，读回相同时文件指纹也可能相同。遇 `REPORT_OWNER_MISMATCH`，查原数据目录。遇 `REPORT_SESSION_MISMATCH`，核对是否给了同一会话的不同记录或较早的数据副本。成功报告里出现 `TARGET_ABSENT` 时，保留报告并按该业务项的未确认结果处理。
+
 | 调查生成命令 `competition_agent_investigate` 的退出码 | 含义 |
 | --- | --- |
 | 0 | stdout 为 `runproof-agent-investigation/v2`。业务库当前不可读时，查看报告中的 `UNCONFIRMED` 和诊断原因 |
 | 1 | stderr 为 `SESSION_NOT_FOUND`，查无指定记录 |
-| 2 | stderr 为 `INVALID_ARGUMENTS`，检查 owner 参数及唯一的 request 或 session |
-| 3 | stderr 为 `INVESTIGATION_SOURCE_MISMATCH`、`SESSION_READBACK_UNCONFIRMED`、`SQLITE_WAL_UNSUPPORTED` 或 `READBACK_UNAVAILABLE`。保全原 owner，再检查源码、会话链或账本可读性 |
+| 2 | stderr 为 `INVALID_ARGUMENTS`，检查 owner 参数及唯一的 request、session 或 from-report。期望指纹用于 from-report |
+| 3 | stderr 给出拒绝原因。报告路径或内容见 `REPORT_UNREADABLE`、`REPORT_REQUIRED`、`REPORT_INVALID`，指纹错配见 `WITNESS_DIGEST`，目录及会话错配见上文。其余按实际原因检查匹配源码、会话链、账本或 SQLite 的 WAL 状态 |
 
 退出 0 只表示报告已生成。按原 `recorded_status`、`next` 和读回结果处理。任务完成由原 Witness 复核，写入和重试需要单独授权。[RPF-153 实测](../project/CURRENT_STATE.md#2026-12-01--rpf-153-无服务调查入口)
 
