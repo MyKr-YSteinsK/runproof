@@ -41,10 +41,10 @@ const links = [
   ["/failures", "故障案例", "Failure cases"], ["/regressions", "回归", "Regressions"],
   ["/release-decisions", "质量门禁", "Quality gates"],
 ];
-const keyEvents = new Set(["AGENT_INTENT", "GATE_DECISION", "UNKNOWN_OBSERVED", "AUTHORITY_READBACK",
+const keyEvents = new Set(["AGENT_INTENT", "GATE_DECISION", "WRITE_INTENT", "UNKNOWN_OBSERVED", "AUTHORITY_READBACK",
   "VERIFIED_FEEDBACK", "AGENT_REPLAN", "OPS_EFFECT", "WITNESS_FROZEN", "EXECUTION_STOPPED"]);
 const eventValue = (event: AgentEvent) => event.data.intent?.tool ?? event.data.verdict
-  ?? event.data.domain ?? event.data.status ?? event.data.reason;
+  ?? event.data.domain ?? event.data.status ?? event.data.reason ?? event.data.action_id;
 
 const faultLabels = [
   ["planned", "计划注入", "Planned"],
@@ -640,8 +640,34 @@ function InvestigationHandoff({ expected, current, hash, label, origin }: {
   </>;
 }
 
-export function InvestigationEvidence({ report, label }: {
-  report: AgentInvestigation; label: (cn: string, en: string) => string;
+type TimelineNavigation = { events: AgentEvent[]; select: (event: AgentEvent) => void };
+
+function OperationTimeline({ name, operation, timeline, label }: {
+  name: string; operation: string; timeline: TimelineNavigation; label: Label;
+}) {
+  const { events, select } = timeline;
+  const index = events.findIndex(event => event.kind === "AGENT_INTENT" && event.origin === "agent"
+    && event.data.intent?.action_id === operation);
+  const proposal = events[index];
+  const next = events[index + 1];
+  // The Controller decision for a proposal follows it in the recorded event sequence.
+  const decision = proposal && next?.kind === "GATE_DECISION" && next.origin === "controller"
+    && next.seq === proposal.seq + 1 ? next : undefined;
+  const write = events.find(event => event.kind === "WRITE_INTENT" && event.origin === "controller"
+    && event.data.action_id === operation);
+  return <>
+    {(proposal || write) && <div className="ca-actions" role="group"
+      aria-label={label(`${name}的原会话事件`, `${name} events in the original session`)}>
+      {proposal && <button type="button" onClick={() => select(proposal)}>{label("查看 Agent 提议", "View Agent proposal")}</button>}
+      {decision && <button type="button" onClick={() => select(decision)}>{label("查看 Controller 判定", "View Controller decision")}</button>}
+      {write && <button type="button" onClick={() => select(write)}>{label("查看写入登记", "View write intent")}</button>}
+    </div>}
+    {!write && <p>{label("原会话未保存这项操作的写入登记。", "No write intent is recorded for this operation.")}</p>}
+  </>;
+}
+
+export function InvestigationEvidence({ report, label, timeline }: {
+  report: AgentInvestigation; label: Label; timeline?: TimelineNavigation;
 }) {
   const currentSchema = report.schema === investigationSchema;
   const completion = report.summary.task_completion === "REQUIRES_SUCCESS_WITNESS"
@@ -666,7 +692,8 @@ export function InvestigationEvidence({ report, label }: {
       const before = readbackState(domain.domain, domain.before);
       const compareState = mismatch || sourceUnconfirmed || (domain.effect === "NO_EFFECT_OBSERVED" && before !== undefined);
       const current = compareState ? readbackState(domain.domain, snapshot) : undefined;
-      const showOperation = sourceUnconfirmed && typeof domain.operation === "string" && domain.operation.length > 0;
+      const operation = currentSchema && typeof domain.operation === "string" && domain.operation ? domain.operation : undefined;
+      const showOperation = operation && (sourceUnconfirmed || timeline);
       return <div key={domain.domain}>
         <p><strong>{name}</strong> · {effect && <>{label(...effect)}{" "}</>}<code>{domain.effect}</code></p>
         {receiptCount !== undefined && <p>{label("本次查到的收据", "Receipts in this readback")}{" "}
@@ -676,7 +703,7 @@ export function InvestigationEvidence({ report, label }: {
         {(current || showOperation) && <>
           <dl aria-label={label("状态和收据核对", "State and receipt comparison")}>
             <div><dt>{label("操作编号", "Operation ID")}</dt><dd><code>{domain.operation}</code></dd></div>
-            {before && <div><dt>{label("写入前记录", "State before the write")}</dt>
+            {(current || sourceUnconfirmed) && before && <div><dt>{label("写入前记录", "State before the write")}</dt>
               <dd><code>{before.versionOrStatus}</code> · {label("修订号", "revision")} {before.revision}</dd></div>}
             {current && <div><dt>{label("本次查到的状态", "State in this readback")}</dt>
               <dd><code>{current.versionOrStatus}</code> · {label("修订号", "revision")} {current.revision}</dd></div>}
@@ -684,6 +711,7 @@ export function InvestigationEvidence({ report, label }: {
           {current && mismatch && <p>{label("保留调查报告，按操作编号核对本次查到的状态和收据。核对完成前暂停再次写入。",
             "Keep the investigation report and compare the current state and receipts for this operation ID. Pause further writes until the review is complete.")}</p>}
         </>}
+        {operation && timeline && <OperationTimeline name={name} operation={operation} timeline={timeline} label={label} />}
         {currentSchema && <dl aria-label={label("故障证据", "Fault evidence")}>
           {faultLabels.map(([key, cn, en]) => {
             const value = domain.fault?.[key];
@@ -936,6 +964,16 @@ export function CompetitionAgentPage({ search }: { search: string }) {
     if (event) next.set("event", String(event));
     history.replaceState(history.state, "", route + "?" + next.toString());
   }
+  function selectTimelineEvent(event: AgentEvent, scroll = false) {
+    if (!session) return;
+    setSelected(event.seq);
+    bookmark(session.session_id, event.seq);
+    if (scroll) {
+      const target = document.getElementById(`ca-event-${event.seq}`);
+      target?.focus({ preventScroll: true });
+      target?.scrollIntoView({ block: "center" });
+    }
+  }
   async function start() {
     if (!startAllowed || !confirmation || !cap?.instance || submitting.current) return;
     submitting.current = "checking";
@@ -1081,7 +1119,8 @@ export function CompetitionAgentPage({ search }: { search: string }) {
           {investigation?.state === "loading" && <p role="status">{l("正在读取本次调查证据。", "Loading investigation evidence.")}</p>}
           {investigation?.state === "unavailable" &&
             <InvestigationUnavailable reason={investigation.reason} witnessAvailable={exportAvailability?.witness} label={l} />}
-          {investigationFile && <InvestigationEvidence report={investigationFile.report} label={l} />}
+          {investigationFile && <InvestigationEvidence report={investigationFile.report} label={l}
+            timeline={{ events: session.events, select: event => selectTimelineEvent(event, true) }} />}
         </div>
         <div>
           <h3>{l("保存调查报告", "Save the investigation report")}</h3>
@@ -1159,8 +1198,8 @@ export function CompetitionAgentPage({ search }: { search: string }) {
       <div className="ca-columns">
         <div><h3>{l("行动时间线", "Action timeline")}</h3>
           <ol className="ca-events">{session.events.filter(item => keyEvents.has(item.kind)).map(event =>
-            <li key={event.seq}><button type="button" aria-current={selected === event.seq ? "step" : undefined}
-              data-kind={event.kind} onClick={() => { setSelected(event.seq); bookmark(session.session_id, event.seq); }}>
+            <li key={event.seq}><button id={`ca-event-${event.seq}`} type="button" aria-current={selected === event.seq ? "step" : undefined}
+              data-kind={event.kind} onClick={() => selectTimelineEvent(event)}>
               <b>{String(event.seq).padStart(2, "0")}</b> {eventLabels[event.kind]?.[zh ? 0 : 1] ?? event.kind}
               <span>{eventValue(event) || event.origin}</span></button></li>)}</ol>
           {focus && <details><summary>{l("查看所选事件的绑定", "Inspect selected event bindings")}</summary><pre>{JSON.stringify(focus, null, 2)}</pre></details>}

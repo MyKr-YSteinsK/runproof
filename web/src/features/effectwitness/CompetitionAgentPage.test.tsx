@@ -9,7 +9,7 @@ import {
 import {
   agentApi, agentExportAvailability, agentMode, investigationSchema, mayStart, normalizeAgentRequestId, normalizeAgentSessionId,
   readAgentInvestigation, readAgentSession,
-  readAgentWitness, readHandoffInvestigation, type AgentCapability, type AgentInvestigation, type AgentSession,
+  readAgentWitness, readHandoffInvestigation, type AgentCapability, type AgentEvent, type AgentInvestigation, type AgentSession,
 } from "./competitionAgentApi";
 import { readPendingRequest, savePendingRequest, subscribeToPendingRequest } from "./competitionAgentPending";
 import { investigationSessionUnconfirmed, investigationSourceMismatch, maxEvidenceBytes, mode, productApi, SessionNotAdmitted } from "./productLocalApi";
@@ -394,6 +394,38 @@ it("names the evidence gaps while keeping the original codes and recorded comple
   expect(recorded).toContain("Receipts in this readback <strong>1</strong>");
   expect(recorded).not.toContain("<dt>Operation ID</dt>");
   expect(recorded).not.toContain("Compare the receipt with trusted execution records");
+});
+
+it("links an investigation operation to matching events from the original session", () => {
+  const report = structuredClone(pendingInvestigation);
+  Object.assign(report.summary.domains[0], { domain: "ops", operation: "apply-1", effect: "UNCONFIRMED" });
+  const events: AgentEvent[] = [
+    { seq: 1, kind: "WRITE_INTENT", origin: "controller", data: { action_id: "refund-1" }, sha256: "" },
+    { seq: 2, kind: "AGENT_INTENT", origin: "agent",
+      data: { intent: { action_id: "apply-1", candidate_id: "ops", tool: "apply_config", input_feedback_sha256: null } }, sha256: "" },
+    { seq: 3, kind: "GATE_DECISION", origin: "controller", data: { verdict: "APPROVED" }, sha256: "" },
+    { seq: 4, kind: "WRITE_INTENT", origin: "controller", data: { action_id: "apply-1" }, sha256: "" },
+  ];
+  const view = (traceEvents: AgentEvent[], evidence = report) => renderToStaticMarkup(
+    <InvestigationEvidence report={evidence} label={(_, en) => en} timeline={{ events: traceEvents, select: vi.fn() }} />,
+  );
+
+  const full = view(events);
+  expect(full).toContain("<dt>Operation ID</dt><dd><code>apply-1</code>");
+  expect(full).toContain("View Agent proposal");
+  expect(full).toContain("View Controller decision");
+  expect(full).toContain("View write intent");
+  expect(full).toContain("Effect could not be confirmed in this readback");
+  expect(full).not.toContain("No write intent is recorded for this operation.");
+
+  const stopped = view(events.slice(0, 3));
+  expect(stopped).toContain("View Controller decision");
+  expect(stopped).toContain("No write intent is recorded for this operation.");
+  expect(stopped).not.toContain("View write intent");
+
+  expect(view([events[0], events[1], { ...events[2], seq: 7 }])).not.toContain("View Controller decision");
+  expect(view([events[0], events[2]])).not.toContain("View Controller decision");
+  expect(view(events, { ...report, schema: "runproof-agent-investigation/v1" })).not.toContain("View write intent");
 });
 
 it("names downloads with the session and the leading characters of the report fingerprint", () => {

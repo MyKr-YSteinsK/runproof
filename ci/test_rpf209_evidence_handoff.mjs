@@ -311,6 +311,20 @@ test("browser downloads and copied commands preserve same-session evidence ident
   replies.set(api + "/investigation/" + id, current.bytes);
   await visit(link.href);
   await until("the two different fingerprints", () => hasText("The current investigation has a different fingerprint."));
+  const operation = current.data.summary.domains.find(domain => domain.domain === "ops").operation;
+  const write = current.data.session.events.find(event => event.kind === "WRITE_INTENT" && event.data.action_id === operation);
+  assert.ok(write, "the configuration write intent is in the original session");
+  const requestsBeforeJump = fixtureServer.requests.length;
+  await click('[aria-label="Configuration events in the original session"] button', "View write intent");
+  await until("the original configuration write intent is selected and focused",
+    () => evaluate("document.activeElement===document.querySelector('.ca-events [aria-current=step]')"
+      + "&&document.activeElement.id===" + JSON.stringify("ca-event-" + write.seq)));
+  const eventLink = new URL(await evaluate("location.href"));
+  assert.equal(eventLink.searchParams.get("session"), id);
+  assert.equal(eventLink.searchParams.get("owner"), original.data.session.owner_id);
+  assert.equal(eventLink.searchParams.get("report_sha256"), original.hash);
+  assert.equal(eventLink.searchParams.get("event"), String(write.seq));
+  assert.equal(fixtureServer.requests.length, requestsBeforeJump);
   const currentFile = await download("Download investigation", reportFilename(current), current.bytes);
   const { root: document } = await page("DOM.getDocument");
   const { nodeId } = await page("DOM.querySelector", { nodeId: document.nodeId, selector: "#ca-handoff-original" });
@@ -368,6 +382,7 @@ test("browser downloads and copied commands preserve same-session evidence ident
     browser: browser.product, node: process.version, getRequests: requests, offlineRequests: 0, providerReservations: 0,
     session: id, original: {file: originalFile, sha256: original.hash, exit: checkedOriginal.exit, status: "VERIFIED_ANCHORED", followup: "MANUAL_REVIEW_NO_REPLAY"},
     current: {file: currentFile, sha256: current.hash, exit: checkedCurrent.exit, status: resumed.status},
+    timeline: { operation, event: write.seq, kind: write.kind, addedRequests: 0 },
     wrongReport: {exit: wrongReport.exit, reason: "WITNESS_DIGEST"},
   };
   const offline = { original: checkedOriginal, current: checkedCurrent, wrongReport };
