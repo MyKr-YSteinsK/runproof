@@ -23,6 +23,11 @@ SUMMARY_TEXT = {
         "order": "Order refund",
         "ops": "Configuration",
         "operation": "Operation",
+        "original_events": "Original session events",
+        "proposal": "Agent proposal",
+        "decision": "Controller decision",
+        "write_intent": "Write intent",
+        "not_recorded": "No matching record",
         "gaps": "Evidence gaps",
         "COMMITTED": "Effect confirmed",
         "NO_EFFECT_OBSERVED": "No change observed in this readback",
@@ -57,6 +62,11 @@ SUMMARY_TEXT = {
         "order": "订单退款",
         "ops": "运维配置",
         "operation": "操作编号",
+        "original_events": "原会话事件",
+        "proposal": "Agent 提议",
+        "decision": "Controller 判定",
+        "write_intent": "写入登记",
+        "not_recorded": "无对应记录",
         "gaps": "证据缺口",
         "COMMITTED": "效果已确认",
         "NO_EFFECT_OBSERVED": "本次读回未发现变化",
@@ -105,7 +115,27 @@ def _reject(status, reason, locale, hint_key=None):
     return 3
 
 
-def _summary(result, locale):
+def _operation_trace(events, operation, step, text):
+    missing = text["not_recorded"]
+    proposal = decision = missing
+    for index, event in enumerate(events):
+        # Verification binds each proposal to the preceding observation's step.
+        if event["kind"] != "AGENT_INTENT" or events[index - 1]["data"]["step"] != step:
+            continue
+        intent = event["data"]["intent"]
+        if not isinstance(intent, dict) or intent.get("action_id") != operation:
+            continue
+        proposal = f"#{event['seq']}"
+        if index + 1 < len(events) and (following := events[index + 1])["kind"] == "GATE_DECISION":
+            decision = f"#{following['seq']} [{following['data']['verdict']}]"
+        break
+    write = next((f"#{event['seq']}" for event in events if event["kind"] == "WRITE_INTENT"
+                  and event["data"]["action_id"] == operation), missing)
+    return (f"  {text['original_events']} · {text['proposal']} {proposal} · "
+            f"{text['decision']} {decision} · {text['write_intent']} {write}")
+
+
+def _summary(result, locale, events):
     text = SUMMARY_TEXT[locale]
     status = result["status"]
     lines = [
@@ -120,10 +150,11 @@ def _summary(result, locale):
     if assessment is None:
         return "\n".join([*lines, text["witness"]])
     lines.extend((f"{text['recorded']} {assessment['recorded_status']}", text["readback"]))
-    for domain in assessment["domains"]:
+    for step, domain in enumerate(assessment["domains"], 1):
         effect = domain["effect"]
         operation = domain["operation"]
         lines.append(f"{text[domain['domain']]} · {text[effect]} [{effect}] · {text['operation']} {operation}")
+        lines.append(_operation_trace(events, operation, step, text))
         if domain["gaps"]:
             gaps = ", ".join(f"{text[gap]} [{gap}]" if gap in text else gap for gap in domain["gaps"])
             lines.append(f"  {text['gaps']} · {gaps}")
@@ -169,7 +200,9 @@ def main(argv=None):
             hint_key = "source"
         return _reject("REJECTED", reason, args.summary, hint_key)
     if args.summary:
-        _print_text(_summary(result, args.summary), sys.stdout)
+        # The original events come from the same bytes verified above.
+        events = json.loads(raw)["session"]["events"] if "assessment" in result else ()
+        _print_text(_summary(result, args.summary, events), sys.stdout)
     else:
         print(json.dumps(result))
     return 0

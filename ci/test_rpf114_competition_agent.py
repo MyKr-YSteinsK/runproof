@@ -190,6 +190,12 @@ class AgentTests(unittest.TestCase):
         self.assertIn("--expected-sha256", report)
         self.assertIn("Order refund · Effect confirmed [COMMITTED]", report)
         self.assertIn("Configuration · Effect confirmed [COMMITTED]", report)
+        for domain, proposal, decision, write in (("order", 3, 4, 5), ("ops", 11, 12, 13)):
+            lines = report.splitlines()
+            index = next(i for i, line in enumerate(lines) if line.endswith(record["session_id"] + "-" + domain))
+            self.assertEqual(lines[index + 1],
+                             f"  Original session events · Agent proposal #{proposal} · Controller decision "
+                             f"#{decision} [APPROVED] · Write intent #{write}")
         self.assertIn("REQUIRES_SUCCESS_WITNESS", report)
         self.assertIn("VERIFY_ORIGINAL_WITNESS", report)
         self.assertNotIn("Pause further writes", report)
@@ -200,6 +206,7 @@ class AgentTests(unittest.TestCase):
         self.assertIn("completion recorded during execution", witness)
         self.assertIn("For current business effects, run a new read-only investigation", witness)
         self.assertNotIn("COMMITTED", witness)
+        self.assertNotIn("Original session events", witness)
         self.assertNotIn("Business effects recorded in the saved investigation", witness)
 
         code, anchored = self.run_file_verifier(saved_report, "--summary", "zh-CN",

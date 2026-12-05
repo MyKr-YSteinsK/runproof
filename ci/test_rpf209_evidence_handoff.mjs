@@ -363,6 +363,18 @@ test("browser downloads and copied commands preserve same-session evidence ident
     "Configuration · Effect unconfirmed [UNCONFIRMED]", "TARGET_UNREADABLE", "MANUAL_REVIEW_NO_REPLAY", "Pause further writes"]) {
     assert.ok(checkedOriginal.stdout.includes(required), "offline handoff summary missing " + required);
   }
+  const originalEvents = original.data.session.events;
+  const proposal = originalEvents.find(event => event.kind === "AGENT_INTENT" && event.data.intent?.action_id === operation);
+  assert.ok(proposal);
+  const decision = originalEvents.find(event => event.seq === proposal.seq + 1 && event.kind === "GATE_DECISION");
+  const originalWrite = originalEvents.find(event => event.kind === "WRITE_INTENT" && event.data.action_id === operation);
+  assert.ok(decision);
+  assert.equal(originalWrite?.seq, write.seq);
+  const summaryLines = checkedOriginal.stdout.split(/\r?\n/);
+  const operationLine = summaryLines.indexOf("Configuration · Effect unconfirmed [UNCONFIRMED] · Operation " + operation);
+  assert.ok(operationLine >= 0);
+  assert.equal(summaryLines[operationLine + 1], "  Original session events · Agent proposal #" + proposal.seq
+    + " · Controller decision #" + decision.seq + " [APPROVED] · Write intent #" + originalWrite.seq);
   const checkedCurrent = verify(copiedCurrent, originalFile);
   assert.equal(checkedCurrent.exit, 0, checkedCurrent.stderr || checkedCurrent.stdout);
   const resumed = JSON.parse(checkedCurrent.stdout);
@@ -383,6 +395,7 @@ test("browser downloads and copied commands preserve same-session evidence ident
     session: id, original: {file: originalFile, sha256: original.hash, exit: checkedOriginal.exit, status: "VERIFIED_ANCHORED", followup: "MANUAL_REVIEW_NO_REPLAY"},
     current: {file: currentFile, sha256: current.hash, exit: checkedCurrent.exit, status: resumed.status},
     timeline: { operation, event: write.seq, kind: write.kind, addedRequests: 0 },
+    offlineTrace: { operation, proposal: proposal.seq, decision: decision.seq, write: originalWrite.seq },
     wrongReport: {exit: wrongReport.exit, reason: "WITNESS_DIGEST"},
   };
   const offline = { original: checkedOriginal, current: checkedCurrent, wrongReport };

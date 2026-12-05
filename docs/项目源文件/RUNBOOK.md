@@ -110,6 +110,8 @@
 
 在 v2 调查的各业务项下，用操作编号旁的按钮定位原会话的 Agent 提议、Controller 判定或写入登记。所选事件可以随原会话链接打开，交接链接继续保留原报告指纹。写入登记用于追溯原会话，当前效果按调查中的状态和收据核对。页面会注明未保存写入登记的操作。 [RPF-215](https://github.com/MyKr-YSteinsK/runproof/issues/104)
 
+手上只有保存的 v2 调查 JSON 时，在独立文件核验命令末尾加 `--summary zh-CN`。核验通过后，每个操作编号下会列出原会话中对应的提议、判定和写入登记。用 `#` 后的数字在文件的 `session.events` 中查对应的 `seq`。无对应记录时按调查给出的业务读回和处置建议核对。英文摘要用 `--summary en-US`。 [RPF-216](https://github.com/MyKr-YSteinsK/runproof/issues/105)
+
 writer 重开报 `SESSION_READBACK_UNCONFIRMED` 时，保留 owner 并用只读入口访问原会话。启动恢复须先通过独立的会话前缀核验，随后才记录 `INTERRUPTED_NO_REPLAY`。账本诊断的 `STRUCTURE_OK` 仍只表示结构通过。[RPF-151 实测](../project/CURRENT_STATE.md#2026-12-01--rpf-151-启动恢复核验原会话前缀)
 
 当 `domains[].gaps` 出现 `CURRENT_READBACK_DIFFERS_FROM_VERIFIED_ROUND`，分别检查当前读回和原已验证回合。它们对应同一 operation 的不同证据时点，原因仍待调查。当前 `effect` 和原 `recorded_status`、`next` 继续按各自证据显示。原 Witness 供核验执行时的记录。[RPF-144 实测](../project/CURRENT_STATE.md#2026-12-01--rpf-144-标记当前与原已验证读回的差异)

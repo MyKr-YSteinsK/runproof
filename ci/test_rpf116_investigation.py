@@ -473,6 +473,12 @@ class InvestigationTests(unittest.TestCase):
                 self.assertEqual(observed["sqlite"]["order"] is not None, wrote_order)
                 self.assertIsNone(observed["sqlite"]["ops"])
                 self.assertIs(report["summary"]["domains"][0]["fault"]["triggered"], wrote_order)
+                if verdict == "INTENT_REJECTED":
+                    artifact = owner.with_suffix(".investigation.json")
+                    artifact.write_bytes(canonical(report))
+                    summary = self.file_summary(artifact, "en-US")
+                    self.assertIn("Original session events · Agent proposal #3 · Controller decision #4 "
+                                  "[INTENT_REJECTED] · Write intent No matching record", summary)
 
     def test_policy_exceptions_stop_before_intent_and_keep_existing_rounds(self):
         req = {"mode": MODE, "request_id": "rpf139-policy-error"}
@@ -1221,6 +1227,13 @@ class InvestigationTests(unittest.TestCase):
                 self.assertEqual("FAULT_EVENT_NOT_PERSISTED" in order["gaps"], flag is None)
                 self.assertNotIn(READBACK_DIFFERS, order["gaps"])
                 self.assertEqual(observed["files_before"], observed["files_after"])
+                if kind == "GATE_DECISION":
+                    before_decision = revised(report, lambda sample: sample["session"]["events"].pop())
+                    artifact = owner.with_suffix(".before-decision.json")
+                    artifact.write_bytes(canonical(before_decision))
+                    summary = self.file_summary(artifact, "en-US")
+                    self.assertIn("Original session events · Agent proposal #3 · Controller decision "
+                                  "No matching record · Write intent No matching record", summary)
 
     def test_current_readback_can_differ_from_execution_round(self):
         owner, ident = session()
@@ -1478,9 +1491,11 @@ class InvestigationTests(unittest.TestCase):
         artifact = owner.with_suffix(".investigation.json")
         artifact.write_bytes(canonical(report))
         for locale, expected in (
-            ("zh-CN", ("原会话缺少对应的写入发起记录", "按操作编号对照收据和可信的执行记录", "查清前暂停再次写入")),
+            ("zh-CN", ("原会话缺少对应的写入发起记录", "按操作编号对照收据和可信的执行记录", "查清前暂停再次写入",
+                       "原会话事件 · Agent 提议 无对应记录 · Controller 判定 无对应记录 · 写入登记 无对应记录")),
             ("en-US", ("no matching record of starting the write", "Compare the receipt with trusted execution records",
-                       "Pause further writes")),
+                       "Pause further writes", "Original session events · Agent proposal No matching record · "
+                       "Controller decision No matching record · Write intent No matching record")),
         ):
             text = self.file_summary(artifact, locale)
             for clue in (*expected, ops["operation"], UNRECORDED_COMMIT, "MANUAL_REVIEW_NO_REPLAY", "NOT_ESTABLISHED"):
