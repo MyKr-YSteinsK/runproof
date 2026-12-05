@@ -7,6 +7,7 @@ import re
 import sys
 
 from .competition_agent_verify import verify
+from .product_local_contracts import SUCCESS, canonical
 from .product_local_verify import MAX_WITNESS
 
 READBACK_DIFFERS = "CURRENT_READBACK_DIFFERS_FROM_VERIFIED_ROUND"
@@ -28,6 +29,18 @@ SUMMARY_TEXT = {
         "decision": "Controller decision",
         "write_intent": "Write intent",
         "not_recorded": "No matching record",
+        "execution_readback": "Execution readback",
+        "saved_readback": "Saved investigation readback",
+        "no_execution_readback": "No verified readback recorded",
+        "no_saved_readback": "Readback unavailable",
+        "status": "Status",
+        "release": "Configuration version",
+        "revision": "Revision",
+        "receipts": "Receipts",
+        "unknown_value": "Unknown",
+        "differences": "Readback differences",
+        "state_changed": "Business state",
+        "receipts_changed": "Receipt records",
         "gaps": "Evidence gaps",
         "COMMITTED": "Effect confirmed",
         "NO_EFFECT_OBSERVED": "No change observed in this readback",
@@ -67,6 +80,18 @@ SUMMARY_TEXT = {
         "decision": "Controller 判定",
         "write_intent": "写入登记",
         "not_recorded": "无对应记录",
+        "execution_readback": "执行时读回",
+        "saved_readback": "调查报告读回",
+        "no_execution_readback": "无已核验读回",
+        "no_saved_readback": "未取得读回",
+        "status": "状态",
+        "release": "配置版本",
+        "revision": "修订号",
+        "receipts": "收据数",
+        "unknown_value": "未知",
+        "differences": "两次读回的差异",
+        "state_changed": "业务状态",
+        "receipts_changed": "收据记录",
         "gaps": "证据缺口",
         "COMMITTED": "效果已确认",
         "NO_EFFECT_OBSERVED": "本次读回未发现变化",
@@ -135,7 +160,29 @@ def _operation_trace(events, operation, step, text):
             f"{text['decision']} {decision} · {text['write_intent']} {write}")
 
 
-def _summary(result, locale, events):
+def _snapshot_text(snapshot, key, field, text):
+    state = snapshot[key]
+    value = state.get(field)
+    # JSON escaping keeps stored text on one terminal line.
+    status = json.dumps(value) if isinstance(value, str) and value else text["unknown_value"]
+    revision = state.get("revision", text["unknown_value"])
+    return (f"{text[field]} {status} · {text['revision']} {revision} · "
+            f"{text['receipts']} {len(snapshot['receipts'])}")
+
+
+def _readback_lines(domain, execution, saved, text):
+    key, field = ("config", "release") if domain["domain"] == "ops" else ("order", "status")
+    old = text["no_execution_readback"] if execution is None else _snapshot_text(execution, key, field, text)
+    new = text["no_saved_readback"] if saved is None else _snapshot_text(saved, key, field, text)
+    lines = [f"  {text['execution_readback']} · {old}", f"  {text['saved_readback']} · {new}"]
+    if READBACK_DIFFERS in domain["gaps"]:
+        fields = ((key, text["state_changed"]), ("receipts", text["receipts_changed"]))
+        changes = " · ".join(label for name, label in fields if canonical(execution[name]) != canonical(saved[name]))
+        lines.append(f"  {text['differences']} · {changes}")
+    return lines
+
+
+def _summary(result, locale, report):
     text = SUMMARY_TEXT[locale]
     status = result["status"]
     lines = [
@@ -149,12 +196,17 @@ def _summary(result, locale, events):
     assessment = result.get("assessment")
     if assessment is None:
         return "\n".join([*lines, text["witness"]])
+    session = report["session"]
+    execution = {row["domain"]: row["after"] for row in session["rounds"]
+                 if row["outcome"]["contract_outcome"] == SUCCESS}
+    saved = {reading["operation"]: reading["snapshot"] for reading in report["readings"]}
     lines.extend((f"{text['recorded']} {assessment['recorded_status']}", text["readback"]))
     for step, domain in enumerate(assessment["domains"], 1):
         effect = domain["effect"]
         operation = domain["operation"]
         lines.append(f"{text[domain['domain']]} · {text[effect]} [{effect}] · {text['operation']} {operation}")
-        lines.append(_operation_trace(events, operation, step, text))
+        lines.append(_operation_trace(session["events"], operation, step, text))
+        lines.extend(_readback_lines(domain, execution.get(domain["domain"]), saved[operation], text))
         if domain["gaps"]:
             gaps = ", ".join(f"{text[gap]} [{gap}]" if gap in text else gap for gap in domain["gaps"])
             lines.append(f"  {text['gaps']} · {gaps}")
@@ -200,9 +252,9 @@ def main(argv=None):
             hint_key = "source"
         return _reject("REJECTED", reason, args.summary, hint_key)
     if args.summary:
-        # The original events come from the same bytes verified above.
-        events = json.loads(raw)["session"]["events"] if "assessment" in result else ()
-        _print_text(_summary(result, args.summary, events), sys.stdout)
+        # The human summary uses the same bytes verified above.
+        report = json.loads(raw) if "assessment" in result else None
+        _print_text(_summary(result, args.summary, report), sys.stdout)
     else:
         print(json.dumps(result))
     return 0

@@ -375,12 +375,23 @@ test("browser downloads and copied commands preserve same-session evidence ident
   assert.ok(operationLine >= 0);
   assert.equal(summaryLines[operationLine + 1], "  Original session events · Agent proposal #" + proposal.seq
     + " · Controller decision #" + decision.seq + " [APPROVED] · Write intent #" + originalWrite.seq);
+  const unavailableReadback = summaryLines[operationLine + 3]?.trim();
+  assert.equal(summaryLines[operationLine + 2], "  Execution readback · No verified readback recorded");
+  assert.equal(unavailableReadback, "Saved investigation readback · Readback unavailable");
   const checkedCurrent = verify(copiedCurrent, originalFile);
   assert.equal(checkedCurrent.exit, 0, checkedCurrent.stderr || checkedCurrent.stdout);
   const resumed = JSON.parse(checkedCurrent.stdout);
   assert.deepEqual([resumed.status, resumed.sha256, resumed.session_id, resumed.assessment.next],
     ["VERIFIED_ANCHORED", current.hash, id, "MANUAL_REVIEW_NO_REPLAY"]);
   assert.deepEqual(resumed.assessment.domains.map(domain => domain.effect), ["COMMITTED", "COMMITTED"]);
+  const checkedCurrentSummary = verify(copiedCurrent, originalFile, flag);
+  assert.equal(checkedCurrentSummary.exit, 0);
+  const currentLines = checkedCurrentSummary.stdout.split(/\r?\n/);
+  const currentOperation = currentLines.indexOf("Configuration · Effect confirmed [COMMITTED] · Operation " + operation);
+  assert.ok(currentOperation >= 0);
+  assert.equal(currentLines[currentOperation + 2], "  Execution readback · No verified readback recorded");
+  const restoredReadback = currentLines[currentOperation + 3]?.trim();
+  assert.equal(restoredReadback, 'Saved investigation readback · Configuration version "release-v2" · Revision 1 · Receipts 1');
 
   const wrongReport = verify(copiedOriginal, currentFile, flag);
   assert.equal(wrongReport.exit, 3, wrongReport.stderr || wrongReport.stdout);
@@ -396,6 +407,7 @@ test("browser downloads and copied commands preserve same-session evidence ident
     current: {file: currentFile, sha256: current.hash, exit: checkedCurrent.exit, status: resumed.status},
     timeline: { operation, event: write.seq, kind: write.kind, addedRequests: 0 },
     offlineTrace: { operation, proposal: proposal.seq, decision: decision.seq, write: originalWrite.seq },
+    offlineReadback: { operation, original: unavailableReadback, current: restoredReadback },
     wrongReport: {exit: wrongReport.exit, reason: "WITNESS_DIGEST"},
   };
   const offline = { original: checkedOriginal, current: checkedCurrent, wrongReport };

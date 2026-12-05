@@ -1245,12 +1245,16 @@ class InvestigationTests(unittest.TestCase):
         self.assertEqual(original["session"], record)
         self.assertEqual(original["readings"][0]["snapshot"], record["rounds"][0]["after"])
         self.assertEqual(self.verify_report(original)["assessment"]["domains"][0]["gaps"], [])
-        for issue, effect, gaps in (
-            ("initial", "NO_EFFECT_OBSERVED", [READBACK_DIFFERS]),
-            ("receipt", "STATE_RECEIPT_MISMATCH", ["EFFECT_EVIDENCE_INCOMPLETE", READBACK_DIFFERS]),
-            ("absent", "UNCONFIRMED", ["TARGET_ABSENT"]),
-            ("unreadable", "UNCONFIRMED", ["TARGET_UNREADABLE"]),
-            ("other_operation", "UNCONFIRMED", ["AUTHORITY_OPERATION"]),
+        for issue, effect, gaps, current, differences in (
+            ("initial", "NO_EFFECT_OBSERVED", [READBACK_DIFFERS], 'Status "PAID" · Revision 0 · Receipts 0',
+             "Business state · Receipt records"),
+            ("receipt", "STATE_RECEIPT_MISMATCH", ["EFFECT_EVIDENCE_INCOMPLETE", READBACK_DIFFERS],
+             'Status "REFUNDED" · Revision 1 · Receipts 0', "Receipt records"),
+            ("changed_receipt", "STATE_RECEIPT_MISMATCH", ["EFFECT_EVIDENCE_INCOMPLETE", READBACK_DIFFERS],
+             'Status "REFUNDED" · Revision 1 · Receipts 1', "Receipt records"),
+            ("absent", "UNCONFIRMED", ["TARGET_ABSENT"], "Readback unavailable", None),
+            ("unreadable", "UNCONFIRMED", ["TARGET_UNREADABLE"], "Readback unavailable", None),
+            ("other_operation", "UNCONFIRMED", ["AUTHORITY_OPERATION"], "Readback unavailable", None),
         ):
             with self.subTest(issue=issue):
                 copy = ROOT / "tests" / uuid4().hex / owner.name
@@ -1266,6 +1270,9 @@ class InvestigationTests(unittest.TestCase):
                     with closing(sqlite3.connect(target.as_uri() + "?mode=rw", uri=True)) as db, db:
                         if issue == "other_operation":
                             db.execute("UPDATE receipts SET operation=?", ("synthetic-other-operation",))
+                        elif issue == "changed_receipt":
+                            receipt = record["rounds"][0]["after"]["receipts"][0] | {"amount_minor": 2499}
+                            db.execute("UPDATE receipts SET payload=?", (canonical(receipt),))
                         else:
                             db.execute("DELETE FROM receipts")
                 before = owner_hashes(copy)
@@ -1292,16 +1299,25 @@ class InvestigationTests(unittest.TestCase):
                 self.assertEqual(summary["recorded_status"], "COMPLETED")
                 self.assertEqual(summary["task_completion"], "REQUIRES_SUCCESS_WITNESS")
                 self.assertEqual(summary["next"], "VERIFY_ORIGINAL_WITNESS")
+                artifact = copy.parent / "saved investigation.json"
+                artifact.write_bytes(canonical(report))
+                english = self.file_summary(artifact, "en-US")
+                lines = english.splitlines()
+                start = next(i for i, line in enumerate(lines) if line.endswith(order["operation"]))
+                self.assertEqual(lines[start + 2], '  Execution readback · Status "REFUNDED" · Revision 1 · Receipts 1')
+                self.assertEqual(lines[start + 3], f"  Saved investigation readback · {current}")
+                if differences:
+                    self.assertEqual(lines[start + 4], f"  Readback differences · {differences}")
+                else:
+                    self.assertNotIn("Readback differences", english)
                 if issue == "initial":
-                    artifact = copy.parent / "saved investigation.json"
-                    artifact.write_bytes(canonical(report))
-                    for locale, expected in (
-                        ("zh-CN", ("本次读回未发现变化", "请对照两个时点", "按操作编号只读核对",
-                                   "查清前暂停再次写入")),
-                        ("en-US", ("No change observed in this readback", "Compare the two records",
+                    for text, expected in (
+                        (self.file_summary(artifact, "zh-CN"),
+                         ("本次读回未发现变化", "请对照两个时点", "按操作编号只读核对", "查清前暂停再次写入",
+                          '调查报告读回 · 状态 "PAID" · 修订号 0 · 收据数 0')),
+                        (english, ("No change observed in this readback", "Compare the two records",
                                    "read-only using the operation ID", "Pause further writes")),
                     ):
-                        text = self.file_summary(artifact, locale)
                         for clue in (*expected, READBACK_DIFFERS, order["operation"], "VERIFY_ORIGINAL_WITNESS"):
                             self.assertIn(clue, text)
                 self.assertEqual(owner_hashes(copy), before)
@@ -1550,6 +1566,12 @@ class InvestigationTests(unittest.TestCase):
         self.assertNotIn(READBACK_DIFFERS, order["gaps"])
         self.assertEqual(report["summary"]["task_completion"], "NOT_ESTABLISHED")
         self.assertEqual(report["readings"][1]["error"], "TARGET_ABSENT")
+        artifact = owner.with_suffix(".investigation.json")
+        artifact.write_bytes(canonical(report))
+        lines = self.file_summary(artifact, "en-US").splitlines()
+        start = next(i for i, line in enumerate(lines) if line.endswith(order["operation"]))
+        self.assertEqual(lines[start + 2], "  Execution readback · No verified readback recorded")
+        self.assertEqual(lines[start + 3], '  Saved investigation readback · Status "REFUNDED" · Revision 1 · Receipts 1')
 
     def test_http_investigation_rejects_unverified_session_before_business_reads(self):
         owner, ident, _ = interrupt("VERIFIED_FEEDBACK", "after")

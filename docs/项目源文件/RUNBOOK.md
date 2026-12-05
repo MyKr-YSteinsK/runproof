@@ -187,6 +187,8 @@ if ($LASTEXITCODE -ne 0) { throw '调查报告生成失败，请查看 stderr' }
 
 当终端摘要显示 `CURRENT_READBACK_DIFFERS_FROM_VERIFIED_ROUND`，对照同一操作在本次调查和执行时的状态与收据。即使本次读回未发现变化，仍可用原 Witness 复核执行时的完成记录。按该操作编号只读核对原数据库，查清前暂停再次写入。 [RPF-213](https://github.com/MyKr-YSteinsK/runproof/issues/102)
 
+查同一操作下的「执行时读回」和「调查报告读回」，可看到状态或配置版本、修订号和收据数。「收据记录」出现于差异行时，可在原文件核对收据内容，包括两次数量相同的情况。调查未取得读回时，摘要直接说明缺失；看到「收据数 0」表示报告确实记录了零张收据。 [RPF-217](https://github.com/MyKr-YSteinsK/runproof/issues/106)
+
 | 调查生成命令 `competition_agent_investigate` 的退出码 | 含义 |
 | --- | --- |
 | 0 | stdout 为 `runproof-agent-investigation/v2`。业务库当前不可读时，查看报告中的 `UNCONFIRMED` 和诊断原因 |
