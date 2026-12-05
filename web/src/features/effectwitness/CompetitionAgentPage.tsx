@@ -552,6 +552,7 @@ export function HandoffBusinessDifferences({ original, current, label }: {
     {[order, ops].map(({ domain, operation, before, after }) => {
       const previous = observedSnapshot(original, before);
       const latest = observedSnapshot(current, after);
+      const comparable = previous !== undefined && latest !== undefined;
       const previousState = readbackState(domain, previous);
       const latestState = readbackState(domain, latest);
       const effectLabel = (value: string) => {
@@ -570,9 +571,13 @@ export function HandoffBusinessDifferences({ original, current, label }: {
         amountInReport(previous?.order?.refunded_minor, previous?.order?.currency, label),
         amountInReport(latest?.order?.refunded_minor, latest?.order?.currency, label)]);
       return <tbody key={domain}>
-        <tr><th scope="rowgroup" colSpan={3}>{domainName(domain, label)} · {label("操作编号", "Operation ID")} <code>{operation}</code></th></tr>
+        <tr><th scope="rowgroup" colSpan={3}>
+          {domainName(domain, label)} · {label("操作编号", "Operation ID")} <code>{operation}</code>
+          {!comparable && <small>{label("读回缺失，无法比较", "Comparison unavailable without both readbacks")}</small>}
+        </th></tr>
         {rows.map(([name, left, right]) => <tr key={name}>
-          <th scope="row">{name}{left !== right && <small>{label("读回不同", "Readbacks differ")}</small>}</th>
+          <th scope="row">{name}{comparable && left !== undefined && right !== undefined && left !== right
+            && <small>{label("读回不同", "Readbacks differ")}</small>}</th>
           <td>{left ?? unknown}</td>
           <td>{right ?? unknown}</td>
         </tr>)}
@@ -590,6 +595,8 @@ const handoffFileErrors: Record<string, [string, string]> = {
     "The report formats are incompatible. Verify each file with its matching version."],
   HANDOFF_REPORT_SOURCE: ["两份报告的源码身份不同。请按各自版本独立复核。",
     "The reports use different source versions. Verify each file with its matching version."],
+  HANDOFF_REPORT_TRACE: ["两份报告的原会话事件记录无法对应。请分别独立复核两份文件。",
+    "The saved event histories do not match. Verify each report independently."],
   HANDOFF_REPORT_SIZE: ["调查文件必须非空，且至多 64 KiB。请核对保存的原件。",
     "The investigation file must be nonempty and at most 64 KiB. Check the saved original."],
 };

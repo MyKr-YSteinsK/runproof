@@ -192,6 +192,20 @@ export async function readHandoffInvestigation(file: Blob, expected: string, cur
       || !currentSource.every(([path, hash]) => Object.hasOwn(source, path) && source[path] === hash)) {
     throw Error("HANDOFF_REPORT_SOURCE");
   }
+  const earlierEvents = original.session.events;
+  const currentEvents = current.session.events;
+  if (!Array.isArray(earlierEvents) || !earlierEvents.length || !Array.isArray(currentEvents) || !currentEvents.length) {
+    throw Error("HANDOFF_REPORT_TRACE");
+  }
+  const sharedCount = Math.min(earlierEvents.length, currentEvents.length);
+  for (let index = 0; index < sharedCount; index++) {
+    const earlier = earlierEvents[index];
+    const latest = currentEvents[index];
+    if (earlier?.seq !== index + 1 || latest?.seq !== earlier.seq || typeof earlier.sha256 !== "string"
+        || !/^[a-f0-9]{64}$/.test(earlier.sha256) || latest.sha256 !== earlier.sha256) {
+      throw Error("HANDOFF_REPORT_TRACE");
+    }
+  }
   return original;
 }
 

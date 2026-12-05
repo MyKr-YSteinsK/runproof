@@ -678,6 +678,7 @@ it("does not render runnable commands for invalid digests or duplicate files", (
 function handoffReports() {
   const original = structuredClone(pendingInvestigation);
   Object.assign(original.session, { owner_id: "c".repeat(32), request_id: "handoff", source: { "runtime.py": "d".repeat(64) } });
+  original.session.events = [{ seq: 1, kind: "SESSION_START", origin: "controller", data: {}, sha256: "1".repeat(64) }];
   original.summary.recorded_status = original.session.status;
   original.summary.domains[0].operation = "refund-1";
   original.summary.domains.push({ domain: "ops", operation: "config-1", effect: "NO_EFFECT_OBSERVED", gaps: [], fault: {} });
@@ -702,16 +703,25 @@ function savedReport(value: unknown) {
   return { file: new Blob([raw]), digest: createHash("sha256").update(raw).digest("hex") };
 }
 
-it("checks unmodified local bytes against the handoff digest even after a session's status has changed", async () => {
+it("checks the handoff digest and accepts an extended event history in either order", async () => {
   const { original, current } = handoffReports();
   current.session.status = "COMPLETED";
   current.summary.recorded_status = "COMPLETED";
   current.summary.task_completion = "REQUIRES_SUCCESS_WITNESS";
+  current.session.events.push({ seq: 2, kind: "SESSION_TERMINAL", origin: "controller", data: {}, sha256: "2".repeat(64) });
   const fetch = vi.fn();
   vi.stubGlobal("fetch", fetch);
   const { file, digest } = savedReport(original);
   await expect(readHandoffInvestigation(file, digest, current)).resolves.toEqual(original);
+  const extended = savedReport(current);
+  await expect(readHandoffInvestigation(extended.file, extended.digest, original)).resolves.toEqual(current);
   await expect(readHandoffInvestigation(new Blob([file, "\n"]), digest, current)).rejects.toThrow("HANDOFF_REPORT_DIGEST");
+
+  for (const events of [[], [{ ...current.session.events[0], sha256: "bad" }],
+    [original.session.events[0], { ...current.session.events[1], sha256: "3".repeat(64) }]]) {
+    const incompatible = savedReport({ ...current, session: { ...current.session, events } });
+    await expect(readHandoffInvestigation(incompatible.file, incompatible.digest, current)).rejects.toThrow("HANDOFF_REPORT_TRACE");
+  }
   expect(fetch).not.toHaveBeenCalled();
 });
 
@@ -750,8 +760,13 @@ it("compares matching operations and shows a changed receipt even when the count
   expect(markup).toMatch(/Refunded amount<small>Readbacks differ<\/small><\/th><td>25.00 CNY<\/td><td>12.50 CNY/);
   expect(markup).toMatch(/Receipt details<small>Readbacks differ<\/small><\/th><td>refund-receipt.*25.00 CNY.*<\/td><td>refund-receipt.*15.00 CNY/);
   expect(markup).toContain("<th scope=\"row\">Receipt count</th><td>1</td><td>1</td>");
-  expect(markup).toContain("Receipt count<small>Readbacks differ</small></th><td>0</td><td>Unknown in this readback</td>");
+  const configuration = markup.split("<tbody>")[2];
+  expect(configuration).toContain("Comparison unavailable");
+  expect(configuration).not.toContain("Readbacks differ");
+  expect(markup).toContain("Receipt count</th><td>0</td><td>Unknown in this readback</td>");
   expect(markup).toContain("<td>release-v1</td><td>Unknown in this readback</td>");
+  const chinese = renderToStaticMarkup(<HandoffBusinessDifferences original={original} current={current} label={cn => cn} />);
+  expect(chinese).toContain("读回缺失，无法比较");
 });
 
 it("does not compare unrelated or ambiguous operation IDs", () => {

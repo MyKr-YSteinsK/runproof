@@ -85,6 +85,8 @@
 
 交接页显示两份调查时，展开「独立复核两份报告」，分别给 `$handoffFile` 和 `$currentFile` 设置原报告和另一份报告的完整路径。网页会给两份文件各自的核验命令，复制后可在停掉 Gateway 的情况下运行。原数据目录暂不可用时，可信交接链接仍可提供原报告的 SHA-256。另一份报告用页面给出的无摘要命令复核内容，成功时显示 `CONTENT_CHECKED_LOCAL`。如果之前已从可信渠道保存另一份报告的摘要，设置 `$currentDigest` 并在第二条命令末尾添加 `--expected-sha256 $currentDigest`。 [RPF-181](https://github.com/MyKr-YSteinsK/runproof/issues/70)
 
+对照表显示「读回缺失，无法比较」时，仍可查看两份调查各自保存的结果。网页提示原会话事件记录无法对应时，请下载并分别核验两份文件。 [RPF-220](https://github.com/MyKr-YSteinsK/runproof/issues/109)
+
 产品 CI 在构建后用浏览器核对待人工会话的两份调查，也核对完成会话的调查和原 Witness。关掉本地测试服务后，用原文件和错配文件对照。本机复跑时，将 `RPF209_BROWSER`、`RPF209_PYTHON`、`RPF209_PWSH` 设为已核对的 Chromium 系浏览器、CPython 和 PowerShell 完整路径，将 `RPF209_WEB_BUILD` 指向 `.local` 下的当前网页构建。从仓库根运行 `node --test ci/test_rpf209_evidence_handoff.mjs`，合成材料及回执分别保存在 `.local/rpf-209/` 和 `.local/rpf-212/`。也可设 `RPF209_SCRATCH_TASK=rpf-212` 将两项输出保存在本轮目录。 [RPF-209](https://github.com/MyKr-YSteinsK/runproof/issues/98) · [RPF-212](https://github.com/MyKr-YSteinsK/runproof/issues/101)
 
 手上只有两份 JSON 时，在匹配源码的仓库根设置 `$py` 和两份文件的实际路径，直接运行以下命令。成功显示 `CONTENT_CHECKED_LOCAL`，表示该文件的内容通过检查。取得可信交接记录中的两个完整指纹后，分别为对应命令添加 `--expected-sha256` 和该份文件的完整指纹，就能核对是否收到了指定文件。

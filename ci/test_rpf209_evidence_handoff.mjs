@@ -329,8 +329,24 @@ test("browser downloads and copied commands preserve same-session evidence ident
   const { root: document } = await page("DOM.getDocument");
   const { nodeId } = await page("DOM.querySelector", { nodeId: document.nodeId, selector: "#ca-handoff-original" });
   assert.ok(nodeId);
+  const requestsBeforeComparison = fixtureServer.requests.length;
   await page("DOM.setFileInputFiles", { nodeId, files: [originalFile] });
   await until("browser comparison of the saved handoff file", () => hasText("The selected file matches the handoff SHA-256."));
+  const pageReadback = await evaluate(`(() => {
+    const group = [...document.querySelectorAll('.ca-handoff-table tbody')].find(body =>
+      body.rows[0].querySelector('code')?.textContent === ${JSON.stringify(operation)});
+    const receipt = [...group.rows].find(row => row.cells[0].innerText === 'Receipt count');
+    return {
+      notice: group.rows[0].querySelector('small')?.textContent,
+      differenceLabels: group.querySelectorAll('th[scope="row"] small').length,
+      receipts: Array.from(receipt.cells, cell => cell.innerText).slice(1),
+    };
+  })()`);
+  assert.equal(pageReadback.notice, "Comparison unavailable without both readbacks");
+  assert.equal(pageReadback.differenceLabels, 0);
+  assert.deepEqual(pageReadback.receipts, ["Unknown in this readback", "1"]);
+  const comparisonRequests = fixtureServer.requests.length - requestsBeforeComparison;
+  assert.equal(comparisonRequests, 0);
   await click("#ca-handoff-verification summary", "Verify the two investigation files");
   const copiedOriginal = await copy("Copy the handoff report command");
   const copiedCurrent = await copy("Copy the current report command");
@@ -419,6 +435,7 @@ test("browser downloads and copied commands preserve same-session evidence ident
     timeline: { operation, event: write.seq, kind: write.kind, addedRequests: 0 },
     offlineTrace: { operation, proposal: proposal.seq, decision: decision.seq, write: originalWrite.seq },
     offlineReadback: { operation, original: unavailableReadback, current: restoredReadback },
+    pageComparison: { operation, ...pageReadback, addedRequests: comparisonRequests },
     offlineComparison: { operation, status: configuration.status, first: pair.first.sha256, second: pair.second.sha256 },
     wrongReport: {exit: wrongReport.exit, reason: "WITNESS_DIGEST"},
   };
