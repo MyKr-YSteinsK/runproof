@@ -9,6 +9,8 @@ import sys
 from .competition_agent_verify import verify
 from .product_local_verify import MAX_WITNESS
 
+READBACK_DIFFERS = "CURRENT_READBACK_DIFFERS_FROM_VERIFIED_ROUND"
+
 SUMMARY_TEXT = {
     "en-US": {
         "CONTENT_CHECKED_LOCAL": "File contents verified",
@@ -23,10 +25,14 @@ SUMMARY_TEXT = {
         "operation": "Operation",
         "gaps": "Evidence gaps",
         "COMMITTED": "Effect confirmed",
-        "NO_EFFECT_OBSERVED": "No change observed",
+        "NO_EFFECT_OBSERVED": "No change observed in this readback",
         "STATE_RECEIPT_MISMATCH": "State and receipts disagree",
         "UNCONFIRMED": "Effect unconfirmed",
         "TARGET_UNREADABLE": "Target database could not be read",
+        READBACK_DIFFERS: (
+            "State or receipts in this readback differ from the verified execution record for this operation. "
+            "Compare the two records."
+        ),
         "NOT_ESTABLISHED": "Task completion is unconfirmed",
         "REQUIRES_SUCCESS_WITNESS": "Completion requires checking the original execution witness",
         "MANUAL_REVIEW_NO_REPLAY": "Manual read-only review. Keep the investigation report.",
@@ -48,10 +54,11 @@ SUMMARY_TEXT = {
         "operation": "操作编号",
         "gaps": "证据缺口",
         "COMMITTED": "效果已确认",
-        "NO_EFFECT_OBSERVED": "未发现变化",
+        "NO_EFFECT_OBSERVED": "本次读回未发现变化",
         "STATE_RECEIPT_MISMATCH": "状态与收据不一致",
         "UNCONFIRMED": "效果暂无法确认",
         "TARGET_UNREADABLE": "无法读取目标数据库",
+        READBACK_DIFFERS: "本次读回的状态或收据与同一操作在执行时的已核验记录不同。请对照两个时点。",
         "NOT_ESTABLISHED": "任务完成尚未证实",
         "REQUIRES_SUCCESS_WITNESS": "任务完成需复核原执行凭证",
         "MANUAL_REVIEW_NO_REPLAY": "保留调查报告，转人工只读核对。",
@@ -116,8 +123,10 @@ def _summary(result, locale):
     completion = assessment["task_completion"]
     action = assessment["next"]
     lines.extend((f"{text[completion]} [{completion}]", f"{text[action]} [{action}]"))
-    needs_readback = any(domain["effect"] in ("UNCONFIRMED", "STATE_RECEIPT_MISMATCH")
-                         for domain in assessment["domains"])
+    needs_readback = any(
+        domain["effect"] in ("UNCONFIRMED", "STATE_RECEIPT_MISMATCH") or READBACK_DIFFERS in domain["gaps"]
+        for domain in assessment["domains"]
+    )
     if needs_readback:
         lines.append(text["review"])
     if needs_readback or action == "MANUAL_REVIEW_NO_REPLAY":

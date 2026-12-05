@@ -179,6 +179,8 @@ if ($LASTEXITCODE -ne 0) { throw '调查报告生成失败，请查看 stderr' }
 
 在当前版文件核验命令末尾添加 `--summary zh-CN`，可在终端直接读到核验结论、保存报告中的各项业务效果及下一步。英文用 `--summary en-US`。配置显示 `UNCONFIRMED` 或状态与收据不符时，按操作编号对原数据库做只读核对，查清前暂停再次写入。原 Witness 的摘要说明执行时的完成记录，当前业务效果可另做只读调查。命令默认输出 JSON。核验失败时，标准输出仍给出 JSON 错误码。使用摘要选项时，标准错误会补充操作提示。文件指纹不符时按可信交接记录换回对应文件，源码不符时保留原文件和可信指纹，按「从本地 Git 候选定位源码」查找匹配版本。 [RPF-210](https://github.com/MyKr-YSteinsK/runproof/issues/99)
 
+当终端摘要显示 `CURRENT_READBACK_DIFFERS_FROM_VERIFIED_ROUND`，对照同一操作在本次调查和执行时的状态与收据。即使本次读回未发现变化，仍可用原 Witness 复核执行时的完成记录。按该操作编号只读核对原数据库，查清前暂停再次写入。 [RPF-213](https://github.com/MyKr-YSteinsK/runproof/issues/102)
+
 | 调查生成命令 `competition_agent_investigate` 的退出码 | 含义 |
 | --- | --- |
 | 0 | stdout 为 `runproof-agent-investigation/v2`。业务库当前不可读时，查看报告中的 `UNCONFIRMED` 和诊断原因 |
