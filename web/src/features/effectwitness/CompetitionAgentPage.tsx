@@ -216,9 +216,14 @@ function SavedEvidenceSourceRecovery({ label, id }: { label: Label; id?: string 
   </details>;
 }
 
-function fileVerificationCommand(file: "$file" | "$handoffFile" | "$currentFile", hash?: string) {
+function fileVerificationCommand(file: "$file" | "$handoffFile" | "$currentFile" | "$firstFile", hash?: string) {
   const verifier = "runtime.runproof_runtime.effectwitness.competition_agent_verify_file";
   return `& $py -B -m ${verifier} ${file}` + (hash === undefined ? "" : ` --expected-sha256 ${hash}`);
+}
+
+function fileComparisonCommand(firstCommand: string, secondFile: "$secondFile" | "$currentFile", label: Label, secondDigest?: string) {
+  const anchor = secondDigest === undefined ? "" : ` --compare-sha256 ${secondDigest}`;
+  return `${firstCommand} --compare ${secondFile}${anchor} ${label("--summary zh-CN", "--summary en-US")}`;
 }
 
 function FileVerificationResults({ label, contentOnly = false }: { label: Label; contentOnly?: boolean }) {
@@ -239,8 +244,8 @@ function FileVerificationResults({ label, contentOnly = false }: { label: Label;
       <dd>{label("这是旧格式调查。保留原文件，用生成这份调查的版本复核。",
         "This investigation uses an older format. Keep the original file and verify it with the version that generated it.")}</dd>
     </dl>
-    <p>{label("用本页给出的当前版本文件核验命令时，在命令末尾加",
-      "With this page’s file-check commands for the current version, append")}{" "}
+    <p>{label("要查看单文件核验的摘要，在命令末尾加",
+      "For a readable single-file summary, append")}{" "}
       <code>{label("--summary zh-CN", "--summary en-US")}</code>{" "}
       {label("可以在终端查看业务读回和下一步。", "to see the business findings and next step in the terminal.")}</p>
     <SavedEvidenceSourceRecovery label={label} />
@@ -285,8 +290,9 @@ function CopyVerificationCommand({ heading, copyLabel, command, label, suggested
 }
 
 function SavedEvidenceVerification({ label }: { label: Label }) {
+  const comparisonCommand = fileComparisonCommand(fileVerificationCommand("$firstFile"), "$secondFile", label);
   return <details id="ca-saved-evidence">
-    <summary>{label("核验已保存的证据文件", "Verify a saved evidence file")}</summary>
+    <summary>{label("核验或对照已保存的证据", "Verify or compare saved evidence")}</summary>
     <p>{label("可以核验已保存的调查 JSON 或原 Agent Witness。Gateway 关闭或原数据目录不可用时，仍可用本机文件和匹配的 RunProof 源码核验。",
       "Verify a saved investigation JSON or original Agent Witness. You can do this with the file and matching RunProof source while the Gateway and original data directory are unavailable.")}</p>
     <p>{label("在 RunProof 仓库根打开 PowerShell。把 $py 设为已安装的 Python 路径，把 $file 设为保存文件的完整路径。用引号包住路径。",
@@ -301,6 +307,27 @@ function SavedEvidenceVerification({ label }: { label: Label }) {
         copyLabel={label("复制指纹核验命令", "Copy the fingerprint check command")}
         command={fileVerificationCommand("$file", "$anchor")} label={label} />
     </div>
+    <p>{label("要对照同一会话的两份调查，把 $firstFile 和 $secondFile 设为带引号的实际文件路径。终端按输入顺序显示报告 A、B。",
+      "To compare two investigations from the same session, set $firstFile and $secondFile to their quoted paths. The terminal lists reports A and B in input order.")}</p>
+    <CopyVerificationCommand key={comparisonCommand} heading={label("对照两份调查报告", "Compare two investigation reports")}
+      copyLabel={label("复制两份报告的对照命令", "Copy the comparison command")} command={comparisonCommand} label={label} />
+    <p>
+      {label("只持有文件时核验内容。若另有可信的完整 SHA-256，将指纹转为小写，赋给对应变量并在命令末尾添加相应参数。",
+        "The command checks file content. If you have a separately saved trusted SHA-256, set the corresponding variable to that lowercase digest and append its option.")}
+      {" "}{label("报告 A 用", "For report A, use")} <code>--expected-sha256 $firstDigest</code>
+      {label("，报告 B 用", ". For report B, use")} <code>--compare-sha256 $secondDigest</code>{label("。", ".")}
+    </p>
+    <dl>
+      <dt><code>REPORT_PAIR_MISMATCH</code></dt>
+      <dd>{label("核对两份调查是否属于同一会话，以及原事件记录是否对应。",
+        "Check that both investigations belong to the same session and agree on the events recorded in both reports.")}</dd>
+      <dt><code>INVESTIGATION_REQUIRED</code></dt>
+      <dd>{label("为终端指出的位置改选调查报告。原 Agent Witness 可用上方的单文件命令复核。",
+        "Choose an investigation for the input identified in the terminal. Use the single-file commands above to verify an original Agent Witness.")}</dd>
+      <dt><code>INVESTIGATION_SOURCE_MISMATCH</code></dt>
+      <dd>{label("将 $file 设为终端指出的报告路径，然后展开下方的「查找匹配的源码并继续复核」。两份报告各需不同版本时，分别复核。",
+        "Set $file to the report identified in the terminal, then open Find matching source and verify the file below. Verify the reports individually if they require different source versions.")}</dd>
+    </dl>
     <FileVerificationResults label={label} contentOnly />
   </details>;
 }
@@ -313,8 +340,7 @@ export function HandoffEvidenceVerification({ sessionId, original, current, labe
   if (!id || !fingerprint.test(original) || (current !== undefined && (!fingerprint.test(current) || original === current))) return null;
   const handoffCommand = fileVerificationCommand("$handoffFile", original);
   const currentCommand = fileVerificationCommand("$currentFile", current);
-  const comparisonAnchor = current === undefined ? "" : ` --compare-sha256 ${current}`;
-  const comparisonCommand = `${handoffCommand} --compare $currentFile${comparisonAnchor} ${label("--summary zh-CN", "--summary en-US")}`;
+  const comparisonCommand = fileComparisonCommand(handoffCommand, "$currentFile", label, current);
   return <details id="ca-handoff-verification">
     <summary>{label("独立复核两份报告", "Verify the two investigation files")}</summary>
     <p>{label(

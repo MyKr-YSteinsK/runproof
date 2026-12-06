@@ -277,6 +277,14 @@ function reportFilename(report) {
   return "investigation-" + report.hash.slice(0, 16) + "-" + report.data.session.session_id + ".json";
 }
 
+function verifyCopiedCommand(pwsh, python, variables, command) {
+  const quote = value => "'" + value.replaceAll("'", "''") + "'";
+  const assignments = Object.entries({ py: python, ...variables }).map(([name, value]) => "$" + name + " = " + quote(value));
+  const script = [...assignments, command, "exit $LASTEXITCODE"].join("\n");
+  const encoded = Buffer.from(script, "utf16le").toString("base64");
+  return { command: script, ...run(pwsh, ["-NoProfile", "-NonInteractive", "-EncodedCommand", encoded]) };
+}
+
 test("browser downloads and copied commands preserve same-session evidence identity offline", { timeout: 75000 }, async t => {
   const browserExe = executable("RPF209_BROWSER");
   const python = executable("RPF209_PYTHON");
@@ -392,12 +400,8 @@ test("browser downloads and copied commands preserve same-session evidence ident
   assert.equal(copiedCurrent, "& $py -B -m " + module + " $currentFile --expected-sha256 " + current.hash);
   assert.equal(copiedPair, copiedOriginal + " --compare $currentFile --compare-sha256 " + current.hash + " --summary en-US");
   assert.equal(copiedFallbackPair, copiedOriginal + " --compare $currentFile --summary zh-CN");
-  const quote = value => "'" + value.replaceAll("'", "''") + "'";
   function verify(command, { handoffFile = originalFile, otherFile = currentFile, options = "" } = {}) {
-    const script = "$py = " + quote(python) + "\n$handoffFile = " + quote(handoffFile)
-      + "\n$currentFile = " + quote(otherFile) + "\n" + command + (options ? " " + options : "") + "\nexit $LASTEXITCODE";
-    const encoded = Buffer.from(script, "utf16le").toString("base64");
-    return { command: script, ...run(pwsh, ["-NoProfile", "-NonInteractive", "-EncodedCommand", encoded]) };
+    return verifyCopiedCommand(pwsh, python, { handoffFile, currentFile: otherFile }, options ? command + " " + options : command);
   }
   const checkedOriginal = verify(copiedOriginal, { options: flag });
   assert.equal(checkedOriginal.exit, 0, checkedOriginal.stderr || checkedOriginal.stdout);
@@ -502,6 +506,7 @@ test("browser downloads and copied commands preserve same-session evidence ident
 test("completed-session handoff pairs the downloaded investigation and original Witness", { timeout: 75000 }, async t => {
   const browserExe = executable("RPF209_BROWSER");
   const python = executable("RPF209_PYTHON");
+  const pwsh = executable("RPF209_PWSH");
   const { build, scratch, downloads } = await browserScratch("rpf-212");
   const capabilities = prepareEvidence(python, scratch, "completed");
   const [report, witness, refreshed, otherReport, otherWitness] = await Promise.all(
@@ -600,16 +605,27 @@ test("completed-session handoff pairs the downloaded investigation and original 
   assert.ok(!copiedOther.includes(id) && !copiedOther.includes(witness.hash));
   assert.deepEqual(events.slice(pendingEvents).filter(event => event.method === "Browser.downloadWillBegin")
     .map(event => event.params.suggestedFilename), [reportFilename(otherReport), otherId + "-witness.json"]);
-  assert.equal(fixtureServer.requests.length, 13);
-  assert.ok(fixtureServer.requests.every(request => request.method === "GET" && replies.has(request.path)));
-  assert.deepEqual(events.filter(event => event.method === "ExternalRequest"), []);
-  await browser.close();
-  await fixtureServer.close();
 
   const copies = [[savedReport, report], [savedWitness, witness], [savedRefreshed, refreshed], [savedRefreshedWitness, witness],
     [savedOtherReport, otherReport], [savedOtherWitness, otherWitness]];
   const savedTimes = () => Promise.all(copies.map(async ([file]) => (await stat(file, { bigint: true })).mtimeNs));
   const times = await savedTimes();
+  const handoffRequests = fixtureServer.requests.length;
+  assert.equal(handoffRequests, 13);
+  assert.ok(fixtureServer.requests.every(request => request.method === "GET" && replies.has(request.path)));
+  replies.delete(api + "/capability");
+  await visit(fixtureServer.origin + route);
+  await click(".locale-switcher button", "中文");
+  await click("#ca-saved-evidence summary", "核验或对照已保存的证据");
+  await until("the ordinary page's capability request", () => fixtureServer.requests.length === handoffRequests + 1);
+  const ordinaryCommand = await copy("复制两份报告的对照命令");
+  assert.equal(await evaluate("location.search"), "");
+  assert.equal(await evaluate("document.querySelector('#ca-handoff-verification')"), null);
+  assert.deepEqual(fixtureServer.requests.slice(handoffRequests), [{ method: "GET", path: api + "/capability" }]);
+  assert.deepEqual(events.filter(event => event.method === "ExternalRequest"), []);
+  await browser.close();
+  await fixtureServer.close();
+
   const offline = {};
   function verify(key, file, pin, session, expected = 0) {
     const args = ["-E", "-S", "-B", "-m", module, file, "--expected-sha256", pin.hash];
@@ -634,6 +650,26 @@ test("completed-session handoff pairs the downloaded investigation and original 
   verify("witnessAsReport", savedWitness, reportPin, id, 3);
   verify("reportAsWitness", savedReport, witnessPin, id, 3);
   verify("oldInvestigation", savedReport, refreshedPin, id, 3);
+
+  assert.equal(ordinaryCommand, "& $py -B -m " + module + " $firstFile --compare $secondFile --summary zh-CN");
+  const compare = secondFile => verifyCopiedCommand(pwsh, python, { firstFile: savedReport, secondFile }, ordinaryCommand);
+  const ordinary = compare(savedRefreshed);
+  const expected = [
+    "报告 A · SHA-256 " + report.hash + " · 文件内容通过核验 [CONTENT_CHECKED_LOCAL]",
+    "报告 B · SHA-256 " + refreshed.hash + " · 文件内容通过核验 [CONTENT_CHECKED_LOCAL]",
+  ];
+  assert.equal(ordinary.exit, 0, ordinary.stderr || ordinary.stdout);
+  assert.deepEqual(ordinary.stdout.split(/\r?\n/).filter(line => /^报告 [AB] · SHA-256/.test(line)), expected);
+  assert.match(ordinary.stdout, /读回缺失，无法比较/);
+  const nonmatching = compare(savedOtherReport);
+  assert.equal(nonmatching.exit, 3, nonmatching.stderr || nonmatching.stdout);
+  assert.deepEqual(JSON.parse(nonmatching.stdout), { status: "REJECTED", reason: "REPORT_PAIR_MISMATCH" });
+  const witnessInSecond = compare(savedWitness);
+  assert.equal(witnessInSecond.exit, 3, witnessInSecond.stderr || witnessInSecond.stdout);
+  assert.deepEqual(JSON.parse(witnessInSecond.stdout), { status: "REJECTED", reason: "INVESTIGATION_REQUIRED", report: "second" });
+  assert.match(witnessInSecond.stderr, /报告 B.+保存的 v2 调查报告/);
+  assert.equal(fixtureServer.requests.length, handoffRequests + 1);
+  Object.assign(offline, { ordinary, nonmatching, witnessInSecond });
   for (const [saved, evidence] of copies) {
     assert.deepEqual(await readFile(saved), evidence.bytes);
     assert.deepEqual(await readFile(evidence.file), evidence.bytes);
@@ -642,8 +678,14 @@ test("completed-session handoff pairs the downloaded investigation and original 
   assert.deepEqual(await savedTimes(), times);
   const receipt = { browser: browser.product, session: id, otherSession: otherId,
     report: reportPin, witness: witnessPin, refreshed: refreshedPin, otherReport: otherReportPin, otherWitness: otherWitnessPin,
-    accepted: 6, refused: 3, getRequests: fixtureServer.requests.length, offlineRequests: 0, providerReservations: 0,
-    lateWitnessIgnored: true, clipboardFallback: true, viewports: [1280, 390] };
+    accepted: 6, refused: 3, getRequests: handoffRequests, offlineRequests: 0, providerReservations: 0,
+    lateWitnessIgnored: true, clipboardFallback: true, viewports: [1280, 390],
+    ordinaryComparison: {
+      capabilityRequests: fixtureServer.requests.length - handoffRequests, exit: ordinary.exit,
+      first: report.hash, second: refreshed.hash, status: "CONTENT_CHECKED_LOCAL", summary: "zh-CN",
+      otherSession: { exit: nonmatching.exit, ...JSON.parse(nonmatching.stdout) },
+      witness: { exit: witnessInSecond.exit, ...JSON.parse(witnessInSecond.stdout) },
+    } };
   await writeFile(join(scratch, "result.json"), JSON.stringify({ ...receipt, copies: [copied, copiedRefreshed, copiedOther], offline }, null, 2));
   t.diagnostic("RPF-212 " + JSON.stringify(receipt));
 });

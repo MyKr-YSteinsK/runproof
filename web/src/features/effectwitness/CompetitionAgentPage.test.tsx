@@ -591,14 +591,20 @@ it("hides recovery links with an invalid request or directory ID", () => {
   }
 });
 
-it("offers both saved-file checks from the ordinary page without a session or handoff link", () => {
-  const command = "&amp; $py -B -m runtime.runproof_runtime.effectwitness.competition_agent_verify_file $file";
+it("checks one saved file or compares two reports without a session or handoff link", () => {
+  const verifier = "&amp; $py -B -m runtime.runproof_runtime.effectwitness.competition_agent_verify_file";
+  const command = `${verifier} $file`;
   const render = () => renderToStaticMarkup(<I18nProvider><CompetitionAgentPage search="" /></I18nProvider>);
   vi.stubGlobal("navigator", { language: "en-US" });
   const en = render();
-  expect(en).toContain('<details id="ca-saved-evidence"><summary>Verify a saved evidence file</summary>');
+  expect(en).toContain('<details id="ca-saved-evidence"><summary>Verify or compare saved evidence</summary>');
   expect(en).toContain(`<pre>${command}</pre>`);
   expect(en).toContain(`<pre>${command} --expected-sha256 $anchor</pre>`);
+  expect(en).toContain(`<pre>${verifier} $firstFile --compare $secondFile --summary en-US</pre>`);
+  expect(en).toContain("<code>--expected-sha256 $firstDigest</code>");
+  expect(en).toContain("<code>--compare-sha256 $secondDigest</code>");
+  expect(en).toContain("REPORT_PAIR_MISMATCH");
+  expect(en).toContain("INVESTIGATION_REQUIRED");
   expect(en).toContain("from a separately saved trusted record");
   expect(en).toContain("CONTENT_CHECKED_LOCAL");
   expect(en).toContain("VERIFIED_ANCHORED");
@@ -609,7 +615,9 @@ it("offers both saved-file checks from the ordinary page without a session or ha
 
   vi.stubGlobal("navigator", { language: "zh-CN" });
   const zh = render();
-  expect(zh).toContain("核验已保存的证据文件");
+  expect(zh).toContain("核验或对照已保存的证据");
+  expect(zh).toContain(`<pre>${verifier} $firstFile --compare $secondFile --summary zh-CN</pre>`);
+  expect(zh).toContain("复制两份报告的对照命令");
   expect(zh).toContain("复制内容核验命令");
   expect(zh).toContain("复制指纹核验命令");
   expect(zh).toContain("<code>--summary zh-CN</code>");
