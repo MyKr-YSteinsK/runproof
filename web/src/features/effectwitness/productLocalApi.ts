@@ -34,7 +34,10 @@ export type Session = {
 };
 
 export async function requestLocalProduct(path: string, init?: RequestInit) {
-  const response = await fetch(base + path, { ...init, cache: "no-store", signal: AbortSignal.timeout(12000) });
+  const deadline = AbortSignal.timeout(12000);
+  const signal = init?.signal ? AbortSignal.any([init.signal, deadline]) : deadline;
+  signal.throwIfAborted();
+  const response = await fetch(base + path, { ...init, cache: "no-store", signal });
   if (response.status === 409 && init?.method === "POST" && path === "/session"
       && response.headers.get("Content-Type") === "application/json"
       && response.headers.get("Content-Length") === String(notAdmittedReply.length)
@@ -60,13 +63,14 @@ export const productApi = {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ mode, request_id: id }),
   })).json(),
-  witness: async (id: string, kind: "witness" | "investigation" = "witness") => {
-    const response = await requestLocalProduct("/" + kind + "/" + encodeURIComponent(id));
+  witness: async (id: string, kind: "witness" | "investigation" = "witness", signal?: AbortSignal) => {
+    const response = await requestLocalProduct("/" + kind + "/" + encodeURIComponent(id), { signal });
     const length = Number(response.headers.get("Content-Length"));
     if (!Number.isInteger(length) || length < 1 || length > maxEvidenceBytes) throw new Error("WITNESS_SIZE");
     const bytes = await response.arrayBuffer();
     if (bytes.byteLength !== length) throw new Error("WITNESS_SIZE");
     const hash = await evidenceSha256(bytes);
+    signal?.throwIfAborted();
     if (hash !== response.headers.get("X-Witness-SHA256")) throw new Error("WITNESS_HASH_MISMATCH");
     return { bytes, hash };
   },

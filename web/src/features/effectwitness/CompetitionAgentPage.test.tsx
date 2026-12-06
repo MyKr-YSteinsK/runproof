@@ -890,6 +890,52 @@ describe("independent Reference Agent reads", () => {
     return fetch;
   }
 
+  it("stops a canceled lookup before a late directory response can trigger a follow-up", async () => {
+    for (const byRequest of [false, true]) {
+      const navigation = new AbortController();
+      let deliver!: (value: Response) => void;
+      const held = new Promise<Response>(resolve => { deliver = resolve; });
+      const fetch = vi.fn().mockReturnValueOnce(held).mockResolvedValueOnce(response(session));
+      vi.stubGlobal("fetch", fetch);
+      const lookup = readAgentSession(byRequest ? null : session.session_id, () => null,
+        { requestId: byRequest ? request : null, signal: navigation.signal });
+      navigation.abort();
+      deliver(response(capability));
+      await expect(lookup).rejects.toBe(navigation.signal.reason);
+      expect(fetch.mock.calls.map(([url]) => url)).toEqual(["/effectwitness-product-api/capability"]);
+    }
+  });
+
+  it("combines read deadlines with navigation cancellation and keeps the submission independent", async () => {
+    const navigation = new AbortController();
+    const otherNavigation = new AbortController();
+    const lookupDeadline = new AbortController();
+    const sessionDeadline = new AbortController();
+    const submissionDeadline = new AbortController();
+    const timeout = vi.spyOn(AbortSignal, "timeout")
+      .mockReturnValueOnce(lookupDeadline.signal)
+      .mockReturnValueOnce(sessionDeadline.signal)
+      .mockReturnValueOnce(submissionDeadline.signal);
+    try {
+      const fetch = fetchReplies(response(capability), response(session), response(session));
+      await agentApi.capability(navigation.signal);
+      await agentApi.session(session.session_id, otherNavigation.signal);
+      await agentApi.start(request, owner);
+      const [lookup, readSession, post] = fetch.mock.calls.map(([, init]) => init);
+      navigation.abort();
+      expect(lookup.signal.aborted).toBe(true);
+      expect(lookup.signal.reason).toBe(navigation.signal.reason);
+      sessionDeadline.abort();
+      expect(readSession.signal.reason).toBe(sessionDeadline.signal.reason);
+      expect(otherNavigation.signal.aborted).toBe(false);
+      expect(post).toMatchObject({ method: "POST", signal: submissionDeadline.signal });
+      expect(post.signal.aborted).toBe(false);
+      expect(timeout.mock.calls).toEqual([[12000], [12000], [12000]]);
+    } finally {
+      timeout.mockRestore();
+    }
+  });
+
   it.each([404, 503])("keeps the completed session and its Witness independent from investigation %s", async status => {
     const fetch = fetchReplies(response(capability), response(session), new Response(null, { status }), response(witness));
     const bound = await readAgentSession(session.session_id, () => null);

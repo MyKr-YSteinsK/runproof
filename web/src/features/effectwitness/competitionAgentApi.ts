@@ -50,15 +50,15 @@ async function requestAgentJson<T>(route: string, init?: RequestInit): Promise<T
   return response.json();
 }
 export const agentApi = {
-  capability: () => requestAgentJson<AgentCapability>("/capability"),
-  session: (id: string) => requestAgentJson<AgentSession>("/session/" + encodeURIComponent(id)),
-  request: (id: string) => requestAgentJson<AgentSession>("/request/" + encodeURIComponent(id)),
+  capability: (signal?: AbortSignal) => requestAgentJson<AgentCapability>("/capability", { signal }),
+  session: (id: string, signal?: AbortSignal) => requestAgentJson<AgentSession>("/session/" + encodeURIComponent(id), { signal }),
+  request: (id: string, signal?: AbortSignal) => requestAgentJson<AgentSession>("/request/" + encodeURIComponent(id), { signal }),
   start: (id: string, owner?: string) => requestAgentJson<AgentSession>("/session", {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ mode: agentMode, request_id: id, owner_id: owner }),
   }),
   witness: productApi.witness,
-  investigation: (id: string) => productApi.witness(id, "investigation"),
+  investigation: (id: string, signal?: AbortSignal) => productApi.witness(id, "investigation", signal),
 };
 export function mayStart(cap: AgentCapability | null, pending: boolean) {
   return !!cap?.instance && !cap.readonly && cap.mode === agentMode && cap.provider_reservations === 0 && cap.remaining === 1
@@ -89,8 +89,8 @@ export class AgentLookupFailure extends Error {
 
 export async function readAgentSession(
   requested: string | null, pendingForOwner: (owner: string) => string | null,
-  { owner = null, reportSha256 = null, requestId = null }: {
-    owner?: string | null; reportSha256?: string | null; requestId?: string | null;
+  { owner = null, reportSha256 = null, requestId = null, signal }: {
+    owner?: string | null; reportSha256?: string | null; requestId?: string | null; signal?: AbortSignal;
   } = {},
 ) {
   if (requested !== null && requestId !== null) throw Error("AMBIGUOUS_LOOKUP");
@@ -102,7 +102,8 @@ export async function readAgentSession(
   }
   if (requested !== null && explicitSession === null) throw Error("INVALID_SESSION_ID");
   if (requestId !== null && explicitRequest === null) throw Error("INVALID_REQUEST_ID");
-  const capability = await agentApi.capability();
+  const capability = await agentApi.capability(signal);
+  signal?.throwIfAborted();
   if (capability.mode !== agentMode || capability.provider_reservations !== 0) throw Error("MODE_UNAVAILABLE");
   if (owner !== null && capability.instance !== owner) {
     throw new AgentLookupFailure("HANDOFF_OWNER_MISMATCH", capability);
@@ -113,7 +114,8 @@ export async function readAgentSession(
   if (!lookupId) return { capability, session: null, pendingId };
 
   try {
-    const session = sessionId ? await agentApi.session(lookupId) : await agentApi.request(lookupId);
+    const session = sessionId ? await agentApi.session(lookupId, signal) : await agentApi.request(lookupId, signal);
+    signal?.throwIfAborted();
     if (!session?.session_id || !session.request_id || !capability.instance || session.owner_id !== capability.instance
         || session.mode !== agentMode || session.provider_reservations !== 0
         || (sessionId ? session.session_id : session.request_id) !== lookupId) {
@@ -121,6 +123,7 @@ export async function readAgentSession(
     }
     return { capability, session, pendingId };
   } catch (error) {
+    signal?.throwIfAborted();
     const notFound = error instanceof Error && error.message === "GATEWAY_404";
     if (!sessionId && lookupId === pendingId) {
       const reason = notFound || !(error instanceof Error) ? "RECONCILE_REQUIRED" : error.message;
@@ -168,8 +171,8 @@ function checkInvestigation(report: AgentInvestigation) {
   }
 }
 
-export async function readAgentInvestigation(session: AgentSession) {
-  const file = await agentApi.investigation(session.session_id);
+export async function readAgentInvestigation(session: AgentSession, signal?: AbortSignal) {
+  const file = await agentApi.investigation(session.session_id, signal);
   const report = boundEvidence<AgentInvestigation>(file.bytes, session);
   checkInvestigation(report);
   return { ...file, report };
@@ -209,9 +212,9 @@ export async function readHandoffInvestigation(file: Blob, expected: string, cur
   return original;
 }
 
-export async function readAgentWitness(session: AgentSession) {
+export async function readAgentWitness(session: AgentSession, signal?: AbortSignal) {
   if (session.status !== "COMPLETED") throw Error("WITNESS_NOT_AVAILABLE");
-  const file = await agentApi.witness(session.session_id);
+  const file = await agentApi.witness(session.session_id, "witness", signal);
   const witness = boundEvidence<{ schema: string; session: AgentSession }>(file.bytes, session);
   if (witness.schema !== witnessSchema) throw Error("WITNESS_FORMAT");
   return file;

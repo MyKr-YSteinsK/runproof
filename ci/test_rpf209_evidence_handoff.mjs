@@ -145,6 +145,7 @@ async function openBrowser(t, exe, scratch, origin) {
 
 async function serveFixture(t, build, replies) {
   const requests = [];
+  const aborted = [];
   const server = await preview({
     root, configFile: false, envDir: false, logLevel: "error", build: { outDir: build },
     preview: { host: "127.0.0.1", port: 0, strictPort: true },
@@ -153,7 +154,11 @@ async function serveFixture(t, build, replies) {
       configurePreviewServer(server) {
         server.middlewares.use(async (request, response, next) => {
           if (!request.url.startsWith(api + "/")) return next();
-          requests.push({ method: request.method, path: request.url });
+          const call = { method: request.method, path: request.url };
+          requests.push(call);
+          response.once("close", () => {
+            if (!response.writableEnded) aborted.push(call);
+          });
           const reply = request.method === "GET" && await replies.get(request.url);
           if (response.destroyed) return;
           if (!reply) {
@@ -166,7 +171,13 @@ async function serveFixture(t, build, replies) {
             "Content-Type": "application/json", "Content-Length": body.length,
             "Cache-Control": "no-store", "X-Witness-SHA256": reply.hash ?? digest(body),
           });
-          response.end(body);
+          if (reply.tail) {
+            response.write(body.subarray(0, 64));
+            await reply.tail;
+            if (!response.destroyed) response.end(body.subarray(64));
+          } else {
+            response.end(body);
+          }
         });
       },
     }],
@@ -183,7 +194,7 @@ async function serveFixture(t, build, replies) {
   t.after(close);
   const { address, port } = server.httpServer.address();
   assert.equal(address, "127.0.0.1");
-  return { origin: "http://127.0.0.1:" + port, requests, close };
+  return { origin: "http://127.0.0.1:" + port, requests, aborted, close };
 }
 
 async function browserScratch(task) {
@@ -590,11 +601,8 @@ test("completed-session handoff pairs the downloaded investigation and original 
   await page("Input.insertText", { text: otherId });
   await click(".competition-agent button", "Find session");
   await until("the other session's investigation", () => hasText(otherReport.hash));
+  await until("the obsolete Witness request closes", () => fixtureServer.aborted.some(call => call.path === witnessPath), 4000);
   late.resolve(witness.bytes);
-  const lateReply = await until("the late Witness response after switching", () => events.slice(pendingEvents)
-    .find(event => event.method === "Network.responseReceived" && event.params.response.url === fixtureServer.origin + witnessPath));
-  await until("the late Witness response body", () => events.slice(pendingEvents)
-    .some(event => event.method === "Network.loadingFinished" && event.params.requestId === lateReply.params.requestId));
   assert.equal(await hasText(summaryTitle), false);
   await click(".locale-switcher button", "中文");
   assert.equal(await hasText("完成会话交接摘要"), false);
@@ -880,4 +888,99 @@ test("read-only refresh reports progress and recovers the bound investigation", 
   t.diagnostic("RPF-228 " + JSON.stringify({ browser: browser.product, failedReadGets: failedReadGets.length,
     getRequests: server.requests.length, effects, provider: capability.provider_reservations,
     previous: previous.hash, partial: original.hash, recovered: recovered.hash }));
+});
+
+test("abandoned directory, request, investigation and Witness reads close before their replies", { timeout: 90000 }, async t => {
+  const python = executable("RPF209_PYTHON");
+  const { build, scratch, downloads } = await browserScratch("rpf-212");
+  const capabilities = prepareEvidence(python, scratch, "completed");
+  const [oldReport, oldWitness, refreshed, other] = await Promise.all(
+    ["sender-report", "sender-witness", "refreshed-report", "other-report"]
+      .map(name => readEvidence(join(scratch, name + ".json"))),
+  );
+  const { session } = oldReport.data;
+  const id = session.session_id;
+  const otherId = other.data.session.session_id;
+  const capPath = api + "/capability";
+  const sessionPath = api + "/session/" + id;
+  const requestPath = api + "/request/" + session.request_id;
+  const reportPath = api + "/investigation/" + id;
+  const witnessPath = api + "/witness/" + id;
+  const initial = evidenceReplies(capabilities.sender, oldReport, oldWitness);
+  const otherReplies = evidenceReplies(capabilities.other, other);
+  const replies = new Map();
+  const server = await serveFixture(t, build, replies);
+  const { browser, page, evaluate, visit, click, copy, download, hasText, events } =
+    await evidenceBrowser(t, executable("RPF209_BROWSER"), scratch, downloads, server);
+  await page("Network.enable");
+  const stages = [
+    { stage: "directory", path: capPath, bytes: initial.get(capPath) },
+    { stage: "request", path: requestPath, bytes: initial.get(sessionPath), split: true },
+    { stage: "investigation", path: reportPath, bytes: oldReport.bytes, split: true },
+    { stage: "refresh-witness", path: witnessPath, bytes: oldWitness.bytes, split: true },
+  ];
+  for (const { stage, path, bytes, split } of stages) {
+    replies.clear();
+    for (const [name, body] of initial) replies.set(name, body);
+    const held = Promise.withResolvers();
+    replies.set(path, split ? { body: bytes, tail: held.promise } : held.promise);
+    const requestStart = server.requests.length;
+    const abortStart = server.aborted.length;
+    const eventStart = events.length;
+    const params = new URLSearchParams(stage === "request"
+      ? { request: session.request_id, owner: session.owner_id } : { session: id });
+    await visit(server.origin + route + "?" + params);
+    if (stage === "refresh-witness") {
+      await until("a ready investigation before refreshing the same session", () => hasText(oldReport.hash));
+      await click(evidenceActions + " button", "Download Agent Witness");
+    }
+    await until("old " + stage + " request", () => server.requests.slice(requestStart).some(call => call.path === path));
+    if (split) await until("beginning of the old " + stage + " body", () => events.slice(eventStart).some(event =>
+      event.method === "Network.responseReceived" && event.params.response.url === server.origin + path));
+    if (stage === "refresh-witness") {
+      replies.set(reportPath, refreshed.bytes);
+      await click(".competition-agent button", "Refresh read-only results");
+      await until("the new investigation for the same session", () => hasText(refreshed.hash));
+    } else {
+      for (const [name, body] of otherReplies) replies.set(name, body);
+      if (stage === "request") await evaluate("document.querySelector('.competition-agent form select').value='session';"
+        + "document.querySelector('.competition-agent form select').dispatchEvent(new Event('change',{bubbles:true}));true");
+      await evaluate("document.querySelector('#ca-lookup-id').focus();document.querySelector('#ca-lookup-id').select();true");
+      await page("Input.insertText", { text: otherId });
+      await click(".competition-agent button", "Find session");
+      await until("the new session's investigation", () => hasText(other.hash));
+    }
+    await until("the obsolete " + stage + " read closes before the request timeout", () =>
+      server.aborted.slice(abortStart).some(call => call.path === path), 4000);
+    const requests = server.requests.length;
+    held.resolve(bytes);
+    assert.equal(await hasText(oldReport.hash), false);
+    assert.equal(await hasText("Could not download the Agent Witness."), false);
+    assert.equal(await hasText("Investigation evidence unavailable."), false);
+    assert.equal(await hasText("Completed session handoff"), false);
+    assert.equal(server.requests.length, requests);
+    assert.deepEqual(events.slice(eventStart).filter(event => event.method === "Browser.downloadWillBegin"), []);
+  }
+  replies.set(witnessPath, oldWitness.bytes);
+  const reportFile = await download("Download investigation", reportFilename(refreshed), refreshed.bytes);
+  const witnessFile = await download("Download Agent Witness", id + "-witness.json", oldWitness.bytes, 1);
+  await click(evidenceActions + " summary", "Completed session handoff");
+  const summary = await copy("Copy handoff summary");
+  assert.ok(summary.includes(refreshed.hash) && summary.includes(oldWitness.hash));
+  assert.ok(!summary.includes(oldReport.hash));
+  assert.equal(server.requests.filter(call => call.path === sessionPath).length, 3);
+  assert.deepEqual(server.requests.map(call => call.method), Array(23).fill("GET"));
+  assert.deepEqual(events.filter(event => event.method === "ExternalRequest"), []);
+  assert.ok(Object.values(capabilities).every(value => value.provider_reservations === 0));
+  await browser.close();
+  await server.close();
+  for (const [file, proof] of [[reportFile, refreshed], [witnessFile, oldWitness]]) {
+    const checked = run(python, ["-B", "-m", module, file, "--expected-sha256", proof.hash]);
+    assert.equal(checked.exit, 0, checked.stderr);
+    const record = JSON.parse(checked.stdout);
+    assert.equal(record.status, "VERIFIED_ANCHORED");
+    assert.equal(record.session_id, id);
+  }
+  t.diagnostic("RPF-229 " + JSON.stringify({ browser: browser.product, provider: 0, getRequests: server.requests.length,
+    canceled: server.aborted.length, stages: stages.map(row => row.stage), report: refreshed.hash, witness: oldWitness.hash }));
 });

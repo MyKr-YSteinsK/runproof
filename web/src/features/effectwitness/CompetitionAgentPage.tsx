@@ -148,11 +148,11 @@ function saveEvidence(bytes: ArrayBuffer, filename: string) {
 }
 
 export async function publishInvestigation(
-  session: AgentSession, current: () => boolean, publish: (read: InvestigationRead) => void,
+  session: AgentSession, current: () => boolean, publish: (read: InvestigationRead) => void, signal?: AbortSignal,
 ) {
   let read: InvestigationRead;
   try {
-    read = { state: "ready", ...await readAgentInvestigation(session) };
+    read = { state: "ready", ...await readAgentInvestigation(session, signal) };
   } catch (error) {
     read = { state: "unavailable", reason: reasonCode(error, "INVESTIGATION_UNAVAILABLE") };
   }
@@ -896,12 +896,17 @@ export function CompetitionAgentPage({ search }: { search: string }) {
   const [lookingUp, setLookingUp] = useState(true);
   const reading = lookingUp || investigation?.state === "loading";
   const generation = useRef(0);
+  const readController = useRef<AbortController | null>(null);
   const submitting = useRef<"checking" | "issued" | null>(null);
-  const refreshReadback = useCallback(() => {
+  const invalidateReads = useCallback(() => {
     generation.current++;
+    readController.current?.abort();
+  }, []);
+  const refreshReadback = useCallback(() => {
+    invalidateReads();
     setCap(null);
     setRefresh(x => x + 1);
-  }, []);
+  }, [invalidateReads]);
   const showPendingRequest = useCallback((ownerId: string, requestId: string) => {
     setPendingRecovery({ requestId, ownerId });
     setNotice("RECONCILE_REQUIRED");
@@ -912,6 +917,9 @@ export function CompetitionAgentPage({ search }: { search: string }) {
   useLayoutEffect(() => {
     const epoch = ++generation.current;
     const current = () => generation.current === epoch;
+    const controller = new AbortController();
+    readController.current = controller;
+    const { signal } = controller;
     setLookingUp(true);
     setCap(null); setSession(null); setNotice(""); setInvestigation(null); setConfirmation(false);
     setPendingRecovery(null);
@@ -922,7 +930,7 @@ export function CompetitionAgentPage({ search }: { search: string }) {
     async function read() {
       try {
         const { capability: value, session: data, pendingId: key } = await readAgentSession(requested, readPendingRequest,
-          { owner: handoffOwner, reportSha256: handoffDigest, requestId: requestedRequest });
+          { owner: handoffOwner, reportSha256: handoffDigest, requestId: requestedRequest, signal });
         if (!current()) return;
         setCap(value);
         if (value.instance) {
@@ -938,7 +946,7 @@ export function CompetitionAgentPage({ search }: { search: string }) {
         if (data) {
           setSubmission(null);
           setInvestigation({ state: "loading" });
-          void publishInvestigation(data, current, setInvestigation);
+          void publishInvestigation(data, current, setInvestigation, signal);
         }
       } catch (error) {
         if (!current()) return;
@@ -954,8 +962,8 @@ export function CompetitionAgentPage({ search }: { search: string }) {
       }
     }
     void read();
-    return () => { generation.current++; };
-  }, [requested, requestedRequest, search, refresh, handoffOwner, handoffDigest, followsPending, showPendingRequest]);
+    return invalidateReads;
+  }, [requested, requestedRequest, search, refresh, handoffOwner, handoffDigest, followsPending, showPendingRequest, invalidateReads]);
 
   const loadedOwner = cap?.instance;
   const displayedRequest = pendingRecovery?.requestId ?? null;
@@ -1029,7 +1037,7 @@ export function CompetitionAgentPage({ search }: { search: string }) {
     if (sameLookup && lookupNotice !== "AMBIGUOUS_LOOKUP" && lookupNotice !== "INVALID_HANDOFF") {
       if (!reading) refreshReadback();
     } else {
-      generation.current++;
+      invalidateReads();
       navigate(route + "?" + new URLSearchParams({ [lookupKind]: id }));
     }
   }
@@ -1061,7 +1069,7 @@ export function CompetitionAgentPage({ search }: { search: string }) {
     const ownerId = cap.instance;
     let original: RecoveryRequest | null = null;
     try {
-      const fresh = await agentApi.capability();
+      const fresh = await agentApi.capability(readController.current?.signal);
       if (epoch !== generation.current) return;
       if (normalizeAgentSessionId(ownerId) !== ownerId) throw Error("OWNER_CHANGED");
       if (fresh.instance !== ownerId) {
@@ -1125,7 +1133,7 @@ export function CompetitionAgentPage({ search }: { search: string }) {
     const epoch = generation.current;
     setWitnessExport({ state: "loading" });
     try {
-      const { bytes, hash } = await readAgentWitness(session);
+      const { bytes, hash } = await readAgentWitness(session, readController.current?.signal);
       if (epoch !== generation.current) return;
       const filename = session.session_id + "-witness.json";
       saveEvidence(bytes, filename);
