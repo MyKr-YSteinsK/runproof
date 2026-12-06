@@ -93,11 +93,25 @@ describe("Agent submission feedback", () => {
 
   it("shows both directory IDs when preflight stops the request before it is sent", () => {
     const other = "2".repeat(32);
-    const feedback = { kind: "directoryChanged" as const, expectedOwner: owner, currentOwner: other };
+    const feedback = { kind: "notSent" as const, reason: "directoryChanged" as const, expectedOwner: owner, currentOwner: other };
     const markup = renderToStaticMarkup(<AgentSubmissionNotice feedback={feedback} label={cn => cn} />);
     expect(markup).toContain("请求未发出");
     expect(markup).toContain(`<dt>原数据目录标识</dt><dd><code>${owner}</code>`);
     expect(markup).toContain(`<dt>当前数据目录标识</dt><dd><code>${other}</code>`);
+  });
+
+  it("explains both unavailable preflight paths without inventing a submitted request", () => {
+    const examples = [
+      ["admissionChanged", "当前目录已无法启动新的实验。", "This directory no longer allows a new experiment."],
+      ["checksUnavailable", "提交前的检查未能完成。", "Could not finish the checks before submission."],
+    ] as const;
+    for (const [reason, chinese, english] of examples) {
+      const feedback = { kind: "notSent" as const, reason };
+      const zh = renderToStaticMarkup(<AgentSubmissionNotice feedback={feedback} label={cn => cn} />);
+      const en = renderToStaticMarkup(<AgentSubmissionNotice feedback={feedback} label={(_, en) => en} />);
+      expect(zh).toContain(`${chinese} 请求未发出。`);
+      expect(en).toContain(`${english} The request was never sent.`);
+    }
   });
 });
 

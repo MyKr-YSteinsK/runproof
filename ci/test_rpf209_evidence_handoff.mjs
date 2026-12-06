@@ -1171,3 +1171,225 @@ test("recover a truncated submission reply through tabs and the saved link", { t
     postRequests: posts.length, getRequests, visibleWhileWaiting, linkedReason,
     report: checked[0].hash, witness: checked[1].hash, wrongDigestExit: wrong.exit }));
 });
+
+test("separate preflight stops, a complete refusal and an interrupted reply with storage unavailable",
+  { timeout: 90000 }, async t => {
+    const { build, scratch, downloads } = await browserScratch("rpf-212");
+    const python = executable("RPF209_PYTHON");
+    prepareEvidence(python, scratch, "completed");
+    const [report, witness, other] = await Promise.all(["sender-report", "sender-witness", "other-report"].map(name =>
+      readEvidence(join(scratch, name + ".json"))));
+    const session = report.data.session;
+    const { request_id: requestId, owner_id: ownerId, session_id: sessionId } = session;
+    const otherOwner = other.data.session.owner_id;
+    const refusalId = "rpf231-refused-request";
+    const availability = api + "/capability";
+    const refusedRequest = api + "/request/" + refusalId;
+    const originalRequest = api + "/request/" + requestId;
+    const postPath = api + "/session";
+    const encode = value => Buffer.from(JSON.stringify(value));
+    const idle = { instance: ownerId, owner: "synthetic submission fixture", readonly: false, mode: session.mode,
+      profile: session.profile, version: "reference", provider_reservations: 0, remaining: 1, blocked: false,
+      latest: null, tools: ["refund_order", "apply_config"] };
+    const occupied = { ...idle, remaining: 0, blocked: true, latest: other.data.session.session_id };
+    const missing = { status: 404, body: encode({ error: "SESSION_NOT_FOUND" }) };
+    const replies = new Map([[availability, encode(idle)], [refusedRequest, missing], [originalRequest, missing]]);
+    const gate = Promise.withResolvers();
+    const posts = [];
+    const fixture = await serveFixture(t, build, replies, async (request, response) => {
+      const chunks = [];
+      for await (const chunk of request) chunks.push(chunk);
+      const body = JSON.parse(Buffer.concat(chunks));
+      posts.push(body);
+      if (body.request_id === refusalId) {
+        const reply = encode({ error: "SESSION_NOT_ADMITTED" });
+        replies.set(availability, encode(occupied));
+        response.writeHead(409, { "Content-Type": "application/json", "Content-Length": reply.length });
+        response.end(reply);
+        return;
+      }
+      if (body.request_id !== requestId || posts.length > 2) {
+        response.writeHead(400).end();
+        return;
+      }
+      const reply = encode(session);
+      response.writeHead(200, { "Content-Type": "application/json", "Content-Length": reply.length });
+      response.write(reply.subarray(0, 8));
+      await gate.promise;
+      response.destroy();
+    });
+    const source = await evidenceBrowser(t, executable("RPF209_BROWSER"), scratch, downloads, fixture);
+    const { browser, events } = source;
+    const rootLink = fixture.origin + route;
+    const freshLink = id => rootLink + "?" + new URLSearchParams({ request: id, owner: ownerId });
+    const button = ".competition-agent button";
+    const checkbox = ".competition-agent input[type=checkbox]";
+    const experiment = "Run controlled Agent experiment";
+    const checkLabel = "Confirm one local experiment";
+    const copyLabel = "Copy the request ID and directory";
+    const refreshLabel = "Refresh read-only results";
+    const startEnabled = JSON.stringify(checkbox + ":enabled");
+    const marker = "runproof-competition-agent-pending:" + ownerId;
+    const getMarker = tab => tab.evaluate("localStorage.getItem(" + JSON.stringify(marker) + ")");
+    const look = (method, path) => ({ method, path });
+    const callsSince = offset => fixture.requests.slice(offset);
+
+    async function openStart(tab) {
+      replies.set(availability, encode(idle));
+      await tab.visit(rootLink);
+      await until("idle directory enables confirmation", () => tab.evaluate("!!document.querySelector(" + startEnabled + ")"));
+      await tab.click(".competition-agent label", checkLabel);
+    }
+
+    const preflight = [];
+    const controls = [
+      ["changed", encode({ ...idle, instance: otherOwner }), "The data directory changed before submission."],
+      ["occupied", encode(occupied), "This directory no longer allows a new experiment."],
+      ["unavailable", { status: 503, body: encode({ error: "GATEWAY_UNAVAILABLE" }) },
+        "Could not finish the checks before submission."],
+    ];
+    for (const [stage, reply, explanation] of controls) {
+      await openStart(source);
+      const held = Promise.withResolvers();
+      replies.set(availability, held.promise);
+      const offset = fixture.requests.length;
+      await source.click(button, experiment);
+      await until("the final directory check is waiting", () => fixture.requests.length > offset);
+      const checking = await source.hasText("Checking the data directory before submission.");
+      const confirmationLocked = !await source.evaluate("!!document.querySelector(" + startEnabled + ")");
+      held.resolve(reply);
+      await until("preflight completes without issuing a request", () =>
+        source.evaluate("document.querySelector(" + JSON.stringify(checkbox) + ")?.matches(':disabled:not(:checked)')"));
+      const noRequest = await source.hasText("The request was never sent.");
+      const explained = await source.hasText(explanation);
+      if (stage === "changed") {
+        assert.ok(await source.hasText(ownerId));
+        assert.ok(await source.hasText(otherOwner));
+      }
+      assert.deepEqual(callsSince(offset), [look("GET", availability)]);
+      assert.equal(await source.evaluate("location.href"), rootLink);
+      assert.equal(await getMarker(source), null);
+      assert.equal(await source.hasText("Download investigation"), false);
+      assert.equal(await source.hasText("Keep the original request"), false);
+      preflight.push({ stage, checking, confirmationLocked, noRequest, explained });
+    }
+
+    await openStart(source);
+    const canceledCheck = Promise.withResolvers();
+    replies.set(availability, canceledCheck.promise);
+    const canceledStart = fixture.requests.length;
+    await source.click(button, experiment);
+    await until("the final check is in flight before refresh", () => fixture.requests.length > canceledStart);
+    const abandoned = fixture.requests[canceledStart];
+    replies.set(availability, encode(idle));
+    await source.click(button, refreshLabel);
+    await until("refresh canceled the first directory check", () => fixture.aborted.includes(abandoned));
+    await until("the refreshed directory allows a new confirmation", () =>
+      source.evaluate("document.querySelector(" + startEnabled + ")?.matches(':not(:checked)')"));
+    canceledCheck.resolve(encode(idle));
+    assert.deepEqual(callsSince(canceledStart), [look("GET", availability), look("GET", availability)]);
+    assert.equal(await getMarker(source), null);
+    assert.equal(await source.evaluate("location.href"), rootLink);
+
+    await openStart(source);
+    await source.evaluate("Object.defineProperty(crypto,'randomUUID',{value:()=>" + JSON.stringify(refusalId) + "});true");
+    const refusalStart = fixture.requests.length;
+    await source.click(button, experiment);
+    await until("the original refusal and the readback status are shown", async () =>
+      await source.hasText("The gateway rejected this submission.") && await source.hasText("RECONCILE_REQUIRED"));
+    assert.deepEqual(callsSince(refusalStart), [
+      look("GET", availability), look("POST", postPath), look("GET", availability), look("GET", refusedRequest),
+    ]);
+    assert.equal(await source.evaluate("location.href"), freshLink(refusalId));
+    assert.equal(await getMarker(source), refusalId);
+    assert.ok((await source.copy(copyLabel)).includes(freshLink(refusalId)));
+    assert.equal(await source.hasText("Download investigation"), false);
+    assert.equal(await source.hasText("The request was never sent."), false);
+    const refusalReadbackSeparate = await source.hasText("The original request still needs a read-only check.");
+    const refusalRefresh = fixture.requests.length;
+    await source.click(button, refreshLabel);
+    await until("the refused request is checked again", () => fixture.requests.length >= refusalRefresh + 2);
+    await until("refresh keeps the original refusal and identifies the readback separately", async () =>
+      await source.hasText("The gateway rejected this submission.") && await source.hasText("RECONCILE_REQUIRED"));
+    assert.deepEqual(callsSince(refusalRefresh), [look("GET", availability), look("GET", refusedRequest)]);
+    assert.equal(await getMarker(source), refusalId);
+
+    const { browserContextId } = await browser.send("Target.createBrowserContext");
+    await browser.send("Browser.setDownloadBehavior", {
+      browserContextId, behavior: "allowAndName", downloadPath: downloads, eventsEnabled: true,
+    });
+    async function noStoragePage() {
+      const { page, targetId } = await browser.openPage(browserContextId);
+      await page("Page.addScriptToEvaluateOnNewDocument", {
+        source: "Object.defineProperty(navigator,'language',{value:'en-US'});"
+          + "Object.defineProperty(window,'localStorage',{get(){throw new DOMException('Test denies storage','SecurityError')}})",
+      });
+      return { targetId, ...evidencePage(page, events, fixture, downloads) };
+    }
+    const interrupted = await noStoragePage();
+    await openStart(interrupted);
+    const storageDenied = await interrupted.evaluate("(()=>{try{localStorage;return false}catch{return true}})()");
+    assert.equal(storageDenied, true);
+    await interrupted.page("Network.enable");
+    await interrupted.evaluate("Object.defineProperty(crypto,'randomUUID',{value:()=>" + JSON.stringify(requestId) + "});true");
+    const interruptedStart = fixture.requests.length;
+    await interrupted.click(button, experiment);
+    await until("the interrupted reply reached its headers", () => events.find(event =>
+      event.method === "Network.responseReceived" && event.params.response.url === fixture.origin + postPath
+        && event.params.response.status === 200));
+    const originalLink = freshLink(requestId);
+    assert.equal(await interrupted.evaluate("location.href"), originalLink);
+    const copied = await interrupted.copy(copyLabel);
+    assert.ok(copied.includes(originalLink));
+    gate.resolve();
+    await until("incomplete reply is classified as unconfirmed", async () =>
+      await interrupted.hasText("No verified submission reply was received.") && await interrupted.hasText("RECONCILE_REQUIRED"));
+    assert.equal(await interrupted.hasText("The gateway rejected this submission."), false);
+    assert.deepEqual(callsSince(interruptedStart), [
+      look("GET", availability), look("POST", postPath), look("GET", availability), look("GET", originalRequest),
+    ]);
+    await browser.send("Target.closeTarget", { targetId: interrupted.targetId });
+    const reopened = await noStoragePage();
+    const reopenStart = fixture.requests.length;
+    await reopened.visit(originalLink);
+    await until("saved link can still be retried without local storage", () => reopened.hasText("RECONCILE_REQUIRED"));
+    assert.deepEqual(callsSince(reopenStart), [look("GET", availability), look("GET", originalRequest)]);
+    assert.ok(await reopened.hasText("Keep the original request"));
+    const ready = { ...idle, readonly: true, remaining: 0, blocked: true, latest: sessionId };
+    for (const [path, body] of evidenceReplies(ready, report, witness)) replies.set(path, body);
+    replies.set(originalRequest, encode(session));
+    const restored = fixture.requests.length;
+    await reopened.click(button, refreshLabel);
+    await until("the saved link reaches the original investigation", () => reopened.hasText(report.hash));
+    assert.deepEqual(callsSince(restored), [
+      look("GET", availability), look("GET", originalRequest), look("GET", api + "/investigation/" + sessionId),
+    ]);
+    assert.equal(await reopened.hasText("Keep the original request"), false);
+    const savedReport = await reopened.download("Download investigation", reportFilename(report), report.bytes);
+    const savedWitness = await reopened.download("Download Agent Witness", sessionId + "-witness.json", witness.bytes, 1);
+    assert.deepEqual(posts, [refusalId, requestId].map(request_id =>
+      ({ request_id, owner_id: ownerId, mode: session.mode })));
+    assert.equal(fixture.requests.filter(call => call.method === "POST").length, 2);
+    assert.equal(fixture.aborted.filter(call => call.method === "POST").length, 1);
+    assert.deepEqual(events.filter(event => event.method === "ExternalRequest"), []);
+    await browser.close();
+    await fixture.close();
+    const checks = [savedReport, savedWitness].map((file, index) => run(python,
+      ["-B", "-m", module, file, "--expected-sha256", [report.hash, witness.hash][index]]));
+    for (const check of checks) {
+      assert.equal(check.exit, 0, check.stderr);
+      const result = JSON.parse(check.stdout);
+      assert.equal(result.status, "VERIFIED_ANCHORED");
+      assert.equal(result.session_id, sessionId);
+    }
+    for (const held of [report, witness, other]) {
+      const again = await readEvidence(held.file);
+      assert.equal(again.hash, held.hash);
+      assert.equal(again.mtime, held.mtime);
+    }
+    const getRequests = fixture.requests.filter(call => call.method === "GET").length;
+    t.diagnostic("RPF-231 " + JSON.stringify({ browser: browser.product, provider: 0, preflight, canceledCheck: true,
+      postRequests: posts.length, getRequests, refusalReadbackSeparate, storageDenied, report: report.hash, witness: witness.hash }));
+    assert.ok(preflight.every(row => row.noRequest && row.explained && row.checking && row.confirmationLocked));
+    assert.equal(refusalReadbackSeparate, true);
+  });
