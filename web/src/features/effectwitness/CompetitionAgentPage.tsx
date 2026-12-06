@@ -550,16 +550,23 @@ function amountInReport(value: unknown, currency: unknown, label: Label) {
     : label(`${value} ${currency} 最小单位`, `${value} ${currency} minor units`);
 }
 
+function configurationEffectCount(record: Record<string, unknown> | undefined) {
+  const count = record?.effect_count;
+  return typeof count === "number" && Number.isSafeInteger(count) ? count : undefined;
+}
+
 function receiptDetails(snapshot: Snapshot | undefined, domain: string, label: Label) {
   if (!snapshot) return;
   if (snapshot.receipts.length === 0) return label("无收据", "No receipts");
   return snapshot.receipts.map(value => {
     const receipt = value && typeof value === "object" ? value as Record<string, unknown> : {};
     const revision = domain === "order" ? receipt.committed_revision : receipt.revision;
+    const count = domain === "ops" ? configurationEffectCount(receipt) : undefined;
     const fields = [receipt.receipt_id, receipt.status, domain === "order"
       ? amountInReport(receipt.amount_minor, receipt.currency, label) : receipt.release,
     typeof revision === "number" && Number.isSafeInteger(revision)
-      ? `${label("修订号", "revision")} ${revision}` : undefined];
+      ? `${label("修订号", "revision")} ${revision}` : undefined,
+    count === undefined ? undefined : `${label("效果次数", "effect count")} ${count}`];
     return fields.filter(field => typeof field === "string" && field).join(" · ")
       || label("详情未知", "Details unknown");
   }).sort().join("\n");
@@ -600,9 +607,12 @@ export function HandoffBusinessDifferences({ original, current, label }: {
         [label("收据数", "Receipt count"), previous?.receipts.length, latest?.receipts.length],
         [label("收据详情", "Receipt details"), receiptDetails(previous, domain, label), receiptDetails(latest, domain, label)],
       ];
-      if (domain === "order") rows.splice(2, 0, [label("退款金额", "Refunded amount"),
-        amountInReport(previous?.order?.refunded_minor, previous?.order?.currency, label),
-        amountInReport(latest?.order?.refunded_minor, latest?.order?.currency, label)]);
+      rows.splice(2, 0, domain === "order"
+        ? [label("退款金额", "Refunded amount"),
+          amountInReport(previous?.order?.refunded_minor, previous?.order?.currency, label),
+          amountInReport(latest?.order?.refunded_minor, latest?.order?.currency, label)]
+        : [label("效果次数", "Effect count"),
+          configurationEffectCount(previous?.config), configurationEffectCount(latest?.config)]);
       return <tbody key={domain}>
         <tr><th scope="rowgroup" colSpan={3}>
           {domainName(domain, label)} · {label("操作编号", "Operation ID")} <code>{operation}</code>

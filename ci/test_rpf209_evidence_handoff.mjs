@@ -191,7 +191,7 @@ async function browserScratch(task) {
   const buildRelative = relative(local, build);
   assert.ok(buildRelative && !buildRelative.startsWith("..") && !isAbsolute(buildRelative), "the test serves a build under .local");
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
-  assert.ok(["rpf-209", "rpf-212"].includes(scratchTask));
+  assert.ok(["rpf-209", "rpf-212", "rpf-226"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
   await mkdir(scratchParent, { recursive: true });
   assert.equal(await realpath(scratchParent), scratchParent);
@@ -688,4 +688,82 @@ test("completed-session handoff pairs the downloaded investigation and original 
     } };
   await writeFile(join(scratch, "result.json"), JSON.stringify({ ...receipt, copies: [copied, copiedRefreshed, copiedOther], offline }, null, 2));
   t.diagnostic("RPF-212 " + JSON.stringify(receipt));
+});
+
+test("browser handoff shows configuration effects in state and receipts", { timeout: 75000 }, async t => {
+  const python = executable("RPF209_PYTHON");
+  const { build, scratch, downloads } = await browserScratch("rpf-226");
+  const capability = prepareEvidence(python, scratch, "counts");
+  const files = Object.fromEntries(await Promise.all(
+    ["current", "state-count", "receipt-count", "missing-count", "zero-count"].map(async name =>
+      [name, await readEvidence(join(scratch, name + ".json"))]),
+  ));
+  const id = files.current.data.session.session_id;
+  const operation = files.current.data.summary.domains.find(domain => domain.domain === "ops").operation;
+  const path = api + "/investigation/" + id;
+  const replies = evidenceReplies(capability, files.current);
+  const server = await serveFixture(t, build, replies);
+  const { browser, page, evaluate, visit, hasText, events } =
+    await evidenceBrowser(t, executable("RPF209_BROWSER"), scratch, downloads, server);
+
+  const comparisons = [];
+  const cases = [
+    { first: "current", second: "state-count", counts: ["1", "2"], stateDiff: true, receiptDiff: false },
+    { first: "current", second: "receipt-count", counts: ["1", "1"], stateDiff: false, receiptDiff: true },
+    { first: "missing-count", second: "zero-count", counts: ["Unknown in this readback", "0"], stateDiff: false, receiptDiff: false },
+  ];
+  for (const entry of cases) {
+    const original = files[entry.first];
+    const current = files[entry.second];
+    replies.set(path, current.bytes);
+    const params = new URLSearchParams({ session: id, owner: capability.instance, report_sha256: original.hash });
+    await visit(server.origin + route + "?" + params);
+    await until("the original-file choice", () => evaluate("!!document.querySelector('#ca-handoff-original')"));
+    const { root: document } = await page("DOM.getDocument");
+    const { nodeId } = await page("DOM.querySelector", { nodeId: document.nodeId, selector: "#ca-handoff-original" });
+    const beforePick = server.requests.length;
+    await page("DOM.setFileInputFiles", { nodeId, files: [original.file] });
+    await until("the original report fingerprint", () => hasText("The selected file matches the handoff SHA-256."));
+    const actual = await evaluate(`(() => {
+      const group = [...document.querySelectorAll('.ca-handoff-table tbody')].find(body =>
+        body.rows[0].querySelector('code')?.textContent === ${JSON.stringify(operation)});
+      return Object.fromEntries(Array.from(group.rows).slice(1).map(row => [
+        row.cells[0].firstChild.textContent, { different: !!row.cells[0].querySelector('small'),
+          values: Array.from(row.cells).slice(1).map(cell => cell.innerText) },
+      ]));
+    })()`);
+    assert.deepEqual(actual["Effect count"], { different: entry.stateDiff, values: entry.counts }, entry.second);
+    assert.deepEqual(actual["Configuration version"], { different: false, values: ["release-v2", "release-v2"] });
+    assert.deepEqual(actual["Receipt count"], { different: false, values: ["1", "1"] });
+    const receipts = actual["Receipt details"];
+    assert.equal(receipts.different, entry.receiptDiff);
+    assert.ok(receipts.values[0].includes("effect count 1"));
+    assert.ok(receipts.values[1].includes(entry.receiptDiff ? "effect count 2" : "effect count 1"));
+    assert.equal(server.requests.length, beforePick);
+    comparisons.push({ first: original.hash, second: current.hash, counts: entry.counts,
+      stateDiff: entry.stateDiff, receiptDiff: entry.receiptDiff });
+  }
+  assert.equal(capability.provider_reservations, 0);
+  assert.deepEqual(events.filter(event => event.method === "ExternalRequest"), []);
+  assert.deepEqual(server.requests.map(request => request.method), Array(9).fill("GET"));
+  await browser.close();
+  await server.close();
+
+  for (const [index, { first, second, receiptDiff }] of cases.entries()) {
+    const original = files[first];
+    const current = files[second];
+    const checked = run(python, ["-B", "-m", module, original.file, "--expected-sha256", original.hash,
+      "--compare", current.file, "--compare-sha256", current.hash]);
+    assert.equal(checked.exit, 0, checked.stderr);
+    const row = JSON.parse(checked.stdout).domains.find(domain => domain.operation === operation);
+    const changes = [receiptDiff ? "RECEIPTS" : "STATE"];
+    assert.deepEqual(row.changes, changes);
+    comparisons[index].changes = changes;
+  }
+  for (const original of Object.values(files)) {
+    const saved = await readEvidence(original.file);
+    assert.equal(saved.hash, original.hash);
+    assert.equal(saved.mtime, original.mtime);
+  }
+  t.diagnostic("RPF-226 " + JSON.stringify({ browser: browser.product, comparisons, provider: 0, getRequests: 9, pickRequests: 0 }));
 });

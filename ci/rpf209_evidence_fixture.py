@@ -1,5 +1,6 @@
 """Generate disposable offline evidence for the browser handoff checks."""
 
+from copy import deepcopy
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -14,7 +15,30 @@ def file_facts(directory):
     }
 
 
-def generate(scratch):
+def save_configuration_variants(scratch, current):
+    from runtime.runproof_runtime.effectwitness.competition_agent_investigation import summarize
+    from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical, digest
+
+    for name, count, is_receipt in (
+        ("state-count", 2, False), ("receipt-count", 2, True),
+        ("missing-count", None, False), ("zero-count", 0, False),
+    ):
+        report = deepcopy(current)
+        snapshot = report["readings"][1]["snapshot"]
+        row = snapshot["receipts"][0] if is_receipt else snapshot["config"]
+        assert row["effect_count"] == 1
+        if count is None:
+            del row["effect_count"]
+        else:
+            row["effect_count"] = count
+        report["summary"] = summarize(report["session"], report["readings"])
+        del report["content_sha256"]
+        report["content_sha256"] = digest(report)
+        with (scratch / f"{name}.json").open("xb") as saved:
+            saved.write(canonical(report))
+
+
+def generate(scratch, counts=False):
     from runtime.runproof_runtime.effectwitness import product_local_session
     from runtime.runproof_runtime.effectwitness.competition_agent import MODE
     from runtime.runproof_runtime.effectwitness.competition_agent_session import AgentProduct
@@ -55,6 +79,8 @@ def generate(scratch):
     for name, report in (("original", original), ("current", current)):
         with (scratch / f"{name}.json").open("xb") as saved:
             saved.write(canonical(report))
+    if counts:
+        save_configuration_variants(scratch, current)
     print(json.dumps(capability))
 
 
@@ -103,10 +129,10 @@ if __name__ == "__main__":
     workspace = Path.cwd().resolve(strict=True)
     scratch = Path(sys.argv[1]).resolve(strict=True)
     assert scratch.parent.parent == (workspace / ".local").resolve(strict=True)
-    assert scratch.parent.name in ("rpf-209", "rpf-212") and scratch.name.startswith("handoff-")
+    assert scratch.parent.name in ("rpf-209", "rpf-212", "rpf-226") and scratch.name.startswith("handoff-")
     sys.path.insert(0, str(workspace))
     if sys.argv[2:] == ["completed"]:
         generate_completed(scratch)
     else:
-        assert len(sys.argv) == 2
-        generate(scratch)
+        assert sys.argv[2:] in ([], ["counts"])
+        generate(scratch, counts=sys.argv[2:] == ["counts"])
