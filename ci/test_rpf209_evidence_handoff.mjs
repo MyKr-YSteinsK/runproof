@@ -154,16 +154,17 @@ async function serveFixture(t, build, replies) {
         server.middlewares.use(async (request, response, next) => {
           if (!request.url.startsWith(api + "/")) return next();
           requests.push({ method: request.method, path: request.url });
-          const body = request.method === "GET" && await replies.get(request.url);
+          const reply = request.method === "GET" && await replies.get(request.url);
           if (response.destroyed) return;
-          if (!body) {
+          if (!reply) {
             response.writeHead(404, { "Content-Type": "application/json" });
             response.end('{"error":"UNEXPECTED_FIXTURE_REQUEST"}');
             return;
           }
-          response.writeHead(200, {
+          const body = Buffer.isBuffer(reply) ? reply : reply.body;
+          response.writeHead(reply.status ?? 200, {
             "Content-Type": "application/json", "Content-Length": body.length,
-            "Cache-Control": "no-store", "X-Witness-SHA256": digest(body),
+            "Cache-Control": "no-store", "X-Witness-SHA256": reply.hash ?? digest(body),
           });
           response.end(body);
         });
@@ -781,4 +782,102 @@ test("browser handoff shows configuration effects in state and receipts", { time
   }
   t.diagnostic("RPF-226 " + JSON.stringify({ browser: browser.product, comparisons, provider: 0, getRequests: 9, pickRequests: 0 }));
   t.diagnostic("RPF-227 " + JSON.stringify({ browser: browser.product, copiedPairs: comparisons.length, copyRequests: 0, provider: 0 }));
+});
+
+test("read-only refresh reports progress and recovers the bound investigation", { timeout: 75000 }, async t => {
+  const python = executable("RPF209_PYTHON");
+  const { build, scratch, downloads } = await browserScratch("rpf-209");
+  const capability = prepareEvidence(python, scratch, "counts");
+  const [original, previous, recovered] = await Promise.all(["original", "state-count", "current"]
+    .map(name => readEvidence(join(scratch, name + ".json"))));
+  const id = original.data.session.session_id;
+  const capPath = api + "/capability";
+  const sessionPath = api + "/session/" + id;
+  const readPath = api + "/investigation/" + id;
+  const replies = evidenceReplies(capability, previous);
+  const server = await serveFixture(t, build, replies);
+  const { browser, page, evaluate, visit, click, copy, download, hasText, events } =
+    await evidenceBrowser(t, executable("RPF209_BROWSER"), scratch, downloads, server);
+  const params = new URLSearchParams({ session: id, owner: capability.instance, report_sha256: original.hash });
+  await visit(server.origin + route + "?" + params);
+  await until("initial bound investigation", () => hasText(previous.hash));
+  const refresh = () => click(".competition-agent button", "Refresh read-only results");
+  const button = label => "[...document.querySelectorAll('.competition-agent button')].find(b=>b.textContent===" + JSON.stringify(label) + ")";
+  const refreshButton = button("Refresh read-only results");
+  const downloadButton = button("Download investigation");
+  const start = server.requests.length;
+  const capabilityReply = Promise.withResolvers();
+  const investigationReply = Promise.withResolvers();
+  const capabilityBytes = replies.get(capPath);
+  replies.set(capPath, capabilityReply.promise);
+  replies.set(readPath, investigationReply.promise);
+  await refresh();
+  await until("the refresh capability request", () => server.requests.length > start);
+  assert.equal(await hasText("Looking up the session."), true);
+  assert.equal(await hasText(previous.hash), false);
+  assert.equal(await evaluate(refreshButton + ".disabled"), true);
+  assert.equal(await evaluate(button("Find session") + ".disabled"), false);
+  const repeat = () => evaluate(refreshButton + ".click();document.querySelector('.competition-agent form').requestSubmit();true");
+  await repeat();
+  replies.set(capPath, capabilityBytes);
+  capabilityReply.resolve(capabilityBytes);
+  await until("the investigation read", () => hasText("Loading investigation evidence."));
+  assert.equal(await evaluate(refreshButton + ".disabled"), true);
+  assert.equal(await evaluate(downloadButton + ".disabled"), true);
+  await repeat();
+  investigationReply.resolve({ status: 503, body: Buffer.from('{"error":"GATEWAY_UNAVAILABLE"}') });
+  await until("the read-only service failure", () => hasText("The read-only service could not return the investigation."));
+  assert.ok(await hasText("GATEWAY_503"));
+  assert.equal(await evaluate(downloadButton + ".disabled"), true);
+  assert.equal(await evaluate("!!document.querySelector('#ca-handoff-verification')"), true);
+  assert.equal(await hasText(previous.hash), false);
+  const failedReadGets = server.requests.slice(start).map(row => row.path);
+  assert.deepEqual(failedReadGets, [capPath, sessionPath, readPath]);
+
+  replies.set(readPath, { status: 200, body: recovered.bytes, hash: "0".repeat(64) });
+  await refresh();
+  await until("the response integrity failure", () => hasText("The received bytes do not match the reported SHA-256."));
+  assert.ok(await hasText("WITNESS_HASH_MISMATCH"));
+  assert.equal(await evaluate(downloadButton + ".disabled"), true);
+  assert.equal(await hasText(recovered.hash), false);
+
+  replies.set(readPath, original.bytes);
+  await refresh();
+  await until("the report with unavailable configuration readback", () => hasText("TARGET_UNREADABLE"));
+  const partial = await download("Download investigation", reportFilename(original), original.bytes);
+  assert.equal(await hasText("WITNESS_HASH_MISMATCH"), false);
+
+  replies.set(readPath, recovered.bytes);
+  await refresh();
+  await until("the recovered fingerprint", () => hasText(recovered.hash));
+  const file = await download("Download investigation", reportFilename(recovered), recovered.bytes);
+  const { root: document } = await page("DOM.getDocument");
+  const { nodeId } = await page("DOM.querySelector", { nodeId: document.nodeId, selector: "#ca-handoff-original" });
+  await page("DOM.setFileInputFiles", { nodeId, files: [original.file] });
+  await until("the original file fingerprint", () => hasText("The selected file matches the handoff SHA-256."));
+  await click(".competition-agent summary", "Manual handoff summary");
+  const text = await copy("Copy handoff summary");
+  const operation = recovered.data.summary.domains.find(row => row.domain === "ops").operation;
+  assert.ok(text.includes(operation) && text.includes("MANUAL_REVIEW_NO_REPLAY"));
+  assert.ok(text.includes("Current investigation SHA-256 " + recovered.hash));
+  assert.ok(text.includes("Original handoff report SHA-256 " + original.hash));
+  assert.ok(!text.includes(previous.hash));
+  assert.deepEqual(server.requests.map(row => row.method), Array(15).fill("GET"));
+  assert.deepEqual(events.filter(event => event.method === "ExternalRequest"), []);
+  assert.equal(capability.provider_reservations, 0);
+  await browser.close();
+  await server.close();
+  const effects = [];
+  for (const [saved, source] of [[partial, original], [file, recovered]]) {
+    const verified = run(python, ["-B", "-m", module, saved, "--expected-sha256", source.hash]);
+    assert.equal(verified.exit, 0, verified.stderr);
+    const result = JSON.parse(verified.stdout);
+    assert.equal(result.status, "VERIFIED_ANCHORED");
+    assert.equal(result.assessment.next, "MANUAL_REVIEW_NO_REPLAY");
+    effects.push(result.assessment.domains.find(row => row.operation === operation).effect);
+  }
+  assert.deepEqual(effects, ["UNCONFIRMED", "COMMITTED"]);
+  t.diagnostic("RPF-228 " + JSON.stringify({ browser: browser.product, failedReadGets: failedReadGets.length,
+    getRequests: server.requests.length, effects, provider: capability.provider_reservations,
+    previous: previous.hash, partial: original.hash, recovered: recovered.hash }));
 });

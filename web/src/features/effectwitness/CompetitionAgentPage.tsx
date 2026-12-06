@@ -159,6 +159,17 @@ export async function publishInvestigation(
   if (current()) publish(read);
 }
 
+const investigationFailureMessages = new Map<string, [string, string]>([
+  [investigationSessionUnconfirmed,
+    ["原会话证据未通过核验。请保留现场。", "The original session evidence could not be verified. Preserve the original files."]],
+  ["GATEWAY_503",
+    ["只读服务暂时无法返回本次调查。服务恢复后，再刷新只读结果。",
+      "The read-only service could not return the investigation. Refresh the read-only results when the service is available."]],
+  ["WITNESS_HASH_MISMATCH",
+    ["收到的文件字节与返回的 SHA-256 不一致。请保留已保存的报告，刷新只读结果后再核对。",
+      "The received bytes do not match the reported SHA-256. Keep the saved reports and check again after a read-only refresh."]],
+]);
+
 export function InvestigationUnavailable({ reason, label, witnessAvailable = false }: {
   reason: string; label: (cn: string, en: string) => string; witnessAvailable?: boolean;
 }) {
@@ -172,9 +183,8 @@ export function InvestigationUnavailable({ reason, label, witnessAvailable = fal
       <SavedEvidenceSourceRecovery label={label} id="ca-source-recovery" />
     </>;
   }
-  const message = reason === investigationSessionUnconfirmed
-    ? label("原会话证据未通过核验。请保留现场。", "The original session evidence could not be verified. Preserve the original files.")
-    : label("调查证据暂不可用。可刷新只读结果。", "Investigation evidence unavailable. You can refresh read-only results.");
+  const message = label(...(investigationFailureMessages.get(reason) ??
+    ["调查证据暂不可用。可刷新只读结果。", "Investigation evidence unavailable. You can refresh read-only results."]));
   return <p role="status">{message} <code>{reason}</code></p>;
 }
 
@@ -883,6 +893,8 @@ export function CompetitionAgentPage({ search }: { search: string }) {
   const [witnessExport, setWitnessExport] = useState<WitnessExport | null>(null);
   const [selected, setSelected] = useState(() => Number(params.get("event")) || 0);
   const [refresh, setRefresh] = useState(0);
+  const [lookingUp, setLookingUp] = useState(true);
+  const reading = lookingUp || investigation?.state === "loading";
   const generation = useRef(0);
   const submitting = useRef<"checking" | "issued" | null>(null);
   const refreshReadback = useCallback(() => {
@@ -900,6 +912,7 @@ export function CompetitionAgentPage({ search }: { search: string }) {
   useLayoutEffect(() => {
     const epoch = ++generation.current;
     const current = () => generation.current === epoch;
+    setLookingUp(true);
     setCap(null); setSession(null); setNotice(""); setInvestigation(null); setConfirmation(false);
     setPendingRecovery(null);
     setSubmission(previous => previous?.kind === "directoryChanged" ? null : previous);
@@ -936,6 +949,8 @@ export function CompetitionAgentPage({ search }: { search: string }) {
           }
         }
         setNotice(reasonCode(error, "READBACK_UNAVAILABLE"));
+      } finally {
+        if (current()) setLookingUp(false);
       }
     }
     void read();
@@ -1012,7 +1027,7 @@ export function CompetitionAgentPage({ search }: { search: string }) {
     setLookupId(id);
     const sameLookup = lookupKind === linkKind && linkId !== null && normalize(linkId) === id;
     if (sameLookup && lookupNotice !== "AMBIGUOUS_LOOKUP" && lookupNotice !== "INVALID_HANDOFF") {
-      refreshReadback();
+      if (!reading) refreshReadback();
     } else {
       generation.current++;
       navigate(route + "?" + new URLSearchParams({ [lookupKind]: id }));
@@ -1170,8 +1185,9 @@ export function CompetitionAgentPage({ search }: { search: string }) {
           <p>{l("交接目录标识", "Handoff directory ID")} <code>{handoffOwner}</code></p>}
       </form>
       <div className="ca-actions">
-        <button type="button" disabled={busy} onClick={refreshReadback}>{l("刷新只读结果", "Refresh read-only results")}</button>
+        <button type="button" disabled={busy || reading} onClick={refreshReadback}>{l("刷新只读结果", "Refresh read-only results")}</button>
       </div>
+      {lookingUp && <p role="status">{l("正在查找会话。", "Looking up the session.")}</p>}
       <SavedEvidenceVerification label={l} />
       {requested && handoffDigest && lookupNotice && lookupNotice !== "INVALID_HANDOFF" && lookupNotice !== "AMBIGUOUS_LOOKUP" &&
         <HandoffEvidenceVerification sessionId={requested} original={handoffDigest} label={l} />}
