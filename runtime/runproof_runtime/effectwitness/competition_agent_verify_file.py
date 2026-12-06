@@ -12,6 +12,12 @@ from .product_local_verify import MAX_WITNESS
 
 READBACK_DIFFERS = "CURRENT_READBACK_DIFFERS_FROM_VERIFIED_ROUND"
 STATE_FIELDS = {"order": ("order", "status"), "ops": ("config", "release")}
+STATE_DETAIL_FIELDS = {
+    "order": {"order_id": "order_id", "status": "status", "revision": "revision",
+              "paid_minor": "paid_amount", "refunded_minor": "refunded_amount", "currency": "currency"},
+    "ops": {"config_id": "config_id", "release": "release", "revision": "revision",
+            "effect_count": "effect_count", "operation_id": "state_operation", "dependency": "dependency"},
+}
 CHANGE_LABELS = {"STATE": "state_changed", "RECEIPTS": "receipts_changed"}
 RECEIPT_FIELDS = {
     "order": {"order_id": "order_id", "status": "status", "amount_minor": "refund_amount",
@@ -49,6 +55,8 @@ SUMMARY_TEXT = {
         "differences": "Readback differences",
         "state_changed": "Business state",
         "receipts_changed": "Receipt records",
+        "state_fields_differ": "Business state fields differ",
+        "state_other_fields": "Other business state fields differ. Review the saved state.",
         "receipt_only_a": "Receipt only in report A",
         "receipt_only_b": "Receipt only in report B",
         "receipt_fields_differ": "Receipt fields differ",
@@ -57,9 +65,13 @@ SUMMARY_TEXT = {
         "receipt_order_differs": "Receipt order differs in the saved reports.",
         "order_id": "Order ID",
         "config_id": "Configuration ID",
+        "paid_amount": "Amount paid (minor units)",
+        "refunded_amount": "Amount refunded (minor units)",
         "refund_amount": "Refund amount (minor units)",
         "currency": "Currency",
         "effect_count": "Effect count",
+        "state_operation": "Operation ID in state",
+        "dependency": "Dependency",
         "comparison": "Saved investigations compared",
         "comparison_order": "Reports A and B are shown in input order.",
         "same_file_bytes": "Reports A and B contain identical file bytes.",
@@ -122,6 +134,8 @@ SUMMARY_TEXT = {
         "differences": "两次读回的差异",
         "state_changed": "业务状态",
         "receipts_changed": "收据记录",
+        "state_fields_differ": "业务状态字段不同",
+        "state_other_fields": "还有其他业务状态字段不同。请核对保存的状态记录。",
         "receipt_only_a": "仅报告 A 有此收据",
         "receipt_only_b": "仅报告 B 有此收据",
         "receipt_fields_differ": "同编号收据的字段不同",
@@ -130,9 +144,13 @@ SUMMARY_TEXT = {
         "receipt_order_differs": "收据在两份报告中的排列顺序不同。",
         "order_id": "订单编号",
         "config_id": "配置编号",
+        "paid_amount": "已支付金额（最小货币单位）",
+        "refunded_amount": "已退款金额（最小货币单位）",
         "refund_amount": "退款金额（最小货币单位）",
         "currency": "币种",
         "effect_count": "效果次数",
+        "state_operation": "状态中的操作编号",
+        "dependency": "依赖状态",
         "comparison": "已对照两份保存的调查",
         "comparison_order": "报告 A、B 按输入顺序显示。",
         "same_file_bytes": "报告 A、B 的文件字节完全一致。",
@@ -353,10 +371,10 @@ def _receipts_by_id(receipts):
     return indexed
 
 
-def _receipt_field_lines(before, after, domain, text):
+def _field_difference_lines(before, after, fields, text, other_key):
     lines = []
     remaining_before, remaining_after = before.copy(), after.copy()
-    for field, label in RECEIPT_FIELDS[domain].items():
+    for field, label in fields.items():
         old, new = (json.dumps(value) if type(value) in (str, int) else text["unknown_value"]
                     for value in (before.get(field), after.get(field)))
         if old != new:
@@ -364,7 +382,7 @@ def _receipt_field_lines(before, after, domain, text):
             remaining_before.pop(field, None)
             remaining_after.pop(field, None)
     if canonical(remaining_before) != canonical(remaining_after):
-        lines.append(f"      {text['receipt_other_fields']}")
+        lines.append(f"      {text[other_key]}")
     return lines
 
 
@@ -381,7 +399,9 @@ def _receipt_difference_lines(first, second, domain, text):
             lines.append(f"    {text['receipt_only_b']} · {name}")
         elif canonical(left[receipt_id]) != canonical(right[receipt_id]):
             lines.append(f"    {text['receipt_fields_differ']} · {name}")
-            lines.extend(_receipt_field_lines(left[receipt_id], right[receipt_id], domain, text))
+            lines.extend(_field_difference_lines(
+                left[receipt_id], right[receipt_id], RECEIPT_FIELDS[domain], text, "receipt_other_fields",
+            ))
     # A receipt difference was verified before summary rendering. Equal entries by ID leave only ordering.
     return lines or [f"    {text['receipt_order_differs']}"]
 
@@ -399,8 +419,9 @@ def _comparison_summary(result, locale, file_relation, first_readings, second_re
                       f"  {text[action]} [{action}]"))
     paired = zip(result["domains"], first_readings, second_readings, strict=True)
     for row, left, right in paired:
-        lines.append(f"{text[row['domain']]} · {text['operation']} {row['operation']}")
-        _, field = STATE_FIELDS[row["domain"]]
+        domain = row["domain"]
+        lines.append(f"{text[domain]} · {text['operation']} {row['operation']}")
+        key, field = STATE_FIELDS[domain]
         for name in ("first", "second"):
             reading = row[name]
             effect = reading["effect"]
@@ -413,9 +434,13 @@ def _comparison_summary(result, locale, file_relation, first_readings, second_re
         if row["changes"]:
             outcome += f" · {_changes_text(row['changes'], text)}"
         lines.append(f"  {outcome}")
+        if "STATE" in row["changes"]:
+            lines.append(f"    {text['state_fields_differ']}")
+            lines.extend(_field_difference_lines(
+                left["snapshot"][key], right["snapshot"][key], STATE_DETAIL_FIELDS[domain], text, "state_other_fields",
+            ))
         if "RECEIPTS" in row["changes"]:
-            lines.extend(_receipt_difference_lines(left["snapshot"]["receipts"], right["snapshot"]["receipts"],
-                                                  row["domain"], text))
+            lines.extend(_receipt_difference_lines(left["snapshot"]["receipts"], right["snapshot"]["receipts"], domain, text))
     files = (result["first"], result["second"])
     needs_readback = any(check["needs_readback"] for check in files)
     if needs_readback:

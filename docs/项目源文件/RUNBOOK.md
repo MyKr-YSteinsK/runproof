@@ -213,6 +213,8 @@ if ($LASTEXITCODE -ne 0) { throw '调查失败，请查看 stderr' }
 
 两份报告都保存了读回时，摘要会指出哪张收据只在 A 或 B 中可见，也会对照同编号收据的已知字段。即使两边收据数相同，也可发现退款金额、配置版本等字段变化。遇到缺失或重复的收据编号，请核对保存的收据记录。A、B 的顺序来自命令输入，实际采集时间以各次记录为准。 [RPF-224](https://github.com/MyKr-YSteinsK/runproof/issues/113)
 
+「业务状态字段不同」会列出报告 A 和 B 中变化的已知字段。即使退款状态或配置版本相同，也能核对订单状态中的已退款金额和配置的效果次数。收据金额在对应收据下显示。金额未知时显示「未知」，读到零时显示 `0`。遇到其他字段变化的提示，请打开保存的状态记录核对。 [RPF-225](https://github.com/MyKr-YSteinsK/runproof/issues/114)
+
 ```powershell
 & $py -B -m $verify $original --compare $newReport --summary zh-CN
 ```

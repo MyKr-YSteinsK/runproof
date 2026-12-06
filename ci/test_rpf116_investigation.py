@@ -1425,6 +1425,53 @@ class InvestigationTests(unittest.TestCase):
                     self.assertNotIn(order_id, output)
                     self.assertNotIn("Receipt only in report", output)
 
+    def test_file_comparison_explains_business_state_fields(self):
+        owner, ident = session()
+        original = read_owner(owner, ident)["report"]
+        order = original["readings"][0]["snapshot"]["order"]
+        config = original["readings"][1]["snapshot"]["config"]
+        receipt = original["readings"][0]["snapshot"]["receipts"][0]
+        variants = {
+            "amount": (0, {"order": order | {"refunded_minor": 2499}}),
+            "count": (1, {"config": config | {"effect_count": 2}}),
+            "both": (0, {"order": order | {"refunded_minor": 2498},
+                         "receipts": [receipt | {"amount_minor": 2499}]}),
+            "missing": (0, {"order": {key: value for key, value in order.items() if key != "refunded_minor"}}),
+            "zero": (0, {"order": order | {"refunded_minor": 0}}),
+            "extra": (0, {"order": order | {"synthetic_note": "example value omitted from state summary"}}),
+        }
+        reports = {
+            "first": original,
+            "unavailable": revised(original, lambda data: data["readings"][0].update(snapshot=None, error="TARGET_ABSENT")),
+        }
+        for name, (index, change) in variants.items():
+            reports[name] = revised(original, lambda data: data["readings"][index]["snapshot"].update(change))
+        paths = {name: owner.with_suffix(f".state-{name}.json") for name in reports}
+        for name, path in paths.items():
+            path.write_bytes(canonical(reports[name]))
+
+        for left, right, locale, expected in (
+            ("first", "amount", "en-US",
+             ("Business state fields differ", "Amount refunded (minor units) 2500 → 2499")),
+            ("amount", "first", "zh-CN", ("业务状态字段不同", "已退款金额（最小货币单位） 2499 → 2500")),
+            ("first", "count", "zh-CN", ("业务状态字段不同", "效果次数 1 → 2")),
+            ("first", "both", "en-US",
+             ("Business state fields differ", "Amount refunded (minor units) 2500 → 2498",
+              "Receipt fields differ", "Refund amount (minor units) 2500 → 2499")),
+            ("missing", "zero", "en-US", ("Amount refunded (minor units) Unknown → 0",)),
+            ("first", "extra", "en-US", ("Other business state fields differ. Review the saved state.",)),
+            ("first", "unavailable", "en-US", ("Comparison unavailable",)),
+        ):
+            with self.subTest(first=left, second=right, locale=locale):
+                checked = self.run_file_verifier(paths[left], "--compare", paths[right], "--summary", locale)
+                self.assertEqual((checked.returncode, checked.stderr), (0, b""))
+                output = checked.stdout.decode("utf-8")
+                for clue in expected:
+                    self.assertIn(clue, output)
+                self.assertNotIn("example value omitted from state summary", output)
+                if right == "unavailable":
+                    self.assertNotIn("Business state fields differ", output)
+
     def test_current_readback_can_differ_from_execution_round(self):
         owner, ident = session()
         original = read_owner(owner, ident)["report"]
