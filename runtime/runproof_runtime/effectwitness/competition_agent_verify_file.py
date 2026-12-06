@@ -45,10 +45,14 @@ SUMMARY_TEXT = {
         "receipts_changed": "Receipt records",
         "comparison": "Saved investigations compared",
         "comparison_order": "Reports A and B are shown in input order.",
+        "same_file_bytes": "Reports A and B contain identical file bytes.",
+        "same_report_content": "File bytes differ. The decoded report contents match.",
+        "different_report_content": "Reports A and B contain different report contents.",
+        "check_collection": "Check the collection records to establish whether the readbacks were performed separately.",
         "first": "Report A",
         "second": "Report B",
         "CHANGED": "Differences between saved readbacks",
-        "UNCHANGED": "Saved readbacks agree",
+        "UNCHANGED": "Saved business state and receipt records agree",
         "UNAVAILABLE": "Comparison unavailable",
         "gaps": "Evidence gaps",
         "COMMITTED": "Effect confirmed",
@@ -103,10 +107,14 @@ SUMMARY_TEXT = {
         "receipts_changed": "收据记录",
         "comparison": "已对照两份保存的调查",
         "comparison_order": "报告 A、B 按输入顺序显示。",
+        "same_file_bytes": "报告 A、B 的文件字节完全一致。",
+        "same_report_content": "文件字节不同。解析后的报告内容一致。",
+        "different_report_content": "报告 A、B 的内容不同。",
+        "check_collection": "如需确认读回是否分别进行，请核对各次采集记录。",
         "first": "报告 A",
         "second": "报告 B",
         "CHANGED": "两份调查读回的差异",
-        "UNCHANGED": "两份调查读回一致",
+        "UNCHANGED": "已保存的业务状态和收据一致",
         "UNAVAILABLE": "读回缺失，无法比较",
         "gaps": "证据缺口",
         "COMMITTED": "效果已确认",
@@ -307,9 +315,10 @@ def _comparison(first, first_report, second, second_report):
     return result | {"domains": domains}
 
 
-def _comparison_summary(result, locale):
+def _comparison_summary(result, locale, file_relation):
     text = SUMMARY_TEXT[locale]
-    lines = [f"{text['comparison']} · {text['session']} {result['session_id']}", text["comparison_order"]]
+    lines = [f"{text['comparison']} · {text['session']} {result['session_id']}", text["comparison_order"],
+             text[file_relation], text["check_collection"]]
     for name in ("first", "second"):
         check = result[name]
         lines.append(f"{text[name]} · SHA-256 {check['sha256']} · {text[check['status']]} [{check['status']}]")
@@ -374,11 +383,18 @@ def _compare_files(first, raw, args):
     second, other_raw = checked
     if "assessment" not in second:
         return _reject("REJECTED", "INVESTIGATION_REQUIRED", args.summary, report="second")
-    comparison = _comparison(first, json.loads(raw), second, json.loads(other_raw))
+    first_report, second_report = json.loads(raw), json.loads(other_raw)
+    comparison = _comparison(first, first_report, second, second_report)
     if comparison is None:
         return _reject("REJECTED", "REPORT_PAIR_MISMATCH", args.summary)
     if args.summary:
-        _print_text(_comparison_summary(comparison, args.summary), sys.stdout)
+        if raw == other_raw:
+            file_relation = "same_file_bytes"
+        elif canonical(first_report) == canonical(second_report):
+            file_relation = "same_report_content"
+        else:
+            file_relation = "different_report_content"
+        _print_text(_comparison_summary(comparison, args.summary, file_relation), sys.stdout)
     else:
         print(json.dumps(comparison))
     return 0

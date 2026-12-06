@@ -1340,6 +1340,36 @@ class InvestigationTests(unittest.TestCase):
         self.assertEqual((checked.returncode, checked.stderr), (3, b""))
         self.assertEqual(json.loads(checked.stdout), {"status": "REJECTED", "reason": "REPORT_PAIR_MISMATCH"})
 
+    def test_file_comparison_distinguishes_bytes_readbacks_and_collection(self):
+        owner, ident = session()
+        databases = ["ledger.sqlite", f"{ident}/order.sqlite", f"{ident}/ops.sqlite"]
+        first = self.assert_investigation(owner, "--session", ident, databases=databases)
+        collected_again = self.assert_investigation(owner, "--session", ident, databases=databases)
+        self.assertEqual(first, collected_again)
+        artifact = owner.with_suffix(".original.json")
+        repeat = owner.with_suffix(".collected-again.json")
+        reformatted = owner.with_suffix(".reformatted.json")
+        artifact.write_bytes(first)
+        repeat.write_bytes(collected_again)
+        reformatted.write_bytes(json.dumps(strict(first), indent=1).encode("utf-8"))
+        self.assertNotEqual(first, reformatted.read_bytes())
+        for other, locale, relation, readback, collection in (
+            (artifact, "en-US", "Reports A and B contain identical file bytes.",
+             "Saved business state and receipt records agree", "whether the readbacks were performed separately"),
+            (repeat, "zh-CN", "报告 A、B 的文件字节完全一致。", "已保存的业务状态和收据一致", "请核对各次采集记录"),
+            (reformatted, "en-US", "File bytes differ. The decoded report contents match.",
+             "Saved business state and receipt records agree", "whether the readbacks were performed separately"),
+            (reformatted, "zh-CN", "文件字节不同。解析后的报告内容一致。", "已保存的业务状态和收据一致", "请核对各次采集记录"),
+        ):
+            with self.subTest(other=other.name, locale=locale):
+                pins = (sha256(first).hexdigest(), sha256(other.read_bytes()).hexdigest())
+                checked = self.run_file_verifier(artifact, "--expected-sha256", pins[0], "--compare", other,
+                                                 "--compare-sha256", pins[1], "--summary", locale)
+                self.assertEqual((checked.returncode, checked.stderr), (0, b""))
+                output = checked.stdout.decode("utf-8")
+                for clue in (relation, readback, collection, *pins):
+                    self.assertIn(clue, output)
+
     def test_current_readback_can_differ_from_execution_round(self):
         owner, ident = session()
         original = read_owner(owner, ident)["report"]
@@ -1424,6 +1454,11 @@ class InvestigationTests(unittest.TestCase):
                     self.assertEqual((comparison["operation"], comparison["status"], comparison["changes"]),
                                      (order["operation"], "CHANGED", ["RECEIPTS"]))
                     self.assertEqual(comparison["first"]["readback"], comparison["second"]["readback"])
+                    compared = self.run_file_verifier(original_file, "--compare", artifact, "--summary", "en-US")
+                    self.assertEqual((compared.returncode, compared.stderr), (0, b""))
+                    human = compared.stdout.decode("utf-8")
+                    self.assertIn("Reports A and B contain different report contents.", human)
+                    self.assertIn("Differences between saved readbacks · Receipt records", human)
                 if issue == "initial":
                     for text, expected in (
                         (self.file_summary(artifact, "zh-CN"),

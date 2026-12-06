@@ -209,6 +209,8 @@ if ($LASTEXITCODE -ne 0) { throw '调查失败，请查看 stderr' }
 
 只持有两份已保存的 v2 调查时，也可以在一个命令里做对照。将两份文件按你要查看的顺序分别传入，终端按该顺序显示报告 A、B。先核验各自的文件和身份，再按操作对照状态、收据和后续动作。遇有读回缺失的业务项，摘要会标明无法比较。 [RPF-219](https://github.com/MyKr-YSteinsK/runproof/issues/108)
 
+终端摘要先说明文件字节和报告内容的关系，再列出已保存的业务状态和收据。改文件名会保留原字节，重新排版可以改动字节而保留报告内容。分别执行的只读调查也可能产出完全相同的报告。需要确认读回是否分别发生时，请核对各次采集记录。 [RPF-223](https://github.com/MyKr-YSteinsK/runproof/issues/112)
+
 ```powershell
 & $py -B -m $verify $original --compare $newReport --summary zh-CN
 ```
