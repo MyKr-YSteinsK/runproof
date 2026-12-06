@@ -13,6 +13,12 @@ from .product_local_verify import MAX_WITNESS
 READBACK_DIFFERS = "CURRENT_READBACK_DIFFERS_FROM_VERIFIED_ROUND"
 STATE_FIELDS = {"order": ("order", "status"), "ops": ("config", "release")}
 CHANGE_LABELS = {"STATE": "state_changed", "RECEIPTS": "receipts_changed"}
+RECEIPT_FIELDS = {
+    "order": {"order_id": "order_id", "status": "status", "amount_minor": "refund_amount",
+              "currency": "currency", "committed_revision": "revision"},
+    "ops": {"config_id": "config_id", "status": "status", "release": "release",
+            "revision": "revision", "effect_count": "effect_count"},
+}
 
 SUMMARY_TEXT = {
     "en-US": {
@@ -43,6 +49,17 @@ SUMMARY_TEXT = {
         "differences": "Readback differences",
         "state_changed": "Business state",
         "receipts_changed": "Receipt records",
+        "receipt_only_a": "Receipt only in report A",
+        "receipt_only_b": "Receipt only in report B",
+        "receipt_fields_differ": "Receipt fields differ",
+        "receipt_ids_unmatched": "Receipt IDs are missing or repeated. Review the saved receipt records.",
+        "receipt_other_fields": "Other receipt fields differ. Review the saved receipt records.",
+        "receipt_order_differs": "Receipt order differs in the saved reports.",
+        "order_id": "Order ID",
+        "config_id": "Configuration ID",
+        "refund_amount": "Refund amount (minor units)",
+        "currency": "Currency",
+        "effect_count": "Effect count",
         "comparison": "Saved investigations compared",
         "comparison_order": "Reports A and B are shown in input order.",
         "same_file_bytes": "Reports A and B contain identical file bytes.",
@@ -105,6 +122,17 @@ SUMMARY_TEXT = {
         "differences": "两次读回的差异",
         "state_changed": "业务状态",
         "receipts_changed": "收据记录",
+        "receipt_only_a": "仅报告 A 有此收据",
+        "receipt_only_b": "仅报告 B 有此收据",
+        "receipt_fields_differ": "同编号收据的字段不同",
+        "receipt_ids_unmatched": "收据编号缺失或重复。请核对保存的收据记录。",
+        "receipt_other_fields": "收据还有其他字段不同。请核对保存的收据记录。",
+        "receipt_order_differs": "收据在两份报告中的排列顺序不同。",
+        "order_id": "订单编号",
+        "config_id": "配置编号",
+        "refund_amount": "退款金额（最小货币单位）",
+        "currency": "币种",
+        "effect_count": "效果次数",
         "comparison": "已对照两份保存的调查",
         "comparison_order": "报告 A、B 按输入顺序显示。",
         "same_file_bytes": "报告 A、B 的文件字节完全一致。",
@@ -315,7 +343,50 @@ def _comparison(first, first_report, second, second_report):
     return result | {"domains": domains}
 
 
-def _comparison_summary(result, locale, file_relation):
+def _receipts_by_id(receipts):
+    indexed = {}
+    for receipt in receipts:
+        receipt_id = receipt.get("receipt_id")
+        if not isinstance(receipt_id, str) or not receipt_id.strip() or receipt_id in indexed:
+            return None
+        indexed[receipt_id] = receipt
+    return indexed
+
+
+def _receipt_field_lines(before, after, domain, text):
+    lines = []
+    remaining_before, remaining_after = before.copy(), after.copy()
+    for field, label in RECEIPT_FIELDS[domain].items():
+        old, new = (json.dumps(value) if type(value) in (str, int) else text["unknown_value"]
+                    for value in (before.get(field), after.get(field)))
+        if old != new:
+            lines.append(f"      {text[label]} {old} → {new}")
+            remaining_before.pop(field, None)
+            remaining_after.pop(field, None)
+    if canonical(remaining_before) != canonical(remaining_after):
+        lines.append(f"      {text['receipt_other_fields']}")
+    return lines
+
+
+def _receipt_difference_lines(first, second, domain, text):
+    left, right = _receipts_by_id(first), _receipts_by_id(second)
+    if left is None or right is None:
+        return [f"    {text['receipt_ids_unmatched']}"]
+    lines = []
+    for receipt_id in sorted(left.keys() | right.keys()):
+        name = json.dumps(receipt_id)
+        if receipt_id not in right:
+            lines.append(f"    {text['receipt_only_a']} · {name}")
+        elif receipt_id not in left:
+            lines.append(f"    {text['receipt_only_b']} · {name}")
+        elif canonical(left[receipt_id]) != canonical(right[receipt_id]):
+            lines.append(f"    {text['receipt_fields_differ']} · {name}")
+            lines.extend(_receipt_field_lines(left[receipt_id], right[receipt_id], domain, text))
+    # A receipt difference was verified before summary rendering. Equal entries by ID leave only ordering.
+    return lines or [f"    {text['receipt_order_differs']}"]
+
+
+def _comparison_summary(result, locale, file_relation, first_readings, second_readings):
     text = SUMMARY_TEXT[locale]
     lines = [f"{text['comparison']} · {text['session']} {result['session_id']}", text["comparison_order"],
              text[file_relation], text["check_collection"]]
@@ -326,7 +397,8 @@ def _comparison_summary(result, locale, file_relation):
         action = check["next"]
         lines.extend((f"  {text['recorded']} {check['recorded_status']} · {text[completion]} [{completion}]",
                       f"  {text[action]} [{action}]"))
-    for row in result["domains"]:
+    paired = zip(result["domains"], first_readings, second_readings, strict=True)
+    for row, left, right in paired:
         lines.append(f"{text[row['domain']]} · {text['operation']} {row['operation']}")
         _, field = STATE_FIELDS[row["domain"]]
         for name in ("first", "second"):
@@ -341,6 +413,9 @@ def _comparison_summary(result, locale, file_relation):
         if row["changes"]:
             outcome += f" · {_changes_text(row['changes'], text)}"
         lines.append(f"  {outcome}")
+        if "RECEIPTS" in row["changes"]:
+            lines.extend(_receipt_difference_lines(left["snapshot"]["receipts"], right["snapshot"]["receipts"],
+                                                  row["domain"], text))
     files = (result["first"], result["second"])
     needs_readback = any(check["needs_readback"] for check in files)
     if needs_readback:
@@ -394,7 +469,9 @@ def _compare_files(first, raw, args):
             file_relation = "same_report_content"
         else:
             file_relation = "different_report_content"
-        _print_text(_comparison_summary(comparison, args.summary, file_relation), sys.stdout)
+        summary = _comparison_summary(comparison, args.summary, file_relation,
+                                      first_report["readings"], second_report["readings"])
+        _print_text(summary, sys.stdout)
     else:
         print(json.dumps(comparison))
     return 0

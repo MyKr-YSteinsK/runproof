@@ -1370,6 +1370,61 @@ class InvestigationTests(unittest.TestCase):
                 for clue in (relation, readback, collection, *pins):
                     self.assertIn(clue, output)
 
+    def test_file_comparison_explains_receipt_changes_by_id(self):
+        owner, ident = session()
+        original = read_owner(owner, ident)["report"]
+        order = original["readings"][0]["snapshot"]["receipts"][0]
+        config = original["readings"][1]["snapshot"]["receipts"][0]
+        order_id, config_id = json.dumps(order["receipt_id"]), json.dumps(config["receipt_id"])
+        new_receipt = order | {"receipt_id": "replacement\nreceipt"}
+        replacement_id = json.dumps(new_receipt["receipt_id"])
+        variants = {
+            "without-order": (0, []),
+            "order-amount": (0, [order | {"amount_minor": 2499}]),
+            "config-fields": (1, [config | {"release": "release-v1", "effect_count": 2}]),
+            "replacement": (0, [new_receipt]),
+            "duplicated": (0, [order, order | {"amount_minor": 2499}]),
+            "other-field": (0, [order | {"synthetic_note": "do not print this test value"}]),
+            "in-order": (0, [order, new_receipt]),
+            "reordered": (0, [new_receipt, order]),
+        }
+        first = owner.with_suffix(".receipt-first.json")
+        first.write_bytes(canonical(original))
+        paths = {"first": first}
+        for name, (index, receipts) in variants.items():
+            report = revised(original, lambda data: data["readings"][index]["snapshot"].update(receipts=receipts))
+            paths[name] = owner.with_suffix(f".{name}.json")
+            paths[name].write_bytes(canonical(report))
+        unavailable = revised(original, lambda data: data["readings"][0].update(snapshot=None, error="TARGET_ABSENT"))
+        paths["unavailable"] = owner.with_suffix(".receipt-unavailable.json")
+        paths["unavailable"].write_bytes(canonical(unavailable))
+
+        for left, right, locale, expected in (
+            ("first", "without-order", "en-US", (f"Receipt only in report A · {order_id}",)),
+            ("without-order", "first", "zh-CN", (f"仅报告 B 有此收据 · {order_id}",)),
+            ("first", "order-amount", "en-US",
+             (f"Receipt fields differ · {order_id}", "Refund amount (minor units) 2500 → 2499")),
+            ("first", "config-fields", "zh-CN",
+             (f"同编号收据的字段不同 · {config_id}", '配置版本 "release-v2" → "release-v1"', "效果次数 1 → 2")),
+            ("first", "replacement", "en-US",
+             (f"Receipt only in report A · {order_id}", f"Receipt only in report B · {replacement_id}")),
+            ("first", "duplicated", "en-US", ("Receipt IDs are missing or repeated. Review the saved receipt records.",)),
+            ("first", "other-field", "en-US", ("Other receipt fields differ. Review the saved receipt records.",)),
+            ("in-order", "reordered", "en-US", ("Receipt order differs in the saved reports.",)),
+            ("first", "unavailable", "en-US", ("Comparison unavailable",)),
+        ):
+            with self.subTest(first=left, second=right, locale=locale):
+                checked = self.run_file_verifier(paths[left], "--compare", paths[right], "--summary", locale)
+                self.assertEqual((checked.returncode, checked.stderr), (0, b""))
+                output = checked.stdout.decode("utf-8")
+                for clue in expected:
+                    self.assertIn(clue, output)
+                self.assertNotIn("do not print this test value", output)
+                self.assertNotIn("replacement\nreceipt", output)
+                if right in {"duplicated", "unavailable"}:
+                    self.assertNotIn(order_id, output)
+                    self.assertNotIn("Receipt only in report", output)
+
     def test_current_readback_can_differ_from_execution_round(self):
         owner, ident = session()
         original = read_owner(owner, ident)["report"]

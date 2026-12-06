@@ -211,6 +211,8 @@ if ($LASTEXITCODE -ne 0) { throw '调查失败，请查看 stderr' }
 
 终端摘要先说明文件字节和报告内容的关系，再列出已保存的业务状态和收据。改文件名会保留原字节，重新排版可以改动字节而保留报告内容。分别执行的只读调查也可能产出完全相同的报告。需要确认读回是否分别发生时，请核对各次采集记录。 [RPF-223](https://github.com/MyKr-YSteinsK/runproof/issues/112)
 
+两份报告都保存了读回时，摘要会指出哪张收据只在 A 或 B 中可见，也会对照同编号收据的已知字段。即使两边收据数相同，也可发现退款金额、配置版本等字段变化。遇到缺失或重复的收据编号，请核对保存的收据记录。A、B 的顺序来自命令输入，实际采集时间以各次记录为准。 [RPF-224](https://github.com/MyKr-YSteinsK/runproof/issues/113)
+
 ```powershell
 & $py -B -m $verify $original --compare $newReport --summary zh-CN
 ```
