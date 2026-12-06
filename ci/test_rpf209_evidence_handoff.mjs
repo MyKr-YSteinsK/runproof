@@ -703,7 +703,7 @@ test("browser handoff shows configuration effects in state and receipts", { time
   const path = api + "/investigation/" + id;
   const replies = evidenceReplies(capability, files.current);
   const server = await serveFixture(t, build, replies);
-  const { browser, page, evaluate, visit, hasText, events } =
+  const { browser, page, evaluate, visit, click, copy, hasText, events } =
     await evidenceBrowser(t, executable("RPF209_BROWSER"), scratch, downloads, server);
 
   const comparisons = [];
@@ -722,6 +722,10 @@ test("browser handoff shows configuration effects in state and receipts", { time
     const { root: document } = await page("DOM.getDocument");
     const { nodeId } = await page("DOM.querySelector", { nodeId: document.nodeId, selector: "#ca-handoff-original" });
     const beforePick = server.requests.length;
+    await click(".competition-agent summary", "Manual handoff summary");
+    const pending = await copy("Copy handoff summary");
+    assert.match(pending, /The original report has yet to be checked here/);
+    assert.doesNotMatch(pending, /Readback in the saved handoff report/);
     await page("DOM.setFileInputFiles", { nodeId, files: [original.file] });
     await until("the original report fingerprint", () => hasText("The selected file matches the handoff SHA-256."));
     const actual = await evaluate(`(() => {
@@ -739,6 +743,16 @@ test("browser handoff shows configuration effects in state and receipts", { time
     assert.equal(receipts.different, entry.receiptDiff);
     assert.ok(receipts.values[0].includes("effect count 1"));
     assert.ok(receipts.values[1].includes(entry.receiptDiff ? "effect count 2" : "effect count 1"));
+    const forwarded = await copy("Copy handoff summary");
+    assert.ok(forwarded.includes("Original handoff report SHA-256 " + original.hash));
+    assert.ok(forwarded.includes("Current investigation SHA-256 " + current.hash));
+    const [, savedText, currentText] = forwarded.split(/Readback in the saved handoff report\n|Readback in the current investigation\n/);
+    assert.ok(savedText.includes("Refunded amount 25.00 CNY"));
+    assert.ok(currentText.includes("Refunded amount 25.00 CNY"));
+    assert.ok(savedText.includes("Effect count " + (entry.first === "missing-count" ? "Unknown" : entry.counts[0]) + " ·"));
+    assert.ok(currentText.includes("Effect count " + entry.counts[1] + " ·"));
+    assert.ok(savedText.includes("effect count 1"));
+    assert.ok(currentText.includes(entry.receiptDiff ? "effect count 2" : "effect count 1"));
     assert.equal(server.requests.length, beforePick);
     comparisons.push({ first: original.hash, second: current.hash, counts: entry.counts,
       stateDiff: entry.stateDiff, receiptDiff: entry.receiptDiff });
@@ -766,4 +780,5 @@ test("browser handoff shows configuration effects in state and receipts", { time
     assert.equal(saved.mtime, original.mtime);
   }
   t.diagnostic("RPF-226 " + JSON.stringify({ browser: browser.product, comparisons, provider: 0, getRequests: 9, pickRequests: 0 }));
+  t.diagnostic("RPF-227 " + JSON.stringify({ browser: browser.product, copiedPairs: comparisons.length, copyRequests: 0, provider: 0 }));
 });

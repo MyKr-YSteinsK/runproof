@@ -412,8 +412,22 @@ function handoffReadbackLines(report: AgentInvestigation, label: Label) {
       parts.push(`${label("操作编号", "Operation ID")} ${domain.operation}`);
     }
     if (state) parts.push(`${label("读回状态", "Readback state")} ${state.versionOrStatus} / ${label("修订号", "revision")} ${state.revision}`);
-    parts.push(snapshot ? `${label("本次收据", "Receipts in this readback")} ${snapshot.receipts.length}`
-      : label("本次收据未知", "Receipt count unknown in this readback"));
+    if (snapshot) {
+      const unknown = label("未知", "Unknown");
+      if (domain.domain === "order") {
+        const amount = amountInReport(snapshot.order?.refunded_minor, snapshot.order?.currency, label);
+        parts.push(`${label("退款金额", "Refunded amount")} ${amount ?? unknown}`);
+      } else if (domain.domain === "ops") {
+        const count = configurationEffectCount(snapshot.config);
+        parts.push(`${label("效果次数", "Effect count")} ${count ?? unknown}`);
+      }
+      parts.push(`${label("本次收据", "Receipts in this readback")} ${snapshot.receipts.length}`);
+      if (snapshot.receipts.length) {
+        parts.push(`${label("收据详情", "Receipt details")} ${receiptDetails(snapshot, domain.domain, label)}`);
+      }
+    } else {
+      parts.push(label("本次收据未知", "Receipt count unknown in this readback"));
+    }
     if (domain.gaps.length) {
       const reasons = domain.gaps.map(gap => {
         const explanation = investigationGaps.get(gap);
@@ -421,7 +435,7 @@ function handoffReadbackLines(report: AgentInvestigation, label: Label) {
       });
       parts.push(`${label("待核对", "Needs review")} ${reasons.join(" ")}`);
     }
-    return parts.join(" · ");
+    return parts.join(" · ").replace(/[\r\n\u2028\u2029]+/g, " / ");
   });
 }
 

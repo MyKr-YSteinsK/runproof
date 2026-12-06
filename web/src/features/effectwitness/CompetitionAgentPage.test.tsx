@@ -551,6 +551,24 @@ it("keeps gaps in the checked original separate from those in the current invest
   expect(text).toContain("Task completion unconfirmed · MANUAL_REVIEW_NO_REPLAY");
 });
 
+it("keeps saved amounts and configuration effects with their own handoff report", () => {
+  const { original, current } = handoffReports();
+  original.readings![0].snapshot!.order!.refunded_minor = 0;
+  original.summary.domains[0].effect = "STATE_RECEIPT_MISMATCH";
+  current.summary.domains[1].effect = "STATE_RECEIPT_MISMATCH";
+  current.readings![1] = { operation: "config-1", error: null, snapshot: {
+    config: { release: "release-v2", revision: 1, effect_count: 2 },
+    receipts: [{ receipt_id: "config-receipt\nreference", status: "APPLIED", release: "release-v2", revision: 1, effect_count: 3 }],
+  } };
+  const text = renderToStaticMarkup(<ManualHandoff report={current} hash={"e".repeat(64)}
+    previous={{ hash: "d".repeat(64), report: original }} label={(_, en) => en} />);
+  const [, before, after] = text.split(/Readback in the saved handoff report\n|Readback in the current investigation\n/);
+  expect(before).toMatch(/Refunded amount 0\.00 CNY · Receipts.*Receipt details.*25\.00 CNY/);
+  expect(before).toContain("Effect count Unknown · Receipts in this readback 0");
+  expect(after).toMatch(/Refunded amount 12\.50 CNY · Receipts.*Receipt details.*15\.00 CNY/);
+  expect(after).toMatch(/Effect count 2 · Receipts.*Receipt details.*config-receipt \/ reference.*effect count 3/);
+});
+
 it("keeps one handoff link when the original fingerprint matches the current report", () => {
   const { current } = handoffReports();
   const hash = "e".repeat(64);
