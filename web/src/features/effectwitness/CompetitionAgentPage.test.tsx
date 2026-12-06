@@ -115,6 +115,22 @@ describe("Agent submission feedback", () => {
   });
 });
 
+it("links a known saved session in a separate tab while preserving the exact original request link", () => {
+  const ownerId = "1".repeat(32);
+  const requestId = "original-request";
+  const sessionId = "2".repeat(32);
+  const render = (latestSessionId: string | null) => renderToStaticMarkup(
+    <AgentRequestRecovery ownerId={ownerId} requestId={requestId} latestSessionId={latestSessionId} label={cn => cn} />,
+  );
+  const markup = render(sessionId);
+  expect(markup).toContain(`href="/effectwitness/agent?request=${requestId}&amp;owner=${ownerId}"`);
+  expect(markup).toContain(`href="/effectwitness/agent?session=${sessionId}&amp;owner=${ownerId}" target="_blank" rel="noopener"`);
+  expect(markup).toContain("在新标签页查看本目录最近会话");
+  for (const unknown of [null, "invalid-session-id"]) {
+    expect(render(unknown)).not.toContain("target=\"_blank\"");
+  }
+});
+
 describe("pending requests shared by Agent pages", () => {
   const owner = "6".repeat(32);
   const key = "runproof-competition-agent-pending:" + owner;

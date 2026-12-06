@@ -814,12 +814,14 @@ export function InvestigationEvidence({ report, label, timeline }: {
   </section>;
 }
 
-export function AgentRequestRecovery({ requestId, ownerId, label, origin = "" }: RecoveryRequest & {
-  label: Label; origin?: string;
+export function AgentRequestRecovery({ requestId, ownerId, latestSessionId, label, origin = "" }: RecoveryRequest & {
+  label: Label; origin?: string; latestSessionId?: string | null;
 }) {
   const [copyResult, setCopyResult] = useState<"copied" | "unavailable">();
   if (normalizeAgentRequestId(requestId) !== requestId || normalizeAgentSessionId(ownerId) !== ownerId) return null;
   const link = requestRecoveryPath({ requestId, ownerId });
+  const latestSessionLink = latestSessionId && normalizeAgentSessionId(latestSessionId) === latestSessionId
+    ? route + "?" + new URLSearchParams({ session: latestSessionId, owner: ownerId }) : null;
   const requestLabel = label("原请求编号", "Original request ID");
   const ownerLabel = label("原目录标识", "Original data directory ID");
   const linkLabel = label("按原请求只读找回", "Find the original request read-only");
@@ -844,6 +846,11 @@ export function AgentRequestRecovery({ requestId, ownerId, label, origin = "" }:
       <a href={link}>{linkLabel}</a>
       <button type="button" onClick={() => void copy()}>{label("复制请求编号和目录", "Copy the request ID and directory")}</button>
     </div>
+    {latestSessionLink && <div className="ca-actions">
+      <a href={latestSessionLink} target="_blank" rel="noopener">
+        {label("在新标签页查看本目录最近会话", "View this directory's latest session in a new tab")}
+      </a>
+    </div>}
     {copyResult && <p role="status">{copyResult === "copied"
       ? label("已复制原请求编号、目录标识和只读链接。", "Copied the original request ID, directory ID and read-only link.")
       : label("无法访问剪贴板。请手动复制编号、目录标识或链接。",
@@ -1289,6 +1296,7 @@ export function CompetitionAgentPage({ search }: { search: string }) {
         <button type="button" disabled={!startAllowed || !confirmation} onClick={start}>{l("运行受控 Agent 实验", "Run controlled Agent experiment")}</button>
       </div>
       {recovery && <AgentRequestRecovery key={requestRecoveryPath(recovery)} {...recovery}
+        latestSessionId={!lookingUp && !submissionPhase && cap?.instance === recovery.ownerId ? cap.latest : null}
         label={l} origin={window.location.origin} />}
       <div className="ca-contracts">
         {[

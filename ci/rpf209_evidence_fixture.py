@@ -8,9 +8,9 @@ import sys
 from unittest.mock import patch
 
 
-def file_facts(directory):
+def file_facts(directory, *, locked=None):
     return {
-        path.relative_to(directory): (sha256(path.read_bytes()).hexdigest(), path.stat().st_mtime_ns)
+        path.relative_to(directory): (None if path == locked else sha256(path.read_bytes()).hexdigest(), path.stat().st_mtime_ns)
         for path in directory.rglob("*") if path.is_file()
     }
 
@@ -125,6 +125,53 @@ def generate_completed(scratch):
     print(json.dumps(capabilities))
 
 
+def serve_admission_race(scratch):
+    from threading import Thread
+    from runtime.runproof_runtime.effectwitness import product_local_session
+    from runtime.runproof_runtime.effectwitness.competition_agent_session import AgentProduct
+    from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical
+    from runtime.runproof_runtime.effectwitness.product_local_gateway import server_for
+
+    owner = scratch / "race-owner"
+    lock = owner / "writer.lock"
+    with patch.object(product_local_session, "ROOT", scratch):
+        AgentProduct.initialize(owner)
+        with AgentProduct(owner).open() as product, server_for(product, "a" * 64, port=0) as gateway:
+            worker = Thread(target=gateway.serve_forever, kwargs={"poll_interval": 0.1}, daemon=True)
+            worker.start()
+            before = None
+            try:
+                idle = product.capability()
+                assert (idle["remaining"], idle["latest"], idle["provider_reservations"]) == (1, None, 0)
+                print(json.dumps({"port": gateway.server_port, "owner": idle["instance"]}), flush=True)
+                for line in sys.stdin:
+                    assert line.strip() == "snapshot" and before is None
+                    before = file_facts(owner, locked=lock)
+                    current = product.capability()
+                    latest = current["latest"]
+                    assert latest and (current["remaining"], current["provider_reservations"]) == (0, 0)
+                    session, witness = product.lookup("id", latest)
+                    assert session["owner_id"] == idle["instance"] and session["status"] == "COMPLETED" and witness
+                    report = product.investigate(session)
+                    assert [item["effect"] for item in report["summary"]["domains"]] == ["COMMITTED", "COMMITTED"]
+                    receipts = [reading["snapshot"]["receipts"] for reading in report["readings"]]
+                    assert [len(items) for items in receipts] == [1, 1]
+                    assert [items[0]["operation_id"] for items in receipts] == [latest + "-order", latest + "-ops"]
+                    for name, content in (("race-report", canonical(report)), ("race-witness", witness)):
+                        with (scratch / f"{name}.json").open("xb") as saved:
+                            saved.write(content)
+                    print(json.dumps({"session": latest, "request": session["request_id"], "owner": session["owner_id"],
+                                      "receipts": [len(items) for items in receipts],
+                                      "provider": session["provider_reservations"]}), flush=True)
+            finally:
+                gateway.shutdown()
+                worker.join(timeout=5)
+                assert not worker.is_alive()
+            if before is not None:
+                assert file_facts(owner, locked=lock) == before
+                print(json.dumps({"unchanged": True}), flush=True)
+
+
 if __name__ == "__main__":
     workspace = Path.cwd().resolve(strict=True)
     scratch = Path(sys.argv[1]).resolve(strict=True)
@@ -133,6 +180,8 @@ if __name__ == "__main__":
     sys.path.insert(0, str(workspace))
     if sys.argv[2:] == ["completed"]:
         generate_completed(scratch)
+    elif sys.argv[2:] == ["race"]:
+        serve_admission_race(scratch)
     else:
         assert sys.argv[2:] in ([], ["counts"])
         generate(scratch, counts=sys.argv[2:] == ["counts"])

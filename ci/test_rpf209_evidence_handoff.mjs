@@ -3,6 +3,8 @@ import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, realpath, rename, stat, writeFile } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve } from "node:path";
+import { request as httpRequest } from "node:http";
+import { createInterface } from "node:readline";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
@@ -1392,4 +1394,270 @@ test("separate preflight stops, a complete refusal and an interrupted reply with
       postRequests: posts.length, getRequests, refusalReadbackSeparate, storageDenied, report: report.hash, witness: witness.hash }));
     assert.ok(preflight.every(row => row.noRequest && row.explained && row.checking && row.confirmationLocked));
     assert.equal(refusalReadbackSeparate, true);
+  });
+
+async function startAdmissionGateway(t, python, scratch) {
+  const script = fileURLToPath(new URL("rpf209_evidence_fixture.py", import.meta.url));
+  const child = spawn(python, ["-I", "-S", "-B", script, scratch, "race"],
+    { cwd: root, windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
+  let stderr = "";
+  child.stderr.setEncoding("utf8").on("data", chunk => { stderr += chunk; });
+  const exited = new Promise(resolve => {
+    child.once("error", error => { stderr += String(error); resolve(-1); });
+    child.once("close", resolve);
+  });
+  const lines = createInterface({ input: child.stdout, crlfDelay: Infinity })[Symbol.asyncIterator]();
+  async function readControl() {
+    const record = await Promise.race([lines.next(), delay(8000, null, { ref: false })]);
+    assert.ok(record?.value, "Gateway fixture did not respond: " + stderr);
+    return JSON.parse(record.value);
+  }
+  let closed = false;
+  async function close() {
+    if (closed) return;
+    closed = true;
+    child.stdin.end();
+    const exit = await Promise.race([exited, delay(6500, null, { ref: false })]);
+    if (exit === null) {
+      child.kill();
+      await exited;
+    }
+    return exit;
+  }
+  t.after(close);
+  const { owner, port } = await readControl();
+  assert.match(owner, /^[a-f0-9]{32}$/);
+  assert.ok(Number.isInteger(port) && port > 0 && port <= 65535);
+  function call(path, body) {
+    const headers = { Authorization: "Bearer " + "a".repeat(64) };
+    if (body) Object.assign(headers, {
+      "Content-Type": "application/json", "Content-Length": body.length, Origin: "http://127.0.0.1:4187",
+    });
+    return new Promise((resolve, reject) => {
+      const request = httpRequest({ host: "127.0.0.1", port, path, headers, agent: false,
+        method: body ? "POST" : "GET", signal: AbortSignal.timeout(7000) }, response => {
+        const chunks = [];
+        response.on("data", chunk => chunks.push(chunk));
+        response.on("error", reject);
+        response.on("end", () => resolve({
+          status: response.statusCode, body: Buffer.concat(chunks), hash: response.headers["x-witness-sha256"],
+        }));
+      });
+      request.on("error", reject);
+      request.end(body);
+    }).then(reply => {
+      if (reply.hash) assert.equal(digest(reply.body), reply.hash);
+      return reply;
+    });
+  }
+  return { owner, call, readControl, snapshot: () => child.stdin.write("snapshot\n"),
+    close: async () => assert.equal(await close(), 0, stderr) };
+}
+
+test("two admitted preflight checks keep a refused request separate from a saved session",
+  { timeout: 90000 }, async t => {
+    const { build, scratch, downloads } = await browserScratch("rpf-212");
+    const python = executable("RPF209_PYTHON");
+    const gateway = await startAdmissionGateway(t, python, scratch);
+    const capPath = api + "/capability";
+    const postPath = api + "/session";
+    const requestPath = id => api + "/request/" + id;
+    const requests = ["rpf232-first-request", "rpf232-second-request"];
+    const posts = [];
+    const preflights = [];
+    const relayErrors = [];
+    async function relay(path, body) {
+      try {
+        return await gateway.call(path, body);
+      } catch (error) {
+        relayErrors.push({ path, error: String(error) });
+        return { status: 503, body: Buffer.from('{"error":"FIXTURE_RELAY_FAILED"}') };
+      }
+    }
+    let barrier = null;
+    let wrongDirectory = false;
+    const fixture = await serveFixture(t, build, {
+      async get(path) {
+        assert.ok(path === capPath || /^\/(session|request|investigation|witness)\/[A-Za-z0-9_-]{8,80}$/.test(path.slice(api.length)));
+        const reply = await relay(path);
+        if (path === capPath && wrongDirectory) {
+          const cap = JSON.parse(reply.body);
+          return { body: Buffer.from(JSON.stringify({ ...cap, instance: "0".repeat(32) })) };
+        }
+        const waiting = barrier;
+        if (path === capPath && waiting) {
+          preflights.push(JSON.parse(reply.body));
+          if (preflights.length === 2) {
+            barrier = null;
+            waiting.resolve();
+          }
+          await waiting.promise;
+        }
+        return reply;
+      },
+    }, async (request, response) => {
+      const chunks = [];
+      let length = 0;
+      for await (const chunk of request) {
+        length += chunk.length;
+        assert.ok(length <= 4096);
+        chunks.push(chunk);
+      }
+      const body = Buffer.concat(chunks);
+      const input = JSON.parse(body);
+      assert.deepEqual(input, { mode: "OFFLINE_REFERENCE_AGENT", request_id: input.request_id, owner_id: gateway.owner });
+      assert.ok(requests.includes(input.request_id));
+      assert.ok(!posts.some(item => item.request === input.request_id), "each explicit submit crosses the gateway once");
+      const call = { request: input.request_id, status: 0 };
+      posts.push(call);
+      const reply = await relay(postPath, body);
+      call.status = reply.status;
+      response.writeHead(reply.status, { "Content-Type": "application/json", "Content-Length": reply.body.length });
+      response.end(reply.body);
+    });
+    const one = await evidenceBrowser(t, executable("RPF209_BROWSER"), scratch, downloads, fixture);
+    const { browser, events } = one;
+    const { browserContextId } = await browser.send("Target.createBrowserContext");
+    await browser.send("Browser.setDownloadBehavior", { browserContextId, behavior: "allowAndName",
+      downloadPath: downloads, eventsEnabled: true });
+    const peer = await browser.openPage(browserContextId);
+    const two = evidencePage(peer.page, events, fixture, downloads);
+    await two.page("Emulation.setDeviceMetricsOverride", { width: 390, height: 850, deviceScaleFactor: 1, mobile: false });
+    const tabs = new Map([[requests[0], one], [requests[1], two]]);
+    const startAddress = fixture.origin + route;
+    const bound = (key, id) => startAddress + "?" + new URLSearchParams({ [key]: id, owner: gateway.owner });
+    const button = ".competition-agent button";
+    const marker = "runproof-competition-agent-pending:" + gateway.owner;
+    const markerOf = tab => tab.evaluate("localStorage.getItem(" + JSON.stringify(marker) + ")");
+    const choice = "View this directory's latest session in a new tab";
+    const linkFor = tab => tab.evaluate("Array.from(document.querySelectorAll('#ca-request-recovery a')).find(a=>a.textContent==="
+      + JSON.stringify(choice) + ")?.href ?? null");
+    const getCalls = offset => fixture.requests.slice(offset).map(call => [call.method, call.path]);
+    for (const [request, tab] of tabs) {
+      await tab.visit(startAddress);
+      await until("both directories were idle", () =>
+        tab.evaluate("!!document.querySelector('.competition-agent input[type=checkbox]:enabled')"));
+      await tab.evaluate("Object.defineProperty(crypto,'randomUUID',{value:()=>" + JSON.stringify(request) + "});true");
+      await tab.click(".competition-agent label", "Confirm one local experiment");
+    }
+    barrier = Promise.withResolvers();
+    await Promise.all([one, two].map(tab => tab.click(button, "Run controlled Agent experiment")));
+    await until("both gateway replies", () => posts.length === 2 && posts.every(item => item.status));
+    assert.deepEqual(relayErrors, []);
+    const [admitted, denied] = posts.toSorted((left, right) => left.status - right.status);
+    assert.deepEqual([admitted.status, denied.status], [200, 409]);
+    assert.deepEqual(preflights.map(cap => [cap.instance, cap.remaining, cap.latest]), [[gateway.owner, 1, null], [gateway.owner, 1, null]]);
+    gateway.snapshot();
+    const proof = await gateway.readControl();
+    assert.deepEqual(proof, { session: proof.session, request: admitted.request, owner: gateway.owner, receipts: [1, 1], provider: 0 });
+    const [report, witness] = await Promise.all(["report", "witness"].map(kind => readEvidence(join(scratch, "race-" + kind + ".json"))));
+    const winner = tabs.get(admitted.request);
+    const origin = tabs.get(denied.request);
+    await until("accepted session appeared", () => winner.hasText(report.hash));
+    await until("refused request stayed visible independently", async () =>
+      await origin.hasText("The gateway rejected this submission.") && await origin.hasText("RECONCILE_REQUIRED"));
+    assert.equal(await origin.evaluate("location.href"), bound("request", denied.request));
+    assert.equal(await markerOf(origin), denied.request);
+    assert.equal(await markerOf(winner), null);
+    assert.equal(await origin.hasText("Download investigation"), false);
+    const ownLink = await linkFor(origin);
+    const ownRefresh = fixture.requests.length;
+    await origin.click(button, "Refresh read-only results");
+    await until("refused page refreshed the exact request", () => origin.hasText("RECONCILE_REQUIRED"));
+    assert.deepEqual(getCalls(ownRefresh), [["GET", capPath], ["GET", requestPath(denied.request)]]);
+
+    const rejectContext = origin === one ? undefined : browserContextId;
+    const defaultTarget = await browser.openPage(rejectContext);
+    const landing = evidencePage(defaultTarget.page, events, fixture, downloads);
+    await landing.page("Emulation.setDeviceMetricsOverride", { width: 390, height: 850, deviceScaleFactor: 1, mobile: false });
+    const defaultStart = fixture.requests.length;
+    await landing.visit(startAddress);
+    await until("default page chose the pending request", () => landing.hasText("RECONCILE_REQUIRED"));
+    assert.deepEqual(getCalls(defaultStart), [["GET", capPath], ["GET", requestPath(denied.request)]]);
+    assert.equal(await markerOf(landing), denied.request);
+    assert.equal(await landing.hasText("Download investigation"), false);
+    const latestLink = await linkFor(landing);
+    const expected = bound("session", proof.session);
+    const inspectStart = fixture.requests.length;
+    let separate;
+    if (latestLink) {
+      assert.equal(latestLink, expected);
+      assert.ok(await landing.evaluate("document.documentElement.scrollWidth <= innerWidth"));
+      await landing.click("#ca-request-recovery a", choice);
+      const target = await until("the directory-bound session opened in a fresh tab", async () => {
+        const { targetInfos } = await browser.send("Target.getTargets");
+        return targetInfos.find(info => info.type === "page" && info.url === expected);
+      });
+      const { sessionId } = await browser.send("Target.attachToTarget", { targetId: target.targetId, flatten: true });
+      separate = evidencePage((method, params) => browser.send(method, params, sessionId), events, fixture, downloads);
+    } else {
+      const target = await browser.openPage(rejectContext);
+      separate = evidencePage(target.page, events, fixture, downloads);
+      await separate.visit(expected);
+    }
+    await until("the separate saved session had its verified report", () => separate.hasText(report.hash));
+    assert.deepEqual(getCalls(inspectStart), [
+      ["GET", capPath], ["GET", api + "/session/" + proof.session], ["GET", api + "/investigation/" + proof.session],
+    ]);
+    assert.equal(await separate.evaluate("location.href"), expected);
+    assert.equal(await separate.hasText("The gateway rejected this submission."), false);
+    assert.equal(await landing.evaluate("location.href"), startAddress);
+    assert.equal(await landing.hasText("Keep the original request"), true);
+    assert.equal(await markerOf(landing), denied.request);
+    assert.equal(await markerOf(separate), denied.request);
+
+    const saved = [];
+    for (const [view, tab] of [["accepted", winner], ["selected", separate]]) {
+      saved.push([await tab.download("Download investigation", reportFilename(report), report.bytes, 0, view + "-report.json"), report]);
+      saved.push([await tab.download("Download Agent Witness", proof.session + "-witness.json", witness.bytes, 1,
+        view + "-witness.json"), witness]);
+    }
+    const reopenStart = fixture.requests.length;
+    await landing.visit(startAddress);
+    await until("reopening still looked up the unconfirmed request", () => landing.hasText("RECONCILE_REQUIRED"));
+    assert.deepEqual(getCalls(reopenStart), [["GET", capPath], ["GET", requestPath(denied.request)]]);
+    assert.equal(await markerOf(landing), denied.request);
+
+    wrongDirectory = true;
+    const mismatch = await browser.openPage(rejectContext);
+    const other = evidencePage(mismatch.page, events, fixture, downloads);
+    for (const address of [expected, bound("request", denied.request)]) {
+      const now = fixture.requests.length;
+      await other.visit(address);
+      await until("a different directory cannot supply these records", () => other.hasText("HANDOFF_OWNER_MISMATCH"));
+      assert.deepEqual(getCalls(now), [["GET", capPath]]);
+      assert.equal(await other.hasText("Download investigation"), false);
+      assert.equal(await linkFor(other), null);
+    }
+    assert.deepEqual(events.filter(event => event.method === "ExternalRequest"), []);
+    assert.deepEqual(relayErrors, []);
+    assert.equal(fixture.requests.filter(call => call.method === "POST").length, 2);
+    await browser.close();
+    await fixture.close();
+    await gateway.close();
+    assert.deepEqual(await gateway.readControl(), { unchanged: true });
+    const checks = saved.map(([file, evidence]) => run(python, ["-B", "-m", module, file, "--expected-sha256", evidence.hash]));
+    for (const check of checks) {
+      assert.equal(check.exit, 0, check.stderr);
+      const result = JSON.parse(check.stdout);
+      assert.equal(result.status, "VERIFIED_ANCHORED");
+      assert.equal(result.session_id, proof.session);
+    }
+    const wrong = run(python, ["-B", "-m", module, saved[2][0], "--expected-sha256", witness.hash]);
+    assert.equal(wrong.exit, 3);
+    assert.equal(JSON.parse(wrong.stdout).reason, "WITNESS_DIGEST");
+    for (const held of [report, witness]) {
+      const again = await readEvidence(held.file);
+      assert.equal(again.hash, held.hash);
+      assert.equal(again.mtime, held.mtime);
+    }
+    t.diagnostic("RPF-232 " + JSON.stringify({ browser: browser.product, provider: proof.provider,
+      statuses: [admitted.status, denied.status], receipts: proof.receipts,
+      accepted: admitted.request, pending: denied.request, session: proof.session, owner: gateway.owner,
+      postRequests: posts.length, getRequests: fixture.requests.filter(call => call.method === "GET").length,
+      offeredInOrigin: ownLink === expected, offeredInDefault: latestLink === expected,
+      pendingPreserved: true, wrongDirectoryGets: 2, downloads: checks.map(check => check.exit),
+      report: report.hash, witness: witness.hash, wrongDigestExit: wrong.exit }));
+    assert.equal(ownLink, expected);
+    assert.equal(latestLink, expected);
   });
