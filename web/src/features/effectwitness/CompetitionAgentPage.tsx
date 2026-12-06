@@ -831,6 +831,7 @@ export function AgentRequestRecovery({ requestId, ownerId, label, origin = "" }:
 
   return <aside id="ca-request-recovery" className="ca-effect" aria-labelledby="ca-request-recovery-title">
     <h3 id="ca-request-recovery-title">{label("保留原请求", "Keep the original request")}</h3>
+    <p>{label("结果核对前，暂停再次提交。", "Pause further submissions until the outcome is reconciled.")}</p>
     <dl>
       <div><dt>{requestLabel}</dt><dd><code>{requestId}</code></dd></div>
       <div><dt>{ownerLabel}</dt><dd><code>{ownerId}</code></dd></div>
@@ -992,7 +993,7 @@ export function CompetitionAgentPage({ search }: { search: string }) {
       '.ca-events button[aria-current="step"]')?.focus({ preventScroll: true });
   }, [session?.session_id, selected]);
   const startAllowed = mayStart(cap, pendingRecovery !== null) && !busy && !notice && !session && !explicitLookup;
-  const linkedRecovery = notice && requested === null && requestedRequest && handoffOwner && handoffDigest === null
+  const linkedRecovery = requested === null && requestedRequest && handoffOwner && handoffDigest === null
     ? { requestId: requestedRequest.trim(), ownerId: handoffOwner } : null;
   const recovery = session ? null : pendingRecovery ?? linkedRecovery;
   const visibleSubmission = !session && submission && (submission.kind === "directoryChanged" ? followsPending

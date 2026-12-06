@@ -129,7 +129,10 @@ export async function readAgentSession(
       const reason = notFound || !(error instanceof Error) ? "RECONCILE_REQUIRED" : error.message;
       throw new AgentLookupFailure(reason, capability, lookupId);
     }
-    if (notFound) throw new AgentLookupFailure("IDENTITY_NOT_FOUND", capability);
+    if (notFound) {
+      const reason = explicitRequest && owner !== null ? "RECONCILE_REQUIRED" : "IDENTITY_NOT_FOUND";
+      throw new AgentLookupFailure(reason, capability);
+    }
     throw error;
   }
 }

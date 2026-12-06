@@ -126,24 +126,27 @@ async function openBrowser(t, exe, scratch, origin) {
     for (const frame of frames) dispatch(JSON.parse(frame));
   });
   const { product } = await send("Browser.getVersion");
-  const { targetId } = await send("Target.createTarget", { url: "about:blank" });
-  const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
-  await send("Target.activateTarget", { targetId });
-  const page = (method, params) => {
-    if (processError) throw processError;
-    return send(method, params, sessionId);
-  };
-  await page("Page.enable");
-  await page("Fetch.enable", { patterns: [{ urlPattern: "http://*" }, { urlPattern: "https://*" }] });
-  await page("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
-  await page("Page.addScriptToEvaluateOnNewDocument", {
-    source: "localStorage.setItem('runproof.locale','en-US'); window.handoffCopies = [];"
-      + "Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>handoffCopies.push(text)}});",
-  });
-  return { send, page, close, events, product };
+  async function openPage(browserContextId) {
+    const { targetId } = await send("Target.createTarget", { url: "about:blank", browserContextId });
+    const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
+    await send("Target.activateTarget", { targetId });
+    const page = (method, params) => {
+      if (processError) throw processError;
+      return send(method, params, sessionId);
+    };
+    await page("Page.enable");
+    await page("Fetch.enable", { patterns: [{ urlPattern: "http://*" }, { urlPattern: "https://*" }] });
+    await page("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+    await page("Page.addScriptToEvaluateOnNewDocument", {
+      source: "localStorage.setItem('runproof.locale','en-US'); window.handoffCopies = [];"
+        + "Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>handoffCopies.push(text)}});",
+    });
+    return { targetId, page };
+  }
+  return { ...await openPage(), send, openPage, close, events, product };
 }
 
-async function serveFixture(t, build, replies) {
+async function serveFixture(t, build, replies, submit) {
   const requests = [];
   const aborted = [];
   const server = await preview({
@@ -159,6 +162,10 @@ async function serveFixture(t, build, replies) {
           response.once("close", () => {
             if (!response.writableEnded) aborted.push(call);
           });
+          if (submit && request.method === "POST" && request.url === api + "/session") {
+            await submit(request, response);
+            return;
+          }
           const reply = request.method === "GET" && await replies.get(request.url);
           if (response.destroyed) return;
           if (!reply) {
@@ -241,6 +248,10 @@ async function evidenceBrowser(t, browserExe, scratch, downloads, fixtureServer)
   const browser = await openBrowser(t, browserExe, scratch, fixtureServer.origin);
   const { send, page, events } = browser;
   await send("Browser.setDownloadBehavior", { behavior: "allowAndName", downloadPath: downloads, eventsEnabled: true });
+  return { browser, ...evidencePage(page, events, fixtureServer, downloads) };
+}
+
+function evidencePage(page, events, fixtureServer, downloads) {
   async function evaluate(expression) {
     const result = await page("Runtime.evaluate", { expression, returnByValue: true });
     assert.ok(!result.exceptionDetails, result.exceptionDetails?.exception?.description);
@@ -282,7 +293,7 @@ async function evidenceBrowser(t, browserExe, scratch, downloads, fixtureServer)
     return file;
   }
   const hasText = text => evaluate("document.querySelector('.competition-agent')?.innerText.includes(" + JSON.stringify(text) + ")");
-  return { browser, page, events, evaluate, click, visit, copy, download, hasText };
+  return { page, events, evaluate, click, visit, copy, download, hasText };
 }
 
 function reportFilename(report) {
@@ -983,4 +994,180 @@ test("abandoned directory, request, investigation and Witness reads close before
   }
   t.diagnostic("RPF-229 " + JSON.stringify({ browser: browser.product, provider: 0, getRequests: server.requests.length,
     canceled: server.aborted.length, stages: stages.map(row => row.stage), report: refreshed.hash, witness: oldWitness.hash }));
+});
+
+test("recover a truncated submission reply through tabs and the saved link", { timeout: 90000 }, async t => {
+  const { build, scratch, downloads } = await browserScratch("rpf-212");
+  const python = executable("RPF209_PYTHON");
+  prepareEvidence(python, scratch, "completed");
+  const [report, witness, other] = await Promise.all(["sender-report", "sender-witness", "other-report"].map(name =>
+    readEvidence(join(scratch, name + ".json"))));
+  const session = report.data.session;
+  const { request_id: requestId, owner_id: ownerId, session_id: sessionId } = session;
+  const capPath = api + "/capability";
+  const requestPath = api + "/request/" + requestId;
+  const postPath = api + "/session";
+  const marker = "runproof-competition-agent-pending:" + ownerId;
+  const idle = {
+    instance: ownerId, owner: "synthetic recovery fixture", readonly: false, mode: session.mode,
+    profile: session.profile, version: "reference", provider_reservations: 0, remaining: 1,
+    blocked: false, latest: null, tools: ["refund_order", "apply_config"],
+  };
+  const encode = value => Buffer.from(JSON.stringify(value));
+  const missing = { status: 404, body: encode({ error: "SESSION_NOT_FOUND" }) };
+  const replies = new Map([[capPath, encode(idle)], [requestPath, missing]]);
+  const drop = Promise.withResolvers();
+  const posts = [];
+  const fixture = await serveFixture(t, build, replies, async (request, response) => {
+    const chunks = [];
+    for await (const chunk of request) chunks.push(chunk);
+    posts.push(JSON.parse(Buffer.concat(chunks)));
+    if (posts.length !== 1) {
+      response.writeHead(409).end();
+      return;
+    }
+    const record = encode(session);
+    response.writeHead(200, { "Content-Type": "application/json", "Content-Length": record.length });
+    response.write(record.subarray(0, 8));
+    await drop.promise;
+    response.destroy();
+  });
+  const source = await evidenceBrowser(t, executable("RPF209_BROWSER"), scratch, downloads, fixture);
+  const { browser, events } = source;
+  const rootLink = fixture.origin + route;
+  const originalLink = rootLink + "?" + new URLSearchParams({ request: requestId, owner: ownerId });
+  const requestLink = rootLink + "?" + new URLSearchParams({ request: requestId });
+  const runText = "Run controlled Agent experiment";
+  const action = "Copy the request ID and directory";
+  const checkbox = "Confirm one local experiment";
+  const readMarker = tab => tab.evaluate("localStorage.getItem(" + JSON.stringify(marker) + ")");
+  const runButton = "[...document.querySelectorAll('.competition-agent button')].find(b=>b.textContent===" + JSON.stringify(runText) + ")";
+  const readOnly = tab => tab.click(".competition-agent button", "Refresh read-only results");
+  const second = await browser.openPage();
+  const peer = evidencePage(second.page, events, fixture, downloads);
+  await peer.page("Emulation.setDeviceMetricsOverride", { width: 390, height: 850, deviceScaleFactor: 1, mobile: false });
+  await source.visit(rootLink);
+  await peer.visit(rootLink);
+  for (const tab of [source, peer]) {
+    await until("an empty controlled directory", () => tab.evaluate("!!document.querySelector('.competition-agent input[type=checkbox]:enabled')"));
+  }
+  await source.page("Network.enable");
+  await source.evaluate("Object.defineProperty(crypto,'randomUUID',{value:()=>" + JSON.stringify(requestId) + "});true");
+  await source.click(".competition-agent label", checkbox);
+  await source.click(".competition-agent button", runText);
+  await until("response headers before the simulated reply loss", () => events.find(event =>
+    event.method === "Network.responseReceived" && event.params.response.url === fixture.origin + postPath));
+  assert.deepEqual(posts, [{ mode: session.mode, request_id: requestId, owner_id: ownerId }]);
+  assert.equal(await source.evaluate("location.href"), originalLink);
+  await until("peer tab learned the original request", () => peer.hasText("Keep the original request"));
+  const clipboard = await peer.copy(action);
+  assert.ok(clipboard.includes(originalLink));
+  assert.equal(await readMarker(peer), requestId);
+  assert.equal(await peer.evaluate(runButton + ".disabled"), true);
+  await peer.evaluate(runButton + ".click();true");
+  drop.resolve();
+  await until("the original reply was incomplete", () => source.hasText("No verified submission reply was received."));
+  await until("the missing request stayed pending in the source", () => source.hasText("RECONCILE_REQUIRED"));
+  assert.equal(await readMarker(source), requestId);
+
+  await browser.send("Target.closeTarget", { targetId: browser.targetId });
+  const reopenedPage = await browser.openPage();
+  const reopened = evidencePage(reopenedPage.page, events, fixture, downloads);
+  replies.set(capPath, encode({ ...idle, latest: other.data.session.session_id }));
+  const reopenStart = fixture.requests.length;
+  await reopened.visit(rootLink);
+  await until("reopening found the exact pending identity", () => reopened.hasText("Keep the original request"));
+  assert.deepEqual(fixture.requests.slice(reopenStart).map(call => call.path), [capPath, requestPath]);
+  assert.equal(await readMarker(reopened), requestId);
+  assert.equal(await reopened.evaluate(runButton + ".disabled"), true);
+
+  const { browserContextId } = await browser.send("Target.createBrowserContext");
+  const freshPage = await browser.openPage(browserContextId);
+  const fresh = evidencePage(freshPage.page, events, fixture, downloads);
+  const capGate = Promise.withResolvers();
+  replies.set(capPath, capGate.promise);
+  const freshStart = fixture.requests.length;
+  await fresh.visit(originalLink);
+  await until("the shared link is checking the directory", () => fixture.requests.length > freshStart);
+  const visibleWhileWaiting = await fresh.hasText("Keep the original request");
+  assert.equal(visibleWhileWaiting, true);
+  capGate.resolve(encode(idle));
+  replies.set(capPath, encode(idle));
+  const linkedReason = "RECONCILE_REQUIRED";
+  await until("the fresh browser has no returned record", () => fresh.hasText(linkedReason));
+  assert.deepEqual(fixture.requests.slice(freshStart).map(call => call.path), [capPath, requestPath]);
+  assert.equal(await readMarker(fresh), null);
+  assert.ok((await fresh.copy(action)).includes(originalLink));
+  assert.ok(await fresh.hasText("Pause further submissions until the outcome is reconciled."));
+
+  const plainStart = fixture.requests.length;
+  await fresh.visit(requestLink);
+  await until("an ordinary unbound search reports not found", () => fresh.hasText("IDENTITY_NOT_FOUND"));
+  assert.equal(await fresh.hasText("Keep the original request"), false);
+  assert.deepEqual(fixture.requests.slice(plainStart).map(call => call.path), [capPath, requestPath]);
+  replies.set(capPath, encode({ ...idle, instance: other.data.session.owner_id }));
+  const wrongStart = fixture.requests.length;
+  await fresh.visit(originalLink);
+  await until("the original link refuses a different directory", () => fresh.hasText("HANDOFF_OWNER_MISMATCH"));
+  assert.deepEqual(fixture.requests.slice(wrongStart).map(call => call.path), [capPath]);
+  assert.ok((await fresh.copy(action)).includes(originalLink));
+
+  replies.set(capPath, { status: 503, body: encode({ error: "GATEWAY_UNAVAILABLE" }) });
+  const downStart = fixture.requests.length;
+  await readOnly(fresh);
+  await until("the saved link survives a service interruption", () => fresh.hasText("GATEWAY_503"));
+  assert.deepEqual(fixture.requests.slice(downStart).map(call => call.path), [capPath]);
+  assert.ok((await fresh.copy(action)).includes(originalLink));
+
+  replies.set(capPath, encode(idle));
+  replies.set(requestPath, encode(other.data.session));
+  const wrongRecordStart = fixture.requests.length;
+  await readOnly(fresh);
+  await until("the original link rejects a nonmatching record", () => fresh.hasText("SESSION_IDENTITY"));
+  assert.deepEqual(fixture.requests.slice(wrongRecordStart).map(call => call.path), [capPath, requestPath]);
+  assert.equal(await fresh.hasText("Download investigation"), false);
+  assert.ok((await fresh.copy(action)).includes(originalLink));
+
+  const ready = { ...idle, readonly: true, remaining: 0, blocked: true, latest: sessionId };
+  for (const [path, body] of evidenceReplies(ready, report, witness)) replies.set(path, body);
+  replies.set(requestPath, encode(session));
+  await readOnly(reopened);
+  await until("the reopened tab resolves the original request", () => reopened.hasText(report.hash));
+  await until("the peer tab follows the cleared marker by GET", () => peer.hasText(report.hash));
+  assert.equal(await readMarker(reopened), null);
+  assert.equal(await readMarker(peer), null);
+  await readOnly(fresh);
+  await until("the copied link resolves the same investigation without a local marker", () => fresh.hasText(report.hash));
+  assert.equal(await fresh.hasText("Keep the original request"), false);
+  const reportFile = await reopened.download("Download investigation", reportFilename(report), report.bytes);
+  const witnessFile = await reopened.download("Download Agent Witness", sessionId + "-witness.json", witness.bytes, 1);
+  assert.deepEqual(posts, [{ mode: session.mode, request_id: requestId, owner_id: ownerId }]);
+  assert.ok(fixture.requests.every(call => call.method === "GET" || (call.method === "POST" && call.path === postPath)));
+  assert.equal(fixture.requests.filter(call => call.method === "POST").length, 1);
+  assert.equal(fixture.aborted.filter(call => call.method === "POST" && call.path === postPath).length, 1);
+  assert.deepEqual(events.filter(event => event.method === "ExternalRequest"), []);
+  await browser.close();
+  await fixture.close();
+  const checked = [];
+  for (const [file, expected] of [[reportFile, report], [witnessFile, witness]]) {
+    const command = ["-B", "-m", module, file, "--expected-sha256", expected.hash];
+    const result = run(python, command);
+    assert.equal(result.exit, 0, result.stderr);
+    assert.equal(JSON.parse(result.stdout).status, "VERIFIED_ANCHORED");
+    assert.equal(JSON.parse(result.stdout).session_id, sessionId);
+    checked.push({ command, result, hash: expected.hash });
+  }
+  const wrong = run(python, ["-B", "-m", module, reportFile, "--expected-sha256", witness.hash]);
+  assert.equal(wrong.exit, 3);
+  assert.equal(JSON.parse(wrong.stdout).reason, "WITNESS_DIGEST");
+  for (const held of [report, witness, other]) {
+    const again = await readEvidence(held.file);
+    assert.equal(again.hash, held.hash);
+    assert.equal(again.mtime, held.mtime);
+  }
+  const getRequests = fixture.requests.filter(call => call.method === "GET").length;
+  assert.equal(getRequests, 25);
+  t.diagnostic("RPF-230 " + JSON.stringify({ browser: browser.product, provider: 0,
+    postRequests: posts.length, getRequests, visibleWhileWaiting, linkedReason,
+    report: checked[0].hash, witness: checked[1].hash, wrongDigestExit: wrong.exit }));
 });

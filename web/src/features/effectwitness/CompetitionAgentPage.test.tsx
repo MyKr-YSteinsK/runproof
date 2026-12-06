@@ -1105,6 +1105,21 @@ describe("independent Reference Agent reads", () => {
     ]);
   });
 
+  it("treats a missing bound recovery request as unconfirmed without a local marker", async () => {
+    const missing = () => new Response(null, { status: 404 });
+    const fetch = fetchReplies(response(capability), missing(), response(capability), missing());
+    await expect(readAgentSession(null, () => null, { requestId: request, owner })).rejects.toMatchObject({
+      message: "RECONCILE_REQUIRED", capability, pendingId: null,
+    });
+    await expect(readAgentSession(null, () => null, { requestId: request })).rejects.toMatchObject({
+      message: "IDENTITY_NOT_FOUND", capability, pendingId: null,
+    });
+    expect(fetch.mock.calls.map(([url, init]) => [url, init.method])).toEqual([
+      ["/effectwitness-product-api/capability", undefined], ["/effectwitness-product-api/request/" + request, undefined],
+      ["/effectwitness-product-api/capability", undefined], ["/effectwitness-product-api/request/" + request, undefined],
+    ]);
+  });
+
   it("preserves the pending context and read failure when the request lookup is unavailable", async () => {
     const fetch = fetchReplies(response(capability), new Response(null, { status: 503 }));
     await expect(readAgentSession(null, () => request)).rejects.toMatchObject({
