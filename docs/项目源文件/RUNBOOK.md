@@ -32,6 +32,8 @@
 
    原请求仍待核对、目录又报告已有会话时，可用「在新标签页查看本目录最近会话」单独打开。原页继续按原编号核对，待核对标记保留到相符记录查回。新页按目录和会话编号读回，下载的调查和原 Witness 对应该页所选会话。 [RPF-232](https://github.com/MyKr-YSteinsK/runproof/issues/121)
 
+   转交还没查回的原请求时，展开「原请求交接摘要」，复制原编号、目录、只读链接、本页看到的提交回复及本次只读核对状态。剪贴板不可用时选中全文手动复制。接手人在原目录打开链接自行核对，查回后保存对应调查和完整 SHA-256。若可下载原 Witness，请单独保存。 [RPF-233](https://github.com/MyKr-YSteinsK/runproof/issues/122)
+
    回归分别覆盖上传中断和回包中断。上传只收到一部分时，可用原编号与业务收据只读核对。完成写入后的回包中断仍按原编号查回，凭已持久化的业务结果作决定。后端连接中断本身不改变业务记录。 [RPF-189](https://github.com/MyKr-YSteinsK/runproof/issues/78)
 
    上传正文停住时，直连 Gateway 在读取超时后结束连接并返回 HTTP 408 / `REQUEST_BODY_TIMEOUT`。Node 本地入口也会在上传超时后结束连接。遇到业务阶段的 `RECONCILE_REQUIRED` 时，按原编号查回实际记录和业务收据。 [RPF-190](https://github.com/MyKr-YSteinsK/runproof/issues/79)

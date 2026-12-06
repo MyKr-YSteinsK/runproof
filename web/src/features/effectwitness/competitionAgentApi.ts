@@ -79,11 +79,15 @@ export function normalizeAgentRequestId(value: string) {
 export class AgentLookupFailure extends Error {
   readonly capability: AgentCapability;
   readonly pendingId: string | null;
+  readonly missingRequest: string | null;
 
-  constructor(reason: string, capability: AgentCapability, pendingId: string | null = null) {
+  constructor(reason: string, capability: AgentCapability, { pendingId = null, missingRequest = null }: {
+    pendingId?: string | null; missingRequest?: string | null;
+  } = {}) {
     super(reason);
     this.capability = capability;
     this.pendingId = pendingId;
+    this.missingRequest = missingRequest;
   }
 }
 
@@ -127,11 +131,11 @@ export async function readAgentSession(
     const notFound = error instanceof Error && error.message === "GATEWAY_404";
     if (!sessionId && lookupId === pendingId) {
       const reason = notFound || !(error instanceof Error) ? "RECONCILE_REQUIRED" : error.message;
-      throw new AgentLookupFailure(reason, capability, lookupId);
+      throw new AgentLookupFailure(reason, capability, { pendingId: lookupId, missingRequest: notFound ? lookupId : null });
     }
     if (notFound) {
       const reason = explicitRequest && owner !== null ? "RECONCILE_REQUIRED" : "IDENTITY_NOT_FOUND";
-      throw new AgentLookupFailure(reason, capability);
+      throw new AgentLookupFailure(reason, capability, { missingRequest: explicitRequest });
     }
     throw error;
   }

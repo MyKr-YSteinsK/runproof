@@ -17,8 +17,9 @@ type RecoveryRequest = { requestId: string; ownerId: string };
 type PreflightStop =
   | { reason: "directoryChanged"; expectedOwner: string; currentOwner: string }
   | { reason: "admissionChanged" | "checksUnavailable" };
+type SubmissionReply = "rejected" | "unconfirmed";
 type SubmissionFeedback =
-  | ({ kind: "rejected" | "unconfirmed" } & RecoveryRequest)
+  | ({ kind: SubmissionReply } & RecoveryRequest)
   | ({ kind: "notSent" } & PreflightStop);
 type SubmissionPhase = "checking" | "issued";
 
@@ -814,10 +815,27 @@ export function InvestigationEvidence({ report, label, timeline }: {
   </section>;
 }
 
-export function AgentRequestRecovery({ requestId, ownerId, latestSessionId, label, origin = "" }: RecoveryRequest & {
+type RequestReadback = "notChecked" | "checking" | "missing" | "unavailable" | "directoryMismatch";
+const requestReadbackMessages: Record<RequestReadback, [string, string]> = {
+  notChecked: ["原请求仍待本页只读核对。", "The original request still needs a read-only check on this page."],
+  checking: ["正在只读核对原请求。", "Checking the original request read-only."],
+  missing: ["本次核对暂未找到原请求的记录。", "No record was found for the original request in this check."],
+  unavailable: ["本页未能完成只读核对。", "This page could not complete the read-only check."],
+  directoryMismatch: ["当前目录与原目录不同。", "The open data directory differs from the original directory."],
+};
+
+function submissionReplyText(reply: SubmissionReply, label: Label) {
+  return reply === "rejected"
+    ? label("网关拒绝了这次提交。", "The gateway rejected this submission.")
+    : label("没有收到可确认的提交回复。", "No verified submission reply was received.");
+}
+
+export function AgentRequestRecovery({
+  requestId, ownerId, latestSessionId, label, origin = "", submissionReply, readback = "notChecked",
+}: RecoveryRequest & {
   label: Label; origin?: string; latestSessionId?: string | null;
+  submissionReply?: SubmissionReply; readback?: RequestReadback;
 }) {
-  const [copyResult, setCopyResult] = useState<"copied" | "unavailable">();
   if (normalizeAgentRequestId(requestId) !== requestId || normalizeAgentSessionId(ownerId) !== ownerId) return null;
   const link = requestRecoveryPath({ requestId, ownerId });
   const latestSessionLink = latestSessionId && normalizeAgentSessionId(latestSessionId) === latestSessionId
@@ -825,36 +843,40 @@ export function AgentRequestRecovery({ requestId, ownerId, latestSessionId, labe
   const requestLabel = label("原请求编号", "Original request ID");
   const ownerLabel = label("原目录标识", "Original data directory ID");
   const linkLabel = label("按原请求只读找回", "Find the original request read-only");
-
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(`${requestLabel} ${requestId}\n${ownerLabel} ${ownerId}\n${linkLabel} ${origin}${link}`);
-      setCopyResult("copied");
-    } catch {
-      setCopyResult("unavailable");
-    }
-  }
+  const pause = label("结果核对前，暂停再次提交。", "Pause further submissions until the outcome is reconciled.");
+  const handoff = [
+    `${requestLabel} ${requestId}`,
+    `${ownerLabel} ${ownerId}`,
+    `${linkLabel} ${origin}${link}`,
+    "",
+    label("本页观察到的提交回复", "Submission reply observed by this browser"),
+    submissionReply ? submissionReplyText(submissionReply, label)
+      : label("本页没有可交接的提交观察。", "This page has no submission observation to share."),
+    "",
+    label("本页的只读核对", "Read-only check on this page"),
+    label(...requestReadbackMessages[readback]),
+    "",
+    pause,
+    label("查回原会话后，保存调查报告和完整 SHA-256。", "When you find the original session, save its investigation and full SHA-256."),
+    label("若可下载原 Witness，请单独保存。", "Save any original Witness separately."),
+  ].join("\n");
 
   return <aside id="ca-request-recovery" className="ca-effect" aria-labelledby="ca-request-recovery-title">
     <h3 id="ca-request-recovery-title">{label("保留原请求", "Keep the original request")}</h3>
-    <p>{label("结果核对前，暂停再次提交。", "Pause further submissions until the outcome is reconciled.")}</p>
+    <p>{pause}</p>
     <dl>
       <div><dt>{requestLabel}</dt><dd><code>{requestId}</code></dd></div>
       <div><dt>{ownerLabel}</dt><dd><code>{ownerId}</code></dd></div>
     </dl>
     <div className="ca-actions">
       <a href={link}>{linkLabel}</a>
-      <button type="button" onClick={() => void copy()}>{label("复制请求编号和目录", "Copy the request ID and directory")}</button>
     </div>
     {latestSessionLink && <div className="ca-actions">
       <a href={latestSessionLink} target="_blank" rel="noopener">
         {label("在新标签页查看本目录最近会话", "View this directory's latest session in a new tab")}
       </a>
     </div>}
-    {copyResult && <p role="status">{copyResult === "copied"
-      ? label("已复制原请求编号、目录标识和只读链接。", "Copied the original request ID, directory ID and read-only link.")
-      : label("无法访问剪贴板。请手动复制编号、目录标识或链接。",
-        "Clipboard unavailable. Copy the request ID, directory ID or link manually.")}</p>}
+    <HandoffSummary title={label("原请求交接摘要", "Original request handoff")} text={handoff} label={label} />
   </aside>;
 }
 
@@ -875,9 +897,7 @@ export function AgentSubmissionNotice({ feedback, label }: { feedback: Submissio
     </div>;
   }
   return <p role="status">
-    <strong>{feedback.kind === "rejected"
-      ? label("网关拒绝了这次提交。", "The gateway rejected this submission.")
-      : label("没有收到可确认的提交回复。", "No verified submission reply was received.")}</strong>{" "}
+    <strong>{submissionReplyText(feedback.kind, label)}</strong>{" "}
     {label("请刷新只读结果，按原请求编号核对。核对前暂停重试。",
       "Refresh read-only results for the original request ID. Pause retries until you reconcile it.")}
   </p>;
@@ -904,6 +924,7 @@ export function CompetitionAgentPage({ search }: { search: string }) {
   const [confirmation, setConfirmation] = useState(false);
   const [submissionPhase, setSubmissionPhase] = useState<SubmissionPhase | null>(null);
   const [pendingRecovery, setPendingRecovery] = useState<RecoveryRequest | null>(null);
+  const [missingRequest, setMissingRequest] = useState<string | null>(null);
   const [submission, setSubmission] = useState<SubmissionFeedback | null>(null);
   const [investigation, setInvestigation] = useState<InvestigationRead | null>(null);
   const [investigationExportError, setInvestigationExportError] = useState<string | null>(null);
@@ -927,6 +948,7 @@ export function CompetitionAgentPage({ search }: { search: string }) {
   }, [invalidateReads]);
   const showPendingRequest = useCallback((ownerId: string, requestId: string) => {
     setPendingRecovery({ requestId, ownerId });
+    setMissingRequest(null);
     setNotice("RECONCILE_REQUIRED");
     setConfirmation(false);
   }, []);
@@ -941,6 +963,7 @@ export function CompetitionAgentPage({ search }: { search: string }) {
     setLookingUp(true);
     setCap(null); setSession(null); setNotice(""); setInvestigation(null); setConfirmation(false);
     setPendingRecovery(null);
+    setMissingRequest(null);
     setSubmission(previous => previous?.kind === "notSent" ? null : previous);
     setInvestigationExportError(null);
     setWitnessExport(null);
@@ -970,6 +993,7 @@ export function CompetitionAgentPage({ search }: { search: string }) {
         if (!current()) return;
         if (error instanceof AgentLookupFailure) {
           setCap(error.capability);
+          setMissingRequest(error.missingRequest);
           if (error.pendingId && error.capability.instance) {
             setPendingRecovery({ requestId: error.pendingId, ownerId: error.capability.instance });
           }
@@ -1016,6 +1040,12 @@ export function CompetitionAgentPage({ search }: { search: string }) {
   const visibleSubmission = !session && submission && (submission.kind === "notSent" ? followsPending
     : requested === null && handoffDigest === null && requestedRequest === submission.requestId && handoffOwner === submission.ownerId)
     ? submission : null;
+  const submissionReply = visibleSubmission?.kind === "notSent" ? undefined : visibleSubmission?.kind;
+  let requestReadback: RequestReadback = "notChecked";
+  if (lookingUp) requestReadback = "checking";
+  else if (notice === "HANDOFF_OWNER_MISMATCH") requestReadback = "directoryMismatch";
+  else if (notice === "RECONCILE_REQUIRED" && recovery?.requestId === missingRequest) requestReadback = "missing";
+  else if (notice && notice !== "RECONCILE_REQUIRED") requestReadback = "unavailable";
   const investigationFile = investigation?.state === "ready" ? investigation : null;
   const investigationName = session && investigationFile
     ? investigationFilename(session.session_id, investigationFile.hash) : null;
@@ -1297,6 +1327,7 @@ export function CompetitionAgentPage({ search }: { search: string }) {
       </div>
       {recovery && <AgentRequestRecovery key={requestRecoveryPath(recovery)} {...recovery}
         latestSessionId={!lookingUp && !submissionPhase && cap?.instance === recovery.ownerId ? cap.latest : null}
+        submissionReply={submissionReply} readback={requestReadback}
         label={l} origin={window.location.origin} />}
       <div className="ca-contracts">
         {[

@@ -271,10 +271,10 @@ function evidencePage(page, events, fixtureServer, downloads) {
     const result = await page("Page.navigate", { url });
     assert.equal(result.errorText, undefined);
   }
-  async function copy(label) {
+  async function copy(label, selector = ".competition-agent button") {
     const calls = fixtureServer.requests.length;
     const offset = await evaluate("handoffCopies.length");
-    await click(".competition-agent button", label);
+    await click(selector, label);
     const text = await until(label + " writes to the clipboard", () => evaluate("handoffCopies[" + offset + "]"));
     assert.equal(fixtureServer.requests.length, calls);
     return text;
@@ -296,6 +296,14 @@ function evidencePage(page, events, fixtureServer, downloads) {
   }
   const hasText = text => evaluate("document.querySelector('.competition-agent')?.innerText.includes(" + JSON.stringify(text) + ")");
   return { page, events, evaluate, click, visit, copy, download, hasText };
+}
+
+async function copyRequestHandoff(tab) {
+  const details = "#ca-request-recovery details";
+  if (!await tab.evaluate("document.querySelector(" + JSON.stringify(details) + ")?.open")) {
+    await tab.click(details + " summary", "Original request handoff");
+  }
+  return tab.copy("Copy handoff summary", details + " button");
 }
 
 function reportFilename(report) {
@@ -1040,7 +1048,6 @@ test("recover a truncated submission reply through tabs and the saved link", { t
   const originalLink = rootLink + "?" + new URLSearchParams({ request: requestId, owner: ownerId });
   const requestLink = rootLink + "?" + new URLSearchParams({ request: requestId });
   const runText = "Run controlled Agent experiment";
-  const action = "Copy the request ID and directory";
   const checkbox = "Confirm one local experiment";
   const readMarker = tab => tab.evaluate("localStorage.getItem(" + JSON.stringify(marker) + ")");
   const runButton = "[...document.querySelectorAll('.competition-agent button')].find(b=>b.textContent===" + JSON.stringify(runText) + ")";
@@ -1062,7 +1069,7 @@ test("recover a truncated submission reply through tabs and the saved link", { t
   assert.deepEqual(posts, [{ mode: session.mode, request_id: requestId, owner_id: ownerId }]);
   assert.equal(await source.evaluate("location.href"), originalLink);
   await until("peer tab learned the original request", () => peer.hasText("Keep the original request"));
-  const clipboard = await peer.copy(action);
+  const clipboard = await copyRequestHandoff(peer);
   assert.ok(clipboard.includes(originalLink));
   assert.equal(await readMarker(peer), requestId);
   assert.equal(await peer.evaluate(runButton + ".disabled"), true);
@@ -1099,7 +1106,7 @@ test("recover a truncated submission reply through tabs and the saved link", { t
   await until("the fresh browser has no returned record", () => fresh.hasText(linkedReason));
   assert.deepEqual(fixture.requests.slice(freshStart).map(call => call.path), [capPath, requestPath]);
   assert.equal(await readMarker(fresh), null);
-  assert.ok((await fresh.copy(action)).includes(originalLink));
+  assert.ok((await copyRequestHandoff(fresh)).includes(originalLink));
   assert.ok(await fresh.hasText("Pause further submissions until the outcome is reconciled."));
 
   const plainStart = fixture.requests.length;
@@ -1112,14 +1119,17 @@ test("recover a truncated submission reply through tabs and the saved link", { t
   await fresh.visit(originalLink);
   await until("the original link refuses a different directory", () => fresh.hasText("HANDOFF_OWNER_MISMATCH"));
   assert.deepEqual(fixture.requests.slice(wrongStart).map(call => call.path), [capPath]);
-  assert.ok((await fresh.copy(action)).includes(originalLink));
+  const wrongDirectoryHandoff = await copyRequestHandoff(fresh);
+  assert.ok(wrongDirectoryHandoff.includes(originalLink));
+  assert.ok(wrongDirectoryHandoff.includes("The open data directory differs from the original directory."));
+  assert.ok(!wrongDirectoryHandoff.includes(other.data.session.owner_id));
 
   replies.set(capPath, { status: 503, body: encode({ error: "GATEWAY_UNAVAILABLE" }) });
   const downStart = fixture.requests.length;
   await readOnly(fresh);
   await until("the saved link survives a service interruption", () => fresh.hasText("GATEWAY_503"));
   assert.deepEqual(fixture.requests.slice(downStart).map(call => call.path), [capPath]);
-  assert.ok((await fresh.copy(action)).includes(originalLink));
+  assert.ok((await copyRequestHandoff(fresh)).includes(originalLink));
 
   replies.set(capPath, encode(idle));
   replies.set(requestPath, encode(other.data.session));
@@ -1128,7 +1138,7 @@ test("recover a truncated submission reply through tabs and the saved link", { t
   await until("the original link rejects a nonmatching record", () => fresh.hasText("SESSION_IDENTITY"));
   assert.deepEqual(fixture.requests.slice(wrongRecordStart).map(call => call.path), [capPath, requestPath]);
   assert.equal(await fresh.hasText("Download investigation"), false);
-  assert.ok((await fresh.copy(action)).includes(originalLink));
+  assert.ok((await copyRequestHandoff(fresh)).includes(originalLink));
 
   const ready = { ...idle, readonly: true, remaining: 0, blocked: true, latest: sessionId };
   for (const [path, body] of evidenceReplies(ready, report, witness)) replies.set(path, body);
@@ -1228,13 +1238,25 @@ test("separate preflight stops, a complete refusal and an interrupted reply with
     const checkbox = ".competition-agent input[type=checkbox]";
     const experiment = "Run controlled Agent experiment";
     const checkLabel = "Confirm one local experiment";
-    const copyLabel = "Copy the request ID and directory";
     const refreshLabel = "Refresh read-only results";
     const startEnabled = JSON.stringify(checkbox + ":enabled");
     const marker = "runproof-competition-agent-pending:" + ownerId;
     const getMarker = tab => tab.evaluate("localStorage.getItem(" + JSON.stringify(marker) + ")");
     const look = (method, path) => ({ method, path });
     const callsSince = offset => fixture.requests.slice(offset);
+    const handoffPanel = "#ca-request-recovery details";
+    const pause = "Pause further submissions until the outcome is reconciled.";
+    const noReply = "This page has no submission observation to share.";
+    const noRecord = "No record was found for the original request in this check.";
+    const readFailed = "This page could not complete the read-only check.";
+    function addressFrom(summary, id) {
+      const match = summary.match(/http:\/\/127\.0\.0\.1:\d+\/[^\s]+/);
+      assert.ok(match, "the handoff includes an address");
+      assert.equal(match[0], freshLink(id));
+      assert.deepEqual(Object.fromEntries(new URL(match[0]).searchParams), { request: id, owner: ownerId });
+      assert.ok(summary.includes("Original request ID " + id) && summary.includes("Original data directory ID " + ownerId));
+      return match[0];
+    }
 
     async function openStart(tab) {
       replies.set(availability, encode(idle));
@@ -1304,7 +1326,8 @@ test("separate preflight stops, a complete refusal and an interrupted reply with
     ]);
     assert.equal(await source.evaluate("location.href"), freshLink(refusalId));
     assert.equal(await getMarker(source), refusalId);
-    assert.ok((await source.copy(copyLabel)).includes(freshLink(refusalId)));
+    const refusedSummary = await copyRequestHandoff(source);
+    addressFrom(refusedSummary, refusalId);
     assert.equal(await source.hasText("Download investigation"), false);
     assert.equal(await source.hasText("The request was never sent."), false);
     const refusalReadbackSeparate = await source.hasText("The original request still needs a read-only check.");
@@ -1341,8 +1364,8 @@ test("separate preflight stops, a complete refusal and an interrupted reply with
         && event.params.response.status === 200));
     const originalLink = freshLink(requestId);
     assert.equal(await interrupted.evaluate("location.href"), originalLink);
-    const copied = await interrupted.copy(copyLabel);
-    assert.ok(copied.includes(originalLink));
+    const inFlightSummary = await copyRequestHandoff(interrupted);
+    assert.equal(addressFrom(inFlightSummary, requestId), originalLink);
     gate.resolve();
     await until("incomplete reply is classified as unconfirmed", async () =>
       await interrupted.hasText("No verified submission reply was received.") && await interrupted.hasText("RECONCILE_REQUIRED"));
@@ -1350,13 +1373,59 @@ test("separate preflight stops, a complete refusal and an interrupted reply with
     assert.deepEqual(callsSince(interruptedStart), [
       look("GET", availability), look("POST", postPath), look("GET", availability), look("GET", originalRequest),
     ]);
+    const interruptedSummary = await copyRequestHandoff(interrupted);
+    const copiedLink = addressFrom(interruptedSummary, requestId);
     await browser.send("Target.closeTarget", { targetId: interrupted.targetId });
     const reopened = await noStoragePage();
     const reopenStart = fixture.requests.length;
-    await reopened.visit(originalLink);
+    await reopened.page("Emulation.setDeviceMetricsOverride", { width: 390, height: 850, deviceScaleFactor: 1, mobile: false });
+    await reopened.visit(copiedLink);
     await until("saved link can still be retried without local storage", () => reopened.hasText("RECONCILE_REQUIRED"));
     assert.deepEqual(callsSince(reopenStart), [look("GET", availability), look("GET", originalRequest)]);
     assert.ok(await reopened.hasText("Keep the original request"));
+    const receivedSummary = await copyRequestHandoff(reopened);
+    addressFrom(receivedSummary, requestId);
+    assert.equal(await reopened.hasText("No verified submission reply was received."), false);
+    assert.equal(await reopened.hasText("The gateway rejected this submission."), false);
+    assert.equal(await reopened.hasText("Download investigation"), false);
+    const waiting = Promise.withResolvers();
+    replies.set(originalRequest, waiting.promise);
+    const waitingStart = fixture.requests.length;
+    await reopened.click(button, refreshLabel);
+    await until("the new lookup awaits the original request response", () => fixture.requests.length === waitingStart + 2);
+    const waitingSummary = await copyRequestHandoff(reopened);
+    waiting.resolve({ status: 503, body: encode({ error: "GATEWAY_UNAVAILABLE" }) });
+    await until("the next check could not complete", () => reopened.hasText("GATEWAY_503"));
+    assert.deepEqual(callsSince(waitingStart), [look("GET", availability), look("GET", originalRequest)]);
+    const unavailableSummary = await copyRequestHandoff(reopened);
+    await reopened.evaluate("navigator.clipboard.writeText=async()=>{throw new Error('test clipboard denial')};true");
+    await reopened.click(handoffPanel + " button", "Copy handoff summary");
+    await until("a manual copy prompt appears", () => reopened.hasText("Clipboard unavailable."));
+    const manualText = await reopened.evaluate(`(() => {
+      const contents = document.querySelector(${JSON.stringify(handoffPanel + " pre")});
+      const range = document.createRange();
+      range.selectNodeContents(contents);
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      return selection.toString();
+    })()`);
+    assert.ok(await reopened.evaluate("document.documentElement.scrollWidth <= innerWidth"));
+    assert.equal(await reopened.hasText("Download investigation"), false);
+    const observed = "Submission reply observed by this browser\n";
+    const parts = {
+      refusal: refusedSummary.includes(observed + "The gateway rejected this submission.") && refusedSummary.includes(noRecord),
+      interrupted: interruptedSummary.includes(observed + "No verified submission reply was received.")
+        && interruptedSummary.includes(noRecord),
+      freshMissing: receivedSummary.includes(observed + noReply) && receivedSummary.includes(noRecord),
+      inFlight: inFlightSummary.includes(noReply) && !inFlightSummary.includes(noRecord),
+      checking: waitingSummary.includes("Checking the original request read-only.") && !waitingSummary.includes(noRecord),
+      unavailable: unavailableSummary.includes(noReply) && unavailableSummary.includes(readFailed) && !unavailableSummary.includes(noRecord),
+      fallback: manualText === unavailableSummary && await reopened.hasText("Select and copy the summary manually."),
+      guidance: [refusedSummary, interruptedSummary, receivedSummary, unavailableSummary].every(summary =>
+        summary.includes(pause) && summary.includes("When you find the original session, save its investigation and full SHA-256.")
+        && summary.includes("Save any original Witness separately.")),
+    };
     const ready = { ...idle, readonly: true, remaining: 0, blocked: true, latest: sessionId };
     for (const [path, body] of evidenceReplies(ready, report, witness)) replies.set(path, body);
     replies.set(originalRequest, encode(session));
@@ -1367,6 +1436,7 @@ test("separate preflight stops, a complete refusal and an interrupted reply with
       look("GET", availability), look("GET", originalRequest), look("GET", api + "/investigation/" + sessionId),
     ]);
     assert.equal(await reopened.hasText("Keep the original request"), false);
+    assert.equal(await reopened.hasText("Original request handoff"), false);
     const savedReport = await reopened.download("Download investigation", reportFilename(report), report.bytes);
     const savedWitness = await reopened.download("Download Agent Witness", sessionId + "-witness.json", witness.bytes, 1);
     assert.deepEqual(posts, [refusalId, requestId].map(request_id =>
@@ -1384,6 +1454,9 @@ test("separate preflight stops, a complete refusal and an interrupted reply with
       assert.equal(result.status, "VERIFIED_ANCHORED");
       assert.equal(result.session_id, sessionId);
     }
+    const wrong = run(python, ["-B", "-m", module, savedReport, "--expected-sha256", witness.hash]);
+    assert.equal(wrong.exit, 3);
+    assert.equal(JSON.parse(wrong.stdout).reason, "WITNESS_DIGEST");
     for (const held of [report, witness, other]) {
       const again = await readEvidence(held.file);
       assert.equal(again.hash, held.hash);
@@ -1392,6 +1465,10 @@ test("separate preflight stops, a complete refusal and an interrupted reply with
     const getRequests = fixture.requests.filter(call => call.method === "GET").length;
     t.diagnostic("RPF-231 " + JSON.stringify({ browser: browser.product, provider: 0, preflight, canceledCheck: true,
       postRequests: posts.length, getRequests, refusalReadbackSeparate, storageDenied, report: report.hash, witness: witness.hash }));
+    t.diagnostic("RPF-233 " + JSON.stringify({ browser: browser.product, provider: 0, parts,
+      postRequests: posts.length, getRequests, readOnlyRecovery: true, storageDenied,
+      downloads: checks.map(check => check.exit), report: report.hash, witness: witness.hash, wrongDigestExit: wrong.exit }));
+    assert.ok(Object.values(parts).every(Boolean), "context was lost from the request handoff");
     assert.ok(preflight.every(row => row.noRequest && row.explained && row.checking && row.confirmationLocked));
     assert.equal(refusalReadbackSeparate, true);
   });

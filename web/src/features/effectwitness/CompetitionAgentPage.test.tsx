@@ -628,7 +628,24 @@ it("presents a read-only recovery link and both original identifiers", () => {
   expect(panel).toContain(`<code>${requestId}</code>`);
   expect(panel).toContain(`<code>${ownerId}</code>`);
   expect(panel).toContain(`href="/effectwitness/agent?request=${requestId}&amp;owner=${ownerId}"`);
-  expect(panel).toContain("复制请求编号和目录");
+  expect(panel).toContain("复制交接摘要");
+});
+
+it("keeps observed submission replies separate from the current read-only check in the request handoff", () => {
+  const requestId = "Saved_Original_42";
+  const ownerId = "c".repeat(32);
+  const render = (props: Partial<Parameters<typeof AgentRequestRecovery>[0]>) =>
+    renderToStaticMarkup(<AgentRequestRecovery requestId={requestId} ownerId={ownerId} label={cn => cn} {...props} />);
+  const refused = render({ submissionReply: "rejected", readback: "missing" });
+  expect(refused).toContain("本页观察到的提交回复\n网关拒绝了这次提交。");
+  expect(refused).toContain("本页的只读核对\n本次核对暂未找到原请求的记录。");
+  expect(refused).toContain("查回原会话后，保存调查报告和完整 SHA-256。");
+  const received = render({ readback: "directoryMismatch" });
+  expect(received).toContain("本页没有可交接的提交观察。");
+  expect(received).toContain("本页的只读核对\n当前目录与原目录不同。");
+  expect(received).not.toContain("网关拒绝了这次提交。");
+  expect(render({ readback: "checking" })).toContain("正在只读核对原请求。");
+  expect(render({})).toContain("原请求仍待本页只读核对。");
 });
 
 it("hides recovery links with an invalid request or directory ID", () => {
@@ -1124,10 +1141,10 @@ describe("independent Reference Agent reads", () => {
       response(capability), new Response(null, { status: 404 }));
     const options = { requestId: request, owner };
     await expect(readAgentSession(null, () => request)).rejects.toMatchObject({
-      message: "RECONCILE_REQUIRED", capability, pendingId: request,
+      message: "RECONCILE_REQUIRED", capability, pendingId: request, missingRequest: request,
     });
     await expect(readAgentSession(null, () => request, options)).rejects.toMatchObject({
-      message: "RECONCILE_REQUIRED", capability, pendingId: request,
+      message: "RECONCILE_REQUIRED", capability, pendingId: request, missingRequest: request,
     });
     expect(fetch.mock.calls.map(([url, init]) => [url, init.method])).toEqual([
       ["/effectwitness-product-api/capability", undefined], ["/effectwitness-product-api/request/" + request, undefined],
@@ -1139,7 +1156,7 @@ describe("independent Reference Agent reads", () => {
     const missing = () => new Response(null, { status: 404 });
     const fetch = fetchReplies(response(capability), missing(), response(capability), missing());
     await expect(readAgentSession(null, () => null, { requestId: request, owner })).rejects.toMatchObject({
-      message: "RECONCILE_REQUIRED", capability, pendingId: null,
+      message: "RECONCILE_REQUIRED", capability, pendingId: null, missingRequest: request,
     });
     await expect(readAgentSession(null, () => null, { requestId: request })).rejects.toMatchObject({
       message: "IDENTITY_NOT_FOUND", capability, pendingId: null,
@@ -1153,7 +1170,7 @@ describe("independent Reference Agent reads", () => {
   it("preserves the pending context and read failure when the request lookup is unavailable", async () => {
     const fetch = fetchReplies(response(capability), new Response(null, { status: 503 }));
     await expect(readAgentSession(null, () => request)).rejects.toMatchObject({
-      message: "GATEWAY_503", capability, pendingId: request,
+      message: "GATEWAY_503", capability, pendingId: request, missingRequest: null,
     });
     expect(fetch).toHaveBeenCalledTimes(2);
     expect(fetch.mock.calls[1][0]).toBe("/effectwitness-product-api/request/" + request);
