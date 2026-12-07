@@ -8,6 +8,16 @@ RunProof 从 `33cf231` 快进接回 RPF-148 的 `f713725`。94 个本地历史�
 
 38 份独立工作树已取消登记，原目录及实验文件保留，原登记和分支名与提交的映射存于本机 Git 忽略目录 `.local/one-main-2026-12-01/`。已有的未跟踪研究文件保留原位。唯一开发及交付目录为 `D:/CS/runproof` 的 `main`。 [D-028 补充](DECISIONS.md#2026-12-01-补充唯一工作区与同步验收) · [GPT Project 同步](../项目源文件/00-START_HERE.md#同步-gpt-project)
 
+## 2026-12-07 · RPF-236 原凭证缺失时从旧账本继续调查
+
+从停止写入的目录按原请求或会话编号查询账本，将记录中的源码指纹与本地 Git 候选比较。选定可信匹配提交后，`--source-commit` 用隔离 CPython 与临时导出的旧 Runtime，再核对同一会话并先验证轨迹，随后只读业务库。原请求交接摘要可复制这两条命令。 [Issue #125](https://github.com/MyKr-YSteinsK/runproof/issues/125)
+
+Windows Edge 在 390 像素实测两份交接。关闭服务后，在 PowerShell 中从原编号匹配 `8065f220aa1505465dfbff477e070a99867e1acd`。退款后停住和已完成缺原 Witness 两案分别保存 14,089、19,074 字节，与旧 Runtime 的独立对照逐字节一致，旧版验证器均通过内容复核。停手案保留「退款已生效、配置未确认、转人工」；已完成案仍需原凭证证明整轮完成。坏账本、错目录、无匹配、缺对象和断链等对照返回明确结果。实际只读 SQL 跟踪显示断链案仅连接账本，坏业务库案保留未确认。原文件和 13 个源码指纹文件保全，Provider 0。66 项聚焦 Python、159 项 Web、8 项浏览器、构建、类型和公开文档通过。证据见 `.local/rpf-236/`。
+
+实现提交 `3e96d1dafa4673fe8bc5524693d0e766e4fd1746` 的产品 CI 通过 448 项，已从日志核对实际 checkout、两项账本与旧版调查回归和网页复制。Canonical `product-runtime/v33` 987 项必需检查为 982 项通过、5 项按规则跳过、0 缺项。三份制品已核对同次运行和提交。 [产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/47751112037/job/146403913289) · [发行检查](https://github.com/MyKr-YSteinsK/runproof/actions/runs/47751111968/job/146403913467)
+
+下一批实测把新生成的旧版调查交给另一位维护者。核对接手时能否区分已确认的单项业务效果、仍待核实的效果和整轮完成证据，覆盖未完成、原凭证缺失及原凭证齐全的对照，再修正实际遇到的交接卡点。
+
 ## 2026-12-07 · RPF-235 网页关闭后从停写目录取回原凭证
 
 原请求交接摘要新增单独的 PowerShell 命令。用原目录和请求或会话编号，`--original-witness` 在同一个只读账本事务中核对目录和记录，再导出原 Witness 的存储字节。未完成、缺原件、无效或串入其他会话的凭证分别报错。调查报告继续走原入口。 [Issue #124](https://github.com/MyKr-YSteinsK/runproof/issues/124)
