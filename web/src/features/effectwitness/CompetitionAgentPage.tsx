@@ -138,13 +138,13 @@ function verifyInvestigationAndWitnessCommand(label: Label) {
   ].join("\n");
 }
 
-function reinvestigateSavedEvidenceCommand(kind: "report" | "witness") {
+function reinvestigateSavedEvidenceCommand(kind: "report" | "witness", label: Label) {
   const file = kind === "witness" ? "$witness" : "$file";
   const anchor = kind === "witness" ? "$witnessAnchor" : "$anchor";
   return [
     ...savedDigestArguments(anchor),
     "if ($commit) { $verifyArgs += @('--source-commit', $commit) }",
-    `& $py -B -m runtime.runproof_runtime.effectwitness.competition_agent_investigate --owner $owner --from-${kind} ${file} @verifyArgs --output $newReport`,
+    `& $py -B -m runtime.runproof_runtime.effectwitness.competition_agent_investigate --owner $owner --from-${kind} ${file} @verifyArgs --output $newReport ${label("--summary zh-CN", "--summary en-US")}`,
   ].join("\n");
 }
 
@@ -357,10 +357,16 @@ function SavedEvidenceVerification({ label }: { label: Label }) {
     )}</p>
     <CopyVerificationCommand heading={label("凭保存的报告重新只读调查", "Run a new read-only investigation from a saved report")}
       copyLabel={label("复制重新只读调查命令", "Copy the new read-only investigation command")}
-      command={reinvestigateSavedEvidenceCommand("report")} label={label} />
+      command={reinvestigateSavedEvidenceCommand("report", label)} label={label} />
     <CopyVerificationCommand heading={label("凭原执行凭证重新只读调查", "Run a new read-only investigation from the original Witness")}
       copyLabel={label("复制凭证调查命令", "Copy the Witness investigation command")}
-      command={reinvestigateSavedEvidenceCommand("witness")} label={label} />
+      command={reinvestigateSavedEvidenceCommand("witness", label)} label={label} />
+    <p>{label(
+      "源码版本不符时，用下方「查找匹配的源码并继续复核」核对出错的文件。把可信的匹配提交填入",
+      "If the terminal reports a source mismatch, use Find matching source and verify the file below. Put the trusted matching commit in",
+    )}{" "}<code>$commit</code>{label("，再运行原调查命令。", " and run the investigation again.")}</p>
+    <p>{label("终端提示某项效果未确认时，新报告可用于交接。按提示的操作编号只读核对原数据库及收据，查清前暂停再次写入。",
+      "When the terminal shows an unconfirmed effect, keep the new report for handoff. Check the original database and receipts by operation ID and pause further writes until the effect is confirmed.")}</p>
     <p>{label("要对照同一会话的两份调查，把 $firstFile 和 $secondFile 设为带引号的实际文件路径。终端按输入顺序显示报告 A、B。",
       "To compare two investigations from the same session, set $firstFile and $secondFile to their quoted paths. The terminal lists reports A and B in input order.")}</p>
     <CopyVerificationCommand key={comparisonCommand} heading={label("对照两份调查报告", "Compare two investigation reports")}
@@ -797,8 +803,8 @@ export function InvestigationEvidence({ report, label, timeline }: {
     <h3 id="ca-investigation">{label("本次独立只读调查", "Independent read-only investigation")}</h3>
     <p>{action && <>{label(...action)}{" "}</>}<code>{report.summary.next}</code></p>
     {readbackUnconfirmed && <p>{label(
-      "本次有业务效果无法确认。请保留调查报告，检查原数据库，核对后刷新只读结果。查清前暂停再次写入。",
-      "Some effects are unconfirmed in this readback. Keep the report, check the original database, and refresh the read-only results. Pause further writes until you have confirmed the effects.",
+      "请保存报告，按操作编号只读核对原数据库和收据。仍无法确认时转人工，暂缓再次写入。",
+      "Keep the report and check the original database and receipts by operation ID. Send unresolved effects for manual review and pause further writes.",
     )}</p>}
     {report.summary.domains.map(domain => {
       const name = domainName(domain.domain, label);
@@ -811,7 +817,7 @@ export function InvestigationEvidence({ report, label, timeline }: {
       const compareState = mismatch || sourceUnconfirmed || (domain.effect === "NO_EFFECT_OBSERVED" && before !== undefined);
       const current = compareState ? readbackState(domain.domain, snapshot) : undefined;
       const operation = currentSchema && typeof domain.operation === "string" && domain.operation ? domain.operation : undefined;
-      const showOperation = operation && (sourceUnconfirmed || timeline);
+      const showOperation = operation && (sourceUnconfirmed || domain.effect === "UNCONFIRMED" || timeline);
       return <div key={domain.domain}>
         <p><strong>{name}</strong> · {effect && <>{label(...effect)}{" "}</>}<code>{domain.effect}</code></p>
         {receiptCount !== undefined && <p>{label("本次查到的收据", "Receipts in this readback")}{" "}
@@ -885,6 +891,7 @@ export function AgentRequestRecovery({
   const pause = label("结果核对前，暂停再次提交。", "Pause further submissions until the outcome is reconciled.");
   const terminalLookup = `--owner $owner --request='${requestId}' --expected-owner-id '${ownerId}'`;
   const terminal = `& $py -B -m runtime.runproof_runtime.effectwitness.competition_agent_investigate ${terminalLookup}`;
+  const summary = label("--summary zh-CN", "--summary en-US");
   const handoff = [
     `${requestLabel} ${requestId}`,
     `${ownerLabel} ${ownerId}`,
@@ -906,7 +913,7 @@ export function AgentRequestRecovery({
       "Stop writes to the original directory. Open PowerShell at the RunProof repository root. Set $py to the installed Python path and $owner to the full path of the original data directory."),
     label("在原目录外的已有文件夹中给 $report 选一个新文件名。调查成功后才会创建文件。若提示 OUTPUT_EXISTS，换用新文件名。",
       "Set $report to a new file in an existing folder outside the data directory. The file is created once the investigation succeeds. If you see OUTPUT_EXISTS, choose a new filename."),
-    `${terminal} --output $report`,
+    `${terminal} --output $report ${summary}`,
     "",
     label("从账本取回原 Witness", "Recover the original Witness from the ledger"),
     label("为 $witness 选原目录外另一个新文件。成功后，用匹配版本的验证器核对文件。",
@@ -919,7 +926,7 @@ export function AgentRequestRecovery({
     `& $py -B -m runtime.runproof_runtime.effectwitness.competition_agent_source_match ${terminalLookup} --summary ${label("zh-CN", "en-US")} @candidates`,
     label("把 $commit 设为可信且匹配的完整 SHA，把 $report 设为原目录外的新文件路径。生成后用相同版本核对报告。",
       "Set $commit to a trusted matching full SHA and $report to a new file outside the data directory. Check the saved report with the same version."),
-    `${terminal} --source-commit $commit --output $report`,
+    `${terminal} --source-commit $commit --output $report ${summary}`,
   ].join("\n");
 
   return <aside id="ca-request-recovery" className="ca-effect" aria-labelledby="ca-request-recovery-title">

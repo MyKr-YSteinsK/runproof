@@ -1202,6 +1202,60 @@ class InvestigationTests(unittest.TestCase):
         self.assertEqual((witness.read_bytes(), witness.stat().st_mtime_ns), (raw, saved_time))
         self.assertEqual(verifier.verify(raw, anchor)["status"], "VERIFIED_ANCHORED")
 
+    def test_investigation_summary_guides_recovery_without_changing_evidence(self):
+        owner, ident = session()
+        with AgentProduct(owner).open(readonly=True) as app:
+            _, raw_witness = app.lookup("id", ident)
+        with TemporaryDirectory(prefix="investigation-summary-", dir=ROOT.parent) as scratch:
+            witness = Path(scratch) / "original witness.json"
+            output = Path(scratch) / "current readback.json"
+            witness.write_bytes(raw_witness)
+            selector = ("--from-witness", witness, "--expected-sha256", sha256(raw_witness).hexdigest())
+            report_args = (*selector, "--output", output)
+            missing = fresh_owner()
+            absent = observe_investigation("--owner", missing, *report_args)
+            guided = observe_investigation("--owner", missing, *report_args, "--summary", "zh-CN")
+            self.assertEqual((absent[0], absent[1], absent[3]), (3, b"", []))
+            self.assertEqual(json.loads(absent[2])["reason"], "LEDGER_UNREADABLE")
+            self.assertEqual((guided[0], guided[1], guided[3]), (absent[0], absent[1], absent[3]))
+            first, hint = guided[2].splitlines()
+            self.assertEqual(first, absent[2].strip())
+            self.assertIn("ledger.sqlite 和 owner.json", hint)
+            self.assertFalse(output.exists())
+
+            with (patch.object(competition_agent_investigate, "commit_source", return_value={}),
+                  patch.object(competition_agent_investigate, "runtime_archive", side_effect=AssertionError("source export"))):
+                code, stdout, stderr, connections = observe_investigation("--owner", owner, *report_args,
+                    "--source-commit", "a" * 40, "--summary", "en-US")
+            self.assertEqual((code, stdout, connections), (3, b"", []))
+            first, hint = stderr.splitlines()
+            self.assertEqual(json.loads(first)["reason"], "SOURCE_COMMIT_MISMATCH")
+            self.assertIn("competition_agent_source_match", hint)
+            self.assertIn("--source-commit", hint)
+            self.assertFalse(output.exists())
+
+            args = ("--owner", owner, *selector)
+            complete = observe_investigation(*args, "--summary", "en-US")
+            self.assertEqual(complete, observe_investigation(*args))
+            target = owner / ident / "ops.sqlite"
+            target.rename(target.with_suffix(".retained"))
+            files = owner_file_facts(owner)
+            default = observe_investigation(*args)
+            code, stdout, stderr, connections = observe_investigation(*args, "--summary", "zh-CN")
+            self.assertEqual((code, stdout, connections), (0, default[1], default[3]))
+            self.assertEqual(default[2], "")
+            self.assertIn(f"{ident}-ops [UNCONFIRMED] · TARGET_ABSENT", stderr)
+            self.assertIn("暂缓再次写入", stderr)
+            self.assertNotIn(f"{ident}-order", stderr)
+            self.assertTrue(all(row["uri"].endswith("?mode=ro") for row in connections))
+            saved = observe_investigation("--owner", owner, *report_args, "--summary", "zh-CN")
+            self.assertEqual((saved[0], saved[1], saved[2], saved[3]), (0, b"", stderr, connections))
+            self.assertEqual(output.read_bytes(), stdout)
+            checked = verifier.verify(stdout, sha256(stdout).hexdigest())
+            self.assertEqual(checked["assessment"]["domains"][1]["effect"], "UNCONFIRMED")
+            self.assertEqual(owner_file_facts(owner), files)
+            self.assertEqual(witness.read_bytes(), raw_witness)
+
     def test_local_investigation_refuses_bad_source_chain_and_missing_request_before_targets(self):
         owner, ident, _ = interrupt("VERIFIED_FEEDBACK", "after")
         corrupt_recovery_prefix(owner, ident)

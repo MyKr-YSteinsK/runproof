@@ -11,12 +11,12 @@ import sys
 from tempfile import TemporaryDirectory
 from zipfile import BadZipFile
 
-from .competition_agent_archive import (WORK_PREFIX, ReadbackUnavailable, read_bound_session,
+from .competition_agent_archive import (SOURCE_CHANGED, WORK_PREFIX, ReadbackUnavailable, read_bound_session,
                                         readback_in_snapshot, runtime_snapshot, verify_in_snapshot)
-from .competition_agent_investigation import verify_investigation_session
+from .competition_agent_investigation import SCHEMA as REPORT_SCHEMA, verify_investigation_session
 from .competition_agent_session import SCHEMA, AgentProduct
 from .competition_agent_source_match import (CandidateUnavailable, artifact_source, checked_source, commit_source,
-                                             runtime_archive, valid_commit)
+                                             print_hint, runtime_archive, valid_commit)
 from .competition_agent_verify import verify
 from .product_local_contracts import REQUEST, SESSION, canonical, strict
 from .product_local_ports import SQLITE_WAL_UNSUPPORTED
@@ -28,6 +28,66 @@ EVIDENCE_SOURCE_ERRORS = {
     "WITNESS": {"WITNESS_SOURCE_MISMATCH"},
 }
 
+SUMMARY_LOCALES = ("zh-CN", "en-US")
+RECOVERY_HINTS = (
+    ({"LEDGER_UNREADABLE", "LEDGER_UNAVAILABLE", "READBACK_UNAVAILABLE"}, (
+        "请核对停写的原目录，确认 ledger.sqlite 和 owner.json 可读。拿不到原目录时，仍可独立核验手上的证据文件。",
+        "Check the stopped original data directory and confirm ledger.sqlite and owner.json are readable. You can still verify the saved evidence separately if the directory is unavailable.",
+    )),
+    ({"OWNER_ID_MISMATCH", "REPORT_OWNER_MISMATCH", "WITNESS_OWNER_MISMATCH"}, (
+        "请从原交接记录确认目录身份，换回与证据对应的停写原目录。",
+        "Check the directory ID in the original handoff and use the stopped original directory bound to the evidence.",
+    )),
+    ({"SQLITE_WAL_UNSUPPORTED"}, (
+        "请保留账本及 SQLite 伴随文件，转人工只读核对。",
+        "Keep the ledger and its SQLite companion files for manual read-only review.",
+    )),
+    ({"SESSION_NOT_FOUND"}, (
+        "请核对原目录、请求或会话编号，以及目录是否仍保留对应记录。",
+        "Check the original directory and request or session ID, and check that the corresponding record was retained.",
+    )),
+    ({"REPORT_SESSION_MISMATCH", "WITNESS_SESSION_MISMATCH", "SESSION_READBACK_UNCONFIRMED", SOURCE_CHANGED}, (
+        "请保留原目录和证据，转人工核对这次调查所指的原会话记录。暂缓再次写入。",
+        "Keep the original directory and evidence for manual review of the original session record. Pause further writes.",
+    )),
+    ({"INVESTIGATION_SOURCE_MISMATCH", "WITNESS_SOURCE_MISMATCH", "SOURCE_COMMIT_MISMATCH"}, (
+        "请保留证据和可信摘要，用 competition_agent_source_match 对照本地候选提交。选定可信的匹配完整 SHA 后，用 --source-commit 重跑调查。",
+        "Keep the evidence and trusted digest. Compare local candidates with competition_agent_source_match. Select a trusted matching full SHA, then run the investigation again with --source-commit.",
+    )),
+    ({"SOURCE_COMMIT_UNAVAILABLE", "SOURCE_EXPORT_FAILED"}, (
+        "请核对完整提交 SHA 和本地能否读取对应的 Git 对象及 Runtime。需要时向原交接人索取匹配源码。",
+        "Check the full commit SHA and whether its Git objects and Runtime are readable locally. Ask the original sender for matching source if needed.",
+    )),
+    ({"HISTORICAL_VERIFIER_UNAVAILABLE", "HISTORICAL_READBACK_UNAVAILABLE"}, (
+        "请保留原证据和目录，检查匹配版本能否在本机运行。仍无法调查时转人工只读核对。",
+        "Keep the original evidence and directory and check whether the matching version runs locally. If the investigation remains unavailable, send it for manual read-only review.",
+    )),
+    ({"INVESTIGATION_LEGACY_SCHEMA"}, (
+        "请保留旧格式报告和可信摘要，用生成该报告的版本独立核验。",
+        "Keep the legacy report and trusted digest. Verify the file independently with the version that produced it.",
+    )),
+    ({"REPORT_REQUIRED"}, (
+        "请选调查报告。如果手上是原执行凭证，请用 --from-witness。",
+        "Select an investigation report. If you have the original Witness, use --from-witness.",
+    )),
+    ({"WITNESS_REQUIRED"}, (
+        "请选原执行凭证。如果手上是调查报告，请用 --from-report。",
+        "Select the original Witness. If you have an investigation report, use --from-report.",
+    )),
+    ({"WITNESS_DIGEST"}, (
+        "请用独立保存的可信摘要核对文件名，重新选择与该摘要对应的原件。",
+        "Check the filename against the independently saved trusted digest and select the matching original file.",
+    )),
+    ({"OUTPUT_EXISTS", "OUTPUT_INSIDE_OWNER", "OUTPUT_UNAVAILABLE"}, (
+        "请在原数据目录外的已有可写文件夹里选一个新文件名。",
+        "Choose a new filename in an existing writable folder outside the original data directory.",
+    )),
+)
+READBACK_HINT = (
+    "报告已生成。请保留报告，按以下操作编号只读核对原数据库和收据。仍无法确认时转人工，暂缓再次写入。",
+    "The report was produced. Keep it and check the original database and receipts by the operation IDs below. Send unresolved effects for manual review and pause further writes.",
+)
+
 
 class _ArgumentParser(argparse.ArgumentParser):
     def error(self, _message):
@@ -38,8 +98,13 @@ class _OutputUnavailable(ValueError):
     """The requested evidence path could not be used."""
 
 
-def _reject(reason, code, *, status="INVESTIGATION_UNAVAILABLE"):
+def _reject(reason, code, *, status="INVESTIGATION_UNAVAILABLE", locale=None):
     print(json.dumps({"status": status, "reason": reason}), file=sys.stderr)
+    if locale is not None:
+        for reasons, hints in RECOVERY_HINTS:
+            if reason in reasons:
+                print_hint(hints[SUMMARY_LOCALES.index(locale)])
+                break
     return code
 
 
@@ -58,7 +123,7 @@ def _output_destination(path, owner):
         raise _OutputUnavailable("OUTPUT_UNAVAILABLE") from error
 
 
-def _write_evidence(raw, output):
+def _write_evidence(raw, output, locale):
     if output is None:
         sys.stdout.buffer.write(raw)
         return 0
@@ -76,10 +141,24 @@ def _write_evidence(raw, output):
             else:
                 os.link(staged, output)
     except FileExistsError:
-        return _reject("OUTPUT_EXISTS", 3, status="EVIDENCE_SAVE_UNAVAILABLE")
+        return _reject("OUTPUT_EXISTS", 3, status="EVIDENCE_SAVE_UNAVAILABLE", locale=locale)
     except OSError:
-        return _reject("OUTPUT_UNAVAILABLE", 3, status="EVIDENCE_SAVE_UNAVAILABLE")
+        return _reject("OUTPUT_UNAVAILABLE", 3, status="EVIDENCE_SAVE_UNAVAILABLE", locale=locale)
     return 0
+
+
+def _write_report(raw, output, locale):
+    code = _write_evidence(raw, output, locale)
+    if code or locale is None:
+        return code
+    report = json.loads(raw)
+    if report["schema"] == REPORT_SCHEMA:
+        unresolved = [" · ".join([f"{row['operation']} [{row['effect']}]", *row["gaps"]])
+                      for row in report["summary"]["domains"]
+                      if row["effect"] in {"UNCONFIRMED", "STATE_RECEIPT_MISMATCH"}]
+        if unresolved:
+            print_hint("\n".join([READBACK_HINT[SUMMARY_LOCALES.index(locale)], *unresolved]))
+    return code
 
 
 def _read_saved_evidence(path, kind):
@@ -125,37 +204,38 @@ def _read_bound_evidence_session(owner, saved, kind):
     return app, record
 
 
-def _witness_unavailable(reason, code=3):
-    return _reject(reason, code, status="WITNESS_UNAVAILABLE")
+def _witness_unavailable(reason, code=3, *, locale=None):
+    return _reject(reason, code, status="WITNESS_UNAVAILABLE", locale=locale)
 
 
-def _recover_witness(app, field, identity, expected_owner, output):
+def _recover_witness(app, field, identity, expected_owner, output, locale):
+    unavailable = partial(_witness_unavailable, locale=locale)
     # Read the row within the transaction that checked the owner and session bindings.
     with app.read_bound_ledger() as (db, _, binding):
         if expected_owner is not None and binding["instance"] != expected_owner:
-            return _witness_unavailable("OWNER_ID_MISMATCH")
+            return unavailable("OWNER_ID_MISMATCH")
         row = db.execute(f"SELECT payload,witness FROM sessions WHERE {field}=?", (identity,)).fetchone()
     if row is None:
-        return _witness_unavailable("SESSION_NOT_FOUND", 1)
+        return unavailable("SESSION_NOT_FOUND", 1)
     payload, witness = row
     record = strict(payload)
     if record["status"] != "COMPLETED":
-        return _witness_unavailable("SESSION_NOT_COMPLETED")
+        return unavailable("SESSION_NOT_COMPLETED")
     if witness is None:
-        return _witness_unavailable("ORIGINAL_WITNESS_MISSING")
+        return unavailable("ORIGINAL_WITNESS_MISSING")
     if type(witness) is not bytes or not 0 < len(witness) <= MAX_WITNESS:
-        return _witness_unavailable("ORIGINAL_WITNESS_INVALID")
+        return unavailable("ORIGINAL_WITNESS_INVALID")
     try:
         envelope = strict(witness)
     except (RecursionError, ValueError):
-        return _witness_unavailable("ORIGINAL_WITNESS_INVALID")
+        return unavailable("ORIGINAL_WITNESS_INVALID")
     if (type(envelope) is not dict or set(envelope) != {"schema", "issuer", "session"}
             or envelope["schema"] != SCHEMA or envelope["issuer"] != "NOT_ESTABLISHED"
             or type(envelope["session"]) is not dict):
-        return _witness_unavailable("ORIGINAL_WITNESS_INVALID")
+        return unavailable("ORIGINAL_WITNESS_INVALID")
     if canonical(envelope["session"]) != canonical(record):
-        return _witness_unavailable("ORIGINAL_WITNESS_SESSION_MISMATCH")
-    return _write_evidence(witness, output)
+        return unavailable("ORIGINAL_WITNESS_SESSION_MISMATCH")
+    return _write_evidence(witness, output, locale)
 
 
 @contextmanager
@@ -220,10 +300,13 @@ def main(argv=None):
                         help="investigate with a trusted matching full SHA from local Git")
     parser.add_argument("--output", type=Path, action="append", default=[],
                         help="save evidence bytes to a new file outside the data directory")
+    parser.add_argument("--summary", choices=SUMMARY_LOCALES,
+                        help="show next steps for recovery on stderr without changing evidence output")
     try:
         args = parser.parse_args(argv)
     except ValueError:
         return _reject("INVALID_ARGUMENTS", 2)
+    reject = partial(_reject, locale=args.summary)
     if len(args.owner) != 1 or any(len(values) > 1 for values in (args.expected_sha256, args.expected_owner_id, args.output)):
         return _reject("INVALID_ARGUMENTS", 2)
     if args.source_commit and (len(args.source_commit) != 1 or not valid_commit(args.source_commit[0])
@@ -238,7 +321,8 @@ def main(argv=None):
     try:
         output = _output_destination(args.output[0], args.owner[0]) if args.output else None
     except _OutputUnavailable as error:
-        return _reject(str(error), 3, status="EVIDENCE_SAVE_UNAVAILABLE")
+        return reject(str(error), 3, status="EVIDENCE_SAVE_UNAVAILABLE")
+    write_report = partial(_write_report, output=output, locale=args.summary)
     saved = None
     owner_mismatch = "OWNER_ID_MISMATCH"
     if evidence is not None:
@@ -249,10 +333,10 @@ def main(argv=None):
             raw = _read_saved_evidence(evidence[0], kind)
             if commit is not None:
                 report_bytes = _investigate_evidence_at_commit(args.owner[0], raw, anchor, commit, kind)
-                return _write_evidence(report_bytes, output)
+                return write_report(report_bytes)
             saved = _session_from_evidence(raw, anchor, verify, kind)
         except ValueError as error:
-            return _reject(str(error), 1 if str(error) == "SESSION_NOT_FOUND" else 3)
+            return reject(str(error), 1 if str(error) == "SESSION_NOT_FOUND" else 3)
         field, identity = "id", saved["session_id"]
         expected_owner = saved["owner_id"]
         owner_mismatch = "REPORT_OWNER_MISMATCH"
@@ -269,37 +353,38 @@ def main(argv=None):
         if kind == "WITNESS":
             app, record = _read_bound_evidence_session(args.owner[0], saved, kind)
             verify_investigation_session(record)
-            return _write_evidence(canonical(app.investigate(record)), output)
+            return write_report(canonical(app.investigate(record)))
         if commit is not None:
             report_bytes = _investigate_at_commit(args.owner[0], field, identity, expected_owner, commit)
-            return _write_evidence(report_bytes, output)
+            return write_report(report_bytes)
         app = AgentProduct(args.owner[0])
         if args.original_witness:
-            return _recover_witness(app, field, identity, expected_owner, output)
+            return _recover_witness(app, field, identity, expected_owner, output, args.summary)
         with app.open(readonly=True):
             if expected_owner is not None:
                 with app.read_bound_ledger() as (_, _, binding):
                     if binding["instance"] != expected_owner:
-                        return _reject(owner_mismatch, 3)
+                        return reject(owner_mismatch, 3)
             record, _ = app.lookup(field, identity)
             if record is None:
-                return _reject("SESSION_NOT_FOUND", 1)
+                return reject("SESSION_NOT_FOUND", 1)
             verify_investigation_session(record)
             if saved is None and expected_owner is not None and record["owner_id"] != expected_owner:
-                return _reject(owner_mismatch, 3)
+                return reject(owner_mismatch, 3)
             if saved is not None:
                 _check_report_session(record, saved)
             report = app.investigate(record)
     except ReadbackUnavailable as error:
-        return _reject(str(error), 1 if str(error) == "SESSION_NOT_FOUND" else 3)
+        return reject(str(error), 1 if str(error) == "SESSION_NOT_FOUND" else 3)
     except (AttributeError, IndexError, KeyError, OSError, RecursionError, sqlite3.Error, TypeError, ValueError) as error:
         reason = str(error)
         if args.original_witness:
-            return _witness_unavailable(reason if reason == SQLITE_WAL_UNSUPPORTED else "LEDGER_UNAVAILABLE")
+            return _witness_unavailable(reason if reason == SQLITE_WAL_UNSUPPORTED else "LEDGER_UNAVAILABLE",
+                                        locale=args.summary)
         if reason not in {SQLITE_WAL_UNSUPPORTED, "INVESTIGATION_SOURCE_MISMATCH", "SESSION_READBACK_UNCONFIRMED"}:
             reason = "READBACK_UNAVAILABLE"
-        return _reject(reason, 3)
-    return _write_evidence(canonical(report), output)
+        return reject(reason, 3)
+    return write_report(canonical(report))
 
 
 if __name__ == "__main__":

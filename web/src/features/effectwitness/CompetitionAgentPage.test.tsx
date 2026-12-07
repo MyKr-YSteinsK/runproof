@@ -333,19 +333,21 @@ it("keeps the recorded completion distinct from a database that cannot be read n
     renderToStaticMarkup(<InvestigationEvidence report={report} label={label} />);
   const cn = render(zh => zh);
   expect(cn).toContain("下载原 Agent Witness，独立复核执行时的完成记录。");
-  expect(cn).toContain("检查原数据库，核对后刷新只读结果。查清前暂停再次写入。");
+  expect(cn).toContain("按操作编号只读核对原数据库和收据。仍无法确认时转人工，暂缓再次写入。");
+  expect(cn).toContain("<dt>操作编号</dt><dd><code>config-1</code>");
   expect(cn).toContain("本次查到的收据 <strong>1</strong> 条");
   expect(cn).toMatch(/运维配置.*<code>UNCONFIRMED<\/code>.*本次收据数未知.*TARGET_UNREADABLE/);
   expect(cn).not.toContain("本次查到的收据 <strong>0</strong>");
   const english = render((_, en) => en);
-  expect(english).toContain("check the original database, and refresh the read-only results");
+  expect(english).toContain("Send unresolved effects for manual review and pause further writes.");
+  expect(english).toContain("<dt>Operation ID</dt><dd><code>config-1</code>");
   expect(english).toContain("Receipt count unknown in this readback");
   expect(english).toContain("<code>VERIFY_ORIGINAL_WITNESS</code>");
 
   config.effect = "COMMITTED";
   config.gaps = [];
   report.readings[1] = { operation: config.operation, error: null, snapshot: { receipts: [{}] } };
-  expect(render(zh => zh)).not.toContain("查清前暂停再次写入");
+  expect(render(zh => zh)).not.toContain("暂缓再次写入");
   expect(render((_, en) => en)).not.toContain("Receipt count unknown in this readback");
 });
 
@@ -753,8 +755,9 @@ it("copies a read-only investigation from either saved evidence type into a new 
     expect(markup).toContain("&#x27;--expected-sha256&#x27;, $anchor.ToLowerInvariant()");
     expect(markup).toContain("&#x27;--expected-sha256&#x27;, $witnessAnchor.ToLowerInvariant()");
     expect(markup).toContain("if ($commit) { $verifyArgs += @(&#x27;--source-commit&#x27;, $commit) }");
-    expect(markup).toContain("competition_agent_investigate --owner $owner --from-report $file @verifyArgs --output $newReport");
-    expect(markup).toContain("competition_agent_investigate --owner $owner --from-witness $witness @verifyArgs --output $newReport");
+    expect(markup).toContain(`competition_agent_investigate --owner $owner --from-report $file @verifyArgs --output $newReport --summary ${language}`);
+    expect(markup).toContain(`competition_agent_investigate --owner $owner --from-witness $witness @verifyArgs --output $newReport --summary ${language}`);
+    expect(markup).toContain(language === "zh-CN" ? "查清前暂停再次写入" : "pause further writes until the effect is confirmed");
   }
 });
 

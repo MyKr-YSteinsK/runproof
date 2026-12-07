@@ -189,7 +189,7 @@ CLI 返回 `CONTENT_CHECKED_LOCAL` 表示通过内容复核。`VERIFIED_ANCHORED
 ```powershell
 $investigate = 'runtime.runproof_runtime.effectwitness.competition_agent_investigate'
 $verify = 'runtime.runproof_runtime.effectwitness.competition_agent_verify_file'
-& $py -B -m $investigate --owner $owner "--request=$request" --expected-owner-id $ownerId --output $report
+& $py -B -m $investigate --owner $owner "--request=$request" --expected-owner-id $ownerId --output $report --summary zh-CN
 if ($LASTEXITCODE -ne 0) { throw '调查报告生成失败，请查看 stderr' }
 & $py -B -m $verify $report
 ```
@@ -232,11 +232,13 @@ if ($LASTEXITCODE -ne 0) { throw '原 Witness 取回失败，请查看 stderr' }
 $verifyArgs = @()
 if ($witnessAnchor) { $verifyArgs = @('--expected-sha256', $witnessAnchor.ToLowerInvariant()) }
 if ($commit) { $verifyArgs += @('--source-commit', $commit) }
-& $py -B -m $investigate --owner $owner --from-witness $witness @verifyArgs --output $newReport
+& $py -B -m $investigate --owner $owner --from-witness $witness @verifyArgs --output $newReport --summary zh-CN
 if ($LASTEXITCODE -ne 0) { throw '凭证调查失败，请查看 stderr' }
 ```
 
 命令先核验凭证，再核对原目录和账本中的完整执行记录，通过后才读取业务状态。成功后，把 `$file` 设为 `$newReport`，用后文的双文件命令复核。`$anchor` 只用于这份新报告独立保存的可信摘要，手上没有时设为 `$null`。分别查看原执行记录与这次读回，当前某项业务效果仍可显示 `UNCONFIRMED`。如遇 `LEDGER_UNREADABLE`，向交接人索取可读的停写原目录。遇 `WITNESS_OWNER_MISMATCH`，核对目录身份。遇 `SESSION_NOT_FOUND` 或 `WITNESS_SESSION_MISMATCH`，核对这份目录是否仍保留对应的完整执行记录。遇 `WITNESS_DIGEST` 或 `WITNESS_SOURCE_MISMATCH`，先把文件与可信摘要或匹配版本对上。
+
+调查命令的 `--summary zh-CN` 会在标准错误补充中文操作提示，英文用 `--summary en-US`。失败时，第一行仍是含 `status` 和 `reason` 的 JSON，程序只需要机器输出时可省略摘要选项。提示目录不可读时，核对停写原目录中的 `ledger.sqlite` 和 `owner.json`。提示版本不符时，按下文从本地 Git 候选查找对应版本，选定可信的完整 SHA 后传给 `--source-commit`。成功保存但提示 `UNCONFIRMED` 或 `STATE_RECEIPT_MISMATCH` 时，保留报告，按终端给出的操作编号只读核对原数据库和收据。仍无法确认时转人工，暂缓再次写入。 [RPF-242](https://github.com/MyKr-YSteinsK/runproof/issues/131)
 
 当终端摘要显示 `CURRENT_READBACK_DIFFERS_FROM_VERIFIED_ROUND`，对照同一操作在本次调查和执行时的状态与收据。即使本次读回未发现变化，仍可用原 Witness 复核执行时的完成记录。按该操作编号只读核对原数据库，查清前暂停再次写入。 [RPF-213](https://github.com/MyKr-YSteinsK/runproof/issues/102)
 
@@ -245,7 +247,7 @@ if ($LASTEXITCODE -ne 0) { throw '凭证调查失败，请查看 stderr' }
 拿到旧的 v2 调查后，也可以用 `--from-report` 找会话。将 `$original` 设为旧报告路径，将 `$owner` 设为已停止写入的候选数据目录，将 `$newReport` 设为目录外尚不存在的路径。命令核验旧报告、目录身份与原会话后再读业务库。原会话后来有已核验的新事件时可以继续调查。输出的新报告按实际路径另存。 [RPF-218](https://github.com/MyKr-YSteinsK/runproof/issues/107)
 
 ```powershell
-& $py -B -m $investigate --owner $owner --from-report $original --output $newReport
+& $py -B -m $investigate --owner $owner --from-report $original --output $newReport --summary zh-CN
 if ($LASTEXITCODE -ne 0) { throw '调查失败，请查看 stderr' }
 & $py -B -m $verify $original --summary zh-CN
 & $py -B -m $verify $newReport --summary zh-CN
@@ -260,7 +262,7 @@ if ($LASTEXITCODE -ne 0) { throw '调查失败，请查看 stderr' }
 ```powershell
 $reportArgs = @()
 if ($anchor) { $reportArgs = @('--expected-sha256', $anchor.ToLowerInvariant()) }
-& $py -B -m $investigate --owner $owner --from-report $original --source-commit $commit @reportArgs --output $newReport
+& $py -B -m $investigate --owner $owner --from-report $original --source-commit $commit @reportArgs --output $newReport --summary zh-CN
 if ($LASTEXITCODE -ne 0) { throw '调查失败，请查看 stderr' }
 & $py -B -m $verify $original --source-commit $commit --compare $newReport --summary zh-CN @reportArgs
 ```
@@ -326,7 +328,7 @@ if ($LASTEXITCODE -ne 0 -or $candidates.Count -eq 0) { throw '无法从本地 Gi
 根据可信记录选定匹配的完整提交，赋给 `$commit`。将 `$report` 设为原目录外的新路径。临时导出的本地 Runtime 会先核对原会话，再做只读调查。报告采用原版本格式。也可从「原请求交接摘要」复制这两条命令。
 
 ```powershell
-& $py -B -m $investigate --owner $owner "--request=$request" --expected-owner-id $ownerId --source-commit $commit --output $report
+& $py -B -m $investigate --owner $owner "--request=$request" --expected-owner-id $ownerId --source-commit $commit --output $report --summary zh-CN
 if ($LASTEXITCODE -ne 0) { throw '旧版只读调查失败，请查看 stderr' }
 ```
 

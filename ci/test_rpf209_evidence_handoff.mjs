@@ -606,6 +606,10 @@ test("completed-session handoff pairs the downloaded investigation and original 
   replies.set(readPath, refreshed.bytes);
   pendingReport.resolve(refreshed.bytes);
   await until("the refreshed investigation fingerprint", () => hasText(refreshed.hash));
+  const unconfirmedOperation = refreshed.data.summary.domains.find(domain => domain.effect === "UNCONFIRMED").operation;
+  assert.equal(await hasText("Send unresolved effects for manual review and pause further writes."), true);
+  assert.equal(await evaluate(`Boolean([...document.querySelectorAll('section[aria-labelledby="ca-investigation"] dd code')]
+    .find(code => code.textContent === ${JSON.stringify(unconfirmedOperation)}))`), true);
   const savedRefreshed = await download("Download investigation", reportFilename(refreshed), refreshed.bytes);
   await click(evidenceActions + " summary", summaryTitle);
   const copiedRefreshed = await copy("Copy handoff summary");
@@ -653,14 +657,18 @@ test("completed-session handoff pairs the downloaded investigation and original 
   const pairedWitnessCommand = await copy("复制调查与原凭证核验命令");
   const reportInvestigationCommand = await copy("复制重新只读调查命令");
   const witnessInvestigationCommand = await copy("复制凭证调查命令");
+  await click(".locale-switcher button", "EN");
+  const englishWitnessInvestigation = await copy("Copy the Witness investigation command");
   assert.ok(reportInvestigationCommand.includes("if ($commit) { $verifyArgs += @('--source-commit', $commit) }"));
   assert.ok(reportInvestigationCommand.includes("'--expected-sha256', $anchor.ToLowerInvariant()"));
   assert.equal(reportInvestigationCommand.split("\n").at(-1),
-    "& $py -B -m runtime.runproof_runtime.effectwitness.competition_agent_investigate --owner $owner --from-report $file @verifyArgs --output $newReport");
+    "& $py -B -m runtime.runproof_runtime.effectwitness.competition_agent_investigate --owner $owner --from-report $file @verifyArgs --output $newReport --summary zh-CN");
   assert.ok(witnessInvestigationCommand.includes("'--expected-sha256', $witnessAnchor.ToLowerInvariant()"));
   assert.ok(witnessInvestigationCommand.includes("if ($commit) { $verifyArgs += @('--source-commit', $commit) }"));
   assert.equal(witnessInvestigationCommand.split("\n").at(-1),
-    "& $py -B -m runtime.runproof_runtime.effectwitness.competition_agent_investigate --owner $owner --from-witness $witness @verifyArgs --output $newReport");
+    "& $py -B -m runtime.runproof_runtime.effectwitness.competition_agent_investigate --owner $owner --from-witness $witness @verifyArgs --output $newReport --summary zh-CN");
+  assert.equal(englishWitnessInvestigation, witnessInvestigationCommand.replace("--summary zh-CN", "--summary en-US"));
+  assert.equal(await evaluate("document.documentElement.scrollWidth<=document.documentElement.clientWidth"), true);
   assert.equal(await evaluate("location.search"), "");
   assert.equal(await evaluate("document.querySelector('#ca-handoff-verification')"), null);
   assert.deepEqual(fixtureServer.requests.slice(handoffRequests), [{ method: "GET", path: api + "/capability" }]);
@@ -751,21 +759,28 @@ test("completed-session handoff pairs the downloaded investigation and original 
   const saveConflict = verifyCopiedCommand(pwsh, python,
     { file: savedReport, owner: join(scratch, "sender"), anchor: report.hash, commit: "", newReport: savedWitness },
     reportInvestigationCommand);
-  assert.deepEqual([saveConflict.exit, saveConflict.stdout], [3, ""]);
-  assert.deepEqual(JSON.parse(saveConflict.stderr), { status: "EVIDENCE_SAVE_UNAVAILABLE", reason: "OUTPUT_EXISTS" });
+  function guidedFailure(result, status, reason, expected) {
+    assert.deepEqual([result.exit, result.stdout], [3, ""]);
+    const lines = result.stderr.split(/\r?\n/);
+    assert.equal(lines.length, 2);
+    assert.deepEqual(JSON.parse(lines[0]), { status, reason });
+    assert.match(lines[1], expected);
+  }
+  guidedFailure(saveConflict, "EVIDENCE_SAVE_UNAVAILABLE", "OUTPUT_EXISTS", /选一个新文件名/);
   const missingDirectoryArgs = { owner: join(root, ".local", "rpf-100-product", "missing-" + id),
     witness: savedWitness, witnessAnchor: witness.hash, commit: null, newReport: join(scratch, "unavailable readback.json") };
   const witnessMissingOwner = verifyCopiedCommand(pwsh, python, missingDirectoryArgs, witnessInvestigationCommand);
-  assert.deepEqual([witnessMissingOwner.exit, witnessMissingOwner.stdout], [3, ""]);
-  assert.deepEqual(JSON.parse(witnessMissingOwner.stderr), { status: "INVESTIGATION_UNAVAILABLE", reason: "LEDGER_UNREADABLE" });
+  guidedFailure(witnessMissingOwner, "INVESTIGATION_UNAVAILABLE", "LEDGER_UNREADABLE", /ledger\.sqlite 和 owner\.json/);
   const reportInsteadOfWitness = verifyCopiedCommand(pwsh, python,
     { ...missingDirectoryArgs, witness: savedReport, witnessAnchor: report.hash }, witnessInvestigationCommand);
-  assert.deepEqual([reportInsteadOfWitness.exit, reportInsteadOfWitness.stdout], [3, ""]);
-  assert.deepEqual(JSON.parse(reportInsteadOfWitness.stderr), { status: "INVESTIGATION_UNAVAILABLE", reason: "WITNESS_REQUIRED" });
+  guidedFailure(reportInsteadOfWitness, "INVESTIGATION_UNAVAILABLE", "WITNESS_REQUIRED", /--from-report/);
+  const wrongVersion = verifyCopiedCommand(pwsh, python,
+    { ...missingDirectoryArgs, commit: "8065f220aa1505465dfbff477e070a99867e1acd" }, englishWitnessInvestigation);
+  guidedFailure(wrongVersion, "INVESTIGATION_UNAVAILABLE", "SOURCE_COMMIT_MISMATCH", /competition_agent_source_match.*--source-commit/);
   await assert.rejects(stat(missingDirectoryArgs.newReport), { code: "ENOENT" });
   assert.equal(fixtureServer.requests.length, handoffRequests + 1);
   Object.assign(offline, { ordinary, nonmatching, witnessInSecond, paired, reportOnly, witnessOnly,
-    missingWitness, wrongWitnessDigest, conflictingWitness, saveConflict, witnessMissingOwner, reportInsteadOfWitness });
+    missingWitness, wrongWitnessDigest, conflictingWitness, saveConflict, witnessMissingOwner, reportInsteadOfWitness, wrongVersion });
   for (const [saved, evidence] of copies) {
     assert.deepEqual(await readFile(saved), evidence.bytes);
     assert.deepEqual(await readFile(evidence.file), evidence.bytes);
@@ -784,7 +799,7 @@ test("completed-session handoff pairs the downloaded investigation and original 
     } };
   await writeFile(join(scratch, "result.json"),
     JSON.stringify({ ...receipt, copies: [copied, copiedRefreshed, copiedOther], reportInvestigationCommand,
-      pairedWitnessCommand, witnessInvestigationCommand, offline }, null, 2));
+      pairedWitnessCommand, witnessInvestigationCommand, englishWitnessInvestigation, offline }, null, 2));
   t.diagnostic("RPF-212 " + JSON.stringify(receipt));
   t.diagnostic("RPF-237 " + JSON.stringify({ browser: browser.product, provider: 0,
     copiedWitnessPair: true, retainedUnconfirmedReadback: true, pairExit: paired.exit,
@@ -802,6 +817,9 @@ test("completed-session handoff pairs the downloaded investigation and original 
   t.diagnostic("RPF-241 " + JSON.stringify({ browser: browser.product, provider: 0, copiedWitnessInvestigation: true,
     missingOwnerExit: witnessMissingOwner.exit, wrongTypeExit: reportInsteadOfWitness.exit,
     originalWitnessStillVerified: true, noNewReport: true, offlineRequests: 0 }));
+  t.diagnostic("RPF-242 " + JSON.stringify({ browser: browser.product, provider: 0, guideLocales: ["zh-CN", "en-US"],
+    missingOwnerExit: witnessMissingOwner.exit, wrongVersionExit: wrongVersion.exit, unconfirmedOperation,
+    noNewReport: true, offlineRequests: 0 }));
 });
 
 test("browser handoff shows configuration effects in state and receipts", { timeout: 75000 }, async t => {
@@ -1341,11 +1359,11 @@ test("separate preflight stops, a complete refusal and an interrupted reply with
       assert.ok(summary.includes("Original request ID " + id) && summary.includes("Original data directory ID " + ownerId));
       const terminal = `& $py -B -m runtime.runproof_runtime.effectwitness.competition_agent_investigate --owner $owner --request='${id}' --expected-owner-id '${ownerId}'`;
       const lines = summary.split("\n");
-      assert.ok(lines.includes(terminal + " --output $report"));
+      assert.ok(lines.includes(terminal + " --output $report --summary en-US"));
       assert.ok(lines.includes(terminal + " --original-witness --output $witness"));
       assert.ok(lines.includes(terminal.replace("competition_agent_investigate", "competition_agent_source_match") +
         " --summary en-US @candidates"));
-      assert.ok(lines.includes(terminal + " --source-commit $commit --output $report"));
+      assert.ok(lines.includes(terminal + " --source-commit $commit --output $report --summary en-US"));
       return match[0];
     }
 
