@@ -8,6 +8,16 @@ RunProof 从 `33cf231` 快进接回 RPF-148 的 `f713725`。94 个本地历史�
 
 38 份独立工作树已取消登记，原目录及实验文件保留，原登记和分支名与提交的映射存于本机 Git 忽略目录 `.local/one-main-2026-12-01/`。已有的未跟踪研究文件保留原位。唯一开发及交付目录为 `D:/CS/runproof` 的 `main`。 [D-028 补充](DECISIONS.md#2026-12-01-补充唯一工作区与同步验收) · [GPT Project 同步](../项目源文件/00-START_HERE.md#同步-gpt-project)
 
+## 2026-12-07 · RPF-238 从旧调查回到原会话
+
+普通网页提供「凭保存的报告重新只读调查」命令。`--from-report` 可与显式 `--source-commit` 配合，可另给原报告独立可信的 SHA-256。匹配的旧版验证器先核验原报告，随后按报告定位原目录、会话与已留存的事件。核对相符后，复用同一临时 Runtime 查询当前业务状态。新旧报告可各自核验并对照。 [Issue #127](https://github.com/MyKr-YSteinsK/runproof/issues/127)
+
+Windows Edge 在 390 像素复制，关闭网页服务后用 PowerShell 7.7.0 运行。原状态未变时得到相同字节。合成订单回到付款状态后，旧报告确认的退款在新读回中显示未观察到效果。配置数据暂时不可读时，新报告保留该项未确认。同编号的错目录、原会话缺失和记录前缀不符均在读取业务库前拒绝。同一会话后来补录的有效事件可继续使用。原报告、原 Witness、账本与合成业务文件保全，另行核验原 Witness 通过，13 个源码指纹一致，Provider 0。69 项聚焦 Python、161 项 Web、8 项浏览器、构建、类型和公开文档通过。证据见 `.local/rpf-238/`。
+
+实现提交 `d60d1a1a9790c29ccecc235a2f6d2ef7917c4452` 的产品 CI 通过 452 项，日志核对实际 checkout、旧报告定位及普通页的复制命令。Canonical `product-runtime/v33` 的 987 项必需检查为 982 项通过、5 项按规则跳过、0 缺项，三份制品已核对同次运行和提交。 [产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/47763737499/job/146444009669) · [发行检查](https://github.com/MyKr-YSteinsK/runproof/actions/runs/47763737479/job/146444009500)
+
+下一批检查保存新报告的失败和重试。RPF-238 实测错目录退出 3，PowerShell 的重定向仍留下 0 字节的文件。先查重，再核查失败时是否可只保留错误、重试是否可安全复用路径、同名并发能否各自得到明确结果，并一起验证网页命令、终端和原证据保全。
+
 ## 2026-12-07 · RPF-237 旧版调查摘要与原执行凭证核验
 
 从普通页复制文件核验命令。用显式 `--source-commit` 在临时 Runtime 中调用匹配的原验证器，终端可用同一份已核验字节输出中英文摘要。可带 `--witness` 分别核验报告和原凭证，再核对两份完整的原会话记录。两份文件各用自己的可信 SHA-256。 [Issue #126](https://github.com/MyKr-YSteinsK/runproof/issues/126)
