@@ -1,14 +1,20 @@
 """Investigate a stopped Reference Agent session or recover its stored original Witness."""
 import argparse
+from contextlib import contextmanager
+from functools import partial
+from hashlib import sha256
 import json
 from pathlib import Path
 import sqlite3
 import sys
+from zipfile import BadZipFile
 
-from .competition_agent_archive import ReadbackUnavailable, read_bound_session, run_readback
+from .competition_agent_archive import (WORK_PREFIX, ReadbackUnavailable, read_bound_session,
+                                        readback_in_snapshot, runtime_snapshot, verify_in_snapshot)
 from .competition_agent_investigation import verify_investigation_session
 from .competition_agent_session import SCHEMA, AgentProduct
-from .competition_agent_source_match import CandidateUnavailable, checked_source, commit_source, runtime_archive, valid_commit
+from .competition_agent_source_match import (CandidateUnavailable, artifact_source, checked_source, commit_source,
+                                             runtime_archive, valid_commit)
 from .competition_agent_verify import verify
 from .product_local_contracts import REQUEST, SESSION, canonical, strict
 from .product_local_ports import SQLITE_WAL_UNSUPPORTED
@@ -25,22 +31,33 @@ def _reject(reason, code, *, status="INVESTIGATION_UNAVAILABLE"):
     return code
 
 
-def _session_from_report(path, anchor):
+def _read_report(path):
     try:
         with path.open("rb") as stream:
-            raw = stream.read(MAX_WITNESS + 1)
+            return stream.read(MAX_WITNESS + 1)
     except (OSError, ValueError) as error:
         raise ValueError("REPORT_UNREADABLE") from error
+
+
+def _session_from_report(raw, anchor, verifier):
     try:
-        result = verify(raw, anchor)
+        result = verifier(raw, anchor)
     except (ValueError, IndexError, KeyError, TypeError, AttributeError, OSError, RecursionError) as error:
         reason = str(error)
-        if reason not in {"WITNESS_DIGEST", "INVESTIGATION_SOURCE_MISMATCH", "INVESTIGATION_LEGACY_SCHEMA"}:
+        if reason not in {"WITNESS_DIGEST", "INVESTIGATION_SOURCE_MISMATCH", "INVESTIGATION_LEGACY_SCHEMA",
+                          "HISTORICAL_VERIFIER_UNAVAILABLE"}:
             reason = "REPORT_INVALID"
         raise ValueError(reason) from error
     if "assessment" not in result:
         raise ValueError("REPORT_REQUIRED")
     return json.loads(raw)["session"]
+
+
+def _check_report_session(record, saved):
+    events = record.get("events")
+    if (any(record.get(key) != saved[key] for key in ("session_id", "owner_id", "request_id", "source"))
+            or not isinstance(events, list) or events[:len(saved["events"])] != saved["events"]):
+        raise ReadbackUnavailable("REPORT_SESSION_MISMATCH")
 
 
 def _witness_unavailable(reason, code=3):
@@ -77,22 +94,52 @@ def _recover_witness(app, field, identity, expected_owner):
     return 0
 
 
-def _investigate_at_commit(owner, field, identity, expected_owner, commit):
-    app, record = read_bound_session(owner, field, identity, expected_owner)
+@contextmanager
+def _matching_snapshot(commit, declared):
     try:
-        declared = checked_source(record["source"])
         actual = commit_source(commit)
     except CandidateUnavailable as error:
         raise ReadbackUnavailable("SOURCE_COMMIT_UNAVAILABLE") from error
-    except ValueError as error:
-        raise ReadbackUnavailable(str(error)) from error
     if declared != actual:
         raise ReadbackUnavailable("SOURCE_COMMIT_MISMATCH")
     try:
         runtime_zip = runtime_archive(commit)
-    except CandidateUnavailable as error:
+    except (CandidateUnavailable, UnicodeError) as error:
         raise ReadbackUnavailable("SOURCE_EXPORT_FAILED") from error
-    return run_readback(runtime_zip, app.owner, record)
+    try:
+        with runtime_snapshot(runtime_zip, WORK_PREFIX) as location:
+            yield location
+    except (BadZipFile, OSError) as error:
+        raise ReadbackUnavailable("HISTORICAL_READBACK_UNAVAILABLE") from error
+
+
+def _investigate_at_commit(owner, field, identity, expected_owner, commit):
+    app, record = read_bound_session(owner, field, identity, expected_owner)
+    try:
+        declared = checked_source(record["source"])
+    except ValueError as error:
+        raise ReadbackUnavailable(str(error)) from error
+    with _matching_snapshot(commit, declared) as location:
+        return readback_in_snapshot(location, app.owner, record)
+
+
+def _investigate_report_at_commit(owner, raw, anchor, commit):
+    if len(raw) > MAX_WITNESS or (anchor is not None and sha256(raw).hexdigest() != anchor):
+        raise ValueError("WITNESS_DIGEST")
+    try:
+        declared = artifact_source(raw)
+    except ValueError as error:
+        raise ValueError("REPORT_INVALID") from error
+    with _matching_snapshot(commit, declared) as location:
+        saved = _session_from_report(raw, anchor, partial(verify_in_snapshot, location))
+        try:
+            app, record = read_bound_session(owner, "id", saved["session_id"], saved["owner_id"])
+        except ReadbackUnavailable as error:
+            if str(error) == "OWNER_ID_MISMATCH":
+                raise ReadbackUnavailable("REPORT_OWNER_MISMATCH") from error
+            raise
+        _check_report_session(record, saved)
+        return readback_in_snapshot(location, app.owner, record)
 
 
 def main(argv=None):
@@ -118,8 +165,9 @@ def main(argv=None):
     if len(args.owner) != 1 or len(args.expected_sha256) > 1 or len(args.expected_owner_id) > 1:
         return _reject("INVALID_ARGUMENTS", 2)
     if args.source_commit and (len(args.source_commit) != 1 or not valid_commit(args.source_commit[0])
-                               or args.original_witness or args.from_report is not None):
+                               or args.original_witness):
         return _reject("INVALID_ARGUMENTS", 2)
+    commit = args.source_commit[0].lower() if args.source_commit else None
     expected_owner = args.expected_owner_id[0] if args.expected_owner_id else None
     if expected_owner is not None and (args.from_report is not None or not SESSION.fullmatch(expected_owner)):
         return _reject("INVALID_ARGUMENTS", 2)
@@ -130,9 +178,14 @@ def main(argv=None):
             return _reject("INVALID_ARGUMENTS", 2)
         anchor = args.expected_sha256[0] if args.expected_sha256 else None
         try:
-            saved = _session_from_report(args.from_report[0], anchor)
+            raw = _read_report(args.from_report[0])
+            if commit is not None:
+                report_bytes = _investigate_report_at_commit(args.owner[0], raw, anchor, commit)
+                sys.stdout.buffer.write(report_bytes)
+                return 0
+            saved = _session_from_report(raw, anchor, verify)
         except ValueError as error:
-            return _reject(str(error), 3)
+            return _reject(str(error), 1 if str(error) == "SESSION_NOT_FOUND" else 3)
         field, identity = "id", saved["session_id"]
         expected_owner = saved["owner_id"]
         owner_mismatch = "REPORT_OWNER_MISMATCH"
@@ -146,9 +199,8 @@ def main(argv=None):
         identity = identities[0]
 
     try:
-        if args.source_commit:
-            report_bytes = _investigate_at_commit(args.owner[0], field, identity, expected_owner,
-                                                   args.source_commit[0].lower())
+        if commit is not None:
+            report_bytes = _investigate_at_commit(args.owner[0], field, identity, expected_owner, commit)
             sys.stdout.buffer.write(report_bytes)
             return 0
         app = AgentProduct(args.owner[0])
@@ -165,12 +217,8 @@ def main(argv=None):
             verify_investigation_session(record)
             if saved is None and expected_owner is not None and record["owner_id"] != expected_owner:
                 return _reject(owner_mismatch, 3)
-            if saved is not None and (
-                (record["session_id"], record["owner_id"], record["request_id"]) !=
-                (saved["session_id"], saved["owner_id"], saved["request_id"])
-                or record["events"][:len(saved["events"])] != saved["events"]
-            ):
-                return _reject("REPORT_SESSION_MISMATCH", 3)
+            if saved is not None:
+                _check_report_session(record, saved)
             report = app.investigate(record)
     except ReadbackUnavailable as error:
         return _reject(str(error), 1 if str(error) == "SESSION_NOT_FOUND" else 3)

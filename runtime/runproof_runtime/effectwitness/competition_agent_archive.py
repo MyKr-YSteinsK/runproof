@@ -9,7 +9,7 @@ import sqlite3
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
-from zipfile import BadZipFile, ZipFile
+from zipfile import ZipFile
 
 
 DRIVER = Path(__file__).resolve()
@@ -60,18 +60,17 @@ def runtime_snapshot(runtime_zip, prefix):
         yield Path(location)
 
 
-def run_readback(runtime_zip, owner, record):
+def readback_in_snapshot(location, owner, record):
     from .product_local_contracts import digest
 
     # Isolation keeps imports in the archive. The worker still confines the owner to this repository.
     try:
-        with runtime_snapshot(runtime_zip, WORK_PREFIX) as location:
-            job = subprocess.run(
-                [sys.executable, "-I", "-S", "-B", str(DRIVER), str(owner),
-                 record["session_id"], record["owner_id"], digest(record)],
-                cwd=location, stdin=subprocess.DEVNULL, capture_output=True, timeout=45,
-            )
-    except (BadZipFile, OSError, subprocess.SubprocessError) as error:
+        job = subprocess.run(
+            [sys.executable, "-I", "-S", "-B", str(DRIVER), str(owner),
+             record["session_id"], record["owner_id"], digest(record)],
+            cwd=location, stdin=subprocess.DEVNULL, capture_output=True, timeout=45,
+        )
+    except (OSError, subprocess.SubprocessError) as error:
         raise ReadbackUnavailable("HISTORICAL_READBACK_UNAVAILABLE") from error
     if job.returncode == 0 and job.stdout:
         return job.stdout

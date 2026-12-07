@@ -650,6 +650,12 @@ test("completed-session handoff pairs the downloaded investigation and original 
   await until("the ordinary page's capability request", () => fixtureServer.requests.length === handoffRequests + 1);
   const ordinaryCommand = await copy("复制两份报告的对照命令");
   const pairedWitnessCommand = await copy("复制调查与原凭证核验命令");
+  const reportInvestigationCommand = await copy("复制重新只读调查命令");
+  assert.ok(reportInvestigationCommand.includes("Test-Path -LiteralPath $newReport"));
+  assert.ok(reportInvestigationCommand.includes("if ($commit) { $verifyArgs += @('--source-commit', $commit) }"));
+  assert.ok(reportInvestigationCommand.includes("'--expected-sha256', $anchor.ToLowerInvariant()"));
+  assert.equal(reportInvestigationCommand.split("\n").at(-1),
+    "& $py -B -m runtime.runproof_runtime.effectwitness.competition_agent_investigate --owner $owner --from-report $file @verifyArgs > $newReport");
   assert.equal(await evaluate("location.search"), "");
   assert.equal(await evaluate("document.querySelector('#ca-handoff-verification')"), null);
   assert.deepEqual(fixtureServer.requests.slice(handoffRequests), [{ method: "GET", path: api + "/capability" }]);
@@ -729,11 +735,14 @@ test("completed-session handoff pairs the downloaded investigation and original 
       otherSession: { exit: nonmatching.exit, ...JSON.parse(nonmatching.stdout) },
       witness: { exit: witnessInSecond.exit, ...JSON.parse(witnessInSecond.stdout) },
     } };
-  await writeFile(join(scratch, "result.json"), JSON.stringify({ ...receipt, copies: [copied, copiedRefreshed, copiedOther], offline }, null, 2));
+  await writeFile(join(scratch, "result.json"),
+    JSON.stringify({ ...receipt, copies: [copied, copiedRefreshed, copiedOther], reportInvestigationCommand, offline }, null, 2));
   t.diagnostic("RPF-212 " + JSON.stringify(receipt));
   t.diagnostic("RPF-237 " + JSON.stringify({ browser: browser.product, provider: 0,
     copiedWitnessPair: true, retainedUnconfirmedReadback: true, pairExit: paired.exit,
     conflictingWitnessExit: conflictingWitness.exit, report: refreshed.hash, witness: witness.hash }));
+  t.diagnostic("RPF-238 " + JSON.stringify({ browser: browser.product, provider: 0,
+    copiedReportInvestigation: true, originalReportInput: true, separateOutput: true, offlineRequests: 0 }));
 });
 
 test("browser handoff shows configuration effects in state and receipts", { timeout: 75000 }, async t => {

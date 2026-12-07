@@ -125,6 +125,13 @@ function verifyInvestigationAndWitnessCommand(label: Label) {
   ].join("\n");
 }
 
+const reinvestigateSavedReportCommand = [
+  "if (Test-Path -LiteralPath $newReport) { throw 'INVESTIGATION_OUTPUT_EXISTS' }",
+  ...savedDigestArguments,
+  "if ($commit) { $verifyArgs += @('--source-commit', $commit) }",
+  "& $py -B -m runtime.runproof_runtime.effectwitness.competition_agent_investigate --owner $owner --from-report $file @verifyArgs > $newReport",
+].join("\n");
+
 type InvestigationRead = { state: "loading" }
   | ({ state: "ready" } & Awaited<ReturnType<typeof readAgentInvestigation>>)
   | { state: "unavailable"; reason: string };
@@ -328,6 +335,13 @@ function SavedEvidenceVerification({ label }: { label: Label }) {
     <CopyVerificationCommand heading={label("一起核对调查与原凭证", "Check the investigation and original Witness")}
       copyLabel={label("复制调查与原凭证核验命令", "Copy the investigation and Witness check command")}
       command={verifyInvestigationAndWitnessCommand(label)} label={label} />
+    <p>{label(
+      "用保存的调查回到原目录时，让 $file 指向原报告，$owner 指向已停止写入的数据目录。在 PowerShell 7.4 或以上，将 $newReport 设为目录外尚不存在的文件。沿用旧报告的 $anchor 和匹配版本 $commit，成功后可对照新旧报告。",
+      "To revisit the original directory, set $file to the saved investigation and $owner to the stopped data directory. In PowerShell 7.4 or later, set $newReport to a new file outside that directory. Reuse the saved report's $anchor and matching $commit, then compare the two reports after a successful read.",
+    )}</p>
+    <CopyVerificationCommand heading={label("凭保存的报告重新只读调查", "Run a new read-only investigation from a saved report")}
+      copyLabel={label("复制重新只读调查命令", "Copy the new read-only investigation command")}
+      command={reinvestigateSavedReportCommand} label={label} />
     <p>{label("要对照同一会话的两份调查，把 $firstFile 和 $secondFile 设为带引号的实际文件路径。终端按输入顺序显示报告 A、B。",
       "To compare two investigations from the same session, set $firstFile and $secondFile to their quoted paths. The terminal lists reports A and B in input order.")}</p>
     <CopyVerificationCommand key={comparisonCommand} heading={label("对照两份调查报告", "Compare two investigation reports")}

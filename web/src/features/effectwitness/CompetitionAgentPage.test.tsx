@@ -733,6 +733,26 @@ it("offers a paired file check with separate trusted digests and an optional mat
   }
 });
 
+it("copies a report-bound read-only investigation into a new file", () => {
+  const render = (language: string) => {
+    vi.stubGlobal("navigator", { language });
+    return renderToStaticMarkup(<I18nProvider><CompetitionAgentPage search="" /></I18nProvider>);
+  };
+  for (const [language, button] of [
+    ["en-US", "Copy the new read-only investigation command"],
+    ["zh-CN", "复制重新只读调查命令"],
+  ]) {
+    const markup = render(language);
+    expect(markup).toContain(button);
+    expect(markup).toContain("PowerShell 7.4");
+    expect(markup).toContain("Test-Path -LiteralPath $newReport");
+    expect(markup).toContain("INVESTIGATION_OUTPUT_EXISTS");
+    expect(markup).toContain("&#x27;--expected-sha256&#x27;, $anchor.ToLowerInvariant()");
+    expect(markup).toContain("if ($commit) { $verifyArgs += @(&#x27;--source-commit&#x27;, $commit) }");
+    expect(markup).toContain("competition_agent_investigate --owner $owner --from-report $file @verifyArgs &gt; $newReport");
+  }
+});
+
 it("pairs each report with its own path variable and the corresponding digest", () => {
   const original = "a".repeat(64);
   const current = "b".repeat(64);

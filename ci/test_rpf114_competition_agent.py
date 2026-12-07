@@ -499,6 +499,93 @@ with patch("socket.socket", side_effect=AssertionError("fixture must stay offlin
                 self.assertEqual({p: (sha256(p.read_bytes()).hexdigest(), p.stat().st_mtime_ns)
                                   for p in owner.rglob("*") if p.is_file()}, before)
 
+    def test_historical_investigation_from_report_binds_owner_and_retained_event_prefix(self):
+        project, old_commit, snapshot = self.archived_runtime()
+        owner_root = competition_agent_archive.OWNER_ROOT
+        owner_root.mkdir(parents=True, exist_ok=True)
+        fixture = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="report-history-", dir=owner_root)))
+        python = [sys.executable, "-E", "-S", "-B"]
+        prepare = """
+from pathlib import Path
+import shutil
+import sys
+from unittest.mock import patch
+from runtime.runproof_runtime.effectwitness import product_local_session
+from runtime.runproof_runtime.effectwitness.competition_agent import AgentPolicy, MODE
+from runtime.runproof_runtime.effectwitness.competition_agent_session import AgentProduct
+from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical
+
+class InterruptedFixture(BaseException):
+    pass
+
+fixture = Path(sys.argv[1])
+product_local_session.ROOT = fixture
+owner = fixture / "original owner"
+request = "rpf238-retained-prefix"
+emit = AgentProduct.emit
+
+def interrupt(self, record, kind, origin, data):
+    emit(self, record, kind, origin, data)
+    if kind == "VERIFIED_FEEDBACK":
+        raise InterruptedFixture
+
+def saved_readback(path):
+    with AgentProduct(owner).open(readonly=True) as app:
+        record, witness = app.lookup("request", request)
+        assert witness is None and record["provider_reservations"] == 0
+        path.write_bytes(canonical(app.investigate(record)))
+
+with patch("socket.socket", side_effect=AssertionError("offline fixture opened a socket")):
+    AgentProduct.initialize(owner)
+    try:
+        with AgentProduct(owner).open() as writer, patch.object(AgentProduct, "emit", interrupt):
+            writer.create({"mode": MODE, "request_id": request})
+    except InterruptedFixture:
+        pass
+    else:
+        raise AssertionError("the fixture did not stop")
+    saved_readback(fixture / "earlier report.json")
+    shutil.copytree(owner, fixture / "stale" / owner.name)
+    with patch.object(AgentPolicy, "propose", side_effect=AssertionError("opening the stopped data must not replay")):
+        with AgentProduct(owner).open():
+            pass
+    saved_readback(fixture / "later report.json")
+    AgentProduct.initialize(fixture / "other owner")
+"""
+        subprocess.run([*python, "-c", prepare, str(fixture)], cwd=snapshot, check=True, capture_output=True, timeout=35)
+        earlier = fixture / "earlier report.json"
+        later = fixture / "later report.json"
+        owner = fixture / "original owner"
+        old_session = strict(earlier.read_bytes())["session"]
+        new_session = strict(later.read_bytes())["session"]
+        self.assertEqual(old_session["status"], "RUNNING")
+        self.assertEqual(new_session["status"], "RECONCILE_REQUIRED")
+        self.assertEqual(new_session["events"][:-1], old_session["events"])
+        before = {p: (sha256(p.read_bytes()).hexdigest(), p.stat().st_mtime_ns)
+                  for p in fixture.rglob("*") if p.is_file()}
+
+        def refresh(directory, original, anchor):
+            return subprocess.run(
+                [*python, "-m", competition_agent_investigate.__name__, "--owner", str(directory),
+                 "--from-report", str(original), "--expected-sha256", anchor, "--source-commit", old_commit],
+                cwd=project, capture_output=True, timeout=55,
+            )
+
+        anchor = before[earlier][0]
+        accepted = refresh(owner, earlier, anchor)
+        self.assertEqual((accepted.returncode, accepted.stdout, accepted.stderr), (0, later.read_bytes(), b""))
+        for directory, original, digest_value, reason in (
+            (fixture / "stale" / owner.name, later, before[later][0], "REPORT_SESSION_MISMATCH"),
+            (fixture / "other owner", earlier, anchor, "REPORT_OWNER_MISMATCH"),
+            (fixture / "absent owner", earlier, "0" * 64, "WITNESS_DIGEST"),
+        ):
+            with self.subTest(reason=reason):
+                rejected = refresh(directory, original, digest_value)
+                self.assertEqual((rejected.returncode, rejected.stdout, json.loads(rejected.stderr)["reason"]),
+                                 (3, b"", reason))
+        self.assertEqual({p: (sha256(p.read_bytes()).hexdigest(), p.stat().st_mtime_ns)
+                          for p in fixture.rglob("*") if p.is_file()}, before)
+
     def test_ledger_source_match_rejects_another_directory_before_git_and_only_selects_from_ledger(self):
         record, _ = self.run_session()
         args = ["--owner", str(self.owner), "--session", record["session_id"], "--expected-owner-id"]
