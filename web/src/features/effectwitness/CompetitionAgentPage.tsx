@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { navigate } from "../../app/navigation";
 import { AppShell } from "../../components/AppShell";
-import { useI18n } from "../../i18n";
+import { useI18n, type Locale } from "../../i18n";
 import {
   AgentLookupFailure, agentApi, agentExportAvailability, agentMode, investigationSchema, mayStart,
   normalizeAgentRequestId, normalizeAgentSessionId,
@@ -261,9 +261,10 @@ function SavedEvidenceSourceRecovery({ label, id }: { label: Label; id?: string 
   </details>;
 }
 
+const agentFileVerifier = "runtime.runproof_runtime.effectwitness.competition_agent_verify_file";
+
 function fileVerificationCommand(file: "$file" | "$handoffFile" | "$currentFile" | "$firstFile" | "$verifyFile", hash?: string) {
-  const verifier = "runtime.runproof_runtime.effectwitness.competition_agent_verify_file";
-  return `& $py -B -m ${verifier} ${file}` + (hash === undefined ? "" : ` --expected-sha256 ${hash}`);
+  return `& $py -B -m ${agentFileVerifier} ${file}` + (hash === undefined ? "" : ` --expected-sha256 ${hash}`);
 }
 
 function fileComparisonCommand(firstCommand: string, secondFile: "$secondFile" | "$currentFile", label: Label, secondDigest?: string) {
@@ -312,8 +313,9 @@ export function EvidenceVerification({ kind, hash, label }: {
   </details>;
 }
 
-function CopyVerificationCommand({ heading, copyLabel, command, label, suggestedFilename }: {
+function CopyVerificationCommand({ heading, copyLabel, command, label, suggestedFilename, previewAfterButton = false }: {
   heading: string; copyLabel: string; command: string; label: Label; suggestedFilename?: string;
+  previewAfterButton?: boolean;
 }) {
   const [copied, setCopied] = useState<"yes" | "unavailable">();
   async function copy() {
@@ -327,19 +329,126 @@ function CopyVerificationCommand({ heading, copyLabel, command, label, suggested
   return <div>
     <h4>{heading}</h4>
     {suggestedFilename && <p>{label("建议文件名", "Suggested filename")} <code>{suggestedFilename}</code></p>}
-    <pre>{command}</pre>
+    {!previewAfterButton && <pre>{command}</pre>}
     <button type="button" onClick={() => void copy()}>{copyLabel}</button>
     {copied && <p role="status">{copied === "yes" ? label("已复制核验命令。", "Verification command copied.")
       : label("剪贴板不可用。请选中命令手动复制。", "Clipboard unavailable. Select and copy the command manually.")}</p>}
+    {previewAfterButton && <pre>{command}</pre>}
   </div>;
 }
 
-function SavedEvidenceVerification({ label }: { label: Label }) {
+type SavedEvidenceMode = "single" | "compare" | "witness";
+const emptyEvidenceCommand = {
+  pythonPath: "",
+  firstPath: "",
+  firstDigest: "",
+  secondPath: "",
+  secondDigest: "",
+  sourceCommit: "",
+};
+type EvidenceCommandFields = typeof emptyEvidenceCommand;
+
+function optionalHex(value: string, length: 40 | 64) {
+  const hex = value.trim().toLowerCase();
+  return hex === "" || (hex.length === length && /^[0-9a-f]+$/.test(hex)) ? hex : null;
+}
+
+function preparedPath(value: string) {
+  if (/[\x00-\x1f]/.test(value)) return "";
+  // Explorer's Copy as path supplies a surrounding pair of double quotes.
+  return value.trim().replace(/^"(.*)"$/, "$1");
+}
+
+function powerShellLiteral(value: string) {
+  // PowerShell treats typographic single quotes as string delimiters too.
+  return `'${value.replace(/['‘’‚‛]/g, "$&$&")}'`;
+}
+
+export function preparedEvidenceCommand(mode: SavedEvidenceMode, fields: EvidenceCommandFields, locale: Locale) {
+  const python = preparedPath(fields.pythonPath);
+  const first = preparedPath(fields.firstPath);
+  const digest = optionalHex(fields.firstDigest, 64);
+  const commit = optionalHex(fields.sourceCommit, 40);
+  if (!python || !first || digest === null || commit === null) return null;
+
+  const command = ["&", powerShellLiteral(python), "-B", "-m", agentFileVerifier, "--summary", locale];
+  if (digest) command.push("--expected-sha256", digest);
+  if (mode !== "single") {
+    const second = preparedPath(fields.secondPath);
+    const secondDigest = optionalHex(fields.secondDigest, 64);
+    if (!second || secondDigest === null) return null;
+    // Pass the option and its path as one argument, even for a name beginning with a dash.
+    command.push(powerShellLiteral(`--${mode}=${second}`));
+    if (secondDigest) command.push(`--${mode}-sha256`, secondDigest);
+  }
+  if (commit) command.push("--source-commit", commit);
+  return [...command, "--", powerShellLiteral(first)].join(" ");
+}
+
+function PrepareSavedEvidenceCommand({ label }: { label: Label }) {
+  const { locale } = useI18n();
+  const [mode, setMode] = useState<SavedEvidenceMode>("single");
+  const [fields, setFields] = useState(emptyEvidenceCommand);
+  const command = preparedEvidenceCommand(mode, fields, locale);
+  const fingerprintError = label("填入完整的 64 位 SHA-256 指纹。", "Enter a full 64-character SHA-256 fingerprint.");
+  const commitError = label("填入完整的 40 位 Git 提交号。", "Enter the full 40-character Git commit ID.");
+  const compare = mode === "compare";
+  const twoFiles = mode !== "single";
+
+  function field(name: keyof EvidenceCommandFields, title: string, error?: string) {
+    const id = `ca-prepared-${name}`;
+    return <label htmlFor={id}>{title}
+      <input id={id} type="text" value={fields[name]} spellCheck={false} autoComplete="off"
+        aria-invalid={error ? true : undefined} aria-describedby={error ? `${id}-error` : undefined}
+        onChange={event => {
+          const value = event.currentTarget.value;
+          setFields(current => ({ ...current, [name]: value }));
+        }} />
+      {error && <small id={`${id}-error`}>{error}</small>}
+    </label>;
+  }
+
+  return <div className="ca-prepared-evidence">
+    <p>{label("填入路径及已有的可信指纹。复制命令，在 RunProof 仓库根目录的 PowerShell 运行。",
+      "Enter the paths and any trusted fingerprints. Copy the command and run it in PowerShell at the RunProof repository root.")}</p>
+    <div className="ca-prepared-fields">
+      <label htmlFor="ca-prepared-mode">{label("手头的文件", "Files you received")}
+        <select id="ca-prepared-mode" value={mode} onChange={event => {
+          setMode(event.target.value as SavedEvidenceMode);
+          setFields(current => ({ ...emptyEvidenceCommand, pythonPath: current.pythonPath }));
+        }}>
+          <option value="single">{label("一份调查报告或原凭证", "One report or Witness")}</option>
+          <option value="compare">{label("同一会话的两份调查报告", "Two reports for one session")}</option>
+          <option value="witness">{label("调查报告和原凭证", "Report and original Witness")}</option>
+        </select>
+      </label>
+      {field("pythonPath", label("已安装的 Python 路径", "Installed Python path"))}
+      {field("firstPath", compare ? label("报告 A 路径", "Report A path")
+        : twoFiles ? label("调查报告路径", "Investigation path") : label("文件路径", "File path"))}
+      {field("firstDigest", compare ? label("报告 A 指纹（可选）", "Report A fingerprint (optional)")
+        : twoFiles ? label("调查指纹（可选）", "Investigation fingerprint (optional)") : label("文件指纹（可选）", "File fingerprint (optional)"),
+      optionalHex(fields.firstDigest, 64) === null ? fingerprintError : undefined)}
+      {twoFiles && <>
+        {field("secondPath", compare ? label("报告 B 路径", "Report B path") : label("原凭证路径", "Original Witness path"))}
+        {field("secondDigest", compare ? label("报告 B 指纹（可选）", "Report B fingerprint (optional)")
+          : label("原凭证指纹（可选）", "Witness fingerprint (optional)"),
+        optionalHex(fields.secondDigest, 64) === null ? fingerprintError : undefined)}
+      </>}
+    </div>
+    <details>
+      <summary>{label("用匹配的旧版本核验", "Use a matching older version")}</summary>
+      {field("sourceCommit", label("可信的匹配 Git 提交号（可选）", "Trusted matching Git commit ID (optional)"),
+        optionalHex(fields.sourceCommit, 40) === null ? commitError : undefined)}
+    </details>
+    {command && <CopyVerificationCommand key={command} heading={label("PowerShell 命令", "PowerShell command")}
+      copyLabel={label("复制准备好的命令", "Copy the prepared command")} command={command} label={label} previewAfterButton />}
+  </div>;
+}
+
+function ManualSavedEvidenceVerification({ label }: { label: Label }) {
   const comparisonCommand = fileComparisonCommand(fileVerificationCommand("$firstFile"), "$secondFile", label);
-  return <details id="ca-saved-evidence">
-    <summary>{label("核验或对照已保存的证据", "Verify or compare saved evidence")}</summary>
-    <p>{label("可以核验已保存的调查 JSON 或原 Agent Witness。Gateway 关闭或原数据目录不可用时，仍可用本机文件和匹配的 RunProof 源码核验。",
-      "Verify a saved investigation JSON or original Agent Witness. You can do this with the file and matching RunProof source while the Gateway and original data directory are unavailable.")}</p>
+  return <details id="ca-saved-evidence-manual">
+    <summary>{label("手动命令与其他核对", "Manual commands and other checks")}</summary>
     <p>{label("在 RunProof 仓库根打开 PowerShell。把 $py 设为已安装的 Python 路径，把 $file 设为保存文件的完整路径。用引号包住路径。",
       "Open PowerShell in the RunProof repository root. Set $py to the installed Python path and $file to the full path of the saved file. Quote both paths.")}</p>
     <p>{label("如果有单独保存的可信记录，将对应文件的完整 SHA-256 指纹转为小写，赋给 $anchor，再运行指纹核验命令。",
@@ -407,6 +516,16 @@ function SavedEvidenceVerification({ label }: { label: Label }) {
         "Set $file to the report identified in the terminal, then open Find matching source and verify the file below. Verify the reports individually if they require different source versions.")}</dd>
     </dl>
     <FileVerificationResults label={label} contentOnly />
+  </details>;
+}
+
+function SavedEvidenceVerification({ label }: { label: Label }) {
+  return <details id="ca-saved-evidence">
+    <summary>{label("核验或对照已保存的证据", "Verify or compare saved evidence")}</summary>
+    <p>{label("Gateway 关闭或原数据目录不可用时，仍可用保存的文件和匹配的 RunProof 源码核验。",
+      "Use the saved files and matching RunProof source even when the Gateway or original data directory is unavailable.")}</p>
+    <PrepareSavedEvidenceCommand label={label} />
+    <ManualSavedEvidenceVerification label={label} />
   </details>;
 }
 

@@ -15,6 +15,15 @@
 .ca-lookup-kind{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
 .ca-lookup-kind select{padding:6px 8px;border:1px solid #648f90;border-radius:6px;background:#fff;color:#122939;font:inherit}
 .ca-session-lookup input{flex:1 1 17rem;max-width:30rem;min-width:0;padding:7px 10px;border:1px solid #648f90;border-radius:6px;background:#fff;color:#122939;font:inherit}
+.ca-prepared-evidence{display:grid;gap:10px;margin:12px 0}
+.ca-prepared-evidence > p{margin:0}
+.ca-prepared-evidence h4{margin:0 0 8px}
+.ca-prepared-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px}
+.ca-prepared-evidence label{display:grid;align-content:start;gap:4px;min-width:0}
+.ca-prepared-evidence input,.ca-prepared-evidence select{box-sizing:border-box;width:100%;min-width:0;padding:7px 10px;border:1px solid #648f90;border-radius:6px;background:#fff;color:#122939;font:inherit}
+.ca-prepared-evidence input[aria-invalid=true]{border-color:#a84321}
+.ca-prepared-evidence small{color:#8a3217}
+.ca-prepared-evidence details label{margin-top:6px}
 .ca-panel nav a{color:#0c6763;text-decoration:underline}
 .ca-contracts,.ca-columns{display:grid;gap:10px;grid-template-columns:repeat(3,minmax(0,1fr))}
 .ca-columns{grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
@@ -36,4 +45,4 @@
 .ca-handoff-table th{background:#eaf4f5}
 .ca-handoff-table small{display:block;color:#754217}
 @media(max-width:950px){.ca-columns{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:580px){.ca-contracts{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:580px){.ca-contracts,.ca-prepared-fields{grid-template-columns:minmax(0,1fr)}}

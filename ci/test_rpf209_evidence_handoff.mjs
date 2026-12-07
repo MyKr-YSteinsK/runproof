@@ -314,7 +314,11 @@ function verifyCopiedCommand(pwsh, python, variables, command) {
   const quote = value => "'" + value.replaceAll("'", "''") + "'";
   const assignments = Object.entries({ py: python, ...variables })
     .map(([name, value]) => "$" + name + " = " + (value === null ? "$null" : quote(value)));
-  const script = [...assignments, command, "exit $LASTEXITCODE"].join("\n");
+  return runPowerShell(pwsh, [...assignments, command].join("\n"));
+}
+
+function runPowerShell(pwsh, command) {
+  const script = command + "\nexit $LASTEXITCODE";
   const encoded = Buffer.from(script, "utf16le").toString("base64");
   return { command: script, ...run(pwsh, ["-NoProfile", "-NonInteractive", "-EncodedCommand", encoded]) };
 }
@@ -652,6 +656,7 @@ test("completed-session handoff pairs the downloaded investigation and original 
   await visit(fixtureServer.origin + route);
   await click(".locale-switcher button", "中文");
   await click("#ca-saved-evidence summary", "核验或对照已保存的证据");
+  await click("#ca-saved-evidence-manual > summary", "手动命令与其他核对");
   await until("the ordinary page's capability request", () => fixtureServer.requests.length === handoffRequests + 1);
   const ordinaryCommand = await copy("复制两份报告的对照命令");
   const pairedWitnessCommand = await copy("复制调查与原凭证核验命令");
@@ -909,6 +914,168 @@ test("completed-session handoff pairs the downloaded investigation and original 
     verifiedSessions: [id, otherId], reportDigests: [report.hash, otherReport.hash],
     wrongPairExit: nonmatching.exit, missingFirstExit: missingFirstReport.exit, missingSecondExit: missingSecondReport.exit,
     correctedPairExit: correctedPair.exit, uncheckedSecondIdentified: true, offlineRequests: 0 }));
+});
+
+test("ordinary evidence command prepares the received files without editing terminal arguments", { timeout: 75000 }, async t => {
+  const python = executable("RPF209_PYTHON");
+  const pwsh = executable("RPF209_PWSH");
+  const { build, scratch, downloads } = await browserScratch("rpf-212");
+  const capabilities = prepareEvidence(python, scratch, "completed");
+  assert.ok(Object.values(capabilities).every(capability => capability.provider_reservations === 0));
+  const [report, witness, refreshed, other] = await Promise.all(
+    ["sender-report", "sender-witness", "refreshed-report", "other-report"]
+      .map(name => readEvidence(join(scratch, name + ".json"))));
+  const id = report.data.session.session_id;
+  const readPath = api + "/investigation/" + id;
+  const replies = evidenceReplies(capabilities.sender, report, witness);
+  const fixture = await serveFixture(t, build, replies);
+  const { browser, page, events, evaluate, visit, click, copy, download, hasText } =
+    await evidenceBrowser(t, executable("RPF209_BROWSER"), scratch, downloads, fixture);
+  await visit(fixture.origin + route + "?session=" + id);
+  await until("the initial investigation", () => hasText(report.hash));
+  const first = await download("Download investigation", reportFilename(report), report.bytes, 0, "team’s original 'report A'.json");
+  const original = await download("Download Agent Witness", id + "-witness.json", witness.bytes, 1);
+  replies.set(readPath, refreshed.bytes);
+  await click(".competition-agent button", "Refresh read-only results");
+  await until("the new investigation", () => hasText(refreshed.hash));
+  const second = await download("Download investigation", reportFilename(refreshed), refreshed.bytes, 0, "team’s later report B.json");
+  const received = [[first, report], [second, refreshed], [original, witness], [other.file, other]];
+  const facts = () => Promise.all(received.map(async ([path]) => ({
+    hash: digest(await readFile(path)), time: (await stat(path, { bigint: true })).mtimeNs.toString(),
+  })));
+  const before = await facts();
+  assert.deepEqual(before.map(item => item.hash), received.map(([, file]) => file.hash));
+
+  const sessionRequests = fixture.requests.length;
+  replies.delete(api + "/capability");
+  await visit(fixture.origin + route);
+  await until("the ordinary capability request", () => fixture.requests.length === sessionRequests + 1);
+  await click(".locale-switcher button", "中文");
+  await click("#ca-saved-evidence > summary", "核验或对照已保存的证据");
+  await page("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
+  assert.equal(await evaluate("location.search"), "");
+  assert.equal(await evaluate("document.querySelector('#ca-saved-evidence-manual').open"), false);
+
+  const preparedButton = ".ca-prepared-evidence button";
+  const fieldValue = name => evaluate("document.getElementById(" + JSON.stringify("ca-prepared-" + name) + ")?.value");
+  async function fill(name, value) {
+    const target = JSON.stringify("ca-prepared-" + name);
+    await evaluate("(() => {const input=document.getElementById(" + target + ");input.focus();input.select();return true})()");
+    if (value) await page("Input.insertText", { text: value });
+    else {
+      await page("Input.dispatchKeyEvent", { type: "keyDown", key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 });
+      await page("Input.dispatchKeyEvent", { type: "keyUp", key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 });
+    }
+    assert.equal(await fieldValue(name), value);
+  }
+  async function nextMaterial(expected) {
+    await evaluate("document.getElementById('ca-prepared-mode').focus(); true");
+    for (const type of ["keyDown", "keyUp"]) {
+      await page("Input.dispatchKeyEvent", { type, key: "ArrowDown", code: "ArrowDown", windowsVirtualKeyCode: 40 });
+    }
+    await until("the next material selected by keyboard", async () => (await fieldValue("mode")) === expected);
+    assert.equal(await evaluate("document.activeElement.id"), "ca-prepared-mode");
+    assert.deepEqual(await Promise.all(["firstPath", "firstDigest", "secondPath", "secondDigest", "sourceCommit", "pythonPath"]
+      .map(fieldValue)), ["", "", "", "", "", '"' + python + '"']);
+    assert.equal(await evaluate("document.querySelector(" + JSON.stringify(preparedButton) + ")"), null);
+  }
+  async function layout(width) {
+    await page("Emulation.setDeviceMetricsOverride", { width, height: 844, deviceScaleFactor: 1, mobile: false });
+    const layout = await evaluate("(() => { const panel=document.querySelector('#ca-saved-evidence');"
+      + "const buttons=[...panel.querySelectorAll('button')].filter(b=>b.getClientRects().length&&b.innerText.trim());"
+      + "return {buttons: buttons.length, height: Math.round(panel.getBoundingClientRect().height),"
+      + "copyAbovePreview:buttons[0].getBoundingClientRect().bottom<=panel.querySelector('.ca-prepared-evidence pre').getBoundingClientRect().top,"
+      + "fits:document.documentElement.scrollWidth<=document.documentElement.clientWidth}; })()");
+    assert.deepEqual([layout.buttons, layout.fits, layout.copyAbovePreview], [1, true, true]);
+    return layout;
+  }
+
+  assert.equal(await evaluate("document.querySelector(" + JSON.stringify(preparedButton) + ")"), null);
+  await fill("pythonPath", '"' + python + '"');
+  await fill("firstPath", '"' + first + '"');
+  await fill("firstDigest", "123");
+  assert.equal(await evaluate("document.querySelector(" + JSON.stringify(preparedButton) + ")"), null);
+  assert.equal(await evaluate("document.getElementById('ca-prepared-firstDigest').getAttribute('aria-invalid')"), "true");
+  await fill("firstDigest", report.hash.toUpperCase());
+  const commands = { report: await copy("复制准备好的命令", preparedButton) };
+  const layouts = { 390: await layout(390), 1280: await layout(1280) };
+  await layout(390);
+  await evaluate("navigator.clipboard.writeText=async()=>{throw new Error('fixture clipboard denied')};true");
+  await click(preparedButton, "复制准备好的命令");
+  await until("prepared command clipboard fallback", () => hasText("剪贴板不可用。请选中命令手动复制。"));
+  assert.equal(await evaluate("document.querySelector('.ca-prepared-evidence pre').textContent"), commands.report);
+  await evaluate("navigator.clipboard.writeText=async text=>handoffCopies.push(text);true");
+
+  await fill("firstPath", original);
+  await fill("firstDigest", "");
+  await click(".locale-switcher button", "EN");
+  commands.witness = await copy("Copy the prepared command", preparedButton);
+  await nextMaterial("compare");
+  await fill("firstPath", first);
+  await fill("secondPath", second);
+  commands.unanchored = await copy("Copy the prepared command", preparedButton);
+  await fill("secondDigest", refreshed.hash);
+  commands.onlyB = await copy("Copy the prepared command", preparedButton);
+  await fill("firstDigest", report.hash);
+  commands.both = await copy("Copy the prepared command", preparedButton);
+  await fill("secondDigest", report.hash);
+  commands.wrongB = await copy("Copy the prepared command", preparedButton);
+  await fill("secondDigest", refreshed.hash);
+  commands.corrected = await copy("Copy the prepared command", preparedButton);
+  await fill("secondPath", other.file);
+  await fill("secondDigest", other.hash);
+  commands.unrelated = await copy("Copy the prepared command", preparedButton);
+  await fill("secondPath", original);
+  await fill("secondDigest", witness.hash);
+  commands.wrongType = await copy("Copy the prepared command", preparedButton);
+
+  await nextMaterial("witness");
+  await fill("firstPath", first);
+  await fill("firstDigest", report.hash);
+  await fill("secondPath", original);
+  await fill("secondDigest", witness.hash);
+  commands.pair = await copy("Copy the prepared command", preparedButton);
+  await click(".ca-prepared-evidence summary", "Use a matching older version");
+  await fill("sourceCommit", "0000");
+  assert.equal(await evaluate("document.querySelector(" + JSON.stringify(preparedButton) + ")"), null);
+  const knownSource = "24fdeb2b5fdeaf08e0a98ba05b6d774b65138301";
+  await fill("sourceCommit", knownSource);
+  commands.matchedSource = await copy("Copy the prepared command", preparedButton);
+  assert.match(commands.matchedSource, new RegExp("--source-commit " + knownSource));
+  assert.deepEqual(fixture.requests.slice(sessionRequests), [{ method: "GET", path: api + "/capability" }]);
+  assert.deepEqual(events.filter(event => event.method === "ExternalRequest"), []);
+  await browser.close();
+  await fixture.close();
+
+  const offline = Object.fromEntries(Object.entries(commands).map(([name, command]) => [name, runPowerShell(pwsh, command)]));
+  for (const name of ["report", "witness", "unanchored", "onlyB", "both", "corrected", "pair", "matchedSource"]) {
+    assert.deepEqual([offline[name].exit, offline[name].stderr], [0, ""], name + ": " + offline[name].stderr);
+  }
+  assert.match(offline.report.stdout, /调查报告.+VERIFIED_ANCHORED/);
+  assert.match(offline.witness.stdout, /Original Agent Witness.+CONTENT_CHECKED_LOCAL/);
+  assert.match(offline.unanchored.stdout, /Report B.+CONTENT_CHECKED_LOCAL/);
+  assert.match(offline.onlyB.stdout, /Report A.+CONTENT_CHECKED_LOCAL/);
+  assert.match(offline.onlyB.stdout, /Report B.+VERIFIED_ANCHORED/);
+  for (const where of ["A", "B"]) assert.match(offline.both.stdout, new RegExp("Report " + where + ".+VERIFIED_ANCHORED"));
+  assert.equal(offline.corrected.stdout, offline.both.stdout);
+  assert.match(offline.pair.stdout, /\[WITNESS_MATCHED\]/);
+  assert.match(offline.matchedSource.stdout, /\[WITNESS_MATCHED\]/);
+  for (const [name, reason, reportRole] of [
+    ["wrongB", "WITNESS_DIGEST", "second"], ["wrongType", "INVESTIGATION_REQUIRED", "second"],
+    ["unrelated", "REPORT_PAIR_MISMATCH", undefined],
+  ]) {
+    assert.equal(offline[name].exit, 3, offline[name].stderr);
+    assert.deepEqual(JSON.parse(offline[name].stdout),
+      { status: "REJECTED", reason, ...(reportRole ? { report: reportRole } : {}) });
+  }
+  assert.deepEqual(await facts(), before);
+  const receipt = { browser: browser.product, provider: 0, layouts, offlineRequests: 0,
+    modes: ["single report", "single Witness", "two reports", "report and Witness"],
+    correct: ["report", "witness", "unanchored", "onlyB", "both", "corrected", "pair", "matchedSource"].map(key => offline[key].exit),
+    wrong: ["wrongB", "wrongType", "unrelated"].map(key => offline[key].exit),
+    clipboardFallback: true, invalidDigestBlocked: true, modeClearedFiles: true, receivedBytesPreserved: true };
+  await writeFile(join(scratch, "prepared evidence result.json"), JSON.stringify({ ...receipt, commands, offline }, null, 2));
+  t.diagnostic("RPF-247 " + JSON.stringify(receipt));
 });
 
 test("completed handoff keeps unresolved readbacks and the original comparison link", { timeout: 75000 }, async t => {
