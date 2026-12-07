@@ -4,9 +4,11 @@ from contextlib import contextmanager
 from functools import partial
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
 import sqlite3
 import sys
+from tempfile import TemporaryDirectory
 from zipfile import BadZipFile
 
 from .competition_agent_archive import (WORK_PREFIX, ReadbackUnavailable, read_bound_session,
@@ -26,9 +28,52 @@ class _ArgumentParser(argparse.ArgumentParser):
         raise ValueError("INVALID_ARGUMENTS")
 
 
+class _OutputUnavailable(ValueError):
+    """The requested evidence path could not be used."""
+
+
 def _reject(reason, code, *, status="INVESTIGATION_UNAVAILABLE"):
     print(json.dumps({"status": status, "reason": reason}), file=sys.stderr)
     return code
+
+
+def _output_destination(path, owner):
+    try:
+        folder = path.parent.resolve(strict=True)
+        if not folder.is_dir() or path.name in {"", ".."}:
+            raise _OutputUnavailable("OUTPUT_UNAVAILABLE")
+        output = folder / path.name
+        if output.is_relative_to(owner.resolve()):
+            raise _OutputUnavailable("OUTPUT_INSIDE_OWNER")
+        if os.path.lexists(output):
+            raise _OutputUnavailable("OUTPUT_EXISTS")
+        return output
+    except (OSError, RuntimeError) as error:
+        raise _OutputUnavailable("OUTPUT_UNAVAILABLE") from error
+
+
+def _write_evidence(raw, output):
+    if output is None:
+        sys.stdout.buffer.write(raw)
+        return 0
+    try:
+        with TemporaryDirectory(prefix=".runproof-save-", dir=output.parent, ignore_cleanup_errors=True) as work:
+            staged = Path(work) / "evidence"
+            with staged.open("xb") as stream:
+                stream.write(raw)
+                stream.flush()
+                os.fsync(stream.fileno())
+            # Publish atomically against concurrent writers. Windows rename refuses an existing
+            # destination. POSIX rename replaces it, so create a link to the complete file there.
+            if os.name == "nt":
+                staged.rename(output)
+            else:
+                os.link(staged, output)
+    except FileExistsError:
+        return _reject("OUTPUT_EXISTS", 3, status="EVIDENCE_SAVE_UNAVAILABLE")
+    except OSError:
+        return _reject("OUTPUT_UNAVAILABLE", 3, status="EVIDENCE_SAVE_UNAVAILABLE")
+    return 0
 
 
 def _read_report(path):
@@ -64,7 +109,7 @@ def _witness_unavailable(reason, code=3):
     return _reject(reason, code, status="WITNESS_UNAVAILABLE")
 
 
-def _recover_witness(app, field, identity, expected_owner):
+def _recover_witness(app, field, identity, expected_owner, output):
     # Read the row within the transaction that checked the owner and session bindings.
     with app.read_bound_ledger() as (db, _, binding):
         if expected_owner is not None and binding["instance"] != expected_owner:
@@ -90,8 +135,7 @@ def _recover_witness(app, field, identity, expected_owner):
         return _witness_unavailable("ORIGINAL_WITNESS_INVALID")
     if canonical(envelope["session"]) != canonical(record):
         return _witness_unavailable("ORIGINAL_WITNESS_SESSION_MISMATCH")
-    sys.stdout.buffer.write(witness)
-    return 0
+    return _write_evidence(witness, output)
 
 
 @contextmanager
@@ -158,11 +202,13 @@ def main(argv=None):
                         help="export stored Witness bytes for --request or --session without reading business state")
     parser.add_argument("--source-commit", action="append", default=[],
                         help="investigate with a trusted matching full SHA from local Git")
+    parser.add_argument("--output", type=Path, action="append", default=[],
+                        help="save evidence bytes to a new file outside the data directory")
     try:
         args = parser.parse_args(argv)
     except ValueError:
         return _reject("INVALID_ARGUMENTS", 2)
-    if len(args.owner) != 1 or len(args.expected_sha256) > 1 or len(args.expected_owner_id) > 1:
+    if len(args.owner) != 1 or any(len(values) > 1 for values in (args.expected_sha256, args.expected_owner_id, args.output)):
         return _reject("INVALID_ARGUMENTS", 2)
     if args.source_commit and (len(args.source_commit) != 1 or not valid_commit(args.source_commit[0])
                                or args.original_witness):
@@ -171,6 +217,10 @@ def main(argv=None):
     expected_owner = args.expected_owner_id[0] if args.expected_owner_id else None
     if expected_owner is not None and (args.from_report is not None or not SESSION.fullmatch(expected_owner)):
         return _reject("INVALID_ARGUMENTS", 2)
+    try:
+        output = _output_destination(args.output[0], args.owner[0]) if args.output else None
+    except _OutputUnavailable as error:
+        return _reject(str(error), 3, status="EVIDENCE_SAVE_UNAVAILABLE")
     saved = None
     owner_mismatch = "OWNER_ID_MISMATCH"
     if args.from_report is not None:
@@ -181,8 +231,7 @@ def main(argv=None):
             raw = _read_report(args.from_report[0])
             if commit is not None:
                 report_bytes = _investigate_report_at_commit(args.owner[0], raw, anchor, commit)
-                sys.stdout.buffer.write(report_bytes)
-                return 0
+                return _write_evidence(report_bytes, output)
             saved = _session_from_report(raw, anchor, verify)
         except ValueError as error:
             return _reject(str(error), 1 if str(error) == "SESSION_NOT_FOUND" else 3)
@@ -201,11 +250,10 @@ def main(argv=None):
     try:
         if commit is not None:
             report_bytes = _investigate_at_commit(args.owner[0], field, identity, expected_owner, commit)
-            sys.stdout.buffer.write(report_bytes)
-            return 0
+            return _write_evidence(report_bytes, output)
         app = AgentProduct(args.owner[0])
         if args.original_witness:
-            return _recover_witness(app, field, identity, expected_owner)
+            return _recover_witness(app, field, identity, expected_owner, output)
         with app.open(readonly=True):
             if expected_owner is not None:
                 with app.read_bound_ledger() as (_, _, binding):
@@ -229,8 +277,7 @@ def main(argv=None):
         if reason not in {SQLITE_WAL_UNSUPPORTED, "INVESTIGATION_SOURCE_MISMATCH", "SESSION_READBACK_UNCONFIRMED"}:
             reason = "READBACK_UNAVAILABLE"
         return _reject(reason, 3)
-    sys.stdout.buffer.write(canonical(report))
-    return 0
+    return _write_evidence(canonical(report), output)
 
 
 if __name__ == "__main__":

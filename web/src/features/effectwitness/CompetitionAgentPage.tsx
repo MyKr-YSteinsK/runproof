@@ -126,10 +126,9 @@ function verifyInvestigationAndWitnessCommand(label: Label) {
 }
 
 const reinvestigateSavedReportCommand = [
-  "if (Test-Path -LiteralPath $newReport) { throw 'INVESTIGATION_OUTPUT_EXISTS' }",
   ...savedDigestArguments,
   "if ($commit) { $verifyArgs += @('--source-commit', $commit) }",
-  "& $py -B -m runtime.runproof_runtime.effectwitness.competition_agent_investigate --owner $owner --from-report $file @verifyArgs > $newReport",
+  "& $py -B -m runtime.runproof_runtime.effectwitness.competition_agent_investigate --owner $owner --from-report $file @verifyArgs --output $newReport",
 ].join("\n");
 
 type InvestigationRead = { state: "loading" }
@@ -336,8 +335,8 @@ function SavedEvidenceVerification({ label }: { label: Label }) {
       copyLabel={label("复制调查与原凭证核验命令", "Copy the investigation and Witness check command")}
       command={verifyInvestigationAndWitnessCommand(label)} label={label} />
     <p>{label(
-      "用保存的调查回到原目录时，让 $file 指向原报告，$owner 指向已停止写入的数据目录。在 PowerShell 7.4 或以上，将 $newReport 设为目录外尚不存在的文件。沿用旧报告的 $anchor 和匹配版本 $commit，成功后可对照新旧报告。",
-      "To revisit the original directory, set $file to the saved investigation and $owner to the stopped data directory. In PowerShell 7.4 or later, set $newReport to a new file outside that directory. Reuse the saved report's $anchor and matching $commit, then compare the two reports after a successful read.",
+      "让 $file 指向原报告，$owner 指向已停止写入的数据目录。把 $newReport 设为原目录外的一个新文件，父目录须已存在。沿用原报告的 $anchor 和匹配版本 $commit。提示 OUTPUT_EXISTS 时选新文件名。调查命令报错时可修正原因后重试同一路径。",
+      "Set $file to the saved investigation and $owner to the stopped data directory. Set $newReport to a new file in an existing folder outside the data directory. Reuse the report's $anchor and matching $commit. If you see OUTPUT_EXISTS, choose a new filename. If the investigation exits with an error, correct it and retry the same path.",
     )}</p>
     <CopyVerificationCommand heading={label("凭保存的报告重新只读调查", "Run a new read-only investigation from a saved report")}
       copyLabel={label("复制重新只读调查命令", "Copy the new read-only investigation command")}
@@ -885,14 +884,14 @@ export function AgentRequestRecovery({
     label("网页服务关闭后的只读调查", "Read-only investigation with the web service stopped"),
     label("先停止对原目录的写入。在 RunProof 仓库根目录打开 PowerShell。把 $py 设为已安装的 Python 路径，把 $owner 设为原数据目录的完整路径。",
       "Stop writes to the original directory. Open PowerShell at the RunProof repository root. Set $py to the installed Python path and $owner to the full path of the original data directory."),
-    terminal,
-    label("在 PowerShell 7.4 或以上保留报告原字节时，将 $report 设为原目录外尚不存在的文件路径，再在命令末尾加 > $report。",
-      "To save the report bytes in PowerShell 7.4 or later, set $report to a new file path outside the data directory and append > $report."),
+    label("在原目录外的已有文件夹中给 $report 选一个新文件名。调查成功后才会创建文件。若提示 OUTPUT_EXISTS，换用新文件名。",
+      "Set $report to a new file in an existing folder outside the data directory. The file is created once the investigation succeeds. If you see OUTPUT_EXISTS, choose a new filename."),
+    `${terminal} --output $report`,
     "",
     label("从账本取回原 Witness", "Recover the original Witness from the ledger"),
-    label("同样用 PowerShell 7.4 或以上，把 $witness 设为原目录外尚不存在的文件。仅在命令成功后，用匹配版本的验证器核对文件。",
-      "In PowerShell 7.4 or later, set $witness to a new file path outside the data directory. After the command succeeds, check the file with the matching verifier."),
-    `${terminal} --original-witness > $witness`,
+    label("为 $witness 选原目录外另一个新文件。成功后，用匹配版本的验证器核对文件。",
+      "Set $witness to another new file outside the data directory. After the command succeeds, check the file with the matching verifier."),
+    `${terminal} --original-witness --output $witness`,
     "",
     label("原凭证缺失且需要旧版源码时，从账本查找", "Find the older source from the ledger when the Witness is unavailable"),
     label("按运行手册准备 $candidates，也就是候选本地提交的完整 SHA。先执行比对。",
@@ -900,7 +899,7 @@ export function AgentRequestRecovery({
     `& $py -B -m runtime.runproof_runtime.effectwitness.competition_agent_source_match ${terminalLookup} --summary ${label("zh-CN", "en-US")} @candidates`,
     label("把 $commit 设为可信且匹配的完整 SHA，把 $report 设为原目录外的新文件路径。生成后用相同版本核对报告。",
       "Set $commit to a trusted matching full SHA and $report to a new file outside the data directory. Check the saved report with the same version."),
-    `${terminal} --source-commit $commit > $report`,
+    `${terminal} --source-commit $commit --output $report`,
   ].join("\n");
 
   return <aside id="ca-request-recovery" className="ca-effect" aria-labelledby="ca-request-recovery-title">

@@ -661,8 +661,8 @@ it("copies a separate command for saving the original ledger Witness", () => {
   const requestId = "--Case_RPF235";
   const panel = renderToStaticMarkup(<AgentRequestRecovery requestId={requestId} ownerId={ownerId} label={(_, en) => en} />);
   const args = `--owner $owner --request=&#x27;${requestId}&#x27; --expected-owner-id &#x27;${ownerId}&#x27;`;
-  expect(panel).toContain(`${args}\n`);
-  expect(panel).toContain(`${args} --original-witness &gt; $witness`);
+  expect(panel).toContain(`${args} --output $report`);
+  expect(panel).toContain(`${args} --original-witness --output $witness`);
   expect(panel).toContain("After the command succeeds, check the file with the matching verifier.");
 });
 
@@ -674,7 +674,7 @@ it("copies ledger-only source matching and a separate historical investigation c
     renderToStaticMarkup(<AgentRequestRecovery requestId={requestId} ownerId={ownerId} label={label} />);
   for (const [language, output] of [["zh-CN", render(cn => cn)], ["en-US", render((_, en) => en)]]) {
     expect(output).toContain(`competition_agent_source_match ${args} --summary ${language} @candidates`);
-    expect(output).toContain(`competition_agent_investigate ${args} --source-commit $commit &gt; $report`);
+    expect(output).toContain(`competition_agent_investigate ${args} --source-commit $commit --output $report`);
   }
 });
 
@@ -744,12 +744,10 @@ it("copies a report-bound read-only investigation into a new file", () => {
   ]) {
     const markup = render(language);
     expect(markup).toContain(button);
-    expect(markup).toContain("PowerShell 7.4");
-    expect(markup).toContain("Test-Path -LiteralPath $newReport");
-    expect(markup).toContain("INVESTIGATION_OUTPUT_EXISTS");
+    expect(markup).toContain("OUTPUT_EXISTS");
     expect(markup).toContain("&#x27;--expected-sha256&#x27;, $anchor.ToLowerInvariant()");
     expect(markup).toContain("if ($commit) { $verifyArgs += @(&#x27;--source-commit&#x27;, $commit) }");
-    expect(markup).toContain("competition_agent_investigate --owner $owner --from-report $file @verifyArgs &gt; $newReport");
+    expect(markup).toContain("competition_agent_investigate --owner $owner --from-report $file @verifyArgs --output $newReport");
   }
 });
 

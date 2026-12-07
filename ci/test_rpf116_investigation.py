@@ -12,6 +12,7 @@ import shutil
 import sqlite3
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 from threading import Event, Thread
 import unittest
 from unittest.mock import patch
@@ -941,6 +942,82 @@ class InvestigationTests(unittest.TestCase):
                 recover(owner, "--session", ident, *bound, code=3, reason=reason)
         self.assert_investigation(owner, "--original-witness", "--from-report", owner / "missing.json",
                                   databases=[], code=2, reason="INVALID_ARGUMENTS")
+
+    def test_terminal_evidence_save_retries_and_preserves_exact_report_and_witness_bytes(self):
+        owner, ident = session()
+        read_dbs = ["ledger.sqlite", f"{ident}/order.sqlite", f"{ident}/ops.sqlite"]
+        with AgentProduct(owner).open(readonly=True) as app:
+            record, witness = app.lookup("id", ident)
+        expected = self.assert_investigation(owner, "--session", ident, databases=read_dbs)
+        with TemporaryDirectory(prefix="evidence-save-", dir=ROOT.parent) as scratch:
+            held = Path(scratch) / "original report.json"
+            held.write_bytes(expected)
+            report = Path(scratch) / "new report.json"
+            output = ("--output", report)
+            self.assert_investigation(owner, "--request", "missing-request", *output, databases=["ledger.sqlite"],
+                                      code=1, reason="SESSION_NOT_FOUND")
+            self.assertFalse(report.exists())
+            self.assert_investigation(owner, "--from-report", held, "--expected-sha256", "0" * 64, *output,
+                                      databases=[], code=3, reason="WITNESS_DIGEST")
+            self.assertFalse(report.exists())
+            self.assertEqual(self.assert_investigation(owner, "--from-report", held, "--expected-sha256",
+                                                       sha256(expected).hexdigest(), *output, databases=read_dbs), b"")
+            self.assertEqual(report.read_bytes(), expected)
+            self.assertEqual(verifier.verify(report.read_bytes(), sha256(expected).hexdigest())["status"],
+                             "VERIFIED_ANCHORED")
+            exported = Path(scratch) / "original witness.json"
+            self.assertEqual(self.assert_investigation(owner, "--request", record["request_id"], "--original-witness",
+                                                       "--output", exported, databases=["ledger.sqlite"]), b"")
+            self.assertEqual(exported.read_bytes(), witness)
+            self.assertEqual(verifier.verify(exported.read_bytes(), sha256(witness).hexdigest())["status"],
+                             "VERIFIED_ANCHORED")
+            self.assertEqual(held.read_bytes(), expected)
+            self.assertEqual(set(Path(scratch).iterdir()), {held, report, exported})
+
+    def test_terminal_evidence_save_refuses_bad_destinations_before_readback(self):
+        owner, ident = session()
+        with TemporaryDirectory(prefix="evidence-save-", dir=ROOT.parent) as scratch:
+            directory = Path(scratch)
+            held = directory / "already present.json"
+            held.write_bytes(b"previous evidence")
+            before = held.stat().st_mtime_ns
+            for path, reason in ((held, "OUTPUT_EXISTS"), (directory / "missing" / "result.json", "OUTPUT_UNAVAILABLE"),
+                                 (owner / "new report.json", "OUTPUT_INSIDE_OWNER")):
+                with self.subTest(reason=reason):
+                    self.assert_investigation(owner, "--session", ident, "--output", path, databases=[], code=3,
+                                              reason=reason, status="EVIDENCE_SAVE_UNAVAILABLE")
+            self.assert_investigation(owner, "--session", ident, "--output", held, "--output", directory / "other.json",
+                                      databases=[], code=2, reason="INVALID_ARGUMENTS")
+            self.assertEqual((held.read_bytes(), held.stat().st_mtime_ns), (b"previous evidence", before))
+            self.assertEqual(list(directory.iterdir()), [held])
+
+    def test_terminal_evidence_save_handles_interrupted_staging_and_a_concurrent_winner(self):
+        owner, ident = session()
+        read_dbs = ["ledger.sqlite", f"{ident}/order.sqlite", f"{ident}/ops.sqlite"]
+        expected = self.assert_investigation(owner, "--session", ident, databases=read_dbs)
+        publisher, method = (Path, "rename") if os.name == "nt" else (os, "link")
+        publish = getattr(publisher, method)
+        winner = b"another writer's complete evidence"
+        with TemporaryDirectory(prefix="evidence-save-", dir=ROOT.parent) as scratch:
+            directory = Path(scratch)
+            target = directory / "report.json"
+            args = ("--session", ident, "--output", target)
+            with patch.object(os, "fsync", side_effect=OSError("synthetic write failure")):
+                self.assert_investigation(owner, *args, databases=read_dbs, code=3, reason="OUTPUT_UNAVAILABLE",
+                                          status="EVIDENCE_SAVE_UNAVAILABLE")
+            self.assertEqual(list(directory.iterdir()), [])
+
+            def competing_publish(staged, destination):
+                self.assertEqual(staged.read_bytes(), expected)
+                with destination.open("xb") as existing:
+                    existing.write(winner)
+                return publish(staged, destination)
+
+            with patch.object(publisher, method, new=competing_publish):
+                self.assert_investigation(owner, *args, databases=read_dbs, code=3, reason="OUTPUT_EXISTS",
+                                          status="EVIDENCE_SAVE_UNAVAILABLE")
+            self.assertEqual(target.read_bytes(), winner)
+            self.assertEqual(list(directory.iterdir()), [target])
 
     def test_local_investigation_matches_existing_report_without_replaying(self):
         owner, ident, _ = interrupt("VERIFIED_FEEDBACK", "after")

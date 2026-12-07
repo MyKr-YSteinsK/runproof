@@ -184,13 +184,12 @@ CLI 返回 `CONTENT_CHECKED_LOCAL` 表示通过内容复核。`VERIFIED_ANCHORED
 
 先停止原 Reference Agent owner 的写入。在仓库根用已核对的 CPython，设置 `$owner` 为 `.local/rpf-100-product/` 下原目录的完整路径，`$request` 和 `$ownerId` 为交接摘要中的原请求编号和原目录标识。可直接从「原请求交接摘要」复制含这两个编号的 PowerShell 命令。入口先核对目录、原会话和源码，再只读业务库。也可用 `--session $session` 指定原会话编号。 [RPF-234](https://github.com/MyKr-YSteinsK/runproof/issues/123)
 
-在 PowerShell 7.4 及以上，把 `$report` 设为 owner 目录外尚不存在的文件。用原生命令的 stdout 重定向保存原始字节，stderr 单独留在终端。[PowerShell 重定向](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_redirection#redirecting-output-from-native-commands)
+把 `$report` 设为 owner 目录外的一个新文件，父目录须已存在。用 `--output` 保存原字节，调查成功后才创建文件。调查命令报错时，按 stderr 修正后可以重试同一路径。同名保存冲突时，换用新的文件名。 [RPF-239](https://github.com/MyKr-YSteinsK/runproof/issues/128)
 
 ```powershell
 $investigate = 'runtime.runproof_runtime.effectwitness.competition_agent_investigate'
 $verify = 'runtime.runproof_runtime.effectwitness.competition_agent_verify_file'
-if (Test-Path -LiteralPath $report) { throw '请选择新报告路径' }
-& $py -B -m $investigate --owner $owner "--request=$request" --expected-owner-id $ownerId > $report
+& $py -B -m $investigate --owner $owner "--request=$request" --expected-owner-id $ownerId --output $report
 if ($LASTEXITCODE -ne 0) { throw '调查报告生成失败，请查看 stderr' }
 & $py -B -m $verify $report
 ```
@@ -209,11 +208,10 @@ if ($LASTEXITCODE -ne 0) { throw '调查报告生成失败，请查看 stderr' }
 
 ### 从停写目录取回原 Witness
 
-手里只有原数据目录和原编号时，可从账本原样取回已完成会话的原 Witness。用上节的 `$py`、`$investigate`、`$owner`、`$request` 和 `$ownerId`，在 PowerShell 7.4 或以上执行。也可在网页「原请求交接摘要」复制带原编号的命令。把 `$witness` 设为原目录外尚不存在的文件。 [RPF-235](https://github.com/MyKr-YSteinsK/runproof/issues/124)
+手里只有原数据目录和原编号时，可从账本原样取回已完成会话的原 Witness。沿用上节的 `$py`、`$investigate`、`$owner`、`$request` 和 `$ownerId`，也可在网页「原请求交接摘要」复制带原编号的命令。把 `$witness` 设为原目录外的新文件路径。 [RPF-235](https://github.com/MyKr-YSteinsK/runproof/issues/124)
 
 ```powershell
-if (Test-Path -LiteralPath $witness) { throw '请选择新 Witness 路径' }
-& $py -B -m $investigate --owner $owner "--request=$request" --expected-owner-id $ownerId --original-witness > $witness
+& $py -B -m $investigate --owner $owner "--request=$request" --expected-owner-id $ownerId --original-witness --output $witness
 if ($LASTEXITCODE -ne 0) { throw '原 Witness 取回失败，请查看 stderr' }
 ```
 
@@ -233,24 +231,22 @@ if ($LASTEXITCODE -ne 0) { throw '原 Witness 取回失败，请查看 stderr' }
 拿到旧的 v2 调查后，也可以用 `--from-report` 找会话。将 `$original` 设为旧报告路径，将 `$owner` 设为已停止写入的候选数据目录，将 `$newReport` 设为目录外尚不存在的路径。命令核验旧报告、目录身份与原会话后再读业务库。原会话后来有已核验的新事件时可以继续调查。输出的新报告按实际路径另存。 [RPF-218](https://github.com/MyKr-YSteinsK/runproof/issues/107)
 
 ```powershell
-if (Test-Path -LiteralPath $newReport) { throw '请选择新报告路径' }
-& $py -B -m $investigate --owner $owner --from-report $original > $newReport
+& $py -B -m $investigate --owner $owner --from-report $original --output $newReport
 if ($LASTEXITCODE -ne 0) { throw '调查失败，请查看 stderr' }
 & $py -B -m $verify $original --summary zh-CN
 & $py -B -m $verify $newReport --summary zh-CN
 ```
 
-有旧报告的独立可信完整 SHA-256 时，在生成命令的重定向前加 `--expected-sha256 $anchor`。两份报告各用自己的可信指纹核验。保留采集时间和两份文件，读回相同时文件指纹也可能相同。遇 `REPORT_OWNER_MISMATCH`，查原数据目录。遇 `REPORT_SESSION_MISMATCH`，核对是否给了同一会话的不同记录或较早的数据副本。成功报告里出现 `TARGET_ABSENT` 时，保留报告并按该业务项的未确认结果处理。
+有旧报告的独立可信完整 SHA-256 时，给生成命令加 `--expected-sha256 $anchor`。两份报告各用自己的可信指纹核验。保留采集时间和两份文件，读回相同时文件指纹也可能相同。遇 `REPORT_OWNER_MISMATCH`，查原数据目录。遇 `REPORT_SESSION_MISMATCH`，核对是否给了同一会话的不同记录或较早的数据副本。成功报告里出现 `TARGET_ABSENT` 时，保留报告并按该业务项的未确认结果处理。
 
 #### 用匹配版本按旧报告重新调查
 
-原报告需要旧版本时，按下文「从本地 Git 候选定位源码」选择可信且匹配的完整提交，赋给 `$commit`。继续使用原报告 `$original` 和已停止写入的数据目录 `$owner`。把 `$anchor` 设为原报告的独立可信摘要，没有摘要时设为 `$null`。在 PowerShell 7.4 或以上把 `$newReport` 设为原目录外的全新路径。也可从网页「核验或对照已保存的证据」复制命令，网页中的 `$file` 对应原报告。 [RPF-238](https://github.com/MyKr-YSteinsK/runproof/issues/127)
+原报告需要旧版本时，按下文「从本地 Git 候选定位源码」选择可信且匹配的完整提交，赋给 `$commit`。继续使用原报告 `$original` 和已停止写入的数据目录 `$owner`。把 `$anchor` 设为原报告的独立可信摘要，没有摘要时设为 `$null`。把 `$newReport` 设为原目录外的新文件路径，在当前主线运行以下命令。也可从网页「核验或对照已保存的证据」复制命令，网页中的 `$file` 对应原报告。 [RPF-238](https://github.com/MyKr-YSteinsK/runproof/issues/127)
 
 ```powershell
-if (Test-Path -LiteralPath $newReport) { throw 'INVESTIGATION_OUTPUT_EXISTS' }
 $reportArgs = @()
 if ($anchor) { $reportArgs = @('--expected-sha256', $anchor.ToLowerInvariant()) }
-& $py -B -m $investigate --owner $owner --from-report $original --source-commit $commit @reportArgs > $newReport
+& $py -B -m $investigate --owner $owner --from-report $original --source-commit $commit @reportArgs --output $newReport
 if ($LASTEXITCODE -ne 0) { throw '调查失败，请查看 stderr' }
 & $py -B -m $verify $original --source-commit $commit --compare $newReport --summary zh-CN @reportArgs
 ```
@@ -273,10 +269,11 @@ if ($LASTEXITCODE -ne 0) { throw '调查失败，请查看 stderr' }
 
 | 调查生成命令 `competition_agent_investigate` 的退出码 | 含义 |
 | --- | --- |
-| 0 | stdout 为 `runproof-agent-investigation/v2`。业务库当前不可读时，查看报告中的 `UNCONFIRMED` 和诊断原因 |
+| 0 | 调查已生成。指定 `--output` 时写入该文件，省略时以原字节写到 stdout。业务库当前不可读时，查看报告中的 `UNCONFIRMED` 和诊断原因 |
 | 1 | stderr 为 `SESSION_NOT_FOUND`，查无指定记录 |
 | 2 | stderr 为 `INVALID_ARGUMENTS`，检查 owner 参数及唯一的 request、session 或 from-report。原目录标识用于 request 或 session，期望指纹用于 from-report |
 | 3 | `OWNER_ID_MISMATCH` 时从交接记录核对原数据目录和标识。目录及会话错配见上文。报告路径或内容见 `REPORT_UNREADABLE`、`REPORT_REQUIRED`、`REPORT_INVALID`，指纹错配见 `WITNESS_DIGEST`。源码不匹配时保存手头的调查或原 Witness，从下面的本地 Git 候选找匹配版本 |
+| 3 | `EVIDENCE_SAVE_UNAVAILABLE` 说明目标文件未成功保存。`OUTPUT_EXISTS` 时保留已有文件并选新名字。`OUTPUT_INSIDE_OWNER` 时选原数据目录外的位置。`OUTPUT_UNAVAILABLE` 时核对文件夹是否存在、可写且支持完整文件的创建，再重试 |
 
 退出 0 只表示报告已生成。按原 `recorded_status`、`next` 和读回结果处理。任务完成由原 Witness 复核，写入和重试需要单独授权。[RPF-153 实测](../project/CURRENT_STATE.md#2026-12-01--rpf-153-无服务调查入口)
 
@@ -312,11 +309,10 @@ if ($LASTEXITCODE -ne 0 -or $candidates.Count -eq 0) { throw '无法从本地 Gi
 
 也可改用 `--session $session`。查找只打开原账本。遇到 `LEDGER_UNREADABLE`，保全原目录和账本，先核对目录身份和文件完整性。遇到 `NO_MATCH` 或 `INCOMPLETE`，按上文查看已有匹配或补充可信的源码。验证前暂停再次提交。
 
-根据可信记录选定匹配的完整提交，赋给 `$commit`。在 PowerShell 7.4 或以上，将 `$report` 设为原目录外的新路径。临时导出的本地 Runtime 会先核对原会话，再做只读调查。报告采用原版本格式。也可从「原请求交接摘要」复制这两条命令。
+根据可信记录选定匹配的完整提交，赋给 `$commit`。将 `$report` 设为原目录外的新路径。临时导出的本地 Runtime 会先核对原会话，再做只读调查。报告采用原版本格式。也可从「原请求交接摘要」复制这两条命令。
 
 ```powershell
-if (Test-Path -LiteralPath $report) { throw '请选择新报告路径' }
-& $py -B -m $investigate --owner $owner "--request=$request" --expected-owner-id $ownerId --source-commit $commit > $report
+& $py -B -m $investigate --owner $owner "--request=$request" --expected-owner-id $ownerId --source-commit $commit --output $report
 if ($LASTEXITCODE -ne 0) { throw '旧版只读调查失败，请查看 stderr' }
 ```
 

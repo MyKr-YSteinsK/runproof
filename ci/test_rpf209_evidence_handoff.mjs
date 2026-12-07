@@ -651,11 +651,10 @@ test("completed-session handoff pairs the downloaded investigation and original 
   const ordinaryCommand = await copy("复制两份报告的对照命令");
   const pairedWitnessCommand = await copy("复制调查与原凭证核验命令");
   const reportInvestigationCommand = await copy("复制重新只读调查命令");
-  assert.ok(reportInvestigationCommand.includes("Test-Path -LiteralPath $newReport"));
   assert.ok(reportInvestigationCommand.includes("if ($commit) { $verifyArgs += @('--source-commit', $commit) }"));
   assert.ok(reportInvestigationCommand.includes("'--expected-sha256', $anchor.ToLowerInvariant()"));
   assert.equal(reportInvestigationCommand.split("\n").at(-1),
-    "& $py -B -m runtime.runproof_runtime.effectwitness.competition_agent_investigate --owner $owner --from-report $file @verifyArgs > $newReport");
+    "& $py -B -m runtime.runproof_runtime.effectwitness.competition_agent_investigate --owner $owner --from-report $file @verifyArgs --output $newReport");
   assert.equal(await evaluate("location.search"), "");
   assert.equal(await evaluate("document.querySelector('#ca-handoff-verification')"), null);
   assert.deepEqual(fixtureServer.requests.slice(handoffRequests), [{ method: "GET", path: api + "/capability" }]);
@@ -717,8 +716,13 @@ test("completed-session handoff pairs the downloaded investigation and original 
   const conflictingWitness = checkPair(savedOtherWitness, otherWitness.hash);
   assert.equal(conflictingWitness.exit, 3, conflictingWitness.stderr || conflictingWitness.stdout);
   assert.deepEqual(JSON.parse(conflictingWitness.stdout), { status: "REJECTED", reason: "WITNESS_PAIR_MISMATCH" });
+  const saveConflict = verifyCopiedCommand(pwsh, python,
+    { file: savedReport, owner: join(scratch, "sender"), anchor: report.hash, commit: "", newReport: savedWitness },
+    reportInvestigationCommand);
+  assert.deepEqual([saveConflict.exit, saveConflict.stdout], [3, ""]);
+  assert.deepEqual(JSON.parse(saveConflict.stderr), { status: "EVIDENCE_SAVE_UNAVAILABLE", reason: "OUTPUT_EXISTS" });
   assert.equal(fixtureServer.requests.length, handoffRequests + 1);
-  Object.assign(offline, { ordinary, nonmatching, witnessInSecond, paired, conflictingWitness });
+  Object.assign(offline, { ordinary, nonmatching, witnessInSecond, paired, conflictingWitness, saveConflict });
   for (const [saved, evidence] of copies) {
     assert.deepEqual(await readFile(saved), evidence.bytes);
     assert.deepEqual(await readFile(evidence.file), evidence.bytes);
@@ -743,6 +747,9 @@ test("completed-session handoff pairs the downloaded investigation and original 
     conflictingWitnessExit: conflictingWitness.exit, report: refreshed.hash, witness: witness.hash }));
   t.diagnostic("RPF-238 " + JSON.stringify({ browser: browser.product, provider: 0,
     copiedReportInvestigation: true, originalReportInput: true, separateOutput: true, offlineRequests: 0 }));
+  t.diagnostic("RPF-239 " + JSON.stringify({ browser: browser.product, provider: 0,
+    copiedSave: true, existingOutputExit: saveConflict.exit, reason: "OUTPUT_EXISTS",
+    witnessBytesPreserved: true, offlineRequests: 0 }));
 });
 
 test("browser handoff shows configuration effects in state and receipts", { timeout: 75000 }, async t => {
@@ -1282,11 +1289,11 @@ test("separate preflight stops, a complete refusal and an interrupted reply with
       assert.ok(summary.includes("Original request ID " + id) && summary.includes("Original data directory ID " + ownerId));
       const terminal = `& $py -B -m runtime.runproof_runtime.effectwitness.competition_agent_investigate --owner $owner --request='${id}' --expected-owner-id '${ownerId}'`;
       const lines = summary.split("\n");
-      assert.ok(lines.includes(terminal));
-      assert.ok(lines.includes(terminal + " --original-witness > $witness"));
+      assert.ok(lines.includes(terminal + " --output $report"));
+      assert.ok(lines.includes(terminal + " --original-witness --output $witness"));
       assert.ok(lines.includes(terminal.replace("competition_agent_investigate", "competition_agent_source_match") +
         " --summary en-US @candidates"));
-      assert.ok(lines.includes(terminal + " --source-commit $commit > $report"));
+      assert.ok(lines.includes(terminal + " --source-commit $commit --output $report"));
       return match[0];
     }
 
@@ -1494,6 +1501,9 @@ test("separate preflight stops, a complete refusal and an interrupted reply with
       assert.equal(again.hash, held.hash);
       assert.equal(again.mtime, held.mtime);
     }
+    await writeFile(join(scratch, "terminal-summary.json"),
+      JSON.stringify({ summary: receivedSummary, session: sessionId, request: requestId, owner: ownerId,
+        provider: 0, serviceStopped: true }, null, 2));
     const getRequests = fixture.requests.filter(call => call.method === "GET").length;
     t.diagnostic("RPF-231 " + JSON.stringify({ browser: browser.product, provider: 0, preflight, canceledCheck: true,
       postRequests: posts.length, getRequests, refusalReadbackSeparate, storageDenied, report: report.hash, witness: witness.hash }));
