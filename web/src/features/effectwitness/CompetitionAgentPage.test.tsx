@@ -648,6 +648,15 @@ it("keeps observed submission replies separate from the current read-only check 
   expect(render({})).toContain("原请求仍待本页只读核对。");
 });
 
+it("copies a terminal lookup that binds the exact request to its directory", () => {
+  const ownerId = "c".repeat(32);
+  const requestId = "--Case_RPF234";
+  const panel = renderToStaticMarkup(<AgentRequestRecovery requestId={requestId} ownerId={ownerId} label={(_, en) => en} />);
+  expect(panel).toContain("Read-only investigation with the web service stopped");
+  expect(panel).toContain(`--owner $owner --request=&#x27;${requestId}&#x27; --expected-owner-id &#x27;${ownerId}&#x27;`);
+  expect(panel).toContain(`href="/effectwitness/agent?request=${requestId}&amp;owner=${ownerId}"`);
+});
+
 it("hides recovery links with an invalid request or directory ID", () => {
   const id = "Saved_Original_42";
   const owner = "c".repeat(32);

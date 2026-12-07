@@ -49,15 +49,21 @@ def main(argv=None):
     selector.add_argument("--session", action="append")
     selector.add_argument("--from-report", type=Path, action="append",
                           help="locate the session named by a verified saved investigation")
+    parser.add_argument("--expected-owner-id", action="append", default=[],
+                        help="original data directory ID for a request or session lookup")
     parser.add_argument("--expected-sha256", action="append", default=[],
                         help="independently saved SHA-256 of the file passed to --from-report")
     try:
         args = parser.parse_args(argv)
     except ValueError:
         return _reject("INVALID_ARGUMENTS", 2)
-    if len(args.owner) != 1 or len(args.expected_sha256) > 1:
+    if len(args.owner) != 1 or len(args.expected_sha256) > 1 or len(args.expected_owner_id) > 1:
+        return _reject("INVALID_ARGUMENTS", 2)
+    expected_owner = args.expected_owner_id[0] if args.expected_owner_id else None
+    if expected_owner is not None and (args.from_report is not None or not SESSION.fullmatch(expected_owner)):
         return _reject("INVALID_ARGUMENTS", 2)
     saved = None
+    owner_mismatch = "OWNER_ID_MISMATCH"
     if args.from_report is not None:
         if len(args.from_report) != 1:
             return _reject("INVALID_ARGUMENTS", 2)
@@ -67,6 +73,8 @@ def main(argv=None):
         except ValueError as error:
             return _reject(str(error), 3)
         field, identity = "id", saved["session_id"]
+        expected_owner = saved["owner_id"]
+        owner_mismatch = "REPORT_OWNER_MISMATCH"
     else:
         if args.request is not None:
             field, identities, pattern = "request", args.request, REQUEST
@@ -78,14 +86,16 @@ def main(argv=None):
 
     try:
         with AgentProduct(args.owner[0]).open(readonly=True) as app:
-            if saved is not None:
+            if expected_owner is not None:
                 with app.read_bound_ledger() as (_, _, binding):
-                    if binding["instance"] != saved["owner_id"]:
-                        return _reject("REPORT_OWNER_MISMATCH", 3)
+                    if binding["instance"] != expected_owner:
+                        return _reject(owner_mismatch, 3)
             record, _ = app.lookup(field, identity)
             if record is None:
                 return _reject("SESSION_NOT_FOUND", 1)
             verify_investigation_session(record)
+            if saved is None and expected_owner is not None and record["owner_id"] != expected_owner:
+                return _reject(owner_mismatch, 3)
             if saved is not None and (
                 (record["session_id"], record["owner_id"], record["request_id"]) !=
                 (saved["session_id"], saved["owner_id"], saved["request_id"])

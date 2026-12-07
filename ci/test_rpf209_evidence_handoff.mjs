@@ -1255,6 +1255,9 @@ test("separate preflight stops, a complete refusal and an interrupted reply with
       assert.equal(match[0], freshLink(id));
       assert.deepEqual(Object.fromEntries(new URL(match[0]).searchParams), { request: id, owner: ownerId });
       assert.ok(summary.includes("Original request ID " + id) && summary.includes("Original data directory ID " + ownerId));
+      assert.ok(summary.split("\n").includes(
+        `& $py -B -m runtime.runproof_runtime.effectwitness.competition_agent_investigate --owner $owner --request='${id}' --expected-owner-id '${ownerId}'`,
+      ));
       return match[0];
     }
 
@@ -1468,6 +1471,8 @@ test("separate preflight stops, a complete refusal and an interrupted reply with
     t.diagnostic("RPF-233 " + JSON.stringify({ browser: browser.product, provider: 0, parts,
       postRequests: posts.length, getRequests, readOnlyRecovery: true, storageDenied,
       downloads: checks.map(check => check.exit), report: report.hash, witness: witness.hash, wrongDigestExit: wrong.exit }));
+    t.diagnostic("RPF-234 " + JSON.stringify({ browser: browser.product, provider: 0, boundTerminalCommands: true,
+      request: requestId, refused: refusalId, owner: ownerId }));
     assert.ok(Object.values(parts).every(Boolean), "context was lost from the request handoff");
     assert.ok(preflight.every(row => row.noRequest && row.explained && row.checking && row.confirmationLocked));
     assert.equal(refusalReadbackSeparate, true);

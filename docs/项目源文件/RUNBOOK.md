@@ -182,7 +182,7 @@ CLI 返回 `CONTENT_CHECKED_LOCAL` 表示通过内容复核。`VERIFIED_ANCHORED
 
 ### 无服务调查
 
-先停止原 Reference Agent owner 的写入。在仓库根用已核对的 CPython，设置 `$owner` 为 `.local/rpf-100-product/` 下的原目录，`$request` 为原请求 ID。也可改用 `--session $session` 指定原会话 ID。入口先核验原会话和源码，再按现有调查逻辑只读业务库。无需启动服务或 writer。
+先停止原 Reference Agent owner 的写入。在仓库根用已核对的 CPython，设置 `$owner` 为 `.local/rpf-100-product/` 下原目录的完整路径，`$request` 和 `$ownerId` 为交接摘要中的原请求编号和原目录标识。可直接从「原请求交接摘要」复制含这两个编号的 PowerShell 命令。入口先核对目录、原会话和源码，再只读业务库。也可用 `--session $session` 指定原会话编号。 [RPF-234](https://github.com/MyKr-YSteinsK/runproof/issues/123)
 
 在 PowerShell 7.4 及以上，把 `$report` 设为 owner 目录外尚不存在的文件。用原生命令的 stdout 重定向保存原始字节，stderr 单独留在终端。[PowerShell 重定向](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_redirection#redirecting-output-from-native-commands)
 
@@ -190,7 +190,7 @@ CLI 返回 `CONTENT_CHECKED_LOCAL` 表示通过内容复核。`VERIFIED_ANCHORED
 $investigate = 'runtime.runproof_runtime.effectwitness.competition_agent_investigate'
 $verify = 'runtime.runproof_runtime.effectwitness.competition_agent_verify_file'
 if (Test-Path -LiteralPath $report) { throw '请选择新报告路径' }
-& $py -B -m $investigate --owner $owner --request $request > $report
+& $py -B -m $investigate --owner $owner "--request=$request" --expected-owner-id $ownerId > $report
 if ($LASTEXITCODE -ne 0) { throw '调查报告生成失败，请查看 stderr' }
 & $py -B -m $verify $report
 ```
@@ -241,8 +241,8 @@ if ($LASTEXITCODE -ne 0) { throw '调查失败，请查看 stderr' }
 | --- | --- |
 | 0 | stdout 为 `runproof-agent-investigation/v2`。业务库当前不可读时，查看报告中的 `UNCONFIRMED` 和诊断原因 |
 | 1 | stderr 为 `SESSION_NOT_FOUND`，查无指定记录 |
-| 2 | stderr 为 `INVALID_ARGUMENTS`，检查 owner 参数及唯一的 request、session 或 from-report。期望指纹用于 from-report |
-| 3 | stderr 给出拒绝原因。报告路径或内容见 `REPORT_UNREADABLE`、`REPORT_REQUIRED`、`REPORT_INVALID`，指纹错配见 `WITNESS_DIGEST`，目录及会话错配见上文。其余按实际原因检查匹配源码、会话链、账本或 SQLite 的 WAL 状态 |
+| 2 | stderr 为 `INVALID_ARGUMENTS`，检查 owner 参数及唯一的 request、session 或 from-report。原目录标识用于 request 或 session，期望指纹用于 from-report |
+| 3 | `OWNER_ID_MISMATCH` 时从交接记录核对原数据目录和标识。目录及会话错配见上文。报告路径或内容见 `REPORT_UNREADABLE`、`REPORT_REQUIRED`、`REPORT_INVALID`，指纹错配见 `WITNESS_DIGEST`。源码不匹配时保存手头的调查或原 Witness，从下面的本地 Git 候选找匹配版本 |
 
 退出 0 只表示报告已生成。按原 `recorded_status`、`next` 和读回结果处理。任务完成由原 Witness 复核，写入和重试需要单独授权。[RPF-153 实测](../project/CURRENT_STATE.md#2026-12-01--rpf-153-无服务调查入口)
 

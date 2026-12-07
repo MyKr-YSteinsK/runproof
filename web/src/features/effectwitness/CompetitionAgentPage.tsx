@@ -859,6 +859,13 @@ export function AgentRequestRecovery({
     pause,
     label("查回原会话后，保存调查报告和完整 SHA-256。", "When you find the original session, save its investigation and full SHA-256."),
     label("若可下载原 Witness，请单独保存。", "Save any original Witness separately."),
+    "",
+    label("网页服务关闭后的只读调查", "Read-only investigation with the web service stopped"),
+    label("先停止对原目录的写入。在 RunProof 仓库根目录打开 PowerShell。把 $py 设为已安装的 Python 路径，把 $owner 设为原数据目录的完整路径。",
+      "Stop writes to the original directory. Open PowerShell at the RunProof repository root. Set $py to the installed Python path and $owner to the full path of the original data directory."),
+    `& $py -B -m runtime.runproof_runtime.effectwitness.competition_agent_investigate --owner $owner --request='${requestId}' --expected-owner-id '${ownerId}'`,
+    label("在 PowerShell 7.4 或以上保留报告原字节时，将 $report 设为原目录外尚不存在的文件路径，再在命令末尾加 > $report。",
+      "To save the report bytes in PowerShell 7.4 or later, set $report to a new file path outside the data directory and append > $report."),
   ].join("\n");
 
   return <aside id="ca-request-recovery" className="ca-effect" aria-labelledby="ca-request-recovery-title">

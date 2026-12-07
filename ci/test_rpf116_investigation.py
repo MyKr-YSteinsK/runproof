@@ -942,6 +942,36 @@ class InvestigationTests(unittest.TestCase):
             self.assertEqual(reader.lookup("id", ident), (record, witness))
         self.assertEqual(verifier.verify(witness, sha256(witness).hexdigest())["status"], "VERIFIED_ANCHORED")
 
+    def test_local_investigation_checks_expected_owner_before_reading_a_shared_request_id(self):
+        original, ident = session()
+        other, other_id = session()
+        request = "rpf116-fixture"
+        with AgentProduct(original).open(readonly=True) as app:
+            owner_id = app.capability()["instance"]
+        with AgentProduct(other).open(readonly=True) as app:
+            other_record, _ = app.lookup("request", request)
+        flags = ("--expected-owner-id", owner_id)
+        targets = ["ledger.sqlite", f"{ident}/order.sqlite", f"{ident}/ops.sqlite"]
+        by_request = self.assert_investigation(original, "--request", request, *flags, databases=targets)
+        self.assertEqual(strict(by_request)["session"]["owner_id"], owner_id)
+        self.assertEqual(self.assert_investigation(original, "--session", ident, *flags, databases=targets), by_request)
+        self.assertEqual(self.assert_investigation(original, "--request", request, databases=targets), by_request)
+        self.assertEqual(other_record["session_id"], other_id)
+        self.assertNotEqual(other_record["owner_id"], owner_id)
+        with patch.object(AgentProduct, "lookup", side_effect=AssertionError("lookup in a different owner")):
+            self.assert_investigation(other, "--request", request, *flags, databases=["ledger.sqlite"],
+                                      code=3, reason="OWNER_ID_MISMATCH")
+        with patch.object(AgentProduct, "lookup", return_value=(other_record, None)):
+            self.assert_investigation(original, "--request", request, *flags, databases=["ledger.sqlite"],
+                                      code=3, reason="OWNER_ID_MISMATCH")
+        self.assert_investigation(original, "--request", "unknown-request", *flags, databases=["ledger.sqlite"],
+                                  code=1, reason="SESSION_NOT_FOUND")
+        for invalid in (("--request", request, "--expected-owner-id", "invalid"),
+                        ("--request", request, *flags, *flags),
+                        ("--from-report", original.with_suffix(".not-read.json"), *flags)):
+            with self.subTest(invalid=invalid):
+                self.assert_investigation(original, *invalid, databases=[], code=2, reason="INVALID_ARGUMENTS")
+
     def test_local_investigation_from_report_checks_owner_and_keeps_readback_independent(self):
         owner, ident = session()
         with AgentProduct(owner).open(readonly=True) as app:
