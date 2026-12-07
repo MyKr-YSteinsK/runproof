@@ -8,6 +8,16 @@ RunProof 从 `33cf231` 快进接回 RPF-148 的 `f713725`。94 个本地历史�
 
 38 份独立工作树已取消登记，原目录及实验文件保留，原登记和分支名与提交的映射存于本机 Git 忽略目录 `.local/one-main-2026-12-01/`。已有的未跟踪研究文件保留原位。唯一开发及交付目录为 `D:/CS/runproof` 的 `main`。 [D-028 补充](DECISIONS.md#2026-12-01-补充唯一工作区与同步验收) · [GPT Project 同步](../项目源文件/00-START_HERE.md#同步-gpt-project)
 
+## 2026-12-07 · RPF-237 旧版调查摘要与原执行凭证核验
+
+从普通页复制文件核验命令。用显式 `--source-commit` 在临时 Runtime 中调用匹配的原验证器，终端可用同一份已核验字节输出中英文摘要。可带 `--witness` 分别核验报告和原凭证，再核对两份完整的原会话记录。两份文件各用自己的可信 SHA-256。 [Issue #126](https://github.com/MyKr-YSteinsK/runproof/issues/126)
+
+Windows Edge 在 390 像素复制后关闭服务。仅凭已保存文件，使用 `8065f220aa1505465dfbff477e070a99867e1acd` 实测退款后停手、已完成缺原 Witness、报告与原凭证齐全、执行完成凭证有效而当前配置效果未确认。对照中，另一会话的有效凭证和错指纹等六种情况均被拒绝。旧报告在匹配源码下的 JSON 与原验证器结果一致。接手命令不需要原数据目录，文件字节与时间、13 个来源指纹均保全，Provider 0。68 项聚焦 Python、160 项 Web、8 项浏览器、构建、类型和公开文档通过。证据见 `.local/rpf-237/`。
+
+实现提交 `0f62d88857033f017d1e013dbaf247141382f87e` 的产品 CI 通过 450 项，日志核对实际 checkout、旧源码核验和调查与原凭证的正误配对。Canonical `product-runtime/v33` 987 项必需检查为 982 项通过、5 项按规则跳过、0 缺项。三份制品已核对同次运行和提交。 [产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/47756741018/job/146421728877) · [发行检查](https://github.com/MyKr-YSteinsK/runproof/actions/runs/47756741085/job/146421729897)
+
+下一批实测凭已核验的旧报告直接找原会话，并从停写目录取得一次新调查。当前 `--from-report` 与 `--source-commit` 组合实测退出 2。对照当前业务状态已变化、某项暂不可读、原目录选错三种情况，按查重及复现结果修正实际卡点。
+
 ## 2026-12-07 · RPF-236 原凭证缺失时从旧账本继续调查
 
 从停止写入的目录按原请求或会话编号查询账本，将记录中的源码指纹与本地 Git 候选比较。选定可信匹配提交后，`--source-commit` 用隔离 CPython 与临时导出的旧 Runtime，再核对同一会话并先验证轨迹，随后只读业务库。原请求交接摘要可复制这两条命令。 [Issue #125](https://github.com/MyKr-YSteinsK/runproof/issues/125)
