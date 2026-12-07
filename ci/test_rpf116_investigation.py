@@ -1615,6 +1615,89 @@ class InvestigationTests(unittest.TestCase):
             self.assertEqual(json.loads(mismatched)["reason"], "WITNESS_PAIR_MISMATCH")
             self.assertEqual(owner_file_facts(Path(scratch)), before)
 
+    def test_file_receipt_focus_preserves_source_and_rejects_ambiguity(self):
+        owner, ident = session()
+        with AgentProduct(owner).open(readonly=True) as app:
+            record, witness = app.lookup("id", ident)
+            report = app.investigate(record)
+        refund, config = [reading["operation"] for reading in report["readings"]]
+        refund_id, config_id = [reading["snapshot"]["receipts"][0]["receipt_id"] for reading in report["readings"]]
+        config_receipt = report["readings"][1]["snapshot"]["receipts"][0]
+        saved_id = "saved-only\nreceipt"
+
+        def with_config_receipts(receipts):
+            return revised(report, lambda data: data["readings"][1]["snapshot"].update(receipts=receipts))
+
+        variants = {
+            "full": report,
+            "unavailable": revised(report, lambda data: data["readings"][1].update(
+                snapshot=None, error="TARGET_UNREADABLE")),
+            "zero": with_config_receipts([]),
+            "saved-only": with_config_receipts([config_receipt | {"receipt_id": saved_id}]),
+            "repeated": with_config_receipts([config_receipt, config_receipt | {"effect_count": 2}]),
+            "crossed": with_config_receipts([config_receipt | {"receipt_id": refund_id}]),
+        }
+        with TemporaryDirectory(prefix="receipt-summary-", dir=ROOT.parent) as scratch:
+            directory = Path(scratch)
+            paths = {name: directory / f"{name}.json" for name in (*variants, "witness")}
+            for name, material in variants.items():
+                paths[name].write_bytes(canonical(material))
+            paths["witness"].write_bytes(witness)
+            before = owner_file_facts(directory)
+
+            def check(name, receipt, *flags, code=0, locale="en-US", anchor=None):
+                path = paths[name]
+                result = self.run_file_verifier(path, "--expected-sha256",
+                                                anchor or sha256(path.read_bytes()).hexdigest(),
+                                                "--summary", locale, "--receipt", receipt, *flags)
+                self.assertEqual(result.returncode, code, result.stderr)
+                return result.stdout.decode("utf-8"), result.stderr.decode("utf-8")
+
+            for name, receipt, operation, locations, flags, clue in (
+                ("full", refund_id, refund, "Execution readback · Saved investigation readback", (), "Write intent #"),
+                ("unavailable", config_id, config, "Execution readback", ("--witness", paths["witness"]),
+                 "Saved investigation readback · Readback unavailable"),
+                ("zero", config_id, config, "Execution readback", (), "Receipts 0"),
+                ("witness", config_id, config, "Execution readback", (), "Original Agent Witness"),
+                ("saved-only", saved_id, config, "Saved investigation readback", (), "STATE_RECEIPT_MISMATCH"),
+                ("full", saved_id, config, "Report B", ("--compare", paths["saved-only"]), "Receipt only in report B"),
+                ("saved-only", saved_id, config, "Report A", ("--compare", paths["full"]), "Receipt only in report A"),
+                ("unavailable", config_id, config, "Execution readback · Report B", ("--compare", paths["full"]),
+                 "Comparison unavailable"),
+            ):
+                with self.subTest(file=name, receipt=receipt, locations=locations):
+                    output, error = check(name, receipt, *flags)
+                    self.assertEqual(error, "")
+                    self.assertIn(f"Matching receipt {json.dumps(receipt)} · {locations}", output.splitlines())
+                    self.assertIn(operation, output)
+                    self.assertNotIn(refund if operation == config else config, output)
+                    self.assertIn(clue, output)
+            focused, _ = check("unavailable", refund_id, locale="zh-CN")
+            self.assertIn(f'找到收据编号 "{refund_id}" · 执行时读回 · 调查报告读回', focused.splitlines())
+            self.assertIn("查清前暂停再次写入", focused)
+
+            for name, receipt, args, reason, hint in (
+                ("repeated", config_id, (), "RECEIPT_AMBIGUOUS", "repeated in one readback"),
+                ("crossed", refund_id, ("--witness", paths["witness"]), "RECEIPT_AMBIGUOUS", "multiple operations"),
+                ("full", refund_id, ("--compare", paths["crossed"]), "RECEIPT_AMBIGUOUS", "multiple operations"),
+                ("unavailable", config_id[:-1], (), "RECEIPT_NOT_FOUND", "available verified readbacks"),
+                ("witness", saved_id, (), "RECEIPT_NOT_FOUND", "missing evidence"),
+                ("full", "", (), "RECEIPT_NOT_FOUND", "full ID"),
+            ):
+                with self.subTest(file=name, reason=reason, receipt=receipt):
+                    output, error = check(name, receipt, *args, code=3)
+                    self.assertEqual(json.loads(output), {"status": "REJECTED", "reason": reason})
+                    self.assertIn(hint, error)
+            refused, _ = check("crossed", refund_id, code=3, anchor="0" * 64)
+            self.assertEqual(json.loads(refused)["reason"], "WITNESS_DIGEST")
+            refused, _ = check("crossed", refund_id, "--witness", paths["witness"], "--witness-sha256", "0" * 64, code=3)
+            self.assertEqual(json.loads(refused)["reason"], "WITNESS_DIGEST")
+            for flags in (("--receipt", config_id),
+                          ("--summary", "en-US", "--receipt", config_id, "--operation", config)):
+                invalid = self.run_file_verifier(paths["full"], *flags)
+                self.assertEqual((invalid.returncode, invalid.stdout), (2, b""))
+            self.assertEqual(owner_file_facts(directory), before)
+
     def test_file_comparison_accepts_a_verified_prefix_and_refuses_diverging_traces(self):
         owner, ident, _ = interrupt("VERIFIED_FEEDBACK", "after")
         first = read_owner(owner, ident)["report"]

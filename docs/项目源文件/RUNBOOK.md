@@ -138,6 +138,8 @@
 
 只查其中一笔时，在「核验或对照已保存的证据」中复制「操作核验命令」，把 `$operation` 设为交接摘要中的完整操作编号。保留收到的文件路径、各自可信的 SHA-256 和匹配的源码提交。先核验文件及归属，再列这笔操作的原事件和各次可用读回中的收据编号。原 Agent Witness 显示执行时的记录。要查业务现状，先凭停写原目录和原凭证运行只读调查，然后用保存的新报告查同一个编号。两份报告对照命令也可加 `--operation $operation`。遇 `OPERATION_NOT_FOUND`，核对操作编号和文件的会话归属。处置提示仍参考整份报告。 [RPF-244](https://github.com/MyKr-YSteinsK/runproof/issues/133)
 
+手上只有收据编号时，复制同一区域的「收据核验命令」，把 `$receipt` 设为完整编号并用引号包住。独立核验后，摘要标明这张收据出现在执行时、保存的调查或两份对照报告中的哪些位置，并列出对应操作。两份报告对照也可加 `--receipt $receipt`，与 `--operation` 二选一。遇 `RECEIPT_AMBIGUOUS`，保全文件并按操作编号核对原记录。遇 `RECEIPT_NOT_FOUND`，核对完整编号和手头的文件。若要了解当前业务状态，用停写原目录重新只读调查。 [RPF-245](https://github.com/MyKr-YSteinsK/runproof/issues/134)
+
 writer 重开报 `SESSION_READBACK_UNCONFIRMED` 时，保留 owner 并用只读入口访问原会话。启动恢复须先通过独立的会话前缀核验，随后才记录 `INTERRUPTED_NO_REPLAY`。账本诊断的 `STRUCTURE_OK` 仍只表示结构通过。[RPF-151 实测](../project/CURRENT_STATE.md#2026-12-01--rpf-151-启动恢复核验原会话前缀)
 
 当 `domains[].gaps` 出现 `CURRENT_READBACK_DIFFERS_FROM_VERIFIED_ROUND`，分别检查当前读回和原已验证回合。它们对应同一 operation 的不同证据时点，原因仍待调查。当前 `effect` 和原 `recorded_status`、`next` 继续按各自证据显示。原 Witness 供核验执行时的记录。[RPF-144 实测](../project/CURRENT_STATE.md#2026-12-01--rpf-144-标记当前与原已验证读回的差异)

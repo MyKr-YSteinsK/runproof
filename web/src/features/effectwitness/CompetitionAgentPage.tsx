@@ -119,11 +119,14 @@ function verifyWithMatchedSourceCommand(label: Label) {
   ].join("\n");
 }
 
-function verifyInvestigationAndWitnessCommand(label: Label, focusOperation = false) {
-  const selection = focusOperation ? " --operation $operation" : "";
+function verifyInvestigationAndWitnessCommand(label: Label, focus?: "operation" | "receipt") {
+  const selection = focus ? ` --${focus} $${focus}` : "";
+  const missingId = {
+    operation: label("请先填写完整的操作编号。", "Set the full operation ID first."),
+    receipt: label("请先填写完整的收据编号。", "Set the full receipt ID first."),
+  };
   return [
-    ...(focusOperation ? [label("if (!$operation) { throw '请先填写完整的操作编号。' }",
-      "if (!$operation) { throw 'Set the full operation ID first.' }")] : []),
+    ...(focus ? [`if (!$${focus}) { throw '${missingId[focus]}' }`] : []),
     "$verifyArgs = @()",
     "$verifyFile = $file",
     "$verifyDigest = $anchor",
@@ -360,7 +363,12 @@ function SavedEvidenceVerification({ label }: { label: Label }) {
       "To check the write record and receipts for one operation, set $operation to the quoted full ID from the handoff.")}</p>
     <CopyVerificationCommand heading={label("按操作编号核对", "Check by operation ID")}
       copyLabel={label("复制操作核验命令", "Copy the operation check command")}
-      command={verifyInvestigationAndWitnessCommand(label, true)} label={label} />
+      command={verifyInvestigationAndWitnessCommand(label, "operation")} label={label} />
+    <p>{label("手上只有收据编号时，把 $receipt 设为完整编号，用引号包住。核验结果会说明这张收据出现在哪次读回，并指出对应操作。",
+      "If you have the receipt ID, set $receipt to the quoted full ID. The check shows which saved readbacks contain the receipt and the operation it belongs to.")}</p>
+    <CopyVerificationCommand heading={label("从收据找到对应操作", "Find the operation for a receipt")}
+      copyLabel={label("复制收据核验命令", "Copy the receipt check command")}
+      command={verifyInvestigationAndWitnessCommand(label, "receipt")} label={label} />
     <p>{label(
       "要重新只读调查，把 $owner 设为已停止写入的原数据目录，$newReport 设为原目录外的新文件，父目录须已存在。沿用已填写的证据路径、对应的可信摘要和匹配的 $commit。原目录拿不到时，仍可独立核验手上的文件。提示 OUTPUT_EXISTS 时选新文件名。",
       "For a new read-only investigation, set $owner to the stopped original data directory and $newReport to a new file in an existing folder outside it. Reuse the evidence path, its trusted digest, and the matching $commit. You can still verify the files independently while the original directory is unavailable. If you see OUTPUT_EXISTS, choose a new filename.",

@@ -58,6 +58,7 @@ SUMMARY_TEXT = {
         "revision": "Revision",
         "receipts": "Receipts",
         "receipt_ids": "Receipt IDs",
+        "receipt_match": "Matching receipt",
         "unknown_value": "Unknown",
         "differences": "Readback differences",
         "state_changed": "Business state",
@@ -146,6 +147,7 @@ SUMMARY_TEXT = {
         "revision": "修订号",
         "receipts": "收据数",
         "receipt_ids": "收据编号",
+        "receipt_match": "找到收据编号",
         "unknown_value": "未知",
         "differences": "两次读回的差异",
         "state_changed": "业务状态",
@@ -216,6 +218,14 @@ FAILURE_HINTS = {
         "ORIGINAL_WITNESS_REQUIRED": "Choose the original Agent Witness v2 for this investigation.",
         "WITNESS_PAIR_MISMATCH": "Check that both files describe the same completed execution.",
         "OPERATION_NOT_FOUND": "The operation ID is absent from the verified evidence. Copy the full ID from the matching handoff.",
+        "RECEIPT_NOT_FOUND": (
+            "This receipt ID was not found in the available verified readbacks. Check the full ID and ask for missing evidence. "
+            "For current business state, run a read-only investigation from the stopped original data directory."
+        ),
+        "RECEIPT_AMBIGUOUS": (
+            "This receipt ID is repeated in one readback or refers to multiple operations. "
+            "Pause further writes and compare the original records by operation ID."
+        ),
         "SOURCE_COMMIT_MISMATCH": "Compare the file with local candidates and select a trusted matching commit.",
         "SOURCE_COMMIT_UNAVAILABLE": "Check that the full commit and all its source objects are available in local Git.",
         "HISTORICAL_VERIFIER_UNAVAILABLE": "Check the matching Runtime and the installed Python, then retry verification.",
@@ -231,6 +241,14 @@ FAILURE_HINTS = {
         "ORIGINAL_WITNESS_REQUIRED": "请选择这份调查对应的原 Agent Witness v2。",
         "WITNESS_PAIR_MISMATCH": "请核对两份文件是否来自同一次已完成的执行。",
         "OPERATION_NOT_FOUND": "已核验的证据中没有该操作编号。请从对应的交接摘要复制完整编号。",
+        "RECEIPT_NOT_FOUND": (
+            "在可用的已核验读回中未找到该收据编号。请核对完整编号，并向交接人索取缺少的文件。"
+            "要确认当前业务状态，请在停写的原目录上重新只读调查。"
+        ),
+        "RECEIPT_AMBIGUOUS": (
+            "这个收据编号在同一次读回中重复出现，或指向多笔操作。"
+            "请暂停再次写入，按操作编号核对原始记录。"
+        ),
         "SOURCE_COMMIT_MISMATCH": "请重新比较文件和本地候选，选择匹配的可信提交。",
         "SOURCE_COMMIT_UNAVAILABLE": "请核对本地 Git 是否保存完整提交和所需源码对象。",
         "HISTORICAL_VERIFIER_UNAVAILABLE": "请核对匹配的 Runtime 和已安装的 Python 后再试。",
@@ -238,8 +256,8 @@ FAILURE_HINTS = {
 }
 
 
-class _OperationNotFound(ValueError):
-    """The explicit operation is absent from the verified evidence."""
+class _FocusRejected(ValueError):
+    """The given identifier did not identify one operation in the verified evidence."""
 
 
 def _operation_indices(operations, operation):
@@ -248,7 +266,40 @@ def _operation_indices(operations, operation):
     try:
         return (operations.index(operation),)
     except ValueError as error:
-        raise _OperationNotFound from error
+        raise _FocusRejected("OPERATION_NOT_FOUND") from error
+
+
+def _receipt_snapshots(artifact, saved_label):
+    session = artifact["session"]
+    # A partially retained session may have fewer rounds than frozen candidates.
+    for contract, row in zip(session["candidates"], session["rounds"]):
+        if row["outcome"]["contract_outcome"] == SUCCESS:
+            yield "execution_readback", contract["effect"]["operation_id"], row["after"]
+    for reading in artifact.get("readings", ()):
+        if reading["snapshot"] is not None:
+            yield saved_label, reading["operation"], reading["snapshot"]
+
+
+def _receipt_focus(receipt, text, artifact, other=None):
+    if not receipt:
+        raise _FocusRejected("RECEIPT_NOT_FOUND")
+    files = ((artifact, "saved_readback"),) if other is None else ((artifact, "first"), (other, "second"))
+    operation = None
+    locations = set()
+    for file, saved_label in files:
+        for label, operation_id, snapshot in _receipt_snapshots(file, saved_label):
+            matches = sum(entry.get("receipt_id") == receipt for entry in snapshot["receipts"])
+            if not matches:
+                continue
+            if matches > 1 or (operation is not None and operation_id != operation):
+                raise _FocusRejected("RECEIPT_AMBIGUOUS")
+            operation = operation_id
+            locations.add(label)
+    if operation is None:
+        raise _FocusRejected("RECEIPT_NOT_FOUND")
+    labels = ("execution_readback", "saved_readback", "first", "second")
+    origins = " · ".join(text[label] for label in labels if label in locations)
+    return operation, f"{text['receipt_match']} {json.dumps(receipt)} · {origins}"
 
 
 def _print_text(message, stream):
@@ -379,7 +430,7 @@ def _witness_operation_lines(session, operation, text):
             f"  {text['execution_readback']} · {state}"]
 
 
-def _summary(result, locale, artifact, witness=None, operation=None):
+def _summary(result, locale, artifact, witness=None, operation=None, receipt=None):
     text = SUMMARY_TEXT[locale]
     status = result["status"]
     assessment = result.get("assessment")
@@ -392,6 +443,9 @@ def _summary(result, locale, artifact, witness=None, operation=None):
     lines.append(f"{text['issuer']} [{result['issuer']}]")
     if status == "CONTENT_CHECKED_LOCAL":
         lines.append(text["anchor"])
+    if receipt is not None:
+        operation, match = _receipt_focus(receipt, text, artifact)
+        lines.append(match)
     if assessment is None:
         if operation is not None:
             lines.extend(_witness_operation_lines(artifact["session"], operation, text))
@@ -512,7 +566,7 @@ def _receipt_difference_lines(first, second, domain, text):
     return lines or [f"    {text['receipt_order_differs']}"]
 
 
-def _comparison_summary(result, locale, file_relation, first_readings, second_readings, operation=None):
+def _comparison_summary(result, locale, file_relation, first_report, second_report, operation=None, receipt=None):
     text = SUMMARY_TEXT[locale]
     lines = [f"{text['comparison']} · {text['session']} {result['session_id']}", text["comparison_order"],
              text[file_relation], text["check_collection"]]
@@ -523,6 +577,10 @@ def _comparison_summary(result, locale, file_relation, first_readings, second_re
         action = check["next"]
         lines.extend((f"  {text['recorded']} {check['recorded_status']} · {text[completion]} [{completion}]",
                       f"  {text[action]} [{action}]"))
+    if receipt is not None:
+        operation, match = _receipt_focus(receipt, text, first_report, second_report)
+        lines.append(match)
+    first_readings, second_readings = first_report["readings"], second_report["readings"]
     show_receipts = operation is not None
     if show_receipts:
         lines.append(text["focused_scope"])
@@ -632,7 +690,7 @@ def _compare_files(first, raw, args, check):
         else:
             file_relation = "different_report_content"
         summary = _comparison_summary(comparison, args.summary, file_relation,
-                                      first_report["readings"], second_report["readings"], args.operation)
+                                      first_report, second_report, args.operation, args.receipt)
         _print_text(summary, sys.stdout)
     else:
         print(json.dumps(comparison))
@@ -655,7 +713,7 @@ def _check_witness(investigation, raw, args, check):
         _reject("REJECTED", "WITNESS_PAIR_MISMATCH", args.summary)
         return _handoff_failure(args.summary, investigation, witness)
     if args.summary:
-        _print_text(_summary(investigation, args.summary, report, witness, args.operation), sys.stdout)
+        _print_text(_summary(investigation, args.summary, report, witness, args.operation, args.receipt), sys.stdout)
     else:
         print(json.dumps({"status": "WITNESS_MATCHED", "investigation": investigation, "witness": witness}))
     return 0
@@ -674,12 +732,13 @@ def _run(args, check):
             return _check_witness(result, raw, args, check)
         if args.summary:
             # The human summary uses the same bytes verified above.
-            artifact = json.loads(raw) if "assessment" in result or args.operation is not None else None
-            _print_text(_summary(result, args.summary, artifact, operation=args.operation), sys.stdout)
+            needs_artifact = "assessment" in result or args.operation is not None or args.receipt is not None
+            artifact = json.loads(raw) if needs_artifact else None
+            _print_text(_summary(result, args.summary, artifact, operation=args.operation, receipt=args.receipt), sys.stdout)
         else:
             print(json.dumps(result))
-    except _OperationNotFound:
-        return _reject("REJECTED", "OPERATION_NOT_FOUND", args.summary)
+    except _FocusRejected as error:
+        return _reject("REJECTED", str(error), args.summary)
     return 0
 
 
@@ -696,10 +755,14 @@ def main(argv=None):
                         help="use the original verifier from a trusted matching local commit")
     parser.add_argument("--summary", choices=tuple(SUMMARY_TEXT),
                         help="show a readable summary or failure guidance in the selected language")
-    parser.add_argument("--operation", help="show details for an exact operation ID in the summary")
+    focus = parser.add_mutually_exclusive_group()
+    focus.add_argument("--operation", help="show details for an exact operation ID in the summary")
+    focus.add_argument("--receipt", help="find the operation for an exact receipt ID in the summary")
     args = parser.parse_args(argv)
     if args.operation is not None and args.summary is None:
         parser.error("--operation requires --summary")
+    if args.receipt is not None and args.summary is None:
+        parser.error("--receipt requires --summary")
     if args.compare is None and args.compare_sha256 is not None:
         parser.error("--compare-sha256 requires --compare")
     if args.witness is None and args.witness_sha256 is not None:

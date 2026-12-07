@@ -656,13 +656,17 @@ test("completed-session handoff pairs the downloaded investigation and original 
   const ordinaryCommand = await copy("复制两份报告的对照命令");
   const pairedWitnessCommand = await copy("复制调查与原凭证核验命令");
   const operationCheckCommand = await copy("复制操作核验命令");
+  const receiptCheckCommand = await copy("复制收据核验命令");
   const reportInvestigationCommand = await copy("复制重新只读调查命令");
   const witnessInvestigationCommand = await copy("复制凭证调查命令");
   await click(".locale-switcher button", "EN");
   const englishWitnessInvestigation = await copy("Copy the Witness investigation command");
   const englishOperationCheck = await copy("Copy the operation check command");
+  const englishReceiptCheck = await copy("Copy the receipt check command");
   assert.match(operationCheckCommand, /--summary zh-CN @verifyArgs --operation \$operation$/);
   assert.match(englishOperationCheck, /--summary en-US @verifyArgs --operation \$operation$/);
+  assert.match(receiptCheckCommand, /--summary zh-CN @verifyArgs --receipt \$receipt$/);
+  assert.match(englishReceiptCheck, /--summary en-US @verifyArgs --receipt \$receipt$/);
   assert.ok(reportInvestigationCommand.includes("if ($commit) { $verifyArgs += @('--source-commit', $commit) }"));
   assert.ok(reportInvestigationCommand.includes("'--expected-sha256', $anchor.ToLowerInvariant()"));
   assert.equal(reportInvestigationCommand.split("\n").at(-1),
@@ -743,31 +747,49 @@ test("completed-session handoff pairs the downloaded investigation and original 
   assert.ok(witnessOnly.stdout.startsWith("原 Agent Witness · "));
   assert.match(witnessOnly.stdout, /请向交接人索取对应调查报告/);
   assert.ok(witnessOnly.stdout.includes(witness.hash) && !witnessOnly.stdout.includes(refreshed.hash));
-  function checkOperation(command, operation, overrides = {}) {
+  function checkFocus(command, overrides) {
     return verifyCopiedCommand(pwsh, python, { file: savedRefreshed, witness: savedWitness, anchor: refreshed.hash,
-      witnessAnchor: witness.hash, commit: null, operation, ...overrides }, command);
+      witnessAnchor: witness.hash, commit: null, ...overrides }, command);
   }
   const [refundOperation, configOperation] = report.data.summary.domains.map(domain => domain.operation);
   const [refundReceipt, configReceipt] = report.data.readings.map(reading => reading.snapshot.receipts[0].receipt_id);
-  const focusedRefund = checkOperation(operationCheckCommand, refundOperation);
+  const focusedRefund = checkFocus(operationCheckCommand, { operation: refundOperation });
   assert.deepEqual([focusedRefund.exit, focusedRefund.stderr], [0, ""]);
   assert.match(focusedRefund.stdout, /\[WITNESS_MATCHED\]/);
   assert.ok(focusedRefund.stdout.includes(refundOperation) && focusedRefund.stdout.includes(refundReceipt));
   assert.ok(!focusedRefund.stdout.includes(configOperation) && focusedRefund.stdout.includes("查清前暂停再次写入"));
-  const focusedConfig = checkOperation(englishOperationCheck, configOperation, { witness: null });
+  const focusedConfig = checkFocus(englishOperationCheck, { operation: configOperation, witness: null });
   assert.deepEqual([focusedConfig.exit, focusedConfig.stderr], [0, ""]);
   assert.ok(focusedConfig.stdout.includes(configOperation) && focusedConfig.stdout.includes(configReceipt));
   assert.match(focusedConfig.stdout, /Saved investigation readback · Readback unavailable/);
   assert.ok(!focusedConfig.stdout.includes(refundReceipt) && !focusedConfig.stdout.includes(refundOperation));
-  const focusedWitness = checkOperation(englishOperationCheck, configOperation, { file: null });
+  const focusedWitness = checkFocus(englishOperationCheck, { operation: configOperation, file: null });
   assert.deepEqual([focusedWitness.exit, focusedWitness.stderr], [0, ""]);
   assert.match(focusedWitness.stdout, /Write intent #\d+/);
   assert.ok(focusedWitness.stdout.includes(configReceipt));
   assert.doesNotMatch(focusedWitness.stdout, /Saved investigation readback/);
-  const wrongOperation = checkOperation(operationCheckCommand, otherId + "-ops");
+  const wrongOperation = checkFocus(operationCheckCommand, { operation: otherId + "-ops" });
   assert.equal(wrongOperation.exit, 3);
   assert.deepEqual(JSON.parse(wrongOperation.stdout), { status: "REJECTED", reason: "OPERATION_NOT_FOUND" });
   assert.match(wrongOperation.stderr, /完整编号/);
+  const refundFromReceipt = checkFocus(receiptCheckCommand, { receipt: refundReceipt });
+  assert.deepEqual([refundFromReceipt.exit, refundFromReceipt.stderr], [0, ""]);
+  assert.ok(refundFromReceipt.stdout.includes(`找到收据编号 "${refundReceipt}" · 执行时读回 · 调查报告读回`));
+  assert.ok(refundFromReceipt.stdout.includes(refundOperation) && refundFromReceipt.stdout.includes("查清前暂停再次写入"));
+  assert.ok(!refundFromReceipt.stdout.includes(configOperation));
+  const configFromReceipt = checkFocus(englishReceiptCheck, { receipt: configReceipt, witness: null });
+  assert.deepEqual([configFromReceipt.exit, configFromReceipt.stderr], [0, ""]);
+  assert.ok(configFromReceipt.stdout.split(/\r?\n/).includes(`Matching receipt "${configReceipt}" · Execution readback`));
+  assert.match(configFromReceipt.stdout, /Saved investigation readback · Readback unavailable/);
+  assert.ok(configFromReceipt.stdout.includes(configOperation) && !configFromReceipt.stdout.includes(refundOperation));
+  const witnessFromReceipt = checkFocus(englishReceiptCheck, { receipt: configReceipt, file: null });
+  assert.deepEqual([witnessFromReceipt.exit, witnessFromReceipt.stderr], [0, ""]);
+  assert.ok(witnessFromReceipt.stdout.split(/\r?\n/).includes(`Matching receipt "${configReceipt}" · Execution readback`));
+  assert.doesNotMatch(witnessFromReceipt.stdout, /Saved investigation readback/);
+  const wrongReceipt = checkFocus(receiptCheckCommand, { receipt: otherReport.data.readings[1].snapshot.receipts[0].receipt_id });
+  assert.equal(wrongReceipt.exit, 3);
+  assert.deepEqual(JSON.parse(wrongReceipt.stdout), { status: "REJECTED", reason: "RECEIPT_NOT_FOUND" });
+  assert.match(wrongReceipt.stderr, /核对完整编号/);
   const missingWitness = checkHandoff({ witness: join(scratch, "not received.json") });
   assert.equal(missingWitness.exit, 3);
   assert.deepEqual(JSON.parse(missingWitness.stdout),
@@ -810,7 +832,8 @@ test("completed-session handoff pairs the downloaded investigation and original 
   assert.equal(fixtureServer.requests.length, handoffRequests + 1);
   Object.assign(offline, { ordinary, nonmatching, witnessInSecond, paired, reportOnly, witnessOnly,
     missingWitness, wrongWitnessDigest, conflictingWitness, saveConflict, witnessMissingOwner, reportInsteadOfWitness, wrongVersion,
-    focusedRefund, focusedConfig, focusedWitness, wrongOperation });
+    focusedRefund, focusedConfig, focusedWitness, wrongOperation, refundFromReceipt, configFromReceipt,
+    witnessFromReceipt, wrongReceipt });
   for (const [saved, evidence] of copies) {
     assert.deepEqual(await readFile(saved), evidence.bytes);
     assert.deepEqual(await readFile(evidence.file), evidence.bytes);
@@ -829,7 +852,7 @@ test("completed-session handoff pairs the downloaded investigation and original 
     } };
   await writeFile(join(scratch, "result.json"),
     JSON.stringify({ ...receipt, copies: [copied, copiedRefreshed, copiedOther], reportInvestigationCommand,
-      pairedWitnessCommand, operationCheckCommand, englishOperationCheck, witnessInvestigationCommand,
+      pairedWitnessCommand, operationCheckCommand, englishOperationCheck, receiptCheckCommand, englishReceiptCheck, witnessInvestigationCommand,
       englishWitnessInvestigation, offline }, null, 2));
   t.diagnostic("RPF-212 " + JSON.stringify(receipt));
   t.diagnostic("RPF-237 " + JSON.stringify({ browser: browser.product, provider: 0,
@@ -854,6 +877,10 @@ test("completed-session handoff pairs the downloaded investigation and original 
   t.diagnostic("RPF-244 " + JSON.stringify({ browser: browser.product, provider: 0, operations: [refundOperation, configOperation],
     receiptIds: [refundReceipt, configReceipt], exits: [focusedRefund.exit, focusedConfig.exit, focusedWitness.exit],
     rejectedOperation: wrongOperation.exit, savedReadbackUnavailable: true, wholeReportPause: true, offlineRequests: 0 }));
+  t.diagnostic("RPF-245 " + JSON.stringify({ browser: browser.product, provider: 0, operations: [refundOperation, configOperation],
+    receiptIds: [refundReceipt, configReceipt], exits: [refundFromReceipt.exit, configFromReceipt.exit, witnessFromReceipt.exit],
+    wrongReceiptExit: wrongReceipt.exit, receiptLocations: true, savedReadbackUnavailable: true, wholeReportPause: true,
+    offlineRequests: 0 }));
 });
 
 test("completed handoff keeps unresolved readbacks and the original comparison link", { timeout: 75000 }, async t => {
