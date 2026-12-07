@@ -8,6 +8,16 @@ RunProof 从 `33cf231` 快进接回 RPF-148 的 `f713725`。94 个本地历史�
 
 38 份独立工作树已取消登记，原目录及实验文件保留，原登记和分支名与提交的映射存于本机 Git 忽略目录 `.local/one-main-2026-12-01/`。已有的未跟踪研究文件保留原位。唯一开发及交付目录为 `D:/CS/runproof` 的 `main`。 [D-028 补充](DECISIONS.md#2026-12-01-补充唯一工作区与同步验收) · [GPT Project 同步](../项目源文件/00-START_HERE.md#同步-gpt-project)
 
+## 2026-12-07 · RPF-239 调查与原 Witness 的终端保存
+
+用 `--output` 保存按请求、会话、旧报告或匹配旧版 Runtime 取得的调查，以及账本里的原 Witness。命令先确认目录外的新路径，核验并取得证据原字节后才创建完整文件。输出路径冲突会明确拒绝。省略该参数可将证据原字节写到 stdout。普通证据页、原请求交接和运行手册使用新的保存方式。 [Issue #128](https://github.com/MyKr-YSteinsK/runproof/issues/128)
+
+Windows Edge 复制命令，关闭服务后在 PowerShell 7.7.0 运行。对照旧命令留下空文件及同名覆盖的问题。新命令选错目录退出 3 且路径未创建，改正后原路径保存通过。两份内容不同的报告同时到达文件创建步骤时，只有一条以 0 退出，另一条返回 `OUTPUT_EXISTS`，落盘字节与成功方一致。配置库不可读的合法报告仍带 `UNCONFIRMED`。当前及旧版的报告和原 Witness 已独立复核，账本、业务夹具和 13 个源码指纹保全。Provider 0。72 项聚焦 Python、161 项 Web、8 项浏览器、构建、类型与公开文档通过。证据见 `.local/rpf-239/`。
+
+实现提交 `6562d944988f15d8e1918b1099e8be450863b1d6` 的产品 CI 通过 455 项，核对了失败重试、目标冲突和网页复制的回归。Canonical `product-runtime/v33` 的 987 项必需检查为 982 项通过、5 项按规则跳过、0 缺项，三份制品已核对同次运行和提交。 [产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/47770161029/job/146464472853) · [发行检查](https://github.com/MyKr-YSteinsK/runproof/actions/runs/47770160854/job/146464473253)
+
+下一批实走保存后转交证据的操作。Runbook 当前要求从复核结果另记文件名、会话、摘要和采集时间。先核对现有网页交接摘要与离线核验命令，再用两份齐全、漏一份、文件与摘要错配的材料复现卡点，集中改善接手人拿到文件后首次核对的步骤。
+
 ## 2026-12-07 · RPF-238 从旧调查回到原会话
 
 普通网页提供「凭保存的报告重新只读调查」命令。`--from-report` 可与显式 `--source-commit` 配合，可另给原报告独立可信的 SHA-256。匹配的旧版验证器先核验原报告，随后按报告定位原目录、会话与已留存的事件。核对相符后，复用同一临时 Runtime 查询当前业务状态。新旧报告可各自核验并对照。 [Issue #127](https://github.com/MyKr-YSteinsK/runproof/issues/127)
