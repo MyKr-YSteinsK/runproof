@@ -8,6 +8,16 @@ RunProof 从 `33cf231` 快进接回 RPF-148 的 `f713725`。94 个本地历史�
 
 38 份独立工作树已取消登记，原目录及实验文件保留，原登记和分支名与提交的映射存于本机 Git 忽略目录 `.local/one-main-2026-12-01/`。已有的未跟踪研究文件保留原位。唯一开发及交付目录为 `D:/CS/runproof` 的 `main`。 [D-028 补充](DECISIONS.md#2026-12-01-补充唯一工作区与同步验收) · [GPT Project 同步](../项目源文件/00-START_HERE.md#同步-gpt-project)
 
+## 2026-12-07 · RPF-245 从收据编号反查原操作
+
+接手人可以在网页证据区复制收据核验命令，或在独立 verifier 的 `--summary` 中使用 `--receipt`。先核验整份文件及配对关系，再用完整编号锁定对应的退款或配置。摘要标明编号出现在执行时、保存的调查或两份对照报告中的哪些位置。单次读回重复编号或同号指向多笔操作时返回 `RECEIPT_AMBIGUOUS`。查不到时返回 `RECEIPT_NOT_FOUND`，提示核对编号和手头的证据。 [Issue #134](https://github.com/MyKr-YSteinsK/runproof/issues/134)
+
+Windows Edge 和 PowerShell 实测双语复制、退款、配置读回缺失及只有原凭证。另用保存的合成文件验收零张收据、单次重号、跨操作同号、双报告输入顺序、错指纹及旧版匹配源码。常用的四种默认机器输出、三种全量摘要和按操作查询逐字节对照通过。文件摘要及修改时间通过核对。Provider 0。14 项聚焦 Python、161 项 Web、9 项浏览器与构建、类型及公开文档通过。证据见 `.local/rpf-245/`。
+
+实现提交 `072437de1378f837eabca233e54e909f50b07490` 的产品 CI 通过 461 项。日志核对实际 checkout、收据重号回归和浏览器离线定位。Canonical `product-runtime/v33` 的 987 项必需检查中 982 项通过、5 项按规则跳过、0 缺项。三份制品已核对同次运行与提交。 [产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/47855616865/job/146755643154) · [发行检查](https://github.com/MyKr-YSteinsK/runproof/actions/runs/47855616948/job/146755642813)
+
+下一批演练从异常结果到人工核对的整条路径。用已有合成会话对照写入已生效、业务状态未变、读回不可用及接手人拿错文件。核查接手人能否定位操作、知道手里的证据能回答什么并继续只读核对，按复现出的卡点成批修复。
+
 ## 2026-12-07 · RPF-244 按操作编号核对写入和收据
 
 网页的操作核验命令复用已有的报告、原凭证、可信摘要和匹配源码。用 `--summary` 加 `--operation` 在整份文件核验及配对通过后查看指定操作。报告展示对应的原写入事件及各次读回的收据编号，原 Witness 展示执行时的记录，两份报告可按同一编号对照。错编号返回 `OPERATION_NOT_FOUND`。其他操作仍需人工时，保留适用于整份报告的停写提示。 [Issue #133](https://github.com/MyKr-YSteinsK/runproof/issues/133)
