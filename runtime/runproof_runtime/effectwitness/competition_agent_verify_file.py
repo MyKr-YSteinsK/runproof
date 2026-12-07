@@ -43,6 +43,7 @@ SUMMARY_TEXT = {
         "order": "Order refund",
         "ops": "Configuration",
         "operation": "Operation",
+        "focused_scope": "The operation details are filtered. The follow-up guidance covers the full reports.",
         "original_events": "Original session events",
         "proposal": "Agent proposal",
         "decision": "Controller decision",
@@ -56,6 +57,7 @@ SUMMARY_TEXT = {
         "release": "Configuration version",
         "revision": "Revision",
         "receipts": "Receipts",
+        "receipt_ids": "Receipt IDs",
         "unknown_value": "Unknown",
         "differences": "Readback differences",
         "state_changed": "Business state",
@@ -129,6 +131,7 @@ SUMMARY_TEXT = {
         "order": "订单退款",
         "ops": "运维配置",
         "operation": "操作编号",
+        "focused_scope": "以下展示所选操作。处置提示涵盖整份调查。",
         "original_events": "原会话事件",
         "proposal": "Agent 提议",
         "decision": "Controller 判定",
@@ -142,6 +145,7 @@ SUMMARY_TEXT = {
         "release": "配置版本",
         "revision": "修订号",
         "receipts": "收据数",
+        "receipt_ids": "收据编号",
         "unknown_value": "未知",
         "differences": "两次读回的差异",
         "state_changed": "业务状态",
@@ -211,6 +215,7 @@ FAILURE_HINTS = {
         "REPORT_PAIR_MISMATCH": "Choose two reports for the same session with a common retained event history.",
         "ORIGINAL_WITNESS_REQUIRED": "Choose the original Agent Witness v2 for this investigation.",
         "WITNESS_PAIR_MISMATCH": "Check that both files describe the same completed execution.",
+        "OPERATION_NOT_FOUND": "The operation ID is absent from the verified evidence. Copy the full ID from the matching handoff.",
         "SOURCE_COMMIT_MISMATCH": "Compare the file with local candidates and select a trusted matching commit.",
         "SOURCE_COMMIT_UNAVAILABLE": "Check that the full commit and all its source objects are available in local Git.",
         "HISTORICAL_VERIFIER_UNAVAILABLE": "Check the matching Runtime and the installed Python, then retry verification.",
@@ -225,11 +230,25 @@ FAILURE_HINTS = {
         "REPORT_PAIR_MISMATCH": "请选用属于同一会话且原事件记录相符的两份调查。",
         "ORIGINAL_WITNESS_REQUIRED": "请选择这份调查对应的原 Agent Witness v2。",
         "WITNESS_PAIR_MISMATCH": "请核对两份文件是否来自同一次已完成的执行。",
+        "OPERATION_NOT_FOUND": "已核验的证据中没有该操作编号。请从对应的交接摘要复制完整编号。",
         "SOURCE_COMMIT_MISMATCH": "请重新比较文件和本地候选，选择匹配的可信提交。",
         "SOURCE_COMMIT_UNAVAILABLE": "请核对本地 Git 是否保存完整提交和所需源码对象。",
         "HISTORICAL_VERIFIER_UNAVAILABLE": "请核对匹配的 Runtime 和已安装的 Python 后再试。",
     },
 }
+
+
+class _OperationNotFound(ValueError):
+    """The explicit operation is absent from the verified evidence."""
+
+
+def _operation_indices(operations, operation):
+    if operation is None:
+        return range(len(operations))
+    try:
+        return (operations.index(operation),)
+    except ValueError as error:
+        raise _OperationNotFound from error
 
 
 def _print_text(message, stream):
@@ -279,12 +298,19 @@ def _snapshot_fields(snapshot, key, field):
             "revision": state.get("revision"), "receipt_count": len(snapshot["receipts"])}
 
 
-def _snapshot_text(detail, field, text):
+def _snapshot_text(detail, field, text, *, receipts=None):
     # JSON escaping keeps stored text on one terminal line.
     status = json.dumps(detail["value"]) if detail["value"] is not None else text["unknown_value"]
     revision = detail["revision"] if detail["revision"] is not None else text["unknown_value"]
-    return (f"{text[field]} {status} · {text['revision']} {revision} · "
+    line = (f"{text[field]} {status} · {text['revision']} {revision} · "
             f"{text['receipts']} {detail['receipt_count']}")
+    if receipts:
+        ids = _receipts_by_id(receipts)
+        if ids is None:
+            return f"{line} · {text['receipt_ids_unmatched']}"
+        numbers = ", ".join(json.dumps(receipt_id) for receipt_id in sorted(ids))
+        return f"{line} · {text['receipt_ids']} {numbers}"
+    return line
 
 
 def _readback_changes(first, second, key):
@@ -296,12 +322,14 @@ def _changes_text(changes, text):
     return " · ".join(text[CHANGE_LABELS[change]] for change in changes)
 
 
-def _readback_lines(domain, execution, saved, text):
+def _readback_lines(domain, execution, saved, text, *, show_receipts=False):
     key, field = STATE_FIELDS[domain["domain"]]
     old = (text["no_execution_readback"] if execution is None
-           else _snapshot_text(_snapshot_fields(execution, key, field), field, text))
+           else _snapshot_text(_snapshot_fields(execution, key, field), field, text,
+                               receipts=execution["receipts"] if show_receipts else None))
     new = (text["no_saved_readback"] if saved is None
-           else _snapshot_text(_snapshot_fields(saved, key, field), field, text))
+           else _snapshot_text(_snapshot_fields(saved, key, field), field, text,
+                               receipts=saved["receipts"] if show_receipts else None))
     lines = [f"  {text['execution_readback']} · {old}", f"  {text['saved_readback']} · {new}"]
     if READBACK_DIFFERS in domain["gaps"]:
         changes = _changes_text(_readback_changes(execution, saved, key), text)
@@ -339,11 +367,24 @@ def _handoff_failure(locale, investigation=None, witness=None):
     return 3
 
 
-def _summary(result, locale, report, witness=None):
+def _witness_operation_lines(session, operation, text):
+    candidates = session["candidates"]
+    index, = _operation_indices([contract["effect"]["operation_id"] for contract in candidates], operation)
+    domain = candidates[index]["candidate"]
+    key, field = STATE_FIELDS[domain]
+    snapshot = session["rounds"][index]["after"]
+    state = _snapshot_text(_snapshot_fields(snapshot, key, field), field, text, receipts=snapshot["receipts"])
+    return [f"{text[domain]} · {text['operation']} {operation}",
+            _operation_trace(session["events"], operation, index + 1, text),
+            f"  {text['execution_readback']} · {state}"]
+
+
+def _summary(result, locale, artifact, witness=None, operation=None):
     text = SUMMARY_TEXT[locale]
     status = result["status"]
+    assessment = result.get("assessment")
     if witness is None:
-        role = "investigation" if report is not None else "original_witness"
+        role = "investigation" if assessment is not None else "original_witness"
         lines = [f"{text[role]} · {text[status]} [{status}]",
                  f"{text['session']} {result['session_id']}", f"SHA-256 {result['sha256']}"]
     else:
@@ -351,20 +392,27 @@ def _summary(result, locale, report, witness=None):
     lines.append(f"{text['issuer']} [{result['issuer']}]")
     if status == "CONTENT_CHECKED_LOCAL":
         lines.append(text["anchor"])
-    assessment = result.get("assessment")
     if assessment is None:
+        if operation is not None:
+            lines.extend(_witness_operation_lines(artifact["session"], operation, text))
         return "\n".join([*lines, text["witness"]])
-    session = report["session"]
+    session = artifact["session"]
     execution = {row["domain"]: row["after"] for row in session["rounds"]
                  if row["outcome"]["contract_outcome"] == SUCCESS}
-    saved = {reading["operation"]: reading["snapshot"] for reading in report["readings"]}
+    saved = {reading["operation"]: reading["snapshot"] for reading in artifact["readings"]}
     lines.extend((f"{text['recorded']} {assessment['recorded_status']}", text["readback"]))
-    for step, domain in enumerate(assessment["domains"], 1):
+    show_receipts = operation is not None
+    if show_receipts:
+        lines.append(text["focused_scope"])
+    domains = assessment["domains"]
+    for index in _operation_indices([row["operation"] for row in domains], operation):
+        domain = domains[index]
         effect = domain["effect"]
-        operation = domain["operation"]
-        lines.append(f"{text[domain['domain']]} · {text[effect]} [{effect}] · {text['operation']} {operation}")
-        lines.append(_operation_trace(session["events"], operation, step, text))
-        lines.extend(_readback_lines(domain, execution.get(domain["domain"]), saved[operation], text))
+        operation_id = domain["operation"]
+        lines.append(f"{text[domain['domain']]} · {text[effect]} [{effect}] · {text['operation']} {operation_id}")
+        lines.append(_operation_trace(session["events"], operation_id, index + 1, text))
+        lines.extend(_readback_lines(domain, execution.get(domain["domain"]), saved[operation_id], text,
+                                     show_receipts=show_receipts))
         if domain["gaps"]:
             gaps = ", ".join(f"{text[gap]} [{gap}]" if gap in text else gap for gap in domain["gaps"])
             lines.append(f"  {text['gaps']} · {gaps}")
@@ -464,7 +512,7 @@ def _receipt_difference_lines(first, second, domain, text):
     return lines or [f"    {text['receipt_order_differs']}"]
 
 
-def _comparison_summary(result, locale, file_relation, first_readings, second_readings):
+def _comparison_summary(result, locale, file_relation, first_readings, second_readings, operation=None):
     text = SUMMARY_TEXT[locale]
     lines = [f"{text['comparison']} · {text['session']} {result['session_id']}", text["comparison_order"],
              text[file_relation], text["check_collection"]]
@@ -475,18 +523,23 @@ def _comparison_summary(result, locale, file_relation, first_readings, second_re
         action = check["next"]
         lines.extend((f"  {text['recorded']} {check['recorded_status']} · {text[completion]} [{completion}]",
                       f"  {text[action]} [{action}]"))
-    paired = zip(result["domains"], first_readings, second_readings, strict=True)
-    for row, left, right in paired:
+    show_receipts = operation is not None
+    if show_receipts:
+        lines.append(text["focused_scope"])
+    rows = result["domains"]
+    for index in _operation_indices([row["operation"] for row in rows], operation):
+        row, left, right = rows[index], first_readings[index], second_readings[index]
         domain = row["domain"]
         lines.append(f"{text[domain]} · {text['operation']} {row['operation']}")
         key, field = STATE_FIELDS[domain]
-        for name in ("first", "second"):
+        for name, saved in (("first", left), ("second", right)):
             reading = row[name]
             effect = reading["effect"]
             if reading["readback"] is None:
                 value = f"{text['no_saved_readback']} [{reading['error']}]"
             else:
-                value = _snapshot_text(reading["readback"], field, text)
+                value = _snapshot_text(reading["readback"], field, text,
+                                       receipts=saved["snapshot"]["receipts"] if show_receipts else None)
             lines.append(f"  {text[name]} · {text[effect]} [{effect}] · {value}")
         outcome = text[row["status"]]
         if row["changes"]:
@@ -579,7 +632,7 @@ def _compare_files(first, raw, args, check):
         else:
             file_relation = "different_report_content"
         summary = _comparison_summary(comparison, args.summary, file_relation,
-                                      first_report["readings"], second_report["readings"])
+                                      first_report["readings"], second_report["readings"], args.operation)
         _print_text(summary, sys.stdout)
     else:
         print(json.dumps(comparison))
@@ -602,7 +655,7 @@ def _check_witness(investigation, raw, args, check):
         _reject("REJECTED", "WITNESS_PAIR_MISMATCH", args.summary)
         return _handoff_failure(args.summary, investigation, witness)
     if args.summary:
-        _print_text(_summary(investigation, args.summary, report, witness), sys.stdout)
+        _print_text(_summary(investigation, args.summary, report, witness, args.operation), sys.stdout)
     else:
         print(json.dumps({"status": "WITNESS_MATCHED", "investigation": investigation, "witness": witness}))
     return 0
@@ -614,16 +667,19 @@ def _run(args, check):
     if checked is None:
         return _handoff_failure(args.summary) if args.witness is not None else 3
     result, raw = checked
-    if args.compare is not None:
-        return _compare_files(result, raw, args, check)
-    if args.witness is not None:
-        return _check_witness(result, raw, args, check)
-    if args.summary:
-        # The human summary uses the same bytes verified above.
-        report = json.loads(raw) if "assessment" in result else None
-        _print_text(_summary(result, args.summary, report), sys.stdout)
-    else:
-        print(json.dumps(result))
+    try:
+        if args.compare is not None:
+            return _compare_files(result, raw, args, check)
+        if args.witness is not None:
+            return _check_witness(result, raw, args, check)
+        if args.summary:
+            # The human summary uses the same bytes verified above.
+            artifact = json.loads(raw) if "assessment" in result or args.operation is not None else None
+            _print_text(_summary(result, args.summary, artifact, operation=args.operation), sys.stdout)
+        else:
+            print(json.dumps(result))
+    except _OperationNotFound:
+        return _reject("REJECTED", "OPERATION_NOT_FOUND", args.summary)
     return 0
 
 
@@ -640,7 +696,10 @@ def main(argv=None):
                         help="use the original verifier from a trusted matching local commit")
     parser.add_argument("--summary", choices=tuple(SUMMARY_TEXT),
                         help="show a readable summary or failure guidance in the selected language")
+    parser.add_argument("--operation", help="show details for an exact operation ID in the summary")
     args = parser.parse_args(argv)
+    if args.operation is not None and args.summary is None:
+        parser.error("--operation requires --summary")
     if args.compare is None and args.compare_sha256 is not None:
         parser.error("--compare-sha256 requires --compare")
     if args.witness is None and args.witness_sha256 is not None:

@@ -1553,6 +1553,68 @@ class InvestigationTests(unittest.TestCase):
                     self.assertIn("Original session events · Agent proposal #3 · Controller decision "
                                   "No matching record · Write intent No matching record", summary)
 
+    def test_file_operation_focus_binds_full_ids_and_preserves_review_guidance(self):
+        owner, ident = session()
+        other, other_id = session()
+        with AgentProduct(owner).open(readonly=True) as app:
+            record, witness = app.lookup("id", ident)
+            report = app.investigate(record)
+        with AgentProduct(other).open(readonly=True) as app:
+            _, other_witness = app.lookup("id", other_id)
+        operations = [domain["operation"] for domain in report["summary"]["domains"]]
+        receipts = [reading["snapshot"]["receipts"][0]["receipt_id"] for reading in report["readings"]]
+        with closing(sqlite3.connect((owner / ident / "ops.sqlite").as_uri() + "?mode=rw", uri=True)) as db, db:
+            self.assertEqual(db.execute("DELETE FROM receipts WHERE operation=?", (operations[1],)).rowcount, 1)
+        conflict = read_owner(owner, ident)["report"]
+        with TemporaryDirectory(prefix="operation-summary-", dir=ROOT.parent) as scratch:
+            full, filtered, original, unrelated = (Path(scratch) / f"{name}.json"
+                                                   for name in ("full", "conflict", "witness", "unrelated"))
+            for path, raw in ((full, canonical(report)), (filtered, canonical(conflict)),
+                              (original, witness), (unrelated, other_witness)):
+                path.write_bytes(raw)
+            before = owner_file_facts(Path(scratch))
+
+            def check(path, operation, *extra, locale="en-US", code=0):
+                result = self.run_file_verifier(path, "--expected-sha256", sha256(path.read_bytes()).hexdigest(),
+                                                "--summary", locale, "--operation", operation, *extra)
+                self.assertEqual(result.returncode, code, result.stderr)
+                return result.stdout.decode("utf-8"), result.stderr.decode("utf-8")
+
+            for index, operation in enumerate(operations):
+                with self.subTest(operation=operation):
+                    expected_write = next(event["seq"] for event in record["events"]
+                                          if event["kind"] == "WRITE_INTENT" and event["data"]["action_id"] == operation)
+                    focused, errors = check(full, operation)
+                    self.assertEqual(errors, "")
+                    self.assertIn(f"Write intent #{expected_write}", focused)
+                    self.assertEqual(focused.count(receipts[index]), 2)
+                    self.assertNotIn(operations[1 - index], focused)
+                    self.assertNotIn(receipts[1 - index], focused)
+                    focused_witness, _ = check(original, operation)
+                    self.assertIn(f"Write intent #{expected_write}", focused_witness)
+                    self.assertIn(receipts[index], focused_witness)
+                    self.assertNotIn(operations[1 - index], focused_witness)
+                    self.assertNotIn("Saved investigation readback", focused_witness)
+
+            primary, _ = check(filtered, operations[1], "--witness", original, locale="zh-CN")
+            self.assertIn("[WITNESS_MATCHED]", primary)
+            self.assertIn("STATE_RECEIPT_MISMATCH", primary)
+            self.assertIn("收据数 0", primary)
+            self.assertEqual(primary.count(receipts[1]), 1)
+            selected_order, _ = check(filtered, operations[0])
+            self.assertIn("Pause further writes", selected_order)
+            self.assertNotIn(operations[1], selected_order)
+            compared, _ = check(filtered, operations[1], "--compare", full)
+            self.assertIn("Receipt only in report B", compared)
+            self.assertIn(receipts[1], compared)
+            self.assertNotIn(receipts[0], compared)
+            refused, hint = check(full, other_id + "-order", code=3)
+            self.assertEqual(json.loads(refused), {"status": "REJECTED", "reason": "OPERATION_NOT_FOUND"})
+            self.assertIn("full ID", hint)
+            mismatched, _ = check(full, other_id + "-order", "--witness", unrelated, code=3)
+            self.assertEqual(json.loads(mismatched)["reason"], "WITNESS_PAIR_MISMATCH")
+            self.assertEqual(owner_file_facts(Path(scratch)), before)
+
     def test_file_comparison_accepts_a_verified_prefix_and_refuses_diverging_traces(self):
         owner, ident, _ = interrupt("VERIFIED_FEEDBACK", "after")
         first = read_owner(owner, ident)["report"]
