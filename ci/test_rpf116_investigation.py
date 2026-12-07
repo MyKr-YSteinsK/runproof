@@ -886,7 +886,8 @@ class InvestigationTests(unittest.TestCase):
                             self.assertEqual(opened.lookup("request", request["request_id"]), (None, None))
                     self.assertEqual(owner_file_facts(owner), before | marker_facts)
 
-    def assert_investigation(self, owner, *selector, databases, code=0, reason=None):
+    def assert_investigation(self, owner, *selector, databases, code=0, reason=None,
+                             status="INVESTIGATION_UNAVAILABLE"):
         before = owner_file_facts(owner)
         actual, output, errors, connections = observe_investigation("--owner", owner, *selector)
         self.assertEqual(actual, code)
@@ -899,10 +900,47 @@ class InvestigationTests(unittest.TestCase):
         self.assertEqual(owner_file_facts(owner), before)
         if code:
             self.assertEqual(output, b"")
-            self.assertEqual(json.loads(errors), {"status": "INVESTIGATION_UNAVAILABLE", "reason": reason})
+            self.assertEqual(json.loads(errors), {"status": status, "reason": reason})
         else:
             self.assertEqual(errors, "")
         return output
+
+    def test_original_witness_recovery_reads_only_the_bound_ledger_and_preserves_bytes(self):
+        owner, ident = session()
+        other, other_id = session()
+        pending, pending_id, _ = interrupt("VERIFIED_FEEDBACK", "after")
+        with AgentProduct(owner).open(readonly=True) as app:
+            record, original = app.lookup("id", ident)
+        with AgentProduct(other).open(readonly=True) as app:
+            _, other_witness = app.lookup("id", other_id)
+        request = record["request_id"]
+        bound = ("--expected-owner-id", record["owner_id"])
+
+        def recover(directory, *selector, code=0, reason=None):
+            with (patch.object(AgentProduct, "lookup", side_effect=AssertionError("separate ledger lookup")),
+                  patch.object(AgentProduct, "investigate", side_effect=AssertionError("business readback"))):
+                return self.assert_investigation(directory, "--original-witness", *selector, databases=["ledger.sqlite"],
+                                                 code=code, reason=reason, status="WITNESS_UNAVAILABLE")
+
+        by_request = recover(owner, "--request", request, *bound)
+        self.assertEqual(by_request, original)
+        self.assertEqual(recover(owner, "--session", ident), original)
+        self.assertEqual(verifier.verify(by_request, sha256(original).hexdigest())["status"], "VERIFIED_ANCHORED")
+        recover(other, "--request", request, *bound, code=3, reason="OWNER_ID_MISMATCH")
+        recover(owner, "--request", "missing-request", *bound, code=1, reason="SESSION_NOT_FOUND")
+        recover(pending, "--session", pending_id, code=3, reason="SESSION_NOT_COMPLETED")
+        cases = ((None, "ORIGINAL_WITNESS_MISSING"),
+                 (other_witness, "ORIGINAL_WITNESS_SESSION_MISMATCH"),
+                 (b"{}", "ORIGINAL_WITNESS_INVALID"),
+                 (b'{"schema":1,"schema":2}', "ORIGINAL_WITNESS_INVALID"),
+                 (b"x" * 65537, "ORIGINAL_WITNESS_INVALID"))
+        for witness, reason in cases:
+            with self.subTest(reason=reason):
+                with closing(sqlite3.connect(owner / "ledger.sqlite")) as db, db:
+                    db.execute("UPDATE sessions SET witness=? WHERE id=?", (witness, ident))
+                recover(owner, "--session", ident, *bound, code=3, reason=reason)
+        self.assert_investigation(owner, "--original-witness", "--from-report", owner / "missing.json",
+                                  databases=[], code=2, reason="INVALID_ARGUMENTS")
 
     def test_local_investigation_matches_existing_report_without_replaying(self):
         owner, ident, _ = interrupt("VERIFIED_FEEDBACK", "after")

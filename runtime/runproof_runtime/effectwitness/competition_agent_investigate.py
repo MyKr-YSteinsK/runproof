@@ -1,4 +1,4 @@
-"""Generate a read-only investigation for one session of a stopped Reference Agent owner."""
+"""Investigate a stopped Reference Agent session or recover its stored original Witness."""
 import argparse
 import json
 from pathlib import Path
@@ -6,9 +6,9 @@ import sqlite3
 import sys
 
 from .competition_agent_investigation import verify_investigation_session
-from .competition_agent_session import AgentProduct
+from .competition_agent_session import SCHEMA, AgentProduct
 from .competition_agent_verify import verify
-from .product_local_contracts import REQUEST, SESSION, canonical
+from .product_local_contracts import REQUEST, SESSION, canonical, strict
 from .product_local_ports import SQLITE_WAL_UNSUPPORTED
 from .product_local_verify import MAX_WITNESS
 
@@ -18,8 +18,8 @@ class _ArgumentParser(argparse.ArgumentParser):
         raise ValueError("INVALID_ARGUMENTS")
 
 
-def _reject(reason, code):
-    print(json.dumps({"status": "INVESTIGATION_UNAVAILABLE", "reason": reason}), file=sys.stderr)
+def _reject(reason, code, *, status="INVESTIGATION_UNAVAILABLE"):
+    print(json.dumps({"status": status, "reason": reason}), file=sys.stderr)
     return code
 
 
@@ -41,6 +41,40 @@ def _session_from_report(path, anchor):
     return json.loads(raw)["session"]
 
 
+def _witness_unavailable(reason, code=3):
+    return _reject(reason, code, status="WITNESS_UNAVAILABLE")
+
+
+def _recover_witness(app, field, identity, expected_owner):
+    # Read the row within the transaction that checked the owner and session bindings.
+    with app.read_bound_ledger() as (db, _, binding):
+        if expected_owner is not None and binding["instance"] != expected_owner:
+            return _witness_unavailable("OWNER_ID_MISMATCH")
+        row = db.execute(f"SELECT payload,witness FROM sessions WHERE {field}=?", (identity,)).fetchone()
+    if row is None:
+        return _witness_unavailable("SESSION_NOT_FOUND", 1)
+    payload, witness = row
+    record = strict(payload)
+    if record["status"] != "COMPLETED":
+        return _witness_unavailable("SESSION_NOT_COMPLETED")
+    if witness is None:
+        return _witness_unavailable("ORIGINAL_WITNESS_MISSING")
+    if type(witness) is not bytes or not 0 < len(witness) <= MAX_WITNESS:
+        return _witness_unavailable("ORIGINAL_WITNESS_INVALID")
+    try:
+        envelope = strict(witness)
+    except (RecursionError, ValueError):
+        return _witness_unavailable("ORIGINAL_WITNESS_INVALID")
+    if (type(envelope) is not dict or set(envelope) != {"schema", "issuer", "session"}
+            or envelope["schema"] != SCHEMA or envelope["issuer"] != "NOT_ESTABLISHED"
+            or type(envelope["session"]) is not dict):
+        return _witness_unavailable("ORIGINAL_WITNESS_INVALID")
+    if canonical(envelope["session"]) != canonical(record):
+        return _witness_unavailable("ORIGINAL_WITNESS_SESSION_MISMATCH")
+    sys.stdout.buffer.write(witness)
+    return 0
+
+
 def main(argv=None):
     parser = _ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--owner", type=Path, required=True, action="append")
@@ -53,6 +87,8 @@ def main(argv=None):
                         help="original data directory ID for a request or session lookup")
     parser.add_argument("--expected-sha256", action="append", default=[],
                         help="independently saved SHA-256 of the file passed to --from-report")
+    parser.add_argument("--original-witness", action="store_true",
+                        help="export stored Witness bytes for --request or --session without reading business state")
     try:
         args = parser.parse_args(argv)
     except ValueError:
@@ -65,7 +101,7 @@ def main(argv=None):
     saved = None
     owner_mismatch = "OWNER_ID_MISMATCH"
     if args.from_report is not None:
-        if len(args.from_report) != 1:
+        if len(args.from_report) != 1 or args.original_witness:
             return _reject("INVALID_ARGUMENTS", 2)
         anchor = args.expected_sha256[0] if args.expected_sha256 else None
         try:
@@ -85,7 +121,10 @@ def main(argv=None):
         identity = identities[0]
 
     try:
-        with AgentProduct(args.owner[0]).open(readonly=True) as app:
+        app = AgentProduct(args.owner[0])
+        if args.original_witness:
+            return _recover_witness(app, field, identity, expected_owner)
+        with app.open(readonly=True):
             if expected_owner is not None:
                 with app.read_bound_ledger() as (_, _, binding):
                     if binding["instance"] != expected_owner:
@@ -105,6 +144,8 @@ def main(argv=None):
             report = app.investigate(record)
     except (AttributeError, IndexError, KeyError, OSError, RecursionError, sqlite3.Error, TypeError, ValueError) as error:
         reason = str(error)
+        if args.original_witness:
+            return _witness_unavailable(reason if reason == SQLITE_WAL_UNSUPPORTED else "LEDGER_UNAVAILABLE")
         if reason not in {SQLITE_WAL_UNSUPPORTED, "INVESTIGATION_SOURCE_MISMATCH", "SESSION_READBACK_UNCONFIRMED"}:
             reason = "READBACK_UNAVAILABLE"
         return _reject(reason, 3)

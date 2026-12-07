@@ -657,6 +657,16 @@ it("copies a terminal lookup that binds the exact request to its directory", () 
   expect(panel).toContain(`href="/effectwitness/agent?request=${requestId}&amp;owner=${ownerId}"`);
 });
 
+it("copies a separate command for saving the original ledger Witness", () => {
+  const ownerId = "c".repeat(32);
+  const requestId = "--Case_RPF235";
+  const panel = renderToStaticMarkup(<AgentRequestRecovery requestId={requestId} ownerId={ownerId} label={(_, en) => en} />);
+  const args = `--owner $owner --request=&#x27;${requestId}&#x27; --expected-owner-id &#x27;${ownerId}&#x27;`;
+  expect(panel).toContain(`${args}\n`);
+  expect(panel).toContain(`${args} --original-witness &gt; $witness`);
+  expect(panel).toContain("After the command succeeds, check the file with the matching verifier.");
+});
+
 it("hides recovery links with an invalid request or directory ID", () => {
   const id = "Saved_Original_42";
   const owner = "c".repeat(32);

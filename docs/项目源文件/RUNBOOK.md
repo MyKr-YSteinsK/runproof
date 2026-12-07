@@ -207,6 +207,25 @@ if ($LASTEXITCODE -ne 0) { throw '调查报告生成失败，请查看 stderr' }
 
 在当前版文件核验命令末尾添加 `--summary zh-CN`，可在终端直接读到核验结论、保存报告中的各项业务效果及下一步。英文用 `--summary en-US`。配置显示 `UNCONFIRMED` 或状态与收据不符时，按操作编号对原数据库做只读核对，查清前暂停再次写入。原 Witness 的摘要说明执行时的完成记录，当前业务效果可另做只读调查。命令默认输出 JSON。核验失败时，标准输出仍给出 JSON 错误码。使用摘要选项时，标准错误会补充操作提示。文件指纹不符时按可信交接记录换回对应文件，源码不符时保留原文件和可信指纹，按「从本地 Git 候选定位源码」查找匹配版本。 [RPF-210](https://github.com/MyKr-YSteinsK/runproof/issues/99)
 
+### 从停写目录取回原 Witness
+
+手里只有原数据目录和原编号时，可从账本原样取回已完成会话的原 Witness。用上节的 `$py`、`$investigate`、`$owner`、`$request` 和 `$ownerId`，在 PowerShell 7.4 或以上执行。也可在网页「原请求交接摘要」复制带原编号的命令。把 `$witness` 设为原目录外尚不存在的文件。 [RPF-235](https://github.com/MyKr-YSteinsK/runproof/issues/124)
+
+```powershell
+if (Test-Path -LiteralPath $witness) { throw '请选择新 Witness 路径' }
+& $py -B -m $investigate --owner $owner "--request=$request" --expected-owner-id $ownerId --original-witness > $witness
+if ($LASTEXITCODE -ne 0) { throw '原 Witness 取回失败，请查看 stderr' }
+```
+
+也可用 `--session $session` 替代请求编号。有原目录标识时传入 `--expected-owner-id $ownerId`，避免误选保存了同一请求编号的其他目录。导出只读账本，退出 0 表示已取回文件。随后用独立验证器核对内容。遇到 `WITNESS_SOURCE_MISMATCH` 时，持取出的文件按下文「从本地 Git 候选定位源码」找到对应版本，再核验。有此前独立保存的可信 SHA-256 时，可同时核对原字节。
+
+| stderr 中的原因 | 含义 |
+|---|---|
+| `SESSION_NOT_COMPLETED` | 会话没有完成，继续只读调查。 |
+| `ORIGINAL_WITNESS_MISSING` | 完成记录存在，账本缺少原件。保全目录及另外留存的证据。 |
+| `ORIGINAL_WITNESS_INVALID` / `ORIGINAL_WITNESS_SESSION_MISMATCH` | 原件无法读取为预期格式，或其内容属于其他记录。保全目录从独立来源复核。 |
+| `OWNER_ID_MISMATCH` / `SESSION_NOT_FOUND` | 重新确认原目录和两个编号。 |
+
 当终端摘要显示 `CURRENT_READBACK_DIFFERS_FROM_VERIFIED_ROUND`，对照同一操作在本次调查和执行时的状态与收据。即使本次读回未发现变化，仍可用原 Witness 复核执行时的完成记录。按该操作编号只读核对原数据库，查清前暂停再次写入。 [RPF-213](https://github.com/MyKr-YSteinsK/runproof/issues/102)
 
 查同一操作下的「执行时读回」和「调查报告读回」，可看到状态或配置版本、修订号和收据数。「收据记录」出现于差异行时，可在原文件核对收据内容，包括两次数量相同的情况。调查未取得读回时，摘要直接说明缺失；看到「收据数 0」表示报告确实记录了零张收据。 [RPF-217](https://github.com/MyKr-YSteinsK/runproof/issues/106)

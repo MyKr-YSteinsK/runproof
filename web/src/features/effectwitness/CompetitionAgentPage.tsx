@@ -844,6 +844,7 @@ export function AgentRequestRecovery({
   const ownerLabel = label("原目录标识", "Original data directory ID");
   const linkLabel = label("按原请求只读找回", "Find the original request read-only");
   const pause = label("结果核对前，暂停再次提交。", "Pause further submissions until the outcome is reconciled.");
+  const terminal = `& $py -B -m runtime.runproof_runtime.effectwitness.competition_agent_investigate --owner $owner --request='${requestId}' --expected-owner-id '${ownerId}'`;
   const handoff = [
     `${requestLabel} ${requestId}`,
     `${ownerLabel} ${ownerId}`,
@@ -863,9 +864,14 @@ export function AgentRequestRecovery({
     label("网页服务关闭后的只读调查", "Read-only investigation with the web service stopped"),
     label("先停止对原目录的写入。在 RunProof 仓库根目录打开 PowerShell。把 $py 设为已安装的 Python 路径，把 $owner 设为原数据目录的完整路径。",
       "Stop writes to the original directory. Open PowerShell at the RunProof repository root. Set $py to the installed Python path and $owner to the full path of the original data directory."),
-    `& $py -B -m runtime.runproof_runtime.effectwitness.competition_agent_investigate --owner $owner --request='${requestId}' --expected-owner-id '${ownerId}'`,
+    terminal,
     label("在 PowerShell 7.4 或以上保留报告原字节时，将 $report 设为原目录外尚不存在的文件路径，再在命令末尾加 > $report。",
       "To save the report bytes in PowerShell 7.4 or later, set $report to a new file path outside the data directory and append > $report."),
+    "",
+    label("从账本取回原 Witness", "Recover the original Witness from the ledger"),
+    label("同样用 PowerShell 7.4 或以上，把 $witness 设为原目录外尚不存在的文件。仅在命令成功后，用匹配版本的验证器核对文件。",
+      "In PowerShell 7.4 or later, set $witness to a new file path outside the data directory. After the command succeeds, check the file with the matching verifier."),
+    `${terminal} --original-witness > $witness`,
   ].join("\n");
 
   return <aside id="ca-request-recovery" className="ca-effect" aria-labelledby="ca-request-recovery-title">
