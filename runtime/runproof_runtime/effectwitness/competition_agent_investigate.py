@@ -5,8 +5,10 @@ from pathlib import Path
 import sqlite3
 import sys
 
+from .competition_agent_archive import ReadbackUnavailable, read_bound_session, run_readback
 from .competition_agent_investigation import verify_investigation_session
 from .competition_agent_session import SCHEMA, AgentProduct
+from .competition_agent_source_match import CandidateUnavailable, checked_source, commit_source, git_read, valid_commit
 from .competition_agent_verify import verify
 from .product_local_contracts import REQUEST, SESSION, canonical, strict
 from .product_local_ports import SQLITE_WAL_UNSUPPORTED
@@ -75,6 +77,26 @@ def _recover_witness(app, field, identity, expected_owner):
     return 0
 
 
+def _investigate_at_commit(owner, field, identity, expected_owner, commit):
+    app, record = read_bound_session(owner, field, identity, expected_owner)
+    try:
+        declared = checked_source(record["source"])
+        actual = commit_source(commit)
+    except CandidateUnavailable as error:
+        raise ReadbackUnavailable("SOURCE_COMMIT_UNAVAILABLE") from error
+    except ValueError as error:
+        raise ReadbackUnavailable(str(error)) from error
+    if declared != actual:
+        raise ReadbackUnavailable("SOURCE_COMMIT_MISMATCH")
+    try:
+        repo = git_read("SOURCE_EXPORT_FAILED", "rev-parse", "--show-toplevel").decode("utf-8").rstrip("\r\n")
+        runtime_zip = git_read("SOURCE_EXPORT_FAILED", "archive", "--format=zip", commit, "--",
+                               "runtime/__init__.py", "runtime/runproof_runtime", cwd=repo)
+    except CandidateUnavailable as error:
+        raise ReadbackUnavailable("SOURCE_EXPORT_FAILED") from error
+    return run_readback(runtime_zip, app.owner, record)
+
+
 def main(argv=None):
     parser = _ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--owner", type=Path, required=True, action="append")
@@ -89,11 +111,16 @@ def main(argv=None):
                         help="independently saved SHA-256 of the file passed to --from-report")
     parser.add_argument("--original-witness", action="store_true",
                         help="export stored Witness bytes for --request or --session without reading business state")
+    parser.add_argument("--source-commit", action="append", default=[],
+                        help="investigate with a trusted matching full SHA from local Git")
     try:
         args = parser.parse_args(argv)
     except ValueError:
         return _reject("INVALID_ARGUMENTS", 2)
     if len(args.owner) != 1 or len(args.expected_sha256) > 1 or len(args.expected_owner_id) > 1:
+        return _reject("INVALID_ARGUMENTS", 2)
+    if args.source_commit and (len(args.source_commit) != 1 or not valid_commit(args.source_commit[0])
+                               or args.original_witness or args.from_report is not None):
         return _reject("INVALID_ARGUMENTS", 2)
     expected_owner = args.expected_owner_id[0] if args.expected_owner_id else None
     if expected_owner is not None and (args.from_report is not None or not SESSION.fullmatch(expected_owner)):
@@ -121,6 +148,11 @@ def main(argv=None):
         identity = identities[0]
 
     try:
+        if args.source_commit:
+            report_bytes = _investigate_at_commit(args.owner[0], field, identity, expected_owner,
+                                                   args.source_commit[0].lower())
+            sys.stdout.buffer.write(report_bytes)
+            return 0
         app = AgentProduct(args.owner[0])
         if args.original_witness:
             return _recover_witness(app, field, identity, expected_owner)
@@ -142,6 +174,8 @@ def main(argv=None):
             ):
                 return _reject("REPORT_SESSION_MISMATCH", 3)
             report = app.investigate(record)
+    except ReadbackUnavailable as error:
+        return _reject(str(error), 1 if str(error) == "SESSION_NOT_FOUND" else 3)
     except (AttributeError, IndexError, KeyError, OSError, RecursionError, sqlite3.Error, TypeError, ValueError) as error:
         reason = str(error)
         if args.original_witness:

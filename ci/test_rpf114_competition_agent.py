@@ -14,7 +14,10 @@ from unittest.mock import patch
 from uuid import uuid4
 from zipfile import ZipFile
 
-from runtime.runproof_runtime.effectwitness import competition_agent_source_match as source_match, product_local_session
+from runtime.runproof_runtime.effectwitness import (
+    competition_agent_archive, competition_agent_investigate, competition_agent_source_match as source_match,
+    product_local_session,
+)
 from runtime.runproof_runtime.effectwitness import competition_agent_verify_file as file_verifier
 from runtime.runproof_runtime.effectwitness.competition_agent import AgentPolicy, MODE, tool_intent
 from runtime.runproof_runtime.effectwitness.competition_agent_session import AgentProduct, ControllerGate, observation, sources
@@ -296,8 +299,10 @@ class AgentTests(unittest.TestCase):
             self.assertEqual(verify(canonical(app.investigate(record)))["status"], "CONTENT_CHECKED_LOCAL")
 
 
-    def test_old_investigation_matches_local_git_and_verifies_from_archived_source(self):
+    def archived_runtime(self):
         project = Path(__file__).resolve().parents[1]
+        repo = subprocess.check_output(["git", "rev-parse", "--show-toplevel"], cwd=project,
+                                       encoding="utf-8", timeout=10).rstrip("\r\n")
         old_commit = "8065f220aa1505465dfbff477e070a99867e1acd"
         archive = self.root / "old runtime.zip"
         snapshot = self.root / "old source"
@@ -305,10 +310,14 @@ class AgentTests(unittest.TestCase):
             ["git", "--no-lazy-fetch", "--no-replace-objects", "--no-optional-locks", "--literal-pathspecs",
              "archive", "--format=zip", f"--output={archive}", old_commit, "--",
              "runtime/__init__.py", "runtime/runproof_runtime"],
-            cwd=project, check=True, capture_output=True, timeout=30,
+            cwd=repo, check=True, capture_output=True, timeout=30,
         )
         with ZipFile(archive) as source_archive:
             source_archive.extractall(snapshot)
+        return project, old_commit, snapshot
+
+    def test_old_investigation_matches_local_git_and_verifies_from_archived_source(self):
+        project, old_commit, snapshot = self.archived_runtime()
         legacy_verifier = "runtime.runproof_runtime.effectwitness.competition_agent_verify"
         self.assertFalse((snapshot / "runtime/runproof_runtime/effectwitness/competition_agent_verify_file.py").exists())
         python = [sys.executable, "-E", "-S", "-B"]
@@ -364,6 +373,110 @@ with (patch.object(product_local_session, "ROOT", owner.parent),
         self.assertEqual(run_module(legacy_verifier, "--expected-sha256", "0" * 64, cwd=snapshot),
                          (3, {"status": "REJECTED", "reason": "WITNESS_DIGEST"}))
         self.assertEqual((saved.read_bytes(), saved.stat().st_mtime_ns), (prepared.stdout, file_stat))
+
+    def test_ledger_source_match_and_historical_investigation_without_witness(self):
+        project, old_commit, snapshot = self.archived_runtime()
+        owner_root = competition_agent_archive.OWNER_ROOT
+        owner_root.mkdir(parents=True, exist_ok=True)
+        fixture = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="history-", dir=owner_root)))
+        current = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=project, timeout=10).decode("ascii").strip()
+        request = "--Case_Historical"
+        python = [sys.executable, "-E", "-S", "-B"]
+        prepare = """
+from contextlib import closing
+from pathlib import Path
+import sqlite3
+import sys
+from unittest.mock import patch
+from runtime.runproof_runtime.effectwitness import product_local_session
+from runtime.runproof_runtime.effectwitness.competition_agent import AgentPolicy, MODE
+from runtime.runproof_runtime.effectwitness.competition_agent_session import AgentProduct
+from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical
+
+class StopAfterRefund(AgentPolicy):
+    def propose(self, observation):
+        return super().propose(observation) if observation["step"] == 1 else None
+
+owner = Path(sys.argv[1])
+product_local_session.ROOT = owner.parent
+policy = StopAfterRefund() if sys.argv[2] == "STOPPED" else AgentPolicy()
+with patch("socket.socket", side_effect=AssertionError("fixture must stay offline")):
+    AgentProduct.initialize(owner)
+    with AgentProduct(owner, policy=policy).open() as agent:
+        record = agent.create({"mode": MODE, "request_id": sys.argv[3]})
+        assert record["status"] == sys.argv[2] and record["provider_reservations"] == 0
+        expected = canonical(agent.investigate(record))
+    with closing(sqlite3.connect(owner / "ledger.sqlite")) as db, db:
+        db.execute("UPDATE sessions SET witness=NULL WHERE id=?", (record["session_id"],))
+    sys.stdout.buffer.write(expected)
+"""
+
+        def run(module, *args, cwd=project):
+            return subprocess.run([*python, "-m", module, *args],
+                                  cwd=cwd, capture_output=True, timeout=55)
+
+        for status, effects, next_step in (
+            ("STOPPED", ["COMMITTED", "UNCONFIRMED"], "MANUAL_REVIEW_NO_REPLAY"),
+            ("COMPLETED", ["COMMITTED", "COMMITTED"], "VERIFY_ORIGINAL_WITNESS"),
+        ):
+            with self.subTest(status=status):
+                owner = fixture / (status.lower() + " owner")
+                expected = subprocess.check_output([*python, "-c", prepare, str(owner), status, request],
+                                                   cwd=snapshot, timeout=35)
+                record = strict(expected)["session"]
+                arguments = ("--owner", str(owner), f"--request={request}", "--expected-owner-id", record["owner_id"])
+                before = {p: (sha256(p.read_bytes()).hexdigest(), p.stat().st_mtime_ns)
+                          for p in owner.rglob("*") if p.is_file()}
+                match = run(source_match.__name__, *arguments, current, old_commit)
+                matched = strict(match.stdout)
+                self.assertEqual((match.returncode, matched["status"], matched["matches"]), (0, "MATCH", [old_commit]))
+                self.assertEqual(matched["session"], {key: record[key] for key in ("owner_id", "request_id", "session_id")})
+                for commit, reason in ((current, "SOURCE_COMMIT_MISMATCH"), ("0" * 40, "SOURCE_COMMIT_UNAVAILABLE")):
+                    rejected = run(competition_agent_investigate.__name__, *arguments, "--source-commit", commit)
+                    self.assertEqual((rejected.returncode, rejected.stdout, json.loads(rejected.stderr)["reason"]),
+                                     (3, b"", reason))
+                results = run(competition_agent_investigate.__name__, *arguments, "--source-commit", old_commit)
+                self.assertEqual((results.returncode, results.stdout, results.stderr), (0, expected, b""))
+                saved = self.root / (status + " investigation.json")
+                saved.write_bytes(results.stdout)
+                proof = run("runtime.runproof_runtime.effectwitness.competition_agent_verify", str(saved), cwd=snapshot)
+                verified = strict(proof.stdout)
+                self.assertEqual((proof.returncode, verified["status"]), (0, "CONTENT_CHECKED_LOCAL"))
+                self.assertEqual([item["effect"] for item in verified["assessment"]["domains"]], effects)
+                self.assertEqual(verified["assessment"]["next"], next_step)
+                self.assertEqual({p: (sha256(p.read_bytes()).hexdigest(), p.stat().st_mtime_ns)
+                                  for p in owner.rglob("*") if p.is_file()}, before)
+
+    def test_ledger_source_match_rejects_another_directory_before_git_and_only_selects_from_ledger(self):
+        record, _ = self.run_session()
+        args = ["--owner", str(self.owner), "--session", record["session_id"], "--expected-owner-id"]
+        actual_connect = sqlite3.connect
+        connection_traces = []
+
+        def connect(database, **options):
+            db = actual_connect(database, **options)
+            self.assertEqual((database, options), ((self.owner / "ledger.sqlite").as_uri() + "?mode=ro", {"uri": True}))
+            trace = []
+            connection_traces.append(trace)
+            db.set_trace_callback(trace.append)
+            return db
+
+        with (patch.object(sqlite3, "connect", side_effect=connect),
+              patch.object(AgentProduct, "investigate", side_effect=AssertionError("business readback")),
+              patch.object(source_match, "commit_source", return_value=record["source"]) as compare):
+            with redirect_stdout(StringIO()) as output:
+                self.assertEqual(source_match.main([*args, "0" * 32, "1" * 40]), 3)
+                self.assertEqual(json.loads(output.getvalue())["reason"], "OWNER_ID_MISMATCH")
+            compare.assert_not_called()
+            self.assertFalse(any("SELECT payload FROM sessions WHERE" in sql for sql in connection_traces[0]))
+            with redirect_stdout(StringIO()) as output:
+                self.assertEqual(source_match.main([*args, record["owner_id"], "1" * 40]), 0)
+                self.assertEqual(json.loads(output.getvalue())["status"], "MATCH")
+            compare.assert_called_once_with("1" * 40)
+        self.assertEqual(len(connection_traces), 2)
+        for trace in connection_traces:
+            self.assertEqual(trace[:2], ["PRAGMA query_only=ON", "BEGIN"])
+            self.assertTrue(all(sql.startswith("SELECT ") for sql in trace[2:]))
 
 
 class FileReadTests(unittest.TestCase):
@@ -482,6 +595,7 @@ class SourceMatchTests(unittest.TestCase):
                 self.assertEqual((self.artifact.read_bytes(), self.artifact.stat().st_mtime_ns), original)
         code, result = self.run_match(self.full, "--summary", "zh-CN")
         self.assertEqual((code, result["status"], result["matches"]), (0, "MATCH", [self.full]))
+        self.assertEqual(self.run_match("--summary", "zh-CN", self.full), (code, result))
         self.assertEqual(self.tree_inventory(), inventory)
 
     def test_source_match_distinguishes_no_match_from_unavailable_local_objects(self):

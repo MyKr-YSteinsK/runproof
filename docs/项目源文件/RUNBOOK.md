@@ -287,6 +287,26 @@ if ($LASTEXITCODE -ne 0 -or $candidates.Count -eq 0) { throw '无法从本地 Gi
 
 手动查找时，在上面的比较命令末尾添加 `--summary zh-CN` 或 `--summary en-US`。遇到 `NO_MATCH` 或 `INCOMPLETE` 时，终端提示可补要的原提交或源码包。`INCOMPLETE` 时先看已有匹配和不可用列表。所有选项均在 stdout 保留原 JSON，提示写到 stderr。
 
+#### 原凭证缺失时从旧账本继续调查
+
+原 Witness 缺失或会话未完成时，先停止目录写入。沿用「无服务调查」中的 `$py`、`$owner`、`$request` 和 `$ownerId`，用上例准备 `$matchSources` 与 `$candidates`。有可信的旧版完整提交 SHA 时，也可直接放入候选数组。用下面的命令比对原账本记录的源码指纹。 [RPF-236](https://github.com/MyKr-YSteinsK/runproof/issues/125)
+
+```powershell
+& $py -B -m $matchSources --owner $owner "--request=$request" --expected-owner-id $ownerId --summary zh-CN @candidates
+```
+
+也可改用 `--session $session`。查找只打开原账本。遇到 `LEDGER_UNREADABLE`，保全原目录和账本，先核对目录身份和文件完整性。遇到 `NO_MATCH` 或 `INCOMPLETE`，按上文查看已有匹配或补充可信的源码。验证前暂停再次提交。
+
+根据可信记录选定匹配的完整提交，赋给 `$commit`。在 PowerShell 7.4 或以上，将 `$report` 设为原目录外的新路径。临时导出的本地 Runtime 会先核对原会话，再做只读调查。报告采用原版本格式。也可从「原请求交接摘要」复制这两条命令。
+
+```powershell
+if (Test-Path -LiteralPath $report) { throw '请选择新报告路径' }
+& $py -B -m $investigate --owner $owner "--request=$request" --expected-owner-id $ownerId --source-commit $commit > $report
+if ($LASTEXITCODE -ne 0) { throw '旧版只读调查失败，请查看 stderr' }
+```
+
+`SOURCE_COMMIT_MISMATCH` 表示所选提交与账本指纹不同，回到源码比较步骤。`SESSION_READBACK_UNCONFIRMED` 表示原会话轨迹无法核验，保全目录并转人工核对。成功后用下面的「用匹配的源码继续复核」检查这份新报告。读回中的 `UNCONFIRMED` 表明对应业务效果仍待核对。标为完成的会话仍需原 Witness 证明任务完成。
+
 #### 用匹配的源码继续复核
 
 调查或 Witness 的复核结果出现 `INVESTIGATION_SOURCE_MISMATCH` 或 `WITNESS_SOURCE_MISMATCH` 时，展开「查找匹配的源码并继续复核」。单文件和两份交接报告的复核入口均提供这两步。先用上面的命令找候选，再从可信的会话记录选择一个匹配的完整提交 SHA，赋给 `$commit`。保持 `$py` 为 Python 的绝对路径，`$file` 为要复核的保存文件。把 `$copyDir` 设为 `.local` 下尚不存在的新目录，例如 `.local/source-recheck-01`。把 `$anchor` 设为这份原件的可信 SHA-256，或设为 `$null` 来复核文件内容。

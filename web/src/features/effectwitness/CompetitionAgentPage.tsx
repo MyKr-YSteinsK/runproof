@@ -844,7 +844,8 @@ export function AgentRequestRecovery({
   const ownerLabel = label("原目录标识", "Original data directory ID");
   const linkLabel = label("按原请求只读找回", "Find the original request read-only");
   const pause = label("结果核对前，暂停再次提交。", "Pause further submissions until the outcome is reconciled.");
-  const terminal = `& $py -B -m runtime.runproof_runtime.effectwitness.competition_agent_investigate --owner $owner --request='${requestId}' --expected-owner-id '${ownerId}'`;
+  const terminalLookup = `--owner $owner --request='${requestId}' --expected-owner-id '${ownerId}'`;
+  const terminal = `& $py -B -m runtime.runproof_runtime.effectwitness.competition_agent_investigate ${terminalLookup}`;
   const handoff = [
     `${requestLabel} ${requestId}`,
     `${ownerLabel} ${ownerId}`,
@@ -872,6 +873,14 @@ export function AgentRequestRecovery({
     label("同样用 PowerShell 7.4 或以上，把 $witness 设为原目录外尚不存在的文件。仅在命令成功后，用匹配版本的验证器核对文件。",
       "In PowerShell 7.4 or later, set $witness to a new file path outside the data directory. After the command succeeds, check the file with the matching verifier."),
     `${terminal} --original-witness > $witness`,
+    "",
+    label("原凭证缺失且需要旧版源码时，从账本查找", "Find the older source from the ledger when the Witness is unavailable"),
+    label("按运行手册准备 $candidates，也就是候选本地提交的完整 SHA。先执行比对。",
+      "Use the runbook to set $candidates to the full SHAs of the local commits to compare. Run the comparison first."),
+    `& $py -B -m runtime.runproof_runtime.effectwitness.competition_agent_source_match ${terminalLookup} --summary ${label("zh-CN", "en-US")} @candidates`,
+    label("把 $commit 设为可信且匹配的完整 SHA，把 $report 设为原目录外的新文件路径。生成后用相同版本核对报告。",
+      "Set $commit to a trusted matching full SHA and $report to a new file outside the data directory. Check the saved report with the same version."),
+    `${terminal} --source-commit $commit > $report`,
   ].join("\n");
 
   return <aside id="ca-request-recovery" className="ca-effect" aria-labelledby="ca-request-recovery-title">

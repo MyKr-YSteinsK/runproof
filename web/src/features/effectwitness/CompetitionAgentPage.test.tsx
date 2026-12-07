@@ -667,6 +667,18 @@ it("copies a separate command for saving the original ledger Witness", () => {
   expect(panel).toContain("After the command succeeds, check the file with the matching verifier.");
 });
 
+it("copies ledger-only source matching and a separate historical investigation command", () => {
+  const ownerId = "c".repeat(32);
+  const requestId = "--Case_RPF236";
+  const args = `--owner $owner --request=&#x27;${requestId}&#x27; --expected-owner-id &#x27;${ownerId}&#x27;`;
+  const render = (label: (chinese: string, english: string) => string) =>
+    renderToStaticMarkup(<AgentRequestRecovery requestId={requestId} ownerId={ownerId} label={label} />);
+  for (const [language, output] of [["zh-CN", render(cn => cn)], ["en-US", render((_, en) => en)]]) {
+    expect(output).toContain(`competition_agent_source_match ${args} --summary ${language} @candidates`);
+    expect(output).toContain(`competition_agent_investigate ${args} --source-commit $commit &gt; $report`);
+  }
+});
+
 it("hides recovery links with an invalid request or directory ID", () => {
   const id = "Saved_Original_42";
   const owner = "c".repeat(32);

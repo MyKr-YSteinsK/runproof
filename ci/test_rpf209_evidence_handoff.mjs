@@ -1256,8 +1256,12 @@ test("separate preflight stops, a complete refusal and an interrupted reply with
       assert.deepEqual(Object.fromEntries(new URL(match[0]).searchParams), { request: id, owner: ownerId });
       assert.ok(summary.includes("Original request ID " + id) && summary.includes("Original data directory ID " + ownerId));
       const terminal = `& $py -B -m runtime.runproof_runtime.effectwitness.competition_agent_investigate --owner $owner --request='${id}' --expected-owner-id '${ownerId}'`;
-      assert.ok(summary.split("\n").includes(terminal));
-      assert.ok(summary.split("\n").includes(terminal + " --original-witness > $witness"));
+      const lines = summary.split("\n");
+      assert.ok(lines.includes(terminal));
+      assert.ok(lines.includes(terminal + " --original-witness > $witness"));
+      assert.ok(lines.includes(terminal.replace("competition_agent_investigate", "competition_agent_source_match") +
+        " --summary en-US @candidates"));
+      assert.ok(lines.includes(terminal + " --source-commit $commit > $report"));
       return match[0];
     }
 
@@ -1474,6 +1478,8 @@ test("separate preflight stops, a complete refusal and an interrupted reply with
     t.diagnostic("RPF-234 " + JSON.stringify({ browser: browser.product, provider: 0, boundTerminalCommands: true,
       request: requestId, refused: refusalId, owner: ownerId }));
     t.diagnostic("RPF-235 " + JSON.stringify({ browser: browser.product, provider: 0, copiedOriginalWitnessCommand: true,
+      request: requestId, refused: refusalId, owner: ownerId }));
+    t.diagnostic("RPF-236 " + JSON.stringify({ browser: browser.product, provider: 0, copiedHistoricalInvestigation: true,
       request: requestId, refused: refusalId, owner: ownerId }));
     assert.ok(Object.values(parts).every(Boolean), "context was lost from the request handoff");
     assert.ok(preflight.every(row => row.noRequest && row.explained && row.checking && row.confirmationLocked));

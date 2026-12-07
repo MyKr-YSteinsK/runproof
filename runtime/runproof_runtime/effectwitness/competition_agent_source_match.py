@@ -1,4 +1,4 @@
-"""Compare a Reference Agent artifact's source map with explicit local Git commits."""
+"""Compare an artifact or a stopped Reference Agent ledger with explicit local Git commits."""
 
 import argparse
 from hashlib import sha256
@@ -9,9 +9,10 @@ import re
 import subprocess
 import sys
 
+from .competition_agent_archive import read_bound_session
 from .competition_agent_investigation import SCHEMA as INVESTIGATION_SCHEMA
 from .competition_agent_session import SCHEMA as WITNESS_SCHEMA, SOURCES
-from .product_local_contracts import strict
+from .product_local_contracts import REQUEST, SESSION, strict
 from .product_local_verify import MAX_WITNESS
 
 
@@ -44,6 +45,21 @@ SEARCH_HINTS = {
     },
 }
 
+LEDGER_HINTS = {
+    "en-US": {
+        "LEDGER_UNREADABLE": "Keep the original directory and confirm that the ledger and its identity records are readable.",
+        "OWNER_ID_MISMATCH": "Use the original data directory named in the request handoff.",
+        "SESSION_NOT_FOUND": "Confirm the original request or session ID before trying the lookup again.",
+        "SQLITE_WAL_UNSUPPORTED": "Keep the ledger and its SQLite sidecar files for separate review.",
+    },
+    "zh-CN": {
+        "LEDGER_UNREADABLE": "请保全原目录，确认账本和目录身份文件是否可读。",
+        "OWNER_ID_MISMATCH": "请按原请求交接说明选择原数据目录。",
+        "SESSION_NOT_FOUND": "请核对原请求或会话编号后再查找。",
+        "SQLITE_WAL_UNSUPPORTED": "请一并保全账本和 SQLite 附属文件，供单独核对。",
+    },
+}
+
 
 class CandidateUnavailable(ValueError):
     """The candidate cannot be compared using the available local Git objects."""
@@ -65,6 +81,10 @@ def declared_source(path):
         raise ValueError("UNSUPPORTED_SCHEMA")
     session = artifact.get("session")
     source = session.get("source") if isinstance(session, dict) else None
+    return checked_source(source)
+
+
+def checked_source(source):
     if not isinstance(source, dict) or source.keys() != SOURCE_PATHS.keys():
         raise ValueError("INVALID_SOURCE_LAYOUT")
     if any(not isinstance(value, str) or not re.fullmatch(r"[a-f0-9]{64}", value) for value in source.values()):
@@ -72,11 +92,15 @@ def declared_source(path):
     return source
 
 
-def git_read(unavailable, *args):
+def valid_commit(sha):
+    return re.fullmatch(r"[0-9a-fA-F]{40}", sha) is not None
+
+
+def git_read(unavailable, *args, cwd=None):
     try:
         result = subprocess.run(
             ["git", "--no-lazy-fetch", "--no-replace-objects", "--no-optional-locks", "--literal-pathspecs", *args],
-            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=False,
+            cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=False,
         )
     except OSError as error:
         raise CandidateUnavailable("GIT_UNAVAILABLE") from error
@@ -112,24 +136,54 @@ def commit_source(sha):
     return source
 
 
-def main():
+def print_hint(hint):
+    if isinstance(sys.stderr, TextIOWrapper):
+        sys.stderr.reconfigure(encoding="utf-8")
+    print(hint, file=sys.stderr)
+
+
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("artifact", type=Path)
-    parser.add_argument("candidates", nargs="+", metavar="SHA")
+    parser.add_argument("inputs", nargs="+", metavar="FILE_OR_SHA",
+                        help="artifact followed by candidate SHAs, or only candidate SHAs with --owner")
+    parser.add_argument("--owner", type=Path, action="append", default=[])
+    selector = parser.add_mutually_exclusive_group()
+    selector.add_argument("--request", action="append")
+    selector.add_argument("--session", action="append")
+    parser.add_argument("--expected-owner-id", action="append", default=[])
     parser.add_argument("--summary", choices=tuple(SEARCH_HINTS),
                         help="show guidance for an unsuccessful or incomplete search on stderr")
-    args = parser.parse_args()
+    args = parser.parse_intermixed_args(argv)
+    if not args.owner and len(args.inputs) < 2:
+        parser.error("an artifact and at least one candidate are required without --owner")
+    candidates = args.inputs if args.owner else args.inputs[1:]
     result = {"kind": "SOURCE_MATCH_ONLY"}
     try:
-        if any(not re.fullmatch(r"[0-9a-fA-F]{40}", sha) for sha in args.candidates):
+        if any(not valid_commit(sha) for sha in candidates):
             raise ValueError("INVALID_CANDIDATE_SHA")
-        declared = declared_source(args.artifact)
+        if args.owner:
+            field, values, pattern = ("request", args.request, REQUEST) if args.request is not None else (
+                "id", args.session, SESSION)
+            expected = args.expected_owner_id
+            if (len(args.owner) != 1 or not values or len(values) != 1 or not pattern.fullmatch(values[0])
+                    or len(expected) > 1 or (expected and not SESSION.fullmatch(expected[0]))):
+                raise ValueError("INVALID_ARGUMENTS")
+            _, record = read_bound_session(args.owner[0], field, values[0], expected[0] if expected else None)
+            declared = checked_source(record["source"])
+            result["session"] = {key: record[key] for key in ("owner_id", "request_id", "session_id")}
+        else:
+            if args.request is not None or args.session is not None or args.expected_owner_id:
+                raise ValueError("INVALID_ARGUMENTS")
+            declared = declared_source(Path(args.inputs[0]))
     except ValueError as error:
-        print(json.dumps(result | {"status": "INVALID_INPUT", "reason": str(error)}))
+        reason = str(error)
+        print(json.dumps(result | {"status": "INVALID_INPUT", "reason": reason}))
+        if args.owner and args.summary and (hint := LEDGER_HINTS[args.summary].get(reason)):
+            print_hint(hint)
         return 3
 
     matches, non_matches, unavailable = [], [], []
-    for sha in dict.fromkeys(value.lower() for value in args.candidates):
+    for sha in dict.fromkeys(value.lower() for value in candidates):
         try:
             actual = commit_source(sha)
         except CandidateUnavailable as error:
@@ -150,9 +204,7 @@ def main():
     print(json.dumps(result | {"status": status, "matches": matches,
                               "non_matches": non_matches, "unavailable": unavailable}))
     if args.summary and (hint := SEARCH_HINTS[args.summary].get(status)):
-        if isinstance(sys.stderr, TextIOWrapper):
-            sys.stderr.reconfigure(encoding="utf-8")
-        print(hint, file=sys.stderr)
+        print_hint(hint)
     return exit_code
 
 
