@@ -8,7 +8,7 @@ import sys
 from .competition_agent_archive import ReadbackUnavailable, read_bound_session, run_readback
 from .competition_agent_investigation import verify_investigation_session
 from .competition_agent_session import SCHEMA, AgentProduct
-from .competition_agent_source_match import CandidateUnavailable, checked_source, commit_source, git_read, valid_commit
+from .competition_agent_source_match import CandidateUnavailable, checked_source, commit_source, runtime_archive, valid_commit
 from .competition_agent_verify import verify
 from .product_local_contracts import REQUEST, SESSION, canonical, strict
 from .product_local_ports import SQLITE_WAL_UNSUPPORTED
@@ -89,9 +89,7 @@ def _investigate_at_commit(owner, field, identity, expected_owner, commit):
     if declared != actual:
         raise ReadbackUnavailable("SOURCE_COMMIT_MISMATCH")
     try:
-        repo = git_read("SOURCE_EXPORT_FAILED", "rev-parse", "--show-toplevel").decode("utf-8").rstrip("\r\n")
-        runtime_zip = git_read("SOURCE_EXPORT_FAILED", "archive", "--format=zip", commit, "--",
-                               "runtime/__init__.py", "runtime/runproof_runtime", cwd=repo)
+        runtime_zip = runtime_archive(commit)
     except CandidateUnavailable as error:
         raise ReadbackUnavailable("SOURCE_EXPORT_FAILED") from error
     return run_readback(runtime_zip, app.owner, record)

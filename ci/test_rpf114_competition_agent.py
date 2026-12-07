@@ -137,6 +137,43 @@ class AgentTests(unittest.TestCase):
                 code, output = self.run_file_verifier(path, "--summary", "en-US", hint=hint)
                 self.assertEqual((code, json.loads(output)), (3, expected))
 
+    def test_file_verifier_binds_witness_to_the_completed_investigation(self):
+        session, raw_witness = self.run_session()
+        with AgentProduct(self.owner).open(readonly=True) as app:
+            raw_report = canonical(app.investigate(session))
+        other = self.root / "other owner"
+        AgentProduct.initialize(other)
+        with AgentProduct(other).open() as app:
+            record = app.create({"mode": MODE, "request_id": session["request_id"]})
+            raw_other = app.lookup("id", record["session_id"])[1]
+        report, witness, unrelated = (self.root / name for name in ("report.json", "witness.json", "different.json"))
+        inputs = {report: raw_report, witness: raw_witness, unrelated: raw_other}
+        for path, raw in inputs.items():
+            path.write_bytes(raw)
+        before = {path: path.stat().st_mtime_ns for path in inputs}
+        report_anchor = sha256(raw_report).hexdigest()
+        witness_anchor = sha256(raw_witness).hexdigest()
+        code, output = self.run_file_verifier(report, "--expected-sha256", report_anchor, "--witness", str(witness))
+        self.assertEqual((code, json.loads(output)), (0, {
+            "status": "WITNESS_MATCHED", "investigation": verify(raw_report, report_anchor), "witness": verify(raw_witness),
+        }))
+        code, output = self.run_file_verifier(report, "--witness", str(witness), "--witness-sha256", witness_anchor,
+                                              "--summary", "zh-CN")
+        self.assertEqual(code, 0)
+        self.assertIn("已核验本会话的原执行凭证 [WITNESS_MATCHED]", output)
+        self.assertIn("原 Agent Witness · 文件内容通过核验，字节与指定 SHA-256 一致 [VERIFIED_ANCHORED]", output)
+        self.assertNotIn("任务完成需复核原执行凭证", output)
+        for companion, anchor, detail in (
+            (unrelated, sha256(raw_other).hexdigest(), {"reason": "WITNESS_PAIR_MISMATCH"}),
+            (witness, report_anchor, {"reason": "WITNESS_DIGEST", "report": "original_witness"}),
+            (report, report_anchor, {"reason": "ORIGINAL_WITNESS_REQUIRED", "report": "original_witness"}),
+        ):
+            with self.subTest(companion=companion, reason=detail["reason"]):
+                code, output = self.run_file_verifier(report, "--witness", str(companion), "--witness-sha256", anchor)
+                self.assertEqual((code, json.loads(output)), (3, {"status": "REJECTED"} | detail))
+        self.assertEqual({path: path.read_bytes() for path in inputs}, inputs)
+        self.assertEqual({path: path.stat().st_mtime_ns for path in inputs}, before)
+
     def test_file_summary_guides_manual_review_when_config_readback_is_unavailable(self):
         write_once = OpsPort.write_once
 
@@ -372,6 +409,21 @@ with (patch.object(product_local_session, "ROOT", owner.parent),
                          (0, "VERIFIED_ANCHORED", anchor, session_id, "NOT_ESTABLISHED"))
         self.assertEqual(run_module(legacy_verifier, "--expected-sha256", "0" * 64, cwd=snapshot),
                          (3, {"status": "REJECTED", "reason": "WITNESS_DIGEST"}))
+        self.assertEqual(run_module(file_verifier.__name__, "--source-commit", old_commit, "--expected-sha256", anchor),
+                         (0, verified))
+        self.assertEqual(run_module(file_verifier.__name__, "--source-commit", current_commit),
+                         (3, {"status": "REJECTED", "reason": "SOURCE_COMMIT_MISMATCH"}))
+        self.assertEqual(run_module(file_verifier.__name__, "--source-commit", "0" * 40),
+                         (3, {"status": "REJECTED", "reason": "SOURCE_COMMIT_UNAVAILABLE"}))
+        for locale, words in (("en-US", "Completion requires checking the original execution witness"),
+                              ("zh-CN", "任务完成需复核原执行凭证")):
+            summary = subprocess.run(
+                [*python, "-m", file_verifier.__name__, str(saved), "--source-commit", old_commit, "--summary", locale],
+                cwd=project, capture_output=True, timeout=35,
+            )
+            self.assertEqual((summary.returncode, summary.stderr), (0, b""))
+            self.assertIn(words, summary.stdout.decode("utf-8"))
+            self.assertIn("[COMMITTED]", summary.stdout.decode("utf-8"))
         self.assertEqual((saved.read_bytes(), saved.stat().st_mtime_ns), (prepared.stdout, file_stat))
 
     def test_ledger_source_match_and_historical_investigation_without_witness(self):

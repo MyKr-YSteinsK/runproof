@@ -493,8 +493,7 @@ it("offers the same two source recovery steps for a saved investigation or origi
     expect(markup).toContain("Copy the source search command");
     expect(markup).toContain("Copy the matching-source verifier command");
     expect(markup).toContain("INVESTIGATION_SOURCE_MISMATCH and WITNESS_SOURCE_MISMATCH");
-    expect(markup.indexOf("SOURCE_MATCH_REQUIRED")).toBeLessThan(markup.indexOf("git --no-lazy-fetch --no-replace-objects --no-optional-locks --literal-pathspecs archive"));
-    expect(markup).toContain("runtime/__init__.py runtime/runproof_runtime");
+    expect(markup).toContain("competition_agent_verify_file $file @verifyArgs --source-commit $commit --summary en-US");
   }
 });
 
@@ -720,6 +719,20 @@ it("checks one saved file or compares two reports without a session or handoff l
   expect(zh).toContain("保留原文件，用生成这份调查的版本复核");
 });
 
+it("offers a paired file check with separate trusted digests and an optional matching source", () => {
+  const render = (language: string) => {
+    vi.stubGlobal("navigator", { language });
+    return renderToStaticMarkup(<I18nProvider><CompetitionAgentPage search="" /></I18nProvider>);
+  };
+  for (const language of ["en-US", "zh-CN"]) {
+    const markup = render(language);
+    expect(markup).toContain(`competition_agent_verify_file $file --witness $witness --summary ${language} @verifyArgs`);
+    expect(markup).toContain("&#x27;--expected-sha256&#x27;, $anchor.ToLowerInvariant()");
+    expect(markup).toContain("&#x27;--witness-sha256&#x27;, $witnessAnchor.ToLowerInvariant()");
+    expect(markup).toContain("if ($commit) { $verifyArgs += @(&#x27;--source-commit&#x27;, $commit) }");
+  }
+});
+
 it("pairs each report with its own path variable and the corresponding digest", () => {
   const original = "a".repeat(64);
   const current = "b".repeat(64);
@@ -766,8 +779,7 @@ it("places a source recovery guide by the offline handoff commands with user-sel
   expect(markup).toContain("查找匹配的源码并继续复核");
   expect(markup).toContain("这次要复核的原文件路径");
   expect(markup).toContain("可信记录中选定的完整提交 SHA");
-  expect(markup).toContain("尚不存在的新目录");
-  expect(markup).toContain("SOURCE_EXPORT_EXISTS");
+  expect(markup).toContain("competition_agent_verify_file $file @verifyArgs --source-commit $commit --summary zh-CN");
   expect(markup).toContain("将 $anchor 设为 $null，只检查文件内容");
   expect(markup.match(/data-source-recovery/g)).toHaveLength(1);
 });

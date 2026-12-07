@@ -1,11 +1,16 @@
 """Verify a saved Agent Witness or investigation report with the matching source."""
 import argparse
+from contextlib import ExitStack
+from hashlib import sha256
 from io import TextIOWrapper
 import json
 from pathlib import Path
 import re
 import sys
+from zipfile import BadZipFile
 
+from .competition_agent_archive import runtime_snapshot, verify_in_snapshot
+from .competition_agent_source_match import CandidateUnavailable, artifact_source, commit_source, runtime_archive, valid_commit
 from .competition_agent_verify import verify
 from .product_local_contracts import SUCCESS, canonical
 from .product_local_verify import MAX_WITNESS
@@ -80,6 +85,10 @@ SUMMARY_TEXT = {
         "check_collection": "Check the collection records to establish whether the readbacks were performed separately.",
         "first": "Report A",
         "second": "Report B",
+        "investigation": "Investigation report",
+        "original_witness": "Original Agent Witness",
+        "matched_witness": "Original execution evidence verified for this session",
+        "witness_anchor": "Use --witness-sha256 with the independently saved digest to check the exact Witness bytes.",
         "CHANGED": "Differences between saved readbacks",
         "UNCHANGED": "Saved business state and receipt records agree",
         "UNAVAILABLE": "Comparison unavailable",
@@ -159,6 +168,10 @@ SUMMARY_TEXT = {
         "check_collection": "如需确认读回是否分别进行，请核对各次采集记录。",
         "first": "报告 A",
         "second": "报告 B",
+        "investigation": "调查报告",
+        "original_witness": "原 Agent Witness",
+        "matched_witness": "已核验本会话的原执行凭证",
+        "witness_anchor": "可用独立保存的可信摘要及 --witness-sha256 核对原凭证的字节。",
         "CHANGED": "两份调查读回的差异",
         "UNCHANGED": "已保存的业务状态和收据一致",
         "UNAVAILABLE": "读回缺失，无法比较",
@@ -189,6 +202,11 @@ FAILURE_HINTS = {
         "source": "Keep the file and its trusted SHA-256. Follow the Runbook steps to find matching source in local Git, then verify with that version.",
         "INVESTIGATION_REQUIRED": "Choose a saved v2 investigation for this input.",
         "REPORT_PAIR_MISMATCH": "Choose two reports for the same session with a common retained event history.",
+        "ORIGINAL_WITNESS_REQUIRED": "Choose the original Agent Witness v2 for this investigation.",
+        "WITNESS_PAIR_MISMATCH": "Check that both files describe the same completed execution.",
+        "SOURCE_COMMIT_MISMATCH": "Compare the file with local candidates and select a trusted matching commit.",
+        "SOURCE_COMMIT_UNAVAILABLE": "Check that the full commit and all its source objects are available in local Git.",
+        "HISTORICAL_VERIFIER_UNAVAILABLE": "Check the matching Runtime and the installed Python, then retry verification.",
     },
     "zh-CN": {
         "ARTIFACT_UNREADABLE": "检查保存文件的路径和读取权限，再运行核验。",
@@ -197,6 +215,11 @@ FAILURE_HINTS = {
         "source": "保留文件及其可信 SHA-256。按运行手册「从本地 Git 候选定位源码」找到匹配版本，再用该版本复核。",
         "INVESTIGATION_REQUIRED": "请为这一项选择保存的 v2 调查报告。",
         "REPORT_PAIR_MISMATCH": "请选用属于同一会话且原事件记录相符的两份调查。",
+        "ORIGINAL_WITNESS_REQUIRED": "请选择这份调查对应的原 Agent Witness v2。",
+        "WITNESS_PAIR_MISMATCH": "请核对两份文件是否来自同一次已完成的执行。",
+        "SOURCE_COMMIT_MISMATCH": "请重新比较文件和本地候选，选择匹配的可信提交。",
+        "SOURCE_COMMIT_UNAVAILABLE": "请核对本地 Git 是否保存完整提交和所需源码对象。",
+        "HISTORICAL_VERIFIER_UNAVAILABLE": "请核对匹配的 Runtime 和已安装的 Python 后再试。",
     },
 }
 
@@ -285,7 +308,7 @@ def _needs_readback(assessment):
     )
 
 
-def _summary(result, locale, report):
+def _summary(result, locale, report, witness=None):
     text = SUMMARY_TEXT[locale]
     status = result["status"]
     lines = [
@@ -315,7 +338,15 @@ def _summary(result, locale, report):
             lines.append(f"  {text['gaps']} · {gaps}")
     completion = assessment["task_completion"]
     action = assessment["next"]
-    lines.extend((f"{text[completion]} [{completion}]", f"{text[action]} [{action}]"))
+    if witness is None:
+        lines.extend((f"{text[completion]} [{completion}]", f"{text[action]} [{action}]"))
+    else:
+        witness_status = witness["status"]
+        lines.extend((f"{text['matched_witness']} [WITNESS_MATCHED]",
+                      f"{text['original_witness']} · {text[witness_status]} [{witness_status}]",
+                      f"{text['original_witness']} SHA-256 {witness['sha256']}"))
+        if witness_status == "CONTENT_CHECKED_LOCAL":
+            lines.append(text["witness_anchor"])
     needs_readback = _needs_readback(assessment)
     if needs_readback:
         lines.append(text["review"])
@@ -450,7 +481,32 @@ def _comparison_summary(result, locale, file_relation, first_readings, second_re
     return "\n".join(lines)
 
 
-def _checked_file(artifact, anchor, locale, report=None):
+def _committed_verifier(commit, resources):
+    source, location = None, None
+
+    def check(raw, anchor):
+        nonlocal source, location
+        if len(raw) > MAX_WITNESS or (anchor is not None and sha256(raw).hexdigest() != anchor):
+            raise ValueError("WITNESS_DIGEST")
+        declared = artifact_source(raw)
+        if source is None:
+            try:
+                source = commit_source(commit)
+            except CandidateUnavailable as error:
+                raise ValueError("SOURCE_COMMIT_UNAVAILABLE") from error
+        if declared != source:
+            raise ValueError("SOURCE_COMMIT_MISMATCH")
+        if location is None:
+            try:
+                location = resources.enter_context(runtime_snapshot(runtime_archive(commit), "agent-verify-"))
+            except (BadZipFile, CandidateUnavailable, OSError) as error:
+                raise ValueError("HISTORICAL_VERIFIER_UNAVAILABLE") from error
+        return verify_in_snapshot(location, raw, anchor)
+
+    return check
+
+
+def _checked_file(artifact, anchor, locale, check, report=None):
     try:
         with artifact.open("rb") as stream:
             raw = stream.read(MAX_WITNESS + 1)
@@ -458,7 +514,7 @@ def _checked_file(artifact, anchor, locale, report=None):
         _reject("INVALID_INPUT", "ARTIFACT_UNREADABLE", locale, report=report)
         return None
     try:
-        result = verify(raw, anchor)
+        result = check(raw, anchor)
     except (ValueError, IndexError, KeyError, TypeError, AttributeError, OSError, RecursionError) as error:
         # Keep the original verifier's public reasons for files that could be read.
         reason = str(error) if isinstance(error, ValueError) else ""
@@ -474,10 +530,10 @@ def _checked_file(artifact, anchor, locale, report=None):
     return result, raw
 
 
-def _compare_files(first, raw, args):
+def _compare_files(first, raw, args, check):
     if "assessment" not in first:
         return _reject("REJECTED", "INVESTIGATION_REQUIRED", args.summary, report="first")
-    checked = _checked_file(args.compare, args.compare_sha256, args.summary, "second")
+    checked = _checked_file(args.compare, args.compare_sha256, args.summary, check, "second")
     if checked is None:
         return 3
     second, other_raw = checked
@@ -502,24 +558,35 @@ def _compare_files(first, raw, args):
     return 0
 
 
-def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("artifact", type=Path)
-    parser.add_argument("--expected-sha256")
-    parser.add_argument("--compare", type=Path, help="compare two verified investigations from the same session")
-    parser.add_argument("--compare-sha256", help="independently saved SHA-256 of the file passed to --compare")
-    parser.add_argument("--summary", choices=tuple(SUMMARY_TEXT),
-                        help="show a readable summary or failure guidance in the selected language")
-    args = parser.parse_args(argv)
-    if args.compare is None and args.compare_sha256 is not None:
-        parser.error("--compare-sha256 requires --compare")
-    checked = _checked_file(args.artifact, args.expected_sha256, args.summary,
-                            "first" if args.compare is not None else None)
+def _check_witness(investigation, raw, args, check):
+    if "assessment" not in investigation:
+        return _reject("REJECTED", "INVESTIGATION_REQUIRED", args.summary, report="investigation")
+    checked = _checked_file(args.witness, args.witness_sha256, args.summary, check, "original_witness")
+    if checked is None:
+        return 3
+    witness, witness_raw = checked
+    if "assessment" in witness:
+        return _reject("REJECTED", "ORIGINAL_WITNESS_REQUIRED", args.summary, report="original_witness")
+    report = json.loads(raw)
+    if canonical(report["session"]) != canonical(json.loads(witness_raw)["session"]):
+        return _reject("REJECTED", "WITNESS_PAIR_MISMATCH", args.summary)
+    if args.summary:
+        _print_text(_summary(investigation, args.summary, report, witness), sys.stdout)
+    else:
+        print(json.dumps({"status": "WITNESS_MATCHED", "investigation": investigation, "witness": witness}))
+    return 0
+
+
+def _run(args, check):
+    role = "investigation" if args.witness is not None else "first" if args.compare is not None else None
+    checked = _checked_file(args.artifact, args.expected_sha256, args.summary, check, role)
     if checked is None:
         return 3
     result, raw = checked
     if args.compare is not None:
-        return _compare_files(result, raw, args)
+        return _compare_files(result, raw, args, check)
+    if args.witness is not None:
+        return _check_witness(result, raw, args, check)
     if args.summary:
         # The human summary uses the same bytes verified above.
         report = json.loads(raw) if "assessment" in result else None
@@ -527,6 +594,32 @@ def main(argv=None):
     else:
         print(json.dumps(result))
     return 0
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("artifact", type=Path)
+    parser.add_argument("--expected-sha256")
+    pair = parser.add_mutually_exclusive_group()
+    pair.add_argument("--compare", type=Path, help="compare two verified investigations from the same session")
+    pair.add_argument("--witness", type=Path, help="check a verified investigation against its original Agent Witness")
+    parser.add_argument("--compare-sha256", help="independently saved SHA-256 of the file passed to --compare")
+    parser.add_argument("--witness-sha256", help="independently saved SHA-256 of the file passed to --witness")
+    parser.add_argument("--source-commit", action="append", default=[],
+                        help="use the original verifier from a trusted matching local commit")
+    parser.add_argument("--summary", choices=tuple(SUMMARY_TEXT),
+                        help="show a readable summary or failure guidance in the selected language")
+    args = parser.parse_args(argv)
+    if args.compare is None and args.compare_sha256 is not None:
+        parser.error("--compare-sha256 requires --compare")
+    if args.witness is None and args.witness_sha256 is not None:
+        parser.error("--witness-sha256 requires --witness")
+    if not args.source_commit:
+        return _run(args, verify)
+    if len(args.source_commit) != 1 or not valid_commit(args.source_commit[0]):
+        parser.error("--source-commit requires one full commit SHA")
+    with ExitStack() as resources:
+        return _run(args, _committed_verifier(args.source_commit[0].lower(), resources))
 
 
 if __name__ == "__main__":

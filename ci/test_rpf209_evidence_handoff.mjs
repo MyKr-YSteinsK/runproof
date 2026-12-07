@@ -649,6 +649,7 @@ test("completed-session handoff pairs the downloaded investigation and original 
   await click("#ca-saved-evidence summary", "核验或对照已保存的证据");
   await until("the ordinary page's capability request", () => fixtureServer.requests.length === handoffRequests + 1);
   const ordinaryCommand = await copy("复制两份报告的对照命令");
+  const pairedWitnessCommand = await copy("复制调查与原凭证核验命令");
   assert.equal(await evaluate("location.search"), "");
   assert.equal(await evaluate("document.querySelector('#ca-handoff-verification')"), null);
   assert.deepEqual(fixtureServer.requests.slice(handoffRequests), [{ method: "GET", path: api + "/capability" }]);
@@ -698,8 +699,20 @@ test("completed-session handoff pairs the downloaded investigation and original 
   assert.equal(witnessInSecond.exit, 3, witnessInSecond.stderr || witnessInSecond.stdout);
   assert.deepEqual(JSON.parse(witnessInSecond.stdout), { status: "REJECTED", reason: "INVESTIGATION_REQUIRED", report: "second" });
   assert.match(witnessInSecond.stderr, /报告 B.+保存的 v2 调查报告/);
+  function checkPair(witness, witnessAnchor) {
+    return verifyCopiedCommand(pwsh, python,
+      { file: savedRefreshed, witness, anchor: refreshed.hash, witnessAnchor }, pairedWitnessCommand);
+  }
+  const paired = checkPair(savedWitness, witness.hash);
+  assert.equal(paired.exit, 0, paired.stderr || paired.stdout);
+  assert.match(paired.stdout, /已核验本会话的原执行凭证 \[WITNESS_MATCHED\]/);
+  assert.match(paired.stdout, /效果暂无法确认 \[UNCONFIRMED\]/);
+  assert.match(paired.stdout, new RegExp("原 Agent Witness SHA-256 " + witness.hash));
+  const conflictingWitness = checkPair(savedOtherWitness, otherWitness.hash);
+  assert.equal(conflictingWitness.exit, 3, conflictingWitness.stderr || conflictingWitness.stdout);
+  assert.deepEqual(JSON.parse(conflictingWitness.stdout), { status: "REJECTED", reason: "WITNESS_PAIR_MISMATCH" });
   assert.equal(fixtureServer.requests.length, handoffRequests + 1);
-  Object.assign(offline, { ordinary, nonmatching, witnessInSecond });
+  Object.assign(offline, { ordinary, nonmatching, witnessInSecond, paired, conflictingWitness });
   for (const [saved, evidence] of copies) {
     assert.deepEqual(await readFile(saved), evidence.bytes);
     assert.deepEqual(await readFile(evidence.file), evidence.bytes);
@@ -718,6 +731,9 @@ test("completed-session handoff pairs the downloaded investigation and original 
     } };
   await writeFile(join(scratch, "result.json"), JSON.stringify({ ...receipt, copies: [copied, copiedRefreshed, copiedOther], offline }, null, 2));
   t.diagnostic("RPF-212 " + JSON.stringify(receipt));
+  t.diagnostic("RPF-237 " + JSON.stringify({ browser: browser.product, provider: 0,
+    copiedWitnessPair: true, retainedUnconfirmedReadback: true, pairExit: paired.exit,
+    conflictingWitnessExit: conflictingWitness.exit, report: refreshed.hash, witness: witness.hash }));
 });
 
 test("browser handoff shows configuration effects in state and receipts", { timeout: 75000 }, async t => {

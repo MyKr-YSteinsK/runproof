@@ -102,29 +102,28 @@ const sourceRecoveryCommand = [
   "& $py -B -m $module $file @candidates",
 ].join("\n");
 
-const verifyWithMatchedSourceCommand = [
-  "$savedFile = (Resolve-Path -LiteralPath $file -ErrorAction Stop).ProviderPath",
-  "$match = & $py -B -m runtime.runproof_runtime.effectwitness.competition_agent_source_match $savedFile $commit",
-  "if ($LASTEXITCODE -ne 0) { $match; throw 'SOURCE_MATCH_REQUIRED' }",
-  "if (Test-Path -LiteralPath $copyDir) { throw 'SOURCE_EXPORT_EXISTS' }",
+const savedDigestArguments = [
   "$verifyArgs = @()",
   "if ($anchor) {",
-  "    if ($anchor -notmatch '^[a-f0-9]{64}$') { throw 'INVALID_EXPECTED_SHA256' }",
   "    $verifyArgs = @('--expected-sha256', $anchor.ToLowerInvariant())",
   "}",
-  "$savedCopy = (New-Item -ItemType Directory -Path $copyDir -ErrorAction Stop).FullName",
-  "$zip = Join-Path $savedCopy 'runtime.zip'",
-  'git --no-lazy-fetch --no-replace-objects --no-optional-locks --literal-pathspecs archive --format=zip "--output=$zip" $commit -- runtime/__init__.py runtime/runproof_runtime',
-  "if ($LASTEXITCODE -ne 0) { throw 'SOURCE_EXPORT_FAILED' }",
-  "Expand-Archive -LiteralPath $zip -DestinationPath $savedCopy -ErrorAction Stop",
-  "$verifyModule = 'runtime.runproof_runtime.effectwitness.competition_agent_verify'",
-  "if (Test-Path -LiteralPath (Join-Path $savedCopy 'runtime/runproof_runtime/effectwitness/competition_agent_verify_file.py')) {",
-  "    $verifyModule += '_file'",
-  "}",
-  "Push-Location -LiteralPath $savedCopy",
-  "try { & $py -E -S -B -m $verifyModule $savedFile @verifyArgs }",
-  "finally { Pop-Location }",
-].join("\n");
+];
+
+function verifyWithMatchedSourceCommand(label: Label) {
+  return [
+    ...savedDigestArguments,
+    `${fileVerificationCommand("$file")} @verifyArgs --source-commit $commit ${label("--summary zh-CN", "--summary en-US")}`,
+  ].join("\n");
+}
+
+function verifyInvestigationAndWitnessCommand(label: Label) {
+  return [
+    ...savedDigestArguments,
+    "if ($witnessAnchor) { $verifyArgs += @('--witness-sha256', $witnessAnchor.ToLowerInvariant()) }",
+    "if ($commit) { $verifyArgs += @('--source-commit', $commit) }",
+    `${fileVerificationCommand("$file")} --witness $witness ${label("--summary zh-CN", "--summary en-US")} @verifyArgs`,
+  ].join("\n");
+}
 
 type InvestigationRead = { state: "loading" }
   | ({ state: "ready" } & Awaited<ReturnType<typeof readAgentInvestigation>>)
@@ -222,12 +221,12 @@ function SavedEvidenceSourceRecovery({ label, id }: { label: Label; id?: string 
     <p>{label("找到匹配后，用对应版本的原验证器核对文件和 SHA-256。",
       "After finding a match, use that version’s verifier to check the original file and its SHA-256.")}</p>
     <p>{label(
-      "将 $commit 设为可信记录中选定的完整提交 SHA，将 $copyDir 设为 .local 下尚不存在的新目录。把 $anchor 设为这份文件保存的可信 SHA-256。手头没有可信摘要时，将 $anchor 设为 $null，只检查文件内容。",
-      "Set $commit to the full commit SHA you selected using a trusted record, and $copyDir to a new directory under .local. Set $anchor to the trusted digest saved for this file. Set $anchor to $null to check file content without a trusted digest.",
+      "将 $commit 设为可信记录中选定的完整提交 SHA。把 $anchor 设为这份文件保存的可信 SHA-256。手头没有可信摘要时，将 $anchor 设为 $null，只检查文件内容。终端会显示核验结论及业务读回。",
+      "Set $commit to the full commit SHA you selected using a trusted record. Set $anchor to the trusted digest saved for this file, or set it to $null to check contents alone. The terminal shows the verification result and saved business findings.",
     )}</p>
     <CopyVerificationCommand heading={label("用匹配版本复核", "Verify with the matching version")}
       copyLabel={label("复制匹配后复核命令", "Copy the matching-source verifier command")}
-      command={verifyWithMatchedSourceCommand} label={label} />
+      command={verifyWithMatchedSourceCommand(label)} label={label} />
   </details>;
 }
 
@@ -322,6 +321,13 @@ function SavedEvidenceVerification({ label }: { label: Label }) {
         copyLabel={label("复制指纹核验命令", "Copy the fingerprint check command")}
         command={fileVerificationCommand("$file", "$anchor")} label={label} />
     </div>
+    <p>{label(
+      "同时收到调查和原凭证时，把 $file 设为调查路径、$witness 设为原凭证路径。把各自的可信摘要分别赋给 $anchor 和 $witnessAnchor，没有的设为 $null。旧文件的 $commit 用已匹配的可信提交，现行文件设为 $null。",
+      "When you receive both files, set $file to the investigation path and $witness to the original Witness path. Set $anchor and $witnessAnchor to their separately saved trusted digests, or $null if unavailable. Set $commit to a trusted matching commit for older files or $null for current files.",
+    )}</p>
+    <CopyVerificationCommand heading={label("一起核对调查与原凭证", "Check the investigation and original Witness")}
+      copyLabel={label("复制调查与原凭证核验命令", "Copy the investigation and Witness check command")}
+      command={verifyInvestigationAndWitnessCommand(label)} label={label} />
     <p>{label("要对照同一会话的两份调查，把 $firstFile 和 $secondFile 设为带引号的实际文件路径。终端按输入顺序显示报告 A、B。",
       "To compare two investigations from the same session, set $firstFile and $secondFile to their quoted paths. The terminal lists reports A and B in input order.")}</p>
     <CopyVerificationCommand key={comparisonCommand} heading={label("对照两份调查报告", "Compare two investigation reports")}

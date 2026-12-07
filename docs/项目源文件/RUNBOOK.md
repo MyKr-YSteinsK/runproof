@@ -309,33 +309,31 @@ if ($LASTEXITCODE -ne 0) { throw '旧版只读调查失败，请查看 stderr' }
 
 #### 用匹配的源码继续复核
 
-调查或 Witness 的复核结果出现 `INVESTIGATION_SOURCE_MISMATCH` 或 `WITNESS_SOURCE_MISMATCH` 时，展开「查找匹配的源码并继续复核」。单文件和两份交接报告的复核入口均提供这两步。先用上面的命令找候选，再从可信的会话记录选择一个匹配的完整提交 SHA，赋给 `$commit`。保持 `$py` 为 Python 的绝对路径，`$file` 为要复核的保存文件。把 `$copyDir` 设为 `.local` 下尚不存在的新目录，例如 `.local/source-recheck-01`。把 `$anchor` 设为这份原件的可信 SHA-256，或设为 `$null` 来复核文件内容。
+调查或 Witness 的复核结果出现 `INVESTIGATION_SOURCE_MISMATCH` 或 `WITNESS_SOURCE_MISMATCH` 时，展开「查找匹配的源码并继续复核」。先用上面的命令找候选，从可信会话记录选定匹配的完整提交 SHA，赋给 `$commit`。设好 `$py`、保存文件路径 `$file` 和独立留存的可信 SHA-256 `$anchor`。没有可信摘要时把 `$anchor` 设为 `$null`。 [RPF-237](https://github.com/MyKr-YSteinsK/runproof/issues/126)
 
 ```powershell
-$savedFile = (Resolve-Path -LiteralPath $file -ErrorAction Stop).ProviderPath
-$match = & $py -B -m runtime.runproof_runtime.effectwitness.competition_agent_source_match $savedFile $commit
-if ($LASTEXITCODE -ne 0) { $match; throw 'SOURCE_MATCH_REQUIRED' }
-if (Test-Path -LiteralPath $copyDir) { throw 'SOURCE_EXPORT_EXISTS' }
 $verifyArgs = @()
 if ($anchor) {
-    if ($anchor -notmatch '^[a-f0-9]{64}$') { throw 'INVALID_EXPECTED_SHA256' }
     $verifyArgs = @('--expected-sha256', $anchor.ToLowerInvariant())
 }
-$savedCopy = (New-Item -ItemType Directory -Path $copyDir -ErrorAction Stop).FullName
-$zip = Join-Path $savedCopy 'runtime.zip'
-git --no-lazy-fetch --no-replace-objects --no-optional-locks --literal-pathspecs archive --format=zip "--output=$zip" $commit -- runtime/__init__.py runtime/runproof_runtime
-if ($LASTEXITCODE -ne 0) { throw 'SOURCE_EXPORT_FAILED' }
-Expand-Archive -LiteralPath $zip -DestinationPath $savedCopy -ErrorAction Stop
-$verifyModule = 'runtime.runproof_runtime.effectwitness.competition_agent_verify'
-if (Test-Path -LiteralPath (Join-Path $savedCopy 'runtime/runproof_runtime/effectwitness/competition_agent_verify_file.py')) {
-    $verifyModule += '_file'
-}
-Push-Location -LiteralPath $savedCopy
-try { & $py -E -S -B -m $verifyModule $savedFile @verifyArgs }
-finally { Pop-Location }
+& $py -B -m runtime.runproof_runtime.effectwitness.competition_agent_verify_file $file @verifyArgs --source-commit $commit --summary zh-CN
 ```
 
-`SOURCE_MATCH_REQUIRED` 时按查找结果选择匹配的提交，`SOURCE_EXPORT_EXISTS` 时给本次复核选择另一个新目录。成功的带摘要复核输出 `VERIFIED_ANCHORED`，仅查内容时输出 `CONTENT_CHECKED_LOCAL`。读回结论仍看报告中各项业务效果。 [RPF-182](https://github.com/MyKr-YSteinsK/runproof/issues/71)
+命令比对文件声明的源码后，临时导出该提交并用原验证器核验。终端显示保存的业务效果、未确认项目和后续动作。带可信摘要通过时显示 `VERIFIED_ANCHORED`，仅查内容通过时显示 `CONTENT_CHECKED_LOCAL`。遇到 `SOURCE_COMMIT_MISMATCH`，重新选匹配提交，遇到 `SOURCE_COMMIT_UNAVAILABLE`，先补齐本地 Git 对象。去掉 `--summary` 可取回 JSON 核验结果。
+
+#### 一起核对调查和原凭证
+
+收到两份文件时，把 `$file` 设为调查路径、`$witness` 设为原凭证路径。两份可信摘要分别用 `$anchor` 和 `$witnessAnchor`，没有的设为 `$null`。旧文件用上一节选定的匹配 `$commit`，现行文件的 `$commit` 设为 `$null`。在网页「核验或对照已保存的证据」也可复制命令。
+
+```powershell
+$verifyArgs = @()
+if ($anchor) { $verifyArgs += @('--expected-sha256', $anchor.ToLowerInvariant()) }
+if ($witnessAnchor) { $verifyArgs += @('--witness-sha256', $witnessAnchor.ToLowerInvariant()) }
+if ($commit) { $verifyArgs += @('--source-commit', $commit) }
+& $py -B -m runtime.runproof_runtime.effectwitness.competition_agent_verify_file $file --witness $witness --summary zh-CN @verifyArgs
+```
+
+`WITNESS_MATCHED` 表示两份文件分别通过核验，并指向同一次已完成的执行。各自是否与可信摘要相符仍由各自的核验结论说明。`WITNESS_PAIR_MISMATCH` 时核对原请求的两份原文件。调查中仍标为 `UNCONFIRMED` 的业务效果继续转只读核对。只有调查时直接运行单文件命令，摘要会说明整轮完成是否还需要原凭证。
 
 ### 复核跨域 Lab 的 RPF-59 原凭证
 

@@ -71,6 +71,10 @@ def declared_source(path):
             raw = stream.read(MAX_WITNESS + 1)
     except OSError as error:
         raise ValueError("ARTIFACT_UNREADABLE") from error
+    return artifact_source(raw)
+
+
+def artifact_source(raw):
     if len(raw) > MAX_WITNESS:
         raise ValueError("ARTIFACT_SIZE")
     try:
@@ -134,6 +138,12 @@ def commit_source(sha):
         raw = git_read("BLOB_UNAVAILABLE", "cat-file", "blob", blobs[path])
         source[name] = sha256(raw.replace(b"\r\n", b"\n")).hexdigest()
     return source
+
+
+def runtime_archive(sha):
+    repo = git_read("SOURCE_EXPORT_FAILED", "rev-parse", "--show-toplevel").decode("utf-8").rstrip("\r\n")
+    return git_read("SOURCE_EXPORT_FAILED", "archive", "--format=zip", sha, "--",
+                    "runtime/__init__.py", "runtime/runproof_runtime", cwd=repo)
 
 
 def print_hint(hint):
