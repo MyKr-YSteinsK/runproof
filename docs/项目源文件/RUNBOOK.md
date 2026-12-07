@@ -95,6 +95,8 @@
 
 转交完成会话时，先下载调查报告和原 Agent Witness，再展开「完成会话交接摘要」。复制摘要并附上两份 JSON。摘要列出本次业务读回和原执行记录各自的建议文件名及完整 SHA-256。接手人从可信交接记录取各自的指纹，按实际文件路径在普通入口复核。刷新后如需转交最新读回，等调查就绪后再保存这次报告及其新指纹。 [RPF-212](https://github.com/MyKr-YSteinsK/runproof/issues/101)
 
+完成会话的摘要也列出本次报告中的操作编号、收据和缺口。看到当前效果无法确认、状态与收据冲突或读回不同于执行时的已核验记录时，按操作编号转人工只读核对，查清前暂停再次写入。使用摘要中的只读链接回到同一数据目录和会话后，若新旧报告指纹不同，选择原报告进行对照。再次转交时附上原报告、本次报告和原 Witness，各用对应的完整 SHA-256 核对。摘要保留最初的对照链接，选对原件后才带出原报告的读回。 [RPF-243](https://github.com/MyKr-YSteinsK/runproof/issues/132)
+
 展开对应文件下的「独立复核调查报告」或「独立复核原 Witness」。在仓库根用 PowerShell 执行页面的命令。先把 `$py` 和 `$file` 分别设为已安装的 Python 和实际下载文件的完整路径，例如 `$file = 'D:\saved evidence\investigation.json'`。在变量赋值时用引号包住带空格的路径。命令已包含对应文件的摘要。退出 0 / `VERIFIED_ANCHORED` 表示摘要匹配且内容通过复核。退出 3 / `WITNESS_DIGEST` 时核对文件和命令是否对应。退出 3 / `ARTIFACT_UNREADABLE` 时核对文件路径。源码不匹配时使用生成该文件的匹配版本。 [RPF-176](https://github.com/MyKr-YSteinsK/runproof/issues/65)
 
 只收到调查 JSON 或原 Agent Witness 时，可从 Reference Agent 普通页展开「核验或对照已保存的证据」。只持有文件就复制内容核验命令。退出 0 / `CONTENT_CHECKED_LOCAL` 表示内容通过复核。如果另有单独保存的可信完整 SHA-256，把它转为小写并设为 `$anchor` 后用指纹核验命令。退出 0 / `VERIFIED_ANCHORED` 也表示字节匹配。遇到源码不符时按「查找匹配的源码并继续复核」操作。`INVESTIGATION_LEGACY_SCHEMA` 要用生成该文件的旧版验证器。原数据目录和 Gateway 暂不可用时仍可运行这些命令。 [RPF-207](https://github.com/MyKr-YSteinsK/runproof/issues/96)

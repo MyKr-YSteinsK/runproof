@@ -71,10 +71,11 @@ const investigationActions = new Map<string, [string, string]>([
     "Download the original Agent Witness to verify the completion recorded during execution."]],
 ]);
 const unrecordedCommit = "COMMITTED_WITHOUT_RECORDED_WRITE_INTENT";
+const readbackDiffers = "CURRENT_READBACK_DIFFERS_FROM_VERIFIED_ROUND";
 const investigationGaps = new Map<string, [string, string]>([
   [unrecordedCommit, ["已查到业务效果和收据。原会话缺少对应的写入发起记录。请按操作编号对照收据和可信的执行记录，核对由谁发起。",
     "The readback confirms the effect and its receipt. The original session has no matching record of starting the write. Compare the receipt with trusted execution records using the operation ID to check who initiated it."]],
-  ["CURRENT_READBACK_DIFFERS_FROM_VERIFIED_ROUND", ["本次查到的状态或收据与执行时的已验证记录不同。请对照两个时点的记录。",
+  [readbackDiffers, ["本次查到的状态或收据与执行时的已验证记录不同。请对照两个时点的记录。",
     "Current state or receipts differ from the verified execution record. Compare the records from both points in time."]],
   ["NO_PERSISTED_BEFORE", ["原会话缺少写入前的状态记录。", "The original session has no saved record of the state before the write."]],
   ["TARGET_ABSENT", ["未找到用于只读核对的目标数据库。", "The target database for read-only reconciliation could not be found."]],
@@ -153,6 +154,7 @@ type InvestigationRead = { state: "loading" }
   | { state: "unavailable"; reason: string };
 type WitnessExport = { state: "loading" } | { state: "ready"; hash: string; filename: string }
   | { state: "unavailable"; reason: string };
+type ReadyWitness = Extract<WitnessExport, { state: "ready" }>;
 
 function reasonCode(error: unknown, fallback: string) {
   return error instanceof Error && /^[A-Z][A-Z_0-9]{2,63}$/.test(error.message) ? error.message : fallback;
@@ -501,6 +503,22 @@ function handoffReadbackLines(report: AgentInvestigation, label: Label) {
 
 type PreviousHandoff = { hash: string; report?: AgentInvestigation };
 
+function savedInvestigationReference(session: AgentSession, hash: string, origin: string) {
+  const id = normalizeAgentSessionId(session.session_id);
+  const owner = normalizeAgentSessionId(session.owner_id ?? "");
+  if (!id || !owner || !/^[a-f0-9]{64}$/.test(hash)) return null;
+  const query = new URLSearchParams({ session: id, owner, report_sha256: hash });
+  return { filename: investigationFilename(id, hash), link: `${origin}${route}?${query}` };
+}
+
+function originalHandoffReadback(previous: PreviousHandoff, label: Label) {
+  return previous.report ? [
+    label("原交接报告的读回", "Readback in the saved handoff report"),
+    ...handoffReadbackLines(previous.report, label),
+  ] : [label("原报告尚未在本页核对。缺少原件时，请向交接人索取。",
+    "The original report has yet to be checked here. Ask for the saved file if you do not have it.")];
+}
+
 function handoffText(report: AgentInvestigation, hash: string, label: Label, origin: string, previous?: PreviousHandoff) {
   const { session, summary } = report;
   if (report.schema !== investigationSchema || session.status === "COMPLETED"
@@ -513,25 +531,17 @@ function handoffText(report: AgentInvestigation, hash: string, label: Label, ori
     ...(session.request_id ? [`${label("原请求编号", "Original request ID")} ${session.request_id}`] : []),
     `${label("任务完成尚未证实", "Task completion unconfirmed")} · ${summary.next}`,
   ];
-  const owner = normalizeAgentSessionId(session.owner_id ?? "");
-  const id = normalizeAgentSessionId(session.session_id);
   const domains = handoffReadbackLines(report, label);
   const currentDigest = `${label("调查 SHA-256", "Investigation SHA-256")} ${hash}`;
-  const fingerprint = /^[a-f0-9]{64}$/;
-  if (!owner || !id || !fingerprint.test(hash)) return [...lines, currentDigest, "", ...domains].join("\n");
-  const link = (digest: string) => `${origin}${route}?${new URLSearchParams({ session: id, owner, report_sha256: digest })}`;
-  const currentName = investigationFilename(id, hash);
-  if (!previous || previous.hash === hash || !fingerprint.test(previous.hash)) {
+  const current = savedInvestigationReference(session, hash, origin);
+  if (!current) return [...lines, currentDigest, "", ...domains].join("\n");
+  const original = previous && previous.hash !== hash ? savedInvestigationReference(session, previous.hash, origin) : null;
+  if (!previous || !original) {
     return [...lines, label("随摘要附上这份调查 JSON，让接手人用完整 SHA-256 核对文件。",
       "Attach this investigation JSON so the recipient can check it against the full SHA-256 digest."),
-      currentDigest, `${label("调查文件名", "Investigation filename")} ${currentName}`,
-      `${label("交接链接", "Handoff link")} ${link(hash)}`, "", ...domains].join("\n");
+      currentDigest, `${label("调查文件名", "Investigation filename")} ${current.filename}`,
+      `${label("交接链接", "Handoff link")} ${current.link}`, "", ...domains].join("\n");
   }
-  const originalReadback = previous.report ? [
-    label("原交接报告的读回", "Readback in the saved handoff report"),
-    ...handoffReadbackLines(previous.report, label),
-  ] : [label("原报告尚未在本页核对。缺少原件时，请向交接人索取。",
-    "The original report has yet to be checked here. Ask for the saved file if you do not have it.")];
   return [
     ...lines,
     label("再次转交时，请附上两份保存的调查 JSON。下一位接手人先打开原交接链接。",
@@ -539,13 +549,13 @@ function handoffText(report: AgentInvestigation, hash: string, label: Label, ori
     label("文件名中的短指纹便于挑选，核对时使用完整的 SHA-256。",
       "Use the short fingerprints to find the files and the full SHA-256 digests to verify them."),
     `${label("原交接报告 SHA-256", "Original handoff report SHA-256")} ${previous.hash}`,
-    `${label("原报告建议文件名", "Suggested filename for the original report")} ${investigationFilename(id, previous.hash)}`,
-    `${label("原交接链接", "Original handoff link")} ${link(previous.hash)}`,
+    `${label("原报告建议文件名", "Suggested filename for the original report")} ${original.filename}`,
+    `${label("原交接链接", "Original handoff link")} ${original.link}`,
     `${label("本次调查 SHA-256", "Current investigation SHA-256")} ${hash}`,
-    `${label("本次调查文件名", "Current investigation filename")} ${currentName}`,
-    `${label("本次调查链接", "Current investigation link")} ${link(hash)}`,
+    `${label("本次调查文件名", "Current investigation filename")} ${current.filename}`,
+    `${label("本次调查链接", "Current investigation link")} ${current.link}`,
     "",
-    ...originalReadback,
+    ...originalHandoffReadback(previous, label),
     "",
     label("本次调查的读回", "Readback in the current investigation"),
     ...domains,
@@ -559,17 +569,34 @@ export function ManualHandoff({ report, hash, label, origin = "", previous }: {
   return text === null ? null : <HandoffSummary title={label("人工交接摘要", "Manual handoff summary")} text={text} label={label} />;
 }
 
-function CompletedEvidenceHandoff({ id, investigation, witness, label }: {
-  id: string; investigation: { filename: string; hash: string }; witness: { filename: string; hash: string }; label: Label;
+function CompletedEvidenceHandoff({ report, hash, witness, label, origin, previous }: {
+  report: AgentInvestigation; hash: string; witness: ReadyWitness; label: Label; origin: string; previous?: PreviousHandoff;
 }) {
+  const { session } = report;
+  const current = savedInvestigationReference(session, hash, origin);
+  const original = previous && previous.hash !== hash ? savedInvestigationReference(session, previous.hash, origin) : null;
+  const needsReview = report.summary.domains.some(domain => domain.effect === "UNCONFIRMED"
+    || domain.effect === "STATE_RECEIPT_MISMATCH" || domain.gaps.includes(readbackDiffers));
   const text = [
-    `${label("会话", "Session")} ${id}`,
-    label("随摘要附上两份 JSON。接手人用各自的完整 SHA-256 核对文件。",
-      "Attach both JSON files. The recipient can check each file against its full SHA-256."),
+    `${label("会话", "Session")} ${session.session_id}`,
+    original ? label("随摘要附上原报告、本次报告和原凭证。接手人先打开原交接链接，用各自的完整 SHA-256 核对文件。",
+      "Attach the original report, current report and Witness. Open the original handoff link first and check each file against its full SHA-256.")
+      : label("随摘要附上两份 JSON。接手人用各自的完整 SHA-256 核对文件。",
+        "Attach both JSON files. The recipient can check each file against its full SHA-256."),
+    ...(needsReview ? [label(...manualReview)] : []),
+    ...(previous && original ? [
+      "", label("原交接调查报告", "Original handoff investigation"),
+      `${label("建议文件名", "Suggested filename")} ${original.filename}`,
+      `SHA-256 ${previous.hash}`,
+      `${label("原交接链接", "Original handoff link")} ${original.link}`,
+      ...originalHandoffReadback(previous, label),
+    ] : []),
     "",
     label("调查报告（本次业务读回）", "Investigation report (business readback)"),
-    `${label("建议文件名", "Suggested filename")} ${investigation.filename}`,
-    `SHA-256 ${investigation.hash}`,
+    `${label("建议文件名", "Suggested filename")} ${current?.filename ?? investigationFilename(session.session_id, hash)}`,
+    `SHA-256 ${hash}`,
+    ...(current ? [`${label("本次调查链接", "Current investigation link")} ${current.link}`] : []),
+    ...handoffReadbackLines(report, label),
     "",
     label("原 Agent Witness（执行时的完成记录）", "Original Agent Witness (completion recorded during execution)"),
     `${label("建议文件名", "Suggested filename")} ${witness.filename}`,
@@ -718,8 +745,8 @@ const handoffFileErrors: Record<string, [string, string]> = {
     "The investigation file must be nonempty and at most 64 KiB. Check the saved original."],
 };
 
-function InvestigationHandoff({ expected, current, hash, label, origin }: {
-  expected: string | null; current: AgentInvestigation; hash: string; label: Label; origin: string;
+function InvestigationHandoff({ expected, current, hash, label, origin, witness }: {
+  expected: string | null; current: AgentInvestigation; hash: string; label: Label; origin: string; witness?: ReadyWitness;
 }) {
   const [selection, setSelection] = useState<{ state: "reading" } | { state: "unavailable"; reason: string }
     | { state: "ready"; report: AgentInvestigation }>();
@@ -737,6 +764,7 @@ function InvestigationHandoff({ expected, current, hash, label, origin }: {
   }
 
   const original = selection?.state === "ready" ? selection.report : undefined;
+  const previous = expected ? { hash: expected, report: original } : undefined;
   return <>
     {expected && <>
       <div className="ca-handoff-file">
@@ -759,8 +787,9 @@ function InvestigationHandoff({ expected, current, hash, label, origin }: {
       </div>
       <HandoffEvidenceVerification sessionId={current.session.session_id} original={expected} current={hash} label={label} />
     </>}
-    <ManualHandoff report={current} hash={hash} label={label} origin={origin}
-      previous={expected ? { hash: expected, report: original } : undefined} />
+    {witness && current.schema === investigationSchema
+      ? <CompletedEvidenceHandoff report={current} hash={hash} witness={witness} label={label} origin={origin} previous={previous} />
+      : <ManualHandoff report={current} hash={hash} label={label} origin={origin} previous={previous} />}
   </>;
 }
 
@@ -1365,17 +1394,14 @@ export function CompetitionAgentPage({ search }: { search: string }) {
           </div>}
         </div>
       </div>
-      {investigationName && investigationFile?.report.schema === investigationSchema &&
-        exportAvailability?.witness && witnessExport?.state === "ready" &&
-        <CompletedEvidenceHandoff id={session.session_id} investigation={{ filename: investigationName, hash: investigationFile.hash }}
-          witness={witnessExport} label={l} />}
       {investigation?.state === "unavailable" && handoffDigest && !lookupNotice &&
         <HandoffEvidenceVerification sessionId={session.session_id} original={handoffDigest} label={l} />}
       {investigationFile && <>
         {handoffDigest && <HandoffReportComparison original={handoffDigest} current={investigationFile.hash} label={l} />}
         <InvestigationHandoff key={`${handoffDigest}:${investigationFile.hash}`}
           expected={pairedVerification ? handoffDigest : null} current={investigationFile.report}
-          hash={investigationFile.hash} label={l} origin={window.location.origin} />
+          hash={investigationFile.hash} label={l} origin={window.location.origin}
+          witness={exportAvailability?.witness && witnessExport?.state === "ready" ? witnessExport : undefined} />
       </>}
     </section>}
     <section className="ca-panel" aria-labelledby="ca-start">

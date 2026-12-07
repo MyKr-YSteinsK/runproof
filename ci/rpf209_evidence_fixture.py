@@ -1,9 +1,12 @@
 """Generate disposable offline evidence for the browser handoff checks."""
 
+from contextlib import closing
 from copy import deepcopy
 from hashlib import sha256
 import json
 from pathlib import Path
+import shutil
+import sqlite3
 import sys
 from unittest.mock import patch
 
@@ -84,7 +87,7 @@ def generate(scratch, counts=False):
     print(json.dumps(capability))
 
 
-def generate_completed(scratch):
+def generate_completed(scratch, *, review=False):
     from runtime.runproof_runtime.effectwitness import product_local_session
     from runtime.runproof_runtime.effectwitness.competition_agent import MODE
     from runtime.runproof_runtime.effectwitness.competition_agent_session import AgentProduct
@@ -118,6 +121,23 @@ def generate_completed(scratch):
                     assert [item["effect"] for item in refreshed["summary"]["domains"]] == ["COMMITTED", "UNCONFIRMED"]
                     with (scratch / "refreshed-report.json").open("xb") as saved:
                         saved.write(canonical(refreshed))
+            if name == "sender" and review:
+                with AgentProduct(owner).open(readonly=True) as restored:
+                    assert restored.investigate(session) == report
+                copy = scratch / "receipt conflict owner" / owner.name
+                shutil.copytree(owner, copy)
+                database = copy / session["session_id"] / "ops.sqlite"
+                operation = report["summary"]["domains"][1]["operation"]
+                with closing(sqlite3.connect(database.as_uri() + "?mode=rw", uri=True)) as db, db:
+                    assert db.execute("DELETE FROM receipts WHERE operation=?", (operation,)).rowcount == 1
+                saved_facts = file_facts(copy)
+                with AgentProduct(copy).open(readonly=True) as reader:
+                    conflicted = reader.investigate(reader.lookup("id", session["session_id"])[0])
+                assert conflicted["summary"]["domains"][1]["effect"] == "STATE_RECEIPT_MISMATCH"
+                assert conflicted["readings"][1]["snapshot"]["receipts"] == []
+                assert file_facts(copy) == saved_facts
+                with (scratch / "conflict-report.json").open("xb") as saved:
+                    saved.write(canonical(conflicted))
             assert file_facts(owner) == before
             for filename, payload in ((f"{name}-report.json", canonical(report)), (f"{name}-witness.json", witness)):
                 with (scratch / filename).open("xb") as saved:
@@ -178,8 +198,8 @@ if __name__ == "__main__":
     assert scratch.parent.parent == (workspace / ".local").resolve(strict=True)
     assert scratch.parent.name in ("rpf-209", "rpf-212", "rpf-226") and scratch.name.startswith("handoff-")
     sys.path.insert(0, str(workspace))
-    if sys.argv[2:] == ["completed"]:
-        generate_completed(scratch)
+    if sys.argv[2:] in (["completed"], ["completed-review"]):
+        generate_completed(scratch, review=sys.argv[2] == "completed-review")
     elif sys.argv[2:] == ["race"]:
         serve_admission_race(scratch)
     else:

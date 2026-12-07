@@ -822,6 +822,131 @@ test("completed-session handoff pairs the downloaded investigation and original 
     noNewReport: true, offlineRequests: 0 }));
 });
 
+test("completed handoff keeps unresolved readbacks and the original comparison link", { timeout: 75000 }, async t => {
+  const python = executable("RPF209_PYTHON");
+  const pwsh = executable("RPF209_PWSH");
+  const { build, scratch, downloads } = await browserScratch("rpf-212");
+  const capabilities = prepareEvidence(python, scratch, "completed-review");
+  const [unreadable, restored, conflict, witness] = await Promise.all(
+    ["refreshed-report", "sender-report", "conflict-report", "sender-witness"]
+      .map(name => readEvidence(join(scratch, name + ".json"))));
+  const { session_id: session, owner_id: owner } = unreadable.data.session;
+  const operation = unreadable.data.summary.domains[1].operation;
+  const effects = [unreadable, restored, conflict].map(report => report.data.summary.domains[1].effect);
+  assert.equal(operation, session + "-ops");
+  assert.deepEqual(effects, ["UNCONFIRMED", "COMMITTED", "STATE_RECEIPT_MISMATCH"]);
+  assert.ok(Object.values(capabilities).every(capability => capability.provider_reservations === 0));
+  const reportPath = api + "/investigation/" + session;
+  const replies = evidenceReplies(capabilities.sender, unreadable, witness);
+  const fixture = await serveFixture(t, build, replies);
+  const { browser, page, events, visit, click, download, copy, hasText, evaluate } =
+    await evidenceBrowser(t, executable("RPF209_BROWSER"), scratch, downloads, fixture);
+  const summaryTitle = "Completed session handoff";
+  const expectedLink = hash => fixture.origin + route + "?" + new URLSearchParams({ session, owner, report_sha256: hash });
+  const witnessName = session + "-witness.json";
+  function links(text) { return [...text.matchAll(/http:\/\/127\.0\.0\.1:\d+\/[^\s]+/g)].map(match => match[0]); }
+
+  async function handoff(report, name) {
+    await until(name + " fingerprint", () => hasText(report.hash));
+    const file = await download("Download investigation", reportFilename(report), report.bytes, 0, name + " report.json");
+    const savedWitness = await download("Download Agent Witness", witnessName, witness.bytes, 1, name + " witness.json");
+    await click(evidenceActions + " summary", summaryTitle);
+    const text = await copy("Copy handoff summary");
+    assert.ok(text.includes(`Suggested filename ${reportFilename(report)}\nSHA-256 ${report.hash}`));
+    assert.ok(text.includes(`Suggested filename ${witnessName}\nSHA-256 ${witness.hash}`));
+    return { file, savedWitness, text, report };
+  }
+
+  async function choose(file, message) {
+    const count = fixture.requests.length;
+    const { root: document } = await page("DOM.getDocument");
+    const { nodeId } = await page("DOM.querySelector", { nodeId: document.nodeId, selector: "#ca-handoff-original" });
+    assert.ok(nodeId);
+    await page("DOM.setFileInputFiles", { nodeId, files: [file] });
+    await until(message, () => hasText(message));
+    assert.equal(fixture.requests.length, count);
+  }
+
+  await visit(fixture.origin + route + "?session=" + session);
+  const first = await handoff(unreadable, "unreadable");
+  assert.deepEqual(links(first.text), [expectedLink(unreadable.hash)]);
+  assert.match(first.text, new RegExp(`${operation}.*Receipt count unknown in this readback.*TARGET_UNREADABLE`));
+  assert.match(first.text, /Pause further writes/);
+
+  replies.set(reportPath, restored.bytes);
+  await visit(links(first.text)[0]);
+  const second = await handoff(restored, "restored");
+  assert.ok(second.text.includes("The original report has yet to be checked here."));
+  assert.doesNotMatch(second.text, /TARGET_UNREADABLE|Pause further writes/);
+  const accepted = "The selected file matches the handoff SHA-256.";
+  await choose(first.file, accepted);
+  const carried = await copy("Copy handoff summary");
+  assert.deepEqual(links(carried), [expectedLink(unreadable.hash), expectedLink(restored.hash)]);
+  assert.ok(carried.includes(`Suggested filename ${reportFilename(unreadable)}\nSHA-256 ${unreadable.hash}`));
+  const [prior, current] = carried.split("Investigation report (business readback)");
+  assert.match(prior, new RegExp(`${operation}.*UNCONFIRMED|UNCONFIRMED.*${operation}`));
+  assert.match(prior, /TARGET_UNREADABLE/);
+  assert.match(current, new RegExp(`COMMITTED.*${operation}.*Receipts in this readback 1`));
+  assert.doesNotMatch(current, /TARGET_UNREADABLE|Pause further writes/);
+
+  await visit(links(carried)[0]);
+  await until("the original comparison link reopened", () => hasText(restored.hash));
+  const pending = Promise.withResolvers();
+  replies.set(reportPath, pending.promise);
+  await page("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
+  await click(".competition-agent button", "Refresh read-only results");
+  await until("checking the next readback", () => hasText("Loading investigation evidence."));
+  assert.equal(await hasText(summaryTitle), false);
+  replies.set(reportPath, conflict.bytes);
+  pending.resolve(conflict.bytes);
+  const third = await handoff(conflict, "conflict");
+  assert.match(third.text, new RegExp(`STATE_RECEIPT_MISMATCH.*${operation}.*Receipts in this readback 0`));
+  assert.match(third.text, /Pause further writes/);
+  await choose(second.file, "The selected file's SHA-256 does not match the handoff.");
+  assert.doesNotMatch(await copy("Copy handoff summary"), /TARGET_UNREADABLE/);
+  await choose(first.file, accepted);
+  await click("#ca-handoff-verification summary", "Verify the two investigation files");
+  const compare = await copy("Copy the comparison command", "#ca-handoff-verification button");
+  await click(".locale-switcher button", "中文");
+  const localized = await copy("复制交接摘要");
+  assert.deepEqual(links(localized), [expectedLink(unreadable.hash), expectedLink(conflict.hash)]);
+  assert.ok(localized.includes("暂停再次发起写入") && localized.includes(operation));
+  assert.equal(await evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth"), true);
+  assert.deepEqual(events.filter(event => event.method === "ExternalRequest"), []);
+  assert.ok(fixture.requests.every(request => request.method === "GET"));
+  const requests = fixture.requests.length;
+  await browser.close();
+  await fixture.close();
+
+  const paired = [first, second, third].map(saved => {
+    const args = ["-B", "-m", module, saved.file, "--expected-sha256", saved.report.hash,
+      "--witness", saved.savedWitness, "--witness-sha256", witness.hash];
+    const result = run(python, args);
+    assert.equal(result.exit, 0, result.stderr || result.stdout);
+    assert.equal(JSON.parse(result.stdout).status, "WITNESS_MATCHED");
+    return { args, ...result };
+  });
+  const compared = verifyCopiedCommand(pwsh, python, { handoffFile: first.file, currentFile: third.file }, compare);
+  assert.equal(compared.exit, 0, compared.stderr || compared.stdout);
+  assert.ok(compared.stdout.includes(operation) && compared.stdout.includes("STATE_RECEIPT_MISMATCH"));
+  const wrong = verifyCopiedCommand(pwsh, python, { handoffFile: second.file, currentFile: third.file }, compare);
+  assert.equal(wrong.exit, 3, wrong.stderr || wrong.stdout);
+  assert.equal(JSON.parse(wrong.stdout).reason, "WITNESS_DIGEST");
+  for (const item of [unreadable, restored, conflict, witness]) {
+    assert.deepEqual(await readFile(item.file), item.bytes);
+    assert.equal((await stat(item.file, { bigint: true })).mtimeNs, item.mtime);
+  }
+  const receipt = { browser: browser.product, provider: 0, session, operation, effects, requests,
+    offlineRequests: fixture.requests.length - requests, originalLink: expectedLink(unreadable.hash),
+    proof: [unreadable.hash, restored.hash, conflict.hash, witness.hash],
+    pairedExits: paired.map(result => result.exit), compareExit: compared.exit, wrongFileExit: wrong.exit,
+    rehandoffKeptOriginal: true, currentConflictPaused: true };
+  assert.equal(receipt.offlineRequests, 0);
+  await writeFile(join(scratch, "review-result.json"), JSON.stringify({ ...receipt,
+    copiedSummaries: [first.text, second.text, carried, third.text, localized], paired, compared, wrong }, null, 2));
+  t.diagnostic("RPF-243 " + JSON.stringify(receipt));
+});
+
 test("browser handoff shows configuration effects in state and receipts", { timeout: 75000 }, async t => {
   const python = executable("RPF209_PYTHON");
   const { build, scratch, downloads } = await browserScratch("rpf-226");
