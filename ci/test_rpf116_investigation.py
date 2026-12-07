@@ -1157,6 +1157,51 @@ class InvestigationTests(unittest.TestCase):
         self.assert_investigation(stale, "--from-report", saved, databases=["ledger.sqlite"],
                                   code=3, reason="REPORT_SESSION_MISMATCH")
 
+    def test_local_investigation_from_witness_checks_the_complete_bound_record_before_business(self):
+        owner, ident = session()
+        with AgentProduct(owner).open(readonly=True) as app:
+            record, raw = app.lookup("id", ident)
+            original = canonical(app.investigate(record))
+        witness = owner.with_suffix(".received-witness.json")
+        witness.write_bytes(raw)
+        saved_time = witness.stat().st_mtime_ns
+        anchor = sha256(raw).hexdigest()
+        selector = ("--from-witness", witness, "--expected-sha256", anchor)
+        databases = ["ledger.sqlite", f"{ident}/order.sqlite", f"{ident}/ops.sqlite"]
+        self.assertEqual(self.assert_investigation(owner, *selector, databases=databases), original)
+
+        wrong = fresh_owner()
+        AgentProduct.initialize(wrong)
+        self.assert_investigation(wrong, *selector, databases=["ledger.sqlite"], code=3, reason="WITNESS_OWNER_MISMATCH")
+        self.assert_investigation(fresh_owner(), *selector, databases=[], code=3, reason="LEDGER_UNREADABLE")
+        investigation = owner.with_suffix(".saved-investigation.json")
+        investigation.write_bytes(original)
+        for path, flags, reason in (
+            (witness, ("--expected-sha256", "0" * 64), "WITNESS_DIGEST"),
+            (witness.with_suffix(".absent.json"), (), "WITNESS_UNREADABLE"),
+            (investigation, (), "WITNESS_REQUIRED"),
+        ):
+            with self.subTest(reason=reason):
+                self.assert_investigation(owner, "--from-witness", path, *flags, databases=[], code=3, reason=reason)
+        self.assert_investigation(owner, *selector, "--expected-owner-id", record["owner_id"],
+                                  databases=[], code=2, reason="INVALID_ARGUMENTS")
+
+        target = owner / ident / "ops.sqlite"
+        target.rename(target.with_suffix(".retained"))
+        current = self.assert_investigation(owner, "--from-witness", witness,
+                                            databases=["ledger.sqlite", f"{ident}/order.sqlite"])
+        proof = verifier.verify(current)["assessment"]
+        self.assertEqual(proof["domains"][1]["effect"], "UNCONFIRMED")
+        self.assertEqual(proof["domains"][1]["gaps"], ["TARGET_ABSENT"])
+        self.assertEqual(strict(current)["session"], record)
+        broken = deepcopy(record)
+        broken["events"][-1]["sha256"] = "0" * 64
+        with closing(sqlite3.connect(owner / "ledger.sqlite")) as db, db:
+            db.execute("UPDATE sessions SET payload=? WHERE id=?", (canonical(broken), ident))
+        self.assert_investigation(owner, *selector, databases=["ledger.sqlite"], code=3, reason="WITNESS_SESSION_MISMATCH")
+        self.assertEqual((witness.read_bytes(), witness.stat().st_mtime_ns), (raw, saved_time))
+        self.assertEqual(verifier.verify(raw, anchor)["status"], "VERIFIED_ANCHORED")
+
     def test_local_investigation_refuses_bad_source_chain_and_missing_request_before_targets(self):
         owner, ident, _ = interrupt("VERIFIED_FEEDBACK", "after")
         corrupt_recovery_prefix(owner, ident)

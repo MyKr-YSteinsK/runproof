@@ -23,6 +23,12 @@ from .product_local_ports import SQLITE_WAL_UNSUPPORTED
 from .product_local_verify import MAX_WITNESS
 
 
+EVIDENCE_SOURCE_ERRORS = {
+    "REPORT": {"INVESTIGATION_SOURCE_MISMATCH", "INVESTIGATION_LEGACY_SCHEMA"},
+    "WITNESS": {"WITNESS_SOURCE_MISMATCH"},
+}
+
+
 class _ArgumentParser(argparse.ArgumentParser):
     def error(self, _message):
         raise ValueError("INVALID_ARGUMENTS")
@@ -76,25 +82,24 @@ def _write_evidence(raw, output):
     return 0
 
 
-def _read_report(path):
+def _read_saved_evidence(path, kind):
     try:
         with path.open("rb") as stream:
             return stream.read(MAX_WITNESS + 1)
     except (OSError, ValueError) as error:
-        raise ValueError("REPORT_UNREADABLE") from error
+        raise ValueError(f"{kind}_UNREADABLE") from error
 
 
-def _session_from_report(raw, anchor, verifier):
+def _session_from_evidence(raw, anchor, verifier, kind):
     try:
         result = verifier(raw, anchor)
     except (ValueError, IndexError, KeyError, TypeError, AttributeError, OSError, RecursionError) as error:
         reason = str(error)
-        if reason not in {"WITNESS_DIGEST", "INVESTIGATION_SOURCE_MISMATCH", "INVESTIGATION_LEGACY_SCHEMA",
-                          "HISTORICAL_VERIFIER_UNAVAILABLE"}:
-            reason = "REPORT_INVALID"
+        if reason not in EVIDENCE_SOURCE_ERRORS[kind] | {"WITNESS_DIGEST", "HISTORICAL_VERIFIER_UNAVAILABLE"}:
+            reason = f"{kind}_INVALID"
         raise ValueError(reason) from error
-    if "assessment" not in result:
-        raise ValueError("REPORT_REQUIRED")
+    if ("assessment" in result) != (kind == "REPORT"):
+        raise ValueError(f"{kind}_REQUIRED")
     return json.loads(raw)["session"]
 
 
@@ -103,6 +108,21 @@ def _check_report_session(record, saved):
     if (any(record.get(key) != saved[key] for key in ("session_id", "owner_id", "request_id", "source"))
             or not isinstance(events, list) or events[:len(saved["events"])] != saved["events"]):
         raise ReadbackUnavailable("REPORT_SESSION_MISMATCH")
+
+
+def _read_bound_evidence_session(owner, saved, kind):
+    try:
+        app, record = read_bound_session(owner, "id", saved["session_id"], saved["owner_id"])
+    except ReadbackUnavailable as error:
+        if str(error) == "OWNER_ID_MISMATCH":
+            raise ReadbackUnavailable(f"{kind}_OWNER_MISMATCH") from error
+        raise
+    if kind == "REPORT":
+        _check_report_session(record, saved)
+    elif canonical(record) != canonical(saved):
+        # An original Witness contains the complete record of the finished execution.
+        raise ReadbackUnavailable("WITNESS_SESSION_MISMATCH")
+    return app, record
 
 
 def _witness_unavailable(reason, code=3):
@@ -167,22 +187,16 @@ def _investigate_at_commit(owner, field, identity, expected_owner, commit):
         return readback_in_snapshot(location, app.owner, record)
 
 
-def _investigate_report_at_commit(owner, raw, anchor, commit):
+def _investigate_evidence_at_commit(owner, raw, anchor, commit, kind):
     if len(raw) > MAX_WITNESS or (anchor is not None and sha256(raw).hexdigest() != anchor):
         raise ValueError("WITNESS_DIGEST")
     try:
         declared = artifact_source(raw)
     except ValueError as error:
-        raise ValueError("REPORT_INVALID") from error
+        raise ValueError(f"{kind}_INVALID") from error
     with _matching_snapshot(commit, declared) as location:
-        saved = _session_from_report(raw, anchor, partial(verify_in_snapshot, location))
-        try:
-            app, record = read_bound_session(owner, "id", saved["session_id"], saved["owner_id"])
-        except ReadbackUnavailable as error:
-            if str(error) == "OWNER_ID_MISMATCH":
-                raise ReadbackUnavailable("REPORT_OWNER_MISMATCH") from error
-            raise
-        _check_report_session(record, saved)
+        saved = _session_from_evidence(raw, anchor, partial(verify_in_snapshot, location), kind)
+        app, record = _read_bound_evidence_session(owner, saved, kind)
         return readback_in_snapshot(location, app.owner, record)
 
 
@@ -194,10 +208,12 @@ def main(argv=None):
     selector.add_argument("--session", action="append")
     selector.add_argument("--from-report", type=Path, action="append",
                           help="locate the session named by a verified saved investigation")
+    selector.add_argument("--from-witness", type=Path, action="append",
+                          help="locate the completed session named by a verified original Agent Witness")
     parser.add_argument("--expected-owner-id", action="append", default=[],
                         help="original data directory ID for a request or session lookup")
     parser.add_argument("--expected-sha256", action="append", default=[],
-                        help="independently saved SHA-256 of the file passed to --from-report")
+                        help="independently saved SHA-256 of the file passed to --from-report or --from-witness")
     parser.add_argument("--original-witness", action="store_true",
                         help="export stored Witness bytes for --request or --session without reading business state")
     parser.add_argument("--source-commit", action="append", default=[],
@@ -215,7 +231,9 @@ def main(argv=None):
         return _reject("INVALID_ARGUMENTS", 2)
     commit = args.source_commit[0].lower() if args.source_commit else None
     expected_owner = args.expected_owner_id[0] if args.expected_owner_id else None
-    if expected_owner is not None and (args.from_report is not None or not SESSION.fullmatch(expected_owner)):
+    kind = "WITNESS" if args.from_witness is not None else "REPORT"
+    evidence = args.from_witness if kind == "WITNESS" else args.from_report
+    if expected_owner is not None and (evidence is not None or not SESSION.fullmatch(expected_owner)):
         return _reject("INVALID_ARGUMENTS", 2)
     try:
         output = _output_destination(args.output[0], args.owner[0]) if args.output else None
@@ -223,16 +241,16 @@ def main(argv=None):
         return _reject(str(error), 3, status="EVIDENCE_SAVE_UNAVAILABLE")
     saved = None
     owner_mismatch = "OWNER_ID_MISMATCH"
-    if args.from_report is not None:
-        if len(args.from_report) != 1 or args.original_witness:
+    if evidence is not None:
+        if len(evidence) != 1 or args.original_witness:
             return _reject("INVALID_ARGUMENTS", 2)
         anchor = args.expected_sha256[0] if args.expected_sha256 else None
         try:
-            raw = _read_report(args.from_report[0])
+            raw = _read_saved_evidence(evidence[0], kind)
             if commit is not None:
-                report_bytes = _investigate_report_at_commit(args.owner[0], raw, anchor, commit)
+                report_bytes = _investigate_evidence_at_commit(args.owner[0], raw, anchor, commit, kind)
                 return _write_evidence(report_bytes, output)
-            saved = _session_from_report(raw, anchor, verify)
+            saved = _session_from_evidence(raw, anchor, verify, kind)
         except ValueError as error:
             return _reject(str(error), 1 if str(error) == "SESSION_NOT_FOUND" else 3)
         field, identity = "id", saved["session_id"]
@@ -248,6 +266,10 @@ def main(argv=None):
         identity = identities[0]
 
     try:
+        if kind == "WITNESS":
+            app, record = _read_bound_evidence_session(args.owner[0], saved, kind)
+            verify_investigation_session(record)
+            return _write_evidence(canonical(app.investigate(record)), output)
         if commit is not None:
             report_bytes = _investigate_at_commit(args.owner[0], field, identity, expected_owner, commit)
             return _write_evidence(report_bytes, output)

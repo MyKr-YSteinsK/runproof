@@ -102,16 +102,18 @@ const sourceRecoveryCommand = [
   "& $py -B -m $module $file @candidates",
 ].join("\n");
 
-const savedDigestArguments = [
-  "$verifyArgs = @()",
-  "if ($anchor) {",
-  "    $verifyArgs = @('--expected-sha256', $anchor.ToLowerInvariant())",
-  "}",
-];
+function savedDigestArguments(anchor: "$anchor" | "$witnessAnchor") {
+  return [
+    "$verifyArgs = @()",
+    `if (${anchor}) {`,
+    `    $verifyArgs = @('--expected-sha256', ${anchor}.ToLowerInvariant())`,
+    "}",
+  ];
+}
 
 function verifyWithMatchedSourceCommand(label: Label) {
   return [
-    ...savedDigestArguments,
+    ...savedDigestArguments("$anchor"),
     `${fileVerificationCommand("$file")} @verifyArgs --source-commit $commit ${label("--summary zh-CN", "--summary en-US")}`,
   ].join("\n");
 }
@@ -136,11 +138,15 @@ function verifyInvestigationAndWitnessCommand(label: Label) {
   ].join("\n");
 }
 
-const reinvestigateSavedReportCommand = [
-  ...savedDigestArguments,
-  "if ($commit) { $verifyArgs += @('--source-commit', $commit) }",
-  "& $py -B -m runtime.runproof_runtime.effectwitness.competition_agent_investigate --owner $owner --from-report $file @verifyArgs --output $newReport",
-].join("\n");
+function reinvestigateSavedEvidenceCommand(kind: "report" | "witness") {
+  const file = kind === "witness" ? "$witness" : "$file";
+  const anchor = kind === "witness" ? "$witnessAnchor" : "$anchor";
+  return [
+    ...savedDigestArguments(anchor),
+    "if ($commit) { $verifyArgs += @('--source-commit', $commit) }",
+    `& $py -B -m runtime.runproof_runtime.effectwitness.competition_agent_investigate --owner $owner --from-${kind} ${file} @verifyArgs --output $newReport`,
+  ].join("\n");
+}
 
 type InvestigationRead = { state: "loading" }
   | ({ state: "ready" } & Awaited<ReturnType<typeof readAgentInvestigation>>)
@@ -346,12 +352,15 @@ function SavedEvidenceVerification({ label }: { label: Label }) {
       copyLabel={label("复制调查与原凭证核验命令", "Copy the investigation and Witness check command")}
       command={verifyInvestigationAndWitnessCommand(label)} label={label} />
     <p>{label(
-      "让 $file 指向原报告，$owner 指向已停止写入的数据目录。把 $newReport 设为原目录外的一个新文件，父目录须已存在。沿用原报告的 $anchor 和匹配版本 $commit。提示 OUTPUT_EXISTS 时选新文件名。调查命令报错时可修正原因后重试同一路径。",
-      "Set $file to the saved investigation and $owner to the stopped data directory. Set $newReport to a new file in an existing folder outside the data directory. Reuse the report's $anchor and matching $commit. If you see OUTPUT_EXISTS, choose a new filename. If the investigation exits with an error, correct it and retry the same path.",
+      "要重新只读调查，把 $owner 设为已停止写入的原数据目录，$newReport 设为原目录外的新文件，父目录须已存在。沿用已填写的证据路径、对应的可信摘要和匹配的 $commit。原目录拿不到时，仍可独立核验手上的文件。提示 OUTPUT_EXISTS 时选新文件名。",
+      "For a new read-only investigation, set $owner to the stopped original data directory and $newReport to a new file in an existing folder outside it. Reuse the evidence path, its trusted digest, and the matching $commit. You can still verify the files independently while the original directory is unavailable. If you see OUTPUT_EXISTS, choose a new filename.",
     )}</p>
     <CopyVerificationCommand heading={label("凭保存的报告重新只读调查", "Run a new read-only investigation from a saved report")}
       copyLabel={label("复制重新只读调查命令", "Copy the new read-only investigation command")}
-      command={reinvestigateSavedReportCommand} label={label} />
+      command={reinvestigateSavedEvidenceCommand("report")} label={label} />
+    <CopyVerificationCommand heading={label("凭原执行凭证重新只读调查", "Run a new read-only investigation from the original Witness")}
+      copyLabel={label("复制凭证调查命令", "Copy the Witness investigation command")}
+      command={reinvestigateSavedEvidenceCommand("witness")} label={label} />
     <p>{label("要对照同一会话的两份调查，把 $firstFile 和 $secondFile 设为带引号的实际文件路径。终端按输入顺序显示报告 A、B。",
       "To compare two investigations from the same session, set $firstFile and $secondFile to their quoted paths. The terminal lists reports A and B in input order.")}</p>
     <CopyVerificationCommand key={comparisonCommand} heading={label("对照两份调查报告", "Compare two investigation reports")}

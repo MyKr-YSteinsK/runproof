@@ -737,21 +737,24 @@ it("copies a check for either handoff file or both, with separate digests", () =
   }
 });
 
-it("copies a report-bound read-only investigation into a new file", () => {
+it("copies a read-only investigation from either saved evidence type into a new file", () => {
   const render = (language: string) => {
     vi.stubGlobal("navigator", { language });
     return renderToStaticMarkup(<I18nProvider><CompetitionAgentPage search="" /></I18nProvider>);
   };
-  for (const [language, button] of [
-    ["en-US", "Copy the new read-only investigation command"],
-    ["zh-CN", "复制重新只读调查命令"],
+  for (const [language, reportButton, witnessButton] of [
+    ["en-US", "Copy the new read-only investigation command", "Copy the Witness investigation command"],
+    ["zh-CN", "复制重新只读调查命令", "复制凭证调查命令"],
   ]) {
     const markup = render(language);
-    expect(markup).toContain(button);
+    expect(markup).toContain(reportButton);
+    expect(markup).toContain(witnessButton);
     expect(markup).toContain("OUTPUT_EXISTS");
     expect(markup).toContain("&#x27;--expected-sha256&#x27;, $anchor.ToLowerInvariant()");
+    expect(markup).toContain("&#x27;--expected-sha256&#x27;, $witnessAnchor.ToLowerInvariant()");
     expect(markup).toContain("if ($commit) { $verifyArgs += @(&#x27;--source-commit&#x27;, $commit) }");
     expect(markup).toContain("competition_agent_investigate --owner $owner --from-report $file @verifyArgs --output $newReport");
+    expect(markup).toContain("competition_agent_investigate --owner $owner --from-witness $witness @verifyArgs --output $newReport");
   }
 });
 

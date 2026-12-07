@@ -652,10 +652,15 @@ test("completed-session handoff pairs the downloaded investigation and original 
   const ordinaryCommand = await copy("复制两份报告的对照命令");
   const pairedWitnessCommand = await copy("复制调查与原凭证核验命令");
   const reportInvestigationCommand = await copy("复制重新只读调查命令");
+  const witnessInvestigationCommand = await copy("复制凭证调查命令");
   assert.ok(reportInvestigationCommand.includes("if ($commit) { $verifyArgs += @('--source-commit', $commit) }"));
   assert.ok(reportInvestigationCommand.includes("'--expected-sha256', $anchor.ToLowerInvariant()"));
   assert.equal(reportInvestigationCommand.split("\n").at(-1),
     "& $py -B -m runtime.runproof_runtime.effectwitness.competition_agent_investigate --owner $owner --from-report $file @verifyArgs --output $newReport");
+  assert.ok(witnessInvestigationCommand.includes("'--expected-sha256', $witnessAnchor.ToLowerInvariant()"));
+  assert.ok(witnessInvestigationCommand.includes("if ($commit) { $verifyArgs += @('--source-commit', $commit) }"));
+  assert.equal(witnessInvestigationCommand.split("\n").at(-1),
+    "& $py -B -m runtime.runproof_runtime.effectwitness.competition_agent_investigate --owner $owner --from-witness $witness @verifyArgs --output $newReport");
   assert.equal(await evaluate("location.search"), "");
   assert.equal(await evaluate("document.querySelector('#ca-handoff-verification')"), null);
   assert.deepEqual(fixtureServer.requests.slice(handoffRequests), [{ method: "GET", path: api + "/capability" }]);
@@ -748,9 +753,19 @@ test("completed-session handoff pairs the downloaded investigation and original 
     reportInvestigationCommand);
   assert.deepEqual([saveConflict.exit, saveConflict.stdout], [3, ""]);
   assert.deepEqual(JSON.parse(saveConflict.stderr), { status: "EVIDENCE_SAVE_UNAVAILABLE", reason: "OUTPUT_EXISTS" });
+  const missingDirectoryArgs = { owner: join(root, ".local", "rpf-100-product", "missing-" + id),
+    witness: savedWitness, witnessAnchor: witness.hash, commit: null, newReport: join(scratch, "unavailable readback.json") };
+  const witnessMissingOwner = verifyCopiedCommand(pwsh, python, missingDirectoryArgs, witnessInvestigationCommand);
+  assert.deepEqual([witnessMissingOwner.exit, witnessMissingOwner.stdout], [3, ""]);
+  assert.deepEqual(JSON.parse(witnessMissingOwner.stderr), { status: "INVESTIGATION_UNAVAILABLE", reason: "LEDGER_UNREADABLE" });
+  const reportInsteadOfWitness = verifyCopiedCommand(pwsh, python,
+    { ...missingDirectoryArgs, witness: savedReport, witnessAnchor: report.hash }, witnessInvestigationCommand);
+  assert.deepEqual([reportInsteadOfWitness.exit, reportInsteadOfWitness.stdout], [3, ""]);
+  assert.deepEqual(JSON.parse(reportInsteadOfWitness.stderr), { status: "INVESTIGATION_UNAVAILABLE", reason: "WITNESS_REQUIRED" });
+  await assert.rejects(stat(missingDirectoryArgs.newReport), { code: "ENOENT" });
   assert.equal(fixtureServer.requests.length, handoffRequests + 1);
   Object.assign(offline, { ordinary, nonmatching, witnessInSecond, paired, reportOnly, witnessOnly,
-    missingWitness, wrongWitnessDigest, conflictingWitness, saveConflict });
+    missingWitness, wrongWitnessDigest, conflictingWitness, saveConflict, witnessMissingOwner, reportInsteadOfWitness });
   for (const [saved, evidence] of copies) {
     assert.deepEqual(await readFile(saved), evidence.bytes);
     assert.deepEqual(await readFile(evidence.file), evidence.bytes);
@@ -769,7 +784,7 @@ test("completed-session handoff pairs the downloaded investigation and original 
     } };
   await writeFile(join(scratch, "result.json"),
     JSON.stringify({ ...receipt, copies: [copied, copiedRefreshed, copiedOther], reportInvestigationCommand,
-      pairedWitnessCommand, offline }, null, 2));
+      pairedWitnessCommand, witnessInvestigationCommand, offline }, null, 2));
   t.diagnostic("RPF-212 " + JSON.stringify(receipt));
   t.diagnostic("RPF-237 " + JSON.stringify({ browser: browser.product, provider: 0,
     copiedWitnessPair: true, retainedUnconfirmedReadback: true, pairExit: paired.exit,
@@ -784,6 +799,9 @@ test("completed-session handoff pairs the downloaded investigation and original 
     missingWitnessExit: missingWitness.exit, wrongDigestExit: wrongWitnessDigest.exit,
     conflictingWitnessExit: conflictingWitness.exit, retainedVerifiedReport: true, sessionBindingExplained: true,
     offlineRequests: 0 }));
+  t.diagnostic("RPF-241 " + JSON.stringify({ browser: browser.product, provider: 0, copiedWitnessInvestigation: true,
+    missingOwnerExit: witnessMissingOwner.exit, wrongTypeExit: reportInsteadOfWitness.exit,
+    originalWitnessStillVerified: true, noNewReport: true, offlineRequests: 0 }));
 });
 
 test("browser handoff shows configuration effects in state and receipts", { timeout: 75000 }, async t => {

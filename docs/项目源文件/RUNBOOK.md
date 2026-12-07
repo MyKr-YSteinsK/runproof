@@ -224,6 +224,20 @@ if ($LASTEXITCODE -ne 0) { throw '原 Witness 取回失败，请查看 stderr' }
 | `ORIGINAL_WITNESS_INVALID` / `ORIGINAL_WITNESS_SESSION_MISMATCH` | 原件无法读取为预期格式，或其内容属于其他记录。保全目录从独立来源复核。 |
 | `OWNER_ID_MISMATCH` / `SESSION_NOT_FOUND` | 重新确认原目录和两个编号。 |
 
+#### 凭原执行凭证重新只读调查
+
+只有原 Witness 时，仍可按后文「核对收到的调查和原凭证」独立核验当时的执行记录。要再查业务现状，把 `$owner` 设为已停止写入的原目录，`$witness` 设为实际凭证路径，`$newReport` 设为原目录外尚不存在的文件。可从网页「核验或对照已保存的证据」复制凭证调查命令。独立保存了可信凭证指纹时赋给 `$witnessAnchor`，否则设为 `$null`。旧文件按下文选择可信匹配的本地提交 `$commit`，现行文件设为 `$null`。 [RPF-241](https://github.com/MyKr-YSteinsK/runproof/issues/130)
+
+```powershell
+$verifyArgs = @()
+if ($witnessAnchor) { $verifyArgs = @('--expected-sha256', $witnessAnchor.ToLowerInvariant()) }
+if ($commit) { $verifyArgs += @('--source-commit', $commit) }
+& $py -B -m $investigate --owner $owner --from-witness $witness @verifyArgs --output $newReport
+if ($LASTEXITCODE -ne 0) { throw '凭证调查失败，请查看 stderr' }
+```
+
+命令先核验凭证，再核对原目录和账本中的完整执行记录，通过后才读取业务状态。成功后，把 `$file` 设为 `$newReport`，用后文的双文件命令复核。`$anchor` 只用于这份新报告独立保存的可信摘要，手上没有时设为 `$null`。分别查看原执行记录与这次读回，当前某项业务效果仍可显示 `UNCONFIRMED`。如遇 `LEDGER_UNREADABLE`，向交接人索取可读的停写原目录。遇 `WITNESS_OWNER_MISMATCH`，核对目录身份。遇 `SESSION_NOT_FOUND` 或 `WITNESS_SESSION_MISMATCH`，核对这份目录是否仍保留对应的完整执行记录。遇 `WITNESS_DIGEST` 或 `WITNESS_SOURCE_MISMATCH`，先把文件与可信摘要或匹配版本对上。
+
 当终端摘要显示 `CURRENT_READBACK_DIFFERS_FROM_VERIFIED_ROUND`，对照同一操作在本次调查和执行时的状态与收据。即使本次读回未发现变化，仍可用原 Witness 复核执行时的完成记录。按该操作编号只读核对原数据库，查清前暂停再次写入。 [RPF-213](https://github.com/MyKr-YSteinsK/runproof/issues/102)
 
 查同一操作下的「执行时读回」和「调查报告读回」，可看到状态或配置版本、修订号和收据数。「收据记录」出现于差异行时，可在原文件核对收据内容，包括两次数量相同的情况。调查未取得读回时，摘要直接说明缺失；看到「收据数 0」表示报告确实记录了零张收据。 [RPF-217](https://github.com/MyKr-YSteinsK/runproof/issues/106)

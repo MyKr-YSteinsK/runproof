@@ -520,6 +520,8 @@ with patch("socket.socket", side_effect=AssertionError("fixture must stay offlin
         record = agent.create({"mode": MODE, "request_id": sys.argv[3]})
         assert record["status"] == sys.argv[2] and record["provider_reservations"] == 0
         expected = canonical(agent.investigate(record))
+        if record["status"] == "COMPLETED":
+            (owner.parent / "received witness.json").write_bytes(agent.lookup("id", record["session_id"])[1])
     with closing(sqlite3.connect(owner / "ledger.sqlite")) as db, db:
         db.execute("UPDATE sessions SET witness=NULL WHERE id=?", (record["session_id"],))
     sys.stdout.buffer.write(expected)
@@ -558,6 +560,18 @@ with patch("socket.socket", side_effect=AssertionError("fixture must stay offlin
                 self.assertEqual((proof.returncode, verified["status"]), (0, "CONTENT_CHECKED_LOCAL"))
                 self.assertEqual([item["effect"] for item in verified["assessment"]["domains"]], effects)
                 self.assertEqual(verified["assessment"]["next"], next_step)
+                if status == "COMPLETED":
+                    witness = fixture / "received witness.json"
+                    raw = witness.read_bytes()
+                    saved_time = witness.stat().st_mtime_ns
+                    options = ("--from-witness", str(witness), "--expected-sha256", sha256(raw).hexdigest(),
+                               "--source-commit", old_commit)
+                    received = run(competition_agent_investigate.__name__, "--owner", str(owner), *options)
+                    self.assertEqual((received.returncode, received.stdout, received.stderr), (0, expected, b""))
+                    wrong = run(competition_agent_investigate.__name__, "--owner", str(fixture / "stopped owner"), *options)
+                    self.assertEqual((wrong.returncode, wrong.stdout, json.loads(wrong.stderr)["reason"]),
+                                     (3, b"", "WITNESS_OWNER_MISMATCH"))
+                    self.assertEqual((witness.read_bytes(), witness.stat().st_mtime_ns), (raw, saved_time))
                 self.assertEqual({p: (sha256(p.read_bytes()).hexdigest(), p.stat().st_mtime_ns)
                                   for p in owner.rglob("*") if p.is_file()}, before)
 
