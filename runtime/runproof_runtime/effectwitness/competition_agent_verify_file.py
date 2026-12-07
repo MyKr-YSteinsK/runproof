@@ -92,6 +92,19 @@ SUMMARY_TEXT = {
         "original_witness": "Original Agent Witness",
         "matched_witness": "Original execution evidence verified for this session",
         "handoff_incomplete": "Handoff verification is incomplete",
+        "comparison_incomplete": "Report comparison stopped",
+        "pair_session_id": (
+            "The reports belong to different sessions. Match the session IDs and SHA-256 fingerprints to the trusted handoff record."
+        ),
+        "pair_owner_id": (
+            "The reports have different original data directory IDs. Check the original directory in the trusted handoff record."
+        ),
+        "pair_request_id": (
+            "The reports have different request IDs. Find the investigation for the original request in the handoff record."
+        ),
+        "pair_events": (
+            "The retained execution records first differ at event #{seq}. Keep both reports and review the original execution records separately."
+        ),
         "file_unverified": "Verification did not pass",
         "file_not_checked": "Verification did not start",
         "witness_anchor": "Use --witness-sha256 with the independently saved digest to check the exact Witness bytes.",
@@ -181,6 +194,11 @@ SUMMARY_TEXT = {
         "original_witness": "原 Agent Witness",
         "matched_witness": "已核验本会话的原执行凭证",
         "handoff_incomplete": "交接核对尚未完成",
+        "comparison_incomplete": "两份报告的对照已停止",
+        "pair_session_id": "两份报告属于不同会话。请按可信交接记录核对会话编号和完整 SHA-256。",
+        "pair_owner_id": "两份报告记录的原数据目录标识不同。请按可信交接记录核对原目录。",
+        "pair_request_id": "两份报告记录的请求编号不同。请按交接记录中的原请求找回对应调查。",
+        "pair_events": "两份报告的原事件记录首次在第 #{seq} 条出现差异。请保留两份报告，分别核对原执行记录。",
         "file_unverified": "未通过本次核验",
         "file_not_checked": "本次尚未核验",
         "witness_anchor": "可用独立保存的可信摘要及 --witness-sha256 核对原凭证的字节。",
@@ -214,7 +232,6 @@ FAILURE_HINTS = {
         "oversized": "The file exceeds the verification size limit. Obtain the original export again.",
         "source": "Keep the file and its trusted SHA-256. Follow the Runbook steps to find matching source in local Git, then verify with that version.",
         "INVESTIGATION_REQUIRED": "Choose a saved v2 investigation for this input.",
-        "REPORT_PAIR_MISMATCH": "Choose two reports for the same session with a common retained event history.",
         "ORIGINAL_WITNESS_REQUIRED": "Choose the original Agent Witness v2 for this investigation.",
         "WITNESS_PAIR_MISMATCH": "Check that both files describe the same completed execution.",
         "OPERATION_NOT_FOUND": "The operation ID is absent from the verified evidence. Copy the full ID from the matching handoff.",
@@ -237,7 +254,6 @@ FAILURE_HINTS = {
         "oversized": "文件超出核验大小限制。请重新取得原始导出文件。",
         "source": "保留文件及其可信 SHA-256。按运行手册「从本地 Git 候选定位源码」找到匹配版本，再用该版本复核。",
         "INVESTIGATION_REQUIRED": "请为这一项选择保存的 v2 调查报告。",
-        "REPORT_PAIR_MISMATCH": "请选用属于同一会话且原事件记录相符的两份调查。",
         "ORIGINAL_WITNESS_REQUIRED": "请选择这份调查对应的原 Agent Witness v2。",
         "WITNESS_PAIR_MISMATCH": "请核对两份文件是否来自同一次已完成的执行。",
         "OPERATION_NOT_FOUND": "已核验的证据中没有该操作编号。请从对应的交接摘要复制完整编号。",
@@ -395,11 +411,12 @@ def _needs_readback(assessment):
     )
 
 
-def _handoff_files(text, investigation, witness):
+def _paired_file_lines(text, roles, first, second):
+    first_role, second_role = roles
     lines = []
     for role, checked, pending in (
-        ("investigation", investigation, "file_unverified"),
-        ("original_witness", witness, "file_not_checked" if investigation is None else "file_unverified"),
+        (first_role, first, "file_unverified"),
+        (second_role, second, "file_not_checked" if first is None else "file_unverified"),
     ):
         label = text[role]
         if checked is None:
@@ -414,7 +431,8 @@ def _handoff_files(text, investigation, witness):
 def _handoff_failure(locale, investigation=None, witness=None):
     if locale:
         text = SUMMARY_TEXT[locale]
-        _print_text("\n".join([text["handoff_incomplete"], *_handoff_files(text, investigation, witness)]), sys.stderr)
+        files = _paired_file_lines(text, ("investigation", "original_witness"), investigation, witness)
+        _print_text("\n".join([text["handoff_incomplete"], *files]), sys.stderr)
     return 3
 
 
@@ -439,7 +457,8 @@ def _summary(result, locale, artifact, witness=None, operation=None, receipt=Non
         lines = [f"{text[role]} · {text[status]} [{status}]",
                  f"{text['session']} {result['session_id']}", f"SHA-256 {result['sha256']}"]
     else:
-        lines = [f"{text['matched_witness']} [WITNESS_MATCHED]", *_handoff_files(text, result, witness)]
+        files = _paired_file_lines(text, ("investigation", "original_witness"), result, witness)
+        lines = [f"{text['matched_witness']} [WITNESS_MATCHED]", *files]
     lines.append(f"{text['issuer']} [{result['issuer']}]")
     if status == "CONTENT_CHECKED_LOCAL":
         lines.append(text["anchor"])
@@ -484,14 +503,18 @@ def _summary(result, locale, artifact, witness=None, operation=None, receipt=Non
     return "\n".join(lines)
 
 
-def _comparison(first, first_report, second, second_report):
-    a, b = first_report["session"], second_report["session"]
-    if any(a[key] != b[key] for key in ("session_id", "owner_id", "request_id")):
-        return None
-    retained = min(len(a["events"]), len(b["events"]))
-    if a["events"][:retained] != b["events"][:retained]:
-        return None
+def _report_pair_mismatch(first_session, second_session):
+    for key in ("session_id", "owner_id", "request_id"):
+        if first_session[key] != second_session[key]:
+            return key, None
+    # Each event chain is independently checked. A retained prefix is allowed.
+    for left, right in zip(first_session["events"], second_session["events"]):
+        if left != right:
+            return "events", left["seq"]
+    return None
 
+
+def _comparison(first, first_report, second, second_report):
     result = {"status": "COMPARED", "session_id": first["session_id"]}
     for name, checked in (("first", first), ("second", second)):
         assessment = checked["assessment"]
@@ -649,7 +672,7 @@ def _checked_file(artifact, anchor, locale, check, report=None):
         with artifact.open("rb") as stream:
             raw = stream.read(MAX_WITNESS + 1)
     except OSError as error:
-        missing = isinstance(error, FileNotFoundError) and report in ("investigation", "original_witness")
+        missing = isinstance(error, FileNotFoundError) and report is not None
         _reject("INVALID_INPUT", "ARTIFACT_UNREADABLE", locale, "handoff_file_missing" if missing else None, report)
         return None
     try:
@@ -669,19 +692,35 @@ def _checked_file(artifact, anchor, locale, check, report=None):
     return result, raw
 
 
+def _comparison_failure(locale, first=None, second=None, mismatch=None):
+    if locale:
+        text = SUMMARY_TEXT[locale]
+        files = _paired_file_lines(text, ("first", "second"), first, second)
+        lines = [text["comparison_incomplete"], *files]
+        if mismatch is not None:
+            key, seq = mismatch
+            lines.append(text[f"pair_{key}"].format(seq=seq))
+        _print_text("\n".join(lines), sys.stderr)
+    return 3
+
+
 def _compare_files(first, raw, args, check):
     if "assessment" not in first:
-        return _reject("REJECTED", "INVESTIGATION_REQUIRED", args.summary, report="first")
+        _reject("REJECTED", "INVESTIGATION_REQUIRED", args.summary, report="first")
+        return _comparison_failure(args.summary)
     checked = _checked_file(args.compare, args.compare_sha256, args.summary, check, "second")
     if checked is None:
-        return 3
+        return _comparison_failure(args.summary, first)
     second, other_raw = checked
     if "assessment" not in second:
-        return _reject("REJECTED", "INVESTIGATION_REQUIRED", args.summary, report="second")
+        _reject("REJECTED", "INVESTIGATION_REQUIRED", args.summary, report="second")
+        return _comparison_failure(args.summary, first)
     first_report, second_report = json.loads(raw), json.loads(other_raw)
+    mismatch = _report_pair_mismatch(first_report["session"], second_report["session"])
+    if mismatch is not None:
+        _reject("REJECTED", "REPORT_PAIR_MISMATCH", args.summary)
+        return _comparison_failure(args.summary, first, second, mismatch)
     comparison = _comparison(first, first_report, second, second_report)
-    if comparison is None:
-        return _reject("REJECTED", "REPORT_PAIR_MISMATCH", args.summary)
     if args.summary:
         if raw == other_raw:
             file_relation = "same_file_bytes"
@@ -723,7 +762,11 @@ def _run(args, check):
     role = "investigation" if args.witness is not None else "first" if args.compare is not None else None
     checked = _checked_file(args.artifact, args.expected_sha256, args.summary, check, role)
     if checked is None:
-        return _handoff_failure(args.summary) if args.witness is not None else 3
+        if args.witness is not None:
+            return _handoff_failure(args.summary)
+        if args.compare is not None:
+            return _comparison_failure(args.summary)
+        return 3
     result, raw = checked
     try:
         if args.compare is not None:

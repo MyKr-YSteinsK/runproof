@@ -710,7 +710,8 @@ test("completed-session handoff pairs the downloaded investigation and original 
   verify("oldInvestigation", savedReport, refreshedPin, id, 3);
 
   assert.equal(ordinaryCommand, "& $py -B -m " + module + " $firstFile --compare $secondFile --summary zh-CN");
-  const compare = secondFile => verifyCopiedCommand(pwsh, python, { firstFile: savedReport, secondFile }, ordinaryCommand);
+  const compare = (secondFile, firstFile = savedReport) =>
+    verifyCopiedCommand(pwsh, python, { firstFile, secondFile }, ordinaryCommand);
   const ordinary = compare(savedRefreshed);
   const expected = [
     "报告 A · SHA-256 " + report.hash + " · 文件内容通过核验 [CONTENT_CHECKED_LOCAL]",
@@ -722,10 +723,32 @@ test("completed-session handoff pairs the downloaded investigation and original 
   const nonmatching = compare(savedOtherReport);
   assert.equal(nonmatching.exit, 3, nonmatching.stderr || nonmatching.stdout);
   assert.deepEqual(JSON.parse(nonmatching.stdout), { status: "REJECTED", reason: "REPORT_PAIR_MISMATCH" });
+  const firstClue = `报告 A SHA-256 ${report.hash} · 会话编号 ${id}`;
+  const otherClue = `报告 B SHA-256 ${otherReport.hash} · 会话编号 ${otherId}`;
+  assert.ok(nonmatching.stderr.includes(firstClue) && nonmatching.stderr.includes(otherClue));
+  assert.match(nonmatching.stderr, /属于不同会话.+可信交接记录/);
+  assert.doesNotMatch(nonmatching.stderr, /业务读回|收据编号/);
+  const missingFile = join(scratch, "not received report.json");
+  const missingSecondReport = compare(missingFile);
+  assert.equal(missingSecondReport.exit, 3, missingSecondReport.stderr);
+  assert.deepEqual(JSON.parse(missingSecondReport.stdout),
+    { status: "INVALID_INPUT", reason: "ARTIFACT_UNREADABLE", report: "second" });
+  assert.ok(missingSecondReport.stderr.includes(firstClue));
+  assert.match(missingSecondReport.stderr, /报告 B · 本机此路径未找到文件/);
+  assert.doesNotMatch(missingSecondReport.stderr, /报告 B SHA-256/);
+  const missingFirstReport = compare(savedOtherReport, missingFile);
+  assert.equal(missingFirstReport.exit, 3, missingFirstReport.stderr);
+  assert.deepEqual(JSON.parse(missingFirstReport.stdout),
+    { status: "INVALID_INPUT", reason: "ARTIFACT_UNREADABLE", report: "first" });
+  assert.match(missingFirstReport.stderr, /报告 B · 本次尚未核验/);
+  assert.doesNotMatch(missingFirstReport.stderr, /SHA-256|会话编号/);
+  const correctedPair = compare(savedRefreshed);
+  assert.deepEqual([correctedPair.exit, correctedPair.stdout, correctedPair.stderr], [0, ordinary.stdout, ""]);
   const witnessInSecond = compare(savedWitness);
   assert.equal(witnessInSecond.exit, 3, witnessInSecond.stderr || witnessInSecond.stdout);
   assert.deepEqual(JSON.parse(witnessInSecond.stdout), { status: "REJECTED", reason: "INVESTIGATION_REQUIRED", report: "second" });
   assert.match(witnessInSecond.stderr, /报告 B.+保存的 v2 调查报告/);
+  assert.ok(witnessInSecond.stderr.includes(firstClue) && !witnessInSecond.stderr.includes(witness.hash));
   function checkHandoff(overrides = {}) {
     return verifyCopiedCommand(pwsh, python, { file: savedRefreshed, witness: savedWitness, anchor: refreshed.hash,
       witnessAnchor: witness.hash, commit: null, ...overrides }, pairedWitnessCommand);
@@ -830,7 +853,8 @@ test("completed-session handoff pairs the downloaded investigation and original 
   guidedFailure(wrongVersion, "INVESTIGATION_UNAVAILABLE", "SOURCE_COMMIT_MISMATCH", /competition_agent_source_match.*--source-commit/);
   await assert.rejects(stat(missingDirectoryArgs.newReport), { code: "ENOENT" });
   assert.equal(fixtureServer.requests.length, handoffRequests + 1);
-  Object.assign(offline, { ordinary, nonmatching, witnessInSecond, paired, reportOnly, witnessOnly,
+  Object.assign(offline, { ordinary, nonmatching, missingFirstReport, missingSecondReport, correctedPair,
+    witnessInSecond, paired, reportOnly, witnessOnly,
     missingWitness, wrongWitnessDigest, conflictingWitness, saveConflict, witnessMissingOwner, reportInsteadOfWitness, wrongVersion,
     focusedRefund, focusedConfig, focusedWitness, wrongOperation, refundFromReceipt, configFromReceipt,
     witnessFromReceipt, wrongReceipt });
@@ -881,6 +905,10 @@ test("completed-session handoff pairs the downloaded investigation and original 
     receiptIds: [refundReceipt, configReceipt], exits: [refundFromReceipt.exit, configFromReceipt.exit, witnessFromReceipt.exit],
     wrongReceiptExit: wrongReceipt.exit, receiptLocations: true, savedReadbackUnavailable: true, wholeReportPause: true,
     offlineRequests: 0 }));
+  t.diagnostic("RPF-246 " + JSON.stringify({ browser: browser.product, provider: 0,
+    verifiedSessions: [id, otherId], reportDigests: [report.hash, otherReport.hash],
+    wrongPairExit: nonmatching.exit, missingFirstExit: missingFirstReport.exit, missingSecondExit: missingSecondReport.exit,
+    correctedPairExit: correctedPair.exit, uncheckedSecondIdentified: true, offlineRequests: 0 }));
 });
 
 test("completed handoff keeps unresolved readbacks and the original comparison link", { timeout: 75000 }, async t => {

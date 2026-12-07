@@ -1728,6 +1728,83 @@ class InvestigationTests(unittest.TestCase):
         checked = self.run_file_verifier(recovered, "--compare", alternate)
         self.assertEqual((checked.returncode, checked.stderr), (3, b""))
         self.assertEqual(json.loads(checked.stdout), {"status": "REJECTED", "reason": "REPORT_PAIR_MISMATCH"})
+        for left, right in ((recovered, alternate), (alternate, recovered)):
+            refused = self.run_file_verifier(left, "--compare", right, "--summary", "en-US",
+                                             "--operation", ident + "-ops")
+            self.assertEqual((refused.returncode, refused.stdout), (3, checked.stdout))
+            hint = refused.stderr.decode("utf-8")
+            self.assertIn(f"first differ at event #{second['session']['events'][-1]['seq']}.", hint)
+            self.assertIn(f"Report A SHA-256 {sha256(left.read_bytes()).hexdigest()} · Session {ident}", hint)
+            self.assertIn(f"Report B SHA-256 {sha256(right.read_bytes()).hexdigest()} · Session {ident}", hint)
+            self.assertNotIn(ident + "-ops", hint)
+
+    def test_file_comparison_failure_keeps_verified_identities(self):
+        owner, ident, _ = interrupt("VERIFIED_FEEDBACK", "after")
+        report = read_owner(owner, ident)["report"]
+        other, other_id = session()
+        with AgentProduct(other).open(readonly=True) as app:
+            record, witness = app.lookup("id", other_id)
+            other_report = app.investigate(record)
+
+        def identity_variant(key, value):
+            def edit(sample):
+                sample["session"][key] = value
+                event(sample, "CONTRACTS_FROZEN")[key] = value
+            return revised(report, edit)
+
+        with TemporaryDirectory(prefix="comparison-failure-", dir=ROOT.parent) as scratch:
+            directory = Path(scratch)
+            raw = {"report": canonical(report), "other": canonical(other_report), "witness": witness,
+                   "directory": canonical(identity_variant("owner_id", other_report["session"]["owner_id"])),
+                   "request": canonical(identity_variant("request_id", "rpf246-different-request"))}
+            files = {key: directory / f"{key}.json" for key in (*raw, "missing")}
+            for key, value in raw.items():
+                files[key].write_bytes(value)
+            pins = {key: sha256(value).hexdigest() for key, value in raw.items()}
+            before = owner_file_facts(directory)
+
+            for left, right, bad, reason, hint, verified in (
+                ("missing", "report", None, "ARTIFACT_UNREADABLE", "This path did not contain the file", ()),
+                ("report", "missing", None, "ARTIFACT_UNREADABLE", "This path did not contain the file", ("A",)),
+                ("report", "other", "first", "WITNESS_DIGEST", "Verification did not start", ()),
+                ("report", "other", "second", "WITNESS_DIGEST", "Verification did not pass", ("A",)),
+                ("witness", "report", None, "INVESTIGATION_REQUIRED", "Choose a saved v2 investigation", ()),
+                ("report", "witness", None, "INVESTIGATION_REQUIRED", "Choose a saved v2 investigation", ("A",)),
+                ("report", "other", None, "REPORT_PAIR_MISMATCH", "different sessions", ("A", "B")),
+                ("report", "directory", None, "REPORT_PAIR_MISMATCH", "data directory IDs", ("A", "B")),
+                ("report", "request", None, "REPORT_PAIR_MISMATCH", "request IDs", ("A", "B")),
+            ):
+                with self.subTest(first=left, second=right, bad=bad, reason=reason):
+                    args = ["--compare", files[right]]
+                    for role, flag, file in (("first", "--expected-sha256", left), ("second", "--compare-sha256", right)):
+                        if file in pins:
+                            args.extend((flag, "0" * 64 if bad == role else pins[file]))
+                    result = self.run_file_verifier(files[left], *args, "--summary", "en-US")
+                    expected = {"status": "INVALID_INPUT" if reason == "ARTIFACT_UNREADABLE" else "REJECTED",
+                                "reason": reason}
+                    if reason != "REPORT_PAIR_MISMATCH":
+                        expected["report"] = bad or ("first" if left in ("missing", "witness") else "second")
+                    self.assertEqual((result.returncode, json.loads(result.stdout)), (3, expected))
+                    guidance = result.stderr.decode("utf-8")
+                    self.assertIn("Report comparison stopped", guidance)
+                    self.assertIn(hint, guidance)
+                    for letter, file in (("A", left), ("B", right)):
+                        if letter in verified:
+                            session_id = other_id if file == "other" else ident
+                            self.assertIn(f"Report {letter} SHA-256 {pins[file]} · Session {session_id}", guidance)
+                        else:
+                            self.assertNotIn(f"Report {letter} SHA-256", guidance)
+                    if not verified:
+                        self.assertIn("Report B · Verification did not start", guidance)
+                    self.assertNotIn("Business effects", guidance)
+            local = self.run_file_verifier(files["report"], "--compare", files["missing"], "--summary", "zh-CN")
+            self.assertEqual(local.returncode, 3)
+            self.assertIn("报告 A · 文件内容通过核验 [CONTENT_CHECKED_LOCAL]", local.stderr.decode("utf-8"))
+            self.assertIn("报告 B · 未通过本次核验", local.stderr.decode("utf-8"))
+            default = self.run_file_verifier(files["report"], "--compare", files["other"])
+            self.assertEqual((default.returncode, default.stderr), (3, b""))
+            self.assertEqual(json.loads(default.stdout), {"status": "REJECTED", "reason": "REPORT_PAIR_MISMATCH"})
+            self.assertEqual(owner_file_facts(directory), before)
 
     def test_file_comparison_distinguishes_bytes_readbacks_and_collection(self):
         owner, ident = session()

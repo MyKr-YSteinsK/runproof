@@ -287,7 +287,9 @@ if ($LASTEXITCODE -ne 0) { throw '调查失败，请查看 stderr' }
 & $py -B -m $verify $original --compare $newReport --summary zh-CN
 ```
 
-如果有独立保存的可信指纹，给第一份附加 `--expected-sha256 $originalAnchor`，给第二份附加 `--compare-sha256 $newAnchor`。省略 `--summary` 可取得 JSON 对照结果。出现 `REPORT_PAIR_MISMATCH` 时，核对两份报告是否来自同一会话及同一份持续保留的原执行记录。两份调查各自的文件核验结果可用原单文件命令复查。
+如果有独立保存的可信指纹，给第一份附加 `--expected-sha256 $originalAnchor`，给第二份附加 `--compare-sha256 $newAnchor`。省略 `--summary` 可取得 JSON 对照结果。两份调查各自的文件核验结果可用原单文件命令复查。
+
+对照停止时，终端摘要会标出失败或尚未核验的报告，并保留已通过那份报告的完整 SHA-256 和会话编号。用可信交接记录找到应补发或重选的文件。遇 `REPORT_PAIR_MISMATCH`，按提示核对会话、原目录标识或原请求。若两份报告的原事件有分叉，保留两份文件，按提示中首个不同的事件编号分别核对原记录。 [RPF-246](https://github.com/MyKr-YSteinsK/runproof/issues/135)
 
 | 调查生成命令 `competition_agent_investigate` 的退出码 | 含义 |
 | --- | --- |
