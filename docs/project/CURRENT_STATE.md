@@ -8,6 +8,16 @@ RunProof 从 `33cf231` 快进接回 RPF-148 的 `f713725`。94 个本地历史�
 
 38 份独立工作树已取消登记，原目录及实验文件保留，原登记和分支名与提交的映射存于本机 Git 忽略目录 `.local/one-main-2026-12-01/`。已有的未跟踪研究文件保留原位。唯一开发及交付目录为 `D:/CS/runproof` 的 `main`。 [D-028 补充](DECISIONS.md#2026-12-01-补充唯一工作区与同步验收) · [GPT Project 同步](../项目源文件/00-START_HERE.md#同步-gpt-project)
 
+## 2026-12-07 · RPF-234 从网页交接继续终端只读调查
+
+「原请求交接摘要」提供带原请求和原目录标识的 PowerShell 命令。调查 CLI 按该标识核对本地目录，错目录在会话查找和业务读取之前返回 `OWNER_ID_MISMATCH`。匹配后再核对记录及源码。既有按编号和按报告的调用仍可用。 [Issue #123](https://github.com/MyKr-YSteinsK/runproof/issues/123)
+
+Windows Edge 在 390 像素复制实际摘要，2 次接口读取均为 GET。关闭服务后，用 PowerShell 与 CPython 对照两个保存了同一编号的合成目录。基线指到错目录会退出 0 并导出另一会话，候选用同一条已复制命令退出 3 且没有报告字节，正确目录经重定向保留报告原字节和原 SHA-256。缺原编号退出 1，旧目录用当前源码退出 3 / `INVESTIGATION_SOURCE_MISMATCH`。使用已保存的旧报告和原 Witness 匹配本地 Git 后，由旧版验证器带各自指纹通过。错指纹退出 3。核对原文件、SQLite 只读连接以及 Provider 0。157 项 Web、8 项浏览器、7 项聚焦 Python、构建、类型和公开文档通过。真实命令和文件证据见 `.local/rpf-234/`。
+
+实现提交 `f09d9ba6e62c27a2619fc3fdc0993880ea73c587` 的产品 CI 通过 443 项。日志核对原目录提前拒绝、已复制的终端命令和既有旧证据核验。Canonical `product-runtime/v33` 的 987 项必需检查为 982 项通过、5 项按规则跳过、0 缺项。已核对实际 checkout 和同次三份制品。 [产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/47731467966/job/146341594123) · [发行检查](https://github.com/MyKr-YSteinsK/runproof/actions/runs/47731467974/job/146341594393)
+
+下一批实测旧目录在手、只有原编号而没有已保存文件的离线路径。对照完成且有原凭证、未完成及原件不可用三种情形，检查能否按原目录与编号保全可用于匹配源码的证据，并独立验证取得的原件。
+
 ## 2026-12-07 · RPF-233 为待核对原请求补齐交接摘要
 
 从「保留原请求」展开「原请求交接摘要」，可一起复制原编号、目录、只读地址、本页亲历的提交回复、本页只读核对进度及该保全的证据。明确拒绝、回复无法确认和本页无提交观察分别显示。接手链接沿用原请求及目录，接手人独立核对。当页能分清暂未找到记录、正在核对、无法完成核对和目录不符。 [Issue #122](https://github.com/MyKr-YSteinsK/runproof/issues/122)
