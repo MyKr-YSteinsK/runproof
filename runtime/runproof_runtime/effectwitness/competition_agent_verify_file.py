@@ -88,6 +88,9 @@ SUMMARY_TEXT = {
         "investigation": "Investigation report",
         "original_witness": "Original Agent Witness",
         "matched_witness": "Original execution evidence verified for this session",
+        "handoff_incomplete": "Handoff verification is incomplete",
+        "file_unverified": "Verification did not pass",
+        "file_not_checked": "Verification did not start",
         "witness_anchor": "Use --witness-sha256 with the independently saved digest to check the exact Witness bytes.",
         "CHANGED": "Differences between saved readbacks",
         "UNCHANGED": "Saved business state and receipt records agree",
@@ -113,7 +116,7 @@ SUMMARY_TEXT = {
         "VERIFY_ORIGINAL_WITNESS": "Check the original Agent Witness with its saved fingerprint.",
         "review": "Check the original database state and receipts read-only using the operation ID.",
         "pause": "Pause further writes until the review is complete.",
-        "witness": "This verifies the completion recorded during execution. For current business effects, run a new read-only investigation.",
+        "witness": "This verifies the completion recorded during execution. Ask the sender for the saved investigation to review its business findings. For current business effects, run a new read-only investigation.",
     },
     "zh-CN": {
         "CONTENT_CHECKED_LOCAL": "文件内容通过核验",
@@ -171,6 +174,9 @@ SUMMARY_TEXT = {
         "investigation": "调查报告",
         "original_witness": "原 Agent Witness",
         "matched_witness": "已核验本会话的原执行凭证",
+        "handoff_incomplete": "交接核对尚未完成",
+        "file_unverified": "未通过本次核验",
+        "file_not_checked": "本次尚未核验",
         "witness_anchor": "可用独立保存的可信摘要及 --witness-sha256 核对原凭证的字节。",
         "CHANGED": "两份调查读回的差异",
         "UNCHANGED": "已保存的业务状态和收据一致",
@@ -190,13 +196,14 @@ SUMMARY_TEXT = {
         "VERIFY_ORIGINAL_WITNESS": "用原 Agent Witness 及其保存的指纹复核。",
         "review": "按操作编号只读核对原数据库的状态和收据。",
         "pause": "查清前暂停再次写入。",
-        "witness": "已核验执行时的完成记录。要核对当前业务效果，请进行新的只读调查。",
+        "witness": "已核验执行时的完成记录。请向交接人索取对应调查报告，以查看保存的业务读回。要核对当前业务效果，请进行新的只读调查。",
     },
 }
 
 FAILURE_HINTS = {
     "en-US": {
         "ARTIFACT_UNREADABLE": "Check the saved file path and read permissions, then try again.",
+        "handoff_file_missing": "This path did not contain the file. Check the location or ask the sender for this file.",
         "WITNESS_DIGEST": "Choose the file that matches the SHA-256 saved in the trusted handoff record.",
         "oversized": "The file exceeds the verification size limit. Obtain the original export again.",
         "source": "Keep the file and its trusted SHA-256. Follow the Runbook steps to find matching source in local Git, then verify with that version.",
@@ -210,6 +217,7 @@ FAILURE_HINTS = {
     },
     "zh-CN": {
         "ARTIFACT_UNREADABLE": "检查保存文件的路径和读取权限，再运行核验。",
+        "handoff_file_missing": "本机此路径未找到文件。请核对保存位置，或请交接人补发这份文件。",
         "WITNESS_DIGEST": "按可信交接记录中保存的 SHA-256 选回对应文件，再运行核验。",
         "oversized": "文件超出核验大小限制。请重新取得原始导出文件。",
         "source": "保留文件及其可信 SHA-256。按运行手册「从本地 Git 候选定位源码」找到匹配版本，再用该版本复核。",
@@ -308,15 +316,39 @@ def _needs_readback(assessment):
     )
 
 
+def _handoff_files(text, investigation, witness):
+    lines = []
+    for role, checked, pending in (
+        ("investigation", investigation, "file_unverified"),
+        ("original_witness", witness, "file_not_checked" if investigation is None else "file_unverified"),
+    ):
+        label = text[role]
+        if checked is None:
+            lines.append(f"{label} · {text[pending]}")
+            continue
+        status = checked["status"]
+        lines.append(f"{label} · {text[status]} [{status}]")
+        lines.append(f"{label} SHA-256 {checked['sha256']} · {text['session']} {checked['session_id']}")
+    return lines
+
+
+def _handoff_failure(locale, investigation=None, witness=None):
+    if locale:
+        text = SUMMARY_TEXT[locale]
+        _print_text("\n".join([text["handoff_incomplete"], *_handoff_files(text, investigation, witness)]), sys.stderr)
+    return 3
+
+
 def _summary(result, locale, report, witness=None):
     text = SUMMARY_TEXT[locale]
     status = result["status"]
-    lines = [
-        f"{text[status]} [{status}]",
-        f"{text['session']} {result['session_id']}",
-        f"SHA-256 {result['sha256']}",
-        f"{text['issuer']} [{result['issuer']}]",
-    ]
+    if witness is None:
+        role = "investigation" if report is not None else "original_witness"
+        lines = [f"{text[role]} · {text[status]} [{status}]",
+                 f"{text['session']} {result['session_id']}", f"SHA-256 {result['sha256']}"]
+    else:
+        lines = [f"{text['matched_witness']} [WITNESS_MATCHED]", *_handoff_files(text, result, witness)]
+    lines.append(f"{text['issuer']} [{result['issuer']}]")
     if status == "CONTENT_CHECKED_LOCAL":
         lines.append(text["anchor"])
     assessment = result.get("assessment")
@@ -340,13 +372,8 @@ def _summary(result, locale, report, witness=None):
     action = assessment["next"]
     if witness is None:
         lines.extend((f"{text[completion]} [{completion}]", f"{text[action]} [{action}]"))
-    else:
-        witness_status = witness["status"]
-        lines.extend((f"{text['matched_witness']} [WITNESS_MATCHED]",
-                      f"{text['original_witness']} · {text[witness_status]} [{witness_status}]",
-                      f"{text['original_witness']} SHA-256 {witness['sha256']}"))
-        if witness_status == "CONTENT_CHECKED_LOCAL":
-            lines.append(text["witness_anchor"])
+    elif witness["status"] == "CONTENT_CHECKED_LOCAL":
+        lines.append(text["witness_anchor"])
     needs_readback = _needs_readback(assessment)
     if needs_readback:
         lines.append(text["review"])
@@ -510,8 +537,9 @@ def _checked_file(artifact, anchor, locale, check, report=None):
     try:
         with artifact.open("rb") as stream:
             raw = stream.read(MAX_WITNESS + 1)
-    except OSError:
-        _reject("INVALID_INPUT", "ARTIFACT_UNREADABLE", locale, report=report)
+    except OSError as error:
+        missing = isinstance(error, FileNotFoundError) and report in ("investigation", "original_witness")
+        _reject("INVALID_INPUT", "ARTIFACT_UNREADABLE", locale, "handoff_file_missing" if missing else None, report)
         return None
     try:
         result = check(raw, anchor)
@@ -560,16 +588,19 @@ def _compare_files(first, raw, args, check):
 
 def _check_witness(investigation, raw, args, check):
     if "assessment" not in investigation:
-        return _reject("REJECTED", "INVESTIGATION_REQUIRED", args.summary, report="investigation")
+        _reject("REJECTED", "INVESTIGATION_REQUIRED", args.summary, report="investigation")
+        return _handoff_failure(args.summary)
     checked = _checked_file(args.witness, args.witness_sha256, args.summary, check, "original_witness")
     if checked is None:
-        return 3
+        return _handoff_failure(args.summary, investigation)
     witness, witness_raw = checked
     if "assessment" in witness:
-        return _reject("REJECTED", "ORIGINAL_WITNESS_REQUIRED", args.summary, report="original_witness")
+        _reject("REJECTED", "ORIGINAL_WITNESS_REQUIRED", args.summary, report="original_witness")
+        return _handoff_failure(args.summary, investigation)
     report = json.loads(raw)
     if canonical(report["session"]) != canonical(json.loads(witness_raw)["session"]):
-        return _reject("REJECTED", "WITNESS_PAIR_MISMATCH", args.summary)
+        _reject("REJECTED", "WITNESS_PAIR_MISMATCH", args.summary)
+        return _handoff_failure(args.summary, investigation, witness)
     if args.summary:
         _print_text(_summary(investigation, args.summary, report, witness), sys.stdout)
     else:
@@ -581,7 +612,7 @@ def _run(args, check):
     role = "investigation" if args.witness is not None else "first" if args.compare is not None else None
     checked = _checked_file(args.artifact, args.expected_sha256, args.summary, check, role)
     if checked is None:
-        return 3
+        return _handoff_failure(args.summary) if args.witness is not None else 3
     result, raw = checked
     if args.compare is not None:
         return _compare_files(result, raw, args, check)

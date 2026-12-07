@@ -1,5 +1,5 @@
 """Causal and admission controls for the offline competition Agent."""
-from contextlib import closing, redirect_stdout
+from contextlib import closing, redirect_stderr, redirect_stdout
 from hashlib import sha256
 from io import StringIO
 import json
@@ -173,6 +173,68 @@ class AgentTests(unittest.TestCase):
                 self.assertEqual((code, json.loads(output)), (3, {"status": "REJECTED"} | detail))
         self.assertEqual({path: path.read_bytes() for path in inputs}, inputs)
         self.assertEqual({path: path.stat().st_mtime_ns for path in inputs}, before)
+
+    def test_file_handoff_summary_keeps_verified_identity_when_the_pair_is_rejected(self):
+        session, raw_witness = self.run_session()
+        with AgentProduct(self.owner).open(readonly=True) as app:
+            raw_report = canonical(app.investigate(session))
+        other = self.root / "other owner"
+        AgentProduct.initialize(other)
+        with AgentProduct(other).open() as app:
+            unrelated = app.create({"mode": MODE, "request_id": session["request_id"]})
+            raw_other = app.lookup("id", unrelated["session_id"])[1]
+        report, witness, different = (self.root / name for name in ("investigation.json", "witness.json", "other.json"))
+        inputs = {report: raw_report, witness: raw_witness, different: raw_other}
+        for path, raw in inputs.items():
+            path.write_bytes(raw)
+        source_times = {path: path.stat().st_mtime_ns for path in inputs}
+        first_digest, second_digest, other_digest = (sha256(raw).hexdigest() for raw in inputs.values())
+
+        def verify_pair(companion, anchor, *, first=first_digest, locale="zh-CN"):
+            out, err = StringIO(), StringIO()
+            with redirect_stdout(out), redirect_stderr(err):
+                code = file_verifier.main([str(report), "--expected-sha256", first,
+                                           "--witness", str(companion), "--witness-sha256", anchor, "--summary", locale])
+            self.assertEqual(code, 3)
+            self.assertEqual(len(out.getvalue().splitlines()), 1)
+            self.assertNotIn("WITNESS_MATCHED", err.getvalue())
+            return json.loads(out.getvalue()), err.getvalue()
+
+        failure, summary = verify_pair(self.root / "missing witness.json", second_digest)
+        self.assertEqual(failure, {"status": "INVALID_INPUT", "reason": "ARTIFACT_UNREADABLE", "report": "original_witness"})
+        self.assertIn("本机此路径未找到文件", summary)
+        self.assertIn(f"调查报告 SHA-256 {first_digest} · 会话编号 {session['session_id']}", summary)
+        self.assertIn("原 Agent Witness · 未通过本次核验", summary)
+        self.assertNotIn(second_digest, summary)
+
+        failure, summary = verify_pair(different, second_digest)
+        self.assertEqual(failure, {"status": "REJECTED", "reason": "WITNESS_DIGEST", "report": "original_witness"})
+        self.assertIn(first_digest, summary)
+        for unverified in (second_digest, other_digest, unrelated["session_id"]):
+            self.assertNotIn(unverified, summary)
+
+        failure, summary = verify_pair(different, other_digest, locale="en-US")
+        self.assertEqual(failure, {"status": "REJECTED", "reason": "WITNESS_PAIR_MISMATCH"})
+        self.assertIn("Handoff verification is incomplete", summary)
+        self.assertIn(f"Investigation report SHA-256 {first_digest} · Session {session['session_id']}", summary)
+        self.assertIn(f"Original Agent Witness SHA-256 {other_digest} · Session {unrelated['session_id']}", summary)
+
+        opened = []
+        open_path = Path.open
+
+        def observe(path, *args, **kwargs):
+            opened.append(path)
+            return open_path(path, *args, **kwargs)
+
+        with patch.object(Path, "open", new=observe):
+            failure, summary = verify_pair(witness, second_digest, first="0" * 64)
+        self.assertEqual(failure, {"status": "REJECTED", "reason": "WITNESS_DIGEST", "report": "investigation"})
+        self.assertEqual(opened, [report])
+        self.assertIn("原 Agent Witness · 本次尚未核验", summary)
+        for unverified in (first_digest, second_digest, session["session_id"]):
+            self.assertNotIn(unverified, summary)
+        self.assertEqual({path: path.read_bytes() for path in inputs}, inputs)
+        self.assertEqual({path: path.stat().st_mtime_ns for path in inputs}, source_times)
 
     def test_file_summary_guides_manual_review_when_config_readback_is_unavailable(self):
         write_once = OpsPort.write_once

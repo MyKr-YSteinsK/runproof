@@ -332,19 +332,30 @@ if ($anchor) {
 
 命令比对文件声明的源码后，临时导出该提交并用原验证器核验。终端显示保存的业务效果、未确认项目和后续动作。带可信摘要通过时显示 `VERIFIED_ANCHORED`，仅查内容通过时显示 `CONTENT_CHECKED_LOCAL`。遇到 `SOURCE_COMMIT_MISMATCH`，重新选匹配提交，遇到 `SOURCE_COMMIT_UNAVAILABLE`，先补齐本地 Git 对象。去掉 `--summary` 可取回 JSON 核验结果。
 
-#### 一起核对调查和原凭证
+#### 核对收到的调查和原凭证
 
-收到两份文件时，把 `$file` 设为调查路径、`$witness` 设为原凭证路径。两份可信摘要分别用 `$anchor` 和 `$witnessAnchor`，没有的设为 `$null`。旧文件用上一节选定的匹配 `$commit`，现行文件的 `$commit` 设为 `$null`。在网页「核验或对照已保存的证据」也可复制命令。
+把 `$file` 设为调查路径、`$witness` 设为原凭证路径，没收到的文件路径设为 `$null`。两份独立可信摘要分别用 `$anchor` 和 `$witnessAnchor`，缺的设为 `$null`。旧文件用上一节选定的匹配 `$commit`，现行文件的 `$commit` 设为 `$null`。在网页「核验或对照已保存的证据」可复制同一命令。 [RPF-240](https://github.com/MyKr-YSteinsK/runproof/issues/129)
 
 ```powershell
 $verifyArgs = @()
-if ($anchor) { $verifyArgs += @('--expected-sha256', $anchor.ToLowerInvariant()) }
-if ($witnessAnchor) { $verifyArgs += @('--witness-sha256', $witnessAnchor.ToLowerInvariant()) }
+$verifyFile = $file
+$verifyDigest = $anchor
+if ($file -and $witness) {
+    $verifyArgs += @('--witness', $witness)
+    if ($witnessAnchor) { $verifyArgs += @('--witness-sha256', $witnessAnchor.ToLowerInvariant()) }
+} elseif (!$file) {
+    $verifyFile = $witness
+    $verifyDigest = $witnessAnchor
+}
+if (!$verifyFile) { throw '请先填写 $file 或 $witness。' }
+if ($verifyDigest) { $verifyArgs += @('--expected-sha256', $verifyDigest.ToLowerInvariant()) }
 if ($commit) { $verifyArgs += @('--source-commit', $commit) }
-& $py -B -m runtime.runproof_runtime.effectwitness.competition_agent_verify_file $file --witness $witness --summary zh-CN @verifyArgs
+& $py -B -m runtime.runproof_runtime.effectwitness.competition_agent_verify_file $verifyFile --summary zh-CN @verifyArgs
 ```
 
-`WITNESS_MATCHED` 表示两份文件分别通过核验，并指向同一次已完成的执行。各自是否与可信摘要相符仍由各自的核验结论说明。`WITNESS_PAIR_MISMATCH` 时核对原请求的两份原文件。调查中仍标为 `UNCONFIRMED` 的业务效果继续转只读核对。只有调查时直接运行单文件命令，摘要会说明整轮完成是否还需要原凭证。
+收到一份时，终端标明核验的是调查读回还是原执行记录，并说明还需的证据。收到两份时，开头列各自的核验状态、会话编号和 SHA-256。`WITNESS_MATCHED` 表示两份文件对应同一次已完成的执行。调查中标为 `UNCONFIRMED` 的业务效果继续只读核对。
+
+输入给出的文件路径读不到、摘要不符或配对失败时，退出码仍是 3，stdout 给出 JSON 错误。stderr 说明已核验的是哪一份，以及另一份未核验、尚未开始核验或属于不同执行。`WITNESS_PAIR_MISMATCH` 时可对照已核实的会话编号和完整摘要，向原交接人核对文件。只根据有独立可信摘要的核验结论确认收到的是指定的原字节。
 
 ### 复核跨域 Lab 的 RPF-59 原凭证
 

@@ -719,15 +719,19 @@ it("checks one saved file or compares two reports without a session or handoff l
   expect(zh).toContain("保留原文件，用生成这份调查的版本复核");
 });
 
-it("offers a paired file check with separate trusted digests and an optional matching source", () => {
+it("copies a check for either handoff file or both, with separate digests", () => {
   const render = (language: string) => {
     vi.stubGlobal("navigator", { language });
     return renderToStaticMarkup(<I18nProvider><CompetitionAgentPage search="" /></I18nProvider>);
   };
   for (const language of ["en-US", "zh-CN"]) {
     const markup = render(language);
-    expect(markup).toContain(`competition_agent_verify_file $file --witness $witness --summary ${language} @verifyArgs`);
-    expect(markup).toContain("&#x27;--expected-sha256&#x27;, $anchor.ToLowerInvariant()");
+    expect(markup).toContain(`competition_agent_verify_file $verifyFile --summary ${language} @verifyArgs`);
+    expect(markup).toContain("$verifyFile = $file");
+    expect(markup).toContain("$verifyFile = $witness");
+    expect(markup).toContain("$verifyDigest = $witnessAnchor");
+    expect(markup).toContain("if ($file -and $witness)");
+    expect(markup).toContain("&#x27;--expected-sha256&#x27;, $verifyDigest.ToLowerInvariant()");
     expect(markup).toContain("&#x27;--witness-sha256&#x27;, $witnessAnchor.ToLowerInvariant()");
     expect(markup).toContain("if ($commit) { $verifyArgs += @(&#x27;--source-commit&#x27;, $commit) }");
   }

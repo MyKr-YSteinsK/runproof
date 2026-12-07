@@ -118,10 +118,21 @@ function verifyWithMatchedSourceCommand(label: Label) {
 
 function verifyInvestigationAndWitnessCommand(label: Label) {
   return [
-    ...savedDigestArguments,
-    "if ($witnessAnchor) { $verifyArgs += @('--witness-sha256', $witnessAnchor.ToLowerInvariant()) }",
+    "$verifyArgs = @()",
+    "$verifyFile = $file",
+    "$verifyDigest = $anchor",
+    "if ($file -and $witness) {",
+    "    $verifyArgs += @('--witness', $witness)",
+    "    if ($witnessAnchor) { $verifyArgs += @('--witness-sha256', $witnessAnchor.ToLowerInvariant()) }",
+    "} elseif (!$file) {",
+    "    $verifyFile = $witness",
+    "    $verifyDigest = $witnessAnchor",
+    "}",
+    label("if (!$verifyFile) { throw '请先填写 $file 或 $witness。' }",
+      "if (!$verifyFile) { throw 'Set $file or $witness first.' }"),
+    "if ($verifyDigest) { $verifyArgs += @('--expected-sha256', $verifyDigest.ToLowerInvariant()) }",
     "if ($commit) { $verifyArgs += @('--source-commit', $commit) }",
-    `${fileVerificationCommand("$file")} --witness $witness ${label("--summary zh-CN", "--summary en-US")} @verifyArgs`,
+    `${fileVerificationCommand("$verifyFile")} ${label("--summary zh-CN", "--summary en-US")} @verifyArgs`,
   ].join("\n");
 }
 
@@ -236,7 +247,7 @@ function SavedEvidenceSourceRecovery({ label, id }: { label: Label; id?: string 
   </details>;
 }
 
-function fileVerificationCommand(file: "$file" | "$handoffFile" | "$currentFile" | "$firstFile", hash?: string) {
+function fileVerificationCommand(file: "$file" | "$handoffFile" | "$currentFile" | "$firstFile" | "$verifyFile", hash?: string) {
   const verifier = "runtime.runproof_runtime.effectwitness.competition_agent_verify_file";
   return `& $py -B -m ${verifier} ${file}` + (hash === undefined ? "" : ` --expected-sha256 ${hash}`);
 }
@@ -328,10 +339,10 @@ function SavedEvidenceVerification({ label }: { label: Label }) {
         command={fileVerificationCommand("$file", "$anchor")} label={label} />
     </div>
     <p>{label(
-      "同时收到调查和原凭证时，把 $file 设为调查路径、$witness 设为原凭证路径。把各自的可信摘要分别赋给 $anchor 和 $witnessAnchor，没有的设为 $null。旧文件的 $commit 用已匹配的可信提交，现行文件设为 $null。",
-      "When you receive both files, set $file to the investigation path and $witness to the original Witness path. Set $anchor and $witnessAnchor to their separately saved trusted digests, or $null if unavailable. Set $commit to a trusted matching commit for older files or $null for current files.",
+      "把 $file 设为调查路径、$witness 设为原凭证路径，没收到的设为 $null。分别用 $anchor 和 $witnessAnchor 提供各自独立保存的可信摘要，没有的设为 $null。旧文件的 $commit 用匹配的可信提交，现行文件设为 $null。命令会核对手头的文件，两份都收到时还会核对它们是否对应同一次执行。",
+      "Set $file to the investigation path and $witness to the original Witness path. Set the path of a file you did not receive to $null. Set $anchor and $witnessAnchor to their separately saved trusted digests, or $null if unavailable. Use a trusted matching $commit for older files, or $null for current files. The command checks the files you received and checks their execution binding when both are supplied.",
     )}</p>
-    <CopyVerificationCommand heading={label("一起核对调查与原凭证", "Check the investigation and original Witness")}
+    <CopyVerificationCommand heading={label("核对收到的调查与原凭证", "Check the investigation and Witness you received")}
       copyLabel={label("复制调查与原凭证核验命令", "Copy the investigation and Witness check command")}
       command={verifyInvestigationAndWitnessCommand(label)} label={label} />
     <p>{label(
