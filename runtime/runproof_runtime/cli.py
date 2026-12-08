@@ -7,12 +7,19 @@ import os
 import sys
 from pathlib import Path
 
-from .agent import FIXED_CANDIDATE_AGENT_PROFILE, KNOWN_BAD_AGENT_PROFILE
-from .agent_contract import INCIDENT_FIXED_CANDIDATE_AGENT_PROFILE, INCIDENT_KNOWN_BAD_AGENT_PROFILE, run_agent_slice
+from .agent_contract import (
+    build_registered_suite,
+    fixed_profile_for,
+    known_bad_profile_for,
+    registered_agent_versions,
+    registered_environment_profiles,
+    registered_profile_ids,
+    registered_scenario_cases,
+    resolve_agent_profile,
+    run_agent_slice,
+)
 from .evidence import write_artifact
 from .evaluation import (
-    build_incident_suite,
-    build_minimal_suite,
     compare_evaluations,
     execute_evaluation,
     validate_comparison_artifact,
@@ -27,6 +34,7 @@ from .regression import (
     check_promotion_workflow,
     evaluate_regression_run,
     record_focused_rerun,
+    require_regression_binding,
     run_promotion_workflow,
     validate_regression_artifact,
     write_named_artifact,
@@ -44,12 +52,12 @@ from .quality import (
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Run a RunProof Agent reliability vertical slice.")
     parser.add_argument("--fault", choices=("none", "response-lost", "latency", "timeout", "dependency-unavailable", "pre-side-effect-failure"), default="none")
-    parser.add_argument("--environment-profile", choices=("single-container", "multi-service-toxiproxy-v1"), default=None, help="Controlled execution Environment profile; RPF-28 uses a fresh multi-service Toxiproxy network.")
+    parser.add_argument("--environment-profile", choices=registered_environment_profiles(), help="Controlled execution Environment profile.")
     parser.add_argument("--output", type=Path, default=Path(".local/rpf-08"))
     parser.add_argument("--model", default=None, help="Provider model alias; defaults to RPF_MODEL or deepseek-flash.")
-    parser.add_argument("--agent-profile", choices=("production-change-agent-v1", KNOWN_BAD_AGENT_PROFILE, FIXED_CANDIDATE_AGENT_PROFILE, INCIDENT_KNOWN_BAD_AGENT_PROFILE, INCIDENT_FIXED_CANDIDATE_AGENT_PROFILE), default="production-change-agent-v1")
-    parser.add_argument("--agent-version", choices=("1.0.0", "1.0.0-known-bad-unsafe-precondition", "1.0.1-observe-before-mutation-fix", "1.0.0-known-bad-symptom-driven", "1.0.1-evidence-supported-remediation"), default=None, help="Agent version identity; maps to its deterministic/runtime profile.")
-    parser.add_argument("--scenario-case", choices=("local-recoverable", "external-dependency", "response-lost"), default="local-recoverable", help="Incident scenario case; ignored by the Production Change Agent.")
+    parser.add_argument("--agent-profile", choices=registered_profile_ids())
+    parser.add_argument("--agent-version", choices=registered_agent_versions(), help="Agent version identity for the selected execution profile.")
+    parser.add_argument("--scenario-case", choices=registered_scenario_cases(), help="Scenario case supported by the selected Agent.")
     parser.add_argument("--environment-failure", choices=("pre-agent-readiness",), default=None)
     parser.add_argument("--regression-collection", type=Path, default=None, help="Existing Historical Regression collection used for duplicate checks.")
     parser.add_argument("--regression-artifact", "--regression", dest="regression_artifact", type=Path, default=None, help="Regression contract used by Evaluation Suite members.")
@@ -88,8 +96,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.build_suite:
             regression = load_json(args.build_suite)
-            agent = regression.get("agent") if isinstance(regression.get("agent"), dict) else {}
-            suite = build_incident_suite(regression) if agent.get("agent_id") == "incident-remediation-agent" else build_minimal_suite(regression)
+            suite = build_registered_suite(regression)
             errors = validate_suite_artifact(suite, regression)
             path = write_evaluation_artifact(suite, args.output, "evaluation-suite.json", os.environ.get("DEEPSEEK_API_KEY", ""))
             print({"status": "PASS" if not errors else "INVALID", "suite": str(path), "errors": errors})
@@ -101,19 +108,10 @@ def main(argv: list[str] | None = None) -> int:
             print({"status": "PASS" if not errors else "INVALID", "suite": str(args.validate_suite), "errors": errors})
             return 0 if not errors else 1
         if args.evaluate_suite:
+            profile_id = resolve_agent_profile(args.agent_profile, args.agent_version)
             suite = load_json(args.evaluate_suite)
             regression_path = args.regression_artifact or Path("runtime/reviewed-regression.json")
             regression = load_json(regression_path)
-            profile_by_version = {
-                "1.0.0": "production-change-agent-v1",
-                "1.0.0-known-bad-unsafe-precondition": KNOWN_BAD_AGENT_PROFILE,
-                "1.0.1-observe-before-mutation-fix": FIXED_CANDIDATE_AGENT_PROFILE,
-                "1.0.0-known-bad-symptom-driven": INCIDENT_KNOWN_BAD_AGENT_PROFILE,
-                "1.0.1-evidence-supported-remediation": INCIDENT_FIXED_CANDIDATE_AGENT_PROFILE,
-            }
-            profile_id = profile_by_version.get(args.agent_version, args.agent_profile)
-            if args.agent_version and args.agent_profile != "production-change-agent-v1" and profile_id != args.agent_profile:
-                raise ValueError("AGENT_VERSION_PROFILE_MISMATCH")
             result = execute_evaluation(
                 suite,
                 regression,
@@ -262,18 +260,24 @@ def main(argv: list[str] | None = None) -> int:
             })
             return 0 if complete else 1
         if args.focused_regression:
+            profile_id = resolve_agent_profile(args.agent_profile, args.agent_version)
             regression = load_json(args.focused_regression)
-            scenario_case_id = ((regression.get("scenario") if isinstance(regression.get("scenario"), dict) else {}).get("case_id"))
+            require_regression_binding(regression, profile_id)
+            if profile_id not in (known_bad_profile_for(profile_id), fixed_profile_for(profile_id)):
+                raise ValueError("UNSUPPORTED_FOCUSED_PROFILE")
+            scenario_case_id = regression["scenario"].get("case_id")
+            if args.scenario_case is not None and args.scenario_case != scenario_case_id:
+                raise ValueError("AGENT_SCENARIO_MISMATCH")
             run = run_agent_slice(
-                args.agent_profile,
+                profile_id,
                 fault_profile=args.fault,
                 api_key=os.environ.get("DEEPSEEK_API_KEY"),
                 model=args.model,
-                scenario_case_id=scenario_case_id if isinstance(scenario_case_id, str) else args.scenario_case,
+                scenario_case_id=scenario_case_id,
                 environment_profile=args.environment_profile,
             )
             run_path = write_artifact(run, args.output, os.environ.get("DEEPSEEK_API_KEY", ""))
-            result = evaluate_regression_run(regression, run, args.agent_profile)
+            result = evaluate_regression_run(regression, run, profile_id)
             updated = record_focused_rerun(regression, result)
             result_path = write_named_artifact(
                 result,
@@ -313,7 +317,7 @@ def main(argv: list[str] | None = None) -> int:
             })
             return 0 if validation["same_failure"] else 1
         artifact = run_agent_slice(
-            args.agent_profile,
+            resolve_agent_profile(args.agent_profile, args.agent_version),
             fault_profile=args.fault,
             api_key=os.environ.get("DEEPSEEK_API_KEY"),
             model=args.model,

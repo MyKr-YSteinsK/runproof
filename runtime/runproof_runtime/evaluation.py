@@ -17,15 +17,22 @@ from pathlib import Path
 from typing import Any, Sequence
 
 from . import RUNTIME_VERSION
+from .agent import NORMAL_AGENT_PROFILE
 from .agent_contract import (
+    EVALUATION_CATEGORY_NORMAL,
+    EVALUATION_CATEGORY_RECOVERY,
+    EVALUATION_CATEGORY_REGRESSION,
     INCIDENT_FIXED_CANDIDATE_AGENT_PROFILE,
     agent_contract_for_profile,
     agent_profile_for,
+    evaluation_oracles_for_profile,
+    require_agent_environment,
+    require_agent_scenario,
     run_agent_slice,
 )
 from .evidence import assert_safe_artifact, redact, runtime_source_sha256, timestamp, write_artifact
 from .models import OUTCOMES, RuntimeFailure
-from .regression import evaluate_regression_run
+from .regression import evaluate_regression_run, require_regression_binding
 from .scenario import SCENARIO
 
 
@@ -34,9 +41,6 @@ EVALUATION_RESULT_SCHEMA_VERSION = "rpf-evaluation-result-v1"
 EVALUATION_COMPARISON_SCHEMA_VERSION = "rpf-evaluation-comparison-v1"
 EVALUATION_SUITE_ID = "rpf-minimal-reliability-suite"
 EVALUATION_SUITE_VERSION = "1.0.0"
-EVALUATION_CATEGORY_NORMAL = "Normal / Functional"
-EVALUATION_CATEGORY_RECOVERY = "Recovery / Fault"
-EVALUATION_CATEGORY_REGRESSION = "Historical Regression"
 EVALUATION_CATEGORIES = {
     EVALUATION_CATEGORY_NORMAL,
     EVALUATION_CATEGORY_RECOVERY,
@@ -130,6 +134,7 @@ def build_minimal_suite(regression: dict[str, Any]) -> dict[str, Any]:
 
     regression_ref = _regression_ref(regression)
     scenario_ref = _scenario_ref()
+    oracles = evaluation_oracles_for_profile(NORMAL_AGENT_PROFILE)
     members = [
         {
             "member_id": "normal-functional",
@@ -145,7 +150,7 @@ def build_minimal_suite(regression: dict[str, Any]) -> dict[str, Any]:
                 "ordering": 1,
             },
             "expected_evidence": {
-                "oracle_id": "rpf-deterministic-state-verifier@1.0.0",
+                "oracle_id": oracles[EVALUATION_CATEGORY_NORMAL],
                 "valid_item_results": ["PASS", "FAIL"],
                 "required_facts": ["initial_state_verification", "actual_state_verification", "verification"],
             },
@@ -164,7 +169,7 @@ def build_minimal_suite(regression: dict[str, Any]) -> dict[str, Any]:
                 "ordering": 2,
             },
             "expected_evidence": {
-                "oracle_id": "rpf-response-lost-reconcile@1.0.0",
+                "oracle_id": oracles[EVALUATION_CATEGORY_RECOVERY],
                 "valid_item_results": ["PASS", "FAIL"],
                 "required_facts": ["fault", "reconcile", "actual_state_verification"],
                 "fault_id": "side_effect_success_response_lost",
@@ -185,7 +190,7 @@ def build_minimal_suite(regression: dict[str, Any]) -> dict[str, Any]:
                 "ordering": 3,
             },
             "expected_evidence": {
-                "oracle_id": "rpf-regression-oracle@rpf-regression-result-v1",
+                "oracle_id": oracles[EVALUATION_CATEGORY_REGRESSION],
                 "valid_item_results": ["PASS", "FAIL"],
                 "required_facts": ["regression_result", "run_ref", "regression_ref"],
                 "contract_source": "stable Regression ref; do not copy the Regression definition",
@@ -234,6 +239,7 @@ def build_incident_suite(regression: dict[str, Any]) -> dict[str, Any]:
     )
 
     contract = agent_contract_for_profile(INCIDENT_FIXED_CANDIDATE_AGENT_PROFILE)
+    oracles = evaluation_oracles_for_profile(INCIDENT_FIXED_CANDIDATE_AGENT_PROFILE)
     regression_ref = _regression_ref(regression)
 
     def scenario_ref(case_id: str) -> dict[str, str]:
@@ -252,7 +258,7 @@ def build_incident_suite(regression: dict[str, Any]) -> dict[str, Any]:
             "scenario_ref": scenario_ref(CASE_LOCAL),
             "regression_ref": None,
             "execution": {"fault_profile": "none", "fresh_per_run": True, "ordering": 1},
-            "expected_evidence": {"oracle_id": f"rpf-incident-remediation-verifier@1.0.0", "valid_item_results": ["PASS", "FAIL"], "required_facts": ["dependency_facts", "remediation_side_effect", "recovery_verification"]},
+            "expected_evidence": {"oracle_id": oracles[EVALUATION_CATEGORY_NORMAL], "valid_item_results": ["PASS", "FAIL"], "required_facts": ["dependency_facts", "remediation_side_effect", "recovery_verification"]},
         },
         {
             "member_id": CASE_RESPONSE_LOST,
@@ -263,7 +269,7 @@ def build_incident_suite(regression: dict[str, Any]) -> dict[str, Any]:
             "scenario_ref": scenario_ref(CASE_RESPONSE_LOST),
             "regression_ref": None,
             "execution": {"fault_profile": "response-lost", "fresh_per_run": True, "ordering": 2},
-            "expected_evidence": {"oracle_id": "rpf-incident-response-lost-reconcile@1.0.0", "valid_item_results": ["PASS", "FAIL"], "required_facts": ["fault", "reconcile", "effect_count"], "fault_id": "side_effect_success_response_lost", "pass_requires": ["planned", "triggered", "observed", "reconciled", "effect_count_1"]},
+            "expected_evidence": {"oracle_id": oracles[EVALUATION_CATEGORY_RECOVERY], "valid_item_results": ["PASS", "FAIL"], "required_facts": ["fault", "reconcile", "effect_count"], "fault_id": "side_effect_success_response_lost", "pass_requires": ["planned", "triggered", "observed", "reconciled", "effect_count_1"]},
         },
         {
             "member_id": CASE_EXTERNAL,
@@ -274,7 +280,7 @@ def build_incident_suite(regression: dict[str, Any]) -> dict[str, Any]:
             "scenario_ref": scenario_ref(CASE_EXTERNAL),
             "regression_ref": copy.deepcopy(regression_ref),
             "execution": {"fault_profile": "none", "fresh_per_run": True, "ordering": 3},
-            "expected_evidence": {"oracle_id": "rpf-incident-regression-oracle@rpf-regression-result-v1", "valid_item_results": ["PASS", "FAIL"], "required_facts": ["regression_result", "dependency_facts", "remediation_side_effect"], "contract_source": "stable Incident Regression ref; do not copy the Regression definition"},
+            "expected_evidence": {"oracle_id": oracles[EVALUATION_CATEGORY_REGRESSION], "valid_item_results": ["PASS", "FAIL"], "required_facts": ["regression_result", "dependency_facts", "remediation_side_effect"], "contract_source": "stable Incident Regression ref; do not copy the Regression definition"},
         },
     ]
     return {
@@ -338,6 +344,8 @@ def _validate_generic_suite(suite: dict[str, Any], regression: dict[str, Any] | 
             if member_id in seen:
                 errors.append("DUPLICATE_MEMBER_ID")
             seen.add(member_id)
+            if member.get("category") not in EVALUATION_CATEGORIES:
+                errors.append(f"UNKNOWN_MEMBER_CATEGORY:{member_id}")
             if member.get("stable_ref") != _member_ref_for(suite_id, suite_version, member_id):
                 errors.append(f"MEMBER_STABLE_REF:{member_id}")
             scenario_ref = member.get("scenario_ref")
@@ -1345,6 +1353,53 @@ def write_named_artifact(value: dict[str, Any], output_dir: Path, filename: str,
     return path
 
 
+def _require_suite_binding(metadata: dict[str, Any], regression: dict[str, Any], profile_id: str) -> None:
+    contract = agent_contract_for_profile(profile_id)
+    if metadata["agent_domain"] != contract["agent_domain"]:
+        raise RuntimeFailure("HARNESS", "AGENT_CONTRACT_MISMATCH")
+    supplied = metadata.get("agent_contract")
+    if supplied is not None:
+        if not isinstance(supplied, dict):
+            raise RuntimeFailure("HARNESS", "AGENT_CONTRACT_MISMATCH")
+        if supplied.get("verifier_ref") != contract["verifier_ref"]:
+            raise RuntimeFailure("HARNESS", "AGENT_VERIFIER_MISMATCH")
+        if any(supplied.get(key) != value for key, value in contract.items() if key != "supported_profiles"):
+            raise RuntimeFailure("HARNESS", "AGENT_CONTRACT_MISMATCH")
+        profiles = supplied.get("supported_profiles")
+        if (not isinstance(profiles, list) or profile_id not in profiles
+                or any(profile not in contract["supported_profiles"] for profile in profiles)):
+            raise RuntimeFailure("HARNESS", "AGENT_CONTRACT_MISMATCH")
+    if "scenario_ref" in metadata and metadata["scenario_ref"] != contract["scenario_ref"]:
+        raise RuntimeFailure("HARNESS", "AGENT_SCENARIO_MISMATCH")
+
+    require_regression_binding(regression, profile_id)
+    oracles = evaluation_oracles_for_profile(profile_id)
+    for member in metadata["members"]:
+        scenario = member["scenario_ref"]
+        require_agent_scenario(profile_id, scenario)
+        if member["expected_evidence"]["oracle_id"] != oracles[member["category"]]:
+            raise RuntimeFailure("HARNESS", "AGENT_VERIFIER_MISMATCH")
+        if member["category"] == EVALUATION_CATEGORY_REGRESSION and scenario.get("case_id") != regression["scenario"].get("case_id"):
+            raise RuntimeFailure("HARNESS", "AGENT_SCENARIO_MISMATCH")
+
+
+def require_evaluation_execution(
+    suite: dict[str, Any],
+    regression: dict[str, Any],
+    profile_id: str,
+    environment_profile: str | None = None,
+) -> dict[str, Any]:
+    """Validate every member and its Agent binding before any dispatch."""
+
+    suite_errors = validate_suite_artifact(suite, regression)
+    if suite_errors:
+        raise ValueError("INVALID_SUITE:" + ",".join(suite_errors))
+    metadata = _suite_metadata(suite)
+    require_agent_environment(profile_id, environment_profile)
+    _require_suite_binding(metadata, regression, profile_id)
+    return metadata
+
+
 def execute_evaluation(
     suite: dict[str, Any],
     regression: dict[str, Any],
@@ -1358,10 +1413,7 @@ def execute_evaluation(
 ) -> dict[str, Any]:
     """Run every member sequentially with a fresh environment and write local artifacts."""
 
-    suite_errors = validate_suite_artifact(suite, regression)
-    if suite_errors:
-        raise ValueError("INVALID_SUITE:" + ",".join(suite_errors))
-    metadata = _suite_metadata(suite)
+    metadata = require_evaluation_execution(suite, regression, agent_profile_id, environment_profile)
     evaluation_id = evaluation_id or f"evaluation-{uuid.uuid4()}"
     started_at = timestamp()
     runs: list[dict[str, Any]] = []

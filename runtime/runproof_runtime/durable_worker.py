@@ -20,23 +20,26 @@ import re
 from pathlib import Path
 from typing import Any
 
-from .agent import FIXED_CANDIDATE_AGENT_PROFILE, KNOWN_BAD_AGENT_PROFILE, NORMAL_AGENT_PROFILE
-from .agent_contract import INCIDENT_FIXED_CANDIDATE_AGENT_PROFILE, INCIDENT_KNOWN_BAD_AGENT_PROFILE
+from .agent_contract import (
+    INCIDENT_FIXED_CANDIDATE_AGENT_PROFILE,
+    INCIDENT_KNOWN_BAD_AGENT_PROFILE,
+    agent_profile_for,
+    build_registered_suite,
+    registered_environment_profiles,
+    registered_profile_ids,
+    require_agent_environment,
+    require_agent_identity,
+    run_agent_slice,
+)
 from .control_plane_client import ControlPlaneClient, ControlPlaneClientError
-from .evaluation import build_minimal_suite, execute_evaluation, validate_suite_artifact
+from .evaluation import execute_evaluation, require_evaluation_execution
 from .failure_case import load_json
-from .incident import CASE_EXTERNAL, CASE_LOCAL, CASE_RESPONSE_LOST, run_incident_slice, write_incident_artifact
+from .incident import CASE_EXTERNAL, CASE_LOCAL, CASE_RESPONSE_LOST, write_incident_artifact
+from .models import RuntimeFailure
 from .observability import canonical_attributes, get_observability, reset_observability
 
 
 WORKER_RESULT_SCHEMA = "rpf-durable-worker-result-v1"
-SUPPORTED_PROFILES = {
-    NORMAL_AGENT_PROFILE,
-    KNOWN_BAD_AGENT_PROFILE,
-    FIXED_CANDIDATE_AGENT_PROFILE,
-    INCIDENT_KNOWN_BAD_AGENT_PROFILE,
-    INCIDENT_FIXED_CANDIDATE_AGENT_PROFILE,
-}
 UNRESOLVED_OPERATION_STATES = {"PREPARED", "IN_FLIGHT", "UNKNOWN_OUTCOME"}
 
 
@@ -99,20 +102,38 @@ def _safe_contract(job: dict[str, Any]) -> dict[str, Any]:
     if contract != "rpf-evaluation-execution-v1":
         raise WorkerFailure("UNSUPPORTED_WORKER_CONTRACT")
     profile = payload.get("agent_profile")
-    if profile not in SUPPORTED_PROFILES:
+    if profile not in registered_profile_ids():
         raise WorkerFailure("UNKNOWN_AGENT_PROFILE")
     for key in ("regression_path", "output_dir", "evaluation_id"):
         if not isinstance(payload.get(key), str) or not payload[key]:
             raise WorkerFailure(f"INVALID_WORKER_CONTRACT:{key}")
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", str(payload["evaluation_id"])):
         raise WorkerFailure("INVALID_WORKER_CONTRACT:evaluation_id")
-    if payload.get("environment_profile") not in {None, "single-container", "multi-service-toxiproxy-v1"}:
+    environment = payload.get("environment_profile")
+    if environment is not None and environment not in registered_environment_profiles():
         raise WorkerFailure("INVALID_WORKER_CONTRACT:environment_profile")
+    try:
+        require_agent_environment(profile, environment)
+    except RuntimeFailure as error:
+        raise WorkerFailure(error.code) from error
     return payload
 
 
 def _fingerprint(value: str) -> str:
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+
+def _read_evaluation_for_profile(path: Path, profile_id: str) -> dict[str, Any]:
+    evaluation = load_json(path)
+    metadata = evaluation.get("evaluation")
+    if not isinstance(metadata, dict) or metadata.get("evaluation_id") != path.stem:
+        raise RuntimeFailure("HARNESS", "EVALUATION_IDENTITY_MISMATCH")
+    agent = metadata.get("agent")
+    require_agent_identity(profile_id, agent)
+    if (agent.get("configuration_id") != profile_id
+            or agent.get("agent_version") != agent_profile_for(profile_id)["agent_version"]):
+        raise RuntimeFailure("HARNESS", "AGENT_VERSION_PROFILE_MISMATCH")
+    return evaluation
 
 
 def _owner_from_claim(claim: dict[str, Any], worker_id: str) -> dict[str, Any]:
@@ -265,6 +286,10 @@ class DurableEvaluationWorker:
                 return self._execute_claimed(job_id, owner)
             except ControlPlaneClientError:
                 raise
+            except RuntimeFailure as error:
+                execute_span.error(error, "worker_execution_error")
+                self._fail_platform_if_possible(job_id, owner, error.code)
+                raise WorkerFailure(error.code) from error
             except Exception as error:
                 execute_span.error(error, "worker_execution_error")
                 self._fail_platform_if_possible(job_id, owner, f"WORKER_EXCEPTION_{type(error).__name__}")
@@ -288,32 +313,12 @@ class DurableEvaluationWorker:
         if payload.get("contract") == "rpf-statistical-trial-execution-v1":
             return self._execute_statistical_trial(job_id, owner, payload)
         evaluation_id = str(payload["evaluation_id"])
-        operation_id = f"operation-{job_id}-evaluation-dispatch"
-        environment_id = str(payload.get("operation_environment_id") or f"worker-environment-{job_id}")
-        self.client.prepare_operation(
-            job_id,
-            owner,
-            operation_id=operation_id,
-            environment_id=environment_id,
-            operation_fingerprint=_fingerprint(f"{job_id}:{evaluation_id}:{payload['agent_profile']}"),
-        )
-        operation = self.client.get_operation(job_id, operation_id).get("operation", {})
-        if operation.get("status") in {"PREPARED", "NOT_SUBMITTED"}:
-            cancelled = self._cancel_if_requested(job_id, owner)
-            if cancelled is not None:
-                return cancelled
-            self.client.dispatch_operation(job_id, operation_id, owner)
-        cancelled = self._cancel_if_requested(job_id, owner)
-        if cancelled is not None:
-            return cancelled
+        profile_id = str(payload["agent_profile"])
         output_dir = _safe_path(payload["output_dir"], "output_dir", self.repo_root, self.allowed_io_roots)
         evaluation_path = output_dir / f"{evaluation_id}.json"
-        if evaluation_path.is_file():
-            # A restarted worker resumes from the durable artifact boundary;
-            # it must not execute the Agent again.
-            evaluation = json.loads(evaluation_path.read_text(encoding="utf-8"))
-            paths = self._existing_evaluation_paths(evaluation, output_dir)
-        else:
+        evaluation = _read_evaluation_for_profile(evaluation_path, profile_id) if evaluation_path.is_file() else None
+        suite = regression = None
+        if evaluation is None:
             regression_path = _safe_path(payload["regression_path"], "regression_path", self.repo_root, self.allowed_io_roots)
             if not regression_path.is_file():
                 raise WorkerFailure("REGRESSION_INPUT_MISSING")
@@ -325,19 +330,48 @@ class DurableEvaluationWorker:
                     raise WorkerFailure("SUITE_INPUT_MISSING")
                 suite = load_json(suite_path)
             else:
-                suite = build_minimal_suite(regression)
-            suite_errors = validate_suite_artifact(suite, regression)
-            if suite_errors:
-                raise WorkerFailure("INVALID_EVALUATION_SUITE")
+                suite = build_registered_suite(regression)
+            try:
+                require_evaluation_execution(suite, regression, profile_id, payload.get("environment_profile"))
+            except ValueError as error:
+                raise WorkerFailure("INVALID_EVALUATION_SUITE") from error
+
+        operation_id = f"operation-{job_id}-evaluation-dispatch"
+        environment_id = str(payload.get("operation_environment_id") or f"worker-environment-{job_id}")
+        self.client.prepare_operation(
+            job_id,
+            owner,
+            operation_id=operation_id,
+            environment_id=environment_id,
+            operation_fingerprint=_fingerprint(f"{job_id}:{evaluation_id}:{profile_id}"),
+        )
+        operation = self.client.get_operation(job_id, operation_id).get("operation", {})
+        if operation.get("status") in {"PREPARED", "NOT_SUBMITTED"}:
+            cancelled = self._cancel_if_requested(job_id, owner)
+            if cancelled is not None:
+                return cancelled
+            self.client.dispatch_operation(job_id, operation_id, owner)
+        cancelled = self._cancel_if_requested(job_id, owner)
+        if cancelled is not None:
+            return cancelled
+        if evaluation is None and evaluation_path.is_file():
+            evaluation = _read_evaluation_for_profile(evaluation_path, profile_id)
+        if evaluation is not None:
+            # A restarted worker resumes from the durable artifact boundary;
+            # it must not execute the Agent again.
+            paths = self._existing_evaluation_paths(evaluation, output_dir)
+        else:
+            if suite is None or regression is None:
+                raise WorkerFailure("EVALUATION_ARTIFACT_DISAPPEARED")
             with get_observability().span(
                 "runproof.verifier.evaluate",
-                canonical_attributes(job_id=job_id, attempt_id=owner["attempt_id"], agent_id=str(payload["agent_profile"])),
+                canonical_attributes(job_id=job_id, attempt_id=owner["attempt_id"], agent_id=profile_id),
             ) as verifier_scope:
                 try:
                     result = execute_evaluation(
                         suite,
                         regression,
-                        str(payload["agent_profile"]),
+                        profile_id,
                         output_dir,
                         api_key=None,
                         evaluation_id=evaluation_id,
@@ -420,10 +454,10 @@ class DurableEvaluationWorker:
             run = json.loads(trial_path.read_text(encoding="utf-8"))
         else:
             profile = INCIDENT_FIXED_CANDIDATE_AGENT_PROFILE if behavior == "PASS" else INCIDENT_KNOWN_BAD_AGENT_PROFILE
-            run = run_incident_slice(
-                str(payload["scenario_case_id"]),
+            run = run_agent_slice(
+                profile,
+                scenario_case_id=str(payload["scenario_case_id"]),
                 fault_profile=str(payload["fault_profile"]),
-                agent_profile_id=profile,
             )
             write_incident_artifact(run, output_dir, trial_path.name)
         run_meta = run.get("run") if isinstance(run.get("run"), dict) else {}

@@ -610,6 +610,17 @@ RPF-131 预检、RPF-132 验证和发送前读回，以及上面的 RPF-134 验�
 
 用证据绑定的源码版本复查封存现场。已核对原件所用源码分别为 RPF-131 `d83bf172dc7b85222605ad8d2a680c5bbdf6101f`、RPF-132 `4c1509204b44590afefff12839feac6d45139c26`、RPF-134 `00f5ca908743742de06fe4e8ef253fe4508266bf`。RPF-135 起的新运行使用更新后的源码指纹。复查仍要求指纹匹配，当前 RPF-134 入口遇到旧策略对照的 manifest 返回 `COMPARISON_MANIFEST`、退出 3。[RPF-135 实测身份](https://github.com/MyKr-YSteinsK/runproof/blob/888456c4bebf7145bdbcdce24b20f7f56ffdd129/docs/project/CURRENT_STATE.md#2026-11-30--rpf-135-首步退款意图只读复核)
 
+## 运行已登记的 Agent
+
+在仓库根用已核对的 Python 运行。`--agent-profile` 选择运行配置，`--agent-version` 选择版本。只给唯一版本也能找到对应配置。同时指定时，两者须指向同一登记。不填时沿用生产变更 Agent 的默认配置。
+
+```powershell
+python -B -m runtime.runproof_runtime --agent-version 1.0.1-evidence-supported-remediation --scenario-case response-lost --fault response-lost --output .local/agent-check/incident
+python -B -m runtime.runproof_runtime --agent-profile incident-remediation-agent-v1-fixed --focused-regression runtime/reviewed-rpf16-incident-regression.json --output .local/agent-check/focused
+```
+
+这两个命令使用进程内合成数据。第一个检查回复丢失后能否通过只读核对确认效果，第二个用已审查的用例复查旧故障。终端打印结果和 JSON 路径，请为新一轮选择新的输出目录。Agent、版本、场景或核验身份不匹配时，会在运行前拒绝。 [RPF-255](https://github.com/MyKr-YSteinsK/runproof/issues/144)
+
 ## 快速校验
 
 按修改选取，在仓库根运行。`python` 表示已核对的解释器。在当前 Windows 终端可用 `& $runproofPython` 调用其确切路径。

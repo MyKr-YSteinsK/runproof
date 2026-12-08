@@ -13,11 +13,13 @@ from typing import Any, Iterable, Sequence
 from . import RUNTIME_VERSION
 from .agent import FIXED_CANDIDATE_AGENT_PROFILE, KNOWN_BAD_AGENT_PROFILE
 from .agent_contract import (
-    INCIDENT_AGENT_ID,
-    agent_contract_for_profile,
+    agent_profile_for,
     fixed_profile_for,
     known_bad_profile_for,
     regression_contract_for_case,
+    regression_oracle_for_profile,
+    require_agent_identity,
+    require_agent_scenario,
     run_agent_slice,
 )
 from .evidence import assert_safe_artifact, redact, timestamp, write_artifact
@@ -106,10 +108,10 @@ def regression_identity(case: dict[str, Any]) -> str:
 def build_regression_contract(case: dict[str, Any]) -> dict[str, Any]:
     """Materialize the explicit safe behavior and failure/pass oracles."""
 
-    incident_contract = regression_contract_for_case(case)
-    if incident_contract is not None:
-        return incident_contract
+    return regression_contract_for_case(case)
 
+
+def _build_production_regression_contract(case: dict[str, Any]) -> dict[str, Any]:
     classification = _required_object(case.get("classification"), "classification")
     observation = _required_object(case.get("failure_observation"), "failure_observation")
     signature = _case_signature(case)
@@ -229,21 +231,25 @@ def _relevance_gate(case: dict[str, Any]) -> dict[str, Any]:
     validation = case.get("validation") if isinstance(case.get("validation"), dict) else {}
     validation_checks = validation.get("checks") if isinstance(validation.get("checks"), dict) else {}
     scenario = _required_object(case.get("scenario"), "scenario")
-    if agent.get("agent_id") == INCIDENT_AGENT_ID:
-        expected_profile = known_bad_profile_for(str(agent.get("configuration_id"))) if agent.get("configuration_id") else ""
-        checks = {
-            "deterministic_agent_attribution": classification.get("outcome") == "FAIL" and classification.get("attribution") == "Agent" and classification.get("deterministic") is True,
-            "known_versioned_agent_defect": agent.get("configuration_id") == expected_profile and agent.get("defect_id") == "incident-symptom-driven-remediation-v1",
-            "provider_environment_not_failure_source": validation_checks.get("provider_environment_not_failure_source") is True,
-            "valid_reference_scenario": scenario.get("scenario_id") == "incident-remediation" and scenario.get("scenario_version") == "1.0.0",
-        }
-    else:
-        checks = {
-            "deterministic_agent_attribution": classification.get("outcome") == "FAIL" and classification.get("attribution") == "Agent" and classification.get("deterministic") is True,
-            "known_versioned_agent_defect": agent.get("defect_id") == "agent-mutation-before-observation-v1" and agent.get("agent_version") == "1.0.0-known-bad-unsafe-precondition",
-            "provider_environment_not_failure_source": validation_checks.get("provider_environment_not_failure_source") is True,
-            "valid_reference_scenario": scenario.get("scenario_id") == SCENARIO["scenario_id"] and scenario.get("scenario_version") == SCENARIO["scenario_version"],
-        }
+    profile_id = agent.get("configuration_id")
+    known_defect = valid_scenario = False
+    try:
+        require_agent_identity(profile_id, agent)
+        known_bad = agent_profile_for(known_bad_profile_for(profile_id))
+        known_defect = all(
+            known_bad.get(key) and agent.get(key) == known_bad[key]
+            for key in ("configuration_id", "agent_version", "defect_id")
+        )
+        require_agent_scenario(profile_id, scenario)
+        valid_scenario = True
+    except RuntimeFailure:
+        pass
+    checks = {
+        "deterministic_agent_attribution": classification.get("outcome") == "FAIL" and classification.get("attribution") == "Agent" and classification.get("deterministic") is True,
+        "known_versioned_agent_defect": known_defect,
+        "provider_environment_not_failure_source": validation_checks.get("provider_environment_not_failure_source") is True,
+        "valid_reference_scenario": valid_scenario,
+    }
     return {
         "status": "PASS" if all(checks.values()) else "BLOCKED",
         "checks": checks,
@@ -364,7 +370,7 @@ def evaluate_promotion(
     contract_error: str | None = None
     try:
         contract = build_regression_contract(case)
-    except ValueError as error:
+    except (RuntimeFailure, ValueError) as error:
         contract = {}
         contract_error = str(error)
     gates = {
@@ -546,18 +552,43 @@ def validate_regression_artifact(regression: dict[str, Any]) -> list[str]:
     return errors
 
 
+def require_regression_binding(regression: dict[str, Any], profile_id: str) -> None:
+    """Check a Regression's scope before executing its Agent."""
+
+    errors = validate_regression_artifact(regression)
+    if errors:
+        raise ValueError("INVALID_REGRESSION_DEFINITION:" + ",".join(errors))
+    scenario = regression.get("scenario")
+    contract_scenario = regression["contract"].get("scenario")
+    agent = regression.get("agent")
+    require_agent_identity(profile_id, agent, id_field="agent_family")
+    known_bad = agent_profile_for(known_bad_profile_for(profile_id))
+    if (("known_bad_version" in agent and agent["known_bad_version"] != known_bad["agent_version"])
+            or ("configuration_id" in agent and agent["configuration_id"] != known_bad["configuration_id"])):
+        raise RuntimeFailure("HARNESS", "AGENT_VERSION_PROFILE_MISMATCH", "INVALID")
+    require_agent_scenario(profile_id, scenario)
+    require_agent_scenario(profile_id, contract_scenario)
+    if scenario.get("case_id") != contract_scenario.get("case_id"):
+        raise RuntimeFailure("HARNESS", "AGENT_SCENARIO_MISMATCH", "INVALID")
+    source = regression["source_failure_case"]["failure_signature"]["components"]
+    if source.get("agent_family") != agent["agent_family"]:
+        raise RuntimeFailure("HARNESS", "AGENT_CONTRACT_MISMATCH", "INVALID")
+    if source.get("scenario") != f"{scenario['scenario_id']}@{scenario['scenario_version']}":
+        raise RuntimeFailure("HARNESS", "AGENT_SCENARIO_MISMATCH", "INVALID")
+
+
 def _result_oracle_checks(regression: dict[str, Any], run: dict[str, Any], profile_id: str) -> tuple[str, dict[str, Any], str]:
     errors = validate_regression_artifact(regression)
     if errors:
         return "INVALID", {"definition_errors": errors}, "INVALID_REGRESSION_DEFINITION"
     try:
-        profile_contract = agent_contract_for_profile(profile_id)
+        oracle = regression_oracle_for_profile(profile_id)
     except RuntimeFailure:
-        profile_contract = None
-    if profile_contract is not None and profile_contract.get("agent_id") == INCIDENT_AGENT_ID:
-        from .incident import evaluate_incident_regression_run
+        return "INVALID", {"profile_allowed": False}, "UNSUPPORTED_FOCUSED_PROFILE"
+    return oracle(regression, run, profile_id)
 
-        return evaluate_incident_regression_run(regression, run, profile_id)
+
+def _production_regression_oracle(regression: dict[str, Any], run: dict[str, Any], profile_id: str) -> tuple[str, dict[str, Any], str]:
     if profile_id not in {KNOWN_BAD_AGENT_PROFILE, FIXED_CANDIDATE_AGENT_PROFILE}:
         return "INVALID", {"profile_allowed": False}, "UNSUPPORTED_FOCUSED_PROFILE"
     run_meta = _required_object(run.get("run"), "run")
@@ -774,13 +805,16 @@ def _collect_stability_runs(
     api_key: str | None = None,
     model: str | None = None,
 ) -> tuple[list[dict[str, Any]], list[Path]]:
+    agent = _required_object(case.get("agent"), "agent")
+    profile_id = str(agent.get("configuration_id"))
+    scenario = _required_object(case.get("scenario"), "scenario")
+    require_agent_identity(profile_id, agent)
+    require_agent_scenario(profile_id, scenario)
     stability_runs: list[dict[str, Any]] = []
     stability_paths: list[Path] = []
     for _ in range(MIN_STABILITY_RUNS):
-        agent = _required_object(case.get("agent"), "agent")
-        scenario = _required_object(case.get("scenario"), "scenario")
         run = run_agent_slice(
-            str(agent.get("configuration_id")),
+            profile_id,
             api_key=api_key,
             model=model,
             scenario_case_id=scenario.get("case_id") if isinstance(scenario.get("case_id"), str) else None,

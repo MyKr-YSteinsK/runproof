@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from . import RUNTIME_VERSION
-from .agent_contract import run_agent_slice
+from .agent_contract import require_agent_identity, require_agent_scenario, run_agent_slice
 from .evidence import assert_safe_artifact, redact, timestamp, write_artifact
 from .models import FAILURE_CASE_SCHEMA_VERSION, FAILURE_SIGNATURE_VERSION, RuntimeFailure
 from .runner import run_slice
@@ -262,6 +262,8 @@ def reproduce_failure_case(case: dict[str, Any], *, api_key: str | None = None, 
     if not isinstance(profile_id, str) or not profile_id:
         raise RuntimeFailure("HARNESS", "FAILURE_CASE_AGENT_PROFILE_MISSING")
     scenario = _required_object(case.get("scenario"), "scenario")
+    require_agent_identity(profile_id, agent)
+    require_agent_scenario(profile_id, scenario)
     reproduction = run_agent_slice(
         profile_id,
         api_key=api_key,
