@@ -22,6 +22,9 @@
 :is(.ca-prepared-evidence,.ca-config-save-form) label{display:grid;align-content:start;gap:4px;min-width:0}
 :is(.ca-prepared-evidence,.ca-config-save-form) input[type=text],.ca-prepared-evidence select,.ca-prepared-evidence textarea{box-sizing:border-box;width:100%;min-width:0;padding:7px 10px;border:1px solid #648f90;border-radius:6px;background:#fff;color:#122939;font:inherit}
 .ca-config-save-form input[type=file]{max-width:100%;min-width:0;font:inherit}
+.ca-config-save-form textarea{box-sizing:border-box;width:100%;resize:vertical;font:inherit}
+.ca-config-save-form summary+label{margin-top:8px}
+.ca-config-save-fields{display:grid;gap:10px}
 .ca-prepared-evidence textarea{resize:vertical}
 .ca-prepared-evidence .ca-prepared-handoff{display:flex;align-items:center;gap:8px}
 .ca-prepared-evidence input[aria-invalid=true]{border-color:#a84321}

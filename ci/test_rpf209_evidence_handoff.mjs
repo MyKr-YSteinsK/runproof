@@ -212,7 +212,7 @@ async function browserScratch(task) {
   const buildRelative = relative(local, build);
   assert.ok(buildRelative && !buildRelative.startsWith("..") && !isAbsolute(buildRelative), "the test serves a build under .local");
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
-  assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259"].includes(scratchTask));
+  assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
   await mkdir(scratchParent, { recursive: true });
   assert.equal(await realpath(scratchParent), scratchParent);
@@ -538,6 +538,215 @@ test("the browser checks ConfigCenter evidence through the original verifier and
     widths: [390, 1280], externalRequests: 0 };
   await writeFile(join(scratch, "config-save-browser.json"), JSON.stringify(receipt, null, 2));
   t.diagnostic("RPF-259 " + JSON.stringify(receipt));
+});
+
+test("a ConfigCenter handoff is rechecked before the receiver compares added evidence", { timeout: 90000 }, async t => {
+  const { scratch, downloads } = await browserScratch("rpf-260");
+  const python = executable("RPF209_PYTHON");
+  const state = (version, digit) => ({ version, settingsSha256: digit.repeat(64) });
+  const operation = { app: "fixture", env: "test", key: "feature.enabled", number: "config-handoff-1",
+    kind: "CONFIG_UPSERT", intentSha256: "a".repeat(64) };
+  const target = { sourceCommit: "b".repeat(40), jarSha256: "c".repeat(64), id: "d".repeat(32) };
+  const desired = state(2, "2");
+  const intentDoc = { schema: "rpf-config-save-intent-v1", target, operation, before: state(1, "1"), desired };
+  const snapshotDoc = { schema: "rpf-config-save-snapshot-v1", target, operation, current: state(3, "3"),
+    originalHistory: desired, historyCount: 2, namespaceRevision: 3,
+    receipt: { status: "MATCHING_RECEIPT", result: desired } };
+  const make = async (name, data) => {
+    const file = join(scratch, name + ".json");
+    await writeFile(file, JSON.stringify(data, null, 2) + "\r\n");
+    return readEvidence(file);
+  };
+  const intent = await make("发送方原意图", intentDoc);
+  const snapshot = await make("received snapshot", snapshotDoc);
+  const later = await make("later snapshot", { ...snapshotDoc, current: state(4, "4"), historyCount: 3, namespaceRevision: 4 });
+  const wrongRequest = await make("wrong request", { ...snapshotDoc, operation: { ...operation, number: "another-request" } });
+  const wrongTarget = await make("wrong database", { ...snapshotDoc, target: { ...target, id: "e".repeat(32) } });
+  const web = await startConfigSavePage(t, scratch, python);
+  const sender = await evidenceBrowser(t, executable("RPF209_BROWSER"), scratch, downloads, web);
+  const { browser, events } = sender;
+  const peer = await browser.openPage();
+  const receiver = evidencePage(peer.page, events, web, downloads);
+  const panel = "#ca-config-save";
+  const comparison = "[aria-label='Handoff and additional evidence comparison']";
+  const control = name => panel + " [name=" + name + "]";
+  const buttons = panel + " button";
+  const read = (tab, selector) => tab.evaluate("document.querySelector(" + JSON.stringify(selector) + ")?.innerText");
+  const has = (tab, expected) => until(expected, async () => (await read(tab, panel))?.includes(expected));
+  const verify = tab => tab.click(buttons, "Verify configuration evidence");
+  const count = tab => tab.evaluate("configPosts.length");
+
+  async function open(tab) {
+    await tab.page("Page.addScriptToEvaluateOnNewDocument", { source: `
+      window.configPosts = [];
+      const request = window.fetch.bind(window);
+      window.fetch = async (path, init) => {
+        if (init?.method !== "POST") return request(path, init);
+        const body = JSON.parse(init.body);
+        configPosts.push({path, body});
+        const shouldHold = body.snapshot?.sha256 === window.holdSnapshot && Boolean(window.holdSnapshot);
+        const reply = await request(path, init);
+        if (!shouldHold) return reply;
+        const data = await reply.arrayBuffer();
+        return new Promise(resolve => {
+          window.deliverSupplement = () => {
+            const copy = new Response(data, {status: reply.status});
+            const readJson = copy.json.bind(copy);
+            copy.json = async () => {
+              const value = await readJson();
+              window.supplementRead = true;
+              return value;
+            };
+            resolve(copy);
+          };
+        });
+      };` });
+    await tab.visit(web.origin + route);
+    await until("initial lookup finished", () => tab.evaluate(
+      "Boolean(document.querySelector('#ca-config-save')) && !document.querySelector('.competition-agent').innerText.includes('Looking up the session.')"));
+    await tab.click(panel + " > summary", "Check a ConfigCenter save");
+    await until("configuration panel open", () => tab.evaluate("document.querySelector('#ca-config-save').open"));
+  }
+  async function fill(tab, name, value) {
+    await tab.evaluate("(() => {const el=document.querySelector(" + JSON.stringify(control(name)) + ");el.focus();el.select();return true})()");
+    await tab.page("Input.insertText", { text: value });
+    assert.equal(await tab.evaluate("document.querySelector(" + JSON.stringify(control(name)) + ").value"), value);
+  }
+  async function pick(tab, name, file) {
+    const { root: tree } = await tab.page("DOM.getDocument");
+    const { nodeId } = await tab.page("DOM.querySelector", { nodeId: tree.nodeId, selector: control(name) });
+    await tab.page("DOM.setFileInputFiles", { nodeId, files: [file.file] });
+  }
+  async function loadHandoff(tab, text) {
+    if (!await tab.evaluate("document.getElementById('ca-config-save-import').open")) {
+      await tab.click("#ca-config-save-import > summary", "Load from handoff");
+    }
+    await fill(tab, "handoff", text);
+    const before = await count(tab);
+    await tab.click(buttons, "Load handoff summary");
+    assert.equal(await count(tab), before);
+  }
+  async function add(tab, file, pin = file.hash) {
+    await pick(tab, "additionalSnapshot", file);
+    await fill(tab, "additionalSha", pin);
+  }
+  async function copySummary(tab, title) {
+    await tab.click(panel + " details > summary", title);
+    return tab.copy("Copy handoff summary", buttons);
+  }
+  async function sideBySide(tab, earlier, after) {
+    const display = await until("independent results side by side", () => read(tab, comparison));
+    assert.ok(display.includes("Handoff recheck") && display.includes("Additional snapshot check"));
+    assert.ok(display.includes(earlier) && display.includes(after), display);
+  }
+
+  await open(sender);
+  await fill(sender, "requestNumber", operation.number);
+  await pick(sender, "intent", intent);
+  await fill(sender, "intentSha", intent.hash);
+  await verify(sender);
+  await has(sender, "The read-only snapshot is missing.");
+  const sent = await copySummary(sender, "ConfigCenter handoff summary");
+  assert.ok(sent.includes("snapshotSha256=-") && sent.includes("intentSha256=" + intent.hash));
+  assert.ok(!sent.includes(scratch) && !sent.includes("feature.enabled"));
+
+  await open(receiver);
+  await loadHandoff(receiver, sent.replace(" v1", " v2"));
+  await has(receiver, "The handoff text is invalid.");
+  await loadHandoff(receiver, sent);
+  await has(receiver, "Handoff request and fingerprints loaded.");
+  assert.equal(await count(receiver), 0);
+  assert.equal(await receiver.evaluate("document.querySelector('" + control("intentSha") + "').value"), intent.hash);
+  assert.equal(await receiver.evaluate("document.querySelector('" + control("requestNumber") + "').readOnly"), true);
+  assert.equal(await receiver.evaluate("Boolean(document.querySelector('#ca-config-save dd'))"), false);
+  await verify(receiver);
+  await has(receiver, "Select the original intent file and enter its full SHA-256.");
+  assert.equal(await count(receiver), 0);
+  await pick(receiver, "intent", intent);
+  await add(receiver, snapshot, "0".repeat(64));
+  await verify(receiver);
+  await has(receiver, "The file does not match the trusted SHA-256.");
+  assert.equal(await read(receiver, comparison), undefined);
+
+  await fill(receiver, "additionalSha", snapshot.hash);
+  await verify(receiver);
+  await sideBySide(receiver, "Manual review needed", "Save confirmed");
+  const latest = await copySummary(receiver, "Additional snapshot handoff summary");
+  assert.ok(latest.includes("snapshotSha256=" + snapshot.hash) && latest.includes("currentVersion=3"));
+  const sentBodies = await receiver.evaluate("configPosts.slice(-2)");
+  assert.deepEqual(sentBodies.map(post => post.path), [api + "/config-save/verify", api + "/config-save/verify"]);
+  assert.deepEqual(sentBodies.map(post => post.body.intent),
+    Array(2).fill({ sha256: intent.hash, bytes: intent.bytes.toString("base64") }));
+  assert.equal(sentBodies[0].body.snapshot, undefined);
+  assert.deepEqual(sentBodies[1].body.snapshot, { sha256: snapshot.hash, bytes: snapshot.bytes.toString("base64") });
+  await receiver.evaluate("navigator.clipboard.writeText=async()=>{throw new Error('fixture denied')};true");
+  await receiver.click(buttons, "Copy handoff summary");
+  await has(receiver, "Clipboard unavailable. Select and copy the summary manually.");
+  assert.equal(await read(receiver, panel + " pre"), latest);
+
+  await loadHandoff(sender, latest);
+  await pick(sender, "intent", intent);
+  const beforeMissing = await count(sender);
+  await verify(sender);
+  await has(sender, "Choose the original snapshot from the handoff.");
+  assert.equal(await count(sender), beforeMissing);
+  await pick(sender, "snapshot", snapshot);
+  await add(sender, later);
+  await verify(sender);
+  await sideBySide(sender, "Version at snapshot time\n3", "Version at snapshot time\n4");
+  for (const [file, reason] of [[wrongRequest, "The snapshot belongs to a different configuration request."],
+    [wrongTarget, "The snapshot comes from a different database."]]) {
+    await add(sender, file);
+    await verify(sender);
+    await has(sender, reason);
+    assert.equal(await read(sender, comparison), undefined);
+  }
+
+  const changed = sent.replace("reason=READBACK_UNAVAILABLE", "reason=ORIGINAL_RECEIPT_MISSING");
+  await loadHandoff(receiver, changed);
+  await pick(receiver, "intent", intent);
+  await add(receiver, snapshot);
+  const beforeMismatch = await count(receiver);
+  await verify(receiver);
+  await has(receiver, "The reported conclusion differs from this recheck.");
+  assert.equal(await count(receiver), beforeMismatch + 1);
+  assert.equal(await read(receiver, comparison), undefined);
+
+  await loadHandoff(receiver, sent);
+  await pick(receiver, "intent", intent);
+  await add(receiver, snapshot);
+  await receiver.evaluate("window.holdSnapshot=" + JSON.stringify(snapshot.hash));
+  await verify(receiver);
+  await until("additional result is delayed", () => receiver.evaluate("typeof deliverSupplement === 'function'"));
+  await receiver.click(buttons, "Clear configuration evidence");
+  await receiver.evaluate("deliverSupplement();true");
+  await until("obsolete supplementary reply read", () => receiver.evaluate("window.supplementRead === true"));
+  assert.equal(await read(receiver, comparison), undefined);
+  assert.equal(await receiver.evaluate("Boolean(document.querySelector('#ca-config-save dd'))"), false);
+
+  for (const width of [390, 1280]) {
+    await sender.page("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: false });
+    assert.ok(await sender.evaluate("document.documentElement.scrollWidth <= innerWidth && "
+      + "document.querySelector('#ca-config-save').scrollWidth <= document.querySelector('#ca-config-save').clientWidth"), width);
+  }
+  const externalRequests = events.filter(event => event.method === "ExternalRequest").length;
+  assert.equal(externalRequests, 0);
+  await browser.close();
+  await web.close();
+  const cli = [null, snapshot].map(file => run(python, ["-E", "-S", "-B", "-m",
+    "runtime.runproof_runtime.effectwitness.competition_agent_investigate", "config-save", "--request", operation.number,
+    intent.file, "--intent-sha256", intent.hash, ...(file ? ["--snapshot", file.file, "--snapshot-sha256", file.hash] : [])]));
+  assert.deepEqual(cli.map(item => item.exit), [2, 0]);
+  assert.deepEqual(cli.map(item => JSON.parse(item.stdout).currentVersion), [null, 3]);
+  for (const before of [intent, snapshot, later, wrongRequest, wrongTarget]) {
+    const after = await readEvidence(before.file);
+    assert.equal(after.hash, before.hash);
+    assert.equal(after.mtime, before.mtime);
+  }
+  const result = { browser: browser.product, received: true, compared: true, delayed: true, refusedCopy: true,
+    terminalExits: [2, 0], widths: [390, 1280], externalRequests, provider: 0 };
+  await writeFile(join(scratch, "config-handoff-browser.json"), JSON.stringify({ ...result, sent, latest }, null, 2));
+  t.diagnostic("RPF-260 " + JSON.stringify(result));
 });
 
 test("browser downloads and copied commands preserve same-session evidence identity offline", { timeout: 75000 }, async t => {

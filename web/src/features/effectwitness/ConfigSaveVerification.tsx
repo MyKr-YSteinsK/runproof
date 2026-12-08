@@ -1,17 +1,21 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import {
+  configSaveFingerprint as fingerprint, configSaveHandoffLimit, configSaveHandoffText,
+  configSaveRequestNumber as requestNumber, parseConfigSaveHandoff, readConfigSaveVerdict,
+  type ConfigSaveHandoff, type ConfigSaveVerdict,
+} from "./configSaveHandoff";
+import { HandoffSummary } from "./HandoffSummary";
 import { requestLocalProduct } from "./productLocalApi";
 
 const localPage = "http://127.0.0.1:4187";
 const maxFileBytes = 32 * 1024;
-const requestNumber = /^[A-Za-z0-9._-]{1,128}$/;
-const fingerprint = /^[a-f0-9]{64}$/;
 type Label = (zh: string, en: string) => string;
-type Version = string | null;
 type Rejected = { status: "REJECTED"; reason: string; file: "intent" | "snapshot" | null };
-type Verified = { status: "CONFIRMED_COMMITTED" | "CONFIRMED_ROLLED_BACK" | "NEEDS_REVIEW"; reason: string;
-  requestNumber: string; beforeVersion: string; originalVersion: Version; currentVersion: Version };
-type Result = Verified | Rejected;
-type Check = { kind: "checking" } | { kind: "error"; reason: string } | { kind: "result"; result: Result };
+type Result = ConfigSaveVerdict | Rejected;
+type Checked = { result: Result; snapshotSha256: string | null };
+type ResultCheck = { kind: "result"; original: Checked; extra?: Checked | "unavailable";
+  intentSha256: string; handoffMismatch: boolean };
+type Check = { kind: "checking" } | { kind: "error"; reason: string } | ResultCheck;
 type Translation = [string, string];
 
 const reasons = new Map<string, Translation>([
@@ -30,6 +34,9 @@ const reasons = new Map<string, Translation>([
     "Enter the original request number with up to 128 letters, digits, dots, underscores or hyphens."]],
   ["INVALID_INTENT", ["请选择原意图文件并填写其完整 SHA-256。", "Select the original intent file and enter its full SHA-256."]],
   ["INVALID_SNAPSHOT", ["请同时提供快照文件与完整 SHA-256，或清空两项。", "Supply both the snapshot and its full SHA-256, or clear both fields."]],
+  ["HANDOFF_SNAPSHOT_REQUIRED", ["请选择原交接中的只读快照。", "Choose the original snapshot from the handoff."]],
+  ["INVALID_ADDITIONAL_SNAPSHOT", ["请同时提供补充快照与它的完整 SHA-256，或清空两项。",
+    "Supply both the additional snapshot and its full SHA-256, or clear both fields."]],
   ["INVALID_FILE_SHA256", ["请核对可信 SHA-256 的格式。", "Check the format of the trusted SHA-256."]],
   ["FILE_DIGEST_MISMATCH", ["文件与可信 SHA-256 不一致。", "The file does not match the trusted SHA-256."]],
   ["FILE_TOO_LARGE", ["每份文件最多 32 KiB。", "Each file may be at most 32 KiB."]],
@@ -52,13 +59,8 @@ function readResult(value: unknown, number: string): Result {
         && (value.file === null || value.file === "intent" || value.file === "snapshot")) {
       return { status: value.status, reason: value.reason, file: value.file };
     }
-    const { requestNumber, beforeVersion, originalVersion, currentVersion } = value as Partial<Verified>;
-    const version = (v: unknown): v is string => typeof v === "string" && /^[1-9][0-9]{0,18}$/.test(v);
-    if ((value.status === "CONFIRMED_COMMITTED" || value.status === "CONFIRMED_ROLLED_BACK" || value.status === "NEEDS_REVIEW")
-        && requestNumber === number && version(beforeVersion) && (originalVersion === null || version(originalVersion))
-        && (currentVersion === null || version(currentVersion))) {
-      return { status: value.status, reason: value.reason, requestNumber, beforeVersion, originalVersion, currentVersion };
-    }
+    const verdict = readConfigSaveVerdict(value, number);
+    if (verdict) return verdict;
   }
   throw new Error("INVALID_VERIFICATION_REPLY");
 }
@@ -74,9 +76,40 @@ function pickedFile(fields: FormData, key: string) {
   return file instanceof File && file.name ? file : null;
 }
 
+function resultHandoff(checked: Checked, intentSha256: string): ConfigSaveHandoff | null {
+  const { result, snapshotSha256 } = checked;
+  if (result.status === "REJECTED" || result.reason === "ORIGINAL_REQUEST_MISMATCH" || result.reason === "TARGET_MISMATCH") return null;
+  return { ...result, intentSha256, snapshotSha256 };
+}
+
+function ResultEvidence({ result, label, title }: { result: Result; label: Label; title?: string }) {
+  const explanation = reasons.get(result.reason);
+  const unknownVersion = label("未核实", "Unverified");
+  return <div className="ca-effect">
+    {title && <h3>{title}</h3>}
+    {result.status === "REJECTED" ? <p role="alert">
+      <strong>{label(...statuses.REJECTED)}</strong>{" · "}
+      {result.file === "snapshot" ? label("快照", "Snapshot") : result.file === "intent" ? label("原意图", "Intent") : null}{" "}
+      {explanation && label(...explanation)}
+    </p> : <>
+      <p><strong>{label(...statuses[result.status])}</strong> · <code>{result.requestNumber}</code></p>
+      {explanation && <p>{label(...explanation)}</p>}
+      <dl>
+        <div><dt>{label("保存前版本", "Version before save")}</dt><dd>{result.beforeVersion}</dd></div>
+        <div><dt>{label("原请求保存版本", "Version saved by this request")}</dt>
+          <dd>{result.originalVersion ?? (result.status === "CONFIRMED_ROLLED_BACK" ? label("未产生", "None") : unknownVersion)}</dd></div>
+        <div><dt>{label("快照采集时版本", "Version at snapshot time")}</dt><dd>{result.currentVersion ?? unknownVersion}</dd></div>
+      </dl>
+    </>}
+  </div>;
+}
+
 export function ConfigSaveVerification({ label }: { label: Label }) {
   const [check, setCheck] = useState<Check | null>(null);
   const [hasSnapshot, setHasSnapshot] = useState(false);
+  const [handoff, setHandoff] = useState<ConfigSaveHandoff | null>(null);
+  const [fieldsVersion, setFieldsVersion] = useState(0);
+  const [invalidHandoff, setInvalidHandoff] = useState(false);
   const active = useRef<AbortController | null>(null);
   useEffect(() => () => active.current?.abort(), []);
 
@@ -98,20 +131,40 @@ export function ConfigSaveVerification({ label }: { label: Label }) {
     clearResult();
   }
 
+  function resetFiles(incoming: ConfigSaveHandoff | null) {
+    setHandoff(incoming);
+    setFieldsVersion(version => version + 1);
+    setHasSnapshot(false);
+    clearResult();
+  }
+
+  function loadHandoff(form: HTMLFormElement | null) {
+    const input = form?.elements.namedItem("handoff");
+    if (!(input instanceof HTMLTextAreaElement)) return;
+    const incoming = parseConfigSaveHandoff(input.value);
+    resetFiles(incoming);
+    setInvalidHandoff(!incoming);
+  }
+
   async function verify(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     clearResult();
     const fields = new FormData(event.currentTarget);
-    const number = String(fields.get("requestNumber")).trim();
+    const field = (name: string) => String(fields.get(name) ?? "").trim();
+    const number = handoff?.requestNumber ?? field("requestNumber");
     const intent = pickedFile(fields, "intent");
-    const intentSha = String(fields.get("intentSha")).trim().toLowerCase();
+    const intentSha = handoff?.intentSha256 ?? field("intentSha").toLowerCase();
     const snapshot = pickedFile(fields, "snapshot");
-    const snapshotSha = String(fields.get("snapshotSha")).trim().toLowerCase();
+    const snapshotSha = handoff ? handoff.snapshotSha256 ?? "" : field("snapshotSha").toLowerCase();
+    const extra = handoff && pickedFile(fields, "additionalSnapshot");
+    const extraSha = handoff ? field("additionalSha").toLowerCase() : "";
     const reject = (reason: string) => setCheck({ kind: "error", reason });
     if (!requestNumber.test(number)) return reject("INVALID_REQUEST_NUMBER");
     if (!intent || !fingerprint.test(intentSha)) return reject("INVALID_INTENT");
+    if (handoff?.snapshotSha256 && !snapshot) return reject("HANDOFF_SNAPSHOT_REQUIRED");
     if (snapshot ? !fingerprint.test(snapshotSha) : snapshotSha !== "") return reject("INVALID_SNAPSHOT");
-    if (intent.size > maxFileBytes || (snapshot && snapshot.size > maxFileBytes)) return reject("FILE_TOO_LARGE");
+    if (extra ? !fingerprint.test(extraSha) : extraSha !== "") return reject("INVALID_ADDITIONAL_SNAPSHOT");
+    if ([intent, snapshot, extra].some(file => file && file.size > maxFileBytes)) return reject("FILE_TOO_LARGE");
     if (window.location.origin !== localPage) return reject("VERIFIER_UNAVAILABLE");
 
     const controller = new AbortController();
@@ -119,14 +172,29 @@ export function ConfigSaveVerification({ label }: { label: Label }) {
     const { signal } = controller;
     setCheck({ kind: "checking" });
     try {
-      const body = { requestNumber: number, intent: await upload(intent, intentSha),
-        ...(snapshot ? { snapshot: await upload(snapshot, snapshotSha) } : {}) };
-      const response = await requestLocalProduct("/config-save/verify", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
-        redirect: "error", credentials: "omit", signal,
-      });
-      const result = readResult(await response.json(), number);
-      if (!signal.aborted) setCheck({ kind: "result", result });
+      const originalIntent = await upload(intent, intentSha);
+      async function checkFiles(file: File | null, sha256: string): Promise<Checked> {
+        signal.throwIfAborted();
+        const body = { requestNumber: number, intent: originalIntent, ...(file ? { snapshot: await upload(file, sha256) } : {}) };
+        const response = await requestLocalProduct("/config-save/verify", {
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+          redirect: "error", credentials: "omit", signal,
+        });
+        return { result: readResult(await response.json(), number), snapshotSha256: file ? sha256 : null };
+      }
+
+      const original = await checkFiles(snapshot, snapshotSha);
+      const rechecked = resultHandoff(original, intentSha);
+      const handoffMismatch = Boolean(handoff && rechecked && configSaveHandoffText(handoff) !== configSaveHandoffText(rechecked));
+      const verified: ResultCheck = { kind: "result", original, intentSha256: intentSha, handoffMismatch };
+      if (extra && rechecked && !handoffMismatch && !signal.aborted) {
+        try {
+          verified.extra = await checkFiles(extra, extraSha);
+        } catch {
+          verified.extra = "unavailable";
+        }
+      }
+      if (!signal.aborted) setCheck(verified);
     } catch {
       if (!signal.aborted) reject("VERIFIER_UNAVAILABLE");
     } finally {
@@ -134,53 +202,82 @@ export function ConfigSaveVerification({ label }: { label: Label }) {
     }
   }
 
-  const result = check?.kind === "result" ? check.result : null;
-  const reason = check?.kind === "error" ? check.reason : result?.reason;
-  const explanation = reason && reasons.get(reason);
-  const unknownVersion = label("未核实", "Unverified");
+  const checked = check?.kind === "result" ? check : null;
+  const extra = checked?.extra === "unavailable" ? null : checked?.extra;
+  const earlierHandoff = checked && resultHandoff(checked.original, checked.intentSha256);
+  const laterHandoff = checked && extra && resultHandoff(extra, checked.intentSha256);
+  const summary = laterHandoff || earlierHandoff;
+  const comparison = Boolean(earlierHandoff && laterHandoff);
+  const latestResult = extra?.result ?? checked?.original.result;
+  const inputError = check?.kind === "error" && reasons.get(check.reason);
   const plainInput = { type: "text", autoComplete: "off", autoCapitalize: "none", spellCheck: false };
+  const fileInput = { type: "file", accept: ".json,application/json" };
   return <details id="ca-config-save">
     <summary>{label("核对 ConfigCenter 配置保存", "Check a ConfigCenter save")}</summary>
     <form className="ca-config-save-form" aria-describedby="ca-config-save-help"
-      onSubmit={verify} onChange={clearResult} onReset={() => { setHasSnapshot(false); clearResult(); }}>
+      onSubmit={verify} onChange={clearResult} onReset={() => { resetFiles(null); setInvalidHandoff(false); }}>
       <p id="ca-config-save-help">{label("从可信交接记录取得原请求号和文件摘要。没有只读快照时，可以先核对原意图。",
         "Use the request number and fingerprints from a trusted handoff. You can check the original intent while the snapshot is missing.")}</p>
-      <label>{label("ConfigCenter 原请求号", "Original ConfigCenter request number")}
-        <input name="requestNumber" {...plainInput} /></label>
-      <div className="ca-prepared-fields">
-        <label>{label("原意图文件", "Original intent file")}<input name="intent" type="file" accept=".json,application/json" /></label>
-        <label>{label("原意图 SHA-256", "Intent SHA-256")}<input name="intentSha" {...plainInput} /></label>
-        <label>{label("只读快照（可选）", "Read-only snapshot (optional)")}
-          <input name="snapshot" type="file" accept=".json,application/json"
-            onChange={event => setHasSnapshot(Boolean(event.currentTarget.files?.length))} /></label>
-        <label>{label("快照 SHA-256", "Snapshot SHA-256")}<input name="snapshotSha" {...plainInput} /></label>
+      <details id="ca-config-save-import">
+        <summary>{label("从交接说明载入", "Load from handoff")}</summary>
+        <label>{label("配置证据交接说明", "Configuration evidence handoff")}
+          <textarea name="handoff" rows={4} maxLength={configSaveHandoffLimit + 1} spellCheck={false}
+            onChange={() => setInvalidHandoff(false)} /></label>
+        <div className="ca-actions"><button type="button" onClick={event => loadHandoff(event.currentTarget.form)}>
+          {label("载入交接说明", "Load handoff summary")}</button></div>
+        {invalidHandoff && <p role="alert">{label("交接说明格式有误，请粘贴从 RunProof 复制的完整文本。",
+          "The handoff text is invalid. Paste the entire summary copied from RunProof.")}</p>}
+      </details>
+      {handoff && <p role="status">{label("已载入交接的请求号与摘要。请选择交接原件后核验。",
+        "Handoff request and fingerprints loaded. Choose the original files to verify.")}{" "}
+        {!handoff.snapshotSha256 && label("这份交接只有原意图。", "This handoff contains the original intent only.")}</p>}
+      <div className="ca-config-save-fields" key={fieldsVersion}>
+        <label>{label("ConfigCenter 原请求号", "Original ConfigCenter request number")}
+          <input name="requestNumber" {...plainInput} defaultValue={handoff?.requestNumber} readOnly={!!handoff} /></label>
+        <div className="ca-prepared-fields">
+          <label>{label("原意图文件", "Original intent file")}<input name="intent" {...fileInput} /></label>
+          <label>{label("原意图 SHA-256", "Intent SHA-256")}
+            <input name="intentSha" {...plainInput} defaultValue={handoff?.intentSha256} readOnly={!!handoff} /></label>
+          {(!handoff || handoff.snapshotSha256) && <>
+            <label>{handoff ? label("交接时的快照", "Original handoff snapshot")
+              : label("只读快照（可选）", "Read-only snapshot (optional)")}
+              <input name="snapshot" {...fileInput} onChange={event => setHasSnapshot(Boolean(event.currentTarget.files?.length))} /></label>
+            <label>{label("快照 SHA-256", "Snapshot SHA-256")}
+              <input name="snapshotSha" {...plainInput} defaultValue={handoff?.snapshotSha256 ?? undefined} readOnly={!!handoff} /></label>
+          </>}
+          {handoff && <>
+            <label>{label("补充快照（可选）", "Additional snapshot (optional)")}
+              <input name="additionalSnapshot" {...fileInput} /></label>
+            <label>{label("补充快照 SHA-256", "Additional snapshot SHA-256")}
+              <input name="additionalSha" {...plainInput} /></label>
+          </>}
+        </div>
       </div>
       <div className="ca-actions">
         <button type="submit" disabled={check?.kind === "checking"}>{label("核对配置证据", "Verify configuration evidence")}</button>
-        {hasSnapshot && <button type="button" onClick={event => clearSnapshot(event.currentTarget.form)}>
+        {hasSnapshot && !handoff && <button type="button" onClick={event => clearSnapshot(event.currentTarget.form)}>
           {label("移除快照", "Remove snapshot")}</button>}
         <button type="reset">{label("清空配置证据", "Clear configuration evidence")}</button>
       </div>
       <div role="status">
         {check?.kind === "checking" && label("正在核对已选文件。", "Checking the selected files.")}
-        {result && result.status !== "REJECTED" && <div className="ca-effect">
-          <p><strong>{label(...statuses[result.status])}</strong> · <code>{result.requestNumber}</code></p>
-          {explanation && <p>{label(...explanation)}</p>}
-          <dl>
-            <div><dt>{label("保存前版本", "Version before save")}</dt><dd>{result.beforeVersion}</dd></div>
-            <div><dt>{label("原请求保存版本", "Version saved by this request")}</dt>
-              <dd>{result.originalVersion ?? (result.status === "CONFIRMED_ROLLED_BACK" ? label("未产生", "None") : unknownVersion)}</dd></div>
-            <div><dt>{label("快照采集时版本", "Version at snapshot time")}</dt><dd>{result.currentVersion ?? unknownVersion}</dd></div>
-          </dl>
-          {result.status === "NEEDS_REVIEW" && <p>{label("保留原请求号，暂停再次写入，补齐可信证据后再决定下一步。",
-            "Keep the original request number, pause further writes, and obtain trusted evidence before deciding what to do next.")}</p>}
+        {checked && <div className={comparison ? "ca-columns" : undefined}
+          role={comparison ? "group" : undefined}
+          aria-label={comparison ? label("交接与补件的核验对照", "Handoff and additional evidence comparison") : undefined}>
+          <ResultEvidence result={checked.original.result} label={label}
+            title={handoff ? label("交接材料复核", "Handoff recheck") : undefined} />
+          {extra && <ResultEvidence result={extra.result} label={label} title={label("补充快照核验", "Additional snapshot check")} />}
         </div>}
+        {latestResult?.status === "NEEDS_REVIEW" && <p>{label("保留原请求号，暂停再次写入，补齐可信证据后再决定下一步。",
+          "Keep the original request number, pause further writes, and obtain trusted evidence before deciding what to do next.")}</p>}
       </div>
-      {explanation && (check?.kind === "error" || result?.status === "REJECTED") && <p role="alert">
-        {result?.status === "REJECTED" && <><strong>{label(...statuses.REJECTED)}</strong>{" · "}
-          {result.file === "snapshot" ? label("快照", "Snapshot") : result.file === "intent" ? label("原意图", "Intent") : null}{" "}</>}
-        {label(...explanation)}
-      </p>}
+      {inputError && <p role="alert">{label(...inputError)}</p>}
+      {checked?.handoffMismatch && <p role="alert">{label("交接说明里的结论与原件复核不一致。请向交接人重新核对说明。",
+        "The reported conclusion differs from this recheck. Confirm the summary with the sender.")}</p>}
+      {checked?.extra === "unavailable" && <p role="alert">{label("补充快照暂时无法核验。可重试核验。",
+        "The additional snapshot could not be verified. Try verification again.")}</p>}
+      {summary && <HandoffSummary title={laterHandoff ? label("补件交接摘要", "Additional snapshot handoff summary")
+        : label("配置保存交接摘要", "ConfigCenter handoff summary")} text={configSaveHandoffText(summary)} label={label} />}
     </form>
   </details>;
 }
