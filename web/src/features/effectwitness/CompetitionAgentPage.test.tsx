@@ -745,6 +745,7 @@ it("prepares only the selected files and keeps each trusted fingerprint on its o
     sourceCommit: source.toUpperCase(),
     focus: "" as const,
     focusId: "",
+    handoff: false,
   };
   const prefix = "& 'D:\\Python Tools\\python.exe' -B -m runtime.runproof_runtime.effectwitness.competition_agent_verify_file";
   expect(preparedEvidenceCommand("single", fields, "zh-CN")).toBe(
@@ -775,6 +776,7 @@ it("verifies a fresh saved report only after investigation and keeps each finger
     sourceCommit: commit,
     focus: "" as const,
     focusId: "",
+    handoff: false,
   };
   const report = preparedEvidenceCommand("from-report", fields, "en-US")!.split(" &&\n  ");
   expect(report).toHaveLength(2);
@@ -808,6 +810,7 @@ it("keeps the exact selected ID with the verifier for saved and fresh reports", 
     sourceCommit: "",
     focus: "receipt" as const,
     focusId: "--team’s 'receipt'\nnext row",
+    handoff: false,
   };
   const receiptArg = "'--receipt=--team’’s ''receipt''\nnext row'";
   for (const mode of ["single", "compare", "witness", "from-report", "from-witness"] as const) {
@@ -815,6 +818,7 @@ it("keeps the exact selected ID with the verifier for saved and fresh reports", 
     const verify = command.split(" &&\n  ").at(-1)!;
     expect(verify).toContain(`competition_agent_verify_file --summary en-US ${receiptArg} `);
     expect(verify).not.toContain("--operation");
+    expect(verify).not.toContain("--handoff");
     if (mode.startsWith("from-")) expect(command.split(" &&\n  ")[0]).not.toContain("--receipt");
   }
   expect(preparedEvidenceCommand("single", { ...fields, focus: "operation", focusId: "a-order" }, "zh-CN"))
@@ -823,6 +827,12 @@ it("keeps the exact selected ID with the verifier for saved and fresh reports", 
   expect(preparedEvidenceCommand("single", { ...fields, focusId: "a\0b" }, "en-US")).toBeNull();
   expect(preparedEvidenceCommand("compare", { ...fields, focus: "" }, "en-US"))
     .not.toMatch(/--(?:receipt|operation)=/);
+  const [investigate, verify] = preparedEvidenceCommand("from-witness", { ...fields, handoff: true }, "en-US")!
+    .split(" &&\n  ");
+  expect(investigate).not.toContain("--handoff");
+  expect(verify).toContain(`${receiptArg} --handoff `);
+  expect(preparedEvidenceCommand("single", { ...fields, focus: "", handoff: true }, "en-US"))
+    .not.toContain("--handoff");
 });
 
 it("copies a check for either handoff file or both, with separate digests", () => {

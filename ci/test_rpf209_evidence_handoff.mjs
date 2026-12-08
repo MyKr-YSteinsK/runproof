@@ -1244,14 +1244,22 @@ test("prepared evidence checks find one operation or receipt offline", { timeout
     await select("focus", kind);
     assert.equal(await value("focusId"), "");
     assert.equal(await evaluate("document.querySelector(" + JSON.stringify(preparedButton) + ")"), null);
+    assert.equal(await evaluate("document.querySelector('#ca-prepared-handoff').checked"), false);
     await fill("focusId", id);
+  }
+  async function includeHandoff(label = "Include handoff instructions on success") {
+    await click("label[for='ca-prepared-handoff']", label);
+    assert.equal(await evaluate("document.querySelector('#ca-prepared-handoff').checked"), true);
   }
   const prepared = (label = "Copy the prepared command") => copy(label, preparedButton);
   const commands = {};
+  const handoffs = {};
   await fill("pythonPath", python);
   await first(partial);
   await focus("operation", refund.operation);
   commands.operation = await prepared();
+  await includeHandoff();
+  handoffs.operation = await prepared();
   for (const width of [390, 1280]) {
     await page("Emulation.setDeviceMetricsOverride", { width, height: 844, deviceScaleFactor: 1, mobile: false });
     assert.equal(await evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth"), true);
@@ -1261,15 +1269,23 @@ test("prepared evidence checks find one operation or receipt offline", { timeout
   await focus("receipt", configReceipt);
   await first(witness);
   commands.witness = await prepared();
+  await includeHandoff();
+  handoffs.witness = await prepared();
 
   await select("mode", "compare");
   assert.equal(await value("focus"), "");
   assert.equal(await value("focusId"), undefined);
+  assert.equal(await evaluate("document.querySelector('#ca-prepared-handoff')"), null);
   assert.equal(await value("pythonPath"), python);
   await first(full);
   await second(multiline);
   await focus("receipt", exactReceipt);
   commands.compare = await prepared();
+  const matchingCommit = "24fdeb2b5fdeaf08e0a98ba05b6d774b65138301";
+  await click(".ca-prepared-evidence details > summary", "Use a matching older version");
+  await fill("sourceCommit", matchingCommit);
+  await includeHandoff();
+  handoffs.compare = await prepared();
   await fill("secondDigest", full.hash);
   await fill("focusId", "missing-receipt");
   commands.wrongDigest = await prepared();
@@ -1282,11 +1298,14 @@ test("prepared evidence checks find one operation or receipt offline", { timeout
   assert.ok(await hasText("完整收据编号"));
   assert.equal(await value("focusId"), configReceipt);
   commands.pair = await prepared("复制准备好的命令");
+  await includeHandoff("在成功结果中附上交接说明");
+  handoffs.pair = await prepared("复制准备好的命令");
   await click(".locale-switcher button", "EN");
 
   await select("mode", "single");
   await first(shared);
   await focus("receipt", refundReceipt);
+  await includeHandoff();
   commands.ambiguous = await prepared();
 
   const fresh = join(downloads, "receiver’s new report.json");
@@ -1301,10 +1320,12 @@ test("prepared evidence checks find one operation or receipt offline", { timeout
   await fill("firstPath", fresh);
   await focus("receipt", refundReceipt);
   commands.freshRetry = await prepared();
+  await includeHandoff();
+  handoffs.freshRetry = await prepared();
   await select("focus", "");
   assert.equal(await value("focusId"), undefined);
   const fullCommand = await prepared();
-  assert.doesNotMatch(fullCommand, /--(?:receipt|operation)=/);
+  assert.doesNotMatch(fullCommand, /--(?:receipt=|operation=|handoff\b)/);
   assert.deepEqual(fixture.requests, [{ method: "GET", path: api + "/capability" }]);
   assert.deepEqual(events.filter(event => event.method === "ExternalRequest"), []);
   await browser.close();
@@ -1337,9 +1358,62 @@ test("prepared evidence checks find one operation or receipt offline", { timeout
     assert.equal(offline[name].exit, 3, offline[name].stderr);
     assert.deepEqual(JSON.parse(offline[name].stdout),
       { status: "REJECTED", reason, ...(reportRole ? { report: reportRole } : {}) });
+    assert.doesNotMatch(offline[name].stderr, /Repeat this file check|交接复核/);
   }
   assert.match(offline.ambiguous.stderr, /multiple operations/);
+
+  const receiver = join(scratch, "recipient files");
+  await mkdir(receiver);
+  const relocated = await Promise.all([partial.file, witness.file, full.file, multiline.file, fresh].map(async (file, index) => {
+    const saved = join(receiver, "renamed copy " + index + ".json");
+    await cp(file, saved);
+    return saved;
+  }));
+  const [receivedPartial, receivedWitness, receivedFull, receivedMultiline, receivedFresh] = relocated;
+  const relayed = {};
+  for (const [name, file, otherFile] of [
+    ["operation", receivedPartial], ["witness", receivedWitness], ["compare", receivedFull, receivedMultiline],
+    ["pair", receivedPartial, receivedWitness], ["freshRetry", receivedFresh],
+  ]) {
+    const sender = runPowerShell(pwsh, handoffs[name]);
+    assert.deepEqual([sender.exit, sender.stderr], [0, ""], name + ": " + sender.stderr);
+    const heading = name === "pair" ? "交接复核" : "Repeat this file check";
+    const [summary, note] = sender.stdout.split(new RegExp("\\r?\\n\\r?\\n" + heading + "\\r?\\n"));
+    assert.ok(note, sender.stdout);
+    assert.equal(summary, offline[name].stdout);
+    assert.ok(!note.includes(scratch) && !note.includes(python));
+    const command = note.split(/\r?\n/).at(-1);
+    assert.match(command, /^& \$py -B -m .+competition_agent_verify_file /);
+    const check = verifyCopiedCommand(pwsh, python, { file, ...(otherFile ? { otherFile } : {}) }, command);
+    assert.deepEqual([check.exit, check.stderr], [0, ""], name + ": " + check.stderr);
+    if (name === "freshRetry") {
+      assert.match(summary, /CONTENT_CHECKED_LOCAL/);
+      const details = text => text.split(/\r?\n(?=Matching receipt)/).at(-1);
+      assert.equal(details(check.stdout), details(summary));
+    } else {
+      assert.equal(check.stdout, summary);
+    }
+    relayed[name] = { sender, check, command };
+  }
+  assert.ok(relayed.compare.sender.stdout.includes("Matching local source commit " + matchingCommit));
+  assert.ok(relayed.compare.command.includes("--source-commit " + matchingCommit));
+  assert.match(relayed.compare.check.stdout, /Matching receipt.+\\n follow-up.+Report B/);
+  assert.match(relayed.pair.check.stdout, /UNCONFIRMED/);
+  assert.match(relayed.pair.check.stdout, /查清前暂停再次写入/);
+  const wrongFile = verifyCopiedCommand(pwsh, python, { file: receivedFull, otherFile: receivedWitness }, relayed.pair.command);
+  assert.deepEqual([wrongFile.exit, JSON.parse(wrongFile.stdout).reason], [3, "WITNESS_DIGEST"]);
+  const missingFile = verifyCopiedCommand(pwsh, python, { file: receivedPartial, otherFile: join(receiver, "missing.json") },
+    relayed.pair.command);
+  assert.deepEqual([missingFile.exit, JSON.parse(missingFile.stdout).reason], [3, "ARTIFACT_UNREADABLE"]);
   assert.deepEqual(await facts(), before);
+  const handoffReceipt = { browser: browser.product, provider: 0, offlineRequests: 0, viewports: [390, 1280],
+    receiverExits: Object.fromEntries(Object.entries(relayed).map(([name, item]) => [name, item.check.exit])),
+    wrongFileExit: wrongFile.exit, missingFileExit: missingFile.exit, matchingCommit,
+    sameFocusedResults: true, senderPathsOmitted: true, filesPreserved: true, failureHasNoHandoff: true };
+  await writeFile(join(scratch, "focused handoff result.json"), JSON.stringify({
+    ...handoffReceipt, relayed, wrongFile, missingFile,
+  }, null, 2));
+  t.diagnostic("RPF-250 " + JSON.stringify(handoffReceipt));
   const receipt = { browser: browser.product, provider: 0, offlineRequests: 0, viewports: [390, 1280],
     exits: Object.fromEntries(Object.entries(offline).map(([name, check]) => [name, check.exit])),
     filesPreserved: true, scopeReset: true, exactMultilineId: true, pauseGuidance: true,

@@ -148,6 +148,10 @@
 
 终端手动核验时可展开「手动命令与其他核对」，填好已有变量，在 `--operation $operation` 与 `--receipt $receipt` 中选用一种，和 `--summary` 一起使用。 [RPF-244](https://github.com/MyKr-YSteinsK/runproof/issues/133) · [RPF-245](https://github.com/MyKr-YSteinsK/runproof/issues/134)
 
+要把一笔核对交给别人，在普通证据页按编号查找时勾选「在成功结果中附上交接说明」，或在终端的单笔摘要命令里加 `--handoff`。复核和定位都通过后，输出末尾会给出「交接复核」。把摘要与原先核验的 JSON 文件一起通过可信渠道转交。摘要保留查到的业务状态和待人工事项，命令带上本次识别的完整编号与各文件指纹。 [RPF-250](https://github.com/MyKr-YSteinsK/runproof/issues/139)
+
+接手人在 RunProof 根目录打开 PowerShell，按摘要中的文件角色设置自己的 `$py`、`$file` 以及需要的 `$otherFile`，再运行复核命令。文件可放在接手人的目录并使用新名称，命令用指纹比对原字节。发送者选择过匹配的旧提交时，交接说明保留这个完整提交。接手人的版本不匹配时，按「从本地 Git 候选定位源码」恢复。根据收到的可信记录核对版本和指纹，再查看报告保存时的业务读回。
+
 writer 重开报 `SESSION_READBACK_UNCONFIRMED` 时，保留 owner 并用只读入口访问原会话。启动恢复须先通过独立的会话前缀核验，随后才记录 `INTERRUPTED_NO_REPLAY`。账本诊断的 `STRUCTURE_OK` 仍只表示结构通过。[RPF-151 实测](../project/CURRENT_STATE.md#2026-12-01--rpf-151-启动恢复核验原会话前缀)
 
 当 `domains[].gaps` 出现 `CURRENT_READBACK_DIFFERS_FROM_VERIFIED_ROUND`，分别检查当前读回和原已验证回合。它们对应同一 operation 的不同证据时点，原因仍待调查。当前 `effect` 和原 `recorded_status`、`next` 继续按各自证据显示。原 Witness 供核验执行时的记录。[RPF-144 实测](../project/CURRENT_STATE.md#2026-12-01--rpf-144-标记当前与原已验证读回的差异)

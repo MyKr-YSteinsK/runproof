@@ -352,6 +352,7 @@ const emptyEvidenceCommand = {
   sourceCommit: "",
   focus: "" as "" | EvidenceFocus,
   focusId: "",
+  handoff: false,
 };
 type EvidenceCommandFields = typeof emptyEvidenceCommand;
 
@@ -382,7 +383,10 @@ export function preparedEvidenceCommand(mode: SavedEvidenceMode, fields: Evidenc
   const pythonModule = ["&", powerShellLiteral(python), "-B", "-m"];
   const source = commit ? ["--source-commit", commit] : [];
   const command = [...pythonModule, agentFileVerifier, "--summary", locale];
-  if (fields.focus) command.push(powerShellLiteral(`--${fields.focus}=${fields.focusId}`));
+  if (fields.focus) {
+    command.push(powerShellLiteral(`--${fields.focus}=${fields.focusId}`));
+    if (fields.handoff) command.push("--handoff");
+  }
   if (mode === "from-report" || mode === "from-witness") {
     const owner = preparedPath(fields.ownerPath);
     const output = preparedPath(fields.outputPath);
@@ -421,7 +425,7 @@ function PrepareSavedEvidenceCommand({ label }: { label: Label }) {
   const reinvestigate = mode === "from-report" || fromWitness;
   const twoFiles = compare || mode === "witness";
 
-  function field(name: keyof EvidenceCommandFields, title: string, error?: string) {
+  function field(name: Exclude<keyof EvidenceCommandFields, "focus" | "handoff">, title: string, error?: string) {
     const id = `ca-prepared-${name}`;
     return <label htmlFor={id}>{title}
       <input id={id} type="text" value={fields[name]} spellCheck={false} autoComplete="off"
@@ -472,7 +476,7 @@ function PrepareSavedEvidenceCommand({ label }: { label: Label }) {
       <label htmlFor="ca-prepared-focus">{label("核对范围", "What to check")}
         <select id="ca-prepared-focus" value={fields.focus} onChange={event => {
           const focus = event.currentTarget.value as EvidenceCommandFields["focus"];
-          setFields(current => ({ ...current, focus, focusId: "" }));
+          setFields(current => ({ ...current, focus, focusId: "", handoff: false }));
         }}>
           <option value="">{label("整份证据", "Full evidence")}</option>
           <option value="operation">{label("按操作编号", "By operation ID")}</option>
@@ -488,6 +492,13 @@ function PrepareSavedEvidenceCommand({ label }: { label: Label }) {
           }} />
       </label>}
     </div>
+    {fields.focus && <label className="ca-prepared-handoff" htmlFor="ca-prepared-handoff">
+      <input id="ca-prepared-handoff" type="checkbox" checked={fields.handoff} onChange={event => {
+        const handoff = event.currentTarget.checked;
+        setFields(current => ({ ...current, handoff }));
+      }} />
+      {label("在成功结果中附上交接说明", "Include handoff instructions on success")}
+    </label>}
     {reinvestigate && <p>{label(
       "选择原数据目录外一个尚不存在的文件。在 PowerShell 7.2 或更新版运行。终端只在保存成功后核验新报告，并与原文件对照。",
       "Choose a new file outside the original data directory and run the command in PowerShell 7.2 or later. After saving, it verifies the new report and checks it against the original file.",

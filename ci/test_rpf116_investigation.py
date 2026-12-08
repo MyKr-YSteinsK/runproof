@@ -1698,6 +1698,51 @@ class InvestigationTests(unittest.TestCase):
                 self.assertEqual((invalid.returncode, invalid.stdout), (2, b""))
             self.assertEqual(owner_file_facts(directory), before)
 
+    def test_focused_handoff_extends_only_successful_summaries(self):
+        owner, ident = session()
+        with AgentProduct(owner).open(readonly=True) as app:
+            record, witness = app.lookup("id", ident)
+            report = app.investigate(record)
+        operation = report["readings"][0]["operation"]
+        with TemporaryDirectory(prefix="focused-handoff-", dir=ROOT.parent) as scratch:
+            folder = Path(scratch)
+            saved, original = folder / "sender's inspection.json", folder / "sender's execution.json"
+            saved.write_bytes(canonical(report))
+            original.write_bytes(witness)
+            before = owner_file_facts(folder)
+            options = ("--summary", "en-US", "--operation", operation, "--witness", original)
+            plain = self.run_file_verifier(saved, *options)
+            handed_off = self.run_file_verifier(saved, *options, "--handoff")
+            self.assertEqual((plain.returncode, plain.stderr, handed_off.returncode, handed_off.stderr), (0, b"", 0, b""))
+            self.assertIn(b"CONTENT_CHECKED_LOCAL", plain.stdout)
+            lines = handed_off.stdout.decode("utf-8").splitlines()
+            title = lines.index("Repeat this file check")
+            self.assertEqual(lines[:title - 1], plain.stdout.decode("utf-8").splitlines())
+            self.assertEqual(lines[title - 1], "")
+            note = "\n".join(lines[title + 1:])
+            self.assertIn(digest(report["session"]["source"]), note)
+            self.assertIn(f"--expected-sha256 {sha256(saved.read_bytes()).hexdigest()}", note)
+            self.assertIn(f'\"--witness=$otherFile\" --witness-sha256 {sha256(witness).hexdigest()}', note)
+            self.assertIn(f"ConvertFrom-Json -InputObject '\"{operation}\"'", note)
+            self.assertNotIn(str(folder), note)
+            self.assertNotIn("--source-commit", note)
+
+            for extra, expected in (
+                (("--summary", "en-US", "--operation", "missing-operation"), "OPERATION_NOT_FOUND"),
+                ((*options, "--witness-sha256", "0" * 64), "WITNESS_DIGEST"),
+                (("--summary", "en-US", "--operation", operation, "--witness", folder / "missing.json"),
+                 "ARTIFACT_UNREADABLE"),
+            ):
+                plain = self.run_file_verifier(saved, *extra)
+                requested = self.run_file_verifier(saved, *extra, "--handoff")
+                self.assertEqual((requested.returncode, requested.stdout, requested.stderr),
+                                 (3, plain.stdout, plain.stderr))
+                self.assertEqual(json.loads(requested.stdout)["reason"], expected)
+            for invalid in (("--handoff",), ("--summary", "en-US", "--handoff")):
+                result = self.run_file_verifier(saved, *invalid)
+                self.assertEqual((result.returncode, result.stdout), (2, b""))
+            self.assertEqual(owner_file_facts(folder), before)
+
     def test_file_comparison_accepts_a_verified_prefix_and_refuses_diverging_traces(self):
         owner, ident, _ = interrupt("VERIFIED_FEEDBACK", "after")
         first = read_owner(owner, ident)["report"]

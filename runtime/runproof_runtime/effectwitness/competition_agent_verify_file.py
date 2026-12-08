@@ -12,7 +12,7 @@ from zipfile import BadZipFile
 from .competition_agent_archive import runtime_snapshot, verify_in_snapshot
 from .competition_agent_source_match import CandidateUnavailable, artifact_source, commit_source, runtime_archive, valid_commit
 from .competition_agent_verify import verify
-from .product_local_contracts import SUCCESS, canonical
+from .product_local_contracts import SUCCESS, canonical, digest
 from .product_local_verify import MAX_WITNESS
 
 READBACK_DIFFERS = "CURRENT_READBACK_DIFFERS_FROM_VERIFIED_ROUND"
@@ -92,6 +92,13 @@ SUMMARY_TEXT = {
         "original_witness": "Original Agent Witness",
         "matched_witness": "Original execution evidence verified for this session",
         "handoff_incomplete": "Handoff verification is incomplete",
+        "repeat_check": "Repeat this file check",
+        "share_check": "Share this summary and the original JSON files through a trusted handoff. The hashes below check the received bytes.",
+        "source_map_sha256": "Evidence source map SHA-256",
+        "used_commit": "Matching local source commit",
+        "find_source": "Use matching RunProof source. If it differs, follow the Runbook to find the matching version in local Git.",
+        "set_primary_path": "In PowerShell at the RunProof root, set $py to Python and $file to the full path of {role}. Quote the paths.",
+        "set_other_path": "Set $otherFile to the quoted full path of {role}.",
         "comparison_incomplete": "Report comparison stopped",
         "pair_session_id": (
             "The reports belong to different sessions. Match the session IDs and SHA-256 fingerprints to the trusted handoff record."
@@ -194,6 +201,13 @@ SUMMARY_TEXT = {
         "original_witness": "原 Agent Witness",
         "matched_witness": "已核验本会话的原执行凭证",
         "handoff_incomplete": "交接核对尚未完成",
+        "repeat_check": "交接复核",
+        "share_check": "请通过可信渠道交接这份摘要与原 JSON 文件。下方命令用指纹核对收到的文件字节。",
+        "source_map_sha256": "证据源码指纹表 SHA-256",
+        "used_commit": "匹配的本地源码提交",
+        "find_source": "使用与证据匹配的 RunProof 源码。若不匹配，按运行手册在本地 Git 查找对应版本。",
+        "set_primary_path": "在 RunProof 根目录打开 PowerShell。把 $py 设为 Python 路径，把 $file 设为「{role}」的完整路径。用引号包住路径。",
+        "set_other_path": "把 $otherFile 设为「{role}」的完整路径，用引号包住路径。",
         "comparison_incomplete": "两份报告的对照已停止",
         "pair_session_id": "两份报告属于不同会话。请按可信交接记录核对会话编号和完整 SHA-256。",
         "pair_owner_id": "两份报告记录的原数据目录标识不同。请按可信交接记录核对原目录。",
@@ -503,6 +517,36 @@ def _summary(result, locale, artifact, witness=None, operation=None, receipt=Non
     return "\n".join(lines)
 
 
+def _print_summary(summary, args, artifact, first, second=None):
+    if not args.handoff:
+        _print_text(summary, sys.stdout)
+        return
+
+    text = SUMMARY_TEXT[args.summary]
+    role = "first" if args.compare is not None else "investigation" if "assessment" in first else "original_witness"
+    kind, value = ("operation", args.operation) if args.receipt is None else ("receipt", args.receipt)
+    # Encode the exact ID as JSON so a receipt with line breaks stays on one command line.
+    identifier = json.dumps(value).replace("'", "''")
+    command = ["& $py -B -m runtime.runproof_runtime.effectwitness.competition_agent_verify_file",
+               "--summary", args.summary, f"('--{kind}=' + (ConvertFrom-Json -InputObject '{identifier}'))",
+               "--expected-sha256", first["sha256"]]
+    lines = [summary, "", text["repeat_check"], text["share_check"],
+             f"{text['source_map_sha256']} {digest(artifact['session']['source'])}"]
+    if args.source_commit:
+        commit = args.source_commit[0].lower()
+        lines.append(f"{text['used_commit']} {commit}")
+        command.extend(("--source-commit", commit))
+    else:
+        lines.append(text["find_source"])
+    lines.append(text["set_primary_path"].format(role=text[role]))
+    if second is not None:
+        option, other_role = ("compare", "second") if args.compare is not None else ("witness", "original_witness")
+        lines.append(text["set_other_path"].format(role=text[other_role]))
+        command.extend((f'"--{option}=$otherFile"', f"--{option}-sha256", second["sha256"]))
+    lines.append(" ".join([*command, "--", "$file"]))
+    _print_text("\n".join(lines), sys.stdout)
+
+
 def _report_pair_mismatch(first_session, second_session):
     for key in ("session_id", "owner_id", "request_id"):
         if first_session[key] != second_session[key]:
@@ -730,7 +774,7 @@ def _compare_files(first, raw, args, check):
             file_relation = "different_report_content"
         summary = _comparison_summary(comparison, args.summary, file_relation,
                                       first_report, second_report, args.operation, args.receipt)
-        _print_text(summary, sys.stdout)
+        _print_summary(summary, args, first_report, first, second)
     else:
         print(json.dumps(comparison))
     return 0
@@ -752,7 +796,8 @@ def _check_witness(investigation, raw, args, check):
         _reject("REJECTED", "WITNESS_PAIR_MISMATCH", args.summary)
         return _handoff_failure(args.summary, investigation, witness)
     if args.summary:
-        _print_text(_summary(investigation, args.summary, report, witness, args.operation, args.receipt), sys.stdout)
+        summary = _summary(investigation, args.summary, report, witness, args.operation, args.receipt)
+        _print_summary(summary, args, report, investigation, witness)
     else:
         print(json.dumps({"status": "WITNESS_MATCHED", "investigation": investigation, "witness": witness}))
     return 0
@@ -777,7 +822,8 @@ def _run(args, check):
             # The human summary uses the same bytes verified above.
             needs_artifact = "assessment" in result or args.operation is not None or args.receipt is not None
             artifact = json.loads(raw) if needs_artifact else None
-            _print_text(_summary(result, args.summary, artifact, operation=args.operation, receipt=args.receipt), sys.stdout)
+            summary = _summary(result, args.summary, artifact, operation=args.operation, receipt=args.receipt)
+            _print_summary(summary, args, artifact, result)
         else:
             print(json.dumps(result))
     except _FocusRejected as error:
@@ -801,11 +847,15 @@ def main(argv=None):
     focus = parser.add_mutually_exclusive_group()
     focus.add_argument("--operation", help="show details for an exact operation ID in the summary")
     focus.add_argument("--receipt", help="find the operation for an exact receipt ID in the summary")
+    parser.add_argument("--handoff", action="store_true",
+                        help="append a portable file verification command to a successful focused summary")
     args = parser.parse_args(argv)
     if args.operation is not None and args.summary is None:
         parser.error("--operation requires --summary")
     if args.receipt is not None and args.summary is None:
         parser.error("--receipt requires --summary")
+    if args.handoff and (args.summary is None or (args.operation is None and args.receipt is None)):
+        parser.error("--handoff requires --summary and one of --operation or --receipt")
     if args.compare is None and args.compare_sha256 is not None:
         parser.error("--compare-sha256 requires --compare")
     if args.witness is None and args.witness_sha256 is not None:
