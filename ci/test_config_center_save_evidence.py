@@ -1,4 +1,5 @@
 """Protect the ConfigCenter save evidence boundary without a service or a JVM."""
+from base64 import b64encode
 from contextlib import redirect_stderr, redirect_stdout
 from copy import deepcopy
 from hashlib import sha256
@@ -13,6 +14,7 @@ from unittest.mock import patch
 
 from integrations.config_center import save_evidence
 from integrations.config_center.save_evidence import INTENT, ROLLBACK_KIND, SNAPSHOT, InvalidEvidence, inspect_save, main
+from integrations.config_center.web_verify import verify_upload
 from runtime.runproof_runtime.effectwitness import competition_agent_investigate
 
 
@@ -50,6 +52,10 @@ def write_json(path, value):
     raw = json.dumps(value, ensure_ascii=False, sort_keys=True).encode("utf-8")
     path.write_bytes(raw)
     return sha256(raw).hexdigest()
+
+
+def uploaded(raw):
+    return {"bytes": b64encode(raw).decode("ascii"), "sha256": sha256(raw).hexdigest()}
 
 
 class ConfigCenterSaveEvidenceTests(unittest.TestCase):
@@ -200,6 +206,46 @@ class ConfigCenterSaveEvidenceTests(unittest.TestCase):
                     self.assertEqual(competition_agent_investigate.main(args + selector), 3)
                     self.assertEqual(json.loads(output.getvalue()), {"status": "REJECTED", "reason": reason})
                     read.assert_called_once_with(file, sha)
+
+    def test_web_transfer_preserves_bytes_and_full_version_precision(self):
+        intent, snapshot = mysql_observations()
+        intent["before"] = state(2**63 - 3, "1")
+        intent["desired"] = state(2**63 - 2, "2")
+        snapshot.update(current=state(2**63 - 1, "3"), originalHistory=intent["desired"],
+                        receipt={"status": "MATCHING_RECEIPT", "result": intent["desired"]})
+        form = {"requestNumber": "original"}
+        for key, value in (("intent", intent), ("snapshot", snapshot)):
+            form[key] = uploaded(json.dumps(value, ensure_ascii=False, indent=2).encode("utf-8") + b"\r\n")
+        expected = inspect_save(intent, snapshot)
+        actual = verify_upload(json.dumps(form).encode())
+        self.assertEqual(actual, expected | {
+            "beforeVersion": str(2**63 - 3), "originalVersion": str(2**63 - 2), "currentVersion": str(2**63 - 1),
+        })
+        form["snapshot"]["sha256"] = "0" * 64
+        self.assertEqual(verify_upload(json.dumps(form).encode()), {"status": "REJECTED",
+            "reason": "FILE_DIGEST_MISMATCH", "file": "snapshot"})
+
+    def test_web_transfer_needs_original_snapshot_and_rejects_incorrect_inputs(self):
+        intent, snapshot = observations()
+        form = {"requestNumber": "original", "intent": uploaded(json.dumps(intent).encode())}
+        missing = verify_upload(json.dumps(form).encode())
+        self.assertEqual((missing["status"], missing["reason"], missing["currentVersion"]),
+                         ("NEEDS_REVIEW", "READBACK_UNAVAILABLE", None))
+        snapshot["operation"] = snapshot["operation"] | {"number": "different"}
+        other = verify_upload(json.dumps(form | {"snapshot": uploaded(json.dumps(snapshot).encode())}).encode())
+        self.assertEqual((other["status"], other["reason"], other["originalVersion"], other["currentVersion"]),
+                         ("NEEDS_REVIEW", "ORIGINAL_REQUEST_MISMATCH", None, None))
+        for changes, reason, file in (
+            ({"requestNumber": "Original"}, "REQUEST_NUMBER_MISMATCH", "intent"),
+            ({"snapshot": uploaded(b"null")}, "MALFORMED_EVIDENCE", "snapshot"),
+            ({"snapshot": uploaded(b'{"a":0,"a":1}')}, "MALFORMED_EVIDENCE", "snapshot"),
+            ({"intent": {"sha256": "a" * 64, "bytes": "???="}}, "MALFORMED_EVIDENCE", "intent"),
+            ({"intent": uploaded(b" " * (32 * 1024 + 1))}, "FILE_TOO_LARGE", "intent"),
+            ({"snapshotPath": "snapshot.json"}, "MALFORMED_EVIDENCE", None),
+        ):
+            with self.subTest(reason=reason, file=file):
+                rejected = verify_upload(json.dumps(form | changes).encode())
+                self.assertEqual(rejected, {"status": "REJECTED", "reason": reason, "file": file})
 
 
 if __name__ == "__main__":

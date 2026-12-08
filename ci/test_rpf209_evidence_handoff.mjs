@@ -212,7 +212,7 @@ async function browserScratch(task) {
   const buildRelative = relative(local, build);
   assert.ok(buildRelative && !buildRelative.startsWith("..") && !isAbsolute(buildRelative), "the test serves a build under .local");
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
-  assert.ok(["rpf-209", "rpf-212", "rpf-226"].includes(scratchTask));
+  assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
   await mkdir(scratchParent, { recursive: true });
   assert.equal(await realpath(scratchParent), scratchParent);
@@ -348,6 +348,197 @@ async function fillPreparedField(page, evaluate, name, value) {
   }
   assert.equal(await evaluate("document.getElementById(" + target + ").value"), value, name);
 }
+
+async function startConfigSavePage(t, scratch, python) {
+  const origin = "http://127.0.0.1:4187";
+  const environment = { TEMP: scratch, TMP: scratch, VITE_CONTROL_PLANE_DATA_SOURCE: "fixture",
+    RPF100_GATEWAY_TOKEN: "c".repeat(64) };
+  for (const name of ["SystemRoot", "WINDIR", "SystemDrive", "ComSpec"]) {
+    if (process.env[name]) environment[name] = process.env[name];
+  }
+  const child = spawn(process.execPath, ["demo/competition-bundle/checkout-server.mjs", python],
+    { cwd: root, env: environment, windowsHide: true, stdio: ["ignore", "ignore", "pipe"] });
+  let stderr = "";
+  const exited = new Promise(resolve => {
+    child.once("error", error => { stderr += String(error); resolve(false); });
+    child.once("close", () => resolve(true));
+  });
+  child.stderr.setEncoding("utf8").on("data", chunk => { stderr = (stderr + chunk).slice(-3000); });
+  const close = async () => {
+    child.kill();
+    assert.ok(await Promise.race([exited, delay(5000, false, { ref: false })]), "checkout server did not stop");
+  };
+  t.after(close);
+  await until("checkout investigation page", async () => {
+    assert.equal(child.exitCode, null, stderr);
+    const response = await fetch(origin + route, { signal: AbortSignal.timeout(500) }).catch(() => null);
+    if (response) await response.body.cancel();
+    return response?.ok;
+  }, 22000);
+  return { origin, close, requests: [] };
+}
+
+test("the browser checks ConfigCenter evidence through the original verifier and discards old results", { timeout: 90000 }, async t => {
+  const { scratch, downloads } = await browserScratch("rpf-259");
+  const python = executable("RPF209_PYTHON");
+  const state = (version, digit) => ({ version, settingsSha256: digit.repeat(64) });
+  const operation = { app: "fixture", env: "test", key: "配置", number: "saved-config-1",
+    kind: "CONFIG_UPSERT", intentSha256: "a".repeat(64) };
+  const target = { sourceCommit: "b".repeat(40), jarSha256: "c".repeat(64), id: "d".repeat(32) };
+  const intentDoc = { schema: "rpf-config-save-intent-v1", target, operation, before: state(1, "1"), desired: state(2, "2") };
+  const snapshotDoc = { schema: "rpf-config-save-snapshot-v1", target, operation, current: state(3, "3"),
+    originalHistory: state(2, "2"), historyCount: 2, namespaceRevision: 3,
+    receipt: { status: "MATCHING_RECEIPT", result: state(2, "2") } };
+  const make = async (name, data) => {
+    const file = join(scratch, name + ".json");
+    await writeFile(file, JSON.stringify(data, null, 2) + "\r\n");
+    return readEvidence(file);
+  };
+  const intent = await make("原意图", intentDoc);
+  const snapshot = await make("read-only snapshot", snapshotDoc);
+  const otherOperation = { ...operation, number: "other-config" };
+  const otherIntent = await make("another intent", { ...intentDoc, operation: otherOperation });
+  const other = await make("another request", { ...snapshotDoc, operation: otherOperation });
+  const missingReceipt = await make("missing receipt", { ...snapshotDoc, receipt: null });
+  const rollback = await make("rollback", { ...snapshotDoc, receipt: null, current: intentDoc.before,
+    originalHistory: null, historyCount: 0, namespaceRevision: 0,
+    rollback: { kind: "FIXTURE_RECEIPT_COMPLETION_REJECTED", httpStatus: 500, serverLogSha256: "e".repeat(64) } });
+  const oversized = await make("too large", "x".repeat(32768));
+  const fixture = await startConfigSavePage(t, scratch, python);
+  const { browser, page, evaluate, click, visit, events } =
+    await evidenceBrowser(t, executable("RPF209_BROWSER"), scratch, downloads, fixture);
+  const panel = "#ca-config-save";
+  await page("Page.addScriptToEvaluateOnNewDocument", { source: `
+    window.verificationCalls = [];
+    const fetchOriginal = window.fetch.bind(window);
+    window.fetch = async (path, init) => {
+      if (init?.method !== "POST") return fetchOriginal(path, init);
+      const held = window.holdConfigReply;
+      window.holdConfigReply = false;
+      verificationCalls.push({path, body: JSON.parse(init.body)});
+      const response = await fetchOriginal(path, init);
+      if (!held) return response;
+      const data = await response.arrayBuffer();
+      return new Promise(resolve => {
+        window.deliverConfigReply = () => {
+          const copy = new Response(data, {status: response.status});
+          const readJson = copy.json.bind(copy);
+          copy.json = async () => {
+            const value = await readJson();
+            window.heldConfigReplyRead = true;
+            return value;
+          };
+          resolve(copy);
+        };
+      });
+    };` });
+  await visit(fixture.origin + route);
+  await until("the initial session lookup finishes", () => evaluate(
+    "Boolean(document.querySelector('#ca-config-save')) && !document.querySelector('.competition-agent').innerText.includes('Looking up the session.')"));
+  await click(panel + " summary", "Check a ConfigCenter save");
+  await until("the ConfigCenter file fields are open", () => evaluate("document.querySelector('#ca-config-save').open"));
+  const select = name => panel + ' input[name="' + name + '"]';
+  async function pick(name, file) {
+    const { root: tree } = await page("DOM.getDocument");
+    const { nodeId } = await page("DOM.querySelector", { nodeId: tree.nodeId, selector: select(name) });
+    await page("DOM.setFileInputFiles", { nodeId, files: [file.file] });
+  }
+  async function fill(name, value) {
+    await evaluate("(() => {const input=document.querySelector(" + JSON.stringify(select(name))
+      + ");input.focus();input.select();return true})()");
+    await page("Input.insertText", { text: value });
+    assert.equal(await evaluate("document.querySelector(" + JSON.stringify(select(name)) + ").value"), value);
+  }
+  const text = () => evaluate("document.querySelector('#ca-config-save form').innerText");
+  const versions = () => evaluate("[...document.querySelectorAll('#ca-config-save dd')].map(x=>x.textContent)");
+  const calls = () => evaluate("verificationCalls.length");
+  const submit = () => click(panel + " button", "Verify configuration evidence");
+  const expectText = expected => until(expected, async () => (await text()).includes(expected));
+  async function useSnapshot(file, sha = file.hash) {
+    await pick("snapshot", file);
+    await fill("snapshotSha", sha);
+  }
+  const assertions = [];
+  async function outcome(label, expected, expectedVersions = null) {
+    await submit();
+    await expectText(expected);
+    if (expectedVersions) assert.deepEqual(await versions(), expectedVersions);
+    assertions.push(label);
+  }
+  await fill("requestNumber", operation.number);
+  await pick("intent", intent);
+  await fill("intentSha", intent.hash.toUpperCase());
+  await useSnapshot(snapshot);
+  await outcome("saved", "Save confirmed", ["1", "2", "3"]);
+  const first = await evaluate("verificationCalls[0]");
+  assert.equal(first.path, api + "/config-save/verify");
+  assert.deepEqual(first.body, { requestNumber: operation.number,
+    intent: { bytes: intent.bytes.toString("base64"), sha256: intent.hash },
+    snapshot: { bytes: snapshot.bytes.toString("base64"), sha256: snapshot.hash } });
+
+  await fill("requestNumber", "not-the-request");
+  assert.deepEqual(await versions(), []);
+  await outcome("wrong request", "The intent has a different request number.");
+  await fill("requestNumber", operation.number);
+  await useSnapshot(other);
+  await outcome("other snapshot", "The snapshot belongs to a different configuration request.", ["1", "Unverified", "Unverified"]);
+  await useSnapshot(snapshot, "0".repeat(64));
+  await outcome("wrong digest", "The file does not match the trusted SHA-256.");
+  await useSnapshot(oversized);
+  const before = await calls();
+  await outcome("file limit", "Each file may be at most 32 KiB.");
+  assert.equal(await calls(), before);
+  await useSnapshot(missingReceipt);
+  await outcome("missing receipt", "The snapshot has no receipt for this request.", ["1", "Unverified", "3"]);
+  await useSnapshot(rollback);
+  await outcome("rollback", "Rollback confirmed", ["1", "None", "1"]);
+
+  await useSnapshot(snapshot);
+  await evaluate("window.holdConfigReply = true");
+  await submit();
+  await until("first verification result is held", () => evaluate("typeof deliverConfigReply === 'function'"));
+  await click(panel + " button", "Remove snapshot");
+  assert.equal(await evaluate("document.activeElement.name"), "snapshot");
+  await outcome("missing snapshot", "The read-only snapshot is missing.", ["1", "Unverified", "Unverified"]);
+  await evaluate("deliverConfigReply();true");
+  await until("held result was read", () => evaluate("heldConfigReplyRead === true"));
+  assert.deepEqual(await versions(), ["1", "Unverified", "Unverified"]);
+  await fill("requestNumber", otherOperation.number);
+  await pick("intent", otherIntent);
+  await fill("intentSha", otherIntent.hash);
+  await useSnapshot(other);
+  await outcome("switched request", "Save confirmed", ["1", "2", "3"]);
+  assert.ok((await text()).includes(otherOperation.number));
+  assert.ok(!(await text()).includes(operation.number));
+  for (const width of [390, 1280]) {
+    await page("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: false });
+    assert.ok(await evaluate("document.documentElement.scrollWidth <= innerWidth && "
+      + "document.querySelector('#ca-config-save').scrollWidth <= document.querySelector('#ca-config-save').clientWidth"), width);
+  }
+  await click(panel + " button", "Clear configuration evidence");
+  assert.deepEqual(await versions(), []);
+  assert.equal(await evaluate("document.querySelector('#ca-config-save input[type=file]').files.length"), 0);
+  assert.equal(events.filter(event => event.method === "ExternalRequest").length, 0);
+  const paths = await evaluate("verificationCalls.map(call=>call.path)");
+  assert.ok(paths.every(path => path === api + "/config-save/verify"));
+  await browser.close();
+  await fixture.close();
+  const check = run(python, ["-E", "-S", "-B", "-m", "runtime.runproof_runtime.effectwitness.competition_agent_investigate",
+    "config-save", "--request", operation.number, intent.file, "--intent-sha256", intent.hash,
+    "--snapshot", snapshot.file, "--snapshot-sha256", snapshot.hash]);
+  assert.equal(check.exit, 0, check.stderr);
+  assert.deepEqual(JSON.parse(check.stdout), { status: "CONFIRMED_COMMITTED", reason: "ORIGINAL_RECEIPT_AND_HISTORY_MATCH",
+    requestNumber: operation.number, originalVersion: 2, currentVersion: 3 });
+  for (const file of [intent, snapshot, otherIntent, other, missingReceipt, rollback]) {
+    const after = await readEvidence(file.file);
+    assert.equal(after.hash, file.hash);
+    assert.equal(after.mtime, file.mtime);
+  }
+  const receipt = { browser: browser.product, assertions, posts: paths.length, terminalExit: check.exit,
+    widths: [390, 1280], externalRequests: 0 };
+  await writeFile(join(scratch, "config-save-browser.json"), JSON.stringify(receipt, null, 2));
+  t.diagnostic("RPF-259 " + JSON.stringify(receipt));
+});
 
 test("browser downloads and copied commands preserve same-session evidence identity offline", { timeout: 75000 }, async t => {
   const browserExe = executable("RPF209_BROWSER");

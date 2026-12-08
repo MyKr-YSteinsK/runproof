@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEve
 import { navigate } from "../../app/navigation";
 import { AppShell } from "../../components/AppShell";
 import { useI18n, type Locale } from "../../i18n";
+import { ConfigSaveVerification } from "./ConfigSaveVerification";
 import {
   AgentLookupFailure, agentApi, agentExportAvailability, agentMode, investigationSchema, mayStart,
   normalizeAgentRequestId, normalizeAgentSessionId,
@@ -1555,6 +1556,7 @@ export function CompetitionAgentPage({ search }: { search: string }) {
         <button type="button" disabled={busy || reading} onClick={refreshReadback}>{l("刷新只读结果", "Refresh read-only results")}</button>
       </div>
       {lookingUp && <p role="status">{l("正在查找会话。", "Looking up the session.")}</p>}
+      <ConfigSaveVerification key={`${linkKind}:${linkId ?? ""}:${handoffOwner ?? ""}`} label={l} />
       <SavedEvidenceVerification label={l} />
       {requested && handoffDigest && lookupNotice && lookupNotice !== "INVALID_HANDOFF" && lookupNotice !== "AMBIGUOUS_LOOKUP" &&
         <HandoffEvidenceVerification sessionId={requested} original={handoffDigest} label={l} />}

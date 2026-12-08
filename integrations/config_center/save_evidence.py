@@ -163,11 +163,12 @@ def inspect_save(intent, snapshot=None):
     return _result("NEEDS_REVIEW", "ORIGINAL_RECEIPT_MISSING", intent, snapshot)
 
 
-def _pinned_bytes(path, expected):
+def _check_file_sha256(expected):
     if not _matches(expected, HEX + "{64}"):
         raise InvalidEvidence("INVALID_FILE_SHA256")
-    with path.open("rb") as stream:
-        raw = stream.read(MAX_ARTIFACT_BYTES + 1)
+
+
+def _matching_bytes(raw, expected):
     if len(raw) > MAX_ARTIFACT_BYTES:
         raise InvalidEvidence("FILE_TOO_LARGE")
     if not hmac.compare_digest(sha256(raw).hexdigest(), expected):
@@ -175,12 +176,28 @@ def _pinned_bytes(path, expected):
     return raw
 
 
-def _pinned(path, expected):
-    raw = _pinned_bytes(path, expected)
+def _pinned_bytes(path, expected):
+    _check_file_sha256(expected)
+    with path.open("rb") as stream:
+        return _matching_bytes(stream.read(MAX_ARTIFACT_BYTES + 1), expected)
+
+
+def _parse_file(raw):
     try:
         return strict(raw)
     except (ValueError, RecursionError) as error:
         raise InvalidEvidence("MALFORMED_EVIDENCE") from error
+
+
+def _pinned(path, expected):
+    return _parse_file(_pinned_bytes(path, expected))
+
+
+def _check_request(intent, number):
+    if not _matches(number, NUMBER):
+        raise InvalidEvidence("INVALID_REQUEST_NUMBER")
+    if intent["operation"]["number"] != number:
+        raise InvalidEvidence("REQUEST_NUMBER_MISMATCH")
 
 
 def main(argv=None, *, investigate=False):
@@ -202,10 +219,9 @@ def main(argv=None, *, investigate=False):
     try:
         intent = _intent(_pinned(args.intent, args.intent_sha256))
         if investigate:
-            if len(args.request) != 1 or not _matches(args.request[0], NUMBER):
+            if len(args.request) != 1:
                 raise InvalidEvidence("INVALID_REQUEST_NUMBER")
-            if intent["operation"]["number"] != args.request[0]:
-                raise InvalidEvidence("REQUEST_NUMBER_MISMATCH")
+            _check_request(intent, args.request[0])
         if args.snapshot is None:
             result = inspect_save(intent)
         else:

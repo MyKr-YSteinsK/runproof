@@ -625,7 +625,11 @@ python -B -m runtime.runproof_runtime --agent-profile incident-remediation-agent
 
 配置保存的回复丢失时，使用原请求号和只读读回判断。读回绑定原 app、env、key、写入意图、库身份和版本。当前值即使与请求相同，也可能来自另一次保存。v1 取证器支持停写的合成 H2 和本机专用 MySQL。它复用同一版本的 ConfigCenter 回执解析代码，在一个只读快照查成功回执、对应历史和当前版本。MySQL 还核对库名、服务实例 UUID 和原试验库标识。 [RPF-256](https://github.com/MyKr-YSteinsK/runproof/issues/145) · [RPF-257](https://github.com/MyKr-YSteinsK/runproof/issues/146)
 
-另存 `intent.json` 和 `snapshot.json` 的原始字节，并从已确认的交接方取得原请求号和各自的完整 SHA-256。把 `$request` 设为原编号，把 `$intent` 和 `$snapshot` 设为文件路径，把 `$intentPin` 和 `$snapshotPin` 设为对应摘要。命令在仓库根运行。接手人只需可用的 Python、RunProof 代码和这两份文件。MySQL 实测的原请求号、摘要和结论见 `.local/rpf-257/real-checked/result.json`。
+另存 `intent.json` 和 `snapshot.json` 的原始字节，并从已确认的交接方取得原请求号和各自的完整 SHA-256。
+
+从 RunProof 源码启动[本机参考 Agent 页面](#本地-reference-agent)，在「查找原会话」区展开「核对 ConfigCenter 配置保存」。填入原请求号，选择原意图文件及可选的只读快照，分别填写可信摘要，再点「核对配置证据」。网页把所选字节交给本机核验器，可在 ConfigCenter 停机后操作。页面分别显示保存前版本、原请求保存版本和快照采集时版本。缺少证据时，按页面原因补齐原件并暂停再次写入。 [RPF-259](https://github.com/MyKr-YSteinsK/runproof/issues/148)
+
+用终端核验时，把 `$request` 设为原编号，把 `$intent` 和 `$snapshot` 设为文件路径，把 `$intentPin` 和 `$snapshotPin` 设为对应摘要。命令在仓库根运行。接手人只需可用的 Python、RunProof 代码和保存的证据文件。MySQL 实测的原请求号、摘要和结论见 `.local/rpf-257/real-checked/result.json`。
 
 ```powershell
 & $py -B -X utf8 -m runtime.runproof_runtime.effectwitness.competition_agent_investigate config-save "--request=$request" $intent --intent-sha256 $intentPin --snapshot $snapshot --snapshot-sha256 $snapshotPin --summary zh-CN

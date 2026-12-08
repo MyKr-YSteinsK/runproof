@@ -15,12 +15,13 @@
 .ca-lookup-kind{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
 .ca-lookup-kind select{padding:6px 8px;border:1px solid #648f90;border-radius:6px;background:#fff;color:#122939;font:inherit}
 .ca-session-lookup input{flex:1 1 17rem;max-width:30rem;min-width:0;padding:7px 10px;border:1px solid #648f90;border-radius:6px;background:#fff;color:#122939;font:inherit}
-.ca-prepared-evidence{display:grid;gap:10px;margin:12px 0}
-.ca-prepared-evidence > p{margin:0}
+:is(.ca-prepared-evidence,.ca-config-save-form){display:grid;gap:10px;margin:12px 0}
+:is(.ca-prepared-evidence,.ca-config-save-form) > p{margin:0}
 .ca-prepared-evidence h4{margin:0 0 8px}
 .ca-prepared-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px}
-.ca-prepared-evidence label{display:grid;align-content:start;gap:4px;min-width:0}
-.ca-prepared-evidence input[type=text],.ca-prepared-evidence select,.ca-prepared-evidence textarea{box-sizing:border-box;width:100%;min-width:0;padding:7px 10px;border:1px solid #648f90;border-radius:6px;background:#fff;color:#122939;font:inherit}
+:is(.ca-prepared-evidence,.ca-config-save-form) label{display:grid;align-content:start;gap:4px;min-width:0}
+:is(.ca-prepared-evidence,.ca-config-save-form) input[type=text],.ca-prepared-evidence select,.ca-prepared-evidence textarea{box-sizing:border-box;width:100%;min-width:0;padding:7px 10px;border:1px solid #648f90;border-radius:6px;background:#fff;color:#122939;font:inherit}
+.ca-config-save-form input[type=file]{max-width:100%;min-width:0;font:inherit}
 .ca-prepared-evidence textarea{resize:vertical}
 .ca-prepared-evidence .ca-prepared-handoff{display:flex;align-items:center;gap:8px}
 .ca-prepared-evidence input[aria-invalid=true]{border-color:#a84321}

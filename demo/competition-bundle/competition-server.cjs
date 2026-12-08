@@ -7,6 +7,8 @@ const { createHash } = require("node:crypto");
 
 const origin = "http://127.0.0.1:4187";
 const prefix = "/effectwitness-product-api";
+const configSavePath = "/config-save/verify";
+const configSaveLimit = 90000;
 const pages = new Set(["/", "/effectwitness/workbench", "/effectwitness/recorded", "/effectwitness/live-local",
   "/effectwitness/agent", "/overview", "/agents", "/runs", "/evaluations", "/failures", "/regressions",
   "/release-decisions", "/failure-intelligence", "/statistical-evaluations", "/statistical-comparisons", "/comparisons"]);
@@ -96,8 +98,9 @@ function gateway(route, method, token, body) {
   });
 }
 
-function createServer(site, token) {
+function createServer(site, token, verifyConfigSave) {
   if (!/^[a-f0-9]{64}$/.test(token || "")) throw Error("GATEWAY_TOKEN_REQUIRED");
+  let activeVerifications = 0;
   const server = http.createServer({
     maxHeaderSize: 8192, requestTimeout: 8000, headersTimeout: 5000, connectionsCheckingInterval: 1000,
   }, async (req, res) => {
@@ -118,16 +121,36 @@ function createServer(site, token) {
     if (route.startsWith(prefix + "/") || route === prefix) {
       const suffix = route.slice(prefix.length);
       const read = /^(?:\/capability|\/(?:session|witness|investigation)\/[a-f0-9]{32}|\/request\/[A-Za-z0-9_-]{8,80})$/.test(suffix);
-      if (query !== undefined || (!read && suffix !== "/session")) return error(res, 404, "NOT_FOUND");
-      if (!(get && read) && !(post && suffix === "/session")) return error(res, 405, "METHOD_REJECTED");
+      const configSave = suffix === configSavePath;
+      const submit = suffix === "/session" || configSave;
+      if (query !== undefined || (!read && !submit)) return error(res, 404, "NOT_FOUND");
+      if (!(get && read) && !(post && submit)) return error(res, 405, "METHOD_REJECTED");
       if (post && requestOrigin !== origin) return error(res, 403, "ORIGIN_REJECTED");
+      const digits = configSave ? /^[1-9][0-9]{0,4}$/ : /^[1-9][0-9]{0,3}$/;
+      const limit = configSave ? configSaveLimit : 4096;
       if (transfer || (post
-        ? single(req, "content-type") !== "application/json" || !/^[1-9][0-9]{0,3}$/.test(length || "")
+        ? single(req, "content-type") !== "application/json" || !digits.test(length || "")
         : length !== undefined && length !== "0")) return error(res, 400, "INVALID_BODY");
-      if (post && Number(length) > 4096) return error(res, 413, "BODY_LIMIT");
+      if (post && Number(length) > limit) return error(res, 413, "BODY_LIMIT");
       try {
-        const body = post ? await readBounded(req, 4096) : undefined;
+        const body = post ? await readBounded(req, limit) : undefined;
         if (post && body.length !== Number(length)) return error(res, 400, "INVALID_BODY");
+        if (configSave) {
+          if (!verifyConfigSave || activeVerifications >= 2) return error(res, 503, "VERIFIER_UNAVAILABLE");
+          if (res.destroyed) return;
+          const controller = new AbortController();
+          const abortVerification = () => controller.abort();
+          res.once("close", abortVerification);
+          activeVerifications++;
+          try {
+            const bytes = await verifyConfigSave(body, controller.signal);
+            if (!res.destroyed) reply(res, 200, bytes, { "Content-Type": "application/json" });
+          } finally {
+            activeVerifications--;
+            res.off("close", abortVerification);
+          }
+          return;
+        }
         const { response, bytes } = await gateway(route, req.method, token, body);
         const headers = { "Content-Type": "application/json" };
         const hash = single(response, "x-witness-sha256");
@@ -137,7 +160,7 @@ function createServer(site, token) {
         }
         return reply(res, response.statusCode, bytes, headers);
       } catch {
-        return error(res, 503, "GATEWAY_UNAVAILABLE");
+        if (!res.destroyed) return error(res, 503, configSave ? "VERIFIER_UNAVAILABLE" : "GATEWAY_UNAVAILABLE");
       }
     }
 

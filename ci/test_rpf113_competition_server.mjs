@@ -94,6 +94,33 @@ const uploadHeaders = {
   Origin: "http://127.0.0.1:4187", "Content-Type": "application/json", "Content-Length": submission.length,
 };
 
+test("the ConfigCenter proof route uses its own bounded local verifier", async t => {
+  const calls = [];
+  const server = serverModule.createServer(new Map(), "a".repeat(64), async body => {
+    calls.push(body);
+    return Buffer.from('{"status":"NEEDS_REVIEW"}');
+  });
+  t.after(() => {
+    server.closeAllConnections();
+    return new Promise(resolve => server.close(resolve));
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const route = "/effectwitness-product-api/config-save/verify";
+  const bytes = Buffer.alloc(90000, " ");
+  const post = (body, headers) => send(server, route, {
+    method: "POST", body, headers: { ...uploadHeaders, "Content-Length": body.length, ...headers },
+  });
+  assert.equal((await post(submission, { Origin: "https://example.invalid" })).status, 403);
+  assert.equal((await send(server, route)).status, 405);
+  assert.equal((await post(Buffer.concat([bytes, Buffer.from(" ")]))).status, 413);
+  assert.deepEqual(calls, []);
+  const accepted = await post(bytes);
+  assert.equal(accepted.status, 200);
+  assert.equal(accepted.headers["cache-control"], "no-store");
+  assert.deepEqual(calls, [bytes]);
+});
+
 test("the proxy rejects an oversized body and forwards a complete body at the limit", async t => {
   const { proxy, forwarded, accepted } = await gatewayProxy(t);
   const valid = Buffer.alloc(4096, " ");
