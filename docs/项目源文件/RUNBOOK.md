@@ -29,6 +29,18 @@ $rehearsal = ".local/rpf-128-129/judge-01"
 
 重跑时换新路径。若遇到 `OUTPUT_EXISTS`、`EVALUATION_OUTPUT_SCOPE` 或证据错配，查看命令 JSON 的 `reason` 和退出码 3。核对材料身份后再使用正确组合。离线静态历史页仍可用 `& $py -B -m demo.rpf133_offline verify` 复核其固定公开投影。 [三分钟讲解与实证](../project/STAGE_CLOSEOUT.md)
 
+### 从 ConfigCenter 读取讲解稿语言
+
+在本机已有合成 ConfigCenter 测试实例时，预置 `runproof-demo` 应用、`local` 环境的 `runproof.demo.brief.locale`。支持值为 `zh-CN` 和 `en-US`。将下面示例的端口换成该实例的本机端口，每次使用新目录。
+
+```powershell
+$rehearsal = ".local/rpf-128-129/judge-config-01"
+& $py -B -m demo.rpf133_offline rehearse $rehearsal --config-center-port 18080
+& $py -B -m demo.rpf133_offline verify "$rehearsal/index.html" --reference "$rehearsal/run"
+```
+
+`rehearse` 先生成并复核三格，再对 `127.0.0.1` 发一次 GET。打开 `brief.md` 看语言、配置版本和这轮证据的收据数。读不到或内容不符合约定时，讲解稿用内置中文，终端的 `brief_configuration.reason` 标明原因。期望配置存在时核对 `CONFIGURED` 和版本。本机无 ConfigCenter 时可直接使用离线命令。接手人核验 HTML 和 `run/` 时可以停掉 ConfigCenter。 [RPF-252](https://github.com/MyKr-YSteinsK/runproof/issues/141)
+
 ## 本地 Reference Agent
 
 首次在仓库根运行 `npm ci`。设置 `$py` 和 `$node` 为实际 CPython 与 Node 可执行文件的绝对路径。PowerShell 7.2+ 下，日常启动命令为 `.\demo\competition-bundle\start.ps1 -PythonExe $py -NodeExe $node`。启动器输出 URL 和 owner nonce。复用前一次运行时，加 `-Reopen $nonce`；停机用 `.\demo\competition-bundle\stop.ps1 -Nonce $nonce`。解包后在 `app/` 运行同名脚本。入口仅监听 127.0.0.1 的 4187 和 8780。启动器按可执行文件、PID 和创建时间核对进程归属。

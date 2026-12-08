@@ -1,14 +1,59 @@
+from contextlib import contextmanager, redirect_stdout
 from copy import deepcopy
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from io import StringIO
+import json
 from pathlib import Path
 from shutil import copytree
+import socket
+import sys
 from tempfile import TemporaryDirectory
+from threading import Thread
 import unittest
+from unittest.mock import patch
 
+from demo import rehearsal_brief as brief
 from demo import rpf133_offline as page
 from runtime.runproof_runtime.effectwitness import timeout_experiment
 
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def _config_row(locale, version, env="local"):
+    return json.dumps({"code": 0, "data": {"app": "runproof-demo", "env": env,
+                                          "key": "runproof.demo.brief.locale",
+                                          "value": locale, "version": version}}).encode()
+
+
+@contextmanager
+def _config_center(replies):
+    remaining = iter(replies)
+    requests = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            requests.append((self.command, self.path))
+            status, body = next(remaining, (500, b"{}"))
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            if status == 302:
+                self.send_header("Location", "/should-not-follow")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *_):
+            pass
+
+    with HTTPServer(("127.0.0.1", 0), Handler) as server:
+        worker = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01})
+        worker.start()
+        try:
+            yield server.server_port, requests
+        finally:
+            server.shutdown()
+            worker.join()
 
 
 class OfflinePageTests(unittest.TestCase):
@@ -24,6 +69,17 @@ class OfflinePageTests(unittest.TestCase):
         changed.write_text(self.top + page.embedded_json(page.envelope(projection)) + self.bottom,
                            encoding="utf-8", newline="\n")
         return changed
+
+    def rehearsal_folder(self):
+        root = ROOT / ".local" / "rpf-128-129"
+        root.mkdir(parents=True, exist_ok=True)
+        return Path(self.enterContext(TemporaryDirectory(prefix="test-rehearsal-", dir=root)))
+
+    def run_cli(self, *args):
+        output = StringIO()
+        with patch.object(sys, "argv", ["rpf133_offline", *map(str, args)]), redirect_stdout(output):
+            self.assertEqual(page.main(), 0, output.getvalue())
+        return json.loads(output.getvalue())
 
     def test_public_replay_is_anchored_and_preserves_display_order(self):
         data = self.original["projection"]
@@ -105,9 +161,7 @@ class OfflinePageTests(unittest.TestCase):
             page.verify_page(html, reference)
 
     def test_rehearsal_creates_a_verifiable_pair_in_one_directory(self):
-        root = ROOT / ".local" / "rpf-128-129"
-        root.mkdir(parents=True, exist_ok=True)
-        work = Path(self.enterContext(TemporaryDirectory(prefix="test-rehearsal-", dir=root)))
+        work = self.rehearsal_folder()
         rehearsal = work / "rehearsal"
         first = page.rehearse(rehearsal)
         self.assertEqual({p.name for p in rehearsal.iterdir()}, {"index.html", "run"})
@@ -133,3 +187,58 @@ class OfflinePageTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "EVALUATION_OUTPUT_SCOPE"):
             page.rehearse(outside)
         self.assertFalse(outside.exists())
+
+    def test_config_center_selects_handout_language_and_keeps_verification_offline(self):
+        work = self.rehearsal_folder()
+        versions = (("en-US", 7, "RunProof rehearsal handout"), ("zh-CN", 8, "RunProof 演练讲解稿"))
+        evidence = []
+        with _config_center((200, _config_row(locale, version)) for locale, version, _ in versions) as (port, requests):
+            for locale, version, title in versions:
+                folder = work / locale
+                result = self.run_cli("rehearse", folder, "--config-center-port", port)
+                self.assertEqual(result["brief_configuration"], {
+                    "status": "CONFIGURED", "locale": locale, "version": version, "reason": None,
+                })
+                handout = (folder / "brief.md").read_text(encoding="utf-8")
+                for token in (title, result["run_id"], result["projection_sha256"], "| 1 | 1 |", "| 0 | 0 |", "| 1 | 0 |"):
+                    self.assertIn(token, handout)
+                evidence.append((folder, result["projection_sha256"]))
+        self.assertEqual(requests, [
+            ("GET", "/api/configs/runproof.demo.brief.locale?app=runproof-demo&env=local"),
+        ] * 2)
+        with patch.object(brief, "HTTPConnection", side_effect=AssertionError("Verification must remain offline")):
+            for folder, digest in evidence:
+                result = self.run_cli("verify", folder / "index.html", "--reference", folder / "run")
+                self.assertEqual(result["projection_sha256"], digest)
+
+    def test_config_center_rejects_wrong_settings_and_invalid_responses(self):
+        cases = (
+            (200, _config_row("en-US", 1, env="wrong"), "WRONG_SETTING"),
+            (200, _config_row("en-US", True), "INVALID_VERSION"),
+            (200, _config_row("", 1), "UNSUPPORTED_LOCALE"),
+            (200, b'{"code":0,"code":0}', "INVALID_RESPONSE"),
+            (200, b" " * (brief.MAX_RESPONSE_BYTES + 1), "RESPONSE_TOO_LARGE"),
+            (404, b'{"code":4041,"data":null}', "MISSING"),
+            (302, b"{}", "HTTP_STATUS"),
+        )
+        with _config_center((status, body) for status, body, _ in cases) as (port, requests):
+            for _, _, reason in cases:
+                with self.subTest(reason=reason):
+                    self.assertEqual(brief.read_locale(port), {
+                        "status": "DEFAULT", "locale": "zh-CN", "version": None, "reason": reason,
+                    })
+        self.assertEqual(requests, [("GET", brief.SETTING)] * len(cases))
+
+    def test_config_center_outage_still_leaves_a_verifiable_rehearsal(self):
+        folder = self.rehearsal_folder() / "offline"
+        with socket.socket() as reserved:
+            reserved.bind(("127.0.0.1", 0))
+            result = self.run_cli("rehearse", folder, "--config-center-port", reserved.getsockname()[1])
+        reason = result["brief_configuration"]["reason"]
+        self.assertIn(reason, ("UNAVAILABLE", "TIMEOUT"))
+        self.assertEqual(result["brief_configuration"], {
+            "status": "DEFAULT", "locale": "zh-CN", "version": None, "reason": reason,
+        })
+        self.assertIn(reason, (folder / "brief.md").read_text(encoding="utf-8"))
+        verified = self.run_cli("verify", folder / "index.html", "--reference", folder / "run")
+        self.assertEqual(verified["projection_sha256"], result["projection_sha256"])

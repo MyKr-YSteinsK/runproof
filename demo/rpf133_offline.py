@@ -274,6 +274,16 @@ def rehearse(output):
     return wrapped
 
 
+def local_port(value):
+    try:
+        port = int(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError("expected a port from 1 to 65535") from None
+    if not 1 <= port <= 65535:
+        raise argparse.ArgumentTypeError("expected a port from 1 to 65535")
+    return port
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -287,6 +297,8 @@ def main():
     reference.add_argument("html", type=Path)
     rehearsal = commands.add_parser("rehearse", help="run three synthetic cases and save their evidence and offline page")
     rehearsal.add_argument("output", type=Path, help="new folder under .local/rpf-128-129/")
+    rehearsal.add_argument("--config-center-port", type=local_port,
+                           help="read a local ConfigCenter setting for the language of brief.md")
     args = parser.parse_args()
     paths = {}
     try:
@@ -297,6 +309,13 @@ def main():
             package = rehearse(args.output)
             status = "REFERENCE_REHEARSED"
             paths = {"html": (args.output / "index.html").as_posix(), "reference": (args.output / "run").as_posix()}
+            if args.config_center_port is not None:
+                from .rehearsal_brief import read_locale, render_brief
+
+                setting = read_locale(args.config_center_port)
+                brief = args.output / "brief.md"
+                _write(brief, render_brief(package, setting))
+                paths.update(brief=brief.as_posix(), brief_configuration=setting)
         else:
             projection = project_replay() if args.command == "export-replay" else project_reference(args.run)
             package = export_page(args.html, projection)
