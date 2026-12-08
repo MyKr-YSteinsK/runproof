@@ -281,7 +281,13 @@ def _investigate_evidence_at_commit(owner, raw, anchor, commit, kind):
 
 
 def main(argv=None):
-    parser = _ArgumentParser(description=__doc__, allow_abbrev=False)
+    argv = sys.argv[1:] if argv is None else argv
+    if argv and argv[0] == "config-save":
+        from integrations.config_center.save_evidence import main as investigate_config_save
+
+        return investigate_config_save(argv[1:], investigate=True)
+    parser = _ArgumentParser(description=__doc__, allow_abbrev=False,
+                             epilog="Use 'config-save --help' to check a saved ConfigCenter request.")
     parser.add_argument("--owner", type=Path, required=True, action="append")
     selector = parser.add_mutually_exclusive_group(required=True)
     selector.add_argument("--request", action="append")

@@ -7,6 +7,7 @@ import hmac
 import json
 from pathlib import Path
 import re
+import sys
 
 from runtime.runproof_runtime.effectwitness.product_local_contracts import strict
 
@@ -18,7 +19,29 @@ MAX_ARTIFACT_BYTES = 32 * 1024
 MAX_VERSION = 2**63 - 1
 HEX = r"[0-9a-f]"
 NUMBER = r"[A-Za-z0-9._-]{1,128}"
+MYSQL_DATABASE = r"rpf_fixture_[a-z0-9_]{1,40}"
+MYSQL_UUID = r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}"
 EXIT = {"CONFIRMED_COMMITTED": 0, "CONFIRMED_ROLLED_BACK": 0, "NEEDS_REVIEW": 2, "REJECTED": 3}
+SUMMARY = {
+    "zh-CN": {
+        "CONFIRMED_COMMITTED": "已查到原请求的成功回执和对应历史。",
+        "CONFIRMED_ROLLED_BACK": "已查到原请求的回滚证据，配置保持原版本。",
+        "NEEDS_REVIEW": "请保留原请求号，暂停写入，取得原库的可信回执后再核对。",
+        "REJECTED": "请从原交接记录核对请求号、文件和摘要，再提交核验。",
+        "TARGET_MISMATCH": "这份快照来自另一套数据库。请暂停写入，按原请求号核对原库。",
+        "READBACK_UNAVAILABLE": "没有取得原库快照。请保留原请求号并暂停写入。",
+        "REQUEST_NUMBER_MISMATCH": "所选请求号与文件里的原请求号不符。请核对原交接记录。",
+    },
+    "en-US": {
+        "CONFIRMED_COMMITTED": "The original request receipt matches its saved history.",
+        "CONFIRMED_ROLLED_BACK": "The original request was rolled back and the configuration kept its initial version.",
+        "NEEDS_REVIEW": "Keep the original request number and pause writes until trusted evidence is available.",
+        "REJECTED": "Check the request number, files, and fingerprints against the original handoff.",
+        "TARGET_MISMATCH": "This snapshot came from a different database. Pause writes and investigate the original database.",
+        "READBACK_UNAVAILABLE": "No snapshot is available. Keep the original request number and pause writes.",
+        "REQUEST_NUMBER_MISMATCH": "The selected request number differs from the one in the original intent file.",
+    },
+}
 
 
 class InvalidEvidence(ValueError):
@@ -44,9 +67,11 @@ def _integer(value, minimum=0):
 
 
 def _target(value):
-    target = _object(value, ("sourceCommit", "jarSha256", "id"))
+    target = _object(value, ("sourceCommit", "jarSha256", "id"), ("database", "serverUuid"))
     for key, size in (("sourceCommit", 40), ("jarSha256", 64), ("id", 32)):
         _require(_matches(target[key], HEX + f"{{{size}}}"))
+    if "database" in target or "serverUuid" in target:
+        _require(_matches(target.get("database"), MYSQL_DATABASE) and _matches(target.get("serverUuid"), MYSQL_UUID))
 
 
 def _operation(value):
@@ -92,7 +117,7 @@ def _snapshot(value):
             _require(receipt["status"] in ("DIFFERENT_REQUEST", "INVALID_RECEIPT") and receipt["result"] is None)
     if "rollback" in snapshot:
         rollback = _object(snapshot["rollback"], ("kind", "httpStatus", "serverLogSha256"))
-        _require(rollback["kind"] == ROLLBACK_KIND and rollback["httpStatus"] == 500
+        _require("database" not in snapshot["target"] and rollback["kind"] == ROLLBACK_KIND and rollback["httpStatus"] == 500
                  and _matches(rollback["serverLogSha256"], HEX + "{64}"))
     return snapshot
 
@@ -153,20 +178,29 @@ def _pinned(path, expected):
         raise InvalidEvidence("MALFORMED_EVIDENCE") from error
 
 
-def main(argv=None):
+def main(argv=None, *, investigate=False):
     parser = argparse.ArgumentParser(
-        description="Verify a ConfigCenter fixture save offline with independently retained SHA-256 values."
+        description="Verify a ConfigCenter fixture save offline with independently retained SHA-256 values.",
+        allow_abbrev=not investigate,
     )
     parser.add_argument("intent", type=Path)
     parser.add_argument("--intent-sha256", required=True)
     parser.add_argument("--snapshot", type=Path)
     parser.add_argument("--snapshot-sha256")
+    if investigate:
+        parser.add_argument("--request", required=True, action="append", help="original ConfigCenter request number")
+        parser.add_argument("--summary", choices=tuple(SUMMARY), help="show a readable explanation on stderr")
     args = parser.parse_args(argv)
     if (args.snapshot is None) != (args.snapshot_sha256 is None):
         parser.error("--snapshot and --snapshot-sha256 must be supplied together")
 
     try:
         intent = _intent(_pinned(args.intent, args.intent_sha256))
+        if investigate:
+            if len(args.request) != 1 or not _matches(args.request[0], NUMBER):
+                raise InvalidEvidence("INVALID_REQUEST_NUMBER")
+            if intent["operation"]["number"] != args.request[0]:
+                raise InvalidEvidence("REQUEST_NUMBER_MISMATCH")
         if args.snapshot is None:
             result = inspect_save(intent)
         else:
@@ -181,6 +215,9 @@ def main(argv=None):
     except InvalidEvidence as error:
         result = {"status": "REJECTED", "reason": str(error)}
     print(json.dumps(result, ensure_ascii=True, sort_keys=True))
+    if investigate and args.summary:
+        messages = SUMMARY[args.summary]
+        print(messages.get(result["reason"], messages[result["status"]]), file=sys.stderr)
     return EXIT[result["status"]]
 
 

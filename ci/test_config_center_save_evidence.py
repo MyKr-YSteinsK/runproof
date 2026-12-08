@@ -1,5 +1,5 @@
 """Protect the ConfigCenter save evidence boundary without a service or a JVM."""
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from copy import deepcopy
 from hashlib import sha256
 from io import StringIO
@@ -9,8 +9,14 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
-from integrations.config_center.save_evidence import INTENT, ROLLBACK_KIND, SNAPSHOT, inspect_save, main
+from integrations.config_center import save_evidence
+from integrations.config_center.save_evidence import INTENT, ROLLBACK_KIND, SNAPSHOT, InvalidEvidence, inspect_save, main
+from runtime.runproof_runtime.effectwitness import competition_agent_investigate
+
+
+MYSQL_TARGET = {"database": "rpf_fixture_config", "serverUuid": "10203040-1122-4334-8111-012345678901"}
 
 
 def state(version, digest):
@@ -31,6 +37,13 @@ def observations():
 def verdict(intent, snapshot=None):
     result = inspect_save(intent, snapshot)
     return result["status"], result["reason"]
+
+
+def mysql_observations():
+    intent, snapshot = observations()
+    for value in (intent, snapshot):
+        value["target"].update(MYSQL_TARGET)
+    return intent, snapshot
 
 
 def write_json(path, value):
@@ -127,6 +140,66 @@ class ConfigCenterSaveEvidenceTests(unittest.TestCase):
                                    "--snapshot-sha256", pin_override or sha256(raw).hexdigest()])
                     self.assertEqual(result, 3)
                     self.assertEqual(json.loads(output.getvalue()), {"status": "REJECTED", "reason": reason})
+
+    def test_mysql_snapshot_requires_its_original_server_and_catalog(self):
+        intent, snapshot = mysql_observations()
+        self.assertEqual(verdict(intent, snapshot), ("CONFIRMED_COMMITTED", "ORIGINAL_RECEIPT_AND_HISTORY_MATCH"))
+        for field, changed in (
+            ("database", "rpf_fixture_restore"), ("serverUuid", "10203040-1122-4334-8111-012345678902"),
+        ):
+            with self.subTest(field=field):
+                other = deepcopy(snapshot)
+                other["target"][field] = changed
+                self.assertEqual(verdict(intent, other), ("NEEDS_REVIEW", "TARGET_MISMATCH"))
+
+    def test_mysql_target_fields_are_paired_and_h2_rollback_cannot_be_reused(self):
+        intent, snapshot = mysql_observations()
+        malformed = deepcopy(snapshot)
+        del malformed["target"]["serverUuid"]
+        with self.assertRaises(InvalidEvidence):
+            inspect_save(intent, malformed)
+        snapshot.update(receipt=None, originalHistory=None, current=intent["before"])
+        snapshot["rollback"] = {"kind": ROLLBACK_KIND, "httpStatus": 500, "serverLogSha256": "d" * 64}
+        with self.assertRaises(InvalidEvidence):
+            inspect_save(intent, snapshot)
+
+    def test_investigation_cli_compares_recipient_files_and_explains_missing_readback(self):
+        intent, snapshot = mysql_observations()
+        with TemporaryDirectory() as temp:
+            folder = Path(temp)
+            operation, observation = folder / "received intent.json", folder / "received snapshot.json"
+            original_pin = write_json(operation, intent)
+            snapshot_pin = write_json(observation, snapshot)
+            command = [sys.executable, "-B", "-X", "utf8", "-m", "runtime.runproof_runtime.effectwitness.competition_agent_investigate",
+                       "config-save", "--request", "original", str(operation), "--intent-sha256", original_pin,
+                       "--summary", "zh-CN"]
+            for extra, expected, status, guidance in (
+                (["--snapshot", str(observation), "--snapshot-sha256", snapshot_pin], 0, "CONFIRMED_COMMITTED", "对应历史"),
+                ([], 2, "NEEDS_REVIEW", "暂停写入"),
+            ):
+                with self.subTest(status=status):
+                    p = subprocess.run(command + extra, cwd=Path(__file__).resolve().parents[1],
+                                       capture_output=True, timeout=15)
+                    self.assertEqual(p.returncode, expected, p.stderr)
+                    self.assertEqual(json.loads(p.stdout)["status"], status)
+                    self.assertIn(guidance, p.stderr.decode("utf-8"))
+
+    def test_investigation_checks_exactly_one_original_number_before_opening_snapshot(self):
+        intent, _ = mysql_observations()
+        with TemporaryDirectory() as temp:
+            file = Path(temp) / "intent.json"
+            sha = write_json(file, intent)
+            args = ["config-save", str(file), "--intent-sha256", sha,
+                    "--snapshot", str(file.with_name("unused.json")), "--snapshot-sha256", "0" * 64]
+            for selector, reason in (
+                (["--request", "another"], "REQUEST_NUMBER_MISMATCH"),
+                (["--request", "another", "--request", "original"], "INVALID_REQUEST_NUMBER"),
+            ):
+                with self.subTest(reason=reason), redirect_stdout(StringIO()) as output, redirect_stderr(StringIO()), \
+                        patch.object(save_evidence, "_pinned", wraps=save_evidence._pinned) as read:
+                    self.assertEqual(competition_agent_investigate.main(args + selector), 3)
+                    self.assertEqual(json.loads(output.getvalue()), {"status": "REJECTED", "reason": reason})
+                    read.assert_called_once_with(file, sha)
 
 
 if __name__ == "__main__":

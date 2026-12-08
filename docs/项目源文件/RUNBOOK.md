@@ -623,12 +623,12 @@ python -B -m runtime.runproof_runtime --agent-profile incident-remediation-agent
 
 ## 核对一次 ConfigCenter 保存
 
-配置保存的回复丢失时，使用原请求号和只读读回判断。读回绑定原 app、env、key、写入意图、库身份和版本。当前值即使与请求相同，也可能来自另一次保存。现有 v1 取证器适用于停写的 RPF-256 合成 H2 库。它用同一版本的 ConfigCenter 回执解析代码，在一个只读快照查成功回执、它对应的历史和当前版本。 [RPF-256](https://github.com/MyKr-YSteinsK/runproof/issues/145)
+配置保存的回复丢失时，使用原请求号和只读读回判断。读回绑定原 app、env、key、写入意图、库身份和版本。当前值即使与请求相同，也可能来自另一次保存。v1 取证器支持停写的合成 H2 和本机专用 MySQL。它复用同一版本的 ConfigCenter 回执解析代码，在一个只读快照查成功回执、对应历史和当前版本。MySQL 还核对库名、服务实例 UUID 和原试验库标识。 [RPF-256](https://github.com/MyKr-YSteinsK/runproof/issues/145) · [RPF-257](https://github.com/MyKr-YSteinsK/runproof/issues/146)
 
-另存 `intent.json` 和 `snapshot.json` 的原始字节，并从已确认的交接方取得各自的完整 SHA-256。把 `$intent` 和 `$snapshot` 设为文件路径，把 `$intentPin` 和 `$snapshotPin` 设为对应摘要。命令在仓库根运行。本机实测目录和摘要记录在 `.local/rpf-256/real-read-only/result.json`。接手人只需可用的 Python、RunProof 代码和这两份文件。
+另存 `intent.json` 和 `snapshot.json` 的原始字节，并从已确认的交接方取得原请求号和各自的完整 SHA-256。把 `$request` 设为原编号，把 `$intent` 和 `$snapshot` 设为文件路径，把 `$intentPin` 和 `$snapshotPin` 设为对应摘要。命令在仓库根运行。接手人只需可用的 Python、RunProof 代码和这两份文件。MySQL 实测的原请求号、摘要和结论见 `.local/rpf-257/real-checked/result.json`。
 
 ```powershell
-& $py -B -m integrations.config_center.save_evidence $intent --intent-sha256 $intentPin --snapshot $snapshot --snapshot-sha256 $snapshotPin
+& $py -B -X utf8 -m runtime.runproof_runtime.effectwitness.competition_agent_investigate config-save "--request=$request" $intent --intent-sha256 $intentPin --snapshot $snapshot --snapshot-sha256 $snapshotPin --summary zh-CN
 ```
 
 | 退出码与状态 | 表示什么 |
@@ -638,9 +638,16 @@ python -B -m runtime.runproof_runtime --agent-profile incident-remediation-agent
 | 2 · `NEEDS_REVIEW` | 原回执缺失、读回不可用或身份及业务证据冲突。保留原请求号，暂停写入。 |
 | 3 · `REJECTED` | 要求的文件身份或格式不匹配。按原请求重新获取正确信息。 |
 
-只有原请求文件时，省略两个 `--snapshot` 选项，结果为待人工。可信摘要用于确认收到的字节，证据采集方及权限由交接渠道建立。这个离线命令只输出核验结果。
+只有原请求文件时，省略两个 `--snapshot` 选项，结果为待人工。`--summary` 支持 `zh-CN` 或 `en-US`，说明输出到标准错误，机器可读的 JSON 仍在标准输出。已有的 `integrations.config_center.save_evidence` 入口也可直接核对文件。可信摘要用于确认收到的字节，证据采集方及权限由交接渠道建立。
 
-本机复跑使用已校验 SHA-256 的 ConfigCenter Server JAR 和 JDK 17。采集类 `ConfigSaveSnapshot` 通过已解包的 `BOOT-INF/classes` 及 `BOOT-INF/lib` 复用同包的 `WriteIntent`、`WriteReceiptStore` 和 `WriteReceiptCodec`。在本机验收目录可运行 `& $py -B .local/rpf-256/acceptance.py real-check`，为新对照使用新的目录名。三个服务分别使用独占 loopback 端口和合成库，结束后从独立进程读回。 [源码与回执约定](https://github.com/MyKr-YSteinsK/config-center/blob/74dd7ef0b5f7f9cca46ac4541138170ecc0dae08/docs/project/WRITE_RECEIPTS.md)
+本机采集使用已校验 SHA-256 的 ConfigCenter Server JAR 和 JDK 17。采集类 `ConfigSaveSnapshot` 通过已解包的 `BOOT-INF/classes` 与 `BOOT-INF/lib` 复用同包的请求意图和回执解析。MySQL 入口用 `RUNPROOF_CONFIG_MYSQL_READER` 和 `RUNPROOF_CONFIG_MYSQL_PASSWORD` 接收专用只读账号，通过 loopback 连接 `rpf_fixture_` 开头的已授权试验库。保全 `prepare-mysql` 的输出后只发一次原请求。结果未确认时，用 `read-mysql` 取证。
+
+```powershell
+& $java -cp $classpath com.example.configcenter.receipt.ConfigSaveSnapshot prepare-mysql $port $fixtureDb $fixtureId $request $requestBody
+& $java -cp $classpath com.example.configcenter.receipt.ConfigSaveSnapshot read-mysql $port $fixtureDb $request $requestBody
+```
+
+本机完整复跑可用 `& $py -B -X utf8 .local/rpf-257/acceptance.py real-new`，为每轮使用新的目录名。夹具使用原库与恢复库两个独占的 Windows MySQL 8.0.46 实例，按顺序启动并关闭。Windows MySQL 加 `--no-monitor`，便于把进程身份、数据目录和监听端口对应到同一个测试实例。H2 原实测见 `.local/rpf-256/real-read-only/result.json`。 [源码与回执约定](https://github.com/MyKr-YSteinsK/config-center/blob/74dd7ef0b5f7f9cca46ac4541138170ecc0dae08/docs/project/WRITE_RECEIPTS.md)
 
 ## 快速校验
 
