@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, readFile, realpath, rename, stat, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, readdir, realpath, rename, stat, writeFile } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { request as httpRequest } from "node:http";
 import { createInterface } from "node:readline";
@@ -23,8 +23,8 @@ function executable(name) {
   return value;
 }
 
-function run(exe, args, timeout = 15000) {
-  const child = spawnSync(exe, args, { cwd: root, encoding: "utf8", windowsHide: true, timeout });
+function run(exe, args, timeout = 15000, cwd = root) {
+  const child = spawnSync(exe, args, { cwd, encoding: "utf8", windowsHide: true, timeout });
   assert.ifError(child.error);
   assert.notEqual(child.status, null, child.stderr);
   return { exit: child.status, stdout: child.stdout.trim(), stderr: child.stderr.trim() };
@@ -317,10 +317,10 @@ function verifyCopiedCommand(pwsh, python, variables, command) {
   return runPowerShell(pwsh, [...assignments, command].join("\n"));
 }
 
-function runPowerShell(pwsh, command) {
+function runPowerShell(pwsh, command, cwd = root) {
   const script = command + "\nexit $LASTEXITCODE";
   const encoded = Buffer.from(script, "utf16le").toString("base64");
-  return { command: script, ...run(pwsh, ["-NoProfile", "-NonInteractive", "-EncodedCommand", encoded]) };
+  return { command: script, ...run(pwsh, ["-NoProfile", "-NonInteractive", "-EncodedCommand", encoded], 15000, cwd) };
 }
 
 test("browser downloads and copied commands preserve same-session evidence identity offline", { timeout: 75000 }, async t => {
@@ -655,7 +655,7 @@ test("completed-session handoff pairs the downloaded investigation and original 
   replies.delete(api + "/capability");
   await visit(fixtureServer.origin + route);
   await click(".locale-switcher button", "中文");
-  await click("#ca-saved-evidence summary", "核验或对照已保存的证据");
+  await click("#ca-saved-evidence summary", "使用已保存的证据");
   await click("#ca-saved-evidence-manual > summary", "手动命令与其他核对");
   await until("the ordinary page's capability request", () => fixtureServer.requests.length === handoffRequests + 1);
   const ordinaryCommand = await copy("复制两份报告的对照命令");
@@ -946,12 +946,38 @@ test("ordinary evidence command prepares the received files without editing term
   const before = await facts();
   assert.deepEqual(before.map(item => item.hash), received.map(([, file]) => file.hash));
 
+  const offlineRuntime = join(scratch, "stopped RunProof");
+  const ownerRoot = join(offlineRuntime, ".local", "rpf-100-product");
+  const owner = join(ownerRoot, "sender");
+  const otherOwner = join(ownerRoot, "other");
+  const unreadableOwner = join(ownerRoot, "copy with unreadable configuration", "sender");
+  await mkdir(ownerRoot, { recursive: true });
+  const archive = join(scratch, "runtime.zip");
+  const exported = run("git", ["--no-lazy-fetch", "--no-replace-objects", "--no-optional-locks", "archive",
+    "--format=zip", "--output=" + archive, "HEAD", "--", "runtime/__init__.py", "runtime/runproof_runtime"]);
+  assert.equal(exported.exit, 0, exported.stderr);
+  const extracted = run(python, ["-I", "-S", "-B", "-m", "zipfile", "-e", archive, offlineRuntime]);
+  assert.equal(extracted.exit, 0, extracted.stderr);
+  await cp(join(scratch, "sender"), owner, { recursive: true });
+  await cp(join(scratch, "other"), otherOwner, { recursive: true });
+  await cp(owner, unreadableOwner, { recursive: true });
+  await writeFile(join(unreadableOwner, id, "ops.sqlite"), "synthetic unreadable configuration");
+  const occupied = join(downloads, "already saved report.json");
+  await writeFile(occupied, refreshed.bytes, { flag: "wx" });
+  const ownerFacts = async () => {
+    const entries = await readdir(ownerRoot, { recursive: true, withFileTypes: true });
+    const files = entries.filter(item => item.isFile()).map(item => join(item.parentPath, item.name)).sort();
+    return Promise.all([occupied, ...files].map(async file => [file, digest(await readFile(file)),
+      (await stat(file, { bigint: true })).mtimeNs.toString()]));
+  };
+  const stoppedBefore = await ownerFacts();
+
   const sessionRequests = fixture.requests.length;
   replies.delete(api + "/capability");
   await visit(fixture.origin + route);
   await until("the ordinary capability request", () => fixture.requests.length === sessionRequests + 1);
   await click(".locale-switcher button", "中文");
-  await click("#ca-saved-evidence > summary", "核验或对照已保存的证据");
+  await click("#ca-saved-evidence > summary", "使用已保存的证据");
   await page("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
   assert.equal(await evaluate("location.search"), "");
   assert.equal(await evaluate("document.querySelector('#ca-saved-evidence-manual').open"), false);
@@ -975,8 +1001,9 @@ test("ordinary evidence command prepares the received files without editing term
     }
     await until("the next material selected by keyboard", async () => (await fieldValue("mode")) === expected);
     assert.equal(await evaluate("document.activeElement.id"), "ca-prepared-mode");
-    assert.deepEqual(await Promise.all(["firstPath", "firstDigest", "secondPath", "secondDigest", "sourceCommit", "pythonPath"]
-      .map(fieldValue)), ["", "", "", "", "", '"' + python + '"']);
+    assert.deepEqual(await Promise.all(["firstPath", "firstDigest", "secondPath", "secondDigest", "ownerPath",
+      "outputPath", "sourceCommit", "pythonPath"].map(async name => await fieldValue(name) ?? "")),
+    ["", "", "", "", "", "", "", '"' + python + '"']);
     assert.equal(await evaluate("document.querySelector(" + JSON.stringify(preparedButton) + ")"), null);
   }
   async function layout(width) {
@@ -1042,6 +1069,50 @@ test("ordinary evidence command prepares the received files without editing term
   await fill("sourceCommit", knownSource);
   commands.matchedSource = await copy("Copy the prepared command", preparedButton);
   assert.match(commands.matchedSource, new RegExp("--source-commit " + knownSource));
+
+  const reportOutput = join(downloads, "team’s new 'report'.json");
+  const witnessOutput = join(downloads, "new report from Witness.json");
+  const missingOutput = join(downloads, "failed readback.json");
+  const partialOutput = join(downloads, "readback with a gap.json");
+  const recheckCommands = {};
+  await nextMaterial("from-report");
+  assert.equal(await evaluate("document.querySelector('#ca-prepared-mode option:checked').textContent"),
+    "Investigate again from a saved report");
+  await fill("firstPath", first);
+  await fill("firstDigest", report.hash);
+  await fill("ownerPath", '"' + owner + '"');
+  assert.equal(await evaluate("document.querySelector(" + JSON.stringify(preparedButton) + ")"), null);
+  await fill("outputPath", occupied);
+  recheckCommands.occupied = await copy("Copy the prepared command", preparedButton);
+  await fill("outputPath", '"' + reportOutput + '"');
+  recheckCommands.report = await copy("Copy the prepared command", preparedButton);
+  const recheckLayouts = { 390: await layout(390), 1280: await layout(1280) };
+  await nextMaterial("from-witness");
+  assert.equal(await evaluate("document.querySelector('#ca-prepared-mode option:checked').textContent"),
+    "Investigate again from the original Witness");
+  await fill("firstPath", original);
+  await fill("firstDigest", witness.hash);
+  await fill("ownerPath", otherOwner);
+  await fill("outputPath", missingOutput);
+  recheckCommands.wrongOwner = await copy("Copy the prepared command", preparedButton);
+  await fill("ownerPath", owner);
+  await fill("firstDigest", report.hash);
+  recheckCommands.wrongDigest = await copy("Copy the prepared command", preparedButton);
+  await fill("firstDigest", witness.hash);
+  await fill("outputPath", witnessOutput);
+  if (!await evaluate("document.querySelector('.ca-prepared-evidence details').open")) {
+    await click(".ca-prepared-evidence summary", "Use a matching older version");
+  }
+  await fill("sourceCommit", "8065f220aa1505465dfbff477e070a99867e1acd");
+  recheckCommands.wrongSource = await copy("Copy the prepared command", preparedButton);
+  await fill("sourceCommit", knownSource);
+  recheckCommands.witness = await copy("Copy the prepared command", preparedButton);
+  await fill("sourceCommit", "");
+  await fill("ownerPath", unreadableOwner);
+  await fill("outputPath", partialOutput);
+  await click(".locale-switcher button", "中文");
+  assert.equal(await evaluate("document.querySelector('#ca-prepared-mode option:checked').textContent"), "凭原凭证重新只读调查");
+  recheckCommands.partial = await copy("复制准备好的命令", preparedButton);
   assert.deepEqual(fixture.requests.slice(sessionRequests), [{ method: "GET", path: api + "/capability" }]);
   assert.deepEqual(events.filter(event => event.method === "ExternalRequest"), []);
   await browser.close();
@@ -1069,6 +1140,39 @@ test("ordinary evidence command prepares the received files without editing term
       { status: "REJECTED", reason, ...(reportRole ? { report: reportRole } : {}) });
   }
   assert.deepEqual(await facts(), before);
+  const recheck = {};
+  for (const [name, reason, absent] of [
+    ["occupied", "OUTPUT_EXISTS"], ["wrongOwner", "WITNESS_OWNER_MISMATCH", missingOutput],
+    ["wrongDigest", "WITNESS_DIGEST", missingOutput], ["wrongSource", "SOURCE_COMMIT_MISMATCH", witnessOutput],
+  ]) {
+    const result = recheck[name] = runPowerShell(pwsh, recheckCommands[name], offlineRuntime);
+    assert.deepEqual([result.exit, result.stdout], [3, ""], name + ": " + result.stderr);
+    assert.equal(JSON.parse(result.stderr.split(/\r?\n/, 1)[0]).reason, reason);
+    if (absent) await assert.rejects(stat(absent), { code: "ENOENT" });
+  }
+  for (const name of ["report", "witness", "partial"]) {
+    const result = recheck[name] = runPowerShell(pwsh, recheckCommands[name], offlineRuntime);
+    assert.equal(result.exit, 0, result.stderr || result.stdout);
+  }
+  assert.match(recheck.report.stdout, /Report A.+VERIFIED_ANCHORED/);
+  assert.match(recheck.report.stdout, /Report B.+CONTENT_CHECKED_LOCAL/);
+  assert.match(recheck.witness.stdout, /\[WITNESS_MATCHED\]/);
+  assert.match(recheck.witness.stdout, /Original Agent Witness.+VERIFIED_ANCHORED/);
+  assert.match(recheck.partial.stdout, /\[WITNESS_MATCHED\]/);
+  assert.match(recheck.partial.stderr, /UNCONFIRMED/);
+  assert.deepEqual(await readFile(reportOutput), report.bytes);
+  assert.deepEqual(await readFile(witnessOutput), report.bytes);
+  assert.deepEqual(await readFile(partialOutput), refreshed.bytes);
+  assert.deepEqual(await ownerFacts(), stoppedBefore);
+  assert.deepEqual(await facts(), before);
+  const recheckReceipt = { browser: browser.product, provider: 0, layouts: recheckLayouts, offlineRequests: 0,
+    exits: Object.fromEntries(Object.entries(recheck).map(([name, result]) => [name, result.exit])),
+    occupiedPreserved: true, ownersPreserved: true, originalsPreserved: true,
+    reportSha256: report.hash, originalWitnessSha256: witness.hash, partialSha256: refreshed.hash };
+  await writeFile(join(scratch, "prepared investigation result.json"), JSON.stringify({
+    ...recheckReceipt, commands: recheckCommands, offline: recheck,
+  }, null, 2));
+  t.diagnostic("RPF-248 " + JSON.stringify(recheckReceipt));
   const receipt = { browser: browser.product, provider: 0, layouts, offlineRequests: 0,
     modes: ["single report", "single Witness", "two reports", "report and Witness"],
     correct: ["report", "witness", "unanchored", "onlyB", "both", "corrected", "pair", "matchedSource"].map(key => offline[key].exit),

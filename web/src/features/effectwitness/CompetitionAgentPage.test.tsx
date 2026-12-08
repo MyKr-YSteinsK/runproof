@@ -694,10 +694,11 @@ it("checks one saved file or compares two reports without a session or handoff l
   const render = () => renderToStaticMarkup(<I18nProvider><CompetitionAgentPage search="" /></I18nProvider>);
   vi.stubGlobal("navigator", { language: "en-US" });
   const en = render();
-  expect(en).toContain('<details id="ca-saved-evidence"><summary>Verify or compare saved evidence</summary>');
+  expect(en).toContain('<details id="ca-saved-evidence"><summary>Use saved evidence</summary>');
+  expect(en).toContain("Investigate again from the original Witness");
   expect(en).toContain('id="ca-prepared-mode"');
   expect(en).toContain('<details id="ca-saved-evidence-manual"><summary>Manual commands and other checks</summary>');
-  expect(en).toContain("One report or Witness");
+  expect(en).toContain("Verify one report or Witness");
   expect(en).not.toContain("Copy the prepared command");
   expect(en).toContain(`<pre>${command}</pre>`);
   expect(en).toContain(`<pre>${command} --expected-sha256 $anchor</pre>`);
@@ -716,7 +717,8 @@ it("checks one saved file or compares two reports without a session or handoff l
 
   vi.stubGlobal("navigator", { language: "zh-CN" });
   const zh = render();
-  expect(zh).toContain("核验或对照已保存的证据");
+  expect(zh).toContain("使用已保存的证据");
+  expect(zh).toContain("凭报告重新只读调查");
   expect(zh).toContain(`<pre>${verifier} $firstFile --compare $secondFile --summary zh-CN</pre>`);
   expect(zh).toContain("复制两份报告的对照命令");
   expect(zh).toContain("复制内容核验命令");
@@ -735,6 +737,8 @@ it("prepares only the selected files and keeps each trusted fingerprint on its o
     secondPath: "D:\\Evidence\\team’s report.json",
     firstDigest: firstDigest.toUpperCase(),
     secondDigest,
+    ownerPath: "",
+    outputPath: "",
     sourceCommit: source.toUpperCase(),
   };
   const prefix = "& 'D:\\Python Tools\\python.exe' -B -m runtime.runproof_runtime.effectwitness.competition_agent_verify_file";
@@ -750,6 +754,39 @@ it("prepares only the selected files and keeps each trusted fingerprint on its o
   expect(preparedEvidenceCommand("single", { ...fields, firstDigest: "bad digest" }, "en-US")).toBeNull();
   expect(preparedEvidenceCommand("single", { ...fields, sourceCommit: "c".repeat(39) }, "en-US")).toBeNull();
   expect(preparedEvidenceCommand("single", { ...fields, firstPath: "D:\\Evidence\\first\nsecond.json" }, "en-US")).toBeNull();
+});
+
+it("verifies a fresh saved report only after investigation and keeps each fingerprint with its original file", () => {
+  const digest = "a".repeat(64);
+  const commit = "b".repeat(40);
+  const fields = {
+    pythonPath: "D:\\Python\\python.exe",
+    firstPath: "D:\\Transfer\\sender’s file.json",
+    firstDigest: digest.toUpperCase(),
+    secondPath: "",
+    secondDigest: "",
+    ownerPath: '"D:\\Stopped Data\\owner\'s directory"',
+    outputPath: "D:\\Transfer\\today's report.json",
+    sourceCommit: commit,
+  };
+  const report = preparedEvidenceCommand("from-report", fields, "en-US")!.split(" &&\n  ");
+  expect(report).toHaveLength(2);
+  expect(report[0]).toContain(
+    `competition_agent_investigate --summary en-US '--owner=D:\\Stopped Data\\owner''s directory' '--from-report=D:\\Transfer\\sender’’s file.json' '--output=D:\\Transfer\\today''s report.json' --expected-sha256 ${digest} --source-commit ${commit}`);
+  expect(report[1]).toContain(
+    `competition_agent_verify_file --summary en-US '--compare=D:\\Transfer\\today''s report.json' --expected-sha256 ${digest} --source-commit ${commit} -- 'D:\\Transfer\\sender’’s file.json'`);
+
+  const witness = preparedEvidenceCommand("from-witness", fields, "zh-CN")!.split(" &&\n  ");
+  expect(witness).toHaveLength(2);
+  expect(witness[0]).toContain(
+    `'--from-witness=D:\\Transfer\\sender’’s file.json' '--output=D:\\Transfer\\today''s report.json' --expected-sha256 ${digest} --source-commit ${commit}`);
+  expect(witness[1]).toContain(
+    `competition_agent_verify_file --summary zh-CN '--witness=D:\\Transfer\\sender’’s file.json' --witness-sha256 ${digest} --source-commit ${commit} -- 'D:\\Transfer\\today''s report.json'`);
+  expect(witness[1]).not.toContain("--expected-sha256");
+  expect(preparedEvidenceCommand("from-witness", { ...fields, firstDigest: "", sourceCommit: "" }, "en-US"))
+    .not.toMatch(/--(?:expected-sha256|witness-sha256|source-commit)/);
+  expect(preparedEvidenceCommand("from-report", { ...fields, ownerPath: "" }, "en-US")).toBeNull();
+  expect(preparedEvidenceCommand("from-witness", { ...fields, outputPath: "" }, "en-US")).toBeNull();
 });
 
 it("copies a check for either handoff file or both, with separate digests", () => {

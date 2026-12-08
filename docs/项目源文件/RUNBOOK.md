@@ -99,11 +99,15 @@
 
 展开对应文件下的「独立复核调查报告」或「独立复核原 Witness」。在仓库根用 PowerShell 执行页面的命令。先把 `$py` 和 `$file` 分别设为已安装的 Python 和实际下载文件的完整路径，例如 `$file = 'D:\saved evidence\investigation.json'`。在变量赋值时用引号包住带空格的路径。命令已包含对应文件的摘要。退出 0 / `VERIFIED_ANCHORED` 表示摘要匹配且内容通过复核。退出 3 / `WITNESS_DIGEST` 时核对文件和命令是否对应。退出 3 / `ARTIFACT_UNREADABLE` 时核对文件路径。源码不匹配时使用生成该文件的匹配版本。 [RPF-176](https://github.com/MyKr-YSteinsK/runproof/issues/65)
 
-从 Reference Agent 普通页展开「核验或对照已保存的证据」。按「手头的文件」选择一份调查或原凭证、同一会话的两份调查，或调查加原凭证。填入已安装的 Python 路径和实际文件路径，文件管理器复制的带引号路径也可直接粘贴。若另有独立保存的可信完整 SHA-256，填入对应文件的指纹字段。复制准备好的命令，在 RunProof 仓库根目录的 PowerShell 运行。 [RPF-247](https://github.com/MyKr-YSteinsK/runproof/issues/136)
+从 Reference Agent 普通页展开「使用已保存的证据」。选择核验一份报告或原凭证、对照同一会话的两份报告，或核对报告和原凭证。填入已安装的 Python 路径和实际文件路径，文件管理器复制的带引号路径也可直接粘贴。若另有独立保存的可信完整 SHA-256，填入对应文件的指纹字段。复制准备好的命令，在 RunProof 仓库根目录的 PowerShell 运行。 [RPF-247](https://github.com/MyKr-YSteinsK/runproof/issues/136)
 
 退出 0 / `CONTENT_CHECKED_LOCAL` 表示内容通过复核，`VERIFIED_ANCHORED` 也表示原字节与指定指纹一致。双报告按 A、B 顺序显示各自结论，换错文件时按提示核对对应路径及指纹。遇 `INVESTIGATION_REQUIRED`，为终端指出的位置重选调查报告。只持有原凭证可切换到一份文件独立核对执行记录。切换材料时重新填对应路径及指纹。
 
-展开「手动命令与其他核对」可使用原有变量命令。遇源码不符时按其中「查找匹配的源码并继续复核」找可信匹配提交，再在准备区展开「用匹配的旧版本核验」填入该提交。`INVESTIGATION_LEGACY_SCHEMA` 要用生成该文件的旧版验证器。原数据目录和 Gateway 暂不可用时仍可核验手中的证据。 [RPF-207](https://github.com/MyKr-YSteinsK/runproof/issues/96) · [RPF-222](https://github.com/MyKr-YSteinsK/runproof/issues/111)
+展开「手动命令与其他核对」可使用原有变量命令。遇源码不符时按其中「查找匹配的源码并继续复核」找可信匹配提交，再在准备区展开「选用匹配的旧版本」填入该提交。`INVESTIGATION_LEGACY_SCHEMA` 要用生成该文件的旧版验证器。原数据目录和 Gateway 暂不可用时仍可核验手中的证据。 [RPF-207](https://github.com/MyKr-YSteinsK/runproof/issues/96) · [RPF-222](https://github.com/MyKr-YSteinsK/runproof/issues/111)
+
+如果还有已停写的原数据目录，按手上的文件选择「凭报告重新只读调查」或「凭原凭证重新只读调查」。填入目录、原文件和新报告路径。新报告要放在原数据目录外，使用已存在的文件夹和一个尚未使用的文件名。可填写原文件的可信指纹和匹配的旧版提交。把命令复制到仓库根目录的 PowerShell 7.2 或更新版运行。 [RPF-248](https://github.com/MyKr-YSteinsK/runproof/issues/137)
+
+保存新报告成功后，独立验证器核对报告归属。凭报告重新调查时，报告 A 是原文件，报告 B 是本次结果。凭原凭证重新调查时，新报告与原执行记录配对。新报告的核验结果为 `CONTENT_CHECKED_LOCAL`。看到 `OUTPUT_EXISTS` 时换一个新文件名，终端会停在保存步骤。新报告里仍有 `UNCONFIRMED` 时，保全报告并按操作编号转人工只读核对。
 
 展开交接页的「独立复核两份报告」，将 `$handoffFile` 和 `$currentFile` 分别设为原报告和另一份报告的完整路径。点击「复制两份报告的对照命令」，可在停掉 Gateway 后核验两份文件并查看对照摘要。终端的报告 A 对应交接原件，报告 B 对应另一份文件。也可分别运行单份核验命令。 [RPF-181](https://github.com/MyKr-YSteinsK/runproof/issues/70) · [RPF-221](https://github.com/MyKr-YSteinsK/runproof/issues/110)
 
@@ -138,7 +142,7 @@
 
 手上只有保存的 v2 调查 JSON 时，在独立文件核验命令末尾加 `--summary zh-CN`。核验通过后，每个操作编号下会列出原会话中对应的提议、判定和写入登记。用 `#` 后的数字在文件的 `session.events` 中查对应的 `seq`。无对应记录时按调查给出的业务读回和处置建议核对。英文摘要用 `--summary en-US`。 [RPF-216](https://github.com/MyKr-YSteinsK/runproof/issues/105)
 
-只查其中一笔时，在「核验或对照已保存的证据」下展开「手动命令与其他核对」，复制「操作核验命令」，把 `$operation` 设为交接摘要中的完整操作编号。保留收到的文件路径、各自可信的 SHA-256 和匹配的源码提交。先核验文件及归属，再列这笔操作的原事件和各次可用读回中的收据编号。原 Agent Witness 显示执行时的记录。要查业务现状，先凭停写原目录和原凭证运行只读调查，然后用保存的新报告查同一个编号。两份报告对照命令也可加 `--operation $operation`。遇 `OPERATION_NOT_FOUND`，核对操作编号和文件的会话归属。处置提示仍参考整份报告。 [RPF-244](https://github.com/MyKr-YSteinsK/runproof/issues/133)
+只查其中一笔时，在「使用已保存的证据」下展开「手动命令与其他核对」，复制「操作核验命令」，把 `$operation` 设为交接摘要中的完整操作编号。保留收到的文件路径、各自可信的 SHA-256 和匹配的源码提交。先核验文件及归属，再列这笔操作的原事件和各次可用读回中的收据编号。原 Agent Witness 显示执行时的记录。要查业务现状，先凭停写原目录和原凭证运行只读调查，然后用保存的新报告查同一个编号。两份报告对照命令也可加 `--operation $operation`。遇 `OPERATION_NOT_FOUND`，核对操作编号和文件的会话归属。处置提示仍参考整份报告。 [RPF-244](https://github.com/MyKr-YSteinsK/runproof/issues/133)
 
 手上只有收据编号时，复制同一区域的「收据核验命令」，把 `$receipt` 设为完整编号并用引号包住。独立核验后，摘要标明这张收据出现在执行时、保存的调查或两份对照报告中的哪些位置，并列出对应操作。两份报告对照也可加 `--receipt $receipt`，与 `--operation` 二选一。遇 `RECEIPT_AMBIGUOUS`，保全文件并按操作编号核对原记录。遇 `RECEIPT_NOT_FOUND`，核对完整编号和手头的文件。若要了解当前业务状态，用停写原目录重新只读调查。 [RPF-245](https://github.com/MyKr-YSteinsK/runproof/issues/134)
 

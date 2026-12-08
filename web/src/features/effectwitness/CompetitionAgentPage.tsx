@@ -151,7 +151,7 @@ function reinvestigateSavedEvidenceCommand(kind: "report" | "witness", label: La
   return [
     ...savedDigestArguments(anchor),
     "if ($commit) { $verifyArgs += @('--source-commit', $commit) }",
-    `& $py -B -m runtime.runproof_runtime.effectwitness.competition_agent_investigate --owner $owner --from-${kind} ${file} @verifyArgs --output $newReport ${label("--summary zh-CN", "--summary en-US")}`,
+    `& $py -B -m ${agentInvestigator} --owner $owner --from-${kind} ${file} @verifyArgs --output $newReport ${label("--summary zh-CN", "--summary en-US")}`,
   ].join("\n");
 }
 
@@ -262,6 +262,7 @@ function SavedEvidenceSourceRecovery({ label, id }: { label: Label; id?: string 
 }
 
 const agentFileVerifier = "runtime.runproof_runtime.effectwitness.competition_agent_verify_file";
+const agentInvestigator = "runtime.runproof_runtime.effectwitness.competition_agent_investigate";
 
 function fileVerificationCommand(file: "$file" | "$handoffFile" | "$currentFile" | "$firstFile" | "$verifyFile", hash?: string) {
   return `& $py -B -m ${agentFileVerifier} ${file}` + (hash === undefined ? "" : ` --expected-sha256 ${hash}`);
@@ -337,13 +338,15 @@ function CopyVerificationCommand({ heading, copyLabel, command, label, suggested
   </div>;
 }
 
-type SavedEvidenceMode = "single" | "compare" | "witness";
+type SavedEvidenceMode = "single" | "compare" | "witness" | "from-report" | "from-witness";
 const emptyEvidenceCommand = {
   pythonPath: "",
   firstPath: "",
   firstDigest: "",
   secondPath: "",
   secondDigest: "",
+  ownerPath: "",
+  outputPath: "",
   sourceCommit: "",
 };
 type EvidenceCommandFields = typeof emptyEvidenceCommand;
@@ -371,7 +374,23 @@ export function preparedEvidenceCommand(mode: SavedEvidenceMode, fields: Evidenc
   const commit = optionalHex(fields.sourceCommit, 40);
   if (!python || !first || digest === null || commit === null) return null;
 
-  const command = ["&", powerShellLiteral(python), "-B", "-m", agentFileVerifier, "--summary", locale];
+  const pythonModule = ["&", powerShellLiteral(python), "-B", "-m"];
+  const source = commit ? ["--source-commit", commit] : [];
+  const command = [...pythonModule, agentFileVerifier, "--summary", locale];
+  if (mode === "from-report" || mode === "from-witness") {
+    const owner = preparedPath(fields.ownerPath);
+    const output = preparedPath(fields.outputPath);
+    if (!owner || !output) return null;
+    const investigate = [...pythonModule, agentInvestigator, "--summary", locale,
+      powerShellLiteral(`--owner=${owner}`), powerShellLiteral(`--${mode}=${first}`), powerShellLiteral(`--output=${output}`),
+      ...(digest ? ["--expected-sha256", digest] : []), ...source];
+    const fromReport = mode === "from-report";
+    const pair = fromReport ? `--compare=${output}` : `--witness=${first}`;
+    const anchorFlag = fromReport ? "--expected-sha256" : "--witness-sha256";
+    const verify = [...command, powerShellLiteral(pair), ...(digest ? [anchorFlag, digest] : []),
+      ...source, "--", powerShellLiteral(fromReport ? first : output)];
+    return investigate.join(" ") + " &&\n  " + verify.join(" ");
+  }
   if (digest) command.push("--expected-sha256", digest);
   if (mode !== "single") {
     const second = preparedPath(fields.secondPath);
@@ -381,8 +400,7 @@ export function preparedEvidenceCommand(mode: SavedEvidenceMode, fields: Evidenc
     command.push(powerShellLiteral(`--${mode}=${second}`));
     if (secondDigest) command.push(`--${mode}-sha256`, secondDigest);
   }
-  if (commit) command.push("--source-commit", commit);
-  return [...command, "--", powerShellLiteral(first)].join(" ");
+  return [...command, ...source, "--", powerShellLiteral(first)].join(" ");
 }
 
 function PrepareSavedEvidenceCommand({ label }: { label: Label }) {
@@ -393,7 +411,9 @@ function PrepareSavedEvidenceCommand({ label }: { label: Label }) {
   const fingerprintError = label("填入完整的 64 位 SHA-256 指纹。", "Enter a full 64-character SHA-256 fingerprint.");
   const commitError = label("填入完整的 40 位 Git 提交号。", "Enter the full 40-character Git commit ID.");
   const compare = mode === "compare";
-  const twoFiles = mode !== "single";
+  const fromWitness = mode === "from-witness";
+  const reinvestigate = mode === "from-report" || fromWitness;
+  const twoFiles = compare || mode === "witness";
 
   function field(name: keyof EvidenceCommandFields, title: string, error?: string) {
     const id = `ca-prepared-${name}`;
@@ -412,21 +432,26 @@ function PrepareSavedEvidenceCommand({ label }: { label: Label }) {
     <p>{label("填入路径及已有的可信指纹。复制命令，在 RunProof 仓库根目录的 PowerShell 运行。",
       "Enter the paths and any trusted fingerprints. Copy the command and run it in PowerShell at the RunProof repository root.")}</p>
     <div className="ca-prepared-fields">
-      <label htmlFor="ca-prepared-mode">{label("手头的文件", "Files you received")}
+      <label htmlFor="ca-prepared-mode">{label("操作", "Evidence action")}
         <select id="ca-prepared-mode" value={mode} onChange={event => {
           setMode(event.target.value as SavedEvidenceMode);
           setFields(current => ({ ...emptyEvidenceCommand, pythonPath: current.pythonPath }));
         }}>
-          <option value="single">{label("一份调查报告或原凭证", "One report or Witness")}</option>
-          <option value="compare">{label("同一会话的两份调查报告", "Two reports for one session")}</option>
-          <option value="witness">{label("调查报告和原凭证", "Report and original Witness")}</option>
+          <option value="single">{label("核验一份报告或原凭证", "Verify one report or Witness")}</option>
+          <option value="compare">{label("对照同一会话的两份报告", "Compare two reports from one session")}</option>
+          <option value="witness">{label("核对报告和原凭证", "Check a report with its original Witness")}</option>
+          <option value="from-report">{label("凭报告重新只读调查", "Investigate again from a saved report")}</option>
+          <option value="from-witness">{label("凭原凭证重新只读调查", "Investigate again from the original Witness")}</option>
         </select>
       </label>
       {field("pythonPath", label("已安装的 Python 路径", "Installed Python path"))}
       {field("firstPath", compare ? label("报告 A 路径", "Report A path")
-        : twoFiles ? label("调查报告路径", "Investigation path") : label("文件路径", "File path"))}
+        : fromWitness ? label("原凭证路径", "Original Witness path")
+        : mode === "single" ? label("文件路径", "File path") : label("调查报告路径", "Investigation path"))}
       {field("firstDigest", compare ? label("报告 A 指纹（可选）", "Report A fingerprint (optional)")
-        : twoFiles ? label("调查指纹（可选）", "Investigation fingerprint (optional)") : label("文件指纹（可选）", "File fingerprint (optional)"),
+        : fromWitness ? label("原凭证指纹（可选）", "Witness fingerprint (optional)")
+        : mode === "single" ? label("文件指纹（可选）", "File fingerprint (optional)")
+        : label("调查指纹（可选）", "Investigation fingerprint (optional)"),
       optionalHex(fields.firstDigest, 64) === null ? fingerprintError : undefined)}
       {twoFiles && <>
         {field("secondPath", compare ? label("报告 B 路径", "Report B path") : label("原凭证路径", "Original Witness path"))}
@@ -434,9 +459,17 @@ function PrepareSavedEvidenceCommand({ label }: { label: Label }) {
           : label("原凭证指纹（可选）", "Witness fingerprint (optional)"),
         optionalHex(fields.secondDigest, 64) === null ? fingerprintError : undefined)}
       </>}
+      {reinvestigate && <>
+        {field("ownerPath", label("停写的原数据目录路径", "Stopped original data directory path"))}
+        {field("outputPath", label("新报告保存路径", "New report path"))}
+      </>}
     </div>
+    {reinvestigate && <p>{label(
+      "选择原数据目录外一个尚不存在的文件。在 PowerShell 7.2 或更新版运行。终端只在保存成功后核验新报告，并与原文件对照。",
+      "Choose a new file outside the original data directory and run the command in PowerShell 7.2 or later. After saving, it verifies the new report and checks it against the original file.",
+    )}</p>}
     <details>
-      <summary>{label("用匹配的旧版本核验", "Use a matching older version")}</summary>
+      <summary>{label("选用匹配的旧版本", "Use a matching older version")}</summary>
       {field("sourceCommit", label("可信的匹配 Git 提交号（可选）", "Trusted matching Git commit ID (optional)"),
         optionalHex(fields.sourceCommit, 40) === null ? commitError : undefined)}
     </details>
@@ -521,9 +554,9 @@ function ManualSavedEvidenceVerification({ label }: { label: Label }) {
 
 function SavedEvidenceVerification({ label }: { label: Label }) {
   return <details id="ca-saved-evidence">
-    <summary>{label("核验或对照已保存的证据", "Verify or compare saved evidence")}</summary>
-    <p>{label("Gateway 关闭或原数据目录不可用时，仍可用保存的文件和匹配的 RunProof 源码核验。",
-      "Use the saved files and matching RunProof source even when the Gateway or original data directory is unavailable.")}</p>
+    <summary>{label("使用已保存的证据", "Use saved evidence")}</summary>
+    <p>{label("用保存的文件和匹配的 RunProof 源码离线核验。如果还有停写的原数据目录，也可以重新只读调查。",
+      "Verify saved files offline with matching RunProof source. If you have the stopped original data directory, you can also run a new read-only investigation.")}</p>
     <PrepareSavedEvidenceCommand label={label} />
     <ManualSavedEvidenceVerification label={label} />
   </details>;
