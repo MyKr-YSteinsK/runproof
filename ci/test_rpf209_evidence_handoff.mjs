@@ -212,7 +212,7 @@ async function browserScratch(task) {
   const buildRelative = relative(local, build);
   assert.ok(buildRelative && !buildRelative.startsWith("..") && !isAbsolute(buildRelative), "the test serves a build under .local");
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
-  assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260"].includes(scratchTask));
+  assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
   await mkdir(scratchParent, { recursive: true });
   assert.equal(await realpath(scratchParent), scratchParent);
@@ -738,6 +738,20 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
     intent.file, "--intent-sha256", intent.hash, ...(file ? ["--snapshot", file.file, "--snapshot-sha256", file.hash] : [])]));
   assert.deepEqual(cli.map(item => item.exit), [2, 0]);
   assert.deepEqual(cli.map(item => JSON.parse(item.stdout).currentVersion), [null, 3]);
+  const receivedNote = join(scratch, "received handoff.txt");
+  await writeFile(receivedNote, sent + "\n");
+  const apiArgs = ["-E", "-S", "-B", "-m", "runtime.runproof_runtime.effectwitness.competition_agent_investigate",
+    "config-save", intent.file, "--handoff", receivedNote];
+  const extraArgs = [...apiArgs, "--additional-snapshot", snapshot.file, "--additional-snapshot-sha256", snapshot.hash];
+  const originalNote = run(python, [...apiArgs, "--print-handoff"]);
+  const updatedNote = run(python, [...extraArgs, "--print-handoff"]);
+  assert.deepEqual([originalNote.exit, updatedNote.exit], [2, 0]);
+  assert.deepEqual([originalNote.stdout, updatedNote.stdout], [sent, latest]);
+  const terminal = run(python, extraArgs);
+  assert.equal(terminal.exit, 0);
+  const compared = JSON.parse(terminal.stdout);
+  assert.deepEqual([compared.comparable, compared.original.currentVersion, compared.additional.currentVersion], [true, null, 3]);
+  t.diagnostic("RPF-261 " + JSON.stringify({ clipboardCompatible: true, comparisons: true, terminalExits: [2, 0, 0] }));
   for (const before of [intent, snapshot, later, wrongRequest, wrongTarget]) {
     const after = await readEvidence(before.file);
     assert.equal(after.hash, before.hash);

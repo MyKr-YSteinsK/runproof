@@ -646,6 +646,14 @@ python -B -m runtime.runproof_runtime --agent-profile incident-remediation-agent
 
 只有原请求文件时，省略两个 `--snapshot` 选项，结果为待人工。`--summary` 支持 `zh-CN` 或 `en-US`，说明输出到标准错误，机器可读的 JSON 仍在标准输出。已有的 `integrations.config_center.save_evidence` 入口也可直接核对文件。可信摘要用于确认收到的字节，证据采集方及权限由交接渠道建立。
 
+网页关闭后，可把收到的交接说明保存为 `$handoff`，再按下例复核原意图和补充快照。说明已登记原快照时，一并提供 `--snapshot $originalSnapshot`。仅核对原件时，省略两项补件参数。 [RPF-261](https://github.com/MyKr-YSteinsK/runproof/issues/150)
+
+```powershell
+& $py -B -X utf8 -m runtime.runproof_runtime.effectwitness.competition_agent_investigate config-save $intent --handoff $handoff --additional-snapshot $snapshot --additional-snapshot-sha256 $snapshotPin --summary zh-CN
+```
+
+补件核验的 JSON 包含交接复核 `original` 和补充快照 `additional` 的实际结果。`comparable` 表示两份材料可按同一请求和库对照。追加 `--print-handoff` 可将已核验的材料输出为可粘贴回调查页的交接说明，退出码仍表示对应业务结论。
+
 本机采集使用已校验 SHA-256 的 ConfigCenter Server JAR 和 JDK 17。采集类 `ConfigSaveSnapshot` 通过已解包的 `BOOT-INF/classes` 与 `BOOT-INF/lib` 复用同包的请求意图和回执解析。MySQL 入口用 `RUNPROOF_CONFIG_MYSQL_READER` 和 `RUNPROOF_CONFIG_MYSQL_PASSWORD` 接收专用只读账号，通过 loopback 连接 `rpf_fixture_` 开头的已授权试验库。保全 `prepare-mysql` 的输出后只发一次原请求。结果未确认时，用 `read-mysql` 取证。
 
 ```powershell

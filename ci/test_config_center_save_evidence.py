@@ -14,6 +14,7 @@ from unittest.mock import patch
 
 from integrations.config_center import save_evidence
 from integrations.config_center.save_evidence import INTENT, ROLLBACK_KIND, SNAPSHOT, InvalidEvidence, inspect_save, main
+from integrations.config_center.save_handoff import HEADER
 from integrations.config_center.web_verify import verify_upload
 from runtime.runproof_runtime.effectwitness import competition_agent_investigate
 
@@ -246,6 +247,102 @@ class ConfigCenterSaveEvidenceTests(unittest.TestCase):
             with self.subTest(reason=reason, file=file):
                 rejected = verify_upload(json.dumps(form | changes).encode())
                 self.assertEqual(rejected, {"status": "REJECTED", "reason": reason, "file": file})
+
+
+class ConfigCenterHandoffTests(unittest.TestCase):
+    def setUp(self):
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.folder = Path(directory.name)
+        self.intent, self.snapshot = mysql_observations()
+        self.intent_file = self.folder / "received intent.json"
+        self.intent_pin = write_json(self.intent_file, self.intent)
+        self.snapshot_file = self.folder / "snapshot.json"
+        self.snapshot_pin = write_json(self.snapshot_file, self.snapshot)
+        self.handoff_file = self.folder / "received summary.txt"
+        self.direct = ["--request", "original", "--intent-sha256", self.intent_pin]
+        self.received = ["--handoff", str(self.handoff_file)]
+
+    def check(self, *args):
+        with redirect_stdout(StringIO()) as output, redirect_stderr(StringIO()) as errors:
+            code = competition_agent_investigate.main(["config-save", str(self.intent_file), *args])
+        return code, output.getvalue(), errors.getvalue()
+
+    def test_config_handoff_accepts_browser_text_and_compares_an_independently_pinned_supplement(self):
+        browser = "\r\n".join([HEADER, "requestNumber=original", f"intentSha256={self.intent_pin}",
+                               "snapshotSha256=-", "status=NEEDS_REVIEW", "reason=READBACK_UNAVAILABLE",
+                               "beforeVersion=1", "originalVersion=-", "currentVersion=-"])
+        self.handoff_file.write_bytes(browser.encode("utf-8-sig"))
+        self.assertEqual(self.check(*self.received), self.check(*self.direct))
+        self.assertEqual(self.check(*self.direct, "--print-handoff")[:2], (2, browser.replace("\r\n", "\n") + "\n"))
+        more = self.received + ["--additional-snapshot", str(self.snapshot_file), "--additional-snapshot-sha256", self.snapshot_pin]
+        code, output, human = self.check(*more, "--summary", "zh-CN")
+        self.assertEqual(code, 0)
+        result = json.loads(output)
+        self.assertTrue(result["comparable"])
+        self.assertEqual(result["original"]["reason"], "READBACK_UNAVAILABLE")
+        self.assertEqual(result["additional"]["originalVersion"], 2)
+        self.assertIn("交接复核", human)
+        self.assertIn("快照采集时版本 2", human)
+        direct = self.direct + ["--snapshot", str(self.snapshot_file), "--snapshot-sha256", self.snapshot_pin]
+        self.assertEqual(self.check(*more, "--print-handoff"), self.check(*direct, "--print-handoff"))
+
+    def test_config_handoff_requires_the_declared_snapshot_and_distinguishes_later_versions(self):
+        initial = self.direct + ["--snapshot", str(self.snapshot_file), "--snapshot-sha256", self.snapshot_pin]
+        code, summary, _ = self.check(*initial, "--print-handoff")
+        self.assertEqual(code, 0)
+        self.handoff_file.write_text(summary, encoding="utf-8")
+        code, output, _ = self.check(*self.received)
+        self.assertEqual((code, json.loads(output)["reason"]), (3, "HANDOFF_SNAPSHOT_REQUIRED"))
+        code, output, _ = self.check(*self.received, "--snapshot", str(self.folder / "absent.json"))
+        self.assertEqual((code, json.loads(output)["reason"]), (3, "HANDOFF_SNAPSHOT_UNAVAILABLE"))
+        old = self.received + ["--snapshot", str(self.snapshot_file)]
+        self.assertEqual(self.check(*old), self.check(*initial))
+        newer = self.folder / "current snapshot.json"
+        sha = write_json(newer, self.snapshot | {"current": state(3, "3")})
+        code, output, _ = self.check(*old, "--additional-snapshot", str(newer), "--additional-snapshot-sha256", sha)
+        result = json.loads(output)
+        self.assertEqual((code, result["comparable"]), (0, True))
+        self.assertEqual((result["original"]["currentVersion"], result["additional"]["currentVersion"]), (2, 3))
+
+    def test_config_handoff_rechecks_the_claim_before_opening_any_additional_evidence(self):
+        _, summary, _ = self.check(*self.direct, "--print-handoff")
+        more = self.received + ["--additional-snapshot", str(self.snapshot_file), "--additional-snapshot-sha256", self.snapshot_pin]
+        for text, reason in (
+            (summary.replace("reason=READBACK_UNAVAILABLE", "reason=ORIGINAL_RECEIPT_MISSING"), "HANDOFF_RESULT_MISMATCH"),
+            (summary.replace(self.intent_pin, "0" * 64), "FILE_DIGEST_MISMATCH"),
+            (summary.replace("requestNumber=original", "requestNumber=other"), "REQUEST_NUMBER_MISMATCH"),
+        ):
+            self.handoff_file.write_text(text, encoding="utf-8")
+            with self.subTest(reason=reason), patch.object(save_evidence, "_pinned", wraps=save_evidence._pinned) as read:
+                code, output, _ = self.check(*more, "--print-handoff")
+                self.assertEqual((code, json.loads(output)["reason"]), (3, reason))
+                read.assert_called_once()
+        for text, reason in (
+            (summary.replace("beforeVersion=1", "requestNumber=other"), "MALFORMED_HANDOFF"),
+            (summary + " " * 2048, "HANDOFF_TOO_LARGE"),
+        ):
+            self.handoff_file.write_text(text, encoding="utf-8")
+            with self.subTest(reason=reason), patch.object(save_evidence, "_pinned") as read:
+                code, output, _ = self.check(*more)
+                self.assertEqual((code, json.loads(output)["reason"]), (3, reason))
+                read.assert_not_called()
+
+    def test_config_handoff_refuses_to_pair_wrong_request_wrong_database_and_wrong_bytes(self):
+        _, summary, _ = self.check(*self.direct, "--print-handoff")
+        self.handoff_file.write_text(summary, encoding="utf-8")
+        for other, expected_pin, exit_code, reason in (
+            (self.snapshot | {"operation": self.snapshot["operation"] | {"number": "other"}}, None, 2, "ORIGINAL_REQUEST_MISMATCH"),
+            (self.snapshot | {"target": self.snapshot["target"] | {"database": "rpf_fixture_other"}}, None, 2, "TARGET_MISMATCH"),
+            (self.snapshot, "0" * 64, 3, "FILE_DIGEST_MISMATCH"),
+        ):
+            with self.subTest(reason=reason):
+                sha = write_json(self.snapshot_file, other)
+                code, output, _ = self.check(*self.received, "--additional-snapshot", str(self.snapshot_file),
+                                             "--additional-snapshot-sha256", expected_pin or sha, "--print-handoff")
+                result = json.loads(output)
+                self.assertEqual((code, result["reason"], result["comparable"]), (exit_code, reason, False))
+                self.assertEqual(result["original"]["reason"], "READBACK_UNAVAILABLE")
 
 
 if __name__ == "__main__":

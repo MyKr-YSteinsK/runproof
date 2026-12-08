@@ -10,6 +10,7 @@ import re
 import sys
 
 from runtime.runproof_runtime.effectwitness.product_local_contracts import strict
+from .save_handoff import handoff_text, read_handoff, verified_handoff
 
 
 INTENT = "rpf-config-save-intent-v1"
@@ -31,6 +32,13 @@ SUMMARY = {
         "TARGET_MISMATCH": "这份快照来自另一套数据库。请暂停写入，按原请求号核对原库。",
         "READBACK_UNAVAILABLE": "没有取得原库快照。请保留原请求号并暂停写入。",
         "REQUEST_NUMBER_MISMATCH": "所选请求号与文件里的原请求号不符。请核对原交接记录。",
+        "MALFORMED_HANDOFF": "交接说明格式有误，请取得完整的原说明。",
+        "HANDOFF_TOO_LARGE": "交接说明超过 2 KiB，请取得原说明。",
+        "HANDOFF_UNAVAILABLE": "无法打开交接说明文件。请检查路径和读取权限。",
+        "HANDOFF_SNAPSHOT_REQUIRED": "请选择交接说明中登记的原快照。",
+        "HANDOFF_SNAPSHOT_UNAVAILABLE": "原交接告知有快照，但该文件无法读取。",
+        "HANDOFF_SNAPSHOT_UNEXPECTED": "原交接只含意图。请把新取到的快照作为补件提供。",
+        "HANDOFF_RESULT_MISMATCH": "交接说明里的结论与原件复核不一致。请从原交接方确认说明。",
     },
     "en-US": {
         "CONFIRMED_COMMITTED": "The original request receipt matches its saved history.",
@@ -40,6 +48,13 @@ SUMMARY = {
         "TARGET_MISMATCH": "This snapshot came from a different database. Pause writes and investigate the original database.",
         "READBACK_UNAVAILABLE": "No snapshot is available. Keep the original request number and pause writes.",
         "REQUEST_NUMBER_MISMATCH": "The selected request number differs from the one in the original intent file.",
+        "MALFORMED_HANDOFF": "Paste or save the complete original handoff text.",
+        "HANDOFF_TOO_LARGE": "The handoff text exceeds 2 KiB. Obtain the original summary.",
+        "HANDOFF_UNAVAILABLE": "The handoff file could not be read. Check the path and permissions.",
+        "HANDOFF_SNAPSHOT_REQUIRED": "Select the original snapshot listed in the handoff.",
+        "HANDOFF_SNAPSHOT_UNAVAILABLE": "The snapshot listed in the handoff could not be read.",
+        "HANDOFF_SNAPSHOT_UNEXPECTED": "This handoff includes the intent only. Supply a new snapshot as additional evidence.",
+        "HANDOFF_RESULT_MISMATCH": "The reported conclusion differs from this recheck. Confirm the summary with the sender.",
     },
 }
 
@@ -200,45 +215,139 @@ def _check_request(intent, number):
         raise InvalidEvidence("REQUEST_NUMBER_MISMATCH")
 
 
+def _inspect_file(intent, path, expected):
+    if path is None:
+        return inspect_save(intent), None
+    try:
+        snapshot = _pinned(path, expected)
+    except OSError:
+        return inspect_save(intent), None
+    return inspect_save(intent, _snapshot(snapshot)), expected
+
+
+def _read_original_handoff(args):
+    try:
+        note = read_handoff(args.handoff)
+    except OSError as error:
+        raise InvalidEvidence("HANDOFF_UNAVAILABLE") from error
+    except ValueError as error:
+        raise InvalidEvidence(str(error)) from error
+    if note["snapshotSha256"] is not None and args.snapshot is None:
+        raise InvalidEvidence("HANDOFF_SNAPSHOT_REQUIRED")
+    if note["snapshotSha256"] is None and args.snapshot is not None:
+        raise InvalidEvidence("HANDOFF_SNAPSHOT_UNEXPECTED")
+    return note
+
+
+def _verify_files(args, investigate):
+    note = _read_original_handoff(args) if investigate and args.handoff is not None else None
+    intent_sha = note["intentSha256"] if note is not None else args.intent_sha256
+    snapshot_sha = note["snapshotSha256"] if note is not None else args.snapshot_sha256
+    intent = _intent(_pinned(args.intent, intent_sha))
+    if note is not None:
+        _check_request(intent, note["requestNumber"])
+    elif investigate:
+        if len(args.request) != 1:
+            raise InvalidEvidence("INVALID_REQUEST_NUMBER")
+        _check_request(intent, args.request[0])
+
+    original, verified_sha = _inspect_file(intent, args.snapshot, snapshot_sha)
+    if note is None and (not investigate or not args.print_handoff):
+        return original, None
+    before_version = intent["before"]["version"]
+    original_note = verified_handoff(original, before_version, intent_sha, verified_sha)
+    if note is None:
+        return original, original_note
+
+    if verified_sha is None and snapshot_sha is not None:
+        raise InvalidEvidence("HANDOFF_SNAPSHOT_UNAVAILABLE")
+    if original_note is None:
+        return original, None
+    if original_note != note:
+        return {"status": "REJECTED", "reason": "HANDOFF_RESULT_MISMATCH", "original": original}, None
+    if args.additional_snapshot is None:
+        return original, original_note
+
+    try:
+        additional, additional_sha = _inspect_file(intent, args.additional_snapshot, args.additional_snapshot_sha256)
+    except InvalidEvidence as error:
+        additional, additional_sha = {"status": "REJECTED", "reason": str(error)}, None
+    additional_note = (verified_handoff(additional, before_version, intent_sha, additional_sha)
+                       if additional_sha is not None else None)
+    return additional | {
+        "requestNumber": original["requestNumber"], "original": original, "additional": additional,
+        "comparable": additional_note is not None,
+    }, additional_note
+
+
+def _summarize(result, locale):
+    messages = SUMMARY[locale]
+    print(messages.get(result["reason"], messages[result["status"]]), file=sys.stderr)
+    if "additional" in result:
+        headings = ("交接复核", "补充快照") if locale == "zh-CN" else ("Handoff recheck", "Additional snapshot")
+        for heading, key in zip(headings, ("original", "additional"), strict=True):
+            evidence = result[key]
+            saved = evidence.get("originalVersion") or "—"
+            observed = evidence.get("currentVersion") or "—"
+            versions = (f"原请求保存版本 {saved}，快照采集时版本 {observed}" if locale == "zh-CN"
+                        else f"Version saved by request {saved}, version at snapshot time {observed}")
+            print(f"{heading} · {evidence['status']} · {evidence['reason']} · {versions}", file=sys.stderr)
+
+
+def _print_handoff(record):
+    text = handoff_text(record) + "\n"
+    binary = getattr(sys.stdout, "buffer", None)
+    if binary is None:
+        sys.stdout.write(text)
+    else:
+        binary.write(text.encode("ascii"))
+
+
 def main(argv=None, *, investigate=False):
     parser = argparse.ArgumentParser(
         description="Verify a ConfigCenter fixture save offline with independently retained SHA-256 values.",
         allow_abbrev=not investigate,
     )
     parser.add_argument("intent", type=Path)
-    parser.add_argument("--intent-sha256", required=True)
+    parser.add_argument("--intent-sha256", required=not investigate)
     parser.add_argument("--snapshot", type=Path)
     parser.add_argument("--snapshot-sha256")
     if investigate:
-        parser.add_argument("--request", required=True, action="append", help="original ConfigCenter request number")
+        parser.add_argument("--request", action="append", help="original ConfigCenter request number")
+        parser.add_argument("--handoff", type=Path, help="v1 handoff text from a trusted source")
+        parser.add_argument("--additional-snapshot", type=Path, help="extra read-only evidence for the same request")
+        parser.add_argument("--additional-snapshot-sha256", help="independently retained digest for the additional snapshot")
+        parser.add_argument("--print-handoff", action="store_true", help="print the independently verified v1 handoff text")
         parser.add_argument("--summary", choices=tuple(SUMMARY), help="show a readable explanation on stderr")
     args = parser.parse_args(argv)
-    if (args.snapshot is None) != (args.snapshot_sha256 is None):
-        parser.error("--snapshot and --snapshot-sha256 must be supplied together")
-
-    try:
-        intent = _intent(_pinned(args.intent, args.intent_sha256))
+    if not investigate or args.handoff is None:
         if investigate:
-            if len(args.request) != 1:
-                raise InvalidEvidence("INVALID_REQUEST_NUMBER")
-            _check_request(intent, args.request[0])
-        if args.snapshot is None:
-            result = inspect_save(intent)
-        else:
-            try:
-                snapshot = _pinned(args.snapshot, args.snapshot_sha256)
-            except OSError:
-                result = inspect_save(intent)
-            else:
-                result = inspect_save(intent, _snapshot(snapshot))
+            missing = [flag for flag, value in (("--intent-sha256", args.intent_sha256), ("--request", args.request)) if value is None]
+            if missing:
+                parser.error("the following arguments are required: " + ", ".join(missing))
+        if (args.snapshot is None) != (args.snapshot_sha256 is None):
+            parser.error("--snapshot and --snapshot-sha256 must be supplied together")
+    elif any(value is not None for value in (args.request, args.intent_sha256, args.snapshot_sha256)):
+        parser.error("--handoff supplies --request, --intent-sha256 and --snapshot-sha256")
+    if investigate:
+        if (args.additional_snapshot is None) != (args.additional_snapshot_sha256 is None):
+            parser.error("--additional-snapshot and --additional-snapshot-sha256 must be supplied together")
+        if args.additional_snapshot is not None and args.handoff is None:
+            parser.error("--additional-snapshot requires --handoff")
+
+    record = None
+    try:
+        result, record = _verify_files(args, investigate)
     except OSError:
         result = {"status": "REJECTED", "reason": "ORIGINAL_INTENT_UNAVAILABLE"}
     except InvalidEvidence as error:
         result = {"status": "REJECTED", "reason": str(error)}
-    print(json.dumps(result, ensure_ascii=True, sort_keys=True))
+    if investigate and args.print_handoff and record is not None:
+        _print_handoff(record)
+    else:
+        print(json.dumps(result, ensure_ascii=True, sort_keys=True))
     if investigate and args.summary:
-        messages = SUMMARY[args.summary]
-        print(messages.get(result["reason"], messages[result["status"]]), file=sys.stderr)
+        _summarize(result, args.summary)
     return EXIT[result["status"]]
 
 
