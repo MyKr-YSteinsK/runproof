@@ -234,6 +234,21 @@ async function readEvidence(file) {
   return { bytes, data: JSON.parse(bytes), hash: digest(bytes), file, mtime: (await stat(file, { bigint: true })).mtimeNs };
 }
 
+async function stoppedEvidenceRuntime(python, scratch) {
+  const location = join(scratch, "stopped RunProof");
+  const ownerRoot = join(location, ".local", "rpf-100-product");
+  await mkdir(ownerRoot, { recursive: true });
+  const archive = join(scratch, "runtime.zip");
+  const exported = run("git", ["--no-lazy-fetch", "--no-replace-objects", "--no-optional-locks", "archive",
+    "--format=zip", "--output=" + archive, "HEAD", "--", "runtime/__init__.py", "runtime/runproof_runtime"]);
+  assert.equal(exported.exit, 0, exported.stderr);
+  const extracted = run(python, ["-I", "-S", "-B", "-m", "zipfile", "-e", archive, location]);
+  assert.equal(extracted.exit, 0, extracted.stderr);
+  const owner = join(ownerRoot, "sender");
+  await cp(join(scratch, "sender"), owner, { recursive: true });
+  return { location, ownerRoot, owner };
+}
+
 function evidenceReplies(capability, report, witness) {
   const session = report.data.session;
   const id = session.session_id;
@@ -321,6 +336,17 @@ function runPowerShell(pwsh, command, cwd = root) {
   const script = command + "\nexit $LASTEXITCODE";
   const encoded = Buffer.from(script, "utf16le").toString("base64");
   return { command: script, ...run(pwsh, ["-NoProfile", "-NonInteractive", "-EncodedCommand", encoded], 15000, cwd) };
+}
+
+async function fillPreparedField(page, evaluate, name, value) {
+  const target = JSON.stringify("ca-prepared-" + name);
+  await evaluate("(() => {const input=document.getElementById(" + target + ");input.focus();input.select();return true})()");
+  if (value) await page("Input.insertText", { text: value });
+  else {
+    await page("Input.dispatchKeyEvent", { type: "keyDown", key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 });
+    await page("Input.dispatchKeyEvent", { type: "keyUp", key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 });
+  }
+  assert.equal(await evaluate("document.getElementById(" + target + ").value"), value, name);
 }
 
 test("browser downloads and copied commands preserve same-session evidence identity offline", { timeout: 75000 }, async t => {
@@ -946,19 +972,9 @@ test("ordinary evidence command prepares the received files without editing term
   const before = await facts();
   assert.deepEqual(before.map(item => item.hash), received.map(([, file]) => file.hash));
 
-  const offlineRuntime = join(scratch, "stopped RunProof");
-  const ownerRoot = join(offlineRuntime, ".local", "rpf-100-product");
-  const owner = join(ownerRoot, "sender");
+  const { location: offlineRuntime, ownerRoot, owner } = await stoppedEvidenceRuntime(python, scratch);
   const otherOwner = join(ownerRoot, "other");
   const unreadableOwner = join(ownerRoot, "copy with unreadable configuration", "sender");
-  await mkdir(ownerRoot, { recursive: true });
-  const archive = join(scratch, "runtime.zip");
-  const exported = run("git", ["--no-lazy-fetch", "--no-replace-objects", "--no-optional-locks", "archive",
-    "--format=zip", "--output=" + archive, "HEAD", "--", "runtime/__init__.py", "runtime/runproof_runtime"]);
-  assert.equal(exported.exit, 0, exported.stderr);
-  const extracted = run(python, ["-I", "-S", "-B", "-m", "zipfile", "-e", archive, offlineRuntime]);
-  assert.equal(extracted.exit, 0, extracted.stderr);
-  await cp(join(scratch, "sender"), owner, { recursive: true });
   await cp(join(scratch, "other"), otherOwner, { recursive: true });
   await cp(owner, unreadableOwner, { recursive: true });
   await writeFile(join(unreadableOwner, id, "ops.sqlite"), "synthetic unreadable configuration");
@@ -984,16 +1000,7 @@ test("ordinary evidence command prepares the received files without editing term
 
   const preparedButton = ".ca-prepared-evidence button";
   const fieldValue = name => evaluate("document.getElementById(" + JSON.stringify("ca-prepared-" + name) + ")?.value");
-  async function fill(name, value) {
-    const target = JSON.stringify("ca-prepared-" + name);
-    await evaluate("(() => {const input=document.getElementById(" + target + ");input.focus();input.select();return true})()");
-    if (value) await page("Input.insertText", { text: value });
-    else {
-      await page("Input.dispatchKeyEvent", { type: "keyDown", key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 });
-      await page("Input.dispatchKeyEvent", { type: "keyUp", key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 });
-    }
-    assert.equal(await fieldValue(name), value);
-  }
+  const fill = (name, value) => fillPreparedField(page, evaluate, name, value);
   async function nextMaterial(expected) {
     await evaluate("document.getElementById('ca-prepared-mode').focus(); true");
     for (const type of ["keyDown", "keyUp"]) {
@@ -1180,6 +1187,165 @@ test("ordinary evidence command prepares the received files without editing term
     clipboardFallback: true, invalidDigestBlocked: true, modeClearedFiles: true, receivedBytesPreserved: true };
   await writeFile(join(scratch, "prepared evidence result.json"), JSON.stringify({ ...receipt, commands, offline }, null, 2));
   t.diagnostic("RPF-247 " + JSON.stringify(receipt));
+});
+
+test("prepared evidence checks find one operation or receipt offline", { timeout: 75000 }, async t => {
+  const python = executable("RPF209_PYTHON");
+  const pwsh = executable("RPF209_PWSH");
+  const { build, scratch, downloads } = await browserScratch("rpf-212");
+  const capabilities = prepareEvidence(python, scratch, "completed-focus");
+  assert.equal(capabilities.sender.provider_reservations, 0);
+  const [full, witness, partial, shared, multiline] = await Promise.all(
+    ["sender-report", "sender-witness", "refreshed-report", "shared-receipt", "multiline-receipt"]
+      .map(name => readEvidence(join(scratch, name + ".json"))));
+  const [refund, config] = full.data.readings;
+  const refundReceipt = refund.snapshot.receipts[0].receipt_id;
+  const configReceipt = config.snapshot.receipts[0].receipt_id;
+  const exactReceipt = multiline.data.readings[1].snapshot.receipts[0].receipt_id;
+  const { location, owner } = await stoppedEvidenceRuntime(python, scratch);
+  const ownerEntries = await readdir(owner, { recursive: true, withFileTypes: true });
+  const ownerFiles = ownerEntries.filter(item => item.isFile()).map(item => join(item.parentPath, item.name)).sort();
+  const protectedFiles = [...[full, witness, partial, shared, multiline].map(file => file.file), ...ownerFiles];
+  const facts = () => Promise.all(protectedFiles.map(async file => [digest(await readFile(file)),
+    (await stat(file, { bigint: true })).mtimeNs.toString()]));
+  const before = await facts();
+
+  const fixture = await serveFixture(t, build, new Map());
+  const { browser, page, events, evaluate, visit, click, copy, hasText } =
+    await evidenceBrowser(t, executable("RPF209_BROWSER"), scratch, downloads, fixture);
+  await visit(fixture.origin + route);
+  await until("the ordinary capability lookup", () => fixture.requests.length === 1);
+  await click(".locale-switcher button", "EN");
+  await click("#ca-saved-evidence > summary", "Use saved evidence");
+  const preparedButton = ".ca-prepared-evidence button";
+  const fill = (name, value) => fillPreparedField(page, evaluate, name, value);
+  const value = name => evaluate("document.getElementById(" + JSON.stringify("ca-prepared-" + name) + ")?.value");
+  async function select(name, expected) {
+    const id = JSON.stringify("ca-prepared-" + name);
+    const index = await evaluate("(() => {const select=document.getElementById(" + id + ");select.focus();"
+      + "return [...select.options].findIndex(option=>option.value===" + JSON.stringify(expected) + ");})()");
+    assert.ok(index >= 0);
+    for (const [key, keyCode] of [["Home", 36], ...Array.from({ length: index }, () => ["ArrowDown", 40])]) {
+      for (const type of ["keyDown", "keyUp"]) {
+        await page("Input.dispatchKeyEvent", { type, key, code: key, windowsVirtualKeyCode: keyCode });
+      }
+    }
+    await until("the selected " + name, async () => (await value(name)) === expected);
+  }
+  async function first(file) {
+    await fill("firstPath", file.file);
+    await fill("firstDigest", file.hash);
+  }
+  async function second(file) {
+    await fill("secondPath", file.file);
+    await fill("secondDigest", file.hash);
+  }
+  async function focus(kind, id) {
+    await select("focus", kind);
+    assert.equal(await value("focusId"), "");
+    assert.equal(await evaluate("document.querySelector(" + JSON.stringify(preparedButton) + ")"), null);
+    await fill("focusId", id);
+  }
+  const prepared = (label = "Copy the prepared command") => copy(label, preparedButton);
+  const commands = {};
+  await fill("pythonPath", python);
+  await first(partial);
+  await focus("operation", refund.operation);
+  commands.operation = await prepared();
+  for (const width of [390, 1280]) {
+    await page("Emulation.setDeviceMetricsOverride", { width, height: 844, deviceScaleFactor: 1, mobile: false });
+    assert.equal(await evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth"), true);
+  }
+  await fill("focusId", "missing-operation");
+  commands.missingOperation = await prepared();
+  await focus("receipt", configReceipt);
+  await first(witness);
+  commands.witness = await prepared();
+
+  await select("mode", "compare");
+  assert.equal(await value("focus"), "");
+  assert.equal(await value("focusId"), undefined);
+  assert.equal(await value("pythonPath"), python);
+  await first(full);
+  await second(multiline);
+  await focus("receipt", exactReceipt);
+  commands.compare = await prepared();
+  await fill("secondDigest", full.hash);
+  await fill("focusId", "missing-receipt");
+  commands.wrongDigest = await prepared();
+
+  await select("mode", "witness");
+  await first(partial);
+  await second(witness);
+  await focus("receipt", configReceipt);
+  await click(".locale-switcher button", "中文");
+  assert.ok(await hasText("完整收据编号"));
+  assert.equal(await value("focusId"), configReceipt);
+  commands.pair = await prepared("复制准备好的命令");
+  await click(".locale-switcher button", "EN");
+
+  await select("mode", "single");
+  await first(shared);
+  await focus("receipt", refundReceipt);
+  commands.ambiguous = await prepared();
+
+  const fresh = join(downloads, "receiver’s new report.json");
+  await select("mode", "from-witness");
+  await first(witness);
+  await fill("ownerPath", owner);
+  await fill("outputPath", fresh);
+  await focus("receipt", "missing-receipt");
+  assert.ok(await hasText("check the saved report again with the correct ID"));
+  commands.freshMissing = await prepared();
+  await select("mode", "single");
+  await fill("firstPath", fresh);
+  await focus("receipt", refundReceipt);
+  commands.freshRetry = await prepared();
+  await select("focus", "");
+  assert.equal(await value("focusId"), undefined);
+  const fullCommand = await prepared();
+  assert.doesNotMatch(fullCommand, /--(?:receipt|operation)=/);
+  assert.deepEqual(fixture.requests, [{ method: "GET", path: api + "/capability" }]);
+  assert.deepEqual(events.filter(event => event.method === "ExternalRequest"), []);
+  await browser.close();
+  await fixture.close();
+
+  const offline = {};
+  for (const [name, command] of Object.entries(commands)) {
+    offline[name] = runPowerShell(pwsh, command, name === "freshMissing" ? location : root);
+  }
+  for (const name of ["operation", "witness", "compare", "pair", "freshRetry"]) {
+    assert.deepEqual([offline[name].exit, offline[name].stderr], [0, ""], name + ": " + offline[name].stderr);
+  }
+  assert.match(offline.operation.stdout, /Write intent #[0-9]+/);
+  assert.ok(offline.operation.stdout.includes(refund.operation));
+  assert.ok(!offline.operation.stdout.includes(config.operation));
+  assert.match(offline.operation.stdout, /Pause further writes/);
+  assert.match(offline.witness.stdout, /Matching receipt.+Execution readback/);
+  assert.doesNotMatch(offline.witness.stdout, /Saved investigation readback/);
+  assert.match(offline.compare.stdout, /Matching receipt.+\\n follow-up.+Report B/);
+  assert.ok(offline.compare.stdout.includes(config.operation));
+  assert.match(offline.pair.stdout, /\[WITNESS_MATCHED\]/);
+  assert.match(offline.pair.stdout, /找到收据编号.+执行时读回/);
+  assert.match(offline.pair.stdout, /UNCONFIRMED/);
+  assert.match(offline.freshRetry.stdout, /Matching receipt.+Saved investigation readback/);
+  assert.deepEqual(await readFile(fresh), full.bytes);
+  for (const [name, reason, reportRole] of [
+    ["missingOperation", "OPERATION_NOT_FOUND"], ["wrongDigest", "WITNESS_DIGEST", "second"],
+    ["ambiguous", "RECEIPT_AMBIGUOUS"], ["freshMissing", "RECEIPT_NOT_FOUND"],
+  ]) {
+    assert.equal(offline[name].exit, 3, offline[name].stderr);
+    assert.deepEqual(JSON.parse(offline[name].stdout),
+      { status: "REJECTED", reason, ...(reportRole ? { report: reportRole } : {}) });
+  }
+  assert.match(offline.ambiguous.stderr, /multiple operations/);
+  assert.deepEqual(await facts(), before);
+  const receipt = { browser: browser.product, provider: 0, offlineRequests: 0, viewports: [390, 1280],
+    exits: Object.fromEntries(Object.entries(offline).map(([name, check]) => [name, check.exit])),
+    filesPreserved: true, scopeReset: true, exactMultilineId: true, pauseGuidance: true,
+    freshReportSha256: digest(await readFile(fresh)) };
+  await writeFile(join(scratch, "prepared focus result.json"), JSON.stringify({ ...receipt, commands, offline }, null, 2));
+  t.diagnostic("RPF-249 " + JSON.stringify(receipt));
 });
 
 test("completed handoff keeps unresolved readbacks and the original comparison link", { timeout: 75000 }, async t => {

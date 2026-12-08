@@ -697,6 +697,9 @@ it("checks one saved file or compares two reports without a session or handoff l
   expect(en).toContain('<details id="ca-saved-evidence"><summary>Use saved evidence</summary>');
   expect(en).toContain("Investigate again from the original Witness");
   expect(en).toContain('id="ca-prepared-mode"');
+  expect(en).toContain('id="ca-prepared-focus"');
+  expect(en).toContain("By receipt ID");
+  expect(en).not.toContain('id="ca-prepared-focusId"');
   expect(en).toContain('<details id="ca-saved-evidence-manual"><summary>Manual commands and other checks</summary>');
   expect(en).toContain("Verify one report or Witness");
   expect(en).not.toContain("Copy the prepared command");
@@ -740,6 +743,8 @@ it("prepares only the selected files and keeps each trusted fingerprint on its o
     ownerPath: "",
     outputPath: "",
     sourceCommit: source.toUpperCase(),
+    focus: "" as const,
+    focusId: "",
   };
   const prefix = "& 'D:\\Python Tools\\python.exe' -B -m runtime.runproof_runtime.effectwitness.competition_agent_verify_file";
   expect(preparedEvidenceCommand("single", fields, "zh-CN")).toBe(
@@ -768,6 +773,8 @@ it("verifies a fresh saved report only after investigation and keeps each finger
     ownerPath: '"D:\\Stopped Data\\owner\'s directory"',
     outputPath: "D:\\Transfer\\today's report.json",
     sourceCommit: commit,
+    focus: "" as const,
+    focusId: "",
   };
   const report = preparedEvidenceCommand("from-report", fields, "en-US")!.split(" &&\n  ");
   expect(report).toHaveLength(2);
@@ -787,6 +794,35 @@ it("verifies a fresh saved report only after investigation and keeps each finger
     .not.toMatch(/--(?:expected-sha256|witness-sha256|source-commit)/);
   expect(preparedEvidenceCommand("from-report", { ...fields, ownerPath: "" }, "en-US")).toBeNull();
   expect(preparedEvidenceCommand("from-witness", { ...fields, outputPath: "" }, "en-US")).toBeNull();
+});
+
+it("keeps the exact selected ID with the verifier for saved and fresh reports", () => {
+  const fields = {
+    pythonPath: "D:\\Python\\python.exe",
+    firstPath: "D:\\Received\\report.json",
+    firstDigest: "",
+    secondPath: "D:\\Received\\second.json",
+    secondDigest: "",
+    ownerPath: "D:\\Stopped\\data",
+    outputPath: "D:\\Received\\new.json",
+    sourceCommit: "",
+    focus: "receipt" as const,
+    focusId: "--team’s 'receipt'\nnext row",
+  };
+  const receiptArg = "'--receipt=--team’’s ''receipt''\nnext row'";
+  for (const mode of ["single", "compare", "witness", "from-report", "from-witness"] as const) {
+    const command = preparedEvidenceCommand(mode, fields, "en-US")!;
+    const verify = command.split(" &&\n  ").at(-1)!;
+    expect(verify).toContain(`competition_agent_verify_file --summary en-US ${receiptArg} `);
+    expect(verify).not.toContain("--operation");
+    if (mode.startsWith("from-")) expect(command.split(" &&\n  ")[0]).not.toContain("--receipt");
+  }
+  expect(preparedEvidenceCommand("single", { ...fields, focus: "operation", focusId: "a-order" }, "zh-CN"))
+    .toContain("competition_agent_verify_file --summary zh-CN '--operation=a-order'");
+  expect(preparedEvidenceCommand("compare", { ...fields, focusId: "" }, "en-US")).toBeNull();
+  expect(preparedEvidenceCommand("single", { ...fields, focusId: "a\0b" }, "en-US")).toBeNull();
+  expect(preparedEvidenceCommand("compare", { ...fields, focus: "" }, "en-US"))
+    .not.toMatch(/--(?:receipt|operation)=/);
 });
 
 it("copies a check for either handoff file or both, with separate digests", () => {

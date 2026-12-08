@@ -119,7 +119,9 @@ function verifyWithMatchedSourceCommand(label: Label) {
   ].join("\n");
 }
 
-function verifyInvestigationAndWitnessCommand(label: Label, focus?: "operation" | "receipt") {
+type EvidenceFocus = "operation" | "receipt";
+
+function verifyInvestigationAndWitnessCommand(label: Label, focus?: EvidenceFocus) {
   const selection = focus ? ` --${focus} $${focus}` : "";
   const missingId = {
     operation: label("请先填写完整的操作编号。", "Set the full operation ID first."),
@@ -348,6 +350,8 @@ const emptyEvidenceCommand = {
   ownerPath: "",
   outputPath: "",
   sourceCommit: "",
+  focus: "" as "" | EvidenceFocus,
+  focusId: "",
 };
 type EvidenceCommandFields = typeof emptyEvidenceCommand;
 
@@ -373,10 +377,12 @@ export function preparedEvidenceCommand(mode: SavedEvidenceMode, fields: Evidenc
   const digest = optionalHex(fields.firstDigest, 64);
   const commit = optionalHex(fields.sourceCommit, 40);
   if (!python || !first || digest === null || commit === null) return null;
+  if (fields.focus && (!fields.focusId || fields.focusId.includes("\0"))) return null;
 
   const pythonModule = ["&", powerShellLiteral(python), "-B", "-m"];
   const source = commit ? ["--source-commit", commit] : [];
   const command = [...pythonModule, agentFileVerifier, "--summary", locale];
+  if (fields.focus) command.push(powerShellLiteral(`--${fields.focus}=${fields.focusId}`));
   if (mode === "from-report" || mode === "from-witness") {
     const owner = preparedPath(fields.ownerPath);
     const output = preparedPath(fields.outputPath);
@@ -463,10 +469,32 @@ function PrepareSavedEvidenceCommand({ label }: { label: Label }) {
         {field("ownerPath", label("停写的原数据目录路径", "Stopped original data directory path"))}
         {field("outputPath", label("新报告保存路径", "New report path"))}
       </>}
+      <label htmlFor="ca-prepared-focus">{label("核对范围", "What to check")}
+        <select id="ca-prepared-focus" value={fields.focus} onChange={event => {
+          const focus = event.currentTarget.value as EvidenceCommandFields["focus"];
+          setFields(current => ({ ...current, focus, focusId: "" }));
+        }}>
+          <option value="">{label("整份证据", "Full evidence")}</option>
+          <option value="operation">{label("按操作编号", "By operation ID")}</option>
+          <option value="receipt">{label("按收据编号", "By receipt ID")}</option>
+        </select>
+      </label>
+      {fields.focus && <label htmlFor="ca-prepared-focusId">{fields.focus === "operation"
+        ? label("完整操作编号", "Full operation ID") : label("完整收据编号", "Full receipt ID")}
+        <textarea id="ca-prepared-focusId" rows={1} value={fields.focusId} spellCheck={false} autoComplete="off"
+          aria-required="true" onChange={event => {
+            const focusId = event.currentTarget.value;
+            setFields(current => ({ ...current, focusId }));
+          }} />
+      </label>}
     </div>
     {reinvestigate && <p>{label(
       "选择原数据目录外一个尚不存在的文件。在 PowerShell 7.2 或更新版运行。终端只在保存成功后核验新报告，并与原文件对照。",
       "Choose a new file outside the original data directory and run the command in PowerShell 7.2 or later. After saving, it verifies the new report and checks it against the original file.",
+    )}</p>}
+    {reinvestigate && fields.focus && <p>{label(
+      "保存后查不到编号时，用已保存的新报告和正确编号再核对。",
+      "If the ID lookup fails after saving, check the saved report again with the correct ID.",
     )}</p>}
     <details>
       <summary>{label("选用匹配的旧版本", "Use a matching older version")}</summary>

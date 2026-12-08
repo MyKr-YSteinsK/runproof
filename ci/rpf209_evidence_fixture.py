@@ -87,7 +87,22 @@ def generate(scratch, counts=False):
     print(json.dumps(capability))
 
 
-def generate_completed(scratch, *, review=False):
+def save_receipt_variants(scratch, report):
+    from runtime.runproof_runtime.effectwitness.competition_agent_investigation import summarize
+    from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical, digest
+
+    original = report["readings"][0]["snapshot"]["receipts"][0]["receipt_id"]
+    for name, receipt_id in (("shared-receipt", original), ("multiline-receipt", "--reviewer’s 'receipt'\n follow-up")):
+        variant = deepcopy(report)
+        variant["readings"][1]["snapshot"]["receipts"][0]["receipt_id"] = receipt_id
+        variant["summary"] = summarize(variant["session"], variant["readings"])
+        del variant["content_sha256"]
+        variant["content_sha256"] = digest(variant)
+        with (scratch / f"{name}.json").open("xb") as saved:
+            saved.write(canonical(variant))
+
+
+def generate_completed(scratch, *, review=False, focus=False):
     from runtime.runproof_runtime.effectwitness import product_local_session
     from runtime.runproof_runtime.effectwitness.competition_agent import MODE
     from runtime.runproof_runtime.effectwitness.competition_agent_session import AgentProduct
@@ -121,6 +136,8 @@ def generate_completed(scratch, *, review=False):
                     assert [item["effect"] for item in refreshed["summary"]["domains"]] == ["COMMITTED", "UNCONFIRMED"]
                     with (scratch / "refreshed-report.json").open("xb") as saved:
                         saved.write(canonical(refreshed))
+                    if focus:
+                        save_receipt_variants(scratch, report)
             if name == "sender" and review:
                 with AgentProduct(owner).open(readonly=True) as restored:
                     assert restored.investigate(session) == report
@@ -198,8 +215,8 @@ if __name__ == "__main__":
     assert scratch.parent.parent == (workspace / ".local").resolve(strict=True)
     assert scratch.parent.name in ("rpf-209", "rpf-212", "rpf-226") and scratch.name.startswith("handoff-")
     sys.path.insert(0, str(workspace))
-    if sys.argv[2:] in (["completed"], ["completed-review"]):
-        generate_completed(scratch, review=sys.argv[2] == "completed-review")
+    if sys.argv[2:] in (["completed"], ["completed-review"], ["completed-focus"]):
+        generate_completed(scratch, review=sys.argv[2] == "completed-review", focus=sys.argv[2] == "completed-focus")
     elif sys.argv[2:] == ["race"]:
         serve_admission_race(scratch)
     else:

@@ -20,7 +20,8 @@
 .ca-prepared-evidence h4{margin:0 0 8px}
 .ca-prepared-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px}
 .ca-prepared-evidence label{display:grid;align-content:start;gap:4px;min-width:0}
-.ca-prepared-evidence input,.ca-prepared-evidence select{box-sizing:border-box;width:100%;min-width:0;padding:7px 10px;border:1px solid #648f90;border-radius:6px;background:#fff;color:#122939;font:inherit}
+.ca-prepared-evidence input,.ca-prepared-evidence select,.ca-prepared-evidence textarea{box-sizing:border-box;width:100%;min-width:0;padding:7px 10px;border:1px solid #648f90;border-radius:6px;background:#fff;color:#122939;font:inherit}
+.ca-prepared-evidence textarea{resize:vertical}
 .ca-prepared-evidence input[aria-invalid=true]{border-color:#a84321}
 .ca-prepared-evidence small{color:#8a3217}
 .ca-prepared-evidence details label{margin-top:6px}
