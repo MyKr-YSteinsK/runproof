@@ -649,6 +649,20 @@ python -B -m runtime.runproof_runtime --agent-profile incident-remediation-agent
 
 本机完整复跑可用 `& $py -B -X utf8 .local/rpf-257/acceptance.py real-new`，为每轮使用新的目录名。夹具使用原库与恢复库两个独占的 Windows MySQL 8.0.46 实例，按顺序启动并关闭。Windows MySQL 加 `--no-monitor`，便于把进程身份、数据目录和监听端口对应到同一个测试实例。H2 原实测见 `.local/rpf-256/real-read-only/result.json`。 [源码与回执约定](https://github.com/MyKr-YSteinsK/config-center/blob/74dd7ef0b5f7f9cca46ac4541138170ecc0dae08/docs/project/WRITE_RECEIPTS.md)
 
+### 用 openJiuwen 提议一次配置保存
+
+在本机隔离库中运行保存时，openJiuwen 0.1.21 只接收请求号、意图摘要和观察到的状态。它使用固定模型回复，通过 `record_proposal` 留下提议。RunProof 用保全的原请求文件和原意图核对提议，先在操作目录写入 `dispatch-claim.json`，再调用已经授权的保存动作。
+
+回复丢失后，重新加载操作时沿用原目录。已有发送记录会拦住第二次写入提议。业务结果由独立进程核对原回执和对应历史。收到了 200 或读到相同的配置值时，也用相同的证据要求。回执读不到时，保留原请求号并转人工。 [RPF-258](https://github.com/MyKr-YSteinsK/runproof/issues/147)
+
+本机复跑使用已校验的 ConfigCenter JAR、MySQL 8.0.46 和原锁定 SDK。为每一轮使用新的目录名。验收脚本启动一个独占的本机合成库，运行正常回包、提交后丢回复和读回权限不足三个对照，保全每次提议、拒发和独立复核的回执。
+
+```powershell
+& $py -B -X utf8 .local/rpf-258/acceptance.py real-new
+```
+
+验收记录见 `.local/rpf-258/real/result.json`。接收者可在服务结束后按上节的调查命令复核文件。对于只取得原意图的场景，按原请求号查看待人工结论。
+
 ## 快速校验
 
 按修改选取，在仓库根运行。`python` 表示已核对的解释器。在当前 Windows 终端可用 `& $runproofPython` 调用其确切路径。

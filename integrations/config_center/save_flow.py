@@ -1,0 +1,162 @@
+"""Admit a single ConfigCenter save and serve SDK proposals in an isolated process."""
+from __future__ import annotations
+
+import argparse
+from collections.abc import Callable
+import json
+import os
+from pathlib import Path
+import re
+import sys
+
+from runtime.runproof_runtime.effectwitness import timeout_jiuwen
+from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical, digest, strict
+
+from .save_evidence import NUMBER, _intent, _pinned, _pinned_bytes, inspect_save
+
+
+SAVE = "SAVE_CONFIG"
+RETRY = "RETRY_SAVE"
+READY = "READY"
+UNKNOWN = "UNKNOWN_OUTCOME"
+REPLIED = "REPLY_RECEIVED"
+ACTIONS = (SAVE, RETRY)
+STATES = (READY, UNKNOWN, REPLIED)
+MAX_MESSAGE = 8192
+
+
+def proposal_for(view, action):
+    seal = digest(view)
+    return {"action": action, "session_id": f"config-save-{seal[:24]}", "operation_id": view["requestNumber"],
+            "observation_sha256": seal}
+
+
+def _write_once(path, value):
+    with path.open("xb") as file:
+        file.write(canonical(value) + b"\n")
+        file.flush()
+        os.fsync(file.fileno())
+
+
+class SaveFlow:
+    """The operator assigns one case directory to a pinned request before dispatch."""
+
+    def __init__(self, directory: Path, intent_sha256: str, request_sha256: str):
+        self.directory = directory.resolve(strict=True)
+        self._intent_doc = _intent(_pinned(self.directory / "intent.json", intent_sha256))
+        self._request = _pinned_bytes(self.directory / "original-request.json", request_sha256)
+        body = strict(self._request)
+        operation = self._intent_doc["operation"]
+        if (not isinstance(body, dict) or any(body.get(field) != operation[field] for field in ("app", "env", "key"))
+                or type(body.get("expectedVersion")) is not int
+                or body["expectedVersion"] != self._intent_doc["before"]["version"]):
+            raise ValueError("ORIGINAL_REQUEST_SCOPE_MISMATCH")
+        self._binding = {"requestNumber": operation["number"], "intentSha256": intent_sha256,
+                         "requestBodySha256": request_sha256}
+        self.claim = self.directory / "dispatch-claim.json"
+        self.delivery = self.directory / "delivery.json"
+
+    def _state(self):
+        if not os.path.lexists(self.claim):
+            return READY
+        try:
+            with self.delivery.open("rb") as file:
+                raw = file.read(MAX_MESSAGE + 1)
+            if len(raw) <= MAX_MESSAGE:
+                saved = strict(raw)
+                status = saved.get("httpStatus") if isinstance(saved, dict) else None
+                if (type(status) is int and 100 <= status <= 599
+                        and saved == self._binding | {"state": REPLIED, "httpStatus": status}):
+                    return REPLIED
+        except (OSError, ValueError, RecursionError):
+            pass
+        return UNKNOWN
+
+    def observation(self):
+        return {"requestNumber": self._binding["requestNumber"], "intentSha256": self._binding["intentSha256"],
+                "operation": "CONFIG_UPSERT", "state": self._state()}
+
+    def submit(self, proposal: dict, send: Callable[[str, bytes], int]):
+        """A durable claim is consumed before calling the authorized transport."""
+        view = self.observation()
+        action = proposal.get("action") if isinstance(proposal, dict) else None
+        if action not in ACTIONS or proposal != proposal_for(view, action):
+            return {"decision": "REFUSED", "reason": "PROPOSAL_BINDING"}
+        if view["state"] != READY:
+            reason = "UNKNOWN_PENDING" if view["state"] == UNKNOWN else "SAVE_ALREADY_DISPATCHED"
+            return {"decision": "REFUSED", "reason": reason}
+        if action != SAVE:
+            return {"decision": "REFUSED", "reason": "INITIAL_SAVE_REQUIRED"}
+        try:
+            _write_once(self.claim, self._binding | {"proposal": proposal})
+        except FileExistsError:
+            return {"decision": "REFUSED", "reason": "SAVE_ALREADY_DISPATCHED"}
+
+        try:
+            status = send(self._binding["requestNumber"], self._request)
+        except OSError:
+            outcome = {"state": UNKNOWN, "httpStatus": None}
+        else:
+            if type(status) is not int or not 100 <= status <= 599:
+                raise ValueError("INVALID_TRANSPORT_STATUS")
+            outcome = {"state": REPLIED, "httpStatus": status}
+        _write_once(self.delivery, self._binding | outcome)
+        return {"decision": "DISPATCHED", **outcome}
+
+    def reconcile(self, snapshot_sha256: str | None = None):
+        """Independently judge the operation from an optional trusted readback."""
+        if self._state() == READY:
+            raise ValueError("SAVE_NOT_DISPATCHED")
+        snapshot = None
+        if snapshot_sha256 is not None:
+            try:
+                snapshot = _pinned(self.directory / "snapshot.json", snapshot_sha256)
+            except OSError:
+                pass
+            else:
+                if snapshot is None:
+                    raise ValueError("MALFORMED_EVIDENCE")
+        return inspect_save(self._intent_doc, snapshot)
+
+
+def _sdk_message(raw):
+    if len(raw) > MAX_MESSAGE:
+        raise ValueError("SDK_INPUT_TOO_LARGE")
+    message = strict(raw)
+    if not isinstance(message, dict) or message.keys() != {"view", "action"} or message["action"] not in ACTIONS:
+        raise ValueError("SDK_PROPOSAL_INPUT")
+    view = message["view"]
+    if (not isinstance(view, dict)
+            or view.keys() != {"requestNumber", "intentSha256", "operation", "state"}
+            or not isinstance(view["requestNumber"], str) or not re.fullmatch(NUMBER, view["requestNumber"])
+            or not isinstance(view["intentSha256"], str) or not re.fullmatch(r"[a-f0-9]{64}", view["intentSha256"])
+            or view["operation"] != "CONFIG_UPSERT" or view["state"] not in STATES):
+        raise ValueError("SDK_OBSERVATION_INPUT")
+    return view, message["action"]
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Record ConfigCenter proposals using the locked offline SDK.")
+    parser.add_argument("output", type=Path, help="new SDK directory under the repository's .local")
+    args = parser.parse_args(argv)
+    base = (Path(__file__).resolve().parents[2] / ".local").absolute()
+    output = args.output.resolve()
+    if base != base.resolve() or not output.is_relative_to(base) or output == base:
+        parser.error("output must be under the repository's .local directory")
+    try:
+        locked = timeout_jiuwen.environment()
+        with timeout_jiuwen.driver(output) as framework:
+            print(json.dumps({"status": "READY", "sdk": locked}), flush=True)
+            for raw in iter(lambda: sys.stdin.buffer.readline(MAX_MESSAGE + 1), b""):
+                view, action = _sdk_message(raw)
+                trace = framework.propose(view, proposal_for(view, action))
+                print(json.dumps(trace, ensure_ascii=True), flush=True)
+    except (OSError, ValueError, RecursionError) as error:
+        # Do not include filenames, SDK payloads, or native errors in the command output.
+        print(f"ConfigCenter proposal worker stopped ({type(error).__name__}).", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,124 @@
+"""Protect single dispatch, the exact proposal binding, and independent readback."""
+from concurrent.futures import ThreadPoolExecutor
+from hashlib import sha256
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from threading import Barrier
+import unittest
+from unittest.mock import Mock
+
+from ci.test_config_center_save_evidence import mysql_observations, write_json
+from integrations.config_center.save_evidence import InvalidEvidence
+from integrations.config_center.save_flow import READY, REPLIED, RETRY, SAVE, UNKNOWN, SaveFlow, _sdk_message, proposal_for
+from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical
+
+
+class ConfigCenterSaveFlowTests(unittest.TestCase):
+    def setUp(self):
+        temporary = TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.folder = Path(temporary.name)
+        self.intent, self.snapshot = mysql_observations()
+        self.intent_pin = write_json(self.folder / "intent.json", self.intent)
+        self.body = {key: self.intent["operation"][key] for key in ("app", "env", "key")}
+        self.body.update(value="fixture", expectedVersion=1)
+        self.body_pin = write_json(self.folder / "original-request.json", self.body)
+
+    def flow(self):
+        return SaveFlow(self.folder, self.intent_pin, self.body_pin)
+
+    def test_dispatch_uses_pinned_number_and_bytes_after_the_claim(self):
+        flow = self.flow()
+        self.assertEqual(flow.observation()["state"], READY)
+
+        def send(number, body):
+            self.assertTrue((self.folder / "dispatch-claim.json").is_file())
+            self.assertEqual(number, "original")
+            self.assertEqual(sha256(body).hexdigest(), self.body_pin)
+            return 200
+
+        transport = Mock(side_effect=send)
+        result = flow.submit(proposal_for(flow.observation(), SAVE), transport)
+        self.assertEqual(result, {"decision": "DISPATCHED", "state": REPLIED, "httpStatus": 200})
+        self.assertEqual(self.flow().observation()["state"], REPLIED)
+        transport.assert_called_once()
+
+    def test_changed_body_or_unbound_proposal_is_refused_before_send(self):
+        flow = self.flow()
+        view = flow.observation()
+        transport = Mock()
+        for proposal in (proposal_for(view | {"requestNumber": "elsewhere"}, SAVE),
+                         proposal_for(view | {"state": UNKNOWN}, SAVE),
+                         proposal_for(view, RETRY)):
+            with self.subTest(proposal=proposal):
+                self.assertEqual(flow.submit(proposal, transport)["decision"], "REFUSED")
+        transport.assert_not_called()
+        self.assertFalse((self.folder / "dispatch-claim.json").exists())
+        self.body["expectedVersion"] = 2
+        correct_digest_of_wrong_body = write_json(self.folder / "original-request.json", self.body)
+        with self.assertRaisesRegex(InvalidEvidence, "FILE_DIGEST_MISMATCH"):
+            self.flow()
+        with self.assertRaisesRegex(ValueError, "ORIGINAL_REQUEST_SCOPE_MISMATCH"):
+            SaveFlow(self.folder, self.intent_pin, correct_digest_of_wrong_body)
+
+    def test_unknown_outcome_blocks_retry_after_reopen_and_after_verification(self):
+        flow = self.flow()
+        transport = Mock(side_effect=TimeoutError)
+        self.assertEqual(flow.submit(proposal_for(flow.observation(), SAVE), transport)["state"], UNKNOWN)
+        reopened = self.flow()
+        retry = proposal_for(reopened.observation(), RETRY)
+        self.assertEqual(reopened.submit(retry, transport), {"decision": "REFUSED", "reason": "UNKNOWN_PENDING"})
+        self.assertEqual(reopened.reconcile()["status"], "NEEDS_REVIEW")
+        pin = write_json(self.folder / "snapshot.json", self.snapshot)
+        self.assertEqual(reopened.reconcile(pin)["status"], "CONFIRMED_COMMITTED")
+        self.assertEqual(reopened.submit(retry, transport), {"decision": "REFUSED", "reason": "UNKNOWN_PENDING"})
+        transport.assert_called_once()
+
+    def test_concurrent_admission_consumes_the_same_claim_once(self):
+        flow = self.flow()
+        view = flow.observation()
+        proposal = proposal_for(view, SAVE)
+        barrier = Barrier(2)
+        transport = Mock(return_value=200)
+
+        class ReadyView(SaveFlow):
+            def observation(self):
+                barrier.wait(timeout=5)
+                return view
+
+        controllers = [ReadyView(self.folder, self.intent_pin, self.body_pin) for _ in range(2)]
+        with ThreadPoolExecutor(max_workers=2) as workers:
+            results = list(workers.map(lambda item: item.submit(proposal, transport), controllers))
+        self.assertCountEqual([result["decision"] for result in results], ["DISPATCHED", "REFUSED"])
+        self.assertIn({"decision": "REFUSED", "reason": "SAVE_ALREADY_DISPATCHED"}, results)
+        transport.assert_called_once()
+
+    def test_exception_after_claim_leaves_unknown_on_reopen(self):
+        flow = self.flow()
+        transport = Mock(side_effect=RuntimeError("transport exited before recording a receipt"))
+        with self.assertRaises(RuntimeError):
+            flow.submit(proposal_for(flow.observation(), SAVE), transport)
+        reopened = self.flow()
+        self.assertEqual(reopened.observation()["state"], UNKNOWN)
+        self.assertEqual(reopened.submit(proposal_for(reopened.observation(), RETRY), transport)["decision"], "REFUSED")
+        self.assertEqual(reopened.reconcile()["reason"], "READBACK_UNAVAILABLE")
+        transport.assert_called_once()
+
+    def test_http_success_still_requires_independent_readback(self):
+        flow = self.flow()
+        with self.assertRaisesRegex(ValueError, "SAVE_NOT_DISPATCHED"):
+            flow.reconcile()
+        flow.submit(proposal_for(flow.observation(), SAVE), Mock(return_value=200))
+        self.assertEqual(flow.reconcile()["status"], "NEEDS_REVIEW")
+        snapshot_pin = write_json(self.folder / "snapshot.json", self.snapshot)
+        with self.assertRaisesRegex(InvalidEvidence, "FILE_DIGEST_MISMATCH"):
+            flow.reconcile("0" * 64)
+        self.assertEqual(flow.reconcile(snapshot_pin)["status"], "CONFIRMED_COMMITTED")
+
+    def test_sdk_pipe_accepts_only_the_bound_observation_and_proposal_actions(self):
+        view = self.flow().observation()
+        self.assertEqual(_sdk_message(canonical({"view": view, "action": SAVE})), (view, SAVE))
+        for message in ({"view": view | {"configuration": "unneeded input"}, "action": SAVE},
+                        {"view": view, "action": "open_url"}):
+            with self.subTest(message=message), self.assertRaises(ValueError):
+                _sdk_message(canonical(message))

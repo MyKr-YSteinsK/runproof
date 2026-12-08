@@ -163,7 +163,7 @@ def inspect_save(intent, snapshot=None):
     return _result("NEEDS_REVIEW", "ORIGINAL_RECEIPT_MISSING", intent, snapshot)
 
 
-def _pinned(path, expected):
+def _pinned_bytes(path, expected):
     if not _matches(expected, HEX + "{64}"):
         raise InvalidEvidence("INVALID_FILE_SHA256")
     with path.open("rb") as stream:
@@ -172,6 +172,11 @@ def _pinned(path, expected):
         raise InvalidEvidence("FILE_TOO_LARGE")
     if not hmac.compare_digest(sha256(raw).hexdigest(), expected):
         raise InvalidEvidence("FILE_DIGEST_MISMATCH")
+    return raw
+
+
+def _pinned(path, expected):
+    raw = _pinned_bytes(path, expected)
     try:
         return strict(raw)
     except (ValueError, RecursionError) as error:
