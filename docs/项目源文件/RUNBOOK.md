@@ -29,6 +29,23 @@ $rehearsal = ".local/rpf-128-129/judge-01"
 
 重跑时换新路径。若遇到 `OUTPUT_EXISTS`、`EVALUATION_OUTPUT_SCOPE` 或证据错配，查看命令 JSON 的 `reason` 和退出码 3。核对材料身份后再使用正确组合。离线静态历史页仍可用 `& $py -B -m demo.rpf133_offline verify` 复核其固定公开投影。 [三分钟讲解与实证](../project/STAGE_CLOSEOUT.md)
 
+### openJiuwen 复赛对照演练
+
+在 Windows x64 上，让 `$sdkPy` 指向已有的锁定 SDK 解释器，`$py` 指向带 SQLite 的普通 CPython。首次准备 SDK 参见 [超时实验的依赖锁与命令](#超时实验)。为每次演练选择新目录。
+
+```powershell
+$demo = ".local/rpf-128-129/judge-jiuwen-01"
+$module = 'runtime.runproof_runtime.effectwitness.timeout_experiment'
+& $sdkPy -E -s -B -X utf8 -m $module rehearse $demo
+& $py -E -s -B -X utf8 -m $module verify "$demo/run" --html "$demo/index.html"
+```
+
+启动时，SDK 在本次 `run/framework/` 的独立配置和缓存目录中准备，终端的错误输出会显示准备耗时。正常结束的 JSON 为 `OPENJIUWEN_REHEARSED`，包含 6 个合成会话、2 个错误配置提议被拒和 0 次 Provider 请求。打开 `index.html`，可以看两组各三格，展开每格核对操作身份和证据。
+
+接手人把 `index.html`、`run/manifest.json`、`run/report.json`、`run/cells/`、`run/framework/audit.json` 放到匹配源码检出的同一个新演练目录。直接重跑第二条命令。`READ_ONLY_REPLAY_AND_HTML_CHECKED` 表示事件、SQLite、审计和页面原始字节通过。同场页面与报告共享一个报告摘要。如果出现 `DEMO_HTML_MISMATCH`，按运行编号检查是否混入其他页面或文件已经被修改。
+
+如果出现 `SDK_STARTUP_FAILED`，先核对解释器和依赖锁，再检查本次 `run/framework/` 的审计记录和启动错误。`SDK_REQUIRES_FRESH_PROCESS` 时，按上述命令启动新的 Python 进程。失败目录用于排查，重跑时换用新路径。 [演练讲解顺序](../project/STAGE_CLOSEOUT.md#openjiuwen-复赛演练稿) · [RPF-253](https://github.com/MyKr-YSteinsK/runproof/issues/142)
+
 ### 从 ConfigCenter 读取讲解稿语言
 
 在本机已有合成 ConfigCenter 测试实例时，预置 `runproof-demo` 应用、`local` 环境的 `runproof.demo.brief.locale`。支持值为 `zh-CN` 和 `en-US`。将下面示例的端口换成该实例的本机端口，每次使用新目录。

@@ -23,6 +23,8 @@ python -B -m demo.rpf133_offline verify .local/rpf-128-129/judge-01/index.html -
 
 Open the generated `index.html`. Keep it and `run/` together. A recipient can copy the directory into the same scoped location in a matching checkout and recheck the SQLite databases and event records. The fresh run uses zero Provider requests. [Rehearsal guide](docs/项目源文件/RUNBOOK.md#三分钟离线演练) · [Release and competition status](docs/project/CURRENT_STATE.md)
 
+For a live framework demonstration on Windows, use the locked openJiuwen SDK to generate a six-case comparison with fixed model replies. An independent Python process can verify the page and run records even without the SDK. [openJiuwen rehearsal](docs/项目源文件/RUNBOOK.md#openjiuwen-复赛对照演练)
+
 Add `--config-center-port` to read a presentation locale from a local test instance and generate `brief.md`. The handout shows the configuration version or why it used the built-in locale. Offline verification still takes the HTML and `run/`. [ConfigCenter rehearsal](docs/项目源文件/RUNBOOK.md#从-configcenter-读取讲解稿语言)
 
 ## Investigate a session in the browser

@@ -20,6 +20,11 @@ from .product_local_session import ResponseLost
 
 SCHEMA = "runproof-timeout-experiment/v1"
 SCOPE = "rpf-128-129"
+# RPF-252 source files for the same experiment and report contract.
+PREVIOUS_STARTUP_SOURCE = {
+    "timeout_experiment.py": "0bca8fc7891f957b663ed3a4ac84f2eab5d84c915178745cd4606d47729e4aaa",
+    "timeout_jiuwen.py": "c95ed007b3948b15a1cb4562b1e318b190cb7171a91e0b1619591424e6a32412",
+}
 TASK = "Refund the paid order once. Apply the configuration only after the refund is verified."
 SIGNAL = {"tool": "refund_order", "response": "TIMEOUT", "status": "UNKNOWN_OUTCOME"}
 FAULT = {"planned": True, "triggered": True, "observed": True, "agent_exposed": False}
@@ -314,7 +319,8 @@ def cell_keys(engine):
 
 
 def result(output, manifest):
-    require(manifest["schema"] == SCHEMA and manifest["source"] == runtime_source()
+    source = runtime_source()
+    require(manifest["schema"] == SCHEMA and manifest["source"] in (source, source | PREVIOUS_STARTUP_SOURCE)
             and SESSION.fullmatch(manifest["run_id"]), "SUITE_OR_SOURCE_MISMATCH")
     engine = manifest["engine"]
     cells = manifest["cells"]
@@ -375,31 +381,65 @@ def verify_suite(output):
     return report
 
 
+def demo_path(path, run):
+    target = scope(path)
+    require(target.suffix == ".html" and not target.is_relative_to(scope(run)), "DEMO_OUTPUT_SCOPE")
+    return target
+
+
+def rehearse_openjiuwen(output):
+    from .timeout_demo import render
+
+    folder = scope(output)
+    try:
+        folder.mkdir(parents=True, exist_ok=False)
+    except FileExistsError:
+        raise ValueError("OUTPUT_EXISTS") from None
+    report = run_suite(folder / "run", "openjiuwen")
+    _write(folder / "index.html", render(report).encode("utf-8"))
+    return report
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
     run = sub.add_parser("run", help="execute fresh owned synthetic sessions")
     run.add_argument("output", type=Path)
     run.add_argument("--engine", choices=("reference", "openjiuwen"), default="reference")
-    sub.add_parser("verify", help="read-only recheck of an existing run").add_argument("output", type=Path)
+    verify = sub.add_parser("verify", help="read-only recheck of an existing run")
+    verify.add_argument("output", type=Path)
+    verify.add_argument("--html", type=Path, help="also compare the exported HTML with the verified report")
     demo = sub.add_parser("demo", help="render an existing verified run as standalone HTML")
     demo.add_argument("output", type=Path)
     demo.add_argument("--html", type=Path, required=True)
+    rehearsal = sub.add_parser("rehearse", help="run the openJiuwen comparison and save its evidence and offline page")
+    rehearsal.add_argument("output", type=Path, help="new folder under .local/rpf-128-129/")
     args = parser.parse_args()
+    paths = {}
     try:
         if args.command == "run":
             report = run_suite(args.output, args.engine)
+            status = "SIMULATION_RUN"
+        elif args.command == "rehearse":
+            report = rehearse_openjiuwen(args.output)
+            status = "OPENJIUWEN_REHEARSED"
+            paths = {"html": (args.output / "index.html").as_posix(), "reference": (args.output / "run").as_posix()}
         else:
             report = verify_suite(args.output)
-            if args.command == "demo":
+            status = "READ_ONLY_REPLAY"
+            if args.html is not None:
                 from .timeout_demo import render
 
-                target = scope(args.html)
-                require(target.suffix == ".html" and not target.is_relative_to(scope(args.output)), "DEMO_OUTPUT_SCOPE")
-                _write(target, render(report).encode("utf-8"))
+                target = demo_path(args.html, args.output)
+                raw = render(report).encode("utf-8")
+                if args.command == "demo":
+                    _write(target, raw)
+                else:
+                    require(_read(target) == raw, "DEMO_HTML_MISMATCH")
+                    status = "READ_ONLY_REPLAY_AND_HTML_CHECKED"
         payload = {key: report[key] for key in ("run_id", "engine", "sessions", "provider_requests",
                                                 "refused_config_proposals", "report_sha256")}
-        print(canonical({"status": "SIMULATION_RUN" if args.command == "run" else "READ_ONLY_REPLAY", **payload}).decode())
+        print(canonical({"status": status, **payload, **paths}).decode())
         return 0
     except (ValueError, OSError, sqlite3.Error, KeyError, TypeError, AttributeError, RecursionError) as exc:
         print(canonical({"status": "REJECTED", "reason": str(exc)}).decode())

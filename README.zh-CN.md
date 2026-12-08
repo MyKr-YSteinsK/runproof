@@ -23,6 +23,8 @@ python -B -m demo.rpf133_offline verify .local/rpf-128-129/judge-01/index.html -
 
 打开生成的 `index.html`，和 `run/` 一起保存。接手人把整个目录复制到匹配检出的同一受控范围，即可独立用 SQLite 和事件记录复核。新跑的 Provider 调用量为 0。 [演练指南](docs/项目源文件/RUNBOOK.md#三分钟离线演练) · [当前阶段](docs/project/CURRENT_STATE.md)
 
+现场也可在 Windows 用锁定的 openJiuwen SDK 实跑六格对照。框架使用本地固定模型回复，接手人只需普通 Python 就能核对页面和原始记录。 [openJiuwen 演练](docs/项目源文件/RUNBOOK.md#openjiuwen-复赛对照演练)
+
 在演练命令加上 `--config-center-port`，可以从本机测试实例读取讲解稿语言并生成 `brief.md`。讲解稿会标明配置版本或使用内置语言的原因。离线复核仍使用 HTML 与原始的 `run/`。 [ConfigCenter 演练](docs/项目源文件/RUNBOOK.md#从-configcenter-读取讲解稿语言)
 
 ## 在网页调查一次会话

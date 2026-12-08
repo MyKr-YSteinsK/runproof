@@ -8,6 +8,7 @@ from pathlib import Path
 import platform
 import re
 import sys
+from time import monotonic
 
 from .product_local_contracts import canonical, strict
 
@@ -65,12 +66,16 @@ def verify_trace(trace, view, proposal):
         raise ValueError("FRAMEWORK_TRACE_BINDING")
 
 
-async def _react(view, proposal):
-    # Import SDK only inside the optional process. The verifier never calls it.
-    from openjiuwen.core.foundation.llm import AssistantMessage, ToolCall
+def _load_sdk():
+    from openjiuwen.core.foundation import llm
     from openjiuwen.core.foundation.tool import tool
-    from openjiuwen.core.single_agent import AgentCard, ReActAgent, ReActAgentConfig
+    from openjiuwen.core import single_agent
 
+    return llm, tool, single_agent
+
+
+async def _react(view, proposal, bindings):
+    llm, tool, agents = bindings
     call = call_for(proposal)
     trace = {"framework": "openJiuwen ReActAgent", "version": VERSION,
              "model": "IN_PROCESS_FIXED_REPLIES", "fixed_replies": []}
@@ -100,10 +105,10 @@ async def _react(view, proposal):
                 if canonical(observed) != canonical(view):
                     raise ValueError("FRAMEWORK_OBSERVATION")
                 trace["framework_observation"] = observed
-                emitted = ToolCall(id=call["id"], type="function", name=TOOL, arguments=canonical(proposal).decode())
+                emitted = llm.ToolCall(id=call["id"], type="function", name=TOOL, arguments=canonical(proposal).decode())
                 replies.append({"tool_call": {"id": emitted.id, "name": emitted.name,
                                               "arguments": strict(emitted.arguments.encode())}})
-                return AssistantMessage(finish_reason="tool_calls", tool_calls=[emitted])
+                return llm.AssistantMessage(finish_reason="tool_calls", tool_calls=[emitted])
 
             feedback = [m for m in messages if m.role == "tool"]
             if len(replies) != 1 or len(feedback) != 1 or feedback[0].tool_call_id != call["id"]:
@@ -112,14 +117,14 @@ async def _react(view, proposal):
             if received != trace.get("tool_receipt"):
                 raise ValueError("FRAMEWORK_FEEDBACK")
             trace["receipt_observed"] = {"call_id": feedback[0].tool_call_id, "receipt": received}
-            reply = AssistantMessage(content=ACK, finish_reason="stop")
+            reply = llm.AssistantMessage(content=ACK, finish_reason="stop")
             replies.append({"content": reply.content})
             return reply
 
     identity = proposal["session_id"]
-    agent = ReActAgent(AgentCard(id=identity, name="TimeoutComparison"))
-    agent.configure(ReActAgentConfig(model_name="runproof-offline-fixture", max_iterations=2,
-                                    max_iterations_hard_limit=2, parallel_tool_calls=False))
+    agent = agents.ReActAgent(agents.AgentCard(id=identity, name="TimeoutComparison"))
+    agent.configure(agents.ReActAgentConfig(model_name="runproof-offline-fixture", max_iterations=2,
+                                           max_iterations_hard_limit=2, parallel_tool_calls=False))
     agent.set_llm(FixedModel())
     if not agent.ability_manager.add_ability(record_proposal.card, record_proposal).added:
         raise ValueError("FRAMEWORK_TOOL_REGISTRATION")
@@ -129,13 +134,18 @@ async def _react(view, proposal):
 
 
 class Driver:
-    def __init__(self, runner, blocked):
+    def __init__(self, runner, blocked, bindings):
         self.runner = runner
         self.blocked = blocked
+        self.bindings = bindings
 
     def propose(self, view, proposal):
         with redirect_stdout(sys.stderr):
-            trace = self.runner.run(asyncio.wait_for(_react(view, proposal), timeout=45))
+            try:
+                trace = self.runner.run(asyncio.wait_for(_react(view, proposal, self.bindings), timeout=45))
+            except TimeoutError:
+                reason = "FRAMEWORK_NETWORK_OR_PROCESS_ATTEMPT" if self.blocked else "FRAMEWORK_PROPOSAL_TIMEOUT"
+                raise ValueError(reason) from None
         if self.blocked:
             raise ValueError("FRAMEWORK_NETWORK_OR_PROCESS_ATTEMPT")
         return trace
@@ -144,7 +154,14 @@ class Driver:
 @contextmanager
 def driver(folder):
     """Keep SDK logs and caches owned by the run and deny Python network operations."""
+    from unittest.mock import patch
+
+    # The pinned SDK captures settings and log paths at import time.
+    if "openjiuwen" in sys.modules:
+        raise ValueError("SDK_REQUIRES_FRESH_PROCESS")
     folder.mkdir(exist_ok=False)
+    profile = folder / "profile"
+    profile.mkdir()
     blocked = []
     local_ipv6_probes = 0
     active = False
@@ -165,6 +182,8 @@ def driver(folder):
     settings = {
         "OTEL_SDK_DISABLED": "true", "HF_HUB_OFFLINE": "1", "HF_HOME": str(folder / "hf"),
         "TIKTOKEN_CACHE_DIR": str(folder / "tiktoken"),
+        "OPENJIUWEN_HOME": str(profile / ".openjiuwen"),
+        "OPENJIUWEN_TOKENIZER_CACHE_DIR": str(folder / "tokenizers"),
     }
     prior = {key: os.environ.get(key) for key in settings}
     cwd = Path.cwd()
@@ -176,7 +195,21 @@ def driver(folder):
             runner.get_loop()
             sys.addaudithook(audit)
             active = True
-            yield Driver(runner, blocked)
+            # 0.1.21 resolves Path.home() for settings during import.
+            with patch.object(Path, "home", return_value=profile):
+                started = monotonic()
+                try:
+                    with redirect_stdout(sys.stderr):
+                        bindings = _load_sdk()
+                except Exception as exc:
+                    if blocked:
+                        raise ValueError("FRAMEWORK_NETWORK_OR_PROCESS_ATTEMPT") from None
+                    print(f"openJiuwen setup failed ({type(exc).__name__}).", file=sys.stderr)
+                    raise ValueError("SDK_STARTUP_FAILED") from None
+                if blocked:
+                    raise ValueError("FRAMEWORK_NETWORK_OR_PROCESS_ATTEMPT")
+                print(f"openJiuwen SDK ready in {monotonic() - started:.2f} s.", file=sys.stderr)
+                yield Driver(runner, blocked, bindings)
     finally:
         active = False
         os.chdir(cwd)

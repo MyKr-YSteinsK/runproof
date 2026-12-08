@@ -1,3 +1,102 @@
 """Keep the original product-CI command for the shared Runtime tests."""
 
+from contextlib import redirect_stdout
+from io import StringIO
+import os
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
 from runtime.tests.test_effectwitness_timeout_experiment import TimeoutExperimentTests as TimeoutExperimentTests
+from runtime.runproof_runtime.effectwitness import product_local_session, timeout_experiment as experiment, timeout_jiuwen as jiuwen
+from runtime.runproof_runtime.effectwitness.product_local_contracts import strict
+
+
+class CompetitionStartupTests(unittest.TestCase):
+    def setUp(self):
+        temporary = self.enterContext(TemporaryDirectory(prefix="competition-startup-"))
+        scratch = Path(temporary).resolve()
+        self.enterContext(patch.object(product_local_session, "ROOT", scratch / "agent"))
+        self.root = scratch / experiment.SCOPE
+        self.root.mkdir()
+
+    def cli(self, *args):
+        output = StringIO()
+        with patch.object(sys, "argv", ["timeout_experiment", *map(str, args)]), redirect_stdout(output):
+            status = experiment.main()
+        return status, strict(output.getvalue().encode("utf-8"))
+
+    def test_sdk_preparation_precedes_the_proposal_deadline(self):
+        folder = self.root / "framework"
+        home_before = Path.__dict__["home"]
+        cache_before = os.environ.get("OPENJIUWEN_TOKENIZER_CACHE_DIR")
+        events = []
+        bindings = object()
+
+        def load_sdk():
+            self.assertEqual(Path.home(), folder / "profile")
+            self.assertEqual(os.environ["OPENJIUWEN_TOKENIZER_CACHE_DIR"], str(folder / "tokenizers"))
+            events.append("prepared")
+            return bindings
+
+        async def proposal(view, intent, loaded):
+            self.assertIs(loaded, bindings)
+            events.append("proposal")
+            return {"proposal": intent}
+
+        async def wait(coro, timeout):
+            self.assertEqual(timeout, 45)
+            events.append("deadline")
+            return await coro
+
+        with (patch.object(jiuwen, "_load_sdk", side_effect=load_sdk),
+              patch.object(jiuwen, "_react", side_effect=proposal),
+              patch.object(jiuwen.asyncio, "wait_for", side_effect=wait),
+              jiuwen.driver(folder) as driver):
+            self.assertEqual(events, ["prepared"])
+            self.assertEqual(driver.propose({}, {"action": "APPLY_CONFIG"}), {"proposal": {"action": "APPLY_CONFIG"}})
+        self.assertEqual(events, ["prepared", "deadline", "proposal"])
+        self.assertIs(Path.__dict__["home"], home_before)
+        self.assertEqual(os.environ.get("OPENJIUWEN_TOKENIZER_CACHE_DIR"), cache_before)
+
+    def test_offline_audit_rejects_network_during_sdk_preparation(self):
+        folder = self.root / "run"
+
+        def load_sdk():
+            sys.audit("socket.getaddrinfo", "localhost", 0, 0, 0, 0)
+
+        with (patch.object(jiuwen, "environment", return_value={"version": jiuwen.VERSION}),
+              patch.object(jiuwen, "_load_sdk", side_effect=load_sdk),
+              patch.object(experiment, "run_cell") as run_cell):
+            with self.assertRaisesRegex(ValueError, "FRAMEWORK_NETWORK_OR_PROCESS_ATTEMPT"):
+                experiment.run_suite(folder, "openjiuwen")
+            run_cell.assert_not_called()
+        audit = strict((folder / "framework" / "audit.json").read_bytes())
+        self.assertEqual(audit["blocked_network_or_process_events"], ["socket.getaddrinfo"])
+        self.assertFalse((folder / "report.json").exists())
+
+    def test_the_exact_previous_source_pair_remains_verifiable(self):
+        output = self.root / "previous"
+        source = experiment.runtime_source()
+        with patch.object(experiment, "runtime_source", return_value=source | experiment.PREVIOUS_STARTUP_SOURCE):
+            original = experiment.run_suite(output)
+        self.assertEqual(experiment.verify_suite(output), original)
+        mixed = strict((output / "manifest.json").read_bytes())
+        mixed["source"]["timeout_jiuwen.py"] = source["timeout_jiuwen.py"]
+        with self.assertRaisesRegex(ValueError, "SUITE_OR_SOURCE_MISMATCH"):
+            experiment.result(output, mixed)
+
+    def test_verify_compares_html_with_the_independently_verified_report(self):
+        output = self.root / "run"
+        page = self.root / "index.html"
+        experiment.run_suite(output)
+        self.assertEqual(self.cli("demo", output, "--html", page)[0], 0)
+        # The original page, report and SQLite files can be verified in place.
+        accepted, result = self.cli("verify", output, "--html", page)
+        self.assertEqual((accepted, result["status"]), (0, "READ_ONLY_REPLAY_AND_HTML_CHECKED"))
+        page.write_bytes(page.read_bytes() + b"\n")
+        self.assertEqual(self.cli("verify", output, "--html", page), (3, {
+            "status": "REJECTED", "reason": "DEMO_HTML_MISMATCH",
+        }))
