@@ -9,7 +9,7 @@
 | Web 中交接并在停机后复核 | [RPF-209 浏览器回归](https://github.com/MyKr-YSteinsK/runproof/issues/98) · [RPF-250 单笔交接](https://github.com/MyKr-YSteinsK/runproof/issues/139) · [验证详目](../project/STAGE_CLOSEOUT.md#本轮实测与取证) |
 | 产品 CI、发行检查、覆盖记录 | [运行结论](../project/CURRENT_STATE.md#验收与交付) · [覆盖范围](../../ci/runtime-product-coverage-scope.json) · [对账办法](RUNBOOK.md#归档覆盖对账) |
 | 框架和真实模型有界验证 | [JiuwenSwarm 历史接缝](../../integrations/jiuwenswarm/README.md) · [RPF-129 历史开发](https://github.com/MyKr-YSteinsK/runproof/issues/14) · [RPF-132 实测](../../spikes/rpf-132/RESULT.md) |
-| ConfigCenter 回执及后续联动 | [候选接口与验收](UPGRADE_REVIEW.md#4-config-center-集成候选) · [对方 CI](https://github.com/MyKr-YSteinsK/config-center/actions/runs/47989905102) |
+| ConfigCenter 配置读取、回执及后续联动 | [候选接口与验收](UPGRADE_REVIEW.md#4-config-center-集成候选) · [对方 CI](https://github.com/MyKr-YSteinsK/config-center/actions/runs/47999893687) |
 | 旧账本、版本、工程包和可恢复材料 | [维护归档](../history/MAINTENANCE_ARCHIVE.md) · [旧交接](https://github.com/MyKr-YSteinsK/runproof/blob/888456c4bebf7145bdbcdce24b20f7f56ffdd129/docs/%E9%A1%B9%E7%9B%AE%E6%BA%90%E6%96%87%E4%BB%B6/HANDOFF_INDEX.md) · [清理索引](../delete/README.md) |
 
 RPF-251 原始命令、退出状态、运行日志、ConfigCenter 合成证据、文件逐项摘要和交付回执位于本机 `.local/rpf-251/`。本机源材料未随公开文档传播。初赛包与实际投递、公开演练与现场执行各按其对应证据确认。 [竞赛归档清单](../../spikes/rpf-114/DELIVERABLES.md)

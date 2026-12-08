@@ -32,9 +32,11 @@
 
 ## 4. config-center 集成候选
 
-已实查 ConfigCenter `f5c76377f483780fabe26338e4cdaee91024668d`。当前支持按调用范围和请求号保存同事务回执，回执绑定写入意图 SHA。配置保存支持版本前提，回放可拿回旧响应而不改变当前版本。只读的 `RollbackRecoveryCheck` 用同一数据库快照核实回执和对象状态，区分匹配、缺失、请求不符与无效回执。已核对的公共控制器有状态和历史查询，现有证据验证可以用独立的只读恢复工具。 [写入回执](https://github.com/MyKr-YSteinsK/config-center/blob/f5c76377f483780fabe26338e4cdaee91024668d/docs/project/WRITE_RECEIPTS.md) · [对方实测](https://github.com/MyKr-YSteinsK/config-center/actions/runs/47989905102)
+本轮同时核对 ConfigCenter 的已推阶段提交 `74dd7ef0b5f7f9cca46ac4541138170ecc0dae08`。它支持按调用范围和请求号保存同事务回执，回执绑定写入意图 SHA。配置保存支持版本前提，回放能取回原响应。只读 `RollbackRecoveryCheck` 针对配置与开关回滚请求，用同一数据库快照区分匹配、缺失、请求不符与无效回执。配置写入的精确回执查询是联动要补的接口；现有公共读接口可查询状态、版本及历史。 [写入回执](https://github.com/MyKr-YSteinsK/config-center/blob/74dd7ef0b5f7f9cca46ac4541138170ecc0dae08/docs/project/WRITE_RECEIPTS.md) · [对方实测](https://github.com/MyKr-YSteinsK/config-center/actions/runs/47999893687)
 
-**建议的第一笔**是独立合成命名空间内的一次配置保存，指定 `expectedVersion`，写入方在提交后遇到响应丢失。RunProof 将自己的 operation ID 与对方精确的请求号、应用、环境、键和意图摘要绑定。Agent 以受限工具提交提议；Controller 保有实际写入准入；ConfigCenter 保有业务状态；Authority 通过单独的只读接口或恢复工具取回约定证据；离线 verifier 用保存的证据重算结论。第一轮实现需先实测恢复工具对配置保存的适用范围，再确定是薄适配还是需要 ConfigCenter 侧增加同义的只读入口。
+**先用只读路径接通。** 对方新加的 Java 客户端已用打包服务验证初次读值、更新与缺失开关。RunProof 的 Python Runtime 可以走同一 HTTP 读取协议，给合成演示读取一个可选参数，绑定应用、环境、参数版本和请求结果。分别验收读到、更新、空值与服务不可用。参数只用于演示配置，不参与证明生成或写入裁决。 [ConfigCenter 集成说明](https://github.com/MyKr-YSteinsK/config-center/blob/74dd7ef0b5f7f9cca46ac4541138170ecc0dae08/docs/project/INTEGRATION.md)
+
+**第一笔写入验收**是独立合成命名空间内的一次配置保存，指定 `expectedVersion`，制造提交后响应丢失。RunProof 绑定原 operation、请求号、应用、环境、键和意图摘要。Agent 提议，Controller 准入，ConfigCenter 保存业务状态与回执，Authority 只读核对对应回执和效果，verifier 对保存的证据重算结论。先用已证实的回滚核对工具及事务回执模型设计保存操作的只读查询，核对取证权限后再选择本地只读工具或服务 API。
 
 | 观察到的结果 | 验收证据及处置 |
 | --- | --- |

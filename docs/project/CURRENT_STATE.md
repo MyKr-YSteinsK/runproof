@@ -15,9 +15,11 @@
 
 ## 验收与交付
 
-- **本机验收。** 新演练、重复只读复核、跨目录接收、错配材料拒绝及旧 Reference 复核见 [阶段报告](STAGE_CLOSEOUT.md)。真实业务和 Provider 使用量为 0。
-- **产品 CI。** 开工基线 `888456c4bebf7145bdbcdce24b20f7f56ffdd129` 有 468 项通过，核对的运行见 [产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/47992915575)。
-- **Canonical Gate。** 开工基线 `product-runtime/v33` 有 1,319 项登记、987 项必需、982 项通过、5 项规则允许跳过、0 缺项。历史的 534／516 缺项已退出当前状态。每次交付检查同次运行、尝试和 checkout，专项规则按 [D-031](DECISIONS.md#d-031按当前支持的产品能力确定发行检查) 执行。 [开工门禁](https://github.com/MyKr-YSteinsK/runproof/actions/runs/47992915665)
+RPF-251 验收绑定实现提交 `4ed4581a1a87e03d264b71f242491a774a75ff3f`。源码、双语入口、证据与项目源随唯一 `main` 交付。状态回填在随后提交，由其托管检查单独核验。 [GitHub Issue](https://github.com/MyKr-YSteinsK/runproof/issues/140)
+
+- **本机验收。** 41 项聚焦 Python、164 项 Web、11 项交接浏览器回归、类型检查、构建和公开文档通过。Edge 离线点击公开回放和新演练各三格，换目录核验通过，错配与改动指纹被拒绝。另用真实本机启动脚本创建一次合成会话，原目录以只读模式重开并下载调查与 Witness，停机后独立通过核验。重开新增业务 POST 为 0，本轮 Provider 0。原始证据见 `.local/rpf-251/`。 [复现与回执索引](STAGE_CLOSEOUT.md#本轮实测与取证)
+- **产品 CI。** 本次 470 项通过，含 289 项 Python、164 项 Web、11 项浏览器、5 项 Node 和 1 项归档回归。已从日志核对源码及新演练的两项用例。 [产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/48000294485/job/147253489553)
+- **Canonical Gate。** `product-runtime/v33` 从 1,319 项登记中要求 987 项，982 项通过、5 项规则允许跳过、0 缺项。三份制品对同一运行、尝试、提交及 RPF-89 逐项结果通过对照。 [发行检查](https://github.com/MyKr-YSteinsK/runproof/actions/runs/48000294484/job/147253490104)
 
 ## 当前风险与下一阶段
 
