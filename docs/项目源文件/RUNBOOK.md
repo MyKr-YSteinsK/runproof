@@ -621,6 +621,27 @@ python -B -m runtime.runproof_runtime --agent-profile incident-remediation-agent
 
 这两个命令使用进程内合成数据。第一个检查回复丢失后能否通过只读核对确认效果，第二个用已审查的用例复查旧故障。终端打印结果和 JSON 路径，请为新一轮选择新的输出目录。Agent、版本、场景或核验身份不匹配时，会在运行前拒绝。 [RPF-255](https://github.com/MyKr-YSteinsK/runproof/issues/144)
 
+## 核对一次 ConfigCenter 保存
+
+配置保存的回复丢失时，使用原请求号和只读读回判断。读回绑定原 app、env、key、写入意图、库身份和版本。当前值即使与请求相同，也可能来自另一次保存。现有 v1 取证器适用于停写的 RPF-256 合成 H2 库。它用同一版本的 ConfigCenter 回执解析代码，在一个只读快照查成功回执、它对应的历史和当前版本。 [RPF-256](https://github.com/MyKr-YSteinsK/runproof/issues/145)
+
+另存 `intent.json` 和 `snapshot.json` 的原始字节，并从已确认的交接方取得各自的完整 SHA-256。把 `$intent` 和 `$snapshot` 设为文件路径，把 `$intentPin` 和 `$snapshotPin` 设为对应摘要。命令在仓库根运行。本机实测目录和摘要记录在 `.local/rpf-256/real-read-only/result.json`。接手人只需可用的 Python、RunProof 代码和这两份文件。
+
+```powershell
+& $py -B -m integrations.config_center.save_evidence $intent --intent-sha256 $intentPin --snapshot $snapshot --snapshot-sha256 $snapshotPin
+```
+
+| 退出码与状态 | 表示什么 |
+| --- | --- |
+| 0 · `CONFIRMED_COMMITTED` | 原请求的回执与原版本历史相符。用 `originalVersion` 看原操作的结果，用 `currentVersion` 看采集时的版本。 |
+| 0 · `CONFIRMED_ROLLED_BACK` | 专用试验明确观察到回执写入引发的回滚，同一个库的配置仍在原版本，原回执和预期新版本历史均缺失。 |
+| 2 · `NEEDS_REVIEW` | 原回执缺失、读回不可用或身份及业务证据冲突。保留原请求号，暂停写入。 |
+| 3 · `REJECTED` | 要求的文件身份或格式不匹配。按原请求重新获取正确信息。 |
+
+只有原请求文件时，省略两个 `--snapshot` 选项，结果为待人工。可信摘要用于确认收到的字节，证据采集方及权限由交接渠道建立。这个离线命令只输出核验结果。
+
+本机复跑使用已校验 SHA-256 的 ConfigCenter Server JAR 和 JDK 17。采集类 `ConfigSaveSnapshot` 通过已解包的 `BOOT-INF/classes` 及 `BOOT-INF/lib` 复用同包的 `WriteIntent`、`WriteReceiptStore` 和 `WriteReceiptCodec`。在本机验收目录可运行 `& $py -B .local/rpf-256/acceptance.py real-check`，为新对照使用新的目录名。三个服务分别使用独占 loopback 端口和合成库，结束后从独立进程读回。 [源码与回执约定](https://github.com/MyKr-YSteinsK/config-center/blob/74dd7ef0b5f7f9cca46ac4541138170ecc0dae08/docs/project/WRITE_RECEIPTS.md)
+
 ## 快速校验
 
 按修改选取，在仓库根运行。`python` 表示已核对的解释器。在当前 Windows 终端可用 `& $runproofPython` 调用其确切路径。
