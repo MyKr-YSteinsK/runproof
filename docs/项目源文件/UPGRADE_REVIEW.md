@@ -47,4 +47,26 @@
 
 首轮通过后，再用同一核验方法评估 rollback、flag 及第二个框架。已有 ConfigCenter 单独测试的重放行为属于其自身合同。RunProof 处在 `UNKNOWN_OUTCOME` 时须沿用只读对账和人工边界。未知是否落账时的重试策略、跨仓运行许可和演示界面由范围评审定。公开或生产集成另验权限、部署和恢复。 [阶段清单](../project/STAGE_CLOSEOUT.md#下一阶段任务)
 
+### ConfigCenter 单笔配置保存的回执方案
+
+此方案由 RPF-254 在 RunProof 内起草，等所有者选择执行路径与授权范围。实查 ConfigCenter `master` 为 `74dd7ef0b5f7f9cca46ac4541138170ecc0dae08`。`POST /api/configs` 接受 `Idempotency-Key`，成功回执、历史和业务数据同事务提交。普通配置 GET 读当前值或历史。`RollbackRecoveryCheck` 用只读事务核对原回滚意图，返回匹配、无回执、意图不同或回执无效，当前入口针对回滚。保存操作的精确只读核对是此方案要验证的接缝。 [写入回执合同](https://github.com/MyKr-YSteinsK/config-center/blob/74dd7ef0b5f7f9cca46ac4541138170ecc0dae08/docs/project/WRITE_RECEIPTS.md) · [回滚核对实现](https://github.com/MyKr-YSteinsK/config-center/blob/74dd7ef0b5f7f9cca46ac4541138170ecc0dae08/config-center-server/src/main/java/com/example/configcenter/receipt/RollbackRecoveryCheck.java)
+
+| 候选路径 | 要验证的价值及条件 |
+| --- | --- |
+| 先做与 ConfigCenter 同版本的本机只读命令 | 复用回执在事务中的读取、`WriteIntent` 的编码及回执解码。由受控取证方查询隔离库，一个快照中绑定回执、对应历史、当前状态。先证明语义和对账能工作。 |
+| 再评估面向调用方的只读接口 | 远端维护者得到相同结果，调用方按 app/env 获得核验授权。需要另外确定身份、数据脱敏、存储可用性及错误合同。在第二个维护流程证明确有调用需求时再评审。 |
+
+建议首轮选本机命令。RunProof 在发送前记录 operation ID、原请求号、精确 app/env/key、`CONFIG_SAVE`、`expectedVersion`、意图编码版本和摘要，并绑定受控目标身份。摘要由 ConfigCenter 的现有编码从原 DTO 计算。Authority 复用对方的编码和解码，在同一只读快照取回执和该版本的历史。它保留当前版本以说明后续改动。离线核验重算身份和证据一致性，取证方与目标的信任关系由受控环境建立。凭证留在既定授权侧，交接材料只带可追溯的证据与脱敏标识。
+
+| 独立合成对照 | 所需证据与预期决定 |
+| --- | --- |
+| 已提交，响应丢失 | 在提交确认后丢弃响应。查到同一范围、请求号和意图的成功回执，历史与版本前提相符。原操作恰好一次 POST、一个成功回执、一次版本递增。核验方全程只读。 |
+| 已证实未写入 | 在提交前注入受控回滚，记录该次事务已关闭、对应历史为空和可信初始状态仍在。仅在这些证据能归因到原操作时报告未写入。 |
+| 值相同，回执缺失或恢复到旧库 | 当前 GET 可能给出相同值。缺少对应原回执或可归因的终态证明时保持未知，转人工。使用恢复前后不同的库身份做负对照。 |
+| 错作用域、同号不同意图、坏回执、错版本 | 核对原请求身份、版本和快照来源。把异常原因记录进证据，停写并转人工。 |
+| 授权不足、读回超时或服务离线 | 证据查取用时有界，失败保留原因及原请求号，写入次数停在最初尝试。 |
+| 原请求成功后发生另一次合法保存 | 原回执和该版本历史证明原操作已提交。把当前版本和原版本单独展示，后续动作继续由 Controller 依据新上下文决定。 |
+
+验收初始库只含本轮合成配置，一个 app/env/key 从已知版本开始。第一步规定权威读回身份、如何在提交后丢弃响应、预算及关闭回执。用每轮观察到的 POST 次数和隔离 H2 或 MySQL 的事务证据判断实际写操作。仅在协议和合成联动验收获批后实施，正式 API 或生产范围另由所有者决定。 [RPF-254](https://github.com/MyKr-YSteinsK/runproof/issues/143)
+
 固定的上一版升级评审记录了此前的前提和候选，可按源码恢复。 [旧版评审](https://github.com/MyKr-YSteinsK/runproof/blob/888456c4bebf7145bdbcdce24b20f7f56ffdd129/docs/%E9%A1%B9%E7%9B%AE%E6%BA%90%E6%96%87%E4%BB%B6/UPGRADE_REVIEW.md)
