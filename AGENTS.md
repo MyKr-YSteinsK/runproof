@@ -1,12 +1,12 @@
 # AGENTS.md — RunProof
 
-RunProof is an agent reliability project for verifying tool side effects against controlled business state. The repository is `MyKr-YSteinsK/runproof` and the normal delivery branch is `main`. The portfolio goal and existing reliability contracts are recorded in the project brief.
+RunProof helps maintainers establish what changed after an Agent called a tool and decide whether the evidence supports proceeding. The competition entry should make this workflow easy to see, run, and independently verify. The repository is `MyKr-YSteinsK/runproof` and the delivery branch is `main`.
 
 ## Resume work
 
-- Read [PROJECT_BRIEF](docs/project/PROJECT_BRIEF.md) for stable constraints and [CURRENT_STATE](docs/project/CURRENT_STATE.md) for the latest implementation, evidence, and open work. Use [DECISIONS](docs/project/DECISIONS.md) for relevant accepted decisions and the [runbook](docs/项目源文件/RUNBOOK.md) for commands and data boundaries. The [Project setup guide](docs/项目源文件/00-START_HERE.md) covers ChatGPT Project sync.
-- Codex can investigate, implement, and verify a direct task. GPT Project Main can plan and review significant work. When an authorized formal handoff uses a GitHub Issue, read its complete body before execution. Use an authorized private source for restricted plans. Keep existing `RPF` identifiers.
-- [The upgrade review](docs/项目源文件/UPGRADE_REVIEW.md) is a proposal for the owner's decision. A result, an accepted route, a stage change, and a release require their own evidence or authority.
+- Read [CURRENT_STATE](docs/project/CURRENT_STATE.md) and the [stage report](docs/project/STAGE_CLOSEOUT.md) for current capability, evidence, and priorities. Use the [project brief](docs/project/PROJECT_BRIEF.md), [decisions](docs/project/DECISIONS.md), and [runbook](docs/项目源文件/RUNBOOK.md) for the governing scope. The [Project setup guide](docs/项目源文件/00-START_HERE.md) covers reference materials and handoff.
+- The designated Codex Local chat owns routine plans, Issues, implementation, review, and delivery. Read the complete authorized Issue body and relevant comments before an existing task. Use an authorized private source for restricted plans and preserve existing `RPF` identifiers.
+- Prioritize work that removes a measurable obstacle to demonstration, real investigation, independent verification, or an approved integration. The [upgrade review](docs/项目源文件/UPGRADE_REVIEW.md) holds options for the owner's decision. Ask in the same chat before major changes to product scope, architecture, research, acceptance, or authority.
 - When the direction is clear and the next phase is planning, implementation, or critical review, read the [model recommendation rules](https://github.com/MyKr-YSteinsK/ai-workflow-assets/blob/f50e2b1682af21842a730f20c8533cbc3372a72f/skills/frugal-dev-runner/references/model-recommendation.md) or a verified copy. Follow them for any recommendation at the end of the conversation reply. The user chooses the tier.
 
 ## Work within the task

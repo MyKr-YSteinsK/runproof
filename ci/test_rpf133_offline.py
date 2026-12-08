@@ -1,5 +1,6 @@
 from copy import deepcopy
 from pathlib import Path
+from shutil import copytree
 from tempfile import TemporaryDirectory
 import unittest
 
@@ -102,3 +103,33 @@ class OfflinePageTests(unittest.TestCase):
         report.write_bytes(b"{}")
         with self.assertRaisesRegex(ValueError, "EXPORT_MISMATCH"):
             page.verify_page(html, reference)
+
+    def test_rehearsal_creates_a_verifiable_pair_in_one_directory(self):
+        root = ROOT / ".local" / "rpf-128-129"
+        root.mkdir(parents=True, exist_ok=True)
+        work = Path(self.enterContext(TemporaryDirectory(prefix="test-rehearsal-", dir=root)))
+        rehearsal = work / "rehearsal"
+        first = page.rehearse(rehearsal)
+        self.assertEqual({p.name for p in rehearsal.iterdir()}, {"index.html", "run"})
+        data = first["projection"]
+        self.assertEqual(data["accounting"]["provider_requests"], 0)
+        self.assertEqual(
+            [(row["case"], row["controller"], row["readback_after"]["refund_receipts"],
+              row["readback_after"]["configuration_receipts"]) for row in data["cases"]],
+            [("A", "APPROVED", 1, 1), ("B", "NO_EFFECT_REPORTED", 0, 0), ("C", "HUMAN_REVIEW_NO_RETRY", 1, 0)],
+        )
+
+        with self.assertRaisesRegex(ValueError, "OUTPUT_EXISTS"):
+            page.rehearse(rehearsal)
+        received = copytree(rehearsal, work / "received")
+        self.assertEqual(page.verify_page(received / "index.html", received / "run"), first)
+        other = work / "other"
+        page.rehearse(other)
+        with self.assertRaisesRegex(ValueError, "REFERENCE_ORIGINAL_MISMATCH"):
+            page.verify_page(received / "index.html", other / "run")
+
+    def test_rehearsal_checks_scope_before_creating_any_output(self):
+        outside = self.temp / "outside"
+        with self.assertRaisesRegex(ValueError, "EVALUATION_OUTPUT_SCOPE"):
+            page.rehearse(outside)
+        self.assertFalse(outside.exists())

@@ -21,3 +21,15 @@
 ## 2026-11-27 · RPF-127
 
 `2026-11-27/rpf-127/` 按源相对层级存放一棵 RPF-126 构建暂存树，内有 320 个文件、5,181,298 字节。每个文件与原位保留的验收 ZIP 成员逐项一致，移动前后和备用恢复路径均已复核。该同盘移动释放空间为 0 字节。用户可按需手动清理该任务子目录。逐文件摘要和恢复回执留在本机 RPF-127 证据目录。[验收及回滚说明](../../spikes/rpf-127/RESULT.md)
+
+## 2026-12-08 · RPF-251
+
+`2026-12-08/rpf-251/` 按原相对路径存放下列生成物。移动前后 81 个文件、43,459,076 字节逐项对照通过。验证过将旧 JAR 复制到独立目录的恢复方式，摘要一致。此为同盘移出，空间将在用户手动清理时释放。
+
+| 原路径 | 文件数 | 重建入口 |
+| --- | ---: | --- |
+| `control-plane/target/` | 80 | `mvn -q -B test package -f control-plane/pom.xml` |
+| `node_modules/.vite/` | 1 | `npm test` |
+| `node_modules/.vite-temp/` | 0 | `npm run build` |
+
+本机逐项清单是 `.local/rpf-251/cleanup-before.json` 和 `cleanup-moved.json`。如需还原旧产物，先检查原路径是否已有新输出，再从待清理区取对应原件。 [阶段验收](../project/STAGE_CLOSEOUT.md)

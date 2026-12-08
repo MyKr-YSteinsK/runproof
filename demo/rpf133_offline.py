@@ -1,4 +1,4 @@
-"""Export and verify the two offline views of the EffectWitness timeout cases."""
+"""Rehearse, export, and verify offline views of the EffectWitness timeout cases."""
 
 import argparse
 from hashlib import sha256
@@ -152,17 +152,22 @@ def verify_page(path, reference=None):
     return wrapped
 
 
-def export_page(path, projection):
+def _render_page(projection):
     mode = projection["mode"]
     validate(projection, mode)
     wrapped = envelope(projection)
     if mode == REPLAY:
         require(wrapped["projection_sha256"] == REPLAY_SHA256, "REPLAY_ANCHOR")
+    top, _, bottom = checked_page(PAGE)
+    return wrapped, (top + embedded_json(wrapped) + bottom).encode("utf-8")
+
+
+def export_page(path, projection):
+    wrapped, raw = _render_page(projection)
     target = _scoped(path, "rpf-133")
     require(target.suffix == ".html", "HTML_OUTPUT_REQUIRED")
-    top, _, bottom = checked_page(PAGE)
     target.parent.mkdir(parents=True, exist_ok=True)
-    _write(target, (top + embedded_json(wrapped) + bottom).encode("utf-8"))
+    _write(target, raw)
     return wrapped
 
 
@@ -254,6 +259,21 @@ def project_reference(folder):
     }
 
 
+def rehearse(output):
+    from runtime.runproof_runtime.effectwitness import timeout_experiment
+
+    folder = timeout_experiment.scope(output)
+    try:
+        folder.mkdir(parents=True, exist_ok=False)
+    except FileExistsError:
+        raise ValueError("OUTPUT_EXISTS") from None
+    reference = folder / "run"
+    timeout_experiment.run_suite(reference)
+    wrapped, raw = _render_page(project_reference(reference))
+    _write(folder / "index.html", raw)
+    return wrapped
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -265,11 +285,18 @@ def main():
     reference = commands.add_parser("export-reference", help="verify a local Reference run and write a new offline page")
     reference.add_argument("run", type=Path)
     reference.add_argument("html", type=Path)
+    rehearsal = commands.add_parser("rehearse", help="run three synthetic cases and save their evidence and offline page")
+    rehearsal.add_argument("output", type=Path, help="new folder under .local/rpf-128-129/")
     args = parser.parse_args()
+    paths = {}
     try:
         if args.command == "verify":
             package = verify_page(args.html, args.reference)
             status = "PUBLIC_PROJECTION_CHECKED" if args.reference is None else "REFERENCE_SQLITE_CHECKED"
+        elif args.command == "rehearse":
+            package = rehearse(args.output)
+            status = "REFERENCE_REHEARSED"
+            paths = {"html": (args.output / "index.html").as_posix(), "reference": (args.output / "run").as_posix()}
         else:
             projection = project_replay() if args.command == "export-replay" else project_reference(args.run)
             package = export_page(args.html, projection)
@@ -280,7 +307,8 @@ def main():
         return 3
     content = package["projection"]
     print(canonical({"status": status, "mode": content["mode"], "run_id": content["run_id"], "source": content["source"],
-                     "projection_sha256": package["projection_sha256"], "provider_requests_this_command": 0}).decode())
+                     "projection_sha256": package["projection_sha256"], "provider_requests_this_command": 0,
+                     **paths}).decode())
     return 0
 
 

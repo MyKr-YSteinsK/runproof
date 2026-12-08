@@ -10,11 +10,11 @@
 - Primary platforms: Desktop Web Control Plane 是 portfolio-critical Primary human surface；CLI / Programmatic API / CI 是 automation surfaces。
 - v1 reference: Production Change Agent，覆盖发布/Canary/Rollback、配置/Feature Flag 变更与状态迁移/维护；首个且默认真实 LLM Provider 为 DeepSeek。
 
-## 维护目标（2026-11-23）
+## 竞赛与实际使用目标
 
-RunProof 作为 Agent 工程作品，优先展示工具调用、状态反馈、独立验证与失败恢复。展示的链路也应服务真实工程判断，例如让维护者复现一项配置变更、核对工具副作用，并决定是否需要重试、回滚或转人工。
+RunProof 的首要阶段目标是提高竞赛竞争力，同时形成维护者用得上的 Agent 工程作品。让新观众在短演示内理解一笔工具写入的不确定性，沿业务收据核验实际效果，再判断是否继续、结束或转人工。让维护者能从原请求定位运行，保全执行时的记录和事后调查，换环境独立复核，并把发现的问题沉淀为回归证据。 [D-032](DECISIONS.md#d-032竞赛优先与阶段收口)
 
-作品主线、`config-center` 联动、竞赛切片的长期去向与架构改造须经用户评审。[升级评审](../项目源文件/UPGRADE_REVIEW.md) 保存候选及验收定义。
+ConfigCenter 与第三方 Agent 的未来接入要展示真实业务价值和可操作的边界。跨仓运行、接口承诺、架构改造与新的验收标准由所有者决定。 [候选和验收](../项目源文件/UPGRADE_REVIEW.md)
 
 ## Core user loop
 

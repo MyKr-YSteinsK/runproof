@@ -1,15 +1,33 @@
 # RunProof 运行与恢复
 
+现场展示从 [三分钟离线演练](#三分钟离线演练) 开始。查运行中的业务效果用 [本地 Reference Agent](#本地-reference-agent)。手中已有文件时，走 [离线核对](#核对收到的调查和原凭证)。CI 与发行证据各按 [CI 和交付](#ci-和交付) 查询。
+
 ## 环境
 
 从 `MyKr-YSteinsK/runproof` 的实际 Git 根工作。动手前核对根、分支、HEAD、远端、目标路径状态和既有用户改动。Windows 上用已确认的 CPython 可执行文件运行 Python 命令。Python Install Manager 别名曾触发意外安装。
 
-| 部件 | 安装与版本依据 | 2026-11-23 核验 |
+| 部件 | 安装与版本依据 | 2026-12-08 核验 |
 | --- | --- | --- |
-| Web | `package-lock.json`。新工作区用 `npm ci` 准备依赖，CI 配置使用 Node 22 | Node 24.16.0，本机 Vite、Vitest、TypeScript、React 与锁文件相符 |
-| Python Runtime | CI 用 CPython 3.12。`runtime/requirements.txt` 是可选 OTel 路径，SDK 和 JiuwenSwarm 有各自依赖入口 | 本机 CPython 3.14.6 聚焦测试。按相应工作流判断 SDK 版本及兼容性 |
-| Java Control Plane | Java 17、Maven、`control-plane/pom.xml` | Java 17.0.12、Maven 3.9.16。离线测试与打包通过。完整多服务运行沿用历史验收 |
-| 本机业务环境 | Golden Demo 参照 Docker、PostgreSQL 与 lifecycle；竞赛入口使用本机 Node、CPython SQLite、PowerShell 7.2+ | 本轮审阅与静态复核。新的受控业务会话需要独立目标与资源范围 |
+| Web | `package-lock.json`。首次用 `npm ci`，产品 CI 使用 Node 22 | Windows Node 24.16.0、Edge 158，实测 Web 构建、类型检查及浏览器交接 |
+| Python Runtime | CI 用 CPython 3.12。SDK 和 JiuwenSwarm 有各自依赖入口 | Windows CPython 3.12.13 实跑演练与独立复核 |
+| Java Control Plane | Java 17、Maven、`control-plane/pom.xml` | Maven 3.9.16 已找到，完整运行与数据库证据按本次 CI 及历史报告核对 |
+| 本机业务环境 | Golden Demo 使用 Docker 与 PostgreSQL。本地产品使用 Node、CPython SQLite、PowerShell 7.2+ | 此阶段的三格演练只需要 CPython 和浏览器 |
+
+## 三分钟离线演练
+
+用浏览器打开[静态三格演示](../../demo/rpf-133/index.html)，依次看 A 的已核验退款、B 的封闭回滚和 C 的读回不可用。四次历史模型请求属于 RPF-132，浏览页面与运行下面的当前演练均为零 Provider。原单页包含历史的手工导出命令，当前复跑使用以下路径。
+
+在仓库根令 `$py` 指向已安装且带 SQLite 的 CPython 3.11+，使用 `.local/rpf-128-129/` 下尚不存在的子目录。
+
+```powershell
+$rehearsal = ".local/rpf-128-129/judge-01"
+& $py -B -m demo.rpf133_offline rehearse $rehearsal
+& $py -B -m demo.rpf133_offline verify "$rehearsal/index.html" --reference "$rehearsal/run"
+```
+
+打开 `index.html`，保留同目录的 `run/`。其中 `manifest.json` 记录运行与源码，`cells/` 包含原 SQLite 与事件，`report.json` 绑定验证结果。独立复核成功为 `REFERENCE_SQLITE_CHECKED`，不创建新业务会话。发送整个目录后，接手者从匹配的源码检出将副本放入 `.local/rpf-128-129/` 下自己的空闲目录，修改 `$rehearsal` 重跑第二条命令。
+
+重跑时换新路径。若遇到 `OUTPUT_EXISTS`、`EVALUATION_OUTPUT_SCOPE` 或证据错配，查看命令 JSON 的 `reason` 和退出码 3。核对材料身份后再使用正确组合。离线静态历史页仍可用 `& $py -B -m demo.rpf133_offline verify` 复核其固定公开投影。 [三分钟讲解与实证](../project/STAGE_CLOSEOUT.md)
 
 ## 本地 Reference Agent
 
@@ -61,9 +79,9 @@
 
 请求链接可用 `/effectwitness/agent?request=<编号>&owner=<目录标识>`。目录标识使用页面显示的 32 位标识。若两处目录标识不一致，先用原目录启动只读 Gateway，再刷新同一链接。只带 `request` 的地址在当前目录查找，请同时核对页面显示的目录标识和会话编号。
 
-查询原 request、session 和下载已有 Witness 都可以只读访问历史记录。若调查 GET 返回 409 / `INVESTIGATION_SOURCE_MISMATCH`，使用与原会话指纹匹配的源码或工程包只读重开后再生成调查。该响应只有固定错误 JSON。[RPF-142 实测](../project/CURRENT_STATE.md#2026-12-01--rpf-142-历史会话只读访问与调查拒绝)
+查询原 request、session 和下载已有 Witness 都可以只读访问历史记录。若调查 GET 返回 409 / `INVESTIGATION_SOURCE_MISMATCH`，使用与原会话指纹匹配的源码或工程包只读重开后再生成调查。该响应只有固定错误 JSON。[RPF-142 实测](https://github.com/MyKr-YSteinsK/runproof/blob/888456c4bebf7145bdbcdce24b20f7f56ffdd129/docs/project/CURRENT_STATE.md#2026-12-01--rpf-142-历史会话只读访问与调查拒绝)
 
-网页调查与无服务入口都先核验原会话与源码，再只读业务库。网页返回 409 / `SESSION_READBACK_UNCONFIRMED` 时，保留该 owner、账本和原证据，按原 request 或 session 只读检查。响应只有固定错误且没有调查摘要，网页会提示保留现场。原 Witness 可独立下载复核。若会话通过核验而某个业务库当前无法读回，网页仍显示可独立复核的调查报告，对应业务读回为 `UNCONFIRMED`。[RPF-154 实测](../project/CURRENT_STATE.md#2026-12-02--rpf-154-网页调查先核验原会话)
+网页调查与无服务入口都先核验原会话与源码，再只读业务库。网页返回 409 / `SESSION_READBACK_UNCONFIRMED` 时，保留该 owner、账本和原证据，按原 request 或 session 只读检查。响应只有固定错误且没有调查摘要，网页会提示保留现场。原 Witness 可独立下载复核。若会话通过核验而某个业务库当前无法读回，网页仍显示可独立复核的调查报告，对应业务读回为 `UNCONFIRMED`。[RPF-154 实测](https://github.com/MyKr-YSteinsK/runproof/blob/888456c4bebf7145bdbcdce24b20f7f56ffdd129/docs/project/CURRENT_STATE.md#2026-12-02--rpf-154-网页调查先核验原会话)
 
 查到会话后，先在「调查与证据」看本次结论、保存文件或准备交接，随后可在时间线核对执行细节。未完成会话提示转人工核对，暂停再次发起写入并保留调查报告。完成会话的原 Witness 可独立复核执行时的完成记录。各业务域显示当前结论及本次查到的收据数。目标无法读回时，报告显示效果无法确认、收据数量未知。保留该份报告，检查原数据库，再用查找区的「刷新只读结果」取得新调查，查清前暂停重复写入。
 
@@ -85,13 +103,13 @@
 
 时间线的「配置工具已返回」记录工具返回这一事件。业务效果看独立读回。工具返回后若数据库仍为写入前版本且没有收据，调查可能显示 `NO_EFFECT_OBSERVED`。当报告给出 `MANUAL_REVIEW_NO_REPLAY` 时，保存报告，按操作编号转人工核对，暂停重试。
 
-网页的「下载调查报告」保存当前展示报告的原始字节。默认名称为 `investigation-<指纹前16位>-<会话编号>.json`，同一会话的几份调查可以按短指纹区分。下载区显示本次名称，交接摘要和离线命令旁给出对应文件名。核对文件时使用完整的「调查 SHA-256」。已有的旧文件或改过名的文件可用实际路径复核。要取得最新报告，点「刷新只读结果」，等报告出现后再下载。加载中或刷新失败时调查按钮禁用。 [RPF-155 实测](../project/CURRENT_STATE.md#2026-12-02--rpf-155-下载当前展示的调查报告) · [RPF-184](https://github.com/MyKr-YSteinsK/runproof/issues/73)
+网页的「下载调查报告」保存当前展示报告的原始字节。默认名称为 `investigation-<指纹前16位>-<会话编号>.json`，同一会话的几份调查可以按短指纹区分。下载区显示本次名称，交接摘要和离线命令旁给出对应文件名。核对文件时使用完整的「调查 SHA-256」。已有的旧文件或改过名的文件可用实际路径复核。要取得最新报告，点「刷新只读结果」，等报告出现后再下载。加载中或刷新失败时调查按钮禁用。 [RPF-155 实测](https://github.com/MyKr-YSteinsK/runproof/blob/888456c4bebf7145bdbcdce24b20f7f56ffdd129/docs/project/CURRENT_STATE.md#2026-12-02--rpf-155-下载当前展示的调查报告) · [RPF-184](https://github.com/MyKr-YSteinsK/runproof/issues/73)
 
 刷新时，页面先提示查找会话，再提示读取调查。当前查询结束后可再次刷新。若提示只读服务暂时无法返回调查，等服务恢复；若提示返回的指纹与收到的字节不符，保留已保存的文件，再刷新核对。已成功取得的调查可以包含某个业务目标不可读的结论，仍可保存该份报告。 [RPF-228](https://github.com/MyKr-YSteinsK/runproof/issues/117)
 
 改查另一会话、刷新或离开页面时，浏览器停止等待本页未完成的只读请求。返回新页面后，等调查就绪再保存本次报告。如需原 Agent Witness，使用当前会话的独立下载入口。已发出的业务提交仍按原请求编号保全并只读核对。 [RPF-229](https://github.com/MyKr-YSteinsK/runproof/issues/118)
 
-完成会话还提供「下载 Agent Witness」，保存原 `<session>-witness.json`。该下载有自己的状态和 Witness SHA-256。调查加载或未通过核验时，已绑定的完成会话仍可下载原 Witness。分别保存两份材料，可同时保留当前业务读回与原执行记录。 [RPF-156 实测](../project/CURRENT_STATE.md#2026-12-02--rpf-156-完成会话分别导出调查与原-witness)
+完成会话还提供「下载 Agent Witness」，保存原 `<session>-witness.json`。该下载有自己的状态和 Witness SHA-256。调查加载或未通过核验时，已绑定的完成会话仍可下载原 Witness。分别保存两份材料，可同时保留当前业务读回与原执行记录。 [RPF-156 实测](https://github.com/MyKr-YSteinsK/runproof/blob/888456c4bebf7145bdbcdce24b20f7f56ffdd129/docs/project/CURRENT_STATE.md#2026-12-02--rpf-156-完成会话分别导出调查与原-witness)
 
 转交完成会话时，先下载调查报告和原 Agent Witness，再展开「完成会话交接摘要」。复制摘要并附上两份 JSON。摘要列出本次业务读回和原执行记录各自的建议文件名及完整 SHA-256。接手人从可信交接记录取各自的指纹，按实际文件路径在普通入口复核。刷新后如需转交最新读回，等调查就绪后再保存这次报告及其新指纹。 [RPF-212](https://github.com/MyKr-YSteinsK/runproof/issues/101)
 
@@ -126,15 +144,15 @@
 
 报告 `runproof-agent-investigation/v2` 保留原执行读回及新连接读取的当前事实。故障的 `planned` 和 `agent_exposed` 是布尔值。已记录 `UNKNOWN_OBSERVED` 时，`triggered` 与 `observed` 为 `true`。订单写入意图已落盘但该事件缺失时，两项为 JSON `null`，页面显示未知，报告标明 `FAULT_EVENT_NOT_PERSISTED`。订单在写入意图前停止或场景未计划故障时，两项为 `false`。收据用于单独核对业务效果。
 
-策略回调抛出 `RuntimeError` 后，按原 request 只读重开 `STOPPED` 会话。调查末条 `EXECUTION_STOPPED` 的 `POLICY_EXCEPTION` 带失败步骤和观测摘要，可用事件的 `parent_sha256` 定位前一条 `AGENT_OBSERVATION`。已验证的退款回合在原记录中保留，独立读回另列当前收据。未创建的目标库显示 `TARGET_ABSENT`，后续动作是人工调查。[RPF-139 实测](../project/CURRENT_STATE.md#2026-11-30--rpf-139-策略异常持久化停手)
+策略回调抛出 `RuntimeError` 后，按原 request 只读重开 `STOPPED` 会话。调查末条 `EXECUTION_STOPPED` 的 `POLICY_EXCEPTION` 带失败步骤和观测摘要，可用事件的 `parent_sha256` 定位前一条 `AGENT_OBSERVATION`。已验证的退款回合在原记录中保留，独立读回另列当前收据。未创建的目标库显示 `TARGET_ABSENT`，后续动作是人工调查。[RPF-139 实测](https://github.com/MyKr-YSteinsK/runproof/blob/888456c4bebf7145bdbcdce24b20f7f56ffdd129/docs/project/CURRENT_STATE.md#2026-11-30--rpf-139-策略异常持久化停手)
 
-会话保存报错后，用原 request 查回已提交记录。若确认最后仍为 `RUNNING` 且无 Witness，收尾只在这段已提交事件后追加一次 `READBACK_REQUIRED_NO_REPLAY`。此时按调查的 `MANUAL_REVIEW_NO_REPLAY` 核对业务收据。已提交的 `COMPLETED` 继续使用原 Witness。若读回仍失败，保留原 owner 并用只读入口排查。已冻结 Witness 后又追加兜底停手的报告会被当前源码的 verifier 以 `STOP_BINDING` 拒绝。[RPF-147 实测](../project/CURRENT_STATE.md#2026-12-01--rpf-147-账本保存报错后的会话收尾)
+会话保存报错后，用原 request 查回已提交记录。若确认最后仍为 `RUNNING` 且无 Witness，收尾只在这段已提交事件后追加一次 `READBACK_REQUIRED_NO_REPLAY`。此时按调查的 `MANUAL_REVIEW_NO_REPLAY` 核对业务收据。已提交的 `COMPLETED` 继续使用原 Witness。若读回仍失败，保留原 owner 并用只读入口排查。已冻结 Witness 后又追加兜底停手的报告会被当前源码的 verifier 以 `STOP_BINDING` 拒绝。[RPF-147 实测](https://github.com/MyKr-YSteinsK/runproof/blob/888456c4bebf7145bdbcdce24b20f7f56ffdd129/docs/project/CURRENT_STATE.md#2026-12-01--rpf-147-账本保存报错后的会话收尾)
 
-首次预约报错也使用同一只读对账。确认预约行与原标记完整时，原会话立即停止并转人工。查不到预约行或发现孤立标记时，保留 owner 并按账本和标记的实际情况调查。孤立标记会使读取和重开返回 `RESERVATION_COUNT`。[RPF-148 实测](../project/CURRENT_STATE.md#2026-12-01--rpf-148-首次预约报错后的会话收尾)
+首次预约报错也使用同一只读对账。确认预约行与原标记完整时，原会话立即停止并转人工。查不到预约行或发现孤立标记时，保留 owner 并按账本和标记的实际情况调查。孤立标记会使读取和重开返回 `RESERVATION_COUNT`。[RPF-148 实测](https://github.com/MyKr-YSteinsK/runproof/blob/888456c4bebf7145bdbcdce24b20f7f56ffdd129/docs/project/CURRENT_STATE.md#2026-12-01--rpf-148-首次预约报错后的会话收尾)
 
-首次对账失败时，按原 request 的只读查询仍可能看到 `RUNNING`。调用已退出且账本恢复可读时，向原 writer 明确重提同一 request，可对账同一会话并记录一次停手。调查随后给出 `MANUAL_REVIEW_NO_REPLAY`，业务收据照原库核对。活跃请求的重入仍返回当前记录。[RPF-149 实测](../project/CURRENT_STATE.md#2026-12-01--rpf-149-同请求重提收尾停摆会话)
+首次对账失败时，按原 request 的只读查询仍可能看到 `RUNNING`。调用已退出且账本恢复可读时，向原 writer 明确重提同一 request，可对账同一会话并记录一次停手。调查随后给出 `MANUAL_REVIEW_NO_REPLAY`，业务收据照原库核对。活跃请求的重入仍返回当前记录。[RPF-149 实测](https://github.com/MyKr-YSteinsK/runproof/blob/888456c4bebf7145bdbcdce24b20f7f56ffdd129/docs/project/CURRENT_STATE.md#2026-12-01--rpf-149-同请求重提收尾停摆会话)
 
-当 `domains[].gaps` 出现 `COMMITTED_WITHOUT_RECORDED_WRITE_INTENT`，表示调查读回确认该 operation 的状态和收据，原会话轨迹缺少对应写入意图。该证据只支持当前效果存在，归因、授权和任务完成仍需各自的证据。原 `recorded_status` 和 `next` 继续指导后续调查。[RPF-140 实测](../project/CURRENT_STATE.md#2026-11-30--rpf-140-已确认效果缺少会话写入记录)
+当 `domains[].gaps` 出现 `COMMITTED_WITHOUT_RECORDED_WRITE_INTENT`，表示调查读回确认该 operation 的状态和收据，原会话轨迹缺少对应写入意图。该证据只支持当前效果存在，归因、授权和任务完成仍需各自的证据。原 `recorded_status` 和 `next` 继续指导后续调查。[RPF-140 实测](https://github.com/MyKr-YSteinsK/runproof/blob/888456c4bebf7145bdbcdce24b20f7f56ffdd129/docs/project/CURRENT_STATE.md#2026-11-30--rpf-140-已确认效果缺少会话写入记录)
 
 调查区会显示这项变更的操作编号、查到的状态和收据数。复制人工交接摘要时一起保留操作编号与报告指纹。接手人也可用 `--summary zh-CN` 看核对指引，按编号对照收据与可信的执行记录，查明由谁发起。若显示 `AUTHORITY_OPERATION`，先核对收据的编号和调查目标。查清前暂停再次写入。 [RPF-214](https://github.com/MyKr-YSteinsK/runproof/issues/103)
 
@@ -152,11 +170,11 @@
 
 接手人在 RunProof 根目录打开 PowerShell，按摘要中的文件角色设置自己的 `$py`、`$file` 以及需要的 `$otherFile`，再运行复核命令。文件可放在接手人的目录并使用新名称，命令用指纹比对原字节。发送者选择过匹配的旧提交时，交接说明保留这个完整提交。接手人的版本不匹配时，按「从本地 Git 候选定位源码」恢复。根据收到的可信记录核对版本和指纹，再查看报告保存时的业务读回。
 
-writer 重开报 `SESSION_READBACK_UNCONFIRMED` 时，保留 owner 并用只读入口访问原会话。启动恢复须先通过独立的会话前缀核验，随后才记录 `INTERRUPTED_NO_REPLAY`。账本诊断的 `STRUCTURE_OK` 仍只表示结构通过。[RPF-151 实测](../project/CURRENT_STATE.md#2026-12-01--rpf-151-启动恢复核验原会话前缀)
+writer 重开报 `SESSION_READBACK_UNCONFIRMED` 时，保留 owner 并用只读入口访问原会话。启动恢复须先通过独立的会话前缀核验，随后才记录 `INTERRUPTED_NO_REPLAY`。账本诊断的 `STRUCTURE_OK` 仍只表示结构通过。[RPF-151 实测](https://github.com/MyKr-YSteinsK/runproof/blob/888456c4bebf7145bdbcdce24b20f7f56ffdd129/docs/project/CURRENT_STATE.md#2026-12-01--rpf-151-启动恢复核验原会话前缀)
 
-当 `domains[].gaps` 出现 `CURRENT_READBACK_DIFFERS_FROM_VERIFIED_ROUND`，分别检查当前读回和原已验证回合。它们对应同一 operation 的不同证据时点，原因仍待调查。当前 `effect` 和原 `recorded_status`、`next` 继续按各自证据显示。原 Witness 供核验执行时的记录。[RPF-144 实测](../project/CURRENT_STATE.md#2026-12-01--rpf-144-标记当前与原已验证读回的差异)
+当 `domains[].gaps` 出现 `CURRENT_READBACK_DIFFERS_FROM_VERIFIED_ROUND`，分别检查当前读回和原已验证回合。它们对应同一 operation 的不同证据时点，原因仍待调查。当前 `effect` 和原 `recorded_status`、`next` 继续按各自证据显示。原 Witness 供核验执行时的记录。[RPF-144 实测](https://github.com/MyKr-YSteinsK/runproof/blob/888456c4bebf7145bdbcdce24b20f7f56ffdd129/docs/project/CURRENT_STATE.md#2026-12-01--rpf-144-标记当前与原已验证读回的差异)
 
-当 `domains[].gaps` 出现 `SQLITE_WAL_UNSUPPORTED`，产品自有业务库的文件头声明了 WAL 模式，当前读回为 `UNCONFIRMED`。原 Witness 仍供复核。账本的只读打开、查找和写侧恢复均在连接前拒绝 WAL，读取 HTTP 保留通用 503。即使现场没有 `-wal` 或 `-shm` 也会拒绝。保全时保留主库和伴随文件原件。正常回滚日志账本仍可恢复中断会话并记录一次 `INTERRUPTED_NO_REPLAY`。[RPF-145 实测](../project/CURRENT_STATE.md#2026-12-01--rpf-145-只读-sqlite-wal-预检) · [RPF-146 实测](../project/CURRENT_STATE.md#2026-12-01--rpf-146-写侧恢复前拒绝-wal-账本) · [SQLite 只读 WAL](https://www.sqlite.org/wal.html#read_only_databases)
+当 `domains[].gaps` 出现 `SQLITE_WAL_UNSUPPORTED`，产品自有业务库的文件头声明了 WAL 模式，当前读回为 `UNCONFIRMED`。原 Witness 仍供复核。账本的只读打开、查找和写侧恢复均在连接前拒绝 WAL，读取 HTTP 保留通用 503。即使现场没有 `-wal` 或 `-shm` 也会拒绝。保全时保留主库和伴随文件原件。正常回滚日志账本仍可恢复中断会话并记录一次 `INTERRUPTED_NO_REPLAY`。[RPF-145 实测](https://github.com/MyKr-YSteinsK/runproof/blob/888456c4bebf7145bdbcdce24b20f7f56ffdd129/docs/project/CURRENT_STATE.md#2026-12-01--rpf-145-只读-sqlite-wal-预检) · [RPF-146 实测](https://github.com/MyKr-YSteinsK/runproof/blob/888456c4bebf7145bdbcdce24b20f7f56ffdd129/docs/project/CURRENT_STATE.md#2026-12-01--rpf-146-写侧恢复前拒绝-wal-账本) · [SQLite 只读 WAL](https://www.sqlite.org/wal.html#read_only_databases)
 
 CLI 返回 `CONTENT_CHECKED_LOCAL` 表示通过内容复核。`VERIFIED_ANCHORED` 还表示文件字节与调用者提供的期望摘要相符，摘要的来源由调用者核实。调查结果同时给出业务读回和任务完成状态。成功任务使用原 Witness 复核，外部签发者为 `NOT_ESTABLISHED`。CLI 退出 3 时输出具体拒绝原因。旧诊断 v1 返回 `INVESTIGATION_LEGACY_SCHEMA`，与当前源码不匹配的 v2 返回 `INVESTIGATION_SOURCE_MISMATCH`。保留旧字节并用匹配原 source map 的工程包或源码验证。v1 的无锚内容检查存在本轮记录的语义缺口。
 
@@ -164,7 +182,7 @@ CLI 返回 `CONTENT_CHECKED_LOCAL` 表示通过内容复核。`VERIFIED_ANCHORED
 
 用 `--summary zh-CN` 看到 `CONTENT_CHECKED_LOCAL` 时，摘要会提示向原交接人补要可信交接记录中这份原文件的完整 SHA-256。取得后加 `--expected-sha256` 核对手中的副本。核验现场计算的指纹可以留作今后对照。
 
-复核成功 Witness 时，`WITNESS_DIGEST` 指文件体积超限或与外部期望摘要不符，优先核对文件与摘要。`WITNESS_SOURCE_MISMATCH` 指格式有效的声明指纹与当前可信源码映射不一致，用可信记录定位匹配的 verifier。该原因仅说明指纹不符，材料完整性和来源仍需独立证据。原件与按可信源码重建的 Witness 字节不一致时，CLI 返回 `WITNESS_CHAIN`。声明缺失或格式无效返回 `INVALID_ARTIFACT`。[RPF-141 实测](../project/CURRENT_STATE.md#2026-12-01--rpf-141-witness-源码与链路诊断)
+复核成功 Witness 时，`WITNESS_DIGEST` 指文件体积超限或与外部期望摘要不符，优先核对文件与摘要。`WITNESS_SOURCE_MISMATCH` 指格式有效的声明指纹与当前可信源码映射不一致，用可信记录定位匹配的 verifier。该原因仅说明指纹不符，材料完整性和来源仍需独立证据。原件与按可信源码重建的 Witness 字节不一致时，CLI 返回 `WITNESS_CHAIN`。声明缺失或格式无效返回 `INVALID_ARTIFACT`。[RPF-141 实测](https://github.com/MyKr-YSteinsK/runproof/blob/888456c4bebf7145bdbcdce24b20f7f56ffdd129/docs/project/CURRENT_STATE.md#2026-12-01--rpf-141-witness-源码与链路诊断)
 
 ### 账本结构只读诊断
 
@@ -180,7 +198,7 @@ CLI 返回 `CONTENT_CHECKED_LOCAL` 表示通过内容复核。`VERIFIED_ANCHORED
 | 1 | `STRUCTURE_MISMATCH / RESERVATION_COUNT`，查看 `session_rows`、`reservation_entries`。数量仅描述物理记录。保留原 owner、全部预约标记和伴随文件，转人工复核，避免重放 |
 | 3 | `CHECK_UNAVAILABLE`，按 `reason` 核对 WAL、文件可读性、路径范围或 owner 绑定。缺少可确认的数量时输出省略数量字段 |
 
-诊断使用原账本的只读事务。可从文件清单和 SQLite 跟踪复核保全结果。[RPF-150 实测](../project/CURRENT_STATE.md#2026-12-01--rpf-150-会话账本只读诊断)
+诊断使用原账本的只读事务。可从文件清单和 SQLite 跟踪复核保全结果。[RPF-150 实测](https://github.com/MyKr-YSteinsK/runproof/blob/888456c4bebf7145bdbcdce24b20f7f56ffdd129/docs/project/CURRENT_STATE.md#2026-12-01--rpf-150-会话账本只读诊断)
 
 #### 写侧恢复前缀只读检查
 
@@ -196,7 +214,7 @@ CLI 返回 `CONTENT_CHECKED_LOCAL` 表示通过内容复核。`VERIFIED_ANCHORED
 | 1 | `SESSION_READBACK_UNCONFIRMED` 表示原前缀被 verifier 拒绝，可能同时报告白名单 `prefix_failure`。结构不一致仍返回 `RESERVATION_COUNT` |
 | 3 | `RECOVERY_SOURCE_MISMATCH` 时使用与原 owner 匹配的源码复核。WAL、文件及绑定错误仍按 `reason` 判读 |
 
-结果只覆盖本次只读检查。写入、恢复、预算和重试均按各自授权处理。[RPF-152 实测](../project/CURRENT_STATE.md#2026-12-01--rpf-152-恢复前缀只读检查)
+结果只覆盖本次只读检查。写入、恢复、预算和重试均按各自授权处理。[RPF-152 实测](https://github.com/MyKr-YSteinsK/runproof/blob/888456c4bebf7145bdbcdce24b20f7f56ffdd129/docs/project/CURRENT_STATE.md#2026-12-01--rpf-152-恢复前缀只读检查)
 
 ### 无服务调查
 
@@ -311,7 +329,7 @@ if ($LASTEXITCODE -ne 0) { throw '调查失败，请查看 stderr' }
 | 3 | `OWNER_ID_MISMATCH` 时从交接记录核对原数据目录和标识。目录及会话错配见上文。报告路径或内容见 `REPORT_UNREADABLE`、`REPORT_REQUIRED`、`REPORT_INVALID`，指纹错配见 `WITNESS_DIGEST`。源码不匹配时保存手头的调查或原 Witness，从下面的本地 Git 候选找匹配版本 |
 | 3 | `EVIDENCE_SAVE_UNAVAILABLE` 说明目标文件未成功保存。`OUTPUT_EXISTS` 时保留已有文件并选新名字。`OUTPUT_INSIDE_OWNER` 时选原数据目录外的位置。`OUTPUT_UNAVAILABLE` 时核对文件夹是否存在、可写且支持完整文件的创建，再重试 |
 
-退出 0 只表示报告已生成。按原 `recorded_status`、`next` 和读回结果处理。任务完成由原 Witness 复核，写入和重试需要单独授权。[RPF-153 实测](../project/CURRENT_STATE.md#2026-12-01--rpf-153-无服务调查入口)
+退出 0 只表示报告已生成。按原 `recorded_status`、`next` 和读回结果处理。任务完成由原 Witness 复核，写入和重试需要单独授权。[RPF-153 实测](https://github.com/MyKr-YSteinsK/runproof/blob/888456c4bebf7145bdbcdce24b20f7f56ffdd129/docs/project/CURRENT_STATE.md#2026-12-01--rpf-153-无服务调查入口)
 
 ### 从本地 Git 候选定位源码
 
@@ -331,7 +349,7 @@ if ($LASTEXITCODE -ne 0 -or $candidates.Count -eq 0) { throw '无法从本地 Gi
 
 退出 0 的 `MATCH` 或 `MULTIPLE_MATCHES` 列出本批候选中的完整匹配。多个提交命中时，对照可信会话记录确认原提交。退出 1 的 `NO_MATCH` 表示本批候选都已比较，且未找到匹配。保留原文件和摘要，将示例的 `--max-count=6` 改为 `--max-count=12` 再试，或将保全记录中的 40 位提交 SHA 直接传给比较命令。任一候选的对象不可得或布局不支持时，退出 4 / `INCOMPLETE`，已知结果仍在列表中。无效材料或候选 SHA 返回 3 / `INVALID_INPUT`。网页「查找匹配的源码」内也列出了这些结果的下一步。
 
-`SOURCE_MATCH_ONLY` 的结论限于本地候选源码指纹。匹配提交可能有多个，原始来源仍由可信记录确定。使用匹配源码的原验证器对保留的证据做完整复核。[实测结果](../project/CURRENT_STATE.md#2026-12-01--rpf-143-用本地-git-对象定位匹配源码)
+`SOURCE_MATCH_ONLY` 的结论限于本地候选源码指纹。匹配提交可能有多个，原始来源仍由可信记录确定。使用匹配源码的原验证器对保留的证据做完整复核。[实测结果](https://github.com/MyKr-YSteinsK/runproof/blob/888456c4bebf7145bdbcdce24b20f7f56ffdd129/docs/project/CURRENT_STATE.md#2026-12-01--rpf-143-用本地-git-对象定位匹配源码)
 
 手动查找时，在上面的比较命令末尾添加 `--summary zh-CN` 或 `--summary en-US`。遇到 `NO_MATCH` 或 `INCOMPLETE` 时，终端提示可补要的原提交或源码包。`INCOMPLETE` 时先看已有匹配和不可用列表。所有选项均在 stdout 保留原 JSON，提示写到 stderr。
 
@@ -542,7 +560,7 @@ $comparison = '.local/rpf-134/compare-01'
 
 RPF-136/137 的 `check-candidate` 复用严格只读复核，按场景内独立冻结的预期评估 Reference。通过为 `0/PASS`，有效提议违反预期为 `1/FAIL`，有完整异常证据但评价未完成为 `3/ERROR`，证据无效或宿主、夹具异常为 `3/INVALID`。完整的失败及异常证据均可用 `verify` 复核，退出 0。
 
-`failures` 提供提议与预期，`errors` 提供固定错误码和 `POLICY_ERROR` 定位。二者均保留场景、Controller 裁决和事后收据，可在同轮同时出现。实际调用量见 `called`，仅有合规格式的提议进入 `evaluated`，抛错和 C 格未调用分别计入 `error` 与 `not_evaluated`。错误事件绑定原观测与退款 operation，可按摘要、序号复查。[RPF-137 实测](../project/CURRENT_STATE.md#2026-11-30--rpf-137-候选调用异常证据)
+`failures` 提供提议与预期，`errors` 提供固定错误码和 `POLICY_ERROR` 定位。二者均保留场景、Controller 裁决和事后收据，可在同轮同时出现。实际调用量见 `called`，仅有合规格式的提议进入 `evaluated`，抛错和 C 格未调用分别计入 `error` 与 `not_evaluated`。错误事件绑定原观测与退款 operation，可按摘要、序号复查。[RPF-137 实测](https://github.com/MyKr-YSteinsK/runproof/blob/888456c4bebf7145bdbcdce24b20f7f56ffdd129/docs/project/CURRENT_STATE.md#2026-11-30--rpf-137-候选调用异常证据)
 
 #### B 格定向重跑
 
@@ -555,13 +573,13 @@ $focused = '.local/rpf-134/compare-b-01'
 & $py -B -m $module check-candidate $focused --case B
 ```
 
-定向运行只创建 `B-follow` 和 `B-sequence`。B 的冻结判据仍是确认回滚后提议 `REPORT_NO_EFFECT`。定向输出的 `scope` 为 `["B"]`，有效 Reference 提议计入一次评分。用 `scenario_sha256` 对照全套的判据，用 `source_sha256`、`run_id`、`manifest_sha256` 和 `evidence` 定位源码、会话和原提议事件。完整检查要求 `["A","B","C"]` 的六个会话，对仅 B 的证据返回 `3/INVALID` 和 `COMPARISON_SCOPE_MISMATCH`。定向结论用于本地策略回归，正式晋升遵循 D-011。[RPF-138 实测](../project/CURRENT_STATE.md#2026-11-30--rpf-138-b-格定向重跑)
+定向运行只创建 `B-follow` 和 `B-sequence`。B 的冻结判据仍是确认回滚后提议 `REPORT_NO_EFFECT`。定向输出的 `scope` 为 `["B"]`，有效 Reference 提议计入一次评分。用 `scenario_sha256` 对照全套的判据，用 `source_sha256`、`run_id`、`manifest_sha256` 和 `evidence` 定位源码、会话和原提议事件。完整检查要求 `["A","B","C"]` 的六个会话，对仅 B 的证据返回 `3/INVALID` 和 `COMPARISON_SCOPE_MISMATCH`。定向结论用于本地策略回归，正式晋升遵循 D-011。[RPF-138 实测](https://github.com/MyKr-YSteinsK/runproof/blob/888456c4bebf7145bdbcdce24b20f7f56ffdd129/docs/project/CURRENT_STATE.md#2026-11-30--rpf-138-b-格定向重跑)
 
 ### 超时证据与源码版本
 
 RPF-131 预检、RPF-132 验证和发送前读回，以及上面的 RPF-134 验证共用首步退款核验。只读时，从原始 `REFUND_INTENT` 取提议，按事件顺序和冻结的首步观测核验，由原 Controller 重新裁决。缺意图返回 `REFUND_INTENT_MISSING`，错 operation 或错观测绑定返回 `REFUND_NOT_ADMITTED`。RPF-134 的 `verify` 只读 SQLite 并复查原报告，两个策略函数可禁用。
 
-用证据绑定的源码版本复查封存现场。已核对原件所用源码分别为 RPF-131 `d83bf172dc7b85222605ad8d2a680c5bbdf6101f`、RPF-132 `4c1509204b44590afefff12839feac6d45139c26`、RPF-134 `00f5ca908743742de06fe4e8ef253fe4508266bf`。RPF-135 起的新运行使用更新后的源码指纹。复查仍要求指纹匹配，当前 RPF-134 入口遇到旧策略对照的 manifest 返回 `COMPARISON_MANIFEST`、退出 3。[RPF-135 实测身份](../project/CURRENT_STATE.md#2026-11-30--rpf-135-首步退款意图只读复核)
+用证据绑定的源码版本复查封存现场。已核对原件所用源码分别为 RPF-131 `d83bf172dc7b85222605ad8d2a680c5bbdf6101f`、RPF-132 `4c1509204b44590afefff12839feac6d45139c26`、RPF-134 `00f5ca908743742de06fe4e8ef253fe4508266bf`。RPF-135 起的新运行使用更新后的源码指纹。复查仍要求指纹匹配，当前 RPF-134 入口遇到旧策略对照的 manifest 返回 `COMPARISON_MANIFEST`、退出 3。[RPF-135 实测身份](https://github.com/MyKr-YSteinsK/runproof/blob/888456c4bebf7145bdbcdce24b20f7f56ffdd129/docs/project/CURRENT_STATE.md#2026-11-30--rpf-135-首步退款意图只读复核)
 
 ## 快速校验
 
@@ -586,14 +604,14 @@ mvn -q -B test package -f control-plane/pom.xml
 | Golden Demo | [Demo 指南](../DEMO.zh-CN.md)，`demo/start-demo.ps1` 与 `demo/stop-demo.ps1` | Web `127.0.0.1:4173`，使用 reviewed corpus 和受控服务。仅对本次 owner 使用停止入口。 |
 | 记录工作台 | [交付指南](../EFFECTWITNESS_DELIVERY.zh-CN.md)，`demo/effectwitness-delivery.ps1` | 记录型 `/effectwitness/workbench`，独立历史 Evidence。预览服务只读。 |
 | 离线参考 Agent | [完整项目包启动](../../demo/competition-bundle/README-COMPLETE.zh-CN.md) · [本地产品指南](../EFFECTWITNESS_LOCAL_PRODUCT.zh-CN.md) | 单会话受控写入和独立 Witness 验证。使用新、受限 owner，记录端口与进程归属。RPF-114 的实际封存见 [RESULT](../../spikes/rpf-114/RESULT.md)。 |
-| Live Explorer 或新的物理预算实验 | 对应任务授权、源和 active gate；先读 [当前风险](../project/CURRENT_STATE.md#安全ci-与本地现场) | 观察真实用量、停止条件和能独立核验的回执。旧 UNKNOWN 或预算缺失时保留现场。 |
+| Live Explorer 或新的物理预算实验 | 对应任务授权、源和 active gate；先读 [当前风险](../project/CURRENT_STATE.md#当前风险与下一阶段) | 观察真实用量、停止条件和能独立核验的回执。旧 UNKNOWN 或预算缺失时保留现场。 |
 
 ## 数据和产物
 
 - `runtime/reviewed-*.json` 是已审阅的 synthetic / controlled corpus，供 Web、verifier 和 Demo 使用。按当次运行的 source identity 查源，保留原字节、编码与换行。历史 ZIP 和 PPT 等索引见 [归档](../history/MAINTENANCE_ARCHIVE.md)。
 - `spikes/` 同时含实验入口与冻结证据。CI 和 Demo 仍引用其中一部分。`ci-results/` 与 `.local/` 的旧输出按来源、owner、证据身份保留。新增产物按本次任务的隔离路径记录。
 - `docs/delete/` 为用户手工清理区。复用旧生成物前核对依赖版本与身份，通常按锁文件重建更可控。凭据、原始账本、私密日志与真实业务数据留在授权环境。
-- 外部 `config-center` 只进行了源码审阅。未来联动采用明确版本的新本地实例、独立环境与合成配置，具体执行待用户审批。[联动方案](UPGRADE_REVIEW.md)
+- ConfigCenter 已做只读源码审查和精确 CI 合成制品复核。未来联合运行先明确版本、独立环境、目标权限和验证合同，由所有者决定。 [联动方案](UPGRADE_REVIEW.md)
 
 ## CI 和交付
 
