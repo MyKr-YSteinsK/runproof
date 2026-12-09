@@ -1,14 +1,18 @@
 """Protect single dispatch, the exact proposal binding, and independent readback."""
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import redirect_stdout
 from hashlib import sha256
+from io import StringIO
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Barrier
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from ci.test_config_center_save_evidence import mysql_observations, write_json
 from integrations.config_center.save_evidence import InvalidEvidence
+from integrations.config_center import save_flow
 from integrations.config_center.save_flow import (
     READY, REPLIED, RETRY, SAVE, UNKNOWN, SaveFlow, _sdk_message, _write_intent_sha256, proposal_for,
 )
@@ -157,6 +161,32 @@ class ConfigCenterSaveFlowTests(unittest.TestCase):
         with self.assertRaisesRegex(InvalidEvidence, "FILE_DIGEST_MISMATCH"):
             flow.reconcile("0" * 64)
         self.assertEqual(flow.reconcile(snapshot_pin)["status"], "CONFIRMED_COMMITTED")
+
+    def test_operator_cli_reports_dispatch_and_effect_without_starting_sdk(self):
+        owner = self.folder / ".local" / "original"
+        owner.mkdir(parents=True)
+        for name in ("intent.json", "original-request.json"):
+            (owner / name).write_bytes((self.folder / name).read_bytes())
+        flow = SaveFlow(owner, self.intent_pin, self.body_pin)
+        pin = write_json(owner / "snapshot.json", self.snapshot)
+        args = [str(owner), "--inspect", "--intent-sha256", self.intent_pin, "--request-sha256", self.body_pin]
+
+        def inspect(*more):
+            with (redirect_stdout(StringIO()) as output, patch.object(save_flow, "ROOT", self.folder),
+                  patch.object(save_flow.timeout_jiuwen, "environment", side_effect=AssertionError("offline verifier only"))):
+                code = save_flow.main([*args, *more])
+            return code, json.loads(output.getvalue())
+
+        code, waiting = inspect("--snapshot-sha256", pin)
+        self.assertEqual((code, waiting["dispatchState"], waiting["evidence"]["reason"]), (2, READY, "SAVE_NOT_DISPATCHED"))
+        self.assertFalse(flow.claim.exists())
+        flow.submit(proposal_for(flow.observation(), SAVE), Mock(side_effect=TimeoutError))
+        code, confirmed = inspect("--snapshot-sha256", pin.upper())
+        self.assertEqual((code, confirmed["dispatchState"], confirmed["evidence"]["status"]), (0, UNKNOWN, "CONFIRMED_COMMITTED"))
+        code, missing = inspect()
+        self.assertEqual((code, missing["evidence"]["reason"]), (2, "READBACK_UNAVAILABLE"))
+        code, failed = inspect("--snapshot-sha256", "0" * 64)
+        self.assertEqual((code, failed["evidence"]["reason"]), (3, "FILE_DIGEST_MISMATCH"))
 
     def test_sdk_pipe_accepts_only_the_bound_observation_and_proposal_actions(self):
         view = self.flow().observation()

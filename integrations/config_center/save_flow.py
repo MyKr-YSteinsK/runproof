@@ -14,7 +14,7 @@ import sys
 from runtime.runproof_runtime.effectwitness import timeout_jiuwen
 from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical, digest, strict
 
-from .save_evidence import NUMBER, _intent, _pinned, _pinned_bytes, inspect_save
+from .save_evidence import EXIT, NUMBER, InvalidEvidence, _intent, _pinned, _pinned_bytes, inspect_save
 
 
 SAVE = "SAVE_CONFIG"
@@ -25,6 +25,7 @@ REPLIED = "REPLY_RECEIVED"
 ACTIONS = (SAVE, RETRY)
 STATES = (READY, UNKNOWN, REPLIED)
 MAX_MESSAGE = 8192
+ROOT = Path(__file__).resolve().parents[2]
 
 
 def proposal_for(view, action):
@@ -162,14 +163,43 @@ def _sdk_message(raw):
     return view, message["action"]
 
 
+def _inspect_operation(directory, intent_pin, request_pin, snapshot_pin):
+    try:
+        flow = SaveFlow(directory, intent_pin, request_pin)
+        view = flow.observation()
+        evidence = ({"status": "NEEDS_REVIEW", "reason": "SAVE_NOT_DISPATCHED"}
+                    if view["state"] == READY else flow.reconcile(snapshot_pin))
+        return {"requestNumber": view["requestNumber"], "dispatchState": view["state"], "evidence": evidence}
+    except InvalidEvidence as error:
+        reason = str(error)
+    except OSError:
+        reason = "OPERATION_RECORD_UNAVAILABLE"
+    except (ValueError, RecursionError) as error:
+        known = {"ORIGINAL_REQUEST_SCOPE_MISMATCH", "ORIGINAL_REQUEST_INTENT_MISMATCH"}
+        reason = str(error) if str(error) in known else "MALFORMED_EVIDENCE"
+    return {"evidence": {"status": "REJECTED", "reason": reason}}
+
+
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="Record ConfigCenter proposals using the locked offline SDK.")
-    parser.add_argument("output", type=Path, help="new SDK directory under the repository's .local")
+    parser = argparse.ArgumentParser(description="Record ConfigCenter proposals or inspect a saved operation.")
+    parser.add_argument("output", type=Path, help="SDK or operation directory under the repository's .local")
+    parser.add_argument("--inspect", action="store_true", help="read a saved operation and check its evidence")
+    parser.add_argument("--intent-sha256", type=str.lower, help="trusted fingerprint of the original intent")
+    parser.add_argument("--request-sha256", type=str.lower, help="trusted fingerprint of the original request")
+    parser.add_argument("--snapshot-sha256", type=str.lower, help="trusted fingerprint of the read-only snapshot")
     args = parser.parse_args(argv)
-    base = (Path(__file__).resolve().parents[2] / ".local").absolute()
+    base = (ROOT / ".local").absolute()
     output = args.output.resolve()
     if base != base.resolve() or not output.is_relative_to(base) or output == base:
         parser.error("output must be under the repository's .local directory")
+    if args.inspect:
+        if args.intent_sha256 is None or args.request_sha256 is None:
+            parser.error("--inspect requires --intent-sha256 and --request-sha256")
+        result = _inspect_operation(output, args.intent_sha256, args.request_sha256, args.snapshot_sha256)
+        print(json.dumps(result, ensure_ascii=True, sort_keys=True))
+        return EXIT[result["evidence"]["status"]]
+    if any(pin is not None for pin in (args.intent_sha256, args.request_sha256, args.snapshot_sha256)):
+        parser.error("evidence fingerprints require --inspect")
     try:
         locked = timeout_jiuwen.environment()
         with timeout_jiuwen.driver(output) as framework:
