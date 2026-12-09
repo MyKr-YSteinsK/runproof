@@ -3,8 +3,10 @@ import argparse
 from functools import partial
 import json
 from pathlib import Path
+import sys
 
 from integrations.config_center.save_evidence import EXIT as CONFIG_SAVE_EXIT
+from integrations.config_center.save_evidence import _summarize as summarize_config_save
 from integrations.jiuwenswarm import config_save, saved_request
 from integrations.jiuwenswarm.saved_files import SHA256, read_saved_file, require_saved_owner
 from runtime.runproof_runtime.effectwitness.product_local_contracts import REQUEST, strict
@@ -17,6 +19,36 @@ ENTRY_MODES = {
     "runproof-config-save": ("--config-handoff-sha256", "--config-additional-snapshot-sha256"),
 }
 EVIDENCE_EXIT = CONFIG_SAVE_EXIT | {"SAVED_EFFECTS_CONFIRMED": 0, "REQUEST_NOT_AVAILABLE": 2}
+SUMMARY = {
+    "zh-CN": {
+        "SAVED_EFFECTS_CONFIRMED": "已从保存的证据核对到原请求的业务效果。",
+        "NEEDS_REVIEW": "保存的证据不足以确认业务效果。请保留原请求号，暂停写入并转人工核对。",
+        "REQUEST_NOT_AVAILABLE": "该请求不在这份证据的登记范围内。请核对原请求号和注册文件。",
+        "REJECTED": "证据未通过核验。请核对原文件和可信指纹。",
+        "VERIFIED_BY_ORIGINAL_WITNESS": "原执行已由匹配的原凭证证实完成。",
+        "REQUIRES_SUCCESS_WITNESS": "确认原执行完成还需配对的原凭证和可信指纹。",
+    },
+    "en-US": {
+        "SAVED_EFFECTS_CONFIRMED": "The saved evidence confirms the effects of the original request.",
+        "NEEDS_REVIEW": "The saved evidence is insufficient. Keep the original request ID, pause writes, and request a manual review.",
+        "REQUEST_NOT_AVAILABLE": "This request is outside the registered evidence. Check the original request ID and registration file.",
+        "REJECTED": "Evidence verification failed. Check the original files and trusted fingerprints.",
+        "VERIFIED_BY_ORIGINAL_WITNESS": "The matching original Witness confirms completion of the original execution.",
+        "REQUIRES_SUCCESS_WITNESS": "To confirm completion, obtain the matching original Witness and its trusted fingerprint.",
+    },
+}
+
+
+def _print_summary(name, evidence, locale):
+    status = evidence["status"]
+    if name == "inspect_config_save" and status in CONFIG_SAVE_EXIT:
+        summarize_config_save(evidence, locale)
+        return
+    messages = SUMMARY[locale]
+    completion = messages.get(evidence.get("task_completion"))
+    if completion:
+        print(completion, file=sys.stderr)
+    print(messages.get(status, messages["REJECTED"]), file=sys.stderr)
 
 
 def _prepared_arguments(path):
@@ -82,6 +114,7 @@ def main(argv=None):
     parser.add_argument("--query", help="request to check, defaults to the bound request")
     parser.add_argument("--direct", action="store_true", help="use the deterministic verifier without an Agent SDK")
     parser.add_argument("--evidence-exit", action="store_true", help="return a process exit code based on the evidence result")
+    parser.add_argument("--summary", choices=tuple(SUMMARY), help="show a readable explanation on stderr")
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--investigation-sha256", type=str.lower)
     modes.add_argument("--config-handoff-sha256", type=str.lower)
@@ -90,8 +123,10 @@ def main(argv=None):
     args = parser.parse_args(argv)
     direct = args.direct
     evidence_exit = direct or args.evidence_exit
+    locale = args.summary
     if args.entry is not None:
-        if any(value is not None for key, value in vars(args).items() if key not in {"entry", "query", "direct", "evidence_exit"}):
+        allowed = {"entry", "query", "direct", "evidence_exit", "summary"}
+        if any(value is not None for key, value in vars(args).items() if key not in allowed):
             parser.error("--entry supplies the owner, request ID and evidence digests")
         try:
             registered = _prepared_arguments(args.entry)
@@ -132,6 +167,8 @@ def main(argv=None):
     else:
         result = run_agent(name, inspect, request)
     print(json.dumps(result, sort_keys=True))
+    if locale is not None:
+        _print_summary(name, result["evidence"], locale)
     return EVIDENCE_EXIT.get(result["evidence"]["status"], 3) if evidence_exit else 0
 
 

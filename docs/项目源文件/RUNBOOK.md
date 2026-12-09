@@ -466,6 +466,8 @@ if ($commit) { $verifyArgs += @('--source-commit', $commit) }
 & $py -B -m integrations.pydantic_ai.review_saved --entry $entryFile --direct
 ```
 
+加 `--summary zh-CN` 或 `--summary en-US` 可在终端读到核验结论和处置建议。摘要写入 stderr，JSON 及退出码照常输出。遇到原执行已由原凭证证实、后来保存的读回缺失的情形，摘要会同时提示这两件事。 [RPF-286](https://github.com/MyKr-YSteinsK/runproof/issues/175)
+
 ### 复核跨域 Lab 的 RPF-59 原凭证
 
 用当前网页查看历史记录时，在仓库根准备两个 PowerShell 终端。两边的 `RPF_EW_LAB_GATEWAY_TOKEN` 使用同一个新随机值，至少 32 个字符。第一边的 `$py` 指向已核对的 CPython 3.14.7，第二边的 `$node` 指向已核对的 Node。

@@ -130,6 +130,25 @@ class PydanticEvidenceReviewTests(unittest.TestCase):
         self.assertEqual(json.loads(output.getvalue()), {"tool": "inspect_config_save", "provider": 0,
                          "request_id": "source-request", "tool_calls": 0, "evidence": report})
 
+    def test_review_summary_separates_original_completion_from_current_readback(self):
+        path = self.root / "summary entry.json"
+        path.write_text(json.dumps(self.entry("--investigation-sha256", PIN)), encoding="utf-8")
+        arguments = ["--entry", str(path), "--direct"]
+        report = {"status": "NEEDS_REVIEW", "task_completion": "VERIFIED_BY_ORIGINAL_WITNESS"}
+        with patch.object(review_saved.saved_request, "inspect", return_value=report):
+            with redirect_stdout(StringIO()) as plain:
+                self.assertEqual(review_saved.main(arguments), 2)
+            for locale, original, review in (
+                ("zh-CN", "原执行已由匹配的原凭证证实完成", "暂停写入并转人工核对"),
+                ("en-US", "Witness confirms completion of the original execution", "pause writes"),
+            ):
+                with (self.subTest(locale=locale), redirect_stdout(StringIO()) as output,
+                      redirect_stderr(StringIO()) as summary):
+                    self.assertEqual(review_saved.main([*arguments, "--summary", locale]), 2)
+                self.assertEqual(output.getvalue(), plain.getvalue())
+                self.assertIn(original, summary.getvalue())
+                self.assertIn(review, summary.getvalue())
+
     def test_review_rejects_oversized_outside_or_conflicting_entry(self):
         path = self.root / "guarded entry.json"
         outside = json.dumps(self.entry("--investigation-sha256", PIN, owner=self.root)).encode("utf-8")
