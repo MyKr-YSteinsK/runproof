@@ -59,3 +59,52 @@ class PydanticEvidenceReviewTests(unittest.TestCase):
             self.assertEqual(stopped.exception.code, 2)
             self.assertIn(reason, errors.getvalue())
             agent.assert_not_called()
+
+    def entry(self, *pins, name="runproof-saved-request", owner=None):
+        return {"name": name, "enabled": True, "transport": "stdio", "cwd": str(owner or self.owner),
+                "command": "unused-local-command", "env": {"PYTHONPATH": "unused-local-value"},
+                "args": ["-B", "-m", "integrations.jiuwenswarm.mcp_readonly", "--request-id=source-request", *pins]}
+
+    def test_review_reads_prepared_entries_and_uses_only_evidence_settings(self):
+        path = self.root / "prepared entry.json"
+        for entry, tool in (
+            (self.entry("--investigation-sha256", PIN, "--witness-sha256", PIN), "inspect_saved_request"),
+            (self.entry("--config-handoff-sha256", PIN, "--config-additional-snapshot-sha256", PIN,
+                        name="runproof-config-save"), "inspect_config_save"),
+        ):
+            path.write_text(json.dumps(entry), encoding="utf-8-sig")
+            with (redirect_stdout(StringIO()), patch("subprocess.Popen", side_effect=AssertionError("read-only")),
+                  patch.object(review_saved, "run_agent", return_value={"status": "READY"}) as agent):
+                self.assertEqual(review_saved.main(["--entry", str(path), "--query=another-request"]), 0)
+            name, inspect, query = agent.call_args.args
+            self.assertEqual((name, query), (tool, "another-request"))
+            self.assertEqual(inspect.args, (self.owner, "source-request"))
+            self.assertTrue(all(value == PIN for value in inspect.keywords.values()))
+
+    def test_review_rejects_entry_with_unregistered_or_repeated_argument(self):
+        path = self.root / "unexpected entry.json"
+        for extra in (("--query", "another-request"), ("--investigation-sha256", PIN), ("--config-handoff-sha256", PIN)):
+            path.write_text(json.dumps(self.entry("--investigation-sha256", PIN, *extra)), encoding="utf-8")
+            with (self.subTest(extra=extra), redirect_stderr(StringIO()) as errors,
+                  patch.object(review_saved, "run_agent") as agent, self.assertRaises(SystemExit) as stopped):
+                review_saved.main(["--entry", str(path)])
+            self.assertEqual(stopped.exception.code, 2)
+            self.assertIn("SAVED_REVIEW_ENTRY_INVALID", errors.getvalue())
+            agent.assert_not_called()
+
+    def test_review_rejects_oversized_outside_or_conflicting_entry(self):
+        path = self.root / "guarded entry.json"
+        outside = json.dumps(self.entry("--investigation-sha256", PIN, owner=self.root)).encode("utf-8")
+        for raw, extra, reason in (
+            (b" " * (review_saved.MAX_ENTRY_BYTES + 1), [], "SAVED_REVIEW_ENTRY_TOO_LARGE"),
+            (outside, [], "TASK_OWNER_CWD_REQUIRED"),
+            (outside, ["--request-id=another-request"], "--entry supplies the owner"),
+            (b'{"name":"duplicate","name":"again"}', [], "SAVED_REVIEW_ENTRY_INVALID"),
+        ):
+            path.write_bytes(raw)
+            with (self.subTest(reason=reason), redirect_stderr(StringIO()) as errors,
+                  patch.object(review_saved, "run_agent") as agent, self.assertRaises(SystemExit) as stopped):
+                review_saved.main(["--entry", str(path), *extra])
+            self.assertEqual(stopped.exception.code, 2)
+            self.assertIn(reason, errors.getvalue())
+            agent.assert_not_called()

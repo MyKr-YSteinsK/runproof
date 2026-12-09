@@ -5,11 +5,43 @@ import json
 from pathlib import Path
 
 from integrations.jiuwenswarm import config_save, saved_request
-from integrations.jiuwenswarm.saved_files import SHA256, require_saved_owner
-from runtime.runproof_runtime.effectwitness.product_local_contracts import REQUEST
+from integrations.jiuwenswarm.saved_files import SHA256, read_saved_file, require_saved_owner
+from runtime.runproof_runtime.effectwitness.product_local_contracts import REQUEST, strict
 
 
 ROOT = Path(__file__).resolve().parents[2]
+MAX_ENTRY_BYTES = 16 * 1024
+ENTRY_MODES = {
+    "runproof-saved-request": ("--investigation-sha256", "--witness-sha256"),
+    "runproof-config-save": ("--config-handoff-sha256", "--config-additional-snapshot-sha256"),
+}
+
+
+def _prepared_arguments(path):
+    try:
+        raw = read_saved_file(path, MAX_ENTRY_BYTES)
+    except OSError as error:
+        raise ValueError("SAVED_REVIEW_ENTRY_UNREADABLE") from error
+    if len(raw) > MAX_ENTRY_BYTES:
+        raise ValueError("SAVED_REVIEW_ENTRY_TOO_LARGE")
+    try:
+        entry = strict(raw.removeprefix(b"\xef\xbb\xbf"))
+    except (ValueError, RecursionError) as error:
+        raise ValueError("SAVED_REVIEW_ENTRY_INVALID") from error
+    if not isinstance(entry, dict) or entry.get("transport") != "stdio" or entry.get("enabled") is not True:
+        raise ValueError("SAVED_REVIEW_ENTRY_INVALID")
+    name, owner, arguments = (entry.get(key) for key in ("name", "cwd", "args"))
+    if (not isinstance(name, str) or name not in ENTRY_MODES or not isinstance(owner, str) or "\0" in owner
+            or not isinstance(arguments, list) or not all(isinstance(arg, str) for arg in arguments)
+            or len(arguments) not in (6, 8) or arguments[:3] != ["-B", "-m", "integrations.jiuwenswarm.mcp_readonly"]
+            or not arguments[3].startswith("--request-id=")):
+        raise ValueError("SAVED_REVIEW_ENTRY_INVALID")
+    required, optional = ENTRY_MODES[name]
+    flags = set(arguments[4::2])
+    if (required not in flags or not flags.issubset({required, optional}) or len(flags) != len(arguments[4::2])
+            or not all(SHA256.fullmatch(value) for value in arguments[5::2])):
+        raise ValueError("SAVED_REVIEW_ENTRY_INVALID")
+    return ["--owner", owner, *arguments[3:]]
 
 
 def run_agent(name, inspect, request):
@@ -42,15 +74,28 @@ def run_agent(name, inspect, request):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("--owner", required=True, type=Path, help="absolute directory from the prepared entry")
-    parser.add_argument("--request-id", required=True, help="request bound to the prepared entry")
+    parser.add_argument("--entry", type=Path, help="saved JSON from a RunProof preparation command")
+    parser.add_argument("--owner", type=Path, help="absolute directory from the prepared entry")
+    parser.add_argument("--request-id", help="request bound to the prepared entry")
     parser.add_argument("--query", help="request to check, defaults to the bound request")
-    modes = parser.add_mutually_exclusive_group(required=True)
+    modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--investigation-sha256", type=str.lower)
     modes.add_argument("--config-handoff-sha256", type=str.lower)
     parser.add_argument("--witness-sha256", type=str.lower)
     parser.add_argument("--config-additional-snapshot-sha256", type=str.lower)
     args = parser.parse_args(argv)
+    if args.entry is not None:
+        if any(value is not None for key, value in vars(args).items() if key not in {"entry", "query"}):
+            parser.error("--entry supplies the owner, request ID and evidence digests")
+        try:
+            registered = _prepared_arguments(args.entry)
+        except ValueError as error:
+            parser.error(str(error))
+        if args.query is not None:
+            registered.append("--query=" + args.query)
+        args = parser.parse_args(registered)
+    if args.owner is None or args.request_id is None or (args.investigation_sha256 is None and args.config_handoff_sha256 is None):
+        parser.error("provide --entry, or an owner, request ID and evidence digest")
     config = args.config_handoff_sha256 is not None
     if config and args.witness_sha256 is not None:
         parser.error("--witness-sha256 requires --investigation-sha256")

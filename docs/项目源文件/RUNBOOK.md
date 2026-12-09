@@ -448,14 +448,13 @@ if ($commit) { $verifyArgs += @('--source-commit', $commit) }
 
 #### 用 Pydantic AI 对照同一份保存证据
 
-先按上节准备 Reference Agent 条目，或按 [ConfigCenter 交接](#用-jiuwenswarm-核对-configcenter-保存交接) 准备配置保存条目。将本机准备命令的 JSON 放到 `$entry`，把 `$agentPy` 设为已核对且装有 `pydantic-ai-slim==2.57.0` 的 Python。使用登记的目录和摘要运行一次固定回复的 Agent。
+先按上节准备 Reference Agent 条目，或按 [ConfigCenter 交接](#用-jiuwenswarm-核对-configcenter-保存交接) 准备配置保存条目。将本机准备命令输出的 JSON 保存为 UTF-8 文件，把路径设为 `$entryFile`。把 `$agentPy` 设为已核对且装有 `pydantic-ai-slim==2.57.0` 的 Python。回到 RunProof 仓库根目录运行。
 
 ```powershell
-$evidenceArgs = $entry.args[3..($entry.args.Count - 1)]
-& $agentPy -B -m integrations.pydantic_ai.review_saved --owner $entry.cwd @evidenceArgs
+& $agentPy -B -m integrations.pydantic_ai.review_saved --entry $entryFile
 ```
 
-`evidence` 是只读核验工具的实际返回值，`tool_calls` 应为 1。`--query` 可指定一个要核对的请求号，默认使用登记的原请求号。与登记不符时返回 `REQUEST_NOT_AVAILABLE`。运行使用固定回复和保存文件，Provider 0。 [RPF-267](https://github.com/MyKr-YSteinsK/runproof/issues/156)
+`evidence` 是只读核验工具的实际返回值，`tool_calls` 应为 1。进程只用注册文件中的本机证据目录、原请求号和可信摘要。`--query` 可指定一个要核对的请求号，默认使用登记的原请求号。与登记不符时返回 `REQUEST_NOT_AVAILABLE`。运行使用固定回复和保存文件，Provider 0。 [只读核验](https://github.com/MyKr-YSteinsK/runproof/issues/156) · [注册文件](https://github.com/MyKr-YSteinsK/runproof/issues/160)
 
 ### 复核跨域 Lab 的 RPF-59 原凭证
 
