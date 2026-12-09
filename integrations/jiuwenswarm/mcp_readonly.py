@@ -1,33 +1,69 @@
-"""Three read-only tools over MCP stdio; no provider or write tools."""
+"""Read-only MCP stdio tools for RunProof evidence."""
 from __future__ import annotations
+import argparse
 import os
 import re
 import json
+import stat
 import sys
 from pathlib import Path
 import anyio
 from mcp.server.fastmcp import FastMCP
 from mcp.server.stdio import stdio_server
+from mcp.types import ToolAnnotations
 from integrations.jiuwenswarm import recorded_sources as sources
+from runtime.runproof_runtime.effectwitness.product_local_contracts import REQUEST
 
-owner = Path.cwd().resolve()
-if owner.parent != (sources.ROOT / ".local/rpf-95-jiuwenswarm").resolve() or not re.fullmatch(r"[0-9a-f]{32}", owner.name):
-    raise RuntimeError("TASK_OWNER_CWD_REQUIRED")
-for key in ("HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "UV_CACHE_DIR", "PIP_CACHE_DIR", "TEMP", "TMP"):
-    value = os.environ.get(key)
-    if not value or not Path(value).is_absolute() or not Path(value).resolve().is_relative_to(owner):
-        raise RuntimeError("TASK_OWNER_ENV_REQUIRED:" + key)
+
+def _require_owner(saved_request):
+    cwd = Path.cwd()
+    owner = cwd.resolve()
+    if not re.fullmatch(r"[0-9a-f]{32}", owner.name):
+        raise RuntimeError("TASK_OWNER_CWD_REQUIRED")
+    if saved_request:
+        local = sources.ROOT / ".local"
+        if (owner != cwd or not owner.is_relative_to(local) or len(owner.relative_to(local).parts) != 3
+                or owner.parent.name != "jiuwenswarm"
+                or not re.fullmatch(r"[a-z][a-z0-9-]{0,62}", owner.parents[1].name)):
+            raise RuntimeError("TASK_OWNER_CWD_REQUIRED")
+        for part in (owner, *owner.parents):
+            if getattr(part.lstat(), "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+                raise RuntimeError("TASK_OWNER_CWD_REQUIRED")
+        if os.path.lexists(owner / ".env"):
+            raise RuntimeError("TASK_OWNER_DOTENV_PRESENT")
+    elif owner.parent != (sources.ROOT / ".local/rpf-95-jiuwenswarm").resolve():
+        raise RuntimeError("TASK_OWNER_CWD_REQUIRED")
+    for key in ("HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME", "XDG_CACHE_HOME",
+                "UV_CACHE_DIR", "PIP_CACHE_DIR", "TEMP", "TMP"):
+        value = os.environ.get(key)
+        if not value or not Path(value).is_absolute() or not Path(value).resolve().is_relative_to(owner):
+            raise RuntimeError("TASK_OWNER_ENV_REQUIRED:" + key)
+    return owner
+
+
 class ReadOnlyMCP(FastMCP):
+    def __init__(self, tools):
+        super().__init__("runproof-readonly")
+        self.allowed_arguments = {}
+        annotations = ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
+        for function, arguments in tools:
+            self.add_tool(function, annotations=annotations)
+            self.allowed_arguments[function.__name__] = arguments
+
     async def run_stdio_async(self):
         async with stdio_server(stdin=BoundedInput()) as (read, write):
             await self._mcp_server.run(read, write, self._mcp_server.create_initialization_options())
 
     async def call_tool(self, name, arguments):
-        expected = {"get_capabilities": set(), "inspect_recorded_experiment": {"source_id"}, "verify_witness": {"source_id"}}
-        if name not in expected or not isinstance(arguments, dict) or set(arguments) != expected[name]:
+        expected = self.allowed_arguments.get(name)
+        if expected is None or not isinstance(arguments, dict) or set(arguments) != expected:
             raise ValueError("UNSUPPORTED_OPERATION_OR_ARGUMENTS")
         if "source_id" in arguments and (type(arguments["source_id"]) is not str or len(arguments["source_id"]) > 64):
             raise ValueError("INVALID_SOURCE")
+        if "request_id" in arguments:
+            request_id = arguments["request_id"]
+            if type(request_id) is not str or not REQUEST.fullmatch(request_id):
+                raise ValueError("INVALID_REQUEST")
         return await super().call_tool(name, arguments)
 
 def _unique(pairs):
@@ -55,19 +91,50 @@ class BoundedInput:
             raise StopAsyncIteration
         return line
 
-server = ReadOnlyMCP("runproof-readonly")
-
-@server.tool()
 async def get_capabilities() -> dict:
     return sources.capabilities()
 
-@server.tool()
+
 async def inspect_recorded_experiment(source_id: str) -> dict:
     return sources.inspect(source_id)
 
-@server.tool()
+
 async def verify_witness(source_id: str) -> dict:
     return sources.witness(source_id)
 
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--request-id", help="Enable inspection of this saved request")
+    parser.add_argument("--investigation-sha256", help="Trusted SHA-256 of investigation.json")
+    parser.add_argument("--witness-sha256", help="Trusted SHA-256 of the optional witness.json")
+    args = parser.parse_args()
+    saved = any(value is not None for value in vars(args).values())
+    if saved:
+        from integrations.jiuwenswarm import saved_request
+
+        if not args.request_id or not REQUEST.fullmatch(args.request_id):
+            parser.error("saved request mode requires a valid --request-id")
+        for flag, digest in (("--investigation-sha256", args.investigation_sha256),
+                             ("--witness-sha256", args.witness_sha256)):
+            if digest is not None and not saved_request.SHA256.fullmatch(digest):
+                parser.error(f"{flag} requires a lowercase SHA-256")
+        if args.investigation_sha256 is None:
+            parser.error("saved request mode requires --investigation-sha256")
+    owner = _require_owner(saved)
+    if saved:
+        async def inspect_saved_request(request_id: str) -> dict:
+            """Verify saved evidence for the request selected in the server configuration."""
+            return saved_request.inspect(owner, args.request_id, request_id,
+                                         investigation_sha256=args.investigation_sha256,
+                                         witness_sha256=args.witness_sha256)
+
+        tools = [(inspect_saved_request, {"request_id"})]
+    else:
+        tools = [(get_capabilities, set()), (inspect_recorded_experiment, {"source_id"}),
+                 (verify_witness, {"source_id"})]
+    ReadOnlyMCP(tools).run(transport="stdio")
+
+
 if __name__ == "__main__":
-    server.run(transport="stdio")
+    main()

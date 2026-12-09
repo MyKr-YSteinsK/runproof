@@ -440,6 +440,12 @@ if ($commit) { $verifyArgs += @('--source-commit', $commit) }
 
 输入给出的文件路径读不到、摘要不符或配对失败时，退出码仍是 3，stdout 给出 JSON 错误。stderr 说明已核验的是哪一份，以及另一份未核验、尚未开始核验或属于不同执行。`WITNESS_PAIR_MISMATCH` 时可对照已核实的会话编号和完整摘要，向原交接人核对文件。只根据有独立可信摘要的核验结论确认收到的是指定的原字节。
 
+#### 用 JiuwenSwarm 按请求号核对保存的证据
+
+从 Reference Agent 网页保存同一会话的调查和原 Witness，记下原请求号。拿到可信交接的两个 SHA-256 后，将这组文件配置为本机只读 MCP 工具，再用原请求号调用 `inspect_saved_request`。更换请求或调查时重新登记所选文件。 [配置步骤](../../integrations/jiuwenswarm/README.md#verify-a-saved-reference-agent-request) · [RPF-262](https://github.com/MyKr-YSteinsK/runproof/issues/151)
+
+`SAVED_EFFECTS_CONFIRMED` 表示两份文件对应同一次执行，保存的两项业务读回都有状态与收据支持。`NEEDS_REVIEW` 时看 `pair` 和 `saved_readback`。例如原 Witness 配对成功而配置读回为 `UNCONFIRMED`，仍要保留原请求并转人工核对。终端可按上一节独立复核这两份文件。需要了解业务现状时，再回到可信原环境做只读调查。
+
 ### 复核跨域 Lab 的 RPF-59 原凭证
 
 用当前网页查看历史记录时，在仓库根准备两个 PowerShell 终端。两边的 `RPF_EW_LAB_GATEWAY_TOKEN` 使用同一个新随机值，至少 32 个字符。第一边的 `$py` 指向已核对的 CPython 3.14.7，第二边的 `$node` 指向已核对的 Node。

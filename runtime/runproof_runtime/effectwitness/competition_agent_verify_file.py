@@ -780,6 +780,11 @@ def _compare_files(first, raw, args, check):
     return 0
 
 
+def witness_matches_session(report, witness_raw):
+    """Compare the original session after independent verification of both files."""
+    return canonical(report["session"]) == canonical(json.loads(witness_raw)["session"])
+
+
 def _check_witness(investigation, raw, args, check):
     if "assessment" not in investigation:
         _reject("REJECTED", "INVESTIGATION_REQUIRED", args.summary, report="investigation")
@@ -792,7 +797,7 @@ def _check_witness(investigation, raw, args, check):
         _reject("REJECTED", "ORIGINAL_WITNESS_REQUIRED", args.summary, report="original_witness")
         return _handoff_failure(args.summary, investigation)
     report = json.loads(raw)
-    if canonical(report["session"]) != canonical(json.loads(witness_raw)["session"]):
+    if not witness_matches_session(report, witness_raw):
         _reject("REJECTED", "WITNESS_PAIR_MISMATCH", args.summary)
         return _handoff_failure(args.summary, investigation, witness)
     if args.summary:
