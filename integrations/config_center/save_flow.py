@@ -58,7 +58,8 @@ class SaveFlow:
 
     def _state(self):
         if not os.path.lexists(self.claim):
-            return READY
+            # A remaining reply record is enough to rule out a fresh send.
+            return UNKNOWN if os.path.lexists(self.delivery) else READY
         try:
             with self.delivery.open("rb") as file:
                 raw = file.read(MAX_MESSAGE + 1)

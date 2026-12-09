@@ -104,6 +104,26 @@ class ConfigCenterSaveFlowTests(unittest.TestCase):
         self.assertEqual(reopened.reconcile()["reason"], "READBACK_UNAVAILABLE")
         transport.assert_called_once()
 
+    def test_delivery_without_claim_still_blocks_dispatch_and_allows_readback(self):
+        flow = self.flow()
+        transport = Mock(return_value=200)
+        flow.submit(proposal_for(flow.observation(), SAVE), transport)
+        flow.claim.unlink()
+        for delivery in (flow.delivery.read_bytes(), b'{"state":"RE'):
+            with self.subTest(delivery=delivery):
+                flow.delivery.write_bytes(delivery)
+                reopened = self.flow()
+                view = reopened.observation()
+                self.assertEqual(view["state"], UNKNOWN)
+                self.assertEqual(reopened.submit(proposal_for(view, SAVE), transport),
+                                 {"decision": "REFUSED", "reason": "UNKNOWN_PENDING"})
+                self.assertEqual(reopened.reconcile()["reason"], "READBACK_UNAVAILABLE")
+                pin = write_json(self.folder / "snapshot.json", self.snapshot)
+                self.assertEqual(reopened.reconcile(pin)["status"], "CONFIRMED_COMMITTED")
+                self.assertEqual(reopened.delivery.read_bytes(), delivery)
+                self.assertFalse(reopened.claim.exists())
+        transport.assert_called_once()
+
     def test_http_success_still_requires_independent_readback(self):
         flow = self.flow()
         with self.assertRaisesRegex(ValueError, "SAVE_NOT_DISPATCHED"):

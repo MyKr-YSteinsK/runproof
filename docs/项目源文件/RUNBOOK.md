@@ -703,6 +703,8 @@ python -B -m runtime.runproof_runtime --agent-profile incident-remediation-agent
 
 回复丢失后，重新加载操作时沿用原目录。已有发送记录会拦住第二次写入提议。业务结果由独立进程核对原回执和对应历史。收到了 200 或读到相同的配置值时，也用相同的证据要求。回执读不到时，保留原请求号并转人工。 [RPF-258](https://github.com/MyKr-YSteinsK/runproof/issues/147)
 
+有 `delivery.json` 但缺少发送占位时，控制器按结果未知停手。保留已有回复记录与原请求号，可继续用可信快照只读对账。 [RPF-280](https://github.com/MyKr-YSteinsK/runproof/issues/169)
+
 本机复跑使用已校验的 ConfigCenter JAR、MySQL 8.0.46 和原锁定 SDK。为每一轮使用新的目录名。验收脚本启动一个独占的本机合成库，运行正常回包、提交后丢回复和读回权限不足三个对照，保全每次提议、拒发和独立复核的回执。
 
 ```powershell
