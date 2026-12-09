@@ -49,9 +49,13 @@ def inspect(owner, selected_request_id, request_id, *, investigation_sha256, wit
     pair = "NOT_CHECKED"
     if witness_raw is not None:
         pair = "WITNESS_MATCHED" if witness_matches_session(report, witness_raw) else "WITNESS_PAIR_MISMATCH"
+    completion = assessment["task_completion"]
+    if completion == "REQUIRES_SUCCESS_WITNESS" and pair == "WITNESS_MATCHED":
+        completion = "VERIFIED_BY_ORIGINAL_WITNESS"
     result = REVIEW | {
         "request_id": request_id, "session_id": checked["session_id"], "issuer": checked["issuer"],
         "source_sha256": digest(report["session"]["source"]), "recorded_status": assessment["recorded_status"],
+        "task_completion": completion,
         "investigation": {"status": checked["status"], "sha256": checked["sha256"]},
         "witness": {"status": witness["status"], "sha256": witness["sha256"]} if witness_raw is not None else witness,
         "pair": pair, "saved_readback": domains,

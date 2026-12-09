@@ -27,6 +27,8 @@ Register the entry and call `inspect_saved_request` with `{"request_id":"<origin
 
 `WITNESS_MATCHED` establishes the file pair. The `saved_readback` fields describe the effects at collection time. The original files remain available for independent terminal verification, and `issuer` is `NOT_ESTABLISHED`. For `INVESTIGATION_SOURCE_MISMATCH` or `WITNESS_SOURCE_MISMATCH`, use the Runbook to find the matching local source for the terminal check. [Source matching](../../docs/项目源文件/RUNBOOK.md#从本地-git-候选定位源码)
 
+`task_completion=VERIFIED_BY_ORIGINAL_WITNESS` verifies the original completed execution. A later saved readback can still require manual review. `REQUIRES_SUCCESS_WITNESS` indicates that the recorded completion needs the matching original Witness and its trusted fingerprint.
+
 ## Verify a saved ConfigCenter handoff
 
 Download the `RunProof ConfigCenter save handoff v1` file from the investigation page, together with its original intent and any snapshot named in the note. Retain the note's displayed SHA-256 through the trusted handoff. When the sender uses the terminal's `--print-handoff` output, they can get the saved note's hash with `Get-FileHash -LiteralPath $handoff -Algorithm SHA256`. [Get and verify the original files](../../docs/项目源文件/RUNBOOK.md#核对一次-configcenter-保存)

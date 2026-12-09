@@ -22,6 +22,7 @@
 
 | 任务 | 本机已验收 | 本机交付回执 |
 | --- | --- | --- |
+| [RPF-285](https://github.com/MyKr-YSteinsK/runproof/issues/174) | 22 项聚焦测试通过。普通 Python、Pydantic AI 和真实 JiuwenSwarm 对照三组原件，区分原执行完成、后来读回缺失和仍缺原凭证。 | `.local/rpf-285/delivery.json` |
 | [RPF-284](https://github.com/MyKr-YSteinsK/runproof/issues/173) | 2 项 Edge 回归通过。换文件、改可信指纹和粘贴新说明都清空旧请求，新增旧请求核验为 0。重新载入后仍可对照补件。 | `.local/rpf-284/delivery.json` |
 | [RPF-283](https://github.com/MyKr-YSteinsK/runproof/issues/172) | 42 项配置证据测试和 2 项 Edge 回归通过。同字节副本显示为原快照，错文件指纹照常拒绝，原件摘要一致。 | `.local/rpf-283/delivery.json` |
 | [RPF-282](https://github.com/MyKr-YSteinsK/runproof/issues/171) | 52 项聚焦回归通过。独立终端在三个保全操作目录区分收到回复、丢回复后已确认和仍缺读回，保留原文件。 | `.local/rpf-282/delivery.json` |
@@ -43,8 +44,8 @@
 
 ### 已核对的远端基线
 
-- **产品 CI。** RPF-283 提交 `a2bacce03424bbad460f5d0e82e80a66c3fcfe3c` 的 565 项通过。 [产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/48405593881/job/148666850278)
-- **Canonical Gate。** 同一提交的 `product-runtime/v33` 有 987 项必需检查，982 项通过、5 项允许跳过、0 缺项。 [Canonical Gate](https://github.com/MyKr-YSteinsK/runproof/actions/runs/48405593805/job/148666849712)
+- **产品 CI。** RPF-284 提交 `b8e5b3b01bba9fafe21dd4ac0323ccd3bbb648c6` 的 565 项通过。 [产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/48408105662/job/148675863126)
+- **Canonical Gate。** 同一提交的 `product-runtime/v33` 有 987 项必需检查，982 项通过、5 项允许跳过、0 缺项。 [Canonical Gate](https://github.com/MyKr-YSteinsK/runproof/actions/runs/48408105562/job/148675853637)
 
 RPF-273 至 RPF-278 的完整提交、产品检查、门禁与本机原始回执见 `.local/rpf-278/series-summary.json`。
 

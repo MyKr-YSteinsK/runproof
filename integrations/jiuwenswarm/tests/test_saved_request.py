@@ -90,6 +90,7 @@ class SavedRequestTests(unittest.TestCase):
         self.assertEqual([path.name for path in prepared.iterdir()], ["investigation.json"])
         result = saved_request.inspect(prepared, REQUEST_ID, REQUEST_ID, investigation_sha256=self.investigation_sha)
         self.assertEqual((result["status"], result["pair"]), ("NEEDS_REVIEW", "NOT_CHECKED"))
+        self.assertEqual(result["task_completion"], "REQUIRES_SUCCESS_WITNESS")
         self.assertEqual(result["investigation"]["status"], "VERIFIED_ANCHORED")
 
     def test_prepare_rejects_verified_foreign_witness_with_same_request(self):
@@ -116,6 +117,7 @@ class SavedRequestTests(unittest.TestCase):
         result = self.inspect()
         self.assertEqual(result["status"], "SAVED_EFFECTS_CONFIRMED")
         self.assertEqual(result["pair"], "WITNESS_MATCHED")
+        self.assertEqual(result["task_completion"], "VERIFIED_BY_ORIGINAL_WITNESS")
         self.assertEqual(result["request_id"], REQUEST_ID)
         self.assertEqual(result["session_id"], self.report["session"]["session_id"])
         self.assertEqual(result["issuer"], "NOT_ESTABLISHED")
@@ -132,6 +134,7 @@ class SavedRequestTests(unittest.TestCase):
         self.investigation_sha = sha256(raw).hexdigest()
         result = self.inspect()
         self.assertEqual((result["pair"], result["recorded_status"]), ("WITNESS_MATCHED", "COMPLETED"))
+        self.assertEqual(result["task_completion"], "VERIFIED_BY_ORIGINAL_WITNESS")
         self.assertEqual((result["status"], result["next"]), ("NEEDS_REVIEW", "MANUAL_REVIEW_NO_REPLAY"))
         self.assertEqual(result["saved_readback"][1]["effect"], "UNCONFIRMED")
         self.assertEqual(result["saved_readback"][1]["gaps"], ["TARGET_UNREADABLE"])
@@ -148,6 +151,7 @@ class SavedRequestTests(unittest.TestCase):
         result = self.inspect()
         self.assertEqual(result["witness"]["status"], "VERIFIED_ANCHORED")
         self.assertEqual((result["pair"], result["status"]), ("WITNESS_PAIR_MISMATCH", "NEEDS_REVIEW"))
+        self.assertEqual(result["task_completion"], "REQUIRES_SUCCESS_WITNESS")
         self.assertEqual(result["session_id"], self.report["session"]["session_id"])
 
     def test_missing_or_unanchored_witness_requires_review(self):

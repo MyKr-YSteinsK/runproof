@@ -446,6 +446,8 @@ if ($commit) { $verifyArgs += @('--source-commit', $commit) }
 
 `SAVED_EFFECTS_CONFIRMED` 表示两份文件对应同一次执行，保存的两项业务读回都有状态与收据支持。`NEEDS_REVIEW` 时看 `pair` 和 `saved_readback`。例如原 Witness 配对成功而配置读回为 `UNCONFIRMED`，仍要保留原请求并转人工核对。终端可按上一节独立复核这两份文件。需要了解业务现状时，再回到可信原环境做只读调查。
 
+`task_completion=VERIFIED_BY_ORIGINAL_WITNESS` 表示原执行已由匹配的原凭证证实完成。后来保存的读回仍可能缺失，并继续按 `NEEDS_REVIEW` 转人工。仅取得调查或原凭证错配时，按 `REQUIRES_SUCCESS_WITNESS` 补取该次执行的原凭证和可信指纹。 [RPF-285](https://github.com/MyKr-YSteinsK/runproof/issues/174)
+
 #### 用 Pydantic AI 对照同一份保存证据
 
 先按上节准备 Reference Agent 条目，或按 [ConfigCenter 交接](#用-jiuwenswarm-核对-configcenter-保存交接) 准备配置保存条目。将本机准备命令输出的 JSON 保存为 UTF-8 文件，把路径设为 `$entryFile`。把 `$agentPy` 设为已核对且装有 `pydantic-ai-slim==2.57.0` 的 Python。回到 RunProof 仓库根目录运行。
