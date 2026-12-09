@@ -213,7 +213,7 @@ async function browserScratch(task) {
   assert.ok(buildRelative && !buildRelative.startsWith("..") && !isAbsolute(buildRelative), "the test serves a build under .local");
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
   assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261",
-    "rpf-264", "rpf-265", "rpf-266", "rpf-268"].includes(scratchTask));
+    "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
   await mkdir(scratchParent, { recursive: true });
   assert.equal(await realpath(scratchParent), scratchParent);
@@ -627,6 +627,16 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
     await tab.click(buttons, "Load handoff summary");
     assert.equal(await count(tab), before);
   }
+  async function loadHandoffFile(tab, note, anchor = note.hash) {
+    if (!await tab.evaluate("document.getElementById('ca-config-save-import').open")) {
+      await tab.click("#ca-config-save-import > summary", "Load from handoff");
+    }
+    await pick(tab, "handoffFile", { file: note.path });
+    if (anchor !== null) await fill(tab, "handoffFileSha", anchor);
+    const before = await count(tab);
+    await tab.click(buttons, "Load handoff file");
+    assert.equal(await count(tab), before);
+  }
   async function add(tab, file, pin = file.hash) {
     await pick(tab, "additionalSnapshot", file);
     await fill(tab, "additionalSha", pin);
@@ -668,7 +678,21 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
   await open(receiver);
   await loadHandoff(receiver, sent.replace(" v1", " v2"));
   await has(receiver, "The handoff text is invalid.");
-  await loadHandoff(receiver, sent);
+  await loadHandoffFile(receiver, downloadedInitial, null);
+  await has(receiver, "Check the format of the trusted SHA-256.");
+  await loadHandoffFile(receiver, downloadedInitial, "0".repeat(64));
+  await has(receiver, "The file does not match the trusted SHA-256.");
+  assert.equal(await receiver.evaluate("document.querySelector('#ca-config-save [name=requestNumber]').readOnly"), false);
+  for (const [name, bytes, reason] of [
+    ["unreadable-text.txt", Buffer.from([255]), "This handoff file could not be loaded."],
+    ["oversized-text.txt", Buffer.alloc(2049, 65), "The handoff file may be at most 2 KiB."],
+  ]) {
+    const path = join(scratch, name);
+    await writeFile(path, bytes);
+    await loadHandoffFile(receiver, { path, hash: digest(bytes) });
+    await has(receiver, reason);
+  }
+  await loadHandoffFile(receiver, downloadedInitial, downloadedInitial.hash.toUpperCase());
   await has(receiver, "Handoff request and fingerprints loaded.");
   assert.equal(await count(receiver), 0);
   assert.equal(await receiver.evaluate("document.querySelector('" + control("intentSha") + "').value"), intent.hash);
@@ -742,6 +766,30 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
   assert.equal(await read(receiver, comparison), undefined);
   assert.equal(await receiver.evaluate("Boolean(document.querySelector('#ca-config-save dd'))"), false);
   assert.equal(await read(receiver, panel + " .ca-handoff-file"), undefined);
+
+  await receiver.evaluate(`(() => {
+    const originalRead = File.prototype.arrayBuffer;
+    File.prototype.arrayBuffer = function () {
+      if (this.name !== ${JSON.stringify(downloadedInitial.name)}) return originalRead.call(this);
+      return originalRead.call(this).then(bytes => new Promise(resolve => {
+        window.finishHandoffRead = () => { resolve(bytes); setTimeout(() => window.handoffReadFinished = true, 0); };
+      }));
+    };
+    return true;
+  })()`);
+  const beforeFileClear = await count(receiver);
+  await loadHandoffFile(receiver, downloadedInitial);
+  await has(receiver, "Checking the handoff file fingerprint.");
+  await until("handoff file read is held", () => receiver.evaluate("typeof finishHandoffRead === 'function'"));
+  await receiver.click(buttons, "Clear configuration evidence");
+  await receiver.evaluate("finishHandoffRead();true");
+  await until("obsolete handoff file read completes", () => receiver.evaluate("window.handoffReadFinished === true"));
+  assert.equal(await count(receiver), beforeFileClear);
+  assert.ok(!await receiver.hasText("Handoff request and fingerprints loaded."));
+  assert.equal(await receiver.evaluate("document.querySelector('#ca-config-save [name=requestNumber]').value"), "");
+  const importResult = { fileLoaded: true, wrongFingerprintRejected: true, malformedAndOversizedRejected: true,
+    discardedLateRead: true, importRequests: 0, provider: 0 };
+  t.diagnostic("RPF-269 " + JSON.stringify(importResult));
 
   for (const width of [390, 1280]) {
     await sender.page("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: false });
@@ -845,7 +893,7 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
   const result = { browser: browser.product, received: true, compared: true, delayed: true, refusedCopy: true,
     terminalExits: [2, 0], widths: [390, 1280], externalRequests, provider: 0 };
   await writeFile(join(scratch, "config-handoff-browser.json"), JSON.stringify({ ...result, sent, latest,
-    supplementPreparation, downloadsResult, downloadedInitial, downloadedUpdate,
+    supplementPreparation, downloadsResult, importResult, downloadedInitial, downloadedUpdate,
     pins: { intent: intent.hash, snapshot: snapshot.hash, later: later.hash,
       wrongRequest: wrongRequest.hash, wrongTarget: wrongTarget.hash } }, null, 2));
   t.diagnostic("RPF-260 " + JSON.stringify(result));

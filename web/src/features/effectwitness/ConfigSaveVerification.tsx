@@ -5,7 +5,7 @@ import {
   type ConfigSaveHandoff, type ConfigSaveVerdict,
 } from "./configSaveHandoff";
 import { HandoffSummary } from "./HandoffSummary";
-import { requestLocalProduct } from "./productLocalApi";
+import { evidenceSha256, requestLocalProduct } from "./productLocalApi";
 
 const localPage = "http://127.0.0.1:4187";
 const maxFileBytes = 32 * 1024;
@@ -35,6 +35,10 @@ const reasons = new Map<string, Translation>([
   ["INVALID_INTENT", ["请选择原意图文件并填写其完整 SHA-256。", "Select the original intent file and enter its full SHA-256."]],
   ["INVALID_SNAPSHOT", ["请同时提供快照文件与完整 SHA-256，或清空两项。", "Supply both the snapshot and its full SHA-256, or clear both fields."]],
   ["HANDOFF_SNAPSHOT_REQUIRED", ["请选择原交接中的只读快照。", "Choose the original snapshot from the handoff."]],
+  ["HANDOFF_FILE_REQUIRED", ["请选择 RunProof 交接说明文件。", "Select a RunProof handoff file."]],
+  ["HANDOFF_FILE_TOO_LARGE", ["交接说明文件最多 2 KiB。", "The handoff file may be at most 2 KiB."]],
+  ["INVALID_HANDOFF_FILE", ["无法载入这份交接文件。请选择完整的 UTF-8 RunProof 交接说明。",
+    "This handoff file could not be loaded. Select a complete UTF-8 RunProof handoff."]],
   ["INVALID_ADDITIONAL_SNAPSHOT", ["请同时提供补充快照与它的完整 SHA-256，或清空两项。",
     "Supply both the additional snapshot and its full SHA-256, or clear both fields."]],
   ["INVALID_FILE_SHA256", ["请核对可信 SHA-256 的格式。", "Check the format of the trusted SHA-256."]],
@@ -110,8 +114,18 @@ export function ConfigSaveVerification({ label }: { label: Label }) {
   const [handoff, setHandoff] = useState<ConfigSaveHandoff | null>(null);
   const [fieldsVersion, setFieldsVersion] = useState(0);
   const [invalidHandoff, setInvalidHandoff] = useState(false);
+  const [handoffFileStatus, setHandoffFileStatus] = useState<string | null>(null);
   const active = useRef<AbortController | null>(null);
-  useEffect(() => () => active.current?.abort(), []);
+  const handoffRead = useRef(0);
+  useEffect(() => () => {
+    active.current?.abort();
+    handoffRead.current += 1;
+  }, []);
+
+  function cancelHandoffRead() {
+    handoffRead.current += 1;
+    setHandoffFileStatus(null);
+  }
 
   function clearResult() {
     active.current?.abort();
@@ -141,13 +155,41 @@ export function ConfigSaveVerification({ label }: { label: Label }) {
   function loadHandoff(form: HTMLFormElement | null) {
     const input = form?.elements.namedItem("handoff");
     if (!(input instanceof HTMLTextAreaElement)) return;
+    cancelHandoffRead();
     const incoming = parseConfigSaveHandoff(input.value);
     resetFiles(incoming);
     setInvalidHandoff(!incoming);
   }
 
+  async function loadHandoffFile(form: HTMLFormElement | null) {
+    if (!form) return;
+    const fields = new FormData(form);
+    const file = pickedFile(fields, "handoffFile");
+    const anchor = String(fields.get("handoffFileSha") ?? "").trim().toLowerCase();
+    const reading = ++handoffRead.current;
+    resetFiles(null);
+    setInvalidHandoff(false);
+    if (!file) return setHandoffFileStatus("HANDOFF_FILE_REQUIRED");
+    if (file.size > configSaveHandoffLimit) return setHandoffFileStatus("HANDOFF_FILE_TOO_LARGE");
+    if (!fingerprint.test(anchor)) return setHandoffFileStatus("INVALID_FILE_SHA256");
+    setHandoffFileStatus("reading");
+    try {
+      const bytes = await file.arrayBuffer();
+      if (reading !== handoffRead.current) return;
+      const actual = await evidenceSha256(bytes);
+      if (reading !== handoffRead.current) return;
+      if (actual !== anchor) return setHandoffFileStatus("FILE_DIGEST_MISMATCH");
+      const incoming = parseConfigSaveHandoff(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+      resetFiles(incoming);
+      setHandoffFileStatus(incoming ? null : "INVALID_HANDOFF_FILE");
+    } catch {
+      if (reading === handoffRead.current) setHandoffFileStatus("INVALID_HANDOFF_FILE");
+    }
+  }
+
   async function verify(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (handoffFileStatus === "reading") return;
     clearResult();
     const fields = new FormData(event.currentTarget);
     const field = (name: string) => String(fields.get(name) ?? "").trim();
@@ -210,16 +252,29 @@ export function ConfigSaveVerification({ label }: { label: Label }) {
   const comparison = Boolean(earlierHandoff && laterHandoff);
   const latestResult = extra?.result ?? checked?.original.result;
   const inputError = check?.kind === "error" && reasons.get(check.reason);
+  const handoffFileError = handoffFileStatus && reasons.get(handoffFileStatus);
   const plainInput = { type: "text", autoComplete: "off", autoCapitalize: "none", spellCheck: false };
   const fileInput = { type: "file", accept: ".json,application/json" };
   return <details id="ca-config-save">
     <summary>{label("核对 ConfigCenter 配置保存", "Check a ConfigCenter save")}</summary>
     <form className="ca-config-save-form" aria-describedby="ca-config-save-help"
-      onSubmit={verify} onChange={clearResult} onReset={() => { resetFiles(null); setInvalidHandoff(false); }}>
+      onSubmit={verify} onChange={() => { cancelHandoffRead(); clearResult(); }}
+      onReset={() => { cancelHandoffRead(); resetFiles(null); setInvalidHandoff(false); }}>
       <p id="ca-config-save-help">{label("从可信交接记录取得原请求号和文件摘要。没有只读快照时，可以先核对原意图。",
         "Use the request number and fingerprints from a trusted handoff. You can check the original intent while the snapshot is missing.")}</p>
       <details id="ca-config-save-import">
         <summary>{label("从交接说明载入", "Load from handoff")}</summary>
+        <div className="ca-prepared-fields">
+          <label>{label("交接说明文件", "Handoff file")}
+            <input name="handoffFile" type="file" accept=".txt,text/plain" /></label>
+          <label>{label("说明文件可信 SHA-256", "Trusted handoff file SHA-256")}
+            <input name="handoffFileSha" {...plainInput} /></label>
+        </div>
+        <div className="ca-actions"><button type="button" disabled={handoffFileStatus === "reading"}
+          onClick={event => void loadHandoffFile(event.currentTarget.form)}>
+          {label("载入交接文件", "Load handoff file")}</button></div>
+        {handoffFileStatus === "reading" && <p role="status">{label("正在核对交接文件指纹。", "Checking the handoff file fingerprint.")}</p>}
+        {handoffFileError && <p role="alert">{label(...handoffFileError)}</p>}
         <label>{label("配置证据交接说明", "Configuration evidence handoff")}
           <textarea name="handoff" rows={4} maxLength={configSaveHandoffLimit + 1} spellCheck={false}
             onChange={() => setInvalidHandoff(false)} /></label>
@@ -254,7 +309,8 @@ export function ConfigSaveVerification({ label }: { label: Label }) {
         </div>
       </div>
       <div className="ca-actions">
-        <button type="submit" disabled={check?.kind === "checking"}>{label("核对配置证据", "Verify configuration evidence")}</button>
+        <button type="submit" disabled={check?.kind === "checking" || handoffFileStatus === "reading"}>
+          {label("核对配置证据", "Verify configuration evidence")}</button>
         {hasSnapshot && !handoff && <button type="button" onClick={event => clearSnapshot(event.currentTarget.form)}>
           {label("移除快照", "Remove snapshot")}</button>}
         <button type="reset">{label("清空配置证据", "Clear configuration evidence")}</button>
