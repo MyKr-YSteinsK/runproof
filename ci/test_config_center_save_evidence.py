@@ -357,6 +357,29 @@ class ConfigCenterHandoffTests(unittest.TestCase):
                 })
                 self.assertIn("evidence is contradictory", human)
 
+    def test_config_rollback_guidance_requires_confirmed_no_effect(self):
+        intent, snapshot = observations()
+        self.intent_file = self.folder / "intent.json"
+        intent_pin = write_json(self.intent_file, intent)
+        note_path = self.folder / "handoff.txt"
+        unresolved = snapshot | {"receipt": None, "originalHistory": None, "current": intent["before"],
+                                 "historyCount": 0, "namespaceRevision": 0}
+        rollback = unresolved | {"rollback": {"kind": ROLLBACK_KIND, "httpStatus": 500, "serverLogSha256": "d" * 64}}
+        for snapshot in (rollback, None, unresolved):
+            with self.subTest(snapshot=snapshot):
+                confirmed = snapshot is rollback
+                pin = write_json(self.snapshot_file, snapshot) if snapshot is not None else None
+                note = verified_handoff(inspect_save(intent, snapshot), 1, intent_pin, pin)
+                raw = handoff_text(note).encode("ascii")
+                note_path.write_bytes(raw)
+                result = config_save.inspect(self.folder, "original", "original", sha256(raw).hexdigest())
+                self.assertEqual(result.get("operatorAction"), "REPORT_NO_EFFECT" if confirmed else None)
+                self.assertEqual(result["next"], "REVIEW_SAVED_EVIDENCE" if confirmed else "MANUAL_REVIEW_NO_REPLAY")
+                snapshot_args = ["--snapshot", str(self.snapshot_file)] if snapshot is not None else []
+                code, _, human = self.check("--handoff", str(note_path), *snapshot_args, "--summary", "en-US")
+                self.assertEqual(code, 0 if confirmed else 2)
+                self.assertEqual("close this investigation" in human, confirmed)
+
     def test_config_handoff_refuses_to_pair_wrong_request_wrong_database_and_wrong_bytes(self):
         _, summary, _ = self.check(*self.direct, "--print-handoff")
         self.handoff_file.write_text(summary, encoding="utf-8")

@@ -660,6 +660,8 @@ python -B -m runtime.runproof_runtime --agent-profile incident-remediation-agent
 | 2 · `NEEDS_REVIEW` | 原回执缺失、读回不可用或身份及业务证据冲突。保留原请求号，暂停写入。 |
 | 3 · `REJECTED` | 要求的文件身份或格式不匹配。按原请求重新获取正确信息。 |
 
+已确认回滚时，记录原保存未生效并结束这次调查。再次写入需单独批准。只读 Agent 在这类结果中给出 `operatorAction=REPORT_NO_EFFECT`。原回执或读回缺失时继续保留请求号，暂停写入，待取到可信证据再核对。 [RPF-274](https://github.com/MyKr-YSteinsK/runproof/issues/163)
+
 只有原请求文件时，省略两个 `--snapshot` 选项，结果为待人工。`--summary` 支持 `zh-CN` 或 `en-US`，说明输出到标准错误，机器可读的 JSON 仍在标准输出。已有的 `integrations.config_center.save_evidence` 入口也可直接核对文件。可信摘要用于确认收到的字节，证据采集方及权限由交接渠道建立。
 
 网页关闭后，把收到的交接说明路径设为 `$handoff`，把可信渠道提供的说明文件 SHA-256 设为 `$handoffPin`。终端先核对说明的原字节，再读原意图和快照。说明已登记原快照时，一并提供 `--snapshot $originalSnapshot`。仅核对原件时，省略两项补件参数。旧的无指纹说明也可按原命令复核其内容。 [终端交接](https://github.com/MyKr-YSteinsK/runproof/issues/150) · [文件指纹](https://github.com/MyKr-YSteinsK/runproof/issues/159)

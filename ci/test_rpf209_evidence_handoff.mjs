@@ -213,7 +213,7 @@ async function browserScratch(task) {
   assert.ok(buildRelative && !buildRelative.startsWith("..") && !isAbsolute(buildRelative), "the test serves a build under .local");
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
   assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261",
-    "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273"].includes(scratchTask));
+    "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
   await mkdir(scratchParent, { recursive: true });
   assert.equal(await realpath(scratchParent), scratchParent);
@@ -491,8 +491,12 @@ test("the browser checks ConfigCenter evidence through the original verifier and
   assert.equal(await calls(), before);
   await useSnapshot(missingReceipt);
   await outcome("missing receipt", "The snapshot has no receipt for this request.", ["1", "Unverified", "3"]);
+  assert.ok((await text()).includes("pause further writes"));
+  assert.ok(!(await text()).includes("close this investigation"));
   await useSnapshot(rollback);
   await outcome("rollback", "Rollback confirmed", ["1", "None", "1"]);
+  assert.ok((await text()).includes("close this investigation"));
+  assert.ok((await text()).includes("Any further write requires separate approval."));
 
   await useSnapshot(snapshot);
   await evaluate("window.holdConfigReply = true");
@@ -501,6 +505,8 @@ test("the browser checks ConfigCenter evidence through the original verifier and
   await click(panel + " button", "Remove snapshot");
   assert.equal(await evaluate("document.activeElement.name"), "snapshot");
   await outcome("missing snapshot", "The read-only snapshot is missing.", ["1", "Unverified", "Unverified"]);
+  assert.ok((await text()).includes("pause further writes"));
+  assert.ok(!(await text()).includes("close this investigation"));
   await evaluate("deliverConfigReply();true");
   await until("held result was read", () => evaluate("heldConfigReplyRead === true"));
   assert.deepEqual(await versions(), ["1", "Unverified", "Unverified"]);
@@ -528,6 +534,7 @@ test("the browser checks ConfigCenter evidence through the original verifier and
     "config-save", "--request", operation.number, intent.file, "--intent-sha256", intent.hash,
     "--snapshot", snapshot.file, "--snapshot-sha256", snapshot.hash]);
   assert.equal(check.exit, 0, check.stderr);
+  console.log("RPF274_CONFIG_SAVE_GUIDANCE_OK rollback=close unknown=pause");
   assert.deepEqual(JSON.parse(check.stdout), { status: "CONFIRMED_COMMITTED", reason: "ORIGINAL_RECEIPT_AND_HISTORY_MATCH",
     requestNumber: operation.number, originalVersion: 2, currentVersion: 3 });
   for (const file of [intent, snapshot, otherIntent, other, missingReceipt, rollback]) {
@@ -760,6 +767,7 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
     await sideBySide(sender, "Save confirmed", "Rollback confirmed");
     await has(sender, "The save and rollback evidence conflict for the same request.");
     await has(sender, "pause further writes");
+    assert.ok(!(await read(sender, panel)).includes("close this investigation"));
     assert.equal(await read(sender, panel + " .ca-handoff-file"), undefined);
     assert.equal(await read(sender, panel + " pre"), undefined);
   }

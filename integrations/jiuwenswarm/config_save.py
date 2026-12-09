@@ -52,6 +52,8 @@ def inspect(owner, selected_request, request_id, handoff_sha256, *, additional_s
         comparison = checked_additional or {"status": additional["status"], "reason": additional["reason"]}
         output = compare_snapshots(checked_note, comparison, comparable=checked_additional is not None)
     needs_review = output["status"] == "NEEDS_REVIEW" or output.get("comparable") is False
+    if not needs_review and output["status"] == "CONFIRMED_ROLLED_BACK":
+        output = output | {"operatorAction": "REPORT_NO_EFFECT"}
     return output | {
         "handoffSha256": handoff_sha256, "handoffVerification": "VERIFIED_ANCHORED",
         "next": REVIEW if needs_review else "REVIEW_SAVED_EVIDENCE",

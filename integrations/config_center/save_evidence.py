@@ -26,7 +26,7 @@ EXIT = {"CONFIRMED_COMMITTED": 0, "CONFIRMED_ROLLED_BACK": 0, "NEEDS_REVIEW": 2,
 SUMMARY = {
     "zh-CN": {
         "CONFIRMED_COMMITTED": "已查到原请求的成功回执和对应历史。",
-        "CONFIRMED_ROLLED_BACK": "已查到原请求的回滚证据，配置保持原版本。",
+        "CONFIRMED_ROLLED_BACK": "原请求已回滚，配置保持原版本。记录此次保存未生效并结束此次调查。再次写入需要单独批准。",
         "NEEDS_REVIEW": "请保留原请求号，暂停写入，取得原库的可信回执后再核对。",
         "CONTRADICTORY_EVIDENCE": "同一请求的证据互相矛盾。请保留原请求号和两份材料，暂停写入并转人工核对。",
         "REJECTED": "请从原交接记录核对请求号、文件和摘要，再提交核验。",
@@ -45,7 +45,9 @@ SUMMARY = {
     },
     "en-US": {
         "CONFIRMED_COMMITTED": "The original request receipt matches its saved history.",
-        "CONFIRMED_ROLLED_BACK": "The original request was rolled back and the configuration kept its initial version.",
+        "CONFIRMED_ROLLED_BACK": ("The original request rolled back and the configuration kept its initial version. "
+                                  "Record that this save had no effect and close this investigation. "
+                                  "Any further write requires separate approval."),
         "NEEDS_REVIEW": "Keep the original request number and pause writes until trusted evidence is available.",
         "CONTRADICTORY_EVIDENCE": "The evidence is contradictory. Keep the original request number and both files, pause writes, and request a manual review.",
         "REJECTED": "Check the request number, files, and fingerprints against the original handoff.",

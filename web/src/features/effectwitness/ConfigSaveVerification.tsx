@@ -253,6 +253,8 @@ export function ConfigSaveVerification({ label }: { label: Label }) {
   const summary = conflict ? null : laterHandoff || earlierHandoff;
   const comparison = Boolean(earlierHandoff && laterHandoff);
   const latestResult = extra?.result ?? checked?.original.result;
+  const rollbackConfirmed = !conflict && !checked?.handoffMismatch && checked?.extra !== "unavailable"
+    && latestResult?.status === "CONFIRMED_ROLLED_BACK";
   const inputError = check?.kind === "error" && reasons.get(check.reason);
   const handoffFileError = handoffFileStatus && reasons.get(handoffFileStatus);
   const plainInput = { type: "text", autoComplete: "off", autoCapitalize: "none", spellCheck: false };
@@ -329,6 +331,8 @@ export function ConfigSaveVerification({ label }: { label: Label }) {
         {conflict && <p><strong>{label("同一请求的提交与回滚证据冲突。", "The save and rollback evidence conflict for the same request.")}</strong></p>}
         {(conflict || latestResult?.status === "NEEDS_REVIEW") && <p>{label("保留原请求号，暂停再次写入，补齐可信证据后再决定下一步。",
           "Keep the original request number, pause further writes, and obtain trusted evidence before deciding what to do next.")}</p>}
+        {rollbackConfirmed && <p>{label("记录此次保存未生效并结束此次调查。再次写入需要单独批准。",
+          "Record that this save had no effect and close this investigation. Any further write requires separate approval.")}</p>}
       </div>
       {inputError && <p role="alert">{label(...inputError)}</p>}
       {checked?.handoffMismatch && <p role="alert">{label("交接说明里的结论与原件复核不一致。请向交接人重新核对说明。",
