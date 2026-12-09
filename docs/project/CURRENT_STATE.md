@@ -22,6 +22,7 @@
 
 | 任务 | 本机已验收 | 本机交付回执 |
 | --- | --- | --- |
+| [RPF-275](https://github.com/MyKr-YSteinsK/runproof/issues/164) | 2 项 Edge 回归通过。四种补件失败显示人工处置，原摘要可逐字节下载，修正补件后恢复同一请求的两份版本对照。 | `.local/rpf-275/delivery.json` |
 | [RPF-274](https://github.com/MyKr-YSteinsK/runproof/issues/163) | 40 项 ConfigCenter 测试和 2 项 Edge 回归通过。真实 JiuwenSwarm、Pydantic AI 和终端对照已回滚、缺读回、读回缺回执三组，只有已确认回滚给出结案指引。 | `.local/rpf-274/delivery.json` |
 | [RPF-273](https://github.com/MyKr-YSteinsK/runproof/issues/162) | 39 项 ConfigCenter 测试和 2 项 Edge 回归通过。提交与回滚证据相反时，两种顺序均保留原件与补件，终端退出 2，只读 Agent 转人工，网页停止生成单份结论摘要。 | `.local/rpf-273/delivery.json` |
 | [RPF-267](https://github.com/MyKr-YSteinsK/runproof/issues/156) | 52 项聚焦测试通过。Pydantic AI 2.57.0 与真实 JiuwenSwarm、独立终端对照 4 组，另有两组错请求。每组 SDK 调用只读取一次，证据摘要和修改时间一致，Provider 0。 | `.local/rpf-267/delivery.json` |
@@ -33,8 +34,8 @@
 
 ### 已核对的远端基线
 
-- **产品 CI。** RPF-273 提交 `2300d257253606af70abf28502301d931fd21fd9` 的 556 项通过。 [产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/48329700361/job/148394441200)
-- **Canonical Gate。** 同一提交的 `product-runtime/v33` 有 987 项必需检查，982 项通过、5 项允许跳过、0 缺项。 [Canonical Gate](https://github.com/MyKr-YSteinsK/runproof/actions/runs/48329699853/job/148394441604)
+- **产品 CI。** RPF-274 提交 `c9f6885683574cdca2f16daf7549b88101ca92b7` 的 557 项通过。 [产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/48332945231/job/148406095660)
+- **Canonical Gate。** 同一提交的 `product-runtime/v33` 有 987 项必需检查，982 项通过、5 项允许跳过、0 缺项。 [Canonical Gate](https://github.com/MyKr-YSteinsK/runproof/actions/runs/48332945178/job/148406097151)
 
 本阶段文档提交的复核记录在 `.local/rpf-272/delivery.json`。从首页或接手页可按手头原件进入实际操作。 [接手索引](../项目源文件/HANDOFF_INDEX.md#收到保存文件时)
 

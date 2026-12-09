@@ -213,7 +213,7 @@ async function browserScratch(task) {
   assert.ok(buildRelative && !buildRelative.startsWith("..") && !isAbsolute(buildRelative), "the test serves a build under .local");
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
   assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261",
-    "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274"].includes(scratchTask));
+    "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
   await mkdir(scratchParent, { recursive: true });
   assert.equal(await realpath(scratchParent), scratchParent);
@@ -595,6 +595,9 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
         if (init?.method !== "POST") return request(path, init);
         const body = JSON.parse(init.body);
         configPosts.push({path, body});
+        if (window.unavailableSupplement && body.snapshot?.sha256 === window.unavailableSupplement) {
+          throw new Error("Synthetic supplement diagnostics");
+        }
         const shouldHold = body.snapshot?.sha256 === window.holdSnapshot && Boolean(window.holdSnapshot);
         const reply = await request(path, init);
         if (!shouldHold) return reply;
@@ -655,14 +658,14 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
     await tab.click(panel + " details > summary", title);
     return tab.copy("Copy handoff summary", buttons);
   }
-  async function downloadSummary(tab, text, label) {
+  async function downloadSummary(tab, text, label, savedName) {
     const raw = Buffer.from(text, "utf8");
     const hash = digest(raw);
     const name = `config-save-${hash.slice(0, 16)}-handoff.txt`;
     await until("download fingerprint matches the visible note",
       async () => (await read(tab, panel + " .ca-handoff-file code")) === hash);
     const requests = await count(tab);
-    const file = await tab.download(label, name, raw, 0, name, panel + " .ca-handoff-file button");
+    const file = await tab.download(label, name, raw, 0, savedName ?? name, panel + " .ca-handoff-file button");
     assert.equal(await count(tab), requests);
     return { path: file, name, hash };
   }
@@ -745,13 +748,33 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
   await add(sender, later);
   await verify(sender);
   await sideBySide(sender, "Version at snapshot time\n3", "Version at snapshot time\n4");
-  for (const [file, reason] of [[wrongRequest, "The snapshot belongs to a different configuration request."],
-    [wrongTarget, "The snapshot comes from a different database."]]) {
-    await add(sender, file);
+  for (const [file, pin, reason] of [
+    [wrongRequest, wrongRequest.hash, "The snapshot belongs to a different configuration request."],
+    [wrongTarget, wrongTarget.hash, "The snapshot comes from a different database."],
+    [later, "0".repeat(64), "The file does not match the trusted SHA-256."],
+    [later, later.hash, "The additional snapshot could not be verified."],
+  ]) {
+    await add(sender, file, pin);
+    await sender.evaluate("window.unavailableSupplement=" + JSON.stringify(pin === later.hash ? pin : ""));
     await verify(sender);
     await has(sender, reason);
+    await has(sender, "pause further writes");
+    await has(sender, "The handoff summary covers the verified original evidence.");
+    await has(sender, "Verified original evidence handoff summary");
     assert.equal(await read(sender, comparison), undefined);
+    assert.ok(!(await read(sender, panel)).includes("Additional snapshot handoff summary"));
   }
+  const retained = await copySummary(sender, "Verified original evidence handoff summary");
+  assert.equal(retained, latest);
+  const retainedDownload = await downloadSummary(sender, retained, "Download handoff file", "retained original handoff.txt");
+  assert.equal(retainedDownload.hash, downloadedUpdate.hash);
+  await sender.evaluate("window.unavailableSupplement=''; true");
+  await verify(sender);
+  await sideBySide(sender, "Version at snapshot time\n3", "Version at snapshot time\n4");
+  assert.ok(!(await read(sender, panel)).includes("Verified original evidence handoff summary"));
+  assert.match(await sender.evaluate("document.querySelector('#ca-config-save pre').textContent"),
+    new RegExp("snapshotSha256=" + later.hash));
+  console.log("RPF275_CONFIG_SAVE_SUPPLEMENT_OK failures=4 original_bytes=equal retry=verified");
 
   const rollbackNote = run(python, ["-E", "-S", "-B", "-m",
     "runtime.runproof_runtime.effectwitness.competition_agent_investigate", "config-save", intent.file,
