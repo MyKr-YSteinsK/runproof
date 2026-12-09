@@ -3,10 +3,12 @@ from __future__ import annotations
 
 import argparse
 from collections.abc import Callable
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
 import re
+from struct import pack
 import sys
 
 from runtime.runproof_runtime.effectwitness import timeout_jiuwen
@@ -31,6 +33,28 @@ def proposal_for(view, action):
             "observation_sha256": seal}
 
 
+def _write_intent_sha256(body):
+    """Use ConfigCenter's CONFIG_UPSERT v1 field order and binary encoding."""
+    def text(value):
+        if value is None:
+            return b"\x00"
+        if not isinstance(value, str):
+            raise ValueError("ORIGINAL_REQUEST_INTENT_MISMATCH")
+        encoded = value.encode("utf-16-be", errors="surrogatepass")
+        return b"\x01" + pack(">I", len(encoded) // 2) + encoded
+
+    if not isinstance(body.get("value"), str):
+        raise ValueError("ORIGINAL_REQUEST_INTENT_MISMATCH")
+    digest = sha256(b"\x00\x01")
+    digest.update(text("CONFIG_UPSERT"))
+    for field in ("app", "env", "key", "value", "description"):
+        digest.update(text(body.get(field)))
+    digest.update(b"\x04" + pack(">q", body["expectedVersion"]))
+    digest.update(text(body.get("operator")))
+    digest.update(text(body.get("reason")))
+    return digest.hexdigest()
+
+
 def _write_once(path, value):
     with path.open("xb") as file:
         file.write(canonical(value) + b"\n")
@@ -51,6 +75,8 @@ class SaveFlow:
                 or type(body.get("expectedVersion")) is not int
                 or body["expectedVersion"] != self._intent_doc["before"]["version"]):
             raise ValueError("ORIGINAL_REQUEST_SCOPE_MISMATCH")
+        if _write_intent_sha256(body) != operation["intentSha256"]:
+            raise ValueError("ORIGINAL_REQUEST_INTENT_MISMATCH")
         self._binding = {"requestNumber": operation["number"], "intentSha256": intent_sha256,
                          "requestBodySha256": request_sha256}
         self.claim = self.directory / "dispatch-claim.json"

@@ -9,7 +9,9 @@ from unittest.mock import Mock
 
 from ci.test_config_center_save_evidence import mysql_observations, write_json
 from integrations.config_center.save_evidence import InvalidEvidence
-from integrations.config_center.save_flow import READY, REPLIED, RETRY, SAVE, UNKNOWN, SaveFlow, _sdk_message, proposal_for
+from integrations.config_center.save_flow import (
+    READY, REPLIED, RETRY, SAVE, UNKNOWN, SaveFlow, _sdk_message, _write_intent_sha256, proposal_for,
+)
 from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical
 
 
@@ -19,6 +21,8 @@ class ConfigCenterSaveFlowTests(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.folder = Path(temporary.name)
         self.intent, self.snapshot = mysql_observations()
+        for evidence in (self.intent, self.snapshot):
+            evidence["operation"]["intentSha256"] = "aee69933b954f716d09491664f6a1e1922850b411c5c7deb7d579410becd3d82"
         self.intent_pin = write_json(self.folder / "intent.json", self.intent)
         self.body = {key: self.intent["operation"][key] for key in ("app", "env", "key")}
         self.body.update(value="fixture", expectedVersion=1)
@@ -60,6 +64,25 @@ class ConfigCenterSaveFlowTests(unittest.TestCase):
             self.flow()
         with self.assertRaisesRegex(ValueError, "ORIGINAL_REQUEST_SCOPE_MISMATCH"):
             SaveFlow(self.folder, self.intent_pin, correct_digest_of_wrong_body)
+
+    def test_body_with_different_intent_is_rejected_with_its_own_correct_digest(self):
+        for name in ("value", "description", "operator", "reason"):
+            with self.subTest(field=name):
+                changed = self.body | {name: "another value"}
+                pin = write_json(self.folder / "original-request.json", changed)
+                with self.assertRaisesRegex(ValueError, "^ORIGINAL_REQUEST_INTENT_MISMATCH$"):
+                    SaveFlow(self.folder, self.intent_pin, pin)
+                self.assertFalse((self.folder / "dispatch-claim.json").exists())
+
+    def test_write_intent_matches_configcenter_utf16_vectors(self):
+        upstream = dict(app="Demo", env="dev ", key="café", value="v😀", description="", expectedVersion=9,
+                        operator="writer", reason=None)
+        raw_units = dict(app="settings", env="isolated", key="char", value="a\ud800z", expectedVersion=1,
+                         reason="line\n\\u001f", description="\udec9")
+        self.assertEqual(_write_intent_sha256(upstream), "e2ce9043e3252e7542fdfba8d6d67fd81d6951a4906db1de5abfd43756ddc3df")
+        self.assertEqual(_write_intent_sha256(raw_units), "09252e30ede84831b1d704ba3fd1e2238054ab61c44155656c196b22860fa8fb")
+        self.assertEqual(_write_intent_sha256(self.body), _write_intent_sha256(self.body | {"description": None}))
+        self.assertNotEqual(_write_intent_sha256(self.body), _write_intent_sha256(self.body | {"description": ""}))
 
     def test_unknown_outcome_blocks_retry_after_reopen_and_after_verification(self):
         flow = self.flow()
