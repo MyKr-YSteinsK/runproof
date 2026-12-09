@@ -29,7 +29,7 @@ Register the entry and call `inspect_saved_request` with `{"request_id":"<origin
 
 ## Verify a saved ConfigCenter handoff
 
-Get the `RunProof ConfigCenter save handoff v1` text from the investigation page or the terminal's `--print-handoff` output, together with its original intent and any snapshot named in the note. The sender saves the exact text as `handoff.txt` and passes its SHA-256 from `Get-FileHash -LiteralPath $handoff -Algorithm SHA256` through the trusted handoff. [Get and verify the original files](../../docs/项目源文件/RUNBOOK.md#核对一次-configcenter-保存)
+Download the `RunProof ConfigCenter save handoff v1` file from the investigation page, together with its original intent and any snapshot named in the note. Retain the note's displayed SHA-256 through the trusted handoff. When the sender uses the terminal's `--print-handoff` output, they can get the saved note's hash with `Get-FileHash -LiteralPath $handoff -Algorithm SHA256`. [Get and verify the original files](../../docs/项目源文件/RUNBOOK.md#核对一次-configcenter-保存)
 
 At the RunProof root, set `$mcpPython` to the verified MCP Python, `$handoffAnchor` to the trusted digest of the note, and `$handoff`, `$intent` and `$snapshot` to the file paths. Set `$snapshot` to `$null` when the note has no snapshot.
 

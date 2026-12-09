@@ -277,7 +277,8 @@ export function ConfigSaveVerification({ label }: { label: Label }) {
       {checked?.extra === "unavailable" && <p role="alert">{label("补充快照暂时无法核验。可重试核验。",
         "The additional snapshot could not be verified. Try verification again.")}</p>}
       {summary && <HandoffSummary title={laterHandoff ? label("补件交接摘要", "Additional snapshot handoff summary")
-        : label("配置保存交接摘要", "ConfigCenter handoff summary")} text={configSaveHandoffText(summary)} label={label} />}
+        : label("配置保存交接摘要", "ConfigCenter handoff summary")} text={configSaveHandoffText(summary)}
+        filePrefix={checked?.handoffMismatch ? undefined : "config-save"} label={label} />}
     </form>
   </details>;
 }

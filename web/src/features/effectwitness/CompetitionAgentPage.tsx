@@ -4,6 +4,7 @@ import { AppShell } from "../../components/AppShell";
 import { useI18n, type Locale } from "../../i18n";
 import { ConfigSaveVerification } from "./ConfigSaveVerification";
 import { HandoffSummary } from "./HandoffSummary";
+import { downloadEvidence } from "./evidenceDownload";
 import {
   AgentLookupFailure, agentApi, agentExportAvailability, agentMode, investigationSchema, mayStart,
   normalizeAgentRequestId, normalizeAgentSessionId,
@@ -172,18 +173,6 @@ function reasonCode(error: unknown, fallback: string) {
 
 export function investigationFilename(sessionId: string, sha256: string) {
   return `investigation-${sha256.slice(0, 16)}-${sessionId}.json`;
-}
-
-function saveEvidence(bytes: ArrayBuffer, filename: string) {
-  const url = URL.createObjectURL(new Blob([bytes], { type: "application/json" }));
-  try {
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = filename;
-    link.click();
-  } finally {
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }
 }
 
 export async function publishInvestigation(
@@ -1461,7 +1450,7 @@ export function CompetitionAgentPage({ search }: { search: string }) {
   function downloadInvestigation() {
     if (!cap || !investigationFile || !investigationName) return;
     try {
-      saveEvidence(investigationFile.bytes, investigationName);
+      downloadEvidence(investigationFile.bytes, investigationName);
       setInvestigationExportError(null);
     } catch (error) {
       setInvestigationExportError(reasonCode(error, "EXPORT_UNAVAILABLE"));
@@ -1476,7 +1465,7 @@ export function CompetitionAgentPage({ search }: { search: string }) {
       const { bytes, hash } = await readAgentWitness(session, readController.current?.signal);
       if (epoch !== generation.current) return;
       const filename = session.session_id + "-witness.json";
-      saveEvidence(bytes, filename);
+      downloadEvidence(bytes, filename);
       setWitnessExport({ state: "ready", hash, filename });
     } catch (error) {
       if (epoch !== generation.current) return;

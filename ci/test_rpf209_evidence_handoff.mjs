@@ -213,7 +213,7 @@ async function browserScratch(task) {
   assert.ok(buildRelative && !buildRelative.startsWith("..") && !isAbsolute(buildRelative), "the test serves a build under .local");
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
   assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261",
-    "rpf-264", "rpf-265", "rpf-266"].includes(scratchTask));
+    "rpf-264", "rpf-265", "rpf-266", "rpf-268"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
   await mkdir(scratchParent, { recursive: true });
   assert.equal(await realpath(scratchParent), scratchParent);
@@ -295,10 +295,10 @@ function evidencePage(page, events, fixtureServer, downloads) {
     assert.equal(fixtureServer.requests.length, calls);
     return text;
   }
-  async function download(label, name, expectedBytes, requestCount = 0, savedName = name) {
+  async function download(label, name, expectedBytes, requestCount = 0, savedName = name, button = evidenceActions + " button") {
     const calls = fixtureServer.requests.length;
     const start = events.length;
-    await click(evidenceActions + " button", label);
+    await click(button, label);
     const began = await until("browser download", () => events.slice(start).find(event => event.method === "Browser.downloadWillBegin"));
     const { guid, suggestedFilename } = began.params;
     await until("download completion", () => events.slice(start).some(event => event.method === "Browser.downloadProgress"
@@ -635,6 +635,17 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
     await tab.click(panel + " details > summary", title);
     return tab.copy("Copy handoff summary", buttons);
   }
+  async function downloadSummary(tab, text, label) {
+    const raw = Buffer.from(text, "utf8");
+    const hash = digest(raw);
+    const name = `config-save-${hash.slice(0, 16)}-handoff.txt`;
+    await until("download fingerprint matches the visible note",
+      async () => (await read(tab, panel + " .ca-handoff-file code")) === hash);
+    const requests = await count(tab);
+    const file = await tab.download(label, name, raw, 0, name, panel + " .ca-handoff-file button");
+    assert.equal(await count(tab), requests);
+    return { path: file, name, hash };
+  }
   async function sideBySide(tab, earlier, after) {
     const display = await until("independent results side by side", () => read(tab, comparison));
     assert.ok(display.includes("Handoff recheck") && display.includes("Additional snapshot check"));
@@ -650,6 +661,9 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
   const sent = await copySummary(sender, "ConfigCenter handoff summary");
   assert.ok(sent.includes("snapshotSha256=-") && sent.includes("intentSha256=" + intent.hash));
   assert.ok(!sent.includes(scratch) && !sent.includes("feature.enabled"));
+  await sender.click(".locale-switcher button", "中文");
+  const downloadedInitial = await downloadSummary(sender, sent, "下载交接说明");
+  await sender.click(".locale-switcher button", "EN");
 
   await open(receiver);
   await loadHandoff(receiver, sent.replace(" v1", " v2"));
@@ -684,6 +698,8 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
   await receiver.click(buttons, "Copy handoff summary");
   await has(receiver, "Clipboard unavailable. Select and copy the summary manually.");
   assert.equal(await read(receiver, panel + " pre"), latest);
+  const downloadedUpdate = await downloadSummary(receiver, latest, "Download handoff file");
+  assert.notEqual(downloadedInitial.hash, downloadedUpdate.hash);
 
   await loadHandoff(sender, latest);
   await pick(sender, "intent", intent);
@@ -712,6 +728,7 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
   await has(receiver, "The reported conclusion differs from this recheck.");
   assert.equal(await count(receiver), beforeMismatch + 1);
   assert.equal(await read(receiver, comparison), undefined);
+  assert.equal(await read(receiver, panel + " .ca-handoff-file"), undefined);
 
   await loadHandoff(receiver, sent);
   await pick(receiver, "intent", intent);
@@ -724,6 +741,7 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
   await until("obsolete supplementary reply read", () => receiver.evaluate("window.supplementRead === true"));
   assert.equal(await read(receiver, comparison), undefined);
   assert.equal(await receiver.evaluate("Boolean(document.querySelector('#ca-config-save dd'))"), false);
+  assert.equal(await read(receiver, panel + " .ca-handoff-file"), undefined);
 
   for (const width of [390, 1280]) {
     await sender.page("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: false });
@@ -739,10 +757,8 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
     intent.file, "--intent-sha256", intent.hash, ...(file ? ["--snapshot", file.file, "--snapshot-sha256", file.hash] : [])]));
   assert.deepEqual(cli.map(item => item.exit), [2, 0]);
   assert.deepEqual(cli.map(item => JSON.parse(item.stdout).currentVersion), [null, 3]);
-  const receivedNote = join(scratch, "received handoff.txt");
-  await writeFile(receivedNote, sent + "\n");
   const apiArgs = ["-E", "-S", "-B", "-m", "runtime.runproof_runtime.effectwitness.competition_agent_investigate",
-    "config-save", intent.file, "--handoff", receivedNote];
+    "config-save", intent.file, "--handoff", downloadedInitial.path];
   const extraArgs = [...apiArgs, "--additional-snapshot", snapshot.file, "--additional-snapshot-sha256", snapshot.hash];
   const originalNote = run(python, [...apiArgs, "--print-handoff"]);
   const updatedNote = run(python, [...extraArgs, "--print-handoff"]);
@@ -755,12 +771,10 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
   t.diagnostic("RPF-261 " + JSON.stringify({ clipboardCompatible: true, comparisons: true, terminalExits: [2, 0, 0] }));
 
   const prepared = [];
-  for (const [label, text, file] of [["intent only", sent, null], ["with supplement", latest, snapshot]]) {
-    const noteFile = join(scratch, label + ".txt");
-    const noteBytes = Buffer.from(text, "utf8");
-    await writeFile(noteFile, noteBytes);
-    const args = ["-E", "-S", "-B", "-m", "integrations.jiuwenswarm.prepare_config_save", noteFile, intent.file,
-      "--handoff-sha256", digest(noteBytes), "--scope", process.env.RPF209_SCRATCH_TASK ?? "rpf-264"];
+  for (const [note, file] of [[downloadedInitial, null], [downloadedUpdate, snapshot]]) {
+    const noteBytes = await readFile(note.path);
+    const args = ["-E", "-S", "-B", "-m", "integrations.jiuwenswarm.prepare_config_save", note.path, intent.file,
+      "--handoff-sha256", note.hash, "--scope", process.env.RPF209_SCRATCH_TASK ?? "rpf-264"];
     const command = run(python, [...args, ...(file ? ["--snapshot", file.file] : [])]);
     assert.equal(command.exit, 0, command.stderr);
     const entry = JSON.parse(command.stdout);
@@ -782,13 +796,13 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
   assert.deepEqual(await readFile(join(prepared[0], "handoff.txt")), Buffer.from(sent, "utf8"));
   t.diagnostic("RPF-264 " + JSON.stringify({ prepared: 2, clipboardBytes: true, rejectedMixed: true, provider: 0 }));
 
-  const supplementParent = join(root, ".local", "rpf-266", "jiuwenswarm");
+  const supplementScope = process.env.RPF209_SCRATCH_TASK ?? "rpf-266";
+  const supplementParent = join(root, ".local", supplementScope, "jiuwenswarm");
   const supplementEntries = [];
-  for (const [label, original, extra] of [["intent only", null, snapshot], ["with supplement", snapshot, later]]) {
-    const noteFile = join(scratch, label + ".txt");
-    const noteBytes = await readFile(noteFile);
-    const argv = ["-E", "-S", "-B", "-m", "integrations.jiuwenswarm.prepare_config_save", noteFile, intent.file,
-      "--handoff-sha256", digest(noteBytes), "--scope", "rpf-266", ...(original ? ["--snapshot", original.file] : [])];
+  for (const [note, original, extra] of [[downloadedInitial, null, snapshot], [downloadedUpdate, snapshot, later]]) {
+    const noteBytes = await readFile(note.path);
+    const argv = ["-E", "-S", "-B", "-m", "integrations.jiuwenswarm.prepare_config_save", note.path, intent.file,
+      "--handoff-sha256", note.hash, "--scope", supplementScope, ...(original ? ["--snapshot", original.file] : [])];
     const command = run(python, [...argv, "--additional-snapshot", extra.file, "--additional-snapshot-sha256", extra.hash]);
     assert.equal(command.exit, 0, command.stderr);
     const entry = JSON.parse(command.stdout);
@@ -807,13 +821,22 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
   assert.notEqual(supplementEntries[0], supplementEntries[1]);
   const existingRegistrations = (await readdir(supplementParent)).sort();
   const wrongSupplement = run(python, ["-E", "-S", "-B", "-m", "integrations.jiuwenswarm.prepare_config_save",
-    join(scratch, "intent only.txt"), intent.file, "--handoff-sha256", digest(Buffer.from(sent, "utf8")),
-    "--scope", "rpf-266", "--additional-snapshot", wrongTarget.file, "--additional-snapshot-sha256", wrongTarget.hash]);
+    downloadedInitial.path, intent.file, "--handoff-sha256", downloadedInitial.hash,
+    "--scope", supplementScope, "--additional-snapshot", wrongTarget.file, "--additional-snapshot-sha256", wrongTarget.hash]);
   assert.deepEqual([wrongSupplement.exit, wrongSupplement.stdout, JSON.parse(wrongSupplement.stderr)],
     [3, "", { status: "REJECTED", reason: "TARGET_MISMATCH" }]);
   assert.deepEqual((await readdir(supplementParent)).sort(), existingRegistrations);
+  const changedDownload = join(scratch, "edited handoff.txt");
+  await writeFile(changedDownload, sent + "\n");
+  const changedPreparation = run(python, ["-E", "-S", "-B", "-m", "integrations.jiuwenswarm.prepare_config_save",
+    changedDownload, intent.file, "--handoff-sha256", downloadedInitial.hash, "--scope", supplementScope]);
+  assert.deepEqual([changedPreparation.exit, changedPreparation.stdout, JSON.parse(changedPreparation.stderr)],
+    [3, "", { status: "REJECTED", reason: "HANDOFF_DIGEST_MISMATCH" }]);
+  assert.deepEqual((await readdir(supplementParent)).sort(), existingRegistrations);
   const supplementPreparation = { prepared: 2, originalAndAdditionalBytes: true, rejectedWrongTarget: true, provider: 0 };
   t.diagnostic("RPF-266 " + JSON.stringify(supplementPreparation));
+  const downloadsResult = { downloads: 2, exactBytes: true, verificationRequests: 0, changedFileRejected: true, provider: 0 };
+  t.diagnostic("RPF-268 " + JSON.stringify(downloadsResult));
   for (const before of [intent, snapshot, later, wrongRequest, wrongTarget]) {
     const after = await readEvidence(before.file);
     assert.equal(after.hash, before.hash);
@@ -822,7 +845,8 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
   const result = { browser: browser.product, received: true, compared: true, delayed: true, refusedCopy: true,
     terminalExits: [2, 0], widths: [390, 1280], externalRequests, provider: 0 };
   await writeFile(join(scratch, "config-handoff-browser.json"), JSON.stringify({ ...result, sent, latest,
-    supplementPreparation, pins: { intent: intent.hash, snapshot: snapshot.hash, later: later.hash,
+    supplementPreparation, downloadsResult, downloadedInitial, downloadedUpdate,
+    pins: { intent: intent.hash, snapshot: snapshot.hash, later: later.hash,
       wrongRequest: wrongRequest.hash, wrongTarget: wrongTarget.hash } }, null, 2));
   t.diagnostic("RPF-260 " + JSON.stringify(result));
 });

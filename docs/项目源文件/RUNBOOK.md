@@ -646,7 +646,7 @@ python -B -m runtime.runproof_runtime --agent-profile incident-remediation-agent
 
 从 RunProof 源码启动[本机参考 Agent 页面](#本地-reference-agent)，在「查找原会话」区展开「核对 ConfigCenter 配置保存」。填入原请求号，选择原意图文件及可选的只读快照，分别填写可信摘要，再点「核对配置证据」。网页把所选字节交给本机核验器，可在 ConfigCenter 停机后操作。页面分别显示保存前版本、原请求保存版本和快照采集时版本。缺少证据时，按页面原因补齐原件并暂停再次写入。 [RPF-259](https://github.com/MyKr-YSteinsK/runproof/issues/148)
 
-完成核验后，展开「配置保存交接摘要」，复制说明，并经可信渠道随原件交接。接手人在「从交接说明载入」粘贴完整文本，载入后选择原意图和说明中登记的原快照，再点核验。拿到补充快照时，可一起填入它的独立可信摘要。页面分别重算交接材料和补件的结论，并在两者都属于原请求时并排显示。摘要中的结论一致性以复核为准。 [RPF-260](https://github.com/MyKr-YSteinsK/runproof/issues/149)
+完成核验后，展开「配置保存交接摘要」，点「下载交接说明」，随原件经可信渠道交接页面显示的文件 SHA-256。页面也可复制说明。接手人在「从交接说明载入」粘贴完整文本，载入后选择原意图和说明中登记的原快照，再点核验。拿到补充快照时，可一起填入它的独立可信摘要。页面分别重算交接材料和补件的结论，并在两者都属于原请求时并排显示。摘要中的结论一致性以复核为准。 [交接与补件](https://github.com/MyKr-YSteinsK/runproof/issues/149) · [下载说明](https://github.com/MyKr-YSteinsK/runproof/issues/157)
 
 用终端核验时，把 `$request` 设为原编号，把 `$intent` 和 `$snapshot` 设为文件路径，把 `$intentPin` 和 `$snapshotPin` 设为对应摘要。命令在仓库根运行。接手人只需可用的 Python、RunProof 代码和保存的证据文件。MySQL 实测的原请求号、摘要和结论见 `.local/rpf-257/real-checked/result.json`。
 
@@ -696,7 +696,7 @@ python -B -m runtime.runproof_runtime --agent-profile incident-remediation-agent
 
 ### 用 JiuwenSwarm 核对 ConfigCenter 保存交接
 
-把网页复制的 v1 交接说明或终端 `--print-handoff` 产出的说明保存为文本。随可信交接取得说明的 SHA-256、原意图和说明中登记的快照。运行 `integrations.jiuwenswarm.prepare_config_save` 复核原件并生成本机 MCP 注册项。原请求号由命令从说明取得，文件按核验时的原字节放入新隔离目录。登记生成的条目后，用原请求号调用 `inspect_config_save`。 [准备命令](../../integrations/jiuwenswarm/README.md#verify-a-saved-configcenter-handoff) · [RPF-266](https://github.com/MyKr-YSteinsK/runproof/issues/155)
+使用网页下载的 v1 交接说明，或将终端 `--print-handoff` 产出的说明保存为文本。随可信交接取得说明的 SHA-256、原意图和说明中登记的快照。运行 `integrations.jiuwenswarm.prepare_config_save` 复核原件并生成本机 MCP 注册项。原请求号由命令从说明取得，文件按核验时的原字节放入新隔离目录。登记生成的条目后，用原请求号调用 `inspect_config_save`。 [准备命令](../../integrations/jiuwenswarm/README.md#verify-a-saved-configcenter-handoff) · [RPF-266](https://github.com/MyKr-YSteinsK/runproof/issues/155)
 
 `handoffVerification` 说明原件和交接说明是否核验通过。`status` 和 `reason` 说明保存证据支持的结论。保存后丢回复时，有可信的原请求回执和对应历史就能确认提交。仅取得原意图时，`NEEDS_REVIEW` 保留原请求号并暂停再次写入。
 
