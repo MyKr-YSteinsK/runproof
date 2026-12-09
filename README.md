@@ -45,6 +45,11 @@ Set `$file` to a saved JSON file to verify it independently, including after shu
 
 `CONTENT_CHECKED_LOCAL` describes local content verification. The issuer is `NOT_ESTABLISHED`. Compare an expected SHA-256 obtained from a trusted channel. A missing readback remains unconfirmed and needs human review before a further write. Use the launcher's nonce with the stop script to end the session. [Read-only recovery and handoff commands](docs/项目源文件/RUNBOOK.md#核对收到的调查和原凭证)
 
+## Check evidence someone sent you
+
+- For a Reference Agent session, use the investigation, its original Witness, and the trusted fingerprints. The verifier checks whether the two files describe the same execution and shows the business readback saved in the investigation. [Verify a Reference Agent handoff](docs/项目源文件/RUNBOOK.md#核对收到的调查和原凭证)
+- For a ConfigCenter save, use the handoff file, its trusted fingerprint, the original intent, and any declared snapshot. The browser and terminal can check an additional snapshot and retain both results. Local preparation also makes the evidence available to JiuwenSwarm and a fixed-reply Pydantic AI run. [Verify a ConfigCenter handoff](docs/项目源文件/RUNBOOK.md#核对一次-configcenter-保存) · [Read-only integration commands](integrations/jiuwenswarm/README.md)
+
 ## Golden Demo
 
 The engineering demo shows **Stateful Evaluation** for `Production Change` and `Incident Remediation`. Follow a controlled run through failure investigation, regression and a read-only release decision. The formal Java/Spring control plane uses PostgreSQL metadata, a durable Python worker and an immutable artifact store. `ELIGIBLE` is the result of an evidence check, with release authority held separately.

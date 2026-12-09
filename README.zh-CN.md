@@ -45,6 +45,11 @@ Windows 使用 PowerShell 7.2+、Node 22+ 和带 SQLite 的 CPython 3.11+。首�
 
 `CONTENT_CHECKED_LOCAL` 表示本机复核内容通过，签发者状态为 `NOT_ESTABLISHED`。预期 SHA-256 从独立可信渠道取得。读回仍未确认时，把原件留给人核对再考虑写入。用启动器给出的 nonce 与停止脚本结束会话。 [只读核验与交接命令](docs/项目源文件/RUNBOOK.md#核对收到的调查和原凭证)
 
+## 核对收到的证据
+
+- Reference Agent 需要调查报告、原执行凭证和各自的可信指纹。核验器检查两份文件是否对应同一次执行，并列出调查中保存的业务读回。 [核对 Reference Agent 交接](docs/项目源文件/RUNBOOK.md#核对收到的调查和原凭证)
+- ConfigCenter 需要交接说明、可信指纹、原意图和说明登记的快照。网页和终端可继续核对补充快照，并保留补件前后的结论。本机准备的条目可交给 JiuwenSwarm 或固定回复的 Pydantic AI。 [核对 ConfigCenter 交接](docs/项目源文件/RUNBOOK.md#核对一次-configcenter-保存) · [只读接入命令](integrations/jiuwenswarm/README.md)
+
 ## Golden Demo
 
 工程演示覆盖 `Production Change`、`Incident Remediation` 的有状态运行、失败调查、回归和只读发行判断。Java/Spring 控制面持有 PostgreSQL 元数据，配合持久 Python worker 与不可变制品存储。 `ELIGIBLE` 是证据检查的结果，发行权限另行授予。

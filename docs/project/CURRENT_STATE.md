@@ -27,16 +27,19 @@
 | [RPF-269](https://github.com/MyKr-YSteinsK/runproof/issues/158) | 92 项相关 Web 测试和构建通过。Edge 直接载入下载原件，拒绝错摘要、无效字符和超限文件。清空后迟到的读取被丢弃，载入新增核验请求为 0。 | `.local/rpf-269/delivery.json` |
 | [RPF-270](https://github.com/MyKr-YSteinsK/runproof/issues/159) | 62 项聚焦测试通过。用 Edge 下载说明的指纹在终端复核，缺读回保留待人工，补件后确认保存。错指纹、改字节或缺说明提前退出，原有 MCP 准备回归通过。 | `.local/rpf-270/delivery.json` |
 | [RPF-271](https://github.com/MyKr-YSteinsK/runproof/issues/160) | 65 项聚焦测试通过。真实 SDK 用注册文件和原命令对照 3 组，另有两组错请求。非法参数提前退回，注册文件的启动字段只作为数据读取，Provider 0。 | `.local/rpf-271/delivery.json` |
+| [RPF-272](https://github.com/MyKr-YSteinsK/runproof/issues/161) | 5 份接手文档的 11 个操作锚点通过。用新目录接收两类原件，按手册运行准备、独立终端和 Pydantic AI。原凭证配对与配置补件结论一致，错指纹和错请求被拒绝，原件保持原字节。 | `.local/rpf-272/delivery.json` |
 
 ### 已核对的远端基线
 
-- **产品 CI。** RPF-270 提交 `f5c7a72640f0f818b859d9feaf0510552b48c57d` 的 552 项通过。 [产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/48315919159/job/148345142648)
-- **Canonical Gate。** 同一提交的 `product-runtime/v33` 有 987 项必需检查，982 项通过、5 项允许跳过、0 缺项。 [Canonical Gate](https://github.com/MyKr-YSteinsK/runproof/actions/runs/48315919236/job/148345142878)
+- **产品 CI。** RPF-271 提交 `7423e68f8288bed40391e4d93e49e5227c8c1d55` 的 555 项通过。 [产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/48319435843/job/148357604252)
+- **Canonical Gate。** 同一提交的 `product-runtime/v33` 有 987 项必需检查，982 项通过、5 项允许跳过、0 缺项。 [Canonical Gate](https://github.com/MyKr-YSteinsK/runproof/actions/runs/48319435888/job/148357604600)
+
+本阶段文档提交的复核记录在 `.local/rpf-272/delivery.json`。从首页或接手页可按手头原件进入实际操作。 [接手索引](../项目源文件/HANDOFF_INDEX.md#收到保存文件时)
 
 Reference Agent 的调查与原 Witness 一步准备见 `.local/rpf-265/delivery.json`。ConfigCenter 的合成保存和原交接准备见 `.local/rpf-263/delivery.json` 和 `.local/rpf-264/delivery.json`。 [终端操作](../项目源文件/RUNBOOK.md#核对一次-configcenter-保存)
 
 ## 当前风险与下一阶段
 
-原件和摘要需从可信渠道交接。下一轮核对项目源文件的接手入口，汇总本阶段两类证据的实际操作和核验结果。跨仓的实际实例和写入范围由所有者确认。 [配置保存验收草案](../项目源文件/UPGRADE_REVIEW.md#configcenter-单笔配置保存的回执方案)
+原件和摘要需从可信渠道交接。下一批可对照一笔已回滚和一笔仍缺读回的合成操作，检查网页、终端及两个 Agent 框架是否让接手人采取一致的后续处置。跨仓的实际实例和写入范围由所有者确认。 [配置保存验收草案](../项目源文件/UPGRADE_REVIEW.md#configcenter-单笔配置保存的回执方案)
 
 旧实验业务账本、WAL、Witness、源码映射和初赛封存件按各自身份保全。需要复核旧文件时先匹配原源码。RPF-74 的不确定效果后重试仍是必须避免的反例。 [历史与本机保全](../history/MAINTENANCE_ARCHIVE.md) · [文件恢复](../项目源文件/RUNBOOK.md#从本地-git-候选定位源码)
