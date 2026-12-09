@@ -152,6 +152,19 @@ export function ConfigSaveVerification({ label }: { label: Label }) {
     clearResult();
   }
 
+  function editFields(event: FormEvent<HTMLFormElement>) {
+    cancelHandoffRead();
+    const name = event.target instanceof HTMLElement ? event.target.getAttribute("name") : null;
+    if (name === "handoff" || name === "handoffFile" || name === "handoffFileSha") {
+      setInvalidHandoff(false);
+      if (handoff) {
+        resetFiles(null);
+        return;
+      }
+    }
+    clearResult();
+  }
+
   function loadHandoff(form: HTMLFormElement | null) {
     const input = form?.elements.namedItem("handoff");
     if (!(input instanceof HTMLTextAreaElement)) return;
@@ -266,7 +279,7 @@ export function ConfigSaveVerification({ label }: { label: Label }) {
   return <details id="ca-config-save">
     <summary>{label("核对 ConfigCenter 配置保存", "Check a ConfigCenter save")}</summary>
     <form className="ca-config-save-form" aria-describedby="ca-config-save-help"
-      onSubmit={verify} onChange={() => { cancelHandoffRead(); clearResult(); }}
+      onSubmit={verify} onChange={editFields}
       onReset={() => { cancelHandoffRead(); resetFiles(null); setInvalidHandoff(false); }}>
       <p id="ca-config-save-help">{label("从可信交接记录取得原请求号和文件摘要。没有只读快照时，可以先核对原意图。",
         "Use the request number and fingerprints from a trusted handoff. You can check the original intent while the snapshot is missing.")}</p>
@@ -284,8 +297,7 @@ export function ConfigSaveVerification({ label }: { label: Label }) {
         {handoffFileStatus === "reading" && <p role="status">{label("正在核对交接文件指纹。", "Checking the handoff file fingerprint.")}</p>}
         {handoffFileError && <p role="alert">{label(...handoffFileError)}</p>}
         <label>{label("配置证据交接说明", "Configuration evidence handoff")}
-          <textarea name="handoff" rows={4} maxLength={configSaveHandoffLimit + 1} spellCheck={false}
-            onChange={() => setInvalidHandoff(false)} /></label>
+          <textarea name="handoff" rows={4} maxLength={configSaveHandoffLimit + 1} spellCheck={false} /></label>
         <div className="ca-actions"><button type="button" onClick={event => loadHandoff(event.currentTarget.form)}>
           {label("载入交接说明", "Load handoff summary")}</button></div>
         {invalidHandoff && <p role="alert">{label("交接说明格式有误，请粘贴从 RunProof 复制的完整文本。",

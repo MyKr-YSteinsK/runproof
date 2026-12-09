@@ -214,7 +214,7 @@ async function browserScratch(task) {
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
   assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261",
     "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
-    "rpf-278", "rpf-283"].includes(scratchTask));
+    "rpf-278", "rpf-283", "rpf-284"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
   await mkdir(scratchParent, { recursive: true });
   assert.equal(await realpath(scratchParent), scratchParent);
@@ -845,6 +845,29 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
   await sideBySide(receiver, "Version at snapshot time\n3", "Version at snapshot time\n4");
   await has(receiver, "Additional snapshot handoff summary");
   console.log("RPF278_CONFIG_SAVE_ASSERTION_OK refused=2 copy=0 extra_reads=0 recovery=verified");
+
+  for (const edit of [
+    () => fill(receiver, "handoffFileSha", "0".repeat(64)),
+    () => pick(receiver, "handoffFile", { file: downloadedInitial.path }),
+    () => fill(receiver, "handoff", latest),
+  ]) {
+    const before = await count(receiver);
+    await edit();
+    assert.equal(await receiver.evaluate("document.querySelector('#ca-config-save [name=requestNumber]').readOnly"), false);
+    assert.equal(await receiver.evaluate("document.querySelector('#ca-config-save [name=requestNumber]').value"), "");
+    assert.equal(await read(receiver, comparison), undefined);
+    await verify(receiver);
+    await has(receiver, "Enter the original request number");
+    assert.equal(await count(receiver), before);
+    await loadHandoffFile(receiver, downloadedUpdate);
+    await has(receiver, "Handoff request and fingerprints loaded.");
+  }
+  await pick(receiver, "intent", intent);
+  await pick(receiver, "snapshot", snapshot);
+  await add(receiver, later);
+  await verify(receiver);
+  await sideBySide(receiver, "Version at snapshot time\n3", "Version at snapshot time\n4");
+  console.log("RPF284_HANDOFF_EDIT_OK fields=3 stale_posts=0 reload=verified");
 
   await loadHandoff(receiver, sent);
   await pick(receiver, "intent", intent);

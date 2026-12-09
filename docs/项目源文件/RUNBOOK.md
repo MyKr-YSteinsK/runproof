@@ -690,6 +690,8 @@ python -B -m runtime.runproof_runtime --agent-profile incident-remediation-agent
 
 补充文件与已核对的原快照逐字节相同时，网页展示原件的结果和交接摘要。终端与只读 Agent 在对照结果中标明 `sameSnapshot=true`。 [RPF-283](https://github.com/MyKr-YSteinsK/runproof/issues/172)
 
+换交接文件、修改可信指纹或粘贴新说明会清空上次带入的请求和原件。重新载入当前交接，再选择它对应的意图和快照。 [RPF-284](https://github.com/MyKr-YSteinsK/runproof/issues/173)
+
 本机采集使用已校验 SHA-256 的 ConfigCenter Server JAR 和 JDK 17。采集类 `ConfigSaveSnapshot` 通过已解包的 `BOOT-INF/classes` 与 `BOOT-INF/lib` 复用同包的请求意图和回执解析。MySQL 入口用 `RUNPROOF_CONFIG_MYSQL_READER` 和 `RUNPROOF_CONFIG_MYSQL_PASSWORD` 接收专用只读账号，通过 loopback 连接 `rpf_fixture_` 开头的已授权试验库。保全 `prepare-mysql` 的输出后只发一次原请求。结果未确认时，用 `read-mysql` 取证。
 
 ```powershell
