@@ -1,6 +1,6 @@
 # RunProof 当前状态
 
-2026-12-09。维护阶段为 `Stabilization`，当前工作聚焦业务结果核对、证据交接和第三方接入。工作区为 `D:/CS/runproof` 的 `main`，远端为 `MyKr-YSteinsK/runproof` 的 `origin/main`。
+2026-12-10。维护阶段为 `Stabilization`，当前工作聚焦业务结果核对、证据交接和第三方接入。工作区为 `D:/CS/runproof` 的 `main`，远端为 `MyKr-YSteinsK/runproof` 的 `origin/main`。
 
 ## 当前能做什么
 
@@ -22,6 +22,7 @@
 
 | 任务 | 本机已验收 | 本机交付回执 |
 | --- | --- | --- |
+| [RPF-278](https://github.com/MyKr-YSteinsK/runproof/issues/167) | 2 项 Edge 回归通过。两份摘要与原件核验不符，网页暂停转交，独立终端退出 3。换回匹配说明后可核验并转交补件。 | `.local/rpf-278/delivery.json` |
 | [RPF-277](https://github.com/MyKr-YSteinsK/runproof/issues/166) | 48 项聚焦测试通过。真实 Pydantic AI 运行 7 个文件核验对照，脚本显式选择后能按退出码判断何时转人工，两个模式的 JSON 字节一致。 | `.local/rpf-277/delivery.json` |
 | [RPF-276](https://github.com/MyKr-YSteinsK/runproof/issues/165) | 41 项 ConfigCenter 测试和 7 个独立 PowerShell 对照通过。正确的大小写指纹得到同一结果，错指纹和无效字符按原因退回。 | `.local/rpf-276/delivery.json` |
 | [RPF-275](https://github.com/MyKr-YSteinsK/runproof/issues/164) | 2 项 Edge 回归通过。四种补件失败显示人工处置，原摘要可逐字节下载，修正补件后恢复同一请求的两份版本对照。 | `.local/rpf-275/delivery.json` |
@@ -36,8 +37,10 @@
 
 ### 已核对的远端基线
 
-- **产品 CI。** RPF-276 提交 `f52488f26216b01c6de9336cb3dfa491ca605c94` 的 558 项通过。 [产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/48339314287/job/148429014697)
-- **Canonical Gate。** 同一提交的 `product-runtime/v33` 有 987 项必需检查，982 项通过、5 项允许跳过、0 缺项。 [Canonical Gate](https://github.com/MyKr-YSteinsK/runproof/actions/runs/48339314288/job/148429015744)
+- **产品 CI。** RPF-277 提交 `54af863e2a685580ffa379c26cf13a32bd5482aa` 的 559 项通过。 [产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/48342430203/job/148440264739)
+- **Canonical Gate。** 同一提交的 `product-runtime/v33` 有 987 项必需检查，982 项通过、5 项允许跳过、0 缺项。 [Canonical Gate](https://github.com/MyKr-YSteinsK/runproof/actions/runs/48342430208/job/148440264616)
+
+RPF-273 至 RPF-278 的完整提交、产品检查、门禁与本机原始回执见 `.local/rpf-278/series-summary.json`。
 
 本阶段文档提交的复核记录在 `.local/rpf-272/delivery.json`。从首页或接手页可按手头原件进入实际操作。 [接手索引](../项目源文件/HANDOFF_INDEX.md#收到保存文件时)
 
@@ -45,6 +48,6 @@ Reference Agent 的调查与原 Witness 一步准备见 `.local/rpf-265/delivery
 
 ## 当前风险与下一阶段
 
-原件和摘要需从可信渠道交接。下一批可对照一笔已回滚和一笔仍缺读回的合成操作，检查网页、终端及两个 Agent 框架是否让接手人采取一致的后续处置。跨仓的实际实例和写入范围由所有者确认。 [配置保存验收草案](../项目源文件/UPGRADE_REVIEW.md#configcenter-单笔配置保存的回执方案)
+原件和摘要需从可信渠道交接。已用合成操作核对网页、终端及只读 Agent 的提交、回滚、缺证据和冲突处置。下一批可核对 ConfigCenter 当前版本的回执字段，准备从已固定的合成材料跑通跨项目只读复核。跨仓的实际实例和写入范围由所有者确认。 [配置保存验收草案](../项目源文件/UPGRADE_REVIEW.md#configcenter-单笔配置保存的回执方案)
 
 旧实验业务账本、WAL、Witness、源码映射和初赛封存件按各自身份保全。需要复核旧文件时先匹配原源码。RPF-74 的不确定效果后重试仍是必须避免的反例。 [历史与本机保全](../history/MAINTENANCE_ARCHIVE.md) · [文件恢复](../项目源文件/RUNBOOK.md#从本地-git-候选定位源码)

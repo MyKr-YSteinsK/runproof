@@ -248,14 +248,15 @@ export function ConfigSaveVerification({ label }: { label: Label }) {
   const extra = checked?.extra === "unavailable" ? null : checked?.extra;
   const earlierHandoff = checked && resultHandoff(checked.original, checked.intentSha256);
   const laterHandoff = checked && extra && resultHandoff(extra, checked.intentSha256);
+  const handoffMismatch = checked?.handoffMismatch;
   const conflict = (earlierHandoff?.status === "CONFIRMED_COMMITTED" && laterHandoff?.status === "CONFIRMED_ROLLED_BACK")
     || (earlierHandoff?.status === "CONFIRMED_ROLLED_BACK" && laterHandoff?.status === "CONFIRMED_COMMITTED");
-  const summary = conflict ? null : laterHandoff || earlierHandoff;
+  const summary = conflict || handoffMismatch ? null : laterHandoff || earlierHandoff;
   const comparison = Boolean(earlierHandoff && laterHandoff);
   const latestResult = extra?.result ?? checked?.original.result;
   const supplementFailed = Boolean(checked?.extra && !laterHandoff);
-  const needsReview = conflict || supplementFailed || latestResult?.status === "NEEDS_REVIEW";
-  const rollbackConfirmed = !needsReview && !checked?.handoffMismatch && latestResult?.status === "CONFIRMED_ROLLED_BACK";
+  const needsReview = conflict || handoffMismatch || supplementFailed || latestResult?.status === "NEEDS_REVIEW";
+  const rollbackConfirmed = !needsReview && latestResult?.status === "CONFIRMED_ROLLED_BACK";
   const inputError = check?.kind === "error" && reasons.get(check.reason);
   const handoffFileError = handoffFileStatus && reasons.get(handoffFileStatus);
   const plainInput = { type: "text", autoComplete: "off", autoCapitalize: "none", spellCheck: false };
@@ -338,14 +339,14 @@ export function ConfigSaveVerification({ label }: { label: Label }) {
           "Record that this save had no effect and close this investigation. Any further write requires separate approval.")}</p>}
       </div>
       {inputError && <p role="alert">{label(...inputError)}</p>}
-      {checked?.handoffMismatch && <p role="alert">{label("交接说明里的结论与原件复核不一致。请向交接人重新核对说明。",
+      {handoffMismatch && <p role="alert">{label("交接说明里的结论与原件复核不一致。请向交接人重新核对说明。",
         "The reported conclusion differs from this recheck. Confirm the summary with the sender.")}</p>}
       {checked?.extra === "unavailable" && <p role="alert">{label("补充快照暂时无法核验。可重试核验。",
         "The additional snapshot could not be verified. Try verification again.")}</p>}
       {summary && <HandoffSummary title={supplementFailed ? label("原件核验交接摘要", "Verified original evidence handoff summary")
         : laterHandoff ? label("补件交接摘要", "Additional snapshot handoff summary")
           : label("配置保存交接摘要", "ConfigCenter handoff summary")} text={configSaveHandoffText(summary)}
-        filePrefix={checked?.handoffMismatch ? undefined : "config-save"} label={label} />}
+        filePrefix="config-save" label={label} />}
     </form>
   </details>;
 }

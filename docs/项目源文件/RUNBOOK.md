@@ -680,6 +680,8 @@ python -B -m runtime.runproof_runtime --agent-profile incident-remediation-agent
 
 若网页显示补充快照核验失败，暂停写入并保留原请求号。「原件核验交接摘要」可以复制或下载，供复核已经确认的原材料。取得正确补件及其可信 SHA-256 后再核验，成功后页面会显示补件自己的交接摘要。 [RPF-275](https://github.com/MyKr-YSteinsK/runproof/issues/164)
 
+若网页提示原交接说明的结论与原件复核不符，查看页面已经显示的原件结果，保留原请求号，暂停写入并向交接人确认。页面在说明通过复核后恢复转交摘要。独立终端遇到同一问题会返回 `HANDOFF_RESULT_MISMATCH`。 [RPF-278](https://github.com/MyKr-YSteinsK/runproof/issues/167)
+
 本机采集使用已校验 SHA-256 的 ConfigCenter Server JAR 和 JDK 17。采集类 `ConfigSaveSnapshot` 通过已解包的 `BOOT-INF/classes` 与 `BOOT-INF/lib` 复用同包的请求意图和回执解析。MySQL 入口用 `RUNPROOF_CONFIG_MYSQL_READER` 和 `RUNPROOF_CONFIG_MYSQL_PASSWORD` 接收专用只读账号，通过 loopback 连接 `rpf_fixture_` 开头的已授权试验库。保全 `prepare-mysql` 的输出后只发一次原请求。结果未确认时，用 `read-mysql` 取证。
 
 ```powershell

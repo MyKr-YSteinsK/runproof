@@ -213,7 +213,8 @@ async function browserScratch(task) {
   assert.ok(buildRelative && !buildRelative.startsWith("..") && !isAbsolute(buildRelative), "the test serves a build under .local");
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
   assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261",
-    "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275"].includes(scratchTask));
+    "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
+    "rpf-278"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
   await mkdir(scratchParent, { recursive: true });
   assert.equal(await realpath(scratchParent), scratchParent);
@@ -796,16 +797,48 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
   }
   console.log("RPF273_CONFIG_SAVE_CONFLICT_OK orders=2 confirmed_handoff_exports=0");
 
-  const changed = sent.replace("reason=READBACK_UNAVAILABLE", "reason=ORIGINAL_RECEIPT_MISSING");
-  await loadHandoff(receiver, changed);
+  for (const [name, text, initial, supplemental, observed] of [
+    ["wrong claim", sent.replace("reason=READBACK_UNAVAILABLE", "reason=ORIGINAL_RECEIPT_MISSING"),
+      null, snapshot, "Manual review needed"],
+    ["wrong version", latest.replace("currentVersion=3", "currentVersion=4"),
+      snapshot, later, "Save confirmed"],
+  ]) {
+    const notePath = join(scratch, name + ".txt");
+    const bytes = Buffer.from(text, "utf8");
+    const hash = digest(bytes);
+    await writeFile(notePath, bytes);
+    await loadHandoffFile(receiver, { path: notePath, hash });
+    await has(receiver, "Handoff request and fingerprints loaded.");
+    await pick(receiver, "intent", intent);
+    if (initial) await pick(receiver, "snapshot", initial);
+    await add(receiver, supplemental);
+    const beforeMismatch = await count(receiver);
+    await verify(receiver);
+    await has(receiver, "The reported conclusion differs from this recheck.");
+    await has(receiver, observed);
+    await has(receiver, "pause further writes");
+    assert.equal(await count(receiver), beforeMismatch + 1);
+    assert.equal(await read(receiver, comparison), undefined);
+    assert.equal(await read(receiver, panel + " .ca-handoff-file"), undefined);
+    assert.equal(await read(receiver, panel + " pre"), undefined);
+    assert.ok(!(await read(receiver, panel)).includes("Copy handoff summary"));
+    const independent = run(python, ["-E", "-S", "-B", "-m",
+      "runtime.runproof_runtime.effectwitness.competition_agent_investigate", "config-save", intent.file,
+      "--handoff", notePath, "--handoff-sha256", hash, ...(initial ? ["--snapshot", initial.file] : []),
+      "--additional-snapshot", supplemental.file, "--additional-snapshot-sha256", supplemental.hash, "--print-handoff"]);
+    assert.equal(independent.exit, 3, independent.stderr);
+    assert.equal(JSON.parse(independent.stdout).reason, "HANDOFF_RESULT_MISMATCH");
+    assert.deepEqual(await readFile(notePath), bytes);
+  }
+  await loadHandoffFile(receiver, downloadedUpdate);
+  await has(receiver, "Handoff request and fingerprints loaded.");
   await pick(receiver, "intent", intent);
-  await add(receiver, snapshot);
-  const beforeMismatch = await count(receiver);
+  await pick(receiver, "snapshot", snapshot);
+  await add(receiver, later);
   await verify(receiver);
-  await has(receiver, "The reported conclusion differs from this recheck.");
-  assert.equal(await count(receiver), beforeMismatch + 1);
-  assert.equal(await read(receiver, comparison), undefined);
-  assert.equal(await read(receiver, panel + " .ca-handoff-file"), undefined);
+  await sideBySide(receiver, "Version at snapshot time\n3", "Version at snapshot time\n4");
+  await has(receiver, "Additional snapshot handoff summary");
+  console.log("RPF278_CONFIG_SAVE_ASSERTION_OK refused=2 copy=0 extra_reads=0 recovery=verified");
 
   await loadHandoff(receiver, sent);
   await pick(receiver, "intent", intent);
