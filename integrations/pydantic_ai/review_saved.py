@@ -1,4 +1,4 @@
-"""Exercise one RunProof saved-evidence tool through an offline Pydantic AI agent."""
+"""Verify saved RunProof evidence directly or through an offline Pydantic AI agent."""
 import argparse
 from functools import partial
 import json
@@ -80,6 +80,7 @@ def main(argv=None):
     parser.add_argument("--owner", type=Path, help="absolute directory from the prepared entry")
     parser.add_argument("--request-id", help="request bound to the prepared entry")
     parser.add_argument("--query", help="request to check, defaults to the bound request")
+    parser.add_argument("--direct", action="store_true", help="use the deterministic verifier without an Agent SDK")
     parser.add_argument("--evidence-exit", action="store_true", help="return a process exit code based on the evidence result")
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--investigation-sha256", type=str.lower)
@@ -87,9 +88,10 @@ def main(argv=None):
     parser.add_argument("--witness-sha256", type=str.lower)
     parser.add_argument("--config-additional-snapshot-sha256", type=str.lower)
     args = parser.parse_args(argv)
-    evidence_exit = args.evidence_exit
+    direct = args.direct
+    evidence_exit = direct or args.evidence_exit
     if args.entry is not None:
-        if any(value is not None for key, value in vars(args).items() if key not in {"entry", "query", "evidence_exit"}):
+        if any(value is not None for key, value in vars(args).items() if key not in {"entry", "query", "direct", "evidence_exit"}):
             parser.error("--entry supplies the owner, request ID and evidence digests")
         try:
             registered = _prepared_arguments(args.entry)
@@ -125,7 +127,10 @@ def main(argv=None):
         name = "inspect_saved_request"
         inspect = partial(saved_request.inspect, owner, args.request_id, investigation_sha256=args.investigation_sha256,
                           witness_sha256=args.witness_sha256)
-    result = run_agent(name, inspect, request)
+    if direct:
+        result = {"tool": name, "request_id": request, "tool_calls": 0, "provider": 0, "evidence": inspect(request)}
+    else:
+        result = run_agent(name, inspect, request)
     print(json.dumps(result, sort_keys=True))
     return EVIDENCE_EXIT.get(result["evidence"]["status"], 3) if evidence_exit else 0
 

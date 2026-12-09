@@ -458,6 +458,12 @@ if ($commit) { $verifyArgs += @('--source-commit', $commit) }
 
 脚本可加 `--evidence-exit`，以 `$LASTEXITCODE` 读取核验处置。0 表示业务效果已确认或确认回滚，2 表示需要人工核对或请求不在登记范围内，3 表示证据被拒绝。读取同一份 JSON 的 `evidence.status` 与 `evidence.reason` 区分具体情况。默认退出 0 表示只读工具调用已结束。 [RPF-277](https://github.com/MyKr-YSteinsK/runproof/issues/166)
 
+只需独立核对保存文件时，用已核对的普通 CPython 运行同一入口并加 `--direct`。该模式直接核对证据，`tool_calls` 为 0，退出码使用上述核验处置。 [RPF-279](https://github.com/MyKr-YSteinsK/runproof/issues/168)
+
+```powershell
+& $py -B -m integrations.pydantic_ai.review_saved --entry $entryFile --direct
+```
+
 ### 复核跨域 Lab 的 RPF-59 原凭证
 
 用当前网页查看历史记录时，在仓库根准备两个 PowerShell 终端。两边的 `RPF_EW_LAB_GATEWAY_TOKEN` 使用同一个新随机值，至少 32 个字符。第一边的 `$py` 指向已核对的 CPython 3.14.7，第二边的 `$node` 指向已核对的 Node。

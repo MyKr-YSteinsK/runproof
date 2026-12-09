@@ -115,6 +115,21 @@ class PydanticEvidenceReviewTests(unittest.TestCase):
                         self.assertEqual(review_saved.main([*arguments, "--evidence-exit"]), expected_exit)
                     self.assertEqual(ordinary.getvalue(), controlled.getvalue())
 
+    def test_direct_review_calls_only_the_deterministic_verifier(self):
+        path = self.root / "direct entry.json"
+        entry = self.entry("--config-handoff-sha256", PIN, name="runproof-config-save")
+        path.write_text(json.dumps(entry), encoding="utf-8")
+        report = {"status": "NEEDS_REVIEW", "reason": "READBACK_UNAVAILABLE"}
+        with (redirect_stdout(StringIO()) as output,
+              patch.object(review_saved, "run_agent") as agent,
+              patch.object(review_saved.config_save, "inspect", return_value=report) as inspect):
+            self.assertEqual(review_saved.main(["--entry", str(path), "--direct"]), 2)
+        agent.assert_not_called()
+        inspect.assert_called_once_with(self.owner, "source-request", "source-request", handoff_sha256=PIN,
+                                        additional_snapshot_sha256=None)
+        self.assertEqual(json.loads(output.getvalue()), {"tool": "inspect_config_save", "provider": 0,
+                         "request_id": "source-request", "tool_calls": 0, "evidence": report})
+
     def test_review_rejects_oversized_outside_or_conflicting_entry(self):
         path = self.root / "guarded entry.json"
         outside = json.dumps(self.entry("--investigation-sha256", PIN, owner=self.root)).encode("utf-8")

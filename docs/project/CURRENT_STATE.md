@@ -22,6 +22,7 @@
 
 | 任务 | 本机已验收 | 本机交付回执 |
 | --- | --- | --- |
+| [RPF-279](https://github.com/MyKr-YSteinsK/runproof/issues/168) | 普通 CPython 直接读取已登记的 Reference Agent 与 ConfigCenter 文件。5 组合成对照与原 Pydantic AI 证据结果一致，测试进程禁止 SDK、数据库和网络。 | `.local/rpf-279/delivery.json` |
 | [RPF-278](https://github.com/MyKr-YSteinsK/runproof/issues/167) | 2 项 Edge 回归通过。两份摘要与原件核验不符，网页暂停转交，独立终端退出 3。换回匹配说明后可核验并转交补件。 | `.local/rpf-278/delivery.json` |
 | [RPF-277](https://github.com/MyKr-YSteinsK/runproof/issues/166) | 48 项聚焦测试通过。真实 Pydantic AI 运行 7 个文件核验对照，脚本显式选择后能按退出码判断何时转人工，两个模式的 JSON 字节一致。 | `.local/rpf-277/delivery.json` |
 | [RPF-276](https://github.com/MyKr-YSteinsK/runproof/issues/165) | 41 项 ConfigCenter 测试和 7 个独立 PowerShell 对照通过。正确的大小写指纹得到同一结果，错指纹和无效字符按原因退回。 | `.local/rpf-276/delivery.json` |
@@ -37,8 +38,8 @@
 
 ### 已核对的远端基线
 
-- **产品 CI。** RPF-277 提交 `54af863e2a685580ffa379c26cf13a32bd5482aa` 的 559 项通过。 [产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/48342430203/job/148440264739)
-- **Canonical Gate。** 同一提交的 `product-runtime/v33` 有 987 项必需检查，982 项通过、5 项允许跳过、0 缺项。 [Canonical Gate](https://github.com/MyKr-YSteinsK/runproof/actions/runs/48342430208/job/148440264616)
+- **产品 CI。** RPF-278 提交 `4c2658e5673afe3da3958365b348b33f0f8ddd6c` 的 559 项通过。 [产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/48345628234/job/148451794460)
+- **Canonical Gate。** 同一提交的 `product-runtime/v33` 有 987 项必需检查，982 项通过、5 项允许跳过、0 缺项。 [Canonical Gate](https://github.com/MyKr-YSteinsK/runproof/actions/runs/48345628414/job/148451795255)
 
 RPF-273 至 RPF-278 的完整提交、产品检查、门禁与本机原始回执见 `.local/rpf-278/series-summary.json`。
 
