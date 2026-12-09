@@ -214,7 +214,7 @@ async function browserScratch(task) {
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
   assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261",
     "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
-    "rpf-278"].includes(scratchTask));
+    "rpf-278", "rpf-283"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
   await mkdir(scratchParent, { recursive: true });
   assert.equal(await realpath(scratchParent), scratchParent);
@@ -749,6 +749,12 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
   await add(sender, later);
   await verify(sender);
   await sideBySide(sender, "Version at snapshot time\n3", "Version at snapshot time\n4");
+  await add(sender, snapshot);
+  await verify(sender);
+  await has(sender, "matches the verified original snapshot byte for byte");
+  assert.equal(await read(sender, comparison), undefined);
+  assert.equal(await copySummary(sender, "ConfigCenter handoff summary"), latest);
+  console.log("RPF283_CONFIG_DUPLICATE_OK original_summary=true additional_view=false");
   for (const [file, pin, reason] of [
     [wrongRequest, wrongRequest.hash, "The snapshot belongs to a different configuration request."],
     [wrongTarget, wrongTarget.hash, "The snapshot comes from a different database."],

@@ -50,7 +50,8 @@ def inspect(owner, selected_request, request_id, handoff_sha256, *, additional_s
             intent, checked_note["intentSha256"], owner / "additional-snapshot.json", additional_snapshot_sha256,
             read_bytes=read_saved_file)
         comparison = checked_additional or {"status": additional["status"], "reason": additional["reason"]}
-        output = compare_snapshots(checked_note, comparison, comparable=checked_additional is not None)
+        output = compare_snapshots(checked_note, comparison, original_pin=checked_note["snapshotSha256"],
+                                   additional_pin=checked_additional["snapshotSha256"] if checked_additional else None)
     needs_review = output["status"] == "NEEDS_REVIEW" or output.get("comparable") is False
     if not needs_review and output["status"] == "CONFIRMED_ROLLED_BACK":
         output = output | {"operatorAction": "REPORT_NO_EFFECT"}

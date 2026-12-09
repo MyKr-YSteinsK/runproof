@@ -248,11 +248,13 @@ export function ConfigSaveVerification({ label }: { label: Label }) {
   const extra = checked?.extra === "unavailable" ? null : checked?.extra;
   const earlierHandoff = checked && resultHandoff(checked.original, checked.intentSha256);
   const laterHandoff = checked && extra && resultHandoff(extra, checked.intentSha256);
+  const originalPin = earlierHandoff?.snapshotSha256;
+  const sameSnapshot = Boolean(originalPin && originalPin === laterHandoff?.snapshotSha256);
   const handoffMismatch = checked?.handoffMismatch;
   const conflict = (earlierHandoff?.status === "CONFIRMED_COMMITTED" && laterHandoff?.status === "CONFIRMED_ROLLED_BACK")
     || (earlierHandoff?.status === "CONFIRMED_ROLLED_BACK" && laterHandoff?.status === "CONFIRMED_COMMITTED");
-  const summary = conflict || handoffMismatch ? null : laterHandoff || earlierHandoff;
-  const comparison = Boolean(earlierHandoff && laterHandoff);
+  const summary = conflict || handoffMismatch ? null : sameSnapshot ? earlierHandoff : laterHandoff || earlierHandoff;
+  const comparison = Boolean(earlierHandoff && laterHandoff && !sameSnapshot);
   const latestResult = extra?.result ?? checked?.original.result;
   const supplementFailed = Boolean(checked?.extra && !laterHandoff);
   const needsReview = conflict || handoffMismatch || supplementFailed || latestResult?.status === "NEEDS_REVIEW";
@@ -328,8 +330,10 @@ export function ConfigSaveVerification({ label }: { label: Label }) {
           aria-label={comparison ? label("交接与补件的核验对照", "Handoff and additional evidence comparison") : undefined}>
           <ResultEvidence result={checked.original.result} label={label}
             title={handoff ? label("交接材料复核", "Handoff recheck") : undefined} />
-          {extra && <ResultEvidence result={extra.result} label={label} title={label("补充快照核验", "Additional snapshot check")} />}
+          {extra && !sameSnapshot && <ResultEvidence result={extra.result} label={label} title={label("补充快照核验", "Additional snapshot check")} />}
         </div>}
+        {sameSnapshot && <p>{label("补充文件与已核对的原快照逐字节相同。",
+          "The additional file matches the verified original snapshot byte for byte.")}</p>}
         {conflict && <p><strong>{label("同一请求的提交与回滚证据冲突。", "The save and rollback evidence conflict for the same request.")}</strong></p>}
         {supplementFailed && <p><strong>{label("补充快照核验失败。交接摘要仅对应已核验的原件。",
           "Additional snapshot verification failed. The handoff summary covers the verified original evidence.")}</strong></p>}
@@ -344,7 +348,7 @@ export function ConfigSaveVerification({ label }: { label: Label }) {
       {checked?.extra === "unavailable" && <p role="alert">{label("补充快照暂时无法核验。可重试核验。",
         "The additional snapshot could not be verified. Try verification again.")}</p>}
       {summary && <HandoffSummary title={supplementFailed ? label("原件核验交接摘要", "Verified original evidence handoff summary")
-        : laterHandoff ? label("补件交接摘要", "Additional snapshot handoff summary")
+        : laterHandoff && !sameSnapshot ? label("补件交接摘要", "Additional snapshot handoff summary")
           : label("配置保存交接摘要", "ConfigCenter handoff summary")} text={configSaveHandoffText(summary)}
         filePrefix="config-save" label={label} />}
     </form>

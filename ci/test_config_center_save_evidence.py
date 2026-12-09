@@ -331,6 +331,28 @@ class ConfigCenterHandoffTests(unittest.TestCase):
                 self.assertEqual((code, json.loads(output)["reason"]), (3, reason))
                 read.assert_not_called()
 
+    def test_config_handoff_marks_only_verified_identical_snapshot_bytes(self):
+        direct = self.direct + ["--snapshot", str(self.snapshot_file), "--snapshot-sha256", self.snapshot_pin]
+        _, summary, _ = self.check(*direct, "--print-handoff")
+        self.handoff_file.write_text(summary, encoding="ascii")
+        copy = self.folder / "snapshot-copy.json"
+        raw = self.snapshot_file.read_bytes()
+        copy.write_bytes(raw)
+        args = self.received + ["--snapshot", str(self.snapshot_file), "--additional-snapshot", str(copy),
+                                "--additional-snapshot-sha256", self.snapshot_pin, "--summary", "en-US"]
+        code, output, human = self.check(*args)
+        compared = json.loads(output)
+        self.assertEqual(code, 0)
+        self.assertTrue(compared["sameSnapshot"])
+        self.assertEqual(compared["original"], compared["additional"])
+        self.assertIn("verified original snapshot byte for byte", human)
+        copy.write_bytes(raw + b" ")
+        code, output, human = self.check(*args)
+        compared = json.loads(output)
+        self.assertEqual((code, compared["reason"], compared["comparable"]), (3, "FILE_DIGEST_MISMATCH", False))
+        self.assertNotIn("sameSnapshot", compared)
+        self.assertNotIn("verified original snapshot byte for byte", human)
+
     def test_opposite_config_save_outcomes_require_review_in_both_orders(self):
         intent, committed = observations()
         rolled_back = committed | {

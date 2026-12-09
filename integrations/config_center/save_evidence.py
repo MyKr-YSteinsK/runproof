@@ -280,10 +280,13 @@ def recheck_additional_snapshot(intent, intent_sha256, path, expected_sha256, *,
     return additional, record
 
 
-def compare_snapshots(original, additional, *, comparable):
+def compare_snapshots(original, additional, *, original_pin, additional_pin):
+    comparable = additional_pin is not None
     combined = additional
     if comparable and {original["status"], additional["status"]} == {"CONFIRMED_COMMITTED", "CONFIRMED_ROLLED_BACK"}:
         combined = {"status": "NEEDS_REVIEW", "reason": "CONTRADICTORY_EVIDENCE"}
+    if comparable and original_pin == additional_pin:
+        combined = combined | {"sameSnapshot": True}
     return combined | {
         "requestNumber": original["requestNumber"], "original": original, "additional": additional,
         "comparable": comparable,
@@ -298,7 +301,8 @@ def _verify_files(args, investigate):
             return original, original_note
         additional, additional_note = recheck_additional_snapshot(
             intent, note["intentSha256"], args.additional_snapshot, args.additional_snapshot_sha256)
-        comparison = compare_snapshots(original, additional, comparable=additional_note is not None)
+        comparison = compare_snapshots(original, additional, original_pin=original_note["snapshotSha256"],
+                                       additional_pin=additional_note["snapshotSha256"] if additional_note else None)
         if comparison["status"] != additional["status"]:
             additional_note = None
         return comparison, additional_note
@@ -317,6 +321,11 @@ def _verify_files(args, investigate):
 def _summarize(result, locale):
     messages = SUMMARY[locale]
     print(messages.get(result["reason"], messages[result["status"]]), file=sys.stderr)
+    if result.get("sameSnapshot"):
+        message = ("补充文件与已核对的原快照逐字节相同。" if locale == "zh-CN"
+                   else "The additional file matches the verified original snapshot byte for byte.")
+        print(message, file=sys.stderr)
+        return
     if "additional" in result:
         headings = ("交接复核", "补充快照") if locale == "zh-CN" else ("Handoff recheck", "Additional snapshot")
         for heading, key in zip(headings, ("original", "additional"), strict=True):

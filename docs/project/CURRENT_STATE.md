@@ -22,6 +22,7 @@
 
 | 任务 | 本机已验收 | 本机交付回执 |
 | --- | --- | --- |
+| [RPF-283](https://github.com/MyKr-YSteinsK/runproof/issues/172) | 42 项配置证据测试和 2 项 Edge 回归通过。同字节副本显示为原快照，错文件指纹照常拒绝，原件摘要一致。 | `.local/rpf-283/delivery.json` |
 | [RPF-282](https://github.com/MyKr-YSteinsK/runproof/issues/171) | 52 项聚焦回归通过。独立终端在三个保全操作目录区分收到回复、丢回复后已确认和仍缺读回，保留原文件。 | `.local/rpf-282/delivery.json` |
 | [RPF-281](https://github.com/MyKr-YSteinsK/runproof/issues/170) | 51 项相关回归通过。三个摘要与实查 ConfigCenter JAR 一致，原正文可用，四种独立正确指纹的错配正文均未进入发送。 | `.local/rpf-281/delivery.json` |
 | [RPF-280](https://github.com/MyKr-YSteinsK/runproof/issues/169) | 49 项聚焦回归通过。完整和截断的残留回复都能拦住再次发送，回复原字节保持，仍可凭可信快照只读核对。 | `.local/rpf-280/delivery.json` |
@@ -41,8 +42,8 @@
 
 ### 已核对的远端基线
 
-- **产品 CI。** RPF-281 提交 `1e88f60a889b069c01ffbdd0f5edaff89196b333` 的 563 项通过。 [产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/48364528628/job/148519791824)
-- **Canonical Gate。** 同一提交的 `product-runtime/v33` 有 987 项必需检查，982 项通过、5 项允许跳过、0 缺项。 [Canonical Gate](https://github.com/MyKr-YSteinsK/runproof/actions/runs/48364528582/job/148519791759)
+- **产品 CI。** RPF-282 提交 `9560cdcc939884b0eda26e98031615cd89ead3d5` 的 564 项通过。 [产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/48367429618/job/148530080458)
+- **Canonical Gate。** 同一提交的 `product-runtime/v33` 有 987 项必需检查，982 项通过、5 项允许跳过、0 缺项。 [Canonical Gate](https://github.com/MyKr-YSteinsK/runproof/actions/runs/48367429744/job/148530081042)
 
 RPF-273 至 RPF-278 的完整提交、产品检查、门禁与本机原始回执见 `.local/rpf-278/series-summary.json`。
 
