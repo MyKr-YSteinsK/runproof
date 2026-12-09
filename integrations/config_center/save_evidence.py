@@ -28,6 +28,7 @@ SUMMARY = {
         "CONFIRMED_COMMITTED": "已查到原请求的成功回执和对应历史。",
         "CONFIRMED_ROLLED_BACK": "已查到原请求的回滚证据，配置保持原版本。",
         "NEEDS_REVIEW": "请保留原请求号，暂停写入，取得原库的可信回执后再核对。",
+        "CONTRADICTORY_EVIDENCE": "同一请求的证据互相矛盾。请保留原请求号和两份材料，暂停写入并转人工核对。",
         "REJECTED": "请从原交接记录核对请求号、文件和摘要，再提交核验。",
         "TARGET_MISMATCH": "这份快照来自另一套数据库。请暂停写入，按原请求号核对原库。",
         "READBACK_UNAVAILABLE": "没有取得原库快照。请保留原请求号并暂停写入。",
@@ -46,6 +47,7 @@ SUMMARY = {
         "CONFIRMED_COMMITTED": "The original request receipt matches its saved history.",
         "CONFIRMED_ROLLED_BACK": "The original request was rolled back and the configuration kept its initial version.",
         "NEEDS_REVIEW": "Keep the original request number and pause writes until trusted evidence is available.",
+        "CONTRADICTORY_EVIDENCE": "The evidence is contradictory. Keep the original request number and both files, pause writes, and request a manual review.",
         "REJECTED": "Check the request number, files, and fingerprints against the original handoff.",
         "TARGET_MISMATCH": "This snapshot came from a different database. Pause writes and investigate the original database.",
         "READBACK_UNAVAILABLE": "No snapshot is available. Keep the original request number and pause writes.",
@@ -276,6 +278,16 @@ def recheck_additional_snapshot(intent, intent_sha256, path, expected_sha256, *,
     return additional, record
 
 
+def compare_snapshots(original, additional, *, comparable):
+    combined = additional
+    if comparable and {original["status"], additional["status"]} == {"CONFIRMED_COMMITTED", "CONFIRMED_ROLLED_BACK"}:
+        combined = {"status": "NEEDS_REVIEW", "reason": "CONTRADICTORY_EVIDENCE"}
+    return combined | {
+        "requestNumber": original["requestNumber"], "original": original, "additional": additional,
+        "comparable": comparable,
+    }
+
+
 def _verify_files(args, investigate):
     if investigate and args.handoff is not None:
         note = _read_original_handoff(args)
@@ -284,10 +296,10 @@ def _verify_files(args, investigate):
             return original, original_note
         additional, additional_note = recheck_additional_snapshot(
             intent, note["intentSha256"], args.additional_snapshot, args.additional_snapshot_sha256)
-        return additional | {
-            "requestNumber": original["requestNumber"], "original": original, "additional": additional,
-            "comparable": additional_note is not None,
-        }, additional_note
+        comparison = compare_snapshots(original, additional, comparable=additional_note is not None)
+        if comparison["status"] != additional["status"]:
+            additional_note = None
+        return comparison, additional_note
 
     intent = _intent(_pinned(args.intent, args.intent_sha256))
     if investigate:

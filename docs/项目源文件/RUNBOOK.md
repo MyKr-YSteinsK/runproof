@@ -670,6 +670,8 @@ python -B -m runtime.runproof_runtime --agent-profile incident-remediation-agent
 
 补件核验的 JSON 包含交接复核 `original` 和补充快照 `additional` 的实际结果。`comparable` 表示两份材料可按同一请求和库对照。追加 `--print-handoff` 可将已核验的材料输出为可粘贴回调查页的交接说明，退出码仍表示对应业务结论。
 
+同一请求的两份材料分别确认提交与回滚时，网页并排展示两份结果并提示转人工。终端退出 2 并输出两份结果的 JSON，即使指定了 `--print-handoff`。只读 Agent 返回 `NEEDS_REVIEW`、`CONTRADICTORY_EVIDENCE` 和 `MANUAL_REVIEW_NO_REPLAY`。保留原请求号及两份文件，暂停写入，向原库的证据提供者核对。 [RPF-273](https://github.com/MyKr-YSteinsK/runproof/issues/162)
+
 本机采集使用已校验 SHA-256 的 ConfigCenter Server JAR 和 JDK 17。采集类 `ConfigSaveSnapshot` 通过已解包的 `BOOT-INF/classes` 与 `BOOT-INF/lib` 复用同包的请求意图和回执解析。MySQL 入口用 `RUNPROOF_CONFIG_MYSQL_READER` 和 `RUNPROOF_CONFIG_MYSQL_PASSWORD` 接收专用只读账号，通过 loopback 连接 `rpf_fixture_` 开头的已授权试验库。保全 `prepare-mysql` 的输出后只发一次原请求。结果未确认时，用 `read-mysql` 取证。
 
 ```powershell

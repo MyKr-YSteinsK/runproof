@@ -213,7 +213,7 @@ async function browserScratch(task) {
   assert.ok(buildRelative && !buildRelative.startsWith("..") && !isAbsolute(buildRelative), "the test serves a build under .local");
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
   assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261",
-    "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270"].includes(scratchTask));
+    "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
   await mkdir(scratchParent, { recursive: true });
   assert.equal(await realpath(scratchParent), scratchParent);
@@ -561,6 +561,9 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
   const intent = await make("发送方原意图", intentDoc);
   const snapshot = await make("received snapshot", snapshotDoc);
   const later = await make("later snapshot", { ...snapshotDoc, current: state(4, "4"), historyCount: 3, namespaceRevision: 4 });
+  const rollback = await make("rollback snapshot", { ...snapshotDoc, receipt: null, originalHistory: null,
+    current: intentDoc.before, historyCount: 0, namespaceRevision: 0,
+    rollback: { kind: "FIXTURE_RECEIPT_COMPLETION_REJECTED", httpStatus: 500, serverLogSha256: "e".repeat(64) } });
   const wrongRequest = await make("wrong request", { ...snapshotDoc, operation: { ...operation, number: "another-request" } });
   const wrongTarget = await make("wrong database", { ...snapshotDoc, target: { ...target, id: "e".repeat(32) } });
   const web = await startConfigSavePage(t, scratch, python);
@@ -742,6 +745,25 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
     await has(sender, reason);
     assert.equal(await read(sender, comparison), undefined);
   }
+
+  const rollbackNote = run(python, ["-E", "-S", "-B", "-m",
+    "runtime.runproof_runtime.effectwitness.competition_agent_investigate", "config-save", intent.file,
+    "--request", operation.number, "--intent-sha256", intent.hash, "--snapshot", rollback.file,
+    "--snapshot-sha256", rollback.hash, "--print-handoff"]);
+  assert.equal(rollbackNote.exit, 0, rollbackNote.stderr);
+  for (const [note, first, second] of [[latest, snapshot, rollback], [rollbackNote.stdout, rollback, snapshot]]) {
+    await loadHandoff(sender, note);
+    await pick(sender, "intent", intent);
+    await pick(sender, "snapshot", first);
+    await add(sender, second);
+    await verify(sender);
+    await sideBySide(sender, "Save confirmed", "Rollback confirmed");
+    await has(sender, "The save and rollback evidence conflict for the same request.");
+    await has(sender, "pause further writes");
+    assert.equal(await read(sender, panel + " .ca-handoff-file"), undefined);
+    assert.equal(await read(sender, panel + " pre"), undefined);
+  }
+  console.log("RPF273_CONFIG_SAVE_CONFLICT_OK orders=2 confirmed_handoff_exports=0");
 
   const changed = sent.replace("reason=READBACK_UNAVAILABLE", "reason=ORIGINAL_RECEIPT_MISSING");
   await loadHandoff(receiver, changed);

@@ -248,7 +248,9 @@ export function ConfigSaveVerification({ label }: { label: Label }) {
   const extra = checked?.extra === "unavailable" ? null : checked?.extra;
   const earlierHandoff = checked && resultHandoff(checked.original, checked.intentSha256);
   const laterHandoff = checked && extra && resultHandoff(extra, checked.intentSha256);
-  const summary = laterHandoff || earlierHandoff;
+  const conflict = (earlierHandoff?.status === "CONFIRMED_COMMITTED" && laterHandoff?.status === "CONFIRMED_ROLLED_BACK")
+    || (earlierHandoff?.status === "CONFIRMED_ROLLED_BACK" && laterHandoff?.status === "CONFIRMED_COMMITTED");
+  const summary = conflict ? null : laterHandoff || earlierHandoff;
   const comparison = Boolean(earlierHandoff && laterHandoff);
   const latestResult = extra?.result ?? checked?.original.result;
   const inputError = check?.kind === "error" && reasons.get(check.reason);
@@ -324,7 +326,8 @@ export function ConfigSaveVerification({ label }: { label: Label }) {
             title={handoff ? label("交接材料复核", "Handoff recheck") : undefined} />
           {extra && <ResultEvidence result={extra.result} label={label} title={label("补充快照核验", "Additional snapshot check")} />}
         </div>}
-        {latestResult?.status === "NEEDS_REVIEW" && <p>{label("保留原请求号，暂停再次写入，补齐可信证据后再决定下一步。",
+        {conflict && <p><strong>{label("同一请求的提交与回滚证据冲突。", "The save and rollback evidence conflict for the same request.")}</strong></p>}
+        {(conflict || latestResult?.status === "NEEDS_REVIEW") && <p>{label("保留原请求号，暂停再次写入，补齐可信证据后再决定下一步。",
           "Keep the original request number, pause further writes, and obtain trusted evidence before deciding what to do next.")}</p>}
       </div>
       {inputError && <p role="alert">{label(...inputError)}</p>}

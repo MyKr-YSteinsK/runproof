@@ -331,6 +331,32 @@ class ConfigCenterHandoffTests(unittest.TestCase):
                 self.assertEqual((code, json.loads(output)["reason"]), (3, reason))
                 read.assert_not_called()
 
+    def test_opposite_config_save_outcomes_require_review_in_both_orders(self):
+        intent, committed = observations()
+        rolled_back = committed | {
+            "receipt": None, "originalHistory": None, "current": intent["before"],
+            "historyCount": 0, "namespaceRevision": 0,
+            "rollback": {"kind": ROLLBACK_KIND, "httpStatus": 500, "serverLogSha256": "d" * 64},
+        }
+        intent_pin = write_json(self.intent_file, intent)
+        extra_path = self.folder / "additional-snapshot.json"
+        for original, extra in ((committed, rolled_back), (rolled_back, committed)):
+            original_pin = write_json(self.snapshot_file, original)
+            extra_pin = write_json(extra_path, extra)
+            first, second = inspect_save(intent, original), inspect_save(intent, extra)
+            note = verified_handoff(first, 1, intent_pin, original_pin)
+            self.handoff_file.write_text(handoff_text(note), encoding="ascii")
+            with self.subTest(first=first["status"], second=second["status"]):
+                code, output, human = self.check(*self.received, "--snapshot", str(self.snapshot_file),
+                    "--additional-snapshot", str(extra_path), "--additional-snapshot-sha256", extra_pin,
+                    "--print-handoff", "--summary", "en-US")
+                self.assertEqual(code, 2)
+                self.assertEqual(json.loads(output), {
+                    "status": "NEEDS_REVIEW", "reason": "CONTRADICTORY_EVIDENCE", "requestNumber": "original",
+                    "original": first, "additional": second, "comparable": True,
+                })
+                self.assertIn("evidence is contradictory", human)
+
     def test_config_handoff_refuses_to_pair_wrong_request_wrong_database_and_wrong_bytes(self):
         _, summary, _ = self.check(*self.direct, "--print-handoff")
         self.handoff_file.write_text(summary, encoding="utf-8")
