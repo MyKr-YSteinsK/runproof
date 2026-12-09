@@ -1,15 +1,11 @@
 """Verify the saved Reference Agent evidence selected by the local operator."""
-import os
-import re
-import stat
-
 from runtime.runproof_runtime.effectwitness.competition_agent_verify import verify
 from runtime.runproof_runtime.effectwitness.competition_agent_verify_file import witness_matches_session
 from runtime.runproof_runtime.effectwitness.product_local_contracts import digest, strict
 from runtime.runproof_runtime.effectwitness.product_local_verify import MAX_WITNESS
 
+from .saved_files import SHA256, read_saved_file
 
-SHA256 = re.compile(r"[a-f0-9]{64}")
 REVIEW = {"status": "NEEDS_REVIEW", "next": "MANUAL_REVIEW_NO_REPLAY"}
 PUBLIC_ERRORS = {
     "INVESTIGATION_LEGACY_SCHEMA", "INVESTIGATION_SOURCE_MISMATCH", "WITNESS_SOURCE_MISMATCH",
@@ -17,25 +13,11 @@ PUBLIC_ERRORS = {
 }
 
 
-def _read_artifact(path):
-    original = path.lstat()
-    if (not stat.S_ISREG(original.st_mode) or original.st_nlink != 1
-            or getattr(original, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
-        raise OSError("ARTIFACT_UNREADABLE")
-    flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
-    with os.fdopen(os.open(path, flags), "rb") as stream:
-        opened = os.fstat(stream.fileno())
-        if ((opened.st_dev, opened.st_ino) != (original.st_dev, original.st_ino)
-                or not stat.S_ISREG(opened.st_mode) or opened.st_nlink != 1):
-            raise OSError("ARTIFACT_UNREADABLE")
-        return stream.read(MAX_WITNESS + 1)
-
-
 def _checked_artifact(path, anchor, *, investigation):
     if not isinstance(anchor, str) or not SHA256.fullmatch(anchor):
         return {"status": "NOT_CHECKED", "reason": "ARTIFACT_ANCHOR_REQUIRED"}, None
     try:
-        raw = _read_artifact(path)
+        raw = read_saved_file(path, MAX_WITNESS)
     except FileNotFoundError:
         return {"status": "NOT_CHECKED", "reason": "ARTIFACT_MISSING"}, None
     except OSError:

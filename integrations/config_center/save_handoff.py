@@ -13,7 +13,10 @@ STATUSES = {"CONFIRMED_COMMITTED", "CONFIRMED_ROLLED_BACK", "NEEDS_REVIEW"}
 
 def read_handoff(path):
     with path.open("rb") as stream:
-        raw = stream.read(MAX_BYTES + 1)
+        return parse_handoff(stream.read(MAX_BYTES + 1))
+
+
+def parse_handoff(raw):
     if len(raw) > MAX_BYTES:
         raise ValueError("HANDOFF_TOO_LARGE")
     try:

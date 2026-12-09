@@ -14,6 +14,8 @@ from mcp.types import ToolAnnotations
 from integrations.jiuwenswarm import recorded_sources as sources
 from runtime.runproof_runtime.effectwitness.product_local_contracts import REQUEST
 
+from .saved_files import SHA256
+
 
 def _require_owner(saved_request):
     cwd = Path.cwd()
@@ -42,9 +44,10 @@ def _require_owner(saved_request):
 
 
 class ReadOnlyMCP(FastMCP):
-    def __init__(self, tools):
+    def __init__(self, tools, request_pattern):
         super().__init__("runproof-readonly")
         self.allowed_arguments = {}
+        self.request_pattern = request_pattern
         annotations = ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
         for function, arguments in tools:
             self.add_tool(function, annotations=annotations)
@@ -62,7 +65,7 @@ class ReadOnlyMCP(FastMCP):
             raise ValueError("INVALID_SOURCE")
         if "request_id" in arguments:
             request_id = arguments["request_id"]
-            if type(request_id) is not str or not REQUEST.fullmatch(request_id):
+            if type(request_id) is not str or not self.request_pattern.fullmatch(request_id):
                 raise ValueError("INVALID_REQUEST")
         return await super().call_tool(name, arguments)
 
@@ -106,23 +109,41 @@ async def verify_witness(source_id: str) -> dict:
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--request-id", help="Enable inspection of this saved request")
-    parser.add_argument("--investigation-sha256", help="Trusted SHA-256 of investigation.json")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--investigation-sha256", help="Trusted SHA-256 of investigation.json")
+    modes.add_argument("--config-handoff-sha256", help="Trusted SHA-256 of the ConfigCenter handoff.txt")
     parser.add_argument("--witness-sha256", help="Trusted SHA-256 of the optional witness.json")
     args = parser.parse_args()
     saved = any(value is not None for value in vars(args).values())
-    if saved:
-        from integrations.jiuwenswarm import saved_request
+    config_mode = args.config_handoff_sha256 is not None
+    if config_mode:
+        from integrations.jiuwenswarm import config_save
 
-        if not args.request_id or not REQUEST.fullmatch(args.request_id):
+        request_pattern = config_save.REQUEST_NUMBER
+        if args.witness_sha256 is not None:
+            parser.error("--witness-sha256 requires --investigation-sha256")
+    else:
+        request_pattern = REQUEST
+    if saved:
+        if not args.request_id or not request_pattern.fullmatch(args.request_id):
             parser.error("saved request mode requires a valid --request-id")
         for flag, digest in (("--investigation-sha256", args.investigation_sha256),
+                             ("--config-handoff-sha256", args.config_handoff_sha256),
                              ("--witness-sha256", args.witness_sha256)):
-            if digest is not None and not saved_request.SHA256.fullmatch(digest):
+            if digest is not None and not SHA256.fullmatch(digest):
                 parser.error(f"{flag} requires a lowercase SHA-256")
-        if args.investigation_sha256 is None:
+        if not config_mode and args.investigation_sha256 is None:
             parser.error("saved request mode requires --investigation-sha256")
     owner = _require_owner(saved)
-    if saved:
+    if config_mode:
+        async def inspect_config_save(request_id: str) -> dict:
+            """Recheck the selected ConfigCenter save handoff and its original files."""
+            return config_save.inspect(owner, args.request_id, request_id, args.config_handoff_sha256)
+
+        tools = [(inspect_config_save, {"request_id"})]
+    elif saved:
+        from integrations.jiuwenswarm import saved_request
+
         async def inspect_saved_request(request_id: str) -> dict:
             """Verify saved evidence for the request selected in the server configuration."""
             return saved_request.inspect(owner, args.request_id, request_id,
@@ -133,7 +154,7 @@ def main():
     else:
         tools = [(get_capabilities, set()), (inspect_recorded_experiment, {"source_id"}),
                  (verify_witness, {"source_id"})]
-    ReadOnlyMCP(tools).run(transport="stdio")
+    ReadOnlyMCP(tools, request_pattern).run(transport="stdio")
 
 
 if __name__ == "__main__":

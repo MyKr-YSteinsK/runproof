@@ -191,10 +191,14 @@ def _matching_bytes(raw, expected):
     return raw
 
 
-def _pinned_bytes(path, expected):
-    _check_file_sha256(expected)
+def _read_bytes(path, maximum):
     with path.open("rb") as stream:
-        return _matching_bytes(stream.read(MAX_ARTIFACT_BYTES + 1), expected)
+        return stream.read(maximum + 1)
+
+
+def _pinned_bytes(path, expected, *, read_bytes=_read_bytes):
+    _check_file_sha256(expected)
+    return _matching_bytes(read_bytes(path, MAX_ARTIFACT_BYTES), expected)
 
 
 def _parse_file(raw):
@@ -204,8 +208,8 @@ def _parse_file(raw):
         raise InvalidEvidence("MALFORMED_EVIDENCE") from error
 
 
-def _pinned(path, expected):
-    return _parse_file(_pinned_bytes(path, expected))
+def _pinned(path, expected, *, read_bytes=_read_bytes):
+    return _parse_file(_pinned_bytes(path, expected, read_bytes=read_bytes))
 
 
 def _check_request(intent, number):
@@ -215,11 +219,11 @@ def _check_request(intent, number):
         raise InvalidEvidence("REQUEST_NUMBER_MISMATCH")
 
 
-def _inspect_file(intent, path, expected):
+def _inspect_file(intent, path, expected, *, read_bytes=_read_bytes):
     if path is None:
         return inspect_save(intent), None
     try:
-        snapshot = _pinned(path, expected)
+        snapshot = _pinned(path, expected, read_bytes=read_bytes)
     except OSError:
         return inspect_save(intent), None
     return inspect_save(intent, _snapshot(snapshot)), expected
@@ -227,57 +231,59 @@ def _inspect_file(intent, path, expected):
 
 def _read_original_handoff(args):
     try:
-        note = read_handoff(args.handoff)
+        return read_handoff(args.handoff)
     except OSError as error:
         raise InvalidEvidence("HANDOFF_UNAVAILABLE") from error
     except ValueError as error:
         raise InvalidEvidence(str(error)) from error
-    if note["snapshotSha256"] is not None and args.snapshot is None:
+
+
+def recheck_handoff(note, intent_path, snapshot_path, *, read_bytes=_read_bytes):
+    """Recompute a parsed handoff and retain the pinned intent for supplementary evidence."""
+    intent_sha = note["intentSha256"]
+    snapshot_sha = note["snapshotSha256"]
+    if snapshot_sha is not None and snapshot_path is None:
         raise InvalidEvidence("HANDOFF_SNAPSHOT_REQUIRED")
-    if note["snapshotSha256"] is None and args.snapshot is not None:
+    if snapshot_sha is None and snapshot_path is not None:
         raise InvalidEvidence("HANDOFF_SNAPSHOT_UNEXPECTED")
-    return note
+    intent = _intent(_pinned(intent_path, intent_sha, read_bytes=read_bytes))
+    _check_request(intent, note["requestNumber"])
+    original, verified_sha = _inspect_file(intent, snapshot_path, snapshot_sha, read_bytes=read_bytes)
+    if verified_sha is None and snapshot_sha is not None:
+        raise InvalidEvidence("HANDOFF_SNAPSHOT_UNAVAILABLE")
+    checked_note = verified_handoff(original, intent["before"]["version"], intent_sha, verified_sha)
+    if checked_note is not None and checked_note != note:
+        original = {"status": "REJECTED", "reason": "HANDOFF_RESULT_MISMATCH", "original": original}
+        checked_note = None
+    return original, checked_note, intent
 
 
 def _verify_files(args, investigate):
-    note = _read_original_handoff(args) if investigate and args.handoff is not None else None
-    intent_sha = note["intentSha256"] if note is not None else args.intent_sha256
-    snapshot_sha = note["snapshotSha256"] if note is not None else args.snapshot_sha256
-    intent = _intent(_pinned(args.intent, intent_sha))
-    if note is not None:
-        _check_request(intent, note["requestNumber"])
-    elif investigate:
+    if investigate and args.handoff is not None:
+        note = _read_original_handoff(args)
+        original, original_note, intent = recheck_handoff(note, args.intent, args.snapshot)
+        if original_note is None or args.additional_snapshot is None:
+            return original, original_note
+        try:
+            additional, additional_sha = _inspect_file(intent, args.additional_snapshot, args.additional_snapshot_sha256)
+        except InvalidEvidence as error:
+            additional, additional_sha = {"status": "REJECTED", "reason": str(error)}, None
+        additional_note = (verified_handoff(additional, intent["before"]["version"], note["intentSha256"], additional_sha)
+                           if additional_sha is not None else None)
+        return additional | {
+            "requestNumber": original["requestNumber"], "original": original, "additional": additional,
+            "comparable": additional_note is not None,
+        }, additional_note
+
+    intent = _intent(_pinned(args.intent, args.intent_sha256))
+    if investigate:
         if len(args.request) != 1:
             raise InvalidEvidence("INVALID_REQUEST_NUMBER")
         _check_request(intent, args.request[0])
-
-    original, verified_sha = _inspect_file(intent, args.snapshot, snapshot_sha)
-    if note is None and (not investigate or not args.print_handoff):
-        return original, None
-    before_version = intent["before"]["version"]
-    original_note = verified_handoff(original, before_version, intent_sha, verified_sha)
-    if note is None:
-        return original, original_note
-
-    if verified_sha is None and snapshot_sha is not None:
-        raise InvalidEvidence("HANDOFF_SNAPSHOT_UNAVAILABLE")
-    if original_note is None:
-        return original, None
-    if original_note != note:
-        return {"status": "REJECTED", "reason": "HANDOFF_RESULT_MISMATCH", "original": original}, None
-    if args.additional_snapshot is None:
-        return original, original_note
-
-    try:
-        additional, additional_sha = _inspect_file(intent, args.additional_snapshot, args.additional_snapshot_sha256)
-    except InvalidEvidence as error:
-        additional, additional_sha = {"status": "REJECTED", "reason": str(error)}, None
-    additional_note = (verified_handoff(additional, before_version, intent_sha, additional_sha)
-                       if additional_sha is not None else None)
-    return additional | {
-        "requestNumber": original["requestNumber"], "original": original, "additional": additional,
-        "comparable": additional_note is not None,
-    }, additional_note
+    original, verified_sha = _inspect_file(intent, args.snapshot, args.snapshot_sha256)
+    record = (verified_handoff(original, intent["before"]["version"], args.intent_sha256, verified_sha)
+              if investigate and args.print_handoff else None)
+    return original, record
 
 
 def _summarize(result, locale):

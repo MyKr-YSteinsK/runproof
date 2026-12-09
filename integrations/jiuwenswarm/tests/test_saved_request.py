@@ -82,7 +82,7 @@ class SavedRequestTests(unittest.TestCase):
         self.assertEqual(result["saved_readback"][1]["gaps"], ["TARGET_UNREADABLE"])
 
     def test_different_request_cannot_receive_selected_or_mislabeled_evidence(self):
-        with patch.object(saved_request, "_read_artifact", side_effect=AssertionError("wrong request opened a file")):
+        with patch.object(saved_request, "read_saved_file", side_effect=AssertionError("wrong request opened a file")):
             result = self.inspect("other-request")
         self.assertEqual(result, {"status": "REQUEST_NOT_AVAILABLE", "next": "MANUAL_REVIEW_NO_REPLAY"})
         self.assertEqual(self.inspect("other-request", selected="other-request"), result)

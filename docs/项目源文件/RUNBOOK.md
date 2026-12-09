@@ -683,6 +683,12 @@ python -B -m runtime.runproof_runtime --agent-profile incident-remediation-agent
 
 验收记录见 `.local/rpf-258/real/result.json`。接收者可在服务结束后按上节的调查命令复核文件。对于只取得原意图的场景，按原请求号查看待人工结论。
 
+### 用 JiuwenSwarm 核对 ConfigCenter 保存交接
+
+把网页复制的 v1 交接说明或终端 `--print-handoff` 产出的说明保存为 `handoff.txt`。随可信交接取得说明的 SHA-256、原意图 `intent.json` 和说明中登记的 `snapshot.json`。配置本机只读 MCP 工具时选定这一笔请求，然后用原请求号调用 `inspect_config_save`。 [配置步骤](../../integrations/jiuwenswarm/README.md#verify-a-saved-configcenter-handoff) · [RPF-263](https://github.com/MyKr-YSteinsK/runproof/issues/152)
+
+`handoffVerification` 说明原件和交接说明是否核验通过。`status` 和 `reason` 说明保存证据支持的结论。保存后丢回复时，有可信的原请求回执和对应历史就能确认提交。仅取得原意图时，`NEEDS_REVIEW` 保留原请求号并暂停再次写入。补到快照后，按本节的终端或网页步骤核对补件，再用新说明登记新的目录。服务器关停后仍能复查已保存的文件。
+
 ## 快速校验
 
 按修改选取，在仓库根运行。`python` 表示已核对的解释器。在当前 Windows 终端可用 `& $runproofPython` 调用其确切路径。

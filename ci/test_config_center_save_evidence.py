@@ -5,6 +5,7 @@ from copy import deepcopy
 from hashlib import sha256
 from io import StringIO
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -14,8 +15,9 @@ from unittest.mock import patch
 
 from integrations.config_center import save_evidence
 from integrations.config_center.save_evidence import INTENT, ROLLBACK_KIND, SNAPSHOT, InvalidEvidence, inspect_save, main
-from integrations.config_center.save_handoff import HEADER
+from integrations.config_center.save_handoff import HEADER, handoff_text, verified_handoff
 from integrations.config_center.web_verify import verify_upload
+from integrations.jiuwenswarm import config_save
 from runtime.runproof_runtime.effectwitness import competition_agent_investigate
 
 
@@ -343,6 +345,106 @@ class ConfigCenterHandoffTests(unittest.TestCase):
                 result = json.loads(output)
                 self.assertEqual((code, result["reason"], result["comparable"]), (exit_code, reason, False))
                 self.assertEqual(result["original"]["reason"], "READBACK_UNAVAILABLE")
+
+
+class ConfigCenterMCPHandoffTests(unittest.TestCase):
+    def setUp(self):
+        scratch = Path(__file__).resolve().parents[1] / ".local" / "rpf-263"
+        scratch.mkdir(parents=True, exist_ok=True)
+        self.folder = Path(self.enterContext(TemporaryDirectory(dir=scratch)))
+        self.handoff_file = self.folder / "handoff.txt"
+        self.intent_file = self.folder / "intent.json"
+        self.snapshot_file = self.folder / "snapshot.json"
+        self.intent, self.snapshot = mysql_observations()
+        self.request = "save.7"
+        for evidence in (self.intent, self.snapshot):
+            evidence["operation"]["number"] = self.request
+        self.snapshot["current"] = state(2**53 + 1, "3")
+        self.intent_pin = write_json(self.intent_file, self.intent)
+        self.snapshot_pin = write_json(self.snapshot_file, self.snapshot)
+        self.note = verified_handoff(inspect_save(self.intent, self.snapshot), 1, self.intent_pin, self.snapshot_pin)
+        self.anchor = self.write_note(self.note)
+
+    def write_note(self, note):
+        raw = (handoff_text(note) + "\n").encode("ascii")
+        self.handoff_file.write_bytes(raw)
+        return sha256(raw).hexdigest()
+
+    def inspect(self, *, request=None, selected=None, anchor=None):
+        with (patch("socket.socket", side_effect=AssertionError("offline handoff")),
+              patch("sqlite3.connect", side_effect=AssertionError("saved evidence only")),
+              patch("subprocess.Popen", side_effect=AssertionError("saved evidence only"))):
+            return config_save.inspect(self.folder, selected or self.request, request or self.request,
+                                       anchor or self.anchor)
+
+    def test_mcp_recomputes_the_handoff_and_keeps_exact_versions(self):
+        before = {file.name: (file.read_bytes(), file.stat().st_mtime_ns) for file in self.folder.iterdir()}
+        result = self.inspect()
+        self.assertEqual(result, self.note | {"handoffSha256": self.anchor, "handoffVerification": "VERIFIED_ANCHORED",
+                                             "next": "REVIEW_SAVED_EVIDENCE"})
+        self.assertEqual((result["status"], result["originalVersion"], result["currentVersion"]),
+                         ("CONFIRMED_COMMITTED", "2", "9007199254740993"))
+        self.assertEqual(before, {file.name: (file.read_bytes(), file.stat().st_mtime_ns) for file in self.folder.iterdir()})
+
+    def test_mcp_needs_review_without_a_registered_snapshot(self):
+        note = verified_handoff(inspect_save(self.intent), 1, self.intent_pin, None)
+        self.anchor = self.write_note(note)
+        with patch.object(config_save, "read_saved_file", wraps=config_save.read_saved_file) as read:
+            result = self.inspect()
+        self.assertEqual([call.args[0].name for call in read.call_args_list], ["handoff.txt", "intent.json"])
+        self.assertEqual((result["handoffVerification"], result["status"], result["reason"], result["next"]),
+                         ("VERIFIED_ANCHORED", "NEEDS_REVIEW", "READBACK_UNAVAILABLE", "MANUAL_REVIEW_NO_REPLAY"))
+        self.assertIsNone(result["snapshotSha256"])
+
+    def test_mcp_rejects_wrong_requests_before_opening_their_originals(self):
+        with patch.object(config_save, "read_saved_file") as read:
+            result = self.inspect(request="other.request")
+            read.assert_not_called()
+        self.assertEqual(result, {"status": "REQUEST_NOT_AVAILABLE", "next": "MANUAL_REVIEW_NO_REPLAY"})
+        with patch.object(config_save, "read_saved_file", wraps=config_save.read_saved_file) as read:
+            self.assertEqual(self.inspect(request="other.request", selected="other.request"), result)
+            self.assertEqual([call.args[0].name for call in read.call_args_list], ["handoff.txt"])
+        wrong_intent = self.intent | {"operation": self.intent["operation"] | {"number": "another"}}
+        wrong_pin = write_json(self.intent_file, wrong_intent)
+        self.assertEqual(self.inspect(anchor=self.write_note(self.note | {"intentSha256": wrong_pin}))["reason"],
+                         "REQUEST_NUMBER_MISMATCH")
+
+    def test_mcp_rejects_changed_handoff_and_recomputes_even_with_new_pin(self):
+        changed = self.write_note(self.note | {"originalVersion": "1"})
+        result = self.inspect()
+        self.assertEqual((result["status"], result["reason"]), ("REJECTED", "HANDOFF_DIGEST_MISMATCH"))
+        result = self.inspect(anchor=changed)
+        self.assertEqual((result["status"], result["reason"], result["next"]),
+                         ("REJECTED", "HANDOFF_RESULT_MISMATCH", "MANUAL_REVIEW_NO_REPLAY"))
+        self.assertNotIn("originalVersion", result)
+
+    def test_mcp_refuses_replaced_or_missing_registered_snapshot(self):
+        write_json(self.snapshot_file, self.snapshot | {"current": state(3, "4")})
+        self.assertEqual(self.inspect()["reason"], "FILE_DIGEST_MISMATCH")
+        self.snapshot_file.unlink()
+        result = self.inspect()
+        self.assertEqual((result["status"], result["reason"], result["next"]),
+                         ("REJECTED", "HANDOFF_SNAPSHOT_UNAVAILABLE", "MANUAL_REVIEW_NO_REPLAY"))
+
+    def test_mcp_rejects_snapshot_from_another_database_or_operation(self):
+        cases = (("target", {"database": "rpf_fixture_another"}, "TARGET_MISMATCH"),
+                 ("operation", {"number": "other.request"}, "ORIGINAL_REQUEST_MISMATCH"))
+        for field, values, reason in cases:
+            with self.subTest(field=field):
+                wrong = self.snapshot | {field: self.snapshot[field] | values}
+                pin = write_json(self.snapshot_file, wrong)
+                anchor = self.write_note(self.note | {"snapshotSha256": pin})
+                result = self.inspect(anchor=anchor)
+                self.assertEqual((result["status"], result["reason"], result["handoffVerification"], result["next"]),
+                                 ("NEEDS_REVIEW", reason, "REJECTED", "MANUAL_REVIEW_NO_REPLAY"))
+
+    def test_mcp_rejects_linked_original_even_with_correct_digest(self):
+        retained = self.intent_file.replace(self.folder / "linked-input.json")
+        try:
+            os.link(retained, self.intent_file)
+        except OSError:
+            self.skipTest("hard links unavailable on this filesystem")
+        self.assertEqual(self.inspect()["reason"], "ORIGINAL_INTENT_UNAVAILABLE")
 
 
 if __name__ == "__main__":
