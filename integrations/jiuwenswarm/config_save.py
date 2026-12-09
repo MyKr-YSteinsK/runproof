@@ -1,11 +1,10 @@
 """Recheck an operator-selected ConfigCenter save handoff for an MCP caller."""
-from hashlib import sha256
 import re
 
 from integrations.config_center.save_evidence import InvalidEvidence, NUMBER, recheck_additional_snapshot, recheck_handoff
-from integrations.config_center.save_handoff import MAX_BYTES, parse_handoff
+from integrations.config_center.save_handoff import read_pinned_handoff as read_checked_handoff
 
-from .saved_files import SHA256, read_saved_file
+from .saved_files import read_saved_file
 
 
 REQUEST_NUMBER = re.compile(NUMBER)
@@ -18,18 +17,8 @@ def _rejected(reason):
 
 
 def read_pinned_handoff(path, handoff_sha256):
-    if not isinstance(handoff_sha256, str) or not SHA256.fullmatch(handoff_sha256):
-        raise InvalidEvidence("INVALID_HANDOFF_SHA256")
     try:
-        raw = read_saved_file(path, MAX_BYTES)
-    except OSError as error:
-        raise InvalidEvidence("HANDOFF_UNAVAILABLE") from error
-    if len(raw) > MAX_BYTES:
-        raise InvalidEvidence("HANDOFF_TOO_LARGE")
-    if sha256(raw).hexdigest() != handoff_sha256:
-        raise InvalidEvidence("HANDOFF_DIGEST_MISMATCH")
-    try:
-        return raw, parse_handoff(raw)
+        return read_checked_handoff(path, handoff_sha256, read_bytes=read_saved_file)
     except ValueError as error:
         raise InvalidEvidence(str(error)) from error
 

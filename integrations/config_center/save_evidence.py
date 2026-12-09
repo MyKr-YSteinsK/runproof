@@ -10,7 +10,7 @@ import re
 import sys
 
 from runtime.runproof_runtime.effectwitness.product_local_contracts import strict
-from .save_handoff import handoff_text, read_handoff, verified_handoff
+from .save_handoff import handoff_text, read_handoff, read_pinned_handoff, verified_handoff
 
 
 INTENT = "rpf-config-save-intent-v1"
@@ -35,6 +35,8 @@ SUMMARY = {
         "MALFORMED_HANDOFF": "交接说明格式有误，请取得完整的原说明。",
         "HANDOFF_TOO_LARGE": "交接说明超过 2 KiB，请取得原说明。",
         "HANDOFF_UNAVAILABLE": "无法打开交接说明文件。请检查路径和读取权限。",
+        "INVALID_HANDOFF_SHA256": "请输入交接说明文件的完整可信 SHA-256。",
+        "HANDOFF_DIGEST_MISMATCH": "交接说明文件与可信 SHA-256 不符。请向交接人核对文件。",
         "HANDOFF_SNAPSHOT_REQUIRED": "请选择交接说明中登记的原快照。",
         "HANDOFF_SNAPSHOT_UNAVAILABLE": "原交接告知有快照，但该文件无法读取。",
         "HANDOFF_SNAPSHOT_UNEXPECTED": "原交接只含意图。请把新取到的快照作为补件提供。",
@@ -51,6 +53,8 @@ SUMMARY = {
         "MALFORMED_HANDOFF": "Paste or save the complete original handoff text.",
         "HANDOFF_TOO_LARGE": "The handoff text exceeds 2 KiB. Obtain the original summary.",
         "HANDOFF_UNAVAILABLE": "The handoff file could not be read. Check the path and permissions.",
+        "INVALID_HANDOFF_SHA256": "Enter the complete trusted SHA-256 of the handoff file.",
+        "HANDOFF_DIGEST_MISMATCH": "The handoff file does not match the trusted SHA-256. Check it with the sender.",
         "HANDOFF_SNAPSHOT_REQUIRED": "Select the original snapshot listed in the handoff.",
         "HANDOFF_SNAPSHOT_UNAVAILABLE": "The snapshot listed in the handoff could not be read.",
         "HANDOFF_SNAPSHOT_UNEXPECTED": "This handoff includes the intent only. Supply a new snapshot as additional evidence.",
@@ -231,6 +235,9 @@ def _inspect_file(intent, path, expected, *, read_bytes=_read_bytes):
 
 def _read_original_handoff(args):
     try:
+        if args.handoff_sha256 is not None:
+            _, note = read_pinned_handoff(args.handoff, args.handoff_sha256)
+            return note
         return read_handoff(args.handoff)
     except OSError as error:
         raise InvalidEvidence("HANDOFF_UNAVAILABLE") from error
@@ -328,11 +335,14 @@ def main(argv=None, *, investigate=False):
     if investigate:
         parser.add_argument("--request", action="append", help="original ConfigCenter request number")
         parser.add_argument("--handoff", type=Path, help="v1 handoff text from a trusted source")
+        parser.add_argument("--handoff-sha256", type=str.lower, help="trusted SHA-256 of the handoff file")
         parser.add_argument("--additional-snapshot", type=Path, help="extra read-only evidence for the same request")
         parser.add_argument("--additional-snapshot-sha256", help="independently retained digest for the additional snapshot")
         parser.add_argument("--print-handoff", action="store_true", help="print the independently verified v1 handoff text")
         parser.add_argument("--summary", choices=tuple(SUMMARY), help="show a readable explanation on stderr")
     args = parser.parse_args(argv)
+    if investigate and args.handoff_sha256 is not None and args.handoff is None:
+        parser.error("--handoff-sha256 requires --handoff")
     if not investigate or args.handoff is None:
         if investigate:
             missing = [flag for flag, value in (("--intent-sha256", args.intent_sha256), ("--request", args.request)) if value is None]

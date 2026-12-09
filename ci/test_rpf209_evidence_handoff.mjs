@@ -213,7 +213,7 @@ async function browserScratch(task) {
   assert.ok(buildRelative && !buildRelative.startsWith("..") && !isAbsolute(buildRelative), "the test serves a build under .local");
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
   assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261",
-    "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269"].includes(scratchTask));
+    "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
   await mkdir(scratchParent, { recursive: true });
   assert.equal(await realpath(scratchParent), scratchParent);
@@ -805,8 +805,9 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
     intent.file, "--intent-sha256", intent.hash, ...(file ? ["--snapshot", file.file, "--snapshot-sha256", file.hash] : [])]));
   assert.deepEqual(cli.map(item => item.exit), [2, 0]);
   assert.deepEqual(cli.map(item => JSON.parse(item.stdout).currentVersion), [null, 3]);
-  const apiArgs = ["-E", "-S", "-B", "-m", "runtime.runproof_runtime.effectwitness.competition_agent_investigate",
-    "config-save", intent.file, "--handoff", downloadedInitial.path];
+  const handoffCommand = ["-E", "-S", "-B", "-m", "runtime.runproof_runtime.effectwitness.competition_agent_investigate",
+    "config-save", intent.file, "--handoff"];
+  const apiArgs = [...handoffCommand, downloadedInitial.path, "--handoff-sha256", downloadedInitial.hash];
   const extraArgs = [...apiArgs, "--additional-snapshot", snapshot.file, "--additional-snapshot-sha256", snapshot.hash];
   const originalNote = run(python, [...apiArgs, "--print-handoff"]);
   const updatedNote = run(python, [...extraArgs, "--print-handoff"]);
@@ -876,6 +877,11 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
   assert.deepEqual((await readdir(supplementParent)).sort(), existingRegistrations);
   const changedDownload = join(scratch, "edited handoff.txt");
   await writeFile(changedDownload, sent + "\n");
+  const changedTerminal = run(python, [...handoffCommand, changedDownload,
+    "--handoff-sha256", downloadedInitial.hash, "--summary", "en-US"]);
+  assert.equal(changedTerminal.exit, 3);
+  assert.deepEqual(JSON.parse(changedTerminal.stdout), { status: "REJECTED", reason: "HANDOFF_DIGEST_MISMATCH" });
+  assert.match(changedTerminal.stderr, /does not match the trusted SHA-256/);
   const changedPreparation = run(python, ["-E", "-S", "-B", "-m", "integrations.jiuwenswarm.prepare_config_save",
     changedDownload, intent.file, "--handoff-sha256", downloadedInitial.hash, "--scope", supplementScope]);
   assert.deepEqual([changedPreparation.exit, changedPreparation.stdout, JSON.parse(changedPreparation.stderr)],
@@ -885,6 +891,9 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
   t.diagnostic("RPF-266 " + JSON.stringify(supplementPreparation));
   const downloadsResult = { downloads: 2, exactBytes: true, verificationRequests: 0, changedFileRejected: true, provider: 0 };
   t.diagnostic("RPF-268 " + JSON.stringify(downloadsResult));
+  const terminalHandoff = { anchoredExits: [originalNote.exit, updatedNote.exit, terminal.exit], changedExit: changedTerminal.exit,
+    changedReason: JSON.parse(changedTerminal.stdout).reason, provider: 0 };
+  t.diagnostic("RPF-270 " + JSON.stringify(terminalHandoff));
   for (const before of [intent, snapshot, later, wrongRequest, wrongTarget]) {
     const after = await readEvidence(before.file);
     assert.equal(after.hash, before.hash);
@@ -893,7 +902,7 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
   const result = { browser: browser.product, received: true, compared: true, delayed: true, refusedCopy: true,
     terminalExits: [2, 0], widths: [390, 1280], externalRequests, provider: 0 };
   await writeFile(join(scratch, "config-handoff-browser.json"), JSON.stringify({ ...result, sent, latest,
-    supplementPreparation, downloadsResult, importResult, downloadedInitial, downloadedUpdate,
+    supplementPreparation, downloadsResult, importResult, terminalHandoff, downloadedInitial, downloadedUpdate,
     pins: { intent: intent.hash, snapshot: snapshot.hash, later: later.hash,
       wrongRequest: wrongRequest.hash, wrongTarget: wrongTarget.hash } }, null, 2));
   t.diagnostic("RPF-260 " + JSON.stringify(result));

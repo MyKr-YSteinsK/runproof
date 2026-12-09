@@ -1,6 +1,7 @@
 """Portable handoff text also emitted and read by the ConfigCenter investigation page."""
 from __future__ import annotations
 
+from hashlib import sha256
 import re
 
 
@@ -11,9 +12,27 @@ FIELDS = ("requestNumber", "intentSha256", "snapshotSha256", "status", "reason",
 STATUSES = {"CONFIRMED_COMMITTED", "CONFIRMED_ROLLED_BACK", "NEEDS_REVIEW"}
 
 
-def read_handoff(path):
+def _read_handoff_bytes(path, maximum):
     with path.open("rb") as stream:
-        return parse_handoff(stream.read(MAX_BYTES + 1))
+        return stream.read(maximum + 1)
+
+
+def read_handoff(path):
+    return parse_handoff(_read_handoff_bytes(path, MAX_BYTES))
+
+
+def read_pinned_handoff(path, expected_sha256, *, read_bytes=_read_handoff_bytes):
+    if not isinstance(expected_sha256, str) or not re.fullmatch(r"[a-f0-9]{64}", expected_sha256):
+        raise ValueError("INVALID_HANDOFF_SHA256")
+    try:
+        raw = read_bytes(path, MAX_BYTES)
+    except OSError as error:
+        raise ValueError("HANDOFF_UNAVAILABLE") from error
+    if len(raw) > MAX_BYTES:
+        raise ValueError("HANDOFF_TOO_LARGE")
+    if sha256(raw).hexdigest() != expected_sha256:
+        raise ValueError("HANDOFF_DIGEST_MISMATCH")
+    return raw, parse_handoff(raw)
 
 
 def parse_handoff(raw):

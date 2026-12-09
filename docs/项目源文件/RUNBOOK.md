@@ -663,10 +663,10 @@ python -B -m runtime.runproof_runtime --agent-profile incident-remediation-agent
 
 只有原请求文件时，省略两个 `--snapshot` 选项，结果为待人工。`--summary` 支持 `zh-CN` 或 `en-US`，说明输出到标准错误，机器可读的 JSON 仍在标准输出。已有的 `integrations.config_center.save_evidence` 入口也可直接核对文件。可信摘要用于确认收到的字节，证据采集方及权限由交接渠道建立。
 
-网页关闭后，可把收到的交接说明保存为 `$handoff`，再按下例复核原意图和补充快照。说明已登记原快照时，一并提供 `--snapshot $originalSnapshot`。仅核对原件时，省略两项补件参数。 [RPF-261](https://github.com/MyKr-YSteinsK/runproof/issues/150)
+网页关闭后，把收到的交接说明路径设为 `$handoff`，把可信渠道提供的说明文件 SHA-256 设为 `$handoffPin`。终端先核对说明的原字节，再读原意图和快照。说明已登记原快照时，一并提供 `--snapshot $originalSnapshot`。仅核对原件时，省略两项补件参数。旧的无指纹说明也可按原命令复核其内容。 [终端交接](https://github.com/MyKr-YSteinsK/runproof/issues/150) · [文件指纹](https://github.com/MyKr-YSteinsK/runproof/issues/159)
 
 ```powershell
-& $py -B -X utf8 -m runtime.runproof_runtime.effectwitness.competition_agent_investigate config-save $intent --handoff $handoff --additional-snapshot $snapshot --additional-snapshot-sha256 $snapshotPin --summary zh-CN
+& $py -B -X utf8 -m runtime.runproof_runtime.effectwitness.competition_agent_investigate config-save $intent --handoff $handoff --handoff-sha256 $handoffPin --additional-snapshot $snapshot --additional-snapshot-sha256 $snapshotPin --summary zh-CN
 ```
 
 补件核验的 JSON 包含交接复核 `original` 和补充快照 `additional` 的实际结果。`comparable` 表示两份材料可按同一请求和库对照。追加 `--print-handoff` 可将已核验的材料输出为可粘贴回调查页的交接说明，退出码仍表示对应业务结论。

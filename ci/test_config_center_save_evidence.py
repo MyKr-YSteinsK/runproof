@@ -347,6 +347,41 @@ class ConfigCenterHandoffTests(unittest.TestCase):
                 self.assertEqual((code, result["reason"], result["comparable"]), (exit_code, reason, False))
                 self.assertEqual(result["original"]["reason"], "READBACK_UNAVAILABLE")
 
+    def test_config_handoff_accepts_a_trusted_raw_digest_and_preserves_the_result(self):
+        _, summary, _ = self.check(*self.direct, "--print-handoff")
+        raw = summary.replace("\n", "\r\n").encode("utf-8-sig")
+        self.handoff_file.write_bytes(raw)
+        extra = ["--additional-snapshot", str(self.snapshot_file), "--additional-snapshot-sha256", self.snapshot_pin]
+        pin = ["--handoff-sha256", sha256(raw).hexdigest().upper()]
+        self.assertEqual(self.check(*self.received, *pin), self.check(*self.received))
+        self.assertEqual(self.check(*self.received, *pin, *extra), self.check(*self.received, *extra))
+        self.assertEqual(self.handoff_file.read_bytes(), raw)
+
+    def test_config_handoff_rejects_a_changed_missing_or_unpinned_note_before_reading_evidence(self):
+        _, summary, _ = self.check(*self.direct, "--print-handoff")
+        raw = summary.encode("utf-8")
+        pin = sha256(raw).hexdigest()
+        self.handoff_file.write_bytes(raw + b"\n")
+        self.assertEqual(self.check(*self.received)[0], 2)
+        extra = ["--additional-snapshot", str(self.snapshot_file), "--additional-snapshot-sha256", self.snapshot_pin]
+        with patch.object(save_evidence, "_pinned") as saved:
+            for anchor, reason in ((pin, "HANDOFF_DIGEST_MISMATCH"), ("not-a-digest", "INVALID_HANDOFF_SHA256")):
+                code, output, human = self.check(*self.received, *extra, "--handoff-sha256", anchor, "--summary", "zh-CN")
+                self.assertEqual((code, json.loads(output)["reason"]), (3, reason))
+                self.assertIn("可信 SHA-256", human)
+            self.handoff_file.unlink()
+            code, output, human = self.check(*self.received, *extra, "--handoff-sha256", pin, "--summary", "en-US")
+            self.assertEqual((code, json.loads(output)["reason"]), (3, "HANDOFF_UNAVAILABLE"))
+            self.assertIn("Check the path and permissions.", human)
+            saved.assert_not_called()
+
+    def test_config_handoff_digest_requires_a_handoff_file(self):
+        with redirect_stderr(StringIO()) as errors, self.assertRaises(SystemExit) as stopped:
+            competition_agent_investigate.main(["config-save", str(self.intent_file), *self.direct,
+                                                "--handoff-sha256", "0" * 64])
+        self.assertEqual(stopped.exception.code, 2)
+        self.assertIn("--handoff-sha256 requires --handoff", errors.getvalue())
+
 
 class ConfigCenterMCPHandoffTests(unittest.TestCase):
     def setUp(self):
