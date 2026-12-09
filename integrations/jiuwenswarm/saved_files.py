@@ -43,6 +43,21 @@ def _require_directory(path):
         raise PreparationError("MCP_DIRECTORY_INVALID")
 
 
+def require_saved_owner(root, directory):
+    owner = directory.resolve()
+    local = root / ".local"
+    if (owner != directory or not owner.is_relative_to(local) or len(owner.relative_to(local).parts) != 3
+            or owner.parent.name != "jiuwenswarm" or not SAVED_SCOPE.fullmatch(owner.parents[1].name)
+            or not re.fullmatch(r"[0-9a-f]{32}", owner.name) or not owner.is_dir()):
+        raise RuntimeError("TASK_OWNER_CWD_REQUIRED")
+    for part in (owner, *owner.parents):
+        if getattr(part.lstat(), "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+            raise RuntimeError("TASK_OWNER_CWD_REQUIRED")
+    if os.path.lexists(owner / ".env"):
+        raise RuntimeError("TASK_OWNER_DOTENV_PRESENT")
+    return owner
+
+
 def prepare_entry(root, scope, name, arguments, files):
     """Publish one registration after all checked bytes have been copied."""
     require_scope(scope)

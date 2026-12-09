@@ -446,6 +446,17 @@ if ($commit) { $verifyArgs += @('--source-commit', $commit) }
 
 `SAVED_EFFECTS_CONFIRMED` 表示两份文件对应同一次执行，保存的两项业务读回都有状态与收据支持。`NEEDS_REVIEW` 时看 `pair` 和 `saved_readback`。例如原 Witness 配对成功而配置读回为 `UNCONFIRMED`，仍要保留原请求并转人工核对。终端可按上一节独立复核这两份文件。需要了解业务现状时，再回到可信原环境做只读调查。
 
+#### 用 Pydantic AI 对照同一份保存证据
+
+先按上节准备 Reference Agent 条目，或按 [ConfigCenter 交接](#用-jiuwenswarm-核对-configcenter-保存交接) 准备配置保存条目。将本机准备命令的 JSON 放到 `$entry`，把 `$agentPy` 设为已核对且装有 `pydantic-ai-slim==2.57.0` 的 Python。使用登记的目录和摘要运行一次固定回复的 Agent。
+
+```powershell
+$evidenceArgs = $entry.args[3..($entry.args.Count - 1)]
+& $agentPy -B -m integrations.pydantic_ai.review_saved --owner $entry.cwd @evidenceArgs
+```
+
+`evidence` 是只读核验工具的实际返回值，`tool_calls` 应为 1。`--query` 可指定一个要核对的请求号，默认使用登记的原请求号。与登记不符时返回 `REQUEST_NOT_AVAILABLE`。运行使用固定回复和保存文件，Provider 0。 [RPF-267](https://github.com/MyKr-YSteinsK/runproof/issues/156)
+
 ### 复核跨域 Lab 的 RPF-59 原凭证
 
 用当前网页查看历史记录时，在仓库根准备两个 PowerShell 终端。两边的 `RPF_EW_LAB_GATEWAY_TOKEN` 使用同一个新随机值，至少 32 个字符。第一边的 `$py` 指向已核对的 CPython 3.14.7，第二边的 `$node` 指向已核对的 Node。

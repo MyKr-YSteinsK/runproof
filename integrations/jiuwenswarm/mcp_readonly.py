@@ -4,7 +4,6 @@ import argparse
 import os
 import re
 import json
-import stat
 import sys
 from pathlib import Path
 import anyio
@@ -14,27 +13,18 @@ from mcp.types import ToolAnnotations
 from integrations.jiuwenswarm import recorded_sources as sources
 from runtime.runproof_runtime.effectwitness.product_local_contracts import REQUEST
 
-from .saved_files import OWNER_ENV_KEYS, SAVED_SCOPE, SHA256
+from .saved_files import OWNER_ENV_KEYS, SHA256, require_saved_owner
 
 
 def _require_owner(saved_request):
     cwd = Path.cwd()
-    owner = cwd.resolve()
-    if not re.fullmatch(r"[0-9a-f]{32}", owner.name):
-        raise RuntimeError("TASK_OWNER_CWD_REQUIRED")
     if saved_request:
-        local = sources.ROOT / ".local"
-        if (owner != cwd or not owner.is_relative_to(local) or len(owner.relative_to(local).parts) != 3
-                or owner.parent.name != "jiuwenswarm"
-                or not SAVED_SCOPE.fullmatch(owner.parents[1].name)):
+        owner = require_saved_owner(sources.ROOT, cwd)
+    else:
+        owner = cwd.resolve()
+        if (not re.fullmatch(r"[0-9a-f]{32}", owner.name)
+                or owner.parent != (sources.ROOT / ".local/rpf-95-jiuwenswarm").resolve()):
             raise RuntimeError("TASK_OWNER_CWD_REQUIRED")
-        for part in (owner, *owner.parents):
-            if getattr(part.lstat(), "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
-                raise RuntimeError("TASK_OWNER_CWD_REQUIRED")
-        if os.path.lexists(owner / ".env"):
-            raise RuntimeError("TASK_OWNER_DOTENV_PRESENT")
-    elif owner.parent != (sources.ROOT / ".local/rpf-95-jiuwenswarm").resolve():
-        raise RuntimeError("TASK_OWNER_CWD_REQUIRED")
     for key in OWNER_ENV_KEYS:
         value = os.environ.get(key)
         if not value or not Path(value).is_absolute() or not Path(value).resolve().is_relative_to(owner):
