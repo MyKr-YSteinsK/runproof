@@ -4,6 +4,7 @@ from functools import partial
 import json
 from pathlib import Path
 
+from integrations.config_center.save_evidence import EXIT as CONFIG_SAVE_EXIT
 from integrations.jiuwenswarm import config_save, saved_request
 from integrations.jiuwenswarm.saved_files import SHA256, read_saved_file, require_saved_owner
 from runtime.runproof_runtime.effectwitness.product_local_contracts import REQUEST, strict
@@ -15,6 +16,7 @@ ENTRY_MODES = {
     "runproof-saved-request": ("--investigation-sha256", "--witness-sha256"),
     "runproof-config-save": ("--config-handoff-sha256", "--config-additional-snapshot-sha256"),
 }
+EVIDENCE_EXIT = CONFIG_SAVE_EXIT | {"SAVED_EFFECTS_CONFIRMED": 0, "REQUEST_NOT_AVAILABLE": 2}
 
 
 def _prepared_arguments(path):
@@ -78,14 +80,16 @@ def main(argv=None):
     parser.add_argument("--owner", type=Path, help="absolute directory from the prepared entry")
     parser.add_argument("--request-id", help="request bound to the prepared entry")
     parser.add_argument("--query", help="request to check, defaults to the bound request")
+    parser.add_argument("--evidence-exit", action="store_true", help="return a process exit code based on the evidence result")
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--investigation-sha256", type=str.lower)
     modes.add_argument("--config-handoff-sha256", type=str.lower)
     parser.add_argument("--witness-sha256", type=str.lower)
     parser.add_argument("--config-additional-snapshot-sha256", type=str.lower)
     args = parser.parse_args(argv)
+    evidence_exit = args.evidence_exit
     if args.entry is not None:
-        if any(value is not None for key, value in vars(args).items() if key not in {"entry", "query"}):
+        if any(value is not None for key, value in vars(args).items() if key not in {"entry", "query", "evidence_exit"}):
             parser.error("--entry supplies the owner, request ID and evidence digests")
         try:
             registered = _prepared_arguments(args.entry)
@@ -121,8 +125,9 @@ def main(argv=None):
         name = "inspect_saved_request"
         inspect = partial(saved_request.inspect, owner, args.request_id, investigation_sha256=args.investigation_sha256,
                           witness_sha256=args.witness_sha256)
-    print(json.dumps(run_agent(name, inspect, request), sort_keys=True))
-    return 0
+    result = run_agent(name, inspect, request)
+    print(json.dumps(result, sort_keys=True))
+    return EVIDENCE_EXIT.get(result["evidence"]["status"], 3) if evidence_exit else 0
 
 
 if __name__ == "__main__":

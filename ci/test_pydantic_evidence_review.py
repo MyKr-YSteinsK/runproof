@@ -92,6 +92,29 @@ class PydanticEvidenceReviewTests(unittest.TestCase):
             self.assertIn("SAVED_REVIEW_ENTRY_INVALID", errors.getvalue())
             agent.assert_not_called()
 
+    def test_review_can_return_the_evidence_exit_with_both_argument_styles(self):
+        cases = (
+            ("SAVED_EFFECTS_CONFIRMED", 0, "runproof-saved-request", "--investigation-sha256"),
+            ("CONFIRMED_COMMITTED", 0, "runproof-config-save", "--config-handoff-sha256"),
+            ("CONFIRMED_ROLLED_BACK", 0, "runproof-config-save", "--config-handoff-sha256"),
+            ("NEEDS_REVIEW", 2, "runproof-config-save", "--config-handoff-sha256"),
+            ("REQUEST_NOT_AVAILABLE", 2, "runproof-saved-request", "--investigation-sha256"),
+            ("REJECTED", 3, "runproof-config-save", "--config-handoff-sha256"),
+        )
+        path = self.root / "review entry.json"
+        for status, expected_exit, name, flag in cases:
+            entry = self.entry(flag, PIN, name=name)
+            path.write_text(json.dumps(entry), encoding="utf-8")
+            explicit = ["--owner", str(self.owner), *entry["args"][3:]]
+            for arguments in (explicit, ["--entry", str(path)]):
+                with (self.subTest(status=status, arguments=arguments),
+                      patch.object(review_saved, "run_agent", return_value={"evidence": {"status": status}})):
+                    with redirect_stdout(StringIO()) as ordinary:
+                        self.assertEqual(review_saved.main(arguments), 0)
+                    with redirect_stdout(StringIO()) as controlled:
+                        self.assertEqual(review_saved.main([*arguments, "--evidence-exit"]), expected_exit)
+                    self.assertEqual(ordinary.getvalue(), controlled.getvalue())
+
     def test_review_rejects_oversized_outside_or_conflicting_entry(self):
         path = self.root / "guarded entry.json"
         outside = json.dumps(self.entry("--investigation-sha256", PIN, owner=self.root)).encode("utf-8")

@@ -456,6 +456,8 @@ if ($commit) { $verifyArgs += @('--source-commit', $commit) }
 
 `evidence` 是只读核验工具的实际返回值，`tool_calls` 应为 1。进程只用注册文件中的本机证据目录、原请求号和可信摘要。`--query` 可指定一个要核对的请求号，默认使用登记的原请求号。与登记不符时返回 `REQUEST_NOT_AVAILABLE`。运行使用固定回复和保存文件，Provider 0。 [只读核验](https://github.com/MyKr-YSteinsK/runproof/issues/156) · [注册文件](https://github.com/MyKr-YSteinsK/runproof/issues/160)
 
+脚本可加 `--evidence-exit`，以 `$LASTEXITCODE` 读取核验处置。0 表示业务效果已确认或确认回滚，2 表示需要人工核对或请求不在登记范围内，3 表示证据被拒绝。读取同一份 JSON 的 `evidence.status` 与 `evidence.reason` 区分具体情况。默认退出 0 表示只读工具调用已结束。 [RPF-277](https://github.com/MyKr-YSteinsK/runproof/issues/166)
+
 ### 复核跨域 Lab 的 RPF-59 原凭证
 
 用当前网页查看历史记录时，在仓库根准备两个 PowerShell 终端。两边的 `RPF_EW_LAB_GATEWAY_TOKEN` 使用同一个新随机值，至少 32 个字符。第一边的 `$py` 指向已核对的 CPython 3.14.7，第二边的 `$node` 指向已核对的 Node。
