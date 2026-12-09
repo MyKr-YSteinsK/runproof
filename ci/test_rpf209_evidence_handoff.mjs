@@ -212,7 +212,8 @@ async function browserScratch(task) {
   const buildRelative = relative(local, build);
   assert.ok(buildRelative && !buildRelative.startsWith("..") && !isAbsolute(buildRelative), "the test serves a build under .local");
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
-  assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261", "rpf-264", "rpf-265"].includes(scratchTask));
+  assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261",
+    "rpf-264", "rpf-265", "rpf-266"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
   await mkdir(scratchParent, { recursive: true });
   assert.equal(await realpath(scratchParent), scratchParent);
@@ -759,7 +760,7 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
     const noteBytes = Buffer.from(text, "utf8");
     await writeFile(noteFile, noteBytes);
     const args = ["-E", "-S", "-B", "-m", "integrations.jiuwenswarm.prepare_config_save", noteFile, intent.file,
-      "--handoff-sha256", digest(noteBytes), "--scope", "rpf-264"];
+      "--handoff-sha256", digest(noteBytes), "--scope", process.env.RPF209_SCRATCH_TASK ?? "rpf-264"];
     const command = run(python, [...args, ...(file ? ["--snapshot", file.file] : [])]);
     assert.equal(command.exit, 0, command.stderr);
     const entry = JSON.parse(command.stdout);
@@ -780,6 +781,39 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
   assert.deepEqual((await readdir(prepared[0])).sort(), ["handoff.txt", "intent.json"]);
   assert.deepEqual(await readFile(join(prepared[0], "handoff.txt")), Buffer.from(sent, "utf8"));
   t.diagnostic("RPF-264 " + JSON.stringify({ prepared: 2, clipboardBytes: true, rejectedMixed: true, provider: 0 }));
+
+  const supplementParent = join(root, ".local", "rpf-266", "jiuwenswarm");
+  const supplementEntries = [];
+  for (const [label, original, extra] of [["intent only", null, snapshot], ["with supplement", snapshot, later]]) {
+    const noteFile = join(scratch, label + ".txt");
+    const noteBytes = await readFile(noteFile);
+    const argv = ["-E", "-S", "-B", "-m", "integrations.jiuwenswarm.prepare_config_save", noteFile, intent.file,
+      "--handoff-sha256", digest(noteBytes), "--scope", "rpf-266", ...(original ? ["--snapshot", original.file] : [])];
+    const command = run(python, [...argv, "--additional-snapshot", extra.file, "--additional-snapshot-sha256", extra.hash]);
+    assert.equal(command.exit, 0, command.stderr);
+    const entry = JSON.parse(command.stdout);
+    assert.match(relative(supplementParent, entry.cwd), /^[a-f0-9]{32}$/);
+    assert.deepEqual(entry.args.slice(-2), ["--config-additional-snapshot-sha256", extra.hash]);
+    assert.deepEqual(await readFile(join(entry.cwd, "handoff.txt")), noteBytes);
+    assert.deepEqual(await readFile(join(entry.cwd, "intent.json")), intent.bytes);
+    if (original) {
+      assert.deepEqual(await readFile(join(entry.cwd, "snapshot.json")), original.bytes);
+    } else {
+      await assert.rejects(stat(join(entry.cwd, "snapshot.json")), { code: "ENOENT" });
+    }
+    assert.deepEqual(await readFile(join(entry.cwd, "additional-snapshot.json")), extra.bytes);
+    supplementEntries.push(entry.cwd);
+  }
+  assert.notEqual(supplementEntries[0], supplementEntries[1]);
+  const existingRegistrations = (await readdir(supplementParent)).sort();
+  const wrongSupplement = run(python, ["-E", "-S", "-B", "-m", "integrations.jiuwenswarm.prepare_config_save",
+    join(scratch, "intent only.txt"), intent.file, "--handoff-sha256", digest(Buffer.from(sent, "utf8")),
+    "--scope", "rpf-266", "--additional-snapshot", wrongTarget.file, "--additional-snapshot-sha256", wrongTarget.hash]);
+  assert.deepEqual([wrongSupplement.exit, wrongSupplement.stdout, JSON.parse(wrongSupplement.stderr)],
+    [3, "", { status: "REJECTED", reason: "TARGET_MISMATCH" }]);
+  assert.deepEqual((await readdir(supplementParent)).sort(), existingRegistrations);
+  const supplementPreparation = { prepared: 2, originalAndAdditionalBytes: true, rejectedWrongTarget: true, provider: 0 };
+  t.diagnostic("RPF-266 " + JSON.stringify(supplementPreparation));
   for (const before of [intent, snapshot, later, wrongRequest, wrongTarget]) {
     const after = await readEvidence(before.file);
     assert.equal(after.hash, before.hash);
@@ -787,7 +821,9 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
   }
   const result = { browser: browser.product, received: true, compared: true, delayed: true, refusedCopy: true,
     terminalExits: [2, 0], widths: [390, 1280], externalRequests, provider: 0 };
-  await writeFile(join(scratch, "config-handoff-browser.json"), JSON.stringify({ ...result, sent, latest }, null, 2));
+  await writeFile(join(scratch, "config-handoff-browser.json"), JSON.stringify({ ...result, sent, latest,
+    supplementPreparation, pins: { intent: intent.hash, snapshot: snapshot.hash, later: later.hash,
+      wrongRequest: wrongRequest.hash, wrongTarget: wrongTarget.hash } }, null, 2));
   t.diagnostic("RPF-260 " + JSON.stringify(result));
 });
 

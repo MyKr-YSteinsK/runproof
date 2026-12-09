@@ -33,9 +33,15 @@ Get the `RunProof ConfigCenter save handoff v1` text from the investigation page
 
 At the RunProof root, set `$mcpPython` to the verified MCP Python, `$handoffAnchor` to the trusted digest of the note, and `$handoff`, `$intent` and `$snapshot` to the file paths. Set `$snapshot` to `$null` when the note has no snapshot.
 
+To compare another snapshot for the same request, set `$additional` to its path and `$additionalAnchor` to its independently retained SHA-256. Set both to `$null` when preparing only the original handoff.
+
 ```powershell
 $prepare = @($handoff, $intent, '--handoff-sha256', $handoffAnchor)
 if ($snapshot) { $prepare += @('--snapshot', $snapshot) }
+if ($null -ne $additional -or $null -ne $additionalAnchor) {
+    if (!$additional -or !$additionalAnchor) { throw 'Provide the extra snapshot path and its trusted SHA-256 together' }
+    $prepare += @('--additional-snapshot', $additional, '--additional-snapshot-sha256', $additionalAnchor)
+}
 & $mcpPython -B -m integrations.jiuwenswarm.prepare_config_save @prepare
 ```
 
@@ -43,7 +49,7 @@ Preparation rechecks the note and the original files, saves the checked bytes in
 
 Register the printed entry locally and call `inspect_config_save` with `{"request_id":"<original ConfigCenter request number>"}`. `handoffVerification` reports whether the note and its original files passed the recheck. `status` and `reason` report the evidence for the save. `CONFIRMED_COMMITTED` requires the original receipt and matching history. `NEEDS_REVIEW` with `READBACK_UNAVAILABLE` means the save still needs a trusted readback. The result includes the original and observed versions as decimal strings.
 
-For a new snapshot, verify it through the terminal or investigation page and save the updated handoff. Run the preparation command with its own trusted digest to obtain a fresh entry. Each prepared directory can still be checked with the terminal using its saved files. [Independent terminal check](../../docs/项目源文件/RUNBOOK.md#核对一次-configcenter-保存)
+With an extra snapshot, `original` retains the rechecked handoff and `additional` reports the result from the selected snapshot. When `comparable` is true, each section gives its own status, `originalVersion` and `currentVersion`. `currentVersion` refers to the time of that snapshot. The top-level result follows the additional check. If that file becomes unreadable or fails verification after registration, `comparable` is false and `next` is `MANUAL_REVIEW_NO_REPLAY`, with the checked original still available. Each prepared directory can also be checked with the terminal. [Independent terminal check](../../docs/项目源文件/RUNBOOK.md#核对一次-configcenter-保存)
 
 ## RPF-95 historical samples
 

@@ -371,12 +371,12 @@ class ConfigCenterMCPHandoffTests(unittest.TestCase):
         self.handoff_file.write_bytes(raw)
         return sha256(raw).hexdigest()
 
-    def inspect(self, *, request=None, selected=None, anchor=None):
+    def inspect(self, *, request=None, selected=None, anchor=None, additional_pin=None):
         with (patch("socket.socket", side_effect=AssertionError("offline handoff")),
               patch("sqlite3.connect", side_effect=AssertionError("saved evidence only")),
               patch("subprocess.Popen", side_effect=AssertionError("saved evidence only"))):
             return config_save.inspect(self.folder, selected or self.request, request or self.request,
-                                       anchor or self.anchor)
+                                       anchor or self.anchor, additional_snapshot_sha256=additional_pin)
 
     def test_mcp_recomputes_the_handoff_and_keeps_exact_versions(self):
         before = {file.name: (file.read_bytes(), file.stat().st_mtime_ns) for file in self.folder.iterdir()}
@@ -399,7 +399,7 @@ class ConfigCenterMCPHandoffTests(unittest.TestCase):
 
     def test_mcp_rejects_wrong_requests_before_opening_their_originals(self):
         with patch.object(config_save, "read_saved_file") as read:
-            result = self.inspect(request="other.request")
+            result = self.inspect(request="other.request", additional_pin=self.snapshot_pin)
             read.assert_not_called()
         self.assertEqual(result, {"status": "REQUEST_NOT_AVAILABLE", "next": "MANUAL_REVIEW_NO_REPLAY"})
         with patch.object(config_save, "read_saved_file", wraps=config_save.read_saved_file) as read:
@@ -447,6 +447,45 @@ class ConfigCenterMCPHandoffTests(unittest.TestCase):
             self.skipTest("hard links unavailable on this filesystem")
         self.assertEqual(self.inspect()["reason"], "ORIGINAL_INTENT_UNAVAILABLE")
 
+    def test_mcp_compares_pinned_additional_snapshot_without_original_readback(self):
+        original = verified_handoff(inspect_save(self.intent), 1, self.intent_pin, None)
+        self.anchor = self.write_note(original)
+        additional = self.folder / "additional-snapshot.json"
+        pin = write_json(additional, self.snapshot)
+        result = self.inspect(additional_pin=pin)
+        self.assertTrue(result["comparable"])
+        self.assertEqual(result["original"], original)
+        self.assertEqual(result["additional"], self.note)
+        self.assertEqual((result["status"], result["originalVersion"], result["currentVersion"]),
+                         ("CONFIRMED_COMMITTED", "2", "9007199254740993"))
+        self.assertEqual((result["handoffSha256"], result["handoffVerification"]), (self.anchor, "VERIFIED_ANCHORED"))
+
+    def test_mcp_keeps_original_when_registered_supplement_is_missing_or_replaced(self):
+        extra = self.folder / "additional-snapshot.json"
+        pin = write_json(extra, self.snapshot | {"current": state(2**53 + 2, "4")})
+        result = self.inspect(additional_pin=pin)
+        self.assertEqual((result["original"]["currentVersion"], result["additional"]["currentVersion"]),
+                         ("9007199254740993", "9007199254740994"))
+        write_json(extra, self.snapshot)
+        for reason in ("FILE_DIGEST_MISMATCH", "READBACK_UNAVAILABLE"):
+            result = self.inspect(additional_pin=pin)
+            self.assertFalse(result["comparable"])
+            self.assertEqual(result["original"], self.note)
+            self.assertEqual(result["additional"]["reason"], reason)
+            self.assertEqual(result["next"], "MANUAL_REVIEW_NO_REPLAY")
+            extra.unlink(missing_ok=True)
+
+    def test_mcp_rejects_additional_snapshot_from_another_target_or_request(self):
+        extra = self.folder / "additional-snapshot.json"
+        for field, values, reason in (("target", {"database": "rpf_fixture_another"}, "TARGET_MISMATCH"),
+                                      ("operation", {"number": "other.request"}, "ORIGINAL_REQUEST_MISMATCH")):
+            with self.subTest(field=field):
+                pin = write_json(extra, self.snapshot | {field: self.snapshot[field] | values})
+                result = self.inspect(additional_pin=pin)
+                self.assertFalse(result["comparable"])
+                self.assertEqual(result["original"], self.note)
+                self.assertEqual(result["additional"], {"status": "NEEDS_REVIEW", "reason": reason})
+
 
 class ConfigSavePreparationTests(unittest.TestCase):
     def setUp(self):
@@ -471,12 +510,16 @@ class ConfigSavePreparationTests(unittest.TestCase):
         self.note_file.write_bytes(raw)
         return sha256(raw).hexdigest()
 
-    def call(self, *, anchor=None, snapshot=True, scope=None):
+    def call(self, *, anchor=None, snapshot=True, scope=None, additional=None, additional_pin=None):
         out, errors = StringIO(), StringIO()
         args = [str(self.note_file), str(self.intent_file), "--handoff-sha256", anchor or self.anchor,
                 "--scope", scope or self.scope]
         if snapshot:
             args += ["--snapshot", str(self.snapshot_file)]
+        if additional is not None:
+            args += ["--additional-snapshot", str(additional)]
+        if additional_pin is not None:
+            args += ["--additional-snapshot-sha256", additional_pin]
         with (patch.object(prepare_config_save, "ROOT", self.checkout),
               patch("socket.socket", side_effect=AssertionError("configuration preparation is offline")),
               patch("sqlite3.connect", side_effect=AssertionError("configuration preparation uses saved files")),
@@ -503,6 +546,33 @@ class ConfigSavePreparationTests(unittest.TestCase):
         for role, (raw, mtime) in originals.items():
             self.assertEqual((owner / role).read_bytes(), raw)
             self.assertEqual((paths[role].read_bytes(), paths[role].stat().st_mtime_ns), (raw, mtime))
+
+    def test_prepare_copies_original_and_additional_snapshots_with_separate_pins(self):
+        additional = self.snapshot_file.with_name("supplement with spaces.json")
+        pin = write_json(additional, self.snapshot | {"current": state(3, "3")})
+        code, output, error = self.call(additional=additional, additional_pin=pin.upper())
+        self.assertEqual((code, error), (0, ""))
+        entry = json.loads(output)
+        owner = Path(entry["cwd"])
+        self.assertEqual(entry["args"][-4:], ["--config-handoff-sha256", self.anchor,
+                                              "--config-additional-snapshot-sha256", pin])
+        self.assertEqual((owner / "handoff.txt").read_bytes(), self.note_file.read_bytes())
+        self.assertEqual((owner / "snapshot.json").read_bytes(), self.snapshot_file.read_bytes())
+        self.assertEqual((owner / "additional-snapshot.json").read_bytes(), additional.read_bytes())
+
+    def test_prepare_refuses_unanchored_or_nonmatching_additional_snapshot(self):
+        additional = self.snapshot_file.with_name("supplement.json")
+        wrong = self.snapshot | {"operation": self.snapshot["operation"] | {"number": "another"}}
+        pin = write_json(additional, wrong)
+        self.assert_rejected("ADDITIONAL_SNAPSHOT_AND_SHA256_REQUIRED", additional=additional)
+        self.assert_rejected("ADDITIONAL_SNAPSHOT_AND_SHA256_REQUIRED", additional_pin=pin)
+        self.assert_rejected("FILE_DIGEST_MISMATCH", additional=additional, additional_pin="0" * 64)
+        self.assert_rejected("ORIGINAL_REQUEST_MISMATCH", additional=additional, additional_pin=pin)
+        anchor = self.write_note(self.note | {"currentVersion": "9"})
+        with patch.object(prepare_config_save, "recheck_additional_snapshot") as check:
+            self.assert_rejected("HANDOFF_RESULT_MISMATCH", anchor=anchor, additional=additional, additional_pin=pin)
+            check.assert_not_called()
+        self.assertFalse(self.prepared.exists())
 
     def test_prepare_uses_a_new_directory_for_supplements_and_other_requests(self):
         incomplete = verified_handoff(inspect_save(self.intent), 1, self.intent_pin, None)

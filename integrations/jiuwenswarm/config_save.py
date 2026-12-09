@@ -2,7 +2,7 @@
 from hashlib import sha256
 import re
 
-from integrations.config_center.save_evidence import InvalidEvidence, NUMBER, recheck_handoff
+from integrations.config_center.save_evidence import InvalidEvidence, NUMBER, recheck_additional_snapshot, recheck_handoff
 from integrations.config_center.save_handoff import MAX_BYTES, parse_handoff
 
 from .saved_files import SHA256, read_saved_file
@@ -34,7 +34,7 @@ def read_pinned_handoff(path, handoff_sha256):
         raise InvalidEvidence(str(error)) from error
 
 
-def inspect(owner, selected_request, request_id, handoff_sha256):
+def inspect(owner, selected_request, request_id, handoff_sha256, *, additional_snapshot_sha256=None):
     if request_id != selected_request:
         return dict(UNAVAILABLE)
     try:
@@ -46,14 +46,25 @@ def inspect(owner, selected_request, request_id, handoff_sha256):
 
     snapshot = owner / "snapshot.json" if note["snapshotSha256"] is not None else None
     try:
-        result, checked_note, _ = recheck_handoff(note, owner / "intent.json", snapshot, read_bytes=read_saved_file)
+        result, checked_note, intent = recheck_handoff(note, owner / "intent.json", snapshot, read_bytes=read_saved_file)
     except OSError:
         return _rejected("ORIGINAL_INTENT_UNAVAILABLE")
     except InvalidEvidence as error:
         return _rejected(str(error))
     if checked_note is None:
         return {"status": result["status"], "reason": result["reason"], "handoffVerification": "REJECTED", "next": REVIEW}
-    return checked_note | {
+    output = checked_note
+    if additional_snapshot_sha256 is not None:
+        additional, checked_additional = recheck_additional_snapshot(
+            intent, checked_note["intentSha256"], owner / "additional-snapshot.json", additional_snapshot_sha256,
+            read_bytes=read_saved_file)
+        comparison = checked_additional or {"status": additional["status"], "reason": additional["reason"]}
+        output = comparison | {
+            "requestNumber": request_id, "original": checked_note, "additional": comparison,
+            "comparable": checked_additional is not None,
+        }
+    needs_review = output["status"] == "NEEDS_REVIEW" or output.get("comparable") is False
+    return output | {
         "handoffSha256": handoff_sha256, "handoffVerification": "VERIFIED_ANCHORED",
-        "next": REVIEW if checked_note["status"] == "NEEDS_REVIEW" else "REVIEW_SAVED_EVIDENCE",
+        "next": REVIEW if needs_review else "REVIEW_SAVED_EVIDENCE",
     }

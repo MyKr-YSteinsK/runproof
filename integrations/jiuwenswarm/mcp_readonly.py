@@ -112,6 +112,7 @@ def main():
     modes.add_argument("--investigation-sha256", help="Trusted SHA-256 of investigation.json")
     modes.add_argument("--config-handoff-sha256", help="Trusted SHA-256 of the ConfigCenter handoff.txt")
     parser.add_argument("--witness-sha256", help="Trusted SHA-256 of the optional witness.json")
+    parser.add_argument("--config-additional-snapshot-sha256", help="Trusted SHA-256 of additional-snapshot.json")
     args = parser.parse_args()
     saved = any(value is not None for value in vars(args).values())
     config_mode = args.config_handoff_sha256 is not None
@@ -122,12 +123,15 @@ def main():
         if args.witness_sha256 is not None:
             parser.error("--witness-sha256 requires --investigation-sha256")
     else:
+        if args.config_additional_snapshot_sha256 is not None:
+            parser.error("--config-additional-snapshot-sha256 requires --config-handoff-sha256")
         request_pattern = REQUEST
     if saved:
         if not args.request_id or not request_pattern.fullmatch(args.request_id):
             parser.error("saved request mode requires a valid --request-id")
         for flag, digest in (("--investigation-sha256", args.investigation_sha256),
                              ("--config-handoff-sha256", args.config_handoff_sha256),
+                             ("--config-additional-snapshot-sha256", args.config_additional_snapshot_sha256),
                              ("--witness-sha256", args.witness_sha256)):
             if digest is not None and not SHA256.fullmatch(digest):
                 parser.error(f"{flag} requires a lowercase SHA-256")
@@ -136,8 +140,9 @@ def main():
     owner = _require_owner(saved)
     if config_mode:
         async def inspect_config_save(request_id: str) -> dict:
-            """Recheck the selected ConfigCenter save handoff and its original files."""
-            return config_save.inspect(owner, args.request_id, request_id, args.config_handoff_sha256)
+            """Recheck the selected ConfigCenter save handoff and any registered extra snapshot."""
+            return config_save.inspect(owner, args.request_id, request_id, args.config_handoff_sha256,
+                                       additional_snapshot_sha256=args.config_additional_snapshot_sha256)
 
         tools = [(inspect_config_save, {"request_id"})]
     elif saved:

@@ -685,9 +685,11 @@ python -B -m runtime.runproof_runtime --agent-profile incident-remediation-agent
 
 ### 用 JiuwenSwarm 核对 ConfigCenter 保存交接
 
-把网页复制的 v1 交接说明或终端 `--print-handoff` 产出的说明保存为文本。随可信交接取得说明的 SHA-256、原意图和说明中登记的快照。运行 `integrations.jiuwenswarm.prepare_config_save` 复核三者并生成本机 MCP 注册项。原请求号由命令从说明取得，文件按核验时的原字节放入新隔离目录。登记生成的条目后，用原请求号调用 `inspect_config_save`。 [准备命令](../../integrations/jiuwenswarm/README.md#verify-a-saved-configcenter-handoff) · [RPF-264](https://github.com/MyKr-YSteinsK/runproof/issues/153)
+把网页复制的 v1 交接说明或终端 `--print-handoff` 产出的说明保存为文本。随可信交接取得说明的 SHA-256、原意图和说明中登记的快照。运行 `integrations.jiuwenswarm.prepare_config_save` 复核原件并生成本机 MCP 注册项。原请求号由命令从说明取得，文件按核验时的原字节放入新隔离目录。登记生成的条目后，用原请求号调用 `inspect_config_save`。 [准备命令](../../integrations/jiuwenswarm/README.md#verify-a-saved-configcenter-handoff) · [RPF-266](https://github.com/MyKr-YSteinsK/runproof/issues/155)
 
-`handoffVerification` 说明原件和交接说明是否核验通过。`status` 和 `reason` 说明保存证据支持的结论。保存后丢回复时，有可信的原请求回执和对应历史就能确认提交。仅取得原意图时，`NEEDS_REVIEW` 保留原请求号并暂停再次写入。补到快照后，按本节的终端或网页步骤核对补件，再用新说明和对应摘要生成新条目。服务关闭后仍可复核保存的目录。混用文件时，准备命令先返回核验原因。
+`handoffVerification` 说明原件和交接说明是否核验通过。`status` 和 `reason` 说明保存证据支持的结论。保存后丢回复时，有可信的原请求回执和对应历史就能确认提交。仅取得原意图时，`NEEDS_REVIEW` 保留原请求号并暂停再次写入。
+
+补到快照时，可给准备命令加 `--additional-snapshot` 和该文件的可信 `--additional-snapshot-sha256`。同一次调用返回 `original` 和 `additional`，分别记录原交接及所选补件支持的结论和版本。`currentVersion` 是各自快照采集时的版本。错请求或错库的补件在登记前被拒绝。登记后补件丢失或校验失败时仍可查看原交接，`comparable=false` 提示转人工。终端可用该目录中的原件与补件独立复核。
 
 ## 快速校验
 

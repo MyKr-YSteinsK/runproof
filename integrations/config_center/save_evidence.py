@@ -258,18 +258,25 @@ def recheck_handoff(note, intent_path, snapshot_path, *, read_bytes=_read_bytes)
     return original, checked_note, intent
 
 
+def recheck_additional_snapshot(intent, intent_sha256, path, expected_sha256, *, read_bytes=_read_bytes):
+    """Check an extra snapshot with the intent retained by the original handoff recheck."""
+    try:
+        additional, additional_sha = _inspect_file(intent, path, expected_sha256, read_bytes=read_bytes)
+    except InvalidEvidence as error:
+        return {"status": "REJECTED", "reason": str(error)}, None
+    record = (verified_handoff(additional, intent["before"]["version"], intent_sha256, additional_sha)
+              if additional_sha is not None else None)
+    return additional, record
+
+
 def _verify_files(args, investigate):
     if investigate and args.handoff is not None:
         note = _read_original_handoff(args)
         original, original_note, intent = recheck_handoff(note, args.intent, args.snapshot)
         if original_note is None or args.additional_snapshot is None:
             return original, original_note
-        try:
-            additional, additional_sha = _inspect_file(intent, args.additional_snapshot, args.additional_snapshot_sha256)
-        except InvalidEvidence as error:
-            additional, additional_sha = {"status": "REJECTED", "reason": str(error)}, None
-        additional_note = (verified_handoff(additional, intent["before"]["version"], note["intentSha256"], additional_sha)
-                           if additional_sha is not None else None)
+        additional, additional_note = recheck_additional_snapshot(
+            intent, note["intentSha256"], args.additional_snapshot, args.additional_snapshot_sha256)
         return additional | {
             "requestNumber": original["requestNumber"], "original": original, "additional": additional,
             "comparable": additional_note is not None,
