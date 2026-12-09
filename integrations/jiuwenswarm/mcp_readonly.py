@@ -14,7 +14,7 @@ from mcp.types import ToolAnnotations
 from integrations.jiuwenswarm import recorded_sources as sources
 from runtime.runproof_runtime.effectwitness.product_local_contracts import REQUEST
 
-from .saved_files import SHA256
+from .saved_files import OWNER_ENV_KEYS, SAVED_SCOPE, SHA256
 
 
 def _require_owner(saved_request):
@@ -26,7 +26,7 @@ def _require_owner(saved_request):
         local = sources.ROOT / ".local"
         if (owner != cwd or not owner.is_relative_to(local) or len(owner.relative_to(local).parts) != 3
                 or owner.parent.name != "jiuwenswarm"
-                or not re.fullmatch(r"[a-z][a-z0-9-]{0,62}", owner.parents[1].name)):
+                or not SAVED_SCOPE.fullmatch(owner.parents[1].name)):
             raise RuntimeError("TASK_OWNER_CWD_REQUIRED")
         for part in (owner, *owner.parents):
             if getattr(part.lstat(), "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
@@ -35,8 +35,7 @@ def _require_owner(saved_request):
             raise RuntimeError("TASK_OWNER_DOTENV_PRESENT")
     elif owner.parent != (sources.ROOT / ".local/rpf-95-jiuwenswarm").resolve():
         raise RuntimeError("TASK_OWNER_CWD_REQUIRED")
-    for key in ("HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME", "XDG_CACHE_HOME",
-                "UV_CACHE_DIR", "PIP_CACHE_DIR", "TEMP", "TMP"):
+    for key in OWNER_ENV_KEYS:
         value = os.environ.get(key)
         if not value or not Path(value).is_absolute() or not Path(value).resolve().is_relative_to(owner):
             raise RuntimeError("TASK_OWNER_ENV_REQUIRED:" + key)

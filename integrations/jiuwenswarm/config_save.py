@@ -5,7 +5,7 @@ import re
 from integrations.config_center.save_evidence import InvalidEvidence, NUMBER, recheck_handoff
 from integrations.config_center.save_handoff import MAX_BYTES, parse_handoff
 
-from .saved_files import read_saved_file
+from .saved_files import SHA256, read_saved_file
 
 
 REQUEST_NUMBER = re.compile(NUMBER)
@@ -17,20 +17,29 @@ def _rejected(reason):
     return {"status": "REJECTED", "reason": reason, "handoffVerification": "REJECTED", "next": REVIEW}
 
 
+def read_pinned_handoff(path, handoff_sha256):
+    if not isinstance(handoff_sha256, str) or not SHA256.fullmatch(handoff_sha256):
+        raise InvalidEvidence("INVALID_HANDOFF_SHA256")
+    try:
+        raw = read_saved_file(path, MAX_BYTES)
+    except OSError as error:
+        raise InvalidEvidence("HANDOFF_UNAVAILABLE") from error
+    if len(raw) > MAX_BYTES:
+        raise InvalidEvidence("HANDOFF_TOO_LARGE")
+    if sha256(raw).hexdigest() != handoff_sha256:
+        raise InvalidEvidence("HANDOFF_DIGEST_MISMATCH")
+    try:
+        return raw, parse_handoff(raw)
+    except ValueError as error:
+        raise InvalidEvidence(str(error)) from error
+
+
 def inspect(owner, selected_request, request_id, handoff_sha256):
     if request_id != selected_request:
         return dict(UNAVAILABLE)
     try:
-        raw = read_saved_file(owner / "handoff.txt", MAX_BYTES)
-    except OSError:
-        return _rejected("HANDOFF_UNAVAILABLE")
-    if len(raw) > MAX_BYTES:
-        return _rejected("HANDOFF_TOO_LARGE")
-    if sha256(raw).hexdigest() != handoff_sha256:
-        return _rejected("HANDOFF_DIGEST_MISMATCH")
-    try:
-        note = parse_handoff(raw)
-    except ValueError as error:
+        _, note = read_pinned_handoff(owner / "handoff.txt", handoff_sha256)
+    except InvalidEvidence as error:
         return _rejected(str(error))
     if note["requestNumber"] != request_id:
         return dict(UNAVAILABLE)

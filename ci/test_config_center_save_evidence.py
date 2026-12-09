@@ -17,7 +17,7 @@ from integrations.config_center import save_evidence
 from integrations.config_center.save_evidence import INTENT, ROLLBACK_KIND, SNAPSHOT, InvalidEvidence, inspect_save, main
 from integrations.config_center.save_handoff import HEADER, handoff_text, verified_handoff
 from integrations.config_center.web_verify import verify_upload
-from integrations.jiuwenswarm import config_save
+from integrations.jiuwenswarm import config_save, prepare_config_save
 from runtime.runproof_runtime.effectwitness import competition_agent_investigate
 
 
@@ -445,6 +445,131 @@ class ConfigCenterMCPHandoffTests(unittest.TestCase):
         except OSError:
             self.skipTest("hard links unavailable on this filesystem")
         self.assertEqual(self.inspect()["reason"], "ORIGINAL_INTENT_UNAVAILABLE")
+
+
+class ConfigSavePreparationTests(unittest.TestCase):
+    def setUp(self):
+        base = Path(__file__).resolve().parents[1] / ".local" / "rpf-264"
+        base.mkdir(parents=True, exist_ok=True)
+        self.checkout = Path(self.enterContext(TemporaryDirectory(dir=base)))
+        inputs = self.checkout / "original files"
+        inputs.mkdir()
+        self.scope = "test-handoff"
+        self.prepared = self.checkout / ".local" / self.scope / "jiuwenswarm"
+        self.intent_file = inputs / "原意图.json"
+        self.snapshot_file = inputs / "received snapshot.json"
+        self.note_file = inputs / "saved handoff.txt"
+        self.intent, self.snapshot = mysql_observations()
+        self.intent_pin = write_json(self.intent_file, self.intent)
+        self.snapshot_pin = write_json(self.snapshot_file, self.snapshot)
+        self.note = verified_handoff(inspect_save(self.intent, self.snapshot), 1, self.intent_pin, self.snapshot_pin)
+        self.anchor = self.write_note(self.note)
+
+    def write_note(self, note):
+        raw = (handoff_text(note).replace("\n", "\r\n") + "\r\n").encode("utf-8-sig")
+        self.note_file.write_bytes(raw)
+        return sha256(raw).hexdigest()
+
+    def call(self, *, anchor=None, snapshot=True, scope=None):
+        out, errors = StringIO(), StringIO()
+        args = [str(self.note_file), str(self.intent_file), "--handoff-sha256", anchor or self.anchor,
+                "--scope", scope or self.scope]
+        if snapshot:
+            args += ["--snapshot", str(self.snapshot_file)]
+        with (patch.object(prepare_config_save, "ROOT", self.checkout),
+              patch("socket.socket", side_effect=AssertionError("configuration preparation is offline")),
+              patch("sqlite3.connect", side_effect=AssertionError("configuration preparation uses saved files")),
+              redirect_stdout(out), redirect_stderr(errors)):
+            code = prepare_config_save.main(args)
+        return code, out.getvalue(), errors.getvalue()
+
+    def assert_rejected(self, reason, **args):
+        code, output, stderr = self.call(**args)
+        self.assertEqual((code, output, json.loads(stderr)), (3, "", {"status": "REJECTED", "reason": reason}))
+
+    def test_prepare_copies_exact_verified_files_and_uses_the_note_request(self):
+        paths = {"handoff.txt": self.note_file, "intent.json": self.intent_file, "snapshot.json": self.snapshot_file}
+        originals = {role: (path.read_bytes(), path.stat().st_mtime_ns) for role, path in paths.items()}
+        code, output, error = self.call(anchor=self.anchor.upper())
+        self.assertEqual((code, error), (0, ""))
+        entry = json.loads(output)
+        owner = Path(entry["cwd"])
+        self.assertEqual(owner.parent, self.prepared)
+        self.assertEqual((entry["command"], entry["transport"], entry["enabled"]), (sys.executable, "stdio", True))
+        self.assertEqual(entry["args"], ["-B", "-m", "integrations.jiuwenswarm.mcp_readonly", "--request-id=original",
+                                         "--config-handoff-sha256", self.anchor])
+        self.assertEqual({entry["env"][key] for key in prepare_config_save.OWNER_ENV_KEYS}, {str(owner)})
+        for role, (raw, mtime) in originals.items():
+            self.assertEqual((owner / role).read_bytes(), raw)
+            self.assertEqual((paths[role].read_bytes(), paths[role].stat().st_mtime_ns), (raw, mtime))
+
+    def test_prepare_uses_a_new_directory_for_supplements_and_other_requests(self):
+        incomplete = verified_handoff(inspect_save(self.intent), 1, self.intent_pin, None)
+        code, output, _ = self.call(anchor=self.write_note(incomplete), snapshot=False)
+        self.assertEqual(code, 0)
+        first = json.loads(output)
+        first_owner = Path(first["cwd"])
+        before = {item.name: item.read_bytes() for item in first_owner.iterdir()}
+        self.assertEqual(set(before), {"handoff.txt", "intent.json"})
+        code, output, _ = self.call(anchor=self.write_note(self.note))
+        self.assertEqual(code, 0)
+        second = json.loads(output)
+        new_number = "-another.request"
+        for evidence in (self.intent, self.snapshot):
+            evidence["operation"]["number"] = new_number
+        changed_intent = write_json(self.intent_file, self.intent)
+        changed_snapshot = write_json(self.snapshot_file, self.snapshot)
+        other = verified_handoff(inspect_save(self.intent, self.snapshot), 1, changed_intent, changed_snapshot)
+        code, output, _ = self.call(anchor=self.write_note(other))
+        self.assertEqual(code, 0)
+        third = json.loads(output)
+        self.assertEqual(len({first["cwd"], second["cwd"], third["cwd"]}), 3)
+        self.assertIn("--request-id=" + new_number, third["args"])
+        self.assertEqual(before, {item.name: item.read_bytes() for item in first_owner.iterdir()})
+        self.assertIn("--request-id=original", second["args"])
+
+    def test_prepare_refuses_missing_unlisted_or_mixed_snapshots_before_creating_an_entry(self):
+        self.assert_rejected("HANDOFF_SNAPSHOT_REQUIRED", snapshot=False)
+        incomplete = verified_handoff(inspect_save(self.intent), 1, self.intent_pin, None)
+        self.assert_rejected("HANDOFF_SNAPSHOT_UNEXPECTED", anchor=self.write_note(incomplete))
+        self.anchor = self.write_note(self.note)
+        wrong = self.snapshot | {"operation": self.snapshot["operation"] | {"number": "another"}}
+        changed = write_json(self.snapshot_file, wrong)
+        self.assert_rejected("FILE_DIGEST_MISMATCH")
+        self.assert_rejected("ORIGINAL_REQUEST_MISMATCH", anchor=self.write_note(self.note | {"snapshotSha256": changed}))
+        self.assertFalse(self.prepared.exists())
+
+    def test_prepare_needs_the_trusted_digest_and_recomputes_the_declared_result(self):
+        self.assert_rejected("INVALID_HANDOFF_SHA256", anchor="missing-anchor")
+        changed = self.write_note(self.note | {"originalVersion": "1"})
+        self.assert_rejected("HANDOFF_DIGEST_MISMATCH")
+        self.assert_rejected("HANDOFF_RESULT_MISMATCH", anchor=changed)
+        self.assertFalse(self.prepared.exists())
+
+    def test_prepare_refuses_out_of_scope_and_non_directory_output_locations(self):
+        self.assert_rejected("INVALID_MCP_SCOPE", scope="../elsewhere")
+        self.assertFalse((self.checkout / ".local").exists())
+        self.prepared.parent.mkdir(parents=True)
+        self.prepared.write_bytes(b"existing operator file")
+        self.assert_rejected("MCP_PREPARATION_FAILED")
+        self.assertEqual(self.prepared.read_bytes(), b"existing operator file")
+
+    def test_prepare_cleans_the_incomplete_directory_without_disturbing_previous_entries(self):
+        code, output, _ = self.call()
+        self.assertEqual(code, 0)
+        existing = Path(json.loads(output)["cwd"])
+        retained = {item.name: item.read_bytes() for item in existing.iterdir()}
+        opened = Path.open
+
+        def write_failure(path, mode="r", *args, **kwargs):
+            if mode == "xb" and path.name == "snapshot.json":
+                raise OSError("simulated full evidence directory")
+            return opened(path, mode, *args, **kwargs)
+
+        with patch.object(Path, "open", write_failure):
+            self.assert_rejected("MCP_PREPARATION_FAILED")
+        self.assertEqual(list(self.prepared.iterdir()), [existing])
+        self.assertEqual(retained, {item.name: item.read_bytes() for item in existing.iterdir()})
 
 
 if __name__ == "__main__":

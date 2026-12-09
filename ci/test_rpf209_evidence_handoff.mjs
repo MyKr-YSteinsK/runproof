@@ -212,7 +212,7 @@ async function browserScratch(task) {
   const buildRelative = relative(local, build);
   assert.ok(buildRelative && !buildRelative.startsWith("..") && !isAbsolute(buildRelative), "the test serves a build under .local");
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
-  assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261"].includes(scratchTask));
+  assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261", "rpf-264"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
   await mkdir(scratchParent, { recursive: true });
   assert.equal(await realpath(scratchParent), scratchParent);
@@ -752,6 +752,34 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
   const compared = JSON.parse(terminal.stdout);
   assert.deepEqual([compared.comparable, compared.original.currentVersion, compared.additional.currentVersion], [true, null, 3]);
   t.diagnostic("RPF-261 " + JSON.stringify({ clipboardCompatible: true, comparisons: true, terminalExits: [2, 0, 0] }));
+
+  const prepared = [];
+  for (const [label, text, file] of [["intent only", sent, null], ["with supplement", latest, snapshot]]) {
+    const noteFile = join(scratch, label + ".txt");
+    const noteBytes = Buffer.from(text, "utf8");
+    await writeFile(noteFile, noteBytes);
+    const args = ["-E", "-S", "-B", "-m", "integrations.jiuwenswarm.prepare_config_save", noteFile, intent.file,
+      "--handoff-sha256", digest(noteBytes), "--scope", "rpf-264"];
+    const command = run(python, [...args, ...(file ? ["--snapshot", file.file] : [])]);
+    assert.equal(command.exit, 0, command.stderr);
+    const entry = JSON.parse(command.stdout);
+    assert.ok(entry.args.includes("--request-id=" + operation.number));
+    assert.equal(entry.args.at(-1), digest(noteBytes));
+    assert.deepEqual(await readFile(join(entry.cwd, "handoff.txt")), noteBytes);
+    assert.deepEqual(await readFile(join(entry.cwd, "intent.json")), intent.bytes);
+    if (file) {
+      assert.deepEqual(await readFile(join(entry.cwd, "snapshot.json")), file.bytes);
+      const mixed = run(python, [...args, "--snapshot", wrongRequest.file]);
+      assert.equal(mixed.exit, 3);
+      assert.equal(mixed.stdout, "");
+      assert.equal(JSON.parse(mixed.stderr).reason, "FILE_DIGEST_MISMATCH");
+    }
+    prepared.push(entry.cwd);
+  }
+  assert.notEqual(prepared[0], prepared[1]);
+  assert.deepEqual((await readdir(prepared[0])).sort(), ["handoff.txt", "intent.json"]);
+  assert.deepEqual(await readFile(join(prepared[0], "handoff.txt")), Buffer.from(sent, "utf8"));
+  t.diagnostic("RPF-264 " + JSON.stringify({ prepared: 2, clipboardBytes: true, rejectedMixed: true, provider: 0 }));
   for (const before of [intent, snapshot, later, wrongRequest, wrongTarget]) {
     const after = await readEvidence(before.file);
     assert.equal(after.hash, before.hash);

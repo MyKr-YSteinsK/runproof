@@ -5,6 +5,9 @@ import stat
 
 
 SHA256 = re.compile(r"[a-f0-9]{64}")
+SAVED_SCOPE = re.compile(r"[a-z][a-z0-9-]{0,62}")
+OWNER_ENV_KEYS = ("HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME", "XDG_CACHE_HOME",
+                  "UV_CACHE_DIR", "PIP_CACHE_DIR", "TEMP", "TMP")
 
 
 def read_saved_file(path, maximum):

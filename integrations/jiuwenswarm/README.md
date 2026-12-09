@@ -40,29 +40,19 @@ Register the entry and call `inspect_saved_request` with `{"request_id":"<origin
 
 Get the `RunProof ConfigCenter save handoff v1` text from the investigation page or the terminal's `--print-handoff` output, together with its original intent and any snapshot named in the note. The sender saves the exact text as `handoff.txt` and passes its SHA-256 from `Get-FileHash -LiteralPath $handoff -Algorithm SHA256` through the trusted handoff. [Get and verify the original files](../../docs/项目源文件/RUNBOOK.md#核对一次-configcenter-保存)
 
-At the RunProof root, set `$mcpPython` to the verified MCP Python, `$requestNumber` and `$handoffAnchor` to the original request number and the received note digest, and `$handoff`, `$intent` and `$snapshot` to the file paths. Set `$snapshot` to `$null` when the note has no snapshot. The command prepares a private directory and prints an entry for JiuwenSwarm's `mcp.servers` configuration.
+At the RunProof root, set `$mcpPython` to the verified MCP Python, `$handoffAnchor` to the trusted digest of the note, and `$handoff`, `$intent` and `$snapshot` to the file paths. Set `$snapshot` to `$null` when the note has no snapshot.
 
 ```powershell
-$root = (Get-Location).Path
-$folder = '.local/jiuwenswarm-handoff/jiuwenswarm/' + [guid]::NewGuid().ToString('N')
-$owner = [IO.Directory]::CreateDirectory((Join-Path $root $folder)).FullName
-Copy-Item -LiteralPath $handoff -Destination (Join-Path $owner 'handoff.txt')
-Copy-Item -LiteralPath $intent -Destination (Join-Path $owner 'intent.json')
-if ($snapshot) { Copy-Item -LiteralPath $snapshot -Destination (Join-Path $owner 'snapshot.json') }
-$startArgs = @('-B', '-m', 'integrations.jiuwenswarm.mcp_readonly', ('--request-id=' + $requestNumber),
-    '--config-handoff-sha256', $handoffAnchor.ToLowerInvariant())
-$mcpEnv = @{ PYTHONPATH = $root; PYTHONDONTWRITEBYTECODE = '1' }
-foreach ($key in @('HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'XDG_CONFIG_HOME', 'XDG_CACHE_HOME',
-        'UV_CACHE_DIR', 'PIP_CACHE_DIR', 'TEMP', 'TMP')) {
-    $mcpEnv[$key] = $owner
-}
-@{ name = 'runproof-config-save'; enabled = $true; transport = 'stdio'; command = $mcpPython;
-    args = $startArgs; cwd = $owner; env = $mcpEnv } | ConvertTo-Json -Depth 4
+$prepare = @($handoff, $intent, '--handoff-sha256', $handoffAnchor)
+if ($snapshot) { $prepare += @('--snapshot', $snapshot) }
+& $mcpPython -B -m integrations.jiuwenswarm.prepare_config_save @prepare
 ```
 
-Call `inspect_config_save` with `{"request_id":"<original ConfigCenter request number>"}`. `handoffVerification` reports whether the note and original files passed the recheck. `status` and `reason` report the evidence for the save. `CONFIRMED_COMMITTED` requires the original receipt and matching history. `NEEDS_REVIEW` with `READBACK_UNAVAILABLE` means the note checked out and the save still needs a trusted readback. A rejected note, digest, or pairing returns `MANUAL_REVIEW_NO_REPLAY`.
+Preparation rechecks the note and the original files, saves the checked bytes in a new directory under `.local/jiuwenswarm-handoff/jiuwenswarm/`, and prints one entry for `mcp.servers`. The original request number comes from the checked note. A rejected preparation exits 3 with a reason before returning an entry.
 
-The result includes the original and observed versions as decimal strings. The tool reads the evidence at the fixed paths and uses the snapshot only when listed in the note. For a new snapshot, use the terminal or investigation page to verify the supplement and produce a new handoff, then register a fresh directory. [Independent terminal check](../../docs/项目源文件/RUNBOOK.md#核对一次-configcenter-保存)
+Register the printed entry locally and call `inspect_config_save` with `{"request_id":"<original ConfigCenter request number>"}`. `handoffVerification` reports whether the note and its original files passed the recheck. `status` and `reason` report the evidence for the save. `CONFIRMED_COMMITTED` requires the original receipt and matching history. `NEEDS_REVIEW` with `READBACK_UNAVAILABLE` means the save still needs a trusted readback. The result includes the original and observed versions as decimal strings.
+
+For a new snapshot, verify it through the terminal or investigation page and save the updated handoff. Run the preparation command with its own trusted digest to obtain a fresh entry. Each prepared directory can still be checked with the terminal using its saved files. [Independent terminal check](../../docs/项目源文件/RUNBOOK.md#核对一次-configcenter-保存)
 
 ## RPF-95 historical samples
 
