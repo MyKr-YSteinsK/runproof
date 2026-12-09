@@ -643,6 +643,8 @@ python -B -m runtime.runproof_runtime --agent-profile incident-remediation-agent
 
 另存 `intent.json` 和 `snapshot.json` 的原始字节，并从已确认的交接方取得原请求号和各自的完整 SHA-256。
 
+终端可直接使用可信交接中的 64 位十六进制指纹。PowerShell 的 `Get-FileHash` 常显示大写，网页通常显示小写，两种写法都可粘贴到相应参数。 [RPF-276](https://github.com/MyKr-YSteinsK/runproof/issues/165)
+
 从 RunProof 源码启动[本机参考 Agent 页面](#本地-reference-agent)，在「查找原会话」区展开「核对 ConfigCenter 配置保存」。填入原请求号，选择原意图文件及可选的只读快照，分别填写可信摘要，再点「核对配置证据」。网页把所选字节交给本机核验器，可在 ConfigCenter 停机后操作。页面分别显示保存前版本、原请求保存版本和快照采集时版本。缺少证据时，按页面原因补齐原件并暂停再次写入。 [RPF-259](https://github.com/MyKr-YSteinsK/runproof/issues/148)
 
 完成核验后，展开「配置保存交接摘要」，点「下载交接说明」，随原件经可信渠道交接页面显示的文件 SHA-256。接手人在「从交接说明载入」选择文件，填写可信指纹并点「载入交接文件」。也可用原入口粘贴完整文本。载入只取得请求号和摘要。选择原意图和说明登记的原快照后，再点「核对配置证据」。拿到补充快照时，可一起填入它的独立可信摘要。页面重新核对两份材料，按同一请求分别显示证据支持的结论。 [交接与补件](https://github.com/MyKr-YSteinsK/runproof/issues/149) · [载入说明](https://github.com/MyKr-YSteinsK/runproof/issues/158)

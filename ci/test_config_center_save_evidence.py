@@ -124,8 +124,8 @@ class ConfigCenterSaveEvidenceTests(unittest.TestCase):
             original_pin = write_json(operation, intent)
             snapshot_pin = write_json(observation, snapshot)
             command = [sys.executable, "-B", "-m", "integrations.config_center.save_evidence", str(operation),
-                       "--intent-sha256", original_pin, "--snapshot", str(observation),
-                       "--snapshot-sha256", snapshot_pin]
+                       "--intent-sha256", original_pin.upper(), "--snapshot", str(observation),
+                       "--snapshot-sha256", snapshot_pin[:32].upper() + snapshot_pin[32:]]
             process = subprocess.run(command, cwd=Path(__file__).resolve().parents[1], capture_output=True, timeout=15)
             self.assertEqual(process.returncode, 0, process.stderr)
             self.assertEqual(json.loads(process.stdout)["status"], "CONFIRMED_COMMITTED")
@@ -405,6 +405,20 @@ class ConfigCenterHandoffTests(unittest.TestCase):
         self.assertEqual(self.check(*self.received, *pin), self.check(*self.received))
         self.assertEqual(self.check(*self.received, *pin, *extra), self.check(*self.received, *extra))
         self.assertEqual(self.handoff_file.read_bytes(), raw)
+
+    def test_investigation_accepts_mixed_case_intent_and_snapshot_fingerprints(self):
+        _, unfilled, _ = self.check(*self.direct, "--print-handoff")
+        self.handoff_file.write_text(unfilled, encoding="ascii")
+        direct = ["--request", "original", "--intent-sha256", self.intent_pin.upper(), "--snapshot", str(self.snapshot_file),
+                  "--snapshot-sha256", self.snapshot_pin.upper(), "--print-handoff"]
+        supplement = [*self.received, "--additional-snapshot", str(self.snapshot_file), "--print-handoff",
+                      "--additional-snapshot-sha256"]
+        expected = self.check(*supplement, self.snapshot_pin)
+        self.assertEqual(expected[0], 0)
+        self.assertEqual(self.check(*direct), expected)
+        self.assertEqual(self.check(*supplement, self.snapshot_pin[:32].upper() + self.snapshot_pin[32:]), expected)
+        rejected, output, _ = self.check(*supplement, "A" * 64)
+        self.assertEqual((rejected, json.loads(output)["reason"]), (3, "FILE_DIGEST_MISMATCH"))
 
     def test_config_handoff_rejects_a_changed_missing_or_unpinned_note_before_reading_evidence(self):
         _, summary, _ = self.check(*self.direct, "--print-handoff")

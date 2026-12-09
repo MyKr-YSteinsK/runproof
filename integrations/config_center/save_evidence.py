@@ -343,15 +343,16 @@ def main(argv=None, *, investigate=False):
         allow_abbrev=not investigate,
     )
     parser.add_argument("intent", type=Path)
-    parser.add_argument("--intent-sha256", required=not investigate)
+    parser.add_argument("--intent-sha256", required=not investigate, type=str.lower)
     parser.add_argument("--snapshot", type=Path)
-    parser.add_argument("--snapshot-sha256")
+    parser.add_argument("--snapshot-sha256", type=str.lower)
     if investigate:
         parser.add_argument("--request", action="append", help="original ConfigCenter request number")
         parser.add_argument("--handoff", type=Path, help="v1 handoff text from a trusted source")
         parser.add_argument("--handoff-sha256", type=str.lower, help="trusted SHA-256 of the handoff file")
         parser.add_argument("--additional-snapshot", type=Path, help="extra read-only evidence for the same request")
-        parser.add_argument("--additional-snapshot-sha256", help="independently retained digest for the additional snapshot")
+        parser.add_argument("--additional-snapshot-sha256", type=str.lower,
+                            help="independently retained digest for the additional snapshot")
         parser.add_argument("--print-handoff", action="store_true", help="print the independently verified v1 handoff text")
         parser.add_argument("--summary", choices=tuple(SUMMARY), help="show a readable explanation on stderr")
     args = parser.parse_args(argv)
