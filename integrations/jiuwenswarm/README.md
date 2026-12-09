@@ -2,31 +2,22 @@
 
 ## Verify a saved Reference Agent request
 
-Download the investigation and the original Witness from the Reference Agent session page. Keep the original request ID and obtain both SHA-256 values from a trusted handoff. The tool checks the saved files against the RunProof source in the checkout running it. [Offline verification commands](../../docs/项目源文件/RUNBOOK.md#核对收到的调查和原凭证)
+Download the investigation and the original Witness from the Reference Agent session page. Get both SHA-256 values from a trusted handoff. The local preparation command verifies those files against the current RunProof checkout and checks that they describe the same execution. [Offline verification commands](../../docs/项目源文件/RUNBOOK.md#核对收到的调查和原凭证)
 
-From the RunProof root in PowerShell, set `$mcpPython` to the absolute path of the verified Python with `mcp==1.30.0`. Set `$file`, `$witness`, `$requestId`, `$anchor` and `$witnessAnchor` to the two file paths, the original request ID and their trusted hashes. Set `$witness` and `$witnessAnchor` to `$null` to inspect a report while the original Witness is still missing. The output is one entry for JiuwenSwarm's `mcp.servers` configuration.
+From the RunProof root in PowerShell, set `$mcpPython` to the absolute path of the verified Python with `mcp==1.30.0`. Set `$file` and `$witness` to the two saved paths and `$anchor` and `$witnessAnchor` to their trusted hashes. Set `$witness` and `$witnessAnchor` to `$null` to prepare while the original Witness is still missing.
 
 ```powershell
-$root = (Get-Location).Path
-$folder = '.local/jiuwenswarm-handoff/jiuwenswarm/' + [guid]::NewGuid().ToString('N')
-$owner = [IO.Directory]::CreateDirectory((Join-Path $root $folder)).FullName
-Copy-Item -LiteralPath $file -Destination (Join-Path $owner 'investigation.json')
-$startArgs = @('-B', '-m', 'integrations.jiuwenswarm.mcp_readonly', '--request-id', $requestId,
-    '--investigation-sha256', $anchor.ToLowerInvariant())
-if ($witness -and $witnessAnchor) {
-    Copy-Item -LiteralPath $witness -Destination (Join-Path $owner 'witness.json')
-    $startArgs += @('--witness-sha256', $witnessAnchor.ToLowerInvariant())
+$prepare = @($file, '--investigation-sha256', $anchor)
+if ($null -ne $witness -or $null -ne $witnessAnchor) {
+    if (!$witness -or !$witnessAnchor) { throw 'Provide the Witness path and its trusted SHA-256 together' }
+    $prepare += @('--witness', $witness, '--witness-sha256', $witnessAnchor)
 }
-$mcpEnv = @{ PYTHONPATH = $root; PYTHONDONTWRITEBYTECODE = '1' }
-foreach ($key in @('HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'XDG_CONFIG_HOME', 'XDG_CACHE_HOME',
-        'UV_CACHE_DIR', 'PIP_CACHE_DIR', 'TEMP', 'TMP')) {
-    $mcpEnv[$key] = $owner
-}
-@{ name = 'runproof-saved-request'; enabled = $true; transport = 'stdio'; command = $mcpPython;
-    args = $startArgs; cwd = $owner; env = $mcpEnv } | ConvertTo-Json -Depth 4
+& $mcpPython -B -m integrations.jiuwenswarm.prepare_saved_request @prepare
 ```
 
-Register the entry and call `inspect_saved_request` with `{"request_id":"<original request ID>"}`. Keep the evidence directory private to the operator. Start a new server configuration when selecting a different request or replacing the saved report.
+The command takes the request ID from the verified investigation, copies the checked bytes into a fresh directory under `.local/jiuwenswarm-handoff/jiuwenswarm/`, and prints one entry for JiuwenSwarm's `mcp.servers`. A rejected preparation exits 3 with a reason before returning an entry. `WITNESS_PAIR_MISMATCH` means you need the original Witness for this exact investigation session.
+
+Register the entry and call `inspect_saved_request` with `{"request_id":"<original request ID>"}` from its `--request-id` argument. Keep the evidence directory private to the operator. Run preparation again when selecting a different request or replacing the saved report.
 
 | Result | What the saved files show |
 | --- | --- |

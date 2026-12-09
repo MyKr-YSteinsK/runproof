@@ -212,7 +212,7 @@ async function browserScratch(task) {
   const buildRelative = relative(local, build);
   assert.ok(buildRelative && !buildRelative.startsWith("..") && !isAbsolute(buildRelative), "the test serves a build under .local");
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
-  assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261", "rpf-264"].includes(scratchTask));
+  assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261", "rpf-264", "rpf-265"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
   await mkdir(scratchParent, { recursive: true });
   assert.equal(await realpath(scratchParent), scratchParent);
@@ -1303,6 +1303,35 @@ test("completed-session handoff pairs the downloaded investigation and original 
   assert.ok(conflictingWitness.stderr.includes("会话编号 " + id) && conflictingWitness.stderr.includes("会话编号 " + otherId));
   assert.ok(conflictingWitness.stderr.includes(refreshed.hash) && conflictingWitness.stderr.includes(otherWitness.hash));
   assert.doesNotMatch(conflictingWitness.stderr, /\[WITNESS_MATCHED\]/);
+  const preparationParent = join(root, ".local", "rpf-265", "jiuwenswarm");
+  function prepareSavedRequest(file, anchor, originalFile, originalAnchor) {
+    return run(python, ["-E", "-S", "-B", "-m", "integrations.jiuwenswarm.prepare_saved_request", file,
+      "--investigation-sha256", anchor, "--witness", originalFile, "--witness-sha256", originalAnchor, "--scope", "rpf-265"]);
+  }
+  const registrations = [];
+  for (const [saved, investigation, pin, originalFile, original, originalPin] of [
+    [savedReport, report, reportPin, savedWitness, witness, witnessPin],
+    [savedOtherReport, otherReport, otherReportPin, savedOtherWitness, otherWitness, otherWitnessPin],
+  ]) {
+    const prepared = prepareSavedRequest(saved, pin.hash, originalFile, originalPin.hash);
+    assert.equal(prepared.exit, 0, prepared.stderr);
+    const entry = JSON.parse(prepared.stdout);
+    assert.match(relative(preparationParent, entry.cwd), /^[a-f0-9]{32}$/);
+    assert.ok(entry.args.includes("--request-id=" + investigation.data.session.request_id));
+    assert.deepEqual(await readFile(join(entry.cwd, "investigation.json")), investigation.bytes);
+    assert.deepEqual(await readFile(join(entry.cwd, "witness.json")), original.bytes);
+    registrations.push(entry.cwd);
+  }
+  assert.notEqual(registrations[0], registrations[1]);
+  const beforeRejection = (await readdir(preparationParent)).sort();
+  const mixedRegistration = prepareSavedRequest(savedReport, reportPin.hash, savedOtherWitness, otherWitnessPin.hash);
+  assert.deepEqual([mixedRegistration.exit, mixedRegistration.stdout, JSON.parse(mixedRegistration.stderr)],
+    [3, "", { status: "REJECTED", reason: "WITNESS_PAIR_MISMATCH" }]);
+  assert.deepEqual((await readdir(preparationParent)).sort(), beforeRejection);
+  assert.deepEqual(await readFile(join(registrations[0], "investigation.json")), report.bytes);
+  const preparation = { prepared: 2, downloadedBytes: true, rejectedMixed: true, provider: 0 };
+  t.diagnostic("RPF-265 " + JSON.stringify(preparation));
+
   const saveConflict = verifyCopiedCommand(pwsh, python,
     { file: savedReport, owner: join(scratch, "sender"), anchor: report.hash, commit: "", newReport: savedWitness },
     reportInvestigationCommand);
@@ -1341,6 +1370,7 @@ test("completed-session handoff pairs the downloaded investigation and original 
     report: reportPin, witness: witnessPin, refreshed: refreshedPin, otherReport: otherReportPin, otherWitness: otherWitnessPin,
     accepted: 6, refused: 3, getRequests: handoffRequests, offlineRequests: 0, providerReservations: 0,
     lateWitnessIgnored: true, clipboardFallback: true, viewports: [1280, 390],
+    preparation,
     ordinaryComparison: {
       capabilityRequests: fixtureServer.requests.length - handoffRequests, exit: ordinary.exit,
       first: report.hash, second: refreshed.hash, status: "CONTENT_CHECKED_LOCAL", summary: "zh-CN",

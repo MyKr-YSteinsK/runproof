@@ -18,6 +18,7 @@ from integrations.config_center.save_evidence import INTENT, ROLLBACK_KIND, SNAP
 from integrations.config_center.save_handoff import HEADER, handoff_text, verified_handoff
 from integrations.config_center.web_verify import verify_upload
 from integrations.jiuwenswarm import config_save, prepare_config_save
+from integrations.jiuwenswarm.saved_files import OWNER_ENV_KEYS
 from runtime.runproof_runtime.effectwitness import competition_agent_investigate
 
 
@@ -498,7 +499,7 @@ class ConfigSavePreparationTests(unittest.TestCase):
         self.assertEqual((entry["command"], entry["transport"], entry["enabled"]), (sys.executable, "stdio", True))
         self.assertEqual(entry["args"], ["-B", "-m", "integrations.jiuwenswarm.mcp_readonly", "--request-id=original",
                                          "--config-handoff-sha256", self.anchor])
-        self.assertEqual({entry["env"][key] for key in prepare_config_save.OWNER_ENV_KEYS}, {str(owner)})
+        self.assertEqual({entry["env"][key] for key in OWNER_ENV_KEYS}, {str(owner)})
         for role, (raw, mtime) in originals.items():
             self.assertEqual((owner / role).read_bytes(), raw)
             self.assertEqual((paths[role].read_bytes(), paths[role].stat().st_mtime_ns), (raw, mtime))

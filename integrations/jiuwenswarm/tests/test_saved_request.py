@@ -1,12 +1,16 @@
+from contextlib import redirect_stdout
 from copy import deepcopy
 from hashlib import sha256
+from io import StringIO
+import json
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from integrations.jiuwenswarm import saved_request
+from integrations.jiuwenswarm import prepare_saved_request, saved_request
+from integrations.jiuwenswarm.saved_files import PreparationError
 from runtime.runproof_runtime.effectwitness import product_local_session
 from runtime.runproof_runtime.effectwitness.competition_agent import MODE
 from runtime.runproof_runtime.effectwitness.competition_agent_session import AgentProduct
@@ -55,6 +59,57 @@ class SavedRequestTests(unittest.TestCase):
               patch("sqlite3.connect", side_effect=AssertionError("no business lookup"))):
             return saved_request.inspect(self.owner, selected, request, investigation_sha256=self.investigation_sha,
                                          witness_sha256=self.witness_sha)
+
+    def prepare(self, witness, anchor):
+        with (patch.object(prepare_saved_request, "ROOT", self.owner),
+              patch("socket.socket", side_effect=AssertionError("no network")),
+              patch("sqlite3.connect", side_effect=AssertionError("no business lookup"))):
+            return prepare_saved_request.prepare(self.investigation_file, self.investigation_sha, witness, anchor,
+                                                 scope="rpf-265")
+
+    def test_prepare_copies_checked_bytes_and_infers_request(self):
+        output = StringIO()
+        with (patch.object(prepare_saved_request, "ROOT", self.owner), redirect_stdout(output)):
+            status = prepare_saved_request.main([
+                str(self.investigation_file), "--investigation-sha256", self.investigation_sha.upper(),
+                "--witness", str(self.witness_file), "--witness-sha256", self.witness_sha.upper(),
+            ])
+        self.assertEqual(status, 0)
+        entry = json.loads(output.getvalue())
+        self.assertEqual(entry["name"], "runproof-saved-request")
+        self.assertEqual(entry["args"], ["-B", "-m", "integrations.jiuwenswarm.mcp_readonly", "--request-id=" + REQUEST_ID,
+                                         "--investigation-sha256", self.investigation_sha, "--witness-sha256", self.witness_sha])
+        prepared = Path(entry["cwd"])
+        self.assertEqual(prepared.parent, self.owner / ".local" / "jiuwenswarm-handoff" / "jiuwenswarm")
+        self.assertEqual((prepared / "investigation.json").read_bytes(), self.investigation_file.read_bytes())
+        self.assertEqual((prepared / "witness.json").read_bytes(), self.witness_file.read_bytes())
+
+    def test_prepare_report_only_still_requires_review(self):
+        entry = self.prepare(None, None)
+        prepared = Path(entry["cwd"])
+        self.assertEqual([path.name for path in prepared.iterdir()], ["investigation.json"])
+        result = saved_request.inspect(prepared, REQUEST_ID, REQUEST_ID, investigation_sha256=self.investigation_sha)
+        self.assertEqual((result["status"], result["pair"]), ("NEEDS_REVIEW", "NOT_CHECKED"))
+        self.assertEqual(result["investigation"]["status"], "VERIFIED_ANCHORED")
+
+    def test_prepare_rejects_verified_foreign_witness_with_same_request(self):
+        self.witness_file.write_bytes(self.other_witness)
+        with self.assertRaisesRegex(PreparationError, "^WITNESS_PAIR_MISMATCH$"):
+            self.prepare(self.witness_file, sha256(self.other_witness).hexdigest())
+        self.assertFalse((self.owner / ".local").exists())
+
+    def test_prepare_rejects_changed_report_before_registration(self):
+        self.investigation_file.write_bytes(canonical(self.report) + b"\n")
+        with self.assertRaisesRegex(PreparationError, "^WITNESS_DIGEST$"):
+            self.prepare(self.witness_file, self.witness_sha)
+        self.assertFalse((self.owner / ".local").exists())
+
+    def test_prepare_requires_witness_and_sha_together(self):
+        for witness, anchor in ((self.witness_file, None), (None, self.witness_sha)):
+            with (self.subTest(witness=witness),
+                  self.assertRaisesRegex(PreparationError, "^WITNESS_AND_SHA256_REQUIRED$")):
+                self.prepare(witness, anchor)
+        self.assertFalse((self.owner / ".local").exists())
 
     def test_matched_originals_confirm_saved_effects_without_reading_targets(self):
         before = {p.name: (p.read_bytes(), p.stat().st_mtime_ns) for p in self.owner.iterdir()}
@@ -132,6 +187,9 @@ class SavedRequestTests(unittest.TestCase):
         result = self.inspect()
         self.assertEqual(result["investigation"]["reason"], "INVESTIGATION_SOURCE_MISMATCH")
         self.assertEqual(result["status"], "NEEDS_REVIEW")
+        with self.assertRaisesRegex(PreparationError, "^INVESTIGATION_SOURCE_MISMATCH$"):
+            self.prepare(self.witness_file, self.witness_sha)
+        self.assertFalse((self.owner / ".local").exists())
 
     def test_artifact_must_be_a_regular_single_link_file(self):
         outside = self.owner.parent / (self.owner.name + "-outside.json")

@@ -1,11 +1,15 @@
-"""Bounded reads of ordinary files in the operator's evidence directory."""
+"""Read and prepare ordinary files for one local evidence registration."""
+from contextlib import ExitStack
 import os
 import re
 import stat
+import sys
+from uuid import uuid4
 
 
 SHA256 = re.compile(r"[a-f0-9]{64}")
 SAVED_SCOPE = re.compile(r"[a-z][a-z0-9-]{0,62}")
+DEFAULT_SCOPE = "jiuwenswarm-handoff"
 OWNER_ENV_KEYS = ("HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME", "XDG_CACHE_HOME",
                   "UV_CACHE_DIR", "PIP_CACHE_DIR", "TEMP", "TMP")
 
@@ -22,3 +26,45 @@ def read_saved_file(path, maximum):
                 or not stat.S_ISREG(opened.st_mode) or opened.st_nlink != 1):
             raise OSError("ARTIFACT_UNREADABLE")
         return stream.read(maximum + 1)
+
+
+class PreparationError(ValueError):
+    """An evidence registration could not be prepared."""
+
+
+def require_scope(scope):
+    if not SAVED_SCOPE.fullmatch(scope):
+        raise PreparationError("INVALID_MCP_SCOPE")
+
+
+def _require_directory(path):
+    info = path.lstat()
+    if not stat.S_ISDIR(info.st_mode) or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+        raise PreparationError("MCP_DIRECTORY_INVALID")
+
+
+def prepare_entry(root, scope, name, arguments, files):
+    """Publish one registration after all checked bytes have been copied."""
+    require_scope(scope)
+    local = root / ".local"
+    task = local / scope
+    parent = task / "jiuwenswarm"
+    for part in (root, *root.parents):
+        _require_directory(part)
+    for part in (local, task, parent):
+        part.mkdir(mode=0o700, exist_ok=True)
+        _require_directory(part)
+    owner = parent / uuid4().hex
+    with ExitStack() as cleanup:
+        owner.mkdir(mode=0o700)
+        cleanup.callback(owner.rmdir)
+        for filename, raw in files.items():
+            path = owner / filename
+            with path.open("xb") as handle:
+                cleanup.callback(path.unlink)
+                handle.write(raw)
+        cleanup.pop_all()
+
+    env = dict.fromkeys(OWNER_ENV_KEYS, str(owner)) | {"PYTHONPATH": str(root), "PYTHONDONTWRITEBYTECODE": "1"}
+    return {"name": name, "enabled": True, "transport": "stdio", "command": sys.executable,
+            "args": ["-B", "-m", "integrations.jiuwenswarm.mcp_readonly", *arguments], "cwd": str(owner), "env": env}

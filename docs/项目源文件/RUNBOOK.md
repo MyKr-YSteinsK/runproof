@@ -442,7 +442,7 @@ if ($commit) { $verifyArgs += @('--source-commit', $commit) }
 
 #### 用 JiuwenSwarm 按请求号核对保存的证据
 
-从 Reference Agent 网页保存同一会话的调查和原 Witness，记下原请求号。拿到可信交接的两个 SHA-256 后，将这组文件配置为本机只读 MCP 工具，再用原请求号调用 `inspect_saved_request`。更换请求或调查时重新登记所选文件。 [配置步骤](../../integrations/jiuwenswarm/README.md#verify-a-saved-reference-agent-request) · [RPF-262](https://github.com/MyKr-YSteinsK/runproof/issues/151)
+从 Reference Agent 网页保存调查和原 Witness，并取得可信交接给出的两个 SHA-256。运行 `prepare_saved_request`，它会核对原件、确认两份文件来自同一次执行，并自动取得原请求号。用打印出的注册项启动本机只读 MCP 工具，再以其中登记的原请求号调用 `inspect_saved_request`。仅有调查时也可准备条目，工具会提示需要人工核对。更换请求或刷新后的调查时，重新运行准备命令。 [配置步骤](../../integrations/jiuwenswarm/README.md#verify-a-saved-reference-agent-request) · [RPF-265](https://github.com/MyKr-YSteinsK/runproof/issues/154)
 
 `SAVED_EFFECTS_CONFIRMED` 表示两份文件对应同一次执行，保存的两项业务读回都有状态与收据支持。`NEEDS_REVIEW` 时看 `pair` 和 `saved_readback`。例如原 Witness 配对成功而配置读回为 `UNCONFIRMED`，仍要保留原请求并转人工核对。终端可按上一节独立复核这两份文件。需要了解业务现状时，再回到可信原环境做只读调查。
 

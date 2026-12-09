@@ -13,7 +13,7 @@ PUBLIC_ERRORS = {
 }
 
 
-def _checked_artifact(path, anchor, *, investigation):
+def check_saved_artifact(path, anchor, *, investigation):
     if not isinstance(anchor, str) or not SHA256.fullmatch(anchor):
         return {"status": "NOT_CHECKED", "reason": "ARTIFACT_ANCHOR_REQUIRED"}, None
     try:
@@ -35,7 +35,7 @@ def _checked_artifact(path, anchor, *, investigation):
 def inspect(owner, selected_request_id, request_id, *, investigation_sha256, witness_sha256=None):
     if request_id != selected_request_id:
         return {"status": "REQUEST_NOT_AVAILABLE", "next": REVIEW["next"]}
-    checked, raw = _checked_artifact(owner / "investigation.json", investigation_sha256, investigation=True)
+    checked, raw = check_saved_artifact(owner / "investigation.json", investigation_sha256, investigation=True)
     if raw is None:
         return REVIEW | {"investigation": checked}
     report = strict(raw)
@@ -45,7 +45,7 @@ def inspect(owner, selected_request_id, request_id, *, investigation_sha256, wit
     assessment = checked["assessment"]
     domains = [{key: item[key] for key in ("domain", "operation", "effect", "gaps")}
                for item in assessment["domains"]]
-    witness, witness_raw = _checked_artifact(owner / "witness.json", witness_sha256, investigation=False)
+    witness, witness_raw = check_saved_artifact(owner / "witness.json", witness_sha256, investigation=False)
     pair = "NOT_CHECKED"
     if witness_raw is not None:
         pair = "WITNESS_MATCHED" if witness_matches_session(report, witness_raw) else "WITNESS_PAIR_MISMATCH"
