@@ -49,6 +49,7 @@ RPF-301 完整 Web 提交 `caf273b498c593371deec04cfd6a6340a8b1500c` 通过 579 
 
 | 任务 | 本机验收 | 交付回执 |
 | --- | --- | --- |
+| [RPF-305](https://github.com/MyKr-YSteinsK/runproof/issues/194) | 从两个干净解压目录把配置证据交给普通 Python 和 Pydantic AI，六次实际 Agent 工具调用均与普通 Python 处置一致。错指纹、错请求和跨目录登记被拒。两份工程 ZIP 按同一源码重建。 | `.local/rpf-305/candidate.json` · `.local/rpf-305/delivery-agent-review.json` · `.local/rpf-305/delivery.json` |
 | [RPF-304](https://github.com/MyKr-YSteinsK/runproof/issues/193) | 核对了原视频、PPT、技术说明的真实字节。三份原件身份相符，实际对应早先源码及退款运行。缺件、改字节与同提交错运行均有对照。 | `.local/rpf-304/acceptance.json` · `.local/rpf-304/delivery.json` |
 | [RPF-303](https://github.com/MyKr-YSteinsK/runproof/issues/192) | 离线页可逐例查看原请求、业务版本、处置依据和原件。实际 Edge 两种宽度核对八个原件链接的摘要，缺读回仍转人工。 | `.local/rpf-303/delivery-acceptance.json` · `.local/rpf-303/delivery-browser.json` · `.local/rpf-303/delivery.json` |
 | [RPF-302](https://github.com/MyKr-YSteinsK/runproof/issues/191) | 两套技术候选用摘要和 Git SHA 绑定到同一版。真实错版包、改字节、错误指纹或缺包被识别。复赛技术主张和依赖来源可沿原件核对。 | `.local/rpf-302/candidate.json` · `.local/rpf-302/delivery.json` |

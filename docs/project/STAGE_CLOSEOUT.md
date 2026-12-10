@@ -28,6 +28,8 @@ RPF-300 从干净的 Git 源码导出开始走查。三格可立即复跑，最�
 
 RPF-301 恢复解压后的 Web 原型核验 ConfigCenter 文件，实际 Edge 可完成三种处置并验证受控退款的原 Witness。RPF-302 同时核对离线与现场包的可信摘要和共同源码，两个各自可用却出自不同版本的包会被拒绝。本机评审候选和两条复核路径见 `.local/rpf-302/candidate.json`。 [当前评审候选和来源](COMPETITION_REHEARSAL.md#当前评审候选)
 
+RPF-303 让离线页展示配置业务版本和原件。RPF-304 复核了旧视频、答辩稿和技术说明，记录它们原有的源码与场次。RPF-305 让接手方从干净解压目录用既有 Pydantic AI 接口核对同一份 ConfigCenter 证据，和普通 Python 逐笔对照。两份当前工程包、六次工具核对和正式事项见 `.local/rpf-305/candidate.json`。
+
 以下记录 2026-12-08 开始的实跑与材料基线。各节中的源码、计时和样本均属于所列的原始运行。 [RPF-251](https://github.com/MyKr-YSteinsK/runproof/issues/140)
 
 ## 给第一次看 RunProof 的人

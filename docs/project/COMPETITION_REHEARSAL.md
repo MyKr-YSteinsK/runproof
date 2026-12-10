@@ -4,7 +4,7 @@
 
 ## 当前评审候选
 
-离线核对 ZIP 可直接打开，完整 Web ZIP 支持现场发起一次受控退款并核对现成的配置保存证据。本机候选索引 `.local/rpf-302/candidate.json` 汇总两份压缩包、原始摘要、共同 Git 提交、可复跑命令和对应 CI。每次代码候选更新后，先核对两份 ZIP 的身份，再在干净目录按同一路径实操。 [候选版本核对命令](../项目源文件/RUNBOOK.md#核对复赛候选版本)
+离线核对 ZIP 可直接打开，完整 Web ZIP 支持现场发起一次受控退款并核对现成的配置保存证据。本机候选索引 `.local/rpf-305/candidate.json` 汇总两份压缩包、原始摘要、共同 Git 提交、可复跑命令和对应 CI。每次代码候选更新后，先核对两份 ZIP 的身份，再在干净目录按同一路径实操。 [候选版本核对命令](../项目源文件/RUNBOOK.md#核对复赛候选版本)
 
 在离线页展开配置保存案例，可找到同一原请求的交接说明、意图、已有快照和交接说明指纹。页面同时列出保存前版本、原请求生成的版本和快照读到的版本。转人工的案例会指出缺少原库快照。接收方可用包内的普通 Python 核验命令重算这三种处置。
 
@@ -15,6 +15,7 @@
 | 第一次打开能用什么 | 两个新解压目录可打开离线页，普通 Python 核对原始文件并现场重跑三格。预编译 Web 可在有 Node 和 Python 的 Windows 解压运行。 |
 | 技术贡献发生在哪里 | 真正运行 openJiuwen 的两种提议策略遇到同样超时。Controller 拒绝 B、C 的两次错误配置提议，六格退款重试 0。C 格的决策时证据和事后读回分开。 |
 | 能否用在另一类业务 | ConfigCenter 连接固定 JAR 的隔离 MySQL 与 H2 原证据，核对已保存、已回滚、读回不足三种处置。展示从退款到配置保存的判断复用。 |
+| 能否交给另一个 Agent | 离线 ZIP 包含现有只读接手入口。普通 Python 和实际 Pydantic AI 从两次新解压保全的同一批 ConfigCenter 文件核对请求。固定回复的 Agent 每次只调用一次只读工具，三种处置与普通 Python 一致。 |
 | 接手者凭什么相信结果 | 能替换原件做负对照，核验器从 SQLite、事件、回执与版本重算。Web 下载的原 Witness 可在服务结束后复核。来源信任由交接渠道建立。 |
 
 ### 来源和新增贡献
@@ -22,7 +23,7 @@
 | 来源 | 当前用途与身份 |
 | --- | --- |
 | 初赛工程基线 | 冻结源码 `f6cc79b811fe1381851690800e96c71362cd9a73` 已有受控写入、只读调查、独立 Witness 和原完整 Web 工程。 [初赛交付](../../spikes/rpf-114/DELIVERABLES.md) |
-| 本阶段复赛新增 | RPF-290～304 交付新目录入口、真实 openJiuwen 六格对照、两种业务场景的独立接手、预编译 Web 与候选版本校验。视频与答辩稿按下节的原运行引用。 [新增成果与证据链](STAGE_CLOSEOUT.md#复赛工程验收) |
+| 本阶段复赛新增 | RPF-290～305 交付新目录入口、真实 openJiuwen 六格对照、两种业务场景的独立接手、从离线 ZIP 交接给 Pydantic AI、预编译 Web 与候选版本校验。视频与答辩稿按下节的原运行引用。 [新增成果与证据链](STAGE_CLOSEOUT.md#复赛工程验收) |
 | openJiuwen | 固定 `0.1.21` 的 ReAct 运行与提议工具。复跑读取哈希锁，候选保存审计和原会话。对应上游版本的许可证为 Apache 2.0。 [依赖锁](../../spikes/rpf-129/requirements-win-py312.lock) · [上游许可证](https://github.com/openJiuwen-ai/agent-core/blob/v0.1.21/LICENSE) |
 | ConfigCenter | 受控保存实测使用提交 `74dd7ef0b5f7f9cca46ac4541138170ecc0dae08` 的固定 Server JAR。当前原型携带 RunProof 的只读核验代码和合成原件，服务制品由上游 CI 提供。 [回执合同](https://github.com/MyKr-YSteinsK/config-center/blob/74dd7ef0b5f7f9cca46ac4541138170ecc0dae08/docs/project/WRITE_RECEIPTS.md) |
 | 浏览器依赖 | Web 包随附 React 19.1.1、React DOM 19.1.1 和 Scheduler 0.26.0 的 MIT 声明。版本以 npm 锁和包内 `LICENSES.md` 对照。 [依赖锁](../../package-lock.json) |

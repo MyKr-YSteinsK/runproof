@@ -101,6 +101,8 @@ $demo = $rehearsal.folder
 
 文件缺失或变动时用 `member` 定位；全部通过后可读到两类原始业务结论。解压根运行 `python -B -m demo.rpf133_offline rehearse` 还能新跑三格。包内带锁定的 SDK 版本清单供证据核对。复核过程使用普通 Python。
 
+已有 `pydantic-ai-slim==2.57.0` 的本机环境时，在离线页展开「用 Pydantic AI 复核保存案例」，按已显示的路径和交接摘要准备注册文件。命令从解压根运行，复用包内只读取证接口。两次新解压的保存、回滚和缺读回案例由该 Agent 各调用一次只读工具，并和普通 Python 对照。 [RPF-305](https://github.com/MyKr-YSteinsK/runproof/issues/194)
+
 ### 核对复赛候选版本
 
 重新生成候选或交换材料前，从本机候选索引取得两份 ZIP 和各自可信摘要。用完整的预期 Git SHA 核对两份包的身份。

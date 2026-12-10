@@ -5,6 +5,7 @@ from hashlib import sha256
 from io import StringIO
 import os
 from pathlib import Path
+from shutil import which
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -265,7 +266,7 @@ class CompetitionStartupTests(unittest.TestCase):
                 for case, status, reason, original, current, snapshot in cases]
         refund = {"sessions": 6, "refused_config_proposals": 2, "refund_retries": 0, "run_id": "demo"}
         page = competition_review_package._page({"openjiuwen": refund, "configcenter": {"cases": rows}}, "d" * 40)
-        cards = page.split('<article class="config-case"')[1:]
+        cards = [part.split("</article>", 1)[0] for part in page.split('<article class="config-case"')[1:]]
         self.assertEqual(len(cards), 3)
         for card, (case, *_) in zip(cards, cases, strict=True):
             with self.subTest(case=case):
@@ -280,3 +281,20 @@ class CompetitionStartupTests(unittest.TestCase):
         self.assertIn("快照读到的版本</dt><dd>1", cards[1])
         self.assertEqual(cards[2].count("无法确认"), 2)
         self.assertIn("没有取得原库快照", cards[2])
+        self.assertIn("integrations.pydantic_ai.review_saved --entry", page)
+        self.assertIn("--handoff-sha256 " + rows[0]["handoffSha256"] + " --save-entry", page)
+
+    def test_review_package_includes_the_local_config_handoff_entry_points(self):
+        stage = self.root / "standalone archive"
+        stage.mkdir()
+        git = which("git")
+        self.assertIsNotNone(git)
+        competition_review_package._capture_source(git, stage)
+        for module, option in (
+            ("integrations.jiuwenswarm.prepare_config_save", "--save-entry"),
+            ("integrations.pydantic_ai.review_saved", "--entry-sha256"),
+        ):
+            with self.subTest(module=module):
+                command = [sys.executable, "-E", "-S", "-B", "-m", module, "--help"]
+                completed = subprocess.run(command, cwd=stage, capture_output=True, timeout=15, check=True)
+                self.assertIn(option.encode("ascii"), completed.stdout)

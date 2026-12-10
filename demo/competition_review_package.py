@@ -26,6 +26,11 @@ SOURCES = (
     "demo/check_competition.py", "demo/config_save_comparison.py", "demo/openjiuwen_score.py",
     "demo/rpf133_offline.py", "demo/rehearsal_brief.py", "demo/rpf-133/index.html",
     "integrations/config_center/save_evidence.py", "integrations/config_center/save_handoff.py",
+    *(f"integrations/jiuwenswarm/{name}" for name in (
+        "__init__.py", "config_save.py", "mcp_readonly.py", "prepare_config_save.py", "recorded_sources.py",
+        "requirements.txt", "saved_files.py", "saved_request.py",
+    )),
+    "integrations/pydantic_ai/review_saved.py",
     "runtime/__init__.py", "runtime/runproof_runtime", "spikes/rpf-129/requirements-win-py312.lock",
 )
 REFUND = Path(".local/rpf-128-129/received-refund")
@@ -165,9 +170,26 @@ def _config_case(row):
 <p>交接说明 SHA-256<br><code>{row['handoffSha256']}</code></p></details></article>'''
 
 
+def _agent_example(row):
+    directory = (CONFIG / row["case"]).as_posix()
+    commands = f'''$caseDir = Join-Path $PWD '{directory}'
+$entry = & $agentPy -E -S -B -m integrations.jiuwenswarm.prepare_config_save "$caseDir/handoff.txt" "$caseDir/intent.json" --snapshot "$caseDir/snapshot.json" --handoff-sha256 {row['handoffSha256']} --save-entry | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0) {{ throw '请先核对交接说明及原件' }}
+$entryFile = Join-Path $entry.cwd 'entry.json'
+$entrySha = (Get-FileHash -LiteralPath $entryFile -Algorithm SHA256).Hash.ToLowerInvariant()
+& $agentPy -E -B -m integrations.pydantic_ai.review_saved --entry $entryFile --entry-sha256 $entrySha --evidence-exit --summary zh-CN'''
+    return f'''<details><summary>用 Pydantic AI 复核保存案例</summary>
+<p>先用独立收到的摘要核对 ZIP。用 PowerShell 进入解压根，把 <code>$agentPy</code> 设为已安装
+<code>pydantic-ai-slim==2.57.0</code> 的 Python 绝对路径。下列命令会准备一份本机注册文件，
+再由固定回复的 Agent 调用只读工具。处置结论由同一核验器给出，外部模型调用为 0。</p>
+<pre><code>{escape(commands)}</code></pre></details>'''
+
+
 def _page(result, commit):
     refund = result["openjiuwen"]
-    cases = "\n".join(_config_case(row) for row in result["configcenter"]["cases"])
+    config_cases = result["configcenter"]["cases"]
+    cases = "\n".join(_config_case(row) for row in config_cases)
+    saved_case = next(row for row in config_cases if row["case"] == "committed")
     return f"""<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>RunProof · 独立复核</title><style>{STYLE}
@@ -188,7 +210,8 @@ h2 {{ margin-top: .2rem; }} code {{ overflow-wrap: anywhere; }}
 <section><h2>ConfigCenter 配置保存</h2>
 <p>三次受控保存各有原请求。转人工的案例缺原库快照，需要暂停写入。</p>
 <div class="grid config-cases">{cases}</div>
-<p>复核时请从原交接渠道取得可信 SHA-256，确认打开的是同一份交接说明。</p></section>
+<p>复核时请从原交接渠道取得可信 SHA-256，确认打开的是同一份交接说明。</p>
+{_agent_example(saved_case)}</section>
 <section><h2>用原件复核</h2>
 <p>在解压目录执行以下命令。普通 Python 会核对包内文件、SQLite 与配置回执，再给出两场结论。</p>
 <pre><code>python -E -S -B verify_review.py</code></pre>
