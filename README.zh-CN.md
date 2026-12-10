@@ -14,14 +14,13 @@ RunProof 是面向会改变业务状态的 Agent 的**有状态评测**与可靠
 | B | 事务已回滚和关闭，业务还是原状态。 | 确认无效果并结案。 |
 | C | 当时读不到业务状态。 | 停写转人工。事后查到退款，配置仍没有写。 |
 
-仓内 HTML 是合成业务上的历史 DeepSeek 回放，原试验记录了四次 Provider 请求，打开页面可完全离线。在仓库根用已安装且带 SQLite 的 CPython 3.11+，选择 `.local/rpf-128-129/` 下的新目录，可运行本轮确定性演练。
+仓内 HTML 是合成业务上的历史 DeepSeek 回放，原试验记录了四次 Provider 请求，打开页面可完全离线。在仓库根用已安装且带 SQLite 的 CPython 3.11+ 运行下列命令。每次会生成一个新目录。
 
 ```sh
-python -B -m demo.rpf133_offline rehearse .local/rpf-128-129/judge-01
-python -B -m demo.rpf133_offline verify .local/rpf-128-129/judge-01/index.html --reference .local/rpf-128-129/judge-01/run
+python -B -m demo.rpf133_offline rehearse
 ```
 
-打开生成的 `index.html`，和 `run/` 一起保存。接手人把整个目录复制到匹配检出的同一受控范围，即可独立用 SQLite 和事件记录复核。新跑的 Provider 调用量为 0。 [演练指南](docs/项目源文件/RUNBOOK.md#三分钟离线演练) · [当前阶段](docs/project/CURRENT_STATE.md)
+打开命令输出的 `html` 路径，和同目录的 `run/` 一起保存。输出也给出复核使用的 `reference` 路径。接手人把整个目录复制到匹配检出的同一受控范围，即可独立用 SQLite 和事件记录复核。新跑的 Provider 调用量为 0。 [演练与复核命令](docs/项目源文件/RUNBOOK.md#三分钟离线演练) · [当前阶段](docs/project/CURRENT_STATE.md)
 
 现场也可在 Windows 用锁定的 openJiuwen SDK 实跑六格对照。框架使用本地固定模型回复，接手人只需普通 Python 就能核对页面和原始记录。 [openJiuwen 演练](docs/项目源文件/RUNBOOK.md#openjiuwen-复赛对照演练)
 

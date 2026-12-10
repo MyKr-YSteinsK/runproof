@@ -37,6 +37,12 @@
 
 RPF-289 将上述 38 份本机回执与精确提交归入 `.local/rpf-289/phase-index.json`。收口提交的实际 CI 与主线身份见 `.local/rpf-289/delivery.json`，离线材料在 `.local/rpf-289/runproof-closeout-20261210.zip`。 [阶段收口](STAGE_CLOSEOUT.md#2026-12-10-收口) · [保全与清理](../history/MAINTENANCE_ARCHIVE.md#2026-12-10-阶段记录)
 
+### 参赛入口与对照
+
+| 任务 | 本机验收 | 交付回执 |
+| --- | --- | --- |
+| [RPF-290](https://github.com/MyKr-YSteinsK/runproof/issues/179) | 用同一条命令在两个全新目录运行三格。各自报告独立核对，混合两次运行会拒绝。 | `.local/rpf-290/delivery.json` |
+
 ## 当前风险与下一阶段
 
 接手人需要从可信渠道取得原件指纹。注册文件指向创建它的本机目录，换机器时用原件重新准备；缺证据时保留原请求和停写。年度赛事的账户资格、当前材料规范及实际投递须核对赛事后台。后续按首先跑通评委入口、再增加已验证业务对照、最后冻结候选的顺序推进。 [竞赛任务与验收](../项目源文件/UPGRADE_REVIEW.md#参赛执行计划)

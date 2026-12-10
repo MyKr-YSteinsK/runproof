@@ -21,17 +21,16 @@
 
 用浏览器打开[静态三格演示](../../demo/rpf-133/index.html)，依次看 A 的已核验退款、B 的封闭回滚和 C 的读回不可用。四次历史模型请求属于 RPF-132，浏览页面与运行下面的当前演练均为零 Provider。原单页包含历史的手工导出命令，当前复跑使用以下路径。
 
-在仓库根令 `$py` 指向已安装且带 SQLite 的 CPython 3.11+，使用 `.local/rpf-128-129/` 下尚不存在的子目录。
+在仓库根令 `$py` 指向已安装且带 SQLite 的 CPython 3.11+。按以下命令运行，工具会在 `.local/rpf-128-129/` 下选一个新目录。
 
 ```powershell
-$rehearsal = ".local/rpf-128-129/judge-01"
-& $py -B -m demo.rpf133_offline rehearse $rehearsal
-& $py -B -m demo.rpf133_offline verify "$rehearsal/index.html" --reference "$rehearsal/run"
+$run = & $py -B -m demo.rpf133_offline rehearse | ConvertFrom-Json
+& $py -B -m demo.rpf133_offline verify $run.html --reference $run.reference
 ```
 
-打开 `index.html`，保留同目录的 `run/`。其中 `manifest.json` 记录运行与源码，`cells/` 包含原 SQLite 与事件，`report.json` 绑定验证结果。独立复核成功为 `REFERENCE_SQLITE_CHECKED`，不创建新业务会话。发送整个目录后，接手者从匹配的源码检出将副本放入 `.local/rpf-128-129/` 下自己的空闲目录，修改 `$rehearsal` 重跑第二条命令。
+打开 `$run.html` 指向的文件，保留同目录的 `run/`。其中 `manifest.json` 记录运行与源码，`cells/` 包含原 SQLite 与事件，`report.json` 绑定验证结果。独立复核成功为 `REFERENCE_SQLITE_CHECKED`，不创建新业务会话。接手者将整个目录放入匹配源码中的 `.local/rpf-128-129/`，并在第二条命令用接收目录里的页面和 `run/` 路径。 [RPF-290](https://github.com/MyKr-YSteinsK/runproof/issues/179)
 
-重跑时换新路径。若遇到 `OUTPUT_EXISTS`、`EVALUATION_OUTPUT_SCOPE` 或证据错配，查看命令 JSON 的 `reason` 和退出码 3。核对材料身份后再使用正确组合。离线静态历史页仍可用 `& $py -B -m demo.rpf133_offline verify` 复核其固定公开投影。 [三分钟讲解与实证](../project/STAGE_CLOSEOUT.md)
+需要指定位置时，把受控根下的新目录作为 `rehearse` 的参数。若指定目录后遇到 `OUTPUT_EXISTS`，可省去参数让命令自动选新位置。遇 `EVALUATION_OUTPUT_SCOPE` 或证据错配时，按 JSON 的 `reason` 核对接收目录和运行身份。离线静态历史页仍可用 `& $py -B -m demo.rpf133_offline verify` 复核其固定公开投影。 [三分钟讲解与实证](../project/STAGE_CLOSEOUT.md)
 
 ### openJiuwen 复赛对照演练
 

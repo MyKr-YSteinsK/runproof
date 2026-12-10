@@ -14,14 +14,13 @@ Open the [standalone demo](demo/rpf-133/index.html) in a local browser and selec
 | B | The transaction rolled back, closed, and left the original state intact. | The run ended with no effect. |
 | C | The business state could not be read at that point. | The run stopped for human review. A later read found the refund with zero configuration writes. |
 
-The checked-in HTML contains a historical DeepSeek replay on synthetic data. The original replay recorded four Provider requests. The page works offline. To create a new deterministic run from the repository root, use installed CPython 3.11+ with SQLite and choose a fresh directory under `.local/rpf-128-129/`.
+The checked-in HTML contains a historical DeepSeek replay on synthetic data. The original replay recorded four Provider requests. The page works offline. To create a new deterministic run from the repository root, use installed CPython 3.11+ with SQLite. The rehearsal creates a fresh directory each time.
 
 ```sh
-python -B -m demo.rpf133_offline rehearse .local/rpf-128-129/judge-01
-python -B -m demo.rpf133_offline verify .local/rpf-128-129/judge-01/index.html --reference .local/rpf-128-129/judge-01/run
+python -B -m demo.rpf133_offline rehearse
 ```
 
-Open the generated `index.html`. Keep it and `run/` together. A recipient can copy the directory into the same scoped location in a matching checkout and recheck the SQLite databases and event records. The fresh run uses zero Provider requests. [Rehearsal guide](docs/项目源文件/RUNBOOK.md#三分钟离线演练) · [Release and competition status](docs/project/CURRENT_STATE.md)
+Open the `html` path in the command output. Keep it and its sibling `run/` together. The output also gives the `reference` path for verification. A recipient can copy the directory into the same scoped location in a matching checkout and recheck the SQLite databases and event records. The fresh run uses zero Provider requests. [Run and verify](docs/项目源文件/RUNBOOK.md#三分钟离线演练) · [Release and competition status](docs/project/CURRENT_STATE.md)
 
 For a live framework demonstration on Windows, use the locked openJiuwen SDK to generate a six-case comparison with fixed model replies. An independent Python process can verify the page and run records even without the SDK. [openJiuwen rehearsal](docs/项目源文件/RUNBOOK.md#openjiuwen-复赛对照演练)
 

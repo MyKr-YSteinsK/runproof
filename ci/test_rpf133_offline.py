@@ -182,6 +182,19 @@ class OfflinePageTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "REFERENCE_ORIGINAL_MISMATCH"):
             page.verify_page(received / "index.html", other / "run")
 
+    def test_cli_rehearsal_without_an_output_uses_fresh_directories(self):
+        isolated = self.rehearsal_folder()
+        with patch.object(page, "ROOT", isolated):
+            first = self.run_cli("rehearse")
+            second = self.run_cli("rehearse")
+        self.assertNotEqual(first["run_id"], second["run_id"])
+        for result in (first, second):
+            html, original = Path(result["html"]), Path(result["reference"])
+            self.assertEqual(html.parent.parent, isolated / ".local" / "rpf-128-129")
+            self.assertEqual(original, html.parent / "run")
+            self.assertEqual(page.verify_page(html, original)["projection"]["run_id"], result["run_id"])
+        self.assertNotEqual(first["html"], second["html"])
+
     def test_rehearsal_checks_scope_before_creating_any_output(self):
         outside = self.temp / "outside"
         with self.assertRaisesRegex(ValueError, "EVALUATION_OUTPUT_SCOPE"):

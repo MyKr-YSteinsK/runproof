@@ -5,11 +5,13 @@ from hashlib import sha256
 from pathlib import Path
 import re
 import sqlite3
+from uuid import uuid4
 
 from runtime.runproof_runtime.effectwitness.policy_evaluation import _read, _scoped, _write
 from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical, digest, strict
 
 
+ROOT = Path(__file__).resolve().parents[1]
 PAGE = Path(__file__).with_name("rpf-133") / "index.html"
 OPEN_JSON = '<script id="runproof-evidence" type="application/json">\n'
 CLOSE_JSON = "\n</script>"
@@ -296,7 +298,7 @@ def main():
     reference.add_argument("run", type=Path)
     reference.add_argument("html", type=Path)
     rehearsal = commands.add_parser("rehearse", help="run three synthetic cases and save their evidence and offline page")
-    rehearsal.add_argument("output", type=Path, help="new folder under .local/rpf-128-129/")
+    rehearsal.add_argument("output", nargs="?", type=Path, help="new folder under .local/rpf-128-129/ (generated if omitted)")
     rehearsal.add_argument("--config-center-port", type=local_port,
                            help="read a local ConfigCenter setting for the language of brief.md")
     args = parser.parse_args()
@@ -306,14 +308,19 @@ def main():
             package = verify_page(args.html, args.reference)
             status = "PUBLIC_PROJECTION_CHECKED" if args.reference is None else "REFERENCE_SQLITE_CHECKED"
         elif args.command == "rehearse":
-            package = rehearse(args.output)
+            output = args.output
+            if output is None:
+                from runtime.runproof_runtime.effectwitness.timeout_experiment import SCOPE
+
+                output = ROOT / ".local" / SCOPE / f"reference-{uuid4().hex}"
+            package = rehearse(output)
             status = "REFERENCE_REHEARSED"
-            paths = {"html": (args.output / "index.html").as_posix(), "reference": (args.output / "run").as_posix()}
+            paths = {"html": (output / "index.html").as_posix(), "reference": (output / "run").as_posix()}
             if args.config_center_port is not None:
                 from .rehearsal_brief import read_locale, render_brief
 
                 setting = read_locale(args.config_center_port)
-                brief = args.output / "brief.md"
+                brief = output / "brief.md"
                 _write(brief, render_brief(package, setting))
                 paths.update(brief=brief.as_posix(), brief_configuration=setting)
         else:
