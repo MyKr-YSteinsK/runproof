@@ -24,6 +24,8 @@ ConfigCenter 作为可选第二场景，使用提交 `74dd7ef0b5f7f9cca46ac45411
 
 本机十轮交付索引在 `.local/rpf-299/series-summary.json`。首用验证使用两个干净输出目录和实际 Edge，竞赛材料与当前官方格式的核对按 FAQ 及登录后门户继续。 [参赛执行计划](../项目源文件/UPGRADE_REVIEW.md#参赛执行计划)
 
+RPF-300 从干净的 Git 源码导出开始走查。三格可立即复跑，最新两种场景原件经本机离线 ZIP 一起交接。两次全新解压均可使用普通 Python 核对文件、SQLite 和保存回执。页面用实际 Edge 的桌面与窄屏视口复核。候选的完整 Git SHA、ZIP 摘要与接收命令在 `.local/rpf-300/delivery-acceptance.json`。 [准备与复核方法](../项目源文件/RUNBOOK.md#打包本机复赛核对目录)
+
 以下记录 2026-12-08 开始的实跑与材料基线。各节中的源码、计时和样本均属于所列的原始运行。 [RPF-251](https://github.com/MyKr-YSteinsK/runproof/issues/140)
 
 ## 给第一次看 RunProof 的人

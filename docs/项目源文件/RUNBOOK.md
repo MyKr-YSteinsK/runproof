@@ -85,6 +85,22 @@ $demo = $rehearsal.folder
 
 第二条还需收到 [ConfigCenter 三格的对照目录](#核对-configcenter-的三种处置) 和 `comparison.json` 的可信文件摘要。核对成功时可看到退款六格的两次拒绝、零退款重试，以及配置保存的已提交、已回滚和转人工。配置保存与读回受限在隔离 MySQL 复核，回滚来自独立的隔离 H2。退出 0 表示所选原件与处置通过核验。退出 3 时从 `failed_scenario` 和该场的 `reason` 查看需要重取的原件。 [RPF-299](https://github.com/MyKr-YSteinsK/runproof/issues/188)
 
+### 打包本机复赛核对目录
+
+用已验证的退款目录和 ConfigCenter 对照目录在仓库根生成本机候选。令 `$git` 指向本机 Git 的绝对路径，`$out` 指向 `.local/` 下的新目录。源码取当前 Git 提交，核验会在新目录从同一份待打包原件重算。 [RPF-300](https://github.com/MyKr-YSteinsK/runproof/issues/189)
+
+```powershell
+& $py -E -S -B -m demo.competition_review_package $out --git $git --refund $refundFolder --expect-report-sha256 $refundReportPin --config $configComparison --expect-config-index-sha256 $configIndexPin
+```
+
+结果含 `zip`、`zip_sha256` 和 `source_commit`。接手者从可信渠道取得 ZIP 摘要，核对后解压到空目录。打开 `index.html`，可直接进入退款六格并查看 ConfigCenter 三种处置。从解压根运行下面的命令。
+
+```powershell
+& $py -E -S -B verify_review.py
+```
+
+文件缺失或变动时用 `member` 定位；全部通过后可读到两类原始业务结论。解压根运行 `python -B -m demo.rpf133_offline rehearse` 还能新跑三格。包内带锁定的 SDK 版本清单供证据核对。复核过程使用普通 Python。
+
 ### 从 ConfigCenter 读取讲解稿语言
 
 在本机已有合成 ConfigCenter 测试实例时，预置 `runproof-demo` 应用、`local` 环境的 `runproof.demo.brief.locale`。支持值为 `zh-CN` 和 `en-US`。将下面示例的端口换成该实例的本机端口，每次使用新目录。

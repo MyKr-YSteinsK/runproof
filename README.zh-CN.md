@@ -26,6 +26,8 @@ python -B -m demo.rpf133_offline rehearse
 
 收到保存好的退款对照与可选的 ConfigCenter 受控保存对照时，可用同一条只读命令核对。两种场景分别使用自己的原件和可信摘要。 [核对两种业务场景](docs/项目源文件/RUNBOOK.md#核对两种已保存的业务场景)
 
+收到两种场景的离线核对 ZIP 时，先核对压缩包摘要并解压，打开 `index.html`。包内有原件和普通 Python 核验入口。 [准备与复核离线 ZIP](docs/项目源文件/RUNBOOK.md#打包本机复赛核对目录)
+
 在演练命令加上 `--config-center-port`，可以从本机测试实例读取讲解稿语言并生成 `brief.md`。讲解稿会标明配置版本或使用内置语言的原因。离线复核仍使用 HTML 与原始的 `run/`。 [ConfigCenter 演练](docs/项目源文件/RUNBOOK.md#从-configcenter-读取讲解稿语言)
 
 ## 在网页调查一次会话

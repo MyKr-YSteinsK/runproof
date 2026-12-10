@@ -26,6 +26,8 @@ For a live framework demonstration on Windows, use the locked openJiuwen SDK to 
 
 The saved refund comparison and the optional controlled ConfigCenter save comparison share a read-only verification command. Each scenario uses its own original records and trusted digest. [Verify the saved scenarios](docs/项目源文件/RUNBOOK.md#核对两种已保存的业务场景)
 
+An offline ZIP can carry both scenarios, their original evidence, and a browser entry page. After checking the ZIP digest and extracting it, use ordinary Python to verify the contents. [Build and check the review ZIP](docs/项目源文件/RUNBOOK.md#打包本机复赛核对目录)
+
 Add `--config-center-port` to read a presentation locale from a local test instance and generate `brief.md`. The handout shows the configuration version or why it used the built-in locale. Offline verification still takes the HTML and `run/`. [ConfigCenter rehearsal](docs/项目源文件/RUNBOOK.md#从-configcenter-读取讲解稿语言)
 
 ## Investigate a session in the browser

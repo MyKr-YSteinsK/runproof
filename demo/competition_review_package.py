@@ -1,0 +1,245 @@
+"""Build a local, offline review package from two verified synthetic scenarios."""
+
+import argparse
+from hashlib import sha256
+from html import escape
+from io import BytesIO
+import json
+import os
+from pathlib import Path, PurePosixPath
+import re
+import stat
+import subprocess
+import sys
+from zipfile import ZIP_DEFLATED, ZipFile
+
+from demo.config_save_comparison import CASES as CONFIG_CASES
+from demo.openjiuwen_score import POLICIES
+from runtime.runproof_runtime.effectwitness.policy_evaluation import _plain
+from runtime.runproof_runtime.effectwitness.timeout_demo import STYLE
+from runtime.runproof_runtime.effectwitness.timeout_experiment import CASES as REFUND_CASES
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SOURCES = (
+    "demo/check_competition.py", "demo/config_save_comparison.py", "demo/openjiuwen_score.py",
+    "demo/rpf133_offline.py", "demo/rehearsal_brief.py", "demo/rpf-133/index.html",
+    "integrations/config_center/save_evidence.py", "integrations/config_center/save_handoff.py",
+    "runtime/__init__.py", "runtime/runproof_runtime", "spikes/rpf-129/requirements-win-py312.lock",
+)
+REFUND = Path(".local/rpf-128-129/received-refund")
+CONFIG = Path(".local/received-configcenter")
+REFUND_FILES = (
+    "index.html", "score.html", "run/manifest.json", "run/report.json", "run/framework/audit.json",
+    *(f"run/cells/{case}-{policy}/{file}" for case in REFUND_CASES for policy in POLICIES
+      for file in ("events.jsonl", "order.sqlite", "ops.sqlite")),
+)
+CONFIG_LABELS = {"committed": "确认保存", "rolled-back": "确认回滚", "needs-review": "转人工"}
+MANIFEST = "review-manifest.json"
+
+VERIFY_SCRIPT = '''"""Check the extracted package and recompute its two business scenarios."""
+from hashlib import sha256
+import json
+import re
+from pathlib import Path
+
+root = Path(__file__).resolve().parent
+name = "review-manifest.json"
+try:
+    manifest = json.loads((root / name).read_bytes())
+    if (not isinstance(manifest, dict) or manifest.get("schema") != "runproof-competition-review/v1"
+            or not isinstance(manifest.get("files"), dict) or not manifest["files"]):
+        raise ValueError(name)
+    for key in ("refund_report_sha256", "config_index_sha256"):
+        if not isinstance(manifest.get(key), str) or not re.fullmatch(r"[a-f0-9]{64}", manifest[key]):
+            raise ValueError(name)
+    for name, identity in manifest["files"].items():
+        if not re.fullmatch(r"[a-zA-Z0-9_./-]+", name) or any(
+                part in ("", ".", "..") for part in name.split("/")):
+            raise ValueError(name)
+        path = root / name
+        if path.resolve(strict=True) != path or not path.is_file() or path.stat().st_size != identity["bytes"]:
+            raise ValueError(name)
+        if sha256(path.read_bytes()).hexdigest() != identity["sha256"]:
+            raise ValueError(name)
+except (OSError, ValueError, KeyError, TypeError):
+    print(json.dumps({"status": "REJECTED", "reason": "REVIEW_PACKAGE_MEMBER_MISMATCH", "member": name}))
+    raise SystemExit(3)
+
+from demo.check_competition import main
+
+args = [
+    str(root / ".local/rpf-128-129/received-refund"),
+    "--expect-report-sha256", manifest["refund_report_sha256"],
+    "--config", str(root / ".local/received-configcenter"),
+    "--expect-config-index-sha256", manifest["config_index_sha256"],
+    "--summary", "zh-CN",
+]
+raise SystemExit(main(args))
+'''
+
+
+def _local(path):
+    local = ROOT / ".local"
+    path = Path(os.path.abspath(path))
+    if not path.is_relative_to(local) or path == local:
+        raise ValueError("REVIEW_DIRECTORY_SCOPE")
+    return _plain(path)
+
+
+def _copy(source, target):
+    source = _plain(source)
+    if not source.is_file():
+        raise ValueError("REVIEW_INPUT_FILE_REQUIRED")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(source.read_bytes())
+
+
+def _capture_source(git_exe, stage):
+    def git(*args):
+        return subprocess.check_output([git_exe, *args], cwd=ROOT, timeout=60, stderr=subprocess.PIPE)
+
+    if Path(os.fsdecode(git("rev-parse", "--show-toplevel").strip())).resolve() != ROOT:
+        raise ValueError("REVIEW_SOURCE_ROOT")
+    commit = git("rev-parse", "HEAD").decode("ascii").strip()
+    if not re.fullmatch(r"[a-f0-9]{40}", commit):
+        raise ValueError("REVIEW_SOURCE_COMMIT")
+    with ZipFile(BytesIO(git("archive", "--format=zip", commit, "--", *SOURCES))) as source:
+        for member in source.infolist():
+            if member.is_dir():
+                continue
+            name = PurePosixPath(member.filename)
+            mode = member.external_attr >> 16
+            if (not re.fullmatch(r"[a-zA-Z0-9_./-]+", member.filename) or name.is_absolute()
+                    or ".." in name.parts or stat.S_ISLNK(mode)):
+                raise ValueError("REVIEW_SOURCE_MEMBER")
+            target = stage / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with target.open("xb") as stream:
+                stream.write(source.read(member))
+    return commit
+
+
+def _check(stage, refund_pin, config_pin):
+    command = [
+        sys.executable, "-E", "-S", "-B", "-X", "utf8", "-m", "demo.check_competition",
+        str(REFUND), "--expect-report-sha256", refund_pin,
+        "--config", str(CONFIG), "--expect-config-index-sha256", config_pin,
+    ]
+    env = {key: os.environ[key] for key in ("SystemRoot", "WINDIR", "SystemDrive", "ComSpec") if key in os.environ}
+    process = subprocess.run(command, cwd=stage, env=env, timeout=45, capture_output=True)
+    if process.returncode:
+        try:
+            result = json.loads(process.stdout)
+            reason = result[result["failed_scenario"]]["reason"]
+        except (ValueError, KeyError, TypeError):
+            reason = "REVIEW_EVIDENCE_REJECTED"
+        raise ValueError(reason)
+    return json.loads(process.stdout)
+
+
+def _page(result, commit):
+    refund = result["openjiuwen"]
+    rows = "\n".join(f"<tr><th scope='row'>{CONFIG_LABELS[row['case']]}</th>"
+                     f"<td>{escape(row['requestNumber'])}</td><td>{escape(row['backend'])}</td></tr>"
+                     for row in result["configcenter"]["cases"])
+    return f"""<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RunProof · 独立复核</title><style>{STYLE}
+main section {{ background: white; border: 1px solid #bfcfd2; border-radius: .7rem; padding: 1rem clamp(1rem, 4vw, 2rem); margin: 1.3rem 0; }}
+h2 {{ margin-top: .2rem; }} th, td {{ padding: .45rem .5rem; text-align: left; }} td, code {{ overflow-wrap: anywhere; }}
+table {{ width: 100%; border-collapse: collapse; }} th, td {{ border-bottom: 1px solid #bfcfd2; }}
+</style></head>
+<body><header><div class="scope">RunProof · 受控业务演练</div>
+<h1>Agent 写入超时后，业务发生了什么？</h1>
+<p>查业务原件再决定继续、结案或转人工。以下结果来自已保存的合成运行。</p></header>
+<main>
+<section><h2>退款超时</h2>
+<p>真实 openJiuwen SDK 使用固定模型回复。{refund['sessions']} 个会话中，Controller 拦下
+{refund['refused_config_proposals']} 次错误配置提议，退款重试 {refund['refund_retries']} 次。</p>
+<nav aria-label="退款演练"><a href="{REFUND.as_posix()}/score.html">打开六格对照</a>
+<a href="demo/rpf-133/index.html">打开三格历史回放</a></nav></section>
+<section><h2>ConfigCenter 配置保存</h2>
+<p>保存和缺读回来自隔离 MySQL，回滚来自隔离 H2。保留原请求可核对每次处置。</p>
+<table><thead><tr><th scope="col">处置</th><th scope="col">原请求</th><th scope="col">存储</th></tr></thead>
+<tbody>{rows}</tbody></table></section>
+<section><h2>用原件复核</h2>
+<p>在解压目录执行以下命令。普通 Python 会核对包内文件、SQLite 与配置回执，再给出两场结论。</p>
+<pre><code>python -E -S -B verify_review.py</code></pre>
+<p>想现场运行三格退款演练，可以执行 <code>python -B -m demo.rpf133_offline rehearse</code>。</p>
+<details><summary>查看来源</summary><p>源码 <code>{commit}</code></p>
+<p>退款运行 <code>{escape(refund['run_id'])}</code></p><p>文件和摘要见 {MANIFEST}。</p></details></section>
+</main></body></html>
+"""
+
+
+def build(output, git_exe, refund, refund_pin, config, config_pin):
+    output, refund, config = map(_local, (output, refund, config))
+    if output.is_relative_to(refund) or output.is_relative_to(config):
+        raise ValueError("REVIEW_DIRECTORY_SCOPE")
+    output.mkdir()
+    stage = output / "review"
+    stage.mkdir()
+    commit = _capture_source(git_exe, stage)
+    for name in REFUND_FILES:
+        _copy(refund / name, stage / REFUND / name)
+    _copy(config / "comparison.json", stage / CONFIG / "comparison.json")
+    for case in CONFIG_CASES:
+        for name in ("intent.json", "handoff.txt", "snapshot.json"):
+            original = config / case / name
+            if name != "snapshot.json" or os.path.lexists(original):
+                _copy(original, stage / CONFIG / case / name)
+    result = _check(stage, refund_pin, config_pin)
+    (stage / "index.html").write_bytes(_page(result, commit).encode("utf-8"))
+    (stage / "verify_review.py").write_bytes(VERIFY_SCRIPT.encode("utf-8"))
+    files = {}
+    archive = output / "runproof-review.zip"
+    pending = output / "runproof-review.zip.partial"
+    with ZipFile(pending, "x", ZIP_DEFLATED) as z:
+        for path in sorted(stage.rglob("*")):
+            if path.is_file():
+                name = path.relative_to(stage).as_posix()
+                raw = _plain(path).read_bytes()
+                files[name] = {"bytes": len(raw), "sha256": sha256(raw).hexdigest()}
+                z.writestr(name, raw)
+        manifest = {
+            "schema": "runproof-competition-review/v1",
+            "source_commit": commit, "refund_report_sha256": refund_pin, "config_index_sha256": config_pin,
+            "files": files,
+        }
+        raw = (json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+        z.writestr(MANIFEST, raw)
+        (stage / MANIFEST).write_bytes(raw)
+    pending.rename(archive)
+    return {
+        "status": "COMPETITION_REVIEW_PACKAGED", "source_commit": commit, "html": (stage / "index.html").as_posix(),
+        "zip": archive.as_posix(), "bytes": archive.stat().st_size, "zip_sha256": sha256(archive.read_bytes()).hexdigest(),
+    }
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    p.add_argument("output", type=Path, help="new directory under the repository's .local directory")
+    p.add_argument("--git", required=True, type=Path, help="absolute path to installed Git")
+    p.add_argument("--refund", required=True, type=Path)
+    p.add_argument("--expect-report-sha256", required=True)
+    p.add_argument("--config", required=True, type=Path)
+    p.add_argument("--expect-config-index-sha256", required=True)
+    args = p.parse_args(argv)
+    if not args.git.is_absolute() or not args.git.is_file():
+        p.error("--git must point to an existing absolute executable")
+    try:
+        result = build(args.output, args.git, args.refund, args.expect_report_sha256,
+                       args.config, args.expect_config_index_sha256)
+    except FileExistsError:
+        result = {"status": "REJECTED", "reason": "OUTPUT_EXISTS"}
+    except (ValueError, OSError, subprocess.SubprocessError) as error:
+        reason = str(error)
+        result = {"status": "REJECTED",
+                  "reason": reason if re.fullmatch(r"[A-Z_0-9]+", reason) else "REVIEW_PACKAGE_UNAVAILABLE"}
+    print(json.dumps(result, ensure_ascii=True, sort_keys=True))
+    return 3 if result["status"] == "REJECTED" else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

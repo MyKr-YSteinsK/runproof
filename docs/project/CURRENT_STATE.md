@@ -41,8 +41,11 @@ RPF-289 将上述 38 份本机回执与精确提交归入 `.local/rpf-289/phase-
 
 十轮本机和远端原始交付汇总见 `.local/rpf-299/series-summary.json`。RPF-298 的独立 ConfigCenter 对照提交 `cfb3629b6c6c1d84a3394824928834ea52d9af4d` 通过 576 项产品检查。Canonical 同一提交在 987 项必需检查中缺项 0。 [产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/48490493819/job/148959917374) · [Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/48490493818/job/148959917846)
 
+RPF-299 完成两场统一复核，提交 `968477fb08c1fce05fdfed1f4145ccb8a7f73009` 的 577 项产品检查通过。Canonical 在 Maven Central 首次限流后，用同一提交第 2 次完成，缺项 0。 [产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/48492361760/job/148966118105) · [Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/48492361583/job/148969655469)
+
 | 任务 | 本机验收 | 交付回执 |
 | --- | --- | --- |
+| [RPF-300](https://github.com/MyKr-YSteinsK/runproof/issues/189) | 从当前提交和两场合成原件生成离线复核 ZIP。两个空目录解压后独立核对，实跑三格，实际 Edge 打开入口和六格。错整场、改页及缺快照被拒。 | `.local/rpf-300/delivery-acceptance.json` · `.local/rpf-300/delivery.json` |
 | [RPF-299](https://github.com/MyKr-YSteinsK/runproof/issues/188) | 一条只读命令复核退款与可选的 ConfigCenter 场景。两个新接收目录与单场方式通过，五个错整场、缺摘要和改字节对照拒绝。普通 Python 在禁止文件写入、网络和子进程的审计下复核。 | `.local/rpf-299/acceptance.json` · `.local/rpf-299/delivery.json` |
 | [RPF-298](https://github.com/MyKr-YSteinsK/runproof/issues/187) | ConfigCenter 保存、回滚与转人工可按整目录复查。两次真实 H2 回滚原操作各发一次，关闭服务后从同字节副本查到版本 1 且无原回执和历史。整组复核两次通过，7 个错搭及缺件场景拒绝。 | `.local/rpf-298/acceptance.json` · `.local/rpf-298/delivery.json` |
 | [RPF-297](https://github.com/MyKr-YSteinsK/runproof/issues/186) | 复核发送占位与回复的原请求绑定。两套独占 ConfigCenter/MySQL 合成库实跑，6 笔原操作各发送一次，4 次重试提议被拦。业务读回确认 4 笔，权限不足的 2 笔转人工。三类进程已关闭，普通 Python 重核通过。 | `.local/rpf-297/acceptance.json` · `.local/rpf-297/delivery.json` |

@@ -5,12 +5,13 @@ from hashlib import sha256
 from io import StringIO
 import os
 from pathlib import Path
+import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from demo import check_competition, openjiuwen_score
+from demo import check_competition, competition_review_package, openjiuwen_score
 from runtime.tests.test_effectwitness_timeout_experiment import TimeoutExperimentTests as TimeoutExperimentTests
 from runtime.runproof_runtime.effectwitness import product_local_session, timeout_experiment as experiment, timeout_jiuwen as jiuwen
 from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical, strict
@@ -224,3 +225,30 @@ class CompetitionStartupTests(unittest.TestCase):
             self.assertEqual(result, {"status": "REJECTED", "failed_scenario": "openjiuwen",
                                       "openjiuwen": {"status": "REJECTED", "reason": "REPORT_SHA256_MISMATCH"}})
             verify_config.assert_not_called()
+
+    def test_review_package_rejects_changed_members_before_importing_packaged_code(self):
+        stage = self.root / "review"
+        (stage / "demo").mkdir(parents=True)
+        script = stage / "verify_review.py"
+        script.write_text(competition_review_package.VERIFY_SCRIPT, encoding="utf-8")
+        filename = "demo/check_competition.py"
+        original = b'def main(args):\n    print("PACKAGED_VERIFIER_ENTERED")\n    return 0\n'
+        member = stage / filename
+        member.write_bytes(original)
+        manifest = stage / competition_review_package.MANIFEST
+        manifest.write_bytes(canonical({
+            "schema": "runproof-competition-review/v1", "refund_report_sha256": "a" * 64,
+            "config_index_sha256": "b" * 64, "files": {
+                filename: {"bytes": len(original), "sha256": sha256(original).hexdigest()},
+            },
+        }))
+        command = [sys.executable, "-E", "-S", "-B", "-X", "utf8", str(script)]
+        matched = subprocess.run(command, cwd=stage, capture_output=True, timeout=12, check=True)
+        self.assertEqual(matched.stdout.strip(), b"PACKAGED_VERIFIER_ENTERED")
+        member.write_bytes(b'raise AssertionError("tampered code executed")\n')
+        altered = subprocess.run(command, cwd=stage, capture_output=True, timeout=12, check=False)
+        self.assertEqual(altered.returncode, 3)
+        self.assertEqual(strict(altered.stdout), {
+            "status": "REJECTED", "reason": "REVIEW_PACKAGE_MEMBER_MISMATCH", "member": filename,
+        })
+        self.assertEqual(altered.stderr, b"")
