@@ -186,6 +186,7 @@ class CompetitionStartupTests(unittest.TestCase):
             (folder / "index.html").write_bytes(openjiuwen_score.render(fixture).encode("utf-8"))
 
         with (patch.object(openjiuwen_score, "REHEARSAL_ROOT", self.root),
+              patch.object(jiuwen, "environment"),
               patch.object(experiment, "rehearse_openjiuwen", side_effect=generate),
               patch.object(experiment, "verify_suite", return_value=fixture) as verify):
             first = openjiuwen_score.rehearse()
@@ -203,6 +204,22 @@ class CompetitionStartupTests(unittest.TestCase):
                              [Path(first["reference"]), Path(second["reference"])])
             with self.assertRaisesRegex(ValueError, "^OUTPUT_EXISTS$"):
                 openjiuwen_score.rehearse(Path(second["folder"]))
+
+    def test_openjiuwen_rejects_wrong_environment_before_reserving_the_output(self):
+        output = self.root / "rehearsal chosen by reviewer"
+        wrong_environment = "SDK_DEPENDENCY_LOCK_MISMATCH"
+        with (patch.object(jiuwen, "environment", side_effect=ValueError(wrong_environment)),
+              patch.object(experiment, "rehearse_openjiuwen") as launch):
+            with self.assertRaisesRegex(ValueError, "^" + wrong_environment + "$"):
+                openjiuwen_score.rehearse(output)
+            launch.assert_not_called()
+        self.assertFalse(output.exists())
+        with patch.object(jiuwen, "environment", return_value=jiuwen._locked()):
+            checked = openjiuwen_score.check_environment()
+        self.assertEqual(checked["status"], "OPENJIUWEN_ENVIRONMENT_CHECKED")
+        self.assertEqual(checked["version"], jiuwen.VERSION)
+        self.assertGreater(checked["distribution_count"], 0)
+        self.assertFalse(output.exists())
 
     def test_competition_check_keeps_scene_results_and_identifies_rejection(self):
         refund = {"status": "OPENJIUWEN_FOLDER_CHECKED", "sessions": 6, "refused_config_proposals": 2, "refund_retries": 0}

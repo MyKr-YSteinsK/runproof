@@ -40,10 +40,14 @@ $rehearsal = Split-Path -Parent $run.html
 在 Windows x64 上，让 `$sdkPy` 指向已有的锁定 SDK 解释器，`$py` 指向带 SQLite 的普通 CPython。首次准备 SDK 参见 [超时实验的依赖锁与命令](#超时实验)。
 
 ```powershell
+& $sdkPy -E -s -B -X utf8 -m demo.openjiuwen_score check-environment
+if ($LASTEXITCODE -ne 0) { throw '请选用与依赖锁匹配的 SDK 环境' }
 $rehearsal = & $sdkPy -E -s -B -X utf8 -m demo.openjiuwen_score rehearse | ConvertFrom-Json
 $demo = $rehearsal.folder
 & $py -E -S -B -X utf8 -m demo.openjiuwen_score verify $demo
 ```
+
+环境检查只比对平台、解释器和已安装依赖。解释器或依赖锁不匹配时，六格命令会在创建演练目录前退出。换成匹配的环境后可以使用原先指定的新路径。离线核对 ZIP 的退款区也有复跑入口。 [RPF-307](https://github.com/MyKr-YSteinsK/runproof/issues/196)
 
 启动时，SDK 在本次 `run/framework/` 的独立配置和缓存目录中准备，stderr 会显示准备耗时。正常结束的 JSON 为 `OPENJIUWEN_SCORE_REHEARSED`，给出 6 个合成会话、2 个错误配置提议被拒、0 次退款重试和 0 次 Provider 请求。打开 `$rehearsal.score_html` 指向的对照页，或在 `$rehearsal.html` 查看原始两组事件。在 `.local/rpf-128-129/` 下也可给 `rehearse` 指定新目录，原目录重复提交返回 `OUTPUT_EXISTS`。 [RPF-296](https://github.com/MyKr-YSteinsK/runproof/issues/185)
 

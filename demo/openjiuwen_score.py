@@ -8,6 +8,7 @@ import sqlite3
 from uuid import uuid4
 
 from runtime.runproof_runtime.effectwitness import timeout_experiment as experiment
+from runtime.runproof_runtime.effectwitness import timeout_jiuwen
 from runtime.runproof_runtime.effectwitness.policy_evaluation import _read, _write
 from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical
 from runtime.runproof_runtime.effectwitness.timeout_demo import ACTIONS, FINDINGS, STYLE, VERDICTS, render
@@ -143,6 +144,9 @@ def rehearse(folder=None):
     if folder is None:
         folder = REHEARSAL_ROOT / f"openjiuwen-{uuid4().hex}"
     folder = experiment.scope(folder)
+    experiment.require(not folder.exists(), "OUTPUT_EXISTS")
+    # Reject an incompatible interpreter before the runner reserves this folder.
+    timeout_jiuwen.environment()
     experiment.rehearse_openjiuwen(folder)
     run = folder / "run"
     score = folder / "score.html"
@@ -158,6 +162,12 @@ def rehearse(folder=None):
     }
 
 
+def check_environment():
+    metadata = timeout_jiuwen.environment()
+    return {"status": "OPENJIUWEN_ENVIRONMENT_CHECKED", "version": metadata["version"],
+            "lock_sha256": metadata["lock_sha256"], "distribution_count": len(metadata["distributions"])}
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -171,12 +181,15 @@ def main(argv=None):
     verify.add_argument("--expect-report-sha256", help="report content SHA-256 obtained from a trusted source")
     new = commands.add_parser("rehearse", help="run a new six-case comparison and export both offline pages")
     new.add_argument("folder", nargs="?", type=Path, help="new output directory under .local/rpf-128-129/")
+    commands.add_parser("check-environment", help="check the installed SDK against the lock without starting a rehearsal")
     args = parser.parse_args(argv)
     try:
         if args.command == "verify":
             result = verify_folder(args.folder, args.expect_report_sha256)
         elif args.command == "rehearse":
             result = rehearse(args.folder)
+        elif args.command == "check-environment":
+            result = check_environment()
         else:
             result = review(args.run)
             if args.html is not None or args.check_html is not None:

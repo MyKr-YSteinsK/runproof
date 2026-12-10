@@ -206,7 +206,15 @@ h2 {{ margin-top: .2rem; }} code {{ overflow-wrap: anywhere; }}
 <p>真实 openJiuwen SDK 使用固定模型回复。{refund['sessions']} 个会话中，Controller 拦下
 {refund['refused_config_proposals']} 次错误配置提议，退款重试 {refund['refund_retries']} 次。</p>
 <nav aria-label="退款演练"><a href="{REFUND.as_posix()}/score.html">打开六格对照</a>
-<a href="demo/rpf-133/index.html">打开三格历史回放</a></nav></section>
+<a href="demo/rpf-133/index.html">打开三格历史回放</a></nav>
+<details><summary>用已准备的 openJiuwen 环境复跑六格</summary>
+<p>在解压根打开 PowerShell，把 <code>$sdkPy</code> 设为符合
+<a href="spikes/rpf-129/requirements-win-py312.lock">依赖锁</a>的 Windows x64 CPython 3.12 环境路径。</p>
+<pre><code>&amp; $sdkPy -E -s -B -X utf8 -m demo.openjiuwen_score check-environment
+if ($LASTEXITCODE -ne 0) {{ throw '请选用与依赖锁匹配的 SDK 环境' }}
+&amp; $sdkPy -E -s -B -X utf8 -m demo.openjiuwen_score rehearse</code></pre>
+<p>复跑结束后，打开输出里的 <code>score_html</code>。首次查看也可以直接打开上方已保存的六格对照。</p>
+</details></section>
 <section><h2>ConfigCenter 配置保存</h2>
 <p>三次受控保存各有原请求。转人工的案例缺原库快照，需要暂停写入。</p>
 <div class="grid config-cases">{cases}</div>
