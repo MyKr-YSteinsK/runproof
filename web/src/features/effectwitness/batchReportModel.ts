@@ -5,6 +5,7 @@ const digest = /^[0-9a-f]{64}$/;
 const confirmed = new Set(["SAVED_EFFECTS_CONFIRMED", "CONFIRMED_COMMITTED", "CONFIRMED_ROLLED_BACK"]);
 
 type Tool = "inspect_saved_request" | "inspect_config_save";
+type FollowUp = "readback" | "witness" | "investigation" | "source" | "conflict" | "review";
 type Row = {
   key: string;
   tool: Tool;
@@ -13,6 +14,7 @@ type Row = {
   status: string;
   reason: string | null;
   manual: boolean;
+  followUp: FollowUp | null;
 };
 
 export type SavedBatch = { sha256: string; rows: Row[]; manualCount: number };
@@ -30,6 +32,24 @@ function requestKey(row: unknown) {
     return row.tool + ":" + row.request_id;
   }
   return null;
+}
+
+function requiredEvidence(tool: Tool, evidence: Record<string, unknown>): FollowUp {
+  if (tool === "inspect_config_save") {
+    if (evidence.reason === "READBACK_UNAVAILABLE") return "readback";
+    if (evidence.reason === "CONTRADICTORY_EVIDENCE") return "conflict";
+    return "review";
+  }
+  const investigation = record(evidence.investigation) ? evidence.investigation : null;
+  const witness = record(evidence.witness) ? evidence.witness : null;
+  if (investigation?.reason === "INVESTIGATION_SOURCE_MISMATCH" || witness?.reason === "WITNESS_SOURCE_MISMATCH") {
+    return "source";
+  }
+  if (investigation?.status !== "VERIFIED_ANCHORED") return "investigation";
+  if (evidence.pair !== "WITNESS_MATCHED") return "witness";
+  if (Array.isArray(evidence.saved_readback) && evidence.saved_readback.some(domain =>
+      record(domain) && Array.isArray(domain.gaps) && domain.gaps.length > 0)) return "readback";
+  return "review";
 }
 
 function parseReview(value: unknown, sha256: string): SavedBatch {
@@ -56,9 +76,11 @@ function parseReview(value: unknown, sha256: string): SavedBatch {
       throw invalid();
     }
     used.add(key);
-    return { key, tool: item.tool as Tool, request: item.request_id as string, registrationSha256: selected.entry_sha256,
-      status: evidence.status, reason: typeof evidence.reason === "string" ? evidence.reason : null,
-      manual: !confirmed.has(evidence.status) || evidence.next !== "REVIEW_SAVED_EVIDENCE" || evidence.comparable === false };
+    const tool = item.tool as Tool;
+    const manual = !confirmed.has(evidence.status) || evidence.next !== "REVIEW_SAVED_EVIDENCE" || evidence.comparable === false;
+    const problem = typeof evidence.reason === "string" ? evidence.reason : null;
+    return { key, tool, manual, request: item.request_id as string, registrationSha256: selected.entry_sha256,
+      status: evidence.status, reason: problem, followUp: manual ? requiredEvidence(tool, evidence) : null };
   });
   const manual = rows.filter(row => row.manual);
   const listed = review.manual_review as unknown[];

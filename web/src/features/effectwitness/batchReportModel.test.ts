@@ -36,7 +36,10 @@ describe("saved batch reports", () => {
     expect(batch.rows.map(row => [row.request, row.manual])).toEqual([
       ["reference-original", false], ["config-original", true],
     ]);
-    expect(batch.rows[1]).toMatchObject({ registrationSha256: "b".repeat(64), reason: "READBACK_UNAVAILABLE" });
+    expect(batch.rows[0].followUp).toBeNull();
+    expect(batch.rows[1]).toMatchObject({
+      registrationSha256: "b".repeat(64), reason: "READBACK_UNAVAILABLE", followUp: "readback",
+    });
   });
 
   it("checks the supplied fingerprint before trying to use the file", async () => {
@@ -62,5 +65,29 @@ describe("saved batch reports", () => {
     const read = vi.fn();
     await expect(openBatchReport({ size: 131073, arrayBuffer: read }, pin)).rejects.toThrow("BATCH_REPORT_SIZE");
     expect(read).not.toHaveBeenCalled();
+  });
+
+  it("asks for the original Witness after a matched investigation without its pair", async () => {
+    const fixture = report();
+    const unpaired = { status: "NEEDS_REVIEW", next: "MANUAL_REVIEW_NO_REPLAY", pair: "NOT_CHECKED",
+      investigation: { status: "VERIFIED_ANCHORED" }, witness: { status: "NOT_CHECKED", reason: "ARTIFACT_ANCHOR_REQUIRED" } };
+    const { file, pin } = await input({ ...fixture, review: { ...fixture.review,
+      cases: [{ ...reference, evidence: unpaired }, fixture.review.cases[1]], manual_review: [reference, config],
+    } });
+    const result = await openBatchReport(file, pin);
+    expect(result.rows.map(row => row.followUp)).toEqual(["witness", "readback"]);
+  });
+
+  it("keeps a wrong investigation source and conflicting ConfigCenter evidence in manual handoff", async () => {
+    const fixture = report();
+    const sourceMismatch = { status: "NEEDS_REVIEW", next: "MANUAL_REVIEW_NO_REPLAY",
+      investigation: { status: "REJECTED", reason: "INVESTIGATION_SOURCE_MISMATCH" } };
+    const conflict = { status: "NEEDS_REVIEW", next: "MANUAL_REVIEW_NO_REPLAY", reason: "CONTRADICTORY_EVIDENCE" };
+    const { file, pin } = await input({ ...fixture, review: { ...fixture.review,
+      cases: [{ ...reference, evidence: sourceMismatch }, { ...config, evidence: conflict }], manual_review: [reference, config],
+    } });
+    const result = await openBatchReport(file, pin);
+    expect(result.rows.map(row => row.followUp)).toEqual(["source", "conflict"]);
+    expect(result.manualCount).toBe(2);
   });
 });
