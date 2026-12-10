@@ -9,7 +9,7 @@ import sqlite3
 from runtime.runproof_runtime.effectwitness import timeout_experiment as experiment
 from runtime.runproof_runtime.effectwitness.policy_evaluation import _read, _write
 from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical
-from runtime.runproof_runtime.effectwitness.timeout_demo import ACTIONS, FINDINGS, STYLE, VERDICTS
+from runtime.runproof_runtime.effectwitness.timeout_demo import ACTIONS, FINDINGS, STYLE, VERDICTS, render
 
 
 POLICIES = {"follow": "按证据提议", "sequence": "固定顺序提议"}
@@ -25,7 +25,10 @@ code { overflow-wrap: anywhere; }
 
 
 def review(run):
-    report = experiment.verify_suite(run)
+    return _comparison(experiment.verify_suite(run))
+
+
+def _comparison(report):
     experiment.require(report["engine"] == "openjiuwen", "OPENJIUWEN_COMPARISON_REQUIRED")
     cases = []
     for row in report["cases"]:
@@ -99,13 +102,39 @@ def _handle_html(result, run, output, check):
     page = experiment.demo_path(output if output is not None else check, run)
     raw = render_html(result)
     if check is not None:
-        experiment.require(_read(page) == raw, "SCORE_HTML_MISMATCH")
-        return {"status": "CHECKED", "sha256": sha256(raw).hexdigest()}
+        return _check_page(page, raw, "SCORE_HTML_MISMATCH")
     try:
         _write(page, raw)
     except FileExistsError:
         raise ValueError("OUTPUT_EXISTS") from None
     return {"status": "WRITTEN", "sha256": sha256(raw).hexdigest()}
+
+
+def _check_page(path, raw, mismatch):
+    experiment.require(_read(path) == raw, mismatch)
+    return {"status": "CHECKED", "sha256": sha256(raw).hexdigest()}
+
+
+def verify_folder(folder, expected_report=None):
+    if expected_report is not None:
+        experiment.require(re.fullmatch("[a-f0-9]{64}", expected_report), "REPORT_SHA256_FORMAT")
+    folder = experiment.scope(folder)
+    try:
+        report = experiment.verify_suite(folder / "run")
+    except FileNotFoundError:
+        raise ValueError("RUN_EVIDENCE_MISSING") from None
+    result = _comparison(report)
+    if expected_report is not None:
+        experiment.require(result["report_sha256"] == expected_report, "REPORT_SHA256_MISMATCH")
+    try:
+        result["original_html"] = _check_page(folder / "index.html", render(report).encode("utf-8"), "DEMO_HTML_MISMATCH")
+        result["score_html"] = _check_page(folder / "score.html", render_html(result), "SCORE_HTML_MISMATCH")
+    except FileNotFoundError as error:
+        missing = {"index.html": "DEMO_HTML_MISSING", "score.html": "SCORE_HTML_MISSING"}
+        raise ValueError(missing[Path(error.filename).name]) from None
+    result["report_file_sha256"] = sha256(canonical(report)).hexdigest()
+    result["status"] = "OPENJIUWEN_FOLDER_CHECKED"
+    return result
 
 
 def main(argv=None):
@@ -116,11 +145,17 @@ def main(argv=None):
     page = command.add_mutually_exclusive_group()
     page.add_argument("--html", type=Path, help="export a new offline comparison page next to the evidence")
     page.add_argument("--check-html", type=Path, help="compare a received comparison page with the original run")
+    verify = commands.add_parser("verify", help="verify the original run and both pages in one directory")
+    verify.add_argument("folder", type=Path, help="directory containing run/, index.html and score.html")
+    verify.add_argument("--expect-report-sha256", help="report content SHA-256 obtained from a trusted source")
     args = parser.parse_args(argv)
     try:
-        result = review(args.run)
-        if args.html is not None or args.check_html is not None:
-            result["score_html"] = _handle_html(result, args.run, args.html, args.check_html)
+        if args.command == "verify":
+            result = verify_folder(args.folder, args.expect_report_sha256)
+        else:
+            result = review(args.run)
+            if args.html is not None or args.check_html is not None:
+                result["score_html"] = _handle_html(result, args.run, args.html, args.check_html)
     except (ValueError, OSError, sqlite3.Error, KeyError, TypeError, AttributeError, RecursionError) as error:
         reason = str(error)
         if not isinstance(error, ValueError) or not re.fullmatch(r"[A-Z_0-9]+", reason):

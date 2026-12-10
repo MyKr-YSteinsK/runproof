@@ -113,15 +113,18 @@ class CompetitionStartupTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "^EXPORT_MISMATCH$"):
             openjiuwen_score.review(output)
 
-    def test_openjiuwen_score_html_checks_bytes_and_protects_originals(self):
-        run = self.root / "run"
+    def score_fixture(self, run):
         original = experiment.run_suite(run)
         cases = []
         for row in original["cases"]:
             _, _, sequence_verdict, _, _ = experiment.CASES[row["case"]]
             cases.extend((row, row | {"policy": "sequence", "proposal": {"action": experiment.APPLY},
                                       "controller": {"verdict": sequence_verdict}}))
-        report = original | {"engine": "openjiuwen", "sessions": 6, "refused_config_proposals": 2, "cases": cases}
+        return original | {"engine": "openjiuwen", "sessions": 6, "refused_config_proposals": 2, "cases": cases}
+
+    def test_openjiuwen_score_html_checks_bytes_and_protects_originals(self):
+        run = self.root / "run"
+        report = self.score_fixture(run)
 
         def cli(*args):
             output = StringIO()
@@ -144,3 +147,29 @@ class CompetitionStartupTests(unittest.TestCase):
                              (3, {"status": "REJECTED", "reason": "DEMO_OUTPUT_SCOPE"}))
             page.write_bytes(raw + b"\n")
             self.assertEqual(cli("--check-html", page), (3, {"status": "REJECTED", "reason": "SCORE_HTML_MISMATCH"}))
+
+    def test_openjiuwen_folder_verification_requires_both_pages_and_expected_report(self):
+        folder = self.root / "received with spaces"
+        run = folder / "run"
+        report = self.score_fixture(run)
+        original = folder / "index.html"
+        score = folder / "score.html"
+        original_raw = openjiuwen_score.render(report).encode("utf-8")
+        score_raw = openjiuwen_score.render_html(openjiuwen_score._comparison(report))
+        original.write_bytes(original_raw)
+        with patch.object(experiment, "verify_suite", return_value=report) as verify:
+            with self.assertRaisesRegex(ValueError, "^SCORE_HTML_MISSING$"):
+                openjiuwen_score.verify_folder(folder)
+            score.write_bytes(score_raw)
+            verify.reset_mock()
+            result = openjiuwen_score.verify_folder(folder, report["report_sha256"])
+            verify.assert_called_once_with(run)
+            self.assertEqual(result["status"], "OPENJIUWEN_FOLDER_CHECKED")
+            self.assertEqual(result["original_html"]["sha256"], sha256(original_raw).hexdigest())
+            self.assertEqual(result["score_html"]["sha256"], sha256(score_raw).hexdigest())
+            with self.assertRaisesRegex(ValueError, "^REPORT_SHA256_MISMATCH$"):
+                openjiuwen_score.verify_folder(folder, "0" * 64)
+            original.write_bytes(original_raw + b"\n")
+            with self.assertRaisesRegex(ValueError, "^DEMO_HTML_MISMATCH$"):
+                openjiuwen_score.verify_folder(folder)
+            self.assertEqual(score.read_bytes(), score_raw)

@@ -65,6 +65,14 @@ $module = 'runtime.runproof_runtime.effectwitness.timeout_experiment'
 & $py -E -S -B -X utf8 -m demo.openjiuwen_score review "$demo/run" --check-html "$demo/score.html"
 ```
 
+若收到 `run/`、`index.html` 和 `score.html` 同场目录，整个目录放进 `.local/rpf-128-129/`，直接复核。
+
+```powershell
+& $py -E -S -B -X utf8 -m demo.openjiuwen_score verify $demo
+```
+
+`OPENJIUWEN_FOLDER_CHECKED` 同时核对原始运行和两页，结果列出两页及原报告文件的字节 SHA-256。交接人若另行提供可信的报告**内容**摘要，追加 `--expect-report-sha256` 和 `report_sha256` 的值，用来认出拿错的整场。若报告文件缺件或提示 `DEMO_HTML_MISSING`、`SCORE_HTML_MISSING`，请从交接人取得同一场的原件。 [RPF-295](https://github.com/MyKr-YSteinsK/runproof/issues/184)
+
 如果出现 `SDK_STARTUP_FAILED`，先核对解释器和依赖锁，再检查本次 `run/framework/` 的审计记录和启动错误。`SDK_REQUIRES_FRESH_PROCESS` 时，按上述命令启动新的 Python 进程。失败目录用于排查，重跑时换用新路径。 [演练讲解顺序](../project/STAGE_CLOSEOUT.md#openjiuwen-复赛演练稿) · [RPF-253](https://github.com/MyKr-YSteinsK/runproof/issues/142)
 
 ### 从 ConfigCenter 读取讲解稿语言
