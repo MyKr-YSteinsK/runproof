@@ -115,22 +115,23 @@ def verify_extract(archive, target):
 
 
 class AdmissionTests(unittest.TestCase):
+    def candidate_archive(self, directory, kind, checkout, **fields):
+        from ci.check_competition_candidate import FORMATS
+
+        path = directory / f"{kind}-{checkout}.zip"
+        member, schema = FORMATS[kind]
+        with ZipFile(path, "x") as archive:
+            archive.writestr(member, json.dumps({"schema": schema, "source_commit": checkout, **fields}))
+        return path, digest(path.read_bytes())
+
     def test_candidate_check_refuses_wrong_source_and_archive_bytes(self):
-        from ci.check_competition_candidate import FORMATS, check_candidate
+        from ci.check_competition_candidate import check_candidate
 
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         source = "a" * 40
-
-        def package(kind, name, commit):
-            path = root / name
-            member, schema = FORMATS[kind]
-            with ZipFile(path, "x") as archive:
-                archive.writestr(member, json.dumps({"schema": schema, "source_commit": commit}))
-            return path, digest(path.read_bytes())
-
-        review = package("review", "review.zip", source)
-        web = package("web", "web.zip", source)
-        older = package("review", "older.zip", "b" * 40)
+        review = self.candidate_archive(root, "review", source)
+        web = self.candidate_archive(root, "web", source)
+        older = self.candidate_archive(root, "review", "b" * 40)
         self.assertEqual(check_candidate(source, review, web)["status"], "CANDIDATE_PACKAGE_IDENTITIES_MATCHED")
         result = check_candidate(source, older, web)
         self.assertEqual(result["reason"], "CANDIDATE_SOURCE_MISMATCH")
@@ -138,6 +139,48 @@ class AdmissionTests(unittest.TestCase):
         self.assertEqual(check_candidate(source, (review[0], older[1]), web), {
             "status": "REJECTED", "reason": "PACKAGE_SHA256_MISMATCH", "artifact": "review",
         })
+
+    def test_candidate_checks_preserved_materials_against_the_same_source_and_run(self):
+        from ci.check_competition_candidate import MATERIAL_NAMES, check_candidate
+
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        source, report = "b" * 40, "c" * 64
+        review = self.candidate_archive(root, "review", source, refund_report_sha256=report)
+        web = self.candidate_archive(root, "web", source)
+        folder = root / "receipts and attachments"
+        folder.mkdir()
+        files = {}
+        for name in MATERIAL_NAMES:
+            path = folder / name
+            payload = ("test fixture " + name).encode()
+            path.write_bytes(payload)
+            files[name] = {"bytes": len(payload), "sha256": digest(payload)}
+        receipt = folder / "materials.json"
+
+        def check(material_source, material_report):
+            receipt.write_text(json.dumps({"checkout": material_source, "report_sha256": material_report,
+                                           "materials": files}), encoding="utf-8")
+            pin = digest(receipt.read_bytes())
+            return check_candidate(source, review, web, materials=(receipt, pin))
+
+        match = check(source, report)
+        self.assertEqual(match["status"], "CANDIDATE_MATERIAL_IDENTITIES_MATCHED")
+        self.assertEqual(match["materials"]["files"], files)
+        wrong_source_and_run = check("d" * 40, "e" * 64)
+        self.assertEqual(wrong_source_and_run["reason"], "CANDIDATE_MATERIALS_MISMATCH")
+        self.assertEqual(wrong_source_and_run["mismatches"], ["source_commit", "refund_report_sha256"])
+        self.assertEqual(check(source, "e" * 64)["mismatches"], ["refund_report_sha256"])
+        wrong_pin = check_candidate(source, review, web, materials=(receipt, "f" * 64))
+        self.assertEqual(wrong_pin["reason"], "MATERIAL_RECEIPT_SHA256_MISMATCH")
+
+        name = MATERIAL_NAMES[0]
+        file = folder / name
+        file.write_bytes(b"m" * files[name]["bytes"])
+        changed = check(source, report)
+        self.assertEqual((changed["reason"], changed["artifact"]), ("MATERIAL_FILE_IDENTITY_MISMATCH", name))
+        file.unlink()
+        missing = check(source, report)
+        self.assertEqual((missing["reason"], missing["artifact"]), ("MATERIAL_FILE_MISSING", name))
 
     def test_new_config_verifier_is_paired_and_legacy_packages_remain_valid(self):
         check_config_members({})

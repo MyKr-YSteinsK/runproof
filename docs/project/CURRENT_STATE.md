@@ -49,6 +49,7 @@ RPF-301 完整 Web 提交 `caf273b498c593371deec04cfd6a6340a8b1500c` 通过 579 
 
 | 任务 | 本机验收 | 交付回执 |
 | --- | --- | --- |
+| [RPF-304](https://github.com/MyKr-YSteinsK/runproof/issues/193) | 核对了原视频、PPT、技术说明的真实字节。三份原件身份相符，实际对应早先源码及退款运行。缺件、改字节与同提交错运行均有对照。 | `.local/rpf-304/acceptance.json` · `.local/rpf-304/delivery.json` |
 | [RPF-303](https://github.com/MyKr-YSteinsK/runproof/issues/192) | 离线页可逐例查看原请求、业务版本、处置依据和原件。实际 Edge 两种宽度核对八个原件链接的摘要，缺读回仍转人工。 | `.local/rpf-303/delivery-acceptance.json` · `.local/rpf-303/delivery-browser.json` · `.local/rpf-303/delivery.json` |
 | [RPF-302](https://github.com/MyKr-YSteinsK/runproof/issues/191) | 两套技术候选用摘要和 Git SHA 绑定到同一版。真实错版包、改字节、错误指纹或缺包被识别。复赛技术主张和依赖来源可沿原件核对。 | `.local/rpf-302/candidate.json` · `.local/rpf-302/delivery.json` |
 | [RPF-301](https://github.com/MyKr-YSteinsK/runproof/issues/190) | 完整 Web ZIP 解压后可用原件核对 ConfigCenter。在实际 Edge 查到保存、回滚和需人工，错摘要被拒。走完受控退款后下载原 Witness，停止服务后独立核对通过。 | `.local/rpf-301/complete-delivery.json` · `.local/rpf-301/delivery-browser.json` · `.local/rpf-301/delivery.json` |

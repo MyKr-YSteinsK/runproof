@@ -111,6 +111,10 @@ $demo = $rehearsal.folder
 
 `CANDIDATE_PACKAGE_IDENTITIES_MATCHED` 表示两个文件摘要和声明的源码提交均相符。若拿到各自能运行却属于不同版本的文件，会返回 `CANDIDATE_SOURCE_MISMATCH` 并列出两份来源。之后仍在干净目录分别实操 Web、复核离线原件。 [RPF-302](https://github.com/MyKr-YSteinsK/runproof/issues/191)
 
+核对视频、答辩稿和技术说明时，在上述命令末尾加 `--materials-receipt $materialsJson --materials-receipt-sha256 $materialsSha`。把 `$materialsJson` 指向三份材料旁的原保全回执，`$materialsSha` 使用可信交接给出的回执摘要。核对器会读三份实际文件，再对照这套工程的源码和离线包内的退款报告摘要。看到 `CANDIDATE_MATERIALS_MISMATCH` 时，查看 `mismatches` 列出的源码或场次差异，按材料原有来源引用。
+
+`CANDIDATE_MATERIAL_IDENTITIES_MATCHED` 表示这些文件字节与回执相符，并且回执和离线包引用同一源码及退款报告。正式格式、内容主张、作者与许可范围仍按赛事要求逐项确认。 [RPF-304](https://github.com/MyKr-YSteinsK/runproof/issues/193)
+
 ### 从 ConfigCenter 读取讲解稿语言
 
 在本机已有合成 ConfigCenter 测试实例时，预置 `runproof-demo` 应用、`local` 环境的 `runproof.demo.brief.locale`。支持值为 `zh-CN` 和 `en-US`。将下面示例的端口换成该实例的本机端口，每次使用新目录。

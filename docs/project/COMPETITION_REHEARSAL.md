@@ -8,6 +8,8 @@
 
 在离线页展开配置保存案例，可找到同一原请求的交接说明、意图、已有快照和交接说明指纹。页面同时列出保存前版本、原请求生成的版本和快照读到的版本。转人工的案例会指出缺少原库快照。接收方可用包内的普通 Python 核验命令重算这三种处置。
 
+把 RPF-254 的视频、PPT 和技术说明连同原回执纳入版本核对时，三份文件的大小和摘要均相符。原回执引用的是 RPF-254 的源码和退款报告，当前工程候选使用后续源码和另一场报告。材料仍可沿下文的原运行查证。完整版本核对结果见 `.local/rpf-304/acceptance.json`。 [核对现有附件的方法](../项目源文件/RUNBOOK.md#核对复赛候选版本)
+
 | 评审关心的问题 | 现在能当场核对的东西 |
 | --- | --- |
 | 第一次打开能用什么 | 两个新解压目录可打开离线页，普通 Python 核对原始文件并现场重跑三格。预编译 Web 可在有 Node 和 Python 的 Windows 解压运行。 |
@@ -20,7 +22,7 @@
 | 来源 | 当前用途与身份 |
 | --- | --- |
 | 初赛工程基线 | 冻结源码 `f6cc79b811fe1381851690800e96c71362cd9a73` 已有受控写入、只读调查、独立 Witness 和原完整 Web 工程。 [初赛交付](../../spikes/rpf-114/DELIVERABLES.md) |
-| 本阶段复赛新增 | RPF-290～302 交付新目录入口、真实 openJiuwen 六格对照、两种业务场景的独立接手、预编译 Web 与同提交候选校验。旧视频与答辩稿按下节的原运行引用。 [新增成果与证据链](STAGE_CLOSEOUT.md#复赛工程验收) |
+| 本阶段复赛新增 | RPF-290～304 交付新目录入口、真实 openJiuwen 六格对照、两种业务场景的独立接手、预编译 Web 与候选版本校验。视频与答辩稿按下节的原运行引用。 [新增成果与证据链](STAGE_CLOSEOUT.md#复赛工程验收) |
 | openJiuwen | 固定 `0.1.21` 的 ReAct 运行与提议工具。复跑读取哈希锁，候选保存审计和原会话。对应上游版本的许可证为 Apache 2.0。 [依赖锁](../../spikes/rpf-129/requirements-win-py312.lock) · [上游许可证](https://github.com/openJiuwen-ai/agent-core/blob/v0.1.21/LICENSE) |
 | ConfigCenter | 受控保存实测使用提交 `74dd7ef0b5f7f9cca46ac4541138170ecc0dae08` 的固定 Server JAR。当前原型携带 RunProof 的只读核验代码和合成原件，服务制品由上游 CI 提供。 [回执合同](https://github.com/MyKr-YSteinsK/config-center/blob/74dd7ef0b5f7f9cca46ac4541138170ecc0dae08/docs/project/WRITE_RECEIPTS.md) |
 | 浏览器依赖 | Web 包随附 React 19.1.1、React DOM 19.1.1 和 Scheduler 0.26.0 的 MIT 声明。版本以 npm 锁和包内 `LICENSES.md` 对照。 [依赖锁](../../package-lock.json) |
