@@ -18,6 +18,7 @@
 
 | 手中的材料 | 接手操作 |
 | --- | --- |
+| 离线三格演练的完整目录 | 先确认其中有 `index.html` 和 `run/`。把整个目录放入匹配源码的受控范围，只给 `verify` 一个接收目录。 [复核整目录](RUNBOOK.md#三分钟离线演练) |
 | Reference Agent 调查、原 Witness 和可信指纹 | 从调查与原凭证核对同一次执行，查看保存的业务读回。有未确认效果时保留原请求，查明前暂停再次写入。 [Reference Agent 核验步骤](RUNBOOK.md#核对收到的调查和原凭证) |
 | ConfigCenter 说明文件、可信指纹、原意图和说明登记的快照 | 网页可选文件载入，终端先核对说明字节。收到可信补充快照后，可对照原判断和补件支持的结论。 [ConfigCenter 核验步骤](RUNBOOK.md#核对一次-configcenter-保存) |
 | 已准备的本机注册文件 | 用普通 Python、JiuwenSwarm 或固定回复的 Pydantic AI 复核。换环境时用原件重新准备。有独立可信的注册文件指纹时一并核对。 [JiuwenSwarm 准备](../../integrations/jiuwenswarm/README.md) · [Pydantic AI 复核](RUNBOOK.md#用-pydantic-ai-对照同一份保存证据) |

@@ -25,10 +25,11 @@
 
 ```powershell
 $run = & $py -B -m demo.rpf133_offline rehearse | ConvertFrom-Json
-& $py -B -m demo.rpf133_offline verify $run.html --reference $run.reference
+$rehearsal = Split-Path -Parent $run.html
+& $py -B -m demo.rpf133_offline verify $rehearsal
 ```
 
-打开 `$run.html` 指向的文件，保留同目录的 `run/`。其中 `manifest.json` 记录运行与源码，`cells/` 包含原 SQLite 与事件，`report.json` 绑定验证结果。独立复核成功为 `REFERENCE_SQLITE_CHECKED`，不创建新业务会话。接手者将整个目录放入匹配源码中的 `.local/rpf-128-129/`，并在第二条命令用接收目录里的页面和 `run/` 路径。 [RPF-290](https://github.com/MyKr-YSteinsK/runproof/issues/179)
+打开 `$run.html` 指向的文件，保留同目录的 `run/`。其中 `manifest.json` 记录运行与源码，`cells/` 包含原 SQLite 与事件，`report.json` 绑定验证结果。独立复核成功为 `REFERENCE_SQLITE_CHECKED`。接手者将整个目录放入匹配源码中的 `.local/rpf-128-129/`，把 `$rehearsal` 设为接收目录后运行最后一条命令。命令也接受单独的页面路径与 `--reference` 原运行路径。 [RPF-290](https://github.com/MyKr-YSteinsK/runproof/issues/179) · [RPF-291](https://github.com/MyKr-YSteinsK/runproof/issues/180)
 
 需要指定位置时，把受控根下的新目录作为 `rehearse` 的参数。若指定目录后遇到 `OUTPUT_EXISTS`，可省去参数让命令自动选新位置。遇 `EVALUATION_OUTPUT_SCOPE` 或证据错配时，按 JSON 的 `reason` 核对接收目录和运行身份。离线静态历史页仍可用 `& $py -B -m demo.rpf133_offline verify` 复核其固定公开投影。 [三分钟讲解与实证](../project/STAGE_CLOSEOUT.md)
 

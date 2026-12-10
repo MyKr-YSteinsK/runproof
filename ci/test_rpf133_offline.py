@@ -1,4 +1,4 @@
-from contextlib import contextmanager, redirect_stdout
+from contextlib import contextmanager, redirect_stderr, redirect_stdout
 from copy import deepcopy
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from io import StringIO
@@ -194,6 +194,20 @@ class OfflinePageTests(unittest.TestCase):
             self.assertEqual(original, html.parent / "run")
             self.assertEqual(page.verify_page(html, original)["projection"]["run_id"], result["run_id"])
         self.assertNotEqual(first["html"], second["html"])
+
+    def test_verify_received_directory_uses_its_own_page_and_run(self):
+        work = self.rehearsal_folder()
+        original = work / "original"
+        page.rehearse(original)
+        received = copytree(original, work / "received evidence")
+        explicit = self.run_cli("verify", received / "index.html", "--reference", received / "run")
+        self.assertEqual(explicit["status"], "REFERENCE_SQLITE_CHECKED")
+        self.assertEqual(self.run_cli("verify", received), explicit)
+        with (patch.object(sys, "argv", ["rpf133_offline", "verify", str(received), "--reference", str(original / "run")]),
+              redirect_stderr(StringIO()) as error, self.assertRaises(SystemExit) as stopped):
+            page.main()
+        self.assertEqual(stopped.exception.code, 2)
+        self.assertIn("omit --reference", error.getvalue())
 
     def test_rehearsal_checks_scope_before_creating_any_output(self):
         outside = self.temp / "outside"

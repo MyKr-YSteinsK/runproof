@@ -289,8 +289,8 @@ def local_port(value):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    verify = commands.add_parser("verify", help="read-only verification of the public page or a Reference export")
-    verify.add_argument("html", nargs="?", type=Path, default=PAGE)
+    verify = commands.add_parser("verify", help="read-only verification of a rehearsal directory or offline page")
+    verify.add_argument("html", nargs="?", type=Path, default=PAGE, help="HTML file or received rehearsal directory")
     verify.add_argument("--reference", type=Path, help="original Reference run for an exported Reference page")
     commands.add_parser("export-replay", help="recheck the owned RPF-132 evidence and write a new public page").add_argument(
         "html", type=Path)
@@ -305,8 +305,13 @@ def main():
     paths = {}
     try:
         if args.command == "verify":
-            package = verify_page(args.html, args.reference)
-            status = "PUBLIC_PROJECTION_CHECKED" if args.reference is None else "REFERENCE_SQLITE_CHECKED"
+            html, original = args.html, args.reference
+            if html.is_dir():
+                if original is not None:
+                    verify.error("a rehearsal directory supplies its own run/; omit --reference")
+                html, original = html / "index.html", html / "run"
+            package = verify_page(html, original)
+            status = "PUBLIC_PROJECTION_CHECKED" if original is None else "REFERENCE_SQLITE_CHECKED"
         elif args.command == "rehearse":
             output = args.output
             if output is None:
