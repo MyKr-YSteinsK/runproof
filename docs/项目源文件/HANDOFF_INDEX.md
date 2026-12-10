@@ -8,7 +8,8 @@
 
 | 想查什么 | 入口 |
 | --- | --- |
-| 当前同版本的离线核对包和完整 Web 原型 | `.local/rpf-308/candidate.json` 记录两份 ZIP 的路径、摘要、完整源码提交、包内技术索引、浏览器实操与现有材料版本差异。 [候选版本核对](RUNBOOK.md#核对复赛候选版本) · [评审来源说明](../project/COMPETITION_REHEARSAL.md#当前评审候选) |
+| RPF-309～318 产品扩展 | `.local/rpf-318/series-summary.json` 记录十份 Plan 的 Issue、主线提交、本机验收与两套检查。 [交付说明](../project/CURRENT_STATE.md#验收与交付) |
+| 已验收的同版离线核对包和完整 Web 候选 | `.local/rpf-308/candidate.json` 记录两份 ZIP 的路径、摘要、完整源码提交、包内技术索引与浏览器实操。 [候选版本核对](RUNBOOK.md#核对复赛候选版本) · [评审来源说明](../project/COMPETITION_REHEARSAL.md#当前评审候选) |
 | RPF-300 初次完整实测的离线包 | `.local/rpf-300/delivery-package/runproof-review.zip` 与同目录 SHA-256 文件。 [离线包接手步骤](RUNBOOK.md#打包本机复赛核对目录) |
 | RPF-290～299 十轮交付和最终主线 | `.local/rpf-299/series-summary.json`。每轮条目指向实际 Issue、提交、两套检查与保全回执。 [本轮结果](../project/STAGE_CLOSEOUT.md#复赛工程验收) |
 | 项目说明、执行规则和下一阶段任务 | 包内 `source-docs/`。仓库中从 [当前状态](../project/CURRENT_STATE.md) 进入 [参赛执行计划](UPGRADE_REVIEW.md#参赛执行计划)。 |
@@ -21,6 +22,8 @@
 
 | 手中的材料 | 接手操作 |
 | --- | --- |
+| 批量报告及可信指纹 | 在只读工作台本机打开并筛出人工待办。逐笔交接可复制或下载。 [查看报告](RUNBOOK.md#保存批量结论并交给他人复核) |
+| 批量原件交接目录及可信索引指纹 | 将整个目录放入本机 `.local`，用 `batch_handoff verify` 检查原字节并重算每笔结论。 [整目录交接](RUNBOOK.md#整目录交接并再次核验) |
 | 退款六格和 ConfigCenter 三格的演练目录 | 各自保留原件和可信摘要，用一条命令核对两场，也可先独立核对退款。 [两种场景的接手命令](RUNBOOK.md#核对两种已保存的业务场景) |
 | 离线三格演练的完整目录 | 先确认其中有 `index.html` 和 `run/`。把整个目录放入匹配源码的受控范围，只给 `verify` 一个接收目录。 [复核整目录](RUNBOOK.md#三分钟离线演练) |
 | openJiuwen 六格的原运行、原页和对照页 | 用一次 `rehearse` 生成同场的 `run/`、`index.html`、`score.html`。接手者用普通 Python 一起核对。交接时可经可信渠道另给报告内容摘要，以便识别拿错的整场。 [六格运行与接手](RUNBOOK.md#openjiuwen-复赛对照演练) |

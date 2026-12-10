@@ -627,6 +627,22 @@ JSON 的 `cases` 保留逐笔核验，`manual_review` 只列出待人工的请�
 
 核验读接收目录中的原件，并沿用登记里的请求号和证据指纹。请使用与原证据匹配的 RunProof 源码。复制的文件发生变化、目录调错或缺少原件时，看返回的 `reason`，保留原报告和人工待办。 [RPF-314](https://github.com/MyKr-YSteinsK/runproof/issues/203)
 
+#### 整目录交接并再次核验
+
+发送方准备原批量报告、可信报告指纹及原登记。把 `$outgoing` 设为现有 `.local` 父目录下一个尚未存在的目录。每笔提供原登记和对应可信指纹，次序沿用原报告。看到 `handoff.status` 为 `SAVED` 时，输出的 `handoff.index_sha256` 是交给接手人的索引指纹。若还有人工待办，目录仍会保存，命令退出 2。
+
+```powershell
+& $py -E -S -B -X utf8 -m integrations.openjiuwen.batch_handoff create $outgoing --report $reportPath --report-sha256 $reportPin --entry $entryA $pinA --entry $entryB $pinB
+```
+
+接手人把整个收到的目录放到本机 `.local` 下，并设为 `$incoming`。从可信渠道取得索引指纹 `$indexPin`。下列命令会检查索引、原件及报告，再独立重算每笔结论。
+
+```powershell
+& $py -E -S -B -X utf8 -m integrations.openjiuwen.batch_handoff verify $incoming --index-sha256 $indexPin
+```
+
+看到 `VERIFIED_BY_RECOMPUTATION` 就表示重算和收到的报告相同。若退出 2，从 `manual_review` 看仍需人工的原请求。退出 3 时按 `reason` 核对目录、原件和可信指纹。登记文件作为原件保留，其中有准备时的本机路径。 [RPF-318](https://github.com/MyKr-YSteinsK/runproof/issues/207)
+
 #### 对照补件前后的两批证据
 
 把原登记和补件后的登记分别传给 `--before-entry` 与 `--after-entry`。每笔都提供自己的可信登记指纹，每边一至八笔。两组都重新核验原件，然后按原请求及可核对的原身份对齐。

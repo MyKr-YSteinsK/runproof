@@ -3,12 +3,13 @@ from hashlib import sha256
 from io import StringIO
 import json
 from pathlib import Path
+from shutil import copytree
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
 from integrations.jiuwenswarm import prepare_saved_batch
-from integrations.openjiuwen import batch_report, compare_saved_batches, review_batch
+from integrations.openjiuwen import batch_handoff, batch_report, compare_saved_batches, review_batch
 from integrations.pydantic_ai import review_saved
 
 
@@ -29,10 +30,10 @@ class SavedReviewBatchTests(unittest.TestCase):
         path.write_bytes(raw)
         return ["--entry", str(path), sha256(raw).hexdigest()]
 
-    def call(self, *args):
+    def call(self, *args, main=review_batch.main):
         output = StringIO()
         with redirect_stdout(output):
-            status = review_batch.main(args)
+            status = main(args)
         return status, json.loads(output.getvalue())
 
     def test_batch_verifies_distinct_domains_and_lists_only_unresolved_cases(self):
@@ -233,6 +234,70 @@ class SavedReviewBatchTests(unittest.TestCase):
             status, result = self.call("--entry", file, "0" * 64, "--engine", "langgraph")
         runner.assert_not_called()
         self.assertEqual((status, result), (3, {"status": "REJECTED", "reason": "ENTRY_DIGEST_MISMATCH"}))
+
+
+    def test_handoff_recomputes_original_bytes_from_a_received_copy(self):
+        args = self.entry("runproof-saved-request", "reference-original", "a")
+        owner = Path(args[1]).parent
+        original = b"saved investigation"
+        (owner / "investigation.json").write_bytes(original)
+        report = self.root / ".local" / "review.json"
+        sent = self.root / ".local" / "sent"
+        received = self.root / ".local" / "new recipient"
+        evidence = {"status": "SAVED_EFFECTS_CONFIRMED", "next": "REVIEW_SAVED_EVIDENCE"}
+        with (patch.object(review_saved.saved_request, "inspect", return_value=evidence) as inspect,
+              patch.object(batch_handoff, "ROOT", self.root)):
+            code, saved = self.call(*args, "--save-report", str(report))
+            self.assertEqual(code, 0)
+            code, handoff = self.call("create", str(sent), "--report", str(report), "--report-sha256",
+                                      saved["report"]["sha256"], *args, main=batch_handoff.main)
+            self.assertEqual(code, 0)
+            copytree(sent, received)
+            code, recomputed = self.call("verify", str(received), "--index-sha256", handoff["handoff"]["index_sha256"],
+                                         main=batch_handoff.main)
+        self.assertEqual((code, recomputed["handoff"]["status"]), (0, "VERIFIED_BY_RECOMPUTATION"))
+        self.assertEqual(inspect.call_args.args[0], received / "case-01")
+        self.assertEqual((received / "case-01" / "investigation.json").read_bytes(), original)
+        self.assertEqual((received / "review.json").read_bytes(), report.read_bytes())
+        self.assertEqual((owner / "investigation.json").read_bytes(), original)
+
+    def test_handoff_detects_changed_original_bytes_before_any_verdict(self):
+        args = self.entry("runproof-config-save", "config-original", "b")
+        (Path(args[1]).parent / "intent.json").write_bytes(b"original intent")
+        report = self.root / ".local" / "review.json"
+        target = self.root / ".local" / "transfer"
+        evidence = {"status": "CONFIRMED_COMMITTED", "next": "REVIEW_SAVED_EVIDENCE"}
+        with (patch.object(review_saved.config_save, "inspect", return_value=evidence) as inspect,
+              patch.object(batch_handoff, "ROOT", self.root)):
+            _, produced = self.call(*args, "--save-report", str(report))
+            status, sent = self.call("create", str(target), "--report", str(report), "--report-sha256",
+                                     produced["report"]["sha256"], *args, main=batch_handoff.main)
+            self.assertEqual(status, 0)
+            (target / "case-01" / "intent.json").write_bytes(b"changed intent")
+            inspect.reset_mock()
+            status, rejected = self.call("verify", str(target), "--index-sha256", sent["handoff"]["index_sha256"],
+                                         main=batch_handoff.main)
+            self.assertEqual((status, rejected), (3, {"status": "REJECTED", "reason": "BATCH_HANDOFF_FILE_DIGEST_MISMATCH"}))
+            inspect.assert_not_called()
+
+    def test_handoff_refuses_an_existing_directory_and_cleans_an_unverified_copy(self):
+        args = self.entry("runproof-config-save", "config-original", "b")
+        report = self.root / ".local" / "forged.json"
+        report.write_bytes(b"{}\n")
+        existing = self.root / ".local" / "existing"
+        existing.mkdir()
+        marker = existing / "keep"
+        marker.write_bytes(b"keep")
+        new = self.root / ".local" / "partial"
+        evidence = {"status": "CONFIRMED_COMMITTED", "next": "REVIEW_SAVED_EVIDENCE"}
+        with (patch.object(review_saved.config_save, "inspect", return_value=evidence),
+              patch.object(batch_handoff, "ROOT", self.root)):
+            for target, expected in ((existing, "BATCH_HANDOFF_OUTPUT_EXISTS"), (new, "BATCH_REPORT_RESULT_MISMATCH")):
+                options = ["--report", str(report), "--report-sha256", sha256(report.read_bytes()).hexdigest(), *args]
+                code, rejected = self.call("create", str(target), *options, main=batch_handoff.main)
+                self.assertEqual((code, rejected), (3, {"status": "REJECTED", "reason": expected}))
+        self.assertEqual(marker.read_bytes(), b"keep")
+        self.assertFalse(new.exists())
 
 
 class CompareSavedBatchTests(unittest.TestCase):

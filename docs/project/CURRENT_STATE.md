@@ -14,6 +14,7 @@
 | 在第三方工作流转人工 | LangGraph 1.3.2 在出现待办时暂停，交出原请求。人工可在当前进程确认接手，流程保留原结论与停写要求。 [LangGraph](../项目源文件/RUNBOOK.md#让-langgraph-把证据不足的请求交给人工) |
 | 留存一批结论并独立复核 | 终端可保存报告和指纹。工作台打开本机报告，筛出人工待办并逐笔给出所缺材料和可下载的交接说明。接手人可在新目录用原登记与证据副本重算同一份报告。 [复核报告](../项目源文件/RUNBOOK.md#保存批量结论并交给他人复核) · [换目录](../项目源文件/RUNBOOK.md#换目录接手同一份批量报告) |
 | 对照补件前后 | 分别核对两批选定原件，按原请求及原身份对齐。显示哪笔补到证据、哪笔结果没变，以及仍待人工的请求。 [两批对照](../项目源文件/RUNBOOK.md#对照补件前后的两批证据) |
+| 整目录接手一批原件 | 准备同一批的报告、登记、原件与可独立复核的索引。接手人用目录和可信索引指纹一条命令重算原报告。 [整目录交接](../项目源文件/RUNBOOK.md#整目录交接并再次核验) |
 | 调查实际工具副作用 | 本地 Reference Agent 使用受控 SQLite。会话时间线保留执行时的独立读回，可另存当前调查与原 Witness，按请求、会话、操作或收据号定位。可信摘要可核对文件身份，签发者未独立建立。可在无服务时核对本机保全材料。 [本地操作](../项目源文件/RUNBOOK.md#本地-reference-agent) · [离线复核](../项目源文件/RUNBOOK.md#核对收到的调查和原凭证) |
 | 对照超时后的业务状态 | 在合成数据上用相同的超时对照三种结果。能证实提交时继续，能证实回滚时结束，证据不足时转人工。用独立进程按 SQLite、事件和匹配的源码核验。 [离线运行](../项目源文件/RUNBOOK.md#三分钟离线演练) · [已审查回放](../../demo/rpf-133/index.html) |
 | 工程质量和回归 | Golden Demo 含有状态运行、失败调查、回归和只读发布判断。Java/Spring、PostgreSQL、Python 任务执行器与 Web 的链路各有证据。 [工程验证](../DEMO.zh-CN.md) · [当前检查范围](../../ci/runtime-product-coverage-scope.json) |
@@ -22,7 +23,9 @@
 
 ## 验收与交付
 
-### 已核对的产品基线
+RPF-309～318 的十份交付索引在 `.local/rpf-318/series-summary.json`，逐份关联 Issue、实际源码和两套检查。 [接手与证据索引](../项目源文件/HANDOFF_INDEX.md#收到保存文件时)
+
+### 上次阶段的产品基线
 
 功能基线 RPF-288 的完整提交为 `ce50f2717761bbdd9b67c01fc9276733fa153362`。
 
@@ -53,6 +56,7 @@ RPF-301 完整 Web 提交 `caf273b498c593371deec04cfd6a6340a8b1500c` 通过 579 
 
 | 任务 | 本机验收 | 交付回执 |
 | --- | --- | --- |
+| [RPF-318](https://github.com/MyKr-YSteinsK/runproof/issues/207) | 四笔原件在两个新目录用索引指纹重算，报告字节相同。改原件、改原件后重算索引、错误报告与覆盖旧目录都被拒。 | `.local/rpf-318/delivery-handoff.json` · `.local/rpf-318/delivery.json` |
 | [RPF-317](https://github.com/MyKr-YSteinsK/runproof/issues/206) | 实际 Edge 分别交接缺原 Witness 和缺读回的两笔。复制与下载都对应各自请求和指纹，下载字节一致。剪贴板拒绝、切换、错指纹和窄屏均通过，操作期间零网络请求。 | `.local/rpf-317/delivery-browser.json` · `.local/rpf-317/delivery.json` |
 | [RPF-316](https://github.com/MyKr-YSteinsK/runproof/issues/205) | 实际合成配置请求补到读回后由待人工变为已确认，同时保留原结论。打乱顺序仍匹配原请求，上一批遗漏的待办继续显示。测过错摘要、换请求、不同身份和矛盾结论。 | `.local/rpf-316/delivery-comparison.json` · `.local/rpf-316/delivery.json` |
 | [RPF-315](https://github.com/MyKr-YSteinsK/runproof/issues/204) | 真实 LangGraph 在有人工待办时中断。原请求在人工接手后仍待处理，复核只运行一次，`approve` 输入无法继续。全确认批次可直接结束，报告与普通 Python 重算相同。 | `.local/rpf-315/delivery-langgraph.json` · `.local/rpf-315/delivery.json` |
