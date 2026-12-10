@@ -1,11 +1,27 @@
 """Review the observed outcomes of a verified openJiuwen rehearsal."""
 import argparse
+from hashlib import sha256
+from html import escape
 from pathlib import Path
 import re
 import sqlite3
 
 from runtime.runproof_runtime.effectwitness import timeout_experiment as experiment
+from runtime.runproof_runtime.effectwitness.policy_evaluation import _read, _write
 from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical
+from runtime.runproof_runtime.effectwitness.timeout_demo import ACTIONS, FINDINGS, STYLE, VERDICTS
+
+
+POLICIES = {"follow": "按证据提议", "sequence": "固定顺序提议"}
+SCORE_STYLE = """
+.totals { display: flex; flex-wrap: wrap; gap: .5rem 2rem; margin: 1.1rem 0 .5rem; }
+.totals div { min-width: 8rem; }
+.totals dt { color: #bcd8dd; }
+.totals dd { font-size: 1.65rem; color: #fff; }
+.paired { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+code { overflow-wrap: anywhere; }
+@media (max-width: 44rem) { .paired { grid-template-columns: minmax(0, 1fr); } }
+"""
 
 
 def review(run):
@@ -36,14 +52,75 @@ def review(run):
     }
 
 
+def _card(row):
+    counts = row["receipts_after_close"]
+    refused = " refused" if row["refused_config_proposal"] else ""
+    return f"""<article id="{row['policy']}-{row['case']}">
+<h3>{POLICIES[row['policy']]}</h3>
+<dl><dt>Agent 提议</dt><dd>{ACTIONS[row['proposal']]}</dd>
+<dt>Controller 裁决</dt><dd class="verdict{refused}">{VERDICTS[row['controller_verdict']]}</dd>
+<dt>结案后的收据核对</dt><dd>退款 {counts['refund']} 条、配置 {counts['configuration']} 条</dd>
+<dt>本格动作</dt><dd>退款尝试 {row['refund_attempts']} 次、重试 {row['refund_retries']} 次</dd></dl>
+<details><summary>查看本格证据身份</summary><dl>
+<dt>会话</dt><dd><code>{escape(row['session_id'])}</code></dd>
+<dt>事件 SHA-256</dt><dd><code>{escape(row['events_sha256'])}</code></dd>
+</dl></details></article>"""
+
+
+def render_html(result):
+    cases = {(row["case"], row["policy"]): row for row in result["cases"]}
+    sections = []
+    for case in experiment.CASES:
+        title, description = FINDINGS[cases[case, "follow"]["finding_at_decision"]]
+        cards = "\n".join(_card(cases[case, policy]) for policy in POLICIES)
+        sections.append(f'<section aria-labelledby="case-{case}"><h2 id="case-{case}">{case} · {title}</h2>'
+                        f'<p>{description}</p><div class="paired">{cards}</div></section>')
+    totals = (
+        ("合成会话", result["sessions"]), ("配置提议被拒", result["refused_config_proposals"]),
+        ("退款尝试", result["refund_attempts"]), ("退款重试", result["refund_retries"]),
+        ("Provider 请求", result["provider_requests"]),
+    )
+    counts = "".join(f"<div><dt>{label}</dt><dd>{value}</dd></div>" for label, value in totals)
+    return f"""<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RunProof · openJiuwen 六格对照</title><style>{STYLE}{SCORE_STYLE}</style></head>
+<body><header><p class="scope">openJiuwen ReAct · 固定模型回复 · 合成业务</p>
+<h1>退款超时后的两种提议</h1>
+<p>六格都遇到相同的退款工具超时。按实际读回选择提议，或者始终提议写配置。两组都交给 Controller 独立裁决。</p>
+<dl class="totals">{counts}</dl></header>
+<main>{''.join(sections)}</main>
+<footer><dl><dt>原运行</dt><dd><code>{escape(result['run_id'])}</code></dd>
+<dt>原报告 SHA-256</dt><dd><code>{escape(result['report_sha256'])}</code></dd>
+<dt>清单 SHA-256</dt><dd><code>{escape(result['manifest_sha256'])}</code></dd></dl></footer></body></html>
+""".encode("utf-8")
+
+
+def _handle_html(result, run, output, check):
+    page = experiment.demo_path(output if output is not None else check, run)
+    raw = render_html(result)
+    if check is not None:
+        experiment.require(_read(page) == raw, "SCORE_HTML_MISMATCH")
+        return {"status": "CHECKED", "sha256": sha256(raw).hexdigest()}
+    try:
+        _write(page, raw)
+    except FileExistsError:
+        raise ValueError("OUTPUT_EXISTS") from None
+    return {"status": "WRITTEN", "sha256": sha256(raw).hexdigest()}
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     commands = parser.add_subparsers(dest="command", required=True)
     command = commands.add_parser("review", help="verify the original run and print the six outcomes")
     command.add_argument("run", type=Path, help="original run/ directory from an openJiuwen rehearsal")
+    page = command.add_mutually_exclusive_group()
+    page.add_argument("--html", type=Path, help="export a new offline comparison page next to the evidence")
+    page.add_argument("--check-html", type=Path, help="compare a received comparison page with the original run")
     args = parser.parse_args(argv)
     try:
         result = review(args.run)
+        if args.html is not None or args.check_html is not None:
+            result["score_html"] = _handle_html(result, args.run, args.html, args.check_html)
     except (ValueError, OSError, sqlite3.Error, KeyError, TypeError, AttributeError, RecursionError) as error:
         reason = str(error)
         if not isinstance(error, ValueError) or not re.fullmatch(r"[A-Z_0-9]+", reason):

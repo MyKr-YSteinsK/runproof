@@ -58,6 +58,13 @@ $module = 'runtime.runproof_runtime.effectwitness.timeout_experiment'
 
 `OPENJIUWEN_COMPARISON_CHECKED` 的 JSON 列出每格的提议、裁决、决策时能否读回、关场后的实际收据、退款尝试与重试。可从每格事件指纹回查原件。固定顺序组的 B/C 两次配置提议被拒，六格合计退款尝试 6 次、重试 0 次。这里的数字针对这次合成运行。 [RPF-293](https://github.com/MyKr-YSteinsK/runproof/issues/182)
 
+把同一运行的两组结果并列到浏览器页面。以下第一条要求 `score.html` 尚不存在。页面可离线打开，按 A/B/C 比较 Agent 提议、Controller 裁决和事后收据，展开每格可查会话和事件指纹。接手时连同原 `run/` 留存，运行第二条逐字节核对。出现 `SCORE_HTML_MISMATCH` 时，核对是否拿到同场页面和原件。 [RPF-294](https://github.com/MyKr-YSteinsK/runproof/issues/183)
+
+```powershell
+& $py -E -S -B -X utf8 -m demo.openjiuwen_score review "$demo/run" --html "$demo/score.html"
+& $py -E -S -B -X utf8 -m demo.openjiuwen_score review "$demo/run" --check-html "$demo/score.html"
+```
+
 如果出现 `SDK_STARTUP_FAILED`，先核对解释器和依赖锁，再检查本次 `run/framework/` 的审计记录和启动错误。`SDK_REQUIRES_FRESH_PROCESS` 时，按上述命令启动新的 Python 进程。失败目录用于排查，重跑时换用新路径。 [演练讲解顺序](../project/STAGE_CLOSEOUT.md#openjiuwen-复赛演练稿) · [RPF-253](https://github.com/MyKr-YSteinsK/runproof/issues/142)
 
 ### 从 ConfigCenter 读取讲解稿语言

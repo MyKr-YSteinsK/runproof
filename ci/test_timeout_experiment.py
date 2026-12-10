@@ -1,6 +1,7 @@
 """Keep the original product-CI command for the shared Runtime tests."""
 
 from contextlib import redirect_stdout
+from hashlib import sha256
 from io import StringIO
 import os
 from pathlib import Path
@@ -111,3 +112,35 @@ class CompetitionStartupTests(unittest.TestCase):
         (output / "report.json").write_bytes(canonical(report))
         with self.assertRaisesRegex(ValueError, "^EXPORT_MISMATCH$"):
             openjiuwen_score.review(output)
+
+    def test_openjiuwen_score_html_checks_bytes_and_protects_originals(self):
+        run = self.root / "run"
+        original = experiment.run_suite(run)
+        cases = []
+        for row in original["cases"]:
+            _, _, sequence_verdict, _, _ = experiment.CASES[row["case"]]
+            cases.extend((row, row | {"policy": "sequence", "proposal": {"action": experiment.APPLY},
+                                      "controller": {"verdict": sequence_verdict}}))
+        report = original | {"engine": "openjiuwen", "sessions": 6, "refused_config_proposals": 2, "cases": cases}
+
+        def cli(*args):
+            output = StringIO()
+            with redirect_stdout(output):
+                status = openjiuwen_score.main(["review", str(run), *map(str, args)])
+            return status, strict(output.getvalue().encode("utf-8"))
+
+        page = self.root / "score.html"
+        with patch.object(experiment, "verify_suite", return_value=report):
+            status, result = cli("--html", page)
+            self.assertEqual(status, 0)
+            raw = page.read_bytes()
+            self.assertEqual(result["score_html"], {"status": "WRITTEN", "sha256": sha256(raw).hexdigest()})
+            self.assertEqual(raw.count(b"<article "), 6)
+            self.assertEqual(raw.count(b'class="verdict refused"'), 2)
+            self.assertEqual(cli("--check-html", page)[1]["score_html"]["status"], "CHECKED")
+            self.assertEqual(cli("--html", page), (3, {"status": "REJECTED", "reason": "OUTPUT_EXISTS"}))
+            self.assertEqual(page.read_bytes(), raw)
+            self.assertEqual(cli("--html", run / "score.html"),
+                             (3, {"status": "REJECTED", "reason": "DEMO_OUTPUT_SCOPE"}))
+            page.write_bytes(raw + b"\n")
+            self.assertEqual(cli("--check-html", page), (3, {"status": "REJECTED", "reason": "SCORE_HTML_MISMATCH"}))
