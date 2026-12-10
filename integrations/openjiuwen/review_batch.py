@@ -3,6 +3,7 @@
 import argparse
 import asyncio
 from contextlib import redirect_stdout
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -11,6 +12,8 @@ import sys
 from integrations.pydantic_ai.review_saved import registered_review
 from runtime.runproof_runtime.effectwitness import timeout_jiuwen
 from runtime.runproof_runtime.effectwitness.policy_evaluation import _plain
+
+from .batch_report import read_report, report_bytes, save_report
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -87,15 +90,34 @@ def main(argv=None):
                         help="prepared entry and its independently retained SHA-256")
     parser.add_argument("--engine", choices=("direct", "openjiuwen"), default="direct")
     parser.add_argument("--audit-dir", type=Path, help="new directory under .local for the native SDK run")
+    reports = parser.add_mutually_exclusive_group()
+    reports.add_argument("--save-report", type=Path, help="new JSON file under .local for the saved batch review")
+    reports.add_argument("--verify-report", type=Path, help="recompute a saved batch review in ordinary Python")
+    parser.add_argument("--report-sha256", type=str.lower, help="trusted fingerprint for --verify-report")
     args = parser.parse_args(argv)
     if (args.engine == "openjiuwen") != (args.audit_dir is not None):
         parser.error("use --audit-dir with --engine openjiuwen")
+    if (args.verify_report is None) != (args.report_sha256 is None):
+        parser.error("--verify-report and --report-sha256 are required together")
+    if args.verify_report is not None and args.engine != "direct":
+        parser.error("--verify-report requires the direct engine")
     try:
+        stored = read_report(args.verify_report, args.report_sha256) if args.verify_report is not None else None
         selected = read_selections(args.entry)
         if args.engine == "openjiuwen":
             result = run_workflow(selected, args.audit_dir)
         else:
             result = summarize(inspect_selections(selected)) | {"engine": "direct"}
+        if args.save_report is not None or stored is not None:
+            raw = report_bytes(args.entry, result)
+            if args.save_report is not None:
+                save_report(ROOT, args.save_report, raw)
+                report_status = "SAVED"
+            elif raw != stored:
+                raise ValueError("BATCH_REPORT_RESULT_MISMATCH")
+            else:
+                report_status = "VERIFIED_BY_RECOMPUTATION"
+            result["report"] = {"status": report_status, "sha256": sha256(raw).hexdigest()}
     except (ValueError, OSError, RuntimeError) as error:
         reason = str(error) if isinstance(error, ValueError) else "SAVED_BATCH_UNAVAILABLE"
         print(json.dumps({"status": "REJECTED", "reason": reason}, ensure_ascii=False))

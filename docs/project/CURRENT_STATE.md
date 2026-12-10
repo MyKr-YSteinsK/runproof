@@ -11,6 +11,7 @@
 | 核对并交接 ConfigCenter 的一次保存 | 只读采集可查专用 MySQL 和停写的合成 H2。网页可下载说明和指纹，网页、终端及只读 Agent 准备都能先核对说明文件字节，再按同一原请求复核原件和补件。 [操作入口](../项目源文件/RUNBOOK.md#核对一次-configcenter-保存) |
 | 从第三方工具核对保存的证据 | JiuwenSwarm 可通过只读 MCP 核对 Reference Agent 的调查和原 Witness，或对照 ConfigCenter 的原交接与补件。两种原件都可准备为本机注册文件。普通 Python 或 Pydantic AI 可核对注册文件的可信指纹，再读取保存的证据，终端可显示中英处置。 [Reference Agent](../项目源文件/RUNBOOK.md#用-jiuwenswarm-按请求号核对保存的证据) · [ConfigCenter](../项目源文件/RUNBOOK.md#用-jiuwenswarm-核对-configcenter-保存交接) · [注册文件核验](../项目源文件/RUNBOOK.md#用-pydantic-ai-对照同一份保存证据) |
 | 一次复核多笔请求 | 操作者给出选定的本机注册文件和各自可信摘要。普通 Python、openJiuwen 原生 Workflow 和实际 JiuwenSwarm 宿主可在一批里复核两类证据，输出原请求、逐笔结论和人工待办。 [批量核对](../项目源文件/RUNBOOK.md#批量核对已保存的原请求) · [JiuwenSwarm](../项目源文件/RUNBOOK.md#在-jiuwenswarm-里复核同一批请求) |
+| 留存一批结论并独立复核 | 终端可保存批量报告和指纹。接手人从原登记及原件重算，核对报告字节、逐笔结论与人工待办。 [复核报告](../项目源文件/RUNBOOK.md#保存批量结论并交给他人复核) |
 | 调查实际工具副作用 | 本地 Reference Agent 使用受控 SQLite。会话时间线保留执行时的独立读回，可另存当前调查与原 Witness，按请求、会话、操作或收据号定位。可信摘要可核对文件身份，签发者未独立建立。可在无服务时核对本机保全材料。 [本地操作](../项目源文件/RUNBOOK.md#本地-reference-agent) · [离线复核](../项目源文件/RUNBOOK.md#核对收到的调查和原凭证) |
 | 对照超时后的业务状态 | 在合成数据上用相同的超时对照三种结果。能证实提交时继续，能证实回滚时结束，证据不足时转人工。用独立进程按 SQLite、事件和匹配的源码核验。 [离线运行](../项目源文件/RUNBOOK.md#三分钟离线演练) · [已审查回放](../../demo/rpf-133/index.html) |
 | 工程质量和回归 | Golden Demo 含有状态运行、失败调查、回归和只读发布判断。Java/Spring、PostgreSQL、Python 任务执行器与 Web 的链路各有证据。 [工程验证](../DEMO.zh-CN.md) · [当前检查范围](../../ci/runtime-product-coverage-scope.json) |
@@ -50,6 +51,7 @@ RPF-301 完整 Web 提交 `caf273b498c593371deec04cfd6a6340a8b1500c` 通过 579 
 
 | 任务 | 本机验收 | 交付回执 |
 | --- | --- | --- |
+| [RPF-311](https://github.com/MyKr-YSteinsK/runproof/issues/200) | 普通 Python 和真实 openJiuwen 从同样四笔合成原件生成相同的报告字节，普通 Python 对两份重算通过。错摘要、改结论后重算摘要、选择不符和并发覆盖均拒绝。 | `.local/rpf-311/delivery-report.json` · `.local/rpf-311/delivery.json` |
 | [RPF-310](https://github.com/MyKr-YSteinsK/runproof/issues/199) | 实际 JiuwenSwarm 宿主和标准 MCP 一次调用复核同样的四笔合成请求，与普通 Python 的逐笔结果一致。额外路径、写操作、错摘要、重复选择及登记被改均拒绝。 | `.local/rpf-310/delivery-mcp.json` · `.local/rpf-310/delivery.json` |
 | [RPF-309](https://github.com/MyKr-YSteinsK/runproof/issues/198) | Reference Agent 和 ConfigCenter 的四笔实际合成原件交给普通 Python、Pydantic AI 和 openJiuwen 0.1.21 原生 Workflow。三种入口的业务结论一致，仅缺读回的原请求转人工，错指纹和重复选择被拒。 | `.local/rpf-309/delivery-batch.json` · `.local/rpf-309/delivery.json` |
 | [RPF-308](https://github.com/MyKr-YSteinsK/runproof/issues/197) | 离线包用 RPF-307 新跑的六格和现有配置原件生成技术说明。每格判断、事后收据与配置版本可追原件，改过的说明会被独立核验拒绝。 | `.local/rpf-308/candidate.json` · `.local/rpf-308/guide-check.json` · `.local/rpf-308/delivery.json` |
@@ -74,6 +76,6 @@ RPF-301 完整 Web 提交 `caf273b498c593371deec04cfd6a6340a8b1500c` 通过 579 
 
 ## 当前风险与下一阶段
 
-接手人需要从可信渠道取得原件指纹。注册文件指向创建它的本机目录，换机器时用原件重新准备。缺证据时保留原请求和停写。退款与受控 ConfigCenter 接手均已实测。下一阶段核对赛事账号与正式提交格式，整理来源、许可和本次贡献，再冻结可以从原件复跑的候选。 [竞赛任务与验收](../项目源文件/UPGRADE_REVIEW.md#参赛执行计划)
+接手人需要从可信渠道取得原件和报告的指纹。注册文件指向创建它的本机目录，换机器时用原件重新准备。缺证据时保留原请求和停写。退款与受控 ConfigCenter 接手均已实测。当前优先扩展批量调查和第三方 Agent 接手；RPF-308 候选供复跑对照。 [扩展方向与实测要求](../项目源文件/UPGRADE_REVIEW.md)
 
 合成环境中的运行、接口兼容和实际跨仓应用各有证据边界。旧业务账本、Witness、Source Map 与封存件按原源码复核。RPF-74 的不确定效果后重试继续作为反例。 [历史与本机保全](../history/MAINTENANCE_ARCHIVE.md)

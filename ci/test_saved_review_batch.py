@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import patch
 
 from integrations.jiuwenswarm import prepare_saved_batch
-from integrations.openjiuwen import review_batch
+from integrations.openjiuwen import batch_report, review_batch
 from integrations.pydantic_ai import review_saved
 
 
@@ -97,3 +97,52 @@ class SavedReviewBatchTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "^DUPLICATE_SAVED_REQUEST$"):
                 prepare_saved_batch.prepare([(first, pin), (first, pin)], scope="mcp-review")
         self.assertFalse((self.root / ".local" / "mcp-review").exists())
+
+    def test_batch_report_saves_and_recomputes_exact_bytes(self):
+        args = self.entry("runproof-config-save", "config-without-readback", "a")
+        report = self.root / ".local" / "operator review.json"
+        unresolved = {"status": "NEEDS_REVIEW", "reason": "READBACK_UNAVAILABLE", "next": "MANUAL_REVIEW_NO_REPLAY"}
+        with patch.object(review_saved.config_save, "inspect", return_value=unresolved) as inspect:
+            code, initial = self.call(*args, "--save-report", str(report))
+            raw = report.read_bytes()
+            pin = sha256(raw).hexdigest()
+            saved = json.loads(raw)
+            self.assertEqual(saved["schema"], batch_report.SCHEMA)
+            self.assertEqual(saved["selection"], [{"tool": "inspect_config_save", "request_id": "config-without-readback",
+                                                   "entry_sha256": args[2]}])
+            self.assertEqual((code, initial["report"]), (2, {"status": "SAVED", "sha256": pin}))
+            verified_code, verified = self.call(*args, "--verify-report", str(report), "--report-sha256", pin)
+        self.assertEqual(inspect.call_count, 2)
+        self.assertEqual((verified_code, verified["report"]), (2, {"status": "VERIFIED_BY_RECOMPUTATION", "sha256": pin}))
+        self.assertEqual(verified["manual_review"], initial["manual_review"])
+        self.assertEqual(report.read_bytes(), raw)
+
+    def test_batch_report_rejects_a_wrong_fingerprint_or_changed_conclusion(self):
+        args = self.entry("runproof-config-save", "config-original", "a")
+        report = self.root / ".local" / "forged.json"
+        verified = {"status": "CONFIRMED_COMMITTED", "next": "REVIEW_SAVED_EVIDENCE"}
+        forged = verified | {"status": "CONFIRMED_ROLLED_BACK"}
+        row = {"tool": "inspect_config_save", "request_id": "config-original", "evidence": forged}
+        raw = batch_report.report_bytes([args[1:]], review_batch.summarize([row]))
+        report.write_bytes(raw)
+        with patch.object(review_saved.config_save, "inspect", return_value=verified) as inspect:
+            options = (*args, "--verify-report", str(report), "--report-sha256")
+            self.assertEqual(self.call(*options, "0" * 64),
+                             (3, {"status": "REJECTED", "reason": "BATCH_REPORT_DIGEST_MISMATCH"}))
+            inspect.assert_not_called()
+            self.assertEqual(self.call(*options, sha256(raw).hexdigest()),
+                             (3, {"status": "REJECTED", "reason": "BATCH_REPORT_RESULT_MISMATCH"}))
+            inspect.assert_called_once()
+        self.assertEqual(report.read_bytes(), raw)
+
+    def test_batch_report_refuses_to_overwrite_or_escape_the_output_area(self):
+        args = self.entry("runproof-config-save", "config-original", "a")
+        existing = self.root / ".local" / "existing.json"
+        existing.write_bytes(b"Keep the original")
+        outside = self.root / ".local" / ".." / "outside.json"
+        with patch.object(review_saved.config_save, "inspect", return_value={"status": "CONFIRMED_COMMITTED"}):
+            for path, reason in ((existing, "BATCH_REPORT_OUTPUT_EXISTS"), (outside, "BATCH_REPORT_OUTPUT_SCOPE")):
+                with self.subTest(path=path):
+                    self.assertEqual(self.call(*args, "--save-report", str(path)), (3, {"status": "REJECTED", "reason": reason}))
+        self.assertEqual(existing.read_bytes(), b"Keep the original")
+        self.assertFalse(outside.exists())

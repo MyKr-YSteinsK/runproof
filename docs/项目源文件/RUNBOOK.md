@@ -579,6 +579,22 @@ JSON 的 `cases` 保留逐笔核验，`manual_review` 只列出待人工的请�
 
 加 `--summary zh-CN` 或 `--summary en-US` 可在终端读到核验结论和处置建议。摘要写入 stderr，JSON 及退出码照常输出。遇到原执行已由原凭证证实、后来保存的读回缺失的情形，摘要会同时提示这两件事。 [RPF-286](https://github.com/MyKr-YSteinsK/runproof/issues/175)
 
+#### 保存批量结论并交给他人复核
+
+把 `$reportPath` 设为 `.local` 下尚未存在的 JSON 文件，目录需已存在。保存时沿用选定的登记与可信指纹。输出的 `report.sha256` 是报告文件的指纹，把它通过可信渠道交给接手人。
+
+```powershell
+& $py -E -S -B -X utf8 -m integrations.openjiuwen.review_batch --entry $entryA $pinA --entry $entryB $pinB --save-report $reportPath
+```
+
+接手人从可信交接取得 `$reportPin`，并备齐原登记和证据。同一批的登记顺序与摘要要相同。下列命令先核对报告字节，再从原件重算并与报告逐字节比较。
+
+```powershell
+& $py -E -S -B -X utf8 -m integrations.openjiuwen.review_batch --entry $entryA $pinA --entry $entryB $pinB --verify-report $reportPath --report-sha256 $reportPin
+```
+
+`VERIFIED_BY_RECOMPUTATION` 表示重算与原报告一致。退出 2 且复核成功，表示原有人工待办仍需处理。退出 3 时查看 `reason`，并确认收到的文件、可信指纹与登记都是同一批。 [RPF-311](https://github.com/MyKr-YSteinsK/runproof/issues/200)
+
 ### 复核跨域 Lab 的 RPF-59 原凭证
 
 用当前网页查看历史记录时，在仓库根准备两个 PowerShell 终端。两边的 `RPF_EW_LAB_GATEWAY_TOKEN` 使用同一个新随机值，至少 32 个字符。第一边的 `$py` 指向已核对的 CPython 3.14.7，第二边的 `$node` 指向已核对的 Node。
