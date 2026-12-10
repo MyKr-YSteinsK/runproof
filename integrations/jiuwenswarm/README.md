@@ -53,6 +53,16 @@ Register the printed entry locally and call `inspect_config_save` with `{"reques
 
 With an extra snapshot, `original` retains the rechecked handoff and `additional` reports the result from the selected snapshot. When `comparable` is true, each section gives its own status, `originalVersion` and `currentVersion`. `currentVersion` refers to the time of that snapshot. The top-level result follows the additional check. If that file becomes unreadable or fails verification after registration, `comparable` is false and `next` is `MANUAL_REVIEW_NO_REPLAY`, with the checked original still available. Each prepared directory can also be checked with the terminal. [Independent terminal check](../../docs/项目源文件/RUNBOOK.md#核对一次-configcenter-保存)
 
+## Review the local registration in Python
+
+Add `--save-entry` to either preparation command to write `entry.json` beside the checked evidence. Read the path from the returned entry's `cwd`. With an installed CPython, set `$entryFile` to that file and `$entrySha256` to a fingerprint obtained from the trusted sender.
+
+```powershell
+& $py -B -m integrations.pydantic_ai.review_saved --entry $entryFile --entry-sha256 $entrySha256 --direct --summary en-US
+```
+
+The direct check uses the standard library. The summary goes to stderr and the evidence JSON goes to stdout. With newly received original artifacts, run preparation locally to bind the registration to the recipient's directory. [Independent review](../../docs/项目源文件/RUNBOOK.md#用-pydantic-ai-对照同一份保存证据)
+
 ## RPF-95 historical samples
 
 For the sample mode, run `python -B -m integrations.jiuwenswarm.mcp_readonly` with the verified Python in a new `.local/rpf-95-jiuwenswarm/<32-hex-owner>` directory. Set `PYTHONPATH` to RunProof and use the same isolated home, cache and temporary paths as above.

@@ -6,12 +6,16 @@
 
 从 `MyKr-YSteinsK/runproof` 的实际 Git 根工作。动手前核对根、分支、HEAD、远端、目标路径状态和既有用户改动。Windows 上用已确认的 CPython 可执行文件运行 Python 命令。Python Install Manager 别名曾触发意外安装。
 
-| 部件 | 安装与版本依据 | 2026-12-08 核验 |
+| 部件 | 当前依赖与入口 | 核对范围 |
 | --- | --- | --- |
-| Web | `package-lock.json`。首次用 `npm ci`，产品 CI 使用 Node 22 | Windows Node 24.16.0、Edge 158，实测 Web 构建、类型检查及浏览器交接 |
-| Python Runtime | CI 用 CPython 3.12。SDK 和 JiuwenSwarm 有各自依赖入口 | Windows CPython 3.12.13 实跑演练与独立复核 |
-| Java Control Plane | Java 17、Maven、`control-plane/pom.xml` | Maven 3.9.16 已找到，完整运行与数据库证据按本次 CI 及历史报告核对 |
-| 本机业务环境 | Golden Demo 使用 Docker 与 PostgreSQL。本地产品使用 Node、CPython SQLite、PowerShell 7.2+ | 此阶段的三格演练只需要 CPython 和浏览器 |
+| Web 与浏览器 | `npm ci` 读 [package-lock.json](../../package-lock.json)。当前锁为 React 19.1.1、TypeScript 5.9.2、Vite 7.3.6、Vitest 5.0.0。 | 产品 CI 用 Node 22。本机已核对 Windows Node 24.16.0，浏览器测试记录在各轮回执。 |
+| 独立离线核验 | 已安装且带 SQLite 的 CPython。普通 Python 可读保存证据及关联的注册文件。 | 本机使用 CPython 3.12.13。产品检查和正式 Runtime 检查用 3.12，固定归档过程使用其单独解释器。 |
+| Runtime 与 Java | 可选 OTel 依赖见 [runtime/requirements.txt](../../runtime/requirements.txt)。Java 17、Spring Boot 3.4.5 与 Maven 依赖见 [control-plane/pom.xml](../../control-plane/pom.xml)。 | Golden Demo 使用 Docker、PostgreSQL 和工作流约定的运行命令。 [Golden Demo](../DEMO.zh-CN.md) |
+| openJiuwen SDK | Windows x64 的 [Python 3.12 哈希锁](../../spikes/rpf-129/requirements-win-py312.lock)用于 0.1.21 的固定回复演练。 | 六格有冷启动、接收与错配对照。一般文件可用普通 CPython 独立复核。 |
+| 保存证据的其他 Agent | JiuwenSwarm stdio 依赖 [MCP 1.30.0](../../integrations/jiuwenswarm/requirements.txt)。可选的 Pydantic AI 实测用 `pydantic-ai-slim==2.57.0`。 | 固定回复和本机文件，Provider 0。 [接入与核验](#用-pydantic-ai-对照同一份保存证据) |
+| Windows 本机操作 | PowerShell 7.2+、已确认绝对路径的 Python 和 Node。 | 本机当前为 PowerShell 7.7.0。三格复跑使用 CPython 与浏览器。 |
+
+检查依赖身份时，先比对以上锁、POM 和工作流。各运行的确切源码、归档解释器和历史版本见对应回执。
 
 ## 三分钟离线演练
 
@@ -771,7 +775,8 @@ mvn -q -B test package -f control-plane/pom.xml
 - `runtime/reviewed-*.json` 是已审阅的 synthetic / controlled corpus，供 Web、verifier 和 Demo 使用。按当次运行的 source identity 查源，保留原字节、编码与换行。历史 ZIP 和 PPT 等索引见 [归档](../history/MAINTENANCE_ARCHIVE.md)。
 - `spikes/` 同时含实验入口与冻结证据。CI 和 Demo 仍引用其中一部分。`ci-results/` 与 `.local/` 的旧输出按来源、owner、证据身份保留。新增产物按本次任务的隔离路径记录。
 - `docs/delete/` 为用户手工清理区。复用旧生成物前核对依赖版本与身份，通常按锁文件重建更可控。凭据、原始账本、私密日志与真实业务数据留在授权环境。
-- ConfigCenter 已做只读源码审查和精确 CI 合成制品复核。未来联合运行先明确版本、独立环境、目标权限和验证合同，由所有者决定。 [联动方案](UPGRADE_REVIEW.md)
+- 2026-12-10 的交付和接手材料归入本机 RPF-289 压缩包。临时目录解压后，用包内案例清单核对原件，用当前受控仓库重新准备本机注册。 [压缩包与归档](HANDOFF_INDEX.md#阶段资料与压缩包)
+- ConfigCenter 已用固定 JAR 和独立合成环境验证只读采集、受控单次保存与丢回复。新的真实实例或写入范围由所有者确认。 [联动方案](UPGRADE_REVIEW.md#configcenter-单笔配置保存的回执方案)
 
 ## CI 和交付
 

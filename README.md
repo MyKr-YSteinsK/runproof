@@ -50,6 +50,8 @@ Set `$file` to a saved JSON file to verify it independently, including after shu
 - For a Reference Agent session, use the investigation, its original Witness, and the trusted fingerprints. The verifier checks whether the two files describe the same execution and shows the business readback saved in the investigation. [Verify a Reference Agent handoff](docs/项目源文件/RUNBOOK.md#核对收到的调查和原凭证)
 - For a ConfigCenter save, use the handoff file, its trusted fingerprint, the original intent, and any declared snapshot. The browser and terminal can check an additional snapshot and retain both results. Local preparation also makes the evidence available to JiuwenSwarm and a fixed-reply Pydantic AI run. [Verify a ConfigCenter handoff](docs/项目源文件/RUNBOOK.md#核对一次-configcenter-保存) · [Read-only integration commands](integrations/jiuwenswarm/README.md)
 
+- To keep a local registration file, add `--save-entry` to either preparation command. Review it with ordinary Python and `--direct`. Add `--entry-sha256` when the handoff comes with a trusted fingerprint. [Prepare and verify the registration](docs/项目源文件/RUNBOOK.md#用-pydantic-ai-对照同一份保存证据)
+
 ## Golden Demo
 
 The engineering demo shows **Stateful Evaluation** for `Production Change` and `Incident Remediation`. Follow a controlled run through failure investigation, regression and a read-only release decision. The formal Java/Spring control plane uses PostgreSQL metadata, a durable Python worker and an immutable artifact store. `ELIGIBLE` is the result of an evidence check, with release authority held separately.
@@ -62,7 +64,7 @@ The full local route and prerequisites are in the [Golden Demo guide](docs/DEMO.
 
 ## Evidence-backed boundary
 
-The current Reference work uses synthetic local tools, deterministic verification and Provider 0 by default. Product CI checks supported application behavior. The Canonical Gate checks release evidence for the exact run, attempt and checkout. Find the latest results and outstanding limits in [current state](docs/project/CURRENT_STATE.md). The upcoming integration routes and their acceptance criteria are in the [stage review](docs/project/STAGE_CLOSEOUT.md).
+The current Reference work uses synthetic local tools, deterministic verification and Provider 0 by default. Product CI checks supported application behavior. The Canonical Gate checks release evidence for the exact run, attempt and checkout. Find the latest results and outstanding limits in [current state](docs/project/CURRENT_STATE.md). The stage closeout records the evidence and the competition plan lists the next validation targets. [Stage closeout](docs/project/STAGE_CLOSEOUT.md#2026-12-10-收口) · [Evidence index](docs/项目源文件/HANDOFF_INDEX.md) · [Competition plan](docs/项目源文件/UPGRADE_REVIEW.md#参赛执行计划)
 
 ## Documentation
 

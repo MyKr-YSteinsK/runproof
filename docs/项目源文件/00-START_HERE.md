@@ -7,16 +7,18 @@ RunProof 的主开发工作在本机 Codex 的 `D:/CS/runproof`、`main`，远�
 | 我想做什么 | 打开 |
 | --- | --- |
 | 用几分钟看懂作品 | [中文首页](../../README.zh-CN.md) · [离线演示](../../demo/rpf-133/index.html) |
-| 知道目前结果、能展示什么、还有什么待做 | [当前状态](../project/CURRENT_STATE.md) · [阶段报告](../project/STAGE_CLOSEOUT.md) |
+| 知道目前结果、能展示什么、还有什么待做 | [当前状态](../project/CURRENT_STATE.md) · [阶段报告](../project/STAGE_CLOSEOUT.md#2026-12-10-收口) · [参赛执行计划](UPGRADE_REVIEW.md#参赛执行计划) |
 | 收到一笔操作的保存文件，核对业务有没有变化 | [保存证据接手](HANDOFF_INDEX.md#收到保存文件时) |
 | 执行开发或找证据 | [AGENTS.md](../../AGENTS.md) · [Runbook](RUNBOOK.md) · [接手索引](HANDOFF_INDEX.md) |
 | 核对产品目标、历史决定或联动取舍 | [产品合同](../project/PROJECT_BRIEF.md) · [决定](../project/DECISIONS.md) · [联动评审](UPGRADE_REVIEW.md) |
 
 本机开工核对 Git 根、当前工作树、分支、已跟踪差异、未跟踪文件和实际远端 SHA。遇到分叉、重叠改动或额外工作树，报告具体冲突并停住受影响写入。授权交付后，检查唯一工作树和 HEAD、本地 main、实际远端 main 的完整 SHA。 [工作区规则](../../AGENTS.md)
 
+本阶段压缩包在 `.local/rpf-289/runproof-closeout-20261210.zip`。包内 `START_HERE.md` 给出资料入口，`manifest.json` 可按成员核对字节和出处。工作区的 [证据索引](HANDOFF_INDEX.md#阶段资料与压缩包) 也能按手中材料定位核验命令。
+
 ## 同步 GPT Project
 
-需要更新资料时，取同一已确认的 Git 提交。先把 [PROJECT_CONTEXT](PROJECT_CONTEXT.md)、[CURRENT_STATE](../project/CURRENT_STATE.md)、[阶段报告](../project/STAGE_CLOSEOUT.md)、[Runbook](RUNBOOK.md)、[接手索引](HANDOFF_INDEX.md) 和本页作为入口。按需补充产品合同、决定和评审，项目指令使用同一提交的 [PROJECT_INSTRUCTIONS](PROJECT_INSTRUCTIONS.md)。比对清单中的提交、路径和文件摘要。用户在 Project 内确认新版可读取后可移走同名旧附件。
+需要更新资料时，取同一已确认的 Git 提交。先把 [PROJECT_CONTEXT](PROJECT_CONTEXT.md)、[CURRENT_STATE](../project/CURRENT_STATE.md)、[阶段报告](../project/STAGE_CLOSEOUT.md)、[Runbook](RUNBOOK.md)、[接手索引](HANDOFF_INDEX.md) 和本页作为入口。按需补充产品合同、决定和评审，项目指令使用同一提交的 [PROJECT_INSTRUCTIONS](PROJECT_INSTRUCTIONS.md)。本机压缩包的资料和清单已记录文件版本。比对清单中的提交、路径和文件摘要。用户在 Project 内确认新版可读取后可移走同名旧附件。
 
 接手说明可以直接使用这段话。
 

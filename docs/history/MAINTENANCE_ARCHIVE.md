@@ -12,6 +12,15 @@
 | RPF-115～155，本地产品与双域故障演示 | Reference、持久会话、三种超时、历史模型回放及独立验证，兼容恢复与单主线交接。 | [RPF-126](../../spikes/rpf-126/RESULT.md) · [RPF-127](../../spikes/rpf-127/RESULT.md) · [RPF-133](../../spikes/rpf-133/RESULT.md) · [RPF-155](https://github.com/MyKr-YSteinsK/runproof/issues/44) |
 | RPF-156～250，现行门禁与证据交接 | 进程停机后取证，原 Witness 与当前调查分别校验，发行检查按当前产品范围复算。 | [D-031](../project/DECISIONS.md#d-031按当前支持的产品能力确定发行检查) · [RPF-250](https://github.com/MyKr-YSteinsK/runproof/issues/139) · [完整历史状态](https://github.com/MyKr-YSteinsK/runproof/blob/888456c4bebf7145bdbcdce24b20f7f56ffdd129/docs/project/CURRENT_STATE.md) |
 | RPF-251，竞赛阶段收口 | 三格单目录演练、可复核交付、可逆清理与两仓接入准备。 | [阶段报告](../project/STAGE_CLOSEOUT.md) · [现行证据索引](../项目源文件/HANDOFF_INDEX.md) · [本机清理清单](../delete/README.md) |
+| RPF-252～288，配置回执与可移交核验 | 保留真实 SDK 固定回复、受控写入、网页停机后复核、第三方只读核验和注册文件可信指纹的阶段证据。 | [RPF-258](https://github.com/MyKr-YSteinsK/runproof/issues/147) · [RPF-288](https://github.com/MyKr-YSteinsK/runproof/issues/177) · [接手索引](../项目源文件/HANDOFF_INDEX.md) |
+
+## 2026-12-10 阶段记录
+
+本阶段 38 份交付回执关联到 `ce50f2717761bbdd9b67c01fc9276733fa153362` 及其主线祖先。详细的逐单旧状态可用 [该提交的状态正文](https://github.com/MyKr-YSteinsK/runproof/blob/ce50f2717761bbdd9b67c01fc9276733fa153362/docs/project/CURRENT_STATE.md) 核对。RPF-289 收口文档和本机压缩纪要各记录实际身份。 [当前收口](../project/STAGE_CLOSEOUT.md#2026-12-10-收口)
+
+- `.local/rpf-289/phase-index.json` 关联 Plan 去处、交付提交、实际产品与门禁检查、原回执路径与摘要。
+- `.local/rpf-289/runproof-closeout-20261210.zip` 保存工程说明、阶段回执、当前合成验真样本、RPF-254 同场材料与该场接收原件。各类证据按自身来源与运行时点解释。 [证据索引](../项目源文件/HANDOFF_INDEX.md#阶段资料与压缩包)
+- `docs/delete/2026-12-10/rpf-289/inventory.json` 记录 164 个已移出的可替换文件。可用原路径和文件摘要查回，清理时按任务目录操作。 [待清理区](../delete/README.md#2026-12-10-rpf-289)
 
 ## 2026-12-08 状态折叠
 

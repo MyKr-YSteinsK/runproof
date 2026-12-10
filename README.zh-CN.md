@@ -50,6 +50,8 @@ Windows 使用 PowerShell 7.2+、Node 22+ 和带 SQLite 的 CPython 3.11+。首�
 - Reference Agent 需要调查报告、原执行凭证和各自的可信指纹。核验器检查两份文件是否对应同一次执行，并列出调查中保存的业务读回。 [核对 Reference Agent 交接](docs/项目源文件/RUNBOOK.md#核对收到的调查和原凭证)
 - ConfigCenter 需要交接说明、可信指纹、原意图和说明登记的快照。网页和终端可继续核对补充快照，并保留补件前后的结论。本机准备的条目可交给 JiuwenSwarm 或固定回复的 Pydantic AI。 [核对 ConfigCenter 交接](docs/项目源文件/RUNBOOK.md#核对一次-configcenter-保存) · [只读接入命令](integrations/jiuwenswarm/README.md)
 
+- 两个准备命令加 `--save-entry` 可直接存本机注册文件。普通 Python 用 `--direct` 复核，有可信注册文件指纹时加 `--entry-sha256`。 [准备与核验注册文件](docs/项目源文件/RUNBOOK.md#用-pydantic-ai-对照同一份保存证据)
+
 ## Golden Demo
 
 工程演示覆盖 `Production Change`、`Incident Remediation` 的有状态运行、失败调查、回归和只读发行判断。Java/Spring 控制面持有 PostgreSQL 元数据，配合持久 Python worker 与不可变制品存储。 `ELIGIBLE` 是证据检查的结果，发行权限另行授予。
@@ -63,6 +65,8 @@ powershell -ExecutionPolicy Bypass -File demo/start-demo.ps1
 ## 有证据支持的边界
 
 当前 Reference 采用受控的合成业务、确定性验证与默认零 Provider。产品 CI 检查当前支持的行为，Canonical Gate 按实际运行、尝试和源码核对发行证据。 [当前状态](docs/project/CURRENT_STATE.md)记录最近结果和缺口。拟联动的系统及验收条件见[阶段报告](docs/project/STAGE_CLOSEOUT.md)。
+
+本阶段证据、压缩包索引和参赛前的任务有各自入口。 [阶段收口](docs/project/STAGE_CLOSEOUT.md#2026-12-10-收口) · [证据索引](docs/项目源文件/HANDOFF_INDEX.md) · [参赛执行计划](docs/项目源文件/UPGRADE_REVIEW.md#参赛执行计划)
 
 ## 文档
 

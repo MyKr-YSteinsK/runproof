@@ -48,4 +48,4 @@ $module = 'runtime.runproof_runtime.effectwitness.timeout_experiment'
 
 Agent 产出提议，Authority 只读取得业务事实，Controller 依据事实决定是否准入。独立核验支持接收时的证据一致性判断，来源信任需结合已知环境和保全链。合成实验明确记录故障和事后回执，用于展示超时后可复核的处理路径。
 
-ConfigCenter 已用本机合成实例验证讲解稿语言的只读联动。按请求号查询配置保存回执属于后续候选。复赛材料先按可运行原型、三分钟内视频、答辩稿和技术说明准备。赛事账号内的实际格式和投递由参赛所有者核对。 [只读联动](https://github.com/MyKr-YSteinsK/runproof/issues/141) · [赛事入口](https://developer.huaweicloud.com/competition/information/1300000328)
+ConfigCenter 已用本机合成实例验证讲解稿语言的只读联动。本场材料记录当时的保存回执候选。随后 RPF-258 已在隔离实例上完成单次保存、丢回复和独立核对的合成实跑。 [受控写入](https://github.com/MyKr-YSteinsK/runproof/issues/147)复赛材料先按可运行原型、三分钟内视频、答辩稿和技术说明准备。赛事账号内的实际格式和投递由参赛所有者核对。已保全的彩排材料可从新阶段压缩包按原运行复查。 [当前阶段](STAGE_CLOSEOUT.md#2026-12-10-收口) · [下一阶段任务](../项目源文件/UPGRADE_REVIEW.md#参赛执行计划) [只读联动](https://github.com/MyKr-YSteinsK/runproof/issues/141) · [赛事入口](https://developer.huaweicloud.com/competition/information/1300000328)
