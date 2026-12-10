@@ -63,6 +63,21 @@ Add `--save-entry` to either preparation command to write `entry.json` beside th
 
 The direct check uses the standard library. The summary goes to stderr and the evidence JSON goes to stdout. With newly received original artifacts, run preparation locally to bind the registration to the recipient's directory. [Independent review](../../docs/项目源文件/RUNBOOK.md#用-pydantic-ai-对照同一份保存证据)
 
+## Triage several saved requests
+
+Prepare each request with `--save-entry` and retain the trusted SHA-256 of each resulting `entry.json`.
+From the RunProof root, give the verified MCP Python the paths and hashes for one to eight selected requests.
+
+```powershell
+& $mcpPython -B -m integrations.jiuwenswarm.prepare_saved_batch --entry $entryA $pinA --entry $entryB $pinB --save-entry
+```
+
+Register the returned entry in `mcp.servers`. Call `inspect_saved_batch` with `{}`.
+The tool checks the selected registrations and original files again on every call. Its `cases` array
+contains the individual results, and `manual_review` identifies the original requests that need attention.
+A replaced registration returns `REJECTED`; prepare a new selection using independently retained hashes.
+Use [the direct offline review](../../docs/项目源文件/RUNBOOK.md#批量核对已保存的原请求) to compare results.
+
 ## RPF-95 historical samples
 
 For the sample mode, run `python -B -m integrations.jiuwenswarm.mcp_readonly` with the verified Python in a new `.local/rpf-95-jiuwenswarm/<32-hex-owner>` directory. Set `PYTHONPATH` to RunProof and use the same isolated home, cache and temporary paths as above.

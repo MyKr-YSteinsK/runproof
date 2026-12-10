@@ -563,6 +563,18 @@ if ($commit) { $verifyArgs += @('--source-commit', $commit) }
 
 JSON 的 `cases` 保留逐笔核验，`manual_review` 只列出待人工的请求。退出 0 表示各笔已有足够证据，退出 2 表示有人工待办，退出 3 表示注册或执行未通过。保留人工待办中的原请求号和证据，暂停相关写入。注册指纹错误、重复选择会在进入批量核验前拒绝。原生 Workflow 使用本机固定依赖，普通 Python 可独立复核。 [RPF-309](https://github.com/MyKr-YSteinsK/runproof/issues/198)
 
+#### 在 JiuwenSwarm 里复核同一批请求
+
+把 `$mcpPython` 设为已核对的 MCP 解释器，沿用上一节选定的本机登记和各自的可信指纹。在 RunProof 根运行。
+
+```powershell
+& $mcpPython -B -m integrations.jiuwenswarm.prepare_saved_batch --entry $entryA $pinA --entry $entryB $pinB --save-entry
+```
+
+把输出的单条配置加入本机 `mcp.servers`，调用 `inspect_saved_batch`，参数为空对象 `{}`。宿主会经 stdio 逐笔核对已保存的原件，返回结果和待人工的原请求号。每次调用都会重新检查登记摘要，替换任一登记文件后会返回 `REJECTED`。要换一批，重新准备明确选定的登记。 [RPF-310](https://github.com/MyKr-YSteinsK/runproof/issues/199)
+
+#### 单笔复核的指纹与摘要
+
 如交接人从可信渠道提供了注册文件的 SHA-256，把它设为 `$entrySha256`，核验时加 `--entry-sha256 $entrySha256`。交接人可在本机用 `Get-FileHash -LiteralPath $entryFile -Algorithm SHA256` 取得原文件指纹。核验先比较收到的文件字节，指纹不符时退出 2，终端显示 `ENTRY_DIGEST_MISMATCH`，此时还未读取登记目录中的证据。证据文件各自的指纹仍会单独核对。 [RPF-288](https://github.com/MyKr-YSteinsK/runproof/issues/177)
 
 加 `--summary zh-CN` 或 `--summary en-US` 可在终端读到核验结论和处置建议。摘要写入 stderr，JSON 及退出码照常输出。遇到原执行已由原凭证证实、后来保存的读回缺失的情形，摘要会同时提示这两件事。 [RPF-286](https://github.com/MyKr-YSteinsK/runproof/issues/175)

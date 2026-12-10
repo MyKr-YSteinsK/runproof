@@ -7,6 +7,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
+from integrations.jiuwenswarm import prepare_saved_batch
 from integrations.openjiuwen import review_batch
 from integrations.pydantic_ai import review_saved
 
@@ -75,3 +76,24 @@ class SavedReviewBatchTests(unittest.TestCase):
         result = review_batch.summarize([row])
         self.assertEqual(result["status"], "MANUAL_REVIEW_REQUIRED")
         self.assertEqual(result["manual_review"], [{"tool": "inspect_config_save", "request_id": "config-original"}])
+
+    def test_mcp_preparation_binds_only_the_selected_registrations(self):
+        _, first, pin = self.entry("runproof-config-save", "config-first", "a")
+        _, second, other = self.entry("runproof-saved-request", "original-reference", "b")
+        entries = [(first, pin), (second, other.upper())]
+        with patch.object(prepare_saved_batch, "ROOT", self.root):
+            registration = prepare_saved_batch.prepare(entries, scope="mcp-review", save_entry=True)
+        self.assertEqual(registration["name"], "runproof-saved-batch")
+        self.assertEqual(registration["args"][3:], ["--batch-entry", first, pin, "--batch-entry", second, other])
+        owner = Path(registration["cwd"])
+        self.assertEqual(list(owner.iterdir()), [owner / "entry.json"])
+        self.assertEqual(json.loads((owner / "entry.json").read_bytes()), registration)
+
+    def test_mcp_preparation_leaves_no_owner_on_invalid_selection(self):
+        _, first, pin = self.entry("runproof-config-save", "config-first", "a")
+        with patch.object(prepare_saved_batch, "ROOT", self.root):
+            with self.assertRaisesRegex(ValueError, "^ENTRY_DIGEST_MISMATCH$"):
+                prepare_saved_batch.prepare([(first, "0" * 64)], scope="mcp-review")
+            with self.assertRaisesRegex(ValueError, "^DUPLICATE_SAVED_REQUEST$"):
+                prepare_saved_batch.prepare([(first, pin), (first, pin)], scope="mcp-review")
+        self.assertFalse((self.root / ".local" / "mcp-review").exists())

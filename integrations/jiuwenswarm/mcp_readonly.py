@@ -101,10 +101,30 @@ def main():
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--investigation-sha256", help="Trusted SHA-256 of investigation.json")
     modes.add_argument("--config-handoff-sha256", help="Trusted SHA-256 of the ConfigCenter handoff.txt")
+    modes.add_argument("--batch-entry", nargs=2, action="append", metavar=("FILE", "SHA256"),
+                       help="Enable batch inspection of a pinned local registration. Repeat to select more.")
     parser.add_argument("--witness-sha256", help="Trusted SHA-256 of the optional witness.json")
     parser.add_argument("--config-additional-snapshot-sha256", help="Trusted SHA-256 of additional-snapshot.json")
     args = parser.parse_args()
-    saved = any(value is not None for value in vars(args).values())
+    saved = any(value is not None for name, value in vars(args).items() if name != "batch_entry")
+    if args.batch_entry:
+        if saved:
+            parser.error("--batch-entry is exclusive with saved request options")
+        from integrations.openjiuwen.review_batch import inspect_selections, read_selections, summarize
+
+        _require_owner(True)
+
+        async def inspect_saved_batch() -> dict:
+            """Recheck the operator-selected saved requests and list the cases that need manual review."""
+            try:
+                return summarize(inspect_selections(read_selections(args.batch_entry)))
+            except ValueError as error:
+                return {"status": "REJECTED", "reason": str(error)}
+            except (OSError, RuntimeError):
+                return {"status": "REJECTED", "reason": "SAVED_BATCH_UNAVAILABLE"}
+
+        ReadOnlyMCP([(inspect_saved_batch, set())], REQUEST).run(transport="stdio")
+        return
     config_mode = args.config_handoff_sha256 is not None
     if config_mode:
         from integrations.jiuwenswarm import config_save
