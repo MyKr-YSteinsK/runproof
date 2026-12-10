@@ -39,10 +39,11 @@ RPF-289 将上述 38 份本机回执与精确提交归入 `.local/rpf-289/phase-
 
 ### 参赛入口与对照
 
-RPF-295 的接手提交 `8b1421e6473a588392a597c2ea89e603e763dc02` 通过 573 项产品检查。Canonical 同一提交在 987 项必需检查中缺项 0。 [产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/48483508247/job/148936644791) · [Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/48483508254/job/148936645118)
+RPF-296 的完整演练提交 `54fc5708e4a3b66bff122d89b0bfdcba4b0b9c83` 通过 574 项产品检查。Canonical 同一提交在 987 项必需检查中缺项 0。 [产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/48485501497/job/148943230429) · [Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/48485501571/job/148943230910)
 
 | 任务 | 本机验收 | 交付回执 |
 | --- | --- | --- |
+| [RPF-297](https://github.com/MyKr-YSteinsK/runproof/issues/186) | 复核发送占位与回复的原请求绑定。两套独占 ConfigCenter/MySQL 合成库实跑，6 笔原操作各发送一次，4 次重试提议被拦。业务读回确认 4 笔，权限不足的 2 笔转人工。三类进程已关闭，普通 Python 重核通过。 | `.local/rpf-297/acceptance.json` · `.local/rpf-297/delivery.json` |
 | [RPF-296](https://github.com/MyKr-YSteinsK/runproof/issues/185) | 一条命令生成同场原件、原页和对照页。真实固定回复 SDK 在两个新进程实跑，默认目录 54.5 秒、显式目录 11.4 秒。每轮两次拒绝、退款重试 0、Provider 0，三个无 SDK 接手检查通过。 | `.local/rpf-296/delivery.json` |
 | [RPF-295](https://github.com/MyKr-YSteinsK/runproof/issues/184) | 普通 Python 用一条目录路径核对六格原件与两页。两个真实 SDK 接收目录通过，错换任一页、错整场、少件与无效摘要共 7 个对照拒绝，输入字节与修改时间保持。 | `.local/rpf-295/delivery.json` |
 | [RPF-294](https://github.com/MyKr-YSteinsK/runproof/issues/183) | 普通 Python 从同一原件导出并逐字节核对六格对照页。Edge 桌面和窄屏离线查看通过；改页、覆盖和往原运行目录写入均被拒绝。 | `.local/rpf-294/delivery.json` |

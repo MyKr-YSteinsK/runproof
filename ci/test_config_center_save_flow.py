@@ -162,6 +162,31 @@ class ConfigCenterSaveFlowTests(unittest.TestCase):
             flow.reconcile("0" * 64)
         self.assertEqual(flow.reconcile(snapshot_pin)["status"], "CONFIRMED_COMMITTED")
 
+    def test_reply_requires_an_intact_claim_bound_to_the_original_proposal(self):
+        flow = self.flow()
+        transport = Mock(return_value=200)
+        flow.submit(proposal_for(flow.observation(), SAVE), transport)
+        claimed = json.loads(flow.claim.read_bytes())
+        delivery = flow.delivery.read_bytes()
+        pin = write_json(self.folder / "snapshot.json", self.snapshot)
+        for replacement in (
+            canonical(claimed | {"requestNumber": "foreign"}),
+            canonical(claimed | {"proposal": claimed["proposal"] | {"action": RETRY}}),
+            b'{"proposal":',
+            canonical(claimed) + b" " * save_flow.MAX_MESSAGE,
+        ):
+            with self.subTest(size=len(replacement)):
+                flow.claim.write_bytes(replacement)
+                reopened = self.flow()
+                view = reopened.observation()
+                self.assertEqual(view["state"], UNKNOWN)
+                self.assertEqual(reopened.submit(proposal_for(view, SAVE), transport),
+                                 {"decision": "REFUSED", "reason": "UNKNOWN_PENDING"})
+                self.assertEqual(reopened.reconcile(pin)["status"], "CONFIRMED_COMMITTED")
+                self.assertEqual(reopened.delivery.read_bytes(), delivery)
+                self.assertEqual(reopened.claim.read_bytes(), replacement)
+        transport.assert_called_once()
+
     def test_operator_cli_reports_dispatch_and_effect_without_starting_sdk(self):
         owner = self.folder / ".local" / "original"
         owner.mkdir(parents=True)

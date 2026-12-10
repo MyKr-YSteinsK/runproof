@@ -88,6 +88,11 @@ class SaveFlow:
             # A remaining reply record is enough to rule out a fresh send.
             return UNKNOWN if os.path.lexists(self.delivery) else READY
         try:
+            expected = self._binding | {"proposal": proposal_for(self._observation(READY), SAVE)}
+            with self.claim.open("rb") as file:
+                raw = file.read(MAX_MESSAGE + 1)
+            if len(raw) > MAX_MESSAGE or strict(raw) != expected:
+                return UNKNOWN
             with self.delivery.open("rb") as file:
                 raw = file.read(MAX_MESSAGE + 1)
             if len(raw) <= MAX_MESSAGE:
@@ -100,9 +105,12 @@ class SaveFlow:
             pass
         return UNKNOWN
 
-    def observation(self):
+    def _observation(self, state):
         return {"requestNumber": self._binding["requestNumber"], "intentSha256": self._binding["intentSha256"],
-                "operation": "CONFIG_UPSERT", "state": self._state()}
+                "operation": "CONFIG_UPSERT", "state": state}
+
+    def observation(self):
+        return self._observation(self._state())
 
     def submit(self, proposal: dict, send: Callable[[str, bytes], int]):
         """A durable claim is consumed before calling the authorized transport."""

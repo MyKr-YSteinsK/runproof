@@ -745,6 +745,8 @@ python -B -m runtime.runproof_runtime --agent-profile incident-remediation-agent
 
 有 `delivery.json` 但缺少发送占位时，控制器按结果未知停手。保留已有回复记录与原请求号，可继续用可信快照只读对账。 [RPF-280](https://github.com/MyKr-YSteinsK/runproof/issues/169)
 
+重开操作时，控制器核对发送占位中的原请求、原意图、正文指纹及初始提议，再确认回复身份。占位错配或不可读时显示 `UNKNOWN_OUTCOME` 并停写。独立业务核对仍按可信的原回执和历史判断。 [RPF-297](https://github.com/MyKr-YSteinsK/runproof/issues/186)
+
 发送前同时核对原正文的文件指纹与 ConfigCenter v1 意图。值、描述、操作者或原因与原意图不同，控制器会在发送占位前报告 `ORIGINAL_REQUEST_INTENT_MISMATCH`。按原请求取回相符的正文和保存前意图。 [RPF-281](https://github.com/MyKr-YSteinsK/runproof/issues/170)
 
 本机复跑使用已校验的 ConfigCenter JAR、MySQL 8.0.46 和原锁定 SDK。为每一轮使用新的目录名。验收脚本启动一个独占的本机合成库，运行正常回包、提交后丢回复和读回权限不足三个对照，保全每次提议、拒发和独立复核的回执。
