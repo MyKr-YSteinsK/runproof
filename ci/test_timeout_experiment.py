@@ -9,9 +9,10 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
+from demo import openjiuwen_score
 from runtime.tests.test_effectwitness_timeout_experiment import TimeoutExperimentTests as TimeoutExperimentTests
 from runtime.runproof_runtime.effectwitness import product_local_session, timeout_experiment as experiment, timeout_jiuwen as jiuwen
-from runtime.runproof_runtime.effectwitness.product_local_contracts import strict
+from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical, strict
 
 
 class CompetitionStartupTests(unittest.TestCase):
@@ -100,3 +101,13 @@ class CompetitionStartupTests(unittest.TestCase):
         self.assertEqual(self.cli("verify", output, "--html", page), (3, {
             "status": "REJECTED", "reason": "DEMO_HTML_MISMATCH",
         }))
+
+    def test_openjiuwen_score_requires_verified_six_case_evidence(self):
+        output = self.root / "reference"
+        report = experiment.run_suite(output)
+        with self.assertRaisesRegex(ValueError, "^OPENJIUWEN_COMPARISON_REQUIRED$"):
+            openjiuwen_score.review(output)
+        report["cases"][0]["retry_attempts"] = 1
+        (output / "report.json").write_bytes(canonical(report))
+        with self.assertRaisesRegex(ValueError, "^EXPORT_MISMATCH$"):
+            openjiuwen_score.review(output)

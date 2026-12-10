@@ -50,6 +50,14 @@ $module = 'runtime.runproof_runtime.effectwitness.timeout_experiment'
 
 接手人把 `index.html`、`run/manifest.json`、`run/report.json`、`run/cells/`、`run/framework/audit.json` 放到匹配源码检出的同一个新演练目录。直接重跑第二条命令。`READ_ONLY_REPLAY_AND_HTML_CHECKED` 表示事件、SQLite、审计和页面原始字节通过。同场页面与报告共享一个报告摘要。如果出现 `DEMO_HTML_MISMATCH`，按运行编号检查是否混入其他页面或文件已经被修改。
 
+用普通 CPython 从原运行重算六格对照。
+
+```powershell
+& $py -E -S -B -X utf8 -m demo.openjiuwen_score review "$demo/run"
+```
+
+`OPENJIUWEN_COMPARISON_CHECKED` 的 JSON 列出每格的提议、裁决、决策时能否读回、关场后的实际收据、退款尝试与重试。可从每格事件指纹回查原件。固定顺序组的 B/C 两次配置提议被拒，六格合计退款尝试 6 次、重试 0 次。这里的数字针对这次合成运行。 [RPF-293](https://github.com/MyKr-YSteinsK/runproof/issues/182)
+
 如果出现 `SDK_STARTUP_FAILED`，先核对解释器和依赖锁，再检查本次 `run/framework/` 的审计记录和启动错误。`SDK_REQUIRES_FRESH_PROCESS` 时，按上述命令启动新的 Python 进程。失败目录用于排查，重跑时换用新路径。 [演练讲解顺序](../project/STAGE_CLOSEOUT.md#openjiuwen-复赛演练稿) · [RPF-253](https://github.com/MyKr-YSteinsK/runproof/issues/142)
 
 ### 从 ConfigCenter 读取讲解稿语言
