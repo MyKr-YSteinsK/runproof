@@ -98,6 +98,7 @@ $null = New-Item -ItemType Directory -Path $run
 $gatewayArgs = @('-E','-B','-m',("runtime.runproof_runtime.effectwitness." + $gatewayModule),'--nonce',$nonce)
 if ($Reopen) { $gatewayArgs += '--readonly' }
 $webArgs = if ($checkout) { @((Join-Path $PSScriptRoot 'checkout-server.mjs'), $PythonExe) }
+           elseif ($agent) { @((Join-Path $root 'competition-server.cjs'), $PythonExe) }
            else { @(Join-Path $root 'competition-server.cjs') }
 $token = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)).ToLowerInvariant()
 $claim = [IO.File]::Open((Join-Path $run 'processes.json'), 'CreateNew', 'Write', 'None')

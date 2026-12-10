@@ -802,6 +802,8 @@ python -B -m runtime.runproof_runtime --agent-profile incident-remediation-agent
 
 `CONFIGCENTER_COMPARISON_CHECKED` 表示三格可按各自原件复核。读回不足的一格仍提示转人工，原请求需继续保留。输出列出原请求、来源摘要和证据支持的版本。已实测的保存与缺读回用隔离 MySQL，有确定回滚证据的是隔离 H2。遇到拒绝时按结果里的 `case` 检查同格材料。
 
+需要现场操作时，可解压当前完整 Web 原型，在 `app/` 依包内 `START_HERE.zh-CN.md` 启动。打开调查页的「核对 ConfigCenter 配置保存」，按原请求分别选意图、快照和可信摘要。该入口复用源码启动时的只读核验器，上传的原件逐笔核对后给出保存、回滚或转人工。核对完成后，仍可启动一笔受控退款实验并保存它自己的原 Witness。当前完整包和入场复核记录在 `.local/rpf-301/complete-delivery.json` 与 `.local/rpf-301/delivery-browser.json`。 [RPF-301](https://github.com/MyKr-YSteinsK/runproof/issues/190)
+
 ### 用 JiuwenSwarm 核对 ConfigCenter 保存交接
 
 使用网页下载的 v1 交接说明，或将终端 `--print-handoff` 产出的说明保存为文本。随可信交接取得说明的 SHA-256、原意图和说明中登记的快照。运行 `integrations.jiuwenswarm.prepare_config_save` 复核原件并生成本机 MCP 注册项。原请求号由命令从说明取得，文件按核验时的原字节放入新隔离目录。登记生成的条目后，用原请求号调用 `inspect_config_save`。 [准备命令](../../integrations/jiuwenswarm/README.md#verify-a-saved-configcenter-handoff) · [RPF-266](https://github.com/MyKr-YSteinsK/runproof/issues/155)

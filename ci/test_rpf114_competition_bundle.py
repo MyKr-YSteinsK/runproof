@@ -12,6 +12,8 @@ from zipfile import ZipFile
 EXACT = {"ARCHITECTURE.md", "LICENSES.md", "START_HERE.zh-CN.md", "bundle-manifest.json",
          "app/bundle-manifest.json", "app/competition-server.cjs", "app/start.ps1", "app/stop.ps1",
          "app/verify-witness.ps1", "app/START_HERE.zh-CN.md", "app/site/index.html"}
+CONFIG_FILES = {f"integrations/config_center/{name}.py" for name in ("save_evidence", "save_handoff", "web_verify")}
+CONFIG_MEMBERS = {f"{prefix}/{name}" for prefix in ("app", "source") for name in CONFIG_FILES}
 APP = re.compile(r"app/(?:runtime/(?:[A-Za-z0-9_]+/)*[A-Za-z0-9_]+\.py|site/assets/[A-Za-z0-9_-]+\.(?:js|css|svg|png|webp|jpg|woff2))")
 SOURCE = re.compile(
     r"source/(?:index\.html|package(?:-lock)?\.json|tsconfig\.json|vite\.config\.ts|"
@@ -45,8 +47,16 @@ def digest(raw):
 def member_admitted(name, mode):
     parts = name.split("/")
     return (not any(p in {"", ".", ".."} or p.startswith(".") for p in parts)
-            and (name in EXACT or APP.fullmatch(name) is not None or SOURCE.fullmatch(name) is not None)
+            and (name in EXACT or name in CONFIG_MEMBERS or APP.fullmatch(name) is not None or SOURCE.fullmatch(name) is not None)
             and stat.S_ISREG(mode) and not mode & 0o111)
+
+
+def check_config_members(files):
+    present = CONFIG_MEMBERS & files.keys()
+    if present and present != CONFIG_MEMBERS:
+        raise ValueError("CONFIG_VERIFIER_MEMBERS")
+    if present and any(files["app/" + name] != files["source/" + name] for name in CONFIG_FILES):
+        raise ValueError("CONFIG_VERIFIER_SOURCE_MISMATCH")
 
 
 def verify_extract(archive, target):
@@ -68,6 +78,7 @@ def verify_extract(archive, target):
                 raise ValueError("PRIVATE_CONTENT: " + name)
     if not REQUIRED <= files.keys():
         raise ValueError("REQUIRED_MEMBERS: " + str(REQUIRED - files.keys()))
+    check_config_members(files)
     manifest = json.loads(files["bundle-manifest.json"])
     if manifest["schema"] != "runproof-competition-complete/v1" or not re.fullmatch("[0-9a-f]{40}", manifest["source_commit"]):
         raise ValueError("MANIFEST_SCHEMA")
@@ -104,6 +115,19 @@ def verify_extract(archive, target):
 
 
 class AdmissionTests(unittest.TestCase):
+    def test_new_config_verifier_is_paired_and_legacy_packages_remain_valid(self):
+        check_config_members({})
+        complete = {name: b"identical source" for name in CONFIG_MEMBERS}
+        for name in CONFIG_MEMBERS:
+            self.assertTrue(member_admitted(name, stat.S_IFREG | 0o644))
+        check_config_members(complete)
+        source = "source/integrations/config_center/web_verify.py"
+        with self.assertRaisesRegex(ValueError, "^CONFIG_VERIFIER_MEMBERS$"):
+            check_config_members({name: raw for name, raw in complete.items() if name != source})
+        with self.assertRaisesRegex(ValueError, "^CONFIG_VERIFIER_SOURCE_MISMATCH$"):
+            check_config_members(complete | {source: b"different source"})
+        self.assertFalse(member_admitted("app/integrations/config_center/save_flow.py", stat.S_IFREG | 0o644))
+
     def test_rehashed_archives_retain_semantic_boundary(self):
         files = dict.fromkeys(REQUIRED - {"bundle-manifest.json"}, b"fixture")
         for name in list(files):

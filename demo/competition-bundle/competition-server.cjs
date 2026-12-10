@@ -3,6 +3,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const http = require("node:http");
+const { execFile } = require("node:child_process");
 const { createHash } = require("node:crypto");
 
 const origin = "http://127.0.0.1:4187";
@@ -98,6 +99,17 @@ function gateway(route, method, token, body) {
   });
 }
 
+function configSaveVerifier(python, cwd) {
+  if (!path.isAbsolute(python)) throw Error("ABSOLUTE_PYTHON_REQUIRED");
+  return (body, signal) => new Promise((resolve, reject) => {
+    const child = execFile(python, ["-E", "-S", "-B", "-X", "utf8", "-m", "integrations.config_center.web_verify"],
+      { cwd, encoding: "buffer", maxBuffer: 4096, timeout: 5000, signal, windowsHide: true },
+      (error, stdout) => error ? reject(error) : resolve(stdout));
+    child.stdin.on("error", () => {}); // Process failure is reported by execFile.
+    child.stdin.end(body);
+  });
+}
+
 function createServer(site, token, verifyConfigSave) {
   if (!/^[a-f0-9]{64}$/.test(token || "")) throw Error("GATEWAY_TOKEN_REQUIRED");
   let activeVerifications = 0;
@@ -177,8 +189,10 @@ function createServer(site, token, verifyConfigSave) {
 }
 
 if (require.main === module) {
-  createServer(loadSite(__dirname), process.env.RPF100_GATEWAY_TOKEN)
+  const python = process.argv[2];
+  createServer(loadSite(__dirname), process.env.RPF100_GATEWAY_TOKEN,
+    python ? configSaveVerifier(python, __dirname) : undefined)
     .listen({ host: "127.0.0.1", port: 4187, exclusive: true });
 }
 
-module.exports = { createServer, loadSite };
+module.exports = { configSaveVerifier, createServer, loadSite };

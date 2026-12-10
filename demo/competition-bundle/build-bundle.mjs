@@ -125,7 +125,9 @@ if (complete) {
   const entry = runtimeRoot + "effectwitness/";
   const appFiles = pythonClosure([...runtime.slice(0, 3), entry + "competition_agent_gateway.py",
     entry + "competition_agent_verify.py"]);
-  for (const name of appFiles) copy(app + name, frozenBytes(name));
+  const configVerifier = ["save_evidence", "save_handoff", "web_verify"]
+    .map(name => "integrations/config_center/" + name + ".py");
+  for (const name of [...appFiles, ...configVerifier]) copy(app + name, frozenBytes(name));
   for (const name of support) copy(app + name, frozenBytes("demo/competition-bundle/" + name));
   copy("app/bundle-manifest.json", Buffer.from(JSON.stringify({
     schema: "runproof-competition-complete/v1", source_commit: source,
@@ -135,7 +137,7 @@ if (complete) {
   const allResearch = tracked(entry).filter(p => /\/pge_r110_[a-z_]+\.py$/.test(p));
   const platform = ["agent.py", "agent_contract.py", "deepseek_provider.py", "runner.py", "durable_worker.py",
     "verifier.py", "evaluation.py"].map(name => runtimeRoot + name);
-  const sources = new Set([...pythonClosure([...appFiles, ...platform, ...allResearch]), ...webConfig,
+  const sources = new Set([...pythonClosure([...appFiles, ...platform, ...allResearch]), ...webConfig, ...configVerifier,
     ...tracked("web/src", "control-plane/src", "control-plane/pom.xml", "integrations/jiuwenswarm",
       "runtime/requirements.txt", "demo/competition-bundle")]);
   const fixtureCopies = new Map();
