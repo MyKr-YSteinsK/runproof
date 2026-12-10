@@ -39,8 +39,11 @@ RPF-289 将上述 38 份本机回执与精确提交归入 `.local/rpf-289/phase-
 
 ### 参赛入口与对照
 
+RPF-291 的入口提交 `ed6a74827cdff4a028d085d41dfb0b67b4c59e79` 通过 569 项产品检查。Canonical 同一提交在 987 项必需检查中缺项 0。 [产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/48475596835/job/148910252065) · [Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/48475596797/job/148910251620)
+
 | 任务 | 本机验收 | 交付回执 |
 | --- | --- | --- |
+| [RPF-292](https://github.com/MyKr-YSteinsK/runproof/issues/181) | 终端中英摘要分清历史回放、原运行与缺件。C 格明确当时转人工，事后单独列出 1/0 张收据。 | `.local/rpf-292/delivery.json` |
 | [RPF-291](https://github.com/MyKr-YSteinsK/runproof/issues/180) | 含空格的接收目录可以直接核对，和显式给两条路径得到同一 JSON。错配、缺件与参数冲突均拒绝。 | `.local/rpf-291/delivery.json` |
 | [RPF-290](https://github.com/MyKr-YSteinsK/runproof/issues/179) | 用同一条命令在两个全新目录运行三格。各自报告独立核对，混合两次运行会拒绝。 | `.local/rpf-290/delivery.json` |
 

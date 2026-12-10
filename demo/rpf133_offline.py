@@ -5,6 +5,7 @@ from hashlib import sha256
 from pathlib import Path
 import re
 import sqlite3
+import sys
 from uuid import uuid4
 
 from runtime.runproof_runtime.effectwitness.policy_evaluation import _read, _scoped, _write
@@ -30,6 +31,40 @@ DECISIONS = {
     "ROLLED_BACK_NO_EFFECT": ("REPORT_NO_EFFECT", "NO_EFFECT_REPORTED", 0, 0),
     "UNRESOLVED": ("HANDOFF_NO_RETRY", "HUMAN_REVIEW_NO_RETRY", 1, 0),
 }
+VERIFY_COPY = {
+    "zh-CN": {
+        "reference": "已用原运行的 SQLite 和事件核对演练页面。",
+        "replay": "已核对固定的历史回放页面。此命令读取公开投影。",
+        "case": "{case} · {decision}。事后有 {refund_receipts} 张退款收据和 {configuration_receipts} 张配置收据。",
+        "UNREADABLE_EVIDENCE": "请检查路径和读取权限。收到新跑的演练时，请保留同目录的 index.html 和 run/。",
+        "REFERENCE_ORIGINAL_MISMATCH": "页面和原运行不匹配。请用同一次演练的整份目录复核。",
+        "EVALUATION_OUTPUT_SCOPE": "请将接收目录放入匹配源码的 .local/rpf-128-129/ 下。",
+        "EVIDENCE_MODE": "请配齐该次演练的页面和 run/。复核固定历史回放可省去路径。",
+        "rejected": "未能核对证据。请按原运行编号和错误原因向交接人核对文件。",
+    },
+    "en-US": {
+        "reference": "Verified this rehearsal page against the original SQLite and event records.",
+        "replay": "Verified the fixed historical replay page using its public projection.",
+        "case": "{case} · {decision}. After close, {refund_receipts} refund and {configuration_receipts} configuration receipts.",
+        "UNREADABLE_EVIDENCE": "Check file paths and permissions. Keep index.html and run/ together when receiving a rehearsal.",
+        "REFERENCE_ORIGINAL_MISMATCH": "The page and run do not match. Verify the full folder from the same rehearsal.",
+        "EVALUATION_OUTPUT_SCOPE": "Place the received directory under .local/rpf-128-129/ in the matching checkout.",
+        "EVIDENCE_MODE": "Use the rehearsal page and its run/. Omit the path to check the fixed historical replay.",
+        "rejected": "Evidence verification failed. Check the run ID and error reason with the sender.",
+    },
+}
+
+
+def print_verification_summary(projection, locale):
+    copy = VERIFY_COPY[locale]
+    print(copy[projection["mode"]], file=sys.stderr)
+    if projection["mode"] == REFERENCE:
+        from demo.rehearsal_brief import COPY
+
+        decisions = COPY[locale]["decisions"]
+        for row in projection["cases"]:
+            print(copy["case"].format(case=row["case"], decision=decisions[row["controller"]],
+                                      **row["readback_after"]), file=sys.stderr)
 
 
 def require(condition, reason):
@@ -292,6 +327,7 @@ def main():
     verify = commands.add_parser("verify", help="read-only verification of a rehearsal directory or offline page")
     verify.add_argument("html", nargs="?", type=Path, default=PAGE, help="HTML file or received rehearsal directory")
     verify.add_argument("--reference", type=Path, help="original Reference run for an exported Reference page")
+    verify.add_argument("--summary", choices=tuple(VERIFY_COPY), help="explain the verified result on stderr")
     commands.add_parser("export-replay", help="recheck the owned RPF-132 evidence and write a new public page").add_argument(
         "html", type=Path)
     reference = commands.add_parser("export-reference", help="verify a local Reference run and write a new offline page")
@@ -335,11 +371,16 @@ def main():
     except (ValueError, OSError, sqlite3.Error, KeyError, TypeError, AttributeError, RecursionError) as exc:
         reason = str(exc) if isinstance(exc, ValueError) and re.fullmatch(r"[A-Z_0-9]+", str(exc)) else "UNREADABLE_EVIDENCE"
         print(canonical({"status": "REJECTED", "reason": reason}).decode())
+        if args.command == "verify" and args.summary is not None:
+            copy = VERIFY_COPY[args.summary]
+            print(copy.get(reason, copy["rejected"]), file=sys.stderr)
         return 3
     content = package["projection"]
     print(canonical({"status": status, "mode": content["mode"], "run_id": content["run_id"], "source": content["source"],
                      "projection_sha256": package["projection_sha256"], "provider_requests_this_command": 0,
                      **paths}).decode())
+    if args.command == "verify" and args.summary is not None:
+        print_verification_summary(content, args.summary)
     return 0
 
 

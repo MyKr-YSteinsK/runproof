@@ -209,6 +209,18 @@ class OfflinePageTests(unittest.TestCase):
         self.assertEqual(stopped.exception.code, 2)
         self.assertIn("omit --reference", error.getvalue())
 
+    def test_verify_summary_separates_readback_timing_and_preserves_json(self):
+        rehearsal = self.rehearsal_folder() / "summary"
+        page.rehearse(rehearsal)
+        plain = self.run_cli("verify", rehearsal)
+        with redirect_stderr(StringIO()) as output:
+            self.assertEqual(self.run_cli("verify", rehearsal, "--summary", "zh-CN"), plain)
+        self.assertIn("C · 当时读回不可用，停止并转人工。事后有 1 张退款收据和 0 张配置收据", output.getvalue())
+        with redirect_stderr(StringIO()) as history:
+            self.assertEqual(self.run_cli("verify", "--summary", "en-US")["status"], "PUBLIC_PROJECTION_CHECKED")
+        self.assertIn("fixed historical replay", history.getvalue())
+        self.assertNotIn("original SQLite", history.getvalue())
+
     def test_rehearsal_checks_scope_before_creating_any_output(self):
         outside = self.temp / "outside"
         with self.assertRaisesRegex(ValueError, "EVALUATION_OUTPUT_SCOPE"):
