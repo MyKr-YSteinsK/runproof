@@ -561,6 +561,14 @@ if ($commit) { $verifyArgs += @('--source-commit', $commit) }
 & $sdkPy -E -s -B -X utf8 -m integrations.openjiuwen.review_batch --entry $entryA $pinA --entry $entryB $pinB --engine openjiuwen --audit-dir $auditDir
 ```
 
+已核对的 Pydantic AI 2.57.0 环境也可复核同一批次。将 `$aiPy` 设为装有该版本的解释器。固定回复只发起一次 `inspect_saved_batch`，工具返回一批结果。
+
+```powershell
+& $aiPy -E -s -B -X utf8 -m integrations.openjiuwen.review_batch --entry $entryA $pinA --entry $entryB $pinB --engine pydantic-ai
+```
+
+该入口可加 `--save-report`，保存的文件可由普通 Python 重算。检查输出的 `tool_calls` 和 `provider_requests`，实测分别为 1 和 0。 [RPF-313](https://github.com/MyKr-YSteinsK/runproof/issues/202)
+
 JSON 的 `cases` 保留逐笔核验，`manual_review` 只列出待人工的请求。退出 0 表示各笔已有足够证据，退出 2 表示有人工待办，退出 3 表示注册或执行未通过。保留人工待办中的原请求号和证据，暂停相关写入。注册指纹错误、重复选择会在进入批量核验前拒绝。原生 Workflow 使用本机固定依赖，普通 Python 可独立复核。 [RPF-309](https://github.com/MyKr-YSteinsK/runproof/issues/198)
 
 #### 在 JiuwenSwarm 里复核同一批请求

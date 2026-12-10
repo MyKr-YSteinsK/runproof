@@ -1,15 +1,16 @@
-"""Review explicitly selected saved requests in Python or a local openJiuwen workflow."""
+"""Review explicitly selected saved requests in Python or an offline Agent SDK."""
 
 import argparse
 import asyncio
 from contextlib import redirect_stdout
 from hashlib import sha256
+from importlib.metadata import version
 import json
 import os
 from pathlib import Path
 import sys
 
-from integrations.pydantic_ai.review_saved import registered_review
+from integrations.pydantic_ai.review_saved import call_fixed_tool, registered_review
 from runtime.runproof_runtime.effectwitness import timeout_jiuwen
 from runtime.runproof_runtime.effectwitness.policy_evaluation import _plain
 
@@ -84,11 +85,20 @@ def run_workflow(selected, audit_dir):
     }
 
 
+def run_pydantic_batch(selected):
+    def inspect_saved_batch() -> dict:
+        """Recheck the selected evidence and identify which requests need manual review."""
+        return summarize(inspect_selections(selected))
+
+    result = call_fixed_tool("inspect_saved_batch", inspect_saved_batch, {}, "Check the selected RunProof batch.")
+    return result | {"engine": "pydantic-ai", "sdk_version": version("pydantic-ai-slim"), "tool_calls": 1}
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--entry", nargs=2, action="append", required=True, metavar=("FILE", "SHA256"),
                         help="prepared entry and its independently retained SHA-256")
-    parser.add_argument("--engine", choices=("direct", "openjiuwen"), default="direct")
+    parser.add_argument("--engine", choices=("direct", "openjiuwen", "pydantic-ai"), default="direct")
     parser.add_argument("--audit-dir", type=Path, help="new directory under .local for the native SDK run")
     reports = parser.add_mutually_exclusive_group()
     reports.add_argument("--save-report", type=Path, help="new JSON file under .local for the saved batch review")
@@ -106,6 +116,8 @@ def main(argv=None):
         selected = read_selections(args.entry)
         if args.engine == "openjiuwen":
             result = run_workflow(selected, args.audit_dir)
+        elif args.engine == "pydantic-ai":
+            result = run_pydantic_batch(selected)
         else:
             result = summarize(inspect_selections(selected)) | {"engine": "direct"}
         if args.save_report is not None or stored is not None:
@@ -118,6 +130,9 @@ def main(argv=None):
             else:
                 report_status = "VERIFIED_BY_RECOMPUTATION"
             result["report"] = {"status": report_status, "sha256": sha256(raw).hexdigest()}
+    except ImportError:
+        print(json.dumps({"status": "REJECTED", "reason": "SAVED_BATCH_ENGINE_UNAVAILABLE"}))
+        return 3
     except (ValueError, OSError, RuntimeError) as error:
         reason = str(error) if isinstance(error, ValueError) else "SAVED_BATCH_UNAVAILABLE"
         print(json.dumps({"status": "REJECTED", "reason": reason}, ensure_ascii=False))

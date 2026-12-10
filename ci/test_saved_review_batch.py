@@ -146,3 +146,30 @@ class SavedReviewBatchTests(unittest.TestCase):
                     self.assertEqual(self.call(*args, "--save-report", str(path)), (3, {"status": "REJECTED", "reason": reason}))
         self.assertEqual(existing.read_bytes(), b"Keep the original")
         self.assertFalse(outside.exists())
+
+    def test_pydantic_engine_binds_the_entire_batch_to_one_empty_tool_call(self):
+        first = self.entry("runproof-config-save", "config-original", "a")
+        second = self.entry("runproof-config-save", "config-no-readback", "b")
+        confirmed = {"status": "CONFIRMED_COMMITTED", "next": "REVIEW_SAVED_EVIDENCE"}
+        unknown = {"status": "NEEDS_REVIEW", "reason": "READBACK_UNAVAILABLE", "next": "MANUAL_REVIEW_NO_REPLAY"}
+
+        def invoke_once(name, function, arguments, prompt):
+            self.assertEqual((name, arguments), ("inspect_saved_batch", {}))
+            self.assertTrue(prompt)
+            return function()
+
+        with (patch.object(review_batch, "call_fixed_tool", side_effect=invoke_once) as agent,
+              patch.object(review_batch, "version", return_value="2.57.0"),
+              patch.object(review_saved.config_save, "inspect", side_effect=[confirmed, unknown]) as inspect):
+            code, result = self.call(*first, *second, "--engine", "pydantic-ai")
+        agent.assert_called_once()
+        self.assertEqual([call.args[2] for call in inspect.call_args_list], ["config-original", "config-no-readback"])
+        self.assertEqual((code, result["engine"], result["sdk_version"], result["tool_calls"]), (2, "pydantic-ai", "2.57.0", 1))
+        self.assertEqual(result["manual_review"], [{"tool": "inspect_config_save", "request_id": "config-no-readback"}])
+
+    def test_pydantic_engine_refuses_bad_selection_before_calling_the_agent(self):
+        _, file, _ = self.entry("runproof-config-save", "config-original", "a")
+        with patch.object(review_batch, "call_fixed_tool") as agent:
+            self.assertEqual(self.call("--entry", file, "0" * 64, "--engine", "pydantic-ai"),
+                             (3, {"status": "REJECTED", "reason": "ENTRY_DIGEST_MISMATCH"}))
+            agent.assert_not_called()

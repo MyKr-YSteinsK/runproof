@@ -122,32 +122,38 @@ def registered_review(root, path, expected_sha256):
     return _bind_review(root, Path(directory), request.removeprefix("--request-id="), **anchors)
 
 
-def run_agent(name, inspect, request):
+def call_fixed_tool(name, implementation, arguments, prompt):
     from pydantic_ai import Agent, Tool
     from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart, ToolReturnPart
     from pydantic_ai.models import override_allow_model_requests
     from pydantic_ai.models.function import FunctionModel
     from pydantic_ai.usage import UsageLimits
 
-    def review(request_id: str) -> dict:
-        """Read verified evidence for the selected saved request."""
-        return inspect(request_id)
-
     def reply(messages, _):
         if any(isinstance(part, ToolReturnPart) for message in messages for part in message.parts):
             return ModelResponse(parts=[TextPart("Saved evidence checked.")])
-        return ModelResponse(parts=[ToolCallPart(name, {"request_id": request})])
+        return ModelResponse(parts=[ToolCallPart(name, arguments)])
 
-    agent = Agent(FunctionModel(reply), tools=[Tool(review, name=name)], retries=0)
+    agent = Agent(FunctionModel(reply), tools=[Tool(implementation, name=name)], retries=0)
+    agent.instrument = False
     with override_allow_model_requests(False):
-        result = agent.run_sync("Check the saved RunProof evidence.", usage_limits=UsageLimits(request_limit=2, tool_calls_limit=1))
+        result = agent.run_sync(prompt, usage_limits=UsageLimits(request_limit=2, tool_calls_limit=1))
     parts = [part for message in result.new_messages() for part in message.parts]
     calls = [part for part in parts if isinstance(part, ToolCallPart)]
     returns = [part for part in parts if isinstance(part, ToolReturnPart)]
     if (len(calls) != 1 or len(returns) != 1 or calls[0].tool_name != name or returns[0].tool_name != name
-            or calls[0].args_as_dict() != {"request_id": request} or calls[0].tool_call_id != returns[0].tool_call_id):
+            or calls[0].args_as_dict() != arguments or calls[0].tool_call_id != returns[0].tool_call_id):
         raise RuntimeError("SAVED_REVIEW_TOOL_CALL_MISMATCH")
-    return {"tool": name, "request_id": request, "tool_calls": len(calls), "provider": 0, "evidence": returns[0].content}
+    return returns[0].content
+
+
+def run_agent(name, inspect, request):
+    def review(request_id: str) -> dict:
+        """Read verified evidence for the selected saved request."""
+        return inspect(request_id)
+
+    evidence = call_fixed_tool(name, review, {"request_id": request}, "Check the saved RunProof evidence.")
+    return {"tool": name, "request_id": request, "tool_calls": 1, "provider": 0, "evidence": evidence}
 
 
 def main(argv=None):
