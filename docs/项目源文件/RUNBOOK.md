@@ -605,6 +605,16 @@ JSON 的 `cases` 保留逐笔核验，`manual_review` 只列出待人工的请�
 
 工作台的「查看已保存的批量复核」可在浏览器打开该 JSON 和可信指纹。文件留在本机。打开后可逐笔查看或只显示待人工的原请求。网页检查报告字节并展示保存时的结论，需要重核业务证据时用上面的终端命令。换文件或指纹时，页面会清除上一份结果。 [RPF-312](https://github.com/MyKr-YSteinsK/runproof/issues/201)
 
+#### 换目录接手同一份批量报告
+
+保留收到的原 `entry.json` 字节，按原请求分开保存。将每笔原证据连同原文件名放到本机 `.local` 下的接收目录。把 `$receivedEntryA` 和 `$receivedDirA` 分别设为 A 的登记文件和证据目录，B 按同样方式设置。使用可信交接提供的原登记指纹和报告指纹。
+
+```powershell
+& $py -E -S -B -X utf8 -m integrations.openjiuwen.review_batch --received-entry $receivedEntryA $pinA $receivedDirA --received-entry $receivedEntryB $pinB $receivedDirB --verify-report $reportPath --report-sha256 $reportPin
+```
+
+核验读接收目录中的原件，并沿用登记里的请求号和证据指纹。请使用与原证据匹配的 RunProof 源码。复制的文件发生变化、目录调错或缺少原件时，看返回的 `reason`，保留原报告和人工待办。 [RPF-314](https://github.com/MyKr-YSteinsK/runproof/issues/203)
+
 ### 复核跨域 Lab 的 RPF-59 原凭证
 
 用当前网页查看历史记录时，在仓库根准备两个 PowerShell 终端。两边的 `RPF_EW_LAB_GATEWAY_TOKEN` 使用同一个新随机值，至少 32 个字符。第一边的 `$py` 指向已核对的 CPython 3.14.7，第二边的 `$node` 指向已核对的 Node。

@@ -9,7 +9,7 @@ import sys
 from integrations.config_center.save_evidence import EXIT as CONFIG_SAVE_EXIT
 from integrations.config_center.save_evidence import _summarize as summarize_config_save
 from integrations.jiuwenswarm import config_save, saved_request
-from integrations.jiuwenswarm.saved_files import SHA256, read_saved_file, require_saved_owner
+from integrations.jiuwenswarm.saved_files import SHA256, read_saved_file, require_received_directory, require_saved_owner
 from runtime.runproof_runtime.effectwitness.product_local_contracts import REQUEST, strict
 
 
@@ -84,7 +84,7 @@ def _prepared_arguments(path, expected_sha256=None):
 
 
 def _bind_review(root, owner, request_id, query=None, *, investigation_sha256=None, witness_sha256=None,
-                 config_handoff_sha256=None, config_additional_snapshot_sha256=None):
+                 config_handoff_sha256=None, config_additional_snapshot_sha256=None, received_directory=None):
     if owner is None or request_id is None or (investigation_sha256 is None and config_handoff_sha256 is None):
         raise ValueError("provide --entry, or an owner, request ID and evidence digest")
     config = config_handoff_sha256 is not None
@@ -100,7 +100,8 @@ def _bind_review(root, owner, request_id, query=None, *, investigation_sha256=No
     if not pattern.fullmatch(request_id) or not pattern.fullmatch(request):
         raise ValueError("invalid saved request ID")
     try:
-        owner = require_saved_owner(root, owner)
+        owner = (require_saved_owner(root, owner) if received_directory is None
+                 else require_received_directory(root, received_directory))
     except (RuntimeError, OSError) as error:
         raise ValueError(str(error) if isinstance(error, RuntimeError) else "TASK_OWNER_CWD_REQUIRED") from error
     if config:
@@ -113,13 +114,14 @@ def _bind_review(root, owner, request_id, query=None, *, investigation_sha256=No
     )
 
 
-def registered_review(root, path, expected_sha256):
+def registered_review(root, path, expected_sha256, *, received_directory=None):
     """Bind the original request of one pinned registration to its verifier."""
     if expected_sha256 is None:
         raise ValueError("INVALID_ENTRY_SHA256")
     _, directory, request, *arguments = _prepared_arguments(path, expected_sha256)
     anchors = {flag[2:].replace("-", "_"): value for flag, value in zip(arguments[::2], arguments[1::2], strict=True)}
-    return _bind_review(root, Path(directory), request.removeprefix("--request-id="), **anchors)
+    return _bind_review(root, Path(directory), request.removeprefix("--request-id="),
+                        received_directory=received_directory, **anchors)
 
 
 def call_fixed_tool(name, implementation, arguments, prompt):

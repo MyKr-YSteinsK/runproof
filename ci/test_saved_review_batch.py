@@ -173,3 +173,38 @@ class SavedReviewBatchTests(unittest.TestCase):
             self.assertEqual(self.call("--entry", file, "0" * 64, "--engine", "pydantic-ai"),
                              (3, {"status": "REJECTED", "reason": "ENTRY_DIGEST_MISMATCH"}))
             agent.assert_not_called()
+
+    def test_received_batch_uses_an_explicit_copy_of_the_original_evidence(self):
+        _, entry, pin = self.entry("runproof-saved-request", "reference-original", "a")
+        owner = Path(entry).parent
+        received = self.root / ".local" / "Received evidence"
+        received.mkdir()
+        file = received / "entry.json"
+        file.write_bytes(Path(entry).read_bytes())
+        Path(entry).unlink()
+        owner.rmdir()
+        evidence = {"status": "SAVED_EFFECTS_CONFIRMED", "next": "REVIEW_SAVED_EVIDENCE"}
+        report = received / "saved-review.json"
+        arguments = ("--received-entry", str(file), pin, str(received))
+        with patch.object(review_saved.saved_request, "inspect", return_value=evidence) as inspect:
+            self.assertEqual(self.call("--entry", str(file), pin),
+                             (3, {"status": "REJECTED", "reason": "TASK_OWNER_CWD_REQUIRED"}))
+            inspect.assert_not_called()
+            code, result = self.call(*arguments, "--save-report", str(report))
+            self.assertEqual(code, 0)
+            self.assertEqual(json.loads(report.read_bytes())["selection"][0]["entry_sha256"], pin)
+            self.assertEqual(result["cases"][0]["request_id"], "reference-original")
+            self.assertEqual(inspect.call_args.args[0], received)
+
+    def test_received_batch_rejects_outside_or_unavailable_copy_before_verification(self):
+        _, entry, pin = self.entry("runproof-config-save", "config-original", "a")
+        inside = self.root / ".local"
+        outside = inside / ".." / "elsewhere"
+        with patch.object(review_saved.config_save, "inspect") as inspect:
+            for folder, reason in ((outside, "RECEIVED_DIRECTORY_SCOPE"),
+                                   (inside / "absent", "RECEIVED_DIRECTORY_INVALID"),
+                                   (Path(entry), "RECEIVED_DIRECTORY_INVALID")):
+                with self.subTest(folder=folder):
+                    self.assertEqual(self.call("--received-entry", entry, pin, str(folder)),
+                                     (3, {"status": "REJECTED", "reason": reason}))
+            inspect.assert_not_called()

@@ -2,6 +2,7 @@
 from contextlib import ExitStack
 import json
 import os
+from pathlib import Path
 import re
 import stat
 import sys
@@ -57,6 +58,20 @@ def require_saved_owner(root, directory):
     if os.path.lexists(owner / ".env"):
         raise RuntimeError("TASK_OWNER_DOTENV_PRESENT")
     return owner
+
+
+def require_received_directory(root, directory):
+    """Validate an operator-selected copy without consulting the sender's directory."""
+    local = root / ".local"
+    directory = Path(os.path.abspath(directory))
+    if directory == local or not directory.is_relative_to(local):
+        raise PreparationError("RECEIVED_DIRECTORY_SCOPE")
+    try:
+        for part in (directory, *directory.parents):
+            _require_directory(part)
+    except (OSError, PreparationError) as error:
+        raise PreparationError("RECEIVED_DIRECTORY_INVALID") from error
+    return directory
 
 
 def prepare_entry(root, scope, name, arguments, files, *, save_entry=False):

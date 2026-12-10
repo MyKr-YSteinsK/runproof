@@ -22,10 +22,12 @@ MAX_REQUESTS = 8
 CONFIRMED = {"SAVED_EFFECTS_CONFIRMED", "CONFIRMED_COMMITTED", "CONFIRMED_ROLLED_BACK"}
 
 
-def read_selections(entries):
+def read_selections(entries, received_directories=None):
     if not 1 <= len(entries) <= MAX_REQUESTS:
         raise ValueError("BATCH_SIZE_OUT_OF_RANGE")
-    selected = [registered_review(ROOT, Path(path), pin.lower()) for path, pin in entries]
+    directories = [None] * len(entries) if received_directories is None else received_directories
+    selected = [registered_review(ROOT, Path(path), pin.lower(), received_directory=directory)
+                for (path, pin), directory in zip(entries, directories, strict=True)]
     if len({(tool, request) for tool, request, _ in selected}) != len(selected):
         raise ValueError("DUPLICATE_SAVED_REQUEST")
     return selected
@@ -96,8 +98,11 @@ def run_pydantic_batch(selected):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("--entry", nargs=2, action="append", required=True, metavar=("FILE", "SHA256"),
-                        help="prepared entry and its independently retained SHA-256")
+    selection = parser.add_mutually_exclusive_group(required=True)
+    selection.add_argument("--entry", nargs=2, action="append", metavar=("FILE", "SHA256"),
+                           help="prepared entry and its independently retained SHA-256")
+    selection.add_argument("--received-entry", nargs=3, action="append", metavar=("FILE", "SHA256", "DIRECTORY"),
+                           help="pinned original entry and the recipient's copy of its evidence directory")
     parser.add_argument("--engine", choices=("direct", "openjiuwen", "pydantic-ai"), default="direct")
     parser.add_argument("--audit-dir", type=Path, help="new directory under .local for the native SDK run")
     reports = parser.add_mutually_exclusive_group()
@@ -113,7 +118,11 @@ def main(argv=None):
         parser.error("--verify-report requires the direct engine")
     try:
         stored = read_report(args.verify_report, args.report_sha256) if args.verify_report is not None else None
-        selected = read_selections(args.entry)
+        entries, directories = args.entry, None
+        if args.received_entry is not None:
+            entries = [(file, pin) for file, pin, _ in args.received_entry]
+            directories = [directory for _, _, directory in args.received_entry]
+        selected = read_selections(entries, directories)
         if args.engine == "openjiuwen":
             result = run_workflow(selected, args.audit_dir)
         elif args.engine == "pydantic-ai":
@@ -121,7 +130,7 @@ def main(argv=None):
         else:
             result = summarize(inspect_selections(selected)) | {"engine": "direct"}
         if args.save_report is not None or stored is not None:
-            raw = report_bytes(args.entry, result)
+            raw = report_bytes(entries, result)
             if args.save_report is not None:
                 save_report(ROOT, args.save_report, raw)
                 report_status = "SAVED"
