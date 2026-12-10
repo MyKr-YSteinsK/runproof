@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import sys
 
+from integrations.langgraph.review import run_review
 from integrations.pydantic_ai.review_saved import call_fixed_tool, registered_review
 from runtime.runproof_runtime.effectwitness import timeout_jiuwen
 from runtime.runproof_runtime.effectwitness.policy_evaluation import _plain
@@ -96,6 +97,12 @@ def run_pydantic_batch(selected):
     return result | {"engine": "pydantic-ai", "sdk_version": version("pydantic-ai-slim"), "tool_calls": 1}
 
 
+def acknowledge_manual(pending):
+    print(json.dumps(pending, ensure_ascii=False, sort_keys=True), file=sys.stderr)
+    print("Type retain to record that these requests are held for manual review.", file=sys.stderr, flush=True)
+    return sys.stdin.readline(128).strip() == "retain"
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     selection = parser.add_mutually_exclusive_group(required=True)
@@ -103,8 +110,9 @@ def main(argv=None):
                            help="prepared entry and its independently retained SHA-256")
     selection.add_argument("--received-entry", nargs=3, action="append", metavar=("FILE", "SHA256", "DIRECTORY"),
                            help="pinned original entry and the recipient's copy of its evidence directory")
-    parser.add_argument("--engine", choices=("direct", "openjiuwen", "pydantic-ai"), default="direct")
+    parser.add_argument("--engine", choices=("direct", "openjiuwen", "pydantic-ai", "langgraph"), default="direct")
     parser.add_argument("--audit-dir", type=Path, help="new directory under .local for the native SDK run")
+    parser.add_argument("--acknowledge-manual", action="store_true", help="read a local acknowledgement when LangGraph pauses")
     reports = parser.add_mutually_exclusive_group()
     reports.add_argument("--save-report", type=Path, help="new JSON file under .local for the saved batch review")
     reports.add_argument("--verify-report", type=Path, help="recompute a saved batch review in ordinary Python")
@@ -112,6 +120,8 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if (args.engine == "openjiuwen") != (args.audit_dir is not None):
         parser.error("use --audit-dir with --engine openjiuwen")
+    if args.acknowledge_manual and args.engine != "langgraph":
+        parser.error("--acknowledge-manual requires --engine langgraph")
     if (args.verify_report is None) != (args.report_sha256 is None):
         parser.error("--verify-report and --report-sha256 are required together")
     if args.verify_report is not None and args.engine != "direct":
@@ -127,6 +137,9 @@ def main(argv=None):
             result = run_workflow(selected, args.audit_dir)
         elif args.engine == "pydantic-ai":
             result = run_pydantic_batch(selected)
+        elif args.engine == "langgraph":
+            result = run_review(lambda: summarize(inspect_selections(selected)),
+                                acknowledge_manual if args.acknowledge_manual else None)
         else:
             result = summarize(inspect_selections(selected)) | {"engine": "direct"}
         if args.save_report is not None or stored is not None:

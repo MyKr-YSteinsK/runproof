@@ -581,6 +581,16 @@ JSON 的 `cases` 保留逐笔核验，`manual_review` 只列出待人工的请�
 
 把输出的单条配置加入本机 `mcp.servers`，调用 `inspect_saved_batch`，参数为空对象 `{}`。宿主会经 stdio 逐笔核对已保存的原件，返回结果和待人工的原请求号。每次调用都会重新检查登记摘要，替换任一登记文件后会返回 `REJECTED`。要换一批，重新准备明确选定的登记。 [RPF-310](https://github.com/MyKr-YSteinsK/runproof/issues/199)
 
+#### 让 LangGraph 把证据不足的请求交给人工
+
+使用已核对安装 [LangGraph 1.3.2](../../integrations/langgraph/requirements.txt) 的本机解释器 `$graphPy`。下面的命令先核验一批原件。只有找到人工待办时，工作流才会在当前进程内暂停。终端列出原请求，输入 `retain` 后记录接手，同一批结论及停写要求仍适用。
+
+```powershell
+& $graphPy -E -s -B -X utf8 -m integrations.openjiuwen.review_batch --entry $entryA $pinA --entry $entryB $pinB --engine langgraph --acknowledge-manual
+```
+
+自动化可直接使用 `--engine langgraph` 取得结果，人工待办仍保持。报告文件支持原有保存命令和普通 Python 重算。 [RPF-315](https://github.com/MyKr-YSteinsK/runproof/issues/204) · [LangGraph 中断与恢复](https://docs.langchain.com/oss/python/langgraph/interrupts)
+
 #### 单笔复核的指纹与摘要
 
 如交接人从可信渠道提供了注册文件的 SHA-256，把它设为 `$entrySha256`，核验时加 `--entry-sha256 $entrySha256`。交接人可在本机用 `Get-FileHash -LiteralPath $entryFile -Algorithm SHA256` 取得原文件指纹。核验先比较收到的文件字节，指纹不符时退出 2，终端显示 `ENTRY_DIGEST_MISMATCH`，此时还未读取登记目录中的证据。证据文件各自的指纹仍会单独核对。 [RPF-288](https://github.com/MyKr-YSteinsK/runproof/issues/177)

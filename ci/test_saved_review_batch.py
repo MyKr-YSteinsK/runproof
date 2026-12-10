@@ -208,3 +208,28 @@ class SavedReviewBatchTests(unittest.TestCase):
                     self.assertEqual(self.call("--received-entry", entry, pin, str(folder)),
                                      (3, {"status": "REJECTED", "reason": reason}))
             inspect.assert_not_called()
+
+    def test_langgraph_entry_returns_the_original_cases_with_manual_acknowledgement(self):
+        args = self.entry("runproof-config-save", "config-without-readback", "a")
+        evidence = {"status": "NEEDS_REVIEW", "reason": "READBACK_UNAVAILABLE", "next": "MANUAL_REVIEW_NO_REPLAY"}
+
+        def graph(verify, confirm):
+            checked = verify()
+            self.assertIs(confirm, review_batch.acknowledge_manual)
+            return checked | {"engine": "langgraph", "manual_interrupt": True, "handoff_acknowledged": True}
+
+        with (patch.object(review_batch, "run_review", side_effect=graph) as runner,
+              patch.object(review_saved.config_save, "inspect", return_value=evidence) as inspect):
+            status, result = self.call(*args, "--engine", "langgraph", "--acknowledge-manual")
+        runner.assert_called_once()
+        inspect.assert_called_once()
+        self.assertEqual(status, 2)
+        self.assertEqual(result["manual_review"], [{"tool": "inspect_config_save", "request_id": "config-without-readback"}])
+        self.assertEqual(result["cases"][0]["evidence"], evidence)
+
+    def test_langgraph_entry_rejects_a_bad_registration_before_the_optional_engine(self):
+        _, file, _ = self.entry("runproof-config-save", "config-original", "a")
+        with patch.object(review_batch, "run_review") as runner:
+            status, result = self.call("--entry", file, "0" * 64, "--engine", "langgraph")
+        runner.assert_not_called()
+        self.assertEqual((status, result), (3, {"status": "REJECTED", "reason": "ENTRY_DIGEST_MISMATCH"}))
