@@ -14,6 +14,10 @@ EXACT = {"ARCHITECTURE.md", "LICENSES.md", "START_HERE.zh-CN.md", "bundle-manife
          "app/verify-witness.ps1", "app/START_HERE.zh-CN.md", "app/site/index.html"}
 CONFIG_FILES = {f"integrations/config_center/{name}.py" for name in ("save_evidence", "save_handoff", "web_verify")}
 CONFIG_MEMBERS = {f"{prefix}/{name}" for prefix in ("app", "source") for name in CONFIG_FILES}
+EVIDENCE_CLI_MEMBERS = {
+    f"{prefix}/runtime/runproof_runtime/effectwitness/competition_agent_{name}.py"
+    for prefix in ("app", "source") for name in ("verify_file", "investigate", "archive", "source_match")
+}
 APP = re.compile(r"app/(?:runtime/(?:[A-Za-z0-9_]+/)*[A-Za-z0-9_]+\.py|site/assets/[A-Za-z0-9_-]+\.(?:js|css|svg|png|webp|jpg|woff2))")
 SOURCE = re.compile(
     r"source/(?:index\.html|package(?:-lock)?\.json|tsconfig\.json|vite\.config\.ts|"
@@ -59,6 +63,12 @@ def check_config_members(files):
         raise ValueError("CONFIG_VERIFIER_SOURCE_MISMATCH")
 
 
+def check_evidence_cli_members(files):
+    present = EVIDENCE_CLI_MEMBERS & files.keys()
+    if present and present != EVIDENCE_CLI_MEMBERS:
+        raise ValueError("EVIDENCE_CLI_MEMBERS")
+
+
 def verify_extract(archive, target):
     raw = archive.read_bytes()
     sidecar = Path(str(archive) + ".sha256").read_text(encoding="ascii").split()
@@ -79,6 +89,7 @@ def verify_extract(archive, target):
     if not REQUIRED <= files.keys():
         raise ValueError("REQUIRED_MEMBERS: " + str(REQUIRED - files.keys()))
     check_config_members(files)
+    check_evidence_cli_members(files)
     manifest = json.loads(files["bundle-manifest.json"])
     if manifest["schema"] != "runproof-competition-complete/v1" or not re.fullmatch("[0-9a-f]{40}", manifest["source_commit"]):
         raise ValueError("MANIFEST_SCHEMA")
@@ -194,6 +205,16 @@ class AdmissionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "^CONFIG_VERIFIER_SOURCE_MISMATCH$"):
             check_config_members(complete | {source: b"different source"})
         self.assertFalse(member_admitted("app/integrations/config_center/save_flow.py", stat.S_IFREG | 0o644))
+
+    def test_web_evidence_cli_requires_its_app_and_source_modules(self):
+        check_evidence_cli_members({})
+        files = dict.fromkeys(EVIDENCE_CLI_MEMBERS, b"source bytes")
+        check_evidence_cli_members(files)
+        for name in sorted(EVIDENCE_CLI_MEMBERS):
+            with self.subTest(name=name):
+                self.assertTrue(member_admitted(name, stat.S_IFREG | 0o644))
+                with self.assertRaisesRegex(ValueError, "^EVIDENCE_CLI_MEMBERS$"):
+                    check_evidence_cli_members({path: raw for path, raw in files.items() if path != name})
 
     def test_rehashed_archives_retain_semantic_boundary(self):
         files = dict.fromkeys(REQUIRED - {"bundle-manifest.json"}, b"fixture")

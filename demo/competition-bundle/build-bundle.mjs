@@ -124,7 +124,7 @@ let sourceFixtures = {};
 if (complete) {
   const entry = runtimeRoot + "effectwitness/";
   const appFiles = pythonClosure([...runtime.slice(0, 3), entry + "competition_agent_gateway.py",
-    entry + "competition_agent_verify.py"]);
+    entry + "competition_agent_verify_file.py", entry + "competition_agent_investigate.py"]);
   const configVerifier = ["save_evidence", "save_handoff", "web_verify"]
     .map(name => "integrations/config_center/" + name + ".py");
   for (const name of [...appFiles, ...configVerifier]) copy(app + name, frozenBytes(name));

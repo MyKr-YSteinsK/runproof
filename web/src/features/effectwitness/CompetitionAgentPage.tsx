@@ -219,8 +219,8 @@ export function InvestigationUnavailable({ reason, label, witnessAvailable = fal
 function SavedEvidenceSourceRecovery({ label, id }: { label: Label; id?: string }) {
   return <details id={id} data-source-recovery>
     <summary>{label("查找匹配的源码并继续复核", "Find matching source and verify the file")}</summary>
-    <p>{label("适用于 INVESTIGATION_SOURCE_MISMATCH 和 WITNESS_SOURCE_MISMATCH。在 RunProof 仓库根目录打开 PowerShell，将 $py 设为已安装的 Python 路径，将 $file 设为这次要复核的原文件路径。",
-      "For INVESTIGATION_SOURCE_MISMATCH and WITNESS_SOURCE_MISMATCH, open PowerShell at the RunProof repository root. Set $py to the installed Python path and $file to the original file you want to verify.")}</p>
+    <p>{label("适用于 INVESTIGATION_SOURCE_MISMATCH 和 WITNESS_SOURCE_MISMATCH。在包含候选提交的 RunProof Git 仓库根目录打开 PowerShell，将 $py 设为已安装的 Python 路径，将 $file 设为这次要复核的原文件路径。",
+      "For INVESTIGATION_SOURCE_MISMATCH and WITNESS_SOURCE_MISMATCH, open PowerShell at the root of the RunProof Git checkout containing the candidate commits. Set $py to the installed Python path and $file to the original file you want to verify.")}</p>
     <CopyVerificationCommand heading={label("查找源码", "Find the source")}
       copyLabel={label("复制查找源码命令", "Copy the source search command")} command={sourceRecoveryCommand} label={label} />
     <dl aria-label={label("源码查找结果", "Source search results")}>
@@ -256,6 +256,11 @@ function SavedEvidenceSourceRecovery({ label, id }: { label: Label; id?: string 
 
 const agentFileVerifier = "runtime.runproof_runtime.effectwitness.competition_agent_verify_file";
 const agentInvestigator = "runtime.runproof_runtime.effectwitness.competition_agent_investigate";
+
+function evidenceShellLocation(label: Label) {
+  return label("在完整 Web 包的 app 目录或匹配的 RunProof 源码根目录打开 PowerShell。",
+    "Open PowerShell in the complete Web package’s app folder or at the root of the matching RunProof source.");
+}
 
 function fileVerificationCommand(file: "$file" | "$handoffFile" | "$currentFile" | "$firstFile" | "$verifyFile", hash?: string) {
   return `& $py -B -m ${agentFileVerifier} ${file}` + (hash === undefined ? "" : ` --expected-sha256 ${hash}`);
@@ -298,9 +303,9 @@ export function EvidenceVerification({ kind, hash, label }: {
   return <details>
     <summary>{kind === "investigation" ? label("独立复核调查报告", "Verify the investigation file")
       : label("独立复核原 Witness", "Verify the original Witness file")}</summary>
-    <p>{label(
-      "在 RunProof 仓库根目录打开 PowerShell。把 $py 设为已安装的 Python 路径，把 $file 设为这份下载文件的完整路径。设置变量时用引号包住路径，再运行下面的命令。",
-      "Open PowerShell in the RunProof repository root. Set $py to the installed Python path and $file to the full path of this download. Quote the paths when setting the variables, then run this command.",
+    <p>{evidenceShellLocation(label)}{" "}{label(
+      "把 $py 设为已安装的 Python 路径，把 $file 设为这份下载文件的完整路径。设置变量时用引号包住路径。",
+      "Set $py to the installed Python path and $file to the full path of this download. Quote both paths.",
     )}</p>
     <pre>{fileVerificationCommand("$file", hash)}</pre>
     <FileVerificationResults label={label} />
@@ -430,8 +435,8 @@ function PrepareSavedEvidenceCommand({ label }: { label: Label }) {
   }
 
   return <div className="ca-prepared-evidence">
-    <p>{label("填入路径及已有的可信指纹。复制命令，在 RunProof 仓库根目录的 PowerShell 运行。",
-      "Enter the paths and any trusted fingerprints. Copy the command and run it in PowerShell at the RunProof repository root.")}</p>
+    <p>{label("填入路径及已有的可信指纹，再复制命令。",
+      "Enter the paths and any trusted fingerprints, then copy the command.")}{" "}{evidenceShellLocation(label)}</p>
     <div className="ca-prepared-fields">
       <label htmlFor="ca-prepared-mode">{label("操作", "Evidence action")}
         <select id="ca-prepared-mode" value={mode} onChange={event => {
@@ -512,8 +517,8 @@ function ManualSavedEvidenceVerification({ label }: { label: Label }) {
   const comparisonCommand = fileComparisonCommand(fileVerificationCommand("$firstFile"), "$secondFile", label);
   return <details id="ca-saved-evidence-manual">
     <summary>{label("手动命令与其他核对", "Manual commands and other checks")}</summary>
-    <p>{label("在 RunProof 仓库根打开 PowerShell。把 $py 设为已安装的 Python 路径，把 $file 设为保存文件的完整路径。用引号包住路径。",
-      "Open PowerShell in the RunProof repository root. Set $py to the installed Python path and $file to the full path of the saved file. Quote both paths.")}</p>
+    <p>{evidenceShellLocation(label)}{" "}{label("把 $py 设为已安装的 Python 路径，把 $file 设为保存文件的完整路径。用引号包住路径。",
+      "Set $py to the installed Python path and $file to the full path of the saved file. Quote both paths.")}</p>
     <p>{label("如果有单独保存的可信记录，将对应文件的完整 SHA-256 指纹转为小写，赋给 $anchor，再运行指纹核验命令。",
       "To check the fingerprint, set $anchor to this file’s full SHA-256 in lowercase from a separately saved trusted record, then run the fingerprint command.")}</p>
     <div className="ca-columns">
@@ -603,9 +608,9 @@ export function HandoffEvidenceVerification({ sessionId, original, current, labe
   const comparisonCommand = fileComparisonCommand(handoffCommand, "$currentFile", label, current);
   return <details id="ca-handoff-verification">
     <summary>{label("独立复核两份报告", "Verify the two investigation files")}</summary>
-    <p>{label(
-      "只需保存的报告和匹配版本的源码。在 RunProof 仓库根目录打开 PowerShell，把 $py 设为已安装的 Python 路径。把 $handoffFile 和 $currentFile 分别设为交接原报告和另一份报告的完整路径，赋值时用引号包住路径。",
-      "Use the saved files and matching source. In PowerShell at the RunProof repository root, set $py to the installed Python path, and set $handoffFile and $currentFile to the quoted paths of the handoff file and the other report.",
+    <p>{evidenceShellLocation(label)}{" "}{label(
+      "把 $py 设为已安装的 Python 路径。把 $handoffFile 和 $currentFile 分别设为交接原报告和另一份报告的完整路径，赋值时用引号包住路径。",
+      "Set $py to the installed Python path, and set $handoffFile and $currentFile to the quoted paths of the handoff file and the other report.",
     )}</p>
     <p>{label("交接报告的 SHA-256 来自交接链接。请确认链接来自可信的交接记录。",
       "The handoff report digest comes from the link. Confirm the link against a trusted handoff record.")}</p>
@@ -1115,8 +1120,10 @@ export function AgentRequestRecovery({
     label("若可下载原 Witness，请单独保存。", "Save any original Witness separately."),
     "",
     label("网页服务关闭后的只读调查", "Read-only investigation with the web service stopped"),
-    label("先停止对原目录的写入。在 RunProof 仓库根目录打开 PowerShell。把 $py 设为已安装的 Python 路径，把 $owner 设为原数据目录的完整路径。",
-      "Stop writes to the original directory. Open PowerShell at the RunProof repository root. Set $py to the installed Python path and $owner to the full path of the original data directory."),
+    label("先停止对原目录的写入。", "Stop writes to the original directory."),
+    evidenceShellLocation(label),
+    label("把 $py 设为已安装的 Python 路径，把 $owner 设为原数据目录的完整路径。",
+      "Set $py to the installed Python path and $owner to the full path of the original data directory."),
     label("在原目录外的已有文件夹中给 $report 选一个新文件名。调查成功后才会创建文件。若提示 OUTPUT_EXISTS，换用新文件名。",
       "Set $report to a new file in an existing folder outside the data directory. The file is created once the investigation succeeds. If you see OUTPUT_EXISTS, choose a new filename."),
     `${terminal} --output $report ${summary}`,
