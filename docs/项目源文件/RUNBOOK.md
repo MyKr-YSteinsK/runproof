@@ -625,6 +625,16 @@ JSON 的 `cases` 保留逐笔核验，`manual_review` 只列出待人工的请�
 
 核验读接收目录中的原件，并沿用登记里的请求号和证据指纹。请使用与原证据匹配的 RunProof 源码。复制的文件发生变化、目录调错或缺少原件时，看返回的 `reason`，保留原报告和人工待办。 [RPF-314](https://github.com/MyKr-YSteinsK/runproof/issues/203)
 
+#### 对照补件前后的两批证据
+
+把原登记和补件后的登记分别传给 `--before-entry` 与 `--after-entry`。每笔都提供自己的可信登记指纹，每边一至八笔。两组都重新核验原件，然后按原请求及可核对的原身份对齐。
+
+```powershell
+& $py -E -S -B -X utf8 -m integrations.openjiuwen.compare_saved_batches --before-entry $entryA $pinA --after-entry $entryB $pinB
+```
+
+`CONFIRMED_AFTER_REVIEW` 表示原请求得到新的证据支持。两次结论和各自的登记指纹仍可查看。原身份不同、证据矛盾或上一批遗漏的人工待办仍会提示人工核对。退出 0 表示对照完成且无人工项，2 表示有人工项，3 表示登记或核验失败。 [RPF-316](https://github.com/MyKr-YSteinsK/runproof/issues/205)
+
 ### 复核跨域 Lab 的 RPF-59 原凭证
 
 用当前网页查看历史记录时，在仓库根准备两个 PowerShell 终端。两边的 `RPF_EW_LAB_GATEWAY_TOKEN` 使用同一个新随机值，至少 32 个字符。第一边的 `$py` 指向已核对的 CPython 3.14.7，第二边的 `$node` 指向已核对的 Node。

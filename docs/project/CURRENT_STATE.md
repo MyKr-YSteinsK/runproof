@@ -13,6 +13,7 @@
 | 一次复核多笔请求 | 操作者选定原登记文件和对应可信指纹。普通 Python、openJiuwen 原生 Workflow、JiuwenSwarm 和 Pydantic AI 均可批量核对两类证据，输出逐笔结论和人工待办。 [批量核对](../项目源文件/RUNBOOK.md#批量核对已保存的原请求) · [JiuwenSwarm](../项目源文件/RUNBOOK.md#在-jiuwenswarm-里复核同一批请求) |
 | 在第三方工作流转人工 | LangGraph 1.3.2 在出现待办时暂停，交出原请求。人工可在当前进程确认接手，流程保留原结论与停写要求。 [LangGraph](../项目源文件/RUNBOOK.md#让-langgraph-把证据不足的请求交给人工) |
 | 留存一批结论并独立复核 | 终端可保存报告和指纹。工作台在本机打开报告，逐笔显示保存时的结论并筛出人工待办。接手人可在新目录用原登记与证据副本重算同一份报告。 [复核报告](../项目源文件/RUNBOOK.md#保存批量结论并交给他人复核) · [换目录](../项目源文件/RUNBOOK.md#换目录接手同一份批量报告) |
+| 对照补件前后 | 分别核对两批选定原件，按原请求及原身份对齐。显示哪笔补到证据、哪笔结果没变，以及仍待人工的请求。 [两批对照](../项目源文件/RUNBOOK.md#对照补件前后的两批证据) |
 | 调查实际工具副作用 | 本地 Reference Agent 使用受控 SQLite。会话时间线保留执行时的独立读回，可另存当前调查与原 Witness，按请求、会话、操作或收据号定位。可信摘要可核对文件身份，签发者未独立建立。可在无服务时核对本机保全材料。 [本地操作](../项目源文件/RUNBOOK.md#本地-reference-agent) · [离线复核](../项目源文件/RUNBOOK.md#核对收到的调查和原凭证) |
 | 对照超时后的业务状态 | 在合成数据上用相同的超时对照三种结果。能证实提交时继续，能证实回滚时结束，证据不足时转人工。用独立进程按 SQLite、事件和匹配的源码核验。 [离线运行](../项目源文件/RUNBOOK.md#三分钟离线演练) · [已审查回放](../../demo/rpf-133/index.html) |
 | 工程质量和回归 | Golden Demo 含有状态运行、失败调查、回归和只读发布判断。Java/Spring、PostgreSQL、Python 任务执行器与 Web 的链路各有证据。 [工程验证](../DEMO.zh-CN.md) · [当前检查范围](../../ci/runtime-product-coverage-scope.json) |
@@ -52,6 +53,7 @@ RPF-301 完整 Web 提交 `caf273b498c593371deec04cfd6a6340a8b1500c` 通过 579 
 
 | 任务 | 本机验收 | 交付回执 |
 | --- | --- | --- |
+| [RPF-316](https://github.com/MyKr-YSteinsK/runproof/issues/205) | 实际合成配置请求补到读回后由待人工变为已确认，同时保留原结论。打乱顺序仍匹配原请求，上一批遗漏的待办继续显示。测过错摘要、换请求、不同身份和矛盾结论。 | `.local/rpf-316/delivery-comparison.json` · `.local/rpf-316/delivery.json` |
 | [RPF-315](https://github.com/MyKr-YSteinsK/runproof/issues/204) | 真实 LangGraph 在有人工待办时中断。原请求在人工接手后仍待处理，复核只运行一次，`approve` 输入无法继续。全确认批次可直接结束，报告与普通 Python 重算相同。 | `.local/rpf-315/delivery-langgraph.json` · `.local/rpf-315/delivery.json` |
 | [RPF-314](https://github.com/MyKr-YSteinsK/runproof/issues/203) | 四笔原件在两个含空格的新目录重算出同一份报告。审计禁止读取发送方证据目录，旧入口、错登记指纹和调错目录均未通过，原件保持。 | `.local/rpf-314/delivery-transfer.json` · `.local/rpf-314/delivery.json` |
 | [RPF-313](https://github.com/MyKr-YSteinsK/runproof/issues/202) | 真实 Pydantic AI 每批只调用一次只读工具。四笔混合与三笔已确认报告的原始字节与既有 Python/openJiuwen 报告相同，旧单笔调用仍可用。 | `.local/rpf-313/delivery-agent.json` · `.local/rpf-313/delivery.json` |

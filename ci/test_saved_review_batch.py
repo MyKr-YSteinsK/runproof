@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import patch
 
 from integrations.jiuwenswarm import prepare_saved_batch
-from integrations.openjiuwen import batch_report, review_batch
+from integrations.openjiuwen import batch_report, compare_saved_batches, review_batch
 from integrations.pydantic_ai import review_saved
 
 
@@ -233,3 +233,48 @@ class SavedReviewBatchTests(unittest.TestCase):
             status, result = self.call("--entry", file, "0" * 64, "--engine", "langgraph")
         runner.assert_not_called()
         self.assertEqual((status, result), (3, {"status": "REJECTED", "reason": "ENTRY_DIGEST_MISMATCH"}))
+
+
+class CompareSavedBatchTests(unittest.TestCase):
+    key = ("inspect_config_save", "original-request")
+
+    def row(self, status, intent="a", reason=None):
+        payload = {"status": status, "intentSha256": intent * 64, "handoffVerification": "VERIFIED_ANCHORED",
+                   "next": "MANUAL_REVIEW_NO_REPLAY" if status == "NEEDS_REVIEW" else "REVIEW_SAVED_EVIDENCE"}
+        if reason:
+            payload["reason"] = reason
+        return {"entry_sha256": "b" * 64, "evidence": payload}
+
+    def test_comparison_confirms_the_same_original_request_after_added_evidence(self):
+        before = self.row("NEEDS_REVIEW", reason="READBACK_UNAVAILABLE")
+        after = self.row("CONFIRMED_COMMITTED")
+        comparison = compare_saved_batches.compare({self.key: before}, {self.key: after})
+        self.assertEqual(comparison["status"], "BATCH_COMPARISON_CHECKED")
+        self.assertEqual(comparison["cases"], [{
+            "tool": self.key[0], "request_id": self.key[1], "comparison": "CONFIRMED_AFTER_REVIEW",
+            "before": before, "after": after, "requires_manual_review": False,
+        }])
+
+    def test_comparison_holds_conflicts_even_when_the_latest_entry_is_confirmed(self):
+        after = self.row("CONFIRMED_COMMITTED")
+        examples = [
+            (self.row("CONFIRMED_COMMITTED", intent="c"), "ORIGINAL_IDENTITY_MISMATCH"),
+            (self.row("CONFIRMED_ROLLED_BACK"), "CONTRADICTORY_EVIDENCE"),
+            (self.row("NEEDS_REVIEW", reason="CONTRADICTORY_EVIDENCE"), "CONTRADICTORY_EVIDENCE"),
+            ({"entry_sha256": "c" * 64, "evidence": {"status": "REJECTED"}}, "ORIGINAL_IDENTITY_UNAVAILABLE"),
+        ]
+        for before, reason in examples:
+            with self.subTest(reason=reason):
+                comparison = compare_saved_batches.compare({self.key: before}, {self.key: after})
+                self.assertEqual(comparison["manual_review"], [{"tool": self.key[0], "request_id": self.key[1], "reason": reason}])
+                self.assertEqual(comparison["cases"][0]["before"], before)
+                self.assertEqual(comparison["cases"][0]["after"], after)
+
+    def test_comparison_retains_an_unresolved_request_omitted_from_the_new_selection(self):
+        old = self.row("NEEDS_REVIEW", reason="READBACK_UNAVAILABLE")
+        added = "inspect_config_save", "a-different-request"
+        comparison = compare_saved_batches.compare({self.key: old}, {added: self.row("CONFIRMED_COMMITTED")})
+        self.assertEqual([case["comparison"] for case in comparison["cases"]], ["REMOVED_FROM_SELECTION", "ADDED_TO_SELECTION"])
+        self.assertEqual(comparison["manual_review"], [{
+            "tool": self.key[0], "request_id": self.key[1], "reason": "REMOVED_FROM_SELECTION",
+        }])

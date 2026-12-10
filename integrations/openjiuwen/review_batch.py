@@ -39,11 +39,15 @@ def inspect_selections(selected):
             for tool, request, inspect in selected]
 
 
+def requires_manual_review(evidence):
+    return evidence.get("status") not in CONFIRMED or evidence.get("next") != "REVIEW_SAVED_EVIDENCE"
+
+
 def summarize(cases):
     manual = [
         {"tool": row["tool"], "request_id": row["request_id"]}
         for row in cases
-        if row["evidence"].get("status") not in CONFIRMED or row["evidence"].get("next") != "REVIEW_SAVED_EVIDENCE"
+        if requires_manual_review(row["evidence"])
     ]
     return {"status": "MANUAL_REVIEW_REQUIRED" if manual else "SAVED_REVIEWS_CHECKED",
             "checked": len(cases), "manual_review": manual, "cases": cases, "provider_requests": 0}
