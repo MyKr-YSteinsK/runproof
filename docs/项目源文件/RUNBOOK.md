@@ -763,6 +763,18 @@ python -B -m runtime.runproof_runtime --agent-profile incident-remediation-agent
 & $py -B -m integrations.config_center.save_flow $caseDir --inspect --intent-sha256 $intentPin --request-sha256 $requestPin --snapshot-sha256 $snapshotPin
 ```
 
+### 核对 ConfigCenter 的三种处置
+
+收到受控演练的对照目录时，用普通 Python 核对保存、回滚与转人工三格。将目录放进当前检出的 `.local/` 下，并经可信渠道另取 `comparison.json` 的 SHA-256。 [RPF-298](https://github.com/MyKr-YSteinsK/runproof/issues/187)
+
+```powershell
+& $py -E -S -B -X utf8 -m demo.config_save_comparison $configComparison --expect-index-sha256 $configIndexPin --summary zh-CN
+```
+
+目录的三个子目录依次是 `committed`、`rolled-back`、`needs-review`。每格有 `handoff.txt` 和 `intent.json`。交接登记了读回时，同格提供 `snapshot.json`。从已有的 `config-save --print-handoff` 获取交接，保存原字节。`comparison.json` 的 `schema` 是 `runproof-config-save-comparison/v1`，`handoffSha256` 将三个子目录名映射到各自交接文本的原字节摘要。
+
+`CONFIGCENTER_COMPARISON_CHECKED` 表示三格可按各自原件复核。读回不足的一格仍提示转人工，原请求需继续保留。输出列出原请求、来源摘要和证据支持的版本。已实测的保存与缺读回用隔离 MySQL，有确定回滚证据的是隔离 H2。遇到拒绝时按结果里的 `case` 检查同格材料。
+
 ### 用 JiuwenSwarm 核对 ConfigCenter 保存交接
 
 使用网页下载的 v1 交接说明，或将终端 `--print-handoff` 产出的说明保存为文本。随可信交接取得说明的 SHA-256、原意图和说明中登记的快照。运行 `integrations.jiuwenswarm.prepare_config_save` 复核原件并生成本机 MCP 注册项。原请求号由命令从说明取得，文件按核验时的原字节放入新隔离目录。登记生成的条目后，用原请求号调用 `inspect_config_save`。 [准备命令](../../integrations/jiuwenswarm/README.md#verify-a-saved-configcenter-handoff) · [RPF-266](https://github.com/MyKr-YSteinsK/runproof/issues/155)

@@ -22,6 +22,7 @@
 | openJiuwen 六格的原运行、原页和对照页 | 用一次 `rehearse` 生成同场的 `run/`、`index.html`、`score.html`。接手者用普通 Python 一起核对。交接时可经可信渠道另给报告内容摘要，以便识别拿错的整场。 [六格运行与接手](RUNBOOK.md#openjiuwen-复赛对照演练) |
 | Reference Agent 调查、原 Witness 和可信指纹 | 从调查与原凭证核对同一次执行，查看保存的业务读回。有未确认效果时保留原请求，查明前暂停再次写入。 [Reference Agent 核验步骤](RUNBOOK.md#核对收到的调查和原凭证) |
 | ConfigCenter 说明文件、可信指纹、原意图和说明登记的快照 | 网页可选文件载入，终端先核对说明字节。收到可信补充快照后，可对照原判断和补件支持的结论。 [ConfigCenter 核验步骤](RUNBOOK.md#核对一次-configcenter-保存) |
+| ConfigCenter 受控演练三种处置的目录 | 将三格交接和原件保持在一起，并从可信渠道取得总清单指纹，一次复核整目录。 [三种处置的复核](RUNBOOK.md#核对-configcenter-的三种处置) |
 | 已准备的本机注册文件 | 用普通 Python、JiuwenSwarm 或固定回复的 Pydantic AI 复核。换环境时用原件重新准备。有独立可信的注册文件指纹时一并核对。 [JiuwenSwarm 准备](../../integrations/jiuwenswarm/README.md) · [Pydantic AI 复核](RUNBOOK.md#用-pydantic-ai-对照同一份保存证据) |
 
 RPF-251～288 的原始交付回执仍在各自任务目录。新索引关联实际提交和每一轮的独立检查。 [交付说明](../project/CURRENT_STATE.md#本轮连续交付)

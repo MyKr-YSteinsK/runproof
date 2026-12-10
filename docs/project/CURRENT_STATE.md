@@ -39,10 +39,11 @@ RPF-289 将上述 38 份本机回执与精确提交归入 `.local/rpf-289/phase-
 
 ### 参赛入口与对照
 
-RPF-296 的完整演练提交 `54fc5708e4a3b66bff122d89b0bfdcba4b0b9c83` 通过 574 项产品检查。Canonical 同一提交在 987 项必需检查中缺项 0。 [产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/48485501497/job/148943230429) · [Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/48485501571/job/148943230910)
+RPF-297 的交换占位修复提交 `a697eb70807107b13870910040b9c9f606943a69` 通过 575 项产品检查。Canonical 同一提交在 987 项必需检查中缺项 0。 [产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/48487764318/job/148950842043) · [Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/48487764061/job/148950841449)
 
 | 任务 | 本机验收 | 交付回执 |
 | --- | --- | --- |
+| [RPF-298](https://github.com/MyKr-YSteinsK/runproof/issues/187) | ConfigCenter 保存、回滚与转人工可按整目录复查。两次真实 H2 回滚原操作各发一次，关闭服务后从同字节副本查到版本 1 且无原回执和历史。整组复核两次通过，7 个错搭及缺件场景拒绝。 | `.local/rpf-298/acceptance.json` · `.local/rpf-298/delivery.json` |
 | [RPF-297](https://github.com/MyKr-YSteinsK/runproof/issues/186) | 复核发送占位与回复的原请求绑定。两套独占 ConfigCenter/MySQL 合成库实跑，6 笔原操作各发送一次，4 次重试提议被拦。业务读回确认 4 笔，权限不足的 2 笔转人工。三类进程已关闭，普通 Python 重核通过。 | `.local/rpf-297/acceptance.json` · `.local/rpf-297/delivery.json` |
 | [RPF-296](https://github.com/MyKr-YSteinsK/runproof/issues/185) | 一条命令生成同场原件、原页和对照页。真实固定回复 SDK 在两个新进程实跑，默认目录 54.5 秒、显式目录 11.4 秒。每轮两次拒绝、退款重试 0、Provider 0，三个无 SDK 接手检查通过。 | `.local/rpf-296/delivery.json` |
 | [RPF-295](https://github.com/MyKr-YSteinsK/runproof/issues/184) | 普通 Python 用一条目录路径核对六格原件与两页。两个真实 SDK 接收目录通过，错换任一页、错整场、少件与无效摘要共 7 个对照拒绝，输入字节与修改时间保持。 | `.local/rpf-295/delivery.json` |

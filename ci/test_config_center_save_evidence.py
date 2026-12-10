@@ -13,6 +13,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
+from demo import config_save_comparison
 from integrations.config_center import save_evidence
 from integrations.config_center.save_evidence import INTENT, ROLLBACK_KIND, SNAPSHOT, InvalidEvidence, inspect_save, main
 from integrations.config_center.save_handoff import HEADER, handoff_text, verified_handoff
@@ -63,6 +64,47 @@ def uploaded(raw):
 
 
 class ConfigCenterSaveEvidenceTests(unittest.TestCase):
+    def test_comparison_checks_each_role_and_its_pinned_handoff(self):
+        scratch = Path(self.enterContext(TemporaryDirectory())).resolve()
+        bundle = scratch / "same inputs"
+        pins = {}
+        for role in config_save_comparison.CASES:
+            folder = bundle / role
+            folder.mkdir(parents=True)
+            intent, snapshot = observations()
+            for document in (intent, snapshot):
+                document["operation"]["number"] = role
+            if role == "rolled-back":
+                snapshot.update(receipt=None, originalHistory=None, current=state(1, "1"),
+                                historyCount=0, namespaceRevision=0)
+                snapshot["rollback"] = {"kind": ROLLBACK_KIND, "httpStatus": 500, "serverLogSha256": "d" * 64}
+            if role == "needs-review":
+                snapshot = None
+            intent_pin = write_json(folder / "intent.json", intent)
+            snapshot_pin = write_json(folder / "snapshot.json", snapshot) if snapshot else None
+            note = verified_handoff(inspect_save(intent, snapshot), 1, intent_pin, snapshot_pin)
+            raw = handoff_text(note).encode("ascii")
+            (folder / "handoff.txt").write_bytes(raw)
+            pins[role] = sha256(raw).hexdigest()
+
+        index = bundle / "comparison.json"
+        manifest = {"schema": config_save_comparison.SCHEMA, "handoffSha256": pins}
+        pin = write_json(index, manifest)
+        with patch.object(config_save_comparison, "LOCAL", scratch):
+            result = config_save_comparison.verify_folder(bundle, pin)
+            self.assertEqual(result["status"], "CONFIGCENTER_COMPARISON_CHECKED")
+            self.assertEqual([row["status"] for row in result["cases"]], list(config_save_comparison.CASES.values()))
+            self.assertEqual(result["cases"][2]["reason"], "READBACK_UNAVAILABLE")
+            self.assertEqual(config_save_comparison.verify_folder(bundle, "0" * 64)["reason"], "FILE_DIGEST_MISMATCH")
+            (bundle / "needs-review/snapshot.json").write_bytes((bundle / "committed/snapshot.json").read_bytes())
+            self.assertEqual(config_save_comparison.verify_folder(bundle, pin), {
+                "status": "REJECTED", "reason": "HANDOFF_SNAPSHOT_UNEXPECTED", "case": "needs-review",
+            })
+            (bundle / "committed/handoff.txt").write_bytes((bundle / "rolled-back/handoff.txt").read_bytes())
+            self.assertEqual(config_save_comparison.verify_folder(bundle, pin), {
+                "status": "REJECTED", "reason": "HANDOFF_DIGEST_MISMATCH", "case": "committed",
+            })
+
     def test_confirmation_keeps_original_result_when_current_version_is_newer(self):
         intent, snapshot = observations()
         for current in (state(2, "2"), state(3, "3")):
