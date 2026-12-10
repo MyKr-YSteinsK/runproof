@@ -10,7 +10,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from demo import openjiuwen_score
+from demo import check_competition, openjiuwen_score
 from runtime.tests.test_effectwitness_timeout_experiment import TimeoutExperimentTests as TimeoutExperimentTests
 from runtime.runproof_runtime.effectwitness import product_local_session, timeout_experiment as experiment, timeout_jiuwen as jiuwen
 from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical, strict
@@ -201,3 +201,26 @@ class CompetitionStartupTests(unittest.TestCase):
                              [Path(first["reference"]), Path(second["reference"])])
             with self.assertRaisesRegex(ValueError, "^OUTPUT_EXISTS$"):
                 openjiuwen_score.rehearse(Path(second["folder"]))
+
+    def test_competition_check_keeps_scene_results_and_identifies_rejection(self):
+        refund = {"status": "OPENJIUWEN_FOLDER_CHECKED", "sessions": 6, "refused_config_proposals": 2, "refund_retries": 0}
+        primary = self.root / "refund"
+        optional = (self.root / "config", "1" * 64)
+        report = "0" * 64
+        rejection = {"status": "REJECTED", "case": "needs-review", "reason": "HANDOFF_DIGEST_MISMATCH"}
+        with (patch.object(openjiuwen_score, "verify_folder", return_value=refund) as verify_refund,
+              patch.object(check_competition.config_save_comparison, "verify_folder", return_value=rejection) as verify_config):
+            basic = check_competition.verify_scenarios(primary, report)
+            self.assertEqual(basic, {"status": "COMPETITION_SCENARIOS_CHECKED", "openjiuwen": refund})
+            verify_refund.assert_called_once_with(primary, report)
+            verify_config.assert_not_called()
+            result = check_competition.verify_scenarios(primary, report, optional)
+            self.assertEqual(result, {"status": "REJECTED", "failed_scenario": "configcenter",
+                                      "openjiuwen": refund, "configcenter": rejection})
+            verify_config.assert_called_once_with(*optional)
+            verify_refund.side_effect = ValueError("REPORT_SHA256_MISMATCH")
+            verify_config.reset_mock()
+            result = check_competition.verify_scenarios(primary, report, optional)
+            self.assertEqual(result, {"status": "REJECTED", "failed_scenario": "openjiuwen",
+                                      "openjiuwen": {"status": "REJECTED", "reason": "REPORT_SHA256_MISMATCH"}})
+            verify_config.assert_not_called()

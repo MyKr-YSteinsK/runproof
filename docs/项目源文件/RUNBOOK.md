@@ -1,6 +1,6 @@
 # RunProof 运行与恢复
 
-现场展示从 [三分钟离线演练](#三分钟离线演练) 开始。查运行中的业务效果用 [本地 Reference Agent](#本地-reference-agent)。手中已有文件时，走 [离线核对](#核对收到的调查和原凭证)。CI 与发行证据各按 [CI 和交付](#ci-和交付) 查询。
+现场展示从 [三分钟离线演练](#三分钟离线演练) 开始。收到两种演练的原件时用 [场景核对](#核对两种已保存的业务场景)。查运行中的业务效果用 [本地 Reference Agent](#本地-reference-agent)，已有的单笔调查从 [离线核对](#核对收到的调查和原凭证) 接手。CI 与发行证据各按 [CI 和交付](#ci-和交付) 查询。
 
 ## 环境
 
@@ -73,6 +73,17 @@ $demo = $rehearsal.folder
 `OPENJIUWEN_FOLDER_CHECKED` 同时核对原始运行和两页，结果列出两页及原报告文件的字节 SHA-256。交接人若另行提供可信的报告**内容**摘要，追加 `--expect-report-sha256` 和 `report_sha256` 的值，用来认出拿错的整场。若报告文件缺件或提示 `DEMO_HTML_MISSING`、`SCORE_HTML_MISSING`，请从交接人取得同一场的原件。 [RPF-295](https://github.com/MyKr-YSteinsK/runproof/issues/184)
 
 如果出现 `SDK_STARTUP_FAILED`，先核对解释器和依赖锁，再检查本次 `run/framework/` 的审计记录和启动错误。`SDK_REQUIRES_FRESH_PROCESS` 时，按上述命令启动新的 Python 进程。失败目录用于排查，重跑时换用新路径。 [演练讲解顺序](../project/STAGE_CLOSEOUT.md#openjiuwen-复赛演练稿) · [RPF-253](https://github.com/MyKr-YSteinsK/runproof/issues/142)
+
+### 核对两种已保存的业务场景
+
+让 `$py` 指向已安装且带 SQLite 的普通 CPython。把已收到的退款目录放进 `.local/rpf-128-129/` 并记为 `$refundFolder`。从可信渠道取得原退款报告的内容摘要 `$refundReportPin`。只核对主场时运行第一条。
+
+```powershell
+& $py -E -S -B -X utf8 -m demo.check_competition $refundFolder --expect-report-sha256 $refundReportPin --summary zh-CN
+& $py -E -S -B -X utf8 -m demo.check_competition $refundFolder --expect-report-sha256 $refundReportPin --config $configComparison --expect-config-index-sha256 $configIndexPin --summary zh-CN
+```
+
+第二条还需收到 [ConfigCenter 三格的对照目录](#核对-configcenter-的三种处置) 和 `comparison.json` 的可信文件摘要。核对成功时可看到退款六格的两次拒绝、零退款重试，以及配置保存的已提交、已回滚和转人工。配置保存与读回受限在隔离 MySQL 复核，回滚来自独立的隔离 H2。退出 0 表示所选原件与处置通过核验。退出 3 时从 `failed_scenario` 和该场的 `reason` 查看需要重取的原件。 [RPF-299](https://github.com/MyKr-YSteinsK/runproof/issues/188)
 
 ### 从 ConfigCenter 读取讲解稿语言
 

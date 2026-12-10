@@ -24,6 +24,8 @@ python -B -m demo.rpf133_offline rehearse
 
 现场也可在 Windows 用锁定的 openJiuwen SDK 实跑六格对照。框架使用本地固定模型回复，接手人只需普通 Python 就能核对页面和原始记录。 [openJiuwen 演练](docs/项目源文件/RUNBOOK.md#openjiuwen-复赛对照演练)
 
+收到保存好的退款对照与可选的 ConfigCenter 受控保存对照时，可用同一条只读命令核对。两种场景分别使用自己的原件和可信摘要。 [核对两种业务场景](docs/项目源文件/RUNBOOK.md#核对两种已保存的业务场景)
+
 在演练命令加上 `--config-center-port`，可以从本机测试实例读取讲解稿语言并生成 `brief.md`。讲解稿会标明配置版本或使用内置语言的原因。离线复核仍使用 HTML 与原始的 `run/`。 [ConfigCenter 演练](docs/项目源文件/RUNBOOK.md#从-configcenter-读取讲解稿语言)
 
 ## 在网页调查一次会话

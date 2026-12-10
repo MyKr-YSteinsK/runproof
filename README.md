@@ -24,6 +24,8 @@ Open the `html` path in the command output. Keep it and its sibling `run/` toget
 
 For a live framework demonstration on Windows, use the locked openJiuwen SDK to generate a six-case comparison with fixed model replies. An independent Python process can verify the page and run records even without the SDK. [openJiuwen rehearsal](docs/项目源文件/RUNBOOK.md#openjiuwen-复赛对照演练)
 
+The saved refund comparison and the optional controlled ConfigCenter save comparison share a read-only verification command. Each scenario uses its own original records and trusted digest. [Verify the saved scenarios](docs/项目源文件/RUNBOOK.md#核对两种已保存的业务场景)
+
 Add `--config-center-port` to read a presentation locale from a local test instance and generate `brief.md`. The handout shows the configuration version or why it used the built-in locale. Offline verification still takes the HTML and `run/`. [ConfigCenter rehearsal](docs/项目源文件/RUNBOOK.md#从-configcenter-读取讲解稿语言)
 
 ## Investigate a session in the browser

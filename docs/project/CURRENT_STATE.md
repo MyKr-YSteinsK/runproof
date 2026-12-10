@@ -39,10 +39,11 @@ RPF-289 将上述 38 份本机回执与精确提交归入 `.local/rpf-289/phase-
 
 ### 参赛入口与对照
 
-RPF-297 的交换占位修复提交 `a697eb70807107b13870910040b9c9f606943a69` 通过 575 项产品检查。Canonical 同一提交在 987 项必需检查中缺项 0。 [产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/48487764318/job/148950842043) · [Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/48487764061/job/148950841449)
+十轮本机和远端原始交付汇总见 `.local/rpf-299/series-summary.json`。RPF-298 的独立 ConfigCenter 对照提交 `cfb3629b6c6c1d84a3394824928834ea52d9af4d` 通过 576 项产品检查。Canonical 同一提交在 987 项必需检查中缺项 0。 [产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/48490493819/job/148959917374) · [Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/48490493818/job/148959917846)
 
 | 任务 | 本机验收 | 交付回执 |
 | --- | --- | --- |
+| [RPF-299](https://github.com/MyKr-YSteinsK/runproof/issues/188) | 一条只读命令复核退款与可选的 ConfigCenter 场景。两个新接收目录与单场方式通过，五个错整场、缺摘要和改字节对照拒绝。普通 Python 在禁止文件写入、网络和子进程的审计下复核。 | `.local/rpf-299/acceptance.json` · `.local/rpf-299/delivery.json` |
 | [RPF-298](https://github.com/MyKr-YSteinsK/runproof/issues/187) | ConfigCenter 保存、回滚与转人工可按整目录复查。两次真实 H2 回滚原操作各发一次，关闭服务后从同字节副本查到版本 1 且无原回执和历史。整组复核两次通过，7 个错搭及缺件场景拒绝。 | `.local/rpf-298/acceptance.json` · `.local/rpf-298/delivery.json` |
 | [RPF-297](https://github.com/MyKr-YSteinsK/runproof/issues/186) | 复核发送占位与回复的原请求绑定。两套独占 ConfigCenter/MySQL 合成库实跑，6 笔原操作各发送一次，4 次重试提议被拦。业务读回确认 4 笔，权限不足的 2 笔转人工。三类进程已关闭，普通 Python 重核通过。 | `.local/rpf-297/acceptance.json` · `.local/rpf-297/delivery.json` |
 | [RPF-296](https://github.com/MyKr-YSteinsK/runproof/issues/185) | 一条命令生成同场原件、原页和对照页。真实固定回复 SDK 在两个新进程实跑，默认目录 54.5 秒、显式目录 11.4 秒。每轮两次拒绝、退款重试 0、Provider 0，三个无 SDK 接手检查通过。 | `.local/rpf-296/delivery.json` |
@@ -55,6 +56,6 @@ RPF-297 的交换占位修复提交 `a697eb70807107b13870910040b9c9f606943a69` �
 
 ## 当前风险与下一阶段
 
-接手人需要从可信渠道取得原件指纹。注册文件指向创建它的本机目录，换机器时用原件重新准备；缺证据时保留原请求和停写。年度赛事的账户资格、当前材料规范及实际投递须核对赛事后台。后续按首先跑通评委入口、再增加已验证业务对照、最后冻结候选的顺序推进。 [竞赛任务与验收](../项目源文件/UPGRADE_REVIEW.md#参赛执行计划)
+接手人需要从可信渠道取得原件指纹。注册文件指向创建它的本机目录，换机器时用原件重新准备。缺证据时保留原请求和停写。退款与受控 ConfigCenter 接手均已实测。下一阶段核对赛事账号与正式提交格式，整理来源、许可和本次贡献，再冻结可以从原件复跑的候选。 [竞赛任务与验收](../项目源文件/UPGRADE_REVIEW.md#参赛执行计划)
 
 合成环境中的运行、接口兼容和实际跨仓应用各有证据边界。旧业务账本、Witness、Source Map 与封存件按原源码复核。RPF-74 的不确定效果后重试继续作为反例。 [历史与本机保全](../history/MAINTENANCE_ARCHIVE.md)

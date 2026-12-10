@@ -8,6 +8,7 @@
 
 | 想查什么 | 入口 |
 | --- | --- |
+| RPF-290～299 十轮交付和最终主线 | `.local/rpf-299/series-summary.json`。每轮条目指向实际 Issue、提交、两套检查与保全回执。 [本轮结果](../project/STAGE_CLOSEOUT.md#复赛工程验收) |
 | 项目说明、执行规则和下一阶段任务 | 包内 `source-docs/`。仓库中从 [当前状态](../project/CURRENT_STATE.md) 进入 [参赛执行计划](UPGRADE_REVIEW.md#参赛执行计划)。 |
 | RPF-251～289 交付和检查 | 包内 `evidence/phase-index.json`、`evidence/deliveries/` 与 `evidence/ci/`。每条回执有实际提交。 |
 | 独立复核训练用合成原件 | 包内 `evidence/verification/`。README 和案例清单列普通 Python 的接手命令、受检原件和预期。 |
@@ -18,6 +19,7 @@
 
 | 手中的材料 | 接手操作 |
 | --- | --- |
+| 退款六格和 ConfigCenter 三格的演练目录 | 各自保留原件和可信摘要，用一条命令核对两场，也可先独立核对退款。 [两种场景的接手命令](RUNBOOK.md#核对两种已保存的业务场景) |
 | 离线三格演练的完整目录 | 先确认其中有 `index.html` 和 `run/`。把整个目录放入匹配源码的受控范围，只给 `verify` 一个接收目录。 [复核整目录](RUNBOOK.md#三分钟离线演练) |
 | openJiuwen 六格的原运行、原页和对照页 | 用一次 `rehearse` 生成同场的 `run/`、`index.html`、`score.html`。接手者用普通 Python 一起核对。交接时可经可信渠道另给报告内容摘要，以便识别拿错的整场。 [六格运行与接手](RUNBOOK.md#openjiuwen-复赛对照演练) |
 | Reference Agent 调查、原 Witness 和可信指纹 | 从调查与原凭证核对同一次执行，查看保存的业务读回。有未确认效果时保留原请求，查明前暂停再次写入。 [Reference Agent 核验步骤](RUNBOOK.md#核对收到的调查和原凭证) |
