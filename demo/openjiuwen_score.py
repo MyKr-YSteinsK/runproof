@@ -1,10 +1,11 @@
-"""Review the observed outcomes of a verified openJiuwen rehearsal."""
+"""Run and independently check the openJiuwen timeout comparison."""
 import argparse
 from hashlib import sha256
 from html import escape
 from pathlib import Path
 import re
 import sqlite3
+from uuid import uuid4
 
 from runtime.runproof_runtime.effectwitness import timeout_experiment as experiment
 from runtime.runproof_runtime.effectwitness.policy_evaluation import _read, _write
@@ -13,6 +14,7 @@ from runtime.runproof_runtime.effectwitness.timeout_demo import ACTIONS, FINDING
 
 
 POLICIES = {"follow": "按证据提议", "sequence": "固定顺序提议"}
+REHEARSAL_ROOT = Path(__file__).resolve().parents[1] / ".local" / experiment.SCOPE
 SCORE_STYLE = """
 .totals { display: flex; flex-wrap: wrap; gap: .5rem 2rem; margin: 1.1rem 0 .5rem; }
 .totals div { min-width: 8rem; }
@@ -137,6 +139,25 @@ def verify_folder(folder, expected_report=None):
     return result
 
 
+def rehearse(folder=None):
+    if folder is None:
+        folder = REHEARSAL_ROOT / f"openjiuwen-{uuid4().hex}"
+    folder = experiment.scope(folder)
+    experiment.rehearse_openjiuwen(folder)
+    run = folder / "run"
+    score = folder / "score.html"
+    summary = review(run)
+    page = _handle_html(summary, run, score, None)
+    return {
+        "status": "OPENJIUWEN_SCORE_REHEARSED", "folder": folder.as_posix(),
+        "reference": run.as_posix(), "html": (folder / "index.html").as_posix(),
+        "score_html": score.as_posix(), "score_html_sha256": page["sha256"],
+        **{key: summary[key] for key in (
+            "run_id", "report_sha256", "sessions", "refused_config_proposals", "refund_retries", "provider_requests",
+        )},
+    }
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -148,10 +169,14 @@ def main(argv=None):
     verify = commands.add_parser("verify", help="verify the original run and both pages in one directory")
     verify.add_argument("folder", type=Path, help="directory containing run/, index.html and score.html")
     verify.add_argument("--expect-report-sha256", help="report content SHA-256 obtained from a trusted source")
+    new = commands.add_parser("rehearse", help="run a new six-case comparison and export both offline pages")
+    new.add_argument("folder", nargs="?", type=Path, help="new output directory under .local/rpf-128-129/")
     args = parser.parse_args(argv)
     try:
         if args.command == "verify":
             result = verify_folder(args.folder, args.expect_report_sha256)
+        elif args.command == "rehearse":
+            result = rehearse(args.folder)
         else:
             result = review(args.run)
             if args.html is not None or args.check_html is not None:

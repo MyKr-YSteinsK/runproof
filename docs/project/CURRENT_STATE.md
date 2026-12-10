@@ -39,10 +39,11 @@ RPF-289 将上述 38 份本机回执与精确提交归入 `.local/rpf-289/phase-
 
 ### 参赛入口与对照
 
-RPF-294 的对照页提交 `64f1833237ed559da1e806f890ff37f492792d27` 通过 572 项产品检查。Canonical 同一提交在 987 项必需检查中缺项 0。 [产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/48481517104/job/148930013631) · [Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/48481517150/job/148930011857)
+RPF-295 的接手提交 `8b1421e6473a588392a597c2ea89e603e763dc02` 通过 573 项产品检查。Canonical 同一提交在 987 项必需检查中缺项 0。 [产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/48483508247/job/148936644791) · [Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/48483508254/job/148936645118)
 
 | 任务 | 本机验收 | 交付回执 |
 | --- | --- | --- |
+| [RPF-296](https://github.com/MyKr-YSteinsK/runproof/issues/185) | 一条命令生成同场原件、原页和对照页。真实固定回复 SDK 在两个新进程实跑，默认目录 54.5 秒、显式目录 11.4 秒。每轮两次拒绝、退款重试 0、Provider 0，三个无 SDK 接手检查通过。 | `.local/rpf-296/delivery.json` |
 | [RPF-295](https://github.com/MyKr-YSteinsK/runproof/issues/184) | 普通 Python 用一条目录路径核对六格原件与两页。两个真实 SDK 接收目录通过，错换任一页、错整场、少件与无效摘要共 7 个对照拒绝，输入字节与修改时间保持。 | `.local/rpf-295/delivery.json` |
 | [RPF-294](https://github.com/MyKr-YSteinsK/runproof/issues/183) | 普通 Python 从同一原件导出并逐字节核对六格对照页。Edge 桌面和窄屏离线查看通过；改页、覆盖和往原运行目录写入均被拒绝。 | `.local/rpf-294/delivery.json` |
 | [RPF-293](https://github.com/MyKr-YSteinsK/runproof/issues/182) | 普通 Python 用真实 SDK 六格原件重算对照。B/C 错误提议被拦两次，退款尝试 6 次、重试 0，改过的报告和 Reference 输入均被拒绝。 | `.local/rpf-293/delivery.json` |

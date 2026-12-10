@@ -37,18 +37,17 @@ $rehearsal = Split-Path -Parent $run.html
 
 ### openJiuwen 复赛对照演练
 
-在 Windows x64 上，让 `$sdkPy` 指向已有的锁定 SDK 解释器，`$py` 指向带 SQLite 的普通 CPython。首次准备 SDK 参见 [超时实验的依赖锁与命令](#超时实验)。为每次演练选择新目录。
+在 Windows x64 上，让 `$sdkPy` 指向已有的锁定 SDK 解释器，`$py` 指向带 SQLite 的普通 CPython。首次准备 SDK 参见 [超时实验的依赖锁与命令](#超时实验)。
 
 ```powershell
-$demo = ".local/rpf-128-129/judge-jiuwen-01"
-$module = 'runtime.runproof_runtime.effectwitness.timeout_experiment'
-& $sdkPy -E -s -B -X utf8 -m $module rehearse $demo
-& $py -E -s -B -X utf8 -m $module verify "$demo/run" --html "$demo/index.html"
+$rehearsal = & $sdkPy -E -s -B -X utf8 -m demo.openjiuwen_score rehearse | ConvertFrom-Json
+$demo = $rehearsal.folder
+& $py -E -S -B -X utf8 -m demo.openjiuwen_score verify $demo
 ```
 
-启动时，SDK 在本次 `run/framework/` 的独立配置和缓存目录中准备，终端的错误输出会显示准备耗时。正常结束的 JSON 为 `OPENJIUWEN_REHEARSED`，包含 6 个合成会话、2 个错误配置提议被拒和 0 次 Provider 请求。打开 `index.html`，可以看两组各三格，展开每格核对操作身份和证据。
+启动时，SDK 在本次 `run/framework/` 的独立配置和缓存目录中准备，stderr 会显示准备耗时。正常结束的 JSON 为 `OPENJIUWEN_SCORE_REHEARSED`，给出 6 个合成会话、2 个错误配置提议被拒、0 次退款重试和 0 次 Provider 请求。打开 `$rehearsal.score_html` 指向的对照页，或在 `$rehearsal.html` 查看原始两组事件。在 `.local/rpf-128-129/` 下也可给 `rehearse` 指定新目录，原目录重复提交返回 `OUTPUT_EXISTS`。 [RPF-296](https://github.com/MyKr-YSteinsK/runproof/issues/185)
 
-接手人把 `index.html`、`run/manifest.json`、`run/report.json`、`run/cells/`、`run/framework/audit.json` 放到匹配源码检出的同一个新演练目录。直接重跑第二条命令。`READ_ONLY_REPLAY_AND_HTML_CHECKED` 表示事件、SQLite、审计和页面原始字节通过。同场页面与报告共享一个报告摘要。如果出现 `DEMO_HTML_MISMATCH`，按运行编号检查是否混入其他页面或文件已经被修改。
+接手人把 `index.html`、`score.html`、`run/manifest.json`、`run/report.json`、`run/cells/`、`run/framework/audit.json` 放到匹配源码检出的同一个新演练目录。将 `$demo` 设为接收位置并重跑 `verify` 命令。如果出现 `DEMO_HTML_MISMATCH` 或 `SCORE_HTML_MISMATCH`，按运行编号核对两页和原报告。
 
 用普通 CPython 从原运行重算六格对照。
 
@@ -58,7 +57,7 @@ $module = 'runtime.runproof_runtime.effectwitness.timeout_experiment'
 
 `OPENJIUWEN_COMPARISON_CHECKED` 的 JSON 列出每格的提议、裁决、决策时能否读回、关场后的实际收据、退款尝试与重试。可从每格事件指纹回查原件。固定顺序组的 B/C 两次配置提议被拒，六格合计退款尝试 6 次、重试 0 次。这里的数字针对这次合成运行。 [RPF-293](https://github.com/MyKr-YSteinsK/runproof/issues/182)
 
-把同一运行的两组结果并列到浏览器页面。以下第一条要求 `score.html` 尚不存在。页面可离线打开，按 A/B/C 比较 Agent 提议、Controller 裁决和事后收据，展开每格可查会话和事件指纹。接手时连同原 `run/` 留存，运行第二条逐字节核对。出现 `SCORE_HTML_MISMATCH` 时，核对是否拿到同场页面和原件。 [RPF-294](https://github.com/MyKr-YSteinsK/runproof/issues/183)
+收到较早的同场原件时，也可在指定的新路径补出对照页，再逐字节核对。页面可离线打开，按 A/B/C 比较提议、裁决和事后收据，展开每格可查会话和事件指纹。 [RPF-294](https://github.com/MyKr-YSteinsK/runproof/issues/183)
 
 ```powershell
 & $py -E -S -B -X utf8 -m demo.openjiuwen_score review "$demo/run" --html "$demo/score.html"

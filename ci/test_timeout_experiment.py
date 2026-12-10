@@ -173,3 +173,31 @@ class CompetitionStartupTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "^DEMO_HTML_MISMATCH$"):
                 openjiuwen_score.verify_folder(folder)
             self.assertEqual(score.read_bytes(), score_raw)
+
+    def test_openjiuwen_rehearse_selects_new_directory_and_exports_from_verified_run(self):
+        fixture = self.score_fixture(self.root / "fixture")
+
+        def generate(folder):
+            if folder.exists():
+                raise ValueError("OUTPUT_EXISTS")
+            (folder / "run").mkdir(parents=True)
+            (folder / "index.html").write_bytes(openjiuwen_score.render(fixture).encode("utf-8"))
+
+        with (patch.object(openjiuwen_score, "REHEARSAL_ROOT", self.root),
+              patch.object(experiment, "rehearse_openjiuwen", side_effect=generate),
+              patch.object(experiment, "verify_suite", return_value=fixture) as verify):
+            first = openjiuwen_score.rehearse()
+            second = openjiuwen_score.rehearse(self.root / "chosen folder")
+            self.assertNotEqual(first["folder"], second["folder"])
+            self.assertEqual(Path(second["folder"]), self.root / "chosen folder")
+            for result in (first, second):
+                folder = Path(result["folder"])
+                self.assertEqual(folder.parent, self.root)
+                self.assertEqual(Path(result["reference"]), folder / "run")
+                self.assertEqual(Path(result["html"]), folder / "index.html")
+                self.assertEqual(Path(result["score_html"]), folder / "score.html")
+                self.assertEqual(result["score_html_sha256"], sha256((folder / "score.html").read_bytes()).hexdigest())
+            self.assertEqual([call.args[0] for call in verify.call_args_list],
+                             [Path(first["reference"]), Path(second["reference"])])
+            with self.assertRaisesRegex(ValueError, "^OUTPUT_EXISTS$"):
+                openjiuwen_score.rehearse(Path(second["folder"]))
