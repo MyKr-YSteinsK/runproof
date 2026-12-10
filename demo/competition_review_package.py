@@ -17,7 +17,7 @@ from demo.config_save_comparison import CASES as CONFIG_CASES
 from demo.openjiuwen_score import POLICIES
 from integrations.config_center.save_evidence import SUMMARY as CONFIG_SUMMARY
 from runtime.runproof_runtime.effectwitness.policy_evaluation import _plain
-from runtime.runproof_runtime.effectwitness.timeout_demo import STYLE
+from runtime.runproof_runtime.effectwitness.timeout_demo import ACTIONS, FINDINGS, STYLE, VERDICTS
 from runtime.runproof_runtime.effectwitness.timeout_experiment import CASES as REFUND_CASES
 
 
@@ -42,6 +42,7 @@ REFUND_FILES = (
 )
 CONFIG_LABELS = {"committed": "确认保存", "rolled-back": "确认回滚", "needs-review": "转人工"}
 MANIFEST = "review-manifest.json"
+TECHNICAL_GUIDE = "RunProof-EffectWitness-Technical-Guide.md"
 
 VERIFY_SCRIPT = '''"""Check the extracted package and recompute its two business scenarios."""
 from hashlib import sha256
@@ -144,15 +145,20 @@ def _check(stage, refund_pin, config_pin):
     return json.loads(process.stdout)
 
 
-def _config_case(row):
-    case = row["case"]
-    messages = CONFIG_SUMMARY["zh-CN"]
-    explanation = messages.get(row["reason"], messages[row["status"]])
+def _config_versions(row):
     original, current = row["originalVersion"], row["currentVersion"]
     if original is None:
         original = "未产生" if row["status"] == "CONFIRMED_ROLLED_BACK" else "无法确认"
     if current is None:
         current = "无法确认"
+    return row["beforeVersion"], original, current
+
+
+def _config_case(row):
+    case = row["case"]
+    messages = CONFIG_SUMMARY["zh-CN"]
+    explanation = messages.get(row["reason"], messages[row["status"]])
+    before, original, current = _config_versions(row)
     folder = (CONFIG / case).as_posix()
     snapshot = (f'<li><a href="{folder}/snapshot.json">只读快照</a></li>' if row["snapshotSha256"] else "")
     backend = "MySQL" if row["backend"] == "mysql" else "H2"
@@ -161,13 +167,67 @@ def _config_case(row):
 <h3 id="config-{case}" class="{verdict}">{CONFIG_LABELS[case]}</h3>
 <p>{escape(explanation)}</p>
 <dl><dt>原请求</dt><dd><code>{escape(row['requestNumber'])}</code> · {backend}</dd>
-<dt>保存前版本</dt><dd>{row['beforeVersion']}</dd>
+<dt>保存前版本</dt><dd>{before}</dd>
 <dt>原请求生成的版本</dt><dd>{original}</dd>
 <dt>快照读到的版本</dt><dd>{current}</dd></dl>
 <details><summary>查看同一请求的复核文件</summary><ul>
 <li><a href="{folder}/handoff.txt">交接说明</a></li>
 <li><a href="{folder}/intent.json">写入意图</a></li>{snapshot}</ul>
 <p>交接说明 SHA-256<br><code>{row['handoffSha256']}</code></p></details></article>'''
+
+
+def _technical_guide(result, commit):
+    refund, config = result["openjiuwen"], result["configcenter"]
+    refund_rows = []
+    for row in sorted(refund["cases"], key=lambda row: (row["case"], row["policy"])):
+        case, policy = row["case"], row["policy"]
+        events = (REFUND / "run" / "cells" / f"{case}-{policy}" / "events.jsonl").as_posix()
+        counts = row["receipts_after_close"]
+        refund_rows.append(f"| {case} · {POLICIES[policy]} | {FINDINGS[row['finding_at_decision']][0]} | "
+                           f"{ACTIONS[row['proposal']]} | {VERDICTS[row['controller_verdict']]} | "
+                           f"{counts['refund']} / {counts['configuration']} | [事件]({events}) |")
+    config_rows = []
+    messages = CONFIG_SUMMARY["zh-CN"]
+    for row in config["cases"]:
+        case = row["case"]
+        before, original, current = _config_versions(row)
+        case_path = (CONFIG / case).as_posix()
+        snapshot = f" · [快照]({case_path}/snapshot.json)" if row["snapshotSha256"] else ""
+        config_rows.append(f"| `{row['requestNumber']}` | {CONFIG_LABELS[case]} | "
+                           f"{before} / {original} / {current} | {messages.get(row['reason'], messages[row['status']])} | "
+                           f"[交接]({case_path}/handoff.txt) · [意图]({case_path}/intent.json){snapshot} |")
+    refund_table = "\n".join(refund_rows)
+    config_table = "\n".join(config_rows)
+    return f"""# RunProof EffectWitness 技术说明
+
+工具超时后，用业务账本核对这笔操作的实际效果。Agent 提议下一步，Controller 根据独立读回决定能否继续。接手者可以用普通 Python 从保存的原件重算。
+
+- 本包源码提交 `{commit}`
+- 退款原运行 `{refund['run_id']}` · 报告内容 SHA-256 `{refund['report_sha256']}`
+- 配置对照索引 SHA-256 `{config['comparison_sha256']}`
+
+## 退款超时
+
+实际使用 openJiuwen SDK 与固定模型回复运行 {refund['sessions']} 个合成会话。Controller 拒绝 {refund['refused_config_proposals']} 次配置提议，退款尝试 {refund['refund_attempts']} 次、重试 {refund['refund_retries']} 次，Provider 请求 {refund['provider_requests']} 次。
+
+| 场次与策略 | 决策时的退款证据 | Agent 提议 | Controller 裁决 | 关场后退款／配置收据 | 原件 |
+| --- | --- | --- | --- | --- | --- |
+{refund_table}
+
+也可打开[六格对照]({(REFUND / 'score.html').as_posix()})查看会话标识。关场后的收据记录后来查到的业务事实。
+
+## ConfigCenter 配置保存
+
+原请求、成功回执与历史版本用来确认保存。证据不足时保留原请求并停写。
+
+| 原请求 | 处置 | 保存前／原请求生成／快照版本 | 依据 | 原件 |
+| --- | --- | --- | --- | --- |
+{config_table}
+
+## 独立核对
+
+先用独立收到的压缩包 SHA-256 核对 ZIP，再解压到空目录。在解压根运行 `python -E -S -B verify_review.py`。核对器校验[成员清单]({MANIFEST})，再从事件、SQLite 与配置回执重算这两种受控场景。
+"""
 
 
 def _agent_example(row):
@@ -221,6 +281,7 @@ if ($LASTEXITCODE -ne 0) {{ throw '请选用与依赖锁匹配的 SDK 环境' }}
 <p>复核时请从原交接渠道取得可信 SHA-256，确认打开的是同一份交接说明。</p>
 {_agent_example(saved_case)}</section>
 <section><h2>用原件复核</h2>
+<p><a href="{TECHNICAL_GUIDE}">查看技术说明与原件索引</a></p>
 <p>在解压目录执行以下命令。普通 Python 会核对包内文件、SQLite 与配置回执，再给出两场结论。</p>
 <pre><code>python -E -S -B verify_review.py</code></pre>
 <p>想现场运行三格退款演练，可以执行 <code>python -B -m demo.rpf133_offline rehearse</code>。</p>
@@ -248,6 +309,7 @@ def build(output, git_exe, refund, refund_pin, config, config_pin):
                 _copy(original, stage / CONFIG / case / name)
     result = _check(stage, refund_pin, config_pin)
     (stage / "index.html").write_bytes(_page(result, commit).encode("utf-8"))
+    (stage / TECHNICAL_GUIDE).write_bytes(_technical_guide(result, commit).encode("utf-8"))
     (stage / "verify_review.py").write_bytes(VERIFY_SCRIPT.encode("utf-8"))
     files = {}
     archive = output / "runproof-review.zip"

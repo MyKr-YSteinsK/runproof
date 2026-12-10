@@ -8,7 +8,7 @@
 
 | 想查什么 | 入口 |
 | --- | --- |
-| 当前同版本的离线核对包和完整 Web 原型 | `.local/rpf-305/candidate.json` 记录两份 ZIP 的路径、摘要、完整源码提交、普通 Python 与 Pydantic AI 对照、浏览器实操和现有材料核对。 [候选版本核对](RUNBOOK.md#核对复赛候选版本) · [评审来源说明](../project/COMPETITION_REHEARSAL.md#当前评审候选) |
+| 当前同版本的离线核对包和完整 Web 原型 | `.local/rpf-308/candidate.json` 记录两份 ZIP 的路径、摘要、完整源码提交、包内技术索引、浏览器实操与现有材料版本差异。 [候选版本核对](RUNBOOK.md#核对复赛候选版本) · [评审来源说明](../project/COMPETITION_REHEARSAL.md#当前评审候选) |
 | RPF-300 初次完整实测的离线包 | `.local/rpf-300/delivery-package/runproof-review.zip` 与同目录 SHA-256 文件。 [离线包接手步骤](RUNBOOK.md#打包本机复赛核对目录) |
 | RPF-290～299 十轮交付和最终主线 | `.local/rpf-299/series-summary.json`。每轮条目指向实际 Issue、提交、两套检查与保全回执。 [本轮结果](../project/STAGE_CLOSEOUT.md#复赛工程验收) |
 | 项目说明、执行规则和下一阶段任务 | 包内 `source-docs/`。仓库中从 [当前状态](../project/CURRENT_STATE.md) 进入 [参赛执行计划](UPGRADE_REVIEW.md#参赛执行计划)。 |

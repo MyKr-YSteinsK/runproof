@@ -30,6 +30,8 @@ RPF-301 恢复解压后的 Web 原型核验 ConfigCenter 文件，实际 Edge �
 
 RPF-303 让离线页展示配置业务版本和原件。RPF-304 复核了旧视频、答辩稿和技术说明，记录它们原有的源码与场次。RPF-305 让接手方从干净解压目录用既有 Pydantic AI 接口核对同一份 ConfigCenter 证据，和普通 Python 逐笔对照。两份当前工程包、六次工具核对和正式事项见 `.local/rpf-305/candidate.json`。
 
+RPF-306 打通完整 Web 包的停机复核。RPF-307 从同一指定路径修正错误解释器并跑成新六格。RPF-308 以这场实际运行的原件和已复核的 ConfigCenter 对照生成技术说明。两份同版工程包、证据索引与 CI 见 `.local/rpf-308/candidate.json`。
+
 以下记录 2026-12-08 开始的实跑与材料基线。各节中的源码、计时和样本均属于所列的原始运行。 [RPF-251](https://github.com/MyKr-YSteinsK/runproof/issues/140)
 
 ## 给第一次看 RunProof 的人

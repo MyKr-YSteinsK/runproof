@@ -315,3 +315,22 @@ class CompetitionStartupTests(unittest.TestCase):
                 command = [sys.executable, "-E", "-S", "-B", "-m", module, "--help"]
                 completed = subprocess.run(command, cwd=stage, capture_output=True, timeout=15, check=True)
                 self.assertIn(option.encode("ascii"), completed.stdout)
+
+    def test_review_guide_keeps_decision_evidence_and_later_receipts_separate(self):
+        refund = openjiuwen_score._comparison(self.score_fixture(self.root / "technical guide input"))
+        config = {"comparison_sha256": "a" * 64, "cases": [
+            {"case": "needs-review", "requestNumber": "config-test-request", "status": "NEEDS_REVIEW",
+             "reason": "READBACK_UNAVAILABLE", "beforeVersion": 1, "originalVersion": None,
+             "currentVersion": None, "snapshotSha256": None},
+        ]}
+        guide = competition_review_package._technical_guide({"openjiuwen": refund, "configcenter": config}, "b" * 40)
+        self.assertIn(refund["run_id"], guide)
+        self.assertIn(refund["report_sha256"], guide)
+        self.assertIn(config["comparison_sha256"], guide)
+        self.assertEqual(guide.count("/events.jsonl)"), 6)
+        c = next(line for line in guide.splitlines() if line.startswith("| C · 固定顺序提议 |"))
+        self.assertIn("决策时未知", c)
+        self.assertIn("| 1 / 0 |", c)
+        uncertain = next(line for line in guide.splitlines() if "config-test-request" in line)
+        self.assertIn("1 / 无法确认 / 无法确认", uncertain)
+        self.assertNotIn("snapshot.json", uncertain)

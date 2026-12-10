@@ -49,6 +49,7 @@ RPF-301 完整 Web 提交 `caf273b498c593371deec04cfd6a6340a8b1500c` 通过 579 
 
 | 任务 | 本机验收 | 交付回执 |
 | --- | --- | --- |
+| [RPF-308](https://github.com/MyKr-YSteinsK/runproof/issues/197) | 离线包用 RPF-307 新跑的六格和现有配置原件生成技术说明。每格判断、事后收据与配置版本可追原件，改过的说明会被独立核验拒绝。 | `.local/rpf-308/candidate.json` · `.local/rpf-308/guide-check.json` · `.local/rpf-308/delivery.json` |
 | [RPF-307](https://github.com/MyKr-YSteinsK/runproof/issues/196) | 普通 Python 误启动六格时不占住目标目录。换成锁定的 openJiuwen 环境后，从同一指定路径跑成六格，并用普通 Python 独立重算新场和原场。 | `.local/rpf-307/delivery-sdk-events.json` · `.local/rpf-307/delivery.json` |
 | [RPF-306](https://github.com/MyKr-YSteinsK/runproof/issues/195) | 完整 Web 包自带网页命令引用的独立核验与只读调查入口。在解压包停机后可核对原 Witness、调查与配对，并从原目录重新只读调查。 | `.local/rpf-306/offline-check.json` · `.local/rpf-306/delivery.json` |
 | [RPF-305](https://github.com/MyKr-YSteinsK/runproof/issues/194) | 从两个干净解压目录把配置证据交给普通 Python 和 Pydantic AI，六次实际 Agent 工具调用均与普通 Python 处置一致。错指纹、错请求和跨目录登记被拒。两份工程 ZIP 按同一源码重建。 | `.local/rpf-305/candidate.json` · `.local/rpf-305/delivery-agent-review.json` · `.local/rpf-305/delivery.json` |
