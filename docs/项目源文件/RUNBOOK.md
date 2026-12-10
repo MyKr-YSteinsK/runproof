@@ -547,6 +547,22 @@ if ($commit) { $verifyArgs += @('--source-commit', $commit) }
 & $py -B -m integrations.pydantic_ai.review_saved --entry $entryFile --direct
 ```
 
+#### 批量核对已保存的原请求
+
+先用原准备命令为每笔选定的请求保存 `entry.json`，并从可信交接取得各自的 SHA-256。下例的 A、B 可以来自 Reference Agent 或 ConfigCenter。每次一到八笔，从 RunProof 根运行。
+
+```powershell
+& $py -E -S -B -X utf8 -m integrations.openjiuwen.review_batch --entry $entryA $pinA --entry $entryB $pinB
+```
+
+有已锁定的 openJiuwen 0.1.21 环境时，可用原生 Workflow 处理同一组原件。令 `$sdkPy` 为该解释器路径，`$auditDir` 为 `.local` 下新目录，其父目录已存在。
+
+```powershell
+& $sdkPy -E -s -B -X utf8 -m integrations.openjiuwen.review_batch --entry $entryA $pinA --entry $entryB $pinB --engine openjiuwen --audit-dir $auditDir
+```
+
+JSON 的 `cases` 保留逐笔核验，`manual_review` 只列出待人工的请求。退出 0 表示各笔已有足够证据，退出 2 表示有人工待办，退出 3 表示注册或执行未通过。保留人工待办中的原请求号和证据，暂停相关写入。注册指纹错误、重复选择会在进入批量核验前拒绝。原生 Workflow 使用本机固定依赖，普通 Python 可独立复核。 [RPF-309](https://github.com/MyKr-YSteinsK/runproof/issues/198)
+
 如交接人从可信渠道提供了注册文件的 SHA-256，把它设为 `$entrySha256`，核验时加 `--entry-sha256 $entrySha256`。交接人可在本机用 `Get-FileHash -LiteralPath $entryFile -Algorithm SHA256` 取得原文件指纹。核验先比较收到的文件字节，指纹不符时退出 2，终端显示 `ENTRY_DIGEST_MISMATCH`，此时还未读取登记目录中的证据。证据文件各自的指纹仍会单独核对。 [RPF-288](https://github.com/MyKr-YSteinsK/runproof/issues/177)
 
 加 `--summary zh-CN` 或 `--summary en-US` 可在终端读到核验结论和处置建议。摘要写入 stderr，JSON 及退出码照常输出。遇到原执行已由原凭证证实、后来保存的读回缺失的情形，摘要会同时提示这两件事。 [RPF-286](https://github.com/MyKr-YSteinsK/runproof/issues/175)

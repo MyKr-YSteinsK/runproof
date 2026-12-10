@@ -83,6 +83,45 @@ def _prepared_arguments(path, expected_sha256=None):
     return ["--owner", owner, *arguments[3:]]
 
 
+def _bind_review(root, owner, request_id, query=None, *, investigation_sha256=None, witness_sha256=None,
+                 config_handoff_sha256=None, config_additional_snapshot_sha256=None):
+    if owner is None or request_id is None or (investigation_sha256 is None and config_handoff_sha256 is None):
+        raise ValueError("provide --entry, or an owner, request ID and evidence digest")
+    config = config_handoff_sha256 is not None
+    if config and witness_sha256 is not None:
+        raise ValueError("--witness-sha256 requires --investigation-sha256")
+    if not config and config_additional_snapshot_sha256 is not None:
+        raise ValueError("--config-additional-snapshot-sha256 requires --config-handoff-sha256")
+    for anchor in (investigation_sha256, config_handoff_sha256, witness_sha256, config_additional_snapshot_sha256):
+        if anchor is not None and not SHA256.fullmatch(anchor):
+            raise ValueError("evidence SHA-256 values must contain 64 hexadecimal characters")
+    pattern = config_save.REQUEST_NUMBER if config else REQUEST
+    request = request_id if query is None else query
+    if not pattern.fullmatch(request_id) or not pattern.fullmatch(request):
+        raise ValueError("invalid saved request ID")
+    try:
+        owner = require_saved_owner(root, owner)
+    except (RuntimeError, OSError) as error:
+        raise ValueError(str(error) if isinstance(error, RuntimeError) else "TASK_OWNER_CWD_REQUIRED") from error
+    if config:
+        return "inspect_config_save", request, partial(
+            config_save.inspect, owner, request_id, handoff_sha256=config_handoff_sha256,
+            additional_snapshot_sha256=config_additional_snapshot_sha256,
+        )
+    return "inspect_saved_request", request, partial(
+        saved_request.inspect, owner, request_id, investigation_sha256=investigation_sha256, witness_sha256=witness_sha256,
+    )
+
+
+def registered_review(root, path, expected_sha256):
+    """Bind the original request of one pinned registration to its verifier."""
+    if expected_sha256 is None:
+        raise ValueError("INVALID_ENTRY_SHA256")
+    _, directory, request, *arguments = _prepared_arguments(path, expected_sha256)
+    anchors = {flag[2:].replace("-", "_"): value for flag, value in zip(arguments[::2], arguments[1::2], strict=True)}
+    return _bind_review(root, Path(directory), request.removeprefix("--request-id="), **anchors)
+
+
 def run_agent(name, inspect, request):
     from pydantic_ai import Agent, Tool
     from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart, ToolReturnPart
@@ -143,33 +182,15 @@ def main(argv=None):
         if args.query is not None:
             registered.append("--query=" + args.query)
         args = parser.parse_args(registered)
-    if args.owner is None or args.request_id is None or (args.investigation_sha256 is None and args.config_handoff_sha256 is None):
-        parser.error("provide --entry, or an owner, request ID and evidence digest")
-    config = args.config_handoff_sha256 is not None
-    if config and args.witness_sha256 is not None:
-        parser.error("--witness-sha256 requires --investigation-sha256")
-    if not config and args.config_additional_snapshot_sha256 is not None:
-        parser.error("--config-additional-snapshot-sha256 requires --config-handoff-sha256")
-    for anchor in (args.investigation_sha256, args.config_handoff_sha256, args.witness_sha256,
-                   args.config_additional_snapshot_sha256):
-        if anchor is not None and not SHA256.fullmatch(anchor):
-            parser.error("evidence SHA-256 values must contain 64 hexadecimal characters")
-    pattern = config_save.REQUEST_NUMBER if config else REQUEST
-    request = args.request_id if args.query is None else args.query
-    if not pattern.fullmatch(args.request_id) or not pattern.fullmatch(request):
-        parser.error("invalid saved request ID")
     try:
-        owner = require_saved_owner(ROOT, args.owner)
-    except (RuntimeError, OSError) as error:
-        parser.error(str(error) if isinstance(error, RuntimeError) else "TASK_OWNER_CWD_REQUIRED")
-    if config:
-        name = "inspect_config_save"
-        inspect = partial(config_save.inspect, owner, args.request_id, handoff_sha256=args.config_handoff_sha256,
-                          additional_snapshot_sha256=args.config_additional_snapshot_sha256)
-    else:
-        name = "inspect_saved_request"
-        inspect = partial(saved_request.inspect, owner, args.request_id, investigation_sha256=args.investigation_sha256,
-                          witness_sha256=args.witness_sha256)
+        name, request, inspect = _bind_review(
+            ROOT, args.owner, args.request_id, args.query,
+            investigation_sha256=args.investigation_sha256, witness_sha256=args.witness_sha256,
+            config_handoff_sha256=args.config_handoff_sha256,
+            config_additional_snapshot_sha256=args.config_additional_snapshot_sha256,
+        )
+    except ValueError as error:
+        parser.error(str(error))
     if direct:
         result = {"tool": name, "request_id": request, "tool_calls": 0, "provider": 0, "evidence": inspect(request)}
     else:

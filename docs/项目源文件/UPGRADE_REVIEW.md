@@ -62,7 +62,18 @@ FAQ Q17 推荐 WorkSwarm，自愿选择，openJiuwen 生态使用可由评委在
 
 ## 3. 外部 Agent 接入
 
-openJiuwen 0.1.21 的真实固定回复流程已在合成退款和配置保存中使用。JiuwenSwarm 和 Pydantic AI 已分别读取保存的两类原件，普通 Python 提供独立对照。选入现场的框架须有一条可重复的本机命令、明确的工具授权以及正负记录。LangGraph 和其他写入框架适配留待竞赛主线稳定后评审。 [现有入口](../../integrations/jiuwenswarm/README.md) · [配置保存实跑](https://github.com/MyKr-YSteinsK/runproof/issues/147)
+openJiuwen 0.1.21 的真实固定回复流程已在合成退款和配置保存中使用。JiuwenSwarm 和 Pydantic AI 已分别读取保存的两类原件。RPF-309 增加了原生 Workflow 的批量核对，用同一核验器逐笔复核两类原件并列出人工待办。 [现有入口](../../integrations/jiuwenswarm/README.md) · [批量核对](RUNBOOK.md#批量核对已保存的原请求)
+
+### 2026-12-11 产品升级候选
+
+保留已实跑的工程候选作为回归起点。下一阶段优先让维护者用其他 Agent 按原请求核对业务效果，处理多笔、补件和中断后的人工交接。参赛材料随最终选定的功能版本对齐。
+
+| 方向 | 实用收益与进入条件 |
+| --- | --- |
+| WorkSwarm 与 JiuwenSwarm | 优先验证在完整宿主里把业务证据以只读工具交给工作流。用同一组原件查到已保存、已回滚、需人工三种处置，并保留原请求、实际调用和原文件摘要。现有证据覆盖 SDK 工作流及过去单笔 JiuwenSwarm 运行。完整 WorkSwarm 宿主及其模型路径待单独验收。 [官方 WorkSwarm](https://docs.openjiuwen.com/workswarm) · [开源 JiuwenSwarm](https://github.com/openJiuwen-ai/jiuwenswarm) |
+| LangGraph | 用中断和恢复展示 RunProof 的业务判断。模拟配置写入回复丢失，恢复前按原请求只读对账。验证缺证据时停在人工节点，有证据时保留原操作身份。现有已核对的解释器未发现 LangGraph，实际测试需先确认独立环境和依赖版本。 [LangGraph 持久执行](https://docs.langchain.com/oss/python/langgraph/durable-execution) |
+| OpenAI Agents SDK 与其他 MCP 宿主 | 用现有只读 MCP 验证另一个实际宿主。宿主应能绑定操作者所选原件，对错请求、改文件和权限范围逐项给出结论。现有已核对的解释器未发现 OpenAI Agents SDK。宿主新增接入以实跑记录验收。 [Agents SDK 的 MCP 支持](https://openai.github.io/openai-agents-python/mcp/) |
+| ConfigCenter 业务深挖 | 让审批人看到原保存与后续版本各自的依据。先用两次独立保存比较补件和错版本，保留业务原件，核对另一个 Agent 给出的复查结论。跨仓服务和新写入口由所有者明确验收与权限。 |
 
 ## 4. ConfigCenter 集成候选
 
