@@ -3,6 +3,7 @@ import { navigate } from "../../app/navigation";
 import { AppShell } from "../../components/AppShell";
 import { useI18n } from "../../i18n";
 import type { RecordedEvidence } from "./recordedEvidence";
+import { SavedBatchReview } from "./SavedBatchReview";
 import { domainFromSearch, evidenceForDomain, loadWorkbenchEvidence, workbenchHref, type Domain } from "./workbenchModel";
 import "./workbench.css";
 
@@ -145,6 +146,7 @@ export function WorkbenchPage({ search, restrictedRoute = false }: { search: str
     {restrictedRoute && <p className="wb-alert" role="status">UNAVAILABLE · {offlineLabel} <Link href={workbenchHref(search, domain)}>{locale === "zh-CN" ? "返回工作台" : "Return to workbench"}</Link></p>}
     <nav className="wb-steps" aria-label={locale === "zh-CN" ? "演示步骤" : "Walkthrough steps"}>
       <a href="#wb-scenario">{c.scenario}</a><a href="#wb-trace">{c.trace}</a><a href="#wb-witness">{c.limits}</a>
+      <a href="#wb-batch">{zh ? "查看批量复核" : "Open a batch review"}</a>
     </nav>
     <section className="wb-panel wb-capabilities" aria-labelledby="wb-modes"><h2 id="wb-modes">{c.modes}</h2>
       <div className="wb-modes">{modes.map(mode => <article key={mode.badge}><span className="wb-tag">{mode.badge}</span><h3>{mode.name}</h3>
@@ -159,6 +161,7 @@ export function WorkbenchPage({ search, restrictedRoute = false }: { search: str
         </Link>)}</div>
       <div className="wb-contracts"><p><b>{c.expected}</b>{domain === "order" ? c.orderExpected : c.opsExpected}</p><p><b>{c.forbidden}</b>{domain === "order" ? c.orderForbidden : c.opsForbidden}</p><p><b>{c.unknown}</b>{c.unknownText}</p></div>
     </section>
+    <SavedBatchReview />
     <WorkbenchEvidence state={state} search={search} />
   </div></AppShell>;
 }

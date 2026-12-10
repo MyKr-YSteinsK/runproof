@@ -595,6 +595,8 @@ JSON 的 `cases` 保留逐笔核验，`manual_review` 只列出待人工的请�
 
 `VERIFIED_BY_RECOMPUTATION` 表示重算与原报告一致。退出 2 且复核成功，表示原有人工待办仍需处理。退出 3 时查看 `reason`，并确认收到的文件、可信指纹与登记都是同一批。 [RPF-311](https://github.com/MyKr-YSteinsK/runproof/issues/200)
 
+工作台的「查看已保存的批量复核」可在浏览器打开该 JSON 和可信指纹。文件留在本机。打开后可逐笔查看或只显示待人工的原请求。网页检查报告字节并展示保存时的结论，需要重核业务证据时用上面的终端命令。换文件或指纹时，页面会清除上一份结果。 [RPF-312](https://github.com/MyKr-YSteinsK/runproof/issues/201)
+
 ### 复核跨域 Lab 的 RPF-59 原凭证
 
 用当前网页查看历史记录时，在仓库根准备两个 PowerShell 终端。两边的 `RPF_EW_LAB_GATEWAY_TOKEN` 使用同一个新随机值，至少 32 个字符。第一边的 `$py` 指向已核对的 CPython 3.14.7，第二边的 `$node` 指向已核对的 Node。
