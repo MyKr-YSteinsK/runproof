@@ -1,5 +1,6 @@
 """Read and prepare ordinary files for one local evidence registration."""
 from contextlib import ExitStack
+import json
 import os
 import re
 import stat
@@ -58,7 +59,7 @@ def require_saved_owner(root, directory):
     return owner
 
 
-def prepare_entry(root, scope, name, arguments, files):
+def prepare_entry(root, scope, name, arguments, files, *, save_entry=False):
     """Publish one registration after all checked bytes have been copied."""
     require_scope(scope)
     local = root / ".local"
@@ -70,6 +71,11 @@ def prepare_entry(root, scope, name, arguments, files):
         part.mkdir(mode=0o700, exist_ok=True)
         _require_directory(part)
     owner = parent / uuid4().hex
+    env = dict.fromkeys(OWNER_ENV_KEYS, str(owner)) | {"PYTHONPATH": str(root), "PYTHONDONTWRITEBYTECODE": "1"}
+    entry = {"name": name, "enabled": True, "transport": "stdio", "command": sys.executable,
+             "args": ["-B", "-m", "integrations.jiuwenswarm.mcp_readonly", *arguments], "cwd": str(owner), "env": env}
+    if save_entry:
+        files = files | {"entry.json": (json.dumps(entry, indent=2) + "\n").encode("utf-8")}
     with ExitStack() as cleanup:
         owner.mkdir(mode=0o700)
         cleanup.callback(owner.rmdir)
@@ -80,6 +86,4 @@ def prepare_entry(root, scope, name, arguments, files):
                 handle.write(raw)
         cleanup.pop_all()
 
-    env = dict.fromkeys(OWNER_ENV_KEYS, str(owner)) | {"PYTHONPATH": str(root), "PYTHONDONTWRITEBYTECODE": "1"}
-    return {"name": name, "enabled": True, "transport": "stdio", "command": sys.executable,
-            "args": ["-B", "-m", "integrations.jiuwenswarm.mcp_readonly", *arguments], "cwd": str(owner), "env": env}
+    return entry

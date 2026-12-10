@@ -450,7 +450,9 @@ if ($commit) { $verifyArgs += @('--source-commit', $commit) }
 
 #### 用 Pydantic AI 对照同一份保存证据
 
-先按上节准备 Reference Agent 条目，或按 [ConfigCenter 交接](#用-jiuwenswarm-核对-configcenter-保存交接) 准备配置保存条目。将本机准备命令输出的 JSON 保存为 UTF-8 文件，把路径设为 `$entryFile`。把 `$agentPy` 设为已核对且装有 `pydantic-ai-slim==2.57.0` 的 Python。回到 RunProof 仓库根目录运行。
+先按上节准备 Reference Agent 条目，或按 [ConfigCenter 交接](#用-jiuwenswarm-核对-configcenter-保存交接) 准备配置保存条目。两个准备命令都可添加 `--save-entry`，把 `entry.json` 保存到输出 JSON 的 `cwd` 目录，与该次核验的证据放在一起。把 `$entryFile` 设为这个文件的路径，也可手工将命令输出的 JSON 另存为 UTF-8 文件。 [RPF-287](https://github.com/MyKr-YSteinsK/runproof/issues/176)
+
+把 `$agentPy` 设为已核对且装有 `pydantic-ai-slim==2.57.0` 的 Python。回到 RunProof 仓库根目录运行。
 
 ```powershell
 & $agentPy -B -m integrations.pydantic_ai.review_saved --entry $entryFile

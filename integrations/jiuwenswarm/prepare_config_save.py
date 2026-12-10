@@ -13,7 +13,8 @@ from .saved_files import DEFAULT_SCOPE, PreparationError, prepare_entry, read_sa
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def prepare(handoff, intent, snapshot, handoff_sha256, *, scope, additional_snapshot=None, additional_snapshot_sha256=None):
+def prepare(handoff, intent, snapshot, handoff_sha256, *, scope, additional_snapshot=None,
+            additional_snapshot_sha256=None, save_entry=False):
     require_scope(scope)
     if (additional_snapshot is None) != (additional_snapshot_sha256 is None):
         raise PreparationError("ADDITIONAL_SNAPSHOT_AND_SHA256_REQUIRED")
@@ -43,7 +44,7 @@ def prepare(handoff, intent, snapshot, handoff_sha256, *, scope, additional_snap
             raise InvalidEvidence(result["reason"])
         files["additional-snapshot.json"] = captured[additional_snapshot]
         arguments.extend(("--config-additional-snapshot-sha256", additional_snapshot_sha256))
-    return prepare_entry(ROOT, scope, "runproof-config-save", arguments, files)
+    return prepare_entry(ROOT, scope, "runproof-config-save", arguments, files, save_entry=save_entry)
 
 
 def main(argv=None):
@@ -55,10 +56,12 @@ def main(argv=None):
     parser.add_argument("--additional-snapshot", type=Path, help="extra snapshot JSON for the same request")
     parser.add_argument("--additional-snapshot-sha256", type=str.lower, help="trusted SHA-256 of the extra snapshot")
     parser.add_argument("--scope", default=DEFAULT_SCOPE, help="directory name under .local for the new entry")
+    parser.add_argument("--save-entry", action="store_true", help="also write entry.json beside the verified evidence")
     args = parser.parse_args(argv)
     try:
         entry = prepare(args.handoff, args.intent, args.snapshot, args.handoff_sha256, scope=args.scope,
-                        additional_snapshot=args.additional_snapshot, additional_snapshot_sha256=args.additional_snapshot_sha256)
+                        additional_snapshot=args.additional_snapshot, additional_snapshot_sha256=args.additional_snapshot_sha256,
+                        save_entry=args.save_entry)
     except (InvalidEvidence, PreparationError, OSError) as error:
         reason = "MCP_PREPARATION_FAILED" if isinstance(error, OSError) else str(error)
         print(json.dumps({"status": "REJECTED", "reason": reason}), file=sys.stderr)

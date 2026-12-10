@@ -630,7 +630,7 @@ class ConfigSavePreparationTests(unittest.TestCase):
         self.note_file.write_bytes(raw)
         return sha256(raw).hexdigest()
 
-    def call(self, *, anchor=None, snapshot=True, scope=None, additional=None, additional_pin=None):
+    def call(self, *, anchor=None, snapshot=True, scope=None, additional=None, additional_pin=None, save_entry=False):
         out, errors = StringIO(), StringIO()
         args = [str(self.note_file), str(self.intent_file), "--handoff-sha256", anchor or self.anchor,
                 "--scope", scope or self.scope]
@@ -640,6 +640,8 @@ class ConfigSavePreparationTests(unittest.TestCase):
             args += ["--additional-snapshot", str(additional)]
         if additional_pin is not None:
             args += ["--additional-snapshot-sha256", additional_pin]
+        if save_entry:
+            args.append("--save-entry")
         with (patch.object(prepare_config_save, "ROOT", self.checkout),
               patch("socket.socket", side_effect=AssertionError("configuration preparation is offline")),
               patch("sqlite3.connect", side_effect=AssertionError("configuration preparation uses saved files")),
@@ -663,6 +665,7 @@ class ConfigSavePreparationTests(unittest.TestCase):
         self.assertEqual(entry["args"], ["-B", "-m", "integrations.jiuwenswarm.mcp_readonly", "--request-id=original",
                                          "--config-handoff-sha256", self.anchor])
         self.assertEqual({entry["env"][key] for key in OWNER_ENV_KEYS}, {str(owner)})
+        self.assertFalse((owner / "entry.json").exists())
         for role, (raw, mtime) in originals.items():
             self.assertEqual((owner / role).read_bytes(), raw)
             self.assertEqual((paths[role].read_bytes(), paths[role].stat().st_mtime_ns), (raw, mtime))
@@ -670,12 +673,13 @@ class ConfigSavePreparationTests(unittest.TestCase):
     def test_prepare_copies_original_and_additional_snapshots_with_separate_pins(self):
         additional = self.snapshot_file.with_name("supplement with spaces.json")
         pin = write_json(additional, self.snapshot | {"current": state(3, "3")})
-        code, output, error = self.call(additional=additional, additional_pin=pin.upper())
+        code, output, error = self.call(additional=additional, additional_pin=pin.upper(), save_entry=True)
         self.assertEqual((code, error), (0, ""))
         entry = json.loads(output)
         owner = Path(entry["cwd"])
         self.assertEqual(entry["args"][-4:], ["--config-handoff-sha256", self.anchor,
                                               "--config-additional-snapshot-sha256", pin])
+        self.assertEqual(json.loads((owner / "entry.json").read_bytes()), entry)
         self.assertEqual((owner / "handoff.txt").read_bytes(), self.note_file.read_bytes())
         self.assertEqual((owner / "snapshot.json").read_bytes(), self.snapshot_file.read_bytes())
         self.assertEqual((owner / "additional-snapshot.json").read_bytes(), additional.read_bytes())
@@ -753,14 +757,15 @@ class ConfigSavePreparationTests(unittest.TestCase):
         opened = Path.open
 
         def write_failure(path, mode="r", *args, **kwargs):
-            if mode == "xb" and path.name == "snapshot.json":
+            if mode == "xb" and path.name == failing_file:
                 raise OSError("simulated full evidence directory")
             return opened(path, mode, *args, **kwargs)
 
-        with patch.object(Path, "open", write_failure):
-            self.assert_rejected("MCP_PREPARATION_FAILED")
-        self.assertEqual(list(self.prepared.iterdir()), [existing])
-        self.assertEqual(retained, {item.name: item.read_bytes() for item in existing.iterdir()})
+        for failing_file in ("snapshot.json", "entry.json"):
+            with self.subTest(failing_file=failing_file), patch.object(Path, "open", write_failure):
+                self.assert_rejected("MCP_PREPARATION_FAILED", save_entry=True)
+            self.assertEqual(list(self.prepared.iterdir()), [existing])
+            self.assertEqual(retained, {item.name: item.read_bytes() for item in existing.iterdir()})
 
 
 if __name__ == "__main__":

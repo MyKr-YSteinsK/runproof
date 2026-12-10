@@ -73,6 +73,7 @@ class SavedRequestTests(unittest.TestCase):
             status = prepare_saved_request.main([
                 str(self.investigation_file), "--investigation-sha256", self.investigation_sha.upper(),
                 "--witness", str(self.witness_file), "--witness-sha256", self.witness_sha.upper(),
+                "--save-entry",
             ])
         self.assertEqual(status, 0)
         entry = json.loads(output.getvalue())
@@ -81,6 +82,7 @@ class SavedRequestTests(unittest.TestCase):
                                          "--investigation-sha256", self.investigation_sha, "--witness-sha256", self.witness_sha])
         prepared = Path(entry["cwd"])
         self.assertEqual(prepared.parent, self.owner / ".local" / "jiuwenswarm-handoff" / "jiuwenswarm")
+        self.assertEqual(json.loads((prepared / "entry.json").read_bytes()), entry)
         self.assertEqual((prepared / "investigation.json").read_bytes(), self.investigation_file.read_bytes())
         self.assertEqual((prepared / "witness.json").read_bytes(), self.witness_file.read_bytes())
 

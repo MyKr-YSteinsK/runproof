@@ -14,7 +14,7 @@ from .saved_request import check_saved_artifact
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def prepare(investigation, investigation_sha256, witness, witness_sha256, *, scope):
+def prepare(investigation, investigation_sha256, witness, witness_sha256, *, scope, save_entry=False):
     require_scope(scope)
     if (witness is None) != (witness_sha256 is None):
         raise PreparationError("WITNESS_AND_SHA256_REQUIRED")
@@ -33,7 +33,7 @@ def prepare(investigation, investigation_sha256, witness, witness_sha256, *, sco
             raise PreparationError("WITNESS_PAIR_MISMATCH")
         files["witness.json"] = witness_raw
         arguments.extend(("--witness-sha256", witness_sha256))
-    return prepare_entry(ROOT, scope, "runproof-saved-request", arguments, files)
+    return prepare_entry(ROOT, scope, "runproof-saved-request", arguments, files, save_entry=save_entry)
 
 
 def main(argv=None):
@@ -43,9 +43,11 @@ def main(argv=None):
     parser.add_argument("--witness", type=Path, help="optional original Witness JSON")
     parser.add_argument("--witness-sha256", type=str.lower, help="trusted Witness SHA-256")
     parser.add_argument("--scope", default=DEFAULT_SCOPE, help="directory name under .local for the new entry")
+    parser.add_argument("--save-entry", action="store_true", help="also write entry.json beside the verified evidence")
     args = parser.parse_args(argv)
     try:
-        entry = prepare(args.investigation, args.investigation_sha256, args.witness, args.witness_sha256, scope=args.scope)
+        entry = prepare(args.investigation, args.investigation_sha256, args.witness, args.witness_sha256,
+                        scope=args.scope, save_entry=args.save_entry)
     except (PreparationError, OSError) as error:
         reason = "MCP_PREPARATION_FAILED" if isinstance(error, OSError) else str(error)
         print(json.dumps({"status": "REJECTED", "reason": reason}), file=sys.stderr)
