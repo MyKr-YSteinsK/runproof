@@ -1,4 +1,5 @@
 from contextlib import redirect_stderr, redirect_stdout
+from hashlib import sha256
 from io import StringIO
 import json
 from pathlib import Path
@@ -148,6 +149,36 @@ class PydanticEvidenceReviewTests(unittest.TestCase):
                 self.assertEqual(output.getvalue(), plain.getvalue())
                 self.assertIn(original, summary.getvalue())
                 self.assertIn(review, summary.getvalue())
+
+    def test_review_checks_the_raw_entry_digest_before_parsing_or_opening_evidence(self):
+        path = self.root / "pinned entry.json"
+        raw = json.dumps(self.entry("--investigation-sha256", PIN)).encode("utf-8")
+        original = b"\xef\xbb\xbf" + raw
+        path.write_bytes(original)
+        pin = sha256(original).hexdigest()
+        args = ["--entry", str(path), "--direct"]
+        with (redirect_stdout(StringIO()) as output,
+              patch.object(review_saved.saved_request, "inspect", return_value={"status": "SAVED_EFFECTS_CONFIRMED"})):
+            self.assertEqual(review_saved.main([*args, "--entry-sha256", pin.upper()]), 0)
+        self.assertEqual(json.loads(output.getvalue())["evidence"]["status"], "SAVED_EFFECTS_CONFIRMED")
+
+        for data, digest, error in (
+            (original, sha256(raw).hexdigest(), "ENTRY_DIGEST_MISMATCH"),
+            (original + b"\n", pin, "ENTRY_DIGEST_MISMATCH"),
+            (original, "invalid", "INVALID_ENTRY_SHA256"),
+        ):
+            path.write_bytes(data)
+            with (self.subTest(digest=digest), redirect_stdout(StringIO()) as output,
+                  redirect_stderr(StringIO()) as errors, patch.object(review_saved, "strict") as parse,
+                  patch.object(review_saved, "require_saved_owner") as owner,
+                  patch.object(review_saved, "run_agent") as agent, self.assertRaises(SystemExit) as stopped):
+                review_saved.main([*args, "--entry-sha256", digest])
+            self.assertEqual(stopped.exception.code, 2)
+            self.assertIn(error, errors.getvalue())
+            self.assertEqual(output.getvalue(), "")
+            parse.assert_not_called()
+            owner.assert_not_called()
+            agent.assert_not_called()
 
     def test_review_rejects_oversized_outside_or_conflicting_entry(self):
         path = self.root / "guarded entry.json"

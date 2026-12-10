@@ -468,6 +468,8 @@ if ($commit) { $verifyArgs += @('--source-commit', $commit) }
 & $py -B -m integrations.pydantic_ai.review_saved --entry $entryFile --direct
 ```
 
+如交接人从可信渠道提供了注册文件的 SHA-256，把它设为 `$entrySha256`，核验时加 `--entry-sha256 $entrySha256`。交接人可在本机用 `Get-FileHash -LiteralPath $entryFile -Algorithm SHA256` 取得原文件指纹。核验先比较收到的文件字节，指纹不符时退出 2，终端显示 `ENTRY_DIGEST_MISMATCH`，此时还未读取登记目录中的证据。证据文件各自的指纹仍会单独核对。 [RPF-288](https://github.com/MyKr-YSteinsK/runproof/issues/177)
+
 加 `--summary zh-CN` 或 `--summary en-US` 可在终端读到核验结论和处置建议。摘要写入 stderr，JSON 及退出码照常输出。遇到原执行已由原凭证证实、后来保存的读回缺失的情形，摘要会同时提示这两件事。 [RPF-286](https://github.com/MyKr-YSteinsK/runproof/issues/175)
 
 ### 复核跨域 Lab 的 RPF-59 原凭证

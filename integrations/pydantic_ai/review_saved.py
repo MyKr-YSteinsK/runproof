@@ -1,6 +1,7 @@
 """Verify saved RunProof evidence directly or through an offline Pydantic AI agent."""
 import argparse
 from functools import partial
+from hashlib import sha256
 import json
 from pathlib import Path
 import sys
@@ -51,13 +52,17 @@ def _print_summary(name, evidence, locale):
     print(messages.get(status, messages["REJECTED"]), file=sys.stderr)
 
 
-def _prepared_arguments(path):
+def _prepared_arguments(path, expected_sha256=None):
+    if expected_sha256 is not None and not SHA256.fullmatch(expected_sha256):
+        raise ValueError("INVALID_ENTRY_SHA256")
     try:
         raw = read_saved_file(path, MAX_ENTRY_BYTES)
     except OSError as error:
         raise ValueError("SAVED_REVIEW_ENTRY_UNREADABLE") from error
     if len(raw) > MAX_ENTRY_BYTES:
         raise ValueError("SAVED_REVIEW_ENTRY_TOO_LARGE")
+    if expected_sha256 is not None and sha256(raw).hexdigest() != expected_sha256:
+        raise ValueError("ENTRY_DIGEST_MISMATCH")
     try:
         entry = strict(raw.removeprefix(b"\xef\xbb\xbf"))
     except (ValueError, RecursionError) as error:
@@ -109,6 +114,7 @@ def run_agent(name, inspect, request):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--entry", type=Path, help="saved JSON from a RunProof preparation command")
+    parser.add_argument("--entry-sha256", type=str.lower, help="trusted SHA-256 of the original registration file")
     parser.add_argument("--owner", type=Path, help="absolute directory from the prepared entry")
     parser.add_argument("--request-id", help="request bound to the prepared entry")
     parser.add_argument("--query", help="request to check, defaults to the bound request")
@@ -124,12 +130,14 @@ def main(argv=None):
     direct = args.direct
     evidence_exit = direct or args.evidence_exit
     locale = args.summary
+    if args.entry_sha256 is not None and args.entry is None:
+        parser.error("--entry-sha256 requires --entry")
     if args.entry is not None:
-        allowed = {"entry", "query", "direct", "evidence_exit", "summary"}
+        allowed = {"entry", "entry_sha256", "query", "direct", "evidence_exit", "summary"}
         if any(value is not None for key, value in vars(args).items() if key not in allowed):
             parser.error("--entry supplies the owner, request ID and evidence digests")
         try:
-            registered = _prepared_arguments(args.entry)
+            registered = _prepared_arguments(args.entry, args.entry_sha256)
         except ValueError as error:
             parser.error(str(error))
         if args.query is not None:
