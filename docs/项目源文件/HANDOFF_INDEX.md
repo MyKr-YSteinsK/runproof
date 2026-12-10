@@ -8,7 +8,8 @@
 
 | 想查什么 | 入口 |
 | --- | --- |
-| 当前两种场景的轻量离线核对包 | `.local/rpf-300/delivery-package/runproof-review.zip` 与同目录 SHA-256 文件。先打开包内 `index.html`，然后用普通 Python 复核。 [候选核对步骤](RUNBOOK.md#打包本机复赛核对目录) |
+| 当前同版本的离线核对包和完整 Web 原型 | `.local/rpf-302/candidate.json` 记录两份 ZIP 的路径、摘要、实操证据和完整源码提交。 [候选版本核对](RUNBOOK.md#核对复赛候选版本) · [评审来源说明](../project/COMPETITION_REHEARSAL.md#当前评审候选) |
+| RPF-300 初次完整实测的离线包 | `.local/rpf-300/delivery-package/runproof-review.zip` 与同目录 SHA-256 文件。 [离线包接手步骤](RUNBOOK.md#打包本机复赛核对目录) |
 | RPF-290～299 十轮交付和最终主线 | `.local/rpf-299/series-summary.json`。每轮条目指向实际 Issue、提交、两套检查与保全回执。 [本轮结果](../project/STAGE_CLOSEOUT.md#复赛工程验收) |
 | 项目说明、执行规则和下一阶段任务 | 包内 `source-docs/`。仓库中从 [当前状态](../project/CURRENT_STATE.md) 进入 [参赛执行计划](UPGRADE_REVIEW.md#参赛执行计划)。 |
 | RPF-251～289 交付和检查 | 包内 `evidence/phase-index.json`、`evidence/deliveries/` 与 `evidence/ci/`。每条回执有实际提交。 |

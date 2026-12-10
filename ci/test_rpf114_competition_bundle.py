@@ -115,6 +115,30 @@ def verify_extract(archive, target):
 
 
 class AdmissionTests(unittest.TestCase):
+    def test_candidate_check_refuses_wrong_source_and_archive_bytes(self):
+        from ci.check_competition_candidate import FORMATS, check_candidate
+
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        source = "a" * 40
+
+        def package(kind, name, commit):
+            path = root / name
+            member, schema = FORMATS[kind]
+            with ZipFile(path, "x") as archive:
+                archive.writestr(member, json.dumps({"schema": schema, "source_commit": commit}))
+            return path, digest(path.read_bytes())
+
+        review = package("review", "review.zip", source)
+        web = package("web", "web.zip", source)
+        older = package("review", "older.zip", "b" * 40)
+        self.assertEqual(check_candidate(source, review, web)["status"], "CANDIDATE_PACKAGE_IDENTITIES_MATCHED")
+        result = check_candidate(source, older, web)
+        self.assertEqual(result["reason"], "CANDIDATE_SOURCE_MISMATCH")
+        self.assertEqual(result["review"]["source_commit"], "b" * 40)
+        self.assertEqual(check_candidate(source, (review[0], older[1]), web), {
+            "status": "REJECTED", "reason": "PACKAGE_SHA256_MISMATCH", "artifact": "review",
+        })
+
     def test_new_config_verifier_is_paired_and_legacy_packages_remain_valid(self):
         check_config_members({})
         complete = {name: b"identical source" for name in CONFIG_MEMBERS}

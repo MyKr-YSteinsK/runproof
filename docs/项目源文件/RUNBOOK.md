@@ -101,6 +101,16 @@ $demo = $rehearsal.folder
 
 文件缺失或变动时用 `member` 定位；全部通过后可读到两类原始业务结论。解压根运行 `python -B -m demo.rpf133_offline rehearse` 还能新跑三格。包内带锁定的 SDK 版本清单供证据核对。复核过程使用普通 Python。
 
+### 核对复赛候选版本
+
+重新生成候选或交换材料前，从本机候选索引取得两份 ZIP 和各自可信摘要。用完整的预期 Git SHA 核对两份包的身份。
+
+```powershell
+& $py -E -S -B -m ci.check_competition_candidate --source $candidateSha --review $reviewZip --review-sha256 $reviewSha --web $webZip --web-sha256 $webSha
+```
+
+`CANDIDATE_PACKAGE_IDENTITIES_MATCHED` 表示两个文件摘要和声明的源码提交均相符。若拿到各自能运行却属于不同版本的文件，会返回 `CANDIDATE_SOURCE_MISMATCH` 并列出两份来源。之后仍在干净目录分别实操 Web、复核离线原件。 [RPF-302](https://github.com/MyKr-YSteinsK/runproof/issues/191)
+
 ### 从 ConfigCenter 读取讲解稿语言
 
 在本机已有合成 ConfigCenter 测试实例时，预置 `runproof-demo` 应用、`local` 环境的 `runproof.demo.brief.locale`。支持值为 `zh-CN` 和 `en-US`。将下面示例的端口换成该实例的本机端口，每次使用新目录。

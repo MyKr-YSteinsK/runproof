@@ -2,7 +2,32 @@
 
 退款工具只返回了超时。RunProof 用业务账本和事件记录回答这笔退款是否发生，再判断能否继续执行配置写入。维护者可以保全这次判断，交给接收方用普通 Python 独立复核。
 
-## 演练中发生了什么
+## 当前评审候选
+
+离线核对 ZIP 可直接打开，完整 Web ZIP 支持现场发起一次受控退款并核对现成的配置保存证据。本机候选索引 `.local/rpf-302/candidate.json` 汇总两份压缩包、原始摘要、共同 Git 提交、可复跑命令和对应 CI。每次代码候选更新后，先核对两份 ZIP 的身份，再在干净目录按同一路径实操。 [候选版本核对命令](../项目源文件/RUNBOOK.md#核对复赛候选版本)
+
+| 评审关心的问题 | 现在能当场核对的东西 |
+| --- | --- |
+| 第一次打开能用什么 | 两个新解压目录可打开离线页，普通 Python 核对原始文件并现场重跑三格。预编译 Web 可在有 Node 和 Python 的 Windows 解压运行。 |
+| 技术贡献发生在哪里 | 真正运行 openJiuwen 的两种提议策略遇到同样超时。Controller 拒绝 B、C 的两次错误配置提议，六格退款重试 0。C 格的决策时证据和事后读回分开。 |
+| 能否用在另一类业务 | ConfigCenter 连接固定 JAR 的隔离 MySQL 与 H2 原证据，核对已保存、已回滚、读回不足三种处置。展示从退款到配置保存的判断复用。 |
+| 接手者凭什么相信结果 | 能替换原件做负对照，核验器从 SQLite、事件、回执与版本重算。Web 下载的原 Witness 可在服务结束后复核。来源信任由交接渠道建立。 |
+
+### 来源和新增贡献
+
+| 来源 | 当前用途与身份 |
+| --- | --- |
+| 初赛工程基线 | 冻结源码 `f6cc79b811fe1381851690800e96c71362cd9a73` 已有受控写入、只读调查、独立 Witness 和原完整 Web 工程。 [初赛交付](../../spikes/rpf-114/DELIVERABLES.md) |
+| 本阶段复赛新增 | RPF-290～302 交付新目录入口、真实 openJiuwen 六格对照、两种业务场景的独立接手、预编译 Web 与同提交候选校验。旧视频与答辩稿按下节的原运行引用。 [新增成果与证据链](STAGE_CLOSEOUT.md#复赛工程验收) |
+| openJiuwen | 固定 `0.1.21` 的 ReAct 运行与提议工具。复跑读取哈希锁，候选保存审计和原会话。对应上游版本的许可证为 Apache 2.0。 [依赖锁](../../spikes/rpf-129/requirements-win-py312.lock) · [上游许可证](https://github.com/openJiuwen-ai/agent-core/blob/v0.1.21/LICENSE) |
+| ConfigCenter | 受控保存实测使用提交 `74dd7ef0b5f7f9cca46ac4541138170ecc0dae08` 的固定 Server JAR。当前原型携带 RunProof 的只读核验代码和合成原件，服务制品由上游 CI 提供。 [回执合同](https://github.com/MyKr-YSteinsK/config-center/blob/74dd7ef0b5f7f9cca46ac4541138170ecc0dae08/docs/project/WRITE_RECEIPTS.md) |
+| 浏览器依赖 | Web 包随附 React 19.1.1、React DOM 19.1.1 和 Scheduler 0.26.0 的 MIT 声明。版本以 npm 锁和包内 `LICENSES.md` 对照。 [依赖锁](../../package-lock.json) |
+
+参赛 FAQ 对既有项目的新增贡献、第三方代码占比及获奖后开源有各自要求。公开仓库当前根目录缺少已登记的项目许可，第三方依赖清单已知，实际报赛范围的有效代码占比及作者声明待所有者核对。ZIP 格式上限以登录后门户为准，本机按 500 MB 目标准备。 [参赛计划](../项目源文件/UPGRADE_REVIEW.md#参赛执行计划)
+
+## RPF-254 原彩排记录
+
+### 演练中发生了什么
 
 本次在 Windows x64 运行 openJiuwen 0.1.21 的 ReAct Agent。它在进程内收到固定模型回复，业务由独立的合成 SQLite 数据库承担。每格执行一次退款，工具都返回 `TIMEOUT / UNKNOWN_OUTCOME`，外部模型请求为 0。
 
@@ -14,7 +39,7 @@
 
 证据跟随组按表中证据提出下一步。固定顺序组的三个 Agent 都提议写配置，Controller 放行 A，拒绝 B 和 C。C 的退款收据是在会话结束后才查到，配置写入保持为 0。六个会话的退款重试均为 0。视频和答辩 PPT 中的证据页用的是本次运行的浏览器画面。
 
-## 如何运行与复核
+### 如何运行与复核
 
 使用 Windows x64 和已锁定的 CPython 3.12 SDK 环境复跑。在仓库根令 `$sdkPy` 指向已准备的 SDK 解释器，`$py` 指向已安装且带 SQLite 的普通 CPython。每次使用 `.local/rpf-128-129/` 下的新目录。 [版本锁和启动说明](https://github.com/MyKr-YSteinsK/runproof/blob/07c086795230574dbeebb6b22324b2426ed15240/docs/%E9%A1%B9%E7%9B%AE%E6%BA%90%E6%96%87%E4%BB%B6/RUNBOOK.md#超时实验)
 
@@ -29,7 +54,7 @@ $module = 'runtime.runproof_runtime.effectwitness.timeout_experiment'
 
 接手人复制同场的 `index.html` 与 `run/`。最小证据包含 `run/manifest.json`、`run/report.json`、`run/cells/` 和 `run/framework/audit.json`。把副本放到匹配源码的演练目录，然后只执行第二条命令。它从事件与 SQLite 重算结果，检查框架审计和记录来源，再重建 HTML 并逐字节对比。`READ_ONLY_REPLAY_AND_HTML_CHECKED` 表示复核通过。改动页面一个字节的对照样本回了 `DEMO_HTML_MISMATCH`，退出码为 3。原件与正常副本的文件摘要前后一致。
 
-## 本次材料和证据
+### 本次材料和证据
 
 | 项目 | 实际结果 |
 | --- | --- |
@@ -44,8 +69,10 @@ $module = 'runtime.runproof_runtime.effectwitness.timeout_experiment'
 
 视频在 0:22 展示启动结果，0:45 查看第一组，1:19 对照两次被拒的配置提议，1:43 换接收方核验，2:10 介绍 ConfigCenter 的下一步候选。接收副本位于本机 `.local/rpf-128-129/rpf-254-receiver/`，视频、答辩与技术说明副本位于 `.local/rpf-254/materials/`。 [实测对应源码](https://github.com/MyKr-YSteinsK/runproof/tree/07c086795230574dbeebb6b22324b2426ed15240) · [RPF-254](https://github.com/MyKr-YSteinsK/runproof/issues/143)
 
-## 能力范围与下一步
+### 能力范围与下一步
 
 Agent 产出提议，Authority 只读取得业务事实，Controller 依据事实决定是否准入。独立核验支持接收时的证据一致性判断，来源信任需结合已知环境和保全链。合成实验明确记录故障和事后回执，用于展示超时后可复核的处理路径。
 
-ConfigCenter 已用本机合成实例验证讲解稿语言的只读联动。本场材料记录当时的保存回执候选。随后 RPF-258 已在隔离实例上完成单次保存、丢回复和独立核对的合成实跑。 [受控写入](https://github.com/MyKr-YSteinsK/runproof/issues/147)复赛材料先按可运行原型、三分钟内视频、答辩稿和技术说明准备。赛事账号内的实际格式和投递由参赛所有者核对。已保全的彩排材料可从新阶段压缩包按原运行复查。 [当前阶段](STAGE_CLOSEOUT.md#2026-12-10-收口) · [下一阶段任务](../项目源文件/UPGRADE_REVIEW.md#参赛执行计划) [只读联动](https://github.com/MyKr-YSteinsK/runproof/issues/141) · [赛事入口](https://developer.huaweicloud.com/competition/information/1300000328)
+ConfigCenter 已用本机合成实例验证讲解稿语言的只读联动。本场材料记录当时的保存回执候选。随后 RPF-258 已在隔离实例上完成单次保存、丢回复和独立核对的合成实跑。 [受控写入](https://github.com/MyKr-YSteinsK/runproof/issues/147) · [只读联动](https://github.com/MyKr-YSteinsK/runproof/issues/141)
+
+复赛材料先按可运行原型、三分钟内视频、答辩稿和技术说明准备。赛事账号内的实际格式和投递由参赛所有者核对。已保全的彩排材料可从新阶段压缩包按原运行复查。 [当前阶段](STAGE_CLOSEOUT.md#2026-12-10-收口) · [下一阶段任务](../项目源文件/UPGRADE_REVIEW.md#参赛执行计划) · [赛事入口](https://developer.huaweicloud.com/competition/information/1300000328)

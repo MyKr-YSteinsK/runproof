@@ -45,8 +45,11 @@ RPF-299 完成两场统一复核，提交 `968477fb08c1fce05fdfed1f4145ccb8a7f73
 
 RPF-300 离线核对包的交付提交 `23c1f1c4d9236b0ef692964a9a63f75506ad06bf` 通过 578 项产品检查。Canonical 同一提交的 987 项必需检查缺项 0。 [产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/48497804037/job/148984320407) · [Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/48497804126/job/148984320952)
 
+RPF-301 完整 Web 提交 `caf273b498c593371deec04cfd6a6340a8b1500c` 通过 579 项产品检查。Canonical 同一提交缺项 0。 [产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/48501030331/job/148995100814) · [Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/48501030239/job/148995100619)
+
 | 任务 | 本机验收 | 交付回执 |
 | --- | --- | --- |
+| [RPF-302](https://github.com/MyKr-YSteinsK/runproof/issues/191) | 两套技术候选用摘要和 Git SHA 绑定到同一版。真实错版包、改字节、错误指纹或缺包被识别。复赛技术主张和依赖来源可沿原件核对。 | `.local/rpf-302/candidate.json` · `.local/rpf-302/delivery.json` |
 | [RPF-301](https://github.com/MyKr-YSteinsK/runproof/issues/190) | 完整 Web ZIP 解压后可用原件核对 ConfigCenter。在实际 Edge 查到保存、回滚和需人工，错摘要被拒。走完受控退款后下载原 Witness，停止服务后独立核对通过。 | `.local/rpf-301/complete-delivery.json` · `.local/rpf-301/delivery-browser.json` · `.local/rpf-301/delivery.json` |
 | [RPF-300](https://github.com/MyKr-YSteinsK/runproof/issues/189) | 从当前提交和两场合成原件生成离线复核 ZIP。两个空目录解压后独立核对，实跑三格，实际 Edge 打开入口和六格。错整场、改页及缺快照被拒。 | `.local/rpf-300/delivery-acceptance.json` · `.local/rpf-300/delivery.json` |
 | [RPF-299](https://github.com/MyKr-YSteinsK/runproof/issues/188) | 一条只读命令复核退款与可选的 ConfigCenter 场景。两个新接收目录与单场方式通过，五个错整场、缺摘要和改字节对照拒绝。普通 Python 在禁止文件写入、网络和子进程的审计下复核。 | `.local/rpf-299/acceptance.json` · `.local/rpf-299/delivery.json` |
