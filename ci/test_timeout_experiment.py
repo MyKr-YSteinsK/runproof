@@ -252,3 +252,31 @@ class CompetitionStartupTests(unittest.TestCase):
             "status": "REJECTED", "reason": "REVIEW_PACKAGE_MEMBER_MISMATCH", "member": filename,
         })
         self.assertEqual(altered.stderr, b"")
+
+    def test_review_page_explains_each_config_outcome_and_links_its_originals(self):
+        cases = [
+            ("committed", "CONFIRMED_COMMITTED", "ORIGINAL_RECEIPT_AND_HISTORY_MATCH", 2, 3, "a" * 64),
+            ("rolled-back", "CONFIRMED_ROLLED_BACK", "OBSERVED_ROLLBACK_AND_UNCHANGED_STATE", None, 1, "b" * 64),
+            ("needs-review", "NEEDS_REVIEW", "READBACK_UNAVAILABLE", None, None, None),
+        ]
+        rows = [{"case": case, "status": status, "reason": reason, "originalVersion": original,
+                 "currentVersion": current, "snapshotSha256": snapshot, "requestNumber": "request<&>",
+                 "beforeVersion": 1, "backend": "h2", "handoffSha256": "c" * 64}
+                for case, status, reason, original, current, snapshot in cases]
+        refund = {"sessions": 6, "refused_config_proposals": 2, "refund_retries": 0, "run_id": "demo"}
+        page = competition_review_package._page({"openjiuwen": refund, "configcenter": {"cases": rows}}, "d" * 40)
+        cards = page.split('<article class="config-case"')[1:]
+        self.assertEqual(len(cards), 3)
+        for card, (case, *_) in zip(cards, cases, strict=True):
+            with self.subTest(case=case):
+                self.assertIn('request&lt;&amp;&gt;', card)
+                self.assertNotIn('request<&>', card)
+                for name in ("handoff.txt", "intent.json"):
+                    self.assertIn(f'href=".local/received-configcenter/{case}/{name}"', card)
+                self.assertEqual("/snapshot.json" in card, case != "needs-review")
+        self.assertIn("原请求生成的版本</dt><dd>2", cards[0])
+        self.assertIn("快照读到的版本</dt><dd>3", cards[0])
+        self.assertIn("原请求生成的版本</dt><dd>未产生", cards[1])
+        self.assertIn("快照读到的版本</dt><dd>1", cards[1])
+        self.assertEqual(cards[2].count("无法确认"), 2)
+        self.assertIn("没有取得原库快照", cards[2])

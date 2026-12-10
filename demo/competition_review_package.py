@@ -15,6 +15,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 from demo.config_save_comparison import CASES as CONFIG_CASES
 from demo.openjiuwen_score import POLICIES
+from integrations.config_center.save_evidence import SUMMARY as CONFIG_SUMMARY
 from runtime.runproof_runtime.effectwitness.policy_evaluation import _plain
 from runtime.runproof_runtime.effectwitness.timeout_demo import STYLE
 from runtime.runproof_runtime.effectwitness.timeout_experiment import CASES as REFUND_CASES
@@ -138,17 +139,42 @@ def _check(stage, refund_pin, config_pin):
     return json.loads(process.stdout)
 
 
+def _config_case(row):
+    case = row["case"]
+    messages = CONFIG_SUMMARY["zh-CN"]
+    explanation = messages.get(row["reason"], messages[row["status"]])
+    original, current = row["originalVersion"], row["currentVersion"]
+    if original is None:
+        original = "未产生" if row["status"] == "CONFIRMED_ROLLED_BACK" else "无法确认"
+    if current is None:
+        current = "无法确认"
+    folder = (CONFIG / case).as_posix()
+    snapshot = (f'<li><a href="{folder}/snapshot.json">只读快照</a></li>' if row["snapshotSha256"] else "")
+    backend = "MySQL" if row["backend"] == "mysql" else "H2"
+    verdict = "verdict refused" if row["status"] == "NEEDS_REVIEW" else "verdict"
+    return f'''<article class="config-case" aria-labelledby="config-{case}">
+<h3 id="config-{case}" class="{verdict}">{CONFIG_LABELS[case]}</h3>
+<p>{escape(explanation)}</p>
+<dl><dt>原请求</dt><dd><code>{escape(row['requestNumber'])}</code> · {backend}</dd>
+<dt>保存前版本</dt><dd>{row['beforeVersion']}</dd>
+<dt>原请求生成的版本</dt><dd>{original}</dd>
+<dt>快照读到的版本</dt><dd>{current}</dd></dl>
+<details><summary>查看同一请求的复核文件</summary><ul>
+<li><a href="{folder}/handoff.txt">交接说明</a></li>
+<li><a href="{folder}/intent.json">写入意图</a></li>{snapshot}</ul>
+<p>交接说明 SHA-256<br><code>{row['handoffSha256']}</code></p></details></article>'''
+
+
 def _page(result, commit):
     refund = result["openjiuwen"]
-    rows = "\n".join(f"<tr><th scope='row'>{CONFIG_LABELS[row['case']]}</th>"
-                     f"<td>{escape(row['requestNumber'])}</td><td>{escape(row['backend'])}</td></tr>"
-                     for row in result["configcenter"]["cases"])
+    cases = "\n".join(_config_case(row) for row in result["configcenter"]["cases"])
     return f"""<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>RunProof · 独立复核</title><style>{STYLE}
 main section {{ background: white; border: 1px solid #bfcfd2; border-radius: .7rem; padding: 1rem clamp(1rem, 4vw, 2rem); margin: 1.3rem 0; }}
-h2 {{ margin-top: .2rem; }} th, td {{ padding: .45rem .5rem; text-align: left; }} td, code {{ overflow-wrap: anywhere; }}
-table {{ width: 100%; border-collapse: collapse; }} th, td {{ border-bottom: 1px solid #bfcfd2; }}
+h2 {{ margin-top: .2rem; }} code {{ overflow-wrap: anywhere; }}
+.config-cases {{ grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); }}
+.config-case details {{ margin-top: 1rem; }}
 </style></head>
 <body><header><div class="scope">RunProof · 受控业务演练</div>
 <h1>Agent 写入超时后，业务发生了什么？</h1>
@@ -160,9 +186,9 @@ table {{ width: 100%; border-collapse: collapse; }} th, td {{ border-bottom: 1px
 <nav aria-label="退款演练"><a href="{REFUND.as_posix()}/score.html">打开六格对照</a>
 <a href="demo/rpf-133/index.html">打开三格历史回放</a></nav></section>
 <section><h2>ConfigCenter 配置保存</h2>
-<p>保存和缺读回来自隔离 MySQL，回滚来自隔离 H2。保留原请求可核对每次处置。</p>
-<table><thead><tr><th scope="col">处置</th><th scope="col">原请求</th><th scope="col">存储</th></tr></thead>
-<tbody>{rows}</tbody></table></section>
+<p>三次受控保存各有原请求。转人工的案例缺原库快照，需要暂停写入。</p>
+<div class="grid config-cases">{cases}</div>
+<p>复核时请从原交接渠道取得可信 SHA-256，确认打开的是同一份交接说明。</p></section>
 <section><h2>用原件复核</h2>
 <p>在解压目录执行以下命令。普通 Python 会核对包内文件、SQLite 与配置回执，再给出两场结论。</p>
 <pre><code>python -E -S -B verify_review.py</code></pre>
