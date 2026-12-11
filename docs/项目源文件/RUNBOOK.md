@@ -652,6 +652,14 @@ JSON 的 `cases` 保留逐笔核验，`manual_review` 只列出待人工的请�
 
 用 `pack` 生成的 ZIP 原样传递。ZIP 保持各证据的原始字节，`unpack` 沿用退出码 0、2 和 3。 [RPF-320](https://github.com/MyKr-YSteinsK/runproof/issues/209)
 
+如果已准备本机 SDK，可以把同一份收件目录交给已有工作流。RunProof 先按可信索引重算，再把这一批原请求交给工作流处理。用 `--handoff` 传目录和索引指纹。
+
+```powershell
+& $graphPy -E -s -B -X utf8 -m integrations.openjiuwen.review_batch --handoff $incoming $indexPin --engine langgraph --acknowledge-manual
+```
+
+也可换用各自的 Python 和 `--engine pydantic-ai` 或 `--engine openjiuwen --audit-dir $newAuditDir`，沿用各入口的依赖要求。用 `--save-report` 可以另外保存报告，原交接目录保持原样。 [RPF-323](https://github.com/MyKr-YSteinsK/runproof/issues/212)
+
 ### 留下人工接手记录
 
 从 `manual_review` 取出要接手的工具名和原请求号，分别填入 `$toolName` 和 `$requestId`。记录是放在交接目录外的一份新 JSON。打印的 `receipt.sha256` 可随原索引指纹单独留存。

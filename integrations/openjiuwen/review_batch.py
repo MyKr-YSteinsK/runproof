@@ -53,7 +53,7 @@ def summarize(cases):
             "checked": len(cases), "manual_review": manual, "cases": cases, "provider_requests": 0}
 
 
-def run_workflow(selected, audit_dir):
+def run_workflow(check_batch, audit_dir):
     local = ROOT / ".local"
     audit_dir = Path(os.path.abspath(audit_dir))
     if audit_dir == local or not audit_dir.is_relative_to(local):
@@ -69,7 +69,7 @@ def run_workflow(selected, audit_dir):
 
         class Verify(WorkflowComponent):
             async def invoke(self, inputs, session, context):
-                return {"cases": inspect_selections(selected)}
+                return {"cases": check_batch()["cases"]}
 
         class Triage(WorkflowComponent):
             async def invoke(self, inputs, session, context):
@@ -92,10 +92,10 @@ def run_workflow(selected, audit_dir):
     }
 
 
-def run_pydantic_batch(selected):
+def run_pydantic_batch(check_batch):
     def inspect_saved_batch() -> dict:
         """Recheck the selected evidence and identify which requests need manual review."""
-        return summarize(inspect_selections(selected))
+        return check_batch()
 
     result = call_fixed_tool("inspect_saved_batch", inspect_saved_batch, {}, "Check the selected RunProof batch.")
     return result | {"engine": "pydantic-ai", "sdk_version": version("pydantic-ai-slim"), "tool_calls": 1}
@@ -114,6 +114,8 @@ def main(argv=None):
                            help="prepared entry and its independently retained SHA-256")
     selection.add_argument("--received-entry", nargs=3, action="append", metavar=("FILE", "SHA256", "DIRECTORY"),
                            help="pinned original entry and the recipient's copy of its evidence directory")
+    selection.add_argument("--handoff", nargs=2, metavar=("DIRECTORY", "INDEX_SHA256"),
+                           help="recheck a complete received batch before handing it to the selected engine")
     parser.add_argument("--engine", choices=("direct", "openjiuwen", "pydantic-ai", "langgraph"), default="direct")
     parser.add_argument("--audit-dir", type=Path, help="new directory under .local for the native SDK run")
     parser.add_argument("--acknowledge-manual", action="store_true", help="read a local acknowledgement when LangGraph pauses")
@@ -132,20 +134,40 @@ def main(argv=None):
         parser.error("--verify-report requires the direct engine")
     try:
         stored = read_report(args.verify_report, args.report_sha256) if args.verify_report is not None else None
-        entries, directories = args.entry, None
-        if args.received_entry is not None:
-            entries = [(file, pin) for file, pin, _ in args.received_entry]
-            directories = [directory for _, _, directory in args.received_entry]
-        selected = read_selections(entries, directories)
-        if args.engine == "openjiuwen":
-            result = run_workflow(selected, args.audit_dir)
-        elif args.engine == "pydantic-ai":
-            result = run_pydantic_batch(selected)
-        elif args.engine == "langgraph":
-            result = run_review(lambda: summarize(inspect_selections(selected)),
-                                acknowledge_manual if args.acknowledge_manual else None)
+        source = None
+        if args.handoff is not None:
+            from .batch_handoff import verify_with_index
+
+            directory, pin = args.handoff
+            for destination in (args.audit_dir, args.save_report):
+                if destination is not None and destination.resolve().is_relative_to(Path(directory).resolve()):
+                    raise ValueError("BATCH_ENGINE_OUTPUT_OVERLAPS_HANDOFF")
+            verified, index = verify_with_index(directory, pin.lower())
+            source = verified["handoff"]
+            entries = [(None, item["entry.json"]) for item in index["cases"]]
+
+            def check_batch():
+                return verified
         else:
-            result = summarize(inspect_selections(selected)) | {"engine": "direct"}
+            entries, directories = args.entry, None
+            if args.received_entry is not None:
+                entries = [(file, pin) for file, pin, _ in args.received_entry]
+                directories = [directory for _, _, directory in args.received_entry]
+            selected = read_selections(entries, directories)
+
+            def check_batch():
+                return summarize(inspect_selections(selected))
+
+        if args.engine == "openjiuwen":
+            result = run_workflow(check_batch, args.audit_dir)
+        elif args.engine == "pydantic-ai":
+            result = run_pydantic_batch(check_batch)
+        elif args.engine == "langgraph":
+            result = run_review(check_batch, acknowledge_manual if args.acknowledge_manual else None)
+        else:
+            result = check_batch() | {"engine": "direct"}
+        if source is not None:
+            result["handoff"] = source
         if args.save_report is not None or stored is not None:
             raw = report_bytes(entries, result)
             if args.save_report is not None:

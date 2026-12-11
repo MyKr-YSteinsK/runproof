@@ -407,6 +407,27 @@ class SavedReviewBatchTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "MANUAL_RECEIPT_REQUIRES_DISTINCT_PENDING_REQUESTS"):
                 manual_receipt.receipt_bytes(review, [("inspect_config_save", "another")])
 
+    def test_received_batch_workflow_checks_the_copy_before_calling_the_engine(self):
+        args = self.entry("runproof-config-save", "config-original", "a")
+        (Path(args[1]).parent / "intent.json").write_bytes(b"original bytes")
+        report = self.root / ".local" / "review.json"
+        handoff = self.root / ".local" / "received"
+        copy = self.root / ".local" / "workflow-review.json"
+        evidence = {"status": "NEEDS_REVIEW", "reason": "READBACK_UNAVAILABLE", "next": "MANUAL_REVIEW_NO_REPLAY"}
+        with (patch.object(review_saved.config_save, "inspect", return_value=evidence) as inspect,
+              patch.object(batch_handoff, "ROOT", self.root),
+              patch.object(review_batch, "run_pydantic_batch", side_effect=lambda check: check()) as engine):
+            _, saved = self.call(*args, "--save-report", str(report))
+            packet = batch_handoff.create(handoff, report, saved["report"]["sha256"], [tuple(args[1:])])
+            code, result = self.call("--handoff", str(handoff), packet["handoff"]["index_sha256"],
+                                     "--engine", "pydantic-ai", "--save-report", str(copy))
+            self.assertEqual((code, result["handoff"]["status"]), (2, "VERIFIED_BY_RECOMPUTATION"))
+            self.assertEqual(copy.read_bytes(), report.read_bytes())
+            self.assertEqual(inspect.call_args.args[0], handoff / "case-01")
+            code, rejected = self.call("--handoff", str(handoff), "0" * 64, "--engine", "pydantic-ai")
+            self.assertEqual((code, rejected), (3, {"status": "REJECTED", "reason": "BATCH_HANDOFF_INDEX_DIGEST_MISMATCH"}))
+            engine.assert_called_once()
+
 
 class CompareSavedBatchTests(unittest.TestCase):
     key = ("inspect_config_save", "original-request")
