@@ -685,6 +685,8 @@ JSON 的 `cases` 保留逐笔核验，`manual_review` 只列出待人工的请�
 
 请选交接目录外的新文件。当前有人工待办时，保留后仍退出 2。 [RPF-326](https://github.com/MyKr-YSteinsK/runproof/issues/215)
 
+带可信索引打开工作台的批量报告，再展开「核对人工接手回执」。选择回执 JSON 并填入单独收到的指纹。页面列出回执记录的请求，原人工待办和停写要求继续适用。复制终端命令后可以用同批原件重算。 [RPF-337](https://github.com/MyKr-YSteinsK/runproof/issues/226)
+
 #### 对照补件前后的两批证据
 
 把原登记和补件后的登记分别传给 `--before-entry` 与 `--after-entry`。每笔都提供自己的可信登记指纹，每边一至八笔。两组都重新核验原件，然后按原请求及可核对的原身份对齐。
