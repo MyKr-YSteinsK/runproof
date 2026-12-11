@@ -3,6 +3,7 @@ import { navigate } from "../../app/navigation";
 import { AppShell } from "../../components/AppShell";
 import { useI18n, type Locale } from "../../i18n";
 import { ConfigSaveVerification } from "./ConfigSaveVerification";
+import { CopyVerificationCommand } from "./CopyVerificationCommand";
 import { HandoffSummary } from "./HandoffSummary";
 import { downloadEvidence } from "./evidenceDownload";
 import {
@@ -310,30 +311,6 @@ export function EvidenceVerification({ kind, hash, label }: {
     <pre>{fileVerificationCommand("$file", hash)}</pre>
     <FileVerificationResults label={label} />
   </details>;
-}
-
-function CopyVerificationCommand({ heading, copyLabel, command, label, suggestedFilename, previewAfterButton = false }: {
-  heading: string; copyLabel: string; command: string; label: Label; suggestedFilename?: string;
-  previewAfterButton?: boolean;
-}) {
-  const [copied, setCopied] = useState<"yes" | "unavailable">();
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(command);
-      setCopied("yes");
-    } catch {
-      setCopied("unavailable");
-    }
-  }
-  return <div>
-    <h4>{heading}</h4>
-    {suggestedFilename && <p>{label("建议文件名", "Suggested filename")} <code>{suggestedFilename}</code></p>}
-    {!previewAfterButton && <pre>{command}</pre>}
-    <button type="button" onClick={() => void copy()}>{copyLabel}</button>
-    {copied && <p role="status">{copied === "yes" ? label("已复制核验命令。", "Verification command copied.")
-      : label("剪贴板不可用。请选中命令手动复制。", "Clipboard unavailable. Select and copy the command manually.")}</p>}
-    {previewAfterButton && <pre>{command}</pre>}
-  </div>;
 }
 
 type SavedEvidenceMode = "single" | "compare" | "witness" | "from-report" | "from-witness";

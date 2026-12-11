@@ -645,6 +645,8 @@ JSON 的 `cases` 保留逐笔核验，`manual_review` 只列出待人工的请�
 
 在工作台的「查看已保存的批量复核」勾选「用交接索引核对」，选同一目录的 `review.json`、`index.json`，填写索引的可信 SHA-256。显示「索引与报告指纹已匹配」后可以筛选待人工。用上面的终端命令对原件重算。 [RPF-324](https://github.com/MyKr-YSteinsK/runproof/issues/213)
 
+也可展开报告下方的「在终端复核交接原件」，复制已经填好索引指纹的命令。按页面说明在 RunProof 根目录设置 `$py` 后运行。收到提示时粘贴收件目录，命令会用同一指纹重算原件。 [RPF-325](https://github.com/MyKr-YSteinsK/runproof/issues/214)
+
 需要发送一个文件时，用同一个索引指纹打成 ZIP。通过可信渠道单独交给接手人索引指纹。接手人把 ZIP 放进 `.local`，用 `unpack` 解到一个新目录。这个命令会检查所有成员并重算报告。得到的新目录也能供 JiuwenSwarm 使用。
 
 ```powershell

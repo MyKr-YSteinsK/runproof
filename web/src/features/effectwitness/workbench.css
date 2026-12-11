@@ -78,10 +78,10 @@
 .wb-batch-rows { margin: 9px 0 0; padding: 0; display: grid; gap: 8px; list-style: none; }
 .wb-batch-rows li { min-width: 0; padding: 10px; border: 1px solid var(--ew-line); border-radius: 8px; background: white; }
 .wb-batch-rows p { margin: 5px 0 0; }
-.wb-batch-handoff { margin-top: 10px; font-size: 13px; }
-.wb-batch-handoff summary { cursor: pointer; color: var(--ew-teal); font-weight: 700; }
-.wb-batch-handoff pre { padding: 8px; background: #f5f9f8; white-space: pre-wrap; overflow-wrap: anywhere; }
-.wb-batch-handoff button { min-height: 36px; margin: 4px 5px 2px 0; }
+.wb-batch-handoff, .wb-batch-command { margin: 10px 0; font-size: 13px; }
+:is(.wb-batch-handoff, .wb-batch-command) summary { cursor: pointer; color: var(--ew-teal); font-weight: 700; }
+:is(.wb-batch-handoff, .wb-batch-command) pre { padding: 8px; background: #f5f9f8; white-space: pre-wrap; overflow-wrap: anywhere; }
+:is(.wb-batch-handoff, .wb-batch-command) button { min-height: 36px; margin: 4px 5px 2px 0; }
 @media (max-width: 1000px) { .wb-contracts { grid-template-columns: repeat(2, minmax(0, 1fr)); } .wb-contracts p:last-child { grid-column: 1 / -1; } }
 @media (max-width: 820px) { .wb-header, .wb-investigation { grid-template-columns: minmax(0, 1fr); } .wb-chain ol { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 10px; } .wb-chain li + li { border-top: 0; } }
 @media (max-width: 490px) { .wb-domain, .wb-contracts { grid-template-columns: minmax(0, 1fr); } }

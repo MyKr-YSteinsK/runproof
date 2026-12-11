@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { useI18n } from "../../i18n";
 import { openBatchHandoff, openBatchReport, type SavedBatch } from "./batchReportModel";
 import { HandoffSummary } from "./HandoffSummary";
+import { CopyVerificationCommand } from "./CopyVerificationCommand";
 
 const copy = {
   "zh-CN": {
@@ -126,6 +127,17 @@ export function SavedBatchReview() {
     {error && <p className="wb-alert" role="alert">{notice}</p>}
     {report && <div className="wb-batch-result">
       <p role="status">{report.indexSha256 ? c.indexMatched : c.matched} · {report.rows.length} {c.countLabel} · {c.manual} {report.manualCount}</p>
+      {report.indexSha256 && <details className="wb-batch-command">
+        <summary>{label("在终端复核交接原件", "Recheck the original evidence in the terminal")}</summary>
+        <p>{label("在 RunProof 根目录打开 PowerShell。把 $py 设为已安装的 Python 路径。运行命令后输入收件目录。",
+          "Open PowerShell at the RunProof root and set $py to the installed Python path. Run the command, then enter the received directory.")}</p>
+        <CopyVerificationCommand key={locale + report.indexSha256} label={label}
+          copyLabel={label("复制整批复核命令", "Copy the batch verification command")}
+          command={[
+            `$runProofIncoming = (Read-Host '${label("请输入 .local 下的收件目录", "Received directory under .local")}').Trim().Trim('"')`,
+            `& $py -E -S -B -X utf8 -m integrations.openjiuwen.batch_handoff verify --index-sha256 '${report.indexSha256}' -- $runProofIncoming`,
+          ].join("\n")} />
+      </details>}
       <label><input type="checkbox" checked={manualOnly} onChange={event => setManualOnly(event.currentTarget.checked)} /> {c.manualOnly}</label>
       {rows.length === 0 && <p>{c.noManual}</p>}
       <ul className="wb-batch-rows">
