@@ -6,10 +6,10 @@ from pathlib import Path
 from shutil import copytree
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 from zipfile import ZipFile
 
-from integrations.jiuwenswarm import prepare_saved_batch
+from integrations.jiuwenswarm import prepare_saved_batch, probe_saved_batch
 from integrations.openjiuwen import batch_archive, batch_handoff, batch_report, compare_saved_batches, manual_receipt, review_batch
 from integrations.pydantic_ai import review_saved
 
@@ -450,6 +450,27 @@ class SavedReviewBatchTests(unittest.TestCase):
             self.assertEqual((code, recorded["manual_review"]), (2, pending))
             self.assertEqual(recorded["manual_receipt"]["status"], "SAVED")
             manual_receipt.verify_receipt(path.read_bytes(), verified)
+
+    def test_mcp_batch_probe_has_distinct_missing_sdk_error_and_removes_probe_owner(self):
+        owner = self.root / "isolated-probe"
+        pin = "e" * 64
+        source = self.root / ".local" / "received"
+        args = (str(source), "--index-sha256", pin)
+        with (patch.object(probe_saved_batch, "version", side_effect=probe_saved_batch.PackageNotFoundError("mcp")),
+              patch.object(probe_saved_batch, "prepare_handoff") as prepare):
+            code, denied = self.call(*args, main=probe_saved_batch.main)
+            self.assertEqual((code, denied), (3, {"status": "REJECTED", "reason": "BATCH_MCP_SDK_UNAVAILABLE"}))
+            prepare.assert_not_called()
+        owner.mkdir()
+        reviewed = {"status": "MANUAL_REVIEW_REQUIRED", "checked": 1, "manual_review": [{"request_id": "save.9"}],
+                    "handoff": {"index_sha256": pin}, "provider_requests": 0}
+        with (patch.object(probe_saved_batch, "version", return_value="1.30.0"),
+              patch.object(probe_saved_batch, "prepare_handoff", return_value={"cwd": str(owner)}),
+              patch.object(probe_saved_batch, "probe", AsyncMock(return_value=reviewed)) as probe):
+            code, checked = self.call(*args, main=probe_saved_batch.main)
+        self.assertEqual((code, checked["mcp_version"], checked["checked"]), (2, "1.30.0", 1))
+        probe.assert_awaited_once_with({"cwd": str(owner)}, pin)
+        self.assertFalse(owner.exists())
 
 
 class CompareSavedBatchTests(unittest.TestCase):

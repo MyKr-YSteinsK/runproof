@@ -86,6 +86,14 @@ For a [received batch evidence directory](../../docs/项目源文件/RUNBOOK.md#
 
 Call the same `inspect_saved_batch` tool with `{}`. It recomputes the batch from the recipient's copy on every call and returns the index and report fingerprints. Keep this copy in place while using the registration.
 
+Before importing the entry, the same MCP Python can launch a temporary local server, discover the tool, and make one read-only verification call.
+
+```powershell
+& $mcpPython -E -s -B -X utf8 -m integrations.jiuwenswarm.probe_saved_batch $incoming --index-sha256 $indexPin
+```
+
+Exit 0 reports a verified batch with no manual queue. Exit 2 reports the requests still needing attention. Exit 3 gives a rejection reason. `BATCH_MCP_SDK_UNAVAILABLE` identifies a missing MCP package for the selected interpreter. This probe checks the stdio connection and received evidence using the specified interpreter.
+
 ## RPF-95 historical samples
 
 For the sample mode, run `python -B -m integrations.jiuwenswarm.mcp_readonly` with the verified Python in a new `.local/rpf-95-jiuwenswarm/<32-hex-owner>` directory. Set `PYTHONPATH` to RunProof and use the same isolated home, cache and temporary paths as above.
