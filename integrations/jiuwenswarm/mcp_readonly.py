@@ -96,27 +96,38 @@ async def verify_witness(source_id: str) -> dict:
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--request-id", help="Enable inspection of this saved request")
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--investigation-sha256", help="Trusted SHA-256 of investigation.json")
     modes.add_argument("--config-handoff-sha256", help="Trusted SHA-256 of the ConfigCenter handoff.txt")
     modes.add_argument("--batch-entry", nargs=2, action="append", metavar=("FILE", "SHA256"),
                        help="Enable batch inspection of a pinned local registration. Repeat to select more.")
+    modes.add_argument("--handoff-directory", type=Path, help="Enable batch inspection of a received directory.")
+    parser.add_argument("--index-sha256", help="Trusted SHA-256 of the received directory's index.json")
     parser.add_argument("--witness-sha256", help="Trusted SHA-256 of the optional witness.json")
     parser.add_argument("--config-additional-snapshot-sha256", help="Trusted SHA-256 of additional-snapshot.json")
     args = parser.parse_args()
-    saved = any(value is not None for name, value in vars(args).items() if name != "batch_entry")
-    if args.batch_entry:
+    if (args.handoff_directory is None) != (args.index_sha256 is None):
+        parser.error("--handoff-directory and --index-sha256 must be supplied together")
+    if args.handoff_directory is not None and (not args.handoff_directory.is_absolute()
+                                              or not SHA256.fullmatch(args.index_sha256)):
+        parser.error("received batch mode requires an absolute directory and lowercase index SHA-256")
+    saved = any(value is not None for name, value in vars(args).items()
+                if name not in {"batch_entry", "handoff_directory", "index_sha256"})
+    if args.batch_entry or args.handoff_directory is not None:
         if saved:
-            parser.error("--batch-entry is exclusive with saved request options")
+            parser.error("batch mode is exclusive with saved request options")
+        from integrations.openjiuwen.batch_handoff import verify
         from integrations.openjiuwen.review_batch import inspect_selections, read_selections, summarize
 
         _require_owner(True)
 
         async def inspect_saved_batch() -> dict:
-            """Recheck the operator-selected saved requests and list the cases that need manual review."""
+            """Recheck the operator-selected batch evidence and list the cases that need manual review."""
             try:
+                if args.handoff_directory is not None:
+                    return verify(args.handoff_directory, args.index_sha256)
                 return summarize(inspect_selections(read_selections(args.batch_entry)))
             except ValueError as error:
                 return {"status": "REJECTED", "reason": str(error)}

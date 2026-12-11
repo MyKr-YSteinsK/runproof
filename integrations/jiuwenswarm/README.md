@@ -78,6 +78,14 @@ contains the individual results, and `manual_review` identifies the original req
 A replaced registration returns `REJECTED`; prepare a new selection using independently retained hashes.
 Use [the direct offline review](../../docs/项目源文件/RUNBOOK.md#批量核对已保存的原请求) to compare results.
 
+For a [received batch evidence directory](../../docs/项目源文件/RUNBOOK.md#整目录交接并再次核验), use its independently retained index hash.
+
+```powershell
+& $mcpPython -B -m integrations.jiuwenswarm.prepare_saved_batch --handoff-directory $incoming --index-sha256 $indexPin --save-entry
+```
+
+Call the same `inspect_saved_batch` tool with `{}`. It recomputes the batch from the recipient's copy on every call and returns the index and report fingerprints. Keep this copy in place while using the registration.
+
 ## RPF-95 historical samples
 
 For the sample mode, run `python -B -m integrations.jiuwenswarm.mcp_readonly` with the verified Python in a new `.local/rpf-95-jiuwenswarm/<32-hex-owner>` directory. Set `PYTHONPATH` to RunProof and use the same isolated home, cache and temporary paths as above.

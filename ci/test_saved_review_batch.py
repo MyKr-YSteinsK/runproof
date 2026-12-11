@@ -1,4 +1,5 @@
 from contextlib import redirect_stdout
+from contextlib import redirect_stderr
 from hashlib import sha256
 from io import StringIO
 import json
@@ -279,6 +280,37 @@ class SavedReviewBatchTests(unittest.TestCase):
                                          main=batch_handoff.main)
             self.assertEqual((status, rejected), (3, {"status": "REJECTED", "reason": "BATCH_HANDOFF_FILE_DIGEST_MISMATCH"}))
             inspect.assert_not_called()
+
+    def test_prepare_mcp_from_received_directory_pins_the_copy_and_fails_closed(self):
+        args = self.entry("runproof-saved-request", "reference-original", "a")
+        sent = self.root / ".local" / "sent"
+        received = self.root / ".local" / "new recipient"
+        report = self.root / ".local" / "review.json"
+        (Path(args[1]).parent / "investigation.json").write_bytes(b"original")
+        evidence = {"status": "NEEDS_REVIEW", "reason": "READBACK_UNAVAILABLE", "next": "MANUAL_REVIEW_NO_REPLAY"}
+        with (patch.object(review_saved.saved_request, "inspect", return_value=evidence) as inspect,
+              patch.object(batch_handoff, "ROOT", self.root), patch.object(prepare_saved_batch, "ROOT", self.root)):
+            _, saved = self.call(*args, "--save-report", str(report))
+            code, handoff = self.call("create", str(sent), "--report", str(report), "--report-sha256",
+                                      saved["report"]["sha256"], *args, main=batch_handoff.main)
+            self.assertEqual(code, 2)
+            copytree(sent, received)
+            pin = handoff["handoff"]["index_sha256"]
+            options = ("--handoff-directory", str(received), "--index-sha256", pin, "--scope", "test", "--save-entry")
+            code, registration = self.call(*options, main=prepare_saved_batch.main)
+            self.assertEqual(code, 0)
+            self.assertEqual(registration["args"][3:], list(options[:4]))
+            self.assertEqual(registration, json.loads((Path(registration["cwd"]) / "entry.json").read_bytes()))
+            self.assertEqual(inspect.call_args.args[0], received / "case-01")
+            parent = Path(registration["cwd"]).parent
+            errors = StringIO()
+            with redirect_stderr(errors):
+                self.assertEqual(prepare_saved_batch.main((*options[:3], "0" * 64, *options[4:])), 3)
+                with self.assertRaises(SystemExit) as conflict:
+                    prepare_saved_batch.main((*options, *args))
+            self.assertEqual(conflict.exception.code, 2)
+            self.assertIn("BATCH_HANDOFF_INDEX_DIGEST_MISMATCH", errors.getvalue())
+            self.assertEqual(list(parent.iterdir()), [Path(registration["cwd"])])
 
     def test_handoff_refuses_an_existing_directory_and_cleans_an_unverified_copy(self):
         args = self.entry("runproof-config-save", "config-original", "b")

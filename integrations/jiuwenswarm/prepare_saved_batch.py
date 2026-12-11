@@ -1,4 +1,4 @@
-"""Bind a group of pinned, local evidence registrations to one read-only MCP tool."""
+"""Bind pinned registrations or a received batch directory to one read-only MCP tool."""
 
 import argparse
 import json
@@ -6,8 +6,9 @@ from pathlib import Path
 import sys
 
 from integrations.openjiuwen.review_batch import ROOT, read_selections
+from integrations.openjiuwen.batch_handoff import verify
 
-from .saved_files import DEFAULT_SCOPE, prepare_entry, require_scope
+from .saved_files import DEFAULT_SCOPE, prepare_entry, require_received_directory, require_scope
 
 
 def prepare(entries, *, scope, save_entry=False):
@@ -18,17 +19,35 @@ def prepare(entries, *, scope, save_entry=False):
     return prepare_entry(ROOT, scope, "runproof-saved-batch", arguments, {}, save_entry=save_entry)
 
 
+def prepare_handoff(directory, index_sha256, *, scope, save_entry=False):
+    require_scope(scope)
+    directory = require_received_directory(ROOT, directory)
+    pin = index_sha256.lower()
+    verify(directory, pin)
+    arguments = ["--handoff-directory", str(directory), "--index-sha256", pin]
+    return prepare_entry(ROOT, scope, "runproof-saved-batch", arguments, {}, save_entry=save_entry)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("--entry", nargs=2, action="append", required=True, metavar=("FILE", "SHA256"),
-                        help="prepared entry and its independently retained SHA-256")
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--entry", nargs=2, action="append", metavar=("FILE", "SHA256"),
+                      help="prepared entry and its independently retained SHA-256")
+    mode.add_argument("--handoff-directory", type=Path, help="received batch directory under .local")
+    parser.add_argument("--index-sha256", help="independently retained SHA-256 for the received directory")
     parser.add_argument("--scope", default=DEFAULT_SCOPE, help="directory name under .local for the new entry")
     parser.add_argument("--save-entry", action="store_true", help="also write entry.json in the new directory")
     args = parser.parse_args(argv)
+    if (args.handoff_directory is None) != (args.index_sha256 is None):
+        parser.error("--handoff-directory and --index-sha256 must be supplied together")
     try:
-        entry = prepare(args.entry, scope=args.scope, save_entry=args.save_entry)
-    except (ValueError, OSError) as error:
-        reason = "MCP_PREPARATION_FAILED" if isinstance(error, OSError) else str(error)
+        if args.handoff_directory is not None:
+            entry = prepare_handoff(args.handoff_directory, args.index_sha256, scope=args.scope,
+                                    save_entry=args.save_entry)
+        else:
+            entry = prepare(args.entry, scope=args.scope, save_entry=args.save_entry)
+    except (ValueError, OSError, RuntimeError) as error:
+        reason = str(error) if isinstance(error, ValueError) else "MCP_PREPARATION_FAILED"
         print(json.dumps({"status": "REJECTED", "reason": reason}), file=sys.stderr)
         return 3
     print(json.dumps(entry, indent=2))
