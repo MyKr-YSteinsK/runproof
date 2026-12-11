@@ -94,6 +94,30 @@ const uploadHeaders = {
   Origin: "http://127.0.0.1:4187", "Content-Type": "application/json", "Content-Length": submission.length,
 };
 
+test("the proxy uses the configured loopback gateway port", async t => {
+  const token = "b".repeat(64);
+  for (const bad of ["0", "65536", "localhost", "8780.0"]) {
+    assert.throws(() => serverModule.createServer(new Map(), token, undefined, bad), /GATEWAY_PORT_INVALID/);
+  }
+  let observed;
+  const upstream = http.createServer((request, response) => {
+    observed = request.headers;
+    response.end('{"status":"ready"}');
+  });
+  t.after(() => new Promise(resolve => upstream.close(resolve)));
+  upstream.listen(0, "127.0.0.1");
+  await once(upstream, "listening");
+  const proxy = serverModule.createServer(new Map(), token, undefined, String(upstream.address().port));
+  t.after(() => new Promise(resolve => proxy.close(resolve)));
+  proxy.listen(0, "127.0.0.1");
+  await once(proxy, "listening");
+  const reply = await send(proxy, "/effectwitness-product-api/capability");
+  assert.deepEqual([reply.status, JSON.parse(reply.text)], [200, { status: "ready" }]);
+  assert.equal(observed.host, "127.0.0.1:" + upstream.address().port);
+  assert.equal(observed.origin, "http://127.0.0.1:4187");
+  assert.equal(observed.authorization, "Bearer " + token);
+});
+
 test("the ConfigCenter proof route uses its own bounded local verifier", async t => {
   const calls = [];
   const server = serverModule.createServer(new Map(), "a".repeat(64), async body => {

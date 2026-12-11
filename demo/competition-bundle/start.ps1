@@ -24,7 +24,7 @@ function Get-Binary([string]$Path, [string]$Name) {
     $file.FullName
 }
 
-function Start-ServiceProcess([string]$Exe, [string[]]$Arguments) {
+function Start-ServiceProcess([string]$Exe, [string[]]$Arguments, [int]$GatewayPort) {
     $info = [Diagnostics.ProcessStartInfo]::new($Exe)
     $info.UseShellExecute = $false
     $info.CreateNoWindow = $true
@@ -37,11 +37,28 @@ function Start-ServiceProcess([string]$Exe, [string[]]$Arguments) {
     $info.Environment['TMP'] = $run
     $info.Environment['TEMP'] = $run
     $info.Environment['RPF100_GATEWAY_TOKEN'] = $token
+    if ($GatewayPort) { $info.Environment['RPF100_GATEWAY_PORT'] = [string]$GatewayPort }
     if ($checkout) {
         $info.Environment['VITE_CONTROL_PLANE_DATA_SOURCE'] = 'fixture'
     }
     foreach ($argument in $Arguments) { $info.ArgumentList.Add($argument) }
     [Diagnostics.Process]::Start($info)
+}
+
+function Wait-ServiceListener([Diagnostics.Process]$Process, [string]$Service, [DateTime]$Deadline, [int]$Port) {
+    do {
+        if ($Process.HasExited) { throw "$Service exited. Run stop.ps1 -Nonce $nonce." }
+        $options = @{
+            State = 'Listen'; LocalAddress = '127.0.0.1'; OwningProcess = $Process.Id
+            ErrorAction = 'SilentlyContinue'
+        }
+        if ($Port) { $options.LocalPort = $Port }
+        $listeners = @(Get-NetTCPConnection @options)
+        if ($listeners.Count -gt 1) { throw "$Service has multiple listeners. Run stop.ps1 -Nonce $nonce." }
+        if ($listeners.Count -eq 1) { return [int]$listeners[0].LocalPort }
+        Start-Sleep -Milliseconds 250
+    } while ([DateTime]::UtcNow -lt $Deadline)
+    throw "$Service readiness unconfirmed. Run stop.ps1 -Nonce $nonce."
 }
 
 Confirm-Path $root
@@ -85,7 +102,7 @@ $NodeExe = Get-Binary $NodeExe 'node.exe'
 if ($LASTEXITCODE) { throw 'CPython 3.11+ with SQLite required.' }
 & $NodeExe -e 'if (+process.versions.node.split(".")[0] < 22) process.exit(1)'
 if ($LASTEXITCODE) { throw 'Node 22+ required.' }
-if (Get-NetTCPConnection -State Listen -LocalPort 4187,8780 -ErrorAction SilentlyContinue) { throw 'Demo port occupied.' }
+if (Get-NetTCPConnection -State Listen -LocalPort 4187 -ErrorAction SilentlyContinue) { throw 'Browser port 4187 is occupied.' }
 $nonce = if ($Reopen) { $Reopen } else { [guid]::NewGuid().ToString('N') }
 if (!$agent -and (Test-Path -LiteralPath $local)) { throw 'This extraction already has local state.' }
 if (!(Test-Path -LiteralPath $local)) { $null = New-Item -ItemType Directory -Path $local -Force }
@@ -95,7 +112,7 @@ if (!(Test-Path -LiteralPath $launch)) { $null = New-Item -ItemType Directory -P
 Confirm-Path $launch
 $run = Join-Path $launch ([guid]::NewGuid().ToString('N'))
 $null = New-Item -ItemType Directory -Path $run
-$gatewayArgs = @('-E','-B','-m',("runtime.runproof_runtime.effectwitness." + $gatewayModule),'--nonce',$nonce)
+$gatewayArgs = @('-E','-B','-m',("runtime.runproof_runtime.effectwitness." + $gatewayModule),'--nonce',$nonce,'--auto-port')
 if ($Reopen) { $gatewayArgs += '--readonly' }
 $webArgs = if ($checkout) { @((Join-Path $PSScriptRoot 'checkout-server.mjs'), $PythonExe) }
            elseif ($agent) { @((Join-Path $root 'competition-server.cjs'), $PythonExe) }
@@ -104,34 +121,26 @@ $token = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::G
 $claim = [IO.File]::Open((Join-Path $run 'processes.json'), 'CreateNew', 'Write', 'None')
 $processes = @()
 $records = @()
+$gatewayPort = 0
+$deadline = [DateTime]::UtcNow.AddSeconds(50)
 try {
     foreach ($service in @(
         @{ exe = $PythonExe; args = $gatewayArgs },
         @{ exe = $NodeExe; args = @($webArgs) }
     )) {
-        $process = Start-ServiceProcess $service.exe $service.args
+        $process = Start-ServiceProcess $service.exe $service.args $gatewayPort
         $processes += $process
         $records += @{ pid = $process.Id; exe = $service.exe; started = $process.StartTime.ToUniversalTime().Ticks.ToString() }
+        if ($gatewayPort -eq 0) { $gatewayPort = Wait-ServiceListener $process 'Gateway' $deadline 0 }
     }
 } finally {
     try {
-        $bytes = [Text.Encoding]::UTF8.GetBytes((ConvertTo-Json -InputObject @{ nonce = $nonce; records = $records } -Compress))
+        $bytes = [Text.Encoding]::UTF8.GetBytes((ConvertTo-Json -InputObject @{ nonce = $nonce; records = $records; gatewayPort = $gatewayPort } -Compress))
         $claim.Write($bytes, 0, $bytes.Length)
         $claim.Flush($true)
     } finally { $claim.Dispose() }
 }
-$deadline = [DateTime]::UtcNow.AddSeconds(50)
-do {
-    foreach ($process in $processes) {
-        if ($process.HasExited) { throw "Service exited. Run stop.ps1 -Nonce $nonce." }
-    }
-    $gateway = Get-NetTCPConnection -State Listen -LocalAddress 127.0.0.1 -LocalPort 8780 -ErrorAction SilentlyContinue
-    $web = Get-NetTCPConnection -State Listen -LocalAddress 127.0.0.1 -LocalPort 4187 -ErrorAction SilentlyContinue
-    if ($gateway.OwningProcess -eq $processes[0].Id -and $web.OwningProcess -eq $processes[1].Id) {
-        Write-Output "http://127.0.0.1:4187/effectwitness/$page"
-        Write-Output "Nonce=$nonce"
-        return
-    }
-    Start-Sleep -Milliseconds 250
-} while ([DateTime]::UtcNow -lt $deadline)
-throw "Readiness unconfirmed. Run stop.ps1 -Nonce $nonce."
+$null = Wait-ServiceListener $processes[1] 'Browser service' $deadline 4187
+if ($processes[0].HasExited) { throw "Gateway exited. Run stop.ps1 -Nonce $nonce." }
+Write-Output "http://127.0.0.1:4187/effectwitness/$page"
+Write-Output "Nonce=$nonce"

@@ -1,6 +1,6 @@
 # RunProof 当前状态
 
-2026-12-12。RPF-329～332 完成候选包的离线批次复核、WorkSwarm 桌面连接器和补件对照。工作区为 `D:/CS/runproof` 的 `main`，远端为 `MyKr-YSteinsK/runproof` 的 `origin/main`。
+2026-12-12。RPF-329～333 完成候选包的离线批次复核、WorkSwarm 桌面连接器、补件对照和 Windows 启动兼容。工作区为 `D:/CS/runproof` 的 `main`，远端为 `MyKr-YSteinsK/runproof` 的 `origin/main`。
 
 ## 当前能做什么
 
@@ -29,8 +29,9 @@
 | [RPF-330](https://github.com/MyKr-YSteinsK/runproof/issues/219) | WorkSwarm 0.2.10 原生窗口导入并连接只读工具。其管理器重算四笔并拒绝被修改的副本。 | `.local/rpf-330/fixed-native-observation.txt` · `.local/rpf-330/official-mcp.json` |
 | [RPF-331](https://github.com/MyKr-YSteinsK/runproof/issues/220) | 换目录重算保存的对照。一笔补齐，一笔遗漏仍待人工。伪造对照、错指纹和错交接均拒绝。 | `.local/rpf-331/commands.json` |
 | [RPF-332](https://github.com/MyKr-YSteinsK/runproof/issues/221) | Edge 离线打开对照，筛选人工待办，复制的命令在新目录重算，错交接拒绝。 | `.local/rpf-332/browser.json` |
+| [RPF-333](https://github.com/MyKr-YSteinsK/runproof/issues/222) | Windows 保留原后台端口时，由系统分配可用端口，浏览器通过同一个本机入口核对证据。 | `.local/rpf-333/delivery.json` |
 
-四项对应的完整源码、两套远端检查和证据指纹见 `.local/rpf-332/delivery.json`。 [接手与证据索引](../项目源文件/HANDOFF_INDEX.md)
+RPF-329～332 的检查和证据指纹见 `.local/rpf-332/delivery.json`。包含 Windows 启动修复的候选包、回环实测和主线检查更新到 `.local/rpf-333/delivery.json`。 [接手与证据索引](../项目源文件/HANDOFF_INDEX.md)
 
 RPF-319～328 的十份本机验收、Issue 和提交记录在 `.local/rpf-328/series-summary.json`。产品 CI 和 Canonical Gate 以包含十份改动的主线提交为检查点，完整回执在 `.local/rpf-328/delivery.json`。 [接手与证据索引](../项目源文件/HANDOFF_INDEX.md#收到保存文件时)
 

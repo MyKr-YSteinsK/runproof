@@ -4,7 +4,7 @@ import os
 import re
 
 from .product_local_contracts import canonical, source_identity
-from .product_local_gateway import server_for
+from .product_local_gateway import DEFAULT_GATEWAY_PORT, server_for
 from .product_local_session import ROOT, Product, safe_path
 
 
@@ -36,13 +36,15 @@ def claim_owner(nonce):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--nonce", required=True)
+    parser.add_argument("--auto-port", action="store_true", help="bind an available local gateway port")
     args = parser.parse_args()
     token = os.environ.get("RPF100_GATEWAY_TOKEN", "")
     if not re.fullmatch(r"[a-f0-9]{64}", token, re.ASCII):
         raise SystemExit("GATEWAY_TOKEN_REQUIRED")
     owner = claim_owner(args.nonce)
     product = CompetitionProduct(owner)
-    with server_for(product, token) as server, product.open():
+    port = 0 if args.auto_port else DEFAULT_GATEWAY_PORT
+    with server_for(product, token, port) as server, product.open():
         server.serve_forever()
 
 

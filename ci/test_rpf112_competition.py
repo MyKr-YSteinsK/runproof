@@ -9,13 +9,30 @@ from unittest.mock import patch
 from uuid import uuid4
 
 from runtime.runproof_runtime.effectwitness.product_local_contracts import MODE, canonical
-from runtime.runproof_runtime.effectwitness.product_local_gateway import ORIGIN, PREFIX, server_for
+from runtime.runproof_runtime.effectwitness.product_local_gateway import FRONTEND_PORT, ORIGIN, PREFIX, server_for
 from runtime.runproof_runtime.effectwitness.product_local_session import ROOT, Conflict, safe_path
 from runtime.runproof_runtime.effectwitness.product_local_verify import verify
 from runtime.runproof_runtime.effectwitness.rpf112_competition_gateway import CompetitionProduct, competition_owner
 
 
 class CompetitionTests(unittest.TestCase):
+    def test_gateway_keeps_automatic_port_distinct_from_browser_port(self):
+        pending = []
+
+        def assign(instance, address, _handler):
+            self.assertEqual(address, ("127.0.0.1", 0))
+            close.assert_not_called()
+            instance.server_port = FRONTEND_PORT if not pending else 49231
+            pending.append(instance)
+
+        with (patch("http.server.HTTPServer.__init__", autospec=True, side_effect=assign),
+              patch("http.server.HTTPServer.server_close", autospec=True) as close):
+            with server_for(None, "a" * 64, port=0) as chosen:
+                self.assertIs(chosen, pending[1])
+                self.assertEqual(chosen.server_port, 49231)
+                close.assert_called_once_with(pending[0])
+            self.assertEqual(close.call_count, 2)
+
     def test_only_exact_nonce_is_admitted(self):
         nonce = "a" * 32
         self.assertEqual(competition_owner(nonce), ROOT / f"competition-rpf112-{nonce}")

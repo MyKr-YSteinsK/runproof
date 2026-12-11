@@ -8,6 +8,7 @@
 
 | 想查什么 | 入口 |
 | --- | --- |
+| 当前候选 ZIP 与 Windows 启动验证 | `.local/rpf-333/packages-final.json` 对应新版两种候选。首次启动、停机复核、主线检查与三方 SHA 见 `.local/rpf-333/delivery.json`。 [本机启动](RUNBOOK.md#本地-reference-agent) |
 | RPF-329～332 候选包、WorkSwarm 和补件对照 | 两份工程候选的源码和文件指纹在 `.local/rpf-329/packages-final.json`。本机验收、提交与两套远端检查见 `.local/rpf-332/delivery.json`。 [交付说明](../project/CURRENT_STATE.md#验收与交付) |
 | RPF-319～328 批次证据接手 | `.local/rpf-328/series-summary.json` 对应十个 Issue、提交和本机记录。主线检查与三方 SHA 见 `.local/rpf-328/delivery.json`。 [交付说明](../project/CURRENT_STATE.md#验收与交付) |
 | RPF-309～318 产品扩展 | `.local/rpf-318/series-summary.json` 记录十份 Plan 的 Issue、主线提交、本机验收与两套检查。 [交付说明](../project/CURRENT_STATE.md#验收与交付) |

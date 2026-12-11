@@ -81,15 +81,15 @@ async function readBounded(stream, max) {
   return Buffer.concat(chunks, length);
 }
 
-function gateway(route, method, token, body) {
+function gateway(route, method, token, body, port) {
   return new Promise((resolve, reject) => {
-    const headers = { Host: "127.0.0.1:8780", Origin: origin, Authorization: "Bearer " + token };
+    const headers = { Host: "127.0.0.1:" + port, Origin: origin, Authorization: "Bearer " + token };
     if (method === "POST") {
       headers["Content-Type"] = "application/json";
       headers["Content-Length"] = body.length;
     }
     const upstream = http.request({
-      hostname: "127.0.0.1", port: 8780, path: route, method, headers, agent: false,
+      hostname: "127.0.0.1", port, path: route, method, headers, agent: false,
       signal: AbortSignal.timeout(8000),
     }, response => {
       readBounded(response, 262144).then(bytes => resolve({ response, bytes }), reject);
@@ -110,8 +110,12 @@ function configSaveVerifier(python, cwd) {
   });
 }
 
-function createServer(site, token, verifyConfigSave) {
+function createServer(site, token, verifyConfigSave, configuredPort = process.env.RPF100_GATEWAY_PORT ?? "8780") {
   if (!/^[a-f0-9]{64}$/.test(token || "")) throw Error("GATEWAY_TOKEN_REQUIRED");
+  if (!/^[1-9][0-9]{0,4}$/.test(configuredPort) || Number(configuredPort) > 65535) {
+    throw Error("GATEWAY_PORT_INVALID");
+  }
+  const gatewayPort = Number(configuredPort);
   let activeVerifications = 0;
   const server = http.createServer({
     maxHeaderSize: 8192, requestTimeout: 8000, headersTimeout: 5000, connectionsCheckingInterval: 1000,
@@ -163,7 +167,7 @@ function createServer(site, token, verifyConfigSave) {
           }
           return;
         }
-        const { response, bytes } = await gateway(route, req.method, token, body);
+        const { response, bytes } = await gateway(route, req.method, token, body, gatewayPort);
         const headers = { "Content-Type": "application/json" };
         const hash = single(response, "x-witness-sha256");
         if ((/^\/(?:witness|investigation)\//).test(suffix) && response.statusCode === 200 && /^[a-f0-9]{64}$/.test(hash || "")) {
