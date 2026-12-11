@@ -10,7 +10,7 @@ from unittest.mock import patch
 from zipfile import ZipFile
 
 from integrations.jiuwenswarm import prepare_saved_batch
-from integrations.openjiuwen import batch_archive, batch_handoff, batch_report, compare_saved_batches, review_batch
+from integrations.openjiuwen import batch_archive, batch_handoff, batch_report, compare_saved_batches, manual_receipt, review_batch
 from integrations.pydantic_ai import review_saved
 
 
@@ -383,6 +383,29 @@ class SavedReviewBatchTests(unittest.TestCase):
             (after / "case-01" / "snapshot.json").write_bytes(b"changed")
             code, rejected = self.call(*compare, main=compare_saved_batches.main)
             self.assertEqual((code, rejected), (3, {"status": "REJECTED", "reason": "BATCH_HANDOFF_FILE_DIGEST_MISMATCH"}))
+
+    def test_manual_receipt_is_bound_to_pending_original_requests_and_keeps_the_full_queue(self):
+        pending = [{"tool": "inspect_config_save", "request_id": name} for name in ("one", "two")]
+        review = {"manual_review": pending, "handoff": {"index_sha256": "a" * 64, "report_sha256": "b" * 64}}
+        receipt = self.root / ".local" / "manual.json"
+        receipt.parent.mkdir()
+        source = receipt.parent / "handoff"
+        base = (str(source), "--index-sha256", "a" * 64, "--receipt", str(receipt))
+        with (patch.object(manual_receipt, "verify_handoff", return_value=review),
+              patch.object(manual_receipt, "ROOT", self.root)):
+            code, result = self.call("create", *base, "--request", "inspect_config_save", "two", main=manual_receipt.main)
+            self.assertEqual((code, result["manual_review"]), (2, pending))
+            self.assertEqual(result["receipt"]["requests"], pending[1:])
+            pin = result["receipt"]["sha256"]
+            code, result = self.call("verify", *base, "--receipt-sha256", pin, main=manual_receipt.main)
+            self.assertEqual((code, result["receipt"]["status"]), (2, "VERIFIED"))
+            changed = receipt.read_bytes().replace(b"MANUAL_REVIEW_NO_REPLAY", b"APPROVE")
+            receipt.write_bytes(changed)
+            code, denied = self.call("verify", *base, "--receipt-sha256", sha256(changed).hexdigest(),
+                                     main=manual_receipt.main)
+            self.assertEqual((code, denied), (3, {"status": "REJECTED", "reason": "MANUAL_RECEIPT_MISMATCH"}))
+            with self.assertRaisesRegex(ValueError, "MANUAL_RECEIPT_REQUIRES_DISTINCT_PENDING_REQUESTS"):
+                manual_receipt.receipt_bytes(review, [("inspect_config_save", "another")])
 
 
 class CompareSavedBatchTests(unittest.TestCase):

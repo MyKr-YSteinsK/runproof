@@ -652,6 +652,17 @@ JSON 的 `cases` 保留逐笔核验，`manual_review` 只列出待人工的请�
 
 用 `pack` 生成的 ZIP 原样传递。ZIP 保持各证据的原始字节，`unpack` 沿用退出码 0、2 和 3。 [RPF-320](https://github.com/MyKr-YSteinsK/runproof/issues/209)
 
+### 留下人工接手记录
+
+从 `manual_review` 取出要接手的工具名和原请求号，分别填入 `$toolName` 和 `$requestId`。记录是放在交接目录外的一份新 JSON。打印的 `receipt.sha256` 可随原索引指纹单独留存。
+
+```powershell
+& $py -E -S -B -X utf8 -m integrations.openjiuwen.manual_receipt create $incoming --index-sha256 $indexPin --receipt $receiptPath --request $toolName $requestId
+& $py -E -S -B -X utf8 -m integrations.openjiuwen.manual_receipt verify $incoming --index-sha256 $indexPin --receipt $receiptPath --receipt-sha256 $receiptPin
+```
+
+创建和复核成功仍退出 2。可核对谁接手了哪笔的工作需由团队自行登记，这份文件记录的是所选原请求和继续暂停写入的处置。 [RPF-322](https://github.com/MyKr-YSteinsK/runproof/issues/211)
+
 #### 对照补件前后的两批证据
 
 把原登记和补件后的登记分别传给 `--before-entry` 与 `--after-entry`。每笔都提供自己的可信登记指纹，每边一至八笔。两组都重新核验原件，然后按原请求及可核对的原身份对齐。
