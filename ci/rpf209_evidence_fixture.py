@@ -213,7 +213,8 @@ if __name__ == "__main__":
     workspace = Path.cwd().resolve(strict=True)
     scratch = Path(sys.argv[1]).resolve(strict=True)
     assert scratch.parent.parent == (workspace / ".local").resolve(strict=True)
-    assert scratch.parent.name in ("rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261", "rpf-265") and scratch.name.startswith("handoff-")
+    assert scratch.parent.name in ("rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261", "rpf-265",
+                                   "rpf-328") and scratch.name.startswith("handoff-")
     sys.path.insert(0, str(workspace))
     if sys.argv[2:] in (["completed"], ["completed-review"], ["completed-focus"]):
         generate_completed(scratch, review=sys.argv[2] == "completed-review", focus=sys.argv[2] == "completed-focus")

@@ -32,6 +32,12 @@ RPF-303 让离线页展示配置业务版本和原件。RPF-304 复核了旧视�
 
 RPF-306 打通完整 Web 包的停机复核。RPF-307 从同一指定路径修正错误解释器并跑成新六格。RPF-308 以这场实际运行的原件和已复核的 ConfigCenter 对照生成技术说明。两份同版工程包、证据索引与 CI 见 `.local/rpf-308/candidate.json`。
 
+## 2026-12-11 批次证据交接
+
+RPF-319～328 把两种场景的批量接手连起来。交接可以发一个 ZIP，收件人用另收的索引指纹复核原件，在工作台查看哪笔仍待人工，复制命令到终端重算，也能对照补件前后的两份交接。接手记录能跨进程核对，并保留停写处置。
+
+实际 JiuwenSwarm 管理器、标准 MCP 和本机三种工作流从收件副本复核过同一批。产品浏览器回归使用新生成的 Reference Agent 和 ConfigCenter 合成样本，覆盖两笔原请求、一个待办、改 Witness 后拒绝以及回执复核。十份工作和主线检查点的证据在 `.local/rpf-328/series-summary.json`。 [验收与交付](CURRENT_STATE.md#验收与交付)
+
 以下记录 2026-12-08 开始的实跑与材料基线。各节中的源码、计时和样本均属于所列的原始运行。 [RPF-251](https://github.com/MyKr-YSteinsK/runproof/issues/140)
 
 ## 给第一次看 RunProof 的人

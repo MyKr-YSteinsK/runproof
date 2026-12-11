@@ -214,7 +214,7 @@ async function browserScratch(task) {
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
   assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261",
     "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
-    "rpf-278", "rpf-283", "rpf-284"].includes(scratchTask));
+    "rpf-278", "rpf-283", "rpf-284", "rpf-328"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
   await mkdir(scratchParent, { recursive: true });
   assert.equal(await realpath(scratchParent), scratchParent);
@@ -379,6 +379,112 @@ async function startConfigSavePage(t, scratch, python) {
   }, 22000);
   return { origin, close, requests: [] };
 }
+
+test("a copied batch ZIP remains verifiable from the workbench and a new process", { timeout: 90000 }, async t => {
+  const { build, scratch, downloads } = await browserScratch("rpf-328");
+  const python = executable("RPF209_PYTHON");
+  const pwsh = executable("RPF209_PWSH");
+  const py = (name, options, wanted) => {
+    const invoked = run(python, ["-E", "-S", "-B", "-X", "utf8", "-m", name, ...options]);
+    assert.equal(invoked.exit, wanted, invoked.stdout + invoked.stderr);
+    return invoked.stdout;
+  };
+  const check = (name, options, wanted) => JSON.parse(py("integrations.openjiuwen." + name, options, wanted));
+  prepareEvidence(python, scratch, "completed");
+  const investigation = join(scratch, "sender-report.json");
+  const witness = join(scratch, "sender-witness.json");
+  const reference = JSON.parse(py("integrations.jiuwenswarm.prepare_saved_request",
+    [investigation, "--investigation-sha256", digest(await readFile(investigation)), "--witness", witness,
+      "--witness-sha256", digest(await readFile(witness)), "--scope", "rpf-328", "--save-entry"], 0));
+  const request = "received-batch-config";
+  const intent = join(scratch, "config-intent.json");
+  const handoff = join(scratch, "config-handoff.txt");
+  await writeFile(intent, JSON.stringify({
+    schema: "rpf-config-save-intent-v1",
+    target: { sourceCommit: "b".repeat(40), jarSha256: "c".repeat(64), id: "d".repeat(32) },
+    operation: { kind: "CONFIG_UPSERT", app: "fixture", env: "test", key: "locale",
+      number: request, intentSha256: "a".repeat(64) },
+    before: { version: 1, settingsSha256: "1".repeat(64) },
+    desired: { version: 2, settingsSha256: "2".repeat(64) },
+  }));
+  const note = py("runtime.runproof_runtime.effectwitness.competition_agent_investigate",
+    ["config-save", intent, "--request", request, "--intent-sha256", digest(await readFile(intent)), "--print-handoff"], 2);
+  await writeFile(handoff, note + "\n");
+  const config = JSON.parse(py("integrations.jiuwenswarm.prepare_config_save",
+    [handoff, intent, "--handoff-sha256", digest(await readFile(handoff)), "--scope", "rpf-328", "--save-entry"], 0));
+  const flags = [];
+  for (const selected of [reference, config]) {
+    const entry = join(selected.cwd, "entry.json");
+    flags.push("--entry", entry, digest(await readFile(entry)));
+  }
+  const report = join(scratch, "batch-report.json");
+  const baseline = check("review_batch", [...flags, "--save-report", report], 2);
+  assert.equal(baseline.checked, 2);
+  const pending = [{ tool: "inspect_config_save", request_id: request }];
+  assert.deepEqual(baseline.manual_review, pending);
+  const outgoing = join(scratch, "prepared evidence");
+  const index = check("batch_handoff", ["create", outgoing, "--report", report, "--report-sha256",
+    baseline.report.sha256, ...flags], 2).handoff.index_sha256;
+  const archive = join(scratch, "send.zip");
+  const copiedZip = join(scratch, "receipt copy.zip");
+  const received = join(scratch, "new recipient");
+  check("batch_archive", ["pack", outgoing, "--archive", archive, "--index-sha256", index], 0);
+  await cp(archive, copiedZip);
+  const checked = check("batch_archive", ["unpack", received, "--archive", copiedZip, "--index-sha256", index], 2);
+  const records = join(received, "review.json");
+  assert.deepEqual(await readFile(records), await readFile(report));
+  assert.deepEqual(checked.manual_review, pending);
+  assert.equal(digest(await readFile(join(received, "case-01", "witness.json"))), digest(await readFile(witness)));
+
+  const server = await serveFixture(t, build, new Map());
+  const tab = await evidenceBrowser(t, executable("RPF209_BROWSER"), scratch, downloads, server);
+  await tab.page("Page.addScriptToEvaluateOnNewDocument", { source: "localStorage.setItem('runproof.locale','en-US');" });
+  await tab.visit(server.origin + "/effectwitness/workbench#wb-batch");
+  const panel = ".wb-batch";
+  const matches = text => tab.evaluate(`document.querySelector('${panel}')?.innerText.includes(${JSON.stringify(text)})`);
+  await until("batch review area", () => matches("Open a saved batch review"));
+  await tab.evaluate("document.querySelector('.wb-batch > label input').click();true");
+  for (const [selector, file] of [["#wb-batch-file", records], ["#wb-batch-index", join(received, "index.json")]]) {
+    const { root: tree } = await tab.page("DOM.getDocument");
+    const { nodeId } = await tab.page("DOM.querySelector", { nodeId: tree.nodeId, selector });
+    await tab.page("DOM.setFileInputFiles", { nodeId, files: [file] });
+  }
+  await tab.evaluate("document.querySelector('#wb-batch-pin').focus();true");
+  await tab.page("Input.insertText", { text: index });
+  await tab.click(panel + " button", "Open report");
+  await until("both fingerprints match", () => matches("Index and report fingerprints matched"));
+  await until("the original request is visible", () => matches(request));
+  await tab.evaluate("document.querySelector('.wb-batch-result > label input').click();true");
+  assert.equal(await tab.evaluate("document.querySelectorAll('.wb-batch-rows li').length"), 1);
+  await tab.click(".wb-batch-command summary", "Recheck the original evidence in the terminal");
+  const command = await tab.copy("Copy the batch verification command", ".wb-batch-command button");
+  assert.ok(command.includes(index));
+  const execute = folder => verifyCopiedCommand(pwsh, python, { fixtureFolder: folder },
+    "function Read-Host { param($Prompt) return $fixtureFolder }\n" + command);
+  const accepted = execute(received);
+  assert.equal(accepted.exit, 2, accepted.stdout + accepted.stderr);
+  assert.deepEqual(JSON.parse(accepted.stdout), checked);
+  const changed = join(scratch, "modified recipient");
+  await cp(received, changed, { recursive: true });
+  const replacedWitness = join(changed, "case-01", "witness.json");
+  await writeFile(replacedWitness, Buffer.concat([await readFile(replacedWitness), Buffer.from("\n")]));
+  const rejected = execute(changed);
+  assert.equal(rejected.exit, 3, rejected.stdout + rejected.stderr);
+  assert.deepEqual(JSON.parse(rejected.stdout), { status: "REJECTED", reason: "BATCH_HANDOFF_FILE_DIGEST_MISMATCH" });
+  const manual = join(scratch, "receipt.json");
+  const receipt = check("manual_receipt", ["create", received, "--index-sha256", index, "--receipt", manual, "--request",
+    pending[0].tool, request], 2);
+  const retained = check("manual_receipt", ["verify", received, "--index-sha256", index, "--receipt", manual,
+    "--receipt-sha256", receipt.receipt.sha256], 2);
+  assert.deepEqual(retained.manual_review, pending);
+  assert.equal(retained.receipt.status, "VERIFIED");
+  assert.deepEqual(server.requests, []);
+  assert.deepEqual(tab.events.filter(event => event.method === "ExternalRequest"), []);
+  const result = { cases: 2, manual: 1, index, report_sha256: checked.handoff.report_sha256,
+    terminal_exits: [accepted.exit, rejected.exit], receipt_sha256: retained.receipt.sha256, provider: 0, network: 0 };
+  await writeFile(join(scratch, "batch-browser.json"), JSON.stringify(result, null, 2));
+  t.diagnostic("RPF-328 " + JSON.stringify(result));
+});
 
 test("the browser checks ConfigCenter evidence through the original verifier and discards old results", { timeout: 90000 }, async t => {
   const { scratch, downloads } = await browserScratch("rpf-259");
