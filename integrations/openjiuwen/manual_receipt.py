@@ -43,6 +43,18 @@ def verify_receipt(raw, review):
         raise ValueError("MANUAL_RECEIPT_MISMATCH")
 
 
+def save_receipt(directory, receipt, review, requests):
+    raw = receipt_bytes(review, requests)
+    if receipt.resolve().is_relative_to(directory.resolve()):
+        raise ValueError("MANUAL_RECEIPT_OVERLAPS_HANDOFF")
+    save_report(ROOT, receipt, raw)
+    return raw
+
+
+def receipt_summary(raw, status):
+    return json.loads(raw) | {"sha256": sha256(raw).hexdigest(), "status": status}
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     commands = parser.add_subparsers(dest="operation", required=True)
@@ -61,20 +73,16 @@ def main(argv=None):
             raw = read_report(args.receipt, args.receipt_sha256)
         review = verify_handoff(args.directory, args.index_sha256)
         if args.operation == "create":
-            raw = receipt_bytes(review, args.request)
-            if args.receipt.resolve().is_relative_to(args.directory.resolve()):
-                raise ValueError("MANUAL_RECEIPT_OVERLAPS_HANDOFF")
-            save_report(ROOT, args.receipt, raw)
+            raw = save_receipt(args.directory, args.receipt, review, args.request)
         else:
             verify_receipt(raw, review)
     except (ValueError, OSError, RuntimeError) as error:
         reason = str(error) if isinstance(error, ValueError) else "MANUAL_RECEIPT_UNAVAILABLE"
         print(json.dumps({"status": "REJECTED", "reason": reason}))
         return 3
-    receipt = json.loads(raw)
+    receipt = receipt_summary(raw, "SAVED" if args.operation == "create" else "VERIFIED")
     print(json.dumps({"status": "MANUAL_REVIEW_REQUIRED", "manual_review": review["manual_review"],
-                      "receipt": receipt | {"sha256": sha256(raw).hexdigest(),
-                                            "status": "SAVED" if args.operation == "create" else "VERIFIED"}}))
+                      "receipt": receipt}))
     return 2
 
 

@@ -122,12 +122,15 @@ def main(argv=None):
     reports = parser.add_mutually_exclusive_group()
     reports.add_argument("--save-report", type=Path, help="new JSON file under .local for the saved batch review")
     reports.add_argument("--verify-report", type=Path, help="recompute a saved batch review in ordinary Python")
+    reports.add_argument("--save-manual-receipt", type=Path, help="save a receipt after the operator retains the manual queue")
     parser.add_argument("--report-sha256", type=str.lower, help="trusted fingerprint for --verify-report")
     args = parser.parse_args(argv)
     if (args.engine == "openjiuwen") != (args.audit_dir is not None):
         parser.error("use --audit-dir with --engine openjiuwen")
     if args.acknowledge_manual and args.engine != "langgraph":
         parser.error("--acknowledge-manual requires --engine langgraph")
+    if args.save_manual_receipt is not None and (args.handoff is None or not args.acknowledge_manual):
+        parser.error("--save-manual-receipt requires --handoff and --acknowledge-manual")
     if (args.verify_report is None) != (args.report_sha256 is None):
         parser.error("--verify-report and --report-sha256 are required together")
     if args.verify_report is not None and args.engine != "direct":
@@ -168,6 +171,12 @@ def main(argv=None):
             result = check_batch() | {"engine": "direct"}
         if source is not None:
             result["handoff"] = source
+        if args.save_manual_receipt is not None and result["handoff_acknowledged"]:
+            from .manual_receipt import receipt_summary, save_receipt
+
+            requests = [(item["tool"], item["request_id"]) for item in result["manual_review"]]
+            receipt = save_receipt(Path(directory), args.save_manual_receipt, result, requests)
+            result["manual_receipt"] = receipt_summary(receipt, "SAVED")
         if args.save_report is not None or stored is not None:
             raw = report_bytes(entries, result)
             if args.save_report is not None:

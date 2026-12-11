@@ -675,6 +675,14 @@ JSON 的 `cases` 保留逐笔核验，`manual_review` 只列出待人工的请�
 
 创建和复核成功仍退出 2。可核对谁接手了哪笔的工作需由团队自行登记，这份文件记录的是所选原请求和继续暂停写入的处置。 [RPF-322](https://github.com/MyKr-YSteinsK/runproof/issues/211)
 
+要在 LangGraph 停顿时直接保存整条人工队列，加上 `--save-manual-receipt $receiptPath`。终端输入 `retain` 后才保存。输出的 `manual_receipt.sha256` 可用于上面的独立复核命令。
+
+```powershell
+& $graphPy -E -s -B -X utf8 -m integrations.openjiuwen.review_batch --handoff $incoming $indexPin --engine langgraph --acknowledge-manual --save-manual-receipt $receiptPath
+```
+
+请选交接目录外的新文件。当前有人工待办时，保留后仍退出 2。 [RPF-326](https://github.com/MyKr-YSteinsK/runproof/issues/215)
+
 #### 对照补件前后的两批证据
 
 把原登记和补件后的登记分别传给 `--before-entry` 与 `--after-entry`。每笔都提供自己的可信登记指纹，每边一至八笔。两组都重新核验原件，然后按原请求及可核对的原身份对齐。

@@ -428,6 +428,29 @@ class SavedReviewBatchTests(unittest.TestCase):
             self.assertEqual((code, rejected), (3, {"status": "REJECTED", "reason": "BATCH_HANDOFF_INDEX_DIGEST_MISMATCH"}))
             engine.assert_called_once()
 
+    def test_langgraph_publishes_a_manual_receipt_only_after_acknowledgement(self):
+        path = self.root / ".local" / "retained.json"
+        path.parent.mkdir()
+        pending = [{"tool": "inspect_config_save", "request_id": "one"}]
+        handoff = {"index_sha256": "a" * 64, "report_sha256": "b" * 64, "status": "VERIFIED_BY_RECOMPUTATION"}
+        verified = {"handoff": handoff, "manual_review": pending}
+        index = {"cases": [{"entry.json": "c" * 64}]}
+        args = ("--handoff", str(path.parent / "received"), "a" * 64, "--engine", "langgraph",
+                "--acknowledge-manual", "--save-manual-receipt", str(path))
+        with (patch.object(manual_receipt, "ROOT", self.root),
+              patch.object(batch_handoff, "verify_with_index", return_value=(verified, index)),
+              patch.object(review_batch, "run_review") as engine):
+            engine.return_value = verified | {"handoff_acknowledged": False}
+            code, untouched = self.call(*args)
+            self.assertEqual(code, 2)
+            self.assertNotIn("manual_receipt", untouched)
+            self.assertFalse(path.exists())
+            engine.return_value = verified | {"handoff_acknowledged": True}
+            code, recorded = self.call(*args)
+            self.assertEqual((code, recorded["manual_review"]), (2, pending))
+            self.assertEqual(recorded["manual_receipt"]["status"], "SAVED")
+            manual_receipt.verify_receipt(path.read_bytes(), verified)
+
 
 class CompareSavedBatchTests(unittest.TestCase):
     key = ("inspect_config_save", "original-request")
