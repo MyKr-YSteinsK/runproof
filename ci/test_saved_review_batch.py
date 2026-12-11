@@ -361,6 +361,29 @@ class SavedReviewBatchTests(unittest.TestCase):
             self.assertFalse(invalid.exists())
             self.assertFalse((local / "escape").exists())
 
+    def test_compare_received_handoffs_tracks_source_fingerprints_and_rejects_changed_copy(self):
+        args = self.entry("runproof-config-save", "config-original", "a")
+        (Path(args[1]).parent / "snapshot.json").write_bytes(b"original bytes")
+        report = self.root / ".local" / "review.json"
+        before = self.root / ".local" / "before"
+        after = self.root / ".local" / "after"
+        evidence = {"status": "CONFIRMED_COMMITTED", "next": "REVIEW_SAVED_EVIDENCE",
+                    "handoffVerification": "VERIFIED_ANCHORED", "intentSha256": "a" * 64}
+        with (patch.object(review_saved.config_save, "inspect", return_value=evidence),
+              patch.object(batch_handoff, "ROOT", self.root)):
+            _, saved = self.call(*args, "--save-report", str(report))
+            handoff = batch_handoff.create(before, report, saved["report"]["sha256"], [tuple(args[1:])])
+            pin = handoff["handoff"]["index_sha256"]
+            copytree(before, after)
+            compare = ("--before-handoff", str(before), pin, "--after-handoff", str(after), pin)
+            code, comparison = self.call(*compare, main=compare_saved_batches.main)
+            self.assertEqual((code, comparison["cases"][0]["comparison"]), (0, "UNCHANGED"))
+            self.assertEqual(comparison["cases"][0]["after"]["entry_sha256"], args[2])
+            self.assertEqual(comparison["handoffs"]["after"]["index_sha256"], pin)
+            (after / "case-01" / "snapshot.json").write_bytes(b"changed")
+            code, rejected = self.call(*compare, main=compare_saved_batches.main)
+            self.assertEqual((code, rejected), (3, {"status": "REJECTED", "reason": "BATCH_HANDOFF_FILE_DIGEST_MISMATCH"}))
+
 
 class CompareSavedBatchTests(unittest.TestCase):
     key = ("inspect_config_save", "original-request")

@@ -660,6 +660,12 @@ JSON 的 `cases` 保留逐笔核验，`manual_review` 只列出待人工的请�
 & $py -E -S -B -X utf8 -m integrations.openjiuwen.compare_saved_batches --before-entry $entryA $pinA --after-entry $entryB $pinB
 ```
 
+接手人可以直接对照两份交接目录。两个目录分别重算，输出的 `handoffs` 带两侧的索引和报告指纹。
+
+```powershell
+& $py -E -S -B -X utf8 -m integrations.openjiuwen.compare_saved_batches --before-handoff $beforeDir $beforeIndexPin --after-handoff $afterDir $afterIndexPin
+```
+
 `CONFIRMED_AFTER_REVIEW` 表示原请求得到新的证据支持。两次结论和各自的登记指纹仍可查看。原身份不同、证据矛盾或上一批遗漏的人工待办仍会提示人工核对。退出 0 表示对照完成且无人工项，2 表示有人工项，3 表示登记或核验失败。 [RPF-316](https://github.com/MyKr-YSteinsK/runproof/issues/205)
 
 ### 复核跨域 Lab 的 RPF-59 原凭证

@@ -7,6 +7,7 @@ from integrations.jiuwenswarm.saved_files import SHA256
 from runtime.runproof_runtime.effectwitness.product_local_contracts import SESSION
 
 from .review_batch import inspect_selections, read_selections, requires_manual_review
+from .batch_handoff import verify_with_index
 
 
 def _identity(tool, evidence):
@@ -56,19 +57,34 @@ def compare(before, after):
             "checked": len(rows), "cases": rows, "manual_review": manual, "provider_requests": 0}
 
 
-def _read_batch(entries, selected):
-    return {(case["tool"], case["request_id"]): {"entry_sha256": item[1].lower(), "evidence": case["evidence"]}
-            for item, case in zip(entries, inspect_selections(selected), strict=True)}
+def _key_cases(cases, pins):
+    return {(case["tool"], case["request_id"]): {"entry_sha256": pin, "evidence": case["evidence"]}
+            for case, pin in zip(cases, pins, strict=True)}
+
+
+def _read_batch(entries, selected, handoff):
+    if handoff is not None:
+        location, pin = handoff
+        result, index = verify_with_index(location, pin.lower())
+        return _key_cases(result["cases"], (files["entry.json"] for files in index["cases"])), result["handoff"]
+    return _key_cases(inspect_selections(selected), (item[1].lower() for item in entries)), None
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("--before-entry", nargs=2, required=True, action="append", metavar=("FILE", "SHA256"))
-    parser.add_argument("--after-entry", nargs=2, required=True, action="append", metavar=("FILE", "SHA256"))
+    for side in ("before", "after"):
+        selection = parser.add_mutually_exclusive_group(required=True)
+        selection.add_argument(f"--{side}-entry", nargs=2, action="append", metavar=("FILE", "SHA256"))
+        selection.add_argument(f"--{side}-handoff", nargs=2, metavar=("DIRECTORY", "INDEX_SHA256"))
     args = parser.parse_args(argv)
     try:
-        before, after = read_selections(args.before_entry), read_selections(args.after_entry)
-        comparison = compare(_read_batch(args.before_entry, before), _read_batch(args.after_entry, after))
+        before = read_selections(args.before_entry) if args.before_entry else None
+        after = read_selections(args.after_entry) if args.after_entry else None
+        before_cases, before_source = _read_batch(args.before_entry, before, args.before_handoff)
+        after_cases, after_source = _read_batch(args.after_entry, after, args.after_handoff)
+        comparison = compare(before_cases, after_cases)
+        if before_source or after_source:
+            comparison["handoffs"] = {"before": before_source, "after": after_source}
     except (ValueError, OSError, RuntimeError) as error:
         reason = str(error) if isinstance(error, ValueError) else "SAVED_BATCH_UNAVAILABLE"
         print(json.dumps({"status": "REJECTED", "reason": reason}))
