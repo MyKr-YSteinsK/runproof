@@ -1,4 +1,5 @@
-import { confirmed, digest, readPinnedJson, record, requestKey, type EvidenceFile, type Tool } from "./batchReportModel";
+import { confirmed, digest, readPinnedJson, record, requestKey, requiredEvidence,
+  type EvidenceFile, type FollowUp, type Tool } from "./batchReportModel";
 
 const maxComparisonBytes = 272 * 1024;
 const changes = [
@@ -10,7 +11,7 @@ const manualChanges = new Set([
 ]);
 
 export type BatchChange = typeof changes[number];
-type Reading = { status: string; manual: boolean };
+type Reading = { status: string; manual: boolean; followUp: FollowUp | null };
 type Origin = { indexSha256: string; reportSha256: string };
 type Row = {
   key: string; request: string; tool: Tool; change: BatchChange; before: Reading | null; after: Reading | null; manual: boolean;
@@ -26,13 +27,14 @@ function origin(value: unknown): Origin {
   return { indexSha256: value.index_sha256, reportSha256: value.report_sha256 };
 }
 
-function reading(value: unknown): Reading | null {
+function reading(value: unknown, tool: Tool): Reading | null {
   if (value === null) return null;
   if (!record(value) || !isPin(value.entry_sha256) || !record(value.evidence)) throw invalid();
   const { status, next } = value.evidence;
   if (typeof status !== "string" || !/^[A-Z_]{2,80}$/.test(status) ||
       (next !== "REVIEW_SAVED_EVIDENCE" && next !== "MANUAL_REVIEW_NO_REPLAY")) throw invalid();
-  return { status, manual: !confirmed.has(status) || next !== "REVIEW_SAVED_EVIDENCE" };
+  const manual = !confirmed.has(status) || next !== "REVIEW_SAVED_EVIDENCE" || value.evidence.comparable === false;
+  return { status, manual, followUp: manual ? requiredEvidence(tool, value.evidence) : null };
 }
 
 export async function openBatchComparison(file: EvidenceFile, expected: string): Promise<SavedComparison> {
@@ -49,8 +51,9 @@ export async function openBatchComparison(file: EvidenceFile, expected: string):
     if (!key || seen.has(key) || !record(value) ||
         !changes.includes(value.comparison as BatchChange) || typeof value.requires_manual_review !== "boolean") throw invalid();
     seen.add(key);
-    const before = reading(value.before);
-    const after = reading(value.after);
+    const tool = value.tool as Tool;
+    const before = reading(value.before, tool);
+    const after = reading(value.after, tool);
     const change = value.comparison as BatchChange;
     const manual = value.requires_manual_review;
     if ((!before && !after) || (before === null) !== (change === "ADDED_TO_SELECTION") ||
@@ -58,7 +61,7 @@ export async function openBatchComparison(file: EvidenceFile, expected: string):
     if (manual !== (manualChanges.has(change) || (after ?? before)?.manual)) throw invalid();
     if (change === "CONFIRMED_AFTER_REVIEW" && (!before?.manual || after?.manual)) throw invalid();
     if (change === "NEEDS_MORE_EVIDENCE" && (before?.manual || !after?.manual)) throw invalid();
-    return { key, request: value.request_id as string, tool: value.tool as Tool, change, before, after, manual };
+    return { key, request: value.request_id as string, tool, change, before, after, manual };
   });
   const manual = rows.filter(row => row.manual);
   const listed = comparison.manual_review as unknown[];

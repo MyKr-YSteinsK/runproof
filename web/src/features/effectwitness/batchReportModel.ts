@@ -8,7 +8,7 @@ const roles = new Set(["entry.json", "investigation.json", "witness.json", "hand
   "additional-snapshot.json"]);
 
 export type Tool = "inspect_saved_request" | "inspect_config_save";
-type FollowUp = "readback" | "witness" | "investigation" | "source" | "conflict" | "review";
+export type FollowUp = "readback" | "witness" | "investigation" | "source" | "conflict" | "review";
 type Row = {
   key: string;
   tool: Tool;
@@ -38,7 +38,7 @@ export function requestKey(row: unknown) {
   return null;
 }
 
-function requiredEvidence(tool: Tool, evidence: Record<string, unknown>): FollowUp {
+export function requiredEvidence(tool: Tool, evidence: Record<string, unknown>): FollowUp {
   if (tool === "inspect_config_save") {
     if (evidence.reason === "READBACK_UNAVAILABLE") return "readback";
     if (evidence.reason === "CONTRADICTORY_EVIDENCE") return "conflict";

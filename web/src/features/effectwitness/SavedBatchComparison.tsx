@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { useI18n } from "../../i18n";
+import { batchEvidenceGuidance } from "./batchEvidenceGuidance";
 import { openBatchComparison, type SavedComparison } from "./batchComparisonModel";
 import { CopyVerificationCommand } from "./CopyVerificationCommand";
 
@@ -40,9 +41,16 @@ const copy = {
   },
 } as const;
 
+function nextEvidence(row: SavedComparison["rows"][number]) {
+  if (row.change === "CONTRADICTORY_EVIDENCE") return "conflict";
+  if (row.change === "ORIGINAL_IDENTITY_MISMATCH" || row.change === "ORIGINAL_IDENTITY_UNAVAILABLE") return "review";
+  return (row.after ?? row.before)?.followUp ?? "review";
+}
+
 export function SavedBatchComparison() {
   const { locale } = useI18n();
   const c = copy[locale];
+  const guidance = batchEvidenceGuidance[locale];
   const label = (zh: string, en: string) => locale === "zh-CN" ? zh : en;
   const [file, setFile] = useState<File | null>(null);
   const [pin, setPin] = useState("");
@@ -114,6 +122,7 @@ export function SavedBatchComparison() {
             <div><dt>{c.before}</dt><dd>{state(row.before)}</dd></div>
             <div><dt>{c.after}</dt><dd>{state(row.after)}</dd></div>
           </dl>
+          {row.manual && <p>{guidance.followUp[nextEvidence(row)]} {guidance.pause}</p>}
         </li>)}
       </ul>
       <details className="wb-source">

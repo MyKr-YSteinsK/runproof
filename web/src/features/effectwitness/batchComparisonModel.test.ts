@@ -53,6 +53,20 @@ describe("saved batch comparison", () => {
     expect(read).not.toHaveBeenCalled();
   });
 
+  it("keeps the readback requirement from the original case omitted during supplementation", async () => {
+    const value = report();
+    const omitted = value.comparison.cases[1];
+    Object.assign(omitted, first, { before: { ...waiting, evidence: {
+      ...waiting.evidence, reason: "READBACK_UNAVAILABLE",
+    } } });
+    omitted.request_id = "other-save";
+    value.comparison.manual_review[0] = { tool: omitted.tool, request_id: omitted.request_id, reason: "REMOVED_FROM_SELECTION" };
+    const { file, pin } = await fileWithPin(value);
+    const result = await openBatchComparison(file, pin);
+    expect(result.rows[1]).toMatchObject({ manual: true, before: { followUp: "readback" }, after: null });
+    expect(result.rows[0].after?.followUp).toBeNull();
+  });
+
   it("refuses a rehashed comparison that drops the omitted case from the manual queue", async () => {
     const edited = report();
     edited.comparison.cases[1].requires_manual_review = false;
