@@ -92,7 +92,7 @@ Before importing the entry, the same MCP Python can launch a temporary local ser
 & $mcpPython -E -s -B -X utf8 -m integrations.jiuwenswarm.probe_saved_batch $incoming --index-sha256 $indexPin
 ```
 
-Exit 0 reports a verified batch with no manual queue. Exit 2 reports the requests still needing attention. Exit 3 gives a rejection reason. `BATCH_MCP_SDK_UNAVAILABLE` identifies a missing MCP package for the selected interpreter. This probe checks the stdio connection and received evidence using the specified interpreter.
+Exit 0 reports a verified batch with no manual queue. Exit 2 reports the requests still needing attention. Exit 3 gives a rejection reason. `BATCH_MCP_SDK_UNAVAILABLE` identifies a missing MCP package for the selected interpreter. `BATCH_MCP_RESULT_MISMATCH` means the tool reply differed from the independent check of the same received evidence. The probe compares the complete results before showing the manual queue.
 
 ## Import a received batch in WorkSwarm Desktop
 

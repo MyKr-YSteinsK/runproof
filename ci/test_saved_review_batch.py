@@ -520,7 +520,7 @@ class SavedReviewBatchTests(unittest.TestCase):
         source = self.root / ".local" / "received"
         args = (str(source), "--index-sha256", pin)
         with (patch.object(probe_saved_batch, "version", side_effect=probe_saved_batch.PackageNotFoundError("mcp")),
-              patch.object(probe_saved_batch, "prepare_handoff") as prepare):
+              patch.object(probe_saved_batch, "prepare_received_batch") as prepare):
             code, denied = self.call(*args, main=probe_saved_batch.main)
             self.assertEqual((code, denied), (3, {"status": "REJECTED", "reason": "BATCH_MCP_SDK_UNAVAILABLE"}))
             prepare.assert_not_called()
@@ -528,12 +528,31 @@ class SavedReviewBatchTests(unittest.TestCase):
         reviewed = {"status": "MANUAL_REVIEW_REQUIRED", "checked": 1, "manual_review": [{"request_id": "save.9"}],
                     "handoff": {"index_sha256": pin}, "provider_requests": 0}
         with (patch.object(probe_saved_batch, "version", return_value="1.30.0"),
-              patch.object(probe_saved_batch, "prepare_handoff", return_value={"cwd": str(owner)}),
+              patch.object(probe_saved_batch, "prepare_received_batch", return_value=({"cwd": str(owner)}, reviewed)),
               patch.object(probe_saved_batch, "probe", AsyncMock(return_value=reviewed)) as probe):
             code, checked = self.call(*args, main=probe_saved_batch.main)
         self.assertEqual((code, checked["mcp_version"], checked["checked"]), (2, "1.30.0", 1))
-        probe.assert_awaited_once_with({"cwd": str(owner)}, pin)
+        probe.assert_awaited_once_with({"cwd": str(owner)})
         self.assertFalse(owner.exists())
+
+    def test_mcp_probe_refuses_a_reply_that_changes_the_independent_result(self):
+        owner = self.root / "isolated-probe"
+        pin = "e" * 64
+        reviewed = {"status": "MANUAL_REVIEW_REQUIRED", "checked": 1, "manual_review": [{"request_id": "save.9"}],
+                    "handoff": {"index_sha256": pin, "report_sha256": "f" * 64}, "provider_requests": 0}
+        for reply in (
+            reviewed | {"manual_review": []},
+            reviewed | {"handoff": reviewed["handoff"] | {"report_sha256": "0" * 64}},
+            reviewed | {"provider_requests": False},
+        ):
+            owner.mkdir()
+            with (patch.object(probe_saved_batch, "version", return_value="1.30.0"),
+                  patch.object(probe_saved_batch, "prepare_received_batch",
+                               return_value=({"cwd": str(owner)}, reviewed)),
+                  patch.object(probe_saved_batch, "probe", AsyncMock(return_value=reply))):
+                code, rejected = self.call(str(self.root / "received"), "--index-sha256", pin, main=probe_saved_batch.main)
+            self.assertEqual((code, rejected), (3, {"status": "REJECTED", "reason": "BATCH_MCP_RESULT_MISMATCH"}))
+            self.assertFalse(owner.exists())
 
 
 class CompareSavedBatchTests(unittest.TestCase):

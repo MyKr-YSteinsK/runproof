@@ -19,13 +19,19 @@ def prepare(entries, *, scope, save_entry=False):
     return prepare_entry(ROOT, scope, "runproof-saved-batch", arguments, {}, save_entry=save_entry)
 
 
-def prepare_handoff(directory, index_sha256, *, scope, save_entry=False):
+def prepare_received_batch(directory, index_sha256, *, scope, save_entry=False):
     require_scope(scope)
     directory = require_received_directory(ROOT, directory)
     pin = index_sha256.lower()
-    verify(directory, pin)
+    checked = verify(directory, pin)
     arguments = ["--handoff-directory", str(directory), "--index-sha256", pin]
-    return prepare_entry(ROOT, scope, "runproof-saved-batch", arguments, {}, save_entry=save_entry)
+    entry = prepare_entry(ROOT, scope, "runproof-saved-batch", arguments, {}, save_entry=save_entry)
+    return entry, checked
+
+
+def prepare_handoff(directory, index_sha256, *, scope, save_entry=False):
+    entry, _ = prepare_received_batch(directory, index_sha256, scope=scope, save_entry=save_entry)
+    return entry
 
 
 def main(argv=None):

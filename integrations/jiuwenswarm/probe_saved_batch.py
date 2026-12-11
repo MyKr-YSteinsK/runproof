@@ -5,14 +5,15 @@ import asyncio
 from importlib.metadata import PackageNotFoundError, version
 import json
 from pathlib import Path
+import re
 
-from runtime.runproof_runtime.effectwitness.product_local_contracts import strict
+from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical, strict
 
-from .prepare_saved_batch import prepare_handoff
+from .prepare_saved_batch import prepare_received_batch
 from .saved_files import DEFAULT_SCOPE
 
 
-async def probe(entry, index_sha256):
+async def probe(entry):
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
     from mcp.shared.exceptions import McpError
@@ -48,11 +49,10 @@ async def probe(entry, index_sha256):
     if not isinstance(result, dict):
         raise ValueError("BATCH_MCP_UNEXPECTED_REPLY")
     if result.get("status") == "REJECTED":
-        raise ValueError(result["reason"])
-    if (result.get("status") not in {"MANUAL_REVIEW_REQUIRED", "SAVED_REVIEWS_CHECKED"}
-            or result.get("handoff", {}).get("index_sha256") != index_sha256
-            or result.get("provider_requests") != 0):
-        raise ValueError("BATCH_MCP_UNEXPECTED_REPLY")
+        reason = result.get("reason")
+        if not isinstance(reason, str) or not re.fullmatch(r"[A-Z][A-Z0-9_]{1,95}", reason):
+            raise ValueError("BATCH_MCP_UNEXPECTED_REPLY")
+        raise ValueError(reason)
     return result
 
 
@@ -64,9 +64,11 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         sdk_version = version("mcp")
-        entry = prepare_handoff(args.directory, args.index_sha256, scope=args.scope)
+        entry, expected = prepare_received_batch(args.directory, args.index_sha256, scope=args.scope)
         try:
-            checked = asyncio.run(asyncio.wait_for(probe(entry, args.index_sha256), timeout=30))
+            checked = asyncio.run(asyncio.wait_for(probe(entry), timeout=30))
+            if canonical(checked) != canonical(expected):
+                raise ValueError("BATCH_MCP_RESULT_MISMATCH")
         finally:
             Path(entry["cwd"]).rmdir()
     except (PackageNotFoundError, ImportError):
