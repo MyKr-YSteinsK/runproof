@@ -1,13 +1,20 @@
 """Compare two independently selected batches of original RunProof evidence."""
 
 import argparse
+from hashlib import sha256
 import json
+from pathlib import Path
 
 from integrations.jiuwenswarm.saved_files import SHA256
-from runtime.runproof_runtime.effectwitness.product_local_contracts import SESSION
+from runtime.runproof_runtime.effectwitness.product_local_contracts import SESSION, canonical
 
-from .review_batch import inspect_selections, read_selections, requires_manual_review
 from .batch_handoff import verify_with_index
+from .batch_report import MAX_BYTES, read_report, save_report
+from .review_batch import ROOT, inspect_selections, read_selections, requires_manual_review
+
+
+SCHEMA = "runproof.saved-batch-comparison/v1"
+MAX_COMPARISON_BYTES = 2 * MAX_BYTES + 16 * 1024
 
 
 def _identity(tool, evidence):
@@ -76,8 +83,24 @@ def main(argv=None):
         selection = parser.add_mutually_exclusive_group(required=True)
         selection.add_argument(f"--{side}-entry", nargs=2, action="append", metavar=("FILE", "SHA256"))
         selection.add_argument(f"--{side}-handoff", nargs=2, metavar=("DIRECTORY", "INDEX_SHA256"))
+    reports = parser.add_mutually_exclusive_group()
+    reports.add_argument("--save-comparison", type=Path, help="write a new comparison JSON under .local")
+    reports.add_argument("--verify-comparison", type=Path, help="recompute a saved comparison from both handoffs")
+    parser.add_argument("--comparison-sha256", type=str.lower, help="trusted fingerprint for --verify-comparison")
     args = parser.parse_args(argv)
+    if (args.verify_comparison is None) != (args.comparison_sha256 is None):
+        parser.error("--verify-comparison and --comparison-sha256 are required together")
+    if (args.save_comparison or args.verify_comparison) and not (args.before_handoff and args.after_handoff):
+        parser.error("saved comparisons require --before-handoff and --after-handoff")
     try:
+        stored = None
+        if args.verify_comparison is not None:
+            stored = read_report(args.verify_comparison, args.comparison_sha256, maximum=MAX_COMPARISON_BYTES)
+        if args.save_comparison is not None:
+            output = args.save_comparison.resolve()
+            if any(output.is_relative_to(Path(directory).resolve())
+                   for directory, _ in (args.before_handoff, args.after_handoff)):
+                raise ValueError("BATCH_COMPARISON_OUTPUT_OVERLAPS_HANDOFF")
         before = read_selections(args.before_entry) if args.before_entry else None
         after = read_selections(args.after_entry) if args.after_entry else None
         before_cases, before_source = _read_batch(args.before_entry, before, args.before_handoff)
@@ -85,6 +108,18 @@ def main(argv=None):
         comparison = compare(before_cases, after_cases)
         if before_source or after_source:
             comparison["handoffs"] = {"before": before_source, "after": after_source}
+        if args.save_comparison is not None or stored is not None:
+            raw = canonical({"schema": SCHEMA, "comparison": comparison}) + b"\n"
+            if len(raw) > MAX_COMPARISON_BYTES:
+                raise ValueError("BATCH_COMPARISON_REPORT_TOO_LARGE")
+            if args.save_comparison is not None:
+                save_report(ROOT, args.save_comparison, raw)
+                report_status = "SAVED"
+            elif raw != stored:
+                raise ValueError("BATCH_COMPARISON_RESULT_MISMATCH")
+            else:
+                report_status = "VERIFIED_BY_RECOMPUTATION"
+            comparison["report"] = {"status": report_status, "sha256": sha256(raw).hexdigest()}
     except (ValueError, OSError, RuntimeError) as error:
         reason = str(error) if isinstance(error, ValueError) else "SAVED_BATCH_UNAVAILABLE"
         print(json.dumps({"status": "REJECTED", "reason": reason}))

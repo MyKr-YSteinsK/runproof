@@ -384,6 +384,39 @@ class SavedReviewBatchTests(unittest.TestCase):
             code, rejected = self.call(*compare, main=compare_saved_batches.main)
             self.assertEqual((code, rejected), (3, {"status": "REJECTED", "reason": "BATCH_HANDOFF_FILE_DIGEST_MISMATCH"}))
 
+    def test_saved_comparison_recomputes_both_anchored_inputs_and_refuses_a_rehashed_edit(self):
+        local = self.root / ".local"
+        local.mkdir()
+        output = local / "comparison.json"
+        args = ("--before-handoff", str(local / "first"), "a" * 64,
+                "--after-handoff", str(local / "later"), "b" * 64)
+        identity = {"handoffVerification": "VERIFIED_ANCHORED", "intentSha256": "c" * 64}
+        before = identity | {"status": "NEEDS_REVIEW", "next": "MANUAL_REVIEW_NO_REPLAY"}
+        after = identity | {"status": "CONFIRMED_COMMITTED", "next": "REVIEW_SAVED_EVIDENCE"}
+
+        def verified(directory, pin):
+            evidence = before if directory.endswith("first") else after
+            case = {"tool": "inspect_config_save", "request_id": "save.1", "evidence": evidence}
+            handoff = {"status": "VERIFIED_BY_RECOMPUTATION", "index_sha256": pin, "report_sha256": "d" * 64}
+            return {"cases": [case], "handoff": handoff}, {"cases": [{"entry.json": pin}]}
+
+        with (patch.object(compare_saved_batches, "verify_with_index", side_effect=verified) as verify,
+              patch.object(compare_saved_batches, "ROOT", self.root)):
+            code, saved = self.call(*args, "--save-comparison", str(output), main=compare_saved_batches.main)
+            raw = output.read_bytes()
+            self.assertEqual((code, saved["report"]), (0, {"status": "SAVED", "sha256": sha256(raw).hexdigest()}))
+            document = json.loads(raw)
+            self.assertEqual(document["schema"], compare_saved_batches.SCHEMA)
+            self.assertEqual(document["comparison"]["cases"][0]["comparison"], "CONFIRMED_AFTER_REVIEW")
+            self.assertEqual(document["comparison"]["handoffs"]["after"]["index_sha256"], "b" * 64)
+            check = (*args, "--verify-comparison", str(output), "--comparison-sha256")
+            code, result = self.call(*check, saved["report"]["sha256"], main=compare_saved_batches.main)
+            self.assertEqual((code, result["report"]["status"]), (0, "VERIFIED_BY_RECOMPUTATION"))
+            self.assertEqual(verify.call_count, 4)
+            output.write_bytes(raw.replace(b"CONFIRMED_AFTER_REVIEW", b"UNCHANGED"))
+            code, rejected = self.call(*check, sha256(output.read_bytes()).hexdigest(), main=compare_saved_batches.main)
+            self.assertEqual((code, rejected), (3, {"status": "REJECTED", "reason": "BATCH_COMPARISON_RESULT_MISMATCH"}))
+
     def test_manual_receipt_is_bound_to_pending_original_requests_and_keeps_the_full_queue(self):
         pending = [{"tool": "inspect_config_save", "request_id": name} for name in ("one", "two")]
         review = {"manual_review": pending, "handoff": {"index_sha256": "a" * 64, "report_sha256": "b" * 64}}

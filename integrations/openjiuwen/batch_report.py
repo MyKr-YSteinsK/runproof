@@ -25,14 +25,14 @@ def report_bytes(entries, result):
     return raw
 
 
-def read_report(path, expected_sha256):
+def read_report(path, expected_sha256, *, maximum=MAX_BYTES):
     if not SHA256.fullmatch(expected_sha256):
         raise ValueError("INVALID_BATCH_REPORT_SHA256")
     try:
-        raw = read_saved_file(path, MAX_BYTES)
+        raw = read_saved_file(path, maximum)
     except OSError as error:
         raise ValueError("BATCH_REPORT_UNREADABLE") from error
-    if len(raw) > MAX_BYTES:
+    if len(raw) > maximum:
         raise ValueError("BATCH_REPORT_TOO_LARGE")
     if sha256(raw).hexdigest() != expected_sha256:
         raise ValueError("BATCH_REPORT_DIGEST_MISMATCH")

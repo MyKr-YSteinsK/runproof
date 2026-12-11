@@ -701,6 +701,15 @@ JSON 的 `cases` 保留逐笔核验，`manual_review` 只列出待人工的请�
 
 `CONFIRMED_AFTER_REVIEW` 表示原请求得到新的证据支持。两次结论和各自的登记指纹仍可查看。原身份不同、证据矛盾或上一批遗漏的人工待办仍会提示人工核对。退出 0 表示对照完成且无人工项，2 表示有人工项，3 表示登记或核验失败。 [RPF-316](https://github.com/MyKr-YSteinsK/runproof/issues/205)
 
+要交接比较结果，在两份原件目录之外选一个新的 `.local/` JSON 路径，保存后从 `report.sha256` 取得文件指纹。接手人可带上同一份比较记录和两份原件，在新目录独立重算。只改比较文字再重新计算文件指纹，也必须通过两份原件的重算。
+
+```powershell
+& $py -E -S -B -X utf8 -m integrations.openjiuwen.compare_saved_batches --before-handoff $beforeDir $beforeIndexPin --after-handoff $afterDir $afterIndexPin --save-comparison $comparisonJson
+& $py -E -S -B -X utf8 -m integrations.openjiuwen.compare_saved_batches --before-handoff $receivedBefore $beforeIndexPin --after-handoff $receivedAfter $afterIndexPin --verify-comparison $comparisonJson --comparison-sha256 $comparisonPin
+```
+
+核对成功时 `report.status` 为 `VERIFIED_BY_RECOMPUTATION`。比较中有待办仍退出 2。 [RPF-331](https://github.com/MyKr-YSteinsK/runproof/issues/220)
+
 ### 复核跨域 Lab 的 RPF-59 原凭证
 
 用当前网页查看历史记录时，在仓库根准备两个 PowerShell 终端。两边的 `RPF_EW_LAB_GATEWAY_TOKEN` 使用同一个新随机值，至少 32 个字符。第一边的 `$py` 指向已核对的 CPython 3.14.7，第二边的 `$node` 指向已核对的 Node。
