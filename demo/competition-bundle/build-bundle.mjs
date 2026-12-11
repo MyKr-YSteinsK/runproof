@@ -50,7 +50,8 @@ if (!/^[a-f0-9]{40}$/.test(source)) throw Error("SOURCE_REQUIRED");
 const webConfig = ["index.html", "package.json", "package-lock.json", "vite.config.ts", "tsconfig.json"];
 const inputs = ["web", ...webConfig, ...runtime, "demo/competition-bundle",
   "runtime/runproof_runtime/models.py", "runtime/runproof_runtime/effectwitness/competition_agent*.py"];
-if (complete) inputs.push("integrations/openjiuwen", "integrations/langgraph", "integrations/pydantic_ai",
+if (complete) inputs.push("runtime/runproof_runtime/effectwitness/local_demo_gateway.py",
+  "integrations/openjiuwen", "integrations/langgraph", "integrations/pydantic_ai",
   "integrations/jiuwenswarm", "integrations/config_center");
 if (git("status", "--porcelain", "--untracked-files=all", "--", ...inputs)) throw Error("BUILD_SOURCE_DIRTY");
 if (git("check-ignore", "--", path.relative(repo, owner).split(path.sep).join("/")) === "") throw Error("OUTPUT_NOT_IGNORED");
@@ -125,7 +126,7 @@ function pythonClosure(roots) {
 let sourceFixtures = {};
 if (complete) {
   const entry = runtimeRoot + "effectwitness/";
-  const appFiles = pythonClosure([...runtime.slice(0, 3), entry + "competition_agent_gateway.py",
+  const appFiles = pythonClosure([...runtime.slice(0, 3), entry + "local_demo_gateway.py", entry + "competition_agent_gateway.py",
     entry + "competition_agent_verify_file.py", entry + "competition_agent_investigate.py",
     entry + "timeout_jiuwen.py", entry + "policy_evaluation.py"]);
   const configVerifier = ["save_evidence", "save_handoff", "web_verify"]

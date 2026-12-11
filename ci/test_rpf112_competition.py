@@ -8,8 +8,9 @@ import unittest
 from unittest.mock import patch
 from uuid import uuid4
 
+from runtime.runproof_runtime.effectwitness.local_demo_gateway import BROWSER_PORT, available_server
 from runtime.runproof_runtime.effectwitness.product_local_contracts import MODE, canonical
-from runtime.runproof_runtime.effectwitness.product_local_gateway import FRONTEND_PORT, ORIGIN, PREFIX, server_for
+from runtime.runproof_runtime.effectwitness.product_local_gateway import ORIGIN, PREFIX, server_for
 from runtime.runproof_runtime.effectwitness.product_local_session import ROOT, Conflict, safe_path
 from runtime.runproof_runtime.effectwitness.product_local_verify import verify
 from runtime.runproof_runtime.effectwitness.rpf112_competition_gateway import CompetitionProduct, competition_owner
@@ -22,12 +23,12 @@ class CompetitionTests(unittest.TestCase):
         def assign(instance, address, _handler):
             self.assertEqual(address, ("127.0.0.1", 0))
             close.assert_not_called()
-            instance.server_port = FRONTEND_PORT if not pending else 49231
+            instance.server_port = BROWSER_PORT if not pending else 49231
             pending.append(instance)
 
         with (patch("http.server.HTTPServer.__init__", autospec=True, side_effect=assign),
               patch("http.server.HTTPServer.server_close", autospec=True) as close):
-            with server_for(None, "a" * 64, port=0) as chosen:
+            with available_server(None, "a" * 64) as chosen:
                 self.assertIs(chosen, pending[1])
                 self.assertEqual(chosen.server_port, 49231)
                 close.assert_called_once_with(pending[0])

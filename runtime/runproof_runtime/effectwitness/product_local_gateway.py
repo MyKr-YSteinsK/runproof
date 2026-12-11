@@ -12,12 +12,10 @@ from .product_local_session import Conflict, Product, ROOT, file_sha, safe_path
 from .product_local_verify import MAX_WITNESS
 
 PREFIX = "/effectwitness-product-api"
-FRONTEND_PORT = 4187
-DEFAULT_GATEWAY_PORT = 8780
-ORIGIN = f"http://127.0.0.1:{FRONTEND_PORT}"
+ORIGIN = "http://127.0.0.1:4187"
 
 
-def server_for(product, token, port=DEFAULT_GATEWAY_PORT):
+def server_for(product, token, port=8780):
     if not isinstance(token, str) or not re.fullmatch(r"[0-9a-f]{64}", token):
         raise ValueError("GATEWAY_TOKEN_REQUIRED")
 
@@ -137,12 +135,7 @@ def server_for(product, token, port=DEFAULT_GATEWAY_PORT):
             connection.settimeout(5)
             return connection, address
 
-    server = Server(("127.0.0.1", port), Handler)
-    if port == 0 and server.server_port == FRONTEND_PORT:
-        # Keep the conflicting port bound until Windows assigns a different one.
-        with server:
-            return Server(("127.0.0.1", 0), Handler)
-    return server
+    return Server(("127.0.0.1", port), Handler)
 
 
 def main():

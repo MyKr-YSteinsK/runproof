@@ -78,8 +78,9 @@ if ($checkout) {
     $manifest = Get-Content -Raw -LiteralPath $manifestPath | ConvertFrom-Json
     $agent = $manifest.schema -eq 'runproof-competition-complete/v1'
 }
-$gatewayModule = if ($agent) { 'competition_agent_gateway' } else { 'rpf112_competition_gateway' }
 $page = if ($agent) { 'agent' } else { 'live-local' }
+$gatewayModule = if ($agent) { 'local_demo_gateway' } else { 'rpf112_competition_gateway' }
+$expectedGatewayPort = if ($agent) { 0 } else { 8780 }
 if ($Reopen) {
     if (!$agent) { throw 'Read-only investigation requires the reference Agent.' }
     $owner = $root
@@ -102,7 +103,9 @@ $NodeExe = Get-Binary $NodeExe 'node.exe'
 if ($LASTEXITCODE) { throw 'CPython 3.11+ with SQLite required.' }
 & $NodeExe -e 'if (+process.versions.node.split(".")[0] < 22) process.exit(1)'
 if ($LASTEXITCODE) { throw 'Node 22+ required.' }
-if (Get-NetTCPConnection -State Listen -LocalPort 4187 -ErrorAction SilentlyContinue) { throw 'Browser port 4187 is occupied.' }
+$requiredPorts = @(4187)
+if ($expectedGatewayPort) { $requiredPorts += $expectedGatewayPort }
+if (Get-NetTCPConnection -State Listen -LocalPort $requiredPorts -ErrorAction SilentlyContinue) { throw 'Demo port occupied.' }
 $nonce = if ($Reopen) { $Reopen } else { [guid]::NewGuid().ToString('N') }
 if (!$agent -and (Test-Path -LiteralPath $local)) { throw 'This extraction already has local state.' }
 if (!(Test-Path -LiteralPath $local)) { $null = New-Item -ItemType Directory -Path $local -Force }
@@ -112,7 +115,7 @@ if (!(Test-Path -LiteralPath $launch)) { $null = New-Item -ItemType Directory -P
 Confirm-Path $launch
 $run = Join-Path $launch ([guid]::NewGuid().ToString('N'))
 $null = New-Item -ItemType Directory -Path $run
-$gatewayArgs = @('-E','-B','-m',("runtime.runproof_runtime.effectwitness." + $gatewayModule),'--nonce',$nonce,'--auto-port')
+$gatewayArgs = @('-E','-B','-m',("runtime.runproof_runtime.effectwitness." + $gatewayModule),'--nonce',$nonce)
 if ($Reopen) { $gatewayArgs += '--readonly' }
 $webArgs = if ($checkout) { @((Join-Path $PSScriptRoot 'checkout-server.mjs'), $PythonExe) }
            elseif ($agent) { @((Join-Path $root 'competition-server.cjs'), $PythonExe) }
@@ -131,7 +134,7 @@ try {
         $process = Start-ServiceProcess $service.exe $service.args $gatewayPort
         $processes += $process
         $records += @{ pid = $process.Id; exe = $service.exe; started = $process.StartTime.ToUniversalTime().Ticks.ToString() }
-        if ($gatewayPort -eq 0) { $gatewayPort = Wait-ServiceListener $process 'Gateway' $deadline 0 }
+        if ($gatewayPort -eq 0) { $gatewayPort = Wait-ServiceListener $process 'Gateway' $deadline $expectedGatewayPort }
     }
 } finally {
     try {

@@ -26,6 +26,7 @@ EVIDENCE_CLI_MEMBERS = {
     f"{prefix}/runtime/runproof_runtime/effectwitness/competition_agent_{name}.py"
     for prefix in ("app", "source") for name in ("verify_file", "investigate", "archive", "source_match")
 }
+DEMO_GATEWAY = "runtime/runproof_runtime/effectwitness/local_demo_gateway.py"
 APP = re.compile(r"app/(?:runtime/(?:[A-Za-z0-9_]+/)*[A-Za-z0-9_]+\.py|site/assets/[A-Za-z0-9_-]+\.(?:js|css|svg|png|webp|jpg|woff2))")
 SOURCE = re.compile(
     r"source/(?:index\.html|package(?:-lock)?\.json|tsconfig\.json|vite\.config\.ts|"
@@ -106,8 +107,11 @@ def verify_extract(archive, target):
             files[name] = z.read(member)
             if SECRET.search(files[name]):
                 raise ValueError("PRIVATE_CONTENT: " + name)
-    if not REQUIRED <= files.keys():
-        raise ValueError("REQUIRED_MEMBERS: " + str(REQUIRED - files.keys()))
+    missing = REQUIRED - files.keys()
+    if b"'local_demo_gateway'" in files.get("app/start.ps1", b""):
+        missing.update({"app/" + DEMO_GATEWAY, "source/" + DEMO_GATEWAY} - files.keys())
+    if missing:
+        raise ValueError("REQUIRED_MEMBERS: " + str(missing))
     check_config_members(files)
     check_evidence_cli_members(files)
     check_batch_verifier_members(files)
