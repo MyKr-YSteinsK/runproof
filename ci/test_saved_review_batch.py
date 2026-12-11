@@ -401,9 +401,18 @@ class SavedReviewBatchTests(unittest.TestCase):
             self.assertEqual((code, comparison["cases"][0]["comparison"]), (0, "UNCHANGED"))
             self.assertEqual(comparison["cases"][0]["after"]["entry_sha256"], args[2])
             self.assertEqual(comparison["handoffs"]["after"]["index_sha256"], pin)
+            for side, offset in (("before", 2), ("after", 5)):
+                invalid = list(compare)
+                invalid[offset] = "0" * 64
+                code, rejected = self.call(*invalid, main=compare_saved_batches.main)
+                self.assertEqual((code, rejected), (3, {
+                    "status": "REJECTED", "reason": "BATCH_HANDOFF_INDEX_DIGEST_MISMATCH", "side": side,
+                }))
             (after / "case-01" / "snapshot.json").write_bytes(b"changed")
             code, rejected = self.call(*compare, main=compare_saved_batches.main)
-            self.assertEqual((code, rejected), (3, {"status": "REJECTED", "reason": "BATCH_HANDOFF_FILE_DIGEST_MISMATCH"}))
+            self.assertEqual((code, rejected), (3, {
+                "status": "REJECTED", "reason": "BATCH_HANDOFF_FILE_DIGEST_MISMATCH", "side": "after",
+            }))
 
     def test_saved_comparison_recomputes_both_anchored_inputs_and_refuses_a_rehashed_edit(self):
         local = self.root / ".local"

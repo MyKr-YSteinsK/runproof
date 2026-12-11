@@ -92,6 +92,7 @@ def main(argv=None):
         parser.error("--verify-comparison and --comparison-sha256 are required together")
     if (args.save_comparison or args.verify_comparison) and not (args.before_handoff and args.after_handoff):
         parser.error("saved comparisons require --before-handoff and --after-handoff")
+    side = None
     try:
         stored = None
         if args.verify_comparison is not None:
@@ -101,10 +102,15 @@ def main(argv=None):
             if any(output.is_relative_to(Path(directory).resolve())
                    for directory, _ in (args.before_handoff, args.after_handoff)):
                 raise ValueError("BATCH_COMPARISON_OUTPUT_OVERLAPS_HANDOFF")
+        side = "before"
         before = read_selections(args.before_entry) if args.before_entry else None
+        side = "after"
         after = read_selections(args.after_entry) if args.after_entry else None
+        side = "before"
         before_cases, before_source = _read_batch(args.before_entry, before, args.before_handoff)
+        side = "after"
         after_cases, after_source = _read_batch(args.after_entry, after, args.after_handoff)
+        side = None
         comparison = compare(before_cases, after_cases)
         if before_source or after_source:
             comparison["handoffs"] = {"before": before_source, "after": after_source}
@@ -122,7 +128,10 @@ def main(argv=None):
             comparison["report"] = {"status": report_status, "sha256": sha256(raw).hexdigest()}
     except (ValueError, OSError, RuntimeError) as error:
         reason = str(error) if isinstance(error, ValueError) else "SAVED_BATCH_UNAVAILABLE"
-        print(json.dumps({"status": "REJECTED", "reason": reason}))
+        rejected = {"status": "REJECTED", "reason": reason}
+        if side is not None:
+            rejected["side"] = side
+        print(json.dumps(rejected))
         return 3
     print(json.dumps(comparison, ensure_ascii=False, sort_keys=True))
     return 2 if comparison["manual_review"] else 0

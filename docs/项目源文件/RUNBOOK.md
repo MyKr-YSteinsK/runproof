@@ -699,6 +699,8 @@ JSON 的 `cases` 保留逐笔核验，`manual_review` 只列出待人工的请�
 & $py -E -S -B -X utf8 -m integrations.openjiuwen.compare_saved_batches --before-handoff $beforeDir $beforeIndexPin --after-handoff $afterDir $afterIndexPin
 ```
 
+如果某侧的原件未通过，终端输出在 `reason` 后附 `side`。补件前为 `before`，补件后为 `after`。用该侧的可信索引和原目录重新核对。 [RPF-336](https://github.com/MyKr-YSteinsK/runproof/issues/225)
+
 `CONFIRMED_AFTER_REVIEW` 表示原请求得到新的证据支持。两次结论和各自的登记指纹仍可查看。原身份不同、证据矛盾或上一批遗漏的人工待办仍会提示人工核对。退出 0 表示对照完成且无人工项，2 表示有人工项，3 表示登记或核验失败。 [RPF-316](https://github.com/MyKr-YSteinsK/runproof/issues/205)
 
 要交接比较结果，在两份原件目录之外选一个新的 `.local/` JSON 路径，保存后从 `report.sha256` 取得文件指纹。接手人可带上同一份比较记录和两份原件，在新目录独立重算。只改比较文字再重新计算文件指纹，也必须通过两份原件的重算。
@@ -710,7 +712,7 @@ JSON 的 `cases` 保留逐笔核验，`manual_review` 只列出待人工的请�
 
 核对成功时 `report.status` 为 `VERIFIED_BY_RECOMPUTATION`。比较中有待办仍退出 2。 [RPF-331](https://github.com/MyKr-YSteinsK/runproof/issues/220)
 
-在工作台选择「查看补件对照」，提交比较 JSON 和单独收到的可信指纹。页面显示保存时的两次结论，可筛选待人工，遗漏的原请求仍能查到。展开「在终端重算两批证据」可复制已经填好两侧指纹和比较文件指纹的命令。按提示输入三个路径即可从原件重算。 [RPF-332](https://github.com/MyKr-YSteinsK/runproof/issues/221)
+在工作台选择「查看补件对照」，提交比较 JSON 和单独收到的可信指纹。页面显示保存时的两次结论，可筛选待人工，遗漏的原请求会沿用原先的缺件指引。展开「在终端重算两批证据」可复制已经填好两侧指纹和比较文件指纹的命令。按提示输入三个路径即可从原件重算。 [RPF-332](https://github.com/MyKr-YSteinsK/runproof/issues/221) · [RPF-335](https://github.com/MyKr-YSteinsK/runproof/issues/224)
 
 ### 复核跨域 Lab 的 RPF-59 原凭证
 
