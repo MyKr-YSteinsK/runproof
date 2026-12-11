@@ -17,4 +17,15 @@
 
 每次解压只接受一次启动和一个新会话，业务库与进程收据保存在解压目录自己的 `.local`。浏览器打开 `127.0.0.1:4187`。完整 Web 候选的后台使用系统分配的可用回环端口，轻量演练包的后台使用 `127.0.0.1:8780`。浏览器刷新和会话深链仍可只读打开已完成结果。
 
+## 用完整 Web 包的原件连接 WorkSwarm
+
+在 `app` 目录，把收到的批次解包到 `.local`，并从可信渠道取得索引指纹。把目录设为 `$incoming`，指纹设为 `$indexPin`。选用已装有 `mcp==1.30.0` 的 `$mcpPython`。
+
+```powershell
+& $mcpPython -B -m integrations.jiuwenswarm.probe_saved_batch $incoming --index-sha256 $indexPin
+& $mcpPython -B -m integrations.jiuwenswarm.prepare_saved_batch --handoff-directory $incoming --index-sha256 $indexPin --format workswarm-json
+```
+
+探测退出 2 表示工具正常运行并找到待人工事项。把第二条命令输出的完整 JSON 粘贴到 WorkSwarm 的连接器配置。
+
 演示使用虚构订单和配置、真实本地 SQLite 与确定性规则策略。Provider 调用为零。离线验证建立内容和摘要绑定，外部签发者身份及发布资格未建立。

@@ -10,20 +10,21 @@ import anyio
 from mcp.server.fastmcp import FastMCP
 from mcp.server.stdio import stdio_server
 from mcp.types import ToolAnnotations
-from integrations.jiuwenswarm import recorded_sources as sources
 from runtime.runproof_runtime.effectwitness.product_local_contracts import REQUEST
 
 from .saved_files import OWNER_ENV_KEYS, SHA256, require_saved_owner
+
+ROOT = Path(__file__).resolve().parents[2]
 
 
 def _require_owner(saved_request, owner_directory=None):
     cwd = owner_directory if owner_directory is not None else Path.cwd()
     if saved_request:
-        owner = require_saved_owner(sources.ROOT, cwd)
+        owner = require_saved_owner(ROOT, cwd)
     else:
         owner = cwd.resolve()
         if (not re.fullmatch(r"[0-9a-f]{32}", owner.name)
-                or owner.parent != (sources.ROOT / ".local/rpf-95-jiuwenswarm").resolve()):
+                or owner.parent != (ROOT / ".local/rpf-95-jiuwenswarm").resolve()):
             raise RuntimeError("TASK_OWNER_CWD_REQUIRED")
     for key in OWNER_ENV_KEYS:
         value = os.environ.get(key)
@@ -84,15 +85,21 @@ class BoundedInput:
         return line
 
 async def get_capabilities() -> dict:
-    return sources.capabilities()
+    from .recorded_sources import capabilities
+
+    return capabilities()
 
 
 async def inspect_recorded_experiment(source_id: str) -> dict:
-    return sources.inspect(source_id)
+    from .recorded_sources import inspect
+
+    return inspect(source_id)
 
 
 async def verify_witness(source_id: str) -> dict:
-    return sources.witness(source_id)
+    from .recorded_sources import witness
+
+    return witness(source_id)
 
 
 def main():

@@ -22,6 +22,10 @@ BATCH_FILES = BATCH_COMMANDS | {
     *(f"integrations/jiuwenswarm/{name}.py" for name in ("config_save", "saved_files", "saved_request")),
 }
 BATCH_MEMBERS = {f"{prefix}/{name}" for prefix in ("app", "source") for name in BATCH_FILES}
+WORKSWARM_FILES = {f"integrations/jiuwenswarm/{name}" for name in (
+    "__init__.py", "mcp_readonly.py", "prepare_saved_batch.py", "probe_saved_batch.py", "requirements.txt",
+)}
+WORKSWARM_MEMBERS = {f"{prefix}/{name}" for prefix in ("app", "source") for name in WORKSWARM_FILES}
 EVIDENCE_CLI_MEMBERS = {
     f"{prefix}/runtime/runproof_runtime/effectwitness/competition_agent_{name}.py"
     for prefix in ("app", "source") for name in ("verify_file", "investigate", "archive", "source_match")
@@ -60,7 +64,7 @@ def digest(raw):
 def member_admitted(name, mode):
     parts = name.split("/")
     return (not any(p in {"", ".", ".."} or p.startswith(".") for p in parts)
-            and (name in EXACT or name in CONFIG_MEMBERS or name in BATCH_MEMBERS
+            and (name in EXACT or name in CONFIG_MEMBERS or name in BATCH_MEMBERS or name in WORKSWARM_MEMBERS
                  or APP.fullmatch(name) is not None or SOURCE.fullmatch(name) is not None)
             and stat.S_ISREG(mode) and not mode & 0o111)
 
@@ -90,6 +94,15 @@ def check_batch_verifier_members(files):
             raise ValueError("BATCH_VERIFIER_SOURCE_MISMATCH")
 
 
+def check_workswarm_members(files):
+    if (b"workswarm-json" in files.get("app/START_HERE.zh-CN.md", b"")
+            or any("app/" + name in files for name in WORKSWARM_FILES)):
+        if not WORKSWARM_MEMBERS <= files.keys():
+            raise ValueError("WORKSWARM_MEMBERS")
+        if any(files["app/" + name] != files["source/" + name] for name in WORKSWARM_FILES):
+            raise ValueError("WORKSWARM_SOURCE_MISMATCH")
+
+
 def verify_extract(archive, target):
     raw = archive.read_bytes()
     sidecar = Path(str(archive) + ".sha256").read_text(encoding="ascii").split()
@@ -115,6 +128,7 @@ def verify_extract(archive, target):
     check_config_members(files)
     check_evidence_cli_members(files)
     check_batch_verifier_members(files)
+    check_workswarm_members(files)
     manifest = json.loads(files["bundle-manifest.json"])
     if manifest["schema"] != "runproof-competition-complete/v1" or not re.fullmatch("[0-9a-f]{40}", manifest["source_commit"]):
         raise ValueError("MANIFEST_SCHEMA")
@@ -251,6 +265,21 @@ class AdmissionTests(unittest.TestCase):
                 check_batch_verifier_members({key: raw for key, raw in files.items() if key != name})
         with self.assertRaisesRegex(ValueError, "^BATCH_VERIFIER_SOURCE_MISMATCH$"):
             check_batch_verifier_members(files | {"app/integrations/openjiuwen/batch_handoff.py": b"changed"})
+
+    def test_workswarm_package_requires_a_matched_app_and_source_pair(self):
+        guide = {"app/START_HERE.zh-CN.md": b"--format workswarm-json"}
+        older = {"source/integrations/jiuwenswarm/mcp_readonly.py": b"older source"}
+        check_workswarm_members(older)
+        with self.assertRaisesRegex(ValueError, "^WORKSWARM_MEMBERS$"):
+            check_workswarm_members(older | guide)
+        complete = dict.fromkeys(WORKSWARM_MEMBERS, b"current source") | guide
+        check_workswarm_members(complete)
+        for name in WORKSWARM_MEMBERS:
+            self.assertTrue(member_admitted(name, stat.S_IFREG | 0o644))
+            with self.assertRaisesRegex(ValueError, "^WORKSWARM_MEMBERS$"):
+                check_workswarm_members({member: raw for member, raw in complete.items() if member != name})
+        with self.assertRaisesRegex(ValueError, "^WORKSWARM_SOURCE_MISMATCH$"):
+            check_workswarm_members(complete | {"app/integrations/jiuwenswarm/probe_saved_batch.py": b"other"})
 
     def test_rehashed_archives_retain_semantic_boundary(self):
         files = dict.fromkeys(REQUIRED - {"bundle-manifest.json"}, b"fixture")

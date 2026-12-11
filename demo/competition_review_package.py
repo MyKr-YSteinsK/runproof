@@ -27,7 +27,8 @@ SOURCES = (
     "demo/rpf133_offline.py", "demo/rehearsal_brief.py", "demo/rpf-133/index.html",
     "integrations/config_center/save_evidence.py", "integrations/config_center/save_handoff.py",
     *(f"integrations/jiuwenswarm/{name}" for name in (
-        "__init__.py", "config_save.py", "mcp_readonly.py", "prepare_config_save.py", "recorded_sources.py",
+        "__init__.py", "config_save.py", "mcp_readonly.py", "prepare_config_save.py", "prepare_saved_batch.py",
+        "probe_saved_batch.py", "recorded_sources.py",
         "requirements.txt", "saved_files.py", "saved_request.py",
     )),
     "integrations/pydantic_ai/review_saved.py",
@@ -286,6 +287,11 @@ if ($LASTEXITCODE -ne 0) {{ throw '请选用与依赖锁匹配的 SDK 环境' }}
 <p>在解压目录执行以下命令。普通 Python 会核对包内文件、SQLite 与配置回执，再给出两场结论。</p>
 <pre><code>python -E -S -B verify_review.py</code></pre>
 <p>想现场运行三格退款演练，可以执行 <code>python -B -m demo.rpf133_offline rehearse</code>。</p>
+<details><summary>把收到的批次交给本机 WorkSwarm</summary>
+<p>在解压根使用已装有 <code>mcp==1.30.0</code> 的 <code>$mcpPython</code>。把收到的批次目录放在
+<code>.local</code> 下，将目录和从可信渠道取得的索引指纹分别设为 <code>$incoming</code> 和 <code>$indexPin</code>。</p>
+<pre><code>&amp; $mcpPython -B -m integrations.jiuwenswarm.prepare_saved_batch --handoff-directory $incoming --index-sha256 $indexPin --format workswarm-json</code></pre>
+<p>在 WorkSwarm 的连接器配置中粘贴完整 JSON。工具 <code>inspect_saved_batch</code> 用空参数从该批原件重算。</p></details>
 <details><summary>查看来源</summary><p>源码 <code>{commit}</code></p>
 <p>退款运行 <code>{escape(refund['run_id'])}</code></p><p>文件和摘要见 {MANIFEST}。</p></details></section>
 </main></body></html>
