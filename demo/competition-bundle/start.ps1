@@ -53,7 +53,7 @@ function Wait-ServiceListener([Diagnostics.Process]$Process, [string]$Service, [
             ErrorAction = 'SilentlyContinue'
         }
         if ($Port) { $options.LocalPort = $Port }
-        $listeners = @(Get-NetTCPConnection @options)
+        $listeners = @(Get-NetTCPConnection @options | Where-Object { $Port -or $_.LocalPort -ne 4187 })
         if ($listeners.Count -gt 1) { throw "$Service has multiple listeners. Run stop.ps1 -Nonce $nonce." }
         if ($listeners.Count -eq 1) { return [int]$listeners[0].LocalPort }
         Start-Sleep -Milliseconds 250
