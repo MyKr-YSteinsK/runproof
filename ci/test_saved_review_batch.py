@@ -1,5 +1,4 @@
-from contextlib import redirect_stdout
-from contextlib import redirect_stderr
+from contextlib import redirect_stderr, redirect_stdout
 from hashlib import sha256
 from io import StringIO
 import json
@@ -8,9 +7,10 @@ from shutil import copytree
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
+from zipfile import ZipFile
 
 from integrations.jiuwenswarm import prepare_saved_batch
-from integrations.openjiuwen import batch_handoff, batch_report, compare_saved_batches, review_batch
+from integrations.openjiuwen import batch_archive, batch_handoff, batch_report, compare_saved_batches, review_batch
 from integrations.pydantic_ai import review_saved
 
 
@@ -330,6 +330,36 @@ class SavedReviewBatchTests(unittest.TestCase):
                 self.assertEqual((code, rejected), (3, {"status": "REJECTED", "reason": expected}))
         self.assertEqual(marker.read_bytes(), b"keep")
         self.assertFalse(new.exists())
+
+    def test_batch_archive_round_trip_preserves_original_bytes_and_rejects_unlisted_paths(self):
+        args = self.entry("runproof-saved-request", "reference-original", "a")
+        (Path(args[1]).parent / "investigation.json").write_bytes(b"original bytes")
+        local = self.root / ".local"
+        source, archive, received, report = (local / name for name in ("sent", "transfer.zip", "received", "review.json"))
+        evidence = {"status": "NEEDS_REVIEW", "reason": "READBACK_UNAVAILABLE", "next": "MANUAL_REVIEW_NO_REPLAY"}
+        with (patch.object(review_saved.saved_request, "inspect", return_value=evidence) as inspect,
+              patch.object(batch_handoff, "ROOT", self.root), patch.object(batch_archive, "ROOT", self.root)):
+            _, saved = self.call(*args, "--save-report", str(report))
+            handoff = batch_handoff.create(source, report, saved["report"]["sha256"], [tuple(args[1:])])
+            pin = handoff["handoff"]["index_sha256"]
+            packed = batch_archive.pack(source, pin, archive)
+            self.assertEqual(packed["archive_sha256"], sha256(archive.read_bytes()).hexdigest())
+            code, imported = self.call("unpack", str(received), "--archive", str(archive), "--index-sha256", pin,
+                                       main=batch_archive.main)
+            self.assertEqual((code, imported["handoff"]["status"]), (2, "VERIFIED_BY_RECOMPUTATION"))
+            self.assertEqual(inspect.call_args.args[0], received / "case-01")
+            for file in source.rglob("*"):
+                if file.is_file():
+                    self.assertEqual(file.read_bytes(), (received / file.relative_to(source)).read_bytes())
+            with self.assertRaises(FileExistsError):
+                batch_archive.unpack(archive, pin, received)
+            with ZipFile(archive, "a") as zipped:
+                zipped.writestr("../escape", b"refuse this")
+            invalid = local / "invalid"
+            with self.assertRaisesRegex(ValueError, "BATCH_ARCHIVE_MEMBERS_MISMATCH"):
+                batch_archive.unpack(archive, pin, invalid)
+            self.assertFalse(invalid.exists())
+            self.assertFalse((local / "escape").exists())
 
 
 class CompareSavedBatchTests(unittest.TestCase):

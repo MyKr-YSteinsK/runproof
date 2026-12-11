@@ -60,11 +60,11 @@ def require_saved_owner(root, directory):
     return owner
 
 
-def require_received_directory(root, directory):
+def require_received_directory(root, directory, *, allow_local_root=False):
     """Validate an operator-selected copy without consulting the sender's directory."""
     local = root / ".local"
     directory = Path(os.path.abspath(directory))
-    if directory == local or not directory.is_relative_to(local):
+    if not directory.is_relative_to(local) or (directory == local and not allow_local_root):
         raise PreparationError("RECEIVED_DIRECTORY_SCOPE")
     try:
         for part in (directory, *directory.parents):

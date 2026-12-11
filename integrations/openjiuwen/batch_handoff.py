@@ -43,10 +43,9 @@ def _valid_digest(value):
     return isinstance(value, str) and SHA256.fullmatch(value) is not None
 
 
-def _read_index(directory, expected):
+def _parse_index(raw, expected):
     if not _valid_digest(expected):
         raise ValueError("INVALID_BATCH_HANDOFF_SHA256")
-    raw = _bounded(directory / "index.json", MAX_INDEX_BYTES)
     if sha256(raw).hexdigest() != expected:
         raise ValueError("BATCH_HANDOFF_INDEX_DIGEST_MISMATCH")
     try:
@@ -158,7 +157,7 @@ def create(directory, report, expected, entries):
 
 def verify(directory, expected):
     directory = require_received_directory(ROOT, directory)
-    index = _read_index(directory, expected)
+    index = _parse_index(_bounded(directory / "index.json", MAX_INDEX_BYTES), expected)
     intended = {"index.json", "review.json"} | {f"case-{number:02d}" for number in range(1, len(index["cases"]) + 1)}
     if {file.name for file in directory.iterdir()} != intended:
         raise ValueError("BATCH_HANDOFF_DIRECTORY_FILES_MISMATCH")

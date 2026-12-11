@@ -643,6 +643,15 @@ JSON 的 `cases` 保留逐笔核验，`manual_review` 只列出待人工的请�
 
 看到 `VERIFIED_BY_RECOMPUTATION` 就表示重算和收到的报告相同。若退出 2，从 `manual_review` 看仍需人工的原请求。退出 3 时按 `reason` 核对目录、原件和可信指纹。登记文件作为原件保留，其中有准备时的本机路径。 [RPF-318](https://github.com/MyKr-YSteinsK/runproof/issues/207)
 
+需要发送一个文件时，用同一个索引指纹打成 ZIP。通过可信渠道单独交给接手人索引指纹。接手人把 ZIP 放进 `.local`，用 `unpack` 解到一个新目录。这个命令会检查所有成员并重算报告。得到的新目录也能供 JiuwenSwarm 使用。
+
+```powershell
+& $py -E -S -B -X utf8 -m integrations.openjiuwen.batch_archive pack $outgoing --archive $zipPath --index-sha256 $indexPin
+& $py -E -S -B -X utf8 -m integrations.openjiuwen.batch_archive unpack $incoming --archive $receivedZip --index-sha256 $indexPin
+```
+
+用 `pack` 生成的 ZIP 原样传递。ZIP 保持各证据的原始字节，`unpack` 沿用退出码 0、2 和 3。 [RPF-320](https://github.com/MyKr-YSteinsK/runproof/issues/209)
+
 #### 对照补件前后的两批证据
 
 把原登记和补件后的登记分别传给 `--before-entry` 与 `--after-entry`。每笔都提供自己的可信登记指纹，每边一至八笔。两组都重新核验原件，然后按原请求及可核对的原身份对齐。
