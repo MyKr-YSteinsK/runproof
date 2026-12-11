@@ -50,6 +50,8 @@ if (!/^[a-f0-9]{40}$/.test(source)) throw Error("SOURCE_REQUIRED");
 const webConfig = ["index.html", "package.json", "package-lock.json", "vite.config.ts", "tsconfig.json"];
 const inputs = ["web", ...webConfig, ...runtime, "demo/competition-bundle",
   "runtime/runproof_runtime/models.py", "runtime/runproof_runtime/effectwitness/competition_agent*.py"];
+if (complete) inputs.push("integrations/openjiuwen", "integrations/langgraph", "integrations/pydantic_ai",
+  "integrations/jiuwenswarm", "integrations/config_center");
 if (git("status", "--porcelain", "--untracked-files=all", "--", ...inputs)) throw Error("BUILD_SOURCE_DIRTY");
 if (git("check-ignore", "--", path.relative(repo, owner).split(path.sep).join("/")) === "") throw Error("OUTPUT_NOT_IGNORED");
 checkedDirectory(path.join(repo, ".local"));
@@ -124,10 +126,16 @@ let sourceFixtures = {};
 if (complete) {
   const entry = runtimeRoot + "effectwitness/";
   const appFiles = pythonClosure([...runtime.slice(0, 3), entry + "competition_agent_gateway.py",
-    entry + "competition_agent_verify_file.py", entry + "competition_agent_investigate.py"]);
+    entry + "competition_agent_verify_file.py", entry + "competition_agent_investigate.py",
+    entry + "timeout_jiuwen.py", entry + "policy_evaluation.py"]);
   const configVerifier = ["save_evidence", "save_handoff", "web_verify"]
     .map(name => "integrations/config_center/" + name + ".py");
-  for (const name of [...appFiles, ...configVerifier]) copy(app + name, frozenBytes(name));
+  const batchVerifier = [
+    ...tracked("integrations/openjiuwen").filter(name => name.endsWith(".py")),
+    "integrations/langgraph/review.py", "integrations/pydantic_ai/review_saved.py",
+    ...["config_save", "saved_files", "saved_request"].map(name => "integrations/jiuwenswarm/" + name + ".py"),
+  ];
+  for (const name of [...appFiles, ...configVerifier, ...batchVerifier]) copy(app + name, frozenBytes(name));
   for (const name of support) copy(app + name, frozenBytes("demo/competition-bundle/" + name));
   copy("app/bundle-manifest.json", Buffer.from(JSON.stringify({
     schema: "runproof-competition-complete/v1", source_commit: source,
@@ -138,6 +146,7 @@ if (complete) {
   const platform = ["agent.py", "agent_contract.py", "deepseek_provider.py", "runner.py", "durable_worker.py",
     "verifier.py", "evaluation.py"].map(name => runtimeRoot + name);
   const sources = new Set([...pythonClosure([...appFiles, ...platform, ...allResearch]), ...webConfig, ...configVerifier,
+    ...batchVerifier,
     ...tracked("web/src", "control-plane/src", "control-plane/pom.xml", "integrations/jiuwenswarm",
       "runtime/requirements.txt", "demo/competition-bundle")]);
   const fixtureCopies = new Map();

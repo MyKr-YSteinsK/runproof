@@ -129,8 +129,8 @@ export function SavedBatchReview() {
       <p role="status">{report.indexSha256 ? c.indexMatched : c.matched} · {report.rows.length} {c.countLabel} · {c.manual} {report.manualCount}</p>
       {report.indexSha256 && <details className="wb-batch-command">
         <summary>{label("在终端复核交接原件", "Recheck the original evidence in the terminal")}</summary>
-        <p>{label("在 RunProof 根目录打开 PowerShell。把 $py 设为已安装的 Python 路径。运行命令后输入收件目录。",
-          "Open PowerShell at the RunProof root and set $py to the installed Python path. Run the command, then enter the received directory.")}</p>
+        <p>{label("在 RunProof 根目录或完整 Web 包的 app 目录打开 PowerShell。把 $py 设为已安装的 Python 路径，再运行命令并输入收件目录。",
+          "Open PowerShell at the RunProof root or in the complete Web package's app folder. Set $py to the installed Python path, run the command, then enter the received directory.")}</p>
         <CopyVerificationCommand key={locale + report.indexSha256} label={label}
           copyLabel={label("复制整批复核命令", "Copy the batch verification command")}
           command={[

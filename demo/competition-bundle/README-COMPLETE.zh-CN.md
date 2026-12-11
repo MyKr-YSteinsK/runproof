@@ -22,6 +22,8 @@
 
 中断时下载调查报告，用同一个 verify-witness.ps1 复核。也可在网页的「使用已保存的证据」准备 PowerShell 命令，回到这个解压包的 `app/` 目录执行。独立核验、同会话配对和停止写入后的重新调查都可从这里运行。查找历史源码时使用包含候选提交的 RunProof Git 仓库。
 
+收到批次 ZIP 后，将其放入 `app/.local/`，从可信渠道取得索引指纹。从 `app/` 运行 `python -E -S -B -m integrations.openjiuwen.batch_archive unpack .local/received --archive .local/incoming.zip --index-sha256 <可信索引指纹>`。核对成功后，也可以在工作台选择收到的 `index.json` 和 `review.json`，查看待办并复制复核命令。退出 2 表示证据已核对、有待人工的原请求。
+
 调查报告按四项记录故障进度。若已登记写入意图、故障事件尚未落盘，触发与观察均显示未知。退款收据仍可单独核验。只读打开保留原始运行状态。
 
 收到 ConfigCenter 保存材料时，在调查页展开「核对 ConfigCenter 保存」。填入原请求号与可信摘要，选原意图和可选快照。本机 Python 从文件核对已保存、已回滚或待人工，保存材料可在服务停止后独立复核。

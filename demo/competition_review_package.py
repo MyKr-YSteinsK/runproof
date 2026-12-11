@@ -31,6 +31,7 @@ SOURCES = (
         "requirements.txt", "saved_files.py", "saved_request.py",
     )),
     "integrations/pydantic_ai/review_saved.py",
+    "integrations/openjiuwen", "integrations/langgraph/review.py",
     "runtime/__init__.py", "runtime/runproof_runtime", "spikes/rpf-129/requirements-win-py312.lock",
 )
 REFUND = Path(".local/rpf-128-129/received-refund")

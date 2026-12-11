@@ -14,6 +14,14 @@ EXACT = {"ARCHITECTURE.md", "LICENSES.md", "START_HERE.zh-CN.md", "bundle-manife
          "app/verify-witness.ps1", "app/START_HERE.zh-CN.md", "app/site/index.html"}
 CONFIG_FILES = {f"integrations/config_center/{name}.py" for name in ("save_evidence", "save_handoff", "web_verify")}
 CONFIG_MEMBERS = {f"{prefix}/{name}" for prefix in ("app", "source") for name in CONFIG_FILES}
+BATCH_COMMANDS = {f"integrations/openjiuwen/{name}.py" for name in (
+    "batch_archive", "batch_handoff", "batch_report", "compare_saved_batches", "manual_receipt", "review_batch",
+)}
+BATCH_FILES = BATCH_COMMANDS | {
+    "integrations/langgraph/review.py", "integrations/pydantic_ai/review_saved.py",
+    *(f"integrations/jiuwenswarm/{name}.py" for name in ("config_save", "saved_files", "saved_request")),
+}
+BATCH_MEMBERS = {f"{prefix}/{name}" for prefix in ("app", "source") for name in BATCH_FILES}
 EVIDENCE_CLI_MEMBERS = {
     f"{prefix}/runtime/runproof_runtime/effectwitness/competition_agent_{name}.py"
     for prefix in ("app", "source") for name in ("verify_file", "investigate", "archive", "source_match")
@@ -51,7 +59,8 @@ def digest(raw):
 def member_admitted(name, mode):
     parts = name.split("/")
     return (not any(p in {"", ".", ".."} or p.startswith(".") for p in parts)
-            and (name in EXACT or name in CONFIG_MEMBERS or APP.fullmatch(name) is not None or SOURCE.fullmatch(name) is not None)
+            and (name in EXACT or name in CONFIG_MEMBERS or name in BATCH_MEMBERS
+                 or APP.fullmatch(name) is not None or SOURCE.fullmatch(name) is not None)
             and stat.S_ISREG(mode) and not mode & 0o111)
 
 
@@ -67,6 +76,17 @@ def check_evidence_cli_members(files):
     present = EVIDENCE_CLI_MEMBERS & files.keys()
     if present and present != EVIDENCE_CLI_MEMBERS:
         raise ValueError("EVIDENCE_CLI_MEMBERS")
+
+
+def check_batch_verifier_members(files):
+    present = BATCH_MEMBERS & files.keys()
+    legacy = {"source/integrations/jiuwenswarm/" + name + ".py"
+              for name in ("config_save", "saved_files", "saved_request")}
+    if present - legacy:
+        if present != BATCH_MEMBERS:
+            raise ValueError("BATCH_VERIFIER_MEMBERS")
+        if any(files["app/" + name] != files["source/" + name] for name in BATCH_FILES):
+            raise ValueError("BATCH_VERIFIER_SOURCE_MISMATCH")
 
 
 def verify_extract(archive, target):
@@ -90,6 +110,7 @@ def verify_extract(archive, target):
         raise ValueError("REQUIRED_MEMBERS: " + str(REQUIRED - files.keys()))
     check_config_members(files)
     check_evidence_cli_members(files)
+    check_batch_verifier_members(files)
     manifest = json.loads(files["bundle-manifest.json"])
     if manifest["schema"] != "runproof-competition-complete/v1" or not re.fullmatch("[0-9a-f]{40}", manifest["source_commit"]):
         raise ValueError("MANIFEST_SCHEMA")
@@ -215,6 +236,17 @@ class AdmissionTests(unittest.TestCase):
                 self.assertTrue(member_admitted(name, stat.S_IFREG | 0o644))
                 with self.assertRaisesRegex(ValueError, "^EVIDENCE_CLI_MEMBERS$"):
                     check_evidence_cli_members({path: raw for path, raw in files.items() if path != name})
+
+    def test_batch_verifier_members_are_complete_and_byte_identical_in_both_trees(self):
+        check_batch_verifier_members({"source/integrations/jiuwenswarm/saved_request.py": b"legacy"})
+        files = dict.fromkeys(BATCH_MEMBERS, b"same source")
+        check_batch_verifier_members(files)
+        for name in BATCH_MEMBERS:
+            self.assertTrue(member_admitted(name, stat.S_IFREG | 0o644), name)
+            with self.assertRaisesRegex(ValueError, "^BATCH_VERIFIER_MEMBERS$"):
+                check_batch_verifier_members({key: raw for key, raw in files.items() if key != name})
+        with self.assertRaisesRegex(ValueError, "^BATCH_VERIFIER_SOURCE_MISMATCH$"):
+            check_batch_verifier_members(files | {"app/integrations/openjiuwen/batch_handoff.py": b"changed"})
 
     def test_rehashed_archives_retain_semantic_boundary(self):
         files = dict.fromkeys(REQUIRED - {"bundle-manifest.json"}, b"fixture")

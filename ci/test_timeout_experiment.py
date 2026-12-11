@@ -310,6 +310,10 @@ class CompetitionStartupTests(unittest.TestCase):
         for module, option in (
             ("integrations.jiuwenswarm.prepare_config_save", "--save-entry"),
             ("integrations.pydantic_ai.review_saved", "--entry-sha256"),
+            ("integrations.openjiuwen.batch_archive", "unpack"),
+            ("integrations.openjiuwen.batch_handoff", "verify"),
+            ("integrations.openjiuwen.compare_saved_batches", "--before-handoff"),
+            ("integrations.openjiuwen.manual_receipt", "verify"),
         ):
             with self.subTest(module=module):
                 command = [sys.executable, "-E", "-S", "-B", "-m", module, "--help"]
