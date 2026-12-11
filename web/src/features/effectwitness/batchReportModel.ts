@@ -1,8 +1,11 @@
 import { evidenceSha256 } from "./productLocalApi";
 
 const maxReportBytes = 128 * 1024;
+const maxIndexBytes = 16 * 1024;
 const digest = /^[0-9a-f]{64}$/;
 const confirmed = new Set(["SAVED_EFFECTS_CONFIRMED", "CONFIRMED_COMMITTED", "CONFIRMED_ROLLED_BACK"]);
+const roles = new Set(["entry.json", "investigation.json", "witness.json", "handoff.txt", "intent.json", "snapshot.json",
+  "additional-snapshot.json"]);
 
 type Tool = "inspect_saved_request" | "inspect_config_save";
 type FollowUp = "readback" | "witness" | "investigation" | "source" | "conflict" | "review";
@@ -17,7 +20,8 @@ type Row = {
   followUp: FollowUp | null;
 };
 
-export type SavedBatch = { sha256: string; rows: Row[]; manualCount: number };
+export type SavedBatch = { sha256: string; rows: Row[]; manualCount: number; indexSha256?: string };
+type EvidenceFile = Pick<Blob, "size" | "arrayBuffer">;
 
 function record(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -91,18 +95,44 @@ function parseReview(value: unknown, sha256: string): SavedBatch {
   return { sha256, rows, manualCount: manual.length };
 }
 
-export async function openBatchReport(file: Pick<Blob, "size" | "arrayBuffer">, expected: string) {
+async function readPinnedJson(file: EvidenceFile, expected: string, kind: "REPORT" | "INDEX", maximum: number) {
   const pin = expected.trim().toLowerCase();
-  if (!digest.test(pin)) throw new Error("INVALID_BATCH_REPORT_SHA256");
-  if (file.size === 0 || file.size > maxReportBytes) throw new Error("BATCH_REPORT_SIZE");
+  if (!digest.test(pin)) throw new Error("INVALID_BATCH_" + kind + "_SHA256");
+  if (file.size === 0 || file.size > maximum) throw new Error("BATCH_" + kind + "_SIZE");
   const raw = await file.arrayBuffer();
-  if (raw.byteLength !== file.size) throw new Error("BATCH_REPORT_SIZE");
-  if (await evidenceSha256(raw) !== pin) throw new Error("BATCH_REPORT_DIGEST_MISMATCH");
-  let value: unknown;
+  if (raw.byteLength !== file.size) throw new Error("BATCH_" + kind + "_SIZE");
+  if (await evidenceSha256(raw) !== pin) throw new Error("BATCH_" + kind + "_DIGEST_MISMATCH");
   try {
-    value = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(raw));
+    const value: unknown = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(raw));
+    return { value, pin };
   } catch {
-    throw new Error("INVALID_BATCH_REPORT");
+    throw new Error("INVALID_BATCH_" + kind);
   }
+}
+
+export async function openBatchReport(file: EvidenceFile, expected: string) {
+  const { value, pin } = await readPinnedJson(file, expected, "REPORT", maxReportBytes);
   return parseReview(value, pin);
+}
+
+export async function openBatchHandoff(index: EvidenceFile, file: EvidenceFile, expected: string): Promise<SavedBatch> {
+  const { value, pin } = await readPinnedJson(index, expected, "INDEX", maxIndexBytes);
+  if (!record(value) || Object.keys(value).length !== 3 || value.schema !== "runproof.batch-evidence-handoff/v1" ||
+      typeof value.report_sha256 !== "string" || !digest.test(value.report_sha256) ||
+      !Array.isArray(value.cases) || value.cases.length < 1 || value.cases.length > 8) {
+    throw new Error("INVALID_BATCH_INDEX");
+  }
+  const registrationPins = value.cases.map((entry: unknown) => {
+    if (!record(entry) || typeof entry["entry.json"] !== "string" ||
+        !Object.entries(entry).every(([name, hash]) => roles.has(name) && typeof hash === "string" && digest.test(hash))) {
+      throw new Error("INVALID_BATCH_INDEX");
+    }
+    return entry["entry.json"];
+  });
+  const report = await openBatchReport(file, value.report_sha256);
+  if (report.rows.length !== registrationPins.length ||
+      report.rows.some((row, offset) => row.registrationSha256 !== registrationPins[offset])) {
+    throw new Error("BATCH_INDEX_REPORT_MISMATCH");
+  }
+  return { ...report, indexSha256: pin };
 }

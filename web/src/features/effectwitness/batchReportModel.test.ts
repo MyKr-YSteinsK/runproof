@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { openBatchReport } from "./batchReportModel";
+import { openBatchHandoff, openBatchReport } from "./batchReportModel";
 import { evidenceSha256 } from "./productLocalApi";
 
 const reference = { tool: "inspect_saved_request", request_id: "reference-original" };
@@ -28,6 +28,20 @@ async function input(value: unknown) {
 }
 
 describe("saved batch reports", () => {
+  it("opens a handoff with an external index pin and refuses mixed registration pins", async () => {
+    const { file, pin } = await input(report());
+    const index = { schema: "runproof.batch-evidence-handoff/v1", report_sha256: pin,
+      cases: [{ "entry.json": "a".repeat(64) }, { "entry.json": "b".repeat(64) }] };
+    const original = await input(index);
+    const checked = await openBatchHandoff(original.file, file, original.pin.toUpperCase());
+    expect(checked).toMatchObject({ sha256: pin, indexSha256: original.pin, manualCount: 1 });
+    const changed = await input({ ...index, cases: [...index.cases].reverse() });
+    await expect(openBatchHandoff(changed.file, file, original.pin)).rejects.toThrow("BATCH_INDEX_DIGEST_MISMATCH");
+    await expect(openBatchHandoff(changed.file, file, changed.pin)).rejects.toThrow("BATCH_INDEX_REPORT_MISMATCH");
+    const other = await input({});
+    await expect(openBatchHandoff(original.file, other.file, original.pin)).rejects.toThrow("BATCH_REPORT_DIGEST_MISMATCH");
+  });
+
   it("opens a pinned batch and keeps the original request requiring review", async () => {
     const { file, pin } = await input(report());
     const batch = await openBatchReport(file, pin.toUpperCase());

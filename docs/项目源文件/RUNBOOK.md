@@ -643,6 +643,8 @@ JSON 的 `cases` 保留逐笔核验，`manual_review` 只列出待人工的请�
 
 看到 `VERIFIED_BY_RECOMPUTATION` 就表示重算和收到的报告相同。若退出 2，从 `manual_review` 看仍需人工的原请求。退出 3 时按 `reason` 核对目录、原件和可信指纹。登记文件作为原件保留，其中有准备时的本机路径。 [RPF-318](https://github.com/MyKr-YSteinsK/runproof/issues/207)
 
+在工作台的「查看已保存的批量复核」勾选「用交接索引核对」，选同一目录的 `review.json`、`index.json`，填写索引的可信 SHA-256。显示「索引与报告指纹已匹配」后可以筛选待人工。用上面的终端命令对原件重算。 [RPF-324](https://github.com/MyKr-YSteinsK/runproof/issues/213)
+
 需要发送一个文件时，用同一个索引指纹打成 ZIP。通过可信渠道单独交给接手人索引指纹。接手人把 ZIP 放进 `.local`，用 `unpack` 解到一个新目录。这个命令会检查所有成员并重算报告。得到的新目录也能供 JiuwenSwarm 使用。
 
 ```powershell
