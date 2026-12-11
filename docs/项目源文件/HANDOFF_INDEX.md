@@ -8,6 +8,7 @@
 
 | 想查什么 | 入口 |
 | --- | --- |
+| RPF-329～332 候选包、WorkSwarm 和补件对照 | 两份工程候选的源码和文件指纹在 `.local/rpf-329/packages-final.json`。本机验收、提交与两套远端检查见 `.local/rpf-332/delivery.json`。 [交付说明](../project/CURRENT_STATE.md#验收与交付) |
 | RPF-319～328 批次证据接手 | `.local/rpf-328/series-summary.json` 对应十个 Issue、提交和本机记录。主线检查与三方 SHA 见 `.local/rpf-328/delivery.json`。 [交付说明](../project/CURRENT_STATE.md#验收与交付) |
 | RPF-309～318 产品扩展 | `.local/rpf-318/series-summary.json` 记录十份 Plan 的 Issue、主线提交、本机验收与两套检查。 [交付说明](../project/CURRENT_STATE.md#验收与交付) |
 | 已验收的同版离线核对包和完整 Web 候选 | `.local/rpf-308/candidate.json` 记录两份 ZIP 的路径、摘要、完整源码提交、包内技术索引与浏览器实操。 [候选版本核对](RUNBOOK.md#核对复赛候选版本) · [评审来源说明](../project/COMPETITION_REHEARSAL.md#当前评审候选) |
@@ -25,6 +26,8 @@
 | --- | --- |
 | 批量报告及可信指纹 | 在只读工作台本机打开并筛出人工待办。逐笔交接可复制或下载。 [查看报告](RUNBOOK.md#保存批量结论并交给他人复核) |
 | 批量原件交接 ZIP 或目录及可信索引指纹 | ZIP 用 `batch_archive unpack` 在新目录重算。收到目录时可用 `batch_handoff verify`，也能在工作台核对索引和报告后复制终端命令。 [整目录交接](RUNBOOK.md#整目录交接并再次核验) |
+| 同一批补件前后的两份原件 | 借助两份可信索引重算对照，保留对照文件及其指纹。只读工作台可筛出仍需人工的原请求。 [保存和核对补件对照](RUNBOOK.md#对照补件前后的两批证据) |
+| 已解包的批量原件和 WorkSwarm 桌面端 | 生成桌面专用 JSON 并导入连接器。用可信索引限定所选批次。 [导入 WorkSwarm](../../integrations/jiuwenswarm/README.md#import-a-received-batch-in-workswarm-desktop) |
 | 人工接手回执及可信指纹 | 用收到的原交接和回执指纹核对登记的原请求，退出 2 时仍保留人工待办。 [接手记录](RUNBOOK.md#留下人工接手记录) |
 | 退款六格和 ConfigCenter 三格的演练目录 | 各自保留原件和可信摘要，用一条命令核对两场，也可先独立核对退款。 [两种场景的接手命令](RUNBOOK.md#核对两种已保存的业务场景) |
 | 离线三格演练的完整目录 | 先确认其中有 `index.html` 和 `run/`。把整个目录放入匹配源码的受控范围，只给 `verify` 一个接收目录。 [复核整目录](RUNBOOK.md#三分钟离线演练) |

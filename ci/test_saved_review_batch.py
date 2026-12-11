@@ -312,6 +312,27 @@ class SavedReviewBatchTests(unittest.TestCase):
             self.assertIn("BATCH_HANDOFF_INDEX_DIGEST_MISMATCH", errors.getvalue())
             self.assertEqual(list(parent.iterdir()), [Path(registration["cwd"])])
 
+    def test_workswarm_import_keeps_the_owner_explicit_when_the_host_drops_cwd(self):
+        received = self.root / ".local" / "received"
+        received.mkdir(parents=True)
+        pin = "a" * 64
+        with (patch.object(prepare_saved_batch, "ROOT", self.root),
+              patch.object(prepare_saved_batch, "verify") as verify):
+            code, output = self.call("--handoff-directory", str(received), "--index-sha256", pin,
+                                     "--format", "workswarm-json", "--scope", "desktop", "--save-entry",
+                                     main=prepare_saved_batch.main)
+        self.assertEqual(code, 0)
+        verify.assert_called_once_with(received, pin)
+        entry = output["mcpServers"]["runproof-saved-batch"]
+        self.assertEqual(set(entry), {"command", "args", "env"})
+        owner = Path(entry["env"]["HOME"])
+        self.assertEqual(owner.parent, self.root / ".local" / "desktop" / "jiuwenswarm")
+        self.assertEqual(entry["args"][3:], ["--handoff-directory", str(received), "--index-sha256", pin,
+                                             "--owner-directory", str(owner)])
+        saved_entry = json.loads((owner / "entry.json").read_bytes())
+        self.assertEqual(saved_entry["cwd"], str(owner))
+        self.assertEqual(saved_entry["args"], entry["args"][:-2])
+
     def test_handoff_refuses_an_existing_directory_and_cleans_an_unverified_copy(self):
         args = self.entry("runproof-config-save", "config-original", "b")
         report = self.root / ".local" / "forged.json"

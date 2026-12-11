@@ -16,8 +16,8 @@ from runtime.runproof_runtime.effectwitness.product_local_contracts import REQUE
 from .saved_files import OWNER_ENV_KEYS, SHA256, require_saved_owner
 
 
-def _require_owner(saved_request):
-    cwd = Path.cwd()
+def _require_owner(saved_request, owner_directory=None):
+    cwd = owner_directory if owner_directory is not None else Path.cwd()
     if saved_request:
         owner = require_saved_owner(sources.ROOT, cwd)
     else:
@@ -105,6 +105,7 @@ def main():
                        help="Enable batch inspection of a pinned local registration. Repeat to select more.")
     modes.add_argument("--handoff-directory", type=Path, help="Enable batch inspection of a received directory.")
     parser.add_argument("--index-sha256", help="Trusted SHA-256 of the received directory's index.json")
+    parser.add_argument("--owner-directory", type=Path, help="isolated registration directory for a received batch")
     parser.add_argument("--witness-sha256", help="Trusted SHA-256 of the optional witness.json")
     parser.add_argument("--config-additional-snapshot-sha256", help="Trusted SHA-256 of additional-snapshot.json")
     args = parser.parse_args()
@@ -113,15 +114,19 @@ def main():
     if args.handoff_directory is not None and (not args.handoff_directory.is_absolute()
                                               or not SHA256.fullmatch(args.index_sha256)):
         parser.error("received batch mode requires an absolute directory and lowercase index SHA-256")
+    if args.owner_directory is not None and (args.handoff_directory is None or not args.owner_directory.is_absolute()):
+        parser.error("--owner-directory requires received batch mode and an absolute directory")
     saved = any(value is not None for name, value in vars(args).items()
-                if name not in {"batch_entry", "handoff_directory", "index_sha256"})
+                if name not in {"batch_entry", "handoff_directory", "index_sha256", "owner_directory"})
     if args.batch_entry or args.handoff_directory is not None:
         if saved:
             parser.error("batch mode is exclusive with saved request options")
         from integrations.openjiuwen.batch_handoff import verify
         from integrations.openjiuwen.review_batch import inspect_selections, read_selections, summarize
 
-        _require_owner(True)
+        owner = _require_owner(True, args.owner_directory)
+        if args.owner_directory is not None:
+            os.chdir(owner)
 
         async def inspect_saved_batch() -> dict:
             """Recheck the operator-selected batch evidence and list the cases that need manual review."""

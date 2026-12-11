@@ -94,6 +94,18 @@ Before importing the entry, the same MCP Python can launch a temporary local ser
 
 Exit 0 reports a verified batch with no manual queue. Exit 2 reports the requests still needing attention. Exit 3 gives a rejection reason. `BATCH_MCP_SDK_UNAVAILABLE` identifies a missing MCP package for the selected interpreter. This probe checks the stdio connection and received evidence using the specified interpreter.
 
+## Import a received batch in WorkSwarm Desktop
+
+With the verified MCP interpreter and the received directory still available, generate the desktop connector JSON from the RunProof root.
+
+```powershell
+& $mcpPython -B -m integrations.jiuwenswarm.prepare_saved_batch --handoff-directory $incoming --index-sha256 $indexPin --format workswarm-json
+```
+
+In WorkSwarm Desktop 0.2.10, open **Extensions → My Extensions → Connectors → Create → Configure a connector** and paste the complete JSON. Save the connector and select **Connect**. The configured tool is `inspect_saved_batch` with an empty object as input.
+
+WorkSwarm's import keeps the command, arguments, and environment. The generated arguments carry the isolated working directory explicitly. Prepare the connector again when the RunProof checkout, interpreter, or received directory moves. The connector checks a saved copy and returns an independent review result. The MCP connection and a local tool check require no model provider.
+
 ## RPF-95 historical samples
 
 For the sample mode, run `python -B -m integrations.jiuwenswarm.mcp_readonly` with the verified Python in a new `.local/rpf-95-jiuwenswarm/<32-hex-owner>` directory. Set `PYTHONPATH` to RunProof and use the same isolated home, cache and temporary paths as above.

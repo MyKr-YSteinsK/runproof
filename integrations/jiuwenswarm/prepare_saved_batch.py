@@ -35,11 +35,16 @@ def main(argv=None):
                       help="prepared entry and its independently retained SHA-256")
     mode.add_argument("--handoff-directory", type=Path, help="received batch directory under .local")
     parser.add_argument("--index-sha256", help="independently retained SHA-256 for the received directory")
+    parser.add_argument("--format", choices=("entry", "workswarm-json"), default="entry",
+                        help="use workswarm-json for the desktop connector's JSON import")
     parser.add_argument("--scope", default=DEFAULT_SCOPE, help="directory name under .local for the new entry")
     parser.add_argument("--save-entry", action="store_true", help="also write entry.json in the new directory")
     args = parser.parse_args(argv)
     if (args.handoff_directory is None) != (args.index_sha256 is None):
         parser.error("--handoff-directory and --index-sha256 must be supplied together")
+    workswarm = args.format == "workswarm-json"
+    if workswarm and args.handoff_directory is None:
+        parser.error("workswarm-json requires --handoff-directory and --index-sha256")
     try:
         if args.handoff_directory is not None:
             entry = prepare_handoff(args.handoff_directory, args.index_sha256, scope=args.scope,
@@ -50,6 +55,13 @@ def main(argv=None):
         reason = str(error) if isinstance(error, ValueError) else "MCP_PREPARATION_FAILED"
         print(json.dumps({"status": "REJECTED", "reason": reason}), file=sys.stderr)
         return 3
+    if workswarm:
+        connector = {
+            "command": entry["command"],
+            "args": [*entry["args"], "--owner-directory", entry["cwd"]],
+            "env": entry["env"],
+        }
+        entry = {"mcpServers": {entry["name"]: connector}}
     print(json.dumps(entry, indent=2))
     return 0
 

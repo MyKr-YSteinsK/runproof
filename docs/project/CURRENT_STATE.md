@@ -1,6 +1,6 @@
 # RunProof 当前状态
 
-2026-12-11。RPF-319～328 完成批次证据的跨目录交接、工作台预览、终端重算和人工接手。RPF-308 的工程候选可用于复跑和对照。工作区为 `D:/CS/runproof` 的 `main`，远端为 `MyKr-YSteinsK/runproof` 的 `origin/main`。
+2026-12-12。RPF-329～332 完成候选包的离线批次复核、WorkSwarm 桌面连接器和补件对照。工作区为 `D:/CS/runproof` 的 `main`，远端为 `MyKr-YSteinsK/runproof` 的 `origin/main`。
 
 ## 当前能做什么
 
@@ -13,8 +13,8 @@
 | 一次复核多笔请求 | 操作者选定原登记文件和对应可信指纹。普通 Python、openJiuwen 原生 Workflow、JiuwenSwarm 和 Pydantic AI 均可批量核对两类证据，输出逐笔结论和人工待办。 [批量核对](../项目源文件/RUNBOOK.md#批量核对已保存的原请求) · [JiuwenSwarm](../项目源文件/RUNBOOK.md#在-jiuwenswarm-里复核同一批请求) |
 | 在第三方工作流转人工 | LangGraph 1.3.2 在出现待办时暂停。接手后可以保存独立回执，复核仍显示原待办和停写处置。 [人工接手记录](../项目源文件/RUNBOOK.md#留下人工接手记录) |
 | 留存一批结论并独立复核 | 终端可保存报告和指纹。工作台打开本机报告，筛出人工待办并逐笔给出所缺材料和可下载的交接说明。接手人可在新目录用原登记与证据副本重算同一份报告。 [复核报告](../项目源文件/RUNBOOK.md#保存批量结论并交给他人复核) · [换目录](../项目源文件/RUNBOOK.md#换目录接手同一份批量报告) |
-| 对照补件前后 | 分别重算两批原登记或收到的交接，按原请求及原身份对齐。补齐、冲突和遗漏的待办都能从两侧指纹追查。 [两批对照](../项目源文件/RUNBOOK.md#对照补件前后的两批证据) |
-| 交接一批原件 | 支持目录或单个 ZIP。工作台核对交接索引和报告指纹并给出可复制的终端命令。终端、JiuwenSwarm 和三种已核验的本机工作流可从新目录重算。 [整目录交接](../项目源文件/RUNBOOK.md#整目录交接并再次核验) · [接入 JiuwenSwarm](../../integrations/jiuwenswarm/README.md#triage-several-saved-requests) |
+| 对照补件前后 | 分别重算两批原登记或收到的交接，按原请求及原身份对齐。两份有可信索引的交接可保存对照文件，供工作台查阅和另一处终端重算。补齐、冲突和遗漏的待办都能从两侧指纹追查。 [两批对照](../项目源文件/RUNBOOK.md#对照补件前后的两批证据) |
+| 交接一批原件 | 支持目录或单个 ZIP。工作台核对交接索引和报告指纹并给出可复制的终端命令。接收人可用两种离线工程候选自带的命令直接重算，也能把所选批次导入 WorkSwarm 桌面连接器。 [整目录交接](../项目源文件/RUNBOOK.md#整目录交接并再次核验) · [WorkSwarm 导入](../../integrations/jiuwenswarm/README.md#import-a-received-batch-in-workswarm-desktop) |
 | 调查实际工具副作用 | 本地 Reference Agent 使用受控 SQLite。会话时间线保留执行时的独立读回，可另存当前调查与原 Witness，按请求、会话、操作或收据号定位。可信摘要可核对文件身份，签发者未独立建立。可在无服务时核对本机保全材料。 [本地操作](../项目源文件/RUNBOOK.md#本地-reference-agent) · [离线复核](../项目源文件/RUNBOOK.md#核对收到的调查和原凭证) |
 | 对照超时后的业务状态 | 在合成数据上用相同的超时对照三种结果。能证实提交时继续，能证实回滚时结束，证据不足时转人工。用独立进程按 SQLite、事件和匹配的源码核验。 [离线运行](../项目源文件/RUNBOOK.md#三分钟离线演练) · [已审查回放](../../demo/rpf-133/index.html) |
 | 工程质量和回归 | Golden Demo 含有状态运行、失败调查、回归和只读发布判断。Java/Spring、PostgreSQL、Python 任务执行器与 Web 的链路各有证据。 [工程验证](../DEMO.zh-CN.md) · [当前检查范围](../../ci/runtime-product-coverage-scope.json) |
@@ -22,6 +22,15 @@
 离线演练、计时彩排、ConfigCenter 受控实测与保存证据都能查到原运行。 [阶段报告](STAGE_CLOSEOUT.md) · [RPF-254 证据](COMPETITION_REHEARSAL.md) · [历史证据](../history/MAINTENANCE_ARCHIVE.md)
 
 ## 验收与交付
+
+| 任务 | 本机实测 | 证据 |
+| --- | --- | --- |
+| [RPF-329](https://github.com/MyKr-YSteinsK/runproof/issues/218) | 两种候选从新目录复核四笔原件、原人工接手回执和补件对照。错索引及原件被改时拒绝。 | `.local/rpf-329/packages-final.json` |
+| [RPF-330](https://github.com/MyKr-YSteinsK/runproof/issues/219) | WorkSwarm 0.2.10 原生窗口导入并连接只读工具。其管理器重算四笔并拒绝被修改的副本。 | `.local/rpf-330/fixed-native-observation.txt` · `.local/rpf-330/official-mcp.json` |
+| [RPF-331](https://github.com/MyKr-YSteinsK/runproof/issues/220) | 换目录重算保存的对照。一笔补齐，一笔遗漏仍待人工。伪造对照、错指纹和错交接均拒绝。 | `.local/rpf-331/commands.json` |
+| [RPF-332](https://github.com/MyKr-YSteinsK/runproof/issues/221) | Edge 离线打开对照，筛选人工待办，复制的命令在新目录重算，错交接拒绝。 | `.local/rpf-332/browser.json` |
+
+四项对应的完整源码、两套远端检查和证据指纹见 `.local/rpf-332/delivery.json`。 [接手与证据索引](../项目源文件/HANDOFF_INDEX.md)
 
 RPF-319～328 的十份本机验收、Issue 和提交记录在 `.local/rpf-328/series-summary.json`。产品 CI 和 Canonical Gate 以包含十份改动的主线提交为检查点，完整回执在 `.local/rpf-328/delivery.json`。 [接手与证据索引](../项目源文件/HANDOFF_INDEX.md#收到保存文件时)
 
@@ -102,6 +111,6 @@ RPF-301 完整 Web 提交 `caf273b498c593371deec04cfd6a6340a8b1500c` 通过 579 
 
 ## 当前风险与下一阶段
 
-接手人需要从可信渠道取得索引指纹。原件齐备时可在新目录重算。缺证据时保留原请求和停写。第三方验收覆盖固定版本的 JiuwenSwarm 管理器、本机标准 MCP 和离线工作流。下一轮可核对 WorkSwarm 完整宿主的导入和配置实操，再从真实使用障碍决定扩展项。 [扩展方向与实测要求](../项目源文件/UPGRADE_REVIEW.md)
+接手人需要从可信渠道取得索引指纹。原件齐备时可在新目录重算。缺证据时保留原请求和停写。第三方验收覆盖固定版本的 WorkSwarm 管理器、本机标准 MCP 和离线工作流。后续优先复现目录移动或连接中断后的恢复路径，并确认操作员能从原证据定位还需补哪一项。 [扩展方向与实测要求](../项目源文件/UPGRADE_REVIEW.md)
 
 合成环境中的运行、接口兼容和实际跨仓应用各有证据边界。旧业务账本、Witness、Source Map 与封存件按原源码复核。RPF-74 的不确定效果后重试继续作为反例。 [历史与本机保全](../history/MAINTENANCE_ARCHIVE.md)
