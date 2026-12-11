@@ -710,6 +710,8 @@ JSON 的 `cases` 保留逐笔核验，`manual_review` 只列出待人工的请�
 
 核对成功时 `report.status` 为 `VERIFIED_BY_RECOMPUTATION`。比较中有待办仍退出 2。 [RPF-331](https://github.com/MyKr-YSteinsK/runproof/issues/220)
 
+在工作台选择「查看补件对照」，提交比较 JSON 和单独收到的可信指纹。页面显示保存时的两次结论，可筛选待人工，遗漏的原请求仍能查到。展开「在终端重算两批证据」可复制已经填好两侧指纹和比较文件指纹的命令。按提示输入三个路径即可从原件重算。 [RPF-332](https://github.com/MyKr-YSteinsK/runproof/issues/221)
+
 ### 复核跨域 Lab 的 RPF-59 原凭证
 
 用当前网页查看历史记录时，在仓库根准备两个 PowerShell 终端。两边的 `RPF_EW_LAB_GATEWAY_TOKEN` 使用同一个新随机值，至少 32 个字符。第一边的 `$py` 指向已核对的 CPython 3.14.7，第二边的 `$node` 指向已核对的 Node。

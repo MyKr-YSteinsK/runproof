@@ -1,0 +1,74 @@
+import { describe, expect, it, vi } from "vitest";
+import { openBatchComparison } from "./batchComparisonModel";
+import { evidenceSha256 } from "./productLocalApi";
+
+const first = { tool: "inspect_config_save", request_id: "first-save" };
+const missing = { tool: "inspect_saved_request", request_id: "original-missing" };
+const confirmed = { entry_sha256: "1".repeat(64), evidence: {
+  status: "CONFIRMED_COMMITTED", next: "REVIEW_SAVED_EVIDENCE",
+} };
+const waiting = { entry_sha256: "2".repeat(64), evidence: {
+  status: "NEEDS_REVIEW", next: "MANUAL_REVIEW_NO_REPLAY",
+} };
+const source = (character: string) => ({
+  status: "VERIFIED_BY_RECOMPUTATION", index_sha256: character.repeat(64), report_sha256: "4".repeat(64),
+});
+
+function report() {
+  return { schema: "runproof.saved-batch-comparison/v1", comparison: {
+    status: "MANUAL_REVIEW_REQUIRED", checked: 2, provider_requests: 0,
+    handoffs: { before: source("a"), after: source("b") },
+    cases: [
+      { ...first, before: waiting, after: confirmed, comparison: "CONFIRMED_AFTER_REVIEW", requires_manual_review: false },
+      { ...missing, before: waiting, after: null, comparison: "REMOVED_FROM_SELECTION", requires_manual_review: true },
+    ],
+    manual_review: [{ ...missing, reason: "REMOVED_FROM_SELECTION" }],
+  } };
+}
+
+async function fileWithPin(value: unknown) {
+  const file = new Blob([JSON.stringify(value)]);
+  const pin = await evidenceSha256(await file.arrayBuffer());
+  return { file, pin };
+}
+
+describe("saved batch comparison", () => {
+  it("keeps the two source fingerprints and the unresolved request omitted in the later batch", async () => {
+    const { file, pin } = await fileWithPin(report());
+    const result = await openBatchComparison(file, pin.toUpperCase());
+    expect(result.before.indexSha256).toBe("a".repeat(64));
+    expect(result.after.indexSha256).toBe("b".repeat(64));
+    expect(result.manualCount).toBe(1);
+    expect(result.rows).toMatchObject([
+      { request: first.request_id, before: { manual: true }, after: { manual: false }, manual: false },
+      { request: missing.request_id, before: { manual: true }, after: null, manual: true },
+    ]);
+  });
+
+  it("checks the trusted digest before displaying data and bounds the file read", async () => {
+    const { file, pin } = await fileWithPin(report());
+    await expect(openBatchComparison(file, "0".repeat(64))).rejects.toThrow("BATCH_COMPARISON_DIGEST_MISMATCH");
+    const read = vi.fn();
+    await expect(openBatchComparison({ size: 272 * 1024 + 1, arrayBuffer: read }, pin)).rejects.toThrow("BATCH_COMPARISON_SIZE");
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it("refuses a rehashed comparison that drops the omitted case from the manual queue", async () => {
+    const edited = report();
+    edited.comparison.cases[1].requires_manual_review = false;
+    edited.comparison.manual_review = [];
+    const { file, pin } = await fileWithPin(edited);
+    await expect(openBatchComparison(file, pin)).rejects.toThrow("INVALID_BATCH_COMPARISON");
+  });
+
+  it("refuses a mismatched queue reason and an unverified source", async () => {
+    const wrongReason = report();
+    wrongReason.comparison.manual_review[0].reason = "UNCHANGED";
+    const first = await fileWithPin(wrongReason);
+    await expect(openBatchComparison(first.file, first.pin)).rejects.toThrow("INVALID_BATCH_COMPARISON");
+    const unverified = report();
+    unverified.comparison.handoffs.before.status = "SAVED";
+    const second = await fileWithPin(unverified);
+    await expect(openBatchComparison(second.file, second.pin)).rejects.toThrow("INVALID_BATCH_COMPARISON");
+  });
+});

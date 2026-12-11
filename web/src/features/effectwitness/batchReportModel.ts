@@ -2,12 +2,12 @@ import { evidenceSha256 } from "./productLocalApi";
 
 const maxReportBytes = 128 * 1024;
 const maxIndexBytes = 16 * 1024;
-const digest = /^[0-9a-f]{64}$/;
-const confirmed = new Set(["SAVED_EFFECTS_CONFIRMED", "CONFIRMED_COMMITTED", "CONFIRMED_ROLLED_BACK"]);
+export const digest = /^[0-9a-f]{64}$/;
+export const confirmed = new Set(["SAVED_EFFECTS_CONFIRMED", "CONFIRMED_COMMITTED", "CONFIRMED_ROLLED_BACK"]);
 const roles = new Set(["entry.json", "investigation.json", "witness.json", "handoff.txt", "intent.json", "snapshot.json",
   "additional-snapshot.json"]);
 
-type Tool = "inspect_saved_request" | "inspect_config_save";
+export type Tool = "inspect_saved_request" | "inspect_config_save";
 type FollowUp = "readback" | "witness" | "investigation" | "source" | "conflict" | "review";
 type Row = {
   key: string;
@@ -21,13 +21,13 @@ type Row = {
 };
 
 export type SavedBatch = { sha256: string; rows: Row[]; manualCount: number; indexSha256?: string };
-type EvidenceFile = Pick<Blob, "size" | "arrayBuffer">;
+export type EvidenceFile = Pick<Blob, "size" | "arrayBuffer">;
 
-function record(value: unknown): value is Record<string, unknown> {
+export function record(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function requestKey(row: unknown) {
+export function requestKey(row: unknown) {
   if (!record(row) || typeof row.request_id !== "string") return null;
   if (row.tool === "inspect_saved_request" && /^[A-Za-z0-9_-]{8,80}$/.test(row.request_id)) {
     return row.tool + ":" + row.request_id;
@@ -95,7 +95,7 @@ function parseReview(value: unknown, sha256: string): SavedBatch {
   return { sha256, rows, manualCount: manual.length };
 }
 
-async function readPinnedJson(file: EvidenceFile, expected: string, kind: "REPORT" | "INDEX", maximum: number) {
+export async function readPinnedJson(file: EvidenceFile, expected: string, kind: "REPORT" | "INDEX" | "COMPARISON", maximum: number) {
   const pin = expected.trim().toLowerCase();
   if (!digest.test(pin)) throw new Error("INVALID_BATCH_" + kind + "_SHA256");
   if (file.size === 0 || file.size > maximum) throw new Error("BATCH_" + kind + "_SIZE");
