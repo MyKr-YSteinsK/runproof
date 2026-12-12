@@ -560,6 +560,25 @@ class SavedReviewBatchTests(unittest.TestCase):
         probe.assert_awaited_once_with({"cwd": str(owner)})
         self.assertFalse(owner.exists())
 
+    def test_mcp_text_and_structured_result_must_agree(self):
+        from types import SimpleNamespace
+
+        self.assertIsNone(probe_saved_batch.only_tool(SimpleNamespace(tools=["first"], nextCursor="more")))
+        self.assertEqual(probe_saved_batch.only_tool(SimpleNamespace(tools=["only"], nextCursor=None)), "only")
+
+        def reply(data, *texts):
+            return probe_saved_batch.checked_reply(SimpleNamespace(isError=False, structuredContent=data,
+                content=[SimpleNamespace(type="text", text=text) for text in texts]))
+
+        data = {"manual_review": ["a"], "checked": 1}
+        raw = json.dumps(data)
+        for result in (reply(data), reply(None, raw), reply(data, raw)):
+            self.assertEqual(result, data)
+        for texts in (("{}",), (raw, raw), ("broken",), ('{"checked":true,"manual_review":["a"]}',),
+                      ('{"checked":0,"checked":1,"manual_review":["a"]}',)):
+            with self.assertRaises(ValueError):
+                reply(data, *texts)
+
     def test_mcp_probe_refuses_a_reply_that_changes_the_independent_result(self):
         owner = self.root / "isolated-probe"
         pin = "e" * 64

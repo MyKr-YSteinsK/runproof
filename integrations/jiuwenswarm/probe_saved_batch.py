@@ -13,6 +13,12 @@ from .prepare_saved_batch import prepare_received_batch
 from .saved_files import DEFAULT_SCOPE
 
 
+def only_tool(page):
+    if page.nextCursor is not None or len(page.tools) != 1:
+        return None
+    return page.tools[0]
+
+
 async def probe(entry):
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
@@ -23,9 +29,8 @@ async def probe(entry):
     try:
         async with stdio_client(config) as (read, write), ClientSession(read, write) as session:
             await session.initialize()
-            listed = (await session.list_tools()).tools
-            if len(listed) == 1:
-                tool = listed[0]
+            tool = only_tool(await session.list_tools())
+            if tool is not None:
                 hints = tool.annotations
                 if (tool.name == "inspect_saved_batch" and tool.inputSchema.get("type") == "object"
                         and not tool.inputSchema.get("properties") and not tool.inputSchema.get("required")
@@ -36,16 +41,24 @@ async def probe(entry):
         raise ValueError("BATCH_MCP_STDIO_UNAVAILABLE") from error
     if reply is None:
         raise ValueError("BATCH_MCP_UNEXPECTED_TOOL")
+    return checked_reply(reply)
+
+
+def checked_reply(reply):
     if reply.isError:
         raise ValueError("BATCH_MCP_UNEXPECTED_REPLY")
     result = reply.structuredContent
-    if result is None and len(reply.content) == 1 and reply.content[0].type == "text":
-        text = reply.content[0].text
-        if len(text) <= 256 * 1024:
-            try:
-                result = strict(text.encode("utf-8"))
-            except (ValueError, RecursionError) as error:
-                raise ValueError("BATCH_MCP_UNEXPECTED_REPLY") from error
+    if reply.content:
+        if (len(reply.content) != 1 or reply.content[0].type != "text"
+                or len(reply.content[0].text) > 256 * 1024):
+            raise ValueError("BATCH_MCP_UNEXPECTED_REPLY")
+        try:
+            displayed = strict(reply.content[0].text.encode("utf-8"))
+        except (ValueError, RecursionError) as error:
+            raise ValueError("BATCH_MCP_UNEXPECTED_REPLY") from error
+        if result is not None and canonical(result) != canonical(displayed):
+            raise ValueError("BATCH_MCP_RESULT_MISMATCH")
+        result = displayed
     if not isinstance(result, dict):
         raise ValueError("BATCH_MCP_UNEXPECTED_REPLY")
     if result.get("status") == "REJECTED":
