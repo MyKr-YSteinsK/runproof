@@ -121,6 +121,50 @@ def connector_file(entry):
     return {"connector": str(Path(entry["cwd"]) / "workswarm.json"), "sha256": sha256(data).hexdigest()}
 
 
+def explain(report, language):
+    if not language:
+        return
+
+    def say(zh, en):
+        print(zh if language == "zh-CN" else en, file=sys.stderr)
+
+    state = report["status"]
+    if state == "CONNECTOR_CURRENT":
+        say("配置与当前目录一致。尚未测试连接，请运行只读探测。", "Local settings match. Run the read-only connection test next.")
+    elif state == "CONNECTOR_REBUILT":
+        say("已另存新配置，旧文件未改。请先验证连接，再把新配置导入 WorkSwarm。",
+            "Saved a new file and kept the old one. Test it before importing it into WorkSwarm.")
+    elif state == "CONNECTOR_STALE":
+        labels = {"INTERPRETER_CHANGED": ("解释器", "interpreter"), "OWNER_UNAVAILABLE": ("工作目录", "working folder"),
+                  "RECEIVED_DIRECTORY_CHANGED": ("收件目录", "received folder"),
+                  "PROJECT_DIRECTORY_CHANGED": ("项目目录", "project folder")}
+        changed = ", ".join(labels[key][language == "en-US"] for key in report["changes"])
+        say(f"旧配置已失效，需核对{changed}。确认搬迁后用 --rebind-connector 另存。尚未连接。",
+            f"Stale settings for {changed}. Confirm the move before --rebind-connector. No connection tested.")
+    elif state == "REJECTED":
+        reason = report["reason"]
+        if reason == "CONNECTOR_STALE":
+            say("旧配置已失效。先用 --check-connector 核对路径。", "Check stale paths with --check-connector first.")
+        elif reason in {"BATCH_MCP_PROBE_TIMEOUT", "BATCH_MCP_PROBE_UNAVAILABLE", "BATCH_MCP_STDIO_UNAVAILABLE"}:
+            say("连接中断或超时。核对本机工具后只重做只读探测。", "Connection lost or timed out. Repeat only the read-only check.")
+        elif reason == "BATCH_MCP_SDK_UNAVAILABLE":
+            say("请改用已核对且带 MCP 的 Python。", "Select the verified Python interpreter with MCP installed.")
+        else:
+            say("核验未通过。核对原文件、指纹和工具返回，勿直接重建。", "Check originals, fingerprints and tool results before rebuilding.")
+        if report.get("verified_connections") == 1:
+            say("首次核验通过，重连未通过。", "First check passed. Reconnection failed.")
+        say("保持停写，不要重发业务请求。", "Hold writes. Do not replay the business request.")
+        return
+    else:
+        count = report.get("verified_connections", 1)
+        say(f"已通过 {count} 次只读连接核验。", f"Verified {count} read-only connection(s).")
+    pending = ", ".join(item["request_id"] for item in report["manual_review"])
+    if pending:
+        say(f"需人工核对 {pending}。保持停写，不要重发业务请求。", f"Manual review for {pending}. Hold writes. Do not replay.")
+    elif "manual_review" in report:
+        say("本批没有人工待办。", "No manual review pending in this batch.")
+
+
 def review_registration(args):
     saved = args.check_connector or args.rebind_connector
     _, checked, changes = inspect_connector(args.handoff_directory, args.index_sha256, saved)
@@ -133,6 +177,7 @@ def review_registration(args):
                                           save_entry=True, desktop=True)
         report.update(connector_file(entry), status="CONNECTOR_REBUILT", previous_sha256=saved[1].lower())
     print(json.dumps(report))
+    explain(report, args.summary)
     if report["status"] == "CONNECTOR_STALE":
         return 3
     return 2 if checked["manual_review"] else 0
@@ -155,6 +200,7 @@ def main(argv=None):
                         help="compare the saved desktop JSON with this location and interpreter, without launching it")
     action.add_argument("--rebind-connector", nargs=2, metavar=("FILE", "SHA256"),
                         help="save a new local desktop import for the same verified batch if its registration is stale")
+    parser.add_argument("--summary", choices=("zh-CN", "en-US"), help="explain saved connector checks on stderr")
     args = parser.parse_args(argv)
     if (args.handoff_directory is None) != (args.index_sha256 is None):
         parser.error("--handoff-directory and --index-sha256 must be supplied together")
@@ -162,6 +208,8 @@ def main(argv=None):
     if workswarm and args.handoff_directory is None:
         parser.error("workswarm-json requires --handoff-directory and --index-sha256")
     review = args.check_connector or args.rebind_connector
+    if args.summary and not review:
+        parser.error("--summary requires --check-connector or --rebind-connector")
     if review and (args.handoff_directory is None or args.save_entry or workswarm):
         parser.error("connector review requires a received directory without output options")
     try:
@@ -174,7 +222,9 @@ def main(argv=None):
             entry = prepare(args.entry, scope=args.scope, save_entry=args.save_entry)
     except (ValueError, OSError, RuntimeError) as error:
         reason = str(error) if isinstance(error, ValueError) else "MCP_PREPARATION_FAILED"
-        print(json.dumps({"status": "REJECTED", "reason": reason}), file=sys.stderr)
+        error_report = {"status": "REJECTED", "reason": reason}
+        print(json.dumps(error_report), file=sys.stderr)
+        explain(error_report, args.summary)
         return 3
     if workswarm:
         if args.save_entry:

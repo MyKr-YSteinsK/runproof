@@ -104,7 +104,32 @@ With the verified MCP interpreter and the received directory still available, ge
 
 In WorkSwarm Desktop 0.2.10, open **Extensions → My Extensions → Connectors → Create → Configure a connector** and paste the complete JSON. Save the connector and select **Connect**. The configured tool is `inspect_saved_batch` with an empty object as input.
 
-WorkSwarm's import keeps the command, arguments, and environment. The generated arguments carry the isolated working directory explicitly. Prepare the connector again when the RunProof checkout, interpreter, or received directory moves. The connector checks a saved copy and returns an independent review result. The MCP connection and a local tool check require no model provider.
+WorkSwarm's import keeps the command, arguments, and environment. The generated arguments carry the isolated working directory explicitly. The connector checks a saved copy and needs no model provider.
+
+### Check a moved folder and reconnect
+
+Add `--save-entry` when generating the desktop JSON. Keep the resulting `workswarm.json` and its SHA-256 from stderr separately. This file contains local paths. Use it for desktop import and keep `entry.json` for the generic registration. Never place either file inside the received batch.
+
+Run these commands in the current RunProof root with the verified MCP Python. Use the current received directory under `.local` and the original trusted index digest. The saved connector file must also be under `.local`. Use a separate copy if the project moved.
+
+```powershell
+$batch = @('--handoff-directory', $incoming, '--index-sha256', $indexPin)
+& $mcpPython -E -s -B -X utf8 -m integrations.jiuwenswarm.prepare_saved_batch @batch --check-connector $connector $connectorPin --summary en-US
+```
+
+`CONNECTOR_CURRENT` checks the settings and original evidence offline. It does not test the connection. For `CONNECTOR_STALE`, confirm which folder or interpreter changed. Only after confirming that move, use the same two fingerprints to save a replacement.
+
+```powershell
+& $mcpPython -E -s -B -X utf8 -m integrations.jiuwenswarm.prepare_saved_batch @batch --rebind-connector $connector $connectorPin --summary en-US
+```
+
+For `CONNECTOR_REBUILT`, use the new `connector` and `sha256` values as `$connector` and `$connectorPin` below. The previous file and desktop settings remain unchanged. If a digest or original fails verification, stop and recover the correct files.
+
+```powershell
+& $mcpPython -E -s -B -X utf8 -m integrations.jiuwenswarm.probe_saved_batch $incoming --index-sha256 $indexPin --connector $connector $connectorPin --reconnect --summary en-US
+```
+
+Expect `verified_connections` to be 2. The second read uses a fresh stdio session and reads the registration and evidence again. Exit 2 preserves the manual queue even after a successful connection. Exit 3 blocks the handoff. Keep writes paused for unresolved cases. A successful probe checks the local tool. Import the replacement into WorkSwarm separately. Use `--summary zh-CN` for Chinese instructions.
 
 ## RPF-95 historical samples
 

@@ -535,6 +535,26 @@ class SavedReviewBatchTests(unittest.TestCase):
                 self.assertEqual((code, held["reason"], held["verified_connections"], run.await_count),
                                  (3, "CONNECTOR_DIGEST_MISMATCH", 1, 1))
 
+    def test_connection_summary_distinguishes_local_checks_disconnect_and_manual_review(self):
+        options, path, pin, verify = self.desktop()
+        args = [*options, "--check-connector", str(path), pin]
+        before = self.call(*args, main=prepare_saved_batch.main)
+        messages = StringIO()
+        with redirect_stderr(messages):
+            self.assertEqual(self.call(*args, "--summary", "zh-CN", main=prepare_saved_batch.main), before)
+        self.assertIn("尚未测试连接", messages.getvalue())
+        self.assertIn("pending", messages.getvalue())
+        verify.return_value.update(status="MANUAL_REVIEW_REQUIRED", provider_requests=0)
+        messages = StringIO()
+        with (redirect_stderr(messages), patch.object(probe_saved_batch, "version", return_value="1.30.0"),
+              patch.object(probe_saved_batch, "probe", AsyncMock(side_effect=[verify.return_value, OSError()]))):
+            status, report = self.call(options[1], *options[2:], "--connector", str(path), pin, "--reconnect",
+                                       "--summary", "en-US", main=probe_saved_batch.main)
+        self.assertEqual((status, report["verified_connections"]), (3, 1))
+        self.assertIn("Reconnection failed", messages.getvalue())
+        self.assertNotIn("pending", messages.getvalue())
+        self.assertIn("Hold writes", messages.getvalue())
+
     def test_handoff_refuses_an_existing_directory_and_cleans_an_unverified_copy(self):
         args = self.entry("runproof-config-save", "config-original", "b")
         report = self.root / ".local" / "forged.json"

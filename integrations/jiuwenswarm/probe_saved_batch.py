@@ -9,7 +9,7 @@ import re
 
 from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical, strict
 
-from .prepare_saved_batch import desktop_probe_entry, prepare_received_batch
+from .prepare_saved_batch import desktop_probe_entry, explain, prepare_received_batch
 from .saved_files import DEFAULT_SCOPE
 
 
@@ -94,13 +94,16 @@ def main(argv=None):
                         help="test the exact saved WorkSwarm import and its isolated working directory")
     parser.add_argument("--reconnect", action="store_true",
                         help="close the verified connection, then repeat discovery and verification from disk")
+    parser.add_argument("--summary", choices=("zh-CN", "en-US"), help="explain the verification result on stderr")
     args = parser.parse_args(argv)
     if args.reconnect and not args.connector:
         parser.error("--reconnect requires --connector FILE SHA256")
     progress = {"verified_connections": 0} if args.reconnect else {}
 
     def rejected(reason):
-        print(json.dumps({"status": "REJECTED", "reason": reason, **progress}))
+        report = {"status": "REJECTED", "reason": reason, **progress}
+        print(json.dumps(report))
+        explain(report, args.summary)
         return 3
 
     try:
@@ -123,6 +126,7 @@ def main(argv=None):
     print(json.dumps({**binding, "status": checked["status"], "checked": checked["checked"], "manual_review": checked["manual_review"],
                       "handoff": checked["handoff"], "mcp_version": sdk_version, "tool": "inspect_saved_batch",
                       "provider_requests": checked["provider_requests"]}, sort_keys=True))
+    explain(checked | progress, args.summary)
     return 2 if checked["manual_review"] else 0
 
 
