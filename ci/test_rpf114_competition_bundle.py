@@ -150,7 +150,17 @@ def check_batch_verifier_members(files):
             raise ValueError("BATCH_VERIFIER_SOURCE_MISMATCH")
 
 
+QUESTIONS_FILE = "source/web/src/features/effectwitness/decisionPractice.json"
+QUESTIONS_SHA256 = "d57239df3cb929e845d15ac493125f32bf3b6a854d46f2d64ba679ca95715492"
+
+
 def check_answer_members(files):
+    if QUESTIONS_FILE in files or b"decisionPractice.json" in files.get(
+            "source/web/src/features/effectwitness/decisionFiles.ts", b""):
+        if digest(files.get(QUESTIONS_FILE, b"")) != QUESTIONS_SHA256:
+            raise ValueError("DECISION_HANDOUT_DIGEST")
+        if not ANSWER_MEMBERS <= files.keys():
+            raise ValueError("ANSWER_MEMBERS")
     if ANSWER_MEMBERS & files.keys() or any(
             b"answer_questions" in files.get(prefix + "START_HERE.zh-CN.md", b"")
             for prefix in ("", "app/")):
@@ -358,6 +368,17 @@ class AdmissionTests(unittest.TestCase):
                 check_batch_verifier_members(files | marker)
         with self.assertRaisesRegex(ValueError, "^BATCH_VERIFIER_MEMBERS$"):
             check_batch_verifier_members(dict.fromkeys(HISTORY_MEMBERS, b"history"))
+
+    def test_anon_questions_are_identical_to_the_public_input_and_have_a_reader(self):
+        label = "source/web/src/features/effectwitness/decisionFiles.ts"
+        raw = (Path(__file__).resolve().parents[1] / QUESTIONS_FILE.removeprefix("source/")).read_bytes()
+        current = dict.fromkeys(ANSWER_MEMBERS | BATCH_MEMBERS, b"same") | {label: b"decisionPractice.json"}
+        check_answer_members(current | {QUESTIONS_FILE: raw})
+        for bad in ({}, {QUESTIONS_FILE: raw + b" "}):
+            with self.assertRaisesRegex(ValueError, "^DECISION_HANDOUT_DIGEST$"):
+                check_answer_members(current | bad)
+        with self.assertRaisesRegex(ValueError, "^ANSWER_MEMBERS$"):
+            check_answer_members({QUESTIONS_FILE: raw})
 
     def test_answer_questions_requires_the_exact_public_side_in_both_directories(self):
         old = dict.fromkeys(BATCH_MEMBERS, b"prior")
