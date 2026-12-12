@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { navigate } from "../../app/navigation";
+import { AgentEntry } from "./AgentEntry";
 import { AppShell } from "../../components/AppShell";
 import { useI18n, type Locale } from "../../i18n";
 import { ConfigSaveVerification } from "./ConfigSaveVerification";
@@ -1122,7 +1123,7 @@ export function AgentRequestRecovery({
   ].join("\n");
 
   return <aside id="ca-request-recovery" className="ca-effect" aria-labelledby="ca-request-recovery-title">
-    <h3 id="ca-request-recovery-title">{label("保留原请求", "Keep the original request")}</h3>
+    <h3 id="ca-request-recovery-title" tabIndex={-1}>{label("保留原请求", "Keep the original request")}</h3>
     <p>{pause}</p>
     <dl>
       <div><dt>{requestLabel}</dt><dd><code>{requestId}</code></dd></div>
@@ -1466,11 +1467,13 @@ export function CompetitionAgentPage({ search }: { search: string }) {
       <div className="ca-intro">
         <div>
           <span>{l("RunProof　/　离线参考 Agent", "Offline reference Agent")}</span>
-          <h1>{l("工具超时，写入生效了吗？", "Timed out. Did the write go through?")}</h1>
+          <h1>{zh ? <><span>工具超时，</span><wbr /><span>写入生效了吗？</span></> : "Timed out. Did the write go through?"}</h1>
           <p>{l("先查原请求，再决定继续、结束调查或转人工。", "Check the original request before you proceed, close the case or ask for help.")}</p>
         </div>
-        <div className="ca-environment"><code>{cap?.profile ?? "effectwitness-reference/1"}</code>
-          <span>SQLite · RULE POLICY · PROVIDER 0</span><code>{cap?.owner}</code></div>
+        <AgentEntry label={l} state={{
+          phase: submissionPhase, loading: lookingUp, session: !!session, recovery: !!recovery,
+          notice: !!notice || !!visibleSubmission, lookup: !!lookupNotice, ready: startAllowed, capability: cap,
+        }} />
       </div>
       <nav className="ca-paths" aria-label={l("从这里开始", "Start here")}>
         {!submissionPhase && <a href={compareReplies} rel="noreferrer">
@@ -1492,7 +1495,7 @@ export function CompetitionAgentPage({ search }: { search: string }) {
       </nav>
     </header>
     <section className="ca-panel" aria-labelledby="ca-lookup">
-      <h2 id="ca-lookup">{l("查找原会话", "Find an original session")}</h2>
+      <h2 id="ca-lookup" tabIndex={-1}>{l("查找原会话", "Find an original session")}</h2>
       <form onSubmit={lookup}>
         <div className="ca-lookup-kind">
           <label htmlFor="ca-lookup-kind">{l("查找方式", "Find by")}</label>
@@ -1539,7 +1542,7 @@ export function CompetitionAgentPage({ search }: { search: string }) {
         <HandoffEvidenceVerification sessionId={requested} original={handoffDigest} label={l} />}
     </section>
     {session && <section className="ca-panel" aria-labelledby="ca-evidence">
-      <h2 id="ca-evidence">{l("调查与证据", "Investigation and evidence")}</h2>
+      <h2 id="ca-evidence" tabIndex={-1}>{l("调查与证据", "Investigation and evidence")}</h2>
       <div className="ca-columns">
         <div>
           {investigation?.state === "loading" && <p role="status">{l("正在读取本次调查证据。", "Loading investigation evidence.")}</p>}
@@ -1591,7 +1594,7 @@ export function CompetitionAgentPage({ search }: { search: string }) {
       </>}
     </section>}
     <section className="ca-panel" aria-labelledby="ca-start">
-      <h2 id="ca-start">{l("受控双域实验", "Controlled dual-domain experiment")}</h2>
+      <h2 id="ca-start" tabIndex={-1}>{l("受控双域实验", "Controlled dual-domain experiment")}</h2>
       <p>{l("场景：订单退款 → 只读对账 → 配置变更", "Scenario: refund → read-only reconciliation → configuration change")} · {l("工具白名单", "Tool allowlist")} <code>refund_order, apply_config</code></p>
       {visibleSubmission ? <AgentSubmissionNotice feedback={visibleSubmission} label={l} /> :
         submissionPhase === "checking" ? <p role="status">{l(
@@ -1599,8 +1602,13 @@ export function CompetitionAgentPage({ search }: { search: string }) {
         )}</p> :
         <p role="status">{lookupNotice ? l("尚未打开所选会话。", "The selected session has not opened.")
         : notice ? <>{sessionNotice} <code>{notice}</code></>
-        : session?.status || (cap ? agentMode : l("正在查询 Gateway", "Checking Gateway"))}
-        {" · "}{l("剩余额度", "Remaining sessions")} {pendingRecovery ? "—" : cap?.remaining ?? "—"}</p>}
+        : session?.status || (startAllowed ? l("可运行一次本地模拟。", "One local simulation available.")
+        : cap?.readonly === true ? l("当前目录只读。", "Read-only directory.")
+        : cap?.blocked ? l("新实验已被阻止。", "New runs blocked.")
+        : lookingUp ? l("正在查询 Gateway", "Checking Gateway")
+        : l("当前无法开始新实验。", "New runs unavailable."))}</p>}
+      <div className="ca-environment"><code>{cap?.profile ?? "effectwitness-reference/1"}</code>
+        <span>SQLite · RULE POLICY · PROVIDER 0</span>{cap && <code>{cap.owner}</code>}</div>
       <label><input type="checkbox" checked={confirmation} disabled={!startAllowed} onChange={e => setConfirmation(e.target.checked)} /> {l("确认执行一次本地实验", "Confirm one local experiment")}</label>
       <div className="ca-actions">
         <button type="button" disabled={!startAllowed || !confirmation} onClick={start}>{l("运行受控 Agent 实验", "Run controlled Agent experiment")}</button>

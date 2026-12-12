@@ -8,11 +8,15 @@
 .ca-intro{display:flex;gap:10px 22px;justify-content:space-between;align-items:center;flex-wrap:wrap}
 .ca-intro>div{min-width:0}
 .ca-intro>div:first-child{flex:1 1 26rem}
-.ca-intro span,.ca-environment code{display:block;color:#9ae3d8;font-size:14px}
+.ca-intro>div:first-child>span{color:#9ae3d8;font-size:14px}
+.ca-intro h1 span{display:inline-block}
 .ca-intro h1{font-size:clamp(24px,2.5vw,37px);text-wrap:balance;line-height:1.18;margin:9px 0;letter-spacing:-.025em}
 .ca-intro p{color:#cce0e6;line-height:1.55;margin:0;max-width:42em}
-.ca-environment{max-width:min(100%,21rem);line-height:1.55}
-.ca-environment code{font-size:12px}
+.ca-guide{max-width:min(100%,20rem);font-size:15px;line-height:1.45;color:#d8e8eb}
+.ca-guide button{border:0;background:none;color:#9ff1db;padding:6px 0;font:inherit;font-weight:650}
+.ca-guide button:focus-visible{outline-color:#ffc779}
+.ca-guide[data-step=ca-request-recovery-title]{color:#ffd4ab}
+.ca-environment{display:flex;flex-wrap:wrap;gap:5px 14px;color:#48636a;margin:5px 0 12px;font-size:13px;line-height:1.45}
 .ca-paths{display:grid;gap:10px;margin-top:20px;grid-template-columns:repeat(3,minmax(0,1fr))}
 .ca-paths :is(button,a){position:relative;display:grid;align-content:center;gap:4px;padding:13px 30px 13px 15px;text-align:left;font:inherit;line-height:1.4;color:#e5fafc;border:1px solid #486771;background:#183c4a;border-radius:8px;text-decoration:none}
 .ca-paths a{background:#a5efde;color:#0c3736;border-color:#a5efde}
@@ -25,8 +29,8 @@
 @media(max-width:860px){
   .ca-paths{grid-template-columns:1fr;gap:7px;margin-top:13px}
   .ca-paths :is(button,a){padding:8px 30px 8px 11px;gap:1px}
-  .ca-environment{font-size:12px}
-  .ca-environment span{font-size:12px}
+  .ca-guide{max-width:100%;font-size:14px}
+  .ca-guide button{padding:5px 0}
 }
 .ca-panel{background:#f7fbfc;border:1px solid #ccdedf;min-width:0}
 .ca-panel button{border:1px solid #23736f;border-radius:6px;background:#dff4f1;color:#103d42;padding:7px 10px;font:inherit}

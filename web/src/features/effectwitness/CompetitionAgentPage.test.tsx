@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { I18nProvider } from "../../i18n";
+import { entryGuide } from "./AgentEntry";
 import {
   AgentRequestRecovery, AgentSubmissionNotice, CompetitionAgentPage, EvidenceVerification, HandoffBusinessDifferences, HandoffEvidenceVerification, HandoffReportComparison, InvestigationEvidence,
   investigationFilename, InvestigationUnavailable, ManualHandoff, preparedEvidenceCommand, publishInvestigation,
@@ -30,6 +31,29 @@ describe("reference Agent admission", () => {
     expect(mayStart({ ...fresh, latest: "already-started" }, false)).toBe(false);
     expect(mayStart({ ...fresh, blocked: true }, false)).toBe(false);
     expect(mayStart({ ...fresh, provider_reservations: 1 }, false)).toBe(false);
+  });
+  it("requires an explicit writable flag and an exact directory identity at each admission", () => {
+    for (const readonly of [null, undefined, 0, "", "false", true]) {
+      expect(mayStart({ ...fresh, readonly } as AgentCapability, false)).toBe(false);
+    }
+    for (const instance of ["abc", "A".repeat(32), fresh.instance + " ", 7, null]) {
+      expect(mayStart({ ...fresh, instance } as AgentCapability, false)).toBe(false);
+    }
+  });
+  it("prioritizes the bound request over a new run and never suggests a write while checking", () => {
+    const state = { phase: null, loading: false, session: false, recovery: false,
+      notice: false, lookup: false, ready: true, capability: fresh };
+    const english = (_cn: string, en: string) => en;
+    expect(entryGuide(state, english).action).toBe("View refund experiment");
+    for (const phase of ["checking", "issued"] as const) {
+      expect(entryGuide({ ...state, phase, recovery: true }, english).target).toBeNull();
+    }
+    expect(entryGuide({ ...state, recovery: true, lookup: true }, english).target).toBe("ca-request-recovery-title");
+    expect(entryGuide({ ...state, session: true }, english).target).toBe("ca-evidence");
+    expect(entryGuide({ ...state, lookup: true }, english).target).toBe("ca-lookup");
+    for (const capability of [{ ...fresh, readonly: true }, { ...fresh, blocked: true }, { ...fresh, remaining: 0 }, null]) {
+      expect(entryGuide({ ...state, capability }, english).action).toBe("View details");
+    }
   });
 });
 

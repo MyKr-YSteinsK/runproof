@@ -61,7 +61,8 @@ export const agentApi = {
   investigation: (id: string, signal?: AbortSignal) => productApi.witness(id, "investigation", signal),
 };
 export function mayStart(cap: AgentCapability | null, pending: boolean) {
-  return !!cap?.instance && !cap.readonly && cap.mode === agentMode && cap.provider_reservations === 0 && cap.remaining === 1
+  return typeof cap?.instance === "string" && normalizeAgentSessionId(cap.instance) === cap.instance
+    && cap.readonly === false && cap.mode === agentMode && cap.provider_reservations === 0 && cap.remaining === 1
     && cap.blocked === false && cap.latest === null && !pending;
 }
 
