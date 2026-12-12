@@ -47,6 +47,7 @@ const eventLabels: Record<string, [string, string]> = {
 };
 const links = [
   ["/effectwitness/workbench", "证据工作台", "Evidence workbench"],
+  ["/effectwitness/workbench?view=series&mode=compare", "核对五路回复", "Compare five replies"],
   ["/agents", "Agent 版本", "Agent versions"], ["/evaluations", "评估", "Evaluations"],
   ["/failures", "故障案例", "Failure cases"], ["/regressions", "回归", "Regressions"],
   ["/release-decisions", "质量门禁", "Quality gates"],

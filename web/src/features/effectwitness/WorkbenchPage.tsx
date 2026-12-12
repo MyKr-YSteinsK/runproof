@@ -130,7 +130,8 @@ export function WorkbenchPage({ search, restrictedRoute = false }: { search: str
   }, [series]);
   const zh = locale === "zh-CN";
   if (series) {
-    return <AppShell recorded="series"><SeriesDesk back={<Link href={workbenchHref("", domain)}>
+    const compare = new URLSearchParams(search).get("mode") === "compare";
+    return <AppShell recorded="series"><SeriesDesk key={String(compare)} compare={compare} back={<Link href={workbenchHref("", domain)}>
       ← {zh ? "返回工作台" : "Workbench"}</Link>} /></AppShell>;
   }
   const chain = zh ? ["Agent 行动", "受控业务效果", "独立读回", "Witness 复核"]
@@ -155,6 +156,7 @@ export function WorkbenchPage({ search, restrictedRoute = false }: { search: str
     {restrictedRoute && <p className="wb-alert" role="status">UNAVAILABLE · {offlineLabel} <Link href={workbenchHref(search, domain)}>{locale === "zh-CN" ? "返回工作台" : "Return to workbench"}</Link></p>}
     <nav className="wb-steps" aria-label={locale === "zh-CN" ? "演示步骤" : "Walkthrough steps"}>
       <Link href={workbenchHref("?view=series", domain)}>{zh ? "连续调查 · 三批交班" : "Investigate handoffs"}</Link>
+      <Link href={workbenchHref("?view=series&mode=compare", domain)}>{zh ? "核对五路回复" : "Compare five replies"}</Link>
       <a href="#wb-scenario">{c.scenario}</a><a href="#wb-trace">{c.trace}</a><a href="#wb-witness">{c.limits}</a>
       <a href="#wb-batch">{zh ? "查看批量复核" : "Open a batch review"}</a>
       <a href="#wb-comparison">{zh ? "查看补件对照" : "Open a batch comparison"}</a>

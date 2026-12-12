@@ -3,18 +3,21 @@ import { useI18n } from "../../i18n";
 import { decision, domainName, SeriesCase } from "./SeriesCase";
 import { SeriesTransfer } from "./SeriesTransfer";
 import { SeriesImpact } from "./SeriesImpact";
+import { AgentExercise } from "./AgentExercise";
 import { type OpenSeries, openSeriesFile } from "./seriesKit";
 import { loadExercise } from "./seriesPractice";
 import "./seriesDesk.css";
 
-function Investigation({ opened, practice }: { opened: OpenSeries; practice: boolean }) {
+type Mode = { practice: boolean; compare: boolean };
+
+function Investigation({ opened, practice, compare }: { opened: OpenSeries } & Mode) {
   const { locale } = useI18n();
   const zh = locale === "zh-CN";
   const t = (cn: string, en: string) => zh ? cn : en;
   const { series, inventory } = opened;
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("all");
-  const [focus, setFocus] = useState(series.rows[0].key);
+  const [focus, setFocus] = useState(practice && compare ? "inspect_config_save:BANNER-72" : series.rows[0].key);
   const filtered = series.rows.filter(row =>
     (filter === "all" || (filter === "holds" && row.manual) || (filter === "resolved" && !row.manual) ||
       (filter === "cross" && row.receipt === "SERIES_REVIEW") ||
@@ -23,7 +26,20 @@ function Investigation({ opened, practice }: { opened: OpenSeries; practice: boo
   const row = filtered.find(item => item.key === focus) ?? filtered[0];
   const marker = practice ? t("合成练习", "Synthetic exercise") : inventory ? t("本机原件文件", "Local kit")
     : series.one ? t("单笔档案", "Selected request") : t("整组档案", "Full dossier");
-  return <div className="sr-board">
+  function select(key: string) {
+    setQuery("");
+    setFilter("all");
+    setFocus(key);
+  }
+  function follow(key: string) {
+    select(key);
+    requestAnimationFrame(() => {
+      const heading = document.getElementById("sr-current");
+      heading?.focus({ preventScroll: true });
+      heading?.scrollIntoView({ block: "center" });
+    });
+  }
+  const board = <div className="sr-board">
     <div className="sr-summary">
       <div><strong>{marker}</strong><p>{series.sources.length} {t("批交班", "handoffs")} · {series.receipts.length} {t("份回执", "receipts")}</p></div>
       <dl>{[[series.checked, t("全部请求", "Requests")], [series.pending, t("仍待人工", "On hold")],
@@ -40,12 +56,7 @@ function Investigation({ opened, practice }: { opened: OpenSeries; practice: boo
         : t("各批报告与回执指纹一致。此档案未携带业务原件。",
           "Report and receipt digests match. Business originals are not included.")}
     </div>
-    <SeriesImpact series={series} onSelect={key => {
-      setQuery("");
-      setFilter("all");
-      setFocus(key);
-      requestAnimationFrame(() => document.getElementById("sr-current")?.focus());
-    }} />
+    <SeriesImpact series={series} onSelect={follow} />
     <div className="sr-columns">
       <aside aria-label={t("请求列表", "Requests")} className="sr-queue">
         <div className="sr-filter">
@@ -85,9 +96,13 @@ function Investigation({ opened, practice }: { opened: OpenSeries; practice: boo
       </section>)}
     </details>
   </div>;
+  return <>
+    {practice && compare && <AgentExercise opened={opened} follow={follow} select={select} />}
+    {board}
+  </>;
 }
 
-function Source({ practice }: { practice: boolean }) {
+function Source({ practice, compare }: Mode) {
   const { locale } = useI18n();
   const t = (cn: string, en: string) => locale === "zh-CN" ? cn : en;
   const [file, setFile] = useState<File | null>(null);
@@ -140,17 +155,20 @@ function Source({ practice }: { practice: boolean }) {
       : error === "BATCH_DOSSIER_DIGEST_MISMATCH" ? t("文件指纹不符，请核对来源。", "Digest mismatch. Check the source.")
       : t("材料不完整或内容不一致。请保留原件，重新核对文件与结论。",
         "Incomplete or inconsistent material. Preserve and recheck the originals.")}</p>}
-    {opened && <Investigation opened={opened} practice={practice} />}
+    {opened && <Investigation opened={opened} practice={practice} compare={compare} />}
   </>;
 }
 
-export function SeriesDesk({ back }: { back: ReactNode }) {
+export function SeriesDesk({ back, compare }: { back: ReactNode; compare: boolean }) {
   const { locale } = useI18n();
   const t = (cn: string, en: string) => locale === "zh-CN" ? cn : en;
   const [practice, setPractice] = useState(true);
   return <div className="ew-workbench sr-desk">
-    <header className="sr-header"><div>{back}<h1>{t("连续调查", "Handoff investigation")}</h1>
-      <p>{practice ? t("同一笔保存，为什么先说成功，后来又说回滚？从三批材料里找出原因。",
+    <header className="sr-header"><div>{back}<h1>{practice && compare
+      ? t("五份回复，能信几份？", "Can five replies all be wrong?") : t("连续调查", "Handoff investigation")}</h1>
+      <p>{practice && compare ? t("同一笔配置保存，五种查看方式。选一种情况，用三批交班材料核对。",
+        "One configuration save, five ways to inspect it. Test the replies against three handoffs.")
+        : practice ? t("同一笔保存，为什么先说成功，后来又说回滚？从三批材料里找出原因。",
         "One save was reported as committed and later rolled back. Inspect three synthetic handoffs to see which requests to hold.")
         : t("按原请求查阅多次交班，只读核对，不发起业务操作。",
           "Follow a request across handoffs. Read-only checks never submit business operations.")}</p></div>
@@ -159,6 +177,6 @@ export function SeriesDesk({ back }: { back: ReactNode }) {
         <button type="button" aria-pressed={!practice} onClick={() => setPractice(false)}>{t("打开本机文件", "Open local file")}</button>
       </div>
     </header>
-    <Source key={practice ? "exercise" : "local"} practice={practice} />
+    <Source key={practice ? "exercise" : "local"} practice={practice} compare={compare} />
   </div>;
 }
