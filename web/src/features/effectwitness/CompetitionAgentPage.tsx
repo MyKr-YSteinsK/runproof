@@ -45,9 +45,9 @@ const eventLabels: Record<string, [string, string]> = {
   WITNESS_FROZEN: ["Witness 已冻结", "Witness frozen"],
   EXECUTION_STOPPED: ["执行停止", "Execution stopped"],
 };
+const compareReplies = "/effectwitness/workbench?view=series&mode=compare";
 const links = [
   ["/effectwitness/workbench", "证据工作台", "Evidence workbench"],
-  ["/effectwitness/workbench?view=series&mode=compare", "核对五路回复", "Compare five replies"],
   ["/agents", "Agent 版本", "Agent versions"], ["/evaluations", "评估", "Evaluations"],
   ["/failures", "故障案例", "Failure cases"], ["/regressions", "回归", "Regressions"],
   ["/release-decisions", "质量门禁", "Quality gates"],
@@ -1461,13 +1461,35 @@ export function CompetitionAgentPage({ search }: { search: string }) {
 
   const focus = session?.events.find(item => item.seq === selected);
   const next = session?.events.find(item => item.kind === "AGENT_INTENT" && item.data.intent?.candidate_id === "ops");
-  return <AppShell lab version={cap?.version ?? "Reference Agent"}><div className="competition-agent">
+  return <AppShell lab compactMenu version={cap?.version ?? "Reference Agent"}><div className="competition-agent">
     <header className="ca-hero">
-      <div><span>RunProof / Agent Reliability / EffectWitness</span>
-        <h1>{l("Agent 行动与效果见证", "Agent actions and verified effects")}</h1>
-        <p>{l("看 Agent 提议什么、Controller 批准什么，以及业务实际改变了什么。", "Inspect the Agent proposal, Controller approval and actual business effect.")}</p></div>
-      <div><strong>{l("离线参考 Agent", "Offline reference Agent")}</strong><code>{cap?.profile ?? "effectwitness-reference/1"}</code>
-        <span>SQLite · RULE POLICY · PROVIDER 0</span><code>{cap?.owner}</code></div>
+      <div className="ca-intro">
+        <div>
+          <span>{l("RunProof　/　离线参考 Agent", "Offline reference Agent")}</span>
+          <h1>{l("工具超时，写入生效了吗？", "Timed out. Did the write go through?")}</h1>
+          <p>{l("先查原请求，再决定继续、结束调查或转人工。", "Check the original request before you proceed, close the case or ask for help.")}</p>
+        </div>
+        <div className="ca-environment"><code>{cap?.profile ?? "effectwitness-reference/1"}</code>
+          <span>SQLite · RULE POLICY · PROVIDER 0</span><code>{cap?.owner}</code></div>
+      </div>
+      <nav className="ca-paths" aria-label={l("从这里开始", "Start here")}>
+        {!submissionPhase && <a href={compareReplies} rel="noreferrer">
+          <strong>{l("核对五份回复", "Check five replies")}</strong>
+          <span>{l("用样本找漏报，无需编号", "Try a sample without an ID")}</span></a>}
+        <button type="button" disabled={!!submissionPhase} onClick={() => document.getElementById("ca-lookup-kind")?.focus()}>
+          <strong>{l("按编号查找", "Look up an ID")}</strong>
+          <span>{l("原请求或会话", "Request or session")}</span></button>
+        <button type="button" disabled={!!submissionPhase} onClick={() => {
+          const saved = document.querySelector<HTMLDetailsElement>("#ca-saved-evidence");
+          if (saved) {
+            saved.open = true;
+            saved.querySelector("summary")?.focus();
+            saved.scrollIntoView({ block: "start" });
+          }
+        }}>
+          <strong>{l("核对本机文件", "Verify local files")}</strong>
+          <span>{l("调查报告或原始凭证", "Report or Witness")}</span></button>
+      </nav>
     </header>
     <section className="ca-panel" aria-labelledby="ca-lookup">
       <h2 id="ca-lookup">{l("查找原会话", "Find an original session")}</h2>

@@ -19,15 +19,17 @@ export interface AppShellProps {
   execution?: boolean;
   intelligence?: boolean;
   lab?: boolean;
+  compactMenu?: boolean;
   recorded?: boolean | "workbench" | "series";
 }
 
-export const AppShell = ({ children, version, detail = false, overview = false, agent = false, failure = false, regression = false, evaluation = false, comparison = false, statistical = false, release = false, execution = false, intelligence = false, lab = false, recorded = false }: AppShellProps) => {
+export const AppShell = ({ children, version, detail = false, overview = false, agent = false, failure = false, regression = false, evaluation = false, comparison = false, statistical = false, release = false, execution = false, intelligence = false, lab = false, compactMenu = false, recorded = false }: AppShellProps) => {
   const { t, locale } = useI18n();
   const offline = import.meta.env.VITE_RPF_RECORDED_DELIVERY === "1";
   const labLabel = locale === "zh-CN" ? "EffectWitness 工作台" : "EffectWitness Workbench";
   const zh = locale === "zh-CN";
   const localReview = recorded === "workbench" || recorded === "series";
+  const hasMenu = localReview || compactMenu;
   const [showLinks, setShowLinks] = useState(false);
   const menu = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -76,11 +78,11 @@ export const AppShell = ({ children, version, detail = false, overview = false, 
           <span className="workspace-name">{t("nav.workspaceName")}</span>
           <span className="workspace-status"><i aria-hidden="true" /> {dataSourceLabel}</span>
         </div>
-        {localReview && <button type="button" className="review-menu" ref={menu} aria-controls="review-navigation"
+        {hasMenu && <button type="button" className="review-menu" ref={menu} aria-controls="review-navigation"
           aria-expanded={showLinks} onClick={() => setShowLinks(value => !value)}>
           <span aria-hidden="true">{showLinks ? "−" : "☰"}</span>{zh ? "菜单" : "Menu"}
         </button>}
-        <nav id={localReview ? "review-navigation" : undefined} className="primary-nav" aria-label={t("nav.primary")}>
+        <nav id={hasMenu ? "review-navigation" : undefined} className="primary-nav" aria-label={t("nav.primary")}>
           <a className={overview ? "active" : ""} href="/overview" onClick={(event) => { event.preventDefault(); navigate("/overview"); }}><span className="nav-glyph">⌂</span><span>{t("nav.overview")}</span><span className="nav-count">RPF-19</span></a>
           {!offline && <><a className={agent ? "active" : ""} href="/agents" onClick={(event) => { event.preventDefault(); navigate("/agents"); }}><span className="nav-glyph">◇</span><span>{t("nav.agents")}</span></a>
           <a className={!inEffectWitness && !overview && !detail && !agent && !failure && !regression && !evaluation && !comparison && !statistical && !release && !execution && !intelligence ? "active" : ""} href="/runs" onClick={(event) => { event.preventDefault(); navigate("/runs"); }}><span className="nav-glyph">▤</span><span>{t("nav.runEvidence")}</span></a>
