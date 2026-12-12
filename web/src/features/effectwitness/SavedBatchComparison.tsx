@@ -113,6 +113,11 @@ export function SavedBatchComparison() {
               `--after-handoff $runProofAfter '${comparison.after.indexSha256}' ` +
               `--verify-comparison $runProofComparison --comparison-sha256 '${comparison.sha256}'`,
           ].join("\n") : "";
+  function withReceipt(pin: string) {
+    const prompt = label("前批回执", "Earlier receipt");
+    return `$runProofReceipt = (Read-Host '${prompt}').Trim().Trim('"')\n${command} --before-receipt $runProofReceipt '${pin}'`;
+  }
+  const investigation = receipt ? withReceipt(receipt.sha256) : command;
   return <section className="wb-panel wb-comparison" aria-labelledby="wb-comparison">
     <h2 id="wb-comparison">{c.title}</h2>
     <p className="wb-note">{c.intro}</p>
@@ -141,7 +146,7 @@ export function SavedBatchComparison() {
             <p><strong>{label("仍待人工且本回执未列出", "Pending and absent from this receipt")} · {queue.unlisted + queue.new}</strong></p>
             <p>{label("接手只表示有人跟进。未列出也可能由其他人接手。", "A receipt records follow-up. Another receipt may cover omitted cases.")}</p>
             <CopyVerificationCommand label={label} copyLabel={label("复制联合核验命令", "Copy joint verification command")}
-              command={`$runProofReceipt = (Read-Host '${label("前批回执", "Earlier receipt")}').Trim().Trim('"')\n${command} --before-receipt $runProofReceipt '${accepted.sha256}'`} />
+              command={withReceipt(accepted.sha256)} />
           </div>} />}
       <div className="wb-queue" role="group" aria-label={label("按处置筛选", "Filter by disposition")}>
         {(["all", "confirmed", "recorded", "unlisted", "unchecked", "new"] as const).map(kind =>
@@ -170,7 +175,15 @@ export function SavedBatchComparison() {
           {row.before?.versions && row.after?.versions && <p>
             {label("两次快照中的当前版本", "Current version in each snapshot")} · {row.before.versions[2]} → {row.after.versions[2]}
           </p>}
-          <RequestTimeline row={row} />
+          <RequestTimeline row={row}>
+            <details className="wb-batch-handoff wb-request-command">
+              <summary>{label("用原件复核此请求", "Recheck this request from originals")}</summary>
+              <p>{c.setup} {receipt && label("另需已匹配的前批回执。", "Also supply the matching earlier receipt.")}</p>
+              <CopyVerificationCommand key={locale + (receipt?.sha256 ?? "")} label={label}
+                copyLabel={label("复制单笔调查命令", "Copy request investigation command")} previewAfterButton
+                command={`${investigation} --investigate-key '${row.key}' --summary ${locale}`} />
+            </details>
+          </RequestTimeline>
         </li>)}
       </ul>
       <details className="wb-source">

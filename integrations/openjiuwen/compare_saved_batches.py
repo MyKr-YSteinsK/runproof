@@ -124,10 +124,17 @@ def main(argv=None):
     focus.add_argument("--investigate", nargs=2, metavar=("TOOL", "REQUEST_ID"),
                        help="trace an exact original request without discarding other holds")
     focus.add_argument("--investigate-all", action="store_true", help="trace each original request")
+    focus.add_argument("--investigate-key", metavar="TOOL:REQUEST_ID",
+                       help="single-argument form for request IDs beginning with a dash")
     parser.add_argument("--summary", choices=("zh-CN", "en-US"), help="explain request history on stderr")
     parser.add_argument("--engine", choices=("direct", "openjiuwen", "pydantic-ai"), default="direct")
     parser.add_argument("--audit-dir", type=Path, help="new audit folder under .local for openJiuwen")
     args = parser.parse_args(argv)
+    if args.investigate_key is not None:
+        tool, _, request = args.investigate_key.partition(":")
+        if not tool or not request or ":" in request:
+            parser.error("--investigate-key requires TOOL:REQUEST_ID")
+        args.investigate = (tool, request)
     tracing = args.investigate or args.investigate_all
     if args.engine != "direct" and not tracing:
         parser.error("SDK engines require --investigate or --investigate-all")

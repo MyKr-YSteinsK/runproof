@@ -936,6 +936,21 @@ class CompareSavedBatchTests(unittest.TestCase):
                 request_history.check_history_engine(history, "openjiuwen", None)
         self.assertEqual(history["batch_pending"], 1)
 
+    def test_copyable_key_keeps_an_option_shaped_request_id_as_data(self):
+        key = (self.key[0], "--")
+        verified = ({key: self.row("NEEDS_REVIEW")}, {"status": "VERIFIED_BY_RECOMPUTATION"})
+        args = ["--before-handoff", "before", "a" * 64, "--after-handoff", "after", "b" * 64, "--investigate-key"]
+        with patch.object(compare_saved_batches, "_read_batch", return_value=verified):
+            for name, expected in (("inspect_config_save:--", 2), ("inspect_saved_request:--", 3)):
+                output = StringIO()
+                with redirect_stdout(output):
+                    self.assertEqual(compare_saved_batches.main(args + [name]), expected)
+                data = json.loads(output.getvalue())
+                if expected == 2:
+                    self.assertEqual(data["investigation"]["cases"][0]["request_id"], "--")
+                else:
+                    self.assertEqual(data["reason"], "REQUEST_NOT_IN_COMPARISON")
+
     def test_comparison_confirms_the_same_original_request_after_added_evidence(self):
         before = self.row("NEEDS_REVIEW", reason="READBACK_UNAVAILABLE")
         after = self.row("CONFIRMED_COMMITTED")

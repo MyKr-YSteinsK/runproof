@@ -2,7 +2,7 @@ import { useI18n } from "../../i18n";
 import { batchEvidenceGuidance } from "./batchEvidenceGuidance";
 import { requestHistory, type RequestRow } from "./requestHistory";
 
-export function RequestTimeline({ row }: { row: RequestRow }) {
+export function RequestTimeline({ row, children }: { row: RequestRow; children: React.ReactNode }) {
   const { locale } = useI18n();
   const label = (zh: string, en: string) => locale === "zh-CN" ? zh : en;
   const { timeline, needed } = requestHistory(row);
@@ -47,6 +47,7 @@ export function RequestTimeline({ row }: { row: RequestRow }) {
           </details>}
         </div>)}
       </div>
+      {children}
     </details>
   </>;
 }
