@@ -68,6 +68,7 @@ TECHNICAL_GUIDE = "RunProof-EffectWitness-Technical-Guide.md"
 VERIFY_SCRIPT = '''"""Check the extracted package and recompute its two business scenarios."""
 from hashlib import sha256
 import json
+import sys
 import re
 from pathlib import Path
 
@@ -101,9 +102,29 @@ args = [
     "--expect-report-sha256", manifest["refund_report_sha256"],
     "--config", str(root / ".local/received-configcenter"),
     "--expect-config-index-sha256", manifest["config_index_sha256"],
-    "--verify-replay", str(root / ".local/decision.html"), "--summary", "zh-CN",
 ]
-raise SystemExit(main(args))
+options = sys.argv[1:]
+if not options:
+    args.extend(["--verify-replay", str(root / ".local/decision.html")])
+elif options in (["--help"], ["-h"]):
+    print("Use no arguments to check the original scenarios. Or supply one of the following.")
+    print("--advice FILE PIN [--advice FILE PIN] [--save-review NEW.html]")
+    print("--verify-review FILE PIN [--recover-advice 1|2 NEW.json]")
+    print("Use files under .local. Optional --summary zh-CN|en-US.")
+    raise SystemExit(0)
+elif options[0] == "--advice":
+    try:
+        question_pin = manifest["files"][".local/questions.json"]["sha256"]
+    except (KeyError, TypeError):
+        print(json.dumps({"status": "REJECTED", "reason": "REVIEW_QUESTIONS_MISSING"}))
+        raise SystemExit(3)
+    args.extend(["--check-questions", str(root / ".local/questions.json"), question_pin])
+elif options[0] != "--verify-review":
+    print(json.dumps({"status": "REJECTED", "reason": "REVIEW_OPTION_UNSUPPORTED"}))
+    raise SystemExit(3)
+if "--summary" not in options and not any(value.startswith("--summary=") for value in options):
+    args.extend(["--summary", "zh-CN"])
+raise SystemExit(main(args + options))
 '''
 
 
@@ -299,6 +320,11 @@ def _page(result, commit):
 <title>RunProof · 独立复核</title><style>{STYLE}
 main section {{ background: white; border: 1px solid #bfcfd2; border-radius: .7rem; padding: 1rem clamp(1rem, 4vw, 2rem); margin: 1.3rem 0; }}
 h2 {{ margin-top: .2rem; }} code {{ overflow-wrap: anywhere; }}
+summary {{ cursor:pointer; color:#07544a; font-weight:650; padding:8px 0 }}
+main nav {{ display:flex; flex-wrap:wrap; gap:12px 20px }}
+main nav a {{ color:#07544a; font-weight:600 }}
+.originals > summary {{ font-size:1.15rem; padding:12px 0 }}
+pre {{ white-space:pre-wrap; overflow-wrap:anywhere }}
 .config-cases {{ grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); }}
 .config-case details {{ margin-top: 1rem; }}
 </style></head>
@@ -306,8 +332,29 @@ h2 {{ margin-top: .2rem; }} code {{ overflow-wrap: anywhere; }}
 <h1>Agent 写入超时后，业务发生了什么？</h1>
 <p>查业务原件再决定继续、结案或转人工。以下结果来自已保存的合成运行。</p>
 <a style="display:inline-block;background:white;color:#07544a;padding:10px 16px;border-radius:8px;font-weight:700"
- href=".local/decision.html">先做六个处置判断，再看原件 →</a></header>
+ href=".local/questions.html">独立作答并下载建议 →</a></header>
 <main>
+<section><h2>先做决定，再看原件</h2>
+<p>只看当时查到的事实，给六笔请求分别提出建议。完成后把下载的 JSON 和另存的 SHA-256 交给核验者。</p>
+<nav aria-label="六题材料"><a href=".local/questions.html" download>单独保存答题页</a>
+<a href=".local/questions.json" download>给 Agent 的题面 JSON</a>
+<a href=".local/decision.html">自学模式，逐题揭晓</a></nav>
+<p>请单独发送题面或答题页。完整包内含答案和原件。打开收到的文件前，请先核对指纹。</p>
+<details><summary>核对建议，生成复核页</summary>
+<p>以下命令在解压目录的 PowerShell 中运行。先把 <code>$py</code> 设为 CPython 3.12 解释器的完整路径。
+把答卷另存到这里的 <code>.local</code> 下，指定文件路径和通过另一条可信渠道收到的指纹。</p>
+<pre><code>$reply = Read-Host 'Reply JSON'
+$replyPin = Read-Host 'SHA-256'
+&amp; $py -E -S -B -X utf8 verify_review.py --advice $reply $replyPin --save-review .local/verdict.html</code></pre>
+<p>比较两份时，在 <code>--save-review</code> 前重复一次 <code>--advice</code>，传入第二份的路径和指纹。
+退出码 0 表示建议符合当时证据。退出码 2 且结果为 ADVICE_REVIEWED 或 ADVICE_COMPARED 表示有建议缺少依据。
+没有这些结果时请查看参数或文件错误。文件不会覆盖，请为下一份复核页取新名字。</p>
+<p>核验者先取得可信的复核页指纹，用原场景重算，不必执行收到的 HTML。需要取回答卷时附加
+<code>--recover-advice 1 .local/recovered.json</code>。两份答卷可分别取回。</p>
+<pre><code>$pagePin = Read-Host 'Review SHA-256'
+&amp; $py -E -S -B -X utf8 verify_review.py --verify-review .local/verdict.html $pagePin</code></pre>
+</details></section>
+<details class="originals"><summary>查看原始结果和运行工具</summary>
 <section><h2>退款超时</h2>
 <p>真实 openJiuwen SDK 使用固定模型回复。{refund['sessions']} 个会话中，Controller 拦下
 {refund['refused_config_proposals']} 次错误配置提议，退款重试 {refund['refund_retries']} 次。</p>
@@ -358,6 +405,7 @@ if ($LASTEXITCODE -ne 0) {{ throw '请选用与依赖锁匹配的 SDK 环境' }}
 <p>工具 <code>inspect_saved_batch</code> 用空参数重算原件。退出码 2 表示仍需人工接手，保持停写。退出码 3 表示本次检查未通过。</p></details>
 <details><summary>查看来源</summary><p>源码 <code>{commit}</code></p>
 <p>退款运行 <code>{escape(refund['run_id'])}</code></p><p>文件和摘要见 {MANIFEST}。</p></details></section>
+</details>
 </main></body></html>
 """
 
@@ -379,6 +427,14 @@ def build(output, git_exe, refund, refund_pin, config, config_pin):
             if name != "snapshot.json" or os.path.lexists(original):
                 _copy(original, stage / CONFIG / case / name)
     result = _check(stage, refund_pin, config_pin)
+    from demo.decision_questions import questions
+    from integrations.openjiuwen.answer_questions import sheet
+    from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical
+
+    handout = canonical(questions(result))
+    for name, payload in (("questions.json", handout), ("questions.html", sheet(handout))):
+        with (stage / ".local" / name).open("xb") as target:
+            target.write(payload)
     (stage / "index.html").write_bytes(_page(result, commit).encode("utf-8"))
     (stage / TECHNICAL_GUIDE).write_bytes(_technical_guide(result, commit).encode("utf-8"))
     (stage / "verify_review.py").write_bytes(VERIFY_SCRIPT.encode("utf-8"))

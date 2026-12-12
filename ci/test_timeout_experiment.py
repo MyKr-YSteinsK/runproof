@@ -529,6 +529,11 @@ class CompetitionStartupTests(unittest.TestCase):
         command = [sys.executable, "-E", "-S", "-B", "-X", "utf8", str(script)]
         matched = subprocess.run(command, cwd=stage, capture_output=True, timeout=12, check=True)
         self.assertEqual(matched.stdout.strip(), b"PACKAGED_VERIFIER_ENTERED")
+        for options, reason in ((["--unsupported"], "REVIEW_OPTION_UNSUPPORTED"),
+                                (["--advice", "file", "sha256"], "REVIEW_QUESTIONS_MISSING")):
+            rejected = subprocess.run([*command, *options], cwd=stage, capture_output=True, timeout=12)
+            self.assertEqual(rejected.returncode, 3)
+            self.assertEqual(strict(rejected.stdout), {"status": "REJECTED", "reason": reason})
         member.write_bytes(b'raise AssertionError("tampered code executed")\n')
         altered = subprocess.run(command, cwd=stage, capture_output=True, timeout=12, check=False)
         self.assertEqual(altered.returncode, 3)
@@ -565,6 +570,12 @@ class CompetitionStartupTests(unittest.TestCase):
         self.assertEqual(cards[2].count("无法确认"), 2)
         self.assertIn("没有取得原库快照", cards[2])
         self.assertIn('href=".local/decision.html"', page)
+        self.assertIn('href=".local/questions.html"', page)
+        self.assertIn('href=".local/questions.json"', page)
+        self.assertLess(page.index('href=".local/questions.html"'), page.index('<details class="originals"'))
+        self.assertLess(page.index('<details class="originals"'), page.index("<h2>退款超时</h2>"))
+        self.assertIn("verify_review.py --advice $reply $replyPin --save-review", page)
+        self.assertIn("verify_review.py --verify-review .local/verdict.html $pagePin", page)
         guide = Path(competition_review_package.__file__).parent / "competition-bundle" / "START_HERE.zh-CN.md"
         lines = guide.read_text(encoding="utf-8").splitlines()
         exercise = competition_review_package.PRACTICE_COMMAND
@@ -598,6 +609,9 @@ class CompetitionStartupTests(unittest.TestCase):
         competition_review_package._capture_source(git, stage)
         self.assertTrue((stage / "demo/decision_replay.html").is_file())
         self.assertTrue((stage / "demo/decision_questions.py").is_file())
+        for file in ("demo/decision_review.py", "demo/decision_review.html", "integrations/openjiuwen/answer_questions.py",
+                     "integrations/openjiuwen/decision_sheet.html", "integrations/openjiuwen/decision_language.js"):
+            self.assertTrue((stage / file).is_file(), file)
         example = stage / competition_review_package.PRACTICE
         self.assertEqual(sha256(example.read_bytes()).hexdigest(), competition_review_package.PRACTICE_SHA256)
         for key, name, pin in competition_review_package.PRACTICE_COMPARISONS:
