@@ -97,6 +97,28 @@ def inspect_connector(directory, index_pin, connector):
     return server, checked, changes
 
 
+def connector_file(entry):
+    data = registration_bytes(workswarm_connector(entry))
+    return {"connector": str(Path(entry["cwd"]) / "workswarm.json"), "sha256": sha256(data).hexdigest()}
+
+
+def review_registration(args):
+    saved = args.check_connector or args.rebind_connector
+    _, checked, changes = inspect_connector(args.handoff_directory, args.index_sha256, saved)
+    report = {"status": "CONNECTOR_STALE" if changes else "CONNECTOR_CURRENT", "changes": changes,
+              "handoff": checked["handoff"], "checked": checked["checked"], "manual_review": checked["manual_review"],
+              "connection_tested": False, "connector": saved[0], "sha256": saved[1].lower()}
+    if changes and args.rebind_connector:
+        # Only the handoff pin carries over. Never reuse a previous command or environment.
+        entry, _ = prepare_received_batch(args.handoff_directory, args.index_sha256, scope=args.scope,
+                                          save_entry=True, desktop=True)
+        report.update(connector_file(entry), status="CONNECTOR_REBUILT", previous_sha256=saved[1].lower())
+    print(json.dumps(report))
+    if report["status"] == "CONNECTOR_STALE":
+        return 3
+    return 2 if checked["manual_review"] else 0
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     mode = parser.add_mutually_exclusive_group(required=True)
@@ -109,23 +131,23 @@ def main(argv=None):
     parser.add_argument("--scope", default=DEFAULT_SCOPE, help="directory name under .local for the new entry")
     parser.add_argument("--save-entry", action="store_true",
                         help="write entry.json and, for desktop import, workswarm.json in the new directory")
-    parser.add_argument("--check-connector", nargs=2, metavar=("FILE", "SHA256"),
+    action = parser.add_mutually_exclusive_group()
+    action.add_argument("--check-connector", nargs=2, metavar=("FILE", "SHA256"),
                         help="compare the saved desktop JSON with this location and interpreter, without launching it")
+    action.add_argument("--rebind-connector", nargs=2, metavar=("FILE", "SHA256"),
+                        help="save a new local desktop import for the same verified batch if its registration is stale")
     args = parser.parse_args(argv)
     if (args.handoff_directory is None) != (args.index_sha256 is None):
         parser.error("--handoff-directory and --index-sha256 must be supplied together")
     workswarm = args.format == "workswarm-json"
     if workswarm and args.handoff_directory is None:
         parser.error("workswarm-json requires --handoff-directory and --index-sha256")
-    if args.check_connector and (args.handoff_directory is None or args.save_entry or workswarm):
-        parser.error("--check-connector requires a received directory without output options")
+    review = args.check_connector or args.rebind_connector
+    if review and (args.handoff_directory is None or args.save_entry or workswarm):
+        parser.error("connector review requires a received directory without output options")
     try:
-        if args.check_connector:
-            _, checked, changes = inspect_connector(args.handoff_directory, args.index_sha256, args.check_connector)
-            print(json.dumps({"status": "CONNECTOR_STALE" if changes else "CONNECTOR_CURRENT", "changes": changes,
-                              "handoff": checked["handoff"], "checked": checked["checked"],
-                              "manual_review": checked["manual_review"], "connection_tested": False}))
-            return 3 if changes else (2 if checked["manual_review"] else 0)
+        if review:
+            return review_registration(args)
         if args.handoff_directory is not None:
             entry, _ = prepare_received_batch(args.handoff_directory, args.index_sha256, scope=args.scope,
                                               save_entry=args.save_entry, desktop=workswarm)
@@ -136,11 +158,9 @@ def main(argv=None):
         print(json.dumps({"status": "REJECTED", "reason": reason}), file=sys.stderr)
         return 3
     if workswarm:
-        owner = Path(entry["cwd"])
-        entry = workswarm_connector(entry)
         if args.save_entry:
-            print(json.dumps({"connector": str(owner / "workswarm.json"),
-                              "sha256": sha256(registration_bytes(entry)).hexdigest()}), file=sys.stderr)
+            print(json.dumps(connector_file(entry)), file=sys.stderr)
+        entry = workswarm_connector(entry)
     print(json.dumps(entry, indent=2))
     return 0
 

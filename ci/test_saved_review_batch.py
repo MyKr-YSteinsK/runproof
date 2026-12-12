@@ -427,6 +427,42 @@ class SavedReviewBatchTests(unittest.TestCase):
                 prepare_saved_batch.inspect_connector(options[1], options[3], (path, sha256(raw).hexdigest()))
         verify.assert_not_called()
 
+    def test_rebind_preserves_old_desktop_json_and_carries_only_the_checked_batch_forward(self):
+        options, old, pin, verify = self.desktop()
+        data = json.loads(old.read_bytes())
+        server = data["mcpServers"]["runproof-saved-batch"]
+        server["command"] = "/previous/python"
+        server["env"]["PYTHONPATH"] = "/previous/project"
+        original = json.dumps(data).encode()
+        old.write_bytes(original)
+        pin = sha256(original).hexdigest()
+        moved = self.root / ".local/moved"
+        Path(options[1]).rename(moved)
+        options[1] = str(moved)
+        parent = old.parent.parent
+        with redirect_stderr(StringIO()):
+            for args, digest in ((options, "1" * 64), ([*options[:3], "b" * 64], pin)):
+                self.assertEqual(prepare_saved_batch.main([*args, "--rebind-connector", str(old), digest]), 3)
+            verify.assert_not_called()
+            verify.side_effect = ValueError("BATCH_HANDOFF_FILE_DIGEST_MISMATCH")
+            self.assertEqual(prepare_saved_batch.main([*options, "--rebind-connector", str(old), pin]), 3)
+            self.assertEqual(list(parent.iterdir()), [old.parent])
+        verify.side_effect = None
+        code, result = self.call(*options, "--rebind-connector", str(old), pin, main=prepare_saved_batch.main)
+        self.assertEqual((code, result["status"], result["previous_sha256"]), (2, "CONNECTOR_REBUILT", pin))
+        self.assertEqual(old.read_bytes(), original)
+        file = Path(result["connector"])
+        self.assertNotEqual(file.parent, old.parent)
+        self.assertEqual(sha256(file.read_bytes()).hexdigest(), result["sha256"])
+        current = json.loads(file.read_bytes())["mcpServers"]["runproof-saved-batch"]
+        self.assertEqual(current["command"], prepare_saved_batch.sys.executable)
+        self.assertEqual(current["env"]["PYTHONPATH"], str(self.root))
+        self.assertEqual(current["args"][4], str(moved))
+        code, unchanged = self.call(*options, "--rebind-connector", str(file), result["sha256"],
+                                    main=prepare_saved_batch.main)
+        self.assertEqual((code, unchanged["status"], unchanged["connector"]), (2, "CONNECTOR_CURRENT", str(file)))
+        self.assertEqual(len(list(parent.iterdir())), 2)
+
     def test_handoff_refuses_an_existing_directory_and_cleans_an_unverified_copy(self):
         args = self.entry("runproof-config-save", "config-original", "b")
         report = self.root / ".local" / "forged.json"
