@@ -70,6 +70,10 @@ function LegacyCopyBridge() {
   return null;
 }
 
+if (import.meta.env.VITE_RPF_COMPLETE_DELIVERY === "1") {
+  document.documentElement.dataset.runproofDelivery = "reference";
+}
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <I18nProvider><AppErrorBoundary><LegacyCopyBridge /><App /></AppErrorBoundary></I18nProvider>

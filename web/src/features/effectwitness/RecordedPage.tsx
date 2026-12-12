@@ -90,8 +90,10 @@ export function RecordedPage({ path, search }: { path: string; search: string })
       <span className="ew-source ew-recorded-badge">{c.badge}</span>
       <h1>{c.title}</h1>
       <p>{c.subtitle}</p>
-      <p><a href="/effectwitness" onClick={(event) => { event.preventDefault(); navigate("/effectwitness"); }}>{c.link}</a></p>
-      {fromWorkbench && <p><a href={returnToWorkbench} onClick={(event) => { event.preventDefault(); navigate(returnToWorkbench); }}>{locale === "zh-CN" ? "返回工作台" : "Return to workbench"}</a></p>}
+      {import.meta.env.VITE_RPF_COMPLETE_DELIVERY !== "1" &&
+        <p><a href="/effectwitness" onClick={(event) => { event.preventDefault(); navigate("/effectwitness"); }}>{c.link}</a></p>}
+      {(fromWorkbench || import.meta.env.VITE_RPF_COMPLETE_DELIVERY === "1") &&
+        <p><a href={returnToWorkbench} onClick={(event) => { event.preventDefault(); navigate(returnToWorkbench); }}>{locale === "zh-CN" ? "返回工作台" : "Return to workbench"}</a></p>}
     </header>
     {status === "CHECKING" && <p className="ew-recorded-status" role="status" aria-live="polite">{c.checking}</p>}
     {(status === "UNAVAILABLE" || !evidence) && status !== "CHECKING" && <div className="ew-recorded-error" role="alert"><strong>UNAVAILABLE / INCONCLUSIVE</strong><p>{c.unavailable}</p></div>}

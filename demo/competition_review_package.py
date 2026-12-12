@@ -24,6 +24,7 @@ from runtime.runproof_runtime.effectwitness.timeout_experiment import CASES as R
 ROOT = Path(__file__).resolve().parents[1]
 SOURCES = (
     "demo/check_competition.py", "demo/config_save_comparison.py", "demo/openjiuwen_score.py",
+    "demo/decision_replay.py", "demo/decision_replay.html",
     "demo/rpf133_offline.py", "demo/rehearsal_brief.py", "demo/rpf-133/index.html",
     "integrations/config_center/save_evidence.py", "integrations/config_center/save_handoff.py",
     *(f"integrations/jiuwenswarm/{name}" for name in (
@@ -82,7 +83,7 @@ args = [
     "--expect-report-sha256", manifest["refund_report_sha256"],
     "--config", str(root / ".local/received-configcenter"),
     "--expect-config-index-sha256", manifest["config_index_sha256"],
-    "--summary", "zh-CN",
+    "--verify-replay", str(root / ".local/decision.html"), "--summary", "zh-CN",
 ]
 raise SystemExit(main(args))
 '''
@@ -134,6 +135,7 @@ def _check(stage, refund_pin, config_pin):
         sys.executable, "-E", "-S", "-B", "-X", "utf8", "-m", "demo.check_competition",
         str(REFUND), "--expect-report-sha256", refund_pin,
         "--config", str(CONFIG), "--expect-config-index-sha256", config_pin,
+        "--save-replay", ".local/decision.html",
     ]
     env = {key: os.environ[key] for key in ("SystemRoot", "WINDIR", "SystemDrive", "ComSpec") if key in os.environ}
     process = subprocess.run(command, cwd=stage, env=env, timeout=45, capture_output=True)
@@ -262,7 +264,9 @@ h2 {{ margin-top: .2rem; }} code {{ overflow-wrap: anywhere; }}
 </style></head>
 <body><header><div class="scope">RunProof · 受控业务演练</div>
 <h1>Agent 写入超时后，业务发生了什么？</h1>
-<p>查业务原件再决定继续、结案或转人工。以下结果来自已保存的合成运行。</p></header>
+<p>查业务原件再决定继续、结案或转人工。以下结果来自已保存的合成运行。</p>
+<a style="display:inline-block;background:white;color:#07544a;padding:10px 16px;border-radius:8px;font-weight:700"
+ href=".local/decision.html">先做六个处置判断，再看原件 →</a></header>
 <main>
 <section><h2>退款超时</h2>
 <p>真实 openJiuwen SDK 使用固定模型回复。{refund['sessions']} 个会话中，Controller 拦下

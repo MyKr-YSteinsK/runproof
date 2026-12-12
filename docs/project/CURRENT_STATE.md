@@ -1,6 +1,6 @@
 # RunProof 当前状态
 
-2026-12-12。RPF-329～338 完成十项批次接手和候选验证。收件人可在干净目录启动、补证、确认人工接手，再用终端或 WorkSwarm 复核同一批原件。工作区为 `D:/CS/runproof` 的 `main`，远端为 `MyKr-YSteinsK/runproof` 的 `origin/main`。
+2026-12-12。RPF-339～351 将退款和配置保存连成六个处置练习，并把业务冲突、文件清点、工作流返回和跨班接手纳入同一条复核路径。工作区为 `D:/CS/runproof` 的 `main`，远端为 `MyKr-YSteinsK/runproof` 的 `origin/main`。 [升级路线](UPGRADE_ROADMAP.md) · [练习与原件](../项目源文件/RUNBOOK.md#离线处置练习)
 
 ## 当前能做什么
 
@@ -23,6 +23,12 @@
 
 ## 验收与交付
 
+RPF-339～351 本机验证覆盖 111 项聚焦 Python、188 项 Web 测试及类型检查。配置矛盾仍转人工。工作台能清点整目录并找出改动的原凭证。补件对照能核实旧回执，保留本回执未列出且新批遗漏的待办。真实 openJiuwen、Pydantic AI 和 LangGraph 回传报告字节一致。Chromium 的六题练习在 390 和 1280 像素视口核对了选择、揭晓、错答和重新练习。 [阶段验收](STAGE_CLOSEOUT.md#写入处置和交班复核) · [本机证据入口](../项目源文件/HANDOFF_INDEX.md)
+
+最终候选、提交与实际远端检查按 `.local/rpf-351/delivery.json` 的同一提交核对。下面各批签收记录仅对应其各自基线。
+
+### RPF-329～338
+
 | 任务 | 本机实测 | 证据 |
 | --- | --- | --- |
 | [RPF-329](https://github.com/MyKr-YSteinsK/runproof/issues/218) | 两种候选从新目录复核四笔原件、原人工接手回执和补件对照。错索引及原件被改时拒绝。 | `.local/rpf-329/packages-final.json` |
@@ -36,7 +42,7 @@
 | [RPF-337](https://github.com/MyKr-YSteinsK/runproof/issues/226) | 回执覆盖两笔待办中的一笔。工作台只列已记录接手的一笔，终端复核仍保留两笔待办。 | `.local/rpf-337/copied-terminal.json` |
 | [RPF-338](https://github.com/MyKr-YSteinsK/runproof/issues/227) | 工具缺待办、报告摘要不符、返回类型有误时拒绝。真实只读工具返回四笔及一笔人工。 | `.local/rpf-338/after-probe-reply.json` · `.local/rpf-338/real-mcp-probe.log` |
 
-十项的 Issue、提交、证据指纹、实际主线和两套检查汇总于 `.local/rpf-338/delivery.json`。最新两种候选见 `.local/rpf-338/packages-final.json`。 [阶段报告](STAGE_CLOSEOUT.md#2026-12-12-批次接手和候选验证) · [证据索引](../项目源文件/HANDOFF_INDEX.md)
+十项的 Issue、提交、证据指纹、实际主线和两套检查汇总于 `.local/rpf-338/delivery.json`。该批两种候选见 `.local/rpf-338/packages-final.json`。 [阶段报告](STAGE_CLOSEOUT.md#2026-12-12-批次接手和候选验证) · [证据索引](../项目源文件/HANDOFF_INDEX.md)
 
 RPF-319～328 的十份本机验收、Issue 和提交记录在 `.local/rpf-328/series-summary.json`。产品 CI 和 Canonical Gate 以包含十份改动的主线提交为检查点，完整回执在 `.local/rpf-328/delivery.json`。 [接手与证据索引](../项目源文件/HANDOFF_INDEX.md#收到保存文件时)
 

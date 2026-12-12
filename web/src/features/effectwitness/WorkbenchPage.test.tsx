@@ -18,6 +18,17 @@ describe("read-only workbench", () => {
       expect(html).toContain("SEPARATE SAMPLE");
     } finally { vi.unstubAllEnvs(); }
   });
+  it("limits the complete package to recorded evidence and the available local Agent", () => {
+    vi.stubEnv("VITE_RPF_COMPLETE_DELIVERY", "1");
+    try {
+      const html = renderToStaticMarkup(<I18nProvider><WorkbenchPage search="" /></I18nProvider>);
+      expect(html).toContain('href="/effectwitness/agent"');
+      expect(html).toContain('href="/effectwitness/recorded"');
+      for (const route of ["/effectwitness", "/effectwitness/live-local", "/effectwitness/explorations"]) {
+        expect(html).not.toContain('href="' + route + '"');
+      }
+    } finally { vi.unstubAllEnvs(); }
+  });
   it("offers all existing destinations without issuing a request during rendering", () => {
     const fetch = vi.spyOn(globalThis, "fetch");
     const html = renderToStaticMarkup(<I18nProvider><WorkbenchPage search="?domain=ops" /></I18nProvider>);

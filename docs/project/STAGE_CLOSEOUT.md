@@ -2,6 +2,20 @@
 
 2026-12-10 · RPF-289 · [Issue #178](https://github.com/MyKr-YSteinsK/runproof/issues/178)
 
+## 写入处置和交班复核
+
+2026-12-12 从上批交付 `7bcaa9aaf3009c73e6afdf43cd04d58d2472cd86` 逐项推进。下表按实测问题分组。 [完整升级路线](UPGRADE_ROADMAP.md)
+
+| 计划与 Issue | 本机验收证据 |
+| --- | --- |
+| [339](https://github.com/MyKr-YSteinsK/runproof/issues/228) · [340](https://github.com/MyKr-YSteinsK/runproof/issues/229) · [341](https://github.com/MyKr-YSteinsK/runproof/issues/230) | 原件内部矛盾不再被后来的正常快照覆盖，前后批次里的相反结论也不会因中间缺读回而丢失。终端与只读 Agent 见 `.local/rpf-339/tests.log`，Chromium 见 `.local/rpf-340/chromium.log`。 |
+| [342](https://github.com/MyKr-YSteinsK/runproof/issues/231) · [343](https://github.com/MyKr-YSteinsK/runproof/issues/232) | 用带匹配新指纹的错误投影检查请求、版本、意图、已核实读回及分类。历史合成正例仍可打开。见 `.local/rpf-343/real.log`。 |
+| [344](https://github.com/MyKr-YSteinsK/runproof/issues/233) · [345](https://github.com/MyKr-YSteinsK/runproof/issues/234) | 三个真实 SDK 对同样四笔返回相同报告，其中一笔待人工。真实 MCP 1.30.0 同样保留待办。漏报和矛盾答复是注入的反例。见 `.local/rpf-344/engines.json` 和 `.local/rpf-345/real-probe.log`。 |
+| [346](https://github.com/MyKr-YSteinsK/runproof/issues/235) · [347](https://github.com/MyKr-YSteinsK/runproof/issues/236) · [348](https://github.com/MyKr-YSteinsK/runproof/issues/237) | 目录中一份凭证被换即拒绝。原回执覆盖的一笔后来补齐，另一笔在新批缺席，仍待人工。网页联合命令在 PowerShell 分别退出 2 和 3。见 `.local/rpf-346/shell.log` 和 `.local/rpf-348/browser.json`。 |
+| [349](https://github.com/MyKr-YSteinsK/runproof/issues/238) · [350](https://github.com/MyKr-YSteinsK/runproof/issues/239) · [351](https://github.com/MyKr-YSteinsK/runproof/issues/240) | 练习使用已保存的六次退款运行与三次配置操作。参与者对六种处置作选择，结果只保留在当前页面。见 `.local/rpf-350/refined/practice.log`。两个最终候选、原件重算、产品 CI 和发行检查见 `.local/rpf-351/delivery.json`。 |
+
+浏览器检查使用 Windows 上的 Chromium 自动化。首轮 Edge 调试管道关闭的记录保留。SDK 首次准备在本机脚本 70 秒时限内未完成，新目录复测通过。没有调用付费模型、操作真实业务、修改发行规则或上传赛事。
+
 ## 2026-12-10 收口
 
 核心能力已经连成一条可交接的路径。用原请求找回会话，看见业务证据和处置，从网页导出原件，最后从独立进程检查。普通 Python 能核对两种保存证据。配对的原 Witness 可证明原执行完成，后来读回仍会按实际状态提示停写与人工复核。 [当前能力](CURRENT_STATE.md#当前能做什么) · [接手索引](../项目源文件/HANDOFF_INDEX.md)

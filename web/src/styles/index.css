@@ -4,3 +4,8 @@
 @import "./features/overview.css";
 @import "./features/statistical.css";
 @import "./features/failure.css";
+
+/* Keep the source-bound historical AppShell intact. The packaged host has no live or job API. */
+html[data-runproof-delivery="reference"] a:is([href="/effectwitness/cross-domain"], [href="/executions"]) {
+  display: none;
+}

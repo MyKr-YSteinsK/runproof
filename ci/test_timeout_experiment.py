@@ -338,6 +338,7 @@ class CompetitionStartupTests(unittest.TestCase):
         self.assertIn("快照读到的版本</dt><dd>1", cards[1])
         self.assertEqual(cards[2].count("无法确认"), 2)
         self.assertIn("没有取得原库快照", cards[2])
+        self.assertIn('href=".local/decision.html"', page)
         self.assertIn("integrations.pydantic_ai.review_saved --entry", page)
         self.assertIn("--handoff-sha256 " + rows[0]["handoffSha256"] + " --save-entry", page)
 
@@ -347,7 +348,9 @@ class CompetitionStartupTests(unittest.TestCase):
         git = which("git")
         self.assertIsNotNone(git)
         competition_review_package._capture_source(git, stage)
+        self.assertTrue((stage / "demo/decision_replay.html").is_file())
         for module, option in (
+            ("demo.check_competition", "--verify-replay"),
             ("integrations.jiuwenswarm.prepare_config_save", "--save-entry"),
             ("integrations.pydantic_ai.review_saved", "--entry-sha256"),
             ("integrations.openjiuwen.batch_archive", "unpack"),

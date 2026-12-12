@@ -114,6 +114,7 @@ export function WorkbenchPage({ search, restrictedRoute = false }: { search: str
   const c = copy[locale];
   const domain = domainFromSearch(search);
   const offline = import.meta.env.VITE_RPF_RECORDED_DELIVERY === "1";
+  const complete = import.meta.env.VITE_RPF_COMPLETE_DELIVERY === "1";
   const offlineLabel = locale === "zh-CN"
     ? "静态演示只提供已记录证据。受控 Lab 和实时 Provider 入口在此包中不可用。"
     : "This static package presents recorded evidence. Controlled Lab and Live Provider are unavailable here.";
@@ -138,7 +139,7 @@ export function WorkbenchPage({ search, restrictedRoute = false }: { search: str
     { name: c.local, detail: c.localDetail, badge: "LOCAL CONTROLLED", href: "/effectwitness" },
     { name: c.live, detail: c.liveDetail, badge: "LIVE PROVIDER", href: "/effectwitness/explorations" },
     { name: c.cross, detail: c.crossDetail, badge: "REVIEWED / LIVE", href: "/effectwitness/cross-domain" },
-  ];
+  ].filter(mode => !complete || ["RECORDED", "REFERENCE AGENT"].includes(mode.badge));
   return <AppShell recorded><div className="ew-workbench">
     <header className="wb-header"><div><span className="wb-eyebrow">{c.eyebrow}</span><h1>{c.title}</h1>
       <p>{offline ? offlineLabel : c.intro}</p><span className="wb-badge">RECORDED · READ ONLY</span></div>
@@ -154,7 +155,10 @@ export function WorkbenchPage({ search, restrictedRoute = false }: { search: str
       <div className="wb-modes">{modes.map(mode => <article key={mode.badge}><span className="wb-tag">{mode.badge}</span><h3>{mode.name}</h3>
         <p>{mode.detail}</p>{offline && mode.badge !== "RECORDED" ? <strong>UNAVAILABLE</strong> :
           <Link href={mode.href}>{mode.badge === "LIVE PROVIDER" ? (zh ? "查看授权入口" : "Review admission") : c.open} →</Link>}</article>)}</div>
-      <p className="wb-note">{offline ? offlineLabel : c.availability}</p></section>
+      <p className="wb-note">{offline ? offlineLabel : complete
+        ? zh ? "本包可运行本机参考 Agent、复核配置保存和清点收到的原件。平台数据为已保存样本。"
+          : "Run the local reference Agent, check a configuration save or inspect received evidence. Platform views use saved samples."
+        : c.availability}</p></section>
     <section className="wb-panel" aria-labelledby="wb-scenario"><h2 id="wb-scenario">{c.scenario}</h2>
       <div className="wb-domain" role="group" aria-label={c.scenario}>{(["order", "ops"] as Domain[]).map(item =>
         <Link key={item} href={workbenchHref(search, item)} current={domain === item}>

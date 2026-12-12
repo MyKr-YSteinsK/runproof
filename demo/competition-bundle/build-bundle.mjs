@@ -60,6 +60,7 @@ checkedDirectory(path.join(repo, ".local", ownerBase));
 if (complete) checkedDirectory(owner);
 else fs.mkdirSync(owner);  // Legacy output is exclusive.
 const env = { TEMP: owner, TMP: owner, VITE_CONTROL_PLANE_DATA_SOURCE: "fixture" };
+if (complete) env.VITE_RPF_COMPLETE_DELIVERY = "1";
 for (const key of ["SystemRoot", "WINDIR", "SystemDrive", "ComSpec"]) {
   if (process.env[key]) env[key] = process.env[key];
 }
@@ -179,7 +180,8 @@ if (complete) {
     "Work on a fresh copy of source/. For each web_build_inputs entry in the root manifest,",
     "copy the archived path (relative to the project ZIP root) to its key (relative to the source copy),",
     "creating parent directories. Existing runtime inputs already have their intended paths.",
-    "Then use the pinned package-lock with npm ci and npm run build. The supplied app/site needs neither step.",
+    "Use npm ci with the pinned lock. Set VITE_RPF_COMPLETE_DELIVERY=1 and VITE_CONTROL_PLANE_DATA_SOURCE=fixture",
+    "for npm run build. The supplied app/site needs neither step.",
     "", "## Architecture boundaries", "",
     "competition_agent.py proposes; competition_agent_session.py gates and executes approved intents;",
     "product_local_ports.py reads receipts in query-only mode; competition_agent_verify.py checks the certificate.",

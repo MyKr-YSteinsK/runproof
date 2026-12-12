@@ -46,6 +46,7 @@ const eventLabels: Record<string, [string, string]> = {
   EXECUTION_STOPPED: ["执行停止", "Execution stopped"],
 };
 const links = [
+  ["/effectwitness/workbench", "证据工作台", "Evidence workbench"],
   ["/agents", "Agent 版本", "Agent versions"], ["/evaluations", "评估", "Evaluations"],
   ["/failures", "故障案例", "Failure cases"], ["/regressions", "回归", "Regressions"],
   ["/release-decisions", "质量门禁", "Quality gates"],

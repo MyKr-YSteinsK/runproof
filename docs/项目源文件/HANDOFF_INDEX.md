@@ -8,7 +8,8 @@
 
 | 想查什么 | 入口 |
 | --- | --- |
-| 2026-12-12 的十项交付和最新候选 | `.local/rpf-338/delivery.json` 记录 Issue、实际提交、原始回执和两套检查。两份 ZIP 及摘要见 `.local/rpf-338/packages-final.json`。 [阶段报告](../project/STAGE_CLOSEOUT.md#2026-12-12-批次接手和候选验证) |
+| RPF-339～351 写入处置和交班 | [升级路线](../project/UPGRADE_ROADMAP.md) · [练习入口](RUNBOOK.md#离线处置练习) · 本机 `.local/rpf-351/delivery.json` 索引提交、两类检查和候选。`.local/rpf-351/packages-final.json` 给出两个 ZIP 的路径与 SHA-256。 |
+| RPF-329～338 十项交付 | `.local/rpf-338/delivery.json` 记录 Issue、实际提交、原始回执和两套检查。两份 ZIP 及摘要见 `.local/rpf-338/packages-final.json`。 [阶段报告](../project/STAGE_CLOSEOUT.md#2026-12-12-批次接手和候选验证) |
 | 当前候选 ZIP 与 Windows 启动验证 | `.local/rpf-333/packages-final.json` 对应新版两种候选。首次启动、停机复核、主线检查与三方 SHA 见 `.local/rpf-333/delivery.json`。 [本机启动](RUNBOOK.md#本地-reference-agent) |
 | RPF-329～332 候选包、WorkSwarm 和补件对照 | 两份工程候选的源码和文件指纹在 `.local/rpf-329/packages-final.json`。本机验收、提交与两套远端检查见 `.local/rpf-332/delivery.json`。 [交付说明](../project/CURRENT_STATE.md#验收与交付) |
 | RPF-319～328 批次证据接手 | `.local/rpf-328/series-summary.json` 对应十个 Issue、提交和本机记录。主线检查与三方 SHA 见 `.local/rpf-328/delivery.json`。 [交付说明](../project/CURRENT_STATE.md#验收与交付) |

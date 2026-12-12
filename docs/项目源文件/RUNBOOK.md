@@ -78,6 +78,18 @@ $demo = $rehearsal.folder
 
 如果出现 `SDK_STARTUP_FAILED`，先核对解释器和依赖锁，再检查本次 `run/framework/` 的审计记录和启动错误。`SDK_REQUIRES_FRESH_PROCESS` 时，按上述命令启动新的 Python 进程。失败目录用于排查，重跑时换用新路径。 [演练讲解顺序](../project/STAGE_CLOSEOUT.md#openjiuwen-复赛演练稿) · [RPF-253](https://github.com/MyKr-YSteinsK/runproof/issues/142)
 
+### 离线处置练习
+
+打开新版离线包的 `index.html`，点击「先做六个处置判断，再看原件」。先试退款 C。此刻查不到业务结果，需要停写，等核对过原请求才决定下一步。作答后可看两个策略各自的提议、控制器决定和关场收据。配置三题来自另外三笔受控保存。页面不联网、不执行写操作，重练会清掉本页选择。打开「只看复盘」可直接浏览证据。
+
+在离线包根目录执行 `& $py -E -S -B -X utf8 verify_review.py`，同时检查文件与原件重算得到的练习页。源码环境下先按下一节准备四个输入，再用下面两条命令。选择已有的本机输出目录，避开两套原件。输出路径必须是新文件。
+
+```powershell
+$inputs = @($refundFolder, '--expect-report-sha256', $refundReportPin, '--config', $configComparison, '--expect-config-index-sha256', $configIndexPin)
+& $py -E -S -B -X utf8 -m demo.check_competition @inputs --save-replay .local/my-review.html
+& $py -E -S -B -X utf8 -m demo.check_competition @inputs --verify-replay .local/my-review.html
+```
+
 ### 核对两种已保存的业务场景
 
 让 `$py` 指向已安装且带 SQLite 的普通 CPython。把已收到的退款目录放进 `.local/rpf-128-129/` 并记为 `$refundFolder`。从可信渠道取得原退款报告的内容摘要 `$refundReportPin`。只核对主场时运行第一条。
@@ -631,6 +643,8 @@ JSON 的 `cases` 保留逐笔核验，`manual_review` 只列出待人工的请�
 
 #### 整目录交接并再次核验
 
+工作台选择「一次清点整个收件目录」，选择包含 `index.json`、`review.json` 和各笔文件的文件夹，填写独立取得的索引指纹。浏览器只核对文件字节和报告关系。缺少或调换原件时，按提示找回原文件，勿改写索引。查看结论后用「在终端复核交接原件」从原件重算。
+
 发送方准备原批量报告、可信报告指纹及原登记。把 `$outgoing` 设为现有 `.local` 父目录下一个尚未存在的目录。每笔提供原登记和对应可信指纹，次序沿用原报告。看到 `handoff.status` 为 `SAVED` 时，输出的 `handoff.index_sha256` 是交给接手人的索引指纹。若还有人工待办，目录仍会保存，命令退出 2。
 
 ```powershell
@@ -688,6 +702,8 @@ JSON 的 `cases` 保留逐笔核验，`manual_review` 只列出待人工的请�
 带可信索引打开工作台的批量报告，再展开「核对人工接手回执」。选择回执 JSON 并填入单独收到的指纹。页面列出回执记录的请求，原人工待办和停写要求继续适用。复制终端命令后可以用同批原件重算。 [RPF-337](https://github.com/MyKr-YSteinsK/runproof/issues/226)
 
 #### 对照补件前后的两批证据
+
+有前批回执时，在工作台对照结果展开「追踪前批人工接手回执」，填入回执和可信摘要。可直接复制联合核验命令。终端也可以在双目录对照命令后追加 `--before-receipt $receipt $receiptPin`。输出 `receipt_progress` 只描述这一份回执。未列出不代表从未有人接手，已记录也不会消除待办。目录或回执错配时停止使用结论。原件有矛盾时，补一张正常快照不能单独证明冲突已经解决。
 
 把原登记和补件后的登记分别传给 `--before-entry` 与 `--after-entry`。每笔都提供自己的可信登记指纹，每边一至八笔。两组都重新核验原件，然后按原请求及可核对的原身份对齐。
 
