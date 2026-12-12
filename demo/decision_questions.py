@@ -141,16 +141,14 @@ def handle(checked, args):
         return decision_review.handle(checked, args)
     packet = deliver(canonical(questions(checked)), [args.folder, args.config],
                      save=args.save_questions, check=args.check_questions)
-    if args.baseline:
-        from demo.decision_versions import compare
+    if args.baseline or args.advice:
+        from demo import decision_versions
 
-        replies = [read_pinned(*pair) for pair in (args.baseline, args.candidate, args.retest) if pair]
-        return compare(checked, replies)
-    if args.advice:
-        replies = [read_pinned(*pair) for pair in args.advice]
+        inputs = (args.baseline, args.candidate, args.retest) if args.baseline else args.advice
+        replies = [read_pinned(*pair) for pair in inputs if pair]
         if args.save_review:
             from demo import decision_review
 
-            return decision_review.handle(checked, args, replies)
-        return assess(checked, replies)
+            return decision_review.handle(checked, args, replies, versioned=bool(args.baseline))
+        return decision_versions.compare(checked, replies) if args.baseline else assess(checked, replies)
     return packet | {"questions": 6}

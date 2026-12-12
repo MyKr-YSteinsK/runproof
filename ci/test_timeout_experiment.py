@@ -512,6 +512,64 @@ class CompetitionStartupTests(unittest.TestCase):
                   patch.object(check_competition, "verify_scenarios", side_effect=AssertionError)):
                 check_competition.main(base + extra)
 
+    def test_version_page_binds_the_order_and_all_three_originals_before_recovery(self):
+        from types import SimpleNamespace
+        from base64 import b64encode
+        from demo import decision_questions as q, decision_review as pages
+
+        original, reply, expected, refund = self.version_replies()
+        answers = [reply({k: "hold" for k, v in expected.items() if v == "close"}), reply({refund: "retry"}), reply({})]
+        # Three maximum-size originals must round-trip without raising the two-reply limit.
+        answers = [raw.ljust(q.LIMIT) for raw in answers]
+        self.enterContext(patch("integrations.openjiuwen.decision_handout.LOCAL", self.root))
+        path = self.root / "three.html"
+        args = SimpleNamespace(folder=self.root / "refund", config=self.root / "config",
+                               verify_review=None, save_review=path, recover_advice=None)
+        result = pages.handle(original, args, answers, versioned=True)
+        page = path.read_bytes()
+        self.assertLessEqual(len(page), pages.VERSION_LIMIT)
+        self.assertGreater(len(page), pages.LIMIT)
+        self.assertNotIn(b"innerHTML", page)
+        self.assertNotIn(b"fetch(", page)
+        args.verify_review = (path, result["review"]["sha256"])
+        for number, raw in enumerate(answers, 1):
+            dest = self.root / f"original-{number}.json"
+            args.recover_advice = (str(number), dest)
+            checked = pages.handle(original, args)
+            self.assertEqual(checked["review"]["status"], "VERIFIED_BY_RECOMPUTATION")
+            self.assertEqual(dest.read_bytes(), raw)
+
+        dest = self.root / "must-not-exist.json"
+        args.recover_advice = ("1", dest)
+        a, b = map(b64encode, answers[:2])
+        for edited in (page.replace(a + b"," + b, b + b"," + a), page.replace(b'"matched_change":1', b'"matched_change":8'),
+                       page + pages.ATTACHMENTS, page.replace(pages.VERSIONS, pages.ATTACHMENTS)):
+            self.assertNotEqual(edited, page)
+            path.write_bytes(edited)
+            args.verify_review = (path, sha256(edited).hexdigest())
+            with self.assertRaises(ValueError):
+                pages.handle(original, args)
+            self.assertFalse(dest.exists())
+
+    def test_version_review_rejects_absent_slots_and_keeps_equal_originals(self):
+        from types import SimpleNamespace
+        from demo import decision_review as pages
+
+        original, reply, _, _ = self.version_replies()
+        a = reply({})
+        self.enterContext(patch("integrations.openjiuwen.decision_handout.LOCAL", self.root))
+        path = self.root / "two.html"
+        args = SimpleNamespace(folder=self.root / "refund", config=self.root / "config",
+                               verify_review=None, save_review=path, recover_advice=None)
+        result = pages.handle(original, args, [a, a], versioned=True)
+        self.assertEqual(pages.originals(path.read_bytes()), [a, a])
+        args.verify_review = (path, result["review"]["sha256"])
+        for number in ("0", "01", "3", "-1"):
+            args.recover_advice = (number, self.root / "missing.json")
+            with self.assertRaisesRegex(ValueError, "ADVICE_NUMBER_UNAVAILABLE"):
+                pages.handle(original, args)
+            self.assertFalse(args.recover_advice[1].exists())
+
     def test_duplicate_advice_inputs_cannot_displace_an_original_pin(self):
         base = ["folder", "--expect-report-sha256", "0" * 64, "--check-questions", "a", "b",
                 "--config", "cfg", "--expect-config-index-sha256", "c" * 64]
@@ -703,6 +761,7 @@ class CompetitionStartupTests(unittest.TestCase):
         self.assertTrue((stage / "demo/decision_replay.html").is_file())
         self.assertTrue((stage / "demo/decision_questions.py").is_file())
         self.assertTrue((stage / "demo/decision_versions.py").is_file())
+        self.assertTrue((stage / "demo/decision_versions.html").is_file())
         for file in ("demo/decision_review.py", "demo/decision_review.html", "integrations/openjiuwen/answer_questions.py",
                      "integrations/openjiuwen/decision_sheet.html", "integrations/openjiuwen/decision_language.js",
                      "integrations/openjiuwen/decision_handout.py", "integrations/openjiuwen/decision_instructions.txt"):

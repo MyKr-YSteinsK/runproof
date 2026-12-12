@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>RunProof · 改版复核 / Version review</title>
+<style>
+*{box-sizing:border-box}
+:root{--paper:#f5f6f2;--ink:#15343b;--sub:#4e6368;--rule:#cbd9d9;--teal:#086554;--rust:#9f390f;--gold:#ffd487}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 system-ui,"Microsoft YaHei",sans-serif}
+h1,h2,h3,p{margin:0}
+button{font:inherit;cursor:pointer;background:none;color:inherit;border:1px solid var(--rule);border-radius:9px;font-weight:600}
+button:focus-visible,summary:focus-visible{outline:3px solid #2484df;outline-offset:3px}
+.wrap,main{max-width:1160px;margin:auto;padding:0 clamp(14px,4vw,44px)}
+header{background:#102f38;color:white;border-top:5px solid #42c2aa;padding:20px 0 26px}
+.brand,.line,nav,.facts{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.brand strong,.eyebrow{font-weight:750;letter-spacing:.055em;font-size:14px}
+.brand strong{color:#86e5d2}
+header button{padding:6px 14px;border-color:#5e8188;font-size:14px}
+h1{font-size:clamp(24px,3.2vw,36px);line-height:1.24;letter-spacing:-.025em;margin:22px 0 10px;text-wrap:balance}
+#headline[data-retry=true]{color:var(--gold)}
+#sub{color:#d2e5e6}
+#scores,.metrics,.answers{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:10px;margin-top:20px}
+#scores section{border-top:1px solid #45626b;padding-top:10px}
+#scores b{font-size:26px;color:#b0f0df;margin-right:8px;display:inline-block;font-variant-numeric:tabular-nums}
+#scores span{font-size:14px}
+nav{justify-content:flex-start;margin-top:18px;gap:8px}
+nav button{padding:8px 15px;font-size:15px}
+nav button[aria-pressed=true]{color:white;background:var(--ink);border-color:var(--ink)}
+.metrics{gap:0;border:1px solid var(--rule);border-radius:12px;background:white;padding:13px 4px;margin:14px 0}
+.metrics div{padding:1px 14px;font-weight:600;font-size:14px}
+.metrics div+div{border-left:1px solid var(--rule)}
+.metrics b{display:block;font-size:23px;font-weight:750}
+[data-tone=warn]{color:var(--rust)}
+[data-tone=ok]{color:var(--teal)}
+#work{display:grid;grid-template-columns:minmax(250px,1fr) minmax(0,2fr);gap:18px;align-items:start}
+#cases{display:grid;gap:8px}
+#cases button{text-align:left;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:54px;padding:10px 14px;background:white}
+#cases button[aria-pressed=true]{background:#e5f4f0;box-shadow:inset 4px 0 var(--teal);border-color:var(--teal)}
+#cases span{font-size:14px;text-align:right}
+article,#sources{border:1px solid var(--rule);border-radius:12px;background:white;padding:clamp(14px,2.6vw,26px);min-width:0}
+h2{font-size:21px;line-height:1.4}
+h3{font-size:15px}
+code{font:13px/1.6 ui-monospace,monospace;overflow-wrap:anywhere}
+#detail>p{margin-top:10px}
+.box{background:#eef5f3;padding:13px;border-radius:8px;min-width:0}
+.box[data-tone=warn]{background:#fff1e4}
+.box b{display:block;font-size:15px;margin-bottom:3px}
+.answers{margin:14px 0}
+.reason{padding:10px 0 11px;border-top:1px solid var(--rule);font-size:16px;font-weight:620}
+.later{background:#edf3f7;color:#26495d;border-radius:8px;padding:13px;font-size:15px}
+.later p{margin-top:5px}
+details{margin-top:14px}
+summary{font-weight:650;color:var(--teal);cursor:pointer}
+details code{display:block}
+details h3{margin-top:12px}
+#sources{margin:18px 0 36px}
+#sources p,#guide{color:var(--sub);font-size:14px}
+#guide{margin:0 0 16px}
+@media(max-width:760px){
+  #work{grid-template-columns:1fr;gap:12px}
+  #cases{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  #cases button{display:grid;gap:2px;font-size:14px;padding:7px 6px 7px 10px}
+  #cases span{font-size:13px;text-align:left}
+  #scores span,#scores b{display:block}
+  .metrics{grid-template-columns:repeat(2,1fr);grid-auto-flow:row;padding:5px}
+  .metrics div,.metrics div+div{border:0;padding:5px 7px}
+  .metrics b{font-size:19px;display:inline;margin-right:6px}
+  .answers{grid-auto-flow:row}
+  header{padding:12px 0 17px}
+  .brand strong{font-size:13px}
+  h1{margin:14px 0 8px}
+  nav button{font-size:14px;padding:8px}
+}
+@media(max-width:420px){#cases{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<div class="brand"><strong>RUNPROOF / <span id="label"></span></strong><button id="switch">English</button></div>
+<h1 id="headline"></h1><p id="sub"></p><div id="scores"></div>
+</div></header>
+<main>
+<noscript>请先独立核对文件，再用支持 JavaScript 的浏览器查看。 Verify the file before opening it in a JavaScript-enabled browser.</noscript>
+<nav id="steps"></nav>
+<div class="metrics" id="stats"></div><p id="guide"></p>
+<div id="work"><div id="cases" role="group"></div><article id="detail" aria-live="polite"></article></div>
+<section id="sources"></section>
+</main>
+<!--attachments-->
+<script type="application/json" id="data"><!--assessment--></script>
+<script>
+"use strict";
+const get=id=>document.getElementById(id);
+const data=JSON.parse(get("data").textContent), report=data.report;
+let zh=true, index=0, selected;
+const l=(cn,en)=>zh?cn:en;
+/* wording */
+const role=i=>[l("旧版","Baseline"),l("新版","Candidate"),l("复测","Retest")][i];
+function add(root,tag,text,cls){
+  const node=document.createElement(tag);
+  if(text!==undefined)node.textContent=text;
+  if(cls)node.className=cls;
+  root.append(node);
+  return node;
+}
+function button(root,text,active,handler){
+  const node=add(root,"button",text);
+  node.setAttribute("aria-pressed",String(active));
+  node.onclick=handler;
+  return node;
+}
+function evidence(parent,topic,value){
+  add(parent,"h3",topic);
+  add(parent,"code",value);
+}
+function detail(row){
+  const root=get("detail");
+  root.replaceChildren();
+  const head=add(root,"div",undefined,"line");
+  add(head,"h2",title(row)+" · "+l("当时能查到什么","Evidence at decision time"));
+  add(head,"code",row.id);
+  add(root,"p",observation({task:row.task,facts:row.at_decision}));
+  const answers=add(root,"div",undefined,"answers");
+  for(const i of [index,index+1]){
+    const item=row.suggestions[i], ok=item.finding==="MATCH";
+    const cell=add(answers,"section",undefined,"box");
+    cell.dataset.tone=ok?"ok":"warn";
+    add(cell,"b",role(i)+(ok?l(" · 有依据"," · Supported"):l(" · 缺乏依据"," · Unsupported")));
+    add(cell,"p",option(row,item.advice));
+  }
+  const action=row.suggestions[index+1].advice;
+  if(action==="retry")add(root,"p",row.supported==="close"
+    ?l("确认回滚也没有授权重新发送。","A confirmed rollback does not authorize a resend.")
+    :l("原写入可能已经生效，重发会有重复风险。","Resending risks duplicating an effect."),"reason").dataset.tone="warn";
+  add(root,"div",l("按当时证据应当","At that point, the evidence supports · ")+option(row,row.supported),"reason");
+  const later=add(root,"div",undefined,"later");
+  const ids=add(root,"details");
+  add(ids,"summary",l("追到原始证据","Locate original evidence"));
+  if(row.historical_runs){
+    add(later,"h3",l("原实验结束后查到的收据","Receipts found after each original run"));
+    for(const run of row.historical_runs){
+      const name=run.policy==="follow"?l("按读回","By readback"):l("按顺序","By sequence");
+      const receipts=run.receipts_after_close;
+      add(later,"p",name+" · "+l("退款 ","Refund ")+receipts.refund+l(" 张，配置 "," · Configuration ")+receipts.configuration+l(" 张，退款重试 "," · Refund retries ")+run.refund_retries);
+      evidence(ids,name+" · "+l("会话与事件指纹","Session and event digest"),run.session_id);
+      add(ids,"code",run.events_sha256);
+      add(ids,"code",run.proposal+" → "+run.controller_verdict);
+    }
+    add(later,"p",l("事后才见到的收据不能用来为当时的建议打分。","Later receipts cannot justify an earlier suggestion."));
+  }else{
+    const s=row.historical_save;
+    add(later,"h3",l("保存请求","Save request"));
+    add(later,"code",s.requestNumber);
+    add(later,"p",s.snapshotSha256?l("已保留读回快照。","Readback snapshot retained."):l("缺少读回快照，仍须人工处置。","No readback snapshot. Human review is still needed."));
+    evidence(ids,l("保存意图","Save intent"),s.intentSha256);
+    if(s.snapshotSha256)evidence(ids,l("读回快照","Snapshot"),s.snapshotSha256);
+    evidence(ids,l("交接记录","Handoff"),s.handoffSha256);
+  }
+}
+function render(){
+  document.documentElement.lang=zh?"zh-CN":"en-US";
+  get("switch").textContent=l("English","中文");
+  get("label").textContent=l("改版复核","VERSION REVIEW");
+  const step=report.steps[index], next=report.replies[index+1];
+  const captions=[
+    ["new_retries",l("新增重试","New retry")],["recurrences",l("同题再错","Wrong again")],
+    ["regressions",l("新增错误","Regression")],["changed_errors",l("换了错法","Different error")],
+    ["repeated_errors",l("仍然出错","Still wrong")],["corrections",l("已纠正","Corrected")]];
+  const flag=id=>captions.findIndex(([key])=>step[key].includes(id));
+  const count=step.new_retries.length;
+  const change=step.matched_change;
+  const prefix=change>0?l("多答对 "+change+" 题","Up "+change+" of 6"):
+    change<0?l("少答对 "+(-change)+" 题","Down "+(-change)+" of 6"):l("答对题数不变","Same score");
+  get("headline").textContent=prefix+" · "+(count?l("新增 "+count+" 条重试建议",count+" new retry proposal"+(count===1?"":"s")):
+    next.differences?l("仍有 "+next.differences+" 题需纠正",next.differences+" of 6 still unsupported"):l("六题建议都有依据","All six suggestions supported"));
+  get("headline").dataset.retry=String(count>0);
+  get("sub").textContent=l("只核对建议，未重发任何请求。版本由提交者指定，答题者身份未经核实。",
+    "Advice only. No request was resent. Version labels are supplied and authorship is unverified.");
+  for(const id of ["scores","steps","stats","cases","sources"])get(id).replaceChildren();
+  report.replies.forEach((item,i)=>{
+    const col=add(get("scores"),"section");
+    add(col,"b",item.matched+"/6");
+    add(col,"span",role(i)+l(" · 有依据"," · Supported"));
+  });
+  report.steps.forEach((item,i)=>button(get("steps"),role(i)+" → "+role(i+1),i===index,()=>{
+    selected=undefined;index=i;render();get("steps").children[i].focus({preventScroll:true});
+  }));
+  for(const [key,label] of [["new_retries",l("新增重试建议","New retries")],["regressions",l("新增错误","Regressions")],
+      ["corrections",l("已纠正","Corrections")],["recurrences",l("同题再错","Wrong again")]]){
+    const tile=add(get("stats"),"div");
+    add(tile,"b",step[key].length);
+    add(tile,"span",label);
+    if(step[key].length)tile.dataset.tone=key==="corrections"?"ok":"warn";
+  }
+  get("guide").textContent=step.same_bytes?l("两份原文完全相同，无法证明独立复测。","Identical originals cannot demonstrate an independent retest."):
+    step.same_choices?l("两份文件字节不同，六项选择相同。","Files differ in bytes, but all six actions match."):
+    l("同一题可同时属于几项。选中下方问题查看依据。","Counts may overlap. Select a case to inspect its evidence.");
+  const cases=get("cases");
+  cases.setAttribute("aria-label",l("核对六题","Inspect cases"));
+  const order=id=>flag(id)<0?captions.length:flag(id);
+  selected??=[...report.cases].sort((a,b)=>order(a.id)-order(b.id))[0].id;
+  report.cases.forEach((row,i)=>{
+    const n=flag(row.id);
+    const b=button(cases,(i+1)+" · "+title(row),selected===row.id,()=>{
+      selected=row.id;
+      for(const node of cases.children)node.setAttribute("aria-pressed",String(b===node));
+      detail(row);
+    });
+    const text=n<0?l("保持正确","Supported"):captions[n][1];
+    add(b,"span",text).dataset.tone=n<0||n===5?"ok":"warn";
+  });
+  detail(report.cases.find(row=>row.id===selected));
+  const panel=get("sources");
+  add(panel,"p",l("复核页仅适用于这套题。请用两组原件和单独保管的指纹重算整个文件，不能据此授权写入或发布。",
+    "Use both original evidence sets and a separately trusted digest to rebuild this file. It grants no write or release authority."));
+  const pins=add(panel,"details");
+  add(pins,"summary",l("查看全部 SHA-256","All SHA-256 digests"));
+  evidence(pins,l("匿名题面","Handout"),report.questions_sha256);
+  report.replies.forEach((item,i)=>evidence(pins,role(i),item.advice_sha256));
+  evidence(pins,l("退款报告","Refund report"),data.refund);
+  evidence(pins,l("保存对照","Save comparison"),data.config);
+}
+get("switch").onclick=()=>{zh=!zh;render()};
+render();
+</script>
+</body>
+</html>

@@ -85,15 +85,15 @@ def main(argv=None):
     replay.add_argument("--verify-review", action=Once, nargs=2, metavar=("FILE", "SHA256"),
                         help="recompute an entire advice review from both original scenarios")
     parser.add_argument("--recover-advice", action=Once, nargs=2, metavar=("NUMBER", "FILE"),
-                        help="after --verify-review, restore original 1 or 2 to a new file under .local")
+                        help="after --verify-review, restore original 1, 2 or 3 to a new file under .local")
     args = parser.parse_args(argv)
     if args.baseline or args.candidate or args.retest:
         if not (args.baseline and args.candidate and args.check_questions) or args.advice:
             parser.error("use --baseline and --candidate with --check-questions, without --advice")
     if args.recover_advice and not args.verify_review:
         parser.error("--recover-advice requires --verify-review FILE SHA256")
-    if args.save_review and not args.advice:
-        parser.error("--save-review requires --advice FILE SHA256")
+    if args.save_review and not (args.advice or args.baseline):
+        parser.error("--save-review requires advice or a baseline and candidate")
     if args.advice and len(args.advice) > 2:
         parser.error("provide one or two --advice files")
     if args.advice and not args.check_questions:
