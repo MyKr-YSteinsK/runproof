@@ -50,6 +50,7 @@ if (!/^[a-f0-9]{40}$/.test(source)) throw Error("SOURCE_REQUIRED");
 const webConfig = ["index.html", "package.json", "package-lock.json", "vite.config.ts", "tsconfig.json"];
 const inputs = ["web", ...webConfig, ...runtime, "demo/competition-bundle",
   "integrations/openjiuwen/decision_language.js", "integrations/openjiuwen/decision_sheet.html",
+  "demo/decision_review.html",
   "runtime/runproof_runtime/models.py", "runtime/runproof_runtime/effectwitness/competition_agent*.py"];
 if (complete) inputs.push("runtime/runproof_runtime/effectwitness/local_demo_gateway.py",
   "integrations/openjiuwen", "integrations/langgraph", "integrations/pydantic_ai",
@@ -153,7 +154,7 @@ if (complete) {
   const platform = ["agent.py", "agent_contract.py", "deepseek_provider.py", "runner.py", "durable_worker.py",
     "verifier.py", "evaluation.py"].map(name => runtimeRoot + name);
   const sources = new Set([...pythonClosure([...appFiles, ...platform, ...allResearch]), ...webConfig, ...configVerifier,
-    ...batchVerifier,
+    ...batchVerifier, "demo/decision_review.html",
     ...tracked("web/src", "control-plane/src", "control-plane/pom.xml", "integrations/jiuwenswarm",
       "runtime/requirements.txt", "demo/competition-bundle")]);
   const fixtureCopies = new Map();

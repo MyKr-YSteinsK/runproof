@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { practicePin, type Handout } from "./decisionFiles";
 import { TraceDetails, TraceSummary } from "./DecisionTrace";
+import { DecisionExport } from "./DecisionExport";
 import type { DecisionTrace } from "./decisionRecord";
 import { decisionLanguage } from "../../../../integrations/openjiuwen/decision_language.js";
 import type { Label } from "./DecisionExercise";
@@ -77,6 +78,8 @@ export function DecisionReview({ input, review, labels, l, edit, trace }: Props)
       <p role="status">{trace === null
         ? l("未能核对历史记录，已隐藏原运行信息。", "Could not check the historical record. Original runs are hidden.")
         : l("正在核对历史记录…", "Checking the historical record…")}</p>}
+    {trace && <DecisionExport key={review.results.map(r => r.reply.pin).join(".")} input={input}
+      replies={review.results.map(r => r.reply)} l={l} />}
     <div className="dq-filter" role="group" aria-label={l("筛选题目", "Filter cases")}>
       <button type="button" aria-pressed={mode === "all"} onClick={() => setMode("all")}>{l("全部", "All")} · {total}</button>
       <button type="button" aria-pressed={mode === "problems"} onClick={() => setMode("problems")} disabled={!count}>

@@ -87,7 +87,7 @@ def member_admitted(name, mode):
     parts = name.split("/")
     return (not any(p in {"", ".", ".."} or p.startswith(".") for p in parts)
             and (name in EXACT or name in CONFIG_MEMBERS or name in BATCH_MEMBERS or name in WORKSWARM_MEMBERS
-                 or name in BRIEF_MEMBERS or name in COMPARISON_MEMBERS
+                 or name in BRIEF_MEMBERS or name in COMPARISON_MEMBERS or name == REVIEW_TEMPLATE
                  or name in HISTORY_MEMBERS or name in SERIES_MEMBERS or name in ANSWER_MEMBERS
                  or APP.fullmatch(name) is not None or SOURCE.fullmatch(name) is not None)
             and stat.S_ISREG(mode) and not mode & 0o111)
@@ -154,9 +154,14 @@ QUESTIONS_FILE = "source/web/src/features/effectwitness/decisionPractice.json"
 QUESTIONS_SHA256 = "d57239df3cb929e845d15ac493125f32bf3b6a854d46f2d64ba679ca95715492"
 TRACE_FILE = "source/web/src/features/effectwitness/decisionHistory.json"
 TRACE_SHA256 = "94ba99117c9aa50ffc539034ed03d56bd5f966779715e4e2ef5dcf3765c86923"
+REVIEW_TEMPLATE = "source/demo/decision_review.html"
+REVIEW_TEMPLATE_DIGEST = "90a986fe33d3471445712c473cfb75ed7e42f8f066e15e749507690cce7a3f2c"
 
 
 def check_answer_members(files):
+    if REVIEW_TEMPLATE in files or b"decision_review.html" in files.get("source/web/src/features/effectwitness/decisionVerdict.ts", b""):
+        if digest(files.get(REVIEW_TEMPLATE, b"")) != REVIEW_TEMPLATE_DIGEST or TRACE_FILE not in files:
+            raise ValueError("DECISION_REVIEW_TEMPLATE")
     if TRACE_FILE in files or b"decisionHistory.json" in files.get("source/web/src/features/effectwitness/decisionRecord.ts", b""):
         if digest(files.get(TRACE_FILE, b"")) != TRACE_SHA256 or QUESTIONS_FILE not in files:
             raise ValueError("DECISION_TRACE_DIGEST")
@@ -373,6 +378,22 @@ class AdmissionTests(unittest.TestCase):
                 check_batch_verifier_members(files | marker)
         with self.assertRaisesRegex(ValueError, "^BATCH_VERIFIER_MEMBERS$"):
             check_batch_verifier_members(dict.fromkeys(HISTORY_MEMBERS, b"history"))
+
+    def test_verdict_template_is_exact_and_not_a_general_html_exception(self):
+        root = Path(__file__).resolve().parents[1]
+        current = dict.fromkeys(ANSWER_MEMBERS | BATCH_MEMBERS, b"same") | {
+            "source/web/src/features/effectwitness/decisionVerdict.ts": b"decision_review.html",
+            **{name: (root / name.removeprefix("source/")).read_bytes().replace(b"\r\n", b"\n")
+               for name in (TRACE_FILE, QUESTIONS_FILE, REVIEW_TEMPLATE)},
+        }
+        check_answer_members(current)
+        self.assertTrue(member_admitted(REVIEW_TEMPLATE, stat.S_IFREG | 0o644))
+        self.assertFalse(member_admitted("source/demo/other.html", stat.S_IFREG | 0o644))
+        for key in (TRACE_FILE, REVIEW_TEMPLATE):
+            with self.assertRaisesRegex(ValueError, "^DECISION_REVIEW_TEMPLATE$"):
+                check_answer_members({k: v for k, v in current.items() if k != key})
+        with self.assertRaisesRegex(ValueError, "^DECISION_REVIEW_TEMPLATE$"):
+            check_answer_members(current | {REVIEW_TEMPLATE: current[REVIEW_TEMPLATE] + b" "})
 
     def test_decision_record_requires_the_original_handout_and_exact_trace(self):
         root = Path(__file__).resolve().parents[1]

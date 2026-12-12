@@ -1,6 +1,7 @@
 import { origin, reading, type Reading } from "./batchComparisonModel";
 import { isHash, openBatchHandoff, readPinnedJson, record, requestKey, type EvidenceFile, type Tool } from "./batchReportModel";
 import { evidenceSha256 } from "./productLocalApi";
+import { canonicalJson } from "./canonicalJson";
 
 const maxBytes = 1536 * 1024;
 type Receipt = { batch: number; sha256: string };
@@ -11,11 +12,8 @@ export type SeriesInput = {
 export type SeriesSource = ReturnType<typeof origin>;
 export const invalidSeries = () => new Error("INVALID_BATCH_DOSSIER");
 
-// Same ASCII JSON encoding as the Python producer. Field names are fixed ASCII names.
 export function canonicalFile(value: unknown) {
-  const text = JSON.stringify(value, (_, item: unknown) => record(item)
-    ? Object.fromEntries(Object.keys(item).sort().map(key => [key, item[key]])) : item);
-  return new Blob([text.replace(/[\u007f-\uffff]/g, ch => "\\u" + ch.charCodeAt(0).toString(16).padStart(4, "0")), "\n"]);
+  return new Blob([canonicalJson(value), "\n"]);
 }
 
 function receiptsFor(value: unknown, count: number): Receipt[] {

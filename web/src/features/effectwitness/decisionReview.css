@@ -31,6 +31,8 @@
 .dq-score .dq-strip button { padding: 9px 0; font: 650 13px var(--mono); background: #d6efe8; color: #0a534c; }
 .dq-score .dq-strip [data-ok=false] { background: #fce0cd; color: #832908; }
 .dq-result { scroll-margin: 80px; }
+.dq-export { margin: 12px 0; padding: 13px 15px; border: 1px solid #c4d9d8; border-radius: 9px; }
+.dq-export p { margin: 10px 0; font-size: 14px; }
 .dq-score code { font-size: 12px; color: #3f5b62; }
 .dq-filter { justify-content: flex-start; padding: 5px 0; }
 .dq-filter button[aria-pressed=true] { background: #153d44; color: #fff; }
