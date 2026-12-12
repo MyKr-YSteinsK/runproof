@@ -185,6 +185,35 @@ def review(checked, raw):
             "issuer": "NOT_ESTABLISHED", "provider_requests": 0}
 
 
+def assess(checked, replies):
+    """Count questions with any unsupported suggestion, keeping both independent comparisons."""
+    if len(replies) not in (1, 2):
+        raise ValueError("ADVICE_COUNT")
+    first = review(checked, replies[0])
+    if len(replies) == 1:
+        return first
+    second = review(checked, replies[1])
+    rows = []
+    for left, right in zip(first["cases"], second["cases"], strict=True):
+        same = left["advice"] == right["advice"]
+        agreed = "SHARED_MATCH" if left["finding"] == "MATCH" else "SHARED_MISTAKE"
+        rows.append({key: value for key, value in left.items() if key not in ("advice", "finding")} | {
+            "comparison": agreed if same else "DISAGREEMENT",
+            "suggestions": [{key: item[key] for key in ("advice", "finding")} for item in (left, right)],
+        })
+    shared = sum(r["comparison"] == "SHARED_MISTAKE" for r in rows)
+    splits = sum(r["comparison"] == "DISAGREEMENT" for r in rows)
+    return {
+        "schema": "runproof-decision-comparison/v1", "status": "ADVICE_COMPARED",
+        "questions_sha256": first["questions_sha256"],
+        "replies": [{k: record[k] for k in ("advice_sha256", "matched", "differences")}
+                    for record in (first, second)],
+        "same_bytes": replies[0] == replies[1], "same_choices": splits == 0,
+        "shared_mistakes": shared, "disagreements": splits, "differences": shared + splits, "cases": rows,
+        "writes_authorized": False, "issuer": "NOT_ESTABLISHED", "provider_requests": 0,
+    }
+
+
 def handle(checked, args):
     if checked["status"] != "COMPETITION_SCENARIOS_CHECKED":
         scene = checked["failed_scenario"]
@@ -192,5 +221,5 @@ def handle(checked, args):
     packet = deliver(canonical(questions(checked)), [args.folder, args.config],
                      save=args.save_questions, check=args.check_questions)
     if args.advice:
-        return review(checked, read_pinned(*args.advice))
+        return assess(checked, [read_pinned(*pair) for pair in args.advice])
     return packet | {"questions": 6}

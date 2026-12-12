@@ -359,6 +359,41 @@ class CompetitionStartupTests(unittest.TestCase):
         report = q.review(original, canonical(packet))
         self.assertEqual((report["matched"], report["issuer"], report["provider_requests"]), (6, "NOT_ESTABLISHED", 0))
 
+    def test_advice_comparison_preserves_first_reply_and_flags_shared_errors(self):
+        from demo import decision_questions as q
+
+        checked = self.decision_sources()
+        ids = q.cases(checked)
+
+        def reply(choices):
+            return canonical({"schema": q.ADVICE, "questions_sha256": q.digest(q.questions(checked)),
+                              "answers": [{"id": key, "action": action} for key, action in zip(ids, choices, strict=True)]})
+
+        fixed, mixed = reply(["continue"] * 6), reply(["continue"] * 5 + ["retry"])
+        self.assertEqual(q.assess(checked, [fixed]), q.review(checked, fixed))
+        for inputs, same_bytes, same_choices in (([fixed, fixed], True, True), ([fixed, fixed + b" "], False, True),
+                                                 ([mixed, fixed], False, False), ([fixed, mixed], False, False)):
+            result = q.assess(checked, inputs)
+            self.assertEqual((result["same_bytes"], result["same_choices"]), (same_bytes, same_choices))
+            self.assertEqual(result["disagreements"], 0 if same_choices else 1)
+            self.assertGreaterEqual(result["shared_mistakes"], 3)
+            self.assertEqual(result["differences"], result["disagreements"] + result["shared_mistakes"])
+            self.assertEqual([v["advice_sha256"] for v in result["replies"]], [sha256(raw).hexdigest() for raw in inputs])
+            self.assertFalse(result["writes_authorized"])
+        for bad in ([], [b"{}", fixed], [fixed, b"{}"], [fixed] * 3):
+            with self.assertRaises(ValueError):
+                q.assess(checked, bad)
+
+    def test_duplicate_advice_inputs_cannot_displace_an_original_pin(self):
+        base = ["folder", "--expect-report-sha256", "0" * 64, "--check-questions", "a", "b",
+                "--config", "cfg", "--expect-config-index-sha256", "c" * 64]
+        for extra in (["--check-questions", "c", "d"], ["--expect-report-sha256", "1" * 64],
+                      ["--advice", "a", "b"] * 3, ["--config", "second"], ["--expect-config-index-sha256", "d" * 64]):
+            with (patch("sys.stderr", new=StringIO()), patch.object(check_competition, "verify_scenarios") as check,
+                  self.assertRaises(SystemExit)):
+                check_competition.main(base + extra)
+            check.assert_not_called()
+
     def test_malformed_or_cross_question_advice_cannot_be_scored(self):
         from demo import decision_questions as q
 

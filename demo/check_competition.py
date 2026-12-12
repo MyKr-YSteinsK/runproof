@@ -56,22 +56,31 @@ def print_summary(result, locale):
         print(message, file=sys.stderr)
 
 
+class Once(argparse.Action):
+    def __call__(self, parser, namespace, values, option_string=None):
+        if getattr(namespace, self.dest, None) is not None:
+            parser.error(f"{option_string} cannot be repeated")
+        setattr(namespace, self.dest, values)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("folder", type=Path, help="openJiuwen rehearsal directory with both pages and its original run")
-    parser.add_argument("--expect-report-sha256", required=True, help="trusted content SHA-256 of the openJiuwen report")
-    parser.add_argument("--config", type=Path, help="received comparison directory for the optional ConfigCenter scenario")
-    parser.add_argument("--expect-config-index-sha256", help="trusted byte SHA-256 of ConfigCenter comparison.json")
-    parser.add_argument("--summary", choices=tuple(REFUND_SUMMARY), help="print verified dispositions to stderr")
+    parser.add_argument("--expect-report-sha256", action=Once, required=True, help="trusted content SHA-256 of the openJiuwen report")
+    parser.add_argument("--config", action=Once, type=Path, help="received comparison directory for the optional ConfigCenter scenario")
+    parser.add_argument("--expect-config-index-sha256", action=Once, help="trusted byte SHA-256 of ConfigCenter comparison.json")
+    parser.add_argument("--summary", action=Once, choices=tuple(REFUND_SUMMARY), help="print verified dispositions to stderr")
     replay = parser.add_mutually_exclusive_group()
-    replay.add_argument("--save-replay", type=Path, help="write a new offline decision replay under .local")
-    replay.add_argument("--verify-replay", type=Path, help="recompute and compare an existing offline replay")
-    replay.add_argument("--save-questions", type=Path, help="save only the observations known at decision time under .local")
-    replay.add_argument("--check-questions", nargs=2, metavar=("FILE", "SHA256"),
+    replay.add_argument("--save-replay", action=Once, type=Path, help="write a new offline decision replay under .local")
+    replay.add_argument("--verify-replay", action=Once, type=Path, help="recompute and compare an existing offline replay")
+    replay.add_argument("--save-questions", action=Once, type=Path, help="save only the observations known at decision time under .local")
+    replay.add_argument("--check-questions", action=Once, nargs=2, metavar=("FILE", "SHA256"),
                         help="check the received questions against both original scenarios")
-    parser.add_argument("--advice", nargs=2, metavar=("FILE", "SHA256"),
-                        help="compare a saved reply against the verified questions (2 for differences, 3 for invalid input)")
+    parser.add_argument("--advice", action="append", nargs=2, metavar=("FILE", "SHA256"),
+                        help="check one or two replies in order (repeat once to compare, 2 for differences, 3 for invalid input)")
     args = parser.parse_args(argv)
+    if args.advice and len(args.advice) > 2:
+        parser.error("provide one or two --advice files")
     if args.advice and not args.check_questions:
         parser.error("--advice requires --check-questions FILE SHA256")
     if (args.config is None) != (args.expect_config_index_sha256 is None):
@@ -94,6 +103,10 @@ def main(argv=None):
             matches = (f"{outcome['matched']} / 6 项符合当时的证据，复盘不授权写入。"
                        if args.summary == "zh-CN" else f"{outcome['matched']} / 6 supported at decision time. No write authority.")
             print(matches, file=sys.stderr)
+        elif args.summary and outcome["status"] == "ADVICE_COMPARED":
+            shared, splits = outcome["shared_mistakes"], outcome["disagreements"]
+            print(f"两份建议有 {splits} 处分歧，另有 {shared} 处相同错误。未核实来源身份。" if args.summary == "zh-CN"
+                  else f"{splits} disagreements and {shared} shared mistakes. Sources not authenticated.", file=sys.stderr)
         elif args.summary:
             print(("六题文件" if args.summary == "zh-CN" else "Question file"), outcome["status"],
                   outcome.get("reason", outcome.get("sha256")), file=sys.stderr)
