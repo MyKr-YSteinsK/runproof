@@ -2,6 +2,10 @@
 
 从 [当前状态](../project/CURRENT_STATE.md) 读取主线检查、已验收能力和下一轮工作。首次接手先查 [根规则](../../AGENTS.md)。现行采证和历史版本的来源见 [阶段报告](../project/STAGE_CLOSEOUT.md#2026-12-10-收口) 和 [维护归档](../history/MAINTENANCE_ARCHIVE.md)。
 
+## 连续调查
+
+[五笔练习](RUNBOOK.md#三批交班练习与独立核验) · [十六份计划](../project/STAGE_CLOSEOUT.md#连续调查与缺件推演)。从 `.local/rpf-375/before.log` 查非相邻冲突，`.local/rpf-380/sdk.json` 查两种 SDK，`.local/rpf-387/executed.jsonl` 查实拷命令，`.local/rpf-388/after.log` 查缺件结果，`.local/rpf-389/browser-suite.log` 查浏览器回归。两种新解压目录的命令、退出码与包指纹在 `.local/rpf-390/` 的 `final-*.json` 和 `packages-final.json`。同目录 `delivery.json` 对齐提交和远端结果，`evidence-index.json` 定位验收归档。
+
 ## 单笔调查与接手
 
 RPF-364～374 的[操作手册](RUNBOOK.md#按原请求调查补件和接手)和[逐批验收](../project/STAGE_CLOSEOUT.md#按请求调查补件与接手)对应本机 `.local/rpf-374/`。从 `delivery.json` 查十一份 Issue、提交、SDK 与远端检查，从 `packages-final.json` 查两种工程包的实际位置和指纹。`evidence-index.json` 记录验收压缩包的指纹，内部 `index.json` 列出各文件。

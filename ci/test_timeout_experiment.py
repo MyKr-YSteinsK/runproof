@@ -342,6 +342,10 @@ class CompetitionStartupTests(unittest.TestCase):
         self.assertIn('href=".local/decision.html"', page)
         guide = Path(competition_review_package.__file__).parent / "competition-bundle" / "START_HERE.zh-CN.md"
         lines = guide.read_text(encoding="utf-8").splitlines()
+        exercise = competition_review_package.PRACTICE_COMMAND
+        self.assertIn(exercise, unescape(page))
+        for file in (guide, guide.with_name("README-COMPLETE.zh-CN.md")):
+            self.assertIn(exercise.replace("--kit ", "--kit ../source/"), file.read_text(encoding="utf-8"))
         investigation, = [line for line in lines if "--investigate-key $caseKey" in line]
         self.assertIn(investigation, unescape(page))
         self.assertIn("--verify-comparison $comparison --comparison-sha256 $comparisonPin", investigation)
@@ -364,6 +368,8 @@ class CompetitionStartupTests(unittest.TestCase):
         self.assertIsNotNone(git)
         competition_review_package._capture_source(git, stage)
         self.assertTrue((stage / "demo/decision_replay.html").is_file())
+        example = stage / competition_review_package.PRACTICE
+        self.assertEqual(sha256(example.read_bytes()).hexdigest(), competition_review_package.PRACTICE_SHA256)
         for module, option in (
             ("demo.check_competition", "--verify-replay"),
             ("integrations.jiuwenswarm.prepare_config_save", "--save-entry"),
@@ -371,6 +377,7 @@ class CompetitionStartupTests(unittest.TestCase):
             ("integrations.openjiuwen.batch_archive", "unpack"),
             ("integrations.openjiuwen.batch_handoff", "verify"),
             ("integrations.openjiuwen.compare_saved_batches", "--before-handoff"),
+            ("integrations.openjiuwen.investigate_series", "--assess-loss"),
             ("integrations.openjiuwen.manual_receipt", "verify"),
         ):
             with self.subTest(module=module):

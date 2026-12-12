@@ -27,6 +27,8 @@ HISTORY_MEMBERS = {"app/" + HISTORY_FILE, "source/" + HISTORY_FILE}
 SERIES_FILE = "integrations/openjiuwen/investigate_series.py"
 KIT_FILE = "integrations/openjiuwen/series_kit.py"
 SERIES_FILES = {SERIES_FILE, KIT_FILE}
+PRACTICE_FILE = "source/web/src/features/effectwitness/seriesPractice.json"
+PRACTICE_SHA256 = "e1616d6c32f8fcf90999ce411aa7e1d7a154b6463a777649e9e6a39b9710981d"
 SERIES_MEMBERS = {f"{prefix}/{name}" for prefix in ("app", "source") for name in SERIES_FILES}
 WORKSWARM_FILES = {f"integrations/jiuwenswarm/{name}" for name in (
     "__init__.py", "mcp_readonly.py", "prepare_saved_batch.py", "probe_saved_batch.py", "requirements.txt",
@@ -95,8 +97,11 @@ def check_batch_verifier_members(files):
     legacy = {"source/integrations/jiuwenswarm/" + name + ".py"
               for name in ("config_save", "saved_files", "saved_request")}
     # Earlier complete archives predate request histories. Only those can omit both copies.
-    series = bool(SERIES_MEMBERS & files.keys()) or any(
-        b"investigate_series" in files.get(prefix + "START_HERE.zh-CN.md", b"") for prefix in ("", "app/"))
+    guides = [files.get(prefix + "START_HERE.zh-CN.md", b"") for prefix in ("", "app/")]
+    practice = PRACTICE_FILE in files or any(b"seriesPractice.json" in guide for guide in guides)
+    if practice and digest(files.get(PRACTICE_FILE, b"")) != PRACTICE_SHA256:
+        raise ValueError("SERIES_PRACTICE_DIGEST")
+    series = practice or bool(SERIES_MEMBERS & files.keys()) or any(b"investigate_series" in g for g in guides)
     if series:
         if not SERIES_MEMBERS <= files.keys():
             raise ValueError("SERIES_MEMBERS")
@@ -325,6 +330,21 @@ class AdmissionTests(unittest.TestCase):
             check_batch_verifier_members(old | {"app/START_HERE.zh-CN.md": b"investigate_series"})
         with self.assertRaisesRegex(ValueError, "^REQUEST_HISTORY_MEMBERS$"):
             check_batch_verifier_members({k: v for k, v in current.items() if k not in HISTORY_MEMBERS})
+
+    def test_series_practice_is_exact_and_requires_a_verifier(self):
+        current = dict.fromkeys(BATCH_MEMBERS | HISTORY_MEMBERS | SERIES_MEMBERS, b"paired")
+        raw = (Path(__file__).resolve().parents[1] / PRACTICE_FILE.removeprefix("source/")).read_bytes()
+        self.assertEqual(digest(raw), PRACTICE_SHA256)
+        check_batch_verifier_members(current | {PRACTICE_FILE: raw})
+        with self.assertRaisesRegex(ValueError, "^SERIES_MEMBERS$"):
+            check_batch_verifier_members({PRACTICE_FILE: raw})
+        for prefix in ("", "app/"):
+            guide = {prefix + "START_HERE.zh-CN.md": b"seriesPractice.json"}
+            with self.assertRaisesRegex(ValueError, "^SERIES_PRACTICE_DIGEST$"):
+                check_batch_verifier_members(current | guide)
+        for damaged in (raw[:-1], raw[:-1] + b"\r\n", raw.replace(b"CHECKOUT", b"CHECK0UT")):
+            with self.assertRaisesRegex(ValueError, "^SERIES_PRACTICE_DIGEST$"):
+                check_batch_verifier_members(current | {PRACTICE_FILE: damaged})
 
     def test_workswarm_package_requires_a_matched_app_and_source_pair(self):
         guide = {"app/START_HERE.zh-CN.md": b"--format workswarm-json"}

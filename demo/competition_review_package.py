@@ -22,7 +22,12 @@ from runtime.runproof_runtime.effectwitness.timeout_experiment import CASES as R
 
 
 ROOT = Path(__file__).resolve().parents[1]
+PRACTICE = "web/src/features/effectwitness/seriesPractice.json"
+PRACTICE_SHA256 = "e1616d6c32f8fcf90999ce411aa7e1d7a154b6463a777649e9e6a39b9710981d"
+PRACTICE_COMMAND = (f"& $py -E -S -B -X utf8 -m integrations.openjiuwen.investigate_series --kit {PRACTICE} "
+                    f"{PRACTICE_SHA256} --assess-loss --summary zh-CN")
 SOURCES = (
+    PRACTICE,
     "demo/check_competition.py", "demo/config_save_comparison.py", "demo/openjiuwen_score.py",
     "demo/decision_replay.py", "demo/decision_replay.html",
     "demo/rpf133_offline.py", "demo/rehearsal_brief.py", "demo/rpf-133/index.html",
@@ -127,6 +132,8 @@ def _capture_source(git_exe, stage):
             target.parent.mkdir(parents=True, exist_ok=True)
             with target.open("xb") as stream:
                 stream.write(source.read(member))
+    if sha256((stage / PRACTICE).read_bytes()).hexdigest() != PRACTICE_SHA256:
+        raise ValueError("REVIEW_PRACTICE_DIGEST")
     return commit
 
 
@@ -228,6 +235,16 @@ def _technical_guide(result, commit):
 | --- | --- | --- | --- | --- |
 {config_table}
 
+## 三批交班练习
+
+在解压根打开 PowerShell，将 `$py` 设为已核对的 Python 绝对路径。用[练习原件]({PRACTICE})复核五笔合成请求。
+
+```powershell
+{PRACTICE_COMMAND}
+```
+
+预期退出码 2。四笔仍需人工处理。第一批一旦丢失，会有两笔待办从视野中消失。这里的模拟不会修改任何原件。
+
 ## 独立核对
 
 先用独立收到的压缩包 SHA-256 核对 ZIP，再解压到空目录。在解压根运行 `python -E -S -B verify_review.py`。核对器校验[成员清单]({MANIFEST})，再从事件、SQLite 与配置回执重算这两种受控场景。
@@ -291,6 +308,10 @@ if ($LASTEXITCODE -ne 0) {{ throw '请选用与依赖锁匹配的 SDK 环境' }}
 <p>在解压目录执行以下命令。普通 Python 会核对包内文件、SQLite 与配置回执，再给出两场结论。</p>
 <pre><code>python -E -S -B verify_review.py</code></pre>
 <p>想现场运行三格退款演练，可以执行 <code>python -B -m demo.rpf133_offline rehearse</code>。</p>
+<details><summary>调查三批交班中消失的待办</summary>
+<p>在解压根打开 PowerShell，把 $py 设为已核对的 Python 绝对路径。用<a href="{PRACTICE}">同一份合成原件</a>核对五笔请求。</p>
+<pre><code>{escape(PRACTICE_COMMAND)}</code></pre>
+<p>预期退出码 2。四笔待人工，少了第一批就会漏掉两笔。退出码 3 表示核验失败，请找回原件。</p></details>
 <details><summary>按请求号调查补件和人工接手</summary>
 <p>在 PowerShell 中把 $py 设为已核对的 Python 绝对路径。将前批和后批的原件目录设为 $earlier、$later，索引指纹设为 $earlierPin、$laterPin。把比较文件与指纹设为 $comparison、$comparisonPin，前批回执与指纹设为 $receipt、$receiptPin。所有文件置于本工程 .local 下。</p>
 <p>将 $caseKey 设为带工具名的完整请求键，例如 inspect_config_save:rpf263-lost 或 inspect_saved_request:原请求号。没有前批回执时删去 --before-receipt 及其两个参数。退出码 2 表示整批仍有人工待办，暂停相关写入。退出码 3 表示无法核验。</p>

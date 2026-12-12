@@ -2,6 +2,20 @@
 
 2026-12-10 · RPF-289 · [Issue #178](https://github.com/MyKr-YSteinsK/runproof/issues/178)
 
+## 连续调查与缺件推演
+
+2026-12-12，基线 `9d1ea21f04e87f81b5325838c9d31d19cfefb1ad`。只比最近两批会把一次“没有读回、确认回滚”判成已经补齐。第一批却有同一请求的保存证据。调出三批后需要暂停相关写入，先把两条矛盾记录核清。
+
+| RPF 计划 | 实际核对 |
+| --- | --- |
+| [375](https://github.com/MyKr-YSteinsK/runproof/issues/264)、[376](https://github.com/MyKr-YSteinsK/runproof/issues/265)、[377](https://github.com/MyKr-YSteinsK/runproof/issues/266) | 不相邻的冲突、补件冲突和换目录重用同一份旧证据都能发现。重叠回执按原批次核对，旧记录不能清除后来的待办。 |
+| [378](https://github.com/MyKr-YSteinsK/runproof/issues/267)、[379](https://github.com/MyKr-YSteinsK/runproof/issues/268)、[380](https://github.com/MyKr-YSteinsK/runproof/issues/269)、[381](https://github.com/MyKr-YSteinsK/runproof/issues/270) | 普通 Python、openJiuwen 0.1.21、Pydantic AI 2.57.0 从本机材料核对。网页重建报告与回执，拒绝伪造的处置和计数。 |
+| [382](https://github.com/MyKr-YSteinsK/runproof/issues/271)、[383](https://github.com/MyKr-YSteinsK/runproof/issues/272)、[384](https://github.com/MyKr-YSteinsK/runproof/issues/273) | 完整文件携带按指纹去重的原件。单笔文件仅含该请求与整组计数。五笔合成练习可从 37 份内容和三批索引重算。 |
+| [385](https://github.com/MyKr-YSteinsK/runproof/issues/274)、[386](https://github.com/MyKr-YSteinsK/runproof/issues/275)、[387](https://github.com/MyKr-YSteinsK/runproof/issues/276) | 工作台逐批列出处置和下一步，区分内置与本地资料。浏览器可下载并复制匹配文件、指纹和请求键的命令。核对中英界面、窄屏和换件。 |
+| [388](https://github.com/MyKr-YSteinsK/runproof/issues/277)、[389](https://github.com/MyKr-YSteinsK/runproof/issues/278)、[390](https://github.com/MyKr-YSteinsK/runproof/issues/279) | 逐批移除后用真实核验器复测遗漏笔数。浏览器下载后用普通 Python 重算。两种工程候选共用同一份练习，Windows 归档保留原始换行。 |
+
+接手回执只记录哪笔请求被列入跟进。练习里的“已记录”仍要求停写。缺件推演只覆盖已提交的材料，无法发现从未进入任何一批的请求。详见[实操](../项目源文件/RUNBOOK.md#三批交班练习与独立核验)与[证据索引](../项目源文件/HANDOFF_INDEX.md#连续调查)。
+
 ## 按请求调查补件与接手
 
 2026-12-12，基线 `7f16eed5e4a2fffa53955f68bf086d1186b2b208`。同一个配置保存请求第一次没有读回，后续证据确认从版本 1 保存到版本 2。接手人可核对前批回执，保留另一笔未查清的请求。工作台按交接次序排列材料，不推断实际操作时间或接手人身份。

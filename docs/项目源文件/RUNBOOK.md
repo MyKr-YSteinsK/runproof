@@ -714,6 +714,49 @@ JSON 的 `cases` 保留逐笔核验，`manual_review` 只列出待人工的请�
 
 带可信索引打开工作台的批量报告，再展开「核对人工接手回执」。选择回执 JSON 并填入单独收到的指纹。页面列出回执记录的请求，原人工待办和停写要求继续适用。复制终端命令后可以用同批原件重算。 [RPF-337](https://github.com/MyKr-YSteinsK/runproof/issues/226)
 
+#### 三批交班练习与独立核验
+
+在证据工作台选择「连续调查」，或在已启动的本机站点打开 `/effectwitness/workbench?view=series`。先看「合成练习」，再看缺件推演。若只保留最近两批，哪些写入会被误认为已经查清？
+
+无需启动服务也能练习。在工程根或离线核验包根打开 PowerShell。把 `$py` 设为已核对的 CPython 绝对路径。使用完整 Web 包时从 `app/` 运行，并在文件路径前加 `../source/`。
+
+```powershell
+$practice = 'web/src/features/effectwitness/seriesPractice.json'
+$practicePin = 'e1616d6c32f8fcf90999ce411aa7e1d7a154b6463a777649e9e6a39b9710981d'
+& $py -E -S -B -X utf8 -m integrations.openjiuwen.investigate_series --kit $practice $practicePin --assess-loss --summary zh-CN
+```
+
+预期退出码 2。五笔已核对，四笔待人工。第一批丢失时会漏掉前两行。丢掉第二批或第三批各会漏掉一笔。模拟只展示单独拿掉某一批后的差异，不改原件和最终处置。
+
+| 请求号 | 从原件能看出什么 | 下一步 |
+| --- | --- | --- |
+| CHECKOUT-71 | 第一批说保存成功，第二批缺读回，第三批说已回滚 | 停写，核清冲突的两份读回 |
+| INVOICE-73 | 第三批重新用了第一批的保存证据 | 取得新的可信读回 |
+| ALERTS-74 | 接手回执列了这笔，第三批未列它 | 保留待办，按原请求跟进 |
+| CATALOG-75 | 先前能确认，最近一批却缺读回 | 暂停，核对最新材料 |
+| BANNER-72 | 第一批缺件，补件与第三批都能确认保存 | 保留证据，避免重复保存 |
+
+打开本机文件时从可信交接渠道另取 SHA-256。单笔调查保留整组计数，不带其他请求的详情。完整原件文件包含原始材料和登记信息，分享前核对范围。网页可检查文件一致性及处置关系。独立核验要用下面的命令从原件重算，可信指纹本身不能证明签发者身份。
+
+```powershell
+$key = 'inspect_config_save:CHECKOUT-71'
+& $py -E -S -B -X utf8 -m integrations.openjiuwen.investigate_series --kit $practice $practicePin --investigate-key $key --save-dossier .local/checkout-71.json
+```
+
+记下输出的单笔调查指纹，另一位接手人将其设为 `$dossierPin`，核对同一份调查。示例路径必须是新文件，换件后使用对应的新路径和可信指纹。
+
+```powershell
+& $py -E -S -B -X utf8 -m integrations.openjiuwen.investigate_series --kit $practice $practicePin --investigate-key $key --verify-dossier .local/checkout-71.json --dossier-sha256 $dossierPin
+```
+
+自备交接时，先按交班顺序指定 2～8 个已核对的完整目录和索引指纹。每批最多 8 笔，可选 0～32 份回执。下面示例把三批原件和一份接手记录放到新文件。变量来自原交接，按实际文件替换。目录放在当前工程 `.local/` 内。
+
+```powershell
+& $py -E -S -B -X utf8 -m integrations.openjiuwen.investigate_series --handoff $first $firstPin --handoff $second $secondPin --handoff $third $thirdPin --receipt $record $recordPin --save-kit .local/three-shifts.json
+```
+
+普通 Python 默认直接核验。已核对本机 SDK 时，改用其解释器和 `-E -s -B -X utf8`，追加 `--engine openjiuwen --audit-dir .local/new-series-audit` 或 `--engine pydantic-ai`。核验成功时，整组没有待办退出 0，仍有待办退出 2，核验拒绝退出 3。参数格式错误也会退出 2，先看是否有有效 JSON 和 `pending` 数值。回执不代表允许重试。
+
 #### 按原请求调查补件和接手
 
 1. 在工作台打开「查看补件前后的保存对照」。选用下节生成的比较 JSON 和另行取得的可信指纹。需要核对前批回执时，展开「追踪前批人工接手回执」，填入该文件和它自己的指纹。

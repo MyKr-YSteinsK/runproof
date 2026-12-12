@@ -2,6 +2,16 @@
 
 参考 Agent 页面顶部可进入证据工作台。收到交接时选择整个目录并填写另行取得的索引 SHA-256，先清点文件，再复制命令从原件重算。核对补件时还可载入前一批的接手回执，找出仍需要跟进的请求。完整包只连接本机参考 Agent，其他平台视图展示已保存的样本。
 
+## 不写业务库也能试
+
+网页启动后，打开证据工作台的「连续调查」，载入三批交班练习。也可以直接从 `app/` 目录用 PowerShell 核对五笔请求。将 `$py` 设成已核对的 Python 绝对路径。
+
+```powershell
+& $py -E -S -B -X utf8 -m integrations.openjiuwen.investigate_series --kit ../source/web/src/features/effectwitness/seriesPractice.json e1616d6c32f8fcf90999ce411aa7e1d7a154b6463a777649e9e6a39b9710981d --assess-loss --summary zh-CN
+```
+
+四笔仍需人工处理，预期退出码为 2。试着对照网页查看少了第一批时哪两笔会被漏掉。
+
 ## 从解压目录运行
 
 需要 Windows PowerShell 7.2+、Node 22+、带 SQLite 的 CPython 3.11+。在全新目录解压，进入 app/ 后运行：

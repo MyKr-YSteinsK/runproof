@@ -6,6 +6,8 @@ An **Agent Reliability** project for tool calls that change business state. A re
 
 ## See the three outcomes
 
+Already have evidence from several shifts? [Try the five-request investigation](docs/项目源文件/RUNBOOK.md#三批交班练习与独立核验). Check which two holds disappear if the first handoff goes missing. The exercise runs offline with ordinary Python.
+
 Open the [standalone demo](demo/rpf-133/index.html) in a local browser and select A, B, and C. Each case starts with the same timeout.
 
 | Case | What was known at the decision | Result |
