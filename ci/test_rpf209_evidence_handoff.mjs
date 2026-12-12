@@ -9,6 +9,7 @@ import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { preview } from "vite";
+import { checkAgentReplies } from "./series_agent_browser.mjs";
 
 const root = process.cwd();
 const route = "/effectwitness/agent";
@@ -214,7 +215,7 @@ async function browserScratch(task) {
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
   assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261",
     "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
-    "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389"].includes(scratchTask));
+    "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
   await mkdir(scratchParent, { recursive: true });
   assert.equal(await realpath(scratchParent), scratchParent);
@@ -379,6 +380,18 @@ async function startConfigSavePage(t, scratch, python) {
   }, 22000);
   return { origin, close, requests: [] };
 }
+
+test("five saved replies are checked against the handoff, including unanimous errors",
+  { timeout: 90000 }, async t => {
+    const { build, scratch, downloads } = await browserScratch("rpf-405");
+    const server = await serveFixture(t, build, new Map());
+    const tab = await evidenceBrowser(t, executable("RPF209_BROWSER"), scratch, downloads, server);
+    const python = executable("RPF209_PYTHON"), pwsh = executable("RPF209_PWSH");
+    const runCommand = (command, kit, file) => verifyCopiedCommand(pwsh, python, { kit, file },
+      "$answers = [Collections.Generic.Queue[string]]::new()\n$answers.Enqueue($kit)\n$answers.Enqueue($file)\n"
+      + "function Read-Host { param($Prompt) return $answers.Dequeue() }\n" + command);
+    await checkAgentReplies(t, { root, tab, server, until, runCommand });
+  });
 
 test("multi-handoff desk independently verifies downloaded originals and keeps missing evidence visible",
   { timeout: 90000 }, async t => {
