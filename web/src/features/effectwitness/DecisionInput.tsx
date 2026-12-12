@@ -1,0 +1,57 @@
+import { useEffect, useRef, useState } from "react";
+import type { Label } from "./DecisionExercise";
+import "./decisionInput.css";
+
+export type PinnedFile = { file?: File; pin: string };
+type Outcome<T> = { status: "idle" | "busy" } | { status: "error"; code: string } | { status: "ready"; data: T };
+
+// Invalidate on every selection change, including while a previous file is being read.
+export function useFileCheck<T>() {
+  const [outcome, set] = useState<Outcome<T>>({ status: "idle" });
+  const token = useRef(0);
+  useEffect(() => () => { ++token.current; }, []);
+  const reset = () => { ++token.current; set({ status: "idle" }); };
+  const check = async (read: () => Promise<T>) => {
+    const current = ++token.current;
+    set({ status: "busy" });
+    try {
+      const data = await read();
+      if (token.current === current) set({ status: "ready", data });
+    } catch (error) {
+      if (token.current === current) set({ status: "error", code: error instanceof Error ? error.message : "" });
+    }
+  };
+  return { outcome, reset, check };
+}
+
+export function errorMessage(code: string, l: Label) {
+  switch (code) {
+    case "PIN_FORMAT": return l("请输入对方单独提供的 64 位 SHA-256。", "Enter the 64-character SHA-256 supplied separately.");
+    case "PIN_MISMATCH": return l("文件与指纹不符。请向来源方核对原件。", "File and fingerprint differ. Confirm the original with its sender.");
+    case "FILE_SIZE": return l("需要非空且不超过 64 KiB 的文件。", "Use a nonempty file up to 64 KiB.");
+    case "WRONG_HANDOUT": return l("答卷属于另一套题。请核对原题面的指纹。", "This reply belongs to a different handout. Check the original handout fingerprint.");
+    case "INVALID_REPLY": return l("需每题恰好作答一次，不得夹带额外声明。", "Answer each case exactly once. Extra claims are not allowed.");
+    case "INVALID_HANDOUT": return l("必须使用原版六道匿名题，不可添加答案或改写字段。", "Use the original six-question handout, without answers or edited fields.");
+    case "INVALID_JSON": return l("请提供有效的 UTF-8 JSON 文件。", "Choose a valid UTF-8 JSON file.");
+    default: return l("读取失败，请重新选择原件。", "Read failed. Select the original again.");
+  }
+}
+
+type FieldProps = {
+  name: string; title: string; l: Label;
+  value: PinnedFile; change: (updated: PinnedFile) => void;
+};
+
+export function DecisionInput({ name, title, l, value, change }: FieldProps) {
+  return <fieldset className="dq-input">
+    <legend>{title}</legend>
+    <label>{l("选择 JSON 文件", "Choose JSON file")}
+      <input type="file" id={name} accept=".json,application/json" onChange={event => {
+        change({ file: event.currentTarget.files?.[0], pin: "" });
+      }} /></label>
+    <label>{l("单独取得的 SHA-256", "Separately received SHA-256")}
+      <input id={name + "-pin"} autoComplete="off" autoCapitalize="off" spellCheck={false}
+        value={value.pin} onChange={e => change({ ...value, pin: e.currentTarget.value })}
+        placeholder={l("粘贴 64 位指纹", "Paste the 64-character digest")} /></label>
+  </fieldset>;
+}

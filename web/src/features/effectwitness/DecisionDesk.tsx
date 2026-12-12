@@ -3,6 +3,7 @@ import { useI18n } from "../../i18n";
 import { navigate } from "../../app/navigation";
 import { domainFromSearch, workbenchHref } from "./workbenchModel";
 import { DecisionSamples } from "./DecisionSamples";
+import { DecisionInbox } from "./DecisionInbox";
 import { openHandout, type Handout } from "./decisionFiles";
 import { DecisionExercise } from "./DecisionExercise";
 import { downloadEvidence } from "./evidenceDownload";
@@ -10,7 +11,8 @@ import "./decisionDesk.css";
 
 export default function DecisionDesk({ back, search }: { back: ReactNode; search: string }) {
   const domain = domainFromSearch(search);
-  const sample = new URLSearchParams(search).get("mode") === "compare";
+  const mode = new URLSearchParams(search).get("mode");
+  const current = mode === "compare" || mode === "files" ? mode : "";
   const { locale } = useI18n();
   const l = (cn: string, en: string) => locale === "zh-CN" ? cn : en;
   const [input, setInput] = useState<Handout | null>();
@@ -29,15 +31,17 @@ export default function DecisionDesk({ back, search }: { back: ReactNode; search
     </header>
     {input ? <>
       <div className="dq-modes" role="group" aria-label={l("练习方式", "Practice mode")}>
-        <button type="button" aria-pressed={!sample} onClick={() => {
-          if (sample) navigate(workbenchHref("?view=decisions", domain));
-        }}>{l("自己作答", "Try it yourself")}</button>
-        <button type="button" aria-pressed={sample} onClick={() => {
-          if (!sample) navigate(workbenchHref("?view=decisions&mode=compare", domain));
-        }}>{l("看 openJiuwen 对照", "Compare openJiuwen replies")}</button>
+        {[
+          ["", l("自己作答", "Try it yourself")],
+          ["compare", l("看 openJiuwen 对照", "Compare openJiuwen replies")],
+          ["files", l("核对收到的答卷", "Check files")],
+        ].map(([value, label]) => <button type="button" key={value} aria-pressed={current === value} onClick={() => {
+          if (current !== value) navigate(workbenchHref("?view=decisions" + (value ? "&mode=" + value : ""), domain));
+        }}>{label}</button>)}
       </div>
-      <DecisionExercise key={input.pin} input={input} l={l} visible={!sample} />
-      {sample && <DecisionSamples input={input} l={l} />}
+      <DecisionExercise key={input.pin} input={input} l={l} visible={current === ""} />
+      {current === "compare" && <DecisionSamples input={input} l={l} />}
+      {current === "files" && <DecisionInbox input={input} l={l} />}
       <details className="dq-files">
         <summary>{l("把同一套题交给其他人或 Agent", "Share the same questions with another person or Agent")}</summary>
         <p>{l("只含匿名题号、可选动作和当时的事实。另行发送指纹，保留原件以便独立复核。",

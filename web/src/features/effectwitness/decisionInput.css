@@ -1,0 +1,17 @@
+.dq-inbox { background: #fcfefd; padding: clamp(17px,3vw,33px); border-radius: 14px; }
+.dq-inbox > details { margin: 13px 0; }
+.dq-inbox summary { font-weight: 650; color: #145866; cursor: pointer; }
+.dq-inbox > form { padding-bottom: 20px; }
+.dq-inbox .dq-review { padding-top: 18px; border-top: 1px solid #c6d9d8; }
+.dq-inputs { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit,minmax(min(100%,330px),1fr)); margin: 14px 0; }
+.dq-input { margin: 0; padding: 14px; border-radius: 10px; background: #f2f8f7; border: 1px solid #bdd5d2; min-width: 0; }
+.dq-input legend { color: #115353; padding: 0 7px; font-weight: 700; }
+.dq-input label { display: block; font-size: 14px; font-weight: 600; min-width: 0; }
+.dq-input label + label { margin-top: 14px; }
+.dq-input input { display: block; font: 14px/1.5 var(--mono); width: 100%; min-width: 0; border: 1px solid #a6c7c7; color: #123842; border-radius: 6px; background: white; padding: 10px; margin-top: 6px; }
+.dq-input input[type=file] { font-family: inherit; cursor: pointer; }
+.dq-input input::file-selector-button { border: 0; background: #dbefeb; border-radius: 5px; cursor: pointer; padding: 6px 10px; color: #123f43; margin-right: 10px; }
+.dq-inbox [role=alert] { background: #fff1e3; border: 1px solid #e7b793; color: #8c380f; border-radius: 7px; padding: 11px; margin: 11px 0 0; }
+@media (max-width: 550px) {
+  .dq-input input { font-size: 16px; }
+}
