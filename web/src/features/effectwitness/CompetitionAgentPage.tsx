@@ -1546,6 +1546,23 @@ export function CompetitionAgentPage({ search }: { search: string }) {
     </section>
     {session && <section className="ca-panel" aria-labelledby="ca-evidence">
       <h2 id="ca-evidence" tabIndex={-1}>{l("调查与证据", "Investigation and evidence")}</h2>
+      {/* Keep both targets above every block that grows during an asynchronous read. */}
+      <div className="ca-downloads">
+        <div>
+          <button type="button" disabled={!cap || !exportAvailability?.investigation} onClick={downloadInvestigation}
+            aria-describedby={investigationName ? "ca-report-purpose ca-investigation-filename" : "ca-report-purpose"}>
+            {l("下载调查报告", "Download investigation")}
+          </button>
+          <span id="ca-report-purpose">{l("保存这次查到的业务结果。", "Save the business results from this readback.")}</span>
+        </div>
+        {exportAvailability?.witness && <div>
+          <button type="button" disabled={!cap || witnessExport?.state === "loading"} onClick={downloadWitness}
+            aria-describedby="ca-witness-purpose">
+            {l("下载 Agent Witness", "Download Agent Witness")}
+          </button>
+          <span id="ca-witness-purpose">{l("原始凭证记录了执行时的完成情况。", "Completion recorded. Save the original execution evidence.")}</span>
+        </div>}
+      </div>
       <div className="ca-columns">
         <div>
           {investigation?.state === "loading" && <p role="status">{l("正在读取本次调查证据。", "Loading investigation evidence.")}</p>}
@@ -1555,32 +1572,23 @@ export function CompetitionAgentPage({ search }: { search: string }) {
             timeline={{ events: session.events, select: event => selectTimelineEvent(event, true) }} />}
         </div>
         <div>
-          <h3>{l("保存调查报告", "Save the investigation report")}</h3>
+          {investigationFile && <h3>{l("调查报告", "Investigation report")}</h3>}
           {investigationFile && <p>{l("调查 SHA-256", "Investigation SHA-256")} <code>{investigationFile.hash}</code></p>}
           {investigationName && <p id="ca-investigation-filename">{l("下载文件名", "Download filename")} <code>{investigationName}</code></p>}
-          <button type="button" disabled={!cap || !exportAvailability?.investigation} onClick={downloadInvestigation}
-            aria-describedby={investigationName ? "ca-investigation-filename" : undefined}>
-            {l("下载调查报告", "Download investigation")}
-          </button>
           {investigationExportError && <p role="status">{l(
             "调查报告下载失败。可重试下载。", "Could not download the investigation. Try the download again.",
           )} <code>{investigationExportError}</code></p>}
           {investigationFile?.report.schema === investigationSchema && !pairedVerification &&
             <EvidenceVerification kind="investigation" hash={investigationFile.hash} label={l} />}
-          {exportAvailability?.witness && <div className="ca-effect">
+          {exportAvailability?.witness && witnessExport && <div className="ca-effect">
             <h3>{l("原 Agent Witness", "Original Agent Witness")}</h3>
-            {!investigationFile && <p>{l(
-              "已记录完成。下载 Witness 后可用 CLI 复核。",
-              "Completion recorded. Download the Witness to check it with the CLI.",
-            )}</p>}
-            <button type="button" disabled={!cap || witnessExport?.state === "loading"} onClick={downloadWitness}>
-              {l("下载 Agent Witness", "Download Agent Witness")}
-            </button>
-            {witnessExport?.state === "ready" && <>
+            {witnessExport.state === "loading" &&
+              <p role="status">{l("正在核对原始凭证。", "Checking original execution evidence.")}</p>}
+            {witnessExport.state === "ready" && <>
               <p role="status">Witness SHA-256 <code>{witnessExport.hash}</code></p>
               <EvidenceVerification kind="witness" hash={witnessExport.hash} label={l} />
             </>}
-            {witnessExport?.state === "unavailable" && <p role="status">{l(
+            {witnessExport.state === "unavailable" && <p role="status">{l(
               "Agent Witness 下载失败。可重试下载。", "Could not download the Agent Witness. Try the download again.",
             )} <code>{witnessExport.reason}</code></p>}
           </div>}

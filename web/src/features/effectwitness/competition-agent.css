@@ -61,6 +61,12 @@
 .ca-contracts,.ca-columns{display:grid;gap:10px;grid-template-columns:repeat(3,minmax(0,1fr))}
 .ca-columns{grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
 .ca-columns>div{min-width:0}
+.ca-downloads{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr));gap:10px;margin:12px 0 20px}
+.ca-downloads>div{display:grid;align-content:start;gap:8px;padding:12px;background:#e8f4f4;border-radius:9px}
+.ca-downloads span{font-size:.92em;color:#30525b;line-height:1.4}
+.ca-downloads button{min-height:44px;background:#08645e;color:white;border-color:#08645e;font-weight:650}
+.ca-downloads button:enabled:hover{background:#074f4b}
+.ca-downloads button:disabled{background:#dbe6e7;color:#435f65;border-color:#a6c1c4;opacity:1}
 .ca-events{list-style:none;padding:0;margin:0;display:grid;gap:4px}
 .ca-events button{width:100%;display:flex;gap:8px;align-items:baseline;text-align:left;font-size:.85em}
 .ca-events button span{margin-left:auto;text-align:right}

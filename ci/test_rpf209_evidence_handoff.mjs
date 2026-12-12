@@ -231,7 +231,7 @@ async function browserScratch(task) {
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
   assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261",
     "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
-    "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431"].includes(scratchTask));
+    "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
   await mkdir(scratchParent, { recursive: true });
   assert.equal(await realpath(scratchParent), scratchParent);
@@ -313,10 +313,11 @@ function evidencePage(page, events, fixtureServer, downloads) {
     assert.equal(fixtureServer.requests.length, calls);
     return text;
   }
-  async function download(label, name, expectedBytes, requestCount = 0, savedName = name, button = evidenceActions + " button") {
+  async function download(label, name, expectedBytes, requestCount = 0, savedName = name,
+    button = evidenceActions + " button", activate = () => click(button, label)) {
     const calls = fixtureServer.requests.length;
     const start = events.length;
-    await click(button, label);
+    await activate();
     const began = await until("browser download", () => events.slice(start).find(event => event.method === "Browser.downloadWillBegin"));
     const { guid, suggestedFilename } = began.params;
     await until("download completion", () => events.slice(start).some(event => event.method === "Browser.downloadProgress"
@@ -414,6 +415,64 @@ test("browser teardown releases an inherited log only after the browser exits", 
     }
   }
 });
+
+test("the Witness download stays under the pointer when a delayed investigation arrives",
+  { timeout: 75000 }, async t => {
+    const { build, scratch, downloads } = await browserScratch("rpf-433");
+    const { sender } = prepareEvidence(executable("RPF209_PYTHON"), scratch, "completed");
+    const report = await readEvidence(join(scratch, "sender-report.json"));
+    const witness = await readEvidence(join(scratch, "sender-witness.json"));
+    const id = report.data.session.session_id;
+    const replies = evidenceReplies(sender, report, witness);
+    const server = await serveFixture(t, build, replies);
+    const { browser, page, events, evaluate, visit, hasText, download } =
+      await evidenceBrowser(t, executable("RPF209_BROWSER"), scratch, downloads, server);
+    const path = api + "/investigation/" + id;
+    const button = label => "[...document.querySelectorAll(" + JSON.stringify(evidenceActions + " button")
+      + ")].find(b => b.textContent===" + JSON.stringify(label) + ")";
+    const widths = [1280, 390, 320];
+    for (const width of widths) {
+      const fail = width === 320;
+      const label = width === 390 ? "下载 Agent Witness" : "Download Agent Witness";
+      const reportLabel = width === 390 ? "下载调查报告" : "Download investigation";
+      const response = Promise.withResolvers();
+      replies.set(path, response.promise);
+      const offset = server.requests.length;
+      await page("Emulation.setDeviceMetricsOverride", { width, height: 810, deviceScaleFactor: 1, mobile: false });
+      await page("Page.addScriptToEvaluateOnNewDocument", {
+        source: "localStorage.setItem('runproof.locale','" + (width === 390 ? "zh-CN" : "en-US") + "')",
+      });
+      await visit(server.origin + route + "?session=" + id);
+      await until("pending readback", () => server.requests.slice(offset).some(r => r.path === path));
+      await until("independent Witness access", () => hasText(label));
+      const original = button(label);
+      const reportButton = button(reportLabel);
+      assert.equal(await evaluate(reportButton + ".disabled"), true);
+      const position = () => evaluate("(()=>{const r=" + original + ".getBoundingClientRect();"
+        + "return {x:r.x+r.width/2,y:r.y+r.height/2}})()");
+      await evaluate(original + ".focus();" + original + ".scrollIntoView({block:'center'});true");
+      const point = await position();
+      await page("Input.dispatchMouseEvent", { type: "mouseMoved", ...point });
+      response.resolve(fail ? { status: 503, body: Buffer.from("{}") } : report.bytes);
+      await until("readback settled", () => hasText(fail ? "GATEWAY_503" : report.hash));
+      assert.deepEqual(await position(), point, "investigation displaced the intended download at " + width);
+      assert.equal(await evaluate("document.activeElement===" + original), true);
+      assert.equal(await evaluate(reportButton + ".disabled"), fail);
+      await download(label, id + "-witness.json", witness.bytes, 1, "witness-" + width + ".json", undefined, async () => {
+        for (const type of ["mousePressed", "mouseReleased"]) {
+          await page("Input.dispatchMouseEvent", { type, button: "left", clickCount: 1, ...point });
+        }
+      });
+      await until("matching Witness fingerprint", () => hasText(witness.hash));
+      if (!fail) await download(reportLabel, reportFilename(report), report.bytes, 0, "report-" + width + ".json");
+      assert.deepEqual(server.requests.slice(offset).map(r => [r.method, r.path]), [
+        ["GET", api + "/capability"], ["GET", api + "/session/" + id], ["GET", path], ["GET", api + "/witness/" + id],
+      ]);
+    }
+    assert.deepEqual(events.filter(e => e.method === "ExternalRequest"), []);
+    await browser.close();
+    t.diagnostic("RPF-433 " + JSON.stringify({ widths, witness: 3, investigations: 2, extraReads: 0, writes: 0 }));
+  });
 
 test("six timeout decisions preserve both replies and refuse a rehashed verdict",
   { timeout: 90000 }, async t => {
