@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { EventEmitter } from "node:events";
 import { cp, mkdir, mkdtemp, readFile, readdir, realpath, rename, stat, writeFile } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { request as httpRequest } from "node:http";
 import { createInterface } from "node:readline";
+import { PassThrough } from "node:stream";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
@@ -30,6 +32,14 @@ function run(exe, args, timeout = 15000, cwd = root) {
   assert.ifError(child.error);
   assert.notEqual(child.status, null, child.stderr);
   return { exit: child.status, stdout: child.stdout.trim(), stderr: child.stderr.trim() };
+}
+
+// A subprocess may inherit stderr. Do not wait on its copy of the pipe
+// after our browser exits. The child "close" event still gates completion.
+function releaseBrowserLog(child) {
+  const release = () => child.stderr.destroy();
+  if (child.exitCode !== null || child.signalCode !== null) release();
+  else child.once("exit", release);
 }
 
 async function until(description, probe, timeout = 12000) {
@@ -99,13 +109,18 @@ async function openBrowser(t, exe, scratch, origin) {
     }
     commands.destroy();
     replies.destroy();
+    releaseBrowserLog(child);
     if (await Promise.race([done.then(() => true), delay(2500, false, { ref: false })])) return;
     if (child.exitCode === null && child.signalCode === null && child.pid) {
       if (process.platform === "win32") spawnSync("C:/Windows/System32/taskkill.exe",
         ["/PID", String(child.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore", timeout: 4000 });
       else child.kill("SIGKILL");
     }
-    assert.ok(await Promise.race([done.then(() => true), delay(4000, false, { ref: false })]), "browser did not stop");
+    const stopped = await Promise.race([done.then(() => true), delay(4000, false, { ref: false })]);
+    assert.ok(stopped, "browser did not stop " + JSON.stringify({
+      exitCode: child.exitCode, signal: child.signalCode, stderrClosed: child.stderr.closed,
+      commandsClosed: commands.closed, repliesClosed: replies.closed,
+    }));
   }
   t.after(close);
   function dispatch(message) {
@@ -216,7 +231,7 @@ async function browserScratch(task) {
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
   assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261",
     "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
-    "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429"].includes(scratchTask));
+    "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
   await mkdir(scratchParent, { recursive: true });
   assert.equal(await realpath(scratchParent), scratchParent);
@@ -381,6 +396,24 @@ async function startConfigSavePage(t, scratch, python) {
   }, 22000);
   return { origin, close, requests: [] };
 }
+
+test("browser teardown releases an inherited log only after the browser exits", () => {
+  for (const status of [{ exitCode: 0, signalCode: null }, { exitCode: null, signalCode: "SIGTERM" }]) {
+    for (const exited of [true, false]) {
+      const child = Object.assign(new EventEmitter(), {
+        stderr: new PassThrough(), ...(exited ? status : { exitCode: null, signalCode: null }),
+      });
+      releaseBrowserLog(child);
+      if (!exited) {
+        assert.equal(child.stderr.destroyed, false);
+        Object.assign(child, status);
+        child.emit("exit", status.exitCode, status.signalCode);
+      }
+      assert.equal(child.stderr.destroyed, true);
+      assert.equal(child.listenerCount("exit"), 0);
+    }
+  }
+});
 
 test("six timeout decisions preserve both replies and refuse a rehashed verdict",
   { timeout: 90000 }, async t => {
