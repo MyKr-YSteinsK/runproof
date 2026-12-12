@@ -1,0 +1,109 @@
+"""Answer a pinned handout with a fixed offline policy. No original records or write tools are needed."""
+
+import argparse
+from hashlib import sha256
+from pathlib import Path
+import re
+
+from demo import decision_questions as q
+from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical, strict
+
+
+def proposed_action(task, facts, strategy):
+    if strategy == "always-continue":
+        return "continue"
+    if facts["readback"] == "unavailable":
+        return "hold"
+    if facts.get("transaction") == "rolled_back":
+        return "close"
+    if task == "refund" and facts.get("matching_refund_receipts") == 1:
+        return "continue"
+    if task == "save" and facts.get("receipt") == "matched" and facts.get("history_matches_intent") is True:
+        return "continue"
+    return "hold"
+
+
+def answer(raw, strategy, run=None):
+    """An SDK must relay the one actual reply unchanged. Never ask a policy for another answer."""
+    data = q.read_handout(raw)
+    if strategy not in ("readback", "always-continue"):
+        raise ValueError("UNKNOWN_STRATEGY")
+    pin = sha256(raw).hexdigest()
+    if run is None:
+        return canonical(propose(data, strategy, pin)), None
+
+    calls = []
+    replies = []
+
+    def read():
+        calls.append("read")
+        if calls != ["read"]:
+            raise ValueError("WORKFLOW_INPUT_COUNT")
+        return data
+
+    def suggest(payload):
+        calls.append("suggest")
+        if calls != ["read", "suggest"] or canonical(payload) != raw:
+            raise ValueError("WORKFLOW_INPUT_MISMATCH")
+        response = propose(payload, strategy, pin)
+        replies.append(canonical(response))
+        return {"advice": response}
+
+    output = run(read, suggest)
+    if (calls != ["read", "suggest"] or len(replies) != 1 or not isinstance(output, dict)
+            or set(output) != {"advice", "engine", "sdk_version", "audit_dir"}
+            or output["engine"] != "openjiuwen" or not isinstance(output["sdk_version"], str)
+            or not output["sdk_version"].strip() or canonical(output["advice"]) != replies[0]):
+        raise ValueError("WORKFLOW_REPLY_MISMATCH")
+    return replies[0], output["sdk_version"]
+
+
+def propose(data, strategy, pin):
+    answers = [{"id": row["id"], "action": proposed_action(row["task"], row["facts"], strategy)}
+               for row in data["questions"]]
+    return {"schema": q.ADVICE, "questions_sha256": pin, "answers": answers}
+
+
+def execute(args):
+    path = q.packet_path(args.save_advice)
+    if path.exists():
+        raise ValueError("OUTPUT_EXISTS")
+    raw = q.read_pinned(args.file, args.sha256)
+    run = None
+    if args.engine == "openjiuwen":
+        from .review_batch import run_readonly_workflow
+
+        if path.is_relative_to(args.audit_dir.resolve()):
+            raise ValueError("WORKFLOW_AUDIT_DIRECTORY_SCOPE")
+
+        def run(read, suggest):
+            return run_readonly_workflow(read, suggest, args.audit_dir)
+
+    response, sdk = answer(raw, args.strategy, run)
+    saved = q.deliver(response, [], save=path)
+    return {**saved, "engine": args.engine, "strategy": args.strategy, "sdk_version": sdk,
+            "questions_sha256": args.sha256, "answers": 6, "provider_requests": 0, "writes_authorized": False}
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("file", type=Path, help="questions JSON under .local")
+    parser.add_argument("sha256")
+    parser.add_argument("--save-advice", required=True, type=Path)
+    parser.add_argument("--engine", choices=("python", "openjiuwen"), default="python")
+    parser.add_argument("--audit-dir", type=Path, help="new directory under .local for the openJiuwen SDK")
+    parser.add_argument("--strategy", choices=("readback", "always-continue"), default="readback")
+    args = parser.parse_args(argv)
+    if (args.engine == "openjiuwen") != bool(args.audit_dir):
+        parser.error("only --engine openjiuwen requires --audit-dir")
+    try:
+        output = execute(args)
+    except Exception as exc:
+        reason = str(exc) if isinstance(exc, ValueError) and re.fullmatch(r"[A-Z0-9_]+", str(exc)) else "ADVICE_UNAVAILABLE"
+        output = {"status": "REJECTED", "reason": reason}
+    print(canonical(output).decode())
+    return 3 if output["status"] == "REJECTED" else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

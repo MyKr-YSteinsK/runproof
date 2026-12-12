@@ -60,6 +60,29 @@ def questions(checked):
                           for key, (task, finding, _) in cases(checked).items()]}
 
 
+def read_handout(raw):
+    """Reject private fields, duplicate IDs, type substitutions and unsupported observations."""
+    try:
+        data = strict(raw)
+    except (ValueError, RecursionError):
+        raise ValueError("INVALID_QUESTIONS") from None
+    if (not isinstance(data, dict) or set(data) != {"schema", "tasks", "actions", "questions"}
+            or data["schema"] != SCHEMA or data["tasks"] != TASKS or data["actions"] != ACTIONS
+            or not isinstance(data["questions"], list) or len(data["questions"]) != 6 or canonical(data) != raw):
+        raise ValueError("INVALID_QUESTIONS")
+    available = {("refund" if name in ("REFUND_VERIFIED", "ROLLED_BACK_NO_EFFECT", "UNRESOLVED") else "save",
+                  canonical(facts)) for name, facts in OBSERVATIONS.items()}
+    previous = ""
+    for row in data["questions"]:
+        if (not isinstance(row, dict) or set(row) != {"id", "task", "facts"} or not isinstance(row["id"], str)
+                or not re.fullmatch("[a-f0-9]{24}", row["id"]) or row["id"] <= previous
+                or not isinstance(row["task"], str) or (row["task"], canonical(row["facts"])) not in available):
+            raise ValueError("INVALID_QUESTIONS")
+        previous = row["id"]
+        available.remove((row["task"], canonical(row["facts"])))
+    return data
+
+
 def packet_path(path, roots=(), suffix=".json"):
     path = Path(os.path.abspath(path))
     if (not path.is_relative_to(LOCAL) or path.suffix != suffix or path.is_reserved() or ":" in path.name

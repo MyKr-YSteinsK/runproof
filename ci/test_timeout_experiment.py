@@ -278,6 +278,49 @@ class CompetitionStartupTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "PACKET_CONTENT_MISMATCH"):
                 q.deliver(raw, [], check=(path, sha256(path.read_bytes()).hexdigest()))
 
+    def test_question_workflow_cannot_see_an_answer_key_or_rewrite_the_proposal(self):
+        from demo import decision_questions as q
+        from integrations.openjiuwen import answer_questions as agent
+
+        checked = self.decision_sources()
+        raw = canonical(q.questions(checked))
+
+        def workflow(read, suggest):
+            data = read()
+            self.assertEqual(canonical(data), raw)
+            return suggest(data) | {"sdk_version": "test", "engine": "openjiuwen", "audit_dir": ".local/test"}
+
+        for strategy, matched in (("readback", 6), ("always-continue", 2)):
+            received, version = agent.answer(raw, strategy, workflow)
+            self.assertEqual((received, None), agent.answer(raw, strategy))
+            self.assertEqual(version, "test")
+            self.assertEqual(q.review(checked, received)["matched"], matched)
+
+        def corrupt(read, suggest):
+            result = workflow(read, suggest)
+            result["advice"]["answers"][0]["action"] = "retry"
+            return result
+
+        for runner in (corrupt, lambda r, s: s(r() | {"answers": []}), lambda r, s: [r(), r()],
+                       lambda r, s: {"advice": {}}, lambda r, s: [s(r()), s(r())]):
+            with self.assertRaisesRegex(ValueError, "WORKFLOW_"):
+                agent.answer(raw, "readback", runner)
+
+    def test_invalid_questions_are_rejected_before_entering_the_sdk(self):
+        from demo import decision_questions as q
+        from integrations.openjiuwen import answer_questions as agent
+
+        data = q.questions(self.decision_sources())
+        rows = data["questions"]
+        bad = [{"approval": True}, {"questions": rows[:-1]}, {"questions": rows[::-1]},
+               {"questions": [rows[0], *rows[:-1]]}, {"tasks": {}}, {"questions": [rows[0] | {"id": "a"}, *rows[1:]]}]
+        for change in bad:
+            with self.assertRaisesRegex(ValueError, "INVALID_QUESTIONS"):
+                agent.answer(canonical(data | change), "readback", lambda *_: self.fail("SDK entered"))
+        for altered in (b'\xff', canonical(data).replace(b'"matching_refund_receipts":1', b'"matching_refund_receipts":true'), canonical(data) + b"\n"):
+            with self.assertRaisesRegex(ValueError, "INVALID_QUESTIONS"):
+                agent.answer(altered, "readback", lambda *_: self.fail("SDK entered"))
+
     def test_external_suggestions_cannot_use_the_eventual_refund_to_justify_a_write(self):
         from demo import decision_questions as q, decision_replay
 
