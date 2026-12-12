@@ -294,8 +294,16 @@ if ($LASTEXITCODE -ne 0) {{ throw '请选用与依赖锁匹配的 SDK 环境' }}
 <details><summary>把收到的批次交给本机 WorkSwarm</summary>
 <p>在解压根使用已装有 <code>mcp==1.30.0</code> 的 <code>$mcpPython</code>。把收到的批次目录放在
 <code>.local</code> 下，将目录和从可信渠道取得的索引指纹分别设为 <code>$incoming</code> 和 <code>$indexPin</code>。</p>
-<pre><code>&amp; $mcpPython -B -m integrations.jiuwenswarm.prepare_saved_batch --handoff-directory $incoming --index-sha256 $indexPin --format workswarm-json</code></pre>
-<p>在 WorkSwarm 的连接器配置中粘贴完整 JSON。工具 <code>inspect_saved_batch</code> 用空参数从该批原件重算。</p></details>
+<p>首次使用时生成配置。单独保存终端给出的配置指纹。</p>
+<pre><code>&amp; $mcpPython -E -s -B -X utf8 -m integrations.jiuwenswarm.prepare_saved_batch --handoff-directory $incoming --index-sha256 $indexPin --format workswarm-json --save-entry</code></pre>
+<p>已有配置时，把 <code>.local</code> 下的 <code>workswarm.json</code> 路径和另存的配置指纹设为
+<code>$connector</code> 和 <code>$connectorPin</code>。先离线核对。指纹不符时找回原件。</p>
+<pre><code>&amp; $mcpPython -E -s -B -X utf8 -m integrations.jiuwenswarm.prepare_saved_batch --handoff-directory $incoming --index-sha256 $indexPin --check-connector $connector $connectorPin --summary zh-CN</code></pre>
+<p>仅在返回 <code>CONNECTOR_STALE</code> 且已确认搬迁时重新登记。改用新文件的路径和指纹，保留旧文件。</p>
+<pre><code>&amp; $mcpPython -E -s -B -X utf8 -m integrations.jiuwenswarm.prepare_saved_batch --handoff-directory $incoming --index-sha256 $indexPin --rebind-connector $connector $connectorPin --summary zh-CN</code></pre>
+<p>测试两次独立连接。确认 <code>verified_connections</code> 为 2 后，再把已核对的 <code>workswarm.json</code> 内容导入桌面端。</p>
+<pre><code>&amp; $mcpPython -E -s -B -X utf8 -m integrations.jiuwenswarm.probe_saved_batch $incoming --index-sha256 $indexPin --connector $connector $connectorPin --reconnect --summary zh-CN</code></pre>
+<p>工具 <code>inspect_saved_batch</code> 用空参数重算原件。退出码 2 表示仍需人工接手，保持停写。退出码 3 表示本次检查未通过。</p></details>
 <details><summary>查看来源</summary><p>源码 <code>{commit}</code></p>
 <p>退款运行 <code>{escape(refund['run_id'])}</code></p><p>文件和摘要见 {MANIFEST}。</p></details></section>
 </main></body></html>

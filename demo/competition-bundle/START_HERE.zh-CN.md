@@ -21,11 +21,30 @@
 
 在 `app` 目录，把收到的批次解包到 `.local`，并从可信渠道取得索引指纹。把目录设为 `$incoming`，指纹设为 `$indexPin`。选用已装有 `mcp==1.30.0` 的 `$mcpPython`。
 
+在工作台清点整个收件目录后，展开「在 WorkSwarm 中复核这批原件」即可按需复制命令。也可以在 PowerShell 中按以下步骤操作。
+
+首次使用时生成配置。把终端给出的 `workswarm.json` 路径设为 `$connector`，单独保管的配置指纹设为 `$connectorPin`。两个值与批次的目录和索引指纹不同。
+
 ```powershell
-& $mcpPython -B -m integrations.jiuwenswarm.probe_saved_batch $incoming --index-sha256 $indexPin
-& $mcpPython -B -m integrations.jiuwenswarm.prepare_saved_batch --handoff-directory $incoming --index-sha256 $indexPin --format workswarm-json
+& $mcpPython -E -s -B -X utf8 -m integrations.jiuwenswarm.prepare_saved_batch --handoff-directory $incoming --index-sha256 $indexPin --format workswarm-json --save-entry
 ```
 
-探测退出 2 表示工具正常运行并找到待人工事项。把第二条命令输出的完整 JSON 粘贴到 WorkSwarm 的连接器配置。
+已有配置时，先离线核对。路径变更时将旧配置副本放在当前工程的 `.local` 下，放在收件目录之外。指纹不符时找回原件。
+
+```powershell
+& $mcpPython -E -s -B -X utf8 -m integrations.jiuwenswarm.prepare_saved_batch --handoff-directory $incoming --index-sha256 $indexPin --check-connector $connector $connectorPin --summary zh-CN
+```
+
+仅在返回 `CONNECTOR_STALE` 且已确认搬迁时另存配置。改用返回的新路径和新指纹，旧文件保留。
+
+```powershell
+& $mcpPython -E -s -B -X utf8 -m integrations.jiuwenswarm.prepare_saved_batch --handoff-directory $incoming --index-sha256 $indexPin --rebind-connector $connector $connectorPin --summary zh-CN
+```
+
+测试两次独立连接。确认 `verified_connections` 为 2，再将已核对的 `workswarm.json` 内容导入桌面端。退出码 2 表示仍需人工接手，保持停写。退出码 3 表示核验未通过。
+
+```powershell
+& $mcpPython -E -s -B -X utf8 -m integrations.jiuwenswarm.probe_saved_batch $incoming --index-sha256 $indexPin --connector $connector $connectorPin --reconnect --summary zh-CN
+```
 
 演示使用虚构订单和配置、真实本地 SQLite 与确定性规则策略。Provider 调用为零。离线验证建立内容和摘要绑定，外部签发者身份及发布资格未建立。

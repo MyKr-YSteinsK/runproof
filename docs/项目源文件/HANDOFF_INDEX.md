@@ -8,6 +8,7 @@
 
 | 想查什么 | 入口 |
 | --- | --- |
+| RPF-354～363 WorkSwarm 搬迁与重连 | [操作步骤](RUNBOOK.md#搬迁后核对-workswarm-连接) · [实测范围](../project/STAGE_CLOSEOUT.md#连接搬迁与恢复) · 本机 `.local/rpf-363/delivery.json` 索引十批计划、提交、候选和远端核验，`packages-final.json` 给出两个 ZIP 的位置和指纹，`evidence-index.json` 核对证据压缩包。 |
 | RPF-339～353 写入处置和交班 | [升级路线](../project/UPGRADE_ROADMAP.md) · [练习入口](RUNBOOK.md#离线处置练习) · 本机 `.local/rpf-353/delivery.json` 索引提交、两类检查和候选。`.local/rpf-353/packages-final.json` 给出两个 ZIP 的路径与 SHA-256。 |
 | RPF-329～338 十项交付 | `.local/rpf-338/delivery.json` 记录 Issue、实际提交、原始回执和两套检查。两份 ZIP 及摘要见 `.local/rpf-338/packages-final.json`。 [阶段报告](../project/STAGE_CLOSEOUT.md#2026-12-12-批次接手和候选验证) |
 | 当前候选 ZIP 与 Windows 启动验证 | `.local/rpf-333/packages-final.json` 对应新版两种候选。首次启动、停机复核、主线检查与三方 SHA 见 `.local/rpf-333/delivery.json`。 [本机启动](RUNBOOK.md#本地-reference-agent) |

@@ -2,6 +2,7 @@
 
 from contextlib import redirect_stdout
 from hashlib import sha256
+from html import unescape
 from io import StringIO
 import os
 from pathlib import Path
@@ -339,6 +340,15 @@ class CompetitionStartupTests(unittest.TestCase):
         self.assertEqual(cards[2].count("无法确认"), 2)
         self.assertIn("没有取得原库快照", cards[2])
         self.assertIn('href=".local/decision.html"', page)
+        guide = Path(competition_review_package.__file__).parent / "competition-bundle" / "START_HERE.zh-CN.md"
+        commands = [line for line in guide.read_text(encoding="utf-8").splitlines() if line.startswith("& $mcpPython ")]
+        self.assertEqual(len(commands), 4)
+        for command, flag in zip(commands, ("--save-entry", "--check-connector", "--rebind-connector", "--reconnect")):
+            self.assertIn(command, unescape(page))
+            self.assertIn(flag, command)
+            self.assertIn("--index-sha256 $indexPin", command)
+            if flag != "--save-entry":
+                self.assertIn("$connector $connectorPin", command)
         self.assertIn("integrations.pydantic_ai.review_saved --entry", page)
         self.assertIn("--handoff-sha256 " + rows[0]["handoffSha256"] + " --save-entry", page)
 

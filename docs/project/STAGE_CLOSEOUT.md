@@ -2,6 +2,19 @@
 
 2026-12-10 · RPF-289 · [Issue #178](https://github.com/MyKr-YSteinsK/runproof/issues/178)
 
+## 连接搬迁与恢复
+
+2026-12-12，基线 `09ee8223e9ba222df5799b6521d6d0b751bbae8e`。四笔合成原件中，`rpf297-real-recheck-unreadable` 缺少可信读回，迁移或重连都应继续停写。 [手册](../项目源文件/RUNBOOK.md#搬迁后核对-workswarm-连接)
+
+| 计划与 Issue | 操作与对照 |
+| --- | --- |
+| [354](https://github.com/MyKr-YSteinsK/runproof/issues/243) · [355](https://github.com/MyKr-YSteinsK/runproof/issues/244) · [356](https://github.com/MyKr-YSteinsK/runproof/issues/245) | 分开保存通用登记和桌面配置。原配置指向已搬走的目录时，新建临时连接仍能通过。现在可在不启动旧命令的情况下诊断路径，按同一索引另存新配置。见 `.local/rpf-354/before.log`、`.local/rpf-355/stale.log` 和 `.local/rpf-356/rebound.log`。 |
+| [357](https://github.com/MyKr-YSteinsK/runproof/issues/246) · [358](https://github.com/MyKr-YSteinsK/runproof/issues/247) | 阻止登记文件混入原件。核对指定桌面文件后，用当前工程和已核实的本机解释器验证真实只读工具。见 `.local/rpf-357/after.log` 和 `.local/rpf-358/actual.log`。 |
+| [359](https://github.com/MyKr-YSteinsK/runproof/issues/248) · [360](https://github.com/MyKr-YSteinsK/runproof/issues/249) | 关闭工具通信后重新读取，16 个证据文件字节保持一致。改动一个字节在启动前被拒绝。中英文提示区分离线检查、重连和业务待办。见 `.local/rpf-359/interrupted.log` 和 `.local/rpf-360/summary.log`。 |
+| [361](https://github.com/MyKr-YSteinsK/runproof/issues/250) · [362](https://github.com/MyKr-YSteinsK/runproof/issues/251) · [363](https://github.com/MyKr-YSteinsK/runproof/issues/252) | 工作台、Web 包和离线包使用同一批次指纹。浏览器实测复制、改件、错批、切换与 390 像素宽度。见 `.local/rpf-362/browser-narrow.log`。交付版本、两个候选包和两类远端检查见 `.local/rpf-363/delivery.json`。 |
+
+WorkSwarm 0.2.10 的管理器需要明确指定 `stdio`。同一个异步任务中释放再立即连接时，上次关闭作用域取消了下一次连接。按独立请求分别启动任务后，两次均核对四笔、保留一项待办，并拒绝被改的副本。两次输出见 `.local/rpf-360/isolated-first.json` 和 `isolated-result.json`，原失败见 `host-stdio.json`。本轮验证范围是隔离管理器与本地标准客户端。未重新操作桌面窗口、接入模型或执行真实业务写入。
+
 ## 写入处置和交班复核
 
 2026-12-12 从上批交付 `7bcaa9aaf3009c73e6afdf43cd04d58d2472cd86` 逐项推进。下表按实测问题分组。 [完整升级路线](UPGRADE_ROADMAP.md)

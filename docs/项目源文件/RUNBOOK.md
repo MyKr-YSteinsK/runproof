@@ -680,6 +680,19 @@ JSON 的 `cases` 保留逐笔核验，`manual_review` 只列出待人工的请�
 
 也可换用各自的 Python 和 `--engine pydantic-ai` 或 `--engine openjiuwen --audit-dir $newAuditDir`，沿用各入口的依赖要求。用 `--save-report` 可以另外保存报告，原交接目录保持原样。 [RPF-323](https://github.com/MyKr-YSteinsK/runproof/issues/212)
 
+#### 搬迁后核对 WorkSwarm 连接
+
+在工作台选择「一次清点整个收件目录」。清点通过后展开「在 WorkSwarm 中复核这批原件」。在工程根、离线包解压根或完整包 `app/` 中打开 PowerShell，使用已核实且带 MCP 的 `$mcpPython`。浏览器只准备命令，路径在终端输入。也可直接使用[完整命令](../../integrations/jiuwenswarm/README.md#check-a-moved-folder-and-reconnect)。
+
+| 我手上有什么 | 选择与判断 |
+| --- | --- |
+| 第一次收到原件和可信索引指纹 | 选「首次接入」。保留终端给出的 `workswarm.json`，将该文件的指纹另存。通用 `entry.json` 不能替代桌面配置。 |
+| 已有桌面配置 | 选「检查旧配置」。配置文件放在当前工程 `.local` 下、收件目录之外。输入另存的配置指纹。此步只核对路径与原件，不连接。 |
+| 确认目录或解释器搬迁 | 若为 `CONNECTOR_STALE`，选「搬迁后重新登记」。得到新文件后用新的路径和配置指纹，原批次索引指纹不变。已有效时不会重复创建。 |
+| 需要确认连接 | 选「断开并重连」。查看 `verified_connections`，2 表示两次本机核对都通过。再将这份 JSON 导入桌面端，调用 `inspect_saved_batch`，参数为 `{}`。 |
+
+退出码 2 表示业务仍有待办，切勿重发请求。退出码 3 时查看拒绝原因，指纹不符应先找回可信原件。生成文件不会改变桌面端已导入的配置。WorkSwarm 0.2.10 管理器同一异步任务内紧接着重连曾被取消，独立请求复核通过。[故障对照](../project/STAGE_CLOSEOUT.md#连接搬迁与恢复)
+
 ### 留下人工接手记录
 
 从 `manual_review` 取出要接手的工具名和原请求号，分别填入 `$toolName` 和 `$requestId`。记录是放在交接目录外的一份新 JSON。打印的 `receipt.sha256` 可随原索引指纹单独留存。
