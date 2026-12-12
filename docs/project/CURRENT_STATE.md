@@ -1,6 +1,6 @@
 # RunProof 当前状态
 
-2026-12-12。遇到写入超时，先凭当时的事实判断。RPF-409～436 支持把匿名题目交给人或外部 Agent，在同一套原件上复核建议，取回原始答卷。工作区为 `D:/CS/runproof` 的 `main`，远端为 `MyKr-YSteinsK/runproof` 的 `origin/main`。[核对五路回复](../项目源文件/RUNBOOK.md#核对五路回复) · [三批交班练习](../项目源文件/RUNBOOK.md#三批交班练习与独立核验) · [升级路线](UPGRADE_ROADMAP.md) · [核对六题建议](../项目源文件/RUNBOOK.md#先做六题再核对建议)
+2026-12-12。遇到写入超时，先凭当时的事实判断。RPF-409～438 支持把匿名题目交给人或外部 Agent，在同一套原件上复核建议，取回原始答卷。工作区为 `D:/CS/runproof` 的 `main`，远端为 `MyKr-YSteinsK/runproof` 的 `origin/main`。[核对五路回复](../项目源文件/RUNBOOK.md#核对五路回复) · [三批交班练习](../项目源文件/RUNBOOK.md#三批交班练习与独立核验) · [升级路线](UPGRADE_ROADMAP.md) · [核对六题建议](../项目源文件/RUNBOOK.md#先做六题再核对建议)
 
 ## 当前能做什么
 
@@ -26,15 +26,15 @@
 
 ## 验收与交付
 
-### RPF-409～436
+### RPF-409～438
 
 [本批结果](STAGE_CLOSEOUT.md#按当时证据复核建议) · [手册](../项目源文件/RUNBOOK.md#先做六题再核对建议) · [索引](../项目源文件/HANDOFF_INDEX.md#六题答卷与复核页)。在同一套合成题面上，openJiuwen 0.1.21 运行固定策略，按读回处理有 6 题得到支持，一律继续只有 2 题。原退款六格中的两次拦截和零次重试属于原实验。答题、比较和复核均未调用付费模型。
 
 在 RPF-432 的完整网页包里，调查结果返回时页面挪动，指针对准原 Witness，实际下载的却是调查。对账时发现两份文件相同，停下交付。修复后按原会话只读回放，320～1440 像素六种宽度都取回同一份 Witness。当前调查与原 Witness 分别核验，交换摘要会被拒绝。
 
-本机复核通过 216 项聚焦 Python 检查、237 项网页检查、18 项 Chromium 场景、1 项进程收尾和 10 项服务端检查。两次不同的超时与复查分别保留。独立程序仅凭两份不同任务即可生成合格答卷。五份网页复核页共还原九份答卷，篡改和串题被拒。
+本机复核通过 221 项聚焦 Python 检查、237 项网页检查、18 项 Chromium 场景、1 项进程收尾和 10 项服务端检查。轻量演练首次启动遇到系统保留端口，改为自动分配后实跑一个合成会话，下载、重新取回和账本原件一致。两次不同的测试超时和复查记录均保留。独立程序仅凭两份不同任务即可生成合格答卷。五份网页复核页共还原九份答卷，篡改和串题被拒。
 
-上次已对账的 `8e0c17414862b91a8b318135d059832ec9fa933a` 的[产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/48963331494) 通过 742 项检查。[Canonical Gate](https://github.com/MyKr-YSteinsK/runproof/actions/runs/48963331461) 必需 987 项，982 项通过，5 项允许跳过，缺口 0。本批提交与检查以 `.local/rpf-436/delivery.json` 的独立回执为准。发行仍需单独授权。
+上次已对账的 `8e0c17414862b91a8b318135d059832ec9fa933a` 的[产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/48963331494) 通过 742 项检查。[Canonical Gate](https://github.com/MyKr-YSteinsK/runproof/actions/runs/48963331461) 必需 987 项，982 项通过，5 项允许跳过，缺口 0。本批提交与检查以 `.local/rpf-438/delivery.json` 的独立回执为准。发行仍需单独授权。
 
 ### RPF-391～408
 

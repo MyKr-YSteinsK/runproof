@@ -18,7 +18,8 @@
 | [429](https://github.com/MyKr-YSteinsK/runproof/issues/318)、[430](https://github.com/MyKr-YSteinsK/runproof/issues/319)、[431](https://github.com/MyKr-YSteinsK/runproof/issues/320) | 现有浏览器回归覆盖离线复核、共同错误、错件与换题。未导入 RunProof 的脚本按独立任务填回两套答卷，空白和串题均被拒绝。测试收尾保留进程退出校验，处理子进程继续占用日志的情况。 |
 | [432](https://github.com/MyKr-YSteinsK/runproof/issues/321)、[433](https://github.com/MyKr-YSteinsK/runproof/issues/322) | 完整网页包实测两次下载都是调查。重放当时的返回顺序后，发现下载按钮下移了 112 像素。把两个按钮放在会变化的内容之前，六种宽度的同一坐标均取回原 Witness。 |
 | [434](https://github.com/MyKr-YSteinsK/runproof/issues/323)、[435](https://github.com/MyKr-YSteinsK/runproof/issues/324) | 读取同次提交的 403 个源文件，逐文件与分批结果逐字节相同。本机单次完整构建从约 211 秒降到 43.4 秒，时间受环境影响。轻量演练包补齐五个依赖，保留旧版八个模块和新版十三个模块的独立核对。 |
-| [436](https://github.com/MyKr-YSteinsK/runproof/issues/325) | 以最终提交区分完整网页、离线复核和轻量演练三种包。新目录验收及其限制见[接手索引](../项目源文件/HANDOFF_INDEX.md#六题答卷与复核页)。 |
+| [436](https://github.com/MyKr-YSteinsK/runproof/issues/325)、[437](https://github.com/MyKr-YSteinsK/runproof/issues/326) | Windows 将 8780 划进保留范围。轻量演练包启动失败，查账为零会话。改为系统分配端口后确认只提交一次，刷新零次写入，下载与账本一致。 |
+| [438](https://github.com/MyKr-YSteinsK/runproof/issues/327) | 以同一提交区分完整网页、离线复核和轻量演练三种包。新目录验收及其限制见[接手索引](../项目源文件/HANDOFF_INDEX.md#六题答卷与复核页)。 |
 
 ### 本机验收范围
 

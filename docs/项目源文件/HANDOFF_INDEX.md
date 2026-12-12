@@ -15,8 +15,9 @@
 | 首轮失败与复查 | `.local/rpf-429/whole-browser.log`、`.local/rpf-431/whole-browser.log`。继承日志的对照在 `.local/rpf-429/python-borrow.log` 与 `.local/rpf-431/pipe.log`。完整重跑见 `.local/rpf-431/browser-confirm.log`。 |
 | 首次未通过的候选 | `.local/rpf-432/host.log` 和 `ship/browser-delivery/` 保留两份内容相同的下载。`.local/rpf-433/reconciled.json` 记录停服后原 Witness 与调查的独立核验，`changed-result.json` 是六种宽度的只读复查。 |
 | 构建和兼容 | `.local/rpf-434/render.log` 同时记录完整网页包通过和旧构建方式漏件。`.local/rpf-435/prior.log` 与 `render.log` 区分封存旧包、缺件包和补全的新包。 |
-| 解压使用与交付 | `.local/rpf-436/packages-final.json` 定位完整网页和离线复核包。另一个轻量演练包见同目录 `build-legacy.json`、`admit-legacy.json`。分别查看 `ship/host-accepted.json` 与 `light/owner.json` 中的合成会话。 |
-| 核对本批交付 | `.local/rpf-436/delivery.json` 对齐提交、产品 CI、Canonical 和本地检查。`evidence-index.json` 给出汇总 ZIP 的摘要，用 `verify-evidence.py` 可逐项检查。 |
+| 轻量包启动复核 | `.local/rpf-436/light-failure.json` 保留系统端口冲突。换用自动端口后第一次检查定位错页面，`.local/rpf-437/early-check.json` 确认当时零会话。另一次解压的 `verified/live.json`、`light-confirm.log` 记录一次提交、页面下载、停服后账本与正反核验。 |
+| 解压使用与交付 | `.local/rpf-438/packages-final.json` 定位完整网页与离线复核包，`ship/host-accepted.json`、`dual-verified.json` 核对完整网页会话和两份文件。轻量包另见同目录 `build-legacy.json`、`admit-legacy.json`、`light-compare.log`。 |
+| 核对本批交付 | `.local/rpf-438/delivery.json` 对齐提交、产品 CI、Canonical 和本地检查。`evidence-index.json` 给出汇总 ZIP 的摘要，用 `verify-evidence.py` 可逐项检查。 |
 
 ## 五路回复
 
