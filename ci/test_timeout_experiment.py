@@ -570,6 +570,51 @@ class CompetitionStartupTests(unittest.TestCase):
                 pages.handle(original, args)
             self.assertFalse(args.recover_advice[1].exists())
 
+    def test_retest_uses_the_checked_pair_before_reading_any_new_reply(self):
+        from types import SimpleNamespace
+        from demo import decision_review as pages
+
+        original, reply, _, refund = self.version_replies()
+        answers = [reply({refund: "continue"}), reply({refund: "retry"}), reply({})]
+        self.enterContext(patch("integrations.openjiuwen.decision_handout.LOCAL", self.root))
+        pair = self.root / "pair.html"
+        args = SimpleNamespace(folder=self.root / "refund", config=self.root / "config",
+                               verify_review=None, save_review=pair, recover_advice=None, retest=None)
+        proof = pages.handle(original, args, answers[:2], versioned=True)["review"]
+        third = self.root / "retest.json"
+        third.write_bytes(answers[-1])
+        args.retest = (third, sha256(answers[-1]).hexdigest())
+        args.verify_review = (pair, proof["sha256"])
+        args.save_review = None
+        before = pair.read_bytes()
+        preview = pages.handle(original, args)
+        self.assertEqual(preview["previous_review"]["sha256"], proof["sha256"])
+        self.assertNotIn("review", preview)
+        self.assertEqual(preview["steps"][1]["corrections"], [refund])
+        destination = self.root / "new.html"
+        args.save_review = destination
+        result = pages.handle(original, args)
+        self.assertEqual(result.pop("review")["sha256"], sha256(destination.read_bytes()).hexdigest())
+        self.assertEqual(result, preview)
+        self.assertEqual(pages.originals(destination.read_bytes()), answers)
+        with self.assertRaisesRegex(ValueError, "OUTPUT_EXISTS"):
+            pages.handle(original, args)
+        self.assertEqual(pair.read_bytes(), before)
+        self.assertEqual(third.read_bytes(), answers[-1])
+
+        args.save_review = self.root / "invalid.html"
+        args.retest = (third, "0" * 64)
+        with self.assertRaisesRegex(ValueError, "PACKET_DIGEST_MISMATCH"):
+            pages.handle(original, args)
+        third.unlink()
+        for data, error in ((before + b" ", "REVIEW_CONTENT_MISMATCH"),
+                            (destination.read_bytes(), "VERSION_PAIR_REQUIRED")):
+            pair.write_bytes(data)
+            args.verify_review = (pair, sha256(data).hexdigest())
+            with self.assertRaisesRegex(ValueError, error):
+                pages.handle(original, args)
+            self.assertFalse(args.save_review.exists())
+
     def test_duplicate_advice_inputs_cannot_displace_an_original_pin(self):
         base = ["folder", "--expect-report-sha256", "0" * 64, "--check-questions", "a", "b",
                 "--config", "cfg", "--expect-config-index-sha256", "c" * 64]
@@ -727,6 +772,8 @@ class CompetitionStartupTests(unittest.TestCase):
         self.assertLess(page.index('<details class="originals"'), page.index("<h2>退款超时</h2>"))
         self.assertIn("verify_review.py --advice $reply $replyPin --save-review", page)
         self.assertIn("verify_review.py --verify-review .local/verdict.html $pagePin", page)
+        self.assertIn("verify_review.py --baseline $old $oldPin --candidate $new $newPin", page)
+        self.assertIn("--verify-review .local/pair.html $pairPin --retest $third $thirdPin", page)
         guide = Path(competition_review_package.__file__).parent / "competition-bundle" / "START_HERE.zh-CN.md"
         lines = guide.read_text(encoding="utf-8").splitlines()
         exercise = competition_review_package.PRACTICE_COMMAND

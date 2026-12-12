@@ -109,10 +109,12 @@ if not options:
 elif options in (["--help"], ["-h"]):
     print("Use no arguments to check the original scenarios. Or supply one of the following.")
     print("--advice FILE PIN [--advice FILE PIN] [--save-review NEW.html]")
-    print("--verify-review FILE PIN [--recover-advice 1|2 NEW.json]")
+    print("--baseline FILE PIN --candidate FILE PIN [--retest FILE PIN] [--save-review NEW.html]")
+    print("--verify-review FILE PIN [--recover-advice 1|2|3 NEW.json]")
+    print("--verify-review PAIR.html PIN --retest FILE PIN [--save-review NEW.html]")
     print("Use files under .local. Optional --summary zh-CN|en-US.")
     raise SystemExit(0)
-elif options[0] == "--advice":
+elif options[0] in ("--advice", "--baseline", "--candidate"):
     try:
         question_pin = manifest["files"][".local/questions.json"]["sha256"]
     except (KeyError, TypeError):
@@ -356,6 +358,20 @@ $replyPin = Read-Host 'SHA-256'
 <code>--recover-advice 1 .local/recovered.json</code>。两份答卷可分别取回。</p>
 <pre><code>$pagePin = Read-Host 'Review SHA-256'
 &amp; $py -E -S -B -X utf8 verify_review.py --verify-review .local/verdict.html $pagePin</code></pre>
+</details>
+<details><summary>检查改版后是否多出重试，带原页补测</summary>
+<p>分别选同一题面的旧版和新版答卷。即使新版总分更高，也要看新增的重试建议。版本由提交者指定。</p>
+<pre><code>$old = Read-Host 'Baseline JSON'
+$oldPin = Read-Host 'Baseline SHA-256'
+$new = Read-Host 'Candidate JSON'
+$newPin = Read-Host 'Candidate SHA-256'
+&amp; $py -E -S -B -X utf8 verify_review.py --baseline $old $oldPin --candidate $new $newPin --save-review .local/pair.html</code></pre>
+<p>下次只需双版原页、可信指纹和第三份答卷。未加 <code>--save-review</code> 时仅查看结果。</p>
+<pre><code>$pairPin = Read-Host 'Pair HTML SHA-256'
+$third = Read-Host 'Retest JSON'
+$thirdPin = Read-Host 'Retest SHA-256'
+&amp; $py -E -S -B -X utf8 verify_review.py --verify-review .local/pair.html $pairPin --retest $third $thirdPin --save-review .local/retested.html</code></pre>
+<p>状态 ADVICE_VERSIONS_COMPARED 且退出码 2 表示至少一版有过错误。看复测列确认现在是否纠正。页面记录的是建议，未执行重试。欲取回第三份答卷，在核验三版页面时用 <code>--recover-advice 3 .local/third.json</code>。</p>
 </details></section>
 <details class="originals"><summary>查看原始结果和运行工具</summary>
 <section><h2>退款超时</h2>

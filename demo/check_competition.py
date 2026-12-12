@@ -80,20 +80,24 @@ def main(argv=None):
                         help="check one or two replies in order (repeat once to compare, 2 for differences, 3 for invalid input)")
     for role in ("baseline", "candidate", "retest"):
         parser.add_argument("--" + role, nargs=2, action=Once, metavar=("FILE", "SHA256"),
-                            help=f"{role} reply for a version comparison (baseline and candidate required)")
+                            help=("apply a third reply to a verified version pair" if role == "retest"
+                                  else f"{role} reply for a version comparison (baseline and candidate required)"))
     parser.add_argument("--save-review", type=Path, action=Once, help="write a new offline advice review under .local")
     replay.add_argument("--verify-review", action=Once, nargs=2, metavar=("FILE", "SHA256"),
                         help="recompute an entire advice review from both original scenarios")
     parser.add_argument("--recover-advice", action=Once, nargs=2, metavar=("NUMBER", "FILE"),
                         help="after --verify-review, restore original 1, 2 or 3 to a new file under .local")
     args = parser.parse_args(argv)
-    if args.baseline or args.candidate or args.retest:
+    appending = args.verify_review and args.retest
+    if appending and args.recover_advice:
+        parser.error("recover originals and add a retest in separate commands")
+    if args.baseline or args.candidate or (args.retest and not appending):
         if not (args.baseline and args.candidate and args.check_questions) or args.advice:
             parser.error("use --baseline and --candidate with --check-questions, without --advice")
     if args.recover_advice and not args.verify_review:
         parser.error("--recover-advice requires --verify-review FILE SHA256")
-    if args.save_review and not (args.advice or args.baseline):
-        parser.error("--save-review requires advice or a baseline and candidate")
+    if args.save_review and not (args.advice or args.baseline or appending):
+        parser.error("--save-review requires replies or a verified pair and --retest")
     if args.advice and len(args.advice) > 2:
         parser.error("provide one or two --advice files")
     if args.advice and not args.check_questions:
@@ -129,6 +133,9 @@ def main(argv=None):
         elif args.summary:
             print(("六题文件" if args.summary == "zh-CN" else "Question file"), outcome["status"],
                   outcome.get("reason", outcome.get("sha256")), file=sys.stderr)
+        if args.summary and "previous_review" in outcome:
+            print("原页 SHA-256" if args.summary == "zh-CN" else "Original HTML SHA-256",
+                  outcome["previous_review"]["sha256"], file=sys.stderr)
         if args.summary and "review" in outcome:
             print("HTML SHA-256", outcome["review"]["sha256"], file=sys.stderr)
         print(canonical(outcome).decode())
