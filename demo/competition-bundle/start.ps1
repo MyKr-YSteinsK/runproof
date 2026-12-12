@@ -76,7 +76,10 @@ if ($checkout) {
 } else {
     Confirm-Path $manifestPath
     $manifest = Get-Content -Raw -LiteralPath $manifestPath | ConvertFrom-Json
-    $agent = $manifest.schema -eq 'runproof-competition-complete/v1'
+    if ($manifest.schema -cnotin @('runproof-competition-bundle/v1', 'runproof-competition-bundle/v2', 'runproof-competition-complete/v1')) {
+        throw 'Unsupported bundle schema.'
+    }
+    $agent = $manifest.schema -ceq 'runproof-competition-complete/v1'
 }
 $page = if ($agent) { 'agent' } else { 'live-local' }
 $gatewayModule = if ($agent) { 'local_demo_gateway' } else { 'rpf112_competition_gateway' }

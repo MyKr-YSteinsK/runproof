@@ -16,7 +16,14 @@ INIT = {"runtime/__init__.py", "runtime/runproof_runtime/__init__.py", PACKAGE +
 MODULES = {"effect_oracle", "ops_oracle", "product_local_contracts", "product_local_gateway",
            "product_local_ports", "product_local_session", "product_local_verify", "rpf112_competition_gateway"}
 MANIFEST = "bundle-manifest.json"
-REQUIRED = SCRIPTS | INIT | {PACKAGE + name + ".py" for name in MODULES} | {"site/index.html", MANIFEST}
+ORIGINAL_SCHEMA = "runproof-competition-bundle/v1"
+CURRENT_SCHEMA = "runproof-competition-bundle/v2"
+ORIGINAL = {PACKAGE + name + ".py" for name in MODULES}
+CURRENT = ORIGINAL | {PACKAGE + name + ".py" for name in (
+    "competition_agent", "competition_agent_investigation", "competition_agent_session", "competition_agent_verify",
+)} | {"runtime/runproof_runtime/models.py"}
+PROFILES = {ORIGINAL_SCHEMA: ORIGINAL, CURRENT_SCHEMA: CURRENT}
+REQUIRED = SCRIPTS | INIT | ORIGINAL | {"site/index.html", MANIFEST}
 ASSET = re.compile(r"site/assets/[A-Za-z0-9_-]+\.(?:js|css|svg|png|webp|jpg|woff2)", re.ASCII)
 PRIVATE = re.compile(rb"(?i)(?:[A-Z]:[/\\](?:Users|CS)[/\\]|sk-(?:proj-)?[a-z0-9_-]{32,}|sourceMappingURL\s*=)")
 
@@ -29,13 +36,47 @@ def read_members(archive):
     files = {}
     for entry in archive.infolist():
         name = entry.filename
-        if (name not in REQUIRED and not ASSET.fullmatch(name)) or name in files:
+        if (name not in REQUIRED and name not in CURRENT and not ASSET.fullmatch(name)) or name in files:
             raise ValueError("MEMBER_PATH")
         if (not stat.S_ISREG(entry.external_attr >> 16) or (entry.external_attr >> 16) & 0o111
                 or entry.file_size > 4 * 1024 * 1024 or len(files) >= 64):
             raise ValueError("MEMBER_TYPE_OR_SIZE")
         files[name] = archive.read(entry)
     return files
+
+
+def python_closure(files, schema):
+    # Keep the original eight-file profile independently checkable. The shared
+    # gateway imports an investigation verifier lazily in the current profile.
+    allowed = PROFILES.get(schema) if isinstance(schema, str) else None
+    if allowed is None:
+        raise ValueError("BUNDLE_SCHEMA")
+    if {name for name in files if name.endswith(".py")} != allowed | INIT:
+        raise ValueError("PYTHON_INVENTORY")
+    closure = set()
+    pending = [PACKAGE + name + ".py" for name in ("rpf112_competition_gateway", "product_local_verify")]
+    pending.extend(INIT)
+    while pending:
+        name = pending.pop()
+        if name in closure:
+            continue
+        if name not in allowed and name not in INIT:
+            raise ValueError("IMPORT_CLOSURE")
+        closure.add(name)
+        for node in ast.walk(ast.parse(files[name])):
+            if isinstance(node, ast.ImportFrom) and node.level:
+                parts = name.split("/")[:-node.level]
+                if not parts or not node.module:
+                    raise ValueError("IMPORT_CLOSURE")
+                pending.append("/".join(parts + node.module.split(".")) + ".py")
+            elif isinstance(node, (ast.ImportFrom, ast.Import)):
+                modules = [node.module] if isinstance(node, ast.ImportFrom) else [alias.name for alias in node.names]
+                if any(module.split(".")[0] == "runtime" for module in modules):
+                    raise ValueError("IMPORT_CLOSURE")
+    closure -= INIT
+    if closure != allowed:
+        raise ValueError("IMPORT_CLOSURE")
+    return closure
 
 
 def verify_and_extract(archive_path, destination):
@@ -59,17 +100,7 @@ def verify_and_extract(archive_path, destination):
     for name, data in files.items():
         if PRIVATE.search(data):
             raise ValueError("PRIVATE_DATA_MARKER: " + name)
-    closure = set()
-    pending = ["rpf112_competition_gateway", "product_local_verify"]
-    while pending:
-        name = pending.pop()
-        if name in closure:
-            continue
-        closure.add(name)
-        tree = ast.parse(files[PACKAGE + name + ".py"])
-        pending.extend(node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) and node.level == 1)
-    if closure != MODULES:
-        raise ValueError("IMPORT_CLOSURE")
+    closure = python_closure(files, manifest.get("schema"))
     destination.mkdir(exist_ok=False)
     for name, data in files.items():
         output = destination / name
@@ -82,6 +113,45 @@ def verify_and_extract(archive_path, destination):
 
 
 class BundleTests(unittest.TestCase):
+    def current_files(self):
+        root = Path(__file__).resolve().parents[1]
+        return {name: (root / name).read_bytes() for name in CURRENT | INIT}
+
+    def test_current_light_bundle_covers_gateway_and_parent_imports(self):
+        files = self.current_files()
+        self.assertEqual(python_closure(files, CURRENT_SCHEMA), CURRENT)
+        for name in CURRENT - ORIGINAL:
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "PYTHON_INVENTORY"):
+                python_closure({p: data for p, data in files.items() if p != name}, CURRENT_SCHEMA)
+
+    def test_light_bundle_requires_its_own_exact_version(self):
+        files = self.current_files()
+        old = {name: files[name] for name in ORIGINAL | INIT}
+        with self.assertRaisesRegex(ValueError, "IMPORT_CLOSURE"):
+            python_closure(old, ORIGINAL_SCHEMA)
+        # A v1 graph can neither drop an edge nor accept an extra v2 member.
+        gateway = PACKAGE + "product_local_gateway.py"
+        old[gateway] = b"from .product_local_session import Product\nfrom .product_local_verify import MAX_WITNESS"
+        self.assertEqual(python_closure(old, ORIGINAL_SCHEMA), ORIGINAL)
+        with self.assertRaisesRegex(ValueError, "PYTHON_INVENTORY"):
+            python_closure(files, ORIGINAL_SCHEMA)
+        with self.assertRaisesRegex(ValueError, "PYTHON_INVENTORY"):
+            python_closure(old, CURRENT_SCHEMA)
+        with self.assertRaisesRegex(ValueError, "BUNDLE_SCHEMA"):
+            python_closure(files, "runproof-competition-bundle/v3")
+
+    def test_light_bundle_rejects_missing_edges_and_unexpected_paths(self):
+        files = self.current_files()
+        gateway = PACKAGE + "product_local_gateway.py"
+        for edge in (b"", b"from ....outside import test", b"from .extra import test",
+                     b"from . import extra", b"import runtime.outside"):
+            change = (files[gateway] + b"\n" + edge) if edge else b""
+            with self.subTest(edge=edge), self.assertRaisesRegex(ValueError, "IMPORT_CLOSURE"):
+                python_closure(files | {gateway: change}, CURRENT_SCHEMA)
+
+        with self.assertRaisesRegex(ValueError, "IMPORT_CLOSURE"):
+            python_closure(files | {PACKAGE + "__init__.py": b"from .extra import foo"}, CURRENT_SCHEMA)
+
     def test_rejects_escape_and_unexpected_members(self):
         for name in ("../outside", "site/../index.html", ".local/token", "site/assets/bad.exe", "site/assets/a.js.map"):
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, "MEMBER_PATH"):

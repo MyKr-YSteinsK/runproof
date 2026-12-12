@@ -15,10 +15,13 @@ const sha256 = bytes => createHash("sha256").update(bytes).digest("hex");
 const modules = [
   "effect_oracle", "ops_oracle", "product_local_contracts", "product_local_gateway",
   "product_local_ports", "product_local_session", "product_local_verify", "rpf112_competition_gateway",
+  "competition_agent", "competition_agent_investigation", "competition_agent_session", "competition_agent_verify",
+];
+const packageFiles = [
+  "runtime/__init__.py", "runtime/runproof_runtime/__init__.py", "runtime/runproof_runtime/effectwitness/__init__.py",
 ];
 const runtime = [
-  "runtime/__init__.py", "runtime/runproof_runtime/__init__.py",
-  "runtime/runproof_runtime/effectwitness/__init__.py",
+  ...packageFiles, "runtime/runproof_runtime/models.py",
   ...modules.map(name => "runtime/runproof_runtime/effectwitness/" + name + ".py"),
 ];
 const support = ["competition-server.cjs", "start.ps1", "stop.ps1", "verify-witness.ps1", "START_HERE.zh-CN.md"];
@@ -53,7 +56,7 @@ const inputs = ["web", ...webConfig, ...runtime, "demo/competition-bundle",
   "integrations/openjiuwen/decision_language.js", "integrations/openjiuwen/decision_sheet.html",
   "integrations/openjiuwen/decision_instructions.txt",
   "demo/decision_review.html",
-  "runtime/runproof_runtime/models.py", "runtime/runproof_runtime/effectwitness/competition_agent*.py"];
+  "runtime/runproof_runtime/effectwitness/competition_agent*.py"];
 if (complete) inputs.push("runtime/runproof_runtime/effectwitness/local_demo_gateway.py",
   "integrations/openjiuwen", "integrations/langgraph", "integrations/pydantic_ai",
   "integrations/jiuwenswarm", "integrations/config_center");
@@ -154,7 +157,7 @@ print(json.dumps(sorted(seen)))
 let sourceFixtures = {};
 if (complete) {
   const entry = runtimeRoot + "effectwitness/";
-  const appFiles = pythonClosure([...runtime.slice(0, 3), entry + "local_demo_gateway.py", entry + "competition_agent_gateway.py",
+  const appFiles = pythonClosure([...packageFiles, entry + "local_demo_gateway.py", entry + "competition_agent_gateway.py",
     entry + "competition_agent_verify_file.py", entry + "competition_agent_investigate.py",
     entry + "timeout_jiuwen.py", entry + "policy_evaluation.py"]);
   const configVerifier = ["save_evidence", "save_handoff", "web_verify"]
@@ -233,7 +236,7 @@ entries.sort((a, b) => a.path.localeCompare(b.path, "en"));
 
 const pyVersion = run(python, ["-I", "-B", "-c", "import platform,sqlite3; print(platform.python_version(),sqlite3.sqlite_version)"], { env }).toString().trim();
 const manifest = {
-  schema: complete ? "runproof-competition-complete/v1" : "runproof-competition-bundle/v1", source_commit: source,
+  schema: complete ? "runproof-competition-complete/v1" : "runproof-competition-bundle/v2", source_commit: source,
   build: { node: process.versions.node, python_sqlite: pyVersion, generator_sha256: sha256(fs.readFileSync(fileURLToPath(import.meta.url))) },
   mode: [complete ? "OFFLINE_REFERENCE_AGENT" : "CONTROLLED_LOCAL", "RULE_POLICY", "PROVIDER_0"],
   issuer: "NOT_ESTABLISHED", release_eligible: false,
