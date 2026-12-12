@@ -1,9 +1,10 @@
-import { validateRecordedPayload, type RecordedEvidence } from "./recordedEvidence";
+import type { RecordedEvidence } from "./recordedEvidence";
 
 export type Domain = "order" | "ops";
 
 // Never project a report until its embedded source bytes and identity are validated.
 export async function loadWorkbenchEvidence(): Promise<RecordedEvidence> {
+  const { validateRecordedPayload } = await import("./recordedEvidence");
   return validateRecordedPayload();
 }
 

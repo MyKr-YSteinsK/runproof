@@ -63,7 +63,7 @@ import { IdentityField } from "./components/IdentityField";
 import { StatusTag } from "./components/StatusTag";
 import { LocaleSwitcher } from "./components/LocaleSwitcher";
 import { DATA_SOURCE_FOOTNOTE, DATA_SOURCE_MODE } from "./app/dataSource";
-import { navigate, readLocation, type LocationState } from "./app/navigation";
+import { navigate, type LocationState } from "./app/navigation";
 import { createCanonicalSnapshot, type CanonicalSnapshot } from "./data/canonicalSnapshot";
 import {
   StatisticalComparisonDetail as StatisticalComparisonDetailFeature,
@@ -80,7 +80,6 @@ import { CrossDomainPage } from "./features/effectwitness/CrossDomainPage";
 import { LabPage } from "./features/effectwitness/LabPage";
 import { LivePage } from "./features/effectwitness/LivePage";
 import { RecordedPage } from "./features/effectwitness/RecordedPage";
-import { WorkbenchPage } from "./features/effectwitness/WorkbenchPage";
 
 const EVENT_META: Record<string, { label: string; marker: string; description: string }> = {
   environment_provisioned: { label: "Environment provisioned", marker: "ENV", description: "A fresh controlled environment was created." },
@@ -1731,10 +1730,9 @@ function ExecutionSurfaceState({ loading = false, error }: { loading?: boolean; 
   return <main className="data-source-state" aria-live="polite"><div className={"data-source-state-card" + (unavailable ? " error" : "")}><LocaleSwitcher /><span className="eyebrow">{t("state.executionEyebrow")}</span><h1>{unavailable ? t("state.executionUnavailableTitle") : loading ? t("state.executionLoadingTitle") : t("state.executionApiOnlyTitle")}</h1><p>{unavailable ? t("state.executionUnavailableDescription") : t("state.executionApiOnlyDescription")}</p>{unavailable && <code>{error?.code || "API_UNAVAILABLE"}{error?.status ? " · HTTP " + error.status : ""}</code>}</div></main>;
 }
 
-export default function App() {
+export default function CanonicalApp({ location }: { location: LocationState }) {
   const { locale } = useI18n();
   void locale;
-  const [location, setLocation] = useState<LocationState>(() => readLocation());
   const [snapshot, setSnapshot] = useState<CanonicalSnapshot>(() => createCanonicalSnapshot(DATA_SOURCE_MODE));
   const [dataSource, setDataSource] = useState<{ status: "loading" | "ready" | "error"; error?: ControlPlaneApiError }>(() => ({
     status: DATA_SOURCE_MODE === "fixture" ? "ready" : "loading",
@@ -1743,11 +1741,6 @@ export default function App() {
   const [apiRouteState, setApiRouteState] = useState<{ status: "loading" | "ready" | "error"; error?: ControlPlaneApiError }>({
     status: DATA_SOURCE_MODE === "fixture" ? "ready" : "loading",
   });
-  useEffect(() => {
-    const update = () => setLocation(readLocation());
-    window.addEventListener("popstate", update);
-    return () => window.removeEventListener("popstate", update);
-  }, []);
   const executionRoute = location.pathname === "/executions" || Boolean(location.executionJobId);
   const labRoute = location.pathname.startsWith("/effectwitness");
   useEffect(() => {
@@ -1783,14 +1776,7 @@ export default function App() {
     ? canonicalRouteState.selection
     : {};
   const { run, failureCase, regression, evaluation, comparison, statisticalEvaluation, statisticalComparison, releaseDecision, agent, cluster, bisect } = selected;
-  if (import.meta.env.VITE_RPF_RECORDED_DELIVERY === "1") {
-    if (location.pathname === "/") return <WorkbenchPage search={location.search} />;
-    if (labRoute && !["/effectwitness/workbench", "/effectwitness/recorded"].includes(location.pathname)) {
-      return <WorkbenchPage search={location.search} restrictedRoute />;
-    }
-  }
   if (labRoute && location.pathname.startsWith("/effectwitness/cross-domain")) return <CrossDomainPage path={location.pathname} search={location.search} />;
-  if (location.pathname === "/effectwitness/workbench") return <WorkbenchPage search={location.search} />;
   if (labRoute) return location.pathname === "/effectwitness/recorded"
     ? <RecordedPage path={location.pathname} search={location.search} />
     : location.pathname.startsWith("/effectwitness/explorations")
