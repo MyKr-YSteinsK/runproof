@@ -502,6 +502,54 @@ test("a copied batch ZIP remains verifiable from the workbench and a new process
       assert.equal(refused.exit, 3, refused.stderr);
       assert.ok(refused.stderr.includes("BATCH_HANDOFF_FILE_DIGEST_MISMATCH"));
       console.log("RPF361_DESKTOP_OK saved=true changed_refused=true");
+      const selectCommand = async (action, label) => {
+        await tab.evaluate(`(() => {
+          const picker = document.querySelector(".wb-workswarm select");
+          picker.value = "${action}";
+          picker.dispatchEvent(new Event("change", {bubbles: true}));
+        })()`);
+        await until("new action clears the copied state", () => tab.evaluate("!document.querySelector('.wb-workswarm [role=status]')"));
+        const command = await tab.copy(label, ".wb-workswarm button");
+        assert.ok(command.includes(index) && !command.includes(received) && !command.includes(server.env.HOME));
+        return command;
+      };
+      const inspect = await selectCommand("check", "Copy settings check");
+      const rebind = await selectCommand("rebind", "Copy rebuild command");
+      const reconnect = await selectCommand("reconnect", "Copy reconnection test");
+      assert.ok(reconnect.includes("--reconnect --connector") && reconnect.includes("--summary en-US"));
+      const savedPath = join(server.env.HOME, "workswarm.json");
+      const checkBinding = (command, folder, pin = digest(bytes)) => verifyCopiedCommand(pwsh, python,
+        { mcpPython: python, picked: folder, settings: savedPath, digest: pin },
+        "$answers = [System.Collections.Queue]::new()\n$answers.Enqueue($picked)\n$answers.Enqueue($settings)\n" +
+        "$answers.Enqueue($digest)\nfunction Read-Host { param($Prompt) return $answers.Dequeue() }\n" + command + " --scope " + scope);
+      const same = checkBinding(inspect, received);
+      assert.equal(same.exit, 2, same.stderr);
+      assert.equal(JSON.parse(same.stdout).status, "CONNECTOR_CURRENT");
+      const other = checkBinding(inspect, outgoing);
+      assert.equal(other.exit, 3);
+      assert.deepEqual(JSON.parse(other.stdout).changes, ["RECEIVED_DIRECTORY_CHANGED"]);
+      assert.equal(checkBinding(rebind, outgoing, "0".repeat(64)).exit, 3);
+      const foreign = checkBinding(rebind.replace(index, "0".repeat(64)), outgoing);
+      assert.equal(foreign.exit, 3);
+      assert.ok(foreign.stderr.includes("CONNECTOR_BATCH_MISMATCH"));
+      assert.equal(checkBinding(rebind, changed).exit, 3);
+      const moved = checkBinding(rebind, outgoing);
+      assert.equal(moved.exit, 2, moved.stderr);
+      assert.equal(JSON.parse(moved.stdout).status, "CONNECTOR_REBUILT");
+      assert.deepEqual(JSON.parse(moved.stdout).manual_review, pending);
+      assert.deepEqual(await readFile(savedPath), bytes);
+      await tab.page("Emulation.setDeviceMetricsOverride", { width: 390, height: 850, deviceScaleFactor: 1, mobile: false });
+      await until("desktop commands fit", () => tab.evaluate(`(() => {
+        const box = document.querySelector(".wb-workswarm");
+        return innerWidth === 390 && box.clientWidth > 0 && box.scrollWidth <= box.clientWidth + 1;
+      })()`));
+      await tab.page("Emulation.clearDeviceMetricsOverride");
+      await tab.evaluate("document.querySelector('#wb-batch-pin').select();true");
+      await tab.page("Input.insertText", { text: "0".repeat(64) });
+      await until("editing the index removes the desktop commands", async () => !await hasConnector());
+      await tab.evaluate("document.querySelector('#wb-batch-pin').select();true");
+      await tab.page("Input.insertText", { text: index });
+      console.log("RPF362_TRANSFER_OK offline_only=true original_preserved=true");
     }
   }
   assert.ok(!await matches("Files checked"));

@@ -79,6 +79,9 @@
 .wb-batch-rows li { min-width: 0; padding: 10px; border: 1px solid var(--ew-line); border-radius: 8px; background: white; }
 .wb-batch-rows p { margin: 5px 0 0; }
 .wb-batch-handoff, .wb-batch-command { margin: 10px 0; font-size: 13px; }
+.wb-workswarm { min-width: 0; overflow-wrap: anywhere; }
+.wb-workswarm > label { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-weight: 650; }
+.wb-workswarm select { max-width: 100%; min-height: 36px; padding: 5px 10px; border: 1px solid #a9c9c2; border-radius: 6px; background: white; color: inherit; font: inherit; }
 :is(.wb-batch-handoff, .wb-batch-command) summary { cursor: pointer; color: var(--ew-teal); font-weight: 700; }
 :is(.wb-batch-handoff, .wb-batch-command) pre { padding: 8px; background: #f5f9f8; white-space: pre-wrap; overflow-wrap: anywhere; }
 :is(.wb-batch-handoff, .wb-batch-command) button { min-height: 36px; margin: 4px 5px 2px 0; }
