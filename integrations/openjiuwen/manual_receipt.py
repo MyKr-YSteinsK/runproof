@@ -27,6 +27,11 @@ def receipt_bytes(review, requests):
 
 
 def verify_receipt(raw, review):
+    return verify_against(raw, {review["handoff"]["index_sha256"]: review})
+
+
+def verify_against(raw, indexed_reviews):
+    """Match the original pending list before accepting any operator records."""
     try:
         value = strict(raw)
     except (ValueError, RecursionError) as error:
@@ -39,8 +44,11 @@ def verify_receipt(raw, review):
                 or not all(isinstance(text, str) for text in item.values())):
             raise ValueError("MANUAL_RECEIPT_INVALID")
         requests.append((item["tool"], item["request_id"]))
-    if receipt_bytes(review, requests) != raw:
+    index = value.get("index_sha256")
+    review = indexed_reviews.get(index) if isinstance(index, str) else None
+    if review is None or receipt_bytes(review, requests) != raw:
         raise ValueError("MANUAL_RECEIPT_MISMATCH")
+    return index, requests
 
 
 def save_receipt(directory, receipt, review, requests):

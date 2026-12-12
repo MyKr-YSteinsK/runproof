@@ -2,14 +2,18 @@
 
 import argparse
 import json
+from pathlib import Path
 
 from .batch_handoff import verify_with_index
+from .batch_report import read_report
 from .compare_saved_batches import _identity, _key_cases, _observations
+from .manual_receipt import verify_against
 from .request_history import _need
 from .review_batch import requires_manual_review
 
 
 MAX_BATCHES = 8
+MAX_RECEIPTS = 32
 OPPOSITE = {"CONFIRMED_COMMITTED", "CONFIRMED_ROLLED_BACK"}
 
 
@@ -66,14 +70,50 @@ def trace_case(tool, request, batches):
             "action": "MANUAL_REVIEW_NO_REPLAY" if held else "REVIEW_SAVED_EVIDENCE"}
 
 
-def investigate(verified):
+def _records(verified, receipts):
+    if len(receipts) > MAX_RECEIPTS:
+        raise ValueError("SERIES_TOO_MANY_RECEIPTS")
+    indexed = {review["handoff"]["index_sha256"]: review for review, _ in verified}
+    numbers = {key: i for i, key in enumerate(indexed, 1)}
+    # Even a duplicate supplied under another filename must pass its own pin check.
+    accepted = {}
+    for path, pin in receipts:
+        pin = pin.lower()
+        raw = read_report(Path(path), pin)
+        index, requests = verify_against(raw, indexed)
+        accepted[(numbers[index], pin)] = set(requests)
+    return [({"batch": number, "sha256": pin}, accepted[number, pin]) for number, pin in sorted(accepted)]
+
+
+def _receipt_state(row, records):
+    if not row["requires_manual_review"]:
+        return "NOT_PENDING"
+    # A receipt for a single batch cannot acknowledge a finding made across batches.
+    if row["verdict"] not in {"PENDING", "REOPENED"}:
+        return "SERIES_REVIEW"
+    last = row["last_seen"]
+    if any(item["batch"] == last for item in row["records"]):
+        return "RECORDED"
+    return "UNLISTED" if any(item["batch"] == last for item, _ in records) else "UNCHECKED"
+
+
+def investigate(verified, receipts=()):
     batches = [_key_cases(review["cases"], (case["entry.json"] for case in index["cases"]))
                for review, index in verified]
     keys = dict.fromkeys(key for batch in batches for key in batch)
     cases = [trace_case(*key, [batch.get(key) for batch in batches]) for key in keys]
-    pending = sum(row["requires_manual_review"] for row in cases)
+    records = _records(verified, receipts)
+    queue = {"RECORDED": 0, "UNLISTED": 0, "UNCHECKED": 0, "SERIES_REVIEW": 0}
+    for row in cases:
+        key = (row["tool"], row["request_id"])
+        row["records"] = [item for item, selected in records if key in selected]
+        row["receipt"] = _receipt_state(row, records)
+        if row["requires_manual_review"]:
+            queue[row["receipt"]] += 1
+    pending = sum(queue.values())
     return {"status": "MANUAL_REVIEW_REQUIRED" if pending else "SERIES_CHECKED",
             "handoffs": [review["handoff"] for review, _ in verified],
+            "queue": queue, "receipts": [item for item, _ in records],
             "checked": len(cases), "pending": pending, "cases": cases, "provider_requests": 0}
 
 
@@ -81,9 +121,11 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--handoff", nargs=2, action="append", required=True, metavar=("DIRECTORY", "INDEX_SHA256"),
                         help="repeat in handoff order, earliest first")
+    parser.add_argument("--receipt", nargs=2, action="append", default=[], metavar=("FILE", "SHA256"),
+                        help="include a pinned manual receipt from any listed batch, up to 32 files")
     args = parser.parse_args(argv)
     try:
-        series = investigate(read_series(args.handoff))
+        series = investigate(read_series(args.handoff), args.receipt)
     except (ValueError, OSError, RuntimeError) as error:
         reason = str(error) if isinstance(error, ValueError) else "SERIES_UNAVAILABLE"
         print(json.dumps({"status": "REJECTED", "reason": reason}))

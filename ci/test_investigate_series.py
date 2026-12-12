@@ -13,7 +13,8 @@ from ci.test_config_center_save_evidence import ROLLBACK_KIND, observations, wri
 from integrations.config_center.save_evidence import inspect_save
 from integrations.config_center.save_handoff import handoff_text, verified_handoff
 from integrations.jiuwenswarm import prepare_config_save
-from integrations.openjiuwen import batch_handoff, batch_report, investigate_series, review_batch
+from integrations.openjiuwen import batch_handoff, batch_report, compare_saved_batches, investigate_series, review_batch
+from integrations.openjiuwen.manual_receipt import receipt_bytes
 
 
 SAVE = "inspect_config_save"
@@ -130,10 +131,65 @@ class SeriesTests(unittest.TestCase):
             code, result = self.call(*args)
             self.assertEqual((code, result), (3, {"status": "REJECTED", "reason": expected}))
 
+    def receipt(self, handoff, name, *requests):
+        path = self.local / (name + ".json")
+        review = batch_handoff.verify(*handoff[1:])
+        path.write_bytes(receipt_bytes(review, [(SAVE, request) for request in requests]))
+        return ["--receipt", str(path), digest(path)]
+
+    def test_overlapping_receipts_count_a_request_once_and_preserve_omitted_holds(self):
+        held = self.handoff("held", self.entry(None), self.entry(None, "two"))
+        next_batch = self.handoff("next", self.entry(DONE, "other"))
+        one = self.receipt(held, "one", "original")
+        both = self.receipt(held, "both", "original", "two")
+        code, combined = self.call(*held, *next_batch, *one, *both)
+        self.assertEqual(code, 2)
+        self.assertEqual(self.call(*held, *next_batch, *both, *one, *one), (code, combined))
+        self.assertEqual((len(combined["receipts"]), combined["pending"], combined["queue"]["RECORDED"]), (2, 2, 2))
+        first, second, other = combined["cases"]
+        self.assertEqual((len(first["records"]), len(second["records"]), other["receipt"]), (2, 1, "NOT_PENDING"))
+        self.assertEqual(self.call(*held, *next_batch, *one)[1]["queue"]["UNLISTED"], 1)
+        self.assertEqual(self.call(*held, *next_batch)[1]["queue"]["UNCHECKED"], 2)
+
+    def test_earlier_receipt_does_not_cover_reopened_or_new_cross_batch_hold(self):
+        original = self.handoff("lost", self.entry(None))
+        proof = self.handoff("proof", self.entry(DONE))
+        reopened = self.handoff("again", self.entry(None))
+        conflict = self.handoff("opposite", self.entry(BACK))
+        first = self.receipt(original, "early", "original")
+        latest = self.receipt(reopened, "later", "original")
+        code, resolved = self.call(*original, *proof, *first)
+        self.assertEqual((code, resolved["cases"][0]["receipt"]), (0, "NOT_PENDING"))
+        code, case = self.call(*original, *proof, *reopened, *first)
+        self.assertEqual((code, case["cases"][0]["receipt"]), (2, "UNCHECKED"))
+        self.assertEqual(self.call(*original, *proof, *reopened, *first, *latest)[1]["queue"]["RECORDED"], 1)
+        code, disputed = self.call(*proof, *conflict, *original, *first)
+        self.assertEqual((code, disputed["queue"]["SERIES_REVIEW"]), (2, 1))
+
+    def test_invalid_or_foreign_receipt_rejects_the_entire_selection(self):
+        early = self.handoff("held", self.entry(None))
+        later = self.handoff("corrected", self.entry(DONE))
+        unrelated = self.handoff("other", self.entry(None, "two"))
+        one = self.receipt(early, "one", "original")
+        wrong = self.receipt(unrelated, "wrong", "two")
+        for extra, reason in ((wrong, "MANUAL_RECEIPT_MISMATCH"),
+                              ([*wrong[:2], one[2]], "BATCH_REPORT_DIGEST_MISMATCH"),
+                              (one * 32, "SERIES_TOO_MANY_RECEIPTS")):
+            code, result = self.call(*early, *later, *one, *extra)
+            self.assertEqual((code, result), (3, {"status": "REJECTED", "reason": reason}))
+
+    def test_pair_command_refuses_silent_last_receipt_or_handoff_wins(self):
+        pair = ["--before-handoff", "one", "a", "--after-handoff", "two", "b", "--before-receipt", "doc", "c"]
+        for start in (0, 3, 6):
+            out = StringIO()
+            with redirect_stdout(out):
+                self.assertEqual(compare_saved_batches.main(pair + pair[start:start + 3]), 3)
+            self.assertEqual(json.loads(out.getvalue())["reason"], "USE_INVESTIGATE_SERIES")
+
     def test_same_number_in_two_tools_is_not_the_same_incident(self):
         def batch(tool, entry):
             row = {"tool": tool, "request_id": "one", "evidence": entry["evidence"]}
-            return {"cases": [row], "handoff": {}}, {"cases": [{"entry.json": "c" * 64}]}
+            return {"cases": [row], "handoff": {"index_sha256": tool}}, {"cases": [{"entry.json": "c" * 64}]}
         result = investigate_series.investigate([batch(SAVE, reading(DONE)),
                                                  batch("inspect_saved_request", reading("NEEDS_REVIEW"))])
         self.assertEqual((result["checked"], result["pending"]), (2, 1))

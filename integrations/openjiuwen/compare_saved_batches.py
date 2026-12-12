@@ -113,8 +113,8 @@ def main(argv=None):
     for side in ("before", "after"):
         selection = parser.add_mutually_exclusive_group(required=True)
         selection.add_argument(f"--{side}-entry", nargs=2, action="append", metavar=("FILE", "SHA256"))
-        selection.add_argument(f"--{side}-handoff", nargs=2, metavar=("DIRECTORY", "INDEX_SHA256"))
-    parser.add_argument("--before-receipt", nargs=2, metavar=("FILE", "RECEIPT_SHA256"),
+        selection.add_argument(f"--{side}-handoff", nargs=2, action="append", metavar=("DIRECTORY", "INDEX_SHA256"))
+    parser.add_argument("--before-receipt", nargs=2, action="append", metavar=("FILE", "RECEIPT_SHA256"),
                         help="track requests recorded in one trusted receipt for the earlier batch")
     reports = parser.add_mutually_exclusive_group()
     reports.add_argument("--save-comparison", type=Path, help="write a new comparison JSON under .local")
@@ -130,6 +130,13 @@ def main(argv=None):
     parser.add_argument("--engine", choices=("direct", "openjiuwen", "pydantic-ai"), default="direct")
     parser.add_argument("--audit-dir", type=Path, help="new audit folder under .local for openJiuwen")
     args = parser.parse_args(argv)
+    for name in ("before_handoff", "after_handoff", "before_receipt"):
+        items = getattr(args, name)
+        if items:
+            if len(items) > 1:
+                print(json.dumps({"status": "REJECTED", "reason": "USE_INVESTIGATE_SERIES", "option": name}))
+                return 3
+            setattr(args, name, items[0])
     if args.investigate_key is not None:
         tool, _, request = args.investigate_key.partition(":")
         if not tool or not request or ":" in request:
