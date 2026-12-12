@@ -1,19 +1,24 @@
 """Investigate 2 to 8 independently pinned handoffs, in the order provided."""
 
 import argparse
+from hashlib import sha256
 import json
 from pathlib import Path
 
+from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical
+
 from .batch_handoff import verify_with_index
-from .batch_report import read_report
+from .batch_report import MAX_BYTES, read_report, save_report
 from .compare_saved_batches import _identity, _key_cases, _observations
 from .manual_receipt import verify_against
 from .request_history import _need
-from .review_batch import requires_manual_review
+from .review_batch import ROOT, requires_manual_review
 
 
 MAX_BATCHES = 8
 MAX_RECEIPTS = 32
+MAX_DOSSIER_BYTES = (MAX_BATCHES + 1) * MAX_BYTES
+SCHEMA = "runproof.investigation-series/v1"
 OPPOSITE = {"CONFIRMED_COMMITTED", "CONFIRMED_ROLLED_BACK"}
 
 
@@ -149,15 +154,68 @@ def investigate(verified, receipts=()):
             "checked": len(cases), "pending": pending, "cases": cases, "provider_requests": 0}
 
 
+def select_case(series, key):
+    if key is None:
+        return series | {"scope": "ALL"}
+    cases = [case for case in series["cases"] if case["tool"] + ":" + case["request_id"] == key]
+    if len(cases) != 1:
+        raise ValueError("REQUEST_NOT_IN_SERIES")
+    return series | {"scope": "ONE", "cases": cases}
+
+
+def dossier_bytes(selected):
+    raw = canonical({"schema": SCHEMA, "series": selected}) + b"\n"
+    if len(raw) > MAX_DOSSIER_BYTES:
+        raise ValueError("SERIES_DOSSIER_TOO_LARGE")
+    return raw
+
+
+def _dossier(args):
+    stored = None
+    if args.verify_dossier is not None:
+        stored = read_report(args.verify_dossier, args.dossier_sha256, maximum=MAX_DOSSIER_BYTES)
+    if args.save_dossier is not None:
+        output = args.save_dossier.resolve()
+        if any(output.is_relative_to(Path(directory).resolve()) for directory, _ in args.handoff):
+            raise ValueError("SERIES_OUTPUT_OVERLAPS_HANDOFF")
+    selected = select_case(investigate(read_series(args.handoff), args.receipt), args.investigate_key)
+    if args.save_dossier is not None or stored is not None:
+        raw = dossier_bytes(selected)
+        if args.save_dossier is not None:
+            save_report(ROOT, args.save_dossier, raw)
+            status = "SAVED"
+        elif stored != raw:
+            raise ValueError("SERIES_DOSSIER_RESULT_MISMATCH")
+        else:
+            status = "VERIFIED_BY_RECOMPUTATION"
+        selected["dossier"] = {"status": status, "sha256": sha256(raw).hexdigest()}
+    return selected
+
+
+class Once(argparse.Action):
+    def __call__(self, parser, namespace, values, option_string=None):
+        if getattr(namespace, self.dest, None) is not None:
+            raise argparse.ArgumentError(self, "supply this option only once")
+        setattr(namespace, self.dest, values)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--handoff", nargs=2, action="append", required=True, metavar=("DIRECTORY", "INDEX_SHA256"),
                         help="repeat in handoff order, earliest first")
     parser.add_argument("--receipt", nargs=2, action="append", default=[], metavar=("FILE", "SHA256"),
                         help="include a pinned manual receipt from any listed batch, up to 32 files")
+    parser.add_argument("--investigate-key", action=Once, metavar="TOOL:REQUEST_ID",
+                        help="show one request, retaining total counts and the status of the whole series")
+    output = parser.add_mutually_exclusive_group()
+    output.add_argument("--save-dossier", type=Path, action=Once, help="new JSON file under .local")
+    output.add_argument("--verify-dossier", type=Path, action=Once, help="compare to this file after recomputation")
+    parser.add_argument("--dossier-sha256", type=str.lower, action=Once, help="trusted digest for --verify-dossier")
     args = parser.parse_args(argv)
+    if (args.verify_dossier is None) != (args.dossier_sha256 is None):
+        parser.error("--verify-dossier and --dossier-sha256 are required together")
     try:
-        series = investigate(read_series(args.handoff), args.receipt)
+        series = _dossier(args)
     except (ValueError, OSError, RuntimeError) as error:
         reason = str(error) if isinstance(error, ValueError) else "SERIES_UNAVAILABLE"
         print(json.dumps({"status": "REJECTED", "reason": reason}))

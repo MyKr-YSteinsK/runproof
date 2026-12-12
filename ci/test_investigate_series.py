@@ -5,6 +5,7 @@ from hashlib import sha256
 from io import StringIO
 import json
 from pathlib import Path
+from shutil import copytree
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -39,7 +40,7 @@ def trace(*entries):
 class SeriesTests(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(TemporaryDirectory())).resolve()
-        for module in (review_batch, batch_handoff, prepare_config_save):
+        for module in (review_batch, batch_handoff, prepare_config_save, investigate_series):
             self.enterContext(patch.object(module, "ROOT", self.root))
         self.local = self.root / ".local"
         self.local.mkdir()
@@ -210,6 +211,60 @@ class SeriesTests(unittest.TestCase):
                               (one * 32, "SERIES_TOO_MANY_RECEIPTS")):
             code, result = self.call(*early, *later, *one, *extra)
             self.assertEqual((code, result), (3, {"status": "REJECTED", "reason": reason}))
+
+    def test_single_request_dossier_is_minimal_and_keeps_other_holds_after_move(self):
+        first = self.handoff("first", self.entry(None, "-one"), self.entry(None, "other-private"))
+        last = self.handoff("last", self.entry(DONE, "-one"))
+        receipt = self.receipt(first, "receipt", "-one", "other-private")
+        key = ["--investigate-key", SAVE + ":-one"]
+        out = self.local / "single.json"
+        code, result = self.call(*first, *last, *receipt, *key, "--save-dossier", str(out))
+        self.assertEqual((code, result["scope"], result["checked"], result["pending"]), (2, "ONE", 2, 1))
+        self.assertEqual(result["dossier"], {"status": "SAVED", "sha256": digest(out)})
+        self.assertEqual((len(result["cases"]), result["cases"][0]["action"]), (1, "REVIEW_SAVED_EVIDENCE"))
+        self.assertNotIn(b"other-private", out.read_bytes())
+        self.assertNotIn(self.root.name.encode(), out.read_bytes())
+        moved = copytree(first[1], self.local / "moved")
+        verify = ["--verify-dossier", str(out), "--dossier-sha256", digest(out).upper()]
+        code, checked = self.call(first[0], str(moved), first[2], *last, *receipt, *key, *verify)
+        self.assertEqual((code, checked["dossier"]["status"]), (2, "VERIFIED_BY_RECOMPUTATION"))
+        for subset in (first + last + key, first + last + receipt, last + first + receipt + key):
+            code, rejected = self.call(*subset, *verify)
+            self.assertEqual((code, rejected["reason"]), (3, "SERIES_DOSSIER_RESULT_MISMATCH"))
+        self.assertEqual(self.call(*first, *last, "--investigate-key", "inspect_saved_request:-one"),
+                         (3, {"status": "REJECTED", "reason": "REQUEST_NOT_IN_SERIES"}))
+
+    def test_rehashed_edit_omission_and_bad_pin_cannot_verify_a_dossier(self):
+        first = self.handoff("first", self.entry(DONE))
+        missing = self.handoff("gap", self.entry(None))
+        last = self.handoff("last", self.entry(BACK))
+        out = self.local / "full.json"
+        args = first + missing + last
+        code, result = self.call(*args, "--save-dossier", str(out))
+        self.assertEqual((code, result["scope"]), (2, "ALL"))
+        verify = ["--verify-dossier", str(out), "--dossier-sha256"]
+        self.assertEqual(self.call(*missing, *last, *verify, digest(out))[0], 3)
+        self.assertEqual(self.call(*args, *verify, "0" * 64)[1]["reason"], "BATCH_REPORT_DIGEST_MISMATCH")
+        edited = json.loads(out.read_bytes())["series"]
+        edited["cases"][0]["action"] = "REVIEW_SAVED_EVIDENCE"
+        out.write_bytes(investigate_series.dossier_bytes(edited))
+        self.assertEqual(self.call(*args, *verify, digest(out))[1]["reason"], "SERIES_DOSSIER_RESULT_MISMATCH")
+        with patch.object(investigate_series, "MAX_DOSSIER_BYTES", 100):
+            self.assertEqual(self.call(*args, *verify, digest(out))[1]["reason"], "BATCH_REPORT_TOO_LARGE")
+
+    def test_new_dossier_rejects_overwrite_handoff_and_outside_output(self):
+        first = self.handoff("first", self.entry(DONE))
+        second = self.handoff("last", self.entry(DONE))
+        existing = self.local / "already.json"
+        existing.write_bytes(b"retain")
+        for path, reason in ((existing, "BATCH_REPORT_OUTPUT_EXISTS"),
+                             (Path(second[1]) / "new.json", "SERIES_OUTPUT_OVERLAPS_HANDOFF"),
+                             (self.root / "outside.json", "BATCH_REPORT_OUTPUT_SCOPE")):
+            result = self.call(*first, *second, "--save-dossier", str(path))
+            self.assertEqual(result, (3, {"status": "REJECTED", "reason": reason}))
+            if path != existing:
+                self.assertFalse(path.exists())
+        self.assertEqual(existing.read_bytes(), b"retain")
 
     def test_pair_command_refuses_silent_last_receipt_or_handoff_wins(self):
         pair = ["--before-handoff", "one", "a", "--after-handoff", "two", "b", "--before-receipt", "doc", "c"]
