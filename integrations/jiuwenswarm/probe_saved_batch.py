@@ -69,6 +69,22 @@ def checked_reply(reply):
     return result
 
 
+def verify_connection(args):
+    if args.connector:
+        entry, expected = desktop_probe_entry(args.directory, args.index_sha256, args.connector)
+    else:
+        entry, expected = prepare_received_batch(args.directory, args.index_sha256, scope=args.scope)
+    try:
+        reference = canonical(expected)
+        checked = asyncio.run(asyncio.wait_for(probe(entry), timeout=30))
+        if canonical(checked) != reference:
+            raise ValueError("BATCH_MCP_RESULT_MISMATCH")
+        return checked
+    finally:
+        if not args.connector:
+            Path(entry["cwd"]).rmdir()
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("directory", type=Path)
@@ -76,31 +92,34 @@ def main(argv=None):
     parser.add_argument("--scope", default=DEFAULT_SCOPE)
     parser.add_argument("--connector", nargs=2, metavar=("FILE", "SHA256"),
                         help="test the exact saved WorkSwarm import and its isolated working directory")
+    parser.add_argument("--reconnect", action="store_true",
+                        help="close the verified connection, then repeat discovery and verification from disk")
     args = parser.parse_args(argv)
+    if args.reconnect and not args.connector:
+        parser.error("--reconnect requires --connector FILE SHA256")
+    progress = {"verified_connections": 0} if args.reconnect else {}
+
+    def rejected(reason):
+        print(json.dumps({"status": "REJECTED", "reason": reason, **progress}))
+        return 3
+
     try:
         sdk_version = version("mcp")
-        if args.connector:
-            entry, expected = desktop_probe_entry(args.directory, args.index_sha256, args.connector)
-        else:
-            entry, expected = prepare_received_batch(args.directory, args.index_sha256, scope=args.scope)
-        try:
-            checked = asyncio.run(asyncio.wait_for(probe(entry), timeout=30))
-            if canonical(checked) != canonical(expected):
-                raise ValueError("BATCH_MCP_RESULT_MISMATCH")
-        finally:
-            if not args.connector:
-                Path(entry["cwd"]).rmdir()
+        checked = verify_connection(args)
+        if args.reconnect:
+            progress["verified_connections"] = 1
+            first = canonical(checked)
+            checked = verify_connection(args)
+            if canonical(checked) != first:
+                raise ValueError("BATCH_MCP_RECONNECT_MISMATCH")
+            progress["verified_connections"] = 2
     except (PackageNotFoundError, ImportError):
-        print(json.dumps({"status": "REJECTED", "reason": "BATCH_MCP_SDK_UNAVAILABLE"}))
-        return 3
+        return rejected("BATCH_MCP_SDK_UNAVAILABLE")
     except TimeoutError:
-        print(json.dumps({"status": "REJECTED", "reason": "BATCH_MCP_PROBE_TIMEOUT"}))
-        return 3
+        return rejected("BATCH_MCP_PROBE_TIMEOUT")
     except (ValueError, OSError, RuntimeError) as error:
-        reason = str(error) if isinstance(error, ValueError) else "BATCH_MCP_PROBE_UNAVAILABLE"
-        print(json.dumps({"status": "REJECTED", "reason": reason}))
-        return 3
-    binding = {"connector_sha256": args.connector[1].lower()} if args.connector else {}
+        return rejected(str(error) if isinstance(error, ValueError) else "BATCH_MCP_PROBE_UNAVAILABLE")
+    binding = {"connector_sha256": args.connector[1].lower(), **progress} if args.connector else {}
     print(json.dumps({**binding, "status": checked["status"], "checked": checked["checked"], "manual_review": checked["manual_review"],
                       "handoff": checked["handoff"], "mcp_version": sdk_version, "tool": "inspect_saved_batch",
                       "provider_requests": checked["provider_requests"]}, sort_keys=True))

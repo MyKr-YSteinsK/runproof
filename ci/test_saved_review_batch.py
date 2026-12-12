@@ -500,6 +500,41 @@ class SavedReviewBatchTests(unittest.TestCase):
             self.assertEqual(run.await_count, 1)
             temporary.assert_not_called()
 
+    def test_reconnect_reopens_the_pinned_registration_and_evidence_without_falling_back_to_old_results(self):
+        options, path, pin, verify = self.desktop()
+        args = [options[1], *options[2:], "--connector", str(path), pin, "--reconnect"]
+        result = verify.return_value
+        result.update(status="MANUAL_REVIEW_REQUIRED", provider_requests=0)
+        different = result | {"manual_review": []}
+        with patch.object(probe_saved_batch, "version", return_value="1.30.0"):
+            for replies, reason, count in [
+                ([result, result], None, 2), ([TimeoutError()], "BATCH_MCP_PROBE_TIMEOUT", 0),
+                ([result, OSError()], "BATCH_MCP_PROBE_UNAVAILABLE", 1),
+                ([result, different], "BATCH_MCP_RESULT_MISMATCH", 1),
+            ]:
+                verify.reset_mock()
+                with patch.object(probe_saved_batch, "probe", AsyncMock(side_effect=replies)) as call:
+                    code, report = self.call(*args, main=probe_saved_batch.main)
+                self.assertEqual((code, report.get("reason"), report["verified_connections"]),
+                                 (3 if reason else 2, reason, count))
+                self.assertEqual((verify.call_count, call.await_count), (len(replies), len(replies)))
+                if reason:
+                    self.assertNotIn("manual_review", report)
+            verify.side_effect = [result, different]
+            with patch.object(probe_saved_batch, "probe", AsyncMock(side_effect=[result, different])):
+                self.assertEqual(self.call(*args, main=probe_saved_batch.main)[1]["reason"],
+                                 "BATCH_MCP_RECONNECT_MISMATCH")
+            verify.side_effect = None
+
+            async def replaced(_):
+                path.write_bytes(b"{}")
+                return result
+
+            with patch.object(probe_saved_batch, "probe", AsyncMock(side_effect=replaced)) as run:
+                code, held = self.call(*args, main=probe_saved_batch.main)
+                self.assertEqual((code, held["reason"], held["verified_connections"], run.await_count),
+                                 (3, "CONNECTOR_DIGEST_MISMATCH", 1, 1))
+
     def test_handoff_refuses_an_existing_directory_and_cleans_an_unverified_copy(self):
         args = self.entry("runproof-config-save", "config-original", "b")
         report = self.root / ".local" / "forged.json"
