@@ -15,7 +15,7 @@ if ($python.Name -ne 'python.exe' -or $python.PSIsContainer -or
 $arguments = @((Resolve-Path -LiteralPath $Witness).Path)
 if ($ExpectedSha256) { $arguments += @('--expected-sha256', $ExpectedSha256) }
 $manifest = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'bundle-manifest.json') | ConvertFrom-Json
-if ($manifest.schema -cnotin @('runproof-competition-bundle/v1', 'runproof-competition-bundle/v2', 'runproof-competition-complete/v1')) {
+if ($manifest.schema -cnotin @('runproof-competition-bundle/v1', 'runproof-competition-bundle/v2', 'runproof-competition-bundle/v3', 'runproof-competition-complete/v1')) {
     throw 'Unsupported bundle schema.'
 }
 $verifier = if ($manifest.schema -ceq 'runproof-competition-complete/v1') { 'competition_agent_verify' } else { 'product_local_verify' }

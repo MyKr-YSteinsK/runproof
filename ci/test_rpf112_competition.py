@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import patch
 from uuid import uuid4
 
+from runtime.runproof_runtime.effectwitness import rpf112_competition_gateway as light
 from runtime.runproof_runtime.effectwitness.local_demo_gateway import BROWSER_PORT, available_server
 from runtime.runproof_runtime.effectwitness.product_local_contracts import MODE, canonical
 from runtime.runproof_runtime.effectwitness.product_local_gateway import ORIGIN, PREFIX, server_for
@@ -33,6 +34,44 @@ class CompetitionTests(unittest.TestCase):
                 self.assertEqual(chosen.server_port, 49231)
                 close.assert_called_once_with(pending[0])
             self.assertEqual(close.call_count, 2)
+
+    def test_light_transport_confirms_a_listener_before_claiming_an_owner(self):
+        nonce = "1" * 32
+        for option, chosen in (([], "server_for"), (["--auto-port"], "available_server")):
+            with (self.subTest(option=option), patch.dict(light.os.environ, {"RPF100_GATEWAY_TOKEN": "a" * 64}),
+                  patch("sys.argv", ["light", "--nonce", nonce, *option]),
+                  patch.object(light, "available_server") as automatic,
+                  patch.object(light, "server_for") as fixed,
+                  patch.object(light, "claim_owner") as claim,
+                  patch.object(light, "CompetitionProduct") as product):
+                listener, unused = (automatic, fixed) if chosen == "available_server" else (fixed, automatic)
+                listener.side_effect = PermissionError("port reserved")
+                with self.assertRaises(PermissionError):
+                    light.main()
+                claim.assert_not_called()
+                product.assert_not_called()
+
+                listener.side_effect = None
+                server = listener.return_value.__enter__.return_value
+                opened = product.return_value.open.return_value.__enter__.return_value
+
+                def claim_after_binding(key):
+                    listener.return_value.__enter__.assert_called_once()
+                    return key
+
+                claim.side_effect = claim_after_binding
+
+                def serve():
+                    bound, _ = listener.call_args.args
+                    self.assertIs(bound.product, opened)
+
+                server.serve_forever.side_effect = serve
+                light.main()
+                unused.assert_not_called()
+                claim.assert_called_once_with(nonce)
+                product.assert_called_once_with(nonce)
+                server.serve_forever.assert_called_once_with()
+                listener.return_value.__exit__.assert_called_once()
 
     def test_only_exact_nonce_is_admitted(self):
         nonce = "a" * 32

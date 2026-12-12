@@ -76,14 +76,15 @@ if ($checkout) {
 } else {
     Confirm-Path $manifestPath
     $manifest = Get-Content -Raw -LiteralPath $manifestPath | ConvertFrom-Json
-    if ($manifest.schema -cnotin @('runproof-competition-bundle/v1', 'runproof-competition-bundle/v2', 'runproof-competition-complete/v1')) {
+    if ($manifest.schema -cnotin @('runproof-competition-bundle/v1', 'runproof-competition-bundle/v2', 'runproof-competition-bundle/v3', 'runproof-competition-complete/v1')) {
         throw 'Unsupported bundle schema.'
     }
     $agent = $manifest.schema -ceq 'runproof-competition-complete/v1'
 }
 $page = if ($agent) { 'agent' } else { 'live-local' }
 $gatewayModule = if ($agent) { 'local_demo_gateway' } else { 'rpf112_competition_gateway' }
-$expectedGatewayPort = if ($agent) { 0 } else { 8780 }
+$automaticLight = !$agent -and $manifest.schema -ceq 'runproof-competition-bundle/v3'
+$expectedGatewayPort = if ($agent -or $automaticLight) { 0 } else { 8780 }
 if ($Reopen) {
     if (!$agent) { throw 'Read-only investigation requires the reference Agent.' }
     $owner = $root
@@ -119,6 +120,7 @@ Confirm-Path $launch
 $run = Join-Path $launch ([guid]::NewGuid().ToString('N'))
 $null = New-Item -ItemType Directory -Path $run
 $gatewayArgs = @('-E','-B','-m',("runtime.runproof_runtime.effectwitness." + $gatewayModule),'--nonce',$nonce)
+if ($automaticLight) { $gatewayArgs += '--auto-port' }
 if ($Reopen) { $gatewayArgs += '--readonly' }
 $webArgs = if ($checkout) { @((Join-Path $PSScriptRoot 'checkout-server.mjs'), $PythonExe) }
            elseif ($agent) { @((Join-Path $root 'competition-server.cjs'), $PythonExe) }

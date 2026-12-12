@@ -3,6 +3,7 @@ import argparse
 import os
 import re
 
+from .local_demo_gateway import DeferredProduct, available_server
 from .product_local_contracts import canonical, source_identity
 from .product_local_gateway import server_for
 from .product_local_session import ROOT, Product, safe_path
@@ -34,16 +35,21 @@ def claim_owner(nonce):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--auto-port", action="store_true", help="Use an available loopback port for the packaged proxy.")
     parser.add_argument("--nonce", required=True)
     args = parser.parse_args()
     token = os.environ.get("RPF100_GATEWAY_TOKEN", "")
     if not re.fullmatch(r"[a-f0-9]{64}", token, re.ASCII):
         raise SystemExit("GATEWAY_TOKEN_REQUIRED")
-    owner = claim_owner(args.nonce)
-    product = CompetitionProduct(owner)
-    with server_for(product, token) as server, product.open():
-        server.serve_forever()
+    competition_owner(args.nonce)  # Validate before reserving a listener.
+    deferred = DeferredProduct()
+    listen = available_server if args.auto_port else server_for
+    with listen(deferred, token) as server:
+        owner = claim_owner(args.nonce)
+        with CompetitionProduct(owner).open() as product:
+            deferred.product = product
+            server.serve_forever()
 
 
 if __name__ == "__main__":

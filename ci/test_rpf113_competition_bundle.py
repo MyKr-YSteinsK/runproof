@@ -17,12 +17,14 @@ MODULES = {"effect_oracle", "ops_oracle", "product_local_contracts", "product_lo
            "product_local_ports", "product_local_session", "product_local_verify", "rpf112_competition_gateway"}
 MANIFEST = "bundle-manifest.json"
 ORIGINAL_SCHEMA = "runproof-competition-bundle/v1"
-CURRENT_SCHEMA = "runproof-competition-bundle/v2"
+FIXED_PORT_SCHEMA = "runproof-competition-bundle/v2"
+CURRENT_SCHEMA = "runproof-competition-bundle/v3"
 ORIGINAL = {PACKAGE + name + ".py" for name in MODULES}
-CURRENT = ORIGINAL | {PACKAGE + name + ".py" for name in (
+FIXED_PORT = ORIGINAL | {PACKAGE + name + ".py" for name in (
     "competition_agent", "competition_agent_investigation", "competition_agent_session", "competition_agent_verify",
 )} | {"runtime/runproof_runtime/models.py"}
-PROFILES = {ORIGINAL_SCHEMA: ORIGINAL, CURRENT_SCHEMA: CURRENT}
+CURRENT = FIXED_PORT | {PACKAGE + "local_demo_gateway.py"}
+PROFILES = {ORIGINAL_SCHEMA: ORIGINAL, FIXED_PORT_SCHEMA: FIXED_PORT, CURRENT_SCHEMA: CURRENT}
 REQUIRED = SCRIPTS | INIT | ORIGINAL | {"site/index.html", MANIFEST}
 ASSET = re.compile(r"site/assets/[A-Za-z0-9_-]+\.(?:js|css|svg|png|webp|jpg|woff2)", re.ASCII)
 PRIVATE = re.compile(rb"(?i)(?:[A-Z]:[/\\](?:Users|CS)[/\\]|sk-(?:proj-)?[a-z0-9_-]{32,}|sourceMappingURL\s*=)")
@@ -61,6 +63,8 @@ def python_closure(files, schema):
         if name in closure:
             continue
         if name not in allowed and name not in INIT:
+            raise ValueError("IMPORT_CLOSURE")
+        if name in allowed and not files[name].strip():
             raise ValueError("IMPORT_CLOSURE")
         closure.add(name)
         for node in ast.walk(ast.parse(files[name])):
@@ -126,7 +130,13 @@ class BundleTests(unittest.TestCase):
 
     def test_light_bundle_requires_its_own_exact_version(self):
         files = self.current_files()
-        old = {name: files[name] for name in ORIGINAL | INIT}
+        entry = PACKAGE + "rpf112_competition_gateway.py"
+        previous = {name: files[name] for name in FIXED_PORT | INIT}
+        previous[entry] = b"from .product_local_gateway import server_for"
+        self.assertEqual(python_closure(previous, FIXED_PORT_SCHEMA), FIXED_PORT)
+        with self.assertRaisesRegex(ValueError, "PYTHON_INVENTORY"):
+            python_closure(files, FIXED_PORT_SCHEMA)
+        old = {name: previous[name] for name in ORIGINAL | INIT}
         with self.assertRaisesRegex(ValueError, "IMPORT_CLOSURE"):
             python_closure(old, ORIGINAL_SCHEMA)
         # A v1 graph can neither drop an edge nor accept an extra v2 member.
@@ -138,11 +148,15 @@ class BundleTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "PYTHON_INVENTORY"):
             python_closure(old, CURRENT_SCHEMA)
         with self.assertRaisesRegex(ValueError, "BUNDLE_SCHEMA"):
-            python_closure(files, "runproof-competition-bundle/v3")
+            python_closure(files, "runproof-competition-bundle/v4")
 
     def test_light_bundle_rejects_missing_edges_and_unexpected_paths(self):
         files = self.current_files()
         gateway = PACKAGE + "product_local_gateway.py"
+        entry = PACKAGE + "rpf112_competition_gateway.py"
+        # Drop just the shared launch dependency, keeping the other thirteen reachable.
+        with self.assertRaisesRegex(ValueError, "IMPORT_CLOSURE"):
+            python_closure(files | {entry: b"from .product_local_gateway import server_for"}, CURRENT_SCHEMA)
         for edge in (b"", b"from ....outside import test", b"from .extra import test",
                      b"from . import extra", b"import runtime.outside"):
             change = (files[gateway] + b"\n" + edge) if edge else b""

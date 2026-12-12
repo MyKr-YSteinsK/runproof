@@ -16,6 +16,7 @@ const modules = [
   "effect_oracle", "ops_oracle", "product_local_contracts", "product_local_gateway",
   "product_local_ports", "product_local_session", "product_local_verify", "rpf112_competition_gateway",
   "competition_agent", "competition_agent_investigation", "competition_agent_session", "competition_agent_verify",
+  "local_demo_gateway",
 ];
 const packageFiles = [
   "runtime/__init__.py", "runtime/runproof_runtime/__init__.py", "runtime/runproof_runtime/effectwitness/__init__.py",
@@ -236,7 +237,7 @@ entries.sort((a, b) => a.path.localeCompare(b.path, "en"));
 
 const pyVersion = run(python, ["-I", "-B", "-c", "import platform,sqlite3; print(platform.python_version(),sqlite3.sqlite_version)"], { env }).toString().trim();
 const manifest = {
-  schema: complete ? "runproof-competition-complete/v1" : "runproof-competition-bundle/v2", source_commit: source,
+  schema: complete ? "runproof-competition-complete/v1" : "runproof-competition-bundle/v3", source_commit: source,
   build: { node: process.versions.node, python_sqlite: pyVersion, generator_sha256: sha256(fs.readFileSync(fileURLToPath(import.meta.url))) },
   mode: [complete ? "OFFLINE_REFERENCE_AGENT" : "CONTROLLED_LOCAL", "RULE_POLICY", "PROVIDER_0"],
   issuer: "NOT_ESTABLISHED", release_eligible: false,
