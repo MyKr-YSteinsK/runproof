@@ -448,6 +448,31 @@ class SavedReviewBatchTests(unittest.TestCase):
             code, rejected = self.call(*check, sha256(output.read_bytes()).hexdigest(), main=compare_saved_batches.main)
             self.assertEqual((code, rejected), (3, {"status": "REJECTED", "reason": "BATCH_COMPARISON_RESULT_MISMATCH"}))
 
+    def test_receipt_progress_tracks_omissions_without_changing_the_comparison(self):
+        first = {"tool": "inspect_config_save", "request_id": "same-request"}
+        other = first | {"tool": "inspect_saved_request"}
+        source = {"index_sha256": "a" * 64, "report_sha256": "b" * 64}
+        review = {"handoff": source, "manual_review": [first, other]}
+        raw = manual_receipt.receipt_bytes(review, [(first["tool"], first["request_id"])])
+        path = self.root / "receipt.json"
+        path.write_bytes(raw)
+        pin = sha256(raw).hexdigest()
+        old = {"evidence": {"status": "NEEDS_REVIEW"}}
+        comparison = {"handoffs": {"before": source}, "cases": [
+            first | {"before": old, "comparison": "CONFIRMED_AFTER_REVIEW", "requires_manual_review": False},
+            other | {"before": old, "comparison": "REMOVED_FROM_SELECTION", "requires_manual_review": True},
+        ]}
+        untouched = json.dumps(comparison)
+        progress = compare_saved_batches.receipt_progress(path, pin, comparison)
+        self.assertEqual([row["recorded_in_receipt"] for row in progress["cases"]], [True, False])
+        self.assertEqual(progress["pending_without_record"], 1)
+        self.assertEqual(json.dumps(comparison), untouched)
+        with self.assertRaisesRegex(ValueError, "DIGEST_MISMATCH"):
+            compare_saved_batches.receipt_progress(path, "0" * 64, comparison)
+        source["index_sha256"] = "c" * 64
+        with self.assertRaisesRegex(ValueError, "MANUAL_RECEIPT_MISMATCH"):
+            compare_saved_batches.receipt_progress(path, pin, comparison)
+
     def test_manual_receipt_is_bound_to_pending_original_requests_and_keeps_the_full_queue(self):
         pending = [{"tool": "inspect_config_save", "request_id": name} for name in ("one", "two")]
         review = {"manual_review": pending, "handoff": {"index_sha256": "a" * 64, "report_sha256": "b" * 64}}

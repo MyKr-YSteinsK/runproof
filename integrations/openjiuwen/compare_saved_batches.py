@@ -10,6 +10,7 @@ from runtime.runproof_runtime.effectwitness.product_local_contracts import SESSI
 
 from .batch_handoff import verify_with_index
 from .batch_report import MAX_BYTES, read_report, save_report
+from .manual_receipt import verify_receipt
 from .review_batch import ROOT, inspect_selections, read_selections, requires_manual_review
 
 
@@ -86,12 +87,33 @@ def _read_batch(entries, selected, handoff):
     return _key_cases(inspect_selections(selected), (item[1].lower() for item in entries)), None
 
 
+def receipt_progress(path, pin, comparison):
+    """Track previous assignments without changing the saved comparison or clearing any holds."""
+    raw = read_report(Path(path), pin.lower())
+    held = [{"tool": row["tool"], "request_id": row["request_id"]} for row in comparison["cases"]
+            if row["before"] and requires_manual_review(row["before"]["evidence"])]
+    verify_receipt(raw, {"handoff": comparison["handoffs"]["before"], "manual_review": held})
+    accepted = {(row["tool"], row["request_id"]) for row in json.loads(raw)["requests"]}
+    rows = []
+    for row in comparison["cases"]:
+        pending = row["requires_manual_review"]
+        if pending or (row["before"] and requires_manual_review(row["before"]["evidence"])):
+            key = row["tool"], row["request_id"]
+            rows.append({"tool": key[0], "request_id": key[1], "recorded_in_receipt": key in accepted,
+                         "comparison": row["comparison"], "requires_manual_review": pending})
+    return {"receipt_sha256": pin.lower(), "cases": rows,
+            "pending_without_record": sum(row["requires_manual_review"] and not row["recorded_in_receipt"]
+                                          for row in rows)}
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     for side in ("before", "after"):
         selection = parser.add_mutually_exclusive_group(required=True)
         selection.add_argument(f"--{side}-entry", nargs=2, action="append", metavar=("FILE", "SHA256"))
         selection.add_argument(f"--{side}-handoff", nargs=2, metavar=("DIRECTORY", "INDEX_SHA256"))
+    parser.add_argument("--before-receipt", nargs=2, metavar=("FILE", "RECEIPT_SHA256"),
+                        help="track requests recorded in one trusted receipt for the earlier batch")
     reports = parser.add_mutually_exclusive_group()
     reports.add_argument("--save-comparison", type=Path, help="write a new comparison JSON under .local")
     reports.add_argument("--verify-comparison", type=Path, help="recompute a saved comparison from both handoffs")
@@ -99,6 +121,8 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if (args.verify_comparison is None) != (args.comparison_sha256 is None):
         parser.error("--verify-comparison and --comparison-sha256 are required together")
+    if args.before_receipt and not (args.before_handoff and args.after_handoff):
+        parser.error("--before-receipt requires both handoffs")
     if (args.save_comparison or args.verify_comparison) and not (args.before_handoff and args.after_handoff):
         parser.error("saved comparisons require --before-handoff and --after-handoff")
     side = None
@@ -123,6 +147,11 @@ def main(argv=None):
         comparison = compare(before_cases, after_cases)
         if before_source or after_source:
             comparison["handoffs"] = {"before": before_source, "after": after_source}
+        progress = None
+        if args.before_receipt:
+            side = "before-receipt"
+            progress = receipt_progress(*args.before_receipt, comparison)
+            side = None
         if args.save_comparison is not None or stored is not None:
             raw = canonical({"schema": SCHEMA, "comparison": comparison}) + b"\n"
             if len(raw) > MAX_COMPARISON_BYTES:
@@ -135,6 +164,8 @@ def main(argv=None):
             else:
                 report_status = "VERIFIED_BY_RECOMPUTATION"
             comparison["report"] = {"status": report_status, "sha256": sha256(raw).hexdigest()}
+        if progress is not None:
+            comparison["receipt_progress"] = progress
     except (ValueError, OSError, RuntimeError) as error:
         reason = str(error) if isinstance(error, ValueError) else "SAVED_BATCH_UNAVAILABLE"
         rejected = {"status": "REJECTED", "reason": reason}
