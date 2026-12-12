@@ -15,3 +15,16 @@
 @media (max-width: 550px) {
   .dq-input input { font-size: 16px; }
 }
+.dq-desk .dq-select { display: flex; align-items: center; gap: 10px; }
+.dq-desk .dq-select button { padding: 4px 8px; color: #c3f9ea; border: 1px solid #47666b; background: #142c35; font-size: 13px; }
+.dq-handout { background: #f8fbfa; padding: 20px; border-radius: 12px; margin-bottom: 24px; }
+.dq-handout .dq-input { margin: 13px 0; }
+.dq-handout-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.dq-handout [role=alert] { color: #873405; font-weight: 600; margin-top: 12px; }
+.dq-preview { background: #e8f4f1; padding: 15px; margin-top: 16px; border-radius: 9px; }
+.dq-preview button { margin-top: 7px; }
+.dq-head .dq-outside { margin-top: 11px; padding: 11px 14px; line-height: 1.6; font-size: 14px; background: #343128; border: 1px solid #796c48; color: #ffeac3; border-radius: 9px; }
+@media (max-width: 520px) {
+  .dq-desk .dq-select button { font-size: 12px; }
+  .dq-handout { padding: 13px; }
+}
