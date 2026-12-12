@@ -5,6 +5,16 @@ import { WorkbenchEvidence, WorkbenchPage } from "./WorkbenchPage";
 import { embeddedRecordedPayload, validateRecordedPayload } from "./recordedEvidence";
 
 describe("read-only workbench", () => {
+  it("opens an isolated handoff investigation and keeps restricted routes separate", () => {
+    const page = (search: string, restrictedRoute = false) =>
+      renderToStaticMarkup(<I18nProvider><WorkbenchPage search={search} restrictedRoute={restrictedRoute} /></I18nProvider>);
+    const search = "?view=series&domain=ops";
+    expect(page("?domain=ops")).toContain("view=series&amp;domain=ops");
+    expect(page(search)).toContain("sr-desk");
+    expect(page(search)).not.toContain("wb-comparison");
+    expect(page(search, true)).not.toContain("sr-desk");
+    expect(page(search, true)).toContain("UNAVAILABLE");
+  });
   it("keeps the three-step guide and disables live entry links in a recorded bundle", () => {
     vi.stubEnv("VITE_RPF_RECORDED_DELIVERY", "1");
     try {

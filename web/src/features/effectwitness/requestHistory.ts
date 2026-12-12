@@ -17,11 +17,12 @@ export type ReadingStage = {
 const text = (value: unknown) => typeof value === "string" && /^[A-Z_]{2,100}$/.test(value) ? value : undefined;
 const version = (value: unknown) => typeof value === "string" && /^[1-9][0-9]{0,18}$/.test(value) ? value : "—";
 
-function stages(row: RequestRow, side: ReadingStage["side"]): ReadingStage[] {
-  const reading = row[side];
-  if (!reading) return [{ side, kind: "ABSENT", conflict: false }];
+type Observation = Omit<ReadingStage, "side" | "conflict">;
+
+export function observationsFor(tool: RequestRow["tool"], reading: RequestRow["before"]): Observation[] {
+  if (!reading) return [{ kind: "ABSENT" }];
   const { evidence: item, files: originals, entrySha256, effects } = reading;
-  function stage(sample: Record<string, unknown>, kind: ReadingStage["kind"]): ReadingStage {
+  function stage(sample: Record<string, unknown>, kind: ReadingStage["kind"]): Observation {
     const files: Record<string, string> = {};
     if (kind === "ORIGINAL") {
       for (const [name, pin] of Object.entries(originals)) {
@@ -30,9 +31,9 @@ function stages(row: RequestRow, side: ReadingStage["side"]): ReadingStage[] {
     } else if (kind === "SUPPLEMENT" && isHash(sample.snapshotSha256)) {
       files["additional-snapshot.json"] = sample.snapshotSha256;
     }
-    return { side, kind, status: text(sample.status), reason: text(sample.reason), conflict: false,
+    return { kind, status: text(sample.status), reason: text(sample.reason),
       entry: entrySha256, files, effects,
-      versions: row.tool === "inspect_config_save" && kind !== "UNMATCHED_SUPPLEMENT"
+      versions: tool === "inspect_config_save" && kind !== "UNMATCHED_SUPPLEMENT"
         ? [sample.beforeVersion, sample.originalVersion, sample.currentVersion].map(version) : undefined };
   }
   const readings = [stage(record(item.original) ? item.original : item, "ORIGINAL")];
@@ -40,6 +41,10 @@ function stages(row: RequestRow, side: ReadingStage["side"]): ReadingStage[] {
     readings.push(stage(item.additional, item.comparable === true ? "SUPPLEMENT" : "UNMATCHED_SUPPLEMENT"));
   }
   return readings;
+}
+
+function stages(row: RequestRow, side: ReadingStage["side"]): ReadingStage[] {
+  return observationsFor(row.tool, row[side]).map(item => ({ ...item, side, conflict: false }));
 }
 
 export function requestHistory(row: RequestRow) {
