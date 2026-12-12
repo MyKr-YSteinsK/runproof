@@ -1,4 +1,7 @@
 .dq-finished h2 { margin: 0 0 8px; }
+@media (min-width: 851px) and (min-height: 570px) {
+  .dq-board:has(.dq-finished) .dq-list nav { position: sticky; top: 80px; }
+}
 .dq-review > p { color: #47606a; }
 .dq-scores { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit,minmax(min(100%,255px),1fr)); margin: 16px 0; }
 .dq-score { padding: 15px 17px; border: 1px solid #bbdbd3; border-radius: 10px; background: #edf8f3; }
@@ -19,6 +22,16 @@
 .dq-result [data-verdict] strong { display: block; margin-top: 6px; font-size: 14px; line-height: 1.55; }
 .dq-review .dq-supported { color: #075c54; font-weight: 650; margin-top: 12px; }
 .dq-result > button { margin-top: 12px; padding: 9px 11px; font-size: 13px; }
+.dq-trace, .dq-source, .dq-review .dq-late { margin: 12px 0; border-radius: 9px; padding: 13px 15px; color: #244553; background: #edf4fa; line-height: 1.55; font-size: 14px; }
+.dq-trace h3 { margin-bottom: 4px; font-size: 14px; }
+.dq-trace > strong { font-size: 17px; color: #183545; }
+.dq-trace details { margin-top: 8px; }
+.dq-review summary { cursor: pointer; color: #185971; font-weight: 650; }
+.dq-source div { margin-top: 9px; padding-top: 10px; border-top: 1px solid #c6dbe6; }
+.dq-source h4 { margin: 0 0 3px; }
+.dq-source [data-blocked=true] strong { color: #803809; }
+.dq-source code, .dq-trace code { font-size: 12px; margin: 4px 0; }
+.dq-review .dq-late { background: #fff5db; color: #694410; border-left: 3px solid #d2943e; }
 @media (max-width: 480px) {
   .dq-result, .dq-score { padding: 12px; }
   .dq-filter { font-size: 13px; gap: 6px; }

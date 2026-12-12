@@ -54,7 +54,7 @@ export function DecisionExercise({ input, l }: { input: Handout; l: Label }) {
     </aside>
     {review ? <div className="dq-question dq-finished">
       <h2 ref={heading} tabIndex={-1}>{l("六个选择已记录", "All six choices recorded")}</h2>
-      <DecisionReview key={reply?.pin} review={review} labels={[l("我的答卷", "My answers")]} edit={pick} l={l} />
+      <DecisionReview key={reply?.pin} input={input} review={review} labels={[l("我的答卷", "My answers")]} edit={pick} l={l} />
     </div> : <div className="dq-question">
       <div className="dq-mark">{l("案例", "CASE")} 0{index + 1} / 06</div>
       <h2 ref={heading} tabIndex={-1}>{selected.task === "refund"

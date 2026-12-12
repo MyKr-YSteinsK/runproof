@@ -1,4 +1,6 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
+import { practicePin, type Handout } from "./decisionFiles";
+import { TraceDetails, TraceSummary, useTrace } from "./DecisionTrace";
 import { decisionLanguage } from "../../../../integrations/openjiuwen/decision_language.js";
 import type { Label } from "./DecisionExercise";
 import type { Reviewed, ReviewRow } from "./decisionAssessment";
@@ -24,10 +26,10 @@ function explanation(finding: Issue, row: ReviewRow, l: Label) {
   return null;
 }
 
-type Props = { review: Reviewed; labels: string[]; l: Label; edit?: (index: number) => void;
-  after?: (row: ReviewRow) => ReactNode };
+type Props = { input: Handout; review: Reviewed; labels: string[]; l: Label; edit?: (index: number) => void };
 
-export function DecisionReview({ review, labels, l, edit, after }: Props) {
+export function DecisionReview({ input, review, labels, l, edit }: Props) {
+  const trace = useTrace(input);
   const { title, observation, option } = decisionLanguage(l);
   const [mode, setMode] = useState<"all" | "problems">("all");
   const count = review.differences;
@@ -44,6 +46,10 @@ export function DecisionReview({ review, labels, l, edit, after }: Props) {
         <code>SHA-256 {reply.pin}</code>
       </div>)}
     </div>
+    {trace ? <TraceSummary trace={trace} l={l} /> : input.pin === practicePin &&
+      <p role="status">{trace === null
+        ? l("未能核对历史记录，已隐藏原运行信息。", "Could not check the historical record. Original runs are hidden.")
+        : l("正在核对历史记录…", "Checking the historical record…")}</p>}
     <div className="dq-filter" role="group" aria-label={l("筛选题目", "Filter cases")}>
       <button type="button" aria-pressed={mode === "all"} onClick={() => setMode("all")}>{l("全部", "All")} · {total}</button>
       <button type="button" aria-pressed={mode === "problems"} onClick={() => setMode("problems")} disabled={!count}>
@@ -61,7 +67,7 @@ export function DecisionReview({ review, labels, l, edit, after }: Props) {
           {finding !== "MATCH" && <strong>{explanation(finding, row, l)}</strong>}
         </div>)}
         {row.problem && <p className="dq-supported">{l("证据支持", "Supported action")} · {option(q, row.supported)}</p>}
-        {after?.(row)}
+        {trace && <TraceDetails item={trace.cases[i]} l={l} />}
         {edit && <button type="button" onClick={() => edit(i)}>{l("重新选择", "Change my answer")}</button>}
       </article>;
     })}

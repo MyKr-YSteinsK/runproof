@@ -152,9 +152,14 @@ def check_batch_verifier_members(files):
 
 QUESTIONS_FILE = "source/web/src/features/effectwitness/decisionPractice.json"
 QUESTIONS_SHA256 = "d57239df3cb929e845d15ac493125f32bf3b6a854d46f2d64ba679ca95715492"
+TRACE_FILE = "source/web/src/features/effectwitness/decisionHistory.json"
+TRACE_SHA256 = "94ba99117c9aa50ffc539034ed03d56bd5f966779715e4e2ef5dcf3765c86923"
 
 
 def check_answer_members(files):
+    if TRACE_FILE in files or b"decisionHistory.json" in files.get("source/web/src/features/effectwitness/decisionRecord.ts", b""):
+        if digest(files.get(TRACE_FILE, b"")) != TRACE_SHA256 or QUESTIONS_FILE not in files:
+            raise ValueError("DECISION_TRACE_DIGEST")
     if QUESTIONS_FILE in files or b"decisionPractice.json" in files.get(
             "source/web/src/features/effectwitness/decisionFiles.ts", b""):
         if digest(files.get(QUESTIONS_FILE, b"")) != QUESTIONS_SHA256:
@@ -368,6 +373,19 @@ class AdmissionTests(unittest.TestCase):
                 check_batch_verifier_members(files | marker)
         with self.assertRaisesRegex(ValueError, "^BATCH_VERIFIER_MEMBERS$"):
             check_batch_verifier_members(dict.fromkeys(HISTORY_MEMBERS, b"history"))
+
+    def test_decision_record_requires_the_original_handout_and_exact_trace(self):
+        root = Path(__file__).resolve().parents[1]
+        current = dict.fromkeys(ANSWER_MEMBERS | BATCH_MEMBERS, b"same") | {
+            "source/web/src/features/effectwitness/decisionRecord.ts": b"decisionHistory.json",
+            **{name: (root / name.removeprefix("source/")).read_bytes() for name in (TRACE_FILE, QUESTIONS_FILE)},
+        }
+        check_answer_members(current)
+        for missing in (QUESTIONS_FILE, TRACE_FILE):
+            with self.assertRaisesRegex(ValueError, "^DECISION_TRACE_DIGEST$"):
+                check_answer_members({k: v for k, v in current.items() if k != missing})
+        with self.assertRaisesRegex(ValueError, "^DECISION_TRACE_DIGEST$"):
+            check_answer_members(current | {TRACE_FILE: current[TRACE_FILE] + b" "})
 
     def test_anon_questions_are_identical_to_the_public_input_and_have_a_reader(self):
         label = "source/web/src/features/effectwitness/decisionFiles.ts"
