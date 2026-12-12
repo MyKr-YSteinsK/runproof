@@ -1,0 +1,39 @@
+import { useEffect, useState, type ReactNode } from "react";
+import { useI18n } from "../../i18n";
+import { openHandout, type Handout } from "./decisionFiles";
+import { DecisionExercise } from "./DecisionExercise";
+import { downloadEvidence } from "./evidenceDownload";
+import "./decisionDesk.css";
+
+export default function DecisionDesk({ back }: { back: ReactNode }) {
+  const { locale } = useI18n();
+  const l = (cn: string, en: string) => locale === "zh-CN" ? cn : en;
+  const [input, setInput] = useState<Handout | null>();
+  useEffect(() => {
+    let active = true;
+    openHandout().then(data => { if (active) setInput(data); }, () => { if (active) setInput(null); });
+    return () => { active = false; };
+  }, []);
+  return <div className="ew-workbench dq-desk">
+    <header className="dq-head">
+      <div><div className="dq-kicker">{back}<span>{l("离线练习 · 合成数据", "OFFLINE PRACTICE · SYNTHETIC")}</span></div>
+        <h1>{l("写入超时，你会怎么做？", "A write timed out. What now?")}</h1>
+        <p>{l("六个独立案例，只看当时能查到的记录。选择不会真的退款、保存或重试。",
+          "Six separate cases. Use only what was known then. No choice will issue a refund, save or retry.")}</p>
+      </div>
+    </header>
+    {input ? <>
+      <DecisionExercise key={input.pin} input={input} l={l} />
+      <details className="dq-files">
+        <summary>{l("把同一套题交给其他人或 Agent", "Share the same questions with another person or Agent")}</summary>
+        <p>{l("只含匿名题号、可选动作和当时的事实。另行发送指纹，保留原件以便独立复核。",
+          "Anonymous IDs, choices and observations only. Send the fingerprint separately and keep the originals for an independent check.")}</p>
+        <button type="button" id="dq-export" onClick={() => downloadEvidence(input.file, "questions.json")}>
+          {l("下载题面 JSON", "Download questions JSON")}</button>
+        <code>SHA-256 {input.pin}</code>
+      </details>
+    </> : <p className="dq-message" role="status">{input === undefined
+      ? l("正在核对题面…", "Checking handout…")
+      : l("题面指纹未通过核对，练习不可用。", "The handout could not be checked. Exercise unavailable.")}</p>}
+  </div>;
+}

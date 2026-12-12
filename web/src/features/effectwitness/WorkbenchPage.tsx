@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { navigate } from "../../app/navigation";
 import { AppShell } from "../../components/AppShell";
 import { useI18n } from "../../i18n";
@@ -8,6 +8,8 @@ import { SavedBatchComparison } from "./SavedBatchComparison";
 import { SeriesDesk } from "./SeriesDesk";
 import { domainFromSearch, evidenceForDomain, loadWorkbenchEvidence, workbenchHref, type Domain } from "./workbenchModel";
 import "./workbench.css";
+
+const DecisionDesk = lazy(() => import("./DecisionDesk"));
 
 const copy = {
   "zh-CN": {
@@ -114,7 +116,9 @@ export function WorkbenchPage({ search, restrictedRoute = false }: { search: str
   const { locale } = useI18n();
   const c = copy[locale];
   const domain = domainFromSearch(search);
-  const series = !restrictedRoute && new URLSearchParams(search).get("view") === "series";
+  const view = restrictedRoute ? null : new URLSearchParams(search).get("view");
+  const series = view === "series";
+  const decisions = view === "decisions";
   const offline = import.meta.env.VITE_RPF_RECORDED_DELIVERY === "1";
   const complete = import.meta.env.VITE_RPF_COMPLETE_DELIVERY === "1";
   const offlineLabel = locale === "zh-CN"
@@ -122,13 +126,16 @@ export function WorkbenchPage({ search, restrictedRoute = false }: { search: str
     : "This static package presents recorded evidence. Controlled Lab and Live Provider are unavailable here.";
   const [state, setState] = useState<EvidenceState>({ status: "CHECKING" });
   useEffect(() => {
-    if (series) return;
+    if (series || decisions) return;
     let active = true;
     loadWorkbenchEvidence().then((evidence) => { if (active) setState({ status: "VERIFIED", evidence }); })
       .catch(() => { if (active) setState({ status: "UNAVAILABLE" }); });
     return () => { active = false; };
-  }, [series]);
+  }, [series, decisions]);
   const zh = locale === "zh-CN";
+  if (decisions) return <AppShell recorded="workbench"><Suspense fallback={<p role="status">{c.checking}</p>}>
+    <DecisionDesk back={<Link href={workbenchHref("", domain)}>← {zh ? "返回工作台" : "Workbench"}</Link>} />
+  </Suspense></AppShell>;
   if (series) {
     const compare = new URLSearchParams(search).get("mode") === "compare";
     return <AppShell recorded="series"><SeriesDesk key={String(compare)} compare={compare} back={<Link href={workbenchHref("", domain)}>
@@ -155,6 +162,7 @@ export function WorkbenchPage({ search, restrictedRoute = false }: { search: str
         <ol>{chain.map((step, index) => <li key={step}><span>{String(index + 1).padStart(2, "0")}</span>{step}</li>)}</ol></div></header>
     {restrictedRoute && <p className="wb-alert" role="status">UNAVAILABLE · {offlineLabel} <Link href={workbenchHref(search, domain)}>{locale === "zh-CN" ? "返回工作台" : "Return to workbench"}</Link></p>}
     <nav className="wb-steps" aria-label={locale === "zh-CN" ? "演示步骤" : "Walkthrough steps"}>
+      <Link href={workbenchHref("?view=decisions", domain)}>{zh ? "试判六次超时" : "Try six timeouts"}</Link>
       <Link href={workbenchHref("?view=series", domain)}>{zh ? "连续调查 · 三批交班" : "Investigate handoffs"}</Link>
       <Link href={workbenchHref("?view=series&mode=compare", domain)}>{zh ? "核对五路回复" : "Compare five replies"}</Link>
       <a href="#wb-scenario">{c.scenario}</a><a href="#wb-trace">{c.trace}</a><a href="#wb-witness">{c.limits}</a>

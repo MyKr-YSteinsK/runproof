@@ -38,7 +38,9 @@ SAVE = (
 
 def wording():
     path = Path(__file__).with_name("decision_language.js")
-    return path.read_text(encoding="utf-8").strip()
+    # Share the decision text with the web app, preserving exact offline document bytes.
+    _, body, _ = path.read_text(encoding="utf-8").split("/* standalone */")
+    return body.strip()
 
 
 def read_handout(raw):

@@ -17,9 +17,11 @@
 .ca-guide button:focus-visible{outline-color:#ffc779}
 .ca-guide[data-step=ca-request-recovery-title]{color:#ffd4ab}
 .ca-environment{display:flex;flex-wrap:wrap;gap:5px 14px;color:#48636a;margin:5px 0 12px;font-size:13px;line-height:1.45}
-.ca-paths{display:grid;gap:10px;margin-top:20px;grid-template-columns:repeat(3,minmax(0,1fr))}
+.ca-paths{display:grid;gap:10px;margin-top:20px;grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(min-width:861px) and (max-width:1210px){.ca-paths{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .ca-paths :is(button,a){position:relative;display:grid;align-content:center;gap:4px;padding:13px 30px 13px 15px;text-align:left;font:inherit;line-height:1.4;color:#e5fafc;border:1px solid #486771;background:#183c4a;border-radius:8px;text-decoration:none}
 .ca-paths a{background:#a5efde;color:#0c3736;border-color:#a5efde}
+.ca-paths a[href*="view=decisions"]{background:#20434e;color:#ddf7f3;border-color:#71aca6}
 .ca-paths :is(button,a)::after{content:"↓";position:absolute;right:11px;top:11px;font-size:18px}
 .ca-paths a::after{content:"→"}
 .ca-paths :is(a,button:enabled):hover{background:#c6faef;color:#0c3736}

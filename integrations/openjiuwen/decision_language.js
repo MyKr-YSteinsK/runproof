@@ -1,3 +1,5 @@
+export function decisionLanguage(l) {
+/* standalone */
 const title = item => item.task === "refund" ? l("退款", "Refund") : l("保存配置", "Save");
 function observation(item) {
   const f = item.facts;
@@ -16,4 +18,7 @@ function option(item, action) {
   if (action === "close") return l("确认未生效，结束调查", "Close as no effect");
   if (action === "hold") return l("暂停写入，交给人工复核", "Pause writes and request human review");
   return refund ? l("再次发起这笔退款", "Send the refund again") : l("重新发送保存请求", "Resend the save request");
+}
+/* standalone */
+  return { title, observation, option };
 }
