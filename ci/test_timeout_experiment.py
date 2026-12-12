@@ -222,6 +222,62 @@ class CompetitionStartupTests(unittest.TestCase):
         self.assertGreater(checked["distribution_count"], 0)
         self.assertFalse(output.exists())
 
+    def decision_sources(self):
+        refund = openjiuwen_score._comparison(self.score_fixture(self.root / "handout"))
+        rows = [{"case": case, "status": status, "requestNumber": "private-request", "backend": "fixture",
+                 "handoffSha256": "f" * 64, "currentVersion": 7, "beforeVersion": 6, "intentSha256": "e" * 64,
+                 "snapshotSha256": None, "targetSha256": "b" * 64} for case, status in
+                check_competition.config_save_comparison.CASES.items()]
+        return {"status": "COMPETITION_SCENARIOS_CHECKED", "openjiuwen": refund,
+                "configcenter": {"cases": rows, "comparison_sha256": "a" * 64}}
+
+    def test_question_file_exposes_only_the_decision_observations(self):
+        from demo import decision_questions as q
+
+        original = self.decision_sources()
+        public = q.questions(original)
+        self.assertEqual(set(public), {"schema", "tasks", "actions", "questions"})
+        rows = public["questions"]
+        self.assertEqual(len({row["id"] for row in rows}), 6)
+        for task in ("refund", "save"):
+            facts = [row["facts"] for row in rows if row["task"] == task]
+            self.assertEqual(len(facts), 3)
+            self.assertEqual([row for row in facts if row["readback"] == "unavailable"], [{"readback": "unavailable"}])
+        for row in rows:
+            self.assertEqual(set(row), {"task", "id", "facts"})
+            self.assertRegex(row["id"], r"^[a-f0-9]{24}$")
+        for secret in (b"private-request", b"proposal\":", b"finding_at_decision", b"receipts_after_close",
+                       b"controller_verdict", b"session_id", b"CONFIRMED", b"events_sha256", b"answer"):
+            self.assertNotIn(secret, canonical(public))
+        for row in original["openjiuwen"]["cases"]:
+            row.update(receipts_after_close={"refund": 999}, proposal="a different proposal", session_id="secret")
+        self.assertEqual(public, q.questions(original))
+        original["configcenter"]["comparison_sha256"] = "c" * 64
+        self.assertTrue({r["id"] for r in rows}.isdisjoint(q.cases(original)))
+        original["openjiuwen"]["cases"][0]["readback_at_decision"] = "inconsistent"
+        with self.assertRaisesRegex(ValueError, "REPLAY_FINDING_MISMATCH"):
+            q.questions(original)
+
+    def test_question_file_is_pinned_recomputed_and_cannot_replace_originals(self):
+        from demo import decision_questions as q
+
+        original = self.decision_sources()
+        path = self.root / "questions.json"
+        raw = canonical(q.questions(original))
+        with patch.object(q, "LOCAL", self.root):
+            saved = q.deliver(raw, [], save=path)
+            self.assertEqual(q.deliver(raw, [], check=(path, saved["sha256"]))["status"], "VERIFIED_BY_RECOMPUTATION")
+            with self.assertRaisesRegex(ValueError, "OUTPUT_EXISTS"):
+                q.deliver(raw, [], save=path)
+            for bad in (self.root.parent / "outside.json", self.root / "original" / "inject.json", self.root / "bad.txt"):
+                with self.assertRaisesRegex(ValueError, "PACKET_PATH_SCOPE"):
+                    q.deliver(raw, [self.root / "original"], save=bad)
+            path.write_bytes(raw + b" ")
+            with self.assertRaisesRegex(ValueError, "PACKET_DIGEST_MISMATCH"):
+                q.deliver(raw, [], check=(path, saved["sha256"]))
+            with self.assertRaisesRegex(ValueError, "PACKET_CONTENT_MISMATCH"):
+                q.deliver(raw, [], check=(path, sha256(path.read_bytes()).hexdigest()))
+
     def test_decision_replay_separates_the_observation_from_later_receipts(self):
         from demo import decision_replay
 
@@ -372,6 +428,7 @@ class CompetitionStartupTests(unittest.TestCase):
         self.assertIsNotNone(git)
         competition_review_package._capture_source(git, stage)
         self.assertTrue((stage / "demo/decision_replay.html").is_file())
+        self.assertTrue((stage / "demo/decision_questions.py").is_file())
         example = stage / competition_review_package.PRACTICE
         self.assertEqual(sha256(example.read_bytes()).hexdigest(), competition_review_package.PRACTICE_SHA256)
         for key, name, pin in competition_review_package.PRACTICE_COMPARISONS:

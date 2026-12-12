@@ -66,14 +66,31 @@ def main(argv=None):
     replay = parser.add_mutually_exclusive_group()
     replay.add_argument("--save-replay", type=Path, help="write a new offline decision replay under .local")
     replay.add_argument("--verify-replay", type=Path, help="recompute and compare an existing offline replay")
+    replay.add_argument("--save-questions", type=Path, help="save only the observations known at decision time under .local")
+    replay.add_argument("--check-questions", nargs=2, metavar=("FILE", "SHA256"),
+                        help="check the received questions against both original scenarios")
     args = parser.parse_args(argv)
     if (args.config is None) != (args.expect_config_index_sha256 is None):
         parser.error("--config and --expect-config-index-sha256 must be supplied together")
     config = None if args.config is None else (args.config, args.expect_config_index_sha256)
     replay_path = args.save_replay or args.verify_replay
-    if replay_path and config is None:
+    packet = args.save_questions or args.check_questions
+    if (replay_path or packet) and config is None:
         parser.error("a decision replay requires both verified scenarios")
     result = verify_scenarios(args.folder, args.expect_report_sha256, config)
+    if packet:
+        from demo import decision_questions
+
+        try:
+            outcome = decision_questions.handle(result, args)
+        except (OSError, ValueError) as error:
+            reason = str(error) if isinstance(error, ValueError) and re.fullmatch(r"[A-Z_0-9]+", str(error)) else "PACKET_UNAVAILABLE"
+            outcome = {"status": "REJECTED", "reason": reason}
+        if args.summary:
+            print(("六题文件" if args.summary == "zh-CN" else "Question file"), outcome["status"],
+                  outcome.get("reason", outcome.get("sha256")), file=sys.stderr)
+        print(canonical(outcome).decode())
+        return 3 if outcome["status"] == "REJECTED" else 0
     if replay_path and result["status"] == "COMPETITION_SCENARIOS_CHECKED":
         from demo import decision_replay
 
