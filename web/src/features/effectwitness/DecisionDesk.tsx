@@ -71,9 +71,11 @@ export default function DecisionDesk({ back, search }: { back: ReactNode; search
       <DecisionExercise key={input.pin} input={input} l={l} visible={current === ""} />
       {current === "compare" && <DecisionSamples input={input} l={l} />}
       {current === "versions" && <Suspense fallback={<p className="dq-message" role="status">{l("正在加载…", "Loading…")}</p>}>
-        <DecisionVersions input={input} key={input.pin} l={l} incoming={incoming} changeSource={() => versions(!incoming)} />
+        <DecisionVersions input={input} key={input.pin} l={l} incoming={incoming} changeSource={() => versions(!incoming)}
+          receivePage={() => navigate(workbenchHref("?view=decisions&mode=files&source=page", domain))} />
       </Suspense>}
-      {current === "files" && <DecisionInbox key={input.pin} input={input} l={l} versions={() => versions(true)} />}
+      {current === "files" && <DecisionInbox key={input.pin + search} input={input} l={l}
+        initialPage={!external && query.get("source") === "page"} versions={() => versions(true)} />}
       <DecisionShare key={"share-" + input.pin} input={input} l={l} />
     </> : <p className="dq-message" role="status">{input === undefined
       ? l("正在核对题面…", "Checking handout…")

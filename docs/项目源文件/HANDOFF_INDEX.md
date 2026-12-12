@@ -13,6 +13,7 @@
 | 两版或含复测的三版 | `.local/rpf-442/pair.html`、`.local/rpf-442/trial.html`。后者 SHA-256 为 `8a08333a60df021f2216b57848f120b44ca3d3759b293df94e3e3e7c39836674`。 |
 | 网页、下载与错件拒绝 | `.local/rpf-444/gold.log`、`.local/rpf-445/final.json`、`.local/rpf-446/test.json` 和 `.local/rpf-446/confirmed-browser.log` |
 | 交付与独立检查 | `.local/rpf-446/delivery.json` 对齐本机、主线与两条 CI。`evidence-index.json` 和 `verify-evidence.py` 可核对本批本地归档。 |
+| 网页整页接手与补测 | `.local/rpf-447/before.log` 记录原故障。`journey-final.json` 记录实收文件和指纹，对照 `rpf-442` 同名策略答卷。`browser-final.log` 记录自动回归。`delivery.json` 汇总本机与远端检查，均在 `.local/rpf-447/`。 |
 
 ## 六题答卷与复核页
 

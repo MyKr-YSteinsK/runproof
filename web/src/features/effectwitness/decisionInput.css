@@ -13,6 +13,13 @@
 .dq-inbox .dq-rebuilt { background: #e1f4ef; color: #0d5348; padding: 12px 15px; margin: 0 0 12px; border-radius: 7px; }
 .dq-inbox summary { font-weight: 650; color: #145866; cursor: pointer; }
 .dq-inbox > form { padding-bottom: 20px; }
+.dq-inbox .dv-report, .dv-append .dv-intro { margin-top: 14px; }
+.dv-append [role=status] { margin-top: 10px; color: #0d5348; }
+@media (max-width: 560px) {
+  .dq-inbox .dv-report { margin-inline: -12px; }
+  .dq-inbox .dv-scores li { padding-inline: 1px; }
+  .dv-append .dv-intro button, .dq-inbox #dv-add { min-height: 44px; }
+}
 .dq-inbox .dq-review { padding-top: 18px; border-top: 1px solid #c6d9d8; }
 .dq-inputs { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit,minmax(min(100%,330px),1fr)); margin: 14px 0; }
 .dq-input { margin: 0; padding: 14px; border-radius: 10px; background: #f2f8f7; border: 1px solid #bdd5d2; min-width: 0; }

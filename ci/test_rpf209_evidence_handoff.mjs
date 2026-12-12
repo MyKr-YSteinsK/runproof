@@ -231,7 +231,7 @@ async function browserScratch(task) {
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
   assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261",
     "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
-    "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446"].includes(scratchTask));
+    "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
   await mkdir(scratchParent, { recursive: true });
   assert.equal(await realpath(scratchParent), scratchParent);
@@ -325,7 +325,9 @@ function evidencePage(page, events, fixtureServer, downloads) {
     assert.equal(suggestedFilename, name);
     const file = join(downloads, savedName);
     await rename(join(downloads, guid), file);
-    assert.deepEqual(await readFile(file), expectedBytes);
+    const content = await readFile(file);
+    if (typeof expectedBytes === "string") assert.equal(digest(content), expectedBytes);
+    else assert.deepEqual(content, expectedBytes);
     assert.equal(fixtureServer.requests.length, calls + requestCount);
     return file;
   }

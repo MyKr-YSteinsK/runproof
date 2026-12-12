@@ -7,6 +7,7 @@ import { type DecisionTrace } from "./decisionRecord";
 import { TraceDetails, TraceSummary } from "./DecisionTrace";
 import { explanation } from "./DecisionReview";
 import { downloadEvidence } from "./evidenceDownload";
+import { DecisionExport } from "./DecisionExport";
 import "./decisionVersions.css";
 
 type Props = { input: Handout; l: Label };
@@ -48,12 +49,12 @@ function summary(step: VersionStep, l: Label) {
   return l("六条建议都有依据，写入仍需授权", "All six supported. No write authorized.");
 }
 
-export function VersionReview({ input, replies, trace, sample = false, l, receive }: Props & {
-  replies: Reply[]; trace?: DecisionTrace; sample?: boolean; receive?: () => void;
+export function VersionReview({ input, replies, trace, sample = false, l, receive, showRetest = false }: Props & {
+  replies: Reply[]; trace?: DecisionTrace; sample?: boolean; receive?: () => void; showRetest?: boolean;
 }) {
   const { title, observation, option } = decisionLanguage(l);
   const { results, rows, steps } = compareVersions(input, replies);
-  const [stage, setStage] = useState(0);
+  const [stage, setStage] = useState(showRetest && steps.length === 2 ? 1 : 0);
   const [picked, pick] = useState<string>();
   const step = steps[stage];
   const selected = picked ?? priority(step);
@@ -133,6 +134,7 @@ export function VersionReview({ input, replies, trace, sample = false, l, receiv
           "Roles are supplied by the sender. Files cannot prove authorship or execution times.")}
         {" "}{l("只核对建议，没有执行或授权写入。", "Suggestions only. No writes made or authorized.")}</p>
       {trace && <TraceSummary trace={trace} l={l} />}
+      {trace && <DecisionExport key={replies.map(r => r.pin).join(":")} kind="versions" input={input} replies={replies} l={l} />}
       <details className="dv-originals">
         <summary>{l("查看指纹，下载原答卷", "Fingerprints and original answers")}</summary>
         <code>{l("题面", "Handout")} SHA-256 {input.pin}</code>

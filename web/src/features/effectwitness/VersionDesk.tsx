@@ -24,7 +24,9 @@ function VersionSample({ input, l, changeSource }: Props) {
   return <VersionReview input={input} l={l} replies={data.replies} trace={data.trace} sample receive={changeSource} />;
 }
 
-function VersionInbox({ input, l, changeSource }: Props) {
+type InboxProps = Props & { receivePage: () => void };
+
+function VersionInbox({ input, l, changeSource, receivePage }: InboxProps) {
   const [files, setFiles] = useState<PinnedFile[]>([{ pin: "" }, { pin: "" }]);
   const { check, reset, outcome } = useFileCheck<Received>();
   const internal = input.pin === practicePin;
@@ -54,6 +56,8 @@ function VersionInbox({ input, l, changeSource }: Props) {
         <code>SHA-256 {input.pin}</code></details>
       <form onSubmit={submit}>
         <div className="dq-filter" role="group" aria-label={l("选择版本", "Version roles")}>
+          {internal && <button type="button" id="dv-page" onClick={receivePage}>
+            {l("我收到的是整页报告", "I have an HTML report")}</button>}
           {[2, 3].map(n => <button key={n} id={"dv-count-" + n} type="button" aria-pressed={n === files.length}
             onClick={() => {
               if (files.length === n) return;
@@ -79,6 +83,6 @@ function VersionInbox({ input, l, changeSource }: Props) {
   </>;
 }
 
-export default function DecisionVersions(props: Props & { incoming: boolean }) {
+export default function DecisionVersions(props: InboxProps & { incoming: boolean }) {
   return props.input.pin !== practicePin || props.incoming ? <VersionInbox {...props} /> : <VersionSample {...props} />;
 }

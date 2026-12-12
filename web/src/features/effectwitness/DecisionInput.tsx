@@ -30,7 +30,7 @@ export function errorMessage(code: string, l: Label, page = false) {
     case "PIN_MISMATCH": return l("文件与指纹不符。请向来源方核对原件。", "File and fingerprint differ. Confirm the original with its sender.");
     case "INVALID_ATTACHMENTS": return l("附件不完整或不属于这套题，未取回任何答卷。", "Missing, invalid or unrelated attachments. No replies recovered.");
     case "REVIEW_MISMATCH": return l("整页内容与重建结果不同，未取回任何答卷。", "The page differs from the reconstruction. No replies recovered.");
-    case "FILE_SIZE": return page ? l("需要非空且不超过 256 KiB 的文件。", "Use a nonempty file up to 256 KiB.") : l("需要非空且不超过 64 KiB 的文件。", "Use a nonempty file up to 64 KiB.");
+    case "FILE_SIZE": return page ? l("请选择非空文件。普通复核页上限 256 KiB，改版报告上限 320 KiB。", "Use a nonempty file. Reviews allow 256 KiB and version reports 320 KiB.") : l("需要非空且不超过 64 KiB 的文件。", "Use a nonempty file up to 64 KiB.");
     case "WRONG_HANDOUT": return l("答卷属于另一套题。请核对原题面的指纹。", "This reply belongs to a different handout. Check the original handout fingerprint.");
     case "INVALID_REPLY": return l("需每题恰好作答一次，不得夹带额外声明。", "Answer each case exactly once. Extra claims are not allowed.");
     case "INVALID_HANDOUT": return l("必须使用原版六道匿名题，不可添加答案或改写字段。", "Use the original six-question handout, without answers or edited fields.");

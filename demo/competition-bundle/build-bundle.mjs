@@ -56,7 +56,7 @@ const webConfig = ["index.html", "package.json", "package-lock.json", "vite.conf
 const inputs = ["web", ...webConfig, ...runtime, "demo/competition-bundle",
   "integrations/openjiuwen/decision_language.js", "integrations/openjiuwen/decision_sheet.html",
   "integrations/openjiuwen/decision_instructions.txt",
-  "demo/decision_review.html",
+  "demo/decision_review.html", "demo/decision_versions.html",
   "runtime/runproof_runtime/effectwitness/competition_agent*.py"];
 if (complete) inputs.push("runtime/runproof_runtime/effectwitness/local_demo_gateway.py",
   "integrations/openjiuwen", "integrations/langgraph", "integrations/pydantic_ai",
@@ -177,7 +177,7 @@ if (complete) {
   const platform = ["agent.py", "agent_contract.py", "deepseek_provider.py", "runner.py", "durable_worker.py",
     "verifier.py", "evaluation.py"].map(name => runtimeRoot + name);
   const sources = new Set([...pythonClosure([...appFiles, ...platform, ...allResearch]), ...webConfig, ...configVerifier,
-    ...batchVerifier, "demo/decision_review.html",
+    ...batchVerifier, "demo/decision_review.html", "demo/decision_versions.html",
     ...tracked("web/src", "control-plane/src", "control-plane/pom.xml", "integrations/jiuwenswarm",
       "runtime/requirements.txt", "demo/competition-bundle")]);
   const files = committedFiles(source, sources, run);

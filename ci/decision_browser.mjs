@@ -104,14 +104,18 @@ export async function checkDecisions(t, { root, scratch, tab, server, until, run
   const saved = await download("Download review", "review-" + hash(review).slice(0, 12) + ".html",
     review, 0, "review.html", "#dq-verdict");
   await click(".dq-modes button", "Check files");
-  await click(".dq-inbox button", "Check review page");
-  async function select(file, pin) {
+  await click(".dq-inbox button", "Check review or version report");
+  async function setFile(file, pin, selector) {
     const { root: document } = await page("DOM.getDocument");
-    const { nodeId } = await page("DOM.querySelector", { nodeId: document.nodeId, selector: "#dq-document" });
+    const { nodeId } = await page("DOM.querySelector", { nodeId: document.nodeId, selector });
     await page("DOM.setFileInputFiles", { nodeId, files: [file] });
-    await evaluate("document.querySelector('#dq-document-pin').focus();true");
+    await evaluate(field(selector + "-pin") + ".select();true");
     await page("Input.insertText", { text: pin });
-    await click("#dq-receive", "Rebuild and compare locally");
+    assert.equal(await evaluate(field(selector + "-pin") + ".value"), pin);
+  }
+  async function select(file, pin, selector = "#dq-document", submit = "#dq-receive") {
+    await setFile(file, pin, selector);
+    await hit(submit);
   }
   await select(saved, hash(review));
   await visible(".dq-rebuilt");
@@ -147,11 +151,7 @@ export async function checkDecisions(t, { root, scratch, tab, server, until, run
     const file = join(scratch, role + ".json");
     runPython("-m", "integrations.openjiuwen.answer_questions", join(scratch, "handout.json"), hash(handout),
       "--strategy", policies[i], "--save-advice", file);
-    const { root: document } = await page("DOM.getDocument");
-    const { nodeId } = await page("DOM.querySelector", { nodeId: document.nodeId, selector: "#dv-" + role });
-    await page("DOM.setFileInputFiles", { nodeId, files: [file] });
-    await evaluate(field("#dv-" + role + "-pin") + ".focus();true");
-    await page("Input.insertText", { text: hash(await readFile(file)) });
+    await setFile(file, hash(await readFile(file)), "#dv-" + role);
   }
   await hit("#dv-check");
   await visible(risk);
@@ -164,6 +164,54 @@ export async function checkDecisions(t, { root, scratch, tab, server, until, run
   assert.ok(await evaluate("document.querySelector('.dv-inbox [role=alert]').innerText.includes('Retest · File and fingerprint differ')"));
   assert.equal(await exists(".dv-report"), false);
   t.diagnostic("RPF-446 versions 4/6 5/6 6/6 · retry proposed and withdrawn · wrong retest rejected");
+
+  // Pinned outputs from the independent Python verifier, including the exact attachment bytes.
+  async function saveVersions(pin) {
+    await hit(".dv-report .dq-export summary");
+    await visible("#dv-verdict");
+    assert.ok(await evaluate(field(".dv-report .dq-export code") + ".textContent.includes('" + pin + "')"));
+    const name = "versions-" + pin.slice(0, 12) + ".html";
+    return download("Download version report", name, pin, 0, name, "#dv-verdict");
+  }
+  await hit("#dv-count-2");
+  await hit("#dv-check");
+  await visible(risk);
+  const pairPin = "3a62734047515e8af772a1eb56dad254678ceb73f4ac40f1810c6a38905eb4c0";
+  const pair = await saveVersions(pairPin);
+  await hit("#dv-page");
+  await visible("#dq-document");
+  await select(pair, "0".repeat(64));
+  await visible(".dq-inbox [role=alert]");
+  assert.equal(await exists("#dv-add, #dv-extra, .dv-report"), false);
+  await select(pair, pairPin);
+  await visible("#dv-add");
+  assert.deepEqual(await supported(), ["4/6", "5/6"]);
+  await hit("#dv-add");
+  const third = join(scratch, "retest.json");
+  const thirdPin = hash(await readFile(third));
+  await select(third, "0".repeat(64), "#dv-extra", "#dv-append");
+  await visible(".dv-append [role=alert]");
+  assert.equal(await exists(".dv-report, #dv-verdict"), false);
+  await hit("#dv-cancel");
+  await visible("#dv-add");
+  assert.deepEqual(await supported(), ["4/6", "5/6"]);
+  await hit("#dv-add");
+  await select(third, thirdPin, "#dv-extra", "#dv-append");
+  await visible("#dv-step-retest[aria-pressed=true]");
+  assert.deepEqual(await supported(), ["4/6", "5/6", "6/6"]);
+  await width(320);
+  const trialPin = "8a08333a60df021f2216b57848f120b44ca3d3759b293df94e3e3e7c39836674";
+  const trial = await saveVersions(trialPin);
+  await select(trial, trialPin);
+  await visible(risk);
+  assert.equal(await exists("#dv-add, #dv-extra"), false);
+  await hit(".dv-originals summary");
+  for (const role of ["baseline", "candidate", "retest"]) {
+    const bytes = await readFile(join(scratch, role + ".json"));
+    const name = role + "-" + hash(bytes).slice(0, 12) + ".json";
+    await download("Download · " + role[0].toUpperCase() + role.slice(1), name, bytes, 0, name, "#dv-save-" + role);
+  }
+  t.diagnostic("RPF-447 pair restored · retest appended · three originals identical · wrong page pin blocked");
   assert.deepEqual(server.requests, expected);
   assert.deepEqual(tab.events.filter(event => event.method === "ExternalRequest"), []);
   t.diagnostic("RPF-429 " + JSON.stringify({ questions: hash(handout), review: hash(review),

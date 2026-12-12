@@ -1,11 +1,13 @@
-import { useState, type FormEvent } from "react";
+import { lazy, Suspense, useState, type FormEvent } from "react";
 import type { Label } from "./DecisionExercise";
-import { openReview } from "./decisionVerdict";
+import { openDecisionPage, type ReviewKind } from "./decisionVerdict";
 import { openReplies, practicePin, type Handout, type Reply } from "./decisionFiles";
 import { reviewDecisions } from "./decisionAssessment";
 import { DecisionReview } from "./DecisionReview";
 import { useTrace } from "./DecisionTrace";
 import { DecisionInput, errorMessage, useFileCheck, type PinnedFile } from "./DecisionInput";
+
+const ReceivedVersions = lazy(() => import("./ReceivedVersions"));
 
 type Props = { input: Handout; l: Label };
 
@@ -15,10 +17,10 @@ function Received({ input, l, replies }: Props & { replies: Reply[] }) {
     labels={replies.map((_, i) => l("收到的答卷 ", "Received reply ") + (i + 1))} l={l} trace={trace} />;
 }
 
-export function DecisionInbox({ input, l, versions }: Props & { versions: () => void }) {
+export function DecisionInbox({ input, l, versions, initialPage }: Props & { versions: () => void; initialPage: boolean }) {
   const [files, setFiles] = useState<PinnedFile[]>([{ pin: "" }]);
-  const { reset, check, outcome } = useFileCheck<Reply[]>();
-  const [page, setPage] = useState(false);
+  const { reset, check, outcome } = useFileCheck<{ replies: Reply[]; kind: ReviewKind; pin?: string }>();
+  const [page, setPage] = useState(initialPage);
   const pair = files.length === 2;
   const switchInput = (count: 1 | 2 | "page") => {
     if ((page ? "page" : files.length) === count) return;
@@ -33,8 +35,8 @@ export function DecisionInbox({ input, l, versions }: Props & { versions: () => 
     e.preventDefault();
     if (!ready || busy) return;
     void check(async () => {
-      if (page) return openReview(input, files[0].file!, files[0].pin);
-      return openReplies(input, files);
+      if (page) return openDecisionPage(input, files[0].file!, files[0].pin);
+      return { kind: "ordinary", replies: await openReplies(input, files) };
     });
   };
   const [index, reason] = outcome.status === "error" ? outcome.code.split("/") : [];
@@ -51,14 +53,14 @@ export function DecisionInbox({ input, l, versions }: Props & { versions: () => 
         <button type="button" aria-pressed={!page && !pair} onClick={() => switchInput(1)}>{l("单份核对", "One reply")}</button>
         <button type="button" aria-pressed={pair} onClick={() => switchInput(2)}>{l("两份对照", "Compare two")}</button>
         {input.pin === practicePin && <button type="button" aria-pressed={page} onClick={() => switchInput("page")}>
-          {l("核对复核页", "Check review page")}</button>}
+          {l("核对复核页或改版报告", "Check review or version report")}</button>}
       </div>
-      {page && <p>{l("先不要打开收到的 HTML。这里只读文件字节，用内置样本重新生成并比较整页。独立复算仍需两组原件。",
-        "Leave the received HTML closed. Compare its bytes with a reconstruction from the built-in sample. Independent verification still requires both original sources.")}</p>}
+      {page && <p>{l("普通复核页和两版、三版改版报告都可核对。请单独取得整页指纹，先不要打开 HTML。这里只读文件字节，用内置样本重新生成并比较整页。独立复算仍需两组原件。",
+        "For reviews or version reports with two or three replies, obtain the page digest separately. Leave the HTML closed. Compare its bytes with a reconstruction from the built-in sample. Independent verification still requires both original sources.")}</p>}
       <div className="dq-inputs">
         {files.map((entry, i) => <DecisionInput key={page ? "document" : i} l={l} page={page}
           name={page ? "dq-document" : "dq-reply-" + (i + 1)}
-          value={entry} title={page ? l("复核页", "Review page") : l("答卷 ", "Reply ") + (i + 1)} change={next => {
+          value={entry} title={page ? l("复核页或改版报告", "Review or version report") : l("答卷 ", "Reply ") + (i + 1)} change={next => {
             reset();
             setFiles(current => current.map((value, j) => i === j ? next : value));
           }} />)}
@@ -70,9 +72,13 @@ export function DecisionInbox({ input, l, versions }: Props & { versions: () => 
         {page ? errorMessage(outcome.code, l, true) : l("答卷 ", "Reply ") + index + " · " + errorMessage(reason, l)}</p>}
     </form>
     {page && outcome.status === "ready" && <p className="dq-rebuilt" role="status">
-      {l("页面与按内置样本重建的文件逐字节一致。下方可下载核对后的原始答卷。",
-        "The entire page matches the reconstruction from the built-in sample. Original answers are available below.")}
+      {l("收到的整页与内置样本重建结果逐字节一致。独立核验仍需两组原件。",
+        "The entire file matches the built-in reconstruction. Independent verification still needs both original sources.")}
+      <code>{l("收到的文件", "Received file")} SHA-256 {outcome.data.pin}</code>
     </p>}
-    {outcome.status === "ready" && <Received input={input} l={l} replies={outcome.data} />}
+    {outcome.status === "ready" && (outcome.data.kind === "versions" ?
+      <Suspense fallback={<p role="status">{l("正在加载…", "Loading…")}</p>}>
+        <ReceivedVersions input={input} l={l} replies={outcome.data.replies} />
+      </Suspense> : <Received input={input} l={l} replies={outcome.data.replies} />)}
   </section>;
 }
