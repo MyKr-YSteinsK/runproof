@@ -2,6 +2,21 @@
 
 2026-12-10 · RPF-289 · [Issue #178](https://github.com/MyKr-YSteinsK/runproof/issues/178)
 
+## 按原件核对五路回复
+
+2026-12-12。基线 `9380876f35838ad3856caef161d9ae70e7e299dd` 的 [产品检查](https://github.com/MyKr-YSteinsK/runproof/actions/runs/48954723346) 和 [Canonical Gate](https://github.com/MyKr-YSteinsK/runproof/actions/runs/48954723348) 同次检出已核实。接下来检验一次交接中，新工具能否查对请求、守住整组待办，并让另一个人复核。
+
+| RPF 计划 | 实际观察 |
+| --- | --- |
+| [391](https://github.com/MyKr-YSteinsK/runproof/issues/280)、[392](https://github.com/MyKr-YSteinsK/runproof/issues/281)、[393](https://github.com/MyKr-YSteinsK/runproof/issues/282)、[394](https://github.com/MyKr-YSteinsK/runproof/issues/283) | openJiuwen 0.1.21、Pydantic AI 2.57.0、LangGraph 1.3.2 和 MCP 1.30.0 在合成原件上实跑。LangGraph 对单笔已确认但整组仍有待办的情形暂停，确认接手也不清掉待办。WorkSwarm 0.2.10 在临时登记下用实际工具管理器读同一份材料，换件被拒，恢复后能读。未测试桌面图形界面。 |
+| [395](https://github.com/MyKr-YSteinsK/runproof/issues/284)、[396](https://github.com/MyKr-YSteinsK/runproof/issues/285)、[397](https://github.com/MyKr-YSteinsK/runproof/issues/286) | 两笔请求各采集五份回复。全部少报时五份都拒绝。分别打包为 2,341 和 2,048 字节，十份回复逐一恢复后与采集时的原始字节完全一致。 |
+| [398](https://github.com/MyKr-YSteinsK/runproof/issues/287)、[399](https://github.com/MyKr-YSteinsK/runproof/issues/288)、[400](https://github.com/MyKr-YSteinsK/runproof/issues/289) | 浏览器从选中原件核对单笔档案、整组待办、每批读回和回执。故意修改副本后重新算指纹，仍可指出漏报或冒称写入权。练习结果可定位到每笔交班依据。 |
+| [401](https://github.com/MyKr-YSteinsK/runproof/issues/290)、[402](https://github.com/MyKr-YSteinsK/runproof/issues/291)、[403](https://github.com/MyKr-YSteinsK/runproof/issues/292)、[404](https://github.com/MyKr-YSteinsK/runproof/issues/293) | 英文 320 像素窗口的练习操作区从第 866 像素上移到第 348 像素，键盘可展开、收起 13 个链接。中英实测慢读后改指纹、移除、换请求均无旧结果。实际粘贴的复核和采集命令分别跑了 18 次和 20 次，MCP 指纹错误时零次连接。 |
+| [405](https://github.com/MyKr-YSteinsK/runproof/issues/294)、[406](https://github.com/MyKr-YSteinsK/runproof/issues/295) | 产品浏览器回归覆盖五路回复核对和独立进程重算。关闭缓存测得核对页首次加载的脚本解码后从 1,568,976 字节降至 457,478 字节，工作台从 1,516,378 降至 456,665。只计脚本大小，未据此估算实际耗时。 |
+| [407](https://github.com/MyKr-YSteinsK/runproof/issues/296)、[408](https://github.com/MyKr-YSteinsK/runproof/issues/297) | 完整包和轻量核验包携带相同的两份练习和原件，复核命令都有带错请求的负例。新目录的命令、退出码及指纹见[接手索引](../项目源文件/HANDOFF_INDEX.md#五路回复)。 |
+
+**怎样解释结果**　五路使用同一组证据。全部相符只说明它们与原件复算一致。少报来自专门改动的副本。保留的工具名称和版本不能独立确认谁执行了程序。这里只验证合成记录，不代表真实线上退款、外部模型能力或已获发行许可。[从工作台开始](../项目源文件/RUNBOOK.md#核对五路回复)
+
 ## 连续调查与缺件推演
 
 2026-12-12，基线 `9d1ea21f04e87f81b5325838c9d31d19cfefb1ad`。只比最近两批会把一次“没有读回、确认回滚”判成已经补齐。第一批却有同一请求的保存证据。调出三批后需要暂停相关写入，先把两条矛盾记录核清。

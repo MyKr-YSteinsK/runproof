@@ -1,6 +1,6 @@
 # RunProof 运行与恢复
 
-现场展示从 [三分钟离线演练](#三分钟离线演练) 开始。收到两种演练的原件时用 [场景核对](#核对两种已保存的业务场景)。查运行中的业务效果用 [本地 Reference Agent](#本地-reference-agent)，已有的单笔调查从 [离线核对](#核对收到的调查和原凭证) 接手。CI 与发行证据各按 [CI 和交付](#ci-和交付) 查询。
+现场展示从 [三分钟离线演练](#三分钟离线演练) 开始。收到两种演练的原件时用 [场景核对](#核对两种已保存的业务场景)。查运行中的业务效果用 [本地 Reference Agent](#本地-reference-agent)，已有的单笔调查从 [离线核对](#核对收到的调查和原凭证) 接手。CI 与发行证据各按 [CI 和交付](#ci-和交付) 查询。 同一笔收到多份结论时，直接[核对五路回复](#核对五路回复)。
 
 ## 环境
 
@@ -713,6 +713,49 @@ JSON 的 `cases` 保留逐笔核验，`manual_review` 只列出待人工的请�
 请选交接目录外的新文件。当前有人工待办时，保留后仍退出 2。 [RPF-326](https://github.com/MyKr-YSteinsK/runproof/issues/215)
 
 带可信索引打开工作台的批量报告，再展开「核对人工接手回执」。选择回执 JSON 并填入单独收到的指纹。页面列出回执记录的请求，原人工待办和停写要求继续适用。复制终端命令后可以用同批原件重算。 [RPF-337](https://github.com/MyKr-YSteinsK/runproof/issues/226)
+
+#### 核对五路回复
+
+在证据工作台点「核对五路回复」，或访问本机站点的 `/effectwitness/workbench?view=series&mode=compare`。页面用五笔合成业务练习。五路指本机直读、openJiuwen、Pydantic AI、LangGraph 和 MCP 对同一笔请求的读取结果。
+
+1. 选 BANNER-72 和「全部漏报」，再点「用交班材料核对」。五份副本都把待办写成了零。逐份与交班材料对比，五份都不符，四笔仍需人工。
+2. 点 CHECKOUT-71 查看第一批与第三批相反的记录。回到页首，切换到「原始记录」重新核对。两笔分别能匹配五份回复。只有 BANNER-72 的疑点已经查清。
+3. 展开下载区。想让另一人复算，交给他整组原件与本笔对照，分别保管两份 SHA-256。想只让他看这一笔，分享回复或单笔档案即可，接收人仍需另取整组原件才能重算。
+4. 选择「打开本机文件」，载入完整原件 JSON 及另行取得的指纹。选中请求，展开「核对 Agent 回复」，提供一份对照或 1～5 份不同来源的回复和各自指纹。遇到拒绝时按位置核查原件、读回、待办或权限，暂停相关操作。
+
+「一份漏报」「全部漏报」「越权放行」只改内存副本。真实工具未作这些错误提议。网页核对文件指纹、各批材料和声明是否一致。需要从业务证据独立重算时，用下面的命令。工具名称和版本无法独立证明执行者身份。
+
+在工程根或离线核验包根打开 PowerShell，将 `$py` 设为已核对的 CPython 绝对路径。完整 Web 包从 `app/` 运行，把第一行的目录换成 `../source/web/src/features/effectwitness`。
+
+```powershell
+$cases = 'web/src/features/effectwitness'
+$kit = Join-Path $cases 'seriesPractice.json'
+$kitPin = 'e1616d6c32f8fcf90999ce411aa7e1d7a154b6463a777649e9e6a39b9710981d'
+$key = 'inspect_config_save:BANNER-72'
+$pair = Join-Path $cases 'seriesBanner.json'
+$pairPin = '2ff0071fc4038d141c075a2880a40b4c111018d24de6058e9a5a233bec3baf43'
+& $py -E -S -B -X utf8 -m integrations.openjiuwen.investigate_series --kit $kit $kitPin --investigate-key $key --check-comparison $pair $pairPin --summary zh-CN
+```
+
+正确时 `comparison.matched=5`、`pending=4`，本笔 `requires_manual_review=false`，整组仍退出 2。只把请求键换成 `inspect_config_save:CHECKOUT-71` 会退出 3。要真正核对后一笔，请同时改用 `seriesCheckout.json` 和 `00b3e903dd6afa41f61e17e9a042a2078959125fea43589064d54136cd0af5e2`。该笔仍需人工。退出码 0 表示整组无待办，2 表示有待办，3 表示拒绝，三者均不授予写入权。命令行参数错误也可能返回 2，请同时查看结果中的状态。
+
+要恢复其中一份原始回复，在核对命令后追加 `--recover-brief openjiuwen .local/restored.json`，选择未占用的新路径。在工作台也能先选「恢复原始回复」和来源，再复制命令。该动作从已验证的对照还原字节，不运行 SDK。
+
+##### 采集和交接新回复
+
+打开整组原件，在该笔请求下展开「采集这笔请求的工具回复」。选择工具后复制命令，按提示提供完整原件和新的 `.local` 输出路径。普通 Python 使用 `$py`，可选框架使用各自装好依赖的 `$sdkPy`。浏览器不执行命令，不读取模型密钥。向读取工具提供的摘要只含选中请求与整组计数。
+
+```powershell
+& $py -E -S -B -X utf8 -m integrations.openjiuwen.investigate_series --kit $kit $kitPin --investigate-key $key --agent-brief --save-brief .local/reader.json --summary zh-CN
+```
+
+另存返回的 `saved_brief.sha256`。收到回复后按下列步骤交接。
+
+- 对照一份或多份回复，用同一条原件核对命令，把 `--check-comparison $pair $pairPin` 换成 `--compare-brief .local/reader.json $readerPin`，其中 `$readerPin` 是先前独立保管的指纹。可为其他来源再加一组 `--compare-brief 文件 指纹`。只在全部相符时才可加 `--save-comparison .local/checked.json` 另存对照。拒绝重复来源。
+- 选择 openJiuwen 时，需要新的审核目录。网页命令使用回复文件名加 `.audit`。LangGraph 在整组仍有待办时会暂停。可单独执行带 `--acknowledge-manual` 的命令记录本次接手，待办和写入权限保持原样。
+- 在装有 MCP 的环境选「试连一次」核对工具返回。需要以后再接手时选「另存连接文件」，私下保存登记输出的 `registration.connector` 与 `registration.sha256`。选「核对后重连」检查这份连接文件和原件，两次连接都应回到同一请求。登记只写项目内的本机文件，桌面设置不变。[连接操作](../../integrations/jiuwenswarm/README.md#check-one-request-across-handoffs)
+
+测试用脚本通过标准输入给 PowerShell 的 `Read-Host` 传中文路径时，先查询目标进程的 `[Console]::InputEncoding.CodePage` 并使用相同编码。直接传 UTF-8 给本机使用代码页 936 的进程会产生乱码路径。若文件名异常，先核对目录、字节和指纹，避免覆盖原件。
 
 #### 三批交班练习与独立核验
 

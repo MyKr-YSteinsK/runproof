@@ -120,6 +120,25 @@ To verify the **saved** desktop file, set `$connector` and `$connectorPin` from 
 
 Both sessions must agree with the local verifier. Check for `verified_connections` of 2. A rejection after one success reports 1 and withholds the earlier verdict. If the project, interpreter or file moved, check the original evidence and create a separate registration for the new location.
 
+## Check one request across handoffs
+
+Use a verified investigation kit, its separately trusted SHA-256 and the exact request key. The local MCP tool `inspect_handoff_request` takes no arguments. The operator fixes the key before starting the tool. A reply carries one request and the group counts. It grants no permission to retry.
+
+In PowerShell, set `$sdkPy` to the checked Python executable with MCP installed. Set `$kit`, `$kitPin` and `$key` as in the [practice case](../../docs/项目源文件/RUNBOOK.md#核对五路回复). Use fresh paths under `.local`.
+
+```powershell
+& $sdkPy -E -s -B -X utf8 -m integrations.jiuwenswarm.prepare_series --kit $kit $kitPin --investigate-key $key --probe --save-brief .local/first.json
+& $sdkPy -E -s -B -X utf8 -m integrations.jiuwenswarm.prepare_series --kit $kit $kitPin --investigate-key $key --register
+```
+
+Keep `registration.connector` and `registration.sha256` separately. Registration prepares local files without contacting a desktop client. Keep these paths private. Assign the two saved values to `$connector` and `$connectorPin` before trying the connection again.
+
+```powershell
+& $sdkPy -E -s -B -X utf8 -m integrations.jiuwenswarm.prepare_series --kit $kit $kitPin --investigate-key $key --probe --connector $connector $connectorPin --reconnect --save-brief .local/reconnected.json
+```
+
+A successful reconnect records `verified_connections=2`. Keep the new reply digest in `saved_brief.sha256`. Check the status even when the process exits 2. Other requests may still be on hold. Recheck a changed kit, connector, registration or request before using it. The saved replies from these two commands both report MCP as their source, so check them separately.
+
 ## Import a received batch in WorkSwarm Desktop
 
 With the verified MCP interpreter and the received directory still available, generate the desktop connector JSON from the RunProof root.

@@ -2,6 +2,17 @@
 
 从 [当前状态](../project/CURRENT_STATE.md) 读取主线检查、已验收能力和下一轮工作。首次接手先查 [根规则](../../AGENTS.md)。现行采证和历史版本的来源见 [阶段报告](../project/STAGE_CLOSEOUT.md#2026-12-10-收口) 和 [维护归档](../history/MAINTENANCE_ARCHIVE.md)。
 
+## 五路回复
+
+[按请求实测与 18 份计划](../project/STAGE_CLOSEOUT.md#按原件核对五路回复) · [实操](RUNBOOK.md#核对五路回复)。公开合成原件与两份对照在 [seriesPractice.json](../../web/src/features/effectwitness/seriesPractice.json)、[seriesBanner.json](../../web/src/features/effectwitness/seriesBanner.json) 和 [seriesCheckout.json](../../web/src/features/effectwitness/seriesCheckout.json)。
+
+| 要复核的内容 | 本机位置 |
+| --- | --- |
+| 真实 SDK 与 MCP | `.local/rpf-391/sdk.json`、`.local/rpf-392/actual-mcp.log`、`.local/rpf-393/swarm.json`、`.local/rpf-404/captures.json` |
+| 十份回复、故意同报零待办及原字节还原 | `.local/rpf-395/captured.json`、`.local/rpf-396/verify.log`、`.local/rpf-397/index.json`、`.local/rpf-398/after.log` |
+| 网页、命令与首次加载 | `.local/rpf-400/zh-CNeveryone0.png`、`.local/rpf-401/keyboard-en.log`、`.local/rpf-402/local-browser-cn.log`、`.local/rpf-403/native.jsonl`、`.local/rpf-405/final-desktop.log`、`.local/rpf-406/sizes.json` |
+| 交付对账 | `.local/rpf-408/` 内查 `issues.json`、`packages-final.json`、`review-replies.json`、`web-replies.json`、`ship/host-accepted.json`、`delivery.json` 和 `evidence-index.json`。按回执中的提交、工作流、尝试和产物核对。 |
+
 ## 连续调查
 
 [五笔练习](RUNBOOK.md#三批交班练习与独立核验) · [十六份计划](../project/STAGE_CLOSEOUT.md#连续调查与缺件推演)。从 `.local/rpf-375/before.log` 查非相邻冲突，`.local/rpf-380/sdk.json` 查两种 SDK，`.local/rpf-387/executed.jsonl` 查实拷命令，`.local/rpf-388/after.log` 查缺件结果，`.local/rpf-389/browser-suite.log` 查浏览器回归。两种新解压目录的命令、退出码与包指纹在 `.local/rpf-390/` 的 `final-*.json` 和 `packages-final.json`。同目录 `delivery.json` 对齐提交和远端结果，`evidence-index.json` 定位验收归档。

@@ -6,6 +6,8 @@ An **Agent Reliability** project for tool calls that change business state. A re
 
 ## See the three outcomes
 
+[Check five saved replies](docs/项目源文件/RUNBOOK.md#核对五路回复) in the workbench at `/effectwitness/workbench?view=series&mode=compare`. Choose **All omit holds** to see why five matching claims can miss four unresolved requests. The exercise alters copies in memory. Switch to **As saved** to download the replies and check them against the originals with Python.
+
 Already have evidence from several shifts? [Try the five-request investigation](docs/项目源文件/RUNBOOK.md#三批交班练习与独立核验). Check which two holds disappear if the first handoff goes missing. The exercise runs offline with ordinary Python.
 
 Open the [standalone demo](demo/rpf-133/index.html) in a local browser and select A, B, and C. Each case starts with the same timeout.
