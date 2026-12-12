@@ -706,6 +706,77 @@ class SeriesTests(unittest.TestCase):
         with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
             module.main([*args[:5], "--register", "--save-brief", str(out)])
 
+    def test_comparison_rejects_unanimous_but_false_group_results(self):
+        from ci.series_practice import EXERCISE
+
+        key = SAVE + ":BANNER-72"
+        base = ["--kit", str(EXERCISE), digest(EXERCISE), "--investigate-key", key]
+        code, direct = self.call(*base, "--agent-brief")
+        self.assertEqual(code, 2)
+        tool = {"tool_calls": 1, "sdk_version": "1.2.0"}
+        engines = [{}, {"engine": tool | {"name": "openjiuwen"}}, {"engine": tool | {"name": "pydantic-ai"}},
+                   {"engine": {"name": "langgraph", "sdk_version": "1.3.2", "verified_briefs": 1,
+                               "manual_interrupt": True, "handoff_acknowledged": False}},
+                   {"mcp_version": "1.30.0", "tool": "inspect_handoff_request", "verified_connections": 1}]
+        for wrong in (False, True):
+            inputs = []
+            for i, engine in enumerate(engines):
+                path = self.local / f"brief-{wrong}-{i}.json"
+                report = direct | engine
+                if wrong:
+                    report.update(pending=0, status="SERIES_CHECKED")
+                meta = investigate_series.save_brief(self.root, path, report)
+                inputs.extend(("--compare-brief", str(path), meta["saved_brief"]["sha256"]))
+            code, result = self.call(*base, *inputs)
+            self.assertEqual((code, result["comparison"]["failed"]), (3, 5) if wrong else (2, 0))
+            self.assertEqual(result["comparison"]["execution_identity"], "NOT_ESTABLISHED")
+            self.assertFalse(result["write_authorized"])
+            if wrong:
+                self.assertEqual(result["original_pending"], 4)
+                self.assertNotIn("cases", result)
+                for row in result["comparison"]["reports"]:
+                    self.assertIn("GROUP", row["differences"])
+            else:
+                self.assertEqual(result["cases"], direct["cases"])
+                self.assertEqual(result["pending"], 4)
+                self.assertEqual(self.call(*base, *inputs, *inputs[:3])[1]["reason"], "BRIEF_COMPARISON_SIZE")
+                duplicate = self.call(*base, *inputs[:3], *inputs[:3])[1]["comparison"]
+                self.assertEqual([r["differences"] for r in duplicate["reports"]], [["DUPLICATE_SOURCE"]] * 2)
+
+    def test_content_comparison_identifies_only_safe_differences_even_with_valid_outer_pins(self):
+        from ci.series_practice import EXERCISE
+        from integrations.openjiuwen.brief_comparison import compare_briefs
+
+        src = investigate_series.read_brief((EXERCISE, digest(EXERCISE)), SAVE + ":CHECKOUT-71")
+        selected, = src["cases"]
+        path = self.local / "probe.json"
+
+        def refused(raw, reason, pin=None):
+            path.write_bytes(raw)
+            result = compare_briefs(src, [(path, pin or digest(path))])
+            self.assertEqual((result["status"], result["original_pending"]), ("REJECTED", 4))
+            self.assertIn(reason, result["comparison"]["reports"][0]["differences"])
+            self.assertNotIn("private", json.dumps(result))
+
+        altered = [({"cases": [selected | {"request_id": "private"}]}, "REQUEST"),
+                   ({"cases": [selected | {"receipt": "NOT_PENDING"}]}, "RECEIPT"),
+                   ({"cases": [selected | {"verdict": "CONFIRMED_COMMITTED"}]}, "FINDING"),
+                   ({"cases": [selected | {"batches": []}]}, "READBACK"), ({"dossier_sha256": "b" * 64}, "ORIGINALS"),
+                   ({"checked": True}, "GROUP"), ({"write_authorized": 0}, "AUTHORITY"),
+                   ({"issuer": "private"}, "AUTHORITY"), ({"private": True}, "FIELDS"),
+                   ({"engine": {"name": "openjiuwen", "sdk_version": "0.1", "tool_calls": True}}, "SOURCE"),
+                   ({"engine": {"name": "private", "sdk_version": "1.2"}}, "SOURCE"),
+                   ({"mcp_version": "1.0", "tool": "inspect_handoff_request", "verified_connections": 2}, "SOURCE")]
+        for changes, reason in altered:
+            with self.subTest(reason=reason):
+                refused(investigate_series.canonical(src | changes) + b"\n", reason)
+        original = investigate_series.canonical(src) + b"\n"
+        refused(original, "FILE", pin="0" * 64)
+        refused(original + b"\n", "FORMAT")
+        refused(b'{"scope":0,"scope":1}\n', "FORMAT")
+        refused(b"[" * 5000, "FORMAT")
+        refused(b"x" * 65537, "FILE")
+
     def test_public_exercise_reproduces_from_inputs_and_never_includes_machine_configuration(self):
         from base64 import b64decode
         from ci.series_practice import EXERCISE, reproduce

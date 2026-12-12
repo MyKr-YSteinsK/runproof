@@ -10,6 +10,7 @@ from runtime.runproof_runtime.effectwitness.product_local_contracts import canon
 
 from .batch_handoff import verify_with_index
 from .batch_report import MAX_BYTES, new_report_target, read_report, save_report
+from .brief_comparison import MAX_BRIEF_BYTES, compare_briefs, describe_comparison
 from .compare_saved_batches import _identity, _key_cases, _observations
 from .manual_receipt import verify_against
 from .request_history import _need, check_brief_graph, check_history_engine, next_step
@@ -257,13 +258,15 @@ def read_brief(kit, key):
 def save_brief(root, path, checked):
     """Store only the tool result, leaving the file digest outside the captured bytes."""
     raw = canonical(checked) + b"\n"
-    if len(raw) > 65536:
+    if len(raw) > MAX_BRIEF_BYTES:
         raise ValueError("SERIES_BRIEF_TOO_LARGE")
     save_report(root, path, raw)
     return checked | {"saved_brief": {"status": "SAVED", "bytes": len(raw), "sha256": sha256(raw).hexdigest()}}
 
 
 def _dossier(args):
+    if args.compare_brief:
+        return compare_briefs(read_brief(args.kit, args.investigate_key), args.compare_brief)
     stored = None
     if args.verify_dossier is not None:
         stored = read_report(args.verify_dossier, args.dossier_sha256, maximum=MAX_DOSSIER_BYTES)
@@ -363,6 +366,8 @@ def main(argv=None):
     parser.add_argument("--investigate-key", action=Once, metavar="TOOL:REQUEST_ID",
                         help="show one request, retaining total counts and the status of the whole series")
     output = parser.add_mutually_exclusive_group()
+    output.add_argument("--compare-brief", nargs=2, action="append", metavar=("FILE", "SHA256"),
+                        help="compare up to five captured tool replies to the independently verified request")
     output.add_argument("--agent-brief", action="store_true",
                         help="give a read-only tool just the selected facts, kept holds and group totals")
     output.add_argument("--save-dossier", type=Path, action=Once, help="new JSON file under .local")
@@ -388,6 +393,8 @@ def main(argv=None):
     if args.save_brief and not args.agent_brief:
         parser.error("--save-brief requires --agent-brief")
     args.engine = args.engine or "direct"
+    if args.compare_brief and (not args.kit or not args.investigate_key or args.assess_loss or args.engine != "direct"):
+        parser.error("--compare-brief requires direct --kit and --investigate-key without --assess-loss")
     if args.engine == "langgraph" and not args.agent_brief:
         parser.error("--engine langgraph requires --agent-brief")
     if args.acknowledge_manual and args.engine != "langgraph":
@@ -404,6 +411,17 @@ def main(argv=None):
     except (ValueError, OSError, RuntimeError) as error:
         reason = str(error) if isinstance(error, ValueError) else "SERIES_UNAVAILABLE"
         print(json.dumps({"status": "REJECTED", "reason": reason}))
+        return 3
+    if args.summary and "comparison" in series:
+        for line in describe_comparison(series["comparison"], args.summary):
+            print(line, file=sys.stderr)
+    if series["status"] == "REJECTED":
+        if args.summary:
+            count = series["original_pending"]
+            message = (f"比对未通过。原件仍有 {count} 笔待人工，不要重发。" if args.summary == "zh-CN"
+                       else f"Comparison rejected. Originals show {count} pending. Do not replay.")
+            print(message, file=sys.stderr)
+        print(json.dumps(series, ensure_ascii=False, sort_keys=True))
         return 3
     if args.summary:
         for line in describe(series, args.summary):

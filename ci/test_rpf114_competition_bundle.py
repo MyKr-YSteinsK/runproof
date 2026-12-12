@@ -36,6 +36,8 @@ WORKSWARM_FILES = {f"integrations/jiuwenswarm/{name}" for name in (
 WORKSWARM_MEMBERS = {f"{prefix}/{name}" for prefix in ("app", "source") for name in WORKSWARM_FILES}
 BRIEF_FILE = "integrations/jiuwenswarm/prepare_series.py"
 BRIEF_MEMBERS = {f"{prefix}/{BRIEF_FILE}" for prefix in ("app", "source")}
+COMPARISON_FILE = "integrations/openjiuwen/brief_comparison.py"
+COMPARISON_MEMBERS = {f"{prefix}/{COMPARISON_FILE}" for prefix in ("app", "source")}
 EVIDENCE_CLI_MEMBERS = {
     f"{prefix}/runtime/runproof_runtime/effectwitness/competition_agent_{name}.py"
     for prefix in ("app", "source") for name in ("verify_file", "investigate", "archive", "source_match")
@@ -75,7 +77,7 @@ def member_admitted(name, mode):
     parts = name.split("/")
     return (not any(p in {"", ".", ".."} or p.startswith(".") for p in parts)
             and (name in EXACT or name in CONFIG_MEMBERS or name in BATCH_MEMBERS or name in WORKSWARM_MEMBERS
-                 or name in BRIEF_MEMBERS
+                 or name in BRIEF_MEMBERS or name in COMPARISON_MEMBERS
                  or name in HISTORY_MEMBERS or name in SERIES_MEMBERS
                  or APP.fullmatch(name) is not None or SOURCE.fullmatch(name) is not None)
             and stat.S_ISREG(mode) and not mode & 0o111)
@@ -105,6 +107,12 @@ def check_batch_verifier_members(files):
     if practice and digest(files.get(PRACTICE_FILE, b"")) != PRACTICE_SHA256:
         raise ValueError("SERIES_PRACTICE_DIGEST")
     series = practice or bool(SERIES_MEMBERS & files.keys()) or any(b"investigate_series" in g for g in guides)
+    if COMPARISON_MEMBERS & files.keys() or any(
+            b"brief_comparison" in files.get(prefix + SERIES_FILE, b"") for prefix in ("app/", "source/")):
+        if not (SERIES_MEMBERS | COMPARISON_MEMBERS) <= files.keys():
+            raise ValueError("COMPARISON_MEMBERS")
+        if files["app/" + COMPARISON_FILE] != files["source/" + COMPARISON_FILE]:
+            raise ValueError("COMPARISON_SOURCE_MISMATCH")
     if series:
         if not SERIES_MEMBERS <= files.keys():
             raise ValueError("SERIES_MEMBERS")
@@ -340,6 +348,20 @@ class AdmissionTests(unittest.TestCase):
             check_batch_verifier_members(old | {"app/START_HERE.zh-CN.md": b"investigate_series"})
         with self.assertRaisesRegex(ValueError, "^REQUEST_HISTORY_MEMBERS$"):
             check_batch_verifier_members({k: v for k, v in current.items() if k not in HISTORY_MEMBERS})
+
+    def test_comparison_reader_requires_paired_files_and_the_series_verifier(self):
+        base = dict.fromkeys(BATCH_MEMBERS | HISTORY_MEMBERS | SERIES_MEMBERS, b"paired")
+        current = base | dict.fromkeys(COMPARISON_MEMBERS, b"comparison")
+        check_batch_verifier_members(base)
+        check_batch_verifier_members(current)
+        for member in COMPARISON_MEMBERS:
+            self.assertTrue(member_admitted(member, stat.S_IFREG | 0o644))
+            with self.assertRaisesRegex(ValueError, "^COMPARISON_MEMBERS$"):
+                check_batch_verifier_members({k: v for k, v in current.items() if k != member})
+            with self.assertRaisesRegex(ValueError, "^COMPARISON_SOURCE_MISMATCH$"):
+                check_batch_verifier_members(current | {member: b"changed"})
+        with self.assertRaisesRegex(ValueError, "^COMPARISON_MEMBERS$"):
+            check_batch_verifier_members(base | {"app/" + SERIES_FILE: b"brief_comparison"})
 
     def test_series_practice_is_exact_and_requires_a_verifier(self):
         current = dict.fromkeys(BATCH_MEMBERS | HISTORY_MEMBERS | SERIES_MEMBERS, b"paired")

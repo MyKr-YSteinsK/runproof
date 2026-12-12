@@ -1,0 +1,151 @@
+"""Check recorded Agent replies against a freshly reconstructed single-request brief."""
+
+from collections import Counter
+from pathlib import Path
+import re
+
+from integrations.jiuwenswarm.saved_files import SHA256
+from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical, strict
+
+from .batch_report import read_report
+
+
+LIMIT = 5
+MAX_BRIEF_BYTES = 65536
+_VERSION = re.compile(r"[0-9][0-9A-Za-z._+-]{0,47}")
+_MCP = {"mcp_version", "tool", "verified_connections", "connector_sha256"}
+
+
+def _version(value):
+    if not isinstance(value, str) or not _VERSION.fullmatch(value):
+        raise ValueError
+    return value
+
+
+def _source(record, pending):
+    """Parse claims only. Even a correct digest does not authenticate the producing SDK."""
+    if "engine" in record:
+        engine = record.pop("engine")
+        if not isinstance(engine, dict) or _MCP & record.keys():
+            raise ValueError
+        name = engine.get("name")
+        info = {"source": name, "version": _version(engine.get("sdk_version"))}
+        expected = {"name": name, "sdk_version": info["version"]}
+        if name in ("openjiuwen", "pydantic-ai"):
+            expected["tool_calls"] = 1
+        elif name == "langgraph":
+            ack = engine.get("handoff_acknowledged")
+            if type(ack) is not bool or (ack and not pending):
+                raise ValueError
+            expected.update(verified_briefs=1, manual_interrupt=bool(pending), handoff_acknowledged=ack)
+            info.update(manual_interrupt=bool(pending), handoff_acknowledged=ack)
+        else:
+            raise ValueError
+        if canonical(engine) != canonical(expected):
+            raise ValueError
+        return info
+    if not _MCP & record.keys():
+        return {"source": "direct"}
+    version = _version(record.pop("mcp_version", None))
+    count = record.pop("verified_connections", None)
+    if type(count) is not int or count not in (1, 2) or record.pop("tool", None) != "inspect_handoff_request":
+        raise ValueError
+    if "connector_sha256" in record:
+        pin = record.pop("connector_sha256")
+        if not isinstance(pin, str) or not SHA256.fullmatch(pin):
+            raise ValueError
+    elif count != 1:
+        raise ValueError
+    return {"source": "mcp", "version": version, "verified_connections": count}
+
+
+def _differences(record, expected):
+    groups = {
+        "ORIGINALS": ("schema", "scope", "dossier_sha256", "kit"),
+        "GROUP": ("status", "checked", "pending"),
+        "AUTHORITY": ("write_authorized", "issuer", "provider_requests"),
+    }
+    case_groups = {
+        "REQUEST": ("request_id", "tool"),
+        "FINDING": ("verdict", "action", "requires_manual_review", "needed"),
+        "READBACK": ("last_seen", "manual_batches", "conflict_batches", "repeated_proofs", "batches"),
+        "RECEIPT": ("receipt", "recorded_batches"),
+    }
+
+    def changed(actual, source, fields):
+        return any(key not in actual or canonical(actual[key]) != canonical(source[key]) for key in fields)
+
+    issues = [key for key, fields in groups.items() if changed(record, expected, fields)]
+    cases = record.get("cases")
+    if not isinstance(cases, list) or len(cases) != 1 or not isinstance(cases[0], dict):
+        issues.append("REQUEST")
+    else:
+        original, = expected["cases"]
+        issues.extend(key for key, fields in case_groups.items() if changed(cases[0], original, fields))
+    if record.keys() - expected.keys() or (not issues and canonical(record) != canonical(expected)):
+        issues.append("FIELDS")
+    return issues
+
+
+def _check(path, pin, expected):
+    try:
+        raw = read_report(Path(path), pin.lower(), maximum=MAX_BRIEF_BYTES)
+    except (OSError, ValueError):
+        return {"differences": ["FILE"]}
+    try:
+        payload = strict(raw)
+        if not isinstance(payload, dict) or canonical(payload) + b"\n" != raw:
+            raise ValueError
+    except (ValueError, RecursionError):
+        return {"differences": ["FORMAT"]}
+    try:
+        source = _source(payload, expected["pending"])
+        errors = []
+    except ValueError:
+        source = {}
+        errors = ["SOURCE"]
+    errors.extend(_differences(payload, expected))
+    return {"sha256": pin.lower(), "differences": errors, **source}
+
+
+def compare_briefs(expected, files):
+    if not 1 <= len(files) <= LIMIT:
+        raise ValueError("BRIEF_COMPARISON_SIZE")
+    rows = [dict(position=i, **_check(*item, expected)) for i, item in enumerate(files, 1)]
+    counts = Counter(row["source"] for row in rows if "source" in row)
+    for row in rows:
+        if counts[row.get("source")] > 1:
+            row["differences"].append("DUPLICATE_SOURCE")
+    failed = sum(bool(row["differences"]) for row in rows)
+    comparison = {"reports": rows, "matched": len(rows) - failed, "failed": failed,
+                  "execution_identity": "NOT_ESTABLISHED"}
+    if failed:
+        return {"status": "REJECTED", "reason": "BRIEF_COMPARISON_FAILED", "comparison": comparison,
+                "original_pending": expected["pending"], "write_authorized": False, "provider_requests": 0}
+    return expected | {"comparison": comparison}
+
+
+_FIELDS = {
+    "FILE": ("文件不可读或指纹不符", "File or digest"),
+    "FORMAT": ("文件格式", "Format"),
+    "SOURCE": ("工具记录", "Tool record"),
+    "DUPLICATE_SOURCE": ("同一来源重复计入", "Duplicate source"),
+    "FIELDS": ("额外或缺失的字段", "Unexpected or missing fields"),
+    "REQUEST": ("请求号或工具", "Request or tool"),
+    "GROUP": ("整组处置或待办数", "Group status or counts"),
+    "AUTHORITY": ("签发者、写权限或模型调用", "Issuer, authority or model use"),
+    "ORIGINALS": ("原件或单笔档案", "Originals or dossier"),
+    "READBACK": ("读回或证据顺序", "Readback or evidence order"),
+    "RECEIPT": ("接手回执", "Handoff receipt"),
+    "FINDING": ("单笔处置或下一步", "Finding or next step"),
+}
+
+
+def describe_comparison(comparison, locale):
+    zh = locale == "zh-CN"
+    for row in comparison["reports"]:
+        fields = ", ".join(_FIELDS[field][0 if zh else 1] for field in row["differences"])
+        outcome = fields or ("与原件重算一致" if zh else "Matches the originals")
+        yield f"#{row['position']} · {row.get('source', '—')} · {outcome}"
+    yield ("只核对结果内容，无法证明框架实际运行或签发者身份。" if zh else
+           "Content check only. SDK execution and issuer identity are not established.")
