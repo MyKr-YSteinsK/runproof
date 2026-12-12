@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { DATA_SOURCE_MODE } from "../app/dataSource";
 import { navigate } from "../app/navigation";
 import { useI18n } from "../i18n";
@@ -28,6 +28,14 @@ export const AppShell = ({ children, version, detail = false, overview = false, 
   const labLabel = locale === "zh-CN" ? "EffectWitness 工作台" : "EffectWitness Workbench";
   const zh = locale === "zh-CN";
   const localReview = recorded === "workbench" || recorded === "series";
+  const [showLinks, setShowLinks] = useState(false);
+  const menu = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!showLinks) return;
+    const close = () => setShowLinks(false);
+    window.addEventListener("popstate", close);
+    return () => window.removeEventListener("popstate", close);
+  }, [showLinks]);
   const recordedLabel = recorded === "series" ? (zh ? "连续调查" : "Handoff investigation")
     : recorded === "workbench" ? labLabel : zh ? "已记录证据" : "Recorded evidence";
   const recordedNote = localReview
@@ -53,7 +61,12 @@ export const AppShell = ({ children, version, detail = false, overview = false, 
                       : detail ? t("nav.top.runDetail") : t("nav.top.run");
   return (
     <div className="app-frame">
-      <aside className="rail" aria-label={t("nav.primary")}>
+      <aside className="rail" aria-label={t("nav.primary")} onKeyDown={event => {
+        if (showLinks && event.key === "Escape" && menu.current?.offsetWidth) {
+          setShowLinks(false);
+          menu.current.focus();
+        }
+      }}>
         <a className="brand" href="/overview" onClick={(event) => { event.preventDefault(); navigate("/overview"); }}>
           <span className="brand-mark">R</span>
           <span><strong>RunProof</strong><small>{t("nav.brandDescriptor")}</small></span>
@@ -63,7 +76,11 @@ export const AppShell = ({ children, version, detail = false, overview = false, 
           <span className="workspace-name">{t("nav.workspaceName")}</span>
           <span className="workspace-status"><i aria-hidden="true" /> {dataSourceLabel}</span>
         </div>
-        <nav className="primary-nav" aria-label={t("nav.primary")}>
+        {localReview && <button type="button" className="review-menu" ref={menu} aria-controls="review-navigation"
+          aria-expanded={showLinks} onClick={() => setShowLinks(value => !value)}>
+          <span aria-hidden="true">{showLinks ? "−" : "☰"}</span>{zh ? "菜单" : "Menu"}
+        </button>}
+        <nav id={localReview ? "review-navigation" : undefined} className="primary-nav" aria-label={t("nav.primary")}>
           <a className={overview ? "active" : ""} href="/overview" onClick={(event) => { event.preventDefault(); navigate("/overview"); }}><span className="nav-glyph">⌂</span><span>{t("nav.overview")}</span><span className="nav-count">RPF-19</span></a>
           {!offline && <><a className={agent ? "active" : ""} href="/agents" onClick={(event) => { event.preventDefault(); navigate("/agents"); }}><span className="nav-glyph">◇</span><span>{t("nav.agents")}</span></a>
           <a className={!inEffectWitness && !overview && !detail && !agent && !failure && !regression && !evaluation && !comparison && !statistical && !release && !execution && !intelligence ? "active" : ""} href="/runs" onClick={(event) => { event.preventDefault(); navigate("/runs"); }}><span className="nav-glyph">▤</span><span>{t("nav.runEvidence")}</span></a>
