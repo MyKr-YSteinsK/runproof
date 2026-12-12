@@ -136,7 +136,8 @@ if (complete) {
     ...tracked("integrations/openjiuwen").filter(name => name.endsWith(".py")),
     "integrations/langgraph/review.py", "integrations/pydantic_ai/review_saved.py",
     ...["config_save", "saved_files", "saved_request"].map(name => "integrations/jiuwenswarm/" + name + ".py"),
-    ...["__init__.py", "mcp_readonly.py", "prepare_saved_batch.py", "probe_saved_batch.py", "requirements.txt"]
+    ...["__init__.py", "mcp_readonly.py", "prepare_saved_batch.py", "prepare_series.py", "probe_saved_batch.py",
+      "requirements.txt"]
       .map(name => "integrations/jiuwenswarm/" + name),
   ];
   for (const name of [...appFiles, ...configVerifier, ...batchVerifier]) copy(app + name, frozenBytes(name));

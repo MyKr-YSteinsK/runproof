@@ -34,7 +34,7 @@ SOURCES = (
     "integrations/config_center/save_evidence.py", "integrations/config_center/save_handoff.py",
     *(f"integrations/jiuwenswarm/{name}" for name in (
         "__init__.py", "config_save.py", "mcp_readonly.py", "prepare_config_save.py", "prepare_saved_batch.py",
-        "probe_saved_batch.py", "recorded_sources.py",
+        "prepare_series.py", "probe_saved_batch.py", "recorded_sources.py",
         "requirements.txt", "saved_files.py", "saved_request.py",
     )),
     "integrations/pydantic_ai/review_saved.py",

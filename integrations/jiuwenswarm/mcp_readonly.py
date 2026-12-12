@@ -103,6 +103,8 @@ async def verify_witness(source_id: str) -> dict:
 
 
 def main():
+    from integrations.openjiuwen.investigate_series import Once
+
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--request-id", help="Enable inspection of this saved request")
     modes = parser.add_mutually_exclusive_group()
@@ -111,11 +113,36 @@ def main():
     modes.add_argument("--batch-entry", nargs=2, action="append", metavar=("FILE", "SHA256"),
                        help="Enable batch inspection of a pinned local registration. Repeat to select more.")
     modes.add_argument("--handoff-directory", type=Path, help="Enable batch inspection of a received directory.")
+    modes.add_argument("--kit", nargs=2, action=Once, metavar=("FILE", "SHA256"))
+    parser.add_argument("--investigate-key", action=Once, metavar="TOOL:REQUEST_ID")
     parser.add_argument("--index-sha256", help="Trusted SHA-256 of the received directory's index.json")
-    parser.add_argument("--owner-directory", type=Path, help="isolated registration directory for a received batch")
+    parser.add_argument("--owner-directory", type=Path, action=Once, help="isolated registration directory")
     parser.add_argument("--witness-sha256", help="Trusted SHA-256 of the optional witness.json")
     parser.add_argument("--config-additional-snapshot-sha256", help="Trusted SHA-256 of additional-snapshot.json")
     args = parser.parse_args()
+    if (args.kit is None) != (args.investigate_key is None):
+        parser.error("--kit and --investigate-key must be supplied together")
+    if args.kit:
+        if (args.request_id is not None or args.index_sha256 is not None or args.witness_sha256 is not None
+                or args.config_additional_snapshot_sha256 is not None):
+            parser.error("kit mode only accepts a fixed request key and optional owner directory")
+        if (not Path(args.kit[0]).is_absolute() or not SHA256.fullmatch(args.kit[1])
+                or args.owner_directory is not None and not args.owner_directory.is_absolute()):
+            parser.error("kit mode requires absolute paths and a lowercase SHA-256")
+        from .prepare_series import checked_request, public_reason
+
+        owner = _require_owner(True, args.owner_directory)
+        os.chdir(owner)
+
+        async def inspect_handoff_request() -> dict:
+            """Recheck the operator-selected request from saved handoffs. No writes or replay are authorized."""
+            try:
+                return checked_request(args.kit, args.investigate_key)
+            except (ValueError, OSError, RuntimeError) as error:
+                return {"status": "REJECTED", "reason": public_reason(error)}
+
+        ReadOnlyMCP([(inspect_handoff_request, set())], REQUEST).run(transport="stdio")
+        return
     if (args.handoff_directory is None) != (args.index_sha256 is None):
         parser.error("--handoff-directory and --index-sha256 must be supplied together")
     if args.handoff_directory is not None and (not args.handoff_directory.is_absolute()

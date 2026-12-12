@@ -19,7 +19,7 @@ def only_tool(page):
     return page.tools[0]
 
 
-async def probe(entry):
+async def probe(entry, *, tool_name="inspect_saved_batch"):
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
     from mcp.shared.exceptions import McpError
@@ -32,7 +32,7 @@ async def probe(entry):
             tool = only_tool(await session.list_tools())
             if tool is not None:
                 hints = tool.annotations
-                if (tool.name == "inspect_saved_batch" and tool.inputSchema.get("type") == "object"
+                if (tool.name == tool_name and tool.inputSchema.get("type") == "object"
                         and not tool.inputSchema.get("properties") and not tool.inputSchema.get("required")
                         and hints and hints.readOnlyHint is True and hints.destructiveHint is False
                         and hints.openWorldHint is False):

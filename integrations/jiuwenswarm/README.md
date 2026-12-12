@@ -94,6 +94,24 @@ Before importing the entry, the same MCP Python can launch a temporary local ser
 
 Exit 0 reports a verified batch with no manual queue. Exit 2 reports the requests still needing attention. Exit 3 gives a rejection reason. `BATCH_MCP_SDK_UNAVAILABLE` identifies a missing MCP package for the selected interpreter. `BATCH_MCP_RESULT_MISMATCH` means the tool reply differed from the independent check of the same received evidence. The probe compares the complete results before showing the manual queue.
 
+## Investigate one request across handoffs
+
+An operator can select a single request from a kit containing two to eight handoffs. The MCP client gets a read-only tool called `inspect_handoff_request` with **no arguments**. Each call rechecks the saved files and reports the selected facts, hold reasons and group totals. Other request IDs, raw files, unrelated receipt digests and local paths stay out of the tool result.
+
+With a checked Python that has the MCP SDK, run the following from the project root. In a complete Web archive, use `app/` as the working directory and prefix the practice path with `../source/`.
+
+```powershell
+$kit = 'web/src/features/effectwitness/seriesPractice.json'
+$kitPin = 'e1616d6c32f8fcf90999ce411aa7e1d7a154b6463a777649e9e6a39b9710981d'
+$key = 'inspect_config_save:CHECKOUT-71'
+& $mcpPython -E -s -B -X utf8 -m integrations.jiuwenswarm.prepare_series --kit $kit $kitPin --investigate-key $key --probe --summary en-US
+& $mcpPython -E -s -B -X utf8 -m integrations.jiuwenswarm.prepare_series --kit $kit $kitPin --investigate-key $key --register
+```
+
+Check for `verified_connections` of 1 on the probe. Registration creates a separate local `entry.json` and `workswarm.json`, reports their digests and sets `verified_connections` to 0. Keep the original file available. The registration includes machine paths and the selected key. For another request, create another registration with the appropriate key. For real handoffs, obtain the kit fingerprint separately from a trusted channel.
+
+The exercise has conflicting readbacks in batches 1 and 3. Both commands exit 2 with four unresolved requests in the group, even if you select the confirmed request. An invalid kit or unknown key exits 3. To compare the same brief independently, use `python -E -S -B -X utf8 -m integrations.openjiuwen.investigate_series --kit $kit $kitPin --investigate-key $key --agent-brief`. No result authorizes a write or a replay.
+
 ## Import a received batch in WorkSwarm Desktop
 
 With the verified MCP interpreter and the received directory still available, generate the desktop connector JSON from the RunProof root.

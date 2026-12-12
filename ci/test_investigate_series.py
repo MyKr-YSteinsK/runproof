@@ -467,6 +467,54 @@ class SeriesTests(unittest.TestCase):
         self.assertNotIn("additional", safe["evidence"])
         self.assertFalse(safe["evidence"]["comparable"])
 
+    def test_series_registration_verifies_before_saving_only_operator_selected_arguments(self):
+        from ci.series_practice import EXERCISE
+        from integrations.jiuwenswarm import prepare_series
+
+        key = SAVE + ":BANNER-72"
+        args = ["--kit", str(EXERCISE), digest(EXERCISE), "--investigate-key", key]
+        with patch.object(prepare_series, "ROOT", self.root):
+            for kit, selected in (([str(EXERCISE), "0" * 64], key), (args[1:3], SAVE + ":missing")):
+                with self.assertRaises(ValueError):
+                    prepare_series.prepare(kit, selected, scope="tests", save=True)
+            self.assertEqual(list(self.local.iterdir()), [])
+            text = StringIO()
+            with redirect_stdout(text):
+                self.assertEqual(prepare_series.main([*args, "--scope", "tests", "--register"]), 2)
+            result = json.loads(text.getvalue())
+            self.assertEqual((result["verified_connections"], result["pending"]), (0, 4))
+            saved = result["registration"]
+            entry, connector = Path(saved["entry"]), Path(saved["connector"])
+            self.assertEqual((digest(entry), digest(connector)), (saved["entry_sha256"], saved["sha256"]))
+            registration = json.loads(entry.read_bytes())
+            self.assertEqual(registration["args"][3:], args)
+            self.assertEqual(set(p.name for p in entry.parent.iterdir()), {"entry.json", "workswarm.json"})
+            server = json.loads(connector.read_bytes())["mcpServers"][prepare_series.SERVER]
+            self.assertEqual(server["args"], registration["args"] + ["--owner-directory", str(entry.parent)])
+            self.assertNotIn("CHECKOUT-71", text.getvalue())
+
+    def test_series_connection_recomputes_group_holds_and_cleans_up_on_rejection(self):
+        from ci.series_practice import EXERCISE
+        from integrations.jiuwenswarm import prepare_series
+
+        key = SAVE + ":BANNER-72"
+        args = ["--kit", str(EXERCISE), digest(EXERCISE), "--investigate-key", key, "--scope", "tests", "--probe"]
+        self.enterContext(patch.object(prepare_series, "ROOT", self.root))
+        self.enterContext(patch.object(prepare_series, "version", return_value="local"))
+        expected = investigate_series.read_brief(args[1:3], key)
+        for reply, code in ((expected, 2), (expected | {"pending": 0}, 3), (expected | {"private": "path"}, 3)):
+            text = StringIO()
+            with patch.object(prepare_series, "probe", return_value=reply) as probe, redirect_stdout(text):
+                self.assertEqual(prepare_series.main(args), code)
+            self.assertEqual(probe.await_count, 1)
+            self.assertEqual(probe.call_args.kwargs["tool_name"], "inspect_handoff_request")
+            self.assertFalse(Path(probe.call_args.args[0]["cwd"]).exists())
+            result = json.loads(text.getvalue())
+            if code == 2:
+                self.assertEqual((result["pending"], result["verified_connections"]), (4, 1))
+            else:
+                self.assertEqual(result, {"status": "REJECTED", "reason": "SERIES_MCP_RESULT_MISMATCH"})
+
     def test_public_exercise_reproduces_from_inputs_and_never_includes_machine_configuration(self):
         from base64 import b64decode
         from ci.series_practice import EXERCISE, reproduce

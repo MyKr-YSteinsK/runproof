@@ -34,6 +34,8 @@ WORKSWARM_FILES = {f"integrations/jiuwenswarm/{name}" for name in (
     "__init__.py", "mcp_readonly.py", "prepare_saved_batch.py", "probe_saved_batch.py", "requirements.txt",
 )}
 WORKSWARM_MEMBERS = {f"{prefix}/{name}" for prefix in ("app", "source") for name in WORKSWARM_FILES}
+BRIEF_FILE = "integrations/jiuwenswarm/prepare_series.py"
+BRIEF_MEMBERS = {f"{prefix}/{BRIEF_FILE}" for prefix in ("app", "source")}
 EVIDENCE_CLI_MEMBERS = {
     f"{prefix}/runtime/runproof_runtime/effectwitness/competition_agent_{name}.py"
     for prefix in ("app", "source") for name in ("verify_file", "investigate", "archive", "source_match")
@@ -73,6 +75,7 @@ def member_admitted(name, mode):
     parts = name.split("/")
     return (not any(p in {"", ".", ".."} or p.startswith(".") for p in parts)
             and (name in EXACT or name in CONFIG_MEMBERS or name in BATCH_MEMBERS or name in WORKSWARM_MEMBERS
+                 or name in BRIEF_MEMBERS
                  or name in HISTORY_MEMBERS or name in SERIES_MEMBERS
                  or APP.fullmatch(name) is not None or SOURCE.fullmatch(name) is not None)
             and stat.S_ISREG(mode) and not mode & 0o111)
@@ -124,6 +127,13 @@ def check_batch_verifier_members(files):
 
 
 def check_workswarm_members(files):
+    if BRIEF_MEMBERS & files.keys() or any(
+            b"prepare_series" in files.get(prefix + "integrations/jiuwenswarm/mcp_readonly.py", b"")
+            for prefix in ("app/", "source/")):
+        if not (BRIEF_MEMBERS | WORKSWARM_MEMBERS | SERIES_MEMBERS) <= files.keys():
+            raise ValueError("BRIEF_MEMBERS")
+        if files["app/" + BRIEF_FILE] != files["source/" + BRIEF_FILE]:
+            raise ValueError("BRIEF_SOURCE_MISMATCH")
     if (b"workswarm-json" in files.get("app/START_HERE.zh-CN.md", b"")
             or any("app/" + name in files for name in WORKSWARM_FILES)):
         if not WORKSWARM_MEMBERS <= files.keys():
@@ -345,6 +355,19 @@ class AdmissionTests(unittest.TestCase):
         for damaged in (raw[:-1], raw[:-1] + b"\r\n", raw.replace(b"CHECKOUT", b"CHECK0UT")):
             with self.assertRaisesRegex(ValueError, "^SERIES_PRACTICE_DIGEST$"):
                 check_batch_verifier_members(current | {PRACTICE_FILE: damaged})
+
+    def test_brief_requires_the_tool_verifier_and_matching_registration_sources(self):
+        legacy = dict.fromkeys(WORKSWARM_MEMBERS | SERIES_MEMBERS, b"paired")
+        check_workswarm_members(legacy)
+        current = legacy | dict.fromkeys(BRIEF_MEMBERS, b"registration")
+        check_workswarm_members(current)
+        for name in current:
+            with self.assertRaisesRegex(ValueError, "^BRIEF_MEMBERS$"):
+                check_workswarm_members({k: v for k, v in current.items() if k != name})
+        with self.assertRaisesRegex(ValueError, "^BRIEF_MEMBERS$"):
+            check_workswarm_members(legacy | {"app/integrations/jiuwenswarm/mcp_readonly.py": b"prepare_series"})
+        with self.assertRaisesRegex(ValueError, "^BRIEF_SOURCE_MISMATCH$"):
+            check_workswarm_members(current | {"app/" + BRIEF_FILE: b"changed"})
 
     def test_workswarm_package_requires_a_matched_app_and_source_pair(self):
         guide = {"app/START_HERE.zh-CN.md": b"--format workswarm-json"}
