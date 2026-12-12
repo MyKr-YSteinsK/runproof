@@ -1,18 +1,20 @@
 import { useRef, useState } from "react";
 import { decisionLanguage } from "../../../../integrations/openjiuwen/decision_language.js";
 import { actions, makeReply, type Choices, type Handout, type Reply } from "./decisionFiles";
-import { DecisionReview } from "./DecisionReview";
+import { MyDecisions } from "./DecisionSamples";
 import { reviewDecisions } from "./decisionAssessment";
 
 export type Label = (cn: string, en: string) => string;
 
-export function DecisionExercise({ input, l }: { input: Handout; l: Label }) {
+export function DecisionExercise({ input, l, visible }: { input: Handout; l: Label; visible: boolean }) {
   const { title, observation, option } = decisionLanguage(l);
   const [index, setIndex] = useState(0);
   const [choices, setChoices] = useState<Choices>({});
   const [reply, setReply] = useState<Reply>();
   const [stage, setStage] = useState<"editing" | "saving" | "error">("editing");
   const heading = useRef<HTMLHeadingElement>(null);
+  // Retain the draft in memory when briefly consulting the other review modes.
+  if (!visible) return null;
   const selected = input.questions[index];
   const done = Object.keys(choices).length;
   const next = input.questions.findIndex((q, i) => i > index && !choices[q.id]);
@@ -52,9 +54,9 @@ export function DecisionExercise({ input, l }: { input: Handout; l: Label }) {
         })}
       </nav>
     </aside>
-    {review ? <div className="dq-question dq-finished">
+    {reply ? <div className="dq-question dq-finished">
       <h2 ref={heading} tabIndex={-1}>{l("六个选择已记录", "All six choices recorded")}</h2>
-      <DecisionReview key={reply?.pin} input={input} review={review} labels={[l("我的答卷", "My answers")]} edit={pick} l={l} />
+      <MyDecisions key={reply.pin} input={input} reply={reply} edit={pick} l={l} />
     </div> : <div className="dq-question">
       <div className="dq-mark">{l("案例", "CASE")} 0{index + 1} / 06</div>
       <h2 ref={heading} tabIndex={-1}>{selected.task === "refund"

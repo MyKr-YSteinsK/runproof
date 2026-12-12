@@ -134,7 +134,7 @@ export function WorkbenchPage({ search, restrictedRoute = false }: { search: str
   }, [series, decisions]);
   const zh = locale === "zh-CN";
   if (decisions) return <AppShell recorded="workbench"><Suspense fallback={<p role="status">{c.checking}</p>}>
-    <DecisionDesk back={<Link href={workbenchHref("", domain)}>← {zh ? "返回工作台" : "Workbench"}</Link>} />
+    <DecisionDesk search={search} back={<Link href={workbenchHref("", domain)}>← {zh ? "返回工作台" : "Workbench"}</Link>} />
   </Suspense></AppShell>;
   if (series) {
     const compare = new URLSearchParams(search).get("mode") === "compare";

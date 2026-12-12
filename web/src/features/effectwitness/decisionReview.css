@@ -1,3 +1,19 @@
+.dq-modes { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; margin: -6px 0 16px; }
+.dq-desk .dq-modes button { padding: 9px 12px; background: #1b3941; color: #e2f8f1; border: 1px solid #50787f; }
+.dq-desk .dq-modes button[aria-pressed=true] { background: #abeedb; color: #103c3b; border-color: #abeedb; }
+.dq-samples { padding: clamp(17px,3vw,35px); background: #fbfdfc; border-radius: 15px; }
+.dq-samples > p, .dq-opponent > p { margin-bottom: 10px; }
+.dq-samples .dq-result { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); column-gap: 15px; }
+.dq-samples .dq-result > :not([data-verdict]) { grid-column: 1/-1; }
+.dq-difference { border: 1px solid #e5c398; background: #fff6e5; border-radius: 10px; padding: 14px 16px; margin-bottom: 12px; color: #6c3c0a; line-height: 1.65; }
+.dq-opponent { padding-bottom: 12px; font-size: 14px; }
+@media (max-width: 960px) {
+  .dq-samples .dq-result { display: block; }
+}
+@media (max-width: 520px) {
+  .dq-desk .dq-modes { margin: 0 0 11px; gap: 5px; }
+  .dq-desk .dq-modes button { padding: 9px 8px; font-size: 13px; }
+}
 .dq-finished h2 { margin: 0 0 8px; }
 @media (min-width: 851px) and (min-height: 570px) {
   .dq-board:has(.dq-finished) .dq-list nav { position: sticky; top: 80px; }
@@ -8,6 +24,13 @@
 .dq-score > div, .dq-result header, .dq-filter { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .dq-score b { font-size: 24px; color: #055c51; margin-left: 5px; }
 .dq-score button { margin-top: 10px; }
+.dq-score[data-complete=false] { background: #f8f6f1; border-color: #e1d8c3; }
+.dq-score[data-complete=false] b { color: #8e3d10; }
+.dq-score details { margin-top: 10px; font: 12px/1.55 var(--mono); }
+.dq-score .dq-strip { gap: 6px; display: grid; grid-template-columns: repeat(6, minmax(0,1fr)); }
+.dq-score .dq-strip button { padding: 9px 0; font: 650 13px var(--mono); background: #d6efe8; color: #0a534c; }
+.dq-score .dq-strip [data-ok=false] { background: #fce0cd; color: #832908; }
+.dq-result { scroll-margin: 80px; }
 .dq-score code { font-size: 12px; color: #3f5b62; }
 .dq-filter { justify-content: flex-start; padding: 5px 0; }
 .dq-filter button[aria-pressed=true] { background: #153d44; color: #fff; }
