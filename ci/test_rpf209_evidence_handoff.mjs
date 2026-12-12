@@ -214,7 +214,7 @@ async function browserScratch(task) {
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
   assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261",
     "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
-    "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372"].includes(scratchTask));
+    "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
   await mkdir(scratchParent, { recursive: true });
   assert.equal(await realpath(scratchParent), scratchParent);
@@ -379,6 +379,93 @@ async function startConfigSavePage(t, scratch, python) {
   }, 22000);
   return { origin, close, requests: [] };
 }
+
+test("multi-handoff desk independently verifies downloaded originals and keeps missing evidence visible",
+  { timeout: 90000 }, async t => {
+    const { build, scratch, downloads } = await browserScratch("rpf-389");
+    const server = await serveFixture(t, build, new Map());
+    const tab = await evidenceBrowser(t, executable("RPF209_BROWSER"), scratch, downloads, server);
+    const { page, evaluate, visit, click, download, copy } = tab;
+    const python = executable("RPF209_PYTHON"), pwsh = executable("RPF209_PWSH");
+    const source = join(root, "web/src/features/effectwitness/seriesPractice.json");
+    const kitBytes = Buffer.from((await readFile(source, "utf8")).replace(/\r\n$/, "\n"));
+    const kitHash = digest(kitBytes);
+    const current = () => evaluate("document.querySelector('#sr-current')?.textContent");
+    await visit(server.origin + "/effectwitness/workbench");
+    await click(".wb-steps a", "Investigate handoffs");
+    await until("first conflicting request", async () => await current() === "CHECKOUT-71");
+    const totals = () => evaluate("[...document.querySelectorAll('.sr-summary dd')].map(n=>n.textContent)");
+    assert.deepEqual(await totals(), ["5", "4", "2", "1"]);
+    assert.equal(await evaluate("document.querySelectorAll('.sr-track .is-conflict').length"), 2);
+    await evaluate("document.querySelector('.sr-impact summary').click();true");
+    assert.deepEqual(await evaluate("[...document.querySelectorAll('.sr-sim-results b')].map(n=>n.innerText)"),
+      ["CHECKOUT-71", "INVOICE-73"]);
+    await click(".sr-sim-options button", "Omit batch 3");
+    assert.deepEqual(await evaluate("[...document.querySelectorAll('.sr-sim-results b')].map(n=>n.innerText)"),
+      ["CHECKOUT-71", "CATALOG-75"]);
+    await evaluate("document.querySelector('.sr-sim-results button:last-child').click();true");
+    await until("affected write selected", async () => await current() === "CATALOG-75");
+    assert.deepEqual(await totals(), ["5", "4", "2", "1"]);
+    const kit = await download("Download Complete kit", "runproof-kit-" + kitHash.slice(0, 12) + ".json",
+      kitBytes, 0, "received handoff kit.json", ".sr-save-all");
+    const single = join(scratch, "expected dossier.json");
+    const result = run(python, ["-E", "-S", "-B", "-X", "utf8", "-m", "integrations.openjiuwen.investigate_series",
+      "--kit", kit, kitHash, "--assess-loss", "--investigate-key", "inspect_config_save:CATALOG-75",
+      "--save-dossier", single], 30000);
+    assert.equal(result.exit, 2, result.stdout + result.stderr);
+    const expected = JSON.parse(result.stdout);
+    assert.deepEqual(expected.loss_assessment.batches.map(item => item.missed_holds), [0, 0, 1]);
+    const bytes = await readFile(single);
+    assert.ok(!bytes.includes("CHECKOUT-71"));
+    const selected = await download("Download selected dossier", "runproof-request-" + digest(bytes).slice(0, 12)
+      + ".json", bytes, 0, "received dossier.json", ".sr-save-one");
+    await click(".sr-transfer summary", "File digests and independent verification");
+    await evaluate("(()=>{const s=document.querySelector('.sr-command-options select');s.value='selected';"
+      + "s.dispatchEvent(new Event('change',{bubbles:true}));return true})()");
+    const command = await copy("Copy verification command", ".sr-transfer details button");
+    assert.ok(command.includes(kitHash) && command.includes(digest(bytes)) && command.includes("CATALOG-75"));
+    const recompute = file => verifyCopiedCommand(pwsh, python, { kit, file },
+      "$answers = [Collections.Generic.Queue[string]]::new()\n$answers.Enqueue($kit)\n$answers.Enqueue($file)\n"
+      + "function Read-Host { param($Prompt) return $answers.Dequeue() }\n" + command);
+    const checked = recompute(selected);
+    assert.equal(checked.exit, 2, checked.stdout + checked.stderr);
+    const data = JSON.parse(checked.stdout);
+    assert.equal(data.dossier.status, "VERIFIED_BY_RECOMPUTATION");
+    assert.equal(data.pending, 4);
+    assert.deepEqual(data.cases, expected.cases);
+    const wrong = recompute(kit);
+    assert.equal(wrong.exit, 3);
+    assert.equal(JSON.parse(wrong.stdout).reason, "BATCH_REPORT_DIGEST_MISMATCH");
+    await click(".sr-header button", "Open local file");
+    assert.equal(await current(), undefined);
+    const { root: tree } = await page("DOM.getDocument");
+    const { nodeId } = await page("DOM.querySelector", { nodeId: tree.nodeId, selector: "#sr-file" });
+    await page("DOM.setFileInputFiles", { nodeId, files: [kit] });
+    const fill = async text => {
+      await evaluate("document.querySelector('#sr-pin').select();true");
+      await page("Input.insertText", { text });
+    };
+    await fill(kitHash);
+    await click(".sr-import button", "Check and open");
+    await until("kit reopened", async () => await current() === "CHECKOUT-71");
+    await fill("0".repeat(64));
+    assert.equal(await current(), undefined);
+    await click(".sr-import button", "Check and open");
+    await until("mismatch", () => evaluate("document.querySelector('.sr-message')?.innerText.includes('Digest mismatch')"));
+    await fill(kitHash);
+    await evaluate("window.readOriginal=File.prototype.arrayBuffer;File.prototype.arrayBuffer=function(){"
+      + "return new Promise(r=>window.finish=()=>r(window.readOriginal.call(this)))};true");
+    await click(".sr-import button", "Check and open");
+    await until("reading local file", () => evaluate("typeof window.finish==='function'"));
+    await fill("e".repeat(64));
+    await evaluate("File.prototype.arrayBuffer=window.readOriginal;window.finish();true");
+    await delay(300);
+    assert.equal(await current(), undefined);
+    assert.deepEqual(server.requests, []);
+    assert.deepEqual(tab.events.filter(event => event.method === "ExternalRequest"), []);
+    t.diagnostic("RPF-389 " + JSON.stringify({ kitHash, dossier: digest(bytes), pending: 4, withheld: "CATALOG-75",
+      paths: ["recompute", "wrong-file", "input-changed"], provider: 0 }));
+  });
 
 test("a copied batch ZIP remains verifiable from the workbench and a new process", { timeout: 90000 }, async t => {
   const scope = process.env.RPF209_SCRATCH_TASK ?? "rpf-328";
