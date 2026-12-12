@@ -855,6 +855,26 @@ class CompareSavedBatchTests(unittest.TestCase):
             payload["reason"] = reason
         return {"entry_sha256": "b" * 64, "evidence": payload}
 
+    def test_investigate_selects_both_keys_and_preserves_other_holds(self):
+        old, new = self.row("NEEDS_REVIEW"), self.row("CONFIRMED_COMMITTED")
+        new["evidence"].update(beforeVersion="1", originalVersion="2", currentVersion="8")
+        other = ("inspect_saved_request", self.key[1])
+        missing = {"entry_sha256": "d" * 64, "evidence": {"status": "NEEDS_REVIEW", "saved_readback": []}}
+        data = compare_saved_batches.compare({self.key: old, other: missing}, {self.key: new})
+        raw = json.dumps(data)
+        result = compare_saved_batches.investigate(data, self.key)
+        self.assertEqual(result["batch_pending"], 1)
+        row, = result["cases"]
+        self.assertEqual(row["action"], "REVIEW_SAVED_EVIDENCE")
+        self.assertEqual(row["timeline"][1]["originalVersion"], "2")
+        self.assertEqual(row["timeline"][1]["currentVersion"], "8")
+        omitted = compare_saved_batches.investigate(data, other)["cases"][0]
+        self.assertEqual(omitted["timeline"][1], {"side": "after", "kind": "ABSENT"})
+        self.assertEqual(omitted["action"], "MANUAL_REVIEW_NO_REPLAY")
+        with self.assertRaisesRegex(ValueError, "REQUEST_NOT_IN_COMPARISON"):
+            compare_saved_batches.investigate(data, (self.key[0], "original"))
+        self.assertEqual(json.dumps(data), raw)
+
     def test_comparison_confirms_the_same_original_request_after_added_evidence(self):
         before = self.row("NEEDS_REVIEW", reason="READBACK_UNAVAILABLE")
         after = self.row("CONFIRMED_COMMITTED")

@@ -11,6 +11,7 @@ from runtime.runproof_runtime.effectwitness.product_local_contracts import SESSI
 from .batch_handoff import verify_with_index
 from .batch_report import MAX_BYTES, read_report, save_report
 from .manual_receipt import verify_receipt
+from .request_history import investigate
 from .review_batch import ROOT, inspect_selections, read_selections, requires_manual_review
 
 
@@ -118,7 +119,14 @@ def main(argv=None):
     reports.add_argument("--save-comparison", type=Path, help="write a new comparison JSON under .local")
     reports.add_argument("--verify-comparison", type=Path, help="recompute a saved comparison from both handoffs")
     parser.add_argument("--comparison-sha256", type=str.lower, help="trusted fingerprint for --verify-comparison")
+    focus = parser.add_mutually_exclusive_group()
+    focus.add_argument("--investigate", nargs=2, metavar=("TOOL", "REQUEST_ID"),
+                       help="trace an exact original request without discarding other holds")
+    focus.add_argument("--investigate-all", action="store_true", help="trace each original request")
     args = parser.parse_args(argv)
+    tracing = args.investigate or args.investigate_all
+    if tracing and (args.save_comparison or not (args.before_handoff and args.after_handoff)):
+        parser.error("investigation requires two handoffs and cannot save a comparison")
     if (args.verify_comparison is None) != (args.comparison_sha256 is None):
         parser.error("--verify-comparison and --comparison-sha256 are required together")
     if args.before_receipt and not (args.before_handoff and args.after_handoff):
@@ -164,6 +172,8 @@ def main(argv=None):
             else:
                 report_status = "VERIFIED_BY_RECOMPUTATION"
             comparison["report"] = {"status": report_status, "sha256": sha256(raw).hexdigest()}
+        if tracing:
+            comparison["investigation"] = investigate(comparison, args.investigate)
         if progress is not None:
             comparison["receipt_progress"] = progress
     except (ValueError, OSError, RuntimeError) as error:
