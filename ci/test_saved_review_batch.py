@@ -318,7 +318,7 @@ class SavedReviewBatchTests(unittest.TestCase):
         received.mkdir(parents=True)
         pin = "a" * 64
         with (patch.object(prepare_saved_batch, "ROOT", self.root),
-              patch.object(prepare_saved_batch, "verify") as verify):
+              patch.object(prepare_saved_batch, "verify") as verify, redirect_stderr(StringIO())):
             code, output = self.call("--handoff-directory", str(received), "--index-sha256", pin,
                                      "--format", "workswarm-json", "--scope", "desktop", "--save-entry",
                                      main=prepare_saved_batch.main)
@@ -333,6 +333,36 @@ class SavedReviewBatchTests(unittest.TestCase):
         saved_entry = json.loads((owner / "entry.json").read_bytes())
         self.assertEqual(saved_entry["cwd"], str(owner))
         self.assertEqual(saved_entry["args"], entry["args"][:-2])
+
+    def test_saved_desktop_import_has_its_own_exact_pin_and_rolls_back_a_partial_save(self):
+        received = self.root / ".local" / "received 中文"
+        received.mkdir(parents=True)
+        args = ("--handoff-directory", str(received), "--index-sha256", "b" * 64, "--scope", "desk",
+                "--format", "workswarm-json")
+        output = StringIO()
+        with (patch.object(prepare_saved_batch, "ROOT", self.root), patch.object(prepare_saved_batch, "verify"),
+              redirect_stderr(output)):
+            self.assertEqual(self.call(*args, main=prepare_saved_batch.main)[0], 0)
+            self.assertEqual(output.getvalue(), "")
+            code, imported = self.call(*args, "--save-entry", main=prepare_saved_batch.main)
+            self.assertEqual(code, 0)
+            info = json.loads(output.getvalue())
+            path = Path(info["connector"])
+            raw = path.read_bytes()
+            self.assertEqual((path.name, json.loads(raw), sha256(raw).hexdigest()),
+                             ("workswarm.json", imported, info["sha256"]))
+            owners = set(path.parent.parent.iterdir())
+            previous = Path.open
+
+            def fail_on_desktop(file, *a, **k):
+                if file.name == "workswarm.json":
+                    raise OSError("full")
+                return previous(file, *a, **k)
+
+            with patch.object(Path, "open", fail_on_desktop):
+                self.assertEqual(prepare_saved_batch.main((*args, "--save-entry")), 3)
+            self.assertEqual(set(path.parent.parent.iterdir()), owners)
+            self.assertEqual(path.read_bytes(), raw)
 
     def test_handoff_refuses_an_existing_directory_and_cleans_an_unverified_copy(self):
         args = self.entry("runproof-config-save", "config-original", "b")

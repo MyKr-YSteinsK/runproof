@@ -74,7 +74,17 @@ def require_received_directory(root, directory, *, allow_local_root=False):
     return directory
 
 
-def prepare_entry(root, scope, name, arguments, files, *, save_entry=False):
+def workswarm_connector(entry):
+    connector = {"command": entry["command"], "args": [*entry["args"], "--owner-directory", entry["cwd"]],
+                 "env": entry["env"]}
+    return {"mcpServers": {entry["name"]: connector}}
+
+
+def registration_bytes(value):
+    return (json.dumps(value, indent=2) + "\n").encode("utf-8")
+
+
+def prepare_entry(root, scope, name, arguments, files, *, save_entry=False, desktop=False):
     """Publish one registration after all checked bytes have been copied."""
     require_scope(scope)
     local = root / ".local"
@@ -90,7 +100,9 @@ def prepare_entry(root, scope, name, arguments, files, *, save_entry=False):
     entry = {"name": name, "enabled": True, "transport": "stdio", "command": sys.executable,
              "args": ["-B", "-m", "integrations.jiuwenswarm.mcp_readonly", *arguments], "cwd": str(owner), "env": env}
     if save_entry:
-        files = files | {"entry.json": (json.dumps(entry, indent=2) + "\n").encode("utf-8")}
+        files = files | {"entry.json": registration_bytes(entry)}
+        if desktop:
+            files["workswarm.json"] = registration_bytes(workswarm_connector(entry))
     with ExitStack() as cleanup:
         owner.mkdir(mode=0o700)
         cleanup.callback(owner.rmdir)

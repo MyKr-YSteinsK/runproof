@@ -1,6 +1,7 @@
 """Bind pinned registrations or a received batch directory to one read-only MCP tool."""
 
 import argparse
+from hashlib import sha256
 import json
 from pathlib import Path
 import sys
@@ -8,7 +9,8 @@ import sys
 from integrations.openjiuwen.review_batch import ROOT, read_selections
 from integrations.openjiuwen.batch_handoff import verify
 
-from .saved_files import DEFAULT_SCOPE, prepare_entry, require_received_directory, require_scope
+from .saved_files import (DEFAULT_SCOPE, prepare_entry, registration_bytes, require_received_directory,
+                          require_scope, workswarm_connector)
 
 
 def prepare(entries, *, scope, save_entry=False):
@@ -19,13 +21,13 @@ def prepare(entries, *, scope, save_entry=False):
     return prepare_entry(ROOT, scope, "runproof-saved-batch", arguments, {}, save_entry=save_entry)
 
 
-def prepare_received_batch(directory, index_sha256, *, scope, save_entry=False):
+def prepare_received_batch(directory, index_sha256, *, scope, save_entry=False, desktop=False):
     require_scope(scope)
     directory = require_received_directory(ROOT, directory)
     pin = index_sha256.lower()
     checked = verify(directory, pin)
     arguments = ["--handoff-directory", str(directory), "--index-sha256", pin]
-    entry = prepare_entry(ROOT, scope, "runproof-saved-batch", arguments, {}, save_entry=save_entry)
+    entry = prepare_entry(ROOT, scope, "runproof-saved-batch", arguments, {}, save_entry=save_entry, desktop=desktop)
     return entry, checked
 
 
@@ -44,7 +46,8 @@ def main(argv=None):
     parser.add_argument("--format", choices=("entry", "workswarm-json"), default="entry",
                         help="use workswarm-json for the desktop connector's JSON import")
     parser.add_argument("--scope", default=DEFAULT_SCOPE, help="directory name under .local for the new entry")
-    parser.add_argument("--save-entry", action="store_true", help="also write entry.json in the new directory")
+    parser.add_argument("--save-entry", action="store_true",
+                        help="write entry.json and, for desktop import, workswarm.json in the new directory")
     args = parser.parse_args(argv)
     if (args.handoff_directory is None) != (args.index_sha256 is None):
         parser.error("--handoff-directory and --index-sha256 must be supplied together")
@@ -53,8 +56,8 @@ def main(argv=None):
         parser.error("workswarm-json requires --handoff-directory and --index-sha256")
     try:
         if args.handoff_directory is not None:
-            entry = prepare_handoff(args.handoff_directory, args.index_sha256, scope=args.scope,
-                                    save_entry=args.save_entry)
+            entry, _ = prepare_received_batch(args.handoff_directory, args.index_sha256, scope=args.scope,
+                                              save_entry=args.save_entry, desktop=workswarm)
         else:
             entry = prepare(args.entry, scope=args.scope, save_entry=args.save_entry)
     except (ValueError, OSError, RuntimeError) as error:
@@ -62,12 +65,11 @@ def main(argv=None):
         print(json.dumps({"status": "REJECTED", "reason": reason}), file=sys.stderr)
         return 3
     if workswarm:
-        connector = {
-            "command": entry["command"],
-            "args": [*entry["args"], "--owner-directory", entry["cwd"]],
-            "env": entry["env"],
-        }
-        entry = {"mcpServers": {entry["name"]: connector}}
+        owner = Path(entry["cwd"])
+        entry = workswarm_connector(entry)
+        if args.save_entry:
+            print(json.dumps({"connector": str(owner / "workswarm.json"),
+                              "sha256": sha256(registration_bytes(entry)).hexdigest()}), file=sys.stderr)
     print(json.dumps(entry, indent=2))
     return 0
 
