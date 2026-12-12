@@ -264,7 +264,9 @@ export function ConfigSaveVerification({ label }: { label: Label }) {
   const originalPin = earlierHandoff?.snapshotSha256;
   const sameSnapshot = Boolean(originalPin && originalPin === laterHandoff?.snapshotSha256);
   const handoffMismatch = checked?.handoffMismatch;
-  const conflict = (earlierHandoff?.status === "CONFIRMED_COMMITTED" && laterHandoff?.status === "CONFIRMED_ROLLED_BACK")
+  const conflict = Boolean(earlierHandoff && laterHandoff && !sameSnapshot &&
+    [earlierHandoff, laterHandoff].some(item => item.reason === "CONTRADICTORY_EVIDENCE"))
+    || (earlierHandoff?.status === "CONFIRMED_COMMITTED" && laterHandoff?.status === "CONFIRMED_ROLLED_BACK")
     || (earlierHandoff?.status === "CONFIRMED_ROLLED_BACK" && laterHandoff?.status === "CONFIRMED_COMMITTED");
   const summary = conflict || handoffMismatch ? null : sameSnapshot ? earlierHandoff : laterHandoff || earlierHandoff;
   const comparison = Boolean(earlierHandoff && laterHandoff && !sameSnapshot);

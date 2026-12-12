@@ -214,7 +214,7 @@ async function browserScratch(task) {
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
   assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261",
     "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
-    "rpf-278", "rpf-283", "rpf-284", "rpf-328"].includes(scratchTask));
+    "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-351"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
   await mkdir(scratchParent, { recursive: true });
   assert.equal(await realpath(scratchParent), scratchParent);
@@ -908,6 +908,28 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
     assert.equal(await read(sender, panel + " pre"), undefined);
   }
   console.log("RPF273_CONFIG_SAVE_CONFLICT_OK orders=2 confirmed_handoff_exports=0");
+
+  const mixed = await make("mixed receipt", { ...snapshotDoc,
+    rollback: { kind: "FIXTURE_RECEIPT_COMPLETION_REJECTED", httpStatus: 500, serverLogSha256: "e".repeat(64) } });
+  const mixedNote = run(python, ["-E", "-S", "-B", "-m",
+    "runtime.runproof_runtime.effectwitness.competition_agent_investigate", "config-save", intent.file,
+    "--request", operation.number, "--intent-sha256", intent.hash, "--snapshot", mixed.file,
+    "--snapshot-sha256", mixed.hash, "--print-handoff"]);
+  assert.equal(mixedNote.exit, 2, mixedNote.stderr);
+  for (const second of [snapshot, rollback]) {
+    await loadHandoff(sender, mixedNote.stdout);
+    await pick(sender, "intent", intent);
+    await pick(sender, "snapshot", mixed);
+    await add(sender, second);
+    await verify(sender);
+    await sideBySide(sender, "The available evidence is contradictory.",
+      second === snapshot ? "Save confirmed" : "Rollback confirmed");
+    await has(sender, "pause further writes");
+    assert.ok(!(await read(sender, panel)).includes("close this investigation"));
+    assert.equal(await read(sender, panel + " .ca-handoff-file"), undefined);
+    assert.equal(await read(sender, panel + " pre"), undefined);
+  }
+  console.log("RPF340_INTERNAL_CONFLICT_OK supplements=2 confirmed_handoff_exports=0");
 
   for (const [name, text, initial, supplemental, observed] of [
     ["wrong claim", sent.replace("reason=READBACK_UNAVAILABLE", "reason=ORIGINAL_RECEIPT_MISSING"),
