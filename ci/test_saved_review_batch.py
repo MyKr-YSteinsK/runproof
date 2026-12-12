@@ -11,6 +11,7 @@ from zipfile import ZipFile
 
 from integrations.jiuwenswarm import prepare_saved_batch, probe_saved_batch
 from integrations.openjiuwen import batch_archive, batch_handoff, batch_report, compare_saved_batches, manual_receipt, review_batch
+from integrations.openjiuwen import request_history
 from integrations.pydantic_ai import review_saved
 
 
@@ -915,6 +916,25 @@ class CompareSavedBatchTests(unittest.TestCase):
         single = compare_saved_batches.investigate(data, keys[0], progress)
         self.assertEqual((single["batch_pending"], single["queue"]), (4, result["queue"]))
         self.assertEqual(single["receipt_sha256"], "f" * 64)
+
+    def test_sdk_cannot_skip_repeat_or_rewrite_an_investigation(self):
+        history = {"cases": [{"action": "MANUAL_REVIEW_NO_REPLAY"}], "batch_pending": 1}
+        def checked(read):
+            with patch.object(request_history, "version", return_value="offline"), patch.object(
+                    request_history, "call_fixed_tool", side_effect=lambda name, tool, args, prompt: read(tool)):
+                return request_history.check_history_engine(history, "pydantic-ai", None)
+
+        self.assertEqual(checked(lambda tool: tool())["tool_calls"], 1)
+        for read in (lambda tool: history, lambda tool: tool() | {"batch_pending": 0},
+                     lambda tool: tool() | {"cases": []}, lambda tool: (tool(), tool())[1]):
+            with self.assertRaisesRegex(ValueError, "HISTORY_TOOL_"):
+                checked(read)
+        with patch.object(request_history, "run_readonly_workflow", side_effect=lambda read, project, path:
+                          project(read() | {"batch_pending": 0}) |
+                          {"sdk_version": "offline", "engine": "openjiuwen", "audit_dir": "fixture"}):
+            with self.assertRaisesRegex(ValueError, "HISTORY_TOOL_RESULT_MISMATCH"):
+                request_history.check_history_engine(history, "openjiuwen", None)
+        self.assertEqual(history["batch_pending"], 1)
 
     def test_comparison_confirms_the_same_original_request_after_added_evidence(self):
         before = self.row("NEEDS_REVIEW", reason="READBACK_UNAVAILABLE")

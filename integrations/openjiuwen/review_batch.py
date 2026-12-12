@@ -56,6 +56,10 @@ def summarize(cases):
 
 
 def run_workflow(check_batch, audit_dir):
+    return run_readonly_workflow(lambda: check_batch()["cases"], summarize, audit_dir)
+
+
+def run_readonly_workflow(read, project, audit_dir):
     local = ROOT / ".local"
     audit_dir = Path(os.path.abspath(audit_dir))
     if audit_dir == local or not audit_dir.is_relative_to(local):
@@ -71,16 +75,16 @@ def run_workflow(check_batch, audit_dir):
 
         class Verify(WorkflowComponent):
             async def invoke(self, inputs, session, context):
-                return {"cases": check_batch()["cases"]}
+                return {"payload": read()}
 
         class Triage(WorkflowComponent):
             async def invoke(self, inputs, session, context):
-                return {"review": summarize(inputs["cases"])}
+                return {"review": project(inputs["payload"])}
 
         workflow = Workflow()
         workflow.set_start_comp("start", Start())
         workflow.add_workflow_comp("verify", Verify())
-        workflow.add_workflow_comp("triage", Triage(), inputs_schema={"cases": "${verify.cases}"})
+        workflow.add_workflow_comp("triage", Triage(), inputs_schema={"payload": "${verify.payload}"})
         workflow.set_end_comp("end", End(), inputs_schema={"review": "${triage.review}"})
         workflow.add_connection("start", "verify")
         workflow.add_connection("verify", "triage")

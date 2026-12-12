@@ -1,7 +1,12 @@
 """A request-centred view derived only from a freshly checked batch comparison."""
 
+from importlib.metadata import version
+import json
 
-from .review_batch import requires_manual_review
+from integrations.pydantic_ai.review_saved import call_fixed_tool
+from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical
+
+from .review_batch import requires_manual_review, run_readonly_workflow
 
 
 def _readings(side, entry):
@@ -54,6 +59,32 @@ def _need(row, timeline):
     if current.get("pair") != "WITNESS_MATCHED":
         return "witness"
     return "readback" if any(r.get("gaps") for r in current.get("saved_readback", [])) else "review"
+
+
+def check_history_engine(history, engine, audit_dir):
+    """Only the deterministic verifier chooses the request, observations and holds."""
+    expected = canonical(history)
+    calls = 0
+
+    def inspect_request_history() -> dict:
+        """Read the selected verified history and the total remaining holds."""
+        nonlocal calls
+        calls += 1
+        if calls != 1:
+            raise ValueError("HISTORY_TOOL_REPEATED")
+        return json.loads(expected)
+
+    if engine == "openjiuwen":
+        response = run_readonly_workflow(inspect_request_history, lambda data: {"history": data}, audit_dir)
+        if not isinstance(response, dict) or set(response) != {"history", "sdk_version", "engine", "audit_dir"}:
+            raise ValueError("HISTORY_TOOL_RESULT_MISMATCH")
+        result, sdk = response["history"], response["sdk_version"]
+    else:
+        result = call_fixed_tool("inspect_request_history", inspect_request_history, {}, "Read the verified request history.")
+        sdk = version("pydantic-ai-slim")
+    if calls != 1 or not isinstance(result, dict) or canonical(result) != expected:
+        raise ValueError("HISTORY_TOOL_RESULT_MISMATCH")
+    return {"name": engine, "sdk_version": sdk, "tool_calls": calls}
 
 
 def describe(history, locale):

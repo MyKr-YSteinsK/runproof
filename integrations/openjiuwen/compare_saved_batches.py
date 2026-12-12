@@ -12,7 +12,7 @@ from runtime.runproof_runtime.effectwitness.product_local_contracts import SESSI
 from .batch_handoff import verify_with_index
 from .batch_report import MAX_BYTES, read_report, save_report
 from .manual_receipt import verify_receipt
-from .request_history import describe, investigate
+from .request_history import check_history_engine, describe, investigate
 from .review_batch import ROOT, inspect_selections, read_selections, requires_manual_review
 
 
@@ -125,8 +125,14 @@ def main(argv=None):
                        help="trace an exact original request without discarding other holds")
     focus.add_argument("--investigate-all", action="store_true", help="trace each original request")
     parser.add_argument("--summary", choices=("zh-CN", "en-US"), help="explain request history on stderr")
+    parser.add_argument("--engine", choices=("direct", "openjiuwen", "pydantic-ai"), default="direct")
+    parser.add_argument("--audit-dir", type=Path, help="new audit folder under .local for openJiuwen")
     args = parser.parse_args(argv)
     tracing = args.investigate or args.investigate_all
+    if args.engine != "direct" and not tracing:
+        parser.error("SDK engines require --investigate or --investigate-all")
+    if (args.engine == "openjiuwen") != (args.audit_dir is not None):
+        parser.error("--audit-dir is required only for openjiuwen")
     if args.summary and not tracing:
         parser.error("--summary requires --investigate or --investigate-all")
     if tracing and (args.save_comparison or not (args.before_handoff and args.after_handoff)):
@@ -139,6 +145,9 @@ def main(argv=None):
         parser.error("saved comparisons require --before-handoff and --after-handoff")
     side = None
     try:
+        if args.audit_dir is not None and any(args.audit_dir.resolve().is_relative_to(Path(item[0]).resolve())
+                                              for item in (args.before_handoff, args.after_handoff)):
+            raise ValueError("BATCH_ENGINE_OUTPUT_OVERLAPS_HANDOFF")
         stored = None
         if args.verify_comparison is not None:
             stored = read_report(args.verify_comparison, args.comparison_sha256, maximum=MAX_COMPARISON_BYTES)
@@ -177,9 +186,17 @@ def main(argv=None):
                 report_status = "VERIFIED_BY_RECOMPUTATION"
             comparison["report"] = {"status": report_status, "sha256": sha256(raw).hexdigest()}
         if tracing:
-            comparison["investigation"] = investigate(comparison, args.investigate, progress)
+            history = investigate(comparison, args.investigate, progress)
+            if args.engine != "direct":
+                side = "engine"
+                comparison["engine"] = check_history_engine(history, args.engine, args.audit_dir)
+                side = None
+            comparison["investigation"] = history
         if progress is not None:
             comparison["receipt_progress"] = progress
+    except ImportError:
+        print(json.dumps({"status": "REJECTED", "reason": "SAVED_BATCH_ENGINE_UNAVAILABLE"}))
+        return 3
     except (ValueError, OSError, RuntimeError) as error:
         reason = str(error) if isinstance(error, ValueError) else "SAVED_BATCH_UNAVAILABLE"
         rejected = {"status": "REJECTED", "reason": reason}
