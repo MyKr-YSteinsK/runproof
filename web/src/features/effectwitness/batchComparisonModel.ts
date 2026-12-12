@@ -1,4 +1,4 @@
-import { confirmed, digest, readPinnedJson, record, requestKey, requiredEvidence,
+import { confirmed, conflicting, digest, evidenceTrail, observations, readPinnedJson, record, requestKey, requiredEvidence,
   type EvidenceFile, type FollowUp, type Tool } from "./batchReportModel";
 
 const maxComparisonBytes = 272 * 1024;
@@ -11,7 +11,8 @@ const manualChanges = new Set([
 ]);
 
 export type BatchChange = typeof changes[number];
-type Reading = { status: string; manual: boolean; followUp: FollowUp | null };
+type Reading = { status: string; manual: boolean; followUp: FollowUp | null; versions?: string[];
+  identity: string | null; evidence: Record<string, unknown> };
 type Origin = { indexSha256: string; reportSha256: string };
 type Row = {
   key: string; request: string; tool: Tool; change: BatchChange; before: Reading | null; after: Reading | null; manual: boolean;
@@ -27,14 +28,38 @@ function origin(value: unknown): Origin {
   return { indexSha256: value.index_sha256, reportSha256: value.report_sha256 };
 }
 
-function reading(value: unknown, tool: Tool): Reading | null {
+function identity(item: Record<string, unknown>, tool: Tool) {
+  if (tool === "inspect_config_save" && item.handoffVerification === "VERIFIED_ANCHORED") {
+    const original = record(item.original) ? item.original : item;
+    return isPin(original.intentSha256) ? original.intentSha256 : null;
+  }
+  if (tool === "inspect_saved_request" && record(item.investigation) && item.investigation.status === "VERIFIED_ANCHORED" &&
+      typeof item.session_id === "string" && /^[a-f0-9]{32}$/.test(item.session_id) && isPin(item.source_sha256)) {
+    return item.session_id + ":" + item.source_sha256;
+  }
+  return null;
+}
+
+function classify(before: Reading, after: Reading): BatchChange {
+  if (!before.identity || !after.identity) return "ORIGINAL_IDENTITY_UNAVAILABLE";
+  if (before.identity !== after.identity) return "ORIGINAL_IDENTITY_MISMATCH";
+  if (conflicting([...observations(before.evidence), ...observations(after.evidence)])) return "CONTRADICTORY_EVIDENCE";
+  if (before.manual !== after.manual) return after.manual ? "NEEDS_MORE_EVIDENCE" : "CONFIRMED_AFTER_REVIEW";
+  // Evidence objects are written in canonical key order by the comparison producer.
+  return JSON.stringify(before.evidence) === JSON.stringify(after.evidence) ? "UNCHANGED" : "OBSERVATION_CHANGED";
+}
+
+function reading(value: unknown, tool: Tool, request: string): Reading | null {
   if (value === null) return null;
   if (!record(value) || !isPin(value.entry_sha256) || !record(value.evidence)) throw invalid();
   const { status, next } = value.evidence;
   if (typeof status !== "string" || !/^[A-Z_]{2,80}$/.test(status) ||
       (next !== "REVIEW_SAVED_EVIDENCE" && next !== "MANUAL_REVIEW_NO_REPLAY")) throw invalid();
   const manual = !confirmed.has(status) || next !== "REVIEW_SAVED_EVIDENCE" || value.evidence.comparable === false;
-  return { status, manual, followUp: manual ? requiredEvidence(tool, value.evidence) : null };
+  const trail = evidenceTrail(tool, request, value.evidence);
+  if (!trail) throw invalid();
+  return { status, manual, followUp: manual ? requiredEvidence(tool, value.evidence) : null,
+    versions: trail.versions, identity: identity(value.evidence, tool), evidence: value.evidence };
 }
 
 export async function openBatchComparison(file: EvidenceFile, expected: string): Promise<SavedComparison> {
@@ -52,15 +77,14 @@ export async function openBatchComparison(file: EvidenceFile, expected: string):
         !changes.includes(value.comparison as BatchChange) || typeof value.requires_manual_review !== "boolean") throw invalid();
     seen.add(key);
     const tool = value.tool as Tool;
-    const before = reading(value.before, tool);
-    const after = reading(value.after, tool);
+    const before = reading(value.before, tool, value.request_id as string);
+    const after = reading(value.after, tool, value.request_id as string);
     const change = value.comparison as BatchChange;
     const manual = value.requires_manual_review;
     if ((!before && !after) || (before === null) !== (change === "ADDED_TO_SELECTION") ||
         (after === null) !== (change === "REMOVED_FROM_SELECTION")) throw invalid();
     if (manual !== (manualChanges.has(change) || (after ?? before)?.manual)) throw invalid();
-    if (change === "CONFIRMED_AFTER_REVIEW" && (!before?.manual || after?.manual)) throw invalid();
-    if (change === "NEEDS_MORE_EVIDENCE" && (before?.manual || !after?.manual)) throw invalid();
+    if (before && after && change !== classify(before, after)) throw invalid();
     return { key, request: value.request_id as string, tool, change, before, after, manual };
   });
   const manual = rows.filter(row => row.manual);

@@ -5,10 +5,14 @@ import { evidenceSha256 } from "./productLocalApi";
 const first = { tool: "inspect_config_save", request_id: "first-save" };
 const missing = { tool: "inspect_saved_request", request_id: "original-missing" };
 const confirmed = { entry_sha256: "1".repeat(64), evidence: {
-  status: "CONFIRMED_COMMITTED", next: "REVIEW_SAVED_EVIDENCE",
+  status: "CONFIRMED_COMMITTED", next: "REVIEW_SAVED_EVIDENCE", requestNumber: first.request_id,
+  reason: "ORIGINAL_RECEIPT_AND_HISTORY_MATCH", beforeVersion: "1", originalVersion: "2", currentVersion: "3",
+  handoffVerification: "VERIFIED_ANCHORED", intentSha256: "a".repeat(64), handoffSha256: "b".repeat(64),
+  snapshotSha256: "d".repeat(64),
 } };
 const waiting = { entry_sha256: "2".repeat(64), evidence: {
   status: "NEEDS_REVIEW", next: "MANUAL_REVIEW_NO_REPLAY",
+  handoffVerification: "VERIFIED_ANCHORED", intentSha256: "a".repeat(64),
 } };
 const source = (character: string) => ({
   status: "VERIFIED_BY_RECOMPUTATION", index_sha256: character.repeat(64), report_sha256: "4".repeat(64),
@@ -73,6 +77,28 @@ describe("saved batch comparison", () => {
     edited.comparison.manual_review = [];
     const { file, pin } = await fileWithPin(edited);
     await expect(openBatchComparison(file, pin)).rejects.toThrow("INVALID_BATCH_COMPARISON");
+  });
+
+  it("checks the identity, previous outcome and recorded change before clearing a request", async () => {
+    for (const edit of [{ intentSha256: "0".repeat(64) }, { requestNumber: "other" },
+      { currentVersion: "1" }, { reason: "CONTRADICTORY_EVIDENCE" }]) {
+      const value = structuredClone(report());
+      Object.assign(value.comparison.cases[0].after!.evidence, edit);
+      const {file, pin} = await fileWithPin(value);
+      await expect(openBatchComparison(file, pin)).rejects.toThrow("INVALID_BATCH_COMPARISON");
+    }
+    const value = structuredClone(report());
+    const row = value.comparison.cases[0];
+    row.comparison = "UNCHANGED";
+    row.before = { ...confirmed, evidence: { ...confirmed.evidence, status: "CONFIRMED_ROLLED_BACK" } };
+    Object.assign(row.before.evidence, { reason: "OBSERVED_ROLLBACK_AND_UNCHANGED_STATE", currentVersion: "1", originalVersion: null });
+    const {file, pin} = await fileWithPin(value);
+    await expect(openBatchComparison(file, pin)).rejects.toThrow("INVALID_BATCH_COMPARISON");
+    row.comparison = "CONTRADICTORY_EVIDENCE";
+    row.requires_manual_review = true;
+    value.comparison.manual_review.unshift({ ...first, reason: row.comparison });
+    const fixed = await fileWithPin(value);
+    expect((await openBatchComparison(fixed.file, fixed.pin)).manualCount).toBe(2);
   });
 
   it("refuses a mismatched queue reason and an unverified source", async () => {

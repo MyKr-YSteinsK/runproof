@@ -122,6 +122,9 @@ export function SavedBatchComparison() {
             <div><dt>{c.before}</dt><dd>{state(row.before)}</dd></div>
             <div><dt>{c.after}</dt><dd>{state(row.after)}</dd></div>
           </dl>
+          {row.before?.versions && row.after?.versions && <p>
+            {label("两次快照中的当前版本", "Current version in each snapshot")} · {row.before.versions[2]} → {row.after.versions[2]}
+          </p>}
           {row.manual && <p>{guidance.followUp[nextEvidence(row)]} {guidance.pause}</p>}
         </li>)}
       </ul>
