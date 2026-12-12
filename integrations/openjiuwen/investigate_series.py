@@ -3,6 +3,7 @@
 import argparse
 from hashlib import sha256
 import json
+import sys
 from pathlib import Path
 
 from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical
@@ -11,7 +12,7 @@ from .batch_handoff import verify_with_index
 from .batch_report import MAX_BYTES, read_report, save_report
 from .compare_saved_batches import _identity, _key_cases, _observations
 from .manual_receipt import verify_against
-from .request_history import _need
+from .request_history import _need, check_history_engine, next_step
 from .review_batch import ROOT, requires_manual_review
 
 
@@ -174,22 +175,50 @@ def _dossier(args):
     stored = None
     if args.verify_dossier is not None:
         stored = read_report(args.verify_dossier, args.dossier_sha256, maximum=MAX_DOSSIER_BYTES)
-    if args.save_dossier is not None:
-        output = args.save_dossier.resolve()
-        if any(output.is_relative_to(Path(directory).resolve()) for directory, _ in args.handoff):
+    for output in (args.save_dossier, args.audit_dir):
+        if output is not None and any(output.resolve().is_relative_to(Path(directory).resolve())
+                                      for directory, _ in args.handoff):
             raise ValueError("SERIES_OUTPUT_OVERLAPS_HANDOFF")
+    if args.save_dossier and args.audit_dir and args.save_dossier.resolve().is_relative_to(args.audit_dir.resolve()):
+        raise ValueError("SERIES_OVERLAPPING_OUTPUTS")
     selected = select_case(investigate(read_series(args.handoff), args.receipt), args.investigate_key)
+    raw = dossier_bytes(selected)
+    if stored is not None and stored != raw:
+        raise ValueError("SERIES_DOSSIER_RESULT_MISMATCH")
+    if args.engine != "direct":
+        selected["engine"] = check_history_engine(selected, args.engine, args.audit_dir)
+    if args.save_dossier is not None:
+        save_report(ROOT, args.save_dossier, raw)
     if args.save_dossier is not None or stored is not None:
-        raw = dossier_bytes(selected)
-        if args.save_dossier is not None:
-            save_report(ROOT, args.save_dossier, raw)
-            status = "SAVED"
-        elif stored != raw:
-            raise ValueError("SERIES_DOSSIER_RESULT_MISMATCH")
-        else:
-            status = "VERIFIED_BY_RECOMPUTATION"
+        status = "SAVED" if stored is None else "VERIFIED_BY_RECOMPUTATION"
         selected["dossier"] = {"status": status, "sha256": sha256(raw).hexdigest()}
     return selected
+
+
+def describe(series, locale):
+    def label(zh, en):
+        return zh if locale == "zh-CN" else en
+
+    receipts = {
+        "RECORDED": label("最近待办已列入回执", "Last hold recorded"),
+        "UNLISTED": label("本批回执未列出", "Absent from supplied receipts"),
+        "UNCHECKED": label("最近待办未核回执", "No receipt checked for last hold"),
+        "SERIES_REVIEW": label("需跨批核对，单批回执无法解除", "Cross-batch review remains"),
+        "NOT_PENDING": label("此笔无待办", "No hold on this request"),
+    }
+    for case in series["cases"]:
+        yield f'{case["tool"]} / {case["request_id"]} · {case["verdict"]}'
+        for i, entry in enumerate(case["batches"], 1):
+            status = entry["evidence"]["status"] if entry else label("未列入", "Absent")
+            conflict = label(" · 冲突", " · Conflict") if i in case["conflict_batches"] else ""
+            yield label(f"  第 {i} 批", f"  Batch {i}") + f" · {status}{conflict}"
+        for group in case["repeated_proofs"]:
+            yield label("  复用同一份证据的批次 ", "  Repeated evidence in batches ") + ", ".join(map(str, group))
+        yield receipts[case["receipt"]] + " · " + next_step(case["needed"], locale)
+    pending, checked = series["pending"], series["checked"]
+    yield label(f"整组 {checked} 笔，仍有 {pending} 笔待人工。", f"Checked {checked} requests. {pending} pending.")
+    if pending:
+        yield label("暂停相关写入，不要重发。", "Hold affected writes. Do not replay.")
 
 
 class Once(argparse.Action):
@@ -211,15 +240,27 @@ def main(argv=None):
     output.add_argument("--save-dossier", type=Path, action=Once, help="new JSON file under .local")
     output.add_argument("--verify-dossier", type=Path, action=Once, help="compare to this file after recomputation")
     parser.add_argument("--dossier-sha256", type=str.lower, action=Once, help="trusted digest for --verify-dossier")
+    parser.add_argument("--summary", choices=("zh-CN", "en-US"), action=Once, help="print triage instructions to stderr")
+    parser.add_argument("--engine", choices=("direct", "openjiuwen", "pydantic-ai"), action=Once)
+    parser.add_argument("--audit-dir", type=Path, action=Once, help="new .local audit directory for openJiuwen")
     args = parser.parse_args(argv)
+    args.engine = args.engine or "direct"
+    if (args.engine == "openjiuwen") != (args.audit_dir is not None):
+        parser.error("--audit-dir is required only for openjiuwen")
     if (args.verify_dossier is None) != (args.dossier_sha256 is None):
         parser.error("--verify-dossier and --dossier-sha256 are required together")
     try:
         series = _dossier(args)
+    except ImportError:
+        print(json.dumps({"status": "REJECTED", "reason": "SAVED_BATCH_ENGINE_UNAVAILABLE"}))
+        return 3
     except (ValueError, OSError, RuntimeError) as error:
         reason = str(error) if isinstance(error, ValueError) else "SERIES_UNAVAILABLE"
         print(json.dumps({"status": "REJECTED", "reason": reason}))
         return 3
+    if args.summary:
+        for line in describe(series, args.summary):
+            print(line, file=sys.stderr)
     print(json.dumps(series, ensure_ascii=False, sort_keys=True))
     return 2 if series["pending"] else 0
 

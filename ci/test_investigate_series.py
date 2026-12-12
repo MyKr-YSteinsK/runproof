@@ -1,6 +1,6 @@
 """Exercise full, local handoffs made from synthetic save attempts."""
 
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from hashlib import sha256
 from io import StringIO
 import json
@@ -14,7 +14,7 @@ from ci.test_config_center_save_evidence import ROLLBACK_KIND, observations, wri
 from integrations.config_center.save_evidence import inspect_save
 from integrations.config_center.save_handoff import handoff_text, verified_handoff
 from integrations.jiuwenswarm import prepare_config_save
-from integrations.openjiuwen import batch_handoff, batch_report, compare_saved_batches, investigate_series, review_batch
+from integrations.openjiuwen import batch_handoff, batch_report, compare_saved_batches, investigate_series, request_history, review_batch
 from integrations.openjiuwen.manual_receipt import receipt_bytes
 
 
@@ -265,6 +265,52 @@ class SeriesTests(unittest.TestCase):
             if path != existing:
                 self.assertFalse(path.exists())
         self.assertEqual(existing.read_bytes(), b"retain")
+
+    def test_series_engine_cannot_replace_an_outcome_or_hide_a_hold(self):
+        first = self.handoff("first", self.entry(DONE), self.entry(None, "other"))
+        latest = self.handoff("latest", self.entry(DONE))
+        output = self.local / "selected.json"
+        args = first + latest + ["--investigate-key", SAVE + ":original", "--engine", "pydantic-ai",
+                                 "--save-dossier", str(output)]
+        self.enterContext(patch.object(request_history, "version", return_value="offline"))
+        for behavior in (lambda fn: {}, lambda fn: fn() | {"pending": 0}, lambda fn: (fn(), fn())[0]):
+            with patch.object(request_history, "call_fixed_tool", side_effect=lambda name, fn, args, prompt: behavior(fn)):
+                code, result = self.call(*args)
+            self.assertEqual(code, 3)
+            self.assertTrue(result["reason"].startswith("HISTORY_TOOL_"))
+            self.assertFalse(output.exists())
+        with patch.object(request_history, "call_fixed_tool", side_effect=lambda name, fn, args, prompt: fn()):
+            code, checked = self.call(*args)
+        self.assertEqual((code, checked["pending"], checked["engine"]["tool_calls"]), (2, 1, 1))
+        self.assertNotIn("engine", json.loads(output.read_bytes())["series"])
+
+    def test_bad_dossier_or_overlapping_audit_stops_before_agent_invocation(self):
+        first = self.handoff("first", self.entry(DONE))
+        second = self.handoff("last", self.entry(BACK))
+        fake = self.local / "bad.json"
+        fake.write_bytes(b"{}")
+        args = first + second + ["--engine", "openjiuwen", "--audit-dir"]
+        audit = self.local / "audit"
+        with patch.object(request_history, "run_readonly_workflow") as run:
+            self.assertEqual(self.call(*args, str(Path(first[1]) / "nested"))[1]["reason"], "SERIES_OUTPUT_OVERLAPS_HANDOFF")
+            self.assertEqual(self.call(*args, str(audit), "--save-dossier", str(audit / "report.json"))[1]["reason"],
+                             "SERIES_OVERLAPPING_OUTPUTS")
+            self.assertEqual(self.call(*args, str(audit), "--verify-dossier", str(fake), "--dossier-sha256",
+                                       digest(fake))[1]["reason"], "SERIES_DOSSIER_RESULT_MISMATCH")
+            run.assert_not_called()
+        self.assertFalse(audit.exists())
+
+    def test_summary_identifies_both_conflicting_batches_and_full_queue(self):
+        inputs = self.handoff("first", self.entry(DONE)) + self.handoff("gap", self.entry(None))
+        inputs += self.handoff("last", self.entry(BACK), self.entry(None, "other"))
+        for locale, phrases in (("zh-CN", ("第 1 批", "第 3 批", "冲突", "2 笔待人工", "不要重发")),
+                                ("en-US", ("Batch 1", "Batch 3", "Conflict", "2 pending", "Do not replay"))):
+            text = StringIO()
+            with redirect_stderr(text):
+                code, result = self.call(*inputs, "--summary", locale, "--investigate-key", SAVE + ":original")
+            self.assertEqual((code, result["pending"], len(result["cases"])), (2, 2, 1))
+            self.assertTrue(all(p in text.getvalue() for p in phrases))
+            self.assertNotIn("other", text.getvalue())
 
     def test_pair_command_refuses_silent_last_receipt_or_handoff_wins(self):
         pair = ["--before-handoff", "one", "a", "--after-handoff", "two", "b", "--before-receipt", "doc", "c"]

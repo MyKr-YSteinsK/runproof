@@ -76,22 +76,26 @@ def check_history_engine(history, engine, audit_dir):
 
     if engine == "openjiuwen":
         response = run_readonly_workflow(inspect_request_history, lambda data: {"history": data}, audit_dir)
-        if not isinstance(response, dict) or set(response) != {"history", "sdk_version", "engine", "audit_dir"}:
+        if (not isinstance(response, dict) or set(response) != {"history", "sdk_version", "engine", "audit_dir"}
+                or response["engine"] != engine):
             raise ValueError("HISTORY_TOOL_RESULT_MISMATCH")
         result, sdk = response["history"], response["sdk_version"]
     else:
         result = call_fixed_tool("inspect_request_history", inspect_request_history, {}, "Read the verified request history.")
         sdk = version("pydantic-ai-slim")
-    if calls != 1 or not isinstance(result, dict) or canonical(result) != expected:
+    if (calls != 1 or not isinstance(result, dict) or canonical(result) != expected
+            or not isinstance(sdk, str) or not sdk.strip()):
         raise ValueError("HISTORY_TOOL_RESULT_MISMATCH")
     return {"name": engine, "sdk_version": sdk, "tool_calls": calls}
 
 
-def describe(history, locale):
+def next_step(needed, locale):
     def label(zh, en):
         return zh if locale == "zh-CN" else en
 
-    instructions = {
+    return {
+        "distinct": label("读回与旧件相同，核对缺件后是否取得了另一份原件。",
+                          "The same evidence was reused. Check for a different original after the gap."),
         "identity": label("核对原请求身份和登记。", "Check original identities and registrations."),
         "conflict": label("保留矛盾原件，核对回执及历史。", "Keep conflicting originals and check receipts and history."),
         "readback": label("取得原请求的只读快照。", "Obtain a read-only snapshot for this request."),
@@ -100,7 +104,12 @@ def describe(history, locale):
         "source": label("使用匹配源码重新核对。", "Recheck with matching source."),
         "review": label("核对原登记和原件。", "Check registrations and originals."),
         None: label("查阅已确认的证据。", "Review the confirmed evidence."),
-    }
+    }[needed]
+
+
+def describe(history, locale):
+    def label(zh, en):
+        return zh if locale == "zh-CN" else en
     receipts = {
         "RECORDED": label("前批回执已记录", "Recorded in earlier receipt"),
         "UNLISTED": label("这份回执未列出", "Not listed in this receipt"),
@@ -113,7 +122,7 @@ def describe(history, locale):
             side = label("前批", "Before") if event["side"] == "before" else label("后批", "After")
             conflict = label(" · 冲突", " · Conflict") if event.get("conflict") else ""
             yield f'  {side} · {event["kind"]} · {event.get("status", "—")}{conflict}'
-        yield receipts[case["receipt"]] + " · " + instructions[case["needed"]]
+        yield receipts[case["receipt"]] + " · " + next_step(case["needed"], locale)
     if history["batch_pending"]:
         yield label("整批仍待人工，暂停相关写入，不要重发。", "Manual review remains. Hold affected writes. Do not replay.")
 
