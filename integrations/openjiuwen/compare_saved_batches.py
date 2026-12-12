@@ -3,6 +3,7 @@
 import argparse
 from hashlib import sha256
 import json
+import sys
 from pathlib import Path
 
 from integrations.jiuwenswarm.saved_files import SHA256
@@ -11,7 +12,7 @@ from runtime.runproof_runtime.effectwitness.product_local_contracts import SESSI
 from .batch_handoff import verify_with_index
 from .batch_report import MAX_BYTES, read_report, save_report
 from .manual_receipt import verify_receipt
-from .request_history import investigate
+from .request_history import describe, investigate
 from .review_batch import ROOT, inspect_selections, read_selections, requires_manual_review
 
 
@@ -123,8 +124,11 @@ def main(argv=None):
     focus.add_argument("--investigate", nargs=2, metavar=("TOOL", "REQUEST_ID"),
                        help="trace an exact original request without discarding other holds")
     focus.add_argument("--investigate-all", action="store_true", help="trace each original request")
+    parser.add_argument("--summary", choices=("zh-CN", "en-US"), help="explain request history on stderr")
     args = parser.parse_args(argv)
     tracing = args.investigate or args.investigate_all
+    if args.summary and not tracing:
+        parser.error("--summary requires --investigate or --investigate-all")
     if tracing and (args.save_comparison or not (args.before_handoff and args.after_handoff)):
         parser.error("investigation requires two handoffs and cannot save a comparison")
     if (args.verify_comparison is None) != (args.comparison_sha256 is None):
@@ -183,6 +187,9 @@ def main(argv=None):
             rejected["side"] = side
         print(json.dumps(rejected))
         return 3
+    if args.summary:
+        for line in describe(comparison["investigation"], args.summary):
+            print(line, file=sys.stderr)
     print(json.dumps(comparison, ensure_ascii=False, sort_keys=True))
     return 2 if comparison["manual_review"] else 0
 

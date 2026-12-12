@@ -875,6 +875,29 @@ class CompareSavedBatchTests(unittest.TestCase):
             compare_saved_batches.investigate(data, (self.key[0], "original"))
         self.assertEqual(json.dumps(data), raw)
 
+    def test_history_locates_conflicts_and_excludes_unrelated_or_unmatched_samples(self):
+        def trace(before, after):
+            comparison = compare_saved_batches.compare({self.key: before}, {self.key: after} if after else {})
+            return compare_saved_batches.investigate(comparison)["cases"][0]
+
+        committed = self.row("CONFIRMED_COMMITTED")
+        rolled = self.row("CONFIRMED_ROLLED_BACK")
+        row = trace(committed, rolled)
+        self.assertEqual(row["needed"], "conflict")
+        self.assertEqual([e["side"] for e in row["timeline"] if e.get("conflict")], ["before", "after"])
+        different = trace(committed, self.row("CONFIRMED_ROLLED_BACK", intent="f"))
+        self.assertEqual(different["needed"], "identity")
+        self.assertFalse(any(e.get("conflict") for e in different["timeline"]))
+        waiting = self.row("NEEDS_REVIEW", reason="CONTRADICTORY_EVIDENCE")
+        waiting["evidence"].update(original=committed["evidence"], additional=rolled["evidence"], comparable=True)
+        omitted = trace(waiting, None)
+        self.assertEqual(omitted["needed"], "conflict")
+        self.assertEqual([e["kind"] for e in omitted["timeline"] if e.get("conflict")], ["ORIGINAL", "SUPPLEMENT"])
+        waiting["evidence"].update(reason="READBACK_UNAVAILABLE", comparable=False)
+        rejected = trace(waiting, None)
+        self.assertEqual(rejected["needed"], "readback")
+        self.assertFalse(any(e.get("conflict") for e in rejected["timeline"]))
+
     def test_comparison_confirms_the_same_original_request_after_added_evidence(self):
         before = self.row("NEEDS_REVIEW", reason="READBACK_UNAVAILABLE")
         after = self.row("CONFIRMED_COMMITTED")
