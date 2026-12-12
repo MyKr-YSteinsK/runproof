@@ -22,6 +22,10 @@ BATCH_FILES = BATCH_COMMANDS | {
     *(f"integrations/jiuwenswarm/{name}.py" for name in ("config_save", "saved_files", "saved_request")),
 }
 BATCH_MEMBERS = {f"{prefix}/{name}" for prefix in ("app", "source") for name in BATCH_FILES}
+ANSWER_FILES = {f"integrations/openjiuwen/{name}" for name in (
+    "answer_questions.py", "decision_handout.py", "decision_language.js", "decision_sheet.html",
+)}
+ANSWER_MEMBERS = {f"{prefix}/{name}" for prefix in ("app", "source") for name in ANSWER_FILES}
 HISTORY_FILE = "integrations/openjiuwen/request_history.py"
 HISTORY_MEMBERS = {"app/" + HISTORY_FILE, "source/" + HISTORY_FILE}
 SERIES_FILE = "integrations/openjiuwen/investigate_series.py"
@@ -84,7 +88,7 @@ def member_admitted(name, mode):
     return (not any(p in {"", ".", ".."} or p.startswith(".") for p in parts)
             and (name in EXACT or name in CONFIG_MEMBERS or name in BATCH_MEMBERS or name in WORKSWARM_MEMBERS
                  or name in BRIEF_MEMBERS or name in COMPARISON_MEMBERS
-                 or name in HISTORY_MEMBERS or name in SERIES_MEMBERS
+                 or name in HISTORY_MEMBERS or name in SERIES_MEMBERS or name in ANSWER_MEMBERS
                  or APP.fullmatch(name) is not None or SOURCE.fullmatch(name) is not None)
             and stat.S_ISREG(mode) and not mode & 0o111)
 
@@ -146,6 +150,16 @@ def check_batch_verifier_members(files):
             raise ValueError("BATCH_VERIFIER_SOURCE_MISMATCH")
 
 
+def check_answer_members(files):
+    if ANSWER_MEMBERS & files.keys() or any(
+            b"answer_questions" in files.get(prefix + "START_HERE.zh-CN.md", b"")
+            for prefix in ("", "app/")):
+        if not (ANSWER_MEMBERS | BATCH_MEMBERS) <= files.keys():
+            raise ValueError("ANSWER_MEMBERS")
+        if any(files["app/" + name] != files["source/" + name] for name in ANSWER_FILES):
+            raise ValueError("ANSWER_SOURCE_MISMATCH")
+
+
 def check_workswarm_members(files):
     if BRIEF_MEMBERS & files.keys() or any(
             b"prepare_series" in files.get(prefix + "integrations/jiuwenswarm/mcp_readonly.py", b"")
@@ -188,6 +202,7 @@ def verify_extract(archive, target):
     check_evidence_cli_members(files)
     check_batch_verifier_members(files)
     check_workswarm_members(files)
+    check_answer_members(files)
     manifest = json.loads(files["bundle-manifest.json"])
     if manifest["schema"] != "runproof-competition-complete/v1" or not re.fullmatch("[0-9a-f]{40}", manifest["source_commit"]):
         raise ValueError("MANIFEST_SCHEMA")
@@ -343,6 +358,24 @@ class AdmissionTests(unittest.TestCase):
                 check_batch_verifier_members(files | marker)
         with self.assertRaisesRegex(ValueError, "^BATCH_VERIFIER_MEMBERS$"):
             check_batch_verifier_members(dict.fromkeys(HISTORY_MEMBERS, b"history"))
+
+    def test_answer_questions_requires_the_exact_public_side_in_both_directories(self):
+        old = dict.fromkeys(BATCH_MEMBERS, b"prior")
+        check_answer_members(old)
+        guide = {"START_HERE.zh-CN.md": b"answer_questions"}
+        with self.assertRaisesRegex(ValueError, "^ANSWER_MEMBERS$"):
+            check_answer_members(old | guide)
+        files = old | guide | dict.fromkeys(ANSWER_MEMBERS, b"public")
+        check_answer_members(files)
+        for name in ANSWER_MEMBERS:
+            self.assertTrue(member_admitted(name, stat.S_IFREG | 0o644))
+            self.assertFalse(member_admitted(name + ".bak", stat.S_IFREG | 0o644))
+            with self.assertRaisesRegex(ValueError, "^ANSWER_MEMBERS$"):
+                check_answer_members({k: v for k, v in files.items() if k != name})
+            with self.assertRaisesRegex(ValueError, "^ANSWER_SOURCE_MISMATCH$"):
+                check_answer_members(files | {name: b"other"})
+        with self.assertRaisesRegex(ValueError, "^ANSWER_MEMBERS$"):
+            check_answer_members(dict.fromkeys(ANSWER_MEMBERS, b"public"))
 
     def test_series_requires_both_copies_and_history_in_current_packages(self):
         old = dict.fromkeys(BATCH_MEMBERS | HISTORY_MEMBERS, b"prior")

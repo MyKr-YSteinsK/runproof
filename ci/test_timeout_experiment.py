@@ -264,7 +264,7 @@ class CompetitionStartupTests(unittest.TestCase):
         original = self.decision_sources()
         path = self.root / "questions.json"
         raw = canonical(q.questions(original))
-        with patch.object(q, "LOCAL", self.root):
+        with patch("integrations.openjiuwen.decision_handout.LOCAL", self.root):
             saved = q.deliver(raw, [], save=path)
             self.assertEqual(q.deliver(raw, [], check=(path, saved["sha256"]))["status"], "VERIFIED_BY_RECOMPUTATION")
             with self.assertRaisesRegex(ValueError, "OUTPUT_EXISTS"):
@@ -370,7 +370,7 @@ class CompetitionStartupTests(unittest.TestCase):
         restored = self.root / "restored.json"
         args = SimpleNamespace(folder=self.root / "refund", config=self.root / "config", verify_review=None,
                                save_review=path, recover_advice=None)
-        with patch.object(q, "LOCAL", self.root):
+        with patch("integrations.openjiuwen.decision_handout.LOCAL", self.root):
             result = decision_review.handle(original, args, [body, body + b" "])
             self.assertTrue(result["same_choices"])
             self.assertFalse(result["same_bytes"])
@@ -610,7 +610,8 @@ class CompetitionStartupTests(unittest.TestCase):
         self.assertTrue((stage / "demo/decision_replay.html").is_file())
         self.assertTrue((stage / "demo/decision_questions.py").is_file())
         for file in ("demo/decision_review.py", "demo/decision_review.html", "integrations/openjiuwen/answer_questions.py",
-                     "integrations/openjiuwen/decision_sheet.html", "integrations/openjiuwen/decision_language.js"):
+                     "integrations/openjiuwen/decision_sheet.html", "integrations/openjiuwen/decision_language.js",
+                     "integrations/openjiuwen/decision_handout.py"):
             self.assertTrue((stage / file).is_file(), file)
         example = stage / competition_review_package.PRACTICE
         self.assertEqual(sha256(example.read_bytes()).hexdigest(), competition_review_package.PRACTICE_SHA256)

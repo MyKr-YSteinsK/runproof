@@ -23,6 +23,10 @@
 & $py -E -S -B -X utf8 -m integrations.openjiuwen.investigate_series --kit ../source/web/src/features/effectwitness/seriesPractice.json e1616d6c32f8fcf90999ce411aa7e1d7a154b6463a777649e9e6a39b9710981d --investigate-key inspect_config_save:CHECKOUT-71 --check-comparison ../source/web/src/features/effectwitness/seriesCheckout.json 00b3e903dd6afa41f61e17e9a042a2078959125fea43589064d54136cd0af5e2 --summary zh-CN
 ```
 
+## 收到六道匿名题时
+
+将题面 JSON 放进 `app/.local/questions.json`，从出题人单独取得 SHA-256。进入 `app/`，用已核对的 Python 运行 `& $py -E -S -B -X utf8 -m integrations.openjiuwen.answer_questions .local/questions.json $pin --save-sheet .local/questions.html`。打开生成的答题页，选完六题再下载答卷。想做固定策略对照，可把末尾的 `--save-sheet .local/questions.html` 换成 `--save-advice .local/fixed.json --strategy always-continue`。把答卷和独立记录的指纹交回有原始证据的复核方。这里没有写入或重试按钮。
+
 ## 从解压目录运行
 
 需要 Windows PowerShell 7.2+、Node 22+、带 SQLite 的 CPython 3.11+。在全新目录解压，进入 app/ 后运行：

@@ -5,7 +5,7 @@ from hashlib import sha256
 from pathlib import Path
 import re
 
-from demo import decision_questions as q
+from . import decision_handout as q
 from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical, strict
 
 
