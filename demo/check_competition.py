@@ -48,7 +48,7 @@ def print_summary(result, locale):
             print(f"ConfigCenter · {row['requestNumber']} · {message}", file=sys.stderr)
     if result["status"] == "REJECTED":
         scene = result["failed_scenario"]
-        label = "openJiuwen" if scene == "openjiuwen" else "ConfigCenter"
+        label = {"openjiuwen": "openJiuwen", "configcenter": "ConfigCenter", "replay": "Replay"}[scene]
         problem = result[scene]["reason"]
         message = f"{label} 证据未通过复核（{problem}）。请核对原件与可信摘要。"
         if locale == "en-US":
@@ -63,11 +63,26 @@ def main(argv=None):
     parser.add_argument("--config", type=Path, help="received comparison directory for the optional ConfigCenter scenario")
     parser.add_argument("--expect-config-index-sha256", help="trusted byte SHA-256 of ConfigCenter comparison.json")
     parser.add_argument("--summary", choices=tuple(REFUND_SUMMARY), help="print verified dispositions to stderr")
+    replay = parser.add_mutually_exclusive_group()
+    replay.add_argument("--save-replay", type=Path, help="write a new offline decision replay under .local")
+    replay.add_argument("--verify-replay", type=Path, help="recompute and compare an existing offline replay")
     args = parser.parse_args(argv)
     if (args.config is None) != (args.expect_config_index_sha256 is None):
         parser.error("--config and --expect-config-index-sha256 must be supplied together")
     config = None if args.config is None else (args.config, args.expect_config_index_sha256)
+    replay_path = args.save_replay or args.verify_replay
+    if replay_path and config is None:
+        parser.error("a decision replay requires both verified scenarios")
     result = verify_scenarios(args.folder, args.expect_report_sha256, config)
+    if replay_path and result["status"] == "COMPETITION_SCENARIOS_CHECKED":
+        from demo import decision_replay
+
+        try:
+            result["replay"] = decision_replay.handle(result, replay_path, [args.folder, args.config],
+                                                      check=args.verify_replay is not None)
+        except (OSError, ValueError) as error:
+            reason = str(error) if isinstance(error, ValueError) else "REPLAY_UNAVAILABLE"
+            result.update(status="REJECTED", failed_scenario="replay", replay={"status": "REJECTED", "reason": reason})
     if args.summary:
         print_summary(result, args.summary)
     print(canonical(result).decode())

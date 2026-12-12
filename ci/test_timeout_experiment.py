@@ -221,6 +221,27 @@ class CompetitionStartupTests(unittest.TestCase):
         self.assertGreater(checked["distribution_count"], 0)
         self.assertFalse(output.exists())
 
+    def test_decision_replay_binds_both_inputs_and_never_replaces_the_original(self):
+        from demo import decision_replay
+
+        output = self.root / "practice.html"
+        sources = [self.root / "refund", self.root / "config"]
+        with (patch.object(decision_replay, "LOCAL", self.root),
+              patch.object(decision_replay, "render", return_value=b"two checked scenarios") as render):
+            saved = decision_replay.handle({}, output, sources, check=False)
+            checked = decision_replay.handle({}, output, sources, check=True)
+            self.assertEqual(checked["sha256"], saved["sha256"])
+            self.assertEqual(checked["status"], "VERIFIED_BY_RECOMPUTATION")
+            with self.assertRaisesRegex(ValueError, "OUTPUT_EXISTS"):
+                decision_replay.handle({}, output, sources, check=False)
+            for invalid in [self.root.parent / "other.html", sources[0] / "file.html", sources[1] / "file.html"]:
+                with self.assertRaisesRegex(ValueError, "REPLAY_PATH_SCOPE"):
+                    decision_replay.handle({}, invalid, sources, check=False)
+            render.return_value = b"other scenario"
+            with self.assertRaisesRegex(ValueError, "REPLAY_CONTENT_MISMATCH"):
+                decision_replay.handle({}, output, sources, check=True)
+        self.assertEqual(output.read_bytes(), b"two checked scenarios")
+
     def test_competition_check_keeps_scene_results_and_identifies_rejection(self):
         refund = {"status": "OPENJIUWEN_FOLDER_CHECKED", "sessions": 6, "refused_config_proposals": 2, "refund_retries": 0}
         primary = self.root / "refund"
