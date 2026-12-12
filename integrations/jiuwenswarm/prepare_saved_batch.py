@@ -9,8 +9,10 @@ import sys
 from integrations.openjiuwen.review_batch import ROOT, read_selections
 from integrations.openjiuwen.batch_handoff import verify
 
-from .saved_files import (DEFAULT_SCOPE, prepare_entry, registration_bytes, require_received_directory,
-                          require_scope, workswarm_connector)
+from runtime.runproof_runtime.effectwitness.product_local_contracts import strict
+
+from .saved_files import (DEFAULT_SCOPE, SHA256, owner_environment, prepare_entry, read_saved_file, registration_bytes,
+                          require_received_directory, require_saved_owner, require_scope, workswarm_connector)
 
 
 def prepare(entries, *, scope, save_entry=False):
@@ -36,6 +38,65 @@ def prepare_handoff(directory, index_sha256, *, scope, save_entry=False):
     return entry
 
 
+def read_connector(path, digest, index_pin):
+    """Treat the previous desktop configuration strictly as data, even with a matching pin."""
+    if not SHA256.fullmatch(digest.lower()):
+        raise ValueError("CONNECTOR_DIGEST_INVALID")
+    path = Path(path).absolute()
+    try:
+        parent = require_received_directory(ROOT, path.parent, allow_local_root=True)
+        raw = read_saved_file(parent / path.name, 65536)
+    except (OSError, ValueError) as error:
+        raise ValueError("CONNECTOR_FILE_UNAVAILABLE") from error
+    if len(raw) > 65536:
+        raise ValueError("CONNECTOR_FILE_TOO_LARGE")
+    if sha256(raw).hexdigest() != digest.lower():
+        raise ValueError("CONNECTOR_DIGEST_MISMATCH")
+    try:
+        value = strict(raw)
+        server = value["mcpServers"]["runproof-saved-batch"]
+        args, env = server["args"], server["env"]
+        directory, pin, owner = args[4], args[6], args[8]
+        project, command = env["PYTHONPATH"], server["command"]
+        if not all(isinstance(s, str) and s and "\x00" not in s for s in (directory, pin, owner, project, command)):
+            raise ValueError
+        template = {"name": "runproof-saved-batch", "command": command, "cwd": owner,
+                    "args": ["-B", "-m", "integrations.jiuwenswarm.mcp_readonly", "--handoff-directory",
+                             directory, "--index-sha256", pin], "env": owner_environment(project, owner)}
+        if value != workswarm_connector(template):
+            raise ValueError
+    except (ValueError, TypeError, IndexError, KeyError, RecursionError) as error:
+        raise ValueError("INVALID_WORKSWARM_CONNECTOR") from error
+    if pin != index_pin:
+        raise ValueError("CONNECTOR_BATCH_MISMATCH")
+    return server
+
+
+def inspect_connector(directory, index_pin, connector):
+    pin = index_pin.lower()
+    server = read_connector(*connector, pin)
+    directory = require_received_directory(ROOT, directory)
+    checked = verify(directory, pin)
+    changes = []
+    if server["command"] != sys.executable:
+        changes.append("INTERPRETER_CHANGED")
+    if server["args"][4] != str(directory):
+        changes.append("RECEIVED_DIRECTORY_CHANGED")
+    if server["env"]["PYTHONPATH"] != str(ROOT):
+        changes.append("PROJECT_DIRECTORY_CHANGED")
+    else:
+        owner = Path(server["args"][8])
+        try:
+            # Reject foreign or indirect locations before resolving an isolated owner.
+            if not owner.is_absolute() or ".." in owner.parts or not owner.is_relative_to(ROOT / ".local"):
+                raise ValueError
+            require_received_directory(ROOT, owner)
+            require_saved_owner(ROOT, owner)
+        except (OSError, RuntimeError, ValueError):
+            changes.append("OWNER_UNAVAILABLE")
+    return server, checked, changes
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     mode = parser.add_mutually_exclusive_group(required=True)
@@ -48,13 +109,23 @@ def main(argv=None):
     parser.add_argument("--scope", default=DEFAULT_SCOPE, help="directory name under .local for the new entry")
     parser.add_argument("--save-entry", action="store_true",
                         help="write entry.json and, for desktop import, workswarm.json in the new directory")
+    parser.add_argument("--check-connector", nargs=2, metavar=("FILE", "SHA256"),
+                        help="compare the saved desktop JSON with this location and interpreter, without launching it")
     args = parser.parse_args(argv)
     if (args.handoff_directory is None) != (args.index_sha256 is None):
         parser.error("--handoff-directory and --index-sha256 must be supplied together")
     workswarm = args.format == "workswarm-json"
     if workswarm and args.handoff_directory is None:
         parser.error("workswarm-json requires --handoff-directory and --index-sha256")
+    if args.check_connector and (args.handoff_directory is None or args.save_entry or workswarm):
+        parser.error("--check-connector requires a received directory without output options")
     try:
+        if args.check_connector:
+            _, checked, changes = inspect_connector(args.handoff_directory, args.index_sha256, args.check_connector)
+            print(json.dumps({"status": "CONNECTOR_STALE" if changes else "CONNECTOR_CURRENT", "changes": changes,
+                              "handoff": checked["handoff"], "checked": checked["checked"],
+                              "manual_review": checked["manual_review"], "connection_tested": False}))
+            return 3 if changes else (2 if checked["manual_review"] else 0)
         if args.handoff_directory is not None:
             entry, _ = prepare_received_batch(args.handoff_directory, args.index_sha256, scope=args.scope,
                                               save_entry=args.save_entry, desktop=workswarm)

@@ -74,6 +74,10 @@ def require_received_directory(root, directory, *, allow_local_root=False):
     return directory
 
 
+def owner_environment(root, owner):
+    return dict.fromkeys(OWNER_ENV_KEYS, str(owner)) | {"PYTHONPATH": str(root), "PYTHONDONTWRITEBYTECODE": "1"}
+
+
 def workswarm_connector(entry):
     connector = {"command": entry["command"], "args": [*entry["args"], "--owner-directory", entry["cwd"]],
                  "env": entry["env"]}
@@ -96,7 +100,7 @@ def prepare_entry(root, scope, name, arguments, files, *, save_entry=False, desk
         part.mkdir(mode=0o700, exist_ok=True)
         _require_directory(part)
     owner = parent / uuid4().hex
-    env = dict.fromkeys(OWNER_ENV_KEYS, str(owner)) | {"PYTHONPATH": str(root), "PYTHONDONTWRITEBYTECODE": "1"}
+    env = owner_environment(root, owner)
     entry = {"name": name, "enabled": True, "transport": "stdio", "command": sys.executable,
              "args": ["-B", "-m", "integrations.jiuwenswarm.mcp_readonly", *arguments], "cwd": str(owner), "env": env}
     if save_entry:

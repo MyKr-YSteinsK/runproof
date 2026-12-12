@@ -364,6 +364,69 @@ class SavedReviewBatchTests(unittest.TestCase):
             self.assertEqual(set(path.parent.parent.iterdir()), owners)
             self.assertEqual(path.read_bytes(), raw)
 
+    def desktop(self):
+        root = self.root
+        directory = root / ".local" / "received directory"
+        directory.mkdir(parents=True)
+        verify = self.enterContext(patch.object(prepare_saved_batch, "verify", return_value={
+            "handoff": {"index_sha256": "a" * 64}, "manual_review": [{"request_id": "pending"}], "checked": 4}))
+        self.enterContext(patch.object(prepare_saved_batch, "ROOT", root))
+        options = ["--handoff-directory", str(directory), "--index-sha256", "a" * 64]
+        info = StringIO()
+        with redirect_stderr(info):
+            self.call(*options, "--format", "workswarm-json", "--save-entry", main=prepare_saved_batch.main)
+        saved = json.loads(info.getvalue())
+        verify.reset_mock()
+        return options, Path(saved["connector"]), saved["sha256"], verify
+
+    def test_desktop_diagnoses_paths_without_creating_a_new_owner_or_launching_a_tool(self):
+        options, path, pin, _ = self.desktop()
+        owners = list(path.parent.parent.iterdir())
+
+        def check():
+            return self.call(*options, "--check-connector", str(path), pin.upper(), main=prepare_saved_batch.main)
+
+        with patch("subprocess.Popen", side_effect=AssertionError("offline")):
+            code, current = check()
+            self.assertEqual((code, current["changes"], current["connection_tested"]), (2, [], False))
+            moved = self.root / ".local/moved"
+            Path(options[1]).rename(moved)
+            options[1] = str(moved)
+            code, result = check()
+            self.assertEqual((code, result["changes"]), (3, ["RECEIVED_DIRECTORY_CHANGED"]))
+            self.assertEqual(result["manual_review"], current["manual_review"])
+            self.assertEqual(list(path.parent.parent.iterdir()), owners)
+            (path.parent / ".env").touch()
+            self.assertIn("OWNER_UNAVAILABLE", check()[1]["changes"])
+            data = json.loads(path.read_bytes())
+            server = data["mcpServers"]["runproof-saved-batch"]
+            server["env"]["PYTHONPATH"] = "/previous/project"
+            server["command"] = "/previous/python"
+            path.write_bytes(json.dumps(data).encode())
+            pin = sha256(path.read_bytes()).hexdigest()
+            self.assertEqual(check()[1]["changes"],
+                             ["INTERPRETER_CHANGED", "RECEIVED_DIRECTORY_CHANGED", "PROJECT_DIRECTORY_CHANGED"])
+
+    def test_desktop_rejects_foreign_batches_and_extra_settings_before_readback(self):
+        options, path, pin, verify = self.desktop()
+        original = path.read_bytes()
+        for digest, index, why in [("0" * 64, options[3], "CONNECTOR_DIGEST_MISMATCH"),
+                                   (pin, "b" * 64, "CONNECTOR_BATCH_MISMATCH")]:
+            with self.assertRaisesRegex(ValueError, why):
+                prepare_saved_batch.inspect_connector(options[1], index, (path, digest))
+        for key in ("args", "env", "mcpServers"):
+            modified = json.loads(original)
+            server = modified["mcpServers"]["runproof-saved-batch"]
+            if key == "args":
+                server["args"].append("--unexpected")
+            else:
+                (server["env"] if key == "env" else modified["mcpServers"])["extra"] = "unused"
+            raw = json.dumps(modified).encode()
+            path.write_bytes(raw)
+            with self.assertRaisesRegex(ValueError, "INVALID_WORKSWARM_CONNECTOR"):
+                prepare_saved_batch.inspect_connector(options[1], options[3], (path, sha256(raw).hexdigest()))
+        verify.assert_not_called()
+
     def test_handoff_refuses_an_existing_directory_and_cleans_an_unverified_copy(self):
         args = self.entry("runproof-config-save", "config-original", "b")
         report = self.root / ".local" / "forged.json"
