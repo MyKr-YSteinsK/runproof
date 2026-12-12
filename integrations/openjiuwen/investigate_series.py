@@ -9,7 +9,7 @@ from pathlib import Path
 from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical
 
 from .batch_handoff import verify_with_index
-from .batch_report import MAX_BYTES, read_report, save_report
+from .batch_report import MAX_BYTES, new_report_target, read_report, save_report
 from .compare_saved_batches import _identity, _key_cases, _observations
 from .manual_receipt import verify_against
 from .request_history import _need, check_brief_graph, check_history_engine, next_step
@@ -254,6 +254,15 @@ def read_brief(kit, key):
             "issuer": "NOT_ESTABLISHED", "write_authorized": False, "provider_requests": 0}
 
 
+def save_brief(root, path, checked):
+    """Store only the tool result, leaving the file digest outside the captured bytes."""
+    raw = canonical(checked) + b"\n"
+    if len(raw) > 65536:
+        raise ValueError("SERIES_BRIEF_TOO_LARGE")
+    save_report(root, path, raw)
+    return checked | {"saved_brief": {"status": "SAVED", "bytes": len(raw), "sha256": sha256(raw).hexdigest()}}
+
+
 def _dossier(args):
     stored = None
     if args.verify_dossier is not None:
@@ -262,16 +271,20 @@ def _dossier(args):
         if output is not None and any(output.resolve().is_relative_to(Path(directory).resolve())
                                       for directory, _ in args.handoff or []):
             raise ValueError("SERIES_OUTPUT_OVERLAPS_HANDOFF")
-    target = args.save_dossier or args.save_kit
-    if target and args.audit_dir and target.resolve().is_relative_to(args.audit_dir.resolve()):
-        raise ValueError("SERIES_OVERLAPPING_OUTPUTS")
+    target = args.save_dossier or args.save_kit or args.save_brief
+    if target and args.audit_dir:
+        path, audit = target.resolve(), args.audit_dir.resolve()
+        if path.is_relative_to(audit) or audit.is_relative_to(path):
+            raise ValueError("SERIES_OVERLAPPING_OUTPUTS")
     if args.agent_brief:
+        if args.save_brief:
+            new_report_target(ROOT, args.save_brief)
         selected = read_brief(args.kit, args.investigate_key)
         if args.engine == "langgraph":
             selected["engine"] = check_brief_graph(selected, acknowledge_manual if args.acknowledge_manual else None)
         elif args.engine != "direct":
             selected["engine"] = check_history_engine(selected, args.engine, args.audit_dir)
-        return selected
+        return save_brief(ROOT, args.save_brief, selected) if args.save_brief else selected
     current = verify_kit(args.kit) if args.kit else investigate(read_series(args.handoff), args.receipt)
     selected = select_case(current, args.investigate_key)
     raw = dossier_bytes(selected)
@@ -357,6 +370,7 @@ def main(argv=None):
                         help="include ALL originals and local registration details in a new .local JSON file")
     output.add_argument("--verify-dossier", type=Path, action=Once, help="compare to this file after recomputation")
     parser.add_argument("--dossier-sha256", type=str.lower, action=Once, help="trusted digest for --verify-dossier")
+    parser.add_argument("--save-brief", type=Path, action=Once, help="capture the selected tool reply under .local")
     parser.add_argument("--summary", choices=("zh-CN", "en-US"), action=Once, help="print triage instructions to stderr")
     parser.add_argument("--assess-loss", action="store_true",
                         help="simulate omitting each handoff from a series of 3 or more, preserving all current holds")
@@ -371,6 +385,8 @@ def main(argv=None):
         parser.error("--save-kit contains all originals. Use --save-dossier for a selected request")
     if args.agent_brief and (not args.kit or not args.investigate_key or args.assess_loss):
         parser.error("--agent-brief requires --kit and --investigate-key without --assess-loss")
+    if args.save_brief and not args.agent_brief:
+        parser.error("--save-brief requires --agent-brief")
     args.engine = args.engine or "direct"
     if args.engine == "langgraph" and not args.agent_brief:
         parser.error("--engine langgraph requires --agent-brief")

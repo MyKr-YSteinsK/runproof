@@ -655,6 +655,57 @@ class SeriesTests(unittest.TestCase):
         with patch.object(graph, "run_review", side_effect=ImportError()):
             self.assertEqual(self.call(*source), (3, {"status": "REJECTED", "reason": "SAVED_BATCH_ENGINE_UNAVAILABLE"}))
 
+    def test_saved_brief_contains_only_the_checked_result_with_independent_fingerprint(self):
+        from ci.series_practice import EXERCISE
+
+        base = ["--kit", str(EXERCISE), digest(EXERCISE), "--investigate-key", SAVE + ":CHECKOUT-71"]
+        out = self.local / "my reply.json"
+        code, result = self.call(*base, "--agent-brief", "--save-brief", str(out))
+        self.assertEqual(code, 2)
+        captured = result.pop("saved_brief")
+        self.assertEqual(captured, {"status": "SAVED", "bytes": out.stat().st_size, "sha256": digest(out)})
+        self.assertEqual(out.read_bytes(), investigate_series.canonical(result) + b"\n")
+        self.assertNotIn(b"BANNER-72", out.read_bytes())
+        with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+            self.call(*base, "--save-brief", str(out))
+        for path in (out, self.root / "outside.json", self.local / "bad.txt", self.local / "audit" / "entry.json"):
+            with patch.object(investigate_series, "check_history_engine") as sdk:
+                code, bad = self.call(*base, "--agent-brief", "--save-brief", str(path), "--engine", "openjiuwen",
+                                      "--audit-dir", str(self.local / "audit"))
+                self.assertEqual((code, bad["status"]), (3, "REJECTED"))
+                sdk.assert_not_called()
+        self.assertEqual(digest(out), captured["sha256"])
+
+        with patch.object(investigate_series, "check_history_engine") as sdk:
+            path = self.local / "result.json"
+            code, bad = self.call(*base, "--agent-brief", "--save-brief", str(path), "--engine", "openjiuwen",
+                                  "--audit-dir", str(path / "audit"))
+            self.assertEqual((code, bad["reason"]), (3, "SERIES_OVERLAPPING_OUTPUTS"))
+            sdk.assert_not_called()
+
+    def test_failed_or_unlaunched_connector_cannot_save_a_brief(self):
+        module, args, connector, expected = self.saved_connector()
+        out = self.local / "result.json"
+        source = [*args, "--save-brief", str(out)]
+        with (patch.object(module, "probe", side_effect=[expected, expected | {"checked": 42}]),
+              redirect_stdout(StringIO()) as text):
+            self.assertEqual(module.main(source), 3)
+            self.assertEqual(json.loads(text.getvalue())["verified_connections"], 1)
+        self.assertFalse(out.exists())
+        with patch.object(module, "probe", return_value=expected), redirect_stdout(StringIO()) as text:
+            self.assertEqual(module.main(source), 2)
+            result = json.loads(text.getvalue())
+        self.assertEqual(result.pop("saved_brief")["sha256"], digest(out))
+        self.assertEqual(result, json.loads(out.read_bytes()))
+        self.assertEqual(result["verified_connections"], 2)
+        self.assertNotIn(str(connector), out.read_text(encoding="utf8"))
+        self.assertNotIn("registration", result)
+        with patch.object(module, "probe") as probe, redirect_stdout(StringIO()):
+            self.assertEqual(module.main(source), 3)
+            probe.assert_not_called()
+        with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+            module.main([*args[:5], "--register", "--save-brief", str(out)])
+
     def test_public_exercise_reproduces_from_inputs_and_never_includes_machine_configuration(self):
         from base64 import b64decode
         from ci.series_practice import EXERCISE, reproduce

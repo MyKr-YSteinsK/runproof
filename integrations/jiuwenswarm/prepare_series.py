@@ -10,7 +10,8 @@ from pathlib import Path
 import re
 import sys
 
-from integrations.openjiuwen.investigate_series import Once, describe, read_brief
+from integrations.openjiuwen.batch_report import new_report_target
+from integrations.openjiuwen.investigate_series import Once, describe, read_brief, save_brief
 from integrations.openjiuwen.review_batch import ROOT
 from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical, strict
 
@@ -114,6 +115,7 @@ def main(argv=None):
     parser.add_argument("--investigate-key", action=Once, required=True, metavar="TOOL:REQUEST_ID")
     parser.add_argument("--scope", action=Once, help="directory name under .local for the registration")
     parser.add_argument("--summary", choices=("zh-CN", "en-US"), action=Once)
+    parser.add_argument("--save-brief", type=Path, action=Once, help="save the verified probe result under .local")
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--register", action="store_true", help="create entry.json and workswarm.json in a new directory")
     mode.add_argument("--probe", action="store_true", help="test a new connection and compare its reply to direct review")
@@ -121,6 +123,8 @@ def main(argv=None):
                         help="verify this exact saved desktop connector during --probe")
     parser.add_argument("--reconnect", action="store_true", help="close and recheck the same saved connector")
     args = parser.parse_args(argv)
+    if args.save_brief and not args.probe:
+        parser.error("--save-brief requires --probe")
     if args.connector and (not args.probe or args.scope is not None):
         parser.error("--connector requires --probe without a new registration scope")
     if args.reconnect and not args.connector:
@@ -128,7 +132,11 @@ def main(argv=None):
     progress = {"verified_connections": 0} if args.connector else {}
     args.scope = args.scope if args.scope is not None else DEFAULT_SCOPE
     try:
+        if args.save_brief:
+            new_report_target(ROOT, args.save_brief)
         result = operate(args, progress)
+        if args.save_brief:
+            result = save_brief(ROOT, args.save_brief, result)
     except (ImportError, OSError, ValueError, RuntimeError) as error:
         reason = ("SERIES_MCP_SDK_UNAVAILABLE" if isinstance(error, ImportError) else
                   "SERIES_MCP_TIMEOUT" if isinstance(error, TimeoutError) else public_reason(error))

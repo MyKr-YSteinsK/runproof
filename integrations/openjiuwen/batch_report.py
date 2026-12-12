@@ -39,7 +39,7 @@ def read_report(path, expected_sha256, *, maximum=MAX_BYTES):
     return raw
 
 
-def save_report(root, path, raw):
+def new_report_target(root, path):
     path = Path(os.path.abspath(path))
     local = root / ".local"
     if (not path.is_relative_to(local) or path == local or path.suffix != ".json"
@@ -48,6 +48,11 @@ def save_report(root, path, raw):
     path = _plain(path)
     if os.path.lexists(path):
         raise ValueError("BATCH_REPORT_OUTPUT_EXISTS")
+    return path
+
+
+def save_report(root, path, raw):
+    path = new_report_target(root, path)
     try:
         with tempfile.TemporaryDirectory(prefix=".batch-review-", dir=path.parent, ignore_cleanup_errors=True) as directory:
             staged = Path(directory) / "report.json"
