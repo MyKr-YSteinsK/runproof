@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { useI18n } from "../../i18n";
-import { batchEvidenceGuidance } from "./batchEvidenceGuidance";
+import { RequestTimeline } from "./RequestTimeline";
 import { openBatchComparison, type SavedComparison } from "./batchComparisonModel";
 import { CopyVerificationCommand } from "./CopyVerificationCommand";
 
@@ -44,16 +44,9 @@ const copy = {
   },
 } as const;
 
-function nextEvidence(row: SavedComparison["rows"][number]) {
-  if (row.change === "CONTRADICTORY_EVIDENCE") return "conflict";
-  if (row.change === "ORIGINAL_IDENTITY_MISMATCH" || row.change === "ORIGINAL_IDENTITY_UNAVAILABLE") return "review";
-  return (row.after ?? row.before)?.followUp ?? "review";
-}
-
 export function SavedBatchComparison() {
   const { locale } = useI18n();
   const c = copy[locale];
-  const guidance = batchEvidenceGuidance[locale];
   const label = (zh: string, en: string) => locale === "zh-CN" ? zh : en;
   const [file, setFile] = useState<File | null>(null);
   const [pin, setPin] = useState("");
@@ -138,7 +131,7 @@ export function SavedBatchComparison() {
           {row.before?.versions && row.after?.versions && <p>
             {label("两次快照中的当前版本", "Current version in each snapshot")} · {row.before.versions[2]} → {row.after.versions[2]}
           </p>}
-          {row.manual && <p>{guidance.followUp[nextEvidence(row)]} {guidance.pause}</p>}
+          <RequestTimeline row={row} />
         </li>)}
       </ul>
       <details className="wb-source">
