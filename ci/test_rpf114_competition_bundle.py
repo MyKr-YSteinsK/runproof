@@ -24,6 +24,7 @@ BATCH_FILES = BATCH_COMMANDS | {
 BATCH_MEMBERS = {f"{prefix}/{name}" for prefix in ("app", "source") for name in BATCH_FILES}
 ANSWER_FILES = {f"integrations/openjiuwen/{name}" for name in (
     "answer_questions.py", "decision_handout.py", "decision_language.js", "decision_sheet.html",
+    "decision_instructions.txt",
 )}
 ANSWER_MEMBERS = {f"{prefix}/{name}" for prefix in ("app", "source") for name in ANSWER_FILES}
 HISTORY_FILE = "integrations/openjiuwen/request_history.py"

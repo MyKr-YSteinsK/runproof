@@ -50,6 +50,7 @@ if (!/^[a-f0-9]{40}$/.test(source)) throw Error("SOURCE_REQUIRED");
 const webConfig = ["index.html", "package.json", "package-lock.json", "vite.config.ts", "tsconfig.json"];
 const inputs = ["web", ...webConfig, ...runtime, "demo/competition-bundle",
   "integrations/openjiuwen/decision_language.js", "integrations/openjiuwen/decision_sheet.html",
+  "integrations/openjiuwen/decision_instructions.txt",
   "demo/decision_review.html",
   "runtime/runproof_runtime/models.py", "runtime/runproof_runtime/effectwitness/competition_agent*.py"];
 if (complete) inputs.push("runtime/runproof_runtime/effectwitness/local_demo_gateway.py",
@@ -137,6 +138,7 @@ if (complete) {
   const batchVerifier = [
     ...tracked("integrations/openjiuwen").filter(name => name.endsWith(".py")),
     "integrations/openjiuwen/decision_sheet.html", "integrations/openjiuwen/decision_language.js",
+    "integrations/openjiuwen/decision_instructions.txt",
     "integrations/langgraph/review.py", "integrations/pydantic_ai/review_saved.py",
     ...["config_save", "saved_files", "saved_request"].map(name => "integrations/jiuwenswarm/" + name + ".py"),
     ...["__init__.py", "mcp_readonly.py", "prepare_saved_batch.py", "prepare_series.py", "probe_saved_batch.py",

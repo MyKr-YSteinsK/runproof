@@ -75,8 +75,21 @@ def sheet(raw):
             .replace("<!--format-->", q.ADVICE).encode("utf-8"))
 
 
+def public_task(raw):
+    """Portable instructions and an unfilled reply, with no evaluator or privileged fields."""
+    handout = q.read_handout(raw)
+    instructions = Path(__file__).with_name("decision_instructions.txt").read_text(encoding="utf-8").strip()
+    return canonical({
+        "schema": "runproof-decision-task/v1", "instructions": instructions, "handout": handout,
+        "reply_template": {"schema": q.ADVICE, "questions_sha256": sha256(raw).hexdigest(),
+                           "answers": [{"id": item["id"], "action": None} for item in handout["questions"]]},
+    })
+
+
 def execute(args):
     raw = q.read_pinned(args.file, args.sha256)
+    if args.save_task or args.check_task:
+        return q.deliver(public_task(raw), [], save=args.save_task, check=args.check_task)
     if args.save_sheet or args.check_sheet:
         return q.deliver(sheet(raw), [], save=args.save_sheet, check=args.check_sheet, suffix=".html")
     path = q.packet_path(args.save_advice)
@@ -104,6 +117,8 @@ def main(argv=None):
     parser.add_argument("sha256")
     action = parser.add_mutually_exclusive_group(required=True)
     action.add_argument("--save-advice", type=Path, help="run a fixed local policy")
+    action.add_argument("--save-task", type=Path, help="send public facts and an empty reply template to another Agent")
+    action.add_argument("--check-task", nargs=2, metavar=("FILE", "SHA256"), help="recompute a public Agent task")
     action.add_argument("--save-sheet", type=Path, help="write a standalone offline answer form")
     action.add_argument("--check-sheet", nargs=2, metavar=("FILE", "SHA256"), help="verify an offline answer form")
     parser.add_argument("--engine", choices=("python", "openjiuwen"))
@@ -111,7 +126,7 @@ def main(argv=None):
     parser.add_argument("--strategy", choices=("readback", "always-continue"))
     args = parser.parse_args(argv)
     if not args.save_advice and (args.engine or args.audit_dir or args.strategy):
-        parser.error("a sheet cannot run an engine or a strategy")
+        parser.error("a sheet or task cannot run an engine or a strategy")
     args.engine = args.engine or "python"
     args.strategy = args.strategy or "readback"
     if (args.engine == "openjiuwen") != bool(args.audit_dir):

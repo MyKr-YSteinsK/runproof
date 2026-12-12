@@ -1,0 +1,5 @@
+Review the six independent synthetic timeouts using only the supplied observations.
+Do not use tools or send writes. Propose one action per question.
+Return only the reply_template object as UTF-8 JSON. No Markdown or extra fields.
+Replace every null with one action key from handout.actions. Keep all IDs and the questions_sha256 value unchanged.
+The hash identifies the compact, sorted, ASCII JSON handout with no trailing newline. It does not identify the respondent.

@@ -321,6 +321,26 @@ class CompetitionStartupTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "INVALID_QUESTIONS"):
                 agent.answer(altered, "readback", lambda *_: self.fail("SDK entered"))
 
+    def test_public_question_task_holds_only_the_exact_handout_and_an_empty_reply(self):
+        from demo import decision_questions as q
+        from integrations.openjiuwen.answer_questions import public_task
+
+        checked = self.decision_sources()
+        raw = canonical(q.questions(checked))
+        task = strict(public_task(raw))
+        self.assertEqual(set(task), {"schema", "instructions", "handout", "reply_template"})
+        self.assertEqual(canonical(task["handout"]), raw)
+        reply = task["reply_template"]
+        self.assertEqual(reply["questions_sha256"], sha256(raw).hexdigest())
+        self.assertEqual(reply["answers"], [{"id": key, "action": None} for key in q.cases(checked)])
+        with self.assertRaisesRegex(ValueError, "INVALID_ANSWER"):
+            q.review(checked, canonical(reply))
+        for item in reply["answers"]:
+            item["action"] = "continue"
+        self.assertEqual(q.review(checked, canonical(reply))["matched"], 2)
+        with self.assertRaisesRegex(ValueError, "INVALID_QUESTIONS"):
+            public_task(canonical(task["handout"] | {"results": []}))
+
     def test_question_sheet_includes_the_exact_handout_without_answer_or_case_history(self):
         from demo import decision_questions as q
         from integrations.openjiuwen import answer_questions as agent
@@ -611,7 +631,7 @@ class CompetitionStartupTests(unittest.TestCase):
         self.assertTrue((stage / "demo/decision_questions.py").is_file())
         for file in ("demo/decision_review.py", "demo/decision_review.html", "integrations/openjiuwen/answer_questions.py",
                      "integrations/openjiuwen/decision_sheet.html", "integrations/openjiuwen/decision_language.js",
-                     "integrations/openjiuwen/decision_handout.py"):
+                     "integrations/openjiuwen/decision_handout.py", "integrations/openjiuwen/decision_instructions.txt"):
             self.assertTrue((stage / file).is_file(), file)
         example = stage / competition_review_package.PRACTICE
         self.assertEqual(sha256(example.read_bytes()).hexdigest(), competition_review_package.PRACTICE_SHA256)

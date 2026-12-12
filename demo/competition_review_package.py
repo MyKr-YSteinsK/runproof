@@ -337,9 +337,12 @@ pre {{ white-space:pre-wrap; overflow-wrap:anywhere }}
 <section><h2>先做决定，再看原件</h2>
 <p>只看当时查到的事实，给六笔请求分别提出建议。完成后把下载的 JSON 和另存的 SHA-256 交给核验者。</p>
 <nav aria-label="六题材料"><a href=".local/questions.html" download>单独保存答题页</a>
+<a href=".local/agent-task.json" download>给外部 Agent 的题面与空白答卷</a>
 <a href=".local/questions.json" download>给 Agent 的题面 JSON</a>
 <a href=".local/decision.html">自学模式，逐题揭晓</a></nav>
-<p>请单独发送题面或答题页。完整包内含答案和原件。打开收到的文件前，请先核对指纹。</p>
+<p>请单独发送题面、答题页或任务文件。完整包内含答案和原件。打开收到的文件前，请先核对指纹。</p>
+<p>外部 Agent 只需填好 <code>agent-task.json</code> 内 <code>reply_template</code> 的六个空值，单独返回该对象。
+只提供题面，不提供写入工具。请把收到的答卷和单独取得的指纹交给下方核验器。</p>
 <details><summary>核对建议，生成复核页</summary>
 <p>以下命令在解压目录的 PowerShell 中运行。先把 <code>$py</code> 设为 CPython 3.12 解释器的完整路径。
 把答卷另存到这里的 <code>.local</code> 下，指定文件路径和通过另一条可信渠道收到的指纹。</p>
@@ -428,11 +431,12 @@ def build(output, git_exe, refund, refund_pin, config, config_pin):
                 _copy(original, stage / CONFIG / case / name)
     result = _check(stage, refund_pin, config_pin)
     from demo.decision_questions import questions
-    from integrations.openjiuwen.answer_questions import sheet
+    from integrations.openjiuwen.answer_questions import public_task, sheet
     from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical
 
     handout = canonical(questions(result))
-    for name, payload in (("questions.json", handout), ("questions.html", sheet(handout))):
+    for name, payload in (("questions.json", handout), ("questions.html", sheet(handout)),
+                          ("agent-task.json", public_task(handout))):
         with (stage / ".local" / name).open("xb") as target:
             target.write(payload)
     (stage / "index.html").write_bytes(_page(result, commit).encode("utf-8"))
