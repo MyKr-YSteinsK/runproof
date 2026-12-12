@@ -234,6 +234,21 @@ class SeriesTests(unittest.TestCase):
         self.assertEqual(self.call(*first, *last, "--investigate-key", "inspect_saved_request:-one"),
                          (3, {"status": "REJECTED", "reason": "REQUEST_NOT_IN_SERIES"}))
 
+    def test_full_series_retains_original_index_order_and_single_scope_hides_manifests(self):
+        first = self.handoff("first", self.entry(None), self.entry(DONE, "other"))
+        last = self.handoff("last", self.entry(None, "other"), self.entry(DONE))
+        path = Path(last[1]) / "index.json"
+        path.write_bytes(b"  " + path.read_bytes())
+        last[2] = digest(path)
+        code, all_rows = self.call(*first, *last)
+        self.assertEqual(code, 2)
+        raw = all_rows["handoffs"][1]["index_json"]
+        self.assertEqual(raw.encode(), path.read_bytes())
+        self.assertEqual(json.loads(raw)["cases"][0]["entry.json"], all_rows["cases"][1]["batches"][1]["entry_sha256"])
+        _, scoped = self.call(*first, *last, "--investigate-key", SAVE + ":original")
+        self.assertTrue(all("index_json" not in h for h in scoped["handoffs"]))
+        self.assertEqual(scoped["handoffs"][1]["index_sha256"], last[2])
+
     def test_rehashed_edit_omission_and_bad_pin_cannot_verify_a_dossier(self):
         first = self.handoff("first", self.entry(DONE))
         missing = self.handoff("gap", self.entry(None))

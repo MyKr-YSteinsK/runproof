@@ -155,15 +155,18 @@ def create(directory, report, expected, entries):
     return result | {"handoff": {"status": "SAVED", "index_sha256": sha256(index_raw).hexdigest(), "report_sha256": expected}}
 
 
-def verify_with_index(directory, expected):
+def verify_with_index(directory, expected, *, include_index=False):
     directory = require_received_directory(ROOT, directory)
-    index = _parse_index(_bounded(directory / "index.json", MAX_INDEX_BYTES), expected)
+    raw_index = _bounded(directory / "index.json", MAX_INDEX_BYTES)
+    index = _parse_index(raw_index, expected)
     intended = {"index.json", "review.json"} | {f"case-{number:02d}" for number in range(1, len(index["cases"]) + 1)}
     if {file.name for file in directory.iterdir()} != intended:
         raise ValueError("BATCH_HANDOFF_DIRECTORY_FILES_MISMATCH")
     raw = read_report(directory / "review.json", index["report_sha256"])
     result = _recheck(directory, index, raw)
     handoff = {"status": "VERIFIED_BY_RECOMPUTATION", "index_sha256": expected, "report_sha256": index["report_sha256"]}
+    if include_index:
+        handoff["index_json"] = raw_index.decode("utf-8")
     return result | {"handoff": handoff}, index
 
 

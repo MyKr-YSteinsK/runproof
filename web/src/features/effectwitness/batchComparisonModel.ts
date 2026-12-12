@@ -11,7 +11,7 @@ const manualChanges = new Set([
 ]);
 
 export type BatchChange = typeof changes[number];
-type Reading = { status: string; manual: boolean; followUp: FollowUp | null; versions?: string[];
+export type Reading = { status: string; manual: boolean; followUp: FollowUp | null; versions?: string[];
   entrySha256: string; files: Record<string, string>; effects?: string[];
   identity: string | null; evidence: Record<string, unknown> };
 type Origin = { indexSha256: string; reportSha256: string };
@@ -23,7 +23,7 @@ export type SavedComparison = { sha256: string; before: Origin; after: Origin; r
 const invalid = () => new Error("INVALID_BATCH_COMPARISON");
 const isPin = (value: unknown): value is string => typeof value === "string" && digest.test(value);
 
-function origin(value: unknown): Origin {
+export function origin(value: unknown): Origin {
   if (!record(value) || value.status !== "VERIFIED_BY_RECOMPUTATION" ||
       !isPin(value.index_sha256) || !isPin(value.report_sha256)) throw invalid();
   return { indexSha256: value.index_sha256, reportSha256: value.report_sha256 };
@@ -56,7 +56,7 @@ function classify(before: Reading, after: Reading, tool: Tool, request: string):
   return JSON.stringify(before.evidence) === JSON.stringify(after.evidence) ? "UNCHANGED" : "OBSERVATION_CHANGED";
 }
 
-function reading(value: unknown, tool: Tool, request: string): Reading | null {
+export function reading(value: unknown, tool: Tool, request: string): Reading | null {
   if (value === null) return null;
   if (!record(value) || !isPin(value.entry_sha256) || !record(value.evidence)) throw invalid();
   const { status, next } = value.evidence;

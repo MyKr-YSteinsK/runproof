@@ -165,7 +165,8 @@ function parseReview(value: unknown, sha256: string): SavedBatch {
   return { sha256, rows, manualCount: manual.length };
 }
 
-export async function readPinnedJson(file: EvidenceFile, expected: string, kind: "REPORT" | "INDEX" | "COMPARISON" | "RECEIPT", maximum: number) {
+export async function readPinnedJson(file: EvidenceFile, expected: string,
+  kind: "REPORT" | "INDEX" | "COMPARISON" | "RECEIPT" | "DOSSIER", maximum: number) {
   const pin = expected.trim().toLowerCase();
   if (!digest.test(pin)) throw new Error("INVALID_BATCH_" + kind + "_SHA256");
   if (file.size === 0 || file.size > maximum) throw new Error("BATCH_" + kind + "_SIZE");

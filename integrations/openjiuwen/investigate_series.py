@@ -18,7 +18,7 @@ from .review_batch import ROOT, requires_manual_review
 
 MAX_BATCHES = 8
 MAX_RECEIPTS = 32
-MAX_DOSSIER_BYTES = (MAX_BATCHES + 1) * MAX_BYTES
+MAX_DOSSIER_BYTES = (MAX_BATCHES + 4) * MAX_BYTES
 SCHEMA = "runproof.investigation-series/v1"
 OPPOSITE = {"CONFIRMED_COMMITTED", "CONFIRMED_ROLLED_BACK"}
 
@@ -28,7 +28,7 @@ def read_series(handoffs):
         raise ValueError("SERIES_SIZE_OUT_OF_RANGE")
     if len({pin.lower() for _, pin in handoffs}) != len(handoffs):
         raise ValueError("SERIES_DUPLICATE_HANDOFF")
-    return [verify_with_index(directory, pin.lower()) for directory, pin in handoffs]
+    return [verify_with_index(directory, pin.lower(), include_index=True) for directory, pin in handoffs]
 
 
 def _conflicts(identified):
@@ -161,7 +161,9 @@ def select_case(series, key):
     cases = [case for case in series["cases"] if case["tool"] + ":" + case["request_id"] == key]
     if len(cases) != 1:
         raise ValueError("REQUEST_NOT_IN_SERIES")
-    return series | {"scope": "ONE", "cases": cases}
+    sources = [{field: value for field, value in source.items() if field != "index_json"}
+               for source in series["handoffs"]]
+    return series | {"scope": "ONE", "cases": cases, "handoffs": sources}
 
 
 def dossier_bytes(selected):
