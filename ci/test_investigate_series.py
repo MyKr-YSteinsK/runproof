@@ -115,6 +115,39 @@ class SeriesTests(unittest.TestCase):
         mixed = trace(reading(DONE), reading(DONE, "d"), reading(BACK))
         self.assertEqual((mixed["needed"], mixed["conflict_batches"]), ("identity", [1, 3]))
 
+    def test_repacking_old_snapshot_does_not_count_as_distinct_evidence(self):
+        first = self.handoff("saved", self.entry(DONE))
+        gap = self.handoff("lost", self.entry(None))
+        repacked = self.handoff("resent", self.entry(DONE))
+        self.assertNotEqual(first[2], repacked[2])
+        code, result = self.call(*first, *gap, *repacked)
+        case, = result["cases"]
+        self.assertEqual((code, case["needed"], case["verdict"]), (2, "distinct", "REUSED_EVIDENCE"))
+        self.assertEqual((case["repeated_proofs"], case["receipt"]), ([[1, 3]], "SERIES_REVIEW"))
+        code, ordinary = self.call(*first, *repacked)
+        self.assertEqual((code, ordinary["cases"][0]["repeated_proofs"]), (0, [[1, 2]]))
+
+    def test_repeated_supplement_and_distinct_confirmation_follow_original_pins(self):
+        first = reading(DONE, snapshotSha256="1" * 64)
+        gap = reading("NEEDS_REVIEW")
+        reuse = reading(DONE, original=gap["evidence"], additional=first["evidence"], comparable=True)
+        fresh = reading(DONE, snapshotSha256="2" * 64)
+        self.assertEqual(trace(first, gap, None, reuse)["verdict"], "REUSED_EVIDENCE")
+        self.assertEqual(trace(first, gap, reuse, fresh, reuse)["verdict"], "CONFIRMED_AFTER_REVIEW")
+        self.assertEqual(trace(first, gap, reuse, reading(BACK))["verdict"], "CONTRADICTORY_EVIDENCE")
+        self.assertEqual(trace(first, gap, reuse, gap)["verdict"], "REOPENED")
+
+    def test_reference_proof_binds_both_investigation_and_original_witness(self):
+        pair = {"entry_sha256": "a" * 64, "evidence": {
+            "status": "SAVED_EFFECTS_CONFIRMED", "next": "REVIEW_SAVED_EVIDENCE", "session_id": "2" * 32,
+            "source_sha256": "1" * 64, "investigation": {"status": "VERIFIED_ANCHORED", "sha256": "a" * 64},
+            "witness": {"sha256": "b" * 64}}}
+        gap = pair | {"evidence": pair["evidence"] | {"status": "NEEDS_REVIEW", "witness": {}}}
+        fresh = pair | {"evidence": pair["evidence"] | {"witness": {"sha256": "c" * 64}}}
+        for last, expected in ((pair, "REUSED_EVIDENCE"), (fresh, "CONFIRMED_AFTER_REVIEW")):
+            result = investigate_series.trace_case("inspect_saved_request", "one", [pair, gap, last])
+            self.assertEqual(result["verdict"], expected)
+
     def test_only_comparable_supplements_can_create_a_conflict(self):
         nested = reading("NEEDS_REVIEW", original=reading(DONE)["evidence"],
                          additional=reading(BACK)["evidence"], comparable=False)

@@ -43,6 +43,34 @@ def _conflicts(identified):
     return sorted(opposed)
 
 
+def _proofs(tool, item):
+    if tool == "inspect_saved_request":
+        if not requires_manual_review(item):
+            pair = (item.get("investigation", {}).get("sha256"), item.get("witness", {}).get("sha256"))
+            if all(pair):
+                yield pair
+    else:
+        for sample in _observations(item):
+            if sample["status"] in OPPOSITE and sample.get("snapshotSha256"):
+                yield sample["snapshotSha256"]
+
+
+def _repeated_proofs(tool, observed, manual):
+    """Index original evidence, never registration paths, entry pins or directory names."""
+    groups = {}
+    for number, item in observed:
+        for proof in _proofs(tool, item):
+            groups.setdefault(proof, set()).add(number)
+    repeats = [sorted(numbers) for numbers in groups.values() if len(numbers) > 1]
+    if not manual:
+        return repeats, False
+    # Once a different confirming document is available, re-reading an older one
+    # does not invalidate it. Distinct bytes alone establish no collection time.
+    boundary = manual[-1]
+    recent = [numbers for numbers in groups.values() if max(numbers) > boundary]
+    return repeats, bool(recent) and all(min(numbers) <= boundary for numbers in recent)
+
+
 def trace_case(tool, request, batches):
     observed = [(i, entry["evidence"]) for i, entry in enumerate(batches, 1) if entry]
     identified = [(i, _identity(tool, item), item) for i, item in observed]
@@ -50,6 +78,7 @@ def trace_case(tool, request, batches):
     conflicts = _conflicts(identified)
     last, current = observed[-1]
     manual = [i for i, item in observed if requires_manual_review(item)]
+    repeated, only_old = _repeated_proofs(tool, observed, manual)
     held = True
     if len(identities - {None}) > 1:
         verdict = "ORIGINAL_IDENTITY_MISMATCH"
@@ -59,6 +88,8 @@ def trace_case(tool, request, batches):
         verdict = "CONTRADICTORY_EVIDENCE"
     elif last in manual:
         verdict = "REOPENED" if len(manual) < len(observed) else "PENDING"
+    elif only_old:
+        verdict = "REUSED_EVIDENCE"
     else:
         held = False
         verdict = "CONFIRMED_AFTER_REVIEW" if manual else current["status"]
@@ -66,7 +97,8 @@ def trace_case(tool, request, batches):
                   "after": batches[last - 1]}, [])
     return {"tool": tool, "request_id": request, "batches": batches, "last_seen": last,
             "verdict": verdict, "conflict_batches": conflicts, "manual_batches": manual,
-            "needed": need, "requires_manual_review": held,
+            "repeated_proofs": repeated, "needed": "distinct" if verdict == "REUSED_EVIDENCE" else need,
+            "requires_manual_review": held,
             "action": "MANUAL_REVIEW_NO_REPLAY" if held else "REVIEW_SAVED_EVIDENCE"}
 
 
