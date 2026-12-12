@@ -1,7 +1,8 @@
 import { useRef, useState } from "react";
 import { decisionLanguage } from "../../../../integrations/openjiuwen/decision_language.js";
 import { actions, makeReply, type Choices, type Handout, type Reply } from "./decisionFiles";
-import { downloadEvidence } from "./evidenceDownload";
+import { DecisionReview } from "./DecisionReview";
+import { reviewDecisions } from "./decisionAssessment";
 
 export type Label = (cn: string, en: string) => string;
 
@@ -17,6 +18,7 @@ export function DecisionExercise({ input, l }: { input: Handout; l: Label }) {
   const next = input.questions.findIndex((q, i) => i > index && !choices[q.id]);
   const missing = input.questions.findIndex(q => !choices[q.id]);
   const busy = stage === "saving";
+  const review = reply && reviewDecisions(input, [reply]);
 
   function pick(i: number) {
     setIndex(i);
@@ -39,24 +41,20 @@ export function DecisionExercise({ input, l }: { input: Handout; l: Label }) {
       <nav aria-label={l("跳转或修改答案", "Jump to a case or edit an answer")}>
         {input.questions.map((item, i) => {
           const choice = choices[item.id];
+          const problem = review?.rows[i].problem;
           const status = choice ? option(item, choice) : l("未选择", "Unanswered");
+          const mark = !review ? "" : problem ? l("需要纠正", "Needs correction") : l("有依据", "Supported");
           return <button key={item.id} type="button" onClick={() => pick(i)} disabled={busy}
             aria-current={!reply && i === index ? "step" : undefined} data-filled={!!choice}
-            aria-label={`${i + 1} · ${title(item)} · ${status}`}>
-            <b>{i + 1}</b><span>{title(item)}</span><small>{choice ? "✓" : "·"}</small>
+            aria-label={`${i + 1} · ${title(item)} · ${status} ${mark}`.trim()} data-problem={problem}>
+            <b>{i + 1}</b><span>{title(item)}</span><small>{problem ? "!" : choice ? "✓" : "·"}</small>
           </button>;
         })}
       </nav>
     </aside>
-    {reply ? <div className="dq-question dq-finished">
+    {review ? <div className="dq-question dq-finished">
       <h2 ref={heading} tabIndex={-1}>{l("六个选择已记录", "All six choices recorded")}</h2>
-      <p>{l("只保存在本页。下载答卷并另存指纹，重新选择会撤回这里的旧答卷。",
-        "This page holds your choices in memory. Save your answers and fingerprint. Editing clears the current file.")}</p>
-      <button className="dq-next" id="dq-save" onClick={() => downloadEvidence(reply.file, "advice.json")}>
-        {l("下载我的答卷", "Download my answers")}</button>
-      <code>SHA-256 {reply.pin}</code>
-      <ol>{input.questions.map((q, i) => <li key={q.id}>
-        <button type="button" onClick={() => pick(i)}>{title(q)} · {option(q, reply.choices[q.id])}</button></li>)}</ol>
+      <DecisionReview key={reply?.pin} review={review} labels={[l("我的答卷", "My answers")]} edit={pick} l={l} />
     </div> : <div className="dq-question">
       <div className="dq-mark">{l("案例", "CASE")} 0{index + 1} / 06</div>
       <h2 ref={heading} tabIndex={-1}>{selected.task === "refund"
@@ -79,7 +77,7 @@ export function DecisionExercise({ input, l }: { input: Handout; l: Label }) {
       <div className="dq-actions">
         <button type="button" disabled={index === 0 || busy} onClick={() => pick(index - 1)}>{l("上一题", "Previous")}</button>
         {missing < 0 ? <button type="button" className="dq-next" id="dq-finish" onClick={finish} disabled={busy}>
-          {l("生成本地答卷", "Prepare my answers")} →</button>
+          {l("核对我的选择", "Check my choices")} →</button>
           : <button type="button" className="dq-next" id="dq-advance" disabled={!choices[selected.id] || busy}
             onClick={() => pick(next >= 0 ? next : missing)}>{l("下一题", "Next case")} →</button>}
       </div>
