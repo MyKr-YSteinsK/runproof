@@ -12,8 +12,8 @@ from .batch_handoff import verify_with_index
 from .batch_report import MAX_BYTES, read_report, save_report
 from .compare_saved_batches import _identity, _key_cases, _observations
 from .manual_receipt import verify_against
-from .request_history import _need, check_history_engine, next_step
-from .review_batch import ROOT, requires_manual_review
+from .request_history import _need, check_brief_graph, check_history_engine, next_step
+from .review_batch import ROOT, acknowledge_manual, requires_manual_review
 from .series_kit import MAX_BATCHES, MAX_RECEIPTS, bundle, originals
 
 
@@ -267,7 +267,9 @@ def _dossier(args):
         raise ValueError("SERIES_OVERLAPPING_OUTPUTS")
     if args.agent_brief:
         selected = read_brief(args.kit, args.investigate_key)
-        if args.engine != "direct":
+        if args.engine == "langgraph":
+            selected["engine"] = check_brief_graph(selected, acknowledge_manual if args.acknowledge_manual else None)
+        elif args.engine != "direct":
             selected["engine"] = check_history_engine(selected, args.engine, args.audit_dir)
         return selected
     current = verify_kit(args.kit) if args.kit else investigate(read_series(args.handoff), args.receipt)
@@ -358,7 +360,9 @@ def main(argv=None):
     parser.add_argument("--summary", choices=("zh-CN", "en-US"), action=Once, help="print triage instructions to stderr")
     parser.add_argument("--assess-loss", action="store_true",
                         help="simulate omitting each handoff from a series of 3 or more, preserving all current holds")
-    parser.add_argument("--engine", choices=("direct", "openjiuwen", "pydantic-ai"), action=Once)
+    parser.add_argument("--engine", choices=("direct", "openjiuwen", "pydantic-ai", "langgraph"), action=Once)
+    parser.add_argument("--acknowledge-manual", action="store_true",
+                        help="let an operator retain group holds during the LangGraph pause")
     parser.add_argument("--audit-dir", type=Path, action=Once, help="new .local audit directory for openJiuwen")
     args = parser.parse_args(argv)
     if args.kit and (args.receipt or args.save_kit):
@@ -368,6 +372,10 @@ def main(argv=None):
     if args.agent_brief and (not args.kit or not args.investigate_key or args.assess_loss):
         parser.error("--agent-brief requires --kit and --investigate-key without --assess-loss")
     args.engine = args.engine or "direct"
+    if args.engine == "langgraph" and not args.agent_brief:
+        parser.error("--engine langgraph requires --agent-brief")
+    if args.acknowledge_manual and args.engine != "langgraph":
+        parser.error("--acknowledge-manual requires --engine langgraph")
     if (args.engine == "openjiuwen") != (args.audit_dir is not None):
         parser.error("--audit-dir is required only for openjiuwen")
     if (args.verify_dossier is None) != (args.dossier_sha256 is None):

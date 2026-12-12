@@ -61,6 +61,53 @@ def _need(row, timeline):
     return "readback" if any(r.get("gaps") for r in current.get("saved_readback", [])) else "review"
 
 
+def _group_pause(brief):
+    if not brief["pending"]:
+        return None
+    selected, = brief["cases"]
+    held = selected["requires_manual_review"]
+    return {"action": "MANUAL_REVIEW_NO_REPLAY", "scope": "GROUP", "pending": brief["pending"],
+            "selected": {"request_id": selected["request_id"], "tool": selected["tool"],
+                         "requires_manual_review": held},
+            "other_pending": brief["pending"] - int(held), "dossier_sha256": brief["dossier_sha256"]}
+
+
+def check_brief_graph(brief, acknowledge=None):
+    """Pause for the group, including when the only visible request is confirmed."""
+    from integrations.langgraph.review import run_review
+
+    frozen = canonical(brief)
+    pause = _group_pause(brief)
+    reads = 0
+    acknowledged = None
+
+    def inspect():
+        nonlocal reads
+        reads += 1
+        if reads != 1:
+            raise ValueError("SERIES_GRAPH_REPEATED")
+        return json.loads(frozen)
+
+    def confirm(payload):
+        nonlocal acknowledged
+        if (reads != 1 or pause is None or canonical(payload) != canonical(pause)
+                or acknowledged is not None or acknowledge is None):
+            raise ValueError("SERIES_GRAPH_INTERRUPT_MISMATCH")
+        acknowledged = acknowledge(payload) is True
+        return acknowledged
+
+    result = run_review(inspect, confirm if acknowledge else None, pause_for=_group_pause)
+    sdk = result.get("sdk_version") if isinstance(result, dict) else None
+    expected = {"engine": "langgraph", "sdk_version": sdk, "verified_batches": 1,
+                "manual_interrupt": pause is not None, "handoff_acknowledged": acknowledged is True}
+    if (reads != 1 or not isinstance(sdk, str) or not sdk.strip()
+            or (pause is not None and acknowledge and acknowledged is None)
+            or canonical(result) != canonical(brief | expected) or canonical(brief) != frozen):
+        raise ValueError("SERIES_GRAPH_RESULT_MISMATCH")
+    return {"name": "langgraph", "sdk_version": sdk, "verified_briefs": 1,
+            "manual_interrupt": pause is not None, "handoff_acknowledged": acknowledged is True}
+
+
 def check_history_engine(history, engine, audit_dir):
     """Only the deterministic verifier chooses the request, observations and holds."""
     expected = canonical(history)

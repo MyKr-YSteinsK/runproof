@@ -595,6 +595,66 @@ class SeriesTests(unittest.TestCase):
                 self.assertEqual((refused["status"], refused["verified_connections"]), ("REJECTED", 1))
                 self.assertNotIn("cases", refused)
 
+    def test_langgraph_brief_keeps_other_holds_private_and_does_not_replay_on_acknowledgement(self):
+        from ci.series_practice import EXERCISE
+        from integrations.langgraph import review as graph
+
+        def running(read, confirm, *, pause_for):
+            evidence = read()
+            pending = pause_for(evidence)
+            self.assertEqual(pending["scope"], "GROUP")
+            self.assertEqual(pending["pending"], 4)
+            self.assertEqual(pending["other_pending"], 4 if not pending["selected"]["requires_manual_review"] else 3)
+            self.assertNotIn("INVOICE-73", json.dumps(pending))
+            self.assertNotIn("ALERTS-74", json.dumps(evidence))
+            return evidence | {"engine": "langgraph", "sdk_version": "local", "verified_batches": 1,
+                               "manual_interrupt": True, "handoff_acknowledged": bool(confirm and confirm(pending))}
+
+        for request, decision in (("CHECKOUT-71", None), ("BANNER-72", True), ("BANNER-72", False)):
+            source = ["--kit", str(EXERCISE), digest(EXERCISE), "--investigate-key", SAVE + ":" + request,
+                      "--agent-brief"]
+            with (patch.object(graph, "run_review", side_effect=running),
+                  patch.object(investigate_series, "acknowledge_manual", return_value=decision) as prompt):
+                code, actual = self.call(*source, "--engine", "langgraph", *([] if decision is None else ["--acknowledge-manual"]))
+            self.assertEqual(prompt.call_count, int(decision is not None))
+            info = actual.pop("engine")
+            self.assertEqual(info["handoff_acknowledged"], decision is True)
+            self.assertTrue(info["manual_interrupt"])
+            self.assertEqual((code, actual), self.call(*source))
+            self.assertEqual(code, 2)
+            self.assertFalse(actual["write_authorized"])
+
+    def test_langgraph_cannot_change_interrupt_scope_or_manufacture_a_resume(self):
+        from ci.series_practice import EXERCISE
+        from integrations.langgraph import review as graph
+
+        source = ["--kit", str(EXERCISE), digest(EXERCISE), "--investigate-key", SAVE + ":CHECKOUT-71",
+                  "--agent-brief", "--engine", "langgraph"]
+
+        for problem in ("extra", "ack", "interrupt", "payload", "reads", "count", "unconfirmed", "skipped"):
+            def wrong(read, confirm, *, pause_for):
+                data = read()
+                decision = {"engine": "langgraph", "sdk_version": "test", "verified_batches": 1,
+                            "manual_interrupt": True, "handoff_acknowledged": False}
+                if problem == "reads":
+                    read()
+                if problem == "payload":
+                    confirm(pause_for(data) | {"pending": 0})
+                if problem == "unconfirmed":
+                    confirm(pause_for(data))
+                changes = {"extra": {"unverified": True}, "ack": {"handoff_acknowledged": True},
+                           "interrupt": {"manual_interrupt": False}, "count": {"pending": True}}
+                return data | decision | changes.get(problem, {})
+
+            flags = ["--acknowledge-manual"] if problem in ("payload", "unconfirmed", "skipped") else []
+            with (self.subTest(problem=problem), patch.object(graph, "run_review", side_effect=wrong),
+                  patch.object(investigate_series, "acknowledge_manual", return_value=True) as prompt):
+                code, denied = self.call(*source, *flags)
+                self.assertEqual((code, denied["status"]), (3, "REJECTED"))
+                self.assertEqual(prompt.call_count, int(problem == "unconfirmed"))
+        with patch.object(graph, "run_review", side_effect=ImportError()):
+            self.assertEqual(self.call(*source), (3, {"status": "REJECTED", "reason": "SAVED_BATCH_ENGINE_UNAVAILABLE"}))
+
     def test_public_exercise_reproduces_from_inputs_and_never_includes_machine_configuration(self):
         from base64 import b64decode
         from ci.series_practice import EXERCISE, reproduce

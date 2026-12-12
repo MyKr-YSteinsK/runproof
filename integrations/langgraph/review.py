@@ -6,7 +6,12 @@ from typing import TypedDict
 from uuid import uuid4
 
 
-def run_review(check_batch, confirm_manual=None):
+def _batch_pause(review):
+    requests = review["manual_review"]
+    return {"action": "MANUAL_REVIEW_NO_REPLAY", "requests": requests} if requests else None
+
+
+def run_review(check_batch, confirm_manual=None, *, pause_for=_batch_pause):
     from langgraph.checkpoint.memory import InMemorySaver
     from langgraph.graph import END, START, StateGraph
     from langgraph.types import Command, interrupt
@@ -24,10 +29,10 @@ def run_review(check_batch, confirm_manual=None):
         return {"review": check_batch()}
 
     def next_node(state: ReviewState):
-        return "manual" if state["review"]["manual_review"] else END
+        return "manual" if pause_for(state["review"]) is not None else END
 
     def manual(state: ReviewState):
-        confirmation = interrupt({"action": "MANUAL_REVIEW_NO_REPLAY", "requests": state["review"]["manual_review"]})
+        confirmation = interrupt(pause_for(state["review"]))
         if confirmation != "retain":
             raise ValueError("INVALID_MANUAL_ACKNOWLEDGEMENT")
         return {"handoff_acknowledged": True}
@@ -43,10 +48,9 @@ def run_review(check_batch, confirm_manual=None):
     with tracing_context(enabled=False):
         result = workflow.invoke({}, config)
         review = result["review"]
-        manual_queue = review["manual_review"]
+        expected = pause_for(review)
         interruptions = result.get("__interrupt__", ())
-        expected_interruptions = 1 if manual_queue else 0
-        if len(interruptions) != expected_interruptions:
+        if len(interruptions) != int(expected is not None) or (interruptions and interruptions[0].value != expected):
             raise RuntimeError("LANGGRAPH_REVIEW_INCOMPLETE")
         acknowledged = False
         if interruptions and confirm_manual is not None:
