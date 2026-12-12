@@ -105,8 +105,12 @@
 .wb-receipt div { min-width: 0; grid-template-columns: minmax(0, 1fr); }
 .wb-receipt pre { padding: 8px; white-space: pre-wrap; overflow-wrap: anywhere; background: #f5f9f8; }
 .wb-receipt ul { padding-left: 1.25rem; }
-.wb-progress li { padding: 6px 0; }
-.wb-progress li p { margin: 3px 0; }
+.wb-queue { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+.wb-queue button { cursor: pointer; background: white; border: 1px solid var(--ew-line); font: inherit; font-size: 13px; color: var(--ew-ink); border-radius: 16px; padding: 7px 12px; }
+.wb-queue button[aria-pressed="true"] { background: var(--ew-teal); color: white; }
+.wb-queue strong { margin-left: 5px; }
+.wb-find { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.wb-find input { flex: 1 1 150px; min-width: 0; padding: 8px; color: inherit; border: 1px solid #a9c9c2; border-radius: 6px; }
 .wb-progress button { min-height: 38px; }
 @media (max-width: 450px) { .wb-comparison-pair { grid-template-columns: 1fr; } }
 @media (max-width: 1000px) { .wb-contracts { grid-template-columns: repeat(2, minmax(0, 1fr)); } .wb-contracts p:last-child { grid-column: 1 / -1; } }

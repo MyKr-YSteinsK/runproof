@@ -4,7 +4,7 @@ import { RequestTimeline } from "./RequestTimeline";
 import { openBatchComparison, type SavedComparison } from "./batchComparisonModel";
 import { CopyVerificationCommand } from "./CopyVerificationCommand";
 
-import { earlierQueue } from "./batchReceiptModel";
+import { earlierQueue, requestQueue, type QueueFilter, type SavedManualReceipt } from "./batchReceiptModel";
 import { SavedBatchReceipt } from "./SavedBatchReceipt";
 
 const copy = {
@@ -54,6 +54,9 @@ export function SavedBatchComparison() {
   const [error, setError] = useState("");
   const [waiting, setWaiting] = useState(false);
   const [manualOnly, setManualOnly] = useState(false);
+  const [receipt, setReceipt] = useState<SavedManualReceipt | null>(null);
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState<QueueFilter>("all");
   const revision = useRef(0);
 
   function invalidate() {
@@ -62,6 +65,9 @@ export function SavedBatchComparison() {
     setError("");
     setWaiting(false);
     setManualOnly(false);
+    setReceipt(null);
+    setFilter("all");
+    setSearch("");
   }
 
   async function open() {
@@ -81,7 +87,18 @@ export function SavedBatchComparison() {
     }
   }
 
-  const rows = comparison?.rows.filter(row => !manualOnly || row.manual) ?? [];
+  const groups = {
+    all: label("全部", "All"), confirmed: label("补件后确认", "Newly confirmed"),
+    recorded: label("已接手仍待核", "Recorded, still pending"), unlisted: label("原待办未列出", "Earlier holds unlisted"),
+    new: label("新增待办", "New holds"), unchecked: label("待核回执", "Receipt unchecked"),
+  };
+  const records = {
+    none: label("前批无此待办", "Not previously pending"), unchecked: label("前批回执未核对", "Earlier receipt unchecked"),
+    recorded: label("本回执已记录", "In this receipt"), unlisted: label("本回执未列出", "Absent from this receipt"),
+  };
+  const { items, counts: queue } = requestQueue(comparison?.rows ?? [], receipt);
+  const rows = items.filter(({ row, group }) => (!manualOnly || row.manual) && (filter === "all" || group === filter)
+    && row.request.includes(search.trim()));
   const state = (reading: { status: string; manual: boolean } | null) => !reading ? c.absent
     : reading.manual ? c.pending : c.states[reading.status as keyof typeof c.states] ?? reading.status;
   const notice = error === "INVALID_BATCH_COMPARISON_SHA256" ? c.badPin
@@ -118,12 +135,34 @@ export function SavedBatchComparison() {
     {error && <p className="wb-alert" role="alert">{notice}</p>}
     {comparison && <div className="wb-batch-result">
       <p role="status">{c.matched} · {c.pending} {comparison.manualCount}</p>
-      <label><input type="checkbox" checked={manualOnly} onChange={event => setManualOnly(event.currentTarget.checked)} /> {c.filter}</label>
-      {rows.length === 0 && <p>{c.none}</p>}
+      {prior && prior.manualCount > 0 && <SavedBatchReceipt key={comparison.sha256} batch={prior}
+        onReceipt={result => { setReceipt(result); setFilter("all"); }} progress={accepted =>
+          <div className="wb-progress">
+            <p><strong>{label("仍待人工且本回执未列出", "Pending and absent from this receipt")} · {queue.unlisted + queue.new}</strong></p>
+            <p>{label("接手只表示有人跟进。未列出也可能由其他人接手。", "A receipt records follow-up. Another receipt may cover omitted cases.")}</p>
+            <CopyVerificationCommand label={label} copyLabel={label("复制联合核验命令", "Copy joint verification command")}
+              command={`$runProofReceipt = (Read-Host '${label("前批回执", "Earlier receipt")}').Trim().Trim('"')\n${command} --before-receipt $runProofReceipt '${accepted.sha256}'`} />
+          </div>} />}
+      <div className="wb-queue" role="group" aria-label={label("按处置筛选", "Filter by disposition")}>
+        {(["all", "confirmed", "recorded", "unlisted", "unchecked", "new"] as const).map(kind =>
+          (kind === "all" || queue[kind] > 0) && <button type="button" key={kind} data-group={kind}
+            aria-pressed={filter === kind} onClick={() => { setFilter(kind); setManualOnly(false); }}>
+            {groups[kind]} <strong>{queue[kind]}</strong>
+          </button>)}
+      </div>
+      <label><input type="checkbox" checked={manualOnly} onChange={event => {
+        setFilter("all"); setManualOnly(event.currentTarget.checked);
+      }} /> {c.filter}</label>
+      <label className="wb-find">{label("查找原请求号", "Find original request")}
+        <input type="search" id="wb-history-query" autoComplete="off" value={search}
+          onChange={event => setSearch(event.target.value)} />
+      </label>
+      <p className="wb-note" aria-live="polite">{label("当前显示", "Showing")} {rows.length} / {comparison.rows.length}</p>
+      {rows.length === 0 && <p>{manualOnly && !comparison.manualCount ? c.none : label("没有匹配的请求。", "No matching requests.")}</p>}
       <ul className="wb-batch-rows">
-        {rows.map(row => <li key={row.key}>
+        {rows.map(({ row, record }) => <li key={row.key} data-request={row.request} data-tool={row.tool}>
           <div><strong>{row.tool === "inspect_config_save" ? "ConfigCenter" : "Reference Agent"}</strong> <code>{row.request}</code></div>
-          <p>{c.changes[row.change]}{row.manual ? ` · ${c.pending}` : ""}</p>
+          <p>{c.changes[row.change]}{row.manual ? ` · ${c.pending}` : ""} · {records[record]}</p>
           <dl className="wb-comparison-pair">
             <div><dt>{c.before}</dt><dd>{state(row.before)}</dd></div>
             <div><dt>{c.after}</dt><dd>{state(row.after)}</dd></div>
@@ -144,22 +183,6 @@ export function SavedBatchComparison() {
           </div>)}
         </div>
       </details>
-      {prior && prior.manualCount > 0 && <SavedBatchReceipt key={comparison.sha256} batch={prior} progress={receipt => {
-        const recorded = new Set(receipt.selected.map(item => item.key));
-        const tracked = comparison.rows.filter(row => row.before?.manual || row.manual);
-        const pending = tracked.filter(row => row.manual && !recorded.has(row.key)).length;
-        return <div className="wb-progress">
-          <p><strong>{label("仍待人工且本回执未列出", "Pending and absent from this receipt")} · {pending}</strong></p>
-          <ul>{tracked.map(row => <li key={row.key}>
-            <code>{row.request}</code> · {row.tool === "inspect_config_save" ? "ConfigCenter" : "Reference Agent"}
-            <p>{recorded.has(row.key) ? label("本回执已记录", "In this receipt") : label("本回执未列出", "Absent from this receipt")}
-              {" · "}{c.changes[row.change]}{row.manual && " · " + c.pending}</p>
-          </li>)}</ul>
-          <p>{label("接手只表示有人跟进。未列出也可能由其他人接手。", "A receipt records follow-up. Another receipt may cover omitted cases.")}</p>
-          <CopyVerificationCommand label={label} copyLabel={label("复制联合核验命令", "Copy joint verification command")}
-            command={`$runProofReceipt = (Read-Host '${label("前批回执", "Earlier receipt")}').Trim().Trim('"')\n${command} --before-receipt $runProofReceipt '${receipt.sha256}'`} />
-        </div>;
-      }} />}
       <details className="wb-batch-command">
         <summary>{c.verify}</summary>
         <p>{c.setup}</p>

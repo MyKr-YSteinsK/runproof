@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { earlierQueue, openBatchManualReceipt } from "./batchReceiptModel";
+import { earlierQueue, openBatchManualReceipt, requestQueue } from "./batchReceiptModel";
 import type { SavedBatch, Tool } from "./batchReportModel";
 import { evidenceSha256 } from "./productLocalApi";
 
@@ -25,6 +25,17 @@ async function fileWithPin(value: unknown) {
 }
 
 describe("saved manual review receipt", () => {
+  it("partitions the current queue without crediting another tool or clearing a recorded hold", async () => {
+    const { file, pin } = await fileWithPin(receipt);
+    const saved = await openBatchManualReceipt(file, pin, batch);
+    const held = { key: batch.rows[0].key, manual: true, before: { manual: true }, change: "UNCHANGED" } as const;
+    const rows = [held, { ...held, key: "inspect_saved_request:first-save" },
+      { ...held, key: "new", before: null }, { ...held, key: "cleared", manual: false, change: "CONFIRMED_AFTER_REVIEW" as const }];
+    expect(requestQueue(rows, null).counts.unchecked).toBe(2);
+    const { counts, items } = requestQueue(rows, saved);
+    expect(counts).toEqual({ all: 4, confirmed: 1, recorded: 1, unlisted: 1, new: 1, unchecked: 0 });
+    expect(items.map(item => item.group)).toEqual(["recorded", "unlisted", "new", "confirmed"]);
+  });
   it("uses the earlier pending set even after confirmation or removal", async () => {
     const origin = { indexSha256: batch.indexSha256!, reportSha256: batch.sha256 };
     const source = earlierQueue({ sha256: "e".repeat(64), before: origin, after: { ...origin, indexSha256: "f".repeat(64) },

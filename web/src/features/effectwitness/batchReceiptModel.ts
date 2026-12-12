@@ -31,3 +31,19 @@ export async function openBatchManualReceipt(file: EvidenceFile, expected: strin
 }
 
 export type SavedManualReceipt = Awaited<ReturnType<typeof openBatchManualReceipt>>;
+
+type QueueRow = Pick<SavedComparison["rows"][number], "key" | "manual" | "change"> & { before: { manual: boolean } | null };
+export type QueueFilter = "all" | "recorded" | "unlisted" | "unchecked" | "new" | "confirmed";
+
+export function requestQueue<T extends QueueRow>(rows: T[], receipt: SavedManualReceipt | null) {
+  const selected = new Set(receipt?.selected.map(item => item.key));
+  const counts = { all: rows.length, recorded: 0, unlisted: 0, unchecked: 0, new: 0, confirmed: 0 };
+  const items = rows.map(row => {
+    const record = !row.before?.manual ? "none" : !receipt ? "unchecked" : selected.has(row.key) ? "recorded" : "unlisted";
+    const group = row.manual ? (record === "none" ? "new" : record)
+      : row.change === "CONFIRMED_AFTER_REVIEW" ? "confirmed" : "all";
+    if (group !== "all") counts[group]++;
+    return { row, group, record } as const;
+  });
+  return { items, counts };
+}

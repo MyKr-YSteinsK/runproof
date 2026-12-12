@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useI18n } from "../../i18n";
 import { batchEvidenceGuidance } from "./batchEvidenceGuidance";
 import { openBatchManualReceipt, type SavedManualReceipt } from "./batchReceiptModel";
@@ -21,7 +21,8 @@ const copy = {
   },
 } as const;
 
-export function SavedBatchReceipt({ batch, progress }: {
+export function SavedBatchReceipt({ batch, progress, onReceipt }: {
+  onReceipt?: (result: SavedManualReceipt | null) => void;
   batch: ReceiptSource;
   progress?: (result: SavedManualReceipt) => React.ReactNode;
 }) {
@@ -35,10 +36,12 @@ export function SavedBatchReceipt({ batch, progress }: {
   const [error, setError] = useState("");
   const [waiting, setWaiting] = useState(false);
   const revision = useRef(0);
+  useLayoutEffect(() => () => { revision.current += 1; }, []);
 
   function invalidate() {
     revision.current += 1;
     setResult(null);
+    onReceipt?.(null);
     setError("");
     setWaiting(false);
   }
@@ -50,7 +53,10 @@ export function SavedBatchReceipt({ batch, progress }: {
     setWaiting(true);
     try {
       const checked = await openBatchManualReceipt(file, pin, batch);
-      if (active === revision.current) setResult(checked);
+      if (active === revision.current) {
+        setResult(checked);
+        onReceipt?.(checked);
+      }
     } catch (problem) {
       if (active === revision.current) setError(problem instanceof Error ? problem.message : "INVALID_BATCH_RECEIPT");
     } finally {
