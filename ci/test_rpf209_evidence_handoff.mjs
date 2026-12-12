@@ -231,7 +231,7 @@ async function browserScratch(task) {
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
   assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261",
     "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
-    "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447"].includes(scratchTask));
+    "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
   await mkdir(scratchParent, { recursive: true });
   assert.equal(await realpath(scratchParent), scratchParent);
@@ -525,10 +525,13 @@ test("multi-handoff desk independently verifies downloaded originals and keeps m
     assert.deepEqual(await evaluate("[...document.querySelectorAll('.sr-sim-results b')].map(n=>n.innerText)"),
       ["CHECKOUT-71", "CATALOG-75"]);
     await evaluate("document.querySelector('.sr-sim-results button:last-child').click();true");
-    await until("affected write selected", async () => await current() === "CATALOG-75");
+    // The request text changes before follow() focuses and scrolls the heading on the next frame.
+    await until("affected write focused", () => evaluate(
+      "document.activeElement?.id === 'sr-current' && document.activeElement.textContent === 'CATALOG-75'"));
     assert.deepEqual(await totals(), ["5", "4", "2", "1"]);
     const kit = await download("Download Complete kit", "runproof-kit-" + kitHash.slice(0, 12) + ".json",
       kitBytes, 0, "received handoff kit.json", ".sr-save-all");
+    t.diagnostic("RPF-448 CATALOG-75 focused before complete kit download");
     const single = join(scratch, "expected dossier.json");
     const result = run(python, ["-E", "-S", "-B", "-X", "utf8", "-m", "integrations.openjiuwen.investigate_series",
       "--kit", kit, kitHash, "--assess-loss", "--investigate-key", "inspect_config_save:CATALOG-75",

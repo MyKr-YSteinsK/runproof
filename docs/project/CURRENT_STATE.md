@@ -27,6 +27,12 @@
 
 ## 验收与交付
 
+### RPF-448
+
+[交班模拟定位与下载](https://github.com/MyKr-YSteinsK/runproof/issues/337)。上一次产品检查首次在下载完整原件前超时。受控复现中，请求号先变，标题随后获焦并滚动。沿用滚动前的鼠标位置会点空。现有浏览器回归等目标标题获得焦点再量取坐标，仍按真实点击、逐字节相等及另一进程复核验收。未延长超时，未改变产品交互。远端原日志没有鼠标坐标，无法单凭日志确定那一次的具体落点。
+
+本机常规交班和整页补测都通过。受控延迟中，新检查等到正确标题获焦后一次点击取得预期文件。RPF-447 的 `2a439812c9c3c809d6341679954ab3ed2aed9a58` 保留[首次失败](https://github.com/MyKr-YSteinsK/runproof/actions/runs/49003703442/attempts/1)，[第二次运行](https://github.com/MyKr-YSteinsK/runproof/actions/runs/49003703442/attempts/2)通过 803 项产品检查。[Canonical Gate](https://github.com/MyKr-YSteinsK/runproof/actions/runs/49003703470) 必需 987 项，982 项通过，5 项允许跳过，缺口 0。本次修订的最终提交、两类检查和接收目录见 `.local/rpf-448/delivery.json`。未发行。
+
 ### RPF-447
 
 [网页接收整份改版报告](https://github.com/MyKr-YSteinsK/runproof/issues/336) · [操作](../项目源文件/RUNBOOK.md#检查改版风险) · [证据](../项目源文件/HANDOFF_INDEX.md#改版前后的建议)。原先网页将可在终端复算的三版报告误判为附件不完整。现可用一份 HTML 和另行取得的指纹重建全文，通过后再补测或取回答卷。网页仅使用内置合成样本。独立核验仍要两组原件。
