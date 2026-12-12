@@ -283,7 +283,8 @@ def recheck_additional_snapshot(intent, intent_sha256, path, expected_sha256, *,
 def compare_snapshots(original, additional, *, original_pin, additional_pin):
     comparable = additional_pin is not None
     combined = additional
-    if comparable and {original["status"], additional["status"]} == {"CONFIRMED_COMMITTED", "CONFIRMED_ROLLED_BACK"}:
+    if comparable and (original.get("reason") == "CONTRADICTORY_EVIDENCE"
+                       or {original["status"], additional["status"]} == {"CONFIRMED_COMMITTED", "CONFIRMED_ROLLED_BACK"}):
         combined = {"status": "NEEDS_REVIEW", "reason": "CONTRADICTORY_EVIDENCE"}
     if comparable and original_pin == additional_pin:
         combined = combined | {"sameSnapshot": True}
@@ -303,7 +304,8 @@ def _verify_files(args, investigate):
             intent, note["intentSha256"], args.additional_snapshot, args.additional_snapshot_sha256)
         comparison = compare_snapshots(original, additional, original_pin=original_note["snapshotSha256"],
                                        additional_pin=additional_note["snapshotSha256"] if additional_note else None)
-        if comparison["status"] != additional["status"]:
+        if (comparison["status"] != additional["status"]
+                or comparison["reason"] != additional["reason"]):
             additional_note = None
         return comparison, additional_note
 

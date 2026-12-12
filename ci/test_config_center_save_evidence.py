@@ -421,6 +421,32 @@ class ConfigCenterHandoffTests(unittest.TestCase):
                 })
                 self.assertIn("evidence is contradictory", human)
 
+    def test_internal_conflict_survives_normal_supplements_in_cli_and_agent(self):
+        intent, saved = observations()
+        rollback = {"kind": ROLLBACK_KIND, "httpStatus": 500, "serverLogSha256": "d" * 64}
+        conflict = saved | {"rollback": rollback}
+        rolled = conflict | {"receipt": None, "originalHistory": None, "current": intent["before"],
+                             "historyCount": 0, "namespaceRevision": 0}
+        self.intent_file = self.folder / "intent.json"
+        note = verified_handoff(inspect_save(intent, conflict), 1, write_json(self.intent_file, intent),
+                                write_json(self.snapshot_file, conflict))
+        raw = handoff_text(note).encode("ascii")
+        (self.folder / "handoff.txt").write_bytes(raw)
+        self.handoff_file.write_bytes(raw)
+        path = self.folder / "additional-snapshot.json"
+        for extra in (saved, rolled, saved | {"receipt": None}):
+            pin = write_json(path, extra)
+            code, output, _ = self.check(*self.received, "--snapshot", str(self.snapshot_file),
+                "--additional-snapshot", str(path), "--additional-snapshot-sha256", pin, "--print-handoff")
+            self.assertEqual(code, 2)
+            agent = config_save.inspect(self.folder, "original", "original", sha256(raw).hexdigest(),
+                                        additional_snapshot_sha256=pin)
+            self.assertEqual(agent["next"], "MANUAL_REVIEW_NO_REPLAY")
+            for pair in (json.loads(output), agent):
+                self.assertEqual((pair["status"], pair["reason"]), ("NEEDS_REVIEW", "CONTRADICTORY_EVIDENCE"))
+                self.assertEqual(pair["original"]["reason"], "CONTRADICTORY_EVIDENCE")
+                self.assertEqual(pair["additional"]["status"], inspect_save(intent, extra)["status"])
+
     def test_config_rollback_guidance_requires_confirmed_no_effect(self):
         intent, snapshot = observations()
         self.intent_file = self.folder / "intent.json"
