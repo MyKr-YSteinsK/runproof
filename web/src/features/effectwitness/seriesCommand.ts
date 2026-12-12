@@ -94,3 +94,33 @@ export function comparisonCommand(input: OpenSeries, row: SeriesRow, locale: Loc
   lines.push("& $py -E -S -B -X utf8 -m integrations.openjiuwen.investigate_series " + args.join(" ") + " --summary " + summary);
   return lines.join("\n");
 }
+
+export type Capture = Source | "register" | "reconnect";
+
+export function captureCommand(input: OpenSeries, row: SeriesRow, locale: Locale, mode: Capture) {
+  const { lines, args, prompt, t } = selectedParts(input, row, locale);
+  const connector = mode === "register" || mode === "reconnect" || mode === "mcp";
+  if (!connector && !sources.includes(mode)) throw Error("INVALID_SELECTION");
+  if (connector) {
+    args.push(mode === "register" ? "--register" : "--probe");
+    if (mode === "reconnect") {
+      args.push("--connector", prompt("$rpConnector", "workswarm.json"),
+        prompt("$rpConnectorPin", t("另行保留的连接文件 SHA-256", "Separate connector SHA-256")), "--reconnect");
+    } else {
+      const label = t("在 .local 下使用的目录名，留空用默认值", "Folder name under .local, blank for default");
+      args.push("--scope", prompt("$rpScope", label));
+      lines.push("if (-not $rpScope) { $rpScope = 'jiuwenswarm-handoff' }");
+    }
+  } else args.push("--agent-brief", "--engine", mode);
+  if (mode !== "register") {
+    args.push("--save-brief", prompt("$rpOutput", t("在 .local 下另存为新 JSON 文件", "New JSON file under .local")));
+    if (mode === "openjiuwen") {
+      lines.push("$rpAudit = $rpOutput + '.audit'");
+      args.push("--audit-dir", "$rpAudit");
+    }
+  }
+  const python = mode === "direct" ? "& $py -E -S" : "& $sdkPy -E -s";
+  const script = connector ? "integrations.jiuwenswarm.prepare_series" : "integrations.openjiuwen.investigate_series";
+  lines.push(python + " -B -X utf8 -m " + script + " " + args.join(" ") + " --summary " + t("zh-CN", "en-US"));
+  return lines.join("\n");
+}

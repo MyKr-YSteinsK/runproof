@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useI18n } from "../../i18n";
 import { CopyVerificationCommand } from "./CopyVerificationCommand";
+import { AgentCapture } from "./AgentCapture";
 import { downloadEvidence } from "./evidenceDownload";
 import { type OpenSeries, selectedDossier } from "./seriesKit";
 import { type ReviewEngine, seriesCommand } from "./seriesCommand";
@@ -68,5 +69,6 @@ export function SeriesTransfer({ opened, row }: { opened: OpenSeries; row: Serie
       <p>{t("退出码 0 表示无待办，2 表示仍需人工，3 表示核验未通过。请同时核对输出中的状态。",
         "Check the output status. Exit 0 means no holds, 2 means review remains, and 3 means verification failed.")}</p>
     </details>
+    {inventory && output && <AgentCapture opened={opened} row={row} />}
   </section>;
 }

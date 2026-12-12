@@ -82,7 +82,9 @@
 .ar-files code { user-select: all; }
 .ar-recheck { border-top: 1px solid var(--ew-line); margin: 15px 0 5px; padding-top: 15px; }
 .ar-recheck h3 { color: var(--ew-ink); }
-.ar-recheck label { font-weight: 650; }
+.ar-recheck label, .ar-capture label { font-weight: 650; }
+.ar-capture label { display: block; margin: 12px 0; }
+.ar-capture select { display: block; margin-top: 6px; max-width: 375px; font-size: 14px; }
 .ar-recheck select { display: block; margin-top: 6px; max-width: 375px; font-size: 14px; }
 .ar-recheck pre { font: 12px/1.55 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere;
   padding: 12px; border-radius: 8px; color: #e2fcf7; background: #10262b; user-select: all; }

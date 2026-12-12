@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { recordedComparison } from "./seriesAgentPractice";
 import type { Source } from "./seriesAgentReports";
-import { comparisonCommand } from "./seriesCommand";
+import { comparisonCommand, captureCommand } from "./seriesCommand";
 import { loadExercise } from "./seriesPractice";
 
 describe("offline Agent reply commands", () => {
@@ -28,5 +28,23 @@ describe("offline Agent reply commands", () => {
     expect(() => comparisonCommand(kit, row, "en-US", { ...result, sha256: "bad'" }, "comparison")).toThrow();
     const spoof = { ...result, reports: [{ ...result.reports[0], source: "invalid'" as Source }] };
     expect(() => comparisonCommand(kit, row, "en-US", spoof, "separate")).toThrow();
+  });
+
+  it("captures only the selected kit reply and isolates connector operations", async () => {
+    const kit = await loadExercise();
+    const row = kit.series.rows[0];
+    for (const mode of ["direct", "langgraph", "pydantic-ai", "openjiuwen", "mcp", "register", "reconnect"] as const) {
+      const cmd = captureCommand(kit, row, "en-US", mode);
+      expect(cmd).toContain("--kit $rpKit '" + kit.sha256 + "' --investigate-key '" + row.key + "'");
+      expect(cmd.includes("--save-brief $rpOutput")).toBe(mode !== "register");
+      expect(cmd.includes("--audit-dir")).toBe(mode === "openjiuwen");
+      expect(cmd.includes("--register")).toBe(mode === "register");
+      expect(cmd.includes("--probe")).toBe(mode === "mcp" || mode === "reconnect");
+      expect(cmd.includes("--connector $rpConnector $rpConnectorPin --reconnect")).toBe(mode === "reconnect");
+      expect(cmd.includes("& $py -E -S ")).toBe(mode === "direct");
+      expect(cmd).not.toContain("--acknowledge-manual");
+    }
+    expect(() => captureCommand({ ...kit, inventory: null }, row, "en-US", "mcp")).toThrow();
+    expect(() => captureCommand(kit, row, "zh-CN", "bad" as Source)).toThrow();
   });
 });
