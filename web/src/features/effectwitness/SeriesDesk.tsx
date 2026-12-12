@@ -4,6 +4,7 @@ import { decision, domainName, SeriesCase } from "./SeriesCase";
 import { SeriesTransfer } from "./SeriesTransfer";
 import { SeriesImpact } from "./SeriesImpact";
 import { AgentExercise } from "./AgentExercise";
+import { AgentFileReview } from "./AgentFileReview";
 import { type OpenSeries, openSeriesFile } from "./seriesKit";
 import { loadExercise } from "./seriesPractice";
 import "./seriesDesk.css";
@@ -82,6 +83,7 @@ function Investigation({ opened, practice, compare }: { opened: OpenSeries } & M
         </li>)}</ul>
       </aside>
       {row ? <div key={row.key} className="sr-selection"><SeriesCase row={row} />
+        {!practice && <AgentFileReview opened={opened} row={row} expanded={compare} />}
         <SeriesTransfer opened={opened} row={row} /></div> :
         <div className="sr-empty"><p>{t("没有符合条件的请求。", "No matching requests.")}</p>
           <button type="button" onClick={() => { setQuery(""); setFilter("all"); }}>{t("清除筛选", "Clear filters")}</button></div>}
@@ -170,6 +172,8 @@ export function SeriesDesk({ back, compare }: { back: ReactNode; compare: boolea
         "One configuration save, five ways to inspect it. Test the replies against three handoffs.")
         : practice ? t("同一笔保存，为什么先说成功，后来又说回滚？从三批材料里找出原因。",
         "One save was reported as committed and later rolled back. Inspect three synthetic handoffs to see which requests to hold.")
+        : compare ? t("先打开整组原件，选中一笔请求，再核对这笔的对照文件或 Agent 回复。",
+          "Open a complete kit, select a request, then check its comparison or individual replies.")
         : t("按原请求查阅多次交班，只读核对，不发起业务操作。",
           "Follow a request across handoffs. Read-only checks never submit business operations.")}</p></div>
       <div role="group" aria-label={t("材料来源", "Evidence source")}>
