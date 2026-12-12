@@ -479,6 +479,27 @@ class SavedReviewBatchTests(unittest.TestCase):
             self.assertEqual(Path(entry["cwd"]).parent, received / "jiuwenswarm")
             self.assertEqual(list(sibling.iterdir()), [])
 
+    def test_verify_existing_desktop_connection_keeps_its_owner_and_rejects_stale_settings_before_launch(self):
+        options, path, pin, verify = self.desktop()
+        verify.return_value.update(status="MANUAL_REVIEW_REQUIRED", provider_requests=0)
+        values = [options[1], *options[2:], "--connector", str(path), pin]
+        exported = json.loads(path.read_bytes())["mcpServers"]["runproof-saved-batch"]
+        with (patch.object(probe_saved_batch, "version", return_value="1.30.0"),
+              patch.object(probe_saved_batch, "probe", AsyncMock(return_value=verify.return_value)) as run,
+              patch.object(probe_saved_batch, "prepare_received_batch") as temporary):
+            code, outcome = self.call(*values, main=probe_saved_batch.main)
+            self.assertEqual((code, outcome["connector_sha256"]), (2, pin))
+            run.assert_awaited_once_with(exported | {"cwd": str(self.root)})
+            self.assertTrue(path.is_file() and (path.parent / "entry.json").is_file())
+            changed = self.root / ".local/moved"
+            Path(options[1]).rename(changed)
+            for argv, reason in (([str(changed), *values[1:]], "CONNECTOR_STALE"),
+                                 ([*values[:-1], "1" * 64], "CONNECTOR_DIGEST_MISMATCH")):
+                self.assertEqual(self.call(*argv, main=probe_saved_batch.main),
+                                 (3, {"status": "REJECTED", "reason": reason}))
+            self.assertEqual(run.await_count, 1)
+            temporary.assert_not_called()
+
     def test_handoff_refuses_an_existing_directory_and_cleans_an_unverified_copy(self):
         args = self.entry("runproof-config-save", "config-original", "b")
         report = self.root / ".local" / "forged.json"

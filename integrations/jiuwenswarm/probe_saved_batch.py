@@ -9,7 +9,7 @@ import re
 
 from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical, strict
 
-from .prepare_saved_batch import prepare_received_batch
+from .prepare_saved_batch import desktop_probe_entry, prepare_received_batch
 from .saved_files import DEFAULT_SCOPE
 
 
@@ -74,16 +74,22 @@ def main(argv=None):
     parser.add_argument("directory", type=Path)
     parser.add_argument("--index-sha256", type=str.lower, required=True)
     parser.add_argument("--scope", default=DEFAULT_SCOPE)
+    parser.add_argument("--connector", nargs=2, metavar=("FILE", "SHA256"),
+                        help="test the exact saved WorkSwarm import and its isolated working directory")
     args = parser.parse_args(argv)
     try:
         sdk_version = version("mcp")
-        entry, expected = prepare_received_batch(args.directory, args.index_sha256, scope=args.scope)
+        if args.connector:
+            entry, expected = desktop_probe_entry(args.directory, args.index_sha256, args.connector)
+        else:
+            entry, expected = prepare_received_batch(args.directory, args.index_sha256, scope=args.scope)
         try:
             checked = asyncio.run(asyncio.wait_for(probe(entry), timeout=30))
             if canonical(checked) != canonical(expected):
                 raise ValueError("BATCH_MCP_RESULT_MISMATCH")
         finally:
-            Path(entry["cwd"]).rmdir()
+            if not args.connector:
+                Path(entry["cwd"]).rmdir()
     except (PackageNotFoundError, ImportError):
         print(json.dumps({"status": "REJECTED", "reason": "BATCH_MCP_SDK_UNAVAILABLE"}))
         return 3
@@ -94,7 +100,8 @@ def main(argv=None):
         reason = str(error) if isinstance(error, ValueError) else "BATCH_MCP_PROBE_UNAVAILABLE"
         print(json.dumps({"status": "REJECTED", "reason": reason}))
         return 3
-    print(json.dumps({"status": checked["status"], "checked": checked["checked"], "manual_review": checked["manual_review"],
+    binding = {"connector_sha256": args.connector[1].lower()} if args.connector else {}
+    print(json.dumps({**binding, "status": checked["status"], "checked": checked["checked"], "manual_review": checked["manual_review"],
                       "handoff": checked["handoff"], "mcp_version": sdk_version, "tool": "inspect_saved_batch",
                       "provider_requests": checked["provider_requests"]}, sort_keys=True))
     return 2 if checked["manual_review"] else 0

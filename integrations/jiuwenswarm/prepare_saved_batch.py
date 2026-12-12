@@ -101,6 +101,21 @@ def inspect_connector(directory, index_pin, connector):
     return server, checked, changes
 
 
+def desktop_probe_entry(directory, index_pin, connector):
+    server, checked, changes = inspect_connector(directory, index_pin, connector)
+    if changes:
+        raise ValueError("CONNECTOR_STALE")
+    # Rebuild the exact launch from trusted local inputs. Never run the command from a JSON document.
+    owner = Path(server["args"][8])
+    directory = require_received_directory(ROOT, directory)
+    arguments = ["-B", "-m", "integrations.jiuwenswarm.mcp_readonly", "--handoff-directory", str(directory),
+                 "--index-sha256", index_pin.lower(), "--owner-directory", str(owner)]
+    launch = {"command": sys.executable, "args": arguments, "env": owner_environment(ROOT, owner)}
+    if server != launch:
+        raise ValueError("INVALID_WORKSWARM_CONNECTOR")
+    return launch | {"cwd": str(ROOT)}, checked
+
+
 def connector_file(entry):
     data = registration_bytes(workswarm_connector(entry))
     return {"connector": str(Path(entry["cwd"]) / "workswarm.json"), "sha256": sha256(data).hexdigest()}
