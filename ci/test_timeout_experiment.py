@@ -326,6 +326,60 @@ class CompetitionStartupTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "UNKNOWN_STRATEGY"):
             agent.answer(raw, "control-*", lambda *_: self.fail("SDK entered"))
 
+    def test_answer_engines_allow_one_proposal_and_no_acknowledgement(self):
+        from demo import decision_questions as q
+        from integrations.openjiuwen import answer_questions as agent
+
+        raw = canonical(q.questions(self.decision_sources()))
+        reference = agent.answer(raw, "readback")[0]
+
+        def answer(engine):
+            return agent.answer(raw, "readback", engine=engine)
+
+        def graph(inspect, *, pause_for):
+            result = inspect()
+            self.assertIsNone(pause_for(result))
+            return dict(result, engine="langgraph", sdk_version="test", verified_batches=1,
+                        manual_interrupt=False, handoff_acknowledged=False)
+
+        with patch("integrations.langgraph.review.run_review", side_effect=graph):
+            self.assertEqual(answer("langgraph"), (reference, "test"))
+        for change in ({"engine": "openjiuwen"}, {"verified_batches": True}, {"manual_interrupt": 0},
+                       {"handoff_acknowledged": True}, {"advice": {}}, {"sdk_version": " "}, {"extra": None}):
+            with self.subTest(change=change), patch("integrations.langgraph.review.run_review",
+                    side_effect=lambda *a, **kw: graph(*a, **kw) | change), self.assertRaisesRegex(ValueError, "WORKFLOW_"):
+                answer("langgraph")
+
+        def tool(name, suggest, arguments, prompt):
+            self.assertEqual(name, "propose_dispositions")
+            self.assertEqual(arguments, {"handout": strict(raw)})
+            return suggest(**arguments)
+
+        with patch.object(agent, "version", return_value="test"), patch(
+                "integrations.pydantic_ai.review_saved.call_fixed_tool", side_effect=tool):
+            self.assertEqual(answer("pydantic-ai"), (reference, "test"))
+        for runner in (lambda *a: tool(*a) | {"extra": True}, lambda *a: [tool(*a), tool(*a)],
+                       lambda _, suggest, *__: suggest({"answer_key": []}), lambda *_: {"advice": strict(reference)}):
+            with patch.object(agent, "version", return_value="test"), patch(
+                    "integrations.pydantic_ai.review_saved.call_fixed_tool", side_effect=runner
+            ), self.assertRaisesRegex(ValueError, "WORKFLOW_"):
+                answer("pydantic-ai")
+        with self.assertRaisesRegex(ValueError, "UNKNOWN_ENGINE"):
+            answer("unknown")
+
+    def test_duplicate_answer_options_never_run_an_engine(self):
+        from integrations.openjiuwen import answer_questions as agent
+
+        for flags in (["--engine", "langgraph", "--engine", "python"],
+                      ["--strategy", "control-retry-unread-refund", "--strategy", "readback"],
+                      ["--engine", "openjiuwen", "--audit-dir", "a", "--audit-dir", "b"],
+                      ["--save-advice", "other.json"]):
+            with self.subTest(flags=flags), patch.object(agent, "execute") as run, patch("sys.stderr", StringIO()):
+                with self.assertRaises(SystemExit) as err:
+                    agent.main(["handout.json", "0" * 64, "--save-advice", "test.json", *flags])
+                self.assertEqual(err.exception.code, 2)
+                run.assert_not_called()
+
     def test_invalid_questions_are_rejected_before_entering_the_sdk(self):
         from demo import decision_questions as q
         from integrations.openjiuwen import answer_questions as agent

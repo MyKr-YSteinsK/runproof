@@ -2,14 +2,16 @@
 
 import argparse
 from hashlib import sha256
+from importlib.metadata import version
 from pathlib import Path
 import re
 
 from . import decision_handout as q
-from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical, strict
+from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical
 
 
 STRATEGIES = ("readback", "always-continue", "control-hold-rollback", "control-retry-unread-refund")
+ENGINES = ("python", "openjiuwen", "pydantic-ai", "langgraph")
 
 
 def proposed_action(task, facts, strategy):
@@ -28,13 +30,57 @@ def proposed_action(task, facts, strategy):
     return "hold"
 
 
-def answer(raw, strategy, run=None):
+def _local_engine(engine, read, suggest):
+    if engine == "langgraph":
+        from integrations.langgraph.review import run_review
+
+        # This graph proposes actions only. It has no path to a human sign-off.
+        return run_review(lambda: suggest(read()), pause_for=lambda _: None)
+    if engine == "pydantic-ai":
+        from integrations.pydantic_ai.review_saved import call_fixed_tool
+
+        def propose_dispositions(handout: dict) -> dict:
+            """Propose six actions from the public observations alone."""
+            return suggest(handout)
+
+        reply = call_fixed_tool("propose_dispositions", propose_dispositions, {"handout": read()},
+                                "Suggest actions for this handout. Do not execute them.")
+        if not isinstance(reply, dict) or set(reply) != {"advice"}:
+            raise ValueError("WORKFLOW_REPLY_MISMATCH")
+        return reply | {"engine": engine, "sdk_version": version("pydantic-ai-slim")}
+    raise ValueError("UNKNOWN_ENGINE")
+
+
+def _checked_reply(output, engine, expected):
+    if not isinstance(output, dict):
+        raise ValueError("WORKFLOW_REPLY_MISMATCH")
+    sdk = output.get("sdk_version")
+    metadata = {"engine": engine, "sdk_version": sdk}
+    if engine == "openjiuwen":
+        audit = output.get("audit_dir")
+        if not isinstance(audit, str) or not audit.strip():
+            raise ValueError("WORKFLOW_REPLY_MISMATCH")
+        metadata["audit_dir"] = audit
+    if engine == "langgraph":
+        metadata.update(verified_batches=1, manual_interrupt=False, handoff_acknowledged=False)
+    if (not isinstance(sdk, str) or not sdk.strip() or "advice" not in output
+            or canonical({k: v for k, v in output.items() if k != "advice"}) != canonical(metadata)
+            or canonical(output["advice"]) != expected):
+        raise ValueError("WORKFLOW_REPLY_MISMATCH")
+    return expected, sdk
+
+
+def answer(raw, strategy, run=None, *, engine=None):
     """An SDK must relay the one actual reply unchanged. Never ask a policy for another answer."""
     data = q.read_handout(raw)
     if strategy not in STRATEGIES:
         raise ValueError("UNKNOWN_STRATEGY")
     pin = sha256(raw).hexdigest()
-    if run is None:
+    if engine is None:
+        engine = "openjiuwen" if run is not None else "python"
+    if (run is not None) != (engine == "openjiuwen"):
+        raise ValueError("WORKFLOW_ENGINE_MISMATCH")
+    if engine == "python":
         return canonical(propose(data, strategy, pin)), None
 
     calls = []
@@ -54,13 +100,10 @@ def answer(raw, strategy, run=None):
         replies.append(canonical(response))
         return {"advice": response}
 
-    output = run(read, suggest)
-    if (calls != ["read", "suggest"] or len(replies) != 1 or not isinstance(output, dict)
-            or set(output) != {"advice", "engine", "sdk_version", "audit_dir"}
-            or output["engine"] != "openjiuwen" or not isinstance(output["sdk_version"], str)
-            or not output["sdk_version"].strip() or canonical(output["advice"]) != replies[0]):
+    output = run(read, suggest) if run is not None else _local_engine(engine, read, suggest)
+    if calls != ["read", "suggest"] or len(replies) != 1:
         raise ValueError("WORKFLOW_REPLY_MISMATCH")
-    return replies[0], output["sdk_version"]
+    return _checked_reply(output, engine, replies[0])
 
 
 def propose(data, strategy, pin):
@@ -110,10 +153,17 @@ def execute(args):
         def run(read, suggest):
             return run_readonly_workflow(read, suggest, args.audit_dir)
 
-    response, sdk = answer(raw, args.strategy, run)
+    response, sdk = answer(raw, args.strategy, run, engine=args.engine)
     saved = q.deliver(response, [], save=path)
     return {**saved, "engine": args.engine, "strategy": args.strategy, "sdk_version": sdk,
             "questions_sha256": args.sha256, "answers": 6, "provider_requests": 0, "writes_authorized": False}
+
+
+class Once(argparse.Action):
+    def __call__(self, parser, namespace, values, option_string=None):
+        if getattr(namespace, self.dest, None) is not None:
+            raise argparse.ArgumentError(self, "supply this option only once")
+        setattr(namespace, self.dest, values)
 
 
 def main(argv=None):
@@ -121,14 +171,14 @@ def main(argv=None):
     parser.add_argument("file", type=Path, help="questions JSON under .local")
     parser.add_argument("sha256")
     action = parser.add_mutually_exclusive_group(required=True)
-    action.add_argument("--save-advice", type=Path, help="run a fixed local policy")
-    action.add_argument("--save-task", type=Path, help="send public facts and an empty reply template to another Agent")
-    action.add_argument("--check-task", nargs=2, metavar=("FILE", "SHA256"), help="recompute a public Agent task")
-    action.add_argument("--save-sheet", type=Path, help="write a standalone offline answer form")
-    action.add_argument("--check-sheet", nargs=2, metavar=("FILE", "SHA256"), help="verify an offline answer form")
-    parser.add_argument("--engine", choices=("python", "openjiuwen"))
-    parser.add_argument("--audit-dir", type=Path, help="new directory under .local for the openJiuwen SDK")
-    parser.add_argument("--strategy", choices=STRATEGIES,
+    action.add_argument("--save-advice", action=Once, type=Path, help="run a fixed local policy")
+    action.add_argument("--save-task", action=Once, type=Path, help="send public facts and an empty reply template to another Agent")
+    action.add_argument("--check-task", action=Once, nargs=2, metavar=("FILE", "SHA256"), help="recompute a public Agent task")
+    action.add_argument("--save-sheet", action=Once, type=Path, help="write a standalone offline answer form")
+    action.add_argument("--check-sheet", action=Once, nargs=2, metavar=("FILE", "SHA256"), help="verify an offline answer form")
+    parser.add_argument("--engine", action=Once, choices=ENGINES)
+    parser.add_argument("--audit-dir", action=Once, type=Path, help="new directory under .local for the openJiuwen SDK")
+    parser.add_argument("--strategy", action=Once, choices=STRATEGIES,
                         help="Fixed suggestion rules only. The control-* variants deliberately introduce "
                              "synthetic mistakes. No model or business tool runs.")
     args = parser.parse_args(argv)
