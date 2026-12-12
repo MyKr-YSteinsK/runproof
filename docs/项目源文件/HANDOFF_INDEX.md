@@ -4,7 +4,7 @@
 
 ## 单笔调查与接手
 
-RPF-364～373 的[操作手册](RUNBOOK.md#按原请求调查补件和接手)和[逐批验收](../project/STAGE_CLOSEOUT.md#按请求调查补件与接手)对应本机 `.local/rpf-373/`。从 `delivery.json` 查十份 Issue、提交、SDK 与远端检查，从 `packages-final.json` 查两种工程包的实际位置和指纹。`evidence-index.json` 记录验收压缩包的指纹，内部 `index.json` 列出各文件。
+RPF-364～374 的[操作手册](RUNBOOK.md#按原请求调查补件和接手)和[逐批验收](../project/STAGE_CLOSEOUT.md#按请求调查补件与接手)对应本机 `.local/rpf-374/`。从 `delivery.json` 查十一份 Issue、提交、SDK 与远端检查，从 `packages-final.json` 查两种工程包的实际位置和指纹。`evidence-index.json` 记录验收压缩包的指纹，内部 `index.json` 列出各文件。
 
 ## 阶段资料与压缩包
 

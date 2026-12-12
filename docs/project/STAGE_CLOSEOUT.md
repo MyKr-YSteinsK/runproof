@@ -12,8 +12,9 @@
 | [367](https://github.com/MyKr-YSteinsK/runproof/issues/256) | 直接核验和两种本机 SDK 的三笔调查一致。工具删掉待办、重复调用、错指纹的对照均拒绝。见 `.local/rpf-367/sdk.json`。 |
 | [368](https://github.com/MyKr-YSteinsK/runproof/issues/257) · [369](https://github.com/MyKr-YSteinsK/runproof/issues/258) · [370](https://github.com/MyKr-YSteinsK/runproof/issues/259) | 时间线保留原件、补件、来源和版本。回执范围和当前待办分开筛选。同号不同工具不会串案。 |
 | [371](https://github.com/MyKr-YSteinsK/runproof/issues/260) · [372](https://github.com/MyKr-YSteinsK/runproof/issues/261) · [373](https://github.com/MyKr-YSteinsK/runproof/issues/262) | 单笔命令带两批索引、比较指纹及可选回执。网页实拷的命令在错回执或错批时退出 3。已接手仍在等待的案例见 `.local/rpf-372/browser.log`。 |
+| [374](https://github.com/MyKr-YSteinsK/runproof/issues/263) | 首次 Web 包被独立验包器拒绝，见 `.local/rpf-373/final-web-admission.json`。新增模块精确登记后，原 ZIP 与上一轮旧包通过。缺一份、两份内容不一致和额外同名变体被拒绝。见 `.local/rpf-374/recheck-fixed.log` 和 `admission.log`。 |
 
-[操作入口](../项目源文件/RUNBOOK.md#按原请求调查补件和接手) · [证据定位](../项目源文件/HANDOFF_INDEX.md)。本机 `.local/rpf-373/delivery.json` 按最终提交记录包、测试、产品检查和发行检查。仅使用合成材料和离线固定工具，未调用模型或执行真实业务写入。
+[操作入口](../项目源文件/RUNBOOK.md#按原请求调查补件和接手) · [证据定位](../项目源文件/HANDOFF_INDEX.md)。本机 `.local/rpf-374/delivery.json` 按最终提交记录包、测试、产品检查和发行检查。仅使用合成材料和离线固定工具，未调用模型或执行真实业务写入。
 
 ## 连接搬迁与恢复
 
