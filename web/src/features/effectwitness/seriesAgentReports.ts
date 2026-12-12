@@ -10,7 +10,7 @@ type Claim = {
   source: Source; version?: string; paused?: boolean; acknowledged?: boolean; connections?: number;
 };
 export type RestoredReply = Claim & { sha256: string; file: Blob; metadata: Fields };
-const schema = "runproof.investigation-comparison/v1";
+export const comparisonSchema = "runproof.investigation-comparison/v1";
 const invalid = () => new Error("INVALID_AGENT_RECORD");
 const hash = async (blob: Blob) => evidenceSha256(await blob.arrayBuffer());
 
@@ -63,7 +63,7 @@ function version(value: unknown) {
   return value;
 }
 
-function claim(meta: Fields, pending: number): Claim {
+export function claim(meta: Fields, pending: number): Claim {
   if (!Object.keys(meta).length) return { source: "direct" };
   if (exact(meta, ["engine"]) && record(meta.engine)) {
     const data = meta.engine;
@@ -109,7 +109,7 @@ async function verifyFacts(expected: BriefFacts, received: unknown) {
 
 export async function openAgentComparison(opened: OpenSeries, row: SeriesRow, input: EvidenceFile, expected: string) {
   const { value, pin } = await readPinnedJson(input, expected, "COMPARISON", 96 * 1024);
-  if (!record(value) || !exact(value, ["schema", "facts", "reports"]) || value.schema !== schema ||
+  if (!record(value) || !exact(value, ["schema", "facts", "reports"]) || value.schema !== comparisonSchema ||
       !Array.isArray(value.reports) || !value.reports.length || value.reports.length > 5) throw invalid();
   const file = canonicalFile(value);
   if (await hash(file) !== pin) throw invalid();
