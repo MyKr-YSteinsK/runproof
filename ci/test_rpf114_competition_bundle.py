@@ -25,7 +25,9 @@ BATCH_MEMBERS = {f"{prefix}/{name}" for prefix in ("app", "source") for name in 
 HISTORY_FILE = "integrations/openjiuwen/request_history.py"
 HISTORY_MEMBERS = {"app/" + HISTORY_FILE, "source/" + HISTORY_FILE}
 SERIES_FILE = "integrations/openjiuwen/investigate_series.py"
-SERIES_MEMBERS = {"app/" + SERIES_FILE, "source/" + SERIES_FILE}
+KIT_FILE = "integrations/openjiuwen/series_kit.py"
+SERIES_FILES = {SERIES_FILE, KIT_FILE}
+SERIES_MEMBERS = {f"{prefix}/{name}" for prefix in ("app", "source") for name in SERIES_FILES}
 WORKSWARM_FILES = {f"integrations/jiuwenswarm/{name}" for name in (
     "__init__.py", "mcp_readonly.py", "prepare_saved_batch.py", "probe_saved_batch.py", "requirements.txt",
 )}
@@ -98,7 +100,7 @@ def check_batch_verifier_members(files):
     if series:
         if not SERIES_MEMBERS <= files.keys():
             raise ValueError("SERIES_MEMBERS")
-        if files["app/" + SERIES_FILE] != files["source/" + SERIES_FILE]:
+        if any(files["app/" + name] != files["source/" + name] for name in SERIES_FILES):
             raise ValueError("SERIES_SOURCE_MISMATCH")
     history = series or bool(HISTORY_MEMBERS & files.keys()) or any(
         b"--investigate-key" in files.get(prefix + "START_HERE.zh-CN.md", b"")
@@ -316,7 +318,7 @@ class AdmissionTests(unittest.TestCase):
             self.assertTrue(member_admitted(name, stat.S_IFREG | 0o644))
             self.assertFalse(member_admitted(name.replace("series", "series_extra"), stat.S_IFREG | 0o644))
             with self.assertRaisesRegex(ValueError, "^SERIES_MEMBERS$"):
-                check_batch_verifier_members(old | {name: b"partial"})
+                check_batch_verifier_members({k: v for k, v in current.items() if k != name})
             with self.assertRaisesRegex(ValueError, "^SERIES_SOURCE_MISMATCH$"):
                 check_batch_verifier_members(current | {name: b"changed"})
         with self.assertRaisesRegex(ValueError, "^SERIES_MEMBERS$"):

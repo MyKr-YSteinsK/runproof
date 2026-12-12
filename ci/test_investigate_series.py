@@ -327,6 +327,81 @@ class SeriesTests(unittest.TestCase):
             self.assertTrue(all(p in text.getvalue() for p in phrases))
             self.assertNotIn("other", text.getvalue())
 
+    def test_self_contained_kit_recomputes_after_removing_every_original_directory(self):
+        first = self.handoff("held", self.entry(None), self.entry(None, "other-private"))
+        later = self.handoff("confirmed", self.entry(DONE))
+        receipt = self.receipt(first, "received", "original", "other-private")
+        kit = self.local / "all.json"
+        code, written = self.call(*first, *later, *receipt, "--save-kit", str(kit))
+        self.assertEqual((code, written.pop("kit")), (2, {"status": "SAVED", "sha256": digest(kit)}))
+        independent = Path(self.enterContext(TemporaryDirectory())).resolve()
+        moved = independent / "received kit.json"
+        moved.write_bytes(kit.read_bytes())
+        # Only the received file exists under this new verifier root.
+        with (patch.object(investigate_series, "ROOT", independent), patch.object(batch_handoff, "ROOT", independent),
+              patch.object(review_batch, "ROOT", independent)):
+            args = ["--kit", str(moved), digest(moved).upper()]
+            status, verified = self.call(*args)
+            self.assertEqual((status, verified.pop("kit")["status"]), (2, "VERIFIED_BY_RECOMPUTATION"))
+            self.assertEqual(written, verified)
+            self.assertFalse(list((independent / ".local").iterdir()))
+            out = independent / ".local" / "selected.json"
+            code, selected = self.call(*args, "--investigate-key", SAVE + ":original", "--save-dossier", str(out))
+            self.assertEqual((code, selected["pending"], selected["scope"]), (2, 1, "ONE"))
+            self.assertNotIn(b"other-private", out.read_bytes())
+            self.assertNotIn(b"index_json", out.read_bytes())
+            self.assertEqual(list((independent / ".local").iterdir()), [out])
+
+    def test_kit_rejects_rehashed_changes_and_removes_partial_extraction(self):
+        first = self.handoff("first", self.entry(DONE))
+        later = self.handoff("second", self.entry(BACK))
+        kit = self.local / "kit.json"
+        self.call(*first, *later, "--save-kit", str(kit))
+        self.assertEqual(self.call("--kit", str(kit), "a" * 64)[1]["reason"], "BATCH_REPORT_DIGEST_MISMATCH")
+        original = kit.read_bytes()
+        for field in ("extra", "missing", "role", "changed", "encoding", "verdict", "partial"):
+            with self.subTest(field=field):
+                value = json.loads(original)
+                files = value["files"]
+                series = value["dossier"]["series"]
+                entry = json.loads(series["handoffs"][1]["index_json"])["cases"][0]["entry.json"]
+                if field == "extra":
+                    files["../../unexpected"] = "YQ=="
+                elif field == "missing":
+                    del files[entry]
+                elif field == "role":
+                    source = series["handoffs"][1]
+                    source["index_json"] = source["index_json"].replace("entry.json", "../entry.json")
+                    source["index_sha256"] = sha256(source["index_json"].encode()).hexdigest()
+                elif field == "changed":
+                    files[entry] = "YQ=="
+                elif field == "encoding":
+                    files[entry] = "!"
+                elif field == "verdict":
+                    series["cases"][0]["action"] = "REVIEW_SAVED_EVIDENCE"
+                elif field == "partial":
+                    series["scope"] = "ONE"
+                kit.write_bytes(investigate_series.canonical(value) + b"\n")
+                code, rejected = self.call("--kit", str(kit), digest(kit))
+                self.assertEqual((code, rejected["status"]), (3, "REJECTED"))
+                self.assertNotIn("cases", rejected)
+                self.assertFalse(list(self.local.glob(".investigation-*")))
+
+    def test_kit_creation_rejects_ambiguous_scope_and_overlapping_destinations(self):
+        first = self.handoff("early", self.entry(None))
+        last = self.handoff("late", self.entry(DONE))
+        target = Path(last[1]) / "kit.json"
+        self.assertEqual(self.call(*first, *last, "--save-kit", str(target))[1]["reason"], "SERIES_OUTPUT_OVERLAPS_HANDOFF")
+        with self.assertRaises(SystemExit), redirect_stderr(StringIO()):
+            self.call(*first, *last, "--save-kit", str(target), "--investigate-key", SAVE + ":original")
+        self.assertFalse(target.exists())
+        output = self.local / "kit.json"
+        self.assertEqual(self.call(*first, *last, "--save-kit", str(output))[0], 0)
+        fingerprint = digest(output)
+        self.assertEqual(self.call(*first, *last, "--save-kit", str(output))[1]["reason"], "BATCH_REPORT_OUTPUT_EXISTS")
+        self.assertEqual(digest(output), fingerprint)
+        self.assertEqual(self.call("--kit", str(output), fingerprint)[0], 0)
+
     def test_pair_command_refuses_silent_last_receipt_or_handoff_wins(self):
         pair = ["--before-handoff", "one", "a", "--after-handoff", "two", "b", "--before-receipt", "doc", "c"]
         for start in (0, 3, 6):

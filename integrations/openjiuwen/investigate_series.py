@@ -14,10 +14,9 @@ from .compare_saved_batches import _identity, _key_cases, _observations
 from .manual_receipt import verify_against
 from .request_history import _need, check_history_engine, next_step
 from .review_batch import ROOT, requires_manual_review
+from .series_kit import MAX_BATCHES, MAX_RECEIPTS, bundle, originals
 
 
-MAX_BATCHES = 8
-MAX_RECEIPTS = 32
 MAX_DOSSIER_BYTES = (MAX_BATCHES + 4) * MAX_BYTES
 SCHEMA = "runproof.investigation-series/v1"
 OPPOSITE = {"CONFIRMED_COMMITTED", "CONFIRMED_ROLLED_BACK"}
@@ -173,20 +172,32 @@ def dossier_bytes(selected):
     return raw
 
 
+def _investigation(args):
+    if args.kit is None:
+        return investigate(read_series(args.handoff), args.receipt)
+    with originals(ROOT, args.kit) as (handoffs, receipts, expected):
+        current = investigate(read_series(handoffs), receipts)
+        if dossier_bytes(select_case(current, None)) != expected:
+            raise ValueError("SERIES_KIT_RESULT_MISMATCH")
+    return current
+
+
 def _dossier(args):
     stored = None
     if args.verify_dossier is not None:
         stored = read_report(args.verify_dossier, args.dossier_sha256, maximum=MAX_DOSSIER_BYTES)
-    for output in (args.save_dossier, args.audit_dir):
+    for output in (args.save_dossier, args.save_kit, args.audit_dir):
         if output is not None and any(output.resolve().is_relative_to(Path(directory).resolve())
-                                      for directory, _ in args.handoff):
+                                      for directory, _ in args.handoff or []):
             raise ValueError("SERIES_OUTPUT_OVERLAPS_HANDOFF")
-    if args.save_dossier and args.audit_dir and args.save_dossier.resolve().is_relative_to(args.audit_dir.resolve()):
+    target = args.save_dossier or args.save_kit
+    if target and args.audit_dir and target.resolve().is_relative_to(args.audit_dir.resolve()):
         raise ValueError("SERIES_OVERLAPPING_OUTPUTS")
-    selected = select_case(investigate(read_series(args.handoff), args.receipt), args.investigate_key)
+    selected = select_case(_investigation(args), args.investigate_key)
     raw = dossier_bytes(selected)
     if stored is not None and stored != raw:
         raise ValueError("SERIES_DOSSIER_RESULT_MISMATCH")
+    kit = bundle(ROOT, args.handoff, args.receipt, raw) if args.save_kit is not None else None
     if args.engine != "direct":
         selected["engine"] = check_history_engine(selected, args.engine, args.audit_dir)
     if args.save_dossier is not None:
@@ -194,6 +205,11 @@ def _dossier(args):
     if args.save_dossier is not None or stored is not None:
         status = "SAVED" if stored is None else "VERIFIED_BY_RECOMPUTATION"
         selected["dossier"] = {"status": status, "sha256": sha256(raw).hexdigest()}
+    if kit is not None:
+        save_report(ROOT, args.save_kit, kit)
+        selected["kit"] = {"status": "SAVED", "sha256": sha256(kit).hexdigest()}
+    if args.kit is not None:
+        selected["kit"] = {"status": "VERIFIED_BY_RECOMPUTATION", "sha256": args.kit[1].lower()}
     return selected
 
 
@@ -232,20 +248,29 @@ class Once(argparse.Action):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("--handoff", nargs=2, action="append", required=True, metavar=("DIRECTORY", "INDEX_SHA256"),
+    inputs = parser.add_mutually_exclusive_group(required=True)
+    inputs.add_argument("--handoff", nargs=2, action="append", metavar=("DIRECTORY", "INDEX_SHA256"),
                         help="repeat in handoff order, earliest first")
+    inputs.add_argument("--kit", nargs=2, action=Once, metavar=("FILE", "SHA256"),
+                        help="recheck an entire evidence kit from its embedded originals")
     parser.add_argument("--receipt", nargs=2, action="append", default=[], metavar=("FILE", "SHA256"),
                         help="include a pinned manual receipt from any listed batch, up to 32 files")
     parser.add_argument("--investigate-key", action=Once, metavar="TOOL:REQUEST_ID",
                         help="show one request, retaining total counts and the status of the whole series")
     output = parser.add_mutually_exclusive_group()
     output.add_argument("--save-dossier", type=Path, action=Once, help="new JSON file under .local")
+    output.add_argument("--save-kit", type=Path, action=Once,
+                        help="include ALL originals and local registration details in a new .local JSON file")
     output.add_argument("--verify-dossier", type=Path, action=Once, help="compare to this file after recomputation")
     parser.add_argument("--dossier-sha256", type=str.lower, action=Once, help="trusted digest for --verify-dossier")
     parser.add_argument("--summary", choices=("zh-CN", "en-US"), action=Once, help="print triage instructions to stderr")
     parser.add_argument("--engine", choices=("direct", "openjiuwen", "pydantic-ai"), action=Once)
     parser.add_argument("--audit-dir", type=Path, action=Once, help="new .local audit directory for openJiuwen")
     args = parser.parse_args(argv)
+    if args.kit and (args.receipt or args.save_kit):
+        parser.error("--kit supplies all receipts and cannot be combined with --save-kit")
+    if args.save_kit and args.investigate_key is not None:
+        parser.error("--save-kit contains all originals. Use --save-dossier for a selected request")
     args.engine = args.engine or "direct"
     if (args.engine == "openjiuwen") != (args.audit_dir is not None):
         parser.error("--audit-dir is required only for openjiuwen")
