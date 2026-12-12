@@ -214,7 +214,7 @@ async function browserScratch(task) {
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
   assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261",
     "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
-    "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361"].includes(scratchTask));
+    "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
   await mkdir(scratchParent, { recursive: true });
   assert.equal(await realpath(scratchParent), scratchParent);
@@ -580,6 +580,53 @@ test("a copied batch ZIP remains verifiable from the workbench and a new process
     "--receipt-sha256", receipt.receipt.sha256], 2);
   assert.deepEqual(retained.manual_review, pending);
   assert.equal(retained.receipt.status, "VERIFIED");
+  // The second directory has the same unresolved save. Accepting it must not imply success.
+  const comparison = join(scratch, "request comparison.json");
+  const inputs = ["--before-handoff", outgoing, index, "--after-handoff", received, index];
+  const saved = check("compare_saved_batches", [...inputs, "--save-comparison", comparison], 2);
+  async function chooseAndPin(selector, file, field, pin) {
+    const { root: doc } = await tab.page("DOM.getDocument");
+    const { nodeId } = await tab.page("DOM.querySelector", { nodeId: doc.nodeId, selector });
+    await tab.page("DOM.setFileInputFiles", { nodeId, files: [file] });
+    await tab.evaluate(`document.querySelector('${field}').focus();true`);
+    await tab.page("Input.insertText", { text: pin });
+  }
+  await chooseAndPin("#wb-comparison-file", comparison, "#wb-comparison-pin", saved.report.sha256);
+  await tab.click(".wb-comparison > .wb-batch-inputs button", "Open comparison");
+  await tab.click(".wb-comparison .wb-receipt > summary", "Track an earlier handoff receipt");
+  await chooseAndPin("#wb-earlier-receipt", manual, "#wb-earlier-receipt-pin", retained.receipt.sha256);
+  await tab.click(".wb-comparison .wb-receipt button", "Check receipt");
+  const group = ".wb-queue [data-group=recorded]";
+  await until("recorded hold", () => tab.evaluate(`!!document.querySelector('${group}')`));
+  await tab.evaluate(`document.querySelector('${group}').click();true`);
+  const selectedCase = ".wb-comparison .wb-batch-rows > li";
+  await until("one pending case", () => tab.evaluate(`document.querySelectorAll('${selectedCase}').length === 1`));
+  await tab.click(".wb-timeline > summary", "Investigation timeline and sources");
+  await tab.click(".wb-request-command summary", "Recheck this request from originals");
+  const single = await tab.copy("Copy request investigation command", ".wb-request-command button");
+  assert.ok(single.includes(retained.receipt.sha256) && single.includes(saved.report.sha256));
+  const recomputed = verifyCopiedCommand(pwsh, python, { manual, outgoing, received, comparison },
+    "$queue = [System.Collections.Queue]::new()\n" +
+    "$manual,$outgoing,$received,$comparison | ForEach-Object { $queue.Enqueue($_) }\n" +
+    "function Read-Host { param($Prompt) return $queue.Dequeue() }\n" + single);
+  assert.equal(recomputed.exit, 2, recomputed.stdout + recomputed.stderr);
+  const history = JSON.parse(recomputed.stdout).investigation;
+  assert.equal(history.cases.length, 1);
+  assert.equal(history.cases[0].request_id, request);
+  assert.equal(history.cases[0].action, "MANUAL_REVIEW_NO_REPLAY");
+  assert.equal(history.cases[0].receipt, "RECORDED");
+  assert.equal(history.queue.recorded_pending, 1);
+  await tab.page("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
+  await until("request command fits", () => tab.evaluate(`innerWidth === 390 && (() => {
+    const panel = document.querySelector(".wb-comparison"); return panel.scrollWidth <= panel.clientWidth + 1;
+  })()`));
+  for (const field of ["#wb-earlier-receipt-pin", "#wb-comparison-pin"]) {
+    await tab.evaluate(`document.querySelector('${field}').select();true`);
+    await tab.page("Input.insertText", { text: "0".repeat(64) });
+    await until("receipt cleared", () => tab.evaluate(`!document.querySelector('.wb-comparison').textContent.includes('${retained.receipt.sha256}')`));
+  }
+  assert.equal(await tab.evaluate("!!document.querySelector('.wb-timeline')"), false);
+  console.log("RPF372_HISTORY_OK recorded=1 held=1 stale_cleared=true");
   assert.deepEqual(server.requests, []);
   assert.deepEqual(tab.events.filter(event => event.method === "ExternalRequest"), []);
   const result = { cases: 2, manual: 1, index, report_sha256: checked.handoff.report_sha256,

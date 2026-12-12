@@ -89,7 +89,7 @@ export function SavedBatchComparison() {
 
   const groups = {
     all: label("全部", "All"), confirmed: label("补件后确认", "Newly confirmed"),
-    recorded: label("已接手仍待核", "Recorded, still pending"), unlisted: label("原待办未列出", "Earlier holds unlisted"),
+    recorded: label("已接手仍待核", "Recorded, still pending"), unlisted: label("回执未列的原待办", "Earlier holds unlisted"),
     new: label("新增待办", "New holds"), unchecked: label("待核回执", "Receipt unchecked"),
   };
   const records = {
