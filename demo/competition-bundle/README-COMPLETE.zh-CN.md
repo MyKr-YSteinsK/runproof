@@ -25,6 +25,10 @@
 
 ## 收到六道匿名题时
 
+在参考 Agent 首屏点「试判六次超时」。看不到结果时先停写，再看事后收据。点「看 openJiuwen 对照」，六题中按读回处理有 6 题得到支持，一律继续只有 2 题。这是固定策略在合成记录上的表现。
+
+展开「把同一套题交给其他人或 Agent」。只发答题页或包含空白答卷的任务文件，另行传递指纹。外部 Agent 只填六个 action，返回 reply_template 对象。点「核对收到的答卷」检查一份或两份文件。收到复核页先在工作台按文件字节核对，不要直接打开。完整独立核验需要退款与配置保存的原始材料。
+
 将题面 JSON 放进 `app/.local/questions.json`，从出题人单独取得 SHA-256。进入 `app/`，用已核对的 Python 运行 `& $py -E -S -B -X utf8 -m integrations.openjiuwen.answer_questions .local/questions.json $pin --save-sheet .local/questions.html`。打开生成的答题页，选完六题再下载答卷。想做固定策略对照，可把末尾的 `--save-sheet .local/questions.html` 换成 `--save-advice .local/fixed.json --strategy always-continue`。把答卷和独立记录的指纹交回有原始证据的复核方。这里没有写入或重试按钮。
 
 ## 从解压目录运行

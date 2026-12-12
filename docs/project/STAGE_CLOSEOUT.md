@@ -2,6 +2,28 @@
 
 2026-12-10 · RPF-289 · [Issue #178](https://github.com/MyKr-YSteinsK/runproof/issues/178)
 
+## 按当时证据复核建议
+
+2026-12-12。基线 `8e0c17414862b91a8b318135d059832ec9fa933a` 的[产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/48963331494) 通过 742 项检查。[Canonical Gate](https://github.com/MyKr-YSteinsK/runproof/actions/runs/48963331461) 从同一提交执行。987 项必需检查中 982 项通过，5 项允许跳过，缺口 0。
+
+一笔退款在决策时查不到结果。后来，原运行留下了一张收据。若直接让答题者看完整报告，会把后来的事实当成当时就知道的依据。以下检查把两者拆开。[动手试](../项目源文件/RUNBOOK.md#先做六题再核对建议) · [证据位置](../项目源文件/HANDOFF_INDEX.md#六题答卷与复核页)
+
+| RPF 计划 | 可复核的观察 |
+| --- | --- |
+| [409](https://github.com/MyKr-YSteinsK/runproof/issues/298)、[410](https://github.com/MyKr-YSteinsK/runproof/issues/299) | 320 像素宽英文页面，快捷入口的顶部从 2162 像素移到 392 像素。原请求需要恢复时优先显示恢复入口。第二次检查丢失只读标记时，只查询两次，零次提交。 |
+| [411](https://github.com/MyKr-YSteinsK/runproof/issues/300)、[412](https://github.com/MyKr-YSteinsK/runproof/issues/301)、[413](https://github.com/MyKr-YSteinsK/runproof/issues/302)、[414](https://github.com/MyKr-YSteinsK/runproof/issues/303) | 原件生成三笔退款和三笔保存的匿名题面。openJiuwen 0.1.21 本机工作流和普通 Python 分别执行两种固定策略，按读回判断 6/6 有依据，一律继续 2/6。手机宽度的答题页能单独离线使用。 |
+| [415](https://github.com/MyKr-YSteinsK/runproof/issues/304)、[416](https://github.com/MyKr-YSteinsK/runproof/issues/305)、[417](https://github.com/MyKr-YSteinsK/runproof/issues/306)、[418](https://github.com/MyKr-YSteinsK/runproof/issues/307) | 两份答卷可见逐题分歧和相同错误。命令行先用原件重建整个复核页，逐字节相符后才允许恢复附件。旧包忽略答卷选项的反例已保留。答题工具不依赖评分模块。 |
+| [419](https://github.com/MyKr-YSteinsK/runproof/issues/308)、[420](https://github.com/MyKr-YSteinsK/runproof/issues/309)、[421](https://github.com/MyKr-YSteinsK/runproof/issues/310)、[422](https://github.com/MyKr-YSteinsK/runproof/issues/311)、[423](https://github.com/MyKr-YSteinsK/runproof/issues/312) | 工作台能自行作答、看 openJiuwen 策略对照、定位错误建议。原退款实验三种情形各运行两次，控制器拦截两次错误的配置更新提议，退款重试为零。网页读的是已保存的合成记录。 |
+| [424](https://github.com/MyKr-YSteinsK/runproof/issues/313)、[425](https://github.com/MyKr-YSteinsK/runproof/issues/314)、[426](https://github.com/MyKr-YSteinsK/runproof/issues/315)、[427](https://github.com/MyKr-YSteinsK/runproof/issues/316)、[428](https://github.com/MyKr-YSteinsK/runproof/issues/317) | 可收一份或两份答卷、换匿名题面、发独立答题页。五份不同复核页共恢复九份原始答卷，包括仅换行不同的文件。改动判词并重算文件指纹仍被拒绝。外部题面没有配套原件时，只展示按给定事实核对的结果。 |
+| [429](https://github.com/MyKr-YSteinsK/runproof/issues/318)、[430](https://github.com/MyKr-YSteinsK/runproof/issues/319)、[431](https://github.com/MyKr-YSteinsK/runproof/issues/320) | 现有浏览器回归覆盖离线复核、共同错误、错件与换题。未导入 RunProof 的脚本按独立任务填回两套答卷，空白和串题均被拒绝。测试收尾保留进程退出校验，处理子进程继续占用日志的情况。 |
+| [432](https://github.com/MyKr-YSteinsK/runproof/issues/321) | 交付前在两处新解压目录核对使用手册、网页下载与独立复算。实际版本、结果和限制作同提交记录。 |
+
+### 本机验收范围
+
+网页复核按内置样本重建。命令行以两组原件为依据，恢复答卷前还会比较完整页面。二者均不能确认答题者的真实身份。证据只说明这些样本上的行为，不能据此估计线上错误率。
+
+本轮先后遇到浏览器收尾超时和一次离线 PowerShell 进程超时。受控实验确认 Windows 子进程继承日志可延迟关闭。未能确认它是第一次失败的唯一原因。原始日志、后续复查、本机验证、两类 CI 及原件索引分别列于[本批交接](../项目源文件/HANDOFF_INDEX.md#六题答卷与复核页)。
+
 ## 按原件核对五路回复
 
 2026-12-12。基线 `9380876f35838ad3856caef161d9ae70e7e299dd` 的 [产品检查](https://github.com/MyKr-YSteinsK/runproof/actions/runs/48954723346) 和 [Canonical Gate](https://github.com/MyKr-YSteinsK/runproof/actions/runs/48954723348) 同次检出已核实。接下来检验一次交接中，新工具能否查对请求、守住整组待办，并让另一个人复核。

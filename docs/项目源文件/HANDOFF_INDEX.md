@@ -2,6 +2,19 @@
 
 从 [当前状态](../project/CURRENT_STATE.md) 读取主线检查、已验收能力和下一轮工作。首次接手先查 [根规则](../../AGENTS.md)。现行采证和历史版本的来源见 [阶段报告](../project/STAGE_CLOSEOUT.md#2026-12-10-收口) 和 [维护归档](../history/MAINTENANCE_ARCHIVE.md)。
 
+## 六题答卷与复核页
+
+[操作步骤](RUNBOOK.md#先做六题再核对建议) · [各计划与检查](../project/STAGE_CLOSEOUT.md#按当时证据复核建议)。没有本机留档也能从网页版开始。以下 `.local` 路径为本机证据，不进源码。接收人应通过独立渠道取得文件指纹。
+
+| 所需资料 | 位置 |
+| --- | --- |
+| 匿名题面与已核对的样本记录 | [题面](../../web/src/features/effectwitness/decisionPractice.json) SHA-256 `d57239df3cb929e845d15ac493125f32bf3b6a854d46f2d64ba679ca95715492`。[历史与答卷](../../web/src/features/effectwitness/decisionHistory.json) 仅供复核，不发给答题者。 |
+| 交给人或外部 Agent | `.local/rpf-430/web-sample.html` 是空白答题页，`.local/rpf-430/web-standard.json` 为任务与空白模板。用 `.local/rpf-430/exchange.log` 核对独立程序返回的答卷。 |
+| 固定策略实跑 | `.local/rpf-418/sdk.json` 与同目录 `audit-*/audit.json`。两份 openJiuwen 答卷分别为 `openjiuwen-readback.json` 和 `openjiuwen-always-continue.json`。 |
+| 对照与复原 | `.local/rpf-427/web-sdk.html` SHA-256 `e2a5c4320cd94b2df92a48b0c0125d3f43de911ce92942528756dffc1e0b8ac9`。用 `.local/rpf-427/reconcile.log` 与 `.local/rpf-428/review.json` 核对命令行和网页两条复原路径。 |
+| 首轮失败与复查 | `.local/rpf-429/whole-browser.log`、`.local/rpf-431/whole-browser.log`。继承日志的对照在 `.local/rpf-429/python-borrow.log` 与 `.local/rpf-431/pipe.log`。完整重跑见 `.local/rpf-431/browser-confirm.log`。 |
+| 解压使用与交付 | `.local/rpf-432/packages-final.json` 给出两个包和对应源码。交付后按同目录 `delivery.json` 对齐提交、产品 CI、Canonical 与本地记录。`evidence-index.json` 给出汇总 ZIP 的摘要，用 `verify-evidence.py` 可逐项检查。 |
+
 ## 五路回复
 
 [按请求实测与 18 份计划](../project/STAGE_CLOSEOUT.md#按原件核对五路回复) · [实操](RUNBOOK.md#核对五路回复)。公开合成原件与两份对照在 [seriesPractice.json](../../web/src/features/effectwitness/seriesPractice.json)、[seriesBanner.json](../../web/src/features/effectwitness/seriesBanner.json) 和 [seriesCheckout.json](../../web/src/features/effectwitness/seriesCheckout.json)。

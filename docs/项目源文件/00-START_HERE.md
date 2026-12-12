@@ -6,8 +6,8 @@ RunProof 的主开发工作在本机 Codex 的 `D:/CS/runproof`、`main`，远�
 
 | 我想做什么 | 打开 |
 | --- | --- |
-| 用几分钟看懂作品 | [中文首页](../../README.zh-CN.md) · [离线演示](../../demo/rpf-133/index.html) |
-| 知道目前结果、能展示什么、还有什么待做 | [当前状态](../project/CURRENT_STATE.md) · [阶段报告](../project/STAGE_CLOSEOUT.md#2026-12-10-收口) · [参赛执行计划](UPGRADE_REVIEW.md#参赛执行计划) |
+| 用几分钟看懂作品 | [中文首页](../../README.zh-CN.md) · [自己试判六题](RUNBOOK.md#先做六题再核对建议) · [离线演示](../../demo/rpf-133/index.html) |
+| 知道目前结果、能展示什么、还有什么待做 | [当前状态](../project/CURRENT_STATE.md) · [阶段报告](../project/STAGE_CLOSEOUT.md#按当时证据复核建议) · [参赛执行计划](UPGRADE_REVIEW.md#参赛执行计划) |
 | 收到一笔操作的保存文件，核对业务有没有变化 | [保存证据接手](HANDOFF_INDEX.md#收到保存文件时) |
 | 执行开发或找证据 | [AGENTS.md](../../AGENTS.md) · [Runbook](RUNBOOK.md) · [接手索引](HANDOFF_INDEX.md) |
 | 核对产品目标、历史决定或联动取舍 | [产品合同](../project/PROJECT_BRIEF.md) · [决定](../project/DECISIONS.md) · [联动评审](UPGRADE_REVIEW.md) |

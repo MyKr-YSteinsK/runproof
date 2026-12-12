@@ -1,6 +1,6 @@
 # RunProof 运行与恢复
 
-现场展示从 [三分钟离线演练](#三分钟离线演练) 开始。收到两种演练的原件时用 [场景核对](#核对两种已保存的业务场景)。查运行中的业务效果用 [本地 Reference Agent](#本地-reference-agent)，已有的单笔调查从 [离线核对](#核对收到的调查和原凭证) 接手。CI 与发行证据各按 [CI 和交付](#ci-和交付) 查询。 同一笔收到多份结论时，直接[核对五路回复](#核对五路回复)。
+想自己做判断时，先试[六题与答卷核对](#先做六题再核对建议)。现场展示从 [三分钟离线演练](#三分钟离线演练) 开始。收到两种演练的原件时用 [场景核对](#核对两种已保存的业务场景)。查运行中的业务效果用 [本地 Reference Agent](#本地-reference-agent)，已有的单笔调查从 [离线核对](#核对收到的调查和原凭证) 接手。CI 与发行证据各按 [CI 和交付](#ci-和交付) 查询。同一笔收到多份结论时，直接[核对五路回复](#核对五路回复)。
 
 ## 环境
 
@@ -78,9 +78,47 @@ $demo = $rehearsal.folder
 
 如果出现 `SDK_STARTUP_FAILED`，先核对解释器和依赖锁，再检查本次 `run/framework/` 的审计记录和启动错误。`SDK_REQUIRES_FRESH_PROCESS` 时，按上述命令启动新的 Python 进程。失败目录用于排查，重跑时换用新路径。 [演练讲解顺序](../project/STAGE_CLOSEOUT.md#openjiuwen-复赛演练稿) · [RPF-253](https://github.com/MyKr-YSteinsK/runproof/issues/142)
 
+### 先做六题再核对建议
+
+在参考 Agent 首屏点「试判六次超时」，或打开本机 `/effectwitness/workbench?view=decisions`。先试一笔当时读不到结果的退款。此时应该停写并交给人核对。事后查到退款收据，也不能倒推当时就可以继续。另三题来自受控配置保存。页面不会执行建议。
+
+- **自己作答**。选完再看逐题解释。下载自己的答卷，记下文件指纹。刷新或切换前先保存。
+- **看 openJiuwen 对照**。相同六题，按当时读回判断有 6 题得到支持，一律继续只有 2 题。试一下两份都错的情形。原退款实验中的两次拦截和零次退款重试来自保存的运行记录。这里加载固定策略的答卷，不运行模型，不计算真实用户或模型成功率。
+- **收发文件**。展开「把同一套题交给其他人或 Agent」。人只收答题页，外部 Agent 只收 `agent-task.json`，已有工具可收 `questions.json`。将所选文件的 SHA-256 通过可信渠道单独提供。不要把含有答案和原件的完整目录交给答题者。外部 Agent 只填 `reply_template` 的六个 `action`，单独返回这个对象的 JSON 和对应指纹，无需工具权限。
+- **核对收到的答卷**。选择单份或两份，分别填写独立收到的指纹。原始文件不同也可能给出相同建议。换题面只接受六个规定场景的匿名文件，旧答案失效，外部题面不会套用内置原件或历史。收到 HTML 复核页先选「核对复核页」，无需打开文件。网页用内置样本重建全文。独立核验还需下面两组原件。
+
+**只有公开题面时**，准备 CPython 3.12 的完整路径 `$py`，把文件放进当前目录下的 `.local`。用单独收到的 64 位小写十六进制指纹设置 `$pin`。从源码根或完整包的 `app/` 运行。每次换新输出名，工具不会覆盖原件。
+
+```powershell
+& $py -E -S -B -X utf8 -m integrations.openjiuwen.answer_questions .local/questions.json $pin --save-sheet .local/sheet.html
+& $py -E -S -B -X utf8 -m integrations.openjiuwen.answer_questions .local/questions.json $pin --save-task .local/agent-task.json
+& $py -E -S -B -X utf8 -m integrations.openjiuwen.answer_questions .local/questions.json $pin --save-advice .local/readback.json
+& $py -E -S -B -X utf8 -m integrations.openjiuwen.answer_questions .local/questions.json $pin --strategy always-continue --save-advice .local/fixed.json
+```
+
+核对收到的任务或答题页时，将保存参数替换为 `--check-task .local/agent-task.json $taskPin` 或 `--check-sheet .local/sheet.html $sheetPin`。在已核对的 openJiuwen 0.1.21 环境中，若要让 SDK 执行固定策略，使用该环境的解释器，将 `-E -S` 换成 `-E -s`，在保存答卷的命令上加 `--engine openjiuwen --audit-dir .local/new-audit`。每次指定新的审计目录。
+
+**拿到两组原件时**，从源码根按[场景核对](#核对两种已保存的业务场景)准备四个输入。第一条从原件生成题面。复核时让 `$pin` 对应题面，`$a`、`$b` 分别对应两份答卷，`$pagePin` 对应已生成的复核页。接手人应从可信渠道取得各自指纹。只有一份答卷时删掉第二组 `--advice`，恢复时选 1。
+
+```powershell
+$inputs = @($refundFolder, '--expect-report-sha256', $refundReportPin, '--config', $configComparison, '--expect-config-index-sha256', $configIndexPin)
+& $py -E -S -B -X utf8 -m demo.check_competition @inputs --save-questions .local/questions.json
+& $py -E -S -B -X utf8 -m demo.check_competition @inputs --check-questions .local/questions.json $pin --advice .local/readback.json $a --advice .local/fixed.json $b --save-review .local/review.html
+& $py -E -S -B -X utf8 -m demo.check_competition @inputs --verify-review .local/review.html $pagePin --recover-advice 2 .local/recovered.json
+```
+
+**在离线核对包中**，核对 ZIP 来源后解压，打开 `index.html` 取单独题面或答题页。先运行 `& $py -E -S -B -X utf8 verify_review.py`。把两份答卷放在该包 `.local` 下，沿用上面的指纹变量。
+
+```powershell
+& $py -E -S -B -X utf8 verify_review.py --advice .local/readback.json $a --advice .local/fixed.json $b --save-review .local/review.html
+& $py -E -S -B -X utf8 verify_review.py --verify-review .local/review.html $pagePin --recover-advice 2 .local/recovered.json
+```
+
+查看复核的 JSON。退出 0 表示建议均有依据，退出 2 且含 `differences` 表示有建议需要纠正，退出 3 表示核验拒绝。参数格式错误也可能退出 2，不能当作有效复核。即使有错题，仍可核对复核页和取回原答卷。存档和指纹不能证明答题者身份，也不授予重试、写入或发行权限。
+
 ### 离线处置练习
 
-打开新版离线包的 `index.html`，点击「先做六个处置判断，再看原件」。先试退款 C。此刻查不到业务结果，需要停写，等核对过原请求才决定下一步。作答后可看两个策略各自的提议、控制器决定和关场收据。配置三题来自另外三笔受控保存。页面不联网、不执行写操作，重练会清掉本页选择。打开「只看复盘」可直接浏览证据。
+打开新版离线核对包的 `index.html`，在六题材料中选择「自学模式，逐题揭晓」。先试退款 C。此刻查不到业务结果，需要停写，等核对过原请求才决定下一步。作答后可看两个策略各自的提议、控制器决定和关场收据。配置三题来自另外三笔受控保存。页面不联网、不执行写操作，重练会清掉本页选择。打开「只看复盘」可直接浏览证据。
 
 在离线包根目录执行 `& $py -E -S -B -X utf8 verify_review.py`，同时检查文件与原件重算得到的练习页。源码环境下先按下一节准备四个输入，再用下面两条命令。选择已有的本机输出目录，避开两套原件。输出路径必须是新文件。
 
