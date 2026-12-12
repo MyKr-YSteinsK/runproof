@@ -1,15 +1,14 @@
 import { requestKey, isHash } from "./batchReportModel";
 import type { OpenSeries } from "./seriesKit";
+import type { AgentComparison, Source } from "./seriesAgentReports";
 import type { SeriesRow } from "./seriesModel";
 
 export type ReviewEngine = "direct" | "openjiuwen" | "pydantic-ai";
 
-export function seriesCommand(input: OpenSeries, row: SeriesRow, locale: "zh-CN" | "en-US", engine: ReviewEngine,
-  selectedPin?: string) {
-  const { series } = input;
+function commandParts(input: OpenSeries, row: SeriesRow, locale: "zh-CN" | "en-US") {
   const t = (cn: string, en: string) => locale === "zh-CN" ? cn : en;
   if (requestKey({ tool: row.tool, request_id: row.request }) !== row.key ||
-      !series.rows.includes(row) || !["direct", "openjiuwen", "pydantic-ai"].includes(engine)) throw Error("INVALID_SELECTION");
+      !input.series.rows.includes(row)) throw Error("INVALID_SELECTION");
   const pin = (digest: string) => {
     if (!isHash(digest)) throw Error("INVALID_DIGEST");
     return "'" + digest + "'";
@@ -20,6 +19,14 @@ export function seriesCommand(input: OpenSeries, row: SeriesRow, locale: "zh-CN"
     lines.push(name + " = (Read-Host '" + message + "').Trim().Trim('\"')");
     return name;
   }
+  return { lines, args, prompt, t, pin };
+}
+
+export function seriesCommand(input: OpenSeries, row: SeriesRow, locale: "zh-CN" | "en-US", engine: ReviewEngine,
+  selectedPin?: string) {
+  if (!["direct", "openjiuwen", "pydantic-ai"].includes(engine)) throw Error("INVALID_SELECTION");
+  const { series } = input;
+  const { lines, args, prompt, t, pin } = commandParts(input, row, locale);
   if (input.inventory) {
     args.push("--kit", prompt("$rpKit", t("完整原件文件", "Complete kit file")), pin(input.sha256));
   } else {
@@ -47,5 +54,43 @@ export function seriesCommand(input: OpenSeries, row: SeriesRow, locale: "zh-CN"
   const python = engine === "direct" ? "& $py -E -S" : "& $sdkPy -E -s";
   const summary = locale === "zh-CN" ? "zh-CN" : "en-US";
   lines.push(python + " -B -X utf8 -m integrations.openjiuwen.investigate_series " + args.join(" ") + " --summary " + summary);
+  return lines.join("\n");
+}
+
+type Locale = "zh-CN" | "en-US";
+export type Recheck = "comparison" | "separate" | Source;
+const sources = ["direct", "openjiuwen", "langgraph", "pydantic-ai", "mcp"];
+
+function selectedParts(input: OpenSeries, row: SeriesRow, locale: Locale) {
+  const parts = commandParts(input, row, locale);
+  const { args, prompt, t, pin } = parts;
+  if (!input.inventory) throw Error("INVALID_SELECTION");
+  args.push("--kit", prompt("$rpKit", t("完整原件文件", "Complete kit file")), pin(input.sha256),
+    "--investigate-key", "'" + row.key + "'");
+  return parts;
+}
+
+export function comparisonCommand(input: OpenSeries, row: SeriesRow, locale: Locale, result: AgentComparison, task: Recheck) {
+  const { lines, args, prompt, t, pin } = selectedParts(input, row, locale);
+  const key = result.facts.cases[0];
+  const replies = result.reports;
+  if (result.facts.kit.sha256 !== input.sha256 || result.facts.cases.length !== 1 || requestKey(key) !== row.key ||
+      replies.length < 1 || replies.length > 5 || new Set(replies.map(r => r.source)).size !== replies.length ||
+      replies.some(r => !sources.includes(r.source) || !isHash(r.sha256))) throw Error("INVALID_SELECTION");
+  if (task === "separate") {
+    for (const [index, report] of replies.entries()) {
+      const message = t("回复文件 ", "Reply file ") + (index + 1) + " · " + report.source + " · " + report.sha256.slice(0, 12);
+      args.push("--compare-brief", prompt("$rpReply" + (index + 1), message), pin(report.sha256));
+    }
+  } else {
+    args.push("--check-comparison", prompt("$rpComparison", t("本笔对照文件", "Comparison file")), pin(result.sha256));
+    if (task !== "comparison") {
+      if (!replies.some(r => r.source === task)) throw Error("INVALID_SELECTION");
+      const target = t("恢复到 .local 下的新 JSON 文件", "New JSON file under .local");
+      args.push("--recover-brief", task, prompt("$rpRestored", target));
+    }
+  }
+  const summary = t("zh-CN", "en-US");
+  lines.push("& $py -E -S -B -X utf8 -m integrations.openjiuwen.investigate_series " + args.join(" ") + " --summary " + summary);
   return lines.join("\n");
 }

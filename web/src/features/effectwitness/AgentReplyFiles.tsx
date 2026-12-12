@@ -1,4 +1,8 @@
+import { useState } from "react";
 import { useI18n } from "../../i18n";
+import { CopyVerificationCommand } from "./CopyVerificationCommand";
+import { comparisonCommand, type Recheck } from "./seriesCommand";
+import type { SeriesRow } from "./seriesModel";
 import { downloadEvidence } from "./evidenceDownload";
 import type { AgentComparison, RestoredReply, Source } from "./seriesAgentReports";
 import type { OpenSeries } from "./seriesKit";
@@ -17,7 +21,8 @@ export function replyDetail(reply: RestoredReply, zh: boolean) {
   return reply.source === "direct" ? t("本地命令", "Local CLI") : t("调用一次工具", "One tool call");
 }
 
-export function AgentReplyFiles({ opened, result }: { opened: OpenSeries; result: AgentComparison }) {
+export function AgentReplyFiles({ opened, row, result }: { opened: OpenSeries; row: SeriesRow; result: AgentComparison }) {
+  const [mode, setMode] = useState<Recheck>("comparison");
   const { locale } = useI18n();
   const zh = locale === "zh-CN";
   const t = (cn: string, en: string) => zh ? cn : en;
@@ -36,5 +41,26 @@ export function AgentReplyFiles({ opened, result }: { opened: OpenSeries; result
         {t("下载", "Save")} {label}</button>
       <code>{data.sha256}</code>
     </div>)}
+    <section className="ar-recheck">
+      <h3>{t("用终端从原件重算", "Recompute from originals in the terminal")}</h3>
+      <label>{t("复核方式", "Recheck method")}
+        <select value={mode} onChange={event => setMode(event.target.value as Recheck)}>
+          <option value="comparison">{t("核对整份对照", "Check the comparison")}</option>
+          <option value="separate">{t("逐份核对回复", "Check the separate replies")}</option>
+          {result.reports.map(reply => <option key={reply.source} value={reply.source}>
+            {t("恢复原始回复", "Recover reply")} · {sourceLabel(reply.source, zh)}</option>)}
+        </select>
+      </label>
+      <p>{t("在项目根目录或完整包的 app 目录打开 PowerShell，将 $py 设为已安装的 Python 路径。按提示先提供整组原件，",
+        "Open PowerShell at the project root or the complete package’s app folder. Set $py to your installed Python executable. Supply the kit, ")}
+        {mode === "separate" ? t("再依次提供各路回复。", "then each reply in the indicated order.")
+          : mode === "comparison" ? t("再提供本笔对照。", "then the comparison.")
+            : t("再提供本笔对照和 .local 目录下的新文件路径。", "then the comparison and a new file path under .local.")}</p>
+      <CopyVerificationCommand label={t} key={locale + mode + result.sha256}
+        copyLabel={t("复制独立复核命令", "Copy independent check")} previewAfterButton
+        command={comparisonCommand(opened, row, locale, result, mode)} />
+      <p>{t("退出码 2 表示仍有待办。3 表示材料或操作被拒绝。0 表示没有待办。均不授权重试。",
+        "Exit 2 means holds remain. Exit 3 means rejection. Exit 0 means no holds. None authorizes a retry.")}</p>
+    </section>
   </details>;
 }

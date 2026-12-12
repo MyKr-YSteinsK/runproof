@@ -50,7 +50,7 @@ function Result({ opened, row, result }: Props & { result: Review }) {
         <strong>{check.differences.length ? check.differences.map(code => t(...problems[code])).join(" · ") : t("相符", "Matches")}</strong>
       </li>;
     })}</ol>
-    {comparison && <AgentReplyFiles opened={opened} result={comparison} />}
+    {comparison && <AgentReplyFiles opened={opened} row={row} result={comparison} />}
   </section>;
 }
 

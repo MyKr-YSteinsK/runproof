@@ -130,6 +130,6 @@ function Trial({ opened, follow, row, scenario }: Props & { row: SeriesRow; scen
     </div>
     <p className="ar-context">{t("页面核对内容和文件指纹。工具名与版本来自记录，不能证明执行者身份。业务结论可用终端从原件重算。",
       "The page checks contents and digests. Tool names and versions are recorded claims. Recompute from originals in the CLI.")}</p>
-    {review?.comparison && <AgentReplyFiles opened={opened} result={review.comparison} />}
+    {review?.comparison && <AgentReplyFiles opened={opened} row={row} result={review.comparison} />}
   </>;
 }

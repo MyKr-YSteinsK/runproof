@@ -80,6 +80,14 @@
 .ar-files button { background: var(--sr-soft); color: var(--ew-teal); min-width: 160px; }
 .ar-files button:hover { background: #dceeea; }
 .ar-files code { user-select: all; }
+.ar-recheck { border-top: 1px solid var(--ew-line); margin: 15px 0 5px; padding-top: 15px; }
+.ar-recheck h3 { color: var(--ew-ink); }
+.ar-recheck label { font-weight: 650; }
+.ar-recheck select { display: block; margin-top: 6px; max-width: 375px; font-size: 14px; }
+.ar-recheck pre { font: 12px/1.55 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere;
+  padding: 12px; border-radius: 8px; color: #e2fcf7; background: #10262b; user-select: all; }
+.ar-recheck button { color: white; background: var(--ew-teal); }
+.ar-recheck button:hover { background: #154e4d; }
 @container (max-width: 800px) {
   .ar-top { align-items: stretch; flex-direction: column; }
   .ar-top button { flex: 1 1 auto; }
