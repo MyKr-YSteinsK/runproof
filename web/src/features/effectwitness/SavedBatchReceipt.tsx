@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { useI18n } from "../../i18n";
 import { batchEvidenceGuidance } from "./batchEvidenceGuidance";
 import { openBatchManualReceipt, type SavedManualReceipt } from "./batchReceiptModel";
-import type { SavedBatch } from "./batchReportModel";
+import type { ReceiptSource } from "./batchReceiptModel";
 import { CopyVerificationCommand } from "./CopyVerificationCommand";
 
 const copy = {
@@ -21,7 +21,11 @@ const copy = {
   },
 } as const;
 
-export function SavedBatchReceipt({ batch }: { batch: SavedBatch }) {
+export function SavedBatchReceipt({ batch, progress }: {
+  batch: ReceiptSource;
+  progress?: (result: SavedManualReceipt) => React.ReactNode;
+}) {
+  const id = progress ? "wb-earlier-receipt" : "wb-manual-receipt";
   const { locale } = useI18n();
   const c = copy[locale];
   const label = (zh: string, en: string) => locale === "zh-CN" ? zh : en;
@@ -57,16 +61,16 @@ export function SavedBatchReceipt({ batch }: { batch: SavedBatch }) {
   const notice = error === "BATCH_RECEIPT_DIGEST_MISMATCH" ? c.wrong
     : error === "BATCH_RECEIPT_SOURCE_MISMATCH" ? c.wrongBatch : c.invalid;
   return <details className="wb-source wb-receipt">
-    <summary>{c.title}</summary>
+    <summary>{progress ? label("追踪前批人工接手回执", "Track an earlier handoff receipt") : c.title}</summary>
     <div className="wb-batch-inputs">
-      <label htmlFor="wb-manual-receipt">{c.file}
-        <input id="wb-manual-receipt" type="file" accept=".json,application/json" onChange={event => {
+      <label htmlFor={id}>{c.file}
+        <input id={id} type="file" accept=".json,application/json" onChange={event => {
           invalidate();
           setFile(event.currentTarget.files?.[0] ?? null);
         }} />
       </label>
-      <label htmlFor="wb-manual-receipt-pin">{c.pin}
-        <input id="wb-manual-receipt-pin" value={pin} autoComplete="off" spellCheck={false} onChange={event => {
+      <label htmlFor={id + "-pin"}>{c.pin}
+        <input id={id + "-pin"} value={pin} autoComplete="off" spellCheck={false} onChange={event => {
           invalidate();
           setPin(event.currentTarget.value);
         }} />
@@ -77,7 +81,7 @@ export function SavedBatchReceipt({ batch }: { batch: SavedBatch }) {
     {error && <p role="alert" className="wb-alert">{notice}</p>}
     {result && <>
       <p role="status">{c.matched(result.selected.length, batch.manualCount)}</p>
-      <ul>{result.selected.map(item => <li key={item.key}>
+      {progress ? progress(result) : <><ul>{result.selected.map(item => <li key={item.key}>
         {item.tool === "inspect_config_save" ? "ConfigCenter" : "Reference Agent"} <code>{item.request}</code>
       </li>)}</ul>
       <p>{batchEvidenceGuidance[locale].pause}</p>
@@ -88,7 +92,7 @@ export function SavedBatchReceipt({ batch }: { batch: SavedBatch }) {
           `$runProofReceipt = (Read-Host '${label("回执文件", "Receipt file")}').Trim().Trim('"')`,
           `& $py -E -S -B -X utf8 -m integrations.openjiuwen.manual_receipt verify --index-sha256 '${batch.indexSha256}' --receipt $runProofReceipt --receipt-sha256 '${result.sha256}' -- $runProofIncoming`,
         ].join("\n")} />
-      </details>
+      </details></>}
     </>}
   </details>;
 }

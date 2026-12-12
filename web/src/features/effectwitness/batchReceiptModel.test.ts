@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { openBatchManualReceipt } from "./batchReceiptModel";
+import { earlierQueue, openBatchManualReceipt } from "./batchReceiptModel";
 import type { SavedBatch, Tool } from "./batchReportModel";
 import { evidenceSha256 } from "./productLocalApi";
 
@@ -25,6 +25,17 @@ async function fileWithPin(value: unknown) {
 }
 
 describe("saved manual review receipt", () => {
+  it("uses the earlier pending set even after confirmation or removal", async () => {
+    const origin = { indexSha256: batch.indexSha256!, reportSha256: batch.sha256 };
+    const source = earlierQueue({ sha256: "e".repeat(64), before: origin, after: { ...origin, indexSha256: "f".repeat(64) },
+      manualCount: 1, rows: batch.rows.slice(0, 2).map((row, i) => ({
+        ...row, change: i ? "REMOVED_FROM_SELECTION" : "CONFIRMED_AFTER_REVIEW", manual: !!i,
+        before: { ...row, identity: "a", evidence: {} }, after: i ? null : { ...row, manual: false, identity: "a", evidence: {} },
+      })) });
+    expect(source.manualCount).toBe(2);
+    const { file, pin } = await fileWithPin(receipt);
+    expect((await openBatchManualReceipt(file, pin, source)).selected[0].request).toBe("first-save");
+  });
   it("binds a receipt to a selected pending request and leaves the whole queue intact", async () => {
     const { file, pin } = await fileWithPin(receipt);
     const opened = await openBatchManualReceipt(file, pin.toUpperCase(), batch);

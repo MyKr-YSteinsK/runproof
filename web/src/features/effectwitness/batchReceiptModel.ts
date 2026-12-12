@@ -1,6 +1,18 @@
 import { readPinnedJson, record, requestKey, type EvidenceFile, type SavedBatch } from "./batchReportModel";
 
-export async function openBatchManualReceipt(file: EvidenceFile, expected: string, batch: SavedBatch) {
+import type { SavedComparison } from "./batchComparisonModel";
+
+export type ReceiptSource = Pick<SavedBatch, "sha256" | "indexSha256" | "manualCount"> & {
+  rows: Pick<SavedBatch["rows"][number], "tool" | "key" | "request" | "manual">[];
+};
+
+export function earlierQueue(comparison: SavedComparison): ReceiptSource {
+  const rows = comparison.rows.filter(row => row.before?.manual).map(({ key, request, tool }) =>
+    ({ key, request, tool, manual: true }));
+  return { rows, manualCount: rows.length, sha256: comparison.before.reportSha256, indexSha256: comparison.before.indexSha256 };
+}
+
+export async function openBatchManualReceipt(file: EvidenceFile, expected: string, batch: ReceiptSource) {
   const { value, pin } = await readPinnedJson(file, expected, "RECEIPT", 16 * 1024);
   if (!record(value) || Object.keys(value).length !== 5 || value.schema !== "runproof.batch-manual-review-receipt/v1" ||
       value.action !== "MANUAL_REVIEW_NO_REPLAY" || !Array.isArray(value.requests) ||

@@ -4,6 +4,9 @@ import { batchEvidenceGuidance } from "./batchEvidenceGuidance";
 import { openBatchComparison, type SavedComparison } from "./batchComparisonModel";
 import { CopyVerificationCommand } from "./CopyVerificationCommand";
 
+import { earlierQueue } from "./batchReceiptModel";
+import { SavedBatchReceipt } from "./SavedBatchReceipt";
+
 const copy = {
   "zh-CN": {
     title: "查看补件前后的保存对照", intro: "选择比较 JSON 和可信指纹，查看原请求的两次结论和仍待人工的事项。",
@@ -90,6 +93,16 @@ export function SavedBatchComparison() {
     : reading.manual ? c.pending : c.states[reading.status as keyof typeof c.states] ?? reading.status;
   const notice = error === "INVALID_BATCH_COMPARISON_SHA256" ? c.badPin
     : error === "BATCH_COMPARISON_DIGEST_MISMATCH" ? c.wrong : c.invalid;
+  const prior = comparison && earlierQueue(comparison);
+  const command = comparison ? [
+            `$runProofBefore = (Read-Host '${c.before}').Trim().Trim('"')`,
+            `$runProofAfter = (Read-Host '${c.after}').Trim().Trim('"')`,
+            `$runProofComparison = (Read-Host '${c.file}').Trim().Trim('"')`,
+            "& $py -E -S -B -X utf8 -m integrations.openjiuwen.compare_saved_batches " +
+              `--before-handoff $runProofBefore '${comparison.before.indexSha256}' ` +
+              `--after-handoff $runProofAfter '${comparison.after.indexSha256}' ` +
+              `--verify-comparison $runProofComparison --comparison-sha256 '${comparison.sha256}'`,
+          ].join("\n") : "";
   return <section className="wb-panel wb-comparison" aria-labelledby="wb-comparison">
     <h2 id="wb-comparison">{c.title}</h2>
     <p className="wb-note">{c.intro}</p>
@@ -138,19 +151,27 @@ export function SavedBatchComparison() {
           </div>)}
         </div>
       </details>
+      {prior && prior.manualCount > 0 && <SavedBatchReceipt key={comparison.sha256} batch={prior} progress={receipt => {
+        const recorded = new Set(receipt.selected.map(item => item.key));
+        const tracked = comparison.rows.filter(row => row.before?.manual || row.manual);
+        const pending = tracked.filter(row => row.manual && !recorded.has(row.key)).length;
+        return <div className="wb-progress">
+          <p><strong>{label("仍待人工且本回执未列出", "Pending and absent from this receipt")} · {pending}</strong></p>
+          <ul>{tracked.map(row => <li key={row.key}>
+            <code>{row.request}</code> · {row.tool === "inspect_config_save" ? "ConfigCenter" : "Reference Agent"}
+            <p>{recorded.has(row.key) ? label("本回执已记录", "In this receipt") : label("本回执未列出", "Absent from this receipt")}
+              {" · "}{c.changes[row.change]}{row.manual && " · " + c.pending}</p>
+          </li>)}</ul>
+          <p>{label("接手只表示有人跟进。未列出也可能由其他人接手。", "A receipt records follow-up. Another receipt may cover omitted cases.")}</p>
+          <CopyVerificationCommand label={label} copyLabel={label("复制联合核验命令", "Copy joint verification command")}
+            command={`$runProofReceipt = (Read-Host '${label("前批回执", "Earlier receipt")}').Trim().Trim('"')\n${command} --before-receipt $runProofReceipt '${receipt.sha256}'`} />
+        </div>;
+      }} />}
       <details className="wb-batch-command">
         <summary>{c.verify}</summary>
         <p>{c.setup}</p>
         <CopyVerificationCommand key={locale + comparison.sha256} label={label} copyLabel={c.copy}
-          command={[
-            `$runProofBefore = (Read-Host '${c.before}').Trim().Trim('"')`,
-            `$runProofAfter = (Read-Host '${c.after}').Trim().Trim('"')`,
-            `$runProofComparison = (Read-Host '${c.file}').Trim().Trim('"')`,
-            "& $py -E -S -B -X utf8 -m integrations.openjiuwen.compare_saved_batches " +
-              `--before-handoff $runProofBefore '${comparison.before.indexSha256}' ` +
-              `--after-handoff $runProofAfter '${comparison.after.indexSha256}' ` +
-              `--verify-comparison $runProofComparison --comparison-sha256 '${comparison.sha256}'`,
-          ].join("\n")} />
+          command={command} />
       </details>
     </div>}
   </section>;
