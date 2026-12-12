@@ -51,6 +51,7 @@ export function SavedBatchReview() {
   const [error, setError] = useState("");
   const [waiting, setWaiting] = useState(false);
   const [manualOnly, setManualOnly] = useState(false);
+  const [query, setQuery] = useState("");
   const revision = useRef(0);
 
   function invalidate() {
@@ -59,6 +60,7 @@ export function SavedBatchReview() {
     setWaiting(false);
     setError("");
     setManualOnly(false);
+    setQuery("");
   }
 
   async function open() {
@@ -79,7 +81,7 @@ export function SavedBatchReview() {
   const notice = error === "BATCH_REPORT_DIGEST_MISMATCH" ? c.changed : error === "BATCH_INDEX_DIGEST_MISMATCH" ? c.indexChanged
     : error.endsWith("_SHA256") ? c.badPin : error.includes("BATCH_INDEX") ? c.indexInvalid
       : error === "BATCH_REPORT_SIZE" ? c.size : c.invalid;
-  const rows = report?.rows.filter(row => !manualOnly || row.manual) ?? [];
+  const rows = report?.rows.filter(row => (!manualOnly || row.manual) && row.request.includes(query.trim())) ?? [];
   return <section className="wb-panel wb-batch" aria-labelledby="wb-batch">
     <h2 id="wb-batch">{c.title}</h2>
     <p className="wb-note">{c.intro}</p>
@@ -126,12 +128,17 @@ export function SavedBatchReview() {
       {report.indexSha256 && report.manualCount > 0 &&
         <SavedBatchReceipt key={report.indexSha256 + report.sha256} batch={report} />}
       <label><input type="checkbox" checked={manualOnly} onChange={event => setManualOnly(event.currentTarget.checked)} /> {c.manualOnly}</label>
-      {rows.length === 0 && <p>{c.noManual}</p>}
+      <label>{label("查找原请求号", "Find original request")} <input type="search" value={query}
+        onChange={event => setQuery(event.currentTarget.value)} /></label>
+      {rows.length === 0 && <p>{query.trim() ? label("没有匹配的请求。", "No matching requests.") : c.noManual}</p>}
       <ul className="wb-batch-rows">
         {rows.map(row => <li key={row.key}>
           <div><strong>{row.tool === "inspect_saved_request" ? c.reference : c.config}</strong> <code>{row.request}</code></div>
           <p>{row.manual ? c.manual : row.status === "CONFIRMED_COMMITTED" ? c.commit
             : row.status === "CONFIRMED_ROLLED_BACK" ? c.rollback : c.effect}</p>
+          {row.trail?.versions && <p>{label("保存前 / 原操作版本 / 快照当前版本", "Before / original save / current snapshot")}
+            {" · "}{row.trail.versions.join(" / ")}</p>}
+          {row.trail?.effects?.map(effect => <p key={effect}>{effect}</p>)}
           {row.followUp ? <>
             <p>{guidance.followUp[row.followUp]} {guidance.pause}</p>
             <div className="wb-batch-handoff"><HandoffSummary title={c.handoff} label={label} filePrefix={"runproof-" + row.request}

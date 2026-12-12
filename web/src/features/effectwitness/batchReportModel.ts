@@ -9,7 +9,9 @@ const roles = new Set(["entry.json", "investigation.json", "witness.json", "hand
 
 export type Tool = "inspect_saved_request" | "inspect_config_save";
 export type FollowUp = "readback" | "witness" | "investigation" | "source" | "conflict" | "review";
+export type Trail = { versions?: string[]; effects?: string[]; files: Record<string, string> };
 type Row = {
+  trail?: Trail;
   key: string;
   tool: Tool;
   request: string;
@@ -56,6 +58,67 @@ export function requiredEvidence(tool: Tool, evidence: Record<string, unknown>):
   return "review";
 }
 
+export function observations(evidence: Record<string, unknown>) {
+  return [evidence, evidence.original, ...(evidence.comparable === true ? [evidence.additional] : [])].filter(record);
+}
+
+export function conflicting(items: Record<string, unknown>[]) {
+  const states = new Set(items.map(x => x.status));
+  return items.some(x => x.reason === "CONTRADICTORY_EVIDENCE") ||
+    (states.has("CONFIRMED_COMMITTED") && states.has("CONFIRMED_ROLLED_BACK"));
+}
+
+export const isHash = (value: unknown): value is string => typeof value === "string" && digest.test(value);
+const version = (value: unknown): value is string => typeof value === "string" && /^[1-9][0-9]{0,18}$/.test(value);
+
+function coherentSave(item: Record<string, unknown>) {
+  if (!isHash(item.snapshotSha256) || !version(item.beforeVersion) || !version(item.currentVersion)) return false;
+  if (item.status === "CONFIRMED_ROLLED_BACK") return item.reason === "OBSERVED_ROLLBACK_AND_UNCHANGED_STATE" &&
+    item.originalVersion === null && item.currentVersion === item.beforeVersion;
+  return item.status === "CONFIRMED_COMMITTED" && item.reason === "ORIGINAL_RECEIPT_AND_HISTORY_MATCH" &&
+    version(item.originalVersion) && BigInt(item.originalVersion) === BigInt(item.beforeVersion) + 1n &&
+    BigInt(item.currentVersion) >= BigInt(item.originalVersion);
+}
+
+// Check relationships inside a pinned projection. Only the independent verifier reads business evidence.
+export function evidenceTrail(tool: Tool, request: string, item: Record<string, unknown>): Trail | null {
+  const approved = typeof item.status === "string" && confirmed.has(item.status);
+  if (approved !== (item.next === "REVIEW_SAVED_EVIDENCE") || (approved && item.comparable === false)) return null;
+  const files: Record<string, string> = {};
+  if (tool === "inspect_config_save") {
+    const original = record(item.original) ? item.original : item;
+    const extra = record(item.additional) ? item.additional : null;
+    const observed = observations(item);
+    if (observed.some(row => (row.requestNumber !== undefined && row.requestNumber !== request) ||
+        (row.intentSha256 !== undefined && row.intentSha256 !== original.intentSha256) ||
+        (typeof row.status === "string" && confirmed.has(row.status) && !coherentSave(row)))) return null;
+    if (approved && (item.requestNumber !== request || item.handoffVerification !== "VERIFIED_ANCHORED" ||
+        !isHash(item.handoffSha256) || !isHash(original.intentSha256) || conflicting(observed))) return null;
+    if (extra && approved && (item.comparable !== true || original === item ||
+        ["status", "requestNumber", "intentSha256", "snapshotSha256", "reason", "beforeVersion", "currentVersion", "originalVersion"]
+          .some(key => item[key] !== extra[key]))) return null;
+    if (isHash(item.handoffSha256)) files["handoff.txt"] = item.handoffSha256;
+    if (isHash(original.intentSha256)) files["intent.json"] = original.intentSha256;
+    if (isHash(original.snapshotSha256)) files["snapshot.json"] = original.snapshotSha256;
+    if (isHash(extra?.snapshotSha256)) files["additional-snapshot.json"] = extra.snapshotSha256;
+    const versions = [original.beforeVersion, item.originalVersion, item.currentVersion].map(n => version(n) ? n : "—");
+    return { files, versions };
+  }
+  if (item.request_id !== undefined && item.request_id !== request) return null;
+  for (const role of ["investigation", "witness"]) {
+    const file = item[role];
+    if (record(file) && file.status === "VERIFIED_ANCHORED" && isHash(file.sha256)) files[role + ".json"] = file.sha256;
+  }
+  const rows = Array.isArray(item.saved_readback) ? item.saved_readback.filter(record) : [];
+  const effects = rows.map(row => String(row.domain) + " · " + String(row.effect));
+  if (approved && (item.status !== "SAVED_EFFECTS_CONFIRMED" || item.request_id !== request ||
+      typeof item.session_id !== "string" || !/^[a-f0-9]{32}$/.test(item.session_id) || !isHash(item.source_sha256) ||
+      item.pair !== "WITNESS_MATCHED" || Object.keys(files).length !== 2 || rows.length !== 2 ||
+      !["order", "ops"].every(domain => rows.some(row => row.domain === domain && row.effect === "COMMITTED" &&
+        row.operation === item.session_id + "-" + domain && Array.isArray(row.gaps) && !row.gaps.length)))) return null;
+  return { files, effects };
+}
+
 function parseReview(value: unknown, sha256: string): SavedBatch {
   const invalid = () => new Error("INVALID_BATCH_REPORT");
   if (!record(value) || value.schema !== "runproof.saved-batch-review/v1" || !record(value.review) ||
@@ -83,7 +146,9 @@ function parseReview(value: unknown, sha256: string): SavedBatch {
     const tool = item.tool as Tool;
     const manual = !confirmed.has(evidence.status) || evidence.next !== "REVIEW_SAVED_EVIDENCE" || evidence.comparable === false;
     const problem = typeof evidence.reason === "string" ? evidence.reason : null;
-    return { key, tool, manual, request: item.request_id as string, registrationSha256: selected.entry_sha256,
+    const trail = evidenceTrail(tool, item.request_id as string, evidence);
+    if (!trail) throw invalid();
+    return { key, tool, manual, trail, request: item.request_id as string, registrationSha256: selected.entry_sha256,
       status: evidence.status, reason: problem, followUp: manual ? requiredEvidence(tool, evidence) : null };
   });
   const manual = rows.filter(row => row.manual);

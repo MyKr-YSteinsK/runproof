@@ -14,7 +14,12 @@ function report() {
       checked: 2,
       provider_requests: 0,
       cases: [
-        { ...reference, evidence: { status: "SAVED_EFFECTS_CONFIRMED", next: "REVIEW_SAVED_EVIDENCE" } },
+        { ...reference, evidence: { status: "SAVED_EFFECTS_CONFIRMED", next: "REVIEW_SAVED_EVIDENCE",
+          request_id: reference.request_id, session_id: "1".repeat(32), source_sha256: "4".repeat(64),
+          pair: "WITNESS_MATCHED", investigation: { status: "VERIFIED_ANCHORED", sha256: "5".repeat(64) },
+          witness: { status: "VERIFIED_ANCHORED", sha256: "6".repeat(64) },
+          saved_readback: ["order", "ops"].map(domain => ({ domain, effect: "COMMITTED", gaps: [],
+            operation: "1".repeat(32) + "-" + domain })) } },
         { ...config, evidence: { status: "NEEDS_REVIEW", reason: "READBACK_UNAVAILABLE", next: "MANUAL_REVIEW_NO_REPLAY" } },
       ],
       manual_review: [{ ...config }],
@@ -54,6 +59,22 @@ describe("saved batch reports", () => {
     expect(batch.rows[1]).toMatchObject({
       registrationSha256: "b".repeat(64), reason: "READBACK_UNAVAILABLE", followUp: "readback",
     });
+  });
+
+  it("refuses a rehashed false confirmation or wrong original request", async () => {
+    for (const edit of [{ status: "CONFIRMED_COMMITTED" }, { request_id: "some-other-request" },
+      { saved_readback: [] }, { pair: "NOT_CHECKED" }]) {
+      const value = report();
+      Object.assign(value.review.cases[0].evidence, edit);
+      const { file, pin } = await input(value);
+      await expect(openBatchReport(file, pin)).rejects.toThrow("INVALID_BATCH_REPORT");
+    }
+    const value = report();
+    Object.assign(value.review.cases[1].evidence, { status: "CONFIRMED_COMMITTED", next: "REVIEW_SAVED_EVIDENCE" });
+    value.review.manual_review = [];
+    value.review.status = "SAVED_REVIEWS_CHECKED";
+    const { file, pin } = await input(value);
+    await expect(openBatchReport(file, pin)).rejects.toThrow("INVALID_BATCH_REPORT");
   });
 
   it("checks the supplied fingerprint before trying to use the file", async () => {
