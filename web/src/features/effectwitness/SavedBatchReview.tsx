@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { useI18n } from "../../i18n";
 import { batchEvidenceGuidance } from "./batchEvidenceGuidance";
 import { SavedBatchReceipt } from "./SavedBatchReceipt";
+import { WorkSwarmCommands } from "./WorkSwarmCommands";
 import { openBatchFolder, openBatchHandoff, openBatchReport, type SavedBatch } from "./batchReportModel";
 import { HandoffSummary } from "./HandoffSummary";
 import { CopyVerificationCommand } from "./CopyVerificationCommand";
@@ -143,6 +144,7 @@ export function SavedBatchReview() {
             `& $py -E -S -B -X utf8 -m integrations.openjiuwen.batch_handoff verify --index-sha256 '${report.indexSha256}' -- $runProofIncoming`,
           ].join("\n")} />
       </details>}
+      {report.indexSha256 && report.fileCount && <WorkSwarmCommands key={report.indexSha256} indexPin={report.indexSha256} />}
       {report.indexSha256 && report.manualCount > 0 &&
         <SavedBatchReceipt key={report.indexSha256 + report.sha256} batch={report} />}
       <label><input type="checkbox" checked={manualOnly} onChange={event => setManualOnly(event.currentTarget.checked)} /> {c.manualOnly}</label>

@@ -214,7 +214,7 @@ async function browserScratch(task) {
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
   assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261",
     "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
-    "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351"].includes(scratchTask));
+    "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
   await mkdir(scratchParent, { recursive: true });
   assert.equal(await realpath(scratchParent), scratchParent);
@@ -475,6 +475,8 @@ test("a copied batch ZIP remains verifiable from the workbench and a new process
   await tab.evaluate("document.querySelector('#wb-folder-mode').click();true");
   await tab.evaluate("document.querySelector('#wb-batch-pin').focus();true");
   await tab.page("Input.insertText", { text: index });
+  const hasConnector = () => tab.evaluate("!!document.querySelector('.wb-workswarm')");
+  assert.equal(await hasConnector(), false);
   for (const [directory, expected] of [[received, "Files checked"], [changed, "File mismatch"]]) {
     const { root: tree } = await tab.page("DOM.getDocument");
     const { nodeId } = await tab.page("DOM.querySelector", { nodeId: tree.nodeId, selector: "#wb-folder" });
@@ -482,6 +484,25 @@ test("a copied batch ZIP remains verifiable from the workbench and a new process
     await until("folder is selected", () => tab.evaluate("!document.querySelector('.wb-batch-inputs button').disabled"));
     await tab.click(panel + " button", "Open report");
     await until(expected, () => matches(expected));
+    assert.equal(await hasConnector(), directory === received);
+    if (directory === received) {
+      await tab.click(".wb-workswarm summary", "Review this folder in WorkSwarm");
+      const setup = await tab.copy("Copy setup command", ".wb-workswarm button");
+      assert.ok(setup.includes(index) && !setup.includes(received));
+      const register = folder => verifyCopiedCommand(pwsh, python, { mcpPython: python, picked: folder },
+        "function Read-Host { param($Prompt) return $picked }\n" + setup + " --scope " + scope);
+      const saved = register(received);
+      assert.equal(saved.exit, 0, saved.stdout + saved.stderr);
+      const server = JSON.parse(saved.stdout).mcpServers["runproof-saved-batch"];
+      assert.deepEqual(server.args.slice(3, 7), ["--handoff-directory", received, "--index-sha256", index]);
+      const bytes = await readFile(join(server.env.HOME, "workswarm.json"));
+      assert.deepEqual(JSON.parse(bytes), JSON.parse(saved.stdout));
+      assert.ok(saved.stderr.includes(digest(bytes)));
+      const refused = register(changed);
+      assert.equal(refused.exit, 3, refused.stderr);
+      assert.ok(refused.stderr.includes("BATCH_HANDOFF_FILE_DIGEST_MISMATCH"));
+      console.log("RPF361_DESKTOP_OK saved=true changed_refused=true");
+    }
   }
   assert.ok(!await matches("Files checked"));
   console.log("RPF346_FOLDER_OK changed_copy_refused=true");
@@ -501,6 +522,7 @@ test("a copied batch ZIP remains verifiable from the workbench and a new process
   await tab.page("Input.insertText", { text: digest(await readFile(records)) });
   await tab.click(panel + " button", "Open report");
   await until("open a single file after leaving the folder", () => matches(request));
+  assert.equal(await hasConnector(), false);
   await switchInput("#wb-folder", true);
   console.log("RPF353_MODE_OK returned_to_file=true retained_files=0");
   const manual = join(scratch, "receipt.json");
