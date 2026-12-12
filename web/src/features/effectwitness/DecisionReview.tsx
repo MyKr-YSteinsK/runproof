@@ -11,7 +11,7 @@ import "./decisionReview.css";
 
 type Issue = ReviewRow["suggestions"][number]["finding"];
 
-function explanation(finding: Issue, row: ReviewRow, l: Label) {
+export function explanation(finding: Issue, row: ReviewRow, l: Label) {
   const { supported } = row;
   if (finding === "RETRY_NOT_AUTHORIZED") {
     return supported === "close" ?

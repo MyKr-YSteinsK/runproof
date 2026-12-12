@@ -1481,7 +1481,7 @@ export function CompetitionAgentPage({ search }: { search: string }) {
           <span>{l("用样本找漏报，无需编号", "Try a sample without an ID")}</span></a>}
         {!submissionPhase && <a href="/effectwitness/workbench?view=decisions" rel="noreferrer">
           <strong>{l("试判六次超时", "Try six timeouts")}</strong>
-          <span>{l("仅凭当时证据作答", "Use only the facts available then")}</span></a>}
+          <span>{l("自己判断，或查改版风险", "Decide or check regressions")}</span></a>}
         <button type="button" disabled={!!submissionPhase} onClick={() => document.getElementById("ca-lookup-kind")?.focus()}>
           <strong>{l("按编号查找", "Look up an ID")}</strong>
           <span>{l("原请求或会话", "Request or session")}</span></button>

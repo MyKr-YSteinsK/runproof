@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { useI18n } from "../../i18n";
 import { navigate } from "../../app/navigation";
 import { domainFromSearch, workbenchHref } from "./workbenchModel";
@@ -10,6 +10,8 @@ import { DecisionExercise } from "./DecisionExercise";
 import { DecisionShare } from "./DecisionShare";
 import "./decisionDesk.css";
 
+const DecisionVersions = lazy(() => import("./VersionDesk"));
+
 export default function DecisionDesk({ back, search }: { back: ReactNode; search: string }) {
   const domain = domainFromSearch(search);
   const mode = new URLSearchParams(search).get("mode");
@@ -18,11 +20,11 @@ export default function DecisionDesk({ back, search }: { back: ReactNode; search
   const [input, setInput] = useState<Handout | null>();
   const [selecting, setSelecting] = useState(false);
   const external = Boolean(input && input.pin !== practicePin);
-  const current = mode === "files" || (mode === "compare" && !external) ? mode : "";
+  const current = mode === "files" || (!external && (mode === "versions" || mode === "compare")) ? mode : "";
   const activate = (next: Handout) => {
     setInput(next);
     setSelecting(false);
-    if (mode === "compare") navigate(workbenchHref("?view=decisions", domain));
+    if (mode === "compare" || mode === "versions") navigate(workbenchHref("?view=decisions", domain));
     requestAnimationFrame(() => document.getElementById("dq-switch")?.focus());
   };
   useEffect(() => {
@@ -39,9 +41,11 @@ export default function DecisionDesk({ back, search }: { back: ReactNode; search
             onClick={() => setSelecting(!selecting)}>{l("换题面", "Switch handout")}</button>}
         </div>
       </div>
-        <h1>{l("写入超时，你会怎么做？", "A write timed out. What now?")}</h1>
-        <p>{l("六个独立案例，只看当时能查到的记录。选择不会真的退款、保存或重试。",
-          "Six separate cases. Use only what was known then. No choice will issue a refund, save or retry.")}</p>
+        <h1>{current === "versions" ? l("改版后，哪一笔要重看？", "What changed after the update?") :
+          l("写入超时，你会怎么做？", "A write timed out. What now?")}</h1>
+        <p>{current === "versions" ? l("六个超时案例，只核对建议，不执行写入。", "Six timeouts. Suggestions only. No writes.") :
+          l("六个独立案例，只看当时能查到的记录。选择不会真的退款、保存或重试。",
+            "Six separate cases. Use only what was known then. No choice will issue a refund, save or retry.")}</p>
       </div>
       {external && <p className="dq-outside" role="status">
         {l("只按提供的事实核对选择。未复核业务原件或答题者身份，内置运行记录不适用于这套题。",
@@ -55,12 +59,16 @@ export default function DecisionDesk({ back, search }: { back: ReactNode; search
           ["", l("自己作答", "Try it yourself")],
           ...(!external ? [["compare", l("看 openJiuwen 对照", "Compare openJiuwen replies")]] : []),
           ["files", l("核对收到的答卷", "Check files")],
+          ...(!external ? [["versions", l("查改版风险", "Check regressions")]] : []),
         ].map(([value, label]) => <button type="button" key={value} aria-pressed={current === value} onClick={() => {
           if (current !== value) navigate(workbenchHref("?view=decisions" + (value ? "&mode=" + value : ""), domain));
         }}>{label}</button>)}
       </div>
       <DecisionExercise key={input.pin} input={input} l={l} visible={current === ""} />
       {current === "compare" && <DecisionSamples input={input} l={l} />}
+      {current === "versions" && <Suspense fallback={<p className="dq-message" role="status">{l("正在加载…", "Loading…")}</p>}>
+        <DecisionVersions input={input} key={input.pin} l={l} />
+      </Suspense>}
       {current === "files" && <DecisionInbox key={input.pin} input={input} l={l} />}
       <DecisionShare key={"share-" + input.pin} input={input} l={l} />
     </> : <p className="dq-message" role="status">{input === undefined

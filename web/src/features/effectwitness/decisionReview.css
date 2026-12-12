@@ -10,9 +10,9 @@
 @media (max-width: 960px) {
   .dq-samples .dq-result { display: block; }
 }
-@media (max-width: 520px) {
-  .dq-desk .dq-modes { margin: 0 0 11px; gap: 5px; }
-  .dq-desk .dq-modes button { padding: 9px 8px; font-size: 13px; }
+@media (max-width: 560px) {
+  .dq-desk .dq-modes { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); margin: 0 0 11px; gap: 5px; }
+  .dq-desk .dq-modes button { padding: 7px 4px; min-height: 40px; line-height: 1.25; font-size: 13px; }
 }
 .dq-finished h2 { margin: 0 0 8px; }
 @media (min-width: 851px) and (min-height: 570px) {
