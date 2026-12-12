@@ -217,7 +217,8 @@ class SavedReviewBatchTests(unittest.TestCase):
 
         def graph(verify, confirm):
             checked = verify()
-            self.assertIs(confirm, review_batch.acknowledge_manual)
+            with patch.object(review_batch, "acknowledge_manual", return_value=True):
+                self.assertTrue(confirm({"action": "MANUAL_REVIEW_NO_REPLAY", "requests": checked["manual_review"]}))
             return checked | {"engine": "langgraph", "manual_interrupt": True, "handoff_acknowledged": True}
 
         with (patch.object(review_batch, "run_review", side_effect=graph) as runner,
@@ -496,23 +497,47 @@ class SavedReviewBatchTests(unittest.TestCase):
         path.parent.mkdir()
         pending = [{"tool": "inspect_config_save", "request_id": "one"}]
         handoff = {"index_sha256": "a" * 64, "report_sha256": "b" * 64, "status": "VERIFIED_BY_RECOMPUTATION"}
-        verified = {"handoff": handoff, "manual_review": pending}
+        verified = review_batch.summarize([pending[0] | {"evidence": {"status": "NEEDS_REVIEW"}}]) | {"handoff": handoff}
         index = {"cases": [{"entry.json": "c" * 64}]}
         args = ("--handoff", str(path.parent / "received"), "a" * 64, "--engine", "langgraph",
                 "--acknowledge-manual", "--save-manual-receipt", str(path))
         with (patch.object(manual_receipt, "ROOT", self.root),
               patch.object(batch_handoff, "verify_with_index", return_value=(verified, index)),
               patch.object(review_batch, "run_review") as engine):
-            engine.return_value = verified | {"handoff_acknowledged": False}
+            engine.side_effect = lambda verify, confirm: verify() | {"handoff_acknowledged": True}
+            code, rejected = self.call(*args)
+            self.assertEqual((code, rejected["reason"]), (3, "BATCH_ENGINE_RESULT_MISMATCH"))
+            self.assertFalse(path.exists())
+            engine.side_effect = lambda verify, confirm: verify() | {"handoff_acknowledged": False}
             code, untouched = self.call(*args)
             self.assertEqual(code, 2)
             self.assertNotIn("manual_receipt", untouched)
             self.assertFalse(path.exists())
-            engine.return_value = verified | {"handoff_acknowledged": True}
-            code, recorded = self.call(*args)
+            engine.side_effect = lambda verify, confirm: verify() | {"handoff_acknowledged": confirm(
+                {"action": "MANUAL_REVIEW_NO_REPLAY", "requests": pending})}
+            with patch.object(review_batch, "acknowledge_manual", return_value=True):
+                code, recorded = self.call(*args)
             self.assertEqual((code, recorded["manual_review"]), (2, pending))
             self.assertEqual(recorded["manual_receipt"]["status"], "SAVED")
             manual_receipt.verify_receipt(path.read_bytes(), verified)
+
+    def test_engine_cannot_remove_pending_cases_skip_verification_or_replay_it(self):
+        args = self.entry("runproof-config-save", "missing", "b")
+        path = self.root / ".local" / "wrong.json"
+
+        def mutate(check):
+            result = check()
+            result["manual_review"].clear()
+            return result
+
+        for engine in (lambda check: {}, mutate, lambda check: check() | {"provider_requests": False},
+                       lambda check: check() | check()):
+            with (patch.object(review_saved.config_save, "inspect", return_value={"status": "NEEDS_REVIEW"}),
+                  patch.object(review_batch, "run_pydantic_batch", side_effect=engine)):
+                code, result = self.call(*args, "--engine", "pydantic-ai", "--save-report", str(path))
+                self.assertEqual(code, 3)
+                self.assertIn(result["reason"], ("BATCH_ENGINE_RESULT_MISMATCH", "BATCH_ENGINE_REPEATED"))
+                self.assertFalse(path.exists())
 
     def test_mcp_batch_probe_has_distinct_missing_sdk_error_and_removes_probe_owner(self):
         owner = self.root / "isolated-probe"

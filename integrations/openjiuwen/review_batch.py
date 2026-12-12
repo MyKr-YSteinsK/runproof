@@ -15,7 +15,9 @@ from integrations.pydantic_ai.review_saved import call_fixed_tool, registered_re
 from runtime.runproof_runtime.effectwitness import timeout_jiuwen
 from runtime.runproof_runtime.effectwitness.policy_evaluation import _plain
 
-from .batch_report import read_report, report_bytes, save_report
+from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical
+
+from .batch_report import REVIEW_FIELDS, read_report, report_bytes, save_report
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -107,6 +109,43 @@ def acknowledge_manual(pending):
     return sys.stdin.readline(128).strip() == "retain"
 
 
+def checked_engine(args, verify):
+    """Bind an SDK response and any operator acknowledgement to the original read."""
+    frozen = None
+    calls = 0
+    acknowledgement = None
+
+    def check_once():
+        nonlocal frozen, calls
+        calls += 1
+        if calls != 1:
+            raise ValueError("BATCH_ENGINE_REPEATED")
+        observed = verify()
+        frozen = canonical({key: observed[key] for key in REVIEW_FIELDS})
+        return json.loads(frozen)
+
+    def confirm(pending):
+        nonlocal acknowledgement
+        if (frozen is None or acknowledgement is not None or not json.loads(frozen)["manual_review"] or
+                canonical(pending) != canonical({"action": "MANUAL_REVIEW_NO_REPLAY",
+                                                "requests": json.loads(frozen)["manual_review"]})):
+            raise ValueError("BATCH_ENGINE_INTERRUPT_MISMATCH")
+        acknowledgement = acknowledge_manual(pending)
+        return acknowledgement
+
+    if args.engine == "openjiuwen":
+        result = run_workflow(check_once, args.audit_dir)
+    elif args.engine == "pydantic-ai":
+        result = run_pydantic_batch(check_once)
+    else:
+        result = run_review(check_once, confirm if args.acknowledge_manual else None)
+    if (calls != 1 or frozen is None or not isinstance(result, dict)
+            or canonical({key: result.get(key) for key in REVIEW_FIELDS}) != frozen
+            or (args.engine == "langgraph" and result.get("handoff_acknowledged") is not bool(acknowledgement))):
+        raise ValueError("BATCH_ENGINE_RESULT_MISMATCH")
+    return result
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     selection = parser.add_mutually_exclusive_group(required=True)
@@ -161,14 +200,7 @@ def main(argv=None):
             def check_batch():
                 return summarize(inspect_selections(selected))
 
-        if args.engine == "openjiuwen":
-            result = run_workflow(check_batch, args.audit_dir)
-        elif args.engine == "pydantic-ai":
-            result = run_pydantic_batch(check_batch)
-        elif args.engine == "langgraph":
-            result = run_review(check_batch, acknowledge_manual if args.acknowledge_manual else None)
-        else:
-            result = check_batch() | {"engine": "direct"}
+        result = check_batch() | {"engine": "direct"} if args.engine == "direct" else checked_engine(args, check_batch)
         if source is not None:
             result["handoff"] = source
         if args.save_manual_receipt is not None and result["handoff_acknowledged"]:
