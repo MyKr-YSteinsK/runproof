@@ -485,6 +485,24 @@ test("a copied batch ZIP remains verifiable from the workbench and a new process
   }
   assert.ok(!await matches("Files checked"));
   console.log("RPF346_FOLDER_OK changed_copy_refused=true");
+  async function switchInput(selector, directory) {
+    await tab.evaluate("document.querySelector('#wb-folder-mode').click();true");
+    assert.deepEqual(await tab.evaluate(`(() => {
+      const picker = document.querySelector('${selector}');
+      return [picker.hasAttribute('webkitdirectory'), picker.files.length, document.querySelector('#wb-batch-pin').value,
+        document.querySelector('.wb-batch-inputs button').disabled, !!document.querySelector('.wb-batch-result')];
+    })()`), [directory, 0, "", true, false]);
+  }
+  await switchInput("#wb-batch-file", false);
+  const { root: fresh } = await tab.page("DOM.getDocument");
+  const selected = await tab.page("DOM.querySelector", { nodeId: fresh.nodeId, selector: "#wb-batch-file" });
+  await tab.page("DOM.setFileInputFiles", { nodeId: selected.nodeId, files: [records] });
+  await tab.evaluate("document.querySelector('#wb-batch-pin').focus();true");
+  await tab.page("Input.insertText", { text: digest(await readFile(records)) });
+  await tab.click(panel + " button", "Open report");
+  await until("open a single file after leaving the folder", () => matches(request));
+  await switchInput("#wb-folder", true);
+  console.log("RPF353_MODE_OK returned_to_file=true retained_files=0");
   const manual = join(scratch, "receipt.json");
   const receipt = check("manual_receipt", ["create", received, "--index-sha256", index, "--receipt", manual, "--request",
     pending[0].tool, request], 2);

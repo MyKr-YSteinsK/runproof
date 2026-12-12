@@ -12,7 +12,8 @@
 | [342](https://github.com/MyKr-YSteinsK/runproof/issues/231) · [343](https://github.com/MyKr-YSteinsK/runproof/issues/232) | 用带匹配新指纹的错误投影检查请求、版本、意图、已核实读回及分类。历史合成正例仍可打开。见 `.local/rpf-343/real.log`。 |
 | [344](https://github.com/MyKr-YSteinsK/runproof/issues/233) · [345](https://github.com/MyKr-YSteinsK/runproof/issues/234) | 三个真实 SDK 对同样四笔返回相同报告，其中一笔待人工。真实 MCP 1.30.0 同样保留待办。漏报和矛盾答复是注入的反例。见 `.local/rpf-344/engines.json` 和 `.local/rpf-345/real-probe.log`。 |
 | [346](https://github.com/MyKr-YSteinsK/runproof/issues/235) · [347](https://github.com/MyKr-YSteinsK/runproof/issues/236) · [348](https://github.com/MyKr-YSteinsK/runproof/issues/237) | 目录中一份凭证被换即拒绝。原回执覆盖的一笔后来补齐，另一笔在新批缺席，仍待人工。网页联合命令在 PowerShell 分别退出 2 和 3。见 `.local/rpf-346/shell.log` 和 `.local/rpf-348/browser.json`。 |
-| [349](https://github.com/MyKr-YSteinsK/runproof/issues/238) · [350](https://github.com/MyKr-YSteinsK/runproof/issues/239) · [351](https://github.com/MyKr-YSteinsK/runproof/issues/240) | 练习使用已保存的六次退款运行与三次配置操作。参与者对六种处置作选择，结果只保留在当前页面。见 `.local/rpf-350/refined/practice.log`。两个最终候选、原件重算、产品 CI 和发行检查见 `.local/rpf-351/delivery.json`。 |
+| [349](https://github.com/MyKr-YSteinsK/runproof/issues/238) · [350](https://github.com/MyKr-YSteinsK/runproof/issues/239) · [351](https://github.com/MyKr-YSteinsK/runproof/issues/240) | 练习使用已保存的六次退款运行与三次配置操作。参与者对六种处置作选择，结果只保留在当前页面。见 `.local/rpf-350/refined/practice.log`。第一轮两个候选与重算见 `.local/rpf-351/packages-final.json`。 |
+| [352](https://github.com/MyKr-YSteinsK/runproof/issues/241) · [353](https://github.com/MyKr-YSteinsK/runproof/issues/242) | 复核发现同一意图的保存前版本从 17 变成 1 仍能清掉待办，目录模式还会给单文件框留下 8 个文件。现能拒绝矛盾对照，来回切换后可重新选单份报告。见 `.local/rpf-352/cross-after.log`、`.local/rpf-353/selector-accepted-scratch.log`。最终候选、两轮检查与完整提交见 `.local/rpf-353/delivery.json`。 |
 
 浏览器检查使用 Windows 上的 Chromium 自动化。首轮 Edge 调试管道关闭的记录保留。SDK 首次准备在本机脚本 70 秒时限内未完成，新目录复测通过。没有调用付费模型、操作真实业务、修改发行规则或上传赛事。
 

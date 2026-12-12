@@ -1,6 +1,6 @@
 # RunProof 当前状态
 
-2026-12-12。RPF-339～351 将退款和配置保存连成六个处置练习，并把业务冲突、文件清点、工作流返回和跨班接手纳入同一条复核路径。工作区为 `D:/CS/runproof` 的 `main`，远端为 `MyKr-YSteinsK/runproof` 的 `origin/main`。 [升级路线](UPGRADE_ROADMAP.md) · [练习与原件](../项目源文件/RUNBOOK.md#离线处置练习)
+2026-12-12。RPF-339～353 将退款和配置保存连成六个处置练习，并把业务冲突、文件清点、工作流返回和跨班接手纳入同一条复核路径。工作区为 `D:/CS/runproof` 的 `main`，远端为 `MyKr-YSteinsK/runproof` 的 `origin/main`。 [升级路线](UPGRADE_ROADMAP.md) · [练习与原件](../项目源文件/RUNBOOK.md#离线处置练习)
 
 ## 当前能做什么
 
@@ -25,7 +25,9 @@
 
 RPF-339～351 本机验证覆盖 111 项聚焦 Python、188 项 Web 测试及类型检查。配置矛盾仍转人工。工作台能清点整目录并找出改动的原凭证。补件对照能核实旧回执，保留本回执未列出且新批遗漏的待办。真实 openJiuwen、Pydantic AI 和 LangGraph 回传报告字节一致。Chromium 的六题练习在 390 和 1280 像素视口核对了选择、揭晓、错答和重新练习。 [阶段验收](STAGE_CLOSEOUT.md#写入处置和交班复核) · [本机证据入口](../项目源文件/HANDOFF_INDEX.md)
 
-最终候选、提交与实际远端检查按 `.local/rpf-351/delivery.json` 的同一提交核对。下面各批签收记录仅对应其各自基线。
+首轮交付 `dcdcc8e4bb197cfb632c82a77d0fcc94f924aab5` 的[产品检查](https://github.com/MyKr-YSteinsK/runproof/actions/runs/48926963735)通过 648 项。两个干净接收目录重算了同一批四笔原件，其中一笔仍需人工。完整包工作台的 13 个可见站内入口返回成功。合成会话导出两份文件，停机后只读重开得到相同的 Witness，独立验证通过。
+
+复查补做 RPF-352 和 353。同一份保存意图的起始版本和请求号必须对应，目录与单文件来回切换也会清空选择。本机 189 项网页测试、类型检查、构建和浏览器往返通过。最终候选、提交与实际远端检查按 `.local/rpf-353/delivery.json` 的同一提交核对。下面各批签收记录仅对应其各自基线。
 
 ### RPF-329～338
 

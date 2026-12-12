@@ -104,10 +104,10 @@ export function SavedBatchReview() {
       setPin(""); setFolder(null); setIndex(null); setFile(null); setUsingIndex(false);
     }} /> {label("一次清点整个收件目录", "Check an entire received folder")}</label>
     <div className="wb-batch-inputs">
-      {folderMode ? <label>{label("本机收件目录", "Local received folder")}
+      {folderMode ? <label key="folder">{label("本机收件目录", "Local received folder")}
         <input type="file" id="wb-folder" ref={element => { element?.setAttribute("webkitdirectory", ""); }}
           onChange={event => { invalidate(); setFolder(event.currentTarget.files); }} />
-      </label> : <label htmlFor="wb-batch-file">{c.file}
+      </label> : <label key="report" htmlFor="wb-batch-file">{c.file}
         <input id="wb-batch-file" type="file" accept=".json,application/json" onChange={event => {
           invalidate();
           setFile(event.currentTarget.files?.[0] ?? null);
