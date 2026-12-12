@@ -23,7 +23,8 @@ function report() {
     status: "MANUAL_REVIEW_REQUIRED", checked: 2, provider_requests: 0,
     handoffs: { before: source("a"), after: source("b") },
     cases: [
-      { ...first, before: waiting, after: confirmed, comparison: "CONFIRMED_AFTER_REVIEW", requires_manual_review: false },
+      { ...first, before: { ...waiting, evidence: { ...waiting.evidence, requestNumber: first.request_id, beforeVersion: "1" } },
+        after: confirmed, comparison: "CONFIRMED_AFTER_REVIEW", requires_manual_review: false },
       { ...missing, before: waiting, after: null, comparison: "REMOVED_FROM_SELECTION", requires_manual_review: true },
     ],
     manual_review: [{ ...missing, reason: "REMOVED_FROM_SELECTION" }],
@@ -99,6 +100,16 @@ describe("saved batch comparison", () => {
     value.comparison.manual_review.unshift({ ...first, reason: row.comparison });
     const fixed = await fileWithPin(value);
     expect((await openBatchComparison(fixed.file, fixed.pin)).manualCount).toBe(2);
+  });
+
+  it("requires both original save records to bind the request and starting version of the same intent", async () => {
+    for (const edit of [{ beforeVersion: "17" }, { beforeVersion: undefined }, { requestNumber: undefined },
+      { original: { ...waiting.evidence, requestNumber: first.request_id, beforeVersion: "17" } }]) {
+      const value = report();
+      Object.assign(value.comparison.cases[0].before.evidence, edit);
+      const { file, pin } = await fileWithPin(value);
+      await expect(openBatchComparison(file, pin)).rejects.toThrow("INVALID_BATCH_COMPARISON");
+    }
   });
 
   it("refuses a mismatched queue reason and an unverified source", async () => {

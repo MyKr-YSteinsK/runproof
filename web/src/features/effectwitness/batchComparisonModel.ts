@@ -40,9 +40,15 @@ function identity(item: Record<string, unknown>, tool: Tool) {
   return null;
 }
 
-function classify(before: Reading, after: Reading): BatchChange {
+function classify(before: Reading, after: Reading, tool: Tool, request: string): BatchChange {
   if (!before.identity || !after.identity) return "ORIGINAL_IDENTITY_UNAVAILABLE";
   if (before.identity !== after.identity) return "ORIGINAL_IDENTITY_MISMATCH";
+  if (tool === "inspect_config_save") {
+    // One pinned intent describes a single request and starting version, even when readback was missing.
+    const [left, right] = [before.evidence, after.evidence].map(item => record(item.original) ? item.original : item);
+    if (left.requestNumber !== request || right.requestNumber !== request ||
+        typeof left.beforeVersion !== "string" || left.beforeVersion !== right.beforeVersion) throw invalid();
+  }
   if (conflicting([...observations(before.evidence), ...observations(after.evidence)])) return "CONTRADICTORY_EVIDENCE";
   if (before.manual !== after.manual) return after.manual ? "NEEDS_MORE_EVIDENCE" : "CONFIRMED_AFTER_REVIEW";
   // Evidence objects are written in canonical key order by the comparison producer.
@@ -84,7 +90,7 @@ export async function openBatchComparison(file: EvidenceFile, expected: string):
     if ((!before && !after) || (before === null) !== (change === "ADDED_TO_SELECTION") ||
         (after === null) !== (change === "REMOVED_FROM_SELECTION")) throw invalid();
     if (manual !== (manualChanges.has(change) || (after ?? before)?.manual)) throw invalid();
-    if (before && after && change !== classify(before, after)) throw invalid();
+    if (before && after && change !== classify(before, after, tool, value.request_id as string)) throw invalid();
     return { key, request: value.request_id as string, tool, change, before, after, manual };
   });
   const manual = rows.filter(row => row.manual);
