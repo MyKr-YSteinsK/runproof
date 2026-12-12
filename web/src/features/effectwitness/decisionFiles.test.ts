@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { makeReply, openHandout, openReply, practicePin, type Action } from "./decisionFiles";
+import { makeReply, openHandout, openReply, openReplies, practicePin, type Action } from "./decisionFiles";
 import { evidenceSha256 } from "./productLocalApi";
 
 const pin = async (blob: Blob) => evidenceSha256(await blob.arrayBuffer());
@@ -11,6 +11,21 @@ const fixed = async () => {
 };
 
 describe("decision handout interoperability", () => {
+  it("checks each position in order and never opens later files after an error", async () => {
+    const { input, reply } = await fixed();
+    let reads = 0;
+    const last = { file: { size: reply.file.size, arrayBuffer: () => {
+      ++reads;
+      return reply.file.arrayBuffer();
+    } }, pin: reply.pin };
+    await expect(openReplies(input, [reply, { ...reply, pin: input.pin }, last])).rejects.toThrow("2/PIN_MISMATCH");
+    expect(reads).toBe(0);
+    await expect(openReplies(input, [reply, reply, { pin: reply.pin }])).rejects.toThrow("3/INVALID_REPLY");
+    const results = await openReplies(input, [reply, reply, last]);
+    expect(reads).toBe(1);
+    expect(results.map(r => r.pin)).toEqual([reply.pin, reply.pin, reply.pin]);
+  });
+
   it("reproduces the two real offline SDK replies byte for byte", async () => {
     const { input, choices, reply } = await fixed();
     expect(input.pin).toBe(practicePin);

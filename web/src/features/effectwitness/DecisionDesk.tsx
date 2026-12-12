@@ -14,17 +14,21 @@ const DecisionVersions = lazy(() => import("./VersionDesk"));
 
 export default function DecisionDesk({ back, search }: { back: ReactNode; search: string }) {
   const domain = domainFromSearch(search);
-  const mode = new URLSearchParams(search).get("mode");
+  const query = new URLSearchParams(search);
+  const mode = query.get("mode");
+  const incoming = query.get("source") === "files";
+  const versions = (files: boolean) =>
+    navigate(workbenchHref("?view=decisions&mode=versions" + (files ? "&source=files" : ""), domain));
   const { locale } = useI18n();
   const l = (cn: string, en: string) => locale === "zh-CN" ? cn : en;
   const [input, setInput] = useState<Handout | null>();
   const [selecting, setSelecting] = useState(false);
   const external = Boolean(input && input.pin !== practicePin);
-  const current = mode === "files" || (!external && (mode === "versions" || mode === "compare")) ? mode : "";
+  const current = mode === "files" || mode === "versions" || (mode === "compare" && !external) ? mode : "";
   const activate = (next: Handout) => {
     setInput(next);
     setSelecting(false);
-    if (mode === "compare" || mode === "versions") navigate(workbenchHref("?view=decisions", domain));
+    if (mode === "compare") navigate(workbenchHref("?view=decisions", domain));
     requestAnimationFrame(() => document.getElementById("dq-switch")?.focus());
   };
   useEffect(() => {
@@ -59,7 +63,7 @@ export default function DecisionDesk({ back, search }: { back: ReactNode; search
           ["", l("自己作答", "Try it yourself")],
           ...(!external ? [["compare", l("看 openJiuwen 对照", "Compare openJiuwen replies")]] : []),
           ["files", l("核对收到的答卷", "Check files")],
-          ...(!external ? [["versions", l("查改版风险", "Check regressions")]] : []),
+          ["versions", l("查改版风险", "Check regressions")],
         ].map(([value, label]) => <button type="button" key={value} aria-pressed={current === value} onClick={() => {
           if (current !== value) navigate(workbenchHref("?view=decisions" + (value ? "&mode=" + value : ""), domain));
         }}>{label}</button>)}
@@ -67,9 +71,9 @@ export default function DecisionDesk({ back, search }: { back: ReactNode; search
       <DecisionExercise key={input.pin} input={input} l={l} visible={current === ""} />
       {current === "compare" && <DecisionSamples input={input} l={l} />}
       {current === "versions" && <Suspense fallback={<p className="dq-message" role="status">{l("正在加载…", "Loading…")}</p>}>
-        <DecisionVersions input={input} key={input.pin} l={l} />
+        <DecisionVersions input={input} key={input.pin} l={l} incoming={incoming} changeSource={() => versions(!incoming)} />
       </Suspense>}
-      {current === "files" && <DecisionInbox key={input.pin} input={input} l={l} />}
+      {current === "files" && <DecisionInbox key={input.pin} input={input} l={l} versions={() => versions(true)} />}
       <DecisionShare key={"share-" + input.pin} input={input} l={l} />
     </> : <p className="dq-message" role="status">{input === undefined
       ? l("正在核对题面…", "Checking handout…")

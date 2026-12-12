@@ -2,6 +2,20 @@
 
 2026-12-10 · RPF-289 · [Issue #178](https://github.com/MyKr-YSteinsK/runproof/issues/178)
 
+## 总分提高时仍能找到新增的退款风险
+
+2026-12-12 · RPF-439～446 · [操作步骤](../项目源文件/RUNBOOK.md#检查改版风险) · [复核文件](../项目源文件/HANDOFF_INDEX.md#改版前后的建议)
+
+旧版把两笔已经回滚的请求都转给人工。新版正确处理了这两笔，却在另一笔查不到结果的退款上建议重发。复测修复了它。维护者应先看这一笔，保留原请求并暂停写入。三份建议均未执行。原退款六格实验另有两次配置提议被拦，退款重试为零。
+
+| 实际检查 | 结果 |
+| --- | --- |
+| [439](https://github.com/MyKr-YSteinsK/runproof/issues/328) ～ [441](https://github.com/MyKr-YSteinsK/runproof/issues/330) | 只凭同一题面和两组已核对原件复算。三份一起比较，与先保留两份原文再补测生成相同页面。只调换附件或改动结论后重算文件摘要仍会被拒绝。 |
+| [442](https://github.com/MyKr-YSteinsK/runproof/issues/331) ～ [443](https://github.com/MyKr-YSteinsK/runproof/issues/332) | openJiuwen、LangGraph 和 Pydantic AI 各跑四种固定规则。每种规则都与标准库答卷逐字节相同。4/6、5/6、6/6，另有一律继续的 2/6 反例。只说明离线流程和判读一致，不能代表模型准确率。 |
+| [444](https://github.com/MyKr-YSteinsK/runproof/issues/333) ～ [446](https://github.com/MyKr-YSteinsK/runproof/issues/335) | 网页独立算出 64 组三版选择、六题、两个相邻阶段的结果。中英文样本检查 320～1440 像素共 11 种宽度。导入的第三份无效、输入改变或慢读晚到，都不能让旧结果冒充当前判断。 |
+
+这一阶段暂时停在版本比较、原件追查与独立复测。更多场景、网页直接交接版本整页、真实模型和跨项目写入均未纳入本次交付。
+
 ## 按当时证据复核建议
 
 2026-12-12。基线 `8e0c17414862b91a8b318135d059832ec9fa933a` 的[产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/48963331494) 通过 742 项检查。[Canonical Gate](https://github.com/MyKr-YSteinsK/runproof/actions/runs/48963331461) 从同一提交执行。987 项必需检查中 982 项通过，5 项允许跳过，缺口 0。

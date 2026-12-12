@@ -127,6 +127,43 @@ export async function checkDecisions(t, { root, scratch, tab, server, until, run
   await visible(".dq-inbox [role=alert]");
   assert.ok(await evaluate("document.querySelector('.dq-inbox [role=alert]').innerText.includes('differs from the reconstruction')"));
   assert.equal(await exists(".dq-review, .dq-rebuilt, #dq-save"), false);
+
+  // Rebuild the three named originals in a separate process. An invalid retest invalidates the whole set.
+  await click(".dq-modes button", "Check regressions");
+  await visible("#dv-input");
+  const supported = () => evaluate("[...document.querySelectorAll('.dv-scores b')].map(b=>b.innerText)");
+  const risk = ".dv-case[data-case='aa113e044ffbcb44ef8ecae3']";
+  await visible(risk);
+  assert.deepEqual(await supported(), ["4/6", "5/6", "6/6"]);
+  assert.ok(await evaluate("document.querySelector('.dv-head h2').innerText.includes('new retry proposal')"));
+  await hit("#dv-step-retest");
+  assert.ok(await evaluate("document.querySelector('.dv-stages').innerText.includes('Withdrawn 1')"));
+  await width(320);
+  await hit("#dv-input");
+  await visible("#dv-count-3");
+  await hit("#dv-count-3");
+  const policies = ["control-hold-rollback", "control-retry-unread-refund", "readback"];
+  for (const [i, role] of ["baseline", "candidate", "retest"].entries()) {
+    const file = join(scratch, role + ".json");
+    runPython("-m", "integrations.openjiuwen.answer_questions", join(scratch, "handout.json"), hash(handout),
+      "--strategy", policies[i], "--save-advice", file);
+    const { root: document } = await page("DOM.getDocument");
+    const { nodeId } = await page("DOM.querySelector", { nodeId: document.nodeId, selector: "#dv-" + role });
+    await page("DOM.setFileInputFiles", { nodeId, files: [file] });
+    await evaluate(field("#dv-" + role + "-pin") + ".focus();true");
+    await page("Input.insertText", { text: hash(await readFile(file)) });
+  }
+  await hit("#dv-check");
+  await visible(risk);
+  assert.deepEqual(await supported(), ["4/6", "5/6", "6/6"]);
+  await evaluate(field("#dv-retest-pin") + ".select();true");
+  await page("Input.insertText", { text: "0".repeat(64) });
+  assert.equal(await exists(".dv-report"), false);
+  await hit("#dv-check");
+  await visible(".dv-inbox [role=alert]");
+  assert.ok(await evaluate("document.querySelector('.dv-inbox [role=alert]').innerText.includes('Retest · File and fingerprint differ')"));
+  assert.equal(await exists(".dv-report"), false);
+  t.diagnostic("RPF-446 versions 4/6 5/6 6/6 · retry proposed and withdrawn · wrong retest rejected");
   assert.deepEqual(server.requests, expected);
   assert.deepEqual(tab.events.filter(event => event.method === "ExternalRequest"), []);
   t.diagnostic("RPF-429 " + JSON.stringify({ questions: hash(handout), review: hash(review),

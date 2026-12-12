@@ -2,6 +2,18 @@
 
 从 [当前状态](../project/CURRENT_STATE.md) 读取主线检查、已验收能力和下一轮工作。首次接手先查 [根规则](../../AGENTS.md)。现行采证和历史版本的来源见 [阶段报告](../project/STAGE_CLOSEOUT.md#2026-12-10-收口) 和 [维护归档](../history/MAINTENANCE_ARCHIVE.md)。
 
+## 改版前后的建议
+
+[按步骤复现](RUNBOOK.md#检查改版风险) · [结果和边界](../project/STAGE_CLOSEOUT.md#总分提高时仍能找到新增的退款风险)。以下均为合成材料。共享文件前应通过独立渠道确认原件和指纹。
+
+| 要查什么 | 本机位置 |
+| --- | --- |
+| 两组原件、逐题变化与反例 | `.local/rpf-439/real.log`、`.local/rpf-440/actual.log`、`.local/rpf-441/testpkg.log` |
+| 真实框架返回的建议 | `.local/rpf-442/sdk.json`、`.local/rpf-443/sdk.json`。各自的 `sdk-calls.json` 保留实跑命令和退出码。 |
+| 两版或含复测的三版 | `.local/rpf-442/pair.html`、`.local/rpf-442/trial.html`。后者 SHA-256 为 `8a08333a60df021f2216b57848f120b44ca3d3759b293df94e3e3e7c39836674`。 |
+| 网页、下载与错件拒绝 | `.local/rpf-444/gold.log`、`.local/rpf-445/final.json`、`.local/rpf-446/test.json` 和 `.local/rpf-446/confirmed-browser.log` |
+| 交付与独立检查 | `.local/rpf-446/delivery.json` 对齐本机、主线与两条 CI。`evidence-index.json` 和 `verify-evidence.py` 可核对本批本地归档。 |
+
 ## 六题答卷与复核页
 
 [操作步骤](RUNBOOK.md#先做六题再核对建议) · [各计划与检查](../project/STAGE_CLOSEOUT.md#按当时证据复核建议)。没有本机留档也能从网页版开始。以下 `.local` 路径为本机证据，不进源码。接收人应通过独立渠道取得文件指纹。

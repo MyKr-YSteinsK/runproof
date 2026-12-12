@@ -84,6 +84,20 @@ export async function openReply(input: Handout, file: EvidenceFile, expected: st
   return { pin, file: packet(text), choices, questionsPin: input.pin };
 }
 
+// Keep the first invalid position so unrelated or stale replies cannot be shown as a partial result.
+export async function openReplies(input: Handout, files: readonly { file?: EvidenceFile; pin: string }[]) {
+  const replies: Reply[] = [];
+  for (const [i, { file, pin }] of files.entries()) {
+    try {
+      if (!file) throw new Error("INVALID_REPLY");
+      replies.push(await openReply(input, file, pin));
+    } catch (error) {
+      throw new Error(i + 1 + "/" + (error instanceof Error ? error.message : ""));
+    }
+  }
+  return replies;
+}
+
 export async function makeReply(input: Handout, choices: Choices): Promise<Reply> {
   const answers = input.questions.map(({ id }) => ({ action: choices[id], id }));
   if (Object.keys(choices).length !== answers.length || !answers.every(row => isAction(row.action))) error("INCOMPLETE");

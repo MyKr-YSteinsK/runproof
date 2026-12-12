@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import type { Label } from "./DecisionExercise";
 import { openReview } from "./decisionVerdict";
-import { openReply, practicePin, type Handout, type Reply } from "./decisionFiles";
+import { openReplies, practicePin, type Handout, type Reply } from "./decisionFiles";
 import { reviewDecisions } from "./decisionAssessment";
 import { DecisionReview } from "./DecisionReview";
 import { useTrace } from "./DecisionTrace";
@@ -15,7 +15,7 @@ function Received({ input, l, replies }: Props & { replies: Reply[] }) {
     labels={replies.map((_, i) => l("收到的答卷 ", "Received reply ") + (i + 1))} l={l} trace={trace} />;
 }
 
-export function DecisionInbox({ input, l }: Props) {
+export function DecisionInbox({ input, l, versions }: Props & { versions: () => void }) {
   const [files, setFiles] = useState<PinnedFile[]>([{ pin: "" }]);
   const { reset, check, outcome } = useFileCheck<Reply[]>();
   const [page, setPage] = useState(false);
@@ -34,20 +34,14 @@ export function DecisionInbox({ input, l }: Props) {
     if (!ready || busy) return;
     void check(async () => {
       if (page) return openReview(input, files[0].file!, files[0].pin);
-      const results: Reply[] = [];
-      for (const [i, item] of files.entries()) {
-        try {
-          results.push(await openReply(input, item.file!, item.pin));
-        } catch (error) {
-          throw new Error(i + 1 + "/" + (error instanceof Error ? error.message : ""));
-        }
-      }
-      return results;
+      return openReplies(input, files);
     });
   };
   const [index, reason] = outcome.status === "error" ? outcome.code.split("/") : [];
   return <section className="dq-inbox">
-    <h2>{l("核对收到的答卷", "Check received answers")}</h2>
+    <header className="dq-inbox-title"><h2>{l("核对收到的答卷", "Check received answers")}</h2>
+      <button type="button" id="dq-ordered" onClick={versions}>{l("按改版顺序另选文件", "Choose files in version order")}</button>
+    </header>
     <p>{l("请从答题者单独取得每份答卷的指纹。文件在本页读取，不上传。核对无法证明是谁作答。",
       "Obtain each answer fingerprint separately. Files stay on this device. These checks cannot identify the respondent.")}</p>
     <details><summary>{l("当前题面", "Current handout")} · {input.pin.slice(0, 12)}…</summary>
