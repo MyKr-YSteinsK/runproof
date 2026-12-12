@@ -49,6 +49,7 @@ const source = git("rev-parse", "HEAD");
 if (!/^[a-f0-9]{40}$/.test(source)) throw Error("SOURCE_REQUIRED");
 const webConfig = ["index.html", "package.json", "package-lock.json", "vite.config.ts", "tsconfig.json"];
 const inputs = ["web", ...webConfig, ...runtime, "demo/competition-bundle",
+  "integrations/openjiuwen/decision_language.js", "integrations/openjiuwen/decision_sheet.html",
   "runtime/runproof_runtime/models.py", "runtime/runproof_runtime/effectwitness/competition_agent*.py"];
 if (complete) inputs.push("runtime/runproof_runtime/effectwitness/local_demo_gateway.py",
   "integrations/openjiuwen", "integrations/langgraph", "integrations/pydantic_ai",

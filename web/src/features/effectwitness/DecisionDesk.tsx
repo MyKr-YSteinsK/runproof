@@ -7,7 +7,7 @@ import { DecisionInbox } from "./DecisionInbox";
 import { openHandout, practicePin, type Handout } from "./decisionFiles";
 import { DecisionHandout } from "./DecisionHandout";
 import { DecisionExercise } from "./DecisionExercise";
-import { downloadEvidence } from "./evidenceDownload";
+import { DecisionShare } from "./DecisionShare";
 import "./decisionDesk.css";
 
 export default function DecisionDesk({ back, search }: { back: ReactNode; search: string }) {
@@ -62,14 +62,7 @@ export default function DecisionDesk({ back, search }: { back: ReactNode; search
       <DecisionExercise key={input.pin} input={input} l={l} visible={current === ""} />
       {current === "compare" && <DecisionSamples input={input} l={l} />}
       {current === "files" && <DecisionInbox key={input.pin} input={input} l={l} />}
-      <details className="dq-files">
-        <summary>{l("把同一套题交给其他人或 Agent", "Share the same questions with another person or Agent")}</summary>
-        <p>{l("只含匿名题号、可选动作和当时的事实。另行发送指纹，保留原件以便独立复核。",
-          "Anonymous IDs, choices and observations only. Send the fingerprint separately and keep the originals for an independent check.")}</p>
-        <button type="button" id="dq-export" onClick={() => downloadEvidence(input.file, "questions.json")}>
-          {l("下载题面 JSON", "Download questions JSON")}</button>
-        <code>SHA-256 {input.pin}</code>
-      </details>
+      <DecisionShare key={"share-" + input.pin} input={input} l={l} />
     </> : <p className="dq-message" role="status">{input === undefined
       ? l("正在核对题面…", "Checking handout…")
       : l("题面指纹未通过核对，练习不可用。", "The handout could not be checked. Exercise unavailable.")}</p>}

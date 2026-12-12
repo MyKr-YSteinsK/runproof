@@ -15,6 +15,9 @@
 @media (max-width: 550px) {
   .dq-input input { font-size: 16px; }
 }
+.dq-distribute { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%,300px),1fr)); gap: 12px; }
+.dq-distribute section { padding: 16px; background: #0d2831; border-radius: 10px; }
+.dq-distribute h3 { color: #e3f8f2; }
 .dq-desk .dq-select { display: flex; align-items: center; gap: 10px; }
 .dq-desk .dq-select button { padding: 4px 8px; color: #c3f9ea; border: 1px solid #47666b; background: #142c35; font-size: 13px; }
 .dq-handout { background: #f8fbfa; padding: 20px; border-radius: 12px; margin-bottom: 24px; }
