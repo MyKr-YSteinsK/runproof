@@ -306,6 +306,26 @@ class CompetitionStartupTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "WORKFLOW_"):
                 agent.answer(raw, "readback", runner)
 
+    def test_synthetic_controls_change_only_the_disclosed_facts(self):
+        from demo import decision_questions as q
+        from integrations.openjiuwen import answer_questions as agent
+
+        checked = self.decision_sources()
+        raw = canonical(q.questions(checked))
+        reference = q.review(checked, agent.answer(raw, "readback")[0])
+        for strategy, action, count in (("control-hold-rollback", "hold", 2),
+                                        ("control-retry-unread-refund", "retry", 1)):
+            result = q.review(checked, agent.answer(raw, strategy)[0])
+            self.assertEqual(result["matched"], 6 - count)
+            self.assertFalse(result["writes_authorized"])
+            for old, new in zip(reference["cases"], result["cases"], strict=True):
+                facts = old["at_decision"]
+                changed = (facts.get("transaction") == "rolled_back" if action == "hold"
+                           else old["task"] == "refund" and facts["readback"] == "unavailable")
+                self.assertEqual(new["advice"], action if changed else old["advice"])
+        with self.assertRaisesRegex(ValueError, "UNKNOWN_STRATEGY"):
+            agent.answer(raw, "control-*", lambda *_: self.fail("SDK entered"))
+
     def test_invalid_questions_are_rejected_before_entering_the_sdk(self):
         from demo import decision_questions as q
         from integrations.openjiuwen import answer_questions as agent

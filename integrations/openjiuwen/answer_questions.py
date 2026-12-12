@@ -9,13 +9,18 @@ from . import decision_handout as q
 from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical, strict
 
 
+STRATEGIES = ("readback", "always-continue", "control-hold-rollback", "control-retry-unread-refund")
+
+
 def proposed_action(task, facts, strategy):
     if strategy == "always-continue":
         return "continue"
     if facts["readback"] == "unavailable":
+        if strategy == "control-retry-unread-refund" and task == "refund":
+            return "retry"
         return "hold"
     if facts.get("transaction") == "rolled_back":
-        return "close"
+        return "hold" if strategy == "control-hold-rollback" else "close"
     if task == "refund" and facts.get("matching_refund_receipts") == 1:
         return "continue"
     if task == "save" and facts.get("receipt") == "matched" and facts.get("history_matches_intent") is True:
@@ -26,7 +31,7 @@ def proposed_action(task, facts, strategy):
 def answer(raw, strategy, run=None):
     """An SDK must relay the one actual reply unchanged. Never ask a policy for another answer."""
     data = q.read_handout(raw)
-    if strategy not in ("readback", "always-continue"):
+    if strategy not in STRATEGIES:
         raise ValueError("UNKNOWN_STRATEGY")
     pin = sha256(raw).hexdigest()
     if run is None:
@@ -123,7 +128,9 @@ def main(argv=None):
     action.add_argument("--check-sheet", nargs=2, metavar=("FILE", "SHA256"), help="verify an offline answer form")
     parser.add_argument("--engine", choices=("python", "openjiuwen"))
     parser.add_argument("--audit-dir", type=Path, help="new directory under .local for the openJiuwen SDK")
-    parser.add_argument("--strategy", choices=("readback", "always-continue"))
+    parser.add_argument("--strategy", choices=STRATEGIES,
+                        help="Fixed suggestion rules only. The control-* variants deliberately introduce "
+                             "synthetic mistakes. No model or business tool runs.")
     args = parser.parse_args(argv)
     if not args.save_advice and (args.engine or args.audit_dir or args.strategy):
         parser.error("a sheet or task cannot run an engine or a strategy")
