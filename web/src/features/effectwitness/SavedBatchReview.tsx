@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { useI18n } from "../../i18n";
 import { batchEvidenceGuidance } from "./batchEvidenceGuidance";
 import { SavedBatchReceipt } from "./SavedBatchReceipt";
-import { openBatchHandoff, openBatchReport, type SavedBatch } from "./batchReportModel";
+import { openBatchFolder, openBatchHandoff, openBatchReport, type SavedBatch } from "./batchReportModel";
 import { HandoffSummary } from "./HandoffSummary";
 import { CopyVerificationCommand } from "./CopyVerificationCommand";
 
@@ -45,6 +45,8 @@ export function SavedBatchReview() {
   const label = (zh: string, en: string) => locale === "zh-CN" ? zh : en;
   const [file, setFile] = useState<File | null>(null);
   const [usingIndex, setUsingIndex] = useState(false);
+  const [folderMode, setFolderMode] = useState(false);
+  const [folder, setFolder] = useState<FileList | null>(null);
   const [index, setIndex] = useState<File | null>(null);
   const [pin, setPin] = useState("");
   const [report, setReport] = useState<SavedBatch | null>(null);
@@ -64,12 +66,13 @@ export function SavedBatchReview() {
   }
 
   async function open() {
-    if (!file || (usingIndex && !index)) return;
+    if (folderMode ? !folder : !file || (usingIndex && !index)) return;
     invalidate();
     const active = revision.current;
     setWaiting(true);
     try {
-      const checked = usingIndex && index ? await openBatchHandoff(index, file, pin) : await openBatchReport(file, pin);
+      const checked = folderMode && folder ? await openBatchFolder(folder, pin)
+        : usingIndex && index ? await openBatchHandoff(index, file!, pin) : await openBatchReport(file!, pin);
       if (revision.current === active) setReport(checked);
     } catch (problem) {
       if (revision.current === active) setError(problem instanceof Error ? problem.message : "INVALID_BATCH_REPORT");
@@ -78,42 +81,57 @@ export function SavedBatchReview() {
     }
   }
 
-  const notice = error === "BATCH_REPORT_DIGEST_MISMATCH" ? c.changed : error === "BATCH_INDEX_DIGEST_MISMATCH" ? c.indexChanged
+  const notice = error.startsWith("MISSING ") ? label("缺少原件 ", "Missing file ") + error.slice(8)
+    : error.startsWith("MISMATCH ") ? label("原件不匹配 ", "File mismatch ") + error.slice(9)
+    : error === "INVALID_BATCH_FOLDER" || error === "UNLISTED_BATCH_FILE"
+      ? label("请选择只含索引、报告与原件的收件目录。", "Select only the received folder with the index, report and original files.")
+    : error === "BATCH_REPORT_DIGEST_MISMATCH" ? c.changed : error === "BATCH_INDEX_DIGEST_MISMATCH" ? c.indexChanged
     : error.endsWith("_SHA256") ? c.badPin : error.includes("BATCH_INDEX") ? c.indexInvalid
       : error === "BATCH_REPORT_SIZE" ? c.size : c.invalid;
   const rows = report?.rows.filter(row => (!manualOnly || row.manual) && row.request.includes(query.trim())) ?? [];
   return <section className="wb-panel wb-batch" aria-labelledby="wb-batch">
     <h2 id="wb-batch">{c.title}</h2>
     <p className="wb-note">{c.intro}</p>
-    <label><input type="checkbox" checked={usingIndex} onChange={event => {
+    {!folderMode && <label><input type="checkbox" checked={usingIndex} onChange={event => {
       invalidate();
       setUsingIndex(event.currentTarget.checked);
       setIndex(null);
       setPin("");
-    }} /> {c.useIndex}</label>
+    }} /> {c.useIndex}</label>}
+    <label><input id="wb-folder-mode" type="checkbox" checked={folderMode} onChange={event => {
+      invalidate();
+      setFolderMode(event.currentTarget.checked);
+      setPin(""); setFolder(null); setIndex(null); setFile(null); setUsingIndex(false);
+    }} /> {label("一次清点整个收件目录", "Check an entire received folder")}</label>
     <div className="wb-batch-inputs">
-      <label htmlFor="wb-batch-file">{c.file}
+      {folderMode ? <label>{label("本机收件目录", "Local received folder")}
+        <input type="file" id="wb-folder" ref={element => { element?.setAttribute("webkitdirectory", ""); }}
+          onChange={event => { invalidate(); setFolder(event.currentTarget.files); }} />
+      </label> : <label htmlFor="wb-batch-file">{c.file}
         <input id="wb-batch-file" type="file" accept=".json,application/json" onChange={event => {
           invalidate();
           setFile(event.currentTarget.files?.[0] ?? null);
         }} />
-      </label>
+      </label>}
       {usingIndex && <label htmlFor="wb-batch-index">{c.indexFile}
         <input id="wb-batch-index" type="file" accept=".json,application/json" onChange={event => {
           invalidate();
           setIndex(event.currentTarget.files?.[0] ?? null);
         }} />
       </label>}
-      <label htmlFor="wb-batch-pin">{usingIndex ? c.indexPin : c.pin}
+      <label htmlFor="wb-batch-pin">{usingIndex || folderMode ? c.indexPin : c.pin}
         <input id="wb-batch-pin" value={pin} autoComplete="off" spellCheck={false} size={30}
           onChange={event => { invalidate(); setPin(event.currentTarget.value); }} />
       </label>
-      <button type="button" disabled={!file || (usingIndex && !index) || waiting} onClick={() => void open()}>{c.open}</button>
+      <button type="button" disabled={waiting || (folderMode ? !folder : !file || (usingIndex && !index))}
+        onClick={() => void open()}>{c.open}</button>
     </div>
     {waiting && <p role="status">{c.loading}</p>}
     {error && <p className="wb-alert" role="alert">{notice}</p>}
     {report && <div className="wb-batch-result">
       <p role="status">{report.indexSha256 ? c.indexMatched : c.matched} · {report.rows.length} {c.countLabel} · {c.manual} {report.manualCount}</p>
+      {report.fileCount && <p>{label("已核对目录文件数", "Files checked")} · {report.fileCount}。
+        {label("这里只核对文件字节。用下方命令从原件重算业务结论。", "Only bytes were checked. Recompute the business outcome below.")}</p>}
       {report.indexSha256 && <details className="wb-batch-command">
         <summary>{label("在终端复核交接原件", "Recheck the original evidence in the terminal")}</summary>
         <p>{label("在 RunProof 根目录或完整 Web 包的 app 目录打开 PowerShell。把 $py 设为已安装的 Python 路径，再运行命令并输入收件目录。",

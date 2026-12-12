@@ -214,7 +214,7 @@ async function browserScratch(task) {
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
   assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261",
     "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
-    "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-351"].includes(scratchTask));
+    "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
   await mkdir(scratchParent, { recursive: true });
   assert.equal(await realpath(scratchParent), scratchParent);
@@ -381,7 +381,8 @@ async function startConfigSavePage(t, scratch, python) {
 }
 
 test("a copied batch ZIP remains verifiable from the workbench and a new process", { timeout: 90000 }, async t => {
-  const { build, scratch, downloads } = await browserScratch("rpf-328");
+  const scope = process.env.RPF209_SCRATCH_TASK ?? "rpf-328";
+  const { build, scratch, downloads } = await browserScratch(scope);
   const python = executable("RPF209_PYTHON");
   const pwsh = executable("RPF209_PWSH");
   const py = (name, options, wanted) => {
@@ -395,7 +396,7 @@ test("a copied batch ZIP remains verifiable from the workbench and a new process
   const witness = join(scratch, "sender-witness.json");
   const reference = JSON.parse(py("integrations.jiuwenswarm.prepare_saved_request",
     [investigation, "--investigation-sha256", digest(await readFile(investigation)), "--witness", witness,
-      "--witness-sha256", digest(await readFile(witness)), "--scope", "rpf-328", "--save-entry"], 0));
+      "--witness-sha256", digest(await readFile(witness)), "--scope", scope, "--save-entry"], 0));
   const request = "received-batch-config";
   const intent = join(scratch, "config-intent.json");
   const handoff = join(scratch, "config-handoff.txt");
@@ -411,7 +412,7 @@ test("a copied batch ZIP remains verifiable from the workbench and a new process
     ["config-save", intent, "--request", request, "--intent-sha256", digest(await readFile(intent)), "--print-handoff"], 2);
   await writeFile(handoff, note + "\n");
   const config = JSON.parse(py("integrations.jiuwenswarm.prepare_config_save",
-    [handoff, intent, "--handoff-sha256", digest(await readFile(handoff)), "--scope", "rpf-328", "--save-entry"], 0));
+    [handoff, intent, "--handoff-sha256", digest(await readFile(handoff)), "--scope", scope, "--save-entry"], 0));
   const flags = [];
   for (const selected of [reference, config]) {
     const entry = join(selected.cwd, "entry.json");
@@ -471,6 +472,19 @@ test("a copied batch ZIP remains verifiable from the workbench and a new process
   const rejected = execute(changed);
   assert.equal(rejected.exit, 3, rejected.stdout + rejected.stderr);
   assert.deepEqual(JSON.parse(rejected.stdout), { status: "REJECTED", reason: "BATCH_HANDOFF_FILE_DIGEST_MISMATCH" });
+  await tab.evaluate("document.querySelector('#wb-folder-mode').click();true");
+  await tab.evaluate("document.querySelector('#wb-batch-pin').focus();true");
+  await tab.page("Input.insertText", { text: index });
+  for (const [directory, expected] of [[received, "Files checked"], [changed, "File mismatch"]]) {
+    const { root: tree } = await tab.page("DOM.getDocument");
+    const { nodeId } = await tab.page("DOM.querySelector", { nodeId: tree.nodeId, selector: "#wb-folder" });
+    await tab.page("DOM.setFileInputFiles", { nodeId, files: [directory] });
+    await until("folder is selected", () => tab.evaluate("!document.querySelector('.wb-batch-inputs button').disabled"));
+    await tab.click(panel + " button", "Open report");
+    await until(expected, () => matches(expected));
+  }
+  assert.ok(!await matches("Files checked"));
+  console.log("RPF346_FOLDER_OK changed_copy_refused=true");
   const manual = join(scratch, "receipt.json");
   const receipt = check("manual_receipt", ["create", received, "--index-sha256", index, "--receipt", manual, "--request",
     pending[0].tool, request], 2);

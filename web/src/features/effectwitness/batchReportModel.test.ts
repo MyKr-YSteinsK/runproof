@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { openBatchHandoff, openBatchReport } from "./batchReportModel";
+import { openBatchFolder, openBatchHandoff, openBatchReport } from "./batchReportModel";
 import { evidenceSha256 } from "./productLocalApi";
 
 const reference = { tool: "inspect_saved_request", request_id: "reference-original" };
@@ -16,6 +16,7 @@ function report() {
       cases: [
         { ...reference, evidence: { status: "SAVED_EFFECTS_CONFIRMED", next: "REVIEW_SAVED_EVIDENCE",
           request_id: reference.request_id, session_id: "1".repeat(32), source_sha256: "4".repeat(64),
+          recorded_status: "COMPLETED", task_completion: "VERIFIED_BY_ORIGINAL_WITNESS",
           pair: "WITNESS_MATCHED", investigation: { status: "VERIFIED_ANCHORED", sha256: "5".repeat(64) },
           witness: { status: "VERIFIED_ANCHORED", sha256: "6".repeat(64) },
           saved_readback: ["order", "ops"].map(domain => ({ domain, effect: "COMMITTED", gaps: [],
@@ -36,7 +37,8 @@ describe("saved batch reports", () => {
   it("opens a handoff with an external index pin and refuses mixed registration pins", async () => {
     const { file, pin } = await input(report());
     const index = { schema: "runproof.batch-evidence-handoff/v1", report_sha256: pin,
-      cases: [{ "entry.json": "a".repeat(64) }, { "entry.json": "b".repeat(64) }] };
+      cases: [{ "entry.json": "a".repeat(64), "investigation.json": "5".repeat(64),
+        "witness.json": "6".repeat(64) }, { "entry.json": "b".repeat(64) }] };
     const original = await input(index);
     const checked = await openBatchHandoff(original.file, file, original.pin.toUpperCase());
     expect(checked).toMatchObject({ sha256: pin, indexSha256: original.pin, manualCount: 1 });
@@ -45,6 +47,22 @@ describe("saved batch reports", () => {
     await expect(openBatchHandoff(changed.file, file, changed.pin)).rejects.toThrow("BATCH_INDEX_REPORT_MISMATCH");
     const other = await input({});
     await expect(openBatchHandoff(original.file, other.file, original.pin)).rejects.toThrow("BATCH_REPORT_DIGEST_MISMATCH");
+  });
+
+  it("inventories only files listed in the selected folder and checks every digest", async () => {
+    const entry = await input({});
+    const selected = { ...config, entry_sha256: entry.pin };
+    const record = await input({ schema: report().schema, selection: [selected],
+      review: { ...report().review, cases: [report().review.cases[1]], checked: 1 } });
+    const index = await input({ schema: "runproof.batch-evidence-handoff/v1", report_sha256: record.pin,
+      cases: [{ "entry.json": entry.pin }] });
+    const file = (path: string, blob: Blob) => Object.assign(blob, { webkitRelativePath: "received/" + path });
+    const base = [file("index.json", index.file), file("review.json", record.file)];
+    const files = [...base, file("case-01/entry.json", entry.file)];
+    expect((await openBatchFolder(files, index.pin)).fileCount).toBe(3);
+    await expect(openBatchFolder(base, index.pin)).rejects.toThrow("MISSING case-01/entry.json");
+    await expect(openBatchFolder([...base, file("case-01/entry.json", new Blob(["x"]))], index.pin)).rejects.toThrow("MISMATCH");
+    await expect(openBatchFolder([...files, file("more", new Blob())], index.pin)).rejects.toThrow("UNLISTED");
   });
 
   it("opens a pinned batch and keeps the original request requiring review", async () => {
@@ -63,7 +81,8 @@ describe("saved batch reports", () => {
 
   it("refuses a rehashed false confirmation or wrong original request", async () => {
     for (const edit of [{ status: "CONFIRMED_COMMITTED" }, { request_id: "some-other-request" },
-      { saved_readback: [] }, { pair: "NOT_CHECKED" }]) {
+      { saved_readback: [] }, { pair: "NOT_CHECKED" }, { recorded_status: "ERROR" },
+      { task_completion: "REQUIRES_SUCCESS_WITNESS" }, {comparable: true, pair: "WITNESS_MISMATCH"}]) {
       const value = report();
       Object.assign(value.review.cases[0].evidence, edit);
       const { file, pin } = await input(value);
