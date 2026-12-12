@@ -92,7 +92,7 @@ function safeProjection(row: SeriesRow, evidence: Record<string, unknown>) {
   return evidence;
 }
 
-function savedRow(row: SeriesRow) {
+export function savedRow(row: SeriesRow) {
   return {
     tool: row.tool, request_id: row.request, verdict: row.verdict, last_seen: row.lastSeen,
     manual_batches: row.manualBatches, conflict_batches: row.conflicts, repeated_proofs: row.repeats,

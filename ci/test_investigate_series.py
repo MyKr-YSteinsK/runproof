@@ -844,6 +844,27 @@ class SeriesTests(unittest.TestCase):
         self.assertNotIn("comparison_file", output)
         self.assertFalse(target.exists())
 
+    def test_saved_agent_examples_match_fresh_kit_recomputation(self):
+        from ci.series_practice import EXERCISE
+
+        kit = self.local / "exercise.json"
+        kit.write_bytes(EXERCISE.read_bytes())
+        expected = {"direct", "openjiuwen", "pydantic-ai", "langgraph", "mcp"}
+        for case, name, pin in (
+            ("BANNER-72", "seriesBanner.json", "2ff0071fc4038d141c075a2880a40b4c111018d24de6058e9a5a233bec3baf43"),
+            ("CHECKOUT-71", "seriesCheckout.json", "00b3e903dd6afa41f61e17e9a042a2078959125fea43589064d54136cd0af5e2"),
+        ):
+            with self.subTest(case=case):
+                sample = self.local / name
+                sample.write_bytes(EXERCISE.with_name(name).read_bytes())
+                code, result = self.call("--kit", str(kit), digest(kit), "--investigate-key", SAVE + ":" + case,
+                                         "--check-comparison", str(sample), pin)
+                self.assertEqual((code, result["pending"], result["write_authorized"]), (2, 4, False))
+                self.assertEqual(result["cases"][0]["requires_manual_review"], case == "CHECKOUT-71")
+                self.assertEqual(result["comparison"]["matched"], 5)
+                self.assertEqual({row["source"] for row in result["comparison"]["reports"]}, expected)
+                self.assertEqual(result["comparison"]["execution_identity"], "NOT_ESTABLISHED")
+
     def test_public_exercise_reproduces_from_inputs_and_never_includes_machine_configuration(self):
         from base64 import b64decode
         from ci.series_practice import EXERCISE, reproduce
