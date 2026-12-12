@@ -16,7 +16,9 @@
 | [419](https://github.com/MyKr-YSteinsK/runproof/issues/308)、[420](https://github.com/MyKr-YSteinsK/runproof/issues/309)、[421](https://github.com/MyKr-YSteinsK/runproof/issues/310)、[422](https://github.com/MyKr-YSteinsK/runproof/issues/311)、[423](https://github.com/MyKr-YSteinsK/runproof/issues/312) | 工作台能自行作答、看 openJiuwen 策略对照、定位错误建议。原退款实验三种情形各运行两次，控制器拦截两次错误的配置更新提议，退款重试为零。网页读的是已保存的合成记录。 |
 | [424](https://github.com/MyKr-YSteinsK/runproof/issues/313)、[425](https://github.com/MyKr-YSteinsK/runproof/issues/314)、[426](https://github.com/MyKr-YSteinsK/runproof/issues/315)、[427](https://github.com/MyKr-YSteinsK/runproof/issues/316)、[428](https://github.com/MyKr-YSteinsK/runproof/issues/317) | 可收一份或两份答卷、换匿名题面、发独立答题页。五份不同复核页共恢复九份原始答卷，包括仅换行不同的文件。改动判词并重算文件指纹仍被拒绝。外部题面没有配套原件时，只展示按给定事实核对的结果。 |
 | [429](https://github.com/MyKr-YSteinsK/runproof/issues/318)、[430](https://github.com/MyKr-YSteinsK/runproof/issues/319)、[431](https://github.com/MyKr-YSteinsK/runproof/issues/320) | 现有浏览器回归覆盖离线复核、共同错误、错件与换题。未导入 RunProof 的脚本按独立任务填回两套答卷，空白和串题均被拒绝。测试收尾保留进程退出校验，处理子进程继续占用日志的情况。 |
-| [432](https://github.com/MyKr-YSteinsK/runproof/issues/321) | 交付前在两处新解压目录核对使用手册、网页下载与独立复算。实际版本、结果和限制作同提交记录。 |
+| [432](https://github.com/MyKr-YSteinsK/runproof/issues/321)、[433](https://github.com/MyKr-YSteinsK/runproof/issues/322) | 完整网页包实测两次下载都是调查。重放当时的返回顺序后，发现下载按钮下移了 112 像素。把两个按钮放在会变化的内容之前，六种宽度的同一坐标均取回原 Witness。 |
+| [434](https://github.com/MyKr-YSteinsK/runproof/issues/323)、[435](https://github.com/MyKr-YSteinsK/runproof/issues/324) | 读取同次提交的 403 个源文件，逐文件与分批结果逐字节相同。本机单次完整构建从约 211 秒降到 43.4 秒，时间受环境影响。轻量演练包补齐五个依赖，保留旧版八个模块和新版十三个模块的独立核对。 |
+| [436](https://github.com/MyKr-YSteinsK/runproof/issues/325) | 以最终提交区分完整网页、离线复核和轻量演练三种包。新目录验收及其限制见[接手索引](../项目源文件/HANDOFF_INDEX.md#六题答卷与复核页)。 |
 
 ### 本机验收范围
 

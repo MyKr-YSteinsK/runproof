@@ -13,7 +13,10 @@
 | 固定策略实跑 | `.local/rpf-418/sdk.json` 与同目录 `audit-*/audit.json`。两份 openJiuwen 答卷分别为 `openjiuwen-readback.json` 和 `openjiuwen-always-continue.json`。 |
 | 对照与复原 | `.local/rpf-427/web-sdk.html` SHA-256 `e2a5c4320cd94b2df92a48b0c0125d3f43de911ce92942528756dffc1e0b8ac9`。用 `.local/rpf-427/reconcile.log` 与 `.local/rpf-428/review.json` 核对命令行和网页两条复原路径。 |
 | 首轮失败与复查 | `.local/rpf-429/whole-browser.log`、`.local/rpf-431/whole-browser.log`。继承日志的对照在 `.local/rpf-429/python-borrow.log` 与 `.local/rpf-431/pipe.log`。完整重跑见 `.local/rpf-431/browser-confirm.log`。 |
-| 解压使用与交付 | `.local/rpf-432/packages-final.json` 给出两个包和对应源码。交付后按同目录 `delivery.json` 对齐提交、产品 CI、Canonical 与本地记录。`evidence-index.json` 给出汇总 ZIP 的摘要，用 `verify-evidence.py` 可逐项检查。 |
+| 首次未通过的候选 | `.local/rpf-432/host.log` 和 `ship/browser-delivery/` 保留两份内容相同的下载。`.local/rpf-433/reconciled.json` 记录停服后原 Witness 与调查的独立核验，`changed-result.json` 是六种宽度的只读复查。 |
+| 构建和兼容 | `.local/rpf-434/render.log` 同时记录完整网页包通过和旧构建方式漏件。`.local/rpf-435/prior.log` 与 `render.log` 区分封存旧包、缺件包和补全的新包。 |
+| 解压使用与交付 | `.local/rpf-436/packages-final.json` 定位完整网页和离线复核包。另一个轻量演练包见同目录 `build-legacy.json`、`admit-legacy.json`。分别查看 `ship/host-accepted.json` 与 `light/owner.json` 中的合成会话。 |
+| 核对本批交付 | `.local/rpf-436/delivery.json` 对齐提交、产品 CI、Canonical 和本地检查。`evidence-index.json` 给出汇总 ZIP 的摘要，用 `verify-evidence.py` 可逐项检查。 |
 
 ## 五路回复
 
