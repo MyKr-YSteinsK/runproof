@@ -402,6 +402,71 @@ class SeriesTests(unittest.TestCase):
         self.assertEqual(digest(output), fingerprint)
         self.assertEqual(self.call("--kit", str(output), fingerprint)[0], 0)
 
+    def test_agent_brief_shares_one_verified_request_without_unrelated_receipts(self):
+        from ci.series_practice import EXERCISE
+        args = ["--kit", str(EXERCISE), digest(EXERCISE)]
+        _, full = self.call(*args)
+        ids = [case["request_id"] for case in full["cases"]]
+        for row in full["cases"]:
+            key = SAVE + ":" + row["request_id"]
+            with self.subTest(key=key):
+                code, summary = self.call(*args, "--investigate-key", key, "--agent-brief")
+                self.assertEqual((code, summary["pending"], summary["checked"]), (2, 4, 5))
+                self.assertFalse(summary["write_authorized"])
+                self.assertEqual(summary["issuer"], "NOT_ESTABLISHED")
+                case, = summary["cases"]
+                for field in ("verdict", "request_id", "action", "receipt", "repeated_proofs", "conflict_batches"):
+                    self.assertEqual(case[field], row[field])
+                self.assertEqual(case["recorded_batches"], sorted({item["batch"] for item in row["records"]}))
+                public = json.dumps(summary)
+                unrelated = set(ids) - {row["request_id"]}
+                unrelated.update(r["sha256"] for r in full["receipts"])
+                for secret in (*unrelated, str(self.root), "snapshotSha256", "entry_sha256", "intentSha256", "index_json"):
+                    self.assertNotIn(secret, public)
+                if row["request_id"] == "BANNER-72":
+                    self.assertEqual(case["batches"][1]["evidence"]["additional"]["status"], DONE)
+                    self.assertFalse(case["requires_manual_review"])
+                if row["request_id"] == "ALERTS-74":
+                    self.assertIsNone(case["batches"][2])
+                    self.assertEqual(case["recorded_batches"], [1, 2])
+                path = self.local / (row["request_id"] + ".json")
+                _, original = self.call(*args, "--investigate-key", key, "--save-dossier", str(path))
+                self.assertEqual(summary["dossier_sha256"], digest(path))
+                self.assertEqual(original["cases"], [row])
+                self.assertLess(len(public), len(json.dumps(original)))
+
+    def test_agent_brief_requires_exact_kit_and_key_before_calling_any_tool(self):
+        from ci.series_practice import EXERCISE
+        kit = self.local / "practice.json"
+        kit.write_bytes(EXERCISE.read_bytes())
+        source = ["--kit", str(kit), digest(kit)]
+        key = ["--investigate-key", SAVE + ":CHECKOUT-71"]
+        with redirect_stderr(StringIO()), patch.object(investigate_series, "check_history_engine") as invoked:
+            for flags in (source, [*source, *key, "--assess-loss"], [*source, *key, *key],
+                          [*source, *key, "--save-dossier", "unsafe.json"]):
+                with self.assertRaises(SystemExit):
+                    self.call(*flags, "--agent-brief")
+            for args in ([*source, key[0], SAVE + ":missing"], [*source[:-1], "0" * 64, *key]):
+                code, result = self.call(*args, "--agent-brief", "--engine", "pydantic-ai")
+                self.assertEqual((code, result["status"]), (3, "REJECTED"))
+                self.assertNotIn("cases", result)
+            kit.write_bytes(kit.read_bytes().replace(b"CHECKOUT-71", b"CHECKOUT-72", 1))
+            code, result = self.call(*source[:-1], digest(kit), *key, "--agent-brief", "--engine", "pydantic-ai")
+            self.assertEqual((code, result["status"]), (3, "REJECTED"))
+            invoked.assert_not_called()
+
+    def test_agent_brief_filters_nested_and_unmatched_observations(self):
+        sample = {"status": "NEEDS_REVIEW", "pair": "WITNESS_MISSING", "session_id": "private",
+                  "saved_readback": [{"domain": "order", "effect": "UNKNOWN", "operation": "private"}]}
+        safe = investigate_series._brief_batch({"evidence": sample})
+        self.assertNotIn("private", json.dumps(safe))
+        self.assertEqual(safe["evidence"]["saved_readback"], [{"domain": "order", "effect": "UNKNOWN"}])
+        sample = {"status": "NEEDS_REVIEW", "original": {"status": BACK}, "comparable": False,
+                  "additional": {"status": DONE, "requestNumber": "private"}}
+        safe = investigate_series._brief_batch({"evidence": sample})
+        self.assertNotIn("additional", safe["evidence"])
+        self.assertFalse(safe["evidence"]["comparable"])
+
     def test_public_exercise_reproduces_from_inputs_and_never_includes_machine_configuration(self):
         from base64 import b64decode
         from ci.series_practice import EXERCISE, reproduce

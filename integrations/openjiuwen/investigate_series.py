@@ -204,14 +204,54 @@ def assess_loss(series):
     return {"scope": series["scope"], "simulation_only": True, "batches": outcomes}
 
 
-def _investigation(args):
-    if args.kit is None:
-        return investigate(read_series(args.handoff), args.receipt)
-    with originals(ROOT, args.kit) as (handoffs, receipts, expected):
+def verify_kit(kit):
+    """Ignore the supplied verdict until all source bytes reproduce the complete dossier."""
+    with originals(ROOT, kit) as (handoffs, receipts, expected):
         current = investigate(read_series(handoffs), receipts)
         if dossier_bytes(select_case(current, None)) != expected:
             raise ValueError("SERIES_KIT_RESULT_MISMATCH")
     return current
+
+
+def _brief_reading(sample):
+    # Do not forward free text, registration details, paths or proof identifiers.
+    fields = ("status", "reason", "beforeVersion", "originalVersion", "currentVersion", "pair", "task_completion")
+    result = {field: sample[field] for field in fields if field in sample}
+    if "saved_readback" in sample:
+        result["saved_readback"] = [{"domain": row["domain"], "effect": row["effect"]}
+                                    for row in sample["saved_readback"]]
+    return result
+
+
+def _brief_batch(entry):
+    if entry is None:
+        return None
+    evidence = entry["evidence"]
+    result = _brief_reading(evidence)
+    if "additional" in evidence:
+        result["comparable"] = evidence.get("comparable") is True
+        result["original"] = _brief_reading(evidence["original"])
+        if result["comparable"]:
+            result["additional"] = _brief_reading(evidence["additional"])
+    return {"evidence": result}
+
+
+def read_brief(kit, key):
+    """Select one request on the verifier side before invoking an external framework."""
+    if not key:
+        raise ValueError("REQUEST_NOT_IN_SERIES")
+    selected = select_case(verify_kit(kit), key)
+    row, = selected["cases"]
+    fields = ("tool", "request_id", "verdict", "conflict_batches", "repeated_proofs", "last_seen",
+              "manual_batches", "needed", "requires_manual_review", "action", "receipt")
+    case = {field: row[field] for field in fields}
+    case["batches"] = [_brief_batch(item) for item in row["batches"]]
+    case["recorded_batches"] = sorted({record["batch"] for record in row["records"]})
+    return {"schema": "runproof.investigation-brief/v1", "scope": "ONE", "status": selected["status"],
+            "checked": selected["checked"], "pending": selected["pending"], "cases": [case],
+            "kit": {"status": "VERIFIED_BY_RECOMPUTATION", "sha256": kit[1].lower()},
+            "dossier_sha256": sha256(dossier_bytes(selected)).hexdigest(),
+            "issuer": "NOT_ESTABLISHED", "write_authorized": False, "provider_requests": 0}
 
 
 def _dossier(args):
@@ -225,7 +265,13 @@ def _dossier(args):
     target = args.save_dossier or args.save_kit
     if target and args.audit_dir and target.resolve().is_relative_to(args.audit_dir.resolve()):
         raise ValueError("SERIES_OVERLAPPING_OUTPUTS")
-    selected = select_case(_investigation(args), args.investigate_key)
+    if args.agent_brief:
+        selected = read_brief(args.kit, args.investigate_key)
+        if args.engine != "direct":
+            selected["engine"] = check_history_engine(selected, args.engine, args.audit_dir)
+        return selected
+    current = verify_kit(args.kit) if args.kit else investigate(read_series(args.handoff), args.receipt)
+    selected = select_case(current, args.investigate_key)
     raw = dossier_bytes(selected)
     if stored is not None and stored != raw:
         raise ValueError("SERIES_DOSSIER_RESULT_MISMATCH")
@@ -302,6 +348,8 @@ def main(argv=None):
     parser.add_argument("--investigate-key", action=Once, metavar="TOOL:REQUEST_ID",
                         help="show one request, retaining total counts and the status of the whole series")
     output = parser.add_mutually_exclusive_group()
+    output.add_argument("--agent-brief", action="store_true",
+                        help="give a read-only tool just the selected facts, kept holds and group totals")
     output.add_argument("--save-dossier", type=Path, action=Once, help="new JSON file under .local")
     output.add_argument("--save-kit", type=Path, action=Once,
                         help="include ALL originals and local registration details in a new .local JSON file")
@@ -317,6 +365,8 @@ def main(argv=None):
         parser.error("--kit supplies all receipts and cannot be combined with --save-kit")
     if args.save_kit and args.investigate_key is not None:
         parser.error("--save-kit contains all originals. Use --save-dossier for a selected request")
+    if args.agent_brief and (not args.kit or not args.investigate_key or args.assess_loss):
+        parser.error("--agent-brief requires --kit and --investigate-key without --assess-loss")
     args.engine = args.engine or "direct"
     if (args.engine == "openjiuwen") != (args.audit_dir is not None):
         parser.error("--audit-dir is required only for openjiuwen")
