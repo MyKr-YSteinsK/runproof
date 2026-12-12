@@ -26,6 +26,10 @@ def prepare(entries, *, scope, save_entry=False):
 def prepare_received_batch(directory, index_sha256, *, scope, save_entry=False, desktop=False):
     require_scope(scope)
     directory = require_received_directory(ROOT, directory)
+    # Registration creates this parent even when entry.json is not requested.
+    parent = ROOT / ".local" / scope / "jiuwenswarm"
+    if parent.is_relative_to(directory) or directory.is_relative_to(parent):
+        raise ValueError("CONNECTOR_OUTPUT_OVERLAPS_INPUT")
     pin = index_sha256.lower()
     checked = verify(directory, pin)
     arguments = ["--handoff-directory", str(directory), "--index-sha256", pin]

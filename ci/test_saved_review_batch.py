@@ -463,6 +463,22 @@ class SavedReviewBatchTests(unittest.TestCase):
         self.assertEqual((code, unchanged["status"], unchanged["connector"]), (2, "CONNECTOR_CURRENT", str(file)))
         self.assertEqual(len(list(parent.iterdir())), 2)
 
+    def test_registration_does_not_create_its_owner_inside_received_evidence(self):
+        received = self.root / ".local" / "received"
+        received.mkdir(parents=True)
+        with (patch.object(prepare_saved_batch, "ROOT", self.root), patch.object(prepare_saved_batch, "verify") as verify):
+            for path in (received, received / "jiuwenswarm"):
+                path.mkdir(exist_ok=True)
+                with self.assertRaisesRegex(ValueError, "CONNECTOR_OUTPUT_OVERLAPS_INPUT"):
+                    prepare_saved_batch.prepare_received_batch(path, "a" * 64, scope="received")
+                self.assertEqual(list(path.iterdir()), [])
+            verify.assert_not_called()
+            sibling = received / "batch"
+            sibling.mkdir()
+            entry, _ = prepare_saved_batch.prepare_received_batch(sibling, "a" * 64, scope="received")
+            self.assertEqual(Path(entry["cwd"]).parent, received / "jiuwenswarm")
+            self.assertEqual(list(sibling.iterdir()), [])
+
     def test_handoff_refuses_an_existing_directory_and_cleans_an_unverified_copy(self):
         args = self.entry("runproof-config-save", "config-original", "b")
         report = self.root / ".local" / "forged.json"
