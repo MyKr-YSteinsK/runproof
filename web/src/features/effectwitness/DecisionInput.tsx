@@ -24,11 +24,13 @@ export function useFileCheck<T>() {
   return { outcome, reset, check };
 }
 
-export function errorMessage(code: string, l: Label) {
+export function errorMessage(code: string, l: Label, page = false) {
   switch (code) {
     case "PIN_FORMAT": return l("请输入对方单独提供的 64 位 SHA-256。", "Enter the 64-character SHA-256 supplied separately.");
     case "PIN_MISMATCH": return l("文件与指纹不符。请向来源方核对原件。", "File and fingerprint differ. Confirm the original with its sender.");
-    case "FILE_SIZE": return l("需要非空且不超过 64 KiB 的文件。", "Use a nonempty file up to 64 KiB.");
+    case "INVALID_ATTACHMENTS": return l("附件不完整或不属于这套题，未取回任何答卷。", "Missing, invalid or unrelated attachments. No replies recovered.");
+    case "REVIEW_MISMATCH": return l("整页内容与重建结果不同，未取回任何答卷。", "The page differs from the reconstruction. No replies recovered.");
+    case "FILE_SIZE": return page ? l("需要非空且不超过 256 KiB 的文件。", "Use a nonempty file up to 256 KiB.") : l("需要非空且不超过 64 KiB 的文件。", "Use a nonempty file up to 64 KiB.");
     case "WRONG_HANDOUT": return l("答卷属于另一套题。请核对原题面的指纹。", "This reply belongs to a different handout. Check the original handout fingerprint.");
     case "INVALID_REPLY": return l("需每题恰好作答一次，不得夹带额外声明。", "Answer each case exactly once. Extra claims are not allowed.");
     case "INVALID_HANDOUT": return l("必须使用原版六道匿名题，不可添加答案或改写字段。", "Use the original six-question handout, without answers or edited fields.");
@@ -38,15 +40,15 @@ export function errorMessage(code: string, l: Label) {
 }
 
 type FieldProps = {
-  name: string; title: string; l: Label;
+  name: string; title: string; l: Label; page?: boolean;
   value: PinnedFile; change: (updated: PinnedFile) => void;
 };
 
-export function DecisionInput({ name, title, l, value, change }: FieldProps) {
+export function DecisionInput({ name, title, l, value, change, page }: FieldProps) {
   return <fieldset className="dq-input">
     <legend>{title}</legend>
-    <label>{l("选择 JSON 文件", "Choose JSON file")}
-      <input type="file" id={name} accept=".json,application/json" onChange={event => {
+    <label>{page ? l("选择 HTML 文件", "Choose HTML file") : l("选择 JSON 文件", "Choose JSON file")}
+      <input type="file" id={name} accept={page ? ".html,text/html" : ".json,application/json"} onChange={event => {
         change({ file: event.currentTarget.files?.[0], pin: "" });
       }} /></label>
     <label>{l("单独取得的 SHA-256", "Separately received SHA-256")}

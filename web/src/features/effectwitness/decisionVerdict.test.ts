@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { makeReply, openHandout } from "./decisionFiles";
+import { makeReply, openHandout, openReply } from "./decisionFiles";
+import { evidenceSha256 } from "./productLocalApi";
 import { practiceTrace } from "./decisionRecord";
-import { prepareReview } from "./decisionVerdict";
+import { maxReviewBytes, openReview, prepareReview } from "./decisionVerdict";
 
 describe("portable decision reviews", () => {
   it("matches the original-source verifier on one, two, shared and split replies", async () => {
@@ -27,5 +28,39 @@ describe("portable decision reviews", () => {
     await expect(prepareReview(input, [{ ...read, file: fixed.file }])).rejects.toThrow("PIN_MISMATCH");
     await expect(prepareReview({ ...input, pin: "0".repeat(64) }, [read])).rejects.toThrow("WRONG_HANDOUT");
     for (const list of [[], [read, fixed, read]]) await expect(prepareReview(input, list)).rejects.toThrow("WRONG_HANDOUT");
+  });
+
+  it("restores answers in byte order only after reconstructing the entire review", async () => {
+    const input = await openHandout();
+    const { replies: [read, fixed] } = await practiceTrace(input);
+    const spaced = new Blob([fixed.file, "\r\n"]);
+    const copy = await openReply(input, spaced, await evidenceSha256(await spaced.arrayBuffer()));
+    const page = await prepareReview(input, [copy, fixed]);
+    const restored = await openReview(input, page.file, page.pin);
+    expect(restored.map(r => r.pin)).toEqual([copy.pin, fixed.pin]);
+    expect(await restored[0].file.text()).toBe(await spaced.text());
+    await expect(openReview(input, page.file, read.pin)).rejects.toThrow("PIN_MISMATCH");
+    await expect(openReview(input, { size: maxReviewBytes + 1, arrayBuffer: () => { throw Error("read"); } }, page.pin))
+      .rejects.toThrow("FILE_SIZE");
+    await expect(openReview({ ...input, pin: "9".repeat(64) }, page.file, page.pin)).rejects.toThrow("WRONG_HANDOUT");
+  });
+
+  it("rejects a rehashed edit, extra markup, missing or extra attachments and bad base64", async () => {
+    const input = await openHandout();
+    const { replies } = await practiceTrace(input);
+    const page = await prepareReview(input, replies);
+    const raw = await page.file.text();
+    const marker = "<!--runproof-advice-v1:";
+    const recheck = async (text: string) => {
+      const file = new Blob([text]);
+      return openReview(input, file, await evidenceSha256(await file.arrayBuffer()));
+    };
+    for (const value of [raw.replace('"disagreements":4', '"disagreements":0'), raw + "<p>OK</p>", "\ufeff" + raw]) {
+      await expect(recheck(value)).rejects.toThrow("REVIEW_MISMATCH");
+    }
+    for (const value of [raw + marker, raw.replace(marker, ""), raw.replace(marker, marker + "Zg==,"),
+      raw.replace(marker, marker + " "), raw.replace(marker, marker + "*"), marker + "-->"]) {
+      await expect(recheck(value)).rejects.toThrow("INVALID_ATTACHMENTS");
+    }
   });
 });

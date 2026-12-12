@@ -23,13 +23,18 @@ function error(code: string): never { throw new Error(code); }
 function isAction(value: unknown): value is Action { return actions.some(a => a === value); }
 function packet(text: string) { return new Blob([text], { type: "application/json" }); }
 
-async function checked(file: EvidenceFile, expected: string) {
+export async function readPinnedBytes(file: EvidenceFile, expected: string, limit: number) {
   const pin = expected.trim().toLowerCase();
   if (!digest.test(pin)) error("PIN_FORMAT");
-  if (!file.size || file.size > maxEvidenceBytes) error("FILE_SIZE");
+  if (!file.size || file.size > limit) error("FILE_SIZE");
   const bytes = await file.arrayBuffer();
   if (bytes.byteLength !== file.size) error("FILE_SIZE");
   if (await evidenceSha256(bytes) !== pin) error("PIN_MISMATCH");
+  return { bytes, pin };
+}
+
+async function checked(file: EvidenceFile, expected: string) {
+  const { bytes, pin } = await readPinnedBytes(file, expected, maxEvidenceBytes);
   try {
     // Preserve a BOM as a character so JSON.parse rejects it like the independent reader.
     const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);

@@ -1,5 +1,6 @@
 .dq-inbox { background: #fcfefd; padding: clamp(17px,3vw,33px); border-radius: 14px; }
 .dq-inbox > details { margin: 13px 0; }
+.dq-inbox .dq-rebuilt { background: #e1f4ef; color: #0d5348; padding: 12px 15px; margin: 0 0 12px; border-radius: 7px; }
 .dq-inbox summary { font-weight: 650; color: #145866; cursor: pointer; }
 .dq-inbox > form { padding-bottom: 20px; }
 .dq-inbox .dq-review { padding-top: 18px; border-top: 1px solid #c6d9d8; }
