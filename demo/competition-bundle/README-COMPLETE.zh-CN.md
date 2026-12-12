@@ -12,6 +12,17 @@
 
 四笔仍需人工处理，预期退出码为 2。试着对照网页查看少了第一批时哪两笔会被漏掉。
 
+## 五路回复能否相信
+
+从工作台进入「核对五路回复」。先选「全部漏报」，点击「用交班材料核对」。再切换到「原始记录」，查看仍待人工的请求。错误只发生在模拟副本中。页面不调用模型，也不写业务库。
+
+在完整包的 `app/` 目录打开 PowerShell，沿用已核对的 `$py`。用同一份原件核对五路回复。BANNER-72 补件后已确认，CHECKOUT-71 仍有跨批冲突。两次都应看到五份回复相符、整组四笔待人工，退出码均为 2。退出码 3 表示核验失败。保存的工具名和版本无法独立证明执行者身份。
+
+```powershell
+& $py -E -S -B -X utf8 -m integrations.openjiuwen.investigate_series --kit ../source/web/src/features/effectwitness/seriesPractice.json e1616d6c32f8fcf90999ce411aa7e1d7a154b6463a777649e9e6a39b9710981d --investigate-key inspect_config_save:BANNER-72 --check-comparison ../source/web/src/features/effectwitness/seriesBanner.json 2ff0071fc4038d141c075a2880a40b4c111018d24de6058e9a5a233bec3baf43 --summary zh-CN
+& $py -E -S -B -X utf8 -m integrations.openjiuwen.investigate_series --kit ../source/web/src/features/effectwitness/seriesPractice.json e1616d6c32f8fcf90999ce411aa7e1d7a154b6463a777649e9e6a39b9710981d --investigate-key inspect_config_save:CHECKOUT-71 --check-comparison ../source/web/src/features/effectwitness/seriesCheckout.json 00b3e903dd6afa41f61e17e9a042a2078959125fea43589064d54136cd0af5e2 --summary zh-CN
+```
+
 ## 从解压目录运行
 
 需要 Windows PowerShell 7.2+、Node 22+、带 SQLite 的 CPython 3.11+。在全新目录解压，进入 app/ 后运行：

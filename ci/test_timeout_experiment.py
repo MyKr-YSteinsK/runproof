@@ -346,6 +346,10 @@ class CompetitionStartupTests(unittest.TestCase):
         self.assertIn(exercise, unescape(page))
         for file in (guide, guide.with_name("README-COMPLETE.zh-CN.md")):
             self.assertIn(exercise.replace("--kit ", "--kit ../source/"), file.read_text(encoding="utf-8"))
+            for cmd in competition_review_package.REPLY_COMMANDS:
+                self.assertIn(cmd, unescape(page))
+                expected = cmd.replace("--kit ", "--kit ../source/").replace("--check-comparison ", "--check-comparison ../source/")
+                self.assertIn(expected, file.read_text(encoding="utf-8"))
         investigation, = [line for line in lines if "--investigate-key $caseKey" in line]
         self.assertIn(investigation, unescape(page))
         self.assertIn("--verify-comparison $comparison --comparison-sha256 $comparisonPin", investigation)
@@ -370,6 +374,21 @@ class CompetitionStartupTests(unittest.TestCase):
         self.assertTrue((stage / "demo/decision_replay.html").is_file())
         example = stage / competition_review_package.PRACTICE
         self.assertEqual(sha256(example.read_bytes()).hexdigest(), competition_review_package.PRACTICE_SHA256)
+        for key, name, pin in competition_review_package.PRACTICE_COMPARISONS:
+            with self.subTest(key=key):
+                self.assertEqual(sha256((stage / name).read_bytes()).hexdigest(), pin)
+                args = [sys.executable, "-E", "-S", "-B", "-m", "integrations.openjiuwen.investigate_series",
+                        "--kit", str(example), competition_review_package.PRACTICE_SHA256,
+                        "--investigate-key", key, "--check-comparison", name, pin]
+                checked = subprocess.run(args, cwd=stage, capture_output=True, timeout=30)
+                self.assertEqual(checked.returncode, 2, checked.stdout)
+                record = strict(checked.stdout)
+                self.assertEqual((record["pending"], record["comparison"]["matched"]), (4, 5))
+                self.assertEqual(record["cases"][0]["requires_manual_review"], key.endswith("CHECKOUT-71"))
+                args[-4] = "inspect_config_save:INVOICE-73"
+                rejected = subprocess.run(args, cwd=stage, capture_output=True, timeout=30)
+                self.assertEqual(rejected.returncode, 3)
+                self.assertEqual(strict(rejected.stdout)["reason"], "BRIEF_COMPARISON_FACTS")
         for module, option in (
             ("demo.check_competition", "--verify-replay"),
             ("integrations.jiuwenswarm.prepare_config_save", "--save-entry"),
@@ -393,6 +412,8 @@ class CompetitionStartupTests(unittest.TestCase):
              "currentVersion": None, "snapshotSha256": None},
         ]}
         guide = competition_review_package._technical_guide({"openjiuwen": refund, "configcenter": config}, "b" * 40)
+        for cmd in competition_review_package.REPLY_COMMANDS:
+            self.assertIn(cmd, guide)
         self.assertIn(refund["run_id"], guide)
         self.assertIn(refund["report_sha256"], guide)
         self.assertIn(config["comparison_sha256"], guide)

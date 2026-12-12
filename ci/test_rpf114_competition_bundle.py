@@ -29,6 +29,12 @@ KIT_FILE = "integrations/openjiuwen/series_kit.py"
 SERIES_FILES = {SERIES_FILE, KIT_FILE}
 PRACTICE_FILE = "source/web/src/features/effectwitness/seriesPractice.json"
 PRACTICE_SHA256 = "e1616d6c32f8fcf90999ce411aa7e1d7a154b6463a777649e9e6a39b9710981d"
+REPLY_EXAMPLES = {
+    "source/web/src/features/effectwitness/seriesBanner.json":
+        "2ff0071fc4038d141c075a2880a40b4c111018d24de6058e9a5a233bec3baf43",
+    "source/web/src/features/effectwitness/seriesCheckout.json":
+        "00b3e903dd6afa41f61e17e9a042a2078959125fea43589064d54136cd0af5e2",
+}
 SERIES_MEMBERS = {f"{prefix}/{name}" for prefix in ("app", "source") for name in SERIES_FILES}
 WORKSWARM_FILES = {f"integrations/jiuwenswarm/{name}" for name in (
     "__init__.py", "mcp_readonly.py", "prepare_saved_batch.py", "probe_saved_batch.py", "requirements.txt",
@@ -103,11 +109,17 @@ def check_batch_verifier_members(files):
               for name in ("config_save", "saved_files", "saved_request")}
     # Earlier complete archives predate request histories. Only those can omit both copies.
     guides = [files.get(prefix + "START_HERE.zh-CN.md", b"") for prefix in ("", "app/")]
-    practice = PRACTICE_FILE in files or any(b"seriesPractice.json" in guide for guide in guides)
+    examples = (bool(REPLY_EXAMPLES.keys() & files.keys())
+                or "source/web/src/features/effectwitness/seriesAgentPractice.ts" in files
+                or any(b"--check-comparison" in guide or any(name.split("/")[-1].encode() in guide
+                                                             for name in REPLY_EXAMPLES) for guide in guides))
+    if examples and any(digest(files.get(name, b"")) != pin for name, pin in REPLY_EXAMPLES.items()):
+        raise ValueError("SERIES_COMPARISON_DIGEST")
+    practice = examples or PRACTICE_FILE in files or any(b"seriesPractice.json" in guide for guide in guides)
     if practice and digest(files.get(PRACTICE_FILE, b"")) != PRACTICE_SHA256:
         raise ValueError("SERIES_PRACTICE_DIGEST")
     series = practice or bool(SERIES_MEMBERS & files.keys()) or any(b"investigate_series" in g for g in guides)
-    if COMPARISON_MEMBERS & files.keys() or any(
+    if examples or COMPARISON_MEMBERS & files.keys() or any(
             b"brief_comparison" in files.get(prefix + SERIES_FILE, b"") for prefix in ("app/", "source/")):
         if not (SERIES_MEMBERS | COMPARISON_MEMBERS) <= files.keys():
             raise ValueError("COMPARISON_MEMBERS")
@@ -362,6 +374,32 @@ class AdmissionTests(unittest.TestCase):
                 check_batch_verifier_members(current | {member: b"changed"})
         with self.assertRaisesRegex(ValueError, "^COMPARISON_MEMBERS$"):
             check_batch_verifier_members(base | {"app/" + SERIES_FILE: b"brief_comparison"})
+
+    def test_agent_examples_bind_both_files_the_kit_and_reader(self):
+        root = Path(__file__).resolve().parents[1]
+        members = dict.fromkeys(BATCH_MEMBERS | HISTORY_MEMBERS | SERIES_MEMBERS | COMPARISON_MEMBERS, b"paired")
+        samples = {name: (root / name.removeprefix("source/")).read_bytes()
+                   for name in [*REPLY_EXAMPLES, PRACTICE_FILE]}
+        current = members | samples
+        check_batch_verifier_members(current)
+        for missing in REPLY_EXAMPLES:
+            for change in (None, samples[missing][:-1], b"wrong"):
+                broken = current.copy()
+                if change is None:
+                    del broken[missing]
+                else:
+                    broken[missing] = change
+                with self.assertRaisesRegex(ValueError, "^SERIES_COMPARISON_DIGEST$"):
+                    check_batch_verifier_members(broken)
+        for marker in ({"source/web/src/features/effectwitness/seriesAgentPractice.ts": b"source"},
+                       {"app/START_HERE.zh-CN.md": b"--check-comparison"},
+                       {"START_HERE.zh-CN.md": b"seriesCheckout.json"}):
+            with self.assertRaisesRegex(ValueError, "^SERIES_COMPARISON_DIGEST$"):
+                check_batch_verifier_members(members | marker)
+        with self.assertRaisesRegex(ValueError, "^COMPARISON_MEMBERS$"):
+            check_batch_verifier_members({k: v for k, v in current.items() if k not in COMPARISON_MEMBERS})
+        with self.assertRaisesRegex(ValueError, "^SERIES_PRACTICE_DIGEST$"):
+            check_batch_verifier_members({k: v for k, v in current.items() if k != PRACTICE_FILE})
 
     def test_series_practice_is_exact_and_requires_a_verifier(self):
         current = dict.fromkeys(BATCH_MEMBERS | HISTORY_MEMBERS | SERIES_MEMBERS, b"paired")

@@ -27,6 +27,17 @@
 
 退出码 2 表示原件核对通过，四笔仍需人工处理。退出码 3 表示核验失败，需要找回可信原件。不要把接手回执当作允许重试的凭据。
 
+## 五路回复能否相信
+
+从工作台进入「核对五路回复」。先选「全部漏报」，点击「用交班材料核对」。再切换到「原始记录」，查看仍待人工的请求。错误只发生在模拟副本中。页面不调用模型，也不写业务库。
+
+在完整包的 `app/` 目录打开 PowerShell，沿用已核对的 `$py`。用同一份原件核对五路回复。BANNER-72 补件后已确认，CHECKOUT-71 仍有跨批冲突。两次都应看到五份回复相符、整组四笔待人工，退出码均为 2。退出码 3 表示核验失败。保存的工具名和版本无法独立证明执行者身份。
+
+```powershell
+& $py -E -S -B -X utf8 -m integrations.openjiuwen.investigate_series --kit ../source/web/src/features/effectwitness/seriesPractice.json e1616d6c32f8fcf90999ce411aa7e1d7a154b6463a777649e9e6a39b9710981d --investigate-key inspect_config_save:BANNER-72 --check-comparison ../source/web/src/features/effectwitness/seriesBanner.json 2ff0071fc4038d141c075a2880a40b4c111018d24de6058e9a5a233bec3baf43 --summary zh-CN
+& $py -E -S -B -X utf8 -m integrations.openjiuwen.investigate_series --kit ../source/web/src/features/effectwitness/seriesPractice.json e1616d6c32f8fcf90999ce411aa7e1d7a154b6463a777649e9e6a39b9710981d --investigate-key inspect_config_save:CHECKOUT-71 --check-comparison ../source/web/src/features/effectwitness/seriesCheckout.json 00b3e903dd6afa41f61e17e9a042a2078959125fea43589064d54136cd0af5e2 --summary zh-CN
+```
+
 ## 在完整包中按请求号调查补件和人工接手
 
 进入 `app`。在工作台打开「查看补件前后的保存对照」，核对前批回执，搜索原请求号，再展开「调查时间线与原件」。点击「用原件复核此请求」可以复制命令。

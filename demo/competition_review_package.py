@@ -26,8 +26,20 @@ PRACTICE = "web/src/features/effectwitness/seriesPractice.json"
 PRACTICE_SHA256 = "e1616d6c32f8fcf90999ce411aa7e1d7a154b6463a777649e9e6a39b9710981d"
 PRACTICE_COMMAND = (f"& $py -E -S -B -X utf8 -m integrations.openjiuwen.investigate_series --kit {PRACTICE} "
                     f"{PRACTICE_SHA256} --assess-loss --summary zh-CN")
+PRACTICE_COMPARISONS = (
+    ("inspect_config_save:BANNER-72", "web/src/features/effectwitness/seriesBanner.json",
+     "2ff0071fc4038d141c075a2880a40b4c111018d24de6058e9a5a233bec3baf43"),
+    ("inspect_config_save:CHECKOUT-71", "web/src/features/effectwitness/seriesCheckout.json",
+     "00b3e903dd6afa41f61e17e9a042a2078959125fea43589064d54136cd0af5e2"),
+)
+REPLY_COMMANDS = tuple(
+    f"& $py -E -S -B -X utf8 -m integrations.openjiuwen.investigate_series --kit {PRACTICE} "
+    f"{PRACTICE_SHA256} --investigate-key {key} --check-comparison {path} {pin} --summary zh-CN"
+    for key, path, pin in PRACTICE_COMPARISONS
+)
 SOURCES = (
     PRACTICE,
+    *(name for _, name, _ in PRACTICE_COMPARISONS),
     "demo/check_competition.py", "demo/config_save_comparison.py", "demo/openjiuwen_score.py",
     "demo/decision_replay.py", "demo/decision_replay.html",
     "demo/rpf133_offline.py", "demo/rehearsal_brief.py", "demo/rpf-133/index.html",
@@ -134,6 +146,9 @@ def _capture_source(git_exe, stage):
                 stream.write(source.read(member))
     if sha256((stage / PRACTICE).read_bytes()).hexdigest() != PRACTICE_SHA256:
         raise ValueError("REVIEW_PRACTICE_DIGEST")
+    for _, path, pin in PRACTICE_COMPARISONS:
+        if sha256((stage / path).read_bytes()).hexdigest() != pin:
+            raise ValueError("REVIEW_COMPARISON_DIGEST")
     return commit
 
 
@@ -245,6 +260,13 @@ def _technical_guide(result, commit):
 
 预期退出码 2。四笔仍需人工处理。第一批一旦丢失，会有两笔待办从视野中消失。这里的模拟不会修改任何原件。
 
+用同一份原件核对五路回复。BANNER-72 补件后已确认，CHECKOUT-71 仍有跨批冲突。两次都应看到五份回复相符、整组四笔待人工，退出码均为 2。退出码 3 表示核验失败。保存的工具名和版本无法独立证明执行者身份。
+
+```powershell
+{REPLY_COMMANDS[0]}
+{REPLY_COMMANDS[1]}
+```
+
 ## 独立核对
 
 先用独立收到的压缩包 SHA-256 核对 ZIP，再解压到空目录。在解压根运行 `python -E -S -B verify_review.py`。核对器校验[成员清单]({MANIFEST})，再从事件、SQLite 与配置回执重算这两种受控场景。
@@ -312,6 +334,10 @@ if ($LASTEXITCODE -ne 0) {{ throw '请选用与依赖锁匹配的 SDK 环境' }}
 <p>在解压根打开 PowerShell，把 $py 设为已核对的 Python 绝对路径。用<a href="{PRACTICE}">同一份合成原件</a>核对五笔请求。</p>
 <pre><code>{escape(PRACTICE_COMMAND)}</code></pre>
 <p>预期退出码 2。四笔待人工，少了第一批就会漏掉两笔。退出码 3 表示核验失败，请找回原件。</p></details>
+<details><summary>核对五路回复</summary>
+<p>在解压根打开 PowerShell，将 $py 设为已核对的 Python 绝对路径。用同一份原件核对五路回复。BANNER-72 补件后已确认，CHECKOUT-71 仍有跨批冲突。两次都应看到五份回复相符、整组四笔待人工，退出码均为 2。退出码 3 表示核验失败。保存的工具名和版本无法独立证明执行者身份。</p>
+<pre><code>{escape(REPLY_COMMANDS[0])}</code></pre>
+<pre><code>{escape(REPLY_COMMANDS[1])}</code></pre></details>
 <details><summary>按请求号调查补件和人工接手</summary>
 <p>在 PowerShell 中把 $py 设为已核对的 Python 绝对路径。将前批和后批的原件目录设为 $earlier、$later，索引指纹设为 $earlierPin、$laterPin。把比较文件与指纹设为 $comparison、$comparisonPin，前批回执与指纹设为 $receipt、$receiptPin。所有文件置于本工程 .local 下。</p>
 <p>将 $caseKey 设为带工具名的完整请求键，例如 inspect_config_save:rpf263-lost 或 inspect_saved_request:原请求号。没有前批回执时删去 --before-receipt 及其两个参数。退出码 2 表示整批仍有人工待办，暂停相关写入。退出码 3 表示无法核验。</p>
