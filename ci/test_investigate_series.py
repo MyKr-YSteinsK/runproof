@@ -402,6 +402,30 @@ class SeriesTests(unittest.TestCase):
         self.assertEqual(digest(output), fingerprint)
         self.assertEqual(self.call("--kit", str(output), fingerprint)[0], 0)
 
+    def test_public_exercise_reproduces_from_inputs_and_never_includes_machine_configuration(self):
+        from base64 import b64decode
+        from ci.series_practice import EXERCISE, reproduce
+
+        expected = EXERCISE.read_text(encoding="ascii").encode()
+        self.assertEqual(reproduce(self.local), expected)
+        self.assertEqual(reproduce(self.local), expected)
+        kit = json.loads(expected)
+        self.assertEqual(len(kit["files"]), 37)
+        for content in kit["files"].values():
+            raw = b64decode(content, validate=True)
+            self.assertNotIn(b":\\\\", raw)
+            self.assertNotIn(b"/.local/", raw)
+            if b'"transport"' in raw:
+                entry = json.loads(raw)
+                self.assertEqual(set(entry), {"enabled", "transport", "args", "cwd", "name"})
+                self.assertEqual(entry["cwd"], "synthetic")
+        path = self.local / "exercise.json"
+        path.write_bytes(expected)
+        code, result = self.call("--kit", str(path), digest(path))
+        self.assertEqual((code, result["checked"], result["pending"]), (2, 5, 4))
+        self.assertEqual([row["verdict"] for row in result["cases"]],
+                         ["CONTRADICTORY_EVIDENCE", "CONFIRMED_AFTER_REVIEW", "REUSED_EVIDENCE", "PENDING", "REOPENED"])
+
     def test_pair_command_refuses_silent_last_receipt_or_handoff_wins(self):
         pair = ["--before-handoff", "one", "a", "--after-handoff", "two", "b", "--before-receipt", "doc", "c"]
         for start in (0, 3, 6):
