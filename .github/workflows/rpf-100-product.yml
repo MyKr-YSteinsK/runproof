@@ -48,7 +48,7 @@ jobs:
           python -B -m unittest -v ci.test_control_plane_client_transport runtime.tests.test_control_plane_client
           runtime.tests.test_durable_worker ci.test_agent_registration
           integrations.jiuwenswarm.tests.test_saved_request
-          ci.test_pydantic_evidence_review ci.test_saved_review_batch
+          ci.test_pydantic_evidence_review ci.test_saved_review_batch ci.test_investigate_series
           ci.test_config_center_save_evidence ci.test_config_center_save_flow
           ci.test_rpf100_product ci.test_rpf112_competition
           ci.test_rpf114_competition_agent ci.test_rpf113_competition_bundle ci.test_rpf114_competition_bundle

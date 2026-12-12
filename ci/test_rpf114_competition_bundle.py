@@ -24,6 +24,8 @@ BATCH_FILES = BATCH_COMMANDS | {
 BATCH_MEMBERS = {f"{prefix}/{name}" for prefix in ("app", "source") for name in BATCH_FILES}
 HISTORY_FILE = "integrations/openjiuwen/request_history.py"
 HISTORY_MEMBERS = {"app/" + HISTORY_FILE, "source/" + HISTORY_FILE}
+SERIES_FILE = "integrations/openjiuwen/investigate_series.py"
+SERIES_MEMBERS = {"app/" + SERIES_FILE, "source/" + SERIES_FILE}
 WORKSWARM_FILES = {f"integrations/jiuwenswarm/{name}" for name in (
     "__init__.py", "mcp_readonly.py", "prepare_saved_batch.py", "probe_saved_batch.py", "requirements.txt",
 )}
@@ -67,7 +69,7 @@ def member_admitted(name, mode):
     parts = name.split("/")
     return (not any(p in {"", ".", ".."} or p.startswith(".") for p in parts)
             and (name in EXACT or name in CONFIG_MEMBERS or name in BATCH_MEMBERS or name in WORKSWARM_MEMBERS
-                 or name in HISTORY_MEMBERS
+                 or name in HISTORY_MEMBERS or name in SERIES_MEMBERS
                  or APP.fullmatch(name) is not None or SOURCE.fullmatch(name) is not None)
             and stat.S_ISREG(mode) and not mode & 0o111)
 
@@ -91,7 +93,14 @@ def check_batch_verifier_members(files):
     legacy = {"source/integrations/jiuwenswarm/" + name + ".py"
               for name in ("config_save", "saved_files", "saved_request")}
     # Earlier complete archives predate request histories. Only those can omit both copies.
-    history = bool(HISTORY_MEMBERS & files.keys()) or any(
+    series = bool(SERIES_MEMBERS & files.keys()) or any(
+        b"investigate_series" in files.get(prefix + "START_HERE.zh-CN.md", b"") for prefix in ("", "app/"))
+    if series:
+        if not SERIES_MEMBERS <= files.keys():
+            raise ValueError("SERIES_MEMBERS")
+        if files["app/" + SERIES_FILE] != files["source/" + SERIES_FILE]:
+            raise ValueError("SERIES_SOURCE_MISMATCH")
+    history = series or bool(HISTORY_MEMBERS & files.keys()) or any(
         b"--investigate-key" in files.get(prefix + "START_HERE.zh-CN.md", b"")
         or b"request_history" in files.get(prefix + "integrations/openjiuwen/compare_saved_batches.py", b"")
         for prefix in ("", "app/", "source/"))
@@ -297,6 +306,23 @@ class AdmissionTests(unittest.TestCase):
                 check_batch_verifier_members(files | marker)
         with self.assertRaisesRegex(ValueError, "^BATCH_VERIFIER_MEMBERS$"):
             check_batch_verifier_members(dict.fromkeys(HISTORY_MEMBERS, b"history"))
+
+    def test_series_requires_both_copies_and_history_in_current_packages(self):
+        old = dict.fromkeys(BATCH_MEMBERS | HISTORY_MEMBERS, b"prior")
+        check_batch_verifier_members(old)
+        current = old | dict.fromkeys(SERIES_MEMBERS, b"current")
+        check_batch_verifier_members(current)
+        for name in SERIES_MEMBERS:
+            self.assertTrue(member_admitted(name, stat.S_IFREG | 0o644))
+            self.assertFalse(member_admitted(name.replace("series", "series_extra"), stat.S_IFREG | 0o644))
+            with self.assertRaisesRegex(ValueError, "^SERIES_MEMBERS$"):
+                check_batch_verifier_members(old | {name: b"partial"})
+            with self.assertRaisesRegex(ValueError, "^SERIES_SOURCE_MISMATCH$"):
+                check_batch_verifier_members(current | {name: b"changed"})
+        with self.assertRaisesRegex(ValueError, "^SERIES_MEMBERS$"):
+            check_batch_verifier_members(old | {"app/START_HERE.zh-CN.md": b"investigate_series"})
+        with self.assertRaisesRegex(ValueError, "^REQUEST_HISTORY_MEMBERS$"):
+            check_batch_verifier_members({k: v for k, v in current.items() if k not in HISTORY_MEMBERS})
 
     def test_workswarm_package_requires_a_matched_app_and_source_pair(self):
         guide = {"app/START_HERE.zh-CN.md": b"--format workswarm-json"}
