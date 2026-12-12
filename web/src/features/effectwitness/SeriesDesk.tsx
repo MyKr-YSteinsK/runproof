@@ -31,7 +31,7 @@ function Investigation({ opened, practice }: { opened: OpenSeries; practice: boo
     </div>
     <div className="sr-source">
       <span>{t("文件指纹匹配", "File digest matched")}</span>
-      {inventory ? t("已核对 " + inventory.distinct + " 份不同内容。业务结论请用终端从原件重算。",
+      {inventory ? t("已核对 " + inventory.distinct + " 份文件的内容指纹。业务结论请用终端从原件重算。",
         "Checked " + inventory.distinct + " distinct files. Use the CLI to recompute from originals.")
         : series.one ? t("仅核对可见的一笔。整组数字来自档案，其余明细未提供。",
           "Only this request is visible. Group counts come from the file. Other rows were omitted.")
@@ -141,7 +141,7 @@ export function SeriesDesk({ back }: { back: ReactNode }) {
   const [practice, setPractice] = useState(true);
   return <div className="ew-workbench sr-desk">
     <header className="sr-header"><div>{back}<h1>{t("连续调查", "Handoff investigation")}</h1>
-      <p>{practice ? t("同一笔保存，为什么先说成功，后来又说回滚？从三次合成交班中找出必须停手的请求。",
+      <p>{practice ? t("同一笔保存，为什么先说成功，后来又说回滚？从三批材料里找出原因。",
         "One save was reported as committed and later rolled back. Inspect three synthetic handoffs to see which requests to hold.")
         : t("按原请求查阅多次交班，只读核对，不发起业务操作。",
           "Follow a request across handoffs. Read-only checks never submit business operations.")}</p></div>

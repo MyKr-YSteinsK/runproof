@@ -77,7 +77,7 @@ export function SeriesCase({ row }: { row: SeriesRow }) {
               {step.kind !== "ORIGINAL" && <span>{step.kind === "SUPPLEMENT" ? t("补件", "Supplement")
                 : t("补件不匹配", "Unmatched supplement")}</span>}
               <strong>{state(step.status, step.reason)}</strong>
-              {step.versions && <dl>{[t("写入前", "Before"), t("本次写入", "Written"), t("当前版本", "Current")].map((name, j) =>
+              {step.versions && <dl>{[t("写入前", "Before"), t("本次写入", "Written"), t("快照版本", "Snapshot")].map((name, j) =>
                 <div key={j}><dt>{name}</dt><dd>{step.versions![j]}</dd></div>)}</dl>}
               {step.effects?.map((effect, j) => <p key={j}>{effect}</p>)}
             </div>;

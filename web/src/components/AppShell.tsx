@@ -19,16 +19,26 @@ export interface AppShellProps {
   execution?: boolean;
   intelligence?: boolean;
   lab?: boolean;
-  recorded?: boolean;
+  recorded?: boolean | "workbench" | "series";
 }
 
 export const AppShell = ({ children, version, detail = false, overview = false, agent = false, failure = false, regression = false, evaluation = false, comparison = false, statistical = false, release = false, execution = false, intelligence = false, lab = false, recorded = false }: AppShellProps) => {
   const { t, locale } = useI18n();
   const offline = import.meta.env.VITE_RPF_RECORDED_DELIVERY === "1";
   const labLabel = locale === "zh-CN" ? "EffectWitness 工作台" : "EffectWitness Workbench";
-  const recordedLabel = locale === "zh-CN" ? "已记录证据" : "Recorded evidence";
+  const zh = locale === "zh-CN";
+  const localReview = recorded === "workbench" || recorded === "series";
+  const recordedLabel = recorded === "series" ? (zh ? "连续调查" : "Handoff investigation")
+    : recorded === "workbench" ? labLabel : zh ? "已记录证据" : "Recorded evidence";
+  const recordedNote = localReview
+    ? zh ? "内置样本和本机文件可分别查看。文件指纹不能证明签发者身份或当前业务状态。"
+      : "Review examples and local files separately. File digests cannot establish the issuer or live business state."
+    : zh ? "只读 Git 证据。不会连接 Gateway、发起模型请求或实验。"
+      : "Read-only Git evidence. No Gateway, model request or experiment.";
   const inEffectWitness = lab || recorded;
-  const dataSourceLabel = recorded ? "RECORDED · TRACKED SOURCES" : lab ? "LOCAL SIMULATION GATEWAY" : DATA_SOURCE_MODE === "api" ? t("common.controlPlaneApi") : t("common.reviewedFixtureCorpus");
+  const dataSourceLabel = localReview ? (zh ? "本机只读核对" : "LOCAL · READ ONLY")
+    : recorded ? "RECORDED · TRACKED SOURCES" : lab ? "LOCAL SIMULATION GATEWAY"
+      : DATA_SOURCE_MODE === "api" ? t("common.controlPlaneApi") : t("common.reviewedFixtureCorpus");
   const comparisonHref = "/comparisons";
   const topContext = recorded ? recordedLabel : lab ? labLabel : overview ? t("nav.top.goldenDemo")
     : execution ? (detail ? t("nav.top.durableDetail") : t("nav.top.durableList"))
@@ -68,13 +78,18 @@ export const AppShell = ({ children, version, detail = false, overview = false, 
           <a className={inEffectWitness ? "active" : ""} href="/effectwitness/workbench" onClick={(event) => { event.preventDefault(); navigate("/effectwitness/workbench"); }}><span className="nav-glyph">↗</span><span>{labLabel}</span><span className="nav-count">{recorded ? "READ ONLY" : "LOCAL"}</span></a>
           {!offline && <a href="/effectwitness/cross-domain" onClick={e=>{e.preventDefault();navigate("/effectwitness/cross-domain");}}><span className="nav-glyph">↗</span><span>{locale === "zh-CN" ? "跨域真实 Lab" : "Cross-domain live Lab"}</span><span className="nav-count">LOCAL</span></a>}
         </nav>
-        <div className="rail-note"><span className="section-label">{t("nav.currentSurface")}</span><p>{recorded ? (locale === "zh-CN" ? "只读 Git 证据；不连接 Gateway、不发起模型请求或实验。" : "Read-only Git evidence; no Gateway, model request or experiment.") : lab ? (locale === "zh-CN" ? "独立本机 Gateway；仅允许虚构订单与配置变更。" : "Independent local Gateway; simulated orders and config changes only.") : t("nav.currentSurfaceNote")}</p><span className="schema-chip">{recorded ? "RPF-47 · RECORDED" : lab ? version ?? "Lab v1 · Witness v2" : "v2 evidence · v1 evals · v1 gates"}</span></div>
-        <div className="rail-footer"><span>{recorded ? "RECORDED EVIDENCE" : lab ? "CONTROLLED SIMULATION" : t("nav.stabilization")}</span><span className="footer-dot" aria-hidden="true" /><span>{recorded ? "NO PROVIDER · NO WRITE" : lab ? "NO PRODUCTION ACCESS" : DATA_SOURCE_MODE === "api" ? t("common.canonicalReadModel") : t("common.fixtureMode")}</span></div>
+        <div className="rail-note"><span className="section-label">{t("nav.currentSurface")}</span>
+          <p>{recorded ? recordedNote : lab ? (zh ? "独立本机 Gateway，仅允许虚构订单与配置变更。"
+            : "Independent local Gateway for simulated orders and config changes only.") : t("nav.currentSurfaceNote")}</p>
+          <span className="schema-chip">{localReview ? "LOCAL REVIEW" : recorded ? "RPF-47 · RECORDED"
+            : lab ? version ?? "Lab v1 · Witness v2" : "v2 evidence · v1 evals · v1 gates"}</span>
+        </div>
+        <div className="rail-footer"><span>{localReview ? "OFFLINE CHECK" : recorded ? "RECORDED EVIDENCE" : lab ? "CONTROLLED SIMULATION" : t("nav.stabilization")}</span><span className="footer-dot" aria-hidden="true" /><span>{recorded ? "NO PROVIDER · NO WRITE" : lab ? "NO PRODUCTION ACCESS" : DATA_SOURCE_MODE === "api" ? t("common.canonicalReadModel") : t("common.fixtureMode")}</span></div>
       </aside>
       <main className="app-main">
         <header className="topbar">
-          <div className="topbar-context"><span className="topbar-kicker">{recorded ? "RECORDED REVIEW" : lab ? "LOCAL LAB" : t("nav.top.controlPlane")}</span><span className="topbar-divider" aria-hidden="true">/</span><span>{topContext}</span></div>
-          <div className="topbar-meta"><span className="live-indicator"><i aria-hidden="true" /> {dataSourceLabel}</span><span className="topbar-revision">{recorded ? "RPF-47" : lab ? version ?? "RPF-45 / RPF-46" : "RPF-19"}</span><LocaleSwitcher /></div>
+          <div className="topbar-context"><span className="topbar-kicker">{localReview ? "LOCAL REVIEW" : recorded ? "RECORDED REVIEW" : lab ? "LOCAL LAB" : t("nav.top.controlPlane")}</span><span className="topbar-divider" aria-hidden="true">/</span><span>{topContext}</span></div>
+          <div className="topbar-meta"><span className="live-indicator"><i aria-hidden="true" /> {dataSourceLabel}</span><span className="topbar-revision">{localReview ? "READ ONLY" : recorded ? "RPF-47" : lab ? version ?? "RPF-45 / RPF-46" : "RPF-19"}</span><LocaleSwitcher /></div>
         </header>
         <div className="page-content">{children}</div>
       </main>

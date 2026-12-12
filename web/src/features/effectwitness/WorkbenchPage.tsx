@@ -130,7 +130,7 @@ export function WorkbenchPage({ search, restrictedRoute = false }: { search: str
   }, [series]);
   const zh = locale === "zh-CN";
   if (series) {
-    return <AppShell recorded><SeriesDesk back={<Link href={workbenchHref("", domain)}>
+    return <AppShell recorded="series"><SeriesDesk back={<Link href={workbenchHref("", domain)}>
       ← {zh ? "返回工作台" : "Workbench"}</Link>} /></AppShell>;
   }
   const chain = zh ? ["Agent 行动", "受控业务效果", "独立读回", "Witness 复核"]
@@ -147,7 +147,7 @@ export function WorkbenchPage({ search, restrictedRoute = false }: { search: str
     { name: c.live, detail: c.liveDetail, badge: "LIVE PROVIDER", href: "/effectwitness/explorations" },
     { name: c.cross, detail: c.crossDetail, badge: "REVIEWED / LIVE", href: "/effectwitness/cross-domain" },
   ].filter(mode => !complete || ["RECORDED", "REFERENCE AGENT"].includes(mode.badge));
-  return <AppShell recorded><div className="ew-workbench">
+  return <AppShell recorded="workbench"><div className="ew-workbench">
     <header className="wb-header"><div><span className="wb-eyebrow">{c.eyebrow}</span><h1>{c.title}</h1>
       <p>{offline ? offlineLabel : c.intro}</p><span className="wb-badge">RECORDED · READ ONLY</span></div>
       <div className="wb-chain"><span className="wb-eyebrow">{zh ? "核验方法" : "VERIFICATION METHOD"}</span>

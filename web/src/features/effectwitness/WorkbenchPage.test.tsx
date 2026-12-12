@@ -1,10 +1,23 @@
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { I18nProvider } from "../../i18n";
+import { AppShell } from "../../components/AppShell";
 import { WorkbenchEvidence, WorkbenchPage } from "./WorkbenchPage";
 import { embeddedRecordedPayload, validateRecordedPayload } from "./recordedEvidence";
 
 describe("read-only workbench", () => {
+  it("keeps received files separate from the tracked historical surface", () => {
+    for (const search of ["", "?view=series"]) {
+      const html = renderToStaticMarkup(<I18nProvider><WorkbenchPage search={search} /></I18nProvider>);
+      expect(html).toContain("LOCAL REVIEW");
+      expect(html).toContain("NO PROVIDER · NO WRITE");
+      expect(html).not.toContain("TRACKED SOURCES");
+      expect(html).not.toContain("RPF-47 · RECORDED");
+    }
+    const recorded = renderToStaticMarkup(<I18nProvider><AppShell recorded>history</AppShell></I18nProvider>);
+    expect(recorded).toContain("RECORDED · TRACKED SOURCES");
+    expect(recorded).toContain("RPF-47 · RECORDED");
+  });
   it("opens an isolated handoff investigation and keeps restricted routes separate", () => {
     const page = (search: string, restrictedRoute = false) =>
       renderToStaticMarkup(<I18nProvider><WorkbenchPage search={search} restrictedRoute={restrictedRoute} /></I18nProvider>);
