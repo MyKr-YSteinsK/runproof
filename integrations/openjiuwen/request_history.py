@@ -1,6 +1,9 @@
 """A request-centred view derived only from a freshly checked batch comparison."""
 
 
+from .review_batch import requires_manual_review
+
+
 def _readings(side, entry):
     if entry is None:
         yield {"side": side, "kind": "ABSENT"}
@@ -67,29 +70,50 @@ def describe(history, locale):
         "review": label("核对原登记和原件。", "Check registrations and originals."),
         None: label("查阅已确认的证据。", "Review the confirmed evidence."),
     }
+    receipts = {
+        "RECORDED": label("前批回执已记录", "Recorded in earlier receipt"),
+        "UNLISTED": label("这份回执未列出", "Not listed in this receipt"),
+        "UNCHECKED": label("前批回执未核对", "Earlier receipt unchecked"),
+        "NOT_APPLICABLE": label("前批无此待办", "Not previously pending"),
+    }
     for case in history["cases"]:
         yield f'{case["tool"]} / {case["request_id"]} · {case["comparison"]}'
         for event in case["timeline"]:
             side = label("前批", "Before") if event["side"] == "before" else label("后批", "After")
             conflict = label(" · 冲突", " · Conflict") if event.get("conflict") else ""
             yield f'  {side} · {event["kind"]} · {event.get("status", "—")}{conflict}'
-        yield instructions[case["needed"]]
+        yield receipts[case["receipt"]] + " · " + instructions[case["needed"]]
     if history["batch_pending"]:
         yield label("整批仍待人工，暂停相关写入，不要重发。", "Manual review remains. Hold affected writes. Do not replay.")
 
 
-def investigate(comparison, selected=None):
+def investigate(comparison, selected=None, progress=None):
     """Preserve both sides even for an omitted request or a rejected supplement."""
     cases = []
+    accepted = {(r["tool"], r["request_id"]) for r in progress["cases"] if r["recorded_in_receipt"]} if progress else set()
+    counts = dict(recorded_pending=0, unlisted_pending=0, unchecked_pending=0, newly_pending=0, confirmed_after_review=0)
     for row in comparison["cases"]:
-        if selected and (row["tool"], row["request_id"]) != tuple(selected):
+        key = row["tool"], row["request_id"]
+        previously_held = row["before"] and requires_manual_review(row["before"]["evidence"])
+        if not previously_held:
+            receipt = "NOT_APPLICABLE"
+        elif progress is None:
+            receipt = "UNCHECKED"
+        else:
+            receipt = "RECORDED" if key in accepted else "UNLISTED"
+        if row["requires_manual_review"]:
+            counts["newly_pending" if not previously_held else receipt.lower() + "_pending"] += 1
+        elif row["comparison"] == "CONFIRMED_AFTER_REVIEW":
+            counts["confirmed_after_review"] += 1
+        if selected and key != tuple(selected):
             continue
         timeline = [item for side in ("before", "after") for item in _readings(side, row[side])]
         _mark_conflicts(timeline, row["comparison"])
         cases.append({key: row[key] for key in ("tool", "request_id", "comparison", "requires_manual_review")}
-                     | {"timeline": timeline, "needed": _need(row, timeline),
+                     | {"timeline": timeline, "needed": _need(row, timeline), "receipt": receipt,
                         "action": "MANUAL_REVIEW_NO_REPLAY" if row["requires_manual_review"]
                         else "REVIEW_SAVED_EVIDENCE"})
     if not cases:
         raise ValueError("REQUEST_NOT_IN_COMPARISON")
-    return {"cases": cases, "batch_pending": len(comparison["manual_review"])}
+    return {"cases": cases, "batch_pending": len(comparison["manual_review"]), "queue": counts,
+            "receipt_sha256": progress["receipt_sha256"] if progress else None}

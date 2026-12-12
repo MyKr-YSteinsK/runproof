@@ -898,6 +898,24 @@ class CompareSavedBatchTests(unittest.TestCase):
         self.assertEqual(rejected["needed"], "readback")
         self.assertFalse(any(e.get("conflict") for e in rejected["timeline"]))
 
+    def test_investigation_keeps_receipt_scope_separate_from_the_current_queue(self):
+        keys = [(self.key[0], str(i)) for i in range(5)]
+        waiting, done = self.row("NEEDS_REVIEW"), self.row("CONFIRMED_COMMITTED")
+        old = dict.fromkeys(keys[:4], waiting)
+        data = compare_saved_batches.compare(old, {keys[0]: done, keys[1]: waiting, keys[4]: waiting})
+        no_receipt = compare_saved_batches.investigate(data)
+        self.assertEqual(no_receipt["queue"]["unchecked_pending"], 3)
+        progress = {"receipt_sha256": "f" * 64, "cases": [
+            {"tool": key[0], "request_id": key[1], "recorded_in_receipt": True} for key in keys[:2]]}
+        result = compare_saved_batches.investigate(data, progress=progress)
+        self.assertEqual([row["receipt"] for row in result["cases"]],
+                         ["RECORDED", "RECORDED", "UNLISTED", "UNLISTED", "NOT_APPLICABLE"])
+        self.assertEqual(result["queue"], dict(recorded_pending=1, unlisted_pending=2, unchecked_pending=0,
+                                              newly_pending=1, confirmed_after_review=1))
+        single = compare_saved_batches.investigate(data, keys[0], progress)
+        self.assertEqual((single["batch_pending"], single["queue"]), (4, result["queue"]))
+        self.assertEqual(single["receipt_sha256"], "f" * 64)
+
     def test_comparison_confirms_the_same_original_request_after_added_evidence(self):
         before = self.row("NEEDS_REVIEW", reason="READBACK_UNAVAILABLE")
         after = self.row("CONFIRMED_COMMITTED")

@@ -177,7 +177,7 @@ def main(argv=None):
                 report_status = "VERIFIED_BY_RECOMPUTATION"
             comparison["report"] = {"status": report_status, "sha256": sha256(raw).hexdigest()}
         if tracing:
-            comparison["investigation"] = investigate(comparison, args.investigate)
+            comparison["investigation"] = investigate(comparison, args.investigate, progress)
         if progress is not None:
             comparison["receipt_progress"] = progress
     except (ValueError, OSError, RuntimeError) as error:
