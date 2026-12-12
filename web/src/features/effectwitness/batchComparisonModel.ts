@@ -12,6 +12,7 @@ const manualChanges = new Set([
 
 export type BatchChange = typeof changes[number];
 type Reading = { status: string; manual: boolean; followUp: FollowUp | null; versions?: string[];
+  entrySha256: string; files: Record<string, string>; effects?: string[];
   identity: string | null; evidence: Record<string, unknown> };
 type Origin = { indexSha256: string; reportSha256: string };
 type Row = {
@@ -64,8 +65,18 @@ function reading(value: unknown, tool: Tool, request: string): Reading | null {
   const manual = !confirmed.has(status) || next !== "REVIEW_SAVED_EVIDENCE" || value.evidence.comparable === false;
   const trail = evidenceTrail(tool, request, value.evidence);
   if (!trail) throw invalid();
+  const { original, additional, comparable } = value.evidence;
+  if (original !== undefined || additional !== undefined || comparable !== undefined) {
+    if (tool !== "inspect_config_save" || !record(original) || !record(additional) ||
+        typeof comparable !== "boolean" || original.requestNumber !== request ||
+        typeof original.status !== "string" || typeof additional.status !== "string") throw invalid();
+    if (comparable && (additional.requestNumber !== request || additional.beforeVersion !== original.beforeVersion ||
+        !isPin(original.intentSha256) || additional.intentSha256 !== original.intentSha256)) throw invalid();
+    if (!comparable && confirmed.has(additional.status)) throw invalid();
+  }
   return { status, manual, followUp: manual ? requiredEvidence(tool, value.evidence) : null,
-    versions: trail.versions, identity: identity(value.evidence, tool), evidence: value.evidence };
+    versions: trail.versions, effects: trail.effects, files: trail.files, entrySha256: value.entry_sha256,
+    identity: identity(value.evidence, tool), evidence: value.evidence };
 }
 
 export async function openBatchComparison(file: EvidenceFile, expected: string): Promise<SavedComparison> {

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { openBatchComparison } from "./batchComparisonModel";
 import { evidenceSha256 } from "./productLocalApi";
+import { requestHistory } from "./requestHistory";
 
 const first = { tool: "inspect_config_save", request_id: "first-save" };
 const missing = { tool: "inspect_saved_request", request_id: "original-missing" };
@@ -99,7 +100,14 @@ describe("saved batch comparison", () => {
     row.requires_manual_review = true;
     value.comparison.manual_review.unshift({ ...first, reason: row.comparison });
     const fixed = await fileWithPin(value);
-    expect((await openBatchComparison(fixed.file, fixed.pin)).manualCount).toBe(2);
+    const accepted = await openBatchComparison(fixed.file, fixed.pin);
+    expect(accepted.manualCount).toBe(2);
+    const result = requestHistory(accepted.rows[0]);
+    expect(result.needed).toBe("conflict");
+    expect(result.timeline.map(event => event.conflict)).toEqual([true, true]);
+    expect(result.timeline[1].versions).toEqual(["1", "2", "3"]);
+    expect(result.timeline[1].entry).toBe(confirmed.entry_sha256);
+    expect(requestHistory(accepted.rows[1]).timeline[1].kind).toBe("ABSENT");
   });
 
   it("requires both original save records to bind the request and starting version of the same intent", async () => {
@@ -110,6 +118,21 @@ describe("saved batch comparison", () => {
       const { file, pin } = await fileWithPin(value);
       await expect(openBatchComparison(file, pin)).rejects.toThrow("INVALID_BATCH_COMPARISON");
     }
+  });
+
+  it("keeps the two snapshots separate and rejects a mismatched supplemental starting version", async () => {
+    const value = structuredClone(report());
+    const row = value.comparison.cases[0];
+    const additional = { ...confirmed.evidence };
+    Object.assign(row.after!.evidence, { comparable: true, original: row.before.evidence, additional });
+    const saved = await fileWithPin(value);
+    const result = requestHistory((await openBatchComparison(saved.file, saved.pin)).rows[0]);
+    expect(result.timeline.map(step => step.kind)).toEqual(["ORIGINAL", "ORIGINAL", "SUPPLEMENT"]);
+    expect(result.timeline[1].files).not.toHaveProperty("additional-snapshot.json");
+    expect(result.timeline[2].files).toEqual({ "additional-snapshot.json": additional.snapshotSha256 });
+    additional.beforeVersion = "7";
+    const invalid = await fileWithPin(value);
+    await expect(openBatchComparison(invalid.file, invalid.pin)).rejects.toThrow("INVALID_BATCH_COMPARISON");
   });
 
   it("refuses a mismatched queue reason and an unverified source", async () => {

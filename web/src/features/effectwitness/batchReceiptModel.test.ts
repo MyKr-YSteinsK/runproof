@@ -30,7 +30,8 @@ describe("saved manual review receipt", () => {
     const source = earlierQueue({ sha256: "e".repeat(64), before: origin, after: { ...origin, indexSha256: "f".repeat(64) },
       manualCount: 1, rows: batch.rows.slice(0, 2).map((row, i) => ({
         ...row, change: i ? "REMOVED_FROM_SELECTION" : "CONFIRMED_AFTER_REVIEW", manual: !!i,
-        before: { ...row, identity: "a", evidence: {} }, after: i ? null : { ...row, manual: false, identity: "a", evidence: {} },
+        before: { ...row, identity: "a", evidence: {}, files: {}, entrySha256: row.registrationSha256 },
+        after: i ? null : { ...row, manual: false, identity: "a", evidence: {}, files: {}, entrySha256: row.registrationSha256 },
       })) });
     expect(source.manualCount).toBe(2);
     const { file, pin } = await fileWithPin(receipt);
