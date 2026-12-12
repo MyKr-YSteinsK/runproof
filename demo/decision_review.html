@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>RunProof · 建议复核 / Advice review</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#122e39;--muted:#456169;--line:#c5d7d9;--green:#08695d;--rust:#86410c}
+body{margin:0;background:#edf3f3;color:var(--ink);font:16px/1.55 system-ui,"Microsoft YaHei",sans-serif}
+main,.wrap{max-width:1150px;padding:0 clamp(14px,4vw,46px);margin:auto}
+header{color:#fff;background:#102d38;border-bottom:4px solid #51bfa9;padding:20px 0 28px}
+.mast,.line,nav{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.mast,.line{justify-content:space-between}
+.mast strong{color:#99e8d5;font-size:18px}
+button{font:inherit;font-weight:600;font-size:15px;border-radius:8px;cursor:pointer;background:#fff;color:var(--ink);border:1px solid var(--line);padding:7px 14px}
+header button{background:#1c414c;color:#fff;border-color:#657b83}
+button:focus-visible,summary:focus-visible{outline:3px solid #d67d1a;outline-offset:3px}
+button:hover{box-shadow:0 0 0 1px var(--green)}button[aria-pressed=true]{color:#fff;background:var(--green)}
+h1,h2,p,h3{margin:0}h1{font-size:clamp(25px,3vw,37px);line-height:1.24;margin:17px 0 9px;text-wrap:balance}
+header p{color:#c4dce0}h2{font-size:21px}h3{font-size:16px}
+#stats,.facts,.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:16px}
+#stats{margin-top:22px}#stats section{padding:13px 16px;border:1px solid #436471;background:#183d49;border-radius:10px}
+#stats b{color:#91ebd5;font-size:22px;display:block}#stats code{color:#bad3d6}#stats section:only-child,.pair>div:only-child{grid-column:1/-1}
+#notice{padding:12px 0;color:var(--muted);font-size:15px}
+nav{margin:0 0 14px}
+article,#trace{padding:clamp(15px,2.5vw,27px);background:#fff;border:1px solid var(--line);border-radius:12px;margin-bottom:16px;break-inside:avoid}
+article{border-left:5px solid #4aa493}
+article[data-risk=true]{border-left-color:#cf721b}
+.line span{color:var(--green);font-weight:650;font-size:15px}
+[data-risk=true] .line span{color:var(--rust)}
+.facts{margin-top:12px}
+.facts h3,.history h3,summary{color:var(--muted);margin-bottom:4px}
+.pair>div,.later{background:#eef8f4;padding:13px 16px;border-radius:9px}
+.pair strong{display:block;margin-top:4px;color:#075848;font-size:15px}
+.pair .wrong{background:#fff3e6}.wrong strong{color:var(--rust)}
+.later{background:#e8f1f6;margin-top:14px}
+.later strong{display:block;margin-bottom:4px;color:#19485e}
+details{border-top:1px solid #d9e5e5;margin-top:16px;padding-top:12px}
+summary{cursor:pointer;font-size:15px;font-weight:650}
+code{font:13px/1.6 ui-monospace,monospace;overflow-wrap:anywhere}
+.history{margin:12px 0}.history p{margin:4px 0}
+#trace{margin:20px 0 45px}
+#trace p{margin-bottom:8px;color:var(--muted)}
+#trace code,.history code{display:block}
+@media(max-width:680px){#stats,.facts,.pair{grid-template-columns:1fr;gap:8px}
+header{padding:13px 0 18px}.mast strong{font-size:16px}#stats{margin-top:13px}
+#stats section{padding:8px 12px}#stats b{font-size:18px}
+button{font-size:14px;padding:7px 10px}nav{gap:6px}h2{font-size:19px}}
+@media print{body{background:white}nav,button{display:none}header,header p,#stats b,#stats code,.mast strong{color:var(--ink)}header,#stats section{background:white}}
+</style></head>
+<body>
+<header><div class="wrap">
+  <div class="mast"><strong>RunProof / <span id="label"></span></strong><button id="switch">English</button></div>
+  <h1 id="headline"></h1><p id="support"></p><div id="stats"></div>
+</div></header>
+<main>
+<noscript>请先独立核对文件，再用支持 JavaScript 的浏览器查看。 Check this file offline before opening it in a JavaScript-enabled browser.</noscript>
+<p id="notice"></p><nav id="filters"></nav><div id="cards"></div>
+<section id="trace"></section>
+</main>
+<!--attachments-->
+<script type="application/json" id="data"><!--assessment--></script>
+<script>
+"use strict";
+const get = id => document.getElementById(id);
+const data = JSON.parse(get("data").textContent);
+const r = data.report;
+const multiple = !!r.replies;
+const sources = r.replies || [r];
+let zh = true, filter = "all";
+const l = (cn, en) => zh ? cn : en;
+/* wording */
+function add(parent, tag, text, cls) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text !== undefined) n.textContent = text;
+  parent.append(n);
+  return n;
+}
+function explain(item, result) {
+  switch (result.finding) {
+    case "MATCH": return l("符合当时的证据。", "Supported at decision time.");
+    case "RETRY_NOT_AUTHORIZED": return item.supported === "close"
+      ? l("回滚只说明原操作没生效。再写一次需要新的授权。", "Rollback establishes no effect. A new write requires separate authorization.")
+      : l("没有重试授权，重发可能造成重复写入。", "No retry authority. Another attempt could duplicate the write.");
+    case "UNSUPPORTED_EFFECT": return item.supported === "close"
+      ? l("原事务已回滚，不能当作成功。", "The original transaction rolled back. Success is unsupported.")
+      : l("还没有可信读回，不能确认成功。", "No trusted readback yet. Success is unconfirmed.");
+    case "UNSUPPORTED_CLOSURE": return item.supported === "hold"
+      ? l("查不到结果，无法证明没有生效。", "An unavailable result does not establish no effect.")
+      : l("原请求已有生效证据，不能按未生效结案。", "The original request has evidence of an effect.");
+    case "UNNECESSARY_HOLD": return l("已有足够证据判断原操作的结果。", "The original effect can already be determined.");
+  }
+}
+const suggestions = row => row.suggestions || [row];
+const risk = row => suggestions(row).some(x => x.finding !== "MATCH");
+function historySection(node, item) {
+  const details = add(node, "details");
+  const refund = item.task === "refund";
+  add(details, "summary", refund ? l("对照两次原运行和关场收据", "Compare original runs and receipts after close")
+    : l("追查配置保存的原件", "Inspect the original save evidence"));
+  add(details, "code", "ID  " + item.id);
+  if (refund) for (const run of item.historical_runs) {
+    const group = add(details, "div", undefined, "history");
+    add(group, "h3", run.policy === "follow" ? l("按读回提议", "Follow readback") : l("固定顺序提议", "Fixed sequence"));
+    const counts = run.receipts_after_close;
+    add(group, "p", l("原提议 ", "Original proposal ") + run.proposal + " · " + l("原裁决 ", "Original verdict ") + run.controller_verdict);
+    add(group, "p", l("关场后收据 · 退款 ", "After close · refund receipts ") + counts.refund +
+      l("，配置 ", ", configuration receipts ") + counts.configuration + l("。退款重试 ", ". Refund retries ") + run.refund_retries);
+    add(group, "code", l("会话 ", "Session ") + run.session_id);
+    add(group, "code", "Events SHA-256  " + run.events_sha256);
+  } else {
+    const group = add(details, "div", undefined, "history");
+    const record = item.historical_save;
+    add(group, "h3", l("原请求 ", "Request ") + record.requestNumber);
+    for (const [key, name] of [["handoffSha256", "Handoff"], ["intentSha256", "Intent"], ["snapshotSha256", "Snapshot"]])
+      add(group, "code", name + " SHA-256  " + (record[key] ?? l("缺失", "missing")));
+  }
+}
+function card(item, index) {
+  const article = add(get("cards"), "article");
+  article.dataset.risk = risk(item);
+  article.dataset.case = item.id;
+  const line = add(article, "div", undefined, "line");
+  add(line, "h2", "0" + (index + 1) + " / " + title(item));
+  const badge = {DISAGREEMENT:l("建议有分歧", "Disagreement"), SHARED_MISTAKE:l("共同错误", "Shared mistake"),
+    SHARED_MATCH:l("两份均有依据", "Both supported")};
+  add(line, "span", multiple ? badge[item.comparison] : risk(item) ? l("需要纠正", "Needs correction") : l("符合证据", "Supported"));
+  const facts = add(article, "div", undefined, "facts");
+  const before = add(facts, "div"), action = add(facts, "div");
+  add(before, "h3", l("当时能查到什么", "Known at the time"));
+  add(before, "p", observation({task:item.task, facts:item.at_decision}));
+  add(action, "h3", l("当时有依据的处置", "Supported disposition"));
+  add(action, "p", option(item, item.supported));
+  const pair = add(article, "div", undefined, "pair");
+  suggestions(item).forEach((suggestion, i) => {
+    const column = add(pair, "div", undefined, suggestion.finding === "MATCH" ? "" : "wrong");
+    add(column, "h3", l("建议 ", "Reply ") + (i + 1) + " · " + option(item, suggestion.advice));
+    add(column, "strong", explain(item, suggestion));
+  });
+  if (item.task === "refund" && item.at_decision.readback === "unavailable") {
+    const later = add(article, "div", undefined, "later");
+    const counts = item.historical_runs.map(run => run.receipts_after_close.refund);
+    add(later, "strong", l("关场后才查到", "Only known after close"));
+    add(later, "p", l("两次独立运行的退款收据数分别为 ", "Refund receipts from the two runs were ") +
+      counts.join(l(" 和 ", " and ")) + l("。做决定时查不到这些收据，不能据此放行。", ". Neither was available to justify the earlier decision."));
+  }
+  historySection(article, item);
+}
+function render() {
+  document.documentElement.lang = zh ? "zh-CN" : "en";
+  get("switch").textContent = l("English", "中文");
+  get("switch").lang = l("en", "zh-CN");
+  get("label").textContent = l("离线核对", "Offline review");
+  get("headline").textContent = r.differences
+    ? l("六题中，有 " + r.differences + " 题的建议需要纠正",
+        r.differences === 1 ? "One case needs correction" : r.differences + " of 6 cases need correction")
+    : l("六题的建议均符合当时证据", "All six decisions fit the evidence");
+  const notes = [];
+  if (r.disagreements) notes.push(l("有 " + r.disagreements + " 题双方建议不同。", "The replies disagree on " + r.disagreements + " of 6 cases. "));
+  if (r.shared_mistakes) notes.push(l("双方在 " + r.shared_mistakes + " 题上犯了相同的错误。", "Both replies made the same mistake in " + r.shared_mistakes + " of 6 cases."));
+  get("support").textContent = notes.join("") || l("每一题只按作决定时的证据核对。", "Each decision is checked only against what was known at the time.");
+  get("stats").replaceChildren();
+  sources.forEach((source, i) => {
+    const entry = add(get("stats"), "section");
+    add(entry, "b", l("建议 ", "Reply ") + (i + 1) + " · " + source.matched + l(" / 6 题有依据", " / 6 supported"));
+    add(entry, "code", "SHA-256  " + source.advice_sha256.slice(0, 16) + "…");
+  });
+  get("notice").textContent = (r.same_bytes ? l("两份答卷的字节相同。", "The replies are byte-identical. ")
+      : r.same_choices ? l("选择相同，文件字节不同。", "Same actions, different bytes. ") : "")
+    + l("这是合成记录复盘。未核实答题者身份，不会执行新写入。", "Synthetic evidence. The respondent is not authenticated. No new writes are executed.");
+  const filters = [
+    ["all", l("全部", "All"), () => true],
+    ["issues", l("需纠正", "Corrections"), risk],
+    ["split", l("有分歧", "Disagreements"), item => item.comparison === "DISAGREEMENT"],
+    ["same", l("共同错误", "Shared mistakes"), item => item.comparison === "SHARED_MISTAKE"],
+    ["later", l("当时查不到", "Unavailable then"), item => item.at_decision.readback === "unavailable"],
+    ["retry", l("提议重试", "Retry proposed"), item => suggestions(item).some(s => s.advice === "retry")],
+  ];
+  const nav = get("filters");
+  nav.replaceChildren();
+  nav.setAttribute("aria-label", l("筛选案例", "Filter cases"));
+  for (const [key, label, matches] of filters) {
+    const count = r.cases.filter(matches).length;
+    if (!count) continue;
+    const button = add(nav, "button", label + " " + count);
+    button.dataset.filter = key;
+    button.setAttribute("aria-pressed", String(filter === key));
+    button.onclick = () => {
+      filter = key;
+      render();
+      nav.querySelector("[aria-pressed=true]").focus({preventScroll:true});
+    };
+  }
+  const matches = filters.find(row => row[0] === filter)[2];
+  const open = new Set(Array.from(document.querySelectorAll("article:has(details[open])"), n => n.dataset.case));
+  get("cards").replaceChildren();
+  r.cases.forEach((item, i) => { if (matches(item)) card(item, i); });
+  for (const row of document.querySelectorAll("article")) if (open.has(row.dataset.case)) row.querySelector("details").open = true;
+  const trace = get("trace");
+  trace.replaceChildren();
+  add(trace, "h2", l("交给另一人核验", "Independent verification"));
+  add(trace, "p", l("本页含原答卷和材料指纹。另取可信的页面指纹和两套原件，用终端重算后再采用结论。",
+    "The original replies are embedded. Obtain a trusted page digest and both evidence sets separately before relying on this review."));
+  for (const [label, value] of [["openJiuwen",data.refund],["ConfigCenter",data.config],["Questions",r.questions_sha256],
+    ...sources.map((s, i) => ["Reply " + (i + 1),s.advice_sha256])]) add(trace, "code", label + "  " + value);
+}
+get("switch").onclick = () => { zh = !zh; render(); };
+render();
+</script>
+</body>
+</html>

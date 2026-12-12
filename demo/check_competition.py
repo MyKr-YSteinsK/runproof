@@ -78,7 +78,16 @@ def main(argv=None):
                         help="check the received questions against both original scenarios")
     parser.add_argument("--advice", action="append", nargs=2, metavar=("FILE", "SHA256"),
                         help="check one or two replies in order (repeat once to compare, 2 for differences, 3 for invalid input)")
+    parser.add_argument("--save-review", type=Path, action=Once, help="write a new offline advice review under .local")
+    replay.add_argument("--verify-review", action=Once, nargs=2, metavar=("FILE", "SHA256"),
+                        help="recompute an entire advice review from both original scenarios")
+    parser.add_argument("--recover-advice", action=Once, nargs=2, metavar=("NUMBER", "FILE"),
+                        help="after --verify-review, restore original 1 or 2 to a new file under .local")
     args = parser.parse_args(argv)
+    if args.recover_advice and not args.verify_review:
+        parser.error("--recover-advice requires --verify-review FILE SHA256")
+    if args.save_review and not args.advice:
+        parser.error("--save-review requires --advice FILE SHA256")
     if args.advice and len(args.advice) > 2:
         parser.error("provide one or two --advice files")
     if args.advice and not args.check_questions:
@@ -87,7 +96,7 @@ def main(argv=None):
         parser.error("--config and --expect-config-index-sha256 must be supplied together")
     config = None if args.config is None else (args.config, args.expect_config_index_sha256)
     replay_path = args.save_replay or args.verify_replay
-    packet = args.save_questions or args.check_questions
+    packet = args.save_questions or args.check_questions or args.verify_review
     if (replay_path or packet) and config is None:
         parser.error("a decision replay requires both verified scenarios")
     result = verify_scenarios(args.folder, args.expect_report_sha256, config)
@@ -110,6 +119,8 @@ def main(argv=None):
         elif args.summary:
             print(("六题文件" if args.summary == "zh-CN" else "Question file"), outcome["status"],
                   outcome.get("reason", outcome.get("sha256")), file=sys.stderr)
+        if args.summary and "review" in outcome:
+            print("HTML SHA-256", outcome["review"]["sha256"], file=sys.stderr)
         print(canonical(outcome).decode())
         if outcome["status"] == "REJECTED":
             return 3

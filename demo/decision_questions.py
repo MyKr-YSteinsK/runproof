@@ -60,6 +60,11 @@ def questions(checked):
                           for key, (task, finding, _) in cases(checked).items()]}
 
 
+def wording():
+    path = Path(__file__).resolve().parents[1] / "integrations/openjiuwen/decision_language.js"
+    return path.read_text(encoding="utf-8").strip()
+
+
 def read_handout(raw):
     """Reject private fields, duplicate IDs, type substitutions and unsupported observations."""
     try:
@@ -218,8 +223,17 @@ def handle(checked, args):
     if checked["status"] != "COMPETITION_SCENARIOS_CHECKED":
         scene = checked["failed_scenario"]
         raise ValueError(checked[scene]["reason"])
+    if args.verify_review:
+        from demo import decision_review
+
+        return decision_review.handle(checked, args)
     packet = deliver(canonical(questions(checked)), [args.folder, args.config],
                      save=args.save_questions, check=args.check_questions)
     if args.advice:
-        return assess(checked, [read_pinned(*pair) for pair in args.advice])
+        replies = [read_pinned(*pair) for pair in args.advice]
+        if args.save_review:
+            from demo import decision_review
+
+            return decision_review.handle(checked, args, replies)
+        return assess(checked, replies)
     return packet | {"questions": 6}

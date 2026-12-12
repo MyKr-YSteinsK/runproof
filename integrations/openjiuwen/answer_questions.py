@@ -71,6 +71,7 @@ def sheet(raw):
     body = raw.decode("ascii").replace("<", "\\u003c")
     return (template.replace("<!--handout-->", body)
             .replace("<!--fingerprint-->", sha256(raw).hexdigest())
+            .replace("/* wording */", q.wording())
             .replace("<!--format-->", q.ADVICE).encode("utf-8"))
 
 

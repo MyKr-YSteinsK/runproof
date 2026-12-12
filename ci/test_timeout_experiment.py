@@ -359,6 +359,41 @@ class CompetitionStartupTests(unittest.TestCase):
         report = q.review(original, canonical(packet))
         self.assertEqual((report["matched"], report["issuer"], report["provider_requests"]), (6, "NOT_ESTABLISHED", 0))
 
+    def test_advice_review_recomputes_the_page_before_releasing_original_bytes(self):
+        from types import SimpleNamespace
+        from demo import decision_questions as q, decision_review
+
+        original = self.decision_sources()
+        body = canonical({"schema": q.ADVICE, "questions_sha256": q.digest(q.questions(original)),
+                          "answers": [{"id": key, "action": "hold"} for key in q.cases(original)]})
+        path = self.root / "review.html"
+        restored = self.root / "restored.json"
+        args = SimpleNamespace(folder=self.root / "refund", config=self.root / "config", verify_review=None,
+                               save_review=path, recover_advice=None)
+        with patch.object(q, "LOCAL", self.root):
+            result = decision_review.handle(original, args, [body, body + b" "])
+            self.assertTrue(result["same_choices"])
+            self.assertFalse(result["same_bytes"])
+            args.verify_review = (path, result["review"]["sha256"])
+            args.recover_advice = ("2", restored)
+            verified = decision_review.handle(original, args)
+            self.assertEqual(verified["review"]["status"], "VERIFIED_BY_RECOMPUTATION")
+            self.assertEqual(restored.read_bytes(), body + b" ")
+            with self.assertRaisesRegex(ValueError, "OUTPUT_EXISTS"):
+                decision_review.handle(original, args)
+            args.recover_advice = ("1", self.root / "forged.json")
+            page = path.read_bytes()
+            altered = page.replace(b'"shared_mistakes":4', b'"shared_mistakes":0')
+            self.assertNotEqual(altered, page)
+            path.write_bytes(altered)
+            args.verify_review = (path, sha256(altered).hexdigest())
+            with self.assertRaisesRegex(ValueError, "REVIEW_CONTENT_MISMATCH"):
+                decision_review.handle(original, args)
+            self.assertFalse(args.recover_advice[1].exists())
+        for malformed in (b"", page + page, b"<!--runproof-advice-v1:!!!-->", b"<!--runproof-advice-v1:a,b,c-->"):
+            with self.assertRaisesRegex(ValueError, "REVIEW_ATTACHMENTS"):
+                decision_review.originals(malformed)
+
     def test_advice_comparison_preserves_first_reply_and_flags_shared_errors(self):
         from demo import decision_questions as q
 
