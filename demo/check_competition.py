@@ -78,12 +78,18 @@ def main(argv=None):
                         help="check the received questions against both original scenarios")
     parser.add_argument("--advice", action="append", nargs=2, metavar=("FILE", "SHA256"),
                         help="check one or two replies in order (repeat once to compare, 2 for differences, 3 for invalid input)")
+    for role in ("baseline", "candidate", "retest"):
+        parser.add_argument("--" + role, nargs=2, action=Once, metavar=("FILE", "SHA256"),
+                            help=f"{role} reply for a version comparison (baseline and candidate required)")
     parser.add_argument("--save-review", type=Path, action=Once, help="write a new offline advice review under .local")
     replay.add_argument("--verify-review", action=Once, nargs=2, metavar=("FILE", "SHA256"),
                         help="recompute an entire advice review from both original scenarios")
     parser.add_argument("--recover-advice", action=Once, nargs=2, metavar=("NUMBER", "FILE"),
                         help="after --verify-review, restore original 1 or 2 to a new file under .local")
     args = parser.parse_args(argv)
+    if args.baseline or args.candidate or args.retest:
+        if not (args.baseline and args.candidate and args.check_questions) or args.advice:
+            parser.error("use --baseline and --candidate with --check-questions, without --advice")
     if args.recover_advice and not args.verify_review:
         parser.error("--recover-advice requires --verify-review FILE SHA256")
     if args.save_review and not args.advice:
@@ -112,6 +118,10 @@ def main(argv=None):
             matches = (f"{outcome['matched']} / 6 项符合当时的证据，复盘不授权写入。"
                        if args.summary == "zh-CN" else f"{outcome['matched']} / 6 supported at decision time. No write authority.")
             print(matches, file=sys.stderr)
+        elif args.summary and outcome["status"] == "ADVICE_VERSIONS_COMPARED":
+            from demo.decision_versions import summary
+
+            print(summary(outcome, args.summary), file=sys.stderr)
         elif args.summary and outcome["status"] == "ADVICE_COMPARED":
             shared, splits = outcome["shared_mistakes"], outcome["disagreements"]
             print(f"两份建议有 {splits} 处分歧，另有 {shared} 处相同错误。未核实来源身份。" if args.summary == "zh-CN"

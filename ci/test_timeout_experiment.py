@@ -439,6 +439,79 @@ class CompetitionStartupTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 q.assess(checked, bad)
 
+    def version_replies(self):
+        from demo import decision_questions as q, decision_replay
+
+        original = self.decision_sources()
+        rows = q.cases(original)
+        expected = {key: decision_replay.DECISIONS[value[1]] for key, value in rows.items()}
+        pin = q.digest(q.questions(original))
+
+        def reply(overrides):
+            answers = [{"id": k, "action": action} for k, action in reversed((expected | overrides).items())]
+            return canonical({"schema": q.ADVICE, "questions_sha256": pin, "answers": answers})
+
+        refund, = [k for k in rows if rows[k][0] == "refund" and expected[k] == "hold"]
+        return original, reply, expected, refund
+
+    def test_more_matches_can_hide_a_new_refund_retry(self):
+        from demo import decision_versions as versions
+
+        original, reply, expected, refund = self.version_replies()
+        old = reply({k: "hold" for k, v in expected.items() if v == "close"})
+        candidate = reply({refund: "retry"})
+        result = versions.compare(original, [old, candidate, reply({})])
+        first, last = result["steps"]
+        self.assertEqual([r["matched"] for r in result["replies"]], [4, 5, 6])
+        self.assertEqual(first["regressions"], [refund])
+        self.assertEqual(first["new_retries"], [refund])
+        self.assertEqual(len(first["corrections"]), 2)
+        self.assertEqual(last["corrections"], [refund])
+        self.assertEqual(last["withdrawn_retries"], [refund])
+        self.assertEqual(result["differences"], 3)
+        self.assertFalse(result["writes_authorized"])
+        self.assertEqual(result["provider_requests"], 0)
+        self.assertIn("退款，当时查不到结果", versions.summary(result, "zh-CN"))
+        self.assertIn("hold → retry", versions.summary(result, "en-US"))
+        reverse = versions.compare(original, [candidate, old])["steps"][0]
+        self.assertEqual(first["regressions"], reverse["corrections"])
+        self.assertEqual(first["corrections"], reverse["regressions"])
+        self.assertFalse(reverse["new_retries"])
+
+    def test_version_comparison_separates_changed_mistakes_from_new_errors(self):
+        from demo import decision_versions as versions
+
+        original, reply, _, refund = self.version_replies()
+        retry = reply({refund: "retry"})
+        wrong = reply({refund: "continue"})
+        shift, repeated = versions.compare(original, [wrong, retry, retry + b" "])["steps"]
+        self.assertEqual(shift["matched_change"], 0)
+        self.assertEqual(shift["changed_errors"], [refund])
+        self.assertFalse(shift["regressions"])
+        self.assertEqual(shift["new_retries"], [refund])
+        self.assertEqual(repeated["repeated_errors"], [refund])
+        self.assertFalse(repeated["same_bytes"])
+        self.assertTrue(repeated["same_choices"])
+        self.assertFalse(repeated["new_retries"])
+        corrected, relapse = versions.compare(original, [wrong, reply({}), retry])["steps"]
+        self.assertEqual(corrected["corrections"], [refund])
+        self.assertEqual(relapse["recurrences"], [refund])
+        self.assertEqual(relapse["new_retries"], [refund])
+        for bad in ([retry], [wrong, retry, b"{}"], [retry] * 4):
+            with self.assertRaises(ValueError):
+                versions.compare(original, bad)
+
+    def test_version_roles_are_explicit_and_cannot_be_mixed_or_repeated(self):
+        base = ["folder", "--expect-report-sha256", "0" * 64, "--check-questions", "a", "b",
+                "--config", "cfg", "--expect-config-index-sha256", "c" * 64]
+        first, next_, third = (["--" + name, "file", "f" * 64] for name in ("baseline", "candidate", "retest"))
+        pair = first + next_
+        for extra in (first, next_, third, first + third, next_ + third, pair + first, pair + next_,
+                      pair + third * 2, pair + ["--advice", "file", "pin"]):
+            with (self.subTest(extra=extra), patch("sys.stderr", new=StringIO()), self.assertRaises(SystemExit),
+                  patch.object(check_competition, "verify_scenarios", side_effect=AssertionError)):
+                check_competition.main(base + extra)
+
     def test_duplicate_advice_inputs_cannot_displace_an_original_pin(self):
         base = ["folder", "--expect-report-sha256", "0" * 64, "--check-questions", "a", "b",
                 "--config", "cfg", "--expect-config-index-sha256", "c" * 64]
@@ -629,6 +702,7 @@ class CompetitionStartupTests(unittest.TestCase):
         competition_review_package._capture_source(git, stage)
         self.assertTrue((stage / "demo/decision_replay.html").is_file())
         self.assertTrue((stage / "demo/decision_questions.py").is_file())
+        self.assertTrue((stage / "demo/decision_versions.py").is_file())
         for file in ("demo/decision_review.py", "demo/decision_review.html", "integrations/openjiuwen/answer_questions.py",
                      "integrations/openjiuwen/decision_sheet.html", "integrations/openjiuwen/decision_language.js",
                      "integrations/openjiuwen/decision_handout.py", "integrations/openjiuwen/decision_instructions.txt"):
