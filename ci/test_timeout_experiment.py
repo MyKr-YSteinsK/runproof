@@ -221,6 +221,25 @@ class CompetitionStartupTests(unittest.TestCase):
         self.assertGreater(checked["distribution_count"], 0)
         self.assertFalse(output.exists())
 
+    def test_decision_replay_separates_the_observation_from_later_receipts(self):
+        from demo import decision_replay
+
+        refund = openjiuwen_score._comparison(self.score_fixture(self.root / "replay"))
+        rows = [{"status": status, "reason": "FIXTURE", "backend": "h2", "requestNumber": "fixture",
+                 "beforeVersion": 1, "currentVersion": None, "targetSha256": "a" * 64, "intentSha256": "b" * 64,
+                 "handoffSha256": "c" * 64, "snapshotSha256": None} for status in decision_replay.CONFIG]
+        page = decision_replay.render({"openjiuwen": refund, "configcenter": {
+            "cases": rows, "comparison_sha256": "d" * 64}}).decode()
+        self.assertEqual(page.count('<section data-answer='), 6)
+        for action in ("hold", "close", "continue"):
+            self.assertEqual(page.count(f'data-answer="{action}"'), 2)
+        unknown = page.split("退款工具超时 · C")[1].split("</section>")[0]
+        shown, revealed = unknown.split('<details class="reveal">')
+        self.assertIn("无法确认", shown)
+        self.assertNotIn("退款收据 1 条", shown)
+        self.assertIn("退款收据 1 条", revealed)
+        self.assertIn("拒绝配置写入", revealed)
+
     def test_decision_replay_binds_both_inputs_and_never_replaces_the_original(self):
         from demo import decision_replay
 

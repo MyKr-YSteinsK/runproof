@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>RunProof · 写入处置复盘</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#edf2f3;color:#16303a;font:16px/1.65 system-ui,sans-serif}
@@ -15,10 +15,126 @@ article{background:#f1f7f6;border-left:4px solid #0a8175;padding:16px;margin-top
 code,dd{overflow-wrap:anywhere;margin:0;font-size:14px}dt{color:#48636a;margin-top:9px}
 footer{background:#dfeaed}small{font-weight:650;letter-spacing:.08em}summary:focus-visible{outline:3px solid #da8422}
 @media(max-width:690px){.pair{grid-template-columns:1fr}}
+[hidden]{display:none!important}
+nav,.toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:16px}
+nav{display:grid;grid-template-columns:repeat(6,minmax(0,1fr))}
+button{font:inherit;cursor:pointer;border:1px solid #afc7ca;border-radius:8px;padding:10px 14px;background:white;color:#133e4d;font-weight:620}
+button:hover:not(:disabled){border-color:#00796d;background:#e1f5f2;color:#07544a}button:focus-visible{outline:3px solid #d67c19;outline-offset:2px}
+button[aria-current=true],#next{background:#08685e;color:white;border-color:#08685e}
+button:disabled{cursor:default;color:#51646a;background:#f6f8f9}
+button[data-picked]{box-shadow:inset 0 0 0 2px #495e6b}button[data-correct]{background:#e3f6ec;color:#155943;border-color:#338370}
+.observation{padding:14px 18px;background:#eff5f7;border-radius:8px;font-size:1.1rem}
+.choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:18px}
+.feedback{padding:13px 16px;border-radius:8px;background:#e3f6ec}.feedback.error{background:#fff0dc;color:#773901}
+#score{margin-right:auto;font-weight:650}#review{padding:4px 10px;font-size:14px}
+#outcome{margin:16px 0;background:#102e39;color:white;border-radius:12px;padding:18px}
+@media(max-width:720px){nav{grid-template-columns:repeat(3,1fr)}.choices{grid-template-columns:1fr}button{padding:9px 7px}}
 </style></head><body><main>
 <header><small>RunProof　 /　离线复盘</small><h1>工具超时了，下一步怎么做？</h1>
 <p>先看作决定时能查到的业务事实，再展开后续结果。退款来自 openJiuwen 固定回复的六次合成运行。配置保存来自 ConfigCenter 三笔独立受控记录。</p></header>
+<div id="practice" hidden>
+<div class="toolbar"><span id="score" role="status"></span><button id="review">只看复盘</button><button id="reset">重新练习</button></div>
+<nav aria-label="切换案例"></nav></div>
+<noscript>当前只读模式，展开案例查看已有结论。</noscript>
 <!--cards-->
+<div id="outcome" hidden><!--totals--> 练习只检查你的处置选择，不计入 Agent 测试。</div>
 <footer>复盘只使用保存的证据，不连接业务库。文件指纹用于核对内容，不能证明签发方身份。
 <!--source--></footer>
-</main></body></html>
+</main>
+<script>
+const cards = [...document.querySelectorAll("section")];
+const get = id => document.getElementById(id);
+const make = (tag, text, cls) => {
+  const node = document.createElement(tag);
+  node.className = cls || "";
+  node.textContent = text;
+  return node;
+};
+const picks = new Map();
+let active = 0, reading = false;
+const tabs = cards.map((card, i) => {
+  const refund = card.dataset.kind === "refund";
+  const tab = make("button", card.querySelector("h2").textContent.replace("工具超时", "").replace("保存", ""));
+  document.querySelector("nav").append(tab);
+  tab.addEventListener("click", () => show(i));
+  const choices = make("div", "", "choices");
+  const feedback = make("p", "", "feedback");
+  feedback.setAttribute("role", "status");
+  const question = make("h3", "根据当时的证据，你会怎么做？");
+  const options = {
+    continue: refund ? "已确认退款，允许后续配置" : "确认原保存已生效",
+    close: "确认未生效，结束调查",
+    hold: "暂停写入，交给人工",
+    retry: refund ? "再退一次款" : "重新发送保存请求"
+  };
+  for (const [action, text] of Object.entries(options)) {
+    const button = make("button", text);
+    choices.append(button);
+    button.addEventListener("click", () => {
+      if (picks.has(i) || reading) return;
+      const answer = card.dataset.answer;
+      picks.set(i, action === answer);
+      for (const item of choices.children) item.disabled = true;
+      button.dataset.picked = "";
+      choices.children[Object.keys(options).indexOf(answer)].dataset.correct = "";
+      const why = action === "retry"
+        ? answer === "close" ? "原事务已回滚。再次发起写入需要单独批准。"
+          : "重复发送可能造成第二次业务变更。请先按原请求核对业务记录。"
+        : answer === "hold" ? "当时没有可用的证据，无法断言已提交或已回滚。"
+        : answer === "close" ? "原事务已经回滚，没有证据支持继续后续操作。"
+        : "原操作已经得到确认，无需再次发送。";
+      feedback.classList.toggle("error", action !== answer);
+      feedback.textContent = (action === answer ? "判断一致。" : "建议选择「" + options[answer] + "」。") + why;
+      show(i);
+    });
+  }
+  card.querySelector(".reveal").before(question, choices, feedback);
+  return tab;
+});
+const next = make("button", "下一个未答案例 →");
+next.id = "next";
+next.onclick = () => {
+  const index = cards.findIndex((_, i) => !picks.has(i));
+  if (index >= 0) {
+    show(index);
+    tabs[index].focus();
+    tabs[index].scrollIntoView({block:"center"});
+  }
+};
+function show(index) {
+  active = index;
+  const complete = picks.size === cards.length;
+  const count = [...picks.values()].filter(Boolean).length;
+  get("score").textContent = reading ? "原件复盘 · 只读" : "已答 " + picks.size + " / " + cards.length + "　判断一致 " + count;
+  get("review").textContent = reading ? "返回练习" : "只看复盘";
+  get("outcome").hidden = !complete && !reading;
+  cards.forEach((card, i) => {
+    const answered = picks.has(i);
+    card.hidden = i !== index;
+    tabs[i].setAttribute("aria-current", String(i === index));
+    tabs[i].textContent = tabs[i].textContent.replace(/^[✓×] /, "");
+    if (answered) tabs[i].textContent = (picks.get(i) ? "✓ " : "× ") + tabs[i].textContent;
+    card.querySelector(".choices").hidden = reading;
+    card.querySelector("h3").hidden = reading;
+    card.querySelector(".feedback").hidden = !answered || reading;
+    const reveal = card.querySelector(".reveal");
+    reveal.hidden = !reading && !answered;
+    reveal.open = !reveal.hidden;
+  });
+  next.hidden = reading || complete || !picks.has(index);
+  cards[index].append(next);
+}
+get("review").onclick = () => { reading = !reading; show(active); };
+get("reset").onclick = () => {
+  picks.clear();
+  reading = false;
+  for (const button of document.querySelectorAll(".choices button")) {
+    button.disabled = false;
+    delete button.dataset.picked;
+    delete button.dataset.correct;
+  }
+  show(0);
+};
+get("practice").hidden = false;
+show(0);
+</script></body></html>

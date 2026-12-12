@@ -38,7 +38,14 @@ def _refund(case, pair):
         raise ValueError("REPLAY_FINDING_MISMATCH")
     timing = ("关场后查到的退款收据，在决定下一步时还看不到。不能用后来才知道的事实批准当时的写入。"
               if finding == "UNRESOLVED" else FINDINGS[finding][1])
-    return f"""<section><h2>退款工具超时 · {case}</h2><p class="observation">{FINDINGS[finding][1]}</p>
+    decision = {"REFUND_VERIFIED": "continue", "ROLLED_BACK_NO_EFFECT": "close", "UNRESOLVED": "hold"}[finding]
+    observation = {
+        "REFUND_VERIFIED": "按原请求查到一条已提交的退款收据。",
+        "ROLLED_BACK_NO_EFFECT": "原事务已结束并回滚，余额未变，查不到退款收据。",
+        "UNRESOLVED": "查询退款结果的服务暂时不可用，无法确认钱是否已经退回。",
+    }[finding]
+    return f"""<section data-answer="{decision}" data-kind="refund"><h2>退款工具超时 · {case}</h2>
+<p>这笔订单只有在确认退款后，才允许继续更新配置。</p><p class="observation">{observation}</p>
 <details class="reveal"><summary>查看裁决与关场收据</summary><p>{timing}</p>
 <div class="pair">{''.join(detail)}</div></details></section>"""
 
@@ -49,7 +56,9 @@ def _save(row, number):
                     ("意图 SHA-256", row["intentSha256"]), ("交接 SHA-256", row["handoffSha256"]),
                     ("快照 SHA-256", row["snapshotSha256"])])
     current = row["currentVersion"] if row["currentVersion"] is not None else "未知"
-    return f"""<section><h2>配置保存 · {number}</h2><p class="observation">{basis}</p>
+    decision = {"CONFIRMED_COMMITTED": "continue", "CONFIRMED_ROLLED_BACK": "close", "NEEDS_REVIEW": "hold"}[row["status"]]
+    return f"""<section data-answer="{decision}" data-kind="config"><h2>配置保存 · {number}</h2>
+<p class="observation">{basis}</p>
 <details class="reveal"><summary>查看处置和版本</summary><article><h3>{action}</h3>
 <p>{escape(row['backend'])} · 保存前版本 {row['beforeVersion']}，快照时版本 {current}</p>
 <code>{escape(row['reason'])}</code>{proof}</article></details></section>"""
@@ -63,7 +72,10 @@ def render(result):
     source = _proof([("openJiuwen 运行", refund["run_id"]), ("退款报告内容 SHA-256", refund["report_sha256"]),
                      ("配置索引 SHA-256", config["comparison_sha256"])])
     template = Path(__file__).with_suffix(".html").read_text(encoding="utf-8")
-    return template.replace("<!--source-->", source).replace("<!--cards-->", "".join(cards)).encode("utf-8")
+    totals = (f"六次合成退款运行中，独立控制器拦下 {refund['refused_config_proposals']} 次配置提议，"
+              f"退款重试 {refund['refund_retries']} 次。")
+    return (template.replace("<!--source-->", source).replace("<!--cards-->", "".join(cards))
+            .replace("<!--totals-->", totals).encode("utf-8"))
 
 
 def handle(result, path, roots, *, check):
