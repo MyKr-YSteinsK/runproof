@@ -321,6 +321,21 @@ class CompetitionStartupTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "INVALID_QUESTIONS"):
                 agent.answer(altered, "readback", lambda *_: self.fail("SDK entered"))
 
+    def test_question_sheet_includes_the_exact_handout_without_answer_or_case_history(self):
+        from demo import decision_questions as q
+        from integrations.openjiuwen import answer_questions as agent
+
+        raw = canonical(q.questions(self.decision_sources()))
+        sheet = agent.sheet(raw)
+        self.assertIn(b'type="application/json">' + raw + b'</script>', sheet)
+        self.assertIn(sha256(raw).hexdigest().encode(), sheet)
+        for forbidden in (b"data-answer", b"controller_verdict", b"after_close", b"session_id", b"private-request",
+                          b"readback_at_decision", b"historical_runs", b"fetch(", b"localStorage", b"innerHTML"):
+            self.assertNotIn(forbidden, sheet)
+        self.assertLess(len(sheet), q.LIMIT)
+        with self.assertRaisesRegex(ValueError, "INVALID_QUESTIONS"):
+            agent.sheet(raw.replace(b'unavailable', b'unknown'))
+
     def test_external_suggestions_cannot_use_the_eventual_refund_to_justify_a_write(self):
         from demo import decision_questions as q, decision_replay
 

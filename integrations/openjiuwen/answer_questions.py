@@ -64,11 +64,23 @@ def propose(data, strategy, pin):
     return {"schema": q.ADVICE, "questions_sha256": pin, "answers": answers}
 
 
+def sheet(raw):
+    """A standalone answer form receives only the validated handout and its hash."""
+    q.read_handout(raw)
+    template = Path(__file__).with_name("decision_sheet.html").read_text(encoding="utf-8")
+    body = raw.decode("ascii").replace("<", "\\u003c")
+    return (template.replace("<!--handout-->", body)
+            .replace("<!--fingerprint-->", sha256(raw).hexdigest())
+            .replace("<!--format-->", q.ADVICE).encode("utf-8"))
+
+
 def execute(args):
+    raw = q.read_pinned(args.file, args.sha256)
+    if args.save_sheet or args.check_sheet:
+        return q.deliver(sheet(raw), [], save=args.save_sheet, check=args.check_sheet, suffix=".html")
     path = q.packet_path(args.save_advice)
     if path.exists():
         raise ValueError("OUTPUT_EXISTS")
-    raw = q.read_pinned(args.file, args.sha256)
     run = None
     if args.engine == "openjiuwen":
         from .review_batch import run_readonly_workflow
@@ -89,11 +101,18 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("file", type=Path, help="questions JSON under .local")
     parser.add_argument("sha256")
-    parser.add_argument("--save-advice", required=True, type=Path)
-    parser.add_argument("--engine", choices=("python", "openjiuwen"), default="python")
+    action = parser.add_mutually_exclusive_group(required=True)
+    action.add_argument("--save-advice", type=Path, help="run a fixed local policy")
+    action.add_argument("--save-sheet", type=Path, help="write a standalone offline answer form")
+    action.add_argument("--check-sheet", nargs=2, metavar=("FILE", "SHA256"), help="verify an offline answer form")
+    parser.add_argument("--engine", choices=("python", "openjiuwen"))
     parser.add_argument("--audit-dir", type=Path, help="new directory under .local for the openJiuwen SDK")
-    parser.add_argument("--strategy", choices=("readback", "always-continue"), default="readback")
+    parser.add_argument("--strategy", choices=("readback", "always-continue"))
     args = parser.parse_args(argv)
+    if not args.save_advice and (args.engine or args.audit_dir or args.strategy):
+        parser.error("a sheet cannot run an engine or a strategy")
+    args.engine = args.engine or "python"
+    args.strategy = args.strategy or "readback"
     if (args.engine == "openjiuwen") != bool(args.audit_dir):
         parser.error("only --engine openjiuwen requires --audit-dir")
     try:

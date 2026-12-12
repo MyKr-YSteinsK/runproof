@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>RunProof · 超时处置 / Timeout decisions</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#112f39;--muted:#44616b;--line:#c8d9da;--teal:#09695e;--paper:#fff;--tint:#e6f6f1}
+body{margin:0;color:var(--ink);background:#edf3f3;font:16px/1.5 system-ui,"Microsoft YaHei",sans-serif}
+[hidden]{display:none!important}button,input{font:inherit}button,summary,label{cursor:pointer}
+button{background:var(--paper);padding:9px 15px;color:var(--ink);border:1px solid var(--line);border-radius:8px;font-weight:600}
+button:disabled{opacity:.55;cursor:default}button:hover:enabled{border-color:var(--teal);box-shadow:0 0 0 1px var(--teal)}
+:focus-visible{outline:3px solid #d97b16;outline-offset:3px}
+header{background:#102b36;color:#fff;border-bottom:4px solid #54bda5}
+main,.mast{margin:auto;max-width:1112px;padding:0 clamp(14px,4vw,48px)}
+.mast,.row,.controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.mast{min-height:68px;padding-block:10px}
+.brand{font-size:20px;letter-spacing:-.5px;margin-right:auto;display:flex;align-items:center;gap:10px}
+.mast span{color:#bce6dc;font-size:14px}.mast button{background:transparent;color:#e5f7f3;border-color:#69818a;font-size:14px;padding:7px 12px}
+main{padding-block:clamp(18px,3.5vw,38px)}h1,h2,p{margin:0}
+h1{font-size:clamp(24px,3.5vw,36px);line-height:1.28;text-wrap:balance}
+#intro{margin:8px 0 24px;color:var(--muted)}
+.row{justify-content:space-between;margin-bottom:12px}
+#progress{font-weight:650;font-size:15px}#reset{padding:5px 10px;color:var(--muted);font-size:14px}
+nav{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin-bottom:15px}
+nav button{padding:10px 4px;position:relative}
+nav [data-mark]{background:var(--tint);color:var(--teal);border-color:#65ad9e}
+nav [data-mark]::after{content:"•";margin-left:4px}
+nav [aria-current="step"],.primary{background:var(--teal);color:#fff;border-color:var(--teal)}
+.card{display:grid;grid-template-columns:44% 56%;background:var(--paper);border:1px solid var(--line);border-radius:15px;overflow:hidden}
+article,fieldset{padding:clamp(17px,2.5vw,30px);min-width:0;margin:0;border:0}
+article{background:#123944;color:#fff}
+#number{font:600 13px/1.5 ui-monospace,monospace;color:#95dec9;letter-spacing:1.1px}
+h2{font-size:23px;line-height:1.35;margin:9px 0}
+#context{color:#d3e7e9}#known{margin:24px 0 8px;color:#abe8d7;font-size:14px}
+#observation{text-wrap:balance;border-left:3px solid #69d6bd;padding-left:14px;font-size:18px;line-height:1.65}
+code{font-size:13px;overflow-wrap:anywhere}
+#identity{display:block;color:#bdd3d6;margin-top:24px}
+#prompt{font-size:18px;font-weight:650;margin-bottom:12px}
+label{display:flex;align-items:center;gap:10px;min-height:49px;padding:10px 13px;border:1px solid var(--line);border-radius:8px;margin:8px 0}
+label:has(input:checked){color:#07554d;background:var(--tint);border-color:var(--teal);box-shadow:inset 0 0 0 1px var(--teal)}
+label:hover{border-color:#4d9b8b}input{width:18px;height:18px;accent-color:var(--teal);flex:none;margin:0}
+.controls{margin-top:16px;justify-content:space-between}
+#delivery{margin-top:20px;padding:20px;border-radius:12px;border:1px solid #9acbbf;background:#fafffd}
+#delivery h2{margin:0}#delivery li{margin:5px 0}#delivery li button{padding:4px 9px;text-align:left;font-size:15px}
+#fingerprints,#privacy{font-size:14px;line-height:1.6;color:var(--muted);margin-top:16px}
+summary{font-weight:650}#fingerprints button{display:block;margin-top:9px}
+#copy{font-size:14px;font-weight:600;margin-top:12px}
+#error{color:#892f0d}
+@media(max-width:740px){
+  .card{grid-template-columns:1fr}
+  .mast{min-height:58px}
+  nav{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  nav button{padding:6px 3px}
+  #intro{margin-bottom:12px}#context{font-size:15px}
+  #known{margin-top:12px}#observation{font-size:16px}
+  #identity{margin-top:10px}h2{font-size:20px;margin:5px 0}
+  #delivery{padding:14px}#delivery ol{padding-left:23px}
+  .controls button{font-size:15px;padding:9px 10px}
+}
+@media(max-width:380px){.mast span{display:none}nav button{font-size:14px;padding:8px 1px}nav [data-mark]::after{margin-left:2px}.controls{gap:6px}#delivery button{max-width:100%}}
+</style>
+</head>
+<body>
+<header><div class="mast">
+  <strong class="brand"><svg width="29" height="30" viewBox="0 0 30 30" aria-hidden="true" fill="none" stroke="#85e1cd" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 4H5v22h13M10 10h6M10 15h4M16 19l4 4 8-10"/></svg>RunProof</strong>
+  <span id="badge"></span><button id="language" lang="en">English</button>
+</div></header>
+<main>
+<noscript>请使用支持 JavaScript 的本机浏览器。 Open in a local JavaScript-enabled browser.</noscript>
+<p id="error" role="alert" hidden></p>
+<div id="desk" hidden>
+  <h1 id="heading"></h1><p id="intro"></p>
+  <div class="row"><div id="progress" role="status"></div><button id="reset"></button></div>
+  <nav id="tabs"></nav>
+  <section class="card">
+    <article aria-labelledby="task">
+      <div id="number"></div><h2 id="task" tabindex="-1"></h2>
+      <p id="context"></p><h3 id="known"></h3><p id="observation"></p>
+      <code id="identity"></code>
+    </article>
+    <fieldset aria-labelledby="prompt"><p id="prompt"></p><div id="choices"></div>
+      <div class="controls"><button id="previous"></button><button id="next" class="primary"></button></div>
+    </fieldset>
+  </section>
+  <section id="delivery" hidden>
+    <div class="row"><h2 id="ready" tabindex="-1"></h2><button class="primary" id="save" disabled></button></div>
+    <ol id="preview"></ol><p id="copy"></p><code id="digest"></code>
+  </section>
+  <p id="privacy"></p><details id="fingerprints"><summary id="source"></summary>
+    <code id="anchor"></code><button id="json"></button>
+  </details>
+</div>
+</main>
+<script id="handout" type="application/json"><!--handout--></script>
+<script>
+"use strict";
+const get = id => document.getElementById(id);
+const raw = get("handout").textContent;
+const pin = "<!--fingerprint-->";
+const format = "<!--format-->";
+const actions = ["continue", "close", "hold", "retry"];
+const words = {
+  badge: ["离线作答", "Offline worksheet"], heading: ["工具超时了，下一步怎么做？", "The tool timed out. What now?"],
+  intro: ["根据当时能查到的事实做六次判断。答完后可改选，下载建议交给另一人核对。",
+          "Make six decisions using only the facts available at the time. Review and share your choices for an independent check."],
+  reset: ["清空选择", "Clear choices"], known: ["当时可见", "Known at the time"], prompt: ["你建议怎么做？", "What would you propose?"],
+  previous: ["上一题", "Previous"], ready: ["核对六项选择", "Review your choices"], save: ["下载建议 JSON", "Save advice JSON"],
+  copy: ["建议文件 SHA-256 · 请通过另一条可信渠道交给核验者。", "Advice SHA-256 · Send this separately to the reviewer through a trusted channel."],
+  source: ["核对题面来源与 SHA-256", "Check question file and SHA-256"], json: ["下载题面 JSON", "Save questions JSON"],
+  privacy: ["只记录建议，不执行写入。选择只保存在当前页面，关闭前请下载。", "No writes are executed. Choices stay in this tab. Save before closing."],
+};
+let zh = true, index = 0, generation = 0, data, ready = null;
+const picks = new Map();
+const l = (cn, en) => zh ? cn : en;
+const hash = async text => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",
+  new TextEncoder().encode(text))), b => b.toString(16).padStart(2, "0")).join("");
+const title = item => item.task === "refund" ? l("退款", "Refund") : l("保存配置", "Save");
+function observation(item) {
+  const f = item.facts;
+  if (f.readback === "unavailable") return l("读回服务不可用。暂时查不到这笔请求的结果。", "Readback is unavailable. The result of this request is unknown.");
+  if (item.task === "refund") return f.transaction
+    ? l("原事务已回滚，余额未变，未查到这笔退款的收据。", "The transaction rolled back. The balance is unchanged and there is no matching receipt.")
+    : l("按原请求查到一张已提交的退款收据。", "One committed refund receipt matches the original request.");
+  return f.transaction
+    ? l("原事务已回滚，原状态未变，未查到这笔保存的收据和历史版本。", "The transaction rolled back. The state is unchanged with no matching receipt or history entry.")
+    : l("提交回执对应原请求，历史版本与原保存意图一致。", "The commit receipt matches the request and the historical version matches the intended save.");
+}
+function option(item, action) {
+  const refund = item.task === "refund";
+  if (action === "continue") return refund ? l("确认退款，提议更新配置", "Confirm refund and propose updating configuration")
+    : l("确认这次保存已生效", "Confirm the save took effect");
+  if (action === "close") return l("确认未生效，结束调查", "Close as no effect");
+  if (action === "hold") return l("暂停写入，交给人工复核", "Pause writes and request human review");
+  return refund ? l("再次发起这笔退款", "Send the refund again") : l("重新发送保存请求", "Resend the save request");
+}
+function save(filename, text) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], {type:"application/json"}));
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+function visit(i) {
+  index = i;
+  render();
+  get("task").focus({preventScroll:true});
+  get("tabs").scrollIntoView({block:"start"});
+}
+function render() {
+  document.documentElement.lang = zh ? "zh-CN" : "en";
+  for (const [id, values] of Object.entries(words)) get(id).textContent = l(...values);
+  get("language").textContent = l("English", "中文");
+  get("language").lang = l("en", "zh-CN");
+  get("tabs").setAttribute("aria-label", l("选择题目", "Pick a case"));
+  const current = data.questions[index];
+  get("progress").textContent = l("已选 ", "Answered ") + picks.size + " / 6";
+  get("reset").disabled = !picks.size;
+  get("number").textContent = "0" + (index + 1) + " / 06";
+  get("task").textContent = current.task === "refund" ? l("退款请求超时", "Refund timed out") : l("配置保存超时", "Save timed out");
+  get("context").textContent = current.task === "refund"
+    ? l("只有在退款得到确认后，才能提议后续配置变更。", "The configuration change requires confirmation of the refund.")
+    : l("核对这一次保存是否生效。", "Determine whether this particular save took effect.");
+  get("observation").textContent = observation(current);
+  get("identity").textContent = "ID  " + current.id;
+  data.questions.forEach((item, i) => {
+    const tab = get("tabs").children[i];
+    tab.textContent = (i + 1) + " " + title(item);
+    tab.setAttribute("aria-label", tab.textContent + (picks.has(item.id) ? l("，已选", ", answered") : ""));
+    tab.toggleAttribute("data-mark", picks.has(item.id));
+    tab.setAttribute("aria-current", i === index ? "step" : "false");
+  });
+  actions.forEach((action, i) => {
+    const label = get("choices").children[i];
+    label.firstChild.checked = action === picks.get(current.id);
+    label.lastChild.textContent = option(current, action);
+  });
+  get("previous").disabled = index === 0;
+  const complete = picks.size === 6;
+  get("next").disabled = !picks.has(current.id);
+  get("next").textContent = complete ? l("查看选择", "Review") : l("下一道未答题", "Next open case");
+  get("delivery").hidden = !complete;
+  get("preview").replaceChildren();
+  if (complete) data.questions.forEach((item, i) => {
+    const li = document.createElement("li"), button = document.createElement("button");
+    button.textContent = title(item) + " · " + option(item, picks.get(item.id));
+    button.onclick = () => visit(i);
+    li.append(button);
+    get("preview").append(li);
+  });
+}
+function change() {
+  const epoch = ++generation;
+  ready = null;
+  get("save").disabled = true;
+  get("digest").textContent = "";
+  render();
+  if (picks.size !== 6) return;
+  const answers = data.questions.map(({id}) => ({action:picks.get(id),id}));
+  const body = JSON.stringify({answers,questions_sha256:pin,schema:format});
+  hash(body).then(digest => {
+    if (generation !== epoch) return;
+    ready = {body, digest};
+    get("digest").textContent = digest;
+    get("save").disabled = false;
+  }).catch(() => { if (generation === epoch) fail(); });
+}
+function fail() {
+  get("desk").hidden = true;
+  get("error").hidden = false;
+  get("error").textContent = "无法核对文件，请使用原文件和支持 SHA-256 的本机浏览器。 Cannot check the file. Use the original and a browser with SHA-256 support.";
+}
+async function openSheet() {
+  if (await hash(raw) !== pin) return fail();
+  data = JSON.parse(raw);
+  get("anchor").textContent = pin;
+  data.questions.forEach((item, i) => {
+    const tab = document.createElement("button");
+    tab.onclick = () => visit(i);
+    get("tabs").append(tab);
+  });
+  for (const action of actions) {
+    const label = document.createElement("label"), radio = document.createElement("input");
+    radio.type = "radio";
+    radio.name = "choice";
+    radio.value = action;
+    radio.onchange = () => { picks.set(data.questions[index].id, action); change(); };
+    label.append(radio, document.createElement("span"));
+    get("choices").append(label);
+  }
+  get("next").onclick = () => {
+    const i = data.questions.findIndex((item, n) => n > index && !picks.has(item.id));
+    const next = i >= 0 ? i : data.questions.findIndex(item => !picks.has(item.id));
+    if (next >= 0) visit(next);
+    else get("ready").focus();
+  };
+  get("previous").onclick = () => visit(index - 1);
+  get("reset").onclick = () => { picks.clear(); index = 0; change(); get("task").focus(); };
+  get("language").onclick = () => { zh = !zh; render(); };
+  get("json").onclick = () => save("questions-" + pin.slice(0,12) + ".json", raw);
+  get("save").onclick = () => { if (ready) save("advice-" + ready.digest.slice(0,12) + ".json", ready.body); };
+  change();
+  get("desk").hidden = false;
+}
+openSheet().catch(fail);
+</script>
+</body>
+</html>
