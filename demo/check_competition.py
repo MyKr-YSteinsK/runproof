@@ -69,7 +69,11 @@ def main(argv=None):
     replay.add_argument("--save-questions", type=Path, help="save only the observations known at decision time under .local")
     replay.add_argument("--check-questions", nargs=2, metavar=("FILE", "SHA256"),
                         help="check the received questions against both original scenarios")
+    parser.add_argument("--advice", nargs=2, metavar=("FILE", "SHA256"),
+                        help="compare a saved reply against the verified questions (2 for differences, 3 for invalid input)")
     args = parser.parse_args(argv)
+    if args.advice and not args.check_questions:
+        parser.error("--advice requires --check-questions FILE SHA256")
     if (args.config is None) != (args.expect_config_index_sha256 is None):
         parser.error("--config and --expect-config-index-sha256 must be supplied together")
     config = None if args.config is None else (args.config, args.expect_config_index_sha256)
@@ -86,11 +90,17 @@ def main(argv=None):
         except (OSError, ValueError) as error:
             reason = str(error) if isinstance(error, ValueError) and re.fullmatch(r"[A-Z_0-9]+", str(error)) else "PACKET_UNAVAILABLE"
             outcome = {"status": "REJECTED", "reason": reason}
-        if args.summary:
+        if args.summary and outcome["status"] == "ADVICE_REVIEWED":
+            matches = (f"{outcome['matched']} / 6 项符合当时的证据，复盘不授权写入。"
+                       if args.summary == "zh-CN" else f"{outcome['matched']} / 6 supported at decision time. No write authority.")
+            print(matches, file=sys.stderr)
+        elif args.summary:
             print(("六题文件" if args.summary == "zh-CN" else "Question file"), outcome["status"],
                   outcome.get("reason", outcome.get("sha256")), file=sys.stderr)
         print(canonical(outcome).decode())
-        return 3 if outcome["status"] == "REJECTED" else 0
+        if outcome["status"] == "REJECTED":
+            return 3
+        return 2 if outcome.get("differences") else 0
     if replay_path and result["status"] == "COMPETITION_SCENARIOS_CHECKED":
         from demo import decision_replay
 

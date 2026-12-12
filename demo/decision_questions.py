@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 
 from runtime.runproof_runtime.effectwitness.policy_evaluation import _plain, _write
-from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical, digest
+from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical, digest, strict
 
 
 LOCAL = Path(__file__).resolve().parents[1] / ".local"
@@ -99,9 +99,75 @@ def deliver(raw, roots, *, save=None, check=None, suffix=".json", limit=LIMIT):
     return {"status": status, "bytes": len(raw), "sha256": sha256(raw).hexdigest()}
 
 
+ADVICE = "runproof-decision-advice/v1"
+REVIEW = "runproof-decision-review/v1"
+FLAGS = {
+    "continue": "UNSUPPORTED_EFFECT",
+    "close": "UNSUPPORTED_CLOSURE",
+    "hold": "UNNECESSARY_HOLD",
+    "retry": "RETRY_NOT_AUTHORIZED",
+}
+
+
+def read_answers(raw, pin, expected_ids):
+    try:
+        value = strict(raw)
+    except (ValueError, RecursionError):
+        raise ValueError("INVALID_ADVICE_JSON") from None
+    if (not isinstance(value, dict) or set(value) != {"schema", "questions_sha256", "answers"}
+            or value["schema"] != ADVICE or not isinstance(value["answers"], list)):
+        raise ValueError("INVALID_ADVICE")
+    if value["questions_sha256"] != pin:
+        raise ValueError("ADVICE_QUESTIONS_MISMATCH")
+    answers = {}
+    for row in value["answers"]:
+        if (not isinstance(row, dict) or set(row) != {"id", "action"} or not isinstance(row["id"], str)
+                or not isinstance(row["action"], str) or row["action"] not in ACTIONS):
+            raise ValueError("INVALID_ANSWER")
+        if row["id"] in answers:
+            raise ValueError("DUPLICATE_ANSWER")
+        answers[row["id"]] = row["action"]
+    if set(answers) != set(expected_ids):
+        raise ValueError("ADVICE_CASE_MISMATCH")
+    return answers
+
+
+def review(checked, raw):
+    from demo.decision_replay import DECISIONS
+
+    source = cases(checked)
+    questions_sha256 = digest(questions(checked))
+    answers = read_answers(raw, questions_sha256, source)
+    results = []
+    for key, (task, finding, evidence) in source.items():
+        proposed = answers[key]
+        expected = DECISIONS[finding]
+        flag = "MATCH" if proposed == expected else FLAGS[proposed]
+        row = {"id": key, "task": task, "at_decision": OBSERVATIONS[finding],
+               "advice": proposed, "supported": expected, "finding": flag}
+        if task == "refund":
+            row["historical_runs"] = [
+                {field: item[field] for field in ("policy", "session_id", "events_sha256", "proposal",
+                                                   "controller_verdict", "receipts_after_close", "refund_retries")}
+                for item in evidence
+            ]
+        else:
+            row["historical_save"] = {field: evidence[0][field] for field in
+                                      ("requestNumber", "handoffSha256", "intentSha256", "snapshotSha256")}
+        results.append(row)
+    differences = sum(row["finding"] != "MATCH" for row in results)
+    return {"schema": REVIEW, "status": "ADVICE_REVIEWED", "questions_sha256": questions_sha256,
+            "advice_sha256": sha256(raw).hexdigest(), "matched": len(results) - differences,
+            "differences": differences, "cases": results, "writes_authorized": False,
+            "issuer": "NOT_ESTABLISHED", "provider_requests": 0}
+
+
 def handle(checked, args):
     if checked["status"] != "COMPETITION_SCENARIOS_CHECKED":
         scene = checked["failed_scenario"]
         raise ValueError(checked[scene]["reason"])
-    return deliver(canonical(questions(checked)), [args.folder, args.config],
-                   save=args.save_questions, check=args.check_questions) | {"questions": 6}
+    packet = deliver(canonical(questions(checked)), [args.folder, args.config],
+                     save=args.save_questions, check=args.check_questions)
+    if args.advice:
+        return review(checked, read_pinned(*args.advice))
+    return packet | {"questions": 6}

@@ -278,6 +278,47 @@ class CompetitionStartupTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "PACKET_CONTENT_MISMATCH"):
                 q.deliver(raw, [], check=(path, sha256(path.read_bytes()).hexdigest()))
 
+    def test_external_suggestions_cannot_use_the_eventual_refund_to_justify_a_write(self):
+        from demo import decision_questions as q, decision_replay
+
+        original = self.decision_sources()
+        cases = q.cases(original)
+        answers = [{"id": key, "action": "continue"} for key in reversed(cases)]
+        packet = {"schema": q.ADVICE, "questions_sha256": q.digest(q.questions(original)), "answers": answers}
+        report = q.review(original, canonical(packet))
+        self.assertEqual((report["matched"], report["differences"], report["writes_authorized"]), (2, 4, False))
+        late, = [row for row in report["cases"] if row["task"] == "refund" and row["supported"] == "hold"]
+        self.assertEqual(late["at_decision"], {"readback": "unavailable"})
+        self.assertEqual(late["finding"], "UNSUPPORTED_EFFECT")
+        self.assertEqual([r["receipts_after_close"]["refund"] for r in late["historical_runs"]], [1, 1])
+        for choice, count in (("retry", 6), ("close", 4), ("hold", 4)):
+            for row in answers:
+                row["action"] = choice
+            report = q.review(original, canonical(packet))
+            self.assertEqual(sum(row["finding"] == q.FLAGS[choice] for row in report["cases"]), count)
+        for row in answers:
+            row["action"] = decision_replay.DECISIONS[cases[row["id"]][1]]
+        report = q.review(original, canonical(packet))
+        self.assertEqual((report["matched"], report["issuer"], report["provider_requests"]), (6, "NOT_ESTABLISHED", 0))
+
+    def test_malformed_or_cross_question_advice_cannot_be_scored(self):
+        from demo import decision_questions as q
+
+        original = self.decision_sources()
+        answers = [{"id": key, "action": "hold"} for key in q.cases(original)]
+        data = {"schema": q.ADVICE, "questions_sha256": q.digest(q.questions(original)), "answers": answers}
+        for invalid in (None, "continue", data | {"approved": True}, data | {"questions_sha256": "9" * 64},
+                        data | {"answers": []}, data | {"answers": [*answers, answers[1]]},
+                        data | {"answers": [*answers[:-1], answers[-1] | {"id": "e" * 24}]}):
+            with self.assertRaises(ValueError):
+                q.review(original, canonical(invalid))
+        for entry in ({"action": True}, {"action": []}, {"action": " HOLD"}, {"id": 33}, {"authorization": "YES"}):
+            with self.assertRaisesRegex(ValueError, "INVALID_ANSWER"):
+                q.review(original, canonical(data | {"answers": [*answers[:-1], answers[-1] | entry]}))
+        for raw in (b'{"a":1,"a":2}', b'{"x":NaN}', b'\xff', b'[' * 3000):
+            with self.assertRaisesRegex(ValueError, "INVALID_ADVICE_JSON"):
+                q.review(original, raw)
+
     def test_decision_replay_separates_the_observation_from_later_receipts(self):
         from demo import decision_replay
 

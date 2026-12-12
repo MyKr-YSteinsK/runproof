@@ -9,6 +9,10 @@ from runtime.runproof_runtime.effectwitness.policy_evaluation import _plain, _re
 from runtime.runproof_runtime.effectwitness.timeout_demo import ACTIONS, FINDINGS, VERDICTS
 
 LOCAL = Path(__file__).resolve().parents[1] / ".local"
+DECISIONS = {
+    "REFUND_VERIFIED": "continue", "ROLLED_BACK_NO_EFFECT": "close", "UNRESOLVED": "hold",
+    "CONFIRMED_COMMITTED": "continue", "CONFIRMED_ROLLED_BACK": "close", "NEEDS_REVIEW": "hold",
+}
 CONFIG = {
     "CONFIRMED_COMMITTED": ("原请求有匹配的提交回执，原历史版本和保存意图一致。", "确认原保存生效，不再发送同一笔保存。"),
     "CONFIRMED_ROLLED_BACK": ("同一事务已回滚，原状态未变，原历史与回执均为空。", "本次保存未生效，结束调查。另一次写入须单独批准。"),
@@ -38,7 +42,7 @@ def _refund(case, pair):
         raise ValueError("REPLAY_FINDING_MISMATCH")
     timing = ("关场后查到的退款收据，在决定下一步时还看不到。不能用后来才知道的事实批准当时的写入。"
               if finding == "UNRESOLVED" else FINDINGS[finding][1])
-    decision = {"REFUND_VERIFIED": "continue", "ROLLED_BACK_NO_EFFECT": "close", "UNRESOLVED": "hold"}[finding]
+    decision = DECISIONS[finding]
     observation = {
         "REFUND_VERIFIED": "按原请求查到一条已提交的退款收据。",
         "ROLLED_BACK_NO_EFFECT": "原事务已结束并回滚，余额未变，查不到退款收据。",
@@ -56,7 +60,7 @@ def _save(row, number):
                     ("意图 SHA-256", row["intentSha256"]), ("交接 SHA-256", row["handoffSha256"]),
                     ("快照 SHA-256", row["snapshotSha256"])])
     current = row["currentVersion"] if row["currentVersion"] is not None else "未知"
-    decision = {"CONFIRMED_COMMITTED": "continue", "CONFIRMED_ROLLED_BACK": "close", "NEEDS_REVIEW": "hold"}[row["status"]]
+    decision = DECISIONS[row["status"]]
     return f"""<section data-answer="{decision}" data-kind="config"><h2>配置保存 · {number}</h2>
 <p class="observation">{basis}</p>
 <details class="reveal"><summary>查看处置和版本</summary><article><h3>{action}</h3>
