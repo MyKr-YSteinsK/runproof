@@ -10,7 +10,7 @@ from runtime.runproof_runtime.effectwitness.product_local_contracts import canon
 
 from .batch_handoff import verify_with_index
 from .batch_report import MAX_BYTES, new_report_target, read_report, save_report
-from .brief_comparison import MAX_BRIEF_BYTES, compare_briefs, describe_comparison
+from .brief_comparison import MAX_BRIEF_BYTES, compare_briefs, describe_comparison, verify_comparison
 from .compare_saved_batches import _identity, _key_cases, _observations
 from .manual_receipt import verify_against
 from .request_history import _need, check_brief_graph, check_history_engine, next_step
@@ -265,8 +265,13 @@ def save_brief(root, path, checked):
 
 
 def _dossier(args):
-    if args.compare_brief:
-        return compare_briefs(read_brief(args.kit, args.investigate_key), args.compare_brief)
+    if args.compare_brief or args.check_comparison:
+        expected = read_brief(args.kit, args.investigate_key)
+        if args.check_comparison:
+            target = (ROOT, *args.recover_brief) if args.recover_brief else None
+            return verify_comparison(expected, args.check_comparison, recover=target)
+        output = (ROOT, args.save_comparison) if args.save_comparison else None
+        return compare_briefs(expected, args.compare_brief, save_to=output)
     stored = None
     if args.verify_dossier is not None:
         stored = read_report(args.verify_dossier, args.dossier_sha256, maximum=MAX_DOSSIER_BYTES)
@@ -366,6 +371,8 @@ def main(argv=None):
     parser.add_argument("--investigate-key", action=Once, metavar="TOOL:REQUEST_ID",
                         help="show one request, retaining total counts and the status of the whole series")
     output = parser.add_mutually_exclusive_group()
+    output.add_argument("--check-comparison", nargs=2, action=Once, metavar=("FILE", "SHA256"),
+                        help="reconstruct every captured reply against the verified originals")
     output.add_argument("--compare-brief", nargs=2, action="append", metavar=("FILE", "SHA256"),
                         help="compare up to five captured tool replies to the independently verified request")
     output.add_argument("--agent-brief", action="store_true",
@@ -376,6 +383,9 @@ def main(argv=None):
     output.add_argument("--verify-dossier", type=Path, action=Once, help="compare to this file after recomputation")
     parser.add_argument("--dossier-sha256", type=str.lower, action=Once, help="trusted digest for --verify-dossier")
     parser.add_argument("--save-brief", type=Path, action=Once, help="capture the selected tool reply under .local")
+    parser.add_argument("--save-comparison", type=Path, action=Once, help="save matched replies together under .local")
+    parser.add_argument("--recover-brief", nargs=2, action=Once, metavar=("SOURCE", "FILE"),
+                        help="recover one exact reply from a fully checked comparison into a new .local file")
     parser.add_argument("--summary", choices=("zh-CN", "en-US"), action=Once, help="print triage instructions to stderr")
     parser.add_argument("--assess-loss", action="store_true",
                         help="simulate omitting each handoff from a series of 3 or more, preserving all current holds")
@@ -393,8 +403,13 @@ def main(argv=None):
     if args.save_brief and not args.agent_brief:
         parser.error("--save-brief requires --agent-brief")
     args.engine = args.engine or "direct"
-    if args.compare_brief and (not args.kit or not args.investigate_key or args.assess_loss or args.engine != "direct"):
-        parser.error("--compare-brief requires direct --kit and --investigate-key without --assess-loss")
+    if (args.compare_brief or args.check_comparison) and (
+            not args.kit or not args.investigate_key or args.assess_loss or args.engine != "direct"):
+        parser.error("brief comparison requires direct --kit and --investigate-key without --assess-loss")
+    if args.save_comparison and not args.compare_brief:
+        parser.error("--save-comparison requires --compare-brief")
+    if args.recover_brief and not args.check_comparison:
+        parser.error("--recover-brief requires --check-comparison")
     if args.engine == "langgraph" and not args.agent_brief:
         parser.error("--engine langgraph requires --agent-brief")
     if args.acknowledge_manual and args.engine != "langgraph":

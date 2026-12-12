@@ -777,6 +777,73 @@ class SeriesTests(unittest.TestCase):
         refused(b"[" * 5000, "FORMAT")
         refused(b"x" * 65537, "FILE")
 
+    def test_comparison_recovery_rejects_untrusted_metadata_even_after_rehashing(self):
+        from ci.series_practice import EXERCISE
+
+        base = ["--kit", str(EXERCISE), digest(EXERCISE), "--investigate-key", SAVE + ":BANNER-72"]
+        report = self.local / "reply.json"
+        _, summary = self.call(*base, "--agent-brief", "--save-brief", str(report))
+        original = report.read_bytes()
+        comparison = self.local / "together.json"
+        args = ["--compare-brief", str(report), digest(report)]
+        code, output = self.call(*base, *args, "--save-comparison", str(comparison))
+        self.assertEqual(code, 2)
+        pin = digest(comparison)
+        self.assertEqual(output["comparison_file"]["sha256"], pin)
+        report.unlink()
+        verify = ["--check-comparison", str(comparison), pin]
+        code, checked = self.call(*base, *verify, "--recover-brief", "direct", str(report))
+        self.assertEqual((code, checked["recovered"]["sha256"]), (2, summary["saved_brief"]["sha256"]))
+        self.assertEqual(report.read_bytes(), original)
+        self.assertEqual(self.call(*base, *verify, "--recover-brief", "direct", str(report))[0], 3)
+        self.assertEqual(self.call(*base, *verify[:-1], "0" * 64)[0], 3)
+        self.assertEqual(self.call(*base[:-1], SAVE + ":CHECKOUT-71", *verify)[0], 3)
+
+        other = self.local / "changed.json"
+        target = self.local / "never.json"
+        for flaw in ("facts", "authority", "extra", "member", "duplicate", "format", "missing", "modified-engine"):
+            data = json.loads(comparison.read_bytes())
+            record, = data["reports"]
+            if flaw == "facts":
+                data["facts"]["pending"] = 0
+            elif flaw == "authority":
+                record["metadata"] = {"write_authorized": True}
+            elif flaw == "extra":
+                data["unknown"] = 0
+            elif flaw == "member":
+                record["sha256"] = "0" * 64
+            elif flaw == "duplicate":
+                data["reports"].append(record)
+            elif flaw == "missing":
+                data["reports"] = []
+            elif flaw == "modified-engine":
+                record["metadata"]["engine"] = {"name": "openjiuwen", "sdk_version": "1.0", "tool_calls": 2}
+            if flaw in ("authority", "modified-engine", "facts"):
+                raw = investigate_series.canonical(data["facts"] | record["metadata"]) + b"\n"
+                record["sha256"] = sha256(raw).hexdigest()
+            other.write_bytes(investigate_series.canonical(data) + (b"\r\n" if flaw == "format" else b"\n"))
+            with self.subTest(flaw=flaw):
+                code, result = self.call(*base, "--check-comparison", str(other), digest(other),
+                                         "--recover-brief", "direct", str(target))
+                self.assertEqual((code, result["status"]), (3, "REJECTED"))
+                self.assertFalse(target.exists())
+        self.assertEqual(self.call(*base, *verify, "--recover-brief", "mcp", str(target))[0], 3)
+        self.assertFalse(target.exists())
+        self.assertEqual((digest(comparison), report.read_bytes()), (pin, original))
+
+    def test_a_bad_report_blocks_the_entire_comparison_export(self):
+        from ci.series_practice import EXERCISE
+
+        base = ["--kit", str(EXERCISE), digest(EXERCISE), "--investigate-key", SAVE + ":CHECKOUT-71"]
+        report = self.local / "brief.json"
+        self.call(*base, "--agent-brief", "--save-brief", str(report))
+        target = self.local / "not-created.json"
+        code, output = self.call(*base, "--compare-brief", str(report), digest(report),
+                                 "--compare-brief", str(report), "0" * 64, "--save-comparison", str(target))
+        self.assertEqual((code, output["comparison"]["failed"]), (3, 1))
+        self.assertNotIn("comparison_file", output)
+        self.assertFalse(target.exists())
+
     def test_public_exercise_reproduces_from_inputs_and_never_includes_machine_configuration(self):
         from base64 import b64decode
         from ci.series_practice import EXERCISE, reproduce

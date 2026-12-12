@@ -1,15 +1,18 @@
 """Check recorded Agent replies against a freshly reconstructed single-request brief."""
 
 from collections import Counter
+from hashlib import sha256
 from pathlib import Path
 import re
 
 from integrations.jiuwenswarm.saved_files import SHA256
 from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical, strict
 
-from .batch_report import read_report
+from .batch_report import read_report, save_report
 
 
+SCHEMA = "runproof.investigation-comparison/v1"
+MAX_COMPARISON_BYTES = 96 * 1024
 LIMIT = 5
 MAX_BRIEF_BYTES = 65536
 _VERSION = re.compile(r"[0-9][0-9A-Za-z._+-]{0,47}")
@@ -87,17 +90,14 @@ def _differences(record, expected):
     return issues
 
 
-def _check(path, pin, expected):
-    try:
-        raw = read_report(Path(path), pin.lower(), maximum=MAX_BRIEF_BYTES)
-    except (OSError, ValueError):
-        return {"differences": ["FILE"]}
+def _check_bytes(raw, pin, expected):
     try:
         payload = strict(raw)
         if not isinstance(payload, dict) or canonical(payload) + b"\n" != raw:
             raise ValueError
     except (ValueError, RecursionError):
         return {"differences": ["FORMAT"]}
+    metadata = {key: value for key, value in payload.items() if key not in expected}
     try:
         source = _source(payload, expected["pending"])
         errors = []
@@ -105,15 +105,21 @@ def _check(path, pin, expected):
         source = {}
         errors = ["SOURCE"]
     errors.extend(_differences(payload, expected))
-    return {"sha256": pin.lower(), "differences": errors, **source}
+    return {"sha256": pin, "differences": errors, **source, "_metadata": metadata}
 
 
-def compare_briefs(expected, files):
-    if not 1 <= len(files) <= LIMIT:
-        raise ValueError("BRIEF_COMPARISON_SIZE")
-    rows = [dict(position=i, **_check(*item, expected)) for i, item in enumerate(files, 1)]
+def _check(path, pin, expected):
+    try:
+        raw = read_report(Path(path), pin.lower(), maximum=MAX_BRIEF_BYTES)
+    except (OSError, ValueError):
+        return {"differences": ["FILE"]}
+    return _check_bytes(raw, pin.lower(), expected)
+
+
+def _compare(expected, rows):
     counts = Counter(row["source"] for row in rows if "source" in row)
-    for row in rows:
+    for i, row in enumerate(rows, 1):
+        row["position"] = i
         if counts[row.get("source")] > 1:
             row["differences"].append("DUPLICATE_SOURCE")
     failed = sum(bool(row["differences"]) for row in rows)
@@ -123,6 +129,68 @@ def compare_briefs(expected, files):
         return {"status": "REJECTED", "reason": "BRIEF_COMPARISON_FAILED", "comparison": comparison,
                 "original_pending": expected["pending"], "write_authorized": False, "provider_requests": 0}
     return expected | {"comparison": comparison}
+
+
+def _receipt(raw, status):
+    return {"sha256": sha256(raw).hexdigest(), "bytes": len(raw), "status": status}
+
+
+def compare_briefs(expected, files, *, save_to=None):
+    if not 1 <= len(files) <= LIMIT:
+        raise ValueError("BRIEF_COMPARISON_SIZE")
+    rows = [_check(*item, expected) for item in files]
+    fields = [row.pop("_metadata", None) for row in rows]
+    result = _compare(expected, rows)
+    if save_to and result["status"] != "REJECTED":
+        reports = [{"metadata": meta, "sha256": row["sha256"]} for row, meta in zip(rows, fields, strict=True)]
+        raw = canonical({"schema": SCHEMA, "facts": expected, "reports": reports}) + b"\n"
+        if len(raw) > MAX_COMPARISON_BYTES:
+            raise ValueError("BRIEF_COMPARISON_TOO_LARGE")
+        save_report(*save_to, raw)
+        result["comparison_file"] = _receipt(raw, "SAVED")
+    return result
+
+
+def _reconstruct(item, expected):
+    if not isinstance(item, dict) or set(item) != {"metadata", "sha256"}:
+        raise ValueError("BRIEF_COMPARISON_MEMBER")
+    meta, pin = item["metadata"], item["sha256"]
+    if not isinstance(meta, dict) or meta.keys() & expected.keys():
+        raise ValueError("BRIEF_COMPARISON_METADATA")
+    raw = canonical(expected | meta) + b"\n"
+    if len(raw) > MAX_BRIEF_BYTES or sha256(raw).hexdigest() != pin:
+        raise ValueError("BRIEF_COMPARISON_MEMBER_DIGEST")
+    row = _check_bytes(raw, pin, expected)
+    row.pop("_metadata", None)
+    return row, raw
+
+
+def verify_comparison(expected, file, *, recover=None):
+    path, pin = file
+    raw = read_report(Path(path), pin.lower(), maximum=MAX_COMPARISON_BYTES)
+    try:
+        data = strict(raw)
+        if (not isinstance(data, dict) or set(data) != {"schema", "facts", "reports"}
+                or data["schema"] != SCHEMA or canonical(data) + b"\n" != raw
+                or not isinstance(data["reports"], list) or not 1 <= len(data["reports"]) <= LIMIT):
+            raise ValueError
+    except (ValueError, RecursionError) as error:
+        raise ValueError("BRIEF_COMPARISON_INVALID") from error
+    if canonical(data["facts"]) != canonical(expected):
+        raise ValueError("BRIEF_COMPARISON_FACTS")
+    members = [_reconstruct(item, expected) for item in data["reports"]]
+    result = _compare(expected, [row for row, _ in members])
+    if result["status"] == "REJECTED":
+        return result
+    result["comparison_file"] = _receipt(raw, "VERIFIED_BY_RECOMPUTATION")
+    if recover:
+        root, source, target = recover
+        member = next((body for row, body in members if row["source"] == source), None)
+        if member is None:
+            raise ValueError("BRIEF_SOURCE_MISSING")
+        save_report(root, target, member)
+        result["recovered"] = _receipt(member, "SAVED") | {"source": source}
+    return result
 
 
 _FIELDS = {
