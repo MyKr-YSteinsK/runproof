@@ -426,6 +426,46 @@ class SeriesTests(unittest.TestCase):
         self.assertEqual([row["verdict"] for row in result["cases"]],
                          ["CONTRADICTORY_EVIDENCE", "CONFIRMED_AFTER_REVIEW", "REUSED_EVIDENCE", "PENDING", "REOPENED"])
 
+    def test_loss_simulation_uses_real_subsets_without_changing_the_dossier(self):
+        from ci.series_practice import EXERCISE
+        from integrations.openjiuwen.series_kit import originals
+
+        kit = self.local / "practice.json"
+        kit.write_bytes(EXERCISE.read_text(encoding="ascii").encode())
+        args = ["--kit", str(kit), digest(kit)]
+        status, plain = self.call(*args)
+        out = self.local / "saved.json"
+        code, assessed = self.call(*args, "--assess-loss", "--save-dossier", str(out))
+        self.assertEqual((code, status), (2, 2))
+        expected = {name: value for name, value in plain.items() if name != "kit"}
+        self.assertEqual(out.read_bytes(), investigate_series.dossier_bytes(expected))
+        results = assessed["loss_assessment"]["batches"]
+        self.assertEqual([r["missed_holds"] for r in results], [2, 1, 1])
+        with originals(self.root, (kit, digest(kit))) as (batches, receipts, _):
+            for i, result in enumerate(results):
+                kept = batches[:i] + batches[i + 1:]
+                records = [r for r in receipts if json.loads(r[0].read_bytes())["index_sha256"] != batches[i][1]]
+                new = investigate_series.investigate(investigate_series.read_series(kept), records)
+                actual = {row["request_id"]: row["verdict"] for row in new["cases"]}
+                self.assertEqual(result["missed_holds"], plain["pending"] - new["pending"])
+                for item in result["changes"]:
+                    self.assertEqual(actual.get(item["request_id"]), item["simulated"])
+        status, one = self.call(*args, "--assess-loss", "--investigate-key", SAVE + ":CHECKOUT-71")
+        self.assertEqual((status, one["loss_assessment"]["scope"]), (2, "ONE"))
+        self.assertNotIn("INVOICE-73", json.dumps(one))
+
+    def test_loss_of_a_unique_request_differs_from_losing_a_confirmation(self):
+        first = self.handoff("a", self.entry(None), self.entry(None, "only-once"))
+        next_batch = self.handoff("b", self.entry(DONE))
+        other = self.handoff("c", self.entry(DONE, "different"))
+        self.assertEqual(self.call(*first, *next_batch, "--assess-loss")[0], 3)
+        status, checked = self.call(*first, *next_batch, *other, "--assess-loss")
+        self.assertEqual((status, checked["pending"]), (2, 1))
+        lost, changed, approved = checked["loss_assessment"]["batches"]
+        self.assertEqual((lost["changes"][0]["impact"], lost["missed_holds"]), ("REQUEST_MISSING", 1))
+        self.assertEqual(changed["changes"][0]["impact"], "CONFIRMATION_LOST")
+        self.assertEqual((approved["changes"][0]["impact"], approved["missed_holds"]), ("REQUEST_MISSING", 0))
+
     def test_pair_command_refuses_silent_last_receipt_or_handoff_wins(self):
         pair = ["--before-handoff", "one", "a", "--after-handoff", "two", "b", "--before-receipt", "doc", "c"]
         for start in (0, 3, 6):

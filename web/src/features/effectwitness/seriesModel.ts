@@ -124,3 +124,30 @@ export async function openSeries(file: EvidenceFile, expected: string) {
   return verifySeries(await readSeriesFiles(file, expected));
 }
 export type SavedSeries = Awaited<ReturnType<typeof openSeries>>;
+
+type Impact = "REQUEST_MISSING" | "HOLD_MISSED" | "CONFIRMATION_LOST" | "CONFLICT_HIDDEN";
+
+function impactOf(row: SeriesRow, index: number): Impact | null {
+  if (!row.batches[index]) return null;
+  const stages = row.batches.flatMap((sample, i) => sample && i !== index ? [{ sample, number: i + 1 }] : []);
+  const latest = stages.at(-1);
+  if (!latest) return "REQUEST_MISSING";
+  const earlier = classify(stages, latest, stages.filter(item => item.sample.manual).map(item => item.number));
+  if (row.manual && !earlier.needed) return "HOLD_MISSED";
+  if (!row.manual && earlier.needed) return "CONFIRMATION_LOST";
+  if (row.conflicts.length && !earlier.conflicts.length) return "CONFLICT_HIDDEN";
+  return null;
+}
+
+export function assessLoss(series: SavedSeries) {
+  if (series.sources.length < 3) return [];
+  return series.sources.map((_, index) => {
+    const changes = series.rows.flatMap(row => {
+      const impact = impactOf(row, index);
+      return impact ? [{ row, impact }] : [];
+    });
+    const missed = changes.filter(change => change.impact === "HOLD_MISSED" ||
+      (change.impact === "REQUEST_MISSING" && change.row.manual)).length;
+    return { batch: index + 1, changes, missed };
+  });
+}

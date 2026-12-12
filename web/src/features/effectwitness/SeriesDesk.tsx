@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useI18n } from "../../i18n";
 import { decision, domainName, SeriesCase } from "./SeriesCase";
 import { SeriesTransfer } from "./SeriesTransfer";
+import { SeriesImpact } from "./SeriesImpact";
 import { type OpenSeries, openSeriesFile } from "./seriesKit";
 import { loadExercise } from "./seriesPractice";
 import "./seriesDesk.css";
@@ -39,6 +40,12 @@ function Investigation({ opened, practice }: { opened: OpenSeries; practice: boo
         : t("各批报告与回执指纹一致。此档案未携带业务原件。",
           "Report and receipt digests match. Business originals are not included.")}
     </div>
+    <SeriesImpact series={series} onSelect={key => {
+      setQuery("");
+      setFilter("all");
+      setFocus(key);
+      requestAnimationFrame(() => document.getElementById("sr-current")?.focus());
+    }} />
     <div className="sr-columns">
       <aside aria-label={t("请求列表", "Requests")} className="sr-queue">
         <div className="sr-filter">

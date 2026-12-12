@@ -172,6 +172,38 @@ def dossier_bytes(selected):
     return raw
 
 
+def assess_loss(series):
+    """Exclude one source at a time. These diagnostics never replace verified actions."""
+    count = len(series["handoffs"])
+    if count < 3:
+        raise ValueError("SERIES_LOSS_REQUIRES_THREE_BATCHES")
+    outcomes = []
+    for i in range(count):
+        changed = []
+        hidden = 0
+        for row in series["cases"]:
+            if row["batches"][i] is None:
+                continue
+            remaining = row["batches"][:i] + row["batches"][i + 1:]
+            held = row["requires_manual_review"]
+            reduced = trace_case(row["tool"], row["request_id"], remaining) if any(remaining) else None
+            if reduced is None:
+                impact = "REQUEST_MISSING"
+            elif held and not reduced["requires_manual_review"]:
+                impact = "HOLD_MISSED"
+            elif not held and reduced["requires_manual_review"]:
+                impact = "CONFIRMATION_LOST"
+            elif row["conflict_batches"] and not reduced["conflict_batches"]:
+                impact = "CONFLICT_HIDDEN"
+            else:
+                continue
+            hidden += int(held and impact in {"REQUEST_MISSING", "HOLD_MISSED"})
+            changed.append({"tool": row["tool"], "request_id": row["request_id"], "impact": impact,
+                            "original": row["verdict"], "simulated": reduced["verdict"] if reduced else None})
+        outcomes.append({"omitted_batch": i + 1, "missed_holds": hidden, "changes": changed})
+    return {"scope": series["scope"], "simulation_only": True, "batches": outcomes}
+
+
 def _investigation(args):
     if args.kit is None:
         return investigate(read_series(args.handoff), args.receipt)
@@ -197,6 +229,7 @@ def _dossier(args):
     raw = dossier_bytes(selected)
     if stored is not None and stored != raw:
         raise ValueError("SERIES_DOSSIER_RESULT_MISMATCH")
+    impact = assess_loss(selected) if args.assess_loss else None
     kit = bundle(ROOT, args.handoff, args.receipt, raw) if args.save_kit is not None else None
     if args.engine != "direct":
         selected["engine"] = check_history_engine(selected, args.engine, args.audit_dir)
@@ -210,6 +243,8 @@ def _dossier(args):
         selected["kit"] = {"status": "SAVED", "sha256": sha256(kit).hexdigest()}
     if args.kit is not None:
         selected["kit"] = {"status": "VERIFIED_BY_RECOMPUTATION", "sha256": args.kit[1].lower()}
+    if impact is not None:
+        selected["loss_assessment"] = impact
     return selected
 
 
@@ -239,6 +274,15 @@ def describe(series, locale):
         yield label("暂停相关写入，不要重发。", "Hold affected writes. Do not replay.")
 
 
+def describe_loss(impact, locale):
+    for row in impact["batches"]:
+        count, batch = row["missed_holds"], row["omitted_batch"]
+        yield (f"仅模拟当前可见请求，若缺第 {batch} 批会漏掉 {count} 笔待办。"
+               if locale == "zh-CN" else f"Simulation on visible requests. Omitting batch {batch} hides {count} holds.")
+        for item in row["changes"]:
+            yield f'  {item["tool"]} / {item["request_id"]} · {item["impact"]}'
+
+
 class Once(argparse.Action):
     def __call__(self, parser, namespace, values, option_string=None):
         if getattr(namespace, self.dest, None) is not None:
@@ -264,6 +308,8 @@ def main(argv=None):
     output.add_argument("--verify-dossier", type=Path, action=Once, help="compare to this file after recomputation")
     parser.add_argument("--dossier-sha256", type=str.lower, action=Once, help="trusted digest for --verify-dossier")
     parser.add_argument("--summary", choices=("zh-CN", "en-US"), action=Once, help="print triage instructions to stderr")
+    parser.add_argument("--assess-loss", action="store_true",
+                        help="simulate omitting each handoff from a series of 3 or more, preserving all current holds")
     parser.add_argument("--engine", choices=("direct", "openjiuwen", "pydantic-ai"), action=Once)
     parser.add_argument("--audit-dir", type=Path, action=Once, help="new .local audit directory for openJiuwen")
     args = parser.parse_args(argv)
@@ -288,6 +334,9 @@ def main(argv=None):
     if args.summary:
         for line in describe(series, args.summary):
             print(line, file=sys.stderr)
+        if args.assess_loss:
+            for line in describe_loss(series["loss_assessment"], args.summary):
+                print(line, file=sys.stderr)
     print(json.dumps(series, ensure_ascii=False, sort_keys=True))
     return 2 if series["pending"] else 0
 

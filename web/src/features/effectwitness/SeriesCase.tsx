@@ -51,7 +51,7 @@ export function SeriesCase({ row }: { row: SeriesRow }) {
     SERIES_REVIEW: t("需要跨批核对，单批回执无法解除。", "A single-batch receipt cannot clear this finding."),
   };
   return <article className="sr-case" aria-labelledby="sr-current">
-    <header><div><span className="sr-overline">{domainName(row)}</span><h2 id="sr-current">{row.request}</h2></div>
+    <header><div><span className="sr-overline">{domainName(row)}</span><h2 id="sr-current" tabIndex={-1}>{row.request}</h2></div>
       <strong className={"sr-state " + (row.manual ? "is-held" : "is-clear")}>
         {row.manual ? t("暂停相关写入", "Hold affected writes") : t("查阅已确认原件", "Review confirmed evidence")}
       </strong></header>
