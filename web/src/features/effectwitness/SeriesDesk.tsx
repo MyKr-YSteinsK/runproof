@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useI18n } from "../../i18n";
 import { decision, domainName, SeriesCase } from "./SeriesCase";
+import { SeriesTransfer } from "./SeriesTransfer";
 import { type OpenSeries, openSeriesFile } from "./seriesKit";
 import { loadExercise } from "./seriesPractice";
 import "./seriesDesk.css";
@@ -62,7 +63,8 @@ function Investigation({ opened, practice }: { opened: OpenSeries; practice: boo
           </button>
         </li>)}</ul>
       </aside>
-      {row ? <div key={row.key} className="sr-selection"><SeriesCase row={row} /></div> :
+      {row ? <div key={row.key} className="sr-selection"><SeriesCase row={row} />
+        <SeriesTransfer opened={opened} row={row} /></div> :
         <div className="sr-empty"><p>{t("没有符合条件的请求。", "No matching requests.")}</p>
           <button type="button" onClick={() => { setQuery(""); setFilter("all"); }}>{t("清除筛选", "Clear filters")}</button></div>}
     </div>

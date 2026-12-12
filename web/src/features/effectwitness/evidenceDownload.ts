@@ -1,4 +1,4 @@
-export function downloadEvidence(bytes: ArrayBuffer, filename: string, type = "application/json") {
+export function downloadEvidence(bytes: ArrayBuffer | Blob, filename: string, type = "application/json") {
   const url = URL.createObjectURL(new Blob([bytes], { type }));
   try {
     const link = document.createElement("a");
