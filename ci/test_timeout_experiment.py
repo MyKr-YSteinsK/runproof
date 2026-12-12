@@ -341,7 +341,12 @@ class CompetitionStartupTests(unittest.TestCase):
         self.assertIn("没有取得原库快照", cards[2])
         self.assertIn('href=".local/decision.html"', page)
         guide = Path(competition_review_package.__file__).parent / "competition-bundle" / "START_HERE.zh-CN.md"
-        commands = [line for line in guide.read_text(encoding="utf-8").splitlines() if line.startswith("& $mcpPython ")]
+        lines = guide.read_text(encoding="utf-8").splitlines()
+        investigation, = [line for line in lines if "--investigate-key $caseKey" in line]
+        self.assertIn(investigation, unescape(page))
+        self.assertIn("--verify-comparison $comparison --comparison-sha256 $comparisonPin", investigation)
+        self.assertIn("--before-receipt $receipt $receiptPin", investigation)
+        commands = [line for line in lines if line.startswith("& $mcpPython ")]
         self.assertEqual(len(commands), 4)
         for command, flag in zip(commands, ("--save-entry", "--check-connector", "--rebind-connector", "--reconnect")):
             self.assertIn(command, unescape(page))

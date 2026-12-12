@@ -2,6 +2,19 @@
 
 2026-12-10 · RPF-289 · [Issue #178](https://github.com/MyKr-YSteinsK/runproof/issues/178)
 
+## 按请求调查补件与接手
+
+2026-12-12，基线 `7f16eed5e4a2fffa53955f68bf086d1186b2b208`。同一个配置保存请求第一次没有读回，后续证据确认从版本 1 保存到版本 2。接手人可核对前批回执，保留另一笔未查清的请求。工作台按交接次序排列材料，不推断实际操作时间或接手人身份。
+
+| 计划与 Issue | 核验结果 |
+| --- | --- |
+| [364](https://github.com/MyKr-YSteinsK/runproof/issues/253) · [365](https://github.com/MyKr-YSteinsK/runproof/issues/254) · [366](https://github.com/MyKr-YSteinsK/runproof/issues/255) | 逐笔核对两批原件，区分提交、回滚、同批冲突、跨批冲突和缺失。补件后已确认的请求保留前批接手记录。见 `.local/rpf-366/actual.log`。 |
+| [367](https://github.com/MyKr-YSteinsK/runproof/issues/256) | 直接核验和两种本机 SDK 的三笔调查一致。工具删掉待办、重复调用、错指纹的对照均拒绝。见 `.local/rpf-367/sdk.json`。 |
+| [368](https://github.com/MyKr-YSteinsK/runproof/issues/257) · [369](https://github.com/MyKr-YSteinsK/runproof/issues/258) · [370](https://github.com/MyKr-YSteinsK/runproof/issues/259) | 时间线保留原件、补件、来源和版本。回执范围和当前待办分开筛选。同号不同工具不会串案。 |
+| [371](https://github.com/MyKr-YSteinsK/runproof/issues/260) · [372](https://github.com/MyKr-YSteinsK/runproof/issues/261) · [373](https://github.com/MyKr-YSteinsK/runproof/issues/262) | 单笔命令带两批索引、比较指纹及可选回执。网页实拷的命令在错回执或错批时退出 3。已接手仍在等待的案例见 `.local/rpf-372/browser.log`。 |
+
+[操作入口](../项目源文件/RUNBOOK.md#按原请求调查补件和接手) · [证据定位](../项目源文件/HANDOFF_INDEX.md)。本机 `.local/rpf-373/delivery.json` 按最终提交记录包、测试、产品检查和发行检查。仅使用合成材料和离线固定工具，未调用模型或执行真实业务写入。
+
 ## 连接搬迁与恢复
 
 2026-12-12，基线 `09ee8223e9ba222df5799b6521d6d0b751bbae8e`。四笔合成原件中，`rpf297-real-recheck-unreadable` 缺少可信读回，迁移或重连都应继续停写。 [手册](../项目源文件/RUNBOOK.md#搬迁后核对-workswarm-连接)

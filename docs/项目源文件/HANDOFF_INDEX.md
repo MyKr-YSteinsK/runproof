@@ -2,6 +2,10 @@
 
 从 [当前状态](../project/CURRENT_STATE.md) 读取主线检查、已验收能力和下一轮工作。首次接手先查 [根规则](../../AGENTS.md)。现行采证和历史版本的来源见 [阶段报告](../project/STAGE_CLOSEOUT.md#2026-12-10-收口) 和 [维护归档](../history/MAINTENANCE_ARCHIVE.md)。
 
+## 单笔调查与接手
+
+RPF-364～373 的[操作手册](RUNBOOK.md#按原请求调查补件和接手)和[逐批验收](../project/STAGE_CLOSEOUT.md#按请求调查补件与接手)对应本机 `.local/rpf-373/`。从 `delivery.json` 查十份 Issue、提交、SDK 与远端检查，从 `packages-final.json` 查两种工程包的实际位置和指纹。`evidence-index.json` 记录验收压缩包的指纹，内部 `index.json` 列出各文件。
+
 ## 阶段资料与压缩包
 
 本机打开 `.local/rpf-289/runproof-closeout-20261210.zip`，先读 `START_HERE.md`。按 `manifest.json` 核对每个成员的来源、原字节摘要和对应版本。压缩包旁的 `.sha256` 文件核对整个包。

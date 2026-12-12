@@ -291,6 +291,10 @@ if ($LASTEXITCODE -ne 0) {{ throw '请选用与依赖锁匹配的 SDK 环境' }}
 <p>在解压目录执行以下命令。普通 Python 会核对包内文件、SQLite 与配置回执，再给出两场结论。</p>
 <pre><code>python -E -S -B verify_review.py</code></pre>
 <p>想现场运行三格退款演练，可以执行 <code>python -B -m demo.rpf133_offline rehearse</code>。</p>
+<details><summary>按请求号调查补件和人工接手</summary>
+<p>在 PowerShell 中把 $py 设为已核对的 Python 绝对路径。将前批和后批的原件目录设为 $earlier、$later，索引指纹设为 $earlierPin、$laterPin。把比较文件与指纹设为 $comparison、$comparisonPin，前批回执与指纹设为 $receipt、$receiptPin。所有文件置于本工程 .local 下。</p>
+<p>将 $caseKey 设为带工具名的完整请求键，例如 inspect_config_save:rpf263-lost 或 inspect_saved_request:原请求号。没有前批回执时删去 --before-receipt 及其两个参数。退出码 2 表示整批仍有人工待办，暂停相关写入。退出码 3 表示无法核验。</p>
+<pre><code>&amp; $py -E -S -B -X utf8 -m integrations.openjiuwen.compare_saved_batches --before-handoff $earlier $earlierPin --after-handoff $later $laterPin --verify-comparison $comparison --comparison-sha256 $comparisonPin --before-receipt $receipt $receiptPin --investigate-key $caseKey --summary zh-CN</code></pre></details>
 <details><summary>把收到的批次交给本机 WorkSwarm</summary>
 <p>在解压根使用已装有 <code>mcp==1.30.0</code> 的 <code>$mcpPython</code>。把收到的批次目录放在
 <code>.local</code> 下，将目录和从可信渠道取得的索引指纹分别设为 <code>$incoming</code> 和 <code>$indexPin</code>。</p>

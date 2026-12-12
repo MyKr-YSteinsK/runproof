@@ -714,6 +714,24 @@ JSON 的 `cases` 保留逐笔核验，`manual_review` 只列出待人工的请�
 
 带可信索引打开工作台的批量报告，再展开「核对人工接手回执」。选择回执 JSON 并填入单独收到的指纹。页面列出回执记录的请求，原人工待办和停写要求继续适用。复制终端命令后可以用同批原件重算。 [RPF-337](https://github.com/MyKr-YSteinsK/runproof/issues/226)
 
+#### 按原请求调查补件和接手
+
+1. 在工作台打开「查看补件前后的保存对照」。选用下节生成的比较 JSON 和另行取得的可信指纹。需要核对前批回执时，展开「追踪前批人工接手回执」，填入该文件和它自己的指纹。
+2. 按处置或请求号筛选，再看工具名。展开「调查时间线与原件」。例如写入前为 1，本次保存生成 2，快照当前版本为 5，能归给这笔请求的仍是版本 2。前后批次按交接顺序排列。某批未含原请求时，原待办仍需核对。
+3. 用「用原件复核此请求」复制命令。网页核对文件和字段关系，终端从两批原件重算。回执已记录表示这份文件列出该请求，不能据此解除停写。回执未列出时也不能断言没有其他人接手。
+
+在仓库根、离线包根或完整 Web 包的 `app` 目录中，将两批原件放在各自的 `.local` 子目录下。将 `$py` 设为本机已核对的 CPython。以下变量依次为两组目录和索引指纹、比较文件和指纹、回执和指纹。指纹从可信渠道另取。
+
+```powershell
+$caseKey = 'inspect_config_save:rpf263-lost'
+& $py -E -S -B -X utf8 -m integrations.openjiuwen.compare_saved_batches --before-handoff $earlier $earlierPin --after-handoff $later $laterPin --verify-comparison $comparison --comparison-sha256 $comparisonPin --before-receipt $receipt $receiptPin --investigate-key $caseKey --summary zh-CN
+```
+
+Reference Agent 使用 `inspect_saved_request:原请求号`。可换成 `--investigate-all` 代替 `--investigate-key $caseKey`。没有前批回执时删去 `--before-receipt $receipt $receiptPin`。不持有比较文件时，可只删去 `--verify-comparison $comparison --comparison-sha256 $comparisonPin`，两组原件和索引指纹仍必需。
+
+- `investigation.cases` 给出所选请求、按顺序排列的原件和补件、冲突位置及所缺材料。`queue` 和 `batch_pending` 始终统计整个比较。退出 0 表示本次没有人工待办，2 表示仍有待办，3 表示未通过核验。不要重发业务请求。
+- 需要离线 SDK 对照时，用已核对的对应 SDK 解释器和 `-E -s -B -X utf8` 代替上述解释器及其启动参数。追加 `--engine pydantic-ai` 或 `--engine openjiuwen --audit-dir .local/新的审计目录`。审计目录必须在两批原件之外。固定工具只返回选定的调查与整批计数，缺项或改动会被拒绝。
+
 #### 对照补件前后的两批证据
 
 有前批回执时，在工作台对照结果展开「追踪前批人工接手回执」，填入回执和可信摘要。可直接复制联合核验命令。终端也可以在双目录对照命令后追加 `--before-receipt $receipt $receiptPin`。输出 `receipt_progress` 只描述这一份回执。未列出不代表从未有人接手，已记录也不会消除待办。目录或回执错配时停止使用结论。原件有矛盾时，补一张正常快照不能单独证明冲突已经解决。

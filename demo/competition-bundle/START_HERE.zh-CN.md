@@ -17,6 +17,18 @@
 
 每次解压只接受一次启动和一个新会话，业务库与进程收据保存在解压目录自己的 `.local`。浏览器打开 `127.0.0.1:4187`。完整 Web 候选的后台使用系统分配的可用回环端口，轻量演练包的后台使用 `127.0.0.1:8780`。浏览器刷新和会话深链仍可只读打开已完成结果。
 
+## 在完整包中按请求号调查补件和人工接手
+
+进入 `app`。在工作台打开「查看补件前后的保存对照」，核对前批回执，搜索原请求号，再展开「调查时间线与原件」。点击「用原件复核此请求」可以复制命令。
+
+在 PowerShell 中把 $py 设为已核对的 Python 绝对路径。将前批和后批的原件目录设为 $earlier、$later，索引指纹设为 $earlierPin、$laterPin。把比较文件与指纹设为 $comparison、$comparisonPin，前批回执与指纹设为 $receipt、$receiptPin。所有文件置于本工程 .local 下。
+
+将 $caseKey 设为带工具名的完整请求键，例如 inspect_config_save:rpf263-lost 或 inspect_saved_request:原请求号。没有前批回执时删去 --before-receipt 及其两个参数。退出码 2 表示整批仍有人工待办，暂停相关写入。退出码 3 表示无法核验。
+
+```powershell
+& $py -E -S -B -X utf8 -m integrations.openjiuwen.compare_saved_batches --before-handoff $earlier $earlierPin --after-handoff $later $laterPin --verify-comparison $comparison --comparison-sha256 $comparisonPin --before-receipt $receipt $receiptPin --investigate-key $caseKey --summary zh-CN
+```
+
 ## 用完整 Web 包的原件连接 WorkSwarm
 
 在 `app` 目录，把收到的批次解包到 `.local`，并从可信渠道取得索引指纹。把目录设为 `$incoming`，指纹设为 `$indexPin`。选用已装有 `mcp==1.30.0` 的 `$mcpPython`。
