@@ -590,6 +590,20 @@ class CompareSavedBatchTests(unittest.TestCase):
                 self.assertEqual(comparison["cases"][0]["before"], before)
                 self.assertEqual(comparison["cases"][0]["after"], after)
 
+    def test_supplement_cannot_hide_a_conflicting_original_in_either_batch(self):
+        committed = self.row("CONFIRMED_COMMITTED")
+        rolled = self.row("CONFIRMED_ROLLED_BACK")
+        waiting = self.row("NEEDS_REVIEW")
+        waiting["evidence"].update(original=rolled["evidence"], comparable=True,
+                                   additional={"status": "NEEDS_REVIEW"})
+        for pair in ((waiting, committed), (committed, waiting)):
+            result = compare_saved_batches.compare({self.key: pair[0]}, {self.key: pair[1]})
+            self.assertEqual(result["manual_review"][0]["reason"], "CONTRADICTORY_EVIDENCE")
+        waiting["evidence"].update(original=committed["evidence"], comparable=False, additional={"status": "REJECTED"})
+        result = compare_saved_batches.compare({self.key: waiting}, {self.key: committed})
+        self.assertEqual(result["cases"][0]["comparison"], "CONFIRMED_AFTER_REVIEW")
+        self.assertFalse(result["manual_review"])
+
     def test_comparison_retains_an_unresolved_request_omitted_from_the_new_selection(self):
         old = self.row("NEEDS_REVIEW", reason="READBACK_UNAVAILABLE")
         added = "inspect_config_save", "a-different-request"

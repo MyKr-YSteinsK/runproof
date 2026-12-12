@@ -29,6 +29,14 @@ def _identity(tool, evidence):
     return None
 
 
+def _observations(item):
+    yield item
+    if "original" in item:
+        yield item["original"]
+        if item.get("comparable") is True:
+            yield item["additional"]
+
+
 def _classify(tool, before, after):
     if before is None:
         return "ADDED_TO_SELECTION", requires_manual_review(after)
@@ -41,8 +49,9 @@ def _classify(tool, before, after):
     if old_identity != new_identity:
         return "ORIGINAL_IDENTITY_MISMATCH", True
 
-    if ({before["status"], after["status"]} == {"CONFIRMED_COMMITTED", "CONFIRMED_ROLLED_BACK"}
-            or any(item.get("reason") == "CONTRADICTORY_EVIDENCE" for item in (before, after))):
+    observed = [*_observations(before), *_observations(after)]
+    if ({"CONFIRMED_COMMITTED", "CONFIRMED_ROLLED_BACK"} <= {item["status"] for item in observed}
+            or any(item.get("reason") == "CONTRADICTORY_EVIDENCE" for item in observed)):
         return "CONTRADICTORY_EVIDENCE", True
     manual_before, manual_after = requires_manual_review(before), requires_manual_review(after)
     if manual_before != manual_after:
