@@ -1,9 +1,71 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import http from "node:http";
 import { once } from "node:events";
 import { createConnection } from "node:net";
 import { test } from "node:test";
 import serverModule from "../demo/competition-bundle/competition-server.cjs";
+import { committedFiles } from "../demo/competition-bundle/committed-files.mjs";
+
+const sampleCommit = "a".repeat(40);
+
+function batchFixture(blobs) {
+  const headers = blobs.map(data => {
+    const id = createHash("sha1").update("blob " + data.length + "\0").update(data).digest("hex");
+    return id + " blob " + data.length + "\n";
+  });
+  const batch = Buffer.concat(blobs.flatMap((data, i) => [Buffer.from(headers[i]), data, Buffer.from("\n")]));
+  return { list: Buffer.from(headers.join("")), batch };
+}
+
+test("bundle source reads pin one commit and retain binary, empty and repeated inputs", () => {
+  const blobs = [Buffer.from([0, 255, 13, 10, 42]), Buffer.alloc(0)];
+  const { list, batch } = batchFixture(blobs);
+  const names = ["web/src/example.png", "runtime/empty.py"];
+  const calls = [];
+  const files = committedFiles(sampleCommit, [...names, names[0]], (exe, args, options) => {
+    assert.equal(exe, "git");
+    calls.push(args);
+    if (args[1] === "--batch-check") {
+      assert.equal(options.input, names.map(p => sampleCommit + ":" + p + "\n").join(""));
+      return list;
+    }
+    assert.equal(options.input, list.toString().trim().split("\n").map(row => row.slice(0, 40) + "\n").join(""));
+    assert.equal(options.maxBuffer, batch.length);
+    return batch;
+  });
+  assert.deepEqual(calls, [["cat-file", "--batch-check"], ["cat-file", "--batch"]]);
+  assert.deepEqual([...files.keys()], names);
+  assert.deepEqual([...files.values()], blobs);
+  assert.equal(committedFiles(sampleCommit, [], () => assert.fail()).size, 0);
+});
+
+test("bundle source refuses unknown, oversized, truncated, reordered and changed objects", () => {
+  const { list, batch } = batchFixture([Buffer.from("a"), Buffer.from("b")]);
+  const check = (meta, data, reason) => assert.throws(() => committedFiles(sampleCommit, ["first", "second"],
+    (_, args) => args[1] === "--batch-check" ? meta : data), reason);
+  check(Buffer.from("first missing\nsecond missing\n"), null, /MISSING_SOURCE_BLOB/);
+  check(Buffer.from(list.toString().replace("blob 1", "blob 4194305")), null, /SOURCE_FILE_TOO_LARGE/);
+  check(list.subarray(1, -1), null, /INCOMPLETE_SOURCE_LIST/);
+  check(list, batch.subarray(0, -1), /INCOMPLETE_SOURCE_BATCH/);
+  check(list, Buffer.concat([batch.subarray(batch.length / 2), batch.subarray(0, batch.length / 2)]), /SOURCE_BATCH_ORDER/);
+  const changed = Buffer.from(batch);
+  changed[changed.length - 2] ^= 1;
+  check(list, changed, /SOURCE_OBJECT_MISMATCH/);
+  for (const path of ["../outside", "/absolute", "one\ntwo", "one:two", "a\\b"]) {
+    assert.throws(() => committedFiles(sampleCommit, [path], () => assert.fail()), /INVALID_SOURCE_PATH/);
+  }
+});
+
+test("bundle source splits large responses without changing either file", () => {
+  const blobs = [Buffer.alloc(2 * 1024 * 1024, 1), Buffer.alloc(2 * 1024 * 1024, 2)];
+  const groups = blobs.map(blob => batchFixture([blob]));
+  let calls = 0;
+  const files = committedFiles(sampleCommit, ["a", "b"], (_, args) =>
+    args[1] === "--batch-check" ? Buffer.concat(groups.map(g => g.list)) : groups[calls++].batch);
+  assert.equal(calls, 2);
+  assert.deepEqual([...files.values()], blobs);
+});
 
 function send(server, path, { method = "GET", headers = {}, body } = {}) {
   return new Promise((resolve, reject) => {

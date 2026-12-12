@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { committedFiles } from "./committed-files.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, "../..");
@@ -100,32 +101,55 @@ for (const name of fs.readdirSync(path.join(site, "assets"))) {
   if (!asset.test(name)) throw Error("UNEXPECTED_SITE_ASSET: " + name);
   record(app + "site/assets/" + name);
 }
-const frozenBytes = name => run("git", ["show", source + ":" + name]);
 const tracked = (...prefixes) => git("ls-tree", "-r", "--name-only", source, "--", ...prefixes).split("\n").filter(Boolean);
 const runtimeRoot = "runtime/runproof_runtime/";
 function pythonClosure(roots) {
-  return JSON.parse(run(python, ["-I", "-B", "-c", [
-    "import ast,json,pathlib,subprocess,sys",
-    "available,roots,commit=json.load(sys.stdin)",
-    "available=set(available)",
-    "seen=set()",
-    "while roots:",
-    " p=roots.pop()",
-    " if p in seen: continue",
-    " if p not in available: raise ValueError('Missing runtime input: '+p)",
-    " seen.add(p)",
-    " tree=ast.parse(subprocess.check_output(['git','show',commit+':'+p]))",
-    " folder=pathlib.PurePosixPath(p).parent",
-    " for node in ast.walk(tree):",
-    "  if not isinstance(node,ast.ImportFrom) or not node.level: continue",
-    "  parent=folder",
-    "  for _ in range(node.level-1): parent=parent.parent",
-    "  for name in ([node.module] if node.module else [a.name for a in node.names]):",
-    "   base=(parent/name.replace('.','/')).as_posix()",
-    "   for candidate in (base+'.py',base+'/__init__.py'):",
-    "    if candidate in available: roots.append(candidate)",
-    "print(json.dumps(sorted(seen)))",
-  ].join("\n")], { input: JSON.stringify([tracked("runtime"), roots, source]) }));
+  // Resolve only imports reached from these entry points. Keep a single Git
+  // reader alive as the Python AST traversal discovers each next dependency.
+  const program = String.raw`
+import ast, hashlib, json, pathlib, subprocess, sys
+
+available, roots, commit = json.load(sys.stdin)
+available = set(available)
+seen = set()
+with subprocess.Popen(["git", "cat-file", "--batch"], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as git:
+    while roots:
+        name = roots.pop()
+        if name in seen:
+            continue
+        if name not in available or "\n" in name or "\r" in name:
+            raise ValueError("Missing runtime input: " + name)
+        seen.add(name)
+        git.stdin.write((commit + ":" + name + "\n").encode())
+        git.stdin.flush()
+        oid, kind, length = git.stdout.readline().split()
+        size = int(length)
+        if kind != b"blob" or not 0 <= size <= 4 * 1024 * 1024:
+            raise ValueError("Invalid runtime input: " + name)
+        data = git.stdout.read(size)
+        if len(data) != size or git.stdout.read(1) != b"\n":
+            raise ValueError("Incomplete runtime input: " + name)
+        if hashlib.sha1(b"blob " + length + b"\0" + data).hexdigest().encode() != oid:
+            raise ValueError("Runtime object mismatch: " + name)
+        folder = pathlib.PurePosixPath(name).parent
+        for node in ast.walk(ast.parse(data)):
+            if not isinstance(node, ast.ImportFrom) or not node.level:
+                continue
+            parent = folder
+            for _ in range(node.level - 1):
+                parent = parent.parent
+            for module in ([node.module] if node.module else [a.name for a in node.names]):
+                base = (parent / module.replace(".", "/")).as_posix()
+                for candidate in (base + ".py", base + "/__init__.py"):
+                    if candidate in available:
+                        roots.append(candidate)
+if git.returncode:
+    raise ValueError("Git dependency read failed")
+print(json.dumps(sorted(seen)))
+`;
+  return JSON.parse(run(python, ["-I", "-B", "-c", program], {
+    input: JSON.stringify([tracked("runtime"), roots, source]),
+  }));
 }
 let sourceFixtures = {};
 if (complete) {
@@ -145,13 +169,6 @@ if (complete) {
       "requirements.txt"]
       .map(name => "integrations/jiuwenswarm/" + name),
   ];
-  for (const name of [...appFiles, ...configVerifier, ...batchVerifier]) copy(app + name, frozenBytes(name));
-  for (const name of support) copy(app + name, frozenBytes("demo/competition-bundle/" + name));
-  copy("app/bundle-manifest.json", Buffer.from(JSON.stringify({
-    schema: "runproof-competition-complete/v1", source_commit: source,
-    members: entries.filter(e => e.path.startsWith("app/site/")).map(e => ({ ...e, path: e.path.slice(4) })),
-  }) + "\n"));
-
   const allResearch = tracked(entry).filter(p => /\/pge_r110_[a-z_]+\.py$/.test(p));
   const platform = ["agent.py", "agent_contract.py", "deepseek_provider.py", "runner.py", "durable_worker.py",
     "verifier.py", "evaluation.py"].map(name => runtimeRoot + name);
@@ -159,10 +176,18 @@ if (complete) {
     ...batchVerifier, "demo/decision_review.html",
     ...tracked("web/src", "control-plane/src", "control-plane/pom.xml", "integrations/jiuwenswarm",
       "runtime/requirements.txt", "demo/competition-bundle")]);
+  const files = committedFiles(source, sources, run);
+  for (const name of [...appFiles, ...configVerifier, ...batchVerifier]) copy(app + name, files.get(name));
+  for (const name of support) copy(app + name, files.get("demo/competition-bundle/" + name));
+  copy("app/bundle-manifest.json", Buffer.from(JSON.stringify({
+    schema: "runproof-competition-complete/v1", source_commit: source,
+    members: entries.filter(e => e.path.startsWith("app/site/")).map(e => ({ ...e, path: e.path.slice(4) })),
+  }) + "\n"));
+
   const fixtureCopies = new Map();
   for (const name of sources) {
     if (!name.startsWith("web/src/") || !/\.tsx?$/.test(name)) continue;
-    const bytes = frozenBytes(name).toString();
+    const bytes = files.get(name).toString();
     for (const [, relative] of bytes.matchAll(/(?:from\s+|import\s*)["'](\.[^"']+\.json)(?:\?raw)?["']/g)) {
       const input = path.posix.normalize(path.posix.join(path.posix.dirname(name), relative));
       if (input.startsWith("runtime/reviewed-") || input === "demo/rpf-19-golden-demo-v1.json") {
@@ -174,9 +199,10 @@ if (complete) {
     }
   }
   sourceFixtures = Object.fromEntries(fixtureCopies);
-  for (const name of sources) copy("source/" + name, frozenBytes(name));
-  for (const [name, dest] of fixtureCopies) copy(dest, frozenBytes(name));
-  copy("START_HERE.zh-CN.md", frozenBytes("demo/competition-bundle/README-COMPLETE.zh-CN.md"));
+  for (const [name, bytes] of files) copy("source/" + name, bytes);
+  const fixtures = committedFiles(source, fixtureCopies.keys(), run);
+  for (const [name, dest] of fixtureCopies) copy(dest, fixtures.get(name));
+  copy("START_HERE.zh-CN.md", files.get("demo/competition-bundle/README-COMPLETE.zh-CN.md"));
   copy("ARCHITECTURE.md", Buffer.from([
     "# RunProof EffectWitness", "",
     "app/ is the offline reference Agent, Controller, SQLite ports, readback and Witness CLI.",
@@ -199,8 +225,9 @@ if (complete) {
   }
   copy("LICENSES.md", Buffer.from(notices.join("\n")));
 } else {
-  for (const name of runtime) copy(name, frozenBytes(name));
-  for (const name of support) copy(name, fs.readFileSync(path.join(here, name)));
+  const files = committedFiles(source, [...runtime, ...support.map(name => "demo/competition-bundle/" + name)], run);
+  for (const name of runtime) copy(name, files.get(name));
+  for (const name of support) copy(name, files.get("demo/competition-bundle/" + name));
 }
 entries.sort((a, b) => a.path.localeCompare(b.path, "en"));
 
