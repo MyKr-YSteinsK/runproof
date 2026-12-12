@@ -1,5 +1,6 @@
 """Read and prepare ordinary files for one local evidence registration."""
 from contextlib import ExitStack
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -88,6 +89,29 @@ def registration_bytes(value):
     return (json.dumps(value, indent=2) + "\n").encode("utf-8")
 
 
+def read_connector_bytes(root, path, digest):
+    """Treat the previous desktop configuration strictly as data, even with a matching pin."""
+    if not SHA256.fullmatch(digest.lower()):
+        raise ValueError("CONNECTOR_DIGEST_INVALID")
+    path = Path(path).absolute()
+    try:
+        parent = require_received_directory(root, path.parent, allow_local_root=True)
+        raw = read_saved_file(parent / path.name, 65536)
+    except (OSError, ValueError) as error:
+        raise ValueError("CONNECTOR_FILE_UNAVAILABLE") from error
+    if len(raw) > 65536:
+        raise ValueError("CONNECTOR_FILE_TOO_LARGE")
+    if sha256(raw).hexdigest() != digest.lower():
+        raise ValueError("CONNECTOR_DIGEST_MISMATCH")
+    return raw
+
+
+def local_registration(root, owner, name, arguments):
+    return {"name": name, "enabled": True, "transport": "stdio", "command": sys.executable,
+            "args": ["-B", "-m", "integrations.jiuwenswarm.mcp_readonly", *arguments],
+            "cwd": str(owner), "env": owner_environment(root, owner)}
+
+
 def prepare_entry(root, scope, name, arguments, files, *, save_entry=False, desktop=False):
     """Publish one registration after all checked bytes have been copied."""
     require_scope(scope)
@@ -100,9 +124,7 @@ def prepare_entry(root, scope, name, arguments, files, *, save_entry=False, desk
         part.mkdir(mode=0o700, exist_ok=True)
         _require_directory(part)
     owner = parent / uuid4().hex
-    env = owner_environment(root, owner)
-    entry = {"name": name, "enabled": True, "transport": "stdio", "command": sys.executable,
-             "args": ["-B", "-m", "integrations.jiuwenswarm.mcp_readonly", *arguments], "cwd": str(owner), "env": env}
+    entry = local_registration(root, owner, name, arguments)
     if save_entry:
         files = files | {"entry.json": registration_bytes(entry)}
         if desktop:

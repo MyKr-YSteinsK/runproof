@@ -112,6 +112,14 @@ Check for `verified_connections` of 1 on the probe. Registration creates a separ
 
 The exercise has conflicting readbacks in batches 1 and 3. Both commands exit 2 with four unresolved requests in the group, even if you select the confirmed request. An invalid kit or unknown key exits 3. To compare the same brief independently, use `python -E -S -B -X utf8 -m integrations.openjiuwen.investigate_series --kit $kit $kitPin --investigate-key $key --agent-brief`. No result authorizes a write or a replay.
 
+To verify the **saved** desktop file, set `$connector` and `$connectorPin` from your retained registration record. Keep `entry.json` with the original registration. Test the saved connector and close and reopen the connection.
+
+```powershell
+& $mcpPython -E -s -B -X utf8 -m integrations.jiuwenswarm.prepare_series --kit $kit $kitPin --investigate-key $key --probe --connector $connector $connectorPin --reconnect --summary en-US
+```
+
+Both sessions must agree with the local verifier. Check for `verified_connections` of 2. A rejection after one success reports 1 and withholds the earlier verdict. If the project, interpreter or file moved, check the original evidence and create a separate registration for the new location.
+
 ## Import a received batch in WorkSwarm Desktop
 
 With the verified MCP interpreter and the received directory still available, generate the desktop connector JSON from the RunProof root.

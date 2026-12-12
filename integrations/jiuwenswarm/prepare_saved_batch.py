@@ -11,7 +11,7 @@ from integrations.openjiuwen.batch_handoff import verify
 
 from runtime.runproof_runtime.effectwitness.product_local_contracts import strict
 
-from .saved_files import (DEFAULT_SCOPE, SHA256, owner_environment, prepare_entry, read_saved_file, registration_bytes,
+from .saved_files import (DEFAULT_SCOPE, owner_environment, prepare_entry, read_connector_bytes, registration_bytes,
                           require_received_directory, require_saved_owner, require_scope, workswarm_connector)
 
 
@@ -43,19 +43,7 @@ def prepare_handoff(directory, index_sha256, *, scope, save_entry=False):
 
 
 def read_connector(path, digest, index_pin):
-    """Treat the previous desktop configuration strictly as data, even with a matching pin."""
-    if not SHA256.fullmatch(digest.lower()):
-        raise ValueError("CONNECTOR_DIGEST_INVALID")
-    path = Path(path).absolute()
-    try:
-        parent = require_received_directory(ROOT, path.parent, allow_local_root=True)
-        raw = read_saved_file(parent / path.name, 65536)
-    except (OSError, ValueError) as error:
-        raise ValueError("CONNECTOR_FILE_UNAVAILABLE") from error
-    if len(raw) > 65536:
-        raise ValueError("CONNECTOR_FILE_TOO_LARGE")
-    if sha256(raw).hexdigest() != digest.lower():
-        raise ValueError("CONNECTOR_DIGEST_MISMATCH")
+    raw = read_connector_bytes(ROOT, path, digest)
     try:
         value = strict(raw)
         server = value["mcpServers"]["runproof-saved-batch"]

@@ -515,6 +515,86 @@ class SeriesTests(unittest.TestCase):
             else:
                 self.assertEqual(result, {"status": "REJECTED", "reason": "SERIES_MCP_RESULT_MISMATCH"})
 
+    def saved_connector(self):
+        from ci.series_practice import EXERCISE
+        from integrations.jiuwenswarm import prepare_series
+
+        kit = self.local / "my kit.json"
+        kit.write_bytes(EXERCISE.read_bytes())
+        self.enterContext(patch.object(prepare_series, "ROOT", self.root))
+        self.enterContext(patch.object(prepare_series, "version", return_value="local"))
+        key = SAVE + ":CHECKOUT-71"
+        source = (str(kit), digest(kit))
+        entry, expected = prepare_series.prepare(source, key, scope="tests", save=True)
+        connector = Path(entry["cwd"]) / "workswarm.json"
+        args = ["--kit", *source, "--investigate-key", key, "--probe", "--reconnect",
+                "--connector", str(connector), digest(connector)]
+        return prepare_series, args, connector, expected
+
+    def test_saved_connection_is_rebuilt_only_from_current_verified_inputs(self):
+        module, args, connector, expected = self.saved_connector()
+        data = connector.read_bytes()
+        previous = connector.with_name("entry.json")
+        entry = json.loads(previous.read_bytes())
+        with patch.object(module, "probe", return_value=expected) as probe, redirect_stdout(StringIO()) as text:
+            self.assertEqual(module.main(args), 2)
+            checked = json.loads(text.getvalue())
+            self.assertEqual((probe.await_count, checked["verified_connections"], checked["pending"]), (2, 2, 4))
+            self.assertEqual(checked["connector_sha256"], digest(connector))
+            launch = probe.call_args.args[0]
+            self.assertEqual(launch["command"], entry["command"])
+            self.assertEqual(launch["args"], entry["args"] + ["--owner-directory", entry["cwd"]])
+            self.assertEqual(launch["cwd"], str(self.root))
+        self.assertEqual(connector.read_bytes(), data)
+        fake = self.local / "other.json"
+        for mutation in ("command", "key", "extra", "env", "owner", "pin"):
+            value = json.loads(data)
+            server = value["mcpServers"][module.SERVER]
+            if mutation == "command":
+                server["command"] = "other"
+            if mutation == "key":
+                server["args"][7] = SAVE + ":BANNER-72"
+            if mutation == "extra":
+                server["args"].insert(3, "--unexpected")
+            if mutation == "env":
+                server["env"]["OTHER"] = "untrusted"
+            if mutation == "owner":
+                server["args"][-1] = str(previous.parent.with_name("1" * 32))
+            if mutation == "pin":
+                server["args"][5] = "0" * 64
+            fake.write_bytes(module.registration_bytes(value))
+            with self.subTest(mutation=mutation), patch.object(module, "probe") as probe, redirect_stdout(StringIO()):
+                self.assertEqual(module.main([*args[:-2], str(fake), digest(fake)]), 3)
+                probe.assert_not_called()
+        with patch.object(module, "probe") as probe, redirect_stdout(StringIO()):
+            self.assertEqual(module.main([*args[:-1], "0" * 64]), 3)
+            previous.write_bytes(b"changed")
+            self.assertEqual(module.main(args), 3)
+            probe.assert_not_called()
+
+    def test_reconnect_rechecks_the_selected_kit_registration_and_reply(self):
+        for changed in ("connector", "kit", "reply"):
+            with self.subTest(changed=changed):
+                module, args, connector, expected = self.saved_connector()
+                calls = []
+
+                async def change(entry, **options):
+                    calls.append(entry)
+                    if changed == "connector":
+                        connector.write_bytes(b"changed")
+                    elif changed == "kit":
+                        Path(args[1]).write_bytes(b"changed")
+                    elif len(calls) == 2:
+                        return expected | {"pending": 0}
+                    return expected
+
+                with patch.object(module, "probe", side_effect=change), redirect_stdout(StringIO()) as text:
+                    self.assertEqual(module.main(args), 3)
+                self.assertEqual(len(calls), 2 if changed == "reply" else 1)
+                refused = json.loads(text.getvalue())
+                self.assertEqual((refused["status"], refused["verified_connections"]), ("REJECTED", 1))
+                self.assertNotIn("cases", refused)
+
     def test_public_exercise_reproduces_from_inputs_and_never_includes_machine_configuration(self):
         from base64 import b64decode
         from ci.series_practice import EXERCISE, reproduce
