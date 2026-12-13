@@ -88,6 +88,109 @@ class CompetitionStartupTests(unittest.TestCase):
             self.assertEqual(self.interactive(path, "")[0], 3)
             self.assertFalse(path.exists())
 
+    def recorded_session(self):
+        self.offline_driver()
+        folder = self.root.parent / "rpf-462" / "checked"
+        status, _ = self.interactive(folder, "A follow\nC sequence\nB sequence\nC follow\nfinish\n")
+        self.assertEqual(status, 0)
+        return folder
+
+    def recheck(self, folder, *args, pin=None):
+        from demo import verify_refunds
+
+        if pin is None:
+            pin = sha256((folder / "manifest.json").read_bytes()).hexdigest()
+        output = StringIO()
+        with redirect_stdout(output), patch.object(jiuwen, "environment", side_effect=AssertionError("offline only")):
+            status = verify_refunds.main([str(folder), pin, *args])
+        result = strict(output.getvalue().encode())
+        self.assertEqual(status, 3 if result["status"] == "REJECTED" else 0)
+        if status:
+            self.assertFalse({"cases", "manual_review", "refund_attempts"}.intersection(result))
+        return result
+
+    def test_session_recheck_uses_original_records_without_an_sdk_or_writes(self):
+        from runtime.tests.test_effectwitness_timeout_experiment import fingerprint
+
+        folder = self.recorded_session()
+        original = fingerprint(folder)
+        result = self.recheck(folder)
+        self.assertEqual(result["status"], "REFUNDS_RECHECKED")
+        self.assertEqual(result["manual_review"], [2, 4])
+        self.assertEqual(result["refused"], [2, 3])
+        self.assertEqual((result["sessions"], result["refund_retries"]), (4, 0))
+        self.assertFalse(result["writes_authorized"])
+        self.assertEqual(result["cases"][1]["receipts_after_close"]["refund"], 1)
+        self.assertEqual(result["cases"][1]["finding_at_decision"], "UNRESOLVED")
+        self.assertEqual(self.recheck(folder, "--turn", "2")["cases"], result["cases"][1:2])
+        self.assertEqual(self.recheck(folder, "--turn", "5")["reason"], "TURN_OUT_OF_RANGE")
+        self.assertEqual(fingerprint(folder), original)
+
+    def test_session_recheck_fails_before_sqlite_for_a_bad_pin_or_replaced_file(self):
+        folder = self.recorded_session()
+        with patch.object(experiment, "verify_cell", side_effect=AssertionError("no SQLite before all pins")):
+            self.assertEqual(self.recheck(folder, pin="a" * 64)["reason"], "MANIFEST_DIGEST_MISMATCH")
+            db = folder / "turns/04/order.sqlite"
+            db.write_bytes((folder / "turns/01/order.sqlite").read_bytes())
+            bad = self.recheck(folder, "--turn", "1")
+            self.assertEqual((bad["reason"], bad["turn"]), ("TURN_FILE_MISMATCH", 4))
+            db.unlink()
+            self.assertEqual(self.recheck(folder)["reason"], "TURN_FILES")
+
+    def test_session_recheck_refuses_changed_decisions_audit_and_source_after_rehash(self):
+        folder = self.recorded_session()
+        path = folder / "manifest.json"
+        initial = path.read_bytes()
+        for key in ("source", "sdk", "audit", "result", "extra"):
+            manifest = strict(initial)
+            if key == "source":
+                manifest["source"]["timeout_experiment.py"] = "0" * 64
+            elif key == "sdk":
+                manifest["sdk"]["version"] = "unproven"
+            elif key == "audit":
+                manifest["audit"]["provider_requests"] = False
+            elif key == "result":
+                manifest["turns"][1]["result"]["controller_verdict"] = "APPROVED"
+            else:
+                manifest["writes_authorized"] = True
+            path.write_bytes(canonical(manifest))
+            self.assertEqual(self.recheck(folder)["status"], "REJECTED", key)
+
+    def test_session_recheck_requires_a_complete_ordered_set_of_distinct_sessions(self):
+        folder = self.recorded_session()
+        path = folder / "manifest.json"
+        initial = path.read_bytes()
+        for change in ("repeat", "reorder", "overlap", "missing", "invalid", "bool"):
+            manifest = strict(initial)
+            rows = manifest["turns"]
+            if change == "repeat":
+                rows[2]["result"]["session_id"] = rows[0]["result"]["session_id"]
+            elif change == "reorder":
+                rows[0], rows[1] = rows[1], rows[0]
+            elif change == "overlap":
+                rows[1]["start_ms"] = rows[0]["end_ms"] - 1
+            elif change == "missing":
+                rows.pop()
+            elif change == "invalid":
+                rows[1]["result"]["case"] = "../../01"
+            else:
+                rows[0]["start_ms"] = True
+            path.write_bytes(canonical(manifest))
+            self.assertEqual(self.recheck(folder)["status"], "REJECTED", change)
+        path.unlink()
+        self.assertEqual(self.recheck(folder, pin="1" * 64)["reason"], "SESSION_INCOMPLETE")
+
+    def test_session_recheck_does_not_accept_other_turn_database_with_updated_hash(self):
+        folder = self.recorded_session()
+        db = folder / "turns/04/order.sqlite"
+        db.write_bytes((folder / "turns/02/order.sqlite").read_bytes())
+        path = folder / "manifest.json"
+        manifest = strict(path.read_bytes())
+        manifest["turns"][3]["files"]["order.sqlite"] = sha256(db.read_bytes()).hexdigest()
+        path.write_bytes(canonical(manifest))
+        bad = self.recheck(folder)
+        self.assertEqual((bad["reason"], bad["turn"]), ("AUTHORITY_IDENTITY_MISMATCH", 4))
+
     def test_sdk_preparation_precedes_the_proposal_deadline(self):
         folder = self.root / "framework"
         home_before = Path.__dict__["home"]

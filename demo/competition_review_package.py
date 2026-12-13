@@ -41,6 +41,7 @@ SOURCES = (
     PRACTICE,
     *(name for _, name, _ in PRACTICE_COMPARISONS),
     "demo/check_competition.py", "demo/config_save_comparison.py", "demo/openjiuwen_score.py", "demo/openjiuwen_session.py",
+    "demo/verify_refunds.py",
     "demo/decision_replay.py", "demo/decision_replay.html", "demo/decision_questions.py",
     "demo/decision_review.py", "demo/decision_review.html", "demo/decision_versions.py", "demo/decision_versions.html", "demo/decision_peers.html",
     "demo/rpf133_offline.py", "demo/rehearsal_brief.py", "demo/rpf-133/index.html",
