@@ -5,7 +5,7 @@
 .dv-inbox > header, .dq-inbox-title { justify-content: space-between; }
 .dv-inbox h2, .dq-inbox-title h2 { margin: 0; }
 .dv-inbox > form { padding: 0; }
-.dv-inbox .dq-inputs { grid-template-columns: repeat(auto-fit,minmax(min(100%,265px),1fr)); }
+.dv-inbox .dq-inputs, .dq-inputs:has(#dq-reply-3) { grid-template-columns: repeat(auto-fit,minmax(min(100%,265px),1fr)); }
 .dv-inbox .dq-filter { padding: 0; }
 .dv-inbox .dq-filter button { min-height: 44px; }
 

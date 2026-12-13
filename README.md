@@ -6,9 +6,9 @@ An **Agent Reliability** project for tool calls that change business state. A re
 
 ## See the three outcomes
 
-[Try six timeouts](docs/项目源文件/RUNBOOK.md#先做六题再核对建议) at `/effectwitness/workbench?view=decisions`. Decide from the observations available at the time, then inspect the later receipts. You can also share an anonymous task with an external Agent, compare two replies and recover their original bytes after verifying the review against both source records.
+[Try six timeouts](docs/项目源文件/RUNBOOK.md#先做六题再核对建议) at `/effectwitness/workbench?view=decisions`. Decide from the observations available at the time, then inspect the later receipts. You can also share an anonymous task with an external Agent, compare up to three replies side by side and download each original. Check where two replies suggest the same unsafe retry, even if a third recommends waiting. Reviews for one or two replies can be independently verified against both source records.
 
-With only `agent-task.json` and a reply, [check the six answers before returning them](docs/项目源文件/RUNBOOK.md#先做六题再核对建议) using `--check-advice`. This checks the format and task identity. Grading requires both original scenarios.
+With only `agent-task.json` and a reply, [check the six answers before returning them](docs/项目源文件/RUNBOOK.md#先做六题再核对建议) using `--check-advice` with `--explain en-US`. This checks the format and task identity. Grading requires both original scenarios.
 
 [Check regressions](docs/项目源文件/RUNBOOK.md#检查改版风险) at `/effectwitness/workbench?view=decisions&mode=versions`. The candidate improves from 4/6 to 5/6 but proposes retrying a refund whose outcome is unknown. Follow the case to the retest or compare your own pinned replies. The recorded openJiuwen runs use fixed rules. No proposal sends a refund.
 

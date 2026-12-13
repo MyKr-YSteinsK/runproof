@@ -3,7 +3,7 @@ import type { Label } from "./DecisionExercise";
 import { openDecisionPage, type ReviewKind } from "./decisionVerdict";
 import { openReplies, RepairableReply, practicePin, type Handout, type Reply } from "./decisionFiles";
 import { ReplyRepair } from "./ReplyRepair";
-import { reviewDecisions } from "./decisionAssessment";
+import { comparePeers, reviewDecisions } from "./decisionAssessment";
 import { DecisionReview } from "./DecisionReview";
 import { useTrace } from "./DecisionTrace";
 import { DecisionInput, errorMessage, useFileCheck, type PinnedFile } from "./DecisionInput";
@@ -14,7 +14,8 @@ type Props = { input: Handout; l: Label };
 
 function Received({ input, l, replies }: Props & { replies: Reply[] }) {
   const trace = useTrace(input);
-  return <DecisionReview input={input} review={reviewDecisions(input, replies)}
+  const review = replies.length === 3 ? comparePeers(input, replies) : reviewDecisions(input, replies);
+  return <DecisionReview input={input} review={review}
     labels={replies.map((_, i) => l("收到的答卷 ", "Received reply ") + (i + 1))} l={l} trace={trace} />;
 }
 
@@ -23,11 +24,12 @@ export function DecisionInbox({ input, l, versions, initialPage }: Props & { ver
   const { reset, check, outcome } = useFileCheck<{ replies: Reply[]; kind: ReviewKind; pin?: string }>();
   const [page, setPage] = useState(initialPage);
   const pair = files.length === 2;
-  const switchInput = (count: 1 | 2 | "page") => {
+  const triple = files.length === 3;
+  const switchInput = (count: 1 | 2 | 3 | "page") => {
     if ((page ? "page" : files.length) === count) return;
     reset();
-    const first = page || count === "page" ? { pin: "" } : files[0];
-    setFiles(count === 2 ? [first, { pin: "" }] : [first]);
+    const previous = page || count === "page" ? [] : files;
+    setFiles(Array.from({ length: count === "page" ? 1 : count }, (_, i) => previous[i] ?? { pin: "" }));
     setPage(count === "page");
   };
   const ready = files.every(f => f.file && f.pin.trim());
@@ -52,13 +54,16 @@ export function DecisionInbox({ input, l, versions, initialPage }: Props & { ver
       <code>SHA-256 {input.pin}</code></details>
     <form onSubmit={submit}>
       <div className="dq-filter" role="group" aria-label={l("答卷数量", "Reply count")}>
-        <button type="button" aria-pressed={!page && !pair} onClick={() => switchInput(1)}>{l("单份核对", "One reply")}</button>
+        <button type="button" aria-pressed={!page && files.length === 1} onClick={() => switchInput(1)}>{l("单份核对", "One reply")}</button>
         <button type="button" aria-pressed={pair} onClick={() => switchInput(2)}>{l("两份对照", "Compare two")}</button>
+        <button type="button" id="dq-three" aria-pressed={triple} onClick={() => switchInput(3)}>{l("三份横向对照", "Compare three")}</button>
         {input.pin === practicePin && <button type="button" aria-pressed={page} onClick={() => switchInput("page")}>
           {l("核对复核页或改版报告", "Check review or version report")}</button>}
       </div>
       {page && <p>{l("普通复核页和两版、三版改版报告都可核对。请单独取得整页指纹，先不要打开 HTML。这里只读文件字节，用内置样本重新生成并比较整页。独立复算仍需两组原件。",
         "For reviews or version reports with two or three replies, obtain the page digest separately. Leave the HTML closed. Compare its bytes with a reconstruction from the built-in sample. Independent verification still requires both original sources.")}</p>}
+      {triple && <p>{l("三份答卷并列核对，编号只代表下方位置。每份都按当时的证据判断，两份或三份选同一项也可能出错。",
+        "The numbers identify file slots only. Each reply is checked against the original evidence. Even unanimous advice can be wrong.")}</p>}
       <div className="dq-inputs">
         {files.map((entry, i) => <DecisionInput key={page ? "document" : i} l={l} page={page}
           name={page ? "dq-document" : "dq-reply-" + (i + 1)}
@@ -69,6 +74,7 @@ export function DecisionInbox({ input, l, versions, initialPage }: Props & { ver
       </div>
       <button type="submit" className="dq-next" disabled={!ready || busy} id="dq-receive">
         {busy ? l("正在核对…", "Checking…") : page ? l("在本机重建并比对", "Rebuild and compare locally")
+          : triple ? l("核对三份答卷", "Check all three replies")
           : pair ? l("核对两份答卷", "Check both replies") : l("核对答卷", "Check reply")}</button>
       {outcome.status === "error" && !draft && <p role="alert">
         {page ? errorMessage(outcome.code, l, true) : l("答卷 ", "Reply ") + index + " · " + errorMessage(reason, l)}</p>}

@@ -22,6 +22,8 @@
 | 配置保存原件与补件 | `.local/rpf-453/before.json` 与 `verified.json` 逐条保存两种语言的输出和退出码。 |
 | 第三方独立程序及错件 | `.local/rpf-454/third-check.py` 从手册取示例。`source-receipts.json`、`review-receipts.json` 和 `web-receipts.json` 分别记录源码和两个接收目录的命令、时间及结果。 |
 | 产品检查组件和交付 | `.local/rpf-455/verified-actions.json` 为组件提交，`contract.log` 为工作流差异检查。`packages-final.json` 为两个包的指纹和来源。`delivery.json` 汇总最终提交和检查，`evidence-index.json` 为证据文件索引。 |
+| 匿名答卷被退回 | `.local/rpf-456/before.json`、`verified.json` 留存自查前后结果，`anonymous/` 为合成输入。`.local/rpf-457/repaired.json` 和 `repaired-fixed.json` 记录键盘修订过程和另存的原文件。 |
+| 并排复核三份答卷 | `.local/rpf-458/baseline.log` 对应三套 SDK 原答卷，`received-peers.json` 记录结果和三次下载指纹，`received-repair.json` 记录重新交卷，`grade.log` 为独立判分。`gate-review.log` 记录门禁组件逐处变更的反例。`packages-final.json`、`delivery.json` 和 `evidence-index.json` 定位接收目录、提交、检查及证据。 |
 
 ## 六题答卷与复核页
 

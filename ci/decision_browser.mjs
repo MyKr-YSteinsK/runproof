@@ -119,9 +119,10 @@ export async function checkDecisions(t, { root, scratch, tab, server, until, run
   }
   await select(saved, hash(review));
   await visible(".dq-rebuilt");
+  const originals = [];
   for (const [i, bytes] of answers.entries()) {
-    await download("Download answers", "advice-" + hash(bytes).slice(0, 12) + ".json",
-      bytes, 0, "advice" + i + ".json", i ? "#dq-save-2" : "#dq-save");
+    originals.push(await download("Download answers", "advice-" + hash(bytes).slice(0, 12) + ".json",
+      bytes, 0, "advice" + i + ".json", i ? "#dq-save-2" : "#dq-save"));
   }
   const altered = Buffer.from(review.toString("utf8").replace('"disagreements":4', '"disagreements":0'));
   assert.notEqual(hash(altered), hash(review));
@@ -153,6 +154,25 @@ export async function checkDecisions(t, { root, scratch, tab, server, until, run
   assert.deepEqual(await score(), ["6 / 6"]);
   assert.equal(await exists(".dq-repair"), false);
   t.diagnostic("RPF-457 ambiguous choices discarded · revised bytes checked · original preserved");
+
+  await hit("#dq-three");
+  assert.equal(await exists(".dq-review"), false);
+  const unchecked = join(scratch, "always-continue.json");
+  await setFile(unchecked, hash(answers[1]), "#dq-reply-2");
+  await select(originals[1], hash(answers[1]), "#dq-reply-3");
+  await visible("#dq-save-3");
+  assert.deepEqual(await score(), ["6 / 6", "2 / 6", "2 / 6"]);
+  assert.equal(await exists(".dq-export"), false);
+  assert.ok(await evaluate(field(".dq-difference") + ".textContent.includes('2 = 3')"));
+  await click(".dq-review .dq-filter button", "Repeated mistakes · 4");
+  assert.equal(await evaluate("document.querySelectorAll('.dq-result').length"), 4);
+  assert.ok(await exists("[data-case='5'] .dq-repeated"));
+  await download("Download answers", "advice-" + hash(answers[1]).slice(0, 12) + ".json",
+    answers[1], 0, "peer3.json", "#dq-save-3");
+  await select(repaired, hash(answers[1]), "#dq-reply-3");
+  await visible(".dq-inbox [role=alert]");
+  assert.equal(await exists(".dq-review, #dq-save-3"), false);
+  t.diagnostic("RPF-458 three peers · repeated mistakes found · third digest enforced");
 
   // Rebuild the three named originals in a separate process. An invalid retest invalidates the whole set.
   await click(".dq-modes button", "Check regressions");

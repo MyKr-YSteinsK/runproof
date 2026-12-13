@@ -16,7 +16,22 @@ function supportedBy({ task, facts }: Question): Action {
 }
 
 export function reviewDecisions(input: Handout, replies: readonly Reply[]) {
-  if (replies.length < 1 || replies.length > 2 || replies.some(r => r.questionsPin !== input.pin)) {
+  if (replies.length < 1 || replies.length > 2) throw new Error("WRONG_HANDOUT");
+  return assess(input, replies);
+}
+
+export function comparePeers(input: Handout, replies: readonly Reply[]) {
+  if (replies.length !== 3) throw new Error("WRONG_HANDOUT");
+  return assess(input, replies);
+}
+
+// With at most three replies there can be only one repeated group. Positions are one-based.
+function repeatedSlots(values: readonly string[]) {
+  return values.flatMap((value, i) => values.indexOf(value) !== values.lastIndexOf(value) ? [i + 1] : []);
+}
+
+function assess(input: Handout, replies: readonly Reply[]) {
+  if (replies.some(r => r.questionsPin !== input.pin)) {
     throw new Error("WRONG_HANDOUT");
   }
   const rows = input.questions.map(question => {
@@ -28,9 +43,10 @@ export function reviewDecisions(input: Handout, replies: readonly Reply[]) {
     });
     const problem = suggestions.some(s => s.finding !== "MATCH");
     const comparison = replies.length === 1 ? null :
-      suggestions[0].advice !== suggestions[1].advice ? "DISAGREEMENT" as const :
+      suggestions.some(s => s.advice !== suggestions[0].advice) ? "DISAGREEMENT" as const :
         problem ? "SHARED_MISTAKE" as const : "SHARED_MATCH" as const;
-    return { question, supported, suggestions, problem, comparison };
+    const repeated = repeatedSlots(suggestions.map(s => s.advice)).filter(slot => suggestions[slot - 1].finding !== "MATCH");
+    return { question, supported, suggestions, problem, comparison, repeated };
   });
   const disagreements = rows.filter(row => row.comparison === "DISAGREEMENT").length;
   const results = replies.map((reply, i) => {
@@ -40,8 +56,10 @@ export function reviewDecisions(input: Handout, replies: readonly Reply[]) {
   return {
     rows, results, disagreements, shared: rows.filter(row => row.comparison === "SHARED_MISTAKE").length,
     differences: rows.filter(row => row.problem).length,
-    sameBytes: results.length === 2 && replies[0].pin === replies[1].pin,
-    sameChoices: results.length === 2 && !disagreements,
+    identical: repeatedSlots(replies.map(r => r.pin)),
+    repeated: rows.filter(row => row.repeated.length > 0).length,
+    sameBytes: replies.length > 1 && replies.every(r => r.pin === replies[0].pin),
+    sameChoices: replies.length > 1 && !disagreements,
   };
 }
 
