@@ -367,6 +367,43 @@ class CompetitionStartupTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "UNKNOWN_ENGINE"):
             answer("unknown")
 
+    def test_missing_answer_sdk_is_distinct_from_a_workflow_failure(self):
+        from demo import decision_questions
+        from integrations.openjiuwen import answer_questions as agent
+
+        self.enterContext(patch.object(agent.q, "LOCAL", self.root))
+        handout, dest = self.root / "questions.json", self.root / "advice.json"
+        handout.write_bytes(canonical(decision_questions.questions(self.decision_sources())))
+        pin = sha256(handout.read_bytes()).hexdigest()
+
+        def check(engine, failure, reason, digest=pin):
+            out = StringIO()
+            with patch.object(agent, "_local_engine", side_effect=failure) as sdk, redirect_stdout(out):
+                code = agent.main([str(handout), digest, "--engine", engine, "--save-advice", str(dest)])
+            self.assertEqual((code, strict(out.getvalue().encode())), (3, {"status": "REJECTED", "reason": reason}))
+            self.assertFalse(dest.exists())
+            return sdk
+
+        for engine, module in (("langgraph", "langgraph"), ("pydantic-ai", "pydantic_ai")):
+            missing = ModuleNotFoundError("private path", name=module)
+            with patch.dict(sys.modules, {module: None}):
+                check(engine, missing, module.upper() + "_SDK_NOT_FOUND")
+                if engine == "pydantic-ai":
+                    # Exercise the actual adapter, including its early handout read.
+                    with redirect_stdout(StringIO()) as out:
+                        code = agent.main([str(handout), pin, "--engine", engine, "--save-advice", str(dest)])
+                    self.assertEqual((code, strict(out.getvalue().encode())["reason"]), (3, "PYDANTIC_AI_SDK_NOT_FOUND"))
+                    self.assertFalse(dest.exists())
+            check(engine, ModuleNotFoundError("private path", name="other"), "ADVICE_UNAVAILABLE")
+            check(engine, missing, "PACKET_DIGEST_MISMATCH", "0" * 64).assert_not_called()
+
+            def after_read(name, read, suggest):
+                read()
+                raise missing
+
+            with patch.object(agent, "find_spec", return_value=object()):
+                check(engine, after_read, "ADVICE_UNAVAILABLE")
+
     def test_duplicate_answer_options_never_run_an_engine(self):
         from integrations.openjiuwen import answer_questions as agent
 

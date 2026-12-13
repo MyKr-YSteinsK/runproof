@@ -141,6 +141,8 @@ $inputs = @($refundFolder, '--expect-report-sha256', $refundReportPin, '--config
 
 默认只用标准库。若已有对应隔离环境，用它的解释器和 `-E -s`，每条命令选一种框架。openJiuwen 0.1.21 加 `--engine openjiuwen --audit-dir .local/new-audit`，每次换新的审计目录。LangGraph 1.3.2 加 `--engine langgraph`，Pydantic AI 2.57.0 加 `--engine pydantic-ai`。这些工作流只返回建议，不调用付费模型。
 
+如果退出 3 且收到 `LANGGRAPH_SDK_NOT_FOUND` 或 `PYDANTIC_AI_SDK_NOT_FOUND`，当前解释器找不到所选框架，策略没有运行。先核对解释器路径和小写 `-s`。大写 `-S` 会跳过已安装的包。openJiuwen 另查隔离环境与版本锁。若只报 `ADVICE_UNAVAILABLE`，不能断定是少装了框架。工具不会自动换成普通 Python 答题。
+
 **在已核对的同题离线包中复算**。把原答卷复制到包内 `.local`。将三份答卷独立取得的指纹分别填入 `$oldPin`、`$newPin`、`$retestPin`。按顺序执行，用第一份、第二份输出的 `review.sha256` 分别设置 `$pairPin` 和 `$trialPin`。异地收件要单独核对来源和指纹。收到版本页时先查验字节，勿直接打开陌生 HTML。
 
 ```powershell

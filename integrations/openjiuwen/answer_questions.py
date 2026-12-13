@@ -3,6 +3,7 @@
 import argparse
 from hashlib import sha256
 from importlib.metadata import version
+from importlib.util import find_spec
 from pathlib import Path
 import re
 
@@ -100,7 +101,16 @@ def answer(raw, strategy, run=None, *, engine=None):
         replies.append(canonical(response))
         return {"advice": response}
 
-    output = run(read, suggest) if run is not None else _local_engine(engine, read, suggest)
+    try:
+        output = run(read, suggest) if run is not None else _local_engine(engine, read, suggest)
+    except ModuleNotFoundError as error:
+        # Pydantic AI prepares the handout before importing its SDK. A prepared
+        # input alone does not imply that the policy ran.
+        module = engine.replace("-", "_")
+        if (not replies and engine in ("langgraph", "pydantic-ai")
+                and error.name == module and find_spec(module) is None):
+            raise ValueError(module.upper() + "_SDK_NOT_FOUND") from None
+        raise
     if calls != ["read", "suggest"] or len(replies) != 1:
         raise ValueError("WORKFLOW_REPLY_MISMATCH")
     return _checked_reply(output, engine, replies[0])
