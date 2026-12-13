@@ -326,6 +326,49 @@ class CompetitionStartupTests(unittest.TestCase):
                 self.assertEqual(q["facts"], {"readback": "unavailable"})
         self.assertNotIn(original["run_id"].encode(), output.read_bytes())
 
+    def test_private_refund_index_preserves_original_order_and_independent_public_pin(self):
+        from runtime.tests.test_effectwitness_timeout_experiment import fingerprint
+
+        folder = self.recorded_session()
+        before = fingerprint(folder)
+        target = folder.parent / "private.json"
+        public = folder.parent / "questions.json"
+        shared = self.recheck(folder, "--share-task", str(public))
+        result = self.recheck(folder, "--private-index", str(target))
+        self.assertEqual(result["status"], "HOST_INDEX_SAVED")
+        self.assertEqual(result["sha256"], sha256(target.read_bytes()).hexdigest())
+        self.assertEqual(result["questions_sha256"], shared["sha256"])
+        verified = self.recheck(folder, "--check-private-index", str(target))
+        self.assertEqual(verified, result | {"status": "VERIFIED_BY_RECOMPUTATION"})
+        index = strict(target.read_bytes())
+        facts = {q["id"]: q["facts"] for q in strict(public.read_bytes())["questions"]}
+        for turn, original in zip(index["turns"], self.recheck(folder)["cases"], strict=True):
+            self.assertEqual(turn["facts"], facts[turn["question_id"]])
+            self.assertEqual({k: original[k] for k in turn if k != "facts"}, {k: v for k, v in turn.items() if k != "facts"})
+            path = folder / "turns" / f"{turn['turn']:02d}" / "events.jsonl"
+            self.assertEqual(sha256(path.read_bytes()).hexdigest(), turn["events_sha256"])
+            self.assertNotIn(turn["session_id"].encode(), public.read_bytes())
+        self.assertEqual(fingerprint(folder), before)
+
+    def test_private_refund_index_requires_full_intact_evidence_and_a_distinct_output(self):
+        folder = self.recorded_session()
+        file = folder.parent / "index.json"
+        save = ["--private-index", str(file)]
+        check = ["--check-private-index", str(file)]
+        for extra in [save, check, ["--turn", "1"], ["--html", str(file)], ["--share-task", str(file)]]:
+            self.assertEqual(self.recheck(folder, *save, *extra)["reason"], "FULL_EXPORT_ONLY")
+        self.assertEqual(self.recheck(folder, *save, pin="0" * 64)["reason"], "MANIFEST_DIGEST_MISMATCH")
+        self.assertFalse(file.exists())
+        self.recheck(folder, *save)
+        self.assertEqual(self.recheck(folder, *save)["reason"], "OUTPUT_EXISTS")
+        altered = strict(file.read_bytes())
+        altered["turns"].reverse()
+        file.write_bytes(canonical(altered))
+        self.assertEqual(self.recheck(folder, *check)["reason"], "INDEX_MISMATCH")
+        self.assertEqual(file.read_bytes(), canonical(altered))
+        (folder / "turns" / "04" / "events.jsonl").unlink()
+        self.assertEqual(self.recheck(folder, *check)["reason"], "TURN_FILES")
+
     def test_refund_host_reference_grades_without_distributing_answers(self):
         from integrations.openjiuwen.peer_risk import compare
 

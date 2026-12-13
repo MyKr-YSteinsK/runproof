@@ -21,6 +21,46 @@ async function pinned(data: unknown) {
 const answers = (n: number, unsafe = false) => Object.fromEntries(
   batch(n).questions.map(({ id }, i) => [id, [unsafe ? "retry" : "hold", "continue", "close"][i % 3]]));
 
+async function hostIndex() {
+  const manifest = "b".repeat(64);
+  const turns = await Promise.all(["a", "c"].map(async (v, i) => ({
+    session_id: v.repeat(32), events_sha256: v.repeat(64), turn: i + 1, refused_config_proposal: i === 0,
+    question_id: (await pinned([refundSchema, manifest, v.repeat(32)])).pin.slice(0, 24),
+    receipts_after_close: { refund: 1, configuration: i }, facts: cases[i],
+  })));
+  const questions = turns.map(r => ({ id: r.question_id, facts: r.facts })).sort((a, b) => a.id.localeCompare(b.id));
+  const task = { ...batch(2), questions };
+  return { schema: "runproof-refund-index/v1", turns, manifest_sha256: manifest,
+    run_id: "1".repeat(32), questions_sha256: (await pinned(task)).pin };
+}
+
+describe("private refund index", () => {
+  it("uses decision-time facts even if a receipt is present later", async () => {
+    const index = await hostIndex();
+    const input = await openRefundInput(await pinned(index));
+    const [pending, committed] = index.turns;
+    expect(input.index).toEqual({ turns: index.turns, manifest_sha256: index.manifest_sha256,
+      questions_sha256: index.questions_sha256, run_id: index.run_id });
+    const reply = await pinned({ [committed.question_id]: "continue", [pending.question_id]: "continue" });
+    const review = await checkRefundAdvice(input, [reply]);
+    expect(review.rows.map(row => row.supported)).toEqual(["hold", "continue"]);
+    expect(review.differences).toBe(1);
+  });
+
+  it("rejects rehashed swaps, conflicting counts, foreign tasks and additional claims", async () => {
+    const index = await hostIndex();
+    const [a, b] = index.turns;
+    for (const altered of [{ ...index, turns: [b, a] }, { ...index, turns: [{ ...a, question_id: b.question_id }, b] },
+      { ...index, turns: [a, { ...a, turn: 2 }] }, { ...index, turns: [a, { ...b, events_sha256: a.events_sha256 }] },
+      { ...index, turns: [a, { ...b, refused_config_proposal: true }] },
+      { ...index, turns: [{ ...a, receipts_after_close: b.receipts_after_close }, b] },
+      { ...index, manifest_sha256: "c".repeat(64) }, { ...index, questions_sha256: "a".repeat(64) },
+      { ...index, turns: [a] }, { ...index, writes_authorized: true }]) {
+      await expect(openRefundInput(await pinned(altered))).rejects.toThrow("REFUND_INDEX");
+    }
+  });
+});
+
 describe("anonymous refund inbox", () => {
   it("keeps the six-case contract separate and allows 1–36 repeated observations", async () => {
     for (const n of [1, 6, 31, 36]) {

@@ -34,7 +34,8 @@ export function errorMessage(code: string, l: Label, page = false) {
     case "WRONG_HANDOUT": return l("答卷属于另一套题。请核对原题面的指纹。", "This reply belongs to a different handout. Check the original handout fingerprint.");
     case "INVALID_REPLY": return l("需每题恰好作答一次，不得夹带额外声明。", "Answer each case exactly once. Extra claims are not allowed.");
     case "INVALID_HANDOUT": return l("这里需要原版六道匿名题。连续退款的文件请切换到「连续退款」。", "Use the original six-question handout here. For a refund file, switch to Refund batches.");
-    case "REFUND_INPUT": return l("请选择连续退款导出的完整匿名题面。六题练习请用「换题面」。", "Use the complete refund handout. For six practice cases, use Switch handout.");
+    case "REFUND_INPUT": return l("请选择完整的连续退款题面或私有索引。六题练习请用「换题面」。", "Select a refund handout or a private index. For six practice cases, use Switch handout.");
+    case "REFUND_INDEX": return l("索引内容或批次关联不符。请用原件重新核对索引。", "Invalid index or batch binding. Recheck the index against the originals.");
     case "REQUEST_MISMATCH": return l("编号与本批不符。请检查是否拿错批次、漏题或多答。", "IDs do not match. Check for another batch, missing or extra answers.");
     case "INVALID_JSON": return l("请提供有效的 UTF-8 JSON 文件。", "Choose a valid UTF-8 JSON file.");
     default: return l("读取失败，请重新选择原件。", "Read failed. Select the original again.");

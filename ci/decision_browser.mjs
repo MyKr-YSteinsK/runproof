@@ -334,6 +334,41 @@ export async function checkDecisions(t, { root, scratch, tab, server, until, run
   assert.equal(await exists(".dq-review, #rf-reply-1, .rf-inbox [role=alert]"), false);
   t.diagnostic("RPF-469 refund suggestions matched by ID · stale batch cleared");
 
+  const privateIndex = join(scratch, "batch-index.json");
+  runPython("-c", [
+    "from demo.verify_refunds import private_index, TASK_SCHEMA",
+    "from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical, digest",
+    "import sys, hashlib",
+    "def turn(n):",
+    "    session = str(n)*32",
+    "    return dict(turn=n, session_id=session, question_id=digest([TASK_SCHEMA, 'b'*64, session])[:24],",
+    "        events_sha256=hashlib.sha256(str(n).encode()).hexdigest(), refused_config_proposal=n==2,",
+    "        receipts_after_close={'refund':1,'configuration':0}, finding_at_decision='UNRESOLVED')",
+    "report = dict(cases=[turn(1),turn(2)], run_id='c'*32, manifest_sha256='b'*64)",
+    "with open(sys.argv[1], 'xb') as out: out.write(canonical(private_index(report)))",
+  ].join("\n"), privateIndex);
+  await setFile(privateIndex, hash(await readFile(privateIndex)), "#rf-file");
+  await hit("#rf-open");
+  await visible("#rf-refused");
+  await hit("#rf-refused");
+  await hit(".rf-numbers button");
+  await visible("#rf-record:focus");
+  assert.match(await evaluate(field("#rf-record") + ".innerText"), /turns\/02\/events\.jsonl/);
+  for (const value of ["1", "2"]) {
+    const file = join(scratch, "event-" + value + ".jsonl");
+    await writeFile(file, value, { flag: "wx" });
+    const { root: dom } = await page("DOM.getDocument");
+    const { nodeId } = await page("DOM.querySelector", { nodeId: dom.nodeId, selector: "#rf-event" });
+    await page("DOM.setFileInputFiles", { nodeId, files: [file] });
+    await until("event match " + value, () => evaluate(field("#rf-record") +
+      ".innerText.includes(" + JSON.stringify(value === "1" ? "No match" : "matches the indexed digest") + ")"));
+  }
+  await width(320);
+  await hit("#rf-all");
+  await hit(".rf-numbers button");
+  assert.equal(await exists("#rf-record [role=status]"), false);
+  t.diagnostic("RPF-470 private index · original event digest checked · stale match cleared");
+
   // UI fixture only. The Python tests independently check the SQLite receipts and event chains.
   const refundPage = join(scratch, "refund-turns.html");
   runPython("-c", [

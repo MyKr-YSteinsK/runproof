@@ -105,25 +105,50 @@ def review(path, pin):
             "refused": [c["turn"] for c in cases if c["refused_config_proposal"]], "cases": cases}
 
 
-def export_task(report, source, path, *, private):
-    """Write one role's file only. Never include the answer key in public command output."""
+def public_task(rows):
     from demo.decision_questions import ACTIONS, OBSERVATIONS, TASKS
+
+    return {"schema": TASK_SCHEMA, "task": TASKS["refund"], "actions": ACTIONS,
+            "reply_format": "Return one JSON object mapping every question ID to one action. No other fields.",
+            "questions": [{"id": row["question_id"], "facts": OBSERVATIONS[row["finding_at_decision"]]}
+                          for row in sorted(rows, key=lambda row: row["question_id"])]}
+
+
+def private_index(report):
+    task = public_task(report["cases"])
+    facts = {row["id"]: row["facts"] for row in task["questions"]}
+    keys = ("turn", "session_id", "question_id", "events_sha256", "receipts_after_close", "refused_config_proposal")
+    return {"schema": "runproof-refund-index/v1", "run_id": report["run_id"],
+            "manifest_sha256": report["manifest_sha256"], "questions_sha256": digest(task),
+            "turns": [{**{key: row[key] for key in keys}, "facts": facts[row["question_id"]]}
+                      for row in report["cases"]]}
+
+
+def export_task(report, source, path, *, mode):
+    """Handle one role's file only. Never include the answer key in public command output."""
     from demo.decision_replay import DECISIONS
 
-    target = _scoped(path, session.SCOPE, "rpf-463", "rpf-466")
+    index = mode in ("private_index", "check_private_index")
+    check = mode == "check_private_index"
+    target = _scoped(path, session.SCOPE, "rpf-463", "rpf-470" if index else "rpf-466")
     experiment.require(target.suffix == ".json" and not target.is_relative_to(source.resolve()), "EXPORT_SCOPE")
-    experiment.require(not target.exists(), "OUTPUT_EXISTS")
-    rows = sorted(report["cases"], key=lambda row: row["question_id"])
-    if private:
+    rows = report["cases"]
+    if index:
+        data = private_index(report)
+        if check:
+            experiment.require(_regular(target) == canonical(data), "INDEX_MISMATCH")
+        result = {"status": "VERIFIED_BY_RECOMPUTATION" if check else "HOST_INDEX_SAVED",
+                  "questions_sha256": data["questions_sha256"]}
+    elif mode == "private_reference":
         data = {row["question_id"]: DECISIONS[row["finding_at_decision"]] for row in rows}
         result = {"status": "HOST_REFERENCE_SAVED", "turns": {row["question_id"]: row["turn"] for row in rows}}
     else:
-        data = {"schema": TASK_SCHEMA, "task": TASKS["refund"], "actions": ACTIONS,
-                "reply_format": "Return one JSON object mapping every question ID to one action. No other fields.",
-                "questions": [{"id": row["question_id"], "facts": OBSERVATIONS[row["finding_at_decision"]]}
-                              for row in rows]}
+        experiment.require(mode == "share_task", "FULL_EXPORT_ONLY")
+        data = public_task(rows)
         result = {"status": "TASK_SAVED"}
-    experiment.write_json(target, data)
+    if not check:
+        experiment.require(not target.exists(), "OUTPUT_EXISTS")
+        experiment.write_json(target, data)
     return {**result, "questions": len(rows), "sha256": digest(data), "writes_authorized": False}
 
 
@@ -136,13 +161,17 @@ def main(argv=None):
     parser.add_argument("--check-html", type=Path, action="append", help="rebuild and compare a received report")
     parser.add_argument("--share-task", type=Path, action="append", help="save only anonymous decision-time facts")
     parser.add_argument("--private-reference", type=Path, action="append", help="save the host-only answer map")
+    parser.add_argument("--private-index", type=Path, action="append", help="save a host-only workbench index")
+    parser.add_argument("--check-private-index", type=Path, action="append", help="rebuild and compare the host index")
     args = parser.parse_args(argv)
     try:
         report = review(args.folder, args.sha256)
-        exports = (args.share_task or []) + (args.private_reference or [])
+        modes = ("share_task", "private_reference", "private_index", "check_private_index")
+        exports = [(mode, path) for mode in modes for path in getattr(args, mode) or []]
         if exports:
             experiment.require(len(exports) == 1 and not (args.turn or args.html or args.check_html), "FULL_EXPORT_ONLY")
-            report = export_task(report, args.folder, exports[0], private=bool(args.private_reference))
+            mode, path = exports[0]
+            report = export_task(report, args.folder, path, mode=mode)
         elif args.html or args.check_html:
             from demo import refund_report
 
