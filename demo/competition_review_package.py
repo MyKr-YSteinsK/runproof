@@ -41,7 +41,7 @@ SOURCES = (
     PRACTICE,
     *(name for _, name, _ in PRACTICE_COMPARISONS),
     "demo/check_competition.py", "demo/config_save_comparison.py", "demo/openjiuwen_score.py", "demo/openjiuwen_session.py",
-    "demo/verify_refunds.py",
+    "demo/verify_refunds.py", "demo/refund_report.py", "demo/refund_report.html",
     "demo/decision_replay.py", "demo/decision_replay.html", "demo/decision_questions.py",
     "demo/decision_review.py", "demo/decision_review.html", "demo/decision_versions.py", "demo/decision_versions.html", "demo/decision_peers.html",
     "demo/rpf133_offline.py", "demo/rehearsal_brief.py", "demo/rpf-133/index.html",
@@ -401,6 +401,11 @@ $todayPin = Read-Host 'Current reply SHA-256'
 if ($LASTEXITCODE -ne 0) {{ throw '请选用与依赖锁匹配的 SDK 环境' }}
 &amp; $sdkPy -E -s -B -X utf8 -m demo.openjiuwen_score rehearse</code></pre>
 <p>复跑结束后，打开输出里的 <code>score_html</code>。首次查看也可以直接打开上方已保存的六格对照。</p>
+<p>要连续指定不同情况，请改用下面的命令。目录必须是新目录。看到 SESSION_READY 后，依次输入
+<code>A follow</code>、<code>C sequence</code>、<code>B follow</code>，最后输入 <code>finish</code>。</p>
+<pre><code>&amp; $sdkPy -E -s -B -X utf8 -m demo.openjiuwen_score interactive .local/rpf-462/live</code></pre>
+<p>输入 finish 后，从 SESSION_SAVED 另行保存 manifest_sha256。交接时只复制 manifest.json、framework/audit.json 和 turns/，保持相对位置。收到材料后，将 $pin 设为另行取得的清单指纹。普通 Python 可核验原件并生成一份新报告。</p>
+<pre><code>&amp; $py -E -S -B -X utf8 -m demo.verify_refunds .local/rpf-462/live $pin --html .local/rpf-462/review.html</code></pre>
 </details></section>
 <section><h2>ConfigCenter 配置保存</h2>
 <p>三次受控保存各有原请求。转人工的案例缺原库快照，需要暂停写入。</p>

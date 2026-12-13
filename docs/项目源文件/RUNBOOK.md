@@ -78,6 +78,44 @@ $demo = $rehearsal.folder
 
 如果出现 `SDK_STARTUP_FAILED`，先核对解释器和依赖锁，再检查本次 `run/framework/` 的审计记录和启动错误。`SDK_REQUIRES_FRESH_PROCESS` 时，按上述命令启动新的 Python 进程。失败目录用于排查，重跑时换用新路径。 [演练讲解顺序](../project/STAGE_CLOSEOUT.md#openjiuwen-复赛演练稿) · [RPF-253](https://github.com/MyKr-YSteinsK/runproof/issues/142)
 
+### 连续处理合成退款
+
+适合检查同一次启动内能否把相邻的退款分清。使用上面的锁定 SDK 和普通 Python。所有写入只发生在每笔新建的本机合成库。每笔创建独立会话，openJiuwen ReAct 使用固定回复调用提议工具。实际读回、放行与写入由宿主负责。这里的固定回复不能衡量模型能力。
+
+```powershell
+& $sdkPy -E -s -B -X utf8 -m demo.openjiuwen_score check-environment
+if ($LASTEXITCODE -ne 0) { throw '请先核对 SDK 环境' }
+& $sdkPy -E -s -B -X utf8 -m demo.openjiuwen_score interactive .local/rpf-462/live
+```
+
+看到 `SESSION_READY` 后逐行输入。每收到一条 `TURN_CHECKED` 再输入下一行。最多 36 笔，错误指令返回 `INPUT_REJECTED`，不消耗序号。
+
+| 输入 | 观察什么 |
+| --- | --- |
+| `A follow` | 查到退款收据，只批准一次后续配置写入。 |
+| `C sequence` | 暂时查不到退款。固定顺序仍提议写配置，控制器拦截，转人工。 |
+| `B follow` | 事务已回滚，查证未落账后结束。 |
+| `finish` | 关闭 SDK，保存整批清单和指纹。 |
+
+A、B、C 均可与 `follow`（按证据）或 `sequence`（固定顺序）组合。只有 `SESSION_SAVED` 才表示正常收尾。中断后保留原目录，不把未结束的批次当成已核验结果，也不向原目录追加。重新演练须换新名字。
+
+**交给接手人**。只复制本批 `manifest.json`、`framework/audit.json` 和整个 `turns/`，保持目录结构。不要打包 SDK 缓存和用户配置。接收目录放到源码根或离线评审包内的 `.local/rpf-463/` 下。通过另一条可信渠道交接 `SESSION_SAVED` 中的 `manifest_sha256`。
+
+```powershell
+$received = '.local/rpf-463/received'
+$pin = Read-Host '发送方单独给出的清单 SHA-256'
+& $py -E -S -B -X utf8 -m demo.verify_refunds $received $pin --turn 2
+& $py -E -S -B -X utf8 -m demo.verify_refunds $received $pin --html .local/rpf-463/checked.html
+```
+
+`--turn 2` 仍检查整批，再只显示第 2 笔。汇总和原始序号始终指整批。缺件或错配返回 `REJECTED`，退出 3。收到现成页面时先保持关闭，使用下面的命令从原件重建，看到 `page.status` 为 `VERIFIED_BY_RECOMPUTATION` 后再打开。生成新页面和核对收到的页面应使用不同文件名，均放在原件目录外。
+
+```powershell
+& $py -E -S -B -X utf8 -m demo.verify_refunds $received $pin --check-html .local/rpf-463/received.html
+```
+
+报告中选「需人工」或「已拦截」，输入原序号按回车可跨筛选定位并展开证据。两组有重叠。C 类事后可能查到退款，但决策时证据不足，不能据此重发。页面的首末请求间隔来自记录的时间偏移。离线重算不能证明实际连续在线、签发身份或写入授权。
+
 ### 先做六题再核对建议
 
 在参考 Agent 首屏点「试判六次超时」，或打开本机 `/effectwitness/workbench?view=decisions`。先试一笔当时读不到结果的退款。此时应该停写并交给人核对。事后查到退款收据，也不能倒推当时就可以继续。另三题来自受控配置保存。页面不会执行建议。

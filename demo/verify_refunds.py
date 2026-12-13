@@ -106,9 +106,17 @@ def main(argv=None):
     parser.add_argument("folder", type=Path, help="session under .local/rpf-462 or .local/rpf-463")
     parser.add_argument("sha256", help="manifest fingerprint received independently")
     parser.add_argument("--turn", type=int, action="append", help="show one turn after rechecking the entire session")
+    parser.add_argument("--html", type=Path, action="append", help="write a new complete report outside the input")
+    parser.add_argument("--check-html", type=Path, action="append", help="rebuild and compare a received report")
     args = parser.parse_args(argv)
     try:
         report = review(args.folder, args.sha256)
+        if args.html or args.check_html:
+            from demo import refund_report
+
+            pages = (args.html or []) + (args.check_html or [])
+            experiment.require(len(pages) == 1 and not args.turn, "FULL_PAGE_ONLY")
+            report["page"] = refund_report.handle(report, args.folder, pages[0], check=bool(args.check_html))
         if args.turn:
             experiment.require(len(args.turn) == 1 and 1 <= args.turn[0] <= report["sessions"], "TURN_OUT_OF_RANGE")
             report["cases"] = [report["cases"][args.turn[0] - 1]]

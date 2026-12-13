@@ -191,6 +191,49 @@ class CompetitionStartupTests(unittest.TestCase):
         bad = self.recheck(folder)
         self.assertEqual((bad["reason"], bad["turn"]), ("AUTHORITY_IDENTITY_MISMATCH", 4))
 
+    def test_refund_page_exports_only_full_recomputed_reports_and_rejects_edits(self):
+        folder = self.recorded_session()
+        page = folder.parent / "review.html"
+        generated = self.recheck(folder, "--html", str(page))
+        self.assertEqual(generated["page"]["status"], "PAGE_SAVED")
+        data = page.read_bytes()
+        self.assertEqual(generated["page"]["sha256"], sha256(data).hexdigest())
+        checked = self.recheck(folder, "--check-html", str(page))
+        self.assertEqual(checked["page"]["status"], "VERIFIED_BY_RECOMPUTATION")
+        self.assertEqual(checked["page"]["sha256"], generated["page"]["sha256"])
+        page.write_bytes(data.replace("转人工".encode(), "可放行".encode()))
+        self.assertNotEqual(page.read_bytes(), data)
+        self.assertEqual(self.recheck(folder, "--check-html", str(page))["reason"], "REFUND_PAGE_MISMATCH")
+        page.write_bytes(data + b" ")
+        self.assertEqual(self.recheck(folder, "--check-html", str(page))["reason"], "REFUND_PAGE_MISMATCH")
+
+    def test_refund_page_never_overwrites_or_enters_the_source_directory(self):
+        folder = self.recorded_session()
+        page = folder.parent / "review.html"
+        self.assertEqual(self.recheck(folder, "--turn", "2", "--html", str(page))["status"], "REJECTED")
+        self.assertEqual(self.recheck(folder, "--html", str(folder / "review.html"))["reason"], "REFUND_PAGE_SCOPE")
+        self.assertEqual(self.recheck(folder, "--html", str(page), pin="0" * 64)["reason"], "MANIFEST_DIGEST_MISMATCH")
+        self.assertFalse(page.exists())
+        page.write_bytes(b"keep")
+        self.assertEqual(self.recheck(folder, "--html", str(page))["reason"], "OUTPUT_EXISTS")
+        self.assertEqual(page.read_bytes(), b"keep")
+
+    def test_refund_page_shows_the_overlap_without_conflating_proposals_and_receipts(self):
+        folder = self.recorded_session()
+        page = folder.parent / "report.html"
+        result = self.recheck(folder, "--html", str(page))
+        html = page.read_text(encoding="utf8")
+        self.assertIn(result["manifest_sha256"], html)
+        self.assertIn("1 笔既需人工复核，也拦下了配置提议", html)
+        self.assertIn("No refund retry", html)
+        self.assertIn("事后收据", html)
+        self.assertNotIn("http:", html)
+        self.assertNotIn("https:", html)
+        for row in result["cases"]:
+            self.assertIn(row["session_id"], html)
+            self.assertIn(row["events_sha256"], html)
+            self.assertIn(f'turns/{row["turn"]:02d}/events.jsonl', html)
+
     def test_sdk_preparation_precedes_the_proposal_deadline(self):
         folder = self.root / "framework"
         home_before = Path.__dict__["home"]

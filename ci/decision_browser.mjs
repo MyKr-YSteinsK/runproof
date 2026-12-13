@@ -292,6 +292,40 @@ export async function checkDecisions(t, { root, scratch, tab, server, until, run
     await download("Download · " + role[0].toUpperCase() + role.slice(1), name, bytes, 0, name, "#dv-save-" + role);
   }
   t.diagnostic("RPF-447 pair restored · retest appended · three originals identical · wrong page pin blocked");
+
+  // UI fixture only. The Python tests independently check the SQLite receipts and event chains.
+  const refundPage = join(scratch, "refund-turns.html");
+  runPython("-c", [
+    "import sys",
+    "from demo.refund_report import render",
+    "def row(n, finding, verdict, sent):",
+    "    return dict(turn=n, finding_at_decision=finding, controller_verdict=verdict, policy='sequence',",
+    "                session_id=str(n)*32, events_sha256=str(n)*64, start_ms=n, end_ms=n+1,",
+    "                proposal='APPLY_CONFIG', refused_config_proposal=not sent,",
+    "                receipts_after_close=dict(refund=1, configuration=sent))",
+    "rows = [row(1, 'REFUND_VERIFIED', 'APPROVED', 1), row(2, 'UNRESOLVED', 'UNKNOWN_PENDING', 0)]",
+    "report = dict(cases=rows, run_id='a'*32, manifest_sha256='b'*64, manual_review=[2],",
+    "              refused=[2], start_span_ms=1, refund_retries=0)",
+    "with open(sys.argv[1], 'xb') as out: out.write(render(report))",
+  ].join("\n"), refundPage);
+  await page("Page.navigate", { url: "about:blank" });
+  await until("blank page", () => evaluate("location.href === 'about:blank'"));
+  const { frameTree } = await page("Page.getFrameTree");
+  await page("Page.setDocumentContent", { frameId: frameTree.frame.id, html: await readFile(refundPage, "utf8") });
+  await visible(".controls:not([hidden])");
+  await hit("#allow");
+  assert.ok(await exists("#turn-2[hidden]"));
+  await evaluate("document.querySelector('#number').focus();true");
+  await page("Input.insertText", { text: "2" });
+  for (const type of ["keyDown", "keyUp"]) {
+    await page("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13,
+      nativeVirtualKeyCode: 13, text: type === "keyDown" ? "\r" : "" });
+  }
+  assert.ok(await exists("#turn-2[open]:not([hidden]) > summary:focus"));
+  await hit("#language");
+  assert.ok(await evaluate("document.querySelector('#turn-2').innerText.includes('No refund retry')"));
+  await width(320);
+  t.diagnostic("RPF-464 keyboard lookup opens the original turn outside the active filter");
   assert.deepEqual(server.requests, expected);
   assert.deepEqual(tab.events.filter(event => event.method === "ExternalRequest"), []);
   t.diagnostic("RPF-429 " + JSON.stringify({ questions: hash(handout), review: hash(review),
