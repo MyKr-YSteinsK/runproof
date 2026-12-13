@@ -42,7 +42,7 @@ SOURCES = (
     *(name for _, name, _ in PRACTICE_COMPARISONS),
     "demo/check_competition.py", "demo/config_save_comparison.py", "demo/openjiuwen_score.py",
     "demo/decision_replay.py", "demo/decision_replay.html", "demo/decision_questions.py",
-    "demo/decision_review.py", "demo/decision_review.html", "demo/decision_versions.py", "demo/decision_versions.html",
+    "demo/decision_review.py", "demo/decision_review.html", "demo/decision_versions.py", "demo/decision_versions.html", "demo/decision_peers.html",
     "demo/rpf133_offline.py", "demo/rehearsal_brief.py", "demo/rpf-133/index.html",
     "integrations/config_center/save_evidence.py", "integrations/config_center/save_handoff.py",
     *(f"integrations/jiuwenswarm/{name}" for name in (
@@ -109,7 +109,7 @@ if not options:
 elif options in (["--help"], ["-h"]):
     print("Use no arguments to check the original scenarios. Or supply one of the following.")
     print("--advice FILE PIN [--advice FILE PIN] [--save-review NEW.html]")
-    print("--advice FIRST PIN --advice SECOND PIN --advice THIRD PIN")
+    print("--advice FIRST PIN --advice SECOND PIN --advice THIRD PIN [--save-review NEW.html]")
     print("--advice CURRENT.json PIN --regression-from VERSIONS.html PIN")
     print("--baseline FILE PIN --candidate FILE PIN [--retest FILE PIN] [--save-review NEW.html]")
     print("--verify-review FILE PIN [--recover-advice 1|2|3 NEW.json]")
@@ -364,7 +364,7 @@ $replyPin = Read-Host 'SHA-256'
 先查 <code>ADVICE_PEERS_COMPARED</code>，再看退出码。0 表示六题建议都有依据，2 表示需要纠正。
 重复误判与分歧可能在同一题出现。3 表示文件或原件被拒绝。仅有退出码 2，没有结果时请检查命令写法。</p>
 <p>核验者先取得可信的复核页指纹，用原场景重算，不必执行收到的 HTML。需要取回答卷时附加
-<code>--recover-advice 1 .local/recovered.json</code>。两份答卷可分别取回。</p>
+<code>--recover-advice 1 .local/recovered.json</code>。三份并排核对也支持保存整页。核验时可把 1 换成 2 或 3，分别取回对应位置的原件。</p>
 <pre><code>$pagePin = Read-Host 'Review SHA-256'
 &amp; $py -E -S -B -X utf8 verify_review.py --verify-review .local/verdict.html $pagePin</code></pre>
 </details>

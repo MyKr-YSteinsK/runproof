@@ -88,7 +88,7 @@ def member_admitted(name, mode):
     parts = name.split("/")
     return (not any(p in {"", ".", ".."} or p.startswith(".") for p in parts)
             and (name in EXACT or name in CONFIG_MEMBERS or name in BATCH_MEMBERS or name in WORKSWARM_MEMBERS
-                 or name in BRIEF_MEMBERS or name in COMPARISON_MEMBERS or name in (REVIEW_TEMPLATE, VERSION_TEMPLATE)
+                 or name in BRIEF_MEMBERS or name in COMPARISON_MEMBERS or name in (REVIEW_TEMPLATE, VERSION_TEMPLATE, PEER_TEMPLATE)
                  or name in HISTORY_MEMBERS or name in SERIES_MEMBERS or name in ANSWER_MEMBERS
                  or APP.fullmatch(name) is not None or SOURCE.fullmatch(name) is not None)
             and stat.S_ISREG(mode) and not mode & 0o111)
@@ -157,13 +157,16 @@ TRACE_FILE = "source/web/src/features/effectwitness/decisionHistory.json"
 TRACE_SHA256 = "94ba99117c9aa50ffc539034ed03d56bd5f966779715e4e2ef5dcf3765c86923"
 REVIEW_TEMPLATE = "source/demo/decision_review.html"
 VERSION_TEMPLATE = "source/demo/decision_versions.html"
+PEER_TEMPLATE = "source/demo/decision_peers.html"
+PEER_TEMPLATE_DIGEST = "84ae8bf613248d09174815ad655b376093294e7c71c604a71f5fd06dd1e6d24e"
 VERSION_TEMPLATE_DIGEST = "6b7f975229b4d1ec5033005381d373b14c666ee79b59487ad953f824043eb682"
 REVIEW_TEMPLATE_DIGEST = "90a986fe33d3471445712c473cfb75ed7e42f8f066e15e749507690cce7a3f2c"
 
 
 def check_answer_members(files):
     verdict = files.get("source/web/src/features/effectwitness/decisionVerdict.ts", b"")
-    for path, expected in ((REVIEW_TEMPLATE, REVIEW_TEMPLATE_DIGEST), (VERSION_TEMPLATE, VERSION_TEMPLATE_DIGEST)):
+    for path, expected in ((REVIEW_TEMPLATE, REVIEW_TEMPLATE_DIGEST), (VERSION_TEMPLATE, VERSION_TEMPLATE_DIGEST),
+                           (PEER_TEMPLATE, PEER_TEMPLATE_DIGEST)):
         if path in files or path.removeprefix("source/demo/").encode() in verdict:
             if digest(files.get(path, b"")) != expected or TRACE_FILE not in files:
                 raise ValueError("DECISION_REVIEW_TEMPLATE")
@@ -414,6 +417,20 @@ class AdmissionTests(unittest.TestCase):
                 check_answer_members({k: v for k, v in current.items() if k != key})
         with self.assertRaisesRegex(ValueError, "^DECISION_REVIEW_TEMPLATE$"):
             check_answer_members(current | {VERSION_TEMPLATE: current[VERSION_TEMPLATE] + b" "})
+
+    def test_peer_template_must_match_the_approved_file_when_used(self):
+        root = Path(__file__).resolve().parents[1]
+        current = dict.fromkeys(ANSWER_MEMBERS | BATCH_MEMBERS, b"same") | {
+            "source/web/src/features/effectwitness/decisionVerdict.ts": b"decision_peers.html",
+            **{name: (root / name.removeprefix("source/")).read_bytes().replace(b"\r\n", b"\n")
+               for name in (TRACE_FILE, QUESTIONS_FILE, PEER_TEMPLATE)},
+        }
+        check_answer_members(current)
+        self.assertTrue(member_admitted(PEER_TEMPLATE, stat.S_IFREG | 0o644))
+        for changed in (current | {PEER_TEMPLATE: current[PEER_TEMPLATE] + b" "},
+                        {k: v for k, v in current.items() if k != PEER_TEMPLATE}):
+            with self.assertRaisesRegex(ValueError, "^DECISION_REVIEW_TEMPLATE$"):
+                check_answer_members(changed)
 
     def test_decision_record_requires_the_original_handout_and_exact_trace(self):
         root = Path(__file__).resolve().parents[1]

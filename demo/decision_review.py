@@ -13,16 +13,18 @@ LIMIT = 256 * 1024
 ATTACHMENTS = b"<!--runproof-advice-v1:"
 VERSION_LIMIT = 320 * 1024  # Three 64 KiB originals after base64, plus the report.
 VERSIONS = b"<!--runproof-version-advice-v1:"
+PEERS = b"<!--runproof-peer-advice-v1:"
+COUNTS = {ATTACHMENTS: (1, 2), VERSIONS: (2, 3), PEERS: (3,)}
 
 
 def originals(page):
     # Decode only the bounded answer files. Discard all claims in the received page.
-    if page.count(ATTACHMENTS) + page.count(VERSIONS) != 1:
+    if sum(page.count(tag) for tag in COUNTS) != 1:
         raise ValueError("REVIEW_ATTACHMENTS")
-    marker = VERSIONS if VERSIONS in page else ATTACHMENTS
+    marker = next(tag for tag in COUNTS if tag in page)
     encoded, end, _ = page.split(marker, 1)[1].partition(b"-->")
     files = encoded.split(b",")
-    counts = (2, 3) if marker == VERSIONS else (1, 2)
+    counts = COUNTS[marker]
     if not end or len(files) not in counts:
         raise ValueError("REVIEW_ATTACHMENTS")
     try:
@@ -39,22 +41,31 @@ def render(checked, assessment, replies):
              "config": checked["configcenter"]["comparison_sha256"]}
     source = canonical(facts).decode("ascii").replace("<", "\\u003c")
     versioned = assessment["status"] == decision_versions.STATUS
-    tag = VERSIONS if versioned else ATTACHMENTS
+    peers = assessment["status"] == packets.PEERS
+    tag = VERSIONS if versioned else PEERS if peers else ATTACHMENTS
     attachments = tag + b",".join(b64encode(raw) for raw in replies) + b"-->"
-    filename = "decision_versions.html" if versioned else "decision_review.html"
+    filename = {VERSIONS: "decision_versions.html", PEERS: "decision_peers.html", ATTACHMENTS: "decision_review.html"}[tag]
     template = Path(__file__).with_name(filename).read_text(encoding="utf-8")
     return (template.replace("<!--assessment-->", source)
             .replace("/* wording */", packets.wording())
             .replace("<!--attachments-->", attachments.decode("ascii")).encode("utf-8"))
 
 
+def _judge(checked, replies, versioned):
+    if versioned:
+        return decision_versions.compare(checked, replies)
+    if len(replies) == 3:
+        return packets.compare_peers(checked, replies)
+    return packets.assess(checked, replies)
+
+
 def verify(checked, source):
     received = packets.read_pinned(*source, suffix=".html", limit=VERSION_LIMIT)
     versioned = VERSIONS in received
-    if not versioned and len(received) > LIMIT:
+    if not versioned and PEERS not in received and len(received) > LIMIT:
         raise ValueError("PACKET_TOO_LARGE")
     replies = originals(received)
-    result = decision_versions.compare(checked, replies) if versioned else packets.assess(checked, replies)
+    result = _judge(checked, replies, versioned)
     if render(checked, result, replies) != received:
         raise ValueError("REVIEW_CONTENT_MISMATCH")
     proof = {"status": "VERIFIED_BY_RECOMPUTATION", "bytes": len(received), "sha256": sha256(received).hexdigest()}
@@ -81,7 +92,7 @@ def handle(checked, args, replies=None, *, versioned=False):
         replies.append(packets.read_pinned(*args.retest))
         versioned = True
         previous = proof
-    result = decision_versions.compare(checked, replies) if versioned else packets.assess(checked, replies)
+    result = _judge(checked, replies, versioned)
     if args.save_review:
         page = render(checked, result, replies)
         result["review"] = packets.deliver(page, roots, save=args.save_review, suffix=".html",

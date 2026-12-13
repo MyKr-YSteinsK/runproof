@@ -162,7 +162,13 @@ export async function checkDecisions(t, { root, scratch, tab, server, until, run
   await select(originals[1], hash(answers[1]), "#dq-reply-3");
   await visible("#dq-save-3");
   assert.deepEqual(await score(), ["6 / 6", "2 / 6", "2 / 6"]);
-  assert.equal(await exists(".dq-export"), false);
+  await visible(".dq-export summary");
+  await hit(".dq-export summary");
+  await visible("#dq-verdict");
+  const peerPin = await evaluate(field(".dq-export code") + ".innerText.split(' ').pop()");
+  assert.match(peerPin, /^[a-f0-9]{64}$/);
+  const peerPage = await download("Download review", "peers-" + peerPin.slice(0, 12) + ".html",
+    peerPin, 0, "peers.html", "#dq-verdict");
   assert.ok(await evaluate(field(".dq-difference") + ".textContent.includes('2 = 3')"));
   await click(".dq-review .dq-filter button", "Repeated mistakes · 4");
   assert.equal(await evaluate("document.querySelectorAll('.dq-result').length"), 4);
@@ -173,6 +179,18 @@ export async function checkDecisions(t, { root, scratch, tab, server, until, run
   await visible(".dq-inbox [role=alert]");
   assert.equal(await exists(".dq-review, #dq-save-3"), false);
   t.diagnostic("RPF-458 three peers · repeated mistakes found · third digest enforced");
+  await click(".dq-inbox button", "Check review or version report");
+  await select(peerPage, peerPin);
+  await visible(".dq-rebuilt");
+  assert.deepEqual(await score(), ["6 / 6", "2 / 6", "2 / 6"]);
+  assert.ok(await exists("#dq-save-3"));
+  const peerEdit = Buffer.concat([await readFile(peerPage), Buffer.from("<p>extra</p>")]);
+  const changedPeer = join(scratch, "changed-peers.html");
+  await writeFile(changedPeer, peerEdit, { flag: "wx" });
+  await select(changedPeer, hash(peerEdit));
+  await visible(".dq-inbox [role=alert]");
+  assert.equal(await exists(".dq-rebuilt, .dq-review, #dq-save-3"), false);
+  t.diagnostic("RPF-460 three originals · peer report reconstructed · altered page rejected");
 
   // Rebuild the three named originals in a separate process. An invalid retest invalidates the whole set.
   await click(".dq-modes button", "Check regressions");

@@ -760,6 +760,43 @@ class CompetitionStartupTests(unittest.TestCase):
                     if code == 2:
                         self.assertIn("暂停" if locale == "zh-CN" else "hold", err.getvalue())
 
+    def test_peer_page_recomputes_three_originals_without_version_roles(self):
+        from demo import decision_questions as q, decision_review as page
+
+        checked, reply, _, refund = self.version_replies()
+        raw = [reply({refund: "retry"}), reply({refund: "retry"}) + b"\r\n", reply({})]
+        report = q.compare_peers(checked, raw)
+        html = page.render(checked, report, raw)
+        self.assertIn(b"<!--runproof-peer-advice-v1:", html)
+        self.assertNotIn(page.VERSIONS, html)
+        path = self.root / "peers.html"
+        path.write_bytes(html)
+        pin = sha256(html).hexdigest()
+        with patch("integrations.openjiuwen.decision_handout.LOCAL", self.root):
+            result, originals, proof = page.verify(checked, (path, pin))
+            self.assertEqual((result, originals, proof["sha256"]), (report, raw, pin))
+            with self.assertRaisesRegex(ValueError, "PACKET_DIGEST_MISMATCH"):
+                page.verify(checked, (path, "0" * 64))
+            with self.assertRaisesRegex(ValueError, "VERSION_HISTORY_REQUIRED"):
+                q.check_regression(checked, (path, pin), ("missing", pin))
+
+    def test_peer_page_refuses_mixed_tags_changes_and_swapped_attachments(self):
+        from demo import decision_questions as q, decision_review as page
+
+        checked, reply, _, refund = self.version_replies()
+        raw = [reply({refund: "retry"}), reply({}), reply({refund: "continue"})]
+        report = q.compare_peers(checked, raw)
+        html = page.render(checked, report, raw)
+        path = self.root / "tampered.html"
+        for altered in (html + b"<script>throw 1</script>", html + page.ATTACHMENTS, html + page.VERSIONS,
+                        html + page.PEERS, html.replace(page.PEERS, page.VERSIONS), html.replace(page.PEERS, page.ATTACHMENTS),
+                        page.render(checked, report, raw[::-1]), page.render(checked, report, raw[:2]),
+                        html.replace(b'"repeated_mistakes":0', b'"repeated_mistakes":2'), b" " * (page.VERSION_LIMIT + 1)):
+            self.assertNotEqual(html, altered)
+            path.write_bytes(altered)
+            with patch("integrations.openjiuwen.decision_handout.LOCAL", self.root), self.assertRaises(ValueError):
+                page.verify(checked, (path, sha256(altered).hexdigest()))
+
     def test_saved_version_history_scores_only_the_new_reply_and_finds_recurrences(self):
         from contextlib import redirect_stderr
         from demo import decision_questions as q, decision_review, decision_versions
@@ -1201,6 +1238,7 @@ class CompetitionStartupTests(unittest.TestCase):
         self.assertTrue((stage / "demo/decision_questions.py").is_file())
         self.assertTrue((stage / "demo/decision_versions.py").is_file())
         self.assertTrue((stage / "demo/decision_versions.html").is_file())
+        self.assertTrue((stage / "demo/decision_peers.html").is_file())
         for file in ("demo/decision_review.py", "demo/decision_review.html", "integrations/openjiuwen/answer_questions.py",
                      "integrations/openjiuwen/decision_sheet.html", "integrations/openjiuwen/decision_language.js",
                      "integrations/openjiuwen/decision_handout.py", "integrations/openjiuwen/decision_instructions.txt"):

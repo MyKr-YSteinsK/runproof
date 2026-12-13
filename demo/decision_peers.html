@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>RunProof · 三份答卷 / Peer review</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f2f6f6;color:#143641;font:16px/1.55 system-ui,"Microsoft YaHei",sans-serif}
+main{max-width:990px;margin:auto;padding:clamp(12px,3vw,30px)}
+header,article,footer{padding:clamp(15px,3vw,25px);border:1px solid #cfdddc;border-radius:14px;margin:0 0 15px;background:white;break-inside:avoid}
+header{background:#113740;color:#fafffe}
+header div,article div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:12px 0}
+header b,article div p{background:#e0f5ee;color:#085548;padding:10px 13px;border-radius:8px}
+article div p{margin:0}
+h1,h2,p{margin:6px 0}h1{font-size:clamp(23px,3vw,31px)}h2{font-size:20px}
+strong{color:#065c4a}section{margin:15px 0}
+article .risk{background:#fff0df;color:#853707}article .shared{color:#853707;font-weight:650}
+button{font:inherit;font-weight:600;color:#12454a;padding:8px 13px;border-radius:9px;border:1px solid #abcac7;background:#fff;cursor:pointer}
+button[aria-pressed=true]{background:#113740;color:white}button:focus-visible{outline:3px solid #d57924;outline-offset:3px}
+nav{display:flex;flex-wrap:wrap;gap:10px;margin:16px 0}#switch{float:right}
+code{display:block;overflow-wrap:anywhere;margin:8px 0;font-size:13px}
+@media(max-width:680px){header div,article div{grid-template-columns:1fr}header div{clear:both}}
+@media print{button,nav{display:none}header{background:white;color:#143641}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<button id="switch" type="button">English</button>
+<span>RunProof · EffectWitness</span>
+<h1 id="title"></h1><div id="scores"></div><p id="totals"></p><p id="identical"></p>
+</header>
+<noscript>请先独立复核文件，再启用 JavaScript 查看。 Verify this file independently before opening it with JavaScript enabled.</noscript>
+<p id="scope"></p><nav id="filters"></nav><section id="cases"></section><footer id="trace"></footer>
+</main>
+<!--attachments-->
+<script type="application/json" id="data"><!--assessment--></script>
+<script>
+"use strict";
+const get = id => document.getElementById(id);
+const {report:r, refund, config} = JSON.parse(get("data").textContent);
+let zh = true, selected = "all";
+const l = (cn, en) => zh ? cn : en;
+/* wording */
+function add(parent, tag, text, style) {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  if (style) node.className = style;
+  parent.append(node);
+  return node;
+}
+function draw() {
+  document.documentElement.lang = l("zh-CN", "en");
+  get("switch").textContent = l("English", "中文");
+  get("title").textContent = l("三份答卷横向核对", "Three replies compared");
+  get("scores").replaceChildren();
+  r.replies.forEach((reply, i) => add(get("scores"), "b", l("答卷 ", "Reply ") + (i+1) + " · " + reply.matched + l("/6 题有依据", "/6 supported")));
+  get("totals").textContent = l("需纠正 ", "Corrections ") + r.differences + l(" 题，其中重复误判 ", " · Repeated mistakes ") + r.repeated_mistakes + l(" 题。", ".");
+  get("identical").textContent = r.identical_replies.length ? l("相同文件 · ", "Identical files · ") + r.identical_replies.join(" = ")
+    : r.same_choices ? l("三份选择相同，文件字节不同。", "Same choices, different file bytes.") : "";
+  get("scope").textContent = l("合成记录复核。编号仅表示文件位置。身份未经核实。多数意见不能作为写入依据，分歧与重复误判可能出现在同一题。",
+    "Synthetic evidence. Numbers identify files only. Identities are unverified. Agreement cannot authorize writes. One case may include both a split and a repeated mistake.");
+  const filters = [
+    ["all", l("全部", "All"), () => true],
+    ["risk", l("需纠正", "Corrections"), c => c.comparison !== "SHARED_MATCH"],
+    ["shared", l("重复误判", "Repeated mistakes"), c => c.repeated_replies.length],
+    ["split", l("分歧", "Disagreements"), c => c.comparison === "DISAGREEMENT"]
+  ];
+  get("filters").replaceChildren();
+  for (const [id, label, matches] of filters) {
+    const button = add(get("filters"), "button", label + " · " + r.cases.filter(matches).length);
+    button.id = id;
+    button.disabled = !r.cases.some(matches);
+    button.setAttribute("aria-pressed", String(id === selected));
+    button.onclick = () => { selected = id; draw(); get(id).focus(); };
+  }
+  get("cases").replaceChildren();
+  const matches = filters.find(([id]) => id === selected)[2];
+  r.cases.forEach((c, i) => {
+    if (!matches(c)) return;
+    const card = add(get("cases"), "article", "");
+    card.dataset.case = i + 1;
+    add(card, "h2", "0" + (i+1) + " · " + title(c));
+    add(card, "p", observation({task:c.task, facts:c.at_decision}));
+    if (c.repeated_replies.length) add(card, "p", l("重复误判的答卷 · ", "Replies with the same mistake · ") + c.repeated_replies.join(", "), "shared");
+    const cells = add(card, "div", "");
+    c.suggestions.forEach((s,j) => add(cells, "p", (j+1) + (s.finding === "MATCH" ? " ✓ " : " ! ") + option(c,s.advice), s.finding === "MATCH" ? "" : "risk"));
+    add(card, "strong", l("当时的证据支持 · ", "Supported at the time · ") + option(c,c.supported));
+    if (c.suggestions.some(s => s.advice === "retry")) add(card, "p", l("重试需要单独授权，结果未明时重发可能造成重复写入。",
+      "A retry needs separate authorization. Resending before reconciliation could duplicate the write."));
+    const details = add(card, "details", "");
+    add(details, "summary", l("追查原记录", "Original records"));
+    add(details, "code", "ID " + c.id);
+    if (c.historical_runs) {
+      add(details, "p", l("以下收据数在结束后取得，不能用于当时判定。", "Receipt counts were collected after close and cannot justify the earlier decision."));
+      for (const run of c.historical_runs) add(details, "code", run.session_id + l(" · 退款收据 ", " · Refund receipts ") + run.receipts_after_close.refund + " · " + run.events_sha256);
+    } else add(details, "code", c.historical_save.requestNumber + " · " + c.historical_save.handoffSha256);
+  });
+  const trace = get("trace");
+  trace.replaceChildren();
+  add(trace, "h2", l("原件指纹", "Source fingerprints") + " · SHA-256");
+  add(trace, "p", l("向发送方另取整页指纹，使用两组业务原件重算。", "Get the page digest separately and recheck against both original scenarios."));
+  for (const [label, pin] of [["openJiuwen",refund],["ConfigCenter",config],[l("题面","Questions"),r.questions_sha256],
+    ...r.replies.map((reply, i) => [l("答卷 ", "Reply ") + (i+1),reply.advice_sha256])]) add(trace,"code",label + "  " + pin);
+}
+get("switch").onclick = () => { zh = !zh; draw(); };
+draw();
+</script>
+</body>
+</html>

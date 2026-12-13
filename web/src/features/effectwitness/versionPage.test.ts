@@ -59,11 +59,14 @@ describe("portable ordered reviews", () => {
       const file = new Blob([reply.file, " ".repeat(maxEvidenceBytes - reply.file.size)]);
       large.push(await openReply(input, file, await sha(file)));
     }
-    const page = await prepareReview(input, large, "versions");
-    expect(page.file.size).toBeGreaterThan(maxReviewBytes);
-    expect(page.file.size).toBeLessThanOrEqual(maxVersionBytes);
-    const recovered = await openDecisionPage(input, page.file, page.pin);
-    expect(recovered.replies.map(r => r.pin)).toEqual(large.map(r => r.pin));
+    for (const kind of ["versions", "peers"] as const) {
+      const page = await prepareReview(input, large, kind);
+      expect(page.file.size).toBeGreaterThan(maxReviewBytes);
+      expect(page.file.size).toBeLessThanOrEqual(maxVersionBytes);
+      const recovered = await openDecisionPage(input, page.file, page.pin);
+      expect(recovered.kind).toBe(kind);
+      expect(recovered.replies.map(r => r.pin)).toEqual(large.map(r => r.pin));
+    }
     const tooLarge = new Blob([" ".repeat(maxReviewBytes + 1)]);
     await expect(openDecisionPage(input, tooLarge, await sha(tooLarge))).rejects.toThrow("FILE_SIZE");
     const never = { size: maxVersionBytes + 1, arrayBuffer: () => { throw Error("read"); } };

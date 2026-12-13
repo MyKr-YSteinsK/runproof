@@ -60,8 +60,8 @@ export function DecisionInbox({ input, l, versions, initialPage }: Props & { ver
         {input.pin === practicePin && <button type="button" aria-pressed={page} onClick={() => switchInput("page")}>
           {l("核对复核页或改版报告", "Check review or version report")}</button>}
       </div>
-      {page && <p>{l("普通复核页和两版、三版改版报告都可核对。请单独取得整页指纹，先不要打开 HTML。这里只读文件字节，用内置样本重新生成并比较整页。独立复算仍需两组原件。",
-        "For reviews or version reports with two or three replies, obtain the page digest separately. Leave the HTML closed. Compare its bytes with a reconstruction from the built-in sample. Independent verification still requires both original sources.")}</p>}
+      {page && <p>{l("可核对一至三份答卷的复核页，或两版、三版改版报告。请单独取得整页指纹，先不要打开 HTML。这里只读文件字节，用内置样本重新生成并比较整页。独立复算仍需两组原件。",
+        "For one to three replies or an ordered version report, obtain the page digest separately. Leave the HTML closed. Compare its bytes with a reconstruction from the built-in sample. Independent verification still requires both original sources.")}</p>}
       {triple && <p>{l("三份答卷并列核对，编号只代表下方位置。每份都按当时的证据判断，两份或三份选同一项也可能出错。",
         "The numbers identify file slots only. Each reply is checked against the original evidence. Even unanimous advice can be wrong.")}</p>}
       <div className="dq-inputs">
