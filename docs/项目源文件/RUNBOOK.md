@@ -109,6 +109,8 @@ $replyPin = Read-Host 'SHA-256 of reply.json'
 
 看到 `ADVICE_FORMAT_CHECKED` 和 `graded=false` 表示六题均有合法选择，且属于这份任务。六题全选重试也可能通过格式检查。退出 3 时先查文件、指纹和漏答。要判断建议对错，请用下面的两组原件复核。
 
+要定位错误，在同一条 `--check-advice` 命令末尾加 `--explain zh-CN`，也可选 `en-US` 或 `json`。说明写到标准错误流，标准输出和退出码保持不变。「第 2 题」按任务顺序数，「答卷第 2, 6 项」按收到的 `answers` 数组数，都从 1 开始。程序可读取 `issues` 中的 `question`、`id` 和 `rows`。若某项无法归属于本套题，只给出位置，不转述来件内容。重复项请自行确定唯一选择，修正后用新文件和新指纹重新自查。
+
 <details>
 <summary>在空目录试接一个只用 Python 标准库的答题程序</summary>
 

@@ -472,6 +472,69 @@ class CompetitionStartupTests(unittest.TestCase):
         save.assert_not_called()
         return code, strict(out.getvalue().encode())
 
+    def explain_reply(self, agent, task, reply, locale="json", pin=None):
+        args = [str(task), sha256(task.read_bytes()).hexdigest(), "--check-advice", str(reply),
+                pin or sha256(reply.read_bytes()).hexdigest()]
+        if locale:
+            args.extend(["--explain", locale])
+        with patch("sys.stderr", StringIO()) as err, redirect_stdout(StringIO()) as out:
+            code = agent.main(args)
+        return code, out.getvalue(), err.getvalue()
+
+    def test_reply_explanation_uses_question_order_and_actual_answer_positions(self):
+        agent, task, reply = self.public_reply_files()
+        raw = strict(reply.read_bytes())
+        a, b, c, d, e, f = raw["answers"]
+        mixed = [f, b, dict(c, action=None), d, a, dict(b, action="retry")]
+        reply.write_bytes(canonical(raw | {"answers": mixed}))
+        plain = self.explain_reply(agent, task, reply, None)
+        self.assertEqual(plain[0], 3)
+        self.assertEqual(plain[2], "")
+        self.assertEqual(strict(plain[1].encode())["reason"], "INVALID_ANSWER")
+        code, out, err = self.explain_reply(agent, task, reply)
+        self.assertEqual((code, out), plain[:2])
+        self.assertEqual(strict(err.encode())["issues"], [
+            {"kind": "DUPLICATE", "question": 2, "id": b["id"], "rows": [2, 6]},
+            {"kind": "ACTION", "question": 3, "id": c["id"], "rows": [3]},
+            {"kind": "MISSING", "question": 5, "id": e["id"], "rows": []},
+        ])
+        for locale, word in (("zh-CN", "第 5 题"), ("en-US", "Question 5")):
+            result = self.explain_reply(agent, task, reply, locale)
+            self.assertEqual(result[:2], plain[:2])
+            self.assertIn(word, result[2])
+            self.assertIn(b["id"], result[2])
+            self.assertNotIn("retry", result[2])
+
+    def test_reply_explanation_never_echoes_untrusted_values_or_scores(self):
+        agent, task, reply = self.public_reply_files()
+        valid = reply.read_bytes()
+        data = strict(valid)
+        row = data["answers"][0]
+        for raw, expected in ((valid, "ADVICE_FORMAT_CHECKED"),
+                (canonical(data | {"write": True}), "INVALID_ADVICE"),
+                (canonical(data | {"questions_sha256": "private"}), "ADVICE_QUESTIONS_MISMATCH"),
+                (b'{"answers":[],' + valid[1:], "INVALID_ADVICE_JSON")):
+            reply.write_bytes(raw)
+            code, out, err = self.explain_reply(agent, task, reply)
+            self.assertEqual(code, 0 if raw == valid else 3)
+            summary = strict(err.encode())
+            self.assertEqual(summary, {"result": expected, "issues": [], "graded": False, "writes_authorized": False})
+        for edit in ({"id": "private"}, {"action": "private"}, {"private": "extra"}):
+            reply.write_bytes(canonical(data | {"answers": [row | edit, *data["answers"][1:]]}))
+            code, out, err = self.explain_reply(agent, task, reply)
+            self.assertEqual(code, 3)
+            self.assertNotIn("private", err)
+            self.assertNotIn("continue", err)
+            self.assertEqual(strict(err.encode())["issues"][0]["rows"], [1])
+            self.assertEqual(strict(self.explain_reply(agent, task, reply, pin="0"*64)[2].encode())["issues"], [])
+
+    def test_reply_explanation_requires_public_check(self):
+        from integrations.openjiuwen import answer_questions as agent
+
+        with patch.object(agent, "execute") as run, patch("sys.stderr", StringIO()), self.assertRaises(SystemExit):
+            agent.main(["input.json", "0"*64, "--save-advice", "reply.json", "--explain", "json"])
+        run.assert_not_called()
+
     def test_public_reply_check_does_not_grade_or_run_a_policy(self):
         agent, task, reply = self.public_reply_files()
         value = strict(reply.read_bytes())

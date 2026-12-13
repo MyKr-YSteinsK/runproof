@@ -65,6 +65,12 @@ def read_handout(raw):
     return data
 
 
+class AnswerError(ValueError):
+    def __init__(self, reason, issues):
+        super().__init__(reason)
+        self.issues = issues
+
+
 def read_answers(raw, pin, expected_ids):
     try:
         value = strict(raw)
@@ -76,15 +82,37 @@ def read_answers(raw, pin, expected_ids):
     if value["questions_sha256"] != pin:
         raise ValueError("ADVICE_QUESTIONS_MISMATCH")
     answers = {}
-    for row in value["answers"]:
-        if (not isinstance(row, dict) or set(row) != {"id", "action"} or not isinstance(row["id"], str)
-                or not isinstance(row["action"], str) or row["action"] not in ACTIONS):
-            raise ValueError("INVALID_ANSWER")
-        if row["id"] in answers:
-            raise ValueError("DUPLICATE_ANSWER")
-        answers[row["id"]] = row["action"]
-    if set(answers) != set(expected_ids):
-        raise ValueError("ADVICE_CASE_MISMATCH")
+    positions = {key: [] for key in expected_ids}
+    issues = []
+    first = None
+    for i, row in enumerate(value["answers"], 1):
+        if not isinstance(row, dict) or set(row) != {"id", "action"} or not isinstance(row["id"], str):
+            first = first or "INVALID_ANSWER"
+            issues.append({"kind": "FIELDS", "rows": [i]})
+            continue
+        key = row["id"]
+        if key in positions:
+            positions[key].append(i)
+        else:
+            issues.append({"kind": "ID", "rows": [i]})
+        if not isinstance(row["action"], str) or row["action"] not in ACTIONS:
+            first = first or "INVALID_ANSWER"
+        elif key in answers:
+            first = first or "DUPLICATE_ANSWER"
+        else:
+            answers[key] = row["action"]
+
+    # Return only positions and identifiers from the verified handout. A valid
+    # choice is never selected from a duplicate, even when both values agree.
+    for index, (key, rows) in enumerate(positions.items(), 1):
+        if len(rows) == 1 and key in answers:
+            continue
+        kind = "MISSING" if not rows else "DUPLICATE" if len(rows) > 1 else "ACTION"
+        issues.append({"kind": kind, "question": index, "id": key, "rows": rows})
+    if first or issues:
+        if len(value["answers"]) > 2 * len(positions):
+            issues = [{"kind": "COUNT", "rows": []}]
+        raise AnswerError(first or "ADVICE_CASE_MISMATCH", issues)
     return answers
 
 

@@ -6,6 +6,7 @@ from importlib.metadata import version
 from importlib.util import find_spec
 from pathlib import Path
 import re
+import sys
 
 from . import decision_handout as q
 from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical, strict
@@ -196,6 +197,42 @@ class Once(argparse.Action):
         setattr(namespace, self.dest, values)
 
 
+def explain(output, issues, locale):
+    result = output.get("reason", output["status"])
+    if locale == "json":
+        return canonical({"result": result, "issues": issues, "graded": False, "writes_authorized": False}).decode()
+    zh = locale == "zh-CN"
+    lines = ["仅核对格式和题目归属，未评分，未授权写入。" if zh else
+             "Format and task identity only. No grading or write authority."]
+    if not issues:
+        hints = {
+            "ADVICE_FORMAT_CHECKED": ("六题格式通过。", "All six answers passed the format check."),
+            "INVALID_ADVICE": ("只交回填好的 reply_template，不要附加字段。", "Return just the filled reply_template, without extra fields."),
+            "INVALID_ADVICE_JSON": ("请检查 UTF-8 JSON 和重复字段。", "Check UTF-8 JSON and duplicate keys."),
+            "ADVICE_QUESTIONS_MISMATCH": ("请找回本次任务的模板，勿移用旧答卷。", "Use the template for this task. Do not reuse a different handout."),
+            "PACKET_DIGEST_MISMATCH": ("请分别核对任务和答卷的文件指纹。", "Confirm the separate task and reply digests."),
+        }
+        lines.append(hints.get(result, ("请核对原任务和文件指纹。", "Check the original task and file digests."))[0 if zh else 1])
+    messages = {
+        "COUNT": ("答案过多，请从六题模板重新填写。", "Too many answers. Start with the six-question template."),
+        "FIELDS": ("每项只应包含 id 和 action 两个字段，id 必须是字符串。", "Use only id and action, with a string id."),
+        "ID": ("id 不属于当前题面。", "The id is not in this handout."),
+        "ACTION": ("请从 handout.actions 选择一个有效的 action。", "Choose a valid action from handout.actions."),
+        "DUPLICATE": ("重复作答，请核对后仅保留一项。", "Duplicate answer. Check the entries and keep one."),
+        "MISSING": ("找不到对应项，请检查 id 并补答。", "No matching entry. Check the id and supply one answer."),
+    }
+    for item in issues:
+        parts = []
+        if "question" in item:
+            number = item["question"]
+            parts.extend([f"第 {number} 题" if zh else f"Question {number}", item["id"]])
+        if item["rows"]:
+            rows = ", ".join(map(str, item["rows"]))
+            parts.append(f"答卷第 {rows} 项" if zh else f"Answer positions {rows}")
+        lines.append(" · ".join([*parts, messages[item["kind"]][0 if zh else 1]]))
+    return "\n".join(lines)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("file", type=Path, help="questions JSON under .local, or agent-task.json for --check-advice")
@@ -208,23 +245,32 @@ def main(argv=None):
     action.add_argument("--check-task", action=Once, nargs=2, metavar=("FILE", "SHA256"), help="recompute a public Agent task")
     action.add_argument("--save-sheet", action=Once, type=Path, help="write a standalone offline answer form")
     action.add_argument("--check-sheet", action=Once, nargs=2, metavar=("FILE", "SHA256"), help="verify an offline answer form")
+    parser.add_argument("--explain", action=Once, choices=("zh-CN", "en-US", "json"),
+                        help="locate answer errors on stderr with --check-advice (positions start at 1)")
     parser.add_argument("--engine", action=Once, choices=ENGINES)
     parser.add_argument("--audit-dir", action=Once, type=Path, help="new directory under .local for the openJiuwen SDK")
     parser.add_argument("--strategy", action=Once, choices=STRATEGIES,
                         help="Fixed suggestion rules only. The control-* variants deliberately introduce "
                              "synthetic mistakes. No model or business tool runs.")
     args = parser.parse_args(argv)
+    if args.explain and not args.check_advice:
+        parser.error("--explain requires --check-advice")
     if not args.save_advice and (args.engine or args.audit_dir or args.strategy):
         parser.error("only --save-advice can run an engine or a strategy")
     args.engine = args.engine or "python"
     args.strategy = args.strategy or "readback"
     if (args.engine == "openjiuwen") != bool(args.audit_dir):
         parser.error("only --engine openjiuwen requires --audit-dir")
+    issues = []
     try:
         output = execute(args)
     except Exception as exc:
+        if isinstance(exc, q.AnswerError):
+            issues = exc.issues
         reason = str(exc) if isinstance(exc, ValueError) and re.fullmatch(r"[A-Z0-9_]+", str(exc)) else "ADVICE_UNAVAILABLE"
         output = {"status": "REJECTED", "reason": reason}
+    if args.explain:
+        print(explain(output, issues, args.explain), file=sys.stderr)
     print(canonical(output).decode())
     return 3 if output["status"] == "REJECTED" else 0
 
