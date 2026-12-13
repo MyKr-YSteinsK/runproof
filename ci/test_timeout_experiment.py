@@ -360,6 +360,84 @@ class CompetitionStartupTests(unittest.TestCase):
         self.assertEqual(self.recheck(folder, "--private-reference", str(file))["reason"], "OUTPUT_EXISTS")
         self.assertEqual(file.read_bytes(), initial)
 
+    def incomplete(self):
+        self.offline_driver()
+        folder = self.root.parent / "rpf-462" / "interrupted"
+        status, lines = self.interactive(folder, "C sequence\nA follow\nB follow\n")
+        self.assertEqual(status, 3)
+        return folder, lines[0]["run_id"]
+
+    def inspect_incomplete(self, root, run_id):
+        from demo import inspect_refunds
+
+        output = StringIO()
+        with redirect_stdout(output), patch.object(jiuwen, "environment", side_effect=AssertionError("no SDK")):
+            code = inspect_refunds.main([str(root), "--run-id", run_id])
+        data = strict(output.getvalue().encode())
+        self.assertEqual(code, 2 if data["status"] == "INCOMPLETE" else 3)
+        self.assertEqual(data["action"], "MANUAL_REVIEW_NO_REPLAY")
+        self.assertIs(data["writes_authorized"], False)
+        self.assertNotIn("manifest_sha256", data)
+        return data
+
+    def test_interrupted_refunds_keep_verified_rows_distinct_from_batch_completion(self):
+        from runtime.tests.test_effectwitness_timeout_experiment import fingerprint
+
+        folder, run = self.incomplete()
+        before = fingerprint(folder)
+        result = self.inspect_incomplete(folder, run)
+        self.assertEqual(result["status"], "INCOMPLETE")
+        self.assertIsNone(result["unresolved_tail"])
+        self.assertEqual(result["closed_records"], 3)
+        self.assertEqual([row["controller_verdict"] for row in result["checked"]],
+                         ["UNKNOWN_PENDING", "APPROVED", "NO_EFFECT_REPORTED"])
+        self.assertEqual(fingerprint(folder), before)
+        self.assertFalse((folder / "manifest.json").exists())
+        self.assertEqual(self.recheck(folder, pin="a" * 64)["reason"], "SESSION_INCOMPLETE")
+
+    def test_interrupted_tail_is_never_opened_as_a_database_or_retried(self):
+        folder, run = self.incomplete()
+        last = folder / "turns/03"
+        log = last / "events.jsonl"
+        lines = log.read_bytes().splitlines(keepends=True)
+        original = experiment.verify_cell
+
+        def checked(path, *args):
+            self.assertNotEqual(path, last)
+            return original(path, *args)
+
+        with patch.object(experiment, "verify_cell", side_effect=checked):
+            for data in (b"", b"".join(lines[:3]), b"".join(lines[:-1]) + b'{"data":'):
+                log.write_bytes(data)
+                result = self.inspect_incomplete(folder, run)
+                self.assertEqual(result["closed_records"], 2)
+                self.assertEqual(result["unresolved_tail"], 3)
+            log.unlink()
+            self.assertEqual(self.inspect_incomplete(folder, run)["unresolved_tail"], 3)
+
+    def test_interruption_refuses_mixed_or_missing_cells_and_changed_chains(self):
+        folder, run = self.incomplete()
+        self.assertEqual(self.inspect_incomplete(folder, "0" * 32)["status"], "REJECTED")
+        log = folder / "turns/02/events.jsonl"
+        rows = log.read_bytes().splitlines(keepends=True)
+        log.write_bytes(b"".join(rows[:-1]))
+        self.assertEqual(self.inspect_incomplete(folder, run)["reason"], "UNCLOSED_BEFORE_LAST")
+        log.write_bytes(b"".join(rows).replace(b"AGENT_OBSERVATION", b"CHANGED"))
+        self.assertEqual(self.inspect_incomplete(folder, run)["status"], "REJECTED")
+        (folder / "turns/02").rename(folder / "turns/04")
+        self.assertEqual(self.inspect_incomplete(folder, run)["reason"], "SESSION_TURNS")
+
+    def test_interrupted_refunds_cannot_hide_a_manifest_or_swap_authorities(self):
+        folder, run = self.incomplete()
+        fake = folder / "manifest.json"
+        fake.write_bytes(b"{}")
+        self.assertEqual(self.inspect_incomplete(folder, run)["reason"], "MANIFEST_PRESENT")
+        fake.unlink()
+        (folder / "turns/02/order.sqlite").write_bytes((folder / "turns/01/order.sqlite").read_bytes())
+        result = self.inspect_incomplete(folder, run)
+        self.assertEqual((result["status"], result["turn"]), ("REJECTED", 2))
+        self.assertNotIn("checked", result)
+
     def test_sdk_preparation_precedes_the_proposal_deadline(self):
         folder = self.root / "framework"
         home_before = Path.__dict__["home"]
