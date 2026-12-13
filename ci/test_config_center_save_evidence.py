@@ -373,6 +373,45 @@ class ConfigCenterHandoffTests(unittest.TestCase):
                 self.assertEqual((code, json.loads(output)["reason"]), (3, reason))
                 read.assert_not_called()
 
+    def test_config_summary_separates_invalid_supplements_from_the_original(self):
+        initial = self.direct + ["--snapshot", str(self.snapshot_file), "--snapshot-sha256", self.snapshot_pin]
+        self.handoff_file.write_text(self.check(*initial, "--print-handoff")[1], encoding="ascii")
+        extra = self.folder / "other.json"
+        pin = write_json(extra, self.snapshot | {"operation": self.snapshot["operation"] | {"number": "other"}})
+        for file, digest, code, zh, en in (
+            (self.folder / "missing.json", pin, 2, "无法读取补充快照", "Cannot read the additional snapshot"),
+            (extra, pin, 2, "补充快照与原请求不符", "Additional snapshot does not match the original request"),
+            (extra, "0" * 64, 3, "补充快照的指纹不符", "Additional snapshot digest mismatch"),
+        ):
+            args = [*self.received, "--snapshot", str(self.snapshot_file), "--additional-snapshot", str(file),
+                    "--additional-snapshot-sha256", digest]
+            plain = self.check(*args)
+            for locale, guidance in (("zh-CN", zh), ("en-US", en)):
+                actual = self.check(*args, "--summary", locale)
+                self.assertEqual(actual[:2], plain[:2])
+                self.assertEqual(code, actual[0])
+                self.assertIn(guidance, actual[2].splitlines()[0])
+                self.assertIn("CONFIRMED_COMMITTED", actual[2])
+                self.assertIn("original", actual[2])
+                self.assertNotIn("没有取得原库快照", actual[2])
+                self.assertFalse(json.loads(actual[1])["comparable"])
+
+    def test_config_summary_distinguishes_reported_start_from_verified_versions(self):
+        args = self.direct + ["--snapshot", str(self.snapshot_file), "--snapshot-sha256", self.snapshot_pin]
+        _, handoff, human = self.check(*args, "--print-handoff", "--summary", "zh-CN")
+        self.assertIn("保存前版本 1", human)
+        self.assertIn("原请求保存版本 2", human)
+        self.handoff_file.write_text(handoff.replace("beforeVersion=1", "beforeVersion=3"), encoding="ascii")
+        for locale, expected in (("zh-CN", "交接声称保存前版本 3，原意图记录为 1"),
+                                 ("en-US", "Handoff claims version 3 before save, original intent records 1")):
+            with patch.object(save_evidence, "recheck_additional_snapshot") as extra:
+                code, output, human = self.check(*self.received, "--snapshot", str(self.snapshot_file),
+                    "--additional-snapshot", "unused.json", "--additional-snapshot-sha256", self.snapshot_pin,
+                    "--print-handoff", "--summary", locale)
+                self.assertEqual((code, json.loads(output)["reason"]), (3, "HANDOFF_RESULT_MISMATCH"))
+                self.assertIn(expected, human)
+                extra.assert_not_called()
+
     def test_config_handoff_marks_only_verified_identical_snapshot_bytes(self):
         direct = self.direct + ["--snapshot", str(self.snapshot_file), "--snapshot-sha256", self.snapshot_pin]
         _, summary, _ = self.check(*direct, "--print-handoff")

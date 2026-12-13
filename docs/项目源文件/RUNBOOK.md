@@ -1162,6 +1162,8 @@ python -B -m runtime.runproof_runtime --agent-profile incident-remediation-agent
 
 补件核验的 JSON 包含交接复核 `original` 和补充快照 `additional` 的实际结果。`comparable` 表示两份材料可按同一请求和库对照。追加 `--print-handoff` 可将已核验的材料输出为可粘贴回调查页的交接说明，退出码仍表示对应业务结论。
 
+终端加 `--summary zh-CN` 可看原请求号、保存前版本、该请求保存的版本和采集时版本。补充快照打不开、指纹不符、错请求或错库时，先核对提示中的补件。保留原交接，暂停写入。若交接写的起始版本与原意图不符，终端会列出两个值并停止处理补件。即便原件单独能证实保存，这份交接仍未通过。
+
 同一请求的两份材料分别确认提交与回滚时，网页并排展示两份结果并提示转人工。终端退出 2 并输出两份结果的 JSON，即使指定了 `--print-handoff`。只读 Agent 返回 `NEEDS_REVIEW`、`CONTRADICTORY_EVIDENCE` 和 `MANUAL_REVIEW_NO_REPLAY`。保留原请求号及两份文件，暂停写入，向原库的证据提供者核对。 [RPF-273](https://github.com/MyKr-YSteinsK/runproof/issues/162)
 
 若网页显示补充快照核验失败，暂停写入并保留原请求号。「原件核验交接摘要」可以复制或下载，供复核已经确认的原材料。取得正确补件及其可信 SHA-256 后再核验，成功后页面会显示补件自己的交接摘要。 [RPF-275](https://github.com/MyKr-YSteinsK/runproof/issues/164)

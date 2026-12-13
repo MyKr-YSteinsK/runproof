@@ -298,8 +298,9 @@ def _verify_files(args, investigate):
     if investigate and args.handoff is not None:
         note = _read_original_handoff(args)
         original, original_note, intent = recheck_handoff(note, args.intent, args.snapshot)
+        context = {"before": intent["before"]["version"], "claimed": note["beforeVersion"]}
         if original_note is None or args.additional_snapshot is None:
-            return original, original_note
+            return original, original_note, context
         additional, additional_note = recheck_additional_snapshot(
             intent, note["intentSha256"], args.additional_snapshot, args.additional_snapshot_sha256)
         comparison = compare_snapshots(original, additional, original_pin=original_note["snapshotSha256"],
@@ -307,7 +308,7 @@ def _verify_files(args, investigate):
         if (comparison["status"] != additional["status"]
                 or comparison["reason"] != additional["reason"]):
             additional_note = None
-        return comparison, additional_note
+        return comparison, additional_note, context
 
     intent = _intent(_pinned(args.intent, args.intent_sha256))
     if investigate:
@@ -317,26 +318,52 @@ def _verify_files(args, investigate):
     original, verified_sha = _inspect_file(intent, args.snapshot, args.snapshot_sha256)
     record = (verified_handoff(original, intent["before"]["version"], args.intent_sha256, verified_sha)
               if investigate and args.print_handoff else None)
-    return original, record
+    return original, record, {"before": intent["before"]["version"]}
 
 
-def _summarize(result, locale):
+def _summarize(result, locale, *, before=None, claimed=None):
+    zh = locale == "zh-CN"
     messages = SUMMARY[locale]
-    print(messages.get(result["reason"], messages[result["status"]]), file=sys.stderr)
-    if result.get("sameSnapshot"):
-        message = ("补充文件与已核对的原快照逐字节相同。" if locale == "zh-CN"
-                   else "The additional file matches the verified original snapshot byte for byte.")
-        print(message, file=sys.stderr)
+    reason = result["reason"]
+    message = messages.get(reason, messages[result["status"]])
+    if "additional" in result and not result["comparable"]:
+        problem = {
+            "READBACK_UNAVAILABLE": ("无法读取补充快照", "Cannot read the additional snapshot"),
+            "ORIGINAL_REQUEST_MISMATCH": ("补充快照与原请求不符", "Additional snapshot does not match the original request"),
+            "TARGET_MISMATCH": ("补充快照来自另一套数据库", "Additional snapshot belongs to a different database"),
+            "FILE_DIGEST_MISMATCH": ("补充快照的指纹不符", "Additional snapshot digest mismatch"),
+        }.get(reason, ("补充快照未通过核验", "Additional snapshot could not be verified"))
+        message = (f"{problem[0]}。保留原交接，暂停写入，核对同一请求的补件与指纹。" if zh else
+                   f"{problem[1]}. Keep the original handoff, pause writes and check the supplement and digest for this request.")
+    print(message, file=sys.stderr)
+    if before is None:
         return
-    if "additional" in result:
-        headings = ("交接复核", "补充快照") if locale == "zh-CN" else ("Handoff recheck", "Additional snapshot")
-        for heading, key in zip(headings, ("original", "additional"), strict=True):
-            evidence = result[key]
-            saved = evidence.get("originalVersion") or "—"
-            observed = evidence.get("currentVersion") or "—"
-            versions = (f"原请求保存版本 {saved}，快照采集时版本 {observed}" if locale == "zh-CN"
-                        else f"Version saved by request {saved}, version at snapshot time {observed}")
-            print(f"{heading} · {evidence['status']} · {evidence['reason']} · {versions}", file=sys.stderr)
+    if reason == "HANDOFF_RESULT_MISMATCH" and claimed != str(before):
+        print((f"交接声称保存前版本 {claimed}，原意图记录为 {before}。暂停写入。" if zh else
+               f"Handoff claims version {claimed} before save, original intent records {before}. Pause writes."), file=sys.stderr)
+    original = result.get("original", result)
+    request = original["requestNumber"]
+    print((f"原请求 {request} · 保存前版本 {before}" if zh else
+           f"Original request {request} · Version before save {before}"), file=sys.stderr)
+
+    def show(heading, evidence):
+        saved = evidence.get("originalVersion") or "—"
+        observed = evidence.get("currentVersion") or "—"
+        versions = (f"原请求保存版本 {saved}，快照采集时版本 {observed}" if zh
+                    else f"Version saved by request {saved}, version at snapshot time {observed}")
+        print(f"{heading} · {evidence['status']} · {evidence['reason']} · {versions}", file=sys.stderr)
+
+    heading = "原件复核" if zh else "Original recheck"
+    if reason == "HANDOFF_RESULT_MISMATCH":
+        heading = "仅原件，交接未通过" if zh else "Original evidence only, handoff rejected"
+    elif claimed is not None:
+        heading = "交接复核" if zh else "Handoff recheck"
+    show(heading, original)
+    if result.get("sameSnapshot"):
+        print(("补充文件与已核对的原快照逐字节相同。" if zh else
+               "The additional file matches the verified original snapshot byte for byte."), file=sys.stderr)
+    elif "additional" in result:
+        show("补充快照" if zh else "Additional snapshot", result["additional"])
 
 
 def _print_handoff(record):
@@ -384,9 +411,9 @@ def main(argv=None, *, investigate=False):
         if args.additional_snapshot is not None and args.handoff is None:
             parser.error("--additional-snapshot requires --handoff")
 
-    record = None
+    record, context = None, {}
     try:
-        result, record = _verify_files(args, investigate)
+        result, record, context = _verify_files(args, investigate)
     except OSError:
         result = {"status": "REJECTED", "reason": "ORIGINAL_INTENT_UNAVAILABLE"}
     except InvalidEvidence as error:
@@ -396,7 +423,7 @@ def main(argv=None, *, investigate=False):
     else:
         print(json.dumps(result, ensure_ascii=True, sort_keys=True))
     if investigate and args.summary:
-        _summarize(result, args.summary)
+        _summarize(result, args.summary, **context)
     return EXIT[result["status"]]
 
 
