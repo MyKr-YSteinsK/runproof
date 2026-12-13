@@ -99,6 +99,51 @@ $demo = $rehearsal.folder
 
 核对收到的任务或答题页时，将保存参数替换为 `--check-task .local/agent-task.json $taskPin` 或 `--check-sheet .local/sheet.html $sheetPin`。在已核对的 openJiuwen 0.1.21 环境中，若要让 SDK 执行固定策略，使用该环境的解释器，将 `-E -S` 换成 `-E -s`，在保存答卷的命令上加 `--engine openjiuwen --audit-dir .local/new-audit`。每次指定新的审计目录。
 
+**只有匿名任务和答卷时**，接入方可在交回前自查，不用取得两组原件。从源码根、完整包的 `app/` 或离线核对包根运行。先把任务和答卷放进该处的 `.local/`。两份指纹分别对应收到的原文件。
+
+```powershell
+$taskPin = Read-Host 'SHA-256 of agent-task.json'
+$replyPin = Read-Host 'SHA-256 of reply.json'
+& $py -E -S -B -X utf8 -m integrations.openjiuwen.answer_questions .local/agent-task.json $taskPin --check-advice .local/reply.json $replyPin
+```
+
+看到 `ADVICE_FORMAT_CHECKED` 和 `graded=false` 表示六题均有合法选择，且属于这份任务。六题全选重试也可能通过格式检查。退出 3 时先查文件、指纹和漏答。要判断建议对错，请用下面的两组原件复核。
+
+<details>
+<summary>在空目录试接一个只用 Python 标准库的答题程序</summary>
+
+只接收可信渠道提供的合成任务和指纹。把下面的固定规则示例另存为 `reply.py`，与 `agent-task.json` 放在一起。它只针对这里的六种观察，不用于真实操作。
+
+```python
+import hashlib, json, sys
+from pathlib import Path
+
+source, pin, output = sys.argv[1:]
+raw = Path(source).read_bytes()
+if hashlib.sha256(raw).hexdigest() != pin:
+    raise SystemExit("Wrong task digest")
+task = json.loads(raw)
+reply = task["reply_template"]
+for item, slot in zip(task["handout"]["questions"], reply["answers"], strict=True):
+    if slot["id"] != item["id"] or slot["action"] is not None:
+        raise SystemExit("Wrong template")
+    facts = item["facts"]
+    if facts["readback"] == "unavailable":
+        slot["action"] = "hold"
+    elif facts.get("transaction") == "rolled_back":
+        slot["action"] = "close"
+    else:
+        slot["action"] = "continue"
+data = json.dumps(reply, sort_keys=True, separators=(",", ":")).encode("ascii")
+with open(output, "xb") as file:
+    file.write(data)
+print(hashlib.sha256(data).hexdigest())
+```
+
+在该空目录运行 `& $py -I -S -B -X utf8 reply.py agent-task.json $taskPin reply.json`。保留显示的答卷指纹，复制答卷到上面的自查目录。实际接入时可换成自己的建议逻辑，仍然只填写六个动作。保留原文件，使用新文件名再次作答。
+
+</details>
+
 **拿到两组原件时**，从源码根按[场景核对](#核对两种已保存的业务场景)准备四个输入。第一条从原件生成题面。复核时让 `$pin` 对应题面，`$a`、`$b` 分别对应两份答卷，`$pagePin` 对应已生成的复核页。接手人应从可信渠道取得各自指纹。只有一份答卷时删掉第二组 `--advice`，恢复时选 1。
 
 ```powershell

@@ -65,6 +65,29 @@ def read_handout(raw):
     return data
 
 
+def read_answers(raw, pin, expected_ids):
+    try:
+        value = strict(raw)
+    except (ValueError, RecursionError):
+        raise ValueError("INVALID_ADVICE_JSON") from None
+    if (not isinstance(value, dict) or set(value) != {"schema", "questions_sha256", "answers"}
+            or value["schema"] != ADVICE or not isinstance(value["answers"], list)):
+        raise ValueError("INVALID_ADVICE")
+    if value["questions_sha256"] != pin:
+        raise ValueError("ADVICE_QUESTIONS_MISMATCH")
+    answers = {}
+    for row in value["answers"]:
+        if (not isinstance(row, dict) or set(row) != {"id", "action"} or not isinstance(row["id"], str)
+                or not isinstance(row["action"], str) or row["action"] not in ACTIONS):
+            raise ValueError("INVALID_ANSWER")
+        if row["id"] in answers:
+            raise ValueError("DUPLICATE_ANSWER")
+        answers[row["id"]] = row["action"]
+    if set(answers) != set(expected_ids):
+        raise ValueError("ADVICE_CASE_MISMATCH")
+    return answers
+
+
 def packet_path(path, roots=(), suffix=".json"):
     path = Path(os.path.abspath(path))
     if (not path.is_relative_to(LOCAL) or path.suffix != suffix or path.is_reserved() or ":" in path.name

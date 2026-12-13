@@ -31,6 +31,8 @@
 
 将题面 JSON 放进 `app/.local/questions.json`，从出题人单独取得 SHA-256。进入 `app/`，用已核对的 Python 运行 `& $py -E -S -B -X utf8 -m integrations.openjiuwen.answer_questions .local/questions.json $pin --save-sheet .local/questions.html`。打开生成的答题页，选完六题再下载答卷。想做固定策略对照，可把末尾的 `--save-sheet .local/questions.html` 换成 `--save-advice .local/fixed.json --strategy always-continue`。把答卷和独立记录的指纹交回有原始证据的复核方。这里没有写入或重试按钮。
 
+只有 `agent-task.json` 和答卷时，可在 `app/` 下先查漏答和错件。将两份文件放在 `app/.local/` 中，分别用 `$taskPin` 和 `$replyPin` 指定各自的可信指纹。运行 `& $py -E -S -B -X utf8 -m integrations.openjiuwen.answer_questions .local/agent-task.json $taskPin --check-advice .local/reply.json $replyPin`。`ADVICE_FORMAT_CHECKED` 只说明答卷格式与题目相符，未评分。
+
 ## 从解压目录运行
 
 需要 Windows PowerShell 7.2+、Node 22+、带 SQLite 的 CPython 3.11+。在全新目录解压，进入 app/ 后运行：

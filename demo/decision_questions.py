@@ -3,9 +3,9 @@
 from hashlib import sha256
 
 from integrations.openjiuwen.decision_handout import (
-    ACTIONS, ADVICE, LIMIT, REFUND, SAVE, SCHEMA, TASKS, deliver, read_pinned, wording,
+    ACTIONS, ADVICE, LIMIT, REFUND, SAVE, SCHEMA, TASKS, deliver, read_answers, read_pinned, wording,
 )
-from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical, digest, strict
+from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical, digest
 
 
 # Map internal findings to public facts here. The answer tool receives no source rows.
@@ -47,29 +47,6 @@ FLAGS = {
     "hold": "UNNECESSARY_HOLD",
     "retry": "RETRY_NOT_AUTHORIZED",
 }
-
-
-def read_answers(raw, pin, expected_ids):
-    try:
-        value = strict(raw)
-    except (ValueError, RecursionError):
-        raise ValueError("INVALID_ADVICE_JSON") from None
-    if (not isinstance(value, dict) or set(value) != {"schema", "questions_sha256", "answers"}
-            or value["schema"] != ADVICE or not isinstance(value["answers"], list)):
-        raise ValueError("INVALID_ADVICE")
-    if value["questions_sha256"] != pin:
-        raise ValueError("ADVICE_QUESTIONS_MISMATCH")
-    answers = {}
-    for row in value["answers"]:
-        if (not isinstance(row, dict) or set(row) != {"id", "action"} or not isinstance(row["id"], str)
-                or not isinstance(row["action"], str) or row["action"] not in ACTIONS):
-            raise ValueError("INVALID_ANSWER")
-        if row["id"] in answers:
-            raise ValueError("DUPLICATE_ANSWER")
-        answers[row["id"]] = row["action"]
-    if set(answers) != set(expected_ids):
-        raise ValueError("ADVICE_CASE_MISMATCH")
-    return answers
 
 
 def review(checked, raw):

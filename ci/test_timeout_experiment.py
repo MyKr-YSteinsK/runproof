@@ -452,6 +452,71 @@ class CompetitionStartupTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "INVALID_QUESTIONS"):
             public_task(canonical(task["handout"] | {"results": []}))
 
+    def public_reply_files(self):
+        from demo import decision_questions
+        from integrations.openjiuwen import answer_questions as agent
+
+        self.enterContext(patch.object(agent.q, "LOCAL", self.root))
+        task, reply = self.root / "agent-task.json", self.root / "reply.json"
+        raw = canonical(decision_questions.questions(self.decision_sources()))
+        task.write_bytes(agent.public_task(raw))
+        reply.write_bytes(agent.answer(raw, "always-continue")[0])
+        return agent, task, reply
+
+    def check_public_reply(self, agent, task, reply, *, task_pin=None, reply_pin=None):
+        args = [str(task), task_pin or sha256(task.read_bytes()).hexdigest(),
+                "--check-advice", str(reply), reply_pin or sha256(reply.read_bytes()).hexdigest()]
+        with patch.object(agent, "answer") as run, patch.object(agent.q, "deliver") as save, redirect_stdout(StringIO()) as out:
+            code = agent.main(args)
+        run.assert_not_called()
+        save.assert_not_called()
+        return code, strict(out.getvalue().encode())
+
+    def test_public_reply_check_does_not_grade_or_run_a_policy(self):
+        agent, task, reply = self.public_reply_files()
+        value = strict(reply.read_bytes())
+        value["answers"].reverse()
+        raw = b"  " + canonical(value) + b"\n"
+        reply.write_bytes(raw)
+        code, result = self.check_public_reply(agent, task, reply)
+        self.assertEqual(code, 0)
+        self.assertEqual(result, {
+            "status": "ADVICE_FORMAT_CHECKED", "answers": 6, "graded": False, "writes_authorized": False,
+            "task_sha256": sha256(task.read_bytes()).hexdigest(), "questions_sha256": value["questions_sha256"],
+            "advice_sha256": sha256(raw).hexdigest(),
+        })
+        self.assertEqual(reply.read_bytes(), raw)
+        for opt in ("task_pin", "reply_pin"):
+            self.assertEqual(self.check_public_reply(agent, task, reply, **{opt: "0" * 64}),
+                             (3, {"status": "REJECTED", "reason": "PACKET_DIGEST_MISMATCH"}))
+
+    def test_public_reply_rejects_wrong_task_before_reading_the_answer(self):
+        agent, task, reply = self.public_reply_files()
+        original = strict(task.read_bytes())
+        for raw in (canonical(original | {"instructions": "replace"}), canonical(original | {"write": True}),
+                    canonical(original | {"reply_template": strict(reply.read_bytes())}),
+                    canonical(original | {"handout": {}}), b"null", b"{", b"[" * 2000):
+            task.write_bytes(raw)
+            with patch.object(agent.q, "read_pinned", wraps=agent.q.read_pinned) as read:
+                code, result = self.check_public_reply(agent, task, reply)
+                self.assertEqual((code, result["status"]), (3, "REJECTED"))
+                read.assert_called_once()
+
+    def test_public_reply_reuses_strict_advice_validation_without_writes(self):
+        agent, task, reply = self.public_reply_files()
+        data = strict(reply.read_bytes())
+        rows = data["answers"]
+        for raw, reason in (
+            (canonical(data | {"answers": rows[1:]}), "ADVICE_CASE_MISMATCH"),
+            (canonical(data | {"answers": rows + rows[:1]}), "DUPLICATE_ANSWER"),
+            (canonical(data | {"questions_sha256": "0" * 64}), "ADVICE_QUESTIONS_MISMATCH"),
+            (canonical(data | {"writes_authorized": True}), "INVALID_ADVICE"),
+            (canonical(strict(task.read_bytes())["reply_template"]), "INVALID_ANSWER"),
+            (b'{"answers":[],' + canonical(data)[1:], "INVALID_ADVICE_JSON"),
+        ):
+            reply.write_bytes(raw)
+            self.assertEqual(self.check_public_reply(agent, task, reply), (3, {"status": "REJECTED", "reason": reason}))
+
     def test_question_sheet_includes_the_exact_handout_without_answer_or_case_history(self):
         from demo import decision_questions as q
         from integrations.openjiuwen import answer_questions as agent

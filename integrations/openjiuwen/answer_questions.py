@@ -8,7 +8,7 @@ from pathlib import Path
 import re
 
 from . import decision_handout as q
-from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical
+from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical, strict
 
 
 STRATEGIES = ("readback", "always-continue", "control-hold-rollback", "control-retry-unread-refund")
@@ -144,8 +144,28 @@ def public_task(raw):
     })
 
 
+def check_advice(task, reply):
+    """Check the public exchange only. Never use an answer key or execute the task text."""
+    try:
+        handout = strict(task)["handout"]
+        raw = canonical(handout)
+    except (ValueError, TypeError, KeyError, RecursionError):
+        raise ValueError("INVALID_TASK") from None
+    if public_task(raw) != task:
+        raise ValueError("TASK_CONTENT_MISMATCH")
+
+    pin = sha256(raw).hexdigest()
+    advice = q.read_pinned(*reply)
+    answers = q.read_answers(advice, pin, [row["id"] for row in handout["questions"]])
+    return {"status": "ADVICE_FORMAT_CHECKED", "answers": len(answers), "graded": False,
+            "writes_authorized": False, "task_sha256": sha256(task).hexdigest(),
+            "questions_sha256": pin, "advice_sha256": sha256(advice).hexdigest()}
+
+
 def execute(args):
     raw = q.read_pinned(args.file, args.sha256)
+    if args.check_advice:
+        return check_advice(raw, args.check_advice)
     if args.save_task or args.check_task:
         return q.deliver(public_task(raw), [], save=args.save_task, check=args.check_task)
     if args.save_sheet or args.check_sheet:
@@ -178,10 +198,12 @@ class Once(argparse.Action):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("file", type=Path, help="questions JSON under .local")
+    parser.add_argument("file", type=Path, help="questions JSON under .local, or agent-task.json for --check-advice")
     parser.add_argument("sha256")
     action = parser.add_mutually_exclusive_group(required=True)
     action.add_argument("--save-advice", action=Once, type=Path, help="run a fixed local policy")
+    action.add_argument("--check-advice", action=Once, nargs=2, metavar=("FILE", "SHA256"),
+                        help="check a reply against a public agent task without grading its suggestions")
     action.add_argument("--save-task", action=Once, type=Path, help="send public facts and an empty reply template to another Agent")
     action.add_argument("--check-task", action=Once, nargs=2, metavar=("FILE", "SHA256"), help="recompute a public Agent task")
     action.add_argument("--save-sheet", action=Once, type=Path, help="write a standalone offline answer form")
@@ -193,7 +215,7 @@ def main(argv=None):
                              "synthetic mistakes. No model or business tool runs.")
     args = parser.parse_args(argv)
     if not args.save_advice and (args.engine or args.audit_dir or args.strategy):
-        parser.error("a sheet or task cannot run an engine or a strategy")
+        parser.error("only --save-advice can run an engine or a strategy")
     args.engine = args.engine or "python"
     args.strategy = args.strategy or "readback"
     if (args.engine == "openjiuwen") != bool(args.audit_dir):

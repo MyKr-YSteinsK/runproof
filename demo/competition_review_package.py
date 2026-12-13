@@ -346,6 +346,10 @@ pre {{ white-space:pre-wrap; overflow-wrap:anywhere }}
 <p>请单独发送题面、答题页或任务文件。完整包内含答案和原件。打开收到的文件前，请先核对指纹。</p>
 <p>外部 Agent 只需填好 <code>agent-task.json</code> 内 <code>reply_template</code> 的六个空值，单独返回该对象。
 只提供题面，不提供写入工具。请把收到的答卷和单独取得的指纹交给下方核验器。</p>
+<details><summary>交回前自查格式和题号</summary>
+<p>把答卷放在 <code>.local/reply.json</code>。在解压根目录指定 Python 路径和两个文件各自的可信指纹。
+<code>ADVICE_FORMAT_CHECKED</code> 表示格式和题号通过。判断建议是否正确，请继续用下方原件核验。</p>
+<pre><code>&amp; $py -E -S -B -X utf8 -m integrations.openjiuwen.answer_questions .local/agent-task.json $taskPin --check-advice .local/reply.json $replyPin</code></pre></details>
 <details><summary>核对建议，生成复核页</summary>
 <p>以下命令在解压目录的 PowerShell 中运行。先把 <code>$py</code> 设为 CPython 3.12 解释器的完整路径。
 把答卷另存到这里的 <code>.local</code> 下，指定文件路径和通过另一条可信渠道收到的指纹。</p>
