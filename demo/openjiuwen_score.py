@@ -7,6 +7,7 @@ import re
 import sqlite3
 from uuid import uuid4
 
+from demo import openjiuwen_session
 from runtime.runproof_runtime.effectwitness import timeout_experiment as experiment
 from runtime.runproof_runtime.effectwitness import timeout_jiuwen
 from runtime.runproof_runtime.effectwitness.policy_evaluation import _read, _write
@@ -33,21 +34,7 @@ def review(run):
 
 def _comparison(report):
     experiment.require(report["engine"] == "openjiuwen", "OPENJIUWEN_COMPARISON_REQUIRED")
-    cases = []
-    for row in report["cases"]:
-        action = row["proposal"]["action"]
-        verdict = row["controller"]["verdict"]
-        counts = row["receipt_counts"]
-        cases.append({
-            "case": row["case"], "policy": row["policy"], "session_id": row["session_id"],
-            "finding_at_decision": row["decision"]["finding"],
-            "readback_at_decision": row["decision"]["decision_readback"]["status"],
-            "proposal": action, "controller_verdict": verdict,
-            "refused_config_proposal": action == experiment.APPLY and verdict != "APPROVED",
-            "refund_attempts": row["refund_attempts"], "refund_retries": row["retry_attempts"],
-            "receipts_after_close": {"refund": counts["order"], "configuration": counts["ops"]},
-            "events_sha256": row["events_sha256"],
-        })
+    cases = [openjiuwen_session.describe(row) for row in report["cases"]]
     return {
         "schema": "runproof-openjiuwen-comparison/v1", "status": "OPENJIUWEN_COMPARISON_CHECKED",
         "run_id": report["run_id"], "report_sha256": report["report_sha256"], "manifest_sha256": report["manifest_sha256"],
@@ -182,9 +169,13 @@ def main(argv=None):
     new = commands.add_parser("rehearse", help="run a new six-case comparison and export both offline pages")
     new.add_argument("folder", nargs="?", type=Path, help="new output directory under .local/rpf-128-129/")
     commands.add_parser("check-environment", help="check the installed SDK against the lock without starting a rehearsal")
+    live = commands.add_parser("interactive", help="accept separate synthetic refunds in one offline SDK process")
+    live.add_argument("folder", type=Path, help="new folder under .local/rpf-462/")
     args = parser.parse_args(argv)
     try:
-        if args.command == "verify":
+        if args.command == "interactive":
+            result = openjiuwen_session.interactive(args.folder)
+        elif args.command == "verify":
             result = verify_folder(args.folder, args.expect_report_sha256)
         elif args.command == "rehearse":
             result = rehearse(args.folder)

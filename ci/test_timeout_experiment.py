@@ -33,6 +33,61 @@ class CompetitionStartupTests(unittest.TestCase):
             status = experiment.main()
         return status, strict(output.getvalue().encode("utf-8"))
 
+    def interactive(self, folder, commands):
+        output = StringIO()
+        with patch("sys.stdin", StringIO(commands)), patch("sys.stderr", StringIO()), redirect_stdout(output):
+            status = openjiuwen_score.main(["interactive", str(folder)])
+        return status, [strict(line.encode()) for line in output.getvalue().splitlines()]
+
+    def offline_driver(self):
+        # The only substitution is the SDK boundary. Exercise real SQLite, events and adjudication.
+        async def react(view, proposal, bindings):
+            call = jiuwen.call_for(proposal)
+            receipt = jiuwen.receipt_for(call, proposal)
+            return {"framework": "openJiuwen ReActAgent", "version": jiuwen.VERSION,
+                    "model": "IN_PROCESS_FIXED_REPLIES", "framework_observation": view,
+                    "tool_schema_names": [jiuwen.TOOL], "fixed_replies": [{"tool_call": call}, {"content": jiuwen.ACK}],
+                    "tool_receipt": receipt, "receipt_observed": {"call_id": call["id"], "receipt": receipt},
+                    "framework_result": {"result_type": "answer", "output": jiuwen.ACK}}
+
+        self.enterContext(patch.object(jiuwen, "environment", jiuwen._locked))
+        self.enterContext(patch.object(jiuwen, "_react", side_effect=react))
+        return self.enterContext(patch.object(jiuwen, "_load_sdk", return_value=object()))
+
+    def test_interactive_refunds_reuse_one_driver_and_keep_each_decision_separate(self):
+        startup = self.offline_driver()
+        folder = self.root.parent / "rpf-462" / "one"
+        status, rows = self.interactive(folder, "A follow\nretry\nC sequence\nB sequence\nC follow\nA follow\nfinish\n")
+        self.assertEqual(status, 0)
+        startup.assert_called_once()
+        self.assertEqual(rows[2]["status"], "INPUT_REJECTED")
+        cells = [item["result"] for item in rows if item["status"] == "TURN_CHECKED"]
+        self.assertEqual([c["controller_verdict"] for c in cells],
+                         ["APPROVED", "UNKNOWN_PENDING", "VERIFIED_FEEDBACK_REQUIRED", "HUMAN_REVIEW_NO_RETRY", "APPROVED"])
+        self.assertEqual(len({c["session_id"] for c in cells}), 5)
+        self.assertEqual(rows[-1]["refund_retries"], 0)
+        self.assertEqual(rows[-1]["refused_config_proposals"], 2)
+        self.assertEqual(rows[-1]["manifest_sha256"], sha256((folder / "manifest.json").read_bytes()).hexdigest())
+
+    def test_interactive_refunds_do_not_seal_an_interruption_or_resend(self):
+        self.offline_driver()
+        folder = self.root.parent / "rpf-462" / "partial"
+        status, rows = self.interactive(folder, "A follow\n")
+        self.assertEqual((status, rows[-1]["reason"]), (3, "SESSION_INCOMPLETE"))
+        self.assertFalse((folder / "manifest.json").exists())
+        self.assertEqual(len(list((folder / "turns").iterdir())), 1)
+        self.assertEqual(self.interactive(folder, "A follow\nfinish\n")[1][-1]["reason"], "OUTPUT_EXISTS")
+
+    def test_interactive_refunds_reject_existing_and_outside_directories(self):
+        with patch.object(jiuwen, "environment") as check:
+            for path in [self.root, self.root.parent / "rpf-462"]:
+                self.assertEqual(self.interactive(path, "")[0], 3)
+            check.assert_not_called()
+        with patch.object(jiuwen, "environment", side_effect=ValueError("SDK_DEPENDENCY_LOCK_MISMATCH")):
+            path = self.root.parent / "rpf-462" / "never"
+            self.assertEqual(self.interactive(path, "")[0], 3)
+            self.assertFalse(path.exists())
+
     def test_sdk_preparation_precedes_the_proposal_deadline(self):
         folder = self.root / "framework"
         home_before = Path.__dict__["home"]
