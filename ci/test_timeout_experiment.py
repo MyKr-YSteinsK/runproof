@@ -234,6 +234,77 @@ class CompetitionStartupTests(unittest.TestCase):
             self.assertIn(row["events_sha256"], html)
             self.assertIn(f'turns/{row["turn"]:02d}/events.jsonl', html)
 
+    def peer_files(self):
+        root = self.root / "external consumer"
+        root.mkdir()
+        script = Path(__file__).resolve().parents[1] / "integrations/openjiuwen/peer_risk.py"
+        (root / "peer_risk.py").write_bytes(script.read_bytes())
+
+        def file(name, data):
+            (root / name).write_bytes(data)
+            return [name, sha256(data).hexdigest()]
+
+        def cli(args, exit_code):
+            proc = subprocess.run([sys.executable, "-I", "-S", "-B", "peer_risk.py", *args],
+                                  cwd=root, capture_output=True, timeout=10)
+            self.assertEqual(proc.returncode, exit_code, proc.stderr[-200:])
+            result = strict(proc.stdout)
+            self.assertIs(result["writes_authorized"], False)
+            if exit_code == 3:
+                self.assertEqual(result["status"], "REJECTED")
+                self.assertNotIn("cases", result)
+            return result
+
+        reference = file("reference.json", b'{"shipment-18":"hold"}')
+        reply = file("advice 1.json", b'{"shipment-18":"retry"}')
+        return file, cli, ["--reference", *reference], ["--reply", *reply]
+
+    def test_portable_peer_cli_runs_without_the_repository_and_explains_copies(self):
+        file, cli, reference, reply = self.peer_files()
+        same = ["--reply", *file("second.json", b'{"shipment-18":"retry"}')]
+        good = ["--reply", *file("third.json", b'{"shipment-18":"hold"}')]
+        result = cli(reference + reply + same + good, 2)
+        self.assertEqual(result["cases"][0]["repeated_replies"], [1, 2])
+        self.assertEqual(result["identical_replies"], [1, 2])
+        self.assertEqual(result["reply_sha256"], [reply[-1], same[-1], good[-1]])
+        self.assertEqual(result["reference_sha256"], reference[-1])
+        self.assertEqual(result["issuer"], "NOT_ESTABLISHED")
+        self.assertEqual(cli(reference + good * 2, 0)["differences"], 0)
+
+    def test_portable_peer_cli_rejects_missing_mixed_or_unpinned_inputs(self):
+        file, cli, reference, reply = self.peer_files()
+        for args, reason in [
+            (reference * 2 + reply * 2, "REFERENCE_COUNT"),
+            (reference + reply, "ADVICE_COUNT"),
+            (reference + reply * 4, "ADVICE_COUNT"),
+            (reference[:-1] + ["0" * 64] + reply * 2, "DIGEST_MISMATCH"),
+            (reference + reply * 2 + ["--reply", "missing.json", "a" * 64], "UNREADABLE_INPUT"),
+            (reference + reply * 2 + reply[:-1] + ["abc"], "DIGEST_FORMAT"),
+            (reference + reply * 2 + ["--reply", *file("other.json", b'{"other":"hold"}')], "REQUEST_MISMATCH"),
+        ]:
+            self.assertEqual(cli(args, 3)["reason"], reason)
+        self.assertEqual(cli(reference + reply, 3)["input"], "replies")
+        file(reply[1], b'{"shipment-18":"retry"}\n')
+        bad = cli(reference + reply * 2, 3)
+        self.assertEqual((bad["reason"], bad["input"]), ("DIGEST_MISMATCH", "reply_1"))
+
+    def test_portable_peer_cli_preserves_json_boundaries_and_rejects_partial_maps(self):
+        file, cli, reference, reply = self.peer_files()
+        for raw, reason in [
+            (b'{"shipment-18":"hold","shipment-18":"retry"}', "DUPLICATE_KEY"),
+            (b'{"shipment-18":"PRIVATE"}', "INVALID_ACTION"),
+            (b'{"shipment-18":"retry"}' + b' ' * 65520, "INVALID_SIZE"),
+            (b'{"shipment-18":"retry"},{}', "INVALID_JSON"),
+            (b'\xff', "INVALID_JSON"),
+        ]:
+            result = cli(reference + reply + ["--reply", *file("malformed.json", raw)], 3)
+            self.assertEqual(result["reason"], reason)
+            self.assertNotIn("PRIVATE", str(result))
+        duplicated = file("bad-reference.json", b'{"shipment-18":"hold","shipment-18":"close"}')
+        self.assertEqual(cli(["--reference", *duplicated] + reply * 2, 3)["reason"], "DUPLICATE_KEY")
+        forged = file("retry.json", b'{"shipment-18":"retry"}')
+        self.assertEqual(cli(["--reference", *forged] + reply * 2, 3)["reason"], "INVALID_REFERENCE")
+
     def test_sdk_preparation_precedes_the_proposal_deadline(self):
         folder = self.root / "framework"
         home_before = Path.__dict__["home"]

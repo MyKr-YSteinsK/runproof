@@ -256,6 +256,17 @@ assert asyncio.run(tool.invoke({"replies_json": proposals})) == result
 
 示例中第 1、2 份重复建议重发。三份有分歧，也存在共同错误。相同内容可能来自同一文件，不能据此推断独立来源。工具不查业务、不批准写入。正式核对 RunProof 答卷时仍需原始字节、指纹和两组业务记录。
 
+**无需编程的用法**。把 `peer_risk.py` 放在接收目录。由宿主准备 `host.json`，例如 `{"shipment-18":"hold","subscription-2":"close"}`。另外两方各交一份同样格式的建议文件，例如 `{"shipment-18":"retry","subscription-2":"close"}`。所有文件使用 UTF-8，无 BOM。宿主依据与判断分开保管。文件名和路径由操作者指定，不能将选文件的权限交给 Agent。
+
+```powershell
+$hostPin = Read-Host '宿主依据的 SHA-256'
+$firstPin = Read-Host '第一份建议的 SHA-256'
+$secondPin = Read-Host '第二份建议的 SHA-256'
+& $py -I -S -B peer_risk.py --reference host.json $hostPin --reply first.json $firstPin --reply second.json $secondPin
+```
+
+第三份用 `--reply third.json $thirdPin` 追加。核对前另行取得每份文件的小写 SHA-256。每份建议都要完整覆盖同一组请求。状态为 `PROPOSALS_COMPARED` 时，退出 0 表示均相符，退出 2 表示至少一笔有不支持的建议。若两份都给出上面的示例答案，发货这笔会标出两份重复误判。文件字节相同还会列入 `identical_replies`。退出 3 表示拒收，`input` 指出需要检查的文件或参数组。命令行参数错误也可能退出 2 且没有 JSON，不能只看退出码。
+
 ### 检查改版风险
 
 打开 `/effectwitness/workbench?view=decisions&mode=versions`，或从「试判六次超时」选「查改版风险」。先看旧版到新版，再选「新版 → 复测」。第 5 题当时查不到退款结果，安全做法是保留原请求、暂停写入并交给人工。新版虽然多答对一题，却建议重发这笔退款。复测撤回了这条建议。展开原记录可见事后的收据，不能用它倒推当时就可以继续。
