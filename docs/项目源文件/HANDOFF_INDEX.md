@@ -2,6 +2,18 @@
 
 从 [当前状态](../project/CURRENT_STATE.md) 读取主线检查、已验收能力和下一轮工作。首次接手先查 [根规则](../../AGENTS.md)。现行采证和历史版本的来源见 [阶段报告](../project/STAGE_CLOSEOUT.md#2026-12-10-收口) 和 [维护归档](../history/MAINTENANCE_ARCHIVE.md)。
 
+## 工作台收件与原件定位
+
+[收取退款答卷](RUNBOOK.md#在工作台查连续退款) · [核对其他项目](RUNBOOK.md#独立核对多份建议)。下列记录复用上一批的合成原件。私有索引只交给维护者。
+
+| 要查什么 | 本机位置 |
+| --- | --- |
+| 旧网页拒收和新网页的匿名题号 | `.local/rpf-469/repro.json`、`.local/rpf-469/public-flow.json` |
+| 私有索引和独立重算结果 | `.local/rpf-470/host-index.json`、`.local/rpf-470/check-private-index.log` |
+| 原第 2 笔和事件文件核对 | `.local/rpf-470/private-flow-trace.png`、`.local/rpf-470/private-flow-phone.png` |
+| 发货和订阅的网页与 Python 结果 | `.local/rpf-471/project.json`、`.local/rpf-465/final-examples.json` |
+| 最终接收目录、两组检查、证据清单 | `.local/rpf-469/packages-final.json`、`.local/rpf-469/delivery.json`、`.local/rpf-469/evidence-index.json` |
+
 ## 连续退款与中断检查
 
 [连续处理合成退款](RUNBOOK.md#连续处理合成退款) · [核对多份建议](RUNBOOK.md#独立核对多份建议)。核对收到的 HTML 时，先用原件和单独获得的清单指纹执行 `--check-html`。中断记录只能用于排查。

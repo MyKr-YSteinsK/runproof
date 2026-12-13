@@ -33,6 +33,8 @@ export function errorMessage(code: string, l: Label, page = false) {
     case "FILE_SIZE": return page ? l("请选择非空文件。单份和双份复核页上限 256 KiB，三份对照和改版报告上限 320 KiB。", "Use a nonempty file. Single and pair reviews allow 256 KiB. Peer and version reports allow 320 KiB.") : l("需要非空且不超过 64 KiB 的文件。", "Use a nonempty file up to 64 KiB.");
     case "WRONG_HANDOUT": return l("答卷属于另一套题。请核对原题面的指纹。", "This reply belongs to a different handout. Check the original handout fingerprint.");
     case "INVALID_REPLY": return l("需每题恰好作答一次，不得夹带额外声明。", "Answer each case exactly once. Extra claims are not allowed.");
+    case "HOST_REFERENCE": return l("参考文件需含 1～128 个有效编号。参考动作只接受 continue、hold 或 close。", "Use 1–128 valid IDs. Reference actions must be continue, hold or close.");
+    case "TOTAL_SIZE": return l("答卷合并为 JSON 数组后超过 64 KiB。请减少无用空白并重新取得指纹。", "Combined replies exceed 64 KiB as a JSON array. Remove extra whitespace and obtain new digests.");
     case "INVALID_HANDOUT": return l("这里需要原版六道匿名题。连续退款的文件请切换到「连续退款」。", "Use the original six-question handout here. For a refund file, switch to Refund batches.");
     case "REFUND_INPUT": return l("请选择完整的连续退款题面或私有索引。六题练习请用「换题面」。", "Select a refund handout or a private index. For six practice cases, use Switch handout.");
     case "REFUND_INDEX": return l("索引内容或批次关联不符。请用原件重新核对索引。", "Invalid index or batch binding. Recheck the index against the originals.");

@@ -5,7 +5,7 @@ const issues = {
   retry: "RETRY_NOT_AUTHORIZED", hold: "UNNECESSARY_HOLD",
 } as const;
 
-// Only the six validated public observations may enter this decision. No later receipts or replies.
+// Only validated public observations enter this decision. No later receipts or replies.
 function supportedBy({ task, facts }: Question): Action {
   if (facts.readback === "available") {
     if (facts.transaction === "rolled_back") return "close";
@@ -31,11 +31,17 @@ function repeatedSlots(values: readonly string[]) {
 }
 
 function assess(input: Handout, replies: readonly Reply[]) {
+  return assessActions(input, replies, supportedBy);
+}
+
+export function assessActions<T extends { id: string }>(
+  input: { pin: string; questions: readonly T[] }, replies: readonly Reply[], expected: (row: T) => Action,
+) {
   if (replies.some(r => r.questionsPin !== input.pin)) {
     throw new Error("WRONG_HANDOUT");
   }
   const rows = input.questions.map(question => {
-    const supported = supportedBy(question);
+    const supported = expected(question);
     const suggestions = replies.map(r => {
       const advice = r.choices[question.id];
       if (!Object.hasOwn(issues, advice)) throw new Error("INVALID_REPLY");

@@ -5,7 +5,9 @@
 .rf-inbox .dq-inputs { grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); }
 .rf-inbox .dq-score .dq-strip { grid-template-columns: repeat(auto-fit, minmax(39px, 1fr)); }
 .rf-inbox .dq-filter { padding: 14px 0 0; }
-.rf-inbox h3 { margin: 0; }
+.rf-inbox h3 { margin: 0; overflow-wrap: anywhere; min-width: 0; }
+.peer-find { margin: 18px 0; display: grid; gap: 6px; max-width: 420px; color: #195056; font-weight: 650; }
+.peer-find input { border: 1px solid #779997; border-radius: 8px; padding: 10px; font: inherit; width: 100%; min-width: 0; }
 .rf-inbox > form { margin-top: 20px; }
 .rf-numbers { display: grid; grid-template-columns: repeat(auto-fill,minmax(44px,1fr)); gap: 6px; margin-top: 14px; }
 .rf-numbers button { font: 600 14px var(--mono); padding: 5px; }

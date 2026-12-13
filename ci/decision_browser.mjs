@@ -369,6 +369,31 @@ export async function checkDecisions(t, { root, scratch, tab, server, until, run
   assert.equal(await exists("#rf-record [role=status]"), false);
   t.diagnostic("RPF-470 private index · original event digest checked · stale match cleared");
 
+  await click(".dq-modes button", "Other projects");
+  await visible("#peer-host");
+  const project = JSON.stringify({ "shipment-18": "hold", "subscription-2": "close" });
+  const resend = JSON.stringify({ "subscription-2": "retry", "shipment-18": "retry" });
+  await transfer("project", project, "#peer-host");
+  await hit("#peer-open");
+  await visible("#rf-count-3");
+  assert.equal(await exists("#rf-count-1"), false);
+  await hit("#rf-count-3");
+  await transfer("alpha", resend, "#rf-reply-1");
+  await transfer("beta", project, "#rf-reply-2");
+  await transfer("gamma", resend, "#rf-reply-3");
+  await hit("#rf-compare");
+  await visible("#peer-results");
+  assert.match(await evaluate(field("#peer-results") + ".innerText"), /Identical files.*1 = 3/);
+  assert.equal(await evaluate("document.querySelectorAll('#peer-results .dq-repeated').length"), 2);
+  await width(320);
+  await evaluate(field(".peer-find input") + ".focus();true");
+  await page("Input.insertText", { text: "shipment-18" });
+  assert.deepEqual(await evaluate("[...document.querySelectorAll('#peer-results article h3')].map(h=>h.innerText)"), ["shipment-18"]);
+  await hit("#peer-reset");
+  await visible("#peer-host:focus");
+  assert.equal(await exists("#peer-results, #rf-reply-1, #rf-record"), false);
+  t.diagnostic("RPF-471 two project requests · shared retries and original IDs checked");
+
   // UI fixture only. The Python tests independently check the SQLite receipts and event chains.
   const refundPage = join(scratch, "refund-turns.html");
   runPython("-c", [

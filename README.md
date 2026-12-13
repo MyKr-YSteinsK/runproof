@@ -12,7 +12,9 @@ An **Agent Reliability** project for tool calls that change business state. A re
 
 With only `agent-task.json` and a reply, [check the six answers before returning them](docs/项目源文件/RUNBOOK.md#先做六题再核对建议) using `--check-advice` with `--explain en-US`. This checks the format and task identity. Grading requires both original scenarios.
 
-[Try the standalone openJiuwen tool](docs/项目源文件/RUNBOOK.md#独立核对多份建议) to spot a repeated unsafe retry in another application. The host supplies verified actions. The tool compares proposals and has no write authority. Compare two or three pinned JSON replies directly from a terminal with standard Python.
+[Review a refund batch in the workbench](docs/项目源文件/RUNBOOK.md#在工作台查连续退款). Compare up to three replies with the public handout. Use the private index to find the original request and match its event file.
+
+For other projects, choose **Other projects** in the timeout exercise. Compare two or three replies with a maintainer-verified reference and search by request ID. The [standalone tool](docs/项目源文件/RUNBOOK.md#独立核对多份建议) also works with standard Python or openJiuwen. Neither path authorizes writes.
 
 [Check regressions](docs/项目源文件/RUNBOOK.md#检查改版风险) at `/effectwitness/workbench?view=decisions&mode=versions`. The candidate improves from 4/6 to 5/6 but proposes retrying a refund whose outcome is unknown. Follow the case to the retest or compare your own pinned replies. The recorded openJiuwen runs use fixed rules. No proposal sends a refund.
 

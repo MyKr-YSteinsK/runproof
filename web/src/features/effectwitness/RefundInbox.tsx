@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
+import { AdviceForm } from "./AdviceForm";
 import type { Label } from "./DecisionExercise";
 import { DecisionInput, errorMessage, useFileCheck, type PinnedFile } from "./DecisionInput";
 import { DecisionReview } from "./DecisionReview";
@@ -45,16 +46,6 @@ function RefundBatch({ input, l }: { input: RefundInput; l: Label }) {
     select(n);
     requestAnimationFrame(() => document.getElementById("rf-record")?.focus());
   };
-  const [files, setFiles] = useState<PinnedFile[]>([{ pin: "" }, { pin: "" }]);
-  const { outcome, reset, check } = useFileCheck<Reviewed>();
-  const [slot, code] = outcome.status === "error" ? outcome.code.split("/") : [];
-  const busy = outcome.status === "busy";
-  const enabled = !busy && files.every(f => f.file && f.pin.trim());
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    if (enabled) void check(() => checkRefundAdvice(input, files));
-  };
-  const label = (i: number) => l("答卷 ", "Reply ") + (i + 1);
   return <>
     <details className="rf-source">
       <summary>{input.index ? l("私有索引 · 原序号", "Private index · original order") : l("匿名题面", "Public handout")} · {input.questions.length} {l("笔", "requests")} · {input.pin.slice(0, 12)}…</summary>
@@ -68,25 +59,9 @@ function RefundBatch({ input, l }: { input: RefundInput; l: Label }) {
     {input.index ? <RefundLookup turns={input.index.turns} turn={turn} locate={locate} l={l} /> :
     <p role="status">{l("题号按匿名编号排列，与原始退款顺序无关。这里只核对题面事实和文件指纹，无法证明身份或业务结果。",
       "Numbers follow anonymous IDs, not the original refund order. These checks cover supplied facts and file digests only. Identity and business outcomes are unverified.")}</p>}
-    <form onSubmit={submit}>
-      <h3>{l("核对收到的答卷", "Check received replies")}</h3>
-      <div className="dq-filter" role="group" aria-label={l("答卷数量", "Reply count")}>
-        {[1, 2, 3].map(n => <button type="button" key={n} id={"rf-count-" + n} aria-pressed={files.length === n} onClick={() => {
-          if (n === files.length) return;
-          reset(); setFiles(Array.from({ length: n }, (_, i) => files[i] ?? { pin: "" }));
-        }}>{l(["单份核对", "两份对照", "三份横向对照"][n - 1], ["One reply", "Compare two", "Compare three"][n - 1])}</button>)}
-      </div>
-      <div className="dq-inputs">
-        {files.map((entry, i) => <DecisionInput key={i} l={l} name={"rf-reply-" + (i + 1)}
-          title={label(i)} value={entry} change={next => {
-            reset(); setFiles(current => current.map((item, j) => i === j ? next : item));
-          }} />)}
-      </div>
-      <button className="dq-next" id="rf-compare" type="submit" disabled={!enabled}>
-        {busy ? l("正在核对…", "Checking…") : l("逐笔核对", "Check replies")}</button>
-      {outcome.status === "error" && <p role="alert">{l("答卷 ", "Reply ")}{slot} · {errorMessage(code, l)}</p>}
-    </form>
-    {outcome.status === "ready" && <RefundResults review={outcome.data} input={input} locate={locate} l={l} labels={files.map((_, i) => label(i))} />}
+    <AdviceForm l={l} read={files => checkRefundAdvice(input, files)} allowSingle>
+      {(review, labels) => <RefundResults review={review} input={input} locate={locate} l={l} labels={labels} />}
+    </AdviceForm>
   </>;
 }
 

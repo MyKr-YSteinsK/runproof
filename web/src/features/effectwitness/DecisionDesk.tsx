@@ -12,6 +12,7 @@ import "./decisionDesk.css";
 
 const DecisionVersions = lazy(() => import("./VersionDesk"));
 const RefundInbox = lazy(() => import("./RefundInbox"));
+const ProjectInbox = lazy(() => import("./ProjectInbox"));
 
 export default function DecisionDesk({ back, search }: { back: ReactNode; search: string }) {
   const domain = domainFromSearch(search);
@@ -25,8 +26,9 @@ export default function DecisionDesk({ back, search }: { back: ReactNode; search
   const [input, setInput] = useState<Handout | null>();
   const [selecting, setSelecting] = useState(false);
   const external = Boolean(input && input.pin !== practicePin);
-  const current = mode === "refunds" || mode === "files" || mode === "versions" || (mode === "compare" && !external) ? mode : "";
-  const refunds = current === "refunds";
+  const project = mode === "project";
+  const separate = mode === "refunds" || project;
+  const current = separate || mode === "files" || mode === "versions" || (mode === "compare" && !external) ? mode : "";
   const activate = (next: Handout) => {
     setInput(next);
     setSelecting(false);
@@ -41,28 +43,31 @@ export default function DecisionDesk({ back, search }: { back: ReactNode; search
   return <div className="ew-workbench dq-desk">
     <header className="dq-head">
       <div><div className="dq-kicker">{back}
-        {refunds ? <span>{l("本机文件", "LOCAL FILES")}</span> : <div className="dq-select">
+        {separate ? <span>{l("本机文件", "LOCAL FILES")}</span> : <div className="dq-select">
           <span>{external ? l("外部题面", "EXTERNAL") + " · " + input?.pin.slice(0, 10) : l("合成练习", "SYNTHETIC")}</span>
           {input && <button type="button" id="dq-switch" aria-expanded={selecting} aria-controls={selecting ? "dq-handout" : undefined}
             onClick={() => setSelecting(!selecting)}>{l("换题面", "Switch handout")}</button>}
         </div>}
       </div>
-        <h1>{refunds ? l("哪些退款被建议重发？", "Which refunds would be retried?") :
+        <h1>{project ? l("哪些建议和项目记录不符？", "Which replies differ from the project reference?") :
+          separate ? l("哪些退款被建议重发？", "Which refunds would be retried?") :
           current === "versions" ? l("改版后，哪一笔要重看？", "What changed after the update?") :
           l("写入超时，你会怎么做？", "A write timed out. What now?")}</h1>
-        <p>{refunds ? l("逐笔对照当时能查到的事实。所有文件只在本页读取，不会发起退款或重试。",
+        <p>{project ? l("用维护者已确认的参考动作，逐笔核对其他项目的两份或三份建议。文件留在本机。",
+          "Compare two or three replies with a maintainer-verified reference from another project. Files stay local.") :
+          separate ? l("逐笔对照当时能查到的事实。所有文件只在本页读取，不会发起退款或重试。",
           "Check suggestions against the facts available at the time. Files stay here. No refund or retry is sent.") :
           current === "versions" ? l("六个超时案例，只核对建议，不执行写入。", "Six timeouts. Suggestions only. No writes.") :
           l("六个独立案例，只看当时能查到的记录。选择不会真的退款、保存或重试。",
             "Six separate cases. Use only what was known then. No choice will issue a refund, save or retry.")}</p>
       </div>
-      {!refunds && external && <p className="dq-outside" role="status">
+      {!separate && external && <p className="dq-outside" role="status">
         {l("只按提供的事实核对选择。未复核业务原件或答题者身份，内置运行记录不适用于这套题。",
           "Checks use the supplied facts only. Original business records and identities are unverified. Built-in runs do not apply.")}
       </p>}
     </header>
     {input ? <>
-      {!refunds && selecting && <DecisionHandout input={input} apply={activate} cancel={() => setSelecting(false)} l={l} />}
+      {!separate && selecting && <DecisionHandout input={input} apply={activate} cancel={() => setSelecting(false)} l={l} />}
       <div className="dq-modes" role="group" aria-label={l("练习方式", "Practice mode")}>
         {[
           ["", l("自己作答", "Try it yourself")],
@@ -70,6 +75,7 @@ export default function DecisionDesk({ back, search }: { back: ReactNode; search
           ["files", l("核对收到的答卷", "Check files")],
           ["versions", l("查改版风险", "Check regressions")],
           ["refunds", l("连续退款", "Refund batches")],
+          ["project", l("其他项目", "Other projects")],
         ].map(([value, label]) => <button type="button" key={value} aria-pressed={current === value} onClick={() => {
           if (current !== value) navigate(workbenchHref("?view=decisions" + (value ? "&mode=" + value : ""), domain));
         }}>{label}</button>)}
@@ -82,8 +88,8 @@ export default function DecisionDesk({ back, search }: { back: ReactNode; search
       </Suspense>}
       {current === "files" && <DecisionInbox key={input.pin + search} input={input} l={l}
         initialPage={!external && query.get("source") === "page"} versions={() => versions(true)} />}
-      {refunds ? <Suspense fallback={<p className="dq-message" role="status">{l("正在加载…", "Loading…")}</p>}>
-        <RefundInbox l={l} />
+      {separate ? <Suspense fallback={<p className="dq-message" role="status">{l("正在加载…", "Loading…")}</p>}>
+        {project ? <ProjectInbox l={l} /> : <RefundInbox l={l} />}
       </Suspense> : <DecisionShare key={"share-" + input.pin} input={input} l={l} />}
     </> : <p className="dq-message" role="status">{input === undefined
       ? l("正在核对题面…", "Checking handout…")
