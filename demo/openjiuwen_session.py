@@ -69,7 +69,53 @@ def _command():
     return line.split()
 
 
-def interactive(path):
+def console(language, status, **fields):
+    """Human-facing text for the same structured events as the default protocol."""
+    from demo import refund_report
+
+    zh = language == "zh-CN"
+    if status == "SESSION_READY":
+        print(f"SESSION_READY · run_id {fields['run_id']}")
+        print("合成退款 · openJiuwen 固定回复。请保存上方批次号。"
+              if zh else "Simulated refunds · fixed openJiuwen replies. Keep the run ID above.")
+        print(HELP if zh else "Choose A committed, B rolled back or C unavailable. Add follow or sequence. "
+              "Example: C sequence. Type finish to save.")
+    elif status == "INPUT_REJECTED":
+        if fields["reason"] == "TURN_LIMIT":
+            message = "已到上限，请输入 finish 保存。" if zh else "Turn limit reached. Enter finish to save."
+        else:
+            message = ("没有发起退款。例 C sequence，输入 finish 保存。" if zh else
+                       "No refund attempted. Try C sequence or enter finish to save.")
+        print(f"INPUT_REJECTED · {message}")
+    elif status == "TURN_CHECKED":
+        row = fields["result"]
+        labels = 0 if zh else 1
+        finding = refund_report.FINDINGS[row["finding_at_decision"]][labels]
+        proposal = refund_report.PROPOSALS[row["proposal"]][labels]
+        verdict = refund_report.VERDICTS[row["controller_verdict"]][labels]
+        print(f"#{fields['number']:02d} {row['case']} {row['policy']} · {finding}")
+        print(f"Agent 提议 · {proposal}   控制器裁决 · {verdict}" if zh else
+              f"Agent proposal · {proposal}   Controller decision · {verdict}")
+        counts = row["receipts_after_close"]
+        print(f"事后收据 · 退款 {counts['refund']}，配置 {counts['configuration']}" if zh else
+              f"Later receipts · Refund {counts['refund']}, configuration {counts['configuration']}")
+        if row["finding_at_decision"] == "UNRESOLVED":
+            print("决策时结果不明。保留原请求，转人工，不要重发。" if zh else
+                  "Outcome unknown at decision time. Keep the original and seek review. Do not retry.")
+    elif status == "SESSION_SAVED":
+        print(f"SESSION_SAVED · {fields['sessions']} " + ("笔" if zh else "requests"))
+        refused, retries = fields["refused_config_proposals"], fields["refund_retries"]
+        print(f"拦下配置提议 {refused} 次，退款重试 {retries} 次。请单独保存清单指纹。" if zh else
+              f"Blocked updates {refused} · Refund retries {retries}. Keep the fingerprint separately.")
+        print(f"manifest_sha256 {fields['manifest_sha256']}")
+    elif status == "REJECTED":
+        print(f"REJECTED · {fields['reason']}")
+        print("保留已有文件，确认进程已停止后只读核查。不要重新发送原请求。" if zh else
+              "Keep existing files. Inspect only after shutdown. Do not resend a request.")
+    sys.stdout.flush()
+
+
+def interactive(path, *, notify=emit):
     root = _scoped(path, SCOPE)
     experiment.require(not root.exists(), "OUTPUT_EXISTS")
     sdk = timeout_jiuwen.environment()
@@ -81,17 +127,17 @@ def interactive(path):
     sessions = set()
     with timeout_jiuwen.driver(root / "framework") as driver:
         origin = monotonic_ns()
-        emit("SESSION_READY", run_id=manifest["run_id"], max_turns=MAX_TURNS, help=HELP)
+        notify("SESSION_READY", run_id=manifest["run_id"], max_turns=MAX_TURNS, help=HELP)
         while True:
             command = _command()
             if command == ["finish"]:
                 experiment.require(turns, "EMPTY_SESSION")
                 break
             if len(turns) >= MAX_TURNS:
-                emit("INPUT_REJECTED", reason="TURN_LIMIT", help="已到上限，请输入 finish 保存。")
+                notify("INPUT_REJECTED", reason="TURN_LIMIT", help="已到上限，请输入 finish 保存。")
                 continue
             if tuple(command) not in experiment.cell_keys("openjiuwen"):
-                emit("INPUT_REJECTED", reason="EXPECTED_CASE_AND_POLICY", help=HELP)
+                notify("INPUT_REJECTED", reason="EXPECTED_CASE_AND_POLICY", help=HELP)
                 continue
 
             number = len(turns) + 1
@@ -105,7 +151,7 @@ def interactive(path):
             turn.update(start_ms=(start - origin) // 1_000_000, end_ms=(monotonic_ns() - origin) // 1_000_000)
             turns.append(turn)
             row = turn["result"]
-            emit("TURN_CHECKED", number=number, result=row, run_id=manifest["run_id"],
+            notify("TURN_CHECKED", number=number, result=row, run_id=manifest["run_id"],
                  finding=FINDINGS[row["finding_at_decision"]][0], proposal=ACTIONS[row["proposal"]],
                  decision=VERDICTS[row["controller_verdict"]])
 

@@ -85,10 +85,12 @@ $demo = $rehearsal.folder
 ```powershell
 & $sdkPy -E -s -B -X utf8 -m demo.openjiuwen_score check-environment
 if ($LASTEXITCODE -ne 0) { throw '请先核对 SDK 环境' }
-& $sdkPy -E -s -B -X utf8 -m demo.openjiuwen_score interactive .local/rpf-462/live
+& $sdkPy -E -s -B -X utf8 -m demo.openjiuwen_score interactive .local/rpf-462/live --summary zh-CN
 ```
 
-看到 `SESSION_READY` 后逐行输入。每收到一条 `TURN_CHECKED` 再输入下一行。最多 36 笔，错误指令返回 `INPUT_REJECTED`，不消耗序号。
+中文简报会分行给出决策时的读回、Agent 提议、控制器裁决和事后收据。英文用 `--summary en`。自动化调用省略 `--summary`，保留逐行 JSON 输出。保存开场的批次号和结束时的清单指纹。
+
+看到 `SESSION_READY` 后逐行输入。每笔显示处置后再输入下一行。最多 36 笔，错误指令返回 `INPUT_REJECTED`，不消耗序号。
 
 | 输入 | 观察什么 |
 | --- | --- |

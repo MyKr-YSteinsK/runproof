@@ -2,6 +2,19 @@
 
 从 [当前状态](../project/CURRENT_STATE.md) 读取主线检查、已验收能力和下一轮工作。首次接手先查 [根规则](../../AGENTS.md)。现行采证和历史版本的来源见 [阶段报告](../project/STAGE_CLOSEOUT.md#2026-12-10-收口) 和 [维护归档](../history/MAINTENANCE_ARCHIVE.md)。
 
+## 连续退款与中断检查
+
+[连续处理合成退款](RUNBOOK.md#连续处理合成退款) · [核对多份建议](RUNBOOK.md#独立核对多份建议)。核对收到的 HTML 时，先用原件和单独获得的清单指纹执行 `--check-html`。中断记录只能用于排查。
+
+| 要查什么 | 本机位置 |
+| --- | --- |
+| 同一进程 31 笔输入、原件、内外计时 | `.local/rpf-462/series.json`、`.local/rpf-462/series/`、`.local/rpf-466/observation.json` |
+| 复核副本、文件比对和六笔异常对照 | `.local/rpf-463/series received/`、`.local/rpf-463/series-intact.json`、`.local/rpf-463/pilot.log` |
+| 已核对的离线报告和浏览器检查 | `.local/rpf-464/series.html`、`.local/rpf-464/series-ui.json` |
+| 两种工具调用、匿名题面和宿主复核 | `.local/rpf-465/tool-final/`、`.local/rpf-466/series external/task.json`、`.local/rpf-466/series-handoff.json`。对外只给题面和另行核对的指纹。 |
+| 先前中断的 24 笔和单独的三笔终端试跑 | `.local/rpf-462/interrupted-check.json`、`.local/rpf-467/original.json`、`.local/rpf-468/terminal.log` |
+| 本批两种接收目录、主线与远端检查 | `.local/rpf-466/packages-final.json`、`.local/rpf-466/delivery.json`、`.local/rpf-466/evidence-index.json` |
+
 ## 改版前后的建议
 
 [按步骤复现](RUNBOOK.md#检查改版风险) · [结果和边界](../project/STAGE_CLOSEOUT.md#总分提高时仍能找到新增的退款风险)。以下均为合成材料。共享文件前应通过独立渠道确认原件和指纹。

@@ -171,10 +171,22 @@ def main(argv=None):
     commands.add_parser("check-environment", help="check the installed SDK against the lock without starting a rehearsal")
     live = commands.add_parser("interactive", help="accept separate synthetic refunds in one offline SDK process")
     live.add_argument("folder", type=Path, help="new folder under .local/rpf-462/")
+    live.add_argument("--summary", choices=("zh-CN", "en"), help="readable terminal output instead of JSON lines")
     args = parser.parse_args(argv)
+    summary = args.command == "interactive" and args.summary
     try:
         if args.command == "interactive":
-            result = openjiuwen_session.interactive(args.folder)
+            notify = openjiuwen_session.emit
+            if summary:
+                from functools import partial
+
+                notify = partial(openjiuwen_session.console, summary)
+            try:
+                result = openjiuwen_session.interactive(args.folder, notify=notify)
+            except KeyboardInterrupt:
+                raise ValueError("SESSION_INCOMPLETE") from None
+            notify(**result)
+            return 0
         elif args.command == "verify":
             result = verify_folder(args.folder, args.expect_report_sha256)
         elif args.command == "rehearse":
@@ -189,7 +201,10 @@ def main(argv=None):
         reason = str(error)
         if not isinstance(error, ValueError) or not re.fullmatch(r"[A-Z_0-9]+", reason):
             reason = "UNREADABLE_EVIDENCE"
-        print(canonical({"status": "REJECTED", "reason": reason}).decode())
+        if summary:
+            openjiuwen_session.console(summary, "REJECTED", reason=reason)
+        else:
+            print(canonical({"status": "REJECTED", "reason": reason}).decode())
         return 3
     print(canonical(result).decode())
     return 0

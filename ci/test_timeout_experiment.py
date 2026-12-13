@@ -438,6 +438,50 @@ class CompetitionStartupTests(unittest.TestCase):
         self.assertEqual((result["status"], result["turn"]), ("REJECTED", 2))
         self.assertNotIn("checked", result)
 
+    def human_console(self, name, commands, language="zh-CN"):
+        folder = self.root.parent / "rpf-462" / name
+        output = StringIO()
+        with patch("sys.stdin", StringIO(commands)), patch("sys.stderr", StringIO()), redirect_stdout(output):
+            code = openjiuwen_score.main(["interactive", str(folder), "--summary", language])
+        return code, output.getvalue(), folder
+
+    def test_interactive_terminal_separates_decision_and_receipts_in_both_languages(self):
+        self.offline_driver()
+        for language, status, proposal, warning in (
+            ("en", "Later receipts", "Apply configuration", "Do not retry"),
+            ("zh-CN", "事后收据", "继续写配置", "不要重发"),
+        ):
+            code, text, folder = self.human_console(language, "A follow\nC sequence\nB follow\nfinish\n", language)
+            self.assertEqual(code, 0)
+            for value in [status, proposal, warning, "SESSION_READY", "SESSION_SAVED", "finish",
+                          sha256((folder / "manifest.json").read_bytes()).hexdigest()]:
+                self.assertIn(value, text)
+            self.assertNotIn("\\u", text)
+            self.assertIn(strict((folder / "manifest.json").read_bytes())["run_id"], text)
+
+    def test_interactive_terminal_preserves_interrupted_or_empty_batches(self):
+        self.offline_driver()
+        for name, commands, reason in [("closed", "C follow\n", "SESSION_INCOMPLETE"),
+                                       ("empty", "finish\n", "EMPTY_SESSION"),
+                                       ("noinput", "", "SESSION_INCOMPLETE")]:
+            status, text, folder = self.human_console(name, commands)
+            self.assertEqual(status, 3)
+            self.assertIn(reason, text)
+            self.assertIn("保留", text)
+            self.assertNotIn("SESSION_SAVED", text)
+            self.assertFalse((folder / "manifest.json").exists())
+            self.assertIn("OUTPUT_EXISTS", self.human_console(name, "A follow\nfinish\n")[1])
+
+    def test_interactive_terminal_prevents_overlong_input_from_becoming_a_refund(self):
+        self.offline_driver()
+        invalid = "PRIVATE" * 158 + "A follow\n\nretry\n"
+        status, text, folder = self.human_console("invalid", invalid + "C sequence\nfinish\n")
+        self.assertEqual(status, 0)
+        self.assertNotIn("PRIVATE", text)
+        self.assertEqual(text.count("INPUT_REJECTED"), 3)
+        self.assertEqual(len(list((folder / "turns").iterdir())), 1)
+        self.assertEqual(self.recheck(folder)["manual_review"], [1])
+
     def test_sdk_preparation_precedes_the_proposal_deadline(self):
         folder = self.root / "framework"
         home_before = Path.__dict__["home"]

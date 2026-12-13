@@ -404,7 +404,7 @@ if ($LASTEXITCODE -ne 0) {{ throw '请选用与依赖锁匹配的 SDK 环境' }}
 <p>复跑结束后，打开输出里的 <code>score_html</code>。首次查看也可以直接打开上方已保存的六格对照。</p>
 <p>要连续指定不同情况，请改用下面的命令。目录必须是新目录。看到 SESSION_READY 后，依次输入
 <code>A follow</code>、<code>C sequence</code>、<code>B follow</code>，最后输入 <code>finish</code>。</p>
-<pre><code>&amp; $sdkPy -E -s -B -X utf8 -m demo.openjiuwen_score interactive .local/rpf-462/live</code></pre>
+<pre><code>&amp; $sdkPy -E -s -B -X utf8 -m demo.openjiuwen_score interactive .local/rpf-462/live --summary zh-CN</code></pre>
 <p>输入 finish 后，从 SESSION_SAVED 另行保存 manifest_sha256。交接时只复制 manifest.json、framework/audit.json 和 turns/，保持相对位置。收到材料后，将 $pin 设为另行取得的清单指纹。普通 Python 可核验原件并生成一份新报告。</p>
 <pre><code>&amp; $py -E -S -B -X utf8 -m demo.verify_refunds .local/rpf-462/live $pin --html .local/rpf-462/review.html</code></pre>
 </details></section>
