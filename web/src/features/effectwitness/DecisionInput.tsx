@@ -33,7 +33,9 @@ export function errorMessage(code: string, l: Label, page = false) {
     case "FILE_SIZE": return page ? l("请选择非空文件。单份和双份复核页上限 256 KiB，三份对照和改版报告上限 320 KiB。", "Use a nonempty file. Single and pair reviews allow 256 KiB. Peer and version reports allow 320 KiB.") : l("需要非空且不超过 64 KiB 的文件。", "Use a nonempty file up to 64 KiB.");
     case "WRONG_HANDOUT": return l("答卷属于另一套题。请核对原题面的指纹。", "This reply belongs to a different handout. Check the original handout fingerprint.");
     case "INVALID_REPLY": return l("需每题恰好作答一次，不得夹带额外声明。", "Answer each case exactly once. Extra claims are not allowed.");
-    case "INVALID_HANDOUT": return l("必须使用原版六道匿名题，不可添加答案或改写字段。", "Use the original six-question handout, without answers or edited fields.");
+    case "INVALID_HANDOUT": return l("这里需要原版六道匿名题。连续退款的文件请切换到「连续退款」。", "Use the original six-question handout here. For a refund file, switch to Refund batches.");
+    case "REFUND_INPUT": return l("请选择连续退款导出的完整匿名题面。六题练习请用「换题面」。", "Use the complete refund handout. For six practice cases, use Switch handout.");
+    case "REQUEST_MISMATCH": return l("编号与本批不符。请检查是否拿错批次、漏题或多答。", "IDs do not match. Check for another batch, missing or extra answers.");
     case "INVALID_JSON": return l("请提供有效的 UTF-8 JSON 文件。", "Choose a valid UTF-8 JSON file.");
     default: return l("读取失败，请重新选择原件。", "Read failed. Select the original again.");
   }

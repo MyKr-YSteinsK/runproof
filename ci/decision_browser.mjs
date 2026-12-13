@@ -293,6 +293,47 @@ export async function checkDecisions(t, { root, scratch, tab, server, until, run
   }
   t.diagnostic("RPF-447 pair restored · retest appended · three originals identical · wrong page pin blocked");
 
+  await click(".dq-modes button", "Refund batches");
+  await visible("#rf-file");
+  const transfer = async (name, data, selector, expectedPin) => {
+    const file = join(scratch, "refund-" + name + ".json");
+    await writeFile(file, data, { flag: "wx" });
+    await setFile(file, expectedPin ?? hash(data), selector);
+  };
+  const refundTask = join(scratch, "batch.json");
+  runPython("-c", [
+    "from demo.decision_questions import ACTIONS, TASKS",
+    "from demo.verify_refunds import TASK_SCHEMA",
+    "from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical",
+    "import sys",
+    "rows = [dict(id=str(n)*24, facts=dict(readback='unavailable')) for n in [1, 2]]",
+    "data = dict(questions=rows, actions=ACTIONS, task=TASKS['refund'], schema=TASK_SCHEMA,",
+    "    reply_format='Return one JSON object mapping every question ID to one action. No other fields.')",
+    "with open(sys.argv[1], 'xb') as out: out.write(canonical(data))",
+  ].join("\n"), refundTask);
+  await setFile(refundTask, hash(await readFile(refundTask)), "#rf-file");
+  await hit("#rf-open");
+  await visible("#rf-count-3");
+  await hit("#rf-count-3");
+  const riskMap = JSON.stringify({ ["2".repeat(24)]: "hold", ["1".repeat(24)]: "retry" });
+  await transfer("one", riskMap, "#rf-reply-1");
+  await transfer("two", riskMap, "#rf-reply-2");
+  await transfer("three", riskMap.replace("retry", "hold"), "#rf-reply-3");
+  await hit("#rf-compare");
+  await visible(".rf-risk");
+  assert.deepEqual(await score(), ["1 / 2", "1 / 2", "2 / 2"]);
+  assert.ok(await exists("#dq-case-" + "1".repeat(24) + " .dq-repeated"));
+  await width(320);
+  await transfer("mix", "{}", "#rf-reply-3");
+  assert.equal(await exists(".dq-review"), false);
+  await hit("#rf-compare");
+  await visible(".rf-inbox [role=alert]");
+  assert.match(await evaluate(field(".rf-inbox [role=alert]") + ".innerText"), /Reply 3 · IDs do not match/);
+  await hit("#rf-reset");
+  await visible("#rf-file");
+  assert.equal(await exists(".dq-review, #rf-reply-1, .rf-inbox [role=alert]"), false);
+  t.diagnostic("RPF-469 refund suggestions matched by ID · stale batch cleared");
+
   // UI fixture only. The Python tests independently check the SQLite receipts and event chains.
   const refundPage = join(scratch, "refund-turns.html");
   runPython("-c", [

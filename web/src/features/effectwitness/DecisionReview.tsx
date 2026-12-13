@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { practicePin, type Handout } from "./decisionFiles";
 import { TraceDetails, TraceSummary } from "./DecisionTrace";
 import { DecisionExport } from "./DecisionExport";
@@ -29,9 +29,9 @@ export function explanation(finding: Issue, row: ReviewRow, l: Label) {
 }
 
 type Props = { input: Handout; review: Reviewed; labels: string[]; l: Label; edit?: (index: number) => void;
-  trace: DecisionTrace | null | undefined };
+  trace: DecisionTrace | null | undefined; detail?: (row: ReviewRow, index: number) => ReactNode };
 
-export function DecisionReview({ input, review, labels, l, edit, trace }: Props) {
+export function DecisionReview({ input, review, labels, l, edit, trace, detail }: Props) {
   const pair = review.results.length === 2;
   const triple = review.results.length === 3;
   const { title, observation, option } = decisionLanguage(l);
@@ -110,11 +110,12 @@ export function DecisionReview({ input, review, labels, l, edit, trace }: Props)
         (mode === "shared" && !row.repeated.length)) return null;
       return <article key={q.id} className="dq-result" data-case={i + 1} data-problem={row.problem}
         tabIndex={-1} id={"dq-case-" + q.id}>
-        <header><h3>0{i + 1} · {title(q)}</h3>
+        <header><h3>{String(i + 1).padStart(2, "0")} · {title(q)}</h3>
           <strong>{row.comparison === "DISAGREEMENT" ? l("意见不同", "Disagreement")
             : row.comparison === "SHARED_MISTAKE" ? l("共同误判", "Shared mistake")
               : row.problem ? l("需要纠正", "Needs correction") : l("有依据", "Supported")}</strong></header>
         <p>{observation(q)}</p>
+        {detail?.(row, i)}
         {triple && row.repeated.length > 0 && <p className="dq-repeated">
           {l("选了同一错误操作的答卷", "Replies with the same mistake")} · {row.repeated.join(", ")}
         </p>}

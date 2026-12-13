@@ -20,7 +20,7 @@ export type Choices = Partial<Record<string, Action>>;
 export type Reply = Packet & { choices: Record<string, Action>; questionsPin: string };
 
 function error(code: string): never { throw new Error(code); }
-function isAction(value: unknown): value is Action { return actions.some(a => a === value); }
+export function isAction(value: unknown): value is Action { return actions.some(a => a === value); }
 function packet(text: string) { return new Blob([text], { type: "application/json" }); }
 
 export async function readPinnedBytes(file: EvidenceFile, expected: string, limit: number) {

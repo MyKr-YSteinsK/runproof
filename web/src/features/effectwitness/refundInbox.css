@@ -1,0 +1,14 @@
+.rf-inbox > form > .dq-input, .rf-source, .rf-risk { margin-block: 16px; }
+.rf-source, .rf-risk { border-radius: 9px; background: #e6f5ef; color: #114e47; padding: 13px 16px; overflow-wrap: anywhere; }
+.rf-risk { font-weight: 650; }
+.rf-risk[data-danger=true] { background: #ffeddc; color: #8a380f; }
+.rf-inbox .dq-inputs { grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); }
+.rf-inbox .dq-score .dq-strip { grid-template-columns: repeat(auto-fit, minmax(39px, 1fr)); }
+.rf-inbox .dq-filter { padding: 14px 0 0; }
+.rf-inbox button { min-height: 44px; }
+.rf-inbox [role=alert] { margin-top: 12px; color: #942707; }
+.rf-inbox .dq-result code { color: #30585a; margin-bottom: 12px; }
+@media (max-width: 500px) {
+  .rf-inbox .dq-scores { grid-template-columns: minmax(0,1fr); }
+  .rf-inbox .dq-next { width: 100%; }
+}
