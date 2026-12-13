@@ -1,6 +1,6 @@
 # RunProof 当前状态
 
-2026-12-13。遇到写入超时，先凭当时的事实判断。可以查出 Agent 何时看到了退款结果，跟踪一笔建议在改版时如何变化，并用上次的报告查今天是否又犯了旧错。工作区为 `D:/CS/runproof` 的 `main`，远端为 `MyKr-YSteinsK/runproof` 的 `origin/main`。[核对五路回复](../项目源文件/RUNBOOK.md#核对五路回复) · [三批交班练习](../项目源文件/RUNBOOK.md#三批交班练习与独立核验) · [升级路线](UPGRADE_ROADMAP.md) · [核对六题建议](../项目源文件/RUNBOOK.md#先做六题再核对建议)
+2026-12-13。第三方可以先凭匿名任务查漏答和错件。维护者再用两组原件判断建议是否合适，跟踪改版后的错误是否复发。工作区为 `D:/CS/runproof` 的 `main`，远端为 `MyKr-YSteinsK/runproof` 的 `origin/main`。[核对五路回复](../项目源文件/RUNBOOK.md#核对五路回复) · [三批交班练习](../项目源文件/RUNBOOK.md#三批交班练习与独立核验) · [升级路线](UPGRADE_ROADMAP.md) · [核对六题建议](../项目源文件/RUNBOOK.md#先做六题再核对建议)
 
 ## 当前能做什么
 
@@ -26,6 +26,15 @@
 离线演练、计时彩排、ConfigCenter 受控实测与保存证据都能查到原运行。 [阶段报告](STAGE_CLOSEOUT.md) · [RPF-254 证据](COMPETITION_REHEARSAL.md) · [历史证据](../history/MAINTENANCE_ARCHIVE.md)
 
 ## 验收与交付
+
+### RPF-452～455
+
+- [RPF-452](https://github.com/MyKr-YSteinsK/runproof/issues/341) 在 openJiuwen 0.1.21、LangGraph 1.3.2、Pydantic AI 2.57.0 上分别运行两条固定规则。三套框架对同一策略返回相同字节。核验器均查出第 5 题重新建议退款（5/6），修正后六题通过。缺少对应 SDK 时不自动换成普通 Python。没有调用模型或真实业务。
+- [RPF-453](https://github.com/MyKr-YSteinsK/runproof/issues/342) [配置保存](../项目源文件/RUNBOOK.md#核对一次-configcenter-保存)的终端摘要能指出补件丢失、请求不符和起始版本差异。三种原始情形、五种补件或交接对照各查中英文，16 组原 JSON 字节和退出码均未改变。没有跨仓改动。
+- [RPF-454](https://github.com/MyKr-YSteinsK/runproof/issues/343) [匿名任务自查](../项目源文件/RUNBOOK.md#先做六题再核对建议)与原件复核共用答卷解析。手册示例能在无项目导入的目录运行。六份框架答卷和单独作答的示例均通过格式检查。漏答、附加写入授权、错指纹、错题面和修改任务说明均拒绝。格式通过不代表动作安全。
+- [RPF-455](https://github.com/MyKr-YSteinsK/runproof/issues/344) 产品 CI 使用支持 Node 24 的检出与环境准备组件，项目测试仍用 Node 22。保留原权限、触发范围和解释器版本。Canonical 工作流按原文件逐字节核验，不能直接替换组件。模拟只改检出版本即触发 `WORKFLOW_UNAUTHORIZED_DELTA`。
+
+本机三组专项检查分别通过 73、119、95 项，范围有重叠。上批基线 `a2b98ea8b575f3646feb44f3f5867d9a8b398202` 的[产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/49050927421) 通过 808 项，[Canonical Gate](https://github.com/MyKr-YSteinsK/runproof/actions/runs/49050927458) 必需 987 项，982 项通过，5 项允许跳过，缺口 0。本批最终 SHA、两处接收目录、实际检查及剩余警告见 [证据索引](../项目源文件/HANDOFF_INDEX.md#改版前后的建议) 和 `.local/rpf-455/delivery.json`。未发行。
 
 ### RPF-449～451
 
@@ -197,6 +206,6 @@ RPF-301 完整 Web 提交 `caf273b498c593371deec04cfd6a6340a8b1500c` 通过 579 
 
 ## 当前风险与下一阶段
 
-接手人应分别保管索引指纹和桌面配置指纹。本机换目录、独立任务重连均有合成实测。不同电脑、真实模型和第三方桌面程序内部的即时重连仍须独立验证。连续调查按提供的先后顺序核对，无法推断未提交的材料。下一步用 openJiuwen 和另一套现有离线框架对照同一组六题，检查错误重发与修正是否能在两边稳定复现。[优先顺序与反例](UPGRADE_ROADMAP.md#接下来优先解决什么) · [扩展方向与实测要求](../项目源文件/UPGRADE_REVIEW.md)
+接手人应分别保管索引指纹和桌面配置指纹。本机换目录、独立任务重连均有合成实测。不同电脑、真实模型和第三方桌面程序内部的即时重连仍须独立验证。连续调查按提供的先后顺序核对，无法推断未提交的材料。下一步检查外部 Agent 从发现答卷被拒到修正、重交、复测是否顺畅，优先解决难以定位是哪一题的问题。[优先顺序与反例](UPGRADE_ROADMAP.md#接下来优先解决什么) · [扩展方向与实测要求](../项目源文件/UPGRADE_REVIEW.md)
 
 合成环境中的运行、接口兼容和实际跨仓应用各有证据边界。旧业务账本、Witness、Source Map 与封存件按原源码复核。RPF-74 的不确定效果后重试继续作为反例。 [历史与本机保全](../history/MAINTENANCE_ARCHIVE.md)

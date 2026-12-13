@@ -34,16 +34,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           # The Golden Demo verifies that its frozen source commit exists.
           fetch-depth: 0
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.12'
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: '22'
+          package-manager-cache: false
       - run: >-
           python -B -m unittest -v ci.test_control_plane_client_transport runtime.tests.test_control_plane_client
           runtime.tests.test_durable_worker ci.test_agent_registration
@@ -73,7 +74,7 @@ jobs:
       - run: python -B runtime/verify-reviewed-artifacts.py
       - run: python -B demo/verify-golden-demo.py --root . --json
       - name: Set up the archived verifier's Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.14.7'
       - name: Verify the RPF-59 reviewed archive through the current Gateway

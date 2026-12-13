@@ -18,6 +18,10 @@
 | 原会话何时收到退款反馈 | `.local/rpf-449/after.log` 可见第 6、7、8、10 条事件。`audit.log` 验证原件和机器可读结果未变。 |
 | 旧错复发和修正 | `.local/rpf-450/accepted-recur.json` 与 `accepted-fixed.json` 对照，`accepted-altered.json`、`accepted-pin.json` 为拒绝样本。 |
 | 同一题跨阶段跟踪 | `.local/rpf-451/before.log` 与 `follow.json` 记录切换前后。干净目录复核见 `packaged-follow.log`、`packaged-watch.log`。同批提交与验证见 `delivery.json`。 |
+| 三套真实 SDK 的本轮作答 | `.local/rpf-452/checked/sdk.json` 和同目录 `sdk-calls.json` 记录版本、输入、答卷、命令与退出码。`../source-judged.json` 与 `../recipient-judged.json` 分别由源码和解压后的核验器复算。首轮环境提示漏判见 `.local/rpf-452/sdk.log`。 |
+| 配置保存原件与补件 | `.local/rpf-453/before.json` 与 `verified.json` 逐条保存两种语言的输出和退出码。 |
+| 第三方独立程序及错件 | `.local/rpf-454/third-check.py` 从手册取示例。`source-receipts.json`、`review-receipts.json` 和 `web-receipts.json` 分别记录源码和两个接收目录的命令、时间及结果。 |
+| 产品检查组件和交付 | `.local/rpf-455/verified-actions.json` 为组件提交，`contract.log` 为工作流差异检查。`packages-final.json` 为两个包的指纹和来源。`delivery.json` 汇总最终提交和检查，`evidence-index.json` 为证据文件索引。 |
 
 ## 六题答卷与复核页
 
