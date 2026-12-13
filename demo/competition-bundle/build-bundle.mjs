@@ -53,6 +53,12 @@ if (fs.realpathSync.native(repo) !== repo || git("rev-parse", "--show-toplevel")
 const source = git("rev-parse", "HEAD");
 if (!/^[a-f0-9]{40}$/.test(source)) throw Error("SOURCE_REQUIRED");
 const webConfig = ["index.html", "package.json", "package-lock.json", "vite.config.ts", "tsconfig.json"];
+// Only the offline verifier and its supporting files. The SDK lock is compared as data.
+const refundVerifier = [
+  "demo/verify_refunds.py", "demo/openjiuwen_session.py", "demo/decision_questions.py",
+  "demo/decision_replay.py", "demo/refund_report.py", "demo/refund_report.html",
+  "spikes/rpf-129/requirements-win-py312.lock",
+];
 const inputs = ["web", ...webConfig, ...runtime, "demo/competition-bundle",
   "integrations/openjiuwen/decision_language.js", "integrations/openjiuwen/decision_sheet.html",
   "integrations/openjiuwen/decision_instructions.txt",
@@ -60,7 +66,7 @@ const inputs = ["web", ...webConfig, ...runtime, "demo/competition-bundle",
   "runtime/runproof_runtime/effectwitness/competition_agent*.py"];
 if (complete) inputs.push("runtime/runproof_runtime/effectwitness/local_demo_gateway.py",
   "integrations/openjiuwen", "integrations/langgraph", "integrations/pydantic_ai",
-  "integrations/jiuwenswarm", "integrations/config_center");
+  "integrations/jiuwenswarm", "integrations/config_center", ...refundVerifier);
 if (git("status", "--porcelain", "--untracked-files=all", "--", ...inputs)) throw Error("BUILD_SOURCE_DIRTY");
 if (git("check-ignore", "--", path.relative(repo, owner).split(path.sep).join("/")) === "") throw Error("OUTPUT_NOT_IGNORED");
 checkedDirectory(path.join(repo, ".local"));
@@ -160,10 +166,11 @@ if (complete) {
   const entry = runtimeRoot + "effectwitness/";
   const appFiles = pythonClosure([...packageFiles, entry + "local_demo_gateway.py", entry + "competition_agent_gateway.py",
     entry + "competition_agent_verify_file.py", entry + "competition_agent_investigate.py",
-    entry + "timeout_jiuwen.py", entry + "policy_evaluation.py"]);
+    entry + "timeout_jiuwen.py", entry + "policy_evaluation.py", entry + "timeout_experiment.py", entry + "timeout_demo.py"]);
   const configVerifier = ["save_evidence", "save_handoff", "web_verify"]
     .map(name => "integrations/config_center/" + name + ".py");
   const batchVerifier = [
+    ...refundVerifier,
     ...tracked("integrations/openjiuwen").filter(name => name.endsWith(".py")),
     "integrations/openjiuwen/decision_sheet.html", "integrations/openjiuwen/decision_language.js",
     "integrations/openjiuwen/decision_instructions.txt",

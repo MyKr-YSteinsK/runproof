@@ -12,7 +12,8 @@
 | 私有索引和独立重算结果 | `.local/rpf-470/host-index.json`、`.local/rpf-470/check-private-index.log` |
 | 原第 2 笔和事件文件核对 | `.local/rpf-470/private-flow-trace.png`、`.local/rpf-470/private-flow-phone.png` |
 | 发货和订阅的网页与 Python 结果 | `.local/rpf-471/project.json`、`.local/rpf-465/final-examples.json` |
-| 最终接收目录、两组检查、证据清单 | `.local/rpf-469/packages-final.json`、`.local/rpf-469/delivery.json`、`.local/rpf-469/evidence-index.json` |
+| 完整网页包缺命令和修复后两处独立核验 | `.local/rpf-469/index-recheck.log`、`.local/rpf-472/index-acceptance.json` |
+| 最终接收目录、两组检查、证据清单 | `.local/rpf-472/packages-final.json`、`.local/rpf-469/delivery.json`、`.local/rpf-469/evidence-index.json` |
 
 ## 连续退款与中断检查
 

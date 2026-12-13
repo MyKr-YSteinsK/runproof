@@ -22,6 +22,18 @@ BATCH_FILES = BATCH_COMMANDS | {
     *(f"integrations/jiuwenswarm/{name}.py" for name in ("config_save", "saved_files", "saved_request")),
 }
 BATCH_MEMBERS = {f"{prefix}/{name}" for prefix in ("app", "source") for name in BATCH_FILES}
+REFUND_LOCK = "spikes/rpf-129/requirements-win-py312.lock"
+REFUND_LOCK_DIGEST = "3d218ec92d15b52eb58e795861da1be8fb54c0395d76637e1e4050d83eebcb6c"
+REFUND_FILES = {
+    "demo/verify_refunds.py", "demo/openjiuwen_session.py", "demo/decision_questions.py",
+    "demo/decision_replay.py", "demo/refund_report.py", "demo/refund_report.html", REFUND_LOCK,
+}
+REFUND_MEMBERS = {f"{prefix}/{name}" for prefix in ("app", "source") for name in REFUND_FILES}
+REFUND_RUNTIME = {f"runtime/runproof_runtime/effectwitness/{name}.py" for name in (
+    "timeout_experiment", "timeout_demo", "timeout_jiuwen", "policy_evaluation",
+    "product_local_contracts", "product_local_ports", "product_local_session",
+    "competition_agent", "competition_agent_session", "competition_agent_verify",
+)}
 PEER_TOOL = "integrations/openjiuwen/peer_risk.py"
 PEER_TOOL_MEMBERS = {f"{prefix}/{PEER_TOOL}" for prefix in ("app", "source")}
 ANSWER_FILES = {f"integrations/openjiuwen/{name}" for name in (
@@ -92,6 +104,7 @@ def member_admitted(name, mode):
             and (name in EXACT or name in CONFIG_MEMBERS or name in BATCH_MEMBERS or name in WORKSWARM_MEMBERS
                  or name in BRIEF_MEMBERS or name in COMPARISON_MEMBERS or name in (REVIEW_TEMPLATE, VERSION_TEMPLATE, PEER_TEMPLATE)
                  or name in HISTORY_MEMBERS or name in SERIES_MEMBERS or name in ANSWER_MEMBERS or name in PEER_TOOL_MEMBERS
+                 or name in REFUND_MEMBERS
                  or APP.fullmatch(name) is not None or SOURCE.fullmatch(name) is not None)
             and stat.S_ISREG(mode) and not mode & 0o111)
 
@@ -165,6 +178,19 @@ VERSION_TEMPLATE_DIGEST = "6b7f975229b4d1ec5033005381d373b14c666ee79b59487ad953f
 REVIEW_TEMPLATE_DIGEST = "90a986fe33d3471445712c473cfb75ed7e42f8f066e15e749507690cce7a3f2c"
 
 
+def check_refund_members(files):
+    # Earlier bundles did not include the verifier. New bundles must keep it complete.
+    if not REFUND_MEMBERS.intersection(files) and not any(
+            b"demo.verify_refunds" in files.get(prefix + "START_HERE.zh-CN.md", b"") for prefix in ("", "app/")):
+        return
+    for path in REFUND_FILES | REFUND_RUNTIME | ANSWER_FILES | {PEER_TOOL}:
+        data = files.get("app/" + path)
+        if not data or data != files.get("source/" + path):
+            raise ValueError("REFUND_VERIFIER_SOURCE_MISMATCH")
+    if digest(files["app/" + REFUND_LOCK]) != REFUND_LOCK_DIGEST:
+        raise ValueError("REFUND_SDK_LOCK_MISMATCH")
+
+
 def check_answer_members(files):
     if PEER_TOOL_MEMBERS & files.keys():
         if not (PEER_TOOL_MEMBERS | ANSWER_MEMBERS) <= files.keys() or files["app/" + PEER_TOOL] != files["source/" + PEER_TOOL]:
@@ -236,6 +262,7 @@ def verify_extract(archive, target):
     check_batch_verifier_members(files)
     check_workswarm_members(files)
     check_answer_members(files)
+    check_refund_members(files)
     manifest = json.loads(files["bundle-manifest.json"])
     if manifest["schema"] != "runproof-competition-complete/v1" or not re.fullmatch("[0-9a-f]{40}", manifest["source_commit"]):
         raise ValueError("MANIFEST_SCHEMA")
@@ -436,6 +463,31 @@ class AdmissionTests(unittest.TestCase):
                         {k: v for k, v in current.items() if k != PEER_TEMPLATE}):
             with self.assertRaisesRegex(ValueError, "^DECISION_REVIEW_TEMPLATE$"):
                 check_answer_members(changed)
+
+    def test_refund_verifier_requires_paired_sources_and_the_exact_offline_lock(self):
+        root = Path(__file__).resolve().parents[1]
+        lock = (root / REFUND_LOCK).read_bytes().replace(b"\r\n", b"\n")
+        names = REFUND_FILES | REFUND_RUNTIME | ANSWER_FILES | {PEER_TOOL}
+        files = {f"{prefix}/{name}": lock if name == REFUND_LOCK else b"source"
+                 for name in names for prefix in ("app", "source")}
+        check_refund_members(files)
+        for name in files:
+            self.assertTrue(member_admitted(name, stat.S_IFREG | 0o644), name)
+            for altered in (files | {name: b"changed"}, {k: v for k, v in files.items() if k != name}):
+                with self.assertRaisesRegex(ValueError, "^REFUND_VERIFIER_SOURCE_MISMATCH$"):
+                    check_refund_members(altered)
+        with self.assertRaisesRegex(ValueError, "^REFUND_SDK_LOCK_MISMATCH$"):
+            check_refund_members(files | {f"{p}/{REFUND_LOCK}": b"wrong lock" for p in ("app", "source")})
+
+    def test_refund_bundle_preserves_prior_layouts_and_denies_unrelated_experiments(self):
+        check_refund_members({"app/START_HERE.zh-CN.md": b"earlier version"})
+        for prefix in ("", "app/"):
+            with self.assertRaisesRegex(ValueError, "^REFUND_VERIFIER_SOURCE_MISMATCH$"):
+                check_refund_members({prefix + "START_HERE.zh-CN.md": b"demo.verify_refunds"})
+        for prefix in ("app/", "source/"):
+            for path in ("demo/openjiuwen_score.py", "demo/unrelated.py", "spikes/rpf-129/other.lock",
+                         "spikes/rpf-129/requirements-win-py312.lock.bak", "spikes/rpf-129/ledger.sqlite"):
+                self.assertFalse(member_admitted(prefix + path, stat.S_IFREG | 0o644))
 
     def test_peer_tool_is_identical_in_the_application_and_its_source(self):
         files = dict.fromkeys(ANSWER_MEMBERS | BATCH_MEMBERS | PEER_TOOL_MEMBERS, b"same")

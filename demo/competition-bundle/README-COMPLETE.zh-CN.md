@@ -12,6 +12,22 @@
 
 四笔仍需人工处理，预期退出码为 2。试着对照网页查看少了第一批时哪两笔会被漏掉。
 
+## 从退款建议查到原始事件
+
+在参考 Agent 页点「试判六次超时」，再选「连续退款」。只有公开题面时，可以核对一至三份答卷。要按原序号查事件，维护者可在本包的 `app/` 目录运行以下命令。使用带 SQLite 的 CPython 3.12，不需要安装 openJiuwen。
+
+把本批 `manifest.json`、`framework/audit.json` 和整个 `turns/` 复制到新的 `.local/rpf-463/received/`。保持原目录结构。清单指纹通过可信渠道另行取得。若已收到私有索引，跳过生成步骤，直接核对。
+
+```powershell
+$pin = Read-Host '清单 SHA-256'
+$received = '.local/rpf-463/received'
+$index = '.local/rpf-463/host-index.json'
+& $py -E -S -B -X utf8 -m demo.verify_refunds $received $pin --private-index $index
+& $py -E -S -B -X utf8 -m demo.verify_refunds $received $pin --check-private-index $index
+```
+
+看到 `VERIFIED_BY_RECOMPUTATION` 后，在网页选择索引并填入重算返回的 `sha256`。选择原序号，按显示的路径选择事件原件。不要把私有索引交给答题方。发给答题方的匿名题面用 `--share-task` 单独生成。文件核对不授予重试或写入权限。
+
 ## 五路回复能否相信
 
 从工作台进入「核对五路回复」。先选「全部漏报」，点击「用交班材料核对」。再切换到「原始记录」，查看仍待人工的请求。错误只发生在模拟副本中。页面不调用模型，也不写业务库。

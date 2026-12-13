@@ -28,13 +28,15 @@
 
 ## 验收与交付
 
-### RPF-469～471
+### RPF-469～472
 
 - [RPF-469](https://github.com/MyKr-YSteinsK/runproof/issues/358) 原网页拒收指纹相符的 31 道匿名题。[连续退款入口](../项目源文件/RUNBOOK.md#在工作台查连续退款)可按编号核对一至三份答卷。上批合成答卷分别为 21/31、21/31、31/31。两份内容相同的答卷在 10 笔当时查不到结果的退款上都建议重试。这里统计的是建议，未发起退款。
 - [RPF-470](https://github.com/MyKr-YSteinsK/runproof/issues/359) 私有索引按原序号显示事件和事后收据。匿名第 25 题对应原第 2 笔。用上批 95 份原件重算索引，公开题面指纹不变。网页选第 1 笔事件核对第 2 笔时拒收，换回正确文件后匹配。索引独立重算依赖整批原件，网页仅比对所选文件与指纹。
 - [RPF-471](https://github.com/MyKr-YSteinsK/runproof/issues/360) [其他项目入口](../项目源文件/RUNBOOK.md#独立核对多份建议)用合成发货和订阅文件做三组对照。换序、相同文件及全对的结果与独立 Python 工具一致。浏览器核对依据由维护者提供，未连接其他项目。网页全量 263 项通过。
 
 前批 `97b4878b86a112f5f48f4ab58a20ba1694938eeb` 的[产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/49124684698) 通过 858 项，[Canonical Gate](https://github.com/MyKr-YSteinsK/runproof/actions/runs/49124684700) 必需 987 项，982 项通过，5 项允许跳过，缺口 0。本批未重新执行半小时退款实验，未调用付费模型、做真人体验、提交赛事或发行。最终提交及同提交检查见[证据索引](../项目源文件/HANDOFF_INDEX.md#工作台收件与原件定位)和 `.local/rpf-469/delivery.json`。
+
+[RPF-472](https://github.com/MyKr-YSteinsK/runproof/issues/361) 空目录验收发现完整网页包的 `app/` 缺少 `demo.verify_refunds`，同批离线评审包能正常重算。已给完整网页包补入核验命令所需的指定文件，对照应用与源码并检查固定依赖清单。轻量包不提供这条命令。旧包与新包的验收记录分开保留。
 
 ### RPF-462～468
 
