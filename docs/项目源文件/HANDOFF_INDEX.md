@@ -24,6 +24,8 @@
 | 产品检查组件和交付 | `.local/rpf-455/verified-actions.json` 为组件提交，`contract.log` 为工作流差异检查。`packages-final.json` 为两个包的指纹和来源。`delivery.json` 汇总最终提交和检查，`evidence-index.json` 为证据文件索引。 |
 | 匿名答卷被退回 | `.local/rpf-456/before.json`、`verified.json` 留存自查前后结果，`anonymous/` 为合成输入。`.local/rpf-457/repaired.json` 和 `repaired-fixed.json` 记录键盘修订过程和另存的原文件。 |
 | 并排复核三份答卷 | `.local/rpf-458/baseline.log` 对应三套 SDK 原答卷，`received-peers.json` 记录结果和三次下载指纹，`received-repair.json` 记录重新交卷，`grade.log` 为独立判分。`gate-review.log` 记录门禁组件逐处变更的反例。`packages-final.json`、`delivery.json` 和 `evidence-index.json` 定位接收目录、提交、检查及证据。 |
+| 接收与重建三份答卷 | `.local/rpf-459/recomputed.log` 核对文件顺序和重复误判，`.local/rpf-460/cross.json` 记录浏览器下载。接收目录复算记录在 `.local/rpf-461/recipient.json`，报告为 `received-peers.html`，提交和同提交检查见 `delivery.json`。 |
+| 复用与稳定性 | `.local/rpf-461/tool-confirmed/` 保存普通 Python 与 openJiuwen 的 10 组逐项对照，`tool-initial/` 保留首次日志目录被拒原因。`.local/rpf-459/observations/` 是按分钟启动的独立只读调查，整轮成功才生成 `rotation.json`。 |
 
 ## 六题答卷与复核页
 

@@ -2,6 +2,8 @@
 
 from hashlib import sha256
 
+from integrations.openjiuwen.peer_risk import compare as compare_actions
+
 from integrations.openjiuwen.decision_handout import (
     ACTIONS, ADVICE, LIMIT, REFUND, SAVE, SCHEMA, TASKS, deliver, read_answers, read_pinned, wording,
 )
@@ -103,29 +105,30 @@ def _repeated(values):
 def _compare(checked, replies):
     records = [review(checked, raw) for raw in replies]
     peers = len(records) == 3
+    expected = {row["id"]: row["supported"] for row in records[0]["cases"]}
+    proposals = [{row["id"]: row["advice"] for row in record["cases"]} for record in records]
+    assessment = compare_actions(expected, proposals)
     rows = []
-    for items in zip(*(record["cases"] for record in records), strict=True):
-        actions = [item["advice"] for item in items]
-        agreed = "SHARED_MATCH" if items[0]["finding"] == "MATCH" else "SHARED_MISTAKE"
+    for risk, *items in zip(assessment["cases"], *(record["cases"] for record in records), strict=True):
         row = {k: v for k, v in items[0].items() if k not in ("advice", "finding")}
-        row["comparison"] = agreed if len(set(actions)) == 1 else "DISAGREEMENT"
+        row["comparison"] = risk["comparison"]
         row["suggestions"] = [{k: item[k] for k in ("advice", "finding")} for item in items]
         if peers:
-            row["repeated_replies"] = [i for i in _repeated(actions) if items[i - 1]["finding"] != "MATCH"]
+            row["repeated_replies"] = risk["repeated_replies"]
         rows.append(row)
     shared = sum(r["comparison"] == "SHARED_MISTAKE" for r in rows)
-    splits = sum(r["comparison"] == "DISAGREEMENT" for r in rows)
+    splits = assessment["disagreements"]
     result = {
         "questions_sha256": records[0]["questions_sha256"],
         "replies": [{k: record[k] for k in ("advice_sha256", "matched", "differences")} for record in records],
         "same_bytes": len(set(replies)) == 1, "same_choices": splits == 0,
-        "shared_mistakes": shared, "disagreements": splits, "differences": shared + splits, "cases": rows,
+        "shared_mistakes": shared, "disagreements": splits, "differences": assessment["differences"], "cases": rows,
         "writes_authorized": False, "issuer": "NOT_ESTABLISHED", "provider_requests": 0,
     }
     if peers:
         return result | {"schema": "runproof-decision-peers/v1", "status": PEERS,
                          "identical_replies": _repeated(replies),
-                         "repeated_mistakes": sum(bool(r["repeated_replies"]) for r in rows)}
+                         "repeated_mistakes": assessment["repeated_mistakes"]}
     return result | {"schema": "runproof-decision-comparison/v1", "status": "ADVICE_COMPARED"}
 
 

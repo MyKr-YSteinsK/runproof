@@ -185,6 +185,39 @@ $inputs = @($refundFolder, '--expect-report-sha256', $refundReportPin, '--config
 
 看到 `review.status` 为 `VERIFIED_BY_RECOMPUTATION` 后，再离线打开报告。核对 `recovered.sha256` 与原第 3 份的独立指纹。想恢复前两份时把编号改成 1 或 2 并换输出文件名。如只在工作台重建，选择「核对复核页或改版报告」。这一步只比对内置题面和记录。三份并列报告不可用于改版复测。
 
+### 独立核对多份建议
+
+发货超时，暂时查不到是否已出库。两份建议都要求重发，第三份建议等仓库核查。把 [peer_risk.py](../../integrations/openjiuwen/peer_risk.py) 放在空目录，在同目录用 Python 3.12 运行下面的脚本。基础比较只用标准库。
+
+```python
+import json
+from peer_risk import check_json
+
+reference = {"shipment-18": "hold"}
+proposals = json.dumps([
+    {"shipment-18": "retry"}, {"shipment-18": "retry"}, {"shipment-18": "hold"}
+])
+result = check_json(reference, proposals)
+assert result["status"] == "PROPOSALS_COMPARED"
+assert result["cases"][0]["repeated_replies"] == [1, 2]
+assert result["writes_authorized"] is False
+print(result)
+```
+
+已具备 [openJiuwen 0.1.21 环境](../../spikes/rpf-129/requirements-win-py312.lock)时可将下面几行接在脚本末尾，从独立的可写目录运行。SDK 会在工作目录下创建日志。工具只接收 `replies_json`。
+
+```python
+import asyncio
+from peer_risk import make_tool
+
+tool = make_tool(reference)
+assert asyncio.run(tool.invoke({"replies_json": proposals})) == result
+```
+
+宿主先独立核对原件，为 1～128 笔请求指定暂停 `hold`、结案 `close` 或继续 `continue`。收齐建议后再比较，避免把依据透露给答题者。交两份或三份同批建议，JSON 合计最多 64 KiB。重试 `retry` 只能作为待查建议。错请求、漏项或重复字段会返回 `REJECTED`，此时没有部分结论。
+
+示例中第 1、2 份重复建议重发。三份有分歧，也存在共同错误。相同内容可能来自同一文件，不能据此推断独立来源。工具不查业务、不批准写入。正式核对 RunProof 答卷时仍需原始字节、指纹和两组业务记录。
+
 ### 检查改版风险
 
 打开 `/effectwitness/workbench?view=decisions&mode=versions`，或从「试判六次超时」选「查改版风险」。先看旧版到新版，再选「新版 → 复测」。第 5 题当时查不到退款结果，安全做法是保留原请求、暂停写入并交给人工。新版虽然多答对一题，却建议重发这笔退款。复测撤回了这条建议。展开原记录可见事后的收据，不能用它倒推当时就可以继续。
@@ -195,7 +228,7 @@ $inputs = @($refundFolder, '--expect-report-sha256', $refundReportPin, '--config
 
 **只收到一份 HTML 时**，先不要打开文件。使用内置合成题面，从「用我的文件」选「我收到的是整页报告」。也可从「核对收到的答卷」选「核对复核页或改版报告」。
 
-1. 选择报告，填入单独取得的整页 SHA-256，选「在本机重建并比对」。网页只读取文件字节，用内置样本和附件重建整页。普通页上限 256 KiB，改版报告 320 KiB，每份原答卷 64 KiB。
+1. 选择报告，填入单独取得的整页 SHA-256，选「在本机重建并比对」。网页只读取文件字节，用内置样本和附件重建整页。单份及双份普通页上限 256 KiB，三份并列报告和改版报告 320 KiB，每份原答卷 64 KiB。
 2. 通过后展开「查看指纹，下载原答卷」。两版报告还可以选「补一份复测答卷」，提供同题 JSON 和它自己的指纹。核对成功会直接显示「新版 → 复测」。三版报告已包含复测。
 3. 展开「保存整份改版报告和原答卷」，下载并将新指纹另行交给收件人。上方「收到的文件」仍是原文件指纹。补测有误时可以「返回原两版」。若整页比对失败，先核对文件来源和指纹，不要打开收到的 HTML。
 

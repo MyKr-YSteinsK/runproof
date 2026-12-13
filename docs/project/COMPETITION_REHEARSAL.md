@@ -28,9 +28,12 @@
 | 本阶段复赛新增 | RPF-290～308 交付新目录入口、真实 openJiuwen 六格对照、两种业务场景的独立接手、从离线包交接给 Pydantic AI、完整 Web 包停机后的复核、SDK 环境检查与随包技术说明。视频与答辩稿按下节的原运行引用。 [新增成果与证据链](STAGE_CLOSEOUT.md#复赛工程验收) |
 | openJiuwen | 固定 `0.1.21` 的 ReAct 运行与提议工具。复跑读取哈希锁，候选保存审计和原会话。对应上游版本的许可证为 Apache 2.0。 [依赖锁](../../spikes/rpf-129/requirements-win-py312.lock) · [上游许可证](https://github.com/openJiuwen-ai/agent-core/blob/v0.1.21/LICENSE) |
 | ConfigCenter | 受控保存实测使用提交 `74dd7ef0b5f7f9cca46ac4541138170ecc0dae08` 的固定 Server JAR。当前原型携带 RunProof 的只读核验代码和合成原件，服务制品由上游 CI 提供。 [回执合同](https://github.com/MyKr-YSteinsK/config-center/blob/74dd7ef0b5f7f9cca46ac4541138170ecc0dae08/docs/project/WRITE_RECEIPTS.md) |
-| 浏览器依赖 | Web 包随附 React 19.1.1、React DOM 19.1.1 和 Scheduler 0.26.0 的 MIT 声明。版本以 npm 锁和包内 `LICENSES.md` 对照。 [依赖锁](../../package-lock.json) |
+| [LangGraph](https://github.com/langchain-ai/langgraph/tree/main/libs/langgraph) 与 [Pydantic AI](https://github.com/pydantic/pydantic-ai/tree/main/pydantic_ai_slim) | 可选 `langgraph 1.3.2`、`pydantic-ai-slim 2.57.0`，实测发行包均声明 MIT。用于执行流程、传递固定建议和核对保存的记录，判定逻辑由 RunProof 实现。 |
+| [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk) | 可选 `mcp 1.30.0`，MIT。为 JiuwenSwarm 提供本地只读工具通信。[依赖](../../integrations/jiuwenswarm/requirements.txt) |
+| [浏览器依赖](https://github.com/facebook/react) | Web 包随附 React 19.1.1、React DOM 19.1.1 和 Scheduler 0.26.0 的 MIT 声明。用于界面组件、浏览器渲染和任务调度。[版本锁](../../package-lock.json) · 包内 `LICENSES.md` |
+| 本轮新增 | [建议比对工具](../../integrations/openjiuwen/peer_risk.py)及[调用示例](../项目源文件/RUNBOOK.md#独立核对多份建议)由本仓库提供。核心比较只用标准库，原生适配使用 openJiuwen 的工具接口。独立核对仍由宿主掌握。 |
 
-参赛 FAQ 对既有项目的新增贡献、第三方代码占比及获奖后开源有各自要求。公开仓库当前根目录缺少已登记的项目许可，第三方依赖清单已知，实际报赛范围的有效代码占比及作者声明待所有者核对。ZIP 格式上限以登录后门户为准，本机按 500 MB 目标准备。 [参赛计划](../项目源文件/UPGRADE_REVIEW.md#参赛执行计划)
+上表区分主要运行依赖与本仓库的贡献，未穷举开发工具和传递依赖。项目根目录尚无已登记的项目许可。最终送审范围、有效代码占比、通用库统计口径和作者声明仍待核对。视频和提交包分别按[当前参赛计划](../项目源文件/UPGRADE_REVIEW.md)核查。
 
 ## RPF-254 原彩排记录
 

@@ -653,6 +653,37 @@ class CompetitionStartupTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "REVIEW_ATTACHMENTS"):
                 decision_review.originals(malformed)
 
+    def test_portable_peer_comparison_keeps_the_reference_outside_the_agent(self):
+        from integrations.openjiuwen.peer_risk import compare
+
+        baseline = {"shipping-1": "hold", "access-2": "continue"}
+        risk = {"shipping-1": "retry", "access-2": "close"}
+        third = {"access-2": "hold", "shipping-1": "hold"}
+        report = compare(baseline, [risk, third, risk])
+        self.assertEqual((report["differences"], report["disagreements"], report["repeated_mistakes"]), (2, 2, 2))
+        self.assertEqual(report["cases"][0]["retry_replies"], [1, 3])
+        self.assertEqual(report["cases"][1]["unsupported_replies"], [1, 2, 3])
+        self.assertEqual(report["cases"][1]["repeated_replies"], [1, 3])
+        self.assertFalse(report["writes_authorized"])
+        self.assertEqual(compare(baseline, [third, baseline])["repeated_mistakes"], 0)
+        with self.assertRaisesRegex(ValueError, "INVALID_REFERENCE"):
+            compare({"a": "retry"}, [{"a": "retry"}] * 2)
+
+    def test_portable_peer_tool_rejects_unknown_keys_and_partial_inputs(self):
+        from integrations.openjiuwen.peer_risk import check_json
+
+        for raw, reason in [
+            ('[{"a":"hold","\\u0061":"retry"},{"a":"hold"}]', "DUPLICATE_KEY"),
+            ('[{"a":"hold"},{"a":"hold","writes_authorized":true}]', "REQUEST_MISMATCH"),
+            ('[{"a":"hold"},{"b":"retry"}]', "REQUEST_MISMATCH"),
+            ('[{"a":"SECRET"},{"a":"hold"}]', "INVALID_ACTION"),
+            ('[{"a":"hold"}]', "ADVICE_COUNT"), ('[]' * 33000, "INVALID_SIZE"),
+            ('{"expected":"retry"}', "ADVICE_COUNT"), ('[', "INVALID_JSON"),
+        ]:
+            self.assertEqual(check_json({"a": "hold"}, raw),
+                             {"status": "REJECTED", "reason": reason, "writes_authorized": False})
+        self.assertEqual(check_json({"a": "hold"}, '[{"a":"hold"},{"a":"hold"}]')["differences"], 0)
+
     def test_advice_comparison_preserves_first_reply_and_flags_shared_errors(self):
         from demo import decision_questions as q
 

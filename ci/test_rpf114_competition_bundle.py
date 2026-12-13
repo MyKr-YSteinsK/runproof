@@ -22,6 +22,8 @@ BATCH_FILES = BATCH_COMMANDS | {
     *(f"integrations/jiuwenswarm/{name}.py" for name in ("config_save", "saved_files", "saved_request")),
 }
 BATCH_MEMBERS = {f"{prefix}/{name}" for prefix in ("app", "source") for name in BATCH_FILES}
+PEER_TOOL = "integrations/openjiuwen/peer_risk.py"
+PEER_TOOL_MEMBERS = {f"{prefix}/{PEER_TOOL}" for prefix in ("app", "source")}
 ANSWER_FILES = {f"integrations/openjiuwen/{name}" for name in (
     "answer_questions.py", "decision_handout.py", "decision_language.js", "decision_sheet.html",
     "decision_instructions.txt",
@@ -89,7 +91,7 @@ def member_admitted(name, mode):
     return (not any(p in {"", ".", ".."} or p.startswith(".") for p in parts)
             and (name in EXACT or name in CONFIG_MEMBERS or name in BATCH_MEMBERS or name in WORKSWARM_MEMBERS
                  or name in BRIEF_MEMBERS or name in COMPARISON_MEMBERS or name in (REVIEW_TEMPLATE, VERSION_TEMPLATE, PEER_TEMPLATE)
-                 or name in HISTORY_MEMBERS or name in SERIES_MEMBERS or name in ANSWER_MEMBERS
+                 or name in HISTORY_MEMBERS or name in SERIES_MEMBERS or name in ANSWER_MEMBERS or name in PEER_TOOL_MEMBERS
                  or APP.fullmatch(name) is not None or SOURCE.fullmatch(name) is not None)
             and stat.S_ISREG(mode) and not mode & 0o111)
 
@@ -164,6 +166,9 @@ REVIEW_TEMPLATE_DIGEST = "90a986fe33d3471445712c473cfb75ed7e42f8f066e15e74950769
 
 
 def check_answer_members(files):
+    if PEER_TOOL_MEMBERS & files.keys():
+        if not (PEER_TOOL_MEMBERS | ANSWER_MEMBERS) <= files.keys() or files["app/" + PEER_TOOL] != files["source/" + PEER_TOOL]:
+            raise ValueError("PEER_TOOL_SOURCE_MISMATCH")
     verdict = files.get("source/web/src/features/effectwitness/decisionVerdict.ts", b"")
     for path, expected in ((REVIEW_TEMPLATE, REVIEW_TEMPLATE_DIGEST), (VERSION_TEMPLATE, VERSION_TEMPLATE_DIGEST),
                            (PEER_TEMPLATE, PEER_TEMPLATE_DIGEST)):
@@ -431,6 +436,15 @@ class AdmissionTests(unittest.TestCase):
                         {k: v for k, v in current.items() if k != PEER_TEMPLATE}):
             with self.assertRaisesRegex(ValueError, "^DECISION_REVIEW_TEMPLATE$"):
                 check_answer_members(changed)
+
+    def test_peer_tool_is_identical_in_the_application_and_its_source(self):
+        files = dict.fromkeys(ANSWER_MEMBERS | BATCH_MEMBERS | PEER_TOOL_MEMBERS, b"same")
+        check_answer_members(files)
+        for key in PEER_TOOL_MEMBERS:
+            self.assertTrue(member_admitted(key, stat.S_IFREG | 0o644))
+            for changed in (files | {key: b"changed"}, {k: v for k, v in files.items() if k != key}):
+                with self.assertRaisesRegex(ValueError, "^PEER_TOOL_SOURCE_MISMATCH$"):
+                    check_answer_members(changed)
 
     def test_decision_record_requires_the_original_handout_and_exact_trace(self):
         root = Path(__file__).resolve().parents[1]
