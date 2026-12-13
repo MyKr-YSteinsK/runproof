@@ -109,6 +109,7 @@ if not options:
 elif options in (["--help"], ["-h"]):
     print("Use no arguments to check the original scenarios. Or supply one of the following.")
     print("--advice FILE PIN [--advice FILE PIN] [--save-review NEW.html]")
+    print("--advice FIRST PIN --advice SECOND PIN --advice THIRD PIN")
     print("--advice CURRENT.json PIN --regression-from VERSIONS.html PIN")
     print("--baseline FILE PIN --candidate FILE PIN [--retest FILE PIN] [--save-review NEW.html]")
     print("--verify-review FILE PIN [--recover-advice 1|2|3 NEW.json]")
@@ -359,6 +360,9 @@ $replyPin = Read-Host 'SHA-256'
 <p>比较两份时，在 <code>--save-review</code> 前重复一次 <code>--advice</code>，传入第二份的路径和指纹。
 退出码 0 表示建议符合当时证据。退出码 2 且结果为 ADVICE_REVIEWED 或 ADVICE_COMPARED 表示有建议缺少依据。
 没有这些结果时请查看参数或文件错误。文件不会覆盖，请为下一份复核页取新名字。</p>
+<p>三份并排核对时分别提供三组 <code>--advice 文件 指纹</code>。
+先查 <code>ADVICE_PEERS_COMPARED</code>，再看退出码。0 表示六题建议都有依据，2 表示需要纠正。
+重复误判与分歧可能在同一题出现。3 表示文件或原件被拒绝。仅有退出码 2，没有结果时请检查命令写法。</p>
 <p>核验者先取得可信的复核页指纹，用原场景重算，不必执行收到的 HTML。需要取回答卷时附加
 <code>--recover-advice 1 .local/recovered.json</code>。两份答卷可分别取回。</p>
 <pre><code>$pagePin = Read-Host 'Review SHA-256'

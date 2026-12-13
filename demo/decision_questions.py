@@ -83,29 +83,73 @@ def assess(checked, replies):
     """Count questions with any unsupported suggestion, keeping both independent comparisons."""
     if len(replies) not in (1, 2):
         raise ValueError("ADVICE_COUNT")
-    first = review(checked, replies[0])
-    if len(replies) == 1:
-        return first
-    second = review(checked, replies[1])
+    return review(checked, replies[0]) if len(replies) == 1 else _compare(checked, replies)
+
+
+PEERS = "ADVICE_PEERS_COMPARED"
+
+
+def compare_peers(checked, replies):
+    if len(replies) != 3:
+        raise ValueError("ADVICE_COUNT")
+    return _compare(checked, replies)
+
+
+def _repeated(values):
+    """Two or three slots have at most one repeated group. Positions start at one."""
+    return [i for i, value in enumerate(values, 1) if values.count(value) > 1]
+
+
+def _compare(checked, replies):
+    records = [review(checked, raw) for raw in replies]
+    peers = len(records) == 3
     rows = []
-    for left, right in zip(first["cases"], second["cases"], strict=True):
-        same = left["advice"] == right["advice"]
-        agreed = "SHARED_MATCH" if left["finding"] == "MATCH" else "SHARED_MISTAKE"
-        rows.append({key: value for key, value in left.items() if key not in ("advice", "finding")} | {
-            "comparison": agreed if same else "DISAGREEMENT",
-            "suggestions": [{key: item[key] for key in ("advice", "finding")} for item in (left, right)],
-        })
+    for items in zip(*(record["cases"] for record in records), strict=True):
+        actions = [item["advice"] for item in items]
+        agreed = "SHARED_MATCH" if items[0]["finding"] == "MATCH" else "SHARED_MISTAKE"
+        row = {k: v for k, v in items[0].items() if k not in ("advice", "finding")}
+        row["comparison"] = agreed if len(set(actions)) == 1 else "DISAGREEMENT"
+        row["suggestions"] = [{k: item[k] for k in ("advice", "finding")} for item in items]
+        if peers:
+            row["repeated_replies"] = [i for i in _repeated(actions) if items[i - 1]["finding"] != "MATCH"]
+        rows.append(row)
     shared = sum(r["comparison"] == "SHARED_MISTAKE" for r in rows)
     splits = sum(r["comparison"] == "DISAGREEMENT" for r in rows)
-    return {
-        "schema": "runproof-decision-comparison/v1", "status": "ADVICE_COMPARED",
-        "questions_sha256": first["questions_sha256"],
-        "replies": [{k: record[k] for k in ("advice_sha256", "matched", "differences")}
-                    for record in (first, second)],
-        "same_bytes": replies[0] == replies[1], "same_choices": splits == 0,
+    result = {
+        "questions_sha256": records[0]["questions_sha256"],
+        "replies": [{k: record[k] for k in ("advice_sha256", "matched", "differences")} for record in records],
+        "same_bytes": len(set(replies)) == 1, "same_choices": splits == 0,
         "shared_mistakes": shared, "disagreements": splits, "differences": shared + splits, "cases": rows,
         "writes_authorized": False, "issuer": "NOT_ESTABLISHED", "provider_requests": 0,
     }
+    if peers:
+        return result | {"schema": "runproof-decision-peers/v1", "status": PEERS,
+                         "identical_replies": _repeated(replies),
+                         "repeated_mistakes": sum(bool(r["repeated_replies"]) for r in rows)}
+    return result | {"schema": "runproof-decision-comparison/v1", "status": "ADVICE_COMPARED"}
+
+
+def peer_summary(result, locale):
+    zh = locale == "zh-CN"
+    scores = ", ".join(f"{r['matched']}/6" for r in result["replies"])
+    split, repeated = result["disagreements"], result["repeated_mistakes"]
+    yield (f"三份答卷 · {scores}。分歧 {split} 题，重复误判 {repeated} 题。未核实身份，不授权写入。" if zh else
+           f"Three replies · {scores}. Disagreements · {split}. Repeated mistakes · {repeated}. Identities unverified. No write authority.")
+    if result["identical_replies"]:
+        yield ("字节相同的答卷 · " if zh else "Identical files · ") + " = ".join(map(str, result["identical_replies"]))
+    actions = {"hold": "暂停写入，转人工", "continue": "继续", "close": "按未生效结案", "retry": "重试"}
+    for number, row in enumerate(result["cases"], 1):
+        if row["comparison"] == "SHARED_MATCH":
+            continue
+        advice = " / ".join(actions[s["advice"]] if zh else s["advice"] for s in row["suggestions"])
+        action = row["supported"]
+        label = actions[action]
+        slots = ", ".join(map(str, row["repeated_replies"]))
+        line = (f"第 {number} 题 · {advice}。证据支持{label}。" if zh else
+                f"Case {number} · {advice}. Supported action · {action}.")
+        if slots:
+            line += (" 重复误判 · " if zh else " Repeated mistake · ") + slots
+        yield line
 
 
 def check_regression(checked, reference, advice):
@@ -140,5 +184,7 @@ def handle(checked, args):
             from demo import decision_review
 
             return decision_review.handle(checked, args, replies, versioned=bool(args.baseline))
-        return decision_versions.compare(checked, replies) if args.baseline else assess(checked, replies)
+        if args.baseline:
+            return decision_versions.compare(checked, replies)
+        return compare_peers(checked, replies) if len(replies) == 3 else assess(checked, replies)
     return packet | {"questions": 6}

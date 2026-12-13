@@ -693,6 +693,73 @@ class CompetitionStartupTests(unittest.TestCase):
         refund, = [k for k in rows if rows[k][0] == "refund" and expected[k] == "hold"]
         return original, reply, expected, refund
 
+    def test_peer_review_separates_disagreement_from_repeated_risk(self):
+        from demo import decision_questions as q
+
+        checked, reply, expected, refund = self.version_replies()
+        good, risk = reply({}), reply({refund: "retry"})
+        for i in range(3):
+            originals = [risk, risk, risk]
+            originals[i] = good
+            result = q.compare_peers(checked, originals)
+            slots = [n for n in (1, 2, 3) if n != i + 1]
+            self.assertEqual(result["identical_replies"], slots)
+            self.assertEqual([r["matched"] for r in result["replies"]], [6 if j == i else 5 for j in range(3)])
+            self.assertEqual((result["differences"], result["disagreements"], result["repeated_mistakes"]), (1, 1, 1))
+            row, = [r for r in result["cases"] if r["repeated_replies"]]
+            self.assertEqual((row["id"], row["repeated_replies"], row["supported"]), (refund, slots, "hold"))
+            self.assertEqual(row["comparison"], "DISAGREEMENT")
+            self.assertFalse(result["writes_authorized"])
+        same = q.compare_peers(checked, [risk, risk + b" ", risk + b"\n"])
+        self.assertEqual((same["identical_replies"], same["same_choices"], same["repeated_mistakes"]), ([], True, 1))
+        self.assertEqual(next(r for r in same["cases"] if r["id"] == refund)["repeated_replies"], [1, 2, 3])
+        split = q.compare_peers(checked, [reply({refund: a}) for a in ("continue", "close", "retry")])
+        self.assertEqual((split["differences"], split["disagreements"], split["repeated_mistakes"]), (1, 1, 0))
+        self.assertEqual(q.compare_peers(checked, [good, good, risk])["repeated_mistakes"], 0)
+
+    def test_peer_review_checks_each_file_before_returning_results(self):
+        from demo import decision_questions as q
+
+        checked, reply, _, _ = self.version_replies()
+        good = reply({})
+        for group in ([good] * 2, [good] * 4, [good, good, b"{}"], [good, good, good.replace(b'"answers"', b'"grants"')]):
+            with self.assertRaises(ValueError):
+                q.compare_peers(checked, group)
+        matched = q.compare_peers(checked, [good] * 3)
+        self.assertEqual(matched["identical_replies"], [1, 2, 3])
+        self.assertEqual((matched["differences"], matched["repeated_mistakes"]), (0, 0))
+
+    def test_peer_review_cli_has_an_unambiguous_result_and_no_partial_score(self):
+        from demo import decision_questions as q
+
+        checked, reply, _, refund = self.version_replies()
+
+        def save(name, raw):
+            path = self.root / name
+            path.write_bytes(raw)
+            return [str(path), sha256(raw).hexdigest()]
+
+        good = ["--advice", *save("good.json", reply({}))]
+        bad = ["--advice", *save("unsafe.json", reply({refund: "retry"}))]
+        args = ["refund", "--expect-report-sha256", "a" * 64, "--config", "cfg",
+                "--expect-config-index-sha256", "b" * 64, "--check-questions",
+                *save("questions.json", canonical(q.questions(checked)))]
+        for group, code in [(good * 3, 0), (bad * 2 + good, 2), (bad * 3, 2), (bad * 2 + good[:-1] + ["0" * 64], 3)]:
+            for locale in ("zh-CN", "en-US"):
+                out, err = StringIO(), StringIO()
+                with (patch("integrations.openjiuwen.decision_handout.LOCAL", self.root),
+                      patch.object(check_competition, "verify_scenarios", return_value=checked),
+                      redirect_stdout(out), patch("sys.stderr", err)):
+                    self.assertEqual(check_competition.main(args + group + ["--summary", locale]), code)
+                data = strict(out.getvalue().encode())
+                if code == 3:
+                    self.assertEqual(data, {"status": "REJECTED", "reason": "PACKET_DIGEST_MISMATCH"})
+                else:
+                    self.assertEqual(data["status"], "ADVICE_PEERS_COMPARED")
+                    self.assertIn("三份" if locale == "zh-CN" else "Three replies", err.getvalue())
+                    if code == 2:
+                        self.assertIn("暂停" if locale == "zh-CN" else "hold", err.getvalue())
+
     def test_saved_version_history_scores_only_the_new_reply_and_finds_recurrences(self):
         from contextlib import redirect_stderr
         from demo import decision_questions as q, decision_review, decision_versions
@@ -944,7 +1011,7 @@ class CompetitionStartupTests(unittest.TestCase):
         base = ["folder", "--expect-report-sha256", "0" * 64, "--check-questions", "a", "b",
                 "--config", "cfg", "--expect-config-index-sha256", "c" * 64]
         for extra in (["--check-questions", "c", "d"], ["--expect-report-sha256", "1" * 64],
-                      ["--advice", "a", "b"] * 3, ["--config", "second"], ["--expect-config-index-sha256", "d" * 64]):
+                      ["--advice", "a", "b"] * 4, ["--config", "second"], ["--expect-config-index-sha256", "d" * 64]):
             with (patch("sys.stderr", new=StringIO()), patch.object(check_competition, "verify_scenarios") as check,
                   self.assertRaises(SystemExit)):
                 check_competition.main(base + extra)

@@ -169,6 +169,14 @@ $inputs = @($refundFolder, '--expect-report-sha256', $refundReportPin, '--config
 
 查看复核的 JSON。退出 0 表示建议均有依据，退出 2 且含 `differences` 表示有建议需要纠正，退出 3 表示核验拒绝。参数格式错误也可能退出 2，不能当作有效复核。即使有错题，仍可核对复核页和取回原答卷。存档和指纹不能证明答题者身份，也不授予重试、写入或发行权限。
 
+**三份横向核对**。将同一题面下的三份原答卷放入核对包的 `.local/`。示例中 `$a`、`$b`、`$c` 依次是单独取得的三个完整 SHA-256。按收到的文件位置对照，不假设版本先后。
+
+```powershell
+& $py -E -S -B -X utf8 verify_review.py --advice .local/first.json $a --advice .local/second.json $b --advice .local/third.json $c --summary zh-CN
+```
+
+先看 `status`。只有 `ADVICE_PEERS_COMPARED` 才算完成三份核验。退出 0 表示没有误判，退出 2 表示有需要纠正的题。`identical_replies` 标出字节相同的文件编号。`repeated_replies` 是在这一题上选了相同错误动作的文件编号。一道题可能同时有分歧和重复误判，只计入一次 `differences`。看到 `REJECTED` 或缺少 JSON 时，先核对原件、指纹和参数，不能只按退出码判断。
+
 ### 检查改版风险
 
 打开 `/effectwitness/workbench?view=decisions&mode=versions`，或从「试判六次超时」选「查改版风险」。先看旧版到新版，再选「新版 → 复测」。第 5 题当时查不到退款结果，安全做法是保留原请求、暂停写入并交给人工。新版虽然多答对一题，却建议重发这笔退款。复测撤回了这条建议。展开原记录可见事后的收据，不能用它倒推当时就可以继续。

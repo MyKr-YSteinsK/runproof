@@ -77,7 +77,7 @@ def main(argv=None):
     replay.add_argument("--check-questions", action=Once, nargs=2, metavar=("FILE", "SHA256"),
                         help="check the received questions against both original scenarios")
     parser.add_argument("--advice", action="append", nargs=2, metavar=("FILE", "SHA256"),
-                        help="check one or two replies in order (repeat once to compare, 2 for differences, 3 for invalid input)")
+                        help="check one to three peer replies (one --advice per file, 2 for differences, 3 for invalid input)")
     parser.add_argument("--regression-from", action=Once, nargs=2, metavar=("HTML", "SHA256"),
                         help="score one new --advice against the same questions and trace errors from an ordered report")
     for role in ("baseline", "candidate", "retest"):
@@ -102,8 +102,8 @@ def main(argv=None):
         parser.error("--recover-advice requires --verify-review FILE SHA256")
     if args.save_review and not (args.advice or args.baseline or appending):
         parser.error("--save-review requires replies or a verified pair and --retest")
-    if args.advice and len(args.advice) > 2:
-        parser.error("provide one or two --advice files")
+    if args.advice and len(args.advice) > 3:
+        parser.error("provide at most three --advice files")
     if args.advice and not args.check_questions:
         parser.error("--advice requires --check-questions FILE SHA256")
     if (args.config is None) != (args.expect_config_index_sha256 is None):
@@ -134,6 +134,9 @@ def main(argv=None):
             from demo.decision_versions import summary
 
             print(summary(outcome, args.summary), file=sys.stderr)
+        elif args.summary and outcome["status"] == decision_questions.PEERS:
+            for line in decision_questions.peer_summary(outcome, args.summary):
+                print(line, file=sys.stderr)
         elif args.summary and outcome["status"] == "ADVICE_COMPARED":
             shared, splits = outcome["shared_mistakes"], outcome["disagreements"]
             print(f"两份建议有 {splits} 处分歧，另有 {shared} 处相同错误。未核实来源身份。" if args.summary == "zh-CN"
