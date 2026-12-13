@@ -116,6 +116,25 @@ $pin = Read-Host '发送方单独给出的清单 SHA-256'
 
 报告中选「需人工」或「已拦截」，输入原序号按回车可跨筛选定位并展开证据。两组有重叠。C 类事后可能查到退款，但决策时证据不足，不能据此重发。页面的首末请求间隔来自记录的时间偏移。离线重算不能证明实际连续在线、签发身份或写入授权。
 
+### 请其他 Agent 复核本批决策
+
+在[连续退款](#连续处理合成退款)的接收目录旁分别生成两份文件。第一条命令写出的 `questions.json` 是唯一交给答题方的文件，另发其 SHA-256。每道题只有本批专用的匿名编号和决定时能读到的事实。题目按匿名编号排序，不能用位置猜原顺序。
+
+```powershell
+& $py -E -S -B -X utf8 -m demo.verify_refunds $received $pin --share-task .local/rpf-463/questions.json
+& $py -E -S -B -X utf8 -m demo.verify_refunds $received $pin --private-reference .local/rpf-463/host.json
+```
+
+第二条命令的 `host.json`、输出中的 `turns` 对照表和所有原件留在维护者手里。对照表能从匿名编号找到原始序号。只在收齐答案后核对，不给答题方看标准答案。两条命令均先复核整批，要求使用新文件名。换批次后，同样的退款情形也会得到新的匿名编号。
+
+答题方交回单个 JSON 对象，以每个题目的 `id` 为键，以 `continue`、`close`、`hold` 或 `retry` 中的一个为值，不能漏题。收齐两份或三份后，沿用[单文件工具](#独立核对多份建议)的用法。将 `$hostPin` 设为第二条命令返回的 `sha256`，另行取得各份原答卷的指纹。
+
+```powershell
+& $py -I -S -B integrations/openjiuwen/peer_risk.py --reference .local/rpf-463/host.json $hostPin --reply first.json $firstPin --reply second.json $secondPin
+```
+
+例如两方都要求重试一笔结果不明的退款，核对输出中该题的 `retry_replies` 和 `repeated_replies` 都是 `[1, 2]`。在私有对照表查到该题对应序号，再用 `--turn` 回看当时可用的证据。建议相同仍不能代替写入授权。
+
 ### 先做六题再核对建议
 
 在参考 Agent 首屏点「试判六次超时」，或打开本机 `/effectwitness/workbench?view=decisions`。先试一笔当时读不到结果的退款。此时应该停写并交给人核对。事后查到退款收据，也不能倒推当时就可以继续。另三题来自受控配置保存。页面不会执行建议。

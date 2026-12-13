@@ -305,6 +305,61 @@ class CompetitionStartupTests(unittest.TestCase):
         forged = file("retry.json", b'{"shipment-18":"retry"}')
         self.assertEqual(cli(["--reference", *forged] + reply * 2, 3)["reason"], "INVALID_REFERENCE")
 
+    def test_refund_handout_has_only_decision_time_facts_and_opaque_batch_ids(self):
+        folder = self.recorded_session()
+        output = folder.parent / "share.json"
+        result = self.recheck(folder, "--share-task", str(output))
+        self.assertEqual(result["status"], "TASK_SAVED")
+        self.assertEqual(result["sha256"], sha256(output.read_bytes()).hexdigest())
+        self.assertNotIn("cases", result)
+        task = strict(output.read_bytes())
+        self.assertEqual(set(task), {"schema", "task", "actions", "questions", "reply_format"})
+        original = self.recheck(folder)
+        by_id = {r["question_id"]: r for r in original["cases"]}
+        self.assertEqual(sorted(by_id), [r["id"] for r in task["questions"]])
+        self.assertEqual(len(by_id), 4)
+        for q in task["questions"]:
+            self.assertEqual(set(q), {"id", "facts"})
+            row = by_id[q["id"]]
+            self.assertNotIn(row["session_id"].encode(), output.read_bytes())
+            if row["case"] == "C":
+                self.assertEqual(q["facts"], {"readback": "unavailable"})
+        self.assertNotIn(original["run_id"].encode(), output.read_bytes())
+
+    def test_refund_host_reference_grades_without_distributing_answers(self):
+        from integrations.openjiuwen.peer_risk import compare
+
+        folder = self.recorded_session()
+        output = folder.parent / "host.json"
+        host = self.recheck(folder, "--private-reference", str(output))
+        self.assertEqual(host["status"], "HOST_REFERENCE_SAVED")
+        self.assertEqual(host["sha256"], sha256(output.read_bytes()).hexdigest())
+        expected = strict(output.read_bytes())
+        source = self.recheck(folder)["cases"]
+        self.assertEqual([expected[r["question_id"]] for r in source], ["continue", "hold", "close", "hold"])
+        key = source[1]["question_id"]
+        risky = expected | {key: "retry"}
+        report = compare(expected, [risky, expected, risky])
+        flagged, = [row for row in report["cases"] if row["retry_replies"]]
+        self.assertEqual(flagged["repeated_replies"], [1, 3])
+        self.assertEqual(host["turns"][flagged["id"]], 2)
+
+    def test_refund_task_and_host_outputs_are_separate_exclusive_and_complete(self):
+        folder = self.recorded_session()
+        file = folder.parent / "same.json"
+        option = ["--share-task", str(file)]
+        for args in [option * 2, option + ["--private-reference", str(file)],
+                     option + ["--turn", "1"], option + ["--html", str(file.with_suffix(".html"))]]:
+            self.assertEqual(self.recheck(folder, *args)["reason"], "FULL_EXPORT_ONLY")
+            self.assertFalse(file.exists())
+        self.assertEqual(self.recheck(folder, "--private-reference", str(folder / "host.json"))["status"], "REJECTED")
+        self.assertEqual(self.recheck(folder, *option, pin="0" * 64)["reason"], "MANIFEST_DIGEST_MISMATCH")
+        self.assertFalse(file.exists())
+        self.recheck(folder, *option)
+        initial = file.read_bytes()
+        self.assertEqual(self.recheck(folder, "--private-reference", str(file))["reason"], "OUTPUT_EXISTS")
+        self.assertEqual(file.read_bytes(), initial)
+
     def test_sdk_preparation_precedes_the_proposal_deadline(self):
         folder = self.root / "framework"
         home_before = Path.__dict__["home"]

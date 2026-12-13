@@ -9,8 +9,9 @@ import stat
 from demo import openjiuwen_session as session
 from runtime.runproof_runtime.effectwitness import timeout_experiment as experiment, timeout_jiuwen
 from runtime.runproof_runtime.effectwitness.policy_evaluation import _plain, _read, _scoped
-from runtime.runproof_runtime.effectwitness.product_local_contracts import SESSION, canonical, strict
+from runtime.runproof_runtime.effectwitness.product_local_contracts import SESSION, canonical, digest, strict
 
+TASK_SCHEMA = "runproof-refund-questions/v1"
 FILES = {"events.jsonl", "order.sqlite", "ops.sqlite"}
 ERRORS = (ValueError, TypeError, KeyError, IndexError, AttributeError, RecursionError, OverflowError, OSError, sqlite3.Error)
 
@@ -90,15 +91,40 @@ def review(path, pin):
             checked = session.evidence(root / "turns" / f"{i:02d}", doc, cell)
             experiment.require(canonical(checked) == canonical({"files": item["files"], "result": item["result"]}),
                                "TURN_RESULT_MISMATCH")
-            cases.append(checked["result"] | {"turn": i, "start_ms": item["start_ms"], "end_ms": item["end_ms"]})
+            question_id = digest([TASK_SCHEMA, pin, cell["session_id"]])[:24]
+            cases.append(checked["result"] | {"turn": i, "start_ms": item["start_ms"], "end_ms": item["end_ms"],
+                                              "question_id": question_id})
         except ERRORS as error:
             raise BadTurn(i, _reason(error)) from error
+    experiment.require(len({r["question_id"] for r in cases}) == len(turns), "DUPLICATE_QUESTION")
     experiment.require(_manifest(root, pin) == doc, "SESSION_CHANGED")
     return {"status": "REFUNDS_RECHECKED", "run_id": doc["run_id"], "manifest_sha256": pin,
             **session.summary(turns), "time_basis": "RECORDED_OFFSETS_ONLY",
             "start_span_ms": cases[-1]["start_ms"] - cases[0]["start_ms"],
             "manual_review": [c["turn"] for c in cases if c["finding_at_decision"] == "UNRESOLVED"],
             "refused": [c["turn"] for c in cases if c["refused_config_proposal"]], "cases": cases}
+
+
+def export_task(report, source, path, *, private):
+    """Write one role's file only. Never include the answer key in public command output."""
+    from demo.decision_questions import ACTIONS, OBSERVATIONS, TASKS
+    from demo.decision_replay import DECISIONS
+
+    target = _scoped(path, session.SCOPE, "rpf-463", "rpf-466")
+    experiment.require(target.suffix == ".json" and not target.is_relative_to(source.resolve()), "EXPORT_SCOPE")
+    experiment.require(not target.exists(), "OUTPUT_EXISTS")
+    rows = sorted(report["cases"], key=lambda row: row["question_id"])
+    if private:
+        data = {row["question_id"]: DECISIONS[row["finding_at_decision"]] for row in rows}
+        result = {"status": "HOST_REFERENCE_SAVED", "turns": {row["question_id"]: row["turn"] for row in rows}}
+    else:
+        data = {"schema": TASK_SCHEMA, "task": TASKS["refund"], "actions": ACTIONS,
+                "reply_format": "Return one JSON object mapping every question ID to one action. No other fields.",
+                "questions": [{"id": row["question_id"], "facts": OBSERVATIONS[row["finding_at_decision"]]}
+                              for row in rows]}
+        result = {"status": "TASK_SAVED"}
+    experiment.write_json(target, data)
+    return {**result, "questions": len(rows), "sha256": digest(data), "writes_authorized": False}
 
 
 def main(argv=None):
@@ -108,10 +134,16 @@ def main(argv=None):
     parser.add_argument("--turn", type=int, action="append", help="show one turn after rechecking the entire session")
     parser.add_argument("--html", type=Path, action="append", help="write a new complete report outside the input")
     parser.add_argument("--check-html", type=Path, action="append", help="rebuild and compare a received report")
+    parser.add_argument("--share-task", type=Path, action="append", help="save only anonymous decision-time facts")
+    parser.add_argument("--private-reference", type=Path, action="append", help="save the host-only answer map")
     args = parser.parse_args(argv)
     try:
         report = review(args.folder, args.sha256)
-        if args.html or args.check_html:
+        exports = (args.share_task or []) + (args.private_reference or [])
+        if exports:
+            experiment.require(len(exports) == 1 and not (args.turn or args.html or args.check_html), "FULL_EXPORT_ONLY")
+            report = export_task(report, args.folder, exports[0], private=bool(args.private_reference))
+        elif args.html or args.check_html:
             from demo import refund_report
 
             pages = (args.html or []) + (args.check_html or [])

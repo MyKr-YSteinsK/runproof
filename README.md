@@ -6,7 +6,7 @@ An **Agent Reliability** project for tool calls that change business state. A re
 
 ## See the three outcomes
 
-[Run consecutive synthetic refunds](docs/项目源文件/RUNBOOK.md#连续处理合成退款) in one offline openJiuwen process. Choose when a receipt is unavailable, watch an unsafe follow-up get blocked, then recheck the originals and filter the report for requests that need a person.
+[Run consecutive synthetic refunds](docs/项目源文件/RUNBOOK.md#连续处理合成退款) in one offline openJiuwen process. Choose when a receipt is unavailable, watch an unsafe follow-up get blocked, then recheck the originals and filter the report for requests that need a person. [Share only decision-time facts](docs/项目源文件/RUNBOOK.md#请其他-agent-复核本批决策) for an independent response.
 
 [Try six timeouts](docs/项目源文件/RUNBOOK.md#先做六题再核对建议) at `/effectwitness/workbench?view=decisions`. Decide from the observations available at the time, then inspect the later receipts. You can also share an anonymous task with an external Agent, compare up to three replies side by side and download each original. Check where two replies suggest the same unsafe retry, even if a third recommends waiting. Save all three originals in a single report, verify its bytes offline against both source records and recover each reply by position.
 
