@@ -33,7 +33,7 @@ export async function readPinnedBytes(file: EvidenceFile, expected: string, limi
   return { bytes, pin };
 }
 
-async function checked(file: EvidenceFile, expected: string) {
+export async function readPinnedJson(file: EvidenceFile, expected: string) {
   const { bytes, pin } = await readPinnedBytes(file, expected, maxEvidenceBytes);
   try {
     // Preserve a BOM as a character so JSON.parse rejects it like the independent reader.
@@ -44,7 +44,7 @@ async function checked(file: EvidenceFile, expected: string) {
 }
 
 export async function openHandout(file: EvidenceFile = packet(practice), expected = practicePin): Promise<Handout> {
-  const { data, pin, text } = await checked(file, expected);
+  const { data, pin, text } = await readPinnedJson(file, expected);
   // The public, pinned set defines the six allowed observations. IDs depend on the original evidence.
   if (await evidenceSha256(await packet(practice).arrayBuffer()) !== practicePin) error("PRACTICE_UNAVAILABLE");
   const template = JSON.parse(practice) as { questions: Question[] };
@@ -65,22 +65,41 @@ export async function openHandout(file: EvidenceFile = packet(practice), expecte
   return { pin, file: packet(text), questions };
 }
 
+type Gap = { index: number; rows: number[] };
+
+export class RepairableReply extends Error {
+  constructor(readonly pin: string, readonly kept: Choices, readonly gaps: Gap[]) {
+    super("INVALID_REPLY");
+  }
+}
+
 export async function openReply(input: Handout, file: EvidenceFile, expected: string): Promise<Reply> {
-  const { data, pin, text } = await checked(file, expected);
+  const { data, pin, text } = await readPinnedJson(file, expected);
   if (!record(data) || data.schema !== adviceSchema || !Array.isArray(data.answers)) error("INVALID_REPLY");
   if (data.questions_sha256 !== input.pin) error("WRONG_HANDOUT");
-  // Every legal key and string value is colon-free. Count all raw separators before trusting
-  // parsed keys so even duplicate escaped names cannot be hidden by JSON.parse's last-wins rule.
-  if (data.answers.length !== input.questions.length ||
-      text.split(":").length !== 1 + 3 + input.questions.length * 2) error("INVALID_REPLY");
-  const missing = new Set(input.questions.map(q => q.id));
-  const choices: Record<string, Action> = {};
-  for (const row of data.answers) {
-    if (!record(row) || typeof row.id !== "string" || !missing.delete(row.id) || !isAction(row.action)) {
-      error("INVALID_REPLY");
-    }
-    choices[row.id] = row.action;
+  // A recoverable row may contain an invalid action, never extra or duplicate keys.
+  // With this exact shape all legitimate strings are colon-free. A surplus separator
+  // also catches duplicate keys hidden by JSON.parse, including escaped spellings.
+  if (Object.keys(data).length !== 3 || data.answers.length > 2 * input.questions.length ||
+      text.split(":").length !== 1 + 3 + data.answers.length * 2) error("INVALID_REPLY");
+  const answers = data.answers;
+  const positions = new Map(input.questions.map(q => [q.id, [] as number[]]));
+  for (const [i, row] of answers.entries()) {
+    if (!record(row) || Object.keys(row).length !== 2 || typeof row.id !== "string" ||
+        !Object.hasOwn(row, "action") || (row.action !== null && typeof row.action !== "string")) error("INVALID_REPLY");
+    const rows = positions.get(row.id);
+    if (!rows) error("INVALID_REPLY");
+    rows.push(i + 1);
   }
+  const choices: Record<string, Action> = {};
+  const gaps: Gap[] = [];
+  input.questions.forEach(({ id }, index) => {
+    const rows = positions.get(id)!;
+    const action: unknown = rows.length === 1 ? answers[rows[0] - 1].action : undefined;
+    if (isAction(action)) choices[id] = action;
+    else gaps.push({ index, rows });
+  });
+  if (gaps.length) throw new RepairableReply(pin, choices, gaps);
   return { pin, file: packet(text), choices, questionsPin: input.pin };
 }
 
@@ -92,7 +111,7 @@ export async function openReplies(input: Handout, files: readonly { file?: Evide
       if (!file) throw new Error("INVALID_REPLY");
       replies.push(await openReply(input, file, pin));
     } catch (error) {
-      throw new Error(i + 1 + "/" + (error instanceof Error ? error.message : ""));
+      throw new Error(i + 1 + "/" + (error instanceof Error ? error.message : ""), { cause: error });
     }
   }
   return replies;

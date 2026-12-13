@@ -132,6 +132,28 @@ export async function checkDecisions(t, { root, scratch, tab, server, until, run
   assert.ok(await evaluate("document.querySelector('.dq-inbox [role=alert]').innerText.includes('differs from the reconstruction')"));
   assert.equal(await exists(".dq-review, .dq-rebuilt, #dq-save"), false);
 
+  await click(".dq-inbox button", "One reply");
+  const incomplete = join(scratch, "repair-me.json");
+  const original = JSON.parse(answers[0]);
+  const [a, b, c, d, , f] = original.answers;
+  const mixed = Buffer.from(JSON.stringify({ ...original, answers: [f, b, { ...c, action: null }, d, a, b] }));
+  await writeFile(incomplete, mixed, { flag: "wx" });
+  await select(incomplete, hash(mixed), "#dq-reply-1");
+  await visible("#dq-prepare:disabled");
+  assert.equal(await exists(".dq-repair input:checked, .dq-review, #dq-revised"), false);
+  await width(320);
+  for (const i of [2, 3, 5]) await hit("#dq-fix-" + i + " input[value=" + original.answers[i - 1].action + "]");
+  await hit("#dq-prepare");
+  await visible("#dq-revised");
+  const repaired = await download("Download revised reply", "revised-" + hash(answers[0]).slice(0, 12) + ".json",
+    answers[0], 0, "revised.json", "#dq-revised");
+  assert.deepEqual(await readFile(incomplete), mixed);
+  await select(repaired, hash(answers[0]), "#dq-reply-1");
+  await visible(".dq-review");
+  assert.deepEqual(await score(), ["6 / 6"]);
+  assert.equal(await exists(".dq-repair"), false);
+  t.diagnostic("RPF-457 ambiguous choices discarded · revised bytes checked · original preserved");
+
   // Rebuild the three named originals in a separate process. An invalid retest invalidates the whole set.
   await click(".dq-modes button", "Check regressions");
   await visible("#dv-input");

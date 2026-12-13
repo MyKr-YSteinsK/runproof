@@ -1,7 +1,8 @@
 import { lazy, Suspense, useState, type FormEvent } from "react";
 import type { Label } from "./DecisionExercise";
 import { openDecisionPage, type ReviewKind } from "./decisionVerdict";
-import { openReplies, practicePin, type Handout, type Reply } from "./decisionFiles";
+import { openReplies, RepairableReply, practicePin, type Handout, type Reply } from "./decisionFiles";
+import { ReplyRepair } from "./ReplyRepair";
 import { reviewDecisions } from "./decisionAssessment";
 import { DecisionReview } from "./DecisionReview";
 import { useTrace } from "./DecisionTrace";
@@ -40,6 +41,7 @@ export function DecisionInbox({ input, l, versions, initialPage }: Props & { ver
     });
   };
   const [index, reason] = outcome.status === "error" ? outcome.code.split("/") : [];
+  const draft = !page && outcome.status === "error" && outcome.cause instanceof RepairableReply ? outcome.cause : null;
   return <section className="dq-inbox">
     <header className="dq-inbox-title"><h2>{l("核对收到的答卷", "Check received answers")}</h2>
       <button type="button" id="dq-ordered" onClick={versions}>{l("按改版顺序另选文件", "Choose files in version order")}</button>
@@ -68,9 +70,10 @@ export function DecisionInbox({ input, l, versions, initialPage }: Props & { ver
       <button type="submit" className="dq-next" disabled={!ready || busy} id="dq-receive">
         {busy ? l("正在核对…", "Checking…") : page ? l("在本机重建并比对", "Rebuild and compare locally")
           : pair ? l("核对两份答卷", "Check both replies") : l("核对答卷", "Check reply")}</button>
-      {outcome.status === "error" && <p role="alert">
+      {outcome.status === "error" && !draft && <p role="alert">
         {page ? errorMessage(outcome.code, l, true) : l("答卷 ", "Reply ") + index + " · " + errorMessage(reason, l)}</p>}
     </form>
+    {draft && <ReplyRepair input={input} draft={draft} position={index} l={l} />}
     {page && outcome.status === "ready" && <p className="dq-rebuilt" role="status">
       {l("收到的整页与内置样本重建结果逐字节一致。独立核验仍需两组原件。",
         "The entire file matches the built-in reconstruction. Independent verification still needs both original sources.")}

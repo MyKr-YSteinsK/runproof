@@ -3,7 +3,7 @@ import type { Label } from "./DecisionExercise";
 import "./decisionInput.css";
 
 export type PinnedFile = { file?: File; pin: string };
-type Outcome<T> = { status: "idle" | "busy" } | { status: "error"; code: string } | { status: "ready"; data: T };
+type Outcome<T> = { status: "idle" | "busy" } | { status: "error"; code: string; cause?: unknown } | { status: "ready"; data: T };
 
 // Invalidate on every selection change, including while a previous file is being read.
 export function useFileCheck<T>() {
@@ -18,7 +18,7 @@ export function useFileCheck<T>() {
       const data = await read();
       if (token.current === current) set({ status: "ready", data });
     } catch (error) {
-      if (token.current === current) set({ status: "error", code: error instanceof Error ? error.message : "" });
+      if (token.current === current) set({ status: "error", cause: error instanceof Error ? error.cause : undefined, code: error instanceof Error ? error.message : "" });
     }
   };
   return { outcome, reset, check };

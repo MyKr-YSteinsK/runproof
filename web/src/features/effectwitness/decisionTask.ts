@@ -1,5 +1,6 @@
 import { canonicalJson } from "./canonicalJson";
-import { adviceSchema, openHandout, type Handout } from "./decisionFiles";
+import { adviceSchema, readPinnedJson, openHandout, type Handout } from "./decisionFiles";
+import { record, type EvidenceFile } from "./batchReportModel";
 import { evidenceSha256 } from "./productLocalApi";
 import instructions from "../../../../integrations/openjiuwen/decision_instructions.txt?raw";
 
@@ -16,4 +17,18 @@ export async function prepareTask(input: Handout) {
   };
   const file = new Blob([canonicalJson(task)], { type: "application/json" });
   return { file, pin: await evidenceSha256(await file.arrayBuffer()) };
+}
+
+export async function openAssignment(file: EvidenceFile, expected: string): Promise<Handout> {
+  const { data, pin, text } = await readPinnedJson(file, expected);
+  if (!record(data) || data.schema !== "runproof-decision-task/v1") {
+    return openHandout(new Blob([text]), pin);
+  }
+  if (!record(data.handout)) throw new Error("INVALID_HANDOUT");
+  // Derive only the handout, then re-create all other fields from trusted local code.
+  const raw = new Blob([JSON.stringify(data.handout)]);
+  const input = await openHandout(raw, await evidenceSha256(await raw.arrayBuffer()));
+  const rebuilt = await prepareTask(input);
+  if (await rebuilt.file.text() !== text) throw new Error("INVALID_HANDOUT");
+  return input;
 }

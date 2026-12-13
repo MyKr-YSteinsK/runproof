@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { openHandout, practicePin, type Handout } from "./decisionFiles";
+import { openAssignment } from "./decisionTask";
 import type { Label } from "./DecisionExercise";
 import { DecisionInput, errorMessage, useFileCheck, type PinnedFile } from "./DecisionInput";
 
@@ -12,14 +13,14 @@ export function DecisionHandout({ input, apply, cancel, l }: Props) {
   const preview = outcome.status === "ready" && outcome.data;
   return <section className="dq-handout" id="dq-handout">
     <h2>{l("核对另一套题", "Check another handout")}</h2>
-    <p>{l("只接受 RunProof 导出的六道匿名题和单独取得的指纹。先检查，再决定是否替换。切换会清空当前作答和核对结果。",
-      "Use a RunProof six-question JSON and a separately obtained fingerprint. Check it before switching. Switching clears the current draft and review.")}</p>
+    <p>{l("选择 questions.json 或 agent-task.json，填写对应文件的独立指纹。先检查，再决定是否替换。切换会清空当前作答和核对结果。",
+      "Use questions.json or agent-task.json with its separately received digest. Check it before switching. Switching clears the current draft and review.")}</p>
     <code>{l("当前", "Current")} SHA-256 {input.pin}</code>
     <DecisionInput name="dq-new" title={l("收到的题面", "Received handout")} l={l} value={value}
       change={next => { reset(); setValue(next); }} />
     <div className="dq-handout-actions">
       <button id="dq-check" type="button" disabled={loading || !value.file || !value.pin.trim()}
-        onClick={() => { if (value.file) void check(() => openHandout(value.file!, value.pin)); }}>
+        onClick={() => { if (value.file) void check(() => openAssignment(value.file!, value.pin)); }}>
         {l("核对文件", "Check file")}</button>
       {input.pin !== practicePin && <button id="dq-original" type="button" disabled={loading} onClick={() => void check(() => openHandout())}>
         {l("取回内置样本", "Load built-in sample")}</button>}

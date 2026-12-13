@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { makeReply, openHandout, openReply, openReplies, practicePin, type Action } from "./decisionFiles";
+import { makeReply, openHandout, openReply, openReplies, practicePin, RepairableReply, type Action } from "./decisionFiles";
 import { evidenceSha256 } from "./productLocalApi";
 
 const pin = async (blob: Blob) => evidenceSha256(await blob.arrayBuffer());
@@ -67,6 +67,40 @@ describe("decision handout interoperability", () => {
     expect(recheck.choices).toEqual(reply.choices);
     expect(recheck.pin).not.toBe(reply.pin);
     expect(await recheck.file.text()).toBe(text);
+  });
+
+  it("retains only unambiguous choices and locates unfilled questions without scoring", async () => {
+    const { input, reply } = await fixed();
+    const data = JSON.parse(await reply.file.text());
+    const [a,b,c,d,,f] = data.answers;
+    const file = new Blob([JSON.stringify({ ...data, answers: [f, b, { ...c, action: null }, d, a, b] })]);
+    const digest = await pin(file);
+    const failure = await openReplies(input, [reply, { file, pin: digest }]).catch(error => error);
+    expect(failure.message).toBe("2/INVALID_REPLY");
+    expect(failure.cause).toBeInstanceOf(RepairableReply);
+    expect(failure.cause.pin).toBe(digest);
+    expect(failure.cause.kept).toEqual({ [a.id]: "continue", [d.id]: "continue", [f.id]: "continue" });
+    expect(failure.cause.gaps).toEqual([
+      { index: 1, rows: [2, 6] }, { index: 2, rows: [3] }, { index: 4, rows: [] },
+    ]);
+    expect(await pin(file)).toBe(digest);
+  });
+
+  it("prevents recovery across tasks, extra claims, unknown IDs and duplicate JSON keys", async () => {
+    const { input, reply } = await fixed();
+    const sample = await reply.file.text();
+    for (const text of [
+      sample.replace(input.pin, "a".repeat(64)), sample.replace(input.questions[0].id, "other"),
+      sample.replace('"action":', '"action":null,"\\u0061ction":'),
+      sample.replace('"action":', '"approval":true,"action":'),
+      sample.replace('"answers":', '"answers":[],"answers":'),
+      sample.replace('"continue"', '{"data":"hidden"}'),
+    ]) {
+      const file = new Blob([text]);
+      const error = await openReply(input, file, await pin(file)).catch(e => e);
+      expect(error).toBeInstanceOf(Error);
+      expect(error).not.toBeInstanceOf(RepairableReply);
+    }
   });
 
   it("rejects repeated fields and identifiers, claims of authority, wrong bytes and invalid input", async () => {
