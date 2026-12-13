@@ -45,6 +45,12 @@ SUMMARY_TEXT = {
         "operation": "Operation",
         "focused_scope": "The operation details are filtered. The follow-up guidance covers the full reports.",
         "original_events": "Original session events",
+        "refund_unknown": "Unknown tool outcome",
+        "refund_lookup": "Authority readback",
+        "refund_feedback": "Verified refund feedback",
+        "refund_unseen": "No next observation recorded. A later receipt cannot establish what the Agent saw.",
+        "refund_seen": "Agent observation #{seq} matches the verified refund feedback.",
+        "refund_mismatch": "Agent observation #{seq} lacks matching verified feedback. Do not infer it from a later receipt.",
         "proposal": "Agent proposal",
         "decision": "Controller decision",
         "write_intent": "Write intent",
@@ -154,6 +160,12 @@ SUMMARY_TEXT = {
         "operation": "操作编号",
         "focused_scope": "以下展示所选操作。处置提示涵盖整份调查。",
         "original_events": "原会话事件",
+        "refund_unknown": "工具结果未知",
+        "refund_lookup": "权威只读查询",
+        "refund_feedback": "已核验的退款反馈",
+        "refund_unseen": "没有记录下一次 Agent 观察。事后收据不能证明当时 Agent 看到了结果。",
+        "refund_seen": "第 #{seq} 条 Agent 观察与已核验反馈相符。",
+        "refund_mismatch": "第 #{seq} 条 Agent 观察没有匹配的已核验反馈。不能用事后收据补足。",
         "proposal": "Agent 提议",
         "decision": "Controller 判定",
         "write_intent": "写入登记",
@@ -370,6 +382,33 @@ def _operation_trace(events, operation, step, text):
             f"{text['decision']} {decision} · {text['write_intent']} {write}")
 
 
+def _refund_input(session, text):
+    """Only the verified event chain can establish what reached the next observation."""
+    events = session["events"]
+    # Both rounds can have a readback and feedback. The refund comes before replanning.
+    first = {}
+    observation = None
+    for event in events:
+        if event["kind"] == "AGENT_OBSERVATION" and event["data"]["step"] == 2:
+            observation = event
+            break
+        if event["kind"] in {"UNKNOWN_OBSERVED", "AUTHORITY_READBACK", "VERIFIED_FEEDBACK"}:
+            first[event["kind"]] = event
+
+    def slot(label, kind):
+        number = f"#{first[kind]['seq']}" if kind in first else text["not_recorded"]
+        return f"{text[label]} {number}"
+
+    path = " · ".join((slot("refund_unknown", "UNKNOWN_OBSERVED"), slot("refund_lookup", "AUTHORITY_READBACK"),
+                       slot("refund_feedback", "VERIFIED_FEEDBACK")))
+    message = text["refund_unseen"]
+    if observation is not None:
+        attestation = first.get("VERIFIED_FEEDBACK")
+        matched = attestation and canonical(observation["data"]["feedback"]) == canonical(attestation["data"])
+        message = text["refund_seen" if matched else "refund_mismatch"].format(seq=observation["seq"])
+    return [f"  {path}", f"  {message}"]
+
+
 def _snapshot_fields(snapshot, key, field):
     if snapshot is None:
         return None
@@ -459,6 +498,7 @@ def _witness_operation_lines(session, operation, text):
     state = _snapshot_text(_snapshot_fields(snapshot, key, field), field, text, receipts=snapshot["receipts"])
     return [f"{text[domain]} · {text['operation']} {operation}",
             _operation_trace(session["events"], operation, index + 1, text),
+            *(_refund_input(session, text) if domain == "order" else []),
             f"  {text['execution_readback']} · {state}"]
 
 
@@ -498,6 +538,8 @@ def _summary(result, locale, artifact, witness=None, operation=None, receipt=Non
         operation_id = domain["operation"]
         lines.append(f"{text[domain['domain']]} · {text[effect]} [{effect}] · {text['operation']} {operation_id}")
         lines.append(_operation_trace(session["events"], operation_id, index + 1, text))
+        if show_receipts and domain["domain"] == "order":
+            lines.extend(_refund_input(session, text))
         lines.extend(_readback_lines(domain, execution.get(domain["domain"]), saved[operation_id], text,
                                      show_receipts=show_receipts))
         if domain["gaps"]:

@@ -1553,6 +1553,57 @@ class InvestigationTests(unittest.TestCase):
                     self.assertIn("Original session events · Agent proposal #3 · Controller decision "
                                   "No matching record · Write intent No matching record", summary)
 
+    def test_refund_feedback_requires_the_actual_next_observation(self):
+        owner, ident = session()
+        with AgentProduct(owner).open(readonly=True) as app:
+            record, witness = app.lookup("id", ident)
+            report = app.investigate(record)
+        op = report["readings"][0]["operation"]
+        receipt = report["readings"][0]["snapshot"]["receipts"][0]["receipt_id"]
+        with TemporaryDirectory(prefix="refund-observation-", dir=ROOT.parent) as scratch:
+            def show(name, raw, *key, locale="en-US"):
+                path = Path(scratch) / f"{name}.json"
+                path.write_bytes(raw)
+                result = self.run_file_verifier(path, "--expected-sha256", sha256(raw).hexdigest(),
+                                                "--summary", locale, *key)
+                self.assertEqual((result.returncode, result.stderr, path.read_bytes()), (0, b"", raw))
+                return result.stdout.decode("utf-8")
+
+            full = show("full", canonical(report), "--receipt", receipt)
+            self.assertIn("Unknown tool outcome #6", full)
+            self.assertIn("Authority readback #7", full)
+            self.assertIn("Verified refund feedback #8", full)
+            self.assertIn("Agent observation #10 matches", full)
+            self.assertNotIn("feedback #16", full)
+            self.assertIn("第 #10 条 Agent 观察与已核验反馈相符",
+                          show("original", witness, "--operation", op, locale="zh-CN"))
+            self.assertNotIn("Verified refund feedback",
+                             show("ops", witness, "--operation", report["readings"][1]["operation"]))
+
+            def truncate(copy, end):
+                source = copy["session"]
+                source.update(status="RUNNING", events=source["events"][:end],
+                              rounds=source["rounds"][:int(end >= 8)])
+
+            for end in (5, 6, 7, 8, 9, 10):
+                prefix = revised(report, lambda copy: truncate(copy, end))
+                text = show(f"prefix-{end}", canonical(prefix), "--operation", op)
+                self.assertIn("[COMMITTED]", text)  # Same later receipt at every cut.
+                for offset, marker in ((6, "Unknown tool outcome #6"), (7, "Authority readback #7"),
+                                       (8, "Verified refund feedback #8"), (10, "Agent observation #10 matches")):
+                    self.assertEqual(marker in text, end >= offset)
+                self.assertEqual("No next observation recorded" in text, end < 10)
+
+            # The view can even claim the original digest while changing the contents.
+            def altered(copy):
+                truncate(copy, 10)
+                view = copy["session"]["events"][-1]["data"]["feedback"]
+                view["value"]["contract_outcome"] = "fabricated"
+
+            wrong = show("wrong", canonical(revised(report, altered)), "--operation", op)
+            self.assertIn("Agent observation #10 lacks matching verified feedback", wrong)
+            self.assertNotIn("fabricated", wrong)
+
     def test_file_operation_focus_binds_full_ids_and_preserves_review_guidance(self):
         owner, ident = session()
         other, other_id = session()
