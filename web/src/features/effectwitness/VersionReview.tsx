@@ -57,7 +57,8 @@ export function VersionReview({ input, replies, trace, sample = false, l, receiv
   const [stage, setStage] = useState(showRetest && steps.length === 2 ? 1 : 0);
   const [picked, pick] = useState<string>();
   const step = steps[stage];
-  const selected = picked ?? priority(step);
+  const focus = priority(step) ?? rows[0].question.id;
+  const selected = picked ?? focus;
   const index = Math.max(0, rows.findIndex(row => row.question.id === selected));
   const row = rows[index];
   const { question, suggestions, supported } = row;
@@ -84,12 +85,19 @@ export function VersionReview({ input, replies, trace, sample = false, l, receiv
     <div className="dv-stages">
       <div role="group" aria-label={l("选择比较阶段", "Choose a transition")}>
         {steps.map((s, i) => <button key={s.after} type="button" id={"dv-step-" + s.after}
-          aria-pressed={i === stage} onClick={() => { setStage(i); pick(undefined); }}>
+          aria-pressed={i === stage} onClick={() => setStage(i)}>
           {roleTitle(s.before, l)} → {roleTitle(s.after, l)}</button>)}
       </div>
       <p>{l(`纠正 ${step.corrections.length} · 新错 ${step.regressions.length} · 重试建议新增 ${step.new_retries.length}，撤回 ${step.withdrawn_retries.length}`,
         `Corrected ${step.corrections.length} · New errors ${step.regressions.length} · Retry proposals added ${step.new_retries.length} · Withdrawn ${step.withdrawn_retries.length}`)}</p>
     </div>
+    {steps.length > 1 && <div className="dv-follow">
+      <span role="status">{picked
+        ? l(`跟踪第 ${index + 1} 题`, `Following · ${index + 1}`)
+        : l(`阶段重点 · 第 ${index + 1} 题`, `Priority · ${index + 1}`)}</span>
+      <button type="button" id="dv-priority" onClick={() => pick(picked ? undefined : question.id)}>
+        {picked ? l("返回阶段重点", "Use priority") : l("跨阶段跟踪本题", "Follow case")}</button>
+    </div>}
     <div className="dv-panel">
       <nav className="dv-cases" aria-label={l("逐笔查看", "Inspect a case")}>
         {rows.map(({ question: q, suggestions: choices }, i) => {
@@ -111,20 +119,23 @@ export function VersionReview({ input, replies, trace, sample = false, l, receiv
           <span data-issue={Boolean(reason)}>{change(step, question.id, l)}</span>
         </header>
         <p className="dv-facts"><b>{l("当时", "At decision time")}</b> · {observation(question)}</p>
-        <dl>
-          {results.slice(stage, stage + 2).map(({ role }, i) => {
-            const suggestion = suggestions[stage + i];
-            return <div key={role} data-issue={suggestion.finding !== "MATCH"}>
-              <dt>{roleTitle(role, l)}</dt>
+        <dl aria-label={l("各版建议，按提交顺序", "Suggestions in supplied version order")}>
+          {results.map(({ role }, i) => {
+            const suggestion = suggestions[i];
+            return <div key={role} data-issue={suggestion.finding !== "MATCH"} data-current={i === stage + 1}>
+              <dt>{roleTitle(role, l)}
+                {row.firstChange === role && <small className="dv-first">{l("首次变化", "First change")}</small>}
+              </dt>
               <dd>{option(question, suggestion.advice)}</dd>
             </div>;
           })}
         </dl>
+        {!row.firstChange && <p className="dv-same">{l("各版对本题的建议相同。", "Same suggestion in every version.")}</p>}
         <div className="dv-supported">
           <strong>{l("按证据应当", "Evidence supports")} · {option(question, supported)}</strong>
-          {reason && <p>{reason}</p>}
+          {reason && <p>{roleTitle(step.after, l)} · {reason}</p>}
         </div>
-        {trace ? <TraceDetails key={stage + "-" + question.id} item={trace.cases[index]} l={l} /> : <code>ID {question.id}</code>}
+        {trace ? <TraceDetails key={question.id} item={trace.cases[index]} l={l} versions /> : <code>ID {question.id}</code>}
       </article>
     </div>
     <footer>

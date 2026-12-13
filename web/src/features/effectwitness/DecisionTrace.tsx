@@ -40,7 +40,7 @@ function outcome(run: HistoricalRun, l: Label) {
   }
 }
 
-export function TraceDetails({ item, l }: { item: TraceCase; l: Label }) {
+export function TraceDetails({ item, l, versions }: { item: TraceCase; l: Label; versions?: boolean }) {
   const save = item.historical_save;
   const runs = item.historical_runs;
   return <>
@@ -51,6 +51,7 @@ export function TraceDetails({ item, l }: { item: TraceCase; l: Label }) {
     <details className="dq-source">
       <summary>{runs ? l("对照两次原提议和结束后的收据", "Inspect original proposals and later receipts")
         : l("追到这次保存的原件", "Trace this save to its source")}</summary>
+      {versions && <p>{l("以下是原实验记录。上面的改版建议没有实际执行。", "Original experiment records. The version suggestions above were not executed here.")}</p>}
       <code>ID {item.id}</code>
       {runs?.map(run => <div key={run.session_id} data-blocked={blocked(run)}>
         <h4>{run.policy === "follow" ? l("按读回提议", "Follow readback") : l("固定顺序提议", "Fixed sequence")}</h4>

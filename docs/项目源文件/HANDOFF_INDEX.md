@@ -15,6 +15,9 @@
 | 交付与独立检查 | `.local/rpf-446/delivery.json` 对齐本机、主线与两条 CI。`evidence-index.json` 和 `verify-evidence.py` 可核对本批本地归档。 |
 | 网页整页接手与补测 | `.local/rpf-447/before.log` 记录原故障。`journey-final.json` 记录实收文件和指纹，对照 `rpf-442` 同名策略答卷。`browser-final.log` 记录自动回归。`delivery.json` 汇总本机与远端检查，均在 `.local/rpf-447/`。 |
 | 交班页自动滚动后的下载 | 原失败见 `.local/rpf-447/product-failure.log`。在 `.local/rpf-448/` 下，`timing.json` 和 `delayed.json` 对照旧位置与获焦后的位置，`browser-final.log` 留存实际点击结果，`delivery.json` 汇总修订后的主线检查。 |
+| 原会话何时收到退款反馈 | `.local/rpf-449/after.log` 可见第 6、7、8、10 条事件。`audit.log` 验证原件和机器可读结果未变。 |
+| 旧错复发和修正 | `.local/rpf-450/accepted-recur.json` 与 `accepted-fixed.json` 对照，`accepted-altered.json`、`accepted-pin.json` 为拒绝样本。 |
+| 同一题跨阶段跟踪 | `.local/rpf-451/before.log` 与 `follow.json` 记录切换前后。干净目录复核见 `packaged-follow.log`、`packaged-watch.log`。同批提交与验证见 `delivery.json`。 |
 
 ## 六题答卷与复核页
 

@@ -44,7 +44,8 @@ export function compareVersions(input: Handout, replies: readonly Reply[]) {
   const results = reviewed.map((review, i) => ({ ...review.results[0], role: roles[i] }));
   const rows = reviewed[0].rows.map((row, index) => {
     const suggestions = reviewed.map(review => review.rows[index].suggestions[0]);
-    return { ...row, suggestions, problem: suggestions.some(s => s.finding !== "MATCH") };
+    const firstChange = results.find((_, i) => i > 0 && suggestions[i].advice !== suggestions[i - 1].advice)?.role;
+    return { ...row, suggestions, firstChange, problem: suggestions.some(s => s.finding !== "MATCH") };
   });
   const steps = results.slice(1).map((after, i) => transition(rows, results[i], after, i + 1));
   return { results, rows, steps, differences: rows.filter(row => row.problem).length };

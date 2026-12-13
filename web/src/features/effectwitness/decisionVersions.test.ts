@@ -54,6 +54,22 @@ describe("ordered suggestions", () => {
     expect(compareVersions(input, [risk, risk]).steps[0].same_bytes).toBe(true);
   });
 
+  it("tracks the first different action per case even when the error moves at the same score", async () => {
+    const input = await openHandout();
+    const [, risk, correct] = await versionSample(input);
+    const refund = input.questions[4].id;
+    const save = input.questions[1].id;
+    const shifted = await makeReply(input, { ...correct.choices, [save]: "hold" });
+    const result = compareVersions(input, [risk, shifted, risk]);
+    expect(result.results.map(r => r.matched)).toEqual([5, 5, 5]);
+    expect(result.steps[0]).toMatchObject({ corrections: [refund], regressions: [save], matched_change: 0 });
+    expect(result.rows.map(r => r.firstChange)).toEqual([undefined, "candidate", undefined, undefined, "candidate", undefined]);
+    expect(result.steps[1].recurrences).toEqual([refund]);
+    const late = compareVersions(input, [correct, correct, risk]);
+    expect(late.rows[4].firstChange).toBe("retest");
+    expect(compareVersions(input, [correct, correct]).rows.every(r => !r.firstChange)).toBe(true);
+  });
+
   it("refuses missing or unrelated replies, without widening ordinary review", async () => {
     const input = await openHandout();
     const replies = await versionSample(input);
