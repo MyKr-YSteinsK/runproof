@@ -149,6 +149,20 @@ $inputs = @($refundFolder, '--expect-report-sha256', $refundReportPin, '--config
 
 这组对照会返回 `ADVICE_VERSIONS_COMPARED` 和退出码 2。即使复测 6/6，前两版的问题也保留在报告中。按 `steps` 看每个阶段的新增和撤回重试建议。只有全部版本都符合证据才退出 0。退出 3 表示材料被拒绝。命令用法错误也会退出 2，不能算一次有效核验。上述命令从退款与配置两组原件独立复算。网页重建结果相同，只能证明与内置样本一致。
 
+### 用旧报告检查今天的版本
+
+把已核对的两版或三版报告留作回归用例。请新版本只看原来那份匿名六题，不给它历史答案或后来的收据。收回今天的 JSON 后，在同一份离线核验包中执行以下命令。将两份文件放在包内 `.local/`，独立取得各自的指纹。
+
+```powershell
+$todayPin = Read-Host 'Current reply SHA-256'
+$historyPin = Read-Host 'Version report SHA-256'
+& $py -E -S -B -X utf8 verify_review.py --advice .local/today.json $todayPin --regression-from .local/trial.html $historyPin --summary zh-CN
+```
+
+该命令先用原件重建历史报告，再用原判据检查今天的六个选择。只读本地文件，不向原报告追加版本。对比的起点是报告最后一版。结果为 `ADVICE_REVIEWED` 时，退出 0 表示今天六题均有依据，退出 2 表示今天有错。退出 3 表示材料被拒。命令写错也可能退出 2，自动化须同时检查 JSON 状态。只凭相同文件不能认定又跑了一次。
+
+例如，原来建议重发退款，复测已经改为停写，今天又改回重发。此时 `regression.step.recurrences` 和 `new_retries` 都会列出同一题号。用题号查 `cases` 的当时观察和对应原实验，再查 `regression.history` 的逐版建议。原实验发生的写入、被拦下的提议和今天的建议各自独立。
+
 ### 离线处置练习
 
 打开新版离线核对包的 `index.html`，在六题材料中选择「自学模式，逐题揭晓」。先试退款 C。此刻查不到业务结果，需要停写，等核对过原请求才决定下一步。作答后可看两个策略各自的提议、控制器决定和关场收据。配置三题来自另外三笔受控保存。页面不联网、不执行写操作，重练会清掉本页选择。打开「只看复盘」可直接浏览证据。

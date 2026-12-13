@@ -528,6 +528,92 @@ class CompetitionStartupTests(unittest.TestCase):
         refund, = [k for k in rows if rows[k][0] == "refund" and expected[k] == "hold"]
         return original, reply, expected, refund
 
+    def test_saved_version_history_scores_only_the_new_reply_and_finds_recurrences(self):
+        from contextlib import redirect_stderr
+        from demo import decision_questions as q, decision_review, decision_versions
+
+        checked, reply, expected, refund = self.version_replies()
+        old = reply({k: "hold" for k, v in expected.items() if v == "close"})
+        new = reply({refund: "retry"})
+        good = reply({})
+        originals = [old, new, good]
+        page = decision_review.render(checked, decision_versions.compare(checked, originals), originals)
+
+        def save(name, raw):
+            path = self.root / name
+            path.write_bytes(raw)
+            return [str(path), sha256(raw).hexdigest()]
+
+        source = save("questions.json", canonical(q.questions(checked)))
+        history = save("earlier.html", page)
+        base = ["refund", "--expect-report-sha256", "a" * 64, "--config", "cfg",
+                "--expect-config-index-sha256", "b" * 64, "--check-questions", *source]
+        for name, answer, code in (("good", good, 0), ("format", good + b" ", 0),
+                                   ("new", new, 2), ("old", old, 2)):
+            out, err = StringIO(), StringIO()
+            args = [*base, "--advice", *save(name + ".json", answer), "--regression-from", *history,
+                    "--summary", "en-US"]
+            with (patch("integrations.openjiuwen.decision_handout.LOCAL", self.root),
+                  patch.object(check_competition, "verify_scenarios", return_value=checked),
+                  redirect_stdout(out), redirect_stderr(err)):
+                self.assertEqual(check_competition.main(args), code)
+            result = strict(out.getvalue().encode())
+            self.assertEqual(result["status"], "ADVICE_REVIEWED")
+            self.assertEqual(result["differences"], {"old": 2, "new": 1}.get(name, 0))
+            follow = result["regression"]
+            self.assertEqual(follow["reference"]["sha256"], history[1])
+            self.assertEqual(follow["step"]["same_choices"], code == 0)
+            self.assertEqual(follow["step"]["same_bytes"], name == "good")
+            self.assertEqual(follow["step"]["new_retries"], [refund] if name == "new" else [])
+            self.assertEqual(len(follow["step"]["recurrences"]), result["differences"])
+            self.assertEqual(follow["same_as"], {"old": ["baseline"], "new": ["candidate"],
+                                                  "good": ["retest"], "format": []}[name])
+            if name == "new":
+                self.assertIn("Wrong again", err.getvalue())
+                self.assertIn("hold → retry", err.getvalue())
+                self.assertIn(refund, err.getvalue())
+            self.assertFalse(result["writes_authorized"])
+        self.assertEqual(Path(history[0]).read_bytes(), page)
+
+    def test_regression_refuses_unverified_or_unordered_history_before_opening_new_advice(self):
+        from demo import decision_questions as q, decision_review, decision_versions
+
+        checked, reply, expected, refund = self.version_replies()
+        raw = [reply({}), reply({refund: "retry"})]
+        pair = decision_review.render(checked, decision_versions.compare(checked, raw), raw)
+        ordinary = decision_review.render(checked, q.assess(checked, raw), raw)
+        path = self.root / "history.html"
+        with (patch("integrations.openjiuwen.decision_handout.LOCAL", self.root),
+              patch.object(q, "read_pinned", wraps=q.read_pinned) as reads):
+            for body, pin, reason in (
+                (ordinary, sha256(ordinary).hexdigest(), "VERSION_HISTORY_REQUIRED"),
+                (pair, "0" * 64, "PACKET_DIGEST_MISMATCH"),
+                (pair + b" ", sha256(pair + b" ").hexdigest(), "REVIEW_CONTENT_MISMATCH"),
+            ):
+                path.write_bytes(body)
+                with self.assertRaisesRegex(ValueError, reason):
+                    q.check_regression(checked, (path, pin), ("today.json", "a" * 64))
+                self.assertEqual([c.args[0] for c in reads.call_args_list], [path])
+                reads.reset_mock()
+        path.write_bytes(pair)
+        today = self.root / "today.json"
+        today.write_bytes(reply({}))
+        with patch("integrations.openjiuwen.decision_handout.LOCAL", self.root):
+            data = q.check_regression(checked, (path, sha256(pair).hexdigest()),
+                                      (today, sha256(today.read_bytes()).hexdigest()))
+        self.assertEqual(data["regression"]["step"]["withdrawn_retries"], [refund])
+        self.assertEqual(data["regression"]["step"]["corrections"], [refund])
+
+    def test_regression_requires_a_single_reply_and_is_read_only(self):
+        base = ["folder", "--expect-report-sha256", "0" * 64, "--check-questions", "a", "b",
+                "--config", "cfg", "--expect-config-index-sha256", "c" * 64]
+        watch = ["--regression-from", "page", "0" * 64]
+        advice = ["--advice", "file", "f" * 64]
+        for extra in ([], advice * 2, advice + watch, advice + ["--save-review", "new.html"]):
+            with (patch("sys.stderr", new_callable=StringIO), self.assertRaises(SystemExit),
+                  patch.object(check_competition, "verify_scenarios", side_effect=AssertionError)):
+                check_competition.main(base + watch + extra)
+
     def test_more_matches_can_hide_a_new_refund_retry(self):
         from demo import decision_versions as versions
 

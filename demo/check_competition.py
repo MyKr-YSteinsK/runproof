@@ -78,6 +78,8 @@ def main(argv=None):
                         help="check the received questions against both original scenarios")
     parser.add_argument("--advice", action="append", nargs=2, metavar=("FILE", "SHA256"),
                         help="check one or two replies in order (repeat once to compare, 2 for differences, 3 for invalid input)")
+    parser.add_argument("--regression-from", action=Once, nargs=2, metavar=("HTML", "SHA256"),
+                        help="score one new --advice against the same questions and trace errors from an ordered report")
     for role in ("baseline", "candidate", "retest"):
         parser.add_argument("--" + role, nargs=2, action=Once, metavar=("FILE", "SHA256"),
                             help=("apply a third reply to a verified version pair" if role == "retest"
@@ -88,6 +90,8 @@ def main(argv=None):
     parser.add_argument("--recover-advice", action=Once, nargs=2, metavar=("NUMBER", "FILE"),
                         help="after --verify-review, restore original 1, 2 or 3 to a new file under .local")
     args = parser.parse_args(argv)
+    if args.regression_from and (len(args.advice or []) != 1 or args.save_review):
+        parser.error("--regression-from requires one --advice and cannot write a review")
     appending = args.verify_review and args.retest
     if appending and args.recover_advice:
         parser.error("recover originals and add a retest in separate commands")
@@ -122,6 +126,10 @@ def main(argv=None):
             matches = (f"{outcome['matched']} / 6 项符合当时的证据，复盘不授权写入。"
                        if args.summary == "zh-CN" else f"{outcome['matched']} / 6 supported at decision time. No write authority.")
             print(matches, file=sys.stderr)
+            if "regression" in outcome:
+                from demo.decision_versions import regression_summary
+
+                print(regression_summary(outcome, args.summary), file=sys.stderr)
         elif args.summary and outcome["status"] == "ADVICE_VERSIONS_COMPARED":
             from demo.decision_versions import summary
 

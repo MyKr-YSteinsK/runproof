@@ -131,6 +131,17 @@ def assess(checked, replies):
     }
 
 
+def check_regression(checked, reference, advice):
+    from demo import decision_review, decision_versions
+
+    previous, _, proof = decision_review.verify(checked, reference)
+    if previous["status"] != decision_versions.STATUS:
+        raise ValueError("VERSION_HISTORY_REQUIRED")
+    # Only release the next input to the reader once the old page is fully reconstructed.
+    current = review(checked, read_pinned(*advice))
+    return current | {"regression": decision_versions.regression(previous, proof, current)}
+
+
 def handle(checked, args):
     if checked["status"] != "COMPETITION_SCENARIOS_CHECKED":
         scene = checked["failed_scenario"]
@@ -141,6 +152,8 @@ def handle(checked, args):
         return decision_review.handle(checked, args)
     packet = deliver(canonical(questions(checked)), [args.folder, args.config],
                      save=args.save_questions, check=args.check_questions)
+    if args.regression_from:
+        return check_regression(checked, args.regression_from, args.advice[0])
     if args.baseline or args.advice:
         from demo import decision_versions
 

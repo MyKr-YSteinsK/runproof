@@ -109,6 +109,7 @@ if not options:
 elif options in (["--help"], ["-h"]):
     print("Use no arguments to check the original scenarios. Or supply one of the following.")
     print("--advice FILE PIN [--advice FILE PIN] [--save-review NEW.html]")
+    print("--advice CURRENT.json PIN --regression-from VERSIONS.html PIN")
     print("--baseline FILE PIN --candidate FILE PIN [--retest FILE PIN] [--save-review NEW.html]")
     print("--verify-review FILE PIN [--recover-advice 1|2|3 NEW.json]")
     print("--verify-review PAIR.html PIN --retest FILE PIN [--save-review NEW.html]")
@@ -372,6 +373,11 @@ $third = Read-Host 'Retest JSON'
 $thirdPin = Read-Host 'Retest SHA-256'
 &amp; $py -E -S -B -X utf8 verify_review.py --verify-review .local/pair.html $pairPin --retest $third $thirdPin --save-review .local/retested.html</code></pre>
 <p>状态 ADVICE_VERSIONS_COMPARED 且退出码 2 表示至少一版有过错误。看复测列确认现在是否纠正。页面记录的是建议，未执行重试。欲取回第三份答卷，在核验三版页面时用 <code>--recover-advice 3 .local/third.json</code>。</p>
+<p>以后每次改版都可以沿用这份两版或三版报告。下列命令只读，按今天的答卷给出退出码。旧错复发时会标出原题。</p>
+<pre><code>$historyPin = Read-Host 'Verified version report SHA-256'
+$today = Read-Host 'Current reply JSON'
+$todayPin = Read-Host 'Current reply SHA-256'
+&amp; $py -E -S -B -X utf8 verify_review.py --advice $today $todayPin --regression-from .local/retested.html $historyPin</code></pre>
 </details></section>
 <details class="originals"><summary>查看原始结果和运行工具</summary>
 <section><h2>退款超时</h2>
