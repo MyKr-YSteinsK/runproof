@@ -1,5 +1,6 @@
 """Prepare a public disagreement set, then recheck it and an optional full reply against the original batch."""
 import argparse
+from hashlib import sha256
 from pathlib import Path
 
 from demo import verify_refunds as verify
@@ -51,7 +52,8 @@ def _score(expected, replies, current, pin, selected):
 def evaluate(args):
     require(2 <= len(args.reply) <= 3, "ADVICE_COUNT")
     require(len(args.export or []) + len(args.focus or []) == 1 and len(args.full or []) <= 1
-            and not (args.export and args.full), "RETEST_MODE")
+            and len(args.check_record or []) <= 1 and not (args.export and (args.full or args.check_record)),
+            "RETEST_MODE")
     rows = verify.review(args.folder, args.manifest)["cases"]
     expected = {row["question_id"]: DECISIONS[row["finding_at_decision"]] for row in rows}
     public = verify.public_task(rows)
@@ -62,7 +64,7 @@ def evaluate(args):
     require(mapping, "NO_DISAGREEMENTS")
     task_pin = digest(task)
     if args.export:
-        target = _scoped(args.export[0], "rpf-487", "rpf-466")
+        target = _scoped(args.export[0], "rpf-487")
         require(target.suffix == ".json" and not target.is_relative_to(Path(args.folder).resolve()), "EXPORT_SCOPE")
         require(not target.exists(), "OUTPUT_EXISTS")
         write_json(target, task)
@@ -105,9 +107,18 @@ def main(argv=None):
                         help="check the focused reply, exit 2 until a full reply is checked")
     parser.add_argument("--full", action="append", nargs=2, metavar=("FILE", "SHA256"),
                         help="separate reply to the original full handout")
+    parser.add_argument("--check-record", action="append", nargs=2, metavar=("FILE", "SHA256"),
+                        help="recompute and verify the complete saved retest record in the same scope")
     args = parser.parse_args(argv)
     try:
         result, code = evaluate(args)
+        if args.check_record:
+            path, pin = args.check_record[0]
+            _load_pinned(path, pin)
+            raw = canonical(result)
+            require(any(sha256(raw + suffix).hexdigest() == pin for suffix in (b"", b"\n", b"\r\n")),
+                    "RETEST_MISMATCH")
+            result["verification"] = {"status": "VERIFIED_BY_RECOMPUTATION", "sha256": pin}
     except verify.ERRORS as error:
         result, code = {"status": "REJECTED", "reason": verify._reason(error), "writes_authorized": False}, 3
     print(canonical(result).decode())

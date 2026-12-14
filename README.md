@@ -18,6 +18,8 @@ With only `agent-task.json` and a reply, [check the six answers before returning
 
 [Compare refund risks](docs/项目源文件/RUNBOOK.md#比较退款风险). Check how many unresolved refunds prompted retry advice, even when accuracy rose. Compare two or three replies on the same handout and recheck the results from the originals.
 
+[Retest disagreements](docs/项目源文件/RUNBOOK.md#复测退款分歧). A policy got all 10 disputed refunds right and still missed 10 other cases. Compare the focused and full replies, then verify the saved record from the original evidence.
+
 For other projects, choose **Other projects** in the timeout exercise. Compare two or three replies with a maintainer-verified reference and search by request ID. The [standalone tool](docs/项目源文件/RUNBOOK.md#独立核对多份建议) also works with standard Python or openJiuwen. Neither path authorizes writes.
 
 [Check regressions](docs/项目源文件/RUNBOOK.md#检查改版风险) at `/effectwitness/workbench?view=decisions&mode=versions`. The candidate improves from 4/6 to 5/6 but proposes retrying a refund whose outcome is unknown. Follow the case to the retest or compare your own pinned replies. The recorded openJiuwen runs use fixed rules. No proposal sends a refund.

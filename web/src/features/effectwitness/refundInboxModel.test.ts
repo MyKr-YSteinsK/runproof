@@ -93,6 +93,23 @@ describe("focused refund retests", () => {
     expect(reversed.report.full?.by_source[1].new_retries).toEqual([id(0)]);
   });
 
+  it("rechecks complete and focused records independently, refusing rehashed changes", async () => {
+    const { first, a, reply } = await interleaved();
+    const files = await Promise.all(["retry", "hold"].map(action => reply(a, action)));
+    const plan = await prepareRetest(first, await checkRefundAdvice(first, files));
+    const response = await pinned({ [plan.focus.questions[0].id]: "hold" });
+    const focused = await checkRetest(plan, response);
+    const result = await checkRetest(plan, response, files[1]);
+    const saved = await pinned(await result.record.file.text());
+    expect(result.record.text).not.toMatch(/session_id|events_sha256|receipts_after_close|run_id|suggestions/);
+    expect(await matchHistory(result.record, saved)).toBe(result.record.pin);
+    await expect(matchHistory(focused.record, saved)).rejects.toThrow("HISTORY_MISMATCH");
+    await expect(matchHistory(result.record, await pinned({ ...result.report, full: null }))).rejects.toThrow("HISTORY_MISMATCH");
+    await expect(matchHistory(result.record, await pinned({ ...result.report, source_replies: [...plan.sources].reverse() })))
+      .rejects.toThrow("HISTORY_MISMATCH");
+    await expect(matchHistory(result.record, { ...saved, pin: focused.record.pin })).rejects.toThrow("PIN_MISMATCH");
+  });
+
   it("refuses unanimous mistakes, swapped replies, wrong pins and incomplete full replies", async () => {
     const input = await openRefundInput(await pinned(batch(1)));
     const bad = await pinned(answers(1, true));

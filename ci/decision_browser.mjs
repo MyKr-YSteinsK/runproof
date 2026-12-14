@@ -404,6 +404,21 @@ export async function checkDecisions(t, { root, scratch, tab, server, until, run
   await hit("#rt-jump");
   await visible("#dq-case-" + "2".repeat(24) + ":focus");
   t.diagnostic("RPF-488 focused reply passed, unseen retry detected only in the separate full reply");
+  const retestPin = await evaluate(field("#rtr-pin") + ".textContent");
+  const retestRecord = await download("Download retest record", "refund-retest-" + retestPin.slice(0, 12) + ".json",
+    retestPin, 0, "rt-record.json", "#rtr-save");
+  const retestData = JSON.parse(await readFile(retestRecord, "utf8"));
+  assert.deepEqual(retestData.full.outside_errors, ["2".repeat(24)]);
+  await hit("#rt-result details summary");
+  await setFile(retestRecord, retestPin, "#rtr-proof");
+  await hit("#rtr-verify");
+  await visible("#rtr-match");
+  retestData.full.matched = 2;
+  await transfer("rt-changed", JSON.stringify(retestData), "#rtr-proof");
+  await hit("#rtr-verify");
+  await visible("#rtr-error");
+  assert.equal(await exists("#rtr-match"), false);
+  t.diagnostic("RPF-489 saved retest recomputed and rehashed full score rejected");
   await width(320);
   await hit("#rf-versions");
   assert.equal(await exists(".dq-review, #rf-count-1"), false);

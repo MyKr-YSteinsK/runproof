@@ -107,7 +107,7 @@ function RefundResults({ review, input, l, labels, locate }: {
         const mismatch = review.rows.find(r => r.supported === group && r.suggestions[n - 1].advice !== group);
         if (mismatch) reveal(mismatch.question.id);
       }}>
-        <RefundRecord record={review.peers.record} l={l} risk peers />
+        <RefundRecord record={review.peers.record} l={l} kind="peers" />
         <RefundRetest input={input} review={review} l={l} reveal={reveal} />
       </RefundRisk>}
       detail={(row, i) => <>

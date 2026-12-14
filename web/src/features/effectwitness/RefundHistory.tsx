@@ -66,22 +66,30 @@ export function RefundHistory({ first, l }: { first: RefundInput; l: Label }) {
   </section>;
 }
 
-export function RefundRecord({ record, l, risk, peers }: {
-  record: RefundHistoryResult["record"]; l: Label; risk?: boolean; peers?: boolean;
+export function RefundRecord({ record, l, kind = "history" }: {
+  record: RefundHistoryResult["record"]; l: Label; kind?: "history" | "trend" | "peers" | "retest";
 }) {
-  const id = peers ? "rp" : risk ? "rr" : "rh";
+  const id = { history: "rh", trend: "rr", peers: "rp", retest: "rtr" }[kind];
+  const retest = kind === "retest";
+  const risk = kind === "trend" || kind === "peers";
+  const fileName = risk ? "risk" : kind;
   const [saved, set] = useState<PinnedFile>({ pin: "" });
   const { outcome, reset, check } = useFileCheck<string>();
-  return <div className={risk ? "rr-file" : "rf-baseline"}>
+  return <div className={kind === "history" ? "rf-baseline" : "rr-file"}>
     <button type="button" id={id + "-save"} onClick={() =>
-      downloadEvidence(record.file, (risk ? "refund-risk-" : "refund-history-") + record.pin.slice(0, 12) + ".json")}>
-      {risk ? l("下载风险明细", "Download risk breakdown") : l("下载跨批核对单", "Download batch history")}</button>
+      downloadEvidence(record.file, "refund-" + fileName + "-" + record.pin.slice(0, 12) + ".json")}>
+      {retest ? l("下载复测核对单", "Download retest record") :
+        risk ? l("下载风险明细", "Download risk breakdown") : l("下载跨批核对单", "Download batch history")}</button>
     <code id={id + "-pin"}>{record.pin}</code>
     <details>
-      <summary>{risk ? l("复核收到的风险明细", "Verify saved risk breakdown") : l("复核收到的跨批核对单", "Verify a saved batch history")}</summary>
-      <p>{risk ? l("按原顺序核对，指纹另存。使用以下参数从原件复算。", "Keep the digest separately. Recompute from originals in the same order.") : l("分别保存指纹和各次原件。按相同次序核对后，选择对方的核对单。用 demo.refund_history --check-history 可从原始事件和业务库独立复算。",
-        "Keep digests and original files separately. Compare in the original order, then select the saved record. Use demo.refund_history --check-history to recheck the events and databases independently.")}</p>
-      {risk && <code>demo.refund_history {peers && "--peers "}--check-risk</code>}
+      <summary>{retest ? l("复核收到的复测核对单", "Verify a saved retest record") :
+        risk ? l("复核收到的风险明细", "Verify saved risk breakdown") : l("复核收到的跨批核对单", "Verify a saved batch history")}</summary>
+      <p>{retest ? l("请使用相同的原答卷顺序、专项答卷和整批答卷。只有专项时，两边都留空整批答卷。核对单含错题编号，只交给复核人。",
+        "Use the same source order and focused reply. Include the full reply only if the sender did. Keep error IDs with reviewers.") :
+        l("分别保存指纹和各次原件。按原顺序核对后，选择对方的核对单。以下命令可从原始事件和业务库独立复算。",
+          "Keep digests separate. Load the same originals in order and select the received record. Recompute independently from events and databases with the following command.")}</p>
+      <code>{retest ? "demo.refund_retest --check-record" :
+        "demo.refund_history " + (kind === "peers" ? "--peers " : "") + (risk ? "--check-risk" : "--check-history")}</code>
       <DecisionInput name={id + "-proof"} title={l("收到的核对单", "Received record")} l={l} value={saved}
         change={value => { reset(); set(value); }} />
       <button type="button" id={id + "-verify"} disabled={!filled(saved) || outcome.status === "busy"}
@@ -135,7 +143,7 @@ function Results({ data: { inputs, report, record, pending, risk, riskFile }, l 
       const row = entries[number - 1].cases.find(c => c.supported === group && c.advice !== group);
       if (row) inspect(number, inputs[number - 1].questions.findIndex(q => q.id === row.id) + 1);
     }}>
-      <RefundRecord record={riskFile} l={l} risk />
+      <RefundRecord record={riskFile} l={l} kind="trend" />
     </RefundRisk>
     <RefundRecord record={record} l={l} />
     {entries.map((e, i) => {

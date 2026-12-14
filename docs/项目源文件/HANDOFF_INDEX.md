@@ -2,6 +2,18 @@
 
 从 [当前状态](../project/CURRENT_STATE.md) 读取主线检查、已验收能力和下一轮工作。首次接手先查 [根规则](../../AGENTS.md)。现行采证和历史版本的来源见 [阶段报告](../project/STAGE_CLOSEOUT.md#2026-12-10-收口) 和 [维护归档](../history/MAINTENANCE_ARCHIVE.md)。
 
+## 退款分歧专项复测
+
+[操作手册](RUNBOOK.md#复测退款分歧) · [本批状态](../project/CURRENT_STATE.md#rpf-487489)。下列路径相对本机 `.local/`。
+
+| 要核对的问题 | 证据 |
+| --- | --- |
+| 为什么还要查整批 | `rpf-487/probe.py`、`before.json`、`before-web.json`、`prior-check.json`。原 31 笔在 `rpf-463/series received/`，原答卷及指纹见 `rpf-484/series-*.json` 和 `pins.json`。 |
+| 题面与实际答卷 | `rpf-487/focus.json`、`both.json`、`export.json`。本轮三个框架各三次固定策略见 `rpf-487/sdk-only/sdk.json` 和同目录 `sdk-calls.json`。 |
+| 专项 10/10、整批 21/31 | `rpf-487/verified-index.png`、`verified-narrow.png`、`verified.json`。原第 12 笔的退步及之前答卷可在私有索引定位。 |
+| 公开与私有文件能否互验 | `rpf-487/verified-public-partial.json`、`verified-public-current.json`、`local-recipient.json`。两份接收目录的独立复算见 `final-recipient.json`，英文网页见 `received.json`。 |
+| 测试与交付 | `rpf-489/python-full.log`、`web.log`、`browser.log`。本批提交、远端与覆盖结果见 `rpf-487/delivery.json` 和 `evidence-index.json`。 |
+
 ## 退款风险趋势与同题对照
 
 [操作手册](RUNBOOK.md#比较退款风险) · [本批状态](../project/CURRENT_STATE.md#rpf-484486)。路径相对本机 `.local/`。使用合成原件和固定答题策略。

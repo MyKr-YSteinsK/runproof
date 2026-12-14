@@ -1,6 +1,6 @@
 # RunProof 当前状态
 
-2026-12-14。接手人可用[一张离线网页](../项目源文件/RUNBOOK.md#给别人一张离线题页)做完匿名退款判断。维护者能[查出同分下新增的重试建议](../项目源文件/RUNBOOK.md#比较退款改版和复发)，回到原事件，并[跨批核对仍有分歧的退款](../项目源文件/RUNBOOK.md#跨批查重试)。[风险明细](../项目源文件/RUNBOOK.md#比较退款风险)可区分同分下的不同错误和样本构成变化。工作区为 `D:/CS/runproof` 的 `main`，远端为 `MyKr-YSteinsK/runproof` 的 `origin/main`。[核对五路回复](../项目源文件/RUNBOOK.md#核对五路回复) · [三批交班练习](../项目源文件/RUNBOOK.md#三批交班练习与独立核验) · [升级路线](UPGRADE_ROADMAP.md) · [核对六题建议](../项目源文件/RUNBOOK.md#先做六题再核对建议)
+2026-12-14。接手人可用[一张离线网页](../项目源文件/RUNBOOK.md#给别人一张离线题页)做完匿名退款判断。维护者能[查出同分下新增的重试建议](../项目源文件/RUNBOOK.md#比较退款改版和复发)，回到原事件，并[跨批核对仍有分歧的退款](../项目源文件/RUNBOOK.md#跨批查重试)。[风险明细](../项目源文件/RUNBOOK.md#比较退款风险)可区分同分下的不同错误和样本构成变化。[专项复测](../项目源文件/RUNBOOK.md#复测退款分歧)会单独列出整批里漏测的新错误。工作区为 `D:/CS/runproof` 的 `main`，远端为 `MyKr-YSteinsK/runproof` 的 `origin/main`。[核对五路回复](../项目源文件/RUNBOOK.md#核对五路回复) · [三批交班练习](../项目源文件/RUNBOOK.md#三批交班练习与独立核验) · [升级路线](UPGRADE_ROADMAP.md) · [核对六题建议](../项目源文件/RUNBOOK.md#先做六题再核对建议)
 
 ## 当前能做什么
 
@@ -28,13 +28,21 @@
 
 ## 验收与交付
 
+### RPF-487～489
+
+- [#376](https://github.com/MyKr-YSteinsK/runproof/issues/376) 从两三份答卷中选择有分歧的退款并另编匿名题号。用原来的 31 题和两份答卷选出 10 题，openJiuwen、LangGraph、Pydantic AI 各跑三种固定策略，9 次离线作答。相比建议重试的答卷，过度转人工策略在专项中改对 10 题，在原有整批答卷中另错 10 题。专项用本轮新答卷，整批使用上轮已保留的答卷。无外部模型或真实业务操作。
+- [#377](https://github.com/MyKr-YSteinsK/runproof/issues/377) 可下载两份匿名题面、单查专项或同时查整批。用私有索引能把第一处漏测定位到原第 12 笔。该笔已回滚。只有专项时整批保持未核对。
+- [#378](https://github.com/MyKr-YSteinsK/runproof/issues/378) 保存复测核对单。网页和独立工具可重算整份文件。换答卷、改分后重算指纹、把专项当整批等均拒收。文件无法证明两次实际使用相同策略。本机 162 项 Python、289 项 Web 和桌面浏览器检查通过。
+
+上批 `10589e1b340d379cc3b8ce818b58fdaeb37ddbee` 的[产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/49244803514) 通过 914 项，[Canonical Gate](https://github.com/MyKr-YSteinsK/runproof/actions/runs/49244803772) 必需 987 项，缺口 0。本批见[证据索引](../项目源文件/HANDOFF_INDEX.md#退款分歧专项复测)。最终提交、两个接收目录和远端日志按本机 `.local/rpf-487/delivery.json` 核对。
+
 ### RPF-484～486
 
 - [#373](https://github.com/MyKr-YSteinsK/runproof/issues/373) 和 [#374](https://github.com/MyKr-YSteinsK/runproof/issues/374) 给命令行和网页增加[退款风险趋势](../项目源文件/RUNBOOK.md#比较退款风险)。同一策略答对 2/4、10/12，结果不明时建议重试仍为 2/2。全是明确结果的一组显示无样本。改为继续或结束仍提示停写。同批优先与上次同题比较。
 - [#375](https://github.com/MyKr-YSteinsK/runproof/issues/375) 支持横向查看同一套题的两三份答卷。openJiuwen 0.1.21、LangGraph 1.3.2、Pydantic AI 2.57.0 各执行三种固定策略，均使用同一份 31 题公开文件。每个框架的重试对照与过度转人工对照都是 21/31，分别错在 10 笔查不到结果、10 笔已回滚的退款，按读回作答为 31/31。同一策略的答卷在三个框架中逐字节相同。没有外部模型调用、真实业务操作或框架能力排名。
 - 公开题面和私有索引得到相同的横向风险明细。两种明细都能从整批原件重算，调换顺序、改数后重算指纹、错批和混用模式均拒收。原跨批核对单仍可核验。本机 156 项 Python、285 项 Web 和浏览器操作通过。
 
-上一批 `408c232d3b2d7ab7481e9aa5314628bfeeed231d` 的[产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/49211700005) 通过 905 项，[Canonical Gate](https://github.com/MyKr-YSteinsK/runproof/actions/runs/49211700007) 必需 987 项，缺口 0。本批见[证据索引](../项目源文件/HANDOFF_INDEX.md#退款风险趋势与同题对照)，最终提交、两个接收目录和两项远端检查按本机 `.local/rpf-484/delivery.json` 核对。
+[本批证据索引](../项目源文件/HANDOFF_INDEX.md#退款风险趋势与同题对照) · 本机交付记录 `.local/rpf-484/delivery.json`。
 
 ### RPF-481～483
 
@@ -275,6 +283,6 @@ RPF-301 完整 Web 提交 `caf273b498c593371deec04cfd6a6340a8b1500c` 通过 579 
 
 ## 当前风险与下一阶段
 
-接手人应分别保管索引指纹和桌面配置指纹。本机换目录、独立任务重连均有合成实测。不同电脑、真实模型和第三方桌面程序内部的即时重连仍须独立验证。连续调查按提供的先后顺序核对，无法推断未提交的材料。下一步检查能否把出现分歧的退款单独交给另一套策略复测，并回到完整批次确认其他请求没有退步。[优先顺序与反例](UPGRADE_ROADMAP.md#接下来优先解决什么) · [扩展方向与实测要求](../项目源文件/UPGRADE_REVIEW.md)
+接手人应分别保管索引指纹和桌面配置指纹。本机换目录、独立任务重连均有合成实测。不同电脑、真实模型和第三方桌面程序内部的即时重连仍须独立验证。连续调查按提供的先后顺序核对，无法推断未提交的材料。下一步检查分两次交卷时能否发现策略被换掉或其中一次缺失。[优先顺序与反例](UPGRADE_ROADMAP.md#接下来优先解决什么) · [扩展方向与实测要求](../项目源文件/UPGRADE_REVIEW.md)
 
 合成环境中的运行、接口兼容和实际跨仓应用各有证据边界。旧业务账本、Witness、Source Map 与封存件按原源码复核。RPF-74 的不确定效果后重试继续作为反例。 [历史与本机保全](../history/MAINTENANCE_ARCHIVE.md)

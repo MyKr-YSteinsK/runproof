@@ -247,6 +247,44 @@ class CompetitionStartupTests(unittest.TestCase):
         self.assertEqual(report["full"]["errors"], [])
         self.assertEqual(report["full"]["changed_since_focus"], report["selected"])
 
+    def test_refund_retest_recomputes_focus_only_and_complete_records_separately(self):
+        good, retry, *_ = self.history_entries()
+        old = [retry, good]
+        path, args = self.focused(old)
+        full = ["--full", *good[2:]]
+        for i, (flags, code) in enumerate((([], 2), (full, 0))):
+            doc = self.retest(old, code, *args, *flags)
+            for suffix in (b"", b"\n", b"\r\n"):
+                record = path.parent / f"record-{i}.json"
+                raw = canonical(doc) + suffix
+                record.write_bytes(raw)
+                pin = sha256(raw).hexdigest()
+                check = ["--check-record", record, pin]
+                saved = self.retest(old, code, *args, *flags, *check)
+                self.assertEqual(saved, doc | {"verification": {"status": "VERIFIED_BY_RECOMPUTATION", "sha256": pin}})
+            other = [] if flags else full
+            self.assertEqual(self.retest(old, 3, *args, *other, *check)["reason"], "RETEST_MISMATCH")
+            self.assertEqual(self.retest(old, 3, *args, *flags, *check, *check)["reason"], "RETEST_MODE")
+            self.assertEqual(self.retest(old, 3, *args, *flags, *check[:-1], "f" * 64)["reason"], "DIGEST_MISMATCH")
+
+    def test_refund_retest_denies_rehashed_score_and_record_on_export(self):
+        good, retry, *_ = self.history_entries()
+        old = [retry, good]
+        path, args = self.focused(old)
+        args += ["--full", *retry[2:]]
+        report = self.retest(old, 2, *args)
+        record = path.with_name("record.json")
+        check = ["--check-record", record]
+        for value in (report | {"full": report["full"] | {"matched": 4}},
+                      report | {"source_replies": report["source_replies"][::-1]},
+                      report | {"focus": report["focus"] | {"matched": True}}):
+            record.write_bytes(canonical(value))
+            pin = sha256(record.read_bytes()).hexdigest()
+            self.assertEqual(self.retest(old, 3, *args, *check, pin)["reason"], "RETEST_MISMATCH")
+        target = path.with_name("should-not-exist.json")
+        self.assertEqual(self.retest(old, 3, "--export", target, *check, pin)["reason"], "RETEST_MODE")
+        self.assertFalse(target.exists())
+
     def test_refund_peers_preserve_each_policy_without_an_ordered_winner(self):
         good, risk, wrong, _, _, _ = self.history_entries()
         report = self.history([risk, wrong, good], 2, "--peers")

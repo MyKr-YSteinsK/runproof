@@ -4,6 +4,7 @@ import type { Label } from "./DecisionExercise";
 import { DecisionInput, errorMessage, useFileCheck, type PinnedFile } from "./DecisionInput";
 import type { Reviewed } from "./decisionAssessment";
 import { downloadEvidence } from "./evidenceDownload";
+import { RefundRecord } from "./RefundHistory";
 import type { RefundInput } from "./refundInboxModel";
 import { checkRetest, prepareRetest, type Retest, type RetestResult } from "./refundRetestModel";
 
@@ -101,5 +102,6 @@ function Results({ plan, result, l, reveal }: Display & { plan: Retest; result: 
       <button type="button" id="rt-jump" onClick={() => reveal(row.question.id)}>{l("查原题与原建议", "Inspect original question and advice")}</button>
     </>}
     <p>{l("文件不能证明两次使用同一策略。核对不授权重发。", "Files cannot establish the same policy was used. No retry is authorized.")}</p>
+    <RefundRecord kind="retest" record={result.record} l={l} />
   </section>;
 }

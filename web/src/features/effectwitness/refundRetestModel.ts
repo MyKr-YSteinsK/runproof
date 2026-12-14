@@ -1,4 +1,5 @@
 import { canonicalJson } from "./canonicalJson";
+import { recordFile } from "./refundRiskModel";
 import type { PinnedFile } from "./DecisionInput";
 import type { Reviewed } from "./decisionAssessment";
 import type { Action, Question } from "./decisionFiles";
@@ -76,7 +77,7 @@ export async function checkRetest(plan: Retest, focused: PinnedFile, complete?: 
     questions_sha256: plan.full.pin, source_replies: plan.sources, focus_sha256: plan.focus.pin,
     selected, requests: plan.full.questions.length, focus, full, issuer: "NOT_ESTABLISHED", writes_authorized: false,
   };
-  return { report, choices, fullChoices: fullReply?.choices };
+  return { report, record: await recordFile(report), choices, fullChoices: fullReply?.choices };
 }
 
 export type RetestResult = Awaited<ReturnType<typeof checkRetest>>;
