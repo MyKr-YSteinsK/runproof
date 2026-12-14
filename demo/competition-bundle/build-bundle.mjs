@@ -55,7 +55,7 @@ if (!/^[a-f0-9]{40}$/.test(source)) throw Error("SOURCE_REQUIRED");
 const webConfig = ["index.html", "package.json", "package-lock.json", "vite.config.ts", "tsconfig.json"];
 // Only the offline verifier and its supporting files. The SDK lock is compared as data.
 const refundVerifier = [
-  "demo/verify_refunds.py", "demo/refund_history.py", "demo/openjiuwen_session.py", "demo/decision_questions.py",
+  "demo/verify_refunds.py", "demo/refund_history.py", "demo/refund_retest.py", "demo/openjiuwen_session.py", "demo/decision_questions.py",
   "demo/decision_replay.py", "demo/refund_report.py", "demo/refund_report.html",
   "spikes/rpf-129/requirements-win-py312.lock",
 ];

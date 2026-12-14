@@ -155,6 +155,98 @@ class CompetitionStartupTests(unittest.TestCase):
             group.append([str(folder), checked["manifest_sha256"], str(path), sha256(raw).hexdigest()])
         return group
 
+    def retest(self, entries, code, *options):
+        from demo import refund_retest
+        out = StringIO()
+        argv = entries[0][:2] + [item for row in entries for item in ("--reply", *row[2:])]
+        with redirect_stdout(out), patch.object(jiuwen, "environment", side_effect=AssertionError("offline only")):
+            rc = refund_retest.main([*argv, *map(str, options)])
+        result = strict(out.getvalue().encode())
+        self.assertEqual(rc, code, result.get("reason"))
+        self.assertFalse(result["writes_authorized"])
+        if code == 3:
+            self.assertEqual(set(result), {"status", "reason", "writes_authorized"})
+        return result
+
+    def focused(self, entries, strategy="readback"):
+        from integrations.openjiuwen.answer_questions import answer
+        folder = self.root.parent / "rpf-487"
+        folder.mkdir(exist_ok=True)
+        file = folder / "focus.json"
+        saved = self.retest(entries, 0, "--export", file)
+        self.assertEqual(saved["sha256"], sha256(file.read_bytes()).hexdigest())
+        reply = folder / "returned.json"
+        raw, _ = answer(file.read_bytes(), strategy)
+        reply.write_bytes(raw)
+        return file, ["--focus", saved["sha256"], reply, sha256(raw).hexdigest()]
+
+    def test_refund_focus_uses_new_anonymous_ids_and_only_disputed_facts(self):
+        good, retry, go, *_ = self.history_entries()
+        file, args = self.focused([retry, good, go])
+        task = strict(file.read_bytes())
+        self.assertEqual(len(task["questions"]), 1)
+        question, = task["questions"]
+        self.assertEqual(set(question), {"id", "facts"})
+        self.assertEqual(question["facts"], {"readback": "unavailable"})
+        self.assertNotIn(question["id"], strict(Path(good[2]).read_bytes()))
+        result = self.retest([retry, good, go], 2, *args)
+        self.assertEqual((result["status"], result["focus"]["matched"], result["full"]), ("FOCUS_ONLY", 1, None))
+        self.assertEqual([len(step["corrections"]) for step in result["focus"]["by_source"]], [1, 0, 1])
+        self.assertEqual(self.retest([retry, good], 3, "--export", file)["reason"], "OUTPUT_EXISTS")
+        self.assertEqual(sha256(file.read_bytes()).hexdigest(), args[1])
+
+    def test_refund_focus_detects_unseen_regressions_even_when_all_selected_pass(self):
+        from demo.verify_refunds import public_task
+        from integrations.openjiuwen.answer_questions import answer
+        good, retry, *_ = self.history_entries()
+        old = [retry, good]
+        _, args = self.focused(old, "control-hold-rollback")
+        full = self.root / "delay.json"
+        raw, _ = answer(canonical(public_task(self.recheck(Path(good[0]))["cases"])), "control-hold-rollback")
+        full.write_bytes(raw)
+        report = self.retest(old, 2, *args, "--full", full, sha256(raw).hexdigest())
+        self.assertEqual(report["status"], "FULL_CHECKED")
+        self.assertEqual(report["focus"]["errors"], [])
+        current = report["full"]
+        self.assertEqual((current["matched"], current["requests"], current["changed_since_focus"]), (3, 4, []))
+        step = current["by_source"][0]
+        self.assertEqual(step["corrections"], report["selected"])
+        self.assertEqual(step["regressions"], step["outside_regressions"])
+        self.assertEqual(current["outside_errors"], step["regressions"])
+        self.assertEqual(len(step["regressions"]), 1)
+        self.assertEqual(self.retest(old, 0, *args, "--full", *good[2:])["full"]["duplicate_of"], 2)
+        changed = self.retest(old, 2, *args, "--full", *retry[2:])
+        self.assertEqual(changed["full"]["changed_since_focus"], report["selected"])
+        self.assertEqual(changed["full"]["by_source"][1]["new_retries"], report["selected"])
+
+    def test_refund_focus_rejects_wrong_scope_order_digest_and_mixed_modes(self):
+        good, retry, _, foreign, *_ = self.history_entries()
+        old = [good, retry]
+        path, args = self.focused(old)
+        for entries, flags, reason in [
+            ([good, foreign], args, "REQUEST_MISMATCH"), (old[::-1], args, "FOCUS_MISMATCH"),
+            (old, [*args[:2], *good[2:]], "REQUEST_MISMATCH"),
+            (old, [*args, "--full", *args[2:]], "REQUEST_MISMATCH"),
+            (old, [*args, "--full", *foreign[2:]], "REQUEST_MISMATCH"),
+            (old, [*args[:-1], "0" * 64], "DIGEST_MISMATCH"),
+            (old, [*args, *args], "RETEST_MODE"), (old, ["--export", path, *args], "RETEST_MODE"),
+            (old, ["--export", self.root / "leak.json"], "EVALUATION_OUTPUT_SCOPE"),
+            (old, [*args, "--full", *retry[2:], "--full", *good[2:]], "RETEST_MODE"),
+        ]:
+            self.assertEqual(self.retest(entries, 3, *flags)["reason"], reason)
+
+    def test_refund_focus_does_not_certify_unanimous_errors_or_erase_failed_focus(self):
+        good, retry, *_ = self.history_entries()
+        path = self.root.parent / "rpf-487" / "absent.json"
+        self.assertEqual(self.retest([retry, retry], 3, "--export", path)["reason"], "NO_DISAGREEMENTS")
+        self.assertFalse(path.exists())
+        old = [good, retry]
+        _, args = self.focused(old, "control-retry-unread-refund")
+        report = self.retest(old, 2, *args, "--full", *good[2:])
+        self.assertEqual(report["focus"]["errors"], report["selected"])
+        self.assertEqual(report["full"]["errors"], [])
+        self.assertEqual(report["full"]["changed_since_focus"], report["selected"])
+
     def test_refund_peers_preserve_each_policy_without_an_ordered_winner(self):
         good, risk, wrong, _, _, _ = self.history_entries()
         report = self.history([risk, wrong, good], 2, "--peers")

@@ -1,0 +1,118 @@
+"""Prepare a public disagreement set, then recheck it and an optional full reply against the original batch."""
+import argparse
+from pathlib import Path
+
+from demo import verify_refunds as verify
+from demo.decision_replay import DECISIONS
+from integrations.openjiuwen.decision_handout import refund_task
+from integrations.openjiuwen.peer_risk import _load_pinned, _validate_reply
+from runtime.runproof_runtime.effectwitness.policy_evaluation import _scoped
+from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical, digest
+from runtime.runproof_runtime.effectwitness.timeout_experiment import require, write_json
+
+
+def _reply(pair, expected):
+    data, size = _load_pinned(*pair)
+    _validate_reply(expected, data)
+    return data, size
+
+
+def select(public, replies, pins):
+    """Use only disagreements, without consulting the reference answers or later receipts."""
+    parent = digest(public)
+    original = {row["id"] for row in public["questions"]}
+    mapping = {}
+    questions = []
+    for row in public["questions"]:
+        key = row["id"]
+        if len({reply[key] for reply in replies}) > 1:
+            alias = digest(["runproof-refund-focus/v1", parent, pins, key])[:24]
+            require(alias not in mapping and alias not in original, "QUESTION_CONFLICT")
+            mapping[alias] = key
+            questions.append({"id": alias, "facts": row["facts"]})
+    return refund_task(sorted(questions, key=lambda q: q["id"])), mapping
+
+
+def _score(expected, replies, current, pin, selected):
+    ids = sorted(current)
+    wrong = {key for key in ids if current[key] != expected[key]}
+    changes = []
+    for old in replies:
+        errors = {key for key in ids if old[key] != expected[key]}
+        changes.append({
+            "corrections": sorted(errors - wrong), "regressions": sorted(wrong - errors),
+            "outside_regressions": sorted(wrong - errors - selected),
+            "new_retries": [key for key in ids if current[key] == "retry" and old[key] != "retry"],
+        })
+    return {"reply_sha256": pin, "requests": len(ids), "matched": len(ids) - len(wrong),
+            "errors": sorted(wrong), "by_source": changes}
+
+
+def evaluate(args):
+    require(2 <= len(args.reply) <= 3, "ADVICE_COUNT")
+    require(len(args.export or []) + len(args.focus or []) == 1 and len(args.full or []) <= 1
+            and not (args.export and args.full), "RETEST_MODE")
+    rows = verify.review(args.folder, args.manifest)["cases"]
+    expected = {row["question_id"]: DECISIONS[row["finding_at_decision"]] for row in rows}
+    public = verify.public_task(rows)
+    replies, sizes = zip(*(_reply(pair, expected) for pair in args.reply))
+    require(sum(sizes) + len(sizes) + 1 <= 65536, "TOTAL_SIZE")
+    pins = [pin for _, pin in args.reply]
+    task, mapping = select(public, replies, pins)
+    require(mapping, "NO_DISAGREEMENTS")
+    task_pin = digest(task)
+    if args.export:
+        target = _scoped(args.export[0], "rpf-487", "rpf-466")
+        require(target.suffix == ".json" and not target.is_relative_to(Path(args.folder).resolve()), "EXPORT_SCOPE")
+        require(not target.exists(), "OUTPUT_EXISTS")
+        write_json(target, task)
+        return {"status": "FOCUS_SAVED", "questions": len(mapping), "sha256": task_pin,
+                "writes_authorized": False}, 0
+
+    supplied, path, pin = args.focus[0]
+    require(supplied == task_pin, "FOCUS_MISMATCH")
+    choices, _ = _reply((path, pin), mapping)
+    subset = {mapping[key]: action for key, action in choices.items()}
+    selected = set(subset)
+    focus = _score(expected, replies, subset, pin, selected)
+    report = {"schema": "runproof-refund-retest/v1", "status": "FOCUS_ONLY", "questions_sha256": digest(public),
+              "source_replies": pins, "focus_sha256": task_pin, "selected": sorted(selected), "requests": len(rows),
+              "focus": focus, "full": None, "issuer": "NOT_ESTABLISHED", "writes_authorized": False}
+    if not args.full:
+        return report, 2
+
+    full, _ = _reply(args.full[0], expected)
+    full_pin = args.full[0][1]
+    report["status"] = "FULL_CHECKED"
+    report["full"] = {
+        **_score(expected, replies, full, full_pin, selected),
+        "outside_errors": sorted(key for key in expected if key not in selected and full[key] != expected[key]),
+        "changed_since_focus": sorted(key for key in subset if full[key] != subset[key]),
+        "duplicate_of": pins.index(full_pin) + 1 if full_pin in pins else None,
+        "same_choices_as": replies.index(full) + 1 if full in replies else None,
+    }
+    return report, 2 if focus["errors"] or report["full"]["errors"] else 0
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("folder")
+    parser.add_argument("manifest", help="independently received SHA-256 of the original manifest")
+    parser.add_argument("--reply", action="append", nargs=2, metavar=("FILE", "SHA256"), required=True,
+                        help="two or three complete source replies, in original order")
+    parser.add_argument("--export", action="append", help="save only the public questions in a new .local/rpf-487/*.json")
+    parser.add_argument("--focus", action="append", nargs=3, metavar=("TASK_SHA256", "FILE", "SHA256"),
+                        help="check the focused reply, exit 2 until a full reply is checked")
+    parser.add_argument("--full", action="append", nargs=2, metavar=("FILE", "SHA256"),
+                        help="separate reply to the original full handout")
+    args = parser.parse_args(argv)
+    try:
+        result, code = evaluate(args)
+    except verify.ERRORS as error:
+        result, code = {"status": "REJECTED", "reason": verify._reason(error), "writes_authorized": False}, 3
+    print(canonical(result).decode())
+    return code
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
