@@ -66,7 +66,7 @@ const inputs = ["web", ...webConfig, ...runtime, "demo/competition-bundle",
   "runtime/runproof_runtime/effectwitness/competition_agent*.py"];
 if (complete) inputs.push("runtime/runproof_runtime/effectwitness/local_demo_gateway.py",
   "integrations/openjiuwen", "integrations/langgraph", "integrations/pydantic_ai",
-  "integrations/jiuwenswarm", "integrations/config_center", ...refundVerifier);
+  "integrations/jiuwenswarm", "integrations/config_center", "demo/config_save_comparison.py", ...refundVerifier);
 if (git("status", "--porcelain", "--untracked-files=all", "--", ...inputs)) throw Error("BUILD_SOURCE_DIRTY");
 if (git("check-ignore", "--", path.relative(repo, owner).split(path.sep).join("/")) === "") throw Error("OUTPUT_NOT_IGNORED");
 checkedDirectory(path.join(repo, ".local"));
@@ -167,8 +167,8 @@ if (complete) {
   const appFiles = pythonClosure([...packageFiles, entry + "local_demo_gateway.py", entry + "competition_agent_gateway.py",
     entry + "competition_agent_verify_file.py", entry + "competition_agent_investigate.py",
     entry + "timeout_jiuwen.py", entry + "policy_evaluation.py", entry + "timeout_experiment.py", entry + "timeout_demo.py"]);
-  const configVerifier = ["save_evidence", "save_handoff", "web_verify"]
-    .map(name => "integrations/config_center/" + name + ".py");
+  const configVerifier = ["demo/config_save_comparison.py",
+    ...["save_evidence", "save_handoff", "web_verify"].map(name => "integrations/config_center/" + name + ".py")];
   const batchVerifier = [
     ...refundVerifier,
     ...tracked("integrations/openjiuwen").filter(name => name.endsWith(".py")),

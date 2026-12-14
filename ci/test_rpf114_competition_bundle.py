@@ -14,6 +14,7 @@ EXACT = {"ARCHITECTURE.md", "LICENSES.md", "START_HERE.zh-CN.md", "bundle-manife
          "app/verify-witness.ps1", "app/START_HERE.zh-CN.md", "app/site/index.html"}
 CONFIG_FILES = {f"integrations/config_center/{name}.py" for name in ("save_evidence", "save_handoff", "web_verify")}
 CONFIG_MEMBERS = {f"{prefix}/{name}" for prefix in ("app", "source") for name in CONFIG_FILES}
+CONFIG_COMPARISON = {f"{prefix}/demo/config_save_comparison.py" for prefix in ("app", "source")}
 BATCH_COMMANDS = {f"integrations/openjiuwen/{name}.py" for name in (
     "batch_archive", "batch_handoff", "batch_report", "compare_saved_batches", "manual_receipt", "review_batch",
 )}
@@ -103,7 +104,8 @@ def digest(raw):
 def member_admitted(name, mode):
     parts = name.split("/")
     return (not any(p in {"", ".", ".."} or p.startswith(".") for p in parts)
-            and (name in EXACT or name in CONFIG_MEMBERS or name in BATCH_MEMBERS or name in WORKSWARM_MEMBERS
+            and (name in EXACT or name in CONFIG_MEMBERS or name in CONFIG_COMPARISON
+                 or name in BATCH_MEMBERS or name in WORKSWARM_MEMBERS
                  or name in BRIEF_MEMBERS or name in COMPARISON_MEMBERS or name in (REVIEW_TEMPLATE, VERSION_TEMPLATE, PEER_TEMPLATE)
                  or name in HISTORY_MEMBERS or name in SERIES_MEMBERS or name in ANSWER_MEMBERS or name in PEER_TOOL_MEMBERS
                  or name in REFUND_MEMBERS
@@ -117,6 +119,14 @@ def check_config_members(files):
         raise ValueError("CONFIG_VERIFIER_MEMBERS")
     if present and any(files["app/" + name] != files["source/" + name] for name in CONFIG_FILES):
         raise ValueError("CONFIG_VERIFIER_SOURCE_MISMATCH")
+    pair = CONFIG_COMPARISON & files.keys()
+    if pair or any(b"demo.config_save_comparison" in files.get(prefix + "START_HERE.zh-CN.md", b"")
+                   for prefix in ("", "app/")):
+        if not present or pair != CONFIG_COMPARISON:
+            raise ValueError("CONFIG_COMPARISON_MEMBERS")
+        app = files["app/demo/config_save_comparison.py"]
+        if not app or app != files["source/demo/config_save_comparison.py"]:
+            raise ValueError("CONFIG_COMPARISON_SOURCE_MISMATCH")
 
 
 def check_evidence_cli_members(files):
@@ -400,6 +410,23 @@ class AdmissionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "^CONFIG_VERIFIER_SOURCE_MISMATCH$"):
             check_config_members(complete | {source: b"different source"})
         self.assertFalse(member_admitted("app/integrations/config_center/save_flow.py", stat.S_IFREG | 0o644))
+
+    def test_config_comparison_requires_both_copies_when_the_guide_uses_it(self):
+        legacy = dict.fromkeys(CONFIG_MEMBERS, b"unchanged")
+        check_config_members(legacy)
+        paired = {**legacy, **dict.fromkeys(CONFIG_COMPARISON, b"same")}
+        check_config_members(paired)
+        for path in CONFIG_COMPARISON:
+            self.assertTrue(member_admitted(path, stat.S_IFREG | 0o644))
+            with self.assertRaisesRegex(ValueError, "^CONFIG_COMPARISON_MEMBERS$"):
+                check_config_members({k: v for k, v in paired.items() if k != path})
+            with self.assertRaisesRegex(ValueError, "^CONFIG_COMPARISON_SOURCE_MISMATCH$"):
+                check_config_members(paired | {path: b"changed"})
+        for prefix in ("", "app/"):
+            with self.assertRaisesRegex(ValueError, "^CONFIG_COMPARISON_MEMBERS$"):
+                check_config_members(legacy | {prefix + "START_HERE.zh-CN.md": b"demo.config_save_comparison"})
+        with self.assertRaisesRegex(ValueError, "^CONFIG_COMPARISON_MEMBERS$"):
+            check_config_members(dict.fromkeys(CONFIG_COMPARISON, b"no dependencies"))
 
     def test_web_evidence_cli_requires_its_app_and_source_modules(self):
         check_evidence_cli_members({})

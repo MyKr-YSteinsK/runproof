@@ -2,6 +2,17 @@
 
 从 [当前状态](../project/CURRENT_STATE.md) 读取主线检查、已验收能力和下一轮工作。首次接手先查 [根规则](../../AGENTS.md)。现行采证和历史版本的来源见 [阶段报告](../project/STAGE_CLOSEOUT.md#2026-12-10-收口) 和 [维护归档](../history/MAINTENANCE_ARCHIVE.md)。
 
+## 补交答卷与配置材料
+
+[退款操作](RUNBOOK.md#逐笔交接重试风险) · [配置操作](RUNBOOK.md#核对-configcenter-的三种处置) · [状态](../project/CURRENT_STATE.md#rpf-501504)。下列位置相对本机 `.local/`。
+
+| 要核对的问题 | 证据 |
+| --- | --- |
+| 选错顺序、缺件和多交怎么处理 | `rpf-501/before.json`、`rpf-501/checked.json`，沿用 `rpf-498/received-*.json`。 |
+| 分批补齐和错批拒收 | `rpf-501/verify-web.json`、`rpf-501/verify-web-missing.png`、`rpf-501/verify-web-restored.png` 与 `rpf-501/received.json`。 |
+| 同库同版本的配置能否合并 | `rpf-503/before.json`、`rpf-503/checks.json`，只读核对 `rpf-298/acceptance.json` 定位的两组隔离原件。 |
+| 接收目录与提交一致吗 | `rpf-501/packages-final.json`、`rpf-501/index-acceptance.json`、`rpf-501/replay.json`、`rpf-501/delivery.json` 和 `rpf-501/evidence-index.json`。各任务的命令、退出码和日志在 `rpf-501/` 至 `rpf-504/`。 |
+
 ## 逐笔交接重试风险
 
 [操作手册](RUNBOOK.md#逐笔交接重试风险) · [本批状态](../project/CURRENT_STATE.md#rpf-498500)。以下路径相对本机 `.local/rpf-498/`，清单仅供维护者留存。

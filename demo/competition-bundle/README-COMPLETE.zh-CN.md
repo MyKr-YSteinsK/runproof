@@ -34,6 +34,8 @@ $index = '.local/rpf-463/host-index.json'
 
 持有私有索引时，逐笔核对后展开重发清单，选原批次的 `turns` 目录查漏交与错位，或用「散件」比对内容。清单只给复核人。用 `& $py -E -S -B -m demo.refund_followup --help` 查看参数。提供原件目录、manifest.json 指纹和每份答卷的 `--reply 文件 指纹`。用 `--check 清单文件 指纹` 独立复算。改版清单还需 `--versions`，顺序为旧版、新版、可选复测。退出 2 表示有记录，含后来改对的建议。0 表示没有此类记录，3 表示拒收。任何结果都不授权再次退款。
 
+收到退款清单时，先核对私有索引，点「接收私有清单」，填入另行取得的清单指纹。答卷按文件内容匹配，可分次补齐。也可用 `& $py -E -S -B -m demo.refund_followup $received $pin --receive followup.json $listPin --files second.json first.json`，替换原目录、manifest.json 指纹、清单及指纹和答卷路径。按 `missing_replies` 补答卷，按 `turn` 和 `missing_files` 补原件。
+
 多份答卷一致答错时，点「复测 … 道共同错题」。先查结果不明仍建议重试的退款。三份中仅两份重复误判时仍归分歧。复核共同错题请在 `demo.refund_retest` 的参数中加入 `--shared`，导出时使用 `.local/rpf-493/` 下的新文件。一次可在网页中比较最多三份同一任务的运行记录，选中一份查看错题并保存相应的核对单。文件相同不能证明有多次独立支持。
 
 要复测分歧，在横向核对后点「用 … 道分歧题复测」。选「一次跑两份」可下载匿名任务，按页面所示路径保存后复制本地命令。默认 Python 不需要额外框架。收回 `pair.json` 和独立指纹后核对。中断时可用 `focused.json` 和专项指纹「从专项继续，只补整批」。使用原任务、相同设置及版本，保存到新目录。独立复算时按原顺序指定原答卷，使用 `--pair FILE SHA256` 选择成对运行记录，再用 `--check-record FILE SHA256` 核对复测核对单。
@@ -90,6 +92,8 @@ $index = '.local/rpf-463/host-index.json'
 调查报告按四项记录故障进度。若已登记写入意图、故障事件尚未落盘，触发与观察均显示未知。退款收据仍可单独核验。只读打开保留原始运行状态。
 
 收到 ConfigCenter 保存材料时，在调查页展开「核对 ConfigCenter 保存」。填入原请求号与可信摘要，选原意图和可选快照。本机 Python 从文件核对已保存、已回滚或待人工，保存材料可在服务停止后独立复核。
+
+收到三格配置对照目录时，将其放在 `app/.local/` 下。从 `app/` 运行 `& $py -E -S -B -X utf8 -m demo.config_save_comparison $configComparison --expect-index-sha256 $configIndexPin --diagnose --summary zh-CN`。前两个变量分别指向 CPython 和三格目录，最后一个是另行取得的 comparison.json 指纹。按 `file_issues` 补交或更换原文件。同一目标与写前版本可能有不同配置项，请按原请求号分别核对。退出 0 仍须逐格查看是否需要人工，退出 3 表示拒收。
 
 复核成功时，`CONTENT_CHECKED_LOCAL` 表示报告通过内容检查，`VERIFIED_ANCHORED` 还表示其摘要与提供的独立锚一致。任务完成由成功 Witness 核验。签发者为 `NOT_ESTABLISHED`。旧诊断与 Witness 请使用生成它们的工程包或匹配的源码版本。
 
