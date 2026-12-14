@@ -21,6 +21,9 @@
 .rf-lookup input { display: block; max-width: 100%; margin-top: 6px; }
 .rf-lookup [role=status] { color: #046057; font-weight: 650; }
 .rf-inbox button { min-height: 44px; }
+.rf-inbox .dq-files { background: #ecf6f4; color: #143f46; border-color: #c3ded9; }
+.rf-inbox .dq-files .dq-distribute section { background: white; min-width: 0; overflow-wrap: anywhere; }
+.rf-inbox .dq-files .dq-distribute h3 { color: #145866; }
 .rf-inbox [role=alert] { margin-top: 12px; color: #942707; }
 .rf-inbox .dq-result code { color: #30585a; margin-bottom: 12px; }
 .rf-answer { display: grid; grid-template-columns: minmax(210px, 32%) minmax(0, 1fr); border-radius: 12px; margin-top: 14px; border: 1px solid #d2e1e1; }

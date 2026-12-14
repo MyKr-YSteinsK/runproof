@@ -314,6 +314,17 @@ export async function checkDecisions(t, { root, scratch, tab, server, until, run
   await setFile(refundTask, hash(await readFile(refundTask)), "#rf-file");
   await hit("#rf-open");
   await visible("#rf-count-3");
+  const refundSheet = join(scratch, "refund-sheet.html");
+  runPython("-m", "integrations.openjiuwen.answer_questions", refundTask, hash(await readFile(refundTask)),
+    "--save-sheet", refundSheet);
+  const expectedSheet = await readFile(refundSheet);
+  await hit(".rf-inbox .dq-files summary");
+  await visible("#dq-sheet");
+  assert.equal(await exists("#dq-task"), false);
+  await download("Download offline worksheet", "questions-" + hash(expectedSheet).slice(0, 12) + ".html",
+    expectedSheet, 0, "received-refund.html", "#dq-sheet");
+  await hit(".rf-inbox .dq-files summary");
+  t.diagnostic("RPF-476 refund worksheet matches the independent CLI byte for byte");
   await hit("#rf-answer");
   await hit(".rf-answer input[value=hold]");
   assert.equal(await exists("#rf-finish"), false);
@@ -386,7 +397,7 @@ export async function checkDecisions(t, { root, scratch, tab, server, until, run
   await setFile(privateIndex, hash(await readFile(privateIndex)), "#rf-file");
   await hit("#rf-open");
   await visible("#rf-refused");
-  assert.equal(await exists("#rf-answer"), false);
+  assert.equal(await exists("#rf-answer, .rf-inbox .dq-files"), false);
   await hit("#rf-refused");
   await hit(".rf-numbers button");
   await visible("#rf-record:focus");

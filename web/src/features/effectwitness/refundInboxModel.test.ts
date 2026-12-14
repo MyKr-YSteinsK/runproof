@@ -3,6 +3,7 @@ import { canonicalJson } from "./canonicalJson";
 import { makeRefundDraft, makeRefundReply, previewRefundDraft } from "./refundAnswerModel";
 import { checkRefundAdvice, openRefundInput, refundSchema } from "./refundInboxModel";
 import { openHandout } from "./decisionFiles";
+import { prepareSheet } from "./decisionPages";
 import { evidenceSha256 } from "./productLocalApi";
 import practice from "./decisionPractice.json";
 
@@ -94,6 +95,18 @@ describe("private refund index", () => {
 });
 
 describe("answering public refunds", () => {
+  it("exports only a checked public handout, including a six-refund batch", async () => {
+    const input = await openRefundInput(await pinned(batch(6)));
+    const sheet = await prepareSheet(input, true);
+    const text = await sheet.file.text();
+    expect(text).toContain(await input.file.text());
+    expect(text).toContain(input.pin);
+    expect(text).not.toMatch(/six decisions|questions_sha256|session_id|receipts_after_close|<script src=/);
+    await expect(prepareSheet(input)).rejects.toThrow("INVALID_HANDOUT");
+    const host = await openRefundInput(await pinned(await hostIndex()));
+    await expect(prepareSheet(host, true)).rejects.toThrow("PUBLIC_ONLY");
+    await expect(prepareSheet({ ...input, pin: host.pin }, true)).rejects.toThrow("PIN_MISMATCH");
+  });
   it.each([1, 31, 36])("returns exactly %i anonymous actions in the recipient format", async n => {
     const input = await openRefundInput(await pinned(batch(n)));
     const reply = await makeRefundReply(input, answers(n));

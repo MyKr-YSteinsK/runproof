@@ -150,7 +150,11 @@ $runId = Read-Host '启动时保存的 run_id'
 
 在参考 Agent 页打开「试判六次超时」后选「连续退款」，或打开本机 `/effectwitness/workbench?view=decisions&mode=refunds`。这个入口一次接收 1～36 笔。原有「换题面」仍只接受固定六题。
 
-**只有公开题面时**，选上节的 `questions.json` 和单独收到的 SHA-256，再选一至三份完整答卷和各自的指纹。每份答卷用匿名编号对应动作。编号相同才能比较。任一份有问题，整组不显示分数。题号只是匿名排序，不能按它去拿原始事件文件。
+**只有公开题面时**，选上节的 `questions.json`，填写单独收到的文件指纹，点「核对批次」。题号只是匿名排序，不能按它去拿原始事件文件。
+
+- **自己作答**。只看当时的记录。没有确认结果就暂停写入，交给人工复核。可先跳过，稍后点「跳到首个未答」。答全后生成并下载答卷，把指纹另行交给收件人。改选后需重新生成。
+- **保存进度或补答**。离开前生成并下载草稿，另存指纹。再次打开同一题面，选草稿或待补答的动作表，填写相应指纹，先预览再替换。重复编号留空，漏题逐项补齐。草稿核对原题面指纹，普通动作表只能按编号匹配。补答后的文件是新答卷，保留原件，不要冒充原作者交回。
+- **核对答卷**。选一至三份完整答卷和各自的指纹。每份答卷用匿名编号对应动作。编号相同才能比较。任一份有问题，整组不显示分数。草稿不能用来评分。
 
 **维护者查原序号时**，保留上节的 `$received` 和清单指纹 `$pin`。在源码根、离线评审包根或带有 `demo/verify_refunds.py` 的完整网页包 `app/` 下操作。用带 SQLite 的 CPython 3.12 在接收目录旁生成一份私有索引，无需安装 SDK。文件应放在原件目录外，生成时用新文件名。收到现有索引时只执行第二条命令。
 
@@ -167,6 +171,23 @@ $index = '.local/rpf-463/host-index.json'
 3. 在有争议的建议旁点「查原第 2 笔事件」等按钮。按页面路径取对应的 `turns/02/events.jsonl`，选择文件核对。换一笔后需重新选择文件。事件文件匹配只说明字节和索引相符。完整业务核验仍需上面的重算命令。
 
 两份答卷都要求重发时，先看决定当时有没有可信读回。如果当时结果不明，保留原请求，停写并转人工。事后看到收据也不能授权重发。
+
+### 给别人一张离线题页
+
+核对公开题面后，展开「把同一套题交给其他人或 Agent」。给人选「下载离线题页」，给工具选「下载题面 JSON」。另行传递对应文件的指纹。维护者的私有索引、参考答案、原始事件和数据库始终留在本机。
+
+收到网页的人先用可信渠道提供的 SHA-256 核对文件，再用本机浏览器打开，无需安装 RunProof。每笔只选一个动作，答全后下载建议文件，另行传递答卷指纹。单页关闭后不保留进度。想中途存草稿，请在工作台打开同一份公开题面。
+
+维护者也可以用下列命令制作和复核网页。在源码根、离线评审包根或完整包的 `app/` 下，使用上文的 `$py`。`$questionsPin` 是公开题面的指纹，`$sheetPin` 是网页指纹，`$replyPin` 是收回答卷的指纹。各个输出文件必须使用新名字。输入或生成的文件都放在当前目录的 `.local/` 下。
+
+```powershell
+$questions = '.local/rpf-463/questions.json'
+& $py -E -S -B -X utf8 -m integrations.openjiuwen.answer_questions $questions $questionsPin --save-sheet .local/refunds.html
+& $py -E -S -B -X utf8 -m integrations.openjiuwen.answer_questions $questions $questionsPin --check-sheet .local/refunds.html $sheetPin
+& $py -E -S -B -X utf8 -m integrations.openjiuwen.answer_questions $questions $questionsPin --check-advice .local/reply.json $replyPin --explain zh-CN
+```
+
+最后一条只检查编号、动作和文件指纹。收据仍需维护者核对。用固定规则出对照答卷时，把最后一条中从 `--check-advice` 开始的部分改为 `--save-advice .local/readback.json`。已装对应 SDK 的源码环境可去掉 `-S`，再加 `--engine langgraph`、`--engine pydantic-ai` 或 `--engine openjiuwen --audit-dir .local/refund-audit`。这些入口只运行离线固定规则。六题练习另用下节的任务文件。
 
 ### 先做六题再核对建议
 

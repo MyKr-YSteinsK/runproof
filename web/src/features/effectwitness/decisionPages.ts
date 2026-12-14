@@ -18,11 +18,24 @@ export async function renderPage(template: string, fields: Record<string, string
   return { file, pin: await evidenceSha256(await file.arrayBuffer()) };
 }
 
-export async function prepareSheet(input: Handout) {
-  const checked = await openHandout(input.file, input.pin);
+export async function prepareSheet(input: Handout, refunds = false) {
+  let checked: Handout, format = adviceSchema;
+  if (refunds) {
+    const { openRefundInput, refundSchema } = await import("./refundInboxModel");
+    const batch = await openRefundInput(input);
+    if (batch.index) throw new Error("PUBLIC_ONLY");
+    checked = batch;
+    format = refundSchema;
+  } else {
+    checked = await openHandout(input.file, input.pin);
+  }
   const template = await import("../../../../integrations/openjiuwen/decision_sheet.html?raw");
-  return renderPage(template.default, {
+  // Same selection as answer_questions.sheet, before substituting payloads.
+  const [keep, drop] = refunds ? ["/*batch*/", "/*six*/"] : ["/*six*/", "/*batch*/"];
+  const html = lf(template.default).split("\n").filter(line => !line.startsWith(drop))
+    .map(line => line.startsWith(keep) ? line.slice(keep.length) : line).join("\n");
+  return renderPage(html, {
     "<!--handout-->": (await checked.file.text()).replaceAll("<", "\\u003c"),
-    "<!--fingerprint-->": checked.pin, "<!--format-->": adviceSchema,
+    "<!--fingerprint-->": checked.pin, "<!--format-->": format,
   }, maxEvidenceBytes);
 }

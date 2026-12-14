@@ -7,6 +7,7 @@ import { checkRefundAdvice, openRefundInput } from "./refundInboxModel";
 import type { RefundInput } from "./refundInboxModel";
 import { RefundLookup } from "./RefundLookup";
 import { RefundAnswer } from "./RefundAnswer";
+import { DecisionShare } from "./DecisionShare";
 import type { Reviewed } from "./decisionAssessment";
 import "./refundInbox.css";
 
@@ -71,6 +72,7 @@ function RefundBatch({ input, l }: { input: RefundInput; l: Label }) {
     {!answering && <AdviceForm l={l} read={files => checkRefundAdvice(input, files)} allowSingle>
       {(review, labels) => <RefundResults review={review} input={input} locate={locate} l={l} labels={labels} />}
     </AdviceForm>}
+    {!input.index && <DecisionShare input={input} l={l} refunds />}
   </>;
 }
 

@@ -12,7 +12,7 @@ An **Agent Reliability** project for tool calls that change business state. A re
 
 With only `agent-task.json` and a reply, [check the six answers before returning them](docs/项目源文件/RUNBOOK.md#先做六题再核对建议) using `--check-advice` with `--explain en-US`. This checks the format and task identity. Grading requires both original scenarios.
 
-[Review a refund batch in the workbench](docs/项目源文件/RUNBOOK.md#在工作台查连续退款). Compare up to three replies with the public handout. Use the private index to find the original request and match its event file.
+[Work through a refund batch](docs/项目源文件/RUNBOOK.md#在工作台查连续退款). Answer up to 36 anonymous cases, save a draft in the workbench or send one offline HTML worksheet. Compare up to three replies. Only the maintainer needs the private index to locate the original events.
 
 For other projects, choose **Other projects** in the timeout exercise. Compare two or three replies with a maintainer-verified reference and search by request ID. The [standalone tool](docs/项目源文件/RUNBOOK.md#独立核对多份建议) also works with standard Python or openJiuwen. Neither path authorizes writes.
 

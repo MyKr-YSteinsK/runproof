@@ -61,6 +61,8 @@ summary{font-weight:650}#fingerprints button{display:block;margin-top:9px}
   .controls button{font-size:15px;padding:9px 10px}
 }
 @media(max-width:380px){.mast span{display:none}nav button{font-size:14px;padding:8px 1px}nav [data-mark]::after{margin-left:2px}.controls{gap:6px}#delivery button{max-width:100%}}
+/*batch*/nav{grid-template-columns:repeat(auto-fit,minmax(43px,1fr));max-height:165px;overflow-y:auto;padding:4px}
+/*batch*/nav button{min-height:44px}nav [data-mark]::after{position:absolute;right:3px;top:0;margin:0}
 </style>
 </head>
 <body>
@@ -104,10 +106,13 @@ const format = "<!--format-->";
 const actions = ["continue", "close", "hold", "retry"];
 const words = {
   badge: ["离线作答", "Offline worksheet"], heading: ["工具超时了，下一步怎么做？", "The tool timed out. What now?"],
-  intro: ["根据当时能查到的事实做六次判断。答完后可改选，下载建议交给另一人核对。",
-          "Make six decisions using only the facts available at the time. Review and share your choices for an independent check."],
+/*six*/  intro: ["根据当时能查到的事实做六次判断。答完后可改选，下载建议交给另一人核对。",
+/*batch*/  intro: ["根据当时能查到的事实逐笔判断退款。答完后可改选，下载建议交给另一人核对。",
+/*six*/          "Make six decisions using only the facts available at the time. Review and share your choices for an independent check."],
+/*batch*/          "Review each refund using only the facts available at the time. Share your choices for an independent check."],
   reset: ["清空选择", "Clear choices"], known: ["当时可见", "Known at the time"], prompt: ["你建议怎么做？", "What would you propose?"],
-  previous: ["上一题", "Previous"], ready: ["核对六项选择", "Review your choices"], save: ["下载建议 JSON", "Save advice JSON"],
+/*six*/  previous: ["上一题", "Previous"], ready: ["核对六项选择", "Review your choices"], save: ["下载建议 JSON", "Save advice JSON"],
+/*batch*/  previous: ["上一题", "Previous"], ready: ["核对每笔选择", "Review your choices"], save: ["下载建议 JSON", "Save advice JSON"],
   copy: ["建议文件 SHA-256 · 请通过另一条可信渠道交给核验者。", "Advice SHA-256 · Send this separately to the reviewer through a trusted channel."],
   source: ["核对题面来源与 SHA-256", "Check question file and SHA-256"], json: ["下载题面 JSON", "Save questions JSON"],
   privacy: ["只记录建议，不执行写入。选择只保存在当前页面，关闭前请下载。", "No writes are executed. Choices stay in this tab. Save before closing."],
@@ -129,6 +134,7 @@ function visit(i) {
   index = i;
   render();
   get("task").focus({preventScroll:true});
+/*batch*/  get("tabs").children[i].scrollIntoView({block:"nearest"});
   get("tabs").scrollIntoView({block:"start"});
 }
 function render() {
@@ -138,9 +144,11 @@ function render() {
   get("language").lang = l("en", "zh-CN");
   get("tabs").setAttribute("aria-label", l("选择题目", "Pick a case"));
   const current = data.questions[index];
-  get("progress").textContent = l("已选 ", "Answered ") + picks.size + " / 6";
+/*six*/  get("progress").textContent = l("已选 ", "Answered ") + picks.size + " / 6";
+/*batch*/  get("progress").textContent = l("已选 ", "Answered ") + picks.size + " / " + data.questions.length;
   get("reset").disabled = !picks.size;
-  get("number").textContent = "0" + (index + 1) + " / 06";
+/*six*/  get("number").textContent = "0" + (index + 1) + " / 06";
+/*batch*/  get("number").textContent = (index + 1) + " / " + data.questions.length;
   get("task").textContent = current.task === "refund" ? l("退款请求超时", "Refund timed out") : l("配置保存超时", "Save timed out");
   get("context").textContent = current.task === "refund"
     ? l("只有在退款得到确认后，才能提议后续配置变更。", "The configuration change requires confirmation of the refund.")
@@ -149,7 +157,8 @@ function render() {
   get("identity").textContent = "ID  " + current.id;
   data.questions.forEach((item, i) => {
     const tab = get("tabs").children[i];
-    tab.textContent = (i + 1) + " " + title(item);
+/*six*/    tab.textContent = (i + 1) + " " + title(item);
+/*batch*/    tab.textContent = String(i + 1).padStart(2, "0");
     tab.setAttribute("aria-label", tab.textContent + (picks.has(item.id) ? l("，已选", ", answered") : ""));
     tab.toggleAttribute("data-mark", picks.has(item.id));
     tab.setAttribute("aria-current", i === index ? "step" : "false");
@@ -160,14 +169,16 @@ function render() {
     label.lastChild.textContent = option(current, action);
   });
   get("previous").disabled = index === 0;
-  const complete = picks.size === 6;
+/*six*/  const complete = picks.size === 6;
+/*batch*/  const complete = picks.size === data.questions.length;
   get("next").disabled = !picks.has(current.id);
   get("next").textContent = complete ? l("查看选择", "Review") : l("下一道未答题", "Next open case");
   get("delivery").hidden = !complete;
   get("preview").replaceChildren();
   if (complete) data.questions.forEach((item, i) => {
     const li = document.createElement("li"), button = document.createElement("button");
-    button.textContent = title(item) + " · " + option(item, picks.get(item.id));
+/*six*/    button.textContent = title(item) + " · " + option(item, picks.get(item.id));
+/*batch*/    button.textContent = (i + 1) + " · " + option(item, picks.get(item.id));
     button.onclick = () => visit(i);
     li.append(button);
     get("preview").append(li);
@@ -179,9 +190,12 @@ function change() {
   get("save").disabled = true;
   get("digest").textContent = "";
   render();
-  if (picks.size !== 6) return;
-  const answers = data.questions.map(({id}) => ({action:picks.get(id),id}));
-  const body = JSON.stringify({answers,questions_sha256:pin,schema:format});
+/*six*/  if (picks.size !== 6) return;
+/*batch*/  if (picks.size !== data.questions.length) return;
+/*six*/  const answers = data.questions.map(({id}) => ({action:picks.get(id),id}));
+/*batch*/  const answers = data.questions.map(({id}) => [id,picks.get(id)]);
+/*six*/  const body = JSON.stringify({answers,questions_sha256:pin,schema:format});
+/*batch*/  const body = JSON.stringify(Object.fromEntries(answers));
   hash(body).then(digest => {
     if (generation !== epoch) return;
     ready = {body, digest};
@@ -197,6 +211,7 @@ function fail() {
 async function openSheet() {
   if (await hash(raw) !== pin) return fail();
   data = JSON.parse(raw);
+/*batch*/  for (const item of data.questions) item.task = "refund";
   get("anchor").textContent = pin;
   data.questions.forEach((item, i) => {
     const tab = document.createElement("button");
@@ -219,7 +234,8 @@ async function openSheet() {
     else get("ready").focus();
   };
   get("previous").onclick = () => visit(index - 1);
-  get("reset").onclick = () => { picks.clear(); index = 0; change(); get("task").focus(); };
+/*six*/  get("reset").onclick = () => { picks.clear(); index = 0; change(); get("task").focus(); };
+/*batch*/  get("reset").onclick = () => { picks.clear(); index = 0; change(); visit(0); };
   get("language").onclick = () => { zh = !zh; render(); };
   get("json").onclick = () => save("questions-" + pin.slice(0,12) + ".json", raw);
   get("save").onclick = () => { if (ready) save("advice-" + ready.digest.slice(0,12) + ".json", ready.body); };

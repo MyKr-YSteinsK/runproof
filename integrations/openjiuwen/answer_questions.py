@@ -127,13 +127,17 @@ def propose(data, strategy, pin):
 
 def sheet(raw):
     """A standalone answer form receives only the validated handout and its hash."""
-    q.read_handout(raw)
+    handout = q.read_handout(raw, allow_refunds=True)
+    batch = handout["schema"] == q.REFUND_SCHEMA
     template = Path(__file__).with_name("decision_sheet.html").read_text(encoding="utf-8")
+    # Choose the format before inserting data. Keep the original six-case page byte-identical.
+    keep, drop = ("/*batch*/", "/*six*/") if batch else ("/*six*/", "/*batch*/")
+    template = "\n".join(line.removeprefix(keep) for line in template.split("\n") if not line.startswith(drop))
     body = raw.decode("ascii").replace("<", "\\u003c")
     return (template.replace("<!--handout-->", body)
             .replace("<!--fingerprint-->", sha256(raw).hexdigest())
             .replace("/* wording */", q.wording())
-            .replace("<!--format-->", q.ADVICE).encode("utf-8"))
+            .replace("<!--format-->", q.REFUND_SCHEMA if batch else q.ADVICE).encode("utf-8"))
 
 
 def public_task(raw):

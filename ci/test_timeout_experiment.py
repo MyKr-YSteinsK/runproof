@@ -1154,6 +1154,21 @@ class CompetitionStartupTests(unittest.TestCase):
             reply.write_bytes(raw)
             self.assertEqual(self.check_public_reply(agent, task, reply), (3, {"status": "REJECTED", "reason": reason}))
 
+    def test_refund_worksheet_is_public_and_uses_the_original_question_order(self):
+        from integrations.openjiuwen import answer_questions as agent
+
+        for n in (1, 6, 31, 36):
+            raw = canonical(self.refund_assignment(n))
+            page = agent.sheet(raw)
+            self.assertIn(b'type="application/json">' + raw + b'</script>', page)
+            self.assertIn(sha256(raw).hexdigest().encode(), page)
+            self.assertLess(len(page), agent.q.LIMIT)
+            for forbidden in (b"/*batch*/", b"/*six*/", b"session_id", b"finding_at_decision", b"questions_sha256",
+                              b"Make six decisions", b"receipts_after_close", b"picks.size === 6"):
+                self.assertNotIn(forbidden, page)
+        with self.assertRaisesRegex(ValueError, "INVALID_QUESTIONS"):
+            agent.sheet(canonical(self.refund_assignment(1) | {"receipts_after_close": {}}))
+
     def test_question_sheet_includes_the_exact_handout_without_answer_or_case_history(self):
         from demo import decision_questions as q
         from integrations.openjiuwen import answer_questions as agent

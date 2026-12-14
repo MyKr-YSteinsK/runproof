@@ -2,6 +2,17 @@
 
 从 [当前状态](../project/CURRENT_STATE.md) 读取主线检查、已验收能力和下一轮工作。首次接手先查 [根规则](../../AGENTS.md)。现行采证和历史版本的来源见 [阶段报告](../project/STAGE_CLOSEOUT.md#2026-12-10-收口) 和 [维护归档](../history/MAINTENANCE_ARCHIVE.md)。
 
+## 匿名退款作答与离线交还
+
+[操作手册](RUNBOOK.md#在工作台查连续退款) · [只发一张网页](RUNBOOK.md#给别人一张离线题页)。以下为本机合成样本。只向答题方提供公开题面或题页及单独的指纹。
+
+| 要核对的事 | 本机原件或记录 |
+| --- | --- |
+| 31 题是否答全，是否能续答 | `.local/rpf-473/repro.json`、`guest-31.json`、`peers.log`，以及 `.local/rpf-474/reopen.json`、`resume-31.json`。两次答卷指纹相同。 |
+| 三套 SDK 到底跑了什么 | `.local/rpf-475/sdk-only/sdk.json`、`sdk-calls.json` 记录六次实际调用。上一层 `judged.json` 保存独立对照、命令、退出码与错误编号。 |
+| 一张网页能不能用 | `.local/rpf-476/mobile-guest/refund.html`、`mobile.json`、`mobile-phone.png`、`independent-sheet.log`、`edited-page.log`。窄屏为桌面浏览器模拟。 |
+| 最终交付 | `.local/rpf-473/packages-final.json`、`index-acceptance.json`、`delivery.json`。四份 Plan 在各自任务目录的 `plan.json`。 |
+
 ## 工作台收件与原件定位
 
 [收取退款答卷](RUNBOOK.md#在工作台查连续退款) · [核对其他项目](RUNBOOK.md#独立核对多份建议)。下列记录复用上一批的合成原件。私有索引只交给维护者。

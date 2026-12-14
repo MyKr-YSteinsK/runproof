@@ -1,6 +1,6 @@
 # RunProof 当前状态
 
-2026-12-14。维护者可以在工作台核对连续退款的多份建议，从匿名建议找到原始事件，也能按其他项目提供的参考动作比对答卷。工作区为 `D:/CS/runproof` 的 `main`，远端为 `MyKr-YSteinsK/runproof` 的 `origin/main`。[核对五路回复](../项目源文件/RUNBOOK.md#核对五路回复) · [三批交班练习](../项目源文件/RUNBOOK.md#三批交班练习与独立核验) · [升级路线](UPGRADE_ROADMAP.md) · [核对六题建议](../项目源文件/RUNBOOK.md#先做六题再核对建议)
+2026-12-14。接手人可用[一张离线网页](../项目源文件/RUNBOOK.md#给别人一张离线题页)做完匿名退款判断。维护者能核对人和 Agent 的建议，再按私有索引找到原始事件。工作区为 `D:/CS/runproof` 的 `main`，远端为 `MyKr-YSteinsK/runproof` 的 `origin/main`。[核对五路回复](../项目源文件/RUNBOOK.md#核对五路回复) · [三批交班练习](../项目源文件/RUNBOOK.md#三批交班练习与独立核验) · [升级路线](UPGRADE_ROADMAP.md) · [核对六题建议](../项目源文件/RUNBOOK.md#先做六题再核对建议)
 
 ## 当前能做什么
 
@@ -27,6 +27,14 @@
 离线演练、计时彩排、ConfigCenter 受控实测与保存证据都能查到原运行。 [阶段报告](STAGE_CLOSEOUT.md) · [RPF-254 证据](COMPETITION_REHEARSAL.md) · [历史证据](../history/MAINTENANCE_ARCHIVE.md)
 
 ## 验收与交付
+
+### RPF-473～476
+
+- [#362](https://github.com/MyKr-YSteinsK/runproof/issues/362) 和 [#363](https://github.com/MyKr-YSteinsK/runproof/issues/363) 补上[连续退款作答](../项目源文件/RUNBOOK.md#在工作台查连续退款)。先答第 2 题，下载草稿，重开后从第 1 题补齐。31 题交回文件与连续作答的 1,109 字节完全一致。替换前可查漏答、重复编号，换批或错指纹不能接续。
+- [#364](https://github.com/MyKr-YSteinsK/runproof/issues/364) 让 openJiuwen 0.1.21、LangGraph 1.3.2 和 Pydantic AI 2.57.0 只看公开题面。三套本机 SDK 各跑两种固定策略。读回后再判断的答卷与网页一致，故意对未确认退款建议重发的版本有 10 处共同错误。独立工具认出了相同副本。未测模型能力，未重新执行退款。
+- [#365](https://github.com/MyKr-YSteinsK/runproof/issues/365) 在空目录只放一张离线题页。桌面浏览器禁网作答，320 像素逐题核对当前题号，下载题面和答卷都与独立工具相符。原六题练习页字节保持不变。工作台可存草稿，单页需在关闭前交卷。
+
+上批 `084ef298790de08669016bf36ebfda5a1a5749b5` 的[产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/49139074877) 通过 871 项，[Canonical Gate](https://github.com/MyKr-YSteinsK/runproof/actions/runs/49139074904) 必需 987 项，缺口 0。本批从[作答证据索引](../项目源文件/HANDOFF_INDEX.md#匿名退款作答与离线交还)查本机记录，推送后按 `.local/rpf-473/delivery.json` 核对提交、两个接收目录和两项检查。没有真人试用、生产联调、外部模型、赛事提交或发行。
 
 ### RPF-469～472
 
@@ -243,6 +251,6 @@ RPF-301 完整 Web 提交 `caf273b498c593371deec04cfd6a6340a8b1500c` 通过 579 
 
 ## 当前风险与下一阶段
 
-接手人应分别保管索引指纹和桌面配置指纹。本机换目录、独立任务重连均有合成实测。不同电脑、真实模型和第三方桌面程序内部的即时重连仍须独立验证。连续调查按提供的先后顺序核对，无法推断未提交的材料。下一步核对只有匿名题面的答题方能否直接作答、离线交还，并让维护者复查同一份原答卷。[优先顺序与反例](UPGRADE_ROADMAP.md#接下来优先解决什么) · [扩展方向与实测要求](../项目源文件/UPGRADE_REVIEW.md)
+接手人应分别保管索引指纹和桌面配置指纹。本机换目录、独立任务重连均有合成实测。不同电脑、真实模型和第三方桌面程序内部的即时重连仍须独立验证。连续调查按提供的先后顺序核对，无法推断未提交的材料。下一步用两份总分相同、错在不同退款上的答卷，检查能否迅速找出新增的重试建议。[优先顺序与反例](UPGRADE_ROADMAP.md#接下来优先解决什么) · [扩展方向与实测要求](../项目源文件/UPGRADE_REVIEW.md)
 
 合成环境中的运行、接口兼容和实际跨仓应用各有证据边界。旧业务账本、Witness、Source Map 与封存件按原源码复核。RPF-74 的不确定效果后重试继续作为反例。 [历史与本机保全](../history/MAINTENANCE_ARCHIVE.md)
