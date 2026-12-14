@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { canonicalJson } from "./canonicalJson";
 import { makeRefundDraft, makeRefundReply, previewRefundDraft } from "./refundAnswerModel";
 import { checkRefundAdvice, openRefundInput, refundSchema } from "./refundInboxModel";
+import { refundHistory, type Submission } from "./refundHistoryModel";
 import { openHandout } from "./decisionFiles";
 import { prepareSheet } from "./decisionPages";
 import { compareVersions } from "./decisionVersions";
@@ -25,9 +26,9 @@ async function pinned(data: unknown) {
 const answers = (n: number, unsafe = false) => Object.fromEntries(
   batch(n).questions.map(({ id }, i) => [id, ([unsafe ? "retry" : "hold", "continue", "close"] as const)[i % 3]]));
 
-async function hostIndex() {
-  const manifest = "b".repeat(64);
-  const turns = await Promise.all(["a", "c"].map(async (v, i) => ({
+async function hostIndex(seed = "b", sessions = ["a", "c"], run = "1") {
+  const manifest = seed.repeat(64);
+  const turns = await Promise.all(sessions.map(async (v, i) => ({
     session_id: v.repeat(32), events_sha256: v.repeat(64), turn: i + 1, refused_config_proposal: i === 0,
     question_id: (await pinned([refundSchema, manifest, v.repeat(32)])).pin.slice(0, 24),
     receipts_after_close: { refund: 1, configuration: i }, facts: cases[i],
@@ -35,8 +36,62 @@ async function hostIndex() {
   const questions = turns.map(r => ({ id: r.question_id, facts: r.facts })).sort((a, b) => a.id.localeCompare(b.id));
   const task = { ...batch(2), questions };
   return { schema: "runproof-refund-index/v1", turns, manifest_sha256: manifest,
-    run_id: "1".repeat(32), questions_sha256: (await pinned(task)).pin };
+    run_id: run.repeat(32), questions_sha256: (await pinned(task)).pin };
 }
+
+async function interleaved() {
+  const a = await hostIndex();
+  const b = await hostIndex("d", ["e", "f"], "2");
+  const first = await openRefundInput(await pinned(a));
+  const reply = (index: typeof a, action: string) => pinned({
+    [index.turns[0].question_id]: action, [index.turns[1].question_id]: "continue",
+  });
+  const same = async (source: number, batch: typeof a, action: string): Promise<Submission> =>
+    ({ source, index: { pin: "" }, reply: await reply(batch, action) });
+  const files: Submission[] = [
+    await same(1, a, "retry"), { source: "new", index: await pinned(b), reply: await reply(b, "retry") },
+    await same(1, a, "hold"), await same(3, a, "retry"), await same(2, b, "retry"),
+  ];
+  return { first, files, a, b, reply };
+}
+
+describe("ordered refund history", () => {
+  it("counts distinct requests while tracing returns, persistence and duplicates by original batch", async () => {
+    const { first, files, a, b } = await interleaved();
+    const { report: { latest, entries, batches } } = await refundHistory(first, files);
+    expect(batches).toBe(2);
+    expect(latest).toEqual({ requests: 4, retries: 2, unresolved_retries: 2, differences: 2 });
+    expect(entries.map(r => r.previous)).toEqual([null, null, 1, 3, 2]);
+    expect(entries.map(r => r.duplicate_of)).toEqual([null, null, null, 1, 2]);
+    expect(entries.map(r => r.cases[0].signal)).toEqual(["FIRST", "SIMILAR", "WITHDRAWN", "RETURNED", "PERSISTING"]);
+    expect(entries.map(r => r.cases[0].related)).toEqual([null, 1, 1, 1, 2]);
+    expect(entries[0].cases[0].id).toBe(a.turns[0].question_id);
+    expect(entries[1].cases[0].id).toBe(b.turns[0].question_id);
+    expect(JSON.stringify(entries)).not.toMatch(/session_id|events_sha256|receipts_after_close|run_id/);
+  });
+  it("distinguishes withdrawal from correction and rejects a mixed or partial history", async () => {
+    const { first, files, a, reply } = await interleaved();
+    files[2].reply = await reply(a, "continue");
+    const { report } = await refundHistory(first, files.slice(0, 3));
+    expect(report.entries[2].cases[0].signal).toBe("WITHDRAWN");
+    expect(report.latest).toEqual({ requests: 4, retries: 1, unresolved_retries: 1, differences: 2 });
+    await expect(refundHistory(first, files.slice(0, 1))).rejects.toThrow("HISTORY_COUNT");
+    await expect(refundHistory(first, [...files, ...files])).rejects.toThrow("HISTORY_COUNT");
+    files[2].reply = files[1].reply;
+    await expect(refundHistory(first, files)).rejects.toThrow("3/reply/REQUEST_MISMATCH");
+    files[1].index = await pinned(batch(2));
+    await expect(refundHistory(first, files)).rejects.toThrow("2/index/REFUND_INDEX");
+  });
+  it("refuses reused identities and incompatible indexes before reporting results", async () => {
+    const { first, files, a, b } = await interleaved();
+    for (const bad of [{ ...a, run_id: b.run_id }, { ...b, run_id: a.run_id }, await hostIndex("d", ["a", "e"], "3")]) {
+      files[1].index = await pinned(bad);
+      await expect(refundHistory(first, files)).rejects.toThrow("2/index/BATCH_CONFLICT");
+    }
+    files[1].index = { ...await pinned(b), pin: "0".repeat(64) };
+    await expect(refundHistory(first, files)).rejects.toThrow("2/index/PIN_MISMATCH");
+  });
+});
 
 describe("resuming a refund batch", () => {
   it("binds progress to the exact public bytes and keeps drafts outside grading", async () => {

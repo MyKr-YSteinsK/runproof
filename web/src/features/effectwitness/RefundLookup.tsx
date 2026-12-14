@@ -35,7 +35,7 @@ export function RefundLookup({ turns, turn, locate, l }: {
   </section>;
 }
 
-function EventRecord({ row, l }: { row: RefundTurn; l: Label }) {
+export function EventRecord({ row, l }: { row: RefundTurn; l: Label }) {
   const { outcome, reset, check } = useFileCheck<void>();
   const later = row.receipts_after_close;
   const path = "turns/" + String(row.turn).padStart(2, "0") + "/events.jsonl";

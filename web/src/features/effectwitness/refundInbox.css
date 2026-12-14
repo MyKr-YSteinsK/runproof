@@ -1,4 +1,17 @@
 .rf-inbox > form > .dq-input, .rf-source, .rf-risk { margin-block: 16px; }
+.rf-history { margin: 16px 0; display: grid; gap: 14px; overflow-wrap: anywhere; }
+.rf-history > *, .rf-history .dq-inputs > * { min-width: 0; }
+.rf-history select { margin: 6px 0 10px; display: block; max-width: 100%; font: inherit; padding: 8px; border: 1px solid #94b9bb; border-radius: 7px; }
+.rf-entry { background: #f6faf9; border: 1px solid #c2dcd9; border-radius: 12px; padding: 14px; }
+.rf-entry > summary { color: #154d4a; font-weight: 650; cursor: pointer; }
+.rf-entry .dq-inputs { margin-top: 10px; }
+.rf-entry code { display: block; white-space: normal; overflow-wrap: anywhere; }
+.rf-findings { display: grid; gap: 8px; padding: 0; list-style: none; }
+.rf-findings li { min-width: 0; border-top: 1px solid #c2dcd9; padding: 12px 0 2px; }
+.rf-findings strong[data-risk=true] { color: #973f10; }
+.rf-findings button { margin-top: 8px; }
+.rf-history .rf-risk { margin: 0; }
+.rf-history .dq-filter { gap: 8px; padding: 0; flex-wrap: wrap; }
 .rf-source, .rf-risk { border-radius: 9px; background: #e6f5ef; color: #114e47; padding: 13px 16px; overflow-wrap: anywhere; }
 .rf-risk { font-weight: 650; }
 .rf-risk[data-danger=true] { background: #ffeddc; color: #8a380f; }
@@ -13,12 +26,12 @@
 .rf-numbers button { font: 600 14px var(--mono); padding: 5px; }
 .rf-numbers [aria-pressed=true] { background: #115657; color: white; }
 .rf-numbers span { grid-column: 1/-1; }
-.rf-lookup .dq-source { margin: 16px 0 24px; scroll-margin-top: 85px; padding: clamp(14px,2vw,21px); }
+:is(.rf-lookup, .rf-findings) .dq-source { margin: 16px 0 24px; scroll-margin-top: 85px; padding: clamp(14px,2vw,21px); }
 .rf-lookup article:focus { outline: 2px solid #347970; outline-offset: 2px; }
 .rf-lookup article h3 { font-size: 17px; }
 .rf-lookup article > strong { color: #85430d; display: block; margin: 6px 0; }
 .rf-lookup label { display: block; font-weight: 650; margin-top: 10px; }
-.rf-lookup input { display: block; max-width: 100%; margin-top: 6px; }
+:is(.rf-lookup, .rf-findings) input { display: block; max-width: 100%; margin-top: 6px; }
 .rf-lookup [role=status] { color: #046057; font-weight: 650; }
 .rf-inbox button { min-height: 44px; }
 .rf-inbox .dv-report { margin: 18px 0; }

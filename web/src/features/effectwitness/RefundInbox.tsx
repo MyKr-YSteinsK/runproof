@@ -8,6 +8,7 @@ import { roles } from "./decisionVersions";
 import { checkRefundAdvice, openRefundInput } from "./refundInboxModel";
 import type { RefundInput } from "./refundInboxModel";
 import { RefundLookup } from "./RefundLookup";
+import { RefundHistory } from "./RefundHistory";
 import { RefundAnswer } from "./RefundAnswer";
 import { DecisionShare } from "./DecisionShare";
 import type { Reviewed } from "./decisionAssessment";
@@ -47,6 +48,7 @@ export default function RefundInbox({ l }: { l: Label }) {
 function RefundBatch({ input, l }: { input: RefundInput; l: Label }) {
   const [turn, select] = useState(1);
   const [answering, setAnswering] = useState(false);
+  const [history, setHistory] = useState(false);
   const locate = (n: number) => {
     select(n);
     requestAnimationFrame(() => document.getElementById("rf-record")?.focus());
@@ -61,7 +63,14 @@ function RefundBatch({ input, l }: { input: RefundInput; l: Label }) {
         <code>{l("公开题面", "Public handout")} SHA-256 · {input.index.questions_sha256}</code>
       </>}
     </details>
-    {input.index ? <RefundLookup turns={input.index.turns} turn={turn} locate={locate} l={l} /> :
+    {input.index && <div className="dq-filter" role="group" aria-label={l("核对范围", "Scope")}>
+      <button type="button" id="rf-single" aria-pressed={!history} onClick={() => setHistory(false)}>
+        {l("只查本批", "Single batch")}</button>
+      <button type="button" id="rf-history" aria-pressed={history} onClick={() => setHistory(true)}>
+        {l("跨批查重试", "Track retries across batches")}</button>
+    </div>}
+    {history ? <RefundHistory first={input} l={l} /> : input.index
+      ? <RefundLookup turns={input.index.turns} turn={turn} locate={locate} l={l} /> :
     <p role="status">{l("题号按匿名编号排列，与原始退款顺序无关。这里只核对题面事实和文件指纹，无法证明身份或业务结果。",
       "Numbers follow anonymous IDs, not the original refund order. These checks cover supplied facts and file digests only. Identity and business outcomes are unverified.")}</p>}
     {!input.index && <>
@@ -71,7 +80,7 @@ function RefundBatch({ input, l }: { input: RefundInput; l: Label }) {
       </div>
       <div hidden={!answering}><RefundAnswer input={input} l={l} /></div>
     </>}
-    {!answering && <AdviceForm l={l} read={files => checkRefundAdvice(input, files)} allowSingle
+    {!history && !answering && <AdviceForm l={l} read={files => checkRefundAdvice(input, files)} allowSingle
       versionLabels={roles.map(role => roleTitle(role, l))}>
       {(review, labels, versions) => versions
         ? <VersionReview input={input} l={l} replies={review.results.map(r => r.reply)}

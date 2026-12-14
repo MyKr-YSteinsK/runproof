@@ -468,6 +468,28 @@ export async function checkDecisions(t, { root, scratch, tab, server, until, run
   assert.equal(await exists("#rf-record [role=status]"), false);
   t.diagnostic("RPF-470 private index · original event digest checked · stale match cleared");
 
+  await hit("#rf-history");
+  await visible("#rh-source-2");
+  const originalTurns = JSON.parse(await readFile(privateIndex, "utf8")).turns;
+  const submitAgain = (action, n) => transfer("history-" + n, JSON.stringify({
+    [originalTurns[0].question_id]: "hold", [originalTurns[1].question_id]: action,
+  }), "#rh-reply-" + n);
+  await submitAgain("retry", 1);
+  await evaluate(field("#rh-source-2") + ".value='1';" + field("#rh-source-2") +
+    ".dispatchEvent(new Event('change',{bubbles:true}));true");
+  await submitAgain("hold", 2);
+  await hit("#rh-add");
+  await submitAgain("retry", 3);
+  await hit("#rh-check");
+  await visible("#rh-result");
+  assert.match(await evaluate(field("#rh-result-3") + ".innerText"), /Copy of 1[\s\S]*Retry returned/);
+  await hit("#rh-result-3 button");
+  await visible("#rh-result-3 #rf-record:focus");
+  await width(320);
+  await hit("#rh-remove");
+  assert.equal(await exists("#rh-result, #rf-record"), false);
+  t.diagnostic("RPF-482 repeated refund submission flagged with the returning retry and original event");
+
   await click(".dq-modes button", "Other projects");
   await visible("#peer-host");
   const project = JSON.stringify({ "shipment-18": "hold", "subscription-2": "close" });
