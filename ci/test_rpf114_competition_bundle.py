@@ -24,7 +24,9 @@ BATCH_FILES = BATCH_COMMANDS | {
 BATCH_MEMBERS = {f"{prefix}/{name}" for prefix in ("app", "source") for name in BATCH_FILES}
 REFUND_LOCK = "spikes/rpf-129/requirements-win-py312.lock"
 REFUND_LOCK_DIGEST = "3d218ec92d15b52eb58e795861da1be8fb54c0395d76637e1e4050d83eebcb6c"
+PAIR = "integrations/openjiuwen/refund_pair.py"
 REFUND_FILES = {
+    PAIR,
     "demo/verify_refunds.py", "demo/refund_history.py", "demo/refund_retest.py", "demo/openjiuwen_session.py", "demo/decision_questions.py",
     "demo/decision_replay.py", "demo/refund_report.py", "demo/refund_report.html", REFUND_LOCK,
 }
@@ -184,12 +186,17 @@ def check_refund_members(files):
             b"demo.verify_refunds" in files.get(prefix + "START_HERE.zh-CN.md", b"") for prefix in ("", "app/")):
         return
     retest = "demo/refund_retest.py"
+    needs_pair = any(prefix + PAIR in files or b"refund_pair" in files.get(prefix + retest, b"")
+                     for prefix in ("app/", "source/")) or any(
+        b"refund_pair" in files.get(prefix + "START_HERE.zh-CN.md", b"") for prefix in ("", "app/"))
     needs_retest = any(prefix + retest in files for prefix in ("app/", "source/")) or any(
         b"demo.refund_retest" in files.get(prefix + "START_HERE.zh-CN.md", b"") for prefix in ("", "app/"))
     history = "demo/refund_history.py"
     needs_history = any(prefix + history in files for prefix in ("app/", "source/")) or any(
         b"demo.refund_history" in files.get(prefix + "START_HERE.zh-CN.md", b"") for prefix in ("", "app/"))
     for path in REFUND_FILES | REFUND_RUNTIME | ANSWER_FILES | {PEER_TOOL}:
+        if path == PAIR and not needs_pair:
+            continue
         if path == retest and not needs_retest:
             continue
         if path == history and not needs_history:  # private-index bundles before cross-batch comparison
@@ -481,7 +488,11 @@ class AdmissionTests(unittest.TestCase):
         files = {f"{prefix}/{name}": lock if name == REFUND_LOCK else b"source"
                  for name in names for prefix in ("app", "source")}
         check_refund_members(files)
-        history = {name: data for name, data in files.items() if not name.endswith("/demo/refund_retest.py")}
+        manual = {k: v for k, v in files.items() if not k.endswith("/" + PAIR)}
+        check_refund_members(manual)
+        with self.assertRaisesRegex(ValueError, "^REFUND_VERIFIER_SOURCE_MISMATCH$"):
+            check_refund_members(manual | {"app/START_HERE.zh-CN.md": b"refund_pair"})
+        history = {name: data for name, data in manual.items() if not name.endswith("/demo/refund_retest.py")}
         check_refund_members(history)
         with self.assertRaisesRegex(ValueError, "^REFUND_VERIFIER_SOURCE_MISMATCH$"):
             check_refund_members(history | {"START_HERE.zh-CN.md": b"demo.refund_retest"})

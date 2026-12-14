@@ -7,6 +7,7 @@ from demo import verify_refunds as verify
 from demo.decision_replay import DECISIONS
 from integrations.openjiuwen.decision_handout import refund_task
 from integrations.openjiuwen.peer_risk import _load_pinned, _validate_reply
+from integrations.openjiuwen.refund_pair import task_for
 from runtime.runproof_runtime.effectwitness.policy_evaluation import _scoped
 from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical, digest
 from runtime.runproof_runtime.effectwitness.timeout_experiment import require, write_json
@@ -51,8 +52,10 @@ def _score(expected, replies, current, pin, selected):
 
 def evaluate(args):
     require(2 <= len(args.reply) <= 3, "ADVICE_COUNT")
-    require(len(args.export or []) + len(args.focus or []) == 1 and len(args.full or []) <= 1
-            and len(args.check_record or []) <= 1 and not (args.export and (args.full or args.check_record)),
+    export = args.export or args.export_pair
+    require(not (args.export and args.export_pair) and len(export or []) + len(args.focus or []) == 1
+            and len(args.full or []) <= 1
+            and len(args.check_record or []) <= 1 and not (export and (args.full or args.check_record)),
             "RETEST_MODE")
     rows = verify.review(args.folder, args.manifest)["cases"]
     expected = {row["question_id"]: DECISIONS[row["finding_at_decision"]] for row in rows}
@@ -63,10 +66,15 @@ def evaluate(args):
     task, mapping = select(public, replies, pins)
     require(mapping, "NO_DISAGREEMENTS")
     task_pin = digest(task)
-    if args.export:
-        target = _scoped(args.export[0], "rpf-487")
+    if export:
+        target = _scoped(export[0], "rpf-490" if args.export_pair else "rpf-487")
         require(target.suffix == ".json" and not target.is_relative_to(Path(args.folder).resolve()), "EXPORT_SCOPE")
         require(not target.exists(), "OUTPUT_EXISTS")
+        if args.export_pair:
+            paired = task_for(task, public)
+            write_json(target, paired)
+            return {"status": "PAIR_TASK_SAVED", "focus": len(mapping), "full": len(expected),
+                    "sha256": digest(paired), "writes_authorized": False}, 0
         write_json(target, task)
         return {"status": "FOCUS_SAVED", "questions": len(mapping), "sha256": task_pin,
                 "writes_authorized": False}, 0
@@ -103,6 +111,7 @@ def main(argv=None):
     parser.add_argument("--reply", action="append", nargs=2, metavar=("FILE", "SHA256"), required=True,
                         help="two or three complete source replies, in original order")
     parser.add_argument("--export", action="append", help="save only the public questions in a new .local/rpf-487/*.json")
+    parser.add_argument("--export-pair", action="append", help="save both public handouts in a new .local/rpf-490/*.json")
     parser.add_argument("--focus", action="append", nargs=3, metavar=("TASK_SHA256", "FILE", "SHA256"),
                         help="check the focused reply, exit 2 until a full reply is checked")
     parser.add_argument("--full", action="append", nargs=2, metavar=("FILE", "SHA256"),

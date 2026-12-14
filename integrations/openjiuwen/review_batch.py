@@ -2,7 +2,7 @@
 
 import argparse
 import asyncio
-from contextlib import redirect_stdout
+from contextlib import contextmanager, redirect_stdout
 from hashlib import sha256
 from importlib.metadata import version
 import json
@@ -60,6 +60,13 @@ def run_workflow(check_batch, audit_dir):
 
 
 def run_readonly_workflow(read, project, audit_dir):
+    with readonly_runner(audit_dir) as run:
+        return run(read, project)
+
+
+@contextmanager
+def readonly_runner(audit_dir):
+    """Initialize the pinned SDK once. Each call creates a separate workflow and session."""
     local = ROOT / ".local"
     audit_dir = Path(os.path.abspath(audit_dir))
     if audit_dir == local or not audit_dir.is_relative_to(local):
@@ -69,32 +76,36 @@ def run_readonly_workflow(read, project, audit_dir):
         raise ValueError("OUTPUT_EXISTS")
     metadata = timeout_jiuwen.environment()
     with redirect_stdout(sys.stderr), timeout_jiuwen.driver(audit_dir) as driver:
-        from openjiuwen.core.workflow import (
-            End, Start, Workflow, WorkflowComponent, WorkflowExecutionState, create_workflow_session,
-        )
+        yield lambda read, project: _invoke(driver, read, project, metadata["version"], audit_dir)
 
-        class Verify(WorkflowComponent):
-            async def invoke(self, inputs, session, context):
-                return {"payload": read()}
 
-        class Triage(WorkflowComponent):
-            async def invoke(self, inputs, session, context):
-                return {"review": project(inputs["payload"])}
+def _invoke(driver, read, project, sdk_version, audit_dir):
+    from openjiuwen.core.workflow import (
+        End, Start, Workflow, WorkflowComponent, WorkflowExecutionState, create_workflow_session,
+    )
 
-        workflow = Workflow()
-        workflow.set_start_comp("start", Start())
-        workflow.add_workflow_comp("verify", Verify())
-        workflow.add_workflow_comp("triage", Triage(), inputs_schema={"payload": "${verify.payload}"})
-        workflow.set_end_comp("end", End(), inputs_schema={"review": "${triage.review}"})
-        workflow.add_connection("start", "verify")
-        workflow.add_connection("verify", "triage")
-        workflow.add_connection("triage", "end")
-        session = create_workflow_session()
-        output = driver.runner.run(asyncio.wait_for(workflow.invoke({}, session), timeout=35))
-        if driver.blocked or output.state != WorkflowExecutionState.COMPLETED:
-            raise ValueError("WORKFLOW_REVIEW_INCOMPLETE")
+    class Verify(WorkflowComponent):
+        async def invoke(self, inputs, session, context):
+            return {"payload": read()}
+
+    class Triage(WorkflowComponent):
+        async def invoke(self, inputs, session, context):
+            return {"review": project(inputs["payload"])}
+
+    workflow = Workflow()
+    workflow.set_start_comp("start", Start())
+    workflow.add_workflow_comp("verify", Verify())
+    workflow.add_workflow_comp("triage", Triage(), inputs_schema={"payload": "${verify.payload}"})
+    workflow.set_end_comp("end", End(), inputs_schema={"review": "${triage.review}"})
+    workflow.add_connection("start", "verify")
+    workflow.add_connection("verify", "triage")
+    workflow.add_connection("triage", "end")
+    session = create_workflow_session()
+    output = driver.runner.run(asyncio.wait_for(workflow.invoke({}, session), timeout=35))
+    if driver.blocked or output.state != WorkflowExecutionState.COMPLETED:
+        raise ValueError("WORKFLOW_REVIEW_INCOMPLETE")
     return output.result["output"]["review"] | {
-        "engine": "openjiuwen", "sdk_version": metadata["version"], "audit_dir": str(audit_dir),
+        "engine": "openjiuwen", "sdk_version": sdk_version, "audit_dir": str(audit_dir),
     }
 
 

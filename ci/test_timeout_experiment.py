@@ -285,6 +285,90 @@ class CompetitionStartupTests(unittest.TestCase):
         self.assertEqual(self.retest(old, 3, "--export", target, *check, pin)["reason"], "RETEST_MODE")
         self.assertFalse(target.exists())
 
+    def pair_task(self):
+        from integrations.openjiuwen import decision_handout
+        good, retry, *_ = self.history_entries()
+        folder = self.root.parent / "rpf-490"
+        folder.mkdir()
+        self.enterContext(patch.object(decision_handout, "LOCAL", folder))
+        task = folder / "task.json"
+        entries = [retry, good]
+        saved = self.retest(entries, 0, "--export-pair", task)
+        self.assertEqual((saved["status"], saved["focus"], saved["full"]), ("PAIR_TASK_SAVED", 1, 4))
+        self.assertEqual(saved["sha256"], self.file_pin(task))
+        return entries, task
+
+    @staticmethod
+    def file_pin(path):
+        return sha256(path.read_bytes()).hexdigest()
+
+    def pair_run(self, task, name, code, *options, pin=None):
+        from integrations.openjiuwen import refund_pair
+        output = task.parent / name
+        with redirect_stdout(StringIO()) as stdout:
+            status = refund_pair.main([str(task), pin or self.file_pin(task), "--out", str(output), *map(str, options)])
+        result = strict(stdout.getvalue().encode())
+        self.assertEqual(status, code, result.get("reason"))
+        self.assertFalse(result["writes_authorized"])
+        self.assertEqual(result["provider_requests"], 0)
+        return output, result
+
+    def test_refund_pair_only_distributes_handouts_and_runs_each_once(self):
+        from integrations.openjiuwen import answer_questions as agent
+        entries, task = self.pair_task()
+        raw = task.read_bytes()
+        data = strict(raw)
+        self.assertEqual(set(data), {"schema", "focus", "full"})
+        for key in (b"session_id", b"receipts_after_close", b"strategy", b"supported", b"choices", b"events_sha256"):
+            self.assertNotIn(key, raw)
+        with patch.object(agent, "answer", wraps=agent.answer) as answer:
+            dest, result = self.pair_run(task, "run", 0, "--strategy", "control-hold-rollback")
+        self.assertEqual([v.args[:2] for v in answer.call_args_list],
+                         [(canonical(data[scope]), "control-hold-rollback") for scope in ("focus", "full")])
+        self.assertEqual(result["pair_sha256"], self.file_pin(dest / "pair.json"))
+        self.assertEqual(result["focused_sha256"], self.file_pin(dest / "focused.json"))
+        complete = strict((dest / "pair.json").read_bytes())
+        checkpoint = strict((dest / "focused.json").read_bytes())
+        self.assertEqual(complete["run"], result["run"])
+        self.assertEqual(complete["issuer"], "NOT_ESTABLISHED")
+        self.assertEqual(checkpoint, complete | {"status": "FOCUS_ONLY", "full": None})
+        self.assertEqual(self.retest(entries, 3, "--export-pair", task)["reason"], "OUTPUT_EXISTS")
+        self.assertEqual(self.retest(entries, 3, "--export-pair", task, "--export", task)["reason"], "RETEST_MODE")
+
+    def test_refund_pair_rejects_invalid_inputs_before_execution_and_preserves_outputs(self):
+        from integrations.openjiuwen import answer_questions as agent
+        _, task = self.pair_task()
+        data = strict(task.read_bytes())
+        dest, result = self.pair_run(task, "occupied", 0)
+        with patch.object(agent, "answer") as run:
+            self.assertEqual(self.pair_run(task, "occupied", 3)[1]["reason"], "OUTPUT_EXISTS")
+            self.assertEqual(self.pair_run(task, "failed", 3, pin="f"*64)[1]["reason"], "PACKET_DIGEST_MISMATCH")
+            for value in (data | {"focus": data["full"]}, data | {"private": {}},
+                          data | {"full": data["focus"], "focus": data["full"]},
+                          data | {"focus": data["focus"] | {"solutions": []}}):
+                task.write_bytes(canonical(value))
+                output, _ = self.pair_run(task, "failed", 3)
+                self.assertFalse(output.exists())
+            run.assert_not_called()
+        self.assertEqual(self.file_pin(dest / "pair.json"), result["pair_sha256"])
+
+    def test_refund_pair_second_failure_keeps_first_checkpoint_and_no_complete_record(self):
+        from integrations.openjiuwen import answer_questions as agent
+        _, task = self.pair_task()
+        actual = agent.answer
+        def fail_second(raw, *args, **kwargs):
+            if len(strict(raw)["questions"]) == 4:
+                if not (task.parent / "partial/focused.json").is_file():
+                    raise RuntimeError()
+                raise ValueError("SECOND_FAILED")
+            return actual(raw, *args, **kwargs)
+        with patch.object(agent, "answer", side_effect=fail_second):
+            dest, result = self.pair_run(task, "partial", 2)
+        self.assertEqual((result["status"], result["reason"]), ("INCOMPLETE", "SECOND_FAILED"))
+        self.assertFalse((dest / "pair.json").exists())
+        self.assertEqual(result["focused_sha256"], self.file_pin(dest / "focused.json"))
+        self.assertIsNone(strict((dest / "focused.json").read_bytes())["full"])
+
     def test_refund_peers_preserve_each_policy_without_an_ordered_winner(self):
         good, risk, wrong, _, _, _ = self.history_entries()
         report = self.history([risk, wrong, good], 2, "--peers")
