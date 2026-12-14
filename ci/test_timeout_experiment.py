@@ -141,7 +141,7 @@ class CompetitionStartupTests(unittest.TestCase):
     def followup(self, entries, code, *options):
         from demo import refund_followup
         out = StringIO()
-        args = entries[0][:2] + [part for entry in entries for part in ("--reply", *entry[2:])]
+        args = entries[0][:2] + [part for entry in entries if entry[2:] for part in ("--reply", *entry[2:])]
         with redirect_stdout(out), patch.object(jiuwen, "environment", side_effect=AssertionError("offline only")):
             rc = refund_followup.main([*args, *map(str, options)])
         result = strict(out.getvalue().encode())
@@ -151,6 +151,71 @@ class CompetitionStartupTests(unittest.TestCase):
             self.assertEqual(result["status"], "REJECTED")
             self.assertNotIn("requests", result)
         return result
+
+    def test_refund_receive_restores_order_from_a_trusted_list_and_reports_missing_slots(self):
+        good, retry, go, *_ = self.history_entries()
+        target = self.root.parent / "rpf-498" / "list.json"
+        target.parent.mkdir()
+        entries = [retry, good, retry]
+        expected = self.followup(entries, 2, "--versions", "--save", target)["sha256"]
+        receipt = ["--receive", target, expected]
+        folder = [good[:2]]
+        for files in ([good[2], retry[2]], [retry[2], retry[2], good[2]]):
+            verified = self.followup(folder, 2, *receipt, "--files", *files)
+            self.assertEqual(verified["status"], "VERIFIED_BY_RECOMPUTATION")
+            self.assertEqual(verified["sha256"], expected)
+        missing = self.followup(folder, 3, *receipt, "--files", good[2], go[2])
+        self.assertEqual(missing["missing_replies"], [{"slot": n, "sha256": retry[-1]} for n in (1, 3)])
+        self.assertEqual(missing["unexpected_files"], [2])
+        self.assertEqual(len(self.followup(folder, 3, *receipt)["missing_replies"]), 3)
+        extra = self.followup(folder, 3, *receipt, "--files", good[2], good[2], retry[2])
+        self.assertEqual(extra["unexpected_files"], [2])
+        self.assertEqual(self.followup(folder, 3, *receipt, "--files", "not-present")["file_position"], 1)
+        order = self.followup([good, retry, retry], 3, "--versions", "--check", target, expected)
+        self.assertTrue(order["order_mismatch"])
+        self.assertEqual(self.followup([good], 3, "--check", target, expected)["missing_replies"],
+                         missing["missing_replies"])
+
+    def test_refund_receive_rechecks_source_mode_and_rejects_tampered_or_mixed_inputs(self):
+        good, retry, _, other, *_ = self.history_entries()
+        folder = [good[:2]]
+        target = self.root.parent / "rpf-498" / "list.json"
+        target.parent.mkdir()
+        expected = self.followup([good], 0, "--save", target)["sha256"]
+        receipt = ["--receive", target, expected, "--files", good[2]]
+        self.followup(folder, 0, *receipt)
+        self.followup([other[:2]], 3, *receipt)
+        self.followup([retry], 3, *receipt)
+        for flags in (["--versions"], ["--save", self.root / "new.json"], ["--check", target, expected],
+                      ["--files", good[2], good[2], good[2]]):
+            self.followup(folder, 3, *receipt, *flags)
+        self.assertFalse((self.root / "new.json").exists())
+        doc = strict(target.read_bytes())
+        for changes in ({"reply_sha256": [None]}, {"schema": "wrong"}, {"writes_authorized": True},
+                        {"reply_sha256": [retry[3]]}, {"requests": [{}]}):
+            target.write_bytes(canonical(doc | changes))
+            self.followup(folder, 3, "--receive", target, self.file_pin(target), "--files", good[2])
+        self.assertEqual(self.followup(folder, 3, *receipt)["reason"], "DIGEST_MISMATCH")
+
+    def test_refund_receive_identifies_only_known_files_before_opening_databases(self):
+        from demo import openjiuwen_session
+        good, retry, *_ = self.history_entries()
+        target = self.root.parent / "rpf-498" / "list.json"
+        target.parent.mkdir()
+        pin = self.followup([retry], 2, "--save", target)["sha256"]
+        folder = Path(good[0]) / "turns/04"
+        with patch.object(openjiuwen_session, "evidence", side_effect=AssertionError("no database reads")):
+            (folder / "events.jsonl").write_bytes(b"changed")
+            self.assertEqual(self.recheck(Path(good[0]))["mismatched_files"], ["events.jsonl"])
+            (folder / "events.jsonl").unlink()
+            (folder / "ops.sqlite").unlink()
+            (folder / "do-not-print").write_bytes(b"private")
+            bad = self.followup([good[:2]], 3, "--receive", target, pin, "--files", retry[2])
+            self.assertEqual((bad["turn"], bad["missing_files"], bad["extra_files"]),
+                             (4, ["events.jsonl", "ops.sqlite"], 1))
+            self.assertNotIn("do-not-print", str(bad))
+            folder.rename(folder.with_name("elsewhere"))
+            self.assertEqual(self.recheck(Path(good[0]))["missing_turns"], [4])
 
     def test_refund_followup_matches_any_reply_without_counting_copies(self):
         good, retry, go, *_ = self.history_entries()

@@ -17,9 +17,10 @@ ERRORS = (ValueError, TypeError, KeyError, IndexError, AttributeError, Recursion
 
 
 class BadTurn(ValueError):
-    def __init__(self, number, reason):
+    def __init__(self, number, reason, **details):
         super().__init__(reason)
         self.turn = number
+        self.details = details
 
 
 def _reason(error):
@@ -51,7 +52,10 @@ def _manifest(root, pin):
     turns = doc["turns"]
     experiment.require(isinstance(turns, list) and 1 <= len(turns) <= session.MAX_TURNS, "SESSION_COUNT")
     names = {f"{i:02d}" for i in range(1, len(turns) + 1)}
-    experiment.require({p.name for p in _plain(root / "turns").iterdir()} == names, "SESSION_TURNS")
+    present = {p.name for p in _plain(root / "turns").iterdir()}
+    if names - present:
+        raise BadTurn(int(min(names - present)), "SESSION_TURNS", missing_turns=sorted(map(int, names - present)))
+    experiment.require(present == names, "SESSION_TURNS")
     return doc
 
 
@@ -72,9 +76,17 @@ def _preflight(root, turns):
             experiment.require(SESSION.fullmatch(key) and key not in seen, "DUPLICATE_OR_INVALID_SESSION")
             seen.add(key)
             experiment.require((row["case"], row["policy"]) in experiment.cell_keys("openjiuwen"), "TURN_INPUT")
-            experiment.require({p.name for p in folder.iterdir()} == FILES, "TURN_FILES")
+            present = {p.name for p in folder.iterdir()}
+            if present != FILES:
+                raise BadTurn(i, "TURN_FILES", missing_files=sorted(FILES - present),
+                              extra_files=len(present - FILES))
             pins = {name: sha256(_regular(folder / name)).hexdigest() for name in FILES}
-            experiment.require(item["files"] == pins, "TURN_FILE_MISMATCH")
+            if item["files"] != pins:
+                expected = item["files"]
+                changed = sorted(k for k in pins if not isinstance(expected, dict) or pins[k] != expected.get(k))
+                raise BadTurn(i, "TURN_FILE_MISMATCH", mismatched_files=changed)
+        except BadTurn:
+            raise
         except ERRORS as error:
             raise BadTurn(i, _reason(error)) from error
 
@@ -182,7 +194,7 @@ def main(argv=None):
     except ERRORS as error:
         report = {"status": "REJECTED", "reason": _reason(error)}
         if isinstance(error, BadTurn):
-            report["turn"] = error.turn
+            report.update(turn=error.turn, **error.details)
     print(canonical(report).decode())
     return 3 if report["status"] == "REJECTED" else 0
 

@@ -155,13 +155,10 @@ def make_tool(expected):
     return compare_peer_actions
 
 
-def _load_pinned(path, pin):
-    from hashlib import sha256
+def _read_local(path):
     from pathlib import Path
     import stat
 
-    if not re.fullmatch("[0-9a-f]{64}", pin):
-        raise ValueError("DIGEST_FORMAT")
     file = Path(path)
     if file.anchor.startswith(("\\\\", "//")):
         raise ValueError("LOCAL_FILE_REQUIRED")
@@ -175,10 +172,23 @@ def _load_pinned(path, pin):
         raw = handle.read(65537)
     if len(raw) > 65536:
         raise ValueError("INVALID_SIZE")
-    if sha256(raw).hexdigest() != pin:
-        raise ValueError("DIGEST_MISMATCH")
+    return raw
+
+
+def _decode_local(raw):
     # Decode separately so two malformed files cannot combine into a valid array.
     return json.loads(raw.decode("utf-8"), object_pairs_hook=_unique), len(raw)
+
+
+def _load_pinned(path, pin):
+    from hashlib import sha256
+
+    if not re.fullmatch("[0-9a-f]{64}", pin):
+        raise ValueError("DIGEST_FORMAT")
+    raw = _read_local(path)
+    if sha256(raw).hexdigest() != pin:
+        raise ValueError("DIGEST_MISMATCH")
+    return _decode_local(raw)
 
 
 def _json(data):
