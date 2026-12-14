@@ -8,7 +8,7 @@ import { checkEvents, verifyFollowup, type Followup } from "./refundFollowupMode
 
 type Props = { list: Followup; l: Label; locate: (turn: number) => void };
 
-export function RefundFollowup({ list, l, locate }: Props) {
+export function RefundFollowup({ list, l, locate, received }: Props & { received?: boolean }) {
   const { report, record } = list;
   const n = report.requests.length;
   const count = (key: string) => report.requests.filter(row => row.latest === key).length;
@@ -18,7 +18,7 @@ export function RefundFollowup({ list, l, locate }: Props) {
   const returned = count("RETRY_RETURNED");
   const [source, setSource] = useState<PinnedFile>({ pin: "" });
   const { outcome, reset, check } = useFileCheck<void>();
-  return <details id="rf-followup" className="rf-entry">
+  return <details id="rf-followup" className="rf-entry" open={received}>
     <summary>{list.versions
       ? l(`曾建议重发的 ${n} 笔 · 最新仍建议重发 ${retry}，其中再次出现 ${returned} · 其他错误 ${other} · 已改为停写 ${held}`,
         `Retry history · ${n} requests · Latest retries ${retry} (returned ${returned}) · Other errors ${other} · Hold ${held}`)
@@ -29,7 +29,7 @@ export function RefundFollowup({ list, l, locate }: Props) {
     {report.distinct_reply_files < report.reply_sha256.length && <p className="rf-new">
       {l("有内容完全相同的答卷，不能当作独立支持。", "Identical files cannot establish independent support.")}</p>}
     {n > 0 && <EventCheck list={list} locate={locate} l={l} />}
-    <div className="rf-baseline">
+    {!received && <div className="rf-baseline">
       <button type="button" id="rf-list-save" onClick={() =>
         downloadEvidence(record.file, "refund-followup-" + record.pin.slice(0, 12) + ".json")}>
         {l("下载私有清单", "Download private list")}</button>
@@ -50,7 +50,7 @@ export function RefundFollowup({ list, l, locate }: Props) {
           ? l("清单内容不一致。请检查漏项、批次或答卷顺序。", "List differs. Check missing rows, batch and reply order.")
           : errorMessage(outcome.code, l)}</p>}
       </details>
-    </div>
+    </div>}
   </details>;
 }
 

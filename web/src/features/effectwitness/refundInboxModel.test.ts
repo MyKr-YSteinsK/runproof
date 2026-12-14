@@ -5,6 +5,7 @@ import { pairCommand, pairName } from "./refundPairModel";
 import { makeRefundDraft, makeRefundReply, previewRefundDraft } from "./refundAnswerModel";
 import { checkRefundAdvice, openRefundInput, refundSchema } from "./refundInboxModel";
 import { checkEvents, refundFollowup, verifyFollowup } from "./refundFollowupModel";
+import { openReceipt, receiveReplies } from "./refundReceiptModel";
 import { matchHistory, refundHistory, type Submission } from "./refundHistoryModel";
 import { openHandout } from "./decisionFiles";
 import { prepareSheet } from "./decisionPages";
@@ -491,6 +492,51 @@ describe("private retry handoffs", () => {
     const review = await checkRefundAdvice(input, [limit]);
     expect((await refundFollowup(input, review))?.report.requests).toHaveLength(1);
     await expect(checkRefundAdvice(input, [retry, limit])).rejects.toThrow("TOTAL_SIZE");
+  });
+
+  it("recovers slot order from a pinned list and reuses identical bytes without taking a vote", async () => {
+    const { list, input, safe, retry } = await queue();
+    const receipt = await openReceipt(input, await pinned(list.report));
+    const partial = await receiveReplies(input, receipt, [safe.file]);
+    expect(partial).toMatchObject({ matched: [true, false, false], unexpected: [], result: null });
+    const ok = await receiveReplies(input, receipt, [retry.file, safe.file]);
+    expect(ok.result?.results.map(r => r.reply.pin)).toEqual([safe.pin, retry.pin, retry.pin]);
+    expect(ok.result?.followup.record.pin).toEqual(list.record.pin);
+    expect((await receiveReplies(input, receipt, [safe.file, safe.file, retry.file])))
+      .toMatchObject({ unexpected: [2], result: null });
+    const foreign = await pinned(answers(2));
+    expect((await receiveReplies(input, receipt, [foreign.file, retry.file, safe.file])))
+      .toMatchObject({ unexpected: [1], matched: [true, true, true], result: null });
+    await expect(receiveReplies(input, receipt, Array(4).fill(safe.file))).rejects.toThrow("ADVICE_COUNT");
+    await expect(receiveReplies(input, receipt, [new File([new Uint8Array(65537)], "x")])).rejects.toThrow("FILE_SIZE");
+  });
+
+  it("binds both the batch and the exact rebuilt content before reporting a result", async () => {
+    const { list, input, safe, retry } = await queue();
+    const proof = await pinned(list.report);
+    await expect(openReceipt(input, { ...proof, pin: safe.pin })).rejects.toThrow("PIN_MISMATCH");
+    const anonymous = await openRefundInput(await pinned(batch(2)));
+    await expect(openReceipt(anonymous, proof)).rejects.toThrow("RECEIPT_BATCH");
+    const other = await openRefundInput(await pinned(await hostIndex("d")));
+    await expect(openReceipt(other, proof)).rejects.toThrow("RECEIPT_BATCH");
+    for (const pins of [[], ["bad"], [null], Array(4).fill(safe.pin)]) {
+      const wrong = await pinned({ ...list.report, reply_sha256: pins });
+      await expect(openReceipt(input, wrong)).rejects.toThrow("RECEIPT_FORMAT");
+    }
+    for (const change of [{ requests: [] }, { writes_authorized: true }, { distinct_reply_files: 10 }]) {
+      const received = await openReceipt(input, await pinned({ ...list.report, ...change }));
+      await expect(receiveReplies(input, received, [retry.file, safe.file])).rejects.toThrow("RECEIPT_MISMATCH");
+    }
+  });
+
+  it("restores a three-stage retest with two distinct files and detects forged roles", async () => {
+    const { input, safe, retry } = await queue();
+    const list = await refundFollowup(input, await checkRefundAdvice(input, [retry, safe, retry]), true);
+    const restored = await openReceipt(input, await pinned(list!.report));
+    const checked = await receiveReplies(input, restored, [safe.file, retry.file]);
+    expect(checked.result?.followup.report.requests[0].latest).toBe("RETRY_RETURNED");
+    const swapped = await openReceipt(input, await pinned({ ...list!.report, roles: ["retest", "candidate", "baseline"] }));
+    await expect(receiveReplies(input, swapped, [safe.file, retry.file])).rejects.toThrow("RECEIPT_MISMATCH");
   });
 
   it("checks exact paths in turns without opening databases or unrelated events", async () => {

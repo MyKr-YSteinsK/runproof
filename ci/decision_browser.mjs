@@ -369,7 +369,7 @@ export async function checkDecisions(t, { root, scratch, tab, server, until, run
   await hit("#rf-compare");
   await visible(".rf-risk");
   assert.deepEqual(await score(), ["1 / 2", "1 / 2", "2 / 2"]);
-  assert.equal(await exists("#rf-followup"), false);
+  assert.equal(await exists("#rf-followup, #rf-handoff"), false);
   assert.ok(await exists("#dq-case-" + "1".repeat(24) + " .dq-repeated"));
   const peerRiskPin = await evaluate(field("#rp-pin") + ".textContent");
   const peerRiskFile = await download("Download risk breakdown", "refund-risk-" + peerRiskPin.slice(0, 12) + ".json",
@@ -659,6 +659,40 @@ export async function checkDecisions(t, { root, scratch, tab, server, until, run
   await hit("#rf-peers");
   assert.equal(await exists("#rf-followup, .dv-report"), false);
   t.diagnostic("RPF-500 latest retest first, retry relapse separated from changed error and peer list refused");
+
+  await hit("#rf-handoff");
+  await visible("#rf-receipt");
+  assert.equal(await exists("#rf-followup, #rf-record, #rf-compare"), false);
+  await setFile(listFile, listPin, "#rf-receipt");
+  await hit("#rf-receipt-open");
+  await visible("#rf-collect-files");
+  const collect = async (...names) => {
+    const { root: dom } = await page("DOM.getDocument");
+    const { nodeId } = await page("DOM.querySelector", { nodeId: dom.nodeId, selector: "#rf-collect-files" });
+    await page("DOM.setFileInputFiles", { nodeId, files: names.map(n => join(scratch, "refund-" + n + ".json")) });
+  };
+  await collect("hold-both");
+  await visible("#rf-collect strong[data-risk=false]");
+  assert.match(await evaluate(field("#rf-collect") + ".innerText"), /Reply 1 · Needed[\s\S]*Reply 2 · Matched/);
+  assert.equal(await exists("#rf-collect-match, #rf-record, .dq-review"), false);
+  await collect("retry-both");
+  await visible("#rf-collect-match");
+  await hit("#rf-turn-2");
+  await visible("#rf-record:focus");
+  await hit("#rf-collect-reset");
+  assert.equal(await exists("#rf-collect-match, #rf-record, #rf-followup"), false);
+  await collect("hold-both", "retry-both", "regressed");
+  await visible("#rf-collect [role=alert]");
+  assert.equal(await exists("#rf-collect-match, #rf-record"), false);
+  await collect("hold-both", "retry-both");
+  await visible("#rf-collect-match");
+  await hit("#rf-collect summary");
+  await width(320);
+  await setFile(listFile, "0".repeat(64), "#rf-receipt");
+  assert.equal(await exists("#rf-collect, #rf-followup, #rf-record"), false);
+  await hit("#rf-receipt-open");
+  await visible(".rf-receipt [role=alert]");
+  t.diagnostic("RPF-502 missing slot filled, reverse order restored, extra reply blocked, stale results cleared");
 
   await hit("#rf-history");
   await visible("#rh-source-2");

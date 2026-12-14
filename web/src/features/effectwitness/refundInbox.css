@@ -1,4 +1,11 @@
 .rf-inbox > form > .dq-input, .rf-source, .rf-risk { margin-block: 16px; }
+.rf-receipt { margin-block: 16px; overflow-wrap: anywhere; }
+.rf-receipt fieldset { min-width: 0; }
+.rf-receipt input[type=file] { display: block; max-width: 100%; margin: 8px 0 12px; }
+.rf-receipt code { font-size: 13px; overflow-wrap: anywhere; white-space: pre-wrap; }
+.rf-receipt .rf-findings li { padding: 8px 0; }
+.rf-receipt .rf-findings strong { color: #076054; }
+.rf-receipt .rf-findings strong[data-risk=true] { color: #973f10; }
 #rf-followup { margin-block: 14px; overflow-wrap: anywhere; }
 #rf-followup input[type=file] { display: block; margin: 8px 0 14px; max-width: 100%; }
 #rf-followup .rf-baseline { margin: 12px 0 0; }

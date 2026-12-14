@@ -9,6 +9,7 @@ import { checkRefundAdvice, openRefundInput } from "./refundInboxModel";
 import type { RefundInput } from "./refundInboxModel";
 import { RefundLookup } from "./RefundLookup";
 import { RefundFollowup } from "./RefundFollowup";
+import { RefundReceipt } from "./RefundReceipt";
 import { refundFollowup } from "./refundFollowupModel";
 import { RefundHistory, RefundRecord } from "./RefundHistory";
 import { RefundAnswer } from "./RefundAnswer";
@@ -51,7 +52,7 @@ export default function RefundInbox({ l }: { l: Label }) {
 function RefundBatch({ input, l }: { input: RefundInput; l: Label }) {
   const [turn, select] = useState(1);
   const [answering, setAnswering] = useState(false);
-  const [history, setHistory] = useState(false);
+  const [scope, setScope] = useState<"single" | "history" | "receipt">("single");
   const locate = (n: number) => {
     select(n);
     requestAnimationFrame(() => document.getElementById("rf-record")?.focus());
@@ -67,13 +68,21 @@ function RefundBatch({ input, l }: { input: RefundInput; l: Label }) {
       </>}
     </details>
     {input.index && <div className="dq-filter" role="group" aria-label={l("核对范围", "Scope")}>
-      <button type="button" id="rf-single" aria-pressed={!history} onClick={() => setHistory(false)}>
+      <button type="button" id="rf-single" aria-pressed={scope === "single"} onClick={() => setScope("single")}>
         {l("只查本批", "Single batch")}</button>
-      <button type="button" id="rf-history" aria-pressed={history} onClick={() => setHistory(true)}>
+      <button type="button" id="rf-handoff" aria-pressed={scope === "receipt"} onClick={() => setScope("receipt")}>
+        {l("接收私有清单", "Receive private list")}</button>
+      <button type="button" id="rf-history" aria-pressed={scope === "history"} onClick={() => setScope("history")}>
         {l("跨批查重试", "Track retries across batches")}</button>
     </div>}
-    {history ? <RefundHistory first={input} l={l} /> : input.index
-      ? <RefundLookup turns={input.index.turns} turn={turn} locate={locate} l={l} /> :
+    {scope === "receipt" && input.index && <RefundReceipt input={input} l={l}>
+      {(review, versions) => <>
+        <CheckedRefund input={input} l={l} review={review} locate={locate} versions={versions} received />
+        <RefundLookup turns={input.index!.turns} turn={turn} locate={locate} l={l} />
+      </>}
+    </RefundReceipt>}
+    {scope === "history" ? <RefundHistory first={input} l={l} /> : input.index
+      ? scope === "single" && <RefundLookup turns={input.index.turns} turn={turn} locate={locate} l={l} /> :
     <p role="status">{l("题号按匿名编号排列，与原始退款顺序无关。这里只核对题面事实和文件指纹，无法证明身份或业务结果。",
       "Numbers follow anonymous IDs, not the original refund order. These checks cover supplied facts and file digests only. Identity and business outcomes are unverified.")}</p>}
     {!input.index && <>
@@ -83,20 +92,28 @@ function RefundBatch({ input, l }: { input: RefundInput; l: Label }) {
       </div>
       <div hidden={!answering}><RefundAnswer input={input} l={l} /></div>
     </>}
-    {!history && !answering && <AdviceForm l={l} read={async (files, versions) => {
+    {scope === "single" && !answering && <AdviceForm l={l} read={async (files, versions) => {
       const review = await checkRefundAdvice(input, files);
       return { ...review, followup: await refundFollowup(input, review, versions) };
     }} allowSingle
       versionLabels={roles.map(role => roleTitle(role, l))}>
-      {(review, labels, versions) => <>
-        {review.followup && <RefundFollowup list={review.followup} locate={locate} l={l} />}
-        {versions
-          ? <VersionReview input={input} l={l} replies={review.results.map(r => r.reply)} showRetest
-              refundOrder={input.index ? "original" : "anonymous"} locate={input.index ? locate : undefined} />
-          : <RefundResults review={review} input={input} locate={locate} l={l} labels={labels} />}
-      </>}
+      {(review, _, versions) => <CheckedRefund input={input} l={l} review={review} locate={locate} versions={versions} />}
     </AdviceForm>}
     {!input.index && <DecisionShare input={input} l={l} refunds />}
+  </>;
+}
+
+function CheckedRefund({ review, input, l, versions, locate, received = false }: {
+  review: Awaited<ReturnType<typeof checkRefundAdvice>> & { followup: Awaited<ReturnType<typeof refundFollowup>> };
+  input: RefundInput; l: Label; versions: boolean; locate: (n: number) => void; received?: boolean;
+}) {
+  return <>
+    {review.followup && <RefundFollowup list={review.followup} locate={locate} l={l} received={received} />}
+    {versions
+      ? <VersionReview input={input} l={l} replies={review.results.map(r => r.reply)} showRetest
+          refundOrder={input.index ? "original" : "anonymous"} locate={input.index ? locate : undefined} />
+      : <RefundResults review={review} input={input} locate={locate} l={l}
+          labels={review.results.map((_, i) => l("答卷 ", "Reply ") + (i + 1))} />}
   </>;
 }
 
