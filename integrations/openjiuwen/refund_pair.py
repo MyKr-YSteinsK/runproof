@@ -2,6 +2,7 @@
 import argparse
 from collections import Counter
 from contextlib import nullcontext
+from importlib.metadata import version
 from pathlib import Path
 from platform import python_version
 import re
@@ -57,8 +58,60 @@ def _save(path, value):
     return receipt["sha256"]
 
 
+def _full_step(checkpoint, task, choices, resumed):
+    pin = digest(checkpoint)
+    parent = [pin, "resume"] if resumed else pin
+    step = _step(checkpoint["run"], "full", task["full"], choices, parent)
+    return step | {"resumed_from": pin} if resumed else step
+
+
+def verify_pair(task, record, pin):
+    """Reproduce fixed choices and bindings without invoking an SDK or authenticating the issuer."""
+    run = record.get("run") if isinstance(record, dict) else None
+    if not isinstance(run, dict) or set(run) != {"pair_id", "task_sha256", "engine", "strategy",
+                                                 "python_version", "sdk_version"}:
+        raise ValueError("INVALID_PAIR")
+    sdk = run["sdk_version"]
+    if (run["engine"] not in agent.ENGINES or run["strategy"] not in agent.STRATEGIES
+            or not isinstance(run["pair_id"], str) or not re.fullmatch("[a-f0-9]{32}", run["pair_id"])
+            or not isinstance(run["python_version"], str) or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", run["python_version"])
+            or (sdk is not None if run["engine"] == "python" else
+                not isinstance(sdk, str) or not re.fullmatch(r"[0-9][a-zA-Z0-9.+_-]{0,63}", sdk))):
+        raise ValueError("INVALID_PAIR_SETTINGS")
+    if run["task_sha256"] != digest(task):
+        raise ValueError("PAIR_TASK_MISMATCH")
+
+    def reproduce(role):
+        return agent.propose(task[role], run["strategy"], digest(task[role]))
+
+    focus = _step(run, "focus", task["focus"], reproduce("focus"))
+    expected = _result(run, focus)
+    if record.get("full") is not None:
+        resumed = isinstance(record["full"], dict) and "resumed_from" in record["full"]
+        expected = _result(run, focus, _full_step(expected, task, reproduce("full"), resumed))
+    if canonical(expected) != canonical(record) or digest(expected) != pin:
+        raise ValueError("PAIR_MISMATCH")
+    return expected
+
+
+def _resume(args, task):
+    path, pin = args.resume
+    checkpoint = verify_pair(task, strict(q.read_pinned(path, pin)), pin)
+    if checkpoint["full"] is not None:
+        raise ValueError("PAIR_ALREADY_COMPLETE")
+    run = checkpoint["run"]
+    if (args.engine, args.strategy, python_version()) != (run["engine"], run["strategy"], run["python_version"]):
+        raise ValueError("RESUME_SETTINGS_MISMATCH")
+    if args.engine != "python":
+        package = "pydantic-ai-slim" if args.engine == "pydantic-ai" else args.engine
+        if version(package) != run["sdk_version"]:
+            raise ValueError("RESUME_SETTINGS_MISMATCH")
+    return checkpoint
+
+
 def execute(args, progress):
     task = read_task(q.read_pinned(args.task, args.sha256))
+    checkpoint = _resume(args, task) if args.resume else None
     folder = Path(args.out).absolute()
     folder = q.packet_path(folder / "focused.json").parent
     if folder == q.LOCAL or folder.exists():
@@ -69,16 +122,19 @@ def execute(args, progress):
             raw, sdk = agent.answer(canonical(task[role]), args.strategy, workflow, engine=args.engine)
             return strict(raw), sdk
 
-        choices, sdk = respond("focus")
-        run = {"pair_id": uuid4().hex, "task_sha256": args.sha256, "engine": args.engine,
-               "python_version": python_version(), "sdk_version": sdk, "strategy": args.strategy}
-        focus = _step(run, "focus", task["focus"], choices)
-        checkpoint = _result(run, focus)
+        if checkpoint is None:
+            choices, sdk = respond("focus")
+            run = {"pair_id": uuid4().hex, "task_sha256": args.sha256, "engine": args.engine,
+                   "python_version": python_version(), "sdk_version": sdk, "strategy": args.strategy}
+            focus = _step(run, "focus", task["focus"], choices)
+            checkpoint = _result(run, focus)
+        else:
+            run, focus = checkpoint["run"], checkpoint["focus"]
         progress["focused_sha256"] = _save(folder / "focused.json", checkpoint)
         choices, version = respond("full")
         if version != run["sdk_version"]:
             raise ValueError("SDK_VERSION_CHANGED")
-        full = _step(run, "full", task["full"], choices, digest(checkpoint))
+        full = _full_step(checkpoint, task, choices, bool(args.resume))
     # A completed pair must also have closed its SDK audit successfully.
     result = _result(run, focus, full)
     return {"status": "COMPLETE", "run": run, "pair_sha256": _save(folder / "pair.json", result)}
@@ -91,6 +147,8 @@ def main(argv=None):
     parser.add_argument("--out", type=Path, required=True, action=agent.Once, help="new directory under .local/")
     parser.add_argument("--engine", choices=agent.ENGINES, action=agent.Once)
     parser.add_argument("--strategy", choices=agent.STRATEGIES, action=agent.Once)
+    parser.add_argument("--resume", nargs=2, action=agent.Once, metavar=("FOCUSED_FILE", "SHA256"),
+                        help="reuse a checked checkpoint with matching settings, writing only into a new directory")
     args = parser.parse_args(argv)
     args.engine = args.engine or "python"
     args.strategy = args.strategy or "readback"

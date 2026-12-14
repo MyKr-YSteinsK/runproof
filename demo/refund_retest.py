@@ -7,7 +7,7 @@ from demo import verify_refunds as verify
 from demo.decision_replay import DECISIONS
 from integrations.openjiuwen.decision_handout import refund_task
 from integrations.openjiuwen.peer_risk import _load_pinned, _validate_reply
-from integrations.openjiuwen.refund_pair import task_for
+from integrations.openjiuwen.refund_pair import task_for, verify_pair
 from runtime.runproof_runtime.effectwitness.policy_evaluation import _scoped
 from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical, digest
 from runtime.runproof_runtime.effectwitness.timeout_experiment import require, write_json
@@ -53,10 +53,9 @@ def _score(expected, replies, current, pin, selected):
 def evaluate(args):
     require(2 <= len(args.reply) <= 3, "ADVICE_COUNT")
     export = args.export or args.export_pair
-    require(not (args.export and args.export_pair) and len(export or []) + len(args.focus or []) == 1
-            and len(args.full or []) <= 1
-            and len(args.check_record or []) <= 1 and not (export and (args.full or args.check_record)),
-            "RETEST_MODE")
+    require(not (args.export and args.export_pair) and len(export or []) + len(args.focus or []) + len(args.pair or []) == 1
+            and len(args.full or []) <= 1 and (not args.full or args.focus)
+            and len(args.check_record or []) <= 1 and not (export and args.check_record), "RETEST_MODE")
     rows = verify.review(args.folder, args.manifest)["cases"]
     expected = {row["question_id"]: DECISIONS[row["finding_at_decision"]] for row in rows}
     public = verify.public_task(rows)
@@ -79,20 +78,34 @@ def evaluate(args):
         return {"status": "FOCUS_SAVED", "questions": len(mapping), "sha256": task_pin,
                 "writes_authorized": False}, 0
 
-    supplied, path, pin = args.focus[0]
-    require(supplied == task_pin, "FOCUS_MISMATCH")
-    choices, _ = _reply((path, pin), mapping)
+    pair = None
+    if args.pair:
+        pair_file, pair_pin = args.pair[0]
+        record, _ = _load_pinned(pair_file, pair_pin)
+        pair = verify_pair(task_for(task, public), record, pair_pin)
+        choices, pin = pair["focus"]["choices"], pair["focus"]["reply_sha256"]
+    else:
+        supplied, path, pin = args.focus[0]
+        require(supplied == task_pin, "FOCUS_MISMATCH")
+        choices, _ = _reply((path, pin), mapping)
     subset = {mapping[key]: action for key, action in choices.items()}
     selected = set(subset)
     focus = _score(expected, replies, subset, pin, selected)
     report = {"schema": "runproof-refund-retest/v1", "status": "FOCUS_ONLY", "questions_sha256": digest(public),
               "source_replies": pins, "focus_sha256": task_pin, "selected": sorted(selected), "requests": len(rows),
               "focus": focus, "full": None, "issuer": "NOT_ESTABLISHED", "writes_authorized": False}
-    if not args.full:
+    if pair:
+        report["pair"] = {"run": pair["run"], "file_sha256": pair_pin,
+                          "resumed_from": (pair["full"] or {}).get("resumed_from"),
+                          "status": "CONSISTENT_WITH_POLICY"}
+        if pair["full"] is None:
+            return report, 2
+        full, full_pin = pair["full"]["choices"], pair["full"]["reply_sha256"]
+    elif args.full:
+        full, _ = _reply(args.full[0], expected)
+        full_pin = args.full[0][1]
+    else:
         return report, 2
-
-    full, _ = _reply(args.full[0], expected)
-    full_pin = args.full[0][1]
     report["status"] = "FULL_CHECKED"
     report["full"] = {
         **_score(expected, replies, full, full_pin, selected),
@@ -114,6 +127,8 @@ def main(argv=None):
     parser.add_argument("--export-pair", action="append", help="save both public handouts in a new .local/rpf-490/*.json")
     parser.add_argument("--focus", action="append", nargs=3, metavar=("TASK_SHA256", "FILE", "SHA256"),
                         help="check the focused reply, exit 2 until a full reply is checked")
+    parser.add_argument("--pair", action="append", nargs=2, metavar=("FILE", "SHA256"),
+                        help="check a complete pair or its focused checkpoint against the original evidence")
     parser.add_argument("--full", action="append", nargs=2, metavar=("FILE", "SHA256"),
                         help="separate reply to the original full handout")
     parser.add_argument("--check-record", action="append", nargs=2, metavar=("FILE", "SHA256"),

@@ -369,6 +369,81 @@ class CompetitionStartupTests(unittest.TestCase):
         self.assertEqual(result["focused_sha256"], self.file_pin(dest / "focused.json"))
         self.assertIsNone(strict((dest / "focused.json").read_bytes())["full"])
 
+    def test_refund_pair_resume_only_runs_full_and_keeps_original_checkpoint(self):
+        from integrations.openjiuwen import answer_questions as agent
+        entries, task = self.pair_task()
+        dest, result = self.pair_run(task, "first", 0)
+        first = dest / "focused.json"
+        resume = ["--resume", first, result["focused_sha256"]]
+        with patch.object(agent, "answer", wraps=agent.answer) as run:
+            folder, final = self.pair_run(task, "continued", 0, *resume)
+        run.assert_called_once()
+        self.assertEqual(run.call_args.args[0], canonical(strict(task.read_bytes())["full"]))
+        self.assertEqual(final["run"], result["run"])
+        self.assertEqual((folder / "focused.json").read_bytes(), first.read_bytes())
+        with patch.object(agent, "answer", side_effect=AssertionError("no framework in verifier")):
+            partial = self.retest(entries, 2, "--pair", *resume[1:])
+            self.assertIsNone(partial["full"])
+            args = ["--pair", folder / "pair.json", final["pair_sha256"]]
+            report = self.retest(entries, 0, *args)
+            self.assertEqual(report["pair"]["resumed_from"], result["focused_sha256"])
+            self.assertEqual(report["pair"]["status"], "CONSISTENT_WITH_POLICY")
+            self.assertEqual(report["issuer"], "NOT_ESTABLISHED")
+            record = folder / "record.json"
+            record.write_bytes(canonical(report))
+            checked = self.retest(entries, 0, *args, "--check-record", record, self.file_pin(record))
+            self.assertEqual(checked["verification"]["status"], "VERIFIED_BY_RECOMPUTATION")
+            self.assertEqual(self.retest(entries, 3, *args, *args)["reason"], "RETEST_MODE")
+            self.assertEqual(self.retest(entries, 3, *args, "--full", *entries[0][2:])["reason"], "RETEST_MODE")
+
+    def test_refund_pair_rejects_completed_and_mismatched_resume_before_start(self):
+        from integrations.openjiuwen import refund_pair as runner
+        entries, task = self.pair_task()
+        folder, saved = self.pair_run(task, "original", 0)
+        focused = folder / "focused.json"
+        pin = saved["focused_sha256"]
+        reverse = task.with_name("reverse.json")
+        self.retest(entries[::-1], 0, "--export-pair", reverse)
+        with patch.object(runner, "_workflow", side_effect=AssertionError("no workflow")) as workflow:
+            for which, flags, reason in [
+                (task, [folder / "pair.json", saved["pair_sha256"]], "PAIR_ALREADY_COMPLETE"),
+                (task, [focused, "0"*64], "PACKET_DIGEST_MISMATCH"),
+                (task, [focused, pin, "--strategy", "always-continue"], "RESUME_SETTINGS_MISMATCH"),
+                (task, [focused, pin, "--engine", "openjiuwen"], "RESUME_SETTINGS_MISMATCH"),
+                (reverse, [focused, pin], "PAIR_TASK_MISMATCH"),
+            ]:
+                target, rejected = self.pair_run(which, "refused", 3, "--resume", *flags)
+                self.assertEqual(rejected["reason"], reason)
+                self.assertFalse(target.exists())
+            workflow.assert_not_called()
+
+    def test_refund_pair_detects_mixed_replies_even_with_the_same_choices(self):
+        entries, task = self.pair_task()
+        a, _ = self.pair_run(task, "a", 0)
+        b, _ = self.pair_run(task, "b", 0)
+        first, second = (strict((d / "pair.json").read_bytes()) for d in (a, b))
+        self.assertEqual(first["focus"]["choices"], second["focus"]["choices"])
+        self.assertNotEqual(first["focus"]["binding_sha256"], second["focus"]["binding_sha256"])
+        doc = task.with_name("changed.json")
+        for patch_data in ({"focus": second["focus"]}, {"full": second["full"]}, {"status": "FOCUS_ONLY"},
+                           {"run": first["run"] | {"strategy": "control-hold-rollback"}}, {"writes_authorized": 0},
+                           {"full": first["full"] | {"resumed_from": self.file_pin(a / "focused.json")}}):
+            doc.write_bytes(canonical(first | patch_data))
+            self.assertEqual(self.retest(entries, 3, "--pair", doc, self.file_pin(doc))["reason"], "PAIR_MISMATCH")
+
+    def test_refund_pair_rechecks_policy_even_if_record_hashes_are_rebuilt(self):
+        from integrations.openjiuwen import refund_pair as runner
+        entries, task = self.pair_task()
+        data = strict(task.read_bytes())
+        dest, _ = self.pair_run(task, "recorded", 0)
+        doc = strict((dest / "pair.json").read_bytes())
+        choices = dict.fromkeys(doc["full"]["choices"], "continue")
+        checkpoint = strict((dest / "focused.json").read_bytes())
+        doc["full"] = runner._full_step(checkpoint, data, choices, False)
+        file = task.with_name("inconsistent.json")
+        file.write_bytes(canonical(doc))
+        self.assertEqual(self.retest(entries, 3, "--pair", file, self.file_pin(file))["reason"], "PAIR_MISMATCH")
+
     def test_refund_peers_preserve_each_policy_without_an_ordered_winner(self):
         good, risk, wrong, _, _, _ = self.history_entries()
         report = self.history([risk, wrong, good], 2, "--peers")
