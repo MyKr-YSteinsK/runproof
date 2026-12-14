@@ -9,7 +9,15 @@ from runtime.runproof_runtime.effectwitness.product_local_contracts import canon
 from runtime.runproof_runtime.effectwitness.timeout_experiment import require, write_json
 
 
-def followup(index, replies, pins):
+def _latest(actions):
+    if actions[-1] != "retry":
+        return "HOLD" if actions[-1] == "hold" else "OTHER_ERROR"
+    if actions[-2] == "retry":
+        return "STILL_RETRY"
+    return "RETRY_RETURNED" if "retry" in actions[:-2] else "NEW_RETRY"
+
+
+def followup(index, replies, pins, *, versions=False):
     """One row per original request, even if several replies advise the same retry."""
     requests = []
     for row in index["turns"]:
@@ -17,9 +25,14 @@ def followup(index, replies, pins):
             continue
         actions = [reply[row["question_id"]] for reply in replies]
         if "retry" in actions:
-            requests.append({**row, "advice": actions, "event_path": f"turns/{row['turn']:02}/events.jsonl"})
+            item = {**row, "advice": actions, "event_path": f"turns/{row['turn']:02}/events.jsonl"}
+            if versions:
+                item["latest"] = _latest(actions)
+            requests.append(item)
+    mode = ({"schema": "runproof-refund-retry-versions/v1", "roles": ["baseline", "candidate", "retest"][:len(pins)]}
+            if versions else {"schema": "runproof-refund-followup/v1"})
     return {
-        "schema": "runproof-refund-followup/v1", "run_id": index["run_id"],
+        **mode, "run_id": index["run_id"],
         "manifest_sha256": index["manifest_sha256"], "index_sha256": digest(index),
         "questions_sha256": index["questions_sha256"], "reply_sha256": pins,
         "distinct_reply_files": len(set(pins)), "requests": requests,
@@ -29,12 +42,12 @@ def followup(index, replies, pins):
 
 
 def evaluate(args):
-    require(1 <= len(args.reply) <= 3, "ADVICE_COUNT")
+    require((2 if args.versions else 1) <= len(args.reply) <= 3, "ADVICE_COUNT")
     require(len(args.save or []) + len(args.check or []) == 1, "FOLLOWUP_MODE")
     index = verify.private_index(verify.review(args.folder, args.manifest))
     ids = {row["question_id"]: row for row in index["turns"]}
     replies, pins = [], []
-    size = len(args.reply) + 1
+    size = len(args.reply) + 1 if len(args.reply) > 1 else 0
     for path, pin in args.reply:
         reply, length = _load_pinned(path, pin)
         _validate_reply(ids, reply)
@@ -42,7 +55,7 @@ def evaluate(args):
         replies.append(reply)
         pins.append(pin)
     require(size <= 65536, "TOTAL_SIZE")
-    result = followup(index, replies, pins)
+    result = followup(index, replies, pins, versions=args.versions)
     fingerprint = digest(result)
     if args.save:
         output = _scoped(args.save[0], "rpf-498")
@@ -65,6 +78,8 @@ def main(argv=None):
     parser.add_argument("manifest", help="trusted SHA-256 of manifest.json")
     parser.add_argument("--reply", action="append", nargs=2, required=True, metavar=("FILE", "SHA256"),
                         help="one to three complete replies to this batch, in the supplied order")
+    parser.add_argument("--versions", action="store_true",
+                        help="compare baseline, candidate and optional retest in that order")
     parser.add_argument("--save", action="append", help="new private .json file under .local/rpf-498/")
     parser.add_argument("--check", action="append", nargs=2, metavar=("FILE", "SHA256"),
                         help="verify the entire handoff against original records and replies")

@@ -502,6 +502,9 @@ export async function checkDecisions(t, { root, scratch, tab, server, until, run
   await transfer("shifted", shifted, "#rf-reply-1");
   await hit("#rf-compare");
   await visible(".rf-inbox .dv-report");
+  assert.ok(await exists("#dv-step-retest[aria-pressed=true]"));
+  assert.equal(await exists("#rf-followup"), false);
+  await hit("#dv-step-candidate");
   assert.match(await evaluate(field(".dv-head h2") + ".innerText"), /Same score, new retry proposals · 1/);
   assert.equal(await evaluate(field(".dv-case") + ".dataset.case"), "1".repeat(24));
   assert.equal(await exists("#dv-event"), false);
@@ -634,6 +637,28 @@ export async function checkDecisions(t, { root, scratch, tab, server, until, run
   await hit("#rf-count-1");
   assert.equal(await exists("#rf-followup, #rf-matches"), false);
   t.diagnostic("RPF-499 private list rechecked, missing row and extra event refused, original request located");
+
+  await hit("#rf-versions");
+  await hit("#rf-count-3");
+  await transfer("fixed-both", privateReply("hold", "hold"), "#rf-reply-2");
+  await transfer("regressed", privateReply("retry", "continue"), "#rf-reply-3");
+  await hit("#rf-compare");
+  await visible("#dv-step-retest[aria-pressed=true]");
+  assert.match(await evaluate(field(".dv-head h2") + ".innerText"), /Retest.*new retry proposal/i);
+  await hit("#rf-followup > summary");
+  const status = await evaluate(field("#rf-followup") + ".innerText");
+  assert.match(status, /Latest retries 1 \(returned 1\).*Other errors 1/);
+  assert.match(status, /Retry returned[\s\S]*Retry withdrawn, still wrong/);
+  await hit("#rf-followup details summary");
+  await setFile(listFile, listPin, "#rf-list");
+  await hit("#rf-list-check");
+  await visible("#rf-followup [role=alert]");
+  await hit("#dv-step-candidate");
+  assert.match(await evaluate(field(".dv-head h2") + ".innerText"), /Candidate/);
+  await width(320);
+  await hit("#rf-peers");
+  assert.equal(await exists("#rf-followup, .dv-report"), false);
+  t.diagnostic("RPF-500 latest retest first, retry relapse separated from changed error and peer list refused");
 
   await hit("#rf-history");
   await visible("#rh-source-2");

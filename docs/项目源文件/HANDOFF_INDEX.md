@@ -2,6 +2,17 @@
 
 从 [当前状态](../project/CURRENT_STATE.md) 读取主线检查、已验收能力和下一轮工作。首次接手先查 [根规则](../../AGENTS.md)。现行采证和历史版本的来源见 [阶段报告](../project/STAGE_CLOSEOUT.md#2026-12-10-收口) 和 [维护归档](../history/MAINTENANCE_ARCHIVE.md)。
 
+## 逐笔交接重试风险
+
+[操作手册](RUNBOOK.md#逐笔交接重试风险) · [本批状态](../project/CURRENT_STATE.md#rpf-498500)。以下路径相对本机 `.local/rpf-498/`，清单仅供维护者留存。
+
+| 要核对的问题 | 证据 |
+| --- | --- |
+| 哪些原件触发了清单 | `before.json`、`before-web.json`。原批次在 `../rpf-463/series received/`，答卷来自 `../rpf-486/sdk-only/` 与 `../rpf-484/series-safe.json`。 |
+| 交接是否完整 | `queues.json`、`versions.json` 及 `list-*.json`。网页中文结果见 `current-web.json` 与 `current-web-list.png`、`current-web-versions.png`。 |
+| 接收端是否独立复算 | `packages-final.json`、`index-acceptance.json`、`received.json`、`replay.json`。两种接收目录分别检查原件和拒收对照。 |
+| 对应哪次交付 | `delivery.json`、`push.json`、`artifacts-<运行号>/` 与对应日志。各 Plan、提交与本机测试分列在 `.local/rpf-498/` 至 `.local/rpf-500/`。 |
+
 ## 共同错题与同题运行对比
 
 [操作手册](RUNBOOK.md#复测共同错题) · [本批状态](../project/CURRENT_STATE.md#rpf-493495)。下列路径相对本机 `.local/`。

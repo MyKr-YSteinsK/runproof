@@ -20,6 +20,8 @@ With only `agent-task.json` and a reply, [check the six answers before returning
 
 [Retest shared mistakes and disagreements](docs/项目源文件/RUNBOOK.md#复测共同错题). All three replies recommended retrying 10 unresolved refunds. Compare up to three offline runs on the same task and see whether fixing those cases broke others. Verify each saved record from the original evidence.
 
+[Hand off unsafe retries](docs/项目源文件/RUNBOOK.md#逐笔交接重试风险). If even one reply suggests retrying a refund when readback failed, trace the original request. Match a whole event folder, spot missing or misplaced files, and rebuild the private list from the original databases and replies offline.
+
 For other projects, choose **Other projects** in the timeout exercise. Compare two or three replies with a maintainer-verified reference and search by request ID. The [standalone tool](docs/项目源文件/RUNBOOK.md#独立核对多份建议) also works with standard Python or openJiuwen. Neither path authorizes writes.
 
 [Check regressions](docs/项目源文件/RUNBOOK.md#检查改版风险) at `/effectwitness/workbench?view=decisions&mode=versions`. The candidate improves from 4/6 to 5/6 but proposes retrying a refund whose outcome is unknown. Follow the case to the retest or compare your own pinned replies. The recorded openJiuwen runs use fixed rules. No proposal sends a refund.

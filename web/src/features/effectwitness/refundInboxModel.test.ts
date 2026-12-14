@@ -465,6 +465,34 @@ describe("private retry handoffs", () => {
     await expect(verifyFollowup(list, saved.file, input.pin)).rejects.toThrow("PIN_MISMATCH");
   });
 
+  it("tracks retries in explicit version order and never treats another error as a fix", async () => {
+    const { input, retry, safe, a, list } = await queue();
+    const wrong = await pinned({ ...JSON.parse(await safe.file.text()), [a.question_id]: "close" });
+    const cases = [
+      [[retry, safe, retry], "RETRY_RETURNED"], [[retry, wrong, retry], "RETRY_RETURNED"],
+      [[retry, retry], "STILL_RETRY"], [[retry, safe], "HOLD"], [[safe, retry], "NEW_RETRY"],
+      [[retry, wrong], "OTHER_ERROR"],
+    ] as const;
+    for (const [files, latest] of cases) {
+      const result = await refundFollowup(input, await checkRefundAdvice(input, files), true);
+      expect(result?.report.requests[0].latest).toBe(latest);
+      expect(result?.report).toMatchObject({ roles: ["baseline", "candidate", "retest"].slice(0, files.length) });
+      expect(result?.report.writes_authorized).toBe(false);
+    }
+    const versions = await refundFollowup(input, await checkRefundAdvice(input, [safe, retry, retry]), true);
+    const peer = await pinned(list.report);
+    await expect(verifyFollowup(versions!, peer.file, peer.pin)).rejects.toThrow("FOLLOWUP_MISMATCH");
+    await expect(refundFollowup(input, await checkRefundAdvice(input, [safe]), true)).rejects.toThrow("ADVICE_COUNT");
+  });
+
+  it("admits a 64 KiB single reply without adding array separators", async () => {
+    const { input, retry } = await queue();
+    const limit = await pinned((await retry.file.text()).padEnd(65536));
+    const review = await checkRefundAdvice(input, [limit]);
+    expect((await refundFollowup(input, review))?.report.requests).toHaveLength(1);
+    await expect(checkRefundAdvice(input, [retry, limit])).rejects.toThrow("TOTAL_SIZE");
+  });
+
   it("checks exact paths in turns without opening databases or unrelated events", async () => {
     const { file, list } = await queue();
     const at = (path: string, f = new File([], "unused")) => Object.defineProperty(f, "webkitRelativePath", { value: path });

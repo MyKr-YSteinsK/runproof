@@ -99,7 +99,9 @@ export function VersionReview({ input, replies, trace, sample = false, l, receiv
           : l("收到的答卷 · 未核实身份", "Received answers · Identities unverified")}</p>
           {receive && <button type="button" id="dv-input" onClick={receive}>{l("用我的文件", "Use my files")}</button>}
         </div>
-        <h2 aria-live="polite" data-alert={hasErrors}>{summary(step, l)}</h2>
+        <h2 aria-live="polite" data-alert={hasErrors}>
+          {refundOrder && <>{roleTitle(step.after, l)} · </>}{summary(step, l)}
+        </h2>
       </div>
       <ol className="dv-scores" aria-label={l("有依据的建议数", "Supported suggestions")}>
         {results.map(({ role, matched }, i) => <li key={role} data-active={i === stage + 1}>

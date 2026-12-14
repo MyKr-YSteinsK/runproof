@@ -2,6 +2,8 @@ import { useState } from "react";
 import type { Label } from "./DecisionExercise";
 import { DecisionInput, errorMessage, useFileCheck, type PinnedFile } from "./DecisionInput";
 import { downloadEvidence } from "./evidenceDownload";
+import { roleTitle } from "./VersionReview";
+import { roles } from "./decisionVersions";
 import { checkEvents, verifyFollowup, type Followup } from "./refundFollowupModel";
 
 type Props = { list: Followup; l: Label; locate: (turn: number) => void };
@@ -9,11 +11,19 @@ type Props = { list: Followup; l: Label; locate: (turn: number) => void };
 export function RefundFollowup({ list, l, locate }: Props) {
   const { report, record } = list;
   const n = report.requests.length;
+  const count = (key: string) => report.requests.filter(row => row.latest === key).length;
+  const held = count("HOLD");
+  const other = count("OTHER_ERROR");
+  const retry = n - held - other;
+  const returned = count("RETRY_RETURNED");
   const [source, setSource] = useState<PinnedFile>({ pin: "" });
   const { outcome, reset, check } = useFileCheck<void>();
   return <details id="rf-followup" className="rf-entry">
-    <summary>{l(`结果不明仍建议重发 · ${n} 笔 · 私有交接`,
-      `Retry despite unknown outcome · ${n} requests · Private handoff`)}</summary>
+    <summary>{list.versions
+      ? l(`曾建议重发的 ${n} 笔 · 最新仍建议重发 ${retry}，其中再次出现 ${returned} · 其他错误 ${other} · 已改为停写 ${held}`,
+        `Retry history · ${n} requests · Latest retries ${retry} (returned ${returned}) · Other errors ${other} · Hold ${held}`)
+      : l(`结果不明仍建议重发 · ${n} 笔 · 私有交接`,
+        `Retry despite unknown outcome · ${n} requests · Private handoff`)}</summary>
     <p>{l("任一答卷建议重发就列入。这里只查这类风险。清单含私有会话信息，只交给复核人。",
       "Includes any reply suggesting a retry when readback failed. This list covers only that risk. Keep session details private to reviewers.")}</p>
     {report.distinct_reply_files < report.reply_sha256.length && <p className="rf-new">
@@ -28,7 +38,7 @@ export function RefundFollowup({ list, l, locate }: Props) {
         <summary>{l("复核收到的清单", "Check a received list")}</summary>
         <p>{l("用相同的私有索引和原顺序答卷。网页按这些文件重建清单。要独立核对数据库和事件链，请用原件运行以下命令，每份答卷重复一次 --reply。",
           "Use the same private index and reply order. The page rebuilds the list from these files. Verify databases and event chains independently with the originals. Repeat --reply per file.")}</p>
-        <code>python -E -S -B -m demo.refund_followup DIR MANIFEST_SHA256 --reply REPLY SHA256 --check LIST SHA256</code>
+        <code>python -E -S -B -m demo.refund_followup DIR MANIFEST_SHA256{list.versions && " --versions"} --reply REPLY SHA256 --check LIST SHA256</code>
         <DecisionInput name="rf-list" title={l("收到的私有清单", "Received private list")} l={l} value={source}
           change={next => { reset(); setSource(next); }} />
         <button type="button" id="rf-list-check" disabled={!source.file || !source.pin.trim() || outcome.status === "busy"}
@@ -81,7 +91,13 @@ function EventCheck({ list, l, locate }: Props) {
       <li key={row.turn}>
         <button type="button" id={"rf-turn-" + row.turn} onClick={() => locate(row.turn)}>
           {l(`查原第 ${row.turn} 笔`, `Inspect request ${row.turn}`)}</button>
-        <span>{l("建议重发的答卷", "Retry suggested by reply")} · {row.advice.flatMap((a, i) => a === "retry" ? [i + 1] : []).join(", ")}</span>
+        {row.latest && <strong>{{
+          RETRY_RETURNED: l("又建议重发", "Retry returned"), STILL_RETRY: l("仍建议重发", "Repeated retry"),
+          NEW_RETRY: l("新增重发建议", "New retry"), HOLD: l("已改为停写", "Now on hold"),
+          OTHER_ERROR: l("已撤回重发，仍答错", "Retry withdrawn, still wrong"),
+        }[row.latest]}</strong>}
+        <span>{l("建议重发的答卷", "Retry suggested by reply")} · {row.advice.flatMap((a, i) =>
+          a === "retry" ? [list.versions ? roleTitle(roles[i], l) : String(i + 1)] : []).join(", ")}</span>
         <span>{l("事后退款收据", "Later refund receipts")} · {row.receipts_after_close.refund}</span>
         {result && <b data-match={result.matched.has(row.turn)}>{result.matched.has(row.turn)
           ? l("已匹配", "Matched") : l("未匹配", "Unmatched")}</b>}

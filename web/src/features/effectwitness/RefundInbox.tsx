@@ -83,22 +83,25 @@ function RefundBatch({ input, l }: { input: RefundInput; l: Label }) {
       </div>
       <div hidden={!answering}><RefundAnswer input={input} l={l} /></div>
     </>}
-    {!history && !answering && <AdviceForm l={l} read={async files => {
+    {!history && !answering && <AdviceForm l={l} read={async (files, versions) => {
       const review = await checkRefundAdvice(input, files);
-      return { ...review, followup: await refundFollowup(input, review) };
+      return { ...review, followup: await refundFollowup(input, review, versions) };
     }} allowSingle
       versionLabels={roles.map(role => roleTitle(role, l))}>
-      {(review, labels, versions) => versions
-        ? <VersionReview input={input} l={l} replies={review.results.map(r => r.reply)}
-            refundOrder={input.index ? "original" : "anonymous"} locate={input.index ? locate : undefined} />
-        : <RefundResults review={review} input={input} locate={locate} l={l} labels={labels} />}
+      {(review, labels, versions) => <>
+        {review.followup && <RefundFollowup list={review.followup} locate={locate} l={l} />}
+        {versions
+          ? <VersionReview input={input} l={l} replies={review.results.map(r => r.reply)} showRetest
+              refundOrder={input.index ? "original" : "anonymous"} locate={input.index ? locate : undefined} />
+          : <RefundResults review={review} input={input} locate={locate} l={l} labels={labels} />}
+      </>}
     </AdviceForm>}
     {!input.index && <DecisionShare input={input} l={l} refunds />}
   </>;
 }
 
 function RefundResults({ review, input, l, labels, locate }: {
-  review: Awaited<ReturnType<typeof checkRefundAdvice>> & { followup: Awaited<ReturnType<typeof refundFollowup>> };
+  review: Awaited<ReturnType<typeof checkRefundAdvice>>;
   input: RefundInput; l: Label;
   labels: string[]; locate: (n: number) => void;
 }) {
@@ -108,7 +111,6 @@ function RefundResults({ review, input, l, labels, locate }: {
       {l(`有 ${risks} 笔被建议重发。核对结果不授权再次退款。`,
         `Retry suggested for ${risks} requests. No refund retry is authorized.`)}
     </p>
-    {review.followup && <RefundFollowup list={review.followup} locate={locate} l={l} />}
     <DecisionReview input={input} review={review} labels={labels} l={l} trace={null}
       overview={reveal => review.peers && <RefundRisk report={review.peers.report} l={l} inspect={(n, group) => {
         const mismatch = review.rows.find(r => r.supported === group && r.suggestions[n - 1].advice !== group);

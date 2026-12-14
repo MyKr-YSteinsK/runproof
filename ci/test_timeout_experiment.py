@@ -214,6 +214,44 @@ class CompetitionStartupTests(unittest.TestCase):
         original.write_bytes(original.read_bytes() + b" ")
         self.followup([retry], 3, "--check", target, self.file_pin(target))
 
+    def test_refund_version_followup_tracks_a_returned_retry_and_a_changed_mistake(self):
+        good, retry, go, *_ = self.history_entries()
+        folder = self.root.parent / "rpf-498"
+        folder.mkdir()
+        for i, (ordered, status) in enumerate((
+            ([retry, good, retry], "RETRY_RETURNED"), ([good, retry], "NEW_RETRY"),
+            ([retry, retry], "STILL_RETRY"), ([retry, good], "HOLD"),
+            ([retry, go], "OTHER_ERROR"), ([retry, go, retry], "RETRY_RETURNED"),
+        )):
+            target = folder / f"{i}.json"
+            self.followup(ordered, 2, "--versions", "--save", target)
+            result = strict(target.read_bytes())
+            self.assertEqual(result["requests"][0]["latest"], status)
+            self.assertEqual(result["roles"], ["baseline", "candidate", "retest"][:len(ordered)])
+            self.followup(ordered, 2, "--versions", "--check", target, self.file_pin(target))
+            self.followup(ordered, 3, "--check", target, self.file_pin(target))
+        self.followup([good, good], 0, "--versions", "--save", folder / "safe.json")
+        self.followup([retry], 3, "--versions", "--save", folder / "single.json")
+        target = folder / "0.json"
+        self.followup([retry, retry, good], 3, "--versions", "--check", target, self.file_pin(target))
+        doc = strict(target.read_bytes())
+        doc["requests"][0]["latest"] = "HOLD"
+        target.write_bytes(canonical(doc))
+        self.followup([retry, good, retry], 3, "--versions", "--check", target, self.file_pin(target))
+
+    def test_refund_followup_accepts_exactly_64_kib_only_for_one_reply(self):
+        good, retry, *_ = self.history_entries()
+        folder = self.root.parent / "rpf-498"
+        folder.mkdir()
+        path = Path(retry[2])
+        path.write_bytes(path.read_bytes().ljust(65536, b" "))
+        retry[-1] = self.file_pin(path)
+        self.followup([retry], 2, "--save", folder / "single.json")
+        self.assertEqual(self.followup([retry, good], 3, "--save", folder / "two.json")["reason"], "TOTAL_SIZE")
+        path.write_bytes(path.read_bytes() + b" ")
+        retry[-1] = self.file_pin(path)
+        self.assertEqual(self.followup([retry], 3, "--save", folder / "oversize.json")["reason"], "INVALID_SIZE")
+
     def risk_entries(self):
         from demo.verify_refunds import public_task
         from integrations.openjiuwen.answer_questions import answer

@@ -3,7 +3,7 @@ import type { Label } from "./DecisionExercise";
 import { DecisionInput, errorMessage, useFileCheck, type PinnedFile } from "./DecisionInput";
 
 export function AdviceForm<T>({ l, read, children, allowSingle = false, versionLabels }: {
-  l: Label; read: (files: PinnedFile[]) => Promise<T>; allowSingle?: boolean;
+  l: Label; read: (files: PinnedFile[], versions: boolean) => Promise<T>; allowSingle?: boolean;
   versionLabels?: string[];
   children: (result: T, labels: string[], versions: boolean) => ReactNode;
 }) {
@@ -14,7 +14,7 @@ export function AdviceForm<T>({ l, read, children, allowSingle = false, versionL
   const enabled = !busy && files.every(f => f.file && f.pin.trim());
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (enabled) void check(() => read(files));
+    if (enabled) void check(() => read(files, versions));
   };
   const [versions, setVersions] = useState(false);
   const label = (i: number) => versions && versionLabels ? versionLabels[i] : l("答卷 ", "Reply ") + (i + 1);
