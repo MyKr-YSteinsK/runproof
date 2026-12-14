@@ -397,6 +397,27 @@ export async function checkDecisions(t, { root, scratch, tab, server, until, run
     "--reply", join(scratch, "refund-three.json"), hash(riskMap.replace("retry", "hold")),
     "--check-versions", receipt, versionsPin, "--current", referenceMap, hash(support));
   t.diagnostic("RPF-479 portable verifier recomputed the browser record before checking a clean reply");
+  await hit(".rf-regression summary");
+  assert.equal(await exists("#rf-current"), false);
+  await select(receipt, "9".repeat(64), "#rf-proof", "#rf-recompute");
+  await visible(".rf-regression [role=alert]");
+  assert.equal(await exists("#rf-current"), false);
+  await select(receipt, versionsPin, "#rf-proof", "#rf-recompute");
+  await visible("#rf-current");
+  await select(join(scratch, "refund-two.json"), hash(riskMap), "#rf-current", "#rf-check-current");
+  await visible(".rf-current-result article");
+  const relapse = await evaluate(field(".rf-current-result") + ".innerText");
+  assert.match(relapse, /Recurring 1/);
+  assert.match(relapse, /New retries 1/);
+  assert.match(relapse, /Identical files.*Candidate/);
+  await width(320);
+  await select(referenceMap, hash(support), "#rf-current", "#rf-check-current");
+  await visible(".rf-current-result");
+  assert.match(await evaluate(field(".rf-current-result h3") + ".innerText"), /2 \/ 2/);
+  assert.equal(await exists(".rf-current-result article"), false);
+  await setFile(receipt, "1".repeat(64), "#rf-proof");
+  assert.equal(await exists("#rf-current, .rf-current-result"), false);
+  t.diagnostic("RPF-480 trusted history before new advice, recurring retry located, stale score cleared");
   await hit("#rf-peers");
   assert.equal(await exists(".dv-report"), false);
   t.diagnostic("RPF-477 equal refund scores reveal a new retry and its withdrawal on retest");

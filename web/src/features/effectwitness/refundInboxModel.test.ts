@@ -5,7 +5,7 @@ import { checkRefundAdvice, openRefundInput, refundSchema } from "./refundInboxM
 import { openHandout } from "./decisionFiles";
 import { prepareSheet } from "./decisionPages";
 import { compareVersions } from "./decisionVersions";
-import { refundVersionFile } from "./refundVersions";
+import { checkCurrentRefund, refundVersionFile, verifyRefundHistory } from "./refundVersions";
 import { evidenceSha256 } from "./productLocalApi";
 import practice from "./decisionPractice.json";
 
@@ -129,6 +129,33 @@ describe("answering public refunds", () => {
 });
 
 describe("ordered refund suggestions", () => {
+  it("scores only the new reply and remembers failures from every prior version", async () => {
+    const input = await openRefundInput(await pinned(batch()));
+    const bad = await pinned({ ...answers(31), [id(0)]: "retry" });
+    const good = await pinned(answers(31));
+    const { results } = await checkRefundAdvice(input, [good, bad, good]);
+    const history = compareVersions(input, results.map(r => r.reply));
+    const report = await refundVersionFile(history);
+    const verified = await verifyRefundHistory(history, await pinned(await report.file.text()));
+    const now = await checkCurrentRefund(input, verified, bad);
+    expect(now).toMatchObject({ identical: [1], current: { matched: 30, differences: 1 },
+      step: { after: "current", before: "retest", new_retries: [id(0)], recurrences: [id(0)] } });
+    const fixed = await checkCurrentRefund(input, verified, good);
+    expect(fixed).toMatchObject({ identical: [0, 2], current: { matched: 31, differences: 0 }, step: { same_bytes: true } });
+    await expect(checkCurrentRefund(input, verified, await pinned(answers(30)))).rejects.toThrow("REQUEST_MISMATCH");
+  });
+  it("rejects a foreign record, edits with fresh digests and another version order", async () => {
+    const input = await openRefundInput(await pinned(batch(3)));
+    const { results } = await checkRefundAdvice(input, [await pinned(answers(3)), await pinned(answers(3, true))]);
+    const originals = results.map(r => r.reply);
+    const history = compareVersions(input, originals);
+    const raw = await (await refundVersionFile(history)).file.text();
+    for (const text of ["{}", raw.replace('"matched":3', '"matched":2'), raw.replace('{"differences"', '{"differences":1,"differences"')]) {
+      await expect(verifyRefundHistory(history, await pinned(text))).rejects.toThrow("VERSION_MISMATCH");
+    }
+    await expect(verifyRefundHistory(compareVersions(input, [...originals].reverse()), await pinned(raw)))
+      .rejects.toThrow("VERSION_MISMATCH");
+  });
   it("binds all originals and produces the same private-free record in either display order", async () => {
     const input = await openRefundInput(await pinned(batch()));
     const files = await Promise.all([answers(31), answers(31, true), answers(31)].map(pinned));

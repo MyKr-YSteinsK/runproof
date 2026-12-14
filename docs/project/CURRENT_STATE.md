@@ -1,6 +1,6 @@
 # RunProof 当前状态
 
-2026-12-14。接手人可用[一张离线网页](../项目源文件/RUNBOOK.md#给别人一张离线题页)做完匿名退款判断。维护者能核对人和 Agent 的建议，再按私有索引找到原始事件。工作区为 `D:/CS/runproof` 的 `main`，远端为 `MyKr-YSteinsK/runproof` 的 `origin/main`。[核对五路回复](../项目源文件/RUNBOOK.md#核对五路回复) · [三批交班练习](../项目源文件/RUNBOOK.md#三批交班练习与独立核验) · [升级路线](UPGRADE_ROADMAP.md) · [核对六题建议](../项目源文件/RUNBOOK.md#先做六题再核对建议)
+2026-12-14。接手人可用[一张离线网页](../项目源文件/RUNBOOK.md#给别人一张离线题页)做完匿名退款判断。维护者能[查出同分下新增的重试建议](../项目源文件/RUNBOOK.md#比较退款改版和复发)，回到原事件，并用保存的核对单检查下一版。工作区为 `D:/CS/runproof` 的 `main`，远端为 `MyKr-YSteinsK/runproof` 的 `origin/main`。[核对五路回复](../项目源文件/RUNBOOK.md#核对五路回复) · [三批交班练习](../项目源文件/RUNBOOK.md#三批交班练习与独立核验) · [升级路线](UPGRADE_ROADMAP.md) · [核对六题建议](../项目源文件/RUNBOOK.md#先做六题再核对建议)
 
 ## 当前能做什么
 
@@ -27,6 +27,14 @@
 离线演练、计时彩排、ConfigCenter 受控实测与保存证据都能查到原运行。 [阶段报告](STAGE_CLOSEOUT.md) · [RPF-254 证据](COMPETITION_REHEARSAL.md) · [历史证据](../history/MAINTENANCE_ARCHIVE.md)
 
 ## 验收与交付
+
+### RPF-477～480
+
+- [#366](https://github.com/MyKr-YSteinsK/runproof/issues/366) 与 [#367](https://github.com/MyKr-YSteinsK/runproof/issues/367) 在网页和独立 Python 工具中比较同批退款建议。两版合成答卷都为 30/31。新版纠正了原第 3 笔，却在匿名第 25 题首次建议重试。私有索引定位到原第 2 笔，当时查不到结果，事后有一张收据。复测 31/31，撤回重试。
+- [#368](https://github.com/MyKr-YSteinsK/runproof/issues/368) 与 [#369](https://github.com/MyKr-YSteinsK/runproof/issues/369) 支持保存改版核对单。公开题面和私有索引生成相同的匿名文件。先用历史答卷复算，再检查当前文件。复用正确副本返回 0，复用有风险的新版返回 2 并指出复发，串批返回 3。副本不计作独立运行。网页换文件会清除旧结论。本机 146 项 Python、276 项 Web 通过，另有浏览器操作记录。
+- 上批 `51c419a9bf055e52dcf2ec2a8f1920a0f8f673bb` 的[产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/49202320024) 通过 884 项。[Canonical Gate](https://github.com/MyKr-YSteinsK/runproof/actions/runs/49202320063) 首次下载 Spring Boot 父项目遇到 Maven Central HTTP 429，原提交第二次必需 987 项缺口 0。只读试验确认修改 Java、Node 动作版本或加入缓存都会改变已授权的工作流原件。保留现有准入，依赖更新另议。
+
+[本批证据索引](../项目源文件/HANDOFF_INDEX.md#退款改版与复发检查)指向合成样本和接收目录。最终提交与两项远端检查按本机 `.local/rpf-477/delivery.json` 核对。未调用外部模型，未执行真实退款、提交赛事或发行。
 
 ### RPF-473～476
 
@@ -251,6 +259,6 @@ RPF-301 完整 Web 提交 `caf273b498c593371deec04cfd6a6340a8b1500c` 通过 579 
 
 ## 当前风险与下一阶段
 
-接手人应分别保管索引指纹和桌面配置指纹。本机换目录、独立任务重连均有合成实测。不同电脑、真实模型和第三方桌面程序内部的即时重连仍须独立验证。连续调查按提供的先后顺序核对，无法推断未提交的材料。下一步用两份总分相同、错在不同退款上的答卷，检查能否迅速找出新增的重试建议。[优先顺序与反例](UPGRADE_ROADMAP.md#接下来优先解决什么) · [扩展方向与实测要求](../项目源文件/UPGRADE_REVIEW.md)
+接手人应分别保管索引指纹和桌面配置指纹。本机换目录、独立任务重连均有合成实测。不同电脑、真实模型和第三方桌面程序内部的即时重连仍须独立验证。连续调查按提供的先后顺序核对，无法推断未提交的材料。下一步从另一批新退款出发，检查接手人能否区分同一事件复发与新请求出现同类风险。[优先顺序与反例](UPGRADE_ROADMAP.md#接下来优先解决什么) · [扩展方向与实测要求](../项目源文件/UPGRADE_REVIEW.md)
 
 合成环境中的运行、接口兼容和实际跨仓应用各有证据边界。旧业务账本、Witness、Source Map 与封存件按原源码复核。RPF-74 的不确定效果后重试继续作为反例。 [历史与本机保全](../history/MAINTENANCE_ARCHIVE.md)

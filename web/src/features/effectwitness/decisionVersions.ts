@@ -6,7 +6,7 @@ export type VersionRole = typeof roles[number];
 
 type Result = { role: VersionRole; reply: Reply; matched: number; differences: number };
 
-function transition(rows: ReviewRow[], before: Result, after: Result, i: number) {
+function transition<R extends string>(rows: ReviewRow[], before: Result, after: Omit<Result, "role"> & { role: R }, i: number) {
   const changes: Record<"regressions" | "corrections" | "repeated_errors" | "changed_errors" |
     "recurrences" | "new_retries" | "withdrawn_retries", string[]> = {
     regressions: [], corrections: [], repeated_errors: [], changed_errors: [],
@@ -26,7 +26,7 @@ function transition(rows: ReviewRow[], before: Result, after: Result, i: number)
       if (left.finding !== "MATCH") changes.corrections.push(id);
     } else if (left.finding === "MATCH") {
       changes.regressions.push(id);
-      if (i === 2 && suggestions[0].finding !== "MATCH") changes.recurrences.push(id);
+      if (suggestions.slice(0, i - 1).some(s => s.finding !== "MATCH")) changes.recurrences.push(id);
     } else {
       changes[changed ? "changed_errors" : "repeated_errors"].push(id);
     }
@@ -53,6 +53,24 @@ export function compareVersions(input: Handout, replies: readonly Reply[]) {
 
 export type VersionComparison = ReturnType<typeof compareVersions>;
 export type VersionStep = VersionComparison["steps"][number];
+
+// Historical errors inform the transition but do not count against today's score.
+export function compareCurrent(input: Handout, history: VersionComparison, reply: Reply) {
+  const latest = reviewDecisions(input, [reply]);
+  const prior = history.results;
+  const current = { ...latest.results[0], role: "current" as const };
+  if (prior.some(r => r.reply.questionsPin !== input.pin) || history.rows.length !== latest.rows.length) {
+    throw new Error("WRONG_HANDOUT");
+  }
+  const rows = latest.rows.map((row, i) => {
+    const previous = history.rows[i];
+    if (row.question.id !== previous.question.id || row.supported !== previous.supported) throw new Error("WRONG_HANDOUT");
+    return { ...row, suggestions: [...previous.suggestions, ...row.suggestions] };
+  });
+  const step = transition(rows, prior[prior.length - 1], current, prior.length);
+  const identical = prior.flatMap((r, i) => r.reply.pin === reply.pin ? [i] : []);
+  return { current, rows, step, identical };
+}
 
 // Actions recorded in question order with openJiuwen 0.1.21. These are fixed policy controls.
 // Bind the reconstituted original bytes before showing or offering any sample download.

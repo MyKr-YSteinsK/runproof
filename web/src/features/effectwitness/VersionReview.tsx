@@ -10,6 +10,7 @@ import { downloadEvidence } from "./evidenceDownload";
 import { DecisionExport } from "./DecisionExport";
 import { useFileCheck } from "./DecisionInput";
 import { refundVersionFile } from "./refundVersions";
+import { RefundRegression } from "./RefundRegression";
 import "./decisionVersions.css";
 
 type Props = { input: Handout; l: Label };
@@ -176,7 +177,11 @@ export function VersionReview({ input, replies, trace, sample = false, l, receiv
         l("顺序由提交者指定。无法从文件证明作者或实际运行时间。",
           "Roles are supplied by the sender. Files cannot prove authorship or execution times.")}
         {" "}{l("只核对建议，没有执行或授权写入。", "Suggestions only. No writes made or authorized.")}</p>
-      {refundOrder && <RefundBaseline key={replies.map(r => r.pin).join(":")} comparison={comparison} l={l} />}
+      {refundOrder && <>
+        <RefundBaseline key={"save-" + replies.map(r => r.pin).join(":")} comparison={comparison} l={l} />
+        <RefundRegression key={replies.map(r => r.pin).join(":")} input={input} history={comparison} l={l}
+          labels={results.map(r => roleTitle(r.role, l))} number={number} locate={locate} />
+      </>}
       {trace && <TraceSummary trace={trace} l={l} />}
       {trace && <DecisionExport key={replies.map(r => r.pin).join(":")} kind="versions" input={input} replies={replies} l={l} />}
       <details className="dv-originals">

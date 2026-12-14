@@ -1,5 +1,8 @@
 import { canonicalJson } from "./canonicalJson";
-import type { VersionComparison } from "./decisionVersions";
+import { compareCurrent, type VersionComparison } from "./decisionVersions";
+import { readPinnedJson, type Handout } from "./decisionFiles";
+import type { PinnedFile } from "./DecisionInput";
+import { readActionReplies } from "./peerAdvice";
 import { evidenceSha256 } from "./productLocalApi";
 
 // The private viewer orders rows by original turn. The portable verifier orders
@@ -19,4 +22,20 @@ export async function refundVersionFile({ results, rows, steps, differences }: V
   };
   const file = new Blob([canonicalJson(report) + "\n"], { type: "application/json" });
   return { file, pin: await evidenceSha256(await file.arrayBuffer()) };
+}
+
+export async function verifyRefundHistory(history: VersionComparison, { file, pin }: PinnedFile) {
+  if (!file) throw new Error("VERSION_MISMATCH");
+  const saved = await readPinnedJson(file, pin);
+  const expected = await refundVersionFile(history);
+  // Accept both command-line line endings and the exact compact browser record.
+  // Comparing the text also rejects duplicate keys, even if the last value looks correct.
+  if (saved.text.replace(/\r?\n$/, "") !== (await expected.file.text()).trimEnd()) throw new Error("VERSION_MISMATCH");
+  return { history, pin: saved.pin };
+}
+
+export async function checkCurrentRefund(input: Handout, checked: Awaited<ReturnType<typeof verifyRefundHistory>>,
+                                         file: PinnedFile) {
+  const [reply] = await readActionReplies(input, [file]);
+  return compareCurrent(input, checked.history, reply);
 }

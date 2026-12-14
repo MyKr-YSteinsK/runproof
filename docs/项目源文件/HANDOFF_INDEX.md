@@ -2,6 +2,17 @@
 
 从 [当前状态](../project/CURRENT_STATE.md) 读取主线检查、已验收能力和下一轮工作。首次接手先查 [根规则](../../AGENTS.md)。现行采证和历史版本的来源见 [阶段报告](../project/STAGE_CLOSEOUT.md#2026-12-10-收口) 和 [维护归档](../history/MAINTENANCE_ARCHIVE.md)。
 
+## 退款改版与复发检查
+
+[操作手册](RUNBOOK.md#比较退款改版和复发) · [状态](../project/CURRENT_STATE.md#rpf-477480)。本机合成文件均在 `.local/`。不要将维护者的原件目录对外分发。
+
+| 想复查的结论 | 文件 |
+| --- | --- |
+| 两版同分，匿名第 25 题首次建议重试 | `rpf-477/repro.json`、`walk.json`、`pins.json` 和同目录的 `baseline.json`、`candidate.json`、`retest.json`。独立工具见 `rpf-478/versions.log`。 |
+| 私有索引和公开题面导出相同内容 | `rpf-479/receipt.json`、`receipt-public.json`。复算后正确、复发、串批分别见 `fixed.log`、`relapse.log`、`wrong.log` 及各自的 `.log.json`。 |
+| 换文件、复发、回原事件 | `rpf-480/walk.json`、`walk-result-320.png`、`walk-result-1280.png`、`browser.log`。局部回归见 `python-full.log`、`web.log`。 |
+| 两个接收目录与远端检查 | `rpf-477/index-acceptance.json`、`new-recipient.json`、`delivery.json`、`evidence-index.json`。工作流变动的只读试验见 `workflow-audit.log`。 |
+
 ## 匿名退款作答与离线交还
 
 [操作手册](RUNBOOK.md#在工作台查连续退款) · [只发一张网页](RUNBOOK.md#给别人一张离线题页)。以下为本机合成样本。只向答题方提供公开题面或题页及单独的指纹。

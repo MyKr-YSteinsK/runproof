@@ -25,6 +25,16 @@
 .rf-baseline { padding: 15px; background: #e6f5ef; border-radius: 9px; color: #114e47; margin-bottom: 12px; }
 .rf-baseline p { margin: 7px 0 12px; overflow-wrap: anywhere; }
 .rf-baseline code { display: block; margin-top: 8px; overflow-wrap: anywhere; }
+.rf-regression { margin-block: 12px; border: 1px solid #b4cecd; border-radius: 10px; padding: 12px; overflow-wrap: anywhere; }
+.rf-inbox .rf-regression summary { font-size: 16px; color: #07554d; }
+.rf-regression p { margin: 8px 0; }
+.rf-regression button { display: block; margin-top: 10px; }
+.rf-current-result { margin-top: 15px; }
+.rf-current-result [role=status] { background: #def4e9; color: #13493e; padding: 14px; border-radius: 8px; }
+.rf-current-result [data-danger=true] { background: #fff0df; color: #88320b; }
+.rf-current-result article { padding-block: 13px; border-top: 1px solid #cbdeda; }
+.rf-current-result code { display: block; overflow-wrap: anywhere; }
+.rf-current-result b { color: #06625a; }
 .rf-inbox .dv-cases { max-height: 460px; overflow-y: auto; }
 .rf-inbox #dv-event { display: block; margin-top: 12px; }
 .rf-new { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 16px; background: #fff4e5; color: #853600; }
