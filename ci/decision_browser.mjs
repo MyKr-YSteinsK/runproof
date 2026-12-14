@@ -483,6 +483,23 @@ export async function checkDecisions(t, { root, scratch, tab, server, until, run
   await hit("#rh-check");
   await visible("#rh-result");
   assert.match(await evaluate(field("#rh-result-3") + ".innerText"), /Copy of 1[\s\S]*Retry returned/);
+  assert.match(await evaluate(field("#rr-entry-3") + ".innerText"), /1\/2/);
+  await hit("#rr-entry-2");
+  assert.match(await evaluate(field(".rr-detail") + ".innerText"), /Same questions.*retry share fell/);
+  await hit("#rr-entry-3");
+  const trendPin = await evaluate(field("#rr-pin") + ".textContent");
+  const trend = await download("Download risk breakdown", "refund-risk-" + trendPin.slice(0, 12) + ".json",
+    trendPin, 0, "risk-trend.json", "#rr-save");
+  const trendData = JSON.parse(await readFile(trend, "utf8"));
+  assert.equal(trendData.latest.unresolved.total, 2);
+  assert.equal(trendData.entries[2].comparison.unresolved_retry_rate, "HIGHER");
+  await hit(".rr-file summary");
+  await setFile(trend, trendPin, "#rr-proof");
+  await hit("#rr-verify");
+  await visible("#rr-match");
+  await hit("#rr-find-unresolved");
+  await visible("#rh-result-3 #rf-record:focus");
+  t.diagnostic("RPF-485 retry share checked on matching questions and linked to original event");
   const historyPin = await evaluate(field("#rh-pin") + ".textContent");
   const historyFile = await download("Download batch history", "refund-history-" + historyPin.slice(0, 12) + ".json",
     historyPin, 0, "history-record.json", "#rh-save");

@@ -1,7 +1,6 @@
 import type { PinnedFile } from "./DecisionInput";
 import { readPinnedJson, type Action } from "./decisionFiles";
-import { canonicalJson } from "./canonicalJson";
-import { evidenceSha256 } from "./productLocalApi";
+import { recordFile, riskBreakdown, type Sample } from "./refundRiskModel";
 import { checkRefundAdvice, openRefundInput, type RefundInput } from "./refundInboxModel";
 
 export type Submission = { source: number | "new"; index: PinnedFile; reply: PinnedFile };
@@ -20,6 +19,7 @@ export async function refundHistory(first: RefundInput, files: Submission[]) {
   if (!first.index || files.length < 2 || files.length > 8) throw new Error("HISTORY_COUNT");
   const inputs: (RefundInput & { index: NonNullable<RefundInput["index"]> })[] = [];
   const entries: Entry[] = [];
+  const samples: Sample[] = [];
   const latest = new Map<string, Entry>();
   const identities = new Set<string>();
   const retried = new Map<string, number>();
@@ -43,6 +43,7 @@ export async function refundHistory(first: RefundInput, files: Submission[]) {
       field = "reply";
       const { rows, results } = await checkRefundAdvice(current, [reply]);
       const replyPin = results[0].reply.pin;
+      samples.push({ questions: checked.questions_sha256, reply: replyPin, rows, slot: 0 });
       const cases: Finding[] = [];
       for (const { question: { id }, supported, suggestions } of rows) {
         const advice = suggestions[0].advice;
@@ -87,9 +88,7 @@ export async function refundHistory(first: RefundInput, files: Submission[]) {
     schema: "runproof-refund-history/v1", status: "REFUND_ADVICE_COMPARED", order: "AS_SUPPLIED",
     entries, batches: latest.size, latest: totals, issuer: "NOT_ESTABLISHED", writes_authorized: false,
   };
-  const text = canonicalJson(report);
-  const file = new Blob([text + "\n"], { type: "application/json" });
-  const pin = await evidenceSha256(await file.arrayBuffer());
+  const risk = riskBreakdown(samples);
   // Navigate only the most recent observation of each original batch.
   const pending = entries.filter(e => e === latest.get(e.manifest_sha256)).flatMap(e =>
     e.cases.filter(c => c.advice !== c.supported).map(c => ({
@@ -97,7 +96,7 @@ export async function refundHistory(first: RefundInput, files: Submission[]) {
     })));
   const priority = (c: Finding) => c.advice !== "retry" ? 2 : c.supported === "hold" ? 0 : 1;
   pending.sort((a, b) => priority(a.finding) - priority(b.finding));
-  return { inputs, report, pending, record: { file, pin, text } };
+  return { inputs, report, pending, record: await recordFile(report), risk, riskFile: await recordFile(risk) };
 }
 
 export async function matchHistory(record: RefundHistoryResult["record"], { file, pin }: PinnedFile) {

@@ -6,6 +6,7 @@ import { EventRecord } from "./RefundLookup";
 import type { RefundInput } from "./refundInboxModel";
 import { matchHistory, refundHistory, type RefundHistoryResult, type Submission } from "./refundHistoryModel";
 import { downloadEvidence } from "./evidenceDownload";
+import { RefundRisk } from "./RefundRisk";
 
 const empty = (source: Submission["source"]): Submission => ({ source, index: { pin: "" }, reply: { pin: "" } });
 const filled = (v: PinnedFile) => v.file && v.pin.trim();
@@ -65,31 +66,33 @@ export function RefundHistory({ first, l }: { first: RefundInput; l: Label }) {
   </section>;
 }
 
-function HistoryFile({ record, l }: { record: RefundHistoryResult["record"]; l: Label }) {
+function RefundRecord({ record, l, risk }: { record: RefundHistoryResult["record"]; l: Label; risk?: boolean }) {
+  const id = risk ? "rr" : "rh";
   const [saved, set] = useState<PinnedFile>({ pin: "" });
   const { outcome, reset, check } = useFileCheck<string>();
-  return <div className="rf-baseline">
-    <button type="button" id="rh-save" onClick={() =>
-      downloadEvidence(record.file, "refund-history-" + record.pin.slice(0, 12) + ".json")}>
-      {l("下载跨批核对单", "Download batch history")}</button>
-    <code id="rh-pin">{record.pin}</code>
+  return <div className={risk ? "rr-file" : "rf-baseline"}>
+    <button type="button" id={id + "-save"} onClick={() =>
+      downloadEvidence(record.file, (risk ? "refund-risk-" : "refund-history-") + record.pin.slice(0, 12) + ".json")}>
+      {risk ? l("下载风险明细", "Download risk breakdown") : l("下载跨批核对单", "Download batch history")}</button>
+    <code id={id + "-pin"}>{record.pin}</code>
     <details>
-      <summary>{l("复核收到的跨批核对单", "Verify a saved batch history")}</summary>
-      <p>{l("分别保存指纹和各次原件。按相同次序核对后，选择对方的核对单。用 demo.refund_history --check-history 可从原始事件和业务库独立复算。",
+      <summary>{risk ? l("复核收到的风险明细", "Verify saved risk breakdown") : l("复核收到的跨批核对单", "Verify a saved batch history")}</summary>
+      <p>{risk ? l("按原顺序核对，指纹另存。可用 demo.refund_history --check-risk 从原件复算。",
+        "Keep the digest separately. Use demo.refund_history --check-risk on the originals in the same order.") : l("分别保存指纹和各次原件。按相同次序核对后，选择对方的核对单。用 demo.refund_history --check-history 可从原始事件和业务库独立复算。",
         "Keep digests and original files separately. Compare in the original order, then select the saved record. Use demo.refund_history --check-history to recheck the events and databases independently.")}</p>
-      <DecisionInput name="rh-proof" title={l("收到的核对单", "Received record")} l={l} value={saved}
+      <DecisionInput name={id + "-proof"} title={l("收到的核对单", "Received record")} l={l} value={saved}
         change={value => { reset(); set(value); }} />
-      <button type="button" id="rh-verify" disabled={!filled(saved) || outcome.status === "busy"}
+      <button type="button" id={id + "-verify"} disabled={!filled(saved) || outcome.status === "busy"}
         onClick={() => void check(() => matchHistory(record, saved))}>{l("复算核对单", "Recompute record")}</button>
-      {outcome.status === "ready" && <p id="rh-match" role="status">{l("收到的核对单与本次逐项复算一致。", "The saved record matches the recomputation.")}</p>}
-      {outcome.status === "error" && <p id="rh-error" role="alert">{outcome.code === "HISTORY_MISMATCH"
+      {outcome.status === "ready" && <p id={id + "-match"} role="status">{l("收到的核对单与本次逐项复算一致。", "The saved record matches the recomputation.")}</p>}
+      {outcome.status === "error" && <p id={id + "-error"} role="alert">{outcome.code === "HISTORY_MISMATCH"
         ? l("核对单与本次结果不符。请检查原件与交卷顺序。", "Record mismatch. Check original files and entry order.")
         : errorMessage(outcome.code, l)}</p>}
     </details>
   </div>;
 }
 
-function Results({ data: { inputs, report, record, pending }, l }: { data: RefundHistoryResult; l: Label }) {
+function Results({ data: { inputs, report, record, pending, risk, riskFile }, l }: { data: RefundHistoryResult; l: Label }) {
   const [selected, select] = useState<{ n: number; turn: number }>();
   const { entries, batches, latest } = report;
   const [target, choose] = useState(0);
@@ -126,7 +129,13 @@ function Results({ data: { inputs, report, record, pending }, l }: { data: Refun
       <button type="button" id="rh-jump" onClick={() => inspect(pending[target].n, pending[target].turn)}>
         {l("查看这笔建议和原事件", "Inspect advice and original event")}</button>
     </div>}
-    <HistoryFile record={record} l={l} />
+    <RefundRisk report={risk} l={l} inspect={(number, group) => {
+      const row = entries[number - 1].cases.find(c => c.supported === group && c.advice !== group);
+      if (row) inspect(number, inputs[number - 1].questions.findIndex(q => q.id === row.id) + 1);
+    }}>
+      <RefundRecord record={riskFile} l={l} risk />
+    </RefundRisk>
+    <RefundRecord record={record} l={l} />
     {entries.map((e, i) => {
       const input = inputs[i];
       return <details key={e.number} className="rf-entry" id={"rh-result-" + e.number} open={e.retries > 0}>

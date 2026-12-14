@@ -56,6 +56,34 @@ async function interleaved() {
 }
 
 describe("ordered refund history", () => {
+  it("compares the previous matching batch and preserves action counts when retry advice drops", async () => {
+    const { first, files, a, reply } = await interleaved();
+    files[2].reply = await reply(a, "continue");
+    const { risk, riskFile, record } = await refundHistory(first, files);
+    expect(risk.entries[1].comparison?.basis).toBe("SAME_MIX");
+    expect(risk.entries[2].comparison).toEqual({ entry: 1, basis: "SAME_QUESTIONS", match_rate: "SAME",
+      unresolved_retry_rate: "LOWER" });
+    expect(risk.entries[2].outcomes.unresolved).toMatchObject({ total: 1, continue: 1, matched: 0, retry: 0 });
+    expect(risk.latest.unresolved).toMatchObject({ total: 2, retry: 2 });
+    expect(risk.entries[3].duplicate_of).toBe(1);
+    await expect(matchHistory(riskFile, await pinned(await riskFile.file.text()))).resolves.toBe(riskFile.pin);
+    await expect(matchHistory(riskFile, await pinned(record.text))).rejects.toThrow("HISTORY_MISMATCH");
+    await expect(matchHistory(riskFile, await pinned(riskFile.text.replace('"batches":2', '"batches":2,"batches":2'))))
+      .rejects.toThrow("HISTORY_MISMATCH");
+  });
+
+  it("separates missing unresolved cases from zero retries and records identical choices with new bytes", async () => {
+    const { first, files, a, b } = await interleaved();
+    const subset = { ...b, turns: [{ ...b.turns[1], turn: 1 }] };
+    subset.questions_sha256 = (await pinned({ ...batch(1), questions: [{ id: b.turns[1].question_id, facts: cases[1] }] })).pin;
+    files[1].index = await pinned(subset);
+    files[1].reply = await pinned({ [b.turns[1].question_id]: "continue" });
+    files[2].reply = await pinned(JSON.stringify({ [a.turns[0].question_id]: "retry", [a.turns[1].question_id]: "continue" }, null, 1));
+    const { risk } = await refundHistory(first, files.slice(0, 3));
+    expect(risk.entries[1].outcomes.unresolved.total).toBe(0);
+    expect(risk.entries[1].comparison).toMatchObject({ basis: "DIFFERENT_MIX", unresolved_retry_rate: "NO_SAMPLE" });
+    expect(risk.entries[2]).toMatchObject({ same_choices_as: 1, duplicate_of: null });
+  });
   it("rechecks every field and order of the exported record under a separate digest", async () => {
     const { first, files } = await interleaved();
     const { record, report, pending } = await refundHistory(first, files);
