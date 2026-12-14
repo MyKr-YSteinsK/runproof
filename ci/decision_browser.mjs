@@ -314,6 +314,21 @@ export async function checkDecisions(t, { root, scratch, tab, server, until, run
   await setFile(refundTask, hash(await readFile(refundTask)), "#rf-file");
   await hit("#rf-open");
   await visible("#rf-count-3");
+  await hit("#rf-answer");
+  await hit(".rf-answer input[value=hold]");
+  assert.equal(await exists("#rf-finish"), false);
+  await hit("#rf-next");
+  await hit(".rf-answer input[value=retry]");
+  await hit("#rf-finish");
+  await visible("#rf-download");
+  const myRefund = Buffer.from(JSON.stringify({ ["1".repeat(24)]: "hold", ["2".repeat(24)]: "retry" }));
+  assert.equal(await evaluate(field("#rf-reply-pin") + ".textContent"), hash(myRefund));
+  await download("Download reply", "refund-reply-" + hash(myRefund).slice(0, 12) + ".json",
+    myRefund, 0, "my-refund.json", "#rf-download");
+  await hit(".rf-answer input[value=hold]");
+  assert.equal(await exists("#rf-download"), false);
+  await hit("#rf-receive");
+  t.diagnostic("RPF-473 exact anonymous refund reply, incomplete blocked, stale download removed");
   await hit("#rf-count-3");
   const riskMap = JSON.stringify({ ["2".repeat(24)]: "hold", ["1".repeat(24)]: "retry" });
   await transfer("one", riskMap, "#rf-reply-1");
@@ -350,6 +365,7 @@ export async function checkDecisions(t, { root, scratch, tab, server, until, run
   await setFile(privateIndex, hash(await readFile(privateIndex)), "#rf-file");
   await hit("#rf-open");
   await visible("#rf-refused");
+  assert.equal(await exists("#rf-answer"), false);
   await hit("#rf-refused");
   await hit(".rf-numbers button");
   await visible("#rf-record:focus");
@@ -366,6 +382,7 @@ export async function checkDecisions(t, { root, scratch, tab, server, until, run
   await width(320);
   await hit("#rf-all");
   await hit(".rf-numbers button");
+  await visible("#rf-record:focus");
   assert.equal(await exists("#rf-record [role=status]"), false);
   t.diagnostic("RPF-470 private index · original event digest checked · stale match cleared");
 

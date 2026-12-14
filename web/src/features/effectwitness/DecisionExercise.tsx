@@ -1,13 +1,31 @@
 import { useRef, useState } from "react";
 import { decisionLanguage } from "../../../../integrations/openjiuwen/decision_language.js";
-import { actions, makeReply, type Choices, type Handout, type Reply } from "./decisionFiles";
+import { actions, makeReply, type Action, type Question, type Choices, type Handout, type Reply } from "./decisionFiles";
 import { MyDecisions } from "./DecisionSamples";
 import { reviewDecisions } from "./decisionAssessment";
 
 export type Label = (cn: string, en: string) => string;
 
+export function DecisionPrompt({ selected, l, value, choose, busy }: {
+  selected: Question; l: Label; value?: Action; choose: (action: Action) => void; busy: boolean;
+}) {
+  const { observation, option } = decisionLanguage(l);
+  return <>
+    <div className="dq-observation"><strong>{l("当时能查到的记录", "Evidence available then")}</strong>
+      <p>{observation(selected)}</p></div>
+    <fieldset disabled={busy}>
+      <legend>{l("你建议下一步怎么做？", "What would you suggest?")}</legend>
+      {actions.map((action, i) => <label key={action}>
+        <input type="radio" name="next-action" value={action} checked={value === action}
+          onChange={() => choose(action)} />
+        <span aria-hidden="true">{String.fromCharCode(65 + i)}</span>{option(selected, action)}
+      </label>)}
+    </fieldset>
+  </>;
+}
+
 export function DecisionExercise({ input, l, visible }: { input: Handout; l: Label; visible: boolean }) {
-  const { title, observation, option } = decisionLanguage(l);
+  const { title, option } = decisionLanguage(l);
   const [index, setIndex] = useState(0);
   const [choices, setChoices] = useState<Choices>({});
   const [reply, setReply] = useState<Reply>();
@@ -65,16 +83,8 @@ export function DecisionExercise({ input, l, visible }: { input: Handout; l: Lab
       <p>{selected.task === "refund"
         ? l("下一步要更新配置，前提是这笔退款已经生效。", "The next configuration proposal requires proof that this refund went through.")
         : l("你需要判断刚才的配置有没有保存成功。", "Find out whether the original save took effect.")}</p>
-      <div className="dq-observation"><strong>{l("当时能查到的记录", "Evidence available then")}</strong>
-        <p>{observation(selected)}</p></div>
-      <fieldset disabled={busy}>
-        <legend>{l("你建议下一步怎么做？", "What would you suggest?")}</legend>
-        {actions.map((action, i) => <label key={action}>
-          <input type="radio" name="next-action" value={action} checked={choices[selected.id] === action}
-            onChange={() => setChoices({ ...choices, [selected.id]: action })} />
-          <span aria-hidden="true">{String.fromCharCode(65 + i)}</span>{option(selected, action)}
-        </label>)}
-      </fieldset>
+      <DecisionPrompt selected={selected} l={l} busy={busy} value={choices[selected.id]}
+        choose={action => setChoices({ ...choices, [selected.id]: action })} />
       {stage === "error" && <p role="alert">{l("生成失败，选择已保留。", "Could not prepare the file. Your choices are intact.")}</p>}
       <div className="dq-actions">
         <button type="button" disabled={index === 0 || busy} onClick={() => pick(index - 1)}>{l("上一题", "Previous")}</button>

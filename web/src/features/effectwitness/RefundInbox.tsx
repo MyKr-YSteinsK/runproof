@@ -6,6 +6,7 @@ import { DecisionReview } from "./DecisionReview";
 import { checkRefundAdvice, openRefundInput } from "./refundInboxModel";
 import type { RefundInput } from "./refundInboxModel";
 import { RefundLookup } from "./RefundLookup";
+import { RefundAnswer } from "./RefundAnswer";
 import type { Reviewed } from "./decisionAssessment";
 import "./refundInbox.css";
 
@@ -25,8 +26,8 @@ export default function RefundInbox({ l }: { l: Label }) {
       event.preventDefault();
       if (value.file && value.pin.trim() && outcome.status !== "busy") void check(() => openRefundInput(value));
     }}>
-      <p>{l("维护者用私有索引按原序号查事件。只有匿名题面也可核对一至三份答卷。请分别从可信渠道取得文件指纹。",
-        "With the private index, look up original events by number. A shared handout alone supports one to three replies. Obtain each digest separately from a trusted source.")}</p>
+      <p>{l("用匿名题面直接作答或核对收到的答卷。维护者可用私有索引按原序号查事件。请分别从可信渠道取得文件指纹。",
+        "Use a public handout to answer or check replies. Maintainers can use a private index to trace events. Obtain each digest separately from a trusted source.")}</p>
       <details><summary>{l("怎样取得文件？", "How do I get these files?")}</summary>
         <p>{l("用 demo.verify_refunds 核对全批原件。--share-task 生成可交给答题方的题面。--private-index 生成维护者私有索引，不要交给答题方。",
           "Check the complete batch with demo.verify_refunds. Use --share-task for respondents. Keep --private-index output with the maintainer.")}</p>
@@ -42,6 +43,7 @@ export default function RefundInbox({ l }: { l: Label }) {
 
 function RefundBatch({ input, l }: { input: RefundInput; l: Label }) {
   const [turn, select] = useState(1);
+  const [answering, setAnswering] = useState(false);
   const locate = (n: number) => {
     select(n);
     requestAnimationFrame(() => document.getElementById("rf-record")?.focus());
@@ -59,9 +61,16 @@ function RefundBatch({ input, l }: { input: RefundInput; l: Label }) {
     {input.index ? <RefundLookup turns={input.index.turns} turn={turn} locate={locate} l={l} /> :
     <p role="status">{l("题号按匿名编号排列，与原始退款顺序无关。这里只核对题面事实和文件指纹，无法证明身份或业务结果。",
       "Numbers follow anonymous IDs, not the original refund order. These checks cover supplied facts and file digests only. Identity and business outcomes are unverified.")}</p>}
-    <AdviceForm l={l} read={files => checkRefundAdvice(input, files)} allowSingle>
+    {!input.index && <>
+      <div className="dq-filter" role="group" aria-label={l("题面用途", "Use handout")}>
+        <button type="button" id="rf-answer" aria-pressed={answering} onClick={() => setAnswering(true)}>{l("自己作答", "Answer questions")}</button>
+        <button type="button" id="rf-receive" aria-pressed={!answering} onClick={() => setAnswering(false)}>{l("核对答卷", "Check replies")}</button>
+      </div>
+      <div hidden={!answering}><RefundAnswer input={input} l={l} /></div>
+    </>}
+    {!answering && <AdviceForm l={l} read={files => checkRefundAdvice(input, files)} allowSingle>
       {(review, labels) => <RefundResults review={review} input={input} locate={locate} l={l} labels={labels} />}
-    </AdviceForm>
+    </AdviceForm>}
   </>;
 }
 

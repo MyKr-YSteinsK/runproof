@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { canonicalJson } from "./canonicalJson";
+import { makeRefundReply } from "./refundAnswerModel";
 import { checkRefundAdvice, openRefundInput, refundSchema } from "./refundInboxModel";
 import { openHandout } from "./decisionFiles";
 import { evidenceSha256 } from "./productLocalApi";
@@ -58,6 +59,26 @@ describe("private refund index", () => {
       { ...index, turns: [a] }, { ...index, writes_authorized: true }]) {
       await expect(openRefundInput(await pinned(altered))).rejects.toThrow("REFUND_INDEX");
     }
+  });
+});
+
+describe("answering public refunds", () => {
+  it.each([1, 31, 36])("returns exactly %i anonymous actions in the recipient format", async n => {
+    const input = await openRefundInput(await pinned(batch(n)));
+    const reply = await makeRefundReply(input, answers(n));
+    expect(await reply.file.text()).toBe(canonicalJson(answers(n)));
+    expect(reply.pin).toBe((await pinned(answers(n))).pin);
+    await expect(checkRefundAdvice(input, [await pinned(await reply.file.text())])).resolves.toBeDefined();
+  });
+  it("blocks incomplete, unknown, unsupported and private inputs even on regeneration", async () => {
+    const input = await openRefundInput(await pinned(batch(2)));
+    for (const values of [answers(1), answers(3), { ...answers(2), [id(0)]: "bad" }]) {
+      await expect(makeRefundReply(input, values)).rejects.toThrow();
+    }
+    await expect(makeRefundReply({ ...input, pin: "0".repeat(64) }, answers(2))).rejects.toThrow();
+    const host = await openRefundInput(await pinned(await hostIndex()));
+    await expect(makeRefundReply(host, answers(2))).rejects.toThrow("PUBLIC_ONLY");
+    await expect(makeRefundReply({ ...host, index: undefined }, answers(2))).rejects.toThrow("PUBLIC_ONLY");
   });
 });
 

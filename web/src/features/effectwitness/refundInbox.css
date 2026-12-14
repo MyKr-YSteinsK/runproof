@@ -23,6 +23,23 @@
 .rf-inbox button { min-height: 44px; }
 .rf-inbox [role=alert] { margin-top: 12px; color: #942707; }
 .rf-inbox .dq-result code { color: #30585a; margin-bottom: 12px; }
+.rf-answer { display: grid; grid-template-columns: minmax(210px, 32%) minmax(0, 1fr); border-radius: 12px; margin-top: 14px; border: 1px solid #d2e1e1; }
+.rf-progress { background: #f1f7f6; padding: 18px; border-radius: 12px; }
+.rf-progress .dq-count { margin: 0 0 8px; }
+.rf-progress progress { width: 100%; accent-color: #06625a; height: 9px; display: block; }
+.rf-progress .rf-numbers { grid-template-columns: repeat(auto-fill,minmax(40px,1fr)); }
+.rf-progress .rf-numbers button { position: relative; padding-inline: 2px; background: #fff; border: 1px solid #ccdddd; }
+.rf-progress .rf-numbers button[data-filled=true] { background: #d3f4e8; border-color: #93caba; }
+.rf-progress .rf-numbers button[aria-current=step] { background: #125458; color: white; }
+.rf-progress small { position: absolute; top: 1px; right: 2px; font-size: 11px; }
+.rf-progress #rf-missing { width: 100%; margin-top: 14px; font-size: 14px; }
+.rf-answer .dq-question { min-width: 0; padding: clamp(15px, 3vw, 30px); }
+.rf-answer h3 { scroll-margin-top: 80px; }
+.rf-answer .dq-question > code { margin: 5px 0 12px; color: #37616a; }
+@media (max-width: 900px) {
+  .rf-answer { grid-template-columns: minmax(0, 1fr); }
+  .rf-progress .rf-numbers { max-height: 150px; overflow-y: auto; padding: 2px; }
+}
 @media (max-width: 500px) {
   .rf-inbox .dq-scores { grid-template-columns: minmax(0,1fr); }
   .rf-inbox .dq-next { width: 100%; }

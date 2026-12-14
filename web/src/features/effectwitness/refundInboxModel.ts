@@ -1,4 +1,4 @@
-import { isHash, record } from "./batchReportModel";
+import { isHash, record, type EvidenceFile } from "./batchReportModel";
 import { evidenceSha256 } from "./productLocalApi";
 import { canonicalJson } from "./canonicalJson";
 import { comparePeers, reviewDecisions } from "./decisionAssessment";
@@ -69,7 +69,7 @@ async function readIndex(data: Record<string, unknown>, text: string) {
 }
 
 // The public question order is deliberately unrelated to the original request order.
-export async function openRefundInput({ file, pin: expected }: PinnedFile): Promise<RefundInput> {
+export async function openRefundInput({ file, pin: expected }: { file?: EvidenceFile; pin: string }): Promise<RefundInput> {
   if (!file) invalid();
   const { pin, text, data } = await readPinnedJson(file, expected);
   if (!record(data)) invalid();
