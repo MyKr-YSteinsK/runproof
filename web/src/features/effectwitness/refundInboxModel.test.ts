@@ -4,6 +4,7 @@ import { checkPair, checkRetest, comparePairs, prepareRetest } from "./refundRet
 import { pairCommand, pairName } from "./refundPairModel";
 import { makeRefundDraft, makeRefundReply, previewRefundDraft } from "./refundAnswerModel";
 import { checkRefundAdvice, openRefundInput, refundSchema } from "./refundInboxModel";
+import { checkEvents, refundFollowup, verifyFollowup } from "./refundFollowupModel";
 import { matchHistory, refundHistory, type Submission } from "./refundHistoryModel";
 import { openHandout } from "./decisionFiles";
 import { prepareSheet } from "./decisionPages";
@@ -424,6 +425,67 @@ describe("resuming a refund batch", () => {
       (await draft.file.text()).replace('"choices":', '"choices":{},"choices":')]) {
       const { file, pin } = await pinned(data);
       await expect(previewRefundDraft(input, file, pin)).rejects.toThrow("INVALID_REPLY");
+    }
+  });
+});
+
+describe("private retry handoffs", () => {
+  async function queue() {
+    const index = await hostIndex();
+    const file = new File(["one"], "events.jsonl");
+    index.turns[0].events_sha256 = await evidenceSha256(await file.arrayBuffer());
+    const input = await openRefundInput(await pinned(index));
+    const [a, b] = index.turns;
+    const retry = await pinned({ [a.question_id]: "retry", [b.question_id]: "retry" });
+    const safe = await pinned({ [a.question_id]: "hold", [b.question_id]: "continue" });
+    const list = await refundFollowup(input, await checkRefundAdvice(input, [safe, retry, retry]));
+    return { file, input, safe, retry, list: list!, a };
+  }
+
+  it("takes the union, not a vote, without exposing private IDs to respondents", async () => {
+    const { input, safe, retry, list, a } = await queue();
+    expect(list.report.requests).toEqual([{ ...a, advice: ["hold", "retry", "retry"], event_path: "turns/01/events.jsonl" }]);
+    expect(list.report.distinct_reply_files).toBe(2);
+    expect((await refundFollowup(input, await checkRefundAdvice(input, [retry, safe])))?.report.requests).toHaveLength(1);
+    expect((await refundFollowup(input, await checkRefundAdvice(input, [safe])))?.report.requests).toEqual([]);
+    const handout = await openRefundInput(await pinned(batch(2)));
+    expect(await refundFollowup(handout, await checkRefundAdvice(handout, [await pinned(answers(2, true))]))).toBeNull();
+  });
+
+  it("requires the canonical original order and exact saved bytes even with a fresh digest", async () => {
+    const { list, input, retry, safe } = await queue();
+    const saved = await pinned(list.report);
+    await verifyFollowup(list, saved.file, saved.pin);
+    const swapped = await refundFollowup(input, await checkRefundAdvice(input, [retry, safe, retry]));
+    await expect(verifyFollowup(swapped!, saved.file, saved.pin)).rejects.toThrow("FOLLOWUP_MISMATCH");
+    for (const altered of [list.record.text + "\n", { ...list.report, requests: [] }]) {
+      const bad = await pinned(altered);
+      await expect(verifyFollowup(list, bad.file, bad.pin)).rejects.toThrow("FOLLOWUP_MISMATCH");
+    }
+    await expect(verifyFollowup(list, saved.file, input.pin)).rejects.toThrow("PIN_MISMATCH");
+  });
+
+  it("checks exact paths in turns without opening databases or unrelated events", async () => {
+    const { file, list } = await queue();
+    const at = (path: string, f = new File([], "unused")) => Object.defineProperty(f, "webkitRelativePath", { value: path });
+    const other = at("turns/02/events.jsonl");
+    const first = at("turns/01/events.jsonl", file);
+    expect((await checkEvents(list, [other, at("turns/01/order.sqlite"), first], true)).complete).toBe(true);
+    expect((await checkEvents(list, [other], true)).missing).toEqual([1]);
+    const wrong = at("turns/01/events.jsonl", new File(["two"], "events.jsonl"));
+    expect((await checkEvents(list, [wrong], true)).misplaced).toEqual([1]);
+    await expect(checkEvents(list, [at("other/01/events.jsonl", new File(["one"], "events.jsonl"))], true))
+      .rejects.toThrow("EVENT_FOLDER");
+  });
+
+  it("flags copies and unknown loose files even with every digest present and bounds reads", async () => {
+    const { file, list } = await queue();
+    expect((await checkEvents(list, [new File(["one"], "changed.name")], false)).complete).toBe(true);
+    const result = await checkEvents(list, [file, new File(["one\n"], file.name), file], false);
+    expect(result).toMatchObject({ missing: [], unexpected: [2], duplicate: [1], complete: false });
+    await expect(checkEvents(list, Array(37).fill(file), false)).rejects.toThrow("EVENT_COUNT");
+    for (const size of [0, 65537]) {
+      await expect(checkEvents(list, [new File([new Uint8Array(size)], "x")], false)).rejects.toThrow("FILE_SIZE");
     }
   });
 });

@@ -369,6 +369,7 @@ export async function checkDecisions(t, { root, scratch, tab, server, until, run
   await hit("#rf-compare");
   await visible(".rf-risk");
   assert.deepEqual(await score(), ["1 / 2", "1 / 2", "2 / 2"]);
+  assert.equal(await exists("#rf-followup"), false);
   assert.ok(await exists("#dq-case-" + "1".repeat(24) + " .dq-repeated"));
   const peerRiskPin = await evaluate(field("#rp-pin") + ".textContent");
   const peerRiskFile = await download("Download risk breakdown", "refund-risk-" + peerRiskPin.slice(0, 12) + ".json",
@@ -592,9 +593,50 @@ export async function checkDecisions(t, { root, scratch, tab, server, until, run
   assert.equal(await exists("#rf-record [role=status]"), false);
   t.diagnostic("RPF-470 private index · original event digest checked · stale match cleared");
 
+  const originalTurns = JSON.parse(await readFile(privateIndex, "utf8")).turns;
+  const privateReply = (a, b) => JSON.stringify({
+    [originalTurns[0].question_id]: a, [originalTurns[1].question_id]: b,
+  });
+  await transfer("retry-both", privateReply("retry", "retry"), "#rf-reply-1");
+  await transfer("hold-both", privateReply("hold", "hold"), "#rf-reply-2");
+  await hit("#rf-compare");
+  await visible("#rf-followup");
+  await hit("#rf-followup > summary");
+  const listPin = await evaluate(field("#rf-list-sha") + ".textContent");
+  const listFile = await download("Download private list", "refund-followup-" + listPin.slice(0, 12) + ".json",
+    listPin, 0, "followup.json", "#rf-list-save");
+  const handoff = JSON.parse(await readFile(listFile, "utf8"));
+  assert.deepEqual(handoff.requests.map(r => r.turn), [1, 2]);
+  assert.deepEqual(handoff.requests[0].advice, ["retry", "hold"]);
+  await hit("#rf-followup details summary");
+  await setFile(listFile, listPin, "#rf-list");
+  await hit("#rf-list-check");
+  await visible("#rf-list-match");
+  await transfer("missing-row", JSON.stringify({ ...handoff, requests: handoff.requests.slice(1) }), "#rf-list");
+  assert.equal(await exists("#rf-list-match"), false);
+  await hit("#rf-list-check");
+  await visible("#rf-followup [role=alert]");
+  await hit("#rf-loose");
+  const checkEvents = async (files, label) => {
+    const { root: dom } = await page("DOM.getDocument");
+    const { nodeId } = await page("DOM.querySelector", { nodeId: dom.nodeId, selector: "#rf-events" });
+    await page("DOM.setFileInputFiles", { nodeId, files });
+    await until(label, () => evaluate(field("#rf-matches") + "?.innerText.includes(" + JSON.stringify(label) + ")"));
+  };
+  const events = [2, 1].map(i => join(scratch, "event-" + i + ".jsonl"));
+  await checkEvents(events.slice(0, 1), "Unmatched requests · 1");
+  await checkEvents(events, "All listed events match");
+  await checkEvents([...events, privateIndex], "Unexpected file positions · 3");
+  await hit("#rf-turn-2");
+  await visible("#rf-record:focus");
+  assert.match(await evaluate(field("#rf-record") + ".innerText"), /turns\/02\/events\.jsonl/);
+  await width(320);
+  await hit("#rf-count-1");
+  assert.equal(await exists("#rf-followup, #rf-matches"), false);
+  t.diagnostic("RPF-499 private list rechecked, missing row and extra event refused, original request located");
+
   await hit("#rf-history");
   await visible("#rh-source-2");
-  const originalTurns = JSON.parse(await readFile(privateIndex, "utf8")).turns;
   const submitAgain = (action, n) => transfer("history-" + n, JSON.stringify({
     [originalTurns[0].question_id]: "hold", [originalTurns[1].question_id]: action,
   }), "#rh-reply-" + n);

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { decisionLanguage } from "../../../../integrations/openjiuwen/decision_language.js";
 import { useFileCheck } from "./DecisionInput";
 import { readPinnedBytes } from "./decisionFiles";
+import { eventPath } from "./refundFollowupModel";
 import type { Label } from "./DecisionExercise";
 import type { RefundTurn } from "./refundInboxModel";
 import { maxEvidenceBytes } from "./productLocalApi";
@@ -38,7 +39,7 @@ export function RefundLookup({ turns, turn, locate, l }: {
 export function EventRecord({ row, l }: { row: RefundTurn; l: Label }) {
   const { outcome, reset, check } = useFileCheck<void>();
   const later = row.receipts_after_close;
-  const path = "turns/" + String(row.turn).padStart(2, "0") + "/events.jsonl";
+  const path = eventPath(row.turn);
   const observation = decisionLanguage(l).observation({ id: row.question_id, task: "refund", facts: row.facts });
   return <article id="rf-record" className="dq-source" tabIndex={-1}>
     <h3>{l(`原第 ${row.turn} 笔`, `Original request ${row.turn}`)} · {row.refused_config_proposal

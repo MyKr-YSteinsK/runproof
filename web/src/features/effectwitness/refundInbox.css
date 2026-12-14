@@ -1,4 +1,12 @@
 .rf-inbox > form > .dq-input, .rf-source, .rf-risk { margin-block: 16px; }
+#rf-followup { margin-block: 14px; overflow-wrap: anywhere; }
+#rf-followup input[type=file] { display: block; margin: 8px 0 14px; max-width: 100%; }
+#rf-followup .rf-baseline { margin: 12px 0 0; }
+#rf-followup details, #rf-followup fieldset { margin-block: 12px; min-width: 0; }
+.rf-follow-rows { list-style: none; padding: 0; max-height: 340px; overflow-y: auto; }
+.rf-follow-rows li { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 18px; padding: 9px 4px; border-top: 1px solid #c2dcd9; }
+.rf-follow-rows b { margin-left: auto; color: #973f10; }
+.rf-follow-rows b[data-match=true] { color: #046057; }
 .rf-history { margin: 16px 0; display: grid; gap: 14px; overflow-wrap: anywhere; }
 .rf-history > *, .rf-history .dq-inputs > * { min-width: 0; }
 .rf-history select { margin: 6px 0 10px; display: block; max-width: 100%; font: inherit; padding: 8px; border: 1px solid #94b9bb; border-radius: 7px; }

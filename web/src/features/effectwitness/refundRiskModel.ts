@@ -79,9 +79,9 @@ export function riskBreakdown(samples: Sample[]) {
 
 export type RiskReport = ReturnType<typeof riskBreakdown>;
 
-export async function recordFile(report: unknown) {
+export async function recordFile(report: unknown, trailingNewline = true) {
   const text = canonicalJson(report);
-  const file = new Blob([text + "\n"], { type: "application/json" });
+  const file = new Blob([trailingNewline ? text + "\n" : text], { type: "application/json" });
   const pin = await evidenceSha256(await file.arrayBuffer());
   return { file, pin, text };
 }
