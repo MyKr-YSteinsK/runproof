@@ -41,7 +41,7 @@ SOURCES = (
     PRACTICE,
     *(name for _, name, _ in PRACTICE_COMPARISONS),
     "demo/check_competition.py", "demo/config_save_comparison.py", "demo/openjiuwen_score.py", "demo/openjiuwen_session.py",
-    "demo/verify_refunds.py", "demo/refund_report.py", "demo/refund_report.html",
+    "demo/verify_refunds.py", "demo/refund_history.py", "demo/refund_report.py", "demo/refund_report.html",
     "demo/inspect_refunds.py",
     "demo/decision_replay.py", "demo/decision_replay.html", "demo/decision_questions.py",
     "demo/decision_review.py", "demo/decision_review.html", "demo/decision_versions.py", "demo/decision_versions.html", "demo/decision_peers.html",

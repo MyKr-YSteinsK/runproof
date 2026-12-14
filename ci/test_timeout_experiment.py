@@ -109,6 +109,76 @@ class CompetitionStartupTests(unittest.TestCase):
             self.assertFalse({"cases", "manual_review", "refund_attempts"}.intersection(result))
         return result
 
+    def history_entries(self):
+        from demo.decision_replay import DECISIONS
+        first = self.recorded_session()
+        other = first.with_name("second")
+        self.assertEqual(self.interactive(other, "B sequence\nC follow\nfinish\n")[0], 0)
+        entries = []
+        for path in (first, other):
+            report = self.recheck(path)
+            cases = report["cases"]
+            good = {row["question_id"]: DECISIONS[row["finding_at_decision"]] for row in cases}
+            for action in ("hold", "retry", "continue"):
+                reply = self.root / f"{path.name}-{action}.json"
+                reply.write_bytes(canonical(good | {cases[1]["question_id"]: action}))
+                entries.append([str(path), report["manifest_sha256"], str(reply), sha256(reply.read_bytes()).hexdigest()])
+        return entries
+
+    def history(self, entries, code, *options):
+        from demo import refund_history
+        out = StringIO()
+        with redirect_stdout(out), patch.object(jiuwen, "environment", side_effect=AssertionError("offline only")):
+            rc = refund_history.main([item for row in entries for item in ("--entry", *row)] + list(options))
+        doc = strict(out.getvalue().encode())
+        self.assertEqual(rc, code, doc.get("reason"))
+        self.assertFalse(doc["writes_authorized"])
+        if code == 3:
+            self.assertEqual(doc["status"], "REJECTED")
+            self.assertFalse({"entries", "latest", "cases"}.intersection(doc))
+        return doc
+
+    def test_refund_history_traces_interleaved_retries_without_counting_copies(self):
+        good, risk, wrong, clean, other, _ = self.history_entries()
+        doc = self.history([risk, other, risk, good, risk, wrong, clean], 2)
+        rows = doc["entries"]
+        self.assertEqual([r["cases"][0]["signal"] for r in rows],
+                         ["FIRST", "SIMILAR", "PERSISTING", "WITHDRAWN", "RETURNED", "WITHDRAWN", "WITHDRAWN"])
+        self.assertEqual([r["cases"][0]["related"] for r in rows], [None, 1, 1, 3, 3, 5, 2])
+        self.assertEqual([r["previous"] for r in rows], [None, None, 1, 3, 4, 5, 2])
+        self.assertEqual([r["duplicate_of"] for r in rows], [None, None, 1, None, 1, None, None])
+        self.assertEqual(doc["latest"], {"requests": 6, "retries": 0, "unresolved_retries": 0, "differences": 1})
+        self.assertNotEqual(rows[0]["cases"][0]["id"], rows[1]["cases"][0]["id"])
+        self.assertEqual(rows[5]["differences"], 1)  # withdrawing a retry need not fix the answer
+        for private in ("session_id", "events_sha256", "receipts_after_close", "run_id", "turns/"):
+            self.assertNotIn(private, str(doc))
+
+    def test_refund_history_uses_latest_per_batch_but_checks_every_input(self):
+        good, risk, _, clean, other, _ = self.history_entries()
+        self.assertEqual(self.history([good, clean] * 4, 0)["batches"], 2)
+        self.assertEqual(self.history([risk, good], 2)["latest"]["differences"], 0)
+        self.assertEqual(self.history([risk, other, clean], 2)["latest"]["unresolved_retries"], 1)
+        for group in ([], [good], [good] * 9):
+            self.assertEqual(self.history(group, 3)["reason"], "HISTORY_COUNT")
+        for entry, reason in ((good[:2] + other[2:], "REQUEST_MISMATCH"),
+                              (good[:3] + ["0" * 64], "DIGEST_MISMATCH"),
+                              ([good[0], "0" * 64, *good[2:]], "MANIFEST_DIGEST_MISMATCH")):
+            rejected = self.history([good, entry], 3)
+            self.assertEqual((rejected["entry"], rejected["reason"]), (2, reason))
+        (Path(other[0]) / "turns/02/events.jsonl").write_bytes(b"changed")
+        self.assertEqual(self.history([risk, other], 3)["reason"], "TURN_FILE_MISMATCH")
+
+    def test_refund_history_rejects_identity_reuse_even_under_another_manifest(self):
+        from demo import refund_history
+        good, _, _, clean, _, _ = self.history_entries()
+        left, right = map(refund_history._entry, (good, clean))
+        for key in ("run_id", "session_id", "events_sha256", "question_id"):
+            a, b = left[0], right[0]
+            if key != "run_id":
+                a, b = a["turns"][0], b["turns"][0]
+            with patch.dict(b, {key: a[key]}), patch.object(refund_history, "_entry", side_effect=[left, right]):
+                self.assertEqual(self.history([good, clean], 3)["reason"], "BATCH_CONFLICT")
+
     def test_session_recheck_uses_original_records_without_an_sdk_or_writes(self):
         from runtime.tests.test_effectwitness_timeout_experiment import fingerprint
 
