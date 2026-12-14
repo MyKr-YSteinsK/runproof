@@ -4,7 +4,8 @@ import type { Label } from "./DecisionExercise";
 import { DecisionInput, errorMessage, useFileCheck, type PinnedFile } from "./DecisionInput";
 import { EventRecord } from "./RefundLookup";
 import type { RefundInput } from "./refundInboxModel";
-import { refundHistory, type RefundHistoryResult, type Submission } from "./refundHistoryModel";
+import { matchHistory, refundHistory, type RefundHistoryResult, type Submission } from "./refundHistoryModel";
+import { downloadEvidence } from "./evidenceDownload";
 
 const empty = (source: Submission["source"]): Submission => ({ source, index: { pin: "" }, reply: { pin: "" } });
 const filled = (v: PinnedFile) => v.file && v.pin.trim();
@@ -64,9 +65,40 @@ export function RefundHistory({ first, l }: { first: RefundInput; l: Label }) {
   </section>;
 }
 
-function Results({ data: { inputs, report }, l }: { data: RefundHistoryResult; l: Label }) {
+function HistoryFile({ record, l }: { record: RefundHistoryResult["record"]; l: Label }) {
+  const [saved, set] = useState<PinnedFile>({ pin: "" });
+  const { outcome, reset, check } = useFileCheck<string>();
+  return <div className="rf-baseline">
+    <button type="button" id="rh-save" onClick={() =>
+      downloadEvidence(record.file, "refund-history-" + record.pin.slice(0, 12) + ".json")}>
+      {l("下载跨批核对单", "Download batch history")}</button>
+    <code id="rh-pin">{record.pin}</code>
+    <details>
+      <summary>{l("复核收到的跨批核对单", "Verify a saved batch history")}</summary>
+      <p>{l("分别保存指纹和各次原件。按相同次序核对后，选择对方的核对单。用 demo.refund_history --check-history 可从原始事件和业务库独立复算。",
+        "Keep digests and original files separately. Compare in the original order, then select the saved record. Use demo.refund_history --check-history to recheck the events and databases independently.")}</p>
+      <DecisionInput name="rh-proof" title={l("收到的核对单", "Received record")} l={l} value={saved}
+        change={value => { reset(); set(value); }} />
+      <button type="button" id="rh-verify" disabled={!filled(saved) || outcome.status === "busy"}
+        onClick={() => void check(() => matchHistory(record, saved))}>{l("复算核对单", "Recompute record")}</button>
+      {outcome.status === "ready" && <p id="rh-match" role="status">{l("收到的核对单与本次逐项复算一致。", "The saved record matches the recomputation.")}</p>}
+      {outcome.status === "error" && <p id="rh-error" role="alert">{outcome.code === "HISTORY_MISMATCH"
+        ? l("核对单与本次结果不符。请检查原件与交卷顺序。", "Record mismatch. Check original files and entry order.")
+        : errorMessage(outcome.code, l)}</p>}
+    </details>
+  </div>;
+}
+
+function Results({ data: { inputs, report, record, pending }, l }: { data: RefundHistoryResult; l: Label }) {
   const [selected, select] = useState<{ n: number; turn: number }>();
   const { entries, batches, latest } = report;
+  const [target, choose] = useState(0);
+  const inspect = (n: number, turn: number) => {
+    const panel = document.getElementById("rh-result-" + n);
+    if (panel instanceof HTMLDetailsElement) panel.open = true;
+    select({ n, turn });
+    requestAnimationFrame(() => document.getElementById("rf-record")?.focus());
+  };
   const { option, observation } = decisionLanguage(l);
   const labels = {
     FIRST: l("首次建议重试", "First retry proposal"), SIMILAR: l("另一批同类重试", "Similar retry in a different batch"),
@@ -83,6 +115,18 @@ function Results({ data: { inputs, report }, l }: { data: RefundHistoryResult; l
     </div>
     <p>{l("只按提供的顺序核对建议。相同文件不证明独立运行。这里只核对索引与答卷，不能证明实际时间、作者或业务结果，也不授权重发。",
       "Order is supplied, not verified. Copies cannot prove independent runs. Index and reply checks establish no author, business outcome or retry authority.")}</p>
+    {pending.length > 0 && <div className="rh-pending">
+      <label>{l("最近仍有分歧的建议 · 优先看结果不明时的重试", "Latest unsupported advice · Unresolved retries first")}
+        <select id="rh-pending" value={target} onChange={event => choose(Number(event.target.value))}>
+          {pending.map(({ n, turn, finding }, i) => <option key={finding.id} value={i}>
+            {l(`第 ${n} 次 · 原第 ${turn} 笔`, `Entry ${n} · Request ${turn}`)} · {labels[finding.signal]}
+          </option>)}
+        </select>
+      </label>
+      <button type="button" id="rh-jump" onClick={() => inspect(pending[target].n, pending[target].turn)}>
+        {l("查看这笔建议和原事件", "Inspect advice and original event")}</button>
+    </div>}
+    <HistoryFile record={record} l={l} />
     {entries.map((e, i) => {
       const input = inputs[i];
       return <details key={e.number} className="rf-entry" id={"rh-result-" + e.number} open={e.retries > 0}>
@@ -102,10 +146,9 @@ function Results({ data: { inputs, report }, l }: { data: RefundHistoryResult; l
             <p>{l("答卷", "Proposed")} · {option(q, c.advice)}</p>
             <b>{l("按证据应当", "Evidence supports")} · {option(q, c.supported)}</b>
             <code>{c.id}</code>
-            <button type="button" onClick={() => {
-              select({ n: e.number, turn: j + 1 });
-              requestAnimationFrame(() => document.getElementById("rf-record")?.focus());
-            }}>{l(`查原第 ${j + 1} 笔事件`, `Inspect original request ${j + 1}`)}</button>
+            <button type="button" onClick={() => inspect(e.number, j + 1)}>
+              {l(`查原第 ${j + 1} 笔事件`, `Inspect original request ${j + 1}`)}
+            </button>
             {selected?.n === e.number && selected.turn === j + 1 && <EventRecord row={input.index.turns[j]} l={l} />}
           </li>;
         })}</ul>

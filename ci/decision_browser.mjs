@@ -483,7 +483,23 @@ export async function checkDecisions(t, { root, scratch, tab, server, until, run
   await hit("#rh-check");
   await visible("#rh-result");
   assert.match(await evaluate(field("#rh-result-3") + ".innerText"), /Copy of 1[\s\S]*Retry returned/);
-  await hit("#rh-result-3 button");
+  const historyPin = await evaluate(field("#rh-pin") + ".textContent");
+  const historyFile = await download("Download batch history", "refund-history-" + historyPin.slice(0, 12) + ".json",
+    historyPin, 0, "history-record.json", "#rh-save");
+  const historyData = JSON.parse(await readFile(historyFile, "utf8"));
+  assert.equal(historyData.latest.unresolved_retries, 1);
+  assert.equal(historyData.entries[2].duplicate_of, 1);
+  assert.equal(await evaluate(field("#rh-pending") + ".options.length"), 1);
+  await hit(".rf-history .rf-baseline summary");
+  await setFile(historyFile, historyPin, "#rh-proof");
+  await hit("#rh-verify");
+  await visible("#rh-match");
+  await transfer("altered-history", Buffer.from(JSON.stringify({ ...historyData, batches: 0 })), "#rh-proof");
+  assert.equal(await exists("#rh-match"), false);
+  await hit("#rh-verify");
+  await visible("#rh-error");
+  await hit("#rh-jump");
+  t.diagnostic("RPF-483 saved history matched, changed total rejected, latest risk located");
   await visible("#rh-result-3 #rf-record:focus");
   await width(320);
   await hit("#rh-remove");

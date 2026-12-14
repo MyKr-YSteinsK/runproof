@@ -2,6 +2,17 @@
 
 从 [当前状态](../project/CURRENT_STATE.md) 读取主线检查、已验收能力和下一轮工作。首次接手先查 [根规则](../../AGENTS.md)。现行采证和历史版本的来源见 [阶段报告](../project/STAGE_CLOSEOUT.md#2026-12-10-收口) 和 [维护归档](../history/MAINTENANCE_ARCHIVE.md)。
 
+## 跨批退款核对
+
+[操作手册](RUNBOOK.md#跨批查重试) · [本批状态](../project/CURRENT_STATE.md#rpf-481483)。以下路径均相对本机 `.local/`，仅含合成实验。
+
+| 想复核的问题 | 记录位置 |
+| --- | --- |
+| 两批同序号的事件是否不同 | `rpf-481/source-check.log`、`pins.json`、`pilot-original.json`、`series-original.json`。原件在 `rpf-463/pilot received` 和 `rpf-463/series received`。 |
+| 5 次提交如何算出 37 笔 | `rpf-481/history.json` 留存顺序、指纹和逐笔结果。旧入口拒绝串批见 `repro.json`、`web-gap.json`。 |
+| 跨批核对单能否复算 | `rpf-481/record-history.json`、`record.json`、`record-handoff.png`、`local-recipient.json`。核对单中没有原会话或事后收据。 |
+| 换目录、换语言和远端验收 | `rpf-481/final-recipient.json`、`received.json`、`delivery.json`、`evidence-index.json`。测试日志见 `rpf-483/python-full.log`、`web.log`、`browser.log`。 |
+
 ## 退款改版与复发检查
 
 [操作手册](RUNBOOK.md#比较退款改版和复发) · [状态](../project/CURRENT_STATE.md#rpf-477480)。本机合成文件均在 `.local/`。不要将维护者的原件目录对外分发。

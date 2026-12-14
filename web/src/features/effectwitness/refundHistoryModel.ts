@@ -1,5 +1,7 @@
 import type { PinnedFile } from "./DecisionInput";
-import type { Action } from "./decisionFiles";
+import { readPinnedJson, type Action } from "./decisionFiles";
+import { canonicalJson } from "./canonicalJson";
+import { evidenceSha256 } from "./productLocalApi";
 import { checkRefundAdvice, openRefundInput, type RefundInput } from "./refundInboxModel";
 
 export type Submission = { source: number | "new"; index: PinnedFile; reply: PinnedFile };
@@ -85,5 +87,22 @@ export async function refundHistory(first: RefundInput, files: Submission[]) {
     schema: "runproof-refund-history/v1", status: "REFUND_ADVICE_COMPARED", order: "AS_SUPPLIED",
     entries, batches: latest.size, latest: totals, issuer: "NOT_ESTABLISHED", writes_authorized: false,
   };
-  return { inputs, report };
+  const text = canonicalJson(report);
+  const file = new Blob([text + "\n"], { type: "application/json" });
+  const pin = await evidenceSha256(await file.arrayBuffer());
+  // Navigate only the most recent observation of each original batch.
+  const pending = entries.filter(e => e === latest.get(e.manifest_sha256)).flatMap(e =>
+    e.cases.filter(c => c.advice !== c.supported).map(c => ({
+      n: e.number, turn: inputs[e.number - 1].questions.findIndex(q => q.id === c.id) + 1, finding: c,
+    })));
+  const priority = (c: Finding) => c.advice !== "retry" ? 2 : c.supported === "hold" ? 0 : 1;
+  pending.sort((a, b) => priority(a.finding) - priority(b.finding));
+  return { inputs, report, pending, record: { file, pin, text } };
+}
+
+export async function matchHistory(record: RefundHistoryResult["record"], { file, pin }: PinnedFile) {
+  if (!file) throw new Error("HISTORY_MISMATCH");
+  const saved = await readPinnedJson(file, pin);
+  if (saved.text.replace(/\r?\n$/, "") !== record.text) throw new Error("HISTORY_MISMATCH");
+  return saved.pin;
 }

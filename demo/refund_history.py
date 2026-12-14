@@ -1,5 +1,6 @@
 """Review two to eight refund submissions in supplied order, against their own original records."""
 import argparse
+from hashlib import sha256
 
 from demo import verify_refunds as verify
 from demo.decision_replay import DECISIONS
@@ -88,9 +89,20 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--entry", nargs=4, action="append", metavar=("DIR", "MANIFEST_SHA256", "REPLY", "REPLY_SHA256"),
                         help="repeat in the desired order, including a batch again to review a later reply")
+    parser.add_argument("--check-history", nargs=2, action="append", metavar=("FILE", "SHA256"),
+                        help="recompute and check a saved comparison before returning any results")
     args = parser.parse_args(argv)
     try:
+        require(len(args.check_history or []) <= 1, "HISTORY_COUNT")
         report = compare(args.entry or [])
+        if args.check_history and report["status"] != "REJECTED":
+            path, pin = args.check_history[0]
+            _load_pinned(path, pin)
+            # Bind the complete recomputation, including JSON types and supplied order.
+            raw = canonical(report)
+            require(any(sha256(raw + suffix).hexdigest() == pin for suffix in (b"", b"\n", b"\r\n")),
+                    "HISTORY_MISMATCH")
+            report["verification"] = {"status": "VERIFIED_BY_RECOMPUTATION", "sha256": pin}
     except verify.ERRORS as error:
         report = {"status": "REJECTED", "reason": verify._reason(error), "writes_authorized": False}
     print(canonical(report).decode())

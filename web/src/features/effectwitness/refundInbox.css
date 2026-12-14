@@ -12,6 +12,11 @@
 .rf-findings button { margin-top: 8px; }
 .rf-history .rf-risk { margin: 0; }
 .rf-history .dq-filter { gap: 8px; padding: 0; flex-wrap: wrap; }
+.rh-pending { border-left: 4px solid #b85519; padding: 4px 14px; }
+.rh-pending label, .rf-history .rf-baseline summary { font-weight: 650; color: #124943; }
+.rh-pending select { width: 100%; }
+.rf-history .rf-baseline .dq-input { margin: 12px 0; }
+.rf-history .rf-baseline code { white-space: normal; }
 .rf-source, .rf-risk { border-radius: 9px; background: #e6f5ef; color: #114e47; padding: 13px 16px; overflow-wrap: anywhere; }
 .rf-risk { font-weight: 650; }
 .rf-risk[data-danger=true] { background: #ffeddc; color: #8a380f; }

@@ -179,6 +179,47 @@ class CompetitionStartupTests(unittest.TestCase):
             with patch.dict(b, {key: a[key]}), patch.object(refund_history, "_entry", side_effect=[left, right]):
                 self.assertEqual(self.history([good, clean], 3)["reason"], "BATCH_CONFLICT")
 
+    def test_refund_history_recomputes_saved_order_and_rejects_rehashed_claims(self):
+        good, risk, _, clean, _, _ = self.history_entries()
+        entries = [risk, clean, good]
+        saved = self.history(entries, 2)
+        path = self.root / "history.json"
+
+        def verify(raw, order=entries, code=3, pin=None):
+            path.write_bytes(raw)
+            return self.history(order, code, "--check-history", str(path), pin or sha256(raw).hexdigest())
+
+        raw = canonical(saved)
+        for suffix in (b"", b"\n", b"\r\n"):
+            checked = verify(raw + suffix, code=2)
+            self.assertEqual(checked["verification"]["status"], "VERIFIED_BY_RECOMPUTATION")
+            self.assertEqual(checked["latest"]["differences"], 0)
+        self.assertEqual(verify(raw, entries[::-1])["reason"], "HISTORY_MISMATCH")
+        self.assertEqual(verify(raw, pin="a" * 64)["reason"], "DIGEST_MISMATCH")
+        self.assertEqual(verify(raw.replace(b'"retries":1', b'"retries":0', 1))["reason"], "HISTORY_MISMATCH")
+        self.assertEqual(verify(raw.replace(b'"batches":2', b'"batches":2,"batches":2'))["reason"], "DUPLICATE_KEY")
+        self.assertEqual(verify(raw.replace(b'"writes_authorized":false', b'"writes_authorized":0'))["reason"],
+                         "HISTORY_MISMATCH")
+
+    def test_refund_history_largest_interleaved_report_fits_pinned_recheck(self):
+        from demo import refund_history
+        from runtime.runproof_runtime.effectwitness.product_local_contracts import digest
+        turns = [{"session_id": f"{i:032x}", "events_sha256": f"{i:064x}", "question_id": f"{i:024x}"}
+                 for i in range(36)]
+        index = {"manifest_sha256": "b" * 64, "run_id": "a" * 32, "turns": turns}
+        expected = {r["question_id"]: "hold" for r in turns}
+        risky = dict.fromkeys(expected, "retry")
+        entry = (index, expected, risky, digest(risky))
+        with patch.object(refund_history, "_entry", return_value=entry):
+            group = [["unused"] * 4] * 8
+            raw = canonical(self.history(group, 2)) + b"\n"
+            self.assertLess(len(raw), 65536)
+            path = self.root / "maximum.json"
+            path.write_bytes(raw)
+            result = self.history(group, 2, "--check-history", str(path), sha256(raw).hexdigest())
+            self.assertEqual(sum(len(e["cases"]) for e in result["entries"]), 288)
+            self.assertEqual(result["latest"]["retries"], 36)
+
     def test_session_recheck_uses_original_records_without_an_sdk_or_writes(self):
         from runtime.tests.test_effectwitness_timeout_experiment import fingerprint
 

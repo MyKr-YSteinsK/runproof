@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { canonicalJson } from "./canonicalJson";
 import { makeRefundDraft, makeRefundReply, previewRefundDraft } from "./refundAnswerModel";
 import { checkRefundAdvice, openRefundInput, refundSchema } from "./refundInboxModel";
-import { refundHistory, type Submission } from "./refundHistoryModel";
+import { matchHistory, refundHistory, type Submission } from "./refundHistoryModel";
 import { openHandout } from "./decisionFiles";
 import { prepareSheet } from "./decisionPages";
 import { compareVersions } from "./decisionVersions";
@@ -56,6 +56,28 @@ async function interleaved() {
 }
 
 describe("ordered refund history", () => {
+  it("rechecks every field and order of the exported record under a separate digest", async () => {
+    const { first, files } = await interleaved();
+    const { record, report, pending } = await refundHistory(first, files);
+    expect(pending.map(p => [p.n, p.turn])).toEqual([[4, 1], [5, 1]]);
+    expect(await record.file.text()).toBe(canonicalJson(report) + "\n");
+    const copy = await pinned(await record.file.text());
+    await expect(matchHistory(record, copy)).resolves.toBe(record.pin);
+    await expect(matchHistory(record, { ...copy, pin: "1".repeat(64) })).rejects.toThrow("PIN_MISMATCH");
+    for (const altered of [record.text.replace('"batches":2', '"batches":2,"batches":2'),
+      { ...report, entries: report.entries.slice().reverse() }, { ...report, latest: { ...report.latest, retries: 0 } }]) {
+      await expect(matchHistory(record, await pinned(altered))).rejects.toThrow("HISTORY_MISMATCH");
+    }
+  });
+
+  it("keeps unsupported withdrawals in the queue behind unresolved retries", async () => {
+    const { first, files, a, reply } = await interleaved();
+    files[2].reply = await reply(a, "continue");
+    const { pending } = await refundHistory(first, files.slice(0, 3));
+    expect(pending.map(p => p.finding.signal)).toEqual(["SIMILAR", "WITHDRAWN"]);
+    files[2].reply = await reply(a, "hold");
+    expect((await refundHistory(first, files.slice(0, 3))).pending.map(p => p.n)).toEqual([2]);
+  });
   it("counts distinct requests while tracing returns, persistence and duplicates by original batch", async () => {
     const { first, files, a, b } = await interleaved();
     const { report: { latest, entries, batches } } = await refundHistory(first, files);

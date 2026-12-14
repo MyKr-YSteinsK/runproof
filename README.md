@@ -14,6 +14,8 @@ With only `agent-task.json` and a reply, [check the six answers before returning
 
 [Work through a refund batch](docs/项目源文件/RUNBOOK.md#在工作台查连续退款). Answer up to 36 anonymous cases, save a draft in the workbench or send one offline HTML worksheet. Compare up to three replies. Only the maintainer needs the private index to locate the original events. [Check a version change](docs/项目源文件/RUNBOOK.md#比较退款改版和复发) to find new retry proposals even when scores tie. Save the comparison and check a later reply for the same mistake.
 
+[Track risks across refund batches](docs/项目源文件/RUNBOOK.md#跨批查重试). Review 2–8 submissions in order. See which unresolved requests still face a retry proposal and verify the saved comparison against the original evidence.
+
 For other projects, choose **Other projects** in the timeout exercise. Compare two or three replies with a maintainer-verified reference and search by request ID. The [standalone tool](docs/项目源文件/RUNBOOK.md#独立核对多份建议) also works with standard Python or openJiuwen. Neither path authorizes writes.
 
 [Check regressions](docs/项目源文件/RUNBOOK.md#检查改版风险) at `/effectwitness/workbench?view=decisions&mode=versions`. The candidate improves from 4/6 to 5/6 but proposes retrying a refund whose outcome is unknown. Follow the case to the retest or compare your own pinned replies. The recorded openJiuwen runs use fixed rules. No proposal sends a refund.
