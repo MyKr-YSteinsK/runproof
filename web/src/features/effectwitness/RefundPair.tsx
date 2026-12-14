@@ -4,7 +4,7 @@ import type { Label } from "./DecisionExercise";
 import { DecisionInput, errorMessage, useFileCheck, type PinnedFile } from "./DecisionInput";
 import { downloadEvidence } from "./evidenceDownload";
 import { engines, pairCommand, pairName, strategies, type Engine, type Strategy } from "./refundPairModel";
-import { checkPair, type Retest, type RetestResult } from "./refundRetestModel";
+import { comparePairs, type Retest, type RetestResult } from "./refundRetestModel";
 
 const names = { python: "Python", openjiuwen: "openJiuwen", langgraph: "LangGraph", "pydantic-ai": "Pydantic AI" };
 
@@ -48,13 +48,57 @@ function Commands({ pin, l, resume }: { pin: string; l: Label; resume?: RetestRe
   </details>;
 }
 
-export function PairForm({ plan, l, children }: {
-  plan: Retest; l: Label; children: (result: RetestResult) => React.ReactNode;
-}) {
-  const [source, set] = useState<PinnedFile>({ pin: "" });
-  const { outcome, check, reset } = useFileCheck<RetestResult>();
+type Comparison = Awaited<ReturnType<typeof comparePairs>>;
+type ShowResult = (result: RetestResult) => React.ReactNode;
+
+function RunComparison({ rows, l, children }: { rows: Comparison; l: Label; children: ShowResult }) {
+  const [active, select] = useState(0);
+  return <>
+    {rows.length > 1 && <>
+      <p>{l("选择一次运行，查看错题并下载该次核对单。相同选择不能证明独立来源。",
+        "Select a run to inspect errors and save its record. Matching choices do not establish independent sources.")}</p>
+      <div id="pair-list" role="group" aria-label={l("同题复测结果", "Runs on this task")}>
+        {rows.map(({ result, run, same, retries, unknown }, i) => {
+          const { focus, full } = result.report;
+          return <button key={run.pair_id} id={"pair-row-" + (i + 1)} type="button"
+            aria-pressed={active === i} onClick={() => select(i)}>
+            <strong>{i + 1} · {names[run.engine]}</strong>
+            <span>{policy(run.strategy, l)}</span>
+            <b>{l("专项", "Focused")} {focus.matched}/{focus.requests}</b>
+            {full ? <>
+              <b>{l("整批", "Full batch")} {full.matched}/{full.requests}</b>
+              <span className={full.outside_errors.length ? "rr-warn" : ""}>
+                {l("专项外错题", "Errors outside focus")} · {full.outside_errors.length}
+              </span>
+              <span className={retries ? "rr-warn" : ""}>{l("结果不明仍建议重试", "Unresolved retries")} · {unknown ?
+                `${retries}/${unknown}` : l("无样本", "No cases")}</span>
+              {same && <span>{l(`整批选择与第 ${same} 份相同`, `Same full choices as run ${same}`)}</span>}
+            </> : <b className="rr-warn">{l("整批尚未核对", "Full batch unchecked")}</b>}
+          </button>;
+        })}
+      </div>
+    </>}
+    <div key={rows[active].run.pair_id}>{children(rows[active].result)}</div>
+  </>;
+}
+
+function runError(code: string, l: Label) {
+  switch (code) {
+    case "PAIR_TASK": return l("任务与当前题面或原答卷顺序不符，请核对来源。", "Task mismatch. Check the handout and original reply order.");
+    case "PAIR_REPEATED": return l("运行编号重复。请只保留这次运行的一份记录。", "Repeated run ID. Keep only one record of this run.");
+    case "PAIR_INVALID": return l("记录不完整、步骤混用或与声明的固定策略不符。请取回原文件。",
+      "Incomplete or mixed record, or inconsistent with the declared policy. Recover the original file.");
+    default: return errorMessage(code, l);
+  }
+}
+
+export function PairForm({ plan, l, children }: { plan: Retest; l: Label; children: ShowResult }) {
+  const [files, set] = useState<PinnedFile[]>([{ pin: "" }]);
+  const { outcome, check, reset } = useFileCheck<Comparison>();
   const { task } = plan;
-  const issue = outcome.status === "error" && outcome.code;
+  const [slot, issue] = outcome.status === "error" ? outcome.code.split("/") : [];
+  const change = (next: PinnedFile[]) => { reset(); set(next); };
+  const enabled = outcome.status !== "busy" && files.every(v => v.file && v.pin.trim());
   return <div className="pair-work">
     <p>{l("交给答题方一份匿名任务，包含专项和整批题面。只分享任务文件，指纹另行传递。",
       "Share one anonymous task with both handouts. Send its digest separately.")}</p>
@@ -62,15 +106,22 @@ export function PairForm({ plan, l, children }: {
       {l("下载成对任务", "Download paired task")}</button>
     <code id="pair-pin">{task.pin}</code>
     <Commands l={l} pin={task.pin} />
-    <DecisionInput name="pair-source" title={l("收回 pair.json 或未完成的 focused.json", "Returned pair.json or partial focused.json")}
-      l={l} value={source} change={v => { reset(); set(v); }} />
-    <button type="button" id="pair-check" disabled={outcome.status === "busy" || !source.file || !source.pin.trim()}
-      onClick={() => void check(() => checkPair(plan, source))}>{l("核对运行记录", "Check run record")}</button>
-    {issue && <p role="alert" id="pair-error">{issue === "PAIR_TASK" ?
-      l("任务与当前题面或原答卷顺序不符，请核对来源。", "Task mismatch. Check the handout and original reply order.") :
-      issue === "PAIR_INVALID" ? l("记录不完整、步骤混用或与声明的固定策略不符。请取回原文件。",
-        "Incomplete or mixed record, or inconsistent with the declared policy. Recover the original file.") : errorMessage(issue, l)}</p>}
-    {outcome.status === "ready" && children(outcome.data)}
+    {files.map((file, i) => <DecisionInput key={i} name={i ? "pair-source-" + (i + 1) : "pair-source"}
+      title={i ? l(`运行记录 ${i + 1}`, `Run record ${i + 1}`) : l("收回 pair.json 或未完成的 focused.json", "Returned pair.json or partial focused.json")}
+      l={l} value={file} change={v => change(files.map((old, j) => i === j ? v : old))} />)}
+    <div className="dq-filter">
+      {files.length < 3 && <button id="pair-add" type="button" onClick={() => change([...files, { pin: "" }])}>
+        {l("增加一次同题运行", "Add another run")}
+      </button>}
+      {files.length > 1 && <button id="pair-remove" type="button" onClick={() => change(files.slice(0, -1))}>
+        {l("移除最后一份", "Remove last")}
+      </button>}
+      <button type="button" id="pair-check" disabled={!enabled} onClick={() => void check(() => comparePairs(plan, files))}>
+        {files.length > 1 ? l("核对并比较", "Check and compare") : l("核对运行记录", "Check run record")}
+      </button>
+    </div>
+    {issue && <p role="alert" id="pair-error">{l(`第 ${slot} 份`, `Record ${slot}`)} · {runError(issue, l)}</p>}
+    {outcome.status === "ready" && <RunComparison rows={outcome.data} l={l}>{children}</RunComparison>}
   </div>;
 }
 

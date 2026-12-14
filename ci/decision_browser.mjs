@@ -439,6 +439,30 @@ export async function checkDecisions(t, { root, scratch, tab, server, until, run
       file === "focused.json" ? /Full batch unchecked/ : /Full batch 2\/2/);
     await width(320);
   }
+  const unsafeDir = join(scratch, "retry-control");
+  runPython("-m", "integrations.openjiuwen.refund_pair", publicTask, taskPin, "--out", unsafeDir,
+    "--strategy", "control-retry-unread-refund");
+  await hit("#pair-add");
+  assert.equal(await exists("#rt-result"), false);
+  const otherRun = async file => {
+    await setFile(file, hash(await readFile(file)), "#pair-source-2");
+    await hit("#pair-check");
+  };
+  await otherRun(join(outputDir, "focused.json"));
+  await visible("#pair-error");
+  assert.match(await evaluate(field("#pair-error") + ".innerText"), /Repeated run ID/);
+  assert.equal(await exists("#pair-list, #rt-result"), false);
+  await otherRun(join(unsafeDir, "pair.json"));
+  await visible("#pair-row-2");
+  assert.match(await evaluate(field("#pair-row-2") + ".innerText"), /Unresolved retries · 2\/2/);
+  const priorRecordPin = await evaluate(field("#rtr-pin") + ".textContent");
+  await hit("#pair-row-2");
+  assert.match(await evaluate(field("#rt-result") + ".innerText"), /Full batch 0\/2/);
+  assert.notEqual(await evaluate(field("#rtr-pin") + ".textContent"), priorRecordPin);
+  await width(320);
+  await hit("#pair-remove");
+  assert.equal(await exists("#pair-list, #rt-result"), false);
+  t.diagnostic("RPF-495 same run refused twice, selected row changes the score and saved digest");
   const changedPair = JSON.parse(await readFile(join(outputDir, "pair.json"), "utf8"));
   changedPair.run.strategy = "always-continue";
   await transfer("changed-pair", JSON.stringify(changedPair), "#pair-source");

@@ -112,3 +112,27 @@ async function compare(plan: Retest, answer: Answers, fullReply?: Answers, pair?
 }
 
 export type RetestResult = Awaited<ReturnType<typeof checkRetest>>;
+
+// Every row must match this task. A checkpoint and its completed run share one ID.
+export async function comparePairs(plan: Retest, sources: readonly PinnedFile[]) {
+  if (!sources.length || sources.length > 3) throw new Error("PAIR_COUNT");
+  const seen = new Set<string>();
+  const replies = new Map<string, number>();
+  const unknown = plan.review.rows.filter(row => row.supported === "hold").map(row => row.question.id);
+  const results = await Promise.all(sources.map(async (source, i) => {
+    try {
+      return await checkPair(plan, source);
+    } catch (e) {
+      throw new Error((i + 1) + "/" + (e instanceof Error ? e.message : "PAIR_INVALID"));
+    }
+  }));
+  return results.map((result, i) => {
+    const { pair, full } = result.report;
+    if (!pair || seen.has(pair.run.pair_id)) throw new Error((i + 1) + "/PAIR_REPEATED");
+    seen.add(pair.run.pair_id);
+    const same = full && replies.get(full.reply_sha256);
+    if (full && !same) replies.set(full.reply_sha256, i + 1);
+    const retries = full && unknown.filter(id => result.fullChoices?.[id] === "retry").length;
+    return { result, run: pair.run, same, retries, unknown: unknown.length };
+  });
+}

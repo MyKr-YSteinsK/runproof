@@ -2,6 +2,17 @@
 
 从 [当前状态](../project/CURRENT_STATE.md) 读取主线检查、已验收能力和下一轮工作。首次接手先查 [根规则](../../AGENTS.md)。现行采证和历史版本的来源见 [阶段报告](../project/STAGE_CLOSEOUT.md#2026-12-10-收口) 和 [维护归档](../history/MAINTENANCE_ARCHIVE.md)。
 
+## 共同错题与同题运行对比
+
+[操作手册](RUNBOOK.md#复测共同错题) · [本批状态](../project/CURRENT_STATE.md#rpf-493495)。下列路径相对本机 `.local/`。
+
+| 要核对的问题 | 证据 |
+| --- | --- |
+| 哪些题被漏掉 | `rpf-493/before.json`、`baseline.json`。原输入见 `rpf-486/sdk-only/sdk.json` 和 `rpf-463/series received/`。 |
+| 三个框架如何作答 | `rpf-493/public.json`、`sdk-only/sdk.json`、`sdk-only/sdk-calls.json` 和各自的 `pair.json`。按原件复算见 `checked-pairs.json`。 |
+| 三份运行和中断记录如何区分 | `rpf-493/compared-ok.json`、`compared-ok-compare.png`、`compared-ok-small.png`、`compared-ok-risk.png`。接收页和独立命令见 `received.json`、`final-recipient.json`。 |
+| 测试和交付 | `rpf-494/python-full.log`、`rpf-495/web.log`、`rpf-495/browser-final.log`。按 `rpf-493/delivery.json` 和 `evidence-index.json` 检查归档、提交、CI 日志和覆盖原件。 |
+
 ## 成对复测与中断恢复
 
 [一次跑两份](RUNBOOK.md#一次跑两份) · [本批状态](../project/CURRENT_STATE.md#rpf-490492)。下列路径相对本机 `.local/`。

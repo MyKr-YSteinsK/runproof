@@ -18,7 +18,7 @@ With only `agent-task.json` and a reply, [check the six answers before returning
 
 [Compare refund risks](docs/项目源文件/RUNBOOK.md#比较退款风险). Check how many unresolved refunds prompted retry advice, even when accuracy rose. Compare two or three replies on the same handout and recheck the results from the originals.
 
-[Retest disputed refunds](docs/项目源文件/RUNBOOK.md#一次跑两份). One fixed policy got all 10 disputed cases right but missed 10 others. Run both sets offline, resume from a checked checkpoint, and verify the scores against the original evidence.
+[Retest shared mistakes and disagreements](docs/项目源文件/RUNBOOK.md#复测共同错题). All three replies recommended retrying 10 unresolved refunds. Compare up to three offline runs on the same task and see whether fixing those cases broke others. Verify each saved record from the original evidence.
 
 For other projects, choose **Other projects** in the timeout exercise. Compare two or three replies with a maintainer-verified reference and search by request ID. The [standalone tool](docs/项目源文件/RUNBOOK.md#独立核对多份建议) also works with standard Python or openJiuwen. Neither path authorizes writes.
 

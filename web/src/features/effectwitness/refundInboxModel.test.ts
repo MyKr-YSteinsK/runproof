@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { canonicalJson } from "./canonicalJson";
-import { checkPair, checkRetest, prepareRetest } from "./refundRetestModel";
+import { checkPair, checkRetest, comparePairs, prepareRetest } from "./refundRetestModel";
 import { pairCommand, pairName } from "./refundPairModel";
 import { makeRefundDraft, makeRefundReply, previewRefundDraft } from "./refundAnswerModel";
 import { checkRefundAdvice, openRefundInput, refundSchema } from "./refundInboxModel";
@@ -57,28 +57,59 @@ async function interleaved() {
   return { first, files, a, b, reply };
 }
 
-async function pairedRun() {
+async function pairedRun(key = "a", retry = false) {
   const input = await openRefundInput(await pinned(batch(3)));
   const sources = await Promise.all([pinned(answers(3, true)), pinned(answers(3))]);
   const plan = await prepareRetest(input, await checkRefundAdvice(input, sources));
-  const run = { task_sha256: plan.task.pin, pair_id: "a".repeat(32), engine: "python",
-    sdk_version: null, python_version: "3.12.13", strategy: "readback" };
+  const run = { task_sha256: plan.task.pin, pair_id: key.repeat(32), engine: "python",
+    sdk_version: null, python_version: "3.12.13", strategy: retry ? "control-retry-unread-refund" : "readback" };
   async function step(role: "focus" | "full", choices: Record<string, string>, parent: unknown) {
     const questions_sha256 = plan[role].pin;
     const reply_sha256 = (await pinned(choices)).pin;
     const binding_sha256 = (await pinned([run, role, questions_sha256, reply_sha256, parent])).pin;
     return { role, questions_sha256, reply_sha256, choices, binding_sha256 };
   }
-  const focus = await step("focus", { [plan.focus.questions[0].id]: "hold" }, null);
+  const focus = await step("focus", { [plan.focus.questions[0].id]: retry ? "retry" : "hold" }, null);
   const partial = { schema: "runproof-refund-pair/v1", run, focus, full: null, status: "FOCUS_ONLY",
     issuer: "NOT_ESTABLISHED", provider_requests: 0, writes_authorized: false };
   const { pin } = await pinned(partial);
-  const complete = { ...partial, status: "COMPLETE", full: await step("full", answers(3), pin) };
-  const resumed = { ...complete, full: { ...await step("full", answers(3), [pin, "resume"]), resumed_from: pin } };
+  const complete = { ...partial, status: "COMPLETE", full: await step("full", answers(3, retry), pin) };
+  const resumed = { ...complete, full: { ...await step("full", answers(3, retry), [pin, "resume"]), resumed_from: pin } };
   return { input, sources, plan, partial, complete, resumed, run, pin };
 }
 
 describe("paired refund runs", () => {
+  it("compares complete runs without counting matching choices as independent support", async () => {
+    const first = await pairedRun();
+    const second = await pairedRun("b");
+    const third = await pairedRun("c", true);
+    const files = await Promise.all([first.complete, second.complete, third.complete].map(pinned));
+    const rows = await comparePairs(first.plan, files);
+    expect(rows.map(r => r.same)).toEqual([undefined, 1, undefined]);
+    expect(rows.map(r => r.retries)).toEqual([0, 0, 1]);
+    expect(rows.map(r => r.result.report.full?.matched)).toEqual([3, 3, 2]);
+    expect(rows[0].result.record.pin).not.toBe(rows[1].result.record.pin);
+  });
+
+  it("keeps a partial run unscored and refuses a checkpoint beside its completed run", async () => {
+    const first = await pairedRun();
+    const second = await pairedRun("b");
+    const checkpoint = await pinned(first.partial);
+    const rows = await comparePairs(first.plan, [checkpoint, await pinned(second.complete)]);
+    expect(rows[0].result.report.full).toBeNull();
+    expect(rows[0].retries).toBeNull();
+    expect(rows[1].same).toBeUndefined();
+    await expect(comparePairs(first.plan, [checkpoint, await pinned(first.resumed)])).rejects.toThrow("2/PAIR_REPEATED");
+  });
+
+  it("refuses an entire comparison if any input is invalid or outside the supported count", async () => {
+    const { plan, complete } = await pairedRun();
+    const a = await pinned(complete);
+    await expect(comparePairs(plan, [a, { ...a, pin: "0".repeat(64) }])).rejects.toThrow("2/");
+    await expect(comparePairs(plan, [])).rejects.toThrow("PAIR_COUNT");
+    await expect(comparePairs(plan, [a, a, a, a])).rejects.toThrow("PAIR_COUNT");
+  });
+
   it("exports only the two public handouts and rejects a different original reply order", async () => {
     const { input, sources, plan, complete } = await pairedRun();
     expect(JSON.parse(await plan.task.file.text())).toEqual({ schema: "runproof-refund-pair-task/v1",

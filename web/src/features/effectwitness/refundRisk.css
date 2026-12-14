@@ -35,4 +35,9 @@
 .pair-options { display: flex; flex-wrap: wrap; gap: 12px; margin: 12px 0; }
 .pair-options label { min-width: 0; flex: 1 1 155px; }
 .pair-options select { width: 100%; }
+#pair-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 185px), 1fr)); gap: 10px; }
+#pair-list button { display: grid; align-content: start; text-align: left; gap: 5px; padding: 12px; font-size: 13px; line-height: 1.5; color: #17383d; background: #fff; border: 2px solid #cedfdd; border-radius: 10px; }
+#pair-list button[aria-pressed=true] { border-color: #007468; background: #e8f3f0; }
+#pair-list strong { font-size: 15px; }
+#pair-list b { font-variant-numeric: tabular-nums; }
 #pair-details { border-bottom: 1px solid #a4cbc5; padding-bottom: 6px; margin-bottom: 14px; }
