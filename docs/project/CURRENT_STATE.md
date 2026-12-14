@@ -32,6 +32,8 @@
 
 [#385](https://github.com/MyKr-YSteinsK/runproof/issues/385) 将 Canonical 的 checkout、setup-java、setup-python、setup-node 和 upload-artifact 固定到使用 Node 24 的具体提交。仅更新组件及工作流文件指纹，仍逐字节检查工作流，项目使用的 Java 17、Python 3.12、Node 22、测试命令、权限和覆盖规则保持原样。交付记录与下方三项合并核对。
 
+[#386](https://github.com/MyKr-YSteinsK/runproof/issues/386) 修复 Windows 本机检查模拟 GitHub 环境后子进程无法读取 Git 提交的问题。模拟只替换测试读取的环境映射，验证拒收和前后提交一致。没有更改本机 Git 配置或门禁规则。
+
 ### RPF-493～495
 
 - [#382](https://github.com/MyKr-YSteinsK/runproof/issues/382) [共同错题复测](../项目源文件/RUNBOOK.md#复测共同错题)只选择所有答卷给出同一个错误建议的退款。三个框架用相同固定策略生成的三份原答卷逐字节相同，在 10 笔没有确认结果的退款上都建议重试。只按一个文件指纹计，无法推断独立支持。旧分歧复测文件仍能复算。

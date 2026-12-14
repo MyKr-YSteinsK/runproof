@@ -24,6 +24,13 @@ spec=importlib.util.spec_from_file_location('r89',Path(__file__).with_name('reco
 r=importlib.util.module_from_spec(spec);spec.loader.exec_module(r)
 
 
+def hosted_environment(**values):
+    # patch.dict clears the process environment on exit. Windows drops empty Git config
+    # values on restore, breaking later subprocesses. These checks only read os.environ.
+    env = {**os.environ, 'GITHUB_ACTIONS': 'true', **values}
+    return patch.object(r.os, 'environ', env)
+
+
 class ProductCoverage(unittest.TestCase):
     def setUp(self):
         self.scope = json.loads((r.ROOT / r.PRODUCT_SCOPE_PATH).read_bytes())
@@ -199,8 +206,10 @@ class Preconditions(unittest.TestCase):
             with patch.object(Path,'open',side_effect=AssertionError('NO_IO')),patch.object(Path,'stat',side_effect=AssertionError('NO_METADATA')),contextlib.redirect_stderr(io.StringIO()):
                 self.assertEqual(r.main([command,'--rpf88',str(r.ROOT/'.local/rpf-old/forbidden'),'--output',str(r.ROOT/'docs/reviews/forbidden')]),2)
     def test_fake_hosted_env_cannot_enable_assessment(self):
-        with patch.dict(r.os.environ,{'GITHUB_ACTIONS':'true','GITHUB_RUN_ID':'1','GITHUB_SHA':'a'*40}),contextlib.redirect_stderr(io.StringIO()):
+        before = r.git('rev-parse', '--verify', 'HEAD')
+        with hosted_environment(GITHUB_RUN_ID='1', GITHUB_SHA='a'*40), contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(r.main(['assess','--synthetic']),2)
+        self.assertEqual(r.git('rev-parse', '--verify', 'HEAD'), before)
     def test_json_duplicate_and_nonfinite(self):
         for raw in [b'{"a":1,"a":2}',b'{"a":NaN}',b'',b' '*8388609]:
             with self.assertRaises((r.Invalid,ValueError)):r.strict(raw)
@@ -379,7 +388,8 @@ class CheckpointAdmission(unittest.TestCase):
     def test_context_identity_and_old_path_rejected(self):
         for commit in ('bad','0'*40):
             with self.assertRaises(r.Invalid):r.Context('local','1',commit,True,self.root/'case')
-        with patch.dict(os.environ,{'GITHUB_ACTIONS':'true'}),self.assertRaises(r.Invalid):r.Context('1','1',self.commit,True,self.root/'case')
+        with hosted_environment(), self.assertRaises(r.Invalid):
+            r.Context('1','1',self.commit,True,self.root/'case')
         with self.assertRaises(r.Invalid):r.Context('local','1',self.commit,True,r.ROOT/'.local/rpf-old/forbidden')
     def cloned_control(self,source,mutate):
         # Clone only this task's synthetic protocol fixture, never a real Run.

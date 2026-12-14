@@ -1654,6 +1654,8 @@ mvn -q -B test package -f control-plane/pom.xml
 
 普通授权交付沿用 `main` 及 scoped commit/push。检查 GitHub 身份和目标远端，核对推送可能触发的工作流，推送后读回 SHA、关键文件和运行状态。Canonical Gate 是发行证据，失败时保留状态与 required coverage。旧手动 Provider 或 conformance workflow 有独立授权和预算，任何一轮的旧配置不自动续用。
 
+**Windows 连跑测试时出现 GIT_SOURCE**　若单独运行能读取提交，而模拟托管环境后子进程提示 `missing config value GIT_CONFIG_VALUE_0`，先在同一测试进程前后用 `git rev-parse --verify HEAD` 对照。RPF-497 复现了 `patch.dict(os.environ, ...)` 退出时清空再恢复环境，Windows 原生子进程丢失空值的问题。只验证进程内读取时，替换测试用的环境映射即可。需要传给子进程时显式传入独立的 `env`。无需修改全局 Git 配置或放宽工作流指纹。
+
 Runtime Router 读取当前提交的 `ci/runtime-contract-test-inventory.json`。修改普通测试时，在该文件对应模块更新 LF SHA-256、完整有序的 `required_ids` 和受影响的运行要求。Router 在隔离进程发现实际方法，handoff 再逐项核对清单、发现结果与执行回执。数量由清单与本次执行计算。`SOURCE_DRIFT` 表示登记摘要与检出的测试文件不一致。`ci/runtime-contract-test-matrix.json` 供固定源码的专用复验使用。
 
 按 D-031 核准退出当前发行范围的检查记录在 [发行范围清单](../../ci/runtime-product-coverage-scope.json)，每组列出完整方法 ID、运行要求和理由。Canonical 将该文件与本次 checkout 核对，摘要记录在 RPF-89 结果的 `source_identity.product_scope_lf_sha256`。同类的新方法仍按其实际运行要求计入。
