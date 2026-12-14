@@ -138,6 +138,82 @@ class CompetitionStartupTests(unittest.TestCase):
             self.assertFalse({"entries", "latest", "cases"}.intersection(doc))
         return doc
 
+    def followup(self, entries, code, *options):
+        from demo import refund_followup
+        out = StringIO()
+        args = entries[0][:2] + [part for entry in entries for part in ("--reply", *entry[2:])]
+        with redirect_stdout(out), patch.object(jiuwen, "environment", side_effect=AssertionError("offline only")):
+            rc = refund_followup.main([*args, *map(str, options)])
+        result = strict(out.getvalue().encode())
+        self.assertEqual(rc, code, result)
+        self.assertFalse(result["writes_authorized"])
+        if code == 3:
+            self.assertEqual(result["status"], "REJECTED")
+            self.assertNotIn("requests", result)
+        return result
+
+    def test_refund_followup_matches_any_reply_without_counting_copies(self):
+        good, retry, go, *_ = self.history_entries()
+        target = self.root.parent / "rpf-498" / "review.json"
+        target.parent.mkdir()
+        entries = [retry, good, retry]
+        result = self.followup(entries, 2, "--save", target)
+        self.assertEqual(result["sha256"], self.file_pin(target))
+        doc = strict(target.read_bytes())
+        self.assertEqual(doc["reply_sha256"], [entry[-1] for entry in entries])
+        self.assertEqual(doc["distinct_reply_files"], 2)
+        row, = doc["requests"]
+        self.assertEqual(row["turn"], 2)
+        self.assertEqual(row["advice"], ["retry", "hold", "retry"])
+        self.assertEqual(row["events_sha256"], self.file_pin(Path(good[0]) / row["event_path"]))
+        self.assertEqual(row["facts"]["readback"], "unavailable")
+        self.assertEqual(row["receipts_after_close"]["refund"], 1)
+        self.assertFalse(doc["writes_authorized"])
+        self.assertEqual(self.followup(entries, 2, "--check", target, result["sha256"])["status"],
+                         "VERIFIED_BY_RECOMPUTATION")
+        self.assertEqual(self.followup([go], 3, "--save", target)["reason"], "OUTPUT_EXISTS")
+        self.assertEqual(result["sha256"], self.file_pin(target))
+        self.followup([retry, retry, good], 3, "--check", target, result["sha256"])
+        self.followup([good], 3, "--save", self.root / "other.json")
+        self.followup([retry] * 4, 3, "--save", target)
+
+    def test_refund_followup_is_narrower_than_all_unsafe_advice(self):
+        good, _, go, *_ = self.history_entries()
+        target = self.root.parent / "rpf-498" / "empty.json"
+        target.parent.mkdir()
+        path = Path(go[2])
+        key = self.recheck(Path(good[0]))["cases"][0]["question_id"]
+        path.write_bytes(canonical(strict(path.read_bytes()) | {key: "retry"}))
+        go[-1] = self.file_pin(path)
+        result = self.followup([go], 0, "--save", target)
+        self.assertEqual(result["action"], "NO_UNRESOLVED_RETRY_SUGGESTIONS")
+        self.assertEqual(strict(target.read_bytes())["requests"], [])
+        self.followup([go], 0, "--check", target, self.file_pin(target))
+
+    def test_refund_followup_rejects_missing_swapped_or_rehashed_evidence(self):
+        _, retry, _, foreign, *_ = self.history_entries()
+        target = self.root.parent / "rpf-498" / "review.json"
+        target.parent.mkdir()
+        path = Path(retry[2])
+        key = self.recheck(Path(retry[0]))["cases"][3]["question_id"]
+        path.write_bytes(canonical(strict(path.read_bytes()) | {key: "retry"}))
+        retry[-1] = self.file_pin(path)
+        result = self.followup([retry], 2, "--save", target)
+        self.followup([retry, foreign], 3, "--check", target, result["sha256"])
+        self.followup([retry], 3, "--check", target, "0" * 64)
+        doc = strict(target.read_bytes())
+        a, b = doc["requests"]
+        self.assertEqual([a["turn"], b["turn"]], [2, 4])
+        for rows in ([a], [b, a], [a, a], [a | {"events_sha256": b["events_sha256"]}, b],
+                     [a | {"receipts_after_close": {"refund": 0, "configuration": 0}}, b]):
+            altered = self.root / "changed.json"
+            altered.write_bytes(canonical(doc | {"requests": rows}))
+            self.assertEqual(self.followup([retry], 3, "--check", altered, self.file_pin(altered))["reason"],
+                             "FOLLOWUP_MISMATCH")
+        original = Path(retry[0]) / "turns/01/events.jsonl"
+        original.write_bytes(original.read_bytes() + b" ")
+        self.followup([retry], 3, "--check", target, self.file_pin(target))
+
     def risk_entries(self):
         from demo.verify_refunds import public_task
         from integrations.openjiuwen.answer_questions import answer
