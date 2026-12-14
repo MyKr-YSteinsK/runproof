@@ -13,15 +13,26 @@ async function handout(questions: Question[]) {
   return { file, pin: await evidenceSha256(await file.arrayBuffer()), questions };
 }
 
-export async function prepareRetest(input: RefundInput, review: Reviewed) {
+export function sharedMistakes(review: Reviewed) {
+  const retries = review.rows.filter(row => row.comparison === "SHARED_MISTAKE" &&
+    row.supported === "hold" && row.suggestions[0].advice === "retry");
+  return {
+    distinct_files: new Set(review.results.map(r => r.reply.pin)).size,
+    unresolved_retries: retries.map(r => r.question.id).sort(),
+  };
+}
+
+export async function prepareRetest(input: RefundInput, review: Reviewed, scope: "disputed" | "shared" = "disputed") {
   const full = await handout(input.questions);
   if (full.pin !== (input.index?.questions_sha256 ?? input.pin)) throw new Error("WRONG_HANDOUT");
   const sources = review.results.map(r => r.reply.pin);
-  const selected = review.rows.filter(row => row.comparison === "DISAGREEMENT");
-  if (!selected.length) throw new Error("NO_DISAGREEMENTS");
+  const shared = scope === "shared";
+  const selected = review.rows.filter(row => row.comparison === (shared ? "SHARED_MISTAKE" : "DISAGREEMENT"));
+  if (!selected.length) throw new Error(shared ? "NO_SHARED_MISTAKES" : "NO_DISAGREEMENTS");
+  const namespace = shared ? "runproof-refund-shared/v1" : "runproof-refund-focus/v1";
   // Bind aliases to the full handout and the ordered source files, even if every question differs.
   const questions = await Promise.all(selected.map(async ({ question }) => {
-    const key = canonicalJson(["runproof-refund-focus/v1", full.pin, sources, question.id]);
+    const key = canonicalJson([namespace, full.pin, sources, question.id]);
     const hash = await evidenceSha256(new TextEncoder().encode(key).buffer);
     return { ...question, id: hash.slice(0, 24) };
   }));
@@ -33,7 +44,7 @@ export async function prepareRetest(input: RefundInput, review: Reviewed) {
   });
   const file = new Blob([taskText], { type: "application/json" });
   const task = { file, pin: await evidenceSha256(await file.arrayBuffer()) };
-  return { full, focus, original, sources, review, task };
+  return { full, focus, original, sources, review, task, scope };
 }
 
 export type Retest = Awaited<ReturnType<typeof prepareRetest>>;
@@ -94,6 +105,7 @@ async function compare(plan: Retest, answer: Answers, fullReply?: Answers, pair?
     schema: "runproof-refund-retest/v1", status: full ? "FULL_CHECKED" : "FOCUS_ONLY",
     questions_sha256: plan.full.pin, source_replies: plan.sources, focus_sha256: plan.focus.pin,
     selected, requests: plan.full.questions.length, focus, full, issuer: "NOT_ESTABLISHED", writes_authorized: false,
+    ...(plan.scope === "shared" && { shared_mistakes: sharedMistakes(plan.review) }),
     ...(pair && { pair }),
   };
   return { report, record: await recordFile(report), choices, fullChoices: fullReply?.choices };

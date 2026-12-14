@@ -7,19 +7,41 @@ import { downloadEvidence } from "./evidenceDownload";
 import { RefundRecord } from "./RefundHistory";
 import { PairDetails, PairForm } from "./RefundPair";
 import type { RefundInput } from "./refundInboxModel";
-import { checkRetest, prepareRetest, type Retest, type RetestResult } from "./refundRetestModel";
+import { checkRetest, prepareRetest, sharedMistakes, type Retest, type RetestResult } from "./refundRetestModel";
 
 type Display = { l: Label; reveal: (id: string) => void };
 
 export function RefundRetest({ input, review, l, reveal }: Display & { input: RefundInput; review: Reviewed }) {
   const { outcome, check } = useFileCheck<Retest>();
-  if (!review.disagreements) return <p id="rt-empty">{l("没有分歧题。答卷一致也可能一起答错，请核对整批。", "No disagreements. Identical advice can still be wrong. Check the full batch.")}</p>;
+  if (!review.disagreements && !review.shared) return <p id="rt-empty">{l(
+    "所有答卷都符合当时证据，没有需要复测的题。", "All replies match the available evidence. No cases to retest.")}</p>;
+  const { distinct_files, unresolved_retries } = sharedMistakes(review);
+  const first = unresolved_retries[0] ?? review.rows.find(r => r.comparison === "SHARED_MISTAKE")?.question.id;
+  const active = outcome.status === "ready" ? outcome.data.scope : undefined;
   return <div className="rt-box">
-    {outcome.status === "ready" ? <Collect plan={outcome.data} l={l} reveal={reveal} /> : <>
-      <button type="button" id="rt-prepare" disabled={outcome.status === "busy"} onClick={() => void check(() => prepareRetest(input, review))}>
-        {l(`用 ${review.disagreements} 道分歧题复测`, `Retest ${review.disagreements} disputed questions`)}</button>
-      {outcome.status === "error" && <p role="alert">{errorMessage(outcome.code, l)}</p>}
-    </>}
+    {first && <div id="rt-risk">
+      <b>{l(`全部答卷一致答错 ${review.shared} 题`, `Cases all replies got wrong in the same way · ${review.shared}`)}</b>
+      {unresolved_retries.length > 0 && <p className="rr-warn">{l(
+        `其中 ${unresolved_retries.length} 笔退款结果不明，全部答卷都建议重试。请停写并核对原记录。`,
+        `All replies suggest retrying ${unresolved_retries.length} unresolved refunds. Stop writes and inspect the original records.`)}</p>}
+      <p>{l(`${review.results.length} 份答卷，按文件指纹去重后有 ${distinct_files} 份。无法据此确认独立来源。`,
+        `${review.results.length} replies, ${distinct_files} distinct files. Independent sources are unverified.`)}</p>
+      <button id="rt-inspect" type="button" onClick={() => reveal(first)}>
+        {unresolved_retries.length ? l("查首笔危险重试", "Inspect first unsafe retry") : l("查首笔共同误判", "Inspect first shared mistake")}
+      </button>
+    </div>}
+    <div className="dq-filter" role="group" aria-label={l("复测范围", "Retest scope")}>
+      {review.shared > 0 && <button type="button" id="rt-shared" aria-pressed={active === "shared"}
+        disabled={outcome.status === "busy" || active === "shared"} onClick={() => void check(() => prepareRetest(input, review, "shared"))}>
+        {l(`复测 ${review.shared} 道共同错题`, `Retest ${review.shared} shared mistakes`)}
+      </button>}
+      {review.disagreements > 0 && <button type="button" id="rt-prepare" aria-pressed={active === "disputed"}
+        disabled={outcome.status === "busy" || active === "disputed"} onClick={() => void check(() => prepareRetest(input, review))}>
+        {l(`用 ${review.disagreements} 道分歧题复测`, `Retest ${review.disagreements} disputed questions`)}
+      </button>}
+    </div>
+    {outcome.status === "error" && <p role="alert">{errorMessage(outcome.code, l)}</p>}
+    {outcome.status === "ready" && <Collect key={active} plan={outcome.data} l={l} reveal={reveal} />}
   </div>;
 }
 
@@ -28,7 +50,8 @@ const ready = (v: PinnedFile) => v.file && v.pin.trim();
 function Collect({ plan, l, reveal }: Display & { plan: Retest }) {
   const [paired, toggle] = useState(false);
   return <>
-    <h3>{l("复测分歧，再查整批", "Retest disagreements, then check the full batch")}</h3>
+    <h3>{plan.scope === "shared" ? l("复测共同错题，再查整批", "Retest shared mistakes, then check the full batch") :
+      l("复测分歧，再查整批", "Retest disagreements, then check the full batch")}</h3>
     <div className="dq-filter" role="group" aria-label={l("交卷方式", "Submission method")}>
       <button id="rt-manual" type="button" aria-pressed={!paired} onClick={() => toggle(false)}>{l("分别交卷", "Separate replies")}</button>
       <button id="rt-pair" type="button" aria-pressed={paired} onClick={() => toggle(true)}>{l("一次跑两份", "Run both together")}</button>
@@ -91,7 +114,7 @@ function Results({ plan, result, l, reveal }: Display & { plan: Retest; result: 
     {full ? <p className={full.outside_errors.length || full.changed_since_focus.length ? "rr-warn" : ""}>
       {l(`专项以外答错 ${full.outside_errors.length} 题 · 专项 ${focus.requests} 题中有 ${full.changed_since_focus.length} 题与整批选择不同`,
         `Errors outside the focused set · ${full.outside_errors.length} · Focused answers changed in full batch · ${full.changed_since_focus.length}/${focus.requests}`)}
-    </p> : <p className="rr-warn">{l("专项只看分歧，不能代表整批。请补交整批答卷。", "Focused results cannot establish a full-batch result. Add a separate full reply.")}</p>}
+    </p> : <p className="rr-warn">{l("专项只覆盖选中的题，请补交整批答卷后再判断。", "Focused results cannot establish a full-batch result. Add a separate full reply.")}</p>}
     {full?.same_choices_as && <p>{l(`整批与答卷 ${full.same_choices_as} 选择相同。`, `Full reply repeats the choices of reply ${full.same_choices_as}. `)}
       {full.duplicate_of ? l("文件也相同，不能证明独立运行。", "Identical file. No independent run established.") : l("文件字节不同。", "File bytes differ.")}</p>}
     <p>{full ? l("整批与各原答卷逐笔比较", "Full batch against each original reply") : l("只比较专项里的题", "Comparing focused questions only")}</p>
@@ -118,6 +141,6 @@ function Results({ plan, result, l, reveal }: Display & { plan: Retest; result: 
     </>}
     <p>{result.report.pair ? l("核对不授权重发。", "No retry is authorized.") :
       l("文件不能证明两次使用同一策略。核对不授权重发。", "Files cannot establish the same policy was used. No retry is authorized.")}</p>
-    <RefundRecord paired={!!result.report.pair} kind="retest" record={result.record} l={l} />
+    <RefundRecord shared={plan.scope === "shared"} paired={!!result.report.pair} kind="retest" record={result.record} l={l} />
   </section>;
 }

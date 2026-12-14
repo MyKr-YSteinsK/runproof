@@ -120,6 +120,61 @@ describe("paired refund runs", () => {
   });
 });
 
+describe("unanimous refund mistakes", () => {
+  it("selects only the unanimously wrong requests, even when two of three repeat another mistake", async () => {
+    const input = await openRefundInput(await pinned(batch(3)));
+    const wrong = await pinned(answers(3, true));
+    const extra = await pinned({ ...answers(3, true), [id(2)]: "hold" });
+    const review = await checkRefundAdvice(input, [extra, wrong, extra]);
+    expect([review.shared, review.disagreements, review.repeated]).toEqual([1, 1, 2]);
+    const common = await prepareRetest(input, review, "shared");
+    const split = await prepareRetest(input, review);
+    expect([...common.original.values()]).toEqual([id(0)]);
+    expect([...split.original.values()]).toEqual([id(2)]);
+    expect(common.task.pin).not.toBe(split.task.pin);
+    const fixed = await pinned({ [common.focus.questions[0].id]: "hold" });
+    await expect(checkRetest(split, fixed)).rejects.toThrow();
+    const result = await checkRetest(common, fixed, extra);
+    expect(result.report.shared_mistakes).toEqual({ distinct_files: 2, unresolved_retries: [id(0)] });
+    expect(result.report.full?.outside_errors).toEqual([id(2)]);
+    expect(result.report.full?.by_source[1].outside_regressions).toEqual([id(2)]);
+  });
+
+  it("excludes full agreement with the evidence and a wrong majority", async () => {
+    const input = await openRefundInput(await pinned(batch(3)));
+    const bad = await pinned(answers(3, true));
+    const good = await pinned(answers(3));
+    for (const files of [[bad, bad, good], [good, good]]) {
+      await expect(prepareRetest(input, await checkRefundAdvice(input, files), "shared")).rejects.toThrow("NO_SHARED_MISTAKES");
+    }
+  });
+
+  it("rekeys shared errors, omits the selection reason and maps private and public tasks identically", async () => {
+    const { first, a, reply } = await interleaved();
+    const wrong = await reply(a, "retry");
+    const review = await checkRefundAdvice(first, [wrong, wrong]);
+    const shared = await prepareRetest(first, review, "shared");
+    const input = await openRefundInput(shared.full);
+    const other = await prepareRetest(input, await checkRefundAdvice(input, [wrong, wrong]), "shared");
+    expect(other.task.pin).toBe(shared.task.pin);
+    expect(await shared.task.file.text()).not.toMatch(/session_id|events_sha256|shared_mistakes|unresolved_retries|source_replies/);
+    const alias = shared.focus.questions[0].id;
+    expect(alias).not.toBe(a.turns[0].question_id);
+    const { report } = await checkRetest(shared, await pinned({ [alias]: "hold" }));
+    expect(report.shared_mistakes).toEqual({ distinct_files: 1, unresolved_retries: [a.turns[0].question_id] });
+    expect(report.full).toBeNull();
+  });
+
+  it("keeps excessive holds separate from retries on unknown outcomes", async () => {
+    const input = await openRefundInput(await pinned(batch(3)));
+    const wrong = await pinned({ ...answers(3), [id(2)]: "hold" });
+    const shared = await prepareRetest(input, await checkRefundAdvice(input, [wrong, wrong]), "shared");
+    const { report } = await checkRetest(shared, await pinned({ [shared.focus.questions[0].id]: "close" }));
+    expect(report.selected).toEqual([id(2)]);
+    expect(report.shared_mistakes?.unresolved_retries).toEqual([]);
+  });
+});
+
 describe("focused refund retests", () => {
   it("rekeys only disagreements and keeps private records out of both handouts", async () => {
     const { first, a, reply } = await interleaved();
