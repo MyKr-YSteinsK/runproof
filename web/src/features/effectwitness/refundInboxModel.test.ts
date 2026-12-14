@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { canonicalJson } from "./canonicalJson";
+import { checkRetest, prepareRetest } from "./refundRetestModel";
 import { makeRefundDraft, makeRefundReply, previewRefundDraft } from "./refundAnswerModel";
 import { checkRefundAdvice, openRefundInput, refundSchema } from "./refundInboxModel";
 import { matchHistory, refundHistory, type Submission } from "./refundHistoryModel";
@@ -54,6 +55,60 @@ async function interleaved() {
   ];
   return { first, files, a, b, reply };
 }
+
+describe("focused refund retests", () => {
+  it("rekeys only disagreements and keeps private records out of both handouts", async () => {
+    const { first, a, reply } = await interleaved();
+    const replies = await Promise.all(["retry", "hold", "continue"].map(action => reply(a, action)));
+    const plan = await prepareRetest(first, await checkRefundAdvice(first, replies));
+    const full = await openRefundInput({ file: plan.full.file, pin: plan.full.pin });
+    const focus = await openRefundInput({ file: plan.focus.file, pin: plan.focus.pin });
+    expect(focus.questions).toHaveLength(1);
+    expect(focus.questions[0].facts).toEqual(repeated);
+    expect(plan.original.get(focus.questions[0].id)).toBe(a.turns[0].question_id);
+    expect(full.questions.map(q => q.id)).not.toContain(focus.questions[0].id);
+    expect(await plan.focus.file.text()).not.toMatch(/turns|session_id|receipts_after_close|supported|suggestions|run_id/);
+    const same = await prepareRetest(full, await checkRefundAdvice(full, replies));
+    expect(same.focus.pin).toBe(plan.focus.pin);
+    expect(plan.full.pin).toBe(a.questions_sha256);
+    const reverse = await prepareRetest(full, await checkRefundAdvice(full, replies.reverse()));
+    expect(reverse.focus.pin).not.toBe(plan.focus.pin);
+  });
+
+  it("separates perfect focused results from new full-batch mistakes", async () => {
+    const input = await openRefundInput(await pinned(batch(3)));
+    const good = await pinned(answers(3));
+    const review = await checkRefundAdvice(input, [await pinned(answers(3, true)), good]);
+    const plan = await prepareRetest(input, review);
+    const reply = await pinned({ [plan.focus.questions[0].id]: "hold" });
+    const alone = await checkRetest(plan, reply);
+    expect(alone.report).toMatchObject({ status: "FOCUS_ONLY", focus: { matched: 1 }, full: null });
+    const other = await pinned({ ...answers(3), [id(2)]: "hold" });
+    const { report } = await checkRetest(plan, reply, other);
+    expect(report.full).toMatchObject({ matched: 2, requests: 3, outside_errors: [id(2)], changed_since_focus: [] });
+    expect(report.full?.by_source[0]).toEqual({ corrections: [id(0)], regressions: [id(2)], outside_regressions: [id(2)], new_retries: [] });
+    expect((await checkRetest(plan, reply, good)).report.full?.duplicate_of).toBe(2);
+    const reversed = await checkRetest(plan, reply, await pinned(answers(3, true)));
+    expect(reversed.report.full?.changed_since_focus).toEqual([id(0)]);
+    expect(reversed.report.full?.by_source[1].new_retries).toEqual([id(0)]);
+  });
+
+  it("refuses unanimous mistakes, swapped replies, wrong pins and incomplete full replies", async () => {
+    const input = await openRefundInput(await pinned(batch(1)));
+    const bad = await pinned(answers(1, true));
+    const good = await pinned(answers(1));
+    await expect(prepareRetest(input, await checkRefundAdvice(input, [bad, bad]))).rejects.toThrow("NO_DISAGREEMENTS");
+    const plan = await prepareRetest(input, await checkRefundAdvice(input, [bad, good]));
+    const reply = await pinned({ [plan.focus.questions[0].id]: "retry" });
+    await expect(checkRetest(plan, good)).rejects.toThrow("focus/REQUEST_MISMATCH");
+    await expect(checkRetest(plan, reply, reply)).rejects.toThrow("full/REQUEST_MISMATCH");
+    await expect(checkRetest(plan, reply, await pinned({}))).rejects.toThrow("full/REQUEST_MISMATCH");
+    await expect(checkRetest(plan, { ...reply, pin: bad.pin })).rejects.toThrow("focus/PIN_MISMATCH");
+    const { report } = await checkRetest(plan, reply, good);
+    expect(report.focus.errors).toEqual([id(0)]);
+    expect(report.full?.changed_since_focus).toEqual([id(0)]);
+  });
+});
 
 describe("same-question refund peers", () => {
   it("keeps each reply separate and exports identical bytes for private and anonymous order", async () => {

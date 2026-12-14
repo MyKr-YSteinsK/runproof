@@ -12,6 +12,7 @@ import { RefundHistory, RefundRecord } from "./RefundHistory";
 import { RefundAnswer } from "./RefundAnswer";
 import { DecisionShare } from "./DecisionShare";
 import { RefundRisk } from "./RefundRisk";
+import { RefundRetest } from "./RefundRetest";
 import "./refundInbox.css";
 
 export default function RefundInbox({ l }: { l: Label }) {
@@ -107,6 +108,7 @@ function RefundResults({ review, input, l, labels, locate }: {
         if (mismatch) reveal(mismatch.question.id);
       }}>
         <RefundRecord record={review.peers.record} l={l} risk peers />
+        <RefundRetest input={input} review={review} l={l} reveal={reveal} />
       </RefundRisk>}
       detail={(row, i) => <>
         <code>{l("匿名编号", "Anonymous ID")} · {row.question.id}</code>

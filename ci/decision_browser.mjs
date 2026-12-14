@@ -382,6 +382,28 @@ export async function checkDecisions(t, { root, scratch, tab, server, until, run
   await hit("#rr-find-unresolved");
   await visible("#dq-case-" + "1".repeat(24) + ":focus");
   t.diagnostic("RPF-486 peer risks counted separately, duplicate marked, mismatched case focused");
+  await hit("#rt-prepare");
+  await visible("#rt-export");
+  const focusPin = await evaluate(field("#rt-focus-sha") + ".textContent");
+  const focused = await download("Download focused handout · 1", "refund-focus-" + focusPin.slice(0, 12) + ".json",
+    focusPin, 0, "focused.json", "#rt-export", () => hit("#rt-export"));
+  const focusData = JSON.parse(await readFile(focused, "utf8"));
+  assert.equal(focusData.questions.length, 1);
+  const alias = focusData.questions[0].id;
+  assert.ok(!["1".repeat(24), "2".repeat(24)].includes(alias));
+  await transfer("focused", JSON.stringify({ [alias]: "hold" }), "#rt-focus");
+  await hit("#rt-check");
+  await visible("#rt-result");
+  assert.match(await evaluate(field("#rt-result") + ".innerText"), /Focused 1\/1 · Full batch unchecked/);
+  const rtFull = JSON.stringify({ ["1".repeat(24)]: "hold", ["2".repeat(24)]: "retry" });
+  await transfer("rt-full", rtFull, "#rt-full");
+  assert.equal(await exists("#rt-result"), false);
+  await hit("#rt-check");
+  await visible("#rt-result");
+  assert.match(await evaluate(field("#rt-result") + ".innerText"), /Errors outside the focused set · 1/);
+  await hit("#rt-jump");
+  await visible("#dq-case-" + "2".repeat(24) + ":focus");
+  t.diagnostic("RPF-488 focused reply passed, unseen retry detected only in the separate full reply");
   await width(320);
   await hit("#rf-versions");
   assert.equal(await exists(".dq-review, #rf-count-1"), false);

@@ -22,3 +22,7 @@
 .rr-file code { display: block; white-space: normal; margin: 8px 0; }
 .rr-file summary { cursor: pointer; font-weight: 650; }
 .rr-file .dq-input { margin: 12px 0; }
+.rt-box { border-top: 1px solid #cedfdd; padding-top: 14px; margin-top: 14px; }
+.rt-box code { display: block; white-space: normal; font-size: 12px; margin-top: 8px; }
+.rt-box select { display: block; max-width: 100%; padding: 8px; border: 1px solid #99bbb4; border-radius: 6px; }
+#rt-result { padding: 14px; margin-top: 14px; border-radius: 10px; background: #e8f3f0; }

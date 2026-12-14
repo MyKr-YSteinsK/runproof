@@ -1,0 +1,82 @@
+import { canonicalJson } from "./canonicalJson";
+import type { PinnedFile } from "./DecisionInput";
+import type { Reviewed } from "./decisionAssessment";
+import type { Action, Question } from "./decisionFiles";
+import { readActionReplies } from "./peerAdvice";
+import { evidenceSha256 } from "./productLocalApi";
+import { publicTask, type RefundInput } from "./refundInboxModel";
+
+async function handout(questions: Question[]) {
+  const file = new Blob([canonicalJson(publicTask(questions))], { type: "application/json" });
+  return { file, pin: await evidenceSha256(await file.arrayBuffer()), questions };
+}
+
+export async function prepareRetest(input: RefundInput, review: Reviewed) {
+  const full = await handout(input.questions);
+  if (full.pin !== (input.index?.questions_sha256 ?? input.pin)) throw new Error("WRONG_HANDOUT");
+  const sources = review.results.map(r => r.reply.pin);
+  const selected = review.rows.filter(row => row.comparison === "DISAGREEMENT");
+  if (!selected.length) throw new Error("NO_DISAGREEMENTS");
+  // Bind aliases to the full handout and the ordered source files, even if every question differs.
+  const questions = await Promise.all(selected.map(async ({ question }) => {
+    const key = canonicalJson(["runproof-refund-focus/v1", full.pin, sources, question.id]);
+    const hash = await evidenceSha256(new TextEncoder().encode(key).buffer);
+    return { ...question, id: hash.slice(0, 24) };
+  }));
+  const original = new Map(questions.map((q, i) => [q.id, selected[i].question.id]));
+  if (original.size !== questions.length || input.questions.some(q => original.has(q.id))) throw new Error("REFUND_INPUT");
+  return { full, focus: await handout(questions), original, sources, review };
+}
+
+export type Retest = Awaited<ReturnType<typeof prepareRetest>>;
+
+function score(plan: Retest, choices: Record<string, Action>, pin: string) {
+  const rows = plan.review.rows.filter(row => Object.hasOwn(choices, row.question.id));
+  const ids = (test: (key: string, answer: Action) => boolean) =>
+    rows.filter(r => test(r.question.id, r.supported)).map(r => r.question.id).sort();
+  const errors = ids((key, expected) => choices[key] !== expected);
+  const selected = new Set(plan.original.values());
+  const by_source = plan.review.results.map(({ reply: { choices: old } }) => {
+    const regressions = ids((k, expected) => old[k] === expected && choices[k] !== expected);
+    return {
+      corrections: ids((k, expected) => old[k] !== expected && choices[k] === expected),
+      regressions, outside_regressions: regressions.filter(k => !selected.has(k)),
+      new_retries: ids(k => choices[k] === "retry" && old[k] !== "retry"),
+    };
+  });
+  return { reply_sha256: pin, requests: rows.length, matched: rows.length - errors.length, errors, by_source };
+}
+
+async function replyFor(scope: "focus" | "full", task: Retest["focus"], file: PinnedFile) {
+  try {
+    return (await readActionReplies(task, [file]))[0];
+  } catch (error) {
+    const code = error instanceof Error ? error.message.replace(/^1\//, "") : "";
+    throw new Error(scope + "/" + code);
+  }
+}
+
+export async function checkRetest(plan: Retest, focused: PinnedFile, complete?: PinnedFile) {
+  const answer = await replyFor("focus", plan.focus, focused);
+  const choices = Object.fromEntries([...plan.original].map(([alias, key]) => [key, answer.choices[alias]]));
+  const selected = Object.keys(choices).sort();
+  const focus = score(plan, choices, answer.pin);
+  const fullReply = complete && await replyFor("full", plan.full, complete);
+  const fullScore = fullReply && score(plan, fullReply.choices, fullReply.pin);
+  const full = fullScore && fullReply ? {
+    ...fullScore,
+    outside_errors: fullScore.errors.filter(k => !selected.includes(k)),
+    changed_since_focus: selected.filter(k => choices[k] !== fullReply.choices[k]),
+    duplicate_of: plan.sources.indexOf(fullReply.pin) + 1 || null,
+    same_choices_as: plan.review.results.findIndex(({ reply }) =>
+      plan.full.questions.every(q => reply.choices[q.id] === fullReply.choices[q.id])) + 1 || null,
+  } : null;
+  const report = {
+    schema: "runproof-refund-retest/v1", status: full ? "FULL_CHECKED" : "FOCUS_ONLY",
+    questions_sha256: plan.full.pin, source_replies: plan.sources, focus_sha256: plan.focus.pin,
+    selected, requests: plan.full.questions.length, focus, full, issuer: "NOT_ESTABLISHED", writes_authorized: false,
+  };
+  return { report, choices, fullChoices: fullReply?.choices };
+}
+
+export type RetestResult = Awaited<ReturnType<typeof checkRetest>>;
