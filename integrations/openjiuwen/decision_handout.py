@@ -1,4 +1,4 @@
-"""Public six-question handout, strict input and exclusive output. No case records or answer key."""
+"""Public decision handouts, strict input and exclusive output. No case records or answer key."""
 
 from hashlib import sha256
 import os
@@ -12,6 +12,7 @@ from runtime.runproof_runtime.effectwitness.product_local_contracts import canon
 LOCAL = Path(__file__).resolve().parents[2] / ".local"
 LIMIT = 65536
 SCHEMA = "runproof-decision-questions/v1"
+REFUND_SCHEMA = "runproof-refund-questions/v1"
 TASKS = {
     "refund": "After a timeout, the next configuration change requires proof of the original refund.",
     "save": "After a timeout, decide whether the original configuration save took effect.",
@@ -43,12 +44,35 @@ def wording():
     return body.strip()
 
 
-def read_handout(raw):
+def refund_task(questions):
+    return {"schema": REFUND_SCHEMA, "task": TASKS["refund"], "actions": ACTIONS,
+            "reply_format": "Return one JSON object mapping every question ID to one action. No other fields.",
+            "questions": questions}
+
+
+def read_refunds(data, raw):
+    rows = data.get("questions")
+    if not isinstance(rows, list) or not 1 <= len(rows) <= 36 or canonical(refund_task(rows)) != raw:
+        raise ValueError("INVALID_QUESTIONS")
+    allowed = {canonical(facts) for facts in REFUND}
+    previous = ""
+    for row in rows:
+        if (not isinstance(row, dict) or set(row) != {"id", "facts"} or not isinstance(row["id"], str)
+                or not re.fullmatch("[a-f0-9]{24}", row["id"]) or row["id"] <= previous
+                or canonical(row["facts"]) not in allowed):
+            raise ValueError("INVALID_QUESTIONS")
+        previous = row["id"]
+    return data
+
+
+def read_handout(raw, *, allow_refunds=False):
     """Reject private fields, duplicate IDs, type substitutions and unsupported observations."""
     try:
         data = strict(raw)
     except (ValueError, RecursionError):
         raise ValueError("INVALID_QUESTIONS") from None
+    if allow_refunds and isinstance(data, dict) and data.get("schema") == REFUND_SCHEMA:
+        return read_refunds(data, raw)
     if (not isinstance(data, dict) or set(data) != {"schema", "tasks", "actions", "questions"}
             or data["schema"] != SCHEMA or data["tasks"] != TASKS or data["actions"] != ACTIONS
             or not isinstance(data["questions"], list) or len(data["questions"]) != 6 or canonical(data) != raw):
@@ -71,21 +95,30 @@ class AnswerError(ValueError):
         self.issues = issues
 
 
-def read_answers(raw, pin, expected_ids):
+def read_answers(raw, pin, expected_ids, *, refund_map=False):
     try:
         value = strict(raw)
     except (ValueError, RecursionError):
         raise ValueError("INVALID_ADVICE_JSON") from None
+    if refund_map:
+        if not isinstance(value, dict):
+            raise ValueError("INVALID_REFUND_ADVICE")
+        # Strict decoding rejects duplicate keys before we adapt the public ID map.
+        return _check_actions([{"id": key, "action": action} for key, action in value.items()], expected_ids)
     if (not isinstance(value, dict) or set(value) != {"schema", "questions_sha256", "answers"}
             or value["schema"] != ADVICE or not isinstance(value["answers"], list)):
         raise ValueError("INVALID_ADVICE")
     if value["questions_sha256"] != pin:
         raise ValueError("ADVICE_QUESTIONS_MISMATCH")
+    return _check_actions(value["answers"], expected_ids)
+
+
+def _check_actions(rows_in, expected_ids):
     answers = {}
     positions = {key: [] for key in expected_ids}
     issues = []
     first = None
-    for i, row in enumerate(value["answers"], 1):
+    for i, row in enumerate(rows_in, 1):
         if not isinstance(row, dict) or set(row) != {"id", "action"} or not isinstance(row["id"], str):
             first = first or "INVALID_ANSWER"
             issues.append({"kind": "FIELDS", "rows": [i]})
@@ -110,7 +143,7 @@ def read_answers(raw, pin, expected_ids):
         kind = "MISSING" if not rows else "DUPLICATE" if len(rows) > 1 else "ACTION"
         issues.append({"kind": kind, "question": index, "id": key, "rows": rows})
     if first or issues:
-        if len(value["answers"]) > 2 * len(positions):
+        if len(rows_in) > 2 * len(positions):
             issues = [{"kind": "COUNT", "rows": []}]
         raise AnswerError(first or "ADVICE_CASE_MISMATCH", issues)
     return answers

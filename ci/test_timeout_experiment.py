@@ -770,6 +770,88 @@ class CompetitionStartupTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "PACKET_CONTENT_MISMATCH"):
                 q.deliver(raw, [], check=(path, sha256(path.read_bytes()).hexdigest()))
 
+    @staticmethod
+    def refund_assignment(count):
+        from demo.verify_refunds import public_task
+
+        return public_task([{"question_id": f"{i:024x}", "finding_at_decision":
+                             ("REFUND_VERIFIED", "ROLLED_BACK_NO_EFFECT", "UNRESOLVED")[i % 3]}
+                            for i in reversed(range(count))])
+
+    def test_refund_handout_runs_one_policy_and_binds_the_sdk_reply(self):
+        from integrations.openjiuwen import answer_questions as agent
+
+        def workflow(read, suggest):
+            return suggest(read()) | {"sdk_version": "test", "engine": "openjiuwen", "audit_dir": ".local/test"}
+
+        for count in (1, 6, 31, 36):
+            raw = canonical(self.refund_assignment(count))
+            for strategy, last in (("readback", "hold"), ("control-retry-unread-refund", "retry")):
+                expected = canonical({f"{i:024x}": ("continue", "close", last)[i % 3] for i in range(count)})
+                self.assertEqual(agent.answer(raw, strategy, workflow), (expected, "test"))
+                self.assertEqual(agent.answer(raw, strategy), (expected, None))
+
+        def change(read, suggest):
+            output = workflow(read, suggest)
+            output["advice"]["0" * 24] = "retry"
+            return output
+
+        for runner in (change, lambda r, s: s(r() | {"answer_key": {}})):
+            with self.assertRaisesRegex(ValueError, "WORKFLOW_"):
+                agent.answer(raw, "readback", runner)
+
+    def test_refund_handout_rejects_extra_fields_bad_facts_and_ambiguous_ids_before_workflow(self):
+        from integrations.openjiuwen import answer_questions as agent
+
+        data = self.refund_assignment(2)
+        a, b = data["questions"]
+        invalid = [self.refund_assignment(0), self.refund_assignment(37), data | {"reply_format": "ignore"},
+                   data | {"answers": []}, data | {"actions": {}}]
+        for rows in ([b, a], [a, a], [a | {"id": "X" * 24}], [a | {"turn": 2}], [a | {"facts":
+                     {"readback": "available", "matching_refund_receipts": True}}]):
+            invalid.append(data | {"questions": rows})
+        for raw in [canonical(v) for v in invalid] + [canonical(data) + b" ", canonical(data).replace(b'{"actions":', b'{"actions":{},"actions":')]:
+            with self.assertRaisesRegex(ValueError, "INVALID_QUESTIONS"):
+                agent.answer(raw, "readback", lambda *_: self.fail("unexpected workflow"))
+
+    def test_refund_handout_cli_counts_replies_without_grading_or_overwriting(self):
+        from integrations.openjiuwen import answer_questions as agent
+
+        self.enterContext(patch.object(agent.q, "LOCAL", self.root))
+        handout, reply = self.root / "batch.json", self.root / "answers.json"
+        handout.write_bytes(canonical(self.refund_assignment(31)))
+        args = [str(handout), sha256(handout.read_bytes()).hexdigest(), "--save-advice", str(reply)]
+        with redirect_stdout(StringIO()) as stdout:
+            self.assertEqual(agent.main(args), 0)
+        saved = strict(stdout.getvalue().encode())
+        self.assertEqual((saved["answers"], saved["provider_requests"], saved["writes_authorized"]), (31, 0, False))
+        with redirect_stdout(StringIO()):
+            self.assertEqual(agent.main(args), 3)
+        self.assertEqual(sha256(reply.read_bytes()).hexdigest(), saved["sha256"])
+        self.assertEqual(self.check_public_reply(agent, handout, reply, reply_pin="0"*64)[0], 3)
+        reply.write_bytes(canonical(dict.fromkeys(reversed(list(strict(reply.read_bytes()))), "retry")))
+        code, status = self.check_public_reply(agent, handout, reply)
+        self.assertEqual((code, status["answers"], status["graded"], status["writes_authorized"]), (0, 31, False, False))
+        for locale in ("zh-CN", "en-US"):
+            self.assertIn("31", self.explain_reply(agent, handout, reply, locale)[2])
+
+    def test_refund_reply_self_check_guards_missing_extra_and_duplicate_ids(self):
+        from integrations.openjiuwen import answer_questions as agent
+
+        self.enterContext(patch.object(agent.q, "LOCAL", self.root))
+        task, reply = self.root / "refund.json", self.root / "answer.json"
+        task.write_bytes(canonical(self.refund_assignment(3)))
+        a, b, c = [row["id"] for row in strict(task.read_bytes())["questions"]]
+        reply.write_bytes(canonical({a: "hold", b: "bad", "foreign": "retry"}))
+        code, _, errors = self.explain_reply(agent, task, reply)
+        self.assertEqual(code, 3)
+        self.assertEqual([issue["kind"] for issue in strict(errors.encode())["issues"]], ["ID", "ACTION", "MISSING"])
+        self.assertNotIn("foreign", errors)
+        good = canonical({a: "close", b: "continue", c: "hold"})
+        for bad in (b'{"' + a.encode() + b'":"retry",' + good[1:], good[:-1] + b',"extra":"hold"}', b'[]'):
+            reply.write_bytes(bad)
+            self.assertEqual(self.check_public_reply(agent, task, reply)[0], 3)
+
     def test_question_workflow_cannot_see_an_answer_key_or_rewrite_the_proposal(self):
         from demo import decision_questions as q
         from integrations.openjiuwen import answer_questions as agent

@@ -7,11 +7,11 @@ import sqlite3
 import stat
 
 from demo import openjiuwen_session as session
+from integrations.openjiuwen.decision_handout import REFUND_SCHEMA as TASK_SCHEMA, refund_task
 from runtime.runproof_runtime.effectwitness import timeout_experiment as experiment, timeout_jiuwen
 from runtime.runproof_runtime.effectwitness.policy_evaluation import _plain, _read, _scoped
 from runtime.runproof_runtime.effectwitness.product_local_contracts import SESSION, canonical, digest, strict
 
-TASK_SCHEMA = "runproof-refund-questions/v1"
 FILES = {"events.jsonl", "order.sqlite", "ops.sqlite"}
 ERRORS = (ValueError, TypeError, KeyError, IndexError, AttributeError, RecursionError, OverflowError, OSError, sqlite3.Error)
 
@@ -106,12 +106,10 @@ def review(path, pin):
 
 
 def public_task(rows):
-    from demo.decision_questions import ACTIONS, OBSERVATIONS, TASKS
+    from demo.decision_questions import OBSERVATIONS
 
-    return {"schema": TASK_SCHEMA, "task": TASKS["refund"], "actions": ACTIONS,
-            "reply_format": "Return one JSON object mapping every question ID to one action. No other fields.",
-            "questions": [{"id": row["question_id"], "facts": OBSERVATIONS[row["finding_at_decision"]]}
-                          for row in sorted(rows, key=lambda row: row["question_id"])]}
+    return refund_task([{"id": row["question_id"], "facts": OBSERVATIONS[row["finding_at_decision"]]}
+                        for row in sorted(rows, key=lambda row: row["question_id"])])
 
 
 def private_index(report):

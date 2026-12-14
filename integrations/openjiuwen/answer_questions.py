@@ -42,7 +42,7 @@ def _local_engine(engine, read, suggest):
         from integrations.pydantic_ai.review_saved import call_fixed_tool
 
         def propose_dispositions(handout: dict) -> dict:
-            """Propose six actions from the public observations alone."""
+            """Propose actions from the public observations alone."""
             return suggest(handout)
 
         reply = call_fixed_tool("propose_dispositions", propose_dispositions, {"handout": read()},
@@ -74,7 +74,7 @@ def _checked_reply(output, engine, expected):
 
 def answer(raw, strategy, run=None, *, engine=None):
     """An SDK must relay the one actual reply unchanged. Never ask a policy for another answer."""
-    data = q.read_handout(raw)
+    data = q.read_handout(raw, allow_refunds=True)
     if strategy not in STRATEGIES:
         raise ValueError("UNKNOWN_STRATEGY")
     pin = sha256(raw).hexdigest()
@@ -118,6 +118,8 @@ def answer(raw, strategy, run=None, *, engine=None):
 
 
 def propose(data, strategy, pin):
+    if data["schema"] == q.REFUND_SCHEMA:
+        return {row["id"]: proposed_action("refund", row["facts"], strategy) for row in data["questions"]}
     answers = [{"id": row["id"], "action": proposed_action(row["task"], row["facts"], strategy)}
                for row in data["questions"]]
     return {"schema": q.ADVICE, "questions_sha256": pin, "answers": answers}
@@ -148,16 +150,26 @@ def public_task(raw):
 def check_advice(task, reply):
     """Check the public exchange only. Never use an answer key or execute the task text."""
     try:
-        handout = strict(task)["handout"]
-        raw = canonical(handout)
-    except (ValueError, TypeError, KeyError, RecursionError):
+        data = strict(task)
+    except (ValueError, RecursionError):
         raise ValueError("INVALID_TASK") from None
-    if public_task(raw) != task:
-        raise ValueError("TASK_CONTENT_MISMATCH")
+    if not isinstance(data, dict):
+        raise ValueError("INVALID_TASK")
+    refunds = data.get("schema") == q.REFUND_SCHEMA
+    if refunds:
+        handout = q.read_refunds(data, task)
+        raw = task
+    elif "handout" in data:
+        handout = data["handout"]
+        raw = canonical(handout)
+        if public_task(raw) != task:
+            raise ValueError("TASK_CONTENT_MISMATCH")
+    else:
+        raise ValueError("INVALID_TASK")
 
     pin = sha256(raw).hexdigest()
     advice = q.read_pinned(*reply)
-    answers = q.read_answers(advice, pin, [row["id"] for row in handout["questions"]])
+    answers = q.read_answers(advice, pin, [row["id"] for row in handout["questions"]], refund_map=refunds)
     return {"status": "ADVICE_FORMAT_CHECKED", "answers": len(answers), "graded": False,
             "writes_authorized": False, "task_sha256": sha256(task).hexdigest(),
             "questions_sha256": pin, "advice_sha256": sha256(advice).hexdigest()}
@@ -185,9 +197,10 @@ def execute(args):
             return run_readonly_workflow(read, suggest, args.audit_dir)
 
     response, sdk = answer(raw, args.strategy, run, engine=args.engine)
+    count = len(strict(raw)["questions"])
     saved = q.deliver(response, [], save=path)
     return {**saved, "engine": args.engine, "strategy": args.strategy, "sdk_version": sdk,
-            "questions_sha256": args.sha256, "answers": 6, "provider_requests": 0, "writes_authorized": False}
+            "questions_sha256": args.sha256, "answers": count, "provider_requests": 0, "writes_authorized": False}
 
 
 class Once(argparse.Action):
@@ -206,7 +219,8 @@ def explain(output, issues, locale):
              "Format and task identity only. No grading or write authority."]
     if not issues:
         hints = {
-            "ADVICE_FORMAT_CHECKED": ("六题格式通过。", "All six answers passed the format check."),
+            "ADVICE_FORMAT_CHECKED": (f"{output.get('answers')} 题格式通过。", f"Format checked for {output.get('answers')} answers."),
+            "INVALID_REFUND_ADVICE": ("请交回匿名编号到动作的映射。", "Return a map of anonymous IDs to actions."),
             "INVALID_ADVICE": ("只交回填好的 reply_template，不要附加字段。", "Return just the filled reply_template, without extra fields."),
             "INVALID_ADVICE_JSON": ("请检查 UTF-8 JSON 和重复字段。", "Check UTF-8 JSON and duplicate keys."),
             "ADVICE_QUESTIONS_MISMATCH": ("请找回本次任务的模板，勿移用旧答卷。", "Use the template for this task. Do not reuse a different handout."),
@@ -214,10 +228,10 @@ def explain(output, issues, locale):
         }
         lines.append(hints.get(result, ("请核对原任务和文件指纹。", "Check the original task and file digests."))[0 if zh else 1])
     messages = {
-        "COUNT": ("答案过多，请从六题模板重新填写。", "Too many answers. Start with the six-question template."),
+        "COUNT": ("答案过多，请按原题面逐题填写。", "Too many answers. Use the original questions."),
         "FIELDS": ("每项只应包含 id 和 action 两个字段，id 必须是字符串。", "Use only id and action, with a string id."),
         "ID": ("id 不属于当前题面。", "The id is not in this handout."),
-        "ACTION": ("请从 handout.actions 选择一个有效的 action。", "Choose a valid action from handout.actions."),
+        "ACTION": ("请从题面的 actions 选择一个有效动作。", "Choose a valid action from the handout."),
         "DUPLICATE": ("重复作答，请核对后仅保留一项。", "Duplicate answer. Check the entries and keep one."),
         "MISSING": ("找不到对应项，请检查 id 并补答。", "No matching entry. Check the id and supply one answer."),
     }
@@ -235,12 +249,12 @@ def explain(output, issues, locale):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("file", type=Path, help="questions JSON under .local, or agent-task.json for --check-advice")
+    parser.add_argument("file", type=Path, help="questions JSON under .local. For --check-advice use a refund handout or six-case agent task")
     parser.add_argument("sha256")
     action = parser.add_mutually_exclusive_group(required=True)
     action.add_argument("--save-advice", action=Once, type=Path, help="run a fixed local policy")
     action.add_argument("--check-advice", action=Once, nargs=2, metavar=("FILE", "SHA256"),
-                        help="check a reply against a public agent task without grading its suggestions")
+                        help="check IDs and actions against a refund handout or public agent task without grading")
     action.add_argument("--save-task", action=Once, type=Path, help="send public facts and an empty reply template to another Agent")
     action.add_argument("--check-task", action=Once, nargs=2, metavar=("FILE", "SHA256"), help="recompute a public Agent task")
     action.add_argument("--save-sheet", action=Once, type=Path, help="write a standalone offline answer form")
