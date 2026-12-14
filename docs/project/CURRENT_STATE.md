@@ -1,6 +1,6 @@
 # RunProof 当前状态
 
-2026-12-14。接手人可用[一张离线网页](../项目源文件/RUNBOOK.md#给别人一张离线题页)做完匿名退款判断。维护者能[查出同分下新增的重试建议](../项目源文件/RUNBOOK.md#比较退款改版和复发)，回到原事件，并[跨批核对仍有分歧的退款](../项目源文件/RUNBOOK.md#跨批查重试)。[风险明细](../项目源文件/RUNBOOK.md#比较退款风险)可区分同分下的不同错误和样本构成变化。[专项复测](../项目源文件/RUNBOOK.md#复测退款分歧)会单独列出整批里漏测的新错误。工作区为 `D:/CS/runproof` 的 `main`，远端为 `MyKr-YSteinsK/runproof` 的 `origin/main`。[核对五路回复](../项目源文件/RUNBOOK.md#核对五路回复) · [三批交班练习](../项目源文件/RUNBOOK.md#三批交班练习与独立核验) · [升级路线](UPGRADE_ROADMAP.md) · [核对六题建议](../项目源文件/RUNBOOK.md#先做六题再核对建议)
+2026-12-14。接手人可用[一张离线网页](../项目源文件/RUNBOOK.md#给别人一张离线题页)做完匿名退款判断。维护者能[查出同分下新增的重试建议](../项目源文件/RUNBOOK.md#比较退款改版和复发)，回到原事件，并[跨批核对仍有分歧的退款](../项目源文件/RUNBOOK.md#跨批查重试)。[风险明细](../项目源文件/RUNBOOK.md#比较退款风险)可区分同分下的不同错误和样本构成变化。[专项复测](../项目源文件/RUNBOOK.md#复测退款分歧)可[一次跑两份](../项目源文件/RUNBOOK.md#一次跑两份)，中断后只补整批。工作区为 `D:/CS/runproof` 的 `main`，远端为 `MyKr-YSteinsK/runproof` 的 `origin/main`。[核对五路回复](../项目源文件/RUNBOOK.md#核对五路回复) · [三批交班练习](../项目源文件/RUNBOOK.md#三批交班练习与独立核验) · [升级路线](UPGRADE_ROADMAP.md) · [核对六题建议](../项目源文件/RUNBOOK.md#先做六题再核对建议)
 
 ## 当前能做什么
 
@@ -27,6 +27,14 @@
 离线演练、计时彩排、ConfigCenter 受控实测与保存证据都能查到原运行。 [阶段报告](STAGE_CLOSEOUT.md) · [RPF-254 证据](COMPETITION_REHEARSAL.md) · [历史证据](../history/MAINTENANCE_ARCHIVE.md)
 
 ## 验收与交付
+
+### RPF-490～492
+
+- [#379](https://github.com/MyKr-YSteinsK/runproof/issues/379) 答题方只收一份匿名任务。openJiuwen 0.1.21、LangGraph 1.3.2、Pydantic AI 2.57.0 分别跑两种固定策略。按读回判断均为专项 10/10、整批 31/31。回滚也转人工的对照均为专项 10/10、整批 21/31。只使用合成退款，无外部模型调用。
+- [#380](https://github.com/MyKr-YSteinsK/runproof/issues/380) 模拟第二步中断，保留专项原件。用相同设置只补整批，并另用 openJiuwen 在专项副本上验证续跑。换顺序、换步骤或修改策略标签会被拒收。独立命令从原始记录评分，能核对声明的策略与选择是否一致，不能凭文件证实运行者身份。
+- [#381](https://github.com/MyKr-YSteinsK/runproof/issues/381) 工作台增加「一次跑两份」。从公开题面或私有索引下载的任务相同。能区分只收到专项、完整交卷和从专项恢复，查到专项外答错的原第 12 笔。本机 169 项 Python、293 项 Web 和桌面 Chromium 检查通过。
+
+上批 `5e5debd8812d561ff33978027b6684b08c96c5ef` 的[产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/49258505676) 通过 924 项，[Canonical Gate](https://github.com/MyKr-YSteinsK/runproof/actions/runs/49258505572) 必需 987 项，缺口 0。本批按[成对复测证据](../项目源文件/HANDOFF_INDEX.md#成对复测与中断恢复)及本机 `.local/rpf-490/delivery.json` 核对提交、接收目录、实际远端和检查结果。
 
 ### RPF-487～489
 
@@ -283,6 +291,6 @@ RPF-301 完整 Web 提交 `caf273b498c593371deec04cfd6a6340a8b1500c` 通过 579 
 
 ## 当前风险与下一阶段
 
-接手人应分别保管索引指纹和桌面配置指纹。本机换目录、独立任务重连均有合成实测。不同电脑、真实模型和第三方桌面程序内部的即时重连仍须独立验证。连续调查按提供的先后顺序核对，无法推断未提交的材料。下一步检查分两次交卷时能否发现策略被换掉或其中一次缺失。[优先顺序与反例](UPGRADE_ROADMAP.md#接下来优先解决什么) · [扩展方向与实测要求](../项目源文件/UPGRADE_REVIEW.md)
+接手人应分别保管索引指纹和桌面配置指纹。本机换目录、独立任务重连均有合成实测。不同电脑、真实模型和第三方桌面程序内部的即时重连仍须独立验证。连续调查按提供的先后顺序核对，无法推断未提交的材料。下一步复现多份答卷一致犯错时的复测路径，特别是都建议重试结果不明的退款。[优先顺序与反例](UPGRADE_ROADMAP.md#接下来优先解决什么) · [扩展方向与实测要求](../项目源文件/UPGRADE_REVIEW.md)
 
 合成环境中的运行、接口兼容和实际跨仓应用各有证据边界。旧业务账本、Witness、Source Map 与封存件按原源码复核。RPF-74 的不确定效果后重试继续作为反例。 [历史与本机保全](../history/MAINTENANCE_ARCHIVE.md)

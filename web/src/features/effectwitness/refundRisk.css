@@ -26,3 +26,11 @@
 .rt-box code { display: block; white-space: normal; font-size: 12px; margin-top: 8px; }
 .rt-box select { display: block; max-width: 100%; padding: 8px; border: 1px solid #99bbb4; border-radius: 6px; }
 #rt-result { padding: 14px; margin-top: 14px; border-radius: 10px; background: #e8f3f0; }
+.pair-work details { margin: 12px 0; }
+.pair-work summary { cursor: pointer; color: #15534c; font-weight: 650; }
+.pair-work .dq-input { margin: 16px 0 10px; }
+.pair-work pre { white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px; border-radius: 8px; background: #14373d; color: #f0fbfb; }
+.pair-options { display: flex; flex-wrap: wrap; gap: 12px; margin: 12px 0; }
+.pair-options label { min-width: 0; flex: 1 1 155px; }
+.pair-options select { width: 100%; }
+#pair-details { border-bottom: 1px solid #a4cbc5; padding-bottom: 6px; margin-bottom: 14px; }

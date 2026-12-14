@@ -419,6 +419,33 @@ export async function checkDecisions(t, { root, scratch, tab, server, until, run
   await visible("#rtr-error");
   assert.equal(await exists("#rtr-match"), false);
   t.diagnostic("RPF-489 saved retest recomputed and rehashed full score rejected");
+  await hit("#rt-pair");
+  await visible("#pair-task");
+  const taskPin = await evaluate(field("#pair-pin") + ".textContent");
+  const taskFile = await download("Download paired task", "refund-task-" + taskPin.slice(0, 12) + ".json",
+    taskPin, 0, "paired.json", "#pair-task");
+  const publicTask = join(scratch, "public-task.json");
+  await writeFile(publicTask, await readFile(taskFile), { flag: "wx" });
+  const outputDir = join(scratch, "paired-output");
+  runPython("-m", "integrations.openjiuwen.refund_pair", publicTask, taskPin, "--out", outputDir);
+  for (const file of ["focused.json", "pair.json"]) {
+    const source = join(outputDir, file);
+    await setFile(source, hash(await readFile(source)), "#pair-source");
+    assert.equal(await exists("#rt-result"), false);
+    await hit("#pair-check");
+    await visible("#rt-result");
+    assert.equal(await exists("#pair-resume"), file === "focused.json");
+    assert.match(await evaluate(field("#rt-result") + ".innerText"),
+      file === "focused.json" ? /Full batch unchecked/ : /Full batch 2\/2/);
+    await width(320);
+  }
+  const changedPair = JSON.parse(await readFile(join(outputDir, "pair.json"), "utf8"));
+  changedPair.run.strategy = "always-continue";
+  await transfer("changed-pair", JSON.stringify(changedPair), "#pair-source");
+  await hit("#pair-check");
+  await visible("#pair-error");
+  assert.equal(await exists("#rt-result"), false);
+  t.diagnostic("RPF-492 paired task ran offline, checkpoint and full scores separated, altered run refused");
   await width(320);
   await hit("#rf-versions");
   assert.equal(await exists(".dq-review, #rf-count-1"), false);

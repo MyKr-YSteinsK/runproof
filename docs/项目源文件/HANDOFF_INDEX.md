@@ -2,6 +2,18 @@
 
 从 [当前状态](../project/CURRENT_STATE.md) 读取主线检查、已验收能力和下一轮工作。首次接手先查 [根规则](../../AGENTS.md)。现行采证和历史版本的来源见 [阶段报告](../project/STAGE_CLOSEOUT.md#2026-12-10-收口) 和 [维护归档](../history/MAINTENANCE_ARCHIVE.md)。
 
+## 成对复测与中断恢复
+
+[一次跑两份](RUNBOOK.md#一次跑两份) · [本批状态](../project/CURRENT_STATE.md#rpf-490492)。下列路径相对本机 `.local/`。
+
+| 要核对的问题 | 证据 |
+| --- | --- |
+| 为什么要合并交卷 | `rpf-490/before.json`、`before-web.json`。匿名任务及其指纹见 `public.json`、`task-check.json`。 |
+| 三个框架各跑哪两种策略 | `rpf-490/sdk-only/sdk.json`、`sdk-calls.json` 和各运行目录的 `focused.json`、`pair.json`。 |
+| 中断、续跑和混用 | `rpf-490/interruption.json`、`interrupted/`、`resumed/`、`pair-checks.json`。openJiuwen 续跑见 `rpf-491/sdk-only/continued/pair.json`。 |
+| 网页与独立复核 | `rpf-490/checked.json`、`checked-result.png`、`checked-narrow.png`。英文接收页见 `received.json`。两套接收目录的复算见 `final-recipient.json`。 |
+| 测试与交付 | `rpf-492/python-full.log`、`web.log`、`browser.log`。提交、产品 CI 和覆盖原件索引见 `rpf-490/delivery.json`、`evidence-index.json`。 |
+
 ## 退款分歧专项复测
 
 [操作手册](RUNBOOK.md#复测退款分歧) · [本批状态](../project/CURRENT_STATE.md#rpf-487489)。下列路径相对本机 `.local/`。

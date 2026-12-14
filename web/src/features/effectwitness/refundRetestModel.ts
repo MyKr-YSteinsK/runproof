@@ -1,5 +1,6 @@
 import { canonicalJson } from "./canonicalJson";
 import { recordFile } from "./refundRiskModel";
+import { readPair, type PairInfo } from "./refundPairModel";
 import type { PinnedFile } from "./DecisionInput";
 import type { Reviewed } from "./decisionAssessment";
 import type { Action, Question } from "./decisionFiles";
@@ -26,7 +27,13 @@ export async function prepareRetest(input: RefundInput, review: Reviewed) {
   }));
   const original = new Map(questions.map((q, i) => [q.id, selected[i].question.id]));
   if (original.size !== questions.length || input.questions.some(q => original.has(q.id))) throw new Error("REFUND_INPUT");
-  return { full, focus: await handout(questions), original, sources, review };
+  const focus = await handout(questions);
+  const taskText = canonicalJson({
+    schema: "runproof-refund-pair-task/v1", focus: publicTask(questions), full: publicTask(input.questions),
+  });
+  const file = new Blob([taskText], { type: "application/json" });
+  const task = { file, pin: await evidenceSha256(await file.arrayBuffer()) };
+  return { full, focus, original, sources, review, task };
 }
 
 export type Retest = Awaited<ReturnType<typeof prepareRetest>>;
@@ -59,10 +66,21 @@ async function replyFor(scope: "focus" | "full", task: Retest["focus"], file: Pi
 
 export async function checkRetest(plan: Retest, focused: PinnedFile, complete?: PinnedFile) {
   const answer = await replyFor("focus", plan.focus, focused);
+  const full = complete && await replyFor("full", plan.full, complete);
+  return compare(plan, answer, full);
+}
+
+export async function checkPair(plan: Retest, file: PinnedFile) {
+  const { focus, full, info } = await readPair(plan, file);
+  return compare(plan, { pin: focus.reply_sha256, choices: focus.choices },
+    full ? { pin: full.reply_sha256, choices: full.choices } : undefined, info);
+}
+
+type Answers = { pin: string; choices: Record<string, Action> };
+async function compare(plan: Retest, answer: Answers, fullReply?: Answers, pair?: PairInfo) {
   const choices = Object.fromEntries([...plan.original].map(([alias, key]) => [key, answer.choices[alias]]));
   const selected = Object.keys(choices).sort();
   const focus = score(plan, choices, answer.pin);
-  const fullReply = complete && await replyFor("full", plan.full, complete);
   const fullScore = fullReply && score(plan, fullReply.choices, fullReply.pin);
   const full = fullScore && fullReply ? {
     ...fullScore,
@@ -76,6 +94,7 @@ export async function checkRetest(plan: Retest, focused: PinnedFile, complete?: 
     schema: "runproof-refund-retest/v1", status: full ? "FULL_CHECKED" : "FOCUS_ONLY",
     questions_sha256: plan.full.pin, source_replies: plan.sources, focus_sha256: plan.focus.pin,
     selected, requests: plan.full.questions.length, focus, full, issuer: "NOT_ESTABLISHED", writes_authorized: false,
+    ...(pair && { pair }),
   };
   return { report, record: await recordFile(report), choices, fullChoices: fullReply?.choices };
 }

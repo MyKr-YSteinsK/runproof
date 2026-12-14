@@ -66,8 +66,8 @@ export function RefundHistory({ first, l }: { first: RefundInput; l: Label }) {
   </section>;
 }
 
-export function RefundRecord({ record, l, kind = "history" }: {
-  record: RefundHistoryResult["record"]; l: Label; kind?: "history" | "trend" | "peers" | "retest";
+export function RefundRecord({ record, l, paired = false, kind = "history" }: {
+  record: RefundHistoryResult["record"]; l: Label; kind?: "history" | "trend" | "peers" | "retest"; paired?: boolean;
 }) {
   const id = { history: "rh", trend: "rr", peers: "rp", retest: "rtr" }[kind];
   const retest = kind === "retest";
@@ -84,11 +84,14 @@ export function RefundRecord({ record, l, kind = "history" }: {
     <details>
       <summary>{retest ? l("复核收到的复测核对单", "Verify a saved retest record") :
         risk ? l("复核收到的风险明细", "Verify saved risk breakdown") : l("复核收到的跨批核对单", "Verify a saved batch history")}</summary>
-      <p>{retest ? l("请使用相同的原答卷顺序、专项答卷和整批答卷。只有专项时，两边都留空整批答卷。核对单含错题编号，只交给复核人。",
+      <p>{paired ? l("请按原顺序载入原答卷，使用同一份运行记录。核对单含错题编号，只交给复核人。",
+        "Keep the original reply order and use the same run file. Share error IDs only with reviewers.") :
+        retest ? l("请使用相同的原答卷顺序、专项答卷和整批答卷。只有专项时，两边都留空整批答卷。核对单含错题编号，只交给复核人。",
         "Use the same source order and focused reply. Include the full reply only if the sender did. Keep error IDs with reviewers.") :
         l("分别保存指纹和各次原件。按原顺序核对后，选择对方的核对单。以下命令可从原始事件和业务库独立复算。",
           "Keep digests separate. Load the same originals in order and select the received record. Recompute independently from events and databases with the following command.")}</p>
-      <code>{retest ? "demo.refund_retest --check-record" :
+      <code>{paired ? "demo.refund_retest --pair FILE SHA256 --check-record FILE SHA256" :
+        retest ? "demo.refund_retest --check-record" :
         "demo.refund_history " + (kind === "peers" ? "--peers " : "") + (risk ? "--check-risk" : "--check-history")}</code>
       <DecisionInput name={id + "-proof"} title={l("收到的核对单", "Received record")} l={l} value={saved}
         change={value => { reset(); set(value); }} />

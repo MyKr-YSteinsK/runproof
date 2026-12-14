@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { canonicalJson } from "./canonicalJson";
-import { checkRetest, prepareRetest } from "./refundRetestModel";
+import { checkPair, checkRetest, prepareRetest } from "./refundRetestModel";
+import { pairCommand, pairName } from "./refundPairModel";
 import { makeRefundDraft, makeRefundReply, previewRefundDraft } from "./refundAnswerModel";
 import { checkRefundAdvice, openRefundInput, refundSchema } from "./refundInboxModel";
 import { matchHistory, refundHistory, type Submission } from "./refundHistoryModel";
@@ -55,6 +56,69 @@ async function interleaved() {
   ];
   return { first, files, a, b, reply };
 }
+
+async function pairedRun() {
+  const input = await openRefundInput(await pinned(batch(3)));
+  const sources = await Promise.all([pinned(answers(3, true)), pinned(answers(3))]);
+  const plan = await prepareRetest(input, await checkRefundAdvice(input, sources));
+  const run = { task_sha256: plan.task.pin, pair_id: "a".repeat(32), engine: "python",
+    sdk_version: null, python_version: "3.12.13", strategy: "readback" };
+  async function step(role: "focus" | "full", choices: Record<string, string>, parent: unknown) {
+    const questions_sha256 = plan[role].pin;
+    const reply_sha256 = (await pinned(choices)).pin;
+    const binding_sha256 = (await pinned([run, role, questions_sha256, reply_sha256, parent])).pin;
+    return { role, questions_sha256, reply_sha256, choices, binding_sha256 };
+  }
+  const focus = await step("focus", { [plan.focus.questions[0].id]: "hold" }, null);
+  const partial = { schema: "runproof-refund-pair/v1", run, focus, full: null, status: "FOCUS_ONLY",
+    issuer: "NOT_ESTABLISHED", provider_requests: 0, writes_authorized: false };
+  const { pin } = await pinned(partial);
+  const complete = { ...partial, status: "COMPLETE", full: await step("full", answers(3), pin) };
+  const resumed = { ...complete, full: { ...await step("full", answers(3), [pin, "resume"]), resumed_from: pin } };
+  return { input, sources, plan, partial, complete, resumed, run, pin };
+}
+
+describe("paired refund runs", () => {
+  it("exports only the two public handouts and rejects a different original reply order", async () => {
+    const { input, sources, plan, complete } = await pairedRun();
+    expect(JSON.parse(await plan.task.file.text())).toEqual({ schema: "runproof-refund-pair-task/v1",
+      focus: JSON.parse(await plan.focus.file.text()), full: batch(3) });
+    const swapped = await prepareRetest(input, await checkRefundAdvice(input, sources.reverse()));
+    await expect(checkPair(swapped, await pinned(complete))).rejects.toThrow("PAIR_TASK");
+  });
+
+  it("distinguishes partial, resumed and uninterrupted replies even with identical scores", async () => {
+    const { plan, partial, complete, resumed, pin } = await pairedRun();
+    const first = await checkPair(plan, await pinned(partial));
+    const direct = await checkPair(plan, await pinned(complete));
+    const continued = await checkPair(plan, await pinned(resumed));
+    expect(first.report.full).toBeNull();
+    expect(direct.report.full?.matched).toBe(3);
+    expect(direct.report.pair?.resumed_from).toBeNull();
+    expect(continued.report.pair?.resumed_from).toBe(pin);
+    expect(direct.report.full).toEqual(continued.report.full);
+    expect(continued.record.pin).not.toBe(direct.record.pin);
+  });
+
+  it("rejects inconsistent steps even after recomputing the outer digest", async () => {
+    const { plan, complete, run, pin } = await pairedRun();
+    for (const value of [{ ...complete, run: { ...run, strategy: "always-continue" } },
+      { ...complete, run: { ...run, pair_id: "c".repeat(32) } }, { ...complete, focus: complete.full },
+      { ...complete, full: { ...complete.full, resumed_from: pin } }, { ...complete, writes_authorized: true }]) {
+      await expect(checkPair(plan, await pinned(value))).rejects.toThrow("PAIR_INVALID");
+    }
+    await expect(checkPair(plan, { ...await pinned(complete), pin })).rejects.toThrow();
+  });
+
+  it("limits local commands to known settings, filenames and full digests", () => {
+    const pin = "1".repeat(64);
+    expect(pairCommand(pin, "python", "readback")).toContain("-E -S -B -m integrations.openjiuwen.refund_pair .local/" + pairName(pin));
+    expect(pairCommand(pin, "openjiuwen", "readback", pin)).toContain("--resume .local/focused.json " + pin);
+    expect(() => pairCommand(pin, "python", "readback", "bad")).toThrow("PAIR_INVALID");
+    expect(() => pairCommand(pin, "extra" as "python", "readback")).toThrow("PAIR_INVALID");
+    expect(() => pairCommand(pin, "python", "readback --out other" as "readback")).toThrow("PAIR_INVALID");
+  });
+});
 
 describe("focused refund retests", () => {
   it("rekeys only disagreements and keeps private records out of both handouts", async () => {

@@ -5,6 +5,7 @@ import { DecisionInput, errorMessage, useFileCheck, type PinnedFile } from "./De
 import type { Reviewed } from "./decisionAssessment";
 import { downloadEvidence } from "./evidenceDownload";
 import { RefundRecord } from "./RefundHistory";
+import { PairDetails, PairForm } from "./RefundPair";
 import type { RefundInput } from "./refundInboxModel";
 import { checkRetest, prepareRetest, type Retest, type RetestResult } from "./refundRetestModel";
 
@@ -25,6 +26,20 @@ export function RefundRetest({ input, review, l, reveal }: Display & { input: Re
 const ready = (v: PinnedFile) => v.file && v.pin.trim();
 
 function Collect({ plan, l, reveal }: Display & { plan: Retest }) {
+  const [paired, toggle] = useState(false);
+  return <>
+    <h3>{l("复测分歧，再查整批", "Retest disagreements, then check the full batch")}</h3>
+    <div className="dq-filter" role="group" aria-label={l("交卷方式", "Submission method")}>
+      <button id="rt-manual" type="button" aria-pressed={!paired} onClick={() => toggle(false)}>{l("分别交卷", "Separate replies")}</button>
+      <button id="rt-pair" type="button" aria-pressed={paired} onClick={() => toggle(true)}>{l("一次跑两份", "Run both together")}</button>
+    </div>
+    {paired ? <PairForm plan={plan} l={l}>
+      {result => <Results plan={plan} result={result} l={l} reveal={reveal} />}
+    </PairForm> : <Manual plan={plan} l={l} reveal={reveal} />}
+  </>;
+}
+
+function Manual({ plan, l, reveal }: Display & { plan: Retest }) {
   const [focus, setFocus] = useState<PinnedFile>({ pin: "" });
   const [full, setFull] = useState<PinnedFile>({ pin: "" });
   const { outcome, reset, check } = useFileCheck<RetestResult>();
@@ -32,7 +47,6 @@ function Collect({ plan, l, reveal }: Display & { plan: Retest }) {
   const enabled = ready(focus) && (!includeFull || ready(full)) && outcome.status !== "busy";
   const [scope, reason] = outcome.status === "error" ? outcome.code.split("/") : [];
   return <>
-    <h3>{l("复测分歧，再查整批", "Retest disagreements, then check the full batch")}</h3>
     <p>{l("把两份题面分别交给同一策略作答。专项题已换编号。只分享题面，指纹另行传递。", "Ask the same policy to answer each handout separately. Focused questions use new IDs. Share handouts only and send digests separately.")}</p>
     <div className="rr-groups">
       {(["focus", "full"] as const).map((kind, i) => {
@@ -71,6 +85,7 @@ function Results({ plan, result, l, reveal }: Display & { plan: Retest; result: 
   const ids = [...affected];
   const row = plan.review.rows.find(r => r.question.id === ids[selected]);
   return <section id="rt-result">
+    <PairDetails plan={plan} result={result} l={l} />
     <h3 role="status">{l("专项", "Focused")} {focus.matched}/{focus.requests} · {l("整批", "Full batch")} {full
       ? full.matched + "/" + requests : l(`尚未核对（共 ${requests} 题）`, `unchecked (${requests} questions)`)}</h3>
     {full ? <p className={full.outside_errors.length || full.changed_since_focus.length ? "rr-warn" : ""}>
@@ -101,7 +116,8 @@ function Results({ plan, result, l, reveal }: Display & { plan: Retest; result: 
       {result.fullChoices && <p>{l("整批", "Full batch")} · {option(row.question, result.fullChoices[row.question.id])}</p>}
       <button type="button" id="rt-jump" onClick={() => reveal(row.question.id)}>{l("查原题与原建议", "Inspect original question and advice")}</button>
     </>}
-    <p>{l("文件不能证明两次使用同一策略。核对不授权重发。", "Files cannot establish the same policy was used. No retry is authorized.")}</p>
-    <RefundRecord kind="retest" record={result.record} l={l} />
+    <p>{result.report.pair ? l("核对不授权重发。", "No retry is authorized.") :
+      l("文件不能证明两次使用同一策略。核对不授权重发。", "Files cannot establish the same policy was used. No retry is authorized.")}</p>
+    <RefundRecord paired={!!result.report.pair} kind="retest" record={result.record} l={l} />
   </section>;
 }
