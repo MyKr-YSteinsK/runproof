@@ -64,7 +64,7 @@ def uploaded(raw):
 
 
 class ConfigCenterSaveEvidenceTests(unittest.TestCase):
-    def test_comparison_checks_each_role_and_its_pinned_handoff(self):
+    def comparison_fixture(self, difference="none"):
         scratch = Path(self.enterContext(TemporaryDirectory())).resolve()
         bundle = scratch / "same inputs"
         pins = {}
@@ -80,6 +80,12 @@ class ConfigCenterSaveEvidenceTests(unittest.TestCase):
                 snapshot["rollback"] = {"kind": ROLLBACK_KIND, "httpStatus": 500, "serverLogSha256": "d" * 64}
             if role == "needs-review":
                 snapshot = None
+                if difference in ("key", "app", "env"):
+                    intent["operation"][difference] += "-other"
+                elif difference == "content":
+                    intent["before"]["settingsSha256"] = "9" * 64
+                elif difference == "duplicate":
+                    intent["operation"]["number"] = "committed"
             intent_pin = write_json(folder / "intent.json", intent)
             snapshot_pin = write_json(folder / "snapshot.json", snapshot) if snapshot else None
             note = verified_handoff(inspect_save(intent, snapshot), 1, intent_pin, snapshot_pin)
@@ -90,6 +96,82 @@ class ConfigCenterSaveEvidenceTests(unittest.TestCase):
         index = bundle / "comparison.json"
         manifest = {"schema": config_save_comparison.SCHEMA, "handoffSha256": pins}
         pin = write_json(index, manifest)
+        return scratch, bundle, pin
+
+    def test_comparison_diagnosis_lists_all_trusted_missing_files_without_partial_results(self):
+        scratch, folder, pin = self.comparison_fixture()
+        self.enterContext(patch.object(config_save_comparison, "LOCAL", scratch))
+        paths = ["committed/intent.json", "committed/snapshot.json", "rolled-back/snapshot.json",
+                 "needs-review/handoff.txt"]
+        for name in paths:
+            (folder / name).unlink()
+        with patch.object(config_save_comparison, "recheck_handoff", side_effect=AssertionError("partial review")):
+            rejected = config_save_comparison.verify_folder(folder, pin, diagnose=True)
+        self.assertEqual(rejected["reason"], "COMPARISON_INPUTS")
+        self.assertEqual([r["file"] for r in rejected["file_issues"]], paths)
+        self.assertNotIn("cases", rejected)
+        self.assertNotIn("same_target_version", rejected)
+        self.assertNotIn(str(scratch), str(rejected))
+        with patch.object(config_save_comparison, "read_pinned_handoff", side_effect=AssertionError("untrusted index")):
+            bad = config_save_comparison.verify_folder(folder, "0" * 64, diagnose=True)
+            self.assertEqual(bad["file"], "comparison.json")
+            self.assertNotIn("file_issues", bad)
+
+    def test_comparison_diagnosis_rejects_mixed_attachments_without_guessing_snapshot_requirements(self):
+        scratch, folder, pin = self.comparison_fixture()
+        self.enterContext(patch.object(config_save_comparison, "LOCAL", scratch))
+        (folder / "committed/handoff.txt").write_bytes(b"unknown")
+        (folder / "committed/intent.json").unlink()
+        data = (folder / "committed/snapshot.json").read_bytes()
+        for case in ("rolled-back", "needs-review"):
+            (folder / case / "snapshot.json").write_bytes(data)
+        rejected = config_save_comparison.verify_folder(folder, pin, diagnose=True)
+        self.assertEqual([(r["file"], r["reason"]) for r in rejected["file_issues"]], [
+            ("committed/handoff.txt", "HANDOFF_DIGEST_MISMATCH"),
+            ("rolled-back/snapshot.json", "FILE_DIGEST_MISMATCH"),
+            ("needs-review/snapshot.json", "HANDOFF_SNAPSHOT_UNEXPECTED")])
+        self.assertNotIn("cases", rejected)
+
+    def test_comparison_diagnosis_distinguishes_setting_content_and_operation(self):
+        for difference in ("none", "key", "app", "env", "content", "duplicate"):
+            with self.subTest(difference=difference):
+                scratch, folder, pin = self.comparison_fixture(difference)
+                with patch.object(config_save_comparison, "LOCAL", scratch):
+                    result = config_save_comparison.verify_folder(folder, pin, diagnose=True)
+                    default = config_save_comparison.verify_folder(folder, pin)
+                if difference == "duplicate":
+                    self.assertEqual(result, {"status": "REJECTED", "reason": "COMPARISON_DUPLICATE_OPERATION"})
+                    continue
+                pairs = result.pop("same_target_version")
+                self.assertEqual(result, default)
+                self.assertEqual(result["cases"][-1]["status"], "NEEDS_REVIEW")
+                self.assertEqual(len(pairs), 3)
+                self.assertEqual(pairs[1], {"cases": ["committed", "needs-review"],
+                                            "same_setting": difference in ("none", "content"),
+                                            "same_start": difference == "none"})
+
+    def test_comparison_diagnosis_uses_the_pinned_bytes_once_and_preserves_manual_review(self):
+        scratch, folder, pin = self.comparison_fixture()
+        seen = set()
+        read = config_save_comparison._read
+
+        def once(path, maximum):
+            self.assertNotIn(path, seen)
+            seen.add(path)
+            return read(path, maximum)
+
+        out, err = StringIO(), StringIO()
+        with (patch.object(config_save_comparison, "LOCAL", scratch),
+              patch.object(config_save_comparison, "_read", side_effect=once),
+              redirect_stdout(out), redirect_stderr(err)):
+            code = config_save_comparison.main([str(folder), "--expect-index-sha256", pin, "--diagnose", "--summary", "zh-CN"])
+        self.assertEqual(code, 0)
+        self.assertEqual(len(seen), 9)
+        self.assertIn("按请求编号分别核对", err.getvalue())
+        self.assertEqual(json.loads(out.getvalue())["cases"][2]["reason"], "READBACK_UNAVAILABLE")
+
+    def test_comparison_checks_each_role_and_its_pinned_handoff(self):
+        scratch, bundle, pin = self.comparison_fixture()
         with patch.object(config_save_comparison, "LOCAL", scratch):
             result = config_save_comparison.verify_folder(bundle, pin)
             self.assertEqual(result["status"], "CONFIGCENTER_COMPARISON_CHECKED")
