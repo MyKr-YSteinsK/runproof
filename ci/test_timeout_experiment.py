@@ -155,6 +155,39 @@ class CompetitionStartupTests(unittest.TestCase):
             group.append([str(folder), checked["manifest_sha256"], str(path), sha256(raw).hexdigest()])
         return group
 
+    def test_refund_peers_preserve_each_policy_without_an_ordered_winner(self):
+        good, risk, wrong, _, _, _ = self.history_entries()
+        report = self.history([risk, wrong, good], 2, "--peers")
+        a, b, c = report["entries"]
+        self.assertEqual(report["mode"], "PEERS")
+        self.assertNotIn("latest", report)
+        self.assertTrue(all(row["comparison"] is None for row in report["entries"]))
+        self.assertEqual(len({row["questions_sha256"] for row in report["entries"]}), 1)
+        self.assertEqual(a["matched"], b["matched"])
+        self.assertEqual([r["outcomes"]["unresolved"]["retry"] for r in (a, b, c)], [1, 0, 0])
+        self.assertEqual([r["outcomes"]["unresolved"]["continue"] for r in (a, b, c)], [0, 1, 0])
+        self.assertEqual(self.history([good, good], 0, "--peers")["entries"][1]["duplicate_of"], 1)
+        changed = self.root / "spacing.json"
+        changed.write_bytes(Path(good[2]).read_bytes() + b"\n")
+        copy = [*good[:2], str(changed), sha256(changed.read_bytes()).hexdigest()]
+        entry = self.history([good, copy], 0, "--peers")["entries"][1]
+        self.assertEqual((entry["same_choices_as"], entry["duplicate_of"]), (1, None))
+
+    def test_refund_peers_bind_order_files_and_mode_to_one_question_set(self):
+        good, risk, _, other, _, _ = self.history_entries()
+        self.assertEqual(self.history([good, other], 3, "--peers")["reason"], "PEER_BATCH_MISMATCH")
+        for group in [[good], [good]*4]:
+            self.assertEqual(self.history(group, 3, "--peers")["reason"], "HISTORY_COUNT")
+        args = [good, risk]
+        self.assertEqual(self.history(args, 3, "--risk", "--peers")["reason"], "RISK_MODE")
+        saved = self.root / "peer.json"
+        raw = canonical(self.history(args, 2, "--peers")) + b"\n"
+        saved.write_bytes(raw)
+        opts = ["--check-risk", str(saved), sha256(raw).hexdigest()]
+        self.assertEqual(self.history(args, 2, "--peers", *opts)["verification"]["status"], "VERIFIED_BY_RECOMPUTATION")
+        self.assertEqual(self.history(args, 3, *opts)["reason"], "RISK_MISMATCH")
+        self.assertEqual(self.history(args[::-1], 3, "--peers", *opts)["reason"], "RISK_MISMATCH")
+
     def test_refund_risk_distinguishes_larger_easy_mix_and_no_unresolved_questions(self):
         short, long, easy, other = self.risk_entries()
         doc = self.history([short, other, long, easy], 2, "--risk")

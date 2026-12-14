@@ -66,8 +66,10 @@ export function RefundHistory({ first, l }: { first: RefundInput; l: Label }) {
   </section>;
 }
 
-function RefundRecord({ record, l, risk }: { record: RefundHistoryResult["record"]; l: Label; risk?: boolean }) {
-  const id = risk ? "rr" : "rh";
+export function RefundRecord({ record, l, risk, peers }: {
+  record: RefundHistoryResult["record"]; l: Label; risk?: boolean; peers?: boolean;
+}) {
+  const id = peers ? "rp" : risk ? "rr" : "rh";
   const [saved, set] = useState<PinnedFile>({ pin: "" });
   const { outcome, reset, check } = useFileCheck<string>();
   return <div className={risk ? "rr-file" : "rf-baseline"}>
@@ -77,9 +79,9 @@ function RefundRecord({ record, l, risk }: { record: RefundHistoryResult["record
     <code id={id + "-pin"}>{record.pin}</code>
     <details>
       <summary>{risk ? l("复核收到的风险明细", "Verify saved risk breakdown") : l("复核收到的跨批核对单", "Verify a saved batch history")}</summary>
-      <p>{risk ? l("按原顺序核对，指纹另存。可用 demo.refund_history --check-risk 从原件复算。",
-        "Keep the digest separately. Use demo.refund_history --check-risk on the originals in the same order.") : l("分别保存指纹和各次原件。按相同次序核对后，选择对方的核对单。用 demo.refund_history --check-history 可从原始事件和业务库独立复算。",
+      <p>{risk ? l("按原顺序核对，指纹另存。使用以下参数从原件复算。", "Keep the digest separately. Recompute from originals in the same order.") : l("分别保存指纹和各次原件。按相同次序核对后，选择对方的核对单。用 demo.refund_history --check-history 可从原始事件和业务库独立复算。",
         "Keep digests and original files separately. Compare in the original order, then select the saved record. Use demo.refund_history --check-history to recheck the events and databases independently.")}</p>
+      {risk && <code>demo.refund_history {peers && "--peers "}--check-risk</code>}
       <DecisionInput name={id + "-proof"} title={l("收到的核对单", "Received record")} l={l} value={saved}
         change={value => { reset(); set(value); }} />
       <button type="button" id={id + "-verify"} disabled={!filled(saved) || outcome.status === "busy"}

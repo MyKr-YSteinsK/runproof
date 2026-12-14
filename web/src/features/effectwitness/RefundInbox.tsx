@@ -8,10 +8,10 @@ import { roles } from "./decisionVersions";
 import { checkRefundAdvice, openRefundInput } from "./refundInboxModel";
 import type { RefundInput } from "./refundInboxModel";
 import { RefundLookup } from "./RefundLookup";
-import { RefundHistory } from "./RefundHistory";
+import { RefundHistory, RefundRecord } from "./RefundHistory";
 import { RefundAnswer } from "./RefundAnswer";
 import { DecisionShare } from "./DecisionShare";
-import type { Reviewed } from "./decisionAssessment";
+import { RefundRisk } from "./RefundRisk";
 import "./refundInbox.css";
 
 export default function RefundInbox({ l }: { l: Label }) {
@@ -92,7 +92,8 @@ function RefundBatch({ input, l }: { input: RefundInput; l: Label }) {
 }
 
 function RefundResults({ review, input, l, labels, locate }: {
-  review: Reviewed; input: RefundInput; l: Label; labels: string[]; locate: (n: number) => void;
+  review: Awaited<ReturnType<typeof checkRefundAdvice>>; input: RefundInput; l: Label;
+  labels: string[]; locate: (n: number) => void;
 }) {
   const risks = review.rows.filter(row => row.suggestions.some(s => s.advice === "retry")).length;
   return <>
@@ -101,6 +102,12 @@ function RefundResults({ review, input, l, labels, locate }: {
         `Retry suggested for ${risks} requests. No refund retry is authorized.`)}
     </p>
     <DecisionReview input={input} review={review} labels={labels} l={l} trace={null}
+      overview={reveal => review.peers && <RefundRisk report={review.peers.report} l={l} inspect={(n, group) => {
+        const mismatch = review.rows.find(r => r.supported === group && r.suggestions[n - 1].advice !== group);
+        if (mismatch) reveal(mismatch.question.id);
+      }}>
+        <RefundRecord record={review.peers.record} l={l} risk peers />
+      </RefundRisk>}
       detail={(row, i) => <>
         <code>{l("匿名编号", "Anonymous ID")} · {row.question.id}</code>
         {input.index && <button type="button" onClick={() => locate(i + 1)}>

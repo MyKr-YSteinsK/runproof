@@ -55,6 +55,38 @@ async function interleaved() {
   return { first, files, a, b, reply };
 }
 
+describe("same-question refund peers", () => {
+  it("keeps each reply separate and exports identical bytes for private and anonymous order", async () => {
+    const { first, a, reply } = await interleaved();
+    const questions = a.turns.map(t => ({ id: t.question_id, facts: t.facts })).sort((x, y) => x.id.localeCompare(y.id));
+    const shared = await openRefundInput(await pinned({ ...batch(2), questions }));
+    const files = await Promise.all(["retry", "continue", "hold"].map(action => reply(a, action)));
+    const privateResult = (await checkRefundAdvice(first, files)).peers!;
+    const publicResult = (await checkRefundAdvice(shared, files)).peers!;
+    expect(privateResult.record.pin).toBe(publicResult.record.pin);
+    expect(privateResult.report.mode).toBe("PEERS");
+    expect(privateResult.report).not.toHaveProperty("latest");
+    expect(privateResult.record.text).not.toMatch(/session_id|run_id|events_sha256|receipts_after_close/);
+    expect(privateResult.report.entries.map(e => e.comparison)).toEqual([null, null, null]);
+    expect(privateResult.report.entries.map(e => e.outcomes.unresolved.retry)).toEqual([1, 0, 0]);
+    expect(privateResult.report.entries.map(e => e.outcomes.unresolved.continue)).toEqual([0, 1, 0]);
+    const [one, two] = files;
+    const history = await refundHistory(first, [one, two, files[2]].map(file => ({ source: 1, index: { pin: "" }, reply: file })));
+    await expect(matchHistory(history.riskFile, await pinned(privateResult.record.text))).rejects.toThrow("HISTORY_MISMATCH");
+    const reversed = (await checkRefundAdvice(first, [...files].reverse())).peers!;
+    expect(reversed.record.pin).not.toBe(privateResult.record.pin);
+  });
+
+  it("only offers peer comparisons for two or three complete submissions and marks exact copies", async () => {
+    const { first, files } = await interleaved();
+    const one = files[0].reply;
+    expect((await checkRefundAdvice(first, [one])).peers).toBeNull();
+    const report = (await checkRefundAdvice(first, [one, one])).peers!.report;
+    expect(report.entries[1]).toMatchObject({ same_choices_as: 1, duplicate_of: 1 });
+    await expect(checkRefundAdvice(first, [one, files[1].reply])).rejects.toThrow("REQUEST_MISMATCH");
+  });
+});
+
 describe("ordered refund history", () => {
   it("compares the previous matching batch and preserves action counts when retry advice drops", async () => {
     const { first, files, a, reply } = await interleaved();

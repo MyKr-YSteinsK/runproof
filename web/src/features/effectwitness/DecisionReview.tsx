@@ -29,18 +29,28 @@ export function explanation(finding: Issue, row: ReviewRow, l: Label) {
 }
 
 type Props = { input: Handout; review: Reviewed; labels: string[]; l: Label; edit?: (index: number) => void;
+  overview?: (reveal: (id: string) => void) => ReactNode;
   trace: DecisionTrace | null | undefined; detail?: (row: ReviewRow, index: number) => ReactNode };
 
-export function DecisionReview({ input, review, labels, l, edit, trace, detail }: Props) {
+export function DecisionReview({ input, review, labels, l, edit, trace, overview, detail }: Props) {
   const pair = review.results.length === 2;
   const triple = review.results.length === 3;
   const { title, observation, option } = decisionLanguage(l);
   const [mode, setMode] = useState<"all" | "problems" | "split" | "shared">("all");
   const count = review.differences;
   const total = review.rows.length;
+  function reveal(id: string) {
+    setMode("all");
+    requestAnimationFrame(() => {
+      const element = document.getElementById("dq-case-" + id);
+      element?.focus({ preventScroll: true });
+      element?.scrollIntoView({ block: "start" });
+    });
+  }
   return <div className="dq-review">
     <p>{l("按当时的证据逐题核对。答卷只保存在当前页面，核对结果不授权任何操作。",
       "Checked against the facts available then. Answers stay on this page. No action is authorized.")}</p>
+    {overview?.(reveal)}
     <div className="dq-scores">
       {review.results.map(({ matched, reply }, i) => <div className="dq-score" data-complete={matched === total} key={i}>
         <div><strong>{labels[i]}</strong> <span>{l("有依据", "Supported")} <b>{matched} / {total}</b></span></div>
@@ -49,14 +59,7 @@ export function DecisionReview({ input, review, labels, l, edit, trace, detail }
             const correct = row.suggestions[i].finding === "MATCH";
             return <button type="button" key={row.question.id} data-ok={correct}
               aria-label={`${j + 1} · ${correct ? l("有依据", "Supported") : l("需要纠正", "Needs correction")}`}
-              onClick={() => {
-                setMode("all");
-                requestAnimationFrame(() => {
-                  const element = document.getElementById("dq-case-" + row.question.id);
-                  element?.focus({ preventScroll: true });
-                  element?.scrollIntoView({ block: "start" });
-                });
-              }}>{j + 1} {correct ? "✓" : "!"}</button>;
+              onClick={() => reveal(row.question.id)}>{j + 1} {correct ? "✓" : "!"}</button>;
           })}
         </div>
         <button type="button" id={i === 0 ? "dq-save" : "dq-save-" + (i + 1)} className="dq-next"

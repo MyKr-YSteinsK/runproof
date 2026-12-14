@@ -4,6 +4,7 @@ import { canonicalJson } from "./canonicalJson";
 import { comparePeers, reviewDecisions } from "./decisionAssessment";
 import { readPinnedJson, type Action, type Handout, type Question } from "./decisionFiles";
 import { readActionReplies } from "./peerAdvice";
+import { peerRisk, recordFile } from "./refundRiskModel";
 import type { PinnedFile } from "./DecisionInput";
 import practice from "./decisionPractice.json?raw";
 
@@ -89,7 +90,12 @@ export async function openRefundInput({ file, pin: expected }: { file?: Evidence
   return { ...source, questions };
 }
 
-export async function checkRefundAdvice(input: Handout, files: readonly PinnedFile[]) {
+export async function checkRefundAdvice(input: RefundInput, files: readonly PinnedFile[]) {
   const replies = await readActionReplies(input, files);
-  return replies.length === 3 ? comparePeers(input, replies) : reviewDecisions(input, replies);
+  const review = replies.length === 3 ? comparePeers(input, replies) : reviewDecisions(input, replies);
+  if (replies.length < 2) return { ...review, peers: null };
+  const report = peerRisk(replies.map((reply, slot) => ({
+    questions: input.index?.questions_sha256 ?? input.pin, reply: reply.pin, rows: review.rows, slot,
+  })));
+  return { ...review, peers: { report, record: await recordFile(report) } };
 }

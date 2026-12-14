@@ -39,7 +39,7 @@ function comparison(a: Profile, b: Profile) {
   };
 }
 
-export function riskBreakdown(samples: Sample[]) {
+function riskEntries(samples: Sample[], ordered: boolean) {
   const latest = new Map<string, Profile>();
   const answers = new Map<string, number>();
   const profiles = samples.map(profile);
@@ -48,11 +48,25 @@ export function riskBreakdown(samples: Sample[]) {
     const key = canonicalJson(Object.fromEntries(rows.map(r => [r.question.id, r.suggestions[slot].advice])));
     const same = answers.get(key) ?? null;
     if (!same) answers.set(key, p.number);
-    const reference = latest.get(p.questions_sha256) ?? profiles[i - 1];
+    const reference = ordered ? latest.get(p.questions_sha256) ?? profiles[i - 1] : undefined;
     latest.set(p.questions_sha256, p);
     return { ...p, duplicate_of: profiles.slice(0, i).find(v => v.reply_sha256 === p.reply_sha256)?.number ?? null,
       same_choices_as: same, comparison: reference ? comparison(reference, p) : null };
   });
+  return { entries, latest };
+}
+
+export function peerRisk(samples: Sample[]) {
+  if (samples.length < 2 || samples.length > 3 || samples.some(s => s.questions !== samples[0].questions)) {
+    throw new Error("WRONG_HANDOUT");
+  }
+  const { entries } = riskEntries(samples, false);
+  return { schema: "runproof-refund-risk/v1", status: "REFUND_RISK_COMPARED", mode: "PEERS",
+    entries, batches: 1, issuer: "NOT_ESTABLISHED", writes_authorized: false };
+}
+
+export function riskBreakdown(samples: Sample[]) {
+  const { entries, latest } = riskEntries(samples, true);
   const totals = empty();
   for (const { outcomes: groups } of latest.values()) {
     for (const k of outcomes) {

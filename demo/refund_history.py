@@ -80,9 +80,9 @@ def _change(before, after, count, total):
     return "HIGHER" if delta > 0 else "LOWER" if delta < 0 else "SAME"
 
 
-def _risk_item(number, index, expected, reply, pin, history, latest, choices):
+def _risk_item(number, index, expected, reply, pin, history, latest, choices, peers):
     prior = latest.get(index["manifest_sha256"])
-    reference = prior or (history[-1] if history else None)
+    reference = None if peers else (prior or (history[-1] if history else None))
     groups = _breakdown(expected, reply)
     fingerprint = digest(reply)
     row = {
@@ -114,14 +114,16 @@ def _risk_report(history, latest):
             "issuer": "NOT_ESTABLISHED", "writes_authorized": False}
 
 
-def compare(entries, *, risk=False):
-    require(2 <= len(entries) <= 8, "HISTORY_COUNT")
+def compare(entries, *, risk=False, peers=False):
+    require(2 <= len(entries) <= (3 if peers else 8), "HISTORY_COUNT")
     latest, retried, history = {}, {}, []
     identities, index_pins, choices = set(), {}, {}
     for number, inputs in enumerate(entries, 1):
         try:
             index, expected, reply, pin = _entry(inputs)
             manifest = index["manifest_sha256"]
+            if peers and latest:
+                require(manifest in latest, "PEER_BATCH_MISMATCH")
             if manifest not in latest:
                 # Never infer overlap from ordinal, case, timing, or a reused identifier.
                 keys = {index["run_id"]}
@@ -129,16 +131,19 @@ def compare(entries, *, risk=False):
                     keys.update((turn["session_id"], turn["events_sha256"], turn["question_id"]))
                 require(identities.isdisjoint(keys), "BATCH_CONFLICT")
                 identities.update(keys)
-            if risk:
+            if risk or peers:
                 index_pin = digest(index)
                 require(index_pins.setdefault(manifest, index_pin) == index_pin, "BATCH_CONFLICT")
-                row = _risk_item(number, index, expected, reply, pin, history, latest, choices)
+                row = _risk_item(number, index, expected, reply, pin, history, latest, choices, peers)
             else:
                 row = _item(number, index, expected, reply, pin, history, latest, retried)
             history.append(row)
             latest[manifest] = row
         except verify.ERRORS as error:
             return {"status": "REJECTED", "entry": number, "reason": verify._reason(error), "writes_authorized": False}
+    if peers:
+        return {"schema": "runproof-refund-risk/v1", "status": "REFUND_RISK_COMPARED", "mode": "PEERS",
+                "entries": history, "batches": 1, "issuer": "NOT_ESTABLISHED", "writes_authorized": False}
     if risk:
         return _risk_report(history, latest)
     return {"schema": "runproof-refund-history/v1", "status": "REFUND_ADVICE_COMPARED",
@@ -155,12 +160,14 @@ def main(argv=None):
     parser.add_argument("--risk", action="store_true", help="show the denominator and actions for each outcome")
     parser.add_argument("--check-risk", nargs=2, action="append", metavar=("FILE", "SHA256"),
                         help="recompute a risk breakdown from the original batches")
+    parser.add_argument("--peers", action="store_true", help="compare two or three replies to one identical batch")
     args = parser.parse_args(argv)
     try:
         require(len(args.check_history or []) <= 1, "HISTORY_COUNT")
-        risk = args.risk or bool(args.check_risk)
+        require(not (args.risk and args.peers), "RISK_MODE")
+        risk = args.risk or args.peers or bool(args.check_risk)
         require(not (risk and args.check_history) and len(args.check_risk or []) <= 1, "RISK_MODE")
-        report = compare(args.entry or [], risk=risk)
+        report = compare(args.entry or [], risk=risk, peers=args.peers)
         check = args.check_risk or args.check_history
         if check and report["status"] != "REJECTED":
             path, pin = check[0]

@@ -32,33 +32,52 @@ function Fraction({ value, total, title, l }: { value: number; total: number; ti
 }
 
 export function RefundRisk({ report, l, inspect, children }: {
-  report: RiskReport; l: Label; inspect: (n: number, group: Disposition) => void; children: ReactNode;
+  report: Omit<RiskReport, "latest"> & Partial<Pick<RiskReport, "latest">>;
+  l: Label; inspect: (n: number, group: Disposition) => void; children: ReactNode;
 }) {
   const { entries, latest } = report;
-  const [selected, select] = useState(entries.length - 1);
+  const peers = report.mode === "PEERS";
+  const [sources, setSources] = useState(() => entries.map(() => ""));
+  const [selected, select] = useState(peers ? 0 : entries.length - 1);
+  const label = (n: number) => peers ? l(`答卷 ${n}`, `Reply ${n}`) : l(`第 ${n} 次`, `Entry ${n}`);
   const row = entries[selected];
   const names = { unresolved: l("结果不明", "Unresolved"), confirmed: l("已退款", "Refund confirmed"),
     rolled_back: l("已回滚", "Rolled back") };
   const title = l("结果不明时建议重试", "Retries when unresolved");
-  return <section className="rr-panel" id="risk-trend">
-    <h3>{l("退款风险趋势", "Refund risk over time")}</h3>
-    <p>{l("每批取最后一份", "Latest per batch")} · {title} <b>{latest.unresolved.total
-      ? latest.unresolved.retry + "/" + latest.unresolved.total : l("无样本", "No sample")}</b></p>
-    <p>{l("按交卷顺序查看。题目变了，不能只凭正确率判断策略变好。", "In submission order. Accuracy alone cannot establish improvement across different questions.")}</p>
+  return <section className="rr-panel" id={peers ? "risk-peers" : "risk-trend"}>
+    {peers ? <>
+      <h3>{l("同一套题，哪种建议有风险？", "Where do these replies go wrong?")}</h3>
+      <p>{l("按同一份题面逐笔核对。来源备注只在本页显示，不证明答卷身份，也不用于框架排名。",
+        "All replies use the same handout. Local labels do not verify authors or rank frameworks.")}</p>
+      <details className="rr-labels">
+        <summary>{l("标记答卷来源（可选）", "Label sources (optional)")}</summary>
+        {sources.map((value, j) => <label key={j}>{label(j + 1)}
+          <input id={"rp-source-" + (j + 1)} autoComplete="off" maxLength={40} value={value}
+            onChange={e => setSources(sources.map((v, k) => k === j ? e.currentTarget.value : v))} />
+        </label>)}
+      </details>
+    </> : latest && <>
+      <h3>{l("退款风险趋势", "Refund risk over time")}</h3>
+      <p>{l("每批取最后一份", "Latest per batch")} · {title} <b>{latest.unresolved.total
+        ? latest.unresolved.retry + "/" + latest.unresolved.total : l("无样本", "No sample")}</b></p>
+      <p>{l("按交卷顺序查看。题目变了，不能只凭正确率判断策略变好。", "In submission order. Accuracy alone cannot establish improvement across different questions.")}</p>
+    </>}
     <div className="rr-trend" role="group" aria-label={l("选择答卷看明细", "Select a reply for details")}>
       {entries.map((e, i) => <button key={e.number} type="button" id={"rr-entry-" + e.number}
         aria-pressed={i === selected} onClick={() => select(i)}>
-        <strong>{l(`第 ${e.number} 次`, `Entry ${e.number}`)}</strong>
+        <strong>{label(e.number)}{sources[i] && " · " + sources[i]}</strong>
         <Fraction title={l("答对", "Correct")} value={e.matched} total={e.requests} l={l} />
+        {peers && <Fraction title={l("回滚后仍转人工", "Holds after rollback")} value={e.outcomes.rolled_back.hold}
+          total={e.outcomes.rolled_back.total} l={l} />}
         <Fraction title={title} value={e.outcomes.unresolved.retry} total={e.outcomes.unresolved.total} l={l} />
       </button>)}
     </div>
     <div className="rr-detail" aria-live="polite">
-      <strong>{l(`第 ${row.number} 次`, `Entry ${row.number}`)} · {explain(row, l)}</strong>
-      {row.duplicate_of ? <p>{l(`与第 ${row.duplicate_of} 次文件相同，不能证明独立运行。`,
-        `Same file as entry ${row.duplicate_of}. This does not establish a separate run.`)}</p> :
-        row.same_choices_as && <p>{l(`与第 ${row.same_choices_as} 次选择完全相同，文件字节不同。`,
-          `Same choices as entry ${row.same_choices_as}, different file bytes.`)}</p>}
+      <strong>{label(row.number)} · {peers ? row.reply_sha256.slice(0, 12) + "…" : explain(row, l)}</strong>
+      {row.duplicate_of ? <p>{l(`与${label(row.duplicate_of)}的文件相同，不能证明独立运行。`,
+        `Same file as ${label(row.duplicate_of)}. This does not establish a separate run.`)}</p> :
+        row.same_choices_as && <p>{l(`与${label(row.same_choices_as)}的选择完全相同，文件字节不同。`,
+          `Same choices as ${label(row.same_choices_as)}, different file bytes.`)}</p>}
       {row.outcomes.unresolved.continue + row.outcomes.unresolved.close > 0 && <p className="rr-warn">
         {l("仍有结果不明的退款被建议继续或结束，应停写转人工。", "Some unresolved refunds were marked to continue or close. Stop writes and seek review.")}</p>}
       <div className="rr-groups">{outcomes.map(k => {

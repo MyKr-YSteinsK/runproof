@@ -370,6 +370,18 @@ export async function checkDecisions(t, { root, scratch, tab, server, until, run
   await visible(".rf-risk");
   assert.deepEqual(await score(), ["1 / 2", "1 / 2", "2 / 2"]);
   assert.ok(await exists("#dq-case-" + "1".repeat(24) + " .dq-repeated"));
+  const peerRiskPin = await evaluate(field("#rp-pin") + ".textContent");
+  const peerRiskFile = await download("Download risk breakdown", "refund-risk-" + peerRiskPin.slice(0, 12) + ".json",
+    peerRiskPin, 0, "risk-peers.json", "#rp-save");
+  const peerRiskData = JSON.parse(await readFile(peerRiskFile, "utf8"));
+  assert.equal(peerRiskData.mode, "PEERS");
+  assert.equal("latest" in peerRiskData, false);
+  assert.deepEqual(peerRiskData.entries.map(r => r.outcomes.unresolved.retry), [1, 1, 0]);
+  await hit("#rr-entry-2");
+  assert.match(await evaluate(field(".rr-detail") + ".innerText"), /Same file as Reply 1/);
+  await hit("#rr-find-unresolved");
+  await visible("#dq-case-" + "1".repeat(24) + ":focus");
+  t.diagnostic("RPF-486 peer risks counted separately, duplicate marked, mismatched case focused");
   await width(320);
   await hit("#rf-versions");
   assert.equal(await exists(".dq-review, #rf-count-1"), false);
