@@ -1,4 +1,4 @@
-"""Prepare a public disagreement set, then recheck it and an optional full reply against the original batch."""
+"""Retest disputed refunds or unanimous mistakes, then recheck the original batch."""
 import argparse
 from hashlib import sha256
 from pathlib import Path
@@ -19,19 +19,26 @@ def _reply(pair, expected):
     return data, size
 
 
-def select(public, replies, pins):
-    """Use only disagreements, without consulting the reference answers or later receipts."""
+def select(public, replies, pins, *, shared_reference=None):
+    """Only shared mistakes require the decision-time reference. Never use later receipts."""
+    shared = shared_reference is not None
+    namespace = "runproof-refund-shared/v1" if shared else "runproof-refund-focus/v1"
     parent = digest(public)
     original = {row["id"] for row in public["questions"]}
     mapping = {}
     questions = []
     for row in public["questions"]:
         key = row["id"]
-        if len({reply[key] for reply in replies}) > 1:
-            alias = digest(["runproof-refund-focus/v1", parent, pins, key])[:24]
-            require(alias not in mapping and alias not in original, "QUESTION_CONFLICT")
-            mapping[alias] = key
-            questions.append({"id": alias, "facts": row["facts"]})
+        choices = {reply[key] for reply in replies}
+        if shared:
+            if len(choices) != 1 or shared_reference[key] in choices:
+                continue
+        elif len(choices) == 1:
+            continue
+        alias = digest([namespace, parent, pins, key])[:24]
+        require(alias not in mapping and alias not in original, "QUESTION_CONFLICT")
+        mapping[alias] = key
+        questions.append({"id": alias, "facts": row["facts"]})
     return refund_task(sorted(questions, key=lambda q: q["id"])), mapping
 
 
@@ -62,11 +69,12 @@ def evaluate(args):
     replies, sizes = zip(*(_reply(pair, expected) for pair in args.reply))
     require(sum(sizes) + len(sizes) + 1 <= 65536, "TOTAL_SIZE")
     pins = [pin for _, pin in args.reply]
-    task, mapping = select(public, replies, pins)
-    require(mapping, "NO_DISAGREEMENTS")
+    task, mapping = select(public, replies, pins, shared_reference=expected if args.shared else None)
+    require(mapping, "NO_SHARED_MISTAKES" if args.shared else "NO_DISAGREEMENTS")
     task_pin = digest(task)
     if export:
-        target = _scoped(export[0], "rpf-490" if args.export_pair else "rpf-487")
+        scope = "rpf-490" if args.export_pair else "rpf-487"
+        target = _scoped(export[0], "rpf-493" if args.shared else scope)
         require(target.suffix == ".json" and not target.is_relative_to(Path(args.folder).resolve()), "EXPORT_SCOPE")
         require(not target.exists(), "OUTPUT_EXISTS")
         if args.export_pair:
@@ -94,6 +102,11 @@ def evaluate(args):
     report = {"schema": "runproof-refund-retest/v1", "status": "FOCUS_ONLY", "questions_sha256": digest(public),
               "source_replies": pins, "focus_sha256": task_pin, "selected": sorted(selected), "requests": len(rows),
               "focus": focus, "full": None, "issuer": "NOT_ESTABLISHED", "writes_authorized": False}
+    if args.shared:
+        report["shared_mistakes"] = {
+            "distinct_files": len(set(pins)),
+            "unresolved_retries": sorted(k for k in selected if expected[k] == "hold" and replies[0][k] == "retry"),
+        }
     if pair:
         report["pair"] = {"run": pair["run"], "file_sha256": pair_pin,
                           "resumed_from": (pair["full"] or {}).get("resumed_from"),
@@ -123,8 +136,10 @@ def main(argv=None):
     parser.add_argument("manifest", help="independently received SHA-256 of the original manifest")
     parser.add_argument("--reply", action="append", nargs=2, metavar=("FILE", "SHA256"), required=True,
                         help="two or three complete source replies, in original order")
-    parser.add_argument("--export", action="append", help="save only the public questions in a new .local/rpf-487/*.json")
-    parser.add_argument("--export-pair", action="append", help="save both public handouts in a new .local/rpf-490/*.json")
+    parser.add_argument("--shared", action="store_true",
+                        help="select unanimous mistakes instead of disagreements, export under .local/rpf-493/")
+    parser.add_argument("--export", action="append", help="save public questions (default folder .local/rpf-487/)")
+    parser.add_argument("--export-pair", action="append", help="save both handouts (default folder .local/rpf-490/)")
     parser.add_argument("--focus", action="append", nargs=3, metavar=("TASK_SHA256", "FILE", "SHA256"),
                         help="check the focused reply, exit 2 until a full reply is checked")
     parser.add_argument("--pair", action="append", nargs=2, metavar=("FILE", "SHA256"),

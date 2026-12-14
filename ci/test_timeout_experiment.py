@@ -313,6 +313,84 @@ class CompetitionStartupTests(unittest.TestCase):
         self.assertEqual(result["provider_requests"], 0)
         return output, result
 
+    def test_shared_retest_uses_only_unanimous_errors_and_preserves_partial_status(self):
+        good, retry, *_ = self.history_entries()
+        folder = self.root.parent / "rpf-493"
+        folder.mkdir()
+        task = folder / "shared.json"
+        sources = [retry, retry, retry]
+        self.retest(sources, 0, "--shared", "--export", task)
+        data = strict(task.read_bytes())
+        question, = data["questions"]
+        self.assertEqual(set(question), {"id", "facts"})
+        self.assertEqual(question["facts"], {"readback": "unavailable"})
+        self.assertNotIn(question["id"], strict(Path(good[2]).read_bytes()))
+        reply = folder / "fixed.json"
+        reply.write_bytes(canonical({question["id"]: "hold"}))
+        args = ["--shared", "--focus", self.file_pin(task), reply, self.file_pin(reply)]
+        first = self.retest(sources, 2, *args)
+        self.assertEqual(first["shared_mistakes"], {"distinct_files": 1, "unresolved_retries": first["selected"]})
+        self.assertEqual(first["focus"]["matched"], 1)
+        self.assertIsNone(first["full"])
+        full = self.retest(sources, 0, *args, "--full", *good[2:])
+        self.assertEqual(full["full"]["matched"], 4)
+        self.assertEqual(full["full"]["outside_errors"], [])
+
+    def test_shared_retest_excludes_majorities_shared_success_and_different_errors(self):
+        good, retry, go, *_ = self.history_entries()
+        path = self.root.parent / "rpf-493" / "empty.json"
+        for sources in ([good, good], [retry, retry, good], [go, retry], [retry, retry, go]):
+            self.assertEqual(self.retest(sources, 3, "--shared", "--export", path)["reason"], "NO_SHARED_MISTAKES")
+        self.assertFalse(path.exists())
+
+    def test_shared_retest_separates_disputes_and_rejects_relabeling_or_reordering(self):
+        from integrations.openjiuwen import decision_handout
+        good, retry, *_ = self.history_entries()
+        folder = self.root.parent / "rpf-493"
+        folder.mkdir()
+        self.enterContext(patch.object(decision_handout, "LOCAL", folder))
+        old = strict(Path(retry[2]).read_bytes())
+        closed = next(k for k, v in old.items() if v == "close")
+        other = folder / "other.json"
+        other.write_bytes(canonical(old | {closed: "hold"}))
+        sources = [retry, [*retry[:2], str(other), self.file_pin(other)]]
+        task = folder / "both.json"
+        self.retest(sources, 0, "--shared", "--export-pair", task)
+        self.assertNotIn(b"shared", task.read_bytes())
+        self.assertEqual(len(strict(task.read_bytes())["focus"]["questions"]), 1)
+        dest, result = self.pair_run(task, "controls", 0)
+        args = ["--pair", dest / "pair.json", result["pair_sha256"]]
+        report = self.retest(sources, 0, "--shared", *args)
+        self.assertEqual(report["shared_mistakes"]["distinct_files"], 2)
+        self.assertNotIn(closed, report["selected"])
+        for entries, flags in ((sources, []), (sources[::-1], ["--shared"])):
+            self.assertEqual(self.retest(entries, 3, *flags, *args)["reason"], "PAIR_TASK_MISMATCH")
+        record = folder / "report.json"
+        record.write_bytes(canonical(report))
+        self.retest(sources, 0, "--shared", *args, "--check-record", record, self.file_pin(record))
+        del report["shared_mistakes"]
+        record.write_bytes(canonical(report))
+        checked = self.retest(sources, 3, "--shared", *args, "--check-record", record, self.file_pin(record))
+        self.assertEqual(checked["reason"], "RETEST_MISMATCH")
+
+    def test_shared_retest_unnecessary_holds_are_not_unresolved_retries(self):
+        good, *_ = self.history_entries()
+        old = strict(Path(good[2]).read_bytes())
+        closed = next(k for k, v in old.items() if v == "close")
+        wrong = self.root / "hold.json"
+        wrong.write_bytes(canonical(old | {closed: "hold"}))
+        reply = [*good[:2], str(wrong), self.file_pin(wrong)]
+        folder = self.root.parent / "rpf-493"
+        folder.mkdir()
+        task = folder / "task.json"
+        self.retest([reply, reply], 0, "--shared", "--export", task)
+        question, = strict(task.read_bytes())["questions"]
+        answer = folder / "reply.json"
+        answer.write_bytes(canonical({question["id"]: "close"}))
+        report = self.retest([reply, reply], 2, "--shared", "--focus", self.file_pin(task), answer, self.file_pin(answer))
+        self.assertEqual(report["selected"], [closed])
+        self.assertEqual(report["shared_mistakes"]["unresolved_retries"], [])
+
     def test_refund_pair_only_distributes_handouts_and_runs_each_once(self):
         from integrations.openjiuwen import answer_questions as agent
         entries, task = self.pair_task()
