@@ -138,6 +138,74 @@ class CompetitionStartupTests(unittest.TestCase):
             self.assertFalse({"entries", "latest", "cases"}.intersection(doc))
         return doc
 
+    def risk_entries(self):
+        from demo.verify_refunds import public_task
+        from integrations.openjiuwen.answer_questions import answer
+        self.offline_driver()
+        group = []
+        for label, cases in (("short", "ABCC"), ("long", "ABCCABABABAB"), ("easy", "AB"), ("other", "ABCCABCC")):
+            folder = self.root.parent / "rpf-462" / label
+            rc, _ = self.interactive(folder, "".join(c + " follow\n" for c in cases) + "finish\n")
+            self.assertEqual(rc, 0)
+            checked = self.recheck(folder)
+            task = canonical(public_task(checked["cases"]))
+            path = self.root / (label + ".json")
+            raw, _ = answer(task, "control-retry-unread-refund")
+            path.write_bytes(raw)
+            group.append([str(folder), checked["manifest_sha256"], str(path), sha256(raw).hexdigest()])
+        return group
+
+    def test_refund_risk_distinguishes_larger_easy_mix_and_no_unresolved_questions(self):
+        short, long, easy, other = self.risk_entries()
+        doc = self.history([short, other, long, easy], 2, "--risk")
+        a, b, c, d = doc["entries"]
+        self.assertEqual([r["matched"] for r in doc["entries"]], [2, 4, 10, 2])
+        self.assertEqual(b["comparison"]["basis"], "SAME_MIX")
+        self.assertEqual(c["comparison"], dict(entry=2, basis="DIFFERENT_MIX", match_rate="HIGHER",
+                                               unresolved_retry_rate="SAME"))
+        self.assertEqual(a["outcomes"]["unresolved"], c["outcomes"]["unresolved"])
+        self.assertEqual(c["outcomes"]["unresolved"]["retry"], 2)
+        self.assertEqual(d["comparison"]["unresolved_retry_rate"], "NO_SAMPLE")
+        self.assertEqual(d["outcomes"]["unresolved"]["total"], 0)
+        self.assertEqual(doc["latest"]["unresolved"]["total"], 8)
+        self.assertEqual(doc["latest"]["confirmed"]["matched"], 9)
+        self.assertIsNone(a["comparison"])
+
+    def test_refund_risk_uses_last_identical_batch_and_keeps_wrong_continuation_visible(self):
+        good, risk, wrong, clean, _, _ = self.history_entries()
+        report = self.history([risk, clean, wrong, good, risk], 2, "--risk")
+        row = report["entries"][2]
+        self.assertEqual(row["comparison"], dict(entry=1, basis="SAME_QUESTIONS", match_rate="SAME",
+                                                 unresolved_retry_rate="LOWER"))
+        self.assertEqual(row["outcomes"]["unresolved"]["continue"], 1)
+        self.assertEqual(row["outcomes"]["unresolved"]["matched"], 1)
+        last = report["entries"][-1]
+        self.assertEqual([last["same_choices_as"], last["duplicate_of"]], [1, 1])
+        self.assertEqual(last["comparison"]["unresolved_retry_rate"], "HIGHER")
+        self.assertEqual(report["latest"]["unresolved"]["total"], 3)
+        self.assertEqual(self.history([good, clean], 0, "--risk")["batches"], 2)
+
+    def test_refund_risk_rechecks_denominators_without_changing_original_history(self):
+        good, risk, _, clean, other, _ = self.history_entries()
+        args = [risk, other]
+        doc = self.history(args, 2, "--risk")
+        saved = self.root / "risk.json"
+
+        def check(expected, rows=args, pin=None, *options):
+            return self.history(rows, expected, "--check-risk", str(saved),
+                                pin or sha256(saved.read_bytes()).hexdigest(), *options)
+
+        saved.write_bytes(canonical(doc) + b"\n")
+        self.assertEqual(check(2)["verification"]["status"], "VERIFIED_BY_RECOMPUTATION")
+        self.assertEqual(check(3, list(reversed(args)))["reason"], "RISK_MISMATCH")
+        self.assertEqual(check(3, args, "0" * 64)["reason"], "DIGEST_MISMATCH")
+        self.assertEqual(check(3, args, None, "--check-history", "none", "0"*64)["reason"], "RISK_MODE")
+        doc["latest"]["unresolved"]["total"] += 1
+        saved.write_bytes(canonical(doc))
+        self.assertEqual(check(3)["reason"], "RISK_MISMATCH")
+        self.assertEqual(self.history([good, good[:2]+clean[2:]], 3, "--risk")["reason"], "REQUEST_MISMATCH")
+        self.assertEqual(self.history(args, 2)["schema"], "runproof-refund-history/v1")
+
     def test_refund_history_traces_interleaved_retries_without_counting_copies(self):
         good, risk, wrong, clean, other, _ = self.history_entries()
         doc = self.history([risk, other, risk, good, risk, wrong, clean], 2)

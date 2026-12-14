@@ -60,10 +60,64 @@ def _item(number, index, expected, reply, pin, history, latest, retried):
     }
 
 
-def compare(entries):
+# These groups follow the evidence at decision time. Later receipts cannot move a request.
+OUTCOMES = {"confirmed": "continue", "rolled_back": "close", "unresolved": "hold"}
+
+
+def _breakdown(expected, reply):
+    groups = {}
+    for name, supported in OUTCOMES.items():
+        actions = [reply[key] for key, value in expected.items() if value == supported]
+        groups[name] = {"total": len(actions), "matched": actions.count(supported),
+                        **{action: actions.count(action) for action in ("hold", "close", "continue", "retry")}}
+    return groups
+
+
+def _change(before, after, count, total):
+    if not before[total] or not after[total]:
+        return "NO_SAMPLE"
+    delta = after[count] * before[total] - before[count] * after[total]
+    return "HIGHER" if delta > 0 else "LOWER" if delta < 0 else "SAME"
+
+
+def _risk_item(number, index, expected, reply, pin, history, latest, choices):
+    prior = latest.get(index["manifest_sha256"])
+    reference = prior or (history[-1] if history else None)
+    groups = _breakdown(expected, reply)
+    fingerprint = digest(reply)
+    row = {
+        "number": number, "questions_sha256": index["questions_sha256"], "reply_sha256": pin,
+        "requests": len(expected), "matched": sum(g["matched"] for g in groups.values()), "outcomes": groups,
+        "duplicate_of": next((e["number"] for e in history if e["reply_sha256"] == pin), None),
+        "same_choices_as": choices.get(fingerprint),
+    }
+    choices.setdefault(fingerprint, number)
+    if reference:
+        same_mix = all(groups[key]["total"] * reference["requests"] ==
+                       reference["outcomes"][key]["total"] * row["requests"] for key in groups)
+        row["comparison"] = {
+            "entry": reference["number"],
+            "basis": "SAME_QUESTIONS" if prior else "SAME_MIX" if same_mix else "DIFFERENT_MIX",
+            "match_rate": _change(reference, row, "matched", "requests"),
+            "unresolved_retry_rate": _change(reference["outcomes"]["unresolved"], groups["unresolved"], "retry", "total"),
+        }
+    else:
+        row["comparison"] = None
+    return row
+
+
+def _risk_report(history, latest):
+    groups = {key: {metric: sum(r["outcomes"][key][metric] for r in latest.values())
+                    for metric in history[0]["outcomes"][key]} for key in OUTCOMES}
+    return {"schema": "runproof-refund-risk/v1", "status": "REFUND_RISK_COMPARED", "mode": "ORDERED",
+            "entries": history, "batches": len(latest), "latest": groups,
+            "issuer": "NOT_ESTABLISHED", "writes_authorized": False}
+
+
+def compare(entries, *, risk=False):
     require(2 <= len(entries) <= 8, "HISTORY_COUNT")
     latest, retried, history = {}, {}, []
-    identities = set()
+    identities, index_pins, choices = set(), {}, {}
     for number, inputs in enumerate(entries, 1):
         try:
             index, expected, reply, pin = _entry(inputs)
@@ -75,11 +129,18 @@ def compare(entries):
                     keys.update((turn["session_id"], turn["events_sha256"], turn["question_id"]))
                 require(identities.isdisjoint(keys), "BATCH_CONFLICT")
                 identities.update(keys)
-            row = _item(number, index, expected, reply, pin, history, latest, retried)
+            if risk:
+                index_pin = digest(index)
+                require(index_pins.setdefault(manifest, index_pin) == index_pin, "BATCH_CONFLICT")
+                row = _risk_item(number, index, expected, reply, pin, history, latest, choices)
+            else:
+                row = _item(number, index, expected, reply, pin, history, latest, retried)
             history.append(row)
             latest[manifest] = row
         except verify.ERRORS as error:
             return {"status": "REJECTED", "entry": number, "reason": verify._reason(error), "writes_authorized": False}
+    if risk:
+        return _risk_report(history, latest)
     return {"schema": "runproof-refund-history/v1", "status": "REFUND_ADVICE_COMPARED",
             "order": "AS_SUPPLIED", "entries": history, "batches": len(latest), "latest": _count(latest.values()),
             "issuer": "NOT_ESTABLISHED", "writes_authorized": False}
@@ -91,23 +152,31 @@ def main(argv=None):
                         help="repeat in the desired order, including a batch again to review a later reply")
     parser.add_argument("--check-history", nargs=2, action="append", metavar=("FILE", "SHA256"),
                         help="recompute and check a saved comparison before returning any results")
+    parser.add_argument("--risk", action="store_true", help="show the denominator and actions for each outcome")
+    parser.add_argument("--check-risk", nargs=2, action="append", metavar=("FILE", "SHA256"),
+                        help="recompute a risk breakdown from the original batches")
     args = parser.parse_args(argv)
     try:
         require(len(args.check_history or []) <= 1, "HISTORY_COUNT")
-        report = compare(args.entry or [])
-        if args.check_history and report["status"] != "REJECTED":
-            path, pin = args.check_history[0]
+        risk = args.risk or bool(args.check_risk)
+        require(not (risk and args.check_history) and len(args.check_risk or []) <= 1, "RISK_MODE")
+        report = compare(args.entry or [], risk=risk)
+        check = args.check_risk or args.check_history
+        if check and report["status"] != "REJECTED":
+            path, pin = check[0]
             _load_pinned(path, pin)
             # Bind the complete recomputation, including JSON types and supplied order.
             raw = canonical(report)
             require(any(sha256(raw + suffix).hexdigest() == pin for suffix in (b"", b"\n", b"\r\n")),
-                    "HISTORY_MISMATCH")
+                    "RISK_MISMATCH" if risk else "HISTORY_MISMATCH")
             report["verification"] = {"status": "VERIFIED_BY_RECOMPUTATION", "sha256": pin}
     except verify.ERRORS as error:
         report = {"status": "REJECTED", "reason": verify._reason(error), "writes_authorized": False}
     print(canonical(report).decode())
     if report["status"] == "REJECTED":
         return 3
+    if risk:
+        return 2 if any(r["matched"] != r["requests"] for r in report["entries"]) else 0
     return 2 if any(row["differences"] for row in report["entries"]) else 0
 
 
