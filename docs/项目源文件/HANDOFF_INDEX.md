@@ -12,6 +12,7 @@
 | 三个框架如何作答 | `rpf-493/public.json`、`sdk-only/sdk.json`、`sdk-only/sdk-calls.json` 和各自的 `pair.json`。按原件复算见 `checked-pairs.json`。 |
 | 三份运行和中断记录如何区分 | `rpf-493/compared-ok.json`、`compared-ok-compare.png`、`compared-ok-small.png`、`compared-ok-risk.png`。接收页和独立命令见 `received.json`、`final-recipient.json`。 |
 | 测试和交付 | `rpf-494/python-full.log`、`rpf-495/web.log`、`rpf-495/browser-final.log`。按 `rpf-493/delivery.json` 和 `evidence-index.json` 检查归档、提交、CI 日志和覆盖原件。 |
+| Canonical 组件维护 | `rpf-496/upstream.json` 记录官方提交和清单，`before.log` 记录旧指纹拒收。新提交的运行、覆盖和制品核对见 `rpf-493/delivery.json`。 |
 
 ## 成对复测与中断恢复
 

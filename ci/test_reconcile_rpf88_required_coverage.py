@@ -4,6 +4,7 @@ The twelve rev-1 rejection/schema controls remain alongside physical fixtures.
 import ast
 import copy
 import os
+import re
 import sqlite3
 import time
 import uuid
@@ -147,7 +148,10 @@ class ProductCoverage(unittest.TestCase):
         self.assertEqual(raw.count(b'ci/reconcile-rpf88-required-coverage.py enforce'), 1)
         self.assertNotIn(b'ci/reconcile-rpf86-required-coverage.py enforce', raw)
         self.assertIn(b'Check current product Runtime coverage\n        if: ${{ always() }}', raw)
-        for changed in (raw.replace(b'set -euo pipefail', b'set +e'), raw + b'\n  new-job: {}\n'):
+        actions = re.findall(rb'uses: actions/[a-z-]+@([a-f0-9]{40}) ', raw)
+        self.assertEqual(len(actions), raw.count(b'uses: actions/'))
+        self.assertEqual(len(set(actions)), 5)
+        for changed in (raw.replace(actions[0], b'0' * 40, 1), raw.replace(b'set -euo pipefail', b'set +e'), raw + b'\n  new-job: {}\n'):
             with self.assertRaisesRegex(r.Invalid, 'WORKFLOW_UNAUTHORIZED_DELTA'):
                 r.workflow_source(changed, reviewed)
 

@@ -29,7 +29,7 @@ PINS={
  'ci/verify-runtime-coverage-handoff.py':'cb096d83ac949ed2c7d03fe74ee3d476df6c0754',
  'ci/run-runtime-contract-tests.py':'f8054a0a505873be94d347fe26fddb311564617b',
  'ci/runtime-contract-test-matrix.json':'ed827c3dc354c18c9d4b7bc63384805e50e97785',
- '.github/workflows/release-gate.yml':'a73a8aca3e6a7bddb6e7ca670684adaabb8f3805'}
+ '.github/workflows/release-gate.yml':'dced028ab7689fc3dd798d4662cb46e147356213'}
 class Invalid(ValueError):pass
 def need(ok,code):
     if not ok:raise Invalid(code)
