@@ -4,6 +4,7 @@ import { makeRefundDraft, makeRefundReply, previewRefundDraft } from "./refundAn
 import { checkRefundAdvice, openRefundInput, refundSchema } from "./refundInboxModel";
 import { openHandout } from "./decisionFiles";
 import { prepareSheet } from "./decisionPages";
+import { compareVersions } from "./decisionVersions";
 import { evidenceSha256 } from "./productLocalApi";
 import practice from "./decisionPractice.json";
 
@@ -123,6 +124,34 @@ describe("answering public refunds", () => {
     const host = await openRefundInput(await pinned(await hostIndex()));
     await expect(makeRefundReply(host, answers(2))).rejects.toThrow("PUBLIC_ONLY");
     await expect(makeRefundReply({ ...host, index: undefined }, answers(2))).rejects.toThrow("PUBLIC_ONLY");
+  });
+});
+
+describe("ordered refund suggestions", () => {
+  it("uses original order only with the private index and follows the same ID across a tied score", async () => {
+    const host = await openRefundInput(await pinned(await hostIndex()));
+    const [first, second] = host.questions.map(q => q.id);
+    const baseline = { [first]: "hold", [second]: "hold" };
+    const candidate = { [second]: "continue", [first]: "retry" };
+    const files = await Promise.all([baseline, candidate, baseline].map(pinned));
+    const publicInput = await openRefundInput(await pinned({ ...batch(2), questions:
+      host.questions.map(({ id, facts }) => ({ id, facts })).sort((a, b) => a.id.localeCompare(b.id)) }));
+    for (const input of [host, publicInput]) {
+      const review = await checkRefundAdvice(input, files);
+      const { steps, results } = compareVersions(input, review.results.map(r => r.reply));
+      expect(results.map(r => r.matched)).toEqual([1, 1, 1]);
+      expect(steps[0]).toMatchObject({ new_retries: [first], corrections: [second], matched_change: 0 });
+      expect(steps[1]).toMatchObject({ withdrawn_retries: [first], recurrences: [second] });
+    }
+  });
+  it("keeps new retry proposals visible even if the previous action was already wrong", async () => {
+    const input = await openRefundInput(await pinned(batch(36)));
+    const before = { ...answers(36), [id(35)]: "hold" };
+    const after = { ...answers(36), [id(35)]: "retry" };
+    const review = await checkRefundAdvice(input, [await pinned(before), await pinned(after)]);
+    expect(compareVersions(input, review.results.map(r => r.reply)).steps[0]).toMatchObject({
+      changed_errors: [id(35)], regressions: [], new_retries: [id(35)], matched_change: 0,
+    });
   });
 });
 

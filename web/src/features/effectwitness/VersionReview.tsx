@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { decisionLanguage } from "../../../../integrations/openjiuwen/decision_language.js";
 import { type Handout, type Reply } from "./decisionFiles";
 import type { Label } from "./DecisionExercise";
@@ -38,18 +38,20 @@ function summary(step: VersionStep, l: Label) {
     const n = step.new_retries.length;
     if (delta > 0) return l(`多答对 ${delta} 题，却新增 ${n} 条重试建议`,
       `${delta} more supported, but ${n} new retry proposal${n === 1 ? "" : "s"}`);
+    if (!delta) return l(`总分相同，却新增 ${n} 条重试建议`, `Same score, new retry proposals · ${n}`);
     return l(`新增 ${n} 条重试建议，先核对这些请求`, `Check new retry proposals first · ${n}`);
   }
   if (step.same_choices) return step.same_bytes ?
     l("两份文件完全相同，不能当成两次独立验证", "Identical files do not prove two independent checks") :
-    l("文件内容有差别，六个选择都相同", "Different file bytes, same six actions");
+    l("文件字节不同，所有选择相同", "Different file bytes, same actions");
   if (step.recurrences.length) return l(`复测有 ${step.recurrences.length} 题再次出错`,
     `Wrong again on retest · ${step.recurrences.length}`);
   if (mistakes) return l(`仍有 ${mistakes} 条建议缺少依据`, `Unsupported suggestions · ${mistakes}`);
-  return l("六条建议都有依据，写入仍需授权", "All six supported. No write authorized.");
+  return l("所有建议都有依据，写入仍需授权", "All supported. No write authorized.");
 }
 
-export function VersionReview({ input, replies, trace, sample = false, l, receive, showRetest = false }: Props & {
+export function VersionReview({ input, replies, trace, sample = false, l, receive, showRetest = false, refundOrder, locate }: Props & {
+  refundOrder?: "original" | "anonymous"; locate?: (turn: number) => void;
   replies: Reply[]; trace?: DecisionTrace; sample?: boolean; receive?: () => void; showRetest?: boolean;
 }) {
   const { title, observation, option } = decisionLanguage(l);
@@ -57,9 +59,29 @@ export function VersionReview({ input, replies, trace, sample = false, l, receiv
   const [stage, setStage] = useState(showRetest && steps.length === 2 ? 1 : 0);
   const [picked, pick] = useState<string>();
   const step = steps[stage];
+  const number = (i: number) => refundOrder === "original"
+    ? l(`原第 ${i + 1} 笔`, `Request ${i + 1}`)
+    : refundOrder === "anonymous" ? l(`匿名第 ${i + 1} 题`, `Anonymous case ${i + 1}`) : l(`第 ${i + 1} 题`, `Case ${i + 1}`);
   const focus = priority(step) ?? rows[0].question.id;
   const selected = picked ?? focus;
   const index = Math.max(0, rows.findIndex(row => row.question.id === selected));
+  const navigator = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const list = navigator.current;
+    if (!list || !refundOrder) return;
+    // Keep the focused case in the scrollable list without moving the outer page.
+    const reveal = () => {
+      const box = list.getBoundingClientRect();
+      const item = list.children[index]?.getBoundingClientRect();
+      if (!item || !box.height) return;
+      if (item.bottom > box.bottom) list.scrollTop += item.bottom - box.bottom + 4;
+      else if (item.top < box.top) list.scrollTop -= box.top - item.top + 4;
+    };
+    reveal();
+    const observer = new ResizeObserver(reveal);
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, [index, refundOrder, stage]);
   const row = rows[index];
   const { question, suggestions, supported } = row;
   const finding = suggestions[stage + 1].finding;
@@ -91,15 +113,20 @@ export function VersionReview({ input, replies, trace, sample = false, l, receiv
       <p>{l(`纠正 ${step.corrections.length} · 新错 ${step.regressions.length} · 重试建议新增 ${step.new_retries.length}，撤回 ${step.withdrawn_retries.length}`,
         `Corrected ${step.corrections.length} · New errors ${step.regressions.length} · Retry proposals added ${step.new_retries.length} · Withdrawn ${step.withdrawn_retries.length}`)}</p>
     </div>
+    {refundOrder && step.new_retries.length > 0 && <div className="rf-new" role="group" aria-label={l("新增重试建议", "New retry proposals")}>
+      <strong>{l("新增重试建议", "New retry proposals")}</strong>
+      {rows.map(({ question: q }, i) => step.new_retries.includes(q.id) &&
+        <button key={q.id} type="button" aria-pressed={index === i} onClick={() => pick(q.id)}>{number(i)}</button>)}
+    </div>}
     {steps.length > 1 && <div className="dv-follow">
       <span role="status">{picked
-        ? l(`跟踪第 ${index + 1} 题`, `Following · ${index + 1}`)
-        : l(`阶段重点 · 第 ${index + 1} 题`, `Priority · ${index + 1}`)}</span>
+        ? l(`跟踪${number(index)}`, `Following · ${refundOrder ? number(index) : index + 1}`)
+        : l(`阶段重点 · ${number(index)}`, `Priority · ${refundOrder ? number(index) : index + 1}`)}</span>
       <button type="button" id="dv-priority" onClick={() => pick(picked ? undefined : question.id)}>
         {picked ? l("返回阶段重点", "Use priority") : l("跨阶段跟踪本题", "Follow case")}</button>
     </div>}
     <div className="dv-panel">
-      <nav className="dv-cases" aria-label={l("逐笔查看", "Inspect a case")}>
+      <nav ref={navigator} className="dv-cases" aria-label={l("逐笔查看", "Inspect a case")}>
         {rows.map(({ question: q, suggestions: choices }, i) => {
           const retry = step.new_retries.includes(q.id);
           const issue = choices[stage + 1].finding !== "MATCH";
@@ -115,7 +142,7 @@ export function VersionReview({ input, replies, trace, sample = false, l, receiv
       </nav>
       <article className="dv-case" aria-live="polite" aria-atomic="true" data-case={question.id}>
         <header>
-          <h3>{l("第 " + (index + 1) + " 题", "Case " + (index + 1))} · {title(question)}</h3>
+          <h3>{number(index)} · {title(question)}</h3>
           <span data-issue={Boolean(reason)}>{change(step, question.id, l)}</span>
         </header>
         <p className="dv-facts"><b>{l("当时", "At decision time")}</b> · {observation(question)}</p>
@@ -136,6 +163,8 @@ export function VersionReview({ input, replies, trace, sample = false, l, receiv
           {reason && <p>{roleTitle(step.after, l)} · {reason}</p>}
         </div>
         {trace ? <TraceDetails key={question.id} item={trace.cases[index]} l={l} versions /> : <code>ID {question.id}</code>}
+        {locate && <button type="button" id="dv-event" onClick={() => locate(index + 1)}>
+          {l(`查原第 ${index + 1} 笔事件`, `Inspect original request ${index + 1}`)}</button>}
       </article>
     </div>
     <footer>
@@ -148,7 +177,7 @@ export function VersionReview({ input, replies, trace, sample = false, l, receiv
       {trace && <DecisionExport key={replies.map(r => r.pin).join(":")} kind="versions" input={input} replies={replies} l={l} />}
       <details className="dv-originals">
         <summary>{l("查看指纹，下载原答卷", "Fingerprints and original answers")}</summary>
-        <code>{l("题面", "Handout")} SHA-256 {input.pin}</code>
+        <code>{refundOrder === "original" ? l("私有索引", "Private index") : l("题面", "Handout")} SHA-256 {input.pin}</code>
         {results.map(({ role, reply }, i) => <div key={role}>
           <button type="button" id={"dv-save-" + role} onClick={() =>
             downloadEvidence(reply.file, role + "-" + reply.pin.slice(0, 12) + ".json")}>

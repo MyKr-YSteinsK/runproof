@@ -3,6 +3,8 @@ import { AdviceForm } from "./AdviceForm";
 import type { Label } from "./DecisionExercise";
 import { DecisionInput, errorMessage, useFileCheck, type PinnedFile } from "./DecisionInput";
 import { DecisionReview } from "./DecisionReview";
+import { roleTitle, VersionReview } from "./VersionReview";
+import { roles } from "./decisionVersions";
 import { checkRefundAdvice, openRefundInput } from "./refundInboxModel";
 import type { RefundInput } from "./refundInboxModel";
 import { RefundLookup } from "./RefundLookup";
@@ -69,8 +71,12 @@ function RefundBatch({ input, l }: { input: RefundInput; l: Label }) {
       </div>
       <div hidden={!answering}><RefundAnswer input={input} l={l} /></div>
     </>}
-    {!answering && <AdviceForm l={l} read={files => checkRefundAdvice(input, files)} allowSingle>
-      {(review, labels) => <RefundResults review={review} input={input} locate={locate} l={l} labels={labels} />}
+    {!answering && <AdviceForm l={l} read={files => checkRefundAdvice(input, files)} allowSingle
+      versionLabels={roles.map(role => roleTitle(role, l))}>
+      {(review, labels, versions) => versions
+        ? <VersionReview input={input} l={l} replies={review.results.map(r => r.reply)}
+            refundOrder={input.index ? "original" : "anonymous"} locate={input.index ? locate : undefined} />
+        : <RefundResults review={review} input={input} locate={locate} l={l} labels={labels} />}
     </AdviceForm>}
     {!input.index && <DecisionShare input={input} l={l} refunds />}
   </>;
