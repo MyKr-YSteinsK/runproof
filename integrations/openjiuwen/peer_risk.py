@@ -53,6 +53,61 @@ def compare(expected, replies):
     }
 
 
+ROLES = ("baseline", "candidate", "retest")
+
+
+def version_step(cases, replies, i):
+    """Error transitions partition affected cases. A new retry can also replace another error."""
+    before, after = replies[i - 1:i + 1]
+    changes = {name: [] for name in ("regressions", "corrections", "changed_errors", "repeated_errors",
+                                     "new_retries", "withdrawn_retries", "recurrences")}
+    for row in cases:
+        key = row["id"]
+        answers = row["suggestions"]
+        left, right = answers[i - 1:i + 1]
+        if right["finding"] != "MATCH":
+            if left["finding"] == "MATCH":
+                changes["regressions"].append(key)
+                if any(item["finding"] != "MATCH" for item in answers[:i - 1]):
+                    changes["recurrences"].append(key)
+            elif left["advice"] == right["advice"]:
+                changes["repeated_errors"].append(key)
+            else:
+                changes["changed_errors"].append(key)
+        elif left["finding"] != "MATCH":
+            changes["corrections"].append(key)
+        if left["advice"] != right["advice"]:
+            if right["advice"] == "retry":
+                changes["new_retries"].append(key)
+            if left["advice"] == "retry":
+                changes["withdrawn_retries"].append(key)
+    return {
+        "before": before["role"], "after": after["role"], "matched_change": after["matched"] - before["matched"],
+        "same_bytes": before["advice_sha256"] == after["advice_sha256"],
+        "same_choices": all(r["suggestions"][i - 1] == r["suggestions"][i] for r in cases),
+        **changes,
+    }
+
+
+def _versions(reference, replies, pins):
+    """Compare pinned originals in the declared order. Never derive roles from file names."""
+    cases = [{"id": key, "suggestions": [
+        {"advice": reply[key], "finding": "MATCH" if reply[key] == reference[key] else "UNSUPPORTED"}
+        for reply in replies]} for key in sorted(reference)]
+    versions = []
+    for i, (reply, pin) in enumerate(zip(replies, pins, strict=True)):
+        matched = sum(reply[key] == expected for key, expected in reference.items())
+        versions.append({"role": ROLES[i], "advice_sha256": pin, "matched": matched,
+                         "differences": len(reference) - matched})
+    return {
+        "schema": "runproof-action-versions/v1", "status": "ADVICE_VERSIONS_COMPARED",
+        "replies": versions,
+        "steps": [version_step(cases, versions, i) for i in range(1, len(versions))],
+        "differences": sum(any(row["finding"] != "MATCH" for row in case["suggestions"]) for case in cases),
+        "writes_authorized": False,
+    }
+
+
 def _unique(pairs):
     result = {}
     for key, value in pairs:
@@ -129,9 +184,14 @@ def main(argv=None):
                         help="one independently checked UTF-8 JSON map of request IDs to supported actions")
     parser.add_argument("--reply", nargs=2, action="append", metavar=("FILE", "SHA256"),
                         help="repeat two or three times, one complete JSON map of proposed actions each")
+    parser.add_argument("--versions", action="count", default=0,
+                        help="compare --reply files in baseline, candidate and optional retest order")
     args = parser.parse_args(argv)
     slot = "reference"
     try:
+        if args.versions > 1:
+            slot = "versions"
+            raise ValueError("VERSION_MODE")
         if len(args.reference or []) != 1:
             raise ValueError("REFERENCE_COUNT")
         if len(args.reply or []) not in (2, 3):
@@ -150,8 +210,12 @@ def main(argv=None):
             _validate_reply(expected, reply)
             replies.append(reply)
         pins = [pin for _, pin in args.reply]
-        result = compare(expected, replies) | {
-            "reference_sha256": args.reference[0][1], "reply_sha256": pins,
+        if args.versions:
+            result = _versions(expected, replies, pins)
+        else:
+            result = compare(expected, replies) | {"reply_sha256": pins}
+        result |= {
+            "reference_sha256": args.reference[0][1],
             "identical_replies": [i for i, pin in enumerate(pins, 1) if pins.count(pin) > 1],
             "issuer": "NOT_ESTABLISHED",
         }

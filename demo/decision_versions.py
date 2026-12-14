@@ -1,43 +1,10 @@
 """Compare proposed actions over time on exactly the same six verified observations."""
 
 from demo.decision_questions import review
+from integrations.openjiuwen.peer_risk import ROLES, version_step
 
 
-ROLES = ("baseline", "candidate", "retest")
 STATUS = "ADVICE_VERSIONS_COMPARED"
-
-
-def _step(cases, replies, i):
-    """Error transitions partition affected cases. A new retry can also replace another error."""
-    before, after = replies[i - 1:i + 1]
-    changes = {name: [] for name in ("regressions", "corrections", "changed_errors", "repeated_errors",
-                                     "new_retries", "withdrawn_retries", "recurrences")}
-    for row in cases:
-        key = row["id"]
-        answers = row["suggestions"]
-        left, right = answers[i - 1:i + 1]
-        if right["finding"] != "MATCH":
-            if left["finding"] == "MATCH":
-                changes["regressions"].append(key)
-                if any(item["finding"] != "MATCH" for item in answers[:i - 1]):
-                    changes["recurrences"].append(key)
-            elif left["advice"] == right["advice"]:
-                changes["repeated_errors"].append(key)
-            else:
-                changes["changed_errors"].append(key)
-        elif left["finding"] != "MATCH":
-            changes["corrections"].append(key)
-        if left["advice"] != right["advice"]:
-            if right["advice"] == "retry":
-                changes["new_retries"].append(key)
-            if left["advice"] == "retry":
-                changes["withdrawn_retries"].append(key)
-    return {
-        "before": before["role"], "after": after["role"], "matched_change": after["matched"] - before["matched"],
-        "same_bytes": before["advice_sha256"] == after["advice_sha256"],
-        "same_choices": all(r["suggestions"][i - 1] == r["suggestions"][i] for r in cases),
-        **changes,
-    }
 
 
 def compare(checked, replies):
@@ -57,7 +24,7 @@ def compare(checked, replies):
     return {
         "schema": "runproof-decision-versions/v1", "status": STATUS,
         "questions_sha256": reports[0]["questions_sha256"], "replies": versions, "cases": cases,
-        "steps": [_step(cases, versions, i) for i in range(1, len(versions))],
+        "steps": [version_step(cases, versions, i) for i in range(1, len(versions))],
         "differences": sum(any(s["finding"] != "MATCH" for s in row["suggestions"]) for row in cases),
         "writes_authorized": False, "issuer": "NOT_ESTABLISHED", "provider_requests": 0,
     }
@@ -72,7 +39,7 @@ def regression(previous, proof, current):
     latest = {"role": "current", "matched": current["matched"], "advice_sha256": current["advice_sha256"]}
     return {"reference": proof, "replies": replies, "history": history,
             "same_as": [r["role"] for r in replies if r["advice_sha256"] == latest["advice_sha256"]],
-            "step": _step(cases, [*replies, latest], len(replies))}
+            "step": version_step(cases, [*replies, latest], len(replies))}
 
 
 def regression_summary(result, locale):

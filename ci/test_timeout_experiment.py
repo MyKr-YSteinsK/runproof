@@ -271,6 +271,48 @@ class CompetitionStartupTests(unittest.TestCase):
         self.assertEqual(result["issuer"], "NOT_ESTABLISHED")
         self.assertEqual(cli(reference + good * 2, 0)["differences"], 0)
 
+    def test_portable_versions_show_a_new_retry_under_an_equal_score_and_a_recurrence(self):
+        file, cli, _, _ = self.peer_files()
+        reference = ["--reference", *file("ref.json", b'{"b":"close","a":"hold"}')]
+        baseline = ["--reply", *file("first.json", b'{"a":"hold","b":"hold"}')]
+        candidate = ["--reply", *file("second.json", b'{"b":"close","a":"retry"}')]
+        args = reference + baseline + candidate
+        self.assertNotIn("steps", cli(args, 2))
+        result = cli(["--versions", *args, *baseline], 2)
+        self.assertEqual([v["matched"] for v in result["replies"]], [1, 1, 1])
+        self.assertEqual(result["identical_replies"], [1, 3])
+        self.assertEqual(result["reference_sha256"], reference[-1])
+        self.assertEqual([v["advice_sha256"] for v in result["replies"]], [baseline[-1], candidate[-1], baseline[-1]])
+        one, two = result["steps"]
+        self.assertEqual((one["before"], one["after"], one["matched_change"]), ("baseline", "candidate", 0))
+        self.assertEqual((one["new_retries"], one["regressions"], one["corrections"]), (["a"], ["a"], ["b"]))
+        self.assertEqual((two["after"], two["withdrawn_retries"], two["recurrences"]), ("retest", ["a"], ["b"]))
+
+    def test_portable_versions_separate_different_mistakes_and_equal_choices_from_identical_files(self):
+        file, cli, ref, risk = self.peer_files()
+        wrong = ["--reply", *file("wrong.json", b'{"shipment-18":"close"}')]
+        reformatted = ["--reply", *file("space.json", b'{"shipment-18": "retry"}')]
+        result = cli(["--versions", *ref, *wrong, *risk, *reformatted], 2)
+        first, second = result["steps"]
+        self.assertEqual(first["changed_errors"], ["shipment-18"])
+        self.assertEqual(first["new_retries"], first["changed_errors"])
+        self.assertEqual(first["regressions"], [])
+        self.assertTrue(second["same_choices"])
+        self.assertFalse(second["same_bytes"])
+        self.assertEqual(second["repeated_errors"], ["shipment-18"])
+        good = ["--reply", *file("ok.json", b'{"shipment-18":"hold"}')]
+        self.assertTrue(cli(["--versions", *ref, *good, *good], 0)["steps"][0]["same_bytes"])
+
+    def test_portable_versions_reject_partial_mixed_or_ambiguous_inputs_without_output(self):
+        file, cli, ref, reply = self.peer_files()
+        for bad in (file("dup.json", b'{"shipment-18":"hold","shipment-18":"retry"}'),
+                    file("bad.json", b'{"other":"retry"}'), [reply[1], "a"*64]):
+            failed = cli(["--versions", *ref, *reply, "--reply", *bad], 3)
+            self.assertEqual(failed["input"], "reply_2")
+            self.assertNotIn("steps", failed)
+            self.assertNotIn("replies", failed)
+        self.assertEqual(cli(["--versions", "--versions", *ref, *reply, *reply], 3)["reason"], "VERSION_MODE")
+
     def test_portable_peer_cli_rejects_missing_mixed_or_unpinned_inputs(self):
         file, cli, reference, reply = self.peer_files()
         for args, reason in [
