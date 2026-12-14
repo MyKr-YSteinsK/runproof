@@ -383,6 +383,20 @@ export async function checkDecisions(t, { root, scratch, tab, server, until, run
   await width(320);
   await hit("#dv-step-retest");
   assert.match(await evaluate(field(".dv-stages") + ".innerText"), /Withdrawn 1/);
+  await hit("#rf-prepare-versions");
+  await visible("#rf-save-versions");
+  const versionsPin = await evaluate(field("#rf-versions-pin") + ".textContent");
+  const receipt = await download("Download comparison", "versions-" + versionsPin.slice(0, 12) + ".json",
+    versionsPin, 0, "version-record.json", "#rf-save-versions");
+  const referenceMap = join(scratch, "host-reference.json");
+  const support = Buffer.from(JSON.stringify({ ["1".repeat(24)]: "hold", ["2".repeat(24)]: "hold" }));
+  await writeFile(referenceMap, support, { flag: "wx" });
+  runPython("-I", join(root, "integrations/openjiuwen/peer_risk.py"), "--reference", referenceMap, hash(support),
+    "--reply", join(scratch, "refund-shifted.json"), hash(shifted),
+    "--reply", join(scratch, "refund-two.json"), hash(riskMap),
+    "--reply", join(scratch, "refund-three.json"), hash(riskMap.replace("retry", "hold")),
+    "--check-versions", receipt, versionsPin, "--current", referenceMap, hash(support));
+  t.diagnostic("RPF-479 portable verifier recomputed the browser record before checking a clean reply");
   await hit("#rf-peers");
   assert.equal(await exists(".dv-report"), false);
   t.diagnostic("RPF-477 equal refund scores reveal a new retry and its withdrawal on retest");

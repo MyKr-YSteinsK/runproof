@@ -313,6 +313,60 @@ class CompetitionStartupTests(unittest.TestCase):
             self.assertNotIn("replies", failed)
         self.assertEqual(cli(["--versions", "--versions", *ref, *reply, *reply], 3)["reason"], "VERSION_MODE")
 
+    def test_portable_regression_scores_only_current_and_identifies_a_reappearing_retry(self):
+        file, cli, ref, risk = self.peer_files()
+        correct = file("ok.json", b'{"shipment-18":"hold"}')
+        past = ref + ["--reply", *correct] + risk + ["--reply", *correct]
+        history = cli(past + ["--versions"], 2)
+        proof = file("baseline.json", canonical(history))
+        check = past + ["--check-versions", *proof]
+        self.assertEqual(cli(check, 2)["status"], "VERSIONS_RECOMPUTED")
+        good = cli(check + ["--current", *correct], 0)
+        self.assertEqual((good["current"]["matched"], good["differences"]), (1, 0))
+        self.assertEqual(good["identical_to"], ["baseline", "retest"])
+        self.assertEqual(good["versions_sha256"], proof[-1])
+        relapse = cli(check + ["--current", *risk[1:]], 2)
+        self.assertEqual(relapse["identical_to"], ["candidate"])
+        step = relapse["step"]
+        self.assertEqual((step["before"], step["after"]), ("retest", "current"))
+        self.assertEqual(step["recurrences"], ["shipment-18"])
+        self.assertEqual(step["new_retries"], step["recurrences"])
+
+    def test_portable_regression_refuses_swaps_and_rehashed_edits_before_opening_current(self):
+        file, cli, ref, risk = self.peer_files()
+        good = ["--reply", *file("good.json", b'{"shipment-18":"hold"}')]
+        past = ref + risk + good
+        history = cli(past + ["--versions"], 2)
+        proof = file("versions.json", canonical(history))
+        current = ["--current", "does-not-exist.json", "b"*64]
+        def check(prefix, record, reason):
+            error = cli([*prefix, "--check-versions", *record, *current], 3)
+            self.assertEqual((error["input"], error["reason"]), ("versions", reason))
+            self.assertNotIn("current", error)
+        check(ref + good + risk, proof, "VERSION_MISMATCH")
+        check(past, [proof[0], "a"*64], "DIGEST_MISMATCH")
+        for change in ({"differences": True}, {"extra": []}, {"writes_authorized": True},
+                       {"steps": []}, {"replies": [history["replies"][0] | {"matched": 1}, history["replies"][1]]}):
+            check(past, file("changed.json", canonical(history | change)), "VERSION_MISMATCH")
+        check(past, file("duplicate.json", b'{"steps":[],' + canonical(history)[1:]), "DUPLICATE_KEY")
+        error = cli([*past, "--check-versions", *proof, *current], 3)
+        self.assertEqual((error["input"], error["reason"]), ("current", "UNREADABLE_INPUT"))
+
+    def test_portable_regression_rejects_mixed_options_foreign_replies_and_wrong_current_digest(self):
+        file, cli, ref, risk = self.peer_files()
+        past = ref + risk * 2
+        proof = ["--check-versions", *file("versions.json", canonical(cli(past + ["--versions"], 2)))]
+        current = ["--current", *risk[1:]]
+        for flags in [current, current + proof + current, proof * 2, proof + ["--versions"]]:
+            self.assertEqual(cli(past + flags, 3)["reason"], "VERSION_MODE")
+        for record in [file("foreign.json", b'{"x":"hold"}'), [risk[1], "b"*64]]:
+            self.assertEqual(cli(past + proof + ["--current", *record], 3)["input"], "current")
+        changed = file("new.json", b'{"shipment-18":"close"}')
+        report = cli(past + proof + ["--current", *changed], 2)
+        self.assertEqual(report["step"]["withdrawn_retries"], ["shipment-18"])
+        self.assertEqual(report["step"]["changed_errors"], ["shipment-18"])
+        self.assertEqual(report["identical_to"], [])
+
     def test_portable_peer_cli_rejects_missing_mixed_or_unpinned_inputs(self):
         file, cli, reference, reply = self.peer_files()
         for args, reason in [

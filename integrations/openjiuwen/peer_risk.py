@@ -89,16 +89,22 @@ def version_step(cases, replies, i):
     }
 
 
-def _versions(reference, replies, pins):
-    """Compare pinned originals in the declared order. Never derive roles from file names."""
-    cases = [{"id": key, "suggestions": [
+def _cases(reference, replies):
+    return [{"id": key, "suggestions": [
         {"advice": reply[key], "finding": "MATCH" if reply[key] == reference[key] else "UNSUPPORTED"}
         for reply in replies]} for key in sorted(reference)]
-    versions = []
-    for i, (reply, pin) in enumerate(zip(replies, pins, strict=True)):
-        matched = sum(reply[key] == expected for key, expected in reference.items())
-        versions.append({"role": ROLES[i], "advice_sha256": pin, "matched": matched,
-                         "differences": len(reference) - matched})
+
+
+def _score(reference, reply, pin, role):
+    matched = sum(reply[key] == expected for key, expected in reference.items())
+    return {"role": role, "advice_sha256": pin, "matched": matched, "differences": len(reference) - matched}
+
+
+def _versions(reference, replies, pins):
+    """Compare pinned originals in the declared order. Never derive roles from file names."""
+    cases = _cases(reference, replies)
+    versions = [_score(reference, reply, pin, ROLES[i])
+                for i, (reply, pin) in enumerate(zip(replies, pins, strict=True))]
     return {
         "schema": "runproof-action-versions/v1", "status": "ADVICE_VERSIONS_COMPARED",
         "replies": versions,
@@ -175,6 +181,25 @@ def _load_pinned(path, pin):
     return json.loads(raw.decode("utf-8"), object_pairs_hook=_unique), len(raw)
 
 
+def _json(data):
+    return json.dumps(data, sort_keys=True, separators=(",", ":"), allow_nan=False)
+
+
+def _regression(reference, replies, history, proof, current):
+    latest, _ = _load_pinned(*current)
+    _validate_reply(reference, latest)
+    score = _score(reference, latest, current[1], "current")
+    previous = history["replies"]
+    cases = _cases(reference, [*replies, latest])
+    return {
+        "status": "CURRENT_ADVICE_CHECKED", "versions_sha256": proof,
+        "reference_sha256": history["reference_sha256"], "current": score,
+        "identical_to": [row["role"] for row in previous if row["advice_sha256"] == current[1]],
+        "step": version_step(cases, [*previous, score], len(previous)),
+        "differences": score["differences"], "issuer": "NOT_ESTABLISHED", "writes_authorized": False,
+    }
+
+
 def main(argv=None):
     """Local host entry point. Do not expose file selection to an Agent."""
     import argparse
@@ -186,10 +211,15 @@ def main(argv=None):
                         help="repeat two or three times, one complete JSON map of proposed actions each")
     parser.add_argument("--versions", action="count", default=0,
                         help="compare --reply files in baseline, candidate and optional retest order")
+    parser.add_argument("--check-versions", nargs=2, action="append", metavar=("FILE", "SHA256"),
+                        help="recompute a saved version comparison from the same originals in the same order")
+    parser.add_argument("--current", nargs=2, action="append", metavar=("FILE", "SHA256"),
+                        help="after --check-versions, grade only this new action map for the exit code")
     args = parser.parse_args(argv)
     slot = "reference"
     try:
-        if args.versions > 1:
+        if (args.versions > 1 or len(args.check_versions or []) > 1 or len(args.current or []) > 1
+                or (args.versions and args.check_versions) or (args.current and not args.check_versions)):
             slot = "versions"
             raise ValueError("VERSION_MODE")
         if len(args.reference or []) != 1:
@@ -210,7 +240,7 @@ def main(argv=None):
             _validate_reply(expected, reply)
             replies.append(reply)
         pins = [pin for _, pin in args.reply]
-        if args.versions:
+        if args.versions or args.check_versions:
             result = _versions(expected, replies, pins)
         else:
             result = compare(expected, replies) | {"reply_sha256": pins}
@@ -219,11 +249,23 @@ def main(argv=None):
             "identical_replies": [i for i, pin in enumerate(pins, 1) if pins.count(pin) > 1],
             "issuer": "NOT_ESTABLISHED",
         }
+        if args.check_versions:
+            slot = "versions"
+            source, proof = args.check_versions[0]
+            saved, _ = _load_pinned(source, proof)
+            # Compare every field, including JSON types. Input byte identity is checked separately.
+            if _json(saved) != _json(result):
+                raise ValueError("VERSION_MISMATCH")
+            if args.current:
+                slot = "current"
+                result = _regression(expected, replies, result, proof, args.current[0])
+            else:
+                result |= {"status": "VERSIONS_RECOMPUTED", "versions_sha256": proof}
         code = 2 if result["differences"] else 0
     except (OSError, ValueError, RecursionError) as error:
         result = {"status": "REJECTED", "input": slot, "reason": _reason(error), "writes_authorized": False}
         code = 3
-    print(json.dumps(result, sort_keys=True, separators=(",", ":")))
+    print(_json(result))
     return code
 
 

@@ -8,6 +8,8 @@ import { TraceDetails, TraceSummary } from "./DecisionTrace";
 import { explanation } from "./DecisionReview";
 import { downloadEvidence } from "./evidenceDownload";
 import { DecisionExport } from "./DecisionExport";
+import { useFileCheck } from "./DecisionInput";
+import { refundVersionFile } from "./refundVersions";
 import "./decisionVersions.css";
 
 type Props = { input: Handout; l: Label };
@@ -55,7 +57,8 @@ export function VersionReview({ input, replies, trace, sample = false, l, receiv
   replies: Reply[]; trace?: DecisionTrace; sample?: boolean; receive?: () => void; showRetest?: boolean;
 }) {
   const { title, observation, option } = decisionLanguage(l);
-  const { results, rows, steps } = compareVersions(input, replies);
+  const comparison = compareVersions(input, replies);
+  const { results, rows, steps } = comparison;
   const [stage, setStage] = useState(showRetest && steps.length === 2 ? 1 : 0);
   const [picked, pick] = useState<string>();
   const step = steps[stage];
@@ -173,6 +176,7 @@ export function VersionReview({ input, replies, trace, sample = false, l, receiv
         l("顺序由提交者指定。无法从文件证明作者或实际运行时间。",
           "Roles are supplied by the sender. Files cannot prove authorship or execution times.")}
         {" "}{l("只核对建议，没有执行或授权写入。", "Suggestions only. No writes made or authorized.")}</p>
+      {refundOrder && <RefundBaseline key={replies.map(r => r.pin).join(":")} comparison={comparison} l={l} />}
       {trace && <TraceSummary trace={trace} l={l} />}
       {trace && <DecisionExport key={replies.map(r => r.pin).join(":")} kind="versions" input={input} replies={replies} l={l} />}
       <details className="dv-originals">
@@ -188,4 +192,22 @@ export function VersionReview({ input, replies, trace, sample = false, l, receiv
       </details>
     </footer>
   </section>;
+}
+
+function RefundBaseline({ comparison, l }: { comparison: ReturnType<typeof compareVersions>; l: Label }) {
+  const { outcome, check } = useFileCheck<Awaited<ReturnType<typeof refundVersionFile>>>();
+  return <div className="rf-baseline">
+    <strong>{l("留给下次回归检查", "Save for the next regression check")}</strong>
+    <p>{l("核对单包含全部阶段。请另存原答卷、指纹和维护者的参考文件。用 peer_risk.py 的 --check-versions 复算，加 --current 检查新答卷。",
+      "The record covers all stages. Keep the original replies, digests and host reference separately. Recompute with peer_risk.py --check-versions and add --current for a new reply.")}</p>
+    {outcome.status === "ready" ? <>
+      <button type="button" id="rf-save-versions" onClick={() =>
+        downloadEvidence(outcome.data.file, "versions-" + outcome.data.pin.slice(0, 12) + ".json")}>
+        {l("下载核对单", "Download comparison")}</button>
+      <code id="rf-versions-pin">{outcome.data.pin}</code>
+    </> : <button type="button" id="rf-prepare-versions" disabled={outcome.status === "busy"}
+      onClick={() => void check(() => refundVersionFile(comparison))}>
+      {l("生成改版核对单", "Prepare comparison")}</button>}
+    {outcome.status === "error" && <p role="alert">{l("无法生成核对单。", "Could not prepare the comparison.")}</p>}
+  </div>;
 }

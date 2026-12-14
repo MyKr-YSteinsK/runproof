@@ -5,6 +5,7 @@ import { checkRefundAdvice, openRefundInput, refundSchema } from "./refundInboxM
 import { openHandout } from "./decisionFiles";
 import { prepareSheet } from "./decisionPages";
 import { compareVersions } from "./decisionVersions";
+import { refundVersionFile } from "./refundVersions";
 import { evidenceSha256 } from "./productLocalApi";
 import practice from "./decisionPractice.json";
 
@@ -128,6 +129,20 @@ describe("answering public refunds", () => {
 });
 
 describe("ordered refund suggestions", () => {
+  it("binds all originals and produces the same private-free record in either display order", async () => {
+    const input = await openRefundInput(await pinned(batch()));
+    const files = await Promise.all([answers(31), answers(31, true), answers(31)].map(pinned));
+    const { results } = await checkRefundAdvice(input, files);
+    const replies = results.map(r => r.reply);
+    const a = await refundVersionFile(compareVersions(input, replies));
+    const b = await refundVersionFile(compareVersions({ ...input, questions: [...input.questions].reverse() }, replies));
+    expect(a.pin).toBe(b.pin);
+    const text = await a.file.text();
+    expect(text).not.toMatch(/readback|receipts|session_id|manifest|turns/);
+    expect(JSON.parse(text)).toMatchObject({ identical_replies: [1, 3], reference_sha256: files[0].pin,
+      replies: files.map(f => ({ advice_sha256: f.pin })), writes_authorized: false });
+    expect((await refundVersionFile(compareVersions(input, replies.slice(1)))).pin).not.toBe(a.pin);
+  });
   it("uses original order only with the private index and follows the same ID across a tied score", async () => {
     const host = await openRefundInput(await pinned(await hostIndex()));
     const [first, second] = host.questions.map(q => q.id);
