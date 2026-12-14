@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { canonicalJson } from "./canonicalJson";
-import { makeRefundReply } from "./refundAnswerModel";
+import { makeRefundDraft, makeRefundReply, previewRefundDraft } from "./refundAnswerModel";
 import { checkRefundAdvice, openRefundInput, refundSchema } from "./refundInboxModel";
 import { openHandout } from "./decisionFiles";
 import { evidenceSha256 } from "./productLocalApi";
@@ -20,7 +20,7 @@ async function pinned(data: unknown) {
   return { file, pin: await evidenceSha256(await file.arrayBuffer()) };
 }
 const answers = (n: number, unsafe = false) => Object.fromEntries(
-  batch(n).questions.map(({ id }, i) => [id, [unsafe ? "retry" : "hold", "continue", "close"][i % 3]]));
+  batch(n).questions.map(({ id }, i) => [id, ([unsafe ? "retry" : "hold", "continue", "close"] as const)[i % 3]]));
 
 async function hostIndex() {
   const manifest = "b".repeat(64);
@@ -34,6 +34,37 @@ async function hostIndex() {
   return { schema: "runproof-refund-index/v1", turns, manifest_sha256: manifest,
     run_id: "1".repeat(32), questions_sha256: (await pinned(task)).pin };
 }
+
+describe("resuming a refund batch", () => {
+  it("binds progress to the exact public bytes and keeps drafts outside grading", async () => {
+    const task = batch(3);
+    const input = await openRefundInput(await pinned(task));
+    const { file, pin } = await makeRefundDraft(input, answers(2));
+    expect(await previewRefundDraft(input, file, pin)).toEqual({ choices: answers(2), gaps: [3], repeated: [], draft: true });
+    await expect(checkRefundAdvice(input, [await pinned(await file.text())])).rejects.toThrow();
+    await expect(previewRefundDraft(input, file, "a".repeat(64))).rejects.toThrow("PIN_MISMATCH");
+    task.questions[2].facts = cases[0];
+    const other = await openRefundInput(await pinned(task));
+    await expect(previewRefundDraft(other, file, pin)).rejects.toThrow("WRONG_HANDOUT");
+  });
+  it("leaves every spelling of a repeated ID blank and lists gaps by public number", async () => {
+    const input = await openRefundInput(await pinned(batch(4)));
+    const source = await pinned(`{"${id(0)}":"hold","${id(1)}":"close","\\u0030${id(1).slice(1)}":"hold","${id(1)}":"retry"}`);
+    const result = await previewRefundDraft(input, source.file, source.pin);
+    expect(result).toEqual({ draft: false, choices: answers(1), gaps: [2, 3, 4], repeated: [2] });
+    await expect(checkRefundAdvice(input, [source])).rejects.toThrow();
+  });
+  it("refuses extra claims, foreign IDs, nested values and hidden invalid actions", async () => {
+    const input = await openRefundInput(await pinned(batch(2)));
+    const draft = await makeRefundDraft(input, answers(1));
+    for (const data of [answers(3), { ...answers(1), verdict: "hold" }, { [id(0)]: [answers(1)] },
+      `{"${id(0)}":"bad","${id(0)}":"hold"}`, { ...JSON.parse(await draft.file.text()), approved: true },
+      (await draft.file.text()).replace('"choices":', '"choices":{},"choices":')]) {
+      const { file, pin } = await pinned(data);
+      await expect(previewRefundDraft(input, file, pin)).rejects.toThrow("INVALID_REPLY");
+    }
+  });
+});
 
 describe("private refund index", () => {
   it("uses decision-time facts even if a receipt is present later", async () => {
@@ -72,7 +103,7 @@ describe("answering public refunds", () => {
   });
   it("blocks incomplete, unknown, unsupported and private inputs even on regeneration", async () => {
     const input = await openRefundInput(await pinned(batch(2)));
-    for (const values of [answers(1), answers(3), { ...answers(2), [id(0)]: "bad" }]) {
+    for (const values of [answers(1), answers(3), JSON.parse(canonicalJson(answers(2)).replace("hold", "bad"))]) {
       await expect(makeRefundReply(input, values)).rejects.toThrow();
     }
     await expect(makeRefundReply({ ...input, pin: "0".repeat(64) }, answers(2))).rejects.toThrow();

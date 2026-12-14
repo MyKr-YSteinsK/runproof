@@ -317,6 +317,27 @@ export async function checkDecisions(t, { root, scratch, tab, server, until, run
   await hit("#rf-answer");
   await hit(".rf-answer input[value=hold]");
   assert.equal(await exists("#rf-finish"), false);
+  await hit(".rf-draft summary");
+  await hit("#rf-prepare-draft");
+  await visible("#rf-save-draft");
+  const progress = Buffer.from(JSON.stringify({ choices: { ["1".repeat(24)]: "hold" },
+    questions_sha256: hash(await readFile(refundTask)), schema: "runproof-refund-draft/v1" }));
+  const draftFile = await download("Download draft", "refund-draft-" + hash(progress).slice(0, 12) + ".json",
+    progress, 0, "progress.json", "#rf-save-draft");
+  await hit(".rf-answer input[value=retry]");
+  assert.equal(await exists("#rf-save-draft"), false);
+  await hit(".rf-draft summary");
+  await select(draftFile, "e".repeat(64), "#rf-resume", "#rf-preview");
+  await visible(".rf-draft [role=alert]");
+  await select(draftFile, hash(progress), "#rf-resume", "#rf-preview");
+  await visible("#rf-apply");
+  assert.ok(await exists(".rf-answer input[value=retry]:checked"));
+  await hit("#rf-apply");
+  await visible(".rf-answer h3:focus");
+  assert.equal(await exists(".rf-answer input:checked"), false);
+  await hit(".rf-answer .rf-numbers button");
+  assert.ok(await exists(".rf-answer input[value=hold]:checked"));
+  t.diagnostic("RPF-474 pinned draft restored only after explicit replacement, wrong digest blocked");
   await hit("#rf-next");
   await hit(".rf-answer input[value=retry]");
   await hit("#rf-finish");

@@ -4,6 +4,7 @@ import { useFileCheck } from "./DecisionInput";
 import type { Choices } from "./decisionFiles";
 import { downloadEvidence } from "./evidenceDownload";
 import { makeRefundReply } from "./refundAnswerModel";
+import { RefundDraft } from "./RefundDraft";
 import type { RefundInput } from "./refundInboxModel";
 
 export function RefundAnswer({ input, l }: { input: RefundInput; l: Label }) {
@@ -25,6 +26,9 @@ export function RefundAnswer({ input, l }: { input: RefundInput; l: Label }) {
   };
   const status = outcome.status === "ready" && outcome.data;
   return <section className="rf-answer" aria-label={l("我的答卷", "My reply")}>
+    <RefundDraft key={JSON.stringify(choices)} input={input} l={l} choices={choices} resume={(nextChoices, start) => {
+      reset(); setChoices(nextChoices); go(start);
+    }} />
     <div className="rf-progress">
       <div className="dq-count"><strong>{l("作答进度", "Progress")}</strong>
         <span role="status">{done} / {count}</span>

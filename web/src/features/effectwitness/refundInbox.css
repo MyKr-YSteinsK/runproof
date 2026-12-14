@@ -35,6 +35,9 @@
 .rf-progress #rf-missing { width: 100%; margin-top: 14px; font-size: 14px; }
 .rf-answer .dq-question { min-width: 0; padding: clamp(15px, 3vw, 30px); }
 .rf-answer h3 { scroll-margin-top: 80px; }
+.rf-draft { grid-column: 1/-1; padding: 14px 18px; min-width: 0; }
+.rf-draft summary { line-height: 1.7; }
+.rf-draft .dq-input, .rf-draft code { display: block; margin-block: 12px; overflow-wrap: anywhere; }
 .rf-answer .dq-question > code { margin: 5px 0 12px; color: #37616a; }
 @media (max-width: 900px) {
   .rf-answer { grid-template-columns: minmax(0, 1fr); }
