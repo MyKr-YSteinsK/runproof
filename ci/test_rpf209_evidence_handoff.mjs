@@ -231,7 +231,7 @@ async function browserScratch(task) {
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
   assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261",
     "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
-    "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513"].includes(scratchTask));
+    "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513", "rpf-516"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
   await mkdir(scratchParent, { recursive: true });
   assert.equal(await realpath(scratchParent), scratchParent);
@@ -1516,6 +1516,34 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
   await has(receiver, "#1 B · Save confirmed");
   await has(receiver, "Identical within this set #2");
   await has(receiver, "Keep both sets. Pause writes for manual review.");
+  await has(receiver, "2 differing positions");
+  await has(receiver, "B vs A · 1 fewer, 2 more");
+  await has(receiver, "Distinct fingerprints only in A: 1, only in B: 1");
+  await has(receiver, "A remains unresolved even though B has a verdict.");
+  const diffPosts = await count(receiver);
+  const lookup = ".ca-review-diff .ca-occurrences";
+  await fill(receiver, "findSnapshot", "ROLLBACK SNAPSHOT.JSON");
+  const matches = () => receiver.evaluate("document.querySelectorAll('.ca-fingerprint').length");
+  assert.equal(await matches(), 1);
+  await receiver.evaluate("document.querySelector('.ca-fingerprint summary').click(); true");
+  assert.ok((await read(receiver, lookup)).includes(rollback.hash));
+  assert.ok((await read(receiver, lookup)).includes("No follow-up here uses this file"));
+  assert.ok((await read(receiver, lookup)).includes("A (1) #1"));
+  await fill(receiver, "findSnapshot", "not-a-matching-name");
+  await has(receiver, "No matching follow-ups.");
+  assert.equal(await matches(), 0);
+  await fill(receiver, "findSnapshot", later.hash.toUpperCase());
+  assert.equal(await matches(), 1);
+  assert.ok((await read(receiver, lookup)).includes("A (1) #2"));
+  assert.ok((await read(receiver, lookup)).includes("B (2) #2, #3"));
+  await receiver.evaluate("document.querySelector('.ca-fingerprint summary').click(); true");
+  assert.ok((await read(receiver, lookup)).includes("later snapshot.json"));
+  await receiver.click(buttons, "Show all follow-ups");
+  assert.equal(await matches(), 3);
+  assert.equal(await count(receiver), diffPosts);
+  const comparedBody = await receiver.evaluate("configPosts.at(-1).body.compare");
+  assert.ok(comparedBody.before && comparedBody.after);
+  assert.ok(!JSON.stringify(comparedBody).includes("snapshot.json"));
   const diffPin = await read(receiver, ".ca-review-diff .ca-handoff-file code");
   const diffName = "config-diff-" + diffPin.slice(0, 16) + ".json";
   const postCount = await count(receiver);
@@ -1526,6 +1554,8 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
   assert.equal(diffRecord.before.recordSha256, dispute.pin);
   assert.equal(diffRecord.after.recordSha256, resolved.pin);
   assert.equal(diffRecord.status, "NEEDS_REVIEW");
+  assert.ok(!JSON.stringify(diffRecord).includes("snapshot.json"));
+  assert.ok(!Object.hasOwn(diffRecord, "occurrences"));
   await receiver.click(panel + " .ca-folder-command summary", "Recheck both reviews and the report offline");
   const diffCommand = await receiver.copy("Copy difference check", buttons);
   for (const pin of [dispute.pin, resolved.pin, downloadedInitial.hash, diffPin]) assert.ok(diffCommand.includes(pin));
@@ -1637,6 +1667,7 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
     diffCommand, diffPath, diffPin, leftFolder, rightFolder, exit: diffOffline.exit,
   }));
   t.diagnostic("RPF-515 both reviews reconstructed, difference report and copied command replayed offline");
+  t.diagnostic("RPF-518 occurrence counts and local file lookup kept the verified report and issued no new request");
   const receivedFolder = join(scratch, "recheck 'folder' 收件");
   await mkdir(receivedFolder);
   const applyFolder = () => verifyCopiedCommand(executable("RPF209_PWSH"), python, { fixtureFolder: receivedFolder },

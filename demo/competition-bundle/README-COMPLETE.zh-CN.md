@@ -121,6 +121,8 @@ $index = '.local/rpf-463/host-index.json'
 
 独立复核时，将 `--save-report $report` 换成 `--check-report $report $reportPin`，使用单独收到的报告指纹。原件位置从第 1 份补件开始比较。即使报告显示 `MATCHED`，退出 2 仍须暂停写入，核对差异或缺件。
 
+位置不同的数量与文件增减次数可能不同。比如 A 在 #2、#3、#5 引用同一文件，B 在 #2、#4 引用它。B 少引用一次，仍保留了文件。终端摘要按完整指纹列出次数和位置。网页可用文件名或指纹查找，文件名仅在本机显示。
+
 复核成功时，`CONTENT_CHECKED_LOCAL` 表示报告通过内容检查，`VERIFIED_ANCHORED` 还表示其摘要与提供的独立锚一致。任务完成由成功 Witness 核验。签发者为 `NOT_ESTABLISHED`。旧诊断与 Witness 请使用生成它们的工程包或匹配的源码版本。
 
 默认运行使用本机受控 SQLite 与离线参考 Agent，每域一次业务写入，Provider 预约为 0。可在界面查看 RunProof 已审阅的平台样本。工程源目录包含 Java Control Plane、DeepSeek Provider 和 JiuwenSwarm MCP 接入，重建步骤见 ARCHITECTURE.md。

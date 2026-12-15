@@ -2,6 +2,17 @@
 
 从 [当前状态](../project/CURRENT_STATE.md) 读取主线检查、已验收能力和下一轮工作。首次接手先查 [根规则](../../AGENTS.md)。现行采证和历史版本的来源见 [阶段报告](../project/STAGE_CLOSEOUT.md#2026-12-10-收口) 和 [维护归档](../history/MAINTENANCE_ARCHIVE.md)。
 
+## 补件次数与位置
+
+[操作手册](RUNBOOK.md#对照两份配置调查) · [当前状态](../project/CURRENT_STATE.md#rpf-516518)。以下位置相对本机 `.local/`。
+
+| 要核对的内容 | 文件 |
+| --- | --- |
+| 少一次引用、只调换顺序、追加、换件、相同 | `rpf-516/before.json`、`after.json`、`pins.json`，原件在同目录的 `A/`、`B/` 和 `position-*/` |
+| 错误分类重新计算指纹后是否仍被接受 | `rpf-517/before.log`、`after.log` 和 `matrix.log`，含 30 个反例与 15,876 对短序列 |
+| 中文复核和本机按文件查找 | `rpf-516/old-page.json`、`zh-receiver.json`、`zh-verify.log`、`rpf-518/browser-ready.log` 中的 RPF-518 |
+| 两种接收目录、主线与原始检查 | `rpf-516/occurrence-checks.json`、`delivery.json`、`evidence-index.json` |
+
 ## 对照两份配置调查
 
 [操作步骤](RUNBOOK.md#对照两份配置调查) · [当前状态](../project/CURRENT_STATE.md#rpf-513515)。下列位置相对本机 `.local/`。

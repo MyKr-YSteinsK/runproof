@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { statusNames } from "./ConfigFollowUps";
+import { ConfigOccurrences, selectedNames, type LocatedDifference } from "./ConfigOccurrences";
 import { CopyVerificationCommand } from "./CopyVerificationCommand";
 import { readFile } from "./configReceipt";
 import { configSaveFingerprint as fingerprint } from "./configSaveHandoff";
 import { downloadEvidence } from "./evidenceDownload";
 import { requestLocalProduct } from "./productLocalApi";
-import { comparisonCommand, readDifference, type Difference } from "./reviewDifference";
+import { comparisonCommand, readDifference } from "./reviewDifference";
 
 type Labels = { label: (zh: string, en: string) => string; explain: (reason: string) => string };
 
-function Results({ checked, label, explain }: Labels & { checked: Difference }) {
+function Results({ checked, label, explain }: Labels & { checked: LocatedDifference }) {
   const { report, file, title } = checked;
   const status = (value: string) => label(...statusNames.get(value)!);
   const command = comparisonCommand(checked, label("zh", "en") === "zh");
@@ -19,6 +20,7 @@ function Results({ checked, label, explain }: Labels & { checked: Difference }) 
     {report.status === "NEEDS_REVIEW"
       ? <p><strong>{label("保留两套原件，暂停写入，交人工核对。", "Keep both sets. Pause writes for manual review.")}</strong></p>
       : <p>{label("顺序一致不代表授权重试。", "Consistent ordering does not authorize a retry.")}</p>}
+    <ConfigOccurrences checked={checked} label={label} />
     <div className="ca-prepared-fields">
       {sides.map(([name, side]) => <div key={name}>
         <strong>{name} · {status(side.status)}</strong>
@@ -67,7 +69,7 @@ export function ConfigReviewDiff({ originals, pins, onBack, label, explain }: La
 }) {
   const [pin, setPin] = useState("");
   const [files, setFiles] = useState<File[]>([]);
-  const [checked, setChecked] = useState<Difference>();
+  const [checked, setChecked] = useState<LocatedDifference>();
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const active = useRef<AbortController | null>(null);
@@ -116,7 +118,9 @@ export function ConfigReviewDiff({ originals, pins, onBack, label, explain }: La
       if (reply?.status === "REJECTED") return setMessage(side + " " + label(
         "核验未通过，请检查原件、交接说明和指纹。", "Verification rejected. Check originals, handoff and digests."));
       const result = await readDifference(reply, pins.handoff, pins.record, pin, before, after);
-      if (!signal.aborted) setChecked(result);
+      if (!signal.aborted) setChecked({ ...result, names: {
+        before: selectedNames(before, originals), after: selectedNames(after, files),
+      } });
     } catch {
       if (!signal.aborted) setMessage(label("无法完成对照，请用两套原件在终端重算。",
         "Comparison unavailable. Recheck both sets in the terminal."));

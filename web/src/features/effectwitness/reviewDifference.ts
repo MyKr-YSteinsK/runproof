@@ -8,7 +8,7 @@ const relations = {
   SAME: ["补件内容与顺序一致", "Same snapshots in the same order"],
   APPENDED: ["B 只在最后增加了补件", "B only adds snapshots at the end"],
   TRUNCATED: ["B 少了末尾的补件", "B omits the end of A"],
-  REMOVED: ["B 缺少部分补件", "B omits some snapshots from A"],
+  REMOVED: ["B 少了部分补件记录", "B omits some snapshot entries from A"],
   INSERTED: ["B 在原顺序中插入了补件", "B inserts snapshots into A"],
   REORDERED: ["补件相同，顺序不同", "Same snapshots in a different order"],
   CHANGED: ["补件内容或出现次数不同", "Snapshot contents or counts differ"],
