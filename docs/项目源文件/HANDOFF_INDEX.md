@@ -2,6 +2,17 @@
 
 从 [当前状态](../project/CURRENT_STATE.md) 读取主线检查、已验收能力和下一轮工作。首次接手先查 [根规则](../../AGENTS.md)。现行采证和历史版本的来源见 [阶段报告](../project/STAGE_CLOSEOUT.md#2026-12-10-收口) 和 [维护归档](../history/MAINTENANCE_ARCHIVE.md)。
 
+## 接收已有配置调查
+
+[操作步骤](RUNBOOK.md#接收已有配置调查) · [当前状态](../project/CURRENT_STATE.md#rpf-508510)。位置相对本机 `.local/`。
+
+| 问题 | 实测证据 |
+| --- | --- |
+| 少了哪几份，重复读回能否复用 | `rpf-508/before.log`、`rpf-508/checked.json` 及 `rpf-508/received/` |
+| 接收目录补齐后再次变化 | `rpf-509/replay.json`、`rpf-509/final-focused.log` |
+| 乱序接收、删除错件、下载、迟到回复和复制命令 | `rpf-510/browser-final.log`、`rpf-510/web.log`、`rpf-510/python-full.log` |
+| 两种新目录的交叉验证、提交与远端检查 | `rpf-508/packages-final.json`、`rpf-508/recipient-checks.json`、`rpf-508/browser-transfer.json`、`rpf-508/delivery.json` 及 `rpf-508/evidence-index.json` |
+
 ## 连续核对配置补件
 
 [网页与终端步骤](RUNBOOK.md#连续核对同一笔配置保存) · [验收与交付](../project/CURRENT_STATE.md#rpf-505507)。以下路径相对本机 `.local/`。

@@ -231,7 +231,7 @@ async function browserScratch(task) {
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
   assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261",
     "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
-    "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505"].includes(scratchTask));
+    "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
   await mkdir(scratchParent, { recursive: true });
   assert.equal(await realpath(scratchParent), scratchParent);
@@ -1065,7 +1065,8 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
         if (window.unavailableSupplement && body.snapshot?.sha256 === window.unavailableSupplement) {
           throw new Error("Synthetic supplement diagnostics");
         }
-        const shouldHold = body.snapshot?.sha256 === window.holdSnapshot && Boolean(window.holdSnapshot);
+        const shouldHold = body.receive ? window.holdReceipt :
+          body.snapshot?.sha256 === window.holdSnapshot && Boolean(window.holdSnapshot);
         const reply = await request(path, init);
         if (!shouldHold) return reply;
         const data = await reply.arrayBuffer();
@@ -1198,7 +1199,14 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
     Array(2).fill({ sha256: intent.hash, bytes: intent.bytes.toString("base64") }));
   assert.equal(sentBodies[0].body.snapshot, undefined);
   assert.deepEqual(sentBodies[1].body.snapshot, { sha256: snapshot.hash, bytes: snapshot.bytes.toString("base64") });
-  await receiver.evaluate("navigator.clipboard.writeText=async()=>{throw new Error('fixture denied')};true");
+  await receiver.evaluate(`(() => {
+    const write = navigator.clipboard.writeText;
+    navigator.clipboard.writeText = async () => {
+      navigator.clipboard.writeText = write;
+      throw new Error("fixture denied");
+    };
+    return true;
+  })()`);
   await receiver.click(buttons, "Copy handoff summary");
   await has(receiver, "Clipboard unavailable. Select and copy the summary manually.");
   assert.equal(await read(receiver, panel + " pre"), latest);
@@ -1374,6 +1382,7 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
     const originalRead = File.prototype.arrayBuffer;
     File.prototype.arrayBuffer = function () {
       if (this.name !== ${JSON.stringify(downloadedInitial.name)}) return originalRead.call(this);
+      File.prototype.arrayBuffer = originalRead; // Delay only this read, not subsequent receipts of the same file.
       return originalRead.call(this).then(bytes => new Promise(resolve => {
         window.finishHandoffRead = () => { resolve(bytes); setTimeout(() => window.handoffReadFinished = true, 0); };
       }));
@@ -1440,6 +1449,64 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
   assert.equal(await receiver.evaluate("Boolean(document.querySelector('[name=additionalSnapshot2]'))"), false);
   assert.equal(await receiver.evaluate("document.querySelector('#ca-config-save [name=additionalSnapshot]').files.length"), 0);
 
+  await receiver.click(buttons, "Receive a review record");
+  const addFiles = async files => {
+    const { root: tree } = await receiver.page("DOM.getDocument");
+    const { nodeId } = await receiver.page("DOM.querySelector", { nodeId: tree.nodeId, selector: control("receivedFiles") });
+    await receiver.page("DOM.setFileInputFiles", { nodeId, files });
+  };
+  const recompute = () => receiver.click(buttons, "Recompute from files");
+  const noResult = async () => assert.equal(await read(receiver, history), undefined);
+  const shared = [later.file, intent.file, downloadedInitial.path];
+  await fill(receiver, "recordPin", resolved.pin);
+  await fill(receiver, "handoffPin", downloadedInitial.hash);
+  await addFiles([...shared, resolved.file, wrongRequest.file]);
+  await recompute();
+  await has(receiver, "Missing Follow-up #1");
+  await has(receiver, snapshot.hash);
+  await has(receiver, "Unlisted or unreadable file");
+  await noResult();
+  await receiver.click(buttons, "Remove #5");
+  await addFiles([snapshot.file]);
+  await recompute();
+  await has(receiver, "Original files match the review record.");
+  await has(receiver, "Identical file to #2");
+  assert.equal(await read(receiver, history + " .ca-handoff-file code"), resolved.pin);
+  assert.ok((await read(receiver, ".ca-receiver ol")).includes("Follow-up #2 · Follow-up #3"));
+  const receiveBody = await receiver.evaluate("configPosts.at(-1).body.receive");
+  assert.equal(receiveBody.files.length, 5);
+  assert.ok(!JSON.stringify(receiveBody).includes("snapshot.json"));
+  const receivedFiles = [...shared, resolved.file, snapshot.file];
+  const beforeDownload = await count(receiver);
+  await receiver.download("Download review record", "config-review-" + resolved.pin.slice(0, 16) + ".json",
+    await readFile(resolved.file), 0, "recomputed.json", history + " button");
+  assert.equal(await count(receiver), beforeDownload);
+  await receiver.click(panel + " .ca-folder-command summary", "Check a folder in the terminal");
+  const folderCommand = await receiver.copy("Copy folder check", buttons);
+  assert.ok(folderCommand.includes(resolved.pin) && folderCommand.includes(downloadedInitial.hash));
+  for (const width of [390, 1280]) {
+    await receiver.page("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: false });
+    assert.ok(await receiver.evaluate("document.documentElement.scrollWidth <= innerWidth && "
+      + "document.querySelector('.ca-receiver').scrollWidth <= document.querySelector('.ca-receiver').clientWidth"), width);
+  }
+  await fill(receiver, "recordPin", dispute.pin);
+  await noResult();
+  assert.equal(await read(receiver, ".ca-receiver ol"), undefined);
+  await addFiles([dispute.file, ...shared, rollback.file]);
+  await recompute();
+  await has(receiver, "Review this request manually. Pause writes.");
+  await has(receiver, "#2 ↔ #1");
+  await receiver.evaluate("window.deliverSupplement = undefined; window.supplementRead = false; window.holdReceipt = true");
+  await recompute();
+  await until("receipt held", () => receiver.evaluate("typeof deliverSupplement === 'function'"));
+  await receiver.click(buttons, "Remove #1");
+  await receiver.evaluate("deliverSupplement(); true");
+  await until("obsolete receipt read", () => receiver.evaluate("window.supplementRead === true"));
+  await noResult();
+  await receiver.click(buttons, "Back to individual checks");
+  assert.equal(await read(receiver, ".ca-receiver"), undefined);
+  assert.equal(await receiver.evaluate("document.querySelector('#ca-config-save [name=requestNumber]').value"), "");
+
   for (const width of [390, 1280]) {
     await sender.page("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: false });
     assert.ok(await sender.evaluate("document.documentElement.scrollWidth <= innerWidth && "
@@ -1464,6 +1531,25 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
     assert.deepEqual(JSON.parse(replay.stdout), { ...saved.record, recordAction: "MATCHED", recordSha256: saved.pin });
   }
   t.diagnostic("RPF-507 wrong slot replaced, conflict preserved, download rechecked offline");
+  const receivedFolder = join(scratch, "recheck 'folder' 收件");
+  await mkdir(receivedFolder);
+  const applyFolder = () => verifyCopiedCommand(executable("RPF209_PWSH"), python, { fixtureFolder: receivedFolder },
+    "function Read-Host { param($Prompt) return $fixtureFolder }\n" + folderCommand);
+  for (const [index, path] of receivedFiles.entries()) {
+    if (index === 4) {
+      const missing = applyFolder();
+      assert.equal(missing.exit, 2, missing.stdout + missing.stderr);
+      assert.equal(JSON.parse(missing.stdout).missing[0].slot, 1);
+    }
+    await cp(path, join(receivedFolder, "item " + index));
+  }
+  const completed = applyFolder();
+  assert.equal(completed.exit, 0, completed.stdout + completed.stderr);
+  assert.deepEqual(JSON.parse(completed.stdout).rows, resolved.record.rows);
+  await writeFile(join(scratch, "receipt-command.json"), JSON.stringify({
+    command: folderCommand, pin: resolved.pin, note: downloadedInitial.hash, receivedFolder, exits: [2, 0],
+  }));
+  t.diagnostic("RPF-510 missing evidence resumed, wrong file removed, conflict kept and copied command verified offline");
   const apiArgs = [...handoffCommand, downloadedInitial.path, "--handoff-sha256", downloadedInitial.hash];
   const extraArgs = [...apiArgs, "--additional-snapshot", snapshot.file, "--additional-snapshot-sha256", snapshot.hash];
   const originalNote = run(python, [...apiArgs, "--print-handoff"]);

@@ -7,7 +7,7 @@ from .save_evidence import (
     MAX_ARTIFACT_BYTES, InvalidEvidence, _check_file_sha256, _check_request,
     _intent, _matching_bytes, _object, _parse_file, inspect_save,
 )
-from .save_followup import MAX_FOLLOW_UPS, review
+from .save_followup import MAX_FOLLOW_UPS, receive, review
 from .save_handoff import parse_handoff
 
 
@@ -60,6 +60,12 @@ def verify_upload(raw):
     file = None
     try:
         form = _parse_file(raw)
+        if isinstance(form, dict) and "receive" in form:
+            _object(form, ("receive",))
+            batch = _object(form["receive"], ("recordSha256", "handoffSha256", "files"))
+            if not isinstance(batch["files"], list):
+                raise InvalidEvidence("MALFORMED_EVIDENCE")
+            return receive(batch["recordSha256"], batch["handoffSha256"], batch["files"], read_bytes=_decode)
         if isinstance(form, dict) and "followUps" in form:
             return _follow_ups(form)
         _object(form, ("requestNumber", "intent"), ("snapshot",))

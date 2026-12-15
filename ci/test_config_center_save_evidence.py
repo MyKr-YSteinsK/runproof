@@ -960,6 +960,26 @@ class ConfigFollowUpTests(unittest.TestCase):
             self.assertEqual((code, result["reason"]), (3, "RECEIVE_FOLDER_CHANGED"))
             self.assertNotIn("rows", result)
 
+    def test_receive_upload_replays_the_exact_same_files_without_accepting_paths(self):
+        pins, files = self.reception([self.undo, self.good])
+        files = files[::-1]
+        encoded = [uploaded(p.read_bytes())["bytes"] for p in files]
+        def check(values, **extra):
+            return verify_upload(json.dumps(dict(receive=dict(recordSha256=pins[0],
+                handoffSha256=pins[1], files=values), **extra)).encode())
+        with patch.object(Path, "open", side_effect=AssertionError):
+            matched = check(encoded)
+            partial = check(encoded[1:])
+            invalid = check([str(files[0]), *encoded[1:]])
+        self.assertEqual(matched, self.receive_files(pins, files)[1])
+        self.assertEqual((matched["recordAction"], matched["status"]), ("MATCHED", "NEEDS_REVIEW"))
+        self.assertEqual(partial, self.receive_files(pins, files[1:])[1])
+        self.assertEqual(invalid["recordAction"], "INCOMPLETE")
+        self.assertNotIn("rows", invalid)
+        self.assertEqual(check(encoded, snapshot={})["status"], "REJECTED")
+        self.assertEqual(check([""] * 17)["reason"], "TOO_MANY_FILES")
+        self.assertEqual(check("not files")["reason"], "MALFORMED_EVIDENCE")
+
     def test_single_save_cli_refuses_silent_replacement_of_a_snapshot_or_pin(self):
         for flag in ("--additional-snapshot", "--additional-snapshot-sha256", "--snapshot", "--handoff"):
             with redirect_stderr(StringIO()) as err, self.assertRaises(SystemExit) as failure:

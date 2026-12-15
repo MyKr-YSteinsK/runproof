@@ -77,7 +77,7 @@ Windows 使用 PowerShell 7.2+、Node 22+ 和带 SQLite 的 CPython 3.11+。首�
 ## 核对收到的证据
 
 - Reference Agent 需要调查报告、原执行凭证和各自的可信指纹。核验器检查两份文件是否对应同一次执行，并列出调查中保存的业务读回。 [核对 Reference Agent 交接](docs/项目源文件/RUNBOOK.md#核对收到的调查和原凭证)
-- ConfigCenter 需要交接说明、可信指纹、原意图和说明登记的快照。网页和终端可[连续核对最多八份补件](docs/项目源文件/RUNBOOK.md#连续核对同一笔配置保存)。保留最初的判断，交接后从原件重算。本机准备的条目可交给 JiuwenSwarm 或固定回复的 Pydantic AI。 [核对 ConfigCenter 交接](docs/项目源文件/RUNBOOK.md#核对一次-configcenter-保存) · [只读接入命令](integrations/jiuwenswarm/README.md)
+- ConfigCenter 需要交接说明、可信指纹、原意图和说明登记的快照。网页和终端可[连续核对最多八份补件](docs/项目源文件/RUNBOOK.md#连续核对同一笔配置保存)。[接收已有调查](docs/项目源文件/RUNBOOK.md#接收已有配置调查)时，拿到记录和交接说明的两串可信指纹即可乱序选件、查缺补交，或离线重算整个目录。本机准备的条目可交给 JiuwenSwarm 或固定回复的 Pydantic AI。 [核对 ConfigCenter 交接](docs/项目源文件/RUNBOOK.md#核对一次-configcenter-保存) · [只读接入命令](integrations/jiuwenswarm/README.md)
 
 - 两个准备命令加 `--save-entry` 可直接存本机注册文件。普通 Python 用 `--direct` 复核，有可信注册文件指纹时加 `--entry-sha256`。 [准备与核验注册文件](docs/项目源文件/RUNBOOK.md#用-pydantic-ai-对照同一份保存证据)
 

@@ -52,6 +52,12 @@
 .ca-config-save-form textarea{box-sizing:border-box;width:100%;resize:vertical;font:inherit}
 .ca-config-save-form summary+label{margin-top:8px}
 .ca-config-save-fields,.ca-config-series{display:grid;gap:10px;min-width:0}
+.ca-receiver{grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere}
+.ca-receiver ol{padding-left:26px;margin:0}
+.ca-receiver li>div{display:flex;gap:8px;align-items:center;flex-wrap:wrap;border-bottom:1px solid #cfdddf;padding:6px 0}
+.ca-receiver li strong{color:#953508}
+.ca-receiver li button{margin-left:auto}
+.ca-receiver pre{white-space:pre-wrap;overflow-wrap:anywhere}
 .ca-config-series{overflow-wrap:anywhere}
 .ca-config-series :is(h3,p,ul){margin:4px 0}
 .ca-config-series ul{padding:10px 12px 10px 28px;background:#fff4de;color:#6d391b;border-radius:6px}

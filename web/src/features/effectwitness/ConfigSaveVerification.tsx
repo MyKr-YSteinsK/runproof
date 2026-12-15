@@ -5,6 +5,7 @@ import {
   type ConfigSaveHandoff, type ConfigSaveVerdict,
 } from "./configSaveHandoff";
 import { HandoffSummary } from "./HandoffSummary";
+import { ConfigSaveReceiver } from "./ConfigSaveReceiver";
 import { FollowUpResults, prepareFollowUps, type FollowUpResult } from "./ConfigFollowUps";
 import { evidenceSha256, requestLocalProduct } from "./productLocalApi";
 
@@ -119,6 +120,8 @@ export function ConfigSaveVerification({ label }: { label: Label }) {
   const [handoff, setHandoff] = useState<ConfigSaveHandoff | null>(null);
   const [fieldsVersion, setFieldsVersion] = useState(0);
   const [slots, setSlots] = useState(1);
+  const [receiving, setReceiving] = useState(false);
+  const explain = (reason: string) => label(...(reasons.get(reason) ?? [reason, reason] as Translation));
   function resizeSlots(count: number) {
     clearResult();
     setSlots(count);
@@ -319,6 +322,15 @@ export function ConfigSaveVerification({ label }: { label: Label }) {
   const fileInput = { type: "file", accept: ".json,application/json" };
   return <details id="ca-config-save">
     <summary>{label("核对 ConfigCenter 配置保存", "Check a ConfigCenter save")}</summary>
+    <div className="ca-actions">
+      <button type="button" onClick={() => {
+        cancelHandoffRead();
+        resetFiles(null);
+        setInvalidHandoff(false);
+        setReceiving(!receiving);
+      }}>{receiving ? label("返回逐件调查", "Back to individual checks") : label("接收已有调查记录", "Receive a review record")}</button>
+    </div>
+    {receiving ? <ConfigSaveReceiver label={label} explain={explain} /> :
     <form className="ca-config-save-form" aria-describedby="ca-config-save-help"
       onSubmit={verify} onChange={editFields}
       onReset={() => { cancelHandoffRead(); resetFiles(null); setInvalidHandoff(false); }}>
@@ -387,8 +399,7 @@ export function ConfigSaveVerification({ label }: { label: Label }) {
       </div>
       <div role="status">
         {check?.kind === "checking" && label("正在核对已选文件。", "Checking the selected files.")}
-        {check?.kind === "series" && <FollowUpResults result={check} label={label}
-          explain={reason => label(...(reasons.get(reason) ?? [reason, reason] as Translation))} />}
+        {check?.kind === "series" && <FollowUpResults result={check} label={label} explain={explain} />}
         {checked && <div className={comparison ? "ca-columns" : undefined}
           role={comparison ? "group" : undefined}
           aria-label={comparison ? label("交接与补件的核验对照", "Handoff and additional evidence comparison") : undefined}>
@@ -415,6 +426,6 @@ export function ConfigSaveVerification({ label }: { label: Label }) {
         : laterHandoff && !sameSnapshot ? label("补件交接摘要", "Additional snapshot handoff summary")
           : label("配置保存交接摘要", "ConfigCenter handoff summary")} text={configSaveHandoffText(summary)}
         filePrefix="config-save" label={label} />}
-    </form>
+    </form>}
   </details>;
 }

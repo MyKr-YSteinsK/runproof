@@ -1,0 +1,56 @@
+import { canonicalJson } from "./canonicalJson";
+import { matchesFollowUps, type FollowUpResult } from "./ConfigFollowUps";
+import { configSaveFingerprint as fingerprint, parseConfigSaveHandoff } from "./configSaveHandoff";
+
+type Entry = { role: "handoff" | "record" | "intent" | "snapshot" | "followUp"; sha256: string; slot?: number };
+type Match = Entry & { position: number };
+type Problem = { position: number; reason: string };
+export type Receipt = {
+  matched: Match[]; missing: Entry[]; unexpected: Problem[]; review?: FollowUpResult;
+};
+export type PinnedFile = { bytes: ArrayBuffer; sha256: string };
+
+export function folderCommand(recordPin: string, handoffPin: string, zh: boolean) {
+  if (!fingerprint.test(recordPin) || !fingerprint.test(handoffPin) || recordPin === handoffPin) return null;
+  const prompt = zh ? "接收目录" : "Received folder";
+  return `$rpFolder = (Read-Host '${prompt}').Trim().Trim('"')\n` +
+    `& $py -E -S -B -X utf8 -m integrations.config_center.save_followup --receive '${recordPin}' '${handoffPin}' ` +
+    `--folder $rpFolder --summary ${zh ? "zh-CN" : "en-US"}`;
+}
+
+function invalid(): never { throw new Error("INVALID_RECEIVE_REPLY"); }
+
+export function readReceipt(reply: unknown, files: PinnedFile[], recordPin: string, handoffPin: string): Receipt {
+  if (!reply || typeof reply !== "object") invalid();
+  const { matched, missing, unexpected, recordAction, recordSha256, handoffSha256, ...record } = reply as
+    Receipt & { recordAction: string; recordSha256?: string; handoffSha256?: string; status: string; reason: string };
+  const valid = (entry: Entry) => entry && typeof entry.sha256 === "string" && fingerprint.test(entry.sha256) && (
+    entry.role === "record" ? entry.sha256 === recordPin :
+    entry.role === "handoff" ? entry.sha256 === handoffPin :
+    entry.role === "snapshot" ? entry.slot === 0 :
+    entry.role === "followUp" ? Number.isInteger(entry.slot) && Number(entry.slot) >= 1 && Number(entry.slot) <= 8 :
+    entry.role === "intent");
+  if (!Array.isArray(matched) || !Array.isArray(missing) || !Array.isArray(unexpected)
+      || !matched.every(m => valid(m) && Number.isInteger(m.position) && files[m.position - 1]?.sha256 === m.sha256)
+      || !missing.every(valid) || !unexpected.every(p => p && Number.isInteger(p.position)
+        && files[p.position - 1] && typeof p.reason === "string")) invalid();
+  if (recordAction === "INCOMPLETE" && record.status === "NEEDS_REVIEW" && (missing.length || unexpected.length)) {
+    return { matched, missing, unexpected };
+  }
+  if (recordAction !== "MATCHED" || missing.length || unexpected.length
+      || recordSha256 !== recordPin || handoffSha256 !== handoffPin
+      || new Set(matched.map(m => m.position)).size !== files.length) invalid();
+
+  const file = files.find(f => f.sha256 === recordPin);
+  const handoff = files.find(f => f.sha256 === handoffPin);
+  if (!file || !handoff) invalid();
+  const decode = (f: PinnedFile) => new TextDecoder("utf-8", { fatal: true }).decode(f.bytes);
+  const note = parseConfigSaveHandoff(decode(handoff));
+  const extras = matched.filter(m => m.role === "followUp");
+  if (!note || extras.length < 1 || extras.length > 8 || extras.some((e, i) => e.slot !== i + 1)
+      || !matched.some(m => m.role === "intent" && m.sha256 === note.intentSha256)
+      || (note.snapshotSha256 && !matched.some(m => m.role === "snapshot" && m.sha256 === note.snapshotSha256))
+      || !matchesFollowUps(record, note, extras.map(m => m.sha256))
+      || canonicalJson(JSON.parse(decode(file))) !== canonicalJson(record)) invalid();
+  return { matched, missing, unexpected, review: { kind: "series", record, file } };
+}

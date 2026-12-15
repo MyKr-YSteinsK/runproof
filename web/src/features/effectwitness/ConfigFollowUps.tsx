@@ -25,7 +25,7 @@ const statusNames = new Map<string, [string, string]>([
   ["REJECTED", ["文件核验未通过", "File verification rejected"]],
 ]);
 
-function matches(value: unknown, note: ConfigSaveHandoff, pins: string[]): value is Review {
+export function matchesFollowUps(value: unknown, note: ConfigSaveHandoff, pins: string[]): value is Review {
   const data = value as Review;
   if (!data || data.schema !== "rpf-config-save-followup-v1" || data.intentSha256 !== note.intentSha256
       || data.requestNumber !== note.requestNumber || data.beforeVersion !== note.beforeVersion
@@ -53,7 +53,7 @@ function matches(value: unknown, note: ConfigSaveHandoff, pins: string[]): value
 }
 
 export async function prepareFollowUps(value: unknown, note: ConfigSaveHandoff, pins: string[]): Promise<FollowUpResult> {
-  if (!matches(value, note, pins)) throw new Error("INVALID_VERIFICATION_REPLY");
+  if (!matchesFollowUps(value, note, pins)) throw new Error("INVALID_VERIFICATION_REPLY");
   const result: FollowUpResult = { kind: "series", record: value };
   if (value.rows.every(row => row.snapshotSha256 !== undefined)) {
     const bytes = new TextEncoder().encode(JSON.stringify(value) + "\n").buffer;
