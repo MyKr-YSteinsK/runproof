@@ -229,12 +229,12 @@ def _check_request(intent, number):
 
 def _inspect_file(intent, path, expected, *, read_bytes=_read_bytes):
     if path is None:
-        return inspect_save(intent), None
+        return inspect_save(intent), None, None
     try:
         snapshot = _pinned(path, expected, read_bytes=read_bytes)
     except OSError:
-        return inspect_save(intent), None
-    return inspect_save(intent, _snapshot(snapshot)), expected
+        return inspect_save(intent), None, None
+    return inspect_save(intent, _snapshot(snapshot)), expected, snapshot
 
 
 def _read_original_handoff(args):
@@ -251,6 +251,11 @@ def _read_original_handoff(args):
 
 def recheck_handoff(note, intent_path, snapshot_path, *, read_bytes=_read_bytes):
     """Recompute a parsed handoff and retain the pinned intent for supplementary evidence."""
+    return recheck_handoff_details(note, intent_path, snapshot_path, read_bytes=read_bytes)[:3]
+
+
+def recheck_handoff_details(note, intent_path, snapshot_path, *, read_bytes=_read_bytes):
+    """Also keep the exact parsed snapshot for cross-readback state checks."""
     intent_sha = note["intentSha256"]
     snapshot_sha = note["snapshotSha256"]
     if snapshot_sha is not None and snapshot_path is None:
@@ -259,20 +264,20 @@ def recheck_handoff(note, intent_path, snapshot_path, *, read_bytes=_read_bytes)
         raise InvalidEvidence("HANDOFF_SNAPSHOT_UNEXPECTED")
     intent = _intent(_pinned(intent_path, intent_sha, read_bytes=read_bytes))
     _check_request(intent, note["requestNumber"])
-    original, verified_sha = _inspect_file(intent, snapshot_path, snapshot_sha, read_bytes=read_bytes)
+    original, verified_sha, snapshot = _inspect_file(intent, snapshot_path, snapshot_sha, read_bytes=read_bytes)
     if verified_sha is None and snapshot_sha is not None:
         raise InvalidEvidence("HANDOFF_SNAPSHOT_UNAVAILABLE")
     checked_note = verified_handoff(original, intent["before"]["version"], intent_sha, verified_sha)
     if checked_note is not None and checked_note != note:
         original = {"status": "REJECTED", "reason": "HANDOFF_RESULT_MISMATCH", "original": original}
         checked_note = None
-    return original, checked_note, intent
+    return original, checked_note, intent, snapshot
 
 
 def recheck_additional_snapshot(intent, intent_sha256, path, expected_sha256, *, read_bytes=_read_bytes):
     """Check an extra snapshot with the intent retained by the original handoff recheck."""
     try:
-        additional, additional_sha = _inspect_file(intent, path, expected_sha256, read_bytes=read_bytes)
+        additional, additional_sha, _ = _inspect_file(intent, path, expected_sha256, read_bytes=read_bytes)
     except InvalidEvidence as error:
         return {"status": "REJECTED", "reason": str(error)}, None
     record = (verified_handoff(additional, intent["before"]["version"], intent_sha256, additional_sha)
@@ -315,7 +320,7 @@ def _verify_files(args, investigate):
         if len(args.request) != 1:
             raise InvalidEvidence("INVALID_REQUEST_NUMBER")
         _check_request(intent, args.request[0])
-    original, verified_sha = _inspect_file(intent, args.snapshot, args.snapshot_sha256)
+    original, verified_sha, _ = _inspect_file(intent, args.snapshot, args.snapshot_sha256)
     record = (verified_handoff(original, intent["before"]["version"], args.intent_sha256, verified_sha)
               if investigate and args.print_handoff else None)
     return original, record, {"before": intent["before"]["version"]}
@@ -375,21 +380,30 @@ def _print_handoff(record):
         binary.write(text.encode("ascii"))
 
 
+class Once(argparse.Action):
+    """Never silently drop an earlier file or its trusted digest."""
+    def __call__(self, parser, namespace, values, option_string=None):
+        if getattr(namespace, self.dest) is not None:
+            parser.error(f"{option_string} supplied more than once. For multiple snapshots use "
+                         "integrations.config_center.save_followup with repeated --follow-up FILE SHA256.")
+        setattr(namespace, self.dest, values)
+
+
 def main(argv=None, *, investigate=False):
     parser = argparse.ArgumentParser(
         description="Verify a ConfigCenter fixture save offline with independently retained SHA-256 values.",
         allow_abbrev=not investigate,
     )
     parser.add_argument("intent", type=Path)
-    parser.add_argument("--intent-sha256", required=not investigate, type=str.lower)
-    parser.add_argument("--snapshot", type=Path)
-    parser.add_argument("--snapshot-sha256", type=str.lower)
+    parser.add_argument("--intent-sha256", action=Once, required=not investigate, type=str.lower)
+    parser.add_argument("--snapshot", action=Once, type=Path)
+    parser.add_argument("--snapshot-sha256", action=Once, type=str.lower)
     if investigate:
         parser.add_argument("--request", action="append", help="original ConfigCenter request number")
-        parser.add_argument("--handoff", type=Path, help="v1 handoff text from a trusted source")
-        parser.add_argument("--handoff-sha256", type=str.lower, help="trusted SHA-256 of the handoff file")
-        parser.add_argument("--additional-snapshot", type=Path, help="extra read-only evidence for the same request")
-        parser.add_argument("--additional-snapshot-sha256", type=str.lower,
+        parser.add_argument("--handoff", action=Once, type=Path, help="v1 handoff text from a trusted source")
+        parser.add_argument("--handoff-sha256", action=Once, type=str.lower, help="trusted SHA-256 of the handoff file")
+        parser.add_argument("--additional-snapshot", action=Once, type=Path, help="extra read-only evidence for the same request")
+        parser.add_argument("--additional-snapshot-sha256", action=Once, type=str.lower,
                             help="independently retained digest for the additional snapshot")
         parser.add_argument("--print-handoff", action="store_true", help="print the independently verified v1 handoff text")
         parser.add_argument("--summary", choices=tuple(SUMMARY), help="show a readable explanation on stderr")

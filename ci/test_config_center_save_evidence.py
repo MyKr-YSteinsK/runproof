@@ -14,7 +14,7 @@ import unittest
 from unittest.mock import patch
 
 from demo import config_save_comparison
-from integrations.config_center import save_evidence
+from integrations.config_center import save_evidence, save_followup
 from integrations.config_center.save_evidence import INTENT, ROLLBACK_KIND, SNAPSHOT, InvalidEvidence, inspect_save, main
 from integrations.config_center.save_handoff import HEADER, handoff_text, verified_handoff
 from integrations.config_center.web_verify import verify_upload
@@ -655,6 +655,118 @@ class ConfigCenterHandoffTests(unittest.TestCase):
                                                 "--handoff-sha256", "0" * 64])
         self.assertEqual(stopped.exception.code, 2)
         self.assertIn("--handoff-sha256 requires --handoff", errors.getvalue())
+
+
+class ConfigFollowUpTests(unittest.TestCase):
+    def setUp(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.folder = Path(temp.name)
+        self.intent, self.good = observations()
+        self.undo = self.good | dict(receipt=None, current=self.intent["before"], originalHistory=None,
+                                     rollback=dict(kind=ROLLBACK_KIND, httpStatus=500, serverLogSha256="c"*64))
+        self.later = self.good | dict(current=state(9007199254740993, "a"))
+        self.intent_file = self.folder / "original.json"
+        self.intent_pin = write_json(self.intent_file, self.intent)
+        self.handoff = self.folder / "summary.txt"
+        self.args = self.base()
+
+    def base(self, snapshot=None):
+        pair = self.pair(snapshot) if snapshot else None
+        note = verified_handoff(inspect_save(self.intent, snapshot), 1, self.intent_pin, pair[1] if pair else None)
+        raw = handoff_text(note).encode("ascii")
+        self.handoff.write_bytes(raw)
+        return [str(self.intent_file), "--handoff", str(self.handoff), "--handoff-sha256", sha256(raw).hexdigest(),
+                *(["--snapshot", str(pair[0])] if pair else [])]
+
+    def pair(self, snapshot):
+        path = self.folder / f"file {len(list(self.folder.iterdir()))}.json"
+        return path, write_json(path, snapshot)
+
+    def call(self, pairs, *extra):
+        args = [*self.args, *(value for p, pin in pairs for value in ("--follow-up", str(p), pin)), *extra]
+        with redirect_stdout(StringIO()) as out, redirect_stderr(StringIO()) as err:
+            code = save_followup.main(args)
+        return code, json.loads(out.getvalue()), err.getvalue()
+
+    def test_follow_up_keeps_initial_review_versions_and_byte_duplicates(self):
+        one, two = self.pair(self.good), self.pair(self.later)
+        code, result, human = self.call([one, two, two], "--summary", "zh-CN")
+        self.assertEqual(code, 0)
+        rows = result["rows"]
+        self.assertEqual(rows[0]["reason"], "READBACK_UNAVAILABLE")
+        self.assertEqual(rows[1]["currentVersion"], "2")
+        self.assertEqual(rows[2]["originalVersion"], "2")
+        self.assertEqual(rows[2]["currentVersion"], "9007199254740993")
+        self.assertEqual(rows[2]["change"], "HIGHER")
+        self.assertEqual(rows[3]["duplicateOf"], 2)
+        self.assertIn("字节相同 #2", human)
+        self.args = self.base(self.good)
+        self.assertEqual(self.call([one] * 8)[1]["rows"][-1]["duplicateOf"], 0)
+        self.assertEqual(self.call([one] * 9)[0], 3)
+
+    def test_follow_up_preserves_conflicts_between_supplements_in_both_orders(self):
+        for a, b in ((self.good, self.undo), (self.undo, self.good),
+                     (self.good | {"rollback": self.undo["rollback"]}, self.good)):
+            with self.subTest(first=a["receipt"]):
+                code, result, human = self.call(list(map(self.pair, (a, b, self.later))), "--summary", "en-US")
+                self.assertEqual(code, 2)
+                self.assertIn("CONTRADICTORY_EVIDENCE", [i["reason"] for i in result["issues"]])
+                self.assertEqual(result["rows"][-1]["status"], "CONFIRMED_COMMITTED")
+                self.assertIn("pause writes", human)
+        self.assertEqual(self.call([self.pair(self.undo)])[1]["status"], "CONFIRMED_ROLLED_BACK")
+
+    def test_follow_up_locates_bad_inputs_and_keeps_later_valid_evidence(self):
+        wrong = self.pair(self.good | {"operation": self.good["operation"] | {"number": "another"}})
+        target = self.pair(self.good | {"target": self.good["target"] | {"id": "f"*32}})
+        ok = self.pair(self.good)
+        code, result, human = self.call([wrong, target, (ok[0], "b"*64), (self.folder / "absent", ok[1]),
+                                         self.pair(None), ok], "--summary", "zh-CN")
+        self.assertEqual(code, 2)
+        self.assertEqual([e["slot"] for e in result["issues"]], [1, 2, 3, 4, 5])
+        self.assertEqual([e["reason"] for e in result["issues"]], [
+            "ORIGINAL_REQUEST_MISMATCH", "TARGET_MISMATCH", "FILE_DIGEST_MISMATCH",
+            "READBACK_UNAVAILABLE", "MALFORMED_EVIDENCE"])
+        self.assertIn("#1 · 补错请求", human)
+        self.assertNotIn("snapshotSha256", result["rows"][1])
+        self.assertEqual(result["rows"][-1]["currentVersion"], "2")
+        self.assertNotIn(str(self.folder), str(result))
+
+    def test_follow_up_detects_non_adjacent_state_conflict_and_reversed_order(self):
+        self.args = self.base(self.later)
+        changed = self.later | {"current": state(9007199254740993, "b")}
+        code, result, _ = self.call(list(map(self.pair, (self.good, changed))))
+        self.assertEqual(code, 2)
+        self.assertEqual(result["issues"], [
+            {"slot": 1, "against": 0, "reason": "LOWER_VERSION"},
+            {"slot": 2, "against": 0, "reason": "VERSION_CONTENT_CONFLICT"}])
+        for reason in ("DIFFERENT_REQUEST", "INVALID_RECEIPT"):
+            bad = self.later | dict(receipt=dict(status=reason, result=None))
+            self.assertEqual(self.call([self.pair(bad), self.pair(self.later)])[1]["reason"], reason)
+
+    def test_follow_up_reads_each_input_once_and_stops_at_untrusted_handoff(self):
+        one, two = self.pair(self.good), self.pair(self.later)
+        note = verified_handoff(inspect_save(self.intent, self.good), 1, self.intent_pin, one[1])
+        seen = []
+        def read(path, maximum):
+            seen.append(path)
+            return save_evidence._read_bytes(path, maximum)
+        save_followup.review(note, self.intent_file, one[0], [two], read_bytes=read)
+        self.assertEqual(seen, [self.intent_file, one[0], two[0]])
+        seen.clear()
+        with self.assertRaisesRegex(InvalidEvidence, "HANDOFF_RESULT_MISMATCH"):
+            save_followup.review(note | {"beforeVersion": "3"}, self.intent_file, one[0], [two], read_bytes=read)
+        self.assertEqual(seen, [self.intent_file, one[0]])
+        self.handoff.write_bytes(b"changed")
+        with patch.object(save_followup, "review", side_effect=AssertionError):
+            self.assertEqual(self.call([two])[1]["reason"], "HANDOFF_DIGEST_MISMATCH")
+
+    def test_single_save_cli_refuses_silent_replacement_of_a_snapshot_or_pin(self):
+        for flag in ("--additional-snapshot", "--additional-snapshot-sha256", "--snapshot", "--handoff"):
+            with redirect_stderr(StringIO()) as err, self.assertRaises(SystemExit) as failure:
+                main([*self.args, flag, "first", flag, "last"], investigate=True)
+            self.assertEqual(failure.exception.code, 2)
+            self.assertIn("--follow-up", err.getvalue())
 
 
 class ConfigCenterMCPHandoffTests(unittest.TestCase):
