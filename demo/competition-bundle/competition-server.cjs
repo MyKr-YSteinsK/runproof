@@ -103,7 +103,7 @@ function configSaveVerifier(python, cwd) {
   if (!path.isAbsolute(python)) throw Error("ABSOLUTE_PYTHON_REQUIRED");
   return (body, signal) => new Promise((resolve, reject) => {
     const child = execFile(python, ["-E", "-S", "-B", "-X", "utf8", "-m", "integrations.config_center.web_verify"],
-      { cwd, encoding: "buffer", maxBuffer: 4096, timeout: 5000, signal, windowsHide: true },
+      { cwd, encoding: "buffer", maxBuffer: 16 * 1024, timeout: 5000, signal, windowsHide: true },
       (error, stdout) => error ? reject(error) : resolve(stdout));
     child.stdin.on("error", () => {}); // Process failure is reported by execFile.
     child.stdin.end(body);

@@ -51,7 +51,10 @@
 .ca-config-save-form input[type=file]{max-width:100%;min-width:0;font:inherit}
 .ca-config-save-form textarea{box-sizing:border-box;width:100%;resize:vertical;font:inherit}
 .ca-config-save-form summary+label{margin-top:8px}
-.ca-config-save-fields{display:grid;gap:10px}
+.ca-config-save-fields,.ca-config-series{display:grid;gap:10px;min-width:0}
+.ca-config-series{overflow-wrap:anywhere}
+.ca-config-series :is(h3,p,ul){margin:4px 0}
+.ca-config-series ul{padding:10px 12px 10px 28px;background:#fff4de;color:#6d391b;border-radius:6px}
 .ca-prepared-evidence textarea{resize:vertical}
 .ca-prepared-evidence .ca-prepared-handoff{display:flex;align-items:center;gap:8px}
 .ca-prepared-evidence input[aria-invalid=true]{border-color:#a84321}

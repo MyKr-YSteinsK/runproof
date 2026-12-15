@@ -1597,6 +1597,32 @@ python -B -m runtime.runproof_runtime --agent-profile incident-remediation-agent
 
 本机完整复跑可用 `& $py -B -X utf8 .local/rpf-257/acceptance.py real-new`，为每轮使用新的目录名。夹具使用原库与恢复库两个独占的 Windows MySQL 8.0.46 实例，按顺序启动并关闭。Windows MySQL 加 `--no-monitor`，便于把进程身份、数据目录和监听端口对应到同一个测试实例。H2 原实测见 `.local/rpf-256/real-read-only/result.json`。 [源码与回执约定](https://github.com/MyKr-YSteinsK/config-center/blob/74dd7ef0b5f7f9cca46ac4541138170ecc0dae08/docs/project/WRITE_RECEIPTS.md)
 
+### 连续核对同一笔配置保存
+
+例如，原交接只有意图。第一份补件确认这笔请求保存了版本 2，第二份补件显示采集时已是版本 4。两份都保留版本 2 的回执和历史时，可以确认原保存。版本 4 的内容由谁写入，仍要看对应请求的证据。
+
+1. 在「核对 ConfigCenter 配置保存」载入可信交接说明，选择原意图和说明中列出的原快照。只有意图时不填原快照。
+2. 按交接顺序选择补件，分别填写独立取得的完整 SHA-256。点「再加一份补件」可累计至八份。点「核对配置证据」。#0 是原交接，#1 起为各份补件。对照的是提交顺序，文件日期不能证明业务发生的时间。
+3. 先看整笔结论。若 #1 确认回滚，#2 却确认提交，保留两份，暂停写入，向原库采证方核实。相同版本内容不同、版本倒序、回执异常也要人工核对。字节重复会指向首次出现的位置。错库、错请求、无效文件或指纹错误时，按编号换掉错件再核验。
+4. 全部补件能对应到原请求后，点「下载连续调查记录」。把原交接、意图、原快照（如有）、全部补件及 JSON 交给接手人。通过独立渠道传递指纹。可以交接有冲突的记录，冲突会保留。编辑输入后需重新核验，切换交接会清空已选文件。
+
+**离线复核**　从仓库根目录、离线评审目录或完整网页目录的 `app/` 执行。把 `$py` 指向 CPython，`$intent`、`$handoff`、`$first`、`$second`、`$record` 分别指向原意图、交接说明、两份补件和调查记录。各 `Pin` 变量填可信渠道给出的对应指纹。
+
+```powershell
+& $py -E -S -B -X utf8 -m integrations.config_center.save_followup $intent --handoff $handoff --handoff-sha256 $handoffPin --follow-up $first $firstPin --follow-up $second $secondPin --check-record $record $recordPin --summary zh-CN
+```
+
+说明登记了原快照时加 `--snapshot $originalSnapshot`。每份补件用一组 `--follow-up 文件 指纹`。只看调查可省略最后的 `--check-record $record $recordPin`，首次留档则换成 `--save-record $newRecord` 并指定新文件。旧单件命令重复填写文件或指纹会中止。网页每份上限 32 KiB，编码后整次请求上限 90,000 字节。超出合计限制时用终端。
+
+| 看到的结果 | 应该怎么做 |
+| --- | --- |
+| `SAVED` 或 `MATCHED` | 分别表示文件已新建或原件重算一致。另存 `recordSha256`。仍须看整笔结论和退出码。 |
+| 退出 0 | 核对是已保存还是已回滚。都不自动授权新写入。 |
+| 退出 2 | 暂停写入并检查 `issues` 和 `rows`。`INCOMPLETE` 表示错件或缺件，未完成记录交换。 |
+| 退出 3 | 核对说明、原件、记录指纹和顺序，或确认另存路径可用。保留旧文件。 |
+
+这份记录只覆盖收到的材料。核对人无法据此证明没有遗漏其他读回，也无法用文件摘要确认发送者身份。
+
 ### 用 openJiuwen 提议一次配置保存
 
 在本机隔离库中运行保存时，openJiuwen 0.1.21 只接收请求号、意图摘要和观察到的状态。它使用固定模型回复，通过 `record_proposal` 留下提议。RunProof 用保全的原请求文件和原意图核对提议，先在操作目录写入 `dispatch-claim.json`，再调用已经授权的保存动作。

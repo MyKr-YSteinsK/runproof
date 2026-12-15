@@ -801,6 +801,27 @@ class ConfigFollowUpTests(unittest.TestCase):
         self.assertEqual(self.call(pairs, "--check-record", str(record), saved["recordSha256"])[1]["recordAction"],
                          "INCOMPLETE")
 
+    def test_follow_up_web_and_cli_agree_on_pins_versions_and_bounded_inputs(self):
+        pairs = [self.pair(self.good), self.pair(self.later)] * 4
+        self.args = self.base(self.good)
+        form = dict(handoff=self.handoff.read_text(), intent=uploaded(self.intent_file.read_bytes())["bytes"],
+                    snapshot=uploaded(Path(self.args[-1]).read_bytes())["bytes"],
+                    followUps=[uploaded(path.read_bytes()) for path, _ in pairs])
+        def check(**changes):
+            return verify_upload(json.dumps(form | changes).encode())
+        result = check()
+        self.assertEqual(result, self.call(pairs)[1])
+        self.assertEqual(result["rows"][2]["currentVersion"], "9007199254740993")
+        for changes in (dict(intent=str(self.intent_file)), dict(snapshot=None), dict(handoff="bad"),
+                        dict(followUps=form["followUps"] + [{}]), dict(followUps=[]), dict(requestNumber="other")):
+            self.assertEqual(check(**changes)["status"], "REJECTED")
+        self.assertEqual(verify_upload(b" " * 90001)["reason"], "FILE_TOO_LARGE")
+        form["followUps"][1]["bytes"] = "!"
+        result = check()
+        self.assertEqual(result["issues"][0], {"slot": 2, "reason": "MALFORMED_EVIDENCE"})
+        self.assertEqual(result["status"], "NEEDS_REVIEW")
+        self.assertNotIn("snapshotSha256", result["rows"][2])
+
     def test_single_save_cli_refuses_silent_replacement_of_a_snapshot_or_pin(self):
         for flag in ("--additional-snapshot", "--additional-snapshot-sha256", "--snapshot", "--handoff"):
             with redirect_stderr(StringIO()) as err, self.assertRaises(SystemExit) as failure:

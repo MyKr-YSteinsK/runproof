@@ -2,6 +2,17 @@
 
 从 [当前状态](../project/CURRENT_STATE.md) 读取主线检查、已验收能力和下一轮工作。首次接手先查 [根规则](../../AGENTS.md)。现行采证和历史版本的来源见 [阶段报告](../project/STAGE_CLOSEOUT.md#2026-12-10-收口) 和 [维护归档](../history/MAINTENANCE_ARCHIVE.md)。
 
+## 连续核对配置补件
+
+[网页与终端步骤](RUNBOOK.md#连续核对同一笔配置保存) · [验收与交付](../project/CURRENT_STATE.md#rpf-505507)。以下路径相对本机 `.local/`。
+
+| 核对对象 | 文件 |
+| --- | --- |
+| 重复参数漏掉第一份回滚或错请求 | `rpf-505/probe.log`、`rpf-505/check-probe.log` 和 `rpf-505/case files/` |
+| 连续核验、错位或改写后重算 | `rpf-505/focused.log`、`rpf-506/focused.log`、`rpf-507/python-full.log` |
+| 错件更换、下载、离线重算 | `rpf-507/browser.log`、`rpf-507/web.log`、`rpf-507/server.log` |
+| 两种独立接收目录及完整交付 | `rpf-505/packages-final.json`、`rpf-505/recipient-checks.json`、`rpf-505/delivery.json`、`rpf-505/evidence-index.json` |
+
 ## 补交答卷与配置材料
 
 [退款操作](RUNBOOK.md#逐笔交接重试风险) · [配置操作](RUNBOOK.md#核对-configcenter-的三种处置) · [状态](../project/CURRENT_STATE.md#rpf-501504)。下列位置相对本机 `.local/`。

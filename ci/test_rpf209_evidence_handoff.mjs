@@ -231,7 +231,7 @@ async function browserScratch(task) {
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
   assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261",
     "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
-    "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501"].includes(scratchTask));
+    "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
   await mkdir(scratchParent, { recursive: true });
   assert.equal(await realpath(scratchParent), scratchParent);
@@ -1394,6 +1394,52 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
     discardedLateRead: true, importRequests: 0, provider: 0 };
   t.diagnostic("RPF-269 " + JSON.stringify(importResult));
 
+  await loadHandoff(receiver, sent);
+  await pick(receiver, "intent", intent);
+  await add(receiver, wrongRequest);
+  await receiver.click(buttons, "Add another snapshot");
+  await pick(receiver, "additionalSnapshot2", later);
+  await fill(receiver, "additionalSha2", later.hash);
+  const history = panel + " .ca-config-series";
+  await verify(receiver);
+  await has(receiver, "Replace the rejected files before downloading the record.");
+  assert.ok((await read(receiver, history)).includes("#1 · The snapshot belongs to a different configuration request."));
+  assert.equal(await read(receiver, history + " button"), undefined);
+  await add(receiver, rollback);
+  assert.equal(await read(receiver, history), undefined);
+  await verify(receiver);
+  await has(receiver, "#2 ↔ #1");
+  assert.ok((await read(receiver, history)).includes("Review this request manually. Pause writes."));
+  const downloadReview = async () => {
+    const pin = await until("review file digest", () => read(receiver, history + " .ca-handoff-file code"));
+    const before = await count(receiver);
+    const name = "config-review-" + pin.slice(0, 16) + ".json";
+    const file = await receiver.download("Download review record", name, pin, 0, name, history + " button");
+    assert.equal(await count(receiver), before);
+    return { pin, file, record: JSON.parse(await readFile(file, "utf8")) };
+  };
+  const dispute = await downloadReview();
+  assert.equal(dispute.record.status, "NEEDS_REVIEW");
+  await add(receiver, snapshot);
+  await receiver.click(buttons, "Add another snapshot");
+  await pick(receiver, "additionalSnapshot3", later);
+  await fill(receiver, "additionalSha3", later.hash);
+  await verify(receiver);
+  await has(receiver, "Identical file to #2");
+  const resolved = await downloadReview();
+  assert.deepEqual(resolved.record.rows.map(row => row.currentVersion), [null, "3", "4", "4"]);
+  assert.deepEqual(resolved.record.rows.map(row => row.originalVersion), [null, "2", "2", "2"]);
+  for (const width of [390, 1280]) {
+    await receiver.page("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: false });
+    assert.ok(await receiver.evaluate("document.documentElement.scrollWidth <= innerWidth && "
+      + "document.querySelector('.ca-config-series').scrollWidth <= document.querySelector('.ca-config-series').clientWidth"), width);
+  }
+  await receiver.click(buttons, "Remove last snapshot");
+  assert.equal(await read(receiver, history), undefined);
+  await loadHandoff(receiver, latest);
+  assert.equal(await receiver.evaluate("Boolean(document.querySelector('[name=additionalSnapshot2]'))"), false);
+  assert.equal(await receiver.evaluate("document.querySelector('#ca-config-save [name=additionalSnapshot]').files.length"), 0);
+
   for (const width of [390, 1280]) {
     await sender.page("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: false });
     assert.ok(await sender.evaluate("document.documentElement.scrollWidth <= innerWidth && "
@@ -1410,6 +1456,14 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
   assert.deepEqual(cli.map(item => JSON.parse(item.stdout).currentVersion), [null, 3]);
   const handoffCommand = ["-E", "-S", "-B", "-m", "runtime.runproof_runtime.effectwitness.competition_agent_investigate",
     "config-save", intent.file, "--handoff"];
+  for (const [saved, files, expected] of [[dispute, [rollback, later], 2], [resolved, [snapshot, later, later], 0]]) {
+    const replay = run(python, ["-E", "-S", "-B", "-m", "integrations.config_center.save_followup",
+      intent.file, "--handoff", downloadedInitial.path, "--handoff-sha256", downloadedInitial.hash,
+      ...files.flatMap(file => ["--follow-up", file.file, file.hash]), "--check-record", saved.file, saved.pin]);
+    assert.equal(replay.exit, expected, replay.stdout);
+    assert.deepEqual(JSON.parse(replay.stdout), { ...saved.record, recordAction: "MATCHED", recordSha256: saved.pin });
+  }
+  t.diagnostic("RPF-507 wrong slot replaced, conflict preserved, download rechecked offline");
   const apiArgs = [...handoffCommand, downloadedInitial.path, "--handoff-sha256", downloadedInitial.hash];
   const extraArgs = [...apiArgs, "--additional-snapshot", snapshot.file, "--additional-snapshot-sha256", snapshot.hash];
   const originalNote = run(python, [...apiArgs, "--print-handoff"]);

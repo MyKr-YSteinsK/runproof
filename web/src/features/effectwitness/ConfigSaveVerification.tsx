@@ -5,6 +5,7 @@ import {
   type ConfigSaveHandoff, type ConfigSaveVerdict,
 } from "./configSaveHandoff";
 import { HandoffSummary } from "./HandoffSummary";
+import { FollowUpResults, prepareFollowUps, type FollowUpResult } from "./ConfigFollowUps";
 import { evidenceSha256, requestLocalProduct } from "./productLocalApi";
 
 const localPage = "http://127.0.0.1:4187";
@@ -15,10 +16,14 @@ type Result = ConfigSaveVerdict | Rejected;
 type Checked = { result: Result; snapshotSha256: string | null };
 type ResultCheck = { kind: "result"; original: Checked; extra?: Checked | "unavailable";
   intentSha256: string; handoffMismatch: boolean };
-type Check = { kind: "checking" } | { kind: "error"; reason: string } | ResultCheck;
+type Check = { kind: "checking" } | { kind: "error"; reason: string; slot?: number } | ResultCheck | FollowUpResult;
 type Translation = [string, string];
 
 const reasons = new Map<string, Translation>([
+  ["LOWER_VERSION", ["采集时版本降低，请核对补件顺序。", "Lower version. Check the supplied order."]],
+  ["VERSION_CONTENT_CONFLICT", ["同版本的配置内容不一致。", "Settings differ at the same version."]],
+  ["HANDOFF_RESULT_MISMATCH", ["交接说明与原件复核不一致。", "The handoff differs from the original evidence."]],
+  ["SERIES_TOO_LARGE", ["材料合计超过网页限制，请用终端连续核对。", "Combined files exceed the page limit. Use the terminal verifier."]],
   ["ORIGINAL_RECEIPT_AND_HISTORY_MATCH", ["原请求的成功回执与历史一致。", "The original success receipt matches its history."]],
   ["OBSERVED_ROLLBACK_AND_UNCHANGED_STATE", ["回滚证据与保存前的配置一致。", "The rollback evidence matches the pre-save configuration."]],
   ["READBACK_UNAVAILABLE", ["缺少只读快照。", "The read-only snapshot is missing."]],
@@ -113,6 +118,11 @@ export function ConfigSaveVerification({ label }: { label: Label }) {
   const [hasSnapshot, setHasSnapshot] = useState(false);
   const [handoff, setHandoff] = useState<ConfigSaveHandoff | null>(null);
   const [fieldsVersion, setFieldsVersion] = useState(0);
+  const [slots, setSlots] = useState(1);
+  function resizeSlots(count: number) {
+    clearResult();
+    setSlots(count);
+  }
   const [invalidHandoff, setInvalidHandoff] = useState(false);
   const [handoffFileStatus, setHandoffFileStatus] = useState<string | null>(null);
   const active = useRef<AbortController | null>(null);
@@ -147,6 +157,7 @@ export function ConfigSaveVerification({ label }: { label: Label }) {
 
   function resetFiles(incoming: ConfigSaveHandoff | null) {
     setHandoff(incoming);
+    setSlots(1);
     setFieldsVersion(version => version + 1);
     setHasSnapshot(false);
     clearResult();
@@ -213,13 +224,22 @@ export function ConfigSaveVerification({ label }: { label: Label }) {
     const snapshotSha = handoff ? handoff.snapshotSha256 ?? "" : field("snapshotSha").toLowerCase();
     const extra = handoff && pickedFile(fields, "additionalSnapshot");
     const extraSha = handoff ? field("additionalSha").toLowerCase() : "";
-    const reject = (reason: string) => setCheck({ kind: "error", reason });
+    const reject = (reason: string, slot?: number) => setCheck({ kind: "error", reason, slot });
     if (!requestNumber.test(number)) return reject("INVALID_REQUEST_NUMBER");
     if (!intent || !fingerprint.test(intentSha)) return reject("INVALID_INTENT");
     if (handoff?.snapshotSha256 && !snapshot) return reject("HANDOFF_SNAPSHOT_REQUIRED");
     if (snapshot ? !fingerprint.test(snapshotSha) : snapshotSha !== "") return reject("INVALID_SNAPSHOT");
-    if (extra ? !fingerprint.test(extraSha) : extraSha !== "") return reject("INVALID_ADDITIONAL_SNAPSHOT");
-    if ([intent, snapshot, extra].some(file => file && file.size > maxFileBytes)) return reject("FILE_TOO_LARGE");
+    if ([intent, snapshot].some(file => file && file.size > maxFileBytes)) return reject("FILE_TOO_LARGE");
+    const series: { file: File; pin: string }[] = [];
+    if (handoff && (slots > 1 || extra || extraSha)) {
+      for (let i = 1; i <= slots; i++) {
+        const file = i === 1 ? extra : pickedFile(fields, "additionalSnapshot" + i);
+        const pin = i === 1 ? extraSha : field("additionalSha" + i).toLowerCase();
+        if (!file || !fingerprint.test(pin)) return reject("INVALID_ADDITIONAL_SNAPSHOT", i);
+        if (file.size > maxFileBytes) return reject("FILE_TOO_LARGE", i);
+        series.push({ file, pin });
+      }
+    }
     if (window.location.origin !== localPage) return reject("VERIFIER_UNAVAILABLE");
 
     const controller = new AbortController();
@@ -238,6 +258,25 @@ export function ConfigSaveVerification({ label }: { label: Label }) {
         return { result: readResult(await response.json(), number), snapshotSha256: file ? sha256 : null };
       }
 
+      if (handoff && series.length > 1) {
+        const body = JSON.stringify({
+          handoff: configSaveHandoffText(handoff), intent: originalIntent.bytes,
+          snapshot: snapshot ? (await upload(snapshot, snapshotSha)).bytes : undefined,
+          followUps: await Promise.all(series.map(({ file, pin }) => upload(file, pin))),
+        });
+        signal.throwIfAborted();
+        if (new TextEncoder().encode(body).length > 90_000) return reject("SERIES_TOO_LARGE");
+        const response = await requestLocalProduct("/config-save/verify", {
+          method: "POST", headers: { "Content-Type": "application/json" }, body,
+          redirect: "error", credentials: "omit", signal,
+        });
+        const reply = await response.json();
+        signal.throwIfAborted();
+        if (reply?.status === "REJECTED" && reasons.has(reply.reason)) return reject(reply.reason);
+        const prepared = await prepareFollowUps(reply, handoff, series.map(item => item.pin));
+        if (!signal.aborted) setCheck(prepared);
+        return;
+      }
       const original = await checkFiles(snapshot, snapshotSha);
       const rechecked = resultHandoff(original, intentSha);
       const handoffMismatch = Boolean(handoff && rechecked && configSaveHandoffText(handoff) !== configSaveHandoffText(rechecked));
@@ -322,13 +361,22 @@ export function ConfigSaveVerification({ label }: { label: Label }) {
             <label>{label("快照 SHA-256", "Snapshot SHA-256")}
               <input name="snapshotSha" {...plainInput} defaultValue={handoff?.snapshotSha256 ?? undefined} readOnly={!!handoff} /></label>
           </>}
-          {handoff && <>
-            <label>{label("补充快照（可选）", "Additional snapshot (optional)")}
-              <input name="additionalSnapshot" {...fileInput} /></label>
-            <label>{label("补充快照 SHA-256", "Additional snapshot SHA-256")}
-              <input name="additionalSha" {...plainInput} /></label>
-          </>}
         </div>
+        {handoff && <>
+          {slots > 1 && <p>{label("按接手顺序添加，各填一份可信指纹。交接原件为 #0。", "Add each file and trusted digest in order. The handoff is #0.")}</p>}
+          {Array.from({ length: slots }, (_, index) => <div className="ca-prepared-fields" key={index}>
+            <label>{slots === 1 ? label("补充快照（可选）", "Additional snapshot (optional)") : label("补件", "Follow-up") + " #" + (index + 1)}
+              <input name={"additionalSnapshot" + (index ? index + 1 : "")} {...fileInput} /></label>
+            <label>{slots === 1 ? label("补充快照 SHA-256", "Additional snapshot SHA-256") : "#" + (index + 1) + " SHA-256"}
+              <input name={"additionalSha" + (index ? index + 1 : "")} {...plainInput} /></label>
+          </div>)}
+          <div className="ca-actions">
+            {slots < 8 && <button type="button" onClick={() => resizeSlots(slots + 1)}>
+              {label("再加一份补件", "Add another snapshot")}</button>}
+            {slots > 1 && <button type="button" onClick={() => resizeSlots(slots - 1)}>
+              {label("移除最后一份", "Remove last snapshot")}</button>}
+          </div>
+        </>}
       </div>
       <div className="ca-actions">
         <button type="submit" disabled={check?.kind === "checking" || handoffFileStatus === "reading"}>
@@ -339,6 +387,8 @@ export function ConfigSaveVerification({ label }: { label: Label }) {
       </div>
       <div role="status">
         {check?.kind === "checking" && label("正在核对已选文件。", "Checking the selected files.")}
+        {check?.kind === "series" && <FollowUpResults result={check} label={label}
+          explain={reason => label(...(reasons.get(reason) ?? [reason, reason] as Translation))} />}
         {checked && <div className={comparison ? "ca-columns" : undefined}
           role={comparison ? "group" : undefined}
           aria-label={comparison ? label("交接与补件的核验对照", "Handoff and additional evidence comparison") : undefined}>
@@ -356,7 +406,7 @@ export function ConfigSaveVerification({ label }: { label: Label }) {
         {rollbackConfirmed && <p>{label("记录此次保存未生效并结束此次调查。再次写入需要单独批准。",
           "Record that this save had no effect and close this investigation. Any further write requires separate approval.")}</p>}
       </div>
-      {inputError && <p role="alert">{label(...inputError)}</p>}
+      {inputError && <p role="alert">{check?.kind === "error" && check.slot && `#${check.slot} · `}{label(...inputError)}</p>}
       {handoffMismatch && <p role="alert">{label("交接说明里的结论与原件复核不一致。请向交接人重新核对说明。",
         "The reported conclusion differs from this recheck. Confirm the summary with the sender.")}</p>}
       {checked?.extra === "unavailable" && <p role="alert">{label("补充快照暂时无法核验。可重试核验。",

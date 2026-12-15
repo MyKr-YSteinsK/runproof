@@ -7,16 +7,15 @@ from .save_evidence import (
     MAX_ARTIFACT_BYTES, InvalidEvidence, _check_file_sha256, _check_request,
     _intent, _matching_bytes, _object, _parse_file, inspect_save,
 )
+from .save_followup import MAX_FOLLOW_UPS, review
+from .save_handoff import parse_handoff
 
 
 MAX_UPLOAD_BYTES = 90_000
 MAX_BASE64_BYTES = 4 * ((MAX_ARTIFACT_BYTES + 2) // 3)
 
 
-def _uploaded_file(value):
-    entry = _object(value, ("sha256", "bytes"))
-    _check_file_sha256(entry["sha256"])
-    encoded = entry["bytes"]
+def _decode(encoded, maximum):
     if not isinstance(encoded, str):
         raise InvalidEvidence("MALFORMED_EVIDENCE")
     if len(encoded) > MAX_BASE64_BYTES:
@@ -25,7 +24,34 @@ def _uploaded_file(value):
         raw = b64decode(encoded, validate=True)
     except ValueError as error:
         raise InvalidEvidence("MALFORMED_EVIDENCE") from error
-    return _parse_file(_matching_bytes(raw, entry["sha256"]))
+    if len(raw) > maximum:
+        raise InvalidEvidence("FILE_TOO_LARGE")
+    return raw
+
+
+def _uploaded_file(value):
+    entry = _object(value, ("sha256", "bytes"))
+    _check_file_sha256(entry["sha256"])
+    return _parse_file(_matching_bytes(_decode(entry["bytes"], MAX_ARTIFACT_BYTES), entry["sha256"]))
+
+
+def _follow_ups(form):
+    _object(form, ("handoff", "intent", "followUps"), ("snapshot",))
+    extras = form["followUps"]
+    if not isinstance(extras, list) or not 2 <= len(extras) <= MAX_FOLLOW_UPS:
+        raise InvalidEvidence("INVALID_FOLLOW_UP_COUNT")
+    if not isinstance(form["handoff"], str) or ("snapshot" in form and form["snapshot"] is None):
+        raise InvalidEvidence("MALFORMED_EVIDENCE")
+    try:
+        note = parse_handoff(form["handoff"].encode("utf-8"))
+    except ValueError as error:
+        raise InvalidEvidence("MALFORMED_HANDOFF") from error
+    pairs = []
+    for entry in extras:
+        _object(entry, ("sha256", "bytes"))
+        pairs.append((entry["bytes"], entry["sha256"]))
+    # Use only these in-memory bytes. The browser cannot supply filesystem paths.
+    return review(note, form["intent"], form.get("snapshot"), pairs, read_bytes=_decode)
 
 
 def verify_upload(raw):
@@ -33,7 +59,10 @@ def verify_upload(raw):
         return {"status": "REJECTED", "reason": "FILE_TOO_LARGE", "file": None}
     file = None
     try:
-        form = _object(_parse_file(raw), ("requestNumber", "intent"), ("snapshot",))
+        form = _parse_file(raw)
+        if isinstance(form, dict) and "followUps" in form:
+            return _follow_ups(form)
+        _object(form, ("requestNumber", "intent"), ("snapshot",))
         file = "intent"
         intent = _intent(_uploaded_file(form["intent"]))
         _check_request(intent, form["requestNumber"])
