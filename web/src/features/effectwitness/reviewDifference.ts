@@ -107,6 +107,32 @@ export async function readDifference(reply: unknown, handoff: string, a: string,
   return { report, title: relations[relation], file: { bytes, sha256 }, occurrences };
 }
 
+// Keep the received report out of the local verifier request. Only the two sets
+// of originals may influence the recomputation.
+export async function readReceivedReport(file: File, pin: string) {
+  if (file.size > 32768) return "TOO_LARGE";
+  const bytes = await file.arrayBuffer();
+  if (!fingerprint.test(pin) || await evidenceSha256(bytes) !== pin) return "PIN_MISMATCH";
+  return bytes;
+}
+
+export function checkReceivedReport(bytes: ArrayBuffer, { file, report }: Difference) {
+  const expected = new Uint8Array(file.bytes);
+  if (bytes.byteLength === expected.length && new Uint8Array(bytes).every((value, i) => value === expected[i])) {
+    return "MATCHED";
+  }
+  // A mismatched document may suggest a selection error, never a verdict.
+  try {
+    const received = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+    const a = report.before.recordSha256, b = report.after.recordSha256;
+    if (a !== b && received?.schema === report.schema && received.handoffSha256 === report.handoffSha256
+        && received.before?.recordSha256 === b && received.after?.recordSha256 === a) return "REVERSED";
+  } catch {
+    // Invalid JSON and invalid UTF-8 fail the same byte check.
+  }
+  return "MISMATCH";
+}
+
 export function comparisonCommand({ report, file }: Difference, zh: boolean) {
   const pins = [report.handoffSha256, report.before.recordSha256, report.after.recordSha256, file.sha256];
   if (!pins.every(p => typeof p === "string" && fingerprint.test(p))) invalid();

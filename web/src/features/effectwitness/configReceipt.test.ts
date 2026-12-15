@@ -3,7 +3,7 @@ import { configSaveHandoffText, type ConfigSaveHandoff } from "./configSaveHando
 import { canonicalJson } from "./canonicalJson";
 import { evidenceSha256 } from "./productLocalApi";
 import { folderCommand, readExtension, readReceipt } from "./configReceipt";
-import { compareOccurrences, comparisonCommand, readDifference } from "./reviewDifference";
+import { checkReceivedReport, compareOccurrences, comparisonCommand, readDifference, readReceivedReport } from "./reviewDifference";
 
 const recordPin = "a".repeat(64);
 const handoffPin = "b".repeat(64);
@@ -99,6 +99,46 @@ describe("receiving a ConfigCenter review", () => {
     for (const pin of [recordPin, handoffPin, diff.after.recordSha256, result.file.sha256]) expect(command).toContain(pin);
     expect(command).toContain("--check-report $rpReport");
     expect(() => comparisonCommand({ ...result, file: file("bad'") }, false)).toThrow();
+  });
+
+  it("matches an independently pinned report and never normalizes its bytes", async () => {
+    const result = await verifyDiff(diff);
+    const { bytes, sha256 } = result.file;
+    const received = await readReceivedReport(new File([bytes], "renamed"), sha256);
+    expect(received).toEqual(bytes);
+    expect(checkReceivedReport(bytes, result)).toBe("MATCHED");
+    const text = new TextDecoder().decode(bytes);
+    for (const edit of [text.trim(), text + " ", text.replace("\n", "\r\n"), "\ufeff" + text,
+      text.replace("CONSISTENT", "NEEDS_REVIEW"), "{", "null"]) {
+      const report = new File([edit], "renamed");
+      await expect(readReceivedReport(report, sha256)).resolves.toBe("PIN_MISMATCH");
+      const newPin = await evidenceSha256(await report.arrayBuffer());
+      const repinned = await readReceivedReport(report, newPin);
+      if (typeof repinned === "string") throw new Error("Unexpected digest error");
+      expect(checkReceivedReport(repinned, result)).toBe("MISMATCH");
+    }
+    expect(checkReceivedReport(new Uint8Array([255]).buffer, result)).toBe("MISMATCH");
+  });
+
+  it("only suggests swapped records for two distinct pins on the same handoff", async () => {
+    const result = await verifyDiff(diff);
+    const reverse = { ...diff, before: diff.after, after: diff.before };
+    const match = (value: unknown) => checkReceivedReport(file("", JSON.stringify(value)).bytes, result);
+    expect(match(reverse)).toBe("REVERSED");
+    expect(match({ ...reverse, schema: "other" })).toBe("MISMATCH");
+    expect(match({ ...reverse, handoffSha256: extraPin })).toBe("MISMATCH");
+    expect(match({ ...diff, before: diff.after })).toBe("MISMATCH");
+    expect(match(diff)).toBe("MISMATCH");
+  });
+
+  it("enforces the report size limit and requires a separate full digest", async () => {
+    const bytes = new Uint8Array(32768);
+    const pin = await evidenceSha256(bytes.buffer);
+    const report = new File([bytes], pin);
+    await expect(readReceivedReport(report, pin)).resolves.toEqual(bytes.buffer);
+    await expect(readReceivedReport(report, "")).resolves.toBe("PIN_MISMATCH");
+    await expect(readReceivedReport(report, pin.slice(0, 63))).resolves.toBe("PIN_MISMATCH");
+    await expect(readReceivedReport(new File([bytes, " "], "large"), pin)).resolves.toBe("TOO_LARGE");
   });
 
   it("discards stale, incomplete or rehashed differences before offering a download", async () => {

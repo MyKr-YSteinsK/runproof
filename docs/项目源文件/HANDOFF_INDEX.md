@@ -2,6 +2,16 @@
 
 从 [当前状态](../project/CURRENT_STATE.md) 读取主线检查、已验收能力和下一轮工作。首次接手先查 [根规则](../../AGENTS.md)。现行采证和历史版本的来源见 [阶段报告](../project/STAGE_CLOSEOUT.md#2026-12-10-收口) 和 [维护归档](../history/MAINTENANCE_ARCHIVE.md)。
 
+## 核对收到的差异报告
+
+[操作手册](RUNBOOK.md#核对收到的差异报告) · [RPF-519](https://github.com/MyKr-YSteinsK/runproof/issues/408)。本机证据相对 `.local/rpf-519/`。
+
+| 要复查的内容 | 文件 |
+| --- | --- |
+| 旧页面与终端对照 | `before-page.json`、`cli-before.json`、`cases.py` |
+| 逐字节核对、切换文件和迟到响应 | `browser-final.log` 中的 RPF-519、`zh-receiver.json`、`zh-verify.log` |
+| 解压后重算、主线与线上检查 | `occurrence-checks.json`、`delivery.json`、`evidence-index.json` |
+
 ## 补件次数与位置
 
 [操作手册](RUNBOOK.md#对照两份配置调查) · [当前状态](../project/CURRENT_STATE.md#rpf-516518)。以下位置相对本机 `.local/`。

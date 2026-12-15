@@ -231,7 +231,7 @@ async function browserScratch(task) {
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
   assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261",
     "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
-    "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513", "rpf-516"].includes(scratchTask));
+    "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513", "rpf-516", "rpf-519"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
   await mkdir(scratchParent, { recursive: true });
   assert.equal(await realpath(scratchParent), scratchParent);
@@ -1565,6 +1565,70 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
     assert.ok(await receiver.evaluate("document.documentElement.scrollWidth <= innerWidth && "
       + "document.querySelector('.ca-review-diff').scrollWidth <= document.querySelector('.ca-review-diff').clientWidth"), width);
   }
+  const toggleReport = () => receiver.evaluate("document.querySelector('[name=checkReport]').click();true");
+  const checkReport = () => receiver.click(buttons, "Recompute and check report");
+  const checkDisabled = () => receiver.evaluate("document.querySelector('.ca-receiver button[type=submit]').disabled");
+  await toggleReport();
+  await noResult();
+  assert.equal(await checkDisabled(), true);
+  await pick(receiver, "receivedReport", { file: diffPath });
+  assert.equal(await checkDisabled(), true);
+  await fill(receiver, "receivedReportPin", "0".repeat(64));
+  await checkReport();
+  await has(receiver, "Report digest mismatch.");
+  await noResult();
+  assert.equal(await count(receiver), postCount);
+  await fill(receiver, "receivedReportPin", diffPin);
+  await addOther([diffPath]);
+  await checkReport();
+  await has(receiver, "The report duplicates a selected original.");
+  await noResult();
+  assert.equal(await count(receiver), postCount);
+  await receiver.click(buttons, "Remove B #" + (receivedFiles.length + 1));
+  const changedReport = await make("different formatting", diffRecord);
+  await pick(receiver, "receivedReport", changedReport);
+  await fill(receiver, "receivedReportPin", changedReport.hash);
+  await checkReport();
+  await has(receiver, "Digest matched, but the report differs from recomputation.");
+  await noResult();
+  const reverseReport = await make("swapped claims", { ...diffRecord, before: diffRecord.after, after: diffRecord.before });
+  await pick(receiver, "receivedReport", reverseReport);
+  await fill(receiver, "receivedReportPin", reverseReport.hash);
+  await checkReport();
+  await has(receiver, "The A and B record digests appear in reverse order.");
+  await noResult();
+  const selectReport = async () => {
+    await pick(receiver, "receivedReport", { file: diffPath });
+    await fill(receiver, "receivedReportPin", diffPin);
+    await checkReport();
+    await has(receiver, "Received report matches the recomputed bytes");
+    await has(receiver, "Keep both sets. Pause writes for manual review.");
+    assert.equal(await read(receiver, ".ca-review-diff .ca-handoff-file code"), diffPin);
+  };
+  await selectReport();
+  assert.deepEqual(await receiver.evaluate("configPosts.slice(" + postCount + ").map(p => p.body)"),
+    Array(3).fill({ compare: comparedBody }));
+  await receiver.click(panel + " .ca-folder-command summary", "Recheck both reviews and the report offline");
+  assert.equal(await receiver.copy("Copy difference check", buttons), diffCommand);
+  await fill(receiver, "receivedReportPin", "invalid");
+  await noResult();
+  await selectReport();
+  await pick(receiver, "receivedReport", changedReport);
+  await noResult();
+  await selectReport();
+  for (const width of [390, 1280]) {
+    await receiver.page("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: false });
+    assert.ok(await receiver.evaluate("document.documentElement.scrollWidth <= innerWidth && "
+      + "document.querySelector('.ca-receiver').scrollWidth <= document.querySelector('.ca-receiver').clientWidth"), width);
+  }
+  await receiver.evaluate("window.deliverSupplement = undefined; window.supplementRead = false; window.holdComparison = true");
+  await checkReport();
+  await until("report check held", () => receiver.evaluate("typeof deliverSupplement === 'function'"));
+  await toggleReport();
+  await receiver.evaluate("deliverSupplement(); true");
+  await until("obsolete report check read", () => receiver.evaluate("window.supplementRead === true"));
+  await noResult();
+  t.diagnostic("RPF-519 received report verified locally, re-pinned changes refused, stale match cleared, manual hold preserved");
   await receiver.evaluate("window.deliverSupplement = undefined; window.supplementRead = false; window.holdComparison = true");
   await compareReviews();
   await until("comparison held", () => receiver.evaluate("typeof deliverSupplement === 'function'"));

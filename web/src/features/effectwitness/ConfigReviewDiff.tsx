@@ -6,16 +6,23 @@ import { readFile } from "./configReceipt";
 import { configSaveFingerprint as fingerprint } from "./configSaveHandoff";
 import { downloadEvidence } from "./evidenceDownload";
 import { requestLocalProduct } from "./productLocalApi";
-import { comparisonCommand, readDifference } from "./reviewDifference";
+import { checkReceivedReport, comparisonCommand, readDifference, readReceivedReport } from "./reviewDifference";
 
 type Labels = { label: (zh: string, en: string) => string; explain: (reason: string) => string };
 
-function Results({ checked, label, explain }: Labels & { checked: LocatedDifference }) {
+type Result = LocatedDifference & { matched: boolean };
+
+function Results({ checked, label, explain }: Labels & { checked: Result }) {
   const { report, file, title } = checked;
   const status = (value: string) => label(...statusNames.get(value)!);
   const command = comparisonCommand(checked, label("zh", "en") === "zh");
   const sides = [["A", report.before], ["B", report.after]] as const;
   return <section className="ca-config-series ca-review-diff">
+    {checked.matched && <div className="ca-report-match">
+      <strong>{label("收到的报告与原件重算结果逐字节一致", "Received report matches the recomputed bytes")}</strong>
+      <p>{label("已核对报告指纹和两组原件。仍需按下方业务结论处置。",
+        "Report digest and both sets checked. Follow the business decision below.")}</p>
+    </div>}
     <h3>{label(title[0], title[1])} · <code>{report.requestNumber}</code></h3>
     {report.status === "NEEDS_REVIEW"
       ? <p><strong>{label("保留两套原件，暂停写入，交人工核对。", "Keep both sets. Pause writes for manual review.")}</strong></p>
@@ -69,12 +76,14 @@ export function ConfigReviewDiff({ originals, pins, onBack, label, explain }: La
 }) {
   const [pin, setPin] = useState("");
   const [files, setFiles] = useState<File[]>([]);
-  const [checked, setChecked] = useState<LocatedDifference>();
+  const [received, setReceived] = useState<{ file?: File; pin: string }>();
+  const [checked, setChecked] = useState<Result>();
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const active = useRef<AbortController | null>(null);
   useEffect(() => () => active.current?.abort(), []);
   const valid = fingerprint.test(pin) && pin !== pins.handoff;
+  const ready = valid && files.length > 0 && (!received || (received.file && fingerprint.test(received.pin)));
 
   function clear() {
     active.current?.abort();
@@ -87,15 +96,25 @@ export function ConfigReviewDiff({ originals, pins, onBack, label, explain }: La
   async function verify(event: FormEvent) {
     event.preventDefault();
     clear();
-    if (!valid || !files.length) return;
+    if (!ready) return;
     if (window.location.origin !== "http://127.0.0.1:4187") return setMessage(explain("VERIFIER_UNAVAILABLE"));
     const controller = new AbortController();
     active.current = controller;
     const { signal } = controller;
     setBusy(true);
     try {
+      const report = received?.file && await readReceivedReport(received.file, received.pin);
+      signal.throwIfAborted();
+      if (report === "TOO_LARGE") return setMessage(explain("FILE_TOO_LARGE"));
+      if (report === "PIN_MISMATCH") return setMessage(label(
+        "报告文件与可信指纹不符。请向交接人核对原文件和指纹。",
+        "Report digest mismatch. Confirm the original file and digest with the sender."));
       const [before, after] = await Promise.all([originals, files].map(group => Promise.all(group.map(readFile))));
       signal.throwIfAborted();
+      if (received && [...before, ...after].some(file => file.sha256 === received.pin)) {
+        return setMessage(label("报告与所选原件重复。请把报告从原件中移除，并核对所选文件。",
+          "The report duplicates a selected original. Remove the report from the originals and check the selection."));
+      }
       const body = JSON.stringify({ compare: {
         handoffSha256: pins.handoff,
         before: { recordSha256: pins.record, files: before.map(file => file.encoded) },
@@ -118,7 +137,17 @@ export function ConfigReviewDiff({ originals, pins, onBack, label, explain }: La
       if (reply?.status === "REJECTED") return setMessage(side + " " + label(
         "核验未通过，请检查原件、交接说明和指纹。", "Verification rejected. Check originals, handoff and digests."));
       const result = await readDifference(reply, pins.handoff, pins.record, pin, before, after);
-      if (!signal.aborted) setChecked({ ...result, names: {
+      signal.throwIfAborted();
+      if (report) {
+        const match = checkReceivedReport(report, result);
+        if (match === "REVERSED") return setMessage(label(
+          "报告与重算不符，报告中的 A、B 记录指纹顺序相反。请核对两组方向。",
+          "Report mismatch. The A and B record digests appear in reverse order. Check the two sets."));
+        if (match !== "MATCHED") return setMessage(label(
+          "报告指纹吻合，但文件与两组原件的重算结果不同。请核对报告版本和两组材料。",
+          "Digest matched, but the report differs from recomputation. Check the report version and both sets."));
+      }
+      setChecked({ ...result, matched: Boolean(report), names: {
         before: selectedNames(before, originals), after: selectedNames(after, files),
       } });
     } catch {
@@ -142,6 +171,23 @@ export function ConfigReviewDiff({ originals, pins, onBack, label, explain }: La
     </details>
     <p>{label("A 为刚核对的调查。请另选 B 的记录、同一份交接说明、原意图及全部快照。两组分别从原件重算，顺序由各自的记录决定。",
       "A is the review just checked. Select B’s record, the same handoff, intent and all snapshots. Each set is checked independently in its recorded order.")}</p>
+    <div className="ca-report-choice">
+      <label><input type="checkbox" name="checkReport" checked={!!received}
+        onChange={e => { clear(); setReceived(e.target.checked ? { pin: "" } : undefined); }} />
+        {label("核对收到的差异报告", "Check a received difference report")}</label>
+      {received && <>
+        <p>{label("把报告单独选在这里，勿混入 A 或 B。请从可信渠道另取指纹。报告仅在浏览器内核对。",
+          "Select the report here, outside A and B. Obtain its digest independently. The report stays in this browser.")}</p>
+        <label>{label("差异报告文件", "Difference report file")}
+          <input type="file" name="receivedReport"
+            onChange={e => { clear(); setReceived({ ...received, file: e.target.files?.[0] }); }} /></label>
+        <label>{label("差异报告的可信 SHA-256", "Trusted SHA-256 of the difference report")}
+          <input type="text" name="receivedReportPin" value={received.pin} autoComplete="off" spellCheck={false}
+            onChange={e => { clear(); setReceived({ ...received, pin: e.target.value.trim().toLowerCase() }); }} /></label>
+        {received.pin && !fingerprint.test(received.pin) && <p role="alert">{label(
+          "请填写完整的 64 位报告指纹。", "Enter the full 64-character report digest.")}</p>}
+      </>}
+    </div>
     <label>{label("调查记录 B 的可信 SHA-256", "Trusted SHA-256 of review B")}
       <input type="text" autoComplete="off" spellCheck={false} name="otherRecordPin" value={pin}
         onChange={e => { clear(); setFiles([]); setPin(e.target.value.trim().toLowerCase()); }} /></label>
@@ -159,7 +205,9 @@ export function ConfigReviewDiff({ originals, pins, onBack, label, explain }: La
       <button type="button" onClick={() => { clear(); setFiles(files.filter((_, i) => i !== index)); }}>
         {label("移除", "Remove")} B #{index + 1}</button></div></li>)}</ol>
     <div className="ca-actions">
-      <button type="submit" disabled={busy || !valid || !files.length}>{label("从两套原件重算", "Recompute both reviews")}</button>
+      <button type="submit" disabled={busy || !ready}>{received
+        ? label("从原件重算并核对报告", "Recompute and check report")
+        : label("从两套原件重算", "Recompute both reviews")}</button>
       <button type="button" onClick={onBack}>{label("返回接收页", "Back to receiver")}</button>
     </div>
     {message && <p role="alert">{message} {label("暂停写入。", "Pause writes.")}</p>}
