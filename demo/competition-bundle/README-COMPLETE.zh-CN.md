@@ -103,6 +103,14 @@ $index = '.local/rpf-463/host-index.json'
 
 `MATCHED` 说明从原件重算与记录一致。退出 2 仍须暂停写入并核对疑点，退出 3 表示拒收。首次另存时把 `--check-record $record $recordPin` 换成 `--save-record $record`，给出未使用的路径。只交接显示 `SAVED` 的文件，另行传递 `recordSha256`。
 
+接收同一笔配置调查时，给它单独建一个目录。放入调查记录 JSON、交接说明、意图和相关快照，文件名和顺序不限。相同内容只需放一份。目录只放普通文件，最多 16 份，每份不超过 32 KiB。把 `$py` 设为已核对的 CPython 绝对路径，`$incoming` 指向这个目录，`$recordPin` 和 `$handoffPin` 分别是独立取得的调查记录与说明文件 SHA-256。
+
+```powershell
+& $py -E -S -B -X utf8 -m integrations.config_center.save_followup --receive $recordPin $handoffPin --folder $incoming --summary zh-CN
+```
+
+`INCOMPLETE` 时按缺件编号和指纹补交，移出无关副本后重跑原命令。`MATCHED` 表示重算一致，退出 2 仍须人工处理。退出 3 时先检查目录和可信指纹。所有结果均不授权重试。
+
 复核成功时，`CONTENT_CHECKED_LOCAL` 表示报告通过内容检查，`VERIFIED_ANCHORED` 还表示其摘要与提供的独立锚一致。任务完成由成功 Witness 核验。签发者为 `NOT_ESTABLISHED`。旧诊断与 Witness 请使用生成它们的工程包或匹配的源码版本。
 
 默认运行使用本机受控 SQLite 与离线参考 Agent，每域一次业务写入，Provider 预约为 0。可在界面查看 RunProof 已审阅的平台样本。工程源目录包含 Java Control Plane、DeepSeek Provider 和 JiuwenSwarm MCP 接入，重建步骤见 ARCHITECTURE.md。

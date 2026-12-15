@@ -4,7 +4,9 @@ from __future__ import annotations
 import argparse
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
+import stat
 import sys
 
 from integrations.jiuwenswarm.saved_files import read_saved_file
@@ -256,6 +258,40 @@ def receive(record_pin, handoff_pin, files, *, read_bytes=read_saved_file):
                      "handoffSha256": handoff_pin, **matches}
 
 
+def _inventory(folder):
+    """Read only the top level of an explicitly selected, bounded evidence folder."""
+    try:
+        if folder.resolve(strict=True) != folder.absolute() or not stat.S_ISDIR(folder.lstat().st_mode):
+            raise InvalidEvidence("INVALID_RECEIVE_FOLDER")
+        items = {}
+        with os.scandir(folder) as listing:
+            for entry in listing:
+                if len(items) == MAX_RECEIVED_FILES:
+                    raise InvalidEvidence("TOO_MANY_FILES")
+                path = Path(entry.path)
+                info = path.lstat()
+                if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
+                        or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+                    raise InvalidEvidence("INVALID_FOLDER_ENTRY")
+                items[path] = (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns)
+        return items
+    except (OSError, RuntimeError) as error:
+        raise InvalidEvidence("INVALID_RECEIVE_FOLDER") from error
+
+
+def receive_folder(record_pin, handoff_pin, folder):
+    _check_file_sha256(record_pin)
+    _check_file_sha256(handoff_pin)
+    entries = _inventory(folder)
+    paths = sorted(entries, key=lambda p: p.name)
+    result = receive(record_pin, handoff_pin, paths)
+    if entries != _inventory(folder):
+        raise InvalidEvidence("RECEIVE_FOLDER_CHANGED")
+    for item in result["unexpected"]:
+        item["name"] = paths[item["position"] - 1].name
+    return result
+
+
 def _file_summary(result, locale):
     zh = locale == "zh-CN"
     labels = {"intent": "原意图", "snapshot": "原快照", "record": "调查记录", "handoff": "交接说明",
@@ -265,7 +301,8 @@ def _file_summary(result, locale):
         slot = f" #{item['slot']}" if "slot" in item else ""
         print(f"{'缺少' if zh else 'Missing'} {role}{slot} · {item['sha256']}", file=sys.stderr)
     for item in result["unexpected"]:
-        print(f"{'所选文件' if zh else 'Selected file'} {item['position']} · {item['reason']}", file=sys.stderr)
+        name = " " + json.dumps(item["name"], ensure_ascii=False) if "name" in item else ""
+        print(f"{'所选文件' if zh else 'Selected file'} {item['position']}{name} · {item['reason']}", file=sys.stderr)
     if result["reason"] == "MISSING_ANCHORS":
         print("先核对调查记录与交接说明的指纹。" if zh else "Check the record and handoff digests first.", file=sys.stderr)
     print("材料未齐，暂停写入。" if zh else "Evidence incomplete. Pause writes.", file=sys.stderr)
@@ -286,17 +323,21 @@ def main(argv=None):
                           help="verify the trusted record and recompute it from the original files")
     exchange.add_argument("--receive", nargs=2, action=Once, type=str.lower, metavar=("RECORD_SHA256", "HANDOFF_SHA256"),
                           help="match unordered files and recompute the pinned record")
-    parser.add_argument("--files", action="extend", nargs="+", type=Path, metavar="FILE",
-                        help="with --receive, select the record, handoff, intent and snapshots in any order")
+    sources = parser.add_mutually_exclusive_group()
+    sources.add_argument("--files", action="extend", nargs="+", type=Path, metavar="FILE",
+                         help="with --receive, select the record, handoff, intent and snapshots in any order")
+    sources.add_argument("--folder", action=Once, type=Path,
+                         help="with --receive, recheck one flat folder of up to 16 evidence files")
     args = parser.parse_args(argv)
     if args.receive:
         if any((args.intent, args.handoff, args.handoff_sha256 is not None, args.snapshot, args.follow_up)):
-            parser.error("--receive takes the original evidence through --files only")
-    elif args.files or not (args.intent and args.handoff and args.handoff_sha256 and args.follow_up):
-        parser.error("supply intent, --handoff, --handoff-sha256 and --follow-up, or use --receive with --files")
+            parser.error("--receive takes the original evidence through --files or --folder")
+    elif args.folder or args.files or not (args.intent and args.handoff and args.handoff_sha256 and args.follow_up):
+        parser.error("supply intent, --handoff, --handoff-sha256 and --follow-up, or use --receive")
     try:
         if args.receive:
-            result = receive(*args.receive, args.files or [])
+            result = (receive_folder(*args.receive, args.folder) if args.folder
+                      else receive(*args.receive, args.files or []))
         else:
             claimed = _read_record(args.check_record) if args.check_record else None
             note = _read_original_handoff(args)

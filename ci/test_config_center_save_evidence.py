@@ -905,6 +905,61 @@ class ConfigFollowUpTests(unittest.TestCase):
         self.assertEqual(received["rows"][1]["duplicateOf"], 0)
         self.assertEqual(received["issues"][0], {"slot": 2, "against": 0, "reason": "CONTRADICTORY_EVIDENCE"})
 
+    def test_receive_folder_rechecks_the_same_directory_after_each_change(self):
+        pins, files = self.reception([self.good, self.later, self.later])
+        root = self.folder / "incoming 证据"
+        root.mkdir()
+        def check():
+            return self.receive_files(pins, [], "--folder", str(root), "--summary", "zh-CN")
+        for index, path in enumerate(files[:4]):
+            (root / f"{9-index}.data").write_bytes(path.read_bytes())
+        self.assertEqual([e["slot"] for e in check()[1]["missing"]], [2, 3])
+        receipt = root / "one file"
+        receipt.write_bytes(files[4].read_bytes())
+        before = {f.name: (f.read_bytes(), f.stat().st_mtime_ns) for f in root.iterdir()}
+        code, result, _ = check()
+        self.assertEqual((code, result["recordAction"]), (0, "MATCHED"))
+        self.assertEqual(before, {f.name: (f.read_bytes(), f.stat().st_mtime_ns) for f in root.iterdir()})
+        receipt.write_bytes(b"changed")
+        code, result, text = check()
+        self.assertEqual(code, 2)
+        self.assertNotIn("rows", result)
+        self.assertIn("one file", text)
+        self.assertNotIn(str(root), str(result) + text)
+        receipt.write_bytes(b" " * 32769)
+        self.assertEqual(check()[1]["unexpected"][0]["reason"], "FILE_TOO_LARGE")
+
+    def test_receive_folder_rejects_mixed_mode_nested_linked_and_excess_inputs(self):
+        pins, files = self.reception([self.good])
+        def check(root):
+            return self.receive_files(pins, [], "--folder", str(root))[1]["reason"]
+        with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+            self.receive_files(pins, files, "--folder", str(self.folder))
+        self.assertEqual(check(self.intent_file), "INVALID_RECEIVE_FOLDER")
+        root = self.folder / "flat"
+        root.mkdir()
+        self.assertEqual(check(self.folder), "INVALID_FOLDER_ENTRY")
+        (root / "linked").hardlink_to(self.intent_file)
+        self.assertEqual(check(root), "INVALID_FOLDER_ENTRY")
+        many = self.folder / "many"
+        many.mkdir()
+        for i in range(17):
+            (many / str(i)).write_bytes(b".")
+        self.assertEqual(check(many), "TOO_MANY_FILES")
+
+    def test_receive_folder_discards_a_result_if_the_file_set_changes_during_read(self):
+        pins, _ = self.reception([self.good])
+        original = save_followup.receive
+        def add_file(*args):
+            result = original(*args)
+            self.assertEqual(result["recordAction"], "MATCHED")
+            (self.folder / "new.json").write_bytes(b"new")
+            return result
+        with patch.object(save_followup, "receive", side_effect=add_file):
+            code, result, _ = self.receive_files(pins, [], "--folder", str(self.folder))
+            self.assertEqual((code, result["reason"]), (3, "RECEIVE_FOLDER_CHANGED"))
+            self.assertNotIn("rows", result)
+
     def test_single_save_cli_refuses_silent_replacement_of_a_snapshot_or_pin(self):
         for flag in ("--additional-snapshot", "--additional-snapshot-sha256", "--snapshot", "--handoff"):
             with redirect_stderr(StringIO()) as err, self.assertRaises(SystemExit) as failure:

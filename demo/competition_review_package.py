@@ -279,6 +279,14 @@ def _technical_guide(result, commit):
 | --- | --- | --- | --- | --- |
 {config_table}
 
+接收同一笔配置调查时，给它单独建一个目录。放入调查记录 JSON、交接说明、意图和相关快照，文件名和顺序不限。相同内容只需放一份。目录只放普通文件，最多 16 份，每份不超过 32 KiB。把 `$py` 设为已核对的 CPython 绝对路径，`$incoming` 指向这个目录，`$recordPin` 和 `$handoffPin` 分别是独立取得的调查记录与说明文件 SHA-256。
+
+```powershell
+& $py -E -S -B -X utf8 -m integrations.config_center.save_followup --receive $recordPin $handoffPin --folder $incoming --summary zh-CN
+```
+
+`INCOMPLETE` 时按缺件编号和指纹补交，移出无关副本后重跑原命令。`MATCHED` 表示重算一致，退出 2 仍须人工处理。退出 3 时先检查目录和可信指纹。所有结果均不授权重试。
+
 ## 三批交班练习
 
 在解压根打开 PowerShell，将 `$py` 设为已核对的 Python 绝对路径。用[练习原件]({PRACTICE})复核五笔合成请求。
