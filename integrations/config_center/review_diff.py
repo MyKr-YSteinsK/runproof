@@ -120,6 +120,40 @@ def _exchange(args, before, after):
     return result
 
 
+def _positions(rows):
+    # Slot zero is the shared handoff. Count mentions, not copies in the folder.
+    positions = {}
+    for row in rows[1:]:
+        positions.setdefault(row["snapshotSha256"], []).append(row["slot"])
+    return positions
+
+
+def _show_occurrences(report, show, label):
+    a, b = (_positions(report[key]["rows"]) for key in ("before", "after"))
+    counts_a = Counter({pin: len(slots) for pin, slots in a.items()})
+    counts_b = Counter({pin: len(slots) for pin, slots in b.items()})
+    fewer, more = sum((counts_a - counts_b).values()), sum((counts_b - counts_a).values())
+    shifted = len(report["differentSlots"])
+    show(label((f"{shifted} 个位置不同。按指纹统计补件，B 比 A 少 {fewer} 次，多 {more} 次。",
+                f"{shifted} differing positions. Snapshot occurrences in B vs A: {fewer} fewer, {more} more.")))
+    show(label((f"仅 A 有的指纹 {len(a.keys() - b.keys())} 个，仅 B 有的指纹 {len(b.keys() - a.keys())} 个。",
+                f"Distinct fingerprints only in A: {len(a.keys() - b.keys())}, only in B: {len(b.keys() - a.keys())}.")))
+
+    def describe(slots):
+        return ", ".join(f"#{slot}" for slot in slots) or "—"
+
+    repeated = False
+    for pin in dict.fromkeys([*a, *b]):
+        left, right = a.get(pin, []), b.get(pin, [])
+        if left == right and len(left) == 1:
+            continue
+        repeated |= max(len(left), len(right)) > 1
+        show(f"  {pin} · A ({len(left)}) {describe(left)} · B ({len(right)}) {describe(right)}")
+    if repeated:
+        show(label(("同一指纹可重复出现。仅凭位置无法区分相同副本。",
+                    "A fingerprint can recur. Positions cannot identify individual identical copies.")))
+
+
 def _summary(result, locale):
     zh = locale == "zh-CN"
     def show(text):
@@ -134,6 +168,7 @@ def _summary(result, locale):
         return
     report = result["report"]
     show(report["requestNumber"] + " · " + label(RELATIONS[report["relation"]]))
+    _show_occurrences(report, show, label)
     for name, side in (("A", report["before"]), ("B", report["after"])):
         show(name + " · " + label(VERDICTS[side["status"]]) + " · " + side["reason"])
         for issue in side["issues"]:
@@ -155,6 +190,13 @@ def _summary(result, locale):
     if result.get("reportAction"):
         show(result["reportAction"] + " · SHA-256 " + result["reportSha256"])
     if result["status"] == "NEEDS_REVIEW":
+        held = [name for name, side in (("A", report["before"]), ("B", report["after"]))
+                if side["status"] == "NEEDS_REVIEW"]
+        if held:
+            show(label(("仍需人工核对的调查组 ", "Manual review still required for ")) + " / ".join(held))
+        else:
+            show(label(("两组各自已有结论，但 B 没有完整保留 A 的补件顺序。",
+                        "Both reviews have verdicts, but B does not preserve A as its opening sequence.")))
         show(label(("保留两套原件，暂停写入，交人工核对。", "Keep both sets. Pause writes for manual review.")))
     else:
         show(label(("顺序一致不代表授权重试。", "Consistent ordering does not authorize a retry.")))

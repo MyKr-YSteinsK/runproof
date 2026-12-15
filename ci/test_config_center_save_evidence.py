@@ -1111,6 +1111,65 @@ class ConfigFollowUpTests(unittest.TestCase):
                     self.assertIn("Pause writes", summary)
                 self.assertEqual(report["before"]["rows"][1]["duplicateOf"], 0)
 
+    def test_review_diff_counts_occurrences_instead_of_differing_positions(self):
+        a = self.review_folder("held", [self.good, self.later, self.later, self.undo, self.later])
+        b = self.review_folder("short", [self.good, self.later, self.undo, self.later])
+        code, result, zh = self.compare_reviews(a, b, "--summary", "zh-CN")
+        self.assertEqual((code, result["report"]["differentSlots"]), (2, [3, 4, 5]))
+        self.assertIn("3 个位置不同。按指纹统计补件，B 比 A 少 1 次，多 0 次", zh)
+        self.assertIn("仅 A 有的指纹 0 个，仅 B 有的指纹 0 个", zh)
+        pin = result["report"]["before"]["rows"][2]["snapshotSha256"]
+        self.assertIn(pin + " · A (3) #2, #3, #5 · B (2) #2, #4", zh)
+        self.assertIn("仅凭位置无法区分相同副本", zh)
+        self.assertEqual(result, self.compare_reviews(a, b)[1])
+        self.assertIn("0 fewer, 1 more", self.compare_reviews(b, a, "--summary", "en-US")[2])
+
+    def test_review_diff_counts_distinct_and_repeated_replacements_separately(self):
+        a = self.review_folder("held", [self.undo, self.later])
+        b = self.review_folder("save", [self.later, self.later])
+        for first, second, expected in [(a, b, "only in A: 1, only in B: 0"),
+                                        (b, a, "only in A: 0, only in B: 1")]:
+            code, result, summary = self.compare_reviews(first, second, "--summary", "en-US")
+            self.assertEqual((code, result["report"]["relation"]), (2, "CHANGED"))
+            self.assertIn("1 fewer, 1 more", summary)
+            self.assertIn(expected, summary)
+            self.assertIn("Manual review still required for", summary)
+        self.assertIn("A (1) #1 · B (0) —", self.compare_reviews(a, b, "--summary", "zh-CN")[2])
+
+    def test_review_diff_counts_only_supplements_even_when_identical_to_the_handoff(self):
+        self.args = self.base(self.good)
+        a = self.review_folder("base", [self.good, self.good])
+        b = self.review_folder("extra", [self.good, self.good, self.later])
+        for other, more in [(a, 0), (b, 1)]:
+            code, result, summary = self.compare_reviews(a, other, "--summary", "en-US")
+            self.assertEqual(code, 0)
+            self.assertIn(f"0 fewer, {more} more", summary)
+            self.assertIn("A (2) #1, #2 · B (2) #1, #2", summary)
+            self.assertNotIn("A (3) #0", summary)
+            self.assertEqual(result["report"]["before"]["rows"][1]["duplicateOf"], 0)
+
+    def test_review_diff_reordering_keeps_counts_and_exposes_both_sets_of_positions(self):
+        a = self.review_folder("first", [self.good, self.later])
+        b = self.review_folder("second", [self.later, self.good])
+        code, _, summary = self.compare_reviews(a, b, "--summary", "zh-CN")
+        self.assertEqual(code, 2)
+        self.assertIn("2 个位置不同。按指纹统计补件，B 比 A 少 0 次，多 0 次", summary)
+        self.assertIn("A (1) #1 · B (1) #2", summary)
+        self.assertIn("A (1) #2 · B (1) #1", summary)
+
+    def test_review_diff_explains_a_hold_between_confirmed_sets_and_omits_unverified_counts(self):
+        a = self.review_folder("saved", [self.good, self.later])
+        b = self.review_folder("same final", [self.later])
+        code, result, zh = self.compare_reviews(a, b, "--summary", "zh-CN")
+        self.assertEqual((code, result["report"]["relation"]), (2, "REMOVED"))
+        self.assertIn("两组各自已有结论", zh)
+        self.assertIn("暂停写入", zh)
+        for bad_pin, code in [("b"*64, 2), ("bad", 3)]:
+            actual, missing, text = self.compare_reviews(a, (bad_pin, b[1]), "--summary", "zh-CN")
+            self.assertEqual(actual, code)
+            self.assertNotIn("report", missing)
+            self.assertNotIn("按指纹统计", text)
+
     def test_review_diff_never_clears_a_hold_for_an_append_or_equal_sequence(self):
         a = self.review_folder("earlier", [self.undo, self.good])
         b = self.review_folder("later", [self.undo, self.good, self.later])
