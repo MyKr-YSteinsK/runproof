@@ -1,0 +1,147 @@
+"""Reconstruct and compare two ConfigCenter reviews of one pinned handoff."""
+import argparse
+from collections import Counter
+from itertools import zip_longest
+import json
+from pathlib import Path
+import sys
+
+from integrations.jiuwenswarm.saved_files import read_saved_file
+from .save_evidence import InvalidEvidence, Once, SUMMARY, _check_file_sha256
+from .save_followup import MESSAGES, _inventory, receive
+
+SCHEMA = "rpf-config-review-diff-v1"
+RELATIONS = {
+    "SAME": ("补件内容与顺序一致", "Same snapshots in the same order"),
+    "APPENDED": ("B 仅在末尾追加", "B only appends snapshots"),
+    "TRUNCATED": ("B 少了尾部补件", "B is missing the end of A"),
+    "REMOVED": ("B 缺少部分补件", "B omits snapshots from A"),
+    "INSERTED": ("B 在原顺序中插入了补件", "B inserts snapshots into A"),
+    "REORDERED": ("相同补件的顺序不同", "Same snapshots in a different order"),
+    "CHANGED": ("补件内容或出现次数不同", "Snapshot contents or counts differ"),
+}
+VERDICTS = {
+    "CONFIRMED_COMMITTED": ("已确认保存", "Save confirmed"),
+    "CONFIRMED_ROLLED_BACK": ("已确认回滚", "Rollback confirmed"),
+    "NEEDS_REVIEW": ("待人工核对", "Manual review needed"),
+}
+
+
+def _subsequence(shorter, longer):
+    remaining = iter(longer)
+    return all(pin in remaining for pin in shorter)
+
+
+def _relation(a, b):
+    if a == b:
+        return "SAME"
+    if a == b[:len(a)]:
+        return "APPENDED"
+    if b == a[:len(b)]:
+        return "TRUNCATED"
+    if Counter(a) == Counter(b):
+        return "REORDERED"
+    if _subsequence(b, a):
+        return "REMOVED"
+    if _subsequence(a, b):
+        return "INSERTED"
+    return "CHANGED"
+
+
+def compare(handoff_pin, before, after, *, read_bytes=read_saved_file):
+    """Both selections must independently reproduce the same original handoff."""
+    _check_file_sha256(handoff_pin)
+    sides = {}
+    for side, (pin, files) in (("before", before), ("after", after)):
+        try:
+            result = receive(pin, handoff_pin, files, read_bytes=read_bytes)
+        except InvalidEvidence as error:
+            return {"status": "REJECTED", "side": side, "reason": str(error)}
+        if result["recordAction"] != "MATCHED":
+            return {"status": "INCOMPLETE", "side": side, "reason": result["reason"],
+                    "missing": result["missing"], "unexpected": result["unexpected"]}
+        sides[side] = {key: result[key] for key in ("recordSha256", "status", "reason", "rows", "issues")}
+
+    # Compare raw fingerprints, not derived fields such as "comparedTo" or the filenames.
+    a, b = ([row["snapshotSha256"] for row in s["rows"][1:]] for s in sides.values())
+    changed = [slot for slot, (left, right) in enumerate(zip_longest(a, b), 1) if left != right]
+    relation = _relation(a, b)
+    hold = relation not in ("SAME", "APPENDED") or any(s["status"] == "NEEDS_REVIEW" for s in sides.values())
+    status = "NEEDS_REVIEW" if hold else "CONSISTENT"
+    report = {"schema": SCHEMA, "handoffSha256": handoff_pin, "requestNumber": result["requestNumber"],
+              "intentSha256": result["intentSha256"], **sides, "relation": relation, "status": status,
+              "differentSlots": changed, "firstDifference": changed[0] if changed else None}
+    return {"status": status, "report": report}
+
+
+def compare_folders(handoff_pin, before, after):
+    for pin in (handoff_pin, before[0], after[0]):
+        _check_file_sha256(pin)
+    folders = [Path(pair[1]) for pair in (before, after)]
+    inventories = [_inventory(folder) for folder in folders]
+    selections = [(pair[0], sorted(entries, key=lambda p: p.name))
+                  for pair, entries in zip((before, after), inventories)]
+    result = compare(handoff_pin, *selections)
+    if any(entries != _inventory(folder) for folder, entries in zip(folders, inventories)):
+        raise InvalidEvidence("RECEIVE_FOLDER_CHANGED")
+    return result
+
+
+def _summary(result, locale):
+    zh = locale == "zh-CN"
+    def show(text):
+        print(text, file=sys.stderr)
+    def label(pair):
+        return pair[0 if zh else 1]
+    if "report" not in result:
+        side = {"before": "A", "after": "B"}.get(result.get("side"), "")
+        show(f"{side} {result['reason']} · " + label(("无法完成对照，暂停写入。", "Comparison unavailable. Pause writes.")))
+        for item in result.get("missing", []):
+            show(label(("缺少 ", "Missing ")) + item["role"] + " " + item["sha256"])
+        return
+    report = result["report"]
+    show(report["requestNumber"] + " · " + label(RELATIONS[report["relation"]]))
+    for name, side in (("A", report["before"]), ("B", report["after"])):
+        show(name + " · " + label(VERDICTS[side["status"]]) + " · " + side["reason"])
+        for issue in side["issues"]:
+            against = f" ↔ #{issue['against']}" if "against" in issue else ""
+            reason = issue["reason"]
+            show(f"  #{issue['slot']}{against} · " + label(MESSAGES.get(reason, (reason, reason))))
+    if report["firstDifference"]:
+        show(label(("首次不同", "First difference")) + f" #{report['firstDifference']}")
+    for slot in report["differentSlots"]:
+        for name, side in (("A", report["before"]), ("B", report["after"])):
+            rows = side["rows"]
+            value = label(("无此项", "Absent"))
+            if slot < len(rows):
+                row = rows[slot]
+                value = label(VERDICTS[row["status"]]) + " · " + row["snapshotSha256"]
+                if "duplicateOf" in row:
+                    value += label((" · 重复 #", " · Duplicate of #")) + str(row["duplicateOf"])
+            show(f"#{slot} {name} · {value}")
+    if result["status"] == "NEEDS_REVIEW":
+        show(label(("保留两套原件，暂停写入，交人工核对。", "Keep both sets. Pause writes for manual review.")))
+    else:
+        show(label(("顺序一致不代表授权重试。", "Consistent ordering does not authorize a retry.")))
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--handoff-sha256", required=True, type=str.lower, action=Once)
+    for flag in ("--before", "--after"):
+        parser.add_argument(flag, required=True, nargs=2, action=Once, metavar=("RECORD_SHA256", "FOLDER"))
+    parser.add_argument("--summary", choices=tuple(SUMMARY))
+    args = parser.parse_args(argv)
+    try:
+        before, after = ((pin.lower(), Path(folder)) for pin, folder in (args.before, args.after))
+        result = compare_folders(args.handoff_sha256, before, after)
+    except InvalidEvidence as error:
+        result = {"status": "REJECTED", "reason": str(error)}
+    if args.summary:
+        _summary(result, args.summary)
+    print(json.dumps(result, sort_keys=True))
+    return {"CONSISTENT": 0, "NEEDS_REVIEW": 2, "INCOMPLETE": 2, "REJECTED": 3}[result["status"]]
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

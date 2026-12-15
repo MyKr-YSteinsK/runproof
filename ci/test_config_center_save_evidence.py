@@ -14,7 +14,7 @@ import unittest
 from unittest.mock import patch
 
 from demo import config_save_comparison
-from integrations.config_center import save_evidence, save_followup
+from integrations.config_center import review_diff, save_evidence, save_followup
 from integrations.config_center.save_evidence import INTENT, ROLLBACK_KIND, SNAPSHOT, InvalidEvidence, inspect_save, main
 from integrations.config_center.save_handoff import HEADER, handoff_text, verified_handoff
 from integrations.config_center.web_verify import verify_upload
@@ -822,9 +822,9 @@ class ConfigFollowUpTests(unittest.TestCase):
         self.assertEqual(result["status"], "NEEDS_REVIEW")
         self.assertNotIn("snapshotSha256", result["rows"][2])
 
-    def reception(self, snapshots):
+    def reception(self, snapshots, filename="record.json"):
         pairs = list(map(self.pair, snapshots))
-        path = self.folder / "record.json"
+        path = self.folder / filename
         _, saved, _ = self.call(pairs, "--save-record", str(path))
         return [saved["recordSha256"], self.args[4]], [path, self.handoff, self.intent_file, *(p for p, _ in pairs)]
 
@@ -1059,6 +1059,97 @@ class ConfigFollowUpTests(unittest.TestCase):
         self.assertEqual(check(encoded, snapshot={})["status"], "REJECTED")
         self.assertEqual(check([""] * 17)["reason"], "TOO_MANY_FILES")
         self.assertEqual(check("not files")["reason"], "MALFORMED_EVIDENCE")
+
+    def review_folder(self, name, snapshots):
+        pins, files = self.reception(snapshots, name + ".json")
+        folder = self.folder / name
+        folder.mkdir()
+        for i, file in enumerate(files):
+            (folder / f"{i}.data").write_bytes(file.read_bytes())
+        return pins[0], folder
+
+    def compare_reviews(self, before, after, *options):
+        args = ["--handoff-sha256", self.args[4], "--before", *map(str, before), "--after", *map(str, after)]
+        with redirect_stdout(StringIO()) as out, redirect_stderr(StringIO()) as err:
+            code = review_diff.main([*args, *options])
+        return code, json.loads(out.getvalue()), err.getvalue()
+
+    def test_review_diff_locates_the_only_replaced_snapshot_despite_equal_final_bytes(self):
+        a = self.review_folder("baseline", [self.good, self.later, self.later, self.undo, self.later])
+        b = self.review_folder("received", [self.good, self.later, self.later, self.later, self.later])
+        code, result, summary = self.compare_reviews(a, b, "--summary", "zh-CN")
+        report = result["report"]
+        self.assertEqual((code, result["status"]), (2, "NEEDS_REVIEW"))
+        self.assertEqual((report["firstDifference"], report["differentSlots"]), (4, [4]))
+        self.assertEqual(report["relation"], "CHANGED")
+        self.assertEqual(report["before"]["status"], "NEEDS_REVIEW")
+        self.assertEqual(report["after"]["status"], "CONFIRMED_COMMITTED")
+        self.assertEqual(report["after"]["rows"][4]["duplicateOf"], 2)
+        for marker in ("首次不同 #4", "#4 ↔ #1", "#4 A · 已确认回滚", "重复 #2", "暂停写入"):
+            self.assertIn(marker, summary)
+        self.assertNotIn(str(self.folder), str(result))
+
+    def test_review_diff_preserves_order_counts_and_original_under_both_directions(self):
+        self.args = self.base(self.good)
+        g, h = self.good, self.later
+        a = self.review_folder("A", [g, g, h])
+        for i, (rows, forward, backward, slots) in enumerate([
+            ([g, g, h], "SAME", "SAME", []),
+            ([g, g, h, h], "APPENDED", "TRUNCATED", [4]),
+            ([g, h], "REMOVED", "INSERTED", [2, 3]),
+            ([g, h, g], "REORDERED", "REORDERED", [2, 3]),
+            ([g, h, h], "CHANGED", "CHANGED", [2]),
+        ]):
+            b = self.review_folder(str(i), rows)
+            for x, y, relation in ((a, b, forward), (b, a, backward)):
+                code, result, summary = self.compare_reviews(x, y, "--summary", "en-US")
+                report = result["report"]
+                self.assertEqual((report["relation"], report["differentSlots"]), (relation, slots))
+                self.assertEqual(report["firstDifference"], slots[0] if slots else None)
+                self.assertEqual(code, 0 if relation in ("SAME", "APPENDED") else 2)
+                if code:
+                    self.assertIn("Pause writes", summary)
+                self.assertEqual(report["before"]["rows"][1]["duplicateOf"], 0)
+
+    def test_review_diff_never_clears_a_hold_for_an_append_or_equal_sequence(self):
+        a = self.review_folder("earlier", [self.undo, self.good])
+        b = self.review_folder("later", [self.undo, self.good, self.later])
+        for other, relation in ((a, "SAME"), (b, "APPENDED")):
+            code, result, _ = self.compare_reviews(a, other)
+            self.assertEqual((code, result["report"]["relation"]), (2, relation))
+            self.assertEqual(result["report"]["before"]["issues"][0]["against"], 1)
+
+    def test_review_diff_needs_both_originals_and_rejects_a_rehashed_claim(self):
+        a = self.review_folder("a", [self.good])
+        b = self.review_folder("b", [self.good, self.later])
+        for left, right, side in ((("0"*64, a[1]), b, "before"), (a, (a[0], b[1]), "after")):
+            code, result, _ = self.compare_reviews(left, right)
+            self.assertEqual((code, result["side"], result["status"]), (2, side, "INCOMPLETE"))
+            self.assertNotIn("report", result)
+        file = b[1] / "0.data"
+        record = json.loads(file.read_bytes())
+        record["rows"][1]["currentVersion"] = "6"
+        forged = write_json(file, record)
+        code, result, _ = self.compare_reviews(a, (forged, b[1]))
+        self.assertEqual((code, result["reason"], result["side"]), (3, "RECORD_RECOMPUTATION_MISMATCH", "after"))
+        self.assertNotIn("report", result)
+        self.args = self.base(self.good)
+        other = self.review_folder("different note", [self.good])
+        self.assertEqual(self.compare_reviews(a, other)[1]["reason"], "MISSING_ANCHORS")
+
+    def test_review_diff_rechecks_the_first_directory_after_reading_the_second(self):
+        a = self.review_folder("a", [self.good])
+        b = self.review_folder("b", [self.later])
+        original = review_diff.receive
+        def change(*args, **kwargs):
+            result = original(*args, **kwargs)
+            if args[0] == b[0]:
+                (a[1] / "added").write_bytes(b"new")
+            return result
+        with patch.object(review_diff, "receive", side_effect=change):
+            code, result, _ = self.compare_reviews(a, b)
+        self.assertEqual((code, result["reason"]), (3, "RECEIVE_FOLDER_CHANGED"))
+        self.assertNotIn("report", result)
 
     def test_receive_upload_appends_only_pinned_bytes_and_rechecks_the_old_record(self):
         pins, files = self.reception([self.good])
