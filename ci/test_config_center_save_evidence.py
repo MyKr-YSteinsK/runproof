@@ -905,6 +905,86 @@ class ConfigFollowUpTests(unittest.TestCase):
         self.assertEqual(received["rows"][1]["duplicateOf"], 0)
         self.assertEqual(received["issues"][0], {"slot": 2, "against": 0, "reason": "CONTRADICTORY_EVIDENCE"})
 
+    def test_append_rechecks_each_input_once_and_keeps_duplicates_and_conflicts(self):
+        pins, files = self.reception([self.good, self.later, self.later])
+        selected = files[:-1][::-1]
+        late = self.pair(self.undo)
+        seen = []
+        def read(path, maximum):
+            seen.append(path)
+            return path.read_bytes()
+        result = save_followup.receive(*pins, selected, append=late, read_bytes=read)
+        self.assertEqual(seen, [*selected, late[0]])
+        self.assertEqual(result["previous"], self.receive_files(pins, selected)[1])
+        self.assertEqual(result["previous"]["status"], "CONFIRMED_COMMITTED")
+        self.assertEqual(result["record"]["rows"][:-1], result["previous"]["rows"])
+        self.assertEqual(result["record"]["rows"][3]["duplicateOf"], 2)
+        self.assertEqual(result["record"]["issues"][0],
+                         {"slot": 4, "against": 1, "reason": "CONTRADICTORY_EVIDENCE"})
+        self.assertEqual((result["recordAction"], result["status"]), ("EXTENDED", "NEEDS_REVIEW"))
+
+    def test_append_saves_a_portable_record_without_replacing_any_original(self):
+        pins, files = self.reception([self.undo, self.good])
+        incoming = self.folder / "旧 记录"
+        incoming.mkdir()
+        for path in files:
+            (incoming / path.name).write_bytes(path.read_bytes())
+        old = {p: p.read_bytes() for p in incoming.iterdir()}
+        path, pin = self.pair(self.good)
+        new = self.folder / "new record.json"
+        def extend(out):
+            return self.receive_files(pins, [], "--folder", str(incoming), "--append-snapshot",
+                                      str(path), pin.upper(), "--save-as", str(out), "--summary", "zh-CN")
+        self.assertEqual(extend(incoming / new.name)[1]["reason"], "OUTPUT_IN_RECEIVE_FOLDER")
+        code, result, summary = extend(new)
+        self.assertEqual((code, result["recordAction"]), (2, "SAVED"))
+        self.assertIn("追加前 → 追加后", summary)
+        self.assertEqual(result["record"]["rows"][-1]["duplicateOf"], 2)
+        self.assertEqual(result["record"]["issues"][0], result["previous"]["issues"][0])
+        self.assertEqual(extend(new)[1]["reason"], "RECORD_ALREADY_EXISTS")
+        self.assertEqual({p: p.read_bytes() for p in incoming.iterdir()}, old)
+        self.assertEqual(sha256(new.read_bytes()).hexdigest(), result["recordSha256"])
+        self.assertEqual(json.loads(new.read_bytes()), result["record"])
+        code, replay, _ = self.receive_files([result["recordSha256"], pins[1]], [new, *files[1:]])
+        self.assertEqual((code, replay["recordAction"]), (2, "MATCHED"))
+        self.assertEqual(result["record"], {k: replay[k] for k in result["record"]})
+
+    def test_append_requires_original_recomputation_before_opening_the_new_file(self):
+        pins, files = self.reception([self.good])
+        late = self.pair(self.later)
+        def read(path, maximum):
+            self.assertNotEqual(path, late[0])
+            return path.read_bytes()
+        partial = save_followup.receive(*pins, files[:-1], append=late, read_bytes=read)
+        self.assertEqual(partial["recordAction"], "INCOMPLETE")
+        record = json.loads(files[0].read_bytes())
+        record["rows"][1]["currentVersion"] = "9"
+        forged = write_json(files[0], record)
+        with self.assertRaisesRegex(save_followup.InvalidEvidence, "RECORD_RECOMPUTATION_MISMATCH"):
+            save_followup.receive(forged, pins[1], files, append=late, read_bytes=read)
+
+    def test_append_rejects_unrelated_missing_or_untrusted_files_without_saving(self):
+        pins, files = self.reception([self.good])
+        wrong = self.pair(self.good | {"operation": self.good["operation"] | {"number": "another"}})
+        target = self.pair(self.good | {"target": self.good["target"] | {"id": "f"*32}})
+        out = self.folder / "forbidden"
+        for (path, pin), reason in [(wrong, "ORIGINAL_REQUEST_MISMATCH"), (target, "TARGET_MISMATCH"),
+                                    ((files[-1], "b"*64), "FILE_DIGEST_MISMATCH"),
+                                    ((out, "a"*64), "READBACK_UNAVAILABLE")]:
+            code, result, _ = self.receive_files(pins, files, "--append-snapshot", str(path), pin,
+                                                 "--save-as", str(out))
+            self.assertEqual((code, result["reason"]), (3, reason))
+            self.assertNotIn("record", result)
+            self.assertFalse(out.exists())
+
+    def test_append_respects_the_eight_readback_limit(self):
+        pins, files = self.reception([self.good] * 8)
+        out = self.folder / "ninth"
+        code, result, _ = self.receive_files(pins, files, "--append-snapshot", "absent", "b"*64,
+                                             "--save-as", str(out))
+        self.assertEqual((code, result["reason"]), (3, "FOLLOW_UP_LIMIT"))
+        self.assertFalse(out.exists())
+
     def test_receive_folder_rechecks_the_same_directory_after_each_change(self):
         pins, files = self.reception([self.good, self.later, self.later])
         root = self.folder / "incoming 证据"
@@ -950,8 +1030,8 @@ class ConfigFollowUpTests(unittest.TestCase):
     def test_receive_folder_discards_a_result_if_the_file_set_changes_during_read(self):
         pins, _ = self.reception([self.good])
         original = save_followup.receive
-        def add_file(*args):
-            result = original(*args)
+        def add_file(*args, **kwargs):
+            result = original(*args, **kwargs)
             self.assertEqual(result["recordAction"], "MATCHED")
             (self.folder / "new.json").write_bytes(b"new")
             return result

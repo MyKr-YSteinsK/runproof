@@ -11,7 +11,7 @@ import sys
 
 from integrations.jiuwenswarm.saved_files import read_saved_file
 from .save_evidence import (
-    MAX_ARTIFACT_BYTES, _check_file_sha256, _parse_file,
+    MAX_ARTIFACT_BYTES, _check_file_sha256, _parse_file, _pinned_bytes,
     EXIT, InvalidEvidence, Once, SUMMARY, _pinned, _read_bytes, _read_original_handoff,
     _snapshot, inspect_save, recheck_handoff_details,
 )
@@ -152,14 +152,18 @@ def _exchange(result, args, claimed):
         if _canonical(claimed) != raw:
             raise InvalidEvidence("RECORD_RECOMPUTATION_MISMATCH")
         return result | {"recordAction": "MATCHED", "recordSha256": args.check_record[1].lower()}
+    _write_new(args.save_record, raw)
+    return result | {"recordAction": "SAVED", "recordSha256": sha256(raw).hexdigest()}
+
+
+def _write_new(path, raw):
     try:
-        with args.save_record.open("xb") as output:
+        with path.open("xb") as output:
             output.write(raw)
     except FileExistsError as error:
         raise InvalidEvidence("RECORD_ALREADY_EXISTS") from error
     except OSError as error:
         raise InvalidEvidence("RECORD_WRITE_FAILED") from error
-    return result | {"recordAction": "SAVED", "recordSha256": sha256(raw).hexdigest()}
 
 
 MAX_RECEIVED_FILES = 16
@@ -211,7 +215,7 @@ def _match_files(wanted, positions, problems, *, indexed):
     return {"matched": matched, "missing": missing, "unexpected": sorted(problems, key=lambda p: p["position"])}
 
 
-def receive(record_pin, handoff_pin, files, *, read_bytes=read_saved_file):
+def receive(record_pin, handoff_pin, files, *, read_bytes=read_saved_file, append=None):
     """Resolve an unordered selection from two trusted pins, then replay the strict verifier."""
     _check_file_sha256(record_pin)
     _check_file_sha256(handoff_pin)
@@ -254,8 +258,27 @@ def receive(record_pin, handoff_pin, files, *, read_bytes=read_saved_file):
     result = review(note, note["intentSha256"], note["snapshotSha256"], pairs, read_bytes=retained)
     if any("snapshotSha256" not in row for row in result["rows"]) or _canonical(result) != _canonical(claimed):
         raise InvalidEvidence("RECORD_RECOMPUTATION_MISMATCH")
-    return result | {"recordAction": "MATCHED", "recordSha256": record_pin,
-                     "handoffSha256": handoff_pin, **matches}
+    matched = result | {"recordAction": "MATCHED", "recordSha256": record_pin,
+                        "handoffSha256": handoff_pin, **matches}
+    if append is None:
+        return matched
+
+    # Only a fully reconstructed record may be extended. Replay the very same
+    # original bytes and keep all their positions, including repeated inputs.
+    if len(pairs) >= MAX_FOLLOW_UPS:
+        raise InvalidEvidence("FOLLOW_UP_LIMIT")
+    path, pin = append
+    try:
+        sources[pin] = _pinned_bytes(path, pin, read_bytes=read_bytes)
+    except OSError as error:
+        raise InvalidEvidence("READBACK_UNAVAILABLE") from error
+    updated = review(note, note["intentSha256"], note["snapshotSha256"], [*pairs, (pin, pin)], read_bytes=retained)
+    last = updated["rows"][-1]
+    if "snapshotSha256" not in last:
+        raise InvalidEvidence(last["reason"])
+    return {"recordAction": "EXTENDED", "previous": matched, "record": updated,
+            "status": updated["status"], "reason": updated["reason"],
+            "recordSha256": sha256(_canonical(updated)).hexdigest()}
 
 
 def _inventory(folder):
@@ -279,15 +302,15 @@ def _inventory(folder):
         raise InvalidEvidence("INVALID_RECEIVE_FOLDER") from error
 
 
-def receive_folder(record_pin, handoff_pin, folder):
+def receive_folder(record_pin, handoff_pin, folder, *, append=None):
     _check_file_sha256(record_pin)
     _check_file_sha256(handoff_pin)
     entries = _inventory(folder)
     paths = sorted(entries, key=lambda p: p.name)
-    result = receive(record_pin, handoff_pin, paths)
+    result = receive(record_pin, handoff_pin, paths, append=append)
     if entries != _inventory(folder):
         raise InvalidEvidence("RECEIVE_FOLDER_CHANGED")
-    for item in result["unexpected"]:
+    for item in result.get("unexpected", []):
         item["name"] = paths[item["position"] - 1].name
     return result
 
@@ -308,6 +331,23 @@ def _file_summary(result, locale):
     print("材料未齐，暂停写入。" if zh else "Evidence incomplete. Pause writes.", file=sys.stderr)
 
 
+def _receive_args(args):
+    append = (Path(args.append_snapshot[0]), args.append_snapshot[1].lower()) if args.append_snapshot else None
+    if args.folder:
+        result = receive_folder(*args.receive, args.folder, append=append)
+    else:
+        result = receive(*args.receive, args.files or [], append=append)
+    if result["recordAction"] == "EXTENDED" and args.save_as:
+        try:
+            if args.folder and args.save_as.parent.samefile(args.folder):
+                raise InvalidEvidence("OUTPUT_IN_RECEIVE_FOLDER")
+        except OSError as error:
+            raise InvalidEvidence("RECORD_WRITE_FAILED") from error
+        _write_new(args.save_as, _canonical(result["record"]))
+        result["recordAction"] = "SAVED"
+    return result
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("intent", nargs="?", type=Path)
@@ -323,12 +363,18 @@ def main(argv=None):
                           help="verify the trusted record and recompute it from the original files")
     exchange.add_argument("--receive", nargs=2, action=Once, type=str.lower, metavar=("RECORD_SHA256", "HANDOFF_SHA256"),
                           help="match unordered files and recompute the pinned record")
+    parser.add_argument("--append-snapshot", action=Once, nargs=2, metavar=("FILE", "SHA256"),
+                        help="after a complete --receive, check one separately pinned readback")
+    parser.add_argument("--save-as", action=Once, type=Path,
+                        help="save the extended review as a new file outside the received folder")
     sources = parser.add_mutually_exclusive_group()
     sources.add_argument("--files", action="extend", nargs="+", type=Path, metavar="FILE",
                          help="with --receive, select the record, handoff, intent and snapshots in any order")
     sources.add_argument("--folder", action=Once, type=Path,
                          help="with --receive, recheck one flat folder of up to 16 evidence files")
     args = parser.parse_args(argv)
+    if (args.append_snapshot and not args.receive) or (args.save_as and not args.append_snapshot):
+        parser.error("--append-snapshot requires --receive and --save-as requires --append-snapshot")
     if args.receive:
         if any((args.intent, args.handoff, args.handoff_sha256 is not None, args.snapshot, args.follow_up)):
             parser.error("--receive takes the original evidence through --files or --folder")
@@ -336,8 +382,7 @@ def main(argv=None):
         parser.error("supply intent, --handoff, --handoff-sha256 and --follow-up, or use --receive")
     try:
         if args.receive:
-            result = (receive_folder(*args.receive, args.folder) if args.folder
-                      else receive(*args.receive, args.files or []))
+            result = _receive_args(args)
         else:
             claimed = _read_record(args.check_record) if args.check_record else None
             note = _read_original_handoff(args)
@@ -346,6 +391,11 @@ def main(argv=None):
         if args.summary:
             if args.receive and result["recordAction"] == "INCOMPLETE":
                 _file_summary(result, args.summary)
+            elif "previous" in result:
+                previous = result["previous"]
+                title = "追加前 → 追加后" if args.summary == "zh-CN" else "Before → after"
+                print(f"{title} · {previous['status']} → {result['status']}", file=sys.stderr)
+                _summary(result["record"], args.summary)
             else:
                 _summary(result, args.summary)
             if "recordAction" in result:
