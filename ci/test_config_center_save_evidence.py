@@ -822,6 +822,89 @@ class ConfigFollowUpTests(unittest.TestCase):
         self.assertEqual(result["status"], "NEEDS_REVIEW")
         self.assertNotIn("snapshotSha256", result["rows"][2])
 
+    def reception(self, snapshots):
+        pairs = list(map(self.pair, snapshots))
+        path = self.folder / "record.json"
+        _, saved, _ = self.call(pairs, "--save-record", str(path))
+        return [saved["recordSha256"], self.args[4]], [path, self.handoff, self.intent_file, *(p for p, _ in pairs)]
+
+    def receive_files(self, pins, files, *options):
+        args = ["--receive", *pins, *options, *(["--files", *map(str, files)] if files else [])]
+        with redirect_stdout(StringIO()) as out, redirect_stderr(StringIO()) as err:
+            code = save_followup.main(args)
+        return code, json.loads(out.getvalue()), err.getvalue()
+
+    def test_receive_config_record_rebuilds_order_and_reuses_one_copy(self):
+        pins, files = self.reception([self.good, self.later, self.later])
+        selected = files[:-1][::-1]
+        seen = []
+        def read(path, maximum):
+            self.assertNotIn(path, seen)
+            seen.append(path)
+            return path.read_bytes()
+        result = save_followup.receive(*pins, selected, read_bytes=read)
+        self.assertEqual(seen, selected)
+        self.assertEqual(result["recordAction"], "MATCHED")
+        self.assertEqual([m["position"] for m in result["matched"]], [5, 4, 3, 2, 1, 1])
+        self.assertEqual(result["rows"], json.loads(files[0].read_bytes())["rows"])
+        self.assertEqual(self.receive_files([p.upper() for p in pins], files)[0], 0)
+        self.assertEqual(self.receive_files(pins, selected)[1], result)
+
+    def test_receive_config_record_locates_missing_and_unrelated_files_without_verdict(self):
+        pins, files = self.reception([self.good, self.later, self.later])
+        other, _ = self.pair(self.undo)
+        code, result, human = self.receive_files(pins, [*files[:2], files[3], other, files[3],
+                                                       self.folder / "missing"], "--summary", "zh-CN")
+        self.assertEqual((code, result["recordAction"]), (2, "INCOMPLETE"))
+        self.assertEqual([(e["role"], e.get("slot")) for e in result["missing"]],
+                         [("intent", None), ("followUp", 2), ("followUp", 3)])
+        self.assertEqual([e["reason"] for e in result["unexpected"]],
+                         ["FILE_NOT_LISTED", "EXTRA_COPY", "FILE_UNAVAILABLE"])
+        self.assertIn("缺少 补件 #2", human)
+        self.assertNotIn("CONFIRMED", str(result) + human)
+        self.assertNotIn("rows", result)
+        self.assertNotIn(str(self.folder), str(result))
+        self.assertEqual(self.receive_files(pins, files + [other])[0], 2)
+
+    def test_receive_config_record_authenticates_both_anchors_before_disclosing_requirements(self):
+        pins, files = self.reception([self.good])
+        for index, role in enumerate(("record", "handoff")):
+            changed = pins.copy()
+            changed[index] = "f"*64
+            code, result, _ = self.receive_files(changed, files)
+            self.assertEqual(code, 2)
+            self.assertEqual(result["reason"], "MISSING_ANCHORS")
+            self.assertEqual(result["missing"], [{"role": role, "sha256": "f"*64}])
+            self.assertNotIn(self.intent_pin, str(result))
+        self.assertEqual(self.receive_files(pins, [])[1]["matched"], [])
+        self.assertEqual(self.receive_files([pins[0]] * 2, files)[0], 3)
+        self.assertEqual(self.receive_files(pins, files * 5)[1]["reason"], "TOO_MANY_FILES")
+        with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+            save_followup.main([*self.args, "--receive", *pins])
+
+    def test_receive_config_record_rejects_forged_record_and_wrong_original(self):
+        pins, files = self.reception([self.good, self.later])
+        record = json.loads(files[0].read_bytes())
+        for field, value in (("slot", True), ("snapshotSha256", []), ("currentVersion", "9")):
+            forged = deepcopy(record)
+            forged["rows"][1][field] = value
+            new = write_json(files[0], forged)
+            code, result, _ = self.receive_files([new, pins[1]], files)
+            self.assertEqual(code, 3)
+            self.assertNotIn("rows", result)
+        other = write_json(files[0], record | {"requestNumber": "unrelated"})
+        self.assertEqual(self.receive_files([other, pins[1]], files[:2])[1]["reason"], "RECORD_HANDOFF_MISMATCH")
+
+    def test_receive_config_record_preserves_original_slot_and_dispute(self):
+        self.args = self.base(self.good)
+        pins, files = self.reception([self.good, self.undo])
+        partial = self.receive_files(pins, files[:3])[1]
+        self.assertEqual([r["slot"] for r in partial["missing"]], [0, 1, 2])
+        code, received, _ = self.receive_files(pins, files[::-1])
+        self.assertEqual((code, received["recordAction"]), (2, "MATCHED"))
+        self.assertEqual(received["rows"][1]["duplicateOf"], 0)
+        self.assertEqual(received["issues"][0], {"slot": 2, "against": 0, "reason": "CONTRADICTORY_EVIDENCE"})
+
     def test_single_save_cli_refuses_silent_replacement_of_a_snapshot_or_pin(self):
         for flag in ("--additional-snapshot", "--additional-snapshot-sha256", "--snapshot", "--handoff"):
             with redirect_stderr(StringIO()) as err, self.assertRaises(SystemExit) as failure:

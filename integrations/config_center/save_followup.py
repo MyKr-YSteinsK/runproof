@@ -7,11 +7,13 @@ import json
 from pathlib import Path
 import sys
 
+from integrations.jiuwenswarm.saved_files import read_saved_file
 from .save_evidence import (
+    MAX_ARTIFACT_BYTES, _check_file_sha256, _parse_file,
     EXIT, InvalidEvidence, Once, SUMMARY, _pinned, _read_bytes, _read_original_handoff,
     _snapshot, inspect_save, recheck_handoff_details,
 )
-from .save_handoff import verified_handoff
+from .save_handoff import parse_handoff, verified_handoff
 
 MAX_FOLLOW_UPS = 8
 SCHEMA = "rpf-config-save-followup-v1"
@@ -158,27 +160,153 @@ def _exchange(result, args, claimed):
     return result | {"recordAction": "SAVED", "recordSha256": sha256(raw).hexdigest()}
 
 
+MAX_RECEIVED_FILES = 16
+
+
+def _requirements(claimed, note):
+    """Use pinned identities to locate files. No business conclusion is accepted here."""
+    if not isinstance(claimed, dict) or claimed.get("schema") != SCHEMA:
+        raise InvalidEvidence("INVALID_REVIEW_RECORD")
+    if any(claimed.get(key) != note[key] for key in ("intentSha256", "requestNumber", "beforeVersion")):
+        raise InvalidEvidence("RECORD_HANDOFF_MISMATCH")
+    rows = claimed.get("rows")
+    if not isinstance(rows, list) or not 2 <= len(rows) <= MAX_FOLLOW_UPS + 1:
+        raise InvalidEvidence("INVALID_REVIEW_RECORD")
+    wanted = [{"role": "intent", "sha256": note["intentSha256"]}]
+    for slot, row in enumerate(rows):
+        if (not isinstance(row, dict) or type(row.get("slot")) is not int or row["slot"] != slot
+                or "snapshotSha256" not in row):
+            raise InvalidEvidence("INVALID_REVIEW_RECORD")
+        pin = row["snapshotSha256"]
+        if not slot:
+            if any(row.get(key) != note[key] or key not in row
+                   for key in ("snapshotSha256", "status", "reason", "originalVersion", "currentVersion")):
+                raise InvalidEvidence("RECORD_HANDOFF_MISMATCH")
+            if pin is None:
+                continue
+        _check_file_sha256(pin)
+        if pin == note["intentSha256"]:
+            raise InvalidEvidence("INVALID_REVIEW_RECORD")
+        wanted.append({"role": "followUp" if slot else "snapshot", "slot": slot, "sha256": pin})
+    return wanted
+
+
+def _match_files(wanted, positions, problems, *, indexed):
+    missing, matched, counts = [], [], {}
+    for item in wanted:
+        pin = item["sha256"]
+        found = positions.get(pin)
+        if not found:
+            missing.append(item)
+            continue
+        index = counts.get(pin, 0)
+        counts[pin] = index + 1
+        matched.append(item | {"position": found[index] if index < len(found) else found[0]})
+    if indexed:
+        for pin, found in positions.items():
+            for pos in found[counts.get(pin, 0):]:
+                problems.append({"position": pos, "reason": "EXTRA_COPY" if pin in counts else "FILE_NOT_LISTED"})
+    return {"matched": matched, "missing": missing, "unexpected": sorted(problems, key=lambda p: p["position"])}
+
+
+def receive(record_pin, handoff_pin, files, *, read_bytes=read_saved_file):
+    """Resolve an unordered selection from two trusted pins, then replay the strict verifier."""
+    _check_file_sha256(record_pin)
+    _check_file_sha256(handoff_pin)
+    if record_pin == handoff_pin:
+        raise InvalidEvidence("SAME_ANCHOR")
+    if len(files) > MAX_RECEIVED_FILES:
+        raise InvalidEvidence("TOO_MANY_FILES")
+    sources, positions, problems = {}, {}, []
+    for pos, path in enumerate(files, 1):
+        try:
+            raw = read_bytes(path, MAX_ARTIFACT_BYTES)
+            if len(raw) > MAX_ARTIFACT_BYTES:
+                raise InvalidEvidence("FILE_TOO_LARGE")
+        except (OSError, InvalidEvidence) as error:
+            problems.append({"position": pos, "reason": str(error) if isinstance(error, InvalidEvidence)
+                             else "FILE_UNAVAILABLE"})
+            continue
+        pin = sha256(raw).hexdigest()
+        positions.setdefault(pin, []).append(pos)
+        sources.setdefault(pin, raw)
+
+    wanted = [{"role": "record", "sha256": record_pin}, {"role": "handoff", "sha256": handoff_pin}]
+    indexed = record_pin in sources and handoff_pin in sources
+    if indexed:
+        try:
+            note = parse_handoff(sources[handoff_pin])
+        except ValueError as error:
+            raise InvalidEvidence("MALFORMED_HANDOFF") from error
+        claimed = _parse_file(sources[record_pin])
+        wanted.extend(_requirements(claimed, note))
+    matches = _match_files(wanted, positions, problems, indexed=indexed)
+    if matches["missing"] or matches["unexpected"]:
+        return {"status": "NEEDS_REVIEW", "reason": "INCOMPLETE_FILES" if indexed else "MISSING_ANCHORS",
+                "recordAction": "INCOMPLETE", **matches}
+
+    def retained(pin, maximum):
+        return sources[pin]
+
+    pairs = [(item["sha256"], item["sha256"]) for item in wanted if item["role"] == "followUp"]
+    result = review(note, note["intentSha256"], note["snapshotSha256"], pairs, read_bytes=retained)
+    if any("snapshotSha256" not in row for row in result["rows"]) or _canonical(result) != _canonical(claimed):
+        raise InvalidEvidence("RECORD_RECOMPUTATION_MISMATCH")
+    return result | {"recordAction": "MATCHED", "recordSha256": record_pin,
+                     "handoffSha256": handoff_pin, **matches}
+
+
+def _file_summary(result, locale):
+    zh = locale == "zh-CN"
+    labels = {"intent": "原意图", "snapshot": "原快照", "record": "调查记录", "handoff": "交接说明",
+              "followUp": "补件"}
+    for item in result["missing"]:
+        role = labels[item["role"]] if zh else item["role"]
+        slot = f" #{item['slot']}" if "slot" in item else ""
+        print(f"{'缺少' if zh else 'Missing'} {role}{slot} · {item['sha256']}", file=sys.stderr)
+    for item in result["unexpected"]:
+        print(f"{'所选文件' if zh else 'Selected file'} {item['position']} · {item['reason']}", file=sys.stderr)
+    if result["reason"] == "MISSING_ANCHORS":
+        print("先核对调查记录与交接说明的指纹。" if zh else "Check the record and handoff digests first.", file=sys.stderr)
+    print("材料未齐，暂停写入。" if zh else "Evidence incomplete. Pause writes.", file=sys.stderr)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("intent", type=Path)
-    parser.add_argument("--handoff", action=Once, type=Path, required=True)
-    parser.add_argument("--handoff-sha256", action=Once, type=str.lower, required=True)
+    parser.add_argument("intent", nargs="?", type=Path)
+    parser.add_argument("--handoff", action=Once, type=Path)
+    parser.add_argument("--handoff-sha256", action=Once, type=str.lower)
     parser.add_argument("--snapshot", action=Once, type=Path, help="original snapshot listed in the handoff")
-    parser.add_argument("--follow-up", action="append", nargs=2, metavar=("FILE", "SHA256"), required=True,
+    parser.add_argument("--follow-up", action="append", nargs=2, metavar=("FILE", "SHA256"),
                         help="supply 1 to 8 readbacks in order with independent digests")
     parser.add_argument("--summary", choices=tuple(SUMMARY))
     exchange = parser.add_mutually_exclusive_group()
     exchange.add_argument("--save-record", action=Once, type=Path, help="create a new portable review record")
     exchange.add_argument("--check-record", action=Once, nargs=2, metavar=("FILE", "SHA256"),
                           help="verify the trusted record and recompute it from the original files")
+    exchange.add_argument("--receive", nargs=2, action=Once, type=str.lower, metavar=("RECORD_SHA256", "HANDOFF_SHA256"),
+                          help="match unordered files and recompute the pinned record")
+    parser.add_argument("--files", action="extend", nargs="+", type=Path, metavar="FILE",
+                        help="with --receive, select the record, handoff, intent and snapshots in any order")
     args = parser.parse_args(argv)
+    if args.receive:
+        if any((args.intent, args.handoff, args.handoff_sha256 is not None, args.snapshot, args.follow_up)):
+            parser.error("--receive takes the original evidence through --files only")
+    elif args.files or not (args.intent and args.handoff and args.handoff_sha256 and args.follow_up):
+        parser.error("supply intent, --handoff, --handoff-sha256 and --follow-up, or use --receive with --files")
     try:
-        claimed = _read_record(args.check_record) if args.check_record else None
-        note = _read_original_handoff(args)
-        result = review(note, args.intent, args.snapshot, [(Path(p), pin.lower()) for p, pin in args.follow_up])
-        result = _exchange(result, args, claimed)
+        if args.receive:
+            result = receive(*args.receive, args.files or [])
+        else:
+            claimed = _read_record(args.check_record) if args.check_record else None
+            note = _read_original_handoff(args)
+            result = review(note, args.intent, args.snapshot, [(Path(p), pin.lower()) for p, pin in args.follow_up])
+            result = _exchange(result, args, claimed)
         if args.summary:
-            _summary(result, args.summary)
+            if args.receive and result["recordAction"] == "INCOMPLETE":
+                _file_summary(result, args.summary)
+            else:
+                _summary(result, args.summary)
             if "recordAction" in result:
                 print(result["recordAction"], result.get("recordSha256", ""), file=sys.stderr)
     except OSError:
