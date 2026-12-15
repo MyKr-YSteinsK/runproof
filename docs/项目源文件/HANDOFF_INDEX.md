@@ -2,6 +2,17 @@
 
 从 [当前状态](../project/CURRENT_STATE.md) 读取主线检查、已验收能力和下一轮工作。首次接手先查 [根规则](../../AGENTS.md)。现行采证和历史版本的来源见 [阶段报告](../project/STAGE_CLOSEOUT.md#2026-12-10-收口) 和 [维护归档](../history/MAINTENANCE_ARCHIVE.md)。
 
+## 本机整理混放文件
+
+[操作手册](RUNBOOK.md#在本机整理混放的文件) · [RPF-520](https://github.com/MyKr-YSteinsK/runproof/issues/409)。以下位置相对本机 `.local/rpf-520/`。
+
+| 要复查的内容 | 文件 |
+| --- | --- |
+| 旧版选入 12 份材料后的提示及请求 | `before-page.json`、`mixed.log` |
+| 同名异件、清单过滤、单独核对报告 | `zh-receiver.json`、`zh-receiver-mixed.png`、`zh-verify.log` |
+| 补件后按钮位置变化、延迟读取与回归 | `browser-final.log`、`geometry.log`、`browser-verified.log` 中的 RPF-520 |
+| 新接收目录、提交、线上测试与覆盖资料 | `occurrence-checks.json`、`delivery.json`、`evidence-index.json` |
+
 ## 核对收到的差异报告
 
 [操作手册](RUNBOOK.md#核对收到的差异报告) · [RPF-519](https://github.com/MyKr-YSteinsK/runproof/issues/408)。本机证据相对 `.local/rpf-519/`。

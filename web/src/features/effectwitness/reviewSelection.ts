@@ -1,0 +1,62 @@
+import { matchesFollowUps } from "./ConfigFollowUps";
+import type { PinnedFile, Receipt } from "./configReceipt";
+import { configSaveFingerprint as fingerprint, parseConfigSaveHandoff } from "./configSaveHandoff";
+
+type Entry = Receipt["missing"][number];
+export type ReviewInput = PinnedFile & { name: string };
+export type ReviewPins = { record: string; handoff: string };
+
+function decode(file: PinnedFile) {
+  return new TextDecoder("utf-8", { fatal: true }).decode(file.bytes);
+}
+
+function readJson(file: PinnedFile) {
+  try { return JSON.parse(decode(file)); } catch { return null; }
+}
+
+// A schema tag can keep a report out of the originals. It cannot establish a match.
+export function isDifferenceReport(file: PinnedFile) {
+  return readJson(file)?.schema === "rpf-config-review-diff-v1";
+}
+
+function indexEntries(record: ReviewInput, handoff: ReviewInput): Entry[] | null {
+  const note = parseConfigSaveHandoff(decode(handoff));
+  const data = readJson(record);
+  if (!note || !Array.isArray(data?.rows) || data.rows.length < 2 || data.rows.length > 9) return null;
+  const pins: string[] = data.rows.slice(1).map((row: { snapshotSha256?: unknown } | null) => row?.snapshotSha256);
+  if (pins.some(pin => typeof pin !== "string" || !fingerprint.test(pin) || pin === note.intentSha256)
+      || note.snapshotSha256 === note.intentSha256 || !matchesFollowUps(data, note, pins)) return null;
+
+  const entries: Entry[] = [{ role: "intent", sha256: note.intentSha256 }];
+  if (note.snapshotSha256) entries.push({ role: "snapshot", slot: 0, sha256: note.snapshotSha256 });
+  pins.forEach((sha256, i) => entries.push({ role: "followUp", slot: i + 1, sha256 }));
+  return entries;
+}
+
+// Only the two independently supplied pins can unlock the list of expected files.
+// Keep every referenced slot even when one file serves several positions.
+export function reviewSelection(inputs: ReviewInput[], pins: ReviewPins) {
+  const wanted: Entry[] = [{ role: "record", sha256: pins.record }, { role: "handoff", sha256: pins.handoff }];
+  const record = inputs.find(f => f.sha256 === pins.record);
+  const handoff = inputs.find(f => f.sha256 === pins.handoff);
+  let state: "waiting" | "invalid" | "indexed" = "waiting";
+  if (record && handoff) {
+    const entries = indexEntries(record, handoff);
+    state = entries ? "indexed" : "invalid";
+    if (entries) wanted.push(...entries);
+  }
+  const first = new Map<string, number>();
+  const keep: number[] = [];
+  const items = inputs.map((file, index) => {
+    const { name, sha256 } = file;
+    const entries = wanted.filter(entry => entry.sha256 === sha256);
+    const duplicate = first.get(sha256);
+    if (duplicate === undefined) first.set(sha256, index);
+    const collision = inputs.some(f => f.name === name && f.sha256 !== sha256);
+    const report = isDifferenceReport(file);
+    if (state === "indexed" && entries.length && duplicate === undefined && !report) keep.push(index);
+    return { sha256, entries, duplicate, collision, report };
+  });
+  const missing = wanted.filter(entry => !first.has(entry.sha256));
+  return { state, items, keep, missing };
+}

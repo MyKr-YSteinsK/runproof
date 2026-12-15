@@ -12,9 +12,13 @@ export type Receipt = {
 };
 export type PinnedFile = { bytes: ArrayBuffer; sha256: string };
 
-export async function readFile(file: File) {
+export async function readPinnedFile(file: File): Promise<PinnedFile> {
   const bytes = await file.arrayBuffer();
-  const sha256 = await evidenceSha256(bytes);
+  return { bytes, sha256: await evidenceSha256(bytes) };
+}
+
+export async function readFile(file: File) {
+  const { bytes, sha256 } = await readPinnedFile(file);
   let binary = "";
   for (const byte of new Uint8Array(bytes)) binary += String.fromCharCode(byte);
   return { bytes, sha256, encoded: btoa(binary) };

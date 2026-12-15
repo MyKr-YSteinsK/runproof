@@ -2,7 +2,9 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { statusNames } from "./ConfigFollowUps";
 import { ConfigOccurrences, selectedNames, type LocatedDifference } from "./ConfigOccurrences";
 import { CopyVerificationCommand } from "./CopyVerificationCommand";
-import { readFile } from "./configReceipt";
+import { readFile, type Receipt } from "./configReceipt";
+import { ReviewFiles, roleName, useSelection } from "./ReviewFiles";
+import { isDifferenceReport } from "./reviewSelection";
 import { configSaveFingerprint as fingerprint } from "./configSaveHandoff";
 import { downloadEvidence } from "./evidenceDownload";
 import { requestLocalProduct } from "./productLocalApi";
@@ -76,14 +78,15 @@ export function ConfigReviewDiff({ originals, pins, onBack, label, explain }: La
 }) {
   const [pin, setPin] = useState("");
   const [files, setFiles] = useState<File[]>([]);
-  const [received, setReceived] = useState<{ file?: File; pin: string }>();
+  const [received, setReceived] = useState<{ file?: File; pin: string; moved?: boolean }>();
   const [checked, setChecked] = useState<Result>();
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const active = useRef<AbortController | null>(null);
   useEffect(() => () => active.current?.abort(), []);
+  const preview = useSelection(files, { record: pin, handoff: pins.handoff });
   const valid = fingerprint.test(pin) && pin !== pins.handoff;
-  const ready = valid && files.length > 0 && (!received || (received.file && fingerprint.test(received.pin)));
+  const ready = valid && files.length > 0 && preview !== undefined && (!received || (received.file && fingerprint.test(received.pin)));
 
   function clear() {
     active.current?.abort();
@@ -115,6 +118,8 @@ export function ConfigReviewDiff({ originals, pins, onBack, label, explain }: La
         return setMessage(label("报告与所选原件重复。请把报告从原件中移除，并核对所选文件。",
           "The report duplicates a selected original. Remove the report from the originals and check the selection."));
       }
+      if (before.some(isDifferenceReport) || after.some(isDifferenceReport)) return setMessage(label(
+        "请将差异报告移到报告栏或从原件中移除。", "Move the difference report to the report field or remove it from the originals."));
       const body = JSON.stringify({ compare: {
         handoffSha256: pins.handoff,
         before: { recordSha256: pins.record, files: before.map(file => file.encoded) },
@@ -128,8 +133,11 @@ export function ConfigReviewDiff({ originals, pins, onBack, label, explain }: La
       signal.throwIfAborted();
       const side = reply?.side === "before" ? "A" : reply?.side === "after" ? "B" : "";
       if (reply?.status === "INCOMPLETE") {
-        const missing = reply.missing.map((item: { sha256: string }) => item.sha256).join(" · ");
-        const extra = reply.unexpected.map((item: { position: number }) => "#" + item.position).join(", ");
+        const missing = reply.missing.map((item: Receipt["missing"][number]) =>
+          roleName(label, item) + " · " + item.sha256).join(" / ");
+        const extra = reply.unexpected.map((item: Receipt["unexpected"][number]) =>
+          "#" + item.position + " " + (item.reason === "EXTRA_COPY" ? label("多余副本", "Extra copy")
+            : label("不在清单内或无法读取", "Unlisted or unreadable file"))).join(", ");
         return setMessage([side + label(" 组材料不齐。", " files incomplete."),
           missing && label("缺少 ", "Missing ") + missing, extra && label("请检查所选文件 ", "Check selection ") + extra,
           side === "A" && label("请返回接收页重选 A。", "Return to the receiver to reselect A.")].filter(Boolean).join(" "));
@@ -178,11 +186,16 @@ export function ConfigReviewDiff({ originals, pins, onBack, label, explain }: La
       {received && <>
         <p>{label("把报告单独选在这里，勿混入 A 或 B。请从可信渠道另取指纹。报告仅在浏览器内核对。",
           "Select the report here, outside A and B. Obtain its digest independently. The report stays in this browser.")}</p>
-        <label>{label("差异报告文件", "Difference report file")}
+        {received.moved && received.file ? <div>
+          {label("待核报告", "Report to check")} · <bdi>{received.file.name}</bdi>{" "}
+          <button type="button" onClick={() => { clear(); setReceived({ pin: "" }); }}>
+            {label("重选报告", "Replace report")}</button>
+        </div> : <label>{label("差异报告文件", "Difference report file")}
           <input type="file" name="receivedReport"
-            onChange={e => { clear(); setReceived({ ...received, file: e.target.files?.[0] }); }} /></label>
+            onChange={e => { clear(); setReceived({ ...received, file: e.target.files?.[0] }); }} /></label>}
         <label>{label("差异报告的可信 SHA-256", "Trusted SHA-256 of the difference report")}
           <input type="text" name="receivedReportPin" value={received.pin} autoComplete="off" spellCheck={false}
+            autoFocus={received.moved}
             onChange={e => { clear(); setReceived({ ...received, pin: e.target.value.trim().toLowerCase() }); }} /></label>
         {received.pin && !fingerprint.test(received.pin) && <p role="alert">{label(
           "请填写完整的 64 位报告指纹。", "Enter the full 64-character report digest.")}</p>}
@@ -201,9 +214,13 @@ export function ConfigReviewDiff({ originals, pins, onBack, label, explain }: La
         if (next.some(f => f.size > 32768)) return setMessage(explain("FILE_TOO_LARGE"));
         setFiles(next);
       }} /></label>
-    <ol>{files.map((file, index) => <li key={index}><div>{file.name}
-      <button type="button" onClick={() => { clear(); setFiles(files.filter((_, i) => i !== index)); }}>
-        {label("移除", "Remove")} B #{index + 1}</button></div></li>)}</ol>
+    <ReviewFiles groupB label={label} files={files} preview={preview}
+      edit={next => { clear(); setFiles(next); }}
+      useReport={received?.file ? undefined : (file, remaining) => {
+        clear();
+        setFiles(remaining);
+        setReceived({ file, pin: received?.pin ?? "", moved: true });
+      }} />
     <div className="ca-actions">
       <button type="submit" disabled={busy || !ready}>{received
         ? label("从原件重算并核对报告", "Recompute and check report")

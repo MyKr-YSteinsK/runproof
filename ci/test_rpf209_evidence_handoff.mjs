@@ -231,7 +231,7 @@ async function browserScratch(task) {
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
   assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261",
     "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
-    "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513", "rpf-516", "rpf-519"].includes(scratchTask));
+    "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513", "rpf-516", "rpf-519", "rpf-520"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
   await mkdir(scratchParent, { recursive: true });
   assert.equal(await realpath(scratchParent), scratchParent);
@@ -1460,7 +1460,13 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
   const shared = [later.file, intent.file, downloadedInitial.path];
   await fill(receiver, "recordPin", resolved.pin);
   await fill(receiver, "handoffPin", downloadedInitial.hash);
+  const unsortedPosts = await count(receiver);
   await addFiles([...shared, resolved.file, wrongRequest.file]);
+  await has(receiver, "Needed Follow-up #1");
+  await has(receiver, "Outside this review");
+  await has(receiver, "Follow-up #2 · Follow-up #3");
+  assert.equal(await count(receiver), unsortedPosts);
+  await noResult();
   await recompute();
   await has(receiver, "Missing Follow-up #1");
   await has(receiver, snapshot.hash);
@@ -1507,6 +1513,7 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
   await addOther(receivedFiles.slice(0, -1));
   await compareReviews();
   await has(receiver, "B files incomplete.");
+  await has(receiver, "Missing Follow-up #1");
   await has(receiver, snapshot.hash);
   await noResult();
   await addOther([snapshot.file]);
@@ -1629,6 +1636,58 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
   await until("obsolete report check read", () => receiver.evaluate("window.supplementRead === true"));
   await noResult();
   t.diagnostic("RPF-519 received report verified locally, re-pinned changes refused, stale match cleared, manual hold preserved");
+
+  await receiver.evaluate("window.holdComparison = false");
+  const beforeSorting = await count(receiver);
+  const mixedFolder = join(scratch, "mixed");
+  await mkdir(mixedFolder);
+  const collision = join(mixedFolder, "later snapshot.json");
+  await writeFile(collision, await readFile(wrongRequest.file));
+  await addOther([collision, intent.file, diffPath]);
+  await has(receiver, "Same name, different contents");
+  await has(receiver, "Same contents as #2");
+  await has(receiver, "Possible difference report. Check separately.");
+  await noResult();
+  await compareReviews();
+  await has(receiver, "Move the difference report to the report field");
+  await receiver.click(buttons, "Move to report field #8");
+  assert.equal(await checkDisabled(), true);
+  assert.equal(await receiver.evaluate("document.querySelector('[name=receivedReportPin]').value"), "");
+  await has(receiver, "Keep only 5 required files");
+  await receiver.click(buttons, "Keep only 5 required files");
+  await fill(receiver, "receivedReportPin", diffPin);
+  assert.equal(await count(receiver), beforeSorting);
+  await checkReport();
+  await has(receiver, "Received report matches the recomputed bytes");
+  await has(receiver, "Keep both sets. Pause writes for manual review.");
+  assert.equal(await count(receiver), beforeSorting + 1);
+  assert.deepEqual(await receiver.evaluate("configPosts.at(-1).body.compare"), comparedBody);
+  await toggleReport();
+  await noResult();
+
+  // Release an old mixed preview after selection has already changed.
+  await receiver.evaluate(`(() => {
+    const read = File.prototype.arrayBuffer;
+    File.prototype.arrayBuffer = function() {
+      if (this.name !== ${JSON.stringify(diffName)}) return read.call(this);
+      File.prototype.arrayBuffer = read;
+      return read.call(this).then(bytes => new Promise(resolve => {
+        window.resumeSorting = () => { resolve(bytes); setTimeout(() => window.sortedLate = true, 0); };
+      }));
+    };
+    return true;
+  })()`);
+  await addOther([diffPath]);
+  await until("local preview delayed", () => receiver.evaluate("typeof resumeSorting === 'function'"));
+  assert.equal(await checkDisabled(), true);
+  await receiver.click(buttons, "Remove B #6");
+  await has(receiver, "Follow-up #2 · Follow-up #3");
+  await receiver.evaluate("resumeSorting(); true");
+  await until("old selection released", () => receiver.evaluate("window.sortedLate === true"));
+  assert.ok(!(await read(receiver, ".ca-file-selection")).includes("Possible difference report"));
+  assert.equal(await count(receiver), beforeSorting + 1);
+  t.diagnostic("RPF-520 mixed files sorted locally, misplaced report isolated, late preview discarded and original hold reproduced");
+
   await receiver.evaluate("window.deliverSupplement = undefined; window.supplementRead = false; window.holdComparison = true");
   await compareReviews();
   await until("comparison held", () => receiver.evaluate("typeof deliverSupplement === 'function'"));

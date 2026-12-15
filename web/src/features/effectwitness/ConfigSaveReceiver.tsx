@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { FollowUpResults } from "./ConfigFollowUps";
 import { ConfigReviewDiff } from "./ConfigReviewDiff";
+import { ReviewFiles, roleName, useSelection } from "./ReviewFiles";
+import { isDifferenceReport } from "./reviewSelection";
 import { configSaveFingerprint as fingerprint } from "./configSaveHandoff";
 import { folderCommand, readExtension, readFile, readReceipt, type Receipt } from "./configReceipt";
 import { CopyVerificationCommand } from "./CopyVerificationCommand";
@@ -21,15 +23,10 @@ export function ConfigSaveReceiver({ label, explain }: { label: Label; explain: 
   const active = useRef<AbortController | null>(null);
   useEffect(() => () => active.current?.abort(), []);
   const zh = label("zh", "en") === "zh";
+  const preview = useSelection(files, pins);
   const originalCommand = folderCommand(pins.record, pins.handoff, zh);
+  const ready = originalCommand && files.length > 0 && preview !== undefined;
   const command = addition ? folderCommand(result?.extension?.file?.sha256 ?? "", pins.handoff, zh) : originalCommand;
-  const roles = {
-    intent: label("原意图", "Intent"), snapshot: label("原快照", "Original snapshot"),
-    record: label("调查记录", "Review record"), handoff: label("交接说明", "Handoff"),
-    followUp: label("补件", "Follow-up"),
-  };
-  const role = (item: Receipt["missing"][number]) =>
-    roles[item.role] + (item.slot === undefined ? "" : " #" + item.slot);
   function clear(next?: Addition) {
     active.current?.abort();
     active.current = null;
@@ -50,7 +47,7 @@ export function ConfigSaveReceiver({ label, explain }: { label: Label; explain: 
   async function verify(event: FormEvent) {
     event.preventDefault();
     clear(addition);
-    if (!originalCommand || !files.length) return;
+    if (!ready) return;
     if (addition) {
       if (!addition.file || !fingerprint.test(addition.pin)) return setError(label(
         "请选择新快照并填写独立取得的完整 SHA-256。", "Choose a new snapshot and enter its trusted SHA-256."));
@@ -66,6 +63,8 @@ export function ConfigSaveReceiver({ label, explain }: { label: Label; explain: 
       const extra = addition?.file && await readFile(addition.file);
       signal.throwIfAborted();
       if (extra && extra.sha256 !== addition?.pin) return setError(explain("FILE_DIGEST_MISMATCH"));
+      if (inputs.some(isDifferenceReport) || (extra && isDifferenceReport(extra))) return setError(label(
+        "请移出差异报告，在对照两份调查时单独核对。", "Remove the difference report and check it separately when comparing reviews."));
       const body = JSON.stringify({ receive: {
         recordSha256: pins.record, handoffSha256: pins.handoff, files: inputs.map(file => file.encoded),
         append: extra && { bytes: extra.encoded, sha256: addition?.pin },
@@ -103,7 +102,7 @@ export function ConfigSaveReceiver({ label, explain }: { label: Label; explain: 
     <p>{label("先填独立取得的两份指纹，再选择调查记录、交接说明、原意图和全部快照。顺序不限，相同内容只需选一份。",
       "Enter both trusted digests. Choose the record, handoff, intent and snapshots in any order. One copy of each is enough.")}</p>
     <div className="ca-prepared-fields">
-      {(["record", "handoff"] as const).map(key => <label key={key}>{roles[key]} SHA-256
+      {(["record", "handoff"] as const).map(key => <label key={key}>{roleName(label, { role: key })} SHA-256
         <input type="text" autoComplete="off" spellCheck={false} name={key + "Pin"} value={pins[key]}
           onChange={event => { editFiles([]); setPins({ ...pins, [key]: event.target.value.trim().toLowerCase() }); }} />
       </label>)}
@@ -115,15 +114,7 @@ export function ConfigSaveReceiver({ label, explain }: { label: Label; explain: 
         event.target.value = "";
         if (selected.length) editFiles([...files, ...selected]);
       }} /></label>
-    {files.length > 0 && <ol>{files.map((file, i) => {
-      const problem = result?.unexpected.find(item => item.position === i + 1);
-      const matched = result?.matched.filter(item => item.position === i + 1);
-      return <li key={i}><div><span>{file.name}</span>
-        {problem && <strong>{problem.reason === "EXTRA_COPY" ? label("多余副本", "Extra copy") : label("不在清单内或无法读取", "Unlisted or unreadable file")}</strong>}
-        {matched?.length ? <span>{matched.map(role).join(" · ")}</span> : null}
-        <button type="button" onClick={() => editFiles(files.filter((_, j) => j !== i))}>
-          {label("移除", "Remove")} #{i + 1}</button></div></li>;
-    })}</ol>}
+    <ReviewFiles files={files} preview={preview} receipt={result} edit={editFiles} label={label} />
     {addition && <>
       <p>{label("单独选择后来取得的一份快照。每次都从上面的原件重新核对，另存新记录。",
         "Choose one later snapshot separately. Each check starts from the original files above and produces a separate record.")}</p>
@@ -139,7 +130,7 @@ export function ConfigSaveReceiver({ label, explain }: { label: Label; explain: 
       {!result?.extension && <p>{label("新证据尚未核实，暂停写入。", "New evidence unverified. Pause writes.")}</p>}
     </>}
     <div className="ca-actions">
-      <button type="submit" disabled={!originalCommand || busy || !files.length}>
+      <button type="submit" disabled={!ready || busy}>
         {addition ? label("重算并追加", "Recompute and append") : label("从原件重算", "Recompute from files")}</button>
       {addition && <button type="button" onClick={() => clear()}>{label("取消追加", "Cancel append")}</button>}
       <button type="button" onClick={() => editFiles([])}>{label("清空所选文件", "Clear selected files")}</button>
@@ -164,7 +155,7 @@ export function ConfigSaveReceiver({ label, explain }: { label: Label; explain: 
       </> : <>
         <p><strong>{label("材料未齐，暂停写入。", "Evidence incomplete. Pause writes.")}</strong>{" "}
           {label("请补齐缺件并移除标出的多余文件，再从原件重算。", "Add missing files, remove extras and recompute.")}</p>
-        {result.missing.map(item => <p key={role(item)}>{label("缺少 ", "Missing ")}{role(item)} · <code>{item.sha256}</code></p>)}
+        {result.missing.map(item => <p key={roleName(label, item)}>{label("缺少 ", "Missing ")}{roleName(label, item)} · <code>{item.sha256}</code></p>)}
       </>)}
     </div>
     {command && <details className="ca-folder-command">

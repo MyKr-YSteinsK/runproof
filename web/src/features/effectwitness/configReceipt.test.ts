@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { reviewSelection } from "./reviewSelection";
 import { configSaveHandoffText, type ConfigSaveHandoff } from "./configSaveHandoff";
 import { canonicalJson } from "./canonicalJson";
 import { evidenceSha256 } from "./productLocalApi";
@@ -31,6 +32,74 @@ const response = { ...saved, recordSha256: recordPin, handoffSha256: handoffPin,
 const file = (sha256: string, text = "") => ({ sha256, bytes: new TextEncoder().encode(text).buffer });
 const files = [file(handoffPin, configSaveHandoffText(note)), file(snapshotPin),
   file(recordPin, JSON.stringify(saved, null, 2)), file(intentPin)];
+
+describe("sorting a mixed selection locally", () => {
+  const pins = { record: recordPin, handoff: handoffPin };
+  const originals = files.map((file, i) => ({ ...file, name: String(i) }));
+  const record = (value: unknown) => ({ name: "review", ...file(recordPin, JSON.stringify(value)) });
+  const later = { ...saved.rows[1], slot: 2, duplicateOf: 1 };
+  const repeated = record({ ...saved, rows: [...saved.rows, later] });
+
+  it("recognizes only the two pins while waiting for either anchor", () => {
+    for (const role of ["record", "handoff"] as const) {
+      const preview = reviewSelection(originals.filter(f => f.sha256 !== pins[role]), pins);
+      expect(preview.state).toBe("waiting");
+      expect(preview.keep).toEqual([]);
+      expect(preview.missing).toEqual([{ role, sha256: pins[role] }]);
+      expect(preview.items.flatMap(item => item.entries)).toHaveLength(1);
+    }
+  });
+
+  it("suggests a single copy for all occurrences without inferring roles from names", () => {
+    const [handoff, snapshot, , intent] = originals;
+    const other = { ...file("f".repeat(64)), name: snapshot.name };
+    const inputs = [other, intent, snapshot, repeated, handoff, { ...snapshot, name: "renamed" }];
+    const preview = reviewSelection(inputs, pins);
+    expect(preview.state).toBe("indexed");
+    expect(preview.keep).toEqual([1, 2, 3, 4]);
+    expect(preview.missing).toEqual([]);
+    expect(preview.items[0]).toMatchObject({ collision: true, entries: [] });
+    expect(preview.items[2].collision).toBe(true);
+    expect(preview.items[2].entries.map(e => e.slot)).toEqual([1, 2]);
+    expect(preview.items[5]).toMatchObject({ collision: false, duplicate: 2 });
+    expect(JSON.stringify(preview)).not.toContain("CONFIRMED_COMMITTED");
+  });
+
+  it("lists a missing file at every recorded slot and distinguishes the original snapshot", () => {
+    const first = { ...note, snapshotSha256: "e".repeat(64) };
+    const anchored = { ...file(handoffPin, configSaveHandoffText(first)), name: "1" };
+    const log = record({ ...saved, rows: [{ ...saved.rows[0], snapshotSha256: first.snapshotSha256 },
+      saved.rows[1], later] });
+    expect(reviewSelection([log, anchored], pins).missing).toEqual([
+      { role: "intent", sha256: intentPin }, { role: "snapshot", slot: 0, sha256: first.snapshotSha256 },
+      { role: "followUp", slot: 1, sha256: snapshotPin }, { role: "followUp", slot: 2, sha256: snapshotPin },
+    ]);
+  });
+
+  it("never sorts by claims from an incompatible, malformed or oversized index", () => {
+    for (const change of [
+      { requestNumber: "other" }, { beforeVersion: "12" }, { intentSha256: snapshotPin },
+      { rows: [saved.rows[0], null] }, { rows: [saved.rows[0], { ...later, slot: 1, snapshotSha256: "bad" }] },
+      { rows: [saved.rows[0], { ...saved.rows[1], snapshotSha256: intentPin }] },
+      { rows: [saved.rows[0], ...Array.from({ length: 9 }, (_, i) => ({ ...saved.rows[1], slot: i + 1 }))] },
+    ]) {
+      const result = reviewSelection([originals[0], record({ ...saved, ...change }), originals[1]], pins);
+      expect(result).toMatchObject({ state: "invalid", keep: [], missing: [] });
+      expect(result.items[2].entries).toEqual([]);
+    }
+  });
+
+  it("keeps a report separate regardless of the filename and never uses it to fill gaps", () => {
+    const report = { name: "1", ...file("f".repeat(64), JSON.stringify({
+      schema: "rpf-config-review-diff-v1", before: saved, after: saved,
+    })) };
+    const preview = reviewSelection([report, ...originals.slice(0, 3)], pins);
+    expect(preview.items[0]).toMatchObject({ report: true, entries: [] });
+    expect(preview.keep).toEqual([1, 2, 3]);
+    expect(preview.missing).toEqual([{ role: "intent", sha256: intentPin }]);
+    expect(reviewSelection([{ ...originals[1], name: "config-diff.json" }], pins).items[0].report).toBe(false);
+  });
+});
 
 describe("receiving a ConfigCenter review", () => {
   it("retains the selected bytes and exact version after an out-of-order match", () => {
