@@ -18,7 +18,7 @@ export type FollowUpResult = {
   kind: "series"; record: Review; file?: { bytes: ArrayBuffer; sha256: string };
 };
 
-const statusNames = new Map<string, [string, string]>([
+export const statusNames = new Map<string, [string, string]>([
   ["CONFIRMED_COMMITTED", ["已确认保存", "Save confirmed"]],
   ["CONFIRMED_ROLLED_BACK", ["已确认回滚", "Rollback confirmed"]],
   ["NEEDS_REVIEW", ["待人工核对", "Manual review needed"]],

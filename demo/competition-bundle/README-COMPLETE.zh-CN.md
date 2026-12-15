@@ -113,6 +113,14 @@ $index = '.local/rpf-463/host-index.json'
 
 原记录核对一致后若又收到一份快照，将它放在原目录外，独立取得它的 SHA-256。在上述命令末尾加 `--append-snapshot $newFile $newPin --save-as $newRecord`。新记录须写到原目录外的新文件。保留原目录，在另一目录放入新记录、原交接说明、原意图、全部快照，再用新记录指纹和原交接说明指纹重算。补件合计最多八份，原有冲突仍需人工核对。
 
+**对照两份调查**　按上节要求分别准备 A、B 两个目录。两套材料要用同一份交接说明和原意图。另行取得共同的 `$handoffPin` 和两份调查的 `$pinA`、`$pinB`。把 `$report` 设为两个目录之外的新文件。
+
+```powershell
+& $py -E -S -B -X utf8 -m integrations.config_center.review_diff --handoff-sha256 $handoffPin --before $pinA $folderA --after $pinB $folderB --save-report $report --summary zh-CN
+```
+
+独立复核时，将 `--save-report $report` 换成 `--check-report $report $reportPin`，使用单独收到的报告指纹。原件位置从第 1 份补件开始比较。即使报告显示 `MATCHED`，退出 2 仍须暂停写入，核对差异或缺件。
+
 复核成功时，`CONTENT_CHECKED_LOCAL` 表示报告通过内容检查，`VERIFIED_ANCHORED` 还表示其摘要与提供的独立锚一致。任务完成由成功 Witness 核验。签发者为 `NOT_ESTABLISHED`。旧诊断与 Witness 请使用生成它们的工程包或匹配的源码版本。
 
 默认运行使用本机受控 SQLite 与离线参考 Agent，每域一次业务写入，Provider 预约为 0。可在界面查看 RunProof 已审阅的平台样本。工程源目录包含 Java Control Plane、DeepSeek Provider 和 JiuwenSwarm MCP 接入，重建步骤见 ARCHITECTURE.md。

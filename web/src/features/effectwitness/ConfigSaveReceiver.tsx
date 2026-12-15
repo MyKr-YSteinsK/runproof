@@ -1,27 +1,21 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { FollowUpResults } from "./ConfigFollowUps";
+import { ConfigReviewDiff } from "./ConfigReviewDiff";
 import { configSaveFingerprint as fingerprint } from "./configSaveHandoff";
-import { folderCommand, readExtension, readReceipt, type Receipt } from "./configReceipt";
+import { folderCommand, readExtension, readFile, readReceipt, type Receipt } from "./configReceipt";
 import { CopyVerificationCommand } from "./CopyVerificationCommand";
-import { evidenceSha256, requestLocalProduct } from "./productLocalApi";
+import { requestLocalProduct } from "./productLocalApi";
 
 type Label = (zh: string, en: string) => string;
 
 type Addition = { file?: File; pin: string };
-
-async function readFile(file: File) {
-  const bytes = await file.arrayBuffer();
-  const sha256 = await evidenceSha256(bytes);
-  let binary = "";
-  for (const byte of new Uint8Array(bytes)) binary += String.fromCharCode(byte);
-  return { bytes, sha256, encoded: btoa(binary) };
-}
 
 export function ConfigSaveReceiver({ label, explain }: { label: Label; explain: (reason: string) => string }) {
   const [pins, setPins] = useState({ record: "", handoff: "" });
   const [files, setFiles] = useState<File[]>([]);
   const [result, setResult] = useState<Receipt>();
   const [addition, setAddition] = useState<Addition>();
+  const [comparing, setComparing] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const active = useRef<AbortController | null>(null);
@@ -102,6 +96,9 @@ export function ConfigSaveReceiver({ label, explain }: { label: Label; explain: 
     }
   }
 
+  if (comparing) return <ConfigReviewDiff label={label} explain={explain} pins={pins} originals={files}
+    onBack={() => { clear(); setComparing(false); }} />;
+
   return <form className="ca-config-save-form ca-receiver" onSubmit={verify}>
     <p>{label("先填独立取得的两份指纹，再选择调查记录、交接说明、原意图和全部快照。顺序不限，相同内容只需选一份。",
       "Enter both trusted digests. Choose the record, handoff, intent and snapshots in any order. One copy of each is enough.")}</p>
@@ -158,6 +155,7 @@ export function ConfigSaveReceiver({ label, explain }: { label: Label; explain: 
           <FollowUpResults result={result.extension} previous={result.review} label={label} explain={explain} />
         </> : <>
           <p><strong>{label("原件重算与调查记录一致。", "Original files match the review record.")}</strong></p>
+          <button type="button" onClick={() => setComparing(true)}>{label("对照另一份调查", "Compare another review")}</button>
           {result.review.record.rows.length <= 8
             ? <button type="button" onClick={() => clear({ pin: "" })}>{label("追加新快照", "Append a new snapshot")}</button>
             : <p>{label("已达到 8 份补件上限，请保留全部材料。", "Eight follow-ups reached. Keep all the files.")}</p>}

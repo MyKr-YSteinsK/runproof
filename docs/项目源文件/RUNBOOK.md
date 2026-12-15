@@ -1647,6 +1647,37 @@ python -B -m runtime.runproof_runtime --agent-profile incident-remediation-agent
 | 退出 0，`MATCHED` | 核实是保存还是回滚，保留证据。没有再次写入的授权。 |
 | 退出 3 | 未能核验。先确认目录、原交接、独立指纹和对应原件，不要自行改写记录。 |
 
+### 对照两份配置调查
+
+适用于同一笔保存、同一份原交接说明。比如两组都有五份补件，最后一份都是成功回执。A 的第 4 份记录回滚，B 的第 4 份却是第 2 份成功回执的副本。只看 B 会显示已保存。两组重算后应定位到 #4，保留 A 的冲突并暂停写入。
+
+1. 按[接收步骤](#接收已有配置调查)核对 A。点「对照另一份调查」。A 为参照组，B 为待对照组。这个选择不代表已证实两份调查的时间先后。
+2. 填入独立取得的调查记录 B 的 SHA-256。另选 B 的记录、同一份交接说明、原意图、原快照（如有）及相关补件。每组都要有自己的完整材料。单组最多 16 份，每份不超过 32 KiB。合计编码超过 90,000 字节时改用终端。
+3. 点「从两套原件重算」。缺件按提示补齐。看两边的整笔结论、冲突编号和「首次不同」。比较使用原件的字节指纹，文件改名不会影响结果。中间少一份会使后面的编号错位，多个不同位置可能来自同一次变动。
+4. 下载差异报告，保存在 A、B 目录外。展开「离线重算两份调查和报告」，复制命令并按提示依次输入目录 A、目录 B 和报告文件。更换 B 的文件或指纹会清除报告。换 A 请先返回接收页。
+
+**离线操作**　在源码根目录、评审目录或完整包的 `app/` 运行。各建一个只放该组原件的目录 `$folderA` 和 `$folderB`，`$py` 是 CPython 绝对路径。通过可信渠道分别取得交接说明指纹 `$handoffPin`、两份调查记录指纹 `$pinA` 和 `$pinB`。生成报告时 `$report` 必须是新文件。只看差异可去掉 `--save-report $report`。
+
+```powershell
+& $py -E -S -B -X utf8 -m integrations.config_center.review_diff --handoff-sha256 $handoffPin --before $pinA $folderA --after $pinB $folderB --save-report $report --summary zh-CN
+```
+
+接收已有报告时，另行取得报告指纹 `$reportPin`，运行下面的核验命令。报告本身不能代替两组原件。
+
+```powershell
+& $py -E -S -B -X utf8 -m integrations.config_center.review_diff --handoff-sha256 $handoffPin --before $pinA $folderA --after $pinB $folderB --check-report $report $reportPin --summary zh-CN
+```
+
+| 看到的结果 | 如何理解 |
+| --- | --- |
+| `SAME`、`APPENDED` | 补件序列相同，或 B 只在末尾增加。任一组待人工时，对照仍要求人工复核。 |
+| `TRUNCATED`、`REMOVED`、`INSERTED` | B 尾部缩短、缺少部分补件或中间插入。重复原件可能对应多个位置。 |
+| `REORDERED`、`CHANGED` | 同样的补件和次数按不同顺序出现，或内容和出现次数有别。检查两边的指纹与回执。 |
+| `INCOMPLETE` 或 `REJECTED` | 材料不全退出 2，核验拒收退出 3。两者都没有核准的对照结论。 |
+| `MATCHED` | 差异报告逐字节重算一致。退出 2 仍须人工核对。退出 0 也不提供再次写入的授权。 |
+
+工具只能说明交来的两组材料在哪些位置有别。无法据此认定某人篡改了记录，或证明双方都没有遗漏其他证据。
+
 ### 追加一份配置快照
 
 收到迟到的读回时，先区分两种情况。旧记录列了这份文件就按上节补缺件。旧记录已经核对一致，之后又拿到新的读回，才用追加。新快照放在原目录外，从可信渠道单独取得它的 SHA-256。补件合计最多八份。

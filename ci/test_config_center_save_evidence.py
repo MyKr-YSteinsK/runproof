@@ -1195,6 +1195,37 @@ class ConfigFollowUpTests(unittest.TestCase):
         self.assertEqual((code, result["reason"]), (3, "RECEIVE_FOLDER_CHANGED"))
         self.assertNotIn("report", result)
 
+    def test_review_diff_upload_uses_both_selections_and_never_opens_a_local_path(self):
+        a = self.review_folder("held", [self.good, self.undo])
+        b = self.review_folder("updated", [self.good, self.later])
+        expected = self.compare_reviews(a, b)[1]
+        def selection(pair):
+            return dict(recordSha256=pair[0], files=[uploaded(p.read_bytes())["bytes"] for p in pair[1].iterdir()])
+        first, second = selection(a), selection(b)
+        def check(after, **extra):
+            form = dict(compare=dict(handoffSha256=self.args[4], before=first, after=after), **extra)
+            return verify_upload(json.dumps(form).encode())
+        with patch.object(Path, "open", side_effect=AssertionError):
+            self.assertEqual(check(second), expected)
+            for files in (second["files"][1:], [*second["files"], str(self.intent_file)]):
+                result = check(second | {"files": files})
+                self.assertEqual((result["status"], result["side"]), ("INCOMPLETE", "after"))
+                self.assertNotIn("report", result)
+            for changed in ({"folder": str(b[1])}, {"files": "path"}, {"files": [""] * 17},
+                            {"recordSha256": None}):
+                self.assertEqual(check(second | changed)["status"], "REJECTED")
+            self.assertEqual(check(second, receive=first)["status"], "REJECTED")
+
+    def test_review_diff_upload_handles_eight_conflicting_readbacks_per_side_within_limit(self):
+        a = self.review_folder("full", [self.good, self.undo] * 4)
+        b = self.review_folder("other", [self.undo, self.good] * 4)
+        def selection(pair):
+            return dict(recordSha256=pair[0], files=[uploaded(p.read_bytes())["bytes"] for p in pair[1].iterdir()])
+        form = dict(compare=dict(handoffSha256=self.args[4], before=selection(a), after=selection(b)))
+        result = verify_upload(json.dumps(form).encode())
+        self.assertEqual(result["report"]["relation"], "REORDERED")
+        self.assertLess(len(json.dumps(result, sort_keys=True).encode()) + 1, 16 * 1024)
+
     def test_receive_upload_appends_only_pinned_bytes_and_rechecks_the_old_record(self):
         pins, files = self.reception([self.good])
         late, pin = self.pair(self.undo)

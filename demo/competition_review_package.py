@@ -289,6 +289,14 @@ def _technical_guide(result, commit):
 
 原记录核对一致后若又收到一份快照，将它放在原目录外，独立取得它的 SHA-256。在上述命令末尾加 `--append-snapshot $newFile $newPin --save-as $newRecord`。新记录须写到原目录外的新文件。保留原目录，在另一目录放入新记录、原交接说明、原意图、全部快照，再用新记录指纹和原交接说明指纹重算。补件合计最多八份，原有冲突仍需人工核对。
 
+**对照两份调查**　按上节要求分别准备 A、B 两个目录。两套材料要用同一份交接说明和原意图。另行取得共同的 `$handoffPin` 和两份调查的 `$pinA`、`$pinB`。把 `$report` 设为两个目录之外的新文件。
+
+```powershell
+& $py -E -S -B -X utf8 -m integrations.config_center.review_diff --handoff-sha256 $handoffPin --before $pinA $folderA --after $pinB $folderB --save-report $report --summary zh-CN
+```
+
+独立复核时，将 `--save-report $report` 换成 `--check-report $report $reportPin`，使用单独收到的报告指纹。原件位置从第 1 份补件开始比较。即使报告显示 `MATCHED`，退出 2 仍须暂停写入，核对差异或缺件。
+
 ## 三批交班练习
 
 在解压根打开 PowerShell，将 `$py` 设为已核对的 Python 绝对路径。用[练习原件]({PRACTICE})复核五笔合成请求。

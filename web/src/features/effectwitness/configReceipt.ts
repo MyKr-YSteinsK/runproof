@@ -12,6 +12,14 @@ export type Receipt = {
 };
 export type PinnedFile = { bytes: ArrayBuffer; sha256: string };
 
+export async function readFile(file: File) {
+  const bytes = await file.arrayBuffer();
+  const sha256 = await evidenceSha256(bytes);
+  let binary = "";
+  for (const byte of new Uint8Array(bytes)) binary += String.fromCharCode(byte);
+  return { bytes, sha256, encoded: btoa(binary) };
+}
+
 export function folderCommand(recordPin: string, handoffPin: string, zh: boolean) {
   if (!fingerprint.test(recordPin) || !fingerprint.test(handoffPin) || recordPin === handoffPin) return null;
   const prompt = zh ? "接收目录" : "Received folder";

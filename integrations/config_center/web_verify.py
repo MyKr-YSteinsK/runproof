@@ -8,6 +8,7 @@ from .save_evidence import (
     _intent, _matching_bytes, _object, _parse_file, inspect_save,
 )
 from .save_followup import MAX_FOLLOW_UPS, receive, review
+from .review_diff import compare
 from .save_handoff import parse_handoff
 
 
@@ -54,12 +55,26 @@ def _follow_ups(form):
     return review(note, form["intent"], form.get("snapshot"), pairs, read_bytes=_decode)
 
 
+def _compare_uploads(batch):
+    _object(batch, ("handoffSha256", "before", "after"))
+    selections = []
+    for side in ("before", "after"):
+        entry = _object(batch[side], ("recordSha256", "files"))
+        if not isinstance(entry["files"], list):
+            raise InvalidEvidence("MALFORMED_EVIDENCE")
+        selections.append((entry["recordSha256"], entry["files"]))
+    return compare(batch["handoffSha256"], *selections, read_bytes=_decode)
+
+
 def verify_upload(raw):
     if len(raw) > MAX_UPLOAD_BYTES:
         return {"status": "REJECTED", "reason": "FILE_TOO_LARGE", "file": None}
     file = None
     try:
         form = _parse_file(raw)
+        if isinstance(form, dict) and "compare" in form:
+            _object(form, ("compare",))
+            return _compare_uploads(form["compare"])
         if isinstance(form, dict) and "receive" in form:
             _object(form, ("receive",))
             batch = _object(form["receive"], ("recordSha256", "handoffSha256", "files"), ("append",))

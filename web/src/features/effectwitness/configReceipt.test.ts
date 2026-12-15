@@ -3,6 +3,7 @@ import { configSaveHandoffText, type ConfigSaveHandoff } from "./configSaveHando
 import { canonicalJson } from "./canonicalJson";
 import { evidenceSha256 } from "./productLocalApi";
 import { folderCommand, readExtension, readReceipt } from "./configReceipt";
+import { comparisonCommand, readDifference } from "./reviewDifference";
 
 const recordPin = "a".repeat(64);
 const handoffPin = "b".repeat(64);
@@ -78,6 +79,36 @@ describe("receiving a ConfigCenter review", () => {
     const reply = await extend(next, { ...response, ...held });
     expect(readReceipt(reply.previous, originals, recordPin, handoffPin).review).toBeDefined();
     await expect(readExtension(reply, originals, recordPin, handoffPin, extraPin)).rejects.toThrow();
+  });
+
+  const diff = {
+    schema: "rpf-config-review-diff-v1", handoffSha256: handoffPin, requestNumber: note.requestNumber,
+    intentSha256: intentPin, relation: "APPENDED", status: "CONSISTENT", firstDifference: 2, differentSlots: [2],
+    before: { recordSha256: recordPin, status: saved.status, reason: saved.reason, rows: saved.rows, issues: [] },
+    after: { recordSha256: "f".repeat(64), status: next.status, reason: next.reason, rows: next.rows, issues: [] },
+  };
+  const otherFiles = [file(diff.after.recordSha256, JSON.stringify(next)), files[0], files[1], files[3], file(extraPin)];
+  const verifyDiff = async (report: { status: string }, other = otherFiles, hash?: string) => readDifference({
+    report, status: report.status, reportSha256: hash ?? await evidenceSha256(file("", canonicalJson(report) + "\n").bytes),
+  }, handoffPin, recordPin, diff.after.recordSha256, files, other);
+
+  it("pins both independently selected records and the canonical difference report", async () => {
+    const result = await verifyDiff(diff);
+    expect(new TextDecoder().decode(result.file.bytes)).toBe(canonicalJson(diff) + "\n");
+    const command = comparisonCommand(result, true);
+    for (const pin of [recordPin, handoffPin, diff.after.recordSha256, result.file.sha256]) expect(command).toContain(pin);
+    expect(command).toContain("--check-report $rpReport");
+    expect(() => comparisonCommand({ ...result, file: file("bad'") }, false)).toThrow();
+  });
+
+  it("discards stale, incomplete or rehashed differences before offering a download", async () => {
+    await expect(verifyDiff(diff, otherFiles.slice(0, -1))).rejects.toThrow();
+    await expect(verifyDiff(diff, files)).rejects.toThrow();
+    await expect(verifyDiff(diff, otherFiles, recordPin)).rejects.toThrow();
+    for (const change of [{ differentSlots: [] }, { firstDifference: 1 }, { relation: "SAME" },
+      { before: diff.after }, { after: { ...diff.after, reason: "CHANGED" } }, { requestNumber: "foreign" }]) {
+      await expect(verifyDiff({ ...diff, ...change })).rejects.toThrow();
+    }
   });
 
   it("embeds only valid, distinct hex fingerprints into a folder check", () => {

@@ -2,6 +2,17 @@
 
 从 [当前状态](../project/CURRENT_STATE.md) 读取主线检查、已验收能力和下一轮工作。首次接手先查 [根规则](../../AGENTS.md)。现行采证和历史版本的来源见 [阶段报告](../project/STAGE_CLOSEOUT.md#2026-12-10-收口) 和 [维护归档](../history/MAINTENANCE_ARCHIVE.md)。
 
+## 对照两份配置调查
+
+[操作步骤](RUNBOOK.md#对照两份配置调查) · [当前状态](../project/CURRENT_STATE.md#rpf-513515)。下列位置相对本机 `.local/`。
+
+| 要核对的内容 | 文件 |
+| --- | --- |
+| 末件相同，只有第 4 份不同 | `rpf-513/A/`、`B/`、`case.json`、`before.log`、`after.log` |
+| 终端另存、独立指纹与复核 | `rpf-514/difference.json`、`saved.log`、`checked.log` |
+| 网页下载与关服后执行复制命令 | `rpf-515/browser-final.log`、`rpf-513/handoff-*/difference-command.json`。该浏览器用例按第 1 和第 3 份不同验收。 |
+| 两个接收目录和最后一次主线核对 | `rpf-513/diff-checks.json`、`delivery.json`、`evidence-index.json` |
+
 ## 追加配置快照
 
 [操作步骤](RUNBOOK.md#追加一份配置快照) · [当前状态](../project/CURRENT_STATE.md#rpf-511512)。下列位置相对本机 `.local/`。
