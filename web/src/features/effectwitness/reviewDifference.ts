@@ -20,7 +20,48 @@ type Report = {
   relation: keyof typeof relations; status: "NEEDS_REVIEW" | "CONSISTENT"; differentSlots: number[];
   firstDifference: number | null;
 };
-export type Difference = { report: Report; title: typeof relations[keyof typeof relations]; file: PinnedFile };
+type Positions = { sha256: string; before: number[]; after: number[] };
+export type Difference = {
+  report: Report; title: typeof relations[keyof typeof relations]; file: PinnedFile;
+  occurrences: ReturnType<typeof compareOccurrences>;
+};
+
+function inOrder(shorter: string[], longer: string[]) {
+  let next = 0;
+  for (const pin of longer) if (pin === shorter[next]) next++;
+  return next === shorter.length;
+}
+
+// Pins here are ordered follow-ups only. A repeated fingerprint has no unique pairing.
+export function compareOccurrences(left: string[], right: string[]) {
+  const positions = new Map<string, Positions>();
+  function collect(pins: string[], side: "before" | "after") {
+    pins.forEach((sha256, index) => {
+      const group: Positions = positions.get(sha256) ?? { sha256, before: [], after: [] };
+      group[side].push(index + 1);
+      positions.set(sha256, group);
+    });
+  }
+  collect(left, "before");
+  collect(right, "after");
+  const groups = [...positions.values()];
+  let fewer = 0, more = 0;
+  for (const { before, after } of groups) {
+    fewer += Math.max(0, before.length - after.length);
+    more += Math.max(0, after.length - before.length);
+  }
+  const slots = Array.from({ length: Math.max(left.length, right.length) }, (_, i) => i + 1)
+    .filter(slot => left[slot - 1] !== right[slot - 1]);
+  let relation: keyof typeof relations;
+  if (!slots.length) relation = "SAME";
+  else if (slots[0] > left.length) relation = "APPENDED";
+  else if (slots[0] > right.length) relation = "TRUNCATED";
+  else if (!fewer && !more) relation = "REORDERED";
+  else if (inOrder(right, left)) relation = "REMOVED";
+  else if (inOrder(left, right)) relation = "INSERTED";
+  else relation = "CHANGED";
+  return { groups, fewer, more, slots, relation };
+}
 
 function invalid(): never { throw new Error("INVALID_REVIEW_DIFF"); }
 
@@ -54,17 +95,16 @@ export async function readDifference(reply: unknown, handoff: string, a: string,
       || !Object.hasOwn(relations, report.relation) || data.status !== report.status) invalid();
   const left = checkSide(report, report.before, a, before);
   const right = checkSide(report, report.after, b, after);
-  const slots = Array.from({ length: Math.max(left.length, right.length) }, (_, i) => i + 1)
-    .filter(slot => left[slot - 1] !== right[slot - 1]);
-  const appended = right.length > left.length && slots[0] === left.length + 1;
-  const hold = (slots.length && !appended) || [report.before, report.after].some(s => s.status === "NEEDS_REVIEW");
+  const occurrences = compareOccurrences(left, right);
+  const { slots, relation } = occurrences;
+  const hold = (relation !== "SAME" && relation !== "APPENDED")
+    || [report.before, report.after].some(s => s.status === "NEEDS_REVIEW");
   if (canonicalJson(report.differentSlots) !== canonicalJson(slots) || report.firstDifference !== (slots[0] ?? null)
-      || (report.relation === "SAME") !== !slots.length || (report.relation === "APPENDED") !== appended
-      || report.status !== (hold ? "NEEDS_REVIEW" : "CONSISTENT")) invalid();
+      || report.relation !== relation || report.status !== (hold ? "NEEDS_REVIEW" : "CONSISTENT")) invalid();
   const bytes = new TextEncoder().encode(canonicalJson(report) + "\n").buffer;
   const sha256 = await evidenceSha256(bytes);
   if (data.reportSha256 !== sha256) invalid();
-  return { report, title: relations[report.relation], file: { bytes, sha256 } };
+  return { report, title: relations[relation], file: { bytes, sha256 }, occurrences };
 }
 
 export function comparisonCommand({ report, file }: Difference, zh: boolean) {

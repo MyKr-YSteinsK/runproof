@@ -3,7 +3,7 @@ import { configSaveHandoffText, type ConfigSaveHandoff } from "./configSaveHando
 import { canonicalJson } from "./canonicalJson";
 import { evidenceSha256 } from "./productLocalApi";
 import { folderCommand, readExtension, readReceipt } from "./configReceipt";
-import { comparisonCommand, readDifference } from "./reviewDifference";
+import { compareOccurrences, comparisonCommand, readDifference } from "./reviewDifference";
 
 const recordPin = "a".repeat(64);
 const handoffPin = "b".repeat(64);
@@ -88,7 +88,7 @@ describe("receiving a ConfigCenter review", () => {
     after: { recordSha256: "f".repeat(64), status: next.status, reason: next.reason, rows: next.rows, issues: [] },
   };
   const otherFiles = [file(diff.after.recordSha256, JSON.stringify(next)), files[0], files[1], files[3], file(extraPin)];
-  const verifyDiff = async (report: { status: string }, other = otherFiles, hash?: string) => readDifference({
+  const verifyDiff = async <T extends { status: string }>(report: T, other = otherFiles, hash?: string) => readDifference({
     report, status: report.status, reportSha256: hash ?? await evidenceSha256(file("", canonicalJson(report) + "\n").bytes),
   }, handoffPin, recordPin, diff.after.recordSha256, files, other);
 
@@ -108,6 +108,45 @@ describe("receiving a ConfigCenter review", () => {
     for (const change of [{ differentSlots: [] }, { firstDifference: 1 }, { relation: "SAME" },
       { before: diff.after }, { after: { ...diff.after, reason: "CHANGED" } }, { requestNumber: "foreign" }]) {
       await expect(verifyDiff({ ...diff, ...change })).rejects.toThrow();
+    }
+  });
+
+  it("counts fingerprint occurrences independently of changed positions and identical copies", () => {
+    const a = [snapshotPin, extraPin, extraPin, intentPin, extraPin];
+    const b = [snapshotPin, extraPin, intentPin, extraPin];
+    const result = compareOccurrences(a, b);
+    expect(result).toMatchObject({ fewer: 1, more: 0, relation: "REMOVED", slots: [3, 4, 5] });
+    expect(result.groups).toEqual([
+      { sha256: snapshotPin, before: [1], after: [1] },
+      { sha256: extraPin, before: [2, 3, 5], after: [2, 4] },
+      { sha256: intentPin, before: [4], after: [3] },
+    ]);
+    expect(compareOccurrences(b, a)).toMatchObject({ fewer: 0, more: 1, relation: "INSERTED" });
+    expect(compareOccurrences(a, a)).toMatchObject({ fewer: 0, more: 0, slots: [], relation: "SAME" });
+    expect(compareOccurrences(a, [...a, snapshotPin])).toMatchObject({ relation: "APPENDED", slots: [6] });
+    expect(compareOccurrences(a, a.slice(0, 3))).toMatchObject({ relation: "TRUNCATED", fewer: 2 });
+  });
+
+  it("does not infer reorder or deletion from length or the first changed position", () => {
+    const a = ["x", "y", "x", "z"];
+    expect(compareOccurrences(a, ["x", "x", "y", "z"])).toMatchObject({
+      relation: "REORDERED", slots: [2, 3], fewer: 0, more: 0,
+    });
+    expect(compareOccurrences(a, ["x", "x", "x", "z"])).toMatchObject({
+      relation: "CHANGED", slots: [2], fewer: 1, more: 1,
+    });
+    expect(compareOccurrences(a, ["x", "z", "y"])).toMatchObject({ relation: "CHANGED", fewer: 1, more: 0 });
+  });
+
+  it("rejects a rehashed false relation even when the hold and first difference are unchanged", async () => {
+    const changed = { ...saved, rows: [saved.rows[0], { ...saved.rows[1], snapshotSha256: extraPin }] };
+    const other = [file(diff.after.recordSha256, JSON.stringify(changed)), files[0], files[3], file(extraPin)];
+    const report = { ...diff, after: { ...diff.after, rows: changed.rows },
+      differentSlots: [1], firstDifference: 1, relation: "CHANGED", status: "NEEDS_REVIEW" };
+    const result = await verifyDiff(report, other);
+    expect(result.occurrences).toMatchObject({ fewer: 1, more: 1, slots: [1] });
+    for (const relation of ["REORDERED", "TRUNCATED", "REMOVED", "INSERTED"]) {
+      await expect(verifyDiff({ ...report, relation }, other)).rejects.toThrow("INVALID_REVIEW_DIFF");
     }
   });
 
