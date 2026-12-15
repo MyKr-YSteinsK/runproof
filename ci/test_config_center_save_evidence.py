@@ -1061,7 +1061,7 @@ class ConfigFollowUpTests(unittest.TestCase):
         self.assertEqual(check("not files")["reason"], "MALFORMED_EVIDENCE")
 
     def review_folder(self, name, snapshots):
-        pins, files = self.reception(snapshots, name + ".json")
+        pins, files = self.reception(snapshots, name + ".record.json")
         folder = self.folder / name
         folder.mkdir()
         for i, file in enumerate(files):
@@ -1136,6 +1136,50 @@ class ConfigFollowUpTests(unittest.TestCase):
         self.args = self.base(self.good)
         other = self.review_folder("different note", [self.good])
         self.assertEqual(self.compare_reviews(a, other)[1]["reason"], "MISSING_ANCHORS")
+
+    def test_review_diff_recomputes_the_exact_saved_report_even_after_rehashing(self):
+        a = self.review_folder("original", [self.undo, self.good])
+        b = self.review_folder("new", [self.good, self.good])
+        out = self.folder / "comparison.json"
+        code, saved, _ = self.compare_reviews(a, b, "--save-report", str(out))
+        self.assertEqual((code, saved["reportAction"]), (2, "SAVED"))
+        raw = out.read_bytes()
+        pin = sha256(raw).hexdigest()
+        self.assertEqual(pin, saved["reportSha256"])
+        check = ("--check-report", str(out), pin.upper())
+        code, verified, summary = self.compare_reviews(a, b, *check, "--summary", "en-US")
+        self.assertEqual((code, verified), (2, saved | {"reportAction": "MATCHED"}))
+        self.assertIn("Pause writes", summary)
+        self.assertEqual(self.compare_reviews(b, a, *check)[1]["reason"], "REPORT_RECOMPUTATION_MISMATCH")
+        for altered in (raw + b" ", raw.replace(b'"firstDifference":1', b'"firstDifference":true'),
+                        raw.replace(b"NEEDS_REVIEW", b"CONSISTENT")):
+            self.assertNotEqual(raw, altered)
+            out.write_bytes(altered)
+            with patch.object(review_diff, "compare_folders", side_effect=AssertionError):
+                self.assertEqual(self.compare_reviews(a, b, *check)[1]["reason"], "REPORT_FILE_DIGEST_MISMATCH")
+            updated = sha256(altered).hexdigest()
+            code, rejected, _ = self.compare_reviews(a, b, "--check-report", str(out), updated)
+            self.assertEqual((code, rejected["reason"]), (3, "REPORT_RECOMPUTATION_MISMATCH"))
+            self.assertNotIn("report", rejected)
+
+    def test_review_diff_preserves_input_folders_and_rechecks_missing_material(self):
+        a = self.review_folder("first", [self.good])
+        b = self.review_folder("second", [self.good, self.later])
+        out = self.folder / "new.json"
+        for _, folder in (a, b):
+            invalid = folder / out.name
+            code, rejected, _ = self.compare_reviews(a, b, "--save-report", str(invalid))
+            self.assertEqual((code, rejected["reason"]), (3, "OUTPUT_IN_RECEIVE_FOLDER"))
+            self.assertFalse(invalid.exists())
+        code, saved, _ = self.compare_reviews(a, b, "--save-report", str(out))
+        self.assertEqual((code, saved["report"]["relation"]), (0, "APPENDED"))
+        raw = out.read_bytes()
+        self.assertEqual(self.compare_reviews(b, a, "--save-report", str(out))[1]["reason"], "REPORT_ALREADY_EXISTS")
+        (a[1] / "3.data").rename(self.folder / "retained")
+        code, incomplete, _ = self.compare_reviews(a, b, "--check-report", str(out), saved["reportSha256"])
+        self.assertEqual((code, incomplete["side"], incomplete["status"]), (2, "before", "INCOMPLETE"))
+        self.assertNotIn("reportAction", incomplete)
+        self.assertEqual(raw, out.read_bytes())
 
     def test_review_diff_rechecks_the_first_directory_after_reading_the_second(self):
         a = self.review_folder("a", [self.good])

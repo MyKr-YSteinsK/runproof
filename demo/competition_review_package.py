@@ -47,7 +47,7 @@ SOURCES = (
     "demo/decision_review.py", "demo/decision_review.html", "demo/decision_versions.py", "demo/decision_versions.html", "demo/decision_peers.html",
     "demo/rpf133_offline.py", "demo/rehearsal_brief.py", "demo/rpf-133/index.html",
     "integrations/config_center/save_evidence.py", "integrations/config_center/save_handoff.py",
-    "integrations/config_center/save_followup.py",
+    "integrations/config_center/save_followup.py", "integrations/config_center/review_diff.py",
     *(f"integrations/jiuwenswarm/{name}" for name in (
         "__init__.py", "config_save.py", "mcp_readonly.py", "prepare_config_save.py", "prepare_saved_batch.py",
         "prepare_series.py", "probe_saved_batch.py", "recorded_sources.py",

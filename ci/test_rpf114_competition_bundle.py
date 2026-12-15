@@ -16,6 +16,7 @@ CONFIG_FILES = {f"integrations/config_center/{name}.py" for name in ("save_evide
 CONFIG_MEMBERS = {f"{prefix}/{name}" for prefix in ("app", "source") for name in CONFIG_FILES}
 CONFIG_COMPARISON = {f"{prefix}/demo/config_save_comparison.py" for prefix in ("app", "source")}
 CONFIG_FOLLOWUP = {f"{prefix}/integrations/config_center/save_followup.py" for prefix in ("app", "source")}
+CONFIG_REVIEW_DIFF = {f"{prefix}/integrations/config_center/review_diff.py" for prefix in ("app", "source")}
 BATCH_COMMANDS = {f"integrations/openjiuwen/{name}.py" for name in (
     "batch_archive", "batch_handoff", "batch_report", "compare_saved_batches", "manual_receipt", "review_batch",
 )}
@@ -106,6 +107,7 @@ def member_admitted(name, mode):
     parts = name.split("/")
     return (not any(p in {"", ".", ".."} or p.startswith(".") for p in parts)
             and (name in EXACT or name in CONFIG_MEMBERS or name in CONFIG_COMPARISON or name in CONFIG_FOLLOWUP
+                 or name in CONFIG_REVIEW_DIFF
                  or name in BATCH_MEMBERS or name in WORKSWARM_MEMBERS
                  or name in BRIEF_MEMBERS or name in COMPARISON_MEMBERS or name in (REVIEW_TEMPLATE, VERSION_TEMPLATE, PEER_TEMPLATE)
                  or name in HISTORY_MEMBERS or name in SERIES_MEMBERS or name in ANSWER_MEMBERS or name in PEER_TOOL_MEMBERS
@@ -128,6 +130,14 @@ def check_config_members(files):
         app = files["app/integrations/config_center/save_followup.py"]
         if not app or app != files["source/integrations/config_center/save_followup.py"]:
             raise ValueError("CONFIG_FOLLOWUP_SOURCE_MISMATCH")
+    diff = CONFIG_REVIEW_DIFF & files.keys()
+    if (diff or b"review_diff" in files.get("app/integrations/config_center/web_verify.py", b"")
+            or any(b"review_diff" in files.get(prefix + "START_HERE.zh-CN.md", b"") for prefix in ("", "app/"))):
+        if not follow or diff != CONFIG_REVIEW_DIFF:
+            raise ValueError("CONFIG_REVIEW_DIFF_MEMBERS")
+        app = files["app/integrations/config_center/review_diff.py"]
+        if not app or app != files["source/integrations/config_center/review_diff.py"]:
+            raise ValueError("CONFIG_REVIEW_DIFF_SOURCE_MISMATCH")
     pair = CONFIG_COMPARISON & files.keys()
     if pair or any(b"demo.config_save_comparison" in files.get(prefix + "START_HERE.zh-CN.md", b"")
                    for prefix in ("", "app/")):
@@ -434,6 +444,22 @@ class AdmissionTests(unittest.TestCase):
             check_config_members(legacy | {"START_HERE.zh-CN.md": b"integrations.config_center.save_followup"})
         with self.assertRaisesRegex(ValueError, "^CONFIG_FOLLOWUP_MEMBERS$"):
             check_config_members(dict.fromkeys(CONFIG_MEMBERS, b"save_followup"))
+
+    def test_config_review_diff_requires_both_copies_and_the_receiver(self):
+        legacy = dict.fromkeys(CONFIG_MEMBERS | CONFIG_FOLLOWUP, b"original")
+        check_config_members(legacy)
+        current = legacy | dict.fromkeys(CONFIG_REVIEW_DIFF, b"compare")
+        check_config_members(current)
+        for path in CONFIG_REVIEW_DIFF:
+            self.assertTrue(member_admitted(path, stat.S_IFREG | 0o644))
+            with self.assertRaisesRegex(ValueError, "^CONFIG_REVIEW_DIFF_MEMBERS$"):
+                check_config_members({k: v for k, v in current.items() if k != path})
+            with self.assertRaisesRegex(ValueError, "^CONFIG_REVIEW_DIFF_SOURCE_MISMATCH$"):
+                check_config_members(current | {path: b"changed"})
+        with self.assertRaisesRegex(ValueError, "^CONFIG_REVIEW_DIFF_MEMBERS$"):
+            check_config_members(legacy | {"START_HERE.zh-CN.md": b"integrations.config_center.review_diff"})
+        with self.assertRaisesRegex(ValueError, "^CONFIG_REVIEW_DIFF_MEMBERS$"):
+            check_config_members(dict.fromkeys(CONFIG_MEMBERS | CONFIG_REVIEW_DIFF, b"unchanged"))
 
     def test_config_comparison_requires_both_copies_when_the_guide_uses_it(self):
         legacy = dict.fromkeys(CONFIG_MEMBERS, b"unchanged")

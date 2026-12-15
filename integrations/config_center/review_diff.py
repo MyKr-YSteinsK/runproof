@@ -1,14 +1,15 @@
 """Reconstruct and compare two ConfigCenter reviews of one pinned handoff."""
 import argparse
 from collections import Counter
+from hashlib import sha256
 from itertools import zip_longest
 import json
 from pathlib import Path
 import sys
 
 from integrations.jiuwenswarm.saved_files import read_saved_file
-from .save_evidence import InvalidEvidence, Once, SUMMARY, _check_file_sha256
-from .save_followup import MESSAGES, _inventory, receive
+from .save_evidence import InvalidEvidence, Once, SUMMARY, _check_file_sha256, _pinned_bytes
+from .save_followup import MESSAGES, _canonical, _inventory, _write_new, receive
 
 SCHEMA = "rpf-config-review-diff-v1"
 RELATIONS = {
@@ -71,7 +72,7 @@ def compare(handoff_pin, before, after, *, read_bytes=read_saved_file):
     report = {"schema": SCHEMA, "handoffSha256": handoff_pin, "requestNumber": result["requestNumber"],
               "intentSha256": result["intentSha256"], **sides, "relation": relation, "status": status,
               "differentSlots": changed, "firstDifference": changed[0] if changed else None}
-    return {"status": status, "report": report}
+    return {"status": status, "report": report, "reportSha256": sha256(_canonical(report)).hexdigest()}
 
 
 def compare_folders(handoff_pin, before, after):
@@ -84,6 +85,38 @@ def compare_folders(handoff_pin, before, after):
     result = compare(handoff_pin, *selections)
     if any(entries != _inventory(folder) for folder, entries in zip(folders, inventories)):
         raise InvalidEvidence("RECEIVE_FOLDER_CHANGED")
+    return result
+
+
+def _exchange(args, before, after):
+    claimed = None
+    if args.check_report:
+        path, pin = args.check_report
+        try:
+            claimed = _pinned_bytes(Path(path), pin.lower(), read_bytes=read_saved_file)
+        except OSError as error:
+            raise InvalidEvidence("REPORT_UNAVAILABLE") from error
+        except InvalidEvidence as error:
+            raise InvalidEvidence("REPORT_" + str(error)) from error
+
+    result = compare_folders(args.handoff_sha256, before, after)
+    if "report" not in result:
+        return result
+    raw = _canonical(result["report"])
+    if claimed is not None:
+        if claimed != raw:
+            raise InvalidEvidence("REPORT_RECOMPUTATION_MISMATCH")
+        result["reportAction"] = "MATCHED"
+    if args.save_report:
+        try:
+            if any(args.save_report.parent.samefile(folder) for _, folder in (before, after)):
+                raise InvalidEvidence("OUTPUT_IN_RECEIVE_FOLDER")
+            _write_new(args.save_report, raw)
+        except OSError as error:
+            raise InvalidEvidence("REPORT_WRITE_FAILED") from error
+        except InvalidEvidence as error:
+            raise InvalidEvidence(str(error).replace("RECORD_", "REPORT_")) from error
+        result["reportAction"] = "SAVED"
     return result
 
 
@@ -119,6 +152,8 @@ def _summary(result, locale):
                 if "duplicateOf" in row:
                     value += label((" · 重复 #", " · Duplicate of #")) + str(row["duplicateOf"])
             show(f"#{slot} {name} · {value}")
+    if result.get("reportAction"):
+        show(result["reportAction"] + " · SHA-256 " + result["reportSha256"])
     if result["status"] == "NEEDS_REVIEW":
         show(label(("保留两套原件，暂停写入，交人工核对。", "Keep both sets. Pause writes for manual review.")))
     else:
@@ -130,11 +165,15 @@ def main(argv=None):
     parser.add_argument("--handoff-sha256", required=True, type=str.lower, action=Once)
     for flag in ("--before", "--after"):
         parser.add_argument(flag, required=True, nargs=2, action=Once, metavar=("RECORD_SHA256", "FOLDER"))
+    exchange = parser.add_mutually_exclusive_group()
+    exchange.add_argument("--save-report", type=Path, action=Once, help="write a new report outside both folders")
+    exchange.add_argument("--check-report", nargs=2, action=Once, metavar=("FILE", "SHA256"),
+                          help="check the pinned report against both complete sets of files")
     parser.add_argument("--summary", choices=tuple(SUMMARY))
     args = parser.parse_args(argv)
     try:
         before, after = ((pin.lower(), Path(folder)) for pin, folder in (args.before, args.after))
-        result = compare_folders(args.handoff_sha256, before, after)
+        result = _exchange(args, before, after)
     except InvalidEvidence as error:
         result = {"status": "REJECTED", "reason": str(error)}
     if args.summary:
