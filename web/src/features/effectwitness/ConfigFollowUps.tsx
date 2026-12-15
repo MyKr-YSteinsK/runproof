@@ -62,11 +62,13 @@ export async function prepareFollowUps(value: unknown, note: ConfigSaveHandoff, 
   return result;
 }
 
-export function FollowUpResults({ result: { record, file }, label, explain }: {
-  result: FollowUpResult; label: Label; explain: (reason: string) => string;
+export function FollowUpResults({ result: { record, file }, label, explain, previous }: {
+  result: FollowUpResult; label: Label; explain: (reason: string) => string; previous?: FollowUpResult;
 }) {
   const status = (value: string) => label(...statusNames.get(value)!);
   return <section className="ca-config-series" aria-label={label("连续读回", "Readback history")}>
+    {previous && <p><strong>{label("追加前", "Before")} · {status(previous.record.status)} → {" "}
+      {label("追加后", "After")} · {status(record.status)}</strong></p>}
     <h3>{status(record.status)} · <code>{record.requestNumber}</code></h3>
     <p>{label("保存前版本", "Version before save")} {record.beforeVersion} · {label(
       "按补交顺序排列，采集时版本可能包含后续操作。", "In supplied order. Observed versions may include later changes.")}</p>

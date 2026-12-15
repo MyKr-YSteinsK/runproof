@@ -231,7 +231,7 @@ async function browserScratch(task) {
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
   assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261",
     "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
-    "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508"].includes(scratchTask));
+    "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
   await mkdir(scratchParent, { recursive: true });
   assert.equal(await realpath(scratchParent), scratchParent);
@@ -1496,6 +1496,38 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
   await recompute();
   await has(receiver, "Review this request manually. Pause writes.");
   await has(receiver, "#2 ↔ #1");
+  await receiver.click(buttons, "Append a new snapshot");
+  await noResult();
+  const originalPosts = await count(receiver);
+  await pick(receiver, "appendSnapshot", snapshot);
+  await fill(receiver, "appendPin", "0".repeat(64));
+  await receiver.click(buttons, "Recompute and append");
+  await has(receiver, "The file does not match the trusted SHA-256.");
+  assert.equal(await count(receiver), originalPosts);
+  await noResult();
+  await fill(receiver, "appendPin", snapshot.hash);
+  await receiver.click(buttons, "Recompute and append");
+  await has(receiver, "Original record checked. New snapshot appended.");
+  await has(receiver, "After · Manual review needed");
+  await has(receiver, "#2 ↔ #1");
+  const continued = await downloadReview();
+  assert.notEqual(continued.pin, dispute.pin);
+  assert.deepEqual(continued.record.rows.slice(0, -1), dispute.record.rows);
+  assert.equal(continued.record.rows.at(-1).snapshotSha256, snapshot.hash);
+  assert.deepEqual(continued.record.issues[0], dispute.record.issues[0]);
+  await receiver.click(panel + " .ca-folder-command summary", "Check a folder in the terminal");
+  const updatedCommand = await receiver.copy("Copy folder check", buttons);
+  assert.ok(updatedCommand.includes(continued.pin) && !updatedCommand.includes(dispute.pin));
+  assert.ok(updatedCommand.includes(downloadedInitial.hash));
+  for (const width of [390, 1280]) {
+    await receiver.page("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: false });
+    assert.ok(await receiver.evaluate("document.documentElement.scrollWidth <= innerWidth && "
+      + "document.querySelector('.ca-receiver').scrollWidth <= document.querySelector('.ca-receiver').clientWidth"), width);
+  }
+  await pick(receiver, "appendSnapshot", wrongRequest);
+  await noResult();
+  assert.equal(await read(receiver, ".ca-folder-command"), undefined);
+  await receiver.click(buttons, "Cancel append");
   await receiver.evaluate("window.deliverSupplement = undefined; window.supplementRead = false; window.holdReceipt = true");
   await recompute();
   await until("receipt held", () => receiver.evaluate("typeof deliverSupplement === 'function'"));
@@ -1531,6 +1563,13 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
     assert.deepEqual(JSON.parse(replay.stdout), { ...saved.record, recordAction: "MATCHED", recordSha256: saved.pin });
   }
   t.diagnostic("RPF-507 wrong slot replaced, conflict preserved, download rechecked offline");
+  const continuedCheck = run(python, ["-E", "-S", "-B", "-m", "integrations.config_center.save_followup",
+    "--receive", continued.pin, downloadedInitial.hash, "--files", continued.file, ...shared, rollback.file, snapshot.file]);
+  assert.equal(continuedCheck.exit, 2, continuedCheck.stdout + continuedCheck.stderr);
+  const received = JSON.parse(continuedCheck.stdout);
+  assert.equal(received.recordAction, "MATCHED");
+  for (const [key, value] of Object.entries(continued.record)) assert.deepEqual(received[key], value);
+  t.diagnostic("RPF-512 appended snapshot retained the old dispute and replayed offline");
   const receivedFolder = join(scratch, "recheck 'folder' 收件");
   await mkdir(receivedFolder);
   const applyFolder = () => verifyCopiedCommand(executable("RPF209_PWSH"), python, { fixtureFolder: receivedFolder },

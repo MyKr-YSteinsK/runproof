@@ -1,4 +1,5 @@
 import { canonicalJson } from "./canonicalJson";
+import { evidenceSha256 } from "./productLocalApi";
 import { matchesFollowUps, type FollowUpResult } from "./ConfigFollowUps";
 import { configSaveFingerprint as fingerprint, parseConfigSaveHandoff } from "./configSaveHandoff";
 
@@ -7,6 +8,7 @@ type Match = Entry & { position: number };
 type Problem = { position: number; reason: string };
 export type Receipt = {
   matched: Match[]; missing: Entry[]; unexpected: Problem[]; review?: FollowUpResult;
+  extension?: FollowUpResult;
 };
 export type PinnedFile = { bytes: ArrayBuffer; sha256: string };
 
@@ -53,4 +55,27 @@ export function readReceipt(reply: unknown, files: PinnedFile[], recordPin: stri
       || !matchesFollowUps(record, note, extras.map(m => m.sha256))
       || canonicalJson(JSON.parse(decode(file))) !== canonicalJson(record)) invalid();
   return { matched, missing, unexpected, review: { kind: "series", record, file } };
+}
+
+export async function readExtension(reply: unknown, files: PinnedFile[], recordPin: string, handoffPin: string,
+  appendPin: string): Promise<Receipt> {
+  if (!reply || typeof reply !== "object" || !fingerprint.test(appendPin)) invalid();
+  const data = reply as Record<string, unknown>;
+  const receipt = readReceipt(data.previous, files, recordPin, handoffPin);
+  const before = receipt.review?.record;
+  const after = data.record;
+  const handoff = files.find(f => f.sha256 === handoffPin);
+  if (data.recordAction !== "EXTENDED" || !before || !handoff || before.rows.length > 8) invalid();
+  const note = parseConfigSaveHandoff(new TextDecoder().decode(handoff.bytes));
+  const pins = receipt.matched.filter(m => m.role === "followUp").map(m => m.sha256);
+  if (!note || !matchesFollowUps(after, note, [...pins, appendPin])
+      || after.rows.at(-1)?.snapshotSha256 !== appendPin
+      || canonicalJson(after.rows.slice(0, -1)) !== canonicalJson(before.rows)
+      || canonicalJson(after.issues.filter(i => i.slot < before.rows.length)) !== canonicalJson(before.issues)
+      || after.status !== data.status || after.reason !== data.reason
+      || after.reason !== (after.issues[0]?.reason ?? after.rows.at(-1)?.reason)) invalid();
+  const bytes = new TextEncoder().encode(canonicalJson(after) + "\n").buffer;
+  const sha256 = await evidenceSha256(bytes);
+  if (sha256 !== data.recordSha256) invalid();
+  return { ...receipt, extension: { kind: "series", record: after, file: { bytes, sha256 } } };
 }

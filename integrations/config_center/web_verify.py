@@ -62,10 +62,15 @@ def verify_upload(raw):
         form = _parse_file(raw)
         if isinstance(form, dict) and "receive" in form:
             _object(form, ("receive",))
-            batch = _object(form["receive"], ("recordSha256", "handoffSha256", "files"))
+            batch = _object(form["receive"], ("recordSha256", "handoffSha256", "files"), ("append",))
             if not isinstance(batch["files"], list):
                 raise InvalidEvidence("MALFORMED_EVIDENCE")
-            return receive(batch["recordSha256"], batch["handoffSha256"], batch["files"], read_bytes=_decode)
+            append = None
+            if "append" in batch:
+                entry = _object(batch["append"], ("sha256", "bytes"))
+                append = (entry["bytes"], entry["sha256"])
+            return receive(batch["recordSha256"], batch["handoffSha256"], batch["files"],
+                           read_bytes=_decode, append=append)
         if isinstance(form, dict) and "followUps" in form:
             return _follow_ups(form)
         _object(form, ("requestNumber", "intent"), ("snapshot",))

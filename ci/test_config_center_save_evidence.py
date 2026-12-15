@@ -1060,6 +1060,24 @@ class ConfigFollowUpTests(unittest.TestCase):
         self.assertEqual(check([""] * 17)["reason"], "TOO_MANY_FILES")
         self.assertEqual(check("not files")["reason"], "MALFORMED_EVIDENCE")
 
+    def test_receive_upload_appends_only_pinned_bytes_and_rechecks_the_old_record(self):
+        pins, files = self.reception([self.good])
+        late, pin = self.pair(self.undo)
+        entry = uploaded(late.read_bytes())
+        originals = [uploaded(p.read_bytes())["bytes"] for p in files]
+        def check(extra, selected=originals):
+            return verify_upload(json.dumps(dict(receive=dict(recordSha256=pins[0],
+                handoffSha256=pins[1], files=selected, append=extra))).encode())
+        expected = self.receive_files(pins, files, "--append-snapshot", str(late), pin)[1]
+        with patch.object(Path, "open", side_effect=AssertionError):
+            self.assertEqual(check(entry), expected)
+            self.assertEqual(check(entry, originals[:-1])["recordAction"], "INCOMPLETE")
+            for extra in (None, entry | {"path": str(late)}, entry | {"bytes": str(late)},
+                          entry | {"sha256": []}, entry | {"sha256": "0"*64}):
+                rejected = check(extra)
+                self.assertEqual(rejected["status"], "REJECTED")
+                self.assertNotIn("record", rejected)
+
     def test_single_save_cli_refuses_silent_replacement_of_a_snapshot_or_pin(self):
         for flag in ("--additional-snapshot", "--additional-snapshot-sha256", "--snapshot", "--handoff"):
             with redirect_stderr(StringIO()) as err, self.assertRaises(SystemExit) as failure:

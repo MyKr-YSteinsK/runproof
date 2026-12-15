@@ -1647,6 +1647,22 @@ python -B -m runtime.runproof_runtime --agent-profile incident-remediation-agent
 | 退出 0，`MATCHED` | 核实是保存还是回滚，保留证据。没有再次写入的授权。 |
 | 退出 3 | 未能核验。先确认目录、原交接、独立指纹和对应原件，不要自行改写记录。 |
 
+### 追加一份配置快照
+
+收到迟到的读回时，先区分两种情况。旧记录列了这份文件就按上节补缺件。旧记录已经核对一致，之后又拿到新的读回，才用追加。新快照放在原目录外，从可信渠道单独取得它的 SHA-256。补件合计最多八份。
+
+1. 在网页接收结果下点「追加新快照」，单独选择这份文件，填入可信指纹。点「重算并追加」。页面会重新核对原文件，显示追加前后的判断。每次都从原先选择的调查开始。
+2. 看整笔判断和冲突编号。例如第 1 份说已保存，第 2 份说已回滚，即使第 3 份又说已保存，仍须保留原请求并暂停写入。文件相同的补件会标出重复位置。
+3. 下载新记录。保留原目录，在另一目录放入新记录、原交接说明、原意图、原有快照和新快照。展开「在终端核对整个目录」，此时复制的是针对新记录的命令。再次追加前，先用新记录和原交接说明的可信指纹重新接收。
+
+**只用终端**　沿用上节的变量。`$newFile` 是新快照路径，`$newPin` 是其可信指纹，`$newRecord` 是原目录外尚不存在的输出文件。省略 `--save-as $newRecord` 可只查看对照，原件仍须齐全。
+
+```powershell
+& $py -E -S -B -X utf8 -m integrations.config_center.save_followup --receive $recordPin $handoffPin --folder $incoming --append-snapshot $newFile $newPin --save-as $newRecord --summary zh-CN
+```
+
+`previous` 是原记录复核结果，`record` 是追加后的记录，`recordSha256` 对应新记录。查看时显示 `EXTENDED`，另存成功显示 `SAVED`。两者都要看退出码，退出 2 仍须人工处理。核验不通过、超出上限或文件已存在时不会替换旧记录。单独一份新记录不能证明上一位接手人曾收到哪些文件。
+
 ### 用 openJiuwen 提议一次配置保存
 
 在本机隔离库中运行保存时，openJiuwen 0.1.21 只接收请求号、意图摘要和观察到的状态。它使用固定模型回复，通过 `record_proposal` 留下提议。RunProof 用保全的原请求文件和原意图核对提议，先在操作目录写入 `dispatch-claim.json`，再调用已经授权的保存动作。

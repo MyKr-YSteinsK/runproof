@@ -2,6 +2,16 @@
 
 从 [当前状态](../project/CURRENT_STATE.md) 读取主线检查、已验收能力和下一轮工作。首次接手先查 [根规则](../../AGENTS.md)。现行采证和历史版本的来源见 [阶段报告](../project/STAGE_CLOSEOUT.md#2026-12-10-收口) 和 [维护归档](../history/MAINTENANCE_ARCHIVE.md)。
 
+## 追加配置快照
+
+[操作步骤](RUNBOOK.md#追加一份配置快照) · [当前状态](../project/CURRENT_STATE.md#rpf-511512)。下列位置相对本机 `.local/`。
+
+| 要查什么 | 位置 |
+| --- | --- |
+| 旧记录能否追加迟到的回滚证据 | `rpf-511/before.log`、`after.log`、`new.json`。新记录可另存，冲突退出 2。 |
+| 网页下载后能否独立复核 | `rpf-512/before.log`、`browser-final.log` 中的 RPF-512 和 `rpf-511/handoff-*/`。保留旧冲突，更换文件时撤下结果。 |
+| 两种接收目录、实际提交和线上检查 | `rpf-511/extension-checks.json`、`delivery.json`、`evidence-index.json`。本机明细见 `rpf-512/`。 |
+
 ## 接收已有配置调查
 
 [操作步骤](RUNBOOK.md#接收已有配置调查) · [当前状态](../project/CURRENT_STATE.md#rpf-508510)。位置相对本机 `.local/`。
