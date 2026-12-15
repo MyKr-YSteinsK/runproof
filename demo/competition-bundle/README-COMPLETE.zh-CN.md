@@ -95,6 +95,14 @@ $index = '.local/rpf-463/host-index.json'
 
 收到三格配置对照目录时，将其放在 `app/.local/` 下。从 `app/` 运行 `& $py -E -S -B -X utf8 -m demo.config_save_comparison $configComparison --expect-index-sha256 $configIndexPin --diagnose --summary zh-CN`。前两个变量分别指向 CPython 和三格目录，最后一个是另行取得的 comparison.json 指纹。按 `file_issues` 补交或更换原文件。同一目标与写前版本可能有不同配置项，请按原请求号分别核对。退出 0 仍须逐格查看是否需要人工，退出 3 表示拒收。
 
+同一笔配置保存有多次读回时，在 `app/` 按收到的顺序逐份列出快照和另行取得的 SHA-256。下例用两份补件核对交班时保存的记录。若交接说明还登记了原快照，另加 `--snapshot $originalSnapshot`。
+
+```powershell
+& $py -E -S -B -X utf8 -m integrations.config_center.save_followup $intent --handoff $handoff --handoff-sha256 $handoffPin --follow-up $first $firstPin --follow-up $second $secondPin --check-record $record $recordPin --summary zh-CN
+```
+
+`MATCHED` 说明从原件重算与记录一致。退出 2 仍须暂停写入并核对疑点，退出 3 表示拒收。首次另存时把 `--check-record $record $recordPin` 换成 `--save-record $record`，给出未使用的路径。只交接显示 `SAVED` 的文件，另行传递 `recordSha256`。
+
 复核成功时，`CONTENT_CHECKED_LOCAL` 表示报告通过内容检查，`VERIFIED_ANCHORED` 还表示其摘要与提供的独立锚一致。任务完成由成功 Witness 核验。签发者为 `NOT_ESTABLISHED`。旧诊断与 Witness 请使用生成它们的工程包或匹配的源码版本。
 
 默认运行使用本机受控 SQLite 与离线参考 Agent，每域一次业务写入，Provider 预约为 0。可在界面查看 RunProof 已审阅的平台样本。工程源目录包含 Java Control Plane、DeepSeek Provider 和 JiuwenSwarm MCP 接入，重建步骤见 ARCHITECTURE.md。

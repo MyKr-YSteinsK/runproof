@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+from hashlib import sha256
 import json
 from pathlib import Path
 import sys
@@ -122,6 +123,41 @@ def _summary(result, locale):
     show(SUMMARY[locale][result["status"]])
 
 
+def _canonical(record):
+    # Preserve the JSON types as well as the values (False is not slot 0).
+    return (json.dumps(record, sort_keys=True, separators=(",", ":")) + "\n").encode("ascii")
+
+
+def _read_record(pair):
+    path, pin = pair
+    try:
+        return _pinned(Path(path), pin.lower())
+    except OSError as error:
+        raise InvalidEvidence("RECORD_UNAVAILABLE") from error
+    except InvalidEvidence as error:
+        raise InvalidEvidence("RECORD_" + str(error)) from error
+
+
+def _exchange(result, args, claimed):
+    if not args.save_record and not args.check_record:
+        return result
+    if any("snapshotSha256" not in row for row in result["rows"]):
+        return result | {"recordAction": "INCOMPLETE"}
+    raw = _canonical(result)
+    if args.check_record:
+        if _canonical(claimed) != raw:
+            raise InvalidEvidence("RECORD_RECOMPUTATION_MISMATCH")
+        return result | {"recordAction": "MATCHED", "recordSha256": args.check_record[1].lower()}
+    try:
+        with args.save_record.open("xb") as output:
+            output.write(raw)
+    except FileExistsError as error:
+        raise InvalidEvidence("RECORD_ALREADY_EXISTS") from error
+    except OSError as error:
+        raise InvalidEvidence("RECORD_WRITE_FAILED") from error
+    return result | {"recordAction": "SAVED", "recordSha256": sha256(raw).hexdigest()}
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("intent", type=Path)
@@ -131,12 +167,20 @@ def main(argv=None):
     parser.add_argument("--follow-up", action="append", nargs=2, metavar=("FILE", "SHA256"), required=True,
                         help="supply 1 to 8 readbacks in order with independent digests")
     parser.add_argument("--summary", choices=tuple(SUMMARY))
+    exchange = parser.add_mutually_exclusive_group()
+    exchange.add_argument("--save-record", action=Once, type=Path, help="create a new portable review record")
+    exchange.add_argument("--check-record", action=Once, nargs=2, metavar=("FILE", "SHA256"),
+                          help="verify the trusted record and recompute it from the original files")
     args = parser.parse_args(argv)
     try:
+        claimed = _read_record(args.check_record) if args.check_record else None
         note = _read_original_handoff(args)
         result = review(note, args.intent, args.snapshot, [(Path(p), pin.lower()) for p, pin in args.follow_up])
+        result = _exchange(result, args, claimed)
         if args.summary:
             _summary(result, args.summary)
+            if "recordAction" in result:
+                print(result["recordAction"], result.get("recordSha256", ""), file=sys.stderr)
     except OSError:
         result = {"status": "REJECTED", "reason": "ORIGINAL_INTENT_UNAVAILABLE"}
     except InvalidEvidence as error:

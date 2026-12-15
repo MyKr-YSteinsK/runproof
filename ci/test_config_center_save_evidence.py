@@ -761,6 +761,46 @@ class ConfigFollowUpTests(unittest.TestCase):
         with patch.object(save_followup, "review", side_effect=AssertionError):
             self.assertEqual(self.call([two])[1]["reason"], "HANDOFF_DIGEST_MISMATCH")
 
+    def test_follow_up_saved_record_rechecks_order_types_and_exact_bytes(self):
+        pairs = [self.pair(self.good), self.pair(self.later)]
+        record = self.folder / "review.json"
+        code, saved, _ = self.call(pairs, "--save-record", str(record))
+        self.assertEqual((code, saved["recordAction"]), (0, "SAVED"))
+        raw = record.read_bytes()
+        self.assertEqual(saved["recordSha256"], sha256(raw).hexdigest())
+        self.assertNotIn(b"settingsSha256", raw)
+        self.assertNotIn(b"file ", raw)
+        check = ["--check-record", str(record), saved["recordSha256"].upper()]
+        self.assertEqual(self.call(pairs, *check)[1]["recordAction"], "MATCHED")
+        for other in (pairs[::-1], pairs[:1], pairs + pairs):
+            self.assertEqual(self.call(other, *check)[:2], (3, {
+                "status": "REJECTED", "reason": "RECORD_RECOMPUTATION_MISMATCH"}))
+        self.assertEqual(self.call(pairs, "--save-record", str(record))[1]["reason"], "RECORD_ALREADY_EXISTS")
+        self.assertEqual(raw, record.read_bytes())
+        with patch.object(save_followup, "review", side_effect=AssertionError):
+            self.assertEqual(self.call(pairs, *check[:-1], "0"*64)[1]["reason"], "RECORD_FILE_DIGEST_MISMATCH")
+        for key, replacement in (("status", "CONFIRMED_ROLLED_BACK"), ("slot", False), ("currentVersion", "1")):
+            forged = json.loads(raw)
+            forged["rows"][0][key] = replacement
+            pin = write_json(record, forged)
+            self.assertEqual(self.call(pairs, *check[:-1], pin)[0], 3)
+        record.write_bytes(b"null")
+        self.assertEqual(self.call(pairs, *check[:-1], sha256(b"null").hexdigest())[0], 3)
+
+    def test_follow_up_incomplete_cannot_export_and_verified_conflict_stays_manual(self):
+        pairs = [self.pair(self.undo), self.pair(self.good)]
+        record = self.folder / "review.json"
+        code, result, _ = self.call(pairs + [(self.intent_file, "0"*64)], "--save-record", str(record))
+        self.assertEqual((code, result["recordAction"]), (2, "INCOMPLETE"))
+        self.assertFalse(record.exists())
+        code, saved, _ = self.call(pairs, "--save-record", str(record))
+        self.assertEqual(code, 2)
+        code, checked, _ = self.call(pairs, "--check-record", str(record), saved["recordSha256"])
+        self.assertEqual((code, checked["recordAction"], checked["status"]), (2, "MATCHED", "NEEDS_REVIEW"))
+        pairs[0][0].unlink()
+        self.assertEqual(self.call(pairs, "--check-record", str(record), saved["recordSha256"])[1]["recordAction"],
+                         "INCOMPLETE")
+
     def test_single_save_cli_refuses_silent_replacement_of_a_snapshot_or_pin(self):
         for flag in ("--additional-snapshot", "--additional-snapshot-sha256", "--snapshot", "--handoff"):
             with redirect_stderr(StringIO()) as err, self.assertRaises(SystemExit) as failure:
