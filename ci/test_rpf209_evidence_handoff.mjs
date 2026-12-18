@@ -1831,6 +1831,11 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
   await has(sender, "Add the matching record and handoff.");
   await addCandidates([resolved.file, downloadedInitial.path]);
   await has(sender, "Listed roles match the reference material.");
+  for (const width of [390, 1280]) {
+    await sender.page("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: false });
+    const widths = await sender.evaluate("[...document.querySelectorAll('.ca-finder input[type=text]')].map(el=>el.clientWidth)");
+    assert.ok(widths.length === 2 && widths[0] > 0 && Math.abs(widths[0] - widths[1]) <= 1, widths);
+  }
   await sender.click(buttons, "Remove candidate #6");
   await has(sender, "A · Found 1 / 2");
   await addCandidates(Array(10).fill(snapshot.file));

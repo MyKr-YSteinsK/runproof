@@ -81,7 +81,7 @@
 .ca-selection-action button{margin-top:4px}
 .ca-report-choice,.ca-report-match{min-width:0;border:1px solid #97baba;border-radius:8px;background:#f2faf9;color:#153e42;padding:12px}
 .ca-report-choice{display:grid;gap:10px}
-.ca-report-choice label:first-child{display:flex;align-items:center;gap:8px;font-weight:650;cursor:pointer}
+.ca-report-choice>label:first-child{display:flex;align-items:center;gap:8px;font-weight:650;cursor:pointer}
 .ca-report-choice input[type=checkbox]{accent-color:#115c59;width:18px;height:18px;margin:0;flex-shrink:0}
 .ca-report-choice p{margin:0}
 .ca-report-match{margin-bottom:12px}

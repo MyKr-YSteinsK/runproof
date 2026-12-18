@@ -8,9 +8,9 @@
 
 | 要查什么 | 证据入口 |
 | --- | --- |
-| 12 个文件中有 4 个副本满足 2 项需求 | `before-page.json`、`before-page-mixed.png`、`zh-receiver-finder.png` |
-| 独立核对、同名异件、读错和旧读取迟到 | `browser-checked.log` 中的 RPF-522、`matrix-checked.log`、`zh-receiver.json` |
-| 两个新接收目录、离线核验、远端运行与覆盖原件 | `recipient-checks.json`、`occurrence-checks.json`、`zh-verify.log`、`delivery.json`、`evidence-index.json` |
+| 12 个文件中有 4 个副本满足 2 项需求 | `before-page.json`、`before-page-mixed.png`、`zh-final-finder.png` |
+| 独立核对、同名异件、读错和旧读取迟到 | `browser-ready.log` 中的 RPF-522、`matrix-checked.log`、`zh-final.json` |
+| 两个新接收目录、离线核验、远端运行与覆盖原件 | `final-recipient-checks.json`、`final-occurrence-checks.json`、`zh-command.log`、`delivery.json`、`evidence-index.json` |
 
 ## 补交原件与旧清单
 
