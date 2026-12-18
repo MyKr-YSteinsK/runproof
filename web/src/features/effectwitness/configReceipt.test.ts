@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { reviewSelection } from "./reviewSelection";
-import { checkRequest, findOriginals, parseRequest } from "./findOriginals";
+import { checkRequest, findOriginals, parseRequest, readRequestedCopy } from "./findOriginals";
 import { matchesRequest, missingSummary, supplementRequest } from "./supplementRequest";
 import { configSaveHandoffText, type ConfigSaveHandoff } from "./configSaveHandoff";
 import { canonicalJson } from "./canonicalJson";
@@ -170,6 +170,53 @@ describe("sorting a mixed selection locally", () => {
     const request = parseRequest(supplementRequest(pair, "B", cn)!.text)!;
     expect(request.missing.map(item => item.slot)).toEqual([undefined, 0, 1, 2, 3, 4, 5, 6, 7, 8]);
     expect(checkRequest(request, pair)).toBe("consistent");
+  });
+
+  async function copyFixture() {
+    const bytes = [configSaveHandoffText(note), "raw\r\ncopy\n", JSON.stringify(saved), "unrelated"];
+    const actual = bytes.map(text => new File([text], "same.json"));
+    const digest = await evidenceSha256(await actual[1].arrayBuffer());
+    const handoff = await evidenceSha256(await actual[0].arrayBuffer());
+    actual[2] = new File([JSON.stringify(saved).replace(snapshotPin, digest)], "same.json");
+    const record = await evidenceSha256(await actual[2].arrayBuffer());
+    const candidates = [...actual, actual[1]];
+    const inputs = await Promise.all(candidates.map(async f => {
+      const bytes = await f.arrayBuffer();
+      return { name: f.name, bytes, sha256: await evidenceSha256(bytes) };
+    }));
+    const view = { ...reviewSelection(inputs, { record, handoff }), scope };
+    const requested = { ...reviewSelection([inputs[0], inputs[2]], { record, handoff }), scope };
+    const request = parseRequest(supplementRequest(requested, "B", cn)!.text)!;
+    return { request, view, candidates, digest, handoff };
+  }
+
+  it("returns the exact checked bytes with a stable name for either matching copy", async () => {
+    const { request, view, candidates, digest } = await copyFixture();
+    for (const index of [1, 4]) {
+      const copy = await readRequestedCopy(request, view, candidates, index);
+      expect(copy?.name).toBe(`runproof-B-follow-up-1-${digest}.json`);
+      expect(new Uint8Array(copy!.bytes)).toEqual(new TextEncoder().encode("raw\r\ncopy\n"));
+    }
+    for (const index of [0, 2, 3, 6]) expect(await readRequestedCopy(request, view, candidates, index)).toBeNull();
+    expect(await readRequestedCopy({ ...request, scope: intentPin }, view, candidates, 1)).toBeNull();
+  });
+
+  it("refuses a changed copy or changed anchors even with an intact duplicate", async () => {
+    const { request, view, candidates } = await copyFixture();
+    for (const index of [0, 1, 2]) {
+      const changed = [...candidates];
+      changed[index] = new File(["raw\ncopy\n"], "same.json");
+      expect(await readRequestedCopy(request, view, changed, 1)).toBeNull();
+    }
+  });
+
+  it("supports a pinned handoff request without reading unrelated files", async () => {
+    const { view, candidates, handoff } = await copyFixture();
+    const request = { side: "A" as const, scope, waiting: true, missing: [view.wanted[1]] };
+    const copy = await readRequestedCopy(request, view, [candidates[0]], 0);
+    expect(copy?.name).toBe(`runproof-A-handoff-${handoff}.txt`);
+    expect(copy?.type).toBe("text/plain");
+    expect(await evidenceSha256(copy!.bytes)).toBe(handoff);
   });
 
   it("withholds a checklist if a report is pinned as an original or anchor", () => {

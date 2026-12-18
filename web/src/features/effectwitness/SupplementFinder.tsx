@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { downloadEvidence } from "./evidenceDownload";
 import { configSaveFingerprint as fingerprint } from "./configSaveHandoff";
-import { checkRequest, findOriginals, parseRequest, requestLimit } from "./findOriginals";
+import { checkRequest, findOriginals, parseRequest, readRequestedCopy, requestLimit } from "./findOriginals";
 import { useSelection } from "./ReviewFiles";
 import { missingFiles, roleName } from "./supplementRequest";
 
@@ -11,7 +12,13 @@ export function SupplementFinder({ label }: { label: Label }) {
   const [text, setText] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const [pins, setPins] = useState<typeof emptyPins | null>(null);
-  const [error, setError] = useState<"size" | "count">();
+  const [error, setError] = useState<"size" | "count" | "stale">();
+  const [copy, setCopy] = useState<{ index: number; state: "reading" | "started" | "failed" }>();
+  const active = useRef<symbol | null>(null);
+  useLayoutEffect(() => {
+    setCopy(undefined);
+    return () => { active.current = null; };
+  }, [files, pins, error]);
   const request = parseRequest(text);
   const valid = pins && fingerprint.test(pins.record) && fingerprint.test(pins.handoff) && pins.record !== pins.handoff;
   const preview = useSelection(files, valid ? pins : emptyPins);
@@ -24,6 +31,26 @@ export function SupplementFinder({ label }: { label: Label }) {
     setError(undefined);
     setFiles(next);
   }
+  async function save(i: number) {
+    if (active.current || !preview || !request || !matches || check !== "consistent") return;
+    const token = active.current = Symbol();
+    setCopy({ index: i, state: "reading" });
+    try {
+      const result = await readRequestedCopy(request, preview, files, i).catch(() => null);
+      if (active.current !== token) return;
+      if (!result) {
+        setFiles([]);
+        setError("stale");
+        return;
+      }
+      downloadEvidence(result.bytes, result.name, result.type);
+      setCopy({ index: i, state: "started" });
+    } catch {
+      setCopy({ index: i, state: "failed" });
+    } finally {
+      if (active.current === token) active.current = null;
+    }
+  }
   function candidate(i: number) {
     const item = preview?.items[i];
     return <li key={i}><div>
@@ -31,13 +58,19 @@ export function SupplementFinder({ label }: { label: Label }) {
       {item?.report && <strong>{label("疑似差异报告，已排除", "Possible difference report excluded")}</strong>}
       {item?.collision && <strong>{label("同名但内容不同", "Same name, different contents")}</strong>}
       {item?.duplicate !== undefined && <span>{label("内容同", "Same contents as")} #{item.duplicate + 1}</span>}
+      {check === "consistent" && item && matches?.positions.get(item.sha256)?.includes(i) &&
+        <button type="button" className="ca-save-copy" disabled={copy?.state === "reading"} onClick={() => void save(i)}>
+          {label("另存副本", "Save copy")} #{i + 1}</button>}
       <button type="button" onClick={() => select(files.filter((_, j) => j !== i))}>
         {label("移除候选", "Remove candidate")} #{i + 1}</button>
+      {copy?.index === i && <span role="status">{copy.state === "reading" ? label("重新读取中…", "Rechecking files…")
+        : copy.state === "started" ? label("已请求下载，请检查下载记录。", "Download requested. Check your downloads.")
+        : label("无法发起下载，请检查浏览器设置。", "Download unavailable. Check browser settings.")}</span>}
     </div></li>;
   }
 
   return <section className="ca-config-save-form ca-receiver ca-finder">
-    <p>{label("帮同事从本机文件中找出缺件。这里只比对文件内容，不上传或发送。转交前请向对方确认身份、用途和最新需求。",
+    <p>{label("帮同事从本机文件中找出缺件。文件不会上传或发送。转交前请向对方确认身份、用途和最新需求。",
       "Find files for a colleague locally. Nothing is uploaded or sent. Confirm the recipient, purpose and current needs before sharing.")}</p>
     <label>{label("粘贴对方的完整补交清单，修改会清空选择", "Paste the full missing file list. Editing clears the selection.")}
       <textarea name="requestedList" autoComplete="off" spellCheck={false} rows={4} value={text}
@@ -67,7 +100,7 @@ export function SupplementFinder({ label }: { label: Label }) {
           </div>
           {!valid && <p>{label("请填两份不同的完整 SHA-256。", "Enter two distinct SHA-256 digests.")}</p>}
         </> : <p>{label("仅按清单找候选。清单可能被改动，尚未核对调查和用途。",
-          "Candidates only. The list may have been edited. Review and roles unchecked.")}</p>}
+          "Candidates only. The list may have been edited. Review and roles unchecked.")} {label("另存前请先核对用途。", "Check roles before saving a copy.")}</p>}
       </div>
       <label>{label("添加候选文件，可分次选择，最多 16 份，每份 32 KiB", "Add candidates in stages, up to 16 files of 32 KiB each")}
         <input type="file" name="finderFiles" multiple onChange={event => {
@@ -77,7 +110,9 @@ export function SupplementFinder({ label }: { label: Label }) {
         }} />
       </label>
       {error ? <div role="alert">
-        {error === "size" ? label("有文件超过 32 KiB，本批未加入。", "A file exceeds 32 KiB. Batch not added.")
+        {error === "stale" ? label("文件已变化或无法读取，本次没有下载。请重新选择候选文件。",
+          "Files changed or unreadable. No download. Select the candidates again.")
+          : error === "size" ? label("有文件超过 32 KiB，本批未加入。", "A file exceeds 32 KiB. Batch not added.")
           : label("总数超过 16 份，本批未加入。", "More than 16 files. Batch not added.")}
         {!!files.length && <button type="button" onClick={() => select(files)}>
           {label("查看原选择", "Show previous selection")}</button>}
@@ -92,7 +127,8 @@ export function SupplementFinder({ label }: { label: Label }) {
           <strong>{request.side} · {label("找到", "Found")} {matches.found} / {matches.positions.size}</strong>
           {" · "}{label("同一指纹只需一份", "One copy per digest")}
           {check === "consistent" && <p>{label("所列用途与可信材料一致，仍须确认最新需求。",
-            "Listed roles match the reference material. Confirm the latest request.")}</p>}
+            "Listed roles match the reference material. Confirm the latest request.")} {label(
+            "另存时会重新核对文件，原件保持不变。", "Saving rechecks the files and leaves the originals untouched.")}</p>}
         </div>
         {missingFiles(request.missing, label).map(({ roles, sha256 }) => {
           const positions = matches.positions.get(sha256)!;

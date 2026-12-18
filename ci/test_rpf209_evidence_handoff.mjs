@@ -231,7 +231,7 @@ async function browserScratch(task) {
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
   assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261",
     "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
-    "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513", "rpf-516", "rpf-519", "rpf-520", "rpf-521", "rpf-522"].includes(scratchTask));
+    "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513", "rpf-516", "rpf-519", "rpf-520", "rpf-521", "rpf-522", "rpf-523"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
   await mkdir(scratchParent, { recursive: true });
   assert.equal(await realpath(scratchParent), scratchParent);
@@ -1806,7 +1806,9 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
   const candidateView = () => read(sender, ".ca-finder-results");
   await sender.click(buttons, "Find requested files");
   await fill(sender, "requestedList", twoNeeded);
-  await addCandidates([collision, later.file, later.file, diffPath, intent.file]);
+  const mutableCopy = join(mixedFolder, "selected copy.json");
+  await writeFile(mutableCopy, await readFile(later.file));
+  await addCandidates([collision, later.file, mutableCopy, diffPath, intent.file]);
   await has(sender, "A · Found 1 / 2");
   await has(sender, "Follow-up #1 · Not found");
   await has(sender, "Follow-up #2 · Follow-up #3 · 2 candidates");
@@ -1817,6 +1819,7 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
   await addCandidates([snapshot.file]);
   await has(sender, "A · Found 2 / 2");
   await has(sender, "Review and roles unchecked.");
+  assert.equal(await read(sender, ".ca-save-copy"), undefined);
   assert.ok(!(await candidateView()).includes("Save confirmed"));
   await sender.evaluate("document.querySelector('[name=checkRequest]').click();true");
   assert.equal(await candidateView(), undefined);
@@ -1836,6 +1839,41 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
     const widths = await sender.evaluate("[...document.querySelectorAll('.ca-finder input[type=text]')].map(el=>el.clientWidth)");
     assert.ok(widths.length === 2 && widths[0] > 0 && Math.abs(widths[0] - widths[1]) <= 1, widths);
   }
+  const saveButtons = ".ca-finder-results .ca-save-copy";
+  assert.equal(await sender.evaluate("document.querySelectorAll('.ca-finder-results .ca-save-copy').length"), 3);
+  const savedLater = await sender.download("Save copy #3", "runproof-A-follow-up-2-" + later.hash + ".json",
+    await readFile(later.file), 0, "chosen-later.json", saveButtons);
+  const savedSnapshot = await sender.download("Save copy #6", "runproof-A-follow-up-1-" + snapshot.hash + ".json",
+    await readFile(snapshot.file), 0, "chosen-snapshot.json", saveButtons);
+  await has(sender, "Download requested. Check your downloads.");
+  const expectedDownloads = () => events.filter(e => e.method === "Browser.downloadWillBegin").length;
+  const starts = expectedDownloads();
+  await sender.evaluate(`(() => {
+    const read = File.prototype.arrayBuffer;
+    File.prototype.arrayBuffer = function() {
+      File.prototype.arrayBuffer = read;
+      return read.call(this).then(bytes => new Promise(resolve => {
+        window.resumeCopy = () => { resolve(bytes); setTimeout(() => window.copyRead = true, 0); };
+      }));
+    };
+    return true;
+  })()`);
+  await sender.click(saveButtons, "Save copy #2");
+  await until("copy held", () => sender.evaluate("!!window.resumeCopy"));
+  await fill(sender, "finder-record", dispute.pin);
+  await has(sender, "List, digests or originals disagree.");
+  await sender.evaluate("resumeCopy();true");
+  await until("stale copy released", () => sender.evaluate("window.copyRead"));
+  await fill(sender, "finder-record", resolved.pin);
+  await has(sender, "Listed roles match the reference material.");
+  assert.equal(expectedDownloads(), starts);
+  await writeFile(mutableCopy, await readFile(wrongRequest.file));
+  await sender.click(saveButtons, "Save copy #3");
+  await has(sender, "Files changed or unreadable. No download.");
+  assert.equal(await candidateView(), undefined);
+  await addCandidates([collision, later.file, later.file, diffPath, intent.file, snapshot.file, resolved.file, downloadedInitial.path]);
+  await has(sender, "Listed roles match the reference material.");
+  assert.equal(expectedDownloads(), starts);
   await sender.click(buttons, "Remove candidate #6");
   await has(sender, "A · Found 1 / 2");
   await addCandidates(Array(10).fill(snapshot.file));
@@ -1886,6 +1924,11 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
   await sender.evaluate("resumeCandidate();true");
   await until("candidate released", () => sender.evaluate("window.candidateDone"));
   assert.ok((await candidateView()).includes("Handoff · 1 candidate"));
+  await sender.evaluate("document.querySelector('[name=checkRequest]').click();true");
+  await checkRoles(resolved.pin);
+  const savedNote = await sender.download("Save copy #1", "runproof-A-handoff-" + downloadedInitial.hash + ".txt",
+    await readFile(downloadedInitial.path), 0, "chosen-handoff.txt", saveButtons);
+  assert.equal(expectedDownloads(), starts + 1);
   await sender.evaluate("File.prototype.arrayBuffer=async()=>{throw new Error('unreadable')};true");
   await addCandidates([wrongRequest.file]);
   await has(sender, "Read failed.");
@@ -1919,6 +1962,13 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
     assert.deepEqual(JSON.parse(replay.stdout), { ...saved.record, recordAction: "MATCHED", recordSha256: saved.pin });
   }
   t.diagnostic("RPF-507 wrong slot replaced, conflict preserved, download rechecked offline");
+  const replayCopies = run(python, ["-E", "-S", "-B", "-m", "integrations.config_center.save_followup",
+    intent.file, "--handoff", savedNote, "--handoff-sha256", downloadedInitial.hash,
+    "--follow-up", savedSnapshot, snapshot.hash, "--follow-up", savedLater, later.hash,
+    "--follow-up", savedLater, later.hash, "--check-record", resolved.file, resolved.pin]);
+  assert.equal(replayCopies.exit, 0, replayCopies.stdout);
+  assert.deepEqual(JSON.parse(replayCopies.stdout), { ...resolved.record, recordAction: "MATCHED", recordSha256: resolved.pin });
+  t.diagnostic("RPF-523 selected copies downloaded byte for byte, stale and changed files blocked, saved originals replayed offline");
   const continuedCheck = run(python, ["-E", "-S", "-B", "-m", "integrations.config_center.save_followup",
     "--receive", continued.pin, downloadedInitial.hash, "--files", continued.file, ...shared, rollback.file, snapshot.file]);
   assert.equal(continuedCheck.exit, 2, continuedCheck.stdout + continuedCheck.stderr);

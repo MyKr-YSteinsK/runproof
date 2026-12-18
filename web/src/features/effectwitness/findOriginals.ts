@@ -1,4 +1,4 @@
-import type { Receipt } from "./configReceipt";
+import { readPinnedFile, type Receipt } from "./configReceipt";
 import { configSaveFingerprint as fingerprint } from "./configSaveHandoff";
 import { requestText, roleName, type Preview } from "./supplementRequest";
 
@@ -69,4 +69,27 @@ export function findOriginals(request: Request, items: Preview["items"]) {
   });
   const found = [...positions.values()].filter(indices => indices.length > 0).length;
   return { positions, others, found };
+}
+
+// Recheck the selected copy itself, even if another candidate has the same digest.
+// The returned bytes are exactly those hashed here, with no further disk read.
+export async function readRequestedCopy(request: Request, preview: Preview, files: File[], index: number) {
+  const item = preview.items[index];
+  const entry = request.missing.find(row => row.sha256 === item?.sha256);
+  if (!entry || item.report || checkRequest(request, preview) !== "consistent") return null;
+  const indices = [index];
+  if (!request.waiting) {
+    for (const role of ["record", "handoff"]) {
+      indices.push(preview.items.findIndex(file => file.entries.some(row => row.role === role)));
+    }
+  }
+  const checked = await Promise.all(indices.map(async i => {
+    const file = await readPinnedFile(files[i]);
+    return file.sha256 === preview.items[i].sha256 ? file.bytes : null;
+  }));
+  if (!checked[0] || checked.includes(null)) return null;
+  const role = entry.role === "followUp" ? "follow-up-" + entry.slot : entry.role;
+  const extension = entry.role === "handoff" ? "txt" : "json";
+  const name = `runproof-${request.side}-${role}-${item.sha256}.${extension}`;
+  return { bytes: checked[0], name, type: extension === "txt" ? "text/plain" : "application/json" };
 }

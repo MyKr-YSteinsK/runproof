@@ -74,6 +74,8 @@
 .ca-finder-results h4{margin:0}
 .ca-finder-results ul{padding:0;margin:0;list-style:none}
 .ca-finder-results li>div{border:0;padding:3px 0}
+.ca-finder-results li .ca-save-copy+button{margin-left:0}
+.ca-finder-results li [role=status]{flex-basis:100%;color:#215c61}
 .ca-finder-results article{border-left:4px solid #297876}
 .ca-finder-results .ca-not-found{border-left-color:#b05b14;background:#fff8ee}
 .ca-finder-results article>code{font-size:.9em;color:#395568}
