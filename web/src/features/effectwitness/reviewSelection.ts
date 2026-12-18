@@ -57,6 +57,10 @@ export function reviewSelection(inputs: ReviewInput[], pins: ReviewPins) {
     if (state === "indexed" && entries.length && duplicate === undefined && !report) keep.push(index);
     return { sha256, entries, duplicate, collision, report };
   });
+  // A report can never count as an original, even if its digest was supplied as one.
+  if (items.some(item => item.report && item.entries.length)) {
+    return { state: "invalid" as const, items, keep: [], missing: [] };
+  }
   const missing = wanted.filter(entry => !first.has(entry.sha256));
   return { state, items, keep, missing };
 }

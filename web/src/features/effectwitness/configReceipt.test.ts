@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { reviewSelection } from "./reviewSelection";
+import { matchesRequest, missingSummary, supplementRequest } from "./supplementRequest";
 import { configSaveHandoffText, type ConfigSaveHandoff } from "./configSaveHandoff";
 import { canonicalJson } from "./canonicalJson";
 import { evidenceSha256 } from "./productLocalApi";
@@ -63,6 +64,52 @@ describe("sorting a mixed selection locally", () => {
     expect(preview.items[2].entries.map(e => e.slot)).toEqual([1, 2]);
     expect(preview.items[5]).toMatchObject({ collision: false, duplicate: 2 });
     expect(JSON.stringify(preview)).not.toContain("CONFIRMED_COMMITTED");
+  });
+
+  const en = (_cn: string, english: string) => english;
+  const cn = (chinese: string) => chinese;
+  const scope = "9".repeat(64);
+  const selected = (...inputs: typeof originals) => ({ ...reviewSelection(inputs, pins), scope });
+
+  it("asks for anchors first without claiming an inventory from an unpaired record", () => {
+    const partial = selected(repeated, repeated, originals[3]);
+    expect(supplementRequest(partial, "A", en)).toEqual({ selected: 1, total: 2, count: 1,
+      text: `RunProof · A · Please send these files first (SHA-256)\nNeeded Handoff · ${handoffPin}\nReview ID · ${scope}` });
+    expect(supplementRequest(selected(originals[1]), "B", cn)).toMatchObject({ selected: 0, total: 2, count: 2 });
+    expect(supplementRequest(selected(originals[0], record({})), "A", en)).toBeNull();
+  });
+
+  it("counts original bytes once and includes every slot without names, payloads or verdicts", () => {
+    const other = { name: repeated.name, ...file("1".repeat(64), "secret") };
+    const partial = selected(repeated, originals[0], repeated, other);
+    expect(supplementRequest(partial, "A", en)).toEqual({ selected: 2, total: 4, count: 2,
+      text: [ "RunProof · A · Please send one original per digest (SHA-256)", "Needed Intent · " + intentPin,
+        "Needed Follow-up #1 · Follow-up #2 · " + snapshotPin, "Review ID · " + scope ].join("\n") });
+    expect(missingSummary(partial.missing, en, partial)).toBe("Intent / Follow-up #1 · Follow-up #2");
+    expect(missingSummary(partial.missing, en)).toBe(`Intent · ${intentPin} / Follow-up #1 · Follow-up #2 · ${snapshotPin}`);
+    expect(supplementRequest(selected(repeated, ...originals.slice(0, 2), originals[3]), "A", cn))
+      .toEqual({ selected: 4, total: 4, count: 0, text: "" });
+  });
+
+  it("compares either language against the whole request and expires it after progress or a scope change", () => {
+    const partial = selected(repeated, originals[0]);
+    for (const language of [en, cn]) {
+      const list = supplementRequest(partial, "B", language)!.text;
+      expect(matchesRequest(list.replaceAll("\n", "\r\n") + "\r\n", selected(originals[0], repeated), "B")).toBe(true);
+      expect(matchesRequest(list, partial, "A")).toBe(false);
+      expect(matchesRequest(list, { ...partial, scope: "8".repeat(64) }, "B")).toBe(false);
+      expect(matchesRequest(list, selected(repeated, originals[0], originals[1]), "B")).toBe(false);
+      expect(matchesRequest(list, selected(repeated), "B")).toBe(false);
+      expect(matchesRequest(list.replace("#2", "#3"), partial, "B")).toBe(false);
+      expect(matchesRequest(list + "\nextra", partial, "B")).toBe(false);
+      expect(matchesRequest(" ", selected(...originals), "B")).toBe(false);
+    }
+  });
+
+  it("withholds a checklist if a report is pinned as an original or anchor", () => {
+    const report = { ...file(snapshotPin, '{"schema":"rpf-config-review-diff-v1"}'), name: "snapshot" };
+    expect(supplementRequest(selected(repeated, originals[0], report), "B", en)).toBeNull();
+    expect(supplementRequest(selected({ ...report, sha256: recordPin }), "A", en)).toBeNull();
   });
 
   it("lists a missing file at every recorded slot and distinguishes the original snapshot", () => {

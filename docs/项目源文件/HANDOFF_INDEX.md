@@ -2,6 +2,16 @@
 
 从 [当前状态](../project/CURRENT_STATE.md) 读取主线检查、已验收能力和下一轮工作。首次接手先查 [根规则](../../AGENTS.md)。现行采证和历史版本的来源见 [阶段报告](../project/STAGE_CLOSEOUT.md#2026-12-10-收口) 和 [维护归档](../history/MAINTENANCE_ARCHIVE.md)。
 
+## 补交原件与旧清单
+
+[操作手册](RUNBOOK.md#请同事补交原件) · [RPF-521](https://github.com/MyKr-YSteinsK/runproof/issues/410)。以下位置相对本机 `.local/rpf-521/`。
+
+| 要查什么 | 证据入口 |
+| --- | --- |
+| 为什么列四行却只要两份 | `before-page.json`、`before-page-repeated.png`、`zh-receiver-request.png` |
+| 分次补交、换组、手动复制和两种语言 | `selection-matrix.log`、`browser-final.log` 中的 RPF-521、`zh-receiver.json`、`zh-receiver-progress.png` |
+| 原件、独立重算、提交和两条远端检查 | `cli-final.json`、`occurrence-checks.json`、`zh-verify.log`、`delivery.json`、`evidence-index.json` |
+
 ## 本机整理混放文件
 
 [操作手册](RUNBOOK.md#在本机整理混放的文件) · [RPF-520](https://github.com/MyKr-YSteinsK/runproof/issues/409)。以下位置相对本机 `.local/rpf-520/`。

@@ -231,7 +231,7 @@ async function browserScratch(task) {
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
   assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261",
     "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
-    "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513", "rpf-516", "rpf-519", "rpf-520"].includes(scratchTask));
+    "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513", "rpf-516", "rpf-519", "rpf-520", "rpf-521"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
   await mkdir(scratchParent, { recursive: true });
   assert.equal(await realpath(scratchParent), scratchParent);
@@ -1461,8 +1461,39 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
   await fill(receiver, "recordPin", resolved.pin);
   await fill(receiver, "handoffPin", downloadedInitial.hash);
   const unsortedPosts = await count(receiver);
+  await addFiles([resolved.file]);
+  await has(receiver, "Record and handoff 1 / 2");
+  const requestList = () => receiver.copy("Copy missing file list", buttons);
+  const oldList = await requestList();
+  const scope = digest(resolved.pin + ":" + downloadedInitial.hash);
+  assert.equal(oldList, "RunProof · A · Please send these files first (SHA-256)\nNeeded Handoff · "
+    + downloadedInitial.hash + "\nReview ID · " + scope);
+  const openEarlier = async () => {
+    if (!await receiver.evaluate("document.querySelector('.ca-supplement details').open")) {
+      await receiver.click(".ca-supplement summary", "Check an earlier list");
+    }
+  };
+  await openEarlier();
+  await fill(receiver, "earlierList", oldList);
+  await has(receiver, "Current list matches.");
+  await addFiles([intent.file, downloadedInitial.path, wrongRequest.file]);
+  await has(receiver, "Originals selected 3 / 5");
+  await has(receiver, "List outdated or different.");
+  assert.ok(!(await read(receiver, ".ca-supplement")).includes("List copied."));
+  const twoNeeded = await requestList();
+  assert.equal(twoNeeded, ["RunProof · A · Please send one original per digest (SHA-256)",
+    "Needed Follow-up #1 · " + snapshot.hash, "Needed Follow-up #2 · Follow-up #3 · " + later.hash,
+    "Review ID · " + scope].join("\n"));
+  for (const width of [390, 1280]) {
+    await receiver.page("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: false });
+    assert.ok(await receiver.evaluate("document.documentElement.scrollWidth <= innerWidth && "
+      + "document.querySelector('.ca-supplement').scrollWidth <= document.querySelector('.ca-supplement').clientWidth"), width);
+  }
+  await receiver.click(buttons, "Clear selected files");
   await addFiles([...shared, resolved.file, wrongRequest.file]);
   await has(receiver, "Needed Follow-up #1");
+  const oneNeeded = await requestList();
+  assert.equal(oneNeeded, twoNeeded.split("\n").filter(line => !line.includes("#2")).join("\n"));
   await has(receiver, "Outside this review");
   await has(receiver, "Follow-up #2 · Follow-up #3");
   assert.equal(await count(receiver), unsortedPosts);
@@ -1471,6 +1502,8 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
   await has(receiver, "Missing Follow-up #1");
   await has(receiver, snapshot.hash);
   await has(receiver, "Unlisted or unreadable file");
+  assert.equal(await requestList(), oneNeeded);
+  assert.equal((await read(receiver, ".ca-receiver")).split(snapshot.hash).length, 2);
   await noResult();
   await receiver.click(buttons, "Remove #5");
   await addFiles([snapshot.file]);
@@ -1510,15 +1543,37 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
     await receiver.page("DOM.setFileInputFiles", { nodeId, files });
   };
   const compareReviews = () => receiver.click(buttons, "Recompute both reviews");
+  const beforeRequests = await count(receiver);
   await addOther(receivedFiles.slice(0, -1));
+  await has(receiver, "Originals selected 4 / 5");
+  await openEarlier();
+  await fill(receiver, "earlierList", oneNeeded);
+  await has(receiver, "List outdated or different.");
+  const bList = await requestList();
+  assert.equal(bList, oneNeeded.replace("· A ·", "· B ·"));
+  await fill(receiver, "earlierList", bList);
+  await has(receiver, "Current list matches.");
+  await receiver.evaluate("navigator.clipboard.writeText=async()=>{ throw new Error('denied') };true");
+  await receiver.click(buttons, "Copy missing file list");
+  await has(receiver, "Clipboard unavailable. Copy the list above manually.");
+  assert.equal(await read(receiver, ".ca-supplement pre"), bList);
+  await receiver.evaluate("navigator.clipboard.writeText=async text=>handoffCopies.push(text);true");
+  assert.equal(await count(receiver), beforeRequests);
   await compareReviews();
   await has(receiver, "B files incomplete.");
   await has(receiver, "Missing Follow-up #1");
   await has(receiver, snapshot.hash);
   await noResult();
   await addOther([snapshot.file]);
+  await has(receiver, "Originals selected 5 / 5");
+  assert.equal(await read(receiver, ".ca-supplement button"), undefined);
+  await has(receiver, "Selection complete. Recompute from files.");
+  await has(receiver, "List outdated or different.");
+  assert.equal(await count(receiver), beforeRequests + 1);
   await compareReviews();
   await has(receiver, "First difference #1");
+  assert.equal(await read(receiver, ".ca-supplement"), undefined);
+  t.diagnostic("RPF-521 missing originals requested once, stale and cross-set lists refused, clipboard fallback worked without a POST");
   await has(receiver, "#1 A · Rollback confirmed");
   await has(receiver, "#1 B · Save confirmed");
   await has(receiver, "Identical within this set #2");

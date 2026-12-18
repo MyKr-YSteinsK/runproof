@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { FollowUpResults } from "./ConfigFollowUps";
 import { ConfigReviewDiff } from "./ConfigReviewDiff";
-import { ReviewFiles, roleName, useSelection } from "./ReviewFiles";
+import { ReviewFiles, useSelection } from "./ReviewFiles";
+import { missingSummary, roleName } from "./supplementRequest";
 import { isDifferenceReport } from "./reviewSelection";
 import { configSaveFingerprint as fingerprint } from "./configSaveHandoff";
 import { folderCommand, readExtension, readFile, readReceipt, type Receipt } from "./configReceipt";
@@ -155,7 +156,7 @@ export function ConfigSaveReceiver({ label, explain }: { label: Label; explain: 
       </> : <>
         <p><strong>{label("材料未齐，暂停写入。", "Evidence incomplete. Pause writes.")}</strong>{" "}
           {label("请补齐缺件并移除标出的多余文件，再从原件重算。", "Add missing files, remove extras and recompute.")}</p>
-        {result.missing.map(item => <p key={roleName(label, item)}>{label("缺少 ", "Missing ")}{roleName(label, item)} · <code>{item.sha256}</code></p>)}
+        {result.missing.length > 0 && <p>{label("缺少 ", "Missing ")}{missingSummary(result.missing, label, preview)}</p>}
       </>)}
     </div>
     {command && <details className="ca-folder-command">

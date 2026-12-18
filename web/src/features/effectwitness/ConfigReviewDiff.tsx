@@ -3,7 +3,8 @@ import { statusNames } from "./ConfigFollowUps";
 import { ConfigOccurrences, selectedNames, type LocatedDifference } from "./ConfigOccurrences";
 import { CopyVerificationCommand } from "./CopyVerificationCommand";
 import { readFile, type Receipt } from "./configReceipt";
-import { ReviewFiles, roleName, useSelection } from "./ReviewFiles";
+import { ReviewFiles, useSelection } from "./ReviewFiles";
+import { missingSummary } from "./supplementRequest";
 import { isDifferenceReport } from "./reviewSelection";
 import { configSaveFingerprint as fingerprint } from "./configSaveHandoff";
 import { downloadEvidence } from "./evidenceDownload";
@@ -133,8 +134,7 @@ export function ConfigReviewDiff({ originals, pins, onBack, label, explain }: La
       signal.throwIfAborted();
       const side = reply?.side === "before" ? "A" : reply?.side === "after" ? "B" : "";
       if (reply?.status === "INCOMPLETE") {
-        const missing = reply.missing.map((item: Receipt["missing"][number]) =>
-          roleName(label, item) + " · " + item.sha256).join(" / ");
+        const missing = missingSummary(reply.missing, label, side === "B" ? preview : undefined);
         const extra = reply.unexpected.map((item: Receipt["unexpected"][number]) =>
           "#" + item.position + " " + (item.reason === "EXTRA_COPY" ? label("多余副本", "Extra copy")
             : label("不在清单内或无法读取", "Unlisted or unreadable file"))).join(", ");
@@ -214,7 +214,7 @@ export function ConfigReviewDiff({ originals, pins, onBack, label, explain }: La
         if (next.some(f => f.size > 32768)) return setMessage(explain("FILE_TOO_LARGE"));
         setFiles(next);
       }} /></label>
-    <ReviewFiles groupB label={label} files={files} preview={preview}
+    <ReviewFiles groupB verified={!!checked} label={label} files={files} preview={preview}
       edit={next => { clear(); setFiles(next); }}
       useReport={received?.file ? undefined : (file, remaining) => {
         clear();

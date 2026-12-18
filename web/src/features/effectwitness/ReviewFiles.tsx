@@ -1,19 +1,12 @@
 import { useEffect, useState } from "react";
 import { readPinnedFile, type Receipt } from "./configReceipt";
 import { reviewSelection, type ReviewPins } from "./reviewSelection";
+import { CopyVerificationCommand } from "./CopyVerificationCommand";
+import { evidenceSha256 } from "./productLocalApi";
+import { matchesRequest, roleName, sameMissing, supplementRequest, type Preview } from "./supplementRequest";
 
 type Label = (zh: string, en: string) => string;
-type Preview = ReturnType<typeof reviewSelection>;
 type Entry = Receipt["missing"][number];
-
-export function roleName(label: Label, item: Pick<Entry, "role" | "slot">) {
-  const roles = {
-    intent: label("原意图", "Intent"), snapshot: label("原快照", "Original snapshot"),
-    record: label("调查记录", "Review record"), handoff: label("交接说明", "Handoff"),
-    followUp: label("补件", "Follow-up"),
-  };
-  return roles[item.role] + (item.slot === undefined ? "" : " #" + item.slot);
-}
 
 export function useSelection(files: File[], { record, handoff }: ReviewPins) {
   const [result, setResult] = useState<{ files: File[]; record: string; handoff: string; preview: Preview | null }>();
@@ -27,34 +20,68 @@ export function useSelection(files: File[], { record, handoff }: ReviewPins) {
       if (active) setResult({ files, record, handoff, preview });
     };
     Promise.all(files.map(async file => ({ ...await readPinnedFile(file), name: file.name })))
-      .then(inputs => reviewSelection(inputs, { record, handoff }))
+      .then(async inputs => ({
+        ...reviewSelection(inputs, { record, handoff }),
+        scope: await evidenceSha256(new TextEncoder().encode(record + ":" + handoff).buffer),
+      }))
       .then(publish, () => publish(null));
     return () => { active = false; };
   }, [files, record, handoff]);
   if (result?.files === files && result.record === record && result.handoff === handoff) return result.preview;
 }
 
-export function ReviewFiles({ files, preview, label, edit, receipt, groupB, useReport }: {
+function SupplementList({ files, preview, label, side, receipt }: {
+  files: number; preview: Preview | null | undefined; label: Label; side: "A" | "B"; receipt?: Receipt;
+}) {
+  const [pasted, setPasted] = useState("");
+  if (!preview || (receipt && !sameMissing(preview, receipt.missing))) return null;
+  const request = supplementRequest(preview, side, label);
+  if (!request) return null;
+  return <div className="ca-supplement">
+    <div role="status">
+      <strong>{side} · {preview.state === "waiting" ? label("记录与交接说明", "Record and handoff")
+        : label("已选原件", "Originals selected")} {request.selected} / {request.total}</strong>
+      {" · "}{request.count ? label(`待补 ${request.count} 份`, `${request.count} still needed`)
+        : files > request.selected ? label("请移除多余文件后重算", "Remove extras and recompute")
+        : label("已选齐，请从原件重算", "Selection complete. Recompute from files.")}
+    </div>
+    {request.text && <CopyVerificationCommand key={request.text} label={label} command={request.text}
+      copyLabel={label("复制补交清单", "Copy missing file list")}
+      copiedLabel={label("已复制清单。补件有变化时请重新复制。", "List copied. Copy again if the missing files change.")}
+      unavailableLabel={label("剪贴板不可用。请手动复制上方清单。", "Clipboard unavailable. Copy the list above manually.")} />}
+    <details>
+      <summary>{label("核对旧清单", "Check an earlier list")}</summary>
+      <label>{label("在本机比对，请只粘贴清单", "Paste only the list for local comparison")}
+        <textarea name="earlierList" rows={3} spellCheck={false} autoComplete="off" maxLength={2048}
+          value={pasted} onChange={event => setPasted(event.target.value)} /></label>
+    </details>
+    {pasted.trim() && <p role="status">{matchesRequest(pasted, preview, side)
+      ? label("与当前缺件一致，原件仍须重算。", "Current list matches. Originals still require verification.")
+      : label("旧清单已失效或内容不符，请以当前选择为准。", "List outdated or different. Use the current selection.")}</p>}
+  </div>;
+}
+
+export function ReviewFiles({ files, preview, label, edit, receipt, groupB, verified, useReport }: {
   files: File[]; preview: Preview | null | undefined; label: Label; edit: (files: File[]) => void;
-  receipt?: Receipt; groupB?: boolean; useReport?: (file: File, remaining: File[]) => void;
+  receipt?: Receipt; groupB?: boolean; verified?: boolean; useReport?: (file: File, remaining: File[]) => void;
 }) {
   if (!files.length) return null;
+  const checked = verified || receipt?.review;
   const role = (item: Entry) => roleName(label, item);
   const excluding = preview ? files.length - preview.keep.length : 0;
   const ready = preview?.state === "indexed";
   const remove = (index: number) => files.filter((_, i) => i !== index);
   return <section className="ca-file-selection" aria-label={label("本机文件清单", "Local file list")}>
-    {!receipt && <div role="status">
+    {!receipt && !verified && <div role="status">
       <strong>{label("本机整理", "Local sorting")}</strong> · {label("仅供选件，仍须重算", "Selection only. Recompute to verify.")}
       {preview === undefined && <p>{label("正在核对文件指纹…", "Reading file digests…")}</p>}
       {(preview === null || preview?.state === "invalid") && <p>{label(
         "无法整理。请核对记录、交接说明和文件内容。", "Cannot sort. Check the record, handoff and file contents.")}</p>}
       {preview?.state === "waiting" && <p>{label(
         "请先补齐记录和交接说明，再按清单找原件。", "Add the record and handoff first to identify the originals.")}</p>}
-      {preview?.missing.map(item => <p key={item.role + item.slot}>
-        {label("待补 ", "Needed ")}{role(item)} · <code>{item.sha256}</code>
-      </p>)}
     </div>}
+    {!checked && <SupplementList files={files.length} preview={preview} receipt={receipt}
+      label={label} side={groupB ? "B" : "A"} />}
     {ready && excluding > 0 && <div className="ca-selection-action">
       {useReport && preview.items.some(item => item.report) && <p>{label(
         "如需核对报告，请先在下方把它移到报告栏。", "To check a report, move it to the report field below before filtering.")}</p>}
