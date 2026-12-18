@@ -2,6 +2,16 @@
 
 从 [当前状态](../project/CURRENT_STATE.md) 读取主线检查、已验收能力和下一轮工作。首次接手先查 [根规则](../../AGENTS.md)。现行采证和历史版本的来源见 [阶段报告](../project/STAGE_CLOSEOUT.md#2026-12-10-收口) 和 [维护归档](../history/MAINTENANCE_ARCHIVE.md)。
 
+## 替同事查找原件
+
+[操作手册](RUNBOOK.md#按补交清单找文件) · [RPF-522](https://github.com/MyKr-YSteinsK/runproof/issues/411)。以下位置相对本机 `.local/rpf-522/`。
+
+| 要查什么 | 证据入口 |
+| --- | --- |
+| 12 个文件中有 4 个副本满足 2 项需求 | `before-page.json`、`before-page-mixed.png`、`zh-receiver-finder.png` |
+| 独立核对、同名异件、读错和旧读取迟到 | `browser-checked.log` 中的 RPF-522、`matrix-checked.log`、`zh-receiver.json` |
+| 两个新接收目录、离线核验、远端运行与覆盖原件 | `recipient-checks.json`、`occurrence-checks.json`、`zh-verify.log`、`delivery.json`、`evidence-index.json` |
+
 ## 补交原件与旧清单
 
 [操作手册](RUNBOOK.md#请同事补交原件) · [RPF-521](https://github.com/MyKr-YSteinsK/runproof/issues/410)。以下位置相对本机 `.local/rpf-521/`。

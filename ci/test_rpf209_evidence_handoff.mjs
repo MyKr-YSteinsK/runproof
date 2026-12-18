@@ -231,7 +231,7 @@ async function browserScratch(task) {
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
   assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261",
     "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
-    "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513", "rpf-516", "rpf-519", "rpf-520", "rpf-521"].includes(scratchTask));
+    "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513", "rpf-516", "rpf-519", "rpf-520", "rpf-521", "rpf-522"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
   await mkdir(scratchParent, { recursive: true });
   assert.equal(await realpath(scratchParent), scratchParent);
@@ -1795,6 +1795,100 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
   await receiver.click(buttons, "Back to individual checks");
   assert.equal(await read(receiver, ".ca-receiver"), undefined);
   assert.equal(await receiver.evaluate("document.querySelector('#ca-config-save [name=requestNumber]').value"), "");
+
+  const finderPosts = await count(sender);
+  const addCandidates = async files => {
+    const { root: tree } = await sender.page("DOM.getDocument");
+    const { nodeId } = await sender.page("DOM.querySelector", { nodeId: tree.nodeId, selector: control("finderFiles") });
+    assert.ok(nodeId);
+    await sender.page("DOM.setFileInputFiles", { nodeId, files });
+  };
+  const candidateView = () => read(sender, ".ca-finder-results");
+  await sender.click(buttons, "Find requested files");
+  await fill(sender, "requestedList", twoNeeded);
+  await addCandidates([collision, later.file, later.file, diffPath, intent.file]);
+  await has(sender, "A · Found 1 / 2");
+  await has(sender, "Follow-up #1 · Not found");
+  await has(sender, "Follow-up #2 · Follow-up #3 · 2 candidates");
+  await has(sender, "Same name, different contents");
+  await has(sender, "Same contents as #2");
+  await sender.click(".ca-finder-results summary", "Other files excluded · 3");
+  await has(sender, "Possible difference report excluded");
+  await addCandidates([snapshot.file]);
+  await has(sender, "A · Found 2 / 2");
+  await has(sender, "Review and roles unchecked.");
+  assert.ok(!(await candidateView()).includes("Save confirmed"));
+  await sender.evaluate("document.querySelector('[name=checkRequest]').click();true");
+  assert.equal(await candidateView(), undefined);
+  const checkRoles = async pin => {
+    await fill(sender, "finder-record", pin);
+    await fill(sender, "finder-handoff", downloadedInitial.hash);
+  };
+  await checkRoles(dispute.pin);
+  await has(sender, "List, digests or originals disagree.");
+  assert.equal(await candidateView(), undefined);
+  await fill(sender, "finder-record", resolved.pin);
+  await has(sender, "Add the matching record and handoff.");
+  await addCandidates([resolved.file, downloadedInitial.path]);
+  await has(sender, "Listed roles match the reference material.");
+  await sender.click(buttons, "Remove candidate #6");
+  await has(sender, "A · Found 1 / 2");
+  await addCandidates(Array(10).fill(snapshot.file));
+  await has(sender, "More than 16 files.");
+  assert.equal(await candidateView(), undefined);
+  await sender.click(buttons, "Show previous selection");
+  await has(sender, "A · Found 1 / 2");
+  await fill(sender, "requestedList", twoNeeded.replace(" · Follow-up #3", ""));
+  assert.equal(await candidateView(), undefined);
+  assert.equal(await sender.evaluate("document.querySelector('[name=checkRequest]').checked"), true);
+  assert.equal(await sender.evaluate("document.querySelector('[name=finder-record]').value"), "");
+  await checkRoles(resolved.pin);
+  await addCandidates(receivedFiles);
+  await has(sender, "List, digests or originals disagree.");
+  assert.equal(await candidateView(), undefined);
+  await fill(sender, "requestedList", bList + "\nextra");
+  await has(sender, "Invalid list.");
+  assert.equal(await sender.evaluate("!!document.querySelector('[name=finderFiles]')"), false);
+  await fill(sender, "requestedList", bList);
+  await sender.evaluate("document.querySelector('[name=checkRequest]').click();true");
+  const overLimit = join(mixedFolder, "oversize");
+  await writeFile(overLimit, Buffer.alloc(32769));
+  await addCandidates([overLimit]);
+  await has(sender, "A file exceeds 32 KiB.");
+  assert.equal(await candidateView(), undefined);
+  await addCandidates([snapshot.file]);
+  await has(sender, "B · Found 1 / 1");
+  for (const width of [390, 1280]) {
+    await sender.page("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: false });
+    assert.ok(await sender.evaluate("document.documentElement.scrollWidth <= innerWidth && "
+      + "document.querySelector('.ca-finder').scrollWidth <= document.querySelector('.ca-finder').clientWidth"), width);
+  }
+  await sender.evaluate(`(() => {
+    const read = File.prototype.arrayBuffer;
+    File.prototype.arrayBuffer = function() {
+      File.prototype.arrayBuffer = read;
+      return read.call(this).then(bytes => new Promise(resolve => {
+        window.resumeCandidate = () => { resolve(bytes); setTimeout(() => window.candidateDone = true, 0); };
+      }));
+    };
+    return true;
+  })()`);
+  await addCandidates([later.file]);
+  await until("candidate read pending", () => sender.evaluate("!!window.resumeCandidate"));
+  await fill(sender, "requestedList", oldList);
+  await addCandidates([downloadedInitial.path]);
+  await has(sender, "A · Found 1 / 1");
+  await sender.evaluate("resumeCandidate();true");
+  await until("candidate released", () => sender.evaluate("window.candidateDone"));
+  assert.ok((await candidateView()).includes("Handoff · 1 candidate"));
+  await sender.evaluate("File.prototype.arrayBuffer=async()=>{throw new Error('unreadable')};true");
+  await addCandidates([wrongRequest.file]);
+  await has(sender, "Read failed.");
+  assert.equal(await candidateView(), undefined);
+  await sender.click(buttons, "Back to individual checks");
+  assert.equal(await read(sender, ".ca-finder"), undefined);
+  assert.equal(await count(sender), finderPosts);
+  t.diagnostic("RPF-522 copied requests matched local candidates once, edited references refused, late reads discarded without a POST");
 
   for (const width of [390, 1280]) {
     await sender.page("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: false });

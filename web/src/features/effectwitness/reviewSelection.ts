@@ -59,8 +59,8 @@ export function reviewSelection(inputs: ReviewInput[], pins: ReviewPins) {
   });
   // A report can never count as an original, even if its digest was supplied as one.
   if (items.some(item => item.report && item.entries.length)) {
-    return { state: "invalid" as const, items, keep: [], missing: [] };
+    return { state: "invalid" as const, items, keep: [], missing: [], wanted: [] };
   }
   const missing = wanted.filter(entry => !first.has(entry.sha256));
-  return { state, items, keep, missing };
+  return { state, items, keep, missing, wanted };
 }

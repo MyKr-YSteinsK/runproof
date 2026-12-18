@@ -6,6 +6,7 @@ import {
 } from "./configSaveHandoff";
 import { HandoffSummary } from "./HandoffSummary";
 import { ConfigSaveReceiver } from "./ConfigSaveReceiver";
+import { SupplementFinder } from "./SupplementFinder";
 import { FollowUpResults, prepareFollowUps, type FollowUpResult } from "./ConfigFollowUps";
 import { evidenceSha256, requestLocalProduct } from "./productLocalApi";
 
@@ -120,7 +121,13 @@ export function ConfigSaveVerification({ label }: { label: Label }) {
   const [handoff, setHandoff] = useState<ConfigSaveHandoff | null>(null);
   const [fieldsVersion, setFieldsVersion] = useState(0);
   const [slots, setSlots] = useState(1);
-  const [receiving, setReceiving] = useState(false);
+  const [mode, setMode] = useState<"check" | "receive" | "find">("check");
+  function switchMode(next: typeof mode) {
+    cancelHandoffRead();
+    resetFiles(null);
+    setInvalidHandoff(false);
+    setMode(next);
+  }
   const explain = (reason: string) => label(...(reasons.get(reason) ?? [reason, reason] as Translation));
   function resizeSlots(count: number) {
     clearResult();
@@ -323,14 +330,15 @@ export function ConfigSaveVerification({ label }: { label: Label }) {
   return <details id="ca-config-save">
     <summary>{label("核对 ConfigCenter 配置保存", "Check a ConfigCenter save")}</summary>
     <div className="ca-actions">
-      <button type="button" onClick={() => {
-        cancelHandoffRead();
-        resetFiles(null);
-        setInvalidHandoff(false);
-        setReceiving(!receiving);
-      }}>{receiving ? label("返回逐件调查", "Back to individual checks") : label("接收已有调查记录", "Receive a review record")}</button>
+      <button type="button" onClick={() => switchMode(mode === "receive" ? "check" : "receive")}>
+        {mode === "receive" ? label("返回逐件调查", "Back to individual checks") : label("接收已有调查记录", "Receive a review record")}
+      </button>
+      <button type="button" onClick={() => switchMode(mode === "find" ? "check" : "find")}>
+        {mode === "find" ? label("返回逐件调查", "Back to individual checks") : label("按补交清单找文件", "Find requested files")}
+      </button>
     </div>
-    {receiving ? <ConfigSaveReceiver label={label} explain={explain} /> :
+    {mode === "find" ? <SupplementFinder label={label} /> :
+    mode === "receive" ? <ConfigSaveReceiver label={label} explain={explain} /> :
     <form className="ca-config-save-form" aria-describedby="ca-config-save-help"
       onSubmit={verify} onChange={editFields}
       onReset={() => { cancelHandoffRead(); resetFiles(null); setInvalidHandoff(false); }}>

@@ -68,6 +68,15 @@
 .ca-supplement pre{margin:8px 0;line-height:1.55;font-size:.9em;user-select:all}
 .ca-supplement details{margin-top:8px}
 .ca-supplement textarea{min-width:0;padding:6px;border:1px solid #648f90;border-radius:6px}
+.ca-finder textarea{padding:8px;border:1px solid #648f90;border-radius:6px;min-width:0;font:14px/1.5 monospace}
+.ca-finder .ca-prepared-fields{margin-top:8px}
+.ca-finder-results{display:grid;gap:8px;min-width:0}
+.ca-finder-results h4{margin:0}
+.ca-finder-results ul{padding:0;margin:0;list-style:none}
+.ca-finder-results li>div{border:0;padding:3px 0}
+.ca-finder-results article{border-left:4px solid #297876}
+.ca-finder-results .ca-not-found{border-left-color:#b05b14;background:#fff8ee}
+.ca-finder-results article>code{font-size:.9em;color:#395568}
 .ca-selection-action{margin:8px 0;padding:8px 10px;border-radius:6px;background:#fff4de;color:#6d391b}
 .ca-selection-action button{margin-top:4px}
 .ca-report-choice,.ca-report-match{min-width:0;border:1px solid #97baba;border-radius:8px;background:#f2faf9;color:#153e42;padding:12px}

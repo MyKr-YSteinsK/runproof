@@ -37,6 +37,17 @@ export function missingSummary(missing: Entry[], label: Label, preview?: Preview
     listed ? roles : roles + " · " + sha256).join(" / ");
 }
 
+export function requestText(missing: Entry[], waiting: boolean, side: "A" | "B", scope: string, label: Label) {
+  const groups = missingFiles(missing, label);
+  const heading = waiting ? label("请先补交以下材料", "Please send these files first")
+    : label("请按指纹各补交一份原件", "Please send one original per digest");
+  return groups.length ? [
+    `RunProof · ${side} · ${heading} (SHA-256)`,
+    ...groups.map(({ roles, sha256 }) => label("待补 ", "Needed ") + roles + " · " + sha256),
+    label("调查标识", "Review ID") + " · " + scope,
+  ].join("\n") : "";
+}
+
 // The scope binds both trusted inputs even when two reviews need the very same file.
 // No selection metadata or business fields are part of the text sent to a colleague.
 export function supplementRequest(preview: Preview, side: "A" | "B", label: Label) {
@@ -45,13 +56,7 @@ export function supplementRequest(preview: Preview, side: "A" | "B", label: Labe
   const waiting = preview.state === "waiting";
   const selected = waiting ? 2 - groups.length : preview.keep.length;
   const total = selected + groups.length;
-  const heading = waiting ? label("请先补交以下材料", "Please send these files first")
-    : label("请按指纹各补交一份原件", "Please send one original per digest");
-  const text = groups.length ? [
-    `RunProof · ${side} · ${heading} (SHA-256)`,
-    ...groups.map(({ roles, sha256 }) => label("待补 ", "Needed ") + roles + " · " + sha256),
-    label("调查标识", "Review ID") + " · " + preview.scope,
-  ].join("\n") : "";
+  const text = requestText(preview.missing, waiting, side, preview.scope, label);
   return { selected, total, count: groups.length, text };
 }
 

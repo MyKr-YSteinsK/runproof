@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { reviewSelection } from "./reviewSelection";
+import { checkRequest, findOriginals, parseRequest } from "./findOriginals";
 import { matchesRequest, missingSummary, supplementRequest } from "./supplementRequest";
 import { configSaveHandoffText, type ConfigSaveHandoff } from "./configSaveHandoff";
 import { canonicalJson } from "./canonicalJson";
@@ -104,6 +105,71 @@ describe("sorting a mixed selection locally", () => {
       expect(matchesRequest(list + "\nextra", partial, "B")).toBe(false);
       expect(matchesRequest(" ", selected(...originals), "B")).toBe(false);
     }
+  });
+
+  it("reads either language and both sets, including requests for just one anchor", () => {
+    for (const language of [en, cn]) for (const side of ["A", "B"] as const) {
+      for (const partial of [selected(originals[0]), selected(repeated), selected(originals[1]),
+        selected(repeated, originals[0]), selected(repeated, originals[0], originals[3])]) {
+        const list = supplementRequest(partial, side, language)!.text.replaceAll("\n", "\r\n");
+        const parsed = parseRequest(list + "\r\n")!;
+        expect(parsed).toEqual({ side, scope, waiting: partial.state === "waiting", missing: partial.missing });
+        expect(checkRequest(parsed, selected(...originals.slice(0, 2), repeated, originals[3]))).toBe("consistent");
+      }
+    }
+  });
+
+  it("requires complete, ordered rows without extra text, duplicate digests or invented slots", () => {
+    const list = supplementRequest(selected(repeated, originals[0]), "B", en)!.text;
+    const [heading, intent, copies, end] = list.split("\n");
+    const malformed = [
+      "", list.slice(0, -1), list + "\nmore", list + "\n" + list, list + " ".repeat(2049),
+      list.replace("· B ·", "· C ·"), list.replace("#2", "#1"), list.replace("#1", "#0"),
+      list.replace("Intent", "Handoff"), list.replace("Intent", "原意图"),
+      list.replace(intentPin, snapshotPin), list.replace(intentPin, "A".repeat(64)),
+      [heading, copies, intent, end].join("\n"), [heading, intent, intent, end].join("\n"),
+      [heading, copies.replace(" · Follow-up #2", ""), copies.replace("Follow-up #1 · ", ""), end].join("\n"),
+    ];
+    for (const text of malformed) expect(parseRequest(text)).toBeNull();
+  });
+
+  it("matches full bytes at every position without counting reports, collisions or copies as new needs", () => {
+    const list = supplementRequest(selected(repeated, originals[0]), "A", en)!.text;
+    const request = parseRequest(list)!;
+    const report = { ...file("e".repeat(64), '{"schema":"rpf-config-review-diff-v1"}'), name: "report" };
+    const wrong = { name: originals[1].name, ...file(snapshotPin.slice(0, -1) + "0") };
+    const candidates = selected(wrong, originals[1], report, { ...originals[1], name: "copy" });
+    const result = findOriginals(request, candidates.items);
+    expect(result.found).toBe(1);
+    expect(result.positions.get(intentPin)).toEqual([]);
+    expect(result.positions.get(snapshotPin)).toEqual([1, 3]);
+    expect(result.others).toEqual([0, 2]);
+    expect(findOriginals(parseRequest(list.replace(snapshotPin, report.sha256))!, candidates.items).found).toBe(0);
+  });
+
+  it("checks a subset against all original references including absent files and repeated positions", () => {
+    const pair = selected(repeated, originals[0]);
+    const list = supplementRequest(selected(repeated, originals[0], originals[3]), "A", cn)!.text;
+    const request = parseRequest(list)!;
+    expect(checkRequest(request, pair)).toBe("consistent");
+    expect(checkRequest(request, selected(repeated))).toBe("anchors");
+    expect(checkRequest(request, selected(record({}), originals[0]))).toBe("conflict");
+    for (const changed of [list.replace(scope, handoffPin), list.replace(" · 补件 #2", ""),
+      list.replace("#2", "#3"), list.replace(snapshotPin, intentPin), list.replace(snapshotPin, "7".repeat(64))]) {
+      expect(checkRequest(parseRequest(changed)!, pair)).toBe("conflict");
+    }
+  });
+
+  it("accepts interleaved snapshot references including slot zero and slot eight", () => {
+    const first = { ...note, snapshotSha256: snapshotPin };
+    const anchored = { ...file(handoffPin, configSaveHandoffText(first)), name: "note" };
+    const rows = [{ ...saved.rows[0], snapshotSha256: snapshotPin }, ...Array.from({ length: 8 }, (_, i) => ({
+      ...saved.rows[1], slot: i + 1, snapshotSha256: i % 2 ? snapshotPin : "8".repeat(64),
+    }))];
+    const pair = selected(anchored, record({ ...saved, rows }));
+    const request = parseRequest(supplementRequest(pair, "B", cn)!.text)!;
+    expect(request.missing.map(item => item.slot)).toEqual([undefined, 0, 1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(checkRequest(request, pair)).toBe("consistent");
   });
 
   it("withholds a checklist if a report is pinned as an original or anchor", () => {
