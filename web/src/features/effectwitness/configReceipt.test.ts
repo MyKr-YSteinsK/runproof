@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { reviewSelection } from "./reviewSelection";
+import { latestAddition, reviewSelection } from "./reviewSelection";
 import { checkRequest, findOriginals, parseRequest, readRequestedCopy } from "./findOriginals";
 import { matchesRequest, missingSummary, supplementRequest } from "./supplementRequest";
 import { configSaveHandoffText, type ConfigSaveHandoff } from "./configSaveHandoff";
@@ -71,6 +71,45 @@ describe("sorting a mixed selection locally", () => {
   const cn = (chinese: string) => chinese;
   const scope = "9".repeat(64);
   const selected = (...inputs: typeof originals) => ({ ...reviewSelection(inputs, pins), scope });
+
+  it("counts one new original for repeated slots and locates both earlier and same-batch copies", () => {
+    const [handoff, snapshot, , intent] = originals;
+    const other = { ...file("f".repeat(64)), name: snapshot.name };
+    const report = { ...file("e".repeat(64), '{"schema":"rpf-config-review-diff-v1"}'), name: "report" };
+    const view = selected(repeated, handoff, intent, snapshot, { ...snapshot, name: "copy" },
+      other, report, intent);
+    expect(latestAddition(view, 3)).toEqual({
+      added: [{ position: 4, entries: [
+        { role: "followUp", slot: 1, sha256: snapshotPin }, { role: "followUp", slot: 2, sha256: snapshotPin },
+      ] }],
+      duplicates: [{ position: 5, first: 4 }, { position: 8, first: 3 }],
+      other: [6], reports: [7],
+    });
+    expect(latestAddition(view, 4)?.added).toEqual([]);
+    expect(view.keep).toEqual([0, 1, 2, 3]);
+  });
+
+  it("does not count earlier files newly identified when the handoff arrives", () => {
+    const [handoff, snapshot, , intent] = originals;
+    const waiting = selected(repeated, snapshot, intent);
+    expect(waiting.state).toBe("waiting");
+    expect(latestAddition(waiting, 1)).toEqual({ added: [], duplicates: [], other: [2, 3], reports: [] });
+    const paired = selected(repeated, snapshot, intent, handoff, snapshot);
+    expect(paired.keep).toHaveLength(4);
+    expect(latestAddition(paired, 3)).toEqual({
+      added: [{ position: 4, entries: [{ role: "handoff", sha256: handoffPin }] }],
+      duplicates: [{ position: 5, first: 2 }], other: [], reports: [],
+    });
+  });
+
+  it("suppresses invalid, single and empty batches without losing the remaining request", () => {
+    const view = selected(repeated, originals[0], originals[1]);
+    expect(latestAddition(view, 0)).toBeNull();
+    expect(latestAddition(view, 3)).toBeNull();
+    expect(latestAddition(selected(record({}), originals[0]), 1)).toBeNull();
+    expect(latestAddition(view, 2)?.added).toHaveLength(1);
+    expect(supplementRequest(view, "A", en)?.text).toContain("Needed Intent · " + intentPin);
+  });
 
   it("asks for anchors first without claiming an inventory from an unpaired record", () => {
     const partial = selected(repeated, repeated, originals[3]);

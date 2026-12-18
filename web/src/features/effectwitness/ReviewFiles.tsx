@@ -1,12 +1,32 @@
 import { useEffect, useState } from "react";
 import { readPinnedFile, type Receipt } from "./configReceipt";
-import { reviewSelection, type ReviewPins } from "./reviewSelection";
+import { latestAddition, reviewSelection, type ReviewPins } from "./reviewSelection";
 import { CopyVerificationCommand } from "./CopyVerificationCommand";
 import { evidenceSha256 } from "./productLocalApi";
 import { matchesRequest, roleName, sameMissing, supplementRequest, type Preview } from "./supplementRequest";
 
 type Label = (zh: string, en: string) => string;
 type Entry = Receipt["missing"][number];
+
+export function useReviewFiles() {
+  const [files, replace] = useState<File[]>([]);
+  const [start, setStart] = useState(0);
+  function setFiles(next: File[]) {
+    setStart(0);
+    replace(next);
+  }
+  function append(selected: File[]) {
+    const problem = files.length + selected.length > 16 ? "count"
+      : selected.some(file => file.size > 32768) ? "size" : undefined;
+    if (problem) {
+      setStart(0);
+      return problem;
+    }
+    setStart(files.length);
+    replace([...files, ...selected]);
+  }
+  return { files, start, setFiles, append };
+}
 
 export function useSelection(files: File[], { record, handoff }: ReviewPins) {
   const [result, setResult] = useState<{ files: File[]; record: string; handoff: string; preview: Preview | null }>();
@@ -30,7 +50,30 @@ export function useSelection(files: File[], { record, handoff }: ReviewPins) {
   if (result?.files === files && result.record === record && result.handoff === handoff) return result.preview;
 }
 
-function SupplementList({ files, preview, label, side, receipt }: {
+function LatestAddition({ preview, start, label }: { preview: Preview; start: number; label: Label }) {
+  const batch = latestAddition(preview, start);
+  if (!batch) return null;
+  const { added, duplicates, reports, other } = batch;
+  const waiting = preview.state === "waiting";
+  const positions = (list: number[]) => list.map(n => "#" + n).join(", ");
+  const count = preview.items.length - start;
+  return <div className="ca-latest-addition" role="status">
+    <strong>{label(`本次添加 ${count} 份`, `Files just added: ${count}`)} · {waiting
+      ? label(`新增基础材料 ${added.length} 份`, `New reference files: ${added.length}`)
+      : label(`新补齐 ${added.length} 份`, `New originals: ${added.length}`)}</strong>
+    {added.map(({ position, entries }) => <p key={position}>
+      {label("文件", "File")} #{position} · {entries.map(entry => roleName(label, entry)).join(" · ")}
+    </p>)}
+    {!!duplicates.length && <p>{label("重复", "Duplicates")} · {duplicates.map(({ position, first }) =>
+      label(`#${position} 同 #${first}`, `#${position} matches #${first}`)).join(" / ")}</p>}
+    {!!other.length && <p>{waiting ? label("用途待确认", "Roles pending")
+      : label("不在本组清单", "Outside this review")} · {positions(other)}</p>}
+    {!!reports.length && <p>{label("疑似报告，单独核对", "Possible reports to check separately")} · {positions(reports)}</p>}
+  </div>;
+}
+
+function SupplementList({ files, start, preview, label, side, receipt }: {
+  start: number;
   files: number; preview: Preview | null | undefined; label: Label; side: "A" | "B"; receipt?: Receipt;
 }) {
   const [pasted, setPasted] = useState("");
@@ -38,6 +81,7 @@ function SupplementList({ files, preview, label, side, receipt }: {
   const request = supplementRequest(preview, side, label);
   if (!request) return null;
   return <div className="ca-supplement">
+    <LatestAddition preview={preview} start={start} label={label} />
     <div role="status">
       <strong>{side} · {preview.state === "waiting" ? label("记录与交接说明", "Record and handoff")
         : label("已选原件", "Originals selected")} {request.selected} / {request.total}</strong>
@@ -61,8 +105,8 @@ function SupplementList({ files, preview, label, side, receipt }: {
   </div>;
 }
 
-export function ReviewFiles({ files, preview, label, edit, receipt, groupB, verified, useReport }: {
-  files: File[]; preview: Preview | null | undefined; label: Label; edit: (files: File[]) => void;
+export function ReviewFiles({ files, start, preview, label, edit, receipt, groupB, verified, useReport }: {
+  files: File[]; start: number; preview: Preview | null | undefined; label: Label; edit: (files: File[]) => void;
   receipt?: Receipt; groupB?: boolean; verified?: boolean; useReport?: (file: File, remaining: File[]) => void;
 }) {
   if (!files.length) return null;
@@ -80,7 +124,7 @@ export function ReviewFiles({ files, preview, label, edit, receipt, groupB, veri
       {preview?.state === "waiting" && <p>{label(
         "请先补齐记录和交接说明，再按清单找原件。", "Add the record and handoff first to identify the originals.")}</p>}
     </div>}
-    {!checked && <SupplementList files={files.length} preview={preview} receipt={receipt}
+    {!checked && <SupplementList start={start} files={files.length} preview={preview} receipt={receipt}
       label={label} side={groupB ? "B" : "A"} />}
     {ready && excluding > 0 && <div className="ca-selection-action">
       {useReport && preview.items.some(item => item.report) && <p>{label(

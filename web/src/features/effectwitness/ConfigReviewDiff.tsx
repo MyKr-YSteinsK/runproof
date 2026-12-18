@@ -3,7 +3,7 @@ import { statusNames } from "./ConfigFollowUps";
 import { ConfigOccurrences, selectedNames, type LocatedDifference } from "./ConfigOccurrences";
 import { CopyVerificationCommand } from "./CopyVerificationCommand";
 import { readFile, type Receipt } from "./configReceipt";
-import { ReviewFiles, useSelection } from "./ReviewFiles";
+import { ReviewFiles, useReviewFiles, useSelection } from "./ReviewFiles";
 import { missingSummary } from "./supplementRequest";
 import { isDifferenceReport } from "./reviewSelection";
 import { configSaveFingerprint as fingerprint } from "./configSaveHandoff";
@@ -78,7 +78,7 @@ export function ConfigReviewDiff({ originals, pins, onBack, label, explain }: La
   originals: File[]; pins: { record: string; handoff: string }; onBack: () => void;
 }) {
   const [pin, setPin] = useState("");
-  const [files, setFiles] = useState<File[]>([]);
+  const { files, start, setFiles, append } = useReviewFiles();
   const [received, setReceived] = useState<{ file?: File; pin: string; moved?: boolean }>();
   const [checked, setChecked] = useState<Result>();
   const [message, setMessage] = useState("");
@@ -207,14 +207,15 @@ export function ConfigReviewDiff({ originals, pins, onBack, label, explain }: La
     {pin && !valid && <p role="alert">{label("请填写完整的记录指纹，勿填交接说明指纹。", "Enter the full record digest, distinct from the handoff.")}</p>}
     <label>{label("添加 B 组文件，可分次选择", "Add B files together or in stages")}
       <input type="file" multiple name="otherFiles" disabled={!valid} onChange={e => {
-        const next = [...files, ...Array.from(e.target.files ?? [])];
+        const selected = Array.from(e.target.files ?? []);
         e.target.value = "";
+        if (!selected.length) return;
         clear();
-        if (next.length > 16) return setMessage(label("每组最多 16 份，保留原选择。", "Up to 16 files per set. Previous selection kept."));
-        if (next.some(f => f.size > 32768)) return setMessage(explain("FILE_TOO_LARGE"));
-        setFiles(next);
+        const problem = append(selected);
+        if (problem === "count") setMessage(label("每组最多 16 份，保留原选择。", "Up to 16 files per set. Previous selection kept."));
+        if (problem === "size") setMessage(explain("FILE_TOO_LARGE"));
       }} /></label>
-    <ReviewFiles groupB verified={!!checked} label={label} files={files} preview={preview}
+    <ReviewFiles start={start} groupB verified={!!checked} label={label} files={files} preview={preview}
       edit={next => { clear(); setFiles(next); }}
       useReport={received?.file ? undefined : (file, remaining) => {
         clear();

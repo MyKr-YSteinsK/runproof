@@ -65,6 +65,8 @@
 .ca-file-selection summary{font-size:.88em;cursor:pointer;color:#215c61}
 .ca-file-selection code{overflow-wrap:anywhere}
 .ca-supplement{margin:8px 0;padding:10px;border-left:3px solid #297876;background:#eff8f7}
+.ca-latest-addition{padding-bottom:8px;margin-bottom:8px;border-bottom:1px solid #a8cfca;overflow-wrap:anywhere}
+.ca-latest-addition p{font-size:.92em;line-height:1.5}
 .ca-supplement pre{margin:8px 0;line-height:1.55;font-size:.9em;user-select:all}
 .ca-supplement details{margin-top:8px}
 .ca-supplement textarea{min-width:0;padding:6px;border:1px solid #648f90;border-radius:6px}

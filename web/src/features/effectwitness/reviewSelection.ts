@@ -64,3 +64,22 @@ export function reviewSelection(inputs: ReviewInput[], pins: ReviewPins) {
   const missing = wanted.filter(entry => !first.has(entry.sha256));
   return { state, items, keep, missing, wanted };
 }
+
+// The batch boundary is a position in the current selection. Never subtract two
+// progress totals: adding the handoff can identify files that arrived earlier.
+export function latestAddition(preview: ReturnType<typeof reviewSelection>, start: number) {
+  if (preview.state === "invalid" || start <= 0 || start >= preview.items.length) return null;
+  const added: { position: number; entries: Entry[] }[] = [];
+  const duplicates: { position: number; first: number }[] = [];
+  const reports: number[] = [];
+  const other: number[] = [];
+  for (let i = start; i < preview.items.length; i++) {
+    const { report, duplicate, entries } = preview.items[i];
+    const position = i + 1;
+    if (report) reports.push(position);
+    else if (duplicate !== undefined) duplicates.push({ position, first: duplicate + 1 });
+    else if (entries.length) added.push({ position, entries });
+    else other.push(position);
+  }
+  return { added, duplicates, reports, other };
+}

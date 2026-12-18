@@ -231,7 +231,7 @@ async function browserScratch(task) {
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
   assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261",
     "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
-    "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513", "rpf-516", "rpf-519", "rpf-520", "rpf-521", "rpf-522", "rpf-523"].includes(scratchTask));
+    "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513", "rpf-516", "rpf-519", "rpf-520", "rpf-521", "rpf-522", "rpf-523", "rpf-524"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
   await mkdir(scratchParent, { recursive: true });
   assert.equal(await realpath(scratchParent), scratchParent);
@@ -1478,6 +1478,11 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
   await has(receiver, "Current list matches.");
   await addFiles([intent.file, downloadedInitial.path, wrongRequest.file]);
   await has(receiver, "Originals selected 3 / 5");
+  const recent = () => read(receiver, ".ca-latest-addition");
+  assert.match(await recent(), /Files just added: 3 · New originals: 2/);
+  for (const hint of ["File #2 · Intent", "File #3 · Handoff", "Outside this review · #4"]) {
+    assert.ok((await recent()).includes(hint), hint);
+  }
   await has(receiver, "List outdated or different.");
   assert.ok(!(await read(receiver, ".ca-supplement")).includes("List copied."));
   const twoNeeded = await requestList();
@@ -1491,6 +1496,8 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
   }
   await receiver.click(buttons, "Clear selected files");
   await addFiles([...shared, resolved.file, wrongRequest.file]);
+  await has(receiver, "Originals selected 4 / 5");
+  assert.equal(await recent(), undefined);
   await has(receiver, "Needed Follow-up #1");
   const oneNeeded = await requestList();
   assert.equal(oneNeeded, twoNeeded.split("\n").filter(line => !line.includes("#2")).join("\n"));
@@ -1566,6 +1573,8 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
   await noResult();
   await addOther([snapshot.file]);
   await has(receiver, "Originals selected 5 / 5");
+  assert.match(await recent(), /Files just added: 1 · New originals: 1/);
+  assert.ok((await recent()).includes("File #5 · Follow-up #1"));
   assert.equal(await read(receiver, ".ca-supplement button"), undefined);
   await has(receiver, "Selection complete. Recompute from files.");
   await has(receiver, "List outdated or different.");
@@ -1699,6 +1708,10 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
   const collision = join(mixedFolder, "later snapshot.json");
   await writeFile(collision, await readFile(wrongRequest.file));
   await addOther([collision, intent.file, diffPath]);
+  await has(receiver, "Files just added: 3 · New originals: 0");
+  for (const hint of ["Outside this review · #6", "Duplicates · #7 matches #2", "Possible reports to check separately · #8"]) {
+    assert.ok((await recent()).includes(hint), hint);
+  }
   await has(receiver, "Same name, different contents");
   await has(receiver, "Same contents as #2");
   await has(receiver, "Possible difference report. Check separately.");
@@ -1709,6 +1722,7 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
   assert.equal(await checkDisabled(), true);
   assert.equal(await receiver.evaluate("document.querySelector('[name=receivedReportPin]').value"), "");
   await has(receiver, "Keep only 5 required files");
+  assert.equal(await recent(), undefined);
   await receiver.click(buttons, "Keep only 5 required files");
   await fill(receiver, "receivedReportPin", diffPin);
   assert.equal(await count(receiver), beforeSorting);
@@ -1739,6 +1753,8 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
   await has(receiver, "Follow-up #2 · Follow-up #3");
   await receiver.evaluate("resumeSorting(); true");
   await until("old selection released", () => receiver.evaluate("window.sortedLate === true"));
+  assert.equal(await recent(), undefined);
+  t.diagnostic("RPF-524 staged A and B additions identified new originals, duplicates and exclusions without stale progress");
   assert.ok(!(await read(receiver, ".ca-file-selection")).includes("Possible difference report"));
   assert.equal(await count(receiver), beforeSorting + 1);
   t.diagnostic("RPF-520 mixed files sorted locally, misplaced report isolated, late preview discarded and original hold reproduced");

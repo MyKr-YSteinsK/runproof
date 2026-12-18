@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { FollowUpResults } from "./ConfigFollowUps";
 import { ConfigReviewDiff } from "./ConfigReviewDiff";
-import { ReviewFiles, useSelection } from "./ReviewFiles";
+import { ReviewFiles, useReviewFiles, useSelection } from "./ReviewFiles";
 import { missingSummary, roleName } from "./supplementRequest";
 import { isDifferenceReport } from "./reviewSelection";
 import { configSaveFingerprint as fingerprint } from "./configSaveHandoff";
@@ -15,7 +15,7 @@ type Addition = { file?: File; pin: string };
 
 export function ConfigSaveReceiver({ label, explain }: { label: Label; explain: (reason: string) => string }) {
   const [pins, setPins] = useState({ record: "", handoff: "" });
-  const [files, setFiles] = useState<File[]>([]);
+  const { files, start, setFiles, append } = useReviewFiles();
   const [result, setResult] = useState<Receipt>();
   const [addition, setAddition] = useState<Addition>();
   const [comparing, setComparing] = useState(false);
@@ -39,9 +39,6 @@ export function ConfigSaveReceiver({ label, explain }: { label: Label; explain: 
 
   function editFiles(next: File[]) {
     clear();
-    if (next.length > 16) return setError(label("最多选 16 份，已保留原选择。", "Choose up to 16 files. Previous selection kept."));
-    if (next.some(file => file.size > 32768)) return setError(label(
-      "每份文件最多 32 KiB，已保留原选择。", "Each file must be at most 32 KiB. Previous selection kept."));
     setFiles(next);
   }
 
@@ -97,7 +94,7 @@ export function ConfigSaveReceiver({ label, explain }: { label: Label; explain: 
   }
 
   if (comparing) return <ConfigReviewDiff label={label} explain={explain} pins={pins} originals={files}
-    onBack={() => { clear(); setComparing(false); }} />;
+    onBack={() => { editFiles(files); setComparing(false); }} />;
 
   return <form className="ca-config-save-form ca-receiver" onSubmit={verify}>
     <p>{label("先填独立取得的两份指纹，再选择调查记录、交接说明、原意图和全部快照。顺序不限，相同内容只需选一份。",
@@ -113,9 +110,14 @@ export function ConfigSaveReceiver({ label, explain }: { label: Label; explain: 
       <input type="file" name="receivedFiles" multiple disabled={!originalCommand} onChange={event => {
         const selected = Array.from(event.target.files ?? []);
         event.target.value = "";
-        if (selected.length) editFiles([...files, ...selected]);
+        if (!selected.length) return;
+        clear();
+        const problem = append(selected);
+        if (problem === "count") setError(label("最多选 16 份，已保留原选择。", "Choose up to 16 files. Previous selection kept."));
+        if (problem === "size") setError(label(
+          "每份文件最多 32 KiB，已保留原选择。", "Each file must be at most 32 KiB. Previous selection kept."));
       }} /></label>
-    <ReviewFiles files={files} preview={preview} receipt={result} edit={editFiles} label={label} />
+    <ReviewFiles start={start} files={files} preview={preview} receipt={result} edit={editFiles} label={label} />
     {addition && <>
       <p>{label("单独选择后来取得的一份快照。每次都从上面的原件重新核对，另存新记录。",
         "Choose one later snapshot separately. Each check starts from the original files above and produces a separate record.")}</p>
