@@ -58,6 +58,9 @@ CHANGE_PAGE = "integrations/openjiuwen/paper_changes.html"
 CHANGE_PAGES = {"app/" + CHANGE_PAGE, "source/" + CHANGE_PAGE}
 TRIAL_FILE = "integrations/openjiuwen/paper_trial.py"
 TRIAL_MEMBERS = {"app/" + TRIAL_FILE, "source/" + TRIAL_FILE}
+PRACTICE_TRIAL = "source/web/src/features/effectwitness/paperPractice.json"
+TRIAL_READER = "source/web/src/features/effectwitness/paperTrialModel.ts"
+PRACTICE_TRIAL_PIN = "02bf3a236b70b7fd923fd325d30aaf0ea6f93c161b1834f2ba70a7b23cb9a5b0"
 HISTORY_FILE = "integrations/openjiuwen/request_history.py"
 HISTORY_MEMBERS = {"app/" + HISTORY_FILE, "source/" + HISTORY_FILE}
 SERIES_FILE = "integrations/openjiuwen/investigate_series.py"
@@ -256,7 +259,12 @@ def check_refund_members(files):
 
 
 def check_answer_members(files):
-    needs_trial = bool(TRIAL_MEMBERS & files.keys()) or any(
+    practice = PRACTICE_TRIAL in files or TRIAL_READER in files or b"PaperTrial" in files.get(
+        "source/web/src/features/effectwitness/DecisionDesk.tsx", b"")
+    if practice and (digest(files.get(PRACTICE_TRIAL, b"")) != PRACTICE_TRIAL_PIN or
+                     PRACTICE_TRIAL_PIN.encode() not in files.get(TRIAL_READER, b"")):
+        raise ValueError("TRIAL_PRACTICE")
+    needs_trial = practice or bool(TRIAL_MEMBERS & files.keys()) or any(
         b"paper_trial" in files.get(prefix + "START_HERE.zh-CN.md", b"") for prefix in ("", "app/"))
     if needs_trial:
         if not TRIAL_MEMBERS <= files.keys():
@@ -697,6 +705,26 @@ class AdmissionTests(unittest.TestCase):
             check_answer_members(full | dict.fromkeys(ROUND_MEMBERS, b""))
         with self.assertRaisesRegex(ValueError, "^PAPER_MEMBERS$"):
             check_answer_members({k: v for k, v in full.items() if k not in PAPER_MEMBERS})
+
+    def test_browser_practice_matches_the_ten_offline_rules_and_all_comparisons(self):
+        from ci.paper_practice import comparison_digest, fixture
+
+        raw = (Path(__file__).resolve().parents[1] / PRACTICE_TRIAL.removeprefix("source/")).read_bytes()
+        self.assertEqual(raw, fixture())
+        self.assertEqual(digest(raw), PRACTICE_TRIAL_PIN)
+        self.assertEqual(comparison_digest(), "b0cbd0feb32a742c4a5d30670d97e902ad6243c8c20519e1dd42162fae6c9290")
+
+    def test_browser_trial_requires_its_exact_checked_sample_and_reader(self):
+        root = Path(__file__).resolve().parents[1]
+        members = {name: (root / name.removeprefix("source/")).read_bytes()
+                   for name in (PRACTICE_TRIAL, TRIAL_READER)}
+        with self.assertRaisesRegex(ValueError, "^TRIAL_MEMBERS$"):
+            check_answer_members(members)
+        for name in members:
+            with self.assertRaisesRegex(ValueError, "^TRIAL_PRACTICE$"):
+                check_answer_members({k: v for k, v in members.items() if k != name})
+            with self.assertRaisesRegex(ValueError, "^TRIAL_PRACTICE$"):
+                check_answer_members(members | {name: b"wrong"})
 
     def test_paper_trial_requires_the_tool_and_the_private_comparison_chain(self):
         legacy = dict.fromkeys(ROUND_MEMBERS | PAPER_MEMBERS | PEER_TOOL_MEMBERS | ANSWER_MEMBERS |

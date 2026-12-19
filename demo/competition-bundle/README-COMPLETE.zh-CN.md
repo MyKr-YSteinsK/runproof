@@ -65,6 +65,8 @@ $index = '.local/rpf-463/host-index.json'
 
 ## 三卷核对
 
+无需安装 SDK。先在效果核对工作台打开「跨业务对照」。点第 7 笔发货，看 B12 隐藏结果后发生了什么。切换「纠正重试」或「减少误拦」，再试交换前后两轮。网页仅使用固定练习。
+
 想先看完整结果，直接在 `app/` 运行 `& $py -E -S -B -X utf8 -m integrations.openjiuwen.paper_trial --run .local/try --summary zh-CN`。再把 `--run` 换成 `--verify`，确认 `PAPER_TRIAL_RECOMPUTED`。默认返回 2，表示练习故意留有风险。打开 `.local/try/compare.html`，两轮各有 3 笔风险，搜索 B12 就能看到新出现的发货重试提议。所有业务均为合成。只分发单张题面，完整目录由主持人保管。
 
 可选。已有受控 SDK 环境时，给上方 `paper_trial --run` 换用对应解释器和 `-E -s`，加 `--engine openjiuwen --audit-dir .local/rounds-audit`，或加 `--engine langgraph`、`--engine pydantic-ai` 之一。复核仍用无 SDK 的原命令，不加这些参数。实际运行的六次调用见生成时的回执。复核只证明文件与固定策略相符。

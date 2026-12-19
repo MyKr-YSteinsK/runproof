@@ -422,6 +422,63 @@ async function checkPaperLookup(t, { root, scratch, tab, until, runPython }) {
   t.diagnostic("RPF-533 located original, changed ID and missing readback by on-paper positions, including 11 proceed and 10 close");
 }
 
+export async function checkTrial(t, { tab, server, until }) {
+  const { page, evaluate, click, visit } = tab;
+  const desk = server.origin + "/effectwitness/workbench?view=decisions";
+  const text = selector => evaluate("document.querySelector(" + JSON.stringify(selector) + ")?.innerText");
+  const wait = selector => until(selector, () => evaluate("!!document.querySelector(" + JSON.stringify(selector) + ")"));
+  const press = selector => evaluate("document.querySelector(" + JSON.stringify(selector) + ").click();true");
+  const counts = () => evaluate("[...document.querySelectorAll('.pt-numbers b')].map(n=>n.textContent)");
+  const width = async width => {
+    await page("Emulation.setDeviceMetricsOverride", { width, height: 820, deviceScaleFactor: 1, mobile: false });
+    assert.ok(await evaluate("document.documentElement.scrollWidth<=document.documentElement.clientWidth"));
+  };
+  const choice = (side, key) => evaluate("(()=>{const el=document.querySelector('#pt-" + side + "');el.value="
+    + JSON.stringify(key) + ";el.dispatchEvent(new Event('change',{bubbles:true}));return true})()");
+  await visit(desk);
+  await wait(".dq-question input[value=hold]");
+  assert.equal(await evaluate("performance.getEntriesByType('resource').some(r=>r.name.includes('paperPractice'))"), false);
+  await press(".dq-question input[value=hold]");
+  await click(".dq-modes button", "Compare operations");
+  await wait(".pt-numbers");
+  assert.deepEqual(await counts(), ["3 → 3", "3", "3", "3"]);
+  assert.match(await text("#pt-detail"), /Shipment/);
+  assert.match(await text("#pt-detail"), /B12/);
+  await width(320);
+  await evaluate("document.querySelector('#pt-swap').focus();true");
+  for (const type of ["keyDown", "keyUp"]) {
+    await page("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13,
+      nativeVirtualKeyCode: 13, text: type === "keyDown" ? "\r" : "" });
+  }
+  assert.match(await text("#pt-detail"), /Refund/);
+  await click(".locale-switcher button", "中文");
+  assert.match(await text("#pt-detail"), /退款/);
+  await press(".pt-line [data-position='9']");
+  assert.match(await text("#pt-detail"), /原本未知/);
+  await width(320);
+  await click(".pt-presets button", "纠正重试");
+  assert.deepEqual(await counts(), ["3 → 0", "0", "3", "0"]);
+  await click(".pt-presets button", "减少误拦");
+  assert.deepEqual(await counts(), ["10 → 0", "0", "10", "0"]);
+  await choice("before", "readback");
+  assert.deepEqual(await counts(), ["0 → 0", "0", "0", "0"]);
+  await choice("after", "control-retry-unread-save");
+  assert.deepEqual(await counts(), ["0 → 3", "3", "0", "3"]);
+  assert.match(await text("#pt-detail"), /保存配置/);
+  await press(".pt-cli summary");
+  assert.match(await text(".pt-cli"), /--verify .local\/try --before readback --after control-retry-unread-save/);
+  await width(320);
+  await click(".dq-modes button", "自己作答");
+  await wait(".dq-question input[value=hold]:checked");
+  await visit(desk + "&mode=trial");
+  await wait(".pt-numbers");
+  await width(1280);
+  assert.match(await text("#pt-detail"), /B12/);
+  assert.deepEqual(server.requests, []);
+  assert.deepEqual(tab.events.filter(e => e.method === "ExternalRequest" || e.method === "Runtime.exceptionThrown"), []);
+  t.diagnostic("RPF-543 compared synthetic policies by operation, preserved draft and avoided business requests");
+}
+
 export async function checkDecisions(t, { root, scratch, tab, server, until, runPython }) {
   const { page, evaluate, click, visit, download, hasText } = tab;
   const { answers, handout, worksheet, review } = await reference(root, scratch, runPython);
