@@ -2,6 +2,19 @@
 
 从 [当前状态](../project/CURRENT_STATE.md) 读取主线检查、已验收能力和下一轮工作。首次接手先查 [根规则](../../AGENTS.md)。现行采证和历史版本的来源见 [阶段报告](../project/STAGE_CLOSEOUT.md#2026-12-10-收口) 和 [维护归档](../history/MAINTENANCE_ARCHIVE.md)。
 
+## 整组下载与离线核对
+
+[操作手册](RUNBOOK.md#下载整组原件) · [RPF-525](https://github.com/MyKr-YSteinsK/runproof/issues/414)。以下位置相对本机 `.local/rpf-525/`。
+
+| 核对内容 | 文件 |
+|---|---|
+| 同名文件分散在两个目录 | `before-page.json` |
+| 单笔、追加和两组对照的真实下载 | `browser-integrated.log`、`zh-final.json`、`exports/` |
+| 下载页面 | `zh-final-single.png`、`zh-final-pair.png` |
+| Windows 解压实际下载件，逐份比对 22 个文件 | `windows-extract.json`、`windows-bytes.log` |
+| 解压后的文件指纹、两种干净目录中的原始命令、改件和缺件 | `archive-replay.json` |
+| 提交、产品 CI 和同次门禁覆盖材料 | `delivery.json`、`evidence-index.json` |
+
 ## 分次补交的接收结果
 
 [操作手册](RUNBOOK.md#查看这次补了什么) · [RPF-524](https://github.com/MyKr-YSteinsK/runproof/issues/413)。本机记录位于 `.local/rpf-524/`。

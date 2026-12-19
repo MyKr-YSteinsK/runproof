@@ -231,7 +231,7 @@ async function browserScratch(task) {
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
   assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261",
     "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
-    "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513", "rpf-516", "rpf-519", "rpf-520", "rpf-521", "rpf-522", "rpf-523", "rpf-524"].includes(scratchTask));
+    "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513", "rpf-516", "rpf-519", "rpf-520", "rpf-521", "rpf-522", "rpf-523", "rpf-524", "rpf-525"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
   await mkdir(scratchParent, { recursive: true });
   assert.equal(await realpath(scratchParent), scratchParent);
@@ -326,7 +326,8 @@ function evidencePage(page, events, fixtureServer, downloads) {
     const file = join(downloads, savedName);
     await rename(join(downloads, guid), file);
     const content = await readFile(file);
-    if (typeof expectedBytes === "string") assert.equal(digest(content), expectedBytes);
+    if (typeof expectedBytes === "function") expectedBytes(content);
+    else if (typeof expectedBytes === "string") assert.equal(digest(content), expectedBytes);
     else assert.deepEqual(content, expectedBytes);
     assert.equal(fixtureServer.requests.length, calls + requestCount);
     return file;
@@ -1456,7 +1457,26 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
     await receiver.page("DOM.setFileInputFiles", { nodeId, files });
   };
   const recompute = () => receiver.click(buttons, "Recompute from files");
-  const noResult = async () => assert.equal(await read(receiver, history), undefined);
+  const archiveButton = ".ca-review-download button";
+  const noResult = async () => {
+    assert.equal(await read(receiver, history), undefined);
+    assert.equal(await read(receiver, archiveButton), undefined);
+  };
+  const saveArchive = async (pin, pair = false) => {
+    const posts = await count(receiver);
+    const name = (pair ? "config-comparison-" : "config-originals-") + pin.slice(0, 16) + ".zip";
+    const label = pair ? "Download A, B and report (ZIP)" : "Download verified files (ZIP)";
+    await receiver.evaluate(`window.originalReader = File.prototype.arrayBuffer;
+      File.prototype.arrayBuffer = () => { throw Error("archive reread a source file"); }; true`);
+    try {
+      const path = await receiver.download(label, name, bytes => assert.equal(bytes.readUInt32LE(), 0x04034b50),
+        0, name, archiveButton);
+      assert.equal(await count(receiver), posts);
+      return path;
+    } finally {
+      await receiver.evaluate("File.prototype.arrayBuffer = window.originalReader; true");
+    }
+  };
   const shared = [later.file, intent.file, downloadedInitial.path];
   await fill(receiver, "recordPin", resolved.pin);
   await fill(receiver, "handoffPin", downloadedInitial.hash);
@@ -1523,6 +1543,7 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
   assert.equal(receiveBody.files.length, 5);
   assert.ok(!JSON.stringify(receiveBody).includes("snapshot.json"));
   const receivedFiles = [...shared, resolved.file, snapshot.file];
+  const singleZip = await saveArchive(resolved.pin);
   const beforeDownload = await count(receiver);
   await receiver.download("Download review record", "config-review-" + resolved.pin.slice(0, 16) + ".json",
     await readFile(resolved.file), 0, "recomputed.json", history + " button");
@@ -1621,6 +1642,7 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
   const diffPath = await receiver.download("Download difference report", diffName, diffPin, 0, diffName,
     ".ca-review-diff .ca-handoff-file button");
   const diffRecord = JSON.parse(await readFile(diffPath, "utf8"));
+  const pairZip = await saveArchive(diffPin, true);
   assert.deepEqual(diffRecord.differentSlots, [1, 3]);
   assert.equal(diffRecord.before.recordSha256, dispute.pin);
   assert.equal(diffRecord.after.recordSha256, resolved.pin);
@@ -1784,6 +1806,7 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
   await has(receiver, "After · Manual review needed");
   await has(receiver, "#2 ↔ #1");
   const continued = await downloadReview();
+  const updatedZip = await saveArchive(continued.pin);
   assert.notEqual(continued.pin, dispute.pin);
   assert.deepEqual(continued.record.rows.slice(0, -1), dispute.record.rows);
   assert.equal(continued.record.rows.at(-1).snapshotSha256, snapshot.hash);
@@ -1985,21 +2008,44 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
   assert.equal(replayCopies.exit, 0, replayCopies.stdout);
   assert.deepEqual(JSON.parse(replayCopies.stdout), { ...resolved.record, recordAction: "MATCHED", recordSha256: resolved.pin });
   t.diagnostic("RPF-523 selected copies downloaded byte for byte, stale and changed files blocked, saved originals replayed offline");
+  // Compare every member with the actual source bytes, then run the copied
+  // commands against the unpacked downloads with the browser and server closed.
+  const baseFiles = { "handoff.txt": downloadedInitial.path, "intent.json": intent.file, "follow-up-2.json": later.file };
+  const resolvedFiles = { ...baseFiles, "record.json": resolved.file, "follow-up-1.json": snapshot.file };
+  const disputeFiles = { ...baseFiles, "record.json": dispute.file, "follow-up-1.json": rollback.file };
+  const inFolder = (name, files) => Object.fromEntries(Object.entries(files).map(([key, path]) => [name + "/" + key, path]));
+  const receivedFolder = join(scratch, "recheck 'folder' 收件");
+  const updatedFolder = join(scratch, "updated");
+  const pairFolder = join(scratch, "两组");
+  const extendedFiles = { ...disputeFiles, "record.json": continued.file, "follow-up-3.json": snapshot.file };
+  const archives = [
+    [singleZip, receivedFolder, resolvedFiles],
+    [updatedZip, updatedFolder, extendedFiles],
+    [pairZip, pairFolder, { ...inFolder("A", disputeFiles), ...inFolder("B", resolvedFiles), "difference.json": diffPath }],
+  ];
+  const unpacked = run(python, ["-I", "-S", "-B", "-X", "utf8", "-c", `
+import json, pathlib, sys, zipfile
+for archive, folder, expected in json.loads(sys.argv[1]):
+    with zipfile.ZipFile(archive) as z:
+        assert sorted(z.namelist()) == sorted(expected) and z.testzip() is None
+        for name, path in expected.items():
+            assert z.read(name) == pathlib.Path(path).read_bytes(), name
+        pathlib.Path(folder).mkdir()
+        z.extractall(folder)
+`, JSON.stringify(archives)]);
+  assert.equal(unpacked.exit, 0, unpacked.stderr);
   const continuedCheck = run(python, ["-E", "-S", "-B", "-m", "integrations.config_center.save_followup",
-    "--receive", continued.pin, downloadedInitial.hash, "--files", continued.file, ...shared, rollback.file, snapshot.file]);
+    "--receive", continued.pin, downloadedInitial.hash, "--files",
+    ...Object.keys(extendedFiles).map(name => join(updatedFolder, name))]);
   assert.equal(continuedCheck.exit, 2, continuedCheck.stdout + continuedCheck.stderr);
   const received = JSON.parse(continuedCheck.stdout);
   assert.equal(received.recordAction, "MATCHED");
   for (const [key, value] of Object.entries(continued.record)) assert.deepEqual(received[key], value);
   t.diagnostic("RPF-512 appended snapshot retained the old dispute and replayed offline");
-  const leftFolder = join(scratch, "A 旧件");
-  const rightFolder = join(scratch, "B 新件");
-  for (const [folder, paths] of [[leftFolder, [dispute.file, ...shared, rollback.file]], [rightFolder, receivedFiles]]) {
-    await mkdir(folder);
-    for (const [i, file] of paths.entries()) await cp(file, join(folder, "file " + i));
-  }
+  const leftFolder = join(pairFolder, "A");
+  const rightFolder = join(pairFolder, "B");
   const diffOffline = verifyCopiedCommand(executable("RPF209_PWSH"), python,
-    { leftFolder, rightFolder, diffPath },
+    { leftFolder, rightFolder, diffPath: join(pairFolder, "difference.json") },
     "function Read-Host { param($Prompt) if ($Prompt -eq 'Folder A') {return $leftFolder} "
       + "if ($Prompt -eq 'Folder B') {return $rightFolder} if ($Prompt -eq 'Difference report file') {return $diffPath} "
       + "throw 'unexpected prompt' }\n" + diffCommand);
@@ -2011,18 +2057,15 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
   }));
   t.diagnostic("RPF-515 both reviews reconstructed, difference report and copied command replayed offline");
   t.diagnostic("RPF-518 occurrence counts and local file lookup kept the verified report and issued no new request");
-  const receivedFolder = join(scratch, "recheck 'folder' 收件");
-  await mkdir(receivedFolder);
   const applyFolder = () => verifyCopiedCommand(executable("RPF209_PWSH"), python, { fixtureFolder: receivedFolder },
     "function Read-Host { param($Prompt) return $fixtureFolder }\n" + folderCommand);
-  for (const [index, path] of receivedFiles.entries()) {
-    if (index === 4) {
-      const missing = applyFolder();
-      assert.equal(missing.exit, 2, missing.stdout + missing.stderr);
-      assert.equal(JSON.parse(missing.stdout).missing[0].slot, 1);
-    }
-    await cp(path, join(receivedFolder, "item " + index));
-  }
+  const requiredSnapshot = join(receivedFolder, "follow-up-1.json");
+  const heldSnapshot = join(scratch, "held snapshot.json");
+  await rename(requiredSnapshot, heldSnapshot);
+  const missing = applyFolder();
+  assert.equal(missing.exit, 2, missing.stdout + missing.stderr);
+  assert.equal(JSON.parse(missing.stdout).missing[0].slot, 1);
+  await rename(heldSnapshot, requiredSnapshot);
   const completed = applyFolder();
   assert.equal(completed.exit, 0, completed.stdout + completed.stderr);
   assert.deepEqual(JSON.parse(completed.stdout).rows, resolved.record.rows);
@@ -2030,6 +2073,7 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
     command: folderCommand, pin: resolved.pin, note: downloadedInitial.hash, receivedFolder, exits: [2, 0],
   }));
   t.diagnostic("RPF-510 missing evidence resumed, wrong file removed, conflict kept and copied command verified offline");
+  t.diagnostic("RPF-525 received, extended and paired ZIP downloads reproduced verified bytes and decisions offline");
   const apiArgs = [...handoffCommand, downloadedInitial.path, "--handoff-sha256", downloadedInitial.hash];
   const extraArgs = [...apiArgs, "--additional-snapshot", snapshot.file, "--additional-snapshot-sha256", snapshot.hash];
   const originalNote = run(python, [...apiArgs, "--print-handoff"]);

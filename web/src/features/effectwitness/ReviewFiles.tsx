@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { readPinnedFile, type Receipt } from "./configReceipt";
+import { downloadEvidence } from "./evidenceDownload";
+import type { ReviewArchive } from "./reviewArchive";
 import { latestAddition, reviewSelection, type ReviewPins } from "./reviewSelection";
 import { CopyVerificationCommand } from "./CopyVerificationCommand";
 import { evidenceSha256 } from "./productLocalApi";
@@ -7,6 +9,29 @@ import { matchesRequest, roleName, sameMissing, supplementRequest, type Preview 
 
 type Label = (zh: string, en: string) => string;
 type Entry = Receipt["missing"][number];
+
+export function ReviewDownload({ archive, label }: { archive: ReviewArchive; label: Label }) {
+  const [failed, setFailed] = useState(false);
+  function save() {
+    try {
+      downloadEvidence(archive.zip, archive.name, archive.zip.type);
+      setFailed(false);
+    } catch {
+      setFailed(true);
+    }
+  }
+  return <div className="ca-review-download">
+    <button type="button" onClick={save}>{archive.pair
+      ? label("下载 A、B 两组原件和报告（ZIP）", "Download A, B and report (ZIP)")
+      : label("下载整组原件（ZIP）", "Download verified files (ZIP)")}</button>
+    <p>{label(`含本次重算的完整材料，共 ${archive.count} 份。请妥善保管，解压到新建空目录。`,
+      `Contains all ${archive.count} files from this check. Keep private and extract into a new empty folder.`)}
+      {archive.pair ? label("分别选择 A、B 子目录和外层的 difference.json。",
+        " Select the A and B subfolders and difference.json beside them.")
+        : label("用下方命令核对解压目录。", " Check the extracted folder with the command below.")}</p>
+    {failed && <p role="alert">{label("无法发起下载，请检查浏览器设置。", "Download unavailable. Check browser settings.")}</p>}
+  </div>;
+}
 
 export function useReviewFiles() {
   const [files, replace] = useState<File[]>([]);

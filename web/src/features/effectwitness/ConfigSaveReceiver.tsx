@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { FollowUpResults } from "./ConfigFollowUps";
 import { ConfigReviewDiff } from "./ConfigReviewDiff";
-import { ReviewFiles, useReviewFiles, useSelection } from "./ReviewFiles";
+import { ReviewDownload, ReviewFiles, useReviewFiles, useSelection } from "./ReviewFiles";
+import { reviewArchive, type ReviewArchive } from "./reviewArchive";
 import { missingSummary, roleName } from "./supplementRequest";
 import { isDifferenceReport } from "./reviewSelection";
 import { configSaveFingerprint as fingerprint } from "./configSaveHandoff";
@@ -16,7 +17,7 @@ type Addition = { file?: File; pin: string };
 export function ConfigSaveReceiver({ label, explain }: { label: Label; explain: (reason: string) => string }) {
   const [pins, setPins] = useState({ record: "", handoff: "" });
   const { files, start, setFiles, append } = useReviewFiles();
-  const [result, setResult] = useState<Receipt>();
+  const [result, setResult] = useState<Receipt & { archive?: ReviewArchive }>();
   const [addition, setAddition] = useState<Addition>();
   const [comparing, setComparing] = useState(false);
   const [error, setError] = useState("");
@@ -80,7 +81,11 @@ export function ConfigSaveReceiver({ label, explain }: { label: Label; explain: 
       const checked = addition && reply?.recordAction !== "INCOMPLETE"
         ? await readExtension(reply, inputs, pins.record, pins.handoff, addition.pin)
         : readReceipt(reply, inputs, pins.record, pins.handoff);
-      if (!signal.aborted) setResult(checked);
+      signal.throwIfAborted();
+      const updated = checked.extension?.file;
+      const archive = checked.review && reviewArchive(inputs, pins,
+        updated && extra ? { record: updated, snapshot: extra } : undefined);
+      setResult({ ...checked, archive });
     } catch {
       if (!signal.aborted) setError(addition ? label(
         "未能复核追加结果，请核对原件和新快照。", "Could not verify the update. Check the originals and the new snapshot.") : label("本机未能完成复核。保留文件，使用下方命令独立核对。",
@@ -144,8 +149,8 @@ export function ConfigSaveReceiver({ label, explain }: { label: Label; explain: 
       {result && (result.review ? <>
         {result.extension ? <>
           <p><strong>{label("原记录已复核，新快照已追加。", "Original record checked. New snapshot appended.")}</strong></p>
-          <p>{label("请下载新记录。另建目录放入新记录、原交接说明、原意图、全部原快照及新快照。旧记录留在原处。",
-            "Download the updated record. Put it in a separate folder with the handoff, intent, all previous snapshots and the new snapshot. Keep the old record in its original folder.")}</p>
+          <p>{label("整组下载包含新记录和所需快照。旧记录留在原处。",
+            "The ZIP includes the updated record and required snapshots. Keep the previous record separately.")}</p>
           <FollowUpResults result={result.extension} previous={result.review} label={label} explain={explain} />
         </> : <>
           <p><strong>{label("原件重算与调查记录一致。", "Original files match the review record.")}</strong></p>
@@ -161,6 +166,7 @@ export function ConfigSaveReceiver({ label, explain }: { label: Label; explain: 
         {result.missing.length > 0 && <p>{label("缺少 ", "Missing ")}{missingSummary(result.missing, label, preview)}</p>}
       </>)}
     </div>
+    {result?.archive && <ReviewDownload archive={result.archive} label={label} />}
     {command && <details className="ca-folder-command">
       <summary>{label("在终端核对整个目录", "Check a folder in the terminal")}</summary>
       <p>{label("在源码根目录、离线评审目录或完整包的 app 目录启动 PowerShell。将 $py 设为 CPython 的绝对路径。把这笔请求的材料单独放进一个目录，按提示输入目录路径。",

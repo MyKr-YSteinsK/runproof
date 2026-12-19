@@ -3,7 +3,8 @@ import { statusNames } from "./ConfigFollowUps";
 import { ConfigOccurrences, selectedNames, type LocatedDifference } from "./ConfigOccurrences";
 import { CopyVerificationCommand } from "./CopyVerificationCommand";
 import { readFile, type Receipt } from "./configReceipt";
-import { ReviewFiles, useReviewFiles, useSelection } from "./ReviewFiles";
+import { ReviewDownload, ReviewFiles, useReviewFiles, useSelection } from "./ReviewFiles";
+import { comparisonArchive, type ReviewArchive } from "./reviewArchive";
 import { missingSummary } from "./supplementRequest";
 import { isDifferenceReport } from "./reviewSelection";
 import { configSaveFingerprint as fingerprint } from "./configSaveHandoff";
@@ -13,7 +14,7 @@ import { checkReceivedReport, comparisonCommand, readDifference, readReceivedRep
 
 type Labels = { label: (zh: string, en: string) => string; explain: (reason: string) => string };
 
-type Result = LocatedDifference & { matched: boolean };
+type Result = LocatedDifference & { matched: boolean; archive: ReviewArchive };
 
 function Results({ checked, label, explain }: Labels & { checked: Result }) {
   const { report, file, title } = checked;
@@ -63,6 +64,7 @@ function Results({ checked, label, explain }: Labels & { checked: Result }) {
         "application/json")}>{label("下载差异报告", "Download difference report")}</button>
       <p>SHA-256 <code>{file.sha256}</code></p>
     </div>
+    <ReviewDownload archive={checked.archive} label={label} />
     <details className="ca-folder-command">
       <summary>{label("离线重算两份调查和报告", "Recheck both reviews and the report offline")}</summary>
       <p>{label("在仓库根目录、评审目录或完整包的 app 目录启动 PowerShell。将 $py 设为 CPython 绝对路径。按提示输入 A、B 两个原件目录和目录外的差异报告路径。请独立核对四串指纹。",
@@ -155,7 +157,8 @@ export function ConfigReviewDiff({ originals, pins, onBack, label, explain }: La
           "报告指纹吻合，但文件与两组原件的重算结果不同。请核对报告版本和两组材料。",
           "Digest matched, but the report differs from recomputation. Check the report version and both sets."));
       }
-      setChecked({ ...result, matched: Boolean(report), names: {
+      const archive = comparisonArchive(before, after, pins, pin, result.file);
+      setChecked({ ...result, archive, matched: Boolean(report), names: {
         before: selectedNames(before, originals), after: selectedNames(after, files),
       } });
     } catch {

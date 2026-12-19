@@ -60,6 +60,8 @@
 .ca-receiver pre{white-space:pre-wrap;overflow-wrap:anywhere}
 .ca-file-selection{min-width:0;padding:10px 12px;background:#fff;color:#183849;border:1px solid #97baba;border-radius:8px}
 .ca-file-selection p{margin:4px 0}
+.ca-review-download{margin:10px 0;padding:10px 12px;background:#eff8f7;color:#183849;border-left:3px solid #297876}
+.ca-review-download p{margin:6px 0 0;line-height:1.5;overflow-wrap:anywhere}
 .ca-file-selection li>div{row-gap:4px}
 .ca-file-selection :is(details,bdi){min-width:0;overflow-wrap:anywhere}
 .ca-file-selection summary{font-size:.88em;cursor:pointer;color:#215c61}

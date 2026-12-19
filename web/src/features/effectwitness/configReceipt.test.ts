@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { latestAddition, reviewSelection } from "./reviewSelection";
+import { comparisonArchive, reviewArchive } from "./reviewArchive";
 import { checkRequest, findOriginals, parseRequest, readRequestedCopy } from "./findOriginals";
 import { matchesRequest, missingSummary, supplementRequest } from "./supplementRequest";
 import { configSaveHandoffText, type ConfigSaveHandoff } from "./configSaveHandoff";
@@ -34,6 +35,53 @@ const response = { ...saved, recordSha256: recordPin, handoffSha256: handoffPin,
 const file = (sha256: string, text = "") => ({ sha256, bytes: new TextEncoder().encode(text).buffer });
 const files = [file(handoffPin, configSaveHandoffText(note)), file(snapshotPin),
   file(recordPin, JSON.stringify(saved, null, 2)), file(intentPin)];
+
+describe("archiving a verified review", () => {
+  const pins = { record: recordPin, handoff: handoffPin };
+  const pin = "e".repeat(64);
+  const repeated = { ...saved, rows: [...saved.rows, { ...saved.rows[1], slot: 2, duplicateOf: 1 }] };
+  const update = { record: file(pin, JSON.stringify(repeated)), snapshot: files[1] };
+
+  it("writes identical bytes for the same originals selected in a different order", async () => {
+    const named = files.map(f => ({ ...f, name: "../user/private.json" }));
+    const first = reviewArchive(named, pins);
+    const second = reviewArchive([...files].reverse(), pins);
+    expect(first.count).toBe(4);
+    expect(first.zip.type).toBe("application/zip");
+    expect(await first.zip.arrayBuffer()).toEqual(await second.zip.arrayBuffer());
+    expect(await first.zip.text()).not.toContain("private.json");
+  });
+
+  it("replaces the old record and reuses a repeated snapshot in an appended set", async () => {
+    const next = reviewArchive(files, pins, update);
+    expect(next.count).toBe(4);
+    expect(next.name).toBe("config-originals-" + pin.slice(0, 16) + ".zip");
+    const bytes = await next.zip.text();
+    expect(bytes).toContain(JSON.stringify(repeated));
+    expect(bytes).not.toContain(JSON.stringify(saved, null, 2));
+    expect(bytes).not.toContain("follow-up-2.json");
+    expect(files[2].sha256).toBe(recordPin);
+  });
+
+  it("rejects incomplete, unlisted, duplicate or mismatched sets instead of exporting a subset", () => {
+    for (const bad of [files.slice(1), [...files, files[0]], [...files, file(pin)],
+      [files[0], files[1], file(recordPin, "{}"), files[3]]]) {
+      expect(() => reviewArchive(bad, pins)).toThrow("INCOMPLETE_ARCHIVE");
+      expect(() => comparisonArchive(files, bad, pins, recordPin, file(pin))).toThrow();
+    }
+    expect(() => reviewArchive(files, { ...pins, record: pin })).toThrow();
+  });
+
+  it("keeps even identical sides separate from each other and the report", async () => {
+    const pair = comparisonArchive(files, files, pins, recordPin, file(pin, "report"));
+    expect(pair.count).toBe(9);
+    const bytes = await pair.zip.text();
+    for (const path of ["A/record.json", "B/record.json", "A/handoff.txt", "B/handoff.txt", "difference.json"]) {
+      expect(bytes).toContain(path);
+    }
+    expect(bytes).not.toMatch(/[AB]\/difference\.json/);
+  });
+});
 
 describe("sorting a mixed selection locally", () => {
   const pins = { record: recordPin, handoff: handoffPin };
