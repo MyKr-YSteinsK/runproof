@@ -29,6 +29,26 @@
 .wb-steps { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
 .wb-steps a { display: block; padding: 7px 11px; border: 1px solid #426468; border-radius: 6px; color: #d6eee8; background: #172e35; text-decoration: none; font-size: 12px; }
 .wb-steps a:hover { background: #26454b; }
+.wb-config { max-width: 980px; }
+.wb-config > header { color: #e8f6f5; margin-bottom: 18px; }
+.wb-config > header a { color: #98ddca; font-size: 14px; }
+.wb-config h1 { margin: 14px 0 8px; font-size: clamp(24px, 3vw, 36px); line-height: 1.16; }
+.wb-config > header p { color: #c0d5d9; max-width: 78ch; margin-bottom: 0; }
+.wb-config > nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; margin-bottom: 10px; }
+.wb-config > nav a {
+  display: grid; place-items: center; min-height: 44px; padding: 5px; text-align: center; text-decoration: none;
+  background: #172e35; color: #d6eee8; border: 1px solid #426468; border-radius: 8px; line-height: 1.3;
+}
+.wb-config > nav a:hover { background: #26454b; }
+.wb-config > nav a[aria-current] { color: #112729; background: #a1ead8; border-color: #a1ead8; }
+.wb-config .ca-config-save-form { margin: 0; }
+.wb-config .ca-panel button { min-height: 38px; }
+.wb-config .ca-panel button:disabled { opacity: .62; }
+.wb-config .ca-panel :is(button:enabled, summary) { cursor: pointer; }
+@media (max-width: 520px) {
+  .wb-config > nav a { font-size: 13px; }
+  .wb-config .ca-panel { padding: 12px; }
+}
 .wb-panel { padding: clamp(15px, 2.1vw, 28px); margin: 12px 0; border: 1px solid var(--ew-line); border-radius: 13px; background: #f5f9f8; }
 .wb-section-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
 .wb-tag { color: var(--ew-teal); }

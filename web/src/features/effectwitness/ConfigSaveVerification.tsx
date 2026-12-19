@@ -9,6 +9,7 @@ import { ConfigSaveReceiver } from "./ConfigSaveReceiver";
 import { SupplementFinder } from "./SupplementFinder";
 import { FollowUpResults, prepareFollowUps, type FollowUpResult } from "./ConfigFollowUps";
 import { evidenceSha256, requestLocalProduct } from "./productLocalApi";
+import "./competition-agent.css";
 
 const localPage = "http://127.0.0.1:4187";
 const maxFileBytes = 32 * 1024;
@@ -52,8 +53,8 @@ const reasons = new Map<string, Translation>([
   ["FILE_DIGEST_MISMATCH", ["文件与可信 SHA-256 不一致。", "The file does not match the trusted SHA-256."]],
   ["FILE_TOO_LARGE", ["每份文件最多 32 KiB。", "Each file may be at most 32 KiB."]],
   ["MALFORMED_EVIDENCE", ["文件格式有误，请核对交接原件。", "The file format is invalid. Check the original handoff files."]],
-  ["VERIFIER_UNAVAILABLE", ["本机核验暂不可用。请从 RunProof 源码启动本机调查页，或按手册用终端核验。",
-    "Local verification is unavailable. Start the investigation page from the RunProof checkout or use the terminal verifier in the runbook."]],
+  ["VERIFIER_UNAVAILABLE", ["本机核验暂不可用。保留文件，确认源码或完整包在本机 4187 端口运行，或按手册在终端核对。",
+    "Local verification is unavailable. Keep your files. Check that the source or complete package is running on local port 4187, or use the terminal verifier in the runbook."]],
 ]);
 
 const statuses: Record<Result["status"], Translation> = {
@@ -115,20 +116,37 @@ function ResultEvidence({ result, label, title }: { result: Result; label: Label
   </div>;
 }
 
+type ConfigMode = "check" | "receive" | "find";
+
 export function ConfigSaveVerification({ label }: { label: Label }) {
+  const [mode, switchMode] = useState<ConfigMode>("check");
+  return <details id="ca-config-save">
+    <summary>{label("核对 ConfigCenter 配置保存", "Check a ConfigCenter save")}</summary>
+    <div className="ca-actions">
+      <button type="button" onClick={() => switchMode(mode === "receive" ? "check" : "receive")}>
+        {mode === "receive" ? label("返回逐件调查", "Back to individual checks") : label("接收已有调查记录", "Receive a review record")}
+      </button>
+      <button type="button" onClick={() => switchMode(mode === "find" ? "check" : "find")}>
+        {mode === "find" ? label("返回逐件调查", "Back to individual checks") : label("按补交清单找文件", "Find requested files")}
+      </button>
+    </div>
+    <ConfigSaveTask label={label} mode={mode} />
+  </details>;
+}
+
+export function ConfigSaveTask({ mode, label }: { mode: ConfigMode; label: Label }) {
+  if (mode === "find") return <SupplementFinder label={label} />;
+  const explain = (reason: string) => label(...(reasons.get(reason) ?? [reason, reason] as Translation));
+  if (mode === "receive") return <ConfigSaveReceiver label={label} explain={explain} />;
+  return <CheckOriginals label={label} explain={explain} />;
+}
+
+function CheckOriginals({ label, explain }: { label: Label; explain: (reason: string) => string }) {
   const [check, setCheck] = useState<Check | null>(null);
   const [hasSnapshot, setHasSnapshot] = useState(false);
   const [handoff, setHandoff] = useState<ConfigSaveHandoff | null>(null);
   const [fieldsVersion, setFieldsVersion] = useState(0);
   const [slots, setSlots] = useState(1);
-  const [mode, setMode] = useState<"check" | "receive" | "find">("check");
-  function switchMode(next: typeof mode) {
-    cancelHandoffRead();
-    resetFiles(null);
-    setInvalidHandoff(false);
-    setMode(next);
-  }
-  const explain = (reason: string) => label(...(reasons.get(reason) ?? [reason, reason] as Translation));
   function resizeSlots(count: number) {
     clearResult();
     setSlots(count);
@@ -327,19 +345,7 @@ export function ConfigSaveVerification({ label }: { label: Label }) {
   const handoffFileError = handoffFileStatus && reasons.get(handoffFileStatus);
   const plainInput = { type: "text", autoComplete: "off", autoCapitalize: "none", spellCheck: false };
   const fileInput = { type: "file", accept: ".json,application/json" };
-  return <details id="ca-config-save">
-    <summary>{label("核对 ConfigCenter 配置保存", "Check a ConfigCenter save")}</summary>
-    <div className="ca-actions">
-      <button type="button" onClick={() => switchMode(mode === "receive" ? "check" : "receive")}>
-        {mode === "receive" ? label("返回逐件调查", "Back to individual checks") : label("接收已有调查记录", "Receive a review record")}
-      </button>
-      <button type="button" onClick={() => switchMode(mode === "find" ? "check" : "find")}>
-        {mode === "find" ? label("返回逐件调查", "Back to individual checks") : label("按补交清单找文件", "Find requested files")}
-      </button>
-    </div>
-    {mode === "find" ? <SupplementFinder label={label} /> :
-    mode === "receive" ? <ConfigSaveReceiver label={label} explain={explain} /> :
-    <form className="ca-config-save-form" aria-describedby="ca-config-save-help"
+  return <form className="ca-config-save-form" aria-describedby="ca-config-save-help"
       onSubmit={verify} onChange={editFields}
       onReset={() => { cancelHandoffRead(); resetFiles(null); setInvalidHandoff(false); }}>
       <p id="ca-config-save-help">{label("从可信交接记录取得原请求号和文件摘要。没有只读快照时，可以先核对原意图。",
@@ -434,6 +440,5 @@ export function ConfigSaveVerification({ label }: { label: Label }) {
         : laterHandoff && !sameSnapshot ? label("补件交接摘要", "Additional snapshot handoff summary")
           : label("配置保存交接摘要", "ConfigCenter handoff summary")} text={configSaveHandoffText(summary)}
         filePrefix="config-save" label={label} />}
-    </form>}
-  </details>;
+    </form>;
 }

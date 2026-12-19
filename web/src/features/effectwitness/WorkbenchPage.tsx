@@ -10,6 +10,7 @@ import { domainFromSearch, evidenceForDomain, loadWorkbenchEvidence, workbenchHr
 import "./workbench.css";
 
 const DecisionDesk = lazy(() => import("./DecisionDesk"));
+const ConfigSaveTask = lazy(() => import("./ConfigSaveVerification").then(m => ({ default: m.ConfigSaveTask })));
 
 const copy = {
   "zh-CN": {
@@ -112,26 +113,62 @@ export function WorkbenchEvidence({ state, search }: { state: EvidenceState; sea
   </>;
 }
 
+function ConfigDesk({ domain, mode }: { domain: Domain; mode: string | null }) {
+  const { locale } = useI18n();
+  const label = (zh: string, en: string) => locale === "zh-CN" ? zh : en;
+  const selected = mode === "find" || mode === "check" ? mode : "receive";
+  const choices = [
+    ["receive", label("接收调查", "Receive review")],
+    ["find", label("按清单找件", "Find files")],
+    ["check", label("逐件核对", "Check originals")],
+  ] as const;
+  return <AppShell recorded="workbench"><div className="ew-workbench wb-config">
+    <header>
+      <Link href={workbenchHref("", domain)}>← {label("返回工作台", "Workbench")}</Link>
+      <h1>{label("核对 ConfigCenter 保存", "Check a ConfigCenter save")}</h1>
+      <p>{label("选择和查找文件都在浏览器内完成。点核对或重算才会把文件交给本机核验器。无需 Agent 会话，不写业务库。切换任务会清空选择。",
+        "Select and find files in this browser. An explicit check sends files to the local verifier. No Agent session or business writes. Switching tasks clears your selection.")}</p>
+    </header>
+    <nav aria-label={label("配置保存核对方式", "Configuration checks")}>
+      {choices.map(([id, title]) => <Link key={id} current={id === selected}
+        href={workbenchHref("?view=config&mode=" + id, domain)}>{title}</Link>)}
+    </nav>
+    <section id="ca-config-save" className="ca-panel" aria-label={label("ConfigCenter 保存材料", "ConfigCenter save evidence")}>
+      {selected !== "find" && typeof window !== "undefined" && window.location.origin !== "http://127.0.0.1:4187" &&
+        <p role="status" className="wb-alert">{label("当前地址可整理文件。需要重算时，请打开本机 4187 核验页或使用终端。",
+          "You can sort files here. To recompute, open the local verifier on port 4187 or use the terminal.")}</p>}
+      <Suspense fallback={<p role="status">{label("正在打开核对工具…", "Opening file tools…")}</p>}>
+        <ConfigSaveTask key={selected} mode={selected} label={label} />
+      </Suspense>
+    </section>
+  </div></AppShell>;
+}
+
 export function WorkbenchPage({ search, restrictedRoute = false }: { search: string; restrictedRoute?: boolean }) {
   const { locale } = useI18n();
   const c = copy[locale];
   const domain = domainFromSearch(search);
-  const view = restrictedRoute ? null : new URLSearchParams(search).get("view");
+  const params = new URLSearchParams(search);
+  const view = restrictedRoute ? null : params.get("view");
   const series = view === "series";
   const decisions = view === "decisions";
   const offline = import.meta.env.VITE_RPF_RECORDED_DELIVERY === "1";
   const complete = import.meta.env.VITE_RPF_COMPLETE_DELIVERY === "1";
+  const config = view === "config" && !offline;
+  const unavailableConfig = params.get("view") === "config" && !config;
+  const links = unavailableConfig ? "" : search;
   const offlineLabel = locale === "zh-CN"
     ? "静态演示只提供已记录证据。受控 Lab 和实时 Provider 入口在此包中不可用。"
     : "This static package presents recorded evidence. Controlled Lab and Live Provider are unavailable here.";
   const [state, setState] = useState<EvidenceState>({ status: "CHECKING" });
   useEffect(() => {
-    if (series || decisions) return;
+    if (series || decisions || config) return;
     let active = true;
     loadWorkbenchEvidence().then((evidence) => { if (active) setState({ status: "VERIFIED", evidence }); })
       .catch(() => { if (active) setState({ status: "UNAVAILABLE" }); });
     return () => { active = false; };
-  }, [series, decisions]);
+  }, [series, decisions, config]);
+  if (config) return <ConfigDesk domain={domain} mode={params.get("mode")} />;
   const zh = locale === "zh-CN";
   if (decisions) return <AppShell recorded="workbench"><Suspense fallback={<p role="status">{c.checking}</p>}>
     <DecisionDesk search={search} back={<Link href={workbenchHref("", domain)}>← {zh ? "返回工作台" : "Workbench"}</Link>} />
@@ -160,11 +197,15 @@ export function WorkbenchPage({ search, restrictedRoute = false }: { search: str
       <p>{offline ? offlineLabel : c.intro}</p><span className="wb-badge">RECORDED · READ ONLY</span></div>
       <div className="wb-chain"><span className="wb-eyebrow">{zh ? "核验方法" : "VERIFICATION METHOD"}</span>
         <ol>{chain.map((step, index) => <li key={step}><span>{String(index + 1).padStart(2, "0")}</span>{step}</li>)}</ol></div></header>
-    {restrictedRoute && <p className="wb-alert" role="status">UNAVAILABLE · {offlineLabel} <Link href={workbenchHref(search, domain)}>{locale === "zh-CN" ? "返回工作台" : "Return to workbench"}</Link></p>}
+    {(restrictedRoute || unavailableConfig) && <p className="wb-alert" role="status">UNAVAILABLE · {unavailableConfig
+      ? zh ? "此入口不提供配置文件核对。请使用完整包的本机工作台。" : "Use the complete package’s local workbench to check configuration files."
+      : offlineLabel} <Link href={workbenchHref(links, domain)}>{locale === "zh-CN" ? "返回工作台" : "Return to workbench"}</Link></p>}
     <nav className="wb-steps" aria-label={locale === "zh-CN" ? "演示步骤" : "Walkthrough steps"}>
       <Link href={workbenchHref("?view=decisions", domain)}>{zh ? "试判六次超时" : "Try six timeouts"}</Link>
       <Link href={workbenchHref("?view=series", domain)}>{zh ? "连续调查 · 三批交班" : "Investigate handoffs"}</Link>
       <Link href={workbenchHref("?view=series&mode=compare", domain)}>{zh ? "核对五路回复" : "Compare five replies"}</Link>
+      {!offline && !restrictedRoute && <Link href={workbenchHref("?view=config", domain)}>
+        {zh ? "核对 ConfigCenter 保存" : "Check a ConfigCenter save"}</Link>}
       <a href="#wb-scenario">{c.scenario}</a><a href="#wb-trace">{c.trace}</a><a href="#wb-witness">{c.limits}</a>
       <a href="#wb-batch">{zh ? "查看批量复核" : "Open a batch review"}</a>
       <a href="#wb-comparison">{zh ? "查看补件对照" : "Open a batch comparison"}</a>
@@ -179,7 +220,7 @@ export function WorkbenchPage({ search, restrictedRoute = false }: { search: str
         : c.availability}</p></section>
     <section className="wb-panel" aria-labelledby="wb-scenario"><h2 id="wb-scenario">{c.scenario}</h2>
       <div className="wb-domain" role="group" aria-label={c.scenario}>{(["order", "ops"] as Domain[]).map(item =>
-        <Link key={item} href={workbenchHref(search, item)} current={domain === item}>
+        <Link key={item} href={workbenchHref(links, item)} current={domain === item}>
           <span className="wb-tag">{item === "order" ? "RECORDED RESEARCH" : "SEPARATE SAMPLE"}</span>
           <strong>{item === "order" ? c.order : c.ops}</strong><small>{item === "order" ? c.orderDesc : c.opsDesc}</small>
         </Link>)}</div>

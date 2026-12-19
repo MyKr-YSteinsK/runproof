@@ -28,6 +28,39 @@ describe("read-only workbench", () => {
     expect(page(search, true)).not.toContain("sr-desk");
     expect(page(search, true)).toContain("UNAVAILABLE");
   });
+  it("opens local configuration evidence without carrying session or file fields into links", () => {
+    const page = (search: string) =>
+      renderToStaticMarkup(<I18nProvider><WorkbenchPage search={search} /></I18nProvider>);
+    for (const complete of ["0", "1"]) {
+      vi.stubEnv("VITE_RPF_COMPLETE_DELIVERY", complete);
+      try {
+        expect(page("?domain=ops")).toContain('href="/effectwitness/workbench?view=config&amp;domain=ops"');
+        for (const mode of ["receive", "check", "find", "unexpected"]) {
+          const html = page("?view=config&domain=ops&request=private&recordPin=secret&mode=" + mode);
+          expect(html).toContain("wb-config");
+          expect(html).toContain(`mode=${mode === "unexpected" ? "receive" : mode}&amp;domain=ops" aria-current="true"`);
+          expect(html).toContain('href="/effectwitness/workbench?domain=ops"');
+          for (const forbidden of ["wb-comparison", "ca-hero", "request=private", "secret", "TRACKED SOURCES"]) {
+            expect(html).not.toContain(forbidden);
+          }
+        }
+      } finally { vi.unstubAllEnvs(); }
+    }
+  });
+  it("keeps local configuration tools off restricted and recorded-only pages", () => {
+    const page = (restrictedRoute: boolean) => renderToStaticMarkup(
+      <I18nProvider><WorkbenchPage search="?view=config&mode=find" restrictedRoute={restrictedRoute} /></I18nProvider>);
+    expect(page(true)).not.toContain("wb-config");
+    vi.stubEnv("VITE_RPF_RECORDED_DELIVERY", "1");
+    try {
+      for (const guarded of [false, true]) {
+        const html = page(guarded);
+        expect(html).not.toContain("wb-config");
+        expect(html).not.toContain("view=config");
+        expect(html).toContain("UNAVAILABLE");
+      }
+    } finally { vi.unstubAllEnvs(); }
+  });
   it("keeps the three-step guide and disables live entry links in a recorded bundle", () => {
     vi.stubEnv("VITE_RPF_RECORDED_DELIVERY", "1");
     try {
