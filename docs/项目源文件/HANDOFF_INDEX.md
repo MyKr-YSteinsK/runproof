@@ -4,6 +4,8 @@
 
 ## 原件与回归对照
 
+[RPF-544](https://github.com/MyKr-YSteinsK/runproof/issues/433) 的 `.local/rpf-544/before.log` 记录页面已报错而采集为 0 的反例。修复后正反页、三卷、跨业务工作台和管道测试见 `browser.log`。
+
 [RPF-543](https://github.com/MyKr-YSteinsK/runproof/issues/432) 的 `.local/rpf-543/` 中，`sample2.log` 记录样例和全组合指纹，`admission.log` 核对收件条件。`build3.log` 与 `altbrowser.log` 是构建和完整 Chromium 149.0.7827.55 的原时限验收。保留首轮 Windows 模块名冲突与精简版浏览器超时记录。延长观测的 `natural.log` 只用于排查，其中故意抛出的页面异常未被旧采集器捕获。
 
 [RPF-542](https://github.com/MyKr-YSteinsK/runproof/issues/431) 的 `.local/rpf-542/` 中，`real.log`、`real2.log` 与 `round1/`、`round2/` 记录三种框架的真实启动。各环境的 `calls.json` 连起六次调用的题面和答卷，另见 openJiuwen 的 `readonly/audit.json`。独立核对见 `independent.json`、`independent.log`，反例见 `focus.log`。

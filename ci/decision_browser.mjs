@@ -8,6 +8,28 @@ const hash = bytes => createHash("sha256").update(bytes).digest("hex");
 const start = "[aria-labelledby=ca-start]";
 const capability = "/effectwitness-product-api/capability";
 
+function assertPageClean(tab) {
+  assert.deepEqual(tab.events.filter(e => e.method === "ExternalRequest" || e.method === "Runtime.exceptionThrown"), []);
+}
+
+export async function checkRuntimeProbe(t, { scratch, tab, until }) {
+  async function open(name, code) {
+    const path = join(scratch, name + ".html");
+    await writeFile(path, "<meta charset=utf-8><title>setup</title><script>" + code + "</script>", { flag: "wx" });
+    await tab.visit(pathToFileURL(path).href);
+    await until(name, () => tab.evaluate("document.title === " + JSON.stringify(name)));
+  }
+  await open("caught", "setTimeout(()=>{try{throw Error('expected')}catch{document.title='caught'}},10)");
+  assertPageClean(tab);
+  await open("uncaught", "window.onerror=()=>{document.title='uncaught'};setTimeout(()=>{throw Error('private')},10)");
+  await until("uncaught script exception", () => tab.events.some(e => e.method === "Runtime.exceptionThrown"));
+  // Retain the failure signal only, without page text, stack traces or file paths.
+  assert.deepEqual(tab.events.filter(e => e.method === "Runtime.exceptionThrown"), [{ method: "Runtime.exceptionThrown" }]);
+  assert.deepEqual(tab.events.filter(e => e.method === "ExternalRequest"), []);
+  assert.throws(() => assertPageClean(tab), { code: "ERR_ASSERTION" });
+  t.diagnostic("RPF-544 page checks caught an uncaught page exception and allowed a handled error");
+}
+
 export function changingCapability() {
   const facts = { mode: "OFFLINE_REFERENCE_AGENT", blocked: false, remaining: 1, provider_reservations: 0,
     instance: "b".repeat(32), owner: "LOCAL-TEST", version: "offline-1", latest: null,
@@ -130,7 +152,7 @@ export async function checkPaperChanges(t, { root, scratch, tab, until, runPytho
   assert.match(await evaluate("document.querySelector('#caution').innerText"), /无法判断.*完全相同/);
   assert.match(await detail(), /原本未知/);
   assert.ok(await narrow());
-  assert.deepEqual(tab.events.filter(e => e.method === "ExternalRequest" || e.method === "Runtime.exceptionThrown"), []);
+  assertPageClean(tab);
   t.diagnostic("RPF-539 found the new retry by paper and operation offline, cleared stale details, preserved unknowns");
 }
 
@@ -333,7 +355,7 @@ async function checkResumingPaper(t, { scratch, tab, until, render, compare, rep
   assert.equal(late.exceptionDetails, undefined);
   assert.ok(await evaluate("document.querySelector('#apply').hidden && !document.querySelector('#draftStatus').textContent"));
   assert.equal(await evaluate("document.querySelector('#progress').textContent"), "Answered 1 / 5");
-  assert.deepEqual(tab.events.filter(e => e.method === "ExternalRequest" || e.method === "Runtime.exceptionThrown"), []);
+  assertPageClean(tab);
   t.diagnostic("RPF-535 resumed a partial offline paper, preserved original bytes, rejected mixed or late inputs");
 }
 
@@ -475,7 +497,7 @@ export async function checkTrial(t, { tab, server, until }) {
   await width(1280);
   assert.match(await text("#pt-detail"), /B12/);
   assert.deepEqual(server.requests, []);
-  assert.deepEqual(tab.events.filter(e => e.method === "ExternalRequest" || e.method === "Runtime.exceptionThrown"), []);
+  assertPageClean(tab);
   t.diagnostic("RPF-543 compared synthetic policies by operation, preserved draft and avoided business requests");
 }
 

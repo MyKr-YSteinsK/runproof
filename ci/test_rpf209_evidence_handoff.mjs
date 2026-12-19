@@ -12,7 +12,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { preview } from "vite";
 import { checkAgentReplies } from "./series_agent_browser.mjs";
-import { changingCapability, checkBlindPapers, checkPaperChanges, checkTrial, checkDecisions } from "./decision_browser.mjs";
+import { changingCapability, checkRuntimeProbe, checkBlindPapers, checkPaperChanges, checkTrial, checkDecisions } from "./decision_browser.mjs";
 
 const root = process.cwd();
 const route = "/effectwitness/agent";
@@ -135,6 +135,8 @@ async function openBrowser(t, exe, scratch, origin) {
       send(allowed ? "Fetch.continueRequest" : "Fetch.failRequest",
         allowed ? { requestId } : { requestId, errorReason: "BlockedByClient" }, message.sessionId)
         .catch(error => { if (!closed) processError = error; });
+    } else if (message.method === "Runtime.exceptionThrown") {
+      events.push({ method: message.method });
     } else if (message.method?.startsWith("Browser.download") || message.method === "Network.responseReceived"
         || message.method === "Network.loadingFinished") events.push(message);
   }
@@ -154,6 +156,7 @@ async function openBrowser(t, exe, scratch, origin) {
       return send(method, params, sessionId);
     };
     await page("Page.enable");
+    await page("Runtime.enable");
     await page("Fetch.enable", { patterns: [{ urlPattern: "http://*" }, { urlPattern: "https://*" }] });
     await page("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
     await page("Page.addScriptToEvaluateOnNewDocument", {
@@ -231,7 +234,7 @@ async function browserScratch(task) {
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
   assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261",
     "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
-    "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513", "rpf-516", "rpf-519", "rpf-520", "rpf-521", "rpf-522", "rpf-523", "rpf-524", "rpf-525", "rpf-530", "rpf-532", "rpf-533", "rpf-535", "rpf-539", "rpf-543"].includes(scratchTask));
+    "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513", "rpf-516", "rpf-519", "rpf-520", "rpf-521", "rpf-522", "rpf-523", "rpf-524", "rpf-525", "rpf-530", "rpf-532", "rpf-533", "rpf-535", "rpf-539", "rpf-543", "rpf-544"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
   await mkdir(scratchParent, { recursive: true });
   assert.equal(await realpath(scratchParent), scratchParent);
@@ -490,6 +493,10 @@ async function offlinePaperBrowser(t, task, verify) {
   };
   await verify(t, { root, scratch, tab, until, runPython });
 }
+
+test("browser distinguishes uncaught page exceptions from handled errors", { timeout: 45000 }, async t => {
+  await offlinePaperBrowser(t, "rpf-544", checkRuntimeProbe);
+});
 
 test("three offline papers return distinct replies to the independent reviewer", { timeout: 75000 }, async t => {
   await offlinePaperBrowser(t, "rpf-532", checkBlindPapers);
