@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
+import { pathToFileURL } from "node:url";
 import { join } from "node:path";
 
 const hash = bytes => createHash("sha256").update(bytes).digest("hex");
@@ -46,6 +47,100 @@ async function reference(root, scratch, runPython) {
   ].join("\n"), fixture("decisionHistory"), page, ...files);
   return { handout, worksheet: await readFile(sheet), review: await readFile(page),
     answers: await Promise.all(files.map(file => readFile(file))) };
+}
+
+export async function checkBlindPapers(t, { root, scratch, tab, until, runPython }) {
+  const { page, evaluate, click, download, visit } = tab;
+  const choices = { confirmed: "continue", rolled_back: "close", unavailable: "hold" };
+  const cards = Buffer.from(JSON.stringify(Object.fromEntries(
+    ["refund", "save", "notification", "shipment", "other"].map((operation, i) =>
+      ["private-" + i, { operation, observation: Object.keys(choices)[i % 3] }]))));
+  const source = join(scratch, "cards.json");
+  await writeFile(source, cards, { flag: "wx" });
+  const compare = (code, ...args) => runPython(code, join(root, "integrations/openjiuwen/blind_review.py"),
+    "--cards", source, hash(cards), ...args);
+  const pins = compare(0, "--prepare", "papers").sheet_sha256;
+  const render = (code, paper, ...args) => runPython(code, "-m", "integrations.openjiuwen.observation_cards",
+    source, hash(cards), "--paper", paper, ...args);
+  const clickId = id => evaluate("document.getElementById(" + JSON.stringify(id) + ").click();true");
+  const replies = [];
+  let retry;
+  await page("Emulation.setDeviceMetricsOverride", { width: 320, height: 810, deviceScaleFactor: 1, mobile: false });
+  for (const paper of "ABC") {
+    const folder = join(scratch, "独立 reviewer " + paper);
+    await mkdir(folder);
+    const path = join(folder, "only.html");
+    const info = render(0, paper, "--save", path);
+    const raw = await readFile(join(scratch, "papers", paper + ".json"));
+    assert.equal(info.sheet_sha256, pins[paper]);
+    assert.equal(info.sha256, hash(await readFile(path)));
+    assert.equal(info.sheet_sha256, hash(raw));
+    assert.deepEqual(await readdir(folder), ["only.html"]);
+    const url = pathToFileURL(path).href;
+    await visit(url);
+    await until("Open only the assigned paper", () => evaluate(
+      "location.href===" + JSON.stringify(url) + " && !!document.querySelector('#desk:not([hidden])')"));
+    assert.equal(await evaluate("document.querySelector('#anchor').textContent"), hash(raw));
+    assert.ok(await evaluate("document.querySelector('h1').textContent.startsWith('" + paper + " 卷')"));
+    await click("#language", "English");
+    assert.ok(await evaluate("document.querySelector('h1').textContent.startsWith('Paper " + paper + "')"));
+    await clickId("source");
+    await download("Save questions JSON", paper + "-questions-" + hash(raw).slice(0, 12) + ".json", raw, 0,
+      "original-" + paper + ".json", "#json");
+    const { questions } = JSON.parse(raw);
+    const answers = {};
+    const pick = action => evaluate("document.querySelector('input[value=" + action + "]').click();true");
+    await pick("retry");
+    await clickId("reset");
+    assert.ok(await evaluate("!document.querySelector('input:checked')"));
+    for (const [i, row] of questions.entries()) {
+      assert.ok(await evaluate("document.querySelector('#save').disabled && document.querySelector('#delivery').hidden"));
+      assert.equal(await evaluate("document.querySelector('#identity').textContent"), "ID  " + row.id);
+      assert.ok(await evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth"));
+      answers[row.id] = choices[row.observation];
+      await pick(answers[row.id]);
+      if (i + 1 < questions.length) {
+        await evaluate("document.getElementById('next').focus();true");
+        for (const type of ["keyDown", "keyUp"]) {
+          await page("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13,
+            nativeVirtualKeyCode: 13, text: type === "keyDown" ? "\r" : "" });
+        }
+        assert.ok(await evaluate("document.querySelector('#task:focus') !== null"));
+      }
+    }
+    const save = async (label, filename) => {
+      const reply = Buffer.from(JSON.stringify({ answers, sheet_sha256: hash(raw) }));
+      await until("only the latest reply is downloadable", () => evaluate(
+        "!document.getElementById('save').disabled && document.getElementById('digest').textContent==='" + hash(reply) + "'"));
+      assert.ok(await evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth"));
+      const file = await download(label, paper + "-reply-" + hash(reply).slice(0, 12) + ".json", reply, 0, filename, "#save");
+      return ["--reply", paper, file, hash(reply)];
+    };
+    if (paper === "A") {
+      const last = questions.at(-1);
+      await pick("retry");
+      answers[last.id] = "retry";
+      retry = await save("Save reply JSON", "retry.json");
+      await pick(choices[last.observation]);
+      answers[last.id] = choices[last.observation];
+    }
+    await click("#language", "中文");
+    replies.push(await save("下载答卷 JSON", paper + "-reply.json"));
+  }
+  assert.equal(compare(0, ...replies.flat()).assessment, "CONSISTENT");
+  assert.equal(compare(2, ...retry, ...replies.slice(1).flat()).counts.retry_proposed, 1);
+  assert.equal(compare(3, "--reply", "A", ...replies[1].slice(2), ...replies.slice(1).flat()).reason, "SHEET_MISMATCH");
+  const changed = join(scratch, "edited.html");
+  const original = await readFile(join(scratch, "独立 reviewer A", "only.html"), "utf8");
+  const edit = original.replace('"paper":"A"', '"paper":"B"');
+  assert.notEqual(edit, original);
+  await writeFile(changed, edit, { flag: "wx" });
+  assert.equal(render(3, "A", "--check", changed, hash(edit)).reason, "PACKET_CONTENT_MISMATCH");
+  await visit(pathToFileURL(changed).href);
+  await until("reject altered handout", () => evaluate("!!document.querySelector('#error:not([hidden])')"));
+  assert.ok(await evaluate("document.querySelector('#desk').hidden && document.getElementById('save').disabled"));
+  assert.deepEqual(tab.events.filter(event => event.method === "ExternalRequest"), []);
+  t.diagnostic("RPF-532 verified three offline papers, corrected reply bytes, retry and wrong-paper rejection");
 }
 
 export async function checkDecisions(t, { root, scratch, tab, server, until, runPython }) {

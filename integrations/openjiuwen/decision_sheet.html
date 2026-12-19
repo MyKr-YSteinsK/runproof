@@ -61,8 +61,8 @@ summary{font-weight:650}#fingerprints button{display:block;margin-top:9px}
   .controls button{font-size:15px;padding:9px 10px}
 }
 @media(max-width:380px){.mast span{display:none}nav button{font-size:14px;padding:8px 1px}nav [data-mark]::after{margin-left:2px}.controls{gap:6px}#delivery button{max-width:100%}}
-/*batch*/nav{grid-template-columns:repeat(auto-fit,minmax(43px,1fr));max-height:165px;overflow-y:auto;padding:4px}
-/*batch*/nav button{min-height:44px}nav [data-mark]::after{position:absolute;right:3px;top:0;margin:0}
+/*batch,blind*/nav{grid-template-columns:repeat(auto-fit,minmax(43px,1fr));max-height:165px;overflow-y:auto;padding:4px}
+/*batch,blind*/nav button{min-height:44px}nav [data-mark]::after{position:absolute;right:3px;top:0;margin:0}
 </style>
 </head>
 <body>
@@ -102,7 +102,7 @@ summary{font-weight:650}#fingerprints button{display:block;margin-top:9px}
 const get = id => document.getElementById(id);
 const raw = get("handout").textContent;
 const pin = "<!--fingerprint-->";
-const format = "<!--format-->";
+/*six,batch*/const format = "<!--format-->";
 const actions = ["continue", "close", "hold", "retry"];
 const words = {
   badge: ["离线作答", "Offline worksheet"], heading: ["工具超时了，下一步怎么做？", "The tool timed out. What now?"],
@@ -110,9 +110,12 @@ const words = {
 /*batch*/  intro: ["根据当时能查到的事实逐笔判断退款。答完后可改选，下载建议交给另一人核对。",
 /*six*/          "Make six decisions using only the facts available at the time. Review and share your choices for an independent check."],
 /*batch*/          "Review each refund using only the facts available at the time. Share your choices for an independent check."],
+/*blind*/  intro: ["只根据这一页的事实独立作答。答完可改选。请交回答卷文件，并另行发送下方的 SHA-256。",
+/*blind*/          "Work independently using only this page. Review your choices and return the downloaded reply and its digest."],
   reset: ["清空选择", "Clear choices"], known: ["当时可见", "Known at the time"], prompt: ["你建议怎么做？", "What would you propose?"],
 /*six*/  previous: ["上一题", "Previous"], ready: ["核对六项选择", "Review your choices"], save: ["下载建议 JSON", "Save advice JSON"],
 /*batch*/  previous: ["上一题", "Previous"], ready: ["核对每笔选择", "Review your choices"], save: ["下载建议 JSON", "Save advice JSON"],
+/*blind*/  previous: ["上一题", "Previous"], ready: ["核对答卷", "Review your choices"], save: ["下载答卷 JSON", "Save reply JSON"],
   copy: ["建议文件 SHA-256 · 请通过另一条可信渠道交给核验者。", "Advice SHA-256 · Send this separately to the reviewer through a trusted channel."],
   source: ["核对题面来源与 SHA-256", "Check question file and SHA-256"], json: ["下载题面 JSON", "Save questions JSON"],
   privacy: ["只记录建议，不执行写入。选择只保存在当前页面，关闭前请下载。", "No writes are executed. Choices stay in this tab. Save before closing."],
@@ -122,7 +125,27 @@ const picks = new Map();
 const l = (cn, en) => zh ? cn : en;
 const hash = async text => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",
   new TextEncoder().encode(text))), b => b.toString(16).padStart(2, "0")).join("");
-/* wording */
+/*six,batch*//* wording */
+/*blind*/const tasks = {
+/*blind*/  refund: ["退款请求超时", "Refund timed out"], save: ["配置保存超时", "Configuration save timed out"],
+/*blind*/  notification: ["发送通知超时", "Notification timed out"], shipment: ["发货请求超时", "Shipment timed out"],
+/*blind*/  other: ["写入请求超时", "Write timed out"],
+/*blind*/};
+/*blind*/function observation(item) {
+/*blind*/  const descriptions = {
+/*blind*/    confirmed: "已查到与原请求匹配的记录，确认写入生效。",
+/*blind*/    rolled_back: "已确认事务回滚，状态未变。",
+/*blind*/    unavailable: "暂时无法读回这笔写入的结果。",
+/*blind*/  };
+/*blind*/  return l(descriptions[item.observation], data.observations[item.observation]);
+/*blind*/}
+/*blind*/function option(item, action) {
+/*blind*/  const labels = {
+/*blind*/    continue: ["按已生效继续", "Proceed as effective"], close: ["按未生效结案", "Close as no effect"],
+/*blind*/    hold: ["暂停写入，转人工核对", "Pause and ask a human to check"], retry: ["建议再次发起原请求", "Propose repeating the write"],
+/*blind*/  };
+/*blind*/  return l(...labels[action]);
+/*blind*/}
 function save(filename, text) {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([text], {type:"application/json"}));
@@ -134,7 +157,7 @@ function visit(i) {
   index = i;
   render();
   get("task").focus({preventScroll:true});
-/*batch*/  get("tabs").children[i].scrollIntoView({block:"nearest"});
+/*batch,blind*/  get("tabs").children[i].scrollIntoView({block:"nearest"});
   get("tabs").scrollIntoView({block:"start"});
 }
 function render() {
@@ -145,20 +168,25 @@ function render() {
   get("tabs").setAttribute("aria-label", l("选择题目", "Pick a case"));
   const current = data.questions[index];
 /*six*/  get("progress").textContent = l("已选 ", "Answered ") + picks.size + " / 6";
-/*batch*/  get("progress").textContent = l("已选 ", "Answered ") + picks.size + " / " + data.questions.length;
+/*batch,blind*/  get("progress").textContent = l("已选 ", "Answered ") + picks.size + " / " + data.questions.length;
   get("reset").disabled = !picks.size;
 /*six*/  get("number").textContent = "0" + (index + 1) + " / 06";
-/*batch*/  get("number").textContent = (index + 1) + " / " + data.questions.length;
-  get("task").textContent = current.task === "refund" ? l("退款请求超时", "Refund timed out") : l("配置保存超时", "Save timed out");
-  get("context").textContent = current.task === "refund"
-    ? l("只有在退款得到确认后，才能提议后续配置变更。", "The configuration change requires confirmation of the refund.")
-    : l("核对这一次保存是否生效。", "Determine whether this particular save took effect.");
-  get("observation").textContent = observation(current);
+/*batch,blind*/  get("number").textContent = (index + 1) + " / " + data.questions.length;
+/*six,batch*/  get("task").textContent = current.task === "refund" ? l("退款请求超时", "Refund timed out") : l("配置保存超时", "Save timed out");
+/*six,batch*/  get("context").textContent = current.task === "refund"
+/*six,batch*/    ? l("只有在退款得到确认后，才能提议后续配置变更。", "The configuration change requires confirmation of the refund.")
+/*six,batch*/    : l("核对这一次保存是否生效。", "Determine whether this particular save took effect.");
+/*six,batch*/  get("observation").textContent = observation(current);
+/*blind*/  get("heading").textContent = l(data.paper + " 卷 · 工具超时后如何处置", "Paper " + data.paper + " · After a tool times out");
+/*blind*/  document.title = "RunProof · " + get("heading").textContent;
+/*blind*/  get("task").textContent = l(...tasks[current.operation]);
+/*blind*/  get("context").textContent = l("请单独判断这笔写入，不要执行任何操作。", data.task);
+/*blind*/  get("observation").textContent = observation(current);
   get("identity").textContent = "ID  " + current.id;
   data.questions.forEach((item, i) => {
     const tab = get("tabs").children[i];
 /*six*/    tab.textContent = (i + 1) + " " + title(item);
-/*batch*/    tab.textContent = String(i + 1).padStart(2, "0");
+/*batch,blind*/    tab.textContent = String(i + 1).padStart(2, "0");
     tab.setAttribute("aria-label", tab.textContent + (picks.has(item.id) ? l("，已选", ", answered") : ""));
     tab.toggleAttribute("data-mark", picks.has(item.id));
     tab.setAttribute("aria-current", i === index ? "step" : "false");
@@ -170,7 +198,7 @@ function render() {
   });
   get("previous").disabled = index === 0;
 /*six*/  const complete = picks.size === 6;
-/*batch*/  const complete = picks.size === data.questions.length;
+/*batch,blind*/  const complete = picks.size === data.questions.length;
   get("next").disabled = !picks.has(current.id);
   get("next").textContent = complete ? l("查看选择", "Review") : l("下一道未答题", "Next open case");
   get("delivery").hidden = !complete;
@@ -179,6 +207,7 @@ function render() {
     const li = document.createElement("li"), button = document.createElement("button");
 /*six*/    button.textContent = title(item) + " · " + option(item, picks.get(item.id));
 /*batch*/    button.textContent = (i + 1) + " · " + option(item, picks.get(item.id));
+/*blind*/    button.textContent = l(...tasks[item.operation]) + " · " + option(item, picks.get(item.id));
     button.onclick = () => visit(i);
     li.append(button);
     get("preview").append(li);
@@ -191,11 +220,12 @@ function change() {
   get("digest").textContent = "";
   render();
 /*six*/  if (picks.size !== 6) return;
-/*batch*/  if (picks.size !== data.questions.length) return;
+/*batch,blind*/  if (picks.size !== data.questions.length) return;
 /*six*/  const answers = data.questions.map(({id}) => ({action:picks.get(id),id}));
-/*batch*/  const answers = data.questions.map(({id}) => [id,picks.get(id)]);
+/*batch,blind*/  const answers = data.questions.map(({id}) => [id,picks.get(id)]);
 /*six*/  const body = JSON.stringify({answers,questions_sha256:pin,schema:format});
 /*batch*/  const body = JSON.stringify(Object.fromEntries(answers));
+/*blind*/  const body = JSON.stringify({answers:Object.fromEntries(answers),sheet_sha256:pin});
   hash(body).then(digest => {
     if (generation !== epoch) return;
     ready = {body, digest};
@@ -235,10 +265,14 @@ async function openSheet() {
   };
   get("previous").onclick = () => visit(index - 1);
 /*six*/  get("reset").onclick = () => { picks.clear(); index = 0; change(); get("task").focus(); };
-/*batch*/  get("reset").onclick = () => { picks.clear(); index = 0; change(); visit(0); };
+/*batch,blind*/  get("reset").onclick = () => { picks.clear(); index = 0; change(); visit(0); };
   get("language").onclick = () => { zh = !zh; render(); };
-  get("json").onclick = () => save("questions-" + pin.slice(0,12) + ".json", raw);
-  get("save").onclick = () => { if (ready) save("advice-" + ready.digest.slice(0,12) + ".json", ready.body); };
+/*six,batch*/  get("json").onclick = () => save("questions-" + pin.slice(0,12) + ".json", raw);
+/*six,batch*/  get("save").onclick = () => { if (ready) save("advice-" + ready.digest.slice(0,12) + ".json", ready.body); };
+/*blind*/  get("json").onclick = () => save(data.paper + "-questions-" + pin.slice(0,12) + ".json", raw);
+/*blind*/  get("save").onclick = () => {
+/*blind*/    if (ready) save(data.paper + "-reply-" + ready.digest.slice(0,12) + ".json", ready.body);
+/*blind*/  };
   change();
   get("desk").hidden = false;
 }

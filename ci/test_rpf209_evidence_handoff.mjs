@@ -12,7 +12,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { preview } from "vite";
 import { checkAgentReplies } from "./series_agent_browser.mjs";
-import { changingCapability, checkDecisions } from "./decision_browser.mjs";
+import { changingCapability, checkBlindPapers, checkDecisions } from "./decision_browser.mjs";
 
 const root = process.cwd();
 const route = "/effectwitness/agent";
@@ -231,7 +231,7 @@ async function browserScratch(task) {
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
   assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261",
     "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
-    "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513", "rpf-516", "rpf-519", "rpf-520", "rpf-521", "rpf-522", "rpf-523", "rpf-524", "rpf-525", "rpf-530"].includes(scratchTask));
+    "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513", "rpf-516", "rpf-519", "rpf-520", "rpf-521", "rpf-522", "rpf-523", "rpf-524", "rpf-525", "rpf-530", "rpf-532"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
   await mkdir(scratchParent, { recursive: true });
   assert.equal(await realpath(scratchParent), scratchParent);
@@ -476,6 +476,20 @@ test("the Witness download stays under the pointer when a delayed investigation 
     await browser.close();
     t.diagnostic("RPF-433 " + JSON.stringify({ widths, witness: 3, investigations: 2, extraReads: 0, writes: 0 }));
   });
+
+test("three offline papers return distinct replies to the independent reviewer", { timeout: 75000 }, async t => {
+  const { scratch, downloads } = await browserScratch("rpf-532");
+  // No server. Intercept and reject every HTTP(S) request, even over loopback.
+  const fixture = { origin: "file://", requests: [] };
+  const tab = await evidenceBrowser(t, executable("RPF209_BROWSER"), scratch, downloads, fixture);
+  const python = executable("RPF209_PYTHON");
+  const runPython = (code, ...args) => {
+    const result = run(python, ["-E", "-S", "-B", "-X", "utf8", ...args], 15000, args[0] === "-m" ? root : scratch);
+    assert.equal(result.exit, code, result.stderr || result.stdout);
+    return JSON.parse(result.stdout);
+  };
+  await checkBlindPapers(t, { root, scratch, tab, until, runPython });
+});
 
 test("six timeout decisions preserve both replies and refuse a rehashed verdict",
   { timeout: 90000 }, async t => {

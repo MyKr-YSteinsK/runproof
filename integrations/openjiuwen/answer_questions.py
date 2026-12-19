@@ -128,16 +128,24 @@ def propose(data, strategy, pin):
 def sheet(raw):
     """A standalone answer form receives only the validated handout and its hash."""
     handout = q.read_handout(raw, allow_refunds=True)
-    batch = handout["schema"] == q.REFUND_SCHEMA
+    return _render_sheet(raw, "batch" if handout["schema"] == q.REFUND_SCHEMA else "six")
+
+
+def _render_sheet(raw, mode):
+    """Select lines for a validated handout before substituting its bytes. See decisionPages.ts."""
     template = Path(__file__).with_name("decision_sheet.html").read_text(encoding="utf-8")
-    # Choose the format before inserting data. Keep the original six-case page byte-identical.
-    keep, drop = ("/*batch*/", "/*six*/") if batch else ("/*six*/", "/*batch*/")
-    template = "\n".join(line.removeprefix(keep) for line in template.split("\n") if not line.startswith(drop))
+    lines = []
+    for line in template.split("\n"):
+        marker = re.match(r"/\*([a-z,]+)\*/", line)
+        if not marker:
+            lines.append(line)
+        elif mode in marker[1].split(","):
+            lines.append(line[marker.end():])
     body = raw.decode("ascii").replace("<", "\\u003c")
-    return (template.replace("<!--handout-->", body)
+    return ("\n".join(lines).replace("<!--handout-->", body)
             .replace("<!--fingerprint-->", sha256(raw).hexdigest())
-            .replace("/* wording */", q.wording())
-            .replace("<!--format-->", q.REFUND_SCHEMA if batch else q.ADVICE).encode("utf-8"))
+            .replace("/* wording */", q.wording() if mode != "blind" else "")
+            .replace("<!--format-->", q.REFUND_SCHEMA if mode == "batch" else q.ADVICE).encode("utf-8"))
 
 
 def public_task(raw):

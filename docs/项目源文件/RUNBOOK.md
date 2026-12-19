@@ -530,7 +530,21 @@ $questionsPin = Read-Host '公开题面 SHA-256'
 & $py -B -E -S -m integrations.openjiuwen.observation_cards .local/questions.json $questionsPin --save .local/cards.json
 ```
 
-**分发与收回。** 将 [blind_review.py](../../integrations/openjiuwen/blind_review.py) 和 [peer_risk.py](../../integrations/openjiuwen/peer_risk.py) 放在同一目录。在母版所在目录设置脚本路径，使用已核实的 CPython 3.12。示例假设脚本也在这里。
+**只用浏览器交卷。** 出题人在源码根目录准备 `.local/cards.json`，独立核实母版指纹。每次生成一张新网页。下例是 A 卷。将 A 同时换成 B、C，分别生成另两张。
+
+```powershell
+$cardsPin = Read-Host '母版 SHA-256'
+$paper = @('.local/cards.json',$cardsPin,'--paper','A')
+& $py -E -S -B -X utf8 -m integrations.openjiuwen.observation_cards @paper --save .local/A.html
+$pagePin = Read-Host '要核对的 A.html 文件 SHA-256'
+& $py -E -S -B -X utf8 -m integrations.openjiuwen.observation_cards @paper --check .local/A.html $pagePin
+```
+
+先看到 `VERIFIED_BY_RECOMPUTATION` 再分发。**每人只拿自己的一张 HTML。** 另行核对网页文件的 `sha256`，确认来源可信后再打开。网页里显示的题面指纹 `sheet_sha256` 对应下面的单卷 JSON。答卷还有自己的指纹，三者用途不同。网页内置的核对无法证明整份网页来自谁。
+
+打开网页，按当时读回逐题选择，最后可以回看改选。将“下载答卷 JSON”的原文件交回，另行发送答卷下方的 64 位 SHA-256。无需安装、上传或手写编号。若要重答，下载新文件后按新指纹交接。不要把“下载题面 JSON”当作答卷。
+
+**程序答题与独立收件。** 将 [blind_review.py](../../integrations/openjiuwen/blind_review.py) 和 [peer_risk.py](../../integrations/openjiuwen/peer_risk.py) 放在同一目录。在母版所在目录设置脚本路径，使用已核实的 CPython 3.12。示例假设脚本也在这里。
 
 ```powershell
 $cardsPin = Read-Host '母版 SHA-256'
@@ -538,7 +552,7 @@ $source = @('--cards','cards.json',$cardsPin)
 & $py -I -S -B -X utf8 blind_review.py @source --prepare papers
 ```
 
-只向每位答题人交付对应的 `papers/A.json`、`B.json` 或 `C.json` 和相应的题面摘要。请对方返回一个 JSON 对象。字段 `sheet_sha256` 填那份题面的原始摘要，`answers` 把每个题号映射到 `continue`、`close`、`hold` 或 `retry`。不要替对方补题或改原件。收齐后用**答卷**文件自己的指纹核对。
+如果接手人用程序答题，只向每位答题人交付对应的 `papers/A.json`、`B.json` 或 `C.json` 和相应的题面摘要。请对方返回一个 JSON 对象。字段 `sheet_sha256` 填那份题面的原始摘要，`answers` 把每个题号映射到 `continue`、`close`、`hold` 或 `retry`。不要替对方补题或改原件。无论网页还是程序答题，收齐后用**答卷**文件自己的指纹核对。下例把三份答卷文件名写成 `a.json`、`b.json` 和 `c.json`。使用实际下载时的文件名或只改文件名，保留文件原始字节。
 
 ```powershell
 $a = Read-Host 'A 答卷 SHA-256'

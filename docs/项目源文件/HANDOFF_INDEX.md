@@ -2,6 +2,10 @@
 
 从 [当前状态](../project/CURRENT_STATE.md) 读取主线检查、已验收能力和下一轮工作。首次接手先查 [根规则](../../AGENTS.md)。现行采证和历史版本的来源见 [阶段报告](../project/STAGE_CLOSEOUT.md#2026-12-10-收口) 和 [维护归档](../history/MAINTENANCE_ARCHIVE.md)。
 
+## 分卷离线交还
+
+[RPF-532](https://github.com/MyKr-YSteinsK/runproof/issues/421) 的 `.local/rpf-532/` 中，`before.log` 保留原工具拒绝三卷的结果。`previous.log` 和 `final-stable.log` 对比改动前后的旧网页。`focus2.log`、`web-full2.log`、`build2.log`、`browser4.log` 对应输入检查、Web 测试、生产构建和真实浏览器下载。最终截图见 `handoff-VhIJ8k/`，含 320 像素英文交卷页。这里使用自动化浏览器和固定策略，未做真人评价。
+
 ## 连续出题与复核
 
 [RPF-531](https://github.com/MyKr-YSteinsK/runproof/issues/420) 的 `.local/rpf-531/` 中，`before.log` 和 `after.log` 各自用新的合成会话，核对同一进程中的原题和加备注后的题。比较新旧版本的同一份输入见 `compat2.log` 的 18 个摘要。`red.log`、`green.log` 和 `related.log` 保存四项正反对照与相关回归。

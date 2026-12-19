@@ -2027,6 +2027,94 @@ class CompetitionStartupTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 blind_review._arrange(bad, "0" * 64)
 
+    def paper_command(self, *args, code=0):
+        from integrations.openjiuwen import decision_handout, observation_cards
+
+        with patch.object(decision_handout, "LOCAL", self.root), redirect_stdout(StringIO()) as out:
+            self.assertEqual(observation_cards.main(list(map(str, args))), code)
+        result = strict(out.getvalue().encode())
+        self.assertFalse(result["writes_authorized"])
+        if code:
+            self.assertEqual(set(result), {"writes_authorized", "status", "reason"})
+            self.assertEqual(result["status"], "REJECTED")
+        return result
+
+    def test_blind_pages_embed_only_the_assigned_paper_and_match_independent_bytes(self):
+        from integrations.openjiuwen import blind_review
+
+        for count in (1, 36):
+            cards = {f"do-not-distribute-{i}": {"operation": blind_review.OPERATIONS[i % 5],
+                                                "observation": list(blind_review.OBSERVATIONS)[i % 3]}
+                     for i in range(count)}
+            # Preserve the operator's original order and encoding, including final newline.
+            source = self.root / f"cards-{count}.json"
+            source.write_bytes(b" " + canonical(cards) + b"\n")
+            pin = sha256(source.read_bytes()).hexdigest()
+            papers, _ = blind_review._arrange(strict(source.read_bytes()), pin)
+            pages = []
+            for paper, raw in papers.items():
+                target = self.root / f"离线 练习-{count}-{paper}.html"
+                args = [source, pin, "--paper", paper]
+                result = self.paper_command(*args, "--save", target)
+                page = target.read_bytes()
+                self.assertEqual(result["sha256"], sha256(page).hexdigest())
+                self.assertEqual(result["sheet_sha256"], sha256(raw).hexdigest())
+                self.assertEqual(result["paper"], paper)
+                self.assertLess(len(page), 65536)
+                self.assertIn(b'type="application/json">' + raw + b'</script>', page)
+                self.assertIn(result["sheet_sha256"].encode(), page)
+                for other, content in papers.items():
+                    if other != paper:
+                        self.assertNotIn(sha256(content).hexdigest().encode(), page)
+                for forbidden in (pin.encode(), b"do-not-distribute", b"withdrawn", b"renamed", b"EXPECTED",
+                                  b"receipts_after_close", b"session_id", b"fetch(", b"localStorage", b"innerHTML",
+                                  b"/*blind", b"/*batch", b"/*six", b"<!--"):
+                    self.assertNotIn(forbidden, page)
+                checked = self.paper_command(*args, "--check", target, result["sha256"])
+                self.assertEqual(checked, result | {"status": "VERIFIED_BY_RECOMPUTATION"})
+                pages.append(page)
+            self.assertEqual(len(set(pages)), 3)
+
+    def test_blind_pages_refuse_mixed_or_edited_pages_and_preserve_outputs(self):
+        source = self.root / "cards.json"
+        source.write_bytes(canonical({"private": {"operation": "save", "observation": "confirmed"}}))
+        target = self.root / "A.html"
+        args = [source, sha256(source.read_bytes()).hexdigest(), "--paper"]
+        result = self.paper_command(*args, "A", "--save", target)
+        original = target.read_bytes()
+        self.assertEqual(self.paper_command(*args, "B", "--save", target, code=3)["reason"], "OUTPUT_EXISTS")
+        self.assertEqual(target.read_bytes(), original)
+        self.assertEqual(self.paper_command(*args, "C", "--check", target, result["sha256"], code=3)["reason"],
+                         "PACKET_CONTENT_MISMATCH")
+        edited = self.root / "changed.html"
+        edited.write_bytes(original.replace(b"confirmed", b"unavailable"))
+        self.assertNotEqual(original, edited.read_bytes())
+        for pin in (result["sha256"], sha256(edited.read_bytes()).hexdigest()):
+            self.paper_command(*args, "A", "--check", edited, pin, code=3)
+        source.write_bytes(source.read_bytes() + b" ")
+        self.assertEqual(self.paper_command(*args, "A", "--check", target, result["sha256"], code=3)["reason"],
+                         "PACKET_DIGEST_MISMATCH")
+        self.paper_command(source, sha256(source.read_bytes()).hexdigest(), "--paper", "A",
+                           "--check", target, result["sha256"], code=3)
+        self.assertEqual(target.read_bytes(), original)
+
+    def test_blind_pages_require_one_role_and_a_valid_source(self):
+        from contextlib import redirect_stderr
+
+        source = self.root / "cards.json"
+        target = self.root / "output.html"
+        item = b'{"operation":"save","observation":"confirmed"}'
+        for invalid in (b'{"a":' + item + b',"a":' + item + b'}', b'{"a":{}}', b'[]', b'{"a":{"note":1}}',
+                        b'{"a":{"operation":"</script>","observation":"confirmed"}}'):
+            source.write_bytes(invalid)
+            self.paper_command(source, sha256(invalid).hexdigest(), "--paper", "A", "--save", target, code=3)
+            self.assertFalse(target.exists())
+        for bad in (["--paper", "A", "--paper", "B"], ["--paper", "ALL"], ["--paper", ""]):
+            with redirect_stderr(StringIO()), self.assertRaises(SystemExit) as exc:
+                self.paper_command(source, "0" * 64, *bad, "--save", target)
+            self.assertEqual(exc.exception.code, 2)
+            self.assertFalse(target.exists())
+
     def test_question_file_exposes_only_the_decision_observations(self):
         from demo import decision_questions as q
 

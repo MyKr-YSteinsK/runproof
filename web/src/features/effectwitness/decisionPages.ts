@@ -30,10 +30,13 @@ export async function prepareSheet(input: Handout, refunds = false) {
     checked = await openHandout(input.file, input.pin);
   }
   const template = await import("../../../../integrations/openjiuwen/decision_sheet.html?raw");
-  // Same selection as answer_questions.sheet, before substituting payloads.
-  const [keep, drop] = refunds ? ["/*batch*/", "/*six*/"] : ["/*six*/", "/*batch*/"];
-  const html = lf(template.default).split("\n").filter(line => !line.startsWith(drop))
-    .map(line => line.startsWith(keep) ? line.slice(keep.length) : line).join("\n");
+  // Select the same lines as answer_questions._render_sheet before inserting data.
+  const mode = refunds ? "batch" : "six";
+  const html = lf(template.default).split("\n").flatMap(line => {
+    const marker = line.match(/^\/\*([a-z,]+)\*\//);
+    if (!marker) return [line];
+    return marker[1].split(",").includes(mode) ? [line.slice(marker[0].length)] : [];
+  }).join("\n");
   return renderPage(html, {
     "<!--handout-->": (await checked.file.text()).replaceAll("<", "\\u003c"),
     "<!--fingerprint-->": checked.pin, "<!--format-->": format,
