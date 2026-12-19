@@ -68,7 +68,7 @@
 .ar-claims :is(td,th) { padding: 10px 5px; text-align: center; border: 0; color: var(--ew-ink); line-height: 1.35; background: transparent; font-size: 14px; }
 .ar-claims th:first-child { text-align: left; width: 47%; }
 .ar-claims thead th, .ar-claims small { font-size: 12px; font-weight: 500; color: var(--ew-muted); letter-spacing: 0; text-transform: none; }
-.ar-claims small { display: block; margin-top: 3px; }
+.ar-claims small { display: block; margin-top: 3px; text-wrap: balance; }
 .ar-claims tbody tr { border-top: 1px solid #dbe5e4; }
 .ar-claims td { color: var(--ew-muted); }
 .ar-claims strong { font: 700 18px/1.3 var(--mono); color: var(--ew-ink); }
@@ -92,6 +92,14 @@
 .ar-follow > div { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .ar-follow > div button { font: 600 12px/1.4 var(--mono); color: inherit; border: 1px solid #ffffff54; padding: 8px 5px; }
 .ar-follow button:hover { text-decoration: underline; text-underline-offset: 3px; }
+.ar-partial h2:focus-visible, .ar-main button:focus-visible { outline: 3px solid currentColor; outline-offset: 2px; }
+.ar-partial dl { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; margin-block: 14px; }
+.ar-partial dl > div { border-radius: 8px; padding: 10px; background: #523b31; }
+.ar-partial dl > div + div { background: #fff1df; color: #432418; }
+.ar-partial dt, .ar-partial dd { font-size: 13px; line-height: 1.4; margin: 0; }
+.ar-partial dt + dd { margin-block: 6px; font-size: 16px; font-weight: 700; }
+.ar-partial .ar-follow button span { display: block; font-family: system-ui, sans-serif; font-weight: 500; margin-top: 4px; }
+.ar-partial .ar-missed-label { margin: 4px 0 6px; font-size: 13px; color: #ffc09a; font-weight: 650; }
 .ar-context, .ar-files { border-top: 1px solid var(--ew-line); padding: 14px var(--ar-pad); color: var(--ew-muted); font-size: 13px; }
 .ar-files summary { color: var(--ew-teal); cursor: pointer; font-weight: 700; font-size: 14px; }
 .ar-files p { margin: 10px 0; }
@@ -120,7 +128,13 @@
 @container (max-width: 475px) {
   .ar-top [role="group"] { display: grid; grid-template-columns: 1fr 1fr; }
   .ar-top button { padding-inline: 3px; }
-  .ar-claims th:first-child { width: 41%; }
+  .ar-top button:last-of-type { grid-column: 1/-1; }
+  .ar-partial dl { grid-template-columns: 1fr; }
+  .ar-partial dt + dd { margin-block: 3px; }
+  .ar-claims th:first-child { width: 42%; }
+  .ar-claims thead th:nth-child(2) { width: 24%; }
+  .ar-partial .ar-follow > div { grid-template-columns: minmax(0,1fr); }
+  .ar-partial .ar-follow button span { display: inline; margin-left: 6px; }
   .ar-claims :is(td,th) { font-size: 13px; padding: 9px 2px; }
   .ar-claims thead th, .ar-claims small, .ar-badge { font-size: 11px; }
   .ar-badge { padding-inline: 5px; }

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { evidenceSha256 } from "./productLocalApi";
-import { agentSamples, recordedComparison } from "./seriesAgentPractice";
+import { agentSamples, partialExample, recordedComparison } from "./seriesAgentPractice";
+import { assessLoss } from "./seriesModel";
+import { exerciseInputs, reviewReplies } from "./seriesReplyReview";
 import { openAgentComparison } from "./seriesAgentReports";
 import { canonicalFile } from "./seriesFiles";
 import { loadExercise } from "./seriesPractice";
@@ -9,6 +11,47 @@ const digest = async (file: Blob) => evidenceSha256(await file.arrayBuffer());
 const banner = "inspect_config_save:BANNER-72";
 
 describe("checked Agent replays", () => {
+  it.each(Object.keys(agentSamples))("checks the unedited two-batch records before testing them on the full %s kit", async key => {
+    const opened = await loadExercise();
+    const row = opened.series.rows.find(r => r.key === key)!;
+    const sample = await partialExample(opened, row);
+    expect(sample.facts).toMatchObject({ pending: 2, checked: 5, write_authorized: false, provider_requests: 0,
+      kit: { sha256: "c5f9cd5570626c9e629bb8e50254fdbd074d1307c75578d76cb059c8987edd7d" } });
+    const limited = sample.facts.cases[0];
+    expect(limited.requires_manual_review).toBe(false);
+    expect(limited.batches).toHaveLength(2);
+    expect(sample.reports.map(r => r.source)).toEqual(["direct", "openjiuwen", "pydantic-ai", "langgraph", "mcp"]);
+    const original = await recordedComparison(opened, row);
+    const inputs = await exerciseInputs(sample, "recorded");
+    for (const { file, pin } of inputs) {
+      expect(await evidenceSha256(await file.arrayBuffer())).toBe(pin);
+      expect(original.reports.some(r => r.sha256 === pin)).toBe(false);
+    }
+    const checked = await reviewReplies(opened, row, inputs);
+    expect(checked).toMatchObject({ matched: 0, failed: 5, facts: { pending: 4, write_authorized: false },
+      gap: { batch: 1, replies: 5, pending: 2, missed: 2, added: 0, simulated: limited.verdict } });
+    expect(checked.checks.every(c => c.differences.includes("ORIGINALS"))).toBe(true);
+    expect(checked.comparison).toBeUndefined();
+    const missed = assessLoss(opened.series).find(o => o.batch === checked.gap!.batch)!.missedRows;
+    expect(missed.map(r => r.request)).toEqual(["CHECKOUT-71", "INVOICE-73"]);
+    expect(missed.map(r => r.verdict)).toEqual(["CONTRADICTORY_EVIDENCE", "REUSED_EVIDENCE"]);
+    expect(missed.includes(row)).toBe(key !== banner);
+    expect((await recordedComparison(opened, row)).sha256).toBe(original.sha256);
+  });
+
+  it("requires the complete practice originals, selected request and pinned two-batch records", async () => {
+    const kit = await loadExercise();
+    const row = kit.series.rows.find(r => r.key === banner)!;
+    await expect(partialExample({ ...kit, inventory: null }, row)).rejects.toThrow();
+    await expect(partialExample({ ...kit, sha256: "a".repeat(64) }, row)).rejects.toThrow();
+    await expect(partialExample(kit, { ...row })).rejects.toThrow();
+    await expect(partialExample(kit, kit.series.rows.find(r => r.request === "ALERTS-74")!)).rejects.toThrow();
+    const { bytes, pin } = agentSamples[banner].partial;
+    await expect(openAgentComparison(kit, row, new Blob([bytes]), pin))
+      .rejects.toMatchObject({ gap: { batch: 1, replies: 5 } });
+    await expect(openAgentComparison(kit, row, new Blob([bytes + " "]), pin)).rejects.toThrow("DIGEST_MISMATCH");
+  });
+
   it("recovers the exact SDK and local replies for both dispositions while four requests stay open", async () => {
     const kit = await loadExercise();
     for (const key of Object.keys(agentSamples)) {

@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 const hash = bytes => createHash("sha256").update(bytes).digest("hex");
 
-export async function checkAgentReplies(t, { root, tab, server, until, runCommand }) {
+export async function checkAgentReplies(t, { root, scratch, tab, server, until, runCommand }) {
   const { page, evaluate, click, visit, download, copy } = tab;
   const fixture = name => readFile(join(root, "web/src/features/effectwitness", name + ".json"));
   const kitBytes = await fixture("seriesPractice");
@@ -42,6 +42,44 @@ export async function checkAgentReplies(t, { root, tab, server, until, runComman
   await width(1280);
   assert.ok(await shown(".primary-nav"));
 
+  await click(".ar-top button", "Missing batch");
+  for (const name of ["BANNER-72", "CHECKOUT-71"]) {
+    await evaluate("(()=>{const s=document.querySelector('.ar-top select');s.value='inspect_config_save:" + name
+      + "';s.dispatchEvent(new Event('change',{bubbles:true}));return true})()");
+    await until("partial replies", () => evaluate("document.querySelector('.ar-kicker')?.innerText.includes('" + name
+      + "') && !!document.querySelector('.ar-run')"));
+    assert.deepEqual(await evaluate("[...document.querySelectorAll('.ar-claims strong')].map(n=>n.innerText)"), Array(5).fill("2"));
+    assert.doesNotMatch(await evaluate("document.querySelector('.ar-main').innerText"), /Batch 1|INVOICE-73|Altered copy/);
+    assert.deepEqual(await submit(), Array(5).fill("ORIGINALS"));
+    assert.equal(await shown(".ar-files"), false);
+    await until("focus on the missing evidence", () => evaluate("document.activeElement.matches('.ar-partial h2')"));
+    assert.deepEqual(await evaluate("[...document.querySelectorAll('.ar-partial dd')].map(n=>n.innerText)"),
+      [name === "BANNER-72" ? "Save confirmed" : "Confirmed after review", "Group holds · 2",
+        name === "BANNER-72" ? "Confirmed after review" : "Conflicting evidence", "Group holds · 4"]);
+    assert.match(await evaluate("document.querySelector('.ar-partial').innerText"), /No retry authorized/);
+    assert.deepEqual(await evaluate("[...document.querySelectorAll('.ar-follow div button')].map(n=>n.firstChild.textContent)"),
+      ["CHECKOUT-71", "INVOICE-73"]);
+  }
+  await key("Tab", 9);
+  await key("Tab", 9);
+  await key("Enter", 13);
+  await until("hold shown", () => evaluate("document.activeElement.id==='sr-current' && document.activeElement.innerText==='CHECKOUT-71'"));
+  assert.equal(await evaluate("document.querySelectorAll('.sr-case .is-conflict').length"), 2);
+  await click(".locale-switcher button", "中文");
+  assert.match(await evaluate("document.querySelector('.ar-partial h2').innerText"), /缺第 1 批，漏了 2 笔/);
+  await width(320);
+  assert.equal(await evaluate("document.documentElement.scrollWidth-document.documentElement.clientWidth"), 0);
+  await evaluate("document.querySelectorAll('.ar-follow div button')[1].click();true");
+  await until("reused proof", () => evaluate("document.activeElement.id==='sr-current' && document.activeElement.innerText==='INVOICE-73'"
+    + " && document.querySelector('.sr-case').innerText.includes('复用了同一份证据')"));
+  await width(1280);
+  await click(".locale-switcher button", "EN");
+  await evaluate("(()=>{const s=document.querySelector('.ar-top select');s.value='inspect_config_save:BANNER-72';"
+    + "s.dispatchEvent(new Event('change',{bubbles:true}));return true})()");
+  await until("reset", () => shown(".ar-run"));
+  assert.equal(await shown(".ar-partial"), false);
+  await click(".ar-top button", "One omission");
+  assert.deepEqual(await submit(), ["GROUP", "", "", "", ""]);
   await click(".ar-top button", "All omit holds");
   assert.deepEqual(await submit(), Array(5).fill("GROUP"));
   assert.equal(await shown(".ar-files"), false);
@@ -105,8 +143,39 @@ export async function checkAgentReplies(t, { root, tab, server, until, runComman
   await evaluate("File.prototype.arrayBuffer=window.readOriginal;window.finish();true");
   await delay(250);
   assert.equal(await shown(".ar-result"), false);
+  // Only the synthetic direct reply, with its independently saved digest, goes to a scratch file.
+  const limited = await fixture("seriesPartialBanner");
+  assert.equal(hash(limited), "a939cad768776307dd376016c8b542ebdc8620390f7dbbba30427b21c34f317c");
+  await choose(".ar-slot input[type=file]", join(root, "web/src/features/effectwitness/seriesPartialBanner.json"));
+  await fill(".ar-slot input[type=text]", hash(limited));
+  await check();
+  await until("wrong scope", () => shown(".ar-gap"));
+  assert.equal(await shown(".ar-files, .ar-result"), false);
+  const sample = JSON.parse(limited);
+  const direct = Buffer.from(JSON.stringify(sample.facts) + "\n");
+  assert.equal(hash(direct), sample.reports[0].sha256);
+  const partial = join(scratch, "direct reply.json");
+  await writeFile(partial, direct, { flag: "wx" });
+  await click(".ar-kind button", "Separate replies");
+  assert.equal(await shown(".ar-gap"), false);
+  await choose(".ar-slot input[type=file]", partial);
+  await fill(".ar-slot input[type=text]", hash(direct));
+  await check();
+  await until("one omitted batch", () => shown(".ar-result[data-status=refused] .ar-gap"));
+  assert.equal(await shown(".ar-files"), false);
+  await click(".ar-gap summary", "Recompute from originals");
+  const rejected = runCommand(await copy("Copy omission check", ".ar-gap button"), kit, partial);
+  assert.equal(rejected.exit, 3, rejected.stderr);
+  const reason = JSON.parse(rejected.stdout);
+  assert.equal(reason.write_authorized, false);
+  assert.equal(reason.original_pending, 4);
+  assert.deepEqual(reason.possible_omission, { batch: 1, replies: 1, missed_holds: 2, added_holds: 0, pending: 2,
+    original: "CONFIRMED_AFTER_REVIEW", simulated: "CONFIRMED_COMMITTED" });
+  await fill(".ar-slot input[type=text]", "0".repeat(64));
+  assert.equal(await shown(".ar-gap, .ar-result"), false);
   assert.deepEqual(server.requests, []);
   assert.deepEqual(tab.events.filter(event => event.method === "ExternalRequest"), []);
+  t.diagnostic("RPF-563 traced two missed holds across ten saved replies and rejected a separately supplied reply");
   t.diagnostic("RPF-405 " + JSON.stringify({ kit: hash(kitBytes), comparison: hash(encoded),
     pending: claim.facts.pending, matched: result.comparison.matched, collectiveErrors: 5, external: 0, provider: 0 }));
 }

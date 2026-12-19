@@ -4,6 +4,8 @@
 
 ## 原件与回归对照
 
+[RPF-563](https://github.com/MyKr-YSteinsK/runproof/issues/452) 练习用的两批回复见 [BANNER-72](../../web/src/features/effectwitness/seriesPartialBanner.json) 和 [CHECKOUT-71](../../web/src/features/effectwitness/seriesPartialCheckout.json)。`.local/rpf-563/inputs.json` 将两份对照逐一匹配到十份原回复。`handoff-aJpVPN/` 有键盘定位、窄屏截图以及切回完整三批后下载的 14 个文件。自动回归见 `browser.log`。
+
 [RPF-562](https://github.com/MyKr-YSteinsK/runproof/issues/451) 从独立文件倒序核对同样的 155 组。见 `.local/rpf-562/` 的 `cli-matrix.jsonl`、`matrix-final.log` 和 `handoff-6i54sN/result.json`。从网页复制命令实跑见 `exact-paste.json`。窄屏和慢读时换件见 `handoff-Dfanqs/`。
 
 [RPF-561](https://github.com/MyKr-YSteinsK/runproof/issues/450) 由网页读取同一批对照。见 `.local/rpf-561/` 的 `matrix.log` 和 `handoff-jycPLt/result.json`。八批总数未变却漏一笔、多一笔的原件及重算结果在 `cross/cases.json` 的 `exchange`。异步换件与改动回复见 `adverse.log`，中英文与键盘定位见 `handoff-LZn2p0/`。
@@ -425,7 +427,7 @@
 
 ## 五路回复
 
-[按请求实测与 18 份计划](../project/STAGE_CLOSEOUT.md#按原件核对五路回复) · [实操](RUNBOOK.md#核对五路回复)。公开合成原件与两份对照在 [seriesPractice.json](../../web/src/features/effectwitness/seriesPractice.json)、[seriesBanner.json](../../web/src/features/effectwitness/seriesBanner.json) 和 [seriesCheckout.json](../../web/src/features/effectwitness/seriesCheckout.json)。
+[按请求实测与 18 份计划](../project/STAGE_CLOSEOUT.md#按原件核对五路回复) · [实操](RUNBOOK.md#核对五路回复)。公开合成原件与完整三批的两份对照在 [seriesPractice.json](../../web/src/features/effectwitness/seriesPractice.json)、[seriesBanner.json](../../web/src/features/effectwitness/seriesBanner.json) 和 [seriesCheckout.json](../../web/src/features/effectwitness/seriesCheckout.json)。
 
 | 要复核的内容 | 本机位置 |
 | --- | --- |

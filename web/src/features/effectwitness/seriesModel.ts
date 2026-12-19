@@ -152,8 +152,8 @@ export function assessLoss(series: SavedSeries) {
       const impact = impactOf(row, index);
       return impact ? [{ row, impact }] : [];
     });
-    const missed = changes.filter(change => change.impact === "HOLD_MISSED" ||
-      (change.impact === "REQUEST_MISSING" && change.row.manual)).length;
-    return { batch: index + 1, changes, missed };
+    const missedRows = changes.filter(change => change.impact === "HOLD_MISSED" ||
+      (change.impact === "REQUEST_MISSING" && change.row.manual)).map(change => change.row);
+    return { batch: index + 1, changes, missed: missedRows.length, missedRows };
   });
 }

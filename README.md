@@ -38,7 +38,7 @@ Select a case to keep its evidence open across stages. **First change** marks th
 
 Keep a received report closed. In **Check files**, choose **Check review or version report** and supply the HTML file and the SHA-256 obtained separately. The browser compares the entire file with a reconstruction from the built-in sample. A verified pair accepts one retest. Save the three-version report separately or recover each original answer. Use the [offline verifier](docs/项目源文件/RUNBOOK.md#检查改版风险) with both source sets for an independent check.
 
-[Check five saved replies](docs/项目源文件/RUNBOOK.md#核对五路回复) in the workbench at `/effectwitness/workbench?view=series&mode=compare`. Choose **All omit holds** to see why five matching claims can miss four unresolved requests. The exercise alters copies in memory. Switch to **As saved** to download the replies and check them against the originals with Python. If a comparison is rejected, look for a batch whose omission reproduces every reply. Jump to its original record and copy the command to recompute. Keep the original hold.
+[Check five saved replies](docs/项目源文件/RUNBOOK.md#核对五路回复) at `/effectwitness/workbench?view=series&mode=compare`. Choose **CHECKOUT-71 → Missing batch → Check against handoffs**. All five readers saw the same two synthetic batches and reported two holds. With the first batch restored, two more requests need review. Inspect the conflicting save and the reused evidence. Select **As saved** to download and recheck the full three-batch results with Python.
 
 Already have evidence from several shifts? [Try the five-request investigation](docs/项目源文件/RUNBOOK.md#三批交班练习与独立核验). Check which two holds disappear if the first handoff goes missing. The exercise runs offline with ordinary Python.
 
