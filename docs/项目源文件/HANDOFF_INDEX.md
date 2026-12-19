@@ -2,6 +2,13 @@
 
 从 [当前状态](../project/CURRENT_STATE.md) 读取主线检查、已验收能力和下一轮工作。首次接手先查 [根规则](../../AGENTS.md)。现行采证和历史版本的来源见 [阶段报告](../project/STAGE_CLOSEOUT.md#2026-12-10-收口) 和 [维护归档](../history/MAINTENANCE_ARCHIVE.md)。
 
+## 网页重试审查
+
+[网页练习](RUNBOOK.md#独立核对多份建议) · [RPF-530](https://github.com/MyKr-YSteinsK/runproof/issues/419)。相对本机 `.local/rpf-530/`。
+
+- `before/result.json` 和 `after/result.json` 保留数字编号顺序对照、实际参考及复算命令。`matrix/verified.json` 保留 408 种动作和副本组合、128 笔及交互练习的逐份报告摘要。
+- `web-full.log`、`build2.log`、`browser3.log` 和 `layout2.log` 对应完整测试、生产构建、下载重算与窄屏。截图在 `handoff-uDBLIO/`。这是本机 Chromium 视口，不代表实体手机。
+
 ## 三份练习与读回撤去对照
 
 [分发与复算](RUNBOOK.md#撤去读回后还会继续吗) · [RPF-529](https://github.com/MyKr-YSteinsK/runproof/issues/418)。以下位置相对本机 `.local/rpf-529/`。

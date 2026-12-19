@@ -773,6 +773,105 @@ export async function checkDecisions(t, { root, scratch, tab, server, until, run
   assert.equal(await exists("#peer-results, #rf-reply-1, #rf-record"), false);
   t.diagnostic("RPF-471 two project requests · shared retries and original IDs checked");
 
+  // Only the evidence already held in the browser can enter the project audit.
+  await evaluate(field("#peer-example") + ".focus();true");
+  for (const type of ["keyDown", "keyUp"]) {
+    await page("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13,
+      nativeVirtualKeyCode: 13, text: type === "keyDown" ? "\r" : "" });
+  }
+  await visible("#peer-headline:focus");
+  assert.match(await evaluate(field("#peer-headline") + ".innerText"), /Synthetic example/);
+  const peerNumbers = () => evaluate("[...document.querySelectorAll('.peer-summary dd')].map(n=>Number(n.innerText))");
+  assert.deepEqual(await peerNumbers(), [1, 1, 1]);
+  await click("#peer-results .dq-filter button", "Majority retry · 1");
+  assert.equal(await evaluate(field("#peer-results article h3") + ".innerText"), "mail-27");
+  assert.match(await evaluate(field("#peer-results .peer-votes") + ".innerText"), /Retry.*1, 2[\s\S]+No majority/);
+  assert.match(await evaluate(field(".peer-lead p") + ".innerText"), /2 of 3.*1 of 2/);
+  await hit("#peer-files summary");
+  await width(320);
+  const samplePin = await evaluate(field("#peer-audit-pin") + ".innerText");
+  const samplePath = await download("Download retry audit", "sample-retry-audit-" + samplePin.slice(0, 12) + ".json",
+    samplePin, 0, "sample-audit.json", "#peer-audit-save");
+  const sampleAudit = JSON.parse(await readFile(samplePath, "utf8"));
+  assert.equal(sampleAudit.cases.length, 3);
+  assert.deepEqual(sampleAudit.cases[1].retry_replies, [3]);
+  assert.ok(sampleAudit.cases[2].no_match);
+  const sampleOriginals = [sampleAudit.reference_sha256, ...sampleAudit.reply_sha256];
+  const auditArgs = [];
+  for (const [i, pin] of sampleOriginals.entries()) {
+    const part = i ? "reply-" + i : "reference";
+    const saved = await download(i ? "Download Reply " + i : "Download Reference",
+      "sample-" + part + "-" + pin.slice(0, 12) + ".json", pin, 0, "sample-" + part + ".json", "#peer-file-" + i);
+    auditArgs.push(i ? "--reply" : "--reference", saved, pin);
+  }
+  const changedAudit = Buffer.from(JSON.stringify({ ...sampleAudit, differences: 0 }));
+  const changedAuditPath = join(scratch, "edited-audit.json");
+  await writeFile(changedAuditPath, changedAudit, { flag: "wx" });
+  runPython("-c", [
+    "from contextlib import redirect_stdout",
+    "from io import StringIO",
+    "from pathlib import Path",
+    "import sys, json",
+    "from integrations.openjiuwen.peer_risk import main",
+    "report, pin, changed, edited, *args = sys.argv[1:]",
+    "def run(expected, extra):",
+    "    out = StringIO()",
+    "    with redirect_stdout(out):",
+    "        assert main(args + extra) == expected",
+    "    return out.getvalue()",
+    "assert run(2, ['--audit']).encode('ascii') == Path(report).read_bytes()",
+    "assert json.loads(run(2, ['--check-audit',report,pin]))['status'] == 'AUDIT_RECOMPUTED'",
+    "assert json.loads(run(3, ['--check-audit',changed,edited]))['reason'] == 'AUDIT_MISMATCH'",
+  ].join("\n"), samplePath, samplePin, changedAuditPath, hash(changedAudit), ...auditArgs);
+  await click(".locale-switcher button", "中文");
+  await visible("#peer-audit-pin");
+  assert.match(await evaluate(field("#peer-headline") + ".innerText"), /合成练习/);
+  assert.equal(await evaluate(field("#peer-audit-pin") + ".textContent"), samplePin);
+  await width(320);
+  await click(".locale-switcher button", "EN");
+  await click("#peer-results .dq-filter button", "No match · 1");
+  assert.equal(await exists("#peer-position-1"), false);
+  await hit("#peer-locate");
+  await visible("#peer-position-1:focus");
+  assert.equal(await evaluate(field("#peer-position-1 h3") + ".innerText"), "mail-27");
+  await hit("#peer-reset");
+  await visible("#peer-host:focus");
+  assert.equal(await exists("#peer-results, #peer-files"), false);
+
+  const numbered = '{"100":"hold","2":"close","C:1":"continue","42":"hold"}';
+  const mistake = '{"100":"retry","2":"close","C:1":"close","42":"retry"}';
+  await transfer("numbered", numbered, "#peer-host");
+  await hit("#peer-open");
+  await visible("#rf-reply-1");
+  await transfer("copy1", mistake, "#rf-reply-1");
+  await transfer("copy2", mistake, "#rf-reply-2");
+  await hit("#rf-compare");
+  await visible("#peer-results");
+  assert.deepEqual(await evaluate("[...document.querySelectorAll('#peer-results article h3')].map(h=>h.innerText)"),
+    ["100", "2", "C:1", "42"]);
+  assert.match(await evaluate(field("#peer-results article") + ".innerText"), /One file only/);
+  await click("#peer-results .dq-filter button", "No match · 3");
+  assert.deepEqual(await evaluate("[...document.querySelectorAll('.peer-position')].map(h=>h.innerText)"),
+    ["Original #1", "Original #3", "Original #4"]);
+  await hit("#peer-files summary");
+  const numberedPin = await evaluate(field("#peer-audit-pin") + ".textContent");
+  await download("Download retry audit", "retry-audit-" + numberedPin.slice(0, 12) + ".json",
+    numberedPin, 0, "numbered-audit.json", "#peer-audit-save");
+  await transfer("bad-digest", mistake, "#rf-reply-2", "0".repeat(64));
+  assert.equal(await exists("#peer-files, #peer-results"), false);
+  await hit("#rf-compare");
+  await visible(".rf-inbox [role=alert]");
+  assert.equal(await exists("#peer-files"), false);
+  await transfer("corrected", numbered, "#rf-reply-2");
+  await hit("#rf-compare");
+  await visible("#peer-results");
+  assert.notEqual(await evaluate(field("#peer-audit-pin") + ".textContent"), numberedPin);
+  await hit("#rf-count-3");
+  assert.equal(await exists("#peer-results"), false);
+  await hit("#peer-reset");
+  await visible("#peer-host:focus");
+  t.diagnostic("RPF-530 verified numeric order, duplicate majority and all exported originals via Python recomputation");
+
   // UI fixture only. The Python tests independently check the SQLite receipts and event chains.
   const refundPage = join(scratch, "refund-turns.html");
   runPython("-c", [
