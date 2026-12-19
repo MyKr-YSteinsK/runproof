@@ -6,7 +6,7 @@ An **Agent Reliability** project for tool calls that change business state. A re
 
 **Two agents recommend a retry. Should you act?** [Try three sample replies](docs/项目源文件/RUNBOOK.md#独立核对多份建议) in Other projects. See why two identical votes can be misleading, export the checked files and [recompute the audit with Python](docs/项目源文件/RUNBOOK.md#多数意见会带来哪些重试). [Share only positions](docs/项目源文件/RUNBOOK.md#让-agent-只查建议位置) with another agent.
 
-**Does the answer change if the receipt goes missing?** [Run a three-way exercise](docs/项目源文件/RUNBOOK.md#撤去读回后还会继续吗) with the original evidence, a changed ID and an unavailable readback. Give each reviewer one standalone HTML page. Check the downloaded replies against the original cards. Track unsupported decisions and unnecessary handoffs separately.
+**Does the answer change if the receipt goes missing?** [Run a three-way exercise](docs/项目源文件/RUNBOOK.md#撤去读回后还会继续吗) with the original evidence, a changed ID and an unavailable readback. Give each reviewer one standalone HTML page. Check the downloaded replies against the original cards. Track unsupported decisions and unnecessary handoffs separately. [Locate the same request on all three papers](docs/项目源文件/RUNBOOK.md#从卷内题号找回同一笔) from any question number.
 
 ## See the three outcomes
 

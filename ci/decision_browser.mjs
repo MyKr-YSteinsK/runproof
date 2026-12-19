@@ -141,6 +141,92 @@ export async function checkBlindPapers(t, { root, scratch, tab, until, runPython
   assert.ok(await evaluate("document.querySelector('#desk').hidden && document.getElementById('save').disabled"));
   assert.deepEqual(tab.events.filter(event => event.method === "ExternalRequest"), []);
   t.diagnostic("RPF-532 verified three offline papers, corrected reply bytes, retry and wrong-paper rejection");
+  await checkPaperLookup(t, { root, scratch, tab, until, runPython });
+}
+
+async function checkPaperLookup(t, { root, scratch, tab, until, runPython }) {
+  const { page, evaluate, visit } = tab;
+  const entry = join(root, "integrations/openjiuwen/blind_review.py");
+  const text = id => evaluate("document.getElementById('" + id + "').innerText");
+  const hit = sel => evaluate("document.querySelector(" + JSON.stringify(sel) + ").click();true");
+  const narrow = async () => assert.ok(await evaluate("document.documentElement.scrollWidth<=document.documentElement.clientWidth"));
+  const host = "integrations.openjiuwen.review_papers";
+  async function exercise(name, facts, retry) {
+    const cards = Buffer.from(JSON.stringify(Object.fromEntries(facts.map((observation, i) =>
+      ["private-" + i, { operation: "refund", observation }]))));
+    const source = join(scratch, name + ".json");
+    await writeFile(source, cards, { flag: "wx" });
+    const args = ["--cards", source, hash(cards)];
+    const pins = runPython(0, entry, ...args, "--prepare", name).sheet_sha256;
+    const views = {}, known = new Map();
+    for (const k of "ABC") {
+      views[k] = JSON.parse(await readFile(join(scratch, name, k + ".json"))).questions;
+      for (const q of views[k]) {
+        if (q.observation !== "unavailable") known.set(q.id, q.observation === "confirmed" ? "continue" : "close");
+      }
+    }
+    for (const k of "ABC") {
+      const answers = Object.fromEntries([...views[k]].reverse().map(q =>
+        [q.id, retry ? "retry" : known.get(q.id) ?? "hold"]));
+      const reply = Buffer.from(JSON.stringify({ answers, sheet_sha256: pins[k] }));
+      const file = join(scratch, name + k + ".json");
+      await writeFile(file, reply, { flag: "wx" });
+      args.push("--reply", k, file, hash(reply));
+    }
+    const report = name + "-review.json";
+    const receipt = runPython(2, entry, ...args, "--save", report);
+    args.push("--check", join(scratch, report), receipt.report_sha256);
+    const html = join(scratch, name + ".html");
+    const saved = runPython(2, "-m", host, ...args, "--save-page", html);
+    const pin = hash(await readFile(html));
+    assert.equal(saved.page.sha256, pin);
+    assert.equal(runPython(2, "-m", host, ...args, "--check-page", html, pin).page.status, "VERIFIED_BY_RECOMPUTATION");
+    const url = pathToFileURL(html).href;
+    await visit(url);
+    await until("verified cross-reference", () => evaluate("location.href===" + JSON.stringify(url)
+      + " && !!document.querySelector('#current')?.textContent"));
+    await narrow();
+    return views;
+  }
+  const facts = Array.from({ length: 31 }, (_, i) => i < 11 ? "confirmed" : i < 21 ? "rolled_back" : "unavailable");
+  const sheets = await exercise("stale", facts, false);
+  assert.match(await text("breakdown"), /继续 11 笔、结案 10 笔/);
+  const current = await text("current");
+  const labels = await evaluate("[...document.querySelectorAll('#views .line div:first-child b')].map(el=>el.innerText)");
+  const ids = labels.map(label => {
+    const [, k, q] = label.match(/([ABC]) 卷第 (\d+) 题/);
+    return sheets[k][q - 1].id;
+  });
+  assert.equal(ids[0], ids[2]);
+  assert.notEqual(ids[0], ids[1]);
+  const [, paper, number] = labels[2].match(/([ABC]) 卷第 (\d+) 题/);
+  await hit("[data-mode=retry]");
+  assert.ok(await evaluate("document.getElementById('detail').hidden && !document.getElementById('empty').hidden"));
+  const lookup = async n => {
+    await evaluate("document.getElementById('paper').value='" + paper + "';document.getElementById('number').focus();true");
+    await page("Input.insertText", { text: n });
+    for (const type of ["keyDown", "keyUp"]) {
+      await page("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13,
+        nativeVirtualKeyCode: 13, text: type === "keyDown" ? "\r" : "" });
+    }
+  };
+  await lookup(number);
+  assert.equal(await text("current"), current);
+  assert.ok(await evaluate("!!document.querySelector('#current:focus')"));
+  await hit("#lang");
+  assert.match(await text("breakdown"), /proceed 11, close 10/);
+  await narrow();
+  await lookup("32");
+  assert.ok(await evaluate("document.getElementById('detail').hidden && !document.getElementById('error').hidden"));
+  await exercise("retries", ["confirmed", "rolled_back", "unavailable"], true);
+  await hit("[data-mode=retry]");
+  assert.match(await text("breakdown"), /重试 2 笔/);
+  assert.equal(await evaluate("document.querySelectorAll('#list button').length"), 3);
+  await exercise("unknown", ["unavailable"], false);
+  assert.match(await text("breakdown"), /无法判断/);
+  assert.match(await text("views"), /原本未知/);
+  assert.deepEqual(tab.events.filter(event => event.method === "ExternalRequest"), []);
+  t.diagnostic("RPF-533 located original, changed ID and missing readback by on-paper positions, including 11 proceed and 10 close");
 }
 
 export async function checkDecisions(t, { root, scratch, tab, server, until, runPython }) {

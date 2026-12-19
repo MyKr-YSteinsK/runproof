@@ -2,6 +2,12 @@
 
 从 [当前状态](../project/CURRENT_STATE.md) 读取主线检查、已验收能力和下一轮工作。首次接手先查 [根规则](../../AGENTS.md)。现行采证和历史版本的来源见 [阶段报告](../project/STAGE_CLOSEOUT.md#2026-12-10-收口) 和 [维护归档](../history/MAINTENANCE_ARCHIVE.md)。
 
+## 三卷交回与本批验收
+
+[RPF-533](https://github.com/MyKr-YSteinsK/runproof/issues/422) 的 `.local/rpf-533/` 中，`before.log` 保留原题号错位，`join.log` 给出三卷对应位置。主持人看 `three-papers.html` 前核对 `check2.log` 和各份原件。页面中 B14 对应母版第 1 笔。`archive.log`、`admission-before.log` 与 `admission-after.log` 记录接收检查。`browser2.log`、`layout2.log` 和 `handoff-zGfhZ6/` 记录中英文、反向定位与窄屏。
+
+[RPF-527～533](../project/CURRENT_STATE.md#rpf-533) 合并交接以本机 `.local/rpf-533/delivery.json` 的实际提交、接收目录、产品 CI、Canonical 同次运行及原件为准。三项社区候选仅供所有者本机审阅，入口 `.local/agentichub-review-20261219/index.html`。压缩包复算和故意改页的对照见 `.local/rpf-529/review-local-1/verified.json`。未提交上架。
+
 ## 分卷离线交还
 
 [RPF-532](https://github.com/MyKr-YSteinsK/runproof/issues/421) 的 `.local/rpf-532/` 中，`before.log` 保留原工具拒绝三卷的结果。`previous.log` 和 `final-stable.log` 对比改动前后的旧网页。`focus2.log`、`web-full2.log`、`build2.log`、`browser4.log` 对应输入检查、Web 测试、生产构建和真实浏览器下载。最终截图见 `handoff-VhIJ8k/`，含 320 像素英文交卷页。这里使用自动化浏览器和固定策略，未做真人评价。

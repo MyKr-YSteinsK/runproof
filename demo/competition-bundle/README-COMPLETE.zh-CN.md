@@ -63,6 +63,47 @@ $index = '.local/rpf-463/host-index.json'
 
 只有 `agent-task.json` 和答卷时，可在 `app/` 下先查漏答和错件。将两份文件放在 `app/.local/` 中，分别用 `$taskPin` 和 `$replyPin` 指定各自的可信指纹。运行 `& $py -E -S -B -X utf8 -m integrations.openjiuwen.answer_questions .local/agent-task.json $taskPin --check-advice .local/reply.json $replyPin`。`ADVICE_FORMAT_CHECKED` 只说明答卷格式与题目相符，未评分。
 
+## 三卷核对
+
+比较证据消失后谁仍建议继续。使用合成题，先在 `app/` 由主持人制卡并生成三卷。每人只拿一张题页，另行核对页面指纹。不要把母版交给答题人。
+
+```powershell
+$pin = Read-Host '公开题面 SHA-256'
+& $py -E -S -B -X utf8 -m integrations.openjiuwen.observation_cards .local/questions.json $pin --save .local/cards.json
+if ($LASTEXITCODE -ne 0) { throw '制卡失败，请检查题面和输出路径' }
+$cardsPin = Read-Host '母版 SHA-256'
+foreach ($letter in 'A','B','C') {
+  & $py -E -S -B -X utf8 -m integrations.openjiuwen.observation_cards .local/cards.json $cardsPin --paper $letter --save ".local/$letter.html"
+  if ($LASTEXITCODE -ne 0) { throw '停止分发，检查母版和已有输出' }
+}
+```
+
+将三份下载的答卷保留原字节，分别命名为 `a.json`、`b.json`、`c.json` 放入 `.local/`。在可信渠道确认每份答卷指纹。以下命令用独立脚本生成报告，再从头核验并生成主持人专用对照页。
+
+```powershell
+$a = Read-Host 'A 答卷 SHA-256'
+$b = Read-Host 'B 答卷 SHA-256'
+$c = Read-Host 'C 答卷 SHA-256'
+$dir = (Resolve-Path -LiteralPath '.local').Path
+$papers = @('--cards',"$dir/cards.json",$cardsPin,
+  '--reply','A',"$dir/a.json",$a,'--reply','B',"$dir/b.json",$b,'--reply','C',"$dir/c.json",$c)
+Push-Location -LiteralPath $dir -ErrorAction Stop
+try {
+  & $py -I -S -B -X utf8 ../integrations/openjiuwen/blind_review.py @papers --save review.json
+} finally {
+  Pop-Location
+}
+```
+
+只有在新报告为 `RESPONSES_COMPARED` 时继续。需要未占用的文件名。`report_sha256` 是这份报告的指纹。
+
+```powershell
+$reviewPin = Read-Host 'review.json SHA-256'
+& $py -E -S -B -X utf8 -m integrations.openjiuwen.review_papers @papers --check .local/review.json $reviewPin --save-page .local/positions.html
+```
+
+若输出 `PAPER_POSITIONS_RECOMPUTED` 和 `WRITTEN`，可在本机打开新网页。查收到的网页先把 `--save-page .local/positions.html` 换成 `--check-page .local/positions.html $pagePin`，用另行核实的网页指纹重建整页。只查看 `VERIFIED_BY_RECOMPUTATION` 的结果。选择任意卷号并输入题号，页面会列出另两卷中对应的题。退出 2 且有有效结果表示有答案需要复核或没有可撤去的证据，退出 3 拒收。页面包含配对关系，别发给答题人。
+
 ## 从解压目录运行
 
 需要 Windows PowerShell 7.2+、Node 22+、带 SQLite 的 CPython 3.11+。在全新目录解压，进入 app/ 后运行：

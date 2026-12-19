@@ -46,6 +46,10 @@ ANSWER_FILES = {f"integrations/openjiuwen/{name}" for name in (
     "decision_instructions.txt",
 )}
 ANSWER_MEMBERS = {f"{prefix}/{name}" for prefix in ("app", "source") for name in ANSWER_FILES}
+PAPER_FILES = {f"integrations/openjiuwen/{name}" for name in (
+    "blind_review.py", "observation_cards.py", "review_papers.py", "paper_review.html", "retry_review.py",
+)}
+PAPER_MEMBERS = {f"{prefix}/{name}" for prefix in ("app", "source") for name in PAPER_FILES}
 HISTORY_FILE = "integrations/openjiuwen/request_history.py"
 HISTORY_MEMBERS = {"app/" + HISTORY_FILE, "source/" + HISTORY_FILE}
 SERIES_FILE = "integrations/openjiuwen/investigate_series.py"
@@ -111,7 +115,7 @@ def member_admitted(name, mode):
                  or name in BATCH_MEMBERS or name in WORKSWARM_MEMBERS
                  or name in BRIEF_MEMBERS or name in COMPARISON_MEMBERS or name in (REVIEW_TEMPLATE, VERSION_TEMPLATE, PEER_TEMPLATE)
                  or name in HISTORY_MEMBERS or name in SERIES_MEMBERS or name in ANSWER_MEMBERS or name in PEER_TOOL_MEMBERS
-                 or name in REFUND_MEMBERS
+                 or name in REFUND_MEMBERS or name in PAPER_MEMBERS
                  or APP.fullmatch(name) is not None or SOURCE.fullmatch(name) is not None)
             and stat.S_ISREG(mode) and not mode & 0o111)
 
@@ -243,6 +247,13 @@ def check_refund_members(files):
 
 
 def check_answer_members(files):
+    if PAPER_MEMBERS & files.keys() or any(
+            b"review_papers" in files.get(prefix + "START_HERE.zh-CN.md", b"") for prefix in ("", "app/")):
+        if not (PAPER_MEMBERS | PEER_TOOL_MEMBERS) <= files.keys():
+            raise ValueError("PAPER_MEMBERS")
+        for name in PAPER_FILES:
+            if not files["app/" + name] or files["app/" + name] != files["source/" + name]:
+                raise ValueError("PAPER_SOURCE_MISMATCH")
     if PEER_TOOL_MEMBERS & files.keys():
         if not (PEER_TOOL_MEMBERS | ANSWER_MEMBERS) <= files.keys() or files["app/" + PEER_TOOL] != files["source/" + PEER_TOOL]:
             raise ValueError("PEER_TOOL_SOURCE_MISMATCH")
@@ -603,6 +614,28 @@ class AdmissionTests(unittest.TestCase):
             for path in ("demo/openjiuwen_score.py", "demo/unrelated.py", "spikes/rpf-129/other.lock",
                          "spikes/rpf-129/requirements-win-py312.lock.bak", "spikes/rpf-129/ledger.sqlite"):
                 self.assertFalse(member_admitted(prefix + path, stat.S_IFREG | 0o644))
+
+    def test_review_papers_requires_only_exact_nonempty_app_source_pairs(self):
+        old = dict.fromkeys(ANSWER_MEMBERS | BATCH_MEMBERS | PEER_TOOL_MEMBERS, b"prior")
+        check_answer_members(old)
+        files = old | dict.fromkeys(PAPER_MEMBERS, b"current")
+        check_answer_members(files)
+        for name in PAPER_MEMBERS:
+            self.assertTrue(member_admitted(name, stat.S_IFREG | 0o644))
+            self.assertFalse(member_admitted(name + ".bak", stat.S_IFREG | 0o644))
+            with self.assertRaisesRegex(ValueError, "^PAPER_MEMBERS$"):
+                check_answer_members({k: v for k, v in files.items() if k != name})
+            with self.assertRaisesRegex(ValueError, "^PAPER_SOURCE_MISMATCH$"):
+                check_answer_members(files | {name: b"changed"})
+        with self.assertRaisesRegex(ValueError, "^PAPER_SOURCE_MISMATCH$"):
+            check_answer_members(old | dict.fromkeys(PAPER_MEMBERS, b""))
+        with self.assertRaisesRegex(ValueError, "^PAPER_MEMBERS$"):
+            check_answer_members(old | {"START_HERE.zh-CN.md": b"review_papers"})
+        with self.assertRaisesRegex(ValueError, "^PAPER_MEMBERS$"):
+            check_answer_members({k: v for k, v in files.items() if k not in PEER_TOOL_MEMBERS})
+        for prefix in ("app", "source"):
+            for other in ("paper_review.js", "extra.py", "SKILL.md", "connector.zip"):
+                self.assertFalse(member_admitted(f"{prefix}/integrations/openjiuwen/{other}", stat.S_IFREG | 0o644))
 
     def test_peer_tool_is_identical_in_the_application_and_its_source(self):
         files = dict.fromkeys(ANSWER_MEMBERS | BATCH_MEMBERS | PEER_TOOL_MEMBERS, b"same")

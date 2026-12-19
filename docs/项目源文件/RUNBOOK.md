@@ -570,6 +570,30 @@ $reviewPin = Read-Host '独立取得的 review.json SHA-256'
 
 只有 `RESPONSES_COMPARED` 或 `REVIEW_RECOMPUTED` 可以解读。退出 0 仅表示本次练习答案一致且符合给定证据，退出 2 表示需复核或无可撤去的读回，退出 3 表示拒收。用法错误也可能退出 2 但没有有效报告。编号由内容确定，不能保证匿名性。题序、角色与编号都可能影响建议，不能由差异断定模型的推理方式、答题人身份或真实业务结果。
 
+### 从卷内题号找回同一笔
+
+对照页只给持有全部材料的主持人，等三人都交卷后再用。答题页会打乱题序。参与者说“B 卷第 14 题”时，不要直接查看母版的第 14 笔。
+
+在源码或完整包的 `app/` 目录运行。把原始母版、三份原答卷和独立程序保存的 `review.json` 放入 `.local/`。以下使用短文件名。文件名可以换，字节要保留。分别核对原始指纹。答卷用答卷文件自己的指纹，不能用题面或网页的指纹。
+
+```powershell
+$cardsPin = Read-Host '母版 SHA-256'
+$a = Read-Host 'A 答卷 SHA-256'
+$b = Read-Host 'B 答卷 SHA-256'
+$c = Read-Host 'C 答卷 SHA-256'
+$reviewPin = Read-Host '核对报告 SHA-256'
+$papers = @('--cards','.local/cards.json',$cardsPin,
+  '--reply','A','.local/a.json',$a,'--reply','B','.local/b.json',$b,
+  '--reply','C','.local/c.json',$c,'--check','.local/review.json',$reviewPin)
+& $py -E -S -B -X utf8 -m integrations.openjiuwen.review_papers @papers --save-page .local/positions.html
+$pagePin = Read-Host '单独核实的 positions.html SHA-256'
+& $py -E -S -B -X utf8 -m integrations.openjiuwen.review_papers @papers --check-page .local/positions.html $pagePin
+```
+
+只对 `PAPER_POSITIONS_RECOMPUTED` 且 `page.status` 为 `VERIFIED_BY_RECOMPUTATION` 的网页做交接。退出 2 表示这批建议需要复核，或者没有可撤去的证据，具体看 `assessment`。退出 0 只表示符合这批练习的给定证据。未通过核验、缺件或用法错误时不要采信旧页面。省略最后的网页选项会输出可供程序读取的逐题对照。
+
+打开核过的网页，选择卷号，输入从 1 开始的题号并回车。页面定位同一笔请求的三道题。用“有重试建议”筛选时，每笔只计一次。顶部“撤去读回”明细只看原来有读回、这次撤去的那一列。若没有符合条件的记录，清空详情，仍可以按卷定位。页面显示的是给定事实下的建议，不能代替实际业务调查。
+
 ### 让 Agent 只查建议位置
 
 如果原件含有业务编号，不宜交给建议方，维护者可以只开放一项[只读查询](../../integrations/openjiuwen/retry_review.py)。先按上节保存原始 `ADVICE_AUDITED` 报告。另行核对文件来源、内容和每个文件的 SHA-256。不要把 `AUDIT_RECOMPUTED` 回执当成报告。

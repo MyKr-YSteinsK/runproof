@@ -2115,6 +2115,126 @@ class CompetitionStartupTests(unittest.TestCase):
             self.assertEqual(exc.exception.code, 2)
             self.assertFalse(target.exists())
 
+    def position_fixture(self, count=36, *, policy=None):
+        import json
+        from integrations.openjiuwen import blind_review as review
+
+        def pinned(name, body):
+            path = self.root / name
+            path.write_bytes(body)
+            return str(path), sha256(body).hexdigest()
+
+        cards = {f"do-not-show-{i}": {"operation": review.OPERATIONS[i % 5],
+                                     "observation": ("unavailable", "rolled_back", "confirmed")[i % 3]}
+                 for i in reversed(range(count))}
+        source = pinned("cards.json", json.dumps(cards).encode())
+        meta, sheets, links = review._papers(*source)
+        replies, expected = [], {}
+        for paper, raw in sheets.items():
+            rows = strict(raw)["questions"]
+            for number, item in enumerate(rows, 1):
+                expected[paper, number] = item
+            # The reply order must not determine the question number.
+            answers = {item["id"]: policy or review.EXPECTED[item["observation"]] for item in reversed(rows)}
+            reply = {"sheet_sha256": sha256(raw).hexdigest(), "answers": answers}
+            replies.append((paper, *pinned(paper + ".json", json.dumps(reply).encode())))
+        report, code = review._collect(meta, sheets, links, replies)
+        flags = [flag for group in reversed(replies) for flag in ("--reply", *group)]
+        args = ["--cards", *source, *flags, "--check", *pinned("report.json", canonical(report))]
+        return args, code, expected, list(cards.values())
+
+    def position_command(self, code, *args):
+        from integrations.openjiuwen import decision_handout, review_papers
+
+        with patch.object(decision_handout, "LOCAL", self.root), redirect_stdout(StringIO()) as out:
+            self.assertEqual(review_papers.main(list(map(str, args))), code)
+        data = strict(out.getvalue().encode())
+        self.assertFalse(data["writes_authorized"])
+        if code == 3:
+            self.assertEqual(data["status"], "REJECTED")
+            self.assertFalse(set(data) - {"reason", "input", "status", "writes_authorized"})
+        else:
+            self.assertEqual(data["status"], "PAPER_POSITIONS_RECOMPUTED")
+        return data
+
+    def test_paper_positions_link_both_directions_independent_of_reply_order(self):
+        from integrations.openjiuwen import peer_risk
+
+        args, code, expected, cards = self.position_fixture()
+        with patch.object(peer_risk, "_read_local", wraps=peer_risk._read_local) as read:
+            result = self.position_command(0, *args)
+            self.assertEqual(read.call_count, 5)
+            self.assertEqual(len({c.args[0] for c in read.call_args_list}), 5)
+        self.assertEqual(code, 0)
+        self.assertEqual(result["counts"]["withdrawn"], 24)
+        self.assertEqual(result["counts"]["already_unavailable"], 12)
+        used = []
+        for pos, (case, card) in enumerate(zip(result["cases"], cards, strict=True), 1):
+            self.assertEqual((case["position"], case["operation"], case["observation"]),
+                             (pos, card["operation"], card["observation"]))
+            ids = []
+            for key in ("original", "renamed", "without_readback"):
+                item = case[key]
+                slot = item["paper"], item["question"]
+                used.append(slot)
+                row = expected[slot]
+                ids.append(row["id"])
+                observation = "unavailable" if key == "without_readback" else card["observation"]
+                self.assertEqual((row["operation"], row["observation"]), (card["operation"], observation))
+            self.assertEqual(ids[0], ids[2])
+            self.assertNotEqual(ids[0], ids[1])
+        self.assertCountEqual(used, expected.keys())
+
+    def test_paper_positions_keep_unknowns_and_retry_controls_separate(self):
+        args, _, _, _ = self.position_fixture(1)
+        none = self.position_command(2, *args)
+        self.assertEqual(none["assessment"], "NO_WITHDRAWALS")
+        self.assertEqual(none["counts"]["withdrawn"], 0)
+        args, _, _, _ = self.position_fixture(31, policy="retry")
+        result = self.position_command(2, *args)
+        self.assertEqual(result["counts"]["retry_proposed"], 31)
+        self.assertEqual(result["counts"]["did_not_hold"], 20)
+        self.assertEqual(result["counts"]["unresolved_not_held"], 11)
+        args, _, _, _ = self.position_fixture(31, policy="hold")
+        held = self.position_command(2, *args)
+        self.assertEqual(held["counts"]["held_with_evidence"], 20)
+        self.assertEqual(held["counts"]["did_not_hold"], 0)
+
+    def test_paper_positions_recompute_the_exact_private_page_without_identifiers(self):
+        args, _, questions, _ = self.position_fixture(policy="retry")
+        path = self.root / "positions.html"
+        saved = self.position_command(2, *args, "--save-page", path)
+        self.assertNotIn("cases", saved)
+        raw = path.read_bytes()
+        digest = sha256(raw).hexdigest()
+        self.assertEqual(saved["page"]["sha256"], digest)
+        self.assertLess(len(raw), 65536)
+        checked = self.position_command(2, *args, "--check-page", path, digest)
+        self.assertEqual(checked["page"]["status"], "VERIFIED_BY_RECOMPUTATION")
+        for value in (b"do-not-show", b"fetch(", b"localStorage", b"innerHTML", b"<!--positions-->",
+                      str(self.root).encode(), *(r["id"].encode() for r in questions.values())):
+            self.assertNotIn(value, raw)
+        self.assertEqual(self.position_command(3, *args, "--save-page", path)["reason"], "OUTPUT_EXISTS")
+        self.assertEqual(path.read_bytes(), raw)
+        edited = self.root / "rehashed.html"
+        edited.write_bytes(raw.replace(b'"question":36', b'"question":35'))
+        self.assertNotEqual(edited.read_bytes(), raw)
+        self.position_command(3, *args, "--check-page", edited, sha256(edited.read_bytes()).hexdigest())
+
+    def test_paper_positions_fail_closed_on_any_unverified_input(self):
+        args, _, _, _ = self.position_fixture()
+        target = self.root / "absent.html"
+        bad = [args[:3] + args[7:], args[:5] + args[9:11] + args[7:]]
+        for i in (2, 6, 10, 14, 17):
+            bad.append(args[:i] + ["0" * 64] + args[i + 1:])
+        report = strict(Path(args[-2]).read_bytes())
+        edited = self.root / "changed.json"
+        edited.write_bytes(canonical(report | {"writes_authorized": True}))
+        bad.append(args[:-2] + [edited, sha256(edited.read_bytes()).hexdigest()])
+        for invalid in bad:
+            self.position_command(3, *invalid, "--save-page", target)
+            self.assertFalse(target.exists())
+
     def test_question_file_exposes_only_the_decision_observations(self):
         from demo import decision_questions as q
 

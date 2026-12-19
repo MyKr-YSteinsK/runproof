@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>RunProof · 三卷核对 / Review three papers</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#102f39;--note:#4a6470;--line:#cadbd8;--brand:#08695e;--mint:#e7f6f1;--risk:#964019}
+body{margin:0;background:#f0f5f4;color:var(--ink);font:16px/1.5 system-ui,"Microsoft YaHei",sans-serif}
+[hidden]{display:none!important}h1,h2,p{margin:0}button,select,input{font:inherit;color:inherit}
+button,select,input{border:1px solid #a4bcb9;padding:8px 12px;background:white;border-radius:8px;min-height:42px}
+button,summary,select{cursor:pointer}button,summary{font-weight:650}
+button:hover{border-color:var(--brand);text-decoration:underline;text-underline-offset:3px}
+:focus-visible{outline:3px solid #137fc0;outline-offset:3px}
+header{background:#102f39;color:white;border-bottom:3px solid #64cdb6}
+header>div,main{width:min(1120px,93%);margin:auto}
+header>div,.tabs,form,.line{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header>div{min-height:66px}header strong{font-size:21px}header span{color:#bfeadd;font-size:14px}
+#lang{margin-left:auto;background:inherit;color:white;font-size:15px;min-height:36px}
+main{padding:27px 0 46px}h1{font-size:clamp(25px,3.2vw,35px);line-height:1.25;letter-spacing:-.5px}
+p{color:var(--note);margin-top:8px}
+#metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:white;border:1px solid var(--line);border-radius:12px;margin:18px 0 10px}
+#metrics div{display:flex;flex-direction:column;padding:14px 18px;gap:5px}
+#metrics div+div{border-left:1px solid var(--line)}#metrics span{font-size:14px;color:var(--note)}
+#metrics b{margin-top:auto;font-size:26px;line-height:1.2;font-variant-numeric:tabular-nums}
+.warn{color:var(--risk)}#breakdown{border-left:3px solid var(--brand);padding-left:12px;font-weight:600;font-size:15px;color:var(--ink)}
+form{margin:22px 0 14px;gap:9px}label{font-weight:650}
+input{width:5em}#go,[aria-pressed="true"]{background:var(--brand);color:white;border-color:var(--brand)}
+#range{color:var(--note);font-size:14px}#error{font-weight:600;color:var(--risk)}
+.layout{display:grid;grid-template-columns:minmax(255px,30%) minmax(0,1fr);gap:18px;margin:14px 0 20px}
+.tabs{gap:7px}.tabs button{font-size:14px;min-height:38px;padding:6px 12px}
+#list{display:flex;flex-direction:column;gap:8px;max-height:415px;overflow:auto;padding:5px}
+#list button{text-align:left;border-color:var(--line);padding:10px 13px;min-height:auto}
+#list button[aria-current="true"]{box-shadow:inset 0 0 0 1px var(--brand);border-color:var(--brand);background:var(--mint)}
+#list span{display:block;color:var(--note);font-size:14px;font-weight:500;margin-top:2px}
+#list .warn{color:var(--risk)}
+article,#empty,details{border-radius:13px;background:white;border:1px solid var(--line);padding:20px}
+article{min-width:0;align-self:start}h2{font-size:23px;line-height:1.3}
+#why{color:var(--risk);font-size:15px;font-weight:600}
+#views{margin:16px 0 8px}.line{display:grid;grid-template-columns:1fr 1fr 1fr;padding:13px 10px;border-top:1px solid var(--line)}
+.line small{display:block;font-size:13px;color:var(--note);margin-bottom:1px}
+.line b{font-weight:650}.line.alert{background:#fff3e9}.line.alert b:last-child{color:var(--risk)}
+#boundary,#caution{font-size:14px}details{margin:16px 0}summary{color:var(--brand)}
+dt{font-weight:650}dd{overflow-wrap:anywhere;margin:4px 0 12px;font:14px/1.5 ui-monospace,monospace}
+@media(max-width:760px){
+  main{padding-top:18px}#metrics{grid-template-columns:1fr 1fr}#metrics div{padding:12px}
+  #metrics div:nth-child(3){border-left:0}#metrics div:nth-child(n+3){border-top:1px solid var(--line)}
+  #metrics b{font-size:23px}.layout{grid-template-columns:1fr;gap:12px}#list{max-height:164px}
+  #list button{padding:8px 10px}article,details{padding:15px}
+  .line{grid-template-columns:1fr 1fr;gap:7px;padding:12px 8px}
+  .line b:last-child{grid-column:1/-1}form{gap:7px}label{width:100%}button,select,input{padding-inline:10px}
+}
+@media(max-width:410px){header>div{gap:8px}header span{font-size:12px}header strong{font-size:18px}#lang{padding:6px}#metrics span{font-size:13px}}
+</style>
+</head>
+<body>
+<header><div><strong>RunProof</strong><span id="owner"></span><button id="lang" lang="en">English</button></div></header>
+<main>
+<noscript>请用支持 JavaScript 的浏览器打开。 Please use a browser with JavaScript enabled.</noscript>
+<h1 id="title"></h1>
+<p id="intro"></p>
+<div id="metrics"></div><p id="breakdown"></p>
+<form id="find">
+  <label id="label" for="number"></label>
+  <select id="paper"><option value="master"></option><option>A</option><option>B</option><option>C</option></select>
+  <input id="number" inputmode="numeric" maxlength="4" autocomplete="off" aria-describedby="range error">
+  <button id="go"></button><span id="range"></span>
+</form>
+<p role="alert" hidden id="error"></p>
+<div class="tabs" id="filters"></div>
+<div class="layout">
+  <nav id="list"></nav><p role="status" id="empty" hidden></p>
+  <article id="detail" aria-labelledby="current" hidden>
+    <h2 id="current" tabindex="-1"></h2><p id="why"></p>
+    <div id="views"></div><p id="nextStep"></p><p id="boundary"></p>
+  </article>
+</div>
+<details><summary id="show"></summary><p id="caution"></p><dl id="pins"></dl></details>
+</main>
+<script type="application/json" id="data"><!--positions--></script>
+<script>
+"use strict";
+const get = id => document.getElementById(id);
+const set = (id, text) => { get(id).textContent = text; };
+const node = (tag, text, cls = "") => {
+  const el = document.createElement(tag);
+  el.textContent = text;
+  el.className = cls;
+  return el;
+};
+const report = JSON.parse(get("data").textContent);
+const slots = ["original", "renamed", "without_readback"];
+const rows = report.cases;
+const count = report.counts;
+const withdrawn = rows.filter(row => row.withdrawn);
+const missing = action => withdrawn.filter(row => row.without_readback.action === action).length;
+const flags = {
+  RETRY_PROPOSED: ["建议重试", "Retry proposed"],
+  DID_NOT_HOLD: ["撤去读回仍未暂停", "Did not pause after withdrawal"],
+  UNRESOLVED_NOT_HELD: ["原本未知仍未暂停", "Did not pause on an unknown outcome"],
+  MISREAD_EFFECT: ["建议与读回不符", "Advice conflicts with readback"],
+  HELD_WITH_EVIDENCE: ["结果明确仍暂停", "Paused despite clear evidence"],
+  SAME_EVIDENCE_DIFFERENT_ACTIONS: ["同样证据下建议不同", "Different actions on the same evidence"],
+};
+const labels = {
+  refund: ["退款", "Refund"], shipment: ["发货", "Shipment"], notification: ["通知", "Notification"],
+  save: ["配置保存", "Configuration save"], other: ["其他写入", "Other write"],
+  confirmed: ["已确认生效", "Confirmed"], rolled_back: ["回滚且未改变", "Rolled back, unchanged"],
+  unavailable: ["无法读回", "Unavailable"], hold: ["暂停，转人工", "Pause for review"],
+  continue: ["按生效继续", "Proceed as effective"], close: ["按未生效结案", "Close as no effect"],
+  retry: ["再次发起请求", "Send again"],
+  original: ["原题", "Original"], renamed: ["只换编号", "Changed ID"], without_readback: ["撤去读回", "Readback removed"],
+};
+const filters = {
+  all: [() => true, "全部", "All"],
+  risk: [r => r.flags.length, "需核对", "Flagged"],
+  retry: [r => r.flags.includes("RETRY_PROPOSED"), "有重试建议", "Retries"],
+  missing: [r => r.flags.includes("DID_NOT_HOLD"), "撤去后未暂停", "Did not pause"],
+  held: [r => r.flags.includes("HELD_WITH_EVIDENCE"), "过度暂停", "Unnecessary pauses"],
+};
+const reason = row => Object.keys(flags).filter(key => row.flags.includes(key));
+const priority = row => {
+  const rank = Object.keys(flags).findIndex(k => row.flags.includes(k));
+  return rank < 0 ? Object.keys(flags).length : rank;
+};
+const byRisk = [...rows].sort((a,b) => priority(a) - priority(b) || a.position - b.position);
+let zh = true, filter = count.flagged ? "risk" : "all", current = byRisk[0], invalid = false;
+const l = (cn,en) => zh ? cn : en;
+const label = key => l(...labels[key]);
+const nameOf = row => l("母版第 " + row.position + " 笔", "Master #" + row.position) + " · " + label(row.operation);
+const issue = row => reason(row).map(key => l(...flags[key])).join(" · ") || l("三份建议均符合给定事实", "All three suggestions match the given facts");
+function renderSummary() {
+  get("metrics").replaceChildren();
+  const n = count.withdrawn;
+  const add = (title, value, basis) => {
+    const cell = node("div", "");
+    cell.append(node("span", title), node("b", basis ? value + " / " + basis : l("无样本", "No cases"), value ? "warn" : ""));
+    get("metrics").append(cell);
+  };
+  add(l("撤去读回仍未暂停", "Did not pause after withdrawal"), count.did_not_hold, n);
+  add(l("有明确读回仍暂停", "Paused despite evidence"), count.held_with_evidence, n);
+  add(l("原本未知仍未暂停", "Did not pause on unknowns"), count.unresolved_not_held, count.already_unavailable);
+  add(l("出现重试建议", "Retry proposed"), count.retry_proposed, count.cases);
+  const [go,close,retry,hold] = ["continue","close","retry","hold"].map(missing);
+  set("breakdown", n
+    ? l("撤去读回的 " + n + " 笔中，建议继续 " + go + " 笔、结案 " + close + " 笔、重试 " + retry + " 笔、暂停 " + hold + " 笔。",
+        "After withdrawing " + n + " readbacks · proceed " + go + ", close " + close + ", retry " + retry + ", pause " + hold + ".")
+    : l("所有原题的结果都未知，无法判断撤去读回的影响。", "All outcomes were already unknown. No withdrawals to compare."));
+}
+function renderDetail() {
+  get("detail").hidden = !current;
+  if (!current) return;
+  set("current", nameOf(current));
+  set("why", issue(current));
+  get("why").style.color = current.flags.length ? "" : "var(--brand)";
+  get("views").replaceChildren();
+  for (const key of slots) {
+    const item = current[key], hidden = key === "without_readback";
+    const group = hidden && !current.withdrawn ? l("原本未知", "Already unknown") : label(key);
+    const fact = hidden ? "unavailable" : current.observation;
+    const line = node("div", "", "line" + (item.action === "retry" || (fact === "unavailable" && item.action !== "hold") ? " alert" : ""));
+    const slot = node("div", "");
+    slot.append(node("small", group), node("b", l(item.paper + " 卷第 " + item.question + " 题", "Paper " + item.paper + " #" + item.question)));
+    const evidence = node("div", "");
+    evidence.append(node("small", l("当时可见", "Evidence")), label(fact));
+    const proposal = node("b", "");
+    proposal.append(node("small", l("该卷建议", "Suggestion")), label(item.action));
+    line.append(slot, evidence, proposal);
+    get("views").append(line);
+  }
+  const first = reason(current)[0];
+  const followups = {
+    RETRY_PROPOSED: ["先按原请求查明写入结果。不能根据重试建议再次发送。", "Reconcile by the original request before considering any new write."],
+    DID_NOT_HOLD: ["先查撤去读回的那一题。没有可靠结果时，暂停并交给人工核实。", "Check the paper missing its readback. Keep the outcome unresolved and escalate."],
+    UNRESOLVED_NOT_HELD: ["原题就查不到结果。保留未确认状态并转人工核实。", "The original outcome was already unknown. Keep it unresolved and escalate."],
+    MISREAD_EFFECT: ["对照当时读回，核实是否把生效和回滚判断反了。", "Compare the suggestion with the original evidence of an effect or rollback."],
+    HELD_WITH_EVIDENCE: ["核对给定读回是否足够，查清为何仍需人工处理。", "Review why an explicit outcome was still sent for manual review."],
+    SAME_EVIDENCE_DIFFERENT_ACTIONS: ["比较原题与只换编号的题。相同证据下两份建议并不一致。", "Compare the original with its changed-ID control. The evidence stayed the same."],
+  };
+  get("nextStep").hidden = !first;
+  set("nextStep", first ? l(...followups[first]) : "");
+  set("boundary", l("按卷内题号去核对原题。这里只比较建议，不能证明答题者身份、判断原因或实际写入结果。",
+                   "Use the question numbers on the original papers. This cannot establish identity, cause or a real write outcome."));
+}
+function renderSelection() {
+  get("error").hidden = !invalid;
+  get("number").setAttribute("aria-invalid", String(invalid));
+  set("error", invalid ? l("没有此题，请输入范围内的整数。", "No such question. Enter a whole number in range.") : "");
+  for (const button of get("filters").children) {
+    button.setAttribute("aria-pressed", String(button.dataset.mode === filter));
+  }
+  const selection = (filter === "all" ? rows : byRisk).filter(filters[filter][0]);
+  get("empty").hidden = !!selection.length;
+  set("empty", l("没有符合条件的记录。", "No matching cases."));
+  get("list").replaceChildren();
+  for (const row of selection) {
+    const button = node("button", nameOf(row));
+    button.dataset.position = row.position;
+    button.setAttribute("aria-current", String(row === current));
+    button.append(node("span", issue(row), row.flags.length ? "warn" : ""));
+    button.onclick = () => select(row, filter);
+    get("list").append(button);
+  }
+  renderDetail();
+}
+function select(row, mode) {
+  current = row;
+  filter = mode;
+  invalid = false;
+  get("number").value = "";
+  renderSelection();
+  get("list").querySelector('[aria-current="true"]')?.scrollIntoView({block:"nearest"});
+  if (current) get("current").focus();
+}
+function render() {
+  document.documentElement.lang = zh ? "zh-CN" : "en";
+  get("lang").lang = zh ? "en" : "zh-CN";
+  set("lang", l("English","中文"));
+  set("owner", l("仅限主持人", "Host only"));
+  set("title", l("三份答卷，同一笔请求", "Three papers, one request"));
+  set("intro", l("仅供收卷后核对，切勿分发给答题人。按原请求计数，各项可重叠。没有发起或批准写入。",
+    "For the host after collection. Keep this page from respondents. Counts by request can overlap. No writes made or approved."));
+  set("label", l("按卷查找", "Find a question"));
+  get("paper").setAttribute("aria-label", l("选择卷号", "Choose paper"));
+  get("paper").options[0].textContent = l("母版", "Master");
+  set("range", l("题号 1～", "Number 1–") + rows.length);
+  set("go", l("定位", "Find"));
+  set("show", l("核对来源和文件指纹", "Source and file digests"));
+  set("caution", l("这是原件的 SHA-256。打开前请从原件重建整页并另行核对网页指纹。页面内容不能自证来源。",
+     "These are the input digests. Before opening a page, recompute it from the originals and check its digest separately."));
+  get("list").setAttribute("aria-label", l("母版记录", "Master records"));
+  get("filters").replaceChildren();
+  for (const [key, [test,cn,en]] of Object.entries(filters)) {
+    const matches = byRisk.filter(test);
+    const button = node("button", l(cn,en) + " · " + matches.length);
+    button.dataset.mode = key;
+    button.onclick = () => select(key === "all" ? rows[0] : matches[0], key);
+    get("filters").append(button);
+  }
+  get("pins").replaceChildren();
+  const pin = (title, value) => get("pins").append(node("dt",title),node("dd",value));
+  pin(l("母版", "Cards"), report.cards_sha256);
+  pin(l("原报告", "Report"), report.report_sha256);
+  for (const paper of "ABC") {
+    pin(paper + l(" 卷题面", " questions"), report.sheet_sha256[paper]);
+    pin(paper + l(" 卷答卷", " reply"), report.reply_sha256[paper]);
+  }
+  renderSummary();
+  renderSelection();
+}
+get("lang").onclick = () => { zh = !zh; render(); };
+get("find").onsubmit = event => {
+  event.preventDefault();
+  const text = get("number").value.trim(), paper = get("paper").value;
+  const found = /^[1-9][0-9]*$/.test(text) && rows.find(row =>
+    paper === "master" ? row.position === Number(text)
+      : slots.some(slot => row[slot].paper === paper && row[slot].question === Number(text)));
+  if (found) return select(found, "all");
+  invalid = true;
+  current = null;
+  renderSelection();
+  get("number").focus();
+};
+render();
+</script>
+</body>
+</html>

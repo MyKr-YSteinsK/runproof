@@ -147,12 +147,16 @@ def _fresh_name(value, suffix):
     return target
 
 
-def _execute(args):
-    source, pin = args.cards
+def _papers(source, pin):
     cards, _ = peer._load_pinned(source, pin)
     sheets, links = _arrange(cards, pin)
     pins = {k: _digest(data) for k, data in sheets.items()}
     common = {"cards_sha256": pin, "sheet_sha256": pins, "writes_authorized": False}
+    return common, sheets, links
+
+
+def _execute(args):
+    common, sheets, links = _papers(*args.cards)
     if args.prepare:
         folder = _fresh_name(args.prepare, "")
         folder.mkdir()
@@ -161,10 +165,14 @@ def _execute(args):
                 stream.write(data)
         return common | {"status": "PAPERS_CREATED"}, 0
 
-    if len(args.reply) != 3 or sorted(paper for paper, *_ in args.reply) != list(PAPERS):
+    return _collect(common, sheets, links, args.reply, check=args.check, save=args.save)
+
+
+def _collect(common, sheets, links, replies, *, check=None, save=None):
+    if len(replies) != 3 or sorted(paper for paper, *_ in replies) != list(PAPERS):
         raise ValueError("EXPECTED_THREE_PAPERS")
     answers, reply_pins = {}, {}
-    for paper, file, digest in args.reply:
+    for paper, file, digest in replies:
         try:
             value, _ = peer._load_pinned(file, digest)
             answers[paper] = _answers(sheets[paper], value)
@@ -176,14 +184,14 @@ def _execute(args):
         "schema": "runproof-blind-review/v1", "status": "RESPONSES_COMPARED",
         "reply_sha256": reply_pins, "issuer": "NOT_ESTABLISHED", "independent_reviewers": "NOT_ESTABLISHED",
     }
-    if args.check:
-        saved, _ = peer._load_pinned(*args.check)
+    if check:
+        saved, _ = peer._load_pinned(*check)
         if _bytes(report) != _bytes(saved):
             raise ValueError("REPORT_MISMATCH")
-        report |= {"status": "REVIEW_RECOMPUTED", "report_sha256": args.check[1]}
-    elif args.save is not None:
+        report |= {"status": "REVIEW_RECOMPUTED", "report_sha256": check[1]}
+    elif save is not None:
         raw = _bytes(report)
-        with _fresh_name(args.save, ".json").open("xb") as stream:
+        with _fresh_name(save, ".json").open("xb") as stream:
             stream.write(raw)
         report |= {"report_sha256": _digest(raw)}
     return report, 0 if report["assessment"] == "CONSISTENT" else 2
