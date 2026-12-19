@@ -4,6 +4,8 @@
 
 ## 原件与回归对照
 
+[RPF-564](https://github.com/MyKr-YSteinsK/runproof/issues/453) 的 `.local/rpf-564/baseline.json` 保存旧导出缺件和六项反例。新版检查见 `compatibility.log`。解压后按[手册](RUNBOOK.md#核对五路回复)查两份完整和两份缺批对照。每次交付以同目录 `delivery.json` 的实际提交、检查与文件摘要为准。
+
 [RPF-563](https://github.com/MyKr-YSteinsK/runproof/issues/452) 练习用的两批回复见 [BANNER-72](../../web/src/features/effectwitness/seriesPartialBanner.json) 和 [CHECKOUT-71](../../web/src/features/effectwitness/seriesPartialCheckout.json)。`.local/rpf-563/inputs.json` 将两份对照逐一匹配到十份原回复。`handoff-aJpVPN/` 有键盘定位、窄屏截图以及切回完整三批后下载的 14 个文件。自动回归见 `browser.log`。
 
 [RPF-562](https://github.com/MyKr-YSteinsK/runproof/issues/451) 从独立文件倒序核对同样的 155 组。见 `.local/rpf-562/` 的 `cli-matrix.jsonl`、`matrix-final.log` 和 `handoff-6i54sN/result.json`。从网页复制命令实跑见 `exact-paste.json`。窄屏和慢读时换件见 `handoff-Dfanqs/`。

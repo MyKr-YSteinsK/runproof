@@ -44,13 +44,20 @@ $index = '.local/rpf-463/host-index.json'
 
 ## 五路回复能否相信
 
-从工作台进入「核对五路回复」。先选「全部漏报」，点击「用交班材料核对」。再切换到「原始记录」，查看仍待人工的请求。错误只发生在模拟副本中。页面不调用模型，也不写业务库。
+在工作台点「核对五路回复」，选 CHECKOUT-71、选择「少一批」，再点「用交班材料核对」。点结果中的两笔请求，分别查冲突和重复证据。切回「原始记录」可核对完整三批。想试故意改错的副本时，选「全部漏报」。页面不调用模型，也不写业务库。
 
 在完整包的 `app/` 目录打开 PowerShell，沿用已核对的 `$py`。用同一份原件核对五路回复。BANNER-72 补件后已确认，CHECKOUT-71 仍有跨批冲突。两次都应看到五份回复相符、整组四笔待人工，退出码均为 2。退出码 3 表示核验失败。保存的工具名和版本无法独立证明执行者身份。
 
 ```powershell
 & $py -E -S -B -X utf8 -m integrations.openjiuwen.investigate_series --kit ../source/web/src/features/effectwitness/seriesPractice.json e1616d6c32f8fcf90999ce411aa7e1d7a154b6463a777649e9e6a39b9710981d --investigate-key inspect_config_save:BANNER-72 --check-comparison ../source/web/src/features/effectwitness/seriesBanner.json 2ff0071fc4038d141c075a2880a40b4c111018d24de6058e9a5a233bec3baf43 --summary zh-CN
 & $py -E -S -B -X utf8 -m integrations.openjiuwen.investigate_series --kit ../source/web/src/features/effectwitness/seriesPractice.json e1616d6c32f8fcf90999ce411aa7e1d7a154b6463a777649e9e6a39b9710981d --investigate-key inspect_config_save:CHECKOUT-71 --check-comparison ../source/web/src/features/effectwitness/seriesCheckout.json 00b3e903dd6afa41f61e17e9a042a2078959125fea43589064d54136cd0af5e2 --summary zh-CN
+```
+
+再查两批材料的原始回复。五种工具只看了第 2、3 批合成原件，复核时仍用完整三批。两次都应拒收并退出 3，同时看到 possible_omission、batch 为 1、replies 为 5、pending 为 2 和 original_pending 为 4。少了第 1 批会漏掉两笔待办。CHECKOUT-71 的成功记录与回滚记录冲突，INVOICE-73 复用了旧证据。BANNER-72 补件后仍可确认。只看到退出 3 没有缺批线索时，请核对请求、文件和指纹。这里核对已保存的内容，不运行模型，不授权重试。
+
+```powershell
+& $py -E -S -B -X utf8 -m integrations.openjiuwen.investigate_series --kit ../source/web/src/features/effectwitness/seriesPractice.json e1616d6c32f8fcf90999ce411aa7e1d7a154b6463a777649e9e6a39b9710981d --investigate-key inspect_config_save:BANNER-72 --check-comparison ../source/web/src/features/effectwitness/seriesPartialBanner.json a939cad768776307dd376016c8b542ebdc8620390f7dbbba30427b21c34f317c --summary zh-CN
+& $py -E -S -B -X utf8 -m integrations.openjiuwen.investigate_series --kit ../source/web/src/features/effectwitness/seriesPractice.json e1616d6c32f8fcf90999ce411aa7e1d7a154b6463a777649e9e6a39b9710981d --investigate-key inspect_config_save:CHECKOUT-71 --check-comparison ../source/web/src/features/effectwitness/seriesPartialCheckout.json c32e995290f79a81b41315d38f14bc9b947ddbbe23cf8458f28a4a58af82cec4 --summary zh-CN
 ```
 
 ## 收到六道匿名题时

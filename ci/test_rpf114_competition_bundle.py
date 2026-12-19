@@ -78,6 +78,12 @@ REPLY_EXAMPLES = {
     "source/web/src/features/effectwitness/seriesCheckout.json":
         "00b3e903dd6afa41f61e17e9a042a2078959125fea43589064d54136cd0af5e2",
 }
+PARTIAL_EXAMPLES = {
+    "source/web/src/features/effectwitness/seriesPartialBanner.json":
+        "a939cad768776307dd376016c8b542ebdc8620390f7dbbba30427b21c34f317c",
+    "source/web/src/features/effectwitness/seriesPartialCheckout.json":
+        "c32e995290f79a81b41315d38f14bc9b947ddbbe23cf8458f28a4a58af82cec4",
+}
 SERIES_MEMBERS = {f"{prefix}/{name}" for prefix in ("app", "source") for name in SERIES_FILES}
 WORKSWARM_FILES = {f"integrations/jiuwenswarm/{name}" for name in (
     "__init__.py", "mcp_readonly.py", "prepare_saved_batch.py", "probe_saved_batch.py", "requirements.txt",
@@ -186,9 +192,18 @@ def check_batch_verifier_members(files):
     legacy = {"source/integrations/jiuwenswarm/" + name + ".py"
               for name in ("config_save", "saved_files", "saved_request")}
     # Earlier complete archives predate request histories. Only those can omit both copies.
-    guides = [files.get(prefix + "START_HERE.zh-CN.md", b"") for prefix in ("", "app/")]
-    examples = (bool(REPLY_EXAMPLES.keys() & files.keys())
-                or "source/web/src/features/effectwitness/seriesAgentPractice.ts" in files
+    guides = [files.get(prefix + name, b"") for prefix in ("", "app/", "source/demo/competition-bundle/")
+              for name in ("START_HERE.zh-CN.md", "README-COMPLETE.zh-CN.md")]
+    reader = "source/web/src/features/effectwitness/seriesAgentPractice.ts"
+    trial = "source/web/src/features/effectwitness/AgentExercise.tsx"
+    references = [*guides, files.get(reader, b""), files.get(trial, b"")]
+    # Preserve archives from before the exercise. A single example or reference requires the pair.
+    partial = bool(PARTIAL_EXAMPLES.keys() & files.keys()) or any(
+        b"partialExample" in text or any(name.split("/")[-1].encode() in text for name in PARTIAL_EXAMPLES)
+        for text in references)
+    if partial and any(digest(files.get(name, b"")) != pin for name, pin in PARTIAL_EXAMPLES.items()):
+        raise ValueError("SERIES_PARTIAL_DIGEST")
+    examples = (partial or bool(REPLY_EXAMPLES.keys() & files.keys()) or reader in files
                 or any(b"--check-comparison" in guide or any(name.split("/")[-1].encode() in guide
                                                              for name in REPLY_EXAMPLES) for guide in guides))
     if examples and any(digest(files.get(name, b"")) != pin for name, pin in REPLY_EXAMPLES.items()):
@@ -937,6 +952,43 @@ class AdmissionTests(unittest.TestCase):
             check_batch_verifier_members({k: v for k, v in current.items() if k not in COMPARISON_MEMBERS})
         with self.assertRaisesRegex(ValueError, "^SERIES_PRACTICE_DIGEST$"):
             check_batch_verifier_members({k: v for k, v in current.items() if k != PRACTICE_FILE})
+
+    def test_partial_handoffs_require_both_exact_examples_and_the_existing_reader(self):
+        root = Path(__file__).resolve().parents[1]
+        members = dict.fromkeys(BATCH_MEMBERS | HISTORY_MEMBERS | SERIES_MEMBERS | COMPARISON_MEMBERS, b"paired")
+        prefix = "source/web/src/features/effectwitness/"
+        reader = prefix + "seriesAgentPractice.ts"
+        examples = [prefix + "seriesPartialBanner.json", prefix + "seriesPartialCheckout.json"]
+        saved = {key: (root / key.removeprefix("source/")).read_bytes() for key in [*REPLY_EXAMPLES, PRACTICE_FILE]}
+        # Earlier archives only include the three-batch examples.
+        legacy = members | saved | {reader: b'import banner from "./seriesBanner.json?raw";'}
+        check_batch_verifier_members(legacy)
+        pair = {key: (root / key.removeprefix("source/")).read_bytes() for key in examples}
+        current = members | saved | pair | {reader: (root / reader.removeprefix("source/")).read_bytes()}
+        check_batch_verifier_members(current)
+        for key in examples:
+            for change in (None, b"wrong", pair[key][:-1], pair[key][:-1] + b"\r\n"):
+                files = current.copy()
+                if change is None:
+                    del files[key]
+                else:
+                    files[key] = change
+                with self.assertRaisesRegex(ValueError, "^SERIES_PARTIAL_DIGEST$"):
+                    check_batch_verifier_members(files)
+        for key, value in (
+            (reader, current[reader]), (prefix + "AgentExercise.tsx", b"partialExample"),
+            ("app/START_HERE.zh-CN.md", b"seriesPartialCheckout.json"),
+            ("README-COMPLETE.zh-CN.md", b"seriesPartialBanner.json"),
+            (examples[0], pair[examples[0]]),
+        ):
+            with self.assertRaisesRegex(ValueError, "^SERIES_PARTIAL_DIGEST$"):
+                check_batch_verifier_members(legacy | {key: value})
+        for missing, code in (
+            (COMPARISON_MEMBERS, "COMPARISON_MEMBERS"), (SERIES_MEMBERS, "COMPARISON_MEMBERS"),
+            ({PRACTICE_FILE}, "SERIES_PRACTICE_DIGEST"), (set(REPLY_EXAMPLES), "SERIES_COMPARISON_DIGEST"),
+        ):
+            with self.assertRaisesRegex(ValueError, f"^{code}$"):
+                check_batch_verifier_members({k: v for k, v in current.items() if k not in missing})
 
     def test_series_practice_is_exact_and_requires_a_verifier(self):
         current = dict.fromkeys(BATCH_MEMBERS | HISTORY_MEMBERS | SERIES_MEMBERS, b"paired")

@@ -1585,6 +1585,15 @@ $pairPin = '2ff0071fc4038d141c075a2880a40b4c111018d24de6058e9a5a233bec3baf43'
 
 正确时 `comparison.matched=5`、`pending=4`，本笔 `requires_manual_review=false`，整组仍退出 2。只把请求键换成 `inspect_config_save:CHECKOUT-71` 会退出 3。要真正核对后一笔，请同时改用 `seriesCheckout.json` 和 `00b3e903dd6afa41f61e17e9a042a2078959125fea43589064d54136cd0af5e2`。该笔仍需人工。退出码 0 表示整组无待办，2 表示有待办，3 表示拒绝，三者均不授予写入权。命令行参数错误也可能返回 2，请同时查看结果中的状态。
 
+要复查「少一批」练习，保留 `$kit` 和 `$kitPin`，按下表同时替换请求、对照和指纹，再执行上面最后一行。也可以在轻量复核包的首页或完整包的使用说明里直接复制对应命令。
+
+| `$key` | `$pair` | `$pairPin` |
+| --- | --- | --- |
+| `inspect_config_save:BANNER-72` | `Join-Path $cases 'seriesPartialBanner.json'` | `a939cad768776307dd376016c8b542ebdc8620390f7dbbba30427b21c34f317c` |
+| `inspect_config_save:CHECKOUT-71` | `Join-Path $cases 'seriesPartialCheckout.json'` | `c32e995290f79a81b41315d38f14bc9b947ddbbe23cf8458f28a4a58af82cec4` |
+
+两次均应退出 3 并显示 `possible_omission`。其中 `batch=1`，`replies=5`，`pending=2`，`missed_holds=2`，原组 `original_pending=4`。只有退出 3 却没有这些结果，不能算作找到漏看的第一批。
+
 收到的对照与完整原件不符时，仍用上面的 `--check-comparison`，指定独立取得的完整原件、当前请求、收到的对照和各自的可信指纹。退出 3 且出现 `possible_omission` 时，先查它指向的批次，保留原件并暂停相关写入。请对方按完整材料重新核对。没有这条线索也不能放行。
 
 例如五种工具同看第 2、3 批，CHECKOUT-71 的回复都与这两批相符，整组只见 2 笔待人工。补回第 1 批，这笔出现冲突，整组有 4 笔待人工。核对器从 3～8 批完整材料中逐一排除一批及对应回执，其余顺序不变。只有某组能重建对照里的原件包指纹、单笔档案和全部回复，才提示去查哪一批。它无法证明工具当时收到哪些文件，也不能证明有人漏交。
