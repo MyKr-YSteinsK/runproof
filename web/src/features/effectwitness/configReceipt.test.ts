@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { latestAddition, reviewSelection } from "./reviewSelection";
 import { comparisonArchive, reviewArchive } from "./reviewArchive";
-import { checkRequest, findOriginals, parseRequest, readRequestFile, readRequestedCopy } from "./findOriginals";
+import { checkRequest, findOriginals, parseRequest, prepareRequestDownload, readRequestFile, readRequestedCopy } from "./findOriginals";
 import { matchesRequest, missingSummary, supplementRequest } from "./supplementRequest";
 import { configSaveHandoffText, type ConfigSaveHandoff } from "./configSaveHandoff";
 import { canonicalJson } from "./canonicalJson";
@@ -206,6 +206,33 @@ describe("sorting a mixed selection locally", () => {
         expect(parseRequest(old)).toBeNull();
       }
       expect(matchesRequest(text, preview, "B")).toBe(true);
+    }
+  });
+
+  it("downloads exactly the active list in either language and reloads the same bytes and slots", async () => {
+    const partial = selected(repeated, originals[0]);
+    const anchor = selected(originals[1]);
+    const seen = new Set();
+    for (const preview of [anchor, partial]) for (const side of ["A", "B"] as const) for (const lang of [cn, en]) {
+      const { text } = supplementRequest(preview, side, lang)!;
+      const file = (await prepareRequestDownload(text))!;
+      const expected = new TextEncoder().encode(text + "\n").buffer;
+      const sha256 = await evidenceSha256(expected);
+      expect(file).toEqual({ bytes: expected, sha256, name: "runproof-" + side + "-request-" + sha256.slice(0, 16) + ".txt" });
+      seen.add(file.name);
+      const loaded = await readRequestFile(new File([file.bytes], "moved.txt"));
+      expect(loaded).toEqual({ kind: "ready", text, side, sha256 });
+      expect(matchesRequest(text, preview, side)).toBe(true);
+      expect(matchesRequest(text, preview === anchor ? partial : anchor, side)).toBe(false);
+    }
+    expect(seen.size).toBe(8);
+  });
+
+  it("never offers an empty or malformed list as a downloadable file", async () => {
+    const valid = supplementRequest(selected(repeated), "A", en)!.text;
+    for (const text of ["", " ", valid + "\n", valid.replaceAll("\n", "\r\n"), " " + valid, valid + "extra",
+      valid.replace("Review ID", "Other"), valid.slice(0, -1), valid.replace(" · A · ", " · private · ")]) {
+      expect(await prepareRequestDownload(text)).toBeNull();
     }
   });
 

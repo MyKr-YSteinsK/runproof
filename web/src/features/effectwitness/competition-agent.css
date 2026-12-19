@@ -69,7 +69,10 @@
 .ca-supplement{margin:8px 0;padding:10px;border-left:3px solid #297876;background:#eff8f7}
 .ca-latest-addition{padding-bottom:8px;margin-bottom:8px;border-bottom:1px solid #a8cfca;overflow-wrap:anywhere}
 .ca-latest-addition p{font-size:.92em;line-height:1.5}
-.ca-supplement pre{margin:8px 0;line-height:1.55;font-size:.9em;user-select:all}
+.ca-supplement pre{margin:8px 0;font:14px/1.5 ui-monospace,Consolas,monospace;user-select:all}
+.ca-supplement .ca-copy-actions{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0;align-items:center}
+.ca-copy-actions :is(pre,p){flex:1 1 100%;min-width:0;margin:0}
+.ca-list-digest{color:#395568}
 .ca-supplement details{margin-top:8px}
 .ca-supplement textarea{min-width:0;padding:6px;border:1px solid #648f90;border-radius:6px}
 .ca-finder textarea{padding:8px;border:1px solid #648f90;border-radius:6px;min-width:0;font:14px/1.5 monospace}
@@ -77,7 +80,7 @@
 .ca-request-input>div{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;color:#395568}
 .ca-request-input>p{margin:0;color:#215c61}
 .ca-request-input>p[role=alert]{color:#953508}
-.ca-request-input code,.ca-finder-results article>code{display:block;margin-top:4px;font:14px/1.5 ui-monospace,Consolas,monospace;overflow-wrap:anywhere;user-select:all}
+.ca-list-digest code,.ca-request-input code,.ca-finder-results article>code{display:block;margin-top:4px;font:14px/1.5 ui-monospace,Consolas,monospace;overflow-wrap:anywhere;user-select:all}
 .ca-finder .ca-prepared-fields{margin-top:8px}
 .ca-finder-results{display:grid;gap:8px;min-width:0}
 .ca-finder-results h4{margin:0}

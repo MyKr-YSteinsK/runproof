@@ -1,5 +1,6 @@
 import { readPinnedFile, type Receipt } from "./configReceipt";
 import { configSaveFingerprint as fingerprint } from "./configSaveHandoff";
+import { evidenceSha256 } from "./productLocalApi";
 import { requestLimit, requestText, roleName, type Preview } from "./supplementRequest";
 
 type Entry = Receipt["missing"][number];
@@ -43,6 +44,15 @@ export function parseRequest(raw: string): Request | null {
     }
   }
   return null;
+}
+
+export async function prepareRequestDownload(text: string) {
+  // Match save_followup --save-request, including the final LF.
+  const request = parseRequest(text);
+  if (!request || text !== text.trim() || text.includes("\r")) return null;
+  const bytes = new TextEncoder().encode(text + "\n").buffer;
+  const sha256 = await evidenceSha256(bytes);
+  return { bytes, sha256, name: "runproof-" + request.side + "-request-" + sha256.slice(0, 16) + ".txt" };
 }
 
 type SavedRequest = { kind: "ready"; text: string; side: "A" | "B"; sha256: string }

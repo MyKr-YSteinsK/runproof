@@ -4,6 +4,8 @@
 
 ## 原件与回归对照
 
+[RPF-547～553](../project/CURRENT_STATE.md#rpf-553) 的资料按任务号存放。RPF-553 [网页下载清单](https://github.com/MyKr-YSteinsK/runproof/issues/442) 的 `.local/rpf-553/` 中，`before-clipboard.log` 记录剪贴板不可用的复现，`all-downloads.json` 对照 192 种状态。`handoff-xvQtpS/actual.json` 对应两种语言和收件前后的三份原始下载，`closed.json` 为关页后核对。`full-config-browser.log` 含原长流程。整批交付后从本目录的 `delivery.json` 查两项检查，从 `evidence-index.json` 查原件指纹。
+
 [RPF-552](https://github.com/MyKr-YSteinsK/runproof/issues/441) 的 `.local/rpf-552/` 中，`before.log` 与 `ui-final.log` 对照网页直接读取两种编码的清单。`bound-list.log` 核对清单原始字节、迟到读取、下载副本和终端重算。`focus.log` 记录把合法的 #7 误当作格式错误的测试，`focus-validity.log` 区分合法但不符和超出 #8 的编号。
 
 [RPF-551](https://github.com/MyKr-YSteinsK/runproof/issues/440) 的 `.local/rpf-551/` 中，`handoff-4neQ9j/` 和 `handoff-FNUqRn/` 的 `actual.json`、`result.png` 对照超长粘贴。`both.log` 验证核对与找件两处拒绝超限、清空失效结果并能再次正常使用。

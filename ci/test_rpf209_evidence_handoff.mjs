@@ -234,7 +234,7 @@ async function browserScratch(task) {
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
   assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261",
     "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
-    "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513", "rpf-516", "rpf-519", "rpf-520", "rpf-521", "rpf-522", "rpf-523", "rpf-524", "rpf-525", "rpf-530", "rpf-532", "rpf-533", "rpf-535", "rpf-539", "rpf-543", "rpf-544", "rpf-545", "rpf-546", "rpf-547", "rpf-551", "rpf-552"].includes(scratchTask));
+    "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513", "rpf-516", "rpf-519", "rpf-520", "rpf-521", "rpf-522", "rpf-523", "rpf-524", "rpf-525", "rpf-530", "rpf-532", "rpf-533", "rpf-535", "rpf-539", "rpf-543", "rpf-544", "rpf-545", "rpf-546", "rpf-547", "rpf-551", "rpf-552", "rpf-553"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
   await mkdir(scratchParent, { recursive: true });
   assert.equal(await realpath(scratchParent), scratchParent);
@@ -1118,7 +1118,27 @@ test("ConfigCenter terminal requests guide file selection and independent replay
   await fill("handoffPin", note.hash);
   await selectFiles("receivedFiles", [record.file, note.file]);
   await wait("Originals selected 2 / 4");
+  const visible = await evaluate("document.querySelector('.ca-supplement pre').textContent");
+  const expected = Buffer.from(visible + "\n");
+  const fileHash = digest(expected);
+  const name = "runproof-A-request-" + fileHash.slice(0, 16) + ".txt";
+  await wait(fileHash);
+  await evaluate("navigator.clipboard.writeText=async()=>{throw new Error('denied')};true");
+  await click(".ca-supplement button", "Copy missing file list");
+  await wait("Clipboard unavailable.");
+  await evaluate("window.makeUrl=URL.createObjectURL; URL.createObjectURL=()=>{throw Error('blocked')}; true");
+  await click(".ca-list-download", "Download missing file list");
+  await wait("List download unavailable.");
+  await evaluate("URL.createObjectURL=window.makeUrl; true");
+  const downloaded = await tab.download("Download missing file list", name, expected, 0, name, ".ca-list-download");
+  const check = (...extra) => run(python, [...receive, ...extra, "--check-request", "A", downloaded]);
+  assert.deepEqual(check(), { exit: 2, stdout: "REQUEST_CURRENT", stderr: "" });
+  assert.deepEqual(check(intent.file), { exit: 3, stdout: "REQUEST_NOT_CURRENT", stderr: "" });
+  t.diagnostic("RPF-553 downloaded the displayed list with clipboard denied and rechecked its bytes in the terminal");
   await click(".ca-supplement summary", "Check an earlier list");
+  await selectFiles("earlierListFile", [downloaded]);
+  await wait("Current list matches.");
+  assert.equal(await evaluate("document.querySelector('[name=earlierList]').value"), visible);
   await fill("earlierList", previous);
   await wait("Current list matches.");
   await checkOverflow("earlierList", previous + "CHANGE");
@@ -1128,6 +1148,10 @@ test("ConfigCenter terminal requests guide file selection and independent replay
   await fill("earlierList", previous.trim());
   await wait("Current list matches.");
   assert.equal(await tab.hasText(hash), false);
+  await selectFiles("receivedFiles", [intent.file, snapshot.file]);
+  await wait("Selection complete. Recompute from files.");
+  assert.equal(await evaluate("!!document.querySelector('.ca-list-download, .ca-list-digest')"), false);
+  assert.equal(await tab.hasText(fileHash), false);
   await click("#ca-config-save button", "Find requested files");
   await selectFiles("requestedListFile", [requestFile]);
   await wait(hash);
@@ -1773,7 +1797,10 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
   await has(receiver, "Originals selected 5 / 5");
   assert.match(await recent(), /Files just added: 1 · New originals: 1/);
   assert.ok((await recent()).includes("File #5 · Follow-up #1"));
-  assert.equal(await read(receiver, ".ca-supplement button"), undefined);
+  assert.equal(await read(receiver, ".ca-supplement > div button"), undefined);
+  assert.equal(await read(receiver, ".ca-list-download"), undefined);
+  assert.equal(await read(receiver, ".ca-list-digest"), undefined);
+  assert.equal(await receiver.evaluate("!!document.querySelector('[name=earlierListFile]')"), true);
   await has(receiver, "Selection complete. Recompute from files.");
   await has(receiver, "List outdated or different.");
   assert.equal(await count(receiver), beforeRequests + 1);

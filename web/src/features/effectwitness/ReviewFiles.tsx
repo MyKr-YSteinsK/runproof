@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { prepareRequestDownload } from "./findOriginals";
 import { RequestInput } from "./RequestInput";
 import { readPinnedFile, type Receipt } from "./configReceipt";
 import { downloadEvidence } from "./evidenceDownload";
@@ -98,6 +99,37 @@ function LatestAddition({ preview, start, label }: { preview: Preview; start: nu
   </div>;
 }
 
+function RequestDownload({ text, label }: { text: string; label: Label }) {
+  const [file, setFile] = useState<Awaited<ReturnType<typeof prepareRequestDownload>>>();
+  const [status, setStatus] = useState<"started" | "failed">();
+  useEffect(() => {
+    let active = true;
+    prepareRequestDownload(text).catch(() => null).then(ready => {
+      if (active) setFile(ready);
+    });
+    return () => { active = false; };
+  }, [text]);
+  function download() {
+    if (!file) return;
+    try {
+      downloadEvidence(file.bytes, file.name, "text/plain;charset=utf-8");
+      setStatus("started");
+    } catch {
+      setStatus("failed");
+    }
+  }
+  return <>
+    <button type="button" className="ca-list-download" disabled={!file} onClick={download}>
+      {label("下载补交清单", "Download missing file list")}
+    </button>
+    {file && <p className="ca-list-digest">{label("清单文件 SHA-256", "List file SHA-256")}<code>{file.sha256}</code></p>}
+    {status === "started" && <p role="status">{label("已请求下载。请检查下载记录，收件后重新核对清单。",
+      "Download requested. Check your downloads and recheck the list after receiving files.")}</p>}
+    {(status === "failed" || file === null) && <p role="alert">{label("无法下载清单。请复制上方文字。",
+      "List download unavailable. Copy the text above.")}</p>}
+  </>;
+}
+
 function SupplementList({ files, start, preview, label, side, receipt }: {
   start: number;
   files: number; preview: Preview | null | undefined; label: Label; side: "A" | "B"; receipt?: Receipt;
@@ -118,7 +150,10 @@ function SupplementList({ files, start, preview, label, side, receipt }: {
     {request.text && <CopyVerificationCommand key={request.text} label={label} command={request.text}
       copyLabel={label("复制补交清单", "Copy missing file list")}
       copiedLabel={label("已复制清单。补件有变化时请重新复制。", "List copied. Copy again if the missing files change.")}
-      unavailableLabel={label("剪贴板不可用。请手动复制上方清单。", "Clipboard unavailable. Copy the list above manually.")} />}
+      unavailableLabel={label("剪贴板不可用。可下载清单或手动复制上方文字。",
+        "Clipboard unavailable. Copy the list above manually. You can also download it.")}>
+      <RequestDownload text={request.text} label={label} />
+    </CopyVerificationCommand>}
     <details>
       <summary>{label("核对旧清单", "Check an earlier list")}</summary>
       <RequestInput label={label} name="earlierList" value={pasted} onChange={setPasted} />
