@@ -2,6 +2,7 @@
 
 import argparse
 import sys
+from pathlib import Path
 
 from . import blind_review, decision_handout as handout, paper_round, review_papers
 from .answer_questions import Once
@@ -108,6 +109,14 @@ def explain(data, locale):
     say("只核对练习建议。未执行或批准重试。", "Exercise advice only. No retry was made or authorized.")
 
 
+def page(result):
+    template = Path(__file__).with_name("paper_changes.html").read_text(encoding="utf-8")
+    if template.count("<!--comparison-->") != 1:
+        raise ValueError("COMPARISON_TEMPLATE")
+    data = canonical(result).decode("ascii").replace("<", "\\u003c")
+    return template.replace("<!--comparison-->", data).encode("utf-8")
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     pair = ("FILE", "SHA256")
@@ -117,15 +126,20 @@ def main(argv=None):
     output = parser.add_mutually_exclusive_group()
     output.add_argument("--save", action=Once, metavar="NEW.json")
     output.add_argument("--check", action=Once, nargs=2, metavar=pair)
+    output.add_argument("--save-page", action=Once, metavar="NEW.html", help="write a private offline comparison")
+    output.add_argument("--check-page", action=Once, nargs=2, metavar=pair)
     args = parser.parse_args(argv)
     try:
         result = compare(args.cards, args.before, args.after)
         if args.save is not None or args.check:
             receipt = handout.deliver(canonical(result), (), save=args.save, check=args.check)
             result = result | {"comparison": receipt}
+        elif args.save_page is not None or args.check_page:
+            receipt = handout.deliver(page(result), (), save=args.save_page, check=args.check_page, suffix=".html")
+            result = result | {"page": receipt}
         if args.summary:
             explain(result, args.summary)
-        if "comparison" in result:
+        if "comparison" in result or "page" in result:
             result.pop("cases")
         code = 0 if all(result[k]["assessment"] == "CONSISTENT" for k in ("before", "after")) else 2
     except (OSError, ValueError, RecursionError) as error:

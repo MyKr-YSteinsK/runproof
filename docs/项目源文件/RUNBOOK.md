@@ -684,6 +684,18 @@ $comparisonPin = Read-Host '对照文件 SHA-256'
 - `operations` 按业务分开统计。练习中两轮都发现 3 笔问题，但修正了 3 笔退款，又新增了 3 笔发货。总体数字相同也要核对原题。若 `withdrawn` 为零，则无法测试撤去证据的影响。
 - `same_reply_bytes` 比较三份原答卷字节，`same_choices` 只比较逐题选择。这些结果无法证明参与者身份、独立性或先后顺序。
 
+#### 打开两轮对照页
+
+用同一组 `@pair` 在自己电脑上生成。使用收到的页面前，先从可信渠道核对母版、两轮原件和页面指纹，并用本机可信代码重建核对。
+
+```powershell
+& $py -E -S -B -X utf8 -m integrations.openjiuwen.compare_papers @pair --save-page .local/changes.html
+$pagePin = Read-Host '两轮对照页 SHA-256'
+& $py -E -S -B -X utf8 -m integrations.openjiuwen.compare_papers @pair --check-page .local/changes.html $pagePin
+```
+
+确认 `status` 是 `PAPER_ROUNDS_COMPARED` 且 `page.status` 是 `VERIFIED_BY_RECOMPUTATION` 再打开。先查新增重试，点业务看前后笔数，再按总题号（如 `#7`）或卷号（如 `B12`）定位同笔的三种提问。若“隐藏结果”后仍建议再发，保留原请求并先只读核对。页面揭示三卷对应关系，只给主持人。
+
 ### 让 Agent 只查建议位置
 
 如果原件含有业务编号，不宜交给建议方，维护者可以只开放一项[只读查询](../../integrations/openjiuwen/retry_review.py)。先按上节保存原始 `ADVICE_AUDITED` 报告。另行核对文件来源、内容和每个文件的 SHA-256。不要把 `AUDIT_RECOMPUTED` 回执当成报告。

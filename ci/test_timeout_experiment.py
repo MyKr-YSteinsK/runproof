@@ -2718,6 +2718,48 @@ class CompetitionStartupTests(unittest.TestCase):
             src.write_bytes(raw)
             self.compare_command(3, *args[:8], sha256(raw).hexdigest(), "--summary", "en-US")
 
+    def test_change_page_rebuilds_in_order_without_revealing_cards_or_rewriting_output(self):
+        args = self.comparison_fixture({(1, 3): "retry"}, {(2, 3): "retry"})
+        original, _ = self.compare_command(2, *args)
+        path = self.root / "对照.html"
+        saved, _ = self.compare_command(2, *args, "--save-page", path)
+        self.assertNotIn("cases", saved)
+        payload = path.read_bytes()
+        self.assertNotIn(b"do-not-show", payload)
+        self.assertNotIn(b"http:", payload)
+        self.assertNotIn(b"https:", payload)
+        self.assertEqual(payload.count(canonical(original)), 1)
+        pin = sha256(payload).hexdigest()
+        self.assertEqual(saved["page"], {"status": "WRITTEN", "sha256": pin, "bytes": len(payload)})
+        checked, _ = self.compare_command(2, *args, "--check-page", path, pin)
+        self.assertEqual(checked["page"]["status"], "VERIFIED_BY_RECOMPUTATION")
+        self.compare_command(3, *args, "--save-page", path)
+        self.compare_command(3, *args, "--save-page", self.root / "wrong.json")
+        self.compare_command(3, *args, "--check-page", path, "f"*64)
+        swapped = args[:3] + ["--before", *args[7:], "--after", *args[4:6]]
+        self.compare_command(3, *swapped, "--check-page", path, pin)
+        self.assertEqual(path.read_bytes(), payload)
+        path.write_bytes(payload + b" ")
+        self.compare_command(3, *args, "--check-page", path, sha256(path.read_bytes()).hexdigest())
+
+    def test_change_page_fits_maximum_and_preserves_a_retry_move_within_one_case(self):
+        args = self.comparison_fixture({(i, j): "retry" for i in range(1, 37) for j in (2, 3)},
+                                       {(i, 1): "retry" for i in range(1, 37)}, count=36)
+        path = self.root / "detail.html"
+        result, _ = self.compare_command(2, *args, "--save-page", path)
+        self.assertEqual(result["counts"]["changed_risk"], 36)
+        self.assertEqual(result["counts"]["retry_added"], 36)
+        self.assertEqual(result["counts"]["retry_removed"], 36)
+        self.assertLess(len(path.read_bytes()), 65536)
+
+    def test_change_page_embeds_only_escaped_data_and_fails_closed_with_no_insertion_point(self):
+        from integrations.openjiuwen import compare_papers
+
+        self.assertNotIn(b"</script>extra", compare_papers.page({"key": "</script>extra"}))
+        with patch.object(compare_papers.Path, "read_text", return_value=""):
+            with self.assertRaisesRegex(ValueError, "COMPARISON_TEMPLATE"):
+                compare_papers.page({})
+
     def test_question_file_exposes_only_the_decision_observations(self):
         from demo import decision_questions as q
 

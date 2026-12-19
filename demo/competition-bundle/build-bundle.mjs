@@ -62,6 +62,7 @@ const refundVerifier = [
 const inputs = ["web", ...webConfig, ...runtime, "demo/competition-bundle",
   "integrations/openjiuwen/decision_language.js", "integrations/openjiuwen/decision_sheet.html",
   "integrations/openjiuwen/decision_instructions.txt", "integrations/openjiuwen/paper_review.html",
+  "integrations/openjiuwen/paper_changes.html",
   "demo/decision_review.html", "demo/decision_versions.html", "demo/decision_peers.html",
   "runtime/runproof_runtime/effectwitness/competition_agent*.py"];
 if (complete) inputs.push("runtime/runproof_runtime/effectwitness/local_demo_gateway.py",
@@ -174,6 +175,7 @@ if (complete) {
     ...tracked("integrations/openjiuwen").filter(name => name.endsWith(".py")),
     "integrations/openjiuwen/decision_sheet.html", "integrations/openjiuwen/decision_language.js",
     "integrations/openjiuwen/decision_instructions.txt", "integrations/openjiuwen/paper_review.html",
+    "integrations/openjiuwen/paper_changes.html",
     "integrations/langgraph/review.py", "integrations/pydantic_ai/review_saved.py",
     ...["config_save", "saved_files", "saved_request"].map(name => "integrations/jiuwenswarm/" + name + ".py"),
     ...["__init__.py", "mcp_readonly.py", "prepare_saved_batch.py", "prepare_series.py", "probe_saved_batch.py",

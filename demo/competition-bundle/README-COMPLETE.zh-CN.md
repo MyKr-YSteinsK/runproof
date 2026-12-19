@@ -112,6 +112,8 @@ $reviewPin = Read-Host 'review.json SHA-256'
 
 同一母版的两轮都核实后，按实际先后运行 `& $py -E -S -B -X utf8 -m integrations.openjiuwen.compare_papers --cards .local/cards.json $cardsPin --before .local/before.json $oldPin --after .local/after.json $newPin --summary zh-CN --save .local/changes.json`。两份整轮文件的独立指纹分别为 `$oldPin`、`$newPin`。只看 `PAPER_ROUNDS_COMPARED`。若任一轮有风险或没有可撤去的读回，返回 2。优先查新出现的重试提议。
 
+将末尾的 `--save .local/changes.json` 换成 `--save-page .local/changes.html`，本机即可生成主持人的离线对照页。按业务、风险变化或题号查看。收到的页面先用 `--check-page .local/changes.html $pagePin` 和独立取得的指纹复算，确认 `page.status` 是 `VERIFIED_BY_RECOMPUTATION` 后再打开。
+
 ## 从解压目录运行
 
 需要 Windows PowerShell 7.2+、Node 22+、带 SQLite 的 CPython 3.11+。在全新目录解压，进入 app/ 后运行：

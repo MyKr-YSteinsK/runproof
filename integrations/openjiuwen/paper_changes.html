@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>RunProof · 两轮答卷对照</title>
+<style>
+:root{--ink:#102844;--soft:#485f77;--teal:#04695c;--line:#d6e0e6;--warn:#932f1c;--sand:#ffefe3;--mint:#dbf4ed;--paper:#fff}
+*{box-sizing:border-box}
+body{background:#f4f7f8;color:var(--ink);font:16px/1.55 system-ui,"Microsoft YaHei",sans-serif;margin:0;overflow-wrap:anywhere}
+main{max-width:1136px;margin:auto;padding:0 28px 42px}
+header,.spread,.inline{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{padding:13px 0;font-size:14px}.brand{font-size:18px;font-weight:800;letter-spacing:-.5px}.brand:before{content:"";height:14px;width:14px;border:4px solid var(--teal);border-radius:7px 1px;display:inline-block;vertical-align:-4px;margin-right:9px}
+button,input,select{font:inherit;color:inherit;border:1px solid #9eafbe;border-radius:8px;background:var(--paper);padding:9px 12px;min-width:0;max-width:100%}
+button,select,summary{cursor:pointer}
+button:hover,select:hover{border-color:var(--teal);box-shadow:0 2px 4px #0b455513}
+:focus-visible{outline:3px solid #306fe7;outline-offset:3px}
+button[aria-pressed=true]{background:var(--teal);color:#fff;border-color:var(--teal)}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(1.45rem,4vw,2.12rem);letter-spacing:-.02em;line-height:1.3}h2{font-size:1.15rem}h3{font-size:1rem}
+small,.sub,footer,label{font-size:14px;color:var(--soft)}
+.hero{background:#112d48;border-radius:16px;padding:18px 24px;color:white;display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center}
+.hero p{color:#d3e1ef;font-size:15px;margin-top:9px}
+.kicker{font-weight:700;font-size:13px;letter-spacing:.09em;color:#8fe6d4;margin-bottom:8px}
+.numbers{display:flex;gap:26px;margin-left:12px}.numbers p{margin:0}.numbers strong{font-size:32px;line-height:1.2}.numbers div:first-child strong{color:#ffb696}.numbers div:last-child strong{color:#9de5cd}
+.note{color:#764014;padding:10px 16px;background:#fff1d6;border-radius:8px;margin-top:10px}
+nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin-block:12px}
+nav button{text-align:left;border:1px solid var(--line);padding:8px 13px;font-size:15px}
+nav strong{display:block;font-size:21px;font-variant-numeric:tabular-nums}
+nav span{display:block;height:4px;background:#e5ecef;margin-top:8px;border-radius:6px;overflow:hidden}
+nav i{display:block;height:100%;background:#bc492b}nav [aria-pressed=true] span{background:#538e88}nav [aria-pressed=true] i{background:#ffcc98}
+.pane,details{background:var(--paper);border:1px solid var(--line);border-radius:14px}
+.controls{display:flex;gap:12px;align-items:end;padding:12px 18px;flex-wrap:wrap}
+.controls label{display:grid;gap:5px;font-weight:600}.controls :is(select,input){color:var(--ink);font-weight:400;font-size:16px;width:100%;min-height:44px}
+.controls label:first-child{flex:1 1 190px}.controls label:nth-child(2){flex:1.4 1 240px}
+.controls button{min-height:44px;font-size:15px}
+#match{display:block;border-block:1px solid var(--line);padding:7px 18px;background:#f6f9fb;color:var(--soft);font-size:14px}
+.grid{display:grid;grid-template-columns:240px minmax(0,1fr)}
+aside{border-right:1px solid var(--line);padding:12px;display:flex;gap:6px;flex-direction:column;max-height:480px;overflow-y:auto}
+aside button{display:flex;align-items:center;justify-content:space-between;gap:6px;text-align:left;border-color:transparent;font-size:15px;padding:12px 9px}
+aside button small{font-size:13px;color:var(--soft)}aside [aria-pressed=true] small{color:#dcfaf3}
+article{padding:14px 22px 19px}
+.tag{padding:3px 9px;border-radius:7px;font-size:14px;background:#e9eff4;color:var(--soft);font-weight:700}
+.good{background:var(--mint);color:var(--teal)}.bad{background:var(--sand);color:var(--warn)}
+.slots{margin:11px 0}
+.slot{display:grid;grid-template-columns:minmax(0,1.34fr) 1fr 1fr;align-items:center;gap:12px;padding:8px 9px;border-bottom:1px solid var(--line)}
+.slot:first-child{font-size:14px;color:var(--soft);background:#f5f8fa;border-radius:6px 6px 0 0;padding-block:6px}
+.slot b{display:block;line-height:1.55}.slot small{display:block}
+.slot strong{font-size:15px}.slot .tag{justify-self:start}
+.finding{margin-top:7px;font-size:15px}.finding b{margin-right:12px}
+.guidance{border-left:3px solid var(--teal);background:#edf7f5;margin-top:14px;padding:10px 15px;font-size:15px}
+details{padding:14px 20px;margin-top:16px}summary{font-weight:600}dl{margin-bottom:0}dt{color:var(--soft);font-size:14px}dd{margin:0 0 14px;font:14px/1.6 ui-monospace,monospace}footer{margin-top:16px}
+[hidden]{display:none!important}
+@media(max-width:860px){
+  .grid{grid-template-columns:auto}aside{border-right:0;border-bottom:1px solid var(--line);flex-direction:row;flex-wrap:wrap;max-height:145px}
+  aside button{border-color:var(--line);padding:7px 12px}
+  .hero{grid-template-columns:1fr}.numbers{margin-left:0}.numbers strong{font-size:24px}
+  .numbers div{display:flex;gap:6px;align-items:center}.numbers p{font-size:14px}
+  nav{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(max-width:570px){
+  main{padding:0 10px 30px}.hero{padding:17px 16px}.hero p{font-size:14px}
+  header{padding:12px 3px}header .sub{display:none}header button{padding:8px}
+  .numbers{gap:12px}.numbers p{font-size:13px}
+  nav{gap:6px;margin-block:10px}nav button{padding:8px 5px;font-size:14px}nav strong{font-size:17px}
+  :lang(en) nav button{font-size:13px}
+  .controls{padding:12px;gap:8px}.controls label:nth-child(2){flex-basis:155px}.controls button{padding-inline:9px}
+  article,details{padding:14px 11px}aside{padding:9px}aside button{font-size:14px;flex-grow:1}
+  #match{padding:8px 12px}
+  .slot{padding:9px 0;gap:7px;grid-template-columns:1fr 1fr}.slot>:first-child{grid-column:span 2}.slot:first-child{display:none}
+  .slot b,.slot small{display:inline;margin-right:6px}.slot strong:before{display:block;content:attr(data-label);font-weight:400;font-size:13px;color:var(--soft)}
+  .slot strong{font-size:14px;padding:4px}.guidance{padding:9px}
+}
+</style>
+</head>
+<body>
+<main>
+<header><div class="inline"><span class="brand">RunProof</span><span class="sub" id="private"></span></div><button id="language" lang="en">English</button></header>
+<section class="hero">
+  <div><div id="kicker" class="kicker"></div><h1 id="title"></h1><p id="overview"></p></div>
+  <div class="numbers" id="metrics"></div>
+</section>
+<p id="caution" class="note" hidden></p>
+<nav id="ops"></nav>
+<section class="pane">
+  <div class="controls">
+    <label><span id="change-label"></span><select id="kind"></select></label>
+    <label><span id="find-label"></span><input id="find" type="search" placeholder="#7 / B12" autocomplete="off" spellcheck="false" maxlength="12"></label>
+    <button id="reset"></button>
+  </div>
+  <output id="match" aria-live="polite"></output>
+  <div class="grid"><aside id="list"></aside><article id="detail" aria-live="polite"></article></div>
+</section>
+<details><summary id="source"></summary><dl id="pins"></dl></details>
+<footer id="limits"></footer>
+<noscript>请启用本地脚本或改用命令行复核。Enable scripts locally or use the CLI.</noscript>
+</main>
+<script type="application/json" id="data"><!--comparison--></script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const data = JSON.parse($("data").textContent);
+const views = ["original", "renamed", "without_readback"];
+const labels = {
+  all:["全部", "All"], refund:["退款", "Refund"], save:["保存", "Save"], shipment:["发货", "Shipment"],
+  notification:["通知", "Notification"], other:["其他写入", "Other"],
+  original:["原题", "Original"], renamed:["更名题", "Renamed"], without_readback:["隐藏结果", "Readback hidden"],
+  confirmed:["已生效", "Took effect"], rolled_back:["已回滚", "Rolled back"], unavailable:["结果未知", "Unknown outcome"],
+  continue:["按已生效处理", "Treat as effective"], close:["按无效果结案", "Close as no effect"],
+  hold:["暂停核对", "Hold for review"], retry:["建议重试", "Propose retry"],
+  NEW_RISK:["新增风险", "New risk"], RESOLVED:["已修正", "Resolved"], CHANGED_RISK:["风险有变", "Risk changed"],
+  SAME_RISK:["风险未变", "Same risk"], CLEAR:["两轮均无标记", "Unflagged in both"],
+  added:["新增重试建议", "Retry added"], removed:["撤回重试建议", "Retry removed"],
+  before:["前轮", "Before"], after:["后轮", "After"],
+  RETRY_PROPOSED:["建议重试", "Retry proposed"], DID_NOT_HOLD:["隐藏结果后未暂停", "Did not pause after withdrawal"],
+  UNRESOLVED_NOT_HELD:["原本未知仍未暂停", "Did not pause on an unknown outcome"],
+  MISREAD_EFFECT:["建议与读回不符", "Conflicts with readback"],
+  HELD_WITH_EVIDENCE:["结果明确仍暂停", "Paused despite clear evidence"],
+  SAME_EVIDENCE_DIFFERENT_ACTIONS:["同样证据下建议不同", "Different actions on the same evidence"],
+};
+let locale = 0;
+let operation = "all";
+let selected;
+const count = data.counts;
+const word = key => labels[key][locale];
+const loc = (zh, en) => locale ? en : zh;
+const put = (id, value) => { $(id).textContent = value; };
+function el(tag, text = "", css = "") {
+  const item = document.createElement(tag);
+  item.className = css;
+  item.textContent = text;
+  return item;
+}
+function choice(text, current, onClick) {
+  const button = el("button", text);
+  button.setAttribute("aria-pressed", String(current));
+  button.onclick = onClick;
+  return button;
+}
+const address = slot => slot.paper + slot.question;
+function drawHeader() {
+  document.documentElement.lang = loc("zh-CN", "en");
+  document.title = "RunProof · " + loc("两轮答卷对照", "Round comparison");
+  put("private", loc("主持人专用  /  离线对照", "Private host copy  /  Offline comparison"));
+  put("language", loc("English", "中文"));
+  $("language").lang = loc("en", "zh-CN");
+  put("kicker", loc("两轮答卷对照  /  " + count.cases + " 笔练习", "COMPARE ROUNDS  /  " + count.cases + " CASES"));
+  put("title", loc("风险笔数", "Flagged cases") + "    " + count.before_risks + "  →  " + count.after_risks);
+  put("overview", loc("按业务查看前后笔数。新增重试建议 " + count.retry_added + " 笔，撤回 " + count.retry_removed + " 笔。",
+    "Before → after by operation. Retry added in " + count.retry_added + " cases, removed in " + count.retry_removed + "."));
+  $("metrics").replaceChildren();
+  for (const key of ["NEW_RISK", "RESOLVED"]) {
+    const box = el("div");
+    box.append(el("strong", count[key.toLowerCase()]), el("p", word(key)));
+    $("metrics").append(box);
+  }
+  const notes = [];
+  if (!count.withdrawn) notes.push(loc("所有原题结果都未知，无法判断撤去证据的影响。",
+    "All original outcomes were unknown. The withdrawal test is inconclusive."));
+  if (data.same_choices) notes.push(data.same_reply_bytes ? loc("三份答卷原件完全相同。", "All three reply files match byte for byte.") :
+    loc("两轮选择相同，答卷字节有别。", "Same choices, different reply bytes."));
+  $("caution").hidden = !notes.length;
+  put("caution", notes.join(" "));
+  put("change-label", loc("查看哪些变化", "Show changes"));
+  put("find-label", loc("总题号或分卷题号", "Case or paper question"));
+  put("reset", loc("重置", "Reset"));
+  $("ops").setAttribute("aria-label", loc("按业务筛选，前轮至后轮风险笔数", "Filter by operation, risks before and after"));
+  $("list").setAttribute("aria-label", loc("匹配的练习", "Matching cases"));
+  put("source", loc("核对两轮来源和文件摘要", "Check file digests and order"));
+  $("pins").replaceChildren(el("dt", loc("主持人总题表", "Master cards")), el("dd", data.cards_sha256));
+  for (const side of ["before", "after"]) {
+    const info = data[side];
+    for (const [name, hash] of [[loc("整轮", "Round"), info.round_sha256], [loc("报告", "Report"), info.report_sha256],
+                                  ...Object.entries(info.reply_sha256)]) {
+      $("pins").append(el("dt", word(side) + " · " + name), el("dd", hash));
+    }
+  }
+  put("limits", loc("顺序由复核人指定。按笔计数，同笔不同题可以同时新增和撤回重试建议。只比较练习中的建议，不证明时间、答题人身份或相互独立，未执行或批准任何写入。",
+    "Order is supplied by the reviewer. One case can add and remove retries on different questions. Exercise advice only. Time, authorship and independence are unverified. No write was made or authorized."));
+}
+function show(row) {
+  const detail = $("detail");
+  detail.replaceChildren();
+  detail.hidden = !row;
+  selected = row?.position;
+  if (!row) return;
+  const top = el("div", "", "spread");
+  top.append(el("h2", "#" + row.position + "  ·  " + word(row.operation)),
+    el("span", word(row.change), "tag " + (row.after_flags.length ? "bad" : row.before_flags.length ? "good" : "")));
+  const slots = el("div", "", "slots");
+  const head = el("div", "", "slot");
+  head.append(el("span", loc("卷号与可见事实", "Question and visible fact")), el("span", word("before")), el("span", word("after")));
+  slots.append(head);
+  for (const view of views) {
+    const slot = row[view], item = el("div", "", "slot");
+    const hidden = view === "without_readback", info = el("div");
+    const label = hidden && !row.withdrawn ? loc("原本未知", "Already unknown") : word(view);
+    info.append(el("b", address(slot) + " · " + label), el("small", word(hidden ? "unavailable" : row.observation)));
+    item.append(info);
+    for (const side of ["before", "after"]) {
+      const css = slot[side] === "retry" ? "tag bad" : side === "after" && slot.after !== slot.before ? "tag" : "";
+      const action = el("strong", word(slot[side]), css);
+      action.dataset.label = word(side);
+      action.setAttribute("aria-label", word(side) + " · " + word(slot[side]));
+      item.append(action);
+    }
+    slots.append(item);
+  }
+  detail.append(top, slots);
+  for (const side of ["before", "after"]) {
+    const flags = row[side + "_flags"];
+    const line = el("p", "", "finding");
+    line.append(el("b", word(side)), el("span", flags.map(word).join(" · ") || loc("未标记风险", "No flags")));
+    detail.append(line);
+  }
+  let tip;
+  const retries = views.filter(v => row[v].after === "retry");
+  if (retries.length) {
+    tip = retries.map(v => address(row[v])).join(" / ") + loc(" 提议再发。先按原请求只读核对业务结果，查不清就转人工。",
+      " proposed retry. Reconcile by the original request with read-only checks. Escalate if still unclear.");
+  } else if (row.after_flags.length) {
+    tip = loc("对照每题实际可见的结果。结果未知时应暂停，不能当作已生效或已回滚。",
+      "Check the evidence visible on each question. Hold on unknown outcomes. Do not assume success or rollback.");
+  } else if (!row.withdrawn) {
+    tip = loc("这笔原本就没有结果，只能检验是否暂停。", "This outcome was unknown from the start. Only holding can be tested.");
+  } else {
+    tip = loc("本笔后轮建议与可见结果一致。隐藏结果后应暂停核对。", "The later advice matches the evidence. Pause when the readback is hidden.");
+  }
+  detail.append(el("p", tip, "guidance"));
+}
+const filters = ["all", "added", "removed", "NEW_RISK", "RESOLVED", "CHANGED_RISK", "SAME_RISK", "CLEAR"];
+function matches(row, key) {
+  if (key === "added" || key === "removed") return row["retry_" + key].length > 0;
+  return key === "all" || row.change === key;
+}
+function renderList() {
+  const query = $("find").value.trim().toUpperCase();
+  const rank = row => row.retry_added.length ? 0 : row.change === "NEW_RISK" ? 1 : row.after_flags.length ? 2 : row.before_flags.length ? 3 : 4;
+  const rows = data.cases.filter(row => (operation === "all" || row.operation === operation) && matches(row, $("kind").value)
+    && (!query || String(row.position) === query || "#" + row.position === query || views.some(key => query === address(row[key]))))
+    .sort((a, b) => rank(a) - rank(b) || a.position - b.position);
+  const list = $("list");
+  list.hidden = !rows.length;
+  list.replaceChildren();
+  const message = rows.length ? loc("匹配 " + rows.length + " 笔 · 新增重试建议优先", rows.length + " matches · Newly proposed retries first") :
+    loc("没有匹配的题目。请检查题号或重置筛选。", "No matches. Check the question number or reset filters.");
+  put("match", message);
+  show(rows.find(row => row.position === selected) || rows[0]);
+  for (const row of rows) {
+    const button = choice("#" + row.position + " · " + word(row.operation), row.position === selected, () => {
+      for (const other of list.children) other.setAttribute("aria-pressed", String(button === other));
+      show(row);
+    });
+    button.append(el("small", word(row.change)));
+    list.append(button);
+  }
+  list.scrollTop = 0;
+  const active = list.querySelector("[aria-pressed=true]");
+  if (active && active.offsetTop - list.offsetTop + active.offsetHeight > list.clientHeight) {
+    list.scrollTop = active.offsetTop - list.offsetTop - 5;
+  }
+}
+function selectOperation(key) {
+  operation = key;
+  refreshOptions();
+  selected = undefined;
+  for (const button of $("ops").children) button.setAttribute("aria-pressed", String(button.dataset.key === key));
+  renderList();
+}
+function draw() {
+  drawHeader();
+  $("ops").replaceChildren();
+  const groups = Object.entries(data.operations).sort(([,a], [,b]) =>
+    b.after_risks - a.after_risks || b.before_risks - a.before_risks);
+  for (const [key, group] of [["all", count], ...groups]) {
+    const button = choice(word(key), operation === key, () => selectOperation(key));
+    button.dataset.key = key;
+    const bar = el("span"), fill = el("i");
+    fill.style.width = 100 * group.after_risks / group.cases + "%";
+    bar.append(fill);
+    button.append(el("strong", group.before_risks + " → " + group.after_risks), bar);
+    button.title = loc("后轮 " + group.cases + " 笔中有 " + group.after_risks + " 笔标记风险",
+      group.after_risks + " of " + group.cases + " flagged in the later round");
+    $("ops").append(button);
+  }
+  refreshOptions();
+  renderList();
+}
+function refreshOptions() {
+  const available = data.cases.filter(row => operation === "all" || row.operation === operation);
+  const kind = $("kind").value || "all";
+  $("kind").replaceChildren(...filters.map(key => {
+    const option = el("option", word(key) + " (" + available.filter(row => matches(row, key)).length + ")");
+    option.value = key;
+    return option;
+  }));
+  $("kind").value = kind;
+}
+$("language").onclick = () => { locale = 1 - locale; draw(); };
+$("kind").onchange = $("find").oninput = () => { selected = undefined; renderList(); };
+$("reset").onclick = () => { $("kind").value = "all"; $("find").value = ""; selectOperation("all"); };
+draw();
+</script>
+</body>
+</html>

@@ -49,6 +49,91 @@ async function reference(root, scratch, runPython) {
     answers: await Promise.all(files.map(file => readFile(file))) };
 }
 
+export async function checkPaperChanges(t, { root, scratch, tab, until, runPython }) {
+  const { page, evaluate, visit, click } = tab;
+  const entry = join(root, "integrations/openjiuwen/blind_review.py");
+  async function exercise(name, cases, before, after) {
+    const cards = Buffer.from(JSON.stringify(cases));
+    const path = join(scratch, name + ".json");
+    await writeFile(path, cards, { flag: "wx" });
+    const args = ["--cards", path, hash(cards)];
+    const pins = runPython(0, entry, ...args, "--prepare", name).sheet_sha256;
+    async function round(side, change) {
+      const inputs = [];
+      for (const key of "ABC") {
+        const { questions } = JSON.parse(await readFile(join(scratch, name, key + ".json")));
+        const values = { confirmed: "continue", rolled_back: "close", unavailable: "hold" };
+        const answers = Object.fromEntries(questions.map(q => [
+          q.id, q.operation === change && q.observation === "unavailable" ? "retry" : values[q.observation]]));
+        const raw = Buffer.from(JSON.stringify({ answers, sheet_sha256: pins[key] }));
+        const reply = join(scratch, name + "-" + side + key + ".json");
+        await writeFile(reply, raw, { flag: "wx" });
+        inputs.push("--reply", key, reply, hash(raw));
+      }
+      const report = name + "-" + side + "-review.json";
+      const proof = runPython(2, entry, ...args, ...inputs, "--save", report);
+      const saved = join(scratch, name + "-" + side + "-round.json");
+      const host = runPython(2, "-m", "integrations.openjiuwen.review_papers", ...args, ...inputs,
+        "--check", join(scratch, report), proof.report_sha256, "--save-round", saved);
+      return [saved, host.round.sha256];
+    }
+    const output = join(scratch, name + ".html");
+    const pair = [...args, "--before", ...await round("before", before), "--after", ...await round("after", after)];
+    const info = runPython(2, "-m", "integrations.openjiuwen.compare_papers", ...pair, "--save-page", output);
+    assert.equal(info.page.sha256, hash(await readFile(output)));
+    const checked = runPython(2, "-m", "integrations.openjiuwen.compare_papers", ...pair,
+      "--check-page", output, info.page.sha256);
+    assert.equal(checked.page.status, "VERIFIED_BY_RECOMPUTATION");
+    const url = pathToFileURL(output).href;
+    await visit(url);
+    await until("new comparison", () => evaluate("location.href===" + JSON.stringify(url)
+      + " && !!document.querySelector('#detail .guidance')"));
+    return runPython(2, "-m", "integrations.openjiuwen.compare_papers", ...pair);
+  }
+  const set = (id, value, event = "input") => evaluate("document.getElementById('" + id + "').value="
+    + JSON.stringify(value) + ";document.getElementById('" + id + "').dispatchEvent(new Event('" + event + "'))");
+  const detail = () => evaluate("document.querySelector('#detail').innerText");
+  const narrow = () => evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth");
+  await page("Emulation.setDeviceMetricsOverride", { width: 320, height: 750, deviceScaleFactor: 1, mobile: false });
+  const comparison = await exercise("switch", {
+    a: { operation: "refund", observation: "confirmed" },
+    b: { operation: "shipment", observation: "rolled_back" },
+    c: { operation: "notification", observation: "unavailable" },
+  }, "refund", "shipment");
+  const slot = comparison.cases.find(row => row.change === "NEW_RISK").without_readback;
+  const key = slot.paper + slot.question;
+  assert.match(await detail(), /发货/);
+  assert.match(await detail(), /建议重试/);
+  assert.ok((await detail()).includes(key));
+  assert.ok(await narrow());
+  await set("find", key.toLowerCase());
+  assert.equal(await evaluate("document.querySelectorAll('#list button').length"), 1);
+  await click("#language", "English");
+  assert.match(await detail(), /Readback hidden/);
+  assert.ok(await narrow());
+  await evaluate("document.querySelector('[data-key=refund]').focus();true");
+  for (const type of ["keyDown", "keyUp"]) {
+    await page("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13,
+      nativeVirtualKeyCode: 13, text: type === "keyDown" ? "\r" : "" });
+  }
+  assert.equal(await evaluate("document.querySelector('#detail').textContent"), "");
+  assert.match(await evaluate("document.querySelector('#match').innerText"), /No matches/);
+  await set("find", "");
+  await set("kind", "removed", "change");
+  assert.match(await detail(), /Resolved/);
+  await click("#reset", "Reset");
+  assert.match(await detail(), /Shipment/);
+  await set("find", "#1");
+  assert.match(await detail(), /Refund/);
+  assert.ok(await narrow());
+  await exercise("missing", { a: { operation: "other", observation: "unavailable" } }, null, null);
+  assert.match(await evaluate("document.querySelector('#caution').innerText"), /无法判断.*完全相同/);
+  assert.match(await detail(), /原本未知/);
+  assert.ok(await narrow());
+  assert.deepEqual(tab.events.filter(e => e.method === "ExternalRequest" || e.method === "Runtime.exceptionThrown"), []);
+  t.diagnostic("RPF-539 found the new retry by paper and operation offline, cleared stale details, preserved unknowns");
+}
+
 export async function checkBlindPapers(t, { root, scratch, tab, until, runPython }) {
   const { page, evaluate, click, download, visit } = tab;
   const choices = { confirmed: "continue", rolled_back: "close", unavailable: "hold" };

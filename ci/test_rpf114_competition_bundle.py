@@ -54,6 +54,8 @@ ROUND_FILE = "integrations/openjiuwen/paper_round.py"
 ROUND_MEMBERS = {"app/" + ROUND_FILE, "source/" + ROUND_FILE}
 PAPER_COMPARISON = "integrations/openjiuwen/compare_papers.py"
 PAPER_COMPARISON_MEMBERS = {"app/" + PAPER_COMPARISON, "source/" + PAPER_COMPARISON}
+CHANGE_PAGE = "integrations/openjiuwen/paper_changes.html"
+CHANGE_PAGES = {"app/" + CHANGE_PAGE, "source/" + CHANGE_PAGE}
 HISTORY_FILE = "integrations/openjiuwen/request_history.py"
 HISTORY_MEMBERS = {"app/" + HISTORY_FILE, "source/" + HISTORY_FILE}
 SERIES_FILE = "integrations/openjiuwen/investigate_series.py"
@@ -120,7 +122,7 @@ def member_admitted(name, mode):
                  or name in BRIEF_MEMBERS or name in COMPARISON_MEMBERS or name in (REVIEW_TEMPLATE, VERSION_TEMPLATE, PEER_TEMPLATE)
                  or name in HISTORY_MEMBERS or name in SERIES_MEMBERS or name in ANSWER_MEMBERS or name in PEER_TOOL_MEMBERS
                  or name in REFUND_MEMBERS or name in PAPER_MEMBERS or name in ROUND_MEMBERS
-                 or name in PAPER_COMPARISON_MEMBERS
+                 or name in PAPER_COMPARISON_MEMBERS or name in CHANGE_PAGES
                  or APP.fullmatch(name) is not None or SOURCE.fullmatch(name) is not None)
             and stat.S_ISREG(mode) and not mode & 0o111)
 
@@ -252,7 +254,15 @@ def check_refund_members(files):
 
 
 def check_answer_members(files):
-    needs_comparison = bool(PAPER_COMPARISON_MEMBERS & files.keys()) or any(
+    needs_page = bool(CHANGE_PAGES & files.keys()) or any(
+        b"paper_changes.html" in files.get(name, b"") for name in PAPER_COMPARISON_MEMBERS)
+    if needs_page:
+        if not CHANGE_PAGES <= files.keys():
+            raise ValueError("CHANGE_PAGE_MISSING")
+        template = files["app/" + CHANGE_PAGE]
+        if template.count(b"<!--comparison-->") != 1 or template != files["source/" + CHANGE_PAGE]:
+            raise ValueError("CHANGE_PAGE_MISMATCH")
+    needs_comparison = needs_page or bool(PAPER_COMPARISON_MEMBERS & files.keys()) or any(
         b"compare_papers" in files.get(prefix + "START_HERE.zh-CN.md", b"") for prefix in ("", "app/"))
     if needs_comparison:
         if not PAPER_COMPARISON_MEMBERS <= files.keys():
@@ -678,6 +688,26 @@ class AdmissionTests(unittest.TestCase):
             check_answer_members(full | dict.fromkeys(ROUND_MEMBERS, b""))
         with self.assertRaisesRegex(ValueError, "^PAPER_MEMBERS$"):
             check_answer_members({k: v for k, v in full.items() if k not in PAPER_MEMBERS})
+
+    def test_change_page_pair_follows_the_reader_and_rejects_incomplete_templates(self):
+        old = dict.fromkeys(ROUND_MEMBERS | PAPER_MEMBERS | PEER_TOOL_MEMBERS | ANSWER_MEMBERS | BATCH_MEMBERS, b"old")
+        reader = old | dict.fromkeys(PAPER_COMPARISON_MEMBERS, b"paper_changes.html")
+        both = reader | dict.fromkeys(CHANGE_PAGES, b"<!--comparison-->")
+        check_answer_members(both)
+        with self.assertRaisesRegex(ValueError, "^CHANGE_PAGE_MISSING$"):
+            check_answer_members(reader)
+        with self.assertRaisesRegex(ValueError, "^PAPER_COMPARISON_MEMBERS$"):
+            check_answer_members({k: v for k, v in both.items() if k not in PAPER_COMPARISON_MEMBERS})
+        for name in CHANGE_PAGES:
+            self.assertTrue(member_admitted(name, stat.S_IFREG | 0o644))
+            self.assertFalse(member_admitted(name + ".bak", stat.S_IFREG | 0o644))
+            with self.assertRaisesRegex(ValueError, "^CHANGE_PAGE_MISSING$"):
+                check_answer_members({k: v for k, v in both.items() if k != name})
+            with self.assertRaisesRegex(ValueError, "^CHANGE_PAGE_MISMATCH$"):
+                check_answer_members(both | {name: b"changed<!--comparison-->"})
+        for raw in (b"", b"<!--comparison-->" * 2):
+            with self.assertRaisesRegex(ValueError, "^CHANGE_PAGE_MISMATCH$"):
+                check_answer_members(reader | dict.fromkeys(CHANGE_PAGES, raw))
 
     def test_paper_comparison_requires_both_sources_and_the_round_reader(self):
         old = dict.fromkeys(ROUND_MEMBERS | PAPER_MEMBERS | PEER_TOOL_MEMBERS | ANSWER_MEMBERS | BATCH_MEMBERS, b"old")
