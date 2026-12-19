@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Read-only peer advice comparison. The host supplies already verified decisions.
 
 This module has no RunProof imports. Only make_tool() needs openJiuwen.
@@ -51,6 +52,98 @@ def compare(expected, replies):
         "disagreements": sum(row["comparison"] == "DISAGREEMENT" for row in cases),
         "repeated_mistakes": sum(bool(row["repeated_replies"]) for row in cases),
     }
+
+
+def _majority(actions, positions, supported):
+    """Strict majority of the specified file positions. Never use it to select a write."""
+    if len(positions) == 1:
+        return {"action": None, "positions": [], "finding": "ONE_FILE"}
+    for i in positions:
+        action = actions[i - 1]
+        votes = [j for j in positions if actions[j - 1] == action]
+        if len(votes) * 2 > len(positions):
+            return {"action": action, "positions": votes,
+                    "finding": "MATCH" if action == supported else "UNSUPPORTED"}
+    return {"action": None, "positions": [], "finding": "NO_MAJORITY"}
+
+
+def _audit(expected, replies, pins):
+    """Show what a majority rule would miss, then remove only byte-identical copies."""
+    result = compare(expected, replies)
+    all_positions = list(range(1, len(replies) + 1))
+    first_copies = [i for i, pin in enumerate(pins, 1) if pin not in pins[:i - 1]]
+    totals = dict(any_retry=0, majority_retry=0, unsupported_majority=0, no_match=0, copy_sensitive=0)
+    for case in result["cases"]:
+        key = case["id"]
+        actions = [reply[key] for reply in replies]
+        original = _majority(actions, all_positions, expected[key])
+        distinct = _majority(actions, first_copies, expected[key])
+        no_match = len(case["unsupported_replies"]) == len(replies)
+        changed = original["action"] != distinct["action"]
+        case.update(majority=original, distinct_majority=distinct, no_match=no_match, copy_sensitive=changed)
+        totals["any_retry"] += bool(case["retry_replies"])
+        totals["majority_retry"] += original["action"] == "retry"
+        totals["unsupported_majority"] += original["finding"] == "UNSUPPORTED"
+        totals["no_match"] += no_match
+        totals["copy_sensitive"] += changed
+    return result | {"schema": "runproof-retry-audit/v1", "status": "ADVICE_AUDITED",
+                     "reply_sha256": pins, "distinct_positions": first_copies, "counts": totals}
+
+
+def _audit_summary(result, locale):
+    import sys
+
+    zh = locale == "zh-CN"
+
+    def show(message):
+        print(message, file=sys.stderr)
+
+    def positions(values):
+        return ", ".join(f"#{i}" for i in values) or "—"
+
+    def majority(item):
+        if item["finding"] == "ONE_FILE":
+            return "仅一份，无法比较" if zh else "one file, no comparison"
+        if item["action"] is None:
+            return "无多数" if zh else "no majority"
+        action = item["action"]
+        if zh:
+            action = {"hold": "暂停", "retry": "重试", "close": "结案", "continue": "继续"}[action]
+        return f"{action} ({positions(item['positions'])})"
+
+    if result["status"] == "REJECTED":
+        show(f"{result['input']} · {result['reason']}")
+        show("核对原件和独立取得的指纹，暂停写入。" if zh else
+             "Check the originals and independently obtained digests. Pause writes.")
+        return
+    counts = result["counts"]
+    if result["status"] == "AUDIT_RECOMPUTED":
+        show("报告已从原件重算吻合。" if zh else "The report matches recomputation from the originals.")
+    if zh:
+        show(f"共 {len(result['cases'])} 笔。有人建议重试 {counts['any_retry']} 笔，多数建议重试 "
+             f"{counts['majority_retry']} 笔。多数意见与参考不符 {counts['unsupported_majority']} 笔。")
+    else:
+        show(f"{len(result['cases'])} requests. Any retry: {counts['any_retry']}. "
+             f"Majority retry: {counts['majority_retry']}. Unsupported majority: {counts['unsupported_majority']}.")
+    if result["identical_replies"]:
+        show(("相同字节只保留首份后，参与对照的位置 " if zh else "After retaining the first copy of each file: ")
+             + positions(result["distinct_positions"]))
+    for row in result["cases"]:
+        if not row["unsupported_replies"] and not row["copy_sensitive"]:
+            continue
+        notes = [("多数意见 " if zh else "Majority: ") + majority(row["majority"])]
+        if row["copy_sensitive"]:
+            notes.append(("相同文件只算一次后 " if zh else "Counting identical files once: ")
+                         + majority(row["distinct_majority"]))
+        if row["retry_replies"]:
+            notes.append(("建议重试 " if zh else "Retry proposed by ") + positions(row["retry_replies"]))
+        if row["no_match"]:
+            notes.append("没有一份符合参考" if zh else "No reply matches the reference")
+        elif row["unsupported_replies"]:
+            notes.append(("不符 " if zh else "Unsupported: ") + positions(row["unsupported_replies"]))
+        show(row["id"] + " · " + " · ".join(notes))
+    show("仅核对建议。文件不同不证明来源独立，多数意见不能批准重试。" if zh else
+         "Advice only. Different files do not prove independent sources. A majority cannot authorize a retry.")
 
 
 ROLES = ("baseline", "candidate", "retest")
@@ -225,9 +318,21 @@ def main(argv=None):
                         help="recompute a saved version comparison from the same originals in the same order")
     parser.add_argument("--current", nargs=2, action="append", metavar=("FILE", "SHA256"),
                         help="after --check-versions, grade only this new action map for the exit code")
+    parser.add_argument("--audit", action="count", default=0,
+                        help="test a hypothetical majority against the reference, with and without identical files")
+    parser.add_argument("--check-audit", nargs=2, action="append", metavar=("FILE", "SHA256"),
+                        help="recompute a saved retry audit from the same originals in order")
+    parser.add_argument("--summary", choices=("zh-CN", "en-US"), action="append",
+                        help="explain an audit on stderr, keeping JSON on stdout")
     args = parser.parse_args(argv)
+    audit = bool(args.audit or args.check_audit)
     slot = "reference"
     try:
+        if (args.audit + len(args.check_audit or []) > 1
+                or (audit and (args.versions or args.check_versions or args.current))
+                or (args.summary and (not audit or len(args.summary) != 1))):
+            slot = "audit"
+            raise ValueError("AUDIT_MODE")
         if (args.versions > 1 or len(args.check_versions or []) > 1 or len(args.current or []) > 1
                 or (args.versions and args.check_versions) or (args.current and not args.check_versions)):
             slot = "versions"
@@ -250,7 +355,9 @@ def main(argv=None):
             _validate_reply(expected, reply)
             replies.append(reply)
         pins = [pin for _, pin in args.reply]
-        if args.versions or args.check_versions:
+        if audit:
+            result = _audit(expected, replies, pins)
+        elif args.versions or args.check_versions:
             result = _versions(expected, replies, pins)
         else:
             result = compare(expected, replies) | {"reply_sha256": pins}
@@ -259,14 +366,16 @@ def main(argv=None):
             "identical_replies": [i for i, pin in enumerate(pins, 1) if pins.count(pin) > 1],
             "issuer": "NOT_ESTABLISHED",
         }
-        if args.check_versions:
-            slot = "versions"
-            source, proof = args.check_versions[0]
+        if args.check_audit or args.check_versions:
+            slot = "audit" if audit else "versions"
+            source, proof = (args.check_audit or args.check_versions)[0]
             saved, _ = _load_pinned(source, proof)
             # Compare every field, including JSON types. Input byte identity is checked separately.
             if _json(saved) != _json(result):
-                raise ValueError("VERSION_MISMATCH")
-            if args.current:
+                raise ValueError("AUDIT_MISMATCH" if audit else "VERSION_MISMATCH")
+            if audit:
+                result |= {"status": "AUDIT_RECOMPUTED", "audit_sha256": proof}
+            elif args.current:
                 slot = "current"
                 result = _regression(expected, replies, result, proof, args.current[0])
             else:
@@ -275,6 +384,8 @@ def main(argv=None):
     except (OSError, ValueError, RecursionError) as error:
         result = {"status": "REJECTED", "input": slot, "reason": _reason(error), "writes_authorized": False}
         code = 3
+    if args.summary:
+        _audit_summary(result, args.summary[0])
     print(_json(result))
     return code
 

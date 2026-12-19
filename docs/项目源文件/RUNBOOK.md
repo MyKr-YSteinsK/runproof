@@ -481,6 +481,32 @@ $inputs = @($refundFolder, '--expect-report-sha256', $refundReportPin, '--config
 
 看到 `review.status` 为 `VERIFIED_BY_RECOMPUTATION` 后，再离线打开报告。核对 `recovered.sha256` 与原第 3 份的独立指纹。想恢复前两份时把编号改成 1 或 2 并换输出文件名。如只在工作台重建，选择「核对复核页或改版报告」。这一步只比对内置题面和记录。三份并列报告不可用于改版复测。
 
+### 多数意见会带来哪些重试
+
+两个助手都说“再发一次”，第三个却说“先核对”。如果前两份回答是同一个文件，去掉副本以后就没有多数了。先查原请求号下的业务证据，再用[单文件工具](../../integrations/openjiuwen/peer_risk.py)核对建议。准备方式见[独立核对多份建议](#独立核对多份建议)。
+
+例如，维护者只读核对后仍无法确认邮件是否送达，参考动作是 `{"mail-27":"hold"}`。第一份和第二份均为 `{"mail-27":"retry"}`，第三份为 `{"mail-27":"hold"}`。将三个文件及参考文件放在工具旁。用此前独立拿到的原件指纹，按原顺序核对。
+
+```powershell
+$hostPin = Read-Host '宿主依据的 SHA-256'
+$firstPin = Read-Host '第一份建议的 SHA-256'
+$secondPin = Read-Host '第二份建议的 SHA-256'
+$thirdPin = Read-Host '第三份建议的 SHA-256'
+$inputs = @('--reference','host.json',$hostPin,'--reply','first.json',$firstPin,
+            '--reply','second.json',$secondPin,'--reply','third.json',$thirdPin)
+& $py -I -S -B -X utf8 peer_risk.py --audit @inputs --summary zh-CN
+```
+
+| 要查的事 | 读报告时看哪里 |
+|---|---|
+| 谁建议重试 | 每笔的 `retry_replies` 是输入位置，从 1 开始。少数人提出的重试也会出现。 |
+| 照多数意见做会怎样 | `majority` 是严格过半的动作。与参考不符时标为 `UNSUPPORTED`。没人答对看 `no_match`。 |
+| 复制文件改变了什么 | `distinct_positions` 保留同字节文件的首份，`distinct_majority` 是重新计算的结果。仅一份为 `ONE_FILE`，没有过半为 `NO_MAJORITY`。改一个空格就会改变指纹，文件不同不能证明作者不同。 |
+
+`counts` 的各项按请求计数，彼此可重叠。同一笔有人提议重试且多数也提议重试，仍然只有一笔。若只有两份建议，省去第三组 `--reply`。有有效 JSON 且退出 2 表示存在不符，退出 0 表示都符合。退出 3 表示拒收。参数用法错误也可能退出 2 但没有有效报告，须先检查状态与输出。
+
+独立复核时，用 `--check-audit report.json $reportPin` 替换 `--audit`，保留原始输入顺序及另行核实的报告指纹。状态 `AUDIT_RECOMPUTED` 仅表示报告从这些原件重算吻合。不要用建议代替业务读回，也不要据此批准重试。
+
 ### 独立核对多份建议
 
 已有其他项目的 JSON 文件时，可在「试判六次超时」中选「其他项目」，或打开本机 `/effectwitness/workbench?view=decisions&mode=project`。先选择维护者独立核实的参考文件，再选择两份或三份答卷。各文件的 SHA-256 均须从可信渠道单独取得。按「建议重试」「重复误判」筛选，输入请求编号可进一步缩小范围。

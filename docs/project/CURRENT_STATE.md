@@ -29,6 +29,12 @@
 
 ## 验收与交付
 
+### RPF-527
+
+[#416](https://github.com/MyKr-YSteinsK/runproof/issues/416) 维护者能[核对盲从多数会带来的重试](../项目源文件/RUNBOOK.md#多数意见会带来哪些重试)。三份合成答卷中，重复文件让再发一次邮件显得占多数，按原始字节只计一次就变成平票。另一笔只有一份提出重试，同样保留。参考由维护者依据独立证据预先确定。结果不证明作者、实际重发或写入权限。
+
+本机 189 项相关测试通过。官方 Hub CLI 本地校验与打包通过。WorkSwarm 0.2.10 从隔离目录导入的 7 个文件均与候选吻合，独立检查 408 种组合和 16 次命令。只用合成文件，未上传。上游已提交[本地技能类型识别反馈](https://github.com/openJiuwen-ai/jiuwenswarm/issues/16366)。[本机记录](../项目源文件/HANDOFF_INDEX.md#多数意见审查与社区复核)。上轮 `2c831e502c130a5cd2d753ab86b790498f2d8852` 的[产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50459997662) 1,051 项通过，[Canonical Gate](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50459997668) 必需 987 项无缺口。
+
 ### RPF-526
 
 [#415](https://github.com/MyKr-YSteinsK/runproof/issues/415) [解压后核对失败](../项目源文件/RUNBOOK.md#解压后核对失败)时，终端现在指出出错的组、应选的目录层级、缺件指纹和多出来的文件。仅当两组原件都核验通过、报告与反向重算的字节完全相同时才提示方向相反。本次仍拒收，需与交接人确认顺序。只把目录指反时，先核对目录和记录指纹的配对。

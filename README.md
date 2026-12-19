@@ -4,6 +4,8 @@
 
 An **Agent Reliability** project for tool calls that change business state. A refund tool times out. The refund may have gone through, rolled back, or still be unconfirmed. RunProof shows what an independent readback could establish at the time, who decided whether to proceed, and which evidence the next operator can verify.
 
+**Two agents recommend a retry. Should you act?** [Audit the proposals with one Python file](docs/项目源文件/RUNBOOK.md#多数意见会带来哪些重试). Find unsupported majorities and missed cases, then check whether the majority disappears after counting identical files once.
+
 ## See the three outcomes
 
 [Run consecutive synthetic refunds](docs/项目源文件/RUNBOOK.md#连续处理合成退款) in one offline openJiuwen process. Choose when a receipt is unavailable, watch an unsafe follow-up get blocked, then recheck the originals and filter the report for requests that need a person. [Share only decision-time facts](docs/项目源文件/RUNBOOK.md#请其他-agent-复核本批决策) for an independent response.

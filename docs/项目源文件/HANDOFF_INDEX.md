@@ -2,6 +2,14 @@
 
 从 [当前状态](../project/CURRENT_STATE.md) 读取主线检查、已验收能力和下一轮工作。首次接手先查 [根规则](../../AGENTS.md)。现行采证和历史版本的来源见 [阶段报告](../project/STAGE_CLOSEOUT.md#2026-12-10-收口) 和 [维护归档](../history/MAINTENANCE_ARCHIVE.md)。
 
+## 多数意见审查与社区复核
+
+[核对方法](RUNBOOK.md#多数意见会带来哪些重试) · [RPF-527](https://github.com/MyKr-YSteinsK/runproof/issues/416) · [官方问题 #16366](https://github.com/openJiuwen-ai/jiuwenswarm/issues/16366)。证据相对本机 `.local/rpf-527/`。
+
+- `before-peer.json`、`after-peer.json` 和 `focused.log` 保留原输出、假设性多数和边界用例。
+- `cli-index.json`、`baseline-result.json`、`taxonomy-result.json` 与 `community-receipt.json` 对应官方 CLI 源码身份、WorkSwarm 对照与外仓回读。
+- `load1/verified.json` 和 `roundtrip.json` 保留校验、安装文件指纹、408 种对照和独立命令。本机候选目录为 `.local/agentichub-review-20261219/`。未上传 Agentic Hub。
+
 ## 离线核对失败排查
 
 [操作手册](RUNBOOK.md#解压后核对失败) · [RPF-526](https://github.com/MyKr-YSteinsK/runproof/issues/415)。以下位置相对本机 `.local/rpf-526/`。

@@ -1029,6 +1029,105 @@ class CompetitionStartupTests(unittest.TestCase):
         self.assertEqual(result["issuer"], "NOT_ESTABLISHED")
         self.assertEqual(cli(reference + good * 2, 0)["differences"], 0)
 
+    def test_retry_audit_checks_every_action_combination_against_the_reference(self):
+        from itertools import product
+        from integrations.openjiuwen.peer_risk import _audit
+
+        actions = ("continue", "hold", "close", "retry")
+        for count in (2, 3):
+            for expected in actions[:3]:
+                for choices in product(actions, repeat=count):
+                    replies = [{"case": choice} for choice in choices]
+                    result = _audit({"case": expected}, replies, [str(i)*64 for i in range(count)])
+                    row, = result["cases"]
+                    majority = next((a for a in actions if choices.count(a) >= 2), None)
+                    self.assertEqual(row["majority"]["action"], majority)
+                    self.assertEqual(row["majority"]["positions"],
+                                     [i for i, a in enumerate(choices, 1) if a == majority])
+                    self.assertEqual(row["majority"], row["distinct_majority"])
+                    self.assertEqual(result["counts"], {
+                        "any_retry": int("retry" in choices), "majority_retry": int(majority == "retry"),
+                        "unsupported_majority": int(majority is not None and majority != expected),
+                        "no_match": int(expected not in choices), "copy_sensitive": 0,
+                    })
+                    self.assertEqual(result["differences"], int(any(a != expected for a in choices)))
+                    self.assertIs(result["writes_authorized"], False)
+
+    def test_retry_audit_removes_only_identical_files_and_keeps_original_positions(self):
+        file, cli, ref, retry = self.peer_files()
+        correct = ["--reply", *file("other", b'{"shipment-18":"hold"}')]
+        altered = ["--reply", *file("space", b'{"shipment-18": "retry"}')]
+        ordinary = cli([*ref, *retry, *correct, *retry], 2)
+        self.assertNotIn("counts", ordinary)
+        risk = cli(["--audit", *ref, *retry, *correct, *retry], 2)
+        self.assertEqual(risk["distinct_positions"], [1, 2])
+        self.assertEqual(risk["counts"]["copy_sensitive"], 1)
+        case, = risk["cases"]
+        self.assertEqual(case["majority"], {"action": "retry", "positions": [1, 3], "finding": "UNSUPPORTED"})
+        self.assertEqual(case["distinct_majority"]["finding"], "NO_MAJORITY")
+        independent_bytes = cli(["--audit", *ref, *retry, *correct, *altered], 2)
+        self.assertEqual(independent_bytes["issuer"], "NOT_ESTABLISHED")
+        self.assertEqual(independent_bytes["counts"]["copy_sensitive"], 0)
+        self.assertEqual(independent_bytes["distinct_positions"], [1, 2, 3])
+        for repeated, code in ((retry, 2), (correct, 0)):
+            one = cli(["--audit", *ref, *repeated, *repeated], code)
+            self.assertEqual(one["cases"][0]["distinct_majority"]["finding"], "ONE_FILE")
+            self.assertIsNone(one["cases"][0]["distinct_majority"]["action"])
+
+    def test_retry_audit_recomputes_the_report_and_rejects_rehashed_edits(self):
+        file, cli, ref, retry = self.peer_files()
+        other = ["--reply", *file("other", b'{"shipment-18":"close"}')]
+        args = ref + retry + other
+        saved = cli(["--audit", *args], 2)
+        pin = file("review", canonical(saved))
+        proof = ["--check-audit", *pin]
+        checked = cli([*args, *proof], 2)
+        self.assertEqual(checked, saved | {"status": "AUDIT_RECOMPUTED", "audit_sha256": pin[1]})
+        for edit in (saved | {"differences": 0}, saved | {"writes_authorized": 0},
+                     saved | {"reply_sha256": saved["reply_sha256"][::-1]}):
+            pair = file("wrong", canonical(edit))
+            self.assertEqual(cli([*args, "--check-audit", *pair], 3)["reason"], "AUDIT_MISMATCH")
+        self.assertEqual(cli([*ref, *other, *retry, *proof], 3)["reason"], "AUDIT_MISMATCH")
+        self.assertEqual(cli([*args, "--check-audit", pin[0], "0"*64], 3)["reason"], "DIGEST_MISMATCH")
+        for mix in (["--versions"], ["--audit"], proof, ["--current", *pin], ["--check-versions", *pin],
+                    ["--summary", "en-US", "--summary", "zh-CN"]):
+            self.assertEqual(cli([*args, *proof, *mix], 3)["reason"], "AUDIT_MODE")
+
+    def test_retry_audit_explains_minority_risk_in_both_languages_without_changing_json(self):
+        file, cli, ref, retry = self.peer_files()
+        good = ["--reply", *file("other", b'{"shipment-18":"hold"}')]
+        args = ["--audit", *ref, *good, *good, *retry]
+        expected = cli(args, 2)
+        self.assertEqual(expected["counts"]["majority_retry"], 0)
+        self.assertEqual(expected["counts"]["any_retry"], 1)
+        for locale, label in (("zh-CN", "建议重试 #3"), ("en-US", "Retry proposed by #3")):
+            proc = subprocess.run([sys.executable, "-I", "-S", "-B", "-X", "utf8", "peer_risk.py",
+                                   *args, "--summary", locale], cwd=self.root / "external consumer",
+                                  capture_output=True, timeout=10)
+            self.assertEqual((proc.returncode, strict(proc.stdout)), (2, expected))
+            self.assertIn(label, proc.stderr.decode("utf-8"))
+            self.assertNotIn(str(self.root), proc.stderr.decode("utf-8"))
+
+    def test_retry_audit_round_trips_maximum_cases_and_fails_closed_on_wrong_inputs(self):
+        import json
+        file, cli, ref, retry = self.peer_files()
+        expected = {str(i).zfill(96): "continue" for i in range(128)}
+        batch = ["--reference", *file("refs", canonical(expected))]
+        replies = []
+        for i in range(3):
+            reply = json.dumps(dict.fromkeys(expected, "retry")).encode() + b" " * i
+            replies.extend(["--reply", *file(str(i), reply)])
+        audit = cli(["--audit", *batch, *replies], 2)
+        self.assertEqual(audit["counts"]["majority_retry"], 128)
+        proof = file("report", canonical(audit))
+        self.assertEqual(cli([*batch, *replies, "--check-audit", *proof], 2)["differences"], 128)
+        for bad in (file("dup", b'{"shipment-18":"hold","shipment-18":"retry"}'),
+                    file("wrong", b'{"other":"retry"}'), file("privilege", b'{"shipment-18":"approve"}'),
+                    [retry[1], "f"*64]):
+            result = cli(["--audit", *ref, *retry, "--reply", *bad], 3)
+            self.assertNotIn("counts", result)
+            self.assertEqual(result["input"], "reply_2")
+
     def test_portable_versions_show_a_new_retry_under_an_equal_score_and_a_recurrence(self):
         file, cli, _, _ = self.peer_files()
         reference = ["--reference", *file("ref.json", b'{"b":"close","a":"hold"}')]

@@ -32,6 +32,7 @@
 | [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk) | 可选 `mcp 1.30.0`，MIT。为 JiuwenSwarm 提供本地只读工具通信。[依赖](../../integrations/jiuwenswarm/requirements.txt) |
 | [浏览器依赖](https://github.com/facebook/react) | Web 包随附 React 19.1.1、React DOM 19.1.1 和 Scheduler 0.26.0 的 MIT 声明。用于界面组件、浏览器渲染和任务调度。[版本锁](../../package-lock.json) · 包内 `LICENSES.md` |
 | 本轮新增 | [建议比对工具](../../integrations/openjiuwen/peer_risk.py)及[调用示例](../项目源文件/RUNBOOK.md#独立核对多份建议)由本仓库提供。核心比较只用标准库，原生适配使用 openJiuwen 的工具接口。独立核对仍由宿主掌握。 |
+| 独立复用 | [多数意见审查](../项目源文件/RUNBOOK.md#多数意见会带来哪些重试)在 WorkSwarm 0.2.10 实际导入后，独立 Python 重放合成邮件、工单和退款建议。Hub 本地 [CLI](https://github.com/openJiuwen-ai/skillhub/tree/61ea0c7d41e9e0838134c0d810982256871005d8/cli) 仅用于校验打包，未随资产分发。[上游反馈](https://github.com/openJiuwen-ai/jiuwenswarm/issues/16366) 可查新旧标识对照。 |
 
 上表区分主要运行依赖与本仓库的贡献，未穷举开发工具和传递依赖。项目根目录尚无已登记的项目许可。最终送审范围、有效代码占比、通用库统计口径和作者声明仍待核对。视频和提交包分别按[当前参赛计划](../项目源文件/UPGRADE_REVIEW.md)核查。
 
