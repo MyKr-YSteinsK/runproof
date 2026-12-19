@@ -2,6 +2,14 @@
 
 从 [当前状态](../project/CURRENT_STATE.md) 读取主线检查、已验收能力和下一轮工作。首次接手先查 [根规则](../../AGENTS.md)。现行采证和历史版本的来源见 [阶段报告](../project/STAGE_CLOSEOUT.md#2026-12-10-收口) 和 [维护归档](../history/MAINTENANCE_ARCHIVE.md)。
 
+## 离线核对失败排查
+
+[操作手册](RUNBOOK.md#解压后核对失败) · [RPF-526](https://github.com/MyKr-YSteinsK/runproof/issues/415)。以下位置相对本机 `.local/rpf-526/`。
+
+- `probe.py` 从上批已核对的三个合成 ZIP 生成副本。`before.json` 和 `verified.json` 保存 19 种情况的中英文命令、输入指纹、标准输出摘要、提示与退出码。
+- `focused.log`、`python.log`、`docs.log` 记录回归和文档检查。`packages-pending-final.json` 定位两个新接收目录，`web.json` 和 `review.json` 保存相同命令的复核结果。
+- `delivery.json` 和 `evidence-index.json` 定位实际提交、产品 CI、Canonical 同次覆盖原件与本机文件。
+
 ## 整组下载与离线核对
 
 [操作手册](RUNBOOK.md#下载整组原件) · [RPF-525](https://github.com/MyKr-YSteinsK/runproof/issues/414)。以下位置相对本机 `.local/rpf-525/`。

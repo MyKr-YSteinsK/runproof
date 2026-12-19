@@ -1221,6 +1221,95 @@ class ConfigFollowUpTests(unittest.TestCase):
             self.assertEqual((code, rejected["reason"]), (3, "REPORT_RECOMPUTATION_MISMATCH"))
             self.assertNotIn("report", rejected)
 
+    def test_receive_summary_explains_flat_folder_and_locates_bad_comparison_side(self):
+        a = self.review_folder("left", [self.good])
+        b = self.review_folder("right", [self.later])
+        (b[1] / "nested").mkdir()
+        for locale, hint in (("zh-CN", "单层目录"), ("en-US", "flat folder")):
+            code, result, message = self.receive_files([b[0], self.args[4]], [], "--folder", str(b[1]),
+                                                      "--summary", locale)
+            self.assertEqual((code, result), (3, {"status": "REJECTED", "reason": "INVALID_FOLDER_ENTRY"}))
+            self.assertIn(hint, message)
+            self.assertIn("--folder", message)
+            for left, right, side in ((a, b, "B"), (b, a, "A")):
+                status, rejection, summary = self.compare_reviews(left, right, "--summary", locale)
+                self.assertEqual((status, rejection), (code, result))
+                self.assertIn(side + " INVALID_FOLDER_ENTRY", summary)
+                self.assertIn(hint, summary)
+                self.assertIn("difference.json", summary)
+                self.assertNotIn(str(self.folder), summary)
+
+    def test_review_diff_summary_names_unlisted_and_duplicate_files_without_path_or_control_text(self):
+        a = self.review_folder("left", [self.good])
+        b = self.review_folder("right", [self.good, self.later])
+        (b[1] / "z-copy").write_bytes((b[1] / "2.data").read_bytes())
+        (b[1] / "x\u202e.json").write_bytes(b"unlisted")
+        (b[1] / "large").write_bytes(b"x" * (save_followup.MAX_ARTIFACT_BYTES + 1))
+        plain = self.compare_reviews(a, b)
+        self.assertEqual((plain[0], plain[1]["side"], plain[2]), (2, "after", ""))
+        for locale, hint in (("zh-CN", "副本过多"), ("en-US", "Too many copies")):
+            code, result, summary = self.compare_reviews(a, b, "--summary", locale)
+            self.assertEqual((code, result), plain[:2])
+            self.assertNotIn("name", result["unexpected"][0])
+            self.assertIn(hint, summary)
+            for item in ('"z-copy" · EXTRA_COPY', '"large" · FILE_TOO_LARGE', r'"x\u202e.json" · FILE_NOT_LISTED'):
+                self.assertIn(item, summary)
+            self.assertNotIn(str(self.folder), summary)
+            self.assertNotIn("\u202e", summary)
+
+    def test_review_diff_summary_keeps_missing_slots_and_stops_at_unverified_anchors(self):
+        a = self.review_folder("left", [self.good])
+        b = self.review_folder("right", [self.later, self.later])
+        missing = sha256((b[1] / "3.data").read_bytes()).hexdigest()
+        (b[1] / "3.data").write_bytes(b"other")
+        (b[1] / "4.data").unlink()
+        code, result, summary = self.compare_reviews(a, b, "--summary", "zh-CN")
+        self.assertEqual((code, result["reason"]), (2, "INCOMPLETE_FILES"))
+        for slot in (1, 2):
+            self.assertIn(f"缺少 补件 #{slot} · {missing}", summary)
+        self.assertIn('"3.data" · FILE_NOT_LISTED', summary)
+        _, result, summary = self.compare_reviews((a[0], b[1]), (b[0], a[1]), "--summary", "zh-CN")
+        self.assertEqual(result["reason"], "MISSING_ANCHORS")
+        self.assertIn("--before", summary)
+        self.assertNotIn(missing, summary)
+        self.assertNotIn("反向", summary)
+
+    def test_review_diff_summary_proves_reversal_only_from_complete_canonical_bytes(self):
+        a = self.review_folder("left", [self.good])
+        b = self.review_folder("right", [self.good, self.later])
+        out = self.folder / "difference.json"
+        _, saved, _ = self.compare_reviews(a, b, "--save-report", str(out))
+        raw = out.read_bytes()
+        check = ("--check-report", str(out), saved["reportSha256"])
+        for locale, hint in (("zh-CN", "反向重算"), ("en-US", "reverse order")):
+            with patch.object(review_diff, "receive", wraps=review_diff.receive) as receive:
+                code, result, message = self.compare_reviews(b, a, *check, "--summary", locale)
+                self.assertEqual(receive.call_count, 2)
+            self.assertEqual((code, result), (3, {"status": "REJECTED", "reason": "REPORT_RECOMPUTATION_MISMATCH"}))
+            self.assertIn(hint, message)
+            self.assertIn("--after", message)
+            self.assertNotIn(hint, self.compare_reviews(a, a, *check, "--summary", locale)[2])
+            self.assertEqual(out.read_bytes(), raw)
+        out.write_bytes(raw + b" ")
+        code, result, message = self.compare_reviews(b, a, "--check-report", str(out),
+                                                     sha256(out.read_bytes()).hexdigest(), "--summary", "zh-CN")
+        self.assertEqual((code, result["reason"]), (3, "REPORT_RECOMPUTATION_MISMATCH"))
+        self.assertNotIn("反向", message)
+        self.assertIn("报告来源", message)
+
+    def test_review_diff_summary_stops_before_folders_for_unavailable_or_wrong_report(self):
+        a = self.review_folder("left", [self.good])
+        b = self.review_folder("right", [self.later])
+        for path, reason, hint in ((self.folder / "absent", "REPORT_UNAVAILABLE", "Cannot read"),
+                                   (self.intent_file, "REPORT_FILE_DIGEST_MISMATCH", "independently")):
+            with patch.object(review_diff, "compare_folders", side_effect=AssertionError):
+                code, result, message = self.compare_reviews(a, b, "--check-report", str(path), "0"*64,
+                                                             "--summary", "en-US")
+            self.assertEqual((code, result), (3, {"status": "REJECTED", "reason": reason}))
+            self.assertIn(hint, message)
+            self.assertNotIn("reverse order", message)
+            self.assertNotIn(str(path), message)
+
     def test_review_diff_preserves_input_folders_and_rechecks_missing_material(self):
         a = self.review_folder("first", [self.good])
         b = self.review_folder("second", [self.good, self.later])

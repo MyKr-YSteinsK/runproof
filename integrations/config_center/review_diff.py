@@ -1,6 +1,7 @@
 """Reconstruct and compare two ConfigCenter reviews of one pinned handoff."""
 import argparse
 from collections import Counter
+from dataclasses import dataclass
 from hashlib import sha256
 from itertools import zip_longest
 import json
@@ -9,7 +10,7 @@ import sys
 
 from integrations.jiuwenswarm.saved_files import read_saved_file
 from .save_evidence import InvalidEvidence, Once, SUMMARY, _check_file_sha256, _pinned_bytes
-from .save_followup import MESSAGES, _canonical, _inventory, _write_new, receive
+from .save_followup import MESSAGES, _canonical, _file_summary, _folder_hint, _inventory, _write_new, receive
 
 SCHEMA = "rpf-config-review-diff-v1"
 RELATIONS = {
@@ -63,32 +64,58 @@ def compare(handoff_pin, before, after, *, read_bytes=read_saved_file):
                     "missing": result["missing"], "unexpected": result["unexpected"]}
         sides[side] = {key: result[key] for key in ("recordSha256", "status", "reason", "rows", "issues")}
 
+    report = _report(handoff_pin, result["requestNumber"], result["intentSha256"], **sides)
+    return {"status": report["status"], "report": report, "reportSha256": sha256(_canonical(report)).hexdigest()}
+
+
+def _report(handoff_pin, request_number, intent_pin, before, after):
+    sides = {"before": before, "after": after}
     # Compare raw fingerprints, not derived fields such as "comparedTo" or the filenames.
     a, b = ([row["snapshotSha256"] for row in s["rows"][1:]] for s in sides.values())
     changed = [slot for slot, (left, right) in enumerate(zip_longest(a, b), 1) if left != right]
     relation = _relation(a, b)
     hold = relation not in ("SAME", "APPENDED") or any(s["status"] == "NEEDS_REVIEW" for s in sides.values())
     status = "NEEDS_REVIEW" if hold else "CONSISTENT"
-    report = {"schema": SCHEMA, "handoffSha256": handoff_pin, "requestNumber": result["requestNumber"],
-              "intentSha256": result["intentSha256"], **sides, "relation": relation, "status": status,
-              "differentSlots": changed, "firstDifference": changed[0] if changed else None}
-    return {"status": status, "report": report, "reportSha256": sha256(_canonical(report)).hexdigest()}
+    return {"schema": SCHEMA, "handoffSha256": handoff_pin, "requestNumber": request_number,
+            "intentSha256": intent_pin, **sides, "relation": relation, "status": status,
+            "differentSlots": changed, "firstDifference": changed[0] if changed else None}
 
 
-def compare_folders(handoff_pin, before, after):
+@dataclass
+class _Diagnostics:
+    """Local display context only. Never include paths in the report or stdout."""
+    side: str = ""
+    paths: tuple = ()
+    reversed_report: bool = False
+
+
+def compare_folders(handoff_pin, before, after, *, diagnostics=None):
     for pin in (handoff_pin, before[0], after[0]):
         _check_file_sha256(pin)
-    folders = [Path(pair[1]) for pair in (before, after)]
-    inventories = [_inventory(folder) for folder in folders]
-    selections = [(pair[0], sorted(entries, key=lambda p: p.name))
-                  for pair, entries in zip((before, after), inventories)]
-    result = compare(handoff_pin, *selections)
-    if any(entries != _inventory(folder) for folder, entries in zip(folders, inventories)):
-        raise InvalidEvidence("RECEIVE_FOLDER_CHANGED")
+
+    def inventory(side, original=None):
+        try:
+            entries = _inventory(folders[side])
+            if original is not None and entries != original:
+                raise InvalidEvidence("RECEIVE_FOLDER_CHANGED")
+            return entries
+        except InvalidEvidence:
+            if diagnostics is not None:
+                diagnostics.side = side
+            raise
+
+    folders = {"before": Path(before[1]), "after": Path(after[1])}
+    inventories = {side: inventory(side) for side in folders}
+    paths = {side: sorted(entries, key=lambda p: p.name) for side, entries in inventories.items()}
+    result = compare(handoff_pin, (before[0], paths["before"]), (after[0], paths["after"]))
+    for side, entries in inventories.items():
+        inventory(side, entries)
+    if diagnostics is not None and result.get("unexpected"):
+        diagnostics.paths = tuple(paths[result["side"]])
     return result
 
 
-def _exchange(args, before, after):
+def _exchange(args, before, after, diagnostics):
     claimed = None
     if args.check_report:
         path, pin = args.check_report
@@ -99,12 +126,18 @@ def _exchange(args, before, after):
         except InvalidEvidence as error:
             raise InvalidEvidence("REPORT_" + str(error)) from error
 
-    result = compare_folders(args.handoff_sha256, before, after)
+    result = compare_folders(args.handoff_sha256, before, after, diagnostics=diagnostics)
     if "report" not in result:
         return result
     raw = _canonical(result["report"])
     if claimed is not None:
         if claimed != raw:
+            # Only the two independently verified sets can explain a reversal.
+            if diagnostics is not None:
+                report = result["report"]
+                reverse = _report(report["handoffSha256"], report["requestNumber"], report["intentSha256"],
+                                  report["after"], report["before"])
+                diagnostics.reversed_report = claimed == _canonical(reverse)
             raise InvalidEvidence("REPORT_RECOMPUTATION_MISMATCH")
         result["reportAction"] = "MATCHED"
     if args.save_report:
@@ -154,17 +187,50 @@ def _show_occurrences(report, show, label):
                     "A fingerprint can recur. Positions cannot identify individual identical copies.")))
 
 
-def _summary(result, locale):
+def _failure_hint(reason, diagnostics, zh):
+    if diagnostics.reversed_report:
+        return ("报告与反向重算的字节完全吻合。请向交接人核对 --before 和 --after 的顺序，再按原方向复核。"
+                if zh else "The report matches the reverse order byte for byte. Confirm the order of --before and "
+                "--after with the sender and check again.")
+    if reason == "REPORT_RECOMPUTATION_MISMATCH":
+        return ("报告与两组原件重算的结果不符。请核对报告来源和两组调查记录。"
+                if zh else "The report differs from the recomputed result. Check its source and both review records.")
+    if reason == "REPORT_UNAVAILABLE":
+        return ("无法读取报告。请确认 --check-report 指向解压后的报告文件。" if zh else
+                "Cannot read the report. Point --check-report at the extracted report file.")
+    if reason == "REPORT_FILE_TOO_LARGE":
+        return ("报告过大。请索取未经改写的报告原件。" if zh else
+                "The report is too large. Obtain the unmodified original.")
+    if reason in ("REPORT_FILE_DIGEST_MISMATCH", "REPORT_INVALID_FILE_SHA256"):
+        return ("请核对 --check-report 的报告原件和独立取得的 SHA-256。不要用当前文件的新指纹替换。"
+                if zh else "Check the original --check-report file and its independently obtained SHA-256. "
+                "Do not substitute a new digest from this file.")
+    if reason in ("MISSING_ANCHORS", "INVALID_RECEIVE_FOLDER", "INVALID_FOLDER_ENTRY",
+                  "INCOMPLETE_FILES", "TOO_MANY_FILES"):
+        return ("--before 配 A 组记录指纹和 A 目录，--after 配 B 组记录指纹和 B 目录。difference.json 留在两组之外。"
+                if zh else "Pair --before with A's record digest and folder, --after with B's. "
+                "Keep difference.json outside both folders.")
+    return ""
+
+
+def _summary(result, locale, diagnostics):
     zh = locale == "zh-CN"
     def show(text):
         print(text, file=sys.stderr)
     def label(pair):
         return pair[0 if zh else 1]
     if "report" not in result:
-        side = {"before": "A", "after": "B"}.get(result.get("side"), "")
-        show(f"{side} {result['reason']} · " + label(("无法完成对照，暂停写入。", "Comparison unavailable. Pause writes.")))
-        for item in result.get("missing", []):
-            show(label(("缺少 ", "Missing ")) + item["role"] + " " + item["sha256"])
+        side = {"before": "A", "after": "B"}.get(result.get("side", diagnostics.side), "")
+        reason = result["reason"]
+        problem = f"{side} {reason}".strip()
+        if result["status"] == "INCOMPLETE":
+            show(problem)
+            _file_summary(result, locale, paths=diagnostics.paths)
+        else:
+            show(problem + " · " + label(("无法完成对照，暂停写入。", "Comparison unavailable. Pause writes.")))
+        for hint in (_folder_hint(reason, zh), _failure_hint(reason, diagnostics, zh)):
+            if hint:
+                show(hint)
         return
     report = result["report"]
     show(report["requestNumber"] + " · " + label(RELATIONS[report["relation"]]))
@@ -213,13 +279,14 @@ def main(argv=None):
                           help="check the pinned report against both complete sets of files")
     parser.add_argument("--summary", choices=tuple(SUMMARY))
     args = parser.parse_args(argv)
+    diagnostics = _Diagnostics() if args.summary else None
     try:
         before, after = ((pin.lower(), Path(folder)) for pin, folder in (args.before, args.after))
-        result = _exchange(args, before, after)
+        result = _exchange(args, before, after, diagnostics)
     except InvalidEvidence as error:
         result = {"status": "REJECTED", "reason": str(error)}
     if args.summary:
-        _summary(result, args.summary)
+        _summary(result, args.summary, diagnostics)
     print(json.dumps(result, sort_keys=True))
     return {"CONSISTENT": 0, "NEEDS_REVIEW": 2, "INCOMPLETE": 2, "REJECTED": 3}[result["status"]]
 

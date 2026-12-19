@@ -29,6 +29,12 @@
 
 ## 验收与交付
 
+### RPF-526
+
+[#415](https://github.com/MyKr-YSteinsK/runproof/issues/415) [解压后核对失败](../项目源文件/RUNBOOK.md#解压后核对失败)时，终端现在指出出错的组、应选的目录层级、缺件指纹和多出来的文件。仅当两组原件都核验通过、报告与反向重算的字节完全相同时才提示方向相反。本次仍拒收，需与交接人确认顺序。只把目录指反时，先核对目录和记录指纹的配对。
+
+本机从上轮三份合成 ZIP 复现 19 种情况。中英文 38 次重放的标准输出和退出码与修改前完全一致，原件未变。相关 Python 回归 289 项通过，含新增 5 项。上轮 `a264cbb802f73a047e445f5f23dc540859628e93` 的[产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50446479128) 通过 1,046 项，[Canonical Gate](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50446479117) 必需 987 项无缺口。本轮最终提交的接收目录复测和远端核对见[交接索引](../项目源文件/HANDOFF_INDEX.md#离线核对失败排查)与本机 `.local/rpf-526/delivery.json`。
+
 ### RPF-525
 
 [#414](https://github.com/MyKr-YSteinsK/runproof/issues/414) 配置调查从原件重算吻合后，可[下载整组原件](../项目源文件/RUNBOOK.md#下载整组原件)。三对同名文件分散在两个目录时，原先两个来源都报缺件。现在可直接复核解压目录。追加时保留新记录和所需快照。对照时 A、B 各自完整，差异报告留在两个目录外。下载沿用本次重算的字节，不读取后续磁盘变化。ZIP 含完整材料，未加密。

@@ -315,7 +315,20 @@ def receive_folder(record_pin, handoff_pin, folder, *, append=None):
     return result
 
 
-def _file_summary(result, locale):
+def _folder_hint(reason, zh):
+    if reason in ("INVALID_RECEIVE_FOLDER", "INVALID_FOLDER_ENTRY"):
+        return ("请解压到空目录，选择直接存放原件的单层目录，不含子目录或链接。"
+                if zh else "Extract into an empty folder. Select a flat folder of originals without subfolders or links.")
+    if reason == "TOO_MANY_FILES":
+        return (f"每组最多 {MAX_RECEIVED_FILES} 份文件，请单独整理这一组的原件。"
+                if zh else f"Select only this group's originals, at most {MAX_RECEIVED_FILES} files.")
+    if reason == "RECEIVE_FOLDER_CHANGED":
+        return ("目录在核对期间发生变化。等复制结束后重新核对。"
+                if zh else "The folder changed during review. Wait for copying to finish and check again.")
+    return ""
+
+
+def _file_summary(result, locale, *, paths=()):
     zh = locale == "zh-CN"
     labels = {"intent": "原意图", "snapshot": "原快照", "record": "调查记录", "handoff": "交接说明",
               "followUp": "补件"}
@@ -323,12 +336,30 @@ def _file_summary(result, locale):
         role = labels[item["role"]] if zh else item["role"]
         slot = f" #{item['slot']}" if "slot" in item else ""
         print(f"{'缺少' if zh else 'Missing'} {role}{slot} · {item['sha256']}", file=sys.stderr)
+    explanations = {
+        "EXTRA_COPY": ("相同内容的副本过多", "Too many copies of the same content"),
+        "FILE_NOT_LISTED": ("内容与清单中任何原件都不符", "Content matches no listed original"),
+        "FILE_TOO_LARGE": (f"超过 {MAX_ARTIFACT_BYTES} 字节", f"Exceeds {MAX_ARTIFACT_BYTES} bytes"),
+        "FILE_UNAVAILABLE": ("无法读取", "Could not read file"),
+    }
     for item in result["unexpected"]:
-        name = " " + json.dumps(item["name"], ensure_ascii=False) if "name" in item else ""
-        print(f"{'所选文件' if zh else 'Selected file'} {item['position']}{name} · {item['reason']}", file=sys.stderr)
+        pos, reason = item["position"], item["reason"]
+        filename = paths[pos - 1].name if paths else item.get("name")
+        name = " " + json.dumps(filename, ensure_ascii=not filename.isprintable()) if filename else ""
+        detail = explanations.get(reason, (reason, reason))[0 if zh else 1]
+        print(f"{'所选文件' if zh else 'Selected file'} {pos}{name} · {reason} · {detail}", file=sys.stderr)
     if result["reason"] == "MISSING_ANCHORS":
         print("先核对调查记录与交接说明的指纹。" if zh else "Check the record and handoff digests first.", file=sys.stderr)
-    print("材料未齐，暂停写入。" if zh else "Evidence incomplete. Pause writes.", file=sys.stderr)
+    elif result["missing"]:
+        print("按上面的 SHA-256 补齐原件。改名不能修复内容差异。" if zh else
+              "Obtain the originals by SHA-256. Renaming a file cannot fix a content mismatch.", file=sys.stderr)
+    if result["unexpected"]:
+        print("保留原件，另选一组符合清单的文件再核对。" if zh else
+              "Keep the originals. Check again with a separate selection matching the list.", file=sys.stderr)
+    if result["missing"]:
+        print("材料未齐，暂停写入。" if zh else "Evidence incomplete. Pause writes.", file=sys.stderr)
+    else:
+        print("材料不符，暂停写入。" if zh else "Evidence mismatch. Pause writes.", file=sys.stderr)
 
 
 def _receive_args(args):
@@ -404,6 +435,16 @@ def main(argv=None):
         result = {"status": "REJECTED", "reason": "ORIGINAL_INTENT_UNAVAILABLE"}
     except InvalidEvidence as error:
         result = {"status": "REJECTED", "reason": str(error)}
+    if args.receive and args.summary and result["status"] == "REJECTED":
+        zh = args.summary == "zh-CN"
+        print(result["reason"], "·", "暂停写入。" if zh else "Pause writes.", file=sys.stderr)
+        hint = _folder_hint(result["reason"], zh)
+        if hint:
+            print(hint, file=sys.stderr)
+        if args.folder and result["reason"] in ("INVALID_RECEIVE_FOLDER", "INVALID_FOLDER_ENTRY"):
+            print("单组用 --folder 指向原件目录。对照包请用 review_diff 分别选择 A 和 B。" if zh else
+                  "Use --folder for a single set. For a comparison, select A and B separately with review_diff.",
+                  file=sys.stderr)
     print(json.dumps(result, sort_keys=True))
     return EXIT[result["status"]]
 
