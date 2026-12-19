@@ -267,10 +267,10 @@ def _brief(selected, pin):
             "issuer": "NOT_ESTABLISHED", "write_authorized": False, "provider_requests": 0}
 
 
-def _omission_candidate(materials, key, claimed):
+def _omission_candidate(materials, key, dossier_pin):
     """Use an untrusted dossier digest only to skip impossible candidates."""
     full, batches, handoffs, receipts = materials
-    if len(batches) < 3 or not isinstance(claimed, dict):
+    if len(batches) < 3 or not isinstance(dossier_pin, str) or len(dossier_pin) != 64:
         return None
     requested = select_case(full, key)["cases"][0]
     for i in range(len(batches)):
@@ -281,7 +281,7 @@ def _omission_candidate(materials, key, claimed):
                    for row in reduced["cases"]):
             continue
         selected = select_case(reduced, key)
-        if sha256(dossier_bytes(selected)).hexdigest() != claimed.get("dossier_sha256"):
+        if sha256(dossier_bytes(selected)).hexdigest() != dossier_pin:
             continue
         # Retained index digests are unique and ordered. Only this omission can produce this dossier.
         raw = bundle(ROOT, handoffs[:i] + handoffs[i + 1:], kept, dossier_bytes(select_case(reduced, None)))
@@ -299,12 +299,18 @@ def _holds(series):
     return {(item["tool"], item["request_id"]) for item in series["cases"] if item["requires_manual_review"]}
 
 
-def _check_saved_comparison(args):
-    target = (ROOT, *args.recover_brief) if args.recover_brief else None
+def _check_replies(args):
     with _verified_materials(args.kit) as materials:
         expected = _brief(select_case(materials[0], args.investigate_key), args.kit[1].lower())
-        return verify_comparison(expected, args.check_comparison, recover=target,
-                                 candidate=lambda facts: _omission_candidate(materials, args.investigate_key, facts))
+
+        def candidate(dossier_pin):
+            return _omission_candidate(materials, args.investigate_key, dossier_pin)
+
+        if args.check_comparison:
+            target = (ROOT, *args.recover_brief) if args.recover_brief else None
+            return verify_comparison(expected, args.check_comparison, recover=target, candidate=candidate)
+        output = (ROOT, args.save_comparison) if args.save_comparison else None
+        return compare_briefs(expected, args.compare_brief, save_to=output, candidate=candidate)
 
 
 def save_brief(root, path, checked):
@@ -317,12 +323,8 @@ def save_brief(root, path, checked):
 
 
 def _dossier(args):
-    if args.check_comparison:
-        return _check_saved_comparison(args)
-    if args.compare_brief:
-        expected = read_brief(args.kit, args.investigate_key)
-        output = (ROOT, args.save_comparison) if args.save_comparison else None
-        return compare_briefs(expected, args.compare_brief, save_to=output)
+    if args.check_comparison or args.compare_brief:
+        return _check_replies(args)
     stored = None
     if args.verify_dossier is not None:
         stored = read_report(args.verify_dossier, args.dossier_sha256, maximum=MAX_DOSSIER_BYTES)

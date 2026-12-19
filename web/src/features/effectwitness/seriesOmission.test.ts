@@ -5,6 +5,7 @@ import { loadExercise } from "./seriesPractice";
 import { openAgentComparison, selectedFacts, comparisonSchema } from "./seriesAgentReports";
 import { traceOmission } from "./seriesOmission";
 import { omissionCommand } from "./seriesCommand";
+import { reviewReplies } from "./seriesReplyReview";
 
 const hash = async (f: Blob) => evidenceSha256(await f.arrayBuffer());
 // Independent dossier and direct-reply pins from the three Python subset runs.
@@ -30,6 +31,59 @@ async function example(position: number) {
 }
 
 describe("rejected comparisons and missing inputs", () => {
+  it.each([1, 2, 3])("matches a shared gap in separate files, keeping their order for batch %i", async batch => {
+    const { kit, row, record } = await example(batch);
+    const inputs = await Promise.all([
+      { ...record.facts, engine: { name: "openjiuwen", sdk_version: "0.1.21", tool_calls: 1 } },
+      record.facts,
+    ].map(async facts => {
+      const file = canonicalFile(facts);
+      const pin = await hash(file);
+      const read = vi.spyOn(file, "arrayBuffer");
+      return { file, pin, read };
+    }));
+    const result = await reviewReplies(kit, row, inputs);
+    expect(result).toMatchObject({ failed: 2, matched: 0, gap: {
+      batch, replies: 2, missed: batch === 1 ? 2 : 1, added: 0, pending: batch === 1 ? 2 : 3,
+      inputs: [{ source: "openjiuwen", sha256: inputs[0].pin }, { source: "direct", sha256: inputs[1].pin }],
+    } });
+    expect(result.comparison).toBeUndefined();
+    expect(result.checks.map(c => c.position)).toEqual([1, 2]);
+    expect(result.checks.every(c => c.differences.includes("ORIGINALS"))).toBe(true);
+    for (const { read } of inputs) expect(read).toHaveBeenCalledTimes(1);
+    const files = result.gap!.inputs;
+    const command = omissionCommand(kit, row, "en-US", files);
+    expect(command.match(/--compare-brief/g)).toHaveLength(2);
+    expect(command.indexOf(inputs[0].pin)).toBeGreaterThan(0);
+    expect(command.indexOf(inputs[1].pin)).toBeGreaterThan(command.indexOf(inputs[0].pin));
+    expect(command).not.toMatch(/--check-comparison|--recover|--save-|--engine/);
+    expect(() => omissionCommand(kit, row, "en-US", [])).toThrow();
+    expect(() => omissionCommand(kit, row, "en-US", [files[0], files[0]])).toThrow();
+    expect(() => omissionCommand(kit, row, "en-US", [{ ...files[0], sha256: "bad" }])).toThrow();
+  });
+
+  it("does not infer shared scope from mixed, forged or duplicated separate replies", async () => {
+    const { kit, row, record: { facts } } = await example(1);
+    const other = (await example(2)).record.facts;
+    const full = await selectedFacts(kit, row);
+    const pinned = async (value: unknown) => {
+      const file = canonicalFile(value);
+      return { file, pin: await hash(file) };
+    };
+    const direct = await pinned(facts);
+    const engine = { name: "openjiuwen", tool_calls: 1, sdk_version: "0.1.21" };
+    for (const input of [direct, { ...direct, pin: "4".repeat(64) }, await pinned({ ...full, engine }),
+      await pinned({ ...other, engine }), await pinned({ ...facts, engine, write_authorized: true }),
+      await pinned({ ...facts, engine, kit: full.kit }), await pinned({ ...facts, engine, extra: "private-text" }),
+      await pinned({ ...facts, engine, pending: 0 }), await pinned({ ...facts, engine: { ...engine, tool_calls: 2 } })]) {
+      const result = await reviewReplies(kit, row, [direct, input]);
+      expect(result.gap).toBeUndefined();
+      expect(result.comparison).toBeUndefined();
+      expect(result.checks[0].differences).toContain("ORIGINALS");
+      expect(JSON.stringify(result)).not.toContain("private-text");
+    }
+  });
+
   it.each([1, 2, 3])("rebuilds the exact evidence and reply when batch %i is omitted", async batch => {
     const { kit, row, candidate, file } = await example(batch);
     const pin = await hash(file);

@@ -3,10 +3,10 @@ import { useI18n } from "../../i18n";
 import { AgentReplyFiles, replyDetail, sourceLabel } from "./AgentReplyFiles";
 import { decision } from "./SeriesCase";
 import { AgentOmission } from "./AgentOmission";
-import { openAgentComparison, OmissionMismatch, type AgentComparison } from "./seriesAgentReports";
+import { openAgentComparison, OmissionMismatch } from "./seriesAgentReports";
 import type { OpenSeries } from "./seriesKit";
 import type { SeriesRow } from "./seriesModel";
-import { type Check, type Difference, reviewReplies } from "./seriesReplyReview";
+import { type Difference, type ReplyReview, reviewReplies } from "./seriesReplyReview";
 
 const problems: Record<Difference, [string, string]> = {
   FILE: ["文件或指纹不符", "File or digest mismatch"], FORMAT: ["文件格式不符", "Invalid reply format"],
@@ -24,7 +24,7 @@ const reasons: Record<string, Difference> = {
 };
 type Props = { opened: OpenSeries; row: SeriesRow };
 type Slot = { id: number; file?: File; pin: string };
-type Review = { comparison?: AgentComparison; checks: Check[] };
+type Review = Pick<ReplyReview, "comparison" | "checks" | "gap">;
 type Mode = "comparison" | "replies";
 
 function Result({ opened, row, result }: Props & { result: Review }) {
@@ -37,10 +37,11 @@ function Result({ opened, row, result }: Props & { result: Review }) {
   return <section className="ar-result" data-status={comparison ? "matched" : "refused"}>
     <div role="status">
       <strong>{comparison ? t(comparison.reports.length + " 份回复均与材料相符", "All replies match · " + comparison.reports.length)
-        : t(failed + " 份需要重查。请保留原件，暂缓交接。", failed + " need review. Keep the originals. Hold the handoff.")}</strong>
+        : t(failed + " 份需要重查。请保留原件，暂缓交接。", (failed === 1 ? "One reply needs" : failed + " replies need") + " review. Keep the originals. Hold the handoff.")}</strong>
       <p>{row.request} · {decision(row, zh)} · {t("整组待人工 " + pending + " 笔，未授权重试。",
         pending + " on hold in this group. No retry authorized.")}</p>
     </div>
+    {result.gap && <AgentOmission opened={opened} row={row} gap={result.gap} />}
     <ol>{checks.map(check => {
       const source = check.source && sourceLabel(check.source, zh);
       const reply = comparison?.reports[check.position - 1];

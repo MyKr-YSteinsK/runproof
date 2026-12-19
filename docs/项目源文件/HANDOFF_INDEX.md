@@ -4,6 +4,8 @@
 
 ## 原件与回归对照
 
+[RPF-562](https://github.com/MyKr-YSteinsK/runproof/issues/451) 从独立文件倒序核对同样的 155 组。见 `.local/rpf-562/` 的 `cli-matrix.jsonl`、`matrix-final.log` 和 `handoff-6i54sN/result.json`。从网页复制命令实跑见 `exact-paste.json`。窄屏和慢读时换件见 `handoff-Dfanqs/`。
+
 [RPF-561](https://github.com/MyKr-YSteinsK/runproof/issues/450) 由网页读取同一批对照。见 `.local/rpf-561/` 的 `matrix.log` 和 `handoff-jycPLt/result.json`。八批总数未变却漏一笔、多一笔的原件及重算结果在 `cross/cases.json` 的 `exchange`。异步换件与改动回复见 `adverse.log`，中英文与键盘定位见 `handoff-LZn2p0/`。
 
 [RPF-560](https://github.com/MyKr-YSteinsK/runproof/issues/449) 在 `.local/rpf-560/` 保留 `baseline-commands.json` 的 15 次命令和三份缺批原件。`recorded-1/`、`recorded-2/`、`recorded-3/` 下的 `proof.json` 记录分别排除一批时的原始回复与对照。`mix1.json`、`mix2.json`、`mix3done.json` 可查 155 种组合。`zh-review.log` 是少用第 1 批的[终端核对](RUNBOOK.md#核对五路回复)结果。

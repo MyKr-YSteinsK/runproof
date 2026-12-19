@@ -2,7 +2,7 @@ import { type EvidenceFile, readPinnedJson, record } from "./batchReportModel";
 import { evidenceSha256 } from "./productLocalApi";
 import { canonicalFile } from "./seriesFiles";
 import { type AgentComparison, type BriefFacts, type Source, claim, comparisonSchema,
-  openAgentComparison, selectedFacts } from "./seriesAgentReports";
+  type SeparateOmission, explainOmission, openAgentComparison, selectedFacts } from "./seriesAgentReports";
 import type { OpenSeries } from "./seriesKit";
 import type { SeriesRow } from "./seriesModel";
 
@@ -13,7 +13,7 @@ export type Check = {
   position: number; source?: Source; claimedPending?: number; sha256?: string; differences: Difference[];
 };
 export type ReplyReview = {
-  checks: Check[]; matched: number; failed: number; facts: BriefFacts; comparison?: AgentComparison;
+  checks: Check[]; matched: number; failed: number; facts: BriefFacts; comparison?: AgentComparison; gap?: SeparateOmission;
 };
 
 type Fields = Record<string, unknown>;
@@ -61,7 +61,7 @@ async function inspect(input: ReplyInput, facts: BriefFacts, position: number) {
     check.differences.push("SOURCE");
   }
   check.differences.push(...await differences(actual, facts));
-  return { check, metadata };
+  return { check, metadata, dossier: actual.dossier_sha256 };
 }
 
 export async function reviewReplies(opened: OpenSeries, row: SeriesRow, inputs: ReplyInput[]): Promise<ReplyReview> {
@@ -84,8 +84,17 @@ export async function reviewReplies(opened: OpenSeries, row: SeriesRow, inputs: 
   }
   const failed = checks.filter(check => check.differences.length).length;
   const review = { facts, checks, matched: checks.length - failed, failed };
-  if (failed) return review;
   const reports = results.map(({ check, metadata }) => ({ sha256: check.sha256, metadata }));
+  if (failed) {
+    const hint = results[0].dossier;
+    if (typeof hint === "string" && results.every(r =>
+      r.dossier === hint && r.check.differences.includes("ORIGINALS"))) {
+      // A rejected or malformed alternate must not discard any full-kit differences.
+      const gap = await explainOmission(opened, row, hint, reports).catch(() => undefined);
+      if (gap) return { ...review, gap };
+    }
+    return review;
+  }
   const file = canonicalFile({ schema: comparisonSchema, facts, reports });
   const comparison = await openAgentComparison(opened, row, file, await digest(file));
   return { ...review, comparison };

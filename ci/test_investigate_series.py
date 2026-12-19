@@ -984,6 +984,87 @@ class SeriesTests(unittest.TestCase):
                 self.assertNotIn("possible_omission", result)
                 self.assertNotIn("private-text", str(result))
 
+    def test_individual_replies_reproduce_the_comparison_gap_in_order_without_saving(self):
+        from integrations.openjiuwen import brief_comparison
+
+        for number in (1, 2, 3):
+            full, _, pair = self.omission_sample([i for i in (1, 2, 3) if i != number])
+            _, saved = self.call(*full, "--check-comparison", str(pair), digest(pair))
+            facts = json.loads(pair.read_bytes())["facts"]
+            files = []
+            for source, metadata in (
+                ("mcp", dict(mcp_version="1.30.0", tool="inspect_handoff_request", verified_connections=1)),
+                ("direct", {}),
+                ("openjiuwen", dict(engine=dict(name="openjiuwen", tool_calls=1, sdk_version="0.1.21"))),
+            ):
+                file = self.local / f"{source}.json"
+                file.write_bytes(investigate_series.canonical(facts | metadata) + b"\n")
+                files.append(file)
+            flags = [arg for file in files for arg in ("--compare-brief", str(file), digest(file))]
+            output, summary = self.local / "blocked.json", StringIO()
+            with patch.object(brief_comparison, "read_report", wraps=brief_comparison.read_report) as read, \
+                    redirect_stderr(summary):
+                code, result = self.call(*full, *flags, "--save-comparison", str(output), "--summary", "en-US")
+            self.assertEqual([call.args[0] for call in read.call_args_list], files)
+            self.assertEqual((code, result["status"], result["reason"]), (3, "REJECTED", "BRIEF_COMPARISON_FAILED"))
+            self.assertEqual(result["possible_omission"], saved["possible_omission"] | {"replies": 3})
+            self.assertEqual((result["original_pending"], result["comparison"]["failed"]), (4, 3))
+            self.assertEqual([r["source"] for r in result["comparison"]["reports"]], ["mcp", "direct", "openjiuwen"])
+            self.assertEqual([r["position"] for r in result["comparison"]["reports"]], [1, 2, 3])
+            self.assertFalse(output.exists())
+            self.assertNotIn("comparison_file", result)
+            self.assertFalse(result["write_authorized"])
+            self.assertIn(f"batch {number}", summary.getvalue())
+            self.assertIn("Do not replay", summary.getvalue())
+            for private in ("INVOICE-73", "manual_batches", "_metadata", "dossier_sha256", str(self.root)):
+                self.assertNotIn(private, str(result) + summary.getvalue())
+
+    def test_individual_reply_hint_requires_every_original_byte_and_one_common_batch(self):
+        full, _, pair = self.omission_sample([2, 3])
+        first = json.loads(pair.read_bytes())["facts"]
+        _, _, other = self.omission_sample([1, 3])
+        second = json.loads(other.read_bytes())["facts"]
+        original = investigate_series.read_brief((Path(full[1]), full[2]), full[4])
+        engine = dict(engine=dict(name="openjiuwen", tool_calls=1, sdk_version="0.1.21"))
+        direct, alternative = self.local / "a.json", self.local / "b.json"
+        direct.write_bytes(investigate_series.canonical(first) + b"\n")
+        args = [*full, "--compare-brief", str(direct), digest(direct)]
+        for data in (first, first | {"pending": 1}, first | engine | {"write_authorized": True},
+                     first | engine | {"private": "private-text"}, first | engine | {"kit": original["kit"]},
+                     first | {"engine": {}}, original | engine, second | engine, None, []):
+            alternative.write_bytes(investigate_series.canonical(data) + b"\n")
+            code, result = self.call(*args, "--compare-brief", str(alternative), digest(alternative))
+            self.assertEqual((code, result["comparison"]["matched"]), (3, int(data == (original | engine))))
+            self.assertNotIn("possible_omission", result)
+            self.assertNotIn("private-text", str(result))
+        alternative.write_bytes(investigate_series.canonical(first | engine) + b"\n")
+        code, result = self.call(*args, "--compare-brief", str(alternative), "0" * 64)
+        self.assertEqual((code, result["comparison"]["reports"][1]["differences"]), (3, ["FILE"]))
+        self.assertNotIn("possible_omission", result)
+
+    def test_individual_langgraph_uses_the_projected_pause_with_zero_holds(self):
+        first = self.handoff("first", self.entry(DONE))
+        second = self.handoff("second", self.entry(None))
+        third = self.handoff("third", self.entry(BACK))
+        whole, reduced = self.local / "three.json", self.local / "two.json"
+        self.assertEqual(self.call(*first, *second, *third, "--save-kit", str(whole))[0], 2)
+        self.assertEqual(self.call(*second, *third, "--save-kit", str(reduced))[0], 0)
+        facts = investigate_series.read_brief((reduced, digest(reduced)), SAVE + ":original")
+        args = ["--kit", str(whole), digest(whole), "--investigate-key", SAVE + ":original"]
+        for paused, acknowledged in ((False, False), (True, False), (False, True)):
+            claim = dict(name="langgraph", sdk_version="1.3.2", manual_interrupt=paused,
+                         verified_briefs=1, handoff_acknowledged=acknowledged)
+            reply = self.local / "graph.json"
+            reply.write_bytes(investigate_series.canonical(facts | {"engine": claim}) + b"\n")
+            code, result = self.call(*args, "--compare-brief", str(reply), digest(reply))
+            self.assertEqual(code, 3)
+            if paused or acknowledged:
+                self.assertNotIn("possible_omission", result)
+            else:
+                gap = result["possible_omission"]
+                self.assertEqual((gap["batch"], gap["pending"], gap["missed_holds"]), (1, 0, 1))
+                self.assertIn("SOURCE", result["comparison"]["reports"][0]["differences"])
+
     def test_omission_counts_disjoint_holds_even_when_group_totals_match(self):
         first = self.handoff("start", self.entry(DONE), self.entry(None, "other"))
         middle = [self.handoff(f"batch{i}", self.entry(DONE, f"other-{i}")) for i in range(2, 8)]
@@ -1008,6 +1089,9 @@ class SeriesTests(unittest.TestCase):
             with redirect_stderr(messages):
                 code, result = self.call(*complete, "--check-comparison", str(pair), digest(pair), "--summary", "en-US")
             self.assertEqual(code, 3)
+            code, separate = self.call(*complete, "--compare-brief", str(report), digest(report))
+            self.assertEqual(code, 3)
+            self.assertEqual(separate.get("possible_omission"), result.get("possible_omission"))
             if length == 6:
                 self.assertNotIn("possible_omission", result)
                 continue

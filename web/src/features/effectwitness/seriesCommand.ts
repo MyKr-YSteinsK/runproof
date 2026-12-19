@@ -1,6 +1,6 @@
 import { requestKey, isHash } from "./batchReportModel";
 import type { OpenSeries } from "./seriesKit";
-import type { AgentComparison, Source } from "./seriesAgentReports";
+import type { AgentComparison, ReplyPin, Source } from "./seriesAgentReports";
 import type { SeriesRow } from "./seriesModel";
 
 export type ReviewEngine = "direct" | "openjiuwen" | "pydantic-ai";
@@ -81,9 +81,24 @@ function reviewCommand({ args, lines, t }: ReturnType<typeof selectedParts>) {
   return lines.join("\n");
 }
 
-export function omissionCommand(input: OpenSeries, row: SeriesRow, locale: Locale, digest: string) {
+function checkReplies(parts: ReturnType<typeof selectedParts>, replies: ReplyPin[]) {
+  const { args, prompt, t, pin } = parts;
+  for (const [index, report] of replies.entries()) {
+    const message = t("回复文件 ", "Reply file ") + (index + 1) + " · " + report.source + " · " + report.sha256.slice(0, 12);
+    args.push("--compare-brief", prompt("$rpReply" + (index + 1), message), pin(report.sha256));
+  }
+}
+
+function validReplies(replies: ReplyPin[]) {
+  return replies.length > 0 && replies.length <= 5 && new Set(replies.map(r => r.source)).size === replies.length &&
+    replies.every(r => sources.includes(r.source) && isHash(r.sha256));
+}
+
+export function omissionCommand(input: OpenSeries, row: SeriesRow, locale: Locale, files: string | ReplyPin[]) {
   const parts = selectedParts(input, row, locale);
-  checkSavedComparison(parts, digest);
+  if (typeof files === "string") checkSavedComparison(parts, files);
+  else if (validReplies(files)) checkReplies(parts, files);
+  else throw Error("INVALID_SELECTION");
   return reviewCommand(parts);
 }
 
@@ -93,13 +108,9 @@ export function comparisonCommand(input: OpenSeries, row: SeriesRow, locale: Loc
   const key = result.facts.cases[0];
   const replies = result.reports;
   if (result.facts.kit.sha256 !== input.sha256 || result.facts.cases.length !== 1 || requestKey(key) !== row.key ||
-      replies.length < 1 || replies.length > 5 || new Set(replies.map(r => r.source)).size !== replies.length ||
-      replies.some(r => !sources.includes(r.source) || !isHash(r.sha256))) throw Error("INVALID_SELECTION");
+      !validReplies(replies)) throw Error("INVALID_SELECTION");
   if (task === "separate") {
-    for (const [index, report] of replies.entries()) {
-      const message = t("回复文件 ", "Reply file ") + (index + 1) + " · " + report.source + " · " + report.sha256.slice(0, 12);
-      args.push("--compare-brief", prompt("$rpReply" + (index + 1), message), pin(report.sha256));
-    }
+    checkReplies(parts, replies);
   } else {
     checkSavedComparison(parts, result.sha256);
     if (task !== "comparison") {

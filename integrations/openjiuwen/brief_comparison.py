@@ -96,7 +96,7 @@ def _check_bytes(raw, pin, expected):
         if not isinstance(payload, dict) or canonical(payload) + b"\n" != raw:
             raise ValueError
     except (ValueError, RecursionError):
-        return {"differences": ["FORMAT"]}
+        return {"differences": ["FORMAT"]}, None, None
     metadata = {key: value for key, value in payload.items() if key not in expected}
     try:
         source = _source(payload, expected["pending"])
@@ -105,14 +105,16 @@ def _check_bytes(raw, pin, expected):
         source = {}
         errors = ["SOURCE"]
     errors.extend(_differences(payload, expected))
-    return {"sha256": pin, "differences": errors, **source, "_metadata": metadata}
+    row = {"sha256": pin, "differences": errors, **source}
+    # Keep untrusted fields separate from the public per-file diagnostics.
+    return row, {"metadata": metadata, "sha256": pin}, payload.get("dossier_sha256")
 
 
 def _check(path, pin, expected):
     try:
         raw = read_report(Path(path), pin.lower(), maximum=MAX_BRIEF_BYTES)
     except (OSError, ValueError):
-        return {"differences": ["FILE"]}
+        return {"differences": ["FILE"]}, None, None
     return _check_bytes(raw, pin.lower(), expected)
 
 
@@ -135,14 +137,20 @@ def _receipt(raw, status):
     return {"sha256": sha256(raw).hexdigest(), "bytes": len(raw), "status": status}
 
 
-def compare_briefs(expected, files, *, save_to=None):
+def compare_briefs(expected, files, *, save_to=None, candidate=None):
     if not 1 <= len(files) <= LIMIT:
         raise ValueError("BRIEF_COMPARISON_SIZE")
-    rows = [_check(*item, expected) for item in files]
-    fields = [row.pop("_metadata", None) for row in rows]
-    result = _compare(expected, rows)
-    if save_to and result["status"] != "REJECTED":
-        reports = [{"metadata": meta, "sha256": row["sha256"]} for row, meta in zip(rows, fields, strict=True)]
+    checked = [_check(*item, expected) for item in files]
+    result = _compare(expected, [row for row, _, _ in checked])
+    reports = [member for _, member, _ in checked]
+    if result["status"] == "REJECTED":
+        hint = checked[0][2]
+        if candidate is not None and isinstance(hint, str) and all(
+                dossier == hint and "ORIGINALS" in row["differences"] for row, _, dossier in checked):
+            gap = _explain_mismatch(candidate, hint, reports)
+            if gap:
+                result["possible_omission"] = gap
+    elif save_to:
         raw = canonical({"schema": SCHEMA, "facts": expected, "reports": reports}) + b"\n"
         if len(raw) > MAX_COMPARISON_BYTES:
             raise ValueError("BRIEF_COMPARISON_TOO_LARGE")
@@ -160,28 +168,25 @@ def _reconstruct(item, expected):
     raw = canonical(expected | meta) + b"\n"
     if len(raw) > MAX_BRIEF_BYTES or sha256(raw).hexdigest() != pin:
         raise ValueError("BRIEF_COMPARISON_MEMBER_DIGEST")
-    row = _check_bytes(raw, pin, expected)
-    row.pop("_metadata", None)
+    row, _, _ = _check_bytes(raw, pin, expected)
     return row, raw
 
 
-def _explain_mismatch(data, expected, candidate):
-    alternative = candidate(data["facts"])
+def _explain_mismatch(candidate, hint, reports, *, facts=None):
+    """The hint narrows the search. Rebuilding every pinned reply proves the content match."""
+    alternative = candidate(hint)
     if not alternative:
         return None
     partial, diagnostic = alternative
-    if canonical(data["facts"]) != canonical(partial):
+    if facts is not None and canonical(facts) != canonical(partial):
         return None
     try:
-        rows = [_reconstruct(item, partial)[0] for item in data["reports"]]
-    except ValueError:
+        rows = [_reconstruct(item, partial)[0] for item in reports]
+    except (ValueError, RecursionError):
         return None
     if _compare(partial, rows)["comparison"]["failed"]:
         return None
-    # Never recover a member or describe the comparison as accepted for the full kit.
-    return {"status": "REJECTED", "reason": "BRIEF_COMPARISON_FACTS",
-            "possible_omission": diagnostic | {"replies": len(rows)},
-            "original_pending": expected["pending"], "write_authorized": False, "provider_requests": 0}
+    return diagnostic | {"replies": len(rows)}
 
 
 def verify_comparison(expected, file, *, recover=None, candidate=None):
@@ -196,10 +201,12 @@ def verify_comparison(expected, file, *, recover=None, candidate=None):
     except (ValueError, RecursionError) as error:
         raise ValueError("BRIEF_COMPARISON_INVALID") from error
     if canonical(data["facts"]) != canonical(expected):
-        if candidate is not None:
-            rejection = _explain_mismatch(data, expected, candidate)
-            if rejection is not None:
-                return rejection
+        facts = data["facts"]
+        if candidate is not None and isinstance(facts, dict):
+            gap = _explain_mismatch(candidate, facts.get("dossier_sha256"), data["reports"], facts=facts)
+            if gap:
+                return {"status": "REJECTED", "reason": "BRIEF_COMPARISON_FACTS", "possible_omission": gap,
+                        "original_pending": expected["pending"], "write_authorized": False, "provider_requests": 0}
         raise ValueError("BRIEF_COMPARISON_FACTS")
     members = [_reconstruct(item, expected) for item in data["reports"]]
     result = _compare(expected, [row for row, _ in members])
