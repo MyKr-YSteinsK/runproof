@@ -3,6 +3,7 @@ import { evidenceSha256 } from "./productLocalApi";
 import { canonicalFile } from "./seriesFiles";
 import { type OpenSeries, savedRow, selectedDossier } from "./seriesKit";
 import type { SeriesRow } from "./seriesModel";
+import type { traceOmission } from "./seriesOmission";
 
 export type Source = "direct" | "openjiuwen" | "pydantic-ai" | "langgraph" | "mcp";
 type Fields = Record<string, unknown>;
@@ -107,6 +108,22 @@ async function verifyFacts(expected: BriefFacts, received: unknown) {
   if (await hash(canonicalFile(received)) !== await hash(canonicalFile(expected))) throw new Error("AGENT_FINDING_CHANGED");
 }
 
+export type Omission = NonNullable<Awaited<ReturnType<typeof traceOmission>>>["gap"] & {
+  replies: number; sha256: string;
+};
+
+export class OmissionMismatch extends Error {
+  constructor(readonly gap: Omission) {
+    super("AGENT_WRONG_REQUEST");
+  }
+}
+
+async function restoreAll(facts: BriefFacts, entries: unknown[]) {
+  const reports = await Promise.all(entries.map(entry => restore(facts, entry)));
+  if (new Set(reports.map(item => item.source)).size !== reports.length) throw new Error("AGENT_DUPLICATE_SOURCE");
+  return reports;
+}
+
 export async function openAgentComparison(opened: OpenSeries, row: SeriesRow, input: EvidenceFile, expected: string) {
   const { value, pin } = await readPinnedJson(input, expected, "COMPARISON", 96 * 1024);
   if (!record(value) || !exact(value, ["schema", "facts", "reports"]) || value.schema !== comparisonSchema ||
@@ -114,9 +131,23 @@ export async function openAgentComparison(opened: OpenSeries, row: SeriesRow, in
   const file = canonicalFile(value);
   if (await hash(file) !== pin) throw invalid();
   const facts = await selectedFacts(opened, row);
-  await verifyFacts(facts, value.facts);
-  const reports = await Promise.all(value.reports.map(entry => restore(facts, entry)));
-  if (new Set(reports.map(item => item.source)).size !== reports.length) throw new Error("AGENT_DUPLICATE_SOURCE");
+  try {
+    await verifyFacts(facts, value.facts);
+  } catch (issue) {
+    if (issue instanceof Error && issue.message === "AGENT_WRONG_REQUEST" && record(value.facts)) {
+      const { traceOmission } = await import("./seriesOmission");
+      const found = await traceOmission(opened, row, value.facts.dossier_sha256);
+      if (found) {
+        const partial = await selectedFacts(found.opened, found.row);
+        await verifyFacts(partial, value.facts);
+        const replies = await restoreAll(partial, value.reports);
+        // A plausible input scope never makes the received file valid for the full kit.
+        throw new OmissionMismatch({ ...found.gap, sha256: pin, replies: replies.length });
+      }
+    }
+    throw issue;
+  }
+  const reports = await restoreAll(facts, value.reports);
   return { sha256: pin, file, facts, reports };
 }
 

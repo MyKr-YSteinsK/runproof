@@ -70,8 +70,26 @@ function selectedParts(input: OpenSeries, row: SeriesRow, locale: Locale) {
   return parts;
 }
 
+function checkSavedComparison(parts: ReturnType<typeof selectedParts>, digest: string) {
+  const { args, t, pin, prompt } = parts;
+  args.push("--check-comparison", prompt("$rpComparison", t("本笔对照文件", "Comparison file")), pin(digest));
+}
+
+function reviewCommand({ args, lines, t }: ReturnType<typeof selectedParts>) {
+  const summary = t("zh-CN", "en-US");
+  lines.push("& $py -E -S -B -X utf8 -m integrations.openjiuwen.investigate_series " + args.join(" ") + " --summary " + summary);
+  return lines.join("\n");
+}
+
+export function omissionCommand(input: OpenSeries, row: SeriesRow, locale: Locale, digest: string) {
+  const parts = selectedParts(input, row, locale);
+  checkSavedComparison(parts, digest);
+  return reviewCommand(parts);
+}
+
 export function comparisonCommand(input: OpenSeries, row: SeriesRow, locale: Locale, result: AgentComparison, task: Recheck) {
-  const { lines, args, prompt, t, pin } = selectedParts(input, row, locale);
+  const parts = selectedParts(input, row, locale);
+  const { args, prompt, t, pin } = parts;
   const key = result.facts.cases[0];
   const replies = result.reports;
   if (result.facts.kit.sha256 !== input.sha256 || result.facts.cases.length !== 1 || requestKey(key) !== row.key ||
@@ -83,16 +101,14 @@ export function comparisonCommand(input: OpenSeries, row: SeriesRow, locale: Loc
       args.push("--compare-brief", prompt("$rpReply" + (index + 1), message), pin(report.sha256));
     }
   } else {
-    args.push("--check-comparison", prompt("$rpComparison", t("本笔对照文件", "Comparison file")), pin(result.sha256));
+    checkSavedComparison(parts, result.sha256);
     if (task !== "comparison") {
       if (!replies.some(r => r.source === task)) throw Error("INVALID_SELECTION");
       const target = t("恢复到 .local 下的新 JSON 文件", "New JSON file under .local");
       args.push("--recover-brief", task, prompt("$rpRestored", target));
     }
   }
-  const summary = t("zh-CN", "en-US");
-  lines.push("& $py -E -S -B -X utf8 -m integrations.openjiuwen.investigate_series " + args.join(" ") + " --summary " + summary);
-  return lines.join("\n");
+  return reviewCommand(parts);
 }
 
 export type Capture = Source | "register" | "reconnect";

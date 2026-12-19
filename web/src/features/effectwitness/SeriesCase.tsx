@@ -16,7 +16,7 @@ const verdicts: Record<SeriesRow["verdict"], [string, string]> = {
   SAVED_EFFECTS_CONFIRMED: ["效果已确认", "Effects confirmed"],
 };
 
-export function decision(row: SeriesRow, zh: boolean) {
+export function decision(row: Pick<SeriesRow, "verdict">, zh: boolean) {
   return verdicts[row.verdict][zh ? 0 : 1];
 }
 
@@ -68,7 +68,8 @@ export function SeriesCase({ row }: { row: SeriesRow }) {
         const i = index + 1;
         const conflict = row.conflicts.includes(i);
         const recorded = row.records.filter(r => r.batch === i).length;
-        return <li key={i} className={!item ? "is-absent" : conflict ? "is-conflict" : item.manual ? "is-hold" : ""}>
+        return <li key={i} id={"sr-batch-" + i} tabIndex={-1}
+          className={!item ? "is-absent" : conflict ? "is-conflict" : item.manual ? "is-hold" : ""}>
           <div className="sr-round">{label(i)} {conflict && <b>{t("冲突", "Conflict")}</b>}</div>
           {observationsFor(row.tool, item).map(step => {
             if (step.kind === "ABSENT") return <div key={step.kind}><strong>{t("未列入", "Not listed")}</strong>

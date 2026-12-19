@@ -75,8 +75,7 @@ function classify(stages: Stage[], latest: Stage, manual: number[]) {
   return { verdict, needed, conflicts, repeats };
 }
 
-export function verifySeriesRow(input: SeriesInput, receipts: Files["receipts"]): SeriesRow {
-  const { saved, ...base } = input;
+export function rebuildSeriesRow(input: Omit<SeriesInput, "saved">, receipts: Files["receipts"]): SeriesRow {
   const stages = input.batches.flatMap((sample, i) => sample ? [{ sample, number: i + 1 }] : []);
   const latest = stages.at(-1);
   if (!latest) throw invalidSeries();
@@ -87,13 +86,20 @@ export function verifySeriesRow(input: SeriesInput, receipts: Files["receipts"])
   const receipt = !manual ? "NOT_PENDING" : !["PENDING", "REOPENED"].includes(result.verdict)
     ? "SERIES_REVIEW" : input.records.some(r => r.batch === lastSeen) ? "RECORDED"
       : receipts.some(r => r.batch === lastSeen) ? "UNLISTED" : "UNCHECKED";
+  return { ...input, ...result, manual, lastSeen, manualBatches, receipt };
+}
+
+export function verifySeriesRow(input: SeriesInput, receipts: Files["receipts"]): SeriesRow {
+  const { saved, ...base } = input;
+  const row = rebuildSeriesRow(base, receipts);
+  const { manual, lastSeen, verdict, needed, receipt, conflicts, manualBatches, repeats } = row;
   if (saved.requires_manual_review !== manual || saved.last_seen !== lastSeen ||
-      saved.verdict !== result.verdict || saved.needed !== result.needed || saved.receipt !== receipt ||
+      saved.verdict !== verdict || saved.needed !== needed || saved.receipt !== receipt ||
       saved.action !== (manual ? "MANUAL_REVIEW_NO_REPLAY" : "REVIEW_SAVED_EVIDENCE") ||
-      JSON.stringify(saved.conflict_batches) !== JSON.stringify(result.conflicts) ||
+      JSON.stringify(saved.conflict_batches) !== JSON.stringify(conflicts) ||
       JSON.stringify(saved.manual_batches) !== JSON.stringify(manualBatches) ||
-      JSON.stringify(saved.repeated_proofs) !== JSON.stringify(result.repeats)) throw invalidSeries();
-  return { ...base, ...result, manual, lastSeen, manualBatches, receipt };
+      JSON.stringify(saved.repeated_proofs) !== JSON.stringify(repeats)) throw invalidSeries();
+  return row;
 }
 
 const count = (n: unknown, limit: number): n is number =>

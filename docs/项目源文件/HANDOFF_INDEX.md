@@ -4,6 +4,8 @@
 
 ## 原件与回归对照
 
+[RPF-561](https://github.com/MyKr-YSteinsK/runproof/issues/450) 由网页读取同一批对照。见 `.local/rpf-561/` 的 `matrix.log` 和 `handoff-jycPLt/result.json`。八批总数未变却漏一笔、多一笔的原件及重算结果在 `cross/cases.json` 的 `exchange`。异步换件与改动回复见 `adverse.log`，中英文与键盘定位见 `handoff-LZn2p0/`。
+
 [RPF-560](https://github.com/MyKr-YSteinsK/runproof/issues/449) 在 `.local/rpf-560/` 保留 `baseline-commands.json` 的 15 次命令和三份缺批原件。`recorded-1/`、`recorded-2/`、`recorded-3/` 下的 `proof.json` 记录分别排除一批时的原始回复与对照。`mix1.json`、`mix2.json`、`mix3done.json` 可查 155 种组合。`zh-review.log` 是少用第 1 批的[终端核对](RUNBOOK.md#核对五路回复)结果。
 
 [RPF-559](https://github.com/MyKr-YSteinsK/runproof/issues/448) 的 `.local/rpf-559/` 记录从空表单到[网页练习](RUNBOOK.md#第一次复核配置保存)的变化。`before.log` 是手填基线，`finalUI.log` 和 `handoff-UN3no2/` 可查两种选择、中英文窄屏和逐次请求。`from-final.json` 留存关页解压后的十份文件指纹和四条命令，`adverse.log` 可查三处错误回复、换页失效及键盘重试。 `delivery.json`、`evidence-index.json` 与 `artifacts-50515214126/index.json` 连回两种工程包、实际提交和远端检查。

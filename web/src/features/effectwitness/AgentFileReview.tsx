@@ -2,7 +2,8 @@ import { useRef, useState } from "react";
 import { useI18n } from "../../i18n";
 import { AgentReplyFiles, replyDetail, sourceLabel } from "./AgentReplyFiles";
 import { decision } from "./SeriesCase";
-import { openAgentComparison, type AgentComparison } from "./seriesAgentReports";
+import { AgentOmission } from "./AgentOmission";
+import { openAgentComparison, OmissionMismatch, type AgentComparison } from "./seriesAgentReports";
 import type { OpenSeries } from "./seriesKit";
 import type { SeriesRow } from "./seriesModel";
 import { type Check, type Difference, reviewReplies } from "./seriesReplyReview";
@@ -59,7 +60,7 @@ function FileForm({ opened, row, mode }: Props & { mode: Mode }) {
   const t = (cn: string, en: string) => locale === "zh-CN" ? cn : en;
   const [slots, setSlots] = useState<Slot[]>([{ id: 0, pin: "" }]);
   const [result, setResult] = useState<Review>();
-  const [error, setError] = useState<Difference>();
+  const [error, setError] = useState<Difference | OmissionMismatch>();
   const [waiting, setWaiting] = useState(false);
   const revision = useRef(0);
   const next = useRef(1);
@@ -94,7 +95,9 @@ function FileForm({ opened, row, mode }: Props & { mode: Mode }) {
       }
     } catch (e) {
       const code = e instanceof Error ? e.message : "";
-      if (current === revision.current) setError(Object.hasOwn(reasons, code) ? reasons[code] : "FORMAT");
+      if (current === revision.current) {
+        setError(e instanceof OmissionMismatch ? e : Object.hasOwn(reasons, code) ? reasons[code] : "FORMAT");
+      }
     } finally {
       if (current === revision.current) setWaiting(false);
     }
@@ -119,8 +122,9 @@ function FileForm({ opened, row, mode }: Props & { mode: Mode }) {
           : t("与本笔材料核对", "Check against this request")}</button>
       </div>
     </form>
-    {error && <p role="alert">{t(...problems[error])}{t("。请确认请求号、完整原件和指纹，暂缓交接。",
-      ". Check the request ID, complete kit and digest. Hold the handoff.")}</p>}
+    {error instanceof OmissionMismatch ? <AgentOmission opened={opened} row={row} gap={error.gap} />
+      : error && <p role="alert">{t(...problems[error])}{t("。请确认请求号、完整原件和指纹，暂缓交接。",
+        ". Check the request ID, complete kit and digest. Hold the handoff.")}</p>}
     {result && <Result result={result} opened={opened} row={row} />}
   </>;
 }

@@ -18,7 +18,7 @@ export async function checkedContent(value: unknown, pin: string, limit: number)
   }
 }
 
-async function checkKit(files: Record<string, unknown>, series: Record<string, unknown>, result: SavedSeries) {
+export function kitMembers(series: Record<string, unknown>, result: Pick<SavedSeries, "one" | "receipts">) {
   if (result.one || !Array.isArray(series.handoffs)) throw invalidSeries();
   const used = new Map<string, number>();
   let members = 0;
@@ -34,13 +34,18 @@ async function checkKit(files: Record<string, unknown>, series: Record<string, u
     for (const manifest of index.cases) for (const [role, pin] of Object.entries(manifest)) use(pin, limits[role]);
   }
   for (const receipt of result.receipts) use(receipt.sha256, 16);
+  return { used, members };
+}
+
+async function checkKit(files: Record<string, unknown>, series: Record<string, unknown>, result: SavedSeries) {
+  const { used, members } = kitMembers(series, result);
   if (used.size !== Object.keys(files).length) throw new Error("SERIES_KIT_MEMBERS");
   for (const [pin, kb] of used) await checkedContent(files[pin], pin, kb * 1024);
   return { members, distinct: used.size };
 }
 
 // Rebuild from the verified row. Never copy a received file's top-level metadata or other rows.
-export async function selectedDossier(series: SavedSeries, key: string) {
+export async function selectedDossier(series: Omit<SavedSeries, "sha256">, key: string) {
   const row = series.rows.find(item => item.key === key);
   if (!row) throw invalidSeries();
   const value = {

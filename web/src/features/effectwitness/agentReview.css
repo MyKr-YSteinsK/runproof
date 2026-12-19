@@ -13,6 +13,25 @@
 .ar-slot label { font-size: 12px; font-weight: 650; }
 .ar-slot input { font-weight: 400; margin-top: 5px; }
 .ar-slot input[type="text"] { font: 12px/1.4 var(--mono); }
+.ar-gap { margin-top: 15px; padding: 15px; background: #fff5e8; border-left: 4px solid #ac491e;
+  border-radius: 0 9px 9px 0; color: #673610; overflow-wrap: anywhere; }
+.ar-local .ar-gap [role="alert"] { font-size: 16px; color: #762f13; font-weight: 650; }
+.ar-gap p, .ar-gap [role="alert"] p { margin: 5px 0 12px; font-size: 14px; line-height: 1.5; font-weight: 400; }
+.ar-gap dl { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 0; }
+.ar-gap dl > div { background: #fffdf9; padding: 11px; color: #634021; border-radius: 7px; min-width: 0; }
+.ar-gap dl > div:first-child { color: #183b41; background: #e5f2ef; }
+.ar-gap dt, .ar-gap dd { font-size: 13px; margin: 0; }
+.ar-gap dt + dd { font-size: 16px; font-weight: 700; margin: 4px 0; }
+.sr-desk .ar-gap > button { background: #164c4e; color: white; min-height: 42px; }
+.sr-desk .ar-gap > button:hover { background: #0c3738; }
+.sr-desk .ar-gap > button:focus-visible, .sr-desk .ar-recheck button:focus-visible { outline: 3px solid #175e64; outline-offset: 3px; }
+.ar-gap summary { font-size: 14px; }
+.sr-track li:focus { outline: 3px solid #175e64; outline-offset: 2px; }
+@media (max-width: 540px) {
+  .ar-gap { padding: 11px; }
+  .ar-gap dl { grid-template-columns: minmax(0, 1fr); }
+  .ar-gap dt + dd { font-size: 15px; }
+}
 .ar-result { margin-top: 16px; }
 .ar-result [role="status"] { color: #075e58; background: #e4f6f0; padding: 12px; border-radius: 9px; }
 .ar-result[data-status="refused"] [role="status"] { color: #993818; background: #fff0e6; }
@@ -88,8 +107,8 @@
 .ar-recheck select { display: block; margin-top: 6px; max-width: 375px; font-size: 14px; }
 .ar-recheck pre { font: 12px/1.55 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere;
   padding: 12px; border-radius: 8px; color: #e2fcf7; background: #10262b; user-select: all; }
-.ar-recheck button { color: white; background: var(--ew-teal); }
-.ar-recheck button:hover { background: #154e4d; }
+.sr-desk .ar-recheck button { color: white; background: var(--ew-teal); }
+.sr-desk .ar-recheck button:hover { background: #154e4d; }
 @container (max-width: 800px) {
   .ar-top { align-items: stretch; flex-direction: column; }
   .ar-top button { flex: 1 1 auto; }
