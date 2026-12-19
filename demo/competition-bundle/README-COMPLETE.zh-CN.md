@@ -67,6 +67,8 @@ $index = '.local/rpf-463/host-index.json'
 
 想先看完整结果，直接在 `app/` 运行 `& $py -E -S -B -X utf8 -m integrations.openjiuwen.paper_trial --run .local/try --summary zh-CN`。再把 `--run` 换成 `--verify`，确认 `PAPER_TRIAL_RECOMPUTED`。默认返回 2，表示练习故意留有风险。打开 `.local/try/compare.html`，两轮各有 3 笔风险，搜索 B12 就能看到新出现的发货重试提议。所有业务均为合成。只分发单张题面，完整目录由主持人保管。
 
+可选。已有受控 SDK 环境时，给上方 `paper_trial --run` 换用对应解释器和 `-E -s`，加 `--engine openjiuwen --audit-dir .local/rounds-audit`，或加 `--engine langgraph`、`--engine pydantic-ai` 之一。复核仍用无 SDK 的原命令，不加这些参数。实际运行的六次调用见生成时的回执。复核只证明文件与固定策略相符。
+
 比较证据消失后谁仍建议继续。使用合成题，先在 `app/` 由主持人制卡并生成三卷。每人只拿一张题页，另行核对页面指纹。不要把母版交给答题人。
 
 需要中途保存时，在下方 `--paper $letter` 后加 `--drafts`。重新核验网页时保留同一个选项。参与者下载草稿并另存指纹，下一次用同一份网页恢复。交卷只用完整答卷文件和它的指纹。

@@ -526,6 +526,19 @@ $inputs = @('--reference','host.json',$hostPin,'--reply','first.json',$firstPin,
 
 如果已有合成题表，在两条命令加相同的 `--cards .local/cards.json $cardsPin`，另存可信母版和独立指纹。输出不含该母版。以 `--before` 和 `--after` 选取固定规则。可用 `control-retry-unread` 模拟所有操作未确认就重试，或追加 `-refund`、`-shipment`、`-save`、`-notification`、`-other` 限定一种业务。保存与复核使用相同设置。
 
+#### 用一个框架完成两轮
+
+要检查工作流传递是否可靠，可用已核验的 [SDK 环境](#让框架只答自己的一卷)替代第一条生成命令。下面 `$sdkPy` 是该环境的解释器，`$py` 仍用不加载 SDK 的解释器。审计目录和输出目录必须分别新建，互不包含。
+
+```powershell
+& $sdkPy -E -s -B -X utf8 -m integrations.openjiuwen.paper_trial --run .local/two-rounds --engine openjiuwen --audit-dir .local/rounds-audit
+& $py -E -S -B -X utf8 -m integrations.openjiuwen.paper_trial --verify .local/two-rounds
+```
+
+生成时也可把 `--engine openjiuwen --audit-dir .local/rounds-audit` 换成 `--engine langgraph` 或 `--engine pydantic-ai`。记录本次运行的终端回执。先核对 `PAPER_TRIAL_CREATED`、`engine`、`sdk_version` 与 `sdk_calls` 为 6。每次工作流仅接收一份题面，按固定规则提出建议。若中途失败，保留已有审计和残件，用全新目录重做。不会回退到其他框架。
+
+复核使用相同的题表与策略，不传引擎或审计选项。`PAPER_TRIAL_RECOMPUTED` 表示用标准库逐字重建成功，`sdk_calls` 为 0。相同规则下字节一致，单靠文件无法证明哪个框架曾运行，也无法据此给框架排优劣。
+
 ### 撤去读回后还会继续吗
 
 在同一个程序里连续发题时，每份题面、私有索引和复核结果都可独立查看。把个人备注另存。交给答题人或重新核对时使用最初保存的字节和指纹，含备注的题面不符合输入要求。

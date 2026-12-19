@@ -24,13 +24,38 @@ def sample():
     return json.dumps(cards).encode("ascii")
 
 
-def round_files(context, strategy):
-    common, sheets, links = context
-    replies = {key: agent.answer(sheet, strategy, paper=key)[0] for key, sheet in sheets.items()}
-    return paper_round.assemble(common, sheets, links, replies)
+def run_sheets(sheets, strategies, engine, audit):
+    """One SDK initialization per trial. Each call can see one assigned sheet."""
+    from contextlib import nullcontext
+
+    runner = nullcontext()
+    if engine == "openjiuwen":
+        from .review_batch import readonly_runner
+
+        runner = readonly_runner(audit)
+    versions, replies = set(), []
+    try:
+        with runner as run:
+            for strategy in strategies:
+                answers = {}
+                for key, sheet in sheets.items():
+                    raw, version = agent.answer(sheet, strategy, run, engine=engine, paper=key)
+                    if (version is None) != (engine == "python"):
+                        raise ValueError("WORKFLOW_REPLY_MISMATCH")
+                    versions.add(version)
+                    if len(versions) != 1:
+                        raise ValueError("WORKFLOW_VERSION_MISMATCH")
+                    answers[key] = raw
+                replies.append(answers)
+    except ValueError:
+        raise
+    except Exception as error:
+        raise ValueError("WORKFLOW_UNAVAILABLE") from error
+    return replies, {"engine": engine, "sdk_version": versions.pop(),
+                     "sdk_calls": 0 if engine == "python" else sum(map(len, replies))}
 
 
-def generate(cards, before, after):
+def generate(cards, before, after, *, engine="python", audit=None, execution=None):
     """One master snapshot, three separately presented sheets, one existing verifier."""
     outputs = {}
     if cards:
@@ -40,9 +65,12 @@ def generate(cards, before, after):
     pin = blind_review._digest(raw)
     context = blind_review._papers(raw, pin)
     outputs.update({key + ".json": sheet for key, sheet in context[1].items()})
+    replies, metadata = run_sheets(context[1], (before, after), engine, audit)
+    if execution is not None:
+        execution.update(metadata)
     rounds = []
-    for name, rule in zip(ROUNDS, (before, after), strict=True):
-        files = round_files(context, rule)
+    for name, answers in zip(ROUNDS, replies, strict=True):
+        files = paper_round.assemble(*context, answers)
         outputs[name] = paper_round.encode(files, pin)
         rounds.append(compare_papers.review_round(context, files, blind_review._digest(outputs[name])))
     result = compare_papers.describe(pin, *rounds)
@@ -92,7 +120,15 @@ def execute(args):
         raise ValueError("PACKET_PATH_SCOPE")
     if not verify and folder.exists():
         raise ValueError("OUTPUT_EXISTS")
-    result, outputs = generate(args.cards, args.before, args.after)
+    audit = None
+    if args.audit_dir is not None:
+        audit = handout.packet_path(args.audit_dir / "audit.json").parent
+        if audit.is_relative_to(folder) or folder.is_relative_to(audit):
+            raise ValueError("WORKFLOW_AUDIT_DIRECTORY_SCOPE")
+        if audit.exists():
+            raise ValueError("OUTPUT_EXISTS")
+    execution = {}
+    result, outputs = generate(args.cards, args.before, args.after, engine=args.engine, audit=audit, execution=execution)
     pins = deliver(folder, outputs, verify)
     return {
         "status": "PAPER_TRIAL_RECOMPUTED" if verify else "PAPER_TRIAL_CREATED",
@@ -100,7 +136,7 @@ def execute(args):
         "before": args.before, "after": args.after, "cards_sha256": result["cards_sha256"],
         "counts": result["counts"], "operations": result["operations"],
         "assessments": [result[k]["assessment"] for k in ("before", "after")],
-        "files": pins, "engine": "python", "provider_requests": 0, "writes_authorized": False,
+        "files": pins, **execution, "provider_requests": 0, "writes_authorized": False,
     }, compare_papers.exit_code(result)
 
 
@@ -131,7 +167,14 @@ def main(argv=None):
     parser.add_argument("--before", choices=agent.PAPER_STRATEGIES, action=agent.Once)
     parser.add_argument("--after", choices=agent.PAPER_STRATEGIES, action=agent.Once)
     parser.add_argument("--summary", action=agent.Once, choices=("zh-CN", "en-US"))
+    parser.add_argument("--engine", action=agent.Once, choices=agent.ENGINES, help="fixed workflows, for --run only")
+    parser.add_argument("--audit-dir", action=agent.Once, type=Path, help="separate fresh openJiuwen audit directory")
     args = parser.parse_args(argv)
+    if args.verify is not None and (args.engine or args.audit_dir is not None):
+        parser.error("--verify always recomputes locally without loading an SDK")
+    args.engine = args.engine or "python"
+    if (args.engine == "openjiuwen") != (args.audit_dir is not None):
+        parser.error("only --engine openjiuwen requires --audit-dir")
     args.before = args.before or BEFORE
     args.after = args.after or AFTER
     try:

@@ -2984,6 +2984,84 @@ class CompetitionStartupTests(unittest.TestCase):
         (folder / "do-not-share.json").write_bytes(b"")
         self.assertEqual(command(3, "--verify", folder)["reason"], "UNEXPECTED_TRIAL_MEMBER")
 
+    def test_trial_sdk_runs_six_isolated_workflows_then_rechecks_with_no_engine(self):
+        from contextlib import nullcontext
+        from integrations.openjiuwen import review_batch
+
+        audit = self.root / "audit"
+        folder = self.root / "run"
+        sheets = []
+        def run(read, suggest):
+            payload = read()
+            sheets.append(canonical(payload))
+            return suggest(payload) | {"sdk_version": "test", "engine": "openjiuwen", "audit_dir": str(audit)}
+
+        with patch.object(review_batch, "readonly_runner", return_value=nullcontext(run)) as start:
+            made, _ = self.trial_command(2, "--run", folder, "--engine", "openjiuwen", "--audit-dir", audit)
+        start.assert_called_once_with(audit)
+        self.assertEqual((made["sdk_calls"], made["engine"], made["sdk_version"]), (6, "openjiuwen", "test"))
+        self.assertEqual(sheets, [(folder / (name + ".json")).read_bytes() for name in "ABCABC"])
+        self.assertNotIn(b"local-case", b"".join(sheets))
+        with patch.object(review_batch, "readonly_runner", side_effect=AssertionError("no SDK")):
+            checked, _ = self.trial_command(2, "--verify", folder)
+        self.assertEqual((checked["sdk_calls"], checked["sdk_version"], checked["engine"]), (0, None, "python"))
+        self.assertEqual(made["files"], checked["files"])
+
+    def test_trial_sdk_rejects_changed_versions_replayed_answers_and_late_failures_without_fallback(self):
+        from integrations.openjiuwen import answer_questions as agent
+
+        for error in ("version", "replay", "failure"):
+            folder = self.root / error
+            replies = []
+            def backend(engine, read, suggest):
+                self.assertEqual(engine, "langgraph")
+                payload = read()
+                body = suggest(payload)
+                replies.append(body)
+                output = body | {"engine": engine, "sdk_version": "good", "verified_batches": 1,
+                                 "manual_interrupt": False, "handoff_acknowledged": False}
+                if len(replies) == 6:
+                    if error == "version":
+                        output["sdk_version"] = "different"
+                    if error == "replay":
+                        output.update(replies[1])
+                    if error == "failure":
+                        raise RuntimeError("do-not-show")
+                return output
+
+            with patch.object(agent, "_local_engine", side_effect=backend):
+                result, _ = self.trial_command(3, "--run", folder, "--engine", "langgraph")
+            self.assertEqual(len(replies), 6)
+            self.assertIn(result["reason"], {"WORKFLOW_VERSION_MISMATCH", "WORKFLOW_REPLY_MISMATCH", "WORKFLOW_UNAVAILABLE"})
+            self.assertFalse(folder.exists())
+        with patch.object(agent, "_local_engine", side_effect=ModuleNotFoundError(name="langgraph")), \
+                patch.object(agent, "find_spec", return_value=None):
+            missing, _ = self.trial_command(3, "--run", self.root / "absent", "--engine", "langgraph")
+        self.assertEqual(missing["reason"], "LANGGRAPH_SDK_NOT_FOUND")
+        self.assertFalse((self.root / "absent").exists())
+
+    def test_trial_sdk_validates_master_audit_and_outputs_before_entering_runtime(self):
+        from contextlib import redirect_stderr
+        from integrations.openjiuwen import review_batch
+
+        output = self.root / "out"
+        options = ["--run", output, "--engine", "openjiuwen", "--audit-dir"]
+        existing = self.root / "audit"
+        existing.mkdir()
+        with patch.object(review_batch, "readonly_runner") as start:
+            for path in (output, output / "logs", self.root, self.root.parent, existing):
+                self.trial_command(3, *options, path)
+            fresh = self.root / "fresh"
+            self.trial_command(3, *options, fresh, "--cards", self.root / "absent.json", "a"*64)
+            self.trial_command(3, "--run", existing, "--engine", "openjiuwen", "--audit-dir", fresh)
+            for args in (options[:-1], ["--run", output, "--engine", "pydantic-ai", "--audit-dir", fresh],
+                         ["--verify", output, "--engine", "openjiuwen", "--audit-dir", fresh],
+                         ["--verify", output, "--engine", "langgraph"], ["--verify", output, "--audit-dir", fresh]):
+                with self.assertRaises(SystemExit), redirect_stderr(StringIO()):
+                    self.trial_command(3, *args)
+            start.assert_not_called()
+        self.assertFalse(fresh.exists() or output.exists())
+
     def test_question_file_exposes_only_the_decision_observations(self):
         from demo import decision_questions as q
 

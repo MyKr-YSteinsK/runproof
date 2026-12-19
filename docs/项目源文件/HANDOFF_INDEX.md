@@ -4,6 +4,8 @@
 
 ## 原件与回归对照
 
+[RPF-542](https://github.com/MyKr-YSteinsK/runproof/issues/431) 的 `.local/rpf-542/` 中，`real.log`、`real2.log` 与 `round1/`、`round2/` 记录三种框架的真实启动。各环境的 `calls.json` 连起六次调用的题面和答卷，另见 openJiuwen 的 `readonly/audit.json`。独立核对见 `independent.json`、`independent.log`，反例见 `focus.log`。
+
 [RPF-541](https://github.com/MyKr-YSteinsK/runproof/issues/430) 的 `.local/rpf-541/first/compare.html` 可直接查看。生成及复核见 `first.log`、`replay.log`，全组合见 `rounds/`、`matrix.json`、`matrix.log`，聚焦检查见 `focus2.log`。固定发货策略与 #427 手工对照选择相同，序列化不同，保留两份各自的指纹。
 
 [RPF-540](https://github.com/MyKr-YSteinsK/runproof/issues/429) 的 `.local/rpf-540/corrected.json` 和 `residual.html` 记录只补 B 卷的效果。见 `verified2.log`、`focus3.log`、`matrix2.log`、`six-orders-v2.json`，共核对 18 次替换、36 份未改原件与 6 组多换一卷的反例。
