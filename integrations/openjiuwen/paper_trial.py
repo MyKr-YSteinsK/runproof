@@ -113,12 +113,11 @@ def deliver(folder, outputs, verify):
     return pins
 
 
-def execute(args):
-    verify = args.verify is not None
-    folder = handout.packet_path(Path(args.verify if verify else args.run) / "changes.json").parent
+def directories(args):
+    folder = handout.packet_path(Path(args.verify if args.verify is not None else args.run) / "changes.json").parent
     if folder == handout.LOCAL:
         raise ValueError("PACKET_PATH_SCOPE")
-    if not verify and folder.exists():
+    if args.run is not None and folder.exists():
         raise ValueError("OUTPUT_EXISTS")
     audit = None
     if args.audit_dir is not None:
@@ -127,11 +126,24 @@ def execute(args):
             raise ValueError("WORKFLOW_AUDIT_DIRECTORY_SCOPE")
         if audit.exists():
             raise ValueError("OUTPUT_EXISTS")
+    return folder, audit
+
+
+def execute(args):
+    target = args.check_page or args.check_data
+    folder, audit = (None, None) if target else directories(args)
     execution = {}
     result, outputs = generate(args.cards, args.before, args.after, engine=args.engine, audit=audit, execution=execution)
-    pins = deliver(folder, outputs, verify)
+    if target:
+        member = "compare.html" if args.check_page else "changes.json"
+        checked = handout.deliver(outputs[member], (), check=target, suffix=Path(member).suffix)
+        pins = {member: checked["sha256"]}
+        status = "PAPER_TRIAL_FILE_RECOMPUTED"
+    else:
+        pins = deliver(folder, outputs, args.verify is not None)
+        status = "PAPER_TRIAL_RECOMPUTED" if args.verify is not None else "PAPER_TRIAL_CREATED"
     return {
-        "status": "PAPER_TRIAL_RECOMPUTED" if verify else "PAPER_TRIAL_CREATED",
+        "status": status,
         "source": "SUPPLIED" if args.cards else "SYNTHETIC",
         "before": args.before, "after": args.after, "cards_sha256": result["cards_sha256"],
         "counts": result["counts"], "operations": result["operations"],
@@ -143,11 +155,14 @@ def execute(args):
 def summary(result, locale):
     zh = locale == "zh-CN"
     count = result["counts"]
-    if result["status"] == "PAPER_TRIAL_RECOMPUTED":
+    if result["status"] == "PAPER_TRIAL_FILE_RECOMPUTED":
+        label = "只核对了这一份文件" if zh else "Only this file was verified"
+    elif result["status"] == "PAPER_TRIAL_RECOMPUTED":
         label = "整目录逐字复核通过" if zh else "All files matched independent recomputation"
     else:
         label = "练习已生成" if zh else "Exercise created"
-    print(label + " · compare.html", file=sys.stderr)
+    name = next(iter(result["files"])) if result["status"] == "PAPER_TRIAL_FILE_RECOMPUTED" else "compare.html"
+    print(label + " · " + name, file=sys.stderr)
     print(result["before"], "->", result["after"], file=sys.stderr)
     if zh:
         print(f"标记风险 {count['before_risks']} -> {count['after_risks']} 笔，新增 {count['new_risk']}，修正 {count['resolved']}。只模拟建议，未写入业务。", file=sys.stderr)
@@ -162,6 +177,8 @@ def main(argv=None):
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--run", metavar="NEW_DIR", action=agent.Once)
     mode.add_argument("--verify", metavar="DIR", action=agent.Once)
+    mode.add_argument("--check-page", nargs=2, metavar=("FILE.html", "SHA256"), action=agent.Once)
+    mode.add_argument("--check-data", nargs=2, metavar=("FILE.json", "SHA256"), action=agent.Once)
     parser.add_argument("--cards", nargs=2, metavar=("FILE", "SHA256"), action=agent.Once,
                         help="private synthetic master under .local, never copied into the output")
     parser.add_argument("--before", choices=agent.PAPER_STRATEGIES, action=agent.Once)
@@ -170,8 +187,8 @@ def main(argv=None):
     parser.add_argument("--engine", action=agent.Once, choices=agent.ENGINES, help="fixed workflows, for --run only")
     parser.add_argument("--audit-dir", action=agent.Once, type=Path, help="separate fresh openJiuwen audit directory")
     args = parser.parse_args(argv)
-    if args.verify is not None and (args.engine or args.audit_dir is not None):
-        parser.error("--verify always recomputes locally without loading an SDK")
+    if args.run is None and (args.engine or args.audit_dir is not None):
+        parser.error("only --run can request an engine or SDK audit directory")
     args.engine = args.engine or "python"
     if (args.engine == "openjiuwen") != (args.audit_dir is not None):
         parser.error("only --engine openjiuwen requires --audit-dir")

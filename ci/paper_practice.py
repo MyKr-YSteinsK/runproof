@@ -31,12 +31,12 @@ def fixture():
     })
 
 
-def comparison_digest():
+def comparison_digest(member="changes.json"):
     # One common fingerprint for the complete ordered set, also checked by Vitest.
     digest = sha256()
     for left, right in product(sorted(answer_questions.PAPER_STRATEGIES), repeat=2):
         _, files = paper_trial.generate(None, left, right)
-        digest.update(files["changes.json"])
+        digest.update(files[member])
     return digest.hexdigest()
 
 

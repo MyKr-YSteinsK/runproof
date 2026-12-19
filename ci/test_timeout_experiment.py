@@ -3062,6 +3062,53 @@ class CompetitionStartupTests(unittest.TestCase):
             start.assert_not_called()
         self.assertFalse(fresh.exists() or output.exists())
 
+    def test_single_trial_page_and_data_recompute_only_the_selected_file_without_the_sdk(self):
+        from integrations.openjiuwen import review_batch
+
+        folder = self.root / "run"
+        chosen = ["--before", "always-hold", "--after", "readback"]
+        made, _ = self.trial_command(2, "--run", folder, *chosen)
+        files = {}
+        for key, name in (("--check-page", "compare.html"), ("--check-data", "changes.json")):
+            path = self.root / ("另存 " + name)
+            path.write_bytes((folder / name).read_bytes())
+            files[key] = (path, made["files"][name])
+        folder.rename(self.root / "retained")
+        with patch.object(review_batch, "readonly_runner", side_effect=AssertionError("no SDK")):
+            for key, (path, pin) in files.items():
+                checked, text = self.trial_command(2, key, path, pin, *chosen, "--summary", "zh-CN")
+                self.assertEqual(checked["status"], "PAPER_TRIAL_FILE_RECOMPUTED")
+                self.assertIn("只核对了这一份文件", text)
+                self.assertEqual(list(checked["files"].values()), [pin])
+                self.assertEqual(checked["counts"], made["counts"])
+                self.assertEqual(checked["sdk_calls"], 0)
+                self.trial_command(3, key, path, pin)
+                self.trial_command(3, key, path, pin, "--before", "readback", "--after", "always-hold")
+                self.trial_command(3, key, path, "0"*64, *chosen)
+                self.assertEqual(sha256(path.read_bytes()).hexdigest(), pin)
+
+    def test_single_trial_rejects_rehashed_edits_wrong_types_and_forbidden_sdk_settings(self):
+        from contextlib import redirect_stderr
+
+        folder = self.root / "report"
+        choices = ["--before", "readback", "--after", "readback"]
+        made, _ = self.trial_command(0, "--run", folder, *choices)
+        for key, name in (("--check-page", "compare.html"), ("--check-data", "changes.json")):
+            path, pin = folder / name, made["files"][name]
+            result, note = self.trial_command(0, key, path, pin, *choices, "--summary", "en-US")
+            self.assertEqual(result["files"], {name: pin})
+            self.assertIn("Only this file was verified", note)
+            self.assertIn(name, note)
+            renamed = self.root / ("wrong.json" if key == "--check-page" else "wrong.html")
+            renamed.write_bytes(path.read_bytes())
+            self.trial_command(3, key, renamed, pin, *choices)
+            for extra in (["--run", self.root / "out"], ["--engine", "langgraph"], ["--audit-dir", self.root / "sdk"]):
+                with self.assertRaises(SystemExit), redirect_stderr(StringIO()):
+                    self.trial_command(3, key, path, pin, *choices, *extra)
+            changed = path.read_bytes() + b" "
+            path.write_bytes(changed)
+            self.trial_command(3, key, path, sha256(changed).hexdigest(), *choices)
+
     def test_question_file_exposes_only_the_decision_observations(self):
         from demo import decision_questions as q
 

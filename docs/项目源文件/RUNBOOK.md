@@ -519,6 +519,19 @@ $inputs = @('--reference','host.json',$hostPin,'--reply','first.json',$firstPin,
 
 展开「在本机重做这组对照」，按所选设置复核。网页只展示经核对的固定练习。自备合成题表请按本节命令运行。
 
+#### 只交接对照网页或数据
+
+在「跨业务对照」下方选择「下载离线网页」或「下载数据 JSON」。文件包含全部 15 笔的卷号关系，不要交给答题人。展开「查看 SHA-256 与单件复核命令」。把所选两套规则及对应指纹分开保管。不要把一个文件的指纹用到另一个文件。
+
+收到文件先不要打开。在可信的源码根或完整包 `app/` 下，将原件放入 `.local`。运行自己工作台给出的命令，或用下面的默认组合举例。改过文件名时，替换路径，保留后缀和内容。
+
+```powershell
+$pin = Read-Host '独立取得的网页 SHA-256'
+& $py -E -S -B -X utf8 -m integrations.openjiuwen.paper_trial --check-page .local/compare.html $pin --before control-retry-unread-refund --after control-retry-unread-shipment --summary zh-CN
+```
+
+JSON 用 `--check-data .local/changes.json` 和它自己的指纹。确认 `PAPER_TRIAL_FILE_RECOMPUTED` 后再打开。返回 2 说明练习出现风险或无法撤去读回。结果只涵盖这一件，不证明其他原件齐全或发送者身份。复核时不加载 SDK，不运行收到的网页。
+
 #### 从终端开始
 
 从仓库根目录或完整包的 `app/` 运行，`$py` 指向已装好的 Python 3.12。无需账号、模型或联网。在没有同名目录的位置运行第一行。第二行用当前可信代码重建每份文件，只读核对收到的目录。

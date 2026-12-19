@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Label } from "./DecisionExercise";
 import { compareTrial, firstFinding, operations, practice, strategies, views,
-  type Operation, type Practice, type Strategy, type TrialCase } from "./paperTrialModel";
+  type Operation, type Practice, type Strategy, type Trial, type TrialCase } from "./paperTrialModel";
+import { downloadEvidence } from "./evidenceDownload";
+import { trialFiles, type TrialFiles } from "./paperTrialFiles";
 import "./paperTrial.css";
 
 const refund = "control-retry-unread-refund", shipment = "control-retry-unread-shipment";
@@ -94,6 +96,42 @@ function CaseDetail({ row, l }: { row: TrialCase; l: Label }) {
   </article>;
 }
 
+function Exports({ report, before, after, l }: { report: Trial; before: Strategy; after: Strategy; l: Label }) {
+  const [files, setFiles] = useState<TrialFiles | null>();
+  useEffect(() => {
+    let active = true;
+    trialFiles(report).then(next => { if (active) setFiles(next); }, () => { if (active) setFiles(null); });
+    return () => { active = false; };
+  }, [report]);
+  if (!files) return <p className="pt-saving" role="status">{files === null
+    ? l("无法核对导出模板，已停用下载。", "Unable to verify the template. Download unavailable.")
+    : l("正在准备本组文件…", "Preparing this comparison…")}</p>;
+  return <div className="pt-exports">
+    <div className="pt-save">
+      <div><h3>{l("带走这组对照", "Save this comparison")}</h3>
+        <p>{l("含全部 15 笔和卷号关系，仅供复核人使用。", "All 15 cases and paper assignments. Reviewer copy only.")}</p></div>
+      <div className="pt-buttons">
+        <button type="button" id="pt-page" onClick={() => downloadEvidence(files.page.file, files.page.name, files.page.file.type)}>
+          {l("下载离线网页", "Download page")}</button>
+        <button type="button" id="pt-data" onClick={() => downloadEvidence(files.data.file, files.data.name)}>
+          {l("下载数据", "Download data")} JSON</button>
+      </div>
+    </div>
+    <details id="pt-fingerprints">
+      <summary>{l("查看 SHA-256 与单件复核命令", "Show SHA-256 and single-file checks")}</summary>
+      <p>{l("把文件放入 .local，另行传递指纹和选用的规则。接收人先独立核对，再打开网页。下方命令使用已安装的 Python 3.12。",
+        "Place the file under .local. Share the digest and rules separately. Recipients should check before opening, using an installed Python 3.12.")}</p>
+      {([files.page, files.data]).map(item => <div key={item.option}>
+        <strong>{item.name} · {item.file.size} B</strong>
+        <code data-check={item.option}>{item.pin}</code>
+        <code>python -E -S -B -X utf8 -m integrations.openjiuwen.paper_trial {item.option} .local/{item.name} {item.pin} --before {before} --after {after}</code>
+      </div>)}
+      <p>{l("认准 PAPER_TRIAL_FILE_RECOMPUTED。只核对这一份文件，不能证明目录齐全或作者身份。有风险时返回 2。",
+        "Look for PAPER_TRIAL_FILE_RECOMPUTED. This checks one file. It cannot establish completeness or authorship. Exit 2 signals risk.")}</p>
+    </details>
+  </div>;
+}
+
 function Exercise({ sample, l }: { sample: Practice; l: Label }) {
   const [[before, after], setPair] = useState<Pair>([refund, shipment]);
   const [position, setPosition] = useState<number>();
@@ -151,6 +189,7 @@ function Exercise({ sample, l }: { sample: Practice; l: Label }) {
       </div>
       <CaseDetail row={current} l={l} />
     </div>
+    <Exports key={before + "/" + after} report={report} before={before} after={after} l={l} />
     <details className="pt-cli">
       <summary>{l("在本机重做这组对照", "Reproduce this pair locally")}</summary>
       <p>{l("从源码根目录或完整包的 app 目录运行。将 python 换成已安装的 Python 3.12 解释器。使用新目录，两条命令使用相同设置。",

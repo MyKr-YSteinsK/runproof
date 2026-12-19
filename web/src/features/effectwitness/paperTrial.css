@@ -51,6 +51,19 @@
 .pt-detail td[data-changed=true] { font-weight:750; }
 .pt-detail td[data-action=retry] { color:var(--pt-risk); font-weight:700; }
 .pt-detail p { border-left:3px solid #178177; background:#edf7f4; padding:11px 13px; line-height:1.6; font-size:14px; }
+.pt-exports,.paper-trial .pt-saving { border-top:1px solid var(--pt-rule); padding:16px 24px; font-size:14px; }
+.pt-save,.pt-buttons { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
+.pt-buttons button { min-height:42px; }
+.pt-buttons button:first-child { background:#09665b; color:white; }
+.pt-exports p { color:var(--pt-soft); line-height:1.55; margin-top:7px; }
+.pt-exports summary { width:fit-content; font-weight:650; cursor:pointer; margin-top:12px; }
+.pt-exports details>div { margin-top:13px; }
+.pt-exports details code { margin-top:6px; padding:7px 11px; border-radius:6px; background:#eef5f4; white-space:normal; }
+@media(max-width:610px) {
+  .pt-exports,.paper-trial .pt-saving { padding:14px 10px; }
+  .pt-buttons { gap:6px; }
+  .pt-buttons button { padding:9px 8px; font-size:13px; }
+}
 .pt-cli { border-top:1px solid var(--pt-rule); padding:14px 24px; font-size:14px; }
 .pt-cli summary { cursor:pointer; font-weight:650; }
 .pt-cli code { padding:8px 12px; background:#eef5f4; border-radius:6px; }

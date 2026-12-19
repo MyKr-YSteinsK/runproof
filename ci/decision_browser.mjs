@@ -444,7 +444,7 @@ async function checkPaperLookup(t, { root, scratch, tab, until, runPython }) {
   t.diagnostic("RPF-533 located original, changed ID and missing readback by on-paper positions, including 11 proceed and 10 close");
 }
 
-export async function checkTrial(t, { tab, server, until }) {
+export async function checkTrial(t, { tab, server, until, runPython }) {
   const { page, evaluate, click, visit } = tab;
   const desk = server.origin + "/effectwitness/workbench?view=decisions";
   const text = selector => evaluate("document.querySelector(" + JSON.stringify(selector) + ")?.innerText");
@@ -487,6 +487,32 @@ export async function checkTrial(t, { tab, server, until }) {
   await choice("after", "control-retry-unread-save");
   assert.deepEqual(await counts(), ["0 → 3", "3", "0", "3"]);
   assert.match(await text("#pt-detail"), /保存配置/);
+  // Queue multiple selections before waiting on template/digest promises.
+  for (const strategy of ["always-hold", "control-retry-unread-save"]) await choice("after", strategy);
+  await wait("#pt-page");
+  await press("#pt-fingerprints summary");
+  const options = ["--before", "readback", "--after", "control-retry-unread-save"];
+  const pins = {};
+  for (const [mode, prefix, suffix, label] of [
+    ["page", "compare", "html", "下载离线网页"], ["data", "changes", "json", "下载数据 JSON"],
+  ]) {
+    const option = "--check-" + mode;
+    const pin = await text("[data-check='" + option + "']");
+    assert.match(pin, /^[0-9a-f]{64}$/);
+    const name = prefix + "-" + pin.slice(0, 12) + "." + suffix;
+    const file = await tab.download(label, name, pin, 0, name, "#pt-" + mode);
+    const record = runPython(2, "-m", "integrations.openjiuwen.paper_trial", option, file, pin, ...options);
+    assert.equal(record.status, "PAPER_TRIAL_FILE_RECOMPUTED");
+    assert.deepEqual(record.files, { [prefix + "." + suffix]: pin });
+    assert.equal(record.operations.save.new_risk, 3);
+    pins[mode] = pin;
+  }
+  await width(320);
+  await click(".locale-switcher button", "EN");
+  assert.equal(await text("[data-check='--check-page']"), pins.page);
+  assert.equal(await text("[data-check='--check-data']"), pins.data);
+  await click(".locale-switcher button", "中文");
+  t.diagnostic("RPF-545 Python rebuilt downloaded HTML and JSON after rapid policy switches");
   await press(".pt-cli summary");
   assert.match(await text(".pt-cli"), /--verify .local\/try --before readback --after control-retry-unread-save/);
   await width(320);

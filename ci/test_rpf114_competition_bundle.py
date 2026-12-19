@@ -60,6 +60,9 @@ TRIAL_FILE = "integrations/openjiuwen/paper_trial.py"
 TRIAL_MEMBERS = {"app/" + TRIAL_FILE, "source/" + TRIAL_FILE}
 PRACTICE_TRIAL = "source/web/src/features/effectwitness/paperPractice.json"
 TRIAL_READER = "source/web/src/features/effectwitness/paperTrialModel.ts"
+TRIAL_VIEW = "source/web/src/features/effectwitness/PaperTrial.tsx"
+TRIAL_EXPORT = "source/web/src/features/effectwitness/paperTrialFiles.ts"
+TRIAL_TEMPLATE_PIN = "7c17b20c51acbb2a1aab45878c9db92a08ff18aeeb93b4e0b8b51297df2348b0"
 PRACTICE_TRIAL_PIN = "02bf3a236b70b7fd923fd325d30aaf0ea6f93c161b1834f2ba70a7b23cb9a5b0"
 HISTORY_FILE = "integrations/openjiuwen/request_history.py"
 HISTORY_MEMBERS = {"app/" + HISTORY_FILE, "source/" + HISTORY_FILE}
@@ -259,7 +262,11 @@ def check_refund_members(files):
 
 
 def check_answer_members(files):
-    practice = PRACTICE_TRIAL in files or TRIAL_READER in files or b"PaperTrial" in files.get(
+    export = TRIAL_EXPORT in files or b"paperTrialFiles" in files.get(TRIAL_VIEW, b"")
+    if export and (TRIAL_TEMPLATE_PIN.encode() not in files.get(TRIAL_EXPORT, b"") or
+                   any(digest(files.get(k, b"").replace(b"\r\n", b"\n")) != TRIAL_TEMPLATE_PIN for k in CHANGE_PAGES)):
+        raise ValueError("TRIAL_EXPORT_TEMPLATE")
+    practice = export or PRACTICE_TRIAL in files or TRIAL_READER in files or b"PaperTrial" in files.get(
         "source/web/src/features/effectwitness/DecisionDesk.tsx", b"")
     if practice and (digest(files.get(PRACTICE_TRIAL, b"")) != PRACTICE_TRIAL_PIN or
                      PRACTICE_TRIAL_PIN.encode() not in files.get(TRIAL_READER, b"")):
@@ -713,6 +720,20 @@ class AdmissionTests(unittest.TestCase):
         self.assertEqual(raw, fixture())
         self.assertEqual(digest(raw), PRACTICE_TRIAL_PIN)
         self.assertEqual(comparison_digest(), "b0cbd0feb32a742c4a5d30670d97e902ad6243c8c20519e1dd42162fae6c9290")
+        self.assertEqual(comparison_digest("compare.html"), "576dd6aaa80d38147ff282747467b19124ac0ef3dbdcfe71232d5050a46b5dfe")
+
+    def test_web_export_requires_its_trusted_template_and_reader_even_when_both_copies_match(self):
+        root = Path(__file__).resolve().parents[1]
+        sources = {key: (root / key.removeprefix("source/")).read_bytes()
+                   for key in (TRIAL_EXPORT, TRIAL_READER, PRACTICE_TRIAL, TRIAL_VIEW)}
+        page = (root / CHANGE_PAGE).read_bytes()
+        full = sources | dict.fromkeys(CHANGE_PAGES, page)
+        with self.assertRaisesRegex(ValueError, "^TRIAL_MEMBERS$"):
+            check_answer_members(full)
+        for wrong in (full | dict.fromkeys(CHANGE_PAGES, page + b" "), full | {TRIAL_EXPORT: b"wrong"},
+                      {k: v for k, v in full.items() if k != TRIAL_EXPORT}):
+            with self.assertRaisesRegex(ValueError, "^TRIAL_EXPORT_TEMPLATE$"):
+                check_answer_members(wrong)
 
     def test_browser_trial_requires_its_exact_checked_sample_and_reader(self):
         root = Path(__file__).resolve().parents[1]
