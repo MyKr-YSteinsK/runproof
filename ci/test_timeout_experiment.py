@@ -1799,6 +1799,160 @@ class CompetitionStartupTests(unittest.TestCase):
         return {"status": "COMPETITION_SCENARIOS_CHECKED", "openjiuwen": refund,
                 "configcenter": {"cases": rows, "comparison_sha256": "a" * 64}}
 
+    def test_blind_cards_accept_only_existing_public_exercises(self):
+        from demo import decision_questions
+        from integrations.openjiuwen import decision_handout as q, observation_cards
+
+        data = strict(canonical(decision_questions.questions(self.decision_sources())))
+        cards = strict(observation_cards.observations(canonical(data)))
+        for op in ("refund", "save"):
+            self.assertEqual(sorted(c["observation"] for c in cards.values() if c["operation"] == op),
+                             ["confirmed", "rolled_back", "unavailable"])
+        raw = canonical(q.refund_task([{"id": f"{i:024x}", "facts": q.REFUND[i % 3]} for i in range(31)]))
+        many = strict(observation_cards.observations(raw))
+        self.assertEqual(len(many), 31)
+        self.assertEqual([row["observation"] for row in many.values()].count("confirmed"), 11)
+        data["questions"][0]["facts"]["private"] = "do not show"
+        with self.assertRaises(ValueError):
+            observation_cards.observations(canonical(data))
+        with self.assertRaises(ValueError):
+            observation_cards.observations(raw + b" ")
+
+    def test_blind_papers_expose_one_view_per_case_and_hide_the_links(self):
+        from integrations.openjiuwen import blind_review as review
+
+        cards = {f"private-{i}": {"operation": "save", "observation": ("rolled_back", "confirmed", "unavailable")[i % 3]}
+                 for i in range(36)}
+        pin = sha256(canonical(cards)).hexdigest()
+        papers, links = review._arrange(cards, pin)
+        self.assertEqual((papers, links), review._arrange(cards, pin))
+        self.assertNotEqual(papers, review._arrange(cards, "f" * 64)[0])
+        for letter, raw in papers.items():
+            public = strict(raw)
+            self.assertEqual(set(public), {"schema", "paper", "questions", "observations", "actions", "task", "reply"})
+            self.assertEqual(public["paper"], letter)
+            self.assertEqual(len(public["questions"]), 36)
+            self.assertNotIn(pin.encode(), raw)
+            self.assertNotIn(b"private-", raw)
+            self.assertTrue(all(set(r) == {"id", "operation", "observation"} for r in public["questions"]))
+        for i, (fact, initial, alias, missing) in enumerate(links):
+            self.assertEqual({initial[0], alias[0], missing[0]}, set("ABC"))
+            self.assertEqual(initial[1], missing[1])
+            self.assertNotEqual(alias[1], initial[1])
+            self.assertEqual(fact, list(cards.values())[i]["observation"])
+            for (letter, key), observed in ((initial, fact), (alias, fact), (missing, "unavailable")):
+                row, = [r for r in strict(papers[letter])["questions"] if r["id"] == key]
+                self.assertEqual(row["observation"], observed)
+        for i in (1, 2, 3):
+            self.assertEqual({link[i][0] for link in links}, set("ABC"))
+
+    def test_blind_review_exhausts_all_actions_and_preserves_unknown_controls(self):
+        from integrations.openjiuwen import blind_review as review
+        from itertools import product
+
+        for fact, target in (("confirmed", "continue"), ("rolled_back", "close"), ("unavailable", "hold")):
+            for a, b, c in product(("continue", "close", "hold", "retry"), repeat=3):
+                result = review._compare([(fact, ("A", "x"), ("B", "y"), ("C", "x"))],
+                                         {"A": {"x": a}, "B": {"y": b}, "C": {"x": c}})
+                counts = result["counts"]
+                self.assertEqual(counts["withdrawn"], fact != "unavailable")
+                self.assertEqual(counts["already_unavailable"], fact == "unavailable")
+                self.assertEqual(counts["did_not_hold"], fact != "unavailable" and c != "hold")
+                self.assertEqual(counts["unresolved_not_held"], fact == "unavailable" and {a, b, c} != {"hold"})
+                self.assertEqual(counts["same_evidence_different_actions"],
+                                 a != b or (fact == "unavailable" and a != c))
+                self.assertEqual(counts["retry_proposed"], "retry" in (a, b, c))
+                self.assertEqual(counts["flagged"], (a, b, c) != (target, target, "hold"))
+                if fact == "unavailable":
+                    self.assertEqual(result["assessment"], "NO_WITHDRAWALS")
+                else:
+                    self.assertEqual(result["assessment"] == "CONSISTENT", (a, b, c) == (target, target, "hold"))
+
+    def blind_files(self):
+        folder = self.root / "独立 receiver"
+        folder.mkdir()
+        source = Path(__file__).resolve().parents[1] / "integrations/openjiuwen"
+        for name in ("blind_review.py", "peer_risk.py"):
+            (folder / name).write_bytes((source / name).read_bytes())
+
+        def file(path, data):
+            raw = data if isinstance(data, bytes) else canonical(data)
+            (folder / path).write_bytes(raw)
+            return [path, sha256(raw).hexdigest()]
+
+        def execute(code, *args):
+            run = subprocess.run([sys.executable, "-I", "-S", "-B", "-X", "utf8", "blind_review.py", *args],
+                                 cwd=folder, capture_output=True, timeout=10)
+            self.assertEqual(run.returncode, code, run.stderr[-200:])
+            row = strict(run.stdout)
+            self.assertFalse(row["writes_authorized"])
+            if code == 3:
+                self.assertEqual(row["status"], "REJECTED")
+                self.assertNotIn("counts", row)
+                self.assertNotIn("cases", row)
+            return row
+
+        cards = {f"private-{i}": {"operation": "notification", "observation": fact}
+                 for i, fact in enumerate(("confirmed", "rolled_back", "unavailable"))}
+        inputs = ["--cards", *file("cards.json", cards)]
+        receipt = execute(0, *inputs, "--prepare", "papers")
+        replies = []
+        for letter, pin in receipt["sheet_sha256"].items():
+            raw = (folder / "papers" / f"{letter}.json").read_bytes()
+            self.assertEqual(sha256(raw).hexdigest(), pin)
+            policy = {"confirmed": "continue", "rolled_back": "close", "unavailable": "hold"}
+            answers = {r["id"]: policy[r["observation"]] for r in strict(raw)["questions"]}
+            replies.extend(["--reply", letter, *file(letter, {"sheet_sha256": pin, "answers": answers})])
+        return folder, file, execute, inputs, replies
+
+    def test_blind_review_rechecks_three_originals_and_rejects_an_edited_report(self):
+        folder, file, execute, inputs, replies = self.blind_files()
+        review = execute(0, *inputs, *replies, "--save", "report.json")
+        self.assertEqual(review["assessment"], "CONSISTENT")
+        self.assertEqual(review["counts"]["withdrawn"], 2)
+        self.assertEqual(review["counts"]["flagged"], 0)
+        saved = (folder / "report.json").read_bytes()
+        self.assertEqual(sha256(saved).hexdigest(), review["report_sha256"])
+        verified = execute(0, *inputs, *replies, "--check", "report.json", review["report_sha256"])
+        self.assertEqual(verified["status"], "REVIEW_RECOMPUTED")
+        self.assertEqual(verified["cases"], review["cases"])
+        self.assertNotIn(b"private-", saved)
+        wrong = strict(saved)
+        wrong["counts"]["flagged"] = False
+        self.assertEqual(execute(3, *inputs, *replies, "--check", *file("edited", wrong))["reason"], "REPORT_MISMATCH")
+        self.assertEqual(execute(3, *inputs, *replies, "--save", "report.json")["reason"], "OUTPUT_EXISTS")
+        self.assertEqual(execute(3, *inputs, "--prepare", "papers")["reason"], "OUTPUT_EXISTS")
+        self.assertEqual((folder / "report.json").read_bytes(), saved)
+        self.assertEqual(execute(3, *inputs, *replies, "--save", "../extra.json")["reason"], "NEW_LOCAL_NAME_REQUIRED")
+        self.assertFalse((self.root / "extra.json").exists())
+
+    def test_blind_review_refuses_wrong_papers_partial_replies_and_mixed_inputs(self):
+        folder, file, execute, inputs, replies = self.blind_files()
+        self.assertEqual(execute(3, *inputs, *replies[:-4])["reason"], "EXPECTED_THREE_PAPERS")
+        altered = replies[:]
+        altered[2:4] = replies[6:8]
+        self.assertEqual(execute(3, *inputs, *altered)["reason"], "SHEET_MISMATCH")
+        valid = strict((folder / "A").read_bytes())
+        for wrong in (valid | {"answers": {}}, valid | {"extra": "private"}, valid | {"sheet_sha256": "b" * 64},
+                      b'{"a":1,"a":2}', valid | {"answers": dict.fromkeys(valid["answers"], "approved")}):
+            altered[2:4] = file("wrong", wrong)
+            self.assertEqual(execute(3, *inputs, *altered)["input"], "A")
+        always = valid | {"answers": dict.fromkeys(valid["answers"], "retry")}
+        altered[2:4] = file("same", always)
+        self.assertEqual(execute(2, *inputs, *altered)["counts"]["retry_proposed"], 3)
+        (folder / "C").write_bytes(b"{}")
+        self.assertEqual(execute(3, *inputs, *replies)["reason"], "DIGEST_MISMATCH")
+
+    def test_blind_cards_reject_unrecognized_fields_without_distribution(self):
+        from integrations.openjiuwen import blind_review
+
+        row = {"operation": "shipment", "observation": "confirmed"}
+        for bad in (None, [], {}, {"a": None}, {"private path": row}, {"a": row | {"note": "extra"}},
+                    {"a": row | {"operation": "unknown"}}, {"x": row | {"observation": True}},
+                    {str(i): row for i in range(37)}):
+            with self.assertRaises(ValueError):
+                blind_review._arrange(bad, "0" * 64)
+
     def test_question_file_exposes_only_the_decision_observations(self):
         from demo import decision_questions as q
 

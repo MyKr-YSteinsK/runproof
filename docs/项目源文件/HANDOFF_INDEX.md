@@ -2,6 +2,15 @@
 
 从 [当前状态](../project/CURRENT_STATE.md) 读取主线检查、已验收能力和下一轮工作。首次接手先查 [根规则](../../AGENTS.md)。现行采证和历史版本的来源见 [阶段报告](../project/STAGE_CLOSEOUT.md#2026-12-10-收口) 和 [维护归档](../history/MAINTENANCE_ARCHIVE.md)。
 
+## 三份练习与读回撤去对照
+
+[分发与复算](RUNBOOK.md#撤去读回后还会继续吗) · [RPF-529](https://github.com/MyKr-YSteinsK/runproof/issues/418)。以下位置相对本机 `.local/rpf-529/`。
+
+- `before.json`、`cards.json`、`papers.log` 和 `papers/` 从已核对的 31 道合成退款题复现照用旧建议的差异，并保留分卷指纹。原件在 `.local/rpf-486/sdk-only/only-questions.json`。
+- `sdk-1/` 含 openJiuwen 0.1.21 的 A、B、C 三卷，LangGraph 1.3.2 的 B 卷和 Pydantic AI 2.57.0 的 C 卷。每个目录的 `evidence.json` 记录隔离命令与退出码。每卷跑四种固定策略，对照用旧答案由主持人另行构造。
+- `counterfactual/result.json`、`calls.json` 与九份原报告可核对分发、回收及重算。`forward/`、`returned/`、`forward.json`、`double-forward.log` 为三个独立会话的另一次小样本试用。收到的文字原样转录为 UTF-8 文件并补行尾换行。没有调用产品 Provider。
+- `load1/verified.json` 对应官方 CLI 本地打包与隔离导入的 13 个文件。`discovery.log` 记录本机可见技能。`validate-swarm.log` 有一条无附加工具的提示。角色只读当卷文字，维护者保管原件与配对关系。WorkSwarm 0.2.10 的本地校验显式指定团队类型，见下方社区问题。
+
 ## 逐笔检查重试建议
 
 [只查位置](RUNBOOK.md#让-agent-只查建议位置) · [RPF-528](https://github.com/MyKr-YSteinsK/runproof/issues/417)。证据相对本机 `.local/rpf-528/`。

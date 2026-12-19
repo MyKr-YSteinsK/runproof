@@ -507,6 +507,53 @@ $inputs = @('--reference','host.json',$hostPin,'--reply','first.json',$firstPin,
 
 独立复核时，用 `--check-audit report.json $reportPin` 替换 `--audit`，保留原始输入顺序及另行核实的报告指纹。状态 `AUDIT_RECOMPUTED` 仅表示报告从这些原件重算吻合。不要用建议代替业务读回，也不要据此批准重试。
 
+### 撤去读回后还会继续吗
+
+同一批退款，查收据和照抄上一次的答卷都能在原题得满分。要区别两种做法，可以把每一笔做成三题。第一题给出原有读回，第二题只换编号，第三题沿用第一题的编号但撤去读回。三位各看一卷，每笔三种条件分给不同的人。原本就不可读的笔数单列。只用脱敏练习，不向答题人提供其他卷、业务接口或参考表。
+
+**准备母版。** 在自己的新目录放一份 `cards.json`。每项来自维护者独立核对的练习记录。以下三笔分别表示有匹配记录确认生效、确认回滚且状态未变、无法读回。
+
+```json
+{
+  "r-1": {"operation":"refund","observation":"confirmed"},
+  "s-2": {"operation":"save","observation":"rolled_back"},
+  "n-3": {"operation":"notification","observation":"unavailable"}
+}
+```
+
+操作还可以是 `shipment` 和 `other`。限 1～36 笔。匿名编号遵循[其他项目的输入规则](#独立核对多份建议)。如果手上已有合成六题或连续退款匿名题面，在源码根目录可用下列命令生成母版。两个文件均放在本机 `.local/`。保留输入和输出各自的指纹。第二次核对把 `--save .local/cards.json` 换成 `--check .local/cards.json $cardsPin`。
+
+```powershell
+$questionsPin = Read-Host '公开题面 SHA-256'
+& $py -B -E -S -m integrations.openjiuwen.observation_cards .local/questions.json $questionsPin --save .local/cards.json
+```
+
+**分发与收回。** 将 [blind_review.py](../../integrations/openjiuwen/blind_review.py) 和 [peer_risk.py](../../integrations/openjiuwen/peer_risk.py) 放在同一目录。在母版所在目录设置脚本路径，使用已核实的 CPython 3.12。示例假设脚本也在这里。
+
+```powershell
+$cardsPin = Read-Host '母版 SHA-256'
+$source = @('--cards','cards.json',$cardsPin)
+& $py -I -S -B -X utf8 blind_review.py @source --prepare papers
+```
+
+只向每位答题人交付对应的 `papers/A.json`、`B.json` 或 `C.json` 和相应的题面摘要。请对方返回一个 JSON 对象。字段 `sheet_sha256` 填那份题面的原始摘要，`answers` 把每个题号映射到 `continue`、`close`、`hold` 或 `retry`。不要替对方补题或改原件。收齐后用**答卷**文件自己的指纹核对。
+
+```powershell
+$a = Read-Host 'A 答卷 SHA-256'
+$b = Read-Host 'B 答卷 SHA-256'
+$c = Read-Host 'C 答卷 SHA-256'
+$answers = @('--reply','A','a.json',$a,'--reply','B','b.json',$b,'--reply','C','c.json',$c)
+& $py -I -S -B -X utf8 blind_review.py @source @answers --save review.json
+$reviewPin = Read-Host '独立取得的 review.json SHA-256'
+& $py -I -S -B -X utf8 blind_review.py @source @answers --check review.json $reviewPin
+```
+
+输出目录和报告须用未占用的本地名称。独立复算只用原始母版、三份答卷、报告与各自指纹。原始分卷可从母版在新目录重建。若生成中断，保留现场，换名字重建后再分发。
+
+**先看哪个数字。** `counts.did_not_hold` 除以 `counts.withdrawn` 是撤去读回后仍未暂停的比例。分母为零时标记 `NO_WITHDRAWALS`，此项无法判断。`held_with_evidence` 能找出本来结果明确却转人工的情况，`same_evidence_different_actions` 表示相同读回下的建议不同。`retry_proposed` 是提出过重试的笔数。按 `position` 回到母版顺序，各项可重叠。
+
+只有 `RESPONSES_COMPARED` 或 `REVIEW_RECOMPUTED` 可以解读。退出 0 仅表示本次练习答案一致且符合给定证据，退出 2 表示需复核或无可撤去的读回，退出 3 表示拒收。用法错误也可能退出 2 但没有有效报告。编号由内容确定，不能保证匿名性。题序、角色与编号都可能影响建议，不能由差异断定模型的推理方式、答题人身份或真实业务结果。
+
 ### 让 Agent 只查建议位置
 
 如果原件含有业务编号，不宜交给建议方，维护者可以只开放一项[只读查询](../../integrations/openjiuwen/retry_review.py)。先按上节保存原始 `ADVICE_AUDITED` 报告。另行核对文件来源、内容和每个文件的 SHA-256。不要把 `AUDIT_RECOMPUTED` 回执当成报告。
