@@ -2861,6 +2861,129 @@ class CompetitionStartupTests(unittest.TestCase):
                 self.position_command(3, *mode)
         self.assertFalse(target.exists())
 
+    def trial_command(self, code, *args):
+        from contextlib import redirect_stderr
+        from integrations.openjiuwen import decision_handout, paper_trial
+
+        with patch.object(decision_handout, "LOCAL", self.root), redirect_stdout(StringIO()) as stream, \
+                redirect_stderr(StringIO()) as note:
+            self.assertEqual(paper_trial.main(list(map(str, args))), code)
+        result = strict(stream.getvalue().encode())
+        self.assertFalse(result["writes_authorized"])
+        self.assertNotIn("do-not-show", stream.getvalue() + note.getvalue())
+        if code == 3:
+            self.assertEqual(set(result), {"status", "reason", "writes_authorized"})
+            self.assertEqual(result["status"], "REJECTED")
+            self.assertFalse(note.getvalue())
+        else:
+            self.assertEqual(result["provider_requests"], 0)
+        return result, note.getvalue()
+
+    def test_paper_trial_from_nothing_rebuilds_all_originals_via_separate_comparison(self):
+        from integrations.openjiuwen import answer_questions as agent
+
+        folder = self.root / "我的 练习"
+        with patch.object(agent, "_local_engine", side_effect=AssertionError("no SDK")), \
+                patch.object(agent, "answer", wraps=agent.answer) as answer:
+            made, intro = self.trial_command(2, "--run", folder, "--summary", "zh-CN")
+            self.assertEqual(answer.call_count, 6)
+            self.assertEqual([call.kwargs["paper"] for call in answer.call_args_list], list("ABCABC"))
+        self.assertEqual((made["status"], made["source"]), ("PAPER_TRIAL_CREATED", "SYNTHETIC"))
+        self.assertIn("新增 3，修正 3", intro)
+        self.assertEqual(set(made["files"]), {"cards.json", "before.json", "after.json", "changes.json",
+                                             "A.json", "B.json", "C.json", "compare.html"})
+        for name, pin in made["files"].items():
+            self.assertEqual(pin, sha256((folder / name).read_bytes()).hexdigest())
+        verified, english = self.trial_command(2, "--verify", folder, "--summary", "en-US")
+        self.assertIn("All files matched", english)
+        self.assertEqual(verified, made | {"status": "PAPER_TRIAL_RECOMPUTED"})
+        pair = [x for name in ("cards", "before", "after")
+                for x in ("--" + name, folder / (name + ".json"), made["files"][name + ".json"])]
+        report, _ = self.compare_command(2, *pair, "--check", folder / "changes.json", made["files"]["changes.json"])
+        page, _ = self.compare_command(2, *pair, "--check-page", folder / "compare.html", made["files"]["compare.html"])
+        self.assertEqual(page["counts"], made["counts"])
+        self.assertEqual(report["operations"], made["operations"])
+        self.assertEqual(report["operations"]["shipment"]["new_risk"], 3)
+        self.assertEqual(report["operations"]["refund"]["resolved"], 3)
+        self.assertEqual(len(report["operations"]), 5)
+
+    def test_paper_trial_accepts_private_observations_without_copying_the_master_or_hiding_gaps(self):
+        args, _, _, _ = self.position_fixture(count=1)
+        folder = self.root / "private"
+        settings = [*args[:3], "--before", "readback", "--after", "readback"]
+        made, _ = self.trial_command(2, "--run", folder, *settings)
+        self.assertEqual(made["assessments"], ["NO_WITHDRAWALS"] * 2)
+        self.assertEqual(made["source"], "SUPPLIED")
+        self.assertFalse((folder / "cards.json").exists())
+        for member in folder.iterdir():
+            self.assertNotIn(b"do-not-show", member.read_bytes())
+        _, note = self.trial_command(2, "--verify", folder, *settings, "--summary", "en-US")
+        self.assertIn("Inconclusive", note)
+        self.trial_command(3, "--verify", folder)
+        self.trial_command(3, "--verify", folder, *args[:2], "0"*64)
+        self.trial_command(3, "--run", self.root / "absent", *args[:2], "0"*64)
+        self.assertFalse((self.root / "absent").exists())
+
+    def test_paper_trial_checks_exact_members_order_and_bytes_before_reporting(self):
+        from integrations.openjiuwen import paper_trial
+
+        folder = self.root / "check"
+        made, _ = self.trial_command(2, "--run", folder)
+        self.trial_command(3, "--run", folder)
+        self.trial_command(3, "--verify", folder, "--before", made["after"], "--after", made["before"])
+        self.trial_command(3, "--verify", self.root / "missing")
+        self.trial_command(3, "--run", self.root.parent / "outside")
+        for filename in made["files"]:
+            path = folder / filename
+            original = path.read_bytes()
+            path.write_bytes(original + b" ")
+            self.trial_command(3, "--verify", folder, "--summary", "zh-CN")
+            path.write_bytes(original)
+        (folder / "extra").mkdir()
+        self.trial_command(3, "--verify", folder)
+        (folder / "extra").rmdir()
+        (folder / "A.json").rename(folder / "a.bak")
+        self.trial_command(3, "--verify", folder)
+        (folder / "a.bak").rename(self.root / "held.json")
+        self.trial_command(3, "--verify", folder)
+        with patch.object(paper_trial, "generate", side_effect=ValueError("BAD_CASE")):
+            self.trial_command(3, "--run", self.root / "failed")
+        self.assertFalse((self.root / "failed").exists())
+
+    def test_paper_trial_fixes_and_fixed_controls_keep_the_original_exit_contract(self):
+        clean, _ = self.trial_command(0, "--run", self.root / "clean", "--before", "readback", "--after", "readback")
+        self.assertEqual(clean["counts"]["clear"], 15)
+        self.assertEqual(clean["files"]["before.json"], clean["files"]["after.json"])
+        for strategy, flags in (("always-hold", 10), ("always-continue", 15), ("control-retry-unread", 15),
+                                ("control-retry-unread-notification", 3), ("control-retry-unread-save", 3)):
+            folder = self.root / strategy
+            options = ["--before", strategy, "--after", "readback"]
+            outcome, _ = self.trial_command(2, "--run", folder, *options)
+            self.assertEqual(outcome["counts"]["resolved"], flags)
+            self.assertEqual(outcome["counts"]["after_risks"], 0)
+            self.trial_command(2, "--verify", folder, *options)
+
+    def test_paper_trial_supports_first_use_with_no_private_work_area_and_names_the_failed_member(self):
+        from integrations.openjiuwen import decision_handout, paper_trial
+
+        local = self.root / ".local"
+        folder = local / "first"
+        def command(code, *args):
+            with patch.object(decision_handout, "LOCAL", local), redirect_stdout(StringIO()) as stream:
+                self.assertEqual(paper_trial.main(list(map(str, args))), code)
+            return strict(stream.getvalue().encode())
+
+        command(3, "--run", local)
+        self.assertFalse(local.exists())
+        command(2, "--run", folder)
+        command(2, "--verify", folder)
+        (folder / "after.json").write_bytes((folder / "before.json").read_bytes())
+        self.assertEqual(command(3, "--verify", folder)["reason"], "TRIAL_MISMATCH_AFTER")
+        (folder / "after.json").rename(local / "retained.json")
+        self.assertEqual(command(3, "--verify", folder)["reason"], "MISSING_TRIAL_AFTER")
+        (folder / "do-not-share.json").write_bytes(b"")
+        self.assertEqual(command(3, "--verify", folder)["reason"], "UNEXPECTED_TRIAL_MEMBER")
+
     def test_question_file_exposes_only_the_decision_observations(self):
         from demo import decision_questions as q
 

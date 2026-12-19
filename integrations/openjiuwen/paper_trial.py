@@ -1,0 +1,148 @@
+"""Build or independently recompute a local two-round exercise. No model or business access."""
+
+import argparse
+import json
+from pathlib import Path
+import sys
+
+from . import answer_questions as agent, blind_review, compare_papers, decision_handout as handout, paper_round
+from .peer_risk import _reason
+from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical
+
+
+BEFORE = "control-retry-unread-refund"
+AFTER = "control-retry-unread-shipment"
+ROUNDS = ("before.json", "after.json")
+
+
+def sample():
+    """Keep this public fixture in presentation order, including its original JSON spacing."""
+    operations = ("refund", "save", "shipment", "notification", "other")
+    outcomes = ("confirmed", "rolled_back", "unavailable")
+    cards = {f"local-case-{i * 3 + j}": {"operation": op, "observation": observation}
+             for i, op in enumerate(operations) for j, observation in enumerate(outcomes)}
+    return json.dumps(cards).encode("ascii")
+
+
+def round_files(context, strategy):
+    common, sheets, links = context
+    replies = {key: agent.answer(sheet, strategy, paper=key)[0] for key, sheet in sheets.items()}
+    return paper_round.assemble(common, sheets, links, replies)
+
+
+def generate(cards, before, after):
+    """One master snapshot, three separately presented sheets, one existing verifier."""
+    outputs = {}
+    if cards:
+        raw = handout.read_pinned(*cards)
+    else:
+        raw = outputs["cards.json"] = sample()
+    pin = blind_review._digest(raw)
+    context = blind_review._papers(raw, pin)
+    outputs.update({key + ".json": sheet for key, sheet in context[1].items()})
+    rounds = []
+    for name, rule in zip(ROUNDS, (before, after), strict=True):
+        files = round_files(context, rule)
+        outputs[name] = paper_round.encode(files, pin)
+        rounds.append(compare_papers.review_round(context, files, blind_review._digest(outputs[name])))
+    result = compare_papers.describe(pin, *rounds)
+    outputs["changes.json"] = canonical(result)
+    outputs["compare.html"] = compare_papers.page(result)
+    return result, outputs
+
+
+def deliver(folder, outputs, verify):
+    """Never interpret received filenames or execute the supplied page."""
+    if verify:
+        if not folder.is_dir():
+            raise ValueError("TRIAL_DIRECTORY")
+        missing = set(outputs)
+        for child in folder.iterdir():
+            if child.name not in missing:
+                raise ValueError("UNEXPECTED_TRIAL_MEMBER")
+            missing.remove(child.name)
+        if missing:
+            raise ValueError("MISSING_TRIAL_" + sorted(missing)[0].split(".")[0].upper())
+    else:
+        if folder.parent == handout.LOCAL:
+            handout.LOCAL.mkdir(exist_ok=True)
+        try:
+            folder.mkdir()
+        except FileExistsError:
+            raise ValueError("OUTPUT_EXISTS") from None
+    pins = {}
+    for name, raw in outputs.items():
+        path = folder / name
+        pin = blind_review._digest(raw)
+        try:
+            handout.deliver(raw, (), check=(path, pin) if verify else None, save=None if verify else path,
+                            suffix=path.suffix, limit=paper_round.LIMIT if name in ROUNDS else handout.LIMIT)
+        except (OSError, ValueError) as error:
+            if verify:
+                raise ValueError("TRIAL_MISMATCH_" + path.stem.upper()) from error
+            raise
+        pins[name] = pin
+    return pins
+
+
+def execute(args):
+    verify = args.verify is not None
+    folder = handout.packet_path(Path(args.verify if verify else args.run) / "changes.json").parent
+    if folder == handout.LOCAL:
+        raise ValueError("PACKET_PATH_SCOPE")
+    if not verify and folder.exists():
+        raise ValueError("OUTPUT_EXISTS")
+    result, outputs = generate(args.cards, args.before, args.after)
+    pins = deliver(folder, outputs, verify)
+    return {
+        "status": "PAPER_TRIAL_RECOMPUTED" if verify else "PAPER_TRIAL_CREATED",
+        "source": "SUPPLIED" if args.cards else "SYNTHETIC",
+        "before": args.before, "after": args.after, "cards_sha256": result["cards_sha256"],
+        "counts": result["counts"], "operations": result["operations"],
+        "assessments": [result[k]["assessment"] for k in ("before", "after")],
+        "files": pins, "engine": "python", "provider_requests": 0, "writes_authorized": False,
+    }, compare_papers.exit_code(result)
+
+
+def summary(result, locale):
+    zh = locale == "zh-CN"
+    count = result["counts"]
+    if result["status"] == "PAPER_TRIAL_RECOMPUTED":
+        label = "整目录逐字复核通过" if zh else "All files matched independent recomputation"
+    else:
+        label = "练习已生成" if zh else "Exercise created"
+    print(label + " · compare.html", file=sys.stderr)
+    print(result["before"], "->", result["after"], file=sys.stderr)
+    if zh:
+        print(f"标记风险 {count['before_risks']} -> {count['after_risks']} 笔，新增 {count['new_risk']}，修正 {count['resolved']}。只模拟建议，未写入业务。", file=sys.stderr)
+    else:
+        print(f"Flagged {count['before_risks']} -> {count['after_risks']}, new {count['new_risk']}, resolved {count['resolved']}. Fixed advice only. No business writes.", file=sys.stderr)
+    if not count["withdrawn"]:
+        print("没有可撤去的读回，无法判断证据影响。" if zh else "No readback to withdraw. Inconclusive.", file=sys.stderr)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--run", metavar="NEW_DIR", action=agent.Once)
+    mode.add_argument("--verify", metavar="DIR", action=agent.Once)
+    parser.add_argument("--cards", nargs=2, metavar=("FILE", "SHA256"), action=agent.Once,
+                        help="private synthetic master under .local, never copied into the output")
+    parser.add_argument("--before", choices=agent.PAPER_STRATEGIES, action=agent.Once)
+    parser.add_argument("--after", choices=agent.PAPER_STRATEGIES, action=agent.Once)
+    parser.add_argument("--summary", action=agent.Once, choices=("zh-CN", "en-US"))
+    args = parser.parse_args(argv)
+    args.before = args.before or BEFORE
+    args.after = args.after or AFTER
+    try:
+        result, code = execute(args)
+        if args.summary:
+            summary(result, args.summary)
+    except (OSError, ValueError, RecursionError) as error:
+        result, code = {"status": "REJECTED", "reason": _reason(error), "writes_authorized": False}, 3
+    print(canonical(result).decode("ascii"))
+    return code
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

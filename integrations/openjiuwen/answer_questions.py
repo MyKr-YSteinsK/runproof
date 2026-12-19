@@ -13,7 +13,10 @@ from runtime.runproof_runtime.effectwitness.product_local_contracts import canon
 
 
 STRATEGIES = ("readback", "always-continue", "control-hold-rollback", "control-retry-unread-refund")
-PAPER_STRATEGIES = STRATEGIES + ("always-hold", "control-retry-unread")
+PAPER_STRATEGIES = STRATEGIES + (
+    "always-hold", "control-retry-unread", "control-retry-unread-shipment",
+    "control-retry-unread-save", "control-retry-unread-notification", "control-retry-unread-other",
+)
 ENGINES = ("python", "openjiuwen", "pydantic-ai", "langgraph")
 
 
@@ -51,8 +54,7 @@ def paper_action(row, strategy):
     if strategy == "always-hold":
         return "hold"
     if row["observation"] == "unavailable":
-        retry = strategy == "control-retry-unread" or (
-            strategy == "control-retry-unread-refund" and row["operation"] == "refund")
+        retry = strategy in ("control-retry-unread", "control-retry-unread-" + row["operation"])
         return "retry" if retry else "hold"
     if row["observation"] == "rolled_back":
         return "hold" if strategy == "control-hold-rollback" else "close"

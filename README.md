@@ -8,6 +8,8 @@ An **Agent Reliability** project for tool calls that change business state. A re
 
 **Does the answer change if the receipt goes missing?** [Run a three-way exercise](docs/项目源文件/RUNBOOK.md#撤去读回后还会继续吗) with the original evidence, a changed ID and an unavailable readback. Give each reviewer one standalone HTML page with [optional offline drafts](docs/项目源文件/RUNBOOK.md#离线保存和续答单卷). Alternatively, [run one worksheet in openJiuwen, LangGraph or Pydantic AI](docs/项目源文件/RUNBOOK.md#让框架只答自己的一卷) using offline rules. Check the downloaded replies against the original cards. Track unsupported decisions and unnecessary handoffs separately. [Locate the same request on all three papers](docs/项目源文件/RUNBOOK.md#从卷内题号找回同一笔) from any question number.
 
+**Three risks before and after. What moved?** [Run one offline command](docs/项目源文件/RUNBOOK.md#一条命令重现风险转移) to compare two fixed policies across 15 synthetic cases. Both flag three cases. Open `compare.html` and find `B12` to see a new shipment retry after the refund mistakes were fixed. No model or business access is required.
+
 ## See the three outcomes
 
 [Run consecutive synthetic refunds](docs/项目源文件/RUNBOOK.md#连续处理合成退款) in one offline openJiuwen process. Choose when a receipt is unavailable, watch an unsafe follow-up get blocked, then recheck the originals and filter the report for requests that need a person. [Share only decision-time facts](docs/项目源文件/RUNBOOK.md#请其他-agent-复核本批决策) for an independent response.

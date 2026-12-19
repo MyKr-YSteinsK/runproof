@@ -161,7 +161,7 @@ def _fresh_name(value, suffix):
 
 
 def _papers(source, pin):
-    cards, _ = peer._load_pinned(source, pin)
+    cards, _ = _load_input(source, pin)
     sheets, links = _arrange(cards, pin)
     pins = {k: _digest(data) for k, data in sheets.items()}
     common = {"cards_sha256": pin, "sheet_sha256": pins, "writes_authorized": False}

@@ -507,6 +507,25 @@ $inputs = @('--reference','host.json',$hostPin,'--reply','first.json',$firstPin,
 
 独立复核时，用 `--check-audit report.json $reportPin` 替换 `--audit`，保留原始输入顺序及另行核实的报告指纹。状态 `AUDIT_RECOMPUTED` 仅表示报告从这些原件重算吻合。不要用建议代替业务读回，也不要据此批准重试。
 
+### 一条命令重现风险转移
+
+从仓库根目录或完整包的 `app/` 运行，`$py` 指向已装好的 Python 3.12。无需账号、模型或联网。在没有同名目录的位置运行第一行。第二行用当前可信代码重建每份文件，只读核对收到的目录。
+
+```powershell
+& $py -E -S -B -X utf8 -m integrations.openjiuwen.paper_trial --run .local/try --summary zh-CN
+& $py -E -S -B -X utf8 -m integrations.openjiuwen.paper_trial --verify .local/try --summary zh-CN
+```
+
+第一行应为 `PAPER_TRIAL_CREATED`，第二行为 `PAPER_TRIAL_RECOMPUTED`。默认都返回 2，表示练习故意留有错误提议。两轮都符合观察且能撤去读回时返回 0。结果为 `REJECTED` 或未得到上述状态时，不要打开收到的页面。遇到 `TRIAL_MISMATCH_AFTER` 先核对后轮原件与命令选项。缺件要补齐，多件要查明来源。不要覆盖旧目录。
+
+1. 打开 `.local/try/compare.html`。默认前轮查不到结果就建议再退一次，后轮把这个错误移到了发货。练习中没有实际执行退款或发货。
+2. 两轮各有 3 笔风险。点「发货」，输入 `B12`。与原题相比，这一题看不到结果，后轮却建议重试。先核查原业务，证据不足则转人工。
+3. 试一次修正。在两条命令中都把目录改成 `.local/fixed`，并加 `--after readback`。后轮风险应降到 0，前轮仍有风险，所以整组仍返回 2。还可试 `--before always-hold` 或 `--after always-continue`。
+
+`cards.json` 是内置合成题表。A、B、C 三份 JSON 是单独题面。两份整轮原件为 `before.json` 和 `after.json`，可交给[独立比较器](#比较两轮三卷练习)重建 `changes.json` 与页面。主持人保管整个目录，只给参与者分发单份题面。练习用固定规则，不评价模型优劣，也不证明答题人相互独立。
+
+如果已有合成题表，在两条命令加相同的 `--cards .local/cards.json $cardsPin`，另存可信母版和独立指纹。输出不含该母版。以 `--before` 和 `--after` 选取固定规则。可用 `control-retry-unread` 模拟所有操作未确认就重试，或追加 `-refund`、`-shipment`、`-save`、`-notification`、`-other` 限定一种业务。保存与复核使用相同设置。
+
 ### 撤去读回后还会继续吗
 
 在同一个程序里连续发题时，每份题面、私有索引和复核结果都可独立查看。把个人备注另存。交给答题人或重新核对时使用最初保存的字节和指纹，含备注的题面不符合输入要求。

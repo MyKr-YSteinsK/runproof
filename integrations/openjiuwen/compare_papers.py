@@ -15,12 +15,16 @@ FINDINGS = ("NEW_RISK", "RESOLVED", "CHANGED_RISK", "SAME_RISK", "CLEAR")
 
 
 def checked_round(context, source):
+    files = paper_round.open_round(source, context[0]["cards_sha256"])
+    return review_round(context, files, source[1])
+
+
+def review_round(context, files, pin):
     common, sheets, links = context
-    files = paper_round.open_round(source, common["cards_sha256"])
     report, code = paper_round.recheck(common, sheets, links, files)
     if code == 3:
         raise ValueError("INVALID_ROUND_REPLY")
-    return review_papers.positions(report, sheets, links) | {"round_sha256": source[1]}
+    return review_papers.positions(report, sheets, links) | {"round_sha256": pin}
 
 
 def transition(left, right):
@@ -62,6 +66,10 @@ def compare(cards, before, after):
     context = blind_review._papers(*cards)
     first = checked_round(context, before)
     last = first if before == after else checked_round(context, after)
+    return describe(cards[1], first, last)
+
+
+def describe(cards_pin, first, last):
     # Positions and view assignments come from the same master, never the reply object order.
     rows = [transition(left, right) for left, right in zip(first["cases"], last["cases"], strict=True)]
     groups = {}
@@ -72,13 +80,17 @@ def compare(cards, before, after):
     keys = ("round_sha256", "report_sha256", "reply_sha256", "assessment", "counts")
     return {
         "schema": "runproof-paper-comparison/v1", "status": "PAPER_ROUNDS_COMPARED",
-        "cards_sha256": cards[1], "order": "AS_SUPPLIED",
+        "cards_sha256": cards_pin, "order": "AS_SUPPLIED",
         "before": {key: first[key] for key in keys}, "after": {key: last[key] for key in keys},
         "same_reply_bytes": first["reply_sha256"] == last["reply_sha256"],
         "same_choices": all(row[k]["before"] == row[k]["after"] for row in rows for k in VIEWS),
         "counts": summarize(rows), "operations": groups, "cases": rows, "writes_authorized": False,
         "issuer": "NOT_ESTABLISHED", "independent_reviewers": "NOT_ESTABLISHED",
     }
+
+
+def exit_code(result):
+    return 0 if all(result[k]["assessment"] == "CONSISTENT" for k in ("before", "after")) else 2
 
 
 def explain(data, locale):
@@ -141,7 +153,7 @@ def main(argv=None):
             explain(result, args.summary)
         if "comparison" in result or "page" in result:
             result.pop("cases")
-        code = 0 if all(result[k]["assessment"] == "CONSISTENT" for k in ("before", "after")) else 2
+        code = exit_code(result)
     except (OSError, ValueError, RecursionError) as error:
         result, code = {"status": "REJECTED", "reason": _reason(error), "writes_authorized": False}, 3
     print(canonical(result).decode("ascii"))

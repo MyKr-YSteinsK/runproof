@@ -4,6 +4,8 @@
 
 ## 原件与回归对照
 
+[RPF-541](https://github.com/MyKr-YSteinsK/runproof/issues/430) 的 `.local/rpf-541/first/compare.html` 可直接查看。生成及复核见 `first.log`、`replay.log`，全组合见 `rounds/`、`matrix.json`、`matrix.log`，聚焦检查见 `focus2.log`。固定发货策略与 #427 手工对照选择相同，序列化不同，保留两份各自的指纹。
+
 [RPF-540](https://github.com/MyKr-YSteinsK/runproof/issues/429) 的 `.local/rpf-540/corrected.json` 和 `residual.html` 记录只补 B 卷的效果。见 `verified2.log`、`focus3.log`、`matrix2.log`、`six-orders-v2.json`，共核对 18 次替换、36 份未改原件与 6 组多换一卷的反例。
 
 [RPF-539](https://github.com/MyKr-YSteinsK/runproof/issues/428) 的 `.local/rpf-539/compare.html` 使用下一条的三份原件。生成和复核见 `finalpage.log`、`checkpage.log`，旧 JSON 对照见 `oldjson.log`。三次均为有效风险结果，退出 2。测试见 `focus2.log`、`browser3.log` 和 `screens.log`。保留初次回车事件不完整及一次浏览器退出超时记录，修正键盘事件后原时限内复测通过。

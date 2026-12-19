@@ -56,6 +56,8 @@ PAPER_COMPARISON = "integrations/openjiuwen/compare_papers.py"
 PAPER_COMPARISON_MEMBERS = {"app/" + PAPER_COMPARISON, "source/" + PAPER_COMPARISON}
 CHANGE_PAGE = "integrations/openjiuwen/paper_changes.html"
 CHANGE_PAGES = {"app/" + CHANGE_PAGE, "source/" + CHANGE_PAGE}
+TRIAL_FILE = "integrations/openjiuwen/paper_trial.py"
+TRIAL_MEMBERS = {"app/" + TRIAL_FILE, "source/" + TRIAL_FILE}
 HISTORY_FILE = "integrations/openjiuwen/request_history.py"
 HISTORY_MEMBERS = {"app/" + HISTORY_FILE, "source/" + HISTORY_FILE}
 SERIES_FILE = "integrations/openjiuwen/investigate_series.py"
@@ -122,7 +124,7 @@ def member_admitted(name, mode):
                  or name in BRIEF_MEMBERS or name in COMPARISON_MEMBERS or name in (REVIEW_TEMPLATE, VERSION_TEMPLATE, PEER_TEMPLATE)
                  or name in HISTORY_MEMBERS or name in SERIES_MEMBERS or name in ANSWER_MEMBERS or name in PEER_TOOL_MEMBERS
                  or name in REFUND_MEMBERS or name in PAPER_MEMBERS or name in ROUND_MEMBERS
-                 or name in PAPER_COMPARISON_MEMBERS or name in CHANGE_PAGES
+                 or name in PAPER_COMPARISON_MEMBERS or name in CHANGE_PAGES or name in TRIAL_MEMBERS
                  or APP.fullmatch(name) is not None or SOURCE.fullmatch(name) is not None)
             and stat.S_ISREG(mode) and not mode & 0o111)
 
@@ -254,7 +256,14 @@ def check_refund_members(files):
 
 
 def check_answer_members(files):
-    needs_page = bool(CHANGE_PAGES & files.keys()) or any(
+    needs_trial = bool(TRIAL_MEMBERS & files.keys()) or any(
+        b"paper_trial" in files.get(prefix + "START_HERE.zh-CN.md", b"") for prefix in ("", "app/"))
+    if needs_trial:
+        if not TRIAL_MEMBERS <= files.keys():
+            raise ValueError("TRIAL_MEMBERS")
+        if not files["app/" + TRIAL_FILE] or files["app/" + TRIAL_FILE] != files["source/" + TRIAL_FILE]:
+            raise ValueError("TRIAL_SOURCE_MISMATCH")
+    needs_page = needs_trial or bool(CHANGE_PAGES & files.keys()) or any(
         b"paper_changes.html" in files.get(name, b"") for name in PAPER_COMPARISON_MEMBERS)
     if needs_page:
         if not CHANGE_PAGES <= files.keys():
@@ -688,6 +697,25 @@ class AdmissionTests(unittest.TestCase):
             check_answer_members(full | dict.fromkeys(ROUND_MEMBERS, b""))
         with self.assertRaisesRegex(ValueError, "^PAPER_MEMBERS$"):
             check_answer_members({k: v for k, v in full.items() if k not in PAPER_MEMBERS})
+
+    def test_paper_trial_requires_the_tool_and_the_private_comparison_chain(self):
+        legacy = dict.fromkeys(ROUND_MEMBERS | PAPER_MEMBERS | PEER_TOOL_MEMBERS | ANSWER_MEMBERS |
+                               BATCH_MEMBERS | PAPER_COMPARISON_MEMBERS, b"module")
+        legacy.update(dict.fromkeys(CHANGE_PAGES, b"<!--comparison-->"))
+        check_answer_members(legacy)
+        full = legacy | dict.fromkeys(TRIAL_MEMBERS, b"tool")
+        check_answer_members(full)
+        with self.assertRaisesRegex(ValueError, "^TRIAL_MEMBERS$"):
+            check_answer_members(legacy | {"START_HERE.zh-CN.md": b"paper_trial"})
+        with self.assertRaisesRegex(ValueError, "^CHANGE_PAGE_MISSING$"):
+            check_answer_members({k: v for k, v in full.items() if k not in CHANGE_PAGES})
+        for name in TRIAL_MEMBERS:
+            self.assertTrue(member_admitted(name, stat.S_IFREG | 0o644))
+            self.assertFalse(member_admitted(name + ".bak", stat.S_IFREG | 0o644))
+            with self.assertRaisesRegex(ValueError, "^TRIAL_MEMBERS$"):
+                check_answer_members({k: v for k, v in full.items() if k != name})
+            with self.assertRaisesRegex(ValueError, "^TRIAL_SOURCE_MISMATCH$"):
+                check_answer_members(full | {name: b"changed"})
 
     def test_change_page_pair_follows_the_reader_and_rejects_incomplete_templates(self):
         old = dict.fromkeys(ROUND_MEMBERS | PAPER_MEMBERS | PEER_TOOL_MEMBERS | ANSWER_MEMBERS | BATCH_MEMBERS, b"old")
