@@ -4,6 +4,8 @@
 
 ## 原件与回归对照
 
+[RPF-548](https://github.com/MyKr-YSteinsK/runproof/issues/437) 的 `.local/rpf-548/pairs.py` 对照 `before.json`、`after.json`。`manual` 保留手填错误组名的复现，`auto` 核对同一批原件的实际组别、指纹和四个位置。`checked.json` 保留 38 条旧命令。
+
 [RPF-547](https://github.com/MyKr-YSteinsK/runproof/issues/436) 的 `.local/rpf-547/` 中，`before.json`、`actual-before.log` 对照原终端和实测网页清单。用 `expected.json`、`baseline.json`、`current.json` 核对 192 种状态，`prior.json` 与 `current-legacy.json` 对照 38 条旧命令。 `receive.log` 和 `handoff-1bMFsA/found-small.png` 记录 A 组实测，`isolated-recipient.log` 记录 B 组从选件到进程退出。启动、原长流程或 Windows 浏览器退出超时的尝试见 `browser2.log`、`browser3.log`、`isolated2.log`、`isolated3.log`，未计通过。
 
 [RPF-534～546](../project/CURRENT_STATE.md#rpf-546) 的提交与检查见 `.local/rpf-546/delivery.json`，逐件摘要见 `evidence-index.json`。从 `.local/rpf-542/round1/openjiuwen-move/rounds/compare.html` 查 B12。`rpf-546/actual-site.log` 核对完整包服务、网页下载和包内 Python，`handoff-p0k44j/` 保存实际画面。两种接收目录的 66 条命令见 `proof-local-1/`。

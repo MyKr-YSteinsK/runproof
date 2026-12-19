@@ -184,6 +184,8 @@ $reviewPin = Read-Host 'review.json SHA-256'
 & $py -E -S -B -X utf8 -m integrations.config_center.review_diff --handoff-sha256 $handoffPin --before $pinA $folderA --after $pinB $folderB --save-report $report --summary zh-CN
 ```
 
+两组缺件时，将 `--save-report $report --summary zh-CN` 整段换成 `--print-request zh-CN`。命令按原顺序先检查 A，A 完整后才给出 B 的清单。每次收件后重跑。没有清单时用 `--summary zh-CN` 看原因。确认两组顺序后，再单独核对报告。
+
 独立复核时，将 `--save-report $report` 换成 `--check-report $report $reportPin`，使用单独收到的报告指纹。原件位置从第 1 份补件开始比较。即使报告显示 `MATCHED`，退出 2 仍须暂停写入，核对差异或缺件。
 
 收到已有报告时，保留对方发来的文件，勿重新保存。使用本机网页时，在「对照另一份调查」中勾选「核对收到的差异报告」，单独选取报告并输入另行取得的指纹。点「从原件重算并核对报告」。原件齐全且报告逐字节吻合后，仍要查看两组业务结论。

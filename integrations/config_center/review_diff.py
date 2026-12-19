@@ -10,7 +10,9 @@ import sys
 
 from integrations.jiuwenswarm.saved_files import read_saved_file
 from .save_evidence import InvalidEvidence, Once, SUMMARY, _check_file_sha256, _pinned_bytes
-from .save_followup import MESSAGES, _canonical, _file_summary, _folder_hint, _inventory, _write_new, receive
+from .save_followup import (
+    MESSAGES, _canonical, _file_summary, _folder_hint, _inventory, _print_request, _write_new, receive,
+)
 
 SCHEMA = "rpf-config-review-diff-v1"
 RELATIONS = {
@@ -277,8 +279,12 @@ def main(argv=None):
     exchange.add_argument("--save-report", type=Path, action=Once, help="write a new report outside both folders")
     exchange.add_argument("--check-report", nargs=2, action=Once, metavar=("FILE", "SHA256"),
                           help="check the pinned report against both complete sets of files")
+    exchange.add_argument("--print-request", choices=tuple(SUMMARY), action=Once,
+                          help="print only the first incomplete side's web missing-file list")
     parser.add_argument("--summary", choices=tuple(SUMMARY))
     args = parser.parse_args(argv)
+    if args.print_request and args.summary:
+        parser.error("use --print-request without --summary")
     diagnostics = _Diagnostics() if args.summary else None
     try:
         before, after = ((pin.lower(), Path(folder)) for pin, folder in (args.before, args.after))
@@ -287,7 +293,12 @@ def main(argv=None):
         result = {"status": "REJECTED", "reason": str(error)}
     if args.summary:
         _summary(result, args.summary, diagnostics)
-    print(json.dumps(result, sort_keys=True))
+    if args.print_request:
+        # Keep the side and its trusted pin together, even if both sets need the same bytes.
+        side, pin = ("B", after[0]) if result.get("side") == "after" else ("A", before[0])
+        _print_request(result, pin, args.handoff_sha256, side, args.print_request)
+    else:
+        print(json.dumps(result, sort_keys=True))
     return {"CONSISTENT": 0, "NEEDS_REVIEW": 2, "INCOMPLETE": 2, "REJECTED": 3}[result["status"]]
 
 

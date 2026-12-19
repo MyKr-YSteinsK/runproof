@@ -2093,6 +2093,14 @@ ZIP 内含完整材料，未加密。转交前确认收件人和可分享范围�
 & $py -E -S -B -X utf8 -m integrations.config_center.review_diff --handoff-sha256 $handoffPin --before $pinA $folderA --after $pinB $folderB --save-report $report --summary zh-CN
 ```
 
+两组对照时可以请终端按当前缺件自动选 A 或 B。保留刚才的三串指纹和两个目录，运行下面这条只读命令。英文用 `en-US`。
+
+```powershell
+& $py -E -S -B -X utf8 -m integrations.config_center.review_diff --handoff-sha256 $handoffPin --before $pinA $folderA --after $pinB $folderB --print-request zh-CN
+```
+
+两边都缺件时，先给出 A 的清单。A 核对完再跑同一条命令，B 还缺件才会生成 B 的清单。即使两组缺同一份文件，也要分别接收和复核。只有多余文件、材料已齐或核对失败时没有清单，换回 `--summary zh-CN` 查看原因。请先确认 `--before`、`--after` 的顺序，工具无法猜出交接人的原意。清单不能用来核对报告。
+
 接收已有报告时，另行取得报告指纹 `$reportPin`，运行下面的核验命令。报告本身不能代替两组原件。
 
 ```powershell

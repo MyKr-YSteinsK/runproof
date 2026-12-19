@@ -1163,6 +1163,85 @@ class ConfigFollowUpTests(unittest.TestCase):
             code = review_diff.main([*args, *options])
         return code, json.loads(out.getvalue()), err.getvalue()
 
+    def paired_request(self, before, after, *options, locale="zh-CN"):
+        args = ["--handoff-sha256", self.args[4].upper(), "--before", before[0].upper(), str(before[1]),
+                "--after", after[0].upper(), str(after[1]), "--print-request", locale, *options]
+        with redirect_stdout(StringIO()) as out, redirect_stderr(StringIO()) as err:
+            code = review_diff.main(args)
+        return code, out.getvalue(), err.getvalue()
+
+    def test_paired_request_follows_the_first_incomplete_set_even_with_shared_material(self):
+        a = self.review_folder("private-a", [self.good])
+        b = self.review_folder("private-b", [self.good, self.later, self.later])
+        for _, folder in (a, b):
+            (folder / "2.data").unlink()
+        for name in ("4.data", "5.data"):
+            (b[1] / name).unlink()
+        def single(group, side, locale):
+            return self.request_output([group[0], self.args[4]], list(group[1].iterdir()), side=side, locale=locale)
+        first = self.paired_request(a, b)
+        self.assertEqual(first, single(a, "A", "zh-CN"))
+        self.assertIn("待补 原意图 · " + self.intent_pin, first[1])
+        self.assertNotIn("补件", first[1])
+        (a[1] / "2.data").write_bytes(self.intent_file.read_bytes())
+        second = self.paired_request(a, b, locale="en-US")
+        self.assertEqual(second, single(b, "B", "en-US"))
+        self.assertIn("Needed Intent · " + self.intent_pin, second[1])
+        self.assertIn("Needed Follow-up #2 · Follow-up #3 · ", second[1])
+        self.assertNotIn("private", second[1])
+        self.assertEqual(self.paired_request(b, a), single(b, "A", "zh-CN"))
+
+    def test_paired_request_binds_the_correct_scope_even_with_the_same_missing_file(self):
+        a = self.review_folder("a", [self.good])
+        b = self.review_folder("b", [self.later])
+        (b[1] / "1.data").unlink()
+        first = self.paired_request(a, b)
+        self.assertEqual(first[0], 2)
+        self.assertIn("RunProof · B · 请先补交", first[1])
+        self.assertIn("待补 交接说明 · " + self.args[4], first[1])
+        self.assertNotIn("原意图", first[1])
+        (a[1] / "1.data").unlink()
+        second = self.paired_request(b, a)
+        self.assertIn("RunProof · A · 请先补交", second[1])
+        third = self.paired_request(a, b)
+        self.assertEqual(third[1].splitlines()[:-1], second[1].splitlines()[:-1])
+        self.assertNotEqual(third[1], second[1])
+        self.assertEqual(first[1].replace(" · B · ", " · A · "), second[1])
+
+    def test_paired_request_omits_complete_held_extra_only_and_rejected_results(self):
+        a = self.review_folder("a", [self.good])
+        b = self.review_folder("b", [self.good, self.undo])
+        for left, right, code in ((a, a, 0), (a, b, 2), (a, ("bad", b[1]), 3)):
+            status, text, notice = self.paired_request(left, right)
+            self.assertEqual((status, text), (code, ""))
+            self.assertIn("--summary", notice)
+        (a[1] / "private").write_bytes(b"unexpected")
+        (b[1] / "0.data").unlink()
+        self.assertEqual(self.paired_request(a, b)[:2], (2, ""))
+        (b[1] / "nested").mkdir()
+        self.assertEqual(self.paired_request(a, b)[:2], (3, ""))
+
+    def test_paired_request_rechecks_both_folders_and_disallows_report_or_summary_options(self):
+        a = self.review_folder("a", [self.good])
+        b = self.review_folder("b", [self.later])
+        (b[1] / "0.data").unlink()
+        original = review_diff.receive
+        def changed(*args, **kwargs):
+            result = original(*args, **kwargs)
+            if args[0] == b[0]:
+                (a[1] / "late").write_bytes(b"change")
+            return result
+        with patch.object(review_diff, "receive", side_effect=changed) as received:
+            self.assertEqual(self.paired_request(a, b)[:2], (3, ""))
+            self.assertEqual(received.call_count, 2)
+        destination = self.folder / "no-report"
+        with patch.object(review_diff, "compare_folders", side_effect=AssertionError):
+            for extra in (("--save-report", str(destination)), ("--check-report", str(destination), "f"*64),
+                          ("--summary", "zh-CN"), ("--print-request", "en-US")):
+                with self.assertRaises(SystemExit):
+                    self.paired_request(a, b, *extra)
+        self.assertFalse(destination.exists())
+
     def test_review_diff_locates_the_only_replaced_snapshot_despite_equal_final_bytes(self):
         a = self.review_folder("baseline", [self.good, self.later, self.later, self.undo, self.later])
         b = self.review_folder("received", [self.good, self.later, self.later, self.later, self.later])
