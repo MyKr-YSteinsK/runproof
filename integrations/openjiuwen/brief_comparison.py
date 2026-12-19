@@ -137,19 +137,44 @@ def _receipt(raw, status):
     return {"sha256": sha256(raw).hexdigest(), "bytes": len(raw), "status": status}
 
 
-def compare_briefs(expected, files, *, save_to=None, candidate=None):
+def _explain_replies(checked, candidates):
+    """Only explain a selection when every byte belongs to a verified, distinct reader."""
+    by_dossier = {}
+    complete, sources = [], set()
+    for row, member, hint in checked:
+        if not row["differences"]:
+            complete.append(row["position"])
+            sources.add(row["source"])
+        elif "ORIGINALS" in row["differences"] and isinstance(hint, str) and SHA256.fullmatch(hint):
+            by_dossier.setdefault(hint, []).append((row["position"], member))
+        else:
+            return {}
+    found = candidates(set(by_dossier))
+    omissions = []
+    for hint, members in by_dossier.items():
+        positions, reports = zip(*members)
+        match = _explain_mismatch(found.get(hint), reports)
+        if not match:
+            return {}
+        gap, readers = match
+        if sources.intersection(readers):
+            return {}
+        sources.update(readers)
+        if len(positions) == len(checked):
+            return {"possible_omission": gap}
+        omissions.append(gap | {"positions": list(positions)})
+    return {"mixed_scopes": {"complete": complete, "omissions": omissions}}
+
+
+def compare_briefs(expected, files, *, save_to=None, candidates=None):
     if not 1 <= len(files) <= LIMIT:
         raise ValueError("BRIEF_COMPARISON_SIZE")
     checked = [_check(*item, expected) for item in files]
     result = _compare(expected, [row for row, _, _ in checked])
     reports = [member for _, member, _ in checked]
     if result["status"] == "REJECTED":
-        hint = checked[0][2]
-        if candidate is not None and isinstance(hint, str) and all(
-                dossier == hint and "ORIGINALS" in row["differences"] for row, _, dossier in checked):
-            gap = _explain_mismatch(candidate, hint, reports)
-            if gap:
-                result["possible_omission"] = gap
+        if candidates is not None:
+            result.update(_explain_replies(checked, candidates))
     elif save_to:
         raw = canonical({"schema": SCHEMA, "facts": expected, "reports": reports}) + b"\n"
         if len(raw) > MAX_COMPARISON_BYTES:
@@ -172,9 +197,8 @@ def _reconstruct(item, expected):
     return row, raw
 
 
-def _explain_mismatch(candidate, hint, reports, *, facts=None):
+def _explain_mismatch(alternative, reports, *, facts=None):
     """The hint narrows the search. Rebuilding every pinned reply proves the content match."""
-    alternative = candidate(hint)
     if not alternative:
         return None
     partial, diagnostic = alternative
@@ -186,10 +210,10 @@ def _explain_mismatch(candidate, hint, reports, *, facts=None):
         return None
     if _compare(partial, rows)["comparison"]["failed"]:
         return None
-    return diagnostic | {"replies": len(rows)}
+    return diagnostic | {"replies": len(rows)}, {row["source"] for row in rows}
 
 
-def verify_comparison(expected, file, *, recover=None, candidate=None):
+def verify_comparison(expected, file, *, recover=None, candidates=None):
     path, pin = file
     raw = read_report(Path(path), pin.lower(), maximum=MAX_COMPARISON_BYTES)
     try:
@@ -202,9 +226,11 @@ def verify_comparison(expected, file, *, recover=None, candidate=None):
         raise ValueError("BRIEF_COMPARISON_INVALID") from error
     if canonical(data["facts"]) != canonical(expected):
         facts = data["facts"]
-        if candidate is not None and isinstance(facts, dict):
-            gap = _explain_mismatch(candidate, facts.get("dossier_sha256"), data["reports"], facts=facts)
-            if gap:
+        hint = facts.get("dossier_sha256") if isinstance(facts, dict) else None
+        if candidates is not None and isinstance(hint, str) and SHA256.fullmatch(hint):
+            match = _explain_mismatch(candidates({hint}).get(hint), data["reports"], facts=facts)
+            if match:
+                gap, _ = match
                 return {"status": "REJECTED", "reason": "BRIEF_COMPARISON_FACTS", "possible_omission": gap,
                         "original_pending": expected["pending"], "write_authorized": False, "provider_requests": 0}
         raise ValueError("BRIEF_COMPARISON_FACTS")

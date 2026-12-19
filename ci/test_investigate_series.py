@@ -1042,6 +1042,85 @@ class SeriesTests(unittest.TestCase):
         self.assertEqual((code, result["comparison"]["reports"][1]["differences"]), (3, ["FILE"]))
         self.assertNotIn("possible_omission", result)
 
+    def test_mixed_readers_locate_each_distinct_scope_in_received_order_without_changing_rejection(self):
+        from integrations.openjiuwen import brief_comparison
+
+        scopes = {}
+        for omitted in (1, 2, 3):
+            full, _, pair = self.omission_sample([n for n in (1, 2, 3) if n != omitted])
+            scopes[omitted] = json.loads(pair.read_bytes())["facts"]
+        scopes[0] = investigate_series.read_brief((Path(full[1]), full[2]), full[4])
+        entries = [
+            (3, dict(tool="inspect_handoff_request", mcp_version="1.30.0", verified_connections=1)),
+            (1, dict(engine=dict(name="openjiuwen", sdk_version="0.1.21", tool_calls=1))),
+            (0, {}),
+            (1, dict(engine=dict(name="langgraph", sdk_version="1.3.2", verified_briefs=1,
+                                 manual_interrupt=True, handoff_acknowledged=False))),
+            (2, dict(engine=dict(name="pydantic-ai", sdk_version="2.57.0", tool_calls=1))),
+        ]
+        files = []
+        for batch, meta in entries:
+            file = self.local / f"reply {len(files)}.json"
+            file.write_bytes(investigate_series.canonical(scopes[batch] | meta) + b"\n")
+            files.append(file)
+        target = self.local / "mixed.json"
+        for locale, order, expected in (
+                ("en-US", [0, 1, 2, 3, 4], [(3, [1], 3, 1), (1, [2, 4], 2, 2), (2, [5], 3, 1)]),
+                ("zh-CN", [4, 3, 2, 1, 0], [(2, [1], 3, 1), (1, [2, 4], 2, 2), (3, [5], 3, 1)]),
+                ("zh-CN", [3, 4], [(1, [1], 2, 2), (2, [2], 3, 1)])):
+            args = [arg for i in order for arg in ("--compare-brief", str(files[i]), digest(files[i]))]
+            summary = StringIO()
+            with patch.object(brief_comparison, "read_report", wraps=brief_comparison.read_report) as read, \
+                    patch.object(investigate_series, "investigate", wraps=investigate_series.investigate) as scan, \
+                    redirect_stderr(summary):
+                code, result = self.call(*full, *args, "--summary", locale, "--save-comparison", str(target))
+            self.assertEqual([v.args[0] for v in read.call_args_list], [files[i] for i in order])
+            self.assertLessEqual(scan.call_count, 4)  # the originals and at most one projection per batch
+            self.assertEqual((code, result["status"], result["original_pending"]), (3, "REJECTED", 4))
+            self.assertNotIn("possible_omission", result)
+            self.assertNotIn("comparison_file", result)
+            self.assertFalse(result["write_authorized"] or target.exists())
+            self.assertEqual([r["sha256"] for r in result["comparison"]["reports"]], [digest(files[i]) for i in order])
+            mixed = result["mixed_scopes"]
+            self.assertEqual(mixed["complete"], [3] if 2 in order else [])
+            gaps = mixed["omissions"]
+            self.assertEqual([(g["batch"], g["positions"], g["pending"], g["missed_holds"]) for g in gaps], expected)
+            for gap in gaps:
+                self.assertEqual(gap["replies"], len(gap["positions"]))
+                self.assertEqual(gap["added_holds"], 0)
+                self.assertEqual(gap["original"], "CONTRADICTORY_EVIDENCE")
+                self.assertEqual(gap["simulated"], scopes[gap["batch"]]["cases"][0]["verdict"])
+            self.assertIn("不要相加" if locale == "zh-CN" else "Do not add", summary.getvalue())
+            if 2 in order:
+                self.assertIn("#2, #4", summary.getvalue())
+            for private in ("INVOICE-73", "dossier_sha256", "manual_batches", str(self.root)):
+                self.assertNotIn(private, summary.getvalue() + str(result))
+
+    def test_one_unexplained_or_duplicate_source_blocks_the_entire_scope_breakdown(self):
+        full, _, pair = self.omission_sample([2, 3])
+        partial = json.loads(pair.read_bytes())["facts"]
+        original = investigate_series.read_brief((Path(full[1]), full[2]), full[4])
+        first, second, last = [self.local / name for name in ("a.json", "b.json", "c.json")]
+        engine = dict(engine=dict(name="openjiuwen", sdk_version="0.1.21", tool_calls=1))
+        first.write_bytes(investigate_series.canonical(original) + b"\n")
+        second.write_bytes(investigate_series.canonical(partial | engine) + b"\n")
+        args = [opt for f in (first, second) for opt in ("--compare-brief", str(f), digest(f))]
+        mixed = self.call(*full, *args)[1]["mixed_scopes"]
+        self.assertEqual((mixed["complete"], mixed["omissions"][0]["positions"]), ([1], [2]))
+        third = partial | dict(engine=dict(name="pydantic-ai", sdk_version="2.57.0", tool_calls=1))
+        for data in (partial, original | engine, third | {"issuer": "trusted"}, third | {"pending": 4},
+                     third | {"write_authorized": True}, third | {"kit": original["kit"]},
+                     third | {"provider_requests": 1}, third | {"extra": "private-text"},
+                     third | {"engine": {}}, third | {"cases": []}, [], None, third):
+            last.write_bytes(investigate_series.canonical(data) + b"\n")
+            pin = "0" * 64 if data == third else digest(last)
+            code, result = self.call(*full, *args, "--compare-brief", str(last), pin)
+            self.assertEqual((code, result["original_pending"]), (3, 4))
+            self.assertNotIn("mixed_scopes", result)
+            self.assertNotIn("possible_omission", result)
+            self.assertNotIn("private-text", str(result))
+            self.assertEqual(len(result["comparison"]["reports"]), 3)
+
     def test_individual_langgraph_uses_the_projected_pause_with_zero_holds(self):
         first = self.handoff("first", self.entry(DONE))
         second = self.handoff("second", self.entry(None))

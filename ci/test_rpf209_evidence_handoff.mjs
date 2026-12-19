@@ -252,7 +252,7 @@ async function browserScratch(task) {
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
   assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261",
     "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
-    "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513", "rpf-516", "rpf-519", "rpf-520", "rpf-521", "rpf-522", "rpf-523", "rpf-524", "rpf-525", "rpf-530", "rpf-532", "rpf-533", "rpf-535", "rpf-539", "rpf-543", "rpf-544", "rpf-545", "rpf-546", "rpf-547", "rpf-551", "rpf-552", "rpf-553", "rpf-554", "rpf-555", "rpf-556", "rpf-557", "rpf-559", "rpf-561", "rpf-562", "rpf-563"].includes(scratchTask));
+    "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513", "rpf-516", "rpf-519", "rpf-520", "rpf-521", "rpf-522", "rpf-523", "rpf-524", "rpf-525", "rpf-530", "rpf-532", "rpf-533", "rpf-535", "rpf-539", "rpf-543", "rpf-544", "rpf-545", "rpf-546", "rpf-547", "rpf-551", "rpf-552", "rpf-553", "rpf-554", "rpf-555", "rpf-556", "rpf-557", "rpf-559", "rpf-561", "rpf-562", "rpf-563", "rpf-565"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
   await mkdir(scratchParent, { recursive: true });
   assert.equal(await realpath(scratchParent), scratchParent);
@@ -586,9 +586,13 @@ test("five saved replies are checked against the handoff, including unanimous er
     const server = await serveFixture(t, build, new Map());
     const tab = await evidenceBrowser(t, executable("RPF209_BROWSER"), scratch, downloads, server);
     const python = executable("RPF209_PYTHON"), pwsh = executable("RPF209_PWSH");
-    const runCommand = (command, kit, file) => verifyCopiedCommand(pwsh, python, { kit, file },
-      "$answers = [Collections.Generic.Queue[string]]::new()\n$answers.Enqueue($kit)\n$answers.Enqueue($file)\n"
-      + "function Read-Host { param($Prompt) return $answers.Dequeue() }\n" + command);
+    const runCommand = (command, ...files) => {
+      const inputs = Object.fromEntries(files.map((path, i) => ["inputFile" + i, path]));
+      const prompts = Object.keys(inputs).map(key => "$answers.Enqueue($" + key + ")").join("\n");
+      return verifyCopiedCommand(pwsh, python, inputs,
+        "$answers = [Collections.Generic.Queue[string]]::new()\n" + prompts
+        + "\nfunction Read-Host { param($Prompt) return $answers.Dequeue() }\n" + command);
+    };
     await checkAgentReplies(t, { root, scratch, tab, server, until, runCommand });
   });
 

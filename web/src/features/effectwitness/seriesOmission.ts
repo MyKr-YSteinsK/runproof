@@ -49,24 +49,31 @@ async function reopen(projected: Projection, handoffs: Handoff[], files: Record<
 
 // A dossier hash can narrow the search. The caller must still verify the entire
 // candidate against every saved reply. Never offer a projected kit for download.
-export async function traceOmission(original: OpenSeries, selected: SeriesRow, dossier: unknown) {
+export async function* traceOmissions(original: OpenSeries, selected: SeriesRow, wanted: ReadonlySet<string>) {
   const { series } = original;
-  if (!original.inventory || series.sources.length < 3 || !series.rows.includes(selected) || !isHash(dossier)) return;
+  if (!original.inventory || series.sources.length < 3 || !series.rows.includes(selected) || !wanted.size) return;
   const bytes = await original.file.arrayBuffer();
   if (await evidenceSha256(bytes) !== original.sha256) return;
   const data = JSON.parse(new TextDecoder().decode(bytes));
   const handoffs: Handoff[] = data.dossier.series.handoffs;
-  for (let i = 0; i < handoffs.length; i++) {
+  const missing = new Set(wanted);
+  for (let i = 0; i < handoffs.length && missing.size; i++) {
     const projected = project(series, handoffs, i);
     if (!projected.rows.some(row => row.key === selected.key)) continue;
-    if ((await selectedDossier(projected, selected.key)).sha256 !== dossier) continue;
+    const dossier = (await selectedDossier(projected, selected.key)).sha256;
+    if (!missing.delete(dossier)) continue;
     const opened = await reopen(projected, without(handoffs, i), data.files);
     const row = opened.series.rows.find(r => r.key === selected.key)!;
     const holds = (s: SavedSeries) => new Set(s.rows.filter(r => r.manual).map(r => r.key));
     const before = holds(series), after = holds(opened.series);
-    return { opened, row, gap: {
+    yield { dossier, opened, row, gap: {
       batch: i + 1, pending: opened.series.pending, simulated: row.verdict,
       missed: [...before].filter(k => !after.has(k)).length, added: [...after].filter(k => !before.has(k)).length,
     } };
   }
+}
+
+export async function traceOmission(original: OpenSeries, selected: SeriesRow, dossier: unknown) {
+  if (!isHash(dossier)) return;
+  for await (const match of traceOmissions(original, selected, new Set([dossier]))) return match;
 }

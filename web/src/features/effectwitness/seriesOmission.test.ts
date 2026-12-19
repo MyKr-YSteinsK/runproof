@@ -84,6 +84,59 @@ describe("rejected comparisons and missing inputs", () => {
     }
   });
 
+  it("separates complete and mixed replies by position without counting the same holds twice", async () => {
+    const { kit, row, record } = await example(1);
+    const full = await selectedFacts(kit, row);
+    const second = (await example(2)).record.facts;
+    const third = (await example(3)).record.facts;
+    const engine = (name: string) => ({ name, sdk_version: "1.0.0", tool_calls: 1 });
+    const saved = async (value: unknown) => {
+      const file = canonicalFile(value);
+      const pin = await hash(file);
+      return { file, pin, read: vi.spyOn(file, "arrayBuffer") };
+    };
+    const inputs = await Promise.all([
+      { ...third, tool: "inspect_handoff_request", mcp_version: "1.30.0", verified_connections: 1 },
+      { ...record.facts, engine: engine("openjiuwen") }, full,
+      { ...record.facts, engine: { name: "langgraph", sdk_version: "1.3.2", verified_briefs: 1,
+        manual_interrupt: true, handoff_acknowledged: false } },
+      { ...second, engine: engine("pydantic-ai") },
+    ].map(saved));
+    const read = vi.spyOn(kit.file, "arrayBuffer");
+    const result = await reviewReplies(kit, row, inputs);
+    expect(read).toHaveBeenCalledTimes(1);
+    for (const f of inputs) expect(f.read).toHaveBeenCalledTimes(1);
+    expect(result.gap).toBeUndefined();
+    expect(result.comparison).toBeUndefined();
+    expect(result).toMatchObject({ matched: 1, failed: 4, mixed: {
+      complete: [3], omissions: [
+        { positions: [1], batch: 3, pending: 3, missed: 1, added: 0, simulated: "REOPENED" },
+        { positions: [2, 4], batch: 1, pending: 2, missed: 2, added: 0, simulated: "CONFIRMED_AFTER_REVIEW" },
+        { positions: [5], batch: 2, pending: 3, missed: 1, added: 0, simulated: "CONTRADICTORY_EVIDENCE" },
+      ],
+    } });
+    expect(result.checks.map(c => c.sha256)).toEqual(inputs.map(v => v.pin));
+    expect(result.checks.filter(c => c.differences.includes("ORIGINALS")).map(c => c.position)).toEqual([1, 2, 4, 5]);
+    const command = omissionCommand(kit, row, "zh-CN", result.mixed!.inputs);
+    expect(command.match(/--compare-brief/g)).toHaveLength(5);
+    expect(command).not.toMatch(/--save-|--recover|--engine|--check-comparison/);
+    expect(result.mixed!.inputs.map(i => i.sha256)).toEqual(inputs.map(i => i.pin));
+    const pair = await reviewReplies(kit, row, [inputs[4], inputs[1]]);
+    expect(pair.mixed?.complete).toEqual([]);
+    expect(pair.mixed?.omissions.map(g => g.batch)).toEqual([2, 1]);
+    const thirdInput = { ...second, engine: engine("pydantic-ai") };
+    for (const extra of [inputs[1], { ...inputs[0], pin: "e".repeat(64) }, await saved(record.facts),
+      await saved({ ...thirdInput, pending: 4 }), await saved({ ...thirdInput, write_authorized: true }),
+      await saved({ ...thirdInput, extra: "private-text" }), await saved({ ...thirdInput, kit: full.kit }),
+      await saved({ ...full, engine: engine("openjiuwen") }), await saved({ ...thirdInput, engine: {} })]) {
+      const rejected = await reviewReplies(kit, row, [inputs[2], inputs[1], extra]);
+      expect(rejected.mixed).toBeUndefined();
+      expect(rejected.gap).toBeUndefined();
+      expect(rejected.comparison).toBeUndefined();
+      expect(JSON.stringify(rejected)).not.toContain("private-text");
+    }
+  });
+
   it.each([1, 2, 3])("rebuilds the exact evidence and reply when batch %i is omitted", async batch => {
     const { kit, row, candidate, file } = await example(batch);
     const pin = await hash(file);

@@ -1,8 +1,8 @@
-import { type EvidenceFile, readPinnedJson, record } from "./batchReportModel";
+import { type EvidenceFile, isHash, readPinnedJson, record } from "./batchReportModel";
 import { evidenceSha256 } from "./productLocalApi";
 import { canonicalFile } from "./seriesFiles";
 import { type AgentComparison, type BriefFacts, type Source, claim, comparisonSchema,
-  type SeparateOmission, explainOmission, openAgentComparison, selectedFacts } from "./seriesAgentReports";
+  type SeparateOmission, type ReplyPin, explainOmission, openAgentComparison, selectedFacts } from "./seriesAgentReports";
 import type { OpenSeries } from "./seriesKit";
 import type { SeriesRow } from "./seriesModel";
 
@@ -12,8 +12,11 @@ export type Difference = "FILE" | "FORMAT" | "SOURCE" | "DUPLICATE_SOURCE" | "OR
 export type Check = {
   position: number; source?: Source; claimedPending?: number; sha256?: string; differences: Difference[];
 };
+export type MixedScopes = {
+  complete: number[]; omissions: (Omit<SeparateOmission, "inputs"> & { positions: number[] })[]; inputs: ReplyPin[];
+};
 export type ReplyReview = {
-  checks: Check[]; matched: number; failed: number; facts: BriefFacts; comparison?: AgentComparison; gap?: SeparateOmission;
+  checks: Check[]; matched: number; failed: number; facts: BriefFacts; comparison?: AgentComparison; gap?: SeparateOmission; mixed?: MixedScopes;
 };
 
 type Fields = Record<string, unknown>;
@@ -64,6 +67,44 @@ async function inspect(input: ReplyInput, facts: BriefFacts, position: number) {
   return { check, metadata, dossier: actual.dossier_sha256 };
 }
 
+type Inspected = { check: Check; metadata: Fields; dossier?: unknown };
+
+async function explainScopes(opened: OpenSeries, row: SeriesRow, results: Inspected[]) {
+  const byDossier = new Map<string, number[]>();
+  const complete: number[] = [];
+  const inputs: ReplyPin[] = [];
+  for (const { check, dossier } of results) {
+    const { position, source, sha256, differences } = check;
+    if (!differences.length && source && sha256) {
+      complete.push(position);
+      inputs[position - 1] = { source, sha256 };
+    } else if (differences.includes("ORIGINALS") && isHash(dossier)) {
+      const group = byDossier.get(dossier) ?? [];
+      group.push(position);
+      byDossier.set(dossier, group);
+    } else return;
+  }
+  // Rebuild each different subset once. A valid subset may have a different
+  // LangGraph pause, so check the source claims again against that subset.
+  const { traceOmissions } = await import("./seriesOmission");
+  const omissions: MixedScopes["omissions"] = [];
+  for await (const match of traceOmissions(opened, row, new Set(byDossier.keys()))) {
+    const positions = byDossier.get(match.dossier)!;
+    const members = positions.map(position => {
+      const { metadata, check } = results[position - 1];
+      return { metadata, sha256: check.sha256 };
+    });
+    const gap = await explainOmission(match, members);
+    if (positions.length === results.length) return { gap };
+    const { inputs: pins, ...details } = gap;
+    positions.forEach((position, i) => { inputs[position - 1] = pins[i]; });
+    omissions.push({ positions, ...details });
+  }
+  if (omissions.length !== byDossier.size || new Set(inputs.map(i => i.source)).size !== results.length) return;
+  omissions.sort((a, b) => a.positions[0] - b.positions[0]);
+  return { mixed: { complete, omissions, inputs } };
+}
+
 export async function reviewReplies(opened: OpenSeries, row: SeriesRow, inputs: ReplyInput[]): Promise<ReplyReview> {
   if (!inputs.length || inputs.length > 5) throw new Error("AGENT_REPLY_COUNT");
   const facts = await selectedFacts(opened, row);
@@ -84,17 +125,12 @@ export async function reviewReplies(opened: OpenSeries, row: SeriesRow, inputs: 
   }
   const failed = checks.filter(check => check.differences.length).length;
   const review = { facts, checks, matched: checks.length - failed, failed };
-  const reports = results.map(({ check, metadata }) => ({ sha256: check.sha256, metadata }));
   if (failed) {
-    const hint = results[0].dossier;
-    if (typeof hint === "string" && results.every(r =>
-      r.dossier === hint && r.check.differences.includes("ORIGINALS"))) {
-      // A rejected or malformed alternate must not discard any full-kit differences.
-      const gap = await explainOmission(opened, row, hint, reports).catch(() => undefined);
-      if (gap) return { ...review, gap };
-    }
-    return review;
+    // A rejected or malformed candidate must never discard the full-kit differences.
+    const details = await explainScopes(opened, row, results).catch(() => undefined);
+    return { ...review, ...details };
   }
+  const reports = results.map(({ check, metadata }) => ({ sha256: check.sha256, metadata }));
   const file = canonicalFile({ schema: comparisonSchema, facts, reports });
   const comparison = await openAgentComparison(opened, row, file, await digest(file));
   return { ...review, comparison };

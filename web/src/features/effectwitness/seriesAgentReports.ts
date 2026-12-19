@@ -127,12 +127,8 @@ async function restoreAll(facts: BriefFacts, entries: unknown[]) {
 
 // A hint can narrow the search. Rebuild every pinned reply, including its source-specific
 // metadata, against the same smaller kit. Keep only the minimal details for a second check.
-export async function explainOmission(opened: OpenSeries, row: SeriesRow, dossier: unknown,
-  entries: unknown[], claimed?: unknown): Promise<SeparateOmission | undefined> {
-  if (!entries.length || entries.length > 5) return;
-  const { traceOmission } = await import("./seriesOmission");
-  const found = await traceOmission(opened, row, dossier);
-  if (!found) return;
+export async function explainOmission(found: NonNullable<Awaited<ReturnType<typeof traceOmission>>>,
+  entries: unknown[], claimed?: unknown): Promise<SeparateOmission> {
   const partial = await selectedFacts(found.opened, found.row);
   if (claimed !== undefined) await verifyFacts(partial, claimed);
   const reports = await restoreAll(partial, entries);
@@ -151,8 +147,10 @@ export async function openAgentComparison(opened: OpenSeries, row: SeriesRow, in
     await verifyFacts(facts, value.facts);
   } catch (issue) {
     if (issue instanceof Error && issue.message === "AGENT_WRONG_REQUEST" && record(value.facts)) {
-      const gap = await explainOmission(opened, row, value.facts.dossier_sha256, value.reports, value.facts);
-      if (gap) {
+      const { traceOmission } = await import("./seriesOmission");
+      const found = await traceOmission(opened, row, value.facts.dossier_sha256);
+      if (found) {
+        const gap = await explainOmission(found, value.reports, value.facts);
         const { inputs: _, ...details } = gap;
         throw new OmissionMismatch({ ...details, sha256: pin });
       }

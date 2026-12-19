@@ -143,7 +143,7 @@ export async function checkAgentReplies(t, { root, scratch, tab, server, until, 
   await evaluate("File.prototype.arrayBuffer=window.readOriginal;window.finish();true");
   await delay(250);
   assert.equal(await shown(".ar-result"), false);
-  // Only the synthetic direct reply, with its independently saved digest, goes to a scratch file.
+  // Only use synthetic replies with independent digests for these local checks.
   const limited = await fixture("seriesPartialBanner");
   assert.equal(hash(limited), "a939cad768776307dd376016c8b542ebdc8620390f7dbbba30427b21c34f317c");
   await choose(".ar-slot input[type=file]", join(root, "web/src/features/effectwitness/seriesPartialBanner.json"));
@@ -171,6 +171,33 @@ export async function checkAgentReplies(t, { root, scratch, tab, server, until, 
   assert.equal(reason.original_pending, 4);
   assert.deepEqual(reason.possible_omission, { batch: 1, replies: 1, missed_holds: 2, added_holds: 0, pending: 2,
     original: "CONFIRMED_AFTER_REVIEW", simulated: "CONFIRMED_COMMITTED" });
+  // A full answer and an exact partial answer from a different source are not a valid comparison.
+  const engine = claim.reports.find(item => item.metadata.engine?.name === "openjiuwen");
+  const entries = { ...claim.facts, ...engine.metadata };
+  const bytes = Buffer.from(JSON.stringify(Object.fromEntries(Object.keys(entries).sort().map(k => [k, entries[k]]))) + "\n");
+  assert.equal(hash(bytes), engine.sha256);
+  const full = join(scratch, "full openjiuwen.json");
+  await writeFile(full, bytes, { flag: "wx" });
+  await click(".ar-controls button", "+ Add a reply");
+  assert.equal(await shown(".ar-gap, .ar-result"), false);
+  await choose(".ar-slot:nth-child(2) input[type=file]", full);
+  await fill(".ar-slot:nth-child(2) input[type=text]", hash(bytes));
+  await check();
+  await until("mixed evidence", () => shown(".ar-result[data-status=refused] .ar-scopes"));
+  assert.equal(await shown(".ar-files, .ar-gap"), false);
+  assert.ok(await evaluate("document.querySelector('.ar-complete').innerText.includes('#2')"));
+  assert.ok(await evaluate("document.querySelector('.ar-scope').innerText.includes('#1 · Without batch 1')"));
+  await click(".ar-scopes summary", "Recompute from originals");
+  const replay = runCommand(await copy("Copy omission check", ".ar-scopes button"), kit, partial, full);
+  assert.equal(replay.exit, 3, replay.stderr);
+  const mixed = JSON.parse(replay.stdout);
+  assert.equal(mixed.write_authorized, false);
+  assert.equal(mixed.original_pending, 4);
+  assert.equal(mixed.possible_omission, undefined);
+  assert.deepEqual(mixed.mixed_scopes, { complete: [2], omissions: [{ ...reason.possible_omission, positions: [1] }] });
+  await click(".ar-scope button", "Inspect batch 1 ↑");
+  assert.equal(await evaluate("document.activeElement.id"), "sr-batch-1");
+  t.diagnostic("RPF-565 reproduced a mixed handoff with one complete reply and one missing batch without granting a retry");
   await fill(".ar-slot input[type=text]", "0".repeat(64));
   assert.equal(await shown(".ar-gap, .ar-result"), false);
   assert.deepEqual(server.requests, []);

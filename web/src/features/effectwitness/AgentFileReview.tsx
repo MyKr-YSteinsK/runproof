@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { useI18n } from "../../i18n";
 import { AgentReplyFiles, replyDetail, sourceLabel } from "./AgentReplyFiles";
 import { decision } from "./SeriesCase";
-import { AgentOmission } from "./AgentOmission";
+import { AgentOmission, AgentScopes } from "./AgentOmission";
 import { openAgentComparison, OmissionMismatch } from "./seriesAgentReports";
 import type { OpenSeries } from "./seriesKit";
 import type { SeriesRow } from "./seriesModel";
@@ -24,7 +24,7 @@ const reasons: Record<string, Difference> = {
 };
 type Props = { opened: OpenSeries; row: SeriesRow };
 type Slot = { id: number; file?: File; pin: string };
-type Review = Pick<ReplyReview, "comparison" | "checks" | "gap">;
+type Review = Pick<ReplyReview, "comparison" | "checks" | "gap" | "mixed">;
 type Mode = "comparison" | "replies";
 
 function Result({ opened, row, result }: Props & { result: Review }) {
@@ -42,6 +42,7 @@ function Result({ opened, row, result }: Props & { result: Review }) {
         pending + " on hold in this group. No retry authorized.")}</p>
     </div>
     {result.gap && <AgentOmission opened={opened} row={row} gap={result.gap} />}
+    {result.mixed && <AgentScopes opened={opened} row={row} mixed={result.mixed} />}
     <ol>{checks.map(check => {
       const source = check.source && sourceLabel(check.source, zh);
       const reply = comparison?.reports[check.position - 1];

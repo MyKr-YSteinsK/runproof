@@ -267,11 +267,12 @@ def _brief(selected, pin):
             "issuer": "NOT_ESTABLISHED", "write_authorized": False, "provider_requests": 0}
 
 
-def _omission_candidate(materials, key, dossier_pin):
-    """Use an untrusted dossier digest only to skip impossible candidates."""
+def _omission_candidates(materials, key, hints):
+    """Scan each omission once. A dossier digest only narrows the search."""
     full, batches, handoffs, receipts = materials
-    if len(batches) < 3 or not isinstance(dossier_pin, str) or len(dossier_pin) != 64:
-        return None
+    if len(batches) < 3 or not hints:
+        return {}
+    found = {}
     requested = select_case(full, key)["cases"][0]
     for i in range(len(batches)):
         # The verified dossier binds the order of receipts, including multiple receipts per batch.
@@ -281,18 +282,21 @@ def _omission_candidate(materials, key, dossier_pin):
                    for row in reduced["cases"]):
             continue
         selected = select_case(reduced, key)
-        if sha256(dossier_bytes(selected)).hexdigest() != dossier_pin:
+        pin = sha256(dossier_bytes(selected)).hexdigest()
+        if pin not in hints:
             continue
         # Retained index digests are unique and ordered. Only this omission can produce this dossier.
         raw = bundle(ROOT, handoffs[:i] + handoffs[i + 1:], kept, dossier_bytes(select_case(reduced, None)))
         partial = _brief(selected, sha256(raw).hexdigest())
         before, after = _holds(full), _holds(reduced)
-        return partial, {
+        found[pin] = partial, {
             "batch": i + 1, "pending": reduced["pending"], "missed_holds": len(before - after),
             "added_holds": len(after - before), "original": requested["verdict"],
             "simulated": selected["cases"][0]["verdict"],
         }
-    return None
+        if len(found) == len(hints):
+            break
+    return found
 
 
 def _holds(series):
@@ -303,14 +307,14 @@ def _check_replies(args):
     with _verified_materials(args.kit) as materials:
         expected = _brief(select_case(materials[0], args.investigate_key), args.kit[1].lower())
 
-        def candidate(dossier_pin):
-            return _omission_candidate(materials, args.investigate_key, dossier_pin)
+        def candidates(hints):
+            return _omission_candidates(materials, args.investigate_key, hints)
 
         if args.check_comparison:
             target = (ROOT, *args.recover_brief) if args.recover_brief else None
-            return verify_comparison(expected, args.check_comparison, recover=target, candidate=candidate)
+            return verify_comparison(expected, args.check_comparison, recover=target, candidates=candidates)
         output = (ROOT, args.save_comparison) if args.save_comparison else None
-        return compare_briefs(expected, args.compare_brief, save_to=output, candidate=candidate)
+        return compare_briefs(expected, args.compare_brief, save_to=output, candidates=candidates)
 
 
 def save_brief(root, path, checked):
@@ -410,14 +414,15 @@ _VERDICTS = {
 }
 
 
+def _verdict_label(code, locale):
+    return _VERDICTS.get(code, ("请查看原件", "check the originals"))[0 if locale == "zh-CN" else 1]
+
+
 def _describe_omission(gap, locale):
     batch, replies, pending = gap["batch"], gap["replies"], gap["pending"]
     missed, added = gap["missed_holds"], gap["added_holds"]
 
-    def verdict(key):
-        return _VERDICTS.get(gap[key], ("请查看原件", "check the originals"))[0 if locale == "zh-CN" else 1]
-
-    full, reduced = verdict("original"), verdict("simulated")
+    full, reduced = _verdict_label(gap["original"], locale), _verdict_label(gap["simulated"], locale)
     if locale == "zh-CN":
         yield f"去掉第 {batch} 批及对应回执，可以重现收到的 {replies} 份回复。请核对该批原件和交接范围。"
         yield f"只用其余材料有 {pending} 笔待人工，会漏掉 {missed} 笔，另增 {added} 笔。"
@@ -426,6 +431,30 @@ def _describe_omission(gap, locale):
         yield f"Omitting batch {batch} and its receipts reproduces the replies ({replies}). Check that batch and scope."
         yield f"The reduced set has {pending} on hold. It misses {missed} and adds {added}."
         yield f"The full finding is “{full}”. Without that batch it is “{reduced}”. Actual tool inputs remain unknown."
+
+
+def _describe_scopes(mixed, locale):
+    zh = locale == "zh-CN"
+
+    def labels(positions):
+        return ", ".join(f"#{i}" for i in positions)
+
+    yield ("这些回复与不同范围的材料相符。各组待办可能重叠，请不要相加。" if zh else
+           "The replies match different sets of evidence. Do not add the counts. Holds can overlap.")
+    if mixed["complete"]:
+        rows = labels(mixed["complete"])
+        yield f"{rows} · 完整材料" if zh else f"{rows} · Full evidence"
+    for gap in mixed["omissions"]:
+        files, batch, pending = labels(gap["positions"]), gap["batch"], gap["pending"]
+        missed, added = gap["missed_holds"], gap["added_holds"]
+        finding = _verdict_label(gap["simulated"], locale)
+        if zh:
+            yield f"{files} · 去掉第 {batch} 批及回执能重现 · {finding} · 待人工 {pending} 笔，漏掉 {missed} 笔，另增 {added} 笔"
+        else:
+            yield f"{files} · Reproduced without batch {batch} and its receipts · {finding} · {pending} on hold, {missed} missed, {added} added"
+    full = _verdict_label(mixed["omissions"][0]["original"], locale)
+    yield (f"完整材料中本笔为「{full}」。这不能证明工具实际收到过哪些材料。" if zh else
+           f"Full finding for this request · {full}. Actual tool inputs remain unknown.")
 
 
 def describe_loss(impact, locale):
@@ -519,6 +548,9 @@ def main(argv=None):
         if args.summary:
             if "possible_omission" in series:
                 for line in _describe_omission(series["possible_omission"], args.summary):
+                    print(line, file=sys.stderr)
+            if "mixed_scopes" in series:
+                for line in _describe_scopes(series["mixed_scopes"], args.summary):
                     print(line, file=sys.stderr)
             count = series["original_pending"]
             message = (f"比对未通过。原件仍有 {count} 笔待人工，不要重发。" if args.summary == "zh-CN"
