@@ -2600,6 +2600,124 @@ class CompetitionStartupTests(unittest.TestCase):
         self.position_command(3, *verify, "--restore", self.root.parent / "unapproved")
         self.assertFalse(target.exists())
 
+    def comparison_fixture(self, before, after, *, count=15, reformat=False):
+        from integrations.openjiuwen import blind_review as review, paper_round
+
+        args, _, _, _ = self.position_fixture(count)
+        common, sheets, links = review._papers(*args[1:3])
+        def packet(label, edits):
+            files = {}
+            for key, sheet in sheets.items():
+                values = {q["id"]: review.EXPECTED[q["observation"]] for q in strict(sheet)["questions"]}
+                for (position, view), action in edits.items():
+                    letter, item = links[position - 1][view]
+                    if letter == key:
+                        values[item] = action
+                body = canonical({"sheet_sha256": sha256(sheet).hexdigest(), "answers": values})
+                files[key] = body + (b"\n" if reformat and label == "later" else b"")
+            inputs = [(k, body, sha256(body).hexdigest()) for k, body in files.items()]
+            files["report"] = canonical(review._collect(common, sheets, links, inputs)[0])
+            dest = self.root / (label + ".json")
+            dest.write_bytes(paper_round.encode(files, common["cards_sha256"]))
+            return str(dest), sha256(dest.read_bytes()).hexdigest()
+
+        return args[:3] + ["--before", *packet("earlier", before), "--after", *packet("later", after)]
+
+    def compare_command(self, code, *args):
+        from contextlib import redirect_stderr
+        from integrations.openjiuwen import compare_papers, decision_handout
+
+        with patch.object(decision_handout, "LOCAL", self.root), redirect_stdout(StringIO()) as stream, \
+                redirect_stderr(StringIO()) as note:
+            self.assertEqual(compare_papers.main(list(map(str, args))), code)
+        result = strict(stream.getvalue().encode())
+        self.assertFalse(result["writes_authorized"])
+        self.assertNotIn("do-not-show", stream.getvalue())
+        if code == 3:
+            self.assertEqual(set(result), {"status", "reason", "writes_authorized"})
+            self.assertFalse(note.getvalue())
+        else:
+            self.assertEqual(result["status"], "PAPER_ROUNDS_COMPARED")
+        return result, note.getvalue()
+
+    def test_two_paper_rounds_distinguish_equal_totals_from_migrating_retry_risk(self):
+        args = self.comparison_fixture({(1, 3): "retry", (3, 3): "retry"}, {(4, 3): "retry", (6, 3): "retry"})
+        result, cn = self.compare_command(2, *args, "--summary", "zh-CN")
+        replay, en = self.compare_command(2, *args, "--summary", "en-US")
+        self.assertEqual(replay, result)
+        self.assertIn("新增风险 2", cn)
+        self.assertIn("New risks 2", en)
+        self.assertEqual(result["before"]["counts"], result["after"]["counts"])
+        stats, cases = result["counts"], result["cases"]
+        self.assertEqual([stats[k] for k in ("new_risk", "resolved", "retry_added", "retry_removed")], [2]*4)
+        self.assertEqual([r["position"] for r in cases if r["change"] == "NEW_RISK"], [4, 6])
+        self.assertEqual([r["position"] for r in cases if r["change"] == "RESOLVED"], [1, 3])
+        self.assertEqual(stats["clear"], 11)
+        self.assertFalse(result["same_choices"] or result["same_reply_bytes"])
+        self.assertEqual(len(result["operations"]), 5)
+        for name, count in stats.items():
+            self.assertEqual(sum(stats[name] for stats in result["operations"].values()), count)
+        for row in cases:
+            if row["retry_added"] or row["retry_removed"]:
+                slot = row["without_readback"]
+                self.assertIn(slot["paper"] + str(slot["question"]), cn)
+
+    def test_two_paper_rounds_track_retry_moves_and_do_not_count_changed_errors_as_resolved(self):
+        args = self.comparison_fixture({(1, 3): "retry", (2, 3): "retry", (3, 1): "retry", (4, 3): "continue"},
+                                       {(1, 3): "close", (2, 1): "retry", (3, 1): "retry", (4, 3): "retry"})
+        result, _ = self.compare_command(2, *args)
+        counts = result["counts"]
+        self.assertEqual((counts["new_risk"], counts["resolved"], counts["changed_risk"], counts["same_risk"]), (0, 0, 3, 1))
+        self.assertEqual(result["cases"][1]["retry_removed"], ["without_readback"])
+        self.assertEqual(result["cases"][1]["retry_added"], ["original"])
+        self.assertEqual((counts["retry_added"], counts["retry_removed"]), (2, 2))
+        self.assertEqual(result["cases"][0]["after_flags"], ["DID_NOT_HOLD"])
+        self.assertIn("RETRY_PROPOSED", result["cases"][3]["after_flags"])
+
+    def test_two_paper_rounds_keep_no_withdrawals_and_distinguish_choices_from_bytes(self):
+        result, note = self.compare_command(2, *self.comparison_fixture({}, {}, count=1), "--summary", "en-US")
+        self.assertEqual(result["counts"]["withdrawn"], 0)
+        self.assertIn("inconclusive", note)
+        self.assertTrue(result["same_choices"] and result["same_reply_bytes"])
+        result, _ = self.compare_command(0, *self.comparison_fixture({}, {}, count=36, reformat=True))
+        self.assertTrue(result["same_choices"])
+        self.assertFalse(result["same_reply_bytes"])
+        self.assertEqual(result["counts"]["clear"], 36)
+        self.assertLess(len(canonical(result)), 65536)
+
+    def test_two_paper_rounds_recompute_in_declared_order_before_revealing_results(self):
+        from integrations.openjiuwen import decision_handout, paper_round
+
+        args = self.comparison_fixture({(1, 3): "retry"}, {})
+        target = self.root / "change.json"
+        with patch.object(decision_handout, "read_pinned", wraps=decision_handout.read_pinned) as reader:
+            saved, _ = self.compare_command(2, *args, "--save", target)
+            self.assertEqual(reader.call_count, 2)
+        pin = saved["comparison"]["sha256"]
+        checked, _ = self.compare_command(2, *args, "--check", target, pin)
+        self.assertEqual(checked["comparison"]["status"], "VERIFIED_BY_RECOMPUTATION")
+        self.assertEqual((checked["before"]["assessment"], checked["after"]["assessment"]), ("REVIEW_NEEDED", "CONSISTENT"))
+        self.compare_command(3, *args, "--save", target)
+        self.compare_command(3, *args[:4], *args[7:9], "--after", *args[4:6], "--check", target, pin)
+        for i in (2, 5, 8):
+            bad = args[:]
+            bad[i] = "0" * 64
+            self.compare_command(3, *bad, "--summary", "zh-CN")
+        target.write_bytes(canonical(strict(target.read_bytes()) | {"approved": True}))
+        self.compare_command(3, *args, "--check", target, sha256(target.read_bytes()).hexdigest())
+        src = Path(args[7])
+        original = src.read_bytes()
+        master = Path(args[1])
+        master.write_bytes(master.read_bytes() + b" ")
+        self.compare_command(3, *args[:2], sha256(master.read_bytes()).hexdigest(), *args[3:])
+        master.write_bytes(master.read_bytes()[:-1])
+        with patch.object(decision_handout, "LOCAL", self.root):
+            files = paper_round.open_round(args[7:9], args[2])
+        files["report"] = canonical(strict(files["report"]) | {"assessment": "REVIEW_NEEDED"})
+        for raw in (paper_round.encode(files, args[2]), canonical(strict(original) | {"files": {}})):
+            src.write_bytes(raw)
+            self.compare_command(3, *args[:8], sha256(raw).hexdigest(), "--summary", "en-US")
+
     def test_question_file_exposes_only_the_decision_observations(self):
         from demo import decision_questions as q
 

@@ -662,6 +662,28 @@ $round = @('--cards','.local/cards.json',$cardsPin,'--round','.local/round.json'
 
 仍只解读 `PAPER_POSITIONS_RECOMPUTED`。含风险或缺少可撤去的证据时仍返回 2。加 `--save-page .local/received.html` 可生成原核对页，或加 `--check-page .local/received.html $pagePin` 核对页面。要取回四份原件则加 `--restore .local/received`。只用新目录，核对 `restored` 中四个文件的指纹。若中断，保留现场，换新目录重做。每份原件最多 64 KiB，整轮文件最多 352 KiB。独立指纹失效、补件不完整或重算不一致时停止。
 
+### 比较两轮三卷练习
+
+使用同一母版，分别[核对并留存](#交接整轮三卷原件)改版前后的两轮原件。给两份整轮文件各取一个新名字。先查明实际顺序，程序不从文件名、日期或答卷内容猜测先后。母版和两轮文件需分别提供独立指纹。
+
+```powershell
+$cardsPin = Read-Host '母版 SHA-256'
+$oldPin = Read-Host '改版前整轮 SHA-256'
+$newPin = Read-Host '改版后整轮 SHA-256'
+$pair = @('--cards','.local/cards.json',$cardsPin,
+  '--before','.local/before.json',$oldPin,'--after','.local/after.json',$newPin)
+& $py -E -S -B -X utf8 -m integrations.openjiuwen.compare_papers @pair --summary zh-CN --save .local/changes.json
+$comparisonPin = Read-Host '对照文件 SHA-256'
+& $py -E -S -B -X utf8 -m integrations.openjiuwen.compare_papers @pair --check .local/changes.json $comparisonPin
+```
+
+只看 `PAPER_ROUNDS_COMPARED`。保存后核对 `comparison.sha256`，独立复算时看 `comparison.status` 是否为 `VERIFIED_BY_RECOMPUTATION`。省略保存与核对参数可直接输出明细。英文摘要用 `--summary en-US`。有一侧需要复核或无可撤去的读回就返回 2。两轮都符合练习的给定证据时返回 0。拒收为 3。没有有效结果时不解读退出码。
+
+- 先看 `retry_added`。摘要中的 B12 代表 B 卷第 12 题。即使原来就有风险，也要检查新出现的重试建议。撤回重试后仍可能没有依据继续或结案。
+- `new_risk`、`resolved`、`changed_risk`、`same_risk`、`clear` 分别是新增、修正、仍有风险但选择变了、相同风险、两轮都无异常。五类按母版笔数互斥。新增与撤回重试另计，同一笔从一道题转到另一道题时两者都计一次。均为提议，未实际写入。
+- `operations` 按业务分开统计。练习中两轮都发现 3 笔问题，但修正了 3 笔退款，又新增了 3 笔发货。总体数字相同也要核对原题。若 `withdrawn` 为零，则无法测试撤去证据的影响。
+- `same_reply_bytes` 比较三份原答卷字节，`same_choices` 只比较逐题选择。这些结果无法证明参与者身份、独立性或先后顺序。
+
 ### 让 Agent 只查建议位置
 
 如果原件含有业务编号，不宜交给建议方，维护者可以只开放一项[只读查询](../../integrations/openjiuwen/retry_review.py)。先按上节保存原始 `ADVICE_AUDITED` 报告。另行核对文件来源、内容和每个文件的 SHA-256。不要把 `AUDIT_RECOMPUTED` 回执当成报告。

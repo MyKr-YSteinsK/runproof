@@ -4,6 +4,8 @@
 
 ## 原件与回归对照
 
+[RPF-538](https://github.com/MyKr-YSteinsK/runproof/issues/427) 的 `.local/rpf-538/` 中，`before-refund.json` 和 `before-shipping.json` 为两侧单独结果。原始答卷见上一轮 `.local/rpf-537/batch/control-retry-unread-refund.json` 和本轮 `ship-round.json`。同一母版见 `.local/rpf-536/cards.json`。`changes.json` 与 `verified.log` 记录两轮复算，`matrix.log` 和 `pairs.json` 记录 12,288 种单笔变化及 49 对整轮对照。[比较步骤](RUNBOOK.md#比较两轮三卷练习)
+
 [RPF-537](https://github.com/MyKr-YSteinsK/runproof/issues/426) 的 `.local/rpf-537/` 中，`missing.json` 记录漏掉 B 原件时旧页面无法补齐。`batch/verified.json` 保存六轮文件指纹，包含检查命令及退出码的日志在同一目录。`focus.log` 覆盖恢复、错误替换、容量、应用与源码文件配对。[整轮交接](RUNBOOK.md#交接整轮三卷原件)
 
 ## 三卷离线工作流
