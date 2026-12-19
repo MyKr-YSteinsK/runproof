@@ -108,6 +108,8 @@ $reviewPin = Read-Host 'review.json SHA-256'
 
 若输出 `PAPER_POSITIONS_RECOMPUTED` 和 `WRITTEN`，可在本机打开新网页。查收到的网页先把 `--save-page .local/positions.html` 换成 `--check-page .local/positions.html $pagePin`，用另行核实的网页指纹重建整页。只查看 `VERIFIED_BY_RECOMPUTATION` 的结果。选择任意卷号并输入题号，页面会列出另两卷中对应的题。退出 2 且有有效结果表示有答案需要复核或没有可撤去的证据，退出 3 拒收。页面包含配对关系，别发给答题人。
 
+要把三份原答卷和一份原报告合在一起交给另一位主持人，沿用本节最后一条命令，把 `--save-page .local/positions.html` 换为 `--save-round .local/round.json`。把 `round.sha256` 分开发。接手人另取相同母版，核实两个指纹后，用 `& $py -E -S -B -X utf8 -m integrations.openjiuwen.review_papers --cards .local/cards.json $cardsPin --round .local/round.json $roundPin --restore .local/received` 重新核对并取回原件。输出目录须未使用过。
+
 ## 从解压目录运行
 
 需要 Windows PowerShell 7.2+、Node 22+、带 SQLite 的 CPython 3.11+。在全新目录解压，进入 app/ 后运行：

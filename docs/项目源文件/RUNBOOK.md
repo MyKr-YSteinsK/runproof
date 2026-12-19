@@ -643,6 +643,25 @@ $pagePin = Read-Host '单独核实的 positions.html SHA-256'
 
 打开核过的网页，选择卷号，输入从 1 开始的题号并回车。页面定位同一笔请求的三道题。用“有重试建议”筛选时，每笔只计一次。顶部“撤去读回”明细只看原来有读回、这次撤去的那一列。若没有符合条件的记录，清空详情，仍可以按卷定位。页面显示的是给定事实下的建议，不能代替实际业务调查。
 
+### 交接整轮三卷原件
+
+在[按卷号复核](#从卷内题号找回同一笔)的同一个终端，沿用上面包含 `--check` 和原始指纹的 `$papers`。答卷、报告及输出用 `.local/` 下的 JSON 文件。执行后核对 `PAPER_POSITIONS_RECOMPUTED` 和 `round.status` 为 `WRITTEN`。另存 `round.sha256`。
+
+```powershell
+& $py -E -S -B -X utf8 -m integrations.openjiuwen.review_papers @papers --save-round .local/round.json
+```
+
+只把 `round.json` 交给有权限查看三份答卷的接手人。内含三份原答卷和原核对报告。它能还原原件，不提供加密或身份认证。接手人还需从可信来源另取原始母版和独立指纹。不要把这些材料给答题人。
+
+```powershell
+$cardsPin = Read-Host '母版 SHA-256'
+$roundPin = Read-Host '整轮文件 SHA-256'
+$round = @('--cards','.local/cards.json',$cardsPin,'--round','.local/round.json',$roundPin)
+& $py -E -S -B -X utf8 -m integrations.openjiuwen.review_papers @round
+```
+
+仍只解读 `PAPER_POSITIONS_RECOMPUTED`。含风险或缺少可撤去的证据时仍返回 2。加 `--save-page .local/received.html` 可生成原核对页，或加 `--check-page .local/received.html $pagePin` 核对页面。要取回四份原件则加 `--restore .local/received`。只用新目录，核对 `restored` 中四个文件的指纹。若中断，保留现场，换新目录重做。每份原件最多 64 KiB，整轮文件最多 352 KiB。独立指纹失效、补件不完整或重算不一致时停止。
+
 ### 让 Agent 只查建议位置
 
 如果原件含有业务编号，不宜交给建议方，维护者可以只开放一项[只读查询](../../integrations/openjiuwen/retry_review.py)。先按上节保存原始 `ADVICE_AUDITED` 报告。另行核对文件来源、内容和每个文件的 SHA-256。不要把 `AUDIT_RECOMPUTED` 回执当成报告。

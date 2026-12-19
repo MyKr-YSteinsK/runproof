@@ -50,6 +50,8 @@ PAPER_FILES = {f"integrations/openjiuwen/{name}" for name in (
     "blind_review.py", "observation_cards.py", "review_papers.py", "paper_review.html", "retry_review.py",
 )}
 PAPER_MEMBERS = {f"{prefix}/{name}" for prefix in ("app", "source") for name in PAPER_FILES}
+ROUND_FILE = "integrations/openjiuwen/paper_round.py"
+ROUND_MEMBERS = {"app/" + ROUND_FILE, "source/" + ROUND_FILE}
 HISTORY_FILE = "integrations/openjiuwen/request_history.py"
 HISTORY_MEMBERS = {"app/" + HISTORY_FILE, "source/" + HISTORY_FILE}
 SERIES_FILE = "integrations/openjiuwen/investigate_series.py"
@@ -115,7 +117,7 @@ def member_admitted(name, mode):
                  or name in BATCH_MEMBERS or name in WORKSWARM_MEMBERS
                  or name in BRIEF_MEMBERS or name in COMPARISON_MEMBERS or name in (REVIEW_TEMPLATE, VERSION_TEMPLATE, PEER_TEMPLATE)
                  or name in HISTORY_MEMBERS or name in SERIES_MEMBERS or name in ANSWER_MEMBERS or name in PEER_TOOL_MEMBERS
-                 or name in REFUND_MEMBERS or name in PAPER_MEMBERS
+                 or name in REFUND_MEMBERS or name in PAPER_MEMBERS or name in ROUND_MEMBERS
                  or APP.fullmatch(name) is not None or SOURCE.fullmatch(name) is not None)
             and stat.S_ISREG(mode) and not mode & 0o111)
 
@@ -247,7 +249,15 @@ def check_refund_members(files):
 
 
 def check_answer_members(files):
-    if PAPER_MEMBERS & files.keys() or any(
+    needs_round = bool(ROUND_MEMBERS & files.keys()) or any(
+        b"paper_round" in files.get(prefix + "integrations/openjiuwen/review_papers.py", b"")
+        or b"--save-round" in files.get(prefix + "START_HERE.zh-CN.md", b"") for prefix in ("", "app/", "source/"))
+    if needs_round:
+        if not ROUND_MEMBERS <= files.keys():
+            raise ValueError("ROUND_MEMBERS")
+        if not files["app/" + ROUND_FILE] or files["app/" + ROUND_FILE] != files["source/" + ROUND_FILE]:
+            raise ValueError("ROUND_SOURCE_MISMATCH")
+    if needs_round or PAPER_MEMBERS & files.keys() or any(
             b"review_papers" in files.get(prefix + "START_HERE.zh-CN.md", b"") for prefix in ("", "app/")):
         if not (PAPER_MEMBERS | PEER_TOOL_MEMBERS) <= files.keys():
             raise ValueError("PAPER_MEMBERS")
@@ -636,6 +646,27 @@ class AdmissionTests(unittest.TestCase):
         for prefix in ("app", "source"):
             for other in ("paper_review.js", "extra.py", "SKILL.md", "connector.zip"):
                 self.assertFalse(member_admitted(f"{prefix}/integrations/openjiuwen/{other}", stat.S_IFREG | 0o644))
+
+    def test_round_includes_the_exact_module_pair_when_the_host_uses_it(self):
+        prior = dict.fromkeys(PAPER_MEMBERS | PEER_TOOL_MEMBERS | ANSWER_MEMBERS | BATCH_MEMBERS, b"prior")
+        check_answer_members(prior)
+        upgraded = prior | {key: b"from . import paper_round" for key in PAPER_MEMBERS if key.endswith("review_papers.py")}
+        full = upgraded | dict.fromkeys(ROUND_MEMBERS, b"current")
+        check_answer_members(full)
+        for bad in (upgraded, prior | {"START_HERE.zh-CN.md": b"--save-round"}):
+            with self.assertRaisesRegex(ValueError, "^ROUND_MEMBERS$"):
+                check_answer_members(bad)
+        for name in ROUND_MEMBERS:
+            self.assertTrue(member_admitted(name, stat.S_IFREG | 0o644))
+            self.assertFalse(member_admitted(name + ".txt", stat.S_IFREG | 0o644))
+            with self.assertRaisesRegex(ValueError, "^ROUND_MEMBERS$"):
+                check_answer_members({k: v for k, v in full.items() if k != name})
+            with self.assertRaisesRegex(ValueError, "^ROUND_SOURCE_MISMATCH$"):
+                check_answer_members(full | {name: b"other"})
+        with self.assertRaisesRegex(ValueError, "^ROUND_SOURCE_MISMATCH$"):
+            check_answer_members(full | dict.fromkeys(ROUND_MEMBERS, b""))
+        with self.assertRaisesRegex(ValueError, "^PAPER_MEMBERS$"):
+            check_answer_members({k: v for k, v in full.items() if k not in PAPER_MEMBERS})
 
     def test_peer_tool_is_identical_in_the_application_and_its_source(self):
         files = dict.fromkeys(ANSWER_MEMBERS | BATCH_MEMBERS | PEER_TOOL_MEMBERS, b"same")

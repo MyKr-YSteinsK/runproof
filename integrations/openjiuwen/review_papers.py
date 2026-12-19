@@ -4,7 +4,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from . import blind_review as review, decision_handout as handout
+from . import blind_review as review, decision_handout as handout, paper_round
 from .answer_questions import Once
 from .peer_risk import _decode_local, _load_pinned, _reason
 from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical
@@ -112,11 +112,23 @@ def execute(args):
     common, sheets, links = review._papers(*args.cards)
     if args.intake:
         return intake(sheets, common["sheet_sha256"], args.reply or [])
-    report, code = review._collect(common, sheets, links, args.reply, check=args.check)
+    if args.round or args.save_round is not None:
+        files = (paper_round.open_round(args.round, common["cards_sha256"]) if args.round
+                 else paper_round.collect(args.reply, args.check))
+        report, code = paper_round.recheck(common, sheets, links, files)
+    else:
+        report, code = review._collect(common, sheets, links, args.reply, check=args.check)
     if code == 3:
         return report, code
     result = positions(report, sheets, links)
-    if args.save_page is not None or args.check_page:
+    if args.save_round is not None:
+        result.pop("cases")
+        result["round"] = handout.deliver(paper_round.encode(files, common["cards_sha256"]), (),
+                                          save=args.save_round, limit=paper_round.LIMIT)
+    elif args.restore is not None:
+        result.pop("cases")
+        result["restored"] = paper_round.restore(files, args.restore)
+    elif args.save_page is not None or args.check_page:
         receipt = handout.deliver(page(result), (), save=args.save_page, check=args.check_page, suffix=".html")
         result.pop("cases")
         result["page"] = receipt
@@ -130,12 +142,21 @@ def main(argv=None):
     parser.add_argument("--reply", action="append", nargs=3, metavar=("A|B|C", *pair))
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--check", nargs=2, metavar=pair, action=Once, help="saved blind review report")
+    mode.add_argument("--round", nargs=2, metavar=pair, action=Once, help="verify one saved round against the master")
     mode.add_argument("--intake", action="store_true", help="identify missing or invalid replies without scoring")
     parser.add_argument("--explain", action=Once, choices=("zh-CN", "en-US"), help="explain intake on stderr")
     output = parser.add_mutually_exclusive_group()
     output.add_argument("--save-page", action=Once, metavar="NEW.html", help="write the host's private position guide")
     output.add_argument("--check-page", nargs=2, action=Once, metavar=pair, help="recompute a saved position guide")
+    output.add_argument("--save-round", action=Once, metavar="NEW.json", help="save the three checked replies and report")
+    output.add_argument("--restore", action=Once, metavar="NEW_DIR", help="restore all four originals in a new directory")
     args = parser.parse_args(argv)
+    if args.round and (args.reply or args.explain):
+        parser.error("--round cannot be combined with individual replies or --explain")
+    if args.save_round is not None and not args.check:
+        parser.error("--save-round requires --check")
+    if args.restore is not None and not args.round:
+        parser.error("--restore requires --round")
     if args.intake and (args.save_page is not None or args.check_page):
         parser.error("--intake cannot create or check a result page")
     if args.check and (not args.reply or args.explain):

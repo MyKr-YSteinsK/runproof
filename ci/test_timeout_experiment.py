@@ -2493,6 +2493,113 @@ class CompetitionStartupTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "UNKNOWN_STRATEGY"):
                 agent.answer(canonical(self.refund_assignment(6)), strategy)
 
+    def paper_round(self, count=15, policy=None):
+        args, code, expected, _ = self.position_fixture(count, policy=policy)
+        dest = self.root / "round.json"
+        saved = self.position_command(code, *args, "--save-round", dest)
+        self.assertEqual(saved["round"]["sha256"], sha256(dest.read_bytes()).hexdigest())
+        return args, code, dest, args[:3] + ["--round", str(dest), saved["round"]["sha256"]]
+
+    def test_paper_round_reopens_one_snapshot_and_restores_noncanonical_originals(self):
+        from integrations.openjiuwen import peer_risk, decision_handout
+
+        args, code, dest, verify = self.paper_round(36, policy="retry")
+        originals = {args[i]: Path(args[i + 1]).read_bytes() for i in (4, 8, 12)}
+        originals["report"] = Path(args[-2]).read_bytes()
+        repeat = self.root / "equivalent.json"
+        with patch.object(decision_handout, "read_pinned", wraps=decision_handout.read_pinned) as read:
+            self.position_command(2, *args[:3], *args[11:15], *args[7:11], *args[3:7], *args[-3:], "--save-round", repeat)
+            self.assertEqual(read.call_count, 4)
+        self.assertEqual(dest.read_bytes(), repeat.read_bytes())
+        first, last = self.root / "old.html", self.root / "moved.html"
+        self.position_command(code, *args, "--save-page", first)
+        for p in [args[i] for i in (5, 9, 13, 16)]:
+            Path(p).rename(p + ".preserved")
+        recovered = self.root / "new receiver"
+        with patch.object(peer_risk, "_read_local", wraps=peer_risk._read_local) as source, \
+                patch.object(decision_handout, "read_pinned", wraps=decision_handout.read_pinned) as read:
+            receipt = self.position_command(2, *verify, "--restore", recovered)
+            self.assertEqual((source.call_count, read.call_count), (1, 1))
+        self.assertEqual(receipt["counts"]["retry_proposed"], 36)
+        self.position_command(code, *verify, "--save-page", last)
+        self.assertEqual(first.read_bytes(), last.read_bytes())
+        self.assertEqual(len(list(recovered.iterdir())), 4)
+        self.position_command(3, *verify, "--restore", recovered)
+        for key, raw in originals.items():
+            self.assertEqual((recovered / (key + ".json")).read_bytes(), raw)
+        self.assertFalse({"path", "master", "answers"} & set(strict(dest.read_bytes())))
+        self.assertNotIn(b"do-not-show", dest.read_bytes())
+
+    def test_paper_round_arbitrary_repin_cannot_override_the_private_reconstruction(self):
+        from base64 import b64encode
+
+        args, _, dest, verify = self.paper_round(15)
+        raw = dest.read_bytes()
+        data = strict(raw)
+        guard = self.root / "untouched"
+        self.position_command(3, *verify[:-1], "a" * 64, "--restore", guard)
+        files = data["files"]
+        report = strict(Path(args[-2]).read_bytes())
+        edited = canonical(report | {"issuer": "verified", "writes_authorized": True})
+        new_files = files | {"report": b64encode(edited).decode()}
+        reply = strict(Path(args[13]).read_bytes())
+        key = next(iter(reply["answers"]))
+        reply["answers"][key] = "retry"
+        altered = b64encode(canonical(reply)).decode()
+        cases = [
+            b'{"extra":0,' + raw[1:], b'{"files":{},' + raw[1:], raw + b" ", b'[]', b'X' * (352*1024 + 1),
+            canonical(data | {"cards_sha256": "f" * 64}), canonical(data | {"files": []}),
+            canonical(data | {"files": new_files, "report_sha256": sha256(edited).hexdigest()}),
+        ]
+        for changes in ({"A": altered}, {"C": files["A"]}, {"other": files["A"]}, {"A": "%%%"},
+                        {"A": 1}, {"B": ""}, {"C": b64encode(b' ' * 65537).decode()}):
+            cases.append(canonical(data | {"files": files | changes}))
+        cases.append(canonical(data | {"files": {k: v for k, v in files.items() if k != "B"}}))
+        for invalid in cases:
+            path = self.root / "modified.json"
+            path.write_bytes(invalid)
+            self.position_command(3, *verify[:-2], path, sha256(invalid).hexdigest(), "--restore", guard)
+            self.assertFalse(guard.exists())
+
+    def test_paper_round_preserves_64kib_inputs_and_keeps_missing_evidence_out_of_a_pass(self):
+        from integrations.openjiuwen import blind_review as review, paper_round
+
+        args, code, _, _ = self.position_fixture(1)
+        self.assertEqual(code, 2)
+        common, sheets, links = review._papers(*args[1:3])
+        replies = []
+        for i in (4, 8, 12):
+            path = Path(args[i+1])
+            path.write_bytes(path.read_bytes().ljust(65536, b"\n"))
+            args[i+2] = sha256(path.read_bytes()).hexdigest()
+            replies.append(args[i:i+3])
+        report, _ = review._collect(common, sheets, links, replies)
+        body = canonical(report).ljust(65536, b"\t")
+        Path(args[-2]).write_bytes(body)
+        args[-1] = sha256(body).hexdigest()
+        dest = self.root / "large.json"
+        saved = self.position_command(2, *args, "--save-round", dest)
+        self.assertLessEqual(saved["round"]["bytes"], paper_round.LIMIT)
+        checked = self.position_command(2, *args[:3], "--round", dest, saved["round"]["sha256"])
+        self.assertEqual(checked["assessment"], "NO_WITHDRAWALS")
+        self.assertEqual(checked["counts"]["withdrawn"], 0)
+        self.position_command(3, *args, "--save-round", dest)
+        self.assertEqual(saved["round"]["sha256"], sha256(dest.read_bytes()).hexdigest())
+
+    def test_paper_round_rejects_contradictory_modes_and_never_emits_partial_results(self):
+        from contextlib import redirect_stderr
+        from integrations.openjiuwen import review_papers
+
+        args, _, dest, verify = self.paper_round()
+        target = self.root / "new.json"
+        for flags in (["--reply", *args[4:7]], ["--check", *args[-2:]], ["--save-round", str(target)]):
+            with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+                review_papers.main([*verify, *flags])
+        self.position_command(3, *args[:3], *args[7:], "--save-round", target)
+        self.position_command(3, *args[:-1], "1"*64, "--save-round", target)
+        self.position_command(3, *verify, "--restore", self.root.parent / "unapproved")
+        self.assertFalse(target.exists())
+
     def test_question_file_exposes_only_the_decision_observations(self):
         from demo import decision_questions as q
 

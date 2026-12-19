@@ -29,6 +29,10 @@
 
 ## 验收与交付
 
+### RPF-537
+
+[#426](https://github.com/MyKr-YSteinsK/runproof/issues/426) [交接一轮三卷](../项目源文件/RUNBOOK.md#交接整轮三卷原件)。持有可信母版的人可凭一份整轮文件与独立指纹，复算本轮的全部判断、重建对照页或取回四份原件。在新目录恢复六轮共 24 份文件，所有原件和抽查的主持人网页字节一致。
+
 ### RPF-536
 
 [#425](https://github.com/MyKr-YSteinsK/runproof/issues/425) [只向工作流发一份公开卷](../项目源文件/RUNBOOK.md#让框架只答自己的一卷)。openJiuwen、LangGraph、Pydantic AI 与标准库都能从指定单卷生成固定策略答卷，并在没有母版时自查格式。

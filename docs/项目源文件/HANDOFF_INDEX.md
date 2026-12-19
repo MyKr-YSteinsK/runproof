@@ -2,6 +2,10 @@
 
 从 [当前状态](../project/CURRENT_STATE.md) 读取主线检查、已验收能力和下一轮工作。首次接手先查 [根规则](../../AGENTS.md)。现行采证和历史版本的来源见 [阶段报告](../project/STAGE_CLOSEOUT.md#2026-12-10-收口) 和 [维护归档](../history/MAINTENANCE_ARCHIVE.md)。
 
+## 原件与回归对照
+
+[RPF-537](https://github.com/MyKr-YSteinsK/runproof/issues/426) 的 `.local/rpf-537/` 中，`missing.json` 记录漏掉 B 原件时旧页面无法补齐。`batch/verified.json` 保存六轮文件指纹，包含检查命令及退出码的日志在同一目录。`focus.log` 覆盖恢复、错误替换、容量、应用与源码文件配对。[整轮交接](RUNBOOK.md#交接整轮三卷原件)
+
 ## 三卷离线工作流
 
 [RPF-536](https://github.com/MyKr-YSteinsK/runproof/issues/425) 使用 `.local/rpf-536/` 下的 `cards.json` 和 `papers/`。先看 `before.log` 的六次拒收，再看 `sdk-cli1.log` 三个正式入口与 `sdk-matrix1.log` 九个单卷隔离目录。各目录 `evidence.json` 有命令和退出码。`first/verified.json` 列出六种规则、文件指纹和跨框架对照。57 次固定工作流与 162 组原件重算是两种计数。[运行方法](RUNBOOK.md#让框架只答自己的一卷)

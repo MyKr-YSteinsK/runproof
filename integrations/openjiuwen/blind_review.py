@@ -181,13 +181,24 @@ def _execute(args):
     return _collect(common, sheets, links, args.reply, check=args.check, save=args.save)
 
 
+def _load_input(source, pin):
+    if not isinstance(source, bytes):
+        return peer._load_pinned(source, pin)
+    # A round can supply originals in memory. Reapply the standalone file limit and digest check.
+    if len(source) > 65536:
+        raise ValueError("INVALID_SIZE")
+    if _digest(source) != pin:
+        raise ValueError("DIGEST_MISMATCH")
+    return peer._decode_local(source)
+
+
 def _collect(common, sheets, links, replies, *, check=None, save=None):
     if len(replies) != 3 or sorted(paper for paper, *_ in replies) != list(PAPERS):
         raise ValueError("EXPECTED_THREE_PAPERS")
     answers, reply_pins = {}, {}
     for paper, file, digest in replies:
         try:
-            value, _ = peer._load_pinned(file, digest)
+            value, _ = _load_input(file, digest)
             answers[paper] = _answers(sheets[paper], value)
         except (OSError, ValueError, RecursionError) as error:
             return {"status": "REJECTED", "input": paper, "reason": peer._reason(error),
@@ -198,7 +209,7 @@ def _collect(common, sheets, links, replies, *, check=None, save=None):
         "reply_sha256": reply_pins, "issuer": "NOT_ESTABLISHED", "independent_reviewers": "NOT_ESTABLISHED",
     }
     if check:
-        saved, _ = peer._load_pinned(*check)
+        saved, _ = _load_input(*check)
         if _bytes(report) != _bytes(saved):
             raise ValueError("REPORT_MISMATCH")
         report |= {"status": "REVIEW_RECOMPUTED", "report_sha256": check[1]}
