@@ -218,7 +218,9 @@ export function ReviewFiles({ files, start, preview, label, edit, receipt, group
           {useReport && <button type="button" onClick={() => useReport(file, remove(i))}>
             {label("移到报告栏", "Move to report field")} #{i + 1}
           </button>}
-        </> : problem ? <strong>{problem.reason === "EXTRA_COPY"
+        </> : item?.wrongAnchor ? <strong>{roleName(label, { role: item.wrongAnchor })} · {label(
+          "文件格式与指纹栏不符，请重新核对指纹", "File format does not match this field. Recheck the digest.")}</strong>
+          : problem ? <strong>{problem.reason === "EXTRA_COPY"
           ? label("多余副本", "Extra copy") : label("不在清单内或无法读取", "Unlisted or unreadable file")}</strong>
           : entries?.length ? <span>{entries.map(role).join(" · ")}</span>
           : ready && <strong>{label("不在本组清单", "Outside this review")}</strong>}

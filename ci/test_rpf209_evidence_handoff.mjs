@@ -252,7 +252,7 @@ async function browserScratch(task) {
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
   assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261",
     "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
-    "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513", "rpf-516", "rpf-519", "rpf-520", "rpf-521", "rpf-522", "rpf-523", "rpf-524", "rpf-525", "rpf-530", "rpf-532", "rpf-533", "rpf-535", "rpf-539", "rpf-543", "rpf-544", "rpf-545", "rpf-546", "rpf-547", "rpf-551", "rpf-552", "rpf-553", "rpf-554", "rpf-555"].includes(scratchTask));
+    "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513", "rpf-516", "rpf-519", "rpf-520", "rpf-521", "rpf-522", "rpf-523", "rpf-524", "rpf-525", "rpf-530", "rpf-532", "rpf-533", "rpf-535", "rpf-539", "rpf-543", "rpf-544", "rpf-545", "rpf-546", "rpf-547", "rpf-551", "rpf-552", "rpf-553", "rpf-554", "rpf-555", "rpf-556"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
   await mkdir(scratchParent, { recursive: true });
   assert.equal(await realpath(scratchParent), scratchParent);
@@ -1269,6 +1269,28 @@ test("ConfigCenter terminal requests guide file selection and independent replay
     assert.equal(await tab.hasText(hash), false);
   }
   t.diagnostic("RPF-552 verified the saved list digest, discarded wrong files and ignored superseded reads");
+  // A transposed digest can produce a perfectly formed but misdirected request.
+  await click("#ca-config-save button", "Receive a review record");
+  await fill("recordPin", intent.hash);
+  await fill("handoffPin", note.hash);
+  await selectFiles("receivedFiles", [note.file]);
+  await wait("Record and handoff 1 / 2");
+  const misdirected = await evaluate("document.querySelector('.ca-supplement pre').textContent");
+  assert.ok(misdirected.includes(intent.hash));
+  await selectFiles("receivedFiles", [intent.file]);
+  await wait("File format does not match this field.");
+  assert.equal(await evaluate("!!document.querySelector('.ca-supplement pre')"), false);
+  await click("#ca-config-save button", "Find requested files");
+  await fill("requestedList", misdirected);
+  await selectFiles("finderFiles", [intent.file]);
+  await wait("A · Found 0 / 1");
+  await wait("#1 · Review record");
+  await evaluate("document.querySelector('[name=checkRequest]').click();true");
+  await fill("finder-record", intent.hash);
+  await fill("finder-handoff", note.hash);
+  await wait("File format does not match the requested role.");
+  assert.equal(await evaluate("document.querySelectorAll('.ca-save-copy').length"), 0);
+  t.diagnostic("RPF-556 kept a misplaced intent digest from relabeling an intent as a review record");
   assert.equal(server.requests.length, calls);
   assert.deepEqual(tab.events.filter(e => ["ExternalRequest", "Runtime.exceptionThrown"].includes(e.method)), []);
   t.diagnostic("RPF-547 terminal list located two originals in the browser and replayed both snapshot references");

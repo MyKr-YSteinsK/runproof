@@ -1,6 +1,7 @@
 import { downloadEvidence } from "./evidenceDownload";
 import { evidenceSha256 } from "./productLocalApi";
-import type { ConfigSaveHandoff, ConfigSaveVerdict } from "./configSaveHandoff";
+import { configSaveFingerprint as fingerprint, configSaveRequestNumber, readConfigSaveVerdict,
+  type ConfigSaveHandoff, type ConfigSaveVerdict } from "./configSaveHandoff";
 
 type Label = (zh: string, en: string) => string;
 type Status = ConfigSaveVerdict["status"];
@@ -25,14 +26,9 @@ export const statusNames = new Map<string, [string, string]>([
   ["REJECTED", ["文件核验未通过", "File verification rejected"]],
 ]);
 
-export function matchesFollowUps(value: unknown, note: ConfigSaveHandoff, pins: string[]): value is Review {
-  const data = value as Review;
-  if (!data || data.schema !== "rpf-config-save-followup-v1" || data.intentSha256 !== note.intentSha256
-      || data.requestNumber !== note.requestNumber || data.beforeVersion !== note.beforeVersion
-      || !Array.isArray(data.rows) || data.rows.length !== pins.length + 1 || !Array.isArray(data.issues)) return false;
-  const first = data.rows[0];
-  if (first?.status !== note.status || first.reason !== note.reason || first.snapshotSha256 !== note.snapshotSha256
-      || first.currentVersion !== note.currentVersion || first.originalVersion !== note.originalVersion) return false;
+function hasReviewRows(data: Review, pins: string[]) {
+  if (!data || data.schema !== "rpf-config-save-followup-v1" || !Array.isArray(data.rows)
+      || data.rows.length !== pins.length + 1 || !Array.isArray(data.issues)) return false;
 
   const earlier = (index: number | undefined, slot: number) =>
     index === undefined || (Number.isInteger(index) && index >= 0 && index < slot);
@@ -50,6 +46,33 @@ export function matchesFollowUps(value: unknown, note: ConfigSaveHandoff, pins: 
       && version(row.currentVersion) && version(row.originalVersion);
   })) return false;
   return data.status === (data.issues.length ? "NEEDS_REVIEW" : data.rows.at(-1)?.status);
+}
+
+export function matchesFollowUps(value: unknown, note: ConfigSaveHandoff, pins: string[]): value is Review {
+  const data = value as Review;
+  if (!hasReviewRows(data, pins) || data.intentSha256 !== note.intentSha256
+      || data.requestNumber !== note.requestNumber || data.beforeVersion !== note.beforeVersion) return false;
+  const first = data.rows[0];
+  return first.status === note.status && first.reason === note.reason && first.snapshotSha256 === note.snapshotSha256
+    && first.currentVersion === note.currentVersion && first.originalVersion === note.originalVersion;
+}
+
+// A single file can be recognized by its layout. Never infer a verified verdict
+// or a match with an absent handoff from its own claims.
+export function reviewFilePins(value: unknown): string[] | null {
+  const data = value as Review;
+  if (!Array.isArray(data?.rows) || data.rows.length < 2 || data.rows.length > 9
+      || typeof data.requestNumber !== "string" || !configSaveRequestNumber.test(data.requestNumber)
+      || typeof data.intentSha256 !== "string" || !fingerprint.test(data.intentSha256)
+      || typeof data.reason !== "string") return null;
+  const first = data.rows[0];
+  if (!first || (first.snapshotSha256 !== null && (typeof first.snapshotSha256 !== "string"
+      || !fingerprint.test(first.snapshotSha256) || first.snapshotSha256 === data.intentSha256))
+      || !readConfigSaveVerdict({ ...first, beforeVersion: data.beforeVersion, requestNumber: data.requestNumber },
+        data.requestNumber)) return null;
+  const pins = data.rows.slice(1).map(row => row?.snapshotSha256);
+  return pins.every((pin): pin is string => typeof pin === "string" && fingerprint.test(pin) && pin !== data.intentSha256)
+    && hasReviewRows(data, pins) ? pins : null;
 }
 
 export async function prepareFollowUps(value: unknown, note: ConfigSaveHandoff, pins: string[]): Promise<FollowUpResult> {

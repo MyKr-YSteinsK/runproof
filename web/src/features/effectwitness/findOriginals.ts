@@ -104,12 +104,18 @@ export function checkRequest(request: Request, preview: Preview) {
     ? "consistent" : "conflict";
 }
 
+function fits(entry: Entry, item: Preview["items"][number]) {
+  if (item.requestSide || item.report) return false;
+  return entry.role === "record" || entry.role === "handoff" ? entry.role === item.anchor : !item.anchor;
+}
+
 export function findOriginals(request: Request, items: Preview["items"]) {
   const positions = new Map<string, number[]>();
   for (const entry of request.missing) positions.set(entry.sha256, []);
   const others: number[] = [];
   items.forEach((item, i) => {
-    const matches = !item.requestSide && !item.report && positions.get(item.sha256);
+    const entry = request.missing.find(row => row.sha256 === item.sha256);
+    const matches = entry && fits(entry, item) && positions.get(item.sha256);
     if (matches) matches.push(i);
     else others.push(i);
   });
@@ -122,7 +128,7 @@ export function findOriginals(request: Request, items: Preview["items"]) {
 export async function readRequestedCopy(request: Request, preview: Preview, files: File[], index: number) {
   const item = preview.items[index];
   const entry = request.missing.find(row => row.sha256 === item?.sha256);
-  if (!entry || item.requestSide || item.report || checkRequest(request, preview) !== "consistent") return null;
+  if (!entry || !fits(entry, item) || checkRequest(request, preview) !== "consistent") return null;
   const indices = [index];
   if (!request.waiting) {
     for (const role of ["record", "handoff"]) {

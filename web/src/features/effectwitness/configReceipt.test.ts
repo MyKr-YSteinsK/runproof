@@ -405,6 +405,51 @@ describe("sorting a mixed selection locally", () => {
     expect(await evidenceSha256(copy!.bytes)).toBe(handoff);
   });
 
+  it("verifies the type of a single requested reference before offering a named copy", async () => {
+    const { candidates } = await copyFixture();
+    for (const [role, index] of [["record", 2], ["handoff", 0]] as const) {
+      const expected = candidates[index];
+      const raw = await expected.arrayBuffer();
+      const pin = await evidenceSha256(raw);
+      const recordPins = { ...pins, [role]: pin };
+      const input = { name: "renamed", bytes: raw, sha256: pin };
+      const preview = { ...reviewSelection([input, input], recordPins), scope };
+      const request = { side: "B" as const, scope, waiting: true, missing: [{ role, sha256: pin }] };
+      expect(preview.state).toBe("waiting");
+      expect(findOriginals(request, preview.items).positions.get(pin)).toEqual([0, 1]);
+      const copy = await readRequestedCopy(request, preview, [expected, expected], 1);
+      expect(copy?.name).toBe("runproof-B-" + role + "-" + pin + (role === "handoff" ? ".txt" : ".json"));
+      expect(new Uint8Array(copy!.bytes)).toEqual(new Uint8Array(raw));
+      expect(await readRequestedCopy(request, preview, [expected, candidates[3]], 1)).toBeNull();
+    }
+  });
+
+  it("excludes incompatible anchor files before pins, after pin entry and on save", async () => {
+    const cases = [
+      ["record", configSaveHandoffText(note)], ["handoff", JSON.stringify(saved)],
+      ["record", '{"schema":"rpf-config-save-intent-v1"}'], ["handoff", "raw snapshot"],
+      ["record", JSON.stringify({ ...saved, rows: [saved.rows[0]] })],
+      ["record", JSON.stringify({ ...saved, rows: [saved.rows[0], null] })],
+      ["record", JSON.stringify({ ...saved, rows: [saved.rows[0], { ...saved.rows[1], slot: 4 }] })],
+      ["record", JSON.stringify({ ...saved, intentSha256: "truncated" })],
+      ["handoff", configSaveHandoffText(note) + "\nextra=1"],
+    ] as const;
+    for (const [role, text] of cases) {
+      const candidate = new File([text], role === "record" ? "record.json" : "handoff.txt");
+      const bytes = await candidate.arrayBuffer();
+      const pin = await evidenceSha256(bytes);
+      const input = { name: candidate.name, bytes, sha256: pin };
+      const request = { side: "A" as const, scope, waiting: true, missing: [{ role, sha256: pin }] };
+      const unpinned = reviewSelection([input], { record: "", handoff: "" });
+      expect(findOriginals(request, unpinned.items).found).toBe(0);
+      const view = { ...reviewSelection([input], { ...pins, [role]: pin }), scope };
+      expect(view.items[0].wrongAnchor).toBe(role);
+      expect(supplementRequest(view, "A", en)).toBeNull();
+      expect(checkRequest(request, view)).toBe("conflict");
+      expect(await readRequestedCopy(request, view, [candidate], 0)).toBeNull();
+    }
+  });
+
   it("keeps saved lists separate from renamed originals and all duplicate positions", () => {
     const handoff = { ...originals[0], name: "runproof-A-request.txt" };
     const request = supplementRequest(selected(handoff, repeated), "B", cn)!.text;

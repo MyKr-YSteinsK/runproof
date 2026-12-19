@@ -24,6 +24,11 @@ export function SupplementFinder({ label }: { label: Label }) {
   const valid = pins && fingerprint.test(pins.record) && fingerprint.test(pins.handoff) && pins.record !== pins.handoff;
   const preview = useSelection(files, valid ? pins : emptyPins);
   const listedAsEvidence = preview?.items.some(item => item.requestSide && item.entries.length);
+  const wrongRoles = preview?.items.flatMap((item, i) => {
+    const expected = request?.waiting && request.missing.find(row => row.sha256 === item.sha256);
+    const role = item.wrongAnchor ?? (expected && expected.role !== item.anchor ? expected.role : undefined);
+    return role && !item.report && !item.requestSide ? ["#" + (i + 1) + " · " + roleName(label, { role })] : [];
+  }) ?? [];
   const check = request && pins && valid && preview ? checkRequest(request, preview) : null;
   const matches = request && preview && !error && (!pins || check === "consistent")
     ? findOriginals(request, preview.items) : null;
@@ -123,14 +128,20 @@ export function SupplementFinder({ label }: { label: Label }) {
         {listedAsEvidence && <p role="alert">{label(
           "指纹指向补交清单。请另行确认调查记录和交接说明的指纹，勿把清单当成原件。",
           "A digest points to a missing file list. Confirm the record and handoff digests independently.")}</p>}
-        {check === "conflict" && !listedAsEvidence && <p role="alert">{label("清单、可信指纹或原件不符，请向对方核对后再找。", "List, digests or originals disagree. Check with the requester.")}</p>}
+        {wrongRoles.length > 0 && <p role="alert">{label(
+          "文件格式与所需用途不符，请核对对应栏的指纹。", "File format does not match the requested role. Check the corresponding digest.")}
+          {" "}{wrongRoles.join(" / ")}</p>}
+        {check === "conflict" && !listedAsEvidence && !wrongRoles.length && <p role="alert">{label("清单、可信指纹或原件不符，请向对方核对后再找。", "List, digests or originals disagree. Check with the requester.")}</p>}
       </>}
       {matches && <div className="ca-finder-results">
         <div role="status">
           <strong>{request.side} · {label("找到", "Found")} {matches.found} / {matches.positions.size}</strong>
           {" · "}{label("同一指纹只需一份", "One copy per digest")}
-          {check === "consistent" && <p>{label("所列用途与可信材料一致，仍须确认最新需求。",
-            "Listed roles match the reference material. Confirm the latest request.")} {label(
+          {check === "consistent" && <p>{request.waiting
+            ? label("已对照清单和指纹。单份文件只核对格式，保存结果仍需重算。",
+              "List and digests compared. A single file only identifies its format. Recompute the save outcome.")
+            : label("所列用途与可信材料一致，仍须确认最新需求。",
+              "Listed roles match the reference material. Confirm the latest request.")} {label(
             "另存时会重新核对文件，原件保持不变。", "Saving rechecks the files and leaves the originals untouched.")}</p>}
         </div>
         {missingFiles(request.missing, label).map(({ roles, sha256 }) => {

@@ -4,6 +4,8 @@
 
 ## 原件与回归对照
 
+[RPF-556](https://github.com/MyKr-YSteinsK/runproof/issues/445) 的 `.local/rpf-556/` 中，`before-record.log` 与 `before-handoff.log` 复现文件指纹填错栏后的错名下载。修复后的 `after-record.log` 与 `after-handoff.log` 记录单件下载、换件拒绝和零请求。对照图见 `handoff-y27eoA/refused-cn.png`。最终 `states.log` 核对原来 192 组选择，`lists.log` 复测误选清单。`roles.json` 覆盖 44 组双语角色对照和每组两个副本，16 次保留原始字节，72 次拒绝错件。整理后原程序复测见 `final-record.log`、`final-handoff.log`。
+
 [RPF-555](https://github.com/MyKr-YSteinsK/runproof/issues/444) 的 `.local/rpf-555/` 中，`before.log` 和 `before-append.log` 记录本机核验器收到误选清单。`before-finder.log` 复现错名下载，`before-matrix.json` 和 `final-matrix.json` 对照四种保存格式、188 张清单和两种基础材料。 `walk3.log` 和 `handoff-V0kLzu/result.json` 核对纠正前后的请求，`handoff-V0kLzu/lists-zh.png` 展示移出清单的操作。
 
 [RPF-554](https://github.com/MyKr-YSteinsK/runproof/issues/443) 的 `.local/rpf-554/` 中，`before-headless.log` 验证本机端口拒绝，`occupancy.log` 核对真实占位、零次误连及关闭，`unit.log` 对照权限错误与端口占用。`handoff.log` 和 `full-browser.log` 保留 Windows 退出超时及前三项和第四项的通过记录。`close-timed.log` 是退出计时，`unchanged-two.log` 为另两项原测试复核。RPF-547～554 已交付到 [6425212](https://github.com/MyKr-YSteinsK/runproof/commit/64252120869452f9dc3850066067f54e7adeed09)。[产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50506092570) 1,164 项通过，[Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50506092557) 必需 987 项无缺口。用 `delivery.json` 和 `evidence-index.json` 查实际提交、两种新目录、产品 CI、Canonical 和原件指纹。

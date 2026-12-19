@@ -1,7 +1,7 @@
 import { requestFileSide } from "./findOriginals";
-import { matchesFollowUps } from "./ConfigFollowUps";
+import { reviewFilePins, matchesFollowUps } from "./ConfigFollowUps";
 import type { PinnedFile, Receipt } from "./configReceipt";
-import { configSaveFingerprint as fingerprint, parseConfigSaveHandoff } from "./configSaveHandoff";
+import { parseConfigSaveHandoff } from "./configSaveHandoff";
 
 type Entry = Receipt["missing"][number];
 export type ReviewInput = PinnedFile & { name: string };
@@ -15,19 +15,29 @@ function readJson(file: PinnedFile) {
   try { return JSON.parse(decode(file)); } catch { return null; }
 }
 
+const differenceSchema = "rpf-config-review-diff-v1";
+
 // A schema tag can keep a report out of the originals. It cannot establish a match.
 export function isDifferenceReport(file: PinnedFile) {
-  return readJson(file)?.schema === "rpf-config-review-diff-v1";
+  return readJson(file)?.schema === differenceSchema;
 }
 
-function indexEntries(record: ReviewInput, handoff: ReviewInput): Entry[] | null {
-  let note;
-  try { note = parseConfigSaveHandoff(decode(handoff)); } catch { return null; }
-  const data = readJson(record);
-  if (!note || !Array.isArray(data?.rows) || data.rows.length < 2 || data.rows.length > 9) return null;
-  const pins: string[] = data.rows.slice(1).map((row: { snapshotSha256?: unknown } | null) => row?.snapshotSha256);
-  if (pins.some(pin => typeof pin !== "string" || !fingerprint.test(pin) || pin === note.intentSha256)
-      || note.snapshotSha256 === note.intentSha256 || !matchesFollowUps(data, note, pins)) return null;
+function readHandoff(file: PinnedFile) {
+  try { return parseConfigSaveHandoff(decode(file)); } catch { return null; }
+}
+
+function inspectFile(file: PinnedFile) {
+  const data = readJson(file);
+  const pins = reviewFilePins(data);
+  const note = data ? null : readHandoff(file);
+  const anchor: "record" | "handoff" | undefined = pins ? "record" : note ? "handoff" : undefined;
+  return { data, pins, note, anchor, report: data?.schema === differenceSchema };
+}
+
+function indexEntries(record: ReturnType<typeof inspectFile>, handoff: ReturnType<typeof inspectFile>): Entry[] | null {
+  const { note } = handoff;
+  const { data, pins } = record;
+  if (!note || !pins || !matchesFollowUps(data, note, pins)) return null;
 
   const entries: Entry[] = [{ role: "intent", sha256: note.intentSha256 }];
   if (note.snapshotSha256) entries.push({ role: "snapshot", slot: 0, sha256: note.snapshotSha256 });
@@ -39,8 +49,9 @@ function indexEntries(record: ReviewInput, handoff: ReviewInput): Entry[] | null
 // Keep every referenced slot even when one file serves several positions.
 export function reviewSelection(inputs: ReviewInput[], pins: ReviewPins) {
   const wanted: Entry[] = [{ role: "record", sha256: pins.record }, { role: "handoff", sha256: pins.handoff }];
-  const record = inputs.find(f => f.sha256 === pins.record);
-  const handoff = inputs.find(f => f.sha256 === pins.handoff);
+  const formats = inputs.map(inspectFile);
+  const record = formats[inputs.findIndex(f => f.sha256 === pins.record)];
+  const handoff = formats[inputs.findIndex(f => f.sha256 === pins.handoff)];
   let state: "waiting" | "invalid" | "indexed" = "waiting";
   if (record && handoff) {
     const entries = indexEntries(record, handoff);
@@ -55,13 +66,15 @@ export function reviewSelection(inputs: ReviewInput[], pins: ReviewPins) {
     const duplicate = first.get(sha256);
     if (duplicate === undefined) first.set(sha256, index);
     const collision = inputs.some(f => f.name === name && f.sha256 !== sha256);
-    const report = isDifferenceReport(file);
+    const { anchor, report } = formats[index];
+    const wrongAnchor = entries.find(entry => (entry.role === "handoff" || entry.role === "record")
+      && entry.role !== anchor)?.role;
     const requestSide = requestFileSide(file);
     if (state === "indexed" && entries.length && duplicate === undefined && !report && !requestSide) keep.push(index);
-    return { sha256, entries, duplicate, collision, report, requestSide };
+    return { sha256, entries, duplicate, collision, report, requestSide, anchor, wrongAnchor };
   });
-  // Neither a report nor a missing-file list is evidence, even when mispinned.
-  if (items.some(item => (item.report || item.requestSide) && item.entries.length)) {
+  // A mispinned anchor cannot drive a request, including when its counterpart is absent.
+  if (items.some(item => item.wrongAnchor || ((item.report || item.requestSide) && item.entries.length))) {
     return { state: "invalid" as const, items, keep: [], missing: [], wanted: [] };
   }
   const missing = wanted.filter(entry => !first.has(entry.sha256));
