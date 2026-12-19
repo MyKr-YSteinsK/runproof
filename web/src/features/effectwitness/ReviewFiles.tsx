@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { RequestInput } from "./RequestInput";
 import { readPinnedFile, type Receipt } from "./configReceipt";
 import { downloadEvidence } from "./evidenceDownload";
 import type { ReviewArchive } from "./reviewArchive";
@@ -120,9 +121,7 @@ function SupplementList({ files, start, preview, label, side, receipt }: {
       unavailableLabel={label("剪贴板不可用。请手动复制上方清单。", "Clipboard unavailable. Copy the list above manually.")} />}
     <details>
       <summary>{label("核对旧清单", "Check an earlier list")}</summary>
-      <label>{label("在本机比对，请只粘贴清单", "Paste only the list for local comparison")}
-        <textarea name="earlierList" rows={3} spellCheck={false} autoComplete="off" maxLength={2048}
-          value={pasted} onChange={event => setPasted(event.target.value)} /></label>
+      <RequestInput label={label} name="earlierList" value={pasted} onChange={setPasted} />
     </details>
     {pasted.trim() && <p role="status">{matchesRequest(pasted, preview, side)
       ? label("与当前缺件一致，原件仍须重算。", "Current list matches. Originals still require verification.")

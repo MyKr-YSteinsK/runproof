@@ -1,6 +1,8 @@
 import type { Receipt } from "./configReceipt";
 import type { reviewSelection } from "./reviewSelection";
 
+export const requestLimit = 2048;
+
 type Label = (zh: string, en: string) => string;
 type Entry = Receipt["missing"][number];
 
@@ -61,6 +63,7 @@ export function supplementRequest(preview: Preview, side: "A" | "B", label: Labe
 }
 
 export function matchesRequest(old: string, preview: Preview, side: "A" | "B") {
+  if (old.length > requestLimit) return false;
   const pasted = old.trim().replace(/\r\n/g, "\n");
   return !!pasted && [true, false].some(zh =>
     supplementRequest(preview, side, (cn, en) => zh ? cn : en)?.text === pasted);

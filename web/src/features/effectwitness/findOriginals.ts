@@ -1,8 +1,7 @@
 import { readPinnedFile, type Receipt } from "./configReceipt";
 import { configSaveFingerprint as fingerprint } from "./configSaveHandoff";
-import { requestText, roleName, type Preview } from "./supplementRequest";
+import { requestLimit, requestText, roleName, type Preview } from "./supplementRequest";
 
-export const requestLimit = 2048;
 type Entry = Receipt["missing"][number];
 type Request = { side: "A" | "B"; scope: string; waiting: boolean; missing: Entry[] };
 type Role = Omit<Entry, "sha256">;

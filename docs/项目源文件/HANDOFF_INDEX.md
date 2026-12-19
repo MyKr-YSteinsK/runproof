@@ -4,6 +4,8 @@
 
 ## 原件与回归对照
 
+[RPF-551](https://github.com/MyKr-YSteinsK/runproof/issues/440) 的 `.local/rpf-551/` 中，`handoff-4neQ9j/` 和 `handoff-FNUqRn/` 的 `actual.json`、`result.png` 对照超长粘贴。`both.log` 验证核对与找件两处拒绝超限、清空失效结果并能再次正常使用。
+
 [RPF-550](https://github.com/MyKr-YSteinsK/runproof/issues/439) 的 `.local/rpf-550/` 中，`core/`、`windows/` 各有 `before.json` 和 `retained.bin`，保留普通重定向的变空副本和原文。`core-source2/after.json` 与 `windows-source2/after.json` 保留实际命令和退出码，`web-source2.json` 核对 8 份文件。含 `..` 的原件目录被拒见 `ps-compare.log`，改用完整路径后见 `ps-normalized.log`。
 
 [RPF-549](https://github.com/MyKr-YSteinsK/runproof/issues/438) 的 `.local/rpf-549/` 中，`prior.txt` 对照 `before.json`、`after.json`，核对先收到哪份、全部收齐和换组。`web.mjs` 和 `lists.py` 分别生成 `web.json`、`matrix.json`，包括同语言旧清单配对、两种文字编码和两种终端入口。

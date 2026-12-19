@@ -1,7 +1,8 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { downloadEvidence } from "./evidenceDownload";
 import { configSaveFingerprint as fingerprint } from "./configSaveHandoff";
-import { checkRequest, findOriginals, parseRequest, readRequestedCopy, requestLimit } from "./findOriginals";
+import { checkRequest, findOriginals, parseRequest, readRequestedCopy } from "./findOriginals";
+import { RequestInput } from "./RequestInput";
 import { useSelection } from "./ReviewFiles";
 import { missingFiles, roleName } from "./supplementRequest";
 
@@ -72,15 +73,12 @@ export function SupplementFinder({ label }: { label: Label }) {
   return <section className="ca-config-save-form ca-receiver ca-finder">
     <p>{label("帮同事从本机文件中找出缺件。文件不会上传或发送。转交前请向对方确认身份、用途和最新需求。",
       "Find files for a colleague locally. Nothing is uploaded or sent. Confirm the recipient, purpose and current needs before sharing.")}</p>
-    <label>{label("粘贴对方的完整补交清单，修改会清空选择", "Paste the full missing file list. Editing clears the selection.")}
-      <textarea name="requestedList" autoComplete="off" spellCheck={false} rows={4} value={text}
-        maxLength={requestLimit + 1} onChange={event => {
-          setText(event.target.value);
-          select([]);
-          // Clear the digests without silently switching off independent checks.
-          setPins(pins ? emptyPins : null);
-        }} />
-    </label>
+    <RequestInput label={label} name="requestedList" value={text} onChange={value => {
+      setText(value);
+      select([]);
+      // Clear the digests without silently switching off independent checks.
+      setPins(pins ? emptyPins : null);
+    }} />
     {text.trim() && !request && <p role="alert">{label(
       "清单格式不符。请重新复制完整的 RunProof 清单，包含组别、每行指纹和末尾的调查标识。",
       "Invalid list. Copy the entire RunProof list including the set, each digest and the final review ID.")}</p>}

@@ -234,7 +234,7 @@ async function browserScratch(task) {
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
   assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261",
     "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
-    "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513", "rpf-516", "rpf-519", "rpf-520", "rpf-521", "rpf-522", "rpf-523", "rpf-524", "rpf-525", "rpf-530", "rpf-532", "rpf-533", "rpf-535", "rpf-539", "rpf-543", "rpf-544", "rpf-545", "rpf-546", "rpf-547"].includes(scratchTask));
+    "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513", "rpf-516", "rpf-519", "rpf-520", "rpf-521", "rpf-522", "rpf-523", "rpf-524", "rpf-525", "rpf-530", "rpf-532", "rpf-533", "rpf-535", "rpf-539", "rpf-543", "rpf-544", "rpf-545", "rpf-546", "rpf-547", "rpf-551"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
   await mkdir(scratchParent, { recursive: true });
   assert.equal(await realpath(scratchParent), scratchParent);
@@ -1091,12 +1091,35 @@ test("ConfigCenter terminal requests guide file selection and independent replay
   await visit(server.origin + route);
   await until("config panel", () => evaluate("!!document.querySelector('#ca-config-save')"));
   await click("#ca-config-save > summary", "Check a ConfigCenter save");
-  await click("#ca-config-save button", "Find requested files");
+  const selectFiles = async (name, files) => {
+    const { root: dom } = await page("DOM.getDocument");
+    const { nodeId } = await page("DOM.querySelector", { nodeId: dom.nodeId, selector: "[name=" + name + "]" });
+    await page("DOM.setFileInputFiles", { nodeId, files });
+  };
+  const checkOverflow = async (name, value) => {
+    await fill(name, value);
+    await wait("List exceeds 2,048 characters.");
+    assert.equal(await evaluate("document.querySelector('[name=" + name + "]').value"), "");
+    assert.equal(await tab.hasText("Current list matches."), false);
+    assert.equal(await evaluate("document.querySelectorAll('.ca-save-copy').length"), 0);
+  };
   const calls = server.requests.length;
-  await fill("requestedList", request.stdout.replaceAll("\r\n", "\n"));
-  const { root: dom } = await page("DOM.getDocument");
-  const { nodeId } = await page("DOM.querySelector", { nodeId: dom.nodeId, selector: "[name=finderFiles]" });
-  await page("DOM.setFileInputFiles", { nodeId, files: [intent.file, snapshot.file, note.file, record.file] });
+  const text = request.stdout.replaceAll("\r\n", "\n");
+  const previous = text.replace(" · B · ", " · A · ").padEnd(2048);
+  await click("#ca-config-save button", "Receive a review record");
+  await fill("recordPin", record.hash);
+  await fill("handoffPin", note.hash);
+  await selectFiles("receivedFiles", [record.file, note.file]);
+  await wait("Originals selected 2 / 4");
+  await click(".ca-supplement summary", "Check an earlier list");
+  await fill("earlierList", previous);
+  await wait("Current list matches.");
+  await checkOverflow("earlierList", previous + "CHANGE");
+  await fill("earlierList", previous.trim());
+  await wait("Current list matches.");
+  await click("#ca-config-save button", "Find requested files");
+  await fill("requestedList", text);
+  await selectFiles("finderFiles", [intent.file, snapshot.file, note.file, record.file]);
   await wait("B · Found 2 / 2");
   await wait("Follow-up #1 · Follow-up #2");
   const buttons = ".ca-finder-results .ca-save-copy";
@@ -1117,6 +1140,12 @@ test("ConfigCenter terminal requests guide file selection and independent replay
   const result = JSON.parse(checked.stdout);
   assert.equal(result.recordAction, "MATCHED");
   assert.deepEqual(result.matched.filter(m => m.sha256 === snapshot.hash).map(m => m.slot), [1, 2]);
+  await checkOverflow("requestedList", text.padEnd(2048) + "🎯");
+  assert.equal(await tab.hasText("B · Found 2 / 2"), false);
+  await fill("requestedList", text);
+  await until("fresh selection", () => evaluate("!!document.querySelector('[name=finderFiles]')"));
+  assert.equal(await evaluate("document.querySelector('[name=finder-record]').value"), "");
+  t.diagnostic("RPF-551 both list inputs rejected excess text without retaining a matching prefix");
   assert.equal(server.requests.length, calls);
   assert.deepEqual(tab.events.filter(e => ["ExternalRequest", "Runtime.exceptionThrown"].includes(e.method)), []);
   t.diagnostic("RPF-547 terminal list located two originals in the browser and replayed both snapshot references");

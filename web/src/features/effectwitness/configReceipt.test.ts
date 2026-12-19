@@ -194,6 +194,21 @@ describe("sorting a mixed selection locally", () => {
     }
   });
 
+  it("rejects overlong earlier lists before trimming and accepts the exact limit", () => {
+    const preview = selected(repeated, originals[0]);
+    for (const language of [en, cn]) {
+      const text = supplementRequest(preview, "B", language)!.text;
+      const exact = text.padEnd(2048);
+      expect(matchesRequest(exact, preview, "B")).toBe(true);
+      expect(parseRequest(exact)?.side).toBe("B");
+      for (const old of [" " + exact, exact + "\n", exact + "changed", exact + "🎯"]) {
+        expect(matchesRequest(old, preview, "B")).toBe(false);
+        expect(parseRequest(old)).toBeNull();
+      }
+      expect(matchesRequest(text, preview, "B")).toBe(true);
+    }
+  });
+
   it("reads either language and both sets, including requests for just one anchor", () => {
     for (const language of [en, cn]) for (const side of ["A", "B"] as const) {
       for (const partial of [selected(originals[0]), selected(repeated), selected(originals[1]),
