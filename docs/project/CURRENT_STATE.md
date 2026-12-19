@@ -29,6 +29,10 @@
 
 ## 验收与交付
 
+### RPF-535
+
+[#424](https://github.com/MyKr-YSteinsK/runproof/issues/424) [单卷离线续答](../项目源文件/RUNBOOK.md#离线保存和续答单卷)。生成单卷时可加 `--drafts`。答题者能保存进度，核对自己的原始文件和指纹，预览后选择是否替换。草稿不能交卷。原六题、批量退款和旧三卷页面按原命令生成的七份样本逐字节相同。
+
 ### RPF-534
 
 [#423](https://github.com/MyKr-YSteinsK/runproof/issues/423) [收件自查](../项目源文件/RUNBOOK.md#交卷后只补有问题的那一卷)可标出缺卷、错卷和要补的卷内题号。交换 A、C，反排 B 并漏第 2 题、错填第 5 题和多写一个编号，现已一次找齐。收齐后仍按原来的三卷程序独立核对。已核对上批 `d6868996eadae212c7bde63f94e6817741327243` 的[产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50479121873) 1,085 项和 [Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50479121931) 必需 987 项，缺口为零。

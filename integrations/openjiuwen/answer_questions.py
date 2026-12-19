@@ -131,7 +131,7 @@ def sheet(raw):
     return _render_sheet(raw, "batch" if handout["schema"] == q.REFUND_SCHEMA else "six")
 
 
-def _render_sheet(raw, mode):
+def _render_sheet(raw, mode, *, drafts=False):
     """Select lines for a validated handout before substituting its bytes. See decisionPages.ts."""
     template = Path(__file__).with_name("decision_sheet.html").read_text(encoding="utf-8")
     lines = []
@@ -139,7 +139,7 @@ def _render_sheet(raw, mode):
         marker = re.match(r"/\*([a-z,]+)\*/", line)
         if not marker:
             lines.append(line)
-        elif mode in marker[1].split(","):
+        elif mode in marker[1].split(",") or (drafts and mode == "blind" and marker[1] == "resume"):
             lines.append(line[marker.end():])
     body = raw.decode("ascii").replace("<", "\\u003c")
     return ("\n".join(lines).replace("<!--handout-->", body)

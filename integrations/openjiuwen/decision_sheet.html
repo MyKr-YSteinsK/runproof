@@ -63,6 +63,18 @@ summary{font-weight:650}#fingerprints button{display:block;margin-top:9px}
 @media(max-width:380px){.mast span{display:none}nav button{font-size:14px;padding:8px 1px}nav [data-mark]::after{margin-left:2px}.controls{gap:6px}#delivery button{max-width:100%}}
 /*batch,blind*/nav{grid-template-columns:repeat(auto-fit,minmax(43px,1fr));max-height:165px;overflow-y:auto;padding:4px}
 /*batch,blind*/nav button{min-height:44px}nav [data-mark]::after{position:absolute;right:3px;top:0;margin:0}
+/*resume*/#resume{background:var(--paper);border:1px solid var(--line);border-radius:10px;margin:0 0 16px;padding:10px 14px}
+/*resume*/#resume summary{color:var(--teal)}
+/*resume*/#resume p,#resume label,#resume code{display:block;margin:8px 0;font-size:14px;color:var(--muted)}
+/*resume*/#resume label{cursor:default;min-height:auto;padding:0;border:0;font-weight:600}
+/*resume*/#resume input{width:100%;max-width:100%;height:auto;padding:8px;border:1px solid var(--line);border-radius:6px}
+/*resume*/#resume input[type=text]{font:14px/1.5 monospace}
+/*resume*/#resume .slots{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+/*resume*/#resume .slots>div{min-width:0}
+/*resume*/#resume h2{font-size:16px}
+/*resume*/#resume #draftStatus{color:var(--ink);font-weight:600}
+/*resume*/#resume #draftStatus[data-error]{color:#912e10}
+/*resume*/@media(max-width:740px){#resume .slots{grid-template-columns:1fr;gap:5px}}
 </style>
 </head>
 <body>
@@ -76,6 +88,25 @@ summary{font-weight:650}#fingerprints button{display:block;margin-top:9px}
 <div id="desk" hidden>
   <h1 id="heading"></h1><p id="intro"></p>
   <div class="row"><div id="progress" role="status"></div><button id="reset"></button></div>
+/*resume*/  <details id="resume">
+/*resume*/    <summary id="draftTitle"></summary>
+/*resume*/    <div class="slots">
+/*resume*/      <div>
+/*resume*/        <h2 id="draftHeading"></h2><p id="draftHelp"></p>
+/*resume*/        <button id="draft" disabled></button>
+/*resume*/        <code id="draftDigest"></code>
+/*resume*/      </div>
+/*resume*/      <div>
+/*resume*/        <h2 id="restoreHeading"></h2>
+/*resume*/        <label for="restoreFile" id="fileLabel"></label>
+/*resume*/        <input type="file" id="restoreFile" accept=".json,application/json">
+/*resume*/        <label for="restorePin" id="pinLabel"></label>
+/*resume*/        <input type="text" id="restorePin" spellcheck="false" autocomplete="off" maxlength="80">
+/*resume*/        <p id="draftStatus" role="status"></p>
+/*resume*/        <button id="apply" class="primary" hidden></button>
+/*resume*/      </div>
+/*resume*/    </div>
+/*resume*/  </details>
   <nav id="tabs"></nav>
   <section class="card">
     <article aria-labelledby="task">
@@ -112,6 +143,15 @@ const words = {
 /*batch*/          "Review each refund using only the facts available at the time. Share your choices for an independent check."],
 /*blind*/  intro: ["只根据这一页的事实独立作答。答完可改选。请交回答卷文件，并另行发送下方的 SHA-256。",
 /*blind*/          "Work independently using only this page. Review your choices and return the downloaded reply and its digest."],
+/*resume*/  draftTitle: ["保存进度或接着作答", "Save progress or resume"],
+/*resume*/  draftHeading: ["留一份草稿", "Keep a draft"],
+/*resume*/  draftHelp: ["选完至少一题后可保存。另存下方指纹，稍后在同一页恢复。草稿不能交卷。",
+/*resume*/              "Save after your first choice. Keep the digest separately to resume on this paper. A draft is not a reply."],
+/*resume*/  draft: ["下载草稿", "Save draft"],
+/*resume*/  restoreHeading: ["恢复自己的选择", "Restore your choices"],
+/*resume*/  fileLabel: ["本卷草稿或答卷 JSON", "Your draft or reply JSON for this paper"],
+/*resume*/  pinLabel: ["另存的文件 SHA-256", "File SHA-256 you kept separately"],
+/*resume*/  apply: ["替换当前选择并继续", "Replace current choices and resume"],
   reset: ["清空选择", "Clear choices"], known: ["当时可见", "Known at the time"], prompt: ["你建议怎么做？", "What would you propose?"],
 /*six*/  previous: ["上一题", "Previous"], ready: ["核对六项选择", "Review your choices"], save: ["下载建议 JSON", "Save advice JSON"],
 /*batch*/  previous: ["上一题", "Previous"], ready: ["核对每笔选择", "Review your choices"], save: ["下载建议 JSON", "Save advice JSON"],
@@ -146,6 +186,116 @@ const hash = async text => Array.from(new Uint8Array(await crypto.subtle.digest(
 /*blind*/  };
 /*blind*/  return l(...labels[action]);
 /*blind*/}
+/*resume*/const draftSchema = "runproof-paper-draft/v1";
+/*resume*/let preview = null, transfer = 0, warning = "";
+/*resume*/function showTransfer() {
+/*resume*/  get("draft").disabled = !picks.size;
+/*resume*/  get("apply").hidden = !preview;
+/*resume*/  const status = get("draftStatus");
+/*resume*/  status.toggleAttribute("data-error", Boolean(warning));
+/*resume*/  const messages = {
+/*resume*/    digest: ["文件与指纹不符。请找回原件。", "File digest mismatch. Locate the original."],
+/*resume*/    paper: ["题面指纹不同。请使用原卷。", "Different worksheet. Use the original paper."],
+/*resume*/    file: ["请核对文件格式、重复项和题号。", "Check the file format, duplicate keys and question IDs."],
+/*resume*/    length: ["请输入 64 位十六进制指纹。", "Enter a 64-digit hexadecimal digest."],
+/*resume*/  };
+/*resume*/  if (!preview) {
+/*resume*/    status.textContent = warning ? l(...messages[warning]) : "";
+/*resume*/    return;
+/*resume*/  }
+/*resume*/  const total = data.questions.length, size = preview.size;
+/*resume*/  const open = data.questions.flatMap(({id}, i) => preview.has(id) ? [] : [i+1]);
+/*resume*/  status.textContent = l("可恢复 " + size + " / " + total + " 项。将替换当前 " + picks.size + " 项。",
+/*resume*/    "Can restore " + size + " / " + total + ". This will replace " + picks.size + " current choices.") +
+/*resume*/    (open.length ? l(" 请重新选择第 ", " Choose again for ") + open.join(", ") + l(" 题。", ".") : "");
+/*resume*/}
+/*resume*/function cancelTransfer() {
+/*resume*/  transfer++;
+/*resume*/  preview = null;
+/*resume*/  warning = "";
+/*resume*/  get("restoreFile").value = "";
+/*resume*/  get("restorePin").value = "";
+/*resume*/  get("draftDigest").textContent = "";
+/*resume*/}
+/*resume*/function recover(text) {
+/*resume*/  const doc = JSON.parse(text);
+/*resume*/  // Both formats contain one flat map of 24-digit IDs. Reject escaped duplicates as well.
+/*resume*/  const fields = new Set();
+/*resume*/  for (const match of text.matchAll(/("(?:[^"\\]|\\.)*")(\s*:)?/g)) {
+/*resume*/    if (!match[2]) continue;
+/*resume*/    const name = JSON.parse(match[1]);
+/*resume*/    if (fields.has(name)) throw Error();
+/*resume*/    fields.add(name);
+/*resume*/  }
+/*resume*/  const draft = doc?.schema === draftSchema;
+/*resume*/  const expected = draft ? "choices,schema,sheet_sha256" : "answers,sheet_sha256";
+/*resume*/  if (Object.keys(doc).sort().join(",") !== expected) throw Error();
+/*resume*/  if (doc.sheet_sha256 !== pin) return null;
+/*resume*/  const entries = draft ? doc.choices : doc.answers;
+/*resume*/  if (!entries || typeof entries !== "object" || Array.isArray(entries)) throw Error();
+/*resume*/  const ids = new Set(data.questions.map(q => q.id)), choices = new Map();
+/*resume*/  for (const [id, action] of Object.entries(entries)) {
+/*resume*/    if (!ids.has(id)) throw Error();
+/*resume*/    if (actions.includes(action)) choices.set(id, action);
+/*resume*/    else if (draft || (typeof action !== "string" && action !== null)) throw Error();
+/*resume*/  }
+/*resume*/  if (!choices.size) throw Error();
+/*resume*/  return choices;
+/*resume*/}
+/*resume*/async function inspect() {
+/*resume*/  const epoch = ++transfer;
+/*resume*/  const file = get("restoreFile").files[0], digest = get("restorePin").value.trim().toLowerCase();
+/*resume*/  preview = null;
+/*resume*/  warning = "";
+/*resume*/  showTransfer();
+/*resume*/  if (!file || !digest) return;
+/*resume*/  try {
+/*resume*/    if (!/^[a-f0-9]{64}$/.test(digest)) warning = "length";
+/*resume*/    else {
+/*resume*/      if (!file.size || file.size > 65536) throw Error();
+/*resume*/      const bytes = await file.arrayBuffer();
+/*resume*/      if (bytes.byteLength !== file.size) throw Error();
+/*resume*/      const text = new TextDecoder("utf-8", {fatal:true, ignoreBOM:true}).decode(bytes);
+/*resume*/      const actual = await hash(text);
+/*resume*/      if (epoch !== transfer) return;
+/*resume*/      if (actual !== digest) warning = "digest";
+/*resume*/      else {
+/*resume*/        preview = recover(text);
+/*resume*/        if (!preview) warning = "paper";
+/*resume*/      }
+/*resume*/    }
+/*resume*/  } catch {
+/*resume*/    if (epoch !== transfer) return;
+/*resume*/    warning = "file";
+/*resume*/  }
+/*resume*/  showTransfer();
+/*resume*/}
+/*resume*/function setUpDrafts() {
+/*resume*/  get("restoreFile").onchange = inspect;
+/*resume*/  get("restorePin").oninput = inspect;
+/*resume*/  get("apply").onclick = () => {
+/*resume*/    if (!preview) return;
+/*resume*/    picks.clear();
+/*resume*/    preview.forEach((action, id) => picks.set(id, action));
+/*resume*/    const open = data.questions.findIndex(item => !picks.has(item.id));
+/*resume*/    index = open === -1 ? 0 : open;
+/*resume*/    get("resume").open = false;
+/*resume*/    change();
+/*resume*/    visit(index);
+/*resume*/  };
+/*resume*/  get("draft").onclick = async () => {
+/*resume*/    if (!picks.size) return;
+/*resume*/    const epoch = generation;
+/*resume*/    const choices = Object.fromEntries(data.questions.filter(q => picks.has(q.id)).map(q => [q.id,picks.get(q.id)]));
+/*resume*/    const body = JSON.stringify({schema:draftSchema, sheet_sha256:pin, choices});
+/*resume*/    try {
+/*resume*/      const digest = await hash(body);
+/*resume*/      if (epoch !== generation) return;
+/*resume*/      get("draftDigest").textContent = "SHA-256  " + digest;
+/*resume*/      save(data.paper + "-draft-" + digest.slice(0,12) + ".json", body);
+/*resume*/    } catch { if (epoch === generation) fail(); }
+/*resume*/  };
+/*resume*/}
 function save(filename, text) {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([text], {type:"application/json"}));
@@ -166,6 +316,7 @@ function render() {
   get("language").textContent = l("English", "中文");
   get("language").lang = l("en", "zh-CN");
   get("tabs").setAttribute("aria-label", l("选择题目", "Pick a case"));
+/*resume*/  showTransfer();
   const current = data.questions[index];
 /*six*/  get("progress").textContent = l("已选 ", "Answered ") + picks.size + " / 6";
 /*batch,blind*/  get("progress").textContent = l("已选 ", "Answered ") + picks.size + " / " + data.questions.length;
@@ -214,6 +365,7 @@ function render() {
   });
 }
 function change() {
+/*resume*/  cancelTransfer();
   const epoch = ++generation;
   ready = null;
   get("save").disabled = true;
@@ -266,6 +418,7 @@ async function openSheet() {
   get("previous").onclick = () => visit(index - 1);
 /*six*/  get("reset").onclick = () => { picks.clear(); index = 0; change(); get("task").focus(); };
 /*batch,blind*/  get("reset").onclick = () => { picks.clear(); index = 0; change(); visit(0); };
+/*resume*/  setUpDrafts();
   get("language").onclick = () => { zh = !zh; render(); };
 /*six,batch*/  get("json").onclick = () => save("questions-" + pin.slice(0,12) + ".json", raw);
 /*six,batch*/  get("save").onclick = () => { if (ready) save("advice-" + ready.digest.slice(0,12) + ".json", ready.body); };

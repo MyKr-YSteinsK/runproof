@@ -67,6 +67,8 @@ $index = '.local/rpf-463/host-index.json'
 
 比较证据消失后谁仍建议继续。使用合成题，先在 `app/` 由主持人制卡并生成三卷。每人只拿一张题页，另行核对页面指纹。不要把母版交给答题人。
 
+需要中途保存时，在下方 `--paper $letter` 后加 `--drafts`。重新核验网页时保留同一个选项。参与者下载草稿并另存指纹，下一次用同一份网页恢复。交卷只用完整答卷文件和它的指纹。
+
 ```powershell
 $pin = Read-Host '公开题面 SHA-256'
 & $py -E -S -B -X utf8 -m integrations.openjiuwen.observation_cards .local/questions.json $pin --save .local/cards.json

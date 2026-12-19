@@ -4,6 +4,8 @@
 
 ## 三卷收件与补交
 
+[RPF-535](https://github.com/MyKr-YSteinsK/runproof/issues/424) 的 `.local/rpf-535/` 中，`before.log` 记录重新打开后从 1/6 变回 0/6。`stable-before.log` 与 `stable-after.log` 比较七份旧网页。可直接打开 `resumeA.html` 试用[离线续答](RUNBOOK.md#离线保存和续答单卷)。`focus.log`、`web.log`、`build.log` 检查新旧文件边界及网页回归。 `browser2.log` 保存实际下载和重算，`layout.log` 指向 320 像素英文和桌面中文页面截图。
+
 [RPF-534](https://github.com/MyKr-YSteinsK/runproof/issues/423) 的 `.local/rpf-534/` 中，`before.json`、`after.json` 记录同一组六题的原命令、退出码与新旧收件结果。`focus.log` 检查原件未被写入、错误定位与未授权，`matrix2.log` 比较 216 种收件组合，`related.log` 记录 192 项通过。[补交方法](RUNBOOK.md#交卷后只补有问题的那一卷)
 
 ## 三卷交回与本批验收

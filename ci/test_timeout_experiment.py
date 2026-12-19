@@ -2335,6 +2335,47 @@ class CompetitionStartupTests(unittest.TestCase):
             self.assertEqual(err.exception.code, 2)
             self.assertFalse(target.exists())
 
+    def test_paper_drafts_are_opt_in_and_bound_to_the_same_single_sheet(self):
+        args, _, _, _ = self.position_fixture(36)
+        source, pin = args[1:3]
+        old = self.root / "old.html"
+        target = self.root / "new.html"
+        command = (source, pin, "--paper", "A")
+        prior = self.paper_command(*command, "--save", old)
+        saved = self.paper_command(*command, "--drafts", "--save", target)
+        self.assertEqual(prior["sheet_sha256"], saved["sheet_sha256"])
+        self.assertNotEqual(prior["sha256"], saved["sha256"])
+        self.assertLess(saved["bytes"], 65536)
+        self.assertNotIn(b"runproof-paper-draft", old.read_bytes())
+        self.assertIn(b"runproof-paper-draft/v1", target.read_bytes())
+        for fragment in (b"private", b"do-not-show", b"fetch(", b"localStorage", b"innerHTML", b"/*resume",
+                         pin.encode(), b"withdrawn", b"renamed", b"receipt", b"issuer"):
+            self.assertNotIn(fragment, target.read_bytes())
+        for option, file, result in (([], old, prior), (["--drafts"], target, saved)):
+            verified = self.paper_command(*command, *option, "--check", file, result["sha256"])
+            self.assertEqual(verified, result | {"status": "VERIFIED_BY_RECOMPUTATION"})
+            other = target if file == old else old
+            reason = self.paper_command(*command, *option, "--check", other, sha256(other.read_bytes()).hexdigest(), code=3)
+            self.assertEqual(reason["reason"], "PACKET_CONTENT_MISMATCH")
+
+    def test_paper_drafts_never_count_as_original_replies_even_if_complete(self):
+        from contextlib import redirect_stderr
+        from integrations.openjiuwen import observation_cards
+
+        args, _, _, _ = self.position_fixture(6)
+        reply = strict(Path(args[5]).read_bytes())
+        draft = canonical({"choices": reply["answers"], "sheet_sha256": reply["sheet_sha256"],
+                           "schema": "runproof-paper-draft/v1"})
+        path = self.root / "C-draft.json"
+        path.write_bytes(draft)
+        args[5:7] = [path, sha256(draft).hexdigest()]
+        self.assertEqual(self.position_command(3, *args)["input"], "C")
+        self.assertEqual(self.collect_intake(3, *args[:-3])[0]["needs_attention"], ["C"])
+        with redirect_stderr(StringIO()), self.assertRaises(SystemExit) as error:
+            observation_cards.main([*args[1:3], "--drafts", "--save", str(self.root / "cards")])
+        self.assertEqual(error.exception.code, 2)
+        self.assertFalse((self.root / "cards").exists())
+
     def test_question_file_exposes_only_the_decision_observations(self):
         from demo import decision_questions as q
 

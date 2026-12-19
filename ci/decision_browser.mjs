@@ -141,7 +141,115 @@ export async function checkBlindPapers(t, { root, scratch, tab, until, runPython
   assert.ok(await evaluate("document.querySelector('#desk').hidden && document.getElementById('save').disabled"));
   assert.deepEqual(tab.events.filter(event => event.method === "ExternalRequest"), []);
   t.diagnostic("RPF-532 verified three offline papers, corrected reply bytes, retry and wrong-paper rejection");
+  await checkResumingPaper(t, { scratch, tab, until, render, compare, replies });
   await checkPaperLookup(t, { root, scratch, tab, until, runPython });
+}
+
+async function checkResumingPaper(t, { scratch, tab, until, render, compare, replies }) {
+  const { visit, evaluate, download, page, click } = tab;
+  const paper = join(scratch, "resumable.html");
+  const info = render(0, "A", "--drafts", "--save", paper);
+  const raw = await readFile(paper);
+  assert.equal(info.sha256, hash(raw));
+  assert.equal(render(0, "A", "--drafts", "--check", paper, info.sha256).status, "VERIFIED_BY_RECOMPUTATION");
+  const expected = await readFile(replies[0][2]);
+  const { answers, sheet_sha256 } = JSON.parse(expected);
+  const ids = Object.keys(answers);
+  const pick = i => evaluate("document.querySelectorAll('#tabs button')[" + i + "].click();"
+    + "document.querySelector('input[value=" + answers[ids[i]] + "]').click();true");
+  const narrow = async () => assert.ok(await evaluate("document.documentElement.scrollWidth<=document.documentElement.clientWidth"));
+  const open = async i => {
+    const url = pathToFileURL(paper).href + "?visit=" + i;
+    await visit(url);
+    await until("resume a fresh offline paper", () => evaluate("location.href===" + JSON.stringify(url)
+      + "&&!!document.querySelector('#desk:not([hidden]) #resume')"));
+    await click("#resume summary", "保存进度或接着作答");
+    assert.ok(await evaluate("document.querySelector('#resume').open && document.querySelector('#draft').disabled"));
+  };
+  const choose = async (file, digest) => {
+    const doc = await page("DOM.getDocument");
+    const { nodeId } = await page("DOM.querySelector", { nodeId: doc.root.nodeId, selector: "#restoreFile" });
+    await evaluate("document.getElementById('restorePin').value='';true");
+    await page("DOM.setFileInputFiles", { nodeId, files: [file] });
+    await evaluate("document.getElementById('restorePin').value=" + JSON.stringify(digest) +
+      ";document.getElementById('restorePin').dispatchEvent(new Event('input'));true");
+  };
+  await open(1);
+  await pick(0);
+  await pick(2);
+  const draft = Buffer.from(JSON.stringify({ schema: "runproof-paper-draft/v1", sheet_sha256,
+    choices: { [ids[0]]: answers[ids[0]], [ids[2]]: answers[ids[2]] } }));
+  const draftFile = await download("下载草稿", "A-draft-" + hash(draft).slice(0, 12) + ".json", draft, 0, "draft.json", "#draft");
+  assert.ok(await evaluate("document.querySelector('#draftDigest').textContent.includes('" + hash(draft) + "')"));
+  assert.equal(compare(3, "--reply", "A", draftFile, hash(draft), ...replies.slice(1).flat()).input, "A");
+  await narrow();
+  await open(2);
+  await click("#language", "English");
+  await pick(3);
+  await choose(draftFile, hash(draft));
+  await until("preview before replacing", () => evaluate("!document.getElementById('apply').hidden"));
+  assert.equal(await evaluate("document.querySelector('#progress').textContent"), "Answered 1 / 5");
+  assert.match(await evaluate("document.querySelector('#draftStatus').textContent"), /2, 4, 5/);
+  await narrow();
+  await click("#apply", "Replace current choices and resume");
+  assert.equal(await evaluate("document.querySelector('#number').textContent"), "2 / 5");
+  assert.equal(await evaluate("document.querySelector('#progress').textContent"), "Answered 2 / 5");
+  assert.ok(await evaluate("document.querySelector('#task:focus') && document.querySelector('#save').disabled"));
+  for (const i of [1, 3, 4]) await pick(i);
+  const checkDownload = async filename => {
+    const saved = await download("Save reply JSON", "A-reply-" + hash(expected).slice(0, 12) + ".json", expected,
+      0, filename, "#save");
+    assert.equal(compare(0, "--reply", "A", saved, hash(expected), ...replies.slice(1).flat()).assessment, "CONSISTENT");
+  };
+  await checkDownload("resumed.json");
+  await click("#resume summary", "Save progress or resume");
+  const write = async (name, body) => {
+    const path = join(scratch, "intake-" + name + ".json");
+    await writeFile(path, body, { flag: "wx" });
+    return [path, hash(body)];
+  };
+  const edited = doc => JSON.stringify({ answers, sheet_sha256, ...doc });
+  const duplicate = edited({}).replace('{"answers":', '{"\\u0061nswers":{},"answers":');
+  const rejected = [
+    [draftFile, "a".repeat(64)], [replies[1][2], replies[1][3]],
+    await write("repeat", duplicate), await write("unknown", edited({ answers: { ...answers, unknown: "retry" } })),
+    await write("over", edited({ claims: true })), await write("too-big", " ".repeat(65537)),
+  ];
+  for (const [file, pin] of rejected) {
+    await choose(file, pin);
+    await until("reject a bad original", () => evaluate("!!document.querySelector('#draftStatus[data-error]')"));
+    assert.ok(await evaluate("document.querySelector('#apply').hidden"));
+    assert.equal(await evaluate("document.querySelector('#digest').textContent"), hash(expected));
+  }
+  const partial = { ...answers, [ids[1]]: "skip" };
+  delete partial[ids[4]];
+  const missing = await write("partial", edited({ answers: partial }));
+  await choose(...missing);
+  await until("locate missing and invalid choices", () => evaluate("document.getElementById('draftStatus').textContent.includes('2, 5')"));
+  await click("#apply", "Replace current choices and resume");
+  assert.ok(await evaluate("document.querySelector('#save').disabled && !document.querySelector('#digest').textContent"));
+  assert.equal(await evaluate("document.querySelector('#progress').textContent"), "Answered 3 / 5");
+  await pick(1);
+  await pick(4);
+  await checkDownload("corrected.json");
+  await click("#resume summary", "Save progress or resume");
+  await choose(replies[0][2], replies[0][3]);
+  await until("full replies can be recovered", () => evaluate("!document.getElementById('apply').hidden"));
+  await evaluate("document.getElementById('reset').click();true");
+  assert.ok(await evaluate("document.querySelector('#apply').hidden && !document.querySelector('#restorePin').value"));
+  await evaluate("const readFileBytes=File.prototype.arrayBuffer, field=document.getElementById('restorePin'), inspectPin=field.oninput;" +
+    "field.oninput=()=>{window.pendingCheck=inspectPin()};" +
+    "File.prototype.arrayBuffer=function(){return new Promise(resolve=>{window.completeRead=()=>resolve(readFileBytes.call(this))})};true");
+  await choose(draftFile, hash(draft));
+  await until("deferred read", () => evaluate("!!window.completeRead"));
+  await pick(0);
+  const late = await page("Runtime.evaluate", { awaitPromise: true,
+    expression: "File.prototype.arrayBuffer=readFileBytes;field.oninput=inspectPin;window.completeRead();window.pendingCheck" });
+  assert.equal(late.exceptionDetails, undefined);
+  assert.ok(await evaluate("document.querySelector('#apply').hidden && !document.querySelector('#draftStatus').textContent"));
+  assert.equal(await evaluate("document.querySelector('#progress').textContent"), "Answered 1 / 5");
+  assert.deepEqual(tab.events.filter(e => e.method === "ExternalRequest" || e.method === "Runtime.exceptionThrown"), []);
+  t.diagnostic("RPF-535 resumed a partial offline paper, preserved original bytes, rejected mixed or late inputs");
 }
 
 async function checkPaperLookup(t, { root, scratch, tab, until, runPython }) {
