@@ -11,7 +11,8 @@ import sys
 from integrations.jiuwenswarm.saved_files import read_saved_file
 from .save_evidence import InvalidEvidence, Once, SUMMARY, _check_file_sha256, _pinned_bytes
 from .save_followup import (
-    MESSAGES, _canonical, _check_request, _file_summary, _folder_hint, _inventory, _print_request, _write_new, receive,
+    MESSAGES, _canonical, _check_request, _file_summary, _folder_hint, _inventory, _print_request, _save_request,
+    _write_new, receive,
 )
 
 SCHEMA = "rpf-config-review-diff-v1"
@@ -281,11 +282,15 @@ def main(argv=None):
                           help="check the pinned report against both complete sets of files")
     exchange.add_argument("--print-request", choices=tuple(SUMMARY), action=Once,
                           help="print only the first incomplete side's web missing-file list")
+    exchange.add_argument("--save-request", nargs=2, action=Once, metavar=("LANG", "FILE"),
+                          help="create a new UTF-8 request for the first incomplete side outside both folders")
     exchange.add_argument("--check-request", type=Path, action=Once, metavar="FILE",
                           help="compare an old list for the first incomplete side. Exit 2 if current, 3 otherwise.")
     parser.add_argument("--summary", choices=tuple(SUMMARY))
     args = parser.parse_args(argv)
-    if (args.print_request or args.check_request) and args.summary:
+    if args.save_request and args.save_request[0] not in SUMMARY:
+        parser.error("use zh-CN or en-US when saving a list")
+    if (args.print_request or args.save_request or args.check_request) and args.summary:
         parser.error("use list options without --summary")
     diagnostics = _Diagnostics() if args.summary else None
     try:
@@ -295,11 +300,15 @@ def main(argv=None):
         result = {"status": "REJECTED", "reason": str(error)}
     if args.summary:
         _summary(result, args.summary, diagnostics)
-    if args.print_request or args.check_request:
+    if args.print_request or args.save_request or args.check_request:
         # Keep the side and its trusted pin together, even if both sets need the same bytes.
         side, pin = ("B", after[0]) if result.get("side") == "after" else ("A", before[0])
         if args.check_request:
             return _check_request(result, pin, args.handoff_sha256, side, args.check_request)
+        if args.save_request:
+            locale, path = args.save_request
+            return _save_request(result, pin, args.handoff_sha256, side, locale, Path(path),
+                                 folders=(before[1], after[1]))
         _print_request(result, pin, args.handoff_sha256, side, args.print_request)
     else:
         print(json.dumps(result, sort_keys=True))

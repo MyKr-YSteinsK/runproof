@@ -1173,8 +1173,8 @@ class ConfigFollowUpTests(unittest.TestCase):
     def assert_request_status(self, module, args, expected):
         with redirect_stdout(StringIO()) as out, redirect_stderr(StringIO()) as err:
             code = module.main(list(map(str, args)))
-        self.assertEqual((code, out.getvalue(), err.getvalue()),
-                         (2 if expected == "REQUEST_CURRENT" else 3, expected + "\n", ""))
+        saved_or_current = expected == "REQUEST_CURRENT" or expected.startswith("REQUEST_SAVED ")
+        self.assertEqual((code, out.getvalue(), err.getvalue()), (2 if saved_or_current else 3, expected + "\n", ""))
 
     def test_saved_request_tracks_only_current_missing_roles_and_accepted_text_encodings(self):
         pins, files = self.reception([self.good, self.good])
@@ -1272,6 +1272,77 @@ class ConfigFollowUpTests(unittest.TestCase):
             with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
                 save_followup.main(list(map(str, args)))
         self.assertFalse(target.exists())
+
+    def test_save_request_writes_exact_browser_text_once_and_cannot_truncate_when_complete(self):
+        pins, files = self.reception([self.good, self.good])
+        for locale in ("zh-CN", "en-US"):
+            note = self.folder / ("保存 " + locale + ".txt")
+            args = ["--receive", *pins, "--save-request", "B", locale, note, "--files", *files[:2]]
+            raw = self.request_output(pins, files[:2], side="B", locale=locale)[1].encode("utf-8")
+            self.assert_request_status(save_followup, args, "REQUEST_SAVED " + sha256(raw).hexdigest())
+            stamp = note.stat().st_mtime_ns
+            self.assert_request_status(save_followup, args, "REQUEST_ALREADY_EXISTS")
+            self.assert_request_status(save_followup, [*args, *files[2:4]], "NO_REQUEST")
+            self.assert_request_status(save_followup, [*args, *files[2:]], "NO_REQUEST")
+            self.assertEqual((note.read_bytes(), note.stat().st_mtime_ns), (raw, stamp))
+
+    def test_save_request_refuses_missing_selected_paths_and_failed_writes(self):
+        pins, files = self.reception([self.good])
+        note = self.folder / "missing.txt"
+        args = ["--receive", *pins, "--save-request", "A", "en-US", note]
+        self.assert_request_status(save_followup, [*args, "--files", *files[:2], note], "REQUEST_OUTPUT_CONFLICT")
+        self.assert_request_status(save_followup, ["--receive", "unknown", *args[2:]], "EVIDENCE_REJECTED")
+        self.assert_request_status(save_followup, [*args[:-1], note / "new.txt"], "REQUEST_WRITE_FAILED")
+        self.assertFalse(note.exists())
+        with patch.object(save_followup, "read_saved_file", return_value=b"different"):
+            self.assert_request_status(save_followup, args, "REQUEST_WRITE_FAILED")
+        self.assertTrue(note.read_bytes().startswith(b"RunProof"))
+        self.assert_request_status(save_followup, args, "REQUEST_ALREADY_EXISTS")
+
+    def test_save_paired_request_keeps_the_file_outside_both_inputs_and_tracks_the_actual_side(self):
+        a = self.review_folder("left", [self.good])
+        b = self.review_folder("right", [self.later])
+        (b[1] / "2.data").unlink()
+        note = self.folder / "saved.txt"
+        args = ["--handoff-sha256", self.args[4], "--before", *a, "--after", *b, "--save-request", "zh-CN"]
+        for _, folder in (a, b):
+            bad = folder / "output.txt"
+            self.assert_request_status(review_diff, [*args, bad], "OUTPUT_IN_RECEIVE_FOLDER")
+            self.assertFalse(bad.exists())
+        single = ["--receive", b[0], self.args[4], "--folder", b[1], "--save-request", "B", "zh-CN"]
+        self.assert_request_status(save_followup, [*single, b[1] / "out.txt"], "OUTPUT_IN_RECEIVE_FOLDER")
+        raw = self.paired_request(a, b)[1].encode()
+        self.assertIn(" · B · ".encode(), raw)
+        self.assert_request_status(review_diff, [*args, note], "REQUEST_SAVED " + sha256(raw).hexdigest())
+        self.assert_request_status(review_diff, [*args, note], "REQUEST_ALREADY_EXISTS")
+        (a[1] / "changed").mkdir()
+        self.assert_request_status(review_diff, [*args, note], "EVIDENCE_REJECTED")
+        self.assertEqual(note.read_bytes(), raw)
+
+    def test_save_request_requires_one_action_and_does_not_write_after_folder_change(self):
+        a = self.review_folder("a", [self.good])
+        (a[1] / "2.data").unlink()
+        note = self.folder / "no-write"
+        single = ["--receive", a[0], self.args[4], "--folder", a[1], "--save-request", "A", "zh-CN", note]
+        pair = ["--handoff-sha256", self.args[4], "--before", *a, "--after", *a, "--save-request", "en-US", note]
+        for module, args, extra in (
+            (save_followup, single, [["--append-snapshot", note, a[0]], ["--check-request", "B", note],
+                                     ["--print-request", "B", "zh-CN"], single[-4:]]),
+            (review_diff, pair, [["--save-report", note], ["--check-request", note],
+                                 ["--print-request", "zh-CN"], pair[-3:]]),
+        ):
+            invalid = [[*args, *item] for item in [*extra, ["--summary", "zh-CN"]]]
+            for command in [*invalid, [*args[:-2], "fr", note]]:
+                with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+                    module.main(list(map(str, command)))
+        original = save_followup.receive
+        def change(*args, **kwargs):
+            result = original(*args, **kwargs)
+            (a[1] / "late").write_bytes(b"late")
+            return result
+        with patch.object(save_followup, "receive", side_effect=change):
+            self.assert_request_status(save_followup, single, "EVIDENCE_REJECTED")
+        self.assertFalse(note.exists())
 
     def test_paired_request_follows_the_first_incomplete_set_even_with_shared_material(self):
         a = self.review_folder("private-a", [self.good])

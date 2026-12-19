@@ -366,6 +366,38 @@ def _print_request(result, record_pin, handoff_pin, side, locale):
         print(notice, file=sys.stderr)
 
 
+def _save_request(result, record_pin, handoff_pin, side, locale, path, *, folders=(), files=()):
+    """Write a new list outside inventoried folders. Never truncate an old list."""
+    if result["status"] == "REJECTED":
+        print("EVIDENCE_REJECTED")
+        return 3
+    text = _request_text(result, record_pin, handoff_pin, side, locale)
+    if not text:
+        print("NO_REQUEST")
+        return 3
+    raw = (text + "\n").encode("utf-8")
+    try:
+        # Keep the destination distinct even from a selected file that is absent.
+        if any(path.parent.samefile(folder) for folder in folders):
+            print("OUTPUT_IN_RECEIVE_FOLDER")
+            return 3
+        if (os.name == "nt" and (":" in path.name or path.is_reserved())) or any(
+                path.resolve() == selected.resolve() for selected in files):
+            print("REQUEST_OUTPUT_CONFLICT")
+            return 3
+        _write_new(path, raw)
+        if read_saved_file(path, len(raw)) != raw:
+            raise OSError("REQUEST_WRITE_FAILED")
+    except InvalidEvidence as error:
+        print("REQUEST_ALREADY_EXISTS" if str(error) == "RECORD_ALREADY_EXISTS" else "REQUEST_WRITE_FAILED")
+        return 3
+    except (OSError, RuntimeError):
+        print("REQUEST_WRITE_FAILED")
+        return 3
+    print("REQUEST_SAVED", sha256(raw).hexdigest())
+    return 2
+
+
 # Match the browser's input bound, trim and CRLF rules. The file supplies no
 # fields to the verifier. Compare its entire text to the current rendering.
 _REQUEST_LIMIT = 2048
@@ -464,6 +496,8 @@ def main(argv=None):
     lists = parser.add_mutually_exclusive_group()
     lists.add_argument("--print-request", action=Once, nargs=2, metavar=("GROUP", "LANG"),
                        help="with --receive, print only the web missing-file list for A or B in zh-CN or en-US")
+    lists.add_argument("--save-request", action=Once, nargs=3, metavar=("GROUP", "LANG", "FILE"),
+                       help="with --receive, create a new UTF-8 request outside the evidence folder")
     lists.add_argument("--check-request", action=Once, nargs=2, metavar=("GROUP", "FILE"),
                        help="with --receive, compare an old list for A or B. Exit 2 if current, 3 otherwise.")
     exchange = parser.add_mutually_exclusive_group()
@@ -482,10 +516,10 @@ def main(argv=None):
     sources.add_argument("--folder", action=Once, type=Path,
                          help="with --receive, recheck one flat folder of up to 16 evidence files")
     args = parser.parse_args(argv)
-    if args.print_request or args.check_request:
-        side, value = args.print_request or args.check_request
-        if side not in ("A", "B") or (args.print_request and value not in SUMMARY):
-            parser.error("use A or B, then zh-CN or en-US for --print-request or a file for --check-request")
+    request = args.print_request or args.save_request or args.check_request
+    if request:
+        if request[0] not in ("A", "B") or (not args.check_request and request[1] not in SUMMARY):
+            parser.error("use A or B, then zh-CN or en-US when printing or saving a list")
         if not args.receive or args.summary or args.append_snapshot or args.save_as:
             parser.error("list options require --receive without --summary, --append-snapshot or --save-as")
     if (args.append_snapshot and not args.receive) or (args.save_as and not args.append_snapshot):
@@ -530,7 +564,10 @@ def main(argv=None):
                   "Use --folder for a single set. For a comparison, select A and B separately with review_diff.",
                   file=sys.stderr)
     if args.check_request:
-        return _check_request(result, *args.receive, side, Path(value))
+        return _check_request(result, *args.receive, request[0], Path(request[1]))
+    if args.save_request:
+        return _save_request(result, *args.receive, request[0], request[1], Path(request[2]),
+                             folders=(args.folder,) if args.folder else (), files=args.files or ())
     if args.print_request:
         _print_request(result, *args.receive, *args.print_request)
     else:

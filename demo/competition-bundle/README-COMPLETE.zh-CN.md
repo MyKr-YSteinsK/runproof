@@ -176,6 +176,8 @@ $reviewPin = Read-Host 'review.json SHA-256'
 
 只想请同事补件时，将 `--summary zh-CN` 换成 `--print-request A zh-CN`。单组用 A，第二组用 B，英文用 `en-US`。只转交从 RunProof 标题到调查标识这一段。对方可粘贴到「按补交清单找文件」。缺件仍退出 2。没有清单时请重新用 `--summary` 查看原因。收到原件后再按原命令重算。
 
+保存清单时不要用 `>`，它可能先清空旧文件。把 `$list` 指向两个原件目录之外的新文件，单组用 `--save-request A zh-CN $list` 替换 `--print-request A zh-CN`，两组用 `--save-request zh-CN $list` 替换 `--print-request zh-CN`。看到 `REQUEST_SAVED` 和指纹才表示新文件已经保存，退出 2 表示仍缺件。退出 3 时检查目标文件和原件，保留已有内容。
+
 把发过的清单整段存为原件目录外的 UTF-8 文本文件 `$list`。分批收件后，单组将 `--print-request A zh-CN` 换成 `--check-request A $list`，对照两组则将 `--print-request zh-CN` 换成 `--check-request $list`。`REQUEST_CURRENT` 退出 2 表示仍缺清单里的材料。退出 3 时停用旧清单并核对原件、指纹和清单文件。即使清单仍适用，也要暂停写入。
 
 原记录核对一致后若又收到一份快照，将它放在原目录外，独立取得它的 SHA-256。在上述命令末尾加 `--append-snapshot $newFile $newPin --save-as $newRecord`。新记录须写到原目录外的新文件。保留原目录，在另一目录放入新记录、原交接说明、原意图、全部快照，再用新记录指纹和原交接说明指纹重算。补件合计最多八份，原有冲突仍需人工核对。
