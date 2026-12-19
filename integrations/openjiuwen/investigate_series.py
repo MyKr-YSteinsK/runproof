@@ -1,6 +1,7 @@
 """Investigate 2 to 8 independently pinned handoffs, in the order provided."""
 
 import argparse
+from contextlib import contextmanager
 from hashlib import sha256
 import json
 import sys
@@ -205,13 +206,21 @@ def assess_loss(series):
     return {"scope": series["scope"], "simulation_only": True, "batches": outcomes}
 
 
-def verify_kit(kit):
-    """Ignore the supplied verdict until all source bytes reproduce the complete dossier."""
+@contextmanager
+def _verified_materials(kit):
+    """Keep the same checked originals available for a rejected comparison."""
     with originals(ROOT, kit) as (handoffs, receipts, expected):
-        current = investigate(read_series(handoffs), receipts)
+        batches = read_series(handoffs)
+        current = investigate(batches, receipts)
         if dossier_bytes(select_case(current, None)) != expected:
             raise ValueError("SERIES_KIT_RESULT_MISMATCH")
-    return current
+        yield current, batches, handoffs, receipts
+
+
+def verify_kit(kit):
+    """Ignore the supplied verdict until all source bytes reproduce the complete dossier."""
+    with _verified_materials(kit) as (current, *_):
+        return current
 
 
 def _brief_reading(sample):
@@ -241,7 +250,10 @@ def read_brief(kit, key):
     """Select one request on the verifier side before invoking an external framework."""
     if not key:
         raise ValueError("REQUEST_NOT_IN_SERIES")
-    selected = select_case(verify_kit(kit), key)
+    return _brief(select_case(verify_kit(kit), key), kit[1].lower())
+
+
+def _brief(selected, pin):
     row, = selected["cases"]
     fields = ("tool", "request_id", "verdict", "conflict_batches", "repeated_proofs", "last_seen",
               "manual_batches", "needed", "requires_manual_review", "action", "receipt")
@@ -250,9 +262,49 @@ def read_brief(kit, key):
     case["recorded_batches"] = sorted({record["batch"] for record in row["records"]})
     return {"schema": "runproof.investigation-brief/v1", "scope": "ONE", "status": selected["status"],
             "checked": selected["checked"], "pending": selected["pending"], "cases": [case],
-            "kit": {"status": "VERIFIED_BY_RECOMPUTATION", "sha256": kit[1].lower()},
+            "kit": {"status": "VERIFIED_BY_RECOMPUTATION", "sha256": pin},
             "dossier_sha256": sha256(dossier_bytes(selected)).hexdigest(),
             "issuer": "NOT_ESTABLISHED", "write_authorized": False, "provider_requests": 0}
+
+
+def _omission_candidate(materials, key, claimed):
+    """Use an untrusted dossier digest only to skip impossible candidates."""
+    full, batches, handoffs, receipts = materials
+    if len(batches) < 3 or not isinstance(claimed, dict):
+        return None
+    requested = select_case(full, key)["cases"][0]
+    for i in range(len(batches)):
+        # The verified dossier binds the order of receipts, including multiple receipts per batch.
+        kept = [r for r, item in zip(receipts, full["receipts"], strict=True) if item["batch"] != i + 1]
+        reduced = investigate(batches[:i] + batches[i + 1:], kept)
+        if not any((row["tool"], row["request_id"]) == (requested["tool"], requested["request_id"])
+                   for row in reduced["cases"]):
+            continue
+        selected = select_case(reduced, key)
+        if sha256(dossier_bytes(selected)).hexdigest() != claimed.get("dossier_sha256"):
+            continue
+        # Retained index digests are unique and ordered. Only this omission can produce this dossier.
+        raw = bundle(ROOT, handoffs[:i] + handoffs[i + 1:], kept, dossier_bytes(select_case(reduced, None)))
+        partial = _brief(selected, sha256(raw).hexdigest())
+        before, after = _holds(full), _holds(reduced)
+        return partial, {
+            "batch": i + 1, "pending": reduced["pending"], "missed_holds": len(before - after),
+            "added_holds": len(after - before), "original": requested["verdict"],
+            "simulated": selected["cases"][0]["verdict"],
+        }
+    return None
+
+
+def _holds(series):
+    return {(item["tool"], item["request_id"]) for item in series["cases"] if item["requires_manual_review"]}
+
+
+def _check_saved_comparison(args):
+    target = (ROOT, *args.recover_brief) if args.recover_brief else None
+    with _verified_materials(args.kit) as materials:
+        expected = _brief(select_case(materials[0], args.investigate_key), args.kit[1].lower())
+        return verify_comparison(expected, args.check_comparison, recover=target,
+                                 candidate=lambda facts: _omission_candidate(materials, args.investigate_key, facts))
 
 
 def save_brief(root, path, checked):
@@ -265,11 +317,10 @@ def save_brief(root, path, checked):
 
 
 def _dossier(args):
-    if args.compare_brief or args.check_comparison:
+    if args.check_comparison:
+        return _check_saved_comparison(args)
+    if args.compare_brief:
         expected = read_brief(args.kit, args.investigate_key)
-        if args.check_comparison:
-            target = (ROOT, *args.recover_brief) if args.recover_brief else None
-            return verify_comparison(expected, args.check_comparison, recover=target)
         output = (ROOT, args.save_comparison) if args.save_comparison else None
         return compare_briefs(expected, args.compare_brief, save_to=output)
     stored = None
@@ -341,6 +392,38 @@ def describe(series, locale):
     yield label(f"整组 {checked} 笔，仍有 {pending} 笔待人工。", f"Checked {checked} requests. {pending} pending.")
     if pending:
         yield label("暂停相关写入，不要重发。", "Hold affected writes. Do not replay.")
+
+
+_VERDICTS = {
+    "CONTRADICTORY_EVIDENCE": ("证据冲突", "conflicting evidence"),
+    "ORIGINAL_IDENTITY_MISMATCH": ("原请求身份不同", "different original requests"),
+    "ORIGINAL_IDENTITY_UNAVAILABLE": ("缺少原请求身份", "missing original identity"),
+    "REUSED_EVIDENCE": ("重复使用旧证据", "reused evidence"),
+    "REOPENED": ("再次待人工", "reopened"),
+    "PENDING": ("仍缺证据", "missing evidence"),
+    "CONFIRMED_AFTER_REVIEW": ("补件后已确认", "confirmed after review"),
+    "CONFIRMED_COMMITTED": ("保存已确认", "save confirmed"),
+    "CONFIRMED_ROLLED_BACK": ("回滚已确认", "rollback confirmed"),
+    "SAVED_EFFECTS_CONFIRMED": ("效果已确认", "effects confirmed"),
+}
+
+
+def _describe_omission(gap, locale):
+    batch, replies, pending = gap["batch"], gap["replies"], gap["pending"]
+    missed, added = gap["missed_holds"], gap["added_holds"]
+
+    def verdict(key):
+        return _VERDICTS.get(gap[key], ("请查看原件", "check the originals"))[0 if locale == "zh-CN" else 1]
+
+    full, reduced = verdict("original"), verdict("simulated")
+    if locale == "zh-CN":
+        yield f"去掉第 {batch} 批及对应回执，可以重现收到的 {replies} 份回复。请核对该批原件和交接范围。"
+        yield f"只用其余材料有 {pending} 笔待人工，会漏掉 {missed} 笔，另增 {added} 笔。"
+        yield f"本笔完整判断为「{full}」，缺批时为「{reduced}」。这不能证明工具实际收到了哪些材料。"
+    else:
+        yield f"Omitting batch {batch} and its receipts reproduces the replies ({replies}). Check that batch and scope."
+        yield f"The reduced set has {pending} on hold. It misses {missed} and adds {added}."
+        yield f"The full finding is “{full}”. Without that batch it is “{reduced}”. Actual tool inputs remain unknown."
 
 
 def describe_loss(impact, locale):
@@ -432,6 +515,9 @@ def main(argv=None):
             print(line, file=sys.stderr)
     if series["status"] == "REJECTED":
         if args.summary:
+            if "possible_omission" in series:
+                for line in _describe_omission(series["possible_omission"], args.summary):
+                    print(line, file=sys.stderr)
             count = series["original_pending"]
             message = (f"比对未通过。原件仍有 {count} 笔待人工，不要重发。" if args.summary == "zh-CN"
                        else f"Comparison rejected. Originals show {count} pending. Do not replay.")

@@ -889,6 +889,148 @@ class SeriesTests(unittest.TestCase):
         self.assertEqual([row["verdict"] for row in result["cases"]],
                          ["CONTRADICTORY_EVIDENCE", "CONFIRMED_AFTER_REVIEW", "REUSED_EVIDENCE", "PENDING", "REOPENED"])
 
+    def omission_sample(self, kept, *, no_receipts=False):
+        from ci.series_practice import EXERCISE
+        from integrations.openjiuwen.series_kit import originals
+
+        source = (EXERCISE, digest(EXERCISE))
+        with originals(self.root, source) as (batches, receipts, _):
+            subset = [batches[j - 1] for j in kept]
+            pins = {pin for _, pin in subset}
+            records = [] if no_receipts else [
+                r for r in receipts if json.loads(r[0].read_bytes())["index_sha256"] in pins]
+            file = self.local / "subset.json"
+            file.unlink(missing_ok=True)
+            options = [arg for path, pin in subset for arg in ("--handoff", str(path), pin)]
+            options += [arg for path, pin in records for arg in ("--receipt", str(path), pin)]
+            self.assertEqual(self.call(*options, "--save-kit", str(file))[0], 2)
+        key = ["--investigate-key", SAVE + ":CHECKOUT-71"]
+        base = ["--kit", str(file), digest(file), *key]
+        reply, pair = self.local / "brief.json", self.local / "pair.json"
+        for path in (reply, pair):
+            path.unlink(missing_ok=True)
+        self.assertEqual(self.call(*base, "--agent-brief", "--save-brief", str(reply))[0], 2)
+        code, _ = self.call(*base, "--compare-brief", str(reply), digest(reply), "--save-comparison", str(pair))
+        self.assertEqual(code, 2)
+        return ["--kit", str(source[0]), source[1], *key], base, pair
+
+    def test_comparison_finds_each_missing_batch_but_never_recovers_a_reply(self):
+        target = self.local / "not-recovered.json"
+        for number, held, missed, verdict in (
+            (1, 2, 2, "CONFIRMED_AFTER_REVIEW"), (2, 3, 1, "CONTRADICTORY_EVIDENCE"), (3, 3, 1, "REOPENED"),
+        ):
+            with self.subTest(omitted=number):
+                full, subset, pair = self.omission_sample([i for i in (1, 2, 3) if i != number])
+                check = ["--check-comparison", str(pair), digest(pair)]
+                self.assertEqual(self.call(*subset, *check)[1]["comparison"]["matched"], 1)
+                error = StringIO()
+                with redirect_stderr(error):
+                    code, result = self.call(*full, *check, "--recover-brief", "direct", str(target),
+                                             "--summary", "zh-CN")
+                self.assertEqual((code, result["status"], result["reason"]), (3, "REJECTED", "BRIEF_COMPARISON_FACTS"))
+                self.assertFalse(target.exists())
+                self.assertFalse(result["write_authorized"])
+                self.assertEqual(result["original_pending"], 4)
+                gap = result["possible_omission"]
+                self.assertEqual((gap["batch"], gap["replies"], gap["pending"], gap["missed_holds"]),
+                                 (number, 1, held, missed))
+                self.assertEqual((gap["original"], gap["simulated"]), ("CONTRADICTORY_EVIDENCE", verdict))
+                self.assertIn(f"第 {number} 批", error.getvalue())
+                self.assertIn("不要重发", error.getvalue())
+                self.assertIn("证据冲突", error.getvalue())
+                self.assertNotIn("comparison_file", result)
+                for secret in ("INVOICE-73", "ALERTS-74", "BANNER-72", str(self.root)):
+                    self.assertNotIn(secret, str(result) + error.getvalue())
+                self.assertFalse(list(self.local.glob(".investigation-*")))
+
+    def test_missing_batch_requires_the_same_scope_order_receipts_and_pins(self):
+        for kept, no_receipts in (([3, 2], False), ([2, 3], True), ([1, 3], False)):
+            full, subset, pair = self.omission_sample(kept, no_receipts=no_receipts)
+            check = ["--check-comparison", str(pair), digest(pair)]
+            wrong_key = [*full[:-1], SAVE + ":BANNER-72"]
+            cases = [(wrong_key, check), (full, [*check[:-1], "0" * 64]), (subset, [*check[:-1], "f" * 64])]
+            if kept != [1, 3]:
+                cases.append((full, check))
+            for source, flags in cases:
+                code, value = self.call(*source, *flags)
+                self.assertEqual(code, 3)
+                self.assertNotIn("possible_omission", value)
+
+    def test_missing_batch_never_trusts_self_consistent_but_wrong_comparison_members(self):
+        full, _, pair = self.omission_sample([2, 3])
+        original = pair.read_bytes()
+        for fault in ("extra", "member", "duplicate", "pending", "wrong-kit", "permission", "malformed"):
+            with self.subTest(fault=fault):
+                data = json.loads(original)
+                first = data["reports"][0]
+                if fault == "extra":
+                    first["metadata"]["unexpected"] = "private-text"
+                elif fault == "duplicate":
+                    data["reports"].append(first)
+                elif fault == "pending":
+                    data["facts"]["pending"] = 1
+                elif fault == "permission":
+                    first["metadata"]["write_authorized"] = True
+                elif fault == "wrong-kit":
+                    data["facts"]["kit"]["sha256"] = "1" * 64
+                if fault == "malformed":
+                    data["facts"] = ["private-text"]
+                else:
+                    raw = investigate_series.canonical(data["facts"] | first["metadata"]) + b"\n"
+                    first["sha256"] = "0" * 64 if fault == "member" else sha256(raw).hexdigest()
+                pair.write_bytes(investigate_series.canonical(data) + b"\n")
+                code, result = self.call(*full, "--check-comparison", str(pair), digest(pair))
+                self.assertEqual((code, result["status"]), (3, "REJECTED"))
+                self.assertNotIn("possible_omission", result)
+                self.assertNotIn("private-text", str(result))
+
+    def test_omission_counts_disjoint_holds_even_when_group_totals_match(self):
+        first = self.handoff("start", self.entry(DONE), self.entry(None, "other"))
+        middle = [self.handoff(f"batch{i}", self.entry(DONE, f"other-{i}")) for i in range(2, 8)]
+        last = self.handoff("finish", self.entry(None), self.entry(DONE, "other"))
+        batches = [first, *middle, last]
+
+        def source(name, sequence):
+            file = self.local / (name + ".json")
+            args = [arg for options in sequence for arg in options]
+            self.assertEqual(self.call(*args, "--save-kit", str(file))[0], 2)
+            return ["--kit", str(file), digest(file), "--investigate-key", SAVE + ":original"]
+
+        complete = source("full", batches)
+        for length in (7, 6):
+            view = source("subset-" + str(length), batches[:length])
+            report = self.local / f"brief-{length}.json"
+            pair = self.local / f"pair-{length}.json"
+            self.assertEqual(self.call(*view, "--agent-brief", "--save-brief", str(report))[0], 2)
+            self.assertEqual(self.call(*view, "--compare-brief", str(report), digest(report),
+                                       "--save-comparison", str(pair))[0], 2)
+            messages = StringIO()
+            with redirect_stderr(messages):
+                code, result = self.call(*complete, "--check-comparison", str(pair), digest(pair), "--summary", "en-US")
+            self.assertEqual(code, 3)
+            if length == 6:
+                self.assertNotIn("possible_omission", result)
+                continue
+            gap = result["possible_omission"]
+            self.assertEqual((result["original_pending"], gap["pending"]), (1, 1))
+            self.assertEqual((gap["batch"], gap["missed_holds"], gap["added_holds"]), (8, 1, 1))
+            self.assertIn("batch 8", messages.getvalue())
+            self.assertNotIn("other-", messages.getvalue())
+
+    def test_omission_requires_even_the_missing_batch_to_have_verified_originals(self):
+        full, subset, pair = self.omission_sample([2, 3])
+        stale = json.loads(Path(full[1]).read_bytes())
+        kept = json.loads(Path(subset[1]).read_bytes())
+        removed = next(iter(set(stale["files"]) - set(kept["files"])))
+        stale["files"][removed] = "eA=="
+        source = self.local / "altered.json"
+        source.write_bytes(investigate_series.canonical(stale) + b"\n")
+        code, value = self.call("--kit", str(source), digest(source), *full[3:],
+                                "--check-comparison", str(pair), digest(pair))
+        self.assertEqual((code, value["status"]), (3, "REJECTED"))
+        self.assertNotIn("possible_omission", value)
+        self.assertFalse(list(self.local.glob(".investigation-*")))
+
     def test_loss_simulation_uses_real_subsets_without_changing_the_dossier(self):
         from ci.series_practice import EXERCISE
         from integrations.openjiuwen.series_kit import originals

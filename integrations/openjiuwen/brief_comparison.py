@@ -165,7 +165,26 @@ def _reconstruct(item, expected):
     return row, raw
 
 
-def verify_comparison(expected, file, *, recover=None):
+def _explain_mismatch(data, expected, candidate):
+    alternative = candidate(data["facts"])
+    if not alternative:
+        return None
+    partial, diagnostic = alternative
+    if canonical(data["facts"]) != canonical(partial):
+        return None
+    try:
+        rows = [_reconstruct(item, partial)[0] for item in data["reports"]]
+    except ValueError:
+        return None
+    if _compare(partial, rows)["comparison"]["failed"]:
+        return None
+    # Never recover a member or describe the comparison as accepted for the full kit.
+    return {"status": "REJECTED", "reason": "BRIEF_COMPARISON_FACTS",
+            "possible_omission": diagnostic | {"replies": len(rows)},
+            "original_pending": expected["pending"], "write_authorized": False, "provider_requests": 0}
+
+
+def verify_comparison(expected, file, *, recover=None, candidate=None):
     path, pin = file
     raw = read_report(Path(path), pin.lower(), maximum=MAX_COMPARISON_BYTES)
     try:
@@ -177,6 +196,10 @@ def verify_comparison(expected, file, *, recover=None):
     except (ValueError, RecursionError) as error:
         raise ValueError("BRIEF_COMPARISON_INVALID") from error
     if canonical(data["facts"]) != canonical(expected):
+        if candidate is not None:
+            rejection = _explain_mismatch(data, expected, candidate)
+            if rejection is not None:
+                return rejection
         raise ValueError("BRIEF_COMPARISON_FACTS")
     members = [_reconstruct(item, expected) for item in data["reports"]]
     result = _compare(expected, [row for row, _ in members])
