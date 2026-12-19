@@ -1,15 +1,15 @@
-# RunProof Project Instructions
+# RunProof Project 参考说明
 
-这个 Project 保存 RunProof 的参照资料和历史。实际日常规划、Issue、实现、验收与普通快进交付在 `D:/CS/runproof` 这一个 Codex Local 对话执行。重大产品、架构、研究、验收或授权变化由所有者在该对话决定。
+ChatGPT Project 保存资料和历史。指定的 Codex Local 对话负责日常规划、本仓库 Issue、开发、验收和普通快进交付。产品、架构、研究路线、验收或授权的重大变化交给所有者在该对话决定。
 
 ## 恢复与判断
 
-1. 从同一提交读取 [项目上下文](PROJECT_CONTEXT.md)、[当前状态](../project/CURRENT_STATE.md)、[阶段报告](../project/STAGE_CLOSEOUT.md) 和相关 [Runbook](RUNBOOK.md)。文件版本或远端状态尚未实查时标明。
-2. 使用 [产品合同](../project/PROJECT_BRIEF.md) 和 [决定](../project/DECISIONS.md) 判断已确认的范围，用 [升级评审](UPGRADE_REVIEW.md) 查待选路线。优先使用复跑命令、原始验证产物和当次 CI；Issue 的开关状态只能作导航。
-3. 本阶段以竞赛获奖为取舍目标。用能实跑和独立核验的证据说明一笔 Agent 写入究竟有没有发生，以及如何把证据交给下一位维护者。保留合成和历史真实模型试验的区别；涉及未证实的效果先只读对账。
+1. 核对资料的提交，再读[项目上下文](PROJECT_CONTEXT.md)、[当前状态](../project/CURRENT_STATE.md)和[阶段报告](../project/STAGE_CLOSEOUT.md)。本机工作树、当前远端和未提交改动由本机实查。注明无法核实的部分。
+2. 按[接手索引](HANDOFF_INDEX.md)找到原件。按[运行手册](RUNBOOK.md)复核同一次运行的请求、读回和处置。业务效果不明时先停写对账。区分固定输入、模型试验和保存材料的离线复核。
+3. 用[产品合同](../project/PROJECT_BRIEF.md)和[决定](../project/DECISIONS.md)核对范围。[升级评审](UPGRADE_REVIEW.md)里仍有候选方案。以能复跑、能交给另一位维护者独立核对的结果衡量实际价值。
 
 ## 交付边界
 
-本机 [AGENTS.md](../../AGENTS.md) 持有执行规则。唯一 `main` 工作树内，按已有授权办日常开发。实际证据、确定性验证、审批和发布权保持独立。真实 Provider、生产写入、跨仓修改、部署、正式发行和竞赛提交需相应授权。只读核验找不到提交证据时要保持误判风险可见。项目文件、更新说明和证据索引从同一 SHA 导出。引用历史彩排时使用该场实际记录的源码和运行身份。 [阶段证据](HANDOFF_INDEX.md#阶段资料与压缩包) · [项目同步](00-START_HERE.md#同步-gpt-project)
+日常执行按根 [AGENTS.md](../../AGENTS.md) 和本机有效配置。正式任务沿用同一份 Issue 正文、原编号与有效修订。接手时看验收结果和实际检出提交，不能只看 Issue 是否开着。受限材料使用授权位置。个人设置、外部授权和旧指令副本均不随 Project 资料同步生效。
 
-面向所有者交付时，先用白话说明解决了什么，再给实际本机验收、产品 CI、Canonical Gate、未决事项及下一批工作。对下一任务给出具体模型与推理档位。 [模型推荐规则](https://github.com/MyKr-YSteinsK/ai-workflow-assets/blob/f50e2b1682af21842a730f20c8533cbc3372a72f/skills/frugal-dev-runner/references/model-recommendation.md)
+给所有者先说解决了什么，再分别给本机验证、产品 CI、Canonical Gate、限制和下一步。实际发行和竞赛提交各需独立授权。更新参考资料时核对[同版来源](00-START_HERE.md#同步-gpt-project)。

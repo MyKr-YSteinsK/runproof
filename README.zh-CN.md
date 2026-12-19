@@ -64,7 +64,7 @@ python -B -m demo.rpf133_offline rehearse
 
 ## 在网页调查一次会话
 
-Windows 使用 PowerShell 7.2+、Node 22+ 和带 SQLite 的 CPython 3.11+。首次在仓库根运行 `npm ci`。设置 `$py` 和 `$node` 为已安装可执行文件的绝对路径。
+Windows 使用 PowerShell 7.2+、Node 22+ 和带 SQLite 的 CPython 3.11+。首次在仓库根运行 `npm ci`。[选择已安装的 Python](docs/项目源文件/RUNBOOK.md#环境) 设置 `$py`，把 `$node` 设为已安装的 Node 可执行文件的完整路径。
 
 ```powershell
 .\demo\competition-bundle\start.ps1 -PythonExe $py -NodeExe $node
@@ -102,7 +102,7 @@ powershell -ExecutionPolicy Bypass -File demo/start-demo.ps1
 
 当前 Reference 采用受控的合成业务、确定性验证与默认零 Provider。产品 CI 检查当前支持的行为，Canonical Gate 按实际运行、尝试和源码核对发行证据。 [当前状态](docs/project/CURRENT_STATE.md)记录最近结果和缺口。拟联动的系统及验收条件见[阶段报告](docs/project/STAGE_CLOSEOUT.md)。
 
-本阶段证据、压缩包索引和参赛前的任务有各自入口。 [阶段收口](docs/project/STAGE_CLOSEOUT.md#2026-12-10-收口) · [证据索引](docs/项目源文件/HANDOFF_INDEX.md) · [参赛执行计划](docs/项目源文件/UPGRADE_REVIEW.md#参赛执行计划)
+本阶段证据、压缩包索引和参赛前的任务有各自入口。 [阶段收口](docs/project/STAGE_CLOSEOUT.md) · [证据索引](docs/项目源文件/HANDOFF_INDEX.md) · [参赛执行计划](docs/项目源文件/UPGRADE_REVIEW.md#参赛执行计划)
 
 ## 文档
 

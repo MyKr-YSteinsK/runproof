@@ -1,10 +1,34 @@
 # RunProof 运行与恢复
 
-想自己做判断时，先试[六题与答卷核对](#先做六题再核对建议)。现场展示从 [三分钟离线演练](#三分钟离线演练) 开始。收到两种演练的原件时用 [场景核对](#核对两种已保存的业务场景)。查运行中的业务效果用 [本地 Reference Agent](#本地-reference-agent)，已有的单笔调查从 [离线核对](#核对收到的调查和原凭证) 接手。CI 与发行证据各按 [CI 和交付](#ci-和交付) 查询。同一笔收到多份结论时，直接[核对五路回复](#核对五路回复)。
+第一次使用可按下表选一项。不必从头执行整本手册。命令示例分别服务于本地练习、保存文件复核和需要单独授权的操作。
+
+| 手里有什么 | 从哪里开始 | 核对什么 |
+| --- | --- | --- |
+| 还没有文件 | [选解释器](#环境) → [配置保存练习](#第一次复核配置保存) | 不开服务，看两组最后状态相同的材料为何要暂停写入。 |
+| 想试判一次超时 | [三分钟离线演练](#三分钟离线演练) · [六题与答卷核对](#先做六题再核对建议) | 把当时能看到的事实和事后收据分开。 |
+| 收到了多份工具回复 | [核对五路回复](#核对五路回复) · [三批交班](#三批交班练习与独立核验) | 先看原件是否齐，再看各份结论能否复算。 |
+| 同一业务改了两版 | [检查改版风险](#检查改版风险) · [跨业务对照](#一条命令重现风险转移) | 总分或待办数相同，出问题的请求也可能已换。 |
+| 有会话或保存文件 | [本地 Reference Agent](#本地-reference-agent) · [核对调查和原凭证](#核对收到的调查和原凭证) · [按文件查](HANDOFF_INDEX.md#收到保存文件时) | 分别保存和核对执行时的 Witness、之后的调查和接手资料。 |
+| 在接手开发 | [快速校验](#快速校验) · [CI 和交付](#ci-和交付) · [阶段证据](HANDOFF_INDEX.md#阶段资料与压缩包) | 找到实际受检版本，核实产品结果和发行覆盖。 |
 
 ## 环境
 
-从 `MyKr-YSteinsK/runproof` 的实际 Git 根工作。动手前核对根、分支、HEAD、远端、目标路径状态和既有用户改动。Windows 上用已确认的 CPython 可执行文件运行 Python 命令。Python Install Manager 别名曾触发意外安装。
+在仓库根打开 PowerShell 7。先选一份自己已核对的 CPython 3.11 或以上版本。本机验证使用 3.12。下段供 Windows 使用，输入已安装的 `python.exe` 完整路径。保留这个终端窗口，后面的 `$py` 都指向这份解释器。换终端后重新选择。不要填安装管理器、WindowsApps 别名或别人发来的一段命令。
+
+```powershell
+$py = (Read-Host '已安装的 python.exe 完整路径').Trim().Trim('"')
+if ($py -notmatch '^[A-Za-z]:[\\/]' -or
+    $py -match '[\\/]WindowsApps[\\/]' -or
+    [IO.Path]::GetFileName($py) -ne 'python.exe' -or
+    -not (Test-Path -LiteralPath $py -PathType Leaf)) {
+    $py = $null
+    throw '请选择已核对的本机 python.exe'
+}
+& $py -I -S -B -c "import sqlite3, sys; print(sys.executable, sys.version.split()[0], sqlite3.sqlite_version); sys.exit(0 if sys.implementation.name == 'cpython' and sys.version_info >= (3,11) else 1)"
+if ($LASTEXITCODE -ne 0) { $py = $null; throw '请检查 CPython 版本和 SQLite 支持' }
+```
+
+看到预期路径、Python 和 SQLite 的版本后，在仓库根运行 `& $py -B ci/verify-public-docs.py`。出现 `PUBLIC_DOCS_PASS` 表示仓库的公开文档检查已跑通。独立接收包没有这个开发脚本，直接按包内说明复核。第一次做[文件练习](#第一次复核配置保存)时，退出 2 表示记录仍需人工核对。请同时读命令的状态和提示，各模块的退出码以对应章节为准。
 
 | 部件 | 当前依赖与入口 | 核对范围 |
 | --- | --- | --- |
@@ -940,7 +964,7 @@ $inputs = @($refundFolder, '--expect-report-sha256', $refundReportPin, '--config
 & $py -E -S -B verify_review.py
 ```
 
-文件缺失或变动时用 `member` 定位；全部通过后可读到两类原始业务结论。解压根运行 `python -B -m demo.rpf133_offline rehearse` 还能新跑三格。包内带锁定的 SDK 版本清单供证据核对。复核过程使用普通 Python。
+文件缺失或变动时用 `member` 定位；全部通过后可读到两类原始业务结论。解压根运行 `& $py -B -m demo.rpf133_offline rehearse` 还能新跑三格。包内带锁定的 SDK 版本清单供证据核对。复核过程使用普通 Python。
 
 RPF-329 起，两种候选包都带批次原件核对工具。离线包进入解压根，完整 Web 包进入 `app/`。把收到的批次 ZIP 放进该目录的 `.local/`，用其可信索引指纹解包并重算，原有候选继续按各自源码版本核对。 [批次交接](#整目录交接并再次核验) · [RPF-329](https://github.com/MyKr-YSteinsK/runproof/issues/218)
 
@@ -1891,8 +1915,8 @@ RPF-131 预检、RPF-132 验证和发送前读回，以及上面的 RPF-134 验�
 在仓库根用已核对的 Python 运行。`--agent-profile` 选择运行配置，`--agent-version` 选择版本。只给唯一版本也能找到对应配置。同时指定时，两者须指向同一登记。不填时沿用生产变更 Agent 的默认配置。
 
 ```powershell
-python -B -m runtime.runproof_runtime --agent-version 1.0.1-evidence-supported-remediation --scenario-case response-lost --fault response-lost --output .local/agent-check/incident
-python -B -m runtime.runproof_runtime --agent-profile incident-remediation-agent-v1-fixed --focused-regression runtime/reviewed-rpf16-incident-regression.json --output .local/agent-check/focused
+& $py -B -m runtime.runproof_runtime --agent-version 1.0.1-evidence-supported-remediation --scenario-case response-lost --fault response-lost --output .local/agent-check/incident
+& $py -B -m runtime.runproof_runtime --agent-profile incident-remediation-agent-v1-fixed --focused-regression runtime/reviewed-rpf16-incident-regression.json --output .local/agent-check/focused
 ```
 
 这两个命令使用进程内合成数据。第一个检查回复丢失后能否通过只读核对确认效果，第二个用已审查的用例复查旧故障。终端打印结果和 JSON 路径，请为新一轮选择新的输出目录。Agent、版本、场景或核验身份不匹配时，会在运行前拒绝。 [RPF-255](https://github.com/MyKr-YSteinsK/runproof/issues/144)
@@ -1937,7 +1961,9 @@ $reportPin = '3da42c8948fb79e80af7435fb98509118370b306e9bd7724f559c7fc5b2e3247'
 & $py -E -S -B -X utf8 -m integrations.config_center.review_diff --handoff-sha256 $handoffPin --before $pinA "$dir/A" --after $pinB "$dir/B" --check-report "$dir/difference.json" $reportPin --summary zh-CN 1>$null
 ```
 
-预期显示 `MATCHED`、首次不同 #1，退出 2。也可在[工作台](#从工作台核对配置保存)先接收 A 的五份原件，填 A 和交接说明的指纹。重算后点「对照另一份调查」，选 B 的四份原件并填 B 的指纹。报告单独选择。练习不会读取其他请求的业务库或联系 Agent。
+**退出 2 要看具体结果。** 正确练习显示 `MATCHED`、首次不同 #1。意思是报告和两组原件对得上，A 组证据冲突，业务仍需人工处理。试把独立副本中 A 的第 1 份快照换成第 2 份，练习的 `--verify` 会拒绝，退出 3。上面的通用对照命令则提示 `A INCOMPLETE_FILES` 和 `EXTRA_COPY`，同样可能退出 2。它缺少第 1 份原件，无法核对报告。不要把“材料不全”和“复核完成，仍需人工”当成同一结果。
+
+也可在[工作台](#从工作台核对配置保存)先接收 A 的五份原件，填 A 和交接说明的指纹。重算后点「对照另一份调查」，选 B 的四份原件并填 B 的指纹。报告单独选择。练习不会读取其他请求的业务库或联系 Agent。
 
 ### 从工作台核对配置保存
 
@@ -2309,19 +2335,19 @@ $LASTEXITCODE
 
 ## 快速校验
 
-按修改选取，在仓库根运行。`python` 表示已核对的解释器。在当前 Windows 终端可用 `& $runproofPython` 调用其确切路径。
+按修改选取，在仓库根运行。先按[环境](#环境)设置 `$py`。下列命令各自独立。Web、Java 与 Golden Demo 需要对应依赖。按任务选择输出目录，避免覆盖已有产物。
 
 ```powershell
 npm test
 npm run build
-python -B -m unittest -v ci.test_control_plane_client_transport runtime.tests.test_control_plane_client runtime.tests.test_durable_worker
-python -B ci/verify-public-docs.py
-python -B runtime/verify-reviewed-artifacts.py
-python -B demo/verify-golden-demo.py --root . --json
+& $py -B -m unittest -v ci.test_control_plane_client_transport runtime.tests.test_control_plane_client runtime.tests.test_durable_worker
+& $py -B ci/verify-public-docs.py
+& $py -B runtime/verify-reviewed-artifacts.py
+& $py -B demo/verify-golden-demo.py --root . --json
 mvn -q -B test package -f control-plane/pom.xml
 ```
 
-`npm run build` 包含 TypeScript 检查。Web 构建可通过 `npm run build -- --outDir .local/<task>/web-dist` 写入隔离目录。测试临时文件可将 `TEMP`、`TMP`、`TMPDIR` 导向任务的 `.local/<task>/tmp`。Maven 缓存充足时可用 `-o` 离线复验。本轮 Web、聚焦 Python、Java 与静态证据核查结果见 [CURRENT_STATE](../project/CURRENT_STATE.md)。
+`npm run build` 包含 TypeScript 检查。Web 构建可通过 `npm run build -- --outDir .local/<task>/web-dist` 写入隔离目录。测试临时文件可将 `TEMP`、`TMP`、`TMPDIR` 导向任务的 `.local/<task>/tmp`。Maven 缓存充足时可用 `-o` 离线复验。按实际受检提交核对[当前结果](../project/CURRENT_STATE.md#验收与交付)和[历史回执](HANDOFF_INDEX.md#阶段资料与压缩包)。
 
 ## 启动和取证入口
 
@@ -2354,4 +2380,4 @@ Runtime Router 读取当前提交的 `ci/runtime-contract-test-inventory.json`�
 
 ### 归档覆盖对账
 
-从同一 Canonical run 与 attempt 取 RPF-85、RPF-87、RPF-89 JSON，可加对应 RPF-90 观察。回查 Actions 的 ZIP 摘要和 checkout，使用 `python -B -m ci.rpf120_reconcile --handoff $handoff --rpf87 $rpf87 --rpf89 $rpf89 --rpf90 $router`。退出 0 表示全部登记方法的覆盖对账成功，退出 2 会给出证据冲突。当前产品范围与结论读取 RPF-89 原件的 `product_runtime_coverage`。原 Windows 测试从新 NTFS 隔离根运行，保留 junction 及原进程证据，清单不遍历链接。[正式原件、命令和实测](../../spikes/rpf-120/RESULT.md)
+从同一 Canonical run 与 attempt 取 RPF-85、RPF-87、RPF-89 JSON，可加对应 RPF-90 观察。回查 Actions 的 ZIP 摘要和 checkout，使用 `& $py -B -m ci.rpf120_reconcile --handoff $handoff --rpf87 $rpf87 --rpf89 $rpf89 --rpf90 $router`。退出 0 表示全部登记方法的覆盖对账成功，退出 2 会给出证据冲突。当前产品范围与结论读取 RPF-89 原件的 `product_runtime_coverage`。原 Windows 测试从新 NTFS 隔离根运行，保留 junction 及原进程证据，清单不遍历链接。[正式原件、命令和实测](../../spikes/rpf-120/RESULT.md)

@@ -1,27 +1,20 @@
-# RunProof 项目接手
+# 接手 RunProof
 
-RunProof 的主开发工作在本机 Codex 的 `D:/CS/runproof`、`main`，远端为 `MyKr-YSteinsK/runproof` 的 `origin/main`。ChatGPT Project 保存参考资料和历史，需要时从同一 Git 提交更新。日常计划、实现、验收、普通快进交付和重大决定的沟通都在当前 Codex 对话。
+退款请求超时，最危险的操作是没查清就再退一次。先查收据，再看当时能否继续。另一位维护者可以拿到原件，离线检查判断是否成立。
 
 ## 先看什么
 
-| 我想做什么 | 打开 |
-| --- | --- |
-| 用几分钟看懂作品 | [中文首页](../../README.zh-CN.md) · [自己试判六题](RUNBOOK.md#先做六题再核对建议) · [离线演示](../../demo/rpf-133/index.html) |
-| 知道目前结果、能展示什么、还有什么待做 | [当前状态](../project/CURRENT_STATE.md) · [阶段报告](../project/STAGE_CLOSEOUT.md#按当时证据复核建议) · [参赛执行计划](UPGRADE_REVIEW.md#参赛执行计划) |
-| 收到一笔操作的保存文件，核对业务有没有变化 | [保存证据接手](HANDOFF_INDEX.md#收到保存文件时) |
-| 执行开发或找证据 | [AGENTS.md](../../AGENTS.md) · [Runbook](RUNBOOK.md) · [接手索引](HANDOFF_INDEX.md) |
-| 核对产品目标、历史决定或联动取舍 | [产品合同](../project/PROJECT_BRIEF.md) · [决定](../project/DECISIONS.md) · [联动评审](UPGRADE_REVIEW.md) |
-
-本机开工核对 Git 根、当前工作树、分支、已跟踪差异、未跟踪文件和实际远端 SHA。遇到分叉、重叠改动或额外工作树，报告具体冲突并停住受影响写入。授权交付后，检查唯一工作树和 HEAD、本地 main、实际远端 main 的完整 SHA。 [工作区规则](../../AGENTS.md)
-
-本阶段压缩包在 `.local/rpf-289/runproof-closeout-20261210.zip`。包内 `START_HERE.md` 给出资料入口，`manifest.json` 可按成员核对字节和出处。工作区的 [证据索引](HANDOFF_INDEX.md#阶段资料与压缩包) 也能按手中材料定位核验命令。
+| 你要做的事 | 从这里开始 | 核对到什么程度 |
+| --- | --- | --- |
+| 第一次看作品 | [三格离线页](../../demo/rpf-133/index.html) · [自己试判六题](RUNBOOK.md#先做六题再核对建议) | 看懂为什么 C 格当时应停手，后来查到收据也不能改写当时的处置。 |
+| 拿到别人的文件 | [按手中材料找核验方法](HANDOFF_INDEX.md#收到保存文件时) | 区分原件不符、读回缺失、确有变更和仍需人工的请求。 |
+| 从新终端跑一次 | [选用已安装的 Python](RUNBOOK.md#环境) · [配置保存练习](RUNBOOK.md#第一次复核配置保存) | 两组最后的快照相同，第一次读回相反。复核退出 2，继续停写。 |
+| 接着开发 | [根规则](../../AGENTS.md) · [当前状态](../project/CURRENT_STATE.md) · [阶段报告](../project/STAGE_CLOSEOUT.md) | 实查工作区和主线，找出最新有效结果、当前 Issue 及下一个能区分原因的检查。 |
+| 查证据或旧结论 | [阶段索引](HANDOFF_INDEX.md#阶段资料与压缩包) · [历史快照](../history/MAINTENANCE_ARCHIVE.md) | 对上任务、提交、实际受检版本和原件。 |
+| 审查方向 | [产品合同](../project/PROJECT_BRIEF.md) · [决定](../project/DECISIONS.md) · [待选项](UPGRADE_REVIEW.md) | 区分已完成的能力、候选路线和需要所有者决定的范围。 |
 
 ## 同步 GPT Project
 
-需要更新资料时，取同一已确认的 Git 提交。先把 [PROJECT_CONTEXT](PROJECT_CONTEXT.md)、[CURRENT_STATE](../project/CURRENT_STATE.md)、[阶段报告](../project/STAGE_CLOSEOUT.md)、[Runbook](RUNBOOK.md)、[接手索引](HANDOFF_INDEX.md) 和本页作为入口。按需补充产品合同、决定和评审，项目指令使用同一提交的 [PROJECT_INSTRUCTIONS](PROJECT_INSTRUCTIONS.md)。本机压缩包的资料和清单已记录文件版本。比对清单中的提交、路径和文件摘要。用户在 Project 内确认新版可读取后可移走同名旧附件。
+ChatGPT Project 用于资料和历史查询。执行工作留在唯一的 Codex Local 主线。需要更新资料时，从同一个已确认的提交取得本页、[背景](PROJECT_CONTEXT.md)、[参考说明](PROJECT_INSTRUCTIONS.md)、当前状态、阶段报告、运行手册和接手索引。核对版本、路径和摘要。引用历史试验时保留它自己的源码和运行身份。
 
-接手说明可以直接使用这段话。
-
-> 从 RunProof 仓库读 AGENTS、CURRENT_STATE 和阶段报告。先查当前 Git 提交及远端来源，再列出已经验证的能力、证据和待决定事项。本机目录、Git 工作树和原件的状态须由本机 Codex 实查。
-
-仓库中的 [Codex 全局说明副本](全局指令/Codex全局AGENTS.md) 与 [ChatGPT 全局指令副本](全局指令/GPT全局自定义指令.txt) 可供对照。实际生效配置按相应环境核实。
+本机启用的指令和技能以当前安装及会话为准。旧副本仅作[历史对照](../history/MAINTENANCE_ARCHIVE.md#2026-12-20-交接整理)。本机证据、用户个人配置和未提交改动不随公开仓库同步。

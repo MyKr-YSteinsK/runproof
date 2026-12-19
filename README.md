@@ -68,7 +68,7 @@ Add `--config-center-port` to read a presentation locale from a local test insta
 
 ## Investigate a session in the browser
 
-On Windows use PowerShell 7.2+, Node 22+, and CPython 3.11+ with SQLite. Run `npm ci` once from the repository root. Set `$py` and `$node` to the absolute paths of the installed executables.
+On Windows use PowerShell 7.2+, Node 22+, and CPython 3.11+ with SQLite. Run `npm ci` once from the repository root. [Select an installed Python interpreter](docs/项目源文件/RUNBOOK.md#环境) for `$py` and set `$node` to the absolute path of the installed Node executable.
 
 ```powershell
 .\demo\competition-bundle\start.ps1 -PythonExe $py -NodeExe $node
@@ -104,7 +104,7 @@ The full local route and prerequisites are in the [Golden Demo guide](docs/DEMO.
 
 ## Evidence-backed boundary
 
-The current Reference work uses synthetic local tools, deterministic verification and Provider 0 by default. Product CI checks supported application behavior. The Canonical Gate checks release evidence for the exact run, attempt and checkout. Find the latest results and outstanding limits in [current state](docs/project/CURRENT_STATE.md). The stage closeout records the evidence and the competition plan lists the next validation targets. [Stage closeout](docs/project/STAGE_CLOSEOUT.md#2026-12-10-收口) · [Evidence index](docs/项目源文件/HANDOFF_INDEX.md) · [Competition plan](docs/项目源文件/UPGRADE_REVIEW.md#参赛执行计划)
+The current Reference work uses synthetic local tools, deterministic verification and Provider 0 by default. Product CI checks supported application behavior. The Canonical Gate checks release evidence for the exact run, attempt and checkout. Find the latest results and outstanding limits in [current state](docs/project/CURRENT_STATE.md). The stage closeout records the evidence and the competition plan lists the next validation targets. [Stage closeout](docs/project/STAGE_CLOSEOUT.md) · [Evidence index](docs/项目源文件/HANDOFF_INDEX.md) · [Competition plan](docs/项目源文件/UPGRADE_REVIEW.md#参赛执行计划)
 
 ## Documentation
 

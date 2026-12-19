@@ -13,10 +13,20 @@
 | RPF-156～250，现行门禁与证据交接 | 进程停机后取证，原 Witness 与当前调查分别校验，发行检查按当前产品范围复算。 | [D-031](../project/DECISIONS.md#d-031按当前支持的产品能力确定发行检查) · [RPF-250](https://github.com/MyKr-YSteinsK/runproof/issues/139) · [完整历史状态](https://github.com/MyKr-YSteinsK/runproof/blob/888456c4bebf7145bdbcdce24b20f7f56ffdd129/docs/project/CURRENT_STATE.md) |
 | RPF-251，竞赛阶段收口 | 三格单目录演练、可复核交付、可逆清理与两仓接入准备。 | [阶段报告](../project/STAGE_CLOSEOUT.md) · [现行证据索引](../项目源文件/HANDOFF_INDEX.md) · [本机清理清单](../delete/README.md) |
 | RPF-252～288，配置回执与可移交核验 | 保留真实 SDK 固定回复、受控写入、网页停机后复核、第三方只读核验和注册文件可信指纹的阶段证据。 | [RPF-258](https://github.com/MyKr-YSteinsK/runproof/issues/147) · [RPF-288](https://github.com/MyKr-YSteinsK/runproof/issues/177) · [接手索引](../项目源文件/HANDOFF_INDEX.md) |
+| RPF-289～565，离线接手、原件核验与跨业务回归 | 从退款六格和配置保存扩展到多次交班、固定策略复测和五路回复核对。 | [阶段结论](../project/STAGE_CLOSEOUT.md) · [本机证据索引](../项目源文件/HANDOFF_INDEX.md#阶段资料与压缩包) · [逐轮记录](#2026-12-20-交接整理) |
+
+## 2026-12-20 交接整理
+
+RPF-566 以产品提交 `7592afef176d68dcf4c86706971bdb64f3acdd10` 固定整理前的正文。RPF-290～565 的任务和回执按实际检出提交查找。当前入口保留验证结论，以下旧快照保留当时的版本、失败和逐项记录。
+
+- [原 CURRENT_STATE](https://github.com/MyKr-YSteinsK/runproof/blob/7592afef176d68dcf4c86706971bdb64f3acdd10/docs/project/CURRENT_STATE.md) · [原阶段报告](https://github.com/MyKr-YSteinsK/runproof/blob/7592afef176d68dcf4c86706971bdb64f3acdd10/docs/project/STAGE_CLOSEOUT.md) · [原路线](https://github.com/MyKr-YSteinsK/runproof/blob/7592afef176d68dcf4c86706971bdb64f3acdd10/docs/project/UPGRADE_ROADMAP.md) · [原接手索引](https://github.com/MyKr-YSteinsK/runproof/blob/7592afef176d68dcf4c86706971bdb64f3acdd10/docs/%E9%A1%B9%E7%9B%AE%E6%BA%90%E6%96%87%E4%BB%B6/HANDOFF_INDEX.md) · [原竞赛时间表](https://github.com/MyKr-YSteinsK/runproof/blob/7592afef176d68dcf4c86706971bdb64f3acdd10/docs/%E9%A1%B9%E7%9B%AE%E6%BA%90%E6%96%87%E4%BB%B6/UPGRADE_REVIEW.md#参赛执行计划)。
+- 仓库中的 [Codex 全局说明副本](../项目源文件/全局指令/Codex全局AGENTS.md) 和 [ChatGPT 自定义指令副本](../项目源文件/全局指令/GPT全局自定义指令.txt) 属于当时的参考资料。使用当前环境实际生效的指令与技能。根 [AGENTS.md](../../AGENTS.md) 说明项目约定。
+- 本机 `.local/rpf-566/phase-map.json` 关联 276 个任务、279 个提交和 78 份交付回执。7 个旧压缩包的成员按各自清单核对。其余 37 份文件索引中，9,889 条引用指向 9,859 个不同文件。只复核当时保留的证据，不计为新运行。[查找和恢复](../项目源文件/HANDOFF_INDEX.md#阶段资料与压缩包)
+- 需要原版时，在保留该提交的仓库根执行 `git show '7592afef176d68dcf4c86706971bdb64f3acdd10:docs/project/CURRENT_STATE.md'`。可把冒号右侧替换为上述文档路径。此命令只读，不切换工作树。
 
 ## 2026-12-10 阶段记录
 
-本阶段 38 份交付回执关联到 `ce50f2717761bbdd9b67c01fc9276733fa153362` 及其主线祖先。详细的逐单旧状态可用 [该提交的状态正文](https://github.com/MyKr-YSteinsK/runproof/blob/ce50f2717761bbdd9b67c01fc9276733fa153362/docs/project/CURRENT_STATE.md) 核对。RPF-289 收口文档和本机压缩纪要各记录实际身份。 [当前收口](../project/STAGE_CLOSEOUT.md#2026-12-10-收口)
+本阶段 38 份交付回执关联到 `ce50f2717761bbdd9b67c01fc9276733fa153362` 及其主线祖先。详细的逐单旧状态可用 [该提交的状态正文](https://github.com/MyKr-YSteinsK/runproof/blob/ce50f2717761bbdd9b67c01fc9276733fa153362/docs/project/CURRENT_STATE.md) 核对。RPF-289 收口文档和本机压缩纪要各记录实际身份。 [当时收口](../project/STAGE_CLOSEOUT.md#2026-12-10-收口)
 
 - `.local/rpf-289/phase-index.json` 关联 Plan 去处、交付提交、实际产品与门禁检查、原回执路径与摘要。
 - `.local/rpf-289/runproof-closeout-20261210.zip` 保存工程说明、阶段回执、当前合成验真样本、RPF-254 同场材料与该场接收原件。各类证据按自身来源与运行时点解释。 [证据索引](../项目源文件/HANDOFF_INDEX.md#阶段资料与压缩包)
