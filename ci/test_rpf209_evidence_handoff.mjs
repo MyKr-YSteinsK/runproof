@@ -234,7 +234,7 @@ async function browserScratch(task) {
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
   assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261",
     "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
-    "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513", "rpf-516", "rpf-519", "rpf-520", "rpf-521", "rpf-522", "rpf-523", "rpf-524", "rpf-525", "rpf-530", "rpf-532", "rpf-533", "rpf-535", "rpf-539", "rpf-543", "rpf-544", "rpf-545", "rpf-546", "rpf-547", "rpf-551"].includes(scratchTask));
+    "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513", "rpf-516", "rpf-519", "rpf-520", "rpf-521", "rpf-522", "rpf-523", "rpf-524", "rpf-525", "rpf-530", "rpf-532", "rpf-533", "rpf-535", "rpf-539", "rpf-543", "rpf-544", "rpf-545", "rpf-546", "rpf-547", "rpf-551", "rpf-552"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
   await mkdir(scratchParent, { recursive: true });
   assert.equal(await realpath(scratchParent), scratchParent);
@@ -1080,6 +1080,13 @@ test("ConfigCenter terminal requests guide file selection and independent replay
   const request = run(python, [...receive, "--print-request", "B", "zh-CN"]);
   assert.equal(request.exit, 2);
   assert.equal(request.stderr, "");
+  const requestFile = join(scratch, "saved list.txt");
+  const save = run(python, [...receive, "--save-request", "B", "zh-CN", requestFile]);
+  const rawList = await readFile(requestFile);
+  const hash = digest(rawList);
+  assert.equal(save.exit, 2, save.stderr);
+  assert.equal(save.stdout, "REQUEST_SAVED " + hash);
+  assert.equal(rawList.toString("utf8"), request.stdout.replaceAll("\r\n", "\n") + "\n");
   const server = await serveFixture(t, build, changingCapability());
   const tab = await evidenceBrowser(t, executable("RPF209_BROWSER"), scratch, downloads, server);
   const { evaluate, visit, click, page } = tab;
@@ -1115,10 +1122,16 @@ test("ConfigCenter terminal requests guide file selection and independent replay
   await fill("earlierList", previous);
   await wait("Current list matches.");
   await checkOverflow("earlierList", previous + "CHANGE");
+  await selectFiles("earlierListFile", [requestFile]);
+  await wait("List outdated or different.");
+  await wait(hash);
   await fill("earlierList", previous.trim());
   await wait("Current list matches.");
+  assert.equal(await tab.hasText(hash), false);
   await click("#ca-config-save button", "Find requested files");
-  await fill("requestedList", text);
+  await selectFiles("requestedListFile", [requestFile]);
+  await wait(hash);
+  assert.equal(await evaluate("document.querySelector('[name=requestedList]').value"), text);
   await selectFiles("finderFiles", [intent.file, snapshot.file, note.file, record.file]);
   await wait("B · Found 2 / 2");
   await wait("Follow-up #1 · Follow-up #2");
@@ -1146,6 +1159,35 @@ test("ConfigCenter terminal requests guide file selection and independent replay
   await until("fresh selection", () => evaluate("!!document.querySelector('[name=finderFiles]')"));
   assert.equal(await evaluate("document.querySelector('[name=finder-record]').value"), "");
   t.diagnostic("RPF-551 both list inputs rejected excess text without retaining a matching prefix");
+  await selectFiles("requestedListFile", [intent.file]);
+  await wait("Invalid file. Choose a complete RunProof list.");
+  assert.equal(await evaluate("document.querySelector('[name=requestedList]').value"), "");
+  assert.equal(await evaluate("!!document.querySelector('[name=finderFiles]')"), false);
+  // A delayed read must not replace a new choice or a pasted request.
+  for (const next of ["edit", "choose"]) {
+    await evaluate(`window.nativeDigest = crypto.subtle.digest;
+      crypto.subtle.digest = async function(...args) {
+        crypto.subtle.digest = window.nativeDigest;
+        const actual = await window.nativeDigest.apply(this, args);
+        return new Promise(resolve => {
+          window.finishOldList = () => {
+            resolve(actual);
+            requestAnimationFrame(() => requestAnimationFrame(() => { delete window.finishOldList; }));
+          };
+        });
+      }; true`);
+    await selectFiles("requestedListFile", [requestFile]);
+    await until("delayed request", () => evaluate("!!window.finishOldList"));
+    if (next === "edit") await fill("requestedList", previous.trim());
+    else await selectFiles("requestedListFile", [intent.file]);
+    if (next === "choose") await wait("Invalid file. Choose a complete RunProof list.");
+    await evaluate("window.finishOldList(); true");
+    await until("released list digest", () => evaluate("!window.finishOldList"));
+    assert.equal(await evaluate("document.querySelector('[name=requestedList]').value"),
+      next === "edit" ? previous.trim() : "");
+    assert.equal(await tab.hasText(hash), false);
+  }
+  t.diagnostic("RPF-552 verified the saved list digest, discarded wrong files and ignored superseded reads");
   assert.equal(server.requests.length, calls);
   assert.deepEqual(tab.events.filter(e => ["ExternalRequest", "Runtime.exceptionThrown"].includes(e.method)), []);
   t.diagnostic("RPF-547 terminal list located two originals in the browser and replayed both snapshot references");

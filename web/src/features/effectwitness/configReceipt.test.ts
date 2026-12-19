@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { latestAddition, reviewSelection } from "./reviewSelection";
 import { comparisonArchive, reviewArchive } from "./reviewArchive";
-import { checkRequest, findOriginals, parseRequest, readRequestedCopy } from "./findOriginals";
+import { checkRequest, findOriginals, parseRequest, readRequestFile, readRequestedCopy } from "./findOriginals";
 import { matchesRequest, missingSummary, supplementRequest } from "./supplementRequest";
 import { configSaveHandoffText, type ConfigSaveHandoff } from "./configSaveHandoff";
 import { canonicalJson } from "./canonicalJson";
@@ -206,6 +206,63 @@ describe("sorting a mixed selection locally", () => {
         expect(parseRequest(old)).toBeNull();
       }
       expect(matchesRequest(text, preview, "B")).toBe(true);
+    }
+  });
+
+  it("identifies a saved request by the original file bytes across both languages and groups", async () => {
+    const preview = selected(repeated, originals[0]);
+    for (const language of [en, cn]) for (const side of ["A", "B"] as const) {
+      const text = supplementRequest(preview, side, language)!.text;
+      const crlf = text.replaceAll("\n", "\r\n") + "\r\n";
+      const wide = (little: boolean) => {
+        const bytes = new ArrayBuffer(2 * (crlf.length + 1));
+        const view = new DataView(bytes);
+        view.setUint16(0, 0xfeff, little);
+        for (let i = 0; i < crlf.length; i++) view.setUint16((i + 1) * 2, crlf.charCodeAt(i), little);
+        return bytes;
+      };
+      const inputs = [text + "\n", "\ufeff" + crlf, wide(true), wide(false)];
+      const hashes = new Set();
+      for (const bytes of inputs) {
+        const file = new File([bytes], "renamed");
+        const sha256 = await evidenceSha256(await file.arrayBuffer());
+        hashes.add(sha256);
+        let reads = 0;
+        const read = file.arrayBuffer.bind(file);
+        file.arrayBuffer = async () => { reads++; return read(); };
+        expect(await readRequestFile(file)).toEqual({ kind: "ready", side, text, sha256 });
+        expect(reads).toBe(1);
+      }
+      expect(hashes.size).toBe(4);
+    }
+  });
+
+  it("bounds the entire file before and after decoding and discards failed or partial reads", async () => {
+    const text = supplementRequest(selected(repeated), "A", cn)!.text;
+    const exact = text.padEnd(2048, "\u3000");
+    expect((await readRequestFile(new File([exact], "edge"))).kind).toBe("ready");
+    expect(await readRequestFile(new File([exact + " "], "long"))).toEqual({ kind: "long" });
+    let reads = 0;
+    const huge = new File([" ".repeat(3 * 2048 + 4)], "too big");
+    huge.arrayBuffer = async () => { reads++; throw Error("unexpected read"); };
+    expect(await readRequestFile(huge)).toEqual({ kind: "long" });
+    expect(reads).toBe(0);
+    const broken = new File([text], "failed");
+    broken.arrayBuffer = async () => { throw Error("private failure"); };
+    expect(await readRequestFile(broken)).toEqual({ kind: "unavailable" });
+    const short = new File([text + "changed"], "short");
+    short.arrayBuffer = () => new File([text], "partial").arrayBuffer();
+    expect(await readRequestFile(short)).toEqual({ kind: "unavailable" });
+  });
+
+  it("never returns a malformed list, arbitrary document or undecodable input to the form", async () => {
+    const text = supplementRequest(selected(repeated, originals[0]), "B", en)!.text;
+    const changed = await readRequestFile(new File([text.replace("#2", "#7")], "changed.txt"));
+    expect(changed.kind).toBe("ready"); // A valid slot in another request, but not this selection.
+    if (changed.kind === "ready") expect(matchesRequest(changed.text, selected(repeated, originals[0]), "B")).toBe(false);
+    for (const raw of ["", "private message", JSON.stringify({ text }), text + "\nmore", text.replace("#2", "#9"),
+      new Uint8Array([0xfe, 0xff, 0x00]), new Uint8Array([0xff]), new Uint8Array([0xc0, 0x80])]) {
+      expect(await readRequestFile(new File([raw], "list.txt"))).toEqual({ kind: "invalid" });
     }
   });
 

@@ -45,6 +45,30 @@ export function parseRequest(raw: string): Request | null {
   return null;
 }
 
+type SavedRequest = { kind: "ready"; text: string; side: "A" | "B"; sha256: string }
+  | { kind: "long" | "invalid" | "unavailable" };
+
+export async function readRequestFile(file: File): Promise<SavedRequest> {
+  // Match save_followup's text limit. Decode and hash one bounded read, including
+  // Windows PowerShell files with a UTF-16 byte-order mark.
+  if (file.size > 3 * requestLimit + 3) return { kind: "long" };
+  const loaded = await readPinnedFile(file).catch(() => null);
+  if (!loaded || loaded.bytes.byteLength !== file.size) return { kind: "unavailable" };
+  const bytes = new Uint8Array(loaded.bytes);
+  const encoding = bytes[0] === 0xff && bytes[1] === 0xfe ? "utf-16le"
+    : bytes[0] === 0xfe && bytes[1] === 0xff ? "utf-16be" : "utf-8";
+  let raw: string;
+  try {
+    raw = new TextDecoder(encoding, { fatal: true }).decode(bytes);
+  } catch {
+    return { kind: "invalid" };
+  }
+  if (raw.length > requestLimit) return { kind: "long" };
+  const request = parseRequest(raw);
+  if (!request) return { kind: "invalid" };
+  return { kind: "ready", text: raw.trim().replace(/\r\n/g, "\n"), side: request.side, sha256: loaded.sha256 };
+}
+
 // A request is a subset of the recipient's needs, not the sender's missing files.
 // Independent pins can check membership and every reference to each requested digest.
 export function checkRequest(request: Request, preview: Preview) {
