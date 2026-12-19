@@ -252,7 +252,7 @@ async function browserScratch(task) {
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
   assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261",
     "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
-    "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513", "rpf-516", "rpf-519", "rpf-520", "rpf-521", "rpf-522", "rpf-523", "rpf-524", "rpf-525", "rpf-530", "rpf-532", "rpf-533", "rpf-535", "rpf-539", "rpf-543", "rpf-544", "rpf-545", "rpf-546", "rpf-547", "rpf-551", "rpf-552", "rpf-553", "rpf-554", "rpf-555", "rpf-556", "rpf-557"].includes(scratchTask));
+    "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513", "rpf-516", "rpf-519", "rpf-520", "rpf-521", "rpf-522", "rpf-523", "rpf-524", "rpf-525", "rpf-530", "rpf-532", "rpf-533", "rpf-535", "rpf-539", "rpf-543", "rpf-544", "rpf-545", "rpf-546", "rpf-547", "rpf-551", "rpf-552", "rpf-553", "rpf-554", "rpf-555", "rpf-556", "rpf-557", "rpf-559"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
   await mkdir(scratchParent, { recursive: true });
   assert.equal(await realpath(scratchParent), scratchParent);
@@ -1106,6 +1106,55 @@ test("the browser checks ConfigCenter evidence through the original verifier and
   t.diagnostic("RPF-259 " + JSON.stringify(receipt));
 });
 
+test("the configuration exercise takes no files and replays both reviews before export", { timeout: 60000 }, async t => {
+  const { scratch, downloads } = await browserScratch("rpf-559");
+  const python = executable("RPF209_PYTHON");
+  const web = await startConfigSavePage(t, scratch, python);
+  const { page, events, visit, evaluate, click, download, browser } =
+    await evidenceBrowser(t, executable("RPF209_BROWSER"), scratch, downloads, web);
+  await page("Network.enable");
+  const calls = () => events.filter(e => e.method === "Network.responseReceived")
+    .map(e => e.params.response.url).filter(url => url.startsWith(web.origin + api + "/"));
+  const has = text => until(text, () => evaluate("document.querySelector('.cp-exercise')?.innerText.includes("
+    + JSON.stringify(text) + ")"));
+  const hash = "3da42c8948fb79e80af7435fb98509118370b306e9bd7724f559c7fc5b2e3247";
+  await visit(web.origin + "/effectwitness/workbench?view=config&mode=practice");
+  await has("CHECKOUT-71");
+  assert.equal(await evaluate("!!document.querySelector('input[type=file], .cp-verdict, .cp-evidence')"), false);
+  assert.equal(await evaluate("document.querySelector('.cp-check button').disabled"), true);
+  await click(".cp-choices label", "Confirm the save");
+  assert.deepEqual(calls(), []);
+  await click(".cp-check button", "Check both sets");
+  await has("It is too early to confirm");
+  await has("Same file as #1");
+  assert.deepEqual(await evaluate("[...document.querySelectorAll('.cp-pair td small')].map(e => e.innerText)"),
+    ["Observed version 1", "Observed version 2", "Observed version 2", "Observed version 2", "Same file as #1"]);
+  await click(".cp-evidence > summary", "Inspect the first difference and download both sets");
+  await has("First difference #1");
+  await has(hash);
+  const name = "config-comparison-" + hash.slice(0, 16) + ".zip";
+  const archive = await download("Download A, B and report (ZIP)", name, bytes => assert.ok(bytes.length > 0),
+    0, name, ".ca-review-download button");
+  await click(".cp-exercise > button", "Start over");
+  assert.equal(await evaluate("!!document.querySelector('.cp-verdict, .cp-evidence, .cp-choices :checked')"), false);
+  assert.deepEqual(calls(), Array(3).fill(web.origin + api + "/config-save/verify"));
+  assert.deepEqual(events.filter(e => ["ExternalRequest", "Runtime.exceptionThrown"].includes(e.method)), []);
+  await browser.close();
+  await web.close();
+  const check = run(python, ["-E", "-S", "-B", "-c", `
+import sys, zipfile
+from integrations.config_center.review_practice import rebuild
+result, files = rebuild()
+assert result["reportSha256"] == sys.argv[2]
+with zipfile.ZipFile(sys.argv[1]) as archive:
+    assert len(archive.namelist()) == len(files) == 10 and set(archive.namelist()) == files.keys()
+    for name, data in files.items():
+        assert archive.getinfo(name).file_size == len(data) and archive.read(name) == data
+`, archive, hash]);
+  assert.equal(check.exit, 0, check.stderr);
+  t.diagnostic("RPF-559 rechecked the identical final snapshot, exposed the missing rollback and rebuilt all ten files offline");
+});
+
 test("ConfigCenter terminal requests guide file selection and independent replay", { timeout: 60000 }, async t => {
   const { build, scratch, downloads } = await browserScratch("rpf-547");
   const python = executable("RPF209_PYTHON");
@@ -1326,6 +1375,11 @@ test("ConfigCenter terminal requests guide file selection and independent replay
   assert.equal(await evaluate("location.search"), "?view=config&mode=receive&domain=ops");
   assert.equal(await evaluate("!!document.querySelector('.competition-agent, .ca-supplement')"), false);
   t.diagnostic("RPF-557 walked all three workbench checks without a session request and discarded old selections");
+  await click(configLinks, "Try a sample");
+  await see("Copy practice command");
+  assert.equal(await evaluate("!!document.querySelector('.cp-check, .cp-verdict, .cp-evidence, input[type=file]')"), false);
+  await click(configLinks, "Receive review");
+  await emptyField("recordPin");
   assert.equal(server.requests.length, calls);
   assert.deepEqual(tab.events.filter(e => ["ExternalRequest", "Runtime.exceptionThrown"].includes(e.method)), []);
   t.diagnostic("RPF-547 terminal list located two originals in the browser and replayed both snapshot references");

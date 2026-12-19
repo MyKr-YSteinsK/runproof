@@ -156,7 +156,11 @@ $reviewPin = Read-Host 'review.json SHA-256'
 
 ## 核对 ConfigCenter 保存
 
-从本包的 `app/` 目录开始。还没有材料时，可先用内置的 CHECKOUT-71 做一次合成练习。将 `$py` 设为已核对的 CPython 绝对路径，选一个尚不存在的输出目录。无需启动服务。
+**先从网页体验**　页面启动后，打开 `http://127.0.0.1:4187/effectwitness/workbench?view=config&mode=practice`，也可在证据工作台依次选「核对 ConfigCenter 保存」「用样本练习」。不需要任何文件或会话。先看 A、B 的第 2 份快照，选自己的处置，再点「重算两组原件」。只有点下按钮后，浏览器才会把内置样本依次交给本机核验器。个人选择不会发出。
+
+看第 1 行的采集版本和指纹。A 的版本 1 记录回滚，B 的版本 2 与第 2 份完全相同。B 重复引用同一个文件，不能当成两次独立证明。展开「查看首次差异，下载两组原件和报告」可保存 ZIP。把它解压到新的 `app/.local/check-save`，确认该目录直接包含 `A/`、`B/` 和 `difference.json`，只执行下方的 `--verify`。不要在已有目录执行 `--run`。
+
+**在终端复核或独立练习**　从本包的 `app/` 目录开始。还没有材料时，可先用内置的 CHECKOUT-71 做一次合成练习。将 `$py` 设为已核对的 CPython 绝对路径，选一个尚不存在的输出目录。无需启动服务。
 
 ```powershell
 & $py -E -S -B -X utf8 -m integrations.config_center.review_practice --run .local/check-save --summary zh-CN 1>$null

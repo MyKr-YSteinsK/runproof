@@ -10,14 +10,14 @@ import { requestFileSide } from "./findOriginals";
 import { isDifferenceReport } from "./reviewSelection";
 import { configSaveFingerprint as fingerprint } from "./configSaveHandoff";
 import { downloadEvidence } from "./evidenceDownload";
-import { requestLocalProduct } from "./productLocalApi";
+import { comparisonBody, configVerifierOrigin, verifyConfigBody } from "./configVerifier";
 import { checkReceivedReport, comparisonCommand, readDifference, readReceivedReport } from "./reviewDifference";
 
 type Labels = { label: (zh: string, en: string) => string; explain: (reason: string) => string };
 
 type Result = LocatedDifference & { matched: boolean; archive: ReviewArchive };
 
-function Results({ checked, label, explain }: Labels & { checked: Result }) {
+export function ReviewComparison({ checked, label, explain }: Labels & { checked: Result }) {
   const { report, file, title } = checked;
   const status = (value: string) => label(...statusNames.get(value)!);
   const command = comparisonCommand(checked, label("zh", "en") === "zh");
@@ -105,7 +105,7 @@ export function ConfigReviewDiff({ originals, pins, onBack, label, explain }: La
     event.preventDefault();
     clear();
     if (!ready) return;
-    if (window.location.origin !== "http://127.0.0.1:4187") return setMessage(explain("VERIFIER_UNAVAILABLE"));
+    if (window.location.origin !== configVerifierOrigin) return setMessage(explain("VERIFIER_UNAVAILABLE"));
     const controller = new AbortController();
     active.current = controller;
     const { signal } = controller;
@@ -127,17 +127,9 @@ export function ConfigReviewDiff({ originals, pins, onBack, label, explain }: La
       }
       if (before.some(isDifferenceReport) || after.some(isDifferenceReport)) return setMessage(label(
         "请将差异报告移到报告栏或从原件中移除。", "Move the difference report to the report field or remove it from the originals."));
-      const body = JSON.stringify({ compare: {
-        handoffSha256: pins.handoff,
-        before: { recordSha256: pins.record, files: before.map(file => file.encoded) },
-        after: { recordSha256: pin, files: after.map(file => file.encoded) },
-      } });
+      const body = comparisonBody(pins.handoff, pins.record, pin, before, after);
       if (body.length > 90_000) return setMessage(explain("SERIES_TOO_LARGE"));
-      const response = await requestLocalProduct("/config-save/verify", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body, signal, redirect: "error", credentials: "omit",
-      });
-      const reply = await response.json();
-      signal.throwIfAborted();
+      const reply = await verifyConfigBody(body, signal);
       const side = reply?.side === "before" ? "A" : reply?.side === "after" ? "B" : "";
       if (reply?.status === "INCOMPLETE") {
         const missing = missingSummary(reply.missing, label, side === "B" ? preview : undefined);
@@ -238,7 +230,7 @@ export function ConfigReviewDiff({ originals, pins, onBack, label, explain }: La
     {message && <p role="alert">{message} {label("暂停写入。", "Pause writes.")}</p>}
     <div role="status">
       {busy && label("正在核对两套原件。", "Rechecking both sets.")}
-      {checked && <Results checked={checked} label={label} explain={explain} />}
+      {checked && <ReviewComparison checked={checked} label={label} explain={explain} />}
     </div>
   </form>;
 }

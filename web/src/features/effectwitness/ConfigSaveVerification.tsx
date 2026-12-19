@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { lazy, useEffect, useRef, useState, type FormEvent } from "react";
 import {
   configSaveFingerprint as fingerprint, configSaveHandoffLimit, configSaveHandoffText,
   configSaveRequestNumber as requestNumber, parseConfigSaveHandoff, readConfigSaveVerdict,
@@ -8,10 +8,11 @@ import { HandoffSummary } from "./HandoffSummary";
 import { ConfigSaveReceiver } from "./ConfigSaveReceiver";
 import { SupplementFinder } from "./SupplementFinder";
 import { FollowUpResults, prepareFollowUps, type FollowUpResult } from "./ConfigFollowUps";
-import { evidenceSha256, requestLocalProduct } from "./productLocalApi";
+import { evidenceSha256 } from "./productLocalApi";
+import { configVerifierOrigin, verifyConfigBody } from "./configVerifier";
 import "./competition-agent.css";
 
-const localPage = "http://127.0.0.1:4187";
+const ConfigPractice = lazy(() => import("./ConfigPractice"));
 const maxFileBytes = 32 * 1024;
 type Label = (zh: string, en: string) => string;
 type Rejected = { status: "REJECTED"; reason: string; file: "intent" | "snapshot" | null };
@@ -116,7 +117,7 @@ function ResultEvidence({ result, label, title }: { result: Result; label: Label
   </div>;
 }
 
-type ConfigMode = "check" | "receive" | "find";
+type ConfigMode = "check" | "receive" | "find" | "practice";
 
 export function ConfigSaveVerification({ label }: { label: Label }) {
   const [mode, switchMode] = useState<ConfigMode>("check");
@@ -137,6 +138,7 @@ export function ConfigSaveVerification({ label }: { label: Label }) {
 export function ConfigSaveTask({ mode, label }: { mode: ConfigMode; label: Label }) {
   if (mode === "find") return <SupplementFinder label={label} />;
   const explain = (reason: string) => label(...(reasons.get(reason) ?? [reason, reason] as Translation));
+  if (mode === "practice") return <ConfigPractice label={label} explain={explain} />;
   if (mode === "receive") return <ConfigSaveReceiver label={label} explain={explain} />;
   return <CheckOriginals label={label} explain={explain} />;
 }
@@ -268,7 +270,7 @@ function CheckOriginals({ label, explain }: { label: Label; explain: (reason: st
         series.push({ file, pin });
       }
     }
-    if (window.location.origin !== localPage) return reject("VERIFIER_UNAVAILABLE");
+    if (window.location.origin !== configVerifierOrigin) return reject("VERIFIER_UNAVAILABLE");
 
     const controller = new AbortController();
     active.current = controller;
@@ -279,11 +281,8 @@ function CheckOriginals({ label, explain }: { label: Label; explain: (reason: st
       async function checkFiles(file: File | null, sha256: string): Promise<Checked> {
         signal.throwIfAborted();
         const body = { requestNumber: number, intent: originalIntent, ...(file ? { snapshot: await upload(file, sha256) } : {}) };
-        const response = await requestLocalProduct("/config-save/verify", {
-          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
-          redirect: "error", credentials: "omit", signal,
-        });
-        return { result: readResult(await response.json(), number), snapshotSha256: file ? sha256 : null };
+        const reply = await verifyConfigBody(JSON.stringify(body), signal);
+        return { result: readResult(reply, number), snapshotSha256: file ? sha256 : null };
       }
 
       if (handoff && series.length > 1) {
@@ -294,12 +293,7 @@ function CheckOriginals({ label, explain }: { label: Label; explain: (reason: st
         });
         signal.throwIfAborted();
         if (new TextEncoder().encode(body).length > 90_000) return reject("SERIES_TOO_LARGE");
-        const response = await requestLocalProduct("/config-save/verify", {
-          method: "POST", headers: { "Content-Type": "application/json" }, body,
-          redirect: "error", credentials: "omit", signal,
-        });
-        const reply = await response.json();
-        signal.throwIfAborted();
+        const reply = await verifyConfigBody(body, signal);
         if (reply?.status === "REJECTED" && reasons.has(reply.reason)) return reject(reply.reason);
         const prepared = await prepareFollowUps(reply, handoff, series.map(item => item.pin));
         if (!signal.aborted) setCheck(prepared);

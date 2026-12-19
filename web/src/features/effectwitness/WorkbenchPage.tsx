@@ -7,6 +7,7 @@ import { SavedBatchReview } from "./SavedBatchReview";
 import { SavedBatchComparison } from "./SavedBatchComparison";
 import { SeriesDesk } from "./SeriesDesk";
 import { domainFromSearch, evidenceForDomain, loadWorkbenchEvidence, workbenchHref, type Domain } from "./workbenchModel";
+import { configVerifierOrigin } from "./configVerifier";
 import "./workbench.css";
 
 const DecisionDesk = lazy(() => import("./DecisionDesk"));
@@ -116,17 +117,20 @@ export function WorkbenchEvidence({ state, search }: { state: EvidenceState; sea
 function ConfigDesk({ domain, mode }: { domain: Domain; mode: string | null }) {
   const { locale } = useI18n();
   const label = (zh: string, en: string) => locale === "zh-CN" ? zh : en;
-  const selected = mode === "find" || mode === "check" ? mode : "receive";
+  const selected = mode === "find" || mode === "check" || mode === "practice" ? mode : "receive";
   const choices = [
     ["receive", label("接收调查", "Receive review")],
     ["find", label("按清单找件", "Find files")],
     ["check", label("逐件核对", "Check originals")],
+    ["practice", label("用样本练习", "Try a sample")],
   ] as const;
   return <AppShell recorded="workbench"><div className="ew-workbench wb-config">
     <header>
       <Link href={workbenchHref("", domain)}>← {label("返回工作台", "Workbench")}</Link>
       <h1>{label("核对 ConfigCenter 保存", "Check a ConfigCenter save")}</h1>
-      <p>{label("选择和查找文件都在浏览器内完成。点核对或重算才会把文件交给本机核验器。无需 Agent 会话，不写业务库。切换任务会清空选择。",
+      <p>{selected === "practice"
+        ? label("只使用内置的合成原件。切换任务会清空练习，不会写入业务库。", "Built-in synthetic files only. Switching tasks clears this exercise. No business writes.")
+        : label("选择和查找文件都在浏览器内完成。点核对或重算才会把文件交给本机核验器。无需 Agent 会话，不写业务库。切换任务会清空选择。",
         "Select and find files in this browser. An explicit check sends files to the local verifier. No Agent session or business writes. Switching tasks clears your selection.")}</p>
     </header>
     <nav aria-label={label("配置保存核对方式", "Configuration checks")}>
@@ -134,7 +138,7 @@ function ConfigDesk({ domain, mode }: { domain: Domain; mode: string | null }) {
         href={workbenchHref("?view=config&mode=" + id, domain)}>{title}</Link>)}
     </nav>
     <section id="ca-config-save" className="ca-panel" aria-label={label("ConfigCenter 保存材料", "ConfigCenter save evidence")}>
-      {selected !== "find" && typeof window !== "undefined" && window.location.origin !== "http://127.0.0.1:4187" &&
+      {selected !== "find" && selected !== "practice" && typeof window !== "undefined" && window.location.origin !== configVerifierOrigin &&
         <p role="status" className="wb-alert">{label("当前地址可整理文件。需要重算时，请打开本机 4187 核验页或使用终端。",
           "You can sort files here. To recompute, open the local verifier on port 4187 or use the terminal.")}</p>}
       <Suspense fallback={<p role="status">{label("正在打开核对工具…", "Opening file tools…")}</p>}>

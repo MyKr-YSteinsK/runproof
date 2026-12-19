@@ -35,7 +35,7 @@ describe("read-only workbench", () => {
       vi.stubEnv("VITE_RPF_COMPLETE_DELIVERY", complete);
       try {
         expect(page("?domain=ops")).toContain('href="/effectwitness/workbench?view=config&amp;domain=ops"');
-        for (const mode of ["receive", "check", "find", "unexpected"]) {
+        for (const mode of ["receive", "check", "find", "practice", "unexpected"]) {
           const html = page("?view=config&domain=ops&request=private&recordPin=secret&mode=" + mode);
           expect(html).toContain("wb-config");
           expect(html).toContain(`mode=${mode === "unexpected" ? "receive" : mode}&amp;domain=ops" aria-current="true"`);
@@ -46,6 +46,18 @@ describe("read-only workbench", () => {
         }
       } finally { vi.unstubAllEnvs(); }
     }
+  });
+  it("gives the isolated save exercise no real selection, external pins or premature result", () => {
+    const page = (restrictedRoute: boolean) => renderToStaticMarkup(<I18nProvider>
+      <WorkbenchPage search="?view=config&mode=practice&request=other-user&recordPin=private-pin" restrictedRoute={restrictedRoute} />
+    </I18nProvider>);
+    const html = page(false);
+    expect(html).toContain('mode=practice&amp;domain=order" aria-current="true"');
+    expect(html).not.toMatch(/private-pin|other-user|NEEDS_REVIEW|type="file"|class="ca-receiver"/);
+    expect(page(true)).not.toContain("mode=practice");
+    vi.stubEnv("VITE_RPF_RECORDED_DELIVERY", "1");
+    try { expect(page(false)).not.toContain("mode=practice"); }
+    finally { vi.unstubAllEnvs(); }
   });
   it("keeps local configuration tools off restricted and recorded-only pages", () => {
     const page = (restrictedRoute: boolean) => renderToStaticMarkup(

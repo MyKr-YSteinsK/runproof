@@ -9,7 +9,7 @@ import { isDifferenceReport } from "./reviewSelection";
 import { configSaveFingerprint as fingerprint } from "./configSaveHandoff";
 import { folderCommand, readExtension, readFile, readReceipt, type Receipt } from "./configReceipt";
 import { CopyVerificationCommand } from "./CopyVerificationCommand";
-import { requestLocalProduct } from "./productLocalApi";
+import { configVerifierOrigin, verifyConfigBody } from "./configVerifier";
 
 type Label = (zh: string, en: string) => string;
 
@@ -54,7 +54,7 @@ export function ConfigSaveReceiver({ label, explain }: { label: Label; explain: 
         "请选择新快照并填写独立取得的完整 SHA-256。", "Choose a new snapshot and enter its trusted SHA-256."));
       if (addition.file.size > 32768) return setError(explain("FILE_TOO_LARGE"));
     }
-    if (window.location.origin !== "http://127.0.0.1:4187") return setError(explain("VERIFIER_UNAVAILABLE"));
+    if (window.location.origin !== configVerifierOrigin) return setError(explain("VERIFIER_UNAVAILABLE"));
     const controller = new AbortController();
     active.current = controller;
     const { signal } = controller;
@@ -75,11 +75,7 @@ export function ConfigSaveReceiver({ label, explain }: { label: Label; explain: 
         append: extra && { bytes: extra.encoded, sha256: addition?.pin },
       } });
       if (body.length > 90_000) return setError(explain("SERIES_TOO_LARGE"));
-      const response = await requestLocalProduct("/config-save/verify", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body, signal, redirect: "error", credentials: "omit",
-      });
-      const reply = await response.json();
-      signal.throwIfAborted();
+      const reply = await verifyConfigBody(body, signal);
       if (addition && reply?.status === "REJECTED") return setError(explain(reply.reason));
       if (reply?.status === "REJECTED") return setError(label(
         "原件与记录未能相互印证。暂停写入，核对说明、记录和对应材料。",

@@ -56,13 +56,13 @@ function originals(files: PinnedFile[], pins: ReviewPins, prefix = "") {
     throw new Error("INCOMPLETE_ARCHIVE");
   }
   const seen = new Set<string>();
-  const members: Member[] = [];
+  const members: (Member & { sha256: string })[] = [];
   for (const { role, slot, sha256 } of selection.wanted) {
     if (seen.has(sha256)) continue;
     seen.add(sha256);
     const filename = role === "handoff" ? "handoff.txt"
       : role === "followUp" ? `follow-up-${slot}.json` : role + ".json";
-    members.push({ path: prefix + filename, bytes: files.find(file => file.sha256 === sha256)!.bytes });
+    members.push({ sha256, path: prefix + filename, bytes: files.find(file => file.sha256 === sha256)!.bytes });
   }
   return members;
 }
@@ -81,12 +81,11 @@ export function reviewArchive(files: PinnedFile[], pins: ReviewPins,
 }
 
 export function comparisonArchive(before: PinnedFile[], after: PinnedFile[], pins: ReviewPins,
-  otherRecord: string, report: PinnedFile): ReviewArchive {
-  const members = [
-    ...originals(before, pins, "A/"),
-    ...originals(after, { record: otherRecord, handoff: pins.handoff }, "B/"),
-    { path: "difference.json", bytes: report.bytes },
-  ];
+  otherRecord: string, report: PinnedFile) {
+  const a = originals(before, pins, "A/");
+  const b = originals(after, { record: otherRecord, handoff: pins.handoff }, "B/");
+  const members = [...a, ...b, { path: "difference.json", bytes: report.bytes }];
+  const names = (files: typeof a) => new Map(files.map(file => [file.sha256, [file.path]]));
   return { name: "config-comparison-" + report.sha256.slice(0, 16) + ".zip",
-    zip: storedZip(members), count: members.length, pair: true };
+    zip: storedZip(members), count: members.length, pair: true, names: { before: names(a), after: names(b) } };
 }

@@ -34,7 +34,7 @@
 .wb-config > header a { color: #98ddca; font-size: 14px; }
 .wb-config h1 { margin: 14px 0 8px; font-size: clamp(24px, 3vw, 36px); line-height: 1.16; }
 .wb-config > header p { color: #c0d5d9; max-width: 78ch; margin-bottom: 0; }
-.wb-config > nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; margin-bottom: 10px; }
+.wb-config > nav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; margin-bottom: 10px; }
 .wb-config > nav a {
   display: grid; place-items: center; min-height: 44px; padding: 5px; text-align: center; text-decoration: none;
   background: #172e35; color: #d6eee8; border: 1px solid #426468; border-radius: 8px; line-height: 1.3;
@@ -46,6 +46,7 @@
 .wb-config .ca-panel button:disabled { opacity: .62; }
 .wb-config .ca-panel :is(button:enabled, summary) { cursor: pointer; }
 @media (max-width: 520px) {
+  .wb-config > nav { grid-template-columns: 1fr 1fr; }
   .wb-config > nav a { font-size: 13px; }
   .wb-config .ca-panel { padding: 12px; }
 }
