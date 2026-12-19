@@ -2,6 +2,10 @@
 
 从 [当前状态](../project/CURRENT_STATE.md) 读取主线检查、已验收能力和下一轮工作。首次接手先查 [根规则](../../AGENTS.md)。现行采证和历史版本的来源见 [阶段报告](../project/STAGE_CLOSEOUT.md#2026-12-10-收口) 和 [维护归档](../history/MAINTENANCE_ARCHIVE.md)。
 
+## 三卷收件与补交
+
+[RPF-534](https://github.com/MyKr-YSteinsK/runproof/issues/423) 的 `.local/rpf-534/` 中，`before.json`、`after.json` 记录同一组六题的原命令、退出码与新旧收件结果。`focus.log` 检查原件未被写入、错误定位与未授权，`matrix2.log` 比较 216 种收件组合，`related.log` 记录 192 项通过。[补交方法](RUNBOOK.md#交卷后只补有问题的那一卷)
+
 ## 三卷交回与本批验收
 
 [RPF-533](https://github.com/MyKr-YSteinsK/runproof/issues/422) 的 `.local/rpf-533/` 中，`before.log` 保留原题号错位，`join.log` 给出三卷对应位置。主持人看 `three-papers.html` 前核对 `check2.log` 和各份原件。页面中 B14 对应母版第 1 笔。`archive.log`、`admission-before.log` 与 `admission-after.log` 记录接收检查。`browser2.log`、`layout2.log` 和 `handoff-zGfhZ6/` 记录中英文、反向定位与窄屏。

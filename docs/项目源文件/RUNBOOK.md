@@ -570,6 +570,22 @@ $reviewPin = Read-Host '独立取得的 review.json SHA-256'
 
 只有 `RESPONSES_COMPARED` 或 `REVIEW_RECOMPUTED` 可以解读。退出 0 仅表示本次练习答案一致且符合给定证据，退出 2 表示需复核或无可撤去的读回，退出 3 表示拒收。用法错误也可能退出 2 但没有有效报告。编号由内容确定，不能保证匿名性。题序、角色与编号都可能影响建议，不能由差异断定模型的推理方式、答题人身份或真实业务结果。
 
+### 交卷后只补有问题的那一卷
+
+分发人可以先收 A、B，等 C 补交。使用之前保留的母版原件和独立指纹，答卷的指纹请另行取得。下面从仓库根目录运行，文件名换成实际路径。需要英文提示可用 `--explain en-US`。
+
+```powershell
+$cardsPin = Read-Host '母版 SHA-256'
+$a = Read-Host 'A 答卷 SHA-256'
+$b = Read-Host 'B 答卷 SHA-256'
+$first = @('--cards','.local/cards.json',$cardsPin,'--reply','A','.local/a.json',$a,'--reply','B','.local/b.json',$b)
+& $py -B -E -S -X utf8 -m integrations.openjiuwen.review_papers --intake --explain zh-CN @first
+```
+
+- `INCOMPLETE` 退出 3。保管标记为 `COMPLETE` 的原件，按 `needs_attention` 找其他卷。`WRONG_PAPER` 的 `matches` 只表示题面摘要对应另一卷。先核对来源和原件，不要改卷号替人作答。答卷指纹不符时先取回正确原件。
+- 只把当事人那一卷的 `missing`、`invalid` 卷内题号和 `extra_count` 多余项数告诉对方。请对方交回完整新文件和新指纹。不要只发更正的几行，也不要覆盖上一份。卷内题号与文件中字段的先后无关。
+- 把上面 A、B 的路径与指纹更新为各自要用的版本，保留确认无误的文件。再在末尾加 `--reply C .local/c.json $c`，其中 `$c` 是独立取得的 C 答卷指纹。`READY_FOR_REVIEW` 退出 0 仅代表文件结构齐全。内容不适当的重试建议也能收齐。使用[原三卷核对命令](#撤去读回后还会继续吗)逐份重算才有判断结果。母版有问题、参数无效或没有有效输出时停止。
+
 ### 从卷内题号找回同一笔
 
 对照页只给持有全部材料的主持人，等三人都交卷后再用。答题页会打乱题序。参与者说“B 卷第 14 题”时，不要直接查看母版的第 14 笔。

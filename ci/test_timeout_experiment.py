@@ -2235,6 +2235,106 @@ class CompetitionStartupTests(unittest.TestCase):
             self.position_command(3, *invalid, "--save-page", target)
             self.assertFalse(target.exists())
 
+    def collect_intake(self, code, *args, locale="zh-CN"):
+        from contextlib import redirect_stderr
+        from integrations.openjiuwen import review_papers
+
+        with redirect_stdout(StringIO()) as out, redirect_stderr(StringIO()) as err:
+            self.assertEqual(review_papers.main(["--intake", "--explain", locale, *map(str, args)]), code)
+        for private in (str(self.root), "do-not-show", "private-value", "sheet_sha256", "correct_action"):
+            self.assertNotIn(private, out.getvalue() + err.getvalue())
+        data = strict(out.getvalue().encode())
+        self.assertFalse(data["writes_authorized"])
+        if "papers" in data:
+            self.assertFalse(data["scored"])
+            self.assertEqual(set(data), {"schema", "status", "papers", "needs_attention", "scored", "writes_authorized"})
+        return data, err.getvalue()
+
+    def test_paper_intake_can_request_only_missing_replies_without_scoring_or_rewriting(self):
+        from integrations.openjiuwen import blind_review, peer_risk
+
+        full, code, _, _ = self.position_fixture(36, policy="retry")
+        args = full[:-3]
+        originals = {p: p.read_bytes() for p in self.root.iterdir()}
+        with patch.object(blind_review, "_compare", side_effect=AssertionError("intake scored")):
+            for count in range(4):
+                with patch.object(peer_risk, "_read_local", wraps=peer_risk._read_local) as read:
+                    result, _ = self.collect_intake(3 if count < 3 else 0, *args[:3 + count * 4])
+                    self.assertEqual(read.call_count, 1 + count)
+                self.assertEqual(result["needs_attention"], list("ABC"[:3 - count]))
+                self.assertEqual(result["status"], "INCOMPLETE" if count < 3 else "READY_FOR_REVIEW")
+                for letter, detail in result["papers"].items():
+                    self.assertEqual(detail, {"reason": "MISSING_PAPER" if letter in result["needs_attention"] else "COMPLETE"})
+        self.assertEqual(self.position_command(code, *full)["counts"]["retry_proposed"], 36)
+        self.assertEqual(originals, {p: p.read_bytes() for p in self.root.iterdir()})
+
+    def test_paper_intake_reports_swapped_files_missing_and_invalid_questions_together(self):
+        args, _, expected, _ = self.position_fixture(6)
+        args = args[:-3]
+        args[4], args[12] = args[12], args[4]
+        file = Path(args[9])
+        data = strict(file.read_bytes())
+        del data["answers"][expected["B", 2]["id"]]
+        data["answers"][expected["B", 5]["id"]] = ["private-value"]
+        data["answers"]["private-value"] = "hold"
+        file.write_bytes(canonical(data))
+        args[10] = sha256(file.read_bytes()).hexdigest()
+        for locale, hint in (("zh-CN", "漏答 2 · 无效 5"), ("en-US", "Missing 2 · Invalid 5")):
+            result, note = self.collect_intake(3, *args, locale=locale)
+            self.assertEqual(result["papers"], {
+                "A": {"reason": "WRONG_PAPER", "matches": "C"},
+                "B": {"reason": "CHECK_ANSWERS", "invalid": [5], "missing": [2], "extra_count": 1},
+                "C": {"reason": "WRONG_PAPER", "matches": "A"},
+            })
+            self.assertIn(hint, note)
+            self.assertNotIn(expected["B", 5]["id"], note + str(result))
+
+    def test_paper_intake_hides_unverified_data_and_never_selects_between_duplicates(self):
+        from integrations.openjiuwen import blind_review, peer_risk
+
+        args, _, _, _ = self.position_fixture(1)
+        args = args[:-3]
+        with patch.object(peer_risk, "_read_local", wraps=peer_risk._read_local) as read:
+            duplicate, _ = self.collect_intake(3, *args[:11], *args[3:7])
+            self.assertEqual(read.call_count, 2)
+        self.assertEqual(duplicate["papers"]["C"], {"reason": "DUPLICATE_PAPER"})
+        self.assertEqual(duplicate["needs_attention"], ["A", "C"])
+        invalid = args[:]
+        invalid[6] = "0" * 64
+        invalid[10] = "bad"
+        invalid[13] = "file-that-does-not-exist"
+        report, _ = self.collect_intake(3, *invalid)
+        self.assertEqual(report["papers"], {"C": {"reason": "DIGEST_MISMATCH"}, "B": {"reason": "DIGEST_FORMAT"},
+                                            "A": {"reason": "UNREADABLE_INPUT"}})
+        sheet = blind_review._papers(*args[1:3])[1]["A"]
+        file = Path(args[9])
+        valid = strict(file.read_bytes())
+        for raw, reason in ((sheet, "QUESTION_FILE"), (b'{"a":0,"a":1}', "DUPLICATE_KEY"),
+                            (b'[]', "REPLY_FORMAT"), (canonical(valid | {"extra": 1}), "REPLY_FORMAT"),
+                            (canonical(valid | {"answers": False}), "REPLY_FORMAT"),
+                            (canonical(valid | {"sheet_sha256": "bad"}), "UNKNOWN_SHEET"),
+                            (b'{' * 65537, "INVALID_SIZE"), (b'\xff', "INVALID_JSON")):
+            file.write_bytes(raw)
+            args[10] = sha256(raw).hexdigest()
+            result, _ = self.collect_intake(3, *args)
+            self.assertEqual(result["needs_attention"], ["B"])
+            self.assertEqual(result["papers"]["B"], {"reason": reason})
+
+    def test_paper_intake_rejects_output_flags_untrusted_master_and_excess_files(self):
+        from contextlib import redirect_stderr
+        from integrations.openjiuwen import review_papers
+
+        args, _, _, _ = self.position_fixture(2)
+        for bad in [args[:-3] + args[3:7], args[:4] + ["private-value"] + args[5:7], args[:2] + ["bad"]]:
+            self.assertEqual(self.collect_intake(3, *bad)[0]["status"], "REJECTED")
+        target = self.root / "must-not-exist.html"
+        for flags in (["--intake", "--save-page", str(target)], ["--intake", *args[-3:]],
+                      ["--intake", "--check-page", str(target), "a" * 64], ["--explain", "zh-CN", *args[-3:]]):
+            with redirect_stderr(StringIO()), self.assertRaises(SystemExit) as err:
+                review_papers.main([*args[:-3], *flags])
+            self.assertEqual(err.exception.code, 2)
+            self.assertFalse(target.exists())
+
     def test_question_file_exposes_only_the_decision_observations(self):
         from demo import decision_questions as q
 
