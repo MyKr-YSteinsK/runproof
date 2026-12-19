@@ -234,7 +234,7 @@ async function browserScratch(task) {
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
   assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261",
     "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
-    "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513", "rpf-516", "rpf-519", "rpf-520", "rpf-521", "rpf-522", "rpf-523", "rpf-524", "rpf-525", "rpf-530", "rpf-532", "rpf-533", "rpf-535", "rpf-539", "rpf-543", "rpf-544", "rpf-545", "rpf-546"].includes(scratchTask));
+    "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513", "rpf-516", "rpf-519", "rpf-520", "rpf-521", "rpf-522", "rpf-523", "rpf-524", "rpf-525", "rpf-530", "rpf-532", "rpf-533", "rpf-535", "rpf-539", "rpf-543", "rpf-544", "rpf-545", "rpf-546", "rpf-547"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
   await mkdir(scratchParent, { recursive: true });
   assert.equal(await realpath(scratchParent), scratchParent);
@@ -1060,6 +1060,66 @@ test("the browser checks ConfigCenter evidence through the original verifier and
     widths: [390, 1280], externalRequests: 0 };
   await writeFile(join(scratch, "config-save-browser.json"), JSON.stringify(receipt, null, 2));
   t.diagnostic("RPF-259 " + JSON.stringify(receipt));
+});
+
+test("ConfigCenter terminal requests guide file selection and independent replay", { timeout: 60000 }, async t => {
+  const { build, scratch, downloads } = await browserScratch("rpf-547");
+  const python = executable("RPF209_PYTHON");
+  const flags = ["-E", "-S", "-B", "-X", "utf8"];
+  const setup = run(python, [...flags, "-c",
+    "import sys\nfrom ci.test_config_center_save_evidence import request_fixture\nrequest_fixture(sys.argv[1])", scratch]);
+  assert.equal(setup.exit, 0, setup.stderr);
+  const original = async name => {
+    const file = join(scratch, "request", name);
+    return { file, hash: digest(await readFile(file)) };
+  };
+  const record = await original("record.json"), note = await original("handoff.txt");
+  const intent = await original("intent.json"), snapshot = await original("snapshot.json");
+  const receive = [...flags, "-m", "integrations.config_center.save_followup", "--receive", record.hash, note.hash,
+    "--files", record.file, note.file];
+  const request = run(python, [...receive, "--print-request", "B", "zh-CN"]);
+  assert.equal(request.exit, 2);
+  assert.equal(request.stderr, "");
+  const server = await serveFixture(t, build, changingCapability());
+  const tab = await evidenceBrowser(t, executable("RPF209_BROWSER"), scratch, downloads, server);
+  const { evaluate, visit, click, page } = tab;
+  const wait = label => until(label, () => tab.hasText(label));
+  const fill = async (name, value) => {
+    await evaluate("document.querySelector('[name=" + name + "]').select();true");
+    await page("Input.insertText", { text: value });
+  };
+  await visit(server.origin + route);
+  await until("config panel", () => evaluate("!!document.querySelector('#ca-config-save')"));
+  await click("#ca-config-save > summary", "Check a ConfigCenter save");
+  await click("#ca-config-save button", "Find requested files");
+  const calls = server.requests.length;
+  await fill("requestedList", request.stdout.replaceAll("\r\n", "\n"));
+  const { root: dom } = await page("DOM.getDocument");
+  const { nodeId } = await page("DOM.querySelector", { nodeId: dom.nodeId, selector: "[name=finderFiles]" });
+  await page("DOM.setFileInputFiles", { nodeId, files: [intent.file, snapshot.file, note.file, record.file] });
+  await wait("B · Found 2 / 2");
+  await wait("Follow-up #1 · Follow-up #2");
+  const buttons = ".ca-finder-results .ca-save-copy";
+  assert.equal(await evaluate("document.querySelectorAll('.ca-save-copy').length"), 0);
+  await evaluate("document.querySelector('[name=checkRequest]').click();true");
+  await fill("finder-record", "f".repeat(64));
+  await fill("finder-handoff", note.hash);
+  await wait("List, digests or originals disagree.");
+  await fill("finder-record", record.hash);
+  await wait("Listed roles match the reference material.");
+  const copies = [];
+  for (const [number, name, file] of [[1, "intent", intent], [2, "follow-up-1", snapshot]]) {
+    const saved = "runproof-B-" + name + "-" + file.hash + ".json";
+    copies.push(await tab.download("Save copy #" + number, saved, file.hash, 0, saved, buttons));
+  }
+  const checked = run(python, [...receive, ...copies]);
+  assert.equal(checked.exit, 0, checked.stderr);
+  const result = JSON.parse(checked.stdout);
+  assert.equal(result.recordAction, "MATCHED");
+  assert.deepEqual(result.matched.filter(m => m.sha256 === snapshot.hash).map(m => m.slot), [1, 2]);
+  assert.equal(server.requests.length, calls);
+  assert.deepEqual(tab.events.filter(e => ["ExternalRequest", "Runtime.exceptionThrown"].includes(e.method)), []);
+  t.diagnostic("RPF-547 terminal list located two originals in the browser and replayed both snapshot references");
 });
 
 test("a ConfigCenter handoff is rechecked before the receiver compares added evidence", { timeout: 90000 }, async t => {

@@ -328,6 +328,44 @@ def _folder_hint(reason, zh):
     return ""
 
 
+# Keep the clipboard text identical to supplementRequest.ts. Only trusted pins and
+# fixed slot names may appear, never paths, input content or a business decision.
+def _request_text(result, record_pin, handoff_pin, side, locale):
+    zh = locale == "zh-CN"
+    names = {
+        "record": ("调查记录", "Review record"), "handoff": ("交接说明", "Handoff"),
+        "intent": ("原意图", "Intent"), "snapshot": ("原快照", "Original snapshot"), "followUp": ("补件", "Follow-up"),
+    }
+    groups = {}
+    for item in result.get("missing", []):
+        name = names[item["role"]][0 if zh else 1]
+        if "slot" in item:
+            name += f" #{item['slot']}"
+        groups.setdefault(item["sha256"], []).append(name)
+    if not groups:
+        return ""
+    scope = sha256(f"{record_pin}:{handoff_pin}".encode("ascii")).hexdigest()
+    if result["reason"] == "MISSING_ANCHORS":
+        heading = "请先补交以下材料" if zh else "Please send these files first"
+    else:
+        heading = "请按指纹各补交一份原件" if zh else "Please send one original per digest"
+    lines = [f"RunProof · {side} · {heading} (SHA-256)"]
+    for pin, roles in groups.items():
+        lines.append(("待补 " if zh else "Needed ") + " · ".join([*roles, pin]))
+    lines.append(("调查标识" if zh else "Review ID") + " · " + scope)
+    return "\n".join(lines)
+
+
+def _print_request(result, record_pin, handoff_pin, side, locale):
+    text = _request_text(result, record_pin, handoff_pin, side, locale)
+    if text:
+        print(text)
+    else:
+        notice = ("未生成清单。请用 --summary 核对原件和状态。" if locale == "zh-CN" else
+                  "No list produced. Check the originals and status with --summary.")
+        print(notice, file=sys.stderr)
+
+
 def _file_summary(result, locale, *, paths=()):
     zh = locale == "zh-CN"
     labels = {"intent": "原意图", "snapshot": "原快照", "record": "调查记录", "handoff": "交接说明",
@@ -388,6 +426,8 @@ def main(argv=None):
     parser.add_argument("--follow-up", action="append", nargs=2, metavar=("FILE", "SHA256"),
                         help="supply 1 to 8 readbacks in order with independent digests")
     parser.add_argument("--summary", choices=tuple(SUMMARY))
+    parser.add_argument("--print-request", action=Once, nargs=2, metavar=("GROUP", "LANG"),
+                        help="with --receive, print only the web missing-file list for A or B in zh-CN or en-US")
     exchange = parser.add_mutually_exclusive_group()
     exchange.add_argument("--save-record", action=Once, type=Path, help="create a new portable review record")
     exchange.add_argument("--check-record", action=Once, nargs=2, metavar=("FILE", "SHA256"),
@@ -404,6 +444,12 @@ def main(argv=None):
     sources.add_argument("--folder", action=Once, type=Path,
                          help="with --receive, recheck one flat folder of up to 16 evidence files")
     args = parser.parse_args(argv)
+    if args.print_request:
+        side, locale = args.print_request
+        if side not in ("A", "B") or locale not in SUMMARY:
+            parser.error("--print-request requires A or B and zh-CN or en-US")
+        if not args.receive or args.summary or args.append_snapshot or args.save_as:
+            parser.error("--print-request requires --receive without --summary, --append-snapshot or --save-as")
     if (args.append_snapshot and not args.receive) or (args.save_as and not args.append_snapshot):
         parser.error("--append-snapshot requires --receive and --save-as requires --append-snapshot")
     if args.receive:
@@ -445,7 +491,10 @@ def main(argv=None):
             print("单组用 --folder 指向原件目录。对照包请用 review_diff 分别选择 A 和 B。" if zh else
                   "Use --folder for a single set. For a comparison, select A and B separately with review_diff.",
                   file=sys.stderr)
-    print(json.dumps(result, sort_keys=True))
+    if args.print_request:
+        _print_request(result, *args.receive, *args.print_request)
+    else:
+        print(json.dumps(result, sort_keys=True))
     return EXIT[result["status"]]
 
 

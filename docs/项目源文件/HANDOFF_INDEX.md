@@ -4,6 +4,10 @@
 
 ## 原件与回归对照
 
+[RPF-547](https://github.com/MyKr-YSteinsK/runproof/issues/436) 的 `.local/rpf-547/` 中，`before.json`、`actual-before.log` 对照原终端和实测网页清单。用 `expected.json`、`baseline.json`、`current.json` 核对 192 种状态，`prior.json` 与 `current-legacy.json` 对照 38 条旧命令。 `receive.log` 和 `handoff-1bMFsA/found-small.png` 记录 A 组实测，`isolated-recipient.log` 记录 B 组从选件到进程退出。启动、原长流程或 Windows 浏览器退出超时的尝试见 `browser2.log`、`browser3.log`、`isolated2.log`、`isolated3.log`，未计通过。
+
+[RPF-534～546](../project/CURRENT_STATE.md#rpf-546) 的提交与检查见 `.local/rpf-546/delivery.json`，逐件摘要见 `evidence-index.json`。从 `.local/rpf-542/round1/openjiuwen-move/rounds/compare.html` 查 B12。`rpf-546/actual-site.log` 核对完整包服务、网页下载和包内 Python，`handoff-p0k44j/` 保存实际画面。两种接收目录的 66 条命令见 `proof-local-1/`。
+
 [RPF-546](https://github.com/MyKr-YSteinsK/runproof/issues/435) 的 `.local/rpf-546/` 中，`before.log` 记录两个下载入口和零个接收入口。`focused.log` 核对 200 份原件和拒收情形，`browser.log` 复查标准库新生成的文件、颠倒和中断读取。`screen.log` 与 `handoff-QLEDl7/` 记录 RPF-542 的 openJiuwen 文件在中英文工作台上的正常与反向结果。 导出、接收和原六题的浏览器回归见 `related.log`，360 项网页测试见 `web.log`。
 
 [RPF-545](https://github.com/MyKr-YSteinsK/runproof/issues/434) 的 `.local/rpf-545/` 中，`vitest.log`、`admission.log` 核对 100 组前后规则的网页和数据，`focused.log` 核对单件与误用。Windows 在文件断言通过后多次出现浏览器退出超时，保留原日志。原测试以 Node 单进程模式复跑通过，见 `browser3.log`。

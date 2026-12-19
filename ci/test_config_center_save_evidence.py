@@ -657,6 +657,19 @@ class ConfigCenterHandoffTests(unittest.TestCase):
         self.assertIn("--handoff-sha256 requires --handoff", errors.getvalue())
 
 
+def request_fixture(root):
+    """Synthetic originals for the browser-to-terminal handoff, with one repeated reference."""
+    folder = Path(root) / "request"
+    folder.mkdir()
+    intent, snapshot = observations()
+    intent_pin = write_json(folder / "intent.json", intent)
+    snapshot_pin = write_json(folder / "snapshot.json", snapshot)
+    note = verified_handoff(inspect_save(intent), 1, intent_pin, None)
+    (folder / "handoff.txt").write_bytes(handoff_text(note).encode("ascii"))
+    record = save_followup.review(note, folder / "intent.json", None, [(folder / "snapshot.json", snapshot_pin)] * 2)
+    write_json(folder / "record.json", record)
+
+
 class ConfigFollowUpTests(unittest.TestCase):
     def setUp(self):
         temp = TemporaryDirectory()
@@ -833,6 +846,82 @@ class ConfigFollowUpTests(unittest.TestCase):
         with redirect_stdout(StringIO()) as out, redirect_stderr(StringIO()) as err:
             code = save_followup.main(args)
         return code, json.loads(out.getvalue()), err.getvalue()
+
+    def request_output(self, pins, files, *options, side="A", locale="zh-CN"):
+        args = ["--receive", *pins, "--print-request", side, locale, *options]
+        if files:
+            args.extend(["--files", *map(str, files)])
+        with redirect_stdout(StringIO()) as out, redirect_stderr(StringIO()) as err:
+            code = save_followup.main(args)
+        return code, out.getvalue(), err.getvalue()
+
+    def test_terminal_request_merges_all_snapshot_references_without_exposing_local_names(self):
+        self.args = self.base(self.good)
+        pins, files = self.reception([self.later, self.good, self.later], "private-调查.json")
+        extra = self.folder / "private-note.txt"
+        extra.write_bytes(b"unused")
+        scope = sha256(":".join(pins).encode()).hexdigest()
+        original = sha256(files[4].read_bytes()).hexdigest()
+        later = sha256(files[3].read_bytes()).hexdigest()
+        expected = (f"RunProof · B · 请按指纹各补交一份原件 (SHA-256)\n待补 原意图 · {self.intent_pin}\n"
+                    f"待补 原快照 #0 · 补件 #2 · {original}\n待补 补件 #1 · 补件 #3 · {later}\n调查标识 · {scope}\n")
+        selected = [extra, files[1], files[0]]
+        self.assertEqual(self.request_output([p.upper() for p in pins], selected, side="B"), (2, expected, ""))
+        selected.append(files[5])
+        expected = expected.replace(f"待补 补件 #1 · 补件 #3 · {later}\n", "")
+        self.assertEqual(self.request_output(pins, selected, side="B"), (2, expected, ""))
+
+    def test_terminal_request_only_lists_pinned_anchors_until_both_are_present(self):
+        pins, files = self.reception([self.good])
+        scope = sha256(":".join(pins).encode()).hexdigest()
+        first = "RunProof · A · Please send these files first (SHA-256)\n"
+        record = "Needed Review record · " + pins[0] + "\n"
+        handoff = "Needed Handoff · " + pins[1] + "\n"
+        end = "Review ID · " + scope + "\n"
+        for selected, lines in (([], record + handoff), (files[:1], handoff), (files[1:], record)):
+            self.assertEqual(self.request_output(pins, selected, locale="en-US"), (2, first + lines + end, ""))
+        other = ["f" * 64, pins[1]]
+        _, changed, _ = self.request_output(other, [], locale="en-US")
+        self.assertNotIn(scope, changed)
+        self.assertNotIn(self.intent_pin, changed)
+
+    def test_terminal_request_never_prints_a_list_for_invalid_complete_or_extra_only_selections(self):
+        pins, files = self.reception([self.good])
+        conflict, disputed = self.reception([self.good, self.undo], "disputed.json")
+        for expected, args, chosen in ((0, pins, files), (2, conflict, disputed),
+                                       (2, pins, [*files, files[0]]), (3, [pins[0], pins[0]], files),
+                                       (3, ["not-a-pin", pins[1]], [])):
+            code, text, note = self.request_output(args, chosen)
+            self.assertEqual((code, text), (expected, ""))
+            self.assertIn("--summary", note)
+        files[0].write_bytes(b"{}")
+        invalid = [sha256(files[0].read_bytes()).hexdigest(), pins[1]]
+        self.assertEqual(self.request_output(invalid, files)[:2], (3, ""))
+
+    def test_terminal_request_checks_folder_stability_and_disallows_ambiguous_or_writing_options(self):
+        pins, files = self.reception([self.good])
+        files[2].unlink()
+        folder = ("--folder", str(self.folder))
+        self.assertEqual(self.request_output(pins, [], *folder), self.request_output(pins, files[:2] + files[3:]))
+        original = save_followup.receive
+        def interrupt(*args, **kwargs):
+            result = original(*args, **kwargs)
+            self.assertTrue(result["missing"])
+            files[2].write_bytes(b"late file")
+            return result
+        with patch.object(save_followup, "receive", side_effect=interrupt) as received:
+            self.assertEqual(self.request_output(pins, [], *folder)[:2], (3, ""))
+            received.assert_called_once()
+        for extra in [("--summary", "zh-CN"), ("--print-request", "A", "zh-CN"),
+                      ("--append-snapshot", str(files[3]), "b"*64, "--save-as", str(self.folder / "new"))]:
+            with self.assertRaises(SystemExit):
+                self.request_output(pins, [], *extra)
+        for side, locale in (("A B", "en-US"), ("C", "zh-CN"), ("A", "zh")):
+            with self.assertRaises(SystemExit):
+                self.request_output(pins, [], side=side, locale=locale)
+        with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+            save_followup.main(["--print-request", "B", "zh-CN"])
+        self.assertFalse((self.folder / "new").exists())
 
     def test_receive_config_record_rebuilds_order_and_reuses_one_copy(self):
         pins, files = self.reception([self.good, self.later, self.later])
