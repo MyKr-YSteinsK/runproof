@@ -169,7 +169,7 @@ if (complete) {
     entry + "competition_agent_verify_file.py", entry + "competition_agent_investigate.py",
     entry + "timeout_jiuwen.py", entry + "policy_evaluation.py", entry + "timeout_experiment.py", entry + "timeout_demo.py"]);
   const configVerifier = ["demo/config_save_comparison.py",
-    ...["save_evidence", "save_handoff", "save_followup", "review_diff", "web_verify"].map(name => "integrations/config_center/" + name + ".py")];
+    ...["save_evidence", "save_handoff", "save_followup", "review_diff", "review_practice", "web_verify"].map(name => "integrations/config_center/" + name + ".py")];
   const batchVerifier = [
     ...refundVerifier,
     ...tracked("integrations/openjiuwen").filter(name => name.endsWith(".py")),

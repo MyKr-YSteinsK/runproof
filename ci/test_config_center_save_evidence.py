@@ -1742,6 +1742,123 @@ class ConfigFollowUpTests(unittest.TestCase):
             self.assertIn("--follow-up", err.getvalue())
 
 
+class ConfigReviewPracticeTests(unittest.TestCase):
+    def setUp(self):
+        from integrations.config_center import review_practice
+        self.root = Path(self.enterContext(TemporaryDirectory())).resolve()
+        self.enterContext(patch.object(review_practice, "ROOT", self.root))
+        self.practice = review_practice.main
+        self.output = self.root / ".local" / "two reviews"
+        self.kit = self.root / "web/src/features/effectwitness/seriesPractice.json"
+        self.kit.parent.mkdir(parents=True)
+        self.kit.write_bytes((Path(__file__).resolve().parents[1] / "web/src/features/effectwitness/seriesPractice.json").read_bytes())
+
+    def exercise(self, mode="--run", code=2, *, path=None, locale="zh-CN"):
+        with redirect_stdout(StringIO()) as out, redirect_stderr(StringIO()) as err:
+            result = self.practice([mode, str(path or self.output), "--summary", locale])
+        self.assertEqual(result, code, err.getvalue())
+        data = json.loads(out.getvalue())
+        if code == 3:
+            self.assertEqual(data["status"], "REJECTED")
+            self.assertNotIn("report", data)
+            self.assertNotIn("MATCHED", err.getvalue())
+        return data, err.getvalue()
+
+    def contents(self, folder):
+        return {f.relative_to(folder).as_posix(): f.read_bytes() for f in folder.rglob("*") if f.is_file()}
+
+    def test_config_practice_recomputes_the_only_different_snapshot_and_finds_a_repeated_success(self):
+        actual, zh = self.exercise()
+        self.assertEqual((actual["status"], actual["reportAction"]), ("NEEDS_REVIEW", "SAVED"))
+        self.assertEqual(actual["reportSha256"], "3da42c8948fb79e80af7435fb98509118370b306e9bd7724f559c7fc5b2e3247")
+        report = actual["report"]
+        self.assertEqual((report["requestNumber"], report["differentSlots"]), ("CHECKOUT-71", [1]))
+        before, after = report["before"], report["after"]
+        self.assertEqual((before["reason"], after["status"]), ("CONTRADICTORY_EVIDENCE", "CONFIRMED_COMMITTED"))
+        self.assertEqual(before["rows"][-1]["snapshotSha256"], after["rows"][-1]["snapshotSha256"])
+        self.assertEqual(after["rows"][-1]["duplicateOf"], 1)
+        items = self.contents(self.output)
+        self.assertEqual(len(items), 10)
+        self.assertEqual(items["A/follow-up-2.json"], items["B/follow-up-1.json"])
+        self.assertEqual(sha256(items["difference.json"]).hexdigest(), actual["reportSha256"])
+        checked, en = self.exercise("--verify", locale="en-US")
+        self.assertEqual(checked, actual | {"reportAction": "MATCHED"})
+        for msg in (zh, en):
+            for pin in (actual["reportSha256"], before["recordSha256"], after["recordSha256"], report["handoffSha256"]):
+                self.assertIn(pin, msg)
+        self.assertIn("暂停", zh)
+        self.assertIn("Pause", en)
+        second = self.output.with_name("again")
+        self.exercise(path=second)
+        self.assertEqual(self.contents(second), items)
+        for side, group in (("A", before), ("B", after)):
+            replay = save_followup.receive_folder(group["recordSha256"], report["handoffSha256"], self.output / side)
+            self.assertEqual((replay["recordAction"], replay["status"]), ("MATCHED", group["status"]))
+
+    def test_config_practice_never_repairs_tampering_or_accepts_substituted_reviews(self):
+        self.exercise()
+        original = self.contents(self.output)
+        for name in ("difference.json", "A/follow-up-1.json", "B/record.json"):
+            member = self.output / name
+            member.write_bytes(original[name] + b" ")
+            self.exercise("--verify", 3)
+            self.assertEqual(member.read_bytes(), original[name] + b" ")
+            member.unlink()
+            self.exercise("--verify", 3)
+            self.assertFalse(member.exists())
+            member.write_bytes(original[name])
+        for directory in (self.output, self.output / "A", self.output / "B"):
+            extra = directory / "extra"
+            extra.mkdir()
+            self.exercise("--verify", 3)
+            extra.rmdir()
+        a = self.output / "A"
+        a.rename(self.output.with_name("kept"))
+        a.mkdir()
+        for f in (self.output / "B").iterdir():
+            (a / f.name).write_bytes(f.read_bytes())
+        self.exercise("--verify", 3)
+
+    def test_config_practice_stops_on_shared_files_and_changes_during_recheck(self):
+        from integrations.config_center import review_practice
+        self.exercise()
+        report = self.output / "difference.json"
+        first = report.read_bytes()
+        link = self.output.parent / "another-report"
+        link.hardlink_to(report)
+        self.exercise("--verify", 3)
+        self.assertEqual(link.read_bytes(), first)
+        link.unlink()
+        reader = review_practice.read_saved_file
+
+        def change_after_read(path, maximum):
+            content = reader(path, maximum)
+            if path == report:
+                report.write_bytes(content + b" ")
+            return content
+
+        with patch.object(review_practice, "read_saved_file", change_after_read):
+            response, _ = self.exercise("--verify", 3)
+            self.assertEqual(response["reason"], "RECEIVE_FOLDER_CHANGED")
+        self.assertEqual(report.read_bytes(), first + b" ")
+
+    def test_config_practice_rejects_wrong_locations_changed_exercise_and_reuse(self):
+        self.exercise("--verify", 3)
+        self.assertFalse(self.output.parent.exists())
+        self.exercise(code=3, path=self.root / "other")
+        self.assertFalse((self.root / "other").exists())
+        self.exercise()
+        first = self.contents(self.output)
+        self.exercise(code=3)
+        self.exercise("--verify", 3, path=self.output / "A")
+        self.kit.write_bytes(self.kit.read_bytes().replace(b"CHECKOUT-71", b"CHECKOUT-72", 1))
+        new = self.output.with_name("fresh")
+        self.exercise(code=3, path=new)
+        self.exercise("--verify", 3)
+        self.assertFalse(new.exists())
+        self.assertEqual(self.contents(self.output), first)
+
+
 class ConfigCenterMCPHandoffTests(unittest.TestCase):
     def setUp(self):
         scratch = Path(__file__).resolve().parents[1] / ".local" / "rpf-263"

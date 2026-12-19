@@ -17,6 +17,7 @@ CONFIG_MEMBERS = {f"{prefix}/{name}" for prefix in ("app", "source") for name in
 CONFIG_COMPARISON = {f"{prefix}/demo/config_save_comparison.py" for prefix in ("app", "source")}
 CONFIG_FOLLOWUP = {f"{prefix}/integrations/config_center/save_followup.py" for prefix in ("app", "source")}
 CONFIG_REVIEW_DIFF = {f"{prefix}/integrations/config_center/review_diff.py" for prefix in ("app", "source")}
+CONFIG_PRACTICE = {f"{prefix}/integrations/config_center/review_practice.py" for prefix in ("app", "source")}
 BATCH_COMMANDS = {f"integrations/openjiuwen/{name}.py" for name in (
     "batch_archive", "batch_handoff", "batch_report", "compare_saved_batches", "manual_receipt", "review_batch",
 )}
@@ -125,7 +126,7 @@ def member_admitted(name, mode):
     parts = name.split("/")
     return (not any(p in {"", ".", ".."} or p.startswith(".") for p in parts)
             and (name in EXACT or name in CONFIG_MEMBERS or name in CONFIG_COMPARISON or name in CONFIG_FOLLOWUP
-                 or name in CONFIG_REVIEW_DIFF
+                 or name in CONFIG_REVIEW_DIFF or name in CONFIG_PRACTICE
                  or name in BATCH_MEMBERS or name in WORKSWARM_MEMBERS
                  or name in BRIEF_MEMBERS or name in COMPARISON_MEMBERS or name in (REVIEW_TEMPLATE, VERSION_TEMPLATE, PEER_TEMPLATE)
                  or name in HISTORY_MEMBERS or name in SERIES_MEMBERS or name in ANSWER_MEMBERS or name in PEER_TOOL_MEMBERS
@@ -157,6 +158,13 @@ def check_config_members(files):
         app = files["app/integrations/config_center/review_diff.py"]
         if not app or app != files["source/integrations/config_center/review_diff.py"]:
             raise ValueError("CONFIG_REVIEW_DIFF_SOURCE_MISMATCH")
+    exercise = CONFIG_PRACTICE & files.keys()
+    if exercise or any(b"review_practice" in files.get(prefix + "START_HERE.zh-CN.md", b"") for prefix in ("", "app/")):
+        if not diff or exercise != CONFIG_PRACTICE or digest(files.get(PRACTICE_FILE, b"")) != PRACTICE_SHA256:
+            raise ValueError("CONFIG_PRACTICE_MEMBERS")
+        app = files["app/integrations/config_center/review_practice.py"]
+        if not app or app != files["source/integrations/config_center/review_practice.py"]:
+            raise ValueError("CONFIG_PRACTICE_SOURCE_MISMATCH")
     pair = CONFIG_COMPARISON & files.keys()
     if pair or any(b"demo.config_save_comparison" in files.get(prefix + "START_HERE.zh-CN.md", b"")
                    for prefix in ("", "app/")):
@@ -526,6 +534,25 @@ class AdmissionTests(unittest.TestCase):
             check_config_members(legacy | {"START_HERE.zh-CN.md": b"integrations.config_center.review_diff"})
         with self.assertRaisesRegex(ValueError, "^CONFIG_REVIEW_DIFF_MEMBERS$"):
             check_config_members(dict.fromkeys(CONFIG_MEMBERS | CONFIG_REVIEW_DIFF, b"unchanged"))
+
+    def test_config_practice_requires_both_source_copies_verifiers_and_the_original_exercise(self):
+        tool = "integrations/config_center/review_practice.py"
+        paths = {"app/" + tool, "source/" + tool}
+        legacy = dict.fromkeys(CONFIG_MEMBERS | CONFIG_FOLLOWUP | CONFIG_REVIEW_DIFF, b"verified")
+        check_config_members(legacy)
+        current = legacy | dict.fromkeys(paths, b"practice")
+        current[PRACTICE_FILE] = (Path(__file__).resolve().parents[1] / PRACTICE_FILE.removeprefix("source/")).read_bytes()
+        check_config_members(current)
+        for path in paths:
+            self.assertTrue(member_admitted(path, stat.S_IFREG | 0o644))
+            with self.assertRaisesRegex(ValueError, "CONFIG_PRACTICE_SOURCE_MISMATCH"):
+                check_config_members(current | {path: b"changed"})
+        for missing in (paths, CONFIG_REVIEW_DIFF, {PRACTICE_FILE}, *({p} for p in paths)):
+            with self.assertRaisesRegex(ValueError, "CONFIG_PRACTICE"):
+                check_config_members({k: v for k, v in current.items() if k not in missing}
+                                     | {"app/START_HERE.zh-CN.md": b"review_practice"})
+        with self.assertRaisesRegex(ValueError, "CONFIG_PRACTICE"):
+            check_config_members(current | {PRACTICE_FILE: b"changed"})
 
     def test_config_comparison_requires_both_copies_when_the_guide_uses_it(self):
         legacy = dict.fromkeys(CONFIG_MEMBERS, b"unchanged")

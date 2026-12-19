@@ -48,6 +48,7 @@ SOURCES = (
     "demo/rpf133_offline.py", "demo/rehearsal_brief.py", "demo/rpf-133/index.html",
     "integrations/config_center/save_evidence.py", "integrations/config_center/save_handoff.py",
     "integrations/config_center/save_followup.py", "integrations/config_center/review_diff.py",
+    "integrations/config_center/review_practice.py",
     *(f"integrations/jiuwenswarm/{name}" for name in (
         "__init__.py", "config_save.py", "mcp_readonly.py", "prepare_config_save.py", "prepare_saved_batch.py",
         "prepare_series.py", "probe_saved_batch.py", "recorded_sources.py",
@@ -278,6 +279,15 @@ def _technical_guide(result, commit):
 | 原请求 | 处置 | 保存前／原请求生成／快照版本 | 依据 | 原件 |
 | --- | --- | --- | --- | --- |
 {config_table}
+
+从解压根开始。还没有自己的材料时，可先用内置的 CHECKOUT-71 做一次合成练习。将 `$py` 设为已核对的 CPython 绝对路径，选一个尚不存在的输出目录。无需启动服务。
+
+```powershell
+& $py -E -S -B -X utf8 -m integrations.config_center.review_practice --run .local/check-save --summary zh-CN 1>$null
+& $py -E -S -B -X utf8 -m integrations.config_center.review_practice --verify .local/check-save --summary zh-CN 1>$null
+```
+
+第一条会生成 A、B 两个目录和 `difference.json`。第二条从内置原件重算并核对十份文件。两次均应退出 2。A 先收到回滚证据再收到成功快照，B 两次都是同一份成功快照。最后一份相同，不能抹去第 1 份的差异。保留两组原件并暂停写入。退出 3 时检查目录和文件，不要覆盖已有材料。
 
 接收同一笔配置调查时，给它单独建一个目录。放入调查记录 JSON、交接说明、意图和相关快照，文件名和顺序不限。相同内容只需放一份。目录只放普通文件，最多 16 份，每份不超过 32 KiB。把 `$py` 设为已核对的 CPython 绝对路径，`$incoming` 指向这个目录，`$recordPin` 和 `$handoffPin` 分别是独立取得的调查记录与说明文件 SHA-256。
 

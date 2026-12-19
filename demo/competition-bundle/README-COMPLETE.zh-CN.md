@@ -156,6 +156,15 @@ $reviewPin = Read-Host 'review.json SHA-256'
 
 ## 核对 ConfigCenter 保存
 
+从本包的 `app/` 目录开始。还没有材料时，可先用内置的 CHECKOUT-71 做一次合成练习。将 `$py` 设为已核对的 CPython 绝对路径，选一个尚不存在的输出目录。无需启动服务。
+
+```powershell
+& $py -E -S -B -X utf8 -m integrations.config_center.review_practice --run .local/check-save --summary zh-CN 1>$null
+& $py -E -S -B -X utf8 -m integrations.config_center.review_practice --verify .local/check-save --summary zh-CN 1>$null
+```
+
+第一条会生成 A、B 两个目录和 `difference.json`。第二条从内置原件重算并核对十份文件。两次均应退出 2。A 先收到回滚证据再收到成功快照，B 两次都是同一份成功快照。最后一份相同，不能抹去第 1 份的差异。保留两组原件并暂停写入。退出 3 时检查目录和文件，不要覆盖已有材料。
+
 本机页面启动后，打开 `http://127.0.0.1:4187/effectwitness/workbench?view=config`，也可在证据工作台点「核对 ConfigCenter 保存」。不需要查找 Agent 会话。切换任务会清空选择，先另存所需结果。
 
 - 手里有一份调查记录时选「接收调查」。先填记录和交接说明的两串可信指纹，选齐原件再点「从原件重算」。重算一致仍要看是否有冲突或缺少读回。

@@ -1875,6 +1875,36 @@ python -B -m runtime.runproof_runtime --agent-profile incident-remediation-agent
 
 终端可直接使用可信交接中的 64 位十六进制指纹。PowerShell 的 `Get-FileHash` 常显示大写，网页通常显示小写，两种写法都可粘贴到相应参数。 [RPF-276](https://github.com/MyKr-YSteinsK/runproof/issues/165)
 
+### 第一次复核配置保存
+
+在仓库根、离线复核包的解压根或完整网页包的 `app/` 里打开 PowerShell。练习重组[三批交班](#三批交班练习与独立核验)的 CHECKOUT-71 原件，补件顺序由练习指定。将 `$py` 设为已核对的 CPython 绝对路径，选一个尚不存在的输出目录。无需启动服务。
+
+```powershell
+& $py -E -S -B -X utf8 -m integrations.config_center.review_practice --run .local/check-save --summary zh-CN 1>$null
+& $py -E -S -B -X utf8 -m integrations.config_center.review_practice --verify .local/check-save --summary zh-CN 1>$null
+```
+
+第一条会生成 A、B 两个目录和 `difference.json`。第二条从内置原件重算并核对十份文件。两次均应退出 2。A 先收到回滚证据再收到成功快照，B 两次都是同一份成功快照。最后一份相同，不能抹去第 1 份的差异。保留两组原件并暂停写入。退出 3 时检查目录和文件，不要覆盖已有材料。
+
+`SAVED` 代表练习文件已写好，`MATCHED` 代表复核时文件与重算结果相同。两者都没有执行配置保存。上面的 `1>$null` 隐藏了机器可读的 JSON，去掉它就能同时看到报告。
+
+| 想亲自确认什么 | 查看哪一份 |
+| --- | --- |
+| 两组最后一次读回相同吗 | `A/follow-up-2.json` 和 `B/follow-up-1.json` 的原始字节相同。B 的第二次引用仍用第一份副本。 |
+| 第一次分歧在哪里 | 对照 `A/follow-up-1.json` 与 `B/follow-up-1.json`。A 有回滚证据，B 有成功回执。 |
+| 已有核验器也能得出同样结论吗 | 运行下面的普通对照命令，用固定练习的四串指纹复核。换成别人的文件时必须重新从可信渠道取得各自的指纹。 |
+
+```powershell
+$dir = '.local/check-save'
+$handoffPin = '5fe82ec3df17f3cd89a5aac4b22e4dfcbdeb0ff2fb64104c2f9ae0a819f5f588'
+$pinA = '87955acaa1ffe704b152701cadb035062fb1c6b009d4416aa5bdfb76f1f84c4c'
+$pinB = '8b23f05ec1f094e62701017a262683c71e55734c3cf176a060d7a03d3e7823f9'
+$reportPin = '3da42c8948fb79e80af7435fb98509118370b306e9bd7724f559c7fc5b2e3247'
+& $py -E -S -B -X utf8 -m integrations.config_center.review_diff --handoff-sha256 $handoffPin --before $pinA "$dir/A" --after $pinB "$dir/B" --check-report "$dir/difference.json" $reportPin --summary zh-CN 1>$null
+```
+
+预期显示 `MATCHED`、首次不同 #1，退出 2。也可在[工作台](#从工作台核对配置保存)先接收 A 的五份原件，填 A 和交接说明的指纹。重算后点「对照另一份调查」，选 B 的四份原件并填 B 的指纹。报告单独选择。练习不会读取其他请求的业务库或联系 Agent。
+
 ### 从工作台核对配置保存
 
 按[启动说明](#本地-reference-agent)运行源码或完整网页包。打开本机 `http://127.0.0.1:4187/effectwitness/workbench?view=config`，也可在证据工作台点「核对 ConfigCenter 保存」。核对文件不需要 Agent 会话，即便会话查询失败也能单独尝试。历史静态包没有此入口。

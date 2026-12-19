@@ -4266,6 +4266,15 @@ class CompetitionStartupTests(unittest.TestCase):
                 rejected = subprocess.run(args, cwd=stage, capture_output=True, timeout=30)
                 self.assertEqual(rejected.returncode, 3)
                 self.assertEqual(strict(rejected.stdout)["reason"], "BRIEF_COMPARISON_FACTS")
+        for flag, action in (("--run", "SAVED"), ("--verify", "MATCHED")):
+            command = [sys.executable, "-E", "-S", "-B", "-m", "integrations.config_center.review_practice",
+                       flag, ".local/check-save"]
+            check = subprocess.run(command, cwd=stage, capture_output=True, timeout=15)
+            self.assertEqual(check.returncode, 2, check.stderr)
+            result = strict(check.stdout)
+            self.assertEqual(result["reportAction"], action)
+            self.assertEqual(result["report"]["differentSlots"], [1])
+            self.assertEqual(result["status"], "NEEDS_REVIEW")
         for module, option in (
             ("demo.check_competition", "--verify-replay"),
             ("integrations.jiuwenswarm.prepare_config_save", "--save-entry"),
@@ -4291,6 +4300,8 @@ class CompetitionStartupTests(unittest.TestCase):
         guide = competition_review_package._technical_guide({"openjiuwen": refund, "configcenter": config}, "b" * 40)
         for cmd in competition_review_package.REPLY_COMMANDS:
             self.assertIn(cmd, guide)
+        for action in ("--run", "--verify"):
+            self.assertIn(f"integrations.config_center.review_practice {action} .local/check-save", guide)
         self.assertIn(refund["run_id"], guide)
         self.assertIn(refund["report_sha256"], guide)
         self.assertIn(config["comparison_sha256"], guide)

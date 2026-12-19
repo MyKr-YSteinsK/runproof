@@ -4,7 +4,9 @@
 
 ## 原件与回归对照
 
-[RPF-557](https://github.com/MyKr-YSteinsK/runproof/issues/446) 的 `.local/rpf-557/` 保留 `before.log` 和 `before-package.log` 的会话查询错误。`walk2.log`、`handoff-GwqU3J/result.json` 记录直达核验的四次本机请求和错误恢复。`handoff-GwqU3J/conflict-cn.png` 对照原件吻合和证据冲突。`browser.log`、`full.log`、`recorded-browser.log` 分别复核工作台、原调查入口与历史静态包。
+[RPF-558](https://github.com/MyKr-YSteinsK/runproof/issues/447) 的 `.local/rpf-558/` 中，`control2.py`、`control.json` 记录三种来源的样本检查和原命令对照。`source.json` 保存 28 条实际命令、返回值与十份文件摘要，含换件、缺件和两边都用 B 的反例。`source 双组/` 可按[练习步骤](RUNBOOK.md#第一次复核配置保存)复核。
+
+[RPF-557](https://github.com/MyKr-YSteinsK/runproof/issues/446) 的 `.local/rpf-557/` 保留 `before.log` 和 `before-package.log` 的会话查询错误。`walk2.log`、`handoff-GwqU3J/result.json` 记录直达核验的四次本机请求和错误恢复。`handoff-GwqU3J/conflict-cn.png` 对照原件吻合和证据冲突。`browser.log`、`full.log`、`recorded-browser.log` 分别复核工作台、原调查入口与历史静态包。`delivery.json` 与 `evidence-index.json` 汇总 RPF-555～557 的本机结果、两份交接包和同一提交的三份覆盖原件。完整包实测图在 `handoff-SZRWFe/desk-cn.png`。
 
 [RPF-556](https://github.com/MyKr-YSteinsK/runproof/issues/445) 的 `.local/rpf-556/` 中，`before-record.log` 与 `before-handoff.log` 复现文件指纹填错栏后的错名下载。修复后的 `after-record.log` 与 `after-handoff.log` 记录单件下载、换件拒绝和零请求。对照图见 `handoff-y27eoA/refused-cn.png`。最终 `states.log` 核对原来 192 组选择，`lists.log` 复测误选清单。`roles.json` 覆盖 44 组双语角色对照和每组两个副本，16 次保留原始字节，72 次拒绝错件。整理后原程序复测见 `final-record.log`、`final-handoff.log`。
 
