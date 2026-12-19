@@ -1,5 +1,6 @@
 """Independently recheck one sealed interactive refund session using only the standard library."""
 import argparse
+from copy import deepcopy
 from hashlib import sha256
 from pathlib import Path
 import re
@@ -130,7 +131,7 @@ def private_index(report):
     keys = ("turn", "session_id", "question_id", "events_sha256", "receipts_after_close", "refused_config_proposal")
     return {"schema": "runproof-refund-index/v1", "run_id": report["run_id"],
             "manifest_sha256": report["manifest_sha256"], "questions_sha256": digest(task),
-            "turns": [{**{key: row[key] for key in keys}, "facts": facts[row["question_id"]]}
+            "turns": [{**{key: deepcopy(row[key]) for key in keys}, "facts": facts[row["question_id"]]}
                       for row in report["cases"]]}
 
 

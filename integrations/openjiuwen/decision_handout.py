@@ -1,5 +1,6 @@
 """Public decision handouts, strict input and exclusive output. No case records or answer key."""
 
+from copy import deepcopy
 from hashlib import sha256
 import os
 from pathlib import Path
@@ -45,14 +46,19 @@ def wording():
 
 
 def refund_task(questions):
-    return {"schema": REFUND_SCHEMA, "task": TASKS["refund"], "actions": ACTIONS,
+    # Repeated findings can refer to the same template. Copy each row separately.
+    return _refund_document([deepcopy(row) for row in questions])
+
+
+def _refund_document(questions):
+    return {"schema": REFUND_SCHEMA, "task": TASKS["refund"], "actions": ACTIONS.copy(),
             "reply_format": "Return one JSON object mapping every question ID to one action. No other fields.",
             "questions": questions}
 
 
 def read_refunds(data, raw):
     rows = data.get("questions")
-    if not isinstance(rows, list) or not 1 <= len(rows) <= 36 or canonical(refund_task(rows)) != raw:
+    if not isinstance(rows, list) or not 1 <= len(rows) <= 36 or canonical(_refund_document(rows)) != raw:
         raise ValueError("INVALID_QUESTIONS")
     allowed = {canonical(facts) for facts in REFUND}
     previous = ""

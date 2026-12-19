@@ -1799,6 +1799,80 @@ class CompetitionStartupTests(unittest.TestCase):
         return {"status": "COMPETITION_SCENARIOS_CHECKED", "openjiuwen": refund,
                 "configcenter": {"cases": rows, "comparison_sha256": "a" * 64}}
 
+    def test_edited_handout_cannot_change_future_questions_or_the_validator(self):
+        from demo import decision_questions as q
+        from integrations.openjiuwen import observation_cards
+
+        source = self.decision_sources()
+        first = q.questions(source)
+        raw = canonical(first)
+        cards = observation_cards.observations(raw)
+        first["questions"][0]["facts"]["note"] = "private"
+        first["tasks"]["save"] = "changed task"
+        first["actions"]["retry"] = "changed action"
+        with self.assertRaisesRegex(ValueError, "INVALID_QUESTIONS"):
+            observation_cards.observations(canonical(first))
+        self.assertEqual(canonical(q.questions(source)), raw)
+        self.assertEqual(observation_cards.observations(raw), cards)
+
+    def test_edited_reviews_cannot_modify_verified_history_or_next_review(self):
+        from demo import decision_questions as q
+        from integrations.openjiuwen import answer_questions
+
+        source = self.decision_sources()
+        original = canonical(source)
+        raw = canonical(q.questions(source))
+        reply = answer_questions.answer(raw, "readback")[0]
+        for assess in (lambda: q.review(source, reply), lambda: q.compare_peers(source, [reply] * 3)):
+            result = assess()
+            before = canonical(result)
+            row = next(case for case in result["cases"] if case["task"] == "refund")
+            row["historical_runs"][0]["receipts_after_close"]["refund"] = 777
+            row["at_decision"]["note"] = "private"
+            self.assertEqual(canonical(source), original)
+            self.assertEqual(canonical(q.questions(source)), raw)
+            self.assertEqual(canonical(assess()), before)
+
+    def test_refund_task_isolates_each_question_even_for_the_same_input_facts(self):
+        from integrations.openjiuwen import decision_handout as q
+
+        shared = {"readback": "unavailable"}
+        source = [{"id": f"{i:024x}", "facts": shared} for i in range(36)]
+        task = q.refund_task(source)
+        raw = canonical(task)
+        task["questions"][0]["facts"]["extra"] = True
+        task["actions"]["hold"] = "changed"
+        self.assertEqual(shared, {"readback": "unavailable"})
+        self.assertEqual(task["questions"][1]["facts"], shared)
+        self.assertEqual(canonical(q.refund_task(source)), raw)
+        self.assertEqual(canonical(q.read_handout(raw, allow_refunds=True)), raw)
+        for bad in (task, q.refund_task([source[0] | {"unexpected": True}])):
+            with self.assertRaisesRegex(ValueError, "INVALID_QUESTIONS"):
+                q.read_handout(canonical(bad), allow_refunds=True)
+
+    def test_refund_private_index_and_public_task_are_independent_snapshots(self):
+        from demo import verify_refunds
+        from integrations.openjiuwen import observation_cards
+
+        report = self.recheck(self.recorded_session())
+        original = canonical(report)
+        index = verify_refunds.private_index(report)
+        saved_index = canonical(index)
+        task = verify_refunds.public_task(report["cases"])
+        raw = canonical(task)
+        index["turns"][0]["receipts_after_close"]["refund"] = 777
+        index["turns"][1]["facts"]["note"] = "private"
+        self.assertEqual(canonical(report), original)
+        self.assertEqual(canonical(task), raw)
+        repeated = [row for row in task["questions"] if row["facts"]["readback"] == "unavailable"]
+        self.assertEqual(len(repeated), 2)
+        repeated[0]["facts"]["note"] = "private"
+        self.assertEqual(repeated[1]["facts"], {"readback": "unavailable"})
+        with self.assertRaisesRegex(ValueError, "INVALID_QUESTIONS"):
+            observation_cards.observations(canonical(task))
+        self.assertEqual(canonical(verify_refunds.public_task(report["cases"])), raw)
+        self.assertEqual(canonical(verify_refunds.private_index(report)), saved_index)
+
     def test_blind_cards_accept_only_existing_public_exercises(self):
         from demo import decision_questions
         from integrations.openjiuwen import decision_handout as q, observation_cards

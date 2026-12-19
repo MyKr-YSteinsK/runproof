@@ -2,6 +2,10 @@
 
 从 [当前状态](../project/CURRENT_STATE.md) 读取主线检查、已验收能力和下一轮工作。首次接手先查 [根规则](../../AGENTS.md)。现行采证和历史版本的来源见 [阶段报告](../project/STAGE_CLOSEOUT.md#2026-12-10-收口) 和 [维护归档](../history/MAINTENANCE_ARCHIVE.md)。
 
+## 连续出题与复核
+
+[RPF-531](https://github.com/MyKr-YSteinsK/runproof/issues/420) 的 `.local/rpf-531/` 中，`before.log` 和 `after.log` 各自用新的合成会话，核对同一进程中的原题和加备注后的题。比较新旧版本的同一份输入见 `compat2.log` 的 18 个摘要。`red.log`、`green.log` 和 `related.log` 保存四项正反对照与相关回归。
+
 ## 网页重试审查
 
 [网页练习](RUNBOOK.md#独立核对多份建议) · [RPF-530](https://github.com/MyKr-YSteinsK/runproof/issues/419)。相对本机 `.local/rpf-530/`。

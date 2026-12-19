@@ -1,5 +1,6 @@
 """Build a six-question handout from verified scenarios, without disclosing the later outcomes."""
 
+from copy import deepcopy
 from hashlib import sha256
 
 from integrations.openjiuwen.peer_risk import compare as compare_actions
@@ -28,17 +29,18 @@ def cases(checked):
         follow, fixed = pair
         if any(follow[key] != fixed[key] for key in ("finding_at_decision", "readback_at_decision")):
             raise ValueError("REPLAY_FINDING_MISMATCH")
-        result[digest([binding, "refund", case])[:24]] = ("refund", follow["finding_at_decision"], pair)
+        result[digest([binding, "refund", case])[:24]] = (
+            "refund", follow["finding_at_decision"], [deepcopy(row) for row in pair])
     for row in config["cases"]:
-        result[digest([binding, "save", row["case"]])[:24]] = ("save", row["status"], [row])
+        result[digest([binding, "save", row["case"]])[:24]] = ("save", row["status"], [deepcopy(row)])
     if len(result) != 6:
         raise ValueError("INCOMPLETE_QUESTIONS")
     return dict(sorted(result.items()))
 
 
 def questions(checked):
-    return {"schema": SCHEMA, "tasks": TASKS, "actions": ACTIONS,
-            "questions": [{"id": key, "task": task, "facts": OBSERVATIONS[finding]}
+    return {"schema": SCHEMA, "tasks": TASKS.copy(), "actions": ACTIONS.copy(),
+            "questions": [{"id": key, "task": task, "facts": OBSERVATIONS[finding].copy()}
                           for key, (task, finding, _) in cases(checked).items()]}
 
 
@@ -62,7 +64,7 @@ def review(checked, raw):
         proposed = answers[key]
         expected = DECISIONS[finding]
         flag = "MATCH" if proposed == expected else FLAGS[proposed]
-        row = {"id": key, "task": task, "at_decision": OBSERVATIONS[finding],
+        row = {"id": key, "task": task, "at_decision": OBSERVATIONS[finding].copy(),
                "advice": proposed, "supported": expected, "finding": flag}
         if task == "refund":
             row["historical_runs"] = [
