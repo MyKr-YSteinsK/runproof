@@ -1170,6 +1170,109 @@ class ConfigFollowUpTests(unittest.TestCase):
             code = review_diff.main(args)
         return code, out.getvalue(), err.getvalue()
 
+    def assert_request_status(self, module, args, expected):
+        with redirect_stdout(StringIO()) as out, redirect_stderr(StringIO()) as err:
+            code = module.main(list(map(str, args)))
+        self.assertEqual((code, out.getvalue(), err.getvalue()),
+                         (2 if expected == "REQUEST_CURRENT" else 3, expected + "\n", ""))
+
+    def test_saved_request_tracks_only_current_missing_roles_and_accepted_text_encodings(self):
+        pins, files = self.reception([self.good, self.good])
+        note = self.folder / "private 清单.txt"
+        args = ["--receive", *pins, "--check-request", "A", note, "--files", *files[:2]]
+        for locale in ("zh-CN", "en-US"):
+            _, text, _ = self.request_output(pins, files[:2], locale=locale)
+            for enc in ("utf-8", "utf-8-sig", "utf-16", "utf-16-be"):
+                raw = ("\t" + text.replace("\n", "\r\n") + "\u3000").encode(enc)
+                if enc == "utf-16-be":
+                    raw = b"\xfe\xff" + raw
+                note.write_bytes(raw)
+                self.assert_request_status(save_followup, args, "REQUEST_CURRENT")
+                self.assertEqual(note.read_bytes(), raw)
+        extra = self.folder / "unrelated"
+        extra.write_bytes(b"file not on the list")
+        self.assert_request_status(save_followup, [*args, extra], "REQUEST_CURRENT")
+        for added in ([files[2]], [files[3]], files[2:4]):
+            self.assert_request_status(save_followup, [*args, *added], "REQUEST_NOT_CURRENT")
+        self.assert_request_status(save_followup, ["--receive", *pins, "--check-request", "B", note,
+                                                   "--files", *files[:2]], "REQUEST_NOT_CURRENT")
+
+    def test_saved_request_rejects_injected_changed_or_rescoped_text_even_if_names_still_match(self):
+        pins, files = self.reception([self.good, self.good])
+        note = self.folder / "old.txt"
+        args = ["--receive", *pins, "--files", *files[:2], "--check-request", "A", note]
+        _, text, _ = self.request_output(pins, files[:2])
+        lines = text.splitlines()
+        for old in ("", "private text\n" + text, "\x1c" + text, text.replace(" · 补件 #2", ""),
+                    text.replace("原意图", "Intent"), text.replace("#1", "#2"), text.replace("\n", "\r"),
+                    "\n".join([lines[0], lines[2], lines[1], lines[3]]), text + "REQUEST_CURRENT"):
+            self.assertNotEqual(old, text)
+            note.write_bytes(old.encode())
+            self.assert_request_status(save_followup, args, "REQUEST_NOT_CURRENT")
+        _, anchors, _ = self.request_output(pins, files[:1])
+        note.write_bytes(anchors.encode())
+        other, _ = self.reception([self.undo], "other.json")
+        # Waiting for exactly the same handoff, but on a different pinned review.
+        self.assert_request_status(save_followup, ["--receive", *other, "--check-request", "A", note,
+                                                   "--files", self.folder / "other.json"], "REQUEST_NOT_CURRENT")
+
+    def test_saved_request_bounds_untrusted_input_and_does_not_follow_linked_or_invalid_files(self):
+        pins, _ = self.reception([self.good])
+        note = self.folder / "private.txt"
+        args = ["--receive", *pins, "--check-request", "B", note]
+        _, text, _ = self.request_output(pins, [], side="B")
+        self.assert_request_status(save_followup, args, "REQUEST_UNAVAILABLE")
+        self.assert_request_status(save_followup, [*args[:-1], self.folder], "REQUEST_UNAVAILABLE")
+        boundary = text.ljust(2048, "\u3000")
+        for raw in (b"\xff", b"\xff\xfeA", boundary.encode() + b" ", b"x" * 10000):
+            note.write_bytes(raw)
+            self.assert_request_status(save_followup, args, "REQUEST_UNAVAILABLE")
+        note.write_bytes(boundary.encode())
+        self.assert_request_status(save_followup, args, "REQUEST_CURRENT")
+        (self.folder / "link").hardlink_to(note)
+        self.assert_request_status(save_followup, args, "REQUEST_UNAVAILABLE")
+        self.assert_request_status(save_followup, ["--receive", pins[0], pins[0], *args[3:]], "EVIDENCE_REJECTED")
+
+    def test_saved_paired_request_changes_group_after_the_first_folder_is_complete(self):
+        a = self.review_folder("left", [self.good])
+        b = self.review_folder("right", [self.good, self.undo])
+        note = self.folder / "check.txt"
+        args = ["--handoff-sha256", self.args[4], "--before", *a, "--after", *b, "--check-request", note]
+        for _, folder in (a, b):
+            (folder / "2.data").unlink()
+        note.write_bytes(self.paired_request(a, b)[1].encode())
+        self.assert_request_status(review_diff, args, "REQUEST_CURRENT")
+        (a[1] / "2.data").write_bytes(self.intent_file.read_bytes())
+        self.assert_request_status(review_diff, args, "REQUEST_NOT_CURRENT")
+        note.write_bytes(self.paired_request(a, b, locale="en-US")[1].encode())
+        self.assert_request_status(review_diff, args, "REQUEST_CURRENT")
+        self.assert_request_status(review_diff, [*args[:2], "--before", *b, "--after", *a, *args[-2:]],
+                                   "REQUEST_NOT_CURRENT")
+        (b[1] / "2.data").write_bytes(self.intent_file.read_bytes())
+        self.assert_request_status(review_diff, args, "REQUEST_NOT_CURRENT")
+        self.assertEqual(self.compare_reviews(a, b)[1]["status"], "NEEDS_REVIEW")
+        (a[1] / "nested").mkdir()
+        self.assert_request_status(review_diff, args, "EVIDENCE_REJECTED")
+
+    def test_saved_request_cannot_write_or_combine_modes(self):
+        target = self.folder / "no-write"
+        a = self.review_folder("a", [self.good])
+        one = ["--receive", a[0], self.args[4], "--check-request", "A", target]
+        pair = ["--handoff-sha256", self.args[4], "--before", *a, "--after", *a, "--check-request", target]
+        for module, base, options in (
+            (save_followup, one, [["--check-request", "B", target], ["--print-request", "A", "en-US"],
+                                  ["--append-snapshot", target, a[0], "--save-as", target]]),
+            (review_diff, pair, [["--check-request", target], ["--print-request", "en-US"],
+                                 ["--save-report", target], ["--check-report", target, a[0]]]),
+        ):
+            for option in [*options, ["--summary", "zh-CN"]]:
+                with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+                    module.main(list(map(str, [*base, *option])))
+        for args in (one[3:], [*one[:4], "C", target]):
+            with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+                save_followup.main(list(map(str, args)))
+        self.assertFalse(target.exists())
+
     def test_paired_request_follows_the_first_incomplete_set_even_with_shared_material(self):
         a = self.review_folder("private-a", [self.good])
         b = self.review_folder("private-b", [self.good, self.later, self.later])

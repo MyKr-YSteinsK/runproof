@@ -366,6 +366,41 @@ def _print_request(result, record_pin, handoff_pin, side, locale):
         print(notice, file=sys.stderr)
 
 
+# Match the browser's input bound, trim and CRLF rules. The file supplies no
+# fields to the verifier. Compare its entire text to the current rendering.
+_REQUEST_LIMIT = 2048
+_REQUEST_TRIM = ("\t\n\v\f\r \u00a0\ufeff\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007"
+                 "\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000")
+
+
+def _request_status(result, record_pin, handoff_pin, side, path):
+    if result["status"] == "REJECTED":
+        return "EVIDENCE_REJECTED"
+    if not result.get("missing"):
+        return "REQUEST_NOT_CURRENT"
+    try:
+        # One UTF-16 code unit takes up to three UTF-8 bytes. Also accept
+        # BOM-marked UTF-16 text written by Windows PowerShell.
+        raw = read_saved_file(path, 3 * _REQUEST_LIMIT + 3)
+        encoding = "utf-16" if raw.startswith((b"\xff\xfe", b"\xfe\xff")) else "utf-8-sig"
+        decoded = raw.decode(encoding)
+    except (OSError, UnicodeError):
+        return "REQUEST_UNAVAILABLE"
+    if len(decoded.encode("utf-16-le")) > 2 * _REQUEST_LIMIT:
+        return "REQUEST_UNAVAILABLE"
+    text = decoded.strip(_REQUEST_TRIM).replace("\r\n", "\n")
+    if text and any(text == _request_text(result, record_pin, handoff_pin, side, locale) for locale in SUMMARY):
+        return "REQUEST_CURRENT"
+    return "REQUEST_NOT_CURRENT"
+
+
+def _check_request(result, record_pin, handoff_pin, side, path):
+    status = _request_status(result, record_pin, handoff_pin, side, path)
+    print(status)
+    # A matching list always means something is still missing.
+    return 2 if status == "REQUEST_CURRENT" else 3
+
+
 def _file_summary(result, locale, *, paths=()):
     zh = locale == "zh-CN"
     labels = {"intent": "原意图", "snapshot": "原快照", "record": "调查记录", "handoff": "交接说明",
@@ -426,8 +461,11 @@ def main(argv=None):
     parser.add_argument("--follow-up", action="append", nargs=2, metavar=("FILE", "SHA256"),
                         help="supply 1 to 8 readbacks in order with independent digests")
     parser.add_argument("--summary", choices=tuple(SUMMARY))
-    parser.add_argument("--print-request", action=Once, nargs=2, metavar=("GROUP", "LANG"),
-                        help="with --receive, print only the web missing-file list for A or B in zh-CN or en-US")
+    lists = parser.add_mutually_exclusive_group()
+    lists.add_argument("--print-request", action=Once, nargs=2, metavar=("GROUP", "LANG"),
+                       help="with --receive, print only the web missing-file list for A or B in zh-CN or en-US")
+    lists.add_argument("--check-request", action=Once, nargs=2, metavar=("GROUP", "FILE"),
+                       help="with --receive, compare an old list for A or B. Exit 2 if current, 3 otherwise.")
     exchange = parser.add_mutually_exclusive_group()
     exchange.add_argument("--save-record", action=Once, type=Path, help="create a new portable review record")
     exchange.add_argument("--check-record", action=Once, nargs=2, metavar=("FILE", "SHA256"),
@@ -444,12 +482,12 @@ def main(argv=None):
     sources.add_argument("--folder", action=Once, type=Path,
                          help="with --receive, recheck one flat folder of up to 16 evidence files")
     args = parser.parse_args(argv)
-    if args.print_request:
-        side, locale = args.print_request
-        if side not in ("A", "B") or locale not in SUMMARY:
-            parser.error("--print-request requires A or B and zh-CN or en-US")
+    if args.print_request or args.check_request:
+        side, value = args.print_request or args.check_request
+        if side not in ("A", "B") or (args.print_request and value not in SUMMARY):
+            parser.error("use A or B, then zh-CN or en-US for --print-request or a file for --check-request")
         if not args.receive or args.summary or args.append_snapshot or args.save_as:
-            parser.error("--print-request requires --receive without --summary, --append-snapshot or --save-as")
+            parser.error("list options require --receive without --summary, --append-snapshot or --save-as")
     if (args.append_snapshot and not args.receive) or (args.save_as and not args.append_snapshot):
         parser.error("--append-snapshot requires --receive and --save-as requires --append-snapshot")
     if args.receive:
@@ -491,6 +529,8 @@ def main(argv=None):
             print("单组用 --folder 指向原件目录。对照包请用 review_diff 分别选择 A 和 B。" if zh else
                   "Use --folder for a single set. For a comparison, select A and B separately with review_diff.",
                   file=sys.stderr)
+    if args.check_request:
+        return _check_request(result, *args.receive, side, Path(value))
     if args.print_request:
         _print_request(result, *args.receive, *args.print_request)
     else:

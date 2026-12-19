@@ -4,6 +4,8 @@
 
 ## 原件与回归对照
 
+[RPF-549](https://github.com/MyKr-YSteinsK/runproof/issues/438) 的 `.local/rpf-549/` 中，`prior.txt` 对照 `before.json`、`after.json`，核对先收到哪份、全部收齐和换组。`web.mjs` 和 `lists.py` 分别生成 `web.json`、`matrix.json`，包括同语言旧清单配对、两种文字编码和两种终端入口。
+
 [RPF-548](https://github.com/MyKr-YSteinsK/runproof/issues/437) 的 `.local/rpf-548/pairs.py` 对照 `before.json`、`after.json`。`manual` 保留手填错误组名的复现，`auto` 核对同一批原件的实际组别、指纹和四个位置。`checked.json` 保留 38 条旧命令。
 
 [RPF-547](https://github.com/MyKr-YSteinsK/runproof/issues/436) 的 `.local/rpf-547/` 中，`before.json`、`actual-before.log` 对照原终端和实测网页清单。用 `expected.json`、`baseline.json`、`current.json` 核对 192 种状态，`prior.json` 与 `current-legacy.json` 对照 38 条旧命令。 `receive.log` 和 `handoff-1bMFsA/found-small.png` 记录 A 组实测，`isolated-recipient.log` 记录 B 组从选件到进程退出。启动、原长流程或 Windows 浏览器退出超时的尝试见 `browser2.log`、`browser3.log`、`isolated2.log`、`isolated3.log`，未计通过。
