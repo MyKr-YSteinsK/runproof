@@ -507,6 +507,32 @@ $inputs = @('--reference','host.json',$hostPin,'--reply','first.json',$firstPin,
 
 独立复核时，用 `--check-audit report.json $reportPin` 替换 `--audit`，保留原始输入顺序及另行核实的报告指纹。状态 `AUDIT_RECOMPUTED` 仅表示报告从这些原件重算吻合。不要用建议代替业务读回，也不要据此批准重试。
 
+### 让 Agent 只查建议位置
+
+如果原件含有业务编号，不宜交给建议方，维护者可以只开放一项[只读查询](../../integrations/openjiuwen/retry_review.py)。先按上节保存原始 `ADVICE_AUDITED` 报告。另行核对文件来源、内容和每个文件的 SHA-256。不要把 `AUDIT_RECOMPUTED` 回执当成报告。
+
+在源码根目录的 Python 中运行下段。把每个文件名改为本地原件的路径，指纹在操作者自己的终端输入。维护者的文件访问权不能同时交给 Agent。
+
+```python
+from integrations.openjiuwen.retry_review import bind_review, make_review_tool
+
+def original(file):
+    return file, input(f"{file} SHA-256 ").strip()
+
+reference = original("host.json")
+replies = [original(name) for name in ("first.json", "second.json", "third.json")]
+audit = original("report.json")
+review = bind_review(reference, replies, audit)
+queue = review("queue")
+print(queue)
+if queue.get("items"):
+    print(review(queue["items"][0]["inspect"]))
+```
+
+只有两份建议时删去第三个文件名。接入已经核实的 openJiuwen 环境时，用 `make_review_tool(reference, replies, audit)` 创建 `review_retry_advice`。调用者只填 `selection`。首次传 `queue`，看单笔传 `inspect` 的值，翻页传 `next` 的值。每次重算，换报告后重新取第一页。
+
+队列只列不符项。每页至多八笔，依次看多数重试、其他重试、不受支持的多数、无人答对和其他分歧。位置从 1 开始，按原始报告 `cases` 排列。查看详情时，`retry_replies` 指建议文件的序号。即使三份都提议重试，也只代表三份建议。若返回 `REJECTED`，停止引用旧结论，向维护者索取正确材料。工具不返回原始编号或参考表，仍可能通过比对结果推知部分动作。只向获准看到这些结论的人开放。
+
 ### 独立核对多份建议
 
 已有其他项目的 JSON 文件时，可在「试判六次超时」中选「其他项目」，或打开本机 `/effectwitness/workbench?view=decisions&mode=project`。先选择维护者独立核实的参考文件，再选择两份或三份答卷。各文件的 SHA-256 均须从可信渠道单独取得。按「建议重试」「重复误判」筛选，输入请求编号可进一步缩小范围。

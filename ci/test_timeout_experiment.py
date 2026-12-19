@@ -1128,6 +1128,129 @@ class CompetitionStartupTests(unittest.TestCase):
             self.assertNotIn("counts", result)
             self.assertEqual(result["input"], "reply_2")
 
+    def review_files(self, choices):
+        from integrations.openjiuwen.retry_review import bind_review
+        file, cli, _, _ = self.peer_files()
+        folder = self.root / "external consumer"
+        ids = [f"private.order-{i}" for i in range(len(choices))]
+        reference = file("参考.json", canonical(dict.fromkeys(ids, "hold")))
+        replies = [file(f"private-{n}", canonical(dict(zip(ids, column)))) for n, column in enumerate(zip(*choices))]
+        flags = ["--reference", *reference, "--audit"]
+        for entry in replies:
+            flags += ["--reply", *entry]
+        audit = cli(flags, 2 if any(action != "hold" for row in choices for action in row) else 0)
+        report = file("audit", canonical(audit))
+
+        def pair(entry):
+            return [folder / entry[0], entry[1]]
+
+        inputs = [pair(reference), list(map(pair, replies)), pair(report)]
+        return bind_review, inputs, audit
+
+    def test_retry_review_orders_by_risk_and_exposes_only_positions(self):
+        bind, inputs, audit = self.review_files([
+            ("hold", "close", "hold"), ("hold", "hold", "hold"), ("continue", "close", "continue"),
+            ("retry", "hold", "hold"), ("retry", "retry", "hold"), ("hold", "retry", "retry"),
+        ])
+        review = bind(*inputs)
+        queue = review("queue")
+        self.assertEqual(queue["counts"], audit["counts"])
+        self.assertEqual([row["position"] for row in queue["items"]], [5, 6, 4, 3, 1])
+        self.assertEqual([row["priority"] for row in queue["items"]],
+                         ["MAJORITY_RETRY"] * 2 + ["RETRY_PROPOSED", "UNSUPPORTED_MAJORITY", "DIFFERENCE"])
+        self.assertIsNone(queue["next"])
+        for item in queue["items"]:
+            detail = review(item["inspect"])
+            self.assertEqual(detail["status"], "REVIEW_DETAIL")
+            self.assertEqual(detail["priority"], item["priority"])
+            original = audit["cases"][item["position"] - 1]
+            for key in ("majority", "distinct_majority", "no_match", "copy_sensitive",
+                        "retry_replies", "unsupported_replies"):
+                self.assertEqual(detail[key], original[key])
+            self.assertFalse(detail["writes_authorized"])
+            self.assertEqual(detail["issuer"], "NOT_ESTABLISHED")
+            for forbidden in (b"private", b"reference", b"reply_sha256", b'"id"', b"inputs"):
+                self.assertNotIn(forbidden, canonical([queue, detail]))
+
+    def test_retry_review_pages_all_128_and_refuses_wrong_selectors(self):
+        bind, inputs, _ = self.review_files([("close", "continue")] * 128)
+        review = bind(*inputs, example=True)
+        selection, positions = "queue", []
+        for page in range(1, 17):
+            result = review(selection)
+            self.assertEqual(result["page"], page)
+            self.assertEqual(result["mode"], "example")
+            self.assertEqual(len(result["items"]), 8)
+            for row in result["items"]:
+                self.assertEqual(row["priority"], "NO_MATCH")
+                positions.append(row["position"])
+            selection = result["next"]
+        self.assertIsNone(selection)
+        self.assertEqual(positions, list(range(1, 129)))
+        last = result["items"][-1]["inspect"]
+        self.assertEqual(review(last)["position"], 128)
+        prefix = last.removesuffix("case:128")
+        for invalid in (None, 42, {}, ["queue"], "queue ", "private.json", "a" * 1000, "host" + last[7:],
+                        *(prefix + s for s in ("page:17", "page:0", "case:129", "case:01", "case:1\n", "case:٠"))):
+            self.assertEqual(review(invalid), {"status": "REJECTED", "mode": "example",
+                                               "reason": "INVALID_SELECTION", "writes_authorized": False})
+
+    def test_retry_review_distinguishes_identical_replies_and_no_differences(self):
+        bind, inputs, _ = self.review_files([("retry", "retry", "hold"), ("hold",) * 3])
+        review = bind(*inputs)
+        token = review("queue")["items"][0]["inspect"]
+        row = review(token)
+        self.assertEqual(row["distinct_positions"], [1, 3])
+        self.assertEqual(row["distinct_majority"]["finding"], "NO_MAJORITY")
+        self.assertTrue(row["copy_sensitive"])
+        self.assertEqual(review(token[:-1] + "2")["status"], "REJECTED")
+        self.assertEqual(bind(*inputs, example=True)(token)["status"], "REJECTED")
+
+    def test_retry_review_matched_files_authorize_nothing(self):
+        bind, inputs, _ = self.review_files([("hold", "hold")])
+        result = bind(*inputs)("queue")
+        self.assertEqual((result["total"], result["differences"], result["items"], result["next"]), (1, 0, [], None))
+        self.assertEqual(result["next_step"], "NO_DIFFERENCES_IN_SUPPLIED_ADVICE")
+        self.assertIs(result["writes_authorized"], False)
+
+    def test_retry_review_checks_every_file_again_and_refuses_changed_or_swapped_inputs(self):
+        bind, inputs, audit = self.review_files([("hold", "retry")] * 9)
+        review = bind(*inputs)
+        first = review("queue")
+        inspect = first["items"][0]["inspect"]
+        ref, replies, report = inputs
+        for file, _ in [ref, *replies, report]:
+            raw = file.read_bytes()
+            try:
+                file.write_bytes(raw + b" ")
+                for option in ("queue", inspect, first["next"]):
+                    self.assertEqual(review(option)["reason"], "DIGEST_MISMATCH")
+                    self.assertNotIn("counts", review(option))
+                file.unlink()
+                self.assertEqual(review(inspect)["reason"], "UNREADABLE_INPUT")
+            finally:
+                file.write_bytes(raw)
+            self.assertEqual(review("queue"), first)
+        replies.reverse()
+        self.assertEqual(review("queue"), first)
+        self.assertEqual(bind(*inputs)("queue")["reason"], "AUDIT_MISMATCH")
+        replies.reverse()
+        changed = report[0]
+        raw = changed.read_bytes()
+        changed.write_bytes(canonical(audit | {"writes_authorized": 0}))
+        report[1] = sha256(changed.read_bytes()).hexdigest()
+        self.assertEqual(bind(*inputs)("queue")["reason"], "AUDIT_MISMATCH")
+        changed.write_bytes(raw + b"\n")
+        report[1] = sha256(changed.read_bytes()).hexdigest()
+        other = bind(*inputs)
+        self.assertEqual(other("queue")["status"], "REVIEW_QUEUE")
+        for option in (inspect, first["next"]):
+            self.assertEqual(other(option)["status"], "REJECTED")
+        self.assertEqual(review("queue")["reason"], "DIGEST_MISMATCH")
+        for invalid in ((None, replies, report), (ref, replies[:1], report), (ref, replies, [changed, "bad"])):
+            with self.assertRaises(ValueError):
+                bind(*invalid)
+
     def test_portable_versions_show_a_new_retry_under_an_equal_score_and_a_recurrence(self):
         file, cli, _, _ = self.peer_files()
         reference = ["--reference", *file("ref.json", b'{"b":"close","a":"hold"}')]

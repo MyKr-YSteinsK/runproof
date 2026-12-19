@@ -303,6 +303,65 @@ def _regression(reference, replies, history, proof, current):
     }
 
 
+def _evaluate_files(reference, advice, *, audit=False, versions=False, saved=None, current=None):
+    """Read each file once and return either a complete comparison or a redacted rejection."""
+    slot = "reference"
+    try:
+        if reference is None:
+            raise ValueError("REFERENCE_COUNT")
+        if len(advice or []) not in (2, 3):
+            slot = "replies"
+            raise ValueError("ADVICE_COUNT")
+        expected, _ = _load_pinned(*reference)
+        _reference(expected)
+        replies = []
+        size = len(advice) + 1  # Brackets and separators in the equivalent JSON array.
+        for number, (file, pin) in enumerate(advice, 1):
+            slot = f"reply_{number}"
+            reply, length = _load_pinned(file, pin)
+            size += length
+            if size > 65536:
+                raise ValueError("INVALID_SIZE")
+            _validate_reply(expected, reply)
+            replies.append(reply)
+        pins = [pin for _, pin in advice]
+        if audit:
+            result = _audit(expected, replies, pins)
+        elif versions:
+            result = _versions(expected, replies, pins)
+        else:
+            result = compare(expected, replies) | {"reply_sha256": pins}
+        result |= {
+            "reference_sha256": reference[1],
+            "identical_replies": [i for i, pin in enumerate(pins, 1) if pins.count(pin) > 1],
+            "issuer": "NOT_ESTABLISHED",
+        }
+        if saved is not None:
+            slot = "audit" if audit else "versions"
+            source, proof = saved
+            record, _ = _load_pinned(source, proof)
+            # Compare every field, including JSON types. Input byte identity is checked separately.
+            if _json(record) != _json(result):
+                raise ValueError("AUDIT_MISMATCH" if audit else "VERSION_MISMATCH")
+            if audit:
+                result |= {"status": "AUDIT_RECOMPUTED", "audit_sha256": proof}
+            elif current is not None:
+                slot = "current"
+                result = _regression(expected, replies, result, proof, current)
+            else:
+                result |= {"status": "VERSIONS_RECOMPUTED", "versions_sha256": proof}
+        return result
+    except (OSError, ValueError, RecursionError) as error:
+        return {"status": "REJECTED", "input": slot, "reason": _reason(error), "writes_authorized": False}
+
+
+def recompute_audit(reference, replies, audit):
+    """Recompute from (local file, SHA-256) pairs in operator-specified order."""
+    if audit is None:
+        return {"status": "REJECTED", "input": "audit", "reason": "AUDIT_REQUIRED", "writes_authorized": False}
+    return _evaluate_files(reference, replies, audit=True, saved=audit)
+
+
 def main(argv=None):
     """Local host entry point. Do not expose file selection to an Agent."""
     import argparse
@@ -337,57 +396,18 @@ def main(argv=None):
                 or (args.versions and args.check_versions) or (args.current and not args.check_versions)):
             slot = "versions"
             raise ValueError("VERSION_MODE")
-        if len(args.reference or []) != 1:
-            raise ValueError("REFERENCE_COUNT")
-        if len(args.reply or []) not in (2, 3):
-            slot = "replies"
-            raise ValueError("ADVICE_COUNT")
-        expected, _ = _load_pinned(*args.reference[0])
-        _reference(expected)
-        replies = []
-        size = len(args.reply) + 1  # Brackets and separators in the equivalent JSON array.
-        for number, (file, pin) in enumerate(args.reply, 1):
-            slot = f"reply_{number}"
-            reply, length = _load_pinned(file, pin)
-            size += length
-            if size > 65536:
-                raise ValueError("INVALID_SIZE")
-            _validate_reply(expected, reply)
-            replies.append(reply)
-        pins = [pin for _, pin in args.reply]
-        if audit:
-            result = _audit(expected, replies, pins)
-        elif args.versions or args.check_versions:
-            result = _versions(expected, replies, pins)
-        else:
-            result = compare(expected, replies) | {"reply_sha256": pins}
-        result |= {
-            "reference_sha256": args.reference[0][1],
-            "identical_replies": [i for i, pin in enumerate(pins, 1) if pins.count(pin) > 1],
-            "issuer": "NOT_ESTABLISHED",
-        }
-        if args.check_audit or args.check_versions:
-            slot = "audit" if audit else "versions"
-            source, proof = (args.check_audit or args.check_versions)[0]
-            saved, _ = _load_pinned(source, proof)
-            # Compare every field, including JSON types. Input byte identity is checked separately.
-            if _json(saved) != _json(result):
-                raise ValueError("AUDIT_MISMATCH" if audit else "VERSION_MISMATCH")
-            if audit:
-                result |= {"status": "AUDIT_RECOMPUTED", "audit_sha256": proof}
-            elif args.current:
-                slot = "current"
-                result = _regression(expected, replies, result, proof, args.current[0])
-            else:
-                result |= {"status": "VERSIONS_RECOMPUTED", "versions_sha256": proof}
-        code = 2 if result["differences"] else 0
-    except (OSError, ValueError, RecursionError) as error:
+        saved = args.check_audit or args.check_versions
+        result = _evaluate_files(
+            args.reference[0] if len(args.reference or []) == 1 else None, args.reply, audit=audit,
+            versions=bool(args.versions or args.check_versions), saved=saved[0] if saved else None,
+            current=args.current[0] if args.current else None,
+        )
+    except ValueError as error:
         result = {"status": "REJECTED", "input": slot, "reason": _reason(error), "writes_authorized": False}
-        code = 3
     if args.summary:
         _audit_summary(result, args.summary[0])
     print(_json(result))
-    return code
+    return 3 if result["status"] == "REJECTED" else 2 if result["differences"] else 0
 
 
 if __name__ == "__main__":

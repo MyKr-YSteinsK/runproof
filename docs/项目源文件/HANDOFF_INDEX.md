@@ -2,6 +2,15 @@
 
 从 [当前状态](../project/CURRENT_STATE.md) 读取主线检查、已验收能力和下一轮工作。首次接手先查 [根规则](../../AGENTS.md)。现行采证和历史版本的来源见 [阶段报告](../project/STAGE_CLOSEOUT.md#2026-12-10-收口) 和 [维护归档](../history/MAINTENANCE_ARCHIVE.md)。
 
+## 逐笔检查重试建议
+
+[只查位置](RUNBOOK.md#让-agent-只查建议位置) · [RPF-528](https://github.com/MyKr-YSteinsK/runproof/issues/417)。证据相对本机 `.local/rpf-528/`。
+
+- `before.json` 为原生加载失败和原先可调用的工具。`focused.log` 包括 128 笔分页和更换原件的回归。
+- `load3/verified.json` 记录官方 CLI 打包、干净目录重新取件的指纹与 WorkSwarm 入口。`load3/direct.json` 记录标准 MCP 客户端的 32 次调用。
+- `load3/native.json` 对照原生工具与隔离的 WorkSwarm 连接器。先在测试用户目录建好 `config/config.yaml` 并核对绝对位置。空白安装若缺少配置目录，0.2.10 会回用安装包资源。`native1-local.json` 记录隔离器阻止越界写入。不要修改日常配置。
+- `load3/native-scoped.json` 与 `load3/native.json` 逐字节一致。Windows 下 WorkSwarm 的临时探测跨任务清理可能留下管道警告。在同一个异步任务里显式等待 `Runner.resource_mgr.remove_mcp_server`，工具移除后再停 Runner。实测见 `native4-local.json`。
+
 ## 多数意见审查与社区复核
 
 [核对方法](RUNBOOK.md#多数意见会带来哪些重试) · [RPF-527](https://github.com/MyKr-YSteinsK/runproof/issues/416) · [官方问题 #16366](https://github.com/openJiuwen-ai/jiuwenswarm/issues/16366)。证据相对本机 `.local/rpf-527/`。

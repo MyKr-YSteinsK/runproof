@@ -4,7 +4,7 @@
 
 An **Agent Reliability** project for tool calls that change business state. A refund tool times out. The refund may have gone through, rolled back, or still be unconfirmed. RunProof shows what an independent readback could establish at the time, who decided whether to proceed, and which evidence the next operator can verify.
 
-**Two agents recommend a retry. Should you act?** [Audit the proposals with one Python file](docs/项目源文件/RUNBOOK.md#多数意见会带来哪些重试). Find unsupported majorities and missed cases, then check whether the majority disappears after counting identical files once.
+**Two agents recommend a retry. Should you act?** [Audit the proposals with one Python file](docs/项目源文件/RUNBOOK.md#多数意见会带来哪些重试). Find unsupported majorities and missed cases, then check whether the majority disappears after counting identical files once. [Give another agent a queue of positions](docs/项目源文件/RUNBOOK.md#让-agent-只查建议位置) while keeping request IDs and files with the operator.
 
 ## See the three outcomes
 
