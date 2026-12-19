@@ -527,10 +527,89 @@ export async function checkTrial(t, { tab, server, until, runPython }) {
   t.diagnostic("RPF-543 compared synthetic policies by operation, preserved draft and avoided business requests");
 }
 
+const field = selector => "document.querySelector(" + JSON.stringify(selector) + ")";
+async function setPinnedFile({ page, evaluate }, file, pin, selector) {
+  const { root: document } = await page("DOM.getDocument");
+  const { nodeId } = await page("DOM.querySelector", { nodeId: document.nodeId, selector });
+  await page("DOM.setFileInputFiles", { nodeId, files: [file] });
+  await evaluate(field(selector + "-pin") + ".select();true");
+  await page("Input.insertText", { text: pin });
+  assert.equal(await evaluate(field(selector + "-pin") + ".value"), pin);
+}
+
+export async function checkTrialReceipt(t, { tab, server, until, scratch, runPython }) {
+  const { page, evaluate, visit, click } = tab;
+  const folder = join(scratch, "trial");
+  const { files } = runPython(2, "-m", "integrations.openjiuwen.paper_trial", "--run", folder);
+  const html = join(folder, "compare.html"), data = join(folder, "changes.json");
+  const bad = join(scratch, "changed.html");
+  await writeFile(bad, Buffer.concat([await readFile(html), Buffer.from("<script>window.trialInjected=1</script>")]), { flag: "wx" });
+  const hit = selector => evaluate(field(selector) + ".click();true");
+  const exists = selector => evaluate("!!" + field(selector));
+  const wait = selector => until(selector, () => exists(selector));
+  const clean = async () => {
+    await wait("#pt-file");
+    assert.equal(await evaluate(field("#pt-file") + ".files.length"), 0);
+    assert.equal(await evaluate(field("#pt-file-pin") + ".value"), "");
+    assert.equal(await exists(".pt-receipt [role]"), false);
+  };
+  const receive = async (file, pin, result) => {
+    await setPinnedFile(tab, file, pin, "#pt-file");
+    assert.equal(await exists(".pt-receipt [role]"), false);
+    await hit("#pt-check");
+    await wait(".pt-receipt " + result);
+    assert.ok(await evaluate("document.documentElement.scrollWidth<=document.documentElement.clientWidth"));
+  };
+  await page("Emulation.setDeviceMetricsOverride", { width: 320, height: 800, deviceScaleFactor: 1, mobile: false });
+  await visit(server.origin + "/effectwitness/workbench?view=decisions&mode=trial");
+  await clean();
+  await click(".pt-receipt summary", "Check a received page or data file");
+  await receive(html, files["compare.html"], "[data-receipt=match]");
+  await click(".locale-switcher button", "中文");
+  assert.match(await evaluate(field(".pt-receipt [role=status]") + ".textContent"), /网页.*完全一致/);
+  await evaluate(field("#pt-file-pin") + ".select();true");
+  await page("Input.insertText", { text: "1".repeat(64) });
+  assert.equal(await exists(".pt-receipt [role]"), false);
+  await hit("#pt-check");
+  await wait(".pt-receipt [role=alert]");
+  assert.match(await evaluate(field(".pt-receipt [role=alert]") + ".textContent"), /指纹不符/);
+  await receive(data, files["changes.json"], "[data-receipt=match]");
+  await receive(bad, hash(await readFile(bad)), "[role=alert]");
+  assert.match(await evaluate(field(".pt-receipt [role=alert]") + ".textContent"), /任何一组/);
+  assert.equal(await evaluate("typeof window.trialInjected"), "undefined");
+  await hit("#pt-swap");
+  await clean();
+  await hit(".pt-receipt summary");
+  await receive(html, files["compare.html"], "[data-receipt=reversed]");
+  assert.match(await evaluate(field(".pt-receipt [role=alert]") + ".textContent"), /颠倒.*退款.*发货/);
+  await click(".pt-presets button", "纠正重试");
+  await clean();
+  await hit(".pt-receipt summary");
+  await receive(data, files["changes.json"], "[data-receipt=other]");
+  await click(".pt-presets button", "风险转移");
+  await clean();
+  await hit(".pt-receipt summary");
+
+  // Hold the filesystem read while the user changes the selected pair.
+  await setPinnedFile(tab, html, files["compare.html"], "#pt-file");
+  await evaluate("const originalRead=File.prototype.arrayBuffer; File.prototype.arrayBuffer=function(){"
+    + "return new Promise(resolve=>{window.finishTrialRead=()=>resolve(originalRead.call(this))})};true");
+  await hit("#pt-check");
+  await until("deferred read", () => evaluate("!!window.finishTrialRead"));
+  await hit("#pt-swap");
+  await clean();
+  await evaluate("File.prototype.arrayBuffer=originalRead;window.finishTrialRead();true");
+  await hit(".pt-receipt summary");
+  await receive(data, files["changes.json"], "[data-receipt=reversed]");
+  assert.equal(await exists(".pt-receipt [role=status]"), false);
+  assert.deepEqual(server.requests, []);
+  assertPageClean(tab);
+  t.diagnostic("RPF-546 checked Python originals offline, refused swapped, modified and stale trial files");
+}
+
 export async function checkDecisions(t, { root, scratch, tab, server, until, runPython }) {
   const { page, evaluate, click, visit, download, hasText } = tab;
   const { answers, handout, worksheet, review } = await reference(root, scratch, runPython);
-  const field = selector => "document.querySelector(" + JSON.stringify(selector) + ")";
   const hit = selector => evaluate(field(selector) + ".click();true");
   const exists = selector => evaluate("!!" + field(selector));
   const visible = selector => until(selector, () => exists(selector));
@@ -584,14 +663,7 @@ export async function checkDecisions(t, { root, scratch, tab, server, until, run
     review, 0, "review.html", "#dq-verdict");
   await click(".dq-modes button", "Check files");
   await click(".dq-inbox button", "Check review or version report");
-  async function setFile(file, pin, selector) {
-    const { root: document } = await page("DOM.getDocument");
-    const { nodeId } = await page("DOM.querySelector", { nodeId: document.nodeId, selector });
-    await page("DOM.setFileInputFiles", { nodeId, files: [file] });
-    await evaluate(field(selector + "-pin") + ".select();true");
-    await page("Input.insertText", { text: pin });
-    assert.equal(await evaluate(field(selector + "-pin") + ".value"), pin);
-  }
+  const setFile = setPinnedFile.bind(null, tab);
   async function select(file, pin, selector = "#dq-document", submit = "#dq-receive") {
     await setFile(file, pin, selector);
     await hit(submit);

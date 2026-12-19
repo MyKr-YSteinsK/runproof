@@ -45,15 +45,19 @@ export function errorMessage(code: string, l: Label, page = false) {
 }
 
 type FieldProps = {
-  name: string; title: string; l: Label; page?: boolean;
+  name: string; title: string; l: Label; page?: boolean | "either";
   value: PinnedFile; change: (updated: PinnedFile) => void;
 };
 
 export function DecisionInput({ name, title, l, value, change, page }: FieldProps) {
+  const chooser = page === "either" ? l("选择 HTML 或 JSON 文件", "Choose an HTML or JSON file")
+    : page ? l("选择 HTML 文件", "Choose HTML file") : l("选择 JSON 文件", "Choose JSON file");
+  const accept = page === "either" ? ".html,.json,text/html,application/json"
+    : page ? ".html,text/html" : ".json,application/json";
   return <fieldset className="dq-input">
     <legend>{title}</legend>
-    <label>{page ? l("选择 HTML 文件", "Choose HTML file") : l("选择 JSON 文件", "Choose JSON file")}
-      <input type="file" id={name} accept={page ? ".html,text/html" : ".json,application/json"} onChange={event => {
+    <label>{chooser}
+      <input type="file" id={name} accept={accept} onChange={event => {
         change({ file: event.currentTarget.files?.[0], pin: "" });
       }} /></label>
     <label>{l("单独取得的 SHA-256", "Separately received SHA-256")}

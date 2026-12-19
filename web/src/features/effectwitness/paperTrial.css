@@ -64,6 +64,20 @@
   .pt-buttons { gap:6px; }
   .pt-buttons button { padding:9px 8px; font-size:13px; }
 }
+.pt-receipt { margin-top:15px; padding:13px 16px; border-radius:9px; background:#eaf4f2; }
+.pt-exports .pt-receipt summary { margin:0; color:var(--pt-fix); }
+.pt-receipt form { margin-top:13px; }
+.pt-target { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-top:10px; }
+.pt-target span { font-weight:600; }
+.pt-target button { background:var(--pt-fix); color:white; min-height:44px; }
+.pt-receipt [role=alert],.pt-receipt [role=status] { margin-top:12px; padding:10px; border-left:3px solid currentColor; }
+.pt-receipt [role=alert] { color:var(--pt-risk); background:#fff5eb; }
+.pt-receipt [role=status] { color:var(--pt-fix); background:#d8eee7; }
+@media(max-width:610px) {
+  .pt-receipt { padding:12px 9px; }
+  .pt-receipt .dq-input { padding:10px; }
+  .pt-target button { width:100%; }
+}
 .pt-cli { border-top:1px solid var(--pt-rule); padding:14px 24px; font-size:14px; }
 .pt-cli summary { cursor:pointer; font-weight:650; }
 .pt-cli code { padding:8px 12px; background:#eef5f4; border-radius:6px; }

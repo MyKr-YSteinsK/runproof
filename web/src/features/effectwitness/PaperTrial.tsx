@@ -3,7 +3,8 @@ import type { Label } from "./DecisionExercise";
 import { compareTrial, firstFinding, operations, practice, strategies, views,
   type Operation, type Practice, type Strategy, type Trial, type TrialCase } from "./paperTrialModel";
 import { downloadEvidence } from "./evidenceDownload";
-import { trialFiles, type TrialFiles } from "./paperTrialFiles";
+import { receiveTrial, trialFiles, type TrialFiles, type TrialReceipt } from "./paperTrialFiles";
+import { DecisionInput, errorMessage, useFileCheck, type PinnedFile } from "./DecisionInput";
 import "./paperTrial.css";
 
 const refund = "control-retry-unread-refund", shipment = "control-retry-unread-shipment";
@@ -96,7 +97,48 @@ function CaseDetail({ row, l }: { row: TrialCase; l: Label }) {
   </article>;
 }
 
-function Exports({ report, before, after, l }: { report: Trial; before: Strategy; after: Strategy; l: Label }) {
+function Receipt({ sample, before, after, l }: { sample: Practice; before: Strategy; after: Strategy; l: Label }) {
+  const [source, setSource] = useState<PinnedFile>({ pin: "" });
+  const { outcome, check, reset } = useFileCheck<TrialReceipt>();
+  const { rule } = labels(l);
+  const result = outcome.status === "ready" ? outcome.data : undefined;
+  const busy = outcome.status === "busy";
+  const failure = (code: string) => {
+    if (code === "TRIAL_SUFFIX") return l("请保留原件的小写 .html 或 .json 后缀。", "Keep the original .html or .json extension in lowercase.");
+    if (code === "TRIAL_DIFFERENT") return l("与内置练习的任何一组原件都不符。请确认文件类型、版本和来源。自带题目请用原题和命令行核对。",
+      "No built-in pair matches. Check the file type, version and source. For custom cases use the CLI with the original cards.");
+    if (code === "TRIAL_TEMPLATE") return l("本地模板核对失败，请检查本机安装。", "Cannot verify the local template. Check the installation.");
+    return errorMessage(code, l);
+  };
+  return <details className="pt-receipt">
+    <summary>{l("核对收到的网页或数据", "Check a received page or data file")}</summary>
+    <p>{l("先确认上方两套规则和先后顺序。直接选取文件，无需打开。本机只比对内置 15 笔练习，不上传。",
+      "Confirm the two rules and their order above. Select the file without opening it. This checks only the built-in 15 cases, locally.")}</p>
+    <form onSubmit={e => {
+      e.preventDefault();
+      const { file, pin } = source;
+      if (file && !busy) void check(() => receiveTrial(file, pin, sample, before, after));
+    }}>
+      <DecisionInput name="pt-file" title={l("收到的原件", "Received file")} l={l} page="either" value={source}
+        change={next => { reset(); setSource(next); }} />
+      <div className="pt-target">
+        <span>{rule(before)} → {rule(after)}</span>
+        <button type="submit" id="pt-check" disabled={!source.file || !source.pin.trim() || busy}>
+          {busy ? l("正在核对…", "Checking…") : l("核对这一份", "Check this file")}</button>
+      </div>
+    </form>
+    {outcome.status === "error" && <p role="alert">{failure(outcome.code)}</p>}
+    {result && (result.status === "match" ? <p role="status" data-receipt="match">
+      <strong>{result.kind === "page" ? l("网页", "HTML") : "JSON"} · {l("与所选规则重建的文件完全一致。", "Exact match for the selected rules.")}</strong>{" "}
+      {l("只核对了这一份文件。风险仍按上方逐笔结果判断，作者身份和实际运行情况未知。",
+        "Only this file was checked. Review the flags above. Authorship and execution remain unconfirmed.")}</p> :
+      <p role="alert" data-receipt={result.status}>
+        <strong>{result.status === "reversed" ? l("前后轮颠倒。", "The order is reversed.") : l("文件属于另一组规则。", "File matches a different pair.")}</strong>{" "}
+        {rule(result.before)} → {rule(result.after)} · {l("当前组未通过。请向来源方确认后重新选择并核对。", "Current pair did not match. Confirm with the sender, reselect and check again.")}</p>)}
+  </details>;
+}
+
+function Exports({ report, sample, before, after, l }: { report: Trial; sample: Practice; before: Strategy; after: Strategy; l: Label }) {
   const [files, setFiles] = useState<TrialFiles | null>();
   useEffect(() => {
     let active = true;
@@ -129,6 +171,7 @@ function Exports({ report, before, after, l }: { report: Trial; before: Strategy
       <p>{l("认准 PAPER_TRIAL_FILE_RECOMPUTED。只核对这一份文件，不能证明目录齐全或作者身份。有风险时返回 2。",
         "Look for PAPER_TRIAL_FILE_RECOMPUTED. This checks one file. It cannot establish completeness or authorship. Exit 2 signals risk.")}</p>
     </details>
+    <Receipt sample={sample} before={before} after={after} l={l} />
   </div>;
 }
 
@@ -189,7 +232,7 @@ function Exercise({ sample, l }: { sample: Practice; l: Label }) {
       </div>
       <CaseDetail row={current} l={l} />
     </div>
-    <Exports key={before + "/" + after} report={report} before={before} after={after} l={l} />
+    <Exports key={before + "/" + after} report={report} sample={sample} before={before} after={after} l={l} />
     <details className="pt-cli">
       <summary>{l("在本机重做这组对照", "Reproduce this pair locally")}</summary>
       <p>{l("从源码根目录或完整包的 app 目录运行。将 python 换成已安装的 Python 3.12 解释器。使用新目录，两条命令使用相同设置。",

@@ -4,6 +4,8 @@
 
 ## 原件与回归对照
 
+[RPF-546](https://github.com/MyKr-YSteinsK/runproof/issues/435) 的 `.local/rpf-546/` 中，`before.log` 记录两个下载入口和零个接收入口。`focused.log` 核对 200 份原件和拒收情形，`browser.log` 复查标准库新生成的文件、颠倒和中断读取。`screen.log` 与 `handoff-QLEDl7/` 记录 RPF-542 的 openJiuwen 文件在中英文工作台上的正常与反向结果。 导出、接收和原六题的浏览器回归见 `related.log`，360 项网页测试见 `web.log`。
+
 [RPF-545](https://github.com/MyKr-YSteinsK/runproof/issues/434) 的 `.local/rpf-545/` 中，`vitest.log`、`admission.log` 核对 100 组前后规则的网页和数据，`focused.log` 核对单件与误用。Windows 在文件断言通过后多次出现浏览器退出超时，保留原日志。原测试以 Node 单进程模式复跑通过，见 `browser3.log`。
 
 [RPF-544](https://github.com/MyKr-YSteinsK/runproof/issues/433) 的 `.local/rpf-544/before.log` 记录页面已报错而采集为 0 的反例。修复后正反页、三卷、跨业务工作台和管道测试见 `browser.log`。
