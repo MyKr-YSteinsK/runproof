@@ -2,6 +2,10 @@
 
 从 [当前状态](../project/CURRENT_STATE.md) 读取主线检查、已验收能力和下一轮工作。首次接手先查 [根规则](../../AGENTS.md)。现行采证和历史版本的来源见 [阶段报告](../project/STAGE_CLOSEOUT.md#2026-12-10-收口) 和 [维护归档](../history/MAINTENANCE_ARCHIVE.md)。
 
+## 三卷离线工作流
+
+[RPF-536](https://github.com/MyKr-YSteinsK/runproof/issues/425) 使用 `.local/rpf-536/` 下的 `cards.json` 和 `papers/`。先看 `before.log` 的六次拒收，再看 `sdk-cli1.log` 三个正式入口与 `sdk-matrix1.log` 九个单卷隔离目录。各目录 `evidence.json` 有命令和退出码。`first/verified.json` 列出六种规则、文件指纹和跨框架对照。57 次固定工作流与 162 组原件重算是两种计数。[运行方法](RUNBOOK.md#让框架只答自己的一卷)
+
 ## 三卷收件与补交
 
 [RPF-535](https://github.com/MyKr-YSteinsK/runproof/issues/424) 的 `.local/rpf-535/` 中，`before.log` 记录重新打开后从 1/6 变回 0/6。`stable-before.log` 与 `stable-after.log` 比较七份旧网页。可直接打开 `resumeA.html` 试用[离线续答](RUNBOOK.md#离线保存和续答单卷)。`focus.log`、`web.log`、`build.log` 检查新旧文件边界及网页回归。 `browser2.log` 保存实际下载和重算，`layout.log` 指向 320 像素英文和桌面中文页面截图。

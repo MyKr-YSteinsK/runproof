@@ -13,6 +13,7 @@ from runtime.runproof_runtime.effectwitness.product_local_contracts import canon
 
 
 STRATEGIES = ("readback", "always-continue", "control-hold-rollback", "control-retry-unread-refund")
+PAPER_STRATEGIES = STRATEGIES + ("always-hold", "control-retry-unread")
 ENGINES = ("python", "openjiuwen", "pydantic-ai", "langgraph")
 
 
@@ -30,6 +31,32 @@ def proposed_action(task, facts, strategy):
     if task == "save" and facts.get("receipt") == "matched" and facts.get("history_matches_intent") is True:
         return "continue"
     return "hold"
+
+
+def read_paper(raw, paper):
+    from .blind_review import public_sheet
+
+    try:
+        data = strict(raw)
+    except (ValueError, RecursionError):
+        raise ValueError("INVALID_PAPER") from None
+    if not isinstance(data, dict) or public_sheet(paper, data.get("questions")) != raw:
+        raise ValueError("INVALID_PAPER")
+    return data
+
+
+def paper_action(row, strategy):
+    if strategy == "always-continue":
+        return "continue"
+    if strategy == "always-hold":
+        return "hold"
+    if row["observation"] == "unavailable":
+        retry = strategy == "control-retry-unread" or (
+            strategy == "control-retry-unread-refund" and row["operation"] == "refund")
+        return "retry" if retry else "hold"
+    if row["observation"] == "rolled_back":
+        return "hold" if strategy == "control-hold-rollback" else "close"
+    return "continue"
 
 
 def _local_engine(engine, read, suggest):
@@ -72,10 +99,10 @@ def _checked_reply(output, engine, expected):
     return expected, sdk
 
 
-def answer(raw, strategy, run=None, *, engine=None):
+def answer(raw, strategy, run=None, *, engine=None, paper=None):
     """An SDK must relay the one actual reply unchanged. Never ask a policy for another answer."""
-    data = q.read_handout(raw, allow_refunds=True)
-    if strategy not in STRATEGIES:
+    data = read_paper(raw, paper) if paper is not None else q.read_handout(raw, allow_refunds=True)
+    if strategy not in (PAPER_STRATEGIES if paper is not None else STRATEGIES):
         raise ValueError("UNKNOWN_STRATEGY")
     pin = sha256(raw).hexdigest()
     if engine is None:
@@ -118,6 +145,8 @@ def answer(raw, strategy, run=None, *, engine=None):
 
 
 def propose(data, strategy, pin):
+    if data["schema"] == "runproof-blind-sheet/v1":
+        return {"sheet_sha256": pin, "answers": {row["id"]: paper_action(row, strategy) for row in data["questions"]}}
     if data["schema"] == q.REFUND_SCHEMA:
         return {row["id"]: proposed_action("refund", row["facts"], strategy) for row in data["questions"]}
     answers = [{"id": row["id"], "action": proposed_action(row["task"], row["facts"], strategy)}
@@ -159,16 +188,18 @@ def public_task(raw):
     })
 
 
-def check_advice(task, reply):
+def check_advice(task, reply, *, paper=None):
     """Check the public exchange only. Never use an answer key or execute the task text."""
     try:
-        data = strict(task)
+        data = read_paper(task, paper) if paper is not None else strict(task)
     except (ValueError, RecursionError):
-        raise ValueError("INVALID_TASK") from None
+        raise ValueError("INVALID_PAPER" if paper is not None else "INVALID_TASK") from None
     if not isinstance(data, dict):
         raise ValueError("INVALID_TASK")
-    refunds = data.get("schema") == q.REFUND_SCHEMA
-    if refunds:
+    if paper is not None:
+        handout = data
+        raw = task
+    elif data.get("schema") == q.REFUND_SCHEMA:
         handout = q.read_refunds(data, task)
         raw = task
     elif "handout" in data:
@@ -181,7 +212,11 @@ def check_advice(task, reply):
 
     pin = sha256(raw).hexdigest()
     advice = q.read_pinned(*reply)
-    answers = q.read_answers(advice, pin, [row["id"] for row in handout["questions"]], refund_map=refunds)
+    ids = [row["id"] for row in handout["questions"]]
+    if paper is not None:
+        answers = q.read_answers(advice, pin, ids, paper=True)
+    else:
+        answers = q.read_answers(advice, pin, ids, refund_map=handout["schema"] == q.REFUND_SCHEMA)
     return {"status": "ADVICE_FORMAT_CHECKED", "answers": len(answers), "graded": False,
             "writes_authorized": False, "task_sha256": sha256(task).hexdigest(),
             "questions_sha256": pin, "advice_sha256": sha256(advice).hexdigest()}
@@ -190,7 +225,7 @@ def check_advice(task, reply):
 def execute(args):
     raw = q.read_pinned(args.file, args.sha256)
     if args.check_advice:
-        return check_advice(raw, args.check_advice)
+        return check_advice(raw, args.check_advice, paper=args.paper)
     if args.save_task or args.check_task:
         return q.deliver(public_task(raw), [], save=args.save_task, check=args.check_task)
     if args.save_sheet or args.check_sheet:
@@ -208,9 +243,11 @@ def execute(args):
         def run(read, suggest):
             return run_readonly_workflow(read, suggest, args.audit_dir)
 
-    response, sdk = answer(raw, args.strategy, run, engine=args.engine)
+    response, sdk = answer(raw, args.strategy, run, engine=args.engine, paper=args.paper)
     count = len(strict(raw)["questions"])
     saved = q.deliver(response, [], save=path)
+    if args.paper:
+        saved.update(paper=args.paper, sheet_sha256=args.sha256, graded=False)
     return {**saved, "engine": args.engine, "strategy": args.strategy, "sdk_version": sdk,
             "questions_sha256": args.sha256, "answers": count, "provider_requests": 0, "writes_authorized": False}
 
@@ -232,6 +269,8 @@ def explain(output, issues, locale):
     if not issues:
         hints = {
             "ADVICE_FORMAT_CHECKED": (f"{output.get('answers')} 题格式通过。", f"Format checked for {output.get('answers')} answers."),
+            "INVALID_PAPER": ("请核对单卷原件和卷号。", "Check the original worksheet and paper letter."),
+            "INVALID_PAPER_REPLY": ("需要题面指纹与完整答卷，不能提交草稿。", "Supply the sheet digest and completed reply. No drafts."),
             "INVALID_REFUND_ADVICE": ("请交回匿名编号到动作的映射。", "Return a map of anonymous IDs to actions."),
             "INVALID_ADVICE": ("只交回填好的 reply_template，不要附加字段。", "Return just the filled reply_template, without extra fields."),
             "INVALID_ADVICE_JSON": ("请检查 UTF-8 JSON 和重复字段。", "Check UTF-8 JSON and duplicate keys."),
@@ -273,12 +312,18 @@ def main(argv=None):
     action.add_argument("--check-sheet", action=Once, nargs=2, metavar=("FILE", "SHA256"), help="verify an offline answer form")
     parser.add_argument("--explain", action=Once, choices=("zh-CN", "en-US", "json"),
                         help="locate answer errors on stderr with --check-advice (positions start at 1)")
+    parser.add_argument("--paper", action=Once, choices=("A", "B", "C"),
+                        help="receive one blind worksheet only, for --save-advice or --check-advice")
     parser.add_argument("--engine", action=Once, choices=ENGINES)
     parser.add_argument("--audit-dir", action=Once, type=Path, help="new directory under .local for the openJiuwen SDK")
-    parser.add_argument("--strategy", action=Once, choices=STRATEGIES,
+    parser.add_argument("--strategy", action=Once, choices=PAPER_STRATEGIES,
                         help="Fixed suggestion rules only. The control-* variants deliberately introduce "
                              "synthetic mistakes. No model or business tool runs.")
     args = parser.parse_args(argv)
+    if args.paper and not (args.check_advice or args.save_advice):
+        parser.error("--paper requires --save-advice or --check-advice")
+    if not args.paper and args.strategy and args.strategy not in STRATEGIES:
+        parser.error("this strategy requires --paper")
     if args.explain and not args.check_advice:
         parser.error("--explain requires --check-advice")
     if not args.save_advice and (args.engine or args.audit_dir or args.strategy):

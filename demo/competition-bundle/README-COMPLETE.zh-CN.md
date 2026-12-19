@@ -69,6 +69,8 @@ $index = '.local/rpf-463/host-index.json'
 
 需要中途保存时，在下方 `--paper $letter` 后加 `--drafts`。重新核验网页时保留同一个选项。参与者下载草稿并另存指纹，下一次用同一份网页恢复。交卷只用完整答卷文件和它的指纹。
 
+如由程序答题，自己下载本卷题面 JSON 并核对来源，用自己的 A 卷举例，`$sheetPin` 代表题面 JSON 的独立指纹。在 `app/` 运行 `& $py -E -S -B -X utf8 -m integrations.openjiuwen.answer_questions .local/paper-A.json $sheetPin --paper A --save-advice .local/a.json`。默认按证据给出固定建议，输出须为新文件。主持人分开收件和独立复算。
+
 ```powershell
 $pin = Read-Host '公开题面 SHA-256'
 & $py -E -S -B -X utf8 -m integrations.openjiuwen.observation_cards .local/questions.json $pin --save .local/cards.json

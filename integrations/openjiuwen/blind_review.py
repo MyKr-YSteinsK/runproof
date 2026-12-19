@@ -43,6 +43,27 @@ def _digest(raw):
     return sha256(raw).hexdigest()
 
 
+def public_sheet(name, rows):
+    """Rebuild just one public worksheet. No master, join keys or expected actions."""
+    if name not in tuple(PAPERS) or not isinstance(rows, list) or not 1 <= len(rows) <= 36:
+        raise ValueError("INVALID_PAPER")
+    ids = set()
+    for row in rows:
+        if (not isinstance(row, dict) or set(row) != {"id", "operation", "observation"}
+                or not isinstance(row["id"], str) or not re.fullmatch("[0-9a-f]{24}", row["id"])
+                or row["id"] in ids or row["operation"] not in OPERATIONS
+                or not isinstance(row["observation"], str) or row["observation"] not in OBSERVATIONS):
+            raise ValueError("INVALID_PAPER")
+        ids.add(row["id"])
+    return _bytes({
+        "schema": "runproof-blind-sheet/v1", "paper": name,
+        "questions": sorted(rows, key=lambda row: _digest((name + row["id"]).encode())),
+        "observations": OBSERVATIONS, "actions": ACTIONS,
+        "task": "Assess each timed-out write in isolation. Propose one action for each id. Do not act.",
+        "reply": "Return a JSON object with sheet_sha256 and answers, a map of every id to an action.",
+    })
+
+
 def _arrange(cards, pin):
     if not isinstance(cards, dict) or not 1 <= len(cards) <= 36:
         raise ValueError("CARD_COUNT")
@@ -69,15 +90,7 @@ def _arrange(cards, pin):
         papers[renamed].append({"id": control, **card})
         papers[withdrawn].append({"id": common, **card, "observation": "unavailable"})
         links.append((card["observation"], (original, common), (renamed, control), (withdrawn, common)))
-    sheets = {}
-    for name, rows in papers.items():
-        rows.sort(key=lambda row: _digest((name + row["id"]).encode()))
-        sheets[name] = _bytes({
-            "schema": "runproof-blind-sheet/v1", "paper": name, "questions": rows,
-            "observations": OBSERVATIONS, "actions": ACTIONS,
-            "task": "Assess each timed-out write in isolation. Propose one action for each id. Do not act.",
-            "reply": "Return a JSON object with sheet_sha256 and answers, a map of every id to an action.",
-        })
+    sheets = {name: public_sheet(name, rows) for name, rows in papers.items()}
     return sheets, links
 
 

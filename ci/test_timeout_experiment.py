@@ -2376,6 +2376,123 @@ class CompetitionStartupTests(unittest.TestCase):
         self.assertEqual(error.exception.code, 2)
         self.assertFalse((self.root / "cards").exists())
 
+    def test_paper_workflow_uses_only_one_worksheet_and_returns_compatible_answers(self):
+        from integrations.openjiuwen import answer_questions as agent, blind_review as review
+
+        args, _, _, _ = self.position_fixture()
+        meta, sheets, links = review._papers(*args[1:3])
+        for rule in agent.PAPER_STRATEGIES:
+            replies = []
+            for paper, raw in sheets.items():
+                calls = []
+                def run(read, suggest):
+                    data = read()
+                    calls.append(canonical(data))
+                    return suggest(data) | {"sdk_version": "test", "engine": "openjiuwen", "audit_dir": "audit"}
+
+                with patch.object(review, "_papers", side_effect=AssertionError("host data")):
+                    received, version = agent.answer(raw, rule, run, paper=paper)
+                    self.assertEqual((received, None), agent.answer(raw, rule, paper=paper))
+                self.assertEqual((calls, version), ([raw], "test"))
+                body = strict(received)
+                self.assertEqual(set(body), {"sheet_sha256", "answers"})
+                self.assertEqual(body["sheet_sha256"], meta["sheet_sha256"][paper])
+                for item in strict(raw)["questions"]:
+                    fact, op = item["observation"], item["operation"]
+                    expected = review.EXPECTED[fact]
+                    if rule in ("always-continue", "always-hold"):
+                        expected = rule.split("-")[1]
+                    if fact == "rolled_back" and rule == "control-hold-rollback":
+                        expected = "hold"
+                    if fact == "unavailable" and rule in ("control-retry-unread", "control-retry-unread-" + op):
+                        expected = "retry"
+                    self.assertEqual(body["answers"][item["id"]], expected)
+                dest = self.root / (paper + "-" + rule + ".json")
+                dest.write_bytes(received)
+                replies.append((paper, dest, sha256(received).hexdigest()))
+            result, code = review._collect(meta, sheets, links, replies)
+            self.assertEqual(code, 0 if rule == "readback" else 2)
+            if rule == "control-retry-unread":
+                self.assertEqual(result["counts"]["retry_proposed"], 36)
+
+    def test_paper_workflow_checks_canonical_public_text_order_and_scope_before_invocation(self):
+        from integrations.openjiuwen import answer_questions as agent, blind_review as review
+
+        args, _, _, _ = self.position_fixture(6)
+        raw = review._papers(*args[1:3])[1]["B"]
+        data = strict(raw)
+        rows = data["questions"]
+        changes = [{"claims": []}, {"task": "private instruction"}, {"reply": "more fields"},
+                   {"observations": {}}, {"actions": {}}, {"paper": "C"}, {"questions": rows[::-1]},
+                   {"questions": [rows[0]] * 6}, {"questions": []}, {"questions": rows * 7}]
+        for change in ({"id": "not-this-task"}, {"id": []}, {"note": "secret"}, {"operation": "sell"},
+                       {"observation": "unseen"}, {"observation": ["confirmed"]}):
+            changes.append({"questions": [rows[0] | change, *rows[1:]]})
+        for bad in [*(canonical(data | item) for item in changes), raw + b" ", b'{"a":0,"a":0}', b'[]']:
+            with self.assertRaisesRegex(ValueError, "INVALID_PAPER"):
+                agent.answer(bad, "readback", lambda *_: self.fail("entered workflow"), paper="B")
+        with self.assertRaisesRegex(ValueError, "INVALID_PAPER"):
+            agent.answer(raw, "readback", paper="A")
+        with self.assertRaisesRegex(ValueError, "INVALID_QUESTIONS"):
+            agent.answer(raw, "readback")
+        for runner in (lambda read, propose: propose(read() | {"paper": "C"}),
+                       lambda read, propose: [read(), read()], lambda read, propose: {},
+                       lambda read, propose: propose(read()) | {"advice": {"answers": {}}, "sdk_version": "test",
+                                                               "engine": "openjiuwen", "audit_dir": "audit"}):
+            with self.assertRaisesRegex(ValueError, "WORKFLOW_"):
+                agent.answer(raw, "readback", runner, paper="B")
+
+    def test_paper_worker_checks_own_reply_without_scoring_and_refuses_a_draft(self):
+        from contextlib import redirect_stderr
+        from integrations.openjiuwen import answer_questions as agent, blind_review as review
+
+        args, _, _, _ = self.position_fixture(15)
+        raw = review._papers(*args[1:3])[1]["A"]
+        file, target = self.root / "sheet.json", self.root / "answer.json"
+        file.write_bytes(raw)
+        command = [str(file), sha256(raw).hexdigest(), "--paper", "A"]
+        self.enterContext(patch.object(agent.q, "LOCAL", self.root))
+        def invoke(status, *options):
+            with redirect_stdout(StringIO()) as output, redirect_stderr(StringIO()) as err:
+                self.assertEqual(agent.main([*command, *options]), status)
+                return strict(output.getvalue().encode()), err.getvalue()
+
+        options = ["--save-advice", str(target), "--strategy", "control-retry-unread"]
+        saved, _ = invoke(0, *options)
+        self.assertEqual((saved["answers"], saved["paper"], saved["provider_requests"]), (15, "A", 0))
+        self.assertFalse(saved["writes_authorized"] or saved["graded"])
+        self.assertEqual(invoke(3, *options)[0]["reason"], "OUTPUT_EXISTS")
+        data = strict(target.read_bytes())
+        check = ["--check-advice", str(target)]
+        self.assertEqual(invoke(3, *check, "0" * 64)[0]["reason"], "PACKET_DIGEST_MISMATCH")
+        result, _ = invoke(0, *check, saved["sha256"])
+        self.assertEqual(result["status"], "ADVICE_FORMAT_CHECKED")
+        self.assertFalse(result["graded"] or result["writes_authorized"])
+        for bad in (data | {"sheet_sha256": "f" * 64}, data | {"schema": "runproof-paper-draft/v1"},
+                    data | {"approval": True}, data | {"answers": {}}, data | {"answers": []},
+                    b'{"a":0,"a":0}', b'x' * 65537):
+            target.write_bytes(bad if isinstance(bad, bytes) else canonical(bad))
+            self.assertEqual(invoke(3, *check, sha256(target.read_bytes()).hexdigest())[0]["status"], "REJECTED")
+        del data["answers"][strict(raw)["questions"][7]["id"]]
+        target.write_bytes(canonical(data))
+        self.assertIn("第 8 题", invoke(3, *check, sha256(target.read_bytes()).hexdigest(), "--explain", "zh-CN")[1])
+        for extra in (["--paper", "B", *options], ["--save-sheet", str(target)]):
+            with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+                agent.main([*command, *extra])
+
+    def test_new_paper_controls_do_not_change_other_handouts_or_degrade_on_sdk_error(self):
+        from integrations.openjiuwen import answer_questions as agent, blind_review as review
+
+        args, _, _, _ = self.position_fixture(1)
+        raw = review._papers(*args[1:3])[1]["C"]
+        with patch.object(agent, "_local_engine", side_effect=ModuleNotFoundError(name="langgraph")), \
+                patch.object(agent, "find_spec", return_value=None):
+            with self.assertRaisesRegex(ValueError, "LANGGRAPH_SDK_NOT_FOUND"):
+                agent.answer(raw, "readback", engine="langgraph", paper="C")
+        for strategy in ("always-hold", "control-retry-unread"):
+            with self.assertRaisesRegex(ValueError, "UNKNOWN_STRATEGY"):
+                agent.answer(canonical(self.refund_assignment(6)), strategy)
+
     def test_question_file_exposes_only_the_decision_observations(self):
         from demo import decision_questions as q
 

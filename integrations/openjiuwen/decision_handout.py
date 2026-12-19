@@ -101,12 +101,19 @@ class AnswerError(ValueError):
         self.issues = issues
 
 
-def read_answers(raw, pin, expected_ids, *, refund_map=False):
+def read_answers(raw, pin, expected_ids, *, refund_map=False, paper=False):
     try:
         value = strict(raw)
     except (ValueError, RecursionError):
         raise ValueError("INVALID_ADVICE_JSON") from None
-    if refund_map:
+    if paper:
+        if (refund_map or not isinstance(value, dict) or set(value) != {"sheet_sha256", "answers"}
+                or not isinstance(value["answers"], dict)):
+            raise ValueError("INVALID_PAPER_REPLY")
+        if value["sheet_sha256"] != pin:
+            raise ValueError("ADVICE_QUESTIONS_MISMATCH")
+        value = value["answers"]
+    if refund_map or paper:
         if not isinstance(value, dict):
             raise ValueError("INVALID_REFUND_ADVICE")
         # Strict decoding rejects duplicate keys before we adapt the public ID map.

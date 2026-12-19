@@ -570,6 +570,30 @@ $reviewPin = Read-Host '独立取得的 review.json SHA-256'
 
 只有 `RESPONSES_COMPARED` 或 `REVIEW_RECOMPUTED` 可以解读。退出 0 仅表示本次练习答案一致且符合给定证据，退出 2 表示需复核或无可撤去的读回，退出 3 表示拒收。用法错误也可能退出 2 但没有有效报告。编号由内容确定，不能保证匿名性。题序、角色与编号都可能影响建议，不能由差异断定模型的推理方式、答题人身份或真实业务结果。
 
+### 让框架只答自己的一卷
+
+单卷 JSON 可以由对方运行 `--prepare` 生成，也可以在网页「核对题面来源与 SHA-256」处下载。只接收自己这一卷的题面和独立指纹，不要索取母版、其他卷或参考答案。在源码根目录或完整包的 `app/` 目录运行。将文件放到本机 `.local/A.json`，收到 B、C 时相应更换文件名和卷号。
+
+```powershell
+$sheetPin = Read-Host 'A 题面 JSON SHA-256'
+$inputA = @('.local/A.json',$sheetPin,'--paper','A')
+& $py -E -S -B -X utf8 -m integrations.openjiuwen.answer_questions @inputA --save-advice .local/answer-A.json
+$replyPin = Read-Host '要核对的 A 答卷文件 SHA-256'
+& $py -E -S -B -X utf8 -m integrations.openjiuwen.answer_questions @inputA --check-advice .local/answer-A.json $replyPin --explain zh-CN
+```
+
+首条命令默认用标准库的 `readback` 规则，先看给出的读回。它不会查询真实业务。想检查外部工具填好的答卷，直接用第二条。只有 `ADVICE_FORMAT_CHECKED` 才表示题面归属、完整编号和动作格式合格。交回原始答卷字节，另行传递答卷指纹。三份齐后再由主持人核对。草稿或错卷不合格。
+
+已有隔离的框架环境时，使用相应解释器，把生成命令的 `-E -S` 换为 `-E -s`，选择下列一项。每次使用新的输出文件。SDK 缺失或返回内容不符时停止，不会换别的引擎代答。
+
+| 已实测环境 | 生成命令附加参数 |
+| --- | --- |
+| openJiuwen 0.1.21 | `--engine openjiuwen --audit-dir .local/audit-A`。每次使用新的目录，答卷放在目录外。 |
+| LangGraph 1.3.2 | `--engine langgraph` |
+| Pydantic AI 2.57.0 | `--engine pydantic-ai` |
+
+为检查能否识别错误，可在生成命令后加 `--strategy control-retry-unread`，让所有读不到的结果都建议重试。`control-retry-unread-refund` 仅在退款中引入此错误。`always-hold` 把已确认项也转人工。`always-continue` 假设一律生效。`control-hold-rollback` 把确认回滚交给人工。这里只比较固定规则和工作流传递的原始结果，不评估在线模型，也不授予任何真实操作权限。
+
 ### 离线保存和续答单卷
 
 主持人生成和核对网页时，均在 `--paper A` 后加 `--drafts`。页内题目、题面指纹、完整答卷格式与普通单卷相同。网页文件本身的指纹不同。之前保存的单卷仍按原命令核对。
