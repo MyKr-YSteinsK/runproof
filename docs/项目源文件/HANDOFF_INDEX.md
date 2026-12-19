@@ -4,7 +4,9 @@
 
 ## 原件与回归对照
 
-[RPF-554](https://github.com/MyKr-YSteinsK/runproof/issues/443) 的 `.local/rpf-554/` 中，`before-headless.log` 验证本机端口拒绝，`occupancy.log` 核对真实占位、零次误连及关闭，`unit.log` 对照权限错误与端口占用。`handoff.log` 和 `full-browser.log` 保留 Windows 退出超时及前三项和第四项的通过记录。`close-timed.log` 是退出计时，`unchanged-two.log` 为另两项原测试复核。RPF-547～554 整批交付后，用 `delivery.json` 和 `evidence-index.json` 查实际提交、两种新目录、产品 CI、Canonical 和原件指纹。
+[RPF-555](https://github.com/MyKr-YSteinsK/runproof/issues/444) 的 `.local/rpf-555/` 中，`before.log` 和 `before-append.log` 记录本机核验器收到误选清单。`before-finder.log` 复现错名下载，`before-matrix.json` 和 `final-matrix.json` 对照四种保存格式、188 张清单和两种基础材料。 `walk3.log` 和 `handoff-V0kLzu/result.json` 核对纠正前后的请求，`handoff-V0kLzu/lists-zh.png` 展示移出清单的操作。
+
+[RPF-554](https://github.com/MyKr-YSteinsK/runproof/issues/443) 的 `.local/rpf-554/` 中，`before-headless.log` 验证本机端口拒绝，`occupancy.log` 核对真实占位、零次误连及关闭，`unit.log` 对照权限错误与端口占用。`handoff.log` 和 `full-browser.log` 保留 Windows 退出超时及前三项和第四项的通过记录。`close-timed.log` 是退出计时，`unchanged-two.log` 为另两项原测试复核。RPF-547～554 已交付到 [6425212](https://github.com/MyKr-YSteinsK/runproof/commit/64252120869452f9dc3850066067f54e7adeed09)。[产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50506092570) 1,164 项通过，[Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50506092557) 必需 987 项无缺口。用 `delivery.json` 和 `evidence-index.json` 查实际提交、两种新目录、产品 CI、Canonical 和原件指纹。
 
 [RPF-547～553](../project/CURRENT_STATE.md#rpf-553) 的资料按任务号存放。RPF-553 [网页下载清单](https://github.com/MyKr-YSteinsK/runproof/issues/442) 的 `.local/rpf-553/` 中，`before-clipboard.log` 记录剪贴板不可用的复现，`all-downloads.json` 对照 192 种状态。`handoff-xvQtpS/actual.json` 对应两种语言和收件前后的三份原始下载，`closed.json` 为关页后核对。`full-config-browser.log` 含原长流程。`ui-final.log` 是端口拒绝，换端口复测通过见 `ui-port.log`、`closed-final.json` 和 `handoff-pCb72O/saved-cn.png`。
 

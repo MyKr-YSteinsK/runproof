@@ -1,3 +1,4 @@
+import { requestFileSide } from "./findOriginals";
 import { matchesFollowUps } from "./ConfigFollowUps";
 import type { PinnedFile, Receipt } from "./configReceipt";
 import { configSaveFingerprint as fingerprint, parseConfigSaveHandoff } from "./configSaveHandoff";
@@ -20,7 +21,8 @@ export function isDifferenceReport(file: PinnedFile) {
 }
 
 function indexEntries(record: ReviewInput, handoff: ReviewInput): Entry[] | null {
-  const note = parseConfigSaveHandoff(decode(handoff));
+  let note;
+  try { note = parseConfigSaveHandoff(decode(handoff)); } catch { return null; }
   const data = readJson(record);
   if (!note || !Array.isArray(data?.rows) || data.rows.length < 2 || data.rows.length > 9) return null;
   const pins: string[] = data.rows.slice(1).map((row: { snapshotSha256?: unknown } | null) => row?.snapshotSha256);
@@ -54,11 +56,12 @@ export function reviewSelection(inputs: ReviewInput[], pins: ReviewPins) {
     if (duplicate === undefined) first.set(sha256, index);
     const collision = inputs.some(f => f.name === name && f.sha256 !== sha256);
     const report = isDifferenceReport(file);
-    if (state === "indexed" && entries.length && duplicate === undefined && !report) keep.push(index);
-    return { sha256, entries, duplicate, collision, report };
+    const requestSide = requestFileSide(file);
+    if (state === "indexed" && entries.length && duplicate === undefined && !report && !requestSide) keep.push(index);
+    return { sha256, entries, duplicate, collision, report, requestSide };
   });
-  // A report can never count as an original, even if its digest was supplied as one.
-  if (items.some(item => item.report && item.entries.length)) {
+  // Neither a report nor a missing-file list is evidence, even when mispinned.
+  if (items.some(item => (item.report || item.requestSide) && item.entries.length)) {
     return { state: "invalid" as const, items, keep: [], missing: [], wanted: [] };
   }
   const missing = wanted.filter(entry => !first.has(entry.sha256));
@@ -72,14 +75,16 @@ export function latestAddition(preview: ReturnType<typeof reviewSelection>, star
   const added: { position: number; entries: Entry[] }[] = [];
   const duplicates: { position: number; first: number }[] = [];
   const reports: number[] = [];
+  const lists: number[] = [];
   const other: number[] = [];
   for (let i = start; i < preview.items.length; i++) {
-    const { report, duplicate, entries } = preview.items[i];
+    const { report, requestSide, duplicate, entries } = preview.items[i];
     const position = i + 1;
-    if (report) reports.push(position);
+    if (requestSide) lists.push(position);
+    else if (report) reports.push(position);
     else if (duplicate !== undefined) duplicates.push({ position, first: duplicate + 1 });
     else if (entries.length) added.push({ position, entries });
     else other.push(position);
   }
-  return { added, duplicates, reports, other };
+  return { added, duplicates, reports, lists, other };
 }

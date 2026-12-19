@@ -6,6 +6,7 @@ import { readFile, type Receipt } from "./configReceipt";
 import { ReviewDownload, ReviewFiles, useReviewFiles, useSelection } from "./ReviewFiles";
 import { comparisonArchive, type ReviewArchive } from "./reviewArchive";
 import { missingSummary } from "./supplementRequest";
+import { requestFileSide } from "./findOriginals";
 import { isDifferenceReport } from "./reviewSelection";
 import { configSaveFingerprint as fingerprint } from "./configSaveHandoff";
 import { downloadEvidence } from "./evidenceDownload";
@@ -89,7 +90,8 @@ export function ConfigReviewDiff({ originals, pins, onBack, label, explain }: La
   useEffect(() => () => active.current?.abort(), []);
   const preview = useSelection(files, { record: pin, handoff: pins.handoff });
   const valid = fingerprint.test(pin) && pin !== pins.handoff;
-  const ready = valid && files.length > 0 && preview !== undefined && (!received || (received.file && fingerprint.test(received.pin)));
+  const ready = valid && files.length > 0 && preview !== undefined
+    && !preview?.items.some(item => item.requestSide) && (!received || (received.file && fingerprint.test(received.pin)));
 
   function clear() {
     active.current?.abort();
@@ -117,6 +119,8 @@ export function ConfigReviewDiff({ originals, pins, onBack, label, explain }: La
         "Report digest mismatch. Confirm the original file and digest with the sender."));
       const [before, after] = await Promise.all([originals, files].map(group => Promise.all(group.map(readFile))));
       signal.throwIfAborted();
+      if (before.some(requestFileSide) || after.some(requestFileSide)) return setMessage(label(
+        "原件中含有补交清单。请重新选择文件，单独核对清单。", "A missing file list is mixed in. Select originals again and check the list separately."));
       if (received && [...before, ...after].some(file => file.sha256 === received.pin)) {
         return setMessage(label("报告与所选原件重复。请把报告从原件中移除，并核对所选文件。",
           "The report duplicates a selected original. Remove the report from the originals and check the selection."));

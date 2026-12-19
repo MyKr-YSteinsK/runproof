@@ -1,4 +1,4 @@
-import { readPinnedFile, type Receipt } from "./configReceipt";
+import { readPinnedFile, type PinnedFile, type Receipt } from "./configReceipt";
 import { configSaveFingerprint as fingerprint } from "./configSaveHandoff";
 import { evidenceSha256 } from "./productLocalApi";
 import { requestLimit, requestText, roleName, type Preview } from "./supplementRequest";
@@ -55,15 +55,23 @@ export async function prepareRequestDownload(text: string) {
   return { bytes, sha256, name: "runproof-" + request.side + "-request-" + sha256.slice(0, 16) + ".txt" };
 }
 
+const maxRequestBytes = 3 * requestLimit + 3;
 type SavedRequest = { kind: "ready"; text: string; side: "A" | "B"; sha256: string }
   | { kind: "long" | "invalid" | "unavailable" };
 
 export async function readRequestFile(file: File): Promise<SavedRequest> {
   // Match save_followup's text limit. Decode and hash one bounded read, including
   // Windows PowerShell files with a UTF-16 byte-order mark.
-  if (file.size > 3 * requestLimit + 3) return { kind: "long" };
+  if (file.size > maxRequestBytes) return { kind: "long" };
   const loaded = await readPinnedFile(file).catch(() => null);
   if (!loaded || loaded.bytes.byteLength !== file.size) return { kind: "unavailable" };
+  return decodeRequest(loaded);
+}
+
+// The picker, file preview and final submission must recognize the same bytes.
+// A file name or a digest supplied in the wrong field cannot establish a role.
+function decodeRequest(loaded: PinnedFile): SavedRequest {
+  if (loaded.bytes.byteLength > maxRequestBytes) return { kind: "long" };
   const bytes = new Uint8Array(loaded.bytes);
   const encoding = bytes[0] === 0xff && bytes[1] === 0xfe ? "utf-16le"
     : bytes[0] === 0xfe && bytes[1] === 0xff ? "utf-16be" : "utf-8";
@@ -77,6 +85,11 @@ export async function readRequestFile(file: File): Promise<SavedRequest> {
   const request = parseRequest(raw);
   if (!request) return { kind: "invalid" };
   return { kind: "ready", text: raw.trim().replace(/\r\n/g, "\n"), side: request.side, sha256: loaded.sha256 };
+}
+
+export function requestFileSide(file: PinnedFile) {
+  const parsed = decodeRequest(file);
+  return parsed.kind === "ready" ? parsed.side : undefined;
 }
 
 // A request is a subset of the recipient's needs, not the sender's missing files.
@@ -96,7 +109,7 @@ export function findOriginals(request: Request, items: Preview["items"]) {
   for (const entry of request.missing) positions.set(entry.sha256, []);
   const others: number[] = [];
   items.forEach((item, i) => {
-    const matches = !item.report && positions.get(item.sha256);
+    const matches = !item.requestSide && !item.report && positions.get(item.sha256);
     if (matches) matches.push(i);
     else others.push(i);
   });
@@ -109,7 +122,7 @@ export function findOriginals(request: Request, items: Preview["items"]) {
 export async function readRequestedCopy(request: Request, preview: Preview, files: File[], index: number) {
   const item = preview.items[index];
   const entry = request.missing.find(row => row.sha256 === item?.sha256);
-  if (!entry || item.report || checkRequest(request, preview) !== "consistent") return null;
+  if (!entry || item.requestSide || item.report || checkRequest(request, preview) !== "consistent") return null;
   const indices = [index];
   if (!request.waiting) {
     for (const role of ["record", "handoff"]) {

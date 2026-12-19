@@ -4,6 +4,7 @@ import { ConfigReviewDiff } from "./ConfigReviewDiff";
 import { ReviewDownload, ReviewFiles, useReviewFiles, useSelection } from "./ReviewFiles";
 import { reviewArchive, type ReviewArchive } from "./reviewArchive";
 import { missingSummary, roleName } from "./supplementRequest";
+import { requestFileSide } from "./findOriginals";
 import { isDifferenceReport } from "./reviewSelection";
 import { configSaveFingerprint as fingerprint } from "./configSaveHandoff";
 import { folderCommand, readExtension, readFile, readReceipt, type Receipt } from "./configReceipt";
@@ -27,7 +28,8 @@ export function ConfigSaveReceiver({ label, explain }: { label: Label; explain: 
   const zh = label("zh", "en") === "zh";
   const preview = useSelection(files, pins);
   const originalCommand = folderCommand(pins.record, pins.handoff, zh);
-  const ready = originalCommand && files.length > 0 && preview !== undefined;
+  const ready = originalCommand && files.length > 0 && preview !== undefined
+    && !preview?.items.some(item => item.requestSide);
   const command = addition ? folderCommand(result?.extension?.file?.sha256 ?? "", pins.handoff, zh) : originalCommand;
   function clear(next?: Addition) {
     active.current?.abort();
@@ -61,6 +63,10 @@ export function ConfigSaveReceiver({ label, explain }: { label: Label; explain: 
       const inputs = await Promise.all(files.map(readFile));
       const extra = addition?.file && await readFile(addition.file);
       signal.throwIfAborted();
+      if (inputs.some(requestFileSide)) return setError(label(
+        "原件中含有补交清单。请重新选择文件，单独核对清单。", "A missing file list is mixed in. Select originals again and check the list separately."));
+      if (extra && requestFileSide(extra)) return setError(label(
+        "选到了补交清单。请改选新快照并核对快照指纹。", "A missing file list was selected. Choose the new snapshot and check its digest."));
       if (extra && extra.sha256 !== addition?.pin) return setError(explain("FILE_DIGEST_MISMATCH"));
       if (inputs.some(isDifferenceReport) || (extra && isDifferenceReport(extra))) return setError(label(
         "请移出差异报告，在对照两份调查时单独核对。", "Remove the difference report and check it separately when comparing reviews."));

@@ -80,7 +80,7 @@ export function useSelection(files: File[], { record, handoff }: ReviewPins) {
 function LatestAddition({ preview, start, label }: { preview: Preview; start: number; label: Label }) {
   const batch = latestAddition(preview, start);
   if (!batch) return null;
-  const { added, duplicates, reports, other } = batch;
+  const { added, duplicates, reports, lists, other } = batch;
   const waiting = preview.state === "waiting";
   const positions = (list: number[]) => list.map(n => "#" + n).join(", ");
   const count = preview.items.length - start;
@@ -95,6 +95,7 @@ function LatestAddition({ preview, start, label }: { preview: Preview; start: nu
       label(`#${position} 同 #${first}`, `#${position} matches #${first}`)).join(" / ")}</p>}
     {!!other.length && <p>{waiting ? label("用途待确认", "Roles pending")
       : label("不在本组清单", "Outside this review")} · {positions(other)}</p>}
+    {!!lists.length && <p>{label("另行核对的补交清单", "Missing file lists to check separately")} · {positions(lists)}</p>}
     {!!reports.length && <p>{label("疑似报告，单独核对", "Possible reports to check separately")} · {positions(reports)}</p>}
   </div>;
 }
@@ -173,6 +174,7 @@ export function ReviewFiles({ files, start, preview, label, edit, receipt, group
   const role = (item: Entry) => roleName(label, item);
   const excluding = preview ? files.length - preview.keep.length : 0;
   const ready = preview?.state === "indexed";
+  const listPositions = preview?.items.flatMap((item, i) => item.requestSide ? ["#" + (i + 1)] : []) ?? [];
   const remove = (index: number) => files.filter((_, i) => i !== index);
   return <section className="ca-file-selection" aria-label={label("本机文件清单", "Local file list")}>
     {!receipt && !verified && <div role="status">
@@ -183,9 +185,17 @@ export function ReviewFiles({ files, start, preview, label, edit, receipt, group
       {preview?.state === "waiting" && <p>{label(
         "请先补齐记录和交接说明，再按清单找原件。", "Add the record and handoff first to identify the originals.")}</p>}
     </div>}
+    {preview && listPositions.length > 0 && <div className="ca-selection-action">
+      <p role="alert">{label("请把补交清单移出原件", "Remove missing file lists from originals")} · {listPositions.join(", ")}</p>
+      <p>{label("保留其他选择和磁盘文件。要比对清单，请先选原件，再展开「核对旧清单」。",
+        "Other selections and files on disk stay unchanged. Select originals first, then use Check an earlier list.")}</p>
+      <button type="button" onClick={() => edit(files.filter((_, i) => !preview.items[i].requestSide))}>
+        {label("仅移出补交清单", "Remove lists only")} ({listPositions.length})
+      </button>
+    </div>}
     {!checked && <SupplementList start={start} files={files.length} preview={preview} receipt={receipt}
       label={label} side={groupB ? "B" : "A"} />}
-    {ready && excluding > 0 && <div className="ca-selection-action">
+    {ready && excluding > listPositions.length && <div className="ca-selection-action">
       {useReport && preview.items.some(item => item.report) && <p>{label(
         "如需核对报告，请先在下方把它移到报告栏。", "To check a report, move it to the report field below before filtering.")}</p>}
       <p>{label(`将移出 ${excluding} 份多余或无关文件。磁盘原件不变。`,
@@ -202,7 +212,8 @@ export function ReviewFiles({ files, start, preview, label, edit, receipt, group
         <bdi>{file.name}</bdi>
         {item?.collision && <strong>{label("同名但内容不同", "Same name, different contents")}</strong>}
         {item?.duplicate !== undefined && <span>{label("内容同", "Same contents as")} #{item.duplicate + 1}</span>}
-        {item?.report ? <>
+        {item?.requestSide ? <strong>{label("补交清单", "Missing file list")} · {item.requestSide}</strong>
+          : item?.report ? <>
           <strong>{label("疑似差异报告，须单独核对", "Possible difference report. Check separately.")}</strong>
           {useReport && <button type="button" onClick={() => useReport(file, remove(i))}>
             {label("移到报告栏", "Move to report field")} #{i + 1}

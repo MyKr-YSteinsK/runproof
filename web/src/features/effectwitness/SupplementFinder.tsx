@@ -23,6 +23,7 @@ export function SupplementFinder({ label }: { label: Label }) {
   const request = parseRequest(text);
   const valid = pins && fingerprint.test(pins.record) && fingerprint.test(pins.handoff) && pins.record !== pins.handoff;
   const preview = useSelection(files, valid ? pins : emptyPins);
+  const listedAsEvidence = preview?.items.some(item => item.requestSide && item.entries.length);
   const check = request && pins && valid && preview ? checkRequest(request, preview) : null;
   const matches = request && preview && !error && (!pins || check === "consistent")
     ? findOriginals(request, preview.items) : null;
@@ -56,6 +57,7 @@ export function SupplementFinder({ label }: { label: Label }) {
     const item = preview?.items[i];
     return <li key={i}><div>
       <span>#{i + 1} · <bdi>{files[i].name}</bdi></span>
+      {item?.requestSide && <strong>{label("补交清单，已排除", "Missing file list excluded")} · {item.requestSide}</strong>}
       {item?.report && <strong>{label("疑似差异报告，已排除", "Possible difference report excluded")}</strong>}
       {item?.collision && <strong>{label("同名但内容不同", "Same name, different contents")}</strong>}
       {item?.duplicate !== undefined && <span>{label("内容同", "Same contents as")} #{item.duplicate + 1}</span>}
@@ -118,7 +120,10 @@ export function SupplementFinder({ label }: { label: Label }) {
         {preview === undefined && <p role="status">{label("正在核对文件指纹…", "Reading file digests…")}</p>}
         {preview === null && <p role="alert">{label("读取失败，请清空后重新选择。", "Read failed. Clear the selection and try again.")}</p>}
         {check === "anchors" && <p role="status">{label("请补选对应的调查记录和交接说明。", "Add the matching record and handoff.")}</p>}
-        {check === "conflict" && <p role="alert">{label("清单、可信指纹或原件不符，请向对方核对后再找。", "List, digests or originals disagree. Check with the requester.")}</p>}
+        {listedAsEvidence && <p role="alert">{label(
+          "指纹指向补交清单。请另行确认调查记录和交接说明的指纹，勿把清单当成原件。",
+          "A digest points to a missing file list. Confirm the record and handoff digests independently.")}</p>}
+        {check === "conflict" && !listedAsEvidence && <p role="alert">{label("清单、可信指纹或原件不符，请向对方核对后再找。", "List, digests or originals disagree. Check with the requester.")}</p>}
       </>}
       {matches && <div className="ca-finder-results">
         <div role="status">

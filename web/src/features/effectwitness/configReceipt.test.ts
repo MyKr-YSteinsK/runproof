@@ -131,7 +131,7 @@ describe("sorting a mixed selection locally", () => {
         { role: "followUp", slot: 1, sha256: snapshotPin }, { role: "followUp", slot: 2, sha256: snapshotPin },
       ] }],
       duplicates: [{ position: 5, first: 4 }, { position: 8, first: 3 }],
-      other: [6], reports: [7],
+      other: [6], reports: [7], lists: [],
     });
     expect(latestAddition(view, 4)?.added).toEqual([]);
     expect(view.keep).toEqual([0, 1, 2, 3]);
@@ -141,12 +141,12 @@ describe("sorting a mixed selection locally", () => {
     const [handoff, snapshot, , intent] = originals;
     const waiting = selected(repeated, snapshot, intent);
     expect(waiting.state).toBe("waiting");
-    expect(latestAddition(waiting, 1)).toEqual({ added: [], duplicates: [], other: [2, 3], reports: [] });
+    expect(latestAddition(waiting, 1)).toEqual({ added: [], duplicates: [], other: [2, 3], reports: [], lists: [] });
     const paired = selected(repeated, snapshot, intent, handoff, snapshot);
     expect(paired.keep).toHaveLength(4);
     expect(latestAddition(paired, 3)).toEqual({
       added: [{ position: 4, entries: [{ role: "handoff", sha256: handoffPin }] }],
-      duplicates: [{ position: 5, first: 2 }], other: [], reports: [],
+      duplicates: [{ position: 5, first: 2 }], other: [], reports: [], lists: [],
     });
   });
 
@@ -403,6 +403,40 @@ describe("sorting a mixed selection locally", () => {
     expect(copy?.name).toBe(`runproof-A-handoff-${handoff}.txt`);
     expect(copy?.type).toBe("text/plain");
     expect(await evidenceSha256(copy!.bytes)).toBe(handoff);
+  });
+
+  it("keeps saved lists separate from renamed originals and all duplicate positions", () => {
+    const handoff = { ...originals[0], name: "runproof-A-request.txt" };
+    const request = supplementRequest(selected(handoff, repeated), "B", cn)!.text;
+    const list = { name: "review", ...file("f".repeat(64), request + "\n") };
+    const view = selected(handoff, repeated, list, originals[1], { ...list, name: "intent.json" });
+    expect(view.items[2]).toMatchObject({ requestSide: "B", entries: [], collision: true });
+    expect(view.items[4]).toMatchObject({ requestSide: "B", duplicate: 2 });
+    expect(view.items[0].requestSide).toBeUndefined();
+    expect(view.keep).toEqual([0, 1, 3]);
+    expect(latestAddition(view, 2)).toMatchObject({ lists: [3, 5], duplicates: [], other: [] });
+    expect(view.missing).toEqual([{ role: "intent", sha256: intentPin }]);
+    expect(selected(list).state).toBe("waiting");
+    expect(selected(list).items[0].requestSide).toBe("B");
+    expect(selected({ ...list, bytes: file("", request + "\nextra").bytes }).items[0].requestSide).toBeUndefined();
+  });
+
+  it("cannot use a list digest to identify a record, handoff or snapshot", async () => {
+    const raw = supplementRequest(selected(repeated, originals[0]), "A", en)!.text;
+    const list = { ...file(snapshotPin, raw), name: "handoff.txt" };
+    const wide = Uint8Array.of(0xff, 0xfe, ...Array.from(raw).flatMap(c => [c.charCodeAt(0), 0])).buffer;
+    const mistaken = selected(repeated, { ...list, bytes: wide, sha256: handoffPin });
+    expect(mistaken.state).toBe("invalid");
+    expect(mistaken.items[1].requestSide).toBe("A");
+    expect(selected(repeated, originals[0], list).state).toBe("invalid");
+    for (const role of ["record", "handoff"] as const) {
+      const bad = selected({ ...list, sha256: pins[role] });
+      const request = { side: "A" as const, scope, waiting: true, missing: [{ role, sha256: pins[role] }] };
+      expect(supplementRequest(bad, "A", en)).toBeNull();
+      expect(checkRequest(request, bad)).toBe("conflict");
+      expect(findOriginals(request, bad.items).found).toBe(0);
+      expect(await readRequestedCopy(request, bad, [], 0)).toBeNull();
+    }
   });
 
   it("withholds a checklist if a report is pinned as an original or anchor", () => {
