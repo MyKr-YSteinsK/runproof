@@ -1086,6 +1086,10 @@ $rehearsal = ".local/rpf-128-129/judge-config-01"
 
 产品 CI 在构建后用浏览器核对待人工会话的两份调查，也核对完成会话的调查和原 Witness。关掉本地测试服务后，用原文件和错配文件对照。本机复跑时，将 `RPF209_BROWSER`、`RPF209_PYTHON`、`RPF209_PWSH` 设为已核对的 Chromium 系浏览器、CPython 和 PowerShell 完整路径，将 `RPF209_WEB_BUILD` 指向 `.local` 下的当前网页构建。从仓库根运行 `node --test ci/test_rpf209_evidence_handoff.mjs`，合成材料及回执分别保存在 `.local/rpf-209/` 和 `.local/rpf-212/`。也可设 `RPF209_SCRATCH_TASK=rpf-212` 将两项输出保存在本轮目录。 [RPF-209](https://github.com/MyKr-YSteinsK/runproof/issues/98) · [RPF-212](https://github.com/MyKr-YSteinsK/runproof/issues/101)
 
+#### 浏览器回归
+
+[静态回归页](https://github.com/MyKr-YSteinsK/runproof/issues/443) 只在本机 `127.0.0.1` 依次试 `4173`～`4176`。只有当前端口已被占用才换下一个。四个都忙就会停止，保留已有服务，等测试端口可用后再试。遇到 `ERR_UNSAFE_PORT` 时先核对日志里的预览地址和实际运行的测试版本。Windows 有些动态端口配置会包含[浏览器拒绝的端口](https://chromium.googlesource.com/chromium/src/+/refs/heads/main/net/base/port_util.cc)。不要取消浏览器限制或关闭别人的进程。产品启动和专门的服务测试仍按原入口运行。
+
 三卷和跨业务练习还检查未处理的页面异常。每次修改浏览器事件处理后，先对照一张主动接住异常的页面和一张未处理的页面。只保留异常标志。Windows 下如果出现 `browser did not stop`，先看实际退出、子进程与管道。RPF-543 本机同版精简浏览器曾在请求关闭后约 19 秒才正常退出，已核验的完整 Chromium 149.0.7827.55 在原时限内完成。可指定对应的完整浏览器路径隔离复查，保留原失败，不跳过退出断言。
 
 手上只有两份 JSON 时，在匹配源码的仓库根设置 `$py` 和两份文件的实际路径，直接运行以下命令。成功显示 `CONTENT_CHECKED_LOCAL`，表示该文件的内容通过检查。取得可信交接记录中的两个完整指纹后，分别为对应命令添加 `--expected-sha256` 和该份文件的完整指纹，就能核对是否收到了指定文件。

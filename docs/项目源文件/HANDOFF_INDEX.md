@@ -4,7 +4,9 @@
 
 ## 原件与回归对照
 
-[RPF-547～553](../project/CURRENT_STATE.md#rpf-553) 的资料按任务号存放。RPF-553 [网页下载清单](https://github.com/MyKr-YSteinsK/runproof/issues/442) 的 `.local/rpf-553/` 中，`before-clipboard.log` 记录剪贴板不可用的复现，`all-downloads.json` 对照 192 种状态。`handoff-xvQtpS/actual.json` 对应两种语言和收件前后的三份原始下载，`closed.json` 为关页后核对。`full-config-browser.log` 含原长流程。整批交付后从本目录的 `delivery.json` 查两项检查，从 `evidence-index.json` 查原件指纹。
+[RPF-554](https://github.com/MyKr-YSteinsK/runproof/issues/443) 的 `.local/rpf-554/` 中，`before-headless.log` 验证本机端口拒绝，`occupancy.log` 核对真实占位、零次误连及关闭，`unit.log` 对照权限错误与端口占用。`handoff.log` 和 `full-browser.log` 保留 Windows 退出超时及前三项和第四项的通过记录。`close-timed.log` 是退出计时，`unchanged-two.log` 为另两项原测试复核。RPF-547～554 整批交付后，用 `delivery.json` 和 `evidence-index.json` 查实际提交、两种新目录、产品 CI、Canonical 和原件指纹。
+
+[RPF-547～553](../project/CURRENT_STATE.md#rpf-553) 的资料按任务号存放。RPF-553 [网页下载清单](https://github.com/MyKr-YSteinsK/runproof/issues/442) 的 `.local/rpf-553/` 中，`before-clipboard.log` 记录剪贴板不可用的复现，`all-downloads.json` 对照 192 种状态。`handoff-xvQtpS/actual.json` 对应两种语言和收件前后的三份原始下载，`closed.json` 为关页后核对。`full-config-browser.log` 含原长流程。`ui-final.log` 是端口拒绝，换端口复测通过见 `ui-port.log`、`closed-final.json` 和 `handoff-pCb72O/saved-cn.png`。
 
 [RPF-552](https://github.com/MyKr-YSteinsK/runproof/issues/441) 的 `.local/rpf-552/` 中，`before.log` 与 `ui-final.log` 对照网页直接读取两种编码的清单。`bound-list.log` 核对清单原始字节、迟到读取、下载副本和终端重算。`focus.log` 记录把合法的 #7 误当作格式错误的测试，`focus-validity.log` 区分合法但不符和超出 #8 的编号。
 

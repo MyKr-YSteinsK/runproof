@@ -168,12 +168,29 @@ async function openBrowser(t, exe, scratch, origin) {
   return { ...await openPage(), send, openPage, close, events, product };
 }
 
+// Port zero can select a Chromium-restricted port on machines whose dynamic
+// range includes e.g. 6000. Keep preview separate from the product server.
+const previewPorts = [4173, 4174, 4175, 4176];
+
+async function openPreview(options, start = preview) {
+  for (const port of previewPorts) {
+    const local = { host: "127.0.0.1", port, strictPort: true };
+    try {
+      return await start({ ...options, preview: local });
+    } catch (error) {
+      // Vite 7 wraps EADDRINUSE in a plain Error for a strict port.
+      const busy = error?.code === "EADDRINUSE" && error.address === local.host && error.port === port;
+      if (!busy && (error?.code || error?.message !== "Port " + port + " is already in use")) throw error;
+    }
+  }
+  throw new Error("All local test preview ports 4173–4176 are in use");
+}
+
 async function serveFixture(t, build, replies, submit) {
   const requests = [];
   const aborted = [];
-  const server = await preview({
+  const server = await openPreview({
     root, configFile: false, envDir: false, logLevel: "error", build: { outDir: build },
-    preview: { host: "127.0.0.1", port: 0, strictPort: true },
     plugins: [{
       name: "runproof-handoff-readonly-fixture",
       configurePreviewServer(server) {
@@ -223,6 +240,7 @@ async function serveFixture(t, build, replies, submit) {
   t.after(close);
   const { address, port } = server.httpServer.address();
   assert.equal(address, "127.0.0.1");
+  assert.ok(previewPorts.includes(port), "Unexpected local test preview port " + port);
   return { origin: "http://127.0.0.1:" + port, requests, aborted, close };
 }
 
@@ -234,7 +252,7 @@ async function browserScratch(task) {
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
   assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261",
     "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
-    "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513", "rpf-516", "rpf-519", "rpf-520", "rpf-521", "rpf-522", "rpf-523", "rpf-524", "rpf-525", "rpf-530", "rpf-532", "rpf-533", "rpf-535", "rpf-539", "rpf-543", "rpf-544", "rpf-545", "rpf-546", "rpf-547", "rpf-551", "rpf-552", "rpf-553"].includes(scratchTask));
+    "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513", "rpf-516", "rpf-519", "rpf-520", "rpf-521", "rpf-522", "rpf-523", "rpf-524", "rpf-525", "rpf-530", "rpf-532", "rpf-533", "rpf-535", "rpf-539", "rpf-543", "rpf-544", "rpf-545", "rpf-546", "rpf-547", "rpf-551", "rpf-552", "rpf-553", "rpf-554"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
   await mkdir(scratchParent, { recursive: true });
   assert.equal(await realpath(scratchParent), scratchParent);
@@ -306,7 +324,7 @@ function evidencePage(page, events, fixtureServer, downloads) {
   }
   async function visit(url) {
     const result = await page("Page.navigate", { url });
-    assert.equal(result.errorText, undefined);
+    assert.equal(result.errorText, undefined, "Navigation failed at " + fixtureServer.origin + " " + result.errorText);
   }
   async function copy(label, selector = ".competition-agent button") {
     const calls = fixtureServer.requests.length;
@@ -403,6 +421,32 @@ async function startConfigSavePage(t, scratch, python) {
   }, 22000);
   return { origin, close, requests: [] };
 }
+
+test("preview binds only local browser ports and retries only occupied listeners", async t => {
+  const attempts = [];
+  const busy = async ({ preview: local }) => {
+    assert.deepEqual(local, { host: "127.0.0.1", port: 4173 + attempts.length, strictPort: true });
+    attempts.push(local.port);
+    if (attempts.length === 1) throw new Error("Port 4173 is already in use");
+    throw Object.assign(new Error("occupied"), { code: "EADDRINUSE", address: local.host, port: local.port });
+  };
+  await assert.rejects(openPreview({}, busy), /4173–4176/);
+  assert.deepEqual(attempts, [4173, 4174, 4175, 4176]);
+  attempts.length = 0;
+  const ready = await openPreview({}, async options => options.preview.port === 4174 ? "ready" : busy(options));
+  assert.equal(ready, "ready");
+  assert.deepEqual(attempts, [4173]);
+  for (const failure of [
+    new Error("Port 4187 is already in use"),
+    Object.assign(new Error("Port 4173 is already in use"), { code: "EACCES" }),
+    Object.assign(new Error("foreign listener"), { code: "EADDRINUSE", address: "127.0.0.1", port: 4187 }),
+  ]) {
+    let calls = 0;
+    await assert.rejects(openPreview({}, async () => { calls++; throw failure; }), error => error === failure);
+    assert.equal(calls, 1);
+  }
+  t.diagnostic("RPF-554 strict loopback previews stop after four busy ports and propagate other errors");
+});
 
 test("browser teardown releases an inherited log only after the browser exits", () => {
   for (const status of [{ exitCode: 0, signalCode: null }, { exitCode: null, signalCode: "SIGTERM" }]) {
