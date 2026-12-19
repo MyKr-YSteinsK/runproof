@@ -50,6 +50,33 @@ def open_round(source, cards_pin):
     return files
 
 
+def assemble(common, sheets, links, replies):
+    """Build a normal round from original reply bytes and the existing independent decision."""
+    inputs = [(key, raw, review._digest(raw)) for key, raw in replies.items()]
+    report, code = review._collect(common, sheets, links, inputs)
+    if code == 3:
+        raise ValueError(report["reason"])
+    return replies | {"report": canonical(report)}
+
+
+def replace_reply(common, sheets, links, files, replacement):
+    """Only called with a rechecked base. Never repair or discard a faulty base report."""
+    key, path, pin = replacement
+    if key not in sheets:
+        raise ValueError("UNKNOWN_PAPER")
+    updated = handout.read_pinned(path, pin)
+    if updated == files[key]:
+        raise ValueError("UNCHANGED_REPLY")
+    replies = {name: updated if name == key else files[name] for name in review.PAPERS}
+    revised = assemble(common, sheets, links, replies)
+    before = strict(files[key])["answers"]
+    after = strict(updated)["answers"]
+    changed = [number for number, question in enumerate(strict(sheets[key])["questions"], 1)
+               if before[question["id"]] != after[question["id"]]]
+    return revised, {"paper": key, "previous_reply_sha256": review._digest(files[key]),
+                     "reply_sha256": pin, "changed_questions": changed}
+
+
 def recheck(common, sheets, links, files):
     """The original report binds the reply digests. Recompute it from the exact bytes."""
     replies = [(key, files[key], review._digest(files[key])) for key in review.PAPERS]

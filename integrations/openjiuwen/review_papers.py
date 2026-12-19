@@ -120,11 +120,18 @@ def execute(args):
         report, code = review._collect(common, sheets, links, args.reply, check=args.check)
     if code == 3:
         return report, code
+    if args.replace_reply:
+        files, change = paper_round.replace_reply(common, sheets, links, files, args.replace_reply)
+        change.update(previous_round_sha256=args.round[1], previous_assessment=report["assessment"])
+        report, code = paper_round.recheck(common, sheets, links, files)
+        if code == 3:
+            return report, code
+        report["replacement"] = change
     result = positions(report, sheets, links)
-    if args.save_round is not None:
+    if args.save_round is not None or args.check_replacement:
         result.pop("cases")
         result["round"] = handout.deliver(paper_round.encode(files, common["cards_sha256"]), (),
-                                          save=args.save_round, limit=paper_round.LIMIT)
+                                          save=args.save_round, check=args.check_replacement, limit=paper_round.LIMIT)
     elif args.restore is not None:
         result.pop("cases")
         result["restored"] = paper_round.restore(files, args.restore)
@@ -145,7 +152,11 @@ def main(argv=None):
     mode.add_argument("--round", nargs=2, metavar=pair, action=Once, help="verify one saved round against the master")
     mode.add_argument("--intake", action="store_true", help="identify missing or invalid replies without scoring")
     parser.add_argument("--explain", action=Once, choices=("zh-CN", "en-US"), help="explain intake on stderr")
+    parser.add_argument("--replace-reply", nargs=3, action=Once, metavar=("A|B|C", *pair),
+                        help="recompute a verified round with one new reply")
     output = parser.add_mutually_exclusive_group()
+    output.add_argument("--check-replacement", action=Once, nargs=2, metavar=pair,
+                        help="rebuild a replacement round and check its exact bytes")
     output.add_argument("--save-page", action=Once, metavar="NEW.html", help="write the host's private position guide")
     output.add_argument("--check-page", nargs=2, action=Once, metavar=pair, help="recompute a saved position guide")
     output.add_argument("--save-round", action=Once, metavar="NEW.json", help="save the three checked replies and report")
@@ -153,8 +164,12 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.round and (args.reply or args.explain):
         parser.error("--round cannot be combined with individual replies or --explain")
-    if args.save_round is not None and not args.check:
-        parser.error("--save-round requires --check")
+    if args.replace_reply and not (args.round and (args.save_round is not None or args.check_replacement)):
+        parser.error("--replace-reply requires --round and either --save-round or --check-replacement")
+    if args.check_replacement and not args.replace_reply:
+        parser.error("--check-replacement requires --replace-reply")
+    if args.save_round is not None and not (args.check or args.replace_reply):
+        parser.error("--save-round requires --check or a single replacement")
     if args.restore is not None and not args.round:
         parser.error("--restore requires --round")
     if args.intake and (args.save_page is not None or args.check_page):

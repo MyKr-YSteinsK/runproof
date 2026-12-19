@@ -662,6 +662,20 @@ $round = @('--cards','.local/cards.json',$cardsPin,'--round','.local/round.json'
 
 仍只解读 `PAPER_POSITIONS_RECOMPUTED`。含风险或缺少可撤去的证据时仍返回 2。加 `--save-page .local/received.html` 可生成原核对页，或加 `--check-page .local/received.html $pagePin` 核对页面。要取回四份原件则加 `--restore .local/received`。只用新目录，核对 `restored` 中四个文件的指纹。若中断，保留现场，换新目录重做。每份原件最多 64 KiB，整轮文件最多 352 KiB。独立指纹失效、补件不完整或重算不一致时停止。
 
+#### 只换其中一份答卷
+
+例如只拿到新的 B 卷，沿用上面的 `@round` 和独立取得的指纹。不要重打另外两份。
+
+```powershell
+$replyPin = Read-Host '新 B 卷 SHA-256'
+$correction = @('--replace-reply','B','.local/new-B.json',$replyPin)
+& $py -E -S -B -X utf8 -m integrations.openjiuwen.review_papers @round @correction --save-round .local/revised.json
+$revisionPin = Read-Host '新整轮 SHA-256'
+& $py -E -S -B -X utf8 -m integrations.openjiuwen.review_papers @round @correction --check-replacement .local/revised.json $revisionPin
+```
+
+两次都先查 `PAPER_POSITIONS_RECOMPUTED`。第二次核对 `round.status` 为 `VERIFIED_BY_RECOMPUTATION`，排除原轮与新轮之间夹带其他改动。看 `replacement.changed_questions` 里的卷内题号，空列表表示原件字节有变化但选择未变。逐字相同则拒收为 `UNCHANGED_REPLY`。若返回 2，继续检查新轮，不能以补交代替复核。要再换一份，以刚核准的新轮与新指纹做下一次的 `--round`。按下节对比任意两轮。
+
 ### 比较两轮三卷练习
 
 使用同一母版，分别[核对并留存](#交接整轮三卷原件)改版前后的两轮原件。给两份整轮文件各取一个新名字。先查明实际顺序，程序不从文件名、日期或答卷内容猜测先后。母版和两轮文件需分别提供独立指纹。

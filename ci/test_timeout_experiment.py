@@ -2760,6 +2760,107 @@ class CompetitionStartupTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "COMPARISON_TEMPLATE"):
                 compare_papers.page({})
 
+    def replacement(self, args, paper, edits):
+        import json
+
+        raw = Path(args[args.index(paper)+1]).read_bytes()
+        reply = strict(raw)
+        # The fixture writes answers in reverse question order.
+        for number, action in edits.items():
+            reply["answers"][list(reply["answers"])[-number]] = action
+        data = (json.dumps(reply, indent=2) + "\n").encode()
+        path = self.root / ("fresh-" + paper + ".json")
+        path.write_bytes(data)
+        return ["--replace-reply", paper, path, sha256(data).hexdigest()]
+
+    def test_single_replacement_keeps_exact_originals_and_uses_sheet_positions(self):
+        from integrations.openjiuwen import decision_handout, paper_round
+
+        args, _, base, verify = self.paper_round(36)
+        old = base.read_bytes()
+        for key in "ABC":
+            replace = self.replacement(args, key, {1: "retry", 5: "retry", 36: "retry"})
+            target = self.root / ("revision-" + key + ".json")
+            with patch.object(decision_handout, "read_pinned", wraps=decision_handout.read_pinned) as read:
+                report = self.position_command(2, *verify, *replace, "--save-round", target)
+            self.assertEqual(read.call_count, 2)
+            self.assertEqual(report["replacement"]["changed_questions"], [1, 5, 36])
+            self.assertEqual(report["replacement"]["previous_assessment"], "CONSISTENT")
+            self.assertEqual(report["replacement"]["previous_round_sha256"], verify[-1])
+            self.assertEqual(report["replacement"]["reply_sha256"], replace[-1])
+            self.assertEqual(report["replacement"]["paper"], key)
+            pin = report["round"]["sha256"]
+            self.assertEqual(sha256(target.read_bytes()).hexdigest(), pin)
+            revised = self.position_command(2, *verify[:4], target, pin)
+            self.assertEqual(report["counts"], revised["counts"])
+            self.assertEqual(revised["counts"]["retry_proposed"], 3)
+            checked = self.position_command(2, *verify, *replace, "--check-replacement", target, pin)
+            self.assertEqual(checked["round"]["status"], "VERIFIED_BY_RECOMPUTATION")
+            with patch.object(decision_handout, "LOCAL", self.root):
+                files = paper_round.open_round([target, pin], args[2])
+            for paper in "ABC":
+                expected = replace[-2] if paper == key else Path(args[args.index(paper)+1])
+                self.assertEqual(files[paper], expected.read_bytes())
+            self.assertEqual(base.read_bytes(), old)
+
+    def test_single_replacement_handles_format_only_and_rejects_identical_bytes(self):
+        args, code, base, verify = self.paper_round(1)
+        target = self.root / "replacement.json"
+        replacement = self.replacement(args, "C", {})
+        item = self.position_command(code, *verify, *replacement, "--save-round", target)
+        self.assertFalse(item["replacement"]["changed_questions"])
+        self.assertNotEqual(item["round"]["sha256"], verify[-1])
+        repeat = self.position_command(3, *verify[:4], target, item["round"]["sha256"], *replacement,
+                                       "--save-round", self.root / "duplicate.json")
+        self.assertEqual(repeat["reason"], "UNCHANGED_REPLY")
+        self.assertFalse((self.root / "duplicate.json").exists())
+        self.position_command(3, *verify, *replacement, "--save-round", base)
+        self.assertEqual(sha256(base.read_bytes()).hexdigest(), verify[-1])
+
+    def test_single_replacement_refuses_an_extra_change_even_when_new_round_is_valid(self):
+        args, _, _, verify = self.paper_round()
+        a = self.replacement(args, "A", {1: "retry"})
+        b = self.replacement(args, "B", {2: "retry"})
+        first, second = self.root / "first.json", self.root / "second.json"
+        one = self.position_command(2, *verify, *a, "--save-round", first)
+        after = [*verify[:4], first, one["round"]["sha256"]]
+        two = self.position_command(2, *after, *b, "--save-round", second)
+        pin = two["round"]["sha256"]
+        self.position_command(2, *verify[:4], second, pin)
+        self.position_command(2, *after, *b, "--check-replacement", second, pin)
+        for correction in (a, b):
+            refused = self.position_command(3, *verify, *correction, "--check-replacement", second, pin)
+            self.assertEqual(refused["reason"], "PACKET_CONTENT_MISMATCH")
+        self.position_command(3, *after, *b, "--check-replacement", second, "0"*64)
+
+    def test_single_replacement_cannot_repair_an_invalid_base_or_mix_up_papers(self):
+        from contextlib import redirect_stderr
+        from integrations.openjiuwen import decision_handout, paper_round
+
+        args, _, base, verify = self.paper_round()
+        a = self.replacement(args, "A", {1: "retry"})
+        target = self.root / "rejected.json"
+        short = strict(a[-2].read_bytes())
+        short["answers"].popitem()
+        shortfile = self.root / "short.json"
+        shortfile.write_bytes(canonical(short))
+        for wrong in (["--replace-reply", "B", *a[2:]], ["--replace-reply", "AB", *a[2:]],
+                      [*a[:3], "f"*64], [*a[:2], shortfile, sha256(shortfile.read_bytes()).hexdigest()]):
+            self.position_command(3, *verify, *wrong, "--save-round", target)
+        with patch.object(decision_handout, "LOCAL", self.root):
+            files = paper_round.open_round(verify[4:6], args[2])
+        files["A"] = a[-2].read_bytes()
+        bogus = self.root / "repinned.json"
+        bogus.write_bytes(paper_round.encode(files, args[2]))
+        with patch.object(paper_round, "replace_reply", side_effect=AssertionError):
+            self.position_command(3, *verify[:4], bogus, sha256(bogus.read_bytes()).hexdigest(), *a,
+                                  "--save-round", target)
+        for mode in ([*verify, *a], [*verify, *a, "--save-page", target], [*verify, "--check-replacement", base, verify[-1]],
+                     [*args, *a, "--save-round", target], [*verify, *a, *a, "--save-round", target]):
+            with self.assertRaises(SystemExit), redirect_stderr(StringIO()):
+                self.position_command(3, *mode)
+        self.assertFalse(target.exists())
+
     def test_question_file_exposes_only_the_decision_observations(self):
         from demo import decision_questions as q
 

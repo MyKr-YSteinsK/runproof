@@ -4,6 +4,8 @@
 
 ## 原件与回归对照
 
+[RPF-540](https://github.com/MyKr-YSteinsK/runproof/issues/429) 的 `.local/rpf-540/corrected.json` 和 `residual.html` 记录只补 B 卷的效果。见 `verified2.log`、`focus3.log`、`matrix2.log`、`six-orders-v2.json`，共核对 18 次替换、36 份未改原件与 6 组多换一卷的反例。
+
 [RPF-539](https://github.com/MyKr-YSteinsK/runproof/issues/428) 的 `.local/rpf-539/compare.html` 使用下一条的三份原件。生成和复核见 `finalpage.log`、`checkpage.log`，旧 JSON 对照见 `oldjson.log`。三次均为有效风险结果，退出 2。测试见 `focus2.log`、`browser3.log` 和 `screens.log`。保留初次回车事件不完整及一次浏览器退出超时记录，修正键盘事件后原时限内复测通过。
 
 [RPF-538](https://github.com/MyKr-YSteinsK/runproof/issues/427) 的 `.local/rpf-538/` 中，`before-refund.json` 和 `before-shipping.json` 为两侧单独结果。原始答卷见上一轮 `.local/rpf-537/batch/control-retry-unread-refund.json` 和本轮 `ship-round.json`。同一母版见 `.local/rpf-536/cards.json`。`changes.json` 与 `verified.log` 记录两轮复算，`matrix.log` 和 `pairs.json` 记录 12,288 种单笔变化及 49 对整轮对照。[比较步骤](RUNBOOK.md#比较两轮三卷练习)

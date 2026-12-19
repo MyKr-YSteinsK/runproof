@@ -110,6 +110,8 @@ $reviewPin = Read-Host 'review.json SHA-256'
 
 要把三份原答卷和一份原报告合在一起交给另一位主持人，沿用本节最后一条命令，把 `--save-page .local/positions.html` 换为 `--save-round .local/round.json`。把 `round.sha256` 分开发。接手人另取相同母版，核实两个指纹后，用 `& $py -E -S -B -X utf8 -m integrations.openjiuwen.review_papers --cards .local/cards.json $cardsPin --round .local/round.json $roundPin --restore .local/received` 重新核对并取回原件。输出目录须未使用过。
 
+只补交 B 卷时，保留原 `--round` 和指纹，把 `--restore .local/received` 换成 `--replace-reply B .local/new-B.json $replyPin --save-round .local/revised.json`。接手人用同一母版、旧轮、新答卷及各自指纹，把末尾的保存参数换成 `--check-replacement .local/revised.json $revisionPin` 复算。只在 `round.status` 为 `VERIFIED_BY_RECOMPUTATION` 后认定确实只换这一卷。
+
 同一母版的两轮都核实后，按实际先后运行 `& $py -E -S -B -X utf8 -m integrations.openjiuwen.compare_papers --cards .local/cards.json $cardsPin --before .local/before.json $oldPin --after .local/after.json $newPin --summary zh-CN --save .local/changes.json`。两份整轮文件的独立指纹分别为 `$oldPin`、`$newPin`。只看 `PAPER_ROUNDS_COMPARED`。若任一轮有风险或没有可撤去的读回，返回 2。优先查新出现的重试提议。
 
 将末尾的 `--save .local/changes.json` 换成 `--save-page .local/changes.html`，本机即可生成主持人的离线对照页。按业务、风险变化或题号查看。收到的页面先用 `--check-page .local/changes.html $pagePin` 和独立取得的指纹复算，确认 `page.status` 是 `VERIFIED_BY_RECOMPUTATION` 后再打开。
