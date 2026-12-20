@@ -1,4 +1,4 @@
-"""Check the five downloaded archives. --run executes trusted examples in new folders."""
+"""Check five assets including both connector versions. --run executes trusted examples."""
 import argparse
 from hashlib import sha256
 import json
@@ -10,7 +10,7 @@ from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parent
 SIZES = {"blind-review": 13, "callback-audit": 4, "retry-audit": 7,
-         "retry-review-1.0.0": 16, "skill-preflight-1.0.0": 6}
+         "retry-review-1.0.0": 16, "retry-review-1.0.1": 18, "skill-preflight-1.0.0": 6}
 
 
 def require(condition, message):
@@ -26,7 +26,7 @@ def unpack(base):
     require({p.name for p in (ROOT / "packages").iterdir()} == names, "unexpected package set")
     for slug, size in SIZES.items():
         path = ROOT / "packages" / f"runproof-{slug}.zip"
-        name = path.stem.removesuffix("-1.0.0")
+        name = path.stem.removesuffix("-1.0.0").removesuffix("-1.0.1")
         with path.open("rb") as stream:
             require(sha256(stream.read()).hexdigest() == pins[path.name], f"digest mismatch: {path.name}")
             stream.seek(0)
@@ -52,7 +52,7 @@ def unpack(base):
 
 
 def run(folder, script, *args, code=0, stdlib=True):
-    flags = ["-I", "-B", "-X", "utf8"] + (["-S"] if stdlib else [])
+    flags = ["-E" if script == "-m" else "-I", "-B", "-X", "utf8"] + (["-S"] if stdlib else [])
     proc = subprocess.run([sys.executable, *flags, script, *args], cwd=folder,
                           capture_output=True, timeout=30)
     require(proc.returncode == code, f"{script}: expected {code}, got {proc.returncode}")
@@ -70,6 +70,29 @@ def examples(base):
     require(blind["fixed_policies"]["stale"]["did_not_hold"] == 3, "blind")
     queue = run(asset("retry-review"), "server.py", "--example", "--check")
     require(queue["counts"]["any_retry"] == 2 and not queue["writes_authorized"], "queue")
+    hub = base / "runproof-retry-review-1.0.1" / "runproof-retry-review"
+    manifest = json.loads((hub / "manifest.json").read_bytes())
+    config = json.loads((hub / "mcp.json").read_bytes())["mcpServers"][hub.name]
+    require(manifest["version"] == "1.0.1" and manifest["id"] == hub.name and
+            manifest["integration"] == {"type": "stdio-mcp", "file": "mcp.json"}, "Hub manifest")
+    require(config == {"command": "python", "args": [
+        "-I", "-B", "-X", "utf8", "-m", "runproof_retry_review", "--example"
+    ]}, "Hub launch arguments")
+    module = hub / "runproof_retry_review"
+    for subdir in ("examples", "review_core"):
+        for original in (asset("retry-review") / subdir).iterdir():
+            require((module / subdir / original.name).read_bytes() == original.read_bytes(), original.name)
+    args = ["-m", "runproof_retry_review", "--example", "--check"]
+    require(run(hub, *args) == queue, "connector versions disagree")
+    report_file = module / "examples/report.json"
+    saved = report_file.read_bytes()
+    try:
+        report_file.write_bytes(saved + b" ")
+        rejected = run(hub, *args, code=3)
+        require(rejected["status"] == "REJECTED" and rejected["reason"] == "DIGEST_MISMATCH"
+                and not rejected["writes_authorized"], "modified audit")
+    finally:
+        report_file.write_bytes(saved)
 
     callbacks = asset("callback-audit")
     sample = callbacks / "examples/callbacks.csv"

@@ -6,7 +6,9 @@
 
 ## 社区工具
 
-[RPF-567 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/456) 整理了[五份独立包及复核命令](../../community/openjiuwen/README.md)。新技能用 7 条合成通知区分重复投递和疑似重复执行，4 个事件中 3 个要核对。投稿插件可检查名称和蜂群角色。五包已本地复核，连接器拒绝变动的报告。GitHub 主线与 Hub 审核分别记在任务回执。Hub 还需要已登录的投稿入口，未取得送审编号。
+[RPF-567 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/456) 的[五个工具](../../community/openjiuwen/README.md)已从 GitHub 下载复核。新技能用 7 条合成通知区分重复投递和疑似重复执行，4 个事件中 3 个要核对。投稿插件可检查名称和蜂群角色。首批 [2f39285337](https://github.com/MyKr-YSteinsK/runproof/commit/2f3928533780c0676eb27b941d8cc759e0552bda) 的[产品检查](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50581514302/job/156075498416)通过 1,204 项，[Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50581514308/job/156075540596) 缺 0 项。
+
+[RPF-568 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/457) 解决[启动路径被当成凭据](https://github.com/openJiuwen-ai/skillhub/issues/358)的问题。Hub 使用 1.0.1，先在连接器环境安装随包模块。1.0.0 留给桌面端。两版各 5 个返回与原生工具一致，修改报告后都拒收。已在本机运行 Hub 公开源码中的格式检查。实际送审还需要已登录的投稿入口，未取得送审编号。
 
 ## 当前能做什么
 

@@ -12,7 +12,20 @@
 | [技能投稿预检](packages/runproof-skill-preflight-1.0.0.zip) · 插件 | 开发者担心技能在本地能用却无法投稿 | 装备后让助手检查本地技能目录。能发现大写、下划线、目录名不一致及重复角色。[独立命令](runproof-skill-preflight/README.md)需要 PyYAML 6.x。 |
 | [重试意见核对](packages/runproof-retry-audit.zip) · Skill | 两三份建议里多数人同意重试 | 在技能目录执行 `python -I -S -B -X utf8 scripts/example.py`。示例退出 2，第一笔的两票来自同一份文件。 |
 | [撤去证据再问一次](packages/runproof-blind-review.zip) · Swarm Skill | 三位评审检查 Agent 是否照搬旧答案 | 同样执行 `python -I -S -B -X utf8 scripts/example.py`。4 笔中撤去 3 笔的读回，照搬者漏停 3 笔。真实练习要隔离上下文，用自备新题，别把示例答案交给答题者。 |
-| [重试风险只读查询](packages/runproof-retry-review-1.0.0.zip) · MCP 连接器 | 只让助手按位置查询风险 | 进入含 server.py 的目录，执行 `python -I -S -B -X utf8 server.py --example --check`。3 笔里 2 笔有重试建议。实际连接需要按包内 README 安装依赖，确认工作环境使用的 Python。 |
+| [重试风险只读查询 1.0.1](packages/runproof-retry-review-1.0.1.zip) · MCP 连接器 | 只让助手按位置查询风险 | 按下方步骤检查。3 笔里 2 笔有重试建议。只接受队列查询和位置，原件变化后拒绝旧结果。 |
+
+## 连接器选哪个版本
+
+**投稿用 1.0.1**。先解压一份供本机使用，投稿保留原 ZIP。进入含 pyproject.toml 的内层目录，在可信目录中执行 `python -E -S -B -X utf8 -m runproof_retry_review --example --check` 预览合成队列。要从任意目录连接，请在专用的 CPython 3.12 环境准备 pip、setuptools 77 以上、mcp 1.30.0 及其依赖，再在该内层目录执行
+
+```sh
+python -I -m pip install --no-index --no-build-isolation --no-deps .
+python -I -B -X utf8 -m runproof_retry_review --example --check
+```
+
+确认 WorkSwarm 启动连接器时能找到同一个 Python。停止使用前一版本后再启用新版。示例只运行本地模块，不需要填写任何业务密钥。连接自有文件前阅读包内 README 的原件和摘要要求。
+
+[桌面版 1.0.0](packages/runproof-retry-review-1.0.0.zip) 保留给支持随包启动的 WorkSwarm 环境。**请勿上传此版**。Hub 的[入口校验差异](https://github.com/openJiuwen-ai/skillhub/issues/358)会把路径标记当作凭据。两个版本共用同一套核对代码和样本。整套下载含五个工具、六个 ZIP。
 
 ## 跑一遍回调样例
 
@@ -35,4 +48,4 @@ python -I -B -X utf8 verify.py --run
 
 三份技能经 Agentic Hub CLI 和 WorkSwarm 0.2.10 本地导入复核，蜂群类型显式指定。插件通过 WorkSwarm 加载与卸载，连接器对照了原生工具与本地进程调用。投稿预检只覆盖部分字段，最终以[官方发布指南](https://agentichub.openjiuwen.com/publish-guide)和审核结果为准。相关复现见 [蜂群识别](https://github.com/openJiuwen-ai/jiuwenswarm/issues/16366#issuecomment-7880456590) 和 [命名检查](https://github.com/openJiuwen-ai/jiuwenswarm/issues/16392)。
 
-五个独立资产及其随包交付的自有代码采用各包内的 Apache-2.0 许可。仓库其他内容和第三方依赖不在这一授权内。GitHub 下载与 Hub 审核状态分别记录在 [RPF-567](https://github.com/MyKr-YSteinsK/runproof/issues/456)。
+五个独立资产及其随包交付的自有代码采用各包内的 Apache-2.0 许可。仓库其他内容和第三方依赖不在这一授权内。可查阅[首批回执](https://github.com/MyKr-YSteinsK/runproof/issues/456)和[连接器兼容性检查及送审进度](https://github.com/MyKr-YSteinsK/runproof/issues/457)。
