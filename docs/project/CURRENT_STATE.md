@@ -40,6 +40,8 @@
 
 ## 当前风险与下一阶段
 
+[RPF-570 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/459) 把章节跳转纳入[文档检查](../项目源文件/RUNBOOK.md#快速校验)。修改标题后，断开的首页、手册和交接链接会按文件及行号报错。23 份入口文档通过本机检查，改错文件、章节、同页跳转和目标标题的副本均被拦下。线上结果见同一 Issue。
+
 [RPF-569 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/458) 修复了浏览器卡死后被强制结束仍算通过的问题。Windows 两次原场景均正常退出，结果与原文件逐字节相同。历史超时原因仍未知。以后可从[退出记录](../项目源文件/HANDOFF_INDEX.md#原件与回归对照)区分进程与管道等待。本机、CI 与 Canonical 交付结果见同一 Issue。[下一步验证](UPGRADE_ROADMAP.md#接下来优先解决什么)
 
 同一份文件只能证明内容相符。独立签发者、实际执行者、未交来的材料和跨机器使用仍需另证。RPF-74 保留为不确定结果后再次提议写入的反例。硬件手机、真人首次使用和生产效果没有本轮结论。社区独立资产的复用许可和投稿边界见 [D-032](DECISIONS.md#d-032竞赛优先与阶段收口)。[阶段报告](STAGE_CLOSEOUT.md) · [竞赛与联动评审](../项目源文件/UPGRADE_REVIEW.md)

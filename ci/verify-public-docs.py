@@ -9,9 +9,13 @@ links, command spelling, and accidental private path/credential material.
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import sys
+import unicodedata
+from collections.abc import Iterator
 from pathlib import Path
+from urllib.parse import unquote
 
 
 PAIRS = (
@@ -45,6 +49,10 @@ REQUIRED_FILES = (
     "docs/project/DECISIONS.md",
     "docs/project/CURRENT_STATE.md",
     RUNBOOK,
+    "docs/项目源文件/00-START_HERE.md",
+    "docs/项目源文件/HANDOFF_INDEX.md",
+    "docs/project/STAGE_CLOSEOUT.md",
+    "docs/project/UPGRADE_ROADMAP.md",
     "AGENTS.md",
 )
 
@@ -181,24 +189,76 @@ def fail(errors: list[str], message: str) -> None:
     errors.append(message)
 
 
-def check_local_links(root: Path, relative_path: str, text: str, errors: list[str]) -> None:
+def prose_lines(text: str) -> Iterator[tuple[int, str]]:
+    """Keep source line numbers, excluding fenced examples from links and headings."""
+    closing: re.Pattern[str] | None = None
+    for number, line in enumerate(text.splitlines(), 1):
+        if closing:
+            if closing.fullmatch(line):
+                closing = None
+        elif opening := re.match(r" {0,3}(`{3,}|~{3,})", line):
+            marker = opening[1]
+            closing = re.compile(r" {0,3}" + marker + marker[0] + r"*[ \t]*")
+        else:
+            yield number, line
+
+
+def heading_ids(text: str) -> set[str]:
+    """GitHub-style section links for the ATX headings used in the handbooks."""
+    ids = set()
+    for _, line in prose_lines(text):
+        heading = re.match(r" {0,3}#{1,6}[ \t]+(.+)", line)
+        if not heading:
+            continue
+        title = re.sub(r"[ \t]+#+$", "", heading[1].strip())
+        title = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", title)
+        title = re.sub(r"(?<!\w)(_{1,2})(.+?)\1(?!\w)", r"\2", title)
+        base = "".join(c for c in title.lower() if c in " -_" or unicodedata.category(c)[0] in "LMN")
+        base = base.replace(" ", "-")
+        slug = base
+        suffix = 0
+        while slug in ids:
+            suffix += 1
+            slug = f"{base}-{suffix}"
+        ids.add(slug)
+    return ids
+
+
+def check_local_links(
+    root: Path, relative_path: str, text: str, errors: list[str], headings: dict[Path, set[str]] | None = None
+) -> None:
+    if headings is None:
+        headings = {}
     source = root / relative_path
-    for match in LOCAL_LINK_RE.finditer(text):
-        target = match.group(1).strip()
-        target = target.split(' "', 1)[0].split(" '", 1)[0].strip("<>")
-        if target.startswith(("http://", "https://", "mailto:", "#")):
-            continue
-        target_path, _, _anchor = target.partition("#")
-        if not target_path:
-            continue
-        candidate = (source.parent / target_path).resolve()
-        try:
-            candidate.relative_to(root.resolve())
-        except ValueError:
-            fail(errors, f"{relative_path}: local link escapes repository: {target}")
-            continue
-        if not candidate.exists():
-            fail(errors, f"{relative_path}: local link target does not exist: {target}")
+    for number, line in prose_lines(text):
+        line = re.sub(r"(`+).+?\1", "code", line)
+        for match in LOCAL_LINK_RE.finditer(line):
+            target = match[1].strip().split(' "', 1)[0].split(" '", 1)[0].strip("<>")
+            if target.startswith(("http://", "https://", "mailto:")):
+                continue
+            path, _, fragment = target.partition("#")
+            location = f"{relative_path}:{number}"
+            candidate = source.parent / unquote(path) if path else source
+            normalized = Path(os.path.abspath(candidate))
+            if not normalized.is_relative_to(root):
+                fail(errors, f"{location}: local link escapes repository: {target}")
+                continue
+            if normalized.is_relative_to(root / "docs/reviews"):
+                fail(errors, f"{location}: link to private review material")
+                continue
+            candidate = candidate.resolve()
+            if not candidate.is_relative_to(root):
+                fail(errors, f"{location}: local link escapes repository: {target}")
+            elif candidate.is_relative_to(root / "docs/reviews"):
+                fail(errors, f"{location}: link to private review material")
+            elif not candidate.exists():
+                fail(errors, f"{location}: local link target does not exist: {target}")
+            elif fragment and candidate.suffix.lower() == ".md" and candidate.is_file():
+                if candidate not in headings:
+                    contents = text if candidate == source else candidate.read_text(encoding="utf-8")
+                    headings[candidate] = heading_ids(contents)
+                if unquote(fragment) not in headings[candidate]:
+                    fail(errors, f"{location}: Markdown section does not exist: {target}")
 
 
 POWERSHELL_EXAMPLE = re.compile(r"^```powershell\n(.*?)^```$", re.MULTILINE | re.DOTALL)
@@ -237,10 +297,14 @@ def main() -> int:
     args = parse_args()
     root = args.root.resolve()
     errors: list[str] = []
+    headings: dict[Path, set[str]] = {}
 
     for relative_path in REQUIRED_FILES:
-        if not (root / relative_path).is_file():
+        path = root / relative_path
+        if not path.is_file():
             fail(errors, f"missing required file: {relative_path}")
+        else:
+            check_local_links(root, relative_path, path.read_text(encoding="utf-8"), errors, headings)
 
     for english, chinese in PAIRS:
         english_path = root / english
@@ -252,8 +316,6 @@ def main() -> int:
                 fail(errors, f"{english}: missing bilingual navigation")
             if "[English]" not in chinese_text or "[简体中文]" not in chinese_text:
                 fail(errors, f"{chinese}: missing bilingual navigation")
-            check_local_links(root, english, english_text, errors)
-            check_local_links(root, chinese, chinese_text, errors)
 
     for relative_path, phrases in REQUIRED_PHRASES.items():
         path = root / relative_path

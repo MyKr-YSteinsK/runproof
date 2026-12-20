@@ -2347,6 +2347,8 @@ npm run build
 mvn -q -B test package -f control-plane/pom.xml
 ```
 
+改过标题或移动文件后，运行上面的 `verify-public-docs.py`。例如 `README.zh-CN.md:7` 后面出现 `Markdown section does not exist`，就到中文首页第 7 行查看链接，按目标标题更新 `#` 后的部分。再次运行直到出现 `PUBLIC_DOCS_PASS`。检查覆盖清单中文档的行内本地链接和以 `#` 开头的 Markdown 标题，不联网核实外站。用 `& $py -B -m unittest -v ci.test_public_docs` 单独验证检查逻辑。
+
 `npm run build` 包含 TypeScript 检查。Web 构建可通过 `npm run build -- --outDir .local/<task>/web-dist` 写入隔离目录。测试临时文件可将 `TEMP`、`TMP`、`TMPDIR` 导向任务的 `.local/<task>/tmp`。Maven 缓存充足时可用 `-o` 离线复验。按实际受检提交核对[当前结果](../project/CURRENT_STATE.md#验收与交付)和[历史回执](HANDOFF_INDEX.md#阶段资料与压缩包)。
 
 ### 浏览器检查卡在退出时
