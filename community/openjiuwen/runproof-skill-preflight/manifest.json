@@ -1,0 +1,56 @@
+{
+  "version": "1.0.0",
+  "package_type": "plugin",
+  "id": "runproof-skill-preflight",
+  "name": "技能投稿预检",
+  "description": "在本地核对技能目录名、投稿名称和蜂群角色，指出容易被漏掉的错误，给出具体修正步骤。",
+  "display_name": {
+    "en": "Skill submission check",
+    "zh": "技能投稿预检"
+  },
+  "display_description": {
+    "zh": "在本地核对技能目录名、投稿名称和蜂群角色，指出容易被漏掉的错误，给出具体修正步骤。",
+    "en": "Check a local Skill folder, its publishing name and Swarm roles before uploading."
+  },
+  "category": "Engineering",
+  "source": "local",
+  "avatar": "",
+  "default_init_input": {
+    "zh": "用示例检查一个待投稿的 Skill 文件夹。",
+    "en": "Check the sample Skill folder before submission."
+  },
+  "tags": [
+    {
+      "zh": "投稿",
+      "en": "Submission"
+    },
+    {
+      "zh": "蜂群",
+      "en": "Swarm"
+    },
+    {
+      "zh": "检查",
+      "en": "Validation"
+    }
+  ],
+  "quick_inputs": [
+    {
+      "zh": "用示例检查一个待投稿的 Skill 文件夹。",
+      "en": "Check the sample Skill folder before submission."
+    },
+    {
+      "zh": "核对上传的目录名和技能名能否匹配。",
+      "en": "Compare the upload folder and Skill names."
+    },
+    {
+      "zh": "检查蜂群技能的角色数量与重复编号。",
+      "en": "Check the team size and duplicate role IDs."
+    }
+  ],
+  "skills": [
+    {
+      "dir": "skills/check-skill-folder",
+      "mode": "all"
+    }
+  ]
+}

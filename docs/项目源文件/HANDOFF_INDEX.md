@@ -2,6 +2,10 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 社区独立包
+
+[五个工具和使用说明](../../community/openjiuwen/README.md) · [文件指纹](../../community/openjiuwen/SHA256SUMS) · [RPF-567 交付与审核记录](https://github.com/MyKr-YSteinsK/runproof/issues/456)。核对名称、版本和审核记录后再投稿。只选对应技能的内层目录或单个插件、连接器原包。本机旧审阅整包含内部复核材料，不可上传。
+
 ## 收到保存文件时
 
 | 手中的材料 | 接手操作 |
