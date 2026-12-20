@@ -58,26 +58,30 @@ export function reviewSelection(inputs: ReviewInput[], pins: ReviewPins) {
     state = entries ? "indexed" : "invalid";
     if (entries) wanted.push(...entries);
   }
-  const first = new Map<string, number>();
+  const copies = new Map<string, { first: number; count: number }>();
   const keep: number[] = [];
   const items = inputs.map((file, index) => {
     const { name, sha256 } = file;
     const entries = wanted.filter(entry => entry.sha256 === sha256);
-    const duplicate = first.get(sha256);
-    if (duplicate === undefined) first.set(sha256, index);
+    const seen = copies.get(sha256);
+    const duplicate = seen?.first;
+    const count = (seen?.count ?? 0) + 1;
+    copies.set(sha256, { first: duplicate ?? index, count });
+    // Match the verifier: one file can serve several slots, up to one copy per slot.
+    const extra = state === "indexed" && count > entries.length;
     const collision = inputs.some(f => f.name === name && f.sha256 !== sha256);
     const { anchor, report } = formats[index];
     const wrongAnchor = entries.find(entry => (entry.role === "handoff" || entry.role === "record")
       && entry.role !== anchor)?.role;
     const requestSide = requestFileSide(file);
     if (state === "indexed" && entries.length && duplicate === undefined && !report && !requestSide) keep.push(index);
-    return { sha256, entries, duplicate, collision, report, requestSide, anchor, wrongAnchor };
+    return { sha256, entries, duplicate, extra, collision, report, requestSide, anchor, wrongAnchor };
   });
   // A mispinned anchor cannot drive a request, including when its counterpart is absent.
   if (items.some(item => item.wrongAnchor || ((item.report || item.requestSide) && item.entries.length))) {
     return { state: "invalid" as const, items, keep: [], missing: [], wanted: [] };
   }
-  const missing = wanted.filter(entry => !first.has(entry.sha256));
+  const missing = wanted.filter(entry => !copies.has(entry.sha256));
   return { state, items, keep, missing, wanted };
 }
 

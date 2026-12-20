@@ -62,4 +62,6 @@ RPF-289 及之前的报告、彩排、历史候选和材料索引保留各自身
 
 ## 下一阶段任务
 
-[浏览器收尾检查](https://github.com/MyKr-YSteinsK/runproof/issues/458)已能区分进程和管道等待。[接手入口检查](https://github.com/MyKr-YSteinsK/runproof/issues/459)已能发现手册章节改名后留下的旧链接。[配置交接复核](https://github.com/MyKr-YSteinsK/runproof/issues/460)已对照完整、缺件和旧材料，修正仅凭指纹提示反向的问题。下一步按[升级路线](UPGRADE_ROADMAP.md)检查补齐文件后能否可靠地恢复核验。跨仓写入、生产运行、参赛提交和发行仍由所有者决定。
+[浏览器收尾检查](https://github.com/MyKr-YSteinsK/runproof/issues/458)已能区分进程和管道等待。[接手入口检查](https://github.com/MyKr-YSteinsK/runproof/issues/459)已能发现手册章节改名后留下的旧链接。[配置交接复核](https://github.com/MyKr-YSteinsK/runproof/issues/460)修正了仅凭指纹提示反向的问题。[分批补齐复核](https://github.com/MyKr-YSteinsK/runproof/issues/461)确认两组缺件互不抵消，修复了多处引用同一快照时网页无法打包的问题。
+
+下一步按[升级路线](UPGRADE_ROADMAP.md)核对重复通知和重复执行的处置。跨仓写入、生产运行、参赛提交和发行仍由所有者决定。

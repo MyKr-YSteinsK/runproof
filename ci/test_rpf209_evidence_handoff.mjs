@@ -3,7 +3,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { cp, mkdir, mkdtemp, readFile, readdir, realpath, rename, stat, writeFile } from "node:fs/promises";
-import { isAbsolute, join, relative, resolve } from "node:path";
+import { basename, isAbsolute, join, relative, resolve } from "node:path";
 import { request as httpRequest } from "node:http";
 import { createInterface } from "node:readline";
 import { PassThrough } from "node:stream";
@@ -233,7 +233,7 @@ async function browserScratch(task) {
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
   assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261",
     "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
-    "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513", "rpf-516", "rpf-519", "rpf-520", "rpf-521", "rpf-522", "rpf-523", "rpf-524", "rpf-525", "rpf-530", "rpf-532", "rpf-533", "rpf-535", "rpf-539", "rpf-543", "rpf-544", "rpf-545", "rpf-546", "rpf-547", "rpf-551", "rpf-552", "rpf-553", "rpf-554", "rpf-555", "rpf-556", "rpf-557", "rpf-559", "rpf-561", "rpf-562", "rpf-563", "rpf-565", "rpf-569", "rpf-571"].includes(scratchTask));
+    "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513", "rpf-516", "rpf-519", "rpf-520", "rpf-521", "rpf-522", "rpf-523", "rpf-524", "rpf-525", "rpf-530", "rpf-532", "rpf-533", "rpf-535", "rpf-539", "rpf-543", "rpf-544", "rpf-545", "rpf-546", "rpf-547", "rpf-551", "rpf-552", "rpf-553", "rpf-554", "rpf-555", "rpf-556", "rpf-557", "rpf-559", "rpf-561", "rpf-562", "rpf-563", "rpf-565", "rpf-569", "rpf-571", "rpf-572"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
   await mkdir(scratchParent, { recursive: true });
   assert.equal(await realpath(scratchParent), scratchParent);
@@ -1981,6 +1981,18 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
     assert.ok(await receiver.evaluate("document.documentElement.scrollWidth <= innerWidth && "
       + "document.querySelector('.ca-receiver').scrollWidth <= document.querySelector('.ca-receiver').clientWidth"), width);
   }
+  await addFiles([intent.file]);
+  await recompute();
+  await has(receiver, "No files missing. Remove the flagged files and recompute.");
+  await noResult();
+  await receiver.click(buttons, "Remove #6");
+  await addFiles([later.file]);
+  await has(receiver, "Removing duplicates is optional.");
+  await recompute();
+  await has(receiver, "Original files match the review record.");
+  assert.equal(await receiver.evaluate("configPosts.at(-1).body.receive.files.length"), 6);
+  await receiver.download("Download verified files (ZIP)", basename(singleZip), await readFile(singleZip),
+    0, "repeated-single.zip", archiveButton);
   await fill(receiver, "recordPin", dispute.pin);
   await noResult();
   assert.equal(await read(receiver, ".ca-receiver ol"), undefined);
@@ -2163,6 +2175,28 @@ with Path(out).open("xb") as stream:
   await pick(receiver, "receivedReport", changedReport);
   await noResult();
   await selectReport();
+  await addOther([dispute.file]);
+  await checkReport();
+  await has(receiver, "B has no missing files. Remove the flagged files and recompute.");
+  await has(receiver, "#6 Unlisted or unreadable file");
+  await noResult();
+  await receiver.click(buttons, "Remove B #6");
+  await addOther([later.file, later.file]);
+  await checkReport();
+  await has(receiver, "#7 Extra copy");
+  await noResult();
+  await receiver.click(buttons, "Remove B #7");
+  await has(receiver, "Removing duplicates is optional.");
+  assert.ok(!(await read(receiver, ".ca-receiver")).includes("Remove extras and recompute"));
+  await checkReport();
+  await has(receiver, "Received report matches the recomputed bytes");
+  assert.equal(await receiver.evaluate("configPosts.at(-1).body.compare.after.files.length"), 6);
+  await receiver.download("Download A, B and report (ZIP)", basename(pairZip), await readFile(pairZip),
+    0, "repeated-pair.zip", archiveButton);
+  await receiver.click(buttons, "Remove B #6");
+  await noResult();
+  await selectReport();
+  t.diagnostic("RPF-572 repeated references preserved both ZIPs byte for byte, extra copies and unrelated files blocked");
   for (const width of [390, 1280]) {
     await receiver.page("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: false });
     assert.ok(await receiver.evaluate("document.documentElement.scrollWidth <= innerWidth && "

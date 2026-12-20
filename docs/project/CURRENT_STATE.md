@@ -2,7 +2,9 @@
 
 **五个工具都同意，仍可能一起漏掉两笔。** 选 [CHECKOUT-71 的「少一批」](../项目源文件/RUNBOOK.md#核对五路回复)，五份回复只报 2 笔需要人工。补回第 1 批后，一笔保存同时有成功和回滚证据，另一笔复用了旧证据。实际有 4 笔需要人工。先保留原件，暂停有关写入。
 
-2026-12-21 · [RPF-571 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/460) 修正[配置差异报告的方向提示](../项目源文件/RUNBOOK.md#核对收到的差异报告)。仅在反向重算与收到的文件逐字节一致时提示确认 A、B 顺序。只交换指纹或多一个空格均要求核对版本和原件。两种情况都暂停写入。7 组合成材料在中英文网页与终端的处置一致。[本机对照](../项目源文件/HANDOFF_INDEX.md#原件与回归对照)与同一 Issue 记录本轮验收和线上结果。
+2026-12-21 · [RPF-572 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/461) 修复[配置调查补齐后无法下载](../项目源文件/RUNBOOK.md#核对之前发过的清单)。同一快照被引用两次时，选一份或两份都能复核，单组和双组压缩包分别逐字节一致。第三份会标明位置。只多选旧记录时，网页提示移出，不再要求补交。分批补齐与一次交齐得到同一份报告，仍须暂停写入、交人工核对。
+
+本机通过 Web 393 项、相关 Python 64 项、浏览器 2 项、类型检查与构建。中英文页面另用同一组合成文件走查。[本机对照](../项目源文件/HANDOFF_INDEX.md#原件与回归对照)和 [#461](https://github.com/MyKr-YSteinsK/runproof/issues/461) 记录本轮验收与推送后的结果。
 
 ## 社区工具
 
@@ -39,6 +41,8 @@
 - **Canonical Gate**　[同版日志](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50527363959/job/155905903379)及三份制品符合[现行范围](DECISIONS.md#d-031按当前支持的产品能力确定发行检查)。1,319 项中有 332 项在范围外。其余 987 项里 982 项通过，5 项按规则跳过，缺 0 项。未发行或部署。
 
 ## 当前风险与下一阶段
+
+[RPF-571](https://github.com/MyKr-YSteinsK/runproof/issues/460) 仅在反向重算与收到的报告逐字节一致时提示确认 A、B 顺序。只交换指纹或多一个空格均要求核对版本和原件。[产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50648445877/job/156284279846) 通过 1,214 项，[Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50648445942/job/156284280209) 缺 0 项。
 
 [RPF-570 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/459) 把章节跳转纳入[文档检查](../项目源文件/RUNBOOK.md#快速校验)。修改标题后，断开的首页、手册和交接链接会按文件及行号报错。23 份入口文档通过本机检查，改错文件、章节、同页跳转和目标标题的副本均被拦下。线上结果见同一 Issue。
 

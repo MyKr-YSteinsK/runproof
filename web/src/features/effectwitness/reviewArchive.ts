@@ -52,9 +52,17 @@ function storedZip(members: Member[]) {
 // its inputs, never the preview, file names or another read of the disk.
 function originals(files: PinnedFile[], pins: ReviewPins, prefix = "") {
   const selection = reviewSelection(files.map(file => ({ ...file, name: file.sha256 })), pins);
-  if (selection.state !== "indexed" || selection.missing.length || selection.keep.length !== files.length) {
+  if (selection.state !== "indexed" || selection.missing.length || selection.items.some(item => item.extra)) {
     throw new Error("INCOMPLETE_ARCHIVE");
   }
+  selection.items.forEach(({ duplicate }, index) => {
+    if (duplicate === undefined) return;
+    const first = new Uint8Array(files[duplicate].bytes);
+    const copy = new Uint8Array(files[index].bytes);
+    if (first.length !== copy.length || !copy.every((byte, i) => byte === first[i])) {
+      throw new Error("INCOMPLETE_ARCHIVE");
+    }
+  });
   const seen = new Set<string>();
   const members: (Member & { sha256: string })[] = [];
   for (const { role, slot, sha256 } of selection.wanted) {
@@ -70,7 +78,8 @@ function originals(files: PinnedFile[], pins: ReviewPins, prefix = "") {
 export function reviewArchive(files: PinnedFile[], pins: ReviewPins,
   update?: { record: PinnedFile; snapshot: PinnedFile }): ReviewArchive {
   if (update) {
-    files = files.filter(file => file.sha256 !== pins.record);
+    // Validate the old selection before a new slot can make an extra copy look valid.
+    files = originals(files, pins).filter(file => file.sha256 !== pins.record);
     if (!files.some(file => file.sha256 === update.snapshot.sha256)) files.push(update.snapshot);
     files.push(update.record);
     pins = { ...pins, record: update.record.sha256 };

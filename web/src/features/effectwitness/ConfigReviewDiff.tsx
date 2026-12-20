@@ -136,7 +136,10 @@ export function ConfigReviewDiff({ originals, pins, onBack, label, explain }: La
         const extra = reply.unexpected.map((item: Receipt["unexpected"][number]) =>
           "#" + item.position + " " + (item.reason === "EXTRA_COPY" ? label("多余副本", "Extra copy")
             : label("不在清单内或无法读取", "Unlisted or unreadable file"))).join(", ");
-        return setMessage([side + label(" 组材料不齐。", " files incomplete."),
+        const guidance = !reply.missing.length && extra
+          ? label(" 组未发现缺件。请移出标出的问题文件后重算。", " has no missing files. Remove the flagged files and recompute.")
+          : label(" 组材料不齐。", " files incomplete.");
+        return setMessage([side + guidance,
           missing && label("缺少 ", "Missing ") + missing, extra && label("请检查所选文件 ", "Check selection ") + extra,
           side === "A" && label("请返回接收页重选 A。", "Return to the receiver to reselect A.")].filter(Boolean).join(" "));
       }

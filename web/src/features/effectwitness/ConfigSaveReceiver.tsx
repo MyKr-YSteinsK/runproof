@@ -162,10 +162,14 @@ export function ConfigSaveReceiver({ label, explain }: { label: Label; explain: 
             : <p>{label("已达到 8 份补件上限，请保留全部材料。", "Eight follow-ups reached. Keep all the files.")}</p>}
           <FollowUpResults result={result.review} label={label} explain={explain} />
         </>}
-      </> : <>
+      </> : !result.missing.length ? <p>
+        <strong>{label("选件有误，暂停写入。", "Check your selection. Pause writes.")}</strong>{" "}
+        {label("未发现缺件。请移出标出的问题文件，再从原件重算。",
+          "No files missing. Remove the flagged files and recompute.")}
+      </p> : <>
         <p><strong>{label("材料未齐，暂停写入。", "Evidence incomplete. Pause writes.")}</strong>{" "}
           {label("请补齐缺件并移除标出的多余文件，再从原件重算。", "Add missing files, remove extras and recompute.")}</p>
-        {result.missing.length > 0 && <p>{label("缺少 ", "Missing ")}{missingSummary(result.missing, label, preview)}</p>}
+        <p>{label("缺少 ", "Missing ")}{missingSummary(result.missing, label, preview)}</p>
       </>)}
     </div>
     {result?.archive && <ReviewDownload archive={result.archive} label={label} />}

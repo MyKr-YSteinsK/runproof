@@ -63,6 +63,31 @@ describe("archiving a verified review", () => {
     expect(files[2].sha256).toBe(recordPin);
   });
 
+  it("archives identical bytes for one or two copies of a twice-referenced snapshot", async () => {
+    const one = [files[0], files[1], update.record, files[3]];
+    const two = [file(snapshotPin), ...one];
+    const current = { ...pins, record: pin };
+    const single = reviewArchive(one, current);
+    expect(await reviewArchive(two, current).zip.arrayBuffer()).toEqual(await single.zip.arrayBuffer());
+    expect(await reviewArchive(files, pins, update).zip.arrayBuffer()).toEqual(await single.zip.arrayBuffer());
+    const report = file("f".repeat(64), "report");
+    const expected = comparisonArchive(files, one, pins, pin, report);
+    const actual = comparisonArchive(files, two, pins, pin, report);
+    expect(actual.count).toBe(9);
+    expect(await actual.zip.arrayBuffer()).toEqual(await expected.zip.arrayBuffer());
+    expect(actual.names.after.get(snapshotPin)).toEqual(["B/follow-up-1.json"]);
+    expect(two).toHaveLength(5);
+  });
+
+  it("rejects excess or inconsistent copies before merging, appending or borrowing slots from another side", () => {
+    const two = [files[0], files[1], update.record, files[3], file(snapshotPin)];
+    const current = { ...pins, record: pin };
+    expect(() => reviewArchive([...two, files[1]], current)).toThrow("INCOMPLETE_ARCHIVE");
+    expect(() => reviewArchive([...two.slice(0, -1), file(snapshotPin, "different")], current)).toThrow();
+    expect(() => reviewArchive([...files, files[1]], pins, update)).toThrow();
+    expect(() => comparisonArchive([...files, files[1]], two, pins, pin, file(pin))).toThrow();
+  });
+
   it("rejects incomplete, unlisted, duplicate or mismatched sets instead of exporting a subset", () => {
     for (const bad of [files.slice(1), [...files, files[0]], [...files, file(pin)],
       [files[0], files[1], file(recordPin, "{}"), files[3]]]) {
@@ -98,6 +123,17 @@ describe("sorting a mixed selection locally", () => {
       expect(preview.missing).toEqual([{ role, sha256: pins[role] }]);
       expect(preview.items.flatMap(item => item.entries)).toHaveLength(1);
     }
+  });
+
+  it("waits for the index and flags only copies beyond the referenced slots", () => {
+    const [handoff, snapshot, , intent] = originals;
+    const copies = [snapshot, { ...snapshot, name: "second" }, { ...snapshot, name: "third" }];
+    const waiting = reviewSelection([...copies, repeated], pins);
+    expect(waiting.items.some(item => item.extra)).toBe(false);
+    const indexed = reviewSelection([...copies, repeated, handoff, intent, intent], pins);
+    expect(indexed.items.map(item => item.extra)).toEqual([false, false, true, false, false, false, true]);
+    expect(indexed.keep).toEqual([0, 3, 4, 5]);
+    expect(indexed.missing).toEqual([]);
   });
 
   it("suggests a single copy for all occurrences without inferring roles from names", () => {

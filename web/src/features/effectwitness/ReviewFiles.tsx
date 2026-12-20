@@ -131,9 +131,9 @@ function RequestDownload({ text, label }: { text: string; label: Label }) {
   </>;
 }
 
-function SupplementList({ files, start, preview, label, side, receipt }: {
+function SupplementList({ start, preview, label, side, receipt }: {
   start: number;
-  files: number; preview: Preview | null | undefined; label: Label; side: "A" | "B"; receipt?: Receipt;
+  preview: Preview | null | undefined; label: Label; side: "A" | "B"; receipt?: Receipt;
 }) {
   const [pasted, setPasted] = useState("");
   if (!preview || (receipt && !sameMissing(preview, receipt.missing))) return null;
@@ -145,7 +145,7 @@ function SupplementList({ files, start, preview, label, side, receipt }: {
       <strong>{side} · {preview.state === "waiting" ? label("记录与交接说明", "Record and handoff")
         : label("已选原件", "Originals selected")} {request.selected} / {request.total}</strong>
       {" · "}{request.count ? label(`待补 ${request.count} 份`, `${request.count} still needed`)
-        : files > request.selected ? label("请移除多余文件后重算", "Remove extras and recompute")
+        : preview.items.some(item => item.extra) ? label("请移除多余文件后重算", "Remove extras and recompute")
         : label("已选齐，请从原件重算", "Selection complete. Recompute from files.")}
     </div>
     {request.text && <CopyVerificationCommand key={request.text} label={label} command={request.text}
@@ -193,13 +193,16 @@ export function ReviewFiles({ files, start, preview, label, edit, receipt, group
         {label("仅移出补交清单", "Remove lists only")} ({listPositions.length})
       </button>
     </div>}
-    {!checked && <SupplementList start={start} files={files.length} preview={preview} receipt={receipt}
+    {!checked && <SupplementList start={start} preview={preview} receipt={receipt}
       label={label} side={groupB ? "B" : "A"} />}
     {ready && excluding > listPositions.length && <div className="ca-selection-action">
       {useReport && preview.items.some(item => item.report) && <p>{label(
         "如需核对报告，请先在下方把它移到报告栏。", "To check a report, move it to the report field below before filtering.")}</p>}
-      <p>{label(`将移出 ${excluding} 份多余或无关文件。磁盘原件不变。`,
-        `Exclude ${excluding} duplicate or unrelated files. Files on disk stay unchanged.`)}</p>
+      <p>{preview.items.some(item => item.extra)
+        ? label(`将移出 ${excluding} 份副本或无关文件。磁盘原件不变。`,
+          `Exclude ${excluding} duplicate or unrelated files. Files on disk stay unchanged.`)
+        : label("同一内容被多次引用。这些副本可以保留，也可以先去重。核验通过后压缩包内只存一份。",
+          "Multiple references use the same contents. Removing duplicates is optional. The verified ZIP stores one copy.")}</p>
       <button type="button" onClick={() => edit(preview.keep.map(index => files[index]))}>
         {label(`只保留所需的 ${preview.keep.length} 份原件`, `Keep only ${preview.keep.length} required files`)}
       </button>
@@ -222,6 +225,7 @@ export function ReviewFiles({ files, start, preview, label, edit, receipt, group
           "文件格式与指纹栏不符，请重新核对指纹", "File format does not match this field. Recheck the digest.")}</strong>
           : problem ? <strong>{problem.reason === "EXTRA_COPY"
           ? label("多余副本", "Extra copy") : label("不在清单内或无法读取", "Unlisted or unreadable file")}</strong>
+          : item?.extra && item.entries.length ? <strong>{label("多余副本", "Extra copy")}</strong>
           : entries?.length ? <span>{entries.map(role).join(" · ")}</span>
           : ready && <strong>{label("不在本组清单", "Outside this review")}</strong>}
         {item && <details><summary>SHA-256 · {item.sha256.slice(0, 10)}…</summary><code>{item.sha256}</code></details>}
