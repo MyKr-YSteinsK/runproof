@@ -147,8 +147,8 @@ export function ConfigReviewDiff({ originals, pins, onBack, label, explain }: La
       if (report) {
         const match = checkReceivedReport(report, result);
         if (match === "REVERSED") return setMessage(label(
-          "报告与重算不符，报告中的 A、B 记录指纹顺序相反。请核对两组方向。",
-          "Report mismatch. The A and B record digests appear in reverse order. Check the two sets."));
+          "报告与当前顺序不符。交换 A、B 重算后，报告逐字节一致。请向交接人确认两组顺序再核对。",
+          "Report mismatch. The report matches the reverse order byte for byte. Confirm the order of A and B with the sender and check again."));
         if (match !== "MATCHED") return setMessage(label(
           "报告指纹吻合，但文件与两组原件的重算结果不同。请核对报告版本和两组材料。",
           "Digest matched, but the report differs from recomputation. Check the report version and both sets."));

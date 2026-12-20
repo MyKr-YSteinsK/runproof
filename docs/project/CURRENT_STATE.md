@@ -2,7 +2,7 @@
 
 **五个工具都同意，仍可能一起漏掉两笔。** 选 [CHECKOUT-71 的「少一批」](../项目源文件/RUNBOOK.md#核对五路回复)，五份回复只报 2 笔需要人工。补回第 1 批后，一笔保存同时有成功和回滚证据，另一笔复用了旧证据。实际有 4 笔需要人工。先保留原件，暂停有关写入。
 
-2026-12-20 · 最近一次产品变更 [RPF-565 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/454) 已交付。[RPF-566 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/455) 整理接手入口、阶段证据和恢复步骤，本次说明的交付结果记录在同一 Issue。后续接手先在[唯一工作区](../../AGENTS.md)实查主线。
+2026-12-21 · [RPF-571 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/460) 修正[配置差异报告的方向提示](../项目源文件/RUNBOOK.md#核对收到的差异报告)。仅在反向重算与收到的文件逐字节一致时提示确认 A、B 顺序。只交换指纹或多一个空格均要求核对版本和原件。两种情况都暂停写入。7 组合成材料在中英文网页与终端的处置一致。[本机对照](../项目源文件/HANDOFF_INDEX.md#原件与回归对照)与同一 Issue 记录本轮验收和线上结果。
 
 ## 社区工具
 
@@ -22,7 +22,7 @@
 
 ## 验收与交付
 
-最近核实的产品源码是 `main` 的 `7592afef176d68dcf4c86706971bdb64f3acdd10`。下列行按实际受检提交记录。一行内可能包括多份任务，不能把批末的检查算到每一次中间提交。[本机证据与旧版本](../项目源文件/HANDOFF_INDEX.md#阶段资料与压缩包)
+下表记录截至 RPF-565 的阶段验收。后续任务按各自 Issue 对应受检版本。一行内可能包括多份任务，不能把批末的检查算到每一次中间提交。[本机证据与旧版本](../项目源文件/HANDOFF_INDEX.md#阶段资料与压缩包)
 
 | RPF | 实际变化 | 受检版本 | 产品检查通过数 | Canonical |
 | --- | --- | --- | ---: | --- |
@@ -35,7 +35,7 @@
 | 565 | 按各份回复重建不同的输入范围 | [7592afef17](https://github.com/MyKr-YSteinsK/runproof/commit/7592afef176d68dcf4c86706971bdb64f3acdd10) | [1,204](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50527364054/job/155905902877) | [通过](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50527363959/job/155905903379) |
 
 - **本机**　RPF-565 对照 20 份合成回复的全部 1,024 种组合，Python 和桌面 Chromium 一致。1,020 种混用均拒收。两份交付包在不同目录各复核 6 条页面命令。聚焦 Python 92 项，Web 389 项，类型和构建通过。[原件与回归](../项目源文件/HANDOFF_INDEX.md#原件与回归对照)
-- **产品 CI**　[本次日志](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50527364054/job/155905902877)中 Python 777 项、Web 389 项、浏览器 27 项、Node 10 项和归档 1 项通过。固定策略、合成原件，未请求模型。
+- **产品 CI**　[RPF-565 日志](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50527364054/job/155905902877)中 Python 777 项、Web 389 项、浏览器 27 项、Node 10 项和归档 1 项通过。固定策略、合成原件，未请求模型。
 - **Canonical Gate**　[同版日志](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50527363959/job/155905903379)及三份制品符合[现行范围](DECISIONS.md#d-031按当前支持的产品能力确定发行检查)。1,319 项中有 332 项在范围外。其余 987 项里 982 项通过，5 项按规则跳过，缺 0 项。未发行或部署。
 
 ## 当前风险与下一阶段

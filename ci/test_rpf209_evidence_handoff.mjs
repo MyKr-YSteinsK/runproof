@@ -233,7 +233,7 @@ async function browserScratch(task) {
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
   assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261",
     "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
-    "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513", "rpf-516", "rpf-519", "rpf-520", "rpf-521", "rpf-522", "rpf-523", "rpf-524", "rpf-525", "rpf-530", "rpf-532", "rpf-533", "rpf-535", "rpf-539", "rpf-543", "rpf-544", "rpf-545", "rpf-546", "rpf-547", "rpf-551", "rpf-552", "rpf-553", "rpf-554", "rpf-555", "rpf-556", "rpf-557", "rpf-559", "rpf-561", "rpf-562", "rpf-563", "rpf-565", "rpf-569"].includes(scratchTask));
+    "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513", "rpf-516", "rpf-519", "rpf-520", "rpf-521", "rpf-522", "rpf-523", "rpf-524", "rpf-525", "rpf-530", "rpf-532", "rpf-533", "rpf-535", "rpf-539", "rpf-543", "rpf-544", "rpf-545", "rpf-546", "rpf-547", "rpf-551", "rpf-552", "rpf-553", "rpf-554", "rpf-555", "rpf-556", "rpf-557", "rpf-559", "rpf-561", "rpf-562", "rpf-563", "rpf-565", "rpf-569", "rpf-571"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
   await mkdir(scratchParent, { recursive: true });
   assert.equal(await realpath(scratchParent), scratchParent);
@@ -1884,6 +1884,7 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
   const archiveButton = ".ca-review-download button";
   const noResult = async () => {
     assert.equal(await read(receiver, history), undefined);
+    assert.equal(await read(receiver, ".ca-review-diff"), undefined);
     assert.equal(await read(receiver, archiveButton), undefined);
   };
   const saveArchive = async (pin, pair = false) => {
@@ -2111,12 +2112,38 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
   await checkReport();
   await has(receiver, "Digest matched, but the report differs from recomputation.");
   await noResult();
-  const reverseReport = await make("swapped claims", { ...diffRecord, before: diffRecord.after, after: diffRecord.before });
-  await pick(receiver, "receivedReport", reverseReport);
-  await fill(receiver, "receivedReportPin", reverseReport.hash);
-  await checkReport();
-  await has(receiver, "The A and B record digests appear in reverse order.");
-  await noResult();
+  // Independently reconstruct B -> A from the originals, not the received report.
+  const reversePath = join(scratch, "reverse.json");
+  const reverseCheck = run(python, ["-E", "-S", "-B", "-X", "utf8", "-c", `
+import json, sys
+from pathlib import Path
+from integrations.config_center.review_diff import compare
+from integrations.config_center.save_followup import _canonical
+handoff, left, right, out = json.loads(sys.argv[1])
+def side(data):
+    return data[0], list(map(Path, data[1]))
+result = compare(handoff, side(left), side(right))
+with Path(out).open("xb") as stream:
+    stream.write(_canonical(result["report"]))
+`, JSON.stringify([downloadedInitial.hash, [resolved.pin, receivedFiles],
+    [dispute.pin, [dispute.file, ...shared, rollback.file]], reversePath])]);
+  assert.equal(reverseCheck.exit, 0, reverseCheck.stderr);
+  const reverseReport = await readEvidence(reversePath);
+  const pinsOnly = await make("swapped pins", { ...diffRecord,
+    before: { ...diffRecord.before, recordSha256: resolved.pin },
+    after: { ...diffRecord.after, recordSha256: dispute.pin } });
+  const padded = join(scratch, "reverse with space.json");
+  await writeFile(padded, Buffer.concat([reverseReport.bytes, Buffer.from(" ")]), { flag: "wx" });
+  for (const report of [pinsOnly, await readEvidence(padded), reverseReport]) {
+    await pick(receiver, "receivedReport", report);
+    await fill(receiver, "receivedReportPin", report.hash);
+    await checkReport();
+    await has(receiver, report === reverseReport ? "The report matches the reverse order byte for byte."
+      : "Digest matched, but the report differs from recomputation.");
+    await has(receiver, "Pause writes.");
+    await noResult();
+  }
+  t.diagnostic("RPF-571 only the independently reconstructed reverse bytes identified the opposite order");
   const selectReport = async () => {
     await pick(receiver, "receivedReport", { file: diffPath });
     await fill(receiver, "receivedReportPin", diffPin);
@@ -2127,7 +2154,7 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
   };
   await selectReport();
   assert.deepEqual(await receiver.evaluate("configPosts.slice(" + postCount + ").map(p => p.body)"),
-    Array(3).fill({ compare: comparedBody }));
+    Array(5).fill({ compare: comparedBody }));
   await receiver.click(panel + " .ca-folder-command summary", "Recheck both reviews and the report offline");
   assert.equal(await receiver.copy("Copy difference check", buttons), diffCommand);
   await fill(receiver, "receivedReportPin", "invalid");

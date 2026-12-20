@@ -52,6 +52,7 @@
 | --- | --- |
 | 五个工具选了不同批次 | [RPF-565](https://github.com/MyKr-YSteinsK/runproof/issues/454) 的 `.local/rpf-565/` 中，`single-baseline.json` 是旧版 20 份逐次核对，`oracle.json` 是全部选择的预期，`verified-scope.jsonl` 和 `walks.json` 关联 Python 与浏览器。先查选择 `[0,1,2,1,3]`，0 表示完整，其余数字表示缺哪一批。 |
 | 浏览器退出超时 | 同目录 `walk-896.log` 对照 `isolate-896.log`、`isolate-960.log`。打包页面的 `release-screens.log` 对照 `archive-keys.log`。先核查 `result.json` 和子进程生命周期。两次失败均保留。 |
+| 差异报告是否反向生成 | [RPF-571](https://github.com/MyKr-YSteinsK/runproof/issues/460) 的 `.local/rpf-571/cases.json` 保存 7 组命令及退出码。对照 `baseline2-web.json`、`after-web.json` 和 `zh-web.json`。只有 `reverse` 反向逐字节吻合，`swapped-pins-only` 与 `extra-space` 均不吻合。 |
 | 入口能打开却找不到章节 | [RPF-570](https://github.com/MyKr-YSteinsK/runproof/issues/459) 的 `.local/rpf-570/final-comparison.json` 记录同一套文档上新旧命令的退出码与报错位置。看 `changed_title` 可定位引用旧标题的各页。[复查命令](RUNBOOK.md#快速校验) |
 | 强制结束是否掩盖超时 | [RPF-569](https://github.com/MyKr-YSteinsK/runproof/issues/458) 的 `.local/rpf-569/` 中，对照 `before-control.log` 和 `final-control.log`。看 `final-matrix.log`、`final-keys.log` 的退出时间和 `delivery.json` 的文件指纹。 |
 | 已交付的页面命令和下载结果 | 查看 `.local/rpf-565/review-pasted.json`、`web-pasted.json`。两边各有 6 次执行，混用原件应拒收。词句和退出码按实测复核。 |

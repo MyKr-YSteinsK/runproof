@@ -65,6 +65,13 @@ export function compareOccurrences(left: string[], right: string[]) {
 
 function invalid(): never { throw new Error("INVALID_REVIEW_DIFF"); }
 
+function snapshotPins(side: Side) {
+  return side.rows.slice(1).map(row => {
+    if (!row?.snapshotSha256 || !fingerprint.test(row.snapshotSha256)) invalid();
+    return row.snapshotSha256;
+  });
+}
+
 function checkSide(report: Report, side: Side, pin: string, files: PinnedFile[]) {
   const read = (sha: string) => {
     const file = files.find(f => f.sha256 === sha);
@@ -74,10 +81,7 @@ function checkSide(report: Report, side: Side, pin: string, files: PinnedFile[])
   const note = parseConfigSaveHandoff(read(report.handoffSha256));
   if (!note || note.requestNumber !== report.requestNumber || note.intentSha256 !== report.intentSha256
       || side?.recordSha256 !== pin || !Array.isArray(side.rows) || side.rows.length < 2 || side.rows.length > 9) invalid();
-  const pins = side.rows.slice(1).map(row => {
-    if (!row?.snapshotSha256 || !fingerprint.test(row.snapshotSha256)) invalid();
-    return row.snapshotSha256;
-  });
+  const pins = snapshotPins(side);
   const selected = new Set(files.map(f => f.sha256));
   if (![...pins, note.intentSha256, ...(note.snapshotSha256 ? [note.snapshotSha256] : [])].every(p => selected.has(p))) invalid();
   const record = JSON.parse(read(pin));
@@ -85,6 +89,16 @@ function checkSide(report: Report, side: Side, pin: string, files: PinnedFile[])
       || canonicalJson(side) !== canonicalJson({ recordSha256: pin, status: record.status, reason: record.reason,
         issues: record.issues, rows: record.rows })) invalid();
   return pins;
+}
+
+function disposition(relation: Report["relation"], before: Side, after: Side): Report["status"] {
+  const hold = (relation !== "SAME" && relation !== "APPENDED")
+    || [before, after].some(s => s.status === "NEEDS_REVIEW");
+  return hold ? "NEEDS_REVIEW" : "CONSISTENT";
+}
+
+function reportBytes(report: Report) {
+  return new TextEncoder().encode(canonicalJson(report) + "\n").buffer;
 }
 
 export async function readDifference(reply: unknown, handoff: string, a: string, b: string,
@@ -97,11 +111,9 @@ export async function readDifference(reply: unknown, handoff: string, a: string,
   const right = checkSide(report, report.after, b, after);
   const occurrences = compareOccurrences(left, right);
   const { slots, relation } = occurrences;
-  const hold = (relation !== "SAME" && relation !== "APPENDED")
-    || [report.before, report.after].some(s => s.status === "NEEDS_REVIEW");
   if (canonicalJson(report.differentSlots) !== canonicalJson(slots) || report.firstDifference !== (slots[0] ?? null)
-      || report.relation !== relation || report.status !== (hold ? "NEEDS_REVIEW" : "CONSISTENT")) invalid();
-  const bytes = new TextEncoder().encode(canonicalJson(report) + "\n").buffer;
+      || report.relation !== relation || report.status !== disposition(relation, report.before, report.after)) invalid();
+  const bytes = reportBytes(report);
   const sha256 = await evidenceSha256(bytes);
   if (data.reportSha256 !== sha256) invalid();
   return { report, title: relations[relation], file: { bytes, sha256 }, occurrences };
@@ -117,20 +129,21 @@ export async function readReceivedReport(file: File, pin: string) {
 }
 
 export function checkReceivedReport(bytes: ArrayBuffer, { file, report }: Difference) {
-  const expected = new Uint8Array(file.bytes);
-  if (bytes.byteLength === expected.length && new Uint8Array(bytes).every((value, i) => value === expected[i])) {
-    return "MATCHED";
-  }
-  // A mismatched document may suggest a selection error, never a verdict.
-  try {
-    const received = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
-    const a = report.before.recordSha256, b = report.after.recordSha256;
-    if (a !== b && received?.schema === report.schema && received.handoffSha256 === report.handoffSha256
-        && received.before?.recordSha256 === b && received.after?.recordSha256 === a) return "REVERSED";
-  } catch {
-    // Invalid JSON and invalid UTF-8 fail the same byte check.
-  }
-  return "MISMATCH";
+  const received = new Uint8Array(bytes);
+  const matches = (expected: ArrayBuffer) => expected.byteLength === received.length
+    && new Uint8Array(expected).every((value, i) => value === received[i]);
+  if (matches(file.bytes)) return "MATCHED";
+
+  // Use only the verified originals. Reversing an append makes it a truncation
+  // and can change the disposition even when both records are conclusive.
+  const { schema, handoffSha256, requestNumber, intentSha256, after: before, before: after } = report;
+  if (before.recordSha256 === after.recordSha256) return "MISMATCH";
+  const { slots, relation } = compareOccurrences(snapshotPins(before), snapshotPins(after));
+  const reverse = reportBytes({
+    schema, handoffSha256, requestNumber, intentSha256, before, after, relation,
+    status: disposition(relation, before, after), differentSlots: slots, firstDifference: slots[0] ?? null,
+  });
+  return matches(reverse) ? "REVERSED" : "MISMATCH";
 }
 
 export function comparisonCommand({ report, file }: Difference, zh: boolean) {

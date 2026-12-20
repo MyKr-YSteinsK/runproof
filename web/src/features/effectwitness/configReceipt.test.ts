@@ -614,15 +614,37 @@ describe("receiving a ConfigCenter review", () => {
     expect(checkReceivedReport(new Uint8Array([255]).buffer, result)).toBe("MISMATCH");
   });
 
-  it("only suggests swapped records for two distinct pins on the same handoff", async () => {
+  it("recomputes a reversed append as a truncation that requires review", async () => {
     const result = await verifyDiff(diff);
-    const reverse = { ...diff, before: diff.after, after: diff.before };
-    const match = (value: unknown) => checkReceivedReport(file("", JSON.stringify(value)).bytes, result);
+    const swapped = { ...diff, before: diff.after, after: diff.before };
+    const reverse = { ...swapped, relation: "TRUNCATED", status: "NEEDS_REVIEW" };
+    const match = (value: unknown) => checkReceivedReport(file("", canonicalJson(value) + "\n").bytes, result);
     expect(match(reverse)).toBe("REVERSED");
+    expect(match(swapped)).toBe("MISMATCH");
+    expect(match({ ...reverse, status: "CONSISTENT" })).toBe("MISMATCH");
+    expect(match({ ...reverse, firstDifference: 1 })).toBe("MISMATCH");
+    expect(match({ ...reverse, before: { recordSha256: diff.after.recordSha256 } })).toBe("MISMATCH");
     expect(match({ ...reverse, schema: "other" })).toBe("MISMATCH");
     expect(match({ ...reverse, handoffSha256: extraPin })).toBe("MISMATCH");
     expect(match({ ...diff, before: diff.after })).toBe("MISMATCH");
-    expect(match(diff)).toBe("MISMATCH");
+    expect(match(diff)).toBe("MATCHED");
+    const text = canonicalJson(reverse);
+    for (const changed of [text, text + "\n ", text + "\r\n", "\ufeff" + text + "\n"]) {
+      expect(checkReceivedReport(file("", changed).bytes, result)).toBe("MISMATCH");
+    }
+    const reversed = await readDifference({
+      report: reverse, status: reverse.status, reportSha256: await evidenceSha256(file("", text + "\n").bytes),
+    }, handoffPin, diff.after.recordSha256, recordPin, otherFiles, files);
+    expect(checkReceivedReport(result.file.bytes, reversed)).toBe("REVERSED");
+  });
+
+  it("never diagnoses a direction error for the same record on both sides", async () => {
+    const report = { ...diff, after: diff.before, relation: "SAME", firstDifference: null, differentSlots: [] };
+    const bytes = file("", canonicalJson(report) + "\n").bytes;
+    const result = await readDifference({ report, status: report.status, reportSha256: await evidenceSha256(bytes) },
+      handoffPin, recordPin, recordPin, files, files);
+    expect(checkReceivedReport(bytes, result)).toBe("MATCHED");
+    expect(checkReceivedReport(file("", canonicalJson(report)).bytes, result)).toBe("MISMATCH");
   });
 
   it("enforces the report size limit and requires a separate full digest", async () => {
