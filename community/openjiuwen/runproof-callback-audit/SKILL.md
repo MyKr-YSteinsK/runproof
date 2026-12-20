@@ -3,7 +3,7 @@ name: runproof-callback-audit
 description: 收到重复 webhook、退款回调或发货通知时，用脱敏的事件和业务凭证清单区分重复投递、内容改变、凭证复用和疑似重复执行。用于离线排查，不能批准补发。Audit webhook redelivery against independently obtained receipts.
 license: Apache-2.0
 metadata:
-  version: "1.0.0"
+  version: "1.1.0"
 ---
 
 # 收到两次通知，真的退了两次钱吗？
@@ -15,10 +15,12 @@ metadata:
 在本技能目录用已安装的 CPython 3.12 运行，无需安装依赖。
 
 ```sh
-python -I -S -B -X utf8 scripts/audit.py examples/callbacks.csv
+python -I -S -B -X utf8 scripts/audit.py examples/callbacks.csv --summary zh-CN
 ```
 
-示例退出 2。前两条通知共用一个凭证，不能据此说退了两笔。第 3、4 条出现两个不同凭证，应优先对账。第 5 条没有查到凭证，保留未知。最后两条指向同一凭证却属于不同事件，其中一条与第 5 条的内容也不一致。
+示例退出 2。前两条通知共用一个凭证，不能据此说退了两笔。第 3、4 条出现两个不同凭证，应优先对账。第 5 条凭证未确认，第 5、6 条内容不同，第 6、7 条跨事件共用凭证。
+
+标准输出是一份 JSON。可用 `--summary zh-CN` 或 `--summary en-US` 另外在标准错误输出行号说明。只需 JSON 时省略这两个参数。
 
 ## 使用自己的脱敏清单
 
@@ -26,3 +28,11 @@ python -I -S -B -X utf8 scripts/audit.py examples/callbacks.csv
 2. 代号只用英文字母、数字、点、下划线和短横线，以字母或数字开头，区分大小写，最长 64 个字符。最多 4096 条、1 MiB。先在本地替换个人信息和真实编号。命令末尾用一个参数传入指定路径。不要向外发送原件。
 3. 只在输出状态为 CHECKED 时解读，rows 从 1 开始数数据记录。按原件位置报告，不复述编号。MULTIPLE_RECEIPTS 为疑似重复执行，REUSED_RECEIPT 为跨事件共用，PAYLOAD_CHANGED 为事件内容不一致，UNKNOWN 表示至少一条没有凭证。即使另一条有凭证仍须复核。REDELIVERY 仅提示同一事件出现多次，不能推定发送次数或执行结果。
 4. 退出 2 时列出所有疑点及位置，先保留原件并暂停相关写入，要求维护者按原始事件只读对账。退出 3 为拒收，说明输入错误，不能当作零异常。退出 0 仅说明给定表内未发现需要人工核对的冲突或缺件。摘要用于重查同一份文件，不能证明来源、数据完整或允许重试。
+
+## 怎么定位原件
+
+行号从表头后的第 1 条通知算起，按输入原顺序查。只报告位置，不复述代号。
+
+- 每个事件的 `receipt_groups` 按已确认凭证分组。例如 `[[1,5],[3]]` 表示第 1、5 条共用一张凭证，第 3 条指向另一张。先查两张凭证是否代表不同执行。
+- `unknown_rows` 单独列出凭证未确认的行。不要把多个问号合成同一张凭证。出现内容变化时，按 `payload_groups` 逐组查原始业务内容。
+- 报告顶层的 `shared_receipts` 每组只列一次跨事件共用同一张凭证的所有行。对照各事件的 `rows` 查归属，不跨来源合并。

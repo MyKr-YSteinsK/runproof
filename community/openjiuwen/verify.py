@@ -51,12 +51,64 @@ def unpack(base):
         print(f"{path.name}: {size} files")
 
 
-def run(folder, script, *args, code=0, stdlib=True):
+def run(folder, script, *args, code=0, stdlib=True, messages=()):
     flags = ["-E" if script == "-m" else "-I", "-B", "-X", "utf8"] + (["-S"] if stdlib else [])
     proc = subprocess.run([sys.executable, *flags, script, *args], cwd=folder,
                           capture_output=True, timeout=30)
     require(proc.returncode == code, f"{script}: expected {code}, got {proc.returncode}")
+    for message in messages:
+        require(message.encode("utf-8") in proc.stderr, f"{script}: missing summary text {message}")
     return json.loads(proc.stdout.splitlines()[-1])
+
+
+def callback_examples(callbacks, case):
+    sample = callbacks / "examples/callbacks.csv"
+    raw = sample.read_bytes()
+    script = "scripts/audit.py"
+    report = run(callbacks, script, sample, code=2)
+    require(report["sha256"] == sha256(raw).hexdigest() and report["review_events"] == 3, "callback summary")
+    require([row["flags"] for row in report["events"]] == [
+        [], ["MULTIPLE_RECEIPTS"], ["REUSED_RECEIPT", "PAYLOAD_CHANGED", "UNKNOWN"], ["REUSED_RECEIPT"]
+    ], "callback reasons")
+    require(report["events"][2]["payload_groups"] == [[5], [6]] and report["shared_receipts"] == [[6, 7]],
+            "payload and receipt evidence")
+    require(sample.read_bytes() == raw and not report["writes_authorized"], "callback side effect")
+
+    header = b"source,event,payload,receipt\n"
+    case.write_bytes(header + b"A,E,P,R\nB,E,X,R\nA,E,P,R\n")
+    clean = run(callbacks, script, case)
+    require(clean["review_events"] == 0 and clean["events"][0]["receipt_groups"] == [[1, 3]]
+            and not clean["shared_receipts"] and not clean["writes_authorized"], "source isolation")
+
+    # Same event positions and flags, different rows to reconcile.
+    for ids, groups, unknown, shared in [
+        ("R?SRR", [[1, 5], [3]], [2], [1, 4, 5]),
+        ("SR?RS", [[1, 5], [2]], [3], [2, 4]),
+    ]:
+        data = header + "".join(f"tenant,{e},payload,{r}\n" for e, r in zip("EEEFE", ids)).encode()
+        case.write_bytes(data)
+        result = run(callbacks, script, case, code=2)
+        first = result["events"][0]
+        require(first["rows"] == [1, 2, 3, 5] and first["receipt_groups"] == groups
+                and first["unknown_rows"] == unknown and result["shared_receipts"] == [shared],
+                "wrong callback positions")
+        require(not result["writes_authorized"] and "tenant" not in json.dumps(result), "callback disclosure")
+        for locale, text in [("zh-CN", "凭证未确认行 "), ("en-US", "Unconfirmed receipt rows ")]:
+            require(run(callbacks, script, case, "--summary", locale, code=2,
+                        messages=[text + str(unknown[0])]) == result, "summary changed report")
+        require(case.read_bytes() == data, "changed callback file")
+
+    case.write_bytes(header + b"A,E,P,?\nA,E,P,?\n")
+    unresolved = run(callbacks, script, case, code=2)
+    require(unresolved["events"][0]["unknown_rows"] == [1, 2] and not unresolved["shared_receipts"]
+            and not unresolved["events"][0]["receipt_groups"], "unknown treated as receipt")
+    case.write_bytes(header + b"".join(f"A,E{i},P,R\n".encode() for i in range(4096)))
+    many = run(callbacks, script, case, code=2)
+    require(many["review_events"] == 4096 and many["shared_receipts"] == [list(range(1, 4097))]
+            and len(json.dumps(many)) < 1_000_000, "shared receipt must be reported once")
+    for invalid in [header, header + b"A,E,P\n", header + b"A,=X,P,R\n", header + b"A,E,P,R\n"*4097]:
+        case.write_bytes(invalid)
+        require(run(callbacks, script, case, code=3)["status"] == "INVALID", "bad input")
 
 
 def examples(base):
@@ -94,23 +146,7 @@ def examples(base):
     finally:
         report_file.write_bytes(saved)
 
-    callbacks = asset("callback-audit")
-    sample = callbacks / "examples/callbacks.csv"
-    raw = sample.read_bytes()
-    report = run(callbacks, "scripts/audit.py", sample, code=2)
-    require(report["sha256"] == sha256(raw).hexdigest() and report["review_events"] == 3, "callback summary")
-    require([row["flags"] for row in report["events"]] == [
-        [], ["MULTIPLE_RECEIPTS"], ["REUSED_RECEIPT", "PAYLOAD_CHANGED", "UNKNOWN"], ["REUSED_RECEIPT"]
-    ], "callback reasons")
-    case = base / "synthetic.csv"
-    header = b"source,event,payload,receipt\n"
-    case.write_bytes(header + b"A,E,P,R\nB,E,X,R\nA,E,P,R\n")
-    clean = run(callbacks, "scripts/audit.py", case)
-    require(clean["review_events"] == 0 and clean["events"][0]["rows"] == [1, 3], "source isolation")
-    for invalid in [header, header + b"A,E,P\n", header + b"A,=X,P,R\n", header + b"A,E,P,R\n"*4097]:
-        case.write_bytes(invalid)
-        require(run(callbacks, "scripts/audit.py", case, code=3)["status"] == "INVALID", "bad input")
-    require(sample.read_bytes() == raw and not report["writes_authorized"], "callback side effect")
+    callback_examples(asset("callback-audit"), base / "synthetic.csv")
 
     skill = asset("skill-preflight") / "skills/check-skill-folder"
     def check(folder, code):

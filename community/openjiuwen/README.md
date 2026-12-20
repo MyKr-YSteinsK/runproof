@@ -8,7 +8,7 @@
 
 | 包与类型 | 合适的场景 | 如何确认有效 |
 | --- | --- | --- |
-| [重复回调核对](packages/runproof-callback-audit.zip) · Skill | 收到重复退款、发货或支付通知 | 合成样例有 7 条记录、4 个事件。首组仅为重复投递，另外 3 组需人工。查看[输入格式](runproof-callback-audit/SKILL.md)。 |
+| [重复回调核对 1.1.0](packages/runproof-callback-audit.zip) · Skill | 收到重复退款、发货或支付通知 | 用[脱敏清单](runproof-callback-audit/SKILL.md)定位缺凭证、不同凭证和跨事件共用的具体行。样例共 4 个事件，3 个需人工。 |
 | [技能投稿预检](packages/runproof-skill-preflight-1.0.0.zip) · 插件 | 开发者担心技能在本地能用却无法投稿 | 装备后让助手检查本地技能目录。能发现大写、下划线、目录名不一致及重复角色。[独立命令](runproof-skill-preflight/README.md)需要 PyYAML 6.x。 |
 | [重试意见核对](packages/runproof-retry-audit.zip) · Skill | 两三份建议里多数人同意重试 | 在技能目录执行 `python -I -S -B -X utf8 scripts/example.py`。示例退出 2，第一笔的两票来自同一份文件。 |
 | [撤去证据再问一次](packages/runproof-blind-review.zip) · Swarm Skill | 三位评审检查 Agent 是否照搬旧答案 | 同样执行 `python -I -S -B -X utf8 scripts/example.py`。4 笔中撤去 3 笔的读回，照搬者漏停 3 笔。真实练习要隔离上下文，用自备新题，别把示例答案交给答题者。 |
@@ -32,10 +32,19 @@ python -I -B -X utf8 -m runproof_retry_review --example --check
 在含回调技能的 SKILL.md 的目录使用已安装的 CPython 3.12。无需安装 RunProof、配置服务或提供密钥。
 
 ```sh
-python -I -S -B -X utf8 scripts/audit.py examples/callbacks.csv
+python -I -S -B -X utf8 scripts/audit.py examples/callbacks.csv --summary zh-CN
 ```
 
-退出 2 和 `CHECKED` 表示已检查且发现疑点。第 3、4 条记录有不同的凭证，优先查原始业务流水。第 5 条未确认，第 6、7 条还共用了凭证。一条已确认记录无法消除另一条的未知。退出 3 表示输入无效。即使退出 0 也只说明给定表内未发现这些疑点。
+表头下面第一条算第 1 行。样例显示 `CHECKED` 并退出 2，说明检查完成，有疑点需要人工处理。
+
+| 数据行 | 如何查账 |
+| --- | --- |
+| 1、2 | 同一事件出现两次，只见一张凭证。不能据此认定退了两次。 |
+| 3、4 | 出现两张凭证。保留两条通知，优先查原始业务流水，确认是否有第二次执行。 |
+| 5、6 | 第 5 行凭证未确认，且两行内容不同。核对原请求，第 6 行的凭证不能替第 5 行作证。 |
+| 6、7 | 两个不同事件共用同一张凭证。查清凭证归属，暂停两边的写入。 |
+
+用 `--summary en-US` 查看英文说明，省略 `--summary zh-CN` 只输出 JSON。退出 3 表示输入无效。退出 0 只表示给定表内未发现这些疑点，任何结果都不批准重试。
 
 ## 核对整套下载
 

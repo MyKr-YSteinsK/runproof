@@ -4,6 +4,8 @@
 
 ## 社区独立包
 
+[重复回调核对 1.1.0](RUNBOOK.md#按通知行核对退款凭证) · [RPF-573](https://github.com/MyKr-YSteinsK/runproof/issues/462)。本机 `.local/rpf-573/` 的 `before.json` 和 `final.json` 保存通知位置与主项目读回的分开对照。查看 `left`、`right`，原先相同的疑点列表现在可分辨缺凭证和共用凭证的具体行。`source-matrix.json` 记录组合数和上限报告大小。
+
 [五个工具和使用说明](../../community/openjiuwen/README.md) · [文件指纹](../../community/openjiuwen/SHA256SUMS) · [RPF-567 交付与审核记录](https://github.com/MyKr-YSteinsK/runproof/issues/456)。核对名称、版本和审核记录后再投稿。只选对应技能的内层目录或单个插件、连接器原包。本机旧审阅整包含内部复核材料，不可上传。
 
 ## 收到保存文件时
