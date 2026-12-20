@@ -2349,6 +2349,12 @@ mvn -q -B test package -f control-plane/pom.xml
 
 `npm run build` 包含 TypeScript 检查。Web 构建可通过 `npm run build -- --outDir .local/<task>/web-dist` 写入隔离目录。测试临时文件可将 `TEMP`、`TMP`、`TMPDIR` 导向任务的 `.local/<task>/tmp`。Maven 缓存充足时可用 `-o` 离线复验。按实际受检提交核对[当前结果](../project/CURRENT_STATE.md#验收与交付)和[历史回执](HANDOFF_INDEX.md#阶段资料与压缩包)。
 
+### 浏览器检查卡在退出时
+
+先运行 `node --test --test-name-pattern "browser teardown" ci/test_rpf209_evidence_handoff.mjs`，用模拟进程复核收尾逻辑。跑实际页面时，在原命令所在的终端设置 `$env:RPF209_TRACE_SHUTDOWN='1'`，成功时也会输出退出记录。用完后清除本次设置。
+
+`ms` 从启动测试浏览器开始计时，单位为毫秒。用 `exit` 减去 `request` 得到请求关闭到进程退出的时间。超时看 `before`。若 `waiting` 为 `process`，当时还没看到进程退出。若为 `pipes`，再查日志、命令、回复管道及最终关闭事件。清理后的 `stopped` 为真也要保留这次失败。[本机对照](HANDOFF_INDEX.md#原件与回归对照)
+
 ## 启动和取证入口
 
 | 目的 | 使用的入口 | 输出及边界 |

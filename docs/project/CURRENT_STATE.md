@@ -8,7 +8,7 @@
 
 [RPF-567 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/456) 的[五个工具](../../community/openjiuwen/README.md)已从 GitHub 下载复核。新技能用 7 条合成通知区分重复投递和疑似重复执行，4 个事件中 3 个要核对。投稿插件可检查名称和蜂群角色。首批 [2f39285337](https://github.com/MyKr-YSteinsK/runproof/commit/2f3928533780c0676eb27b941d8cc759e0552bda) 的[产品检查](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50581514302/job/156075498416)通过 1,204 项，[Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50581514308/job/156075540596) 缺 0 项。
 
-[RPF-568 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/457) 解决[启动路径被当成凭据](https://github.com/openJiuwen-ai/skillhub/issues/358)的问题。Hub 使用 1.0.1，先在连接器环境安装随包模块。1.0.0 留给桌面端。两版各 5 个返回与原生工具一致，修改报告后都拒收。已在本机运行 Hub 公开源码中的格式检查。实际送审还需要已登录的投稿入口，未取得送审编号。
+[RPF-568 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/457) 解决[启动路径被当成凭据](https://github.com/openJiuwen-ai/skillhub/issues/358)的问题。Hub 使用 1.0.1，先在连接器环境安装随包模块。1.0.0 留给桌面端。两版各 5 个返回与原生工具一致，修改报告后都拒收。已在本机运行 Hub 公开源码中的格式检查。「撤去证据再问一次」和「技能投稿预检」送审时均显示审核中。其余三项由所有者手动操作，未复核平台状态。
 
 ## 当前能做什么
 
@@ -40,6 +40,6 @@
 
 ## 当前风险与下一阶段
 
-两次 Windows 浏览器检查在页面操作完成后等待退出超时。分段复核和原命令重跑所得内容一致，退出正常。根因待查。[下一步验证](UPGRADE_ROADMAP.md#接下来优先解决什么)
+[RPF-569 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/458) 修复了浏览器卡死后被强制结束仍算通过的问题。Windows 两次原场景均正常退出，结果与原文件逐字节相同。历史超时原因仍未知。以后可从[退出记录](../项目源文件/HANDOFF_INDEX.md#原件与回归对照)区分进程与管道等待。本机、CI 与 Canonical 交付结果见同一 Issue。[下一步验证](UPGRADE_ROADMAP.md#接下来优先解决什么)
 
 同一份文件只能证明内容相符。独立签发者、实际执行者、未交来的材料和跨机器使用仍需另证。RPF-74 保留为不确定结果后再次提议写入的反例。硬件手机、真人首次使用和生产效果没有本轮结论。社区独立资产的复用许可和投稿边界见 [D-032](DECISIONS.md#d-032竞赛优先与阶段收口)。[阶段报告](STAGE_CLOSEOUT.md) · [竞赛与联动评审](../项目源文件/UPGRADE_REVIEW.md)

@@ -11,6 +11,7 @@ import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { preview } from "vite";
+import { releaseBrowserLog, watchBrowser } from "./browser_shutdown.mjs";
 import { checkAgentReplies } from "./series_agent_browser.mjs";
 import { changingCapability, checkRuntimeProbe, checkBlindPapers, checkPaperChanges, checkTrial, checkTrialReceipt, checkDecisions } from "./decision_browser.mjs";
 
@@ -32,14 +33,6 @@ function run(exe, args, timeout = 15000, cwd = root) {
   assert.ifError(child.error);
   assert.notEqual(child.status, null, child.stderr);
   return { exit: child.status, stdout: child.stdout.trim(), stderr: child.stderr.trim() };
-}
-
-// A subprocess may inherit stderr. Do not wait on its copy of the pipe
-// after our browser exits. The child "close" event still gates completion.
-function releaseBrowserLog(child) {
-  const release = () => child.stderr.destroy();
-  if (child.exitCode !== null || child.signalCode !== null) release();
-  else child.once("exit", release);
 }
 
 async function until(description, probe, timeout = 12000) {
@@ -66,7 +59,7 @@ async function openBrowser(t, exe, scratch, origin) {
   // Chromium reads zero-terminated DevTools messages on fd 3 and replies on fd 4.
   const [, , , commands, replies] = child.stdio;
   child.stderr.on("data", chunk => { stderr = (stderr + chunk).slice(-3000); });
-  const done = new Promise(resolve => child.once("close", resolve));
+  const shutdown = watchBrowser(child);
   const pending = new Map();
   const events = [];
   let next = 0;
@@ -103,24 +96,12 @@ async function openBrowser(t, exe, scratch, origin) {
   async function close() {
     if (closed) return;
     closed = true;
-    if (!commands.destroyed && child.exitCode === null && child.signalCode === null) {
-      // Browser.close may disconnect before acknowledging the command.
-      await Promise.race([send("Browser.close").catch(() => {}), done, delay(1200, undefined, { ref: false })]);
+    try {
+      const result = await shutdown(() => send("Browser.close"));
+      if (process.env.RPF209_TRACE_SHUTDOWN === "1") t.diagnostic("Browser shutdown " + JSON.stringify(result));
+    } finally {
+      pipeError("Browser shutdown");
     }
-    commands.destroy();
-    replies.destroy();
-    releaseBrowserLog(child);
-    if (await Promise.race([done.then(() => true), delay(2500, false, { ref: false })])) return;
-    if (child.exitCode === null && child.signalCode === null && child.pid) {
-      if (process.platform === "win32") spawnSync("C:/Windows/System32/taskkill.exe",
-        ["/PID", String(child.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore", timeout: 4000 });
-      else child.kill("SIGKILL");
-    }
-    const stopped = await Promise.race([done.then(() => true), delay(4000, false, { ref: false })]);
-    assert.ok(stopped, "browser did not stop " + JSON.stringify({
-      exitCode: child.exitCode, signal: child.signalCode, stderrClosed: child.stderr.closed,
-      commandsClosed: commands.closed, repliesClosed: replies.closed,
-    }));
   }
   t.after(close);
   function dispatch(message) {
@@ -252,7 +233,7 @@ async function browserScratch(task) {
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
   assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261",
     "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
-    "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513", "rpf-516", "rpf-519", "rpf-520", "rpf-521", "rpf-522", "rpf-523", "rpf-524", "rpf-525", "rpf-530", "rpf-532", "rpf-533", "rpf-535", "rpf-539", "rpf-543", "rpf-544", "rpf-545", "rpf-546", "rpf-547", "rpf-551", "rpf-552", "rpf-553", "rpf-554", "rpf-555", "rpf-556", "rpf-557", "rpf-559", "rpf-561", "rpf-562", "rpf-563", "rpf-565"].includes(scratchTask));
+    "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513", "rpf-516", "rpf-519", "rpf-520", "rpf-521", "rpf-522", "rpf-523", "rpf-524", "rpf-525", "rpf-530", "rpf-532", "rpf-533", "rpf-535", "rpf-539", "rpf-543", "rpf-544", "rpf-545", "rpf-546", "rpf-547", "rpf-551", "rpf-552", "rpf-553", "rpf-554", "rpf-555", "rpf-556", "rpf-557", "rpf-559", "rpf-561", "rpf-562", "rpf-563", "rpf-565", "rpf-569"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
   await mkdir(scratchParent, { recursive: true });
   assert.equal(await realpath(scratchParent), scratchParent);
@@ -463,6 +444,76 @@ test("browser teardown releases an inherited log only after the browser exits", 
       assert.equal(child.stderr.destroyed, true);
       assert.equal(child.listenerCount("exit"), 0);
     }
+  }
+});
+
+function simulatedBrowser() {
+  const stderr = new PassThrough();
+  const child = Object.assign(new EventEmitter(), {
+    stderr, stdio: [null, null, stderr, new PassThrough(), new PassThrough()],
+    pid: 123, exitCode: null, signalCode: null,
+  });
+  function exit(code = 0, signal = null) {
+    child.exitCode = code;
+    child.signalCode = signal;
+    child.emit("exit", code, signal);
+    child.emit("close", code, signal);
+  }
+  return { child, exit };
+}
+
+test("browser teardown waits for process exit and all three pipes despite an early disconnect", async () => {
+  const { child, exit } = simulatedBrowser();
+  const shutdown = watchBrowser(child, { stop: assert.fail });
+  const result = await shutdown(async () => {
+    setImmediate(exit);
+    throw new Error("disconnected before acknowledgement");
+  });
+  assert.equal(result.exitCode, 0);
+  for (const key of ["request", "exit", "stderr", "commands", "replies", "close"]) {
+    assert.ok(result.ms[key] >= result.ms.shutdown, key);
+  }
+});
+
+test("browser teardown reports a live process even when forced cleanup succeeds", async () => {
+  for (const recovered of [true, false]) {
+    const { child, exit } = simulatedBrowser();
+    const shutdown = watchBrowser(child, { grace: 5, cleanup: 10, stop: target => {
+      assert.equal(target, child);
+      if (recovered) exit(1);
+      return "attempted";
+    } });
+    await assert.rejects(shutdown(async () => {}), error => {
+      const report = JSON.parse(error.message.slice(error.message.indexOf("{")));
+      assert.equal(report.waiting, "process");
+      assert.equal(report.before.exitCode, null);
+      assert.equal(report.before.ms.exit, undefined);
+      assert.equal(report.action, "attempted");
+      assert.equal(report.stopped, recovered);
+      assert.equal(report.after.exitCode, recovered ? 1 : null);
+      return true;
+    });
+    if (!recovered) exit();
+  }
+});
+
+test("browser teardown never kills an exited process while waiting on a pipe", async () => {
+  const { child, exit } = simulatedBrowser();
+  const pipe = child.stdio[4] = new PassThrough({ emitClose: false });
+  const shutdown = watchBrowser(child, { grace: 5, cleanup: 10, stop: assert.fail });
+  await assert.rejects(shutdown(async () => exit()), /"waiting":"pipes".*"action":"none".*"stopped":false/);
+  pipe.emit("close");
+});
+
+test("browser teardown rejects premature exits and crashes even when every pipe closed", async () => {
+  const early = simulatedBrowser();
+  const finish = watchBrowser(early.child, { stop: assert.fail });
+  early.exit();
+  await assert.rejects(finish(assert.fail), /Abnormal browser exit/);
+  for (const status of [[1, null], [null, "SIGTERM"]]) {
+    const { child, exit } = simulatedBrowser();
+    const shutdown = watchBrowser(child, { stop: assert.fail });
+    await assert.rejects(shutdown(async () => exit(...status)), /Abnormal browser exit/);
   }
 });
 
