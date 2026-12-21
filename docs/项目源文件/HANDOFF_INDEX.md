@@ -4,7 +4,7 @@
 
 ## 退款时的反馈
 
-[独立核验摘要](RUNBOOK.md#从核验摘要读懂退款反馈) · [RPF-577](https://github.com/MyKr-YSteinsK/runproof/issues/466)。本机 `.local/rpf-577/` 的 `baseline.json` 和 `final.json` 给出 22 组前后命令、输出与退出码。先对照 `default-9`、`default-10`、`default-mismatch`，再看 `both`。下列 8 份合成材料按两种语言、所有输入顺序交叉复核，见 `matrix.json`。`compat.json` 核对兼容性，`delivery.json` 汇总主线验收。
+[独立核验摘要](RUNBOOK.md#从核验摘要读懂退款反馈) · [RPF-577](https://github.com/MyKr-YSteinsK/runproof/issues/466)。本机 `.local/rpf-577/` 的 `baseline.json` 和 `verified.json` 给出 22 组前后命令、输出与退出码。先对照 `default-9`、`default-10`、`default-mismatch`，再看 `both`。下列 8 份合成材料按两种语言、所有输入顺序交叉复核，见 `verified-matrix.json`。`failure-156842011478.log` 保存首次失败，`compat-focus.log` 和 `verified-compat.json` 核对修复，`delivery.json` 汇总主线验收。
 
 [网页定位和交接](RUNBOOK.md#退款时的记录) · [RPF-576](https://github.com/MyKr-YSteinsK/runproof/issues/465)。本机 `.local/rpf-576/` 下的 `5.json` 至 `10.json`、`mismatch.json`、`complete.json` 共用同一份事后读回。它们是合成对照，不能计作八次执行。`cli.json` 记录独立核验命令和结果，`before.json`、`after.json` 对照网页及交接文本，`edge-final.log` 记录浏览器定位、下载和离线核对，`delivery.json` 汇总主线验收。
 

@@ -547,13 +547,13 @@ def _summary(result, locale, artifact, witness=None, operation=None, receipt=Non
         operation_id = domain["operation"]
         lines.append(f"{text[domain['domain']]} · {text[effect]} [{effect}] · {text['operation']} {operation_id}")
         lines.append(_operation_trace(session["events"], operation_id, index + 1, text))
-        if domain["domain"] == "order":
-            lines.extend(_refund_input(session, text))
         lines.extend(_readback_lines(domain, execution.get(domain["domain"]), saved[operation_id], text,
                                      show_receipts=show_receipts))
         if domain["gaps"]:
             gaps = ", ".join(f"{text[gap]} [{gap}]" if gap in text else gap for gap in domain["gaps"])
             lines.append(f"  {text['gaps']} · {gaps}")
+        if domain["domain"] == "order":
+            lines.extend(_refund_input(session, text))
     completion = assessment["task_completion"]
     action = assessment["next"]
     if witness is None:

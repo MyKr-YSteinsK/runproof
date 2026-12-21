@@ -4,7 +4,7 @@
 
 2026-12-21 · [RPF-577 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/466) 让[独立核验摘要](../项目源文件/RUNBOOK.md#从核验摘要读懂退款反馈)直接说明原退款反馈是否到达下一次 Agent 观察。两份调查即使收据相同，也分别展示各自记录。缺观察或内容不符时暂停写入，转人工核查。
 
-本机 9 项聚焦测试通过。中英文 128 次双报告对照中，120 次可比，8 次事件矛盾被拒。7 组 JSON 输出与旧版相同。见[本机对照](../项目源文件/HANDOFF_INDEX.md#退款时的反馈)和 [#466 交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/466)。
+首次产品检查发现新增提示打断了原有的读回对照。提示移到该段之后，本机 11 项聚焦测试通过。中英文 128 次双报告对照中，120 次可比，8 次事件矛盾被拒。7 组 JSON 输出与旧版相同。见[本机对照](../项目源文件/HANDOFF_INDEX.md#退款时的反馈)和 [#466 交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/466)。
 
 [RPF-576](https://github.com/MyKr-YSteinsK/runproof/issues/465) 已能从网页定位[退款时的记录](../项目源文件/RUNBOOK.md#退款时的记录)。[产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50811813987/job/156811596338) 通过 1,220 项，[Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50811814104/job/156811597406) 缺 0 项。
 
