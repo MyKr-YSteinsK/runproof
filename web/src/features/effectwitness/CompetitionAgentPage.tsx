@@ -8,6 +8,7 @@ import { CopyVerificationCommand } from "./CopyVerificationCommand";
 import { HandoffSummary } from "./HandoffSummary";
 import { refundObservation } from "./refundObservation";
 import { configurationProgress } from "./configurationProgress";
+import { configurationReadback, readbackDiffers } from "./configurationReadback";
 import { downloadEvidence } from "./evidenceDownload";
 import {
   AgentLookupFailure, agentApi, agentExportAvailability, agentMode, investigationSchema, mayStart,
@@ -80,7 +81,6 @@ const investigationActions = new Map<string, [string, string]>([
     "Download the original Agent Witness to verify the completion recorded during execution."]],
 ]);
 const unrecordedCommit = "COMMITTED_WITHOUT_RECORDED_WRITE_INTENT";
-const readbackDiffers = "CURRENT_READBACK_DIFFERS_FROM_VERIFIED_ROUND";
 const investigationGaps = new Map<string, [string, string]>([
   [unrecordedCommit, ["已查到业务效果和收据。原会话缺少对应的写入发起记录。请按操作编号对照收据和可信的执行记录，核对由谁发起。",
     "The readback confirms the effect and its receipt. The original session has no matching record of starting the write. Compare the receipt with trusted execution records using the operation ID to check who initiated it."]],
@@ -658,7 +658,10 @@ function handoffReadbackLines(report: AgentInvestigation, label: Label) {
     if (typeof domain.operation === "string" && domain.operation) {
       parts.push(`${label("操作编号", "Operation ID")} ${domain.operation}`);
     }
+    const execution = configurationReadback(report, domain, snapshot, label);
+    if (execution) parts.push(label("执行时读回", "Execution readback") + " " + execution.history);
     if (state) parts.push(`${label("读回状态", "Readback state")} ${state.versionOrStatus} / ${label("修订号", "revision")} ${state.revision}`);
+    else if (execution) parts.push(label("本次配置版本未知", "Configuration version unknown in this readback"));
     if (snapshot) {
       const unknown = label("未知", "Unknown");
       if (domain.domain === "order") {
@@ -675,6 +678,7 @@ function handoffReadbackLines(report: AgentInvestigation, label: Label) {
     } else {
       parts.push(label("本次收据未知", "Receipt count unknown in this readback"));
     }
+    if (execution?.difference) parts.push(execution.difference);
     if (domain.gaps.length) {
       const reasons = domain.gaps.map(gap => {
         const explanation = investigationGaps.get(gap);
@@ -871,6 +875,8 @@ export function HandoffBusinessDifferences({ original, current, label }: {
       const latestState = readbackState(domain, latest);
       const progressBefore = domain === "ops" && configurationProgress(original, operation, label);
       const progressAfter = domain === "ops" && configurationProgress(current, operation, label);
+      const originalExecution = configurationReadback(original, before, previous, label);
+      const currentExecution = configurationReadback(current, after, latest, label);
       const effectLabel = (value: string) => {
         const words = investigationEffects.get(value);
         return words && label(...words);
@@ -898,6 +904,13 @@ export function HandoffBusinessDifferences({ original, current, label }: {
           <th scope="row">{label("原会话进度", "Original session progress")}
             {progressBefore !== progressAfter && <small>{label("记录不同", "Records differ")}</small>}</th>
           <td>{progressBefore}</td><td>{progressAfter}</td>
+        </tr>}
+        {(originalExecution || currentExecution) && <tr>
+          <th scope="row">{label("执行时读回", "Execution readback")}</th>
+          {[originalExecution, currentExecution].map((entry, i) => <td key={i}>
+            {entry?.history ?? label("未找到对应记录", "No matching record")}
+            {entry?.difference && <small>{entry.difference}</small>}
+          </td>)}
         </tr>}
         {rows.map(([name, left, right]) => <tr key={name}>
           <th scope="row">{name}{comparable && left !== undefined && right !== undefined && left !== right
@@ -1023,7 +1036,8 @@ export function InvestigationEvidence({ report, label, timeline }: {
       const mismatch = domain.effect === "STATE_RECEIPT_MISMATCH";
       const sourceUnconfirmed = currentSchema && domain.effect === "COMMITTED" && domain.gaps.includes(unrecordedCommit);
       const before = readbackState(domain.domain, domain.before);
-      const compareState = mismatch || sourceUnconfirmed || (domain.effect === "NO_EFFECT_OBSERVED" && before !== undefined);
+      const execution = configurationReadback(report, domain, snapshot, label);
+      const compareState = execution || mismatch || sourceUnconfirmed || (domain.effect === "NO_EFFECT_OBSERVED" && before !== undefined);
       const current = compareState ? readbackState(domain.domain, snapshot) : undefined;
       const operation = currentSchema && typeof domain.operation === "string" && domain.operation ? domain.operation : undefined;
       const showOperation = operation && (sourceUnconfirmed || domain.effect === "UNCONFIRMED" || timeline);
@@ -1035,14 +1049,18 @@ export function InvestigationEvidence({ report, label, timeline }: {
           <strong>{receiptCount}</strong>{label(" 条", "")}</p>}
         {currentSchema && domain.effect === "UNCONFIRMED" &&
           <p>{label("本次收据数未知", "Receipt count unknown in this readback")}</p>}
-        {(current || showOperation) && <>
+        {(current || showOperation || execution) && <>
           <dl aria-label={label("状态和收据核对", "State and receipt comparison")}>
             <div><dt>{label("操作编号", "Operation ID")}</dt><dd><code>{domain.operation}</code></dd></div>
             {(current || sourceUnconfirmed) && before && <div><dt>{label("写入前记录", "State before the write")}</dt>
               <dd><code>{before.versionOrStatus}</code> · {label("修订号", "revision")} {before.revision}</dd></div>}
+            {execution && <div><dt>{label("执行时读回", "Execution readback")}</dt><dd>{execution.history}</dd></div>}
             {current && <div><dt>{label("本次查到的状态", "State in this readback")}</dt>
               <dd><code>{current.versionOrStatus}</code> · {label("修订号", "revision")} {current.revision}</dd></div>}
+            {execution && !current && <div><dt>{label("本次查到的状态", "State in this readback")}</dt>
+              <dd>{label("未知，不能用执行时的记录代替。", "Unknown. The execution record cannot establish the current version.")}</dd></div>}
           </dl>
+          {execution?.difference && <p>{execution.difference}</p>}
           {current && mismatch && <p>{label("保留调查报告，按操作编号核对本次查到的状态和收据。核对完成前暂停再次写入。",
             "Keep the investigation report and compare the current state and receipts for this operation ID. Pause further writes until the review is complete.")}</p>}
         </>}

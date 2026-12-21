@@ -231,7 +231,7 @@ async function browserScratch(task) {
   const buildRelative = relative(local, build);
   assert.ok(buildRelative && !buildRelative.startsWith("..") && !isAbsolute(buildRelative), "the test serves a build under .local");
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
-  assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261", "rpf-576", "rpf-578", "rpf-579",
+  assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261", "rpf-576", "rpf-578", "rpf-579", "rpf-580",
     "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
     "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513", "rpf-516", "rpf-519", "rpf-520", "rpf-521", "rpf-522", "rpf-523", "rpf-524", "rpf-525", "rpf-530", "rpf-532", "rpf-533", "rpf-535", "rpf-539", "rpf-543", "rpf-544", "rpf-545", "rpf-546", "rpf-547", "rpf-551", "rpf-552", "rpf-553", "rpf-554", "rpf-555", "rpf-556", "rpf-557", "rpf-559", "rpf-561", "rpf-562", "rpf-563", "rpf-565", "rpf-569", "rpf-571", "rpf-572"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
@@ -2903,6 +2903,46 @@ test("browser downloads and copied commands preserve same-session evidence ident
     checkedPair, fallbackPair, fallbackWithAnchor, swapped, wrongSecond };
   await writeFile(join(scratch, "result.json"), JSON.stringify({ ...receipt, offline }, null, 2));
   t.diagnostic("RPF-209 " + JSON.stringify(receipt));
+});
+
+test("configuration handoff separates a changed version from the retained execution receipt", { timeout: 45000 }, async t => {
+  const python = executable("RPF209_PYTHON");
+  const { build, scratch, downloads } = await browserScratch("rpf-580");
+  const capabilities = prepareEvidence(python, scratch, "completed-focus");
+  const [report, witness] = await Promise.all(["changed-version", "sender-witness"]
+    .map(name => readEvidence(join(scratch, name + ".json"))));
+  const id = report.data.session.session_id;
+  const fixture = await serveFixture(t, build, evidenceReplies(capabilities.sender, report, witness));
+  const tab = await evidenceBrowser(t, executable("RPF209_BROWSER"), scratch, downloads, fixture);
+  await tab.visit(fixture.origin + route + "?session=" + id);
+  await until("changed configuration report", () => tab.hasText(report.hash));
+  const section = await tab.evaluate(`document.querySelector('[aria-labelledby="ca-investigation"]').innerText.replace(/\\s+/g, " ")`);
+  assert.match(section, /State before the write release-v1 .*Execution readback release-v2 · revision 1 · receipts 1 .*State in this readback release-v3 · revision 2/);
+  const saved = await tab.download("Download investigation", reportFilename(report), report.bytes);
+  const original = await tab.download("Download Agent Witness", id + "-witness.json", witness.bytes, 1);
+  await tab.page("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
+  await tab.click(evidenceActions + " summary", "Completed session handoff");
+  const note = await tab.copy("Copy handoff summary");
+  assert.match(note, /Execution readback release-v2 · revision 1 · receipts 1 · Readback state release-v3 \/ revision 2/);
+  assert.match(note, /Configuration state differs/);
+  assert.match(note, /Pause further writes/);
+  assert.ok(note.includes(report.hash) && note.includes(witness.hash));
+  assert.equal(await tab.evaluate("document.documentElement.scrollWidth<=document.documentElement.clientWidth"), true);
+  await tab.click(".locale-switcher button", "中文");
+  const localized = await tab.copy("复制交接摘要");
+  assert.match(localized, /执行时读回 release-v2 .*读回状态 release-v3 .*配置状态不同，收据记录相同/);
+  assert.ok(fixture.requests.every(request => request.method === "GET"));
+  await tab.browser.close();
+  await fixture.close();
+  const result = run(python, ["-E", "-S", "-B", "-X", "utf8", "-m", module, saved, "--expected-sha256", report.hash,
+    "--witness", original, "--witness-sha256", witness.hash, "--summary", "en-US", "--operation", id + "-ops"]);
+  assert.equal(result.exit, 0, result.stderr || result.stdout);
+  assert.match(result.stdout, /Execution readback · Configuration version "release-v2" · Revision 1/);
+  assert.match(result.stdout, /Saved investigation readback · Configuration version "release-v3" · Revision 2/);
+  assert.match(result.stdout, /Readback differences · Business state$/m);
+  assert.match(result.stdout, /STATE_RECEIPT_MISMATCH/);
+  assert.deepEqual(await readFile(saved), report.bytes);
+  assert.deepEqual(await readFile(original), witness.bytes);
 });
 
 test("completed-session handoff pairs the downloaded investigation and original Witness", { timeout: 75000 }, async t => {

@@ -91,15 +91,22 @@ def save_receipt_variants(scratch, report):
     from runtime.runproof_runtime.effectwitness.competition_agent_investigation import summarize
     from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical, digest
 
-    original = report["readings"][0]["snapshot"]["receipts"][0]["receipt_id"]
-    for name, receipt_id in (("shared-receipt", original), ("multiline-receipt", "--reviewer’s 'receipt'\n follow-up")):
-        variant = deepcopy(report)
-        variant["readings"][1]["snapshot"]["receipts"][0]["receipt_id"] = receipt_id
+    def save(name, variant):
         variant["summary"] = summarize(variant["session"], variant["readings"])
         del variant["content_sha256"]
         variant["content_sha256"] = digest(variant)
         with (scratch / f"{name}.json").open("xb") as saved:
             saved.write(canonical(variant))
+
+    original = report["readings"][0]["snapshot"]["receipts"][0]["receipt_id"]
+    for name, receipt_id in (("shared-receipt", original), ("multiline-receipt", "--reviewer’s 'receipt'\n follow-up")):
+        variant = deepcopy(report)
+        variant["readings"][1]["snapshot"]["receipts"][0]["receipt_id"] = receipt_id
+        save(name, variant)
+
+    changed = deepcopy(report)
+    changed["readings"][1]["snapshot"]["config"].update(release="release-v3", revision=2)
+    save("changed-version", changed)
 
 
 def generate_completed(scratch, *, review=False, focus=False):
@@ -215,7 +222,7 @@ if __name__ == "__main__":
     assert scratch.parent.parent == (workspace / ".local").resolve(strict=True)
     assert scratch.parent.name in ("rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261", "rpf-265",
                                    "rpf-328", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429",
-                                   "rpf-431", "rpf-433", "rpf-554", "rpf-576", "rpf-578", "rpf-579") and scratch.name.startswith("handoff-")
+                                   "rpf-431", "rpf-433", "rpf-554", "rpf-576", "rpf-578", "rpf-579", "rpf-580") and scratch.name.startswith("handoff-")
     sys.path.insert(0, str(workspace))
     if sys.argv[2:] in (["completed"], ["completed-review"], ["completed-focus"]):
         generate_completed(scratch, review=sys.argv[2] == "completed-review", focus=sys.argv[2] == "completed-focus")

@@ -2,11 +2,11 @@
 
 **五个工具都同意，仍可能一起漏掉两笔。** 选 [CHECKOUT-71 的「少一批」](../项目源文件/RUNBOOK.md#核对五路回复)，五份回复只报 2 笔需要人工。补回第 1 批后，一笔保存同时有成功和回滚证据，另一笔复用了旧证据。实际有 4 笔需要人工。先保留原件，暂停有关写入。
 
-2026-12-21 · [RPF-579 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/468) 让只有原 Agent Witness 的接手人[从整份摘要查到单笔收据](../项目源文件/RUNBOOK.md#只有原凭证时找操作编号)。先看两笔操作编号、执行时状态和收据数，选中一笔再看收据号。文件核验没有查询当前业务状态。
+2026-12-21 · [RPF-580 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/469) 在网页调查和交接摘要中[对照配置执行时和调查时的记录](../项目源文件/RUNBOOK.md#旧收据还在但配置版本不同)。执行时读到 v2，调查时读到 v3，即使收据没变，也要暂停相关写入并核对版本记录。仅凭这两次读回无法确定谁改过配置。
 
-[本机复核](../项目源文件/HANDOFF_INDEX.md#从原凭证查到单笔收据)通过 20 项 Python 测试和 3 条 Chrome 交接流程。36 条前后命令中，只有中英文、有无参考指纹的 4 份整份凭证摘要改变。原件、退出码和 6 份机器输出保持不变。主线结果见 [#468 交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/468)。
+[本机复核](../项目源文件/HANDOFF_INDEX.md#配置版本与旧收据)覆盖同一原凭证的 11 种合成调查。中英文网页和交接共 88 组展示检查，33 条独立核验命令前后结果一致。402 项 Web 测试和 4 条 Chrome 交接流程通过。主线结果见 [#469 交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/469)。
 
-[RPF-578](https://github.com/MyKr-YSteinsK/runproof/issues/467) 已能分开查看[配置操作进度和实际效果](../项目源文件/RUNBOOK.md#配置提议和实际效果)。[产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50829038879/job/156871157969) 通过 1,225 项，[Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50829038847/job/156871158435) 缺 0 项。
+[RPF-579](https://github.com/MyKr-YSteinsK/runproof/issues/468) 已可[从原凭证摘要找操作编号](../项目源文件/RUNBOOK.md#只有原凭证时找操作编号)。[产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50833621161/job/156886993407) 通过 1,226 项，[Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50833621004/job/156886992525) 缺 0 项。
 
 ## 社区工具
 

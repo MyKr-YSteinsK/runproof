@@ -1135,6 +1135,91 @@ function configReport(end: number, verdict = "APPROVED") {
   return original;
 }
 
+function recordedConfig() {
+  const report = configReport(14);
+  const { session } = report;
+  const operation_id = "config-1", contract_sha256 = "1".repeat(64), after_sha256 = "2".repeat(64);
+  const contract_outcome = "CONTRACT_SATISFIED_IN_RUN";
+  session.candidates.push({ candidate: "ops", sha256: contract_sha256, effect: { operation_id }, execution: {}, experiment: {} });
+  const feedback = { sha256: "3".repeat(64), value: { domain: "ops", session_id: session.session_id,
+    contract_sha256, after_sha256, contract_outcome } };
+  session.events[12].data.contract_sha256 = contract_sha256;
+  session.events.push(
+    { seq: 15, kind: "AUTHORITY_READBACK", origin: "authority", data: { domain: "ops", after_sha256 }, sha256: "4".repeat(64) },
+    { seq: 16, kind: "VERIFIED_FEEDBACK", origin: "oracle", data: structuredClone(feedback), sha256: "5".repeat(64) },
+  );
+  const config = { operation_id, release: "release-v2", revision: 1 };
+  const after = { config, receipts: [{ ...config, receipt_id: "original", status: "APPLIED" }] };
+  const before = report.readings![1].snapshot!;
+  session.rounds.push({ domain: "ops", before, after, feedback, tool_status: "RETURNED", fault: {}, outcome: { contract_outcome } });
+  Object.assign(report.summary.domains[1], { before, effect: "STATE_RECEIPT_MISMATCH",
+    gaps: ["CURRENT_READBACK_DIFFERS_FROM_VERIFIED_ROUND"] });
+  const current = structuredClone(after);
+  report.readings![1].snapshot = current;
+  return { report, current };
+}
+
+it("compares full state and receipt contents with the recorded configuration round", () => {
+  const label = (_: string, en: string) => en;
+  for (const variant of ["state", "receipt", "both", "same"]) {
+    const { report, current } = recordedConfig();
+    if (variant === "state" || variant === "both") current.config.revision++;
+    if (variant === "receipt" || variant === "both") current.receipts[0].status = "CHANGED";
+    if (variant === "same") Object.assign(report.summary.domains[1], { effect: "COMMITTED", gaps: [] });
+    const view = renderToStaticMarkup(<InvestigationEvidence report={report} label={label} />);
+    const note = renderToStaticMarkup(<ManualHandoff report={report} label={label} hash={"b".repeat(64)} />);
+    for (const text of [view, note]) {
+      expect(text).toContain("release-v2 · revision 1 · receipts 1");
+      expect(text.includes("Configuration state differs. Receipt records match.")).toBe(variant === "state");
+      expect(text.includes("Configuration state matches, but receipt records differ.")).toBe(variant === "receipt");
+      expect(text.includes("Both configuration state and receipt records differ.")).toBe(variant === "both");
+    }
+  }
+});
+
+it("keeps execution evidence separate when a later configuration readback is missing", () => {
+  const { report: original, current } = recordedConfig();
+  current.config.release = "release-v3";
+  const report = structuredClone(original);
+  report.readings![1] = { operation: "config-1", snapshot: null, error: "TARGET_ABSENT" };
+  Object.assign(report.summary.domains[1], { effect: "UNCONFIRMED", gaps: ["TARGET_ABSENT"] });
+  const label = (zh: string) => zh;
+  const view = renderToStaticMarkup(<InvestigationEvidence report={report} label={label} />);
+  expect(view).toContain("release-v2 · 修订号 1 · 收据数 1");
+  expect(view).toContain("未知，不能用执行时的记录代替");
+  expect(view).not.toMatch(/release-v3|配置状态不同/);
+  const note = renderToStaticMarkup(<ManualHandoff report={report} label={label} hash={"b".repeat(64)}
+    origin="http://127.0.0.1:4187" previous={{ report: original, hash: "a".repeat(64) }} />);
+  expect(note.match(/配置状态不同，收据记录相同/g)).toHaveLength(1);
+  expect(note).toContain("本次配置版本未知");
+  report.session.rounds = [];
+  const table = renderToStaticMarkup(<HandoffBusinessDifferences original={original} current={report} label={label} />);
+  expect(table.match(/release-v2 · 修订号 1 · 收据数 1/g)).toHaveLength(1);
+  expect(table).toContain("未找到对应记录");
+});
+
+it("omits execution details for unrelated, ambiguous or incomplete configuration evidence", () => {
+  const edits: ((r: AgentInvestigation) => void)[] = [
+    r => { r.schema = "runproof-agent-investigation/v1"; },
+    r => { r.session.candidates[0].effect.operation_id = "other"; },
+    r => { r.session.rounds[0].outcome.contract_outcome = "UNKNOWN_OUTCOME"; },
+    r => { r.session.rounds.push(r.session.rounds[0]); },
+    r => { r.session.rounds[0].after.config!.operation_id = "other"; },
+    r => { r.session.events[12].data.action_id = "other"; },
+    r => { r.session.events.pop(); },
+    r => { r.session.events[14].data.after_sha256 = "f".repeat(64); },
+    r => { r.session.events[15].data.value = { session_id: "other" }; },
+  ];
+  for (const edit of edits) {
+    const { report, current } = recordedConfig();
+    current.config.release = "release-v3";
+    edit(report);
+    const view = renderToStaticMarkup(<InvestigationEvidence report={report} label={zh => zh} />);
+    expect(view).not.toMatch(/执行时读回|配置状态不同/);
+    expect(view).toContain("STATE_RECEIPT_MISMATCH");
+  }
+});
+
 it("separates configuration proposals, refusals and approvals with identical business readbacks", () => {
   const label = (_: string, en: string) => en;
   for (const [report, clue] of [

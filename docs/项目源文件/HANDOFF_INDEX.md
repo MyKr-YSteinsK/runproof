@@ -2,6 +2,12 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 配置版本与旧收据
+
+[对照两个时点](RUNBOOK.md#旧收据还在但配置版本不同) · [RPF-580](https://github.com/MyKr-YSteinsK/runproof/issues/469)。本机 `.local/rpf-580/` 下 11 份合成调查沿用上轮同一份原凭证。先看 `same.json` 和 `version.json`，后者只改配置版本和修订号。再对照只改收据的 `receipt.json`、同时改两处的 `both.json` 和无法读回的 `unavailable.json`。
+
+`before-web.json`、`after-web.json` 和 `zh-web.json` 记录网页调查、交接摘要及双报告展示。`before-cli.json` 和 `after-cli.json` 保存配对核验命令、输出与退出码。`compat.json` 对照差异类别，`chrome-old.log` 与 `chrome-final.log` 记录同一浏览器用例在旧版和新版上的结果，`delivery.json` 汇总交付。
+
 ## 从原凭证查到单笔收据
 
 [只有原凭证时找操作编号](RUNBOOK.md#只有原凭证时找操作编号) · [RPF-579](https://github.com/MyKr-YSteinsK/runproof/issues/468)。本机 `.local/rpf-579/` 的 `original witness.json`、`report.json` 和 `unavailable.json` 来自同一合成会话。后者模拟调查时无法读取配置。`invalid.json` 是拒绝对照。
