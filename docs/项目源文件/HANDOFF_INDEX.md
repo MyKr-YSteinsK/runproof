@@ -2,6 +2,10 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 退款时的反馈
+
+[网页定位和交接](RUNBOOK.md#退款时的记录) · [RPF-576](https://github.com/MyKr-YSteinsK/runproof/issues/465)。本机 `.local/rpf-576/` 下的 `5.json` 至 `10.json`、`mismatch.json`、`complete.json` 共用同一份事后读回。它们是合成对照，不能计作八次执行。`cli.json` 记录独立核验命令和结果，`before.json`、`after.json` 对照网页及交接文本，`edge-final.log` 记录浏览器定位、下载和离线核对，`delivery.json` 汇总主线验收。
+
 ## 社区独立包
 
 [重复回调核对 1.3.0](RUNBOOK.md#复核收到的退款通知报告) · [RPF-575](https://github.com/MyKr-YSteinsK/runproof/issues/464)。本机 `.local/rpf-575/` 的 `baseline.json`、`installed.json` 和 `public-cases.json` 对照同为 3 个待查事件的正确、过期、漏报三份报告。`boundary.json` 记录 93 次删改和 4,096 行交接，`source-matrix.json`、`zip-matrix.json` 比对 1.2.0，`delivery.json` 汇总下载与主线检查。平台送审另计。

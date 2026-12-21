@@ -6,6 +6,7 @@ import { useI18n, type Locale } from "../../i18n";
 import { ConfigSaveVerification } from "./ConfigSaveVerification";
 import { CopyVerificationCommand } from "./CopyVerificationCommand";
 import { HandoffSummary } from "./HandoffSummary";
+import { refundObservation } from "./refundObservation";
 import { downloadEvidence } from "./evidenceDownload";
 import {
   AgentLookupFailure, agentApi, agentExportAvailability, agentMode, investigationSchema, mayStart,
@@ -41,7 +42,7 @@ const eventLabels: Record<string, [string, string]> = {
   UNKNOWN_OBSERVED: ["订单响应未知", "Unknown order outcome"],
   AUTHORITY_READBACK: ["Authority 独立读回", "Authority readback"],
   VERIFIED_FEEDBACK: ["核验结果进入反馈", "Verified feedback"],
-  AGENT_REPLAN: ["Agent 接收反馈并重新规划", "Agent replans"],
+  AGENT_REPLAN: ["Agent 开始重新规划", "Agent replans"],
   OPS_EFFECT: ["配置工具已返回", "Configuration tool returned"],
   WITNESS_FROZEN: ["Witness 已冻结", "Witness frozen"],
   EXECUTION_STOPPED: ["执行停止", "Execution stopped"],
@@ -53,7 +54,7 @@ const links = [
   ["/failures", "故障案例", "Failure cases"], ["/regressions", "回归", "Regressions"],
   ["/release-decisions", "质量门禁", "Quality gates"],
 ];
-const keyEvents = new Set(["AGENT_INTENT", "GATE_DECISION", "WRITE_INTENT", "UNKNOWN_OBSERVED", "AUTHORITY_READBACK",
+const keyEvents = new Set(["AGENT_OBSERVATION", "AGENT_INTENT", "GATE_DECISION", "WRITE_INTENT", "UNKNOWN_OBSERVED", "AUTHORITY_READBACK",
   "VERIFIED_FEEDBACK", "AGENT_REPLAN", "OPS_EFFECT", "WITNESS_FROZEN", "EXECUTION_STOPPED"]);
 const eventValue = (event: AgentEvent) => event.data.intent?.tool ?? event.data.verdict
   ?? event.data.domain ?? event.data.status ?? event.data.reason ?? event.data.action_id;
@@ -680,6 +681,8 @@ function handoffReadbackLines(report: AgentInvestigation, label: Label) {
       });
       parts.push(`${label("待核对", "Needs review")} ${reasons.join(" ")}`);
     }
+    const trace = domain.domain === "order" && domain.operation && refundObservation(report, domain.operation, label);
+    if (trace) parts.push(label("原会话", "Original session"), trace.path, trace.conclusion, trace.warning);
     return parts.join(" · ").replace(/[\r\n\u2028\u2029]+/g, " / ");
   });
 }
@@ -1009,6 +1012,7 @@ export function InvestigationEvidence({ report, label, timeline }: {
       const current = compareState ? readbackState(domain.domain, snapshot) : undefined;
       const operation = currentSchema && typeof domain.operation === "string" && domain.operation ? domain.operation : undefined;
       const showOperation = operation && (sourceUnconfirmed || domain.effect === "UNCONFIRMED" || timeline);
+      const trace = domain.domain === "order" && operation && refundObservation(report, operation, label);
       return <div key={domain.domain}>
         <p><strong>{name}</strong> · {effect && <>{label(...effect)}{" "}</>}<code>{domain.effect}</code></p>
         {receiptCount !== undefined && <p>{label("本次查到的收据", "Receipts in this readback")}{" "}
@@ -1027,6 +1031,19 @@ export function InvestigationEvidence({ report, label, timeline }: {
             "Keep the investigation report and compare the current state and receipts for this operation ID. Pause further writes until the review is complete.")}</p>}
         </>}
         {operation && timeline && <OperationTimeline name={name} operation={operation} timeline={timeline} label={label} />}
+        {trace && <div role="group" aria-label={label("原会话退款反馈", "Original refund feedback")}>
+          <p><strong>{label("退款时的记录", "At the time of the refund")}</strong> · {trace.conclusion}</p>
+          <div className="ca-actions">
+            {trace.steps.map(({ event, text }) => {
+              const target = event && timeline?.events[event.seq - 1];
+              return timeline && event && target && target.seq === event.seq && target.kind === event.kind
+                && target.sha256 === event.sha256 && /^[a-f0-9]{64}$/.test(event.sha256)
+                ? <button key={text} type="button" onClick={() => timeline.select(target)}>{text}</button>
+                : <span key={text}>{text}</span>;
+            })}
+          </div>
+          <p>{trace.warning}</p>
+        </div>}
         {currentSchema && <dl aria-label={label("故障证据", "Fault evidence")}>
           {faultLabels.map(([key, cn, en]) => {
             const value = domain.fault?.[key];

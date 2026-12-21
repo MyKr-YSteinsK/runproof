@@ -10,6 +10,7 @@ export type AgentCapability = {
 };
 type Intent = { candidate_id: string; tool: string; action_id: string; input_feedback_sha256: string | null };
 type EventData = {
+  step?: number; feedback?: unknown; value?: unknown; contract_sha256?: string;
   intent?: Intent | null; verdict?: string; domain?: string; reason?: string;
   action_id?: string;
   input_feedback_sha256?: string | null; sha256?: string; after_sha256?: string; status?: string;

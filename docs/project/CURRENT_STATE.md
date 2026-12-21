@@ -2,11 +2,13 @@
 
 **五个工具都同意，仍可能一起漏掉两笔。** 选 [CHECKOUT-71 的「少一批」](../项目源文件/RUNBOOK.md#核对五路回复)，五份回复只报 2 笔需要人工。补回第 1 批后，一笔保存同时有成功和回滚证据，另一笔复用了旧证据。实际有 4 笔需要人工。先保留原件，暂停有关写入。
 
-2026-12-21 · [RPF-575 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/464) 的[重复回调核对 1.3.0](../项目源文件/RUNBOOK.md#复核收到的退款通知报告)可以用两份原表复核收到的报告。三份样例都写着 3 个待查事件。正确报告吻合且仍需人工，旧报告提示新表不符，漏报能定位到第 5、6 行。
+2026-12-21 · [RPF-576 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/465) 在网页和交接摘要里区分[退款时的记录](../项目源文件/RUNBOOK.md#退款时的记录)与本次读回。即使后来查到收据，只有重新规划记录也不能证明 Agent 收到了反馈。观察内容不符时提示停写转人工。
 
-本机 93 次字段删改均被识别，4,096 行报告可保存并复核。源码与独立包各核对 19,683 组双表和 243 组单表，与 1.2.0 一致。见[本机对照](../项目源文件/HANDOFF_INDEX.md#社区独立包)和 [#464 交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/464)。社区包独立验收，平台版本与审核状态另查。
+本机 8 份合成材料与独立核验的摘要一致。Edge 可定位 5 条原事件，新增请求 0 次。396 项 Web 测试及两条浏览器交接路径通过。见[本机对照](../项目源文件/HANDOFF_INDEX.md#退款时的反馈)和 [#465 交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/465)。
 
 ## 社区工具
+
+[RPF-575](https://github.com/MyKr-YSteinsK/runproof/issues/464) 的[重复回调核对 1.3.0](../项目源文件/RUNBOOK.md#复核收到的退款通知报告)能用两份原表识别旧报告和漏报。[产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50807437431/job/156796666545) 通过 1,217 项，[Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50807437486/job/156796666416) 缺 0 项。社区包独立验收，平台版本与审核状态另查。
 
 [RPF-574](https://github.com/MyKr-YSteinsK/runproof/issues/463) 能区分补齐凭证和改写记录。[产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50733666049/job/156553076788) 通过 1,217 项，[Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50733666150/job/156553077163) 缺 0 项。
 

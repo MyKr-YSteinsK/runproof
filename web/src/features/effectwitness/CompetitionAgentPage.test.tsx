@@ -452,6 +452,86 @@ it("names the evidence gaps while keeping the original codes and recorded comple
   expect(recorded).not.toContain("Compare the receipt with trusted execution records");
 });
 
+function refundPrefix(end: number) {
+  const report = structuredClone(pendingInvestigation);
+  const operation = "refund-1";
+  Object.assign(report.summary.domains[0], { operation, gaps: [] });
+  report.readings = [{ operation, error: null, snapshot: { receipts: [{ receipt_id: "receipt-1" }] } }];
+  const contract_sha256 = "a".repeat(64), after_sha256 = "b".repeat(64);
+  const value = { session_id: report.session.session_id, domain: "order", after_sha256, contract_sha256 };
+  const feedback = { sha256: "c".repeat(64), value };
+  const events = report.session.events;
+  function add(kind: string, origin: string, data: AgentEvent["data"]) {
+    events.push({ seq: events.length + 1, kind, origin, data, sha256: String(events.length).repeat(64) });
+  }
+  add("CONTRACTS_FROZEN", "controller", {});
+  add("AGENT_OBSERVATION", "agent", { step: 1 });
+  add("AGENT_INTENT", "agent", {});
+  add("GATE_DECISION", "controller", {});
+  add("WRITE_INTENT", "controller", { action_id: operation, contract_sha256 });
+  add("UNKNOWN_OBSERVED", "tool", { action_id: operation, status: "UNKNOWN_OUTCOME" });
+  add("AUTHORITY_READBACK", "authority", { domain: "order", after_sha256 });
+  add("VERIFIED_FEEDBACK", "oracle", feedback);
+  add("AGENT_REPLAN", "agent", { input_feedback_sha256: feedback.sha256 });
+  add("AGENT_OBSERVATION", "agent", { step: 2, feedback: { value: { ...value }, sha256: feedback.sha256 } });
+  events.length = end;
+  return report;
+}
+
+it("keeps a later receipt separate from the refund feedback actually observed", () => {
+  const label = (_: string, en: string) => en;
+  for (const end of [5, 6, 7, 8, 9, 10]) {
+    const report = refundPrefix(end);
+    const view = renderToStaticMarkup(<InvestigationEvidence report={report} label={label} />);
+    const note = renderToStaticMarkup(<ManualHandoff report={report} label={label} hash={"e".repeat(64)} />);
+    for (const text of [view, note]) {
+      expect(text).toContain("COMMITTED");
+      for (const [i, title] of ["Unknown refund outcome", "Authority readback", "Verified refund feedback",
+        "Replanning started", "Next Agent observation"].entries()) {
+        expect(text.includes(title + " #" + (i + 6))).toBe(end >= i + 6);
+      }
+      expect(text.includes("Cannot confirm what the Agent received")).toBe(end < 10);
+      expect(text.includes("matches the refund feedback")).toBe(end === 10);
+      expect(text).toContain("or authorize a retry");
+    }
+  }
+});
+
+it("rejects altered observation contents even with the original digest and avoids unrelated jumps", () => {
+  const report = refundPrefix(10);
+  const events = report.session.events;
+  const timeline = { events: structuredClone(events), select: vi.fn() };
+  timeline.events[9].sha256 = "f".repeat(64);
+  events[9].data.feedback = { ...events[7].data, value: { domain: "injected" } };
+  const render = () => renderToStaticMarkup(<InvestigationEvidence report={report} label={zh => zh} timeline={timeline} />);
+  const mismatch = render();
+  expect(mismatch).toContain("下一次观察与退款反馈不符");
+  expect(mismatch).not.toContain("injected");
+  expect(mismatch).toContain("<span>下一次 Agent 观察 #10</span>");
+  expect(mismatch).toContain("已核验退款反馈 #8</button>");
+  events[9].data.feedback = JSON.parse('{"value":' + "[".repeat(10000) + "0" + "]".repeat(10000) + "}");
+  expect(render()).toContain("无法确认 Agent 收到了退款反馈");
+  expect(render()).toContain("COMMITTED");
+  events[6].data.domain = "ops";
+  expect(render()).not.toContain("已核验退款反馈 #8");
+  events[5].data.action_id = "another";
+  expect(render()).not.toContain("退款响应未知 #6");
+  report.summary.domains[0].domain = "ops";
+  expect(render()).not.toContain("原会话退款反馈");
+  report.summary.domains[0].domain = "order";
+  report.schema = "runproof-agent-investigation/v1";
+  expect(render()).not.toContain("原会话退款反馈");
+});
+
+it("describes each attached report from its own session prefix", () => {
+  const report = refundPrefix(10), earlier = refundPrefix(6);
+  report.session.owner_id = "d".repeat(32);
+  const note = renderToStaticMarkup(<ManualHandoff report={report} label={(_, en) => en}
+    hash={"e".repeat(64)} origin="http://127.0.0.1:4187" previous={{ report: earlier, hash: "f".repeat(64) }} />);
+  expect(note).toMatch(/Readback in the saved handoff report[\s\S]*Cannot confirm what the Agent received[\s\S]*Readback in the current investigation[\s\S]*matches the refund feedback/);
+  expect(note.match(/Next Agent observation #10/g)).toHaveLength(1);
+});
+
 it("links an investigation operation to matching events from the original session", () => {
   const report = structuredClone(pendingInvestigation);
   Object.assign(report.summary.domains[0], { domain: "ops", operation: "apply-1", effect: "UNCONFIRMED" });
