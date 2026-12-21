@@ -91,6 +91,11 @@ SUMMARY_TEXT = {
         "refund_at_execution": "Refund at execution",
         "refund_on_order": "Refund on the order",
         "receipt_amounts": "Receipt amounts",
+        "receipt_positions": "Receipt positions in the original readback",
+        "receipt_same": "Same ID, matching records",
+        "receipt_conflict": "Same ID, conflicting records",
+        "receipt_once": "IDs seen once",
+        "receipt_missing": "Missing ID",
         "minor_units": "minor units",
         "no_receipts": "No receipts",
         "multiple_refund_receipts": "Check each receipt. Receipt count cannot establish how many refunds occurred. Do not retry.",
@@ -218,6 +223,11 @@ SUMMARY_TEXT = {
         "refund_at_execution": "执行时退款金额",
         "refund_on_order": "本次订单退款金额",
         "receipt_amounts": "本次收据金额",
+        "receipt_positions": "原读回中的收据位置",
+        "receipt_same": "同号且内容相同",
+        "receipt_conflict": "同号但内容冲突",
+        "receipt_once": "编号仅出现一次",
+        "receipt_missing": "缺少编号",
         "minor_units": "最小单位",
         "no_receipts": "无收据",
         "multiple_refund_receipts": "请逐张核对收据。收据数不能证明退款次数，请勿重试。",
@@ -325,6 +335,10 @@ FAILURE_HINTS = {
 class _FocusRejected(ValueError):
     """The given identifier did not identify one operation in the verified evidence."""
 
+    def __init__(self, reason, detail=None):
+        super().__init__(reason)
+        self.detail = detail
+
 
 def _operation_indices(operations, operation):
     if operation is None:
@@ -354,10 +368,14 @@ def _receipt_focus(receipt, text, artifact, other=None):
     locations = set()
     for file, saved_label in files:
         for label, operation_id, snapshot in _receipt_snapshots(file, saved_label):
-            matches = sum(entry.get("receipt_id") == receipt for entry in snapshot["receipts"])
+            items = snapshot["receipts"]
+            matches = [i for i, entry in enumerate(items, 1) if entry.get("receipt_id") == receipt]
             if not matches:
                 continue
-            if matches > 1 or (operation is not None and operation_id != operation):
+            if len(matches) > 1:
+                detail = _receipt_group(items, matches, text)
+                raise _FocusRejected("RECEIPT_AMBIGUOUS", f"{text[label]} · {detail}")
+            if operation is not None and operation_id != operation:
                 raise _FocusRejected("RECEIPT_AMBIGUOUS")
             operation = operation_id
             locations.add(label)
@@ -465,6 +483,60 @@ def _execution_snapshot(session, domain):
                  if row["domain"] == domain and row["outcome"]["contract_outcome"] == SUCCESS), None)
 
 
+def _positions(label, indices):
+    return label + " " + ", ".join(f"#{i}" for i in indices)
+
+
+def _receipt_group(items, indices, text):
+    # Compare complete records without copying unlisted fields into the handoff.
+    variants = {}
+    for i in indices:
+        variants.setdefault(canonical(items[i - 1]), []).append(i)
+    notes = []
+    if len(variants) > 1:
+        notes.append(_positions(text["receipt_conflict"], indices))
+        # Show only established field names. Other keys or values can carry private data.
+        fields = RECEIPT_FIELDS["order"] | RECEIPT_FIELDS["ops"] | {"operation_id": "operation"}
+        records = [items[group[0] - 1] for group in variants.values()]
+        changed = []
+        for key, name in fields.items():
+            values = {canonical([row[key]]) if key in row else None for row in records}
+            if len(values) > 1:
+                changed.append(text[name])
+        if changed:
+            notes.append(text["receipt_fields_differ"] + " · " + " / ".join(changed))
+        else:
+            notes.append(text["receipt_other_fields"])
+    for group in variants.values():
+        if len(group) > 1:
+            notes.append(_positions(text["receipt_same"], group))
+    return " · ".join(notes)
+
+
+def _receipt_positions(items, text):
+    groups, missing = {}, []
+    for i, item in enumerate(items, 1):
+        key = item.get("receipt_id")
+        if isinstance(key, str) and key.strip():
+            groups.setdefault(key, []).append(i)
+        else:
+            missing.append(i)
+    if len(items) < 2 and not missing:
+        return ""
+    notes = [text["receipt_positions"]]
+    singles = []
+    for group in groups.values():
+        if len(group) == 1:
+            singles.extend(group)
+        else:
+            notes.append(_receipt_group(items, group, text))
+    if singles:
+        notes.append(_positions(text["receipt_once"], singles))
+    if missing:
+        notes.append(_positions(text["receipt_missing"], missing))
+    return " · ".join(notes)
+
+
 def _refund_amounts(execution, saved, text, *, show_receipts):
     previous = _amount(execution["order"], "refunded_minor", text) if execution else text["no_execution_readback"]
     order = receipts = text["no_saved_readback"]
@@ -480,6 +552,8 @@ def _refund_amounts(execution, saved, text, *, show_receipts):
             receipts = " / ".join(_amount(item, "amount_minor", text) for item in items) or text["no_receipts"]
         if len(items) > 1:
             receipts += " · " + text["multiple_refund_receipts"]
+        if positions := _receipt_positions(items, text):
+            receipts += " · " + positions
     return (f"  {text['refund_at_execution']} {previous} · {text['refund_on_order']} {order}"
             f" · {text['receipt_amounts']} {receipts}")
 
@@ -973,6 +1047,8 @@ def _run(args, check):
         else:
             print(json.dumps(result))
     except _FocusRejected as error:
+        if error.detail:
+            _print_text(error.detail, sys.stderr)
         return _reject("REJECTED", str(error), args.summary)
     return 0
 

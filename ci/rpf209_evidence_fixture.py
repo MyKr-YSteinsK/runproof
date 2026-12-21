@@ -114,6 +114,12 @@ def save_receipt_variants(scratch, report):
     snapshot["receipts"][0]["amount_minor"] = 2499
     save("changed-refund", refund)
 
+    conflict = deepcopy(report)
+    receipts = conflict["readings"][0]["snapshot"]["receipts"]
+    receipts.extend([dict(receipts[0]), receipts[0] | {"receipt_id": "extra"},
+                     receipts[0] | {"order_id": "PRIVATE-other"}, receipts[0] | {"receipt_id": ""}])
+    save("receipt-conflict", conflict)
+
 
 def generate_completed(scratch, *, review=False, focus=False):
     from runtime.runproof_runtime.effectwitness import product_local_session
@@ -228,7 +234,8 @@ if __name__ == "__main__":
     assert scratch.parent.parent == (workspace / ".local").resolve(strict=True)
     assert scratch.parent.name in ("rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261", "rpf-265",
                                    "rpf-328", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429",
-                                   "rpf-431", "rpf-433", "rpf-554", "rpf-576", "rpf-578", "rpf-579", "rpf-580", "rpf-581") and scratch.name.startswith("handoff-")
+                                   "rpf-431", "rpf-433", "rpf-554", "rpf-576", "rpf-578", "rpf-579", "rpf-580",
+                                   "rpf-581", "rpf-582") and scratch.name.startswith("handoff-")
     sys.path.insert(0, str(workspace))
     if sys.argv[2:] in (["completed"], ["completed-review"], ["completed-focus"]):
         generate_completed(scratch, review=sys.argv[2] == "completed-review", focus=sys.argv[2] == "completed-focus")

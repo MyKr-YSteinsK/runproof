@@ -2,11 +2,11 @@
 
 **五个工具都同意，仍可能一起漏掉两笔。** 选 [CHECKOUT-71 的「少一批」](../项目源文件/RUNBOOK.md#核对五路回复)，五份回复只报 2 笔需要人工。补回第 1 批后，一笔保存同时有成功和回滚证据，另一笔复用了旧证据。实际有 4 笔需要人工。先保留原件，暂停有关写入。
 
-2026-12-22 · [RPF-581 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/470) 让网页调查、交接文字和离线摘要[分别列出执行时、订单和收据的退款金额与币种](../项目源文件/RUNBOOK.md#核对退款金额和币种)。执行时记录 25.00 元，订单显示 24.98 元，收据写 24.99 元。即使状态显示已退款，也应暂停写入，按操作编号查原件。
+2026-12-22 · [RPF-582 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/471) 在网页、交接文字和离线核验中[按原件位置核对退款收据](../项目源文件/RUNBOOK.md#多条收据如何定位)。第 1、2 条相同，第 4 条和它们同号，订单编号却不同。三条都要保留，按操作编号复核，不能从张数推算退款次数。
 
-[本机复核](../项目源文件/HANDOFF_INDEX.md#退款金额与币种)覆盖 20 份合成调查、160 组中英文展示。20 份机器输出和 60 条命令的退出码保持不变。21 项 Python、406 项 Web、5 条 Chrome 流程和构建通过。同提交的主线检查见 [#470 交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/470)。
+[本机复核](../项目源文件/HANDOFF_INDEX.md#多条退款收据)覆盖 12 组调查、96 组中英文展示。12 份机器输出和 60 条命令的退出码保持不变。22 项 Python、409 项 Web、6 条 Chrome 流程和构建通过。同提交的主线检查见 [#471 交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/471)。
 
-[RPF-580](https://github.com/MyKr-YSteinsK/runproof/issues/469) 已可[核对配置版本与旧收据](../项目源文件/RUNBOOK.md#旧收据还在但配置版本不同)。[产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50837543704/job/156900749773) 通过 1,230 项，[Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50837544120/job/156900750492) 缺 0 项。
+[RPF-581](https://github.com/MyKr-YSteinsK/runproof/issues/470) 已可[对照执行时、订单与收据的退款金额](../项目源文件/RUNBOOK.md#核对退款金额和币种)。[产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50843232497/job/156920630172) 通过 1,236 项，[Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50843232394/job/156920629660) 缺 0 项。
 
 ## 社区工具
 

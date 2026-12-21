@@ -528,6 +528,52 @@ it("does not round adjacent safe integer cents to the same amount in a handoff",
   expect(table).toContain("Refunded amount<small>Readbacks differ</small></th><td>90071992547409.90 CNY</td><td>90071992547409.91 CNY");
 });
 
+it("locates matching copies and a hidden same-ID conflict without printing other fields", () => {
+  const { report, current } = recordedRefund();
+  const [first] = current.receipts;
+  current.receipts.push({ ...first }, { ...first, receipt_id: "AAA" },
+    { ...first, order_id: "PRIVATE" }, { ...first, receipt_id: "  " });
+  const label = (_: string, en: string) => en;
+  const note = renderToStaticMarkup(<ManualHandoff report={report} label={label} hash={"e".repeat(64)} />);
+  for (const text of [note, renderToStaticMarkup(<InvestigationEvidence report={report} label={label} />)]) {
+    expect(text).toContain("Same ID, conflicting records #1, #2, #4");
+    expect(text).toContain("Receipt fields differ · Order ID");
+    expect(text).toContain("Same ID, matching records #1, #2");
+    expect(text).toContain("IDs seen once #3");
+    expect(text).toContain("Missing ID #5");
+    expect(text).not.toContain("PRIVATE");
+    expect(text).toContain("Do not retry");
+  }
+  expect(note).toMatch(/#1 r1 .*#2 r1 .*#3 AAA .*#4 r1 .*#5 COMMITTED/);
+});
+
+it("compares refund records by complete content only within each original readback", () => {
+  const { original, current } = handoffReports();
+  const left = original.readings![0].snapshot!.receipts;
+  const right = current.readings![0].snapshot!.receipts;
+  const item = { receipt_id: "a", amount_minor: 25, currency: "CNY" };
+  left.splice(0, left.length, item, { currency: "CNY", amount_minor: 25, receipt_id: "a" });
+  right.splice(0, right.length, item, { ...item, receipt_id: "b" }, { ...item, amount_minor: 0 }, {});
+  const table = renderToStaticMarkup(<HandoffBusinessDifferences original={original} current={current} label={zh => zh} />);
+  expect(table).toMatch(/同号且内容相同 #1, #2<\/td><td>.*同号但内容冲突 #1, #3.*编号仅出现一次 #2.*缺少编号 #4/);
+  expect(table).toContain("差异字段 · 退款金额");
+});
+
+it("leaves unsafe duplicate comparisons to the original file and marks a single blank ID", () => {
+  const { report, current } = recordedRefund();
+  const view = () => renderToStaticMarkup(<InvestigationEvidence report={report} label={zh => zh} />);
+  const [first] = current.receipts;
+  current.receipts.push({ ...first });
+  Object.assign(first, { extra: { value: Number.MAX_SAFE_INTEGER + 1 } });
+  expect(view()).toContain("同号，请离线核对内容 #1, #2");
+  expect(view()).not.toMatch(/同号且内容相同|同号但内容冲突/);
+  current.receipts.pop();
+  first.receipt_id = "  ";
+  expect(view()).toContain("缺少编号 #1");
+  current.receipts.length = 0;
+  expect(view()).not.toContain("缺少编号");
+});
+
 it("keeps missing, unsafe, zero and multiple refund amounts distinct", () => {
   const { report, current } = recordedRefund();
   const view = () => renderToStaticMarkup(<InvestigationEvidence report={report} label={zh => zh} />);

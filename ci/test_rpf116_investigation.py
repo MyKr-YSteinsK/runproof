@@ -1679,6 +1679,60 @@ class InvestigationTests(unittest.TestCase):
         self.assertNotIn(matched.encode(), conflict.stderr)
         self.assertEqual(original, {path: path.read_bytes() for path in original})
 
+    def test_refund_receipt_positions_preserve_ambiguity_and_record_contents(self):
+        owner, ident = session()
+        with AgentProduct(owner).open(readonly=True) as reader:
+            record, witness = reader.lookup("id", ident)
+            report = reader.investigate(record)
+        directory = Path(self.enterContext(TemporaryDirectory(prefix="receipt-positions-", dir=ROOT.parent)))
+        original = directory / "witness.json"
+        original.write_bytes(witness)
+        reading = report["readings"][0]
+        item = reading["snapshot"]["receipts"][0]
+        receipt = item["receipt_id"]
+
+        def save(name, *more):
+            path = directory / (name + ".json")
+            path.write_bytes(canonical(revised(report, lambda copy:
+                copy["readings"][0]["snapshot"]["receipts"].extend(more))))
+            return path
+
+        duplicate = save("duplicate", item)
+        distinct = save("distinct", item | {"receipt_id": "another"})
+        mixed = save("mixed", item, item | {"receipt_id": "another"}, item | {"order_id": "PRIVATE"},
+                     item | {"receipt_id": "  "}, {key: value for key, value in item.items() if key != "receipt_id"})
+        before = owner_file_facts(directory)
+
+        def check(path, *args, locale="en-US"):
+            result = self.run_file_verifier(path, "--summary", locale, *args)
+            self.assertEqual((result.returncode, result.stderr), (0, b""))
+            text = result.stdout.decode("utf-8")
+            self.assertNotIn("PRIVATE", text)
+            return text
+
+        same = "Same ID, matching records #1, #2"
+        conflict = "Same ID, conflicting records #1, #2, #4"
+        text = check(mixed, "--witness", original)
+        for clue in (same, conflict, "Receipt fields differ · Order ID", "IDs seen once #3",
+                     "Missing ID #5, #6", "Do not retry"):
+            self.assertIn(clue, text)
+        self.assertNotIn(receipt, text)
+        self.assertIn("同号但内容冲突 #1, #2, #4", check(mixed, "--operation", reading["operation"], locale="zh-CN"))
+        self.assertNotIn("Receipt positions", check(mixed, "--operation", report["readings"][1]["operation"]))
+        self.assertIn("IDs seen once #1, #2", check(distinct, "--receipt", receipt))
+        for a, b in ((duplicate, mixed), (mixed, duplicate)):
+            output = check(a, "--compare", b)
+            self.assertEqual(output.count(same), 2)
+            self.assertEqual(output.count(conflict), 1)
+            self.assertEqual(output.index(conflict) < output.index(same), a == mixed)
+        for path, clue in ((duplicate, same), (mixed, conflict)):
+            result = self.run_file_verifier(path, "--summary", "en-US", "--receipt", receipt)
+            self.assertEqual(result.returncode, 3)
+            self.assertEqual(json.loads(result.stdout), {"status": "REJECTED", "reason": "RECEIPT_AMBIGUOUS"})
+            self.assertIn(clue, result.stderr.decode("utf-8"))
+            self.assertNotIn(b"PRIVATE", result.stderr)
+        self.assertEqual(before, owner_file_facts(directory))
+
     def test_refund_amounts_distinguish_execution_order_and_receipts(self):
         owner, ident = session()
         with AgentProduct(owner).open(readonly=True) as reader:

@@ -8,7 +8,9 @@ import { CopyVerificationCommand } from "./CopyVerificationCommand";
 import { HandoffSummary } from "./HandoffSummary";
 import { refundObservation } from "./refundObservation";
 import { configurationProgress } from "./configurationProgress";
-import { amountInReport, executionReadback, readbackDiffers, receiptAmount, refundReviewNote } from "./executionReadback";
+import {
+  amountInReport, executionReadback, readbackDiffers, receiptAmount, refundReceiptPositions, refundReviewNote,
+} from "./executionReadback";
 import { downloadEvidence } from "./evidenceDownload";
 import {
   AgentLookupFailure, agentApi, agentExportAvailability, agentMode, investigationSchema, mayStart,
@@ -829,7 +831,8 @@ function configurationEffectCount(record: Record<string, unknown> | undefined) {
 function receiptDetails(snapshot: Snapshot | undefined, domain: string, label: Label) {
   if (!snapshot) return;
   if (snapshot.receipts.length === 0) return label("无收据", "No receipts");
-  return snapshot.receipts.map(value => {
+  const positioned = domain === "order" && snapshot.receipts.length > 1;
+  const details = snapshot.receipts.map((value, i) => {
     const receipt = value && typeof value === "object" ? value as Record<string, unknown> : {};
     const revision = domain === "order" ? receipt.committed_revision : receipt.revision;
     const count = domain === "ops" ? configurationEffectCount(receipt) : undefined;
@@ -838,9 +841,11 @@ function receiptDetails(snapshot: Snapshot | undefined, domain: string, label: L
     typeof revision === "number" && Number.isSafeInteger(revision)
       ? `${label("修订号", "revision")} ${revision}` : undefined,
     count === undefined ? undefined : `${label("效果次数", "effect count")} ${count}`];
-    return fields.filter(field => typeof field === "string" && field).join(" · ")
+    const line = fields.filter(field => typeof field === "string" && field.trim()).join(" · ")
       || label("详情未知", "Details unknown");
-  }).sort().join("\n");
+    return positioned ? `#${i + 1} ${line}` : line;
+  });
+  return (positioned ? details : details.sort()).join("\n");
 }
 
 const configEffectReminder = [
@@ -875,6 +880,8 @@ export function HandoffBusinessDifferences({ original, current, label }: {
       const progressAfter = domain === "ops" && configurationProgress(current, operation, label);
       const originalExecution = executionReadback(original, before, previous, label);
       const currentExecution = executionReadback(current, after, latest, label);
+      const positionNotes = domain === "order" ? [previous, latest].map(snapshot =>
+        snapshot && refundReceiptPositions(snapshot.receipts, label)) : [];
       const effectLabel = (value: string) => {
         const words = investigationEffects.get(value);
         return words && label(...words);
@@ -909,6 +916,10 @@ export function HandoffBusinessDifferences({ original, current, label }: {
             {entry?.history ?? label("未找到对应记录", "No matching record")}
             {entry?.difference && <small>{entry.difference}</small>}
           </td>)}
+        </tr>}
+        {positionNotes.some(Boolean) && <tr>
+          <th scope="row">{label("按原件位置核对", "Check original positions")}</th>
+          {positionNotes.map((note, i) => <td key={i}>{note ?? ([previous, latest][i] ? "—" : unknown)}</td>)}
         </tr>}
         {rows.map(([name, left, right]) => <tr key={name}>
           <th scope="row">{name}{comparable && left !== undefined && right !== undefined && left !== right

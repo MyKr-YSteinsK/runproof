@@ -19,9 +19,88 @@ export function receiptAmount(receipt: unknown, label: Label) {
   return record(receipt) ? amountInReport(receipt.amount_minor, receipt.currency, label) : undefined;
 }
 
+// Compare the entire record, including fields omitted from the handoff. Never infer
+// a duplicate from two numbers which may have rounded to the same browser value.
+function comparable(value: unknown): boolean {
+  if (typeof value === "number") return Number.isSafeInteger(value);
+  if (value && typeof value === "object") return Object.values(value).every(comparable);
+  return true;
+}
+
+function addPosition(groups: Map<string, number[]>, key: string, position: number) {
+  const group = groups.get(key);
+  if (group) group.push(position);
+  else groups.set(key, [position]);
+}
+
+function receiptVariants(items: unknown[], positions: number[], label: Label) {
+  const variants = new Map<string, number[]>();
+  try {
+    for (const i of positions) {
+      const item = items[i - 1];
+      if (!comparable(item)) return;
+      addPosition(variants, canonicalJson(item), i);
+    }
+    const changed: string[] = [];
+    if (variants.size > 1) {
+      const fields = {
+        order_id: label("订单编号", "Order ID"), status: label("状态", "Status"),
+        amount_minor: label("退款金额", "Refund amount"), currency: label("币种", "Currency"),
+        committed_revision: label("修订号", "Revision"), operation_id: label("操作编号", "Operation ID"),
+      };
+      const records = Array.from(variants.values(), rows => items[rows[0] - 1]);
+      for (const [key, name] of Object.entries(fields)) {
+        const values = records.map(item => record(item) && key in item ? canonicalJson(item[key]) : undefined);
+        if (new Set(values).size > 1) changed.push(name);
+      }
+    }
+    return { variants, fields: changed };
+  } catch {
+    // An excessively nested record must not hide the original warning.
+    return;
+  }
+}
+
+export function refundReceiptPositions(items: unknown[], label: Label) {
+  const groups = new Map<string, number[]>(), missing: number[] = [], singles: number[] = [];
+  items.forEach((item, i) => {
+    const id = record(item) && item.receipt_id;
+    if (typeof id !== "string" || !id.trim()) missing.push(i + 1);
+    else addPosition(groups, id, i + 1);
+  });
+  if (items.length < 2 && !missing.length) return;
+  const notes = [label("原读回中的收据位置", "Receipt positions in the original readback")];
+  const add = (name: string, indices: number[]) => notes.push(name + " " + indices.map(i => "#" + i).join(", "));
+  for (const group of groups.values()) {
+    if (group.length === 1) {
+      singles.push(group[0]);
+      continue;
+    }
+    const compared = receiptVariants(items, group, label);
+    if (!compared) {
+      add(label("同号，请离线核对内容", "Same ID, check contents offline"), group);
+      continue;
+    }
+    const { variants, fields } = compared;
+    if (variants.size > 1) {
+      add(label("同号但内容冲突", "Same ID, conflicting records"), group);
+      notes.push(fields.length ? label("差异字段", "Receipt fields differ") + " · " + fields.join(" / ")
+        : label("其他字段不同，请核对原件。", "Other receipt fields differ. Check the original file."));
+    }
+    for (const rows of variants.values()) {
+      if (rows.length > 1) add(label("同号且内容相同", "Same ID, matching records"), rows);
+    }
+  }
+  if (singles.length) add(label("编号仅出现一次", "IDs seen once"), singles);
+  if (missing.length) add(label("缺少编号", "Missing ID"), missing);
+  return notes.join(" · ");
+}
+
 export function refundReviewNote(snapshot: Snapshot | undefined, label: Label) {
   if (!snapshot) return;
   const notes = [];
+  const positions = refundReceiptPositions(snapshot.receipts, label);
+  if (positions) notes.push(positions);
   if (snapshot.receipts.length > 1) notes.push(label(
     "请逐张核对收据。收据数不能证明退款次数，请勿重试。",
     "Check each receipt. Receipt count cannot establish how many refunds occurred. Do not retry."));

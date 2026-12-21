@@ -2,6 +2,12 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 多条退款收据
+
+[操作方法](RUNBOOK.md#多条收据如何定位) · [RPF-582](https://github.com/MyKr-YSteinsK/runproof/issues/471)。本机 `.local/rpf-582/` 的 `repeat.json` 与 `conflict.json` 都是两张同号等额收据，后者的第二条指向另一订单。`mixed.json` 同时包含相同、冲突、独立编号及缺号的记录。按 `before-*` 和 `final-*` 对照网页、中文网页和命令输出，汇总见 `compat.json`。
+
+`old-browser.log` 保留旧版失败。复跑见 `python-final.log`、`agent-final.log`、`web-final.log`、`browser-final.log`。主线核对见 `delivery.json` 和 Issue。下一步的单张收据对照见 `next-web.json`、`next-cli.json`。另改操作编号时生成报告即被拒绝，见 `next.log`。
+
 ## 退款金额与币种
 
 [操作方法](RUNBOOK.md#核对退款金额和币种) · [RPF-581](https://github.com/MyKr-YSteinsK/runproof/issues/470)。本机 `.local/rpf-581/` 中的 `order.json` 只改订单，`receipt.json` 只改收据，`both.json` 同时改两处。用 `before-web.json` 对比 `verified-web.json`、`cn-web.json`，用 `before-cli.json` 对比 `final-cli.json`。`compat-final.json` 汇总 20 组对照。
