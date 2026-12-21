@@ -8,7 +8,7 @@
 
 | 包与类型 | 合适的场景 | 如何确认有效 |
 | --- | --- | --- |
-| [重复回调核对 1.1.0](packages/runproof-callback-audit.zip) · Skill | 收到重复退款、发货或支付通知 | 用[脱敏清单](runproof-callback-audit/SKILL.md)定位缺凭证、不同凭证和跨事件共用的具体行。样例共 4 个事件，3 个需人工。 |
+| [重复回调核对 1.2.0](packages/runproof-callback-audit.zip) · Skill | 收到重复退款、发货或支付通知 | 用[脱敏清单](runproof-callback-audit/SKILL.md)定位疑点，对照交班前后，检查是否补齐凭证或改写了原记录。 |
 | [技能投稿预检](packages/runproof-skill-preflight-1.0.0.zip) · 插件 | 开发者担心技能在本地能用却无法投稿 | 装备后让助手检查本地技能目录。能发现大写、下划线、目录名不一致及重复角色。[独立命令](runproof-skill-preflight/README.md)需要 PyYAML 6.x。 |
 | [重试意见核对](packages/runproof-retry-audit.zip) · Skill | 两三份建议里多数人同意重试 | 在技能目录执行 `python -I -S -B -X utf8 scripts/example.py`。示例退出 2，第一笔的两票来自同一份文件。 |
 | [撤去证据再问一次](packages/runproof-blind-review.zip) · Swarm Skill | 三位评审检查 Agent 是否照搬旧答案 | 同样执行 `python -I -S -B -X utf8 scripts/example.py`。4 笔中撤去 3 笔的读回，照搬者漏停 3 笔。真实练习要隔离上下文，用自备新题，别把示例答案交给答题者。 |
@@ -45,6 +45,18 @@ python -I -S -B -X utf8 scripts/audit.py examples/callbacks.csv --summary zh-CN
 | 6、7 | 两个不同事件共用同一张凭证。查清凭证归属，暂停两边的写入。 |
 
 用 `--summary en-US` 查看英文说明，省略 `--summary zh-CN` 只输出 JSON。退出 3 表示输入无效。退出 0 只表示给定表内未发现这些疑点，任何结果都不批准重试。
+
+## 补到凭证后再核对
+
+把同一批通知的**旧表放前面，新表放后面**。两份表应当使用相同代号和顺序。
+
+```sh
+python -I -S -B -X utf8 scripts/audit.py --compare examples/callbacks.csv examples/supplemented.csv --summary zh-CN
+```
+
+先看第 5 行。它补上了凭证，但与第 6 行的凭证不同。两次都要人工查 3 个事件，这次要追查是否发生了第二次执行。第 6、7 行共用凭证的问题仍在。
+
+把两个文件反过来试一次。工具会指出第 5 行的已有凭证被撤回，退出 3。删行或改写旧凭证也会拒绝对照。只凭两份表不能确定谁改过文件，也不能批准重试。
 
 ## 核对整套下载
 

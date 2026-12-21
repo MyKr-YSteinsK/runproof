@@ -2353,6 +2353,20 @@ $LASTEXITCODE
 
 使用[自己的清单](../../community/openjiuwen/runproof-callback-audit/SKILL.md)前，确认每个事件应当只对应一张独立执行凭证。同一事件允许部分退款时需要按业务规则另查。核对结果只能解释收到的材料，无法替代独立读回。退出 0 不授权重试，退出 3 需修正输入。
 
+### 对照两次退款通知清单
+
+保留同一批通知的两份脱敏 CSV。按旧表、新表的顺序运行。先核对来源、代号映射及通知顺序，文件指纹与独立保全的值分别核对。
+
+```powershell
+$skill = 'community/openjiuwen/runproof-callback-audit'
+& $py -I -S -B -X utf8 "$skill/scripts/audit.py" --compare "$skill/examples/callbacks.csv" "$skill/examples/supplemented.csv" --summary zh-CN
+$LASTEXITCODE
+```
+
+示例退出 2。两次都有 3 个事件要人工核对。第 5 行从缺凭证变成与第 6 行使用不同凭证，需要查第二次执行。看 `filled_rows` 找补入位置，再按事件查新增、持续和消失的疑点。其他行即使没有修改，也可能因共用新凭证受到影响。
+
+只有原表中的问号可以补成凭证。原有凭证被撤回或替换、增删行、来源或内容变化时，工具拒绝把新表当作补件，退出 3。先确认文件顺序和提示的位置。新增通知单独核对。可见字段完全相同的记录无法据此区分身份。退出 0 只说明当前表内未见这些疑点，不能据此重试。
+
 ## 快速校验
 
 按修改选取，在仓库根运行。先按[环境](#环境)设置 `$py`。下列命令各自独立。Web、Java 与 Golden Demo 需要对应依赖。按任务选择输出目录，避免覆盖已有产物。

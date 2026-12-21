@@ -1,9 +1,9 @@
 ---
 name: runproof-callback-audit
-description: 收到重复 webhook、退款回调或发货通知时，用脱敏的事件和业务凭证清单区分重复投递、内容改变、凭证复用和疑似重复执行。用于离线排查，不能批准补发。Audit webhook redelivery against independently obtained receipts.
+description: 收到重复 webhook、退款回调或发货通知时，用脱敏清单排查重复投递、凭证复用和疑似重复执行。对照两次交班，定位补入凭证后新增和持续的疑点，拒绝把删行或改写旧凭证当成补齐。仅离线核对，不批准补发。Audit webhook redelivery and compare receipt updates.
 license: Apache-2.0
 metadata:
-  version: "1.1.0"
+  version: "1.2.0"
 ---
 
 # 收到两次通知，真的退了两次钱吗？
@@ -26,7 +26,7 @@ python -I -S -B -X utf8 scripts/audit.py examples/callbacks.csv --summary zh-CN
 
 1. 只接收维护者指定的本地 UTF-8 CSV。第一行固定为 `source,event,payload,receipt`。每条投递一行，保留原顺序和重复。四列分别为系统和租户的联合代号、事件代号、业务内容代号、从业务侧独立只读核对的执行凭证代号。相同值用相同代号，不同值不能合并。业务内容排除重发时间等传输字段。未确认凭证填 `?`。不要把通知号、HTTP 状态或 Agent 猜测当成执行凭证。
 2. 代号只用英文字母、数字、点、下划线和短横线，以字母或数字开头，区分大小写，最长 64 个字符。最多 4096 条、1 MiB。先在本地替换个人信息和真实编号。命令末尾用一个参数传入指定路径。不要向外发送原件。
-3. 只在输出状态为 CHECKED 时解读，rows 从 1 开始数数据记录。按原件位置报告，不复述编号。MULTIPLE_RECEIPTS 为疑似重复执行，REUSED_RECEIPT 为跨事件共用，PAYLOAD_CHANGED 为事件内容不一致，UNKNOWN 表示至少一条没有凭证。即使另一条有凭证仍须复核。REDELIVERY 仅提示同一事件出现多次，不能推定发送次数或执行结果。
+3. 单表只解读 CHECKED，双表只解读 COMPARED。rows 从 1 开始数数据记录。按原件位置报告，不复述编号。MULTIPLE_RECEIPTS 为疑似重复执行，REUSED_RECEIPT 为跨事件共用，PAYLOAD_CHANGED 为事件内容不一致，UNKNOWN 表示至少一条没有凭证。即使另一条有凭证仍须复核。REDELIVERY 仅提示同一事件出现多次，不能推定发送次数或执行结果。
 4. 退出 2 时列出所有疑点及位置，先保留原件并暂停相关写入，要求维护者按原始事件只读对账。退出 3 为拒收，说明输入错误，不能当作零异常。退出 0 仅说明给定表内未发现需要人工核对的冲突或缺件。摘要用于重查同一份文件，不能证明来源、数据完整或允许重试。
 
 ## 怎么定位原件
@@ -36,3 +36,17 @@ python -I -S -B -X utf8 scripts/audit.py examples/callbacks.csv --summary zh-CN
 - 每个事件的 `receipt_groups` 按已确认凭证分组。例如 `[[1,5],[3]]` 表示第 1、5 条共用一张凭证，第 3 条指向另一张。先查两张凭证是否代表不同执行。
 - `unknown_rows` 单独列出凭证未确认的行。不要把多个问号合成同一张凭证。出现内容变化时，按 `payload_groups` 逐组查原始业务内容。
 - 报告顶层的 `shared_receipts` 每组只列一次跨事件共用同一张凭证的所有行。对照各事件的 `rows` 查归属，不跨来源合并。
+
+## 对照补件前后
+
+保留两份原件。先确认同一批通知、相同顺序和代号映射，依次传入旧表、新表。每份单独受上述大小限制。
+
+```sh
+python -I -S -B -X utf8 scripts/audit.py --compare examples/callbacks.csv examples/supplemented.csv --summary zh-CN
+```
+
+样例第 5 行补入另一张凭证，待查事件仍为 3 个。第 5、6 行不再缺凭证，却有了疑似重复执行的问题，原有内容差异和跨事件共用仍需核对。
+
+- 核对 `before_sha256` 和 `after_sha256` 与分别保全的文件指纹。只允许把原有的 `?` 补为凭证，允许部分补齐或无变化。相同字段无法证明两条通知的个体身份或先后时间。
+- 先列出 `filled_rows` 和仍未确认的 `unknown_rows`。逐个事件报告新增 `added_flags`、持续 `persisting_flags` 及消失 `cleared_flags` 的疑点。检查其他事件是否因凭证共用而受影响。退出 2 时继续暂停相关写入。
+- 增删行、改变来源、事件、内容或已有凭证时返回 `INCOMPATIBLE` 和退出 3。按行数或首个不符位置核对原件及顺序。新增通知另做单表核对。无效输入返回 `INVALID` 和退出 3。两种情况都不能报告疑点已处理。

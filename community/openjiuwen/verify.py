@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parent
-SIZES = {"blind-review": 13, "callback-audit": 4, "retry-audit": 7,
+SIZES = {"blind-review": 13, "callback-audit": 5, "retry-audit": 7,
          "retry-review-1.0.0": 16, "retry-review-1.0.1": 18, "skill-preflight-1.0.0": 6}
 
 
@@ -111,6 +111,67 @@ def callback_examples(callbacks, case):
         require(run(callbacks, script, case, code=3)["status"] == "INVALID", "bad input")
 
 
+def callback_comparisons(folder, base):
+    script = "scripts/audit.py"
+    old = folder / "examples/callbacks.csv"
+    new = folder / "examples/supplemented.csv"
+    result = run(folder, script, "--compare", old, new, code=2)
+    event = result["events"][2]
+    require(result["status"] == "COMPARED" and result["filled_rows"] == [5]
+            and result["previous_review_events"] == result["review_events"] == 3
+            and event["cleared_flags"] == ["UNKNOWN"] and event["added_flags"] == ["MULTIPLE_RECEIPTS"]
+            and event["persisting_flags"] == ["REUSED_RECEIPT", "PAYLOAD_CHANGED"], "same total, new risk")
+    for locale, messages in [("zh-CN", ["补入凭证的行 5", "新增疑点", "仍有疑点"]),
+                             ("en-US", ["Receipt supplied at rows 5", "New", "Still present"])]:
+        require(run(folder, script, "--compare", old, new, "--summary", locale,
+                    messages=messages, code=2) == result, "comparison summary changed JSON")
+    require(run(folder, script, "--compare", new, old, code=3)["row"] == 5, "reverse supplement")
+
+    before, after = base / "before.csv", base / "after.csv"
+    raw = b"source,event,payload,receipt\nshop,E,P,R\nshop,E,P,?\nshop,F,Q,S\nother,F,Q,R\n"
+    before.write_bytes(raw)
+
+    def compare(data, code):
+        after.write_bytes(data)
+        report = run(folder, script, "--compare", before, after, code=code)
+        require(not report["writes_authorized"] and "shop" not in json.dumps(report), "unsafe comparison")
+        require(before.read_bytes() == raw and after.read_bytes() == data, "changed comparison inputs")
+        return report
+
+    same = compare(raw.replace(b"?", b"R"), 0)
+    require(same["before_sha256"] == sha256(raw).hexdigest()
+            and same["after_sha256"] == sha256(after.read_bytes()).hexdigest()
+            and same["review_events"] == 0 and not same["shared_receipts"], "clean supplement")
+    require(compare(raw, 2)["filled_rows"] == [], "unchanged file")
+    normalized = compare(b"\xef\xbb\xbf" + raw.replace(b"\n", b"\r\n"), 2)
+    require(normalized["before_sha256"] != normalized["after_sha256"]
+            and normalized["filled_rows"] == [], "CSV formatting is not a receipt")
+    shared = compare(raw.replace(b"?", b"S"), 2)
+    require(shared["shared_receipts"] == [[2, 3]] and shared["review_events"] == 2
+            and shared["events"][1]["added_flags"] == ["REUSED_RECEIPT"], "untouched event affected")
+    for data, reason in [
+        (raw.replace(b"shop,E,P,?\n", b""), "ROW_COUNT_CHANGED"),
+        (raw + b"shop,F,Q,S\n", "ROW_COUNT_CHANGED"),
+        (raw.replace(b"shop,E,P,?\nshop,F,Q,S", b"shop,F,Q,S\nshop,E,P,?"), "NOTIFICATION_CHANGED"),
+        (raw.replace(b"?", b"R").replace(b"F,Q,S", b"F,Q,T"), "KNOWN_RECEIPT_CHANGED"),
+        (raw.replace(b"shop,F", b"shop,G"), "NOTIFICATION_CHANGED"),
+        (raw.replace(b"P,?", b"X,R"), "NOTIFICATION_CHANGED"),
+        (raw.replace(b"shop", b"other"), "NOTIFICATION_CHANGED"),
+        (raw.replace(b"P,R", b"P,T"), "KNOWN_RECEIPT_CHANGED"),
+        (raw.replace(b"P,R", b"P,?"), "KNOWN_RECEIPT_CHANGED"),
+    ]:
+        bad = compare(data, 3)
+        require(bad["status"] == "INCOMPATIBLE" and bad["reason"] == reason
+                and "events" not in bad and "filled_rows" not in bad, "false resolution")
+    require(compare(raw + b"invalid\n", 3)["status"] == "INVALID", "malformed supplement")
+
+    raw += b"shop,E,P,?\n"
+    before.write_bytes(raw)
+    partial = compare(raw.replace(b"?", b"R", 1), 2)
+    require(partial["filled_rows"] == [2] and partial["events"][0]["unknown_rows"] == [5]
+            and partial["events"][0]["persisting_flags"] == ["UNKNOWN"], "partial supplement")
+
+
 def examples(base):
     def asset(name):
         slug = "runproof-" + name
@@ -147,6 +208,7 @@ def examples(base):
         report_file.write_bytes(saved)
 
     callback_examples(asset("callback-audit"), base / "synthetic.csv")
+    callback_comparisons(asset("callback-audit"), base)
 
     skill = asset("skill-preflight") / "skills/check-skill-folder"
     def check(folder, code):

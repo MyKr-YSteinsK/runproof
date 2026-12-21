@@ -2,11 +2,13 @@
 
 **五个工具都同意，仍可能一起漏掉两笔。** 选 [CHECKOUT-71 的「少一批」](../项目源文件/RUNBOOK.md#核对五路回复)，五份回复只报 2 笔需要人工。补回第 1 批后，一笔保存同时有成功和回滚证据，另一笔复用了旧证据。实际有 4 笔需要人工。先保留原件，暂停有关写入。
 
-2026-12-21 · [RPF-573 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/462) 的[重复回调核对 1.1.0](../项目源文件/RUNBOOK.md#按通知行核对退款凭证)能指出哪条退款通知缺凭证、哪些通知共用一张、哪里出现了第二张。保留当前文件并按行查账，不能用通知条数推断业务执行次数。主项目在合成读回冲突或不可用时转人工，拒绝再次退款。
+2026-12-21 · [RPF-574 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/463) 的[重复回调核对 1.2.0](../项目源文件/RUNBOOK.md#对照两次退款通知清单)支持旧表和新表一起核对。样例中待查事件一直是 3 个，第 5 行却从缺凭证变成疑似重复执行。工具会列出新旧疑点，拒绝将删行或替换凭证当成补齐。
 
-本机源码和独立包各通过 3,072 种组合对照，原有判断保持一致。五项社区工具示例和反例通过。见[本机对照](../项目源文件/HANDOFF_INDEX.md#社区独立包)和 [#462 交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/462)。社区包单独验收，平台版本与审核状态另查。
+本机源码和独立包各核对 19,683 组双表，243 组单表与 1.1.0 结果一致。五项社区工具示例和反例通过。见[本机对照](../项目源文件/HANDOFF_INDEX.md#社区独立包)和 [#463 交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/463)。社区包单独验收，平台版本与审核状态另查。
 
 ## 社区工具
+
+[RPF-573](https://github.com/MyKr-YSteinsK/runproof/issues/462) 支持按通知行查找未确认、不同或共用的凭证。合成读回冲突或不可用时，主项目拒绝再次退款。[产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50658202858/job/156314860881) 通过 1,217 项，[Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50658202879/job/156317229863) 第二次运行缺 0 项。
 
 [RPF-567 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/456) 的[五个工具](../../community/openjiuwen/README.md)已从 GitHub 下载复核。新技能用 7 条合成通知区分重复投递和疑似重复执行，4 个事件中 3 个要核对。投稿插件可检查名称和蜂群角色。首批 [2f39285337](https://github.com/MyKr-YSteinsK/runproof/commit/2f3928533780c0676eb27b941d8cc759e0552bda) 的[产品检查](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50581514302/job/156075498416)通过 1,204 项，[Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50581514308/job/156075540596) 缺 0 项。
 
