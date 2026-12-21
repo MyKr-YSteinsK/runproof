@@ -484,6 +484,8 @@ class InvestigationTests(unittest.TestCase):
                     summary = self.file_summary(artifact, "en-US")
                     self.assertIn("Original session events · Agent proposal #3 · Controller decision #4 "
                                   "[INTENT_REJECTED] · Write intent No matching record", summary)
+                    self.assertIn("No refund write intent recorded", summary)
+                    self.assertNotIn("Unknown tool outcome", summary)
 
     def test_policy_exceptions_stop_before_intent_and_keep_existing_rounds(self):
         req = {"mode": MODE, "request_id": "rpf139-policy-error"}
@@ -1579,6 +1581,16 @@ class InvestigationTests(unittest.TestCase):
                           show("original", witness, "--operation", op, locale="zh-CN"))
             self.assertNotIn("Verified refund feedback",
                              show("ops", witness, "--operation", report["readings"][1]["operation"]))
+            for name, raw in (("report", canonical(report)), ("witness", witness)):
+                default = show(name, raw)
+                self.assertIn("Replanning started #9", default)
+                self.assertEqual(default.count("Agent observation #10 matches"), 1)
+                self.assertNotIn("feedback #16", default)
+                self.assertNotIn(receipt, default)
+            paired = show("paired", canonical(report), "--witness", Path(scratch) / "witness.json",
+                          "--witness-sha256", sha256(witness).hexdigest(), locale="zh-CN")
+            self.assertEqual(paired.count("第 #10 条 Agent 观察与已核验反馈相符"), 1)
+            self.assertIn("开始重新规划 #9", paired)
 
             def truncate(copy, end):
                 source = copy["session"]
@@ -1603,6 +1615,69 @@ class InvestigationTests(unittest.TestCase):
             wrong = show("wrong", canonical(revised(report, altered)), "--operation", op)
             self.assertIn("Agent observation #10 lacks matching verified feedback", wrong)
             self.assertNotIn("fabricated", wrong)
+            changed = show("changed", canonical(revised(report, altered)), locale="zh-CN")
+            self.assertIn("第 #10 条 Agent 观察没有匹配的已核验反馈", changed)
+            self.assertIn("转人工", changed)
+            self.assertNotIn("fabricated", changed)
+
+    def test_refund_summary_distinguishes_equal_receipts_from_different_observations(self):
+        owner, ident = session()
+        with AgentProduct(owner).open(readonly=True) as app:
+            record, _ = app.lookup("id", ident)
+            report = app.investigate(record)
+        refund, config = report["readings"]
+        receipt = refund["snapshot"]["receipts"][0]["receipt_id"]
+        folder = Path(self.enterContext(TemporaryDirectory(prefix="refund-pair-", dir=ROOT.parent)))
+
+        def save(name, end, change=False):
+            def edit(copy):
+                source = copy["session"]
+                source.update(status="RUNNING", events=source["events"][:end], rounds=source["rounds"][:1])
+                if change:
+                    source["events"][-1]["data"]["feedback"]["value"]["contract_outcome"] = "fabricated"
+            path = folder / f"{name}.json"
+            path.write_bytes(canonical(revised(report, edit)))
+            return path
+
+        early, later, altered = save("early", 9), save("later", 10), save("altered", 10, True)
+        original = {path: path.read_bytes() for path in (early, later, altered)}
+        missing = "No next observation recorded"
+        matched = "Agent observation #10 matches"
+        mismatch = "Agent observation #10 lacks matching verified feedback"
+        for path, expected in ((early, missing), (later, matched), (altered, mismatch)):
+            text = self.file_summary(path, "en-US")
+            self.assertIn(expected, text)
+            self.assertIn("[COMMITTED]", text)
+            self.assertIn("Pause further writes", text)
+
+        for a, b, left, right, focus in (
+            (early, later, missing, matched, ()),
+            (later, early, matched, missing, ("--receipt", receipt)),
+            (early, altered, missing, mismatch, ("--operation", refund["operation"])),
+            (later, later, matched, matched, ()),
+        ):
+            checked = self.run_file_verifier(a, "--compare", b, "--summary", "en-US", *focus)
+            self.assertEqual((checked.returncode, checked.stderr), (0, b""))
+            text = checked.stdout.decode("utf-8")
+            self.assertNotIn("fabricated", text)
+            self.assertIn("Saved business state and receipt records agree", text)
+            refund_section = text.split("Order refund · Operation ")[1].split("Configuration · Operation ")[0]
+            first, second = refund_section.split("Report B · ", 1)
+            self.assertIn("Report A · ", first)
+            for section, expected in ((first, left), (second, right)):
+                self.assertIn(expected, section)
+                self.assertEqual(section.count("Verified refund feedback #8"), 1)
+                self.assertEqual(sum(marker in section for marker in (missing, matched, mismatch)), 1)
+
+        config_only = self.run_file_verifier(early, "--compare", later, "--summary", "en-US",
+                                             "--operation", config["operation"])
+        self.assertEqual(config_only.returncode, 0)
+        self.assertNotIn(b"Verified refund feedback", config_only.stdout)
+        conflict = self.run_file_verifier(later, "--compare", altered, "--summary", "en-US")
+        self.assertEqual(conflict.returncode, 3)
+        self.assertEqual(json.loads(conflict.stdout)["reason"], "REPORT_PAIR_MISMATCH")
+        self.assertNotIn(matched.encode(), conflict.stderr)
+        self.assertEqual(original, {path: path.read_bytes() for path in original})
 
     def test_file_operation_focus_binds_full_ids_and_preserves_review_guidance(self):
         owner, ident = session()

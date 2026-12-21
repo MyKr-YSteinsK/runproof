@@ -48,9 +48,11 @@ SUMMARY_TEXT = {
         "refund_unknown": "Unknown tool outcome",
         "refund_lookup": "Authority readback",
         "refund_feedback": "Verified refund feedback",
-        "refund_unseen": "No next observation recorded. A later receipt cannot establish what the Agent saw.",
+        "refund_replan": "Replanning started",
+        "refund_not_started": "No refund write intent recorded. A later receipt cannot establish what the Agent saw.",
+        "refund_unseen": "No next observation recorded. A later receipt cannot establish what the Agent saw. Request manual review before any further write.",
         "refund_seen": "Agent observation #{seq} matches the verified refund feedback.",
-        "refund_mismatch": "Agent observation #{seq} lacks matching verified feedback. Do not infer it from a later receipt.",
+        "refund_mismatch": "Agent observation #{seq} lacks matching verified feedback. Do not infer it from a later receipt. Pause writes for manual review.",
         "proposal": "Agent proposal",
         "decision": "Controller decision",
         "write_intent": "Write intent",
@@ -163,9 +165,11 @@ SUMMARY_TEXT = {
         "refund_unknown": "工具结果未知",
         "refund_lookup": "权威只读查询",
         "refund_feedback": "已核验的退款反馈",
-        "refund_unseen": "没有记录下一次 Agent 观察。事后收据不能证明当时 Agent 看到了结果。",
+        "refund_replan": "开始重新规划",
+        "refund_not_started": "原会话未记录退款写入意图。事后收据不能证明当时 Agent 看到了结果。",
+        "refund_unseen": "没有记录下一次 Agent 观察。事后收据不能证明当时 Agent 看到了结果。请暂停写入，转人工核查。",
         "refund_seen": "第 #{seq} 条 Agent 观察与已核验反馈相符。",
-        "refund_mismatch": "第 #{seq} 条 Agent 观察没有匹配的已核验反馈。不能用事后收据补足。",
+        "refund_mismatch": "第 #{seq} 条 Agent 观察没有匹配的已核验反馈。不能用事后收据补足。请暂停写入，转人工核查。",
         "proposal": "Agent 提议",
         "decision": "Controller 判定",
         "write_intent": "写入登记",
@@ -385,28 +389,31 @@ def _operation_trace(events, operation, step, text):
 def _refund_input(session, text):
     """Only the verified event chain can establish what reached the next observation."""
     events = session["events"]
-    # Both rounds can have a readback and feedback. The refund comes before replanning.
-    first = {}
+    # Only list events in this report, up to the next observation. The second round has its own feedback.
+    labels = {"UNKNOWN_OBSERVED": "refund_unknown", "AUTHORITY_READBACK": "refund_lookup",
+              "VERIFIED_FEEDBACK": "refund_feedback", "AGENT_REPLAN": "refund_replan"}
+    path = []
+    attestation = None
+    recorded_write = False
     observation = None
     for event in events:
-        if event["kind"] == "AGENT_OBSERVATION" and event["data"]["step"] == 2:
+        kind = event["kind"]
+        if kind == "AGENT_OBSERVATION" and event["data"]["step"] == 2:
             observation = event
             break
-        if event["kind"] in {"UNKNOWN_OBSERVED", "AUTHORITY_READBACK", "VERIFIED_FEEDBACK"}:
-            first[event["kind"]] = event
-
-    def slot(label, kind):
-        number = f"#{first[kind]['seq']}" if kind in first else text["not_recorded"]
-        return f"{text[label]} {number}"
-
-    path = " · ".join((slot("refund_unknown", "UNKNOWN_OBSERVED"), slot("refund_lookup", "AUTHORITY_READBACK"),
-                       slot("refund_feedback", "VERIFIED_FEEDBACK")))
+        if kind == "WRITE_INTENT":
+            recorded_write = True
+        if kind == "VERIFIED_FEEDBACK":
+            attestation = event
+        if kind in labels:
+            path.append(f"{text[labels[kind]]} #{event['seq']}")
+    if not recorded_write:
+        return ["  " + text["refund_not_started"]]
     message = text["refund_unseen"]
     if observation is not None:
-        attestation = first.get("VERIFIED_FEEDBACK")
         matched = attestation and canonical(observation["data"]["feedback"]) == canonical(attestation["data"])
         message = text["refund_seen" if matched else "refund_mismatch"].format(seq=observation["seq"])
-    return [f"  {path}", f"  {message}"]
+    return ["  " + line for line in (" · ".join(path), message) if line]
 
 
 def _snapshot_fields(snapshot, key, field):
@@ -522,6 +529,8 @@ def _summary(result, locale, artifact, witness=None, operation=None, receipt=Non
     if assessment is None:
         if operation is not None:
             lines.extend(_witness_operation_lines(artifact["session"], operation, text))
+        else:
+            lines.extend(_refund_input(artifact["session"], text))
         return "\n".join([*lines, text["witness"]])
     session = artifact["session"]
     execution = {row["domain"]: row["after"] for row in session["rounds"]
@@ -538,7 +547,7 @@ def _summary(result, locale, artifact, witness=None, operation=None, receipt=Non
         operation_id = domain["operation"]
         lines.append(f"{text[domain['domain']]} · {text[effect]} [{effect}] · {text['operation']} {operation_id}")
         lines.append(_operation_trace(session["events"], operation_id, index + 1, text))
-        if show_receipts and domain["domain"] == "order":
+        if domain["domain"] == "order":
             lines.extend(_refund_input(session, text))
         lines.extend(_readback_lines(domain, execution.get(domain["domain"]), saved[operation_id], text,
                                      show_receipts=show_receipts))
@@ -699,7 +708,7 @@ def _comparison_summary(result, locale, file_relation, first_report, second_repo
         domain = row["domain"]
         lines.append(f"{text[domain]} · {text['operation']} {row['operation']}")
         key, field = STATE_FIELDS[domain]
-        for name, saved in (("first", left), ("second", right)):
+        for name, saved, report in (("first", left, first_report), ("second", right, second_report)):
             reading = row[name]
             effect = reading["effect"]
             if reading["readback"] is None:
@@ -708,6 +717,9 @@ def _comparison_summary(result, locale, file_relation, first_report, second_repo
                 value = _snapshot_text(reading["readback"], field, text,
                                        receipts=saved["snapshot"]["receipts"] if show_receipts else None)
             lines.append(f"  {text[name]} · {text[effect]} [{effect}] · {value}")
+            if domain == "order":
+                # The saved readbacks can agree even when only one trace reached the next observation.
+                lines.extend("  " + line for line in _refund_input(report["session"], text))
         outcome = text[row["status"]]
         if row["changes"]:
             outcome += f" · {_changes_text(row['changes'], text)}"
@@ -867,8 +879,7 @@ def _run(args, check):
             return _check_witness(result, raw, args, check)
         if args.summary:
             # The human summary uses the same bytes verified above.
-            needs_artifact = "assessment" in result or args.operation is not None or args.receipt is not None
-            artifact = json.loads(raw) if needs_artifact else None
+            artifact = json.loads(raw)
             summary = _summary(result, args.summary, artifact, operation=args.operation, receipt=args.receipt)
             _print_summary(summary, args, artifact, result)
         else:

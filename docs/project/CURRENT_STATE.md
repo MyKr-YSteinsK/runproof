@@ -2,9 +2,11 @@
 
 **五个工具都同意，仍可能一起漏掉两笔。** 选 [CHECKOUT-71 的「少一批」](../项目源文件/RUNBOOK.md#核对五路回复)，五份回复只报 2 笔需要人工。补回第 1 批后，一笔保存同时有成功和回滚证据，另一笔复用了旧证据。实际有 4 笔需要人工。先保留原件，暂停有关写入。
 
-2026-12-21 · [RPF-576 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/465) 在网页和交接摘要里区分[退款时的记录](../项目源文件/RUNBOOK.md#退款时的记录)与本次读回。即使后来查到收据，只有重新规划记录也不能证明 Agent 收到了反馈。观察内容不符时提示停写转人工。
+2026-12-21 · [RPF-577 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/466) 让[独立核验摘要](../项目源文件/RUNBOOK.md#从核验摘要读懂退款反馈)直接说明原退款反馈是否到达下一次 Agent 观察。两份调查即使收据相同，也分别展示各自记录。缺观察或内容不符时暂停写入，转人工核查。
 
-本机 8 份合成材料与独立核验的摘要一致。Edge 可定位 5 条原事件，新增请求 0 次。396 项 Web 测试及两条浏览器交接路径通过。见[本机对照](../项目源文件/HANDOFF_INDEX.md#退款时的反馈)和 [#465 交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/465)。
+本机 9 项聚焦测试通过。中英文 128 次双报告对照中，120 次可比，8 次事件矛盾被拒。7 组 JSON 输出与旧版相同。见[本机对照](../项目源文件/HANDOFF_INDEX.md#退款时的反馈)和 [#466 交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/466)。
+
+[RPF-576](https://github.com/MyKr-YSteinsK/runproof/issues/465) 已能从网页定位[退款时的记录](../项目源文件/RUNBOOK.md#退款时的记录)。[产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50811813987/job/156811596338) 通过 1,220 项，[Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50811814104/job/156811597406) 缺 0 项。
 
 ## 社区工具
 
