@@ -2,6 +2,12 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 从原凭证查到单笔收据
+
+[只有原凭证时找操作编号](RUNBOOK.md#只有原凭证时找操作编号) · [RPF-579](https://github.com/MyKr-YSteinsK/runproof/issues/468)。本机 `.local/rpf-579/` 的 `original witness.json`、`report.json` 和 `unavailable.json` 来自同一合成会话。后者模拟调查时无法读取配置。`invalid.json` 是拒绝对照。
+
+依次对照 `before.json` 和 `final.json` 中的 `zh-CN-anchored`、`zh-CN-op1` 和 `zh-CN-id1`。首次实现展开了整份收据号，见 `investigation.log`。保留原断言后的结果见 `investigation-final.log`、`agent-final.log` 和 `chrome-final.log`。`compat.json` 汇总兼容结果，`historical.json` 记录指定上一版核验源码的对照，`delivery.json` 汇总主线验收。
+
 ## 配置提议与读回
 
 [查看配置进度](RUNBOOK.md#配置提议和实际效果) · [RPF-578](https://github.com/MyKr-YSteinsK/runproof/issues/467)。本机 `.local/rpf-578/` 的 `denied.json` 和 `approved.json` 展示读回相同但判定不同的两份材料。它们的提议有分歧，只能分开核验。要看同一条记录的前后进度，用 `only.json` 与 `approved.json`。

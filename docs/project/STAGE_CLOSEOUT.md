@@ -68,4 +68,6 @@ RPF-289 及之前的报告、彩排、历史候选和材料索引保留各自身
 
 [网页交接](https://github.com/MyKr-YSteinsK/runproof/issues/465)和[独立核验摘要](https://github.com/MyKr-YSteinsK/runproof/issues/466)均可区分重新规划、下一次观察与事后收据。
 
-[配置调查与交接](https://github.com/MyKr-YSteinsK/runproof/issues/467)可区分控制器判定、写入登记、工具返回和事后读回。相同的批准与登记记录下，一次调查读不到配置，另一次已确认生效，二者都保留原会话缺少工具返回的事实。下一步按[升级路线](UPGRADE_ROADMAP.md)检查只有原执行凭证时如何查到配置操作。跨仓写入、生产运行、参赛提交和发行仍由所有者决定。
+[配置调查与交接](https://github.com/MyKr-YSteinsK/runproof/issues/467)可区分控制器判定、写入登记、工具返回和事后读回。相同的批准与登记记录下，一次调查读不到配置，另一次已确认生效，二者都保留原会话缺少工具返回的事实。
+
+[原凭证离线核验](https://github.com/MyKr-YSteinsK/runproof/issues/468)可从整份摘要取得操作编号，再查收据并反查同一笔。配置执行时已有收据，后续调查仍可能读不到配置。下一步按[升级路线](UPGRADE_ROADMAP.md)检查配置后来被更改时如何判断。跨仓写入、生产运行、参赛提交和发行仍由所有者决定。

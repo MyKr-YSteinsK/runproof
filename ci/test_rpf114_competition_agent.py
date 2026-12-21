@@ -317,6 +317,50 @@ class AgentTests(unittest.TestCase):
         self.assertIn("VERIFIED_ANCHORED", anchored)
         self.assertNotIn("请原交接人", anchored)
 
+    def test_witness_summary_finds_both_operations_without_prior_ids(self):
+        _, raw = self.run_session()
+        witness = self.root / "original witness.json"
+        witness.write_bytes(raw)
+        modified = witness.stat().st_mtime_ns
+        session = json.loads(raw)["session"]
+        pin = sha256(raw).hexdigest()
+        for locale, header, readback, receipt_label in (
+            ("zh-CN", "执行时的记录，未查询当前业务状态", "执行时读回", "收据编号"),
+            ("en-US", "Execution records only. Current business state was not queried.", "Execution readback", "Receipt IDs"),
+        ):
+            for anchor in ((), ("--expected-sha256", pin)):
+                args = ("--summary", locale, *anchor)
+                code, summary = self.run_file_verifier(witness, *args)
+                self.assertEqual(code, 0)
+                self.assertIn("VERIFIED_ANCHORED" if anchor else "CONTENT_CHECKED_LOCAL", summary)
+                self.assertIn("NOT_ESTABLISHED", summary)
+                self.assertIn(header, summary)
+                self.assertEqual(summary.count(readback), 2)
+                self.assertIn("--operation", summary)
+                self.assertIn("--receipt", summary)
+                self.assertNotIn("COMMITTED", summary)
+                lines = summary.splitlines()
+                for contract, row in zip(session["candidates"], session["rounds"], strict=True):
+                    operation = contract["effect"]["operation_id"]
+                    receipt = row["after"]["receipts"][0]["receipt_id"]
+                    index, = [i for i, line in enumerate(lines) if line.endswith(" " + operation)]
+                    snapshot = lines[index + 1]
+                    self.assertTrue(snapshot.startswith("  " + readback))
+                    self.assertNotIn(receipt, summary)
+                    if anchor:
+                        found = lines[index].rsplit(" ", 1)[1]
+                        code, detail = self.run_file_verifier(witness, *args, "--operation", found)
+                        self.assertEqual(code, 0)
+                        self.assertNotIn(header, detail)
+                        line, = [s for s in detail.splitlines() if s.startswith(snapshot + " · " + receipt_label)]
+                        discovered = json.loads(line.split(receipt_label + " ")[1])
+                        self.assertEqual(discovered, receipt)
+                        code, reverse = self.run_file_verifier(witness, *args, "--receipt", discovered)
+                        self.assertEqual(code, 0)
+                        self.assertIn(lines[index], reverse.splitlines())
+                        self.assertIn(line, reverse.splitlines())
+        self.assertEqual((witness.read_bytes(), witness.stat().st_mtime_ns), (raw, modified))
+
     def test_witness_rejects_malformed_source_as_invalid_artifact(self):
         _, raw = self.run_session()
         for declared in (None, [], {}, {"agent.py": None}, {"agent.py": "f" * 63}, {"agent.py": "g" * 64}):

@@ -231,7 +231,7 @@ async function browserScratch(task) {
   const buildRelative = relative(local, build);
   assert.ok(buildRelative && !buildRelative.startsWith("..") && !isAbsolute(buildRelative), "the test serves a build under .local");
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
-  assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261", "rpf-576", "rpf-578",
+  assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261", "rpf-576", "rpf-578", "rpf-579",
     "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
     "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513", "rpf-516", "rpf-519", "rpf-520", "rpf-521", "rpf-522", "rpf-523", "rpf-524", "rpf-525", "rpf-530", "rpf-532", "rpf-533", "rpf-535", "rpf-539", "rpf-543", "rpf-544", "rpf-545", "rpf-546", "rpf-547", "rpf-551", "rpf-552", "rpf-553", "rpf-554", "rpf-555", "rpf-556", "rpf-557", "rpf-559", "rpf-561", "rpf-562", "rpf-563", "rpf-565", "rpf-569", "rpf-571", "rpf-572"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
@@ -3148,6 +3148,12 @@ test("completed-session handoff pairs the downloaded investigation and original 
   }
   const [refundOperation, configOperation] = report.data.summary.domains.map(domain => domain.operation);
   const [refundReceipt, configReceipt] = report.data.readings.map(reading => reading.snapshot.receipts[0].receipt_id);
+  assert.match(witnessOnly.stdout, /执行时的记录，未查询当前业务状态/);
+  assert.doesNotMatch(witnessOnly.stdout, /COMMITTED|调查报告读回/);
+  assert.ok(!witnessOnly.stdout.includes(refundReceipt) && !witnessOnly.stdout.includes(configReceipt));
+  const discovered = [...witnessOnly.stdout.matchAll(/操作编号 (\S+)\r?\n  执行时读回 · .*收据数 1/g)]
+    .map(([, operation]) => operation);
+  assert.deepEqual(discovered, [refundOperation, configOperation]);
   const focusedRefund = checkFocus(operationCheckCommand, { operation: refundOperation });
   assert.deepEqual([focusedRefund.exit, focusedRefund.stderr], [0, ""]);
   assert.match(focusedRefund.stdout, /\[WITNESS_MATCHED\]/);
@@ -3158,7 +3164,7 @@ test("completed-session handoff pairs the downloaded investigation and original 
   assert.ok(focusedConfig.stdout.includes(configOperation) && focusedConfig.stdout.includes(configReceipt));
   assert.match(focusedConfig.stdout, /Saved investigation readback · Readback unavailable/);
   assert.ok(!focusedConfig.stdout.includes(refundReceipt) && !focusedConfig.stdout.includes(refundOperation));
-  const focusedWitness = checkFocus(englishOperationCheck, { operation: configOperation, file: null });
+  const focusedWitness = checkFocus(englishOperationCheck, { operation: discovered[1], file: null });
   assert.deepEqual([focusedWitness.exit, focusedWitness.stderr], [0, ""]);
   assert.match(focusedWitness.stdout, /Write intent #\d+/);
   assert.ok(focusedWitness.stdout.includes(configReceipt));
@@ -3177,10 +3183,14 @@ test("completed-session handoff pairs the downloaded investigation and original 
   assert.ok(configFromReceipt.stdout.split(/\r?\n/).includes(`Matching receipt "${configReceipt}" · Execution readback`));
   assert.match(configFromReceipt.stdout, /Saved investigation readback · Readback unavailable/);
   assert.ok(configFromReceipt.stdout.includes(configOperation) && !configFromReceipt.stdout.includes(refundOperation));
-  const witnessFromReceipt = checkFocus(englishReceiptCheck, { receipt: configReceipt, file: null });
+  const discoveredReceipt = JSON.parse(focusedWitness.stdout.match(/Receipt IDs ("[^"]+")/)[1]);
+  assert.equal(discoveredReceipt, configReceipt);
+  const witnessFromReceipt = checkFocus(englishReceiptCheck, { receipt: discoveredReceipt, file: null });
   assert.deepEqual([witnessFromReceipt.exit, witnessFromReceipt.stderr], [0, ""]);
   assert.ok(witnessFromReceipt.stdout.split(/\r?\n/).includes(`Matching receipt "${configReceipt}" · Execution readback`));
   assert.doesNotMatch(witnessFromReceipt.stdout, /Saved investigation readback/);
+  assert.ok(witnessFromReceipt.stdout.includes(discovered[1]));
+  t.diagnostic("RPF-579 found both operations and traced the configuration receipt offline from the Witness alone");
   const wrongReceipt = checkFocus(receiptCheckCommand, { receipt: otherReport.data.readings[1].snapshot.receipts[0].receipt_id });
   assert.equal(wrongReceipt.exit, 3);
   assert.deepEqual(JSON.parse(wrongReceipt.stdout), { status: "REJECTED", reason: "RECEIPT_NOT_FOUND" });

@@ -60,6 +60,8 @@ SUMMARY_TEXT = {
         "write_intent": "Write intent",
         "not_recorded": "No matching record",
         "execution_readback": "Execution readback",
+        "witness_history": "Execution records only. Current business state was not queried.",
+        "witness_focus": "Use --operation with a full operation ID to see its receipt IDs. Use --receipt with a full receipt ID to find the operation.",
         "saved_readback": "Saved investigation readback",
         "no_execution_readback": "No verified readback recorded",
         "no_saved_readback": "Readback unavailable",
@@ -179,6 +181,8 @@ SUMMARY_TEXT = {
         "write_intent": "写入登记",
         "not_recorded": "无对应记录",
         "execution_readback": "执行时读回",
+        "witness_history": "以下是执行时的记录，未查询当前业务状态。",
+        "witness_focus": "用 --operation 和完整操作编号查看该笔收据编号。用 --receipt 和完整收据编号可反查对应操作。",
         "saved_readback": "调查报告读回",
         "no_execution_readback": "无已核验读回",
         "no_saved_readback": "未取得读回",
@@ -516,15 +520,28 @@ def _handoff_failure(locale, investigation=None, witness=None):
 
 def _witness_operation_lines(session, operation, text):
     candidates = session["candidates"]
-    index, = _operation_indices([contract["effect"]["operation_id"] for contract in candidates], operation)
-    domain = candidates[index]["candidate"]
-    key, field = STATE_FIELDS[domain]
-    snapshot = session["rounds"][index]["after"]
-    state = _snapshot_text(_snapshot_fields(snapshot, key, field), field, text, receipts=snapshot["receipts"])
-    return [f"{text[domain]} · {text['operation']} {operation}",
-            _operation_trace(session["events"], operation, index + 1, text),
-            *(_refund_input(session, text) if domain == "order" else _configuration_return(session, operation, text)),
-            f"  {text['execution_readback']} · {state}"]
+    operations = [contract["effect"]["operation_id"] for contract in candidates]
+    if operation is None:
+        yield text["witness_history"]
+    for index in _operation_indices(operations, operation):
+        domain = candidates[index]["candidate"]
+        key, field = STATE_FIELDS[domain]
+        snapshot = session["rounds"][index]["after"]
+        state = _snapshot_text(_snapshot_fields(snapshot, key, field), field, text,
+                               receipts=snapshot["receipts"] if operation is not None else None)
+        yield f"{text[domain]} · {text['operation']} {operations[index]}"
+        readback = f"  {text['execution_readback']} · {state}"
+        if operation is None:
+            yield readback
+            if domain == "order":
+                yield from _refund_input(session, text)
+        else:
+            yield _operation_trace(session["events"], operation, index + 1, text)
+            yield from (_refund_input(session, text) if domain == "order"
+                        else _configuration_return(session, operation, text))
+            yield readback
+    if operation is None:
+        yield text["witness_focus"]
 
 
 def _summary(result, locale, artifact, witness=None, operation=None, receipt=None):
@@ -545,10 +562,7 @@ def _summary(result, locale, artifact, witness=None, operation=None, receipt=Non
         operation, match = _receipt_focus(receipt, text, artifact)
         lines.append(match)
     if assessment is None:
-        if operation is not None:
-            lines.extend(_witness_operation_lines(artifact["session"], operation, text))
-        else:
-            lines.extend(_refund_input(artifact["session"], text))
+        lines.extend(_witness_operation_lines(artifact["session"], operation, text))
         return "\n".join([*lines, text["witness"]])
     session = artifact["session"]
     execution = {row["domain"]: row["after"] for row in session["rounds"]

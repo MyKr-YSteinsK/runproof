@@ -2,11 +2,11 @@
 
 **五个工具都同意，仍可能一起漏掉两笔。** 选 [CHECKOUT-71 的「少一批」](../项目源文件/RUNBOOK.md#核对五路回复)，五份回复只报 2 笔需要人工。补回第 1 批后，一笔保存同时有成功和回滚证据，另一笔复用了旧证据。实际有 4 笔需要人工。先保留原件，暂停有关写入。
 
-2026-12-21 · [RPF-578 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/467) 把[配置操作进度和实际效果](../项目源文件/RUNBOOK.md#配置提议和实际效果)分开显示。即使两次都查不到配置变化，也能看出控制器拒绝了哪次提议、哪次已经批准。工具没有返回记录时，先核对配置版本和收据，暂停重试。
+2026-12-21 · [RPF-579 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/468) 让只有原 Agent Witness 的接手人[从整份摘要查到单笔收据](../项目源文件/RUNBOOK.md#只有原凭证时找操作编号)。先看两笔操作编号、执行时状态和收据数，选中一笔再看收据号。文件核验没有查询当前业务状态。
 
-[本机对照](../项目源文件/HANDOFF_INDEX.md#配置提议与读回)覆盖 15 份合成报告。中英文交叉核验 450 次，278 次分别匹配两份单查结果，172 次因原记录不相容而拒绝。7 组 JSON 输出不变。本机 Chrome 通过 3 条交接流程，Edge 在页面打开前断连。主线结果见 [#467 交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/467)。
+[本机复核](../项目源文件/HANDOFF_INDEX.md#从原凭证查到单笔收据)通过 20 项 Python 测试和 3 条 Chrome 交接流程。36 条前后命令中，只有中英文、有无参考指纹的 4 份整份凭证摘要改变。原件、退出码和 6 份机器输出保持不变。主线结果见 [#468 交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/468)。
 
-[RPF-577](https://github.com/MyKr-YSteinsK/runproof/issues/466) 已能在[独立核验摘要](../项目源文件/RUNBOOK.md#从核验摘要读懂退款反馈)查看原退款反馈是否到达下一次观察。[产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50821396920/job/156844597263) 通过 1,221 项，[Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50821396984/job/156846857971) 缺 0 项。
+[RPF-578](https://github.com/MyKr-YSteinsK/runproof/issues/467) 已能分开查看[配置操作进度和实际效果](../项目源文件/RUNBOOK.md#配置提议和实际效果)。[产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50829038879/job/156871157969) 通过 1,225 项，[Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50829038847/job/156871158435) 缺 0 项。
 
 ## 社区工具
 
