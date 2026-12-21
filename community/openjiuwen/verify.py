@@ -172,6 +172,71 @@ def callback_comparisons(folder, base):
             and partial["events"][0]["persisting_flags"] == ["UNKNOWN"], "partial supplement")
 
 
+def callback_reports(folder, base):
+    script = "scripts/audit.py"
+    old, new = (folder / "examples" / name for name in ("callbacks.csv", "supplemented.csv"))
+    originals = old.read_bytes(), new.read_bytes()
+    path = base / "received report.json"
+    saved = run(folder, script, "--save-report", old, new, path, code=2)
+    raw = path.read_bytes()
+    digest = sha256(raw).hexdigest()
+    require(saved["status"] == "SAVED" and saved["report_sha256"] == digest
+            and json.loads(raw) == run(folder, script, "--compare", old, new, code=2), "report export")
+    for target in (path, old, new):
+        require(run(folder, script, "--save-report", old, new, target, code=3)["reason"] == "OUTPUT_EXISTS",
+                "refuse overwrite")
+
+    def check(*args, code=3, messages=()):
+        result = run(folder, script, "--check-report", old, new, path, *args, code=code, messages=messages)
+        require(result["writes_authorized"] is False, "report cannot authorize a retry")
+        return result
+
+    pin = ("--report-sha256", digest.upper())
+    match = check(*pin, "--summary", "zh-CN", code=2, messages=["文件指纹及报告内容均吻合", "新增疑点"])
+    require(match == dict(saved, status="MATCHED", pin_checked=True) and match["review_events"] == 3
+            and path.read_bytes() == raw, "matched report with unresolved events")
+    path.write_text(json.dumps(json.loads(raw), sort_keys=True, indent=2), encoding="utf-8")
+    require(check(*pin)["reason"] == "DIGEST_MISMATCH", "pin binds bytes")
+    formatted = check("--summary", "en-US", code=2, messages=["No file digest supplied"])
+    require(formatted == dict(match, pin_checked=False, report_sha256=sha256(path.read_bytes()).hexdigest()),
+            "format-only change")
+    require(check("--report-sha256", "bad")["status"] == "INVALID", "malformed pin")
+    stale = run(folder, script, "--compare", old, old, code=2)
+    path.write_bytes(json.dumps(stale).encode())
+    require(stale["review_events"] == 3 and check()["field"] == "after_sha256", "stale report")
+    changed = json.loads(raw)
+    changed["events"][2]["added_flags"].clear()
+    path.write_bytes(json.dumps(changed).encode())
+    error = check("--summary", "zh-CN", messages=["5, 6", "新增疑点", "暂停写入"])
+    require(error["reason"] == "EVENT_MISMATCH" and error["rows"] == [5, 6]
+            and error["field"] == "added_flags", "missing new risk")
+    report = json.loads(raw)
+    for edit in ({"events": report["events"][:-1]}, {"events": report["events"][::-1]},
+                 {"writes_authorized": 0}, {"writes_authorized": True}, {"untrusted": "private"}):
+        path.write_bytes(json.dumps(dict(report, **edit)).encode())
+        rejected = check("--report-sha256", sha256(path.read_bytes()).hexdigest())
+        require(rejected["status"] == "REJECTED" and "untrusted" not in str(rejected)
+                and "private" not in str(rejected), "digest alone cannot validate content")
+    for invalid in (b'{"status":"COMPARED",' + raw[1:], b'{"x":NaN}', b'[]', b'\xff', b'[' * 5000):
+        path.write_bytes(invalid)
+        require(check()["reason"] == "INVALID_REPORT", "invalid report")
+    path.write_bytes(b" " * (4 * 1024 * 1024) + raw)
+    require(check()["reason"] == "REPORT_UNREADABLE", "report limit")
+    missing = base / "missing.csv"
+    require(run(folder, script, "--check-report", old, new, missing, code=3)["reason"] == "REPORT_UNREADABLE"
+            and run(folder, script, "--check-report", missing, new, path, code=3)["reason"] == "BEFORE_UNREADABLE"
+            and run(folder, script, "--save-report", new, old, missing, code=3)["status"] == "INCOMPATIBLE"
+            and not missing.exists(), "missing or incompatible inputs")
+    require((old.read_bytes(), new.read_bytes()) == originals, "original CSV changed")
+    before, after, clean = base / "pending.csv", base / "resolved.csv", base / "clear.json"
+    before.write_bytes(b"source,event,payload,receipt\ns,e,p,?\n")
+    after.write_bytes(before.read_bytes().replace(b"?", b"R"))
+    run(folder, script, "--save-report", before, after, clean)
+    clear = run(folder, script, "--check-report", before, after, clean)
+    require(clear["status"] == "MATCHED" and clear["review_events"] == 0
+            and clear["writes_authorized"] is False, "clear report")
+
+
 def examples(base):
     def asset(name):
         slug = "runproof-" + name
@@ -209,6 +274,7 @@ def examples(base):
 
     callback_examples(asset("callback-audit"), base / "synthetic.csv")
     callback_comparisons(asset("callback-audit"), base)
+    callback_reports(asset("callback-audit"), base)
 
     skill = asset("skill-preflight") / "skills/check-skill-folder"
     def check(folder, code):

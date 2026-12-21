@@ -11,6 +11,7 @@ import sys
 
 TOKEN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 LIMIT = 1024 * 1024
+REPORT_LIMIT = 4 * LIMIT
 
 
 def parse_rows(data):
@@ -190,12 +191,162 @@ def summary(report, zh):
            "Delivery counts cannot establish execution counts. This check never authorizes a retry.")
 
 
-def read_csv(filename):
+def read_file(filename, limit=LIMIT):
     path = Path(filename)
     if path.is_symlink() or not path.is_file():
         raise ValueError
     with path.open("rb") as stream:
-        return stream.read(LIMIT + 1)
+        data = stream.read(limit + 1)
+    if len(data) > limit:
+        raise ValueError
+    return data
+
+
+def unique_fields(pairs):
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise ValueError
+    return obj
+
+
+def reject_number(value):
+    raise ValueError
+
+
+def same_value(expected, actual):
+    # JSON true and 1 compare equal in Python, including inside a list.
+    if type(actual) is not type(expected):
+        return False
+    if isinstance(expected, list):
+        return len(expected) == len(actual) and all(same_value(x, y) for x, y in zip(expected, actual))
+    if isinstance(expected, dict):
+        return expected.keys() == actual.keys() and all(same_value(v, actual[k]) for k, v in expected.items())
+    return expected == actual
+
+
+def difference(expected, received):
+    # Only name fields and rows taken from our own reconstruction.
+    if not isinstance(received, dict):
+        return {"reason": "INVALID_REPORT"}
+    for key, value in expected.items():
+        actual = received.get(key)
+        if key == "events" and isinstance(actual, list):
+            for index, event in enumerate(value):
+                other = actual[index] if index < len(actual) else None
+                if not same_value(event, other):
+                    field = "events"
+                    if isinstance(other, dict):
+                        field = next((k for k, v in event.items() if not same_value(v, other.get(k))), "events")
+                    return {"reason": "EVENT_MISMATCH", "event": index + 1, "rows": event["rows"], "field": field}
+            if len(actual) == len(value):
+                continue
+        if not same_value(value, actual):
+            return {"reason": "FIELD_MISMATCH", "field": key}
+    if expected.keys() != received.keys():
+        return {"reason": "EXTRA_FIELDS"}
+    return None
+
+
+def report_action(expected, filename, save, pin):
+    if save:
+        raw = (json.dumps(expected, separators=(",", ":")) + "\n").encode("utf-8")
+        try:
+            with Path(filename).open("xb") as stream:
+                stream.write(raw)
+        except FileExistsError:
+            return {"reason": "OUTPUT_EXISTS"}
+        except (OSError, ValueError):
+            return {"reason": "SAVE_FAILED"}
+    else:
+        try:
+            raw = read_file(filename, REPORT_LIMIT)
+        except (OSError, ValueError):
+            return {"reason": "REPORT_UNREADABLE"}
+    digest = hashlib.sha256(raw).hexdigest()
+    if not save:
+        if pin is not None and digest != pin:
+            return {"reason": "DIGEST_MISMATCH"}
+        try:
+            received = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=unique_fields,
+                                  parse_float=reject_number, parse_constant=reject_number)
+        except (ValueError, RecursionError):
+            return {"reason": "INVALID_REPORT"}
+        mismatch = difference(expected, received)
+        if mismatch:
+            return mismatch
+    return {"status": "SAVED" if save else "MATCHED", "report_sha256": digest,
+            "pin_checked": pin is not None, "review_events": expected["review_events"]}
+
+
+def report_summary(result, zh):
+    if "reason" not in result:
+        if result["status"] == "SAVED":
+            yield "已另存报告。" if zh else "Report saved."
+        elif result["pin_checked"]:
+            yield "文件指纹及报告内容均吻合。" if zh else "File digest and report contents match."
+        else:
+            yield "报告内容吻合。未指定报告指纹。" if zh else "Report contents match. No file digest supplied."
+        yield "SHA-256 " + result["report_sha256"]
+        return
+    messages = {
+        "OUTPUT_EXISTS": ("目标已存在，请另选新文件名。", "Target exists. Choose a new file name."),
+        "SAVE_FAILED": ("未能完成保存，请检查目标文件。", "Save failed. Check the target file."),
+        "BEFORE_UNREADABLE": ("请检查补件前的原表。", "Check the original CSV before supplementation."),
+        "AFTER_UNREADABLE": ("请检查补件后的新表。", "Check the updated CSV."),
+        "REPORT_UNREADABLE": ("请检查报告路径与 4 MiB 大小限制。", "Check the report path and 4 MiB limit."),
+        "DIGEST_MISMATCH": ("报告文件指纹不符。", "Report file digest mismatch."),
+        "INVALID_REPORT": ("报告格式无效。", "Invalid report format."),
+        "EXTRA_FIELDS": ("报告有额外字段。", "Report contains extra fields."),
+        "FIELD_MISMATCH": ("报告字段不符", "Report field mismatch"),
+        "EVENT_MISMATCH": ("报告与重算不符，核对数据行", "Event mismatch. Check data rows"),
+    }
+    detail = messages[result["reason"]][0 if zh else 1]
+    if "rows" in result:
+        detail += " " + ", ".join(map(str, result["rows"]))
+    if "field" in result:
+        titles = {"before_sha256": "补件前的原表指纹", "after_sha256": "补件后的新表指纹",
+                  "added_flags": "新增疑点", "persisting_flags": "持续疑点", "cleared_flags": "消失的疑点",
+                  "flags": "当前疑点", "events": "事件清单", "rows": "通知行", "filled_rows": "补件行",
+                  "review_events": "待查事件数", "previous_review_events": "原待查事件数",
+                  "unknown_rows": "凭证未确认行", "receipt_groups": "凭证分组", "payload_groups": "内容分组",
+                  "shared_receipts": "跨事件共用凭证", "distinct_receipts": "不同凭证数",
+                  "delivery": "投递情况", "status": "报告状态", "writes_authorized": "写入授权"}
+        detail += " · " + (titles[result["field"]] if zh else result["field"])
+    yield detail
+    yield "保留原件，暂停写入。不要采信这份报告。" if zh else "Keep originals. Pause writes. Do not rely on this report."
+
+
+def handle_report(args, locale):
+    save = args[0] == "--save-report"
+    pin = None
+    if not save and len(args) == 6 and args[4] == "--report-sha256" and re.fullmatch("[a-fA-F0-9]{64}", args[5]):
+        pin = args[5].lower()
+        args = args[:4]
+    if len(args) != 4 or args[3].startswith("--"):
+        raise ValueError
+    tables = []
+    for path, reason in zip(args[1:3], ("BEFORE_UNREADABLE", "AFTER_UNREADABLE")):
+        try:
+            tables.append(read_file(path))
+        except (OSError, ValueError):
+            result = {"status": "REJECTED", "reason": reason, "writes_authorized": False}
+            if locale:
+                print("\n".join(report_summary(result, locale == "zh-CN")), file=sys.stderr)
+            return result
+    expected = compare(*tables)
+    if expected["status"] == "INCOMPATIBLE":
+        if locale:
+            print("\n".join(comparison_summary(expected, locale == "zh-CN")), file=sys.stderr)
+        return expected
+    action = report_action(expected, args[3], save, pin)
+    result = {"status": "REJECTED", "before_sha256": expected["before_sha256"],
+              "after_sha256": expected["after_sha256"], "writes_authorized": False, **action}
+    if locale:
+        zh = locale == "zh-CN"
+        print("\n".join(report_summary(result, zh)), file=sys.stderr)
+        if "reason" not in result:
+            print("\n".join(summary(expected, zh)), file=sys.stderr)
+    return result
 
 
 def main(args):
@@ -204,10 +355,16 @@ def main(args):
         if len(args) >= 3 and args[-2] == "--summary" and args[-1] in ("zh-CN", "en-US"):
             locale = args[-1]
             args = args[:-2]
+        if args and args[0] in ("--check-report", "--save-report"):
+            result = handle_report(args, locale)
+            print(json.dumps(result, separators=(",", ":")))
+            if result["status"] not in ("SAVED", "MATCHED"):
+                return 3
+            return 2 if result["review_events"] else 0
         if len(args) == 3 and args[0] == "--compare":
-            report = compare(read_csv(args[1]), read_csv(args[2]))
+            report = compare(read_file(args[1]), read_file(args[2]))
         elif len(args) == 1 and args[0] != "--compare":
-            report = audit(read_csv(args[0]))
+            report = audit(read_file(args[0]))
         else:
             raise ValueError
     except (OSError, ValueError, csv.Error):

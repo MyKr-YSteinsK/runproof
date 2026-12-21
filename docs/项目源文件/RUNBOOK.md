@@ -2367,6 +2367,22 @@ $LASTEXITCODE
 
 只有原表中的问号可以补成凭证。原有凭证被撤回或替换、增删行、来源或内容变化时，工具拒绝把新表当作补件，退出 3。先确认文件顺序和提示的位置。新增通知单独核对。可见字段完全相同的记录无法据此区分身份。退出 0 只说明当前表内未见这些疑点，不能据此重试。
 
+### 复核收到的退款通知报告
+
+从仓库根目录运行。先确认两份脱敏原表的来源及顺序。接收人直接指定收到的完整 JSON 文件，保留原件。自行演练时，可先用[另存命令](../../community/openjiuwen/README.md#复核同事的报告)生成样例报告。保存回执只记录指纹和待查数，不能代替完整报告。
+
+```powershell
+$skill = 'community/openjiuwen/runproof-callback-audit'
+$reportFile = Read-Host '输入收到的报告文件路径，不加引号'
+& $py -I -S -B -X utf8 "$skill/scripts/audit.py" --check-report "$skill/examples/callbacks.csv" "$skill/examples/supplemented.csv" $reportFile --summary zh-CN
+$LASTEXITCODE
+```
+
+若另有可信渠道给出的报告指纹，在 `--summary` 前加 `--report-sha256` 和该值。默认忽略 JSON 排版差异，指定指纹后还要求原始字节吻合。两份 CSV 始终按原始字节核对。
+
+- 样例显示 `MATCHED`，退出 2。内容吻合，第 5、6 行凭证不同，仍需人工核对。退出 0 仅表示清单内未见疑点。两种结果都不能批准再次退款。
+- 退出 3 时暂停采信。先找齐原件，检查是否拿错补件版本。若提示第 5、6 行新增疑点不符，按原始流水核对两张凭证。即使报告总数也是 3，也不能据此放行。
+
 ## 快速校验
 
 按修改选取，在仓库根运行。先按[环境](#环境)设置 `$py`。下列命令各自独立。Web、Java 与 Golden Demo 需要对应依赖。按任务选择输出目录，避免覆盖已有产物。

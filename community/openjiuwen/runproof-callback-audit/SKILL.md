@@ -1,9 +1,9 @@
 ---
 name: runproof-callback-audit
-description: 收到重复 webhook、退款回调或发货通知时，用脱敏清单排查重复投递、凭证复用和疑似重复执行。对照两次交班，定位补入凭证后新增和持续的疑点，拒绝把删行或改写旧凭证当成补齐。仅离线核对，不批准补发。Audit webhook redelivery and compare receipt updates.
+description: 收到重复 webhook、退款回调或发货通知时，用脱敏清单排查重复投递、凭证复用和疑似重复执行。对照两次交班，核对补件变化，用原表复核他人的调查报告。离线运行，不批准补发。Audit webhook redelivery and verify receipt comparison reports.
 license: Apache-2.0
 metadata:
-  version: "1.2.0"
+  version: "1.3.0"
 ---
 
 # 收到两次通知，真的退了两次钱吗？
@@ -50,3 +50,21 @@ python -I -S -B -X utf8 scripts/audit.py --compare examples/callbacks.csv exampl
 - 核对 `before_sha256` 和 `after_sha256` 与分别保全的文件指纹。只允许把原有的 `?` 补为凭证，允许部分补齐或无变化。相同字段无法证明两条通知的个体身份或先后时间。
 - 先列出 `filled_rows` 和仍未确认的 `unknown_rows`。逐个事件报告新增 `added_flags`、持续 `persisting_flags` 及消失 `cleared_flags` 的疑点。检查其他事件是否因凭证共用而受影响。退出 2 时继续暂停相关写入。
 - 增删行、改变来源、事件、内容或已有凭证时返回 `INCOMPATIBLE` 和退出 3。按行数或首个不符位置核对原件及顺序。新增通知另做单表核对。无效输入返回 `INVALID` 和退出 3。两种情况都不能报告疑点已处理。
+
+## 交接和复核双表报告
+
+发送方只在用户要求保存时，指定一个不存在的新文件。成功时返回 `SAVED` 和 `report_sha256`。文件里是完整的 `COMPARED` 报告，终端返回的保存回执不能代替报告。已有文件不会被覆盖。
+
+```sh
+python -I -S -B -X utf8 scripts/audit.py --save-report examples/callbacks.csv examples/supplemented.csv report.json --summary zh-CN
+```
+
+接收方保留收到的文件，独立确认两份原表和顺序，直接运行下方只读命令。不要先生成一份同名文件。可在 `--summary` 前加 `--report-sha256` 和经可信渠道单独取得的 64 位十六进制指纹。
+
+```sh
+python -I -S -B -X utf8 scripts/audit.py --check-report examples/callbacks.csv examples/supplemented.csv report.json --summary zh-CN
+```
+
+- 只在 `MATCHED` 时报告内容吻合。样例仍有 3 个待查事件，退出 2，保持暂停写入。摘要中的疑点来自两份表的重算。没有疑点时退出 0，仍不批准重试。
+- 报告限 4 MiB UTF-8 JSON。按字段、类型和数组顺序比较，允许空白和对象键顺序不同。只有 `pin_checked` 为真且核对成功时才能说报告文件指纹也吻合。内容一致不能证明签发者、清单完整性或真实执行次数。
+- 退出 3 时拒收。先检查缺少的材料或文件指纹，再按提示核对首个不符字段和原表行号。行号来自重算，不能据此推定是谁改动了报告。原表指纹不同也可能是换行或编码变化，先找回对应版本。

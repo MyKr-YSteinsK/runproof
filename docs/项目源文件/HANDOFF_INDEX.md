@@ -4,6 +4,8 @@
 
 ## 社区独立包
 
+[重复回调核对 1.3.0](RUNBOOK.md#复核收到的退款通知报告) · [RPF-575](https://github.com/MyKr-YSteinsK/runproof/issues/464)。本机 `.local/rpf-575/` 的 `baseline.json`、`installed.json` 和 `public-cases.json` 对照同为 3 个待查事件的正确、过期、漏报三份报告。`boundary.json` 记录 93 次删改和 4,096 行交接，`source-matrix.json`、`zip-matrix.json` 比对 1.2.0，`delivery.json` 汇总下载与主线检查。平台送审另计。
+
 [重复回调核对 1.2.0](RUNBOOK.md#对照两次退款通知清单) · [RPF-574](https://github.com/MyKr-YSteinsK/runproof/issues/463)。本机 `.local/rpf-574/` 的 `baseline.json` 与 `final.json` 分别记录只看新表、同时核对两表的命令与结果。先查 `same`、`replace`、`delete`，再看 `different` 和 `reuse`。源码与包内脚本的组合结果见 `source-matrix.json` 与 `received-matrix.json`。
 
 [重复回调核对 1.1.0](RUNBOOK.md#按通知行核对退款凭证) · [RPF-573](https://github.com/MyKr-YSteinsK/runproof/issues/462)。本机 `.local/rpf-573/` 的 `before.json` 和 `final.json` 保存通知位置与主项目读回的分开对照。查看 `left`、`right`，原先相同的疑点列表现在可分辨缺凭证和共用凭证的具体行。`source-matrix.json` 记录组合数和上限报告大小。
