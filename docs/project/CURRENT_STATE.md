@@ -2,11 +2,11 @@
 
 **五个工具都同意，仍可能一起漏掉两笔。** 选 [CHECKOUT-71 的「少一批」](../项目源文件/RUNBOOK.md#核对五路回复)，五份回复只报 2 笔需要人工。补回第 1 批后，一笔保存同时有成功和回滚证据，另一笔复用了旧证据。实际有 4 笔需要人工。先保留原件，暂停有关写入。
 
-2026-12-21 · [RPF-577 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/466) 让[独立核验摘要](../项目源文件/RUNBOOK.md#从核验摘要读懂退款反馈)直接说明原退款反馈是否到达下一次 Agent 观察。两份调查即使收据相同，也分别展示各自记录。缺观察或内容不符时暂停写入，转人工核查。
+2026-12-21 · [RPF-578 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/467) 把[配置操作进度和实际效果](../项目源文件/RUNBOOK.md#配置提议和实际效果)分开显示。即使两次都查不到配置变化，也能看出控制器拒绝了哪次提议、哪次已经批准。工具没有返回记录时，先核对配置版本和收据，暂停重试。
 
-首次产品检查发现新增提示打断了原有的读回对照。提示移到该段之后，本机 11 项聚焦测试通过。中英文 128 次双报告对照中，120 次可比，8 次事件矛盾被拒。7 组 JSON 输出与旧版相同。见[本机对照](../项目源文件/HANDOFF_INDEX.md#退款时的反馈)和 [#466 交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/466)。
+[本机对照](../项目源文件/HANDOFF_INDEX.md#配置提议与读回)覆盖 15 份合成报告。中英文交叉核验 450 次，278 次分别匹配两份单查结果，172 次因原记录不相容而拒绝。7 组 JSON 输出不变。本机 Chrome 通过 3 条交接流程，Edge 在页面打开前断连。主线结果见 [#467 交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/467)。
 
-[RPF-576](https://github.com/MyKr-YSteinsK/runproof/issues/465) 已能从网页定位[退款时的记录](../项目源文件/RUNBOOK.md#退款时的记录)。[产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50811813987/job/156811596338) 通过 1,220 项，[Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50811814104/job/156811597406) 缺 0 项。
+[RPF-577](https://github.com/MyKr-YSteinsK/runproof/issues/466) 已能在[独立核验摘要](../项目源文件/RUNBOOK.md#从核验摘要读懂退款反馈)查看原退款反馈是否到达下一次观察。[产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50821396920/job/156844597263) 通过 1,221 项，[Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50821396984/job/156846857971) 缺 0 项。
 
 ## 社区工具
 

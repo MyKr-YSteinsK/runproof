@@ -1679,6 +1679,67 @@ class InvestigationTests(unittest.TestCase):
         self.assertNotIn(matched.encode(), conflict.stderr)
         self.assertEqual(original, {path: path.read_bytes() for path in original})
 
+    def test_configuration_comparison_keeps_decisions_separate_from_business_effects(self):
+        owner, ident = session()
+        report = read_owner(owner, ident)["report"]
+        refund, config = report["readings"]
+        folder = Path(self.enterContext(TemporaryDirectory(prefix="config-progress-", dir=ROOT.parent)))
+
+        def save(name, end, rejected=False, confirmed=False):
+            def edit(copy):
+                source = copy["session"]
+                source.update(status="RUNNING", events=source["events"][:end], rounds=source["rounds"][:1])
+                if rejected:
+                    source["events"][10]["data"]["intent"]["arguments"]["operation_id"] = "foreign"
+                    if end == 12:
+                        source["events"][11]["data"]["verdict"] = "INTENT_REJECTED"
+                if not confirmed:
+                    copy["readings"][1]["snapshot"] = report["summary"]["domains"][1]["before"]
+            path = folder / (name + ".json")
+            path.write_bytes(canonical(revised(report, edit)))
+            return path
+
+        proposed, approved = save("proposed", 11), save("approved", 12)
+        pending, refused = save("pending", 11, True), save("refused", 12, True)
+        registered, returned = save("registered", 13), save("returned", 14)
+        applied = save("applied", 13, confirmed=True)
+        original = owner_file_facts(folder)
+
+        def compare(left, right, *args):
+            process = self.run_file_verifier(left, "--compare", right, "--summary", "en-US", *args)
+            self.assertEqual((process.returncode, process.stderr), (0, b""))
+            return process.stdout.decode("utf-8")
+
+        missing = "Controller decision No matching record"
+        accepted = "Controller decision #12 [APPROVED]"
+        rejected = "Controller decision #12 [INTENT_REJECTED]"
+        no_return = "No tool return recorded after configuration write intent #13"
+        for left, right, a, b in (
+            (proposed, approved, missing, accepted), (approved, proposed, accepted, missing),
+            (pending, refused, missing, rejected), (registered, returned, no_return, "Configuration tool returned #14"),
+        ):
+            text = compare(left, right).split("Configuration · Operation ")[1]
+            self.assertEqual(text.count("[NO_EFFECT_OBSERVED]"), 2)
+            self.assertIn("Saved business state and receipt records agree", text)
+            first, second = text.split("Report B · ", 1)
+            self.assertIn(a, first)
+            self.assertNotIn(b, first)
+            self.assertIn(b, second)
+            self.assertNotIn(a, second)
+            self.assertNotIn("foreign", text)
+        changed = compare(registered, applied, "--receipt", config["snapshot"]["receipts"][0]["receipt_id"])
+        self.assertEqual(changed.count(no_return), 2)
+        self.assertIn("[NO_EFFECT_OBSERVED]", changed)
+        self.assertIn("[COMMITTED]", changed)
+        self.assertNotIn("refund feedback", changed)
+        self.assertNotIn(accepted, compare(approved, registered, "--operation", refund["operation"]))
+        self.assertIn("配置工具已返回 #14", self.file_summary(returned, "zh-CN"))
+        mismatch = self.run_file_verifier(approved, "--compare", refused, "--summary", "en-US")
+        self.assertEqual(mismatch.returncode, 3)
+        self.assertEqual(json.loads(mismatch.stdout)["reason"], "REPORT_PAIR_MISMATCH")
+        self.assertNotIn(accepted.encode(), mismatch.stderr)
+        self.assertEqual(owner_file_facts(folder), original)
+
     def test_file_operation_focus_binds_full_ids_and_preserves_review_guidance(self):
         owner, ident = session()
         other, other_id = session()

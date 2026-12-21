@@ -49,6 +49,8 @@ SUMMARY_TEXT = {
         "refund_lookup": "Authority readback",
         "refund_feedback": "Verified refund feedback",
         "refund_replan": "Replanning started",
+        "ops_return": "Configuration tool returned #{seq}. Check the state and receipts to confirm the effect.",
+        "ops_no_return": "No tool return recorded after configuration write intent #{seq}. Check the state and receipts.",
         "refund_not_started": "No refund write intent recorded. A later receipt cannot establish what the Agent saw.",
         "refund_unseen": "No next observation recorded. A later receipt cannot establish what the Agent saw. Request manual review before any further write.",
         "refund_seen": "Agent observation #{seq} matches the verified refund feedback.",
@@ -166,6 +168,8 @@ SUMMARY_TEXT = {
         "refund_lookup": "权威只读查询",
         "refund_feedback": "已核验的退款反馈",
         "refund_replan": "开始重新规划",
+        "ops_return": "配置工具已返回 #{seq}。是否生效请核对配置状态和收据。",
+        "ops_no_return": "配置写入登记 #{seq} 后未见工具返回记录。请核对配置状态和收据。",
         "refund_not_started": "原会话未记录退款写入意图。事后收据不能证明当时 Agent 看到了结果。",
         "refund_unseen": "没有记录下一次 Agent 观察。事后收据不能证明当时 Agent 看到了结果。请暂停写入，转人工核查。",
         "refund_seen": "第 #{seq} 条 Agent 观察与已核验反馈相符。",
@@ -386,6 +390,20 @@ def _operation_trace(events, operation, step, text):
             f"{text['decision']} {decision} · {text['write_intent']} {write}")
 
 
+def _configuration_return(session, operation, text):
+    # A missing response does not establish a failed write, even if the saved trace ends at the intent.
+    events = session["events"]
+    for index, event in enumerate(events):
+        if event["kind"] != "WRITE_INTENT" or event["data"]["action_id"] != operation:
+            continue
+        if index + 1 < len(events):
+            following = events[index + 1]
+            if following["kind"] == "OPS_EFFECT" and following["data"]["action_id"] == operation:
+                return ["  " + text["ops_return"].format(seq=following["seq"])]
+        return ["  " + text["ops_no_return"].format(seq=event["seq"])]
+    return []
+
+
 def _refund_input(session, text):
     """Only the verified event chain can establish what reached the next observation."""
     events = session["events"]
@@ -505,7 +523,7 @@ def _witness_operation_lines(session, operation, text):
     state = _snapshot_text(_snapshot_fields(snapshot, key, field), field, text, receipts=snapshot["receipts"])
     return [f"{text[domain]} · {text['operation']} {operation}",
             _operation_trace(session["events"], operation, index + 1, text),
-            *(_refund_input(session, text) if domain == "order" else []),
+            *(_refund_input(session, text) if domain == "order" else _configuration_return(session, operation, text)),
             f"  {text['execution_readback']} · {state}"]
 
 
@@ -554,6 +572,8 @@ def _summary(result, locale, artifact, witness=None, operation=None, receipt=Non
             lines.append(f"  {text['gaps']} · {gaps}")
         if domain["domain"] == "order":
             lines.extend(_refund_input(session, text))
+        elif domain["domain"] == "ops":
+            lines.extend(_configuration_return(session, operation_id, text))
     completion = assessment["task_completion"]
     action = assessment["next"]
     if witness is None:
@@ -720,6 +740,10 @@ def _comparison_summary(result, locale, file_relation, first_report, second_repo
             if domain == "order":
                 # The saved readbacks can agree even when only one trace reached the next observation.
                 lines.extend("  " + line for line in _refund_input(report["session"], text))
+            elif domain == "ops":
+                session = report["session"]
+                lines.append("  " + _operation_trace(session["events"], row["operation"], index + 1, text))
+                lines.extend("  " + line for line in _configuration_return(session, row["operation"], text))
         outcome = text[row["status"]]
         if row["changes"]:
             outcome += f" · {_changes_text(row['changes'], text)}"

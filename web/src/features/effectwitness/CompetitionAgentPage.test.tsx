@@ -1120,6 +1120,83 @@ it("rejects unreadable, oversized, outdated and wrong-source local files", async
   await expect(readHandoffInvestigation(mismatch.file, mismatch.digest, current)).rejects.toThrow("HANDOFF_REPORT_SOURCE");
 });
 
+function configReport(end: number, verdict = "APPROVED") {
+  const { original } = handoffReports();
+  const events = refundPrefix(10).session.events;
+  const action_id = "config-1";
+  const intent = { action_id, tool: "apply_config", candidate_id: "ops", input_feedback_sha256: "c".repeat(64) };
+  events.push(
+    { seq: 11, kind: "AGENT_INTENT", origin: "agent", data: { intent }, sha256: "a".repeat(64) },
+    { seq: 12, kind: "GATE_DECISION", origin: "controller", data: { step: 2, verdict }, sha256: "b".repeat(64) },
+    { seq: 13, kind: "WRITE_INTENT", origin: "controller", data: { action_id }, sha256: "c".repeat(64) },
+    { seq: 14, kind: "OPS_EFFECT", origin: "tool", data: { action_id, status: "RETURNED" }, sha256: "d".repeat(64) },
+  );
+  original.session.events = events.slice(0, end);
+  return original;
+}
+
+it("separates configuration proposals, refusals and approvals with identical business readbacks", () => {
+  const label = (_: string, en: string) => en;
+  for (const [report, clue] of [
+    [configReport(10), "No matching configuration proposal recorded"],
+    [configReport(11), "Configuration proposal #11 · No matching decision recorded"],
+    [configReport(12, "INTENT_REJECTED"), "Controller refused #12 [INTENT_REJECTED]"],
+    [configReport(12), "Controller approved #12 · No write intent recorded"],
+    [configReport(13), "Write intent #13 · No tool return recorded"],
+    [configReport(14), "Write intent #13 · Tool returned #14"],
+  ] as const) {
+    const view = renderToStaticMarkup(<InvestigationEvidence report={report} label={label} />);
+    const note = renderToStaticMarkup(<ManualHandoff report={report} label={label} hash={"a".repeat(64)} />);
+    for (const text of [view, note]) {
+      expect(text).toContain(clue);
+      expect(text).toContain("NO_EFFECT_OBSERVED");
+      expect(text).toContain("Approval or a tool return alone cannot confirm the effect");
+    }
+  }
+});
+
+it("keeps the configuration decision inside the original report and operation", () => {
+  const report = configReport(14);
+  const events = report.session.events;
+  const render = () => renderToStaticMarkup(<InvestigationEvidence report={report} label={zh => zh} />);
+  expect(render()).toContain("工具已返回 #14");
+  events[13].data.action_id = "other";
+  expect(render()).not.toContain("工具已返回 #14");
+  events[12].data.action_id = "other";
+  expect(render()).toContain("未见写入登记");
+  events[11].data.verdict = "PRIVATE";
+  expect(render()).toContain("判定需核查");
+  expect(render()).not.toMatch(/PRIVATE|控制器批准|控制器拒绝/);
+  events[11].data.verdict = "APPROVED";
+  events[11].data.step = 1;
+  expect(render()).toContain("未见对应判定");
+  events[11].data.step = 2;
+  events[11].seq = 15;
+  expect(render()).not.toContain("控制器批准");
+  events[11].seq = 12;
+  events[10].data.intent!.action_id = "other";
+  expect(render()).toContain("未见这笔配置的提议记录");
+  report.schema = "runproof-agent-investigation/v1";
+  expect(render()).not.toContain("原会话进度");
+});
+
+it("compares configuration progress in either order without claiming the readbacks differ", () => {
+  const pending = configReport(11), approved = configReport(12);
+  for (const [a, b] of [[pending, approved], [approved, pending]]) {
+    const label = (_: string, en: string) => en;
+    const comparison = renderToStaticMarkup(<HandoffBusinessDifferences original={a} current={b} label={label} />);
+    const note = renderToStaticMarkup(<ManualHandoff report={b} previous={{ report: a, hash: "a".repeat(64) }}
+      hash={"b".repeat(64)} origin="http://127.0.0.1:4187" label={label} />);
+    for (const text of [comparison, note]) {
+      expect(text.match(/Controller approved #12/g)).toHaveLength(1);
+      expect(text.match(/No matching decision recorded/g)).toHaveLength(1);
+      expect(text.indexOf("No matching decision recorded") < text.indexOf("Controller approved #12")).toBe(a === pending);
+    }
+    expect(comparison).toContain("Records differ");
+    expect(comparison).not.toContain("Readbacks differ");
+  }
+});
+
 it("compares matching operations and shows a changed receipt even when the count and ID match", () => {
   const { original, current } = handoffReports();
   const markup = renderToStaticMarkup(<HandoffBusinessDifferences original={original} current={current} label={(_, en) => en} />);

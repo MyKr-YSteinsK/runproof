@@ -66,4 +66,6 @@ RPF-289 及之前的报告、彩排、历史候选和材料索引保留各自身
 
 [重复回调复核](https://github.com/MyKr-YSteinsK/runproof/issues/462)能定位凭证未确认或复用的通知行。[补件前后对照](https://github.com/MyKr-YSteinsK/runproof/issues/463)能区分补齐、改写旧凭证和删行。[接手人复核](https://github.com/MyKr-YSteinsK/runproof/issues/464)能识别错表与漏报。清单本身无法证明实际退款次数。
 
-[网页交接](https://github.com/MyKr-YSteinsK/runproof/issues/465)和[独立核验摘要](https://github.com/MyKr-YSteinsK/runproof/issues/466)均可区分重新规划、下一次观察与事后收据。下一步按[升级路线](UPGRADE_ROADMAP.md)检查收到反馈后的配置提议，能否分清提议、获准和实际生效。跨仓写入、生产运行、参赛提交和发行仍由所有者决定。
+[网页交接](https://github.com/MyKr-YSteinsK/runproof/issues/465)和[独立核验摘要](https://github.com/MyKr-YSteinsK/runproof/issues/466)均可区分重新规划、下一次观察与事后收据。
+
+[配置调查与交接](https://github.com/MyKr-YSteinsK/runproof/issues/467)可区分控制器判定、写入登记、工具返回和事后读回。相同的批准与登记记录下，一次调查读不到配置，另一次已确认生效，二者都保留原会话缺少工具返回的事实。下一步按[升级路线](UPGRADE_ROADMAP.md)检查只有原执行凭证时如何查到配置操作。跨仓写入、生产运行、参赛提交和发行仍由所有者决定。

@@ -7,6 +7,7 @@ import { ConfigSaveVerification } from "./ConfigSaveVerification";
 import { CopyVerificationCommand } from "./CopyVerificationCommand";
 import { HandoffSummary } from "./HandoffSummary";
 import { refundObservation } from "./refundObservation";
+import { configurationProgress } from "./configurationProgress";
 import { downloadEvidence } from "./evidenceDownload";
 import {
   AgentLookupFailure, agentApi, agentExportAvailability, agentMode, investigationSchema, mayStart,
@@ -683,6 +684,8 @@ function handoffReadbackLines(report: AgentInvestigation, label: Label) {
     }
     const trace = domain.domain === "order" && domain.operation && refundObservation(report, domain.operation, label);
     if (trace) parts.push(label("原会话", "Original session"), trace.path, trace.conclusion, trace.warning);
+    const progress = domain.domain === "ops" && domain.operation && configurationProgress(report, domain.operation, label);
+    if (progress) parts.push(label("原会话", "Original session"), progress, label(...configEffectReminder));
     return parts.join(" · ").replace(/[\r\n\u2028\u2029]+/g, " / ");
   });
 }
@@ -838,6 +841,11 @@ function receiptDetails(snapshot: Snapshot | undefined, domain: string, label: L
   }).sort().join("\n");
 }
 
+const configEffectReminder = [
+  "是否生效请核对配置状态和收据。批准或工具返回都不能单独证明已生效。",
+  "Check the configuration state and receipts. Approval or a tool return alone cannot confirm the effect.",
+] as const;
+
 export function HandoffBusinessDifferences({ original, current, label }: {
   original: AgentInvestigation; current: AgentInvestigation; label: Label;
 }) {
@@ -861,6 +869,8 @@ export function HandoffBusinessDifferences({ original, current, label }: {
       const comparable = previous !== undefined && latest !== undefined;
       const previousState = readbackState(domain, previous);
       const latestState = readbackState(domain, latest);
+      const progressBefore = domain === "ops" && configurationProgress(original, operation, label);
+      const progressAfter = domain === "ops" && configurationProgress(current, operation, label);
       const effectLabel = (value: string) => {
         const words = investigationEffects.get(value);
         return words && label(...words);
@@ -884,6 +894,11 @@ export function HandoffBusinessDifferences({ original, current, label }: {
           {domainName(domain, label)} · {label("操作编号", "Operation ID")} <code>{operation}</code>
           {!comparable && <small>{label("读回缺失，无法比较", "Comparison unavailable without both readbacks")}</small>}
         </th></tr>
+        {progressBefore && progressAfter && <tr>
+          <th scope="row">{label("原会话进度", "Original session progress")}
+            {progressBefore !== progressAfter && <small>{label("记录不同", "Records differ")}</small>}</th>
+          <td>{progressBefore}</td><td>{progressAfter}</td>
+        </tr>}
         {rows.map(([name, left, right]) => <tr key={name}>
           <th scope="row">{name}{comparable && left !== undefined && right !== undefined && left !== right
             && <small>{label("读回不同", "Readbacks differ")}</small>}</th>
@@ -1013,6 +1028,7 @@ export function InvestigationEvidence({ report, label, timeline }: {
       const operation = currentSchema && typeof domain.operation === "string" && domain.operation ? domain.operation : undefined;
       const showOperation = operation && (sourceUnconfirmed || domain.effect === "UNCONFIRMED" || timeline);
       const trace = domain.domain === "order" && operation && refundObservation(report, operation, label);
+      const progress = domain.domain === "ops" && operation && configurationProgress(report, operation, label);
       return <div key={domain.domain}>
         <p><strong>{name}</strong> · {effect && <>{label(...effect)}{" "}</>}<code>{domain.effect}</code></p>
         {receiptCount !== undefined && <p>{label("本次查到的收据", "Receipts in this readback")}{" "}
@@ -1030,6 +1046,8 @@ export function InvestigationEvidence({ report, label, timeline }: {
           {current && mismatch && <p>{label("保留调查报告，按操作编号核对本次查到的状态和收据。核对完成前暂停再次写入。",
             "Keep the investigation report and compare the current state and receipts for this operation ID. Pause further writes until the review is complete.")}</p>}
         </>}
+        {progress && <p><strong>{label("原会话进度", "Original session progress")}</strong> · {progress}
+          <br />{label(...configEffectReminder)}</p>}
         {operation && timeline && <OperationTimeline name={name} operation={operation} timeline={timeline} label={label} />}
         {trace && <div role="group" aria-label={label("原会话退款反馈", "Original refund feedback")}>
           <p><strong>{label("退款时的记录", "At the time of the refund")}</strong> · {trace.conclusion}</p>

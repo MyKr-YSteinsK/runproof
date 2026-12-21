@@ -231,7 +231,7 @@ async function browserScratch(task) {
   const buildRelative = relative(local, build);
   assert.ok(buildRelative && !buildRelative.startsWith("..") && !isAbsolute(buildRelative), "the test serves a build under .local");
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
-  assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261", "rpf-576",
+  assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261", "rpf-576", "rpf-578",
     "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
     "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513", "rpf-516", "rpf-519", "rpf-520", "rpf-521", "rpf-522", "rpf-523", "rpf-524", "rpf-525", "rpf-530", "rpf-532", "rpf-533", "rpf-535", "rpf-539", "rpf-543", "rpf-544", "rpf-545", "rpf-546", "rpf-547", "rpf-551", "rpf-552", "rpf-553", "rpf-554", "rpf-555", "rpf-556", "rpf-557", "rpf-559", "rpf-561", "rpf-562", "rpf-563", "rpf-565", "rpf-569", "rpf-571", "rpf-572"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
@@ -2702,6 +2702,9 @@ test("browser downloads and copied commands preserve same-session evidence ident
   assert.ok(write, "the configuration write intent is in the original session");
   const requestsBeforeJump = fixtureServer.requests.length;
   assert.match(handoff, /Unknown refund outcome #6 .*Verified refund feedback #8 .*Next Agent observation #10/);
+  const configTrace = "Configuration proposal #11 · Controller approved #12 · Write intent #13 · No tool return recorded";
+  assert.ok(handoff.includes(configTrace));
+  assert.ok(await hasText(configTrace));
   const refundGroup = '[aria-label="Original refund feedback"] button';
   for (const title of ["Unknown refund outcome #6", "Authority readback #7", "Verified refund feedback #8",
     "Replanning started #9", "Next Agent observation #10"]) {
@@ -2739,7 +2742,9 @@ test("browser downloads and copied commands preserve same-session evidence ident
     const group = [...document.querySelectorAll('.ca-handoff-table tbody')].find(body =>
       body.rows[0].querySelector('code')?.textContent === ${JSON.stringify(operation)});
     const receipt = [...group.rows].find(row => row.cells[0].innerText === 'Receipt count');
+    const progress = [...group.rows].find(row => row.cells[0].innerText === 'Original session progress');
     return {
+      progress: Array.from(progress.cells, cell => cell.innerText).slice(1),
       notice: group.rows[0].querySelector('small')?.textContent,
       differenceLabels: group.querySelectorAll('th[scope="row"] small').length,
       receipts: Array.from(receipt.cells, cell => cell.innerText).slice(1),
@@ -2748,6 +2753,7 @@ test("browser downloads and copied commands preserve same-session evidence ident
   assert.equal(pageReadback.notice, "Comparison unavailable without both readbacks");
   assert.equal(pageReadback.differenceLabels, 0);
   assert.deepEqual(pageReadback.receipts, ["Unknown in this readback", "1"]);
+  assert.deepEqual(pageReadback.progress, [configTrace, configTrace]);
   const comparisonRequests = fixtureServer.requests.length - requestsBeforeComparison;
   assert.equal(comparisonRequests, 0);
   await click("#ca-handoff-verification summary", "Verify the two investigation files");
@@ -2850,6 +2856,9 @@ test("browser downloads and copied commands preserve same-session evidence ident
   }
   const bothAnchored = [original.hash, current.hash].map(hash => ({ hash, status: "VERIFIED_ANCHORED" }));
   const checkedPair = verify(copiedPair);
+  assert.equal(checkedPair.stdout.match(/Controller decision #12 \[APPROVED\] · Write intent #13/g)?.length, 2);
+  assert.equal(checkedPair.stdout.match(/No tool return recorded after configuration write intent #13/g)?.length, 2);
+  t.diagnostic("RPF-578 preserved the missing tool return across unknown and confirmed configuration readbacks");
   const pairFiles = comparedFiles(checkedPair);
   assert.deepEqual(pairFiles, bothAnchored);
   assert.match(checkedPair.stdout, /Comparison unavailable/);
@@ -2939,6 +2948,7 @@ test("completed-session handoff pairs the downloaded investigation and original 
   const copied = await copy("Copy handoff summary");
   assert.match(copied, /Investigation report \(business readback\)/);
   assert.match(copied, /Next Agent observation #10 .*matches the refund feedback/);
+  assert.ok(copied.includes("Controller approved #12 · Write intent #13 · Tool returned #14"));
   assert.match(copied, /cannot prove earlier feedback delivery or authorize a retry/);
   assert.match(copied, /Original Agent Witness \(completion recorded during execution\)/);
   assert.match(copied, /Attach both JSON files/);

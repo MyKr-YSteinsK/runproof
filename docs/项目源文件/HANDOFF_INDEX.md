@@ -2,6 +2,12 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 配置提议与读回
+
+[查看配置进度](RUNBOOK.md#配置提议和实际效果) · [RPF-578](https://github.com/MyKr-YSteinsK/runproof/issues/467)。本机 `.local/rpf-578/` 的 `denied.json` 和 `approved.json` 展示读回相同但判定不同的两份材料。它们的提议有分歧，只能分开核验。要看同一条记录的前后进度，用 `only.json` 与 `approved.json`。
+
+`before-web.json` 和 `after-web.json` 对照网页及交接文本，`before-cli.json` 和 `after-cli.json` 对照 29 条命令及退出码。`verified-matrix.json` 保存中英文单查和配对结果，`compat.json` 给出输入指纹和统计。`edge.log`、`edge-native.log` 保留启动失败，`chrome-final.log` 记录 Chrome 交接复核，`delivery.json` 汇总主线验收。
+
 ## 退款时的反馈
 
 [独立核验摘要](RUNBOOK.md#从核验摘要读懂退款反馈) · [RPF-577](https://github.com/MyKr-YSteinsK/runproof/issues/466)。本机 `.local/rpf-577/` 的 `baseline.json` 和 `verified.json` 给出 22 组前后命令、输出与退出码。先对照 `default-9`、`default-10`、`default-mismatch`，再看 `both`。下列 8 份合成材料按两种语言、所有输入顺序交叉复核，见 `verified-matrix.json`。`failure-156842011478.log` 保存首次失败，`compat-focus.log` 和 `verified-compat.json` 核对修复，`delivery.json` 汇总主线验收。
