@@ -2961,6 +2961,12 @@ async function changedReadback(t, domain, conflict = false) {
     assert.match(result.stdout, /Do not retry/);
   } else if (refund) {
     assert.match(result.stdout, /Refund at execution 25\.00 CNY · Refund on the order 24\.98 CNY · Receipt amounts 24\.99 CNY/);
+    for (const text of [section, note, result.stdout]) {
+      assert.match(text, /Receipt differs from execution · Order ID \/ Status \/ Committed revision/);
+      assert.doesNotMatch(text, /PRIVATE|Order differs from execution/);
+    }
+    assert.match(localized, /收据与执行时不同 · 订单编号 \/ 状态 \/ 提交修订号/);
+    assert.doesNotMatch(localized, /PRIVATE/);
     assert.match(result.stdout, /Readback differences · Business state · Receipt records$/m);
     assert.match(result.stdout, /Pause further writes/);
   } else {

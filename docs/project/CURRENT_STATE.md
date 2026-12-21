@@ -2,11 +2,11 @@
 
 **五个工具都同意，仍可能一起漏掉两笔。** 选 [CHECKOUT-71 的「少一批」](../项目源文件/RUNBOOK.md#核对五路回复)，五份回复只报 2 笔需要人工。补回第 1 批后，一笔保存同时有成功和回滚证据，另一笔复用了旧证据。实际有 4 笔需要人工。先保留原件，暂停有关写入。
 
-2026-12-22 · [RPF-582 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/471) 在网页、交接文字和离线核验中[按原件位置核对退款收据](../项目源文件/RUNBOOK.md#多条收据如何定位)。第 1、2 条相同，第 4 条和它们同号，订单编号却不同。三条都要保留，按操作编号复核，不能从张数推算退款次数。
+2026-12-22 · [退款调查与交接](../项目源文件/RUNBOOK.md#核对退款金额和币种)可以分开核对订单和单张收据。金额相同也能看出订单编号、状态或修订号与执行时的差异。缺字段时保留未知，多张收据[按原位置核对](../项目源文件/RUNBOOK.md#多条收据如何定位)。遇到冲突先停写，保留原件。
 
-[本机复核](../项目源文件/HANDOFF_INDEX.md#多条退款收据)覆盖 12 组调查、96 组中英文展示。12 份机器输出和 60 条命令的退出码保持不变。22 项 Python、409 项 Web、6 条 Chrome 流程和构建通过。同提交的主线检查见 [#471 交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/471)。
+[本机复核](../项目源文件/HANDOFF_INDEX.md#多条退款收据)覆盖 18 组调查、144 组中英文展示。18 份机器输出和 90 条命令的退出码保持不变。23 项 Python、411 项 Web、6 条 Chrome 流程和构建通过。小修按提交与验收记录追溯。[下一步](UPGRADE_ROADMAP.md)检查多份会话能否一次找齐待人工核对的操作。
 
-[RPF-581](https://github.com/MyKr-YSteinsK/runproof/issues/470) 已可[对照执行时、订单与收据的退款金额](../项目源文件/RUNBOOK.md#核对退款金额和币种)。[产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50843232497/job/156920630172) 通过 1,236 项，[Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50843232394/job/156920629660) 缺 0 项。
+前一基线 [RPF-582](https://github.com/MyKr-YSteinsK/runproof/issues/471#issuecomment-7919625555) 的[产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50847872526/job/156936777754) 通过 1,241 项，[Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50847872729/job/156936775597) 缺 0 项。
 
 ## 社区工具
 
@@ -32,7 +32,7 @@
 
 ## 验收与交付
 
-下表记录截至 RPF-565 的阶段验收。后续任务按各自 Issue 对应受检版本。一行内可能包括多份任务，不能把批末的检查算到每一次中间提交。[本机证据与旧版本](../项目源文件/HANDOFF_INDEX.md#阶段资料与压缩包)
+下表记录截至 RPF-565 的阶段验收。后续按实际提交查验收记录，有正式 Plan 时另见对应 Issue。一行内可能包括多份任务，不能把批末的检查算到每一次中间提交。[本机证据与旧版本](../项目源文件/HANDOFF_INDEX.md#阶段资料与压缩包)
 
 | RPF | 实际变化 | 受检版本 | 产品检查通过数 | Canonical |
 | --- | --- | --- | ---: | --- |

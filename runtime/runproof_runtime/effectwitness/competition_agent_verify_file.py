@@ -91,6 +91,12 @@ SUMMARY_TEXT = {
         "refund_at_execution": "Refund at execution",
         "refund_on_order": "Refund on the order",
         "receipt_amounts": "Receipt amounts",
+        "order_changed": "Order differs from execution",
+        "receipt_changed": "Receipt differs from execution",
+        "order_unknown": "Cannot compare order",
+        "receipt_unknown": "Cannot compare receipt",
+        "committed_revision": "Committed revision",
+        "receipt_id": "Receipt ID",
         "receipt_positions": "Receipt positions in the original readback",
         "receipt_same": "Same ID, matching records",
         "receipt_conflict": "Same ID, conflicting records",
@@ -223,6 +229,12 @@ SUMMARY_TEXT = {
         "refund_at_execution": "执行时退款金额",
         "refund_on_order": "本次订单退款金额",
         "receipt_amounts": "本次收据金额",
+        "order_changed": "订单与执行时不同",
+        "receipt_changed": "收据与执行时不同",
+        "order_unknown": "订单无法核对",
+        "receipt_unknown": "收据无法核对",
+        "committed_revision": "提交修订号",
+        "receipt_id": "收据编号",
         "receipt_positions": "原读回中的收据位置",
         "receipt_same": "同号且内容相同",
         "receipt_conflict": "同号但内容冲突",
@@ -537,6 +549,32 @@ def _receipt_positions(items, text):
     return " · ".join(notes)
 
 
+def _refund_record_notes(execution, saved, text):
+    if not execution or len(execution["receipts"]) != 1 or len(saved["receipts"]) != 1:
+        return
+    # Status and revision mean different things on the order and on a receipt.
+    # Compare each with its own execution record and disclose only the field names.
+    for side, before, now, fields in (
+        ("order", execution["order"], saved["order"], ("order_id", "status", "revision")),
+        ("receipt", execution["receipts"][0], saved["receipts"][0],
+         ("order_id", "status", "committed_revision", "receipt_id")),
+    ):
+        changed, unknown = [], []
+        for key in fields:
+            pair = before.get(key), now.get(key)
+            if key in ("revision", "committed_revision"):
+                valid = all(type(value) is int and value >= 0 for value in pair)
+            else:
+                valid = all(isinstance(value, str) and value.strip() for value in pair)
+            if not valid:
+                unknown.append(text[key])
+            elif pair[0] != pair[1]:
+                changed.append(text[key])
+        for kind, names in (("changed", changed), ("unknown", unknown)):
+            if names:
+                yield text[f"{side}_{kind}"] + " · " + " / ".join(names)
+
+
 def _refund_amounts(execution, saved, text, *, show_receipts):
     previous = _amount(execution["order"], "refunded_minor", text) if execution else text["no_execution_readback"]
     order = receipts = text["no_saved_readback"]
@@ -554,6 +592,8 @@ def _refund_amounts(execution, saved, text, *, show_receipts):
             receipts += " · " + text["multiple_refund_receipts"]
         if positions := _receipt_positions(items, text):
             receipts += " · " + positions
+        for note in _refund_record_notes(execution, saved, text):
+            receipts += " · " + note
     return (f"  {text['refund_at_execution']} {previous} · {text['refund_on_order']} {order}"
             f" · {text['receipt_amounts']} {receipts}")
 

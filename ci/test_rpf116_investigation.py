@@ -1679,6 +1679,63 @@ class InvestigationTests(unittest.TestCase):
         self.assertNotIn(matched.encode(), conflict.stderr)
         self.assertEqual(original, {path: path.read_bytes() for path in original})
 
+    def test_single_refund_compares_order_and_receipt_to_their_execution_records(self):
+        owner, ident = session()
+        with AgentProduct(owner).open(readonly=True) as reader:
+            record, witness = reader.lookup("id", ident)
+            report = reader.investigate(record)
+        directory = Path(self.enterContext(TemporaryDirectory(prefix="single-refund-", dir=ROOT.parent)))
+        original = directory / "witness.json"
+        original.write_bytes(witness)
+        operation = report["readings"][0]["operation"]
+
+        def save(name, order, receipt):
+            def change(copy):
+                snapshot = copy["readings"][0]["snapshot"]
+                snapshot["order"].update(order)
+                snapshot["receipts"][0].update(receipt)
+            path = directory / (name + ".json")
+            path.write_bytes(canonical(revised(report, change)))
+            return path
+
+        wrong = {"order_id": "PRIVATE-other"}
+        single = save("single", {}, wrong)
+        both = save("both", wrong, wrong)
+        changed = save("changed", {"revision": 2}, {"status": "OTHER", "committed_revision": 7})
+        missing = save("missing", {"order_id": ""}, {"order_id": None, "status": " "})
+        before = owner_file_facts(directory)
+
+        def check(path, *args, locale="en-US"):
+            result = self.run_file_verifier(path, "--summary", locale, *args)
+            self.assertEqual((result.returncode, result.stderr), (0, b""))
+            text = result.stdout.decode("utf-8")
+            if "--compare" in args:
+                # The existing two-file field diff includes both IDs. New explanations
+                # must not expose either value in the per-file summary.
+                values = ['"PRIVATE-other"', '"local-order"']
+                if path == changed:
+                    values.reverse()
+                self.assertEqual([line.strip() for line in text.splitlines() if "PRIVATE" in line],
+                                 ["Order ID " + " → ".join(values)])
+            else:
+                self.assertNotIn("PRIVATE", text)
+            return text
+
+        receipt = "Receipt differs from execution · Order ID"
+        state = "Order differs from execution · Order ID"
+        text = check(single, "--witness", original, "--operation", operation)
+        self.assertIn(receipt, text)
+        self.assertNotIn(state, text)
+        self.assertIn("Pause further writes", text)
+        self.assertIn(state + " · " + receipt, check(both))
+        self.assertIn("订单与执行时不同 · 修订号 · 收据与执行时不同 · 状态 / 提交修订号", check(changed, locale="zh-CN"))
+        self.assertIn("Cannot compare order · Order ID · Cannot compare receipt · Order ID / Status", check(missing))
+        self.assertNotIn(receipt, check(single, "--operation", report["readings"][1]["operation"]))
+        for a, b in ((single, changed), (changed, single)):
+            text = check(a, "--compare", b)
+            self.assertEqual(text.index(receipt) < text.index("Receipt differs from execution · Status"), a == single)
+        self.assertEqual(before, owner_file_facts(directory))
+
     def test_refund_receipt_positions_preserve_ambiguity_and_record_contents(self):
         owner, ident = session()
         with AgentProduct(owner).open(readonly=True) as reader:

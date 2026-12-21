@@ -528,6 +528,38 @@ it("does not round adjacent safe integer cents to the same amount in a handoff",
   expect(table).toContain("Refunded amount<small>Readbacks differ</small></th><td>90071992547409.90 CNY</td><td>90071992547409.91 CNY");
 });
 
+it("identifies single-receipt changes even when the amounts and both current order IDs match", () => {
+  const { report, current } = recordedRefund();
+  const label = (_: string, en: string) => en;
+  const view = () => renderToStaticMarkup(<InvestigationEvidence report={report} label={label} />);
+  current.receipts[0].order_id = "PRIVATE-other";
+  expect(view()).toContain("Receipt differs from execution · Order ID");
+  expect(view()).not.toContain("Order differs from execution");
+  current.order.order_id = "PRIVATE-other";
+  current.receipts[0].committed_revision = 7;
+  current.receipts[0].status = "OTHER";
+  for (const text of [view(), renderToStaticMarkup(<ManualHandoff report={report} label={label} hash={"e".repeat(64)} />)]) {
+    expect(text).toContain("Order differs from execution · Order ID");
+    expect(text).toContain("Receipt differs from execution · Order ID / Status / Committed revision");
+    expect(text).not.toContain("PRIVATE");
+    expect(text).toContain("STATE_RECEIPT_MISMATCH");
+  }
+});
+
+it("reports missing receipt fields without inferring a change or borrowing another operation", () => {
+  const { report, current } = recordedRefund();
+  const view = () => renderToStaticMarkup(<InvestigationEvidence report={report} label={zh => zh} />);
+  current.receipts[0].order_id = " ";
+  current.receipts[0].committed_revision = Number.MAX_SAFE_INTEGER + 1;
+  expect(view()).toContain("收据无法核对 · 订单编号 / 提交修订号");
+  expect(view()).not.toContain("收据与执行时不同");
+  current.receipts[0].operation_id = "other";
+  expect(view()).not.toContain("收据无法核对");
+  current.receipts[0].operation_id = "refund-1";
+  report.session.rounds = [];
+  expect(view()).not.toContain("收据无法核对");
+});
+
 it("locates matching copies and a hidden same-ID conflict without printing other fields", () => {
   const { report, current } = recordedRefund();
   const [first] = current.receipts;

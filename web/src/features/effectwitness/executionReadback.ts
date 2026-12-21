@@ -154,6 +154,31 @@ function recordedSnapshot(report: AgentInvestigation, domain: "order" | "ops", o
   return after;
 }
 
+// Each side can move independently, or both can point to the same unrelated order.
+// Describe field names only. Do not copy business identifiers into the handoff.
+function refundRecordNotes(before: Record<string, unknown>, now: Record<string, unknown>,
+  receipt: boolean, label: Label) {
+  const fields = [
+    ["order_id", label("订单编号", "Order ID")],
+    ["status", label("状态", "Status")],
+    receipt ? ["committed_revision", label("提交修订号", "Committed revision")] : ["revision", label("修订号", "Revision")],
+  ];
+  if (receipt) fields.push(["receipt_id", label("收据编号", "Receipt ID")]);
+  const changed = [], unknown = [], notes = [];
+  for (const [key, name] of fields) {
+    const valid = (value: unknown) => key === "revision" || key === "committed_revision"
+      ? typeof value === "number" && Number.isSafeInteger(value) && value >= 0
+      : typeof value === "string" && !!value.trim();
+    if (!valid(before[key]) || !valid(now[key])) unknown.push(name);
+    else if (before[key] !== now[key]) changed.push(name);
+  }
+  if (changed.length) notes.push((receipt ? label("收据与执行时不同", "Receipt differs from execution")
+    : label("订单与执行时不同", "Order differs from execution")) + " · " + changed.join(" / "));
+  if (unknown.length) notes.push((receipt ? label("收据无法核对", "Cannot compare receipt")
+    : label("订单无法核对", "Cannot compare order")) + " · " + unknown.join(" / "));
+  return notes;
+}
+
 function refundReadback(after: Snapshot, current: Snapshot | undefined, label: Label) {
   const history = amountInReport(after.order?.refunded_minor, after.order?.currency, label);
   if (!history) return;
@@ -165,10 +190,15 @@ function refundReadback(after: Snapshot, current: Snapshot | undefined, label: L
   const changed = [];
   if (order && differs(order.refunded_minor, order.currency)) changed.push(label("订单", "Order"));
   if (record(receipt) && differs(receipt.amount_minor, receipt.currency)) changed.push(label("收据", "Receipt"));
-  if (!changed.length) return { history };
-  const difference = label("与执行时的退款金额或币种不符", "Amount or currency differs from execution")
-    + " · " + changed.join(" / ");
-  return { history, difference };
+  const notes = [];
+  if (changed.length) notes.push(label("与执行时的退款金额或币种不符", "Amount or currency differs from execution")
+    + " · " + changed.join(" / "));
+  const original = after.receipts[0];
+  if (order && after.order && record(receipt) && record(original) && receipt.operation_id === original.operation_id) {
+    notes.push(...refundRecordNotes(after.order, order, false, label),
+      ...refundRecordNotes(original, receipt, true, label));
+  }
+  return { history, difference: notes.join(" · ") || undefined };
 }
 
 export function executionReadback(report: AgentInvestigation, domain: AgentInvestigation["summary"]["domains"][number],

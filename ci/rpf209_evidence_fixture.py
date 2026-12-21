@@ -111,7 +111,7 @@ def save_receipt_variants(scratch, report):
     refund = deepcopy(report)
     snapshot = refund["readings"][0]["snapshot"]
     snapshot["order"]["refunded_minor"] = 2498
-    snapshot["receipts"][0]["amount_minor"] = 2499
+    snapshot["receipts"][0].update(amount_minor=2499, order_id="PRIVATE-other", status="OTHER", committed_revision=7)
     save("changed-refund", refund)
 
     conflict = deepcopy(report)

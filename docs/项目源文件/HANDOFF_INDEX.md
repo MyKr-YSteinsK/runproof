@@ -6,7 +6,9 @@
 
 [操作方法](RUNBOOK.md#多条收据如何定位) · [RPF-582](https://github.com/MyKr-YSteinsK/runproof/issues/471)。本机 `.local/rpf-582/` 的 `repeat.json` 与 `conflict.json` 都是两张同号等额收据，后者的第二条指向另一订单。`mixed.json` 同时包含相同、冲突、独立编号及缺号的记录。按 `before-*` 和 `final-*` 对照网页、中文网页和命令输出，汇总见 `compat.json`。
 
-`old-browser.log` 保留旧版失败。复跑见 `python-final.log`、`agent-final.log`、`web-final.log`、`browser-final.log`。主线核对见 `delivery.json` 和 Issue。下一步的单张收据对照见 `next-web.json`、`next-cli.json`。另改操作编号时生成报告即被拒绝，见 `next.log`。
+`old-browser.log` 保留旧版失败。复跑见 `python-final.log`、`agent-final.log`、`web-final.log`、`browser-final.log`。主线核对见 `delivery.json` 和 Issue。单张收据的起始对照见 `next-web.json`、`next-cli.json`。另改操作编号时生成报告即被拒绝，见 `next.log`。
+
+[单张收据复核](RUNBOOK.md#核对退款金额和币种)的后续维护记录在同目录的 `single-refund/`。用 `wrongOrder.json` 和 `both.json` 对照只有收据换单与两边一起换单。`compat.json` 对应 18 组调查，提交、日志和主线检查见该子目录的 `delivery.json`。
 
 ## 退款金额与币种
 
