@@ -1679,6 +1679,68 @@ class InvestigationTests(unittest.TestCase):
         self.assertNotIn(matched.encode(), conflict.stderr)
         self.assertEqual(original, {path: path.read_bytes() for path in original})
 
+    def test_refund_amounts_distinguish_execution_order_and_receipts(self):
+        owner, ident = session()
+        with AgentProduct(owner).open(readonly=True) as reader:
+            record, witness = reader.lookup("id", ident)
+            report = reader.investigate(record)
+        directory = Path(self.enterContext(TemporaryDirectory(prefix="refund-amounts-", dir=ROOT.parent)))
+        original = directory / "witness.json"
+        original.write_bytes(witness)
+        operation = report["readings"][0]["operation"]
+
+        def save(name, amount, receipt, currency="CNY"):
+            def edit(copy):
+                snapshot = copy["readings"][0]["snapshot"]
+                snapshot["order"]["refunded_minor"] = amount
+                if receipt is None:
+                    del snapshot["receipts"][0]["amount_minor"]
+                else:
+                    snapshot["receipts"][0].update(amount_minor=receipt, currency=currency)
+            path = directory / (name + ".json")
+            path.write_bytes(canonical(revised(report, edit)))
+            return path
+
+        changed = save("changed", 2498, 2499)
+        foreign = save("currency", 2500, 2500, "USD")
+        unknown = save("unknown", 0, None)
+        large = save("large", 9007199254740990, 9007199254740991)
+        malformed = save("malformed", 2500, 2500, "CNY\nPRIVATE")
+
+        def reverse_ids(copy):
+            items = copy["readings"][0]["snapshot"]["receipts"]
+            items[0]["receipt_id"] = "second"
+            items.append(items[0] | {"receipt_id": "first", "amount_minor": 1200})
+
+        multiple = directory / "multiple.json"
+        multiple.write_bytes(canonical(revised(report, reverse_ids)))
+        before = owner_file_facts(directory)
+
+        def check(path, *args, locale="en-US"):
+            result = self.run_file_verifier(path, "--summary", locale, *args)
+            self.assertEqual((result.returncode, result.stderr), (0, b""))
+            return result.stdout.decode("utf-8")
+
+        clue = "Refund at execution 25.00 CNY · Refund on the order 24.98 CNY · Receipt amounts 24.99 CNY"
+        paired = check(changed, "--witness", original, "--operation", operation)
+        self.assertIn(clue, paired)
+        self.assertIn("Pause further writes", paired)
+        self.assertIn("WITNESS_MATCHED", paired)
+        self.assertIn("Refund at execution 25.00 CNY", check(original))
+        self.assertIn("本次订单退款金额 0.00 CNY · 本次收据金额 未知", check(unknown, locale="zh-CN"))
+        self.assertIn("90071992547409.90 CNY · Receipt amounts 90071992547409.91 CNY", check(large))
+        self.assertNotIn("PRIVATE", check(malformed))
+        self.assertNotIn('"first"', check(multiple))
+        amounts = check(multiple, "--operation", operation)
+        self.assertIn('"first" = 12.00 CNY / "second" = 25.00 CNY', amounts)
+        self.assertIn("Do not retry", amounts)
+        self.assertNotIn("Refund at execution", check(changed, "--operation", report["readings"][1]["operation"]))
+        currency = "Refund on the order 25.00 CNY · Receipt amounts 2500 USD minor units"
+        for a, b, first, second in ((changed, foreign, clue, currency), (foreign, changed, currency, clue)):
+            output = check(a, "--compare", b)
+            self.assertLess(output.index(first), output.index(second))
+        self.assertEqual(before, owner_file_facts(directory))
+
     def test_configuration_comparison_keeps_decisions_separate_from_business_effects(self):
         owner, ident = session()
         report = read_owner(owner, ident)["report"]

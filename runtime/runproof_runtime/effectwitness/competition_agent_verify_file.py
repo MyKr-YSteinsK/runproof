@@ -88,6 +88,12 @@ SUMMARY_TEXT = {
         "paid_amount": "Amount paid (minor units)",
         "refunded_amount": "Amount refunded (minor units)",
         "refund_amount": "Refund amount (minor units)",
+        "refund_at_execution": "Refund at execution",
+        "refund_on_order": "Refund on the order",
+        "receipt_amounts": "Receipt amounts",
+        "minor_units": "minor units",
+        "no_receipts": "No receipts",
+        "multiple_refund_receipts": "Check each receipt. Receipt count cannot establish how many refunds occurred. Do not retry.",
         "currency": "Currency",
         "effect_count": "Effect count",
         "state_operation": "Operation ID in state",
@@ -209,6 +215,12 @@ SUMMARY_TEXT = {
         "paid_amount": "已支付金额（最小货币单位）",
         "refunded_amount": "已退款金额（最小货币单位）",
         "refund_amount": "退款金额（最小货币单位）",
+        "refund_at_execution": "执行时退款金额",
+        "refund_on_order": "本次订单退款金额",
+        "receipt_amounts": "本次收据金额",
+        "minor_units": "最小单位",
+        "no_receipts": "无收据",
+        "multiple_refund_receipts": "请逐张核对收据。收据数不能证明退款次数，请勿重试。",
         "currency": "币种",
         "effect_count": "效果次数",
         "state_operation": "状态中的操作编号",
@@ -438,6 +450,40 @@ def _refund_input(session, text):
     return ["  " + line for line in (" · ".join(path), message) if line]
 
 
+def _amount(record, field, text):
+    value, currency = record.get(field), record.get("currency")
+    if type(value) is not int or not isinstance(currency, str) or not re.fullmatch("[A-Z]{3}", currency):
+        return text["unknown_value"]
+    if currency != "CNY":
+        return f"{value} {currency} {text['minor_units']}"
+    whole, fraction = divmod(abs(value), 100)
+    return f"{'-' if value < 0 else ''}{whole}.{fraction:02d} CNY"
+
+
+def _execution_snapshot(session, domain):
+    return next((row["after"] for row in session["rounds"]
+                 if row["domain"] == domain and row["outcome"]["contract_outcome"] == SUCCESS), None)
+
+
+def _refund_amounts(execution, saved, text, *, show_receipts):
+    previous = _amount(execution["order"], "refunded_minor", text) if execution else text["no_execution_readback"]
+    order = receipts = text["no_saved_readback"]
+    if saved is not None:
+        order = _amount(saved["order"], "refunded_minor", text)
+        # Preserve each receipt separately. Their number does not establish how often a refund was sent.
+        items = saved["receipts"]
+        indexed = _receipts_by_id(items) if show_receipts and len(items) > 1 else None
+        if indexed:
+            receipts = " / ".join(f"{json.dumps(key)} = {_amount(indexed[key], 'amount_minor', text)}"
+                                  for key in sorted(indexed))
+        else:
+            receipts = " / ".join(_amount(item, "amount_minor", text) for item in items) or text["no_receipts"]
+        if len(items) > 1:
+            receipts += " · " + text["multiple_refund_receipts"]
+    return (f"  {text['refund_at_execution']} {previous} · {text['refund_on_order']} {order}"
+            f" · {text['receipt_amounts']} {receipts}")
+
+
 def _snapshot_fields(snapshot, key, field):
     if snapshot is None:
         return None
@@ -540,6 +586,8 @@ def _witness_operation_lines(session, operation, text):
             yield from (_refund_input(session, text) if domain == "order"
                         else _configuration_return(session, operation, text))
             yield readback
+        if domain == "order":
+            yield f"  {text['refund_at_execution']} {_amount(snapshot['order'], 'refunded_minor', text)}"
     if operation is None:
         yield text["witness_focus"]
 
@@ -565,8 +613,6 @@ def _summary(result, locale, artifact, witness=None, operation=None, receipt=Non
         lines.extend(_witness_operation_lines(artifact["session"], operation, text))
         return "\n".join([*lines, text["witness"]])
     session = artifact["session"]
-    execution = {row["domain"]: row["after"] for row in session["rounds"]
-                 if row["outcome"]["contract_outcome"] == SUCCESS}
     saved = {reading["operation"]: reading["snapshot"] for reading in artifact["readings"]}
     lines.extend((f"{text['recorded']} {assessment['recorded_status']}", text["readback"]))
     show_receipts = operation is not None
@@ -579,12 +625,14 @@ def _summary(result, locale, artifact, witness=None, operation=None, receipt=Non
         operation_id = domain["operation"]
         lines.append(f"{text[domain['domain']]} · {text[effect]} [{effect}] · {text['operation']} {operation_id}")
         lines.append(_operation_trace(session["events"], operation_id, index + 1, text))
-        lines.extend(_readback_lines(domain, execution.get(domain["domain"]), saved[operation_id], text,
+        execution = _execution_snapshot(session, domain["domain"])
+        lines.extend(_readback_lines(domain, execution, saved[operation_id], text,
                                      show_receipts=show_receipts))
         if domain["gaps"]:
             gaps = ", ".join(f"{text[gap]} [{gap}]" if gap in text else gap for gap in domain["gaps"])
             lines.append(f"  {text['gaps']} · {gaps}")
         if domain["domain"] == "order":
+            lines.append(_refund_amounts(execution, saved[operation_id], text, show_receipts=show_receipts))
             lines.extend(_refund_input(session, text))
         elif domain["domain"] == "ops":
             lines.extend(_configuration_return(session, operation_id, text))
@@ -752,6 +800,8 @@ def _comparison_summary(result, locale, file_relation, first_report, second_repo
                                        receipts=saved["snapshot"]["receipts"] if show_receipts else None)
             lines.append(f"  {text[name]} · {text[effect]} [{effect}] · {value}")
             if domain == "order":
+                execution = _execution_snapshot(report["session"], domain)
+                lines.append("  " + _refund_amounts(execution, saved["snapshot"], text, show_receipts=show_receipts))
                 # The saved readbacks can agree even when only one trace reached the next observation.
                 lines.extend("  " + line for line in _refund_input(report["session"], text))
             elif domain == "ops":

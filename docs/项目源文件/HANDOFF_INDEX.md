@@ -2,6 +2,12 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 退款金额与币种
+
+[操作方法](RUNBOOK.md#核对退款金额和币种) · [RPF-581](https://github.com/MyKr-YSteinsK/runproof/issues/470)。本机 `.local/rpf-581/` 中的 `order.json` 只改订单，`receipt.json` 只改收据，`both.json` 同时改两处。用 `before-web.json` 对比 `verified-web.json`、`cn-web.json`，用 `before-cli.json` 对比 `final-cli.json`。`compat-final.json` 汇总 20 组对照。
+
+`chrome-old.log` 和 `reverse-ids.log` 分别保留旧网页和收据倒序时的失败。复跑见 `python-final.log`、`agent-final.log`、`web-verified.log`、`browser-final.log`。主线检查和保全核对见 `delivery.json` 与 Issue 交付记录。
+
 ## 配置版本与旧收据
 
 [对照两个时点](RUNBOOK.md#旧收据还在但配置版本不同) · [RPF-580](https://github.com/MyKr-YSteinsK/runproof/issues/469)。本机 `.local/rpf-580/` 下 11 份合成调查沿用上轮同一份原凭证。先看 `same.json` 和 `version.json`，后者只改配置版本和修订号。再对照只改收据的 `receipt.json`、同时改两处的 `both.json` 和无法读回的 `unavailable.json`。

@@ -478,6 +478,93 @@ function refundPrefix(end: number) {
   return report;
 }
 
+function recordedRefund() {
+  const report = refundPrefix(10);
+  const { session } = report;
+  const operation_id = "refund-1", contract_outcome = "CONTRACT_SATISFIED_IN_RUN";
+  const effect = { operation_id, order_id: "order", amount_minor: 2500, currency: "CNY" };
+  session.candidates.push({ candidate: "order", sha256: "a".repeat(64), effect, execution: {}, experiment: {} });
+  const feedback = session.events[7].data;
+  Object.assign(feedback.value as object, { contract_outcome });
+  session.events[9].data.feedback = structuredClone(feedback);
+  const after = { order: { order_id: "order", status: "REFUNDED", revision: 1, refunded_minor: 2500, currency: "CNY" },
+    receipts: [{ ...effect, receipt_id: "r1", committed_revision: 1, status: "COMMITTED" }] };
+  session.rounds.push({ domain: "order", before: { receipts: [] }, after,
+    feedback: { ...feedback, sha256: feedback.sha256! }, tool_status: "UNKNOWN_OUTCOME", fault: {}, outcome: { contract_outcome } });
+  const current = structuredClone(after);
+  report.readings![0].snapshot = current;
+  Object.assign(report.summary.domains[0], { effect: "STATE_RECEIPT_MISMATCH",
+    gaps: ["CURRENT_READBACK_DIFFERS_FROM_VERIFIED_ROUND"] });
+  return { report, current };
+}
+
+it("locates a changed refund amount or currency even when both sources now agree", () => {
+  const label = (_: string, en: string) => en;
+  for (const kind of ["order", "receipt", "both", "currency", "other"]) {
+    const { report, current } = recordedRefund();
+    if (kind === "order" || kind === "both") current.order.refunded_minor = 2499;
+    if (kind === "receipt" || kind === "both") current.receipts[0].amount_minor = 2499;
+    if (kind === "currency") current.receipts[0].currency = "USD";
+    if (kind === "other") current.receipts[0].status = "CHANGED";
+    const view = renderToStaticMarkup(<InvestigationEvidence report={report} label={label} />);
+    const note = renderToStaticMarkup(<ManualHandoff report={report} label={label} hash={"e".repeat(64)} />);
+    for (const text of [view, note]) {
+      expect(text).toContain("25.00 CNY");
+      expect(text.includes("24.99 CNY")).toBe(["order", "receipt", "both"].includes(kind));
+      expect(text.includes("2500 USD minor units")).toBe(kind === "currency");
+      const change = "Amount or currency differs from execution";
+      if (kind === "other") expect(text).not.toContain(change);
+      else expect(text).toContain(change + " · " + (kind === "both" ? "Order / Receipt" : kind === "order" ? "Order" : "Receipt"));
+      expect(text).toContain("STATE_RECEIPT_MISMATCH");
+    }
+  }
+});
+
+it("does not round adjacent safe integer cents to the same amount in a handoff", () => {
+  const { original, current } = handoffReports();
+  current.readings![0].snapshot!.order!.refunded_minor = Number.MAX_SAFE_INTEGER;
+  original.readings![0].snapshot!.order!.refunded_minor = Number.MAX_SAFE_INTEGER - 1;
+  const table = renderToStaticMarkup(<HandoffBusinessDifferences original={original} current={current} label={(_, en) => en} />);
+  expect(table).toContain("Refunded amount<small>Readbacks differ</small></th><td>90071992547409.90 CNY</td><td>90071992547409.91 CNY");
+});
+
+it("keeps missing, unsafe, zero and multiple refund amounts distinct", () => {
+  const { report, current } = recordedRefund();
+  const view = () => renderToStaticMarkup(<InvestigationEvidence report={report} label={zh => zh} />);
+  current.order.refunded_minor = 0;
+  current.receipts[0].amount_minor = 1;
+  current.receipts.push({ ...current.receipts[0], amount_minor: 2, receipt_id: "r2" });
+  expect(view()).toContain("本次订单退款金额</dt><dd>0.00 CNY");
+  expect(view()).toContain("0.01 CNY / 0.02 CNY");
+  expect(view()).toContain("收据数不能证明退款次数，请勿重试");
+  current.order.refunded_minor = Number.MAX_SAFE_INTEGER + 1;
+  current.receipts[0].currency = "CNY\nPRIVATE";
+  expect(view()).toContain("本次订单退款金额</dt><dd>未知");
+  expect(view()).toContain("请用离线核验器核对原件");
+  expect(view()).not.toContain("PRIVATE");
+  current.receipts.length = 0;
+  expect(view()).toContain("本次收据金额</dt><dd>无收据");
+  report.readings![0].snapshot = null;
+  report.summary.domains[0].effect = "UNCONFIRMED";
+  expect(view()).toContain("执行时退款金额</dt><dd>25.00 CNY");
+  expect(view()).toContain("本次收据金额</dt><dd>未知");
+  expect(view()).not.toContain("与执行时的退款金额或币种不符");
+});
+
+it("does not infer an execution refund from a later receipt or another operation", () => {
+  for (const edit of ["missing", "contract", "receipt", "feedback", "legacy"]) {
+    const { report } = recordedRefund();
+    if (edit === "missing") report.session.rounds = [];
+    if (edit === "contract") report.session.candidates[0].effect.amount_minor = 999;
+    if (edit === "receipt") report.session.rounds[0].after.receipts = [{ operation_id: "other" }];
+    if (edit === "feedback") report.session.events[7].data.sha256 = "d".repeat(64);
+    if (edit === "legacy") report.schema = "runproof-agent-investigation/v1";
+    const view = renderToStaticMarkup(<InvestigationEvidence report={report} label={zh => zh} />);
+    expect(view).not.toContain("执行时退款金额");
+    expect(view).toContain("STATE_RECEIPT_MISMATCH");
+  }
+});
+
 it("keeps a later receipt separate from the refund feedback actually observed", () => {
   const label = (_: string, en: string) => en;
   for (const end of [5, 6, 7, 8, 9, 10]) {
