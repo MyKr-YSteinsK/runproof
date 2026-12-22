@@ -120,6 +120,10 @@
 .wb-collection-progress progress { accent-color: var(--ew-teal); flex: 1 1 100px; min-width: 0; }
 .wb-collection-row { border-bottom: 1px solid #c3dad6; }
 .wb-collection-row details { flex: 1 1 220px; min-width: 0; }
+.wb-shift { margin-block: 12px; padding: 12px; background: #f4f8fa; border-radius: 8px; overflow-wrap: anywhere; }
+.wb-shift h4 { margin: 0; }
+.wb-shift details { padding-block: 4px; }
+.wb-shift details:first-of-type[open] { border-left: 3px solid #ac6514; padding-left: 10px; }
 .wb-sessions .wb-batch-inputs { margin: 12px 0; }
 .wb-sessions button { max-width: 100%; overflow-wrap: anywhere; cursor: pointer; }
 .wb-sessions .wb-reading { border-top: 1px solid var(--ew-line); margin-top: 8px; padding-top: 4px; }

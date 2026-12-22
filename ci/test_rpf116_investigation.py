@@ -515,6 +515,89 @@ class SessionReviewTests(unittest.TestCase):
             batches.append((target, result["batch_sha256"]))
         return (incoming, line, request), batches
 
+    def test_shift_differentiates_new_missing_and_retained_across_three_shifts(self):
+        sender, lines, local = self.resend_setup()
+        args, batches = self.split_sources(sender, lines, local)
+        first, second = local / "first.json", local / "second.json"
+        old = session_batches.collect(*args, [batches[0]] * 2, receipt=first)
+        previous = (first, sha256(first.read_bytes()).hexdigest())
+        now = session_batches.collect(*args, batches[1:], previous=previous, receipt=second)
+        self.assertEqual(now["changes"]["not_presented"][0]["role"], "investigation")
+        self.assertEqual(now["changes"]["newly_presented"], old["remaining"])
+        self.assertEqual(now["changes"]["missing_batches"], [batches[0][1]])
+        self.assertEqual(now["changes"]["new_batches"], [batches[1][1]])
+        self.assertEqual(now["current_sha256"], sha256(second.read_bytes()).hexdigest())
+        self.assertEqual(second.read_bytes(), canonical(session_batches.collect(*args, batches[1:])) + b"\n")
+        later = session_batches.collect(*args, batches, previous=(second, now["current_sha256"]))
+        self.assertEqual(later["changes"]["retained"], old["remaining"])
+        self.assertEqual(later["changes"]["newly_presented"], now["changes"]["not_presented"])
+        self.assertEqual(later["status"], "READY_TO_REBUILD")
+        self.assertEqual(sha256(first.read_bytes()).hexdigest(), previous[1])
+        for zh, phrase in [(True, "上次有，本次未交 · 1"), (False, "Not presented again · 1")]:
+            self.assertIn(phrase, session_batches._progress(now, zh))
+
+    def test_shift_empty_desk_is_not_a_copy_of_previous_progress(self):
+        sender, lines, local = self.resend_setup()
+        args, batches = self.split_sources(sender, lines, local)
+        first, empty = local / "first.json", local / "empty.json"
+        session_batches.collect(*args, batches[:1], receipt=first)
+        previous = (first, sha256(first.read_bytes()).hexdigest())
+        now = session_batches.collect(*args, [], previous=previous, receipt=empty)
+        self.assertEqual((now["received"], now["status"]), (0, "COLLECTING"))
+        self.assertEqual(len(now["changes"]["not_presented"]), 1)
+        self.assertEqual(len(now["changes"]["still_missing"]), 1)
+        self.assertFalse(now["batches"])
+        later = session_batches.collect(*args, batches, previous=(empty, now["current_sha256"]))
+        self.assertEqual(len(later["changes"]["newly_presented"]), 2)
+        with self.assertRaisesRegex(ValueError, "INVALID_BATCH_SELECTION"):
+            session_batches.collect(*args, [], previous=previous, output=local / "unsafe")
+        self.assertFalse((local / "unsafe").exists())
+
+    def test_shift_repacking_changes_only_manifests(self):
+        sender, lines, local = self.resend_setup()
+        args, batches = self.split_sources(sender, lines, local)
+        first = local / "first.json"
+        session_batches.collect(*args, batches, receipt=first)
+        previous = (first, sha256(first.read_bytes()).hexdigest())
+        shuffled = session_batches.collect(*args, batches[::-1] + batches, previous=previous)
+        self.assertEqual(len(shuffled["changes"]["retained"]), 2)
+        self.assertFalse(shuffled["changes"]["missing_batches"])
+        full = session_batches.contribute(sender / "full", lines["full"], args[2], local / "bundle")
+        result = session_batches.collect(*args, [(local / "bundle", full["batch_sha256"])], previous=previous)
+        self.assertEqual(len(result["changes"]["missing_batches"]), 2)
+        self.assertEqual(len(result["changes"]["retained"]), 2)
+        self.assertEqual(result["changes"]["not_presented"], [])
+
+    def test_shift_rejects_inconsistent_or_wrong_progress_even_with_new_pin(self):
+        sender, lines, local = self.resend_setup()
+        args, batches = self.split_sources(sender, lines, local)
+        first, target = local / "first.json", local / "target.json"
+        old = session_batches.collect(*args, batches[:1], receipt=first)
+        row = old["batches"][0]
+        good = first.read_bytes()
+        previous = (first, sha256(good).hexdigest())
+        for change in ({"received": True}, {"received": 2}, {"remaining": []}, {"unexpected": 0},
+                       {"status": "READY_TO_REBUILD"}, {"batches": [dict(row, batch_sha256="0" * 64)]},
+                       {"batches": [dict(row, added=[], duplicates=row["added"])]}, {"batches": [row] * 33},
+                       {"batches": [None]}, {"batches": [dict(row, added=[{}])]}, {"request_sha256": "0" * 64}):
+            first.write_bytes(canonical(old | change) + b"\n")
+            with self.assertRaisesRegex(ValueError, "PREVIOUS_PROGRESS_MISMATCH"):
+                session_batches.collect(*args, batches, previous=(first, sha256(first.read_bytes()).hexdigest()),
+                                        receipt=target)
+            self.assertFalse(target.exists())
+        with self.assertRaisesRegex(ValueError, "DIGEST_MISMATCH"):
+            session_batches.collect(*args, batches, previous=previous)
+        first.write_bytes(good)
+        other, _ = self.split_sources(sender, lines, local, "lost")
+        with self.assertRaisesRegex(ValueError, "PREVIOUS_PROGRESS_MISMATCH"):
+            session_batches.collect(*other, [], previous=previous)
+        with self.assertRaisesRegex(ValueError, "OUTPUT_EXISTS"):
+            session_batches.collect(*args, batches, previous=previous, receipt=first)
+        with self.assertRaisesRegex(ValueError, "BATCH_1_PIN_NOT_FOUND"):
+            session_batches.collect(*args, [(batches[1][0], batches[0][1])], previous=previous, receipt=target)
+        self.assertFalse(target.exists())
+        self.assertEqual(first.read_bytes(), good)
+
     def test_split_contributions_restore_all_four_comparisons_in_any_order(self):
         sender, lines, local = self.resend_setup()
         for name, line in lines.items():

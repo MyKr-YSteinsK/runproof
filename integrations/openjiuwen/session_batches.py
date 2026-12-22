@@ -11,7 +11,7 @@ from runtime.runproof_runtime.effectwitness import product_local_session
 from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical, strict
 
 from . import session_resend as resend
-from .batch_report import save_report
+from .batch_report import read_report, save_report
 from .review_sessions import MAX_FILES, comparison_summary, inspect_folder, review
 from .session_folder import index_files, new_directory, save_file
 
@@ -85,11 +85,57 @@ def contribute(directory, line, request, output):
             "batch_sha256": pin, "prepared": folder.items(selected.keys())}
 
 
-def collect(directory, line, request, batches, *, receipt=None, output=None, details=None):
-    if not 1 <= len(batches) <= MAX_FILES or (receipt is not None and output is not None):
+def _row(pin, originals, seen):
+    return {"batch_sha256": pin.lower(), "added": sorted(originals - seen),
+            "duplicates": sorted(originals & seen)}
+
+
+def _snapshot(folder, request_pin, rows, received):
+    missing = folder.missing - received
+    return {"schema": "runproof.session-collection/v1", "request_sha256": request_pin,
+            "status": "COLLECTING" if missing else "READY_TO_REBUILD",
+            "requested": len(folder.missing), "received": len(received),
+            "batches": rows, "remaining": folder.items(missing)}
+
+
+def _previous(folder, request_pin, previous):
+    # Reconstruct a v1 receipt, including duplicate placement and every batch manifest.
+    # This can check a prior claim's consistency, never the presence of its originals.
+    raw = read_report(Path(previous[0]), previous[1].lower())
+    try:
+        batches = strict(raw)["batches"]
+        if not isinstance(batches, list) or len(batches) > MAX_FILES:
+            raise ValueError
+        rows, seen = [], set()
+        for row in batches:
+            pins = set(row["added"] + row["duplicates"])
+            if not pins or not pins <= folder.missing:
+                raise ValueError
+            pin = sha256(_manifest(request_pin, pins)).hexdigest()
+            rows.append(_row(pin, pins, seen))
+            seen.update(pins)
+        if canonical(_snapshot(folder, request_pin, rows, seen)) + b"\n" != raw:
+            raise ValueError
+    except (KeyError, TypeError, ValueError, RecursionError, OverflowError) as exc:
+        raise ValueError("PREVIOUS_PROGRESS_MISMATCH") from exc
+    return seen, {row["batch_sha256"] for row in rows}
+
+
+def _changes(folder, previous, rows, current):
+    old, old_batches = previous
+    batches = {row["batch_sha256"] for row in rows}
+    return {"retained": folder.items(old & current), "not_presented": folder.items(old - current),
+            "newly_presented": folder.items(current - old), "still_missing": folder.items(folder.missing - old - current),
+            "missing_batches": sorted(old_batches - batches), "new_batches": sorted(batches - old_batches)}
+
+
+def collect(directory, line, request, batches, *, receipt=None, output=None, details=None, previous=None):
+    if (not batches and previous is None or len(batches) > MAX_FILES
+            or output is not None and (receipt is not None or previous is not None)):
         raise ValueError("INVALID_BATCH_SELECTION")
     folder = resend.received_folder(directory, line, request)
     request_pin = request[1].lower()
+    prior = _previous(folder, request_pin, previous) if previous is not None else None
     inputs = [directory, *(path for path, _ in batches)]
     returned, rows = {}, []
     for index, (path, pin) in enumerate(batches, 1):
@@ -98,8 +144,7 @@ def collect(directory, line, request, batches, *, receipt=None, output=None, det
         except (OSError, ValueError) as exc:
             code = str(exc) if isinstance(exc, ValueError) else "FILE_UNAVAILABLE"
             raise ValueError(f"BATCH_{index}_{code.removeprefix('BATCH_')}") from exc
-        rows.append({"batch_sha256": pin.lower(), "added": sorted(files.keys() - returned.keys()),
-                     "duplicates": sorted(files.keys() & returned.keys())})
+        rows.append(_row(pin, files.keys(), returned.keys()))
         returned.update(files)
     missing = folder.missing - returned.keys()
     if output is not None:
@@ -109,13 +154,16 @@ def collect(directory, line, request, batches, *, receipt=None, output=None, det
         resend.separate(target, *inputs)
         return resend.restore_files(folder, line, returned, target, details=details)
 
-    result = {"schema": "runproof.session-collection/v1", "request_sha256": request_pin,
-              "status": "COLLECTING" if missing else "READY_TO_REBUILD",
-              "requested": len(folder.missing), "received": len(returned),
-              "batches": rows, "remaining": folder.items(missing)}
+    result = _snapshot(folder, request_pin, rows, returned.keys())
+    raw = canonical(result) + b"\n"
+    if prior is not None:
+        # The next shift needs only its own snapshot, not a growing chain of reports.
+        result = {**result, "previous_sha256": previous[1].lower(),
+                  "current_sha256": sha256(raw).hexdigest(),
+                  "changes": _changes(folder, prior, rows, returned.keys())}
     if receipt is not None:
         resend.separate(Path(receipt), *inputs, product_local_session.ROOT)
-        save_report(resend.ROOT, receipt, canonical(result) + b"\n")
+        save_report(resend.ROOT, receipt, raw)
     return result
 
 
@@ -127,6 +175,25 @@ def _progress(result, zh):
         lines.append(f"第 {index} 批 · 新增 {added} · 重复 {duplicates}" if zh
                      else f"Batch {index} · Added {added} · Duplicate {duplicates}")
     labels = {"investigation": "调查", "witness": "原凭证", "before": "仅旧版", "review": "仅新版", "both": "两版共用"}
+    if "changes" in result:
+        lines.append("上次记录与本次所交材料对照，不推断遗失原因。" if zh else "Previous record vs. files presented now. Cause unknown.")
+        for key, cn, en in (("not_presented", "上次有，本次未交", "Not presented again"),
+                            ("still_missing", "两次都缺", "Missing both times"),
+                            ("newly_presented", "本次新增", "New this time"),
+                            ("retained", "两次都有", "Present both times"),
+                            ("missing_batches", "未再提交的批次", "Absent batch manifests"),
+                            ("new_batches", "新批次", "New batch manifests")):
+            items = result["changes"][key]
+            lines.append(f"{cn if zh else en} · {len(items)}")
+            for item in items:
+                if isinstance(item, str):
+                    lines.append(item)
+                else:
+                    role, version = item["role"], item["version"]
+                    lines.append(f"{labels[role]} · {labels[version]} · {item['sha256']}" if zh
+                                 else f"{role} · {version} · {item['sha256']}")
+        lines.append("Previous SHA-256 " + result["previous_sha256"])
+        return "\n".join(lines)
     for item in result["remaining"]:
         role, version = item["role"], item["version"]
         label = f"仍缺 {labels[role]} · {labels[version]}" if zh else f"Missing {role} · {version}"
@@ -145,8 +212,11 @@ def main(argv=None):
         cmd.add_argument("--output", type=Path, required=action != "progress",
                          help="New directory under .local, or optional new progress JSON")
         if action != "contribute":
-            cmd.add_argument("--batch", nargs=2, action="append", required=True, metavar=("DIRECTORY", "SHA256"))
+            cmd.add_argument("--batch", nargs=2, action="append", default=[], required=action == "restore",
+                             metavar=("DIRECTORY", "SHA256"))
             cmd.add_argument("--summary", choices=("zh-CN", "en-US"))
+        if action == "progress":
+            cmd.add_argument("--previous", nargs=2, metavar=("RECEIPT", "SHA256"))
     args = parser.parse_args(argv)
     try:
         if args.action == "contribute":
@@ -155,12 +225,16 @@ def main(argv=None):
         details = {}
         progress = args.action == "progress"
         result = collect(args.directory, args.pins, args.request, args.batch, details=details,
-                         receipt=args.output if progress else None, output=None if progress else args.output)
+                         receipt=args.output if progress else None, output=None if progress else args.output,
+                         previous=args.previous if progress else None)
         zh = args.summary == "zh-CN"
         if not args.summary:
             print(json.dumps(result))
         elif progress:
             print(_progress(result, zh))
+            if args.output:
+                pin = result.get("current_sha256") or sha256(canonical(result) + b"\n").hexdigest()
+                print(("本次记录" if zh else "Saved receipt") + " SHA-256 " + pin)
         else:
             print(comparison_summary(result, zh, details=details))
         return 2 if result["status"] in ("COLLECTING", "MANUAL_REVIEW_REQUIRED") else 0

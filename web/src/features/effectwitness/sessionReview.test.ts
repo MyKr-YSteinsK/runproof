@@ -4,7 +4,7 @@ import { evidenceSha256 } from "./productLocalApi";
 import { compareSessions, holdActions, locateOriginals, openSessionReview, sessionCheckCommand } from "./sessionReview";
 import { groupPreview, openSessionScope, previewCoverage } from "./sessionScope";
 import { receiveSessionFolder, restoreCommand } from "./sessionFolderModel";
-import { batchCommand, batchProgress, previewContribution } from "./sessionBatchModel";
+import { batchCommand, batchProgress, compareProgress, openProgress, previewContribution } from "./sessionBatchModel";
 
 const session = "a".repeat(32);
 const pin = "1".repeat(64);
@@ -124,6 +124,61 @@ async function splitHandoff() {
   }
   return { request, batch, a: files[0], b: files[3] };
 }
+
+async function progressFixture() {
+  const { request, batch, a, b } = await splitHandoff();
+  const first = await batch([a]), second = await batch([b]);
+  const row = { batch_sha256: first.pin, added: first.originals, duplicates: [] };
+  const receipt = { schema: "runproof.session-collection/v1", request_sha256: request.hash, requested: 2, received: 1,
+    status: "COLLECTING", batches: [row, { ...row, added: [], duplicates: row.added }],
+    remaining: request.missing.filter(item => second.originals.includes(item.sha256)) };
+  const file = new File([encode(receipt)], "prior.json");
+  return { request, first, second, receipt, file, digest: await evidenceSha256(await file.arrayBuffer()) };
+}
+
+it("compares unique files across shifts even with repacking or no current batches", async () => {
+  const { request, first, second, file, digest } = await progressFixture();
+  const prior = await openProgress(file, digest.toUpperCase(), request);
+  const zero = compareProgress(request, prior.batches, []);
+  expect(zero.absent.map(item => item.sha256)).toEqual(first.originals);
+  expect(zero.missing.map(item => item.sha256)).toEqual(second.originals);
+  expect(zero.absentBatches).toEqual([first.pin]);
+  const swapped = compareProgress(request, prior.batches, [second, second]);
+  expect(swapped.added).toEqual(zero.missing);
+  expect(swapped.absent).toEqual(zero.absent);
+  expect(swapped.newBatches).toEqual([second.pin]);
+  const regrouped = compareProgress(request, [first, second], [{ pin, originals: [...first.originals, ...second.originals] }]);
+  expect(regrouped.retained).toEqual(request.missing);
+  expect(regrouped.absent).toEqual([]);
+  expect(regrouped.absentBatches).toHaveLength(2);
+});
+
+it("rebuilds the old receipt including counters, repeated files, request and manifest pins", async () => {
+  const { request, receipt, file } = await progressFixture();
+  const row = receipt.batches[0];
+  await expect(openProgress(file, pin, request)).rejects.toThrow();
+  for (const data of [encode({ ...receipt, status: "READY_TO_REBUILD" }), encode({ ...receipt, received: 2 }),
+    encode({ ...receipt, request_sha256: pin }), encode({ ...receipt, remaining: [] }),
+    encode({ ...receipt, batches: [row, row] }), encode({ ...receipt, batches: [{ ...row, batch_sha256: pin }] }),
+    encode({ ...receipt, batches: Array(33).fill(row) }), encode(receipt).replace("{", '{"received":1,'),
+    "\uFEFF" + encode(receipt), encode(receipt) + " ", "a".repeat(131073)]) {
+    const bad = new Blob([data]);
+    await expect(openProgress(bad, await evidenceSha256(await bad.arrayBuffer()), request)).rejects.toThrow();
+  }
+});
+
+it("keeps previous records out of restore and prompts for new progress separately", async () => {
+  const { request, first, second, digest } = await progressFixture();
+  for (const zh of [true, false]) {
+    const command = batchCommand(request, [], zh, false, digest, true);
+    expect(command).toContain("--previous $previousFile '" + digest + "'");
+    expect(command).toContain("--output $currentFile");
+    expect(command).not.toContain("--batch");
+    expect(batchCommand(request, [], zh, false)).toBeUndefined();
+    expect(batchCommand(request, [first, second], zh, true, digest)).toBeUndefined();
+    expect(batchCommand(request, [first], zh, false, "';")).toBeUndefined();
+  }
+});
 
 it("matches pinned partial replies in either order without counting repeated originals twice", async () => {
   const { request, batch, a, b } = await splitHandoff();

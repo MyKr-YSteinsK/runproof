@@ -232,7 +232,7 @@ async function browserScratch(task) {
   assert.ok(buildRelative && !buildRelative.startsWith("..") && !isAbsolute(buildRelative), "the test serves a build under .local");
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
   assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261", "rpf-576", "rpf-578", "rpf-579", "rpf-580", "rpf-581", "rpf-582", "rpf-583", "rpf-584", "rpf-585", "rpf-586", "rpf-587", "rpf-588", "rpf-590", "rpf-591",
-    "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
+    "rpf-592", "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
     "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513", "rpf-516", "rpf-519", "rpf-520", "rpf-521", "rpf-522", "rpf-523", "rpf-524", "rpf-525", "rpf-530", "rpf-532", "rpf-533", "rpf-535", "rpf-539", "rpf-543", "rpf-544", "rpf-545", "rpf-546", "rpf-547", "rpf-551", "rpf-552", "rpf-553", "rpf-554", "rpf-555", "rpf-556", "rpf-557", "rpf-559", "rpf-561", "rpf-562", "rpf-563", "rpf-565", "rpf-569", "rpf-571", "rpf-572"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
   await mkdir(scratchParent, { recursive: true });
@@ -2947,6 +2947,46 @@ async function checkSessionBatches({ tab, python, location, received, line, sele
   await until("one original", () => shown("已匹配原件 1/2"));
   assert.equal(await shown("复制分批复原命令"), false);
   const progress = await tab.copy("复制进度核验命令", batches + " button");
+  await tab.click(batches + " summary", "给下一班保存进度");
+  const save = await tab.copy("复制保存进度命令", batches + " button");
+  const previousPath = join(local, "shift one.json");
+  const replayShift = (script, output, extra) => verifyCopiedCommand(executable("RPF209_PWSH"), python,
+    { incoming, requestPath: request.file, output, previousPath },
+    "$paths = [Collections.Generic.Queue[string]]::new(); @($incoming,$requestPath,$output" + extra + ") "
+    + "| ForEach-Object { $paths.Enqueue($_) }; function Read-Host { param($Prompt) $paths.Dequeue() }\n" + script, location);
+  const saved = replayShift(save, parts[0].output, ",$previousPath");
+  assert.equal(saved.exit, 2, saved.stderr || saved.stdout);
+  const prior = await readEvidence(previousPath);
+  assert.ok(saved.stdout.includes("本次记录 SHA-256 " + prior.hash), saved.stdout);
+  const shift = batches + " .wb-shift";
+  await select(".wb-shift input[type=file]", [previousPath]);
+  const compare = async hash => {
+    await tab.evaluate("document.querySelector('.wb-shift input[type=text]').select();true");
+    await tab.page("Input.insertText", { text: hash });
+    await tab.click(shift + " button", "对照上次记录");
+  };
+  await compare(parts[1].pin);
+  await until("wrong old digest", () => shown("记录未通过核对"));
+  assert.equal(await shown("复制换班核验命令"), false);
+  await compare(prior.hash);
+  await until("prior progress accepted", () => shown("两次都有 · 1"));
+  assert.ok(await shown("两次都缺 · 1"));
+  await tab.click(batches + " button", "移除第 1 批");
+  await until("old files do not count", () => shown("已匹配原件 0/2"));
+  assert.ok(await shown("上次有，本次未交 · 1"));
+  await add(parts[1]);
+  await until("shift differences", () => shown("本次新增 · 1"));
+  const delta = await tab.copy("复制换班核验命令", batches + " button");
+  const compared = replayShift(delta, parts[1].output, ",$previousPath");
+  assert.equal(compared.exit, 2, compared.stderr || compared.stdout);
+  for (const marker of ["上次有，本次未交 · 1", "本次新增 · 1", "两次都缺 · 0", "两次都有 · 0", prior.hash]) {
+    assert.ok(compared.stdout.includes(marker), compared.stdout);
+  }
+  await tab.click(shift + " button", "清除上次记录");
+  assert.equal(await shown("复制换班核验命令"), false);
+  await tab.click(batches + " button", "移除第 1 批");
+  await add(parts[0]);
+  await until("restarted after shift", () => shown("已匹配原件 1/2"));
   await add(parts[0]);
   await until("duplicate not counted", () => shown("第 2 批 · 新增 0 · 重复 1"));
   await tab.click(batches + " button", "移除第 2 批");
@@ -2980,7 +3020,7 @@ async function checkSessionBatches({ tab, python, location, received, line, sele
 
 test("session handoff matches renamed originals and recomputes pending operations offline", { timeout: 60000 }, async t => {
   const python = executable("RPF209_PYTHON");
-  const { build, scratch, downloads } = await browserScratch("rpf-591");
+  const { build, scratch, downloads } = await browserScratch("rpf-592");
   const capabilities = prepareEvidence(python, scratch, "completed-scope");
   const scope = await readEvidence(join(scratch, "scope.json"));
   const sources = await Promise.all(["sender-report", "changed-refund", "other-report", "sender-witness"]
@@ -3272,6 +3312,7 @@ test("session handoff matches renamed originals and recomputes pending operation
   t.diagnostic("RPF-590 browser request matched CLI bytes and the restored folder retained all four holds");
   await checkSessionBatches({ tab, python, location, received, line, select, enter, shown, verify, outcome });
   t.diagnostic("RPF-591 split originals matched once, wrong batch refused, both copied commands replayed with four holds retained");
+  t.diagnostic("RPF-592 saved progress replayed across shifts, missing and new originals separated, wrong receipt rejected");
   // All three variants have zero operation holds. A narrower list still needs group review.
   const one = [sources[0], sources[3]], two = [...one, sources[2], proof];
   const three = [...two, await readEvidence(join(scratch, "absent-report.json")),
