@@ -2,6 +2,12 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 退款错题原件定位与配对
+
+[RPF-600](https://github.com/MyKr-YSteinsK/runproof/issues/489) · [找回原件](RUNBOOK.md#从退款错题取回原件并独立核验)。十道合成题共用一个操作和一份原 Witness。共 11 份不同调查，按题检查 20 组配对。不同调查都可能配对成功，因此要同时核对题号、原执行记录和两份文件各自的指纹。原件改名可用，按同名换件或缺件拒绝。
+
+本机 `.local/maintenance/20261223-originals-probe/` 保存修改前四次核验。`.local/rpf-600/` 中，`登记 端/.local/audit.json` 为新版私有报告，`核验 端/.local/` 按题保存配对原件。`acceptance.json` 记录 25 条命令、两版旧报告的字节对照、原件保全及拒绝结果。`browser2.log` 记录浏览器下载、离线配对、替换和窄屏实操。`runbook.log`、`receipts.log`、`delivery.json` 分别保存两套练习和交付回执。
+
 ## 同额收据逐行复核
 
 [RPF-599](https://github.com/MyKr-YSteinsK/runproof/issues/488) · [金额相同时核对收据行](RUNBOOK.md#金额相同时核对收据行)。一笔合成退款的十种材料中，重复导出不产生待办，其余九种需人工核对。只查材料、只看复查、综合两轮的本机脚本依次漏拦 9、1、0 处。三个数字只反映这套对照。收据行数不能证明退款次数。

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { canonicalJson } from "./canonicalJson";
 import { evidenceSha256 } from "./productLocalApi";
+import { matchOriginals, originalName, pairCommand } from "./refundOriginals";
 import { rowDescription, type ReceiptTrace, validTraces } from "./receiptTrace";
 import { readRefundAudit } from "./refundAuditModel";
 import { examCommand, type Exam } from "./sessionSuiteModel";
@@ -33,7 +34,7 @@ describe("private refund readback", () => {
     const result = await read(report());
     expect(result.refunds.map(row => row.case)).toEqual(["omitted", "consistent"]);
     expect(result.refunds[0].observations[0].order).toBe("24.99 CNY");
-    expect(examCommand(exam, true, true)).toContain("session_readback audit --receipt-rows");
+    expect(examCommand(exam, true, true)).toContain("session_readback audit --originals");
     expect(examCommand({ ...exam, replies: [] }, true, true)).toBeUndefined();
   });
 
@@ -79,6 +80,74 @@ describe("private refund readback", () => {
     const unavailable = { ...first, receipt_trace: { ...receipt_trace, available: false } };
     expect(validTraces([unavailable], true)).toBe(false);
     expect(validTraces([{ ...unavailable, order: "?" }], true)).toBe(true);
+  });
+
+  function originalReport() {
+    const data = report();
+    data.schema = "runproof.refund-readback-audit/v3";
+    const cases = data.refunds.map(row => {
+      Object.assign(row, { witnesses: { before: "9".repeat(64), review: null } });
+      Object.assign(row.observations[0], { receipt_trace: { same_report_as: null, available: true, rows: [
+        { number_first: 1, content_first: 1, changed: [], unknown: [] },
+      ] } });
+      return { id: row.case, question: row.id.split("-")[0], slots: [
+        { id: row.id, operation: row.operation, record_sha256: row.record_sha256 },
+      ] };
+    });
+    Object.assign(data.grading, { cases });
+    return data;
+  }
+
+  it("binds witness selections to the graded case, record and position", async () => {
+    const data = originalReport();
+    const current = (await read(data)).refunds[0];
+    expect(current.witnesses).toEqual({ before: "9".repeat(64), review: null });
+    Object.assign(data.refunds[0], { witnesses: { review: null } });
+    await expect(read(data)).rejects.toThrow();
+    Object.assign(data.refunds[0], { witnesses: { before: data.refunds[0].observations[0].sha256 } });
+    await expect(read(data)).rejects.toThrow();
+    for (const change of [{ case: "omitted" }, { record_sha256: "7".repeat(64) }, { witnesses: { before: "bad" } }]) {
+      const swapped = originalReport();
+      Object.assign(swapped.refunds[0], change);
+      await expect(read(swapped)).rejects.toThrow();
+    }
+  });
+
+  it("matches bytes across names, skips unrelated files and never borrows another question's investigation", async () => {
+    const [a, b] = (await read(originalReport())).refunds;
+    const file = (name: string, content: string) => Object.assign(new Blob([content]), { name }) as File;
+    const x = file("same.json", "x"), y = file("same.json", "y"), w = file("witness.json", "w");
+    const pin = async (f: File) => evidenceSha256(await f.arrayBuffer());
+    const px = await pin(x), py = await pin(y), pw = await pin(w);
+    a.observations[0].sha256 = px;
+    b.observations[0].sha256 = py;
+    a.witnesses = b.witnesses = { before: pw, review: null };
+    const files = await matchOriginals([y, file("user's copy.json", "x"), x, w, file("x", "unrelated")], [a, b], () => true);
+    expect([files.files.size, files.copies, files.ignored]).toEqual([3, 1, 1]);
+    const command = pairCommand(a, px, pw, files, true);
+    expect(command).toContain(originalName(px, false));
+    expect(command).toContain(originalName(pw, true));
+    expect(command).not.toContain("user's copy");
+    expect(pairCommand(a, py, pw, files, false)).toBeUndefined();
+    expect(pairCommand(b, px, pw, files, false)).toBeUndefined();
+    expect(pairCommand({ ...a, witnesses: { before: null } }, px, pw, files, true)).toBeUndefined();
+    const missing = await matchOriginals([y, w], [a, b], () => true);
+    expect(pairCommand(a, px, pw, missing, true)).toBeUndefined();
+    expect(pairCommand(b, py, pw, missing, false)).toContain("--summary en-US");
+  });
+
+  it("rejects superseded, short and over-count selections", async () => {
+    const rows = (await read(originalReport())).refunds;
+    const file = new Blob(["data"]) as File;
+    let active = true;
+    const reading = matchOriginals([file], rows, () => active);
+    active = false;
+    await expect(reading).rejects.toThrow();
+    const short = { size: 5, arrayBuffer: () => file.arrayBuffer() } as File;
+    await expect(matchOriginals([short], rows, () => true)).rejects.toThrow();
+    await expect(matchOriginals(Array(561).fill(file), rows, () => true)).rejects.toThrow();
+    const skip = await matchOriginals([new Blob() as File, new Blob([new Uint8Array(65537)]) as File], rows, () => true);
+    expect(skip.ignored).toBe(2);
   });
 
   it("rejects stale bindings, ambiguous sources, invalid amounts and inconsistent totals", async () => {

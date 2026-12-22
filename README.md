@@ -62,6 +62,8 @@ If different people hold the investigations and the original Witnesses, [collect
 
 [Check equal-amount receipts by row](docs/项目源文件/RUNBOOK.md#金额相同时核对收据行). Two CNY 25.00 rows can contain the same receipt or point to different orders. See which field changed without disclosing the other order ID.
 
+[Recover the exact investigation and Witness](docs/项目源文件/RUNBOOK.md#从退款错题取回原件并独立核验). Select the evidence folder once, see what each question lacks, download the original bytes and verify the pair offline. A match confirms the session. It cannot settle a disputed refund.
+
 [Retest a registered suite](docs/项目源文件/RUNBOOK.md#按登记清单批量复测事故). Register five cases before collecting answers. If only four arrive, the report identifies the missing case and version even when all four answers match.
 
 Open the [standalone demo](demo/rpf-133/index.html) in a local browser and select A, B, and C. Each case starts with the same timeout.

@@ -876,6 +876,63 @@ class SessionReviewTests(unittest.TestCase):
         with patch.object(session_readback, "read_report", swapped), self.assertRaisesRegex(ValueError, "MISMATCH"):
             session_readback.audit(*args, replies, receipt_rows=True)
 
+    def test_refund_originals_bind_each_position_to_selected_investigations_and_unchanged_witness(self):
+        args, replies, _ = self.readback_setup(receipts=True)
+        before = owner_file_facts(args[2])
+        legacy = session_readback.audit(*args, replies, receipt_rows=True)
+        result = session_readback.audit(*args, replies, originals=True)
+        self.assertEqual(result["schema"], "runproof.refund-readback-audit/v3")
+        self.assertEqual(result["grading"], legacy["grading"])
+        self.assertEqual(result["versions"], legacy["versions"])
+        self.assertEqual(len({r["id"] for r in result["refunds"]}), 10)
+        self.assertEqual(len({r["operation"] for r in result["refunds"]}), 1)
+        for row, old in zip(result["refunds"], legacy["refunds"], strict=True):
+            folder = args[2] / row["case"]
+            witness = sha256((folder / "a-witness.json").read_bytes()).hexdigest()
+            self.assertEqual(row["witnesses"], {"before": witness, "review": witness})
+            self.assertEqual({k: v for k, v in row.items() if k != "witnesses"}, old)
+            self.assertEqual({o["sha256"] for o in row["observations"]},
+                             {sha256((folder / file).read_bytes()).hexdigest()
+                              for file in ("clean.json", row["case"] + ".json")})
+            self.assertNotIn(witness.encode(), (args[0].parent / "packet/questions.json").read_bytes())
+        self.assertIn("初查 Witness · " + witness, session_readback.summary(result, True))
+        self.assertEqual(before, owner_file_facts(args[2]))
+        for folder in args[2].iterdir():
+            (folder / "a-witness.json").rename(folder / "renamed.json")
+        self.assertEqual(result, session_readback.audit(*args, replies, originals=True))
+
+    def test_refund_originals_preserve_witness_membership_across_selection_changes(self):
+        from ci.rpf595_exam_respondent import respond
+
+        args, packet, _ = self.exam_setup()
+        reply = packet.parent / "reply.json"
+        reply.write_bytes(canonical(respond((packet / "questions.json").read_bytes(), (packet / "reply.json").read_bytes())))
+        result = session_readback.audit(*args, [("all", reply, sha256(reply.read_bytes()).hexdigest())], originals=True)
+        pin = sha256((args[2] / "partial/a-witness.json").read_bytes()).hexdigest()
+        target, = [r for r in result["refunds"] if r["case"] == "partial" and r["witnesses"].get("before") == pin]
+        self.assertEqual(target["witnesses"], {"before": pin, "review": None})
+        self.assertIn("复查 Witness · 清单未列出", session_readback.summary(result, True))
+        self.assertIn("review Witness · Not listed", session_readback.summary(result, False))
+
+    def test_refund_originals_refuse_swapped_or_missing_witness_after_grading(self):
+        args, replies, _ = self.readback_setup()
+        read = session_readback.read_report
+
+        def swapped(path, pin):
+            if path.name == "a-witness.json":
+                return read(path.parent / "clean.json", pin)
+            return read(path, pin)
+
+        with patch.object(session_readback, "read_report", swapped), self.assertRaisesRegex(ValueError, "MISMATCH"):
+            session_readback.audit(*args, replies, originals=True)
+        index = session_readback.index_files
+
+        def missing(folder):
+            return {k: p for k, p in index(folder).items() if p.name != "a-witness.json"}
+
+        with patch.object(session_readback, "index_files", missing), self.assertRaisesRegex(ValueError, "WITNESS_DISAPPEARED"):
+            session_readback.audit(*args, replies, originals=True)
+
     def test_readback_traces_equal_file_counts_and_one_cent_dispute_across_both_selections(self):
         args, replies, receipt = self.readback_setup()
         before = owner_file_facts(args[2])

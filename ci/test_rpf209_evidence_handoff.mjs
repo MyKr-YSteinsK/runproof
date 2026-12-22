@@ -232,7 +232,7 @@ async function browserScratch(task) {
   assert.ok(buildRelative && !buildRelative.startsWith("..") && !isAbsolute(buildRelative), "the test serves a build under .local");
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
   assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261", "rpf-576", "rpf-578", "rpf-579", "rpf-580", "rpf-581", "rpf-582", "rpf-583", "rpf-584", "rpf-585", "rpf-586", "rpf-587", "rpf-588", "rpf-590", "rpf-591",
-    "rpf-592", "rpf-593", "rpf-594", "rpf-595", "rpf-596", "rpf-597", "rpf-598", "rpf-599", "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
+    "rpf-592", "rpf-593", "rpf-594", "rpf-595", "rpf-596", "rpf-597", "rpf-598", "rpf-599", "rpf-600", "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
     "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513", "rpf-516", "rpf-519", "rpf-520", "rpf-521", "rpf-522", "rpf-523", "rpf-524", "rpf-525", "rpf-530", "rpf-532", "rpf-533", "rpf-535", "rpf-539", "rpf-543", "rpf-544", "rpf-545", "rpf-546", "rpf-547", "rpf-551", "rpf-552", "rpf-553", "rpf-554", "rpf-555", "rpf-556", "rpf-557", "rpf-559", "rpf-561", "rpf-562", "rpf-563", "rpf-565", "rpf-569", "rpf-571", "rpf-572"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
   await mkdir(scratchParent, { recursive: true });
@@ -3135,9 +3135,57 @@ async function checkSessionSuite({ tab, python, location, received, line, select
   await until("receipt row and fields", () => shown("#1 24.99 CNY · 本份首次出现此编号 · 与执行时不同 · 订单编号 / 收据状态 / 提交版本 / 金额"));
   assert.ok(!await shown("PRIVATE-other"));
   assert.ok(await shown(dispute.sha256));
+  const paired = trace + " .wb-suite-attention[open]";
+  const chosen = paired + ' [data-investigation="' + changedPin + '"] .wb-refund-file';
+  const proofPin = digest(await readFile(join(received, "sender-witness.json")));
+  assert.deepEqual(missed.witnesses, { before: proofPin, review: proofPin });
+  const renamed = join(local, "operator's copy.json");
+  await cp(join(received, "changed-refund.json"), renamed);
+  const pick = ".wb-originals input:not([webkitdirectory])";
+  await select(pick, [renamed, join(received, "changed-refund.json"), registry]);
+  await until("partial original selection", () => shown("全卷匹配 1 份 · 副本 1 · 未采用 1"));
+  assert.ok(await shown("未找到原凭证"));
+  assert.ok(await shown("缺调查 1 · 缺原凭证 1"));
+  assert.ok(await shown("报告列出的原件还缺 4"));
+  assert.ok(!await shown("独立核验这对原件"));
+  await select(pick, [renamed, join(received, "sender-witness.json")]);
+  await until("renamed pair ready", () => shown("独立核验这对原件"));
+  await until("renamed file identified", () => shown("operator's copy.json"));
+  const savedInvestigation = await tab.download("下载这份调查", changedPin + "-investigation.json",
+    await readFile(renamed), 0, undefined, chosen + " button");
+  await tab.download("下载原凭证", proofPin + "-witness.json", await readFile(join(received, "sender-witness.json")),
+    0, undefined, paired + " .wb-refund-witness button");
+  await tab.click(chosen + " summary", "独立核验这对原件");
+  const pair = await tab.copy("复制配对核验命令", chosen + " details button");
+  assert.ok(!pair.includes("operator") && pair.includes(missed.operation));
+  const pairDir = resolve(savedInvestigation, "..");
+  const verified = invoke(pair, { pairDir });
+  assert.equal(verified.exit, 0, verified.stderr || verified.stdout);
+  assert.match(verified.stdout, /WITNESS_MATCHED/);
+  const substituted = join(local, "substituted");
+  await mkdir(substituted);
+  await cp(join(received, "sender-report.json"), join(substituted, basename(savedInvestigation)));
+  await cp(join(received, "sender-witness.json"), join(substituted, proofPin + "-witness.json"));
+  const wrongPair = invoke(pair, { pairDir: substituted });
+  assert.equal(wrongPair.exit, 3);
+  assert.match(wrongPair.stdout, /WITNESS_DIGEST/);
+  await select(pick, [join(substituted, basename(savedInvestigation)), join(received, "sender-witness.json")]);
+  await until("substituted selection finished", () => shown("全卷匹配 2 份 · 副本 0 · 未采用 0"));
+  await until("missing selected investigation", () => shown("未找到这份调查"));
+  assert.equal(await tab.evaluate("document.querySelectorAll('" + chosen + " button').length"), 0);
+  await select(".wb-originals input[webkitdirectory]", [inputs.sourceDir]);
+  await until("suite directory ready", () => shown("全卷匹配 5 份 · 副本 5 · 未采用 6"));
+  await until("matching pair restored", () => shown("独立核验这对原件"));
+  assert.ok(!await shown("未找到这份调查"));
+  assert.ok(await shown("报告列出的原件还缺 0"));
+  await tab.page("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
+  assert.ok(await tab.evaluate("document.querySelector('.wb-readback').scrollWidth<=document.querySelector('.wb-readback').clientWidth"));
+  await tab.page("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+  console.log("RPF-600 downloaded a renamed investigation and exact Witness, verified the copied pair offline and refused substitution");
   await type(7, "0".repeat(64));
   await until("old refund report cleared", async () => !(await shown(dispute.sha256)));
   assert.ok(!await shown("#1 24.99 CNY"));
+  assert.ok(!await shown("下载原凭证"));
   console.log("RPF-599 receipt row in both case orders matched the original, private values stayed hidden");
   await tab.click(trace + " button", "查看退款分歧");
   await until("wrong report refused", () => shown("请核对报告、指纹、登记和答卷顺序"));
@@ -3267,7 +3315,7 @@ async function checkSessionBatches({ tab, python, location, received, line, sele
 
 async function sessionFixture(t) {
   const python = executable("RPF209_PYTHON");
-  const { build, scratch, downloads } = await browserScratch("rpf-599");
+  const { build, scratch, downloads } = await browserScratch("rpf-600");
   const capabilities = prepareEvidence(python, scratch, "completed-scope");
   const scope = await readEvidence(join(scratch, "scope.json"));
   const sources = await Promise.all(["sender-report", "changed-refund", "other-report", "sender-witness"]

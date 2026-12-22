@@ -2,9 +2,9 @@
 
 **五个工具都同意，仍可能一起漏掉两笔。** 选 [CHECKOUT-71 的「少一批」](../项目源文件/RUNBOOK.md#核对五路回复)，五份回复只报 2 笔需要人工。补回第 1 批后，一笔保存同时有成功和回滚证据，另一笔复用了旧证据。实际有 4 笔需要人工。先保留原件，暂停有关写入。
 
-2026-12-23 · [RPF-599](https://github.com/MyKr-YSteinsK/runproof/issues/488) 支持[从同额退款查到收据行](../项目源文件/RUNBOOK.md#金额相同时核对收据行)。两行都是 25.00 元，也能看出第 2 行是原样重复、同号错单，还是另一个编号。相同调查再次导出会单独标明。无有效编号时保留未知。不能据行数推断实际退款次数。
+2026-12-23 · [RPF-600](https://github.com/MyKr-YSteinsK/runproof/issues/489) 支持[从退款错题取回原件并独立核验](../项目源文件/RUNBOOK.md#从退款错题取回原件并独立核验)。工作台按题列出缺少的调查与凭证，按文件指纹定位和下载原始字节。两份调查可以同时与同一 Witness 配对成功，仍要核对当前题的调查指纹。配对成功不消除业务争议。
 
-本机通过 61 项 Python、453 项 Web、构建和两条浏览器流程。[隔离验收](../项目源文件/HANDOFF_INDEX.md#同额收据逐行复核)执行 14 条命令，另用上轮原件复核旧版报告，字节完全一致。[本轮主线回执](https://github.com/MyKr-YSteinsK/runproof/issues/488) · [上轮已核对 1,344 项，必需覆盖缺 0](https://github.com/MyKr-YSteinsK/runproof/issues/487#issuecomment-7958154983) · [下一步核对从题号找原件的路径](UPGRADE_ROADMAP.md)。
+本机通过 64 项 Python、456 项 Web、构建和两条浏览器流程。[隔离验收](../项目源文件/HANDOFF_INDEX.md#退款错题原件定位与配对)逐项复核 20 组配对，旧版两份报告重算后字节相同。[本轮主线回执](https://github.com/MyKr-YSteinsK/runproof/issues/489) · [上轮已核对 1,349 项，必需覆盖缺 0](https://github.com/MyKr-YSteinsK/runproof/issues/488#issuecomment-7958932760) · [下一步检查配置保存的调查路径](UPGRADE_ROADMAP.md)。
 
 [RPF-589](https://github.com/MyKr-YSteinsK/runproof/issues/478#issuecomment-7946067669) 已支持[从源码生成四组调查练习](../项目源文件/RUNBOOK.md#从源码生成四组调查练习)。[产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51024218018) 通过 1,286 项，[Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51024217897) 缺 0 项。
 

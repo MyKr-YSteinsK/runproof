@@ -16,13 +16,14 @@ type Observation = {
   gaps: string[];
   changes: string[];
 };
-type Refund = {
+export type Refund = {
   id: string;
   case: string;
   operation: string;
   record_sha256: string;
   outcomes: Outcome[];
   observations: Observation[];
+  witnesses?: Partial<Record<"before" | "review", string | null>>;
 };
 type Version = { version: string; reply_sha256: string; status: "MATCH" | "DIFFERENCES"; missed: number; other: number };
 export type RefundAudit = { refunds: Refund[]; versions: Version[] };
@@ -48,6 +49,33 @@ function refund(v: unknown, count: number): v is Refund {
     && new Set(v.observations.map(x => x.sha256)).size === v.observations.length;
 }
 
+// Link the private source list to the exact graded position, even when several cases
+// or several records mention the same operation.
+function validateSources(rows: Refund[], cases: unknown) {
+  if (!Array.isArray(cases)) throw Error("AUDIT");
+  const positions = new Map(rows.map(row => [row.id, row]));
+  const seen = new Set<string>();
+  for (const item of cases) {
+    if (!record(item) || !Array.isArray(item.slots)) throw Error("AUDIT");
+    for (const slot of item.slots) {
+      if (!record(slot) || typeof slot.id !== "string" || typeof slot.operation !== "string"
+        || seen.has(slot.id)) throw Error("AUDIT");
+      seen.add(slot.id);
+      if (!slot.operation.endsWith("-order")) continue;
+      const row = positions.get(slot.id);
+      if (!row || row.case !== item.id || row.id.split("-")[0] !== item.question
+        || slot.record_sha256 !== row.record_sha256 || slot.operation !== row.operation) throw Error("AUDIT");
+      const pins = row.witnesses;
+      if (!record(pins) || !Object.keys(pins).length
+        || Object.entries(pins).some(([side, pin]) => !["before", "review"].includes(side)
+          || (pin !== null && (!isHash(pin) || row.observations.some(o => o.sha256 === pin))))
+        || row.observations.some(o => o.selections.some(side => !Object.hasOwn(pins, side)))) throw Error("AUDIT");
+      positions.delete(slot.id);
+    }
+  }
+  if (positions.size) throw Error("AUDIT");
+}
+
 // Display only the private projection from the pinned CLI report. This does not regrade evidence.
 export async function readRefundAudit(file: Blob, digest: string, exam: Exam): Promise<RefundAudit> {
   const pin = digest.trim().toLowerCase();
@@ -56,7 +84,8 @@ export async function readRefundAudit(file: Blob, digest: string, exam: Exam): P
   if (bytes.byteLength !== file.size || await evidenceSha256(bytes) !== pin) throw Error("AUDIT");
   const raw = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
   const data: unknown = JSON.parse(raw);
-  const detailed = record(data) && data.schema === "runproof.refund-readback-audit/v2";
+  const originals = record(data) && data.schema === "runproof.refund-readback-audit/v3";
+  const detailed = originals || (record(data) && data.schema === "runproof.refund-readback-audit/v2");
   if (!record(data) || (!detailed && data.schema !== "runproof.refund-readback-audit/v1") || data.suite_sha256 !== exam.pin
     || !isHash(data.exam_sha256) || !record(data.grading) || data.grading.exam_sha256 !== data.exam_sha256
     || data.grading.suite_sha256 !== exam.pin || data.grading.schema !== "runproof.session-exam-result/v1"
@@ -65,9 +94,10 @@ export async function readRefundAudit(file: Blob, digest: string, exam: Exam): P
   const refunds: Refund[] = [];
   for (const row of data.refunds) {
     if (!refund(row, exam.replies.length) || !validTraces(row.observations, detailed)
-      || refunds.some(r => r.id === row.id)) throw Error("AUDIT");
+      || (!originals && row.witnesses !== undefined) || refunds.some(r => r.id === row.id)) throw Error("AUDIT");
     refunds.push(row);
   }
+  if (originals) validateSources(refunds, data.grading.cases);
   const versions: Version[] = [];
   for (const [i, { version, hash }] of exam.replies.entries()) {
     const v: unknown = data.versions[i];

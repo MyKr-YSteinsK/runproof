@@ -114,17 +114,25 @@ def _money(snapshot, key):
     return _amount(snapshot, key, {"unknown_value": "?", "minor_units": "minor units"})
 
 
-def _observations(evidence, details, receipt_rows):
+def _observations(evidence, details, receipt_rows, originals):
     # Details came from the verified comparison. Reopen only by the same original digest.
     paths = index_files(evidence)
     rows = {}
     for key, pair in details.items():
         if (pair[0] or pair[1])[1]["domain"] != "order":
             continue
-        sources, reports = {}, {}
+        sources, reports, witnesses = {}, {}, {}
         for side, item in zip(("before", "review"), pair, strict=True):
             if not item:
                 continue
+            if originals:
+                # A missing side, an unlisted Witness and an unavailable file mean different things.
+                pin = item[0]["witness_sha256"]
+                if pin is not None and pin not in witnesses.values():
+                    if pin not in paths:
+                        raise ValueError("WITNESS_DISAPPEARED")
+                    read_report(paths[pin], pin)
+                witnesses[side] = pin
             for reading in item[1]["readings"]:
                 pin = reading["sha256"]
                 if pin not in paths:
@@ -144,15 +152,17 @@ def _observations(evidence, details, receipt_rows):
                         source["receipt_trace"] = receipt_trace.trace(execution, saved, reports.get(content))
                         reports.setdefault(content, len(sources))
                 sources[pin]["selections"].append(side)
-        rows[key] = list(sources.values())
+        rows[key] = {"observations": list(sources.values())}
+        if originals:
+            rows[key]["witnesses"] = witnesses
     return rows
 
 
-def audit(suite, pin, evidence, replies, *, receipt_rows=False):
+def audit(suite, pin, evidence, replies, *, receipt_rows=False, originals=False):
     observations = {}
 
     def observe(name, result, details):
-        observations[name] = _observations(evidence / name, details, receipt_rows)
+        observations[name] = _observations(evidence / name, details, receipt_rows or originals, originals)
 
     grading = session_exam.grade(suite, pin, evidence, replies, observe=observe)
     versions = [dict(version=v["version"], reply_sha256=v["reply_sha256"], status=v["status"],
@@ -171,8 +181,9 @@ def audit(suite, pin, evidence, replies, *, receipt_rows=False):
                 version["missed"] += int(missed)
                 version["other"] += int(bool(issues) and not missed)
                 outcomes.append("MISSED_HOLD" if missed else "DIFFERENCES" if issues else "MATCH")
-            refunds.append(dict(slot, case=case["id"], outcomes=outcomes, observations=rows[key]))
-    schema = "runproof.refund-readback-audit/v2" if receipt_rows else "runproof.refund-readback-audit/v1"
+            refunds.append(dict(slot, case=case["id"], outcomes=outcomes, **rows[key]))
+    version = 3 if originals else 2 if receipt_rows else 1
+    schema = f"runproof.refund-readback-audit/v{version}"
     return {"schema": schema, "status": grading["status"],
             "suite_sha256": grading["suite_sha256"], "exam_sha256": grading["exam_sha256"],
             "versions": versions, "refunds": refunds, "grading": grading}
@@ -181,7 +192,7 @@ def audit(suite, pin, evidence, replies, *, receipt_rows=False):
 def summary(result, zh):
     lines = ["按退款题位统计，复查清单不代表实际时间顺序。匹配不授权重试。" if zh else
              "Refund positions only. Selection order is not an event clock. A match never authorizes retry."]
-    if result["schema"] == "runproof.refund-readback-audit/v2":
+    if result["schema"] != "runproof.refund-readback-audit/v1":
         lines.append("收据行号从每份调查的 #1 开始。文件数和行数不能证明退款次数。" if zh else
                      "Rows restart at #1 per observation. Neither file nor row counts establish refund counts.")
     for v in result["versions"]:
@@ -190,6 +201,12 @@ def summary(result, zh):
         lines.append(f"{v['version']} · {counts} · " + ("整卷 " if zh else "Whole reply ") + v["status"])
     for row in result["refunds"]:
         lines.append(" · ".join([row["case"], row["id"], *row["outcomes"]]))
+        if "witnesses" in row:
+            lines.append("  " + row["operation"] + " · " + row["record_sha256"])
+            for side, label in (("before", "初查"), ("review", "复查")):
+                if side in row["witnesses"]:
+                    witness = row["witnesses"][side] or ("清单未列出" if zh else "Not listed")
+                    lines.append(f"  {label if zh else side} Witness · {witness}")
         for index, item in enumerate(row["observations"], 1):
             sides = item["selections"]
             where = " + ".join(("初查" if s == "before" else "复查") if zh else s for s in sides)
@@ -218,6 +235,7 @@ def main(argv=None):
     run.add_argument("--reply", nargs=3, required=True, action="append", metavar=("VERSION", "FILE", "SHA256"))
     run.add_argument("--summary", choices=("zh-CN", "en-US"))
     run.add_argument("--receipt-rows", action="store_true", help="include private per-observation receipt positions")
+    run.add_argument("--originals", action="store_true", help="include receipt rows and per-selection Witness pins")
     run.add_argument("--output", type=Path, required=True)
     args = parser.parse_args(argv)
     try:
@@ -225,7 +243,8 @@ def main(argv=None):
             print(json.dumps(practice(args.output, receipts=args.receipts)))
             return 0
         separate(args.output, args.evidence, product_local_session.ROOT)
-        result = audit(args.suite, args.pin, args.evidence, args.reply, receipt_rows=args.receipt_rows)
+        result = audit(args.suite, args.pin, args.evidence, args.reply,
+                       receipt_rows=args.receipt_rows, originals=args.originals)
         data = canonical(result) + b"\n"
         save_report(review_sessions.ROOT, args.output, data)
         receipt = {"status": result["status"], "report_sha256": sha256(data).hexdigest(),
