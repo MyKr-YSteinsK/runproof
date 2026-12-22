@@ -231,7 +231,7 @@ async function browserScratch(task) {
   const buildRelative = relative(local, build);
   assert.ok(buildRelative && !buildRelative.startsWith("..") && !isAbsolute(buildRelative), "the test serves a build under .local");
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
-  assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261", "rpf-576", "rpf-578", "rpf-579", "rpf-580", "rpf-581", "rpf-582", "rpf-583",
+  assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261", "rpf-576", "rpf-578", "rpf-579", "rpf-580", "rpf-581", "rpf-582", "rpf-583", "rpf-584",
     "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
     "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513", "rpf-516", "rpf-519", "rpf-520", "rpf-521", "rpf-522", "rpf-523", "rpf-524", "rpf-525", "rpf-530", "rpf-532", "rpf-533", "rpf-535", "rpf-539", "rpf-543", "rpf-544", "rpf-545", "rpf-546", "rpf-547", "rpf-551", "rpf-552", "rpf-553", "rpf-554", "rpf-555", "rpf-556", "rpf-557", "rpf-559", "rpf-561", "rpf-562", "rpf-563", "rpf-565", "rpf-569", "rpf-571", "rpf-572"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
@@ -2920,6 +2920,17 @@ test("session handoff matches renamed originals and recomputes pending operation
   const review = await readEvidence(file);
   assert.equal(review.data.manual_count, 3);
   assert.equal(review.hash, JSON.parse(saved.stdout).report_sha256);
+  const proof = await readEvidence(join(scratch, "other-witness.json"));
+  const updated = async (name, selection) => {
+    const path = join(scratch, name + ".json");
+    const result = verify([...flags(selection), "--save-report", path]);
+    assert.equal(result.exit, 2, result.stderr || result.stdout);
+    const evidence = await readEvidence(path);
+    assert.equal(evidence.data.manual_count, 1);
+    return evidence;
+  };
+  const supplied = await updated("supplied", [...sources, proof]);
+  const omitted = await updated("omitted", sources.filter(item => item !== sources[2]));
   const server = await serveFixture(t, build, new Map());
   const tab = await evidenceBrowser(t, executable("RPF209_BROWSER"), scratch, downloads, server);
   await tab.page("Page.addScriptToEvaluateOnNewDocument", { source: "localStorage.setItem('runproof.locale','en-US');" });
@@ -2959,10 +2970,47 @@ test("session handoff matches renamed originals and recomputes pending operation
   await until("mixed files rejected", () => shown("Unlisted"));
   assert.equal(await shown("Download original"), false);
   assert.equal(await shown("Copy recomputation command"), false);
+  const diff = "#wb-sessions .wb-session-diff";
+  await tab.click(diff + " > summary", "Compare an updated review");
+  const compare = async (next, pin = next.hash) => {
+    await select(".wb-session-diff input[type=file]", [next.file]);
+    await until("stale comparison cleared", async () => !(await shown("Review in preview")) && !(await shown("Copy comparison command")));
+    await tab.evaluate("document.querySelector('#wb-sessions .wb-session-diff input[type=text]').select();true");
+    await tab.page("Input.insertText", { text: pin });
+    await tab.click(diff + " button", "Compare lists");
+  };
+  await compare(supplied, omitted.hash);
+  await until("wrong next pin refused", () => shown("Check the updated digest"));
+  await compare(supplied);
+  await until("two operations supplied", () => shown("Review in preview 1"));
+  assert.ok(await shown("Supplied 2 operations"));
+  const combined = [renamed, sources[0].file, sources[2].file, sources[3].file];
+  await select(".wb-session-diff input[multiple]", combined);
+  await until("incomplete pair", () => shown("Combined originals 4 / 5"));
+  await tab.click(diff + " .wb-unmatched summary", "Originals still needed · 1");
+  assert.ok(await shown("Updated only · Witness"));
+  assert.ok(await tab.evaluate("document.querySelector('.wb-unmatched code').textContent === " + JSON.stringify(proof.hash)));
+  assert.equal(await shown("Copy comparison command"), false);
+  await select(".wb-session-diff input[multiple]", [proof.file, ...combined]);
+  await until("paired originals ready", () => shown("Combined originals 5 / 5"));
+  const copyComparison = () => tab.copy("Copy comparison command", diff + " .wb-recompute button");
+  const filledCommand = await copyComparison();
+  await compare(omitted);
+  await until("omitted holds retained", () => shown("Review in preview 3"));
+  assert.ok(await shown("Operation omitted"));
+  await select(".wb-session-diff input[multiple]", [proof.file, ...combined]);
+  await until("extra evidence blocked", () => shown("Reselect both sets"));
+  await select(".wb-session-diff input[multiple]", combined);
+  await until("prior originals included", () => shown("Combined originals 4 / 4"));
+  const omittedCommand = await copyComparison();
+  await tab.evaluate("document.querySelectorAll('#wb-sessions .wb-session-diff li details').forEach(d=>d.open=true);true");
+  assert.equal(await tab.evaluate("document.querySelector('#wb-sessions').scrollWidth<=document.querySelector('#wb-sessions').clientWidth"), true);
   await tab.click(".locale-switcher button", "中文");
   await until("localized review", () => shown("需人工核对 3 / 4"));
+  assert.ok(await shown("对照预览待人工 3"));
   await select("input[type=file]", [renamed]);
   await until("no stale review", async () => !(await shown("需人工核对 3 / 4")));
+  assert.equal(await shown("复制两版重算命令"), false);
   assert.equal(server.requests.length, calls);
   await tab.browser.close();
   await server.close();
@@ -2970,11 +3018,20 @@ test("session handoff matches renamed originals and recomputes pending operation
     "function Read-Host { param($Prompt) return $fixtureFolder }\n" + command);
   assert.equal(copied.exit, 2, copied.stderr || copied.stdout);
   assert.match(copied.stdout, /REPORT_MATCHED/);
+  for (const [script, count, next] of [[filledCommand, 1, supplied], [omittedCommand, 3, omitted]]) {
+    const result = verifyCopiedCommand(executable("RPF209_PWSH"), python, { fixtureFolder: scratch },
+      "function Read-Host { param($Prompt) return $fixtureFolder }\n" + script);
+    assert.equal(result.exit, 2, result.stderr || result.stdout);
+    for (const marker of ["BOTH_REPORTS_MATCHED", review.hash, next.hash, "Review after comparison " + count]) {
+      assert.ok(result.stdout.includes(marker), result.stdout);
+    }
+  }
+  t.diagnostic("RPF-584 supplied and omitted evidence separated, both commands replayed offline");
   const replay = verify([...flags([sources[3], sources[2], await readEvidence(downloaded), sources[0]]),
     "--check-report", file, review.hash, "--summary", "zh-CN"]);
   assert.equal(replay.exit, 2, replay.stderr || replay.stdout);
   assert.match(replay.stdout, /REPORT_MATCHED/);
-  for (const item of [...sources, review]) assert.deepEqual(await readFile(item.file), item.bytes);
+  for (const item of [...sources, review, proof, omitted, supplied]) assert.deepEqual(await readFile(item.file), item.bytes);
 });
 
 async function changedReadback(t, domain, conflict = false) {

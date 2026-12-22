@@ -388,6 +388,81 @@ class SessionReviewTests(unittest.TestCase):
         self.assertFalse(proc.stderr)
         return proc.stdout.decode() if "--summary" in args else json.loads(proc.stdout)
 
+    def report(self, name, code, *sources):
+        target = self.folder / (name + ".json")
+        result = self.run_review(code, *sources, "--save-report", target)
+        return [str(target), result["report_sha256"]]
+
+    def test_session_comparison_distinguishes_supplement_from_omission(self):
+        other, proof = self.capture()
+        b = self.save("other", canonical(other))
+        bw = self.save("other-proof", proof, witness=True)
+        first = self.report("first", 2, *self.a, *b, *bw)
+        filled = self.report("filled", 0, *self.a, *self.w, *b, *bw)
+        omitted = self.report("omitted", 0, *b, *bw)
+        witness_only = self.report("proofs", 2, *self.w, *b, *bw)
+        baseline = owner_file_facts(self.folder)
+        for old, added in ((first, self.w), (witness_only, self.a)):
+            pair = ["--compare-reports", *old, *filled]
+            result = self.run_review(0, *self.a, *self.w, *b, *bw, *pair)
+            self.assertEqual(result, self.run_review(0, *pair, *bw, *b, *self.w, *self.a, *self.a))
+            self.assertEqual(result["added"], [added[2]])
+            self.assertEqual(sum(r["supplemented"] for r in result["operations"]), 2)
+            self.assertEqual(result["manual_count"], 0)
+        missing = self.run_review(2, *self.a, *b, *bw, "--compare-reports", *first, *omitted)
+        self.assertEqual((missing["before_manual"], missing["after_manual"], missing["manual_count"]), (2, 0, 2))
+        self.assertEqual(missing["removed"], [self.a[2]])
+        reduced = self.run_review(2, *self.a, *self.w, *b, *bw, "--compare-reports", *filled, *omitted)
+        self.assertEqual(reduced["manual_count"], 0)
+        self.assertEqual(reduced["status"], "MANUAL_REVIEW_REQUIRED")
+        self.assertEqual({r["operation"] for r in missing["operations"] if r["manual"]},
+                         {op["operation"] for op in self.sample["readings"]})
+        self.assertEqual(owner_file_facts(self.folder), baseline)
+
+    def test_session_comparison_preserves_dropped_disputes_and_record_conflicts(self):
+        def edit(report):
+            report["readings"][0].update(error="TARGET_UNREADABLE", snapshot=None)
+
+        def prefix(report):
+            record = report["session"]
+            record.update(status="RUNNING", events=record["events"][:1], rounds=[])
+
+        bad = self.save("bad", canonical(revised(self.sample, edit)))
+        partial = self.save("partial", canonical(revised(self.sample, prefix)))
+        clean = self.report("clean", 0, *self.a, *self.w)
+        both = self.report("both", 2, *bad, *self.a, *self.w)
+        disputed = self.report("disputed", 2, *bad, *self.w)
+        running = self.report("running", 2, *partial)
+        for old, new in ((both, clean), (disputed, clean), (clean, both), (disputed, both)):
+            result = self.run_review(2, *self.a, *bad, *self.w, "--compare-reports", *old, *new)
+            self.assertEqual(result["manual_count"], 1)
+            row, = [r for r in result["operations"] if r["manual"]]
+            self.assertEqual(row["operation"], self.sample["readings"][0]["operation"])
+            self.assertFalse(row["supplemented"])
+            if bad[2] in row["removed"]:
+                self.assertIn("TARGET_UNREADABLE", row["sources"][bad[2]])
+        conflict = self.run_review(2, *partial, *self.a, *self.w, "--compare-reports", *running, *clean)
+        self.assertEqual(conflict["manual_count"], 4)
+        self.assertTrue(all(r["record_conflict"] for r in conflict["operations"]))
+
+    def test_session_comparison_rebuilds_both_reports_before_returning_results(self):
+        first = self.report("first", 2, *self.a)
+        second = self.report("second", 0, *self.a, *self.w)
+        forged = strict(Path(first[0]).read_bytes())
+        forged["manual_count"] = 0
+        fake = self.save("forged", canonical(forged) + b"\n")[1:]
+        extra = self.save("extra", canonical(self.capture()[0]))
+        files = [*self.a, *self.w]
+        for old, new, originals in ((fake, second, files), (second, fake, files),
+                                    (first, [second[0], first[1]], files), (first, second, self.a),
+                                    (first, second, [*files, *extra]), (first, second, [*files, *extra[:2], self.a[2]])):
+            result = self.run_review(3, *originals, "--compare-reports", *old, *new)
+            self.assertEqual(set(result), {"status", "reason"})
+            self.assertEqual(result["status"], "REJECTED")
+        summary = self.run_review(0, *files, "--compare-reports", *first, *second, "--summary", "zh-CN")
+        for marker in ("BOTH_REPORTS_MATCHED", first[1], second[1], "保留原件并补齐缺件", "不得据此重试"):
+            self.assertIn(marker, summary)
+
     def test_session_review_separates_same_request_and_keeps_conflicting_readbacks(self):
         other, witness = self.capture()
         self.assertEqual(other["session"]["request_id"], self.sample["session"]["request_id"])

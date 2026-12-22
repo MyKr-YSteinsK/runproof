@@ -2,6 +2,19 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 两版会话清单对照
+
+[操作步骤](RUNBOOK.md#对照两版会话清单) · [RPF-584](https://github.com/MyKr-YSteinsK/runproof/issues/473)。合成材料在本机 `.local/rpf-584/received/`。先打开旧版，再任选一行新版做对照。编号范围指同目录中要一起选择的原件。表中指纹仅适用于这组练习。
+
+| 清单 | SHA-256 | 选择原件 | 新版待办 → 对照后待人工 |
+| --- | --- | --- | --- |
+| 旧版 before.json | `b0281588a136e161d4fa31258915685618975902427dc040850802a9a6877983` | 01～08 | 起点 5 笔 |
+| 补交原凭证 added.json | `5cd9334fcf9c1b7d5847495a03d8064bfb2fb50f03c4a053e3597b60d3188742` | 01～09 | 3 → 3 |
+| 漏掉第四次会话 omitted.json | `82025af5c0846b2c8c0ec8956b7bd7df3a34e84d5a15880205c843ac2d0a1cc1` | 01～08 | 3 → 5 |
+| 撤掉错单报告 clean.json | `a6e101d2e6c2f5f50e67b5170b81a4e2541f13eb120fc1c782b17eb1b474f56b` | 01～08 | 4 → 5 |
+
+三组重算均匹配，退出 2。原命令、输出和每份原件的指纹见任务目录 `verified.json`。原有入口对照见 `baseline.json`，浏览器和离线命令联验见 `browser.log`，交付见 `delivery.json` 和 Issue。
+
 ## 多会话调查交接
 
 [操作步骤](RUNBOOK.md#多会话调查交接) · [RPF-583](https://github.com/MyKr-YSteinsK/runproof/issues/472)。本机 `.local/rpf-583/received/` 有一份 `review.json` 和编号 01 至 08 的合成原件。清单 SHA-256 为 `b0281588a136e161d4fa31258915685618975902427dc040850802a9a6877983`，仅适用于这组本机材料。打开清单后选择八份原件，预期匹配 8 份、需人工核对 5 笔。独立重算保持退出 2。

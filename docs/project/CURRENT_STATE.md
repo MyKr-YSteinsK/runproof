@@ -2,11 +2,11 @@
 
 **五个工具都同意，仍可能一起漏掉两笔。** 选 [CHECKOUT-71 的「少一批」](../项目源文件/RUNBOOK.md#核对五路回复)，五份回复只报 2 笔需要人工。补回第 1 批后，一笔保存同时有成功和回滚证据，另一笔复用了旧证据。实际有 4 笔需要人工。先保留原件，暂停有关写入。
 
-2026-12-22 · [RPF-583 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/472) 支持[多会话调查交接](../项目源文件/RUNBOOK.md#多会话调查交接)。四次会话共八笔操作。错单收据、配置版本变化和读回失败各一笔，另一个会话缺原凭证，合计五笔待人工。补原凭证后仍有三笔需核对。清单匹配不能授权重试。
+2026-12-22 · [RPF-584 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/473) 支持[对照两版会话清单](../项目源文件/RUNBOOK.md#对照两版会话清单)。四次会话原有五笔待办。新版都列三笔时，补齐原凭证的保留三笔，漏掉一个会话的仍保留五笔。工作台按指纹找原件，终端离线重算两版。不得据此重试写入。
 
-[本机复核](../项目源文件/HANDOFF_INDEX.md#多会话调查交接)覆盖 12 组交接对照、18 项 Python、415 项 Web、5 条 Chrome 流程和构建。换名、乱序和添加副本后清单一致，删除异常材料或篡改待办数无法通过原清单重算。主线结果见 [#472 交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/472)。[下一步](UPGRADE_ROADMAP.md)核对补件与漏选的区别。
+[本机复核](../项目源文件/HANDOFF_INDEX.md#两版会话清单对照)覆盖 15 组进程对照、21 项 Python、418 项 Web、5 条 Chrome 流程和构建。撤掉错单调查、换入另一会话和修改清单后重算指纹均未消除原疑点。主线结果见 [#473 交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/473)。[下一步](UPGRADE_ROADMAP.md)核对两版共同遗漏的会话。
 
-[上一提交](https://github.com/MyKr-YSteinsK/runproof/commit/773fe2b3a436c53cb6afe1761c686accdb7b172b) 已能[核对单张收据归属](../项目源文件/RUNBOOK.md#核对退款金额和币种)。[产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50852530283/job/156953080161) 通过 1,244 项，[Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50852530303/job/156953079437) 缺 0 项。
+[上一提交](https://github.com/MyKr-YSteinsK/runproof/commit/8cc481b254ad43ee7fa439e782dc6080e8b57340) 已能[生成和独立复核多会话调查清单](../项目源文件/RUNBOOK.md#多会话调查交接)。[产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50972479093/job/157360998968) 通过 1,252 项，[Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50972478974/job/157360999350) 缺 0 项。
 
 ## 社区工具
 

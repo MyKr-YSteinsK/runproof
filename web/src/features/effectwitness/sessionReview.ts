@@ -76,9 +76,9 @@ export async function openSessionReview(file: EvidenceFile, expected: string): P
 }
 
 export type LocatedFile = { bytes: ArrayBuffer; name: string };
-export async function locateOriginals(files: File[], hashes: Set<string>) {
+export async function locateOriginals(files: File[], hashes: Set<string>, limit: 32 | 64 = 32) {
   const found = new Map<string, LocatedFile>();
-  requireShape(files.length > 0 && files.length <= 32);
+  requireShape(files.length > 0 && files.length <= limit);
   for (const file of files) {
     requireShape(file.size > 0 && file.size <= 65536);
     const bytes = await file.arrayBuffer();
@@ -89,21 +89,69 @@ export async function locateOriginals(files: File[], hashes: Set<string>) {
   return found;
 }
 
+function sources(row?: ReviewRow) {
+  const pins = new Set(row?.readings.map(reading => reading.sha256));
+  if (row?.witness) pins.add(row.witness);
+  return pins;
+}
+
+// Preview only. The offline command must reconstruct both pinned lists from the originals.
+export function compareSessions(before: SessionReview, after: SessionReview) {
+  const index = (list: SessionReview) => new Map(list.rows.map(row => [row.record + row.operation, row]));
+  const left = index(before), right = index(after);
+  const keys = new Set([...left.keys(), ...right.keys()]);
+  const counts = new Map<string, number>();
+  for (const key of keys) {
+    const { operation } = left.get(key) ?? right.get(key)!;
+    counts.set(operation, (counts.get(operation) ?? 0) + 1);
+  }
+  const rows = [...keys].map(key => {
+    const old = left.get(key), updated = right.get(key);
+    const row = old ?? updated!;
+    const conflict = counts.get(row.operation)! > 1;
+    const a = sources(old), b = sources(updated);
+    const added = [...b].filter(pin => !a.has(pin));
+    const removed = [...a].filter(pin => !b.has(pin));
+    const filled = !!(old?.manual && updated && !updated.manual && added.length && !removed.length && !conflict
+      && old.blockers.length === 1 && ["MISSING_INVESTIGATION", "MISSING_WITNESS"].includes(old.blockers[0]));
+    const manual = !!(conflict || updated?.manual || (old?.manual && !filled));
+    return { key, row, old, updated, conflict, added, removed, manual, filled };
+  }).sort((a, b) => Number(b.manual) - Number(a.manual) || b.removed.length - a.removed.length);
+  return {
+    rows, hashes: new Set([...before.hashes, ...after.hashes]),
+    pending: rows.filter(r => r.manual).length, filled: rows.filter(r => r.filled).length,
+    removed: [...before.hashes].filter(pin => !after.hashes.has(pin)).length,
+    added: [...after.hashes].filter(pin => !before.hashes.has(pin)).length,
+  };
+}
+
 // Only literal, unambiguous basenames may enter a copied shell command. Pins come from
 // the trusted review, never from the filenames or from a fresh hash of an unknown file.
-export function sessionCheckCommand(report: SessionReview, name: string, files: Map<string, LocatedFile>, zh: boolean) {
-  if (files.size !== report.hashes.size) return;
-  const witness = new Set(report.rows.map(row => row.witness));
+export function sessionCheckCommand(report: SessionReview, name: string, files: Map<string, LocatedFile>, zh: boolean,
+  next?: { report: SessionReview; name: string }) {
+  const hashes = new Set([...report.hashes, ...(next?.report.hashes ?? [])]);
+  if (files.size !== hashes.size) return;
+  const witness = new Set([...report.rows, ...(next?.report.rows ?? [])].map(row => row.witness));
   const names = new Set<string>();
   const args: string[] = [];
-  for (const pin of [...report.hashes, report.pin]) {
-    const file = pin === report.pin ? name : files.get(pin)?.name;
+  function argument(file: string | undefined, pin: string) {
     if (!file || !/^[\p{L}\p{N}_][\p{L}\p{N} _().-]{0,190}\.json$/u.test(file)
       || names.has(file.toLowerCase())) return;
     names.add(file.toLowerCase());
-    const role = pin === report.pin ? "check-report" : witness.has(pin) ? "witness" : "investigation";
-    args.push(`--${role} (Join-Path $reviewFolder '${file}') '${pin}'`);
+    return `(Join-Path $reviewFolder '${file}') '${pin}'`;
   }
+  for (const pin of hashes) {
+    const value = argument(files.get(pin)?.name, pin);
+    if (!value) return;
+    args.push(`--${witness.has(pin) ? "witness" : "investigation"} ${value}`);
+  }
+  const first = argument(name, report.pin);
+  if (!first) return;
+  if (next) {
+    const second = next.report.pin === report.pin && next.name === name ? first : argument(next.name, next.report.pin);
+    if (!second) return;
+    args.push(`--compare-reports ${first} ${second}`);
+  } else args.push(`--check-report ${first}`);
   return [
     `$reviewFolder = Read-Host '${zh ? "清单和原件所在目录" : "Folder containing the report and originals"}'`,
     "if ([string]::IsNullOrWhiteSpace($reviewFolder)) { throw 'Folder required' }",

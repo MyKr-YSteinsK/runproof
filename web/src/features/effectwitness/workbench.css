@@ -98,6 +98,8 @@
 .wb-batch-result { margin-top: 13px; }
 .wb-sessions { overflow-wrap: anywhere; }
 .wb-sessions summary { cursor: pointer; }
+.wb-session-diff { margin: 12px 0; padding: 12px; background: #f1f8f7; border: 1px solid var(--ew-line); border-radius: 8px; }
+.wb-session-diff > summary { font-weight: 650; color: #08565a; }
 .wb-recompute pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .wb-sessions .wb-batch-inputs { margin: 12px 0; }
 .wb-sessions button { max-width: 100%; overflow-wrap: anywhere; cursor: pointer; }

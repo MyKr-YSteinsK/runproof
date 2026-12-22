@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { canonicalJson } from "./canonicalJson";
 import { evidenceSha256 } from "./productLocalApi";
-import { locateOriginals, openSessionReview, sessionCheckCommand } from "./sessionReview";
+import { compareSessions, locateOriginals, openSessionReview, sessionCheckCommand } from "./sessionReview";
 
 const session = "a".repeat(32);
 const pin = "1".repeat(64);
@@ -26,6 +26,55 @@ async function read(text: string, expected?: string) {
 }
 
 const encode = (value: unknown) => canonicalJson(value) + "\n";
+
+it("only credits retained evidence when a missing Witness is supplied", async () => {
+  const incomplete = sample();
+  const group = incomplete.records[0];
+  group.blockers = ["MISSING_WITNESS"];
+  group.operations[0].manual = true;
+  const before = await read(encode({ ...incomplete, manual_count: 2, records: [{ ...group, witness_sha256: null }] }));
+  const after = await read(encode(sample()));
+  const diff = compareSessions(before, after);
+  expect([diff.pending, diff.filled, diff.added, diff.removed]).toEqual([1, 1, 1, 0]);
+  expect(diff.rows.find(row => row.filled)?.row.domain).toBe("order");
+  expect(compareSessions(after, before).pending).toBe(2);
+  expect(compareSessions(after, after).removed).toBe(0);
+});
+
+it("keeps an omitted dispute and separates same-number records across lists", async () => {
+  const before = await read(encode(sample()));
+  const clean = sample();
+  clean.manual_count = 0;
+  clean.status = "SAVED_REVIEWS_CHECKED";
+  for (const op of clean.records[0].operations) {
+    op.manual = false;
+    op.readings = [{ sha256: "3".repeat(64), effect: "COMMITTED", gaps: [], changes: [] }];
+  }
+  const after = await read(encode(clean));
+  const diff = compareSessions(before, after);
+  expect([diff.pending, diff.filled, diff.removed, diff.added]).toEqual([1, 0, 1, 1]);
+  expect(diff.rows[0].removed).toEqual([pin]);
+  clean.records[0].record_sha256 = "4".repeat(64);
+  clean.records[0].witness_sha256 = "5".repeat(64);
+  const conflict = compareSessions(before, await read(encode(clean)));
+  expect(conflict.pending).toBe(4);
+  expect(conflict.rows.every(row => row.conflict && !row.filled)).toBe(true);
+});
+
+it("builds one command from distinct safe originals and both trusted review pins", async () => {
+  const before = await read(encode(sample()));
+  const changed = sample();
+  for (const op of changed.records[0].operations) op.readings[0].sha256 = "3".repeat(64);
+  const next = { name: "after.json", report: await read(encode(changed)) };
+  const files = new Map([...before.hashes].map(hash => [hash, { name: hash + ".json", bytes: new ArrayBuffer(0) }]));
+  const command = () => sessionCheckCommand(before, "before.json", files, false, next);
+  expect(command()).toBeUndefined();
+  files.set("3".repeat(64), { name: "extra.json", bytes: new ArrayBuffer(0) });
+  expect(command()?.match(/--witness/g)).toHaveLength(1);
+  expect(command()?.match(/--investigation/g)).toHaveLength(2);
+  for (const text of ["--compare-reports", before.pin, next.report.pin]) expect(command()).toContain(text);
+  for (next.name of ["BEFORE.json", "EXTRA.json", "bad'.json", "x/after.json"]) expect(command()).toBeUndefined();
+});
 
 it("prioritizes the affected operation while retaining the other operation and both pins", async () => {
   const review = await read(encode(sample()));

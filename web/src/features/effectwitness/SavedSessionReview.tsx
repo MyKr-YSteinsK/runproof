@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { useI18n } from "../../i18n";
 import { downloadEvidence } from "./evidenceDownload";
 import { CopyVerificationCommand } from "./CopyVerificationCommand";
+import { SessionComparison } from "./SessionComparison";
 import { locateOriginals, openSessionReview, sessionCheckCommand, type LocatedFile, type SessionReview } from "./sessionReview";
 
 const explanations = new Map<string, [string, string]>([
@@ -107,6 +108,7 @@ export function SavedSessionReview() {
         <CopyVerificationCommand key={command} command={command} label={l} copyLabel={l("复制重算命令", "Copy recomputation command")} />
       </details> : located.size === report.hashes.size && <p>{l("请为文件使用互不重复的简单 JSON 文件名，再重新选择。",
         "Use distinct, simple JSON filenames and select the files again.")}</p>}
+      {file && <SessionComparison key={report.pin} before={report} name={file.name} explain={explain} />}
       <label><input type="checkbox" checked={onlyManual} onChange={e => setOnlyManual(e.target.checked)} />
         {l("只看待人工操作", "Only operations needing review")}</label>
       <ul className="wb-batch-rows">{report.rows.filter(row => row.manual || !onlyManual).map(row =>

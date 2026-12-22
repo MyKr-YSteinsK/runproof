@@ -8,6 +8,7 @@ from pathlib import Path
 import sys
 
 from integrations.jiuwenswarm.saved_request import check_saved_artifact
+from integrations.jiuwenswarm.saved_files import SHA256
 from runtime.runproof_runtime.effectwitness.competition_agent_verify_file import (
     READBACK_DIFFERS, _execution_snapshot, _readback_changes, witness_matches_session,
 )
@@ -86,6 +87,120 @@ def review(investigations, witnesses):
             "status": "MANUAL_REVIEW_REQUIRED" if pending else "SAVED_REVIEWS_CHECKED"}
 
 
+def _selection(path, expected):
+    """Read only membership hints until all bytes have been independently rebuilt."""
+    raw = read_report(Path(path), expected.lower())
+    try:
+        records = strict(raw)["records"]
+        pins = set()
+        for record in records:
+            if record["witness_sha256"] is not None:
+                pins.add(record["witness_sha256"])
+            pins.update(r["sha256"] for r in record["operations"][0]["readings"])
+        if not 1 <= len(pins) <= MAX_FILES or not all(SHA256.fullmatch(p) for p in pins):
+            raise ValueError
+    except (ValueError, TypeError, IndexError, KeyError, RecursionError, OverflowError) as exc:
+        raise ValueError("INVALID_SESSION_REPORT") from exc
+    return raw, pins
+
+
+def _rebuild(selection, investigations, witnesses, side):
+    raw, pins = selection
+    reports = [item for item in investigations if item[1].lower() in pins]
+    proofs = [item for item in witnesses if item[1].lower() in pins]
+    result = review(reports, proofs)
+    if canonical(result) + b"\n" != raw:
+        raise ValueError(side + "_SESSION_REPORT_MISMATCH")
+    return result
+
+
+def _operations(result):
+    return {(record["record_sha256"], op["operation"]): (record, op)
+            for record in result["records"] for op in record["operations"]}
+
+
+def _source_labels(pair):
+    if not pair:
+        return {}
+    record, op = pair
+    labels = {r["sha256"]: [r["effect"], *r["gaps"]] for r in op["readings"]}
+    if record["witness_sha256"]:
+        labels[record["witness_sha256"]] = ["WITNESS"]
+    return labels
+
+
+def compare(reports, investigations, witnesses):
+    if not 1 <= len(investigations) + len(witnesses) <= 2 * MAX_FILES:
+        raise ValueError("FILE_COUNT_OUT_OF_RANGE")
+    first, second = _selection(*reports[:2]), _selection(*reports[2:])
+    supplied = {pin.lower() for _, pin in investigations + witnesses}
+    if supplied != first[1] | second[1]:
+        raise ValueError("SESSION_COMPARISON_FILES_MISMATCH")
+    before = _rebuild(first, investigations, witnesses, "BEFORE")
+    after = _rebuild(second, investigations, witnesses, "AFTER")
+    left, right = _operations(before), _operations(after)
+    keys = left.keys() | right.keys()
+    # A record conflict can span the two selections even if neither list saw it alone.
+    counts = Counter(operation for _, operation in keys)
+    rows = []
+    for key in sorted(keys):
+        fingerprint, operation = key
+        old, new = left.get(key), right.get(key)
+        previous, current = _source_labels(old), _source_labels(new)
+        removed = previous.keys() - current.keys()
+        added = current.keys() - previous.keys()
+        was = old[1]["manual"] if old else None
+        now = new[1]["manual"] if new else None
+        conflict = counts[operation] > 1
+        filled = bool(was and now is False and added and not removed and not conflict
+                      and old[0]["blockers"] in (["MISSING_WITNESS"], ["MISSING_INVESTIGATION"]))
+        rows.append({"operation": operation, "record_sha256": fingerprint,
+                     "before_manual": was, "after_manual": now, "record_conflict": conflict,
+                     "added": sorted(added), "removed": sorted(removed), "supplemented": filled,
+                     "sources": {pin: (previous.get(pin) or current[pin]) for pin in sorted(added | removed)},
+                     "manual": bool(conflict or now or (was and not filled))})
+    pending = sum(row["manual"] for row in rows)
+    lost = sorted(first[1] - second[1])
+    return {"schema": "runproof.session-comparison/v1", "before_sha256": reports[1].lower(),
+            "after_sha256": reports[3].lower(), "before_manual": before["manual_count"],
+            "after_manual": after["manual_count"], "manual_count": pending,
+            "added": sorted(second[1] - first[1]), "removed": lost, "operations": rows,
+            "status": "MANUAL_REVIEW_REQUIRED" if pending or lost else "SAVED_REVIEWS_CHECKED"}
+
+
+def comparison_summary(result, zh):
+    def label(cn, en):
+        return cn if zh else en
+
+    lines = ["BOTH_REPORTS_MATCHED", result["before_sha256"] + " -> " + result["after_sha256"],
+             f"{label('清单待办', 'Listed holds')} {result['before_manual']} -> {result['after_manual']} · "
+             f"{label('对照后待人工', 'Review after comparison')} {result['manual_count']}",
+             label("仅限两版所选文件。保留原件，不得据此重试。",
+                   "Selected files only. Preserve originals and do not retry.")]
+    if result["removed"]:
+        lines.append(label("新版缺少旧材料，请先找回并核对。", "Recover omitted evidence before proceeding."))
+    for row in sorted(result["operations"], key=lambda r: not r["manual"]):
+        flags = [label("需人工", "Review") if row["manual"] else label("所选记录一致", "Consistent in selection")]
+        if row["record_conflict"]:
+            flags.append(label("同号执行记录冲突", "Conflicting execution records"))
+        if row["supplemented"]:
+            flags.append(label("保留原件并补齐缺件", "Missing evidence supplied"))
+        if row["before_manual"] is None:
+            flags.append(label("新增操作", "New operation"))
+        elif row["after_manual"] is None:
+            flags.append(label("新版未列", "Operation omitted"))
+        elif row["after_manual"] and not row["before_manual"]:
+            flags.append(label("新增待办", "New hold"))
+        elif row["manual"] and row["after_manual"] is False:
+            flags.append(label("新版未列为待办，仍需核对", "Hold absent from latest list, still open"))
+        domain = label("退款", "Refund") if row["operation"].endswith("-order") else label("配置", "Configuration")
+        lines.append(" · ".join([*flags, domain, row["operation"], row["record_sha256"]]))
+        for field, marker in (("removed", "-"), ("added", "+")):
+            for pin in row[field]:
+                lines.append(f"  {marker} {pin} " + " · ".join(row["sources"][pin]))
+    return "\n".join(lines)
+
+
 def summary(result, zh, selected):
     def label(cn, en):
         return cn if zh else en
@@ -142,9 +257,15 @@ def main(argv=None):
     output = parser.add_mutually_exclusive_group()
     output.add_argument("--save-report", type=Path, help="new JSON under .local")
     output.add_argument("--check-report", nargs=2, metavar=("FILE", "SHA256"))
+    output.add_argument("--compare-reports", nargs=4, metavar=("BEFORE", "SHA256", "AFTER", "SHA256"),
+                        help="Recompute both lists from their combined originals and compare operations.")
     parser.add_argument("--summary", choices=("zh-CN", "en-US"))
     args = parser.parse_args(argv)
     try:
+        if args.compare_reports:
+            result = compare(args.compare_reports, args.investigation, args.witness)
+            print(comparison_summary(result, args.summary == "zh-CN") if args.summary else json.dumps(result))
+            return 2 if result["status"] == "MANUAL_REVIEW_REQUIRED" else 0
         result = review(args.investigation, args.witness)
         raw = canonical(result) + b"\n"
         if len(raw) > MAX_BYTES:
