@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import { canonicalJson } from "./canonicalJson";
 import { evidenceSha256 } from "./productLocalApi";
 import { compareSessions, locateOriginals, openSessionReview, sessionCheckCommand } from "./sessionReview";
+import { openSessionScope, previewCoverage } from "./sessionScope";
 
 const session = "a".repeat(32);
 const pin = "1".repeat(64);
@@ -26,6 +27,50 @@ async function read(text: string, expected?: string) {
 }
 
 const encode = (value: unknown) => canonicalJson(value) + "\n";
+
+const registered = { session_id: session, owner_id: "1".repeat(32), record_sha256: "b".repeat(64) };
+const another = { session_id: "c".repeat(32), owner_id: "2".repeat(32), record_sha256: "d".repeat(64) };
+async function scope(records: unknown[], pin?: string) {
+  const file = new Blob([encode({ schema: "runproof.session-scope/v1", records })]);
+  return openSessionScope(file, pin ?? await evidenceSha256(await file.arrayBuffer()));
+}
+
+it("finds a jointly omitted session only with an independently supplied wider scope", async () => {
+  const list = await read(encode(sample()));
+  const exact = previewCoverage(await scope([registered]), list, list);
+  const wide = previewCoverage(await scope([registered, another]), list, list);
+  expect([exact.count, exact.missing, exact.needsReview]).toEqual([1, 0, false]);
+  expect([wide.count, wide.missing, wide.needsReview]).toEqual([1, 1, true]);
+  expect(wide.rows[1].session).toBe(another.session_id);
+  expect(previewCoverage(await scope([another]), list, list).outside.map(r => r.index)).toEqual([0, 1]);
+});
+
+it("checks complete records and distinguishes a Witness from an investigation", async () => {
+  const list = await read(encode(sample()));
+  const record = sample().records[0];
+  const proof = await read(encode({ ...sample(), manual_count: 2, records: [{ ...record, blockers: ["MISSING_INVESTIGATION"],
+    operations: record.operations.map(op => ({ ...op, readings: [], manual: true })) }] }));
+  const match = await scope([registered]);
+  expect(previewCoverage(match, list, proof).rows[0].after).toBe("WITNESS_ONLY");
+  expect(previewCoverage(match, proof, list).needsReview).toBe(false);
+  const changed = await scope([{ ...registered, record_sha256: another.record_sha256 }]);
+  expect(previewCoverage(changed, list, list).rows[0].after).toBe("RECORD_DIFFERS");
+});
+
+it("rejects ambiguous or altered scope and never interpolates unsafe scope names", async () => {
+  const trusted = await scope([registered]);
+  await expect(scope([another], trusted.pin)).rejects.toThrow();
+  for (const rows of [[], [registered, registered], [another, registered], [{ ...registered, raw: "private" }],
+    [registered, { ...another, owner_id: registered.owner_id }], [{ ...registered, session_id: "x" }]]) {
+    await expect(scope(rows)).rejects.toThrow();
+  }
+  const report = await read(encode(sample()));
+  const files = new Map([...report.hashes].map(hash => [hash, { name: hash + ".json", bytes: new ArrayBuffer(0) }]));
+  const command = (name: string) => sessionCheckCommand(report, "first.json", files, false,
+    { report, name: "second.json", scope: { name, pin: trusted.pin } });
+  expect(command("scope.json")).toContain("--scope (Join-Path $reviewFolder 'scope.json') '" + trusted.pin + "'");
+  for (const name of ["FIRST.json", "second.json", "x'.json", "../folder.json"]) expect(command(name)).toBeUndefined();
+});
 
 it("only credits retained evidence when a missing Witness is supplied", async () => {
   const incomplete = sample();

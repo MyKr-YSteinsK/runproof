@@ -128,7 +128,7 @@ export function compareSessions(before: SessionReview, after: SessionReview) {
 // Only literal, unambiguous basenames may enter a copied shell command. Pins come from
 // the trusted review, never from the filenames or from a fresh hash of an unknown file.
 export function sessionCheckCommand(report: SessionReview, name: string, files: Map<string, LocatedFile>, zh: boolean,
-  next?: { report: SessionReview; name: string }) {
+  next?: { report: SessionReview; name: string; scope?: { name: string; pin: string } }) {
   const hashes = new Set([...report.hashes, ...(next?.report.hashes ?? [])]);
   if (files.size !== hashes.size) return;
   const witness = new Set([...report.rows, ...(next?.report.rows ?? [])].map(row => row.witness));
@@ -151,6 +151,12 @@ export function sessionCheckCommand(report: SessionReview, name: string, files: 
     const second = next.report.pin === report.pin && next.name === name ? first : argument(next.name, next.report.pin);
     if (!second) return;
     args.push(`--compare-reports ${first} ${second}`);
+    if (next.scope) {
+      if (!isHash(next.scope.pin)) return;
+      const value = argument(next.scope.name, next.scope.pin);
+      if (!value) return;
+      args.push(`--scope ${value}`);
+    }
   } else args.push(`--check-report ${first}`);
   return [
     `$reviewFolder = Read-Host '${zh ? "清单和原件所在目录" : "Folder containing the report and originals"}'`,

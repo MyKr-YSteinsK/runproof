@@ -121,7 +121,7 @@ def save_receipt_variants(scratch, report):
     save("receipt-conflict", conflict)
 
 
-def generate_completed(scratch, *, review=False, focus=False):
+def generate_completed(scratch, *, review=False, focus=False, scope=False):
     from runtime.runproof_runtime.effectwitness import product_local_session
     from runtime.runproof_runtime.effectwitness.competition_agent import MODE
     from runtime.runproof_runtime.effectwitness.competition_agent_session import AgentProduct
@@ -130,7 +130,7 @@ def generate_completed(scratch, *, review=False, focus=False):
     capabilities = {}
     with (patch.object(product_local_session, "ROOT", scratch),
           patch("socket.socket", side_effect=AssertionError("the fixture runs offline"))):
-        for name in ("sender", "other"):
+        for name in (("sender", "other", "absent") if scope else ("sender", "other")):
             owner = scratch / name
             AgentProduct.initialize(owner)
             with AgentProduct(owner).open() as writer:
@@ -178,6 +178,13 @@ def generate_completed(scratch, *, review=False, focus=False):
             for filename, payload in ((f"{name}-report.json", canonical(report)), (f"{name}-witness.json", witness)):
                 with (scratch / filename).open("xb") as saved:
                     saved.write(payload)
+        if scope:
+            from integrations.openjiuwen.session_scope import from_ledgers
+            facts = file_facts(scratch)
+            rows = from_ledgers([(scratch / name, info["instance"]) for name, info in capabilities.items()])
+            assert file_facts(scratch) == facts
+            with (scratch / "scope.json").open("xb") as saved:
+                saved.write(canonical(rows) + b"\n")
     print(json.dumps(capabilities))
 
 
@@ -235,10 +242,11 @@ if __name__ == "__main__":
     assert scratch.parent.name in ("rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261", "rpf-265",
                                    "rpf-328", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429",
                                    "rpf-431", "rpf-433", "rpf-554", "rpf-576", "rpf-578", "rpf-579", "rpf-580",
-                                   "rpf-581", "rpf-582", "rpf-583", "rpf-584") and scratch.name.startswith("handoff-")
+                                   "rpf-581", "rpf-582", "rpf-583", "rpf-584", "rpf-585") and scratch.name.startswith("handoff-")
     sys.path.insert(0, str(workspace))
-    if sys.argv[2:] in (["completed"], ["completed-review"], ["completed-focus"]):
-        generate_completed(scratch, review=sys.argv[2] == "completed-review", focus=sys.argv[2] == "completed-focus")
+    if sys.argv[2:] in (["completed"], ["completed-review"], ["completed-focus"], ["completed-scope"]):
+        generate_completed(scratch, review=sys.argv[2] == "completed-review",
+                           focus=sys.argv[2] in ("completed-focus", "completed-scope"), scope=sys.argv[2] == "completed-scope")
     elif sys.argv[2:] == ["race"]:
         serve_admission_race(scratch)
     else:

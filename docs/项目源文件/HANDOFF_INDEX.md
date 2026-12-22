@@ -2,6 +2,22 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 按登记核对会话范围
+
+[操作步骤](RUNBOOK.md#按独立登记核对调查范围) · [RPF-585](https://github.com/MyKr-YSteinsK/runproof/issues/474)。本机合成练习在 `.local/rpf-585/received/`。以下指纹仅适用于这些文件。
+
+| 用途 | 文件 | SHA-256 |
+| --- | --- | --- |
+| 旧版 | first.json | `7259d4ff72e20d6b1e6cc1788c1583349cc9ce82441119ec108b1984b7509e18` |
+| 新版 | second.json | `acc2113f4f0e5013da9d1a8f40c562d5f7e6f08083ed7752d32b70bab58c0302` |
+| 只查前三次 | three.json | `f9848b6d0130253b8da4800b2b9aafb662c526753c4f925a3d64c69921b36232` |
+| 应查四次 | four.json | `8df39d2de04865252cf173ae9d125794ac246e3eb9139e5f2feaf25f6264bbb5` |
+| 补回第四次的新版 | full.json | `3c7d1d740f4dc9f55b51e57935c7ad10b959a9c22e61bddf8d5cd9c605ba74e0` |
+
+先对照 first 和 second，选择 A、Aw、B、Bw、C、Cw 和 A-alt 七个 JSON 原件。用 three 查看 3/3，重算退出 0。用 four 查看 3/4，两版都没有会话 `dd58b78a146d4d28802dac01b986e12f`，退出 2。最后对照 first 和 full，仍用 four，选择 A、Aw、B、Bw、C、Cw、D、Dw 八个原件，预期 4/4，退出 0。
+
+任务目录中的 `baseline.json` 保存账户无关的合成实例、原文件核对值和旧命令，`scope.json` 保存本机隔离实验的生成与对照过程，`verified.json` 保存 17 组命令、退出码与样例指纹。浏览器与独立命令见 `browser.log`。本机父子进程隔离目录不一致的初跑见 `compat.log`，修正后的结果见 `compat2.log`，交付见 `delivery.json` 和 Issue。
+
 ## 两版会话清单对照
 
 [操作步骤](RUNBOOK.md#对照两版会话清单) · [RPF-584](https://github.com/MyKr-YSteinsK/runproof/issues/473)。合成材料在本机 `.local/rpf-584/received/`。先打开旧版，再任选一行新版做对照。编号范围指同目录中要一起选择的原件。表中指纹仅适用于这组练习。

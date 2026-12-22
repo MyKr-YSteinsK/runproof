@@ -18,6 +18,7 @@ import unittest
 from unittest.mock import patch
 from uuid import uuid4
 
+from integrations.openjiuwen import session_scope
 from runtime.runproof_runtime.effectwitness import (
     competition_agent_investigate, competition_agent_owner_check, competition_agent_session,
     competition_agent_verify as verifier, product_local_session,
@@ -67,7 +68,7 @@ def fail_reservation_insert(app, *, persist_marker):
         yield marker, marker_facts
 
 
-def observe_owner_diagnostic(*args):
+def observe_owner_diagnostic(*args, main=competition_agent_owner_check.main):
     actual_connect = sqlite3.connect
     connections, sql = [], []
     output = StringIO()
@@ -86,7 +87,7 @@ def observe_owner_diagnostic(*args):
           patch.object(AgentProduct, "run_agent", side_effect=AssertionError("run agent")),
           patch.object(AgentPolicy, "propose", side_effect=AssertionError("policy")),
           redirect_stdout(output)):
-        code = competition_agent_owner_check.main([str(arg) for arg in args])
+        code = main([str(arg) for arg in args])
     return {"exit": code, "output": json.loads(output.getvalue()), "connections": connections, "sql": sql}
 
 
@@ -372,6 +373,7 @@ class SessionReviewTests(unittest.TestCase):
         owner, ident = session()
         with AgentProduct(owner).open(readonly=True) as reader:
             record, witness = reader.lookup("id", ident)
+            self.last_owner = (owner, record["owner_id"])
             return reader.investigate(record), witness
 
     def save(self, name, data, witness=False):
@@ -392,6 +394,103 @@ class SessionReviewTests(unittest.TestCase):
         target = self.folder / (name + ".json")
         result = self.run_review(code, *sources, "--save-report", target)
         return [str(target), result["report_sha256"]]
+
+    def scope(self, name, *owners):
+        args = [v for owner in owners for v in ("--owner", *owner)]
+        path = self.folder / (name + ".json")
+        result = observe_owner_diagnostic(*args, "--save-scope", path, main=session_scope.main)
+        self.assertEqual(result["exit"], 0, result)
+        self.assertEqual(result["connections"], [{"uri": (owner / "ledger.sqlite").as_uri() + "?mode=ro",
+                                                  "options": {"uri": True}} for owner, _ in owners])
+        sql = result["sql"]
+        self.assertEqual(sql.count("PRAGMA query_only=ON"), len(owners))
+        self.assertEqual(sql.count("BEGIN"), len(owners))
+        self.assertTrue(all(s in ("PRAGMA query_only=ON", "BEGIN") or s.startswith("SELECT ") for s in sql))
+        self.assertEqual(result["output"]["scope_sha256"], sha256(path.read_bytes()).hexdigest())
+        return ["--scope", path, result["output"]["scope_sha256"]]
+
+    def test_scope_reads_only_bound_ledgers_and_rechecks_exact_selection(self):
+        one = self.last_owner
+        self.capture()
+        two = self.last_owner
+        facts = [owner_file_facts(owner) for owner, _ in (one, two)]
+        _, path, pin = self.scope("scope", one, two)
+        self.assertNotIn(b"rpf116-fixture", path.read_bytes())
+        self.assertNotIn(one[0].name.encode(), path.read_bytes())
+        args = ["--owner", *two, "--owner", *one, "--check-scope", path, pin]
+        checked = observe_owner_diagnostic(*args, main=session_scope.main)
+        self.assertEqual(checked["output"]["status"], "SCOPE_MATCHED")
+        for invalid in (args[3:], [*args[:-1], "0" * 64], ["--owner", *one, "--save-scope", path],
+                        ["--owner", *one, "--owner", *one, "--check-scope", path, pin],
+                        ["--owner", *one, "--save-scope", one[0] / "new.json"]):
+            self.assertEqual(observe_owner_diagnostic(*invalid, main=session_scope.main)["exit"], 3)
+        self.assertEqual(sha256(path.read_bytes()).hexdigest(), pin)
+        self.assertEqual([owner_file_facts(owner) for owner, _ in (one, two)], facts)
+
+    def test_scope_distinguishes_missing_session_from_a_smaller_assignment(self):
+        one = self.last_owner
+        report, witness = self.capture()
+        b = self.save("second", canonical(report))
+        bw = self.save("proof", witness, witness=True)
+        narrow = self.scope("narrow", one)
+        full = self.scope("full", one, self.last_owner)
+        first = self.report("first", 0, *self.a, *self.w)
+        last = self.report("last", 0, *self.a, *self.w, *b, *bw)
+        args = [*self.a, *self.w, "--compare-reports", *first, *first]
+        self.assertNotIn("coverage", self.run_review(0, *args))
+        self.assertIn("范围未知", self.run_review(0, *args, "--summary", "zh-CN"))
+        self.assertFalse(self.run_review(0, *args, *narrow)["coverage"]["needs_review"])
+        result = self.run_review(2, *args, *full)
+        self.assertEqual(result["manual_count"], 0)
+        self.assertEqual(result["coverage"]["missing_both"], 1)
+        missing, = [r for r in result["coverage"]["records"] if r["after"] == "ABSENT"]
+        self.assertEqual(missing["session_id"], report["session"]["session_id"])
+        filled = self.run_review(0, *b, *bw, *args[:-2], *last, *full)
+        self.assertEqual(filled["coverage"]["after_investigated"], 2)
+        self.assertFalse(filled["coverage"]["needs_review"])
+
+    def test_scope_keeps_witness_only_changed_and_outside_sessions_distinct(self):
+        scope = self.scope("single", self.last_owner)
+        def truncate(report):
+            report["session"].update(status="RUNNING", events=report["session"]["events"][:1], rounds=[])
+
+        partial = self.save("partial", canonical(revised(self.sample, truncate)))
+        prefix = self.report("prefix", 2, *partial)
+        other, proof = self.capture()
+        b = self.save("second", canonical(other))
+        bw = self.save("proof", proof, witness=True)
+        proofs = self.report("proofs", 2, *self.w, *b, *bw)
+        result = self.run_review(2, *partial, *self.w, *b, *bw, "--compare-reports", *prefix, *proofs, *scope)
+        check = result["coverage"]
+        self.assertEqual([check["missing_both"], check["after_investigated"]], [0, 0])
+        self.assertEqual(check["records"][0]["before"], "RECORD_DIFFERS")
+        self.assertEqual(check["records"][0]["after"], "WITNESS_ONLY")
+        self.assertEqual(check["outside"][0]["session_id"], other["session"]["session_id"])
+        self.assertTrue(check["needs_review"])
+
+    def test_scope_refuses_untrusted_ledger_and_inconsistent_identity(self):
+        owner, instance = self.last_owner
+        _, path, pin = self.scope("scope", self.last_owner)
+        first = self.report("first", 0, *self.a, *self.w)
+        args = [*self.a, *self.w, "--compare-reports", *first, *first]
+        wrong = strict(path.read_bytes())
+        wrong["records"][0]["owner_id"] = "0" * 32
+        fake = self.save("wrong", canonical(wrong) + b"\n")[1:]
+        duplicate = dict(wrong, records=wrong["records"] * 2)
+        repeated = self.save("repeated", canonical(duplicate) + b"\n")[1:]
+        for bad in (fake, repeated, [path, "0" * 64], [path, pin, "--scope", path, pin]):
+            self.assertEqual(set(self.run_review(3, *args, "--scope", *bad)), {"status", "reason"})
+        self.assertEqual(self.run_review(3, *self.a, "--scope", path, pin)["status"], "REJECTED")
+        # Use only the disposable test owner. Never edit the ledger that produced the scope.
+        backup = Path(self.enterContext(TemporaryDirectory(dir=ROOT))) / owner.name
+        shutil.copytree(owner, backup)
+        (backup / "reservation-0").write_bytes(b"{}")
+        for folder, expected in ((owner, "0" * 32), (backup, instance)):
+            before = owner_file_facts(folder)
+            rejected = observe_owner_diagnostic("--owner", folder, expected, "--check-scope", path, pin,
+                                                main=session_scope.main)
+            self.assertEqual(rejected["output"], {"status": "REJECTED", "reason": "SCOPE_OWNER_1_UNCONFIRMED"})
+            self.assertEqual(owner_file_facts(folder), before)
 
     def test_session_comparison_distinguishes_supplement_from_omission(self):
         other, proof = self.capture()

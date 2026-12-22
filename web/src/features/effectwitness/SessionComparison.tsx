@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { useI18n } from "../../i18n";
 import { CopyVerificationCommand } from "./CopyVerificationCommand";
+import { openSessionScope, previewCoverage, type Scope } from "./sessionScope";
 import { compareSessions, locateOriginals, openSessionReview, sessionCheckCommand,
   type LocatedFile, type ReviewRow, type SessionReview } from "./sessionReview";
 
@@ -12,28 +13,44 @@ export function SessionComparison({ before, name, explain }: {
   const [file, setFile] = useState<File>();
   const [pin, setPin] = useState("");
   const [after, setAfter] = useState<SessionReview>();
+  const [scopeFile, setScopeFile] = useState<File>();
+  const [scopePin, setScopePin] = useState("");
+  const [scope, setScope] = useState<Scope>();
+  const scopeInput = useRef<HTMLInputElement>(null);
   const [found, setFound] = useState(new Map<string, LocatedFile>());
-  const [error, setError] = useState<"report" | "files">();
+  const [error, setError] = useState<"report" | "files" | "scope">();
   const generation = useRef(0);
   const diff = after && compareSessions(before, after);
   const command = after && file && sessionCheckCommand(before, name, found, locale === "zh-CN",
-    { report: after, name: file.name });
+    { report: after, name: file.name, scope: scope && scopeFile && { name: scopeFile.name, pin: scope.pin } });
 
   function reset() {
     generation.current++;
     setAfter(undefined);
+    setScope(undefined);
     setFound(new Map());
     setError(undefined);
   }
   async function compare() {
-    if (!file) return;
+    if (!file || !!scopeFile !== !!scopePin.trim()) return;
     reset();
     const id = generation.current;
+    let result: SessionReview;
     try {
-      const result = await openSessionReview(file, pin);
-      if (id === generation.current) setAfter(result);
+      result = await openSessionReview(file, pin);
     } catch {
       if (id === generation.current) setError("report");
+      return;
+    }
+    if (id !== generation.current) return;
+    try {
+      const checked = scopeFile && await openSessionScope(scopeFile, scopePin);
+      if (id === generation.current) {
+        setScope(checked);
+        setAfter(result);
+      }
+    } catch {
+      if (id === generation.current) setError("scope");
     }
   }
   async function match(files: File[]) {
@@ -68,10 +85,36 @@ export function SessionComparison({ before, name, explain }: {
         onChange={e => { reset(); setFile(e.target.files?.[0]); setPin(""); }} /></label>
       <label>{l("新版清单 SHA-256", "Updated SHA-256")}<input type="text" value={pin}
         onChange={e => { reset(); setPin(e.target.value); }} /></label>
-      <button type="button" disabled={!file || !pin.trim()} onClick={compare}>{l("对照两版", "Compare lists")}</button>
+    </div>
+    <div className="wb-scope">
+      <p>{l("要发现两版都漏掉的会话，请提供从独立账本生成的范围文件。没有范围文件时只能对照已选材料。",
+        "To find sessions absent from both lists, include a scope from independent ledgers. Otherwise only selected evidence is compared.")}</p>
+      <details>
+        <summary>{l("从停写账本生成核查范围", "Create a scope from stopped ledgers")}</summary>
+        <p>{l("请先独立确认应查的实例，再为每个实例重复 --owner 参数。交接时单独传递输出的范围指纹。",
+          "Independently identify the assigned instances. Repeat --owner for each. Share the resulting scope digest separately.")}</p>
+        <code>&amp; $py -E -S -B -X utf8 -m integrations.openjiuwen.session_scope --owner DIRECTORY INSTANCE_ID --save-scope .local/scope.json</code>
+      </details>
+      <div className="wb-batch-inputs">
+        <label>{l("核查范围 JSON（可选）", "Scope JSON (optional)")}<input type="file" accept=".json" ref={scopeInput}
+          onChange={e => { reset(); setScopeFile(e.target.files?.[0]); setScopePin(""); }} /></label>
+        <label>{l("范围文件 SHA-256", "Scope SHA-256")}<input type="text" value={scopePin}
+          onChange={e => { reset(); setScopePin(e.target.value); }} /></label>
+        {(scopeFile || scopePin) && <button type="button" onClick={() => {
+          reset(); setScopeFile(undefined); setScopePin("");
+          if (scopeInput.current) scopeInput.current.value = "";
+        }}>{l("移除范围", "Remove scope")}</button>}
+      </div>
+    </div>
+    <div className="wb-batch-inputs">
+      <button type="button" disabled={!file || !pin.trim() || !!scopeFile !== !!scopePin.trim()}
+        onClick={compare}>{l("对照两版", "Compare lists")}</button>
     </div>
     {error === "report" && <p role="alert" className="wb-alert">{l("新版清单指纹或内容不符。", "Check the updated digest and contents.")}</p>}
+    {error === "scope" && <p role="alert" className="wb-alert">{l("范围文件或指纹不符，请核对独立登记。", "Check the scope file and its independent digest.")}</p>}
     {after && diff && <>
+      {scope ? <ScopePreview coverage={previewCoverage(scope, before, after)} />
+        : <p role="status">{l("未提供独立登记，调查范围未知。", "Coverage unknown without an independent scope.")}</p>}
       <p role="status"><strong>{l("对照预览待人工", "Review in preview")} {diff.pending}</strong>
         {" · "}{l("清单待办", "Listed holds")} {before.pending} → {after.pending}
         {" · "}{l("补齐", "Supplied")} {diff.filled} {l("笔", "operations")}</p>
@@ -96,6 +139,7 @@ export function SessionComparison({ before, name, explain }: {
         })}
       </details>}
       {command ? <div className="wb-recompute">
+        {scope && <p>{l("请将范围文件也放入同一目录。", "Include the scope file in the same folder.")}</p>}
         <p>{l("将两份清单和原件放入同一目录。按上方说明设置 $py，在项目根目录用 PowerShell 7 重算。核对前暂停相关写入。",
           "Keep both lists and originals together. Set $py and run in PowerShell 7 at the project root. Pause disputed writes.")}</p>
         <CopyVerificationCommand key={command} command={command} label={l} copyLabel={l("复制两版重算命令", "Copy comparison command")} />
@@ -120,4 +164,30 @@ export function SessionComparison({ before, name, explain }: {
       <p>{l("以下为旧版清单明细，筛选只作用于旧版。", "The filter below applies only to the baseline list.")}</p>
     </>}
   </details>;
+}
+
+function ScopePreview({ coverage }: { coverage: ReturnType<typeof previewCoverage> }) {
+  const { locale } = useI18n();
+  const l = (zh: string, en: string) => locale === "zh-CN" ? zh : en;
+  const { count, missing, rows, outside, needsReview } = coverage;
+  const states = {
+    ABSENT: l("未列入", "Absent"), RECORD_DIFFERS: l("执行记录不符", "Record differs"),
+    WITNESS_ONLY: l("仅原凭证", "Witness only"), INVESTIGATED: l("有调查", "Investigated"),
+  };
+  return <div className="wb-coverage">
+    <p role="status" className={needsReview ? "wb-alert" : undefined}>
+      <strong>{l("新版有调查", "Investigated in latest")} {count}/{rows.length}</strong>
+      {" · "}{l("两版均未列入", "Absent from both")} {missing}
+      {needsReview && l(" · 请核对范围差异", " · Check scope discrepancies")}
+    </p>
+    <p>{l("范围按会话计数。下方待办只统计已列出的操作。请用原件重算，核对实例编号与记录。",
+      "Coverage counts sessions. Holds below count listed operations only. Recompute with originals to check instance IDs and records.")}</p>
+    {rows.map(r => <details key={r.session} open={r.after !== "INVESTIGATED" || r.before === "RECORD_DIFFERS"}>
+      <summary>{states[r.before]} → {states[r.after]} · <code>{r.session}</code></summary>
+      <p>{l("实例", "Instance")} · <code>{r.owner}</code></p>
+      <p>{l("预期执行记录", "Expected record")} · <code>{r.record}</code></p>
+    </details>)}
+    {outside.map(r => <p key={r.index + r.record}>{l("范围外", "Outside scope")} · {r.index ? l("新版", "After") : l("旧版", "Before")}
+      {" · "}<code>{r.session}</code> · <code>{r.record}</code></p>)}
+  </div>;
 }

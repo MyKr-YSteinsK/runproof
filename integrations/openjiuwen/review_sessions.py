@@ -15,6 +15,7 @@ from runtime.runproof_runtime.effectwitness.competition_agent_verify_file import
 from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical, digest, strict
 
 from .batch_report import MAX_BYTES, read_report, save_report
+from .session_scope import coverage
 
 ROOT = Path(__file__).resolve().parents[2]
 SCHEMA = "runproof.session-review/v1"
@@ -55,7 +56,10 @@ def _reading(report, pin, index):
 
 
 def review(investigations, witnesses):
-    groups = _collect(investigations, witnesses)
+    return _review(_collect(investigations, witnesses))
+
+
+def _review(groups):
     counts = Counter(session_id for session_id, _ in groups)
     records = []
     for (ident, fingerprint), group in sorted(groups.items()):
@@ -108,9 +112,13 @@ def _rebuild(selection, investigations, witnesses, side):
     raw, pins = selection
     reports = [item for item in investigations if item[1].lower() in pins]
     proofs = [item for item in witnesses if item[1].lower() in pins]
-    result = review(reports, proofs)
+    groups = _collect(reports, proofs)
+    result = _review(groups)
     if canonical(result) + b"\n" != raw:
         raise ValueError(side + "_SESSION_REPORT_MISMATCH")
+    # Keep owner identity local to the comparison, outside the v1 saved projection.
+    for row in result["records"]:
+        row["owner_id"] = groups[row["session_id"], row["record_sha256"]]["session"]["owner_id"]
     return result
 
 
@@ -129,7 +137,7 @@ def _source_labels(pair):
     return labels
 
 
-def compare(reports, investigations, witnesses):
+def compare(reports, investigations, witnesses, scope=None):
     if not 1 <= len(investigations) + len(witnesses) <= 2 * MAX_FILES:
         raise ValueError("FILE_COUNT_OUT_OF_RANGE")
     first, second = _selection(*reports[:2]), _selection(*reports[2:])
@@ -161,11 +169,16 @@ def compare(reports, investigations, witnesses):
                      "manual": bool(conflict or now or (was and not filled))})
     pending = sum(row["manual"] for row in rows)
     lost = sorted(first[1] - second[1])
-    return {"schema": "runproof.session-comparison/v1", "before_sha256": reports[1].lower(),
-            "after_sha256": reports[3].lower(), "before_manual": before["manual_count"],
-            "after_manual": after["manual_count"], "manual_count": pending,
-            "added": sorted(second[1] - first[1]), "removed": lost, "operations": rows,
-            "status": "MANUAL_REVIEW_REQUIRED" if pending or lost else "SAVED_REVIEWS_CHECKED"}
+    result = {"schema": "runproof.session-comparison/v1", "before_sha256": reports[1].lower(),
+              "after_sha256": reports[3].lower(), "before_manual": before["manual_count"],
+              "after_manual": after["manual_count"], "manual_count": pending,
+              "added": sorted(second[1] - first[1]), "removed": lost, "operations": rows,
+              "status": "MANUAL_REVIEW_REQUIRED" if pending or lost else "SAVED_REVIEWS_CHECKED"}
+    if scope:
+        result["coverage"] = coverage(scope, before["records"], after["records"])
+        if result["coverage"]["needs_review"]:
+            result["status"] = "MANUAL_REVIEW_REQUIRED"
+    return result
 
 
 def comparison_summary(result, zh):
@@ -177,6 +190,23 @@ def comparison_summary(result, zh):
              f"{label('对照后待人工', 'Review after comparison')} {result['manual_count']}",
              label("仅限两版所选文件。保留原件，不得据此重试。",
                    "Selected files only. Preserve originals and do not retry.")]
+    if "coverage" in result:
+        check = result["coverage"]
+        states = {"ABSENT": label("未列入", "Absent"), "RECORD_DIFFERS": label("执行记录不符", "Record differs"),
+                  "WITNESS_ONLY": label("仅原凭证", "Witness only"), "INVESTIGATED": label("有调查", "Investigated")}
+        lines.extend([f"{label('范围指纹', 'Scope digest')} {check['scope_sha256']}",
+                      f"{label('新版有调查', 'Investigated in latest')} {check['after_investigated']}/{len(check['records'])}"
+                      f" · {label('两版均未列入', 'Absent from both')} {check['missing_both']}",
+                      label("范围有差异，请人工核对。", "Check scope discrepancies.") if check["needs_review"]
+                      else label("新版覆盖指定范围。", "Latest list covers the stated scope.")])
+        for row in check["records"]:
+            lines.append(f"{row['session_id']} · {states[row['before']]} -> {states[row['after']]} · "
+                         f"{label('实例', 'Instance')} {row['owner_id']} · {row['record_sha256']}")
+        for row in check["outside"]:
+            side = label("旧版", "Before") if row["side"] == "before" else label("新版", "After")
+            lines.append(f"{side} · {label('范围外', 'Outside scope')} {row['session_id']} · {row['record_sha256']}")
+    else:
+        lines.append(label("未提供独立登记，调查范围未知。", "Coverage unknown without an independent scope."))
     if result["removed"]:
         lines.append(label("新版缺少旧材料，请先找回并核对。", "Recover omitted evidence before proceeding."))
     for row in sorted(result["operations"], key=lambda r: not r["manual"]):
@@ -259,11 +289,15 @@ def main(argv=None):
     output.add_argument("--check-report", nargs=2, metavar=("FILE", "SHA256"))
     output.add_argument("--compare-reports", nargs=4, metavar=("BEFORE", "SHA256", "AFTER", "SHA256"),
                         help="Recompute both lists from their combined originals and compare operations.")
+    parser.add_argument("--scope", nargs=2, metavar=("FILE", "SHA256"), action="append",
+                        help="Check a comparison against a separately pinned ledger scope.")
     parser.add_argument("--summary", choices=("zh-CN", "en-US"))
     args = parser.parse_args(argv)
     try:
+        if args.scope and (not args.compare_reports or len(args.scope) != 1):
+            raise ValueError("EXPECTED_ONE_SCOPE_WITH_COMPARISON")
         if args.compare_reports:
-            result = compare(args.compare_reports, args.investigation, args.witness)
+            result = compare(args.compare_reports, args.investigation, args.witness, args.scope[0] if args.scope else None)
             print(comparison_summary(result, args.summary == "zh-CN") if args.summary else json.dumps(result))
             return 2 if result["status"] == "MANUAL_REVIEW_REQUIRED" else 0
         result = review(args.investigation, args.witness)

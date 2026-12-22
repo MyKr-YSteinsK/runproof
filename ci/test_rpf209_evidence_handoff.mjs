@@ -231,7 +231,7 @@ async function browserScratch(task) {
   const buildRelative = relative(local, build);
   assert.ok(buildRelative && !buildRelative.startsWith("..") && !isAbsolute(buildRelative), "the test serves a build under .local");
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
-  assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261", "rpf-576", "rpf-578", "rpf-579", "rpf-580", "rpf-581", "rpf-582", "rpf-583", "rpf-584",
+  assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261", "rpf-576", "rpf-578", "rpf-579", "rpf-580", "rpf-581", "rpf-582", "rpf-583", "rpf-584", "rpf-585",
     "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
     "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513", "rpf-516", "rpf-519", "rpf-520", "rpf-521", "rpf-522", "rpf-523", "rpf-524", "rpf-525", "rpf-530", "rpf-532", "rpf-533", "rpf-535", "rpf-539", "rpf-543", "rpf-544", "rpf-545", "rpf-546", "rpf-547", "rpf-551", "rpf-552", "rpf-553", "rpf-554", "rpf-555", "rpf-556", "rpf-557", "rpf-559", "rpf-561", "rpf-562", "rpf-563", "rpf-565", "rpf-569", "rpf-571", "rpf-572"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
@@ -2907,8 +2907,9 @@ test("browser downloads and copied commands preserve same-session evidence ident
 
 test("session handoff matches renamed originals and recomputes pending operations offline", { timeout: 60000 }, async t => {
   const python = executable("RPF209_PYTHON");
-  const { build, scratch, downloads } = await browserScratch("rpf-583");
-  prepareEvidence(python, scratch, "completed-focus");
+  const { build, scratch, downloads } = await browserScratch("rpf-585");
+  const capabilities = prepareEvidence(python, scratch, "completed-scope");
+  const scope = await readEvidence(join(scratch, "scope.json"));
   const sources = await Promise.all(["sender-report", "changed-refund", "other-report", "sender-witness"]
     .map(name => readEvidence(join(scratch, name + ".json"))));
   const flags = selection => selection.flatMap(item =>
@@ -3003,11 +3004,34 @@ test("session handoff matches renamed originals and recomputes pending operation
   await select(".wb-session-diff input[multiple]", combined);
   await until("prior originals included", () => shown("Combined originals 4 / 4"));
   const omittedCommand = await copyComparison();
+  assert.ok(await shown("Coverage unknown"));
+  await select(".wb-scope input[type=file]", [scope.file]);
+  await until("unscoped command cleared", async () => !(await shown("Copy comparison command")));
+  const checkScope = async pin => {
+    await tab.evaluate("document.querySelector('#wb-sessions .wb-scope input[type=text]').select();true");
+    await tab.page("Input.insertText", { text: pin });
+    await tab.click(diff + " button", "Compare lists");
+  };
+  await checkScope(omitted.hash);
+  await until("wrong scope pin blocked", () => shown("Check the scope file"));
+  assert.equal(await shown("Review in preview"), false);
+  await checkScope(scope.hash);
+  await until("common omission visible", () => shown("Absent from both 1"));
+  assert.ok(await shown("Investigated in latest 1/3"));
+  assert.ok(await shown(capabilities.absent.latest));
+  assert.ok(await shown(capabilities.absent.instance));
+  await select(".wb-session-diff input[multiple]", combined);
+  await until("scoped command enabled", () => shown("Combined originals 4 / 4"));
+  const scopedCommand = await copyComparison();
+  assert.ok(scopedCommand.includes("--scope") && scopedCommand.includes(scope.hash));
   await tab.evaluate("document.querySelectorAll('#wb-sessions .wb-session-diff li details').forEach(d=>d.open=true);true");
   assert.equal(await tab.evaluate("document.querySelector('#wb-sessions').scrollWidth<=document.querySelector('#wb-sessions').clientWidth"), true);
   await tab.click(".locale-switcher button", "中文");
   await until("localized review", () => shown("需人工核对 3 / 4"));
   assert.ok(await shown("对照预览待人工 3"));
+  assert.ok(await shown("两版均未列入 1"));
+  await tab.click(diff + " button", "移除范围");
+  await until("scope selection cleared", async () => !(await shown("两版均未列入 1")) && !(await shown("复制两版重算命令")));
   await select("input[type=file]", [renamed]);
   await until("no stale review", async () => !(await shown("需人工核对 3 / 4")));
   assert.equal(await shown("复制两版重算命令"), false);
@@ -3027,6 +3051,13 @@ test("session handoff matches renamed originals and recomputes pending operation
     }
   }
   t.diagnostic("RPF-584 supplied and omitted evidence separated, both commands replayed offline");
+  const scoped = verifyCopiedCommand(executable("RPF209_PWSH"), python, { fixtureFolder: scratch },
+    "function Read-Host { param($Prompt) return $fixtureFolder }\n" + scopedCommand);
+  assert.equal(scoped.exit, 2, scoped.stderr || scoped.stdout);
+  for (const marker of ["BOTH_REPORTS_MATCHED", scope.hash, capabilities.absent.latest, "Absent from both 1",
+    "Investigated in latest 1/3"]) assert.ok(scoped.stdout.includes(marker), scoped.stdout);
+  assert.deepEqual(await readFile(scope.file), scope.bytes);
+  t.diagnostic("RPF-585 ledger scope exposed the jointly absent session offline and stale scope was cleared");
   const replay = verify([...flags([sources[3], sources[2], await readEvidence(downloaded), sources[0]]),
     "--check-report", file, review.hash, "--summary", "zh-CN"]);
   assert.equal(replay.exit, 2, replay.stderr || replay.stdout);
