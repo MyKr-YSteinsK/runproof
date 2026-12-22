@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { CopyVerificationCommand } from "./CopyVerificationCommand";
 import { downloadEvidence } from "./evidenceDownload";
-import type { Refund } from "./refundAuditModel";
+import type { Position } from "./refundAuditModel";
 import { matchOriginals, originalName, pairCommand, witnessPins, type Originals } from "./refundOriginals";
 
 type Label = (cn: string, en: string) => string;
 
 export function OriginalPicker({ rows, onSelect, l }: {
-  rows: Refund[]; onSelect: (files?: Originals) => void; l: Label;
+  rows: Position[]; onSelect: (files?: Originals) => void; l: Label;
 }) {
   const generation = useRef(0);
   useEffect(() => () => { generation.current++; }, []);
@@ -47,7 +47,7 @@ export function OriginalPicker({ rows, onSelect, l }: {
   </fieldset>;
 }
 
-export function MissingOriginals({ row, files, l }: { row: Refund; files: Originals; l: Label }) {
+export function MissingOriginals({ row, files, l }: { row: Position; files: Originals; l: Label }) {
   const missing = row.observations.filter(o => !files.files.has(o.sha256)).length;
   const witnesses = witnessPins(row);
   const absent = witnesses.filter(pin => !files.files.has(pin)).length;
@@ -67,7 +67,7 @@ function OriginalFile({ pin, witness, files, l }: { pin: string; witness: boolea
   </button> <bdi>{file.name}</bdi></p>;
 }
 
-export function WitnessFiles({ row, files, l }: { row: Refund; files?: Originals; l: Label }) {
+export function WitnessFiles({ row, files, l }: { row: Position; files?: Originals; l: Label }) {
   if (!row.witnesses) return null;
   return <div className="wb-refund-witness">
     {(["before", "review"] as const).map(side => {
@@ -84,7 +84,7 @@ export function WitnessFiles({ row, files, l }: { row: Refund; files?: Originals
 }
 
 export function InvestigationFile({ row, pin, files, zh, l }: {
-  row: Refund; pin: string; files: Originals; zh: boolean; l: Label;
+  row: Position; pin: string; files: Originals; zh: boolean; l: Label;
 }) {
   return <div className="wb-refund-file">
     <OriginalFile pin={pin} witness={false} files={files} l={l} />

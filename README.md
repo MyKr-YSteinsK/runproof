@@ -64,6 +64,8 @@ If different people hold the investigations and the original Witnesses, [collect
 
 [Recover the exact investigation and Witness](docs/项目源文件/RUNBOOK.md#从退款错题取回原件并独立核验). Select the evidence folder once, see what each question lacks, download the original bytes and verify the pair offline. A match confirms the session. It cannot settle a disputed refund.
 
+[Check a configuration change](docs/项目源文件/RUNBOOK.md#核对配置保存的版本和收据). An execution recorded v2. A saved investigation shows v3 alongside a v2 receipt. Compare all three records and check the exact operation offline. The live version still requires a fresh read.
+
 [Retest a registered suite](docs/项目源文件/RUNBOOK.md#按登记清单批量复测事故). Register five cases before collecting answers. If only four arrive, the report identifies the missing case and version even when all four answers match.
 
 Open the [standalone demo](demo/rpf-133/index.html) in a local browser and select A, B, and C. Each case starts with the same timeout.

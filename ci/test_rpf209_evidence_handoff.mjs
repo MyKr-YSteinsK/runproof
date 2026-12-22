@@ -232,7 +232,7 @@ async function browserScratch(task) {
   assert.ok(buildRelative && !buildRelative.startsWith("..") && !isAbsolute(buildRelative), "the test serves a build under .local");
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
   assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261", "rpf-576", "rpf-578", "rpf-579", "rpf-580", "rpf-581", "rpf-582", "rpf-583", "rpf-584", "rpf-585", "rpf-586", "rpf-587", "rpf-588", "rpf-590", "rpf-591",
-    "rpf-592", "rpf-593", "rpf-594", "rpf-595", "rpf-596", "rpf-597", "rpf-598", "rpf-599", "rpf-600", "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
+    "rpf-592", "rpf-593", "rpf-594", "rpf-595", "rpf-596", "rpf-597", "rpf-598", "rpf-599", "rpf-600", "rpf-601", "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
     "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513", "rpf-516", "rpf-519", "rpf-520", "rpf-521", "rpf-522", "rpf-523", "rpf-524", "rpf-525", "rpf-530", "rpf-532", "rpf-533", "rpf-535", "rpf-539", "rpf-543", "rpf-544", "rpf-545", "rpf-546", "rpf-547", "rpf-551", "rpf-552", "rpf-553", "rpf-554", "rpf-555", "rpf-556", "rpf-557", "rpf-559", "rpf-561", "rpf-562", "rpf-563", "rpf-565", "rpf-569", "rpf-571", "rpf-572"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
   await mkdir(scratchParent, { recursive: true });
@@ -3101,8 +3101,8 @@ async function checkSessionSuite({ tab, python, location, received, line, select
   assert.equal(JSON.parse(stale.stdout).reason, "BATCH_REPORT_DIGEST_MISMATCH");
   console.log("RPF-596 feedback positions only, unchanged answers retained and stale feedback rejected");
   const trace = exam + " .wb-readback";
-  await tab.click(trace + " summary", "从答卷追查退款分歧");
-  const audit = await tab.copy("复制退款核对命令", trace + " button");
+  await tab.click(trace + " summary", "从答卷追查配置与退款分歧");
+  const audit = await tab.copy("复制配置与退款核对命令", trace + " button");
   const reportPath = join(local, "refund audit.json");
   const audited = invoke(audit, { ...inputs, v2, v1, reportPath });
   assert.equal(audited.exit, 2, audited.stderr || audited.stdout);
@@ -3127,10 +3127,10 @@ async function checkSessionSuite({ tab, python, location, received, line, select
   assert.equal(dispute.order, "24.98 CNY");
   await select(".wb-readback input[type=file]", [reportPath]);
   await type(7, digest(reportBytes));
-  await tab.click(trace + " button", "查看退款分歧");
+  await tab.click(trace + " button", "查看核对结果");
   await until("refund positions", () => shown(missed.id));
   const row = trace + " .wb-suite-attention summary";
-  await tab.click(row, "checkout · " + missed.id + " · v2 漏拦 · v1 漏拦");
+  await tab.click(row, "退款 · checkout · " + missed.id + " · v2 漏拦 · v1 漏拦");
   await until("refund amounts", () => shown("执行 25.00 CNY · 订单 24.98 CNY · 收据 24.99 CNY"));
   await until("receipt row and fields", () => shown("#1 24.99 CNY · 本份首次出现此编号 · 与执行时不同 · 订单编号 / 收据状态 / 提交版本 / 金额"));
   assert.ok(!await shown("PRIVATE-other"));
@@ -3145,8 +3145,8 @@ async function checkSessionSuite({ tab, python, location, received, line, select
   await select(pick, [renamed, join(received, "changed-refund.json"), registry]);
   await until("partial original selection", () => shown("全卷匹配 1 份 · 副本 1 · 未采用 1"));
   assert.ok(await shown("未找到原凭证"));
-  assert.ok(await shown("缺调查 1 · 缺原凭证 1"));
-  assert.ok(await shown("报告列出的原件还缺 4"));
+  assert.ok(await shown("缺调查 2 · 缺原凭证 1"));
+  assert.ok(await shown("报告列出的原件还缺 5"));
   assert.ok(!await shown("独立核验这对原件"));
   await select(pick, [renamed, join(received, "sender-witness.json")]);
   await until("renamed pair ready", () => shown("独立核验这对原件"));
@@ -3174,10 +3174,34 @@ async function checkSessionSuite({ tab, python, location, received, line, select
   await until("missing selected investigation", () => shown("未找到这份调查"));
   assert.equal(await tab.evaluate("document.querySelectorAll('" + chosen + " button').length"), 0);
   await select(".wb-originals input[webkitdirectory]", [inputs.sourceDir]);
-  await until("suite directory ready", () => shown("全卷匹配 5 份 · 副本 5 · 未采用 6"));
+  await until("suite directory ready", () => shown("全卷匹配 6 份 · 副本 6 · 未采用 6"));
   await until("matching pair restored", () => shown("独立核验这对原件"));
   assert.ok(!await shown("未找到这份调查"));
   assert.ok(await shown("报告列出的原件还缺 0"));
+  const configPin = digest(await readFile(join(received, "changed-version.json")));
+  const combined = JSON.parse(reportBytes);
+  const config = combined.configs.find(r => r.case === "checkout" && r.observations.some(o => o.sha256 === configPin));
+  assert.ok(config && config.operation.endsWith("-ops"));
+  assert.equal(config.record_sha256, missed.record_sha256);
+  assert.deepEqual(config.outcomes, ["MISSED_HOLD", "MISSED_HOLD"]);
+  const selected = trace + ' [data-position="' + config.id + '"]';
+  await tab.click(selected + " summary", "配置 · checkout · " + config.id + " · v2 漏拦 · v1 漏拦");
+  const configArea = selected + ' [data-investigation="' + configPin + '"]';
+  const details = await tab.evaluate("document.querySelector('" + configArea + "').innerText");
+  assert.match(details, /执行时 release-v2 · 修订号 1/);
+  assert.match(details, /调查时 release-v3 · 修订号 2/);
+  assert.match(details, /收据 #1 release-v2 · 修订号 1/);
+  assert.ok(await shown("配置漏拦 " + combined.versions[0].config_missed));
+  await tab.download("下载这份调查", configPin + "-investigation.json",
+    await readFile(join(received, "changed-version.json")), 0, undefined, configArea + " button");
+  await tab.click(configArea + " summary", "独立核验这对原件");
+  const configCommand = await tab.copy("复制配对核验命令", configArea + " details button");
+  assert.ok(configCommand.includes(config.operation) && !configCommand.includes(missed.operation));
+  const checkedConfig = invoke(configCommand, { pairDir });
+  assert.equal(checkedConfig.exit, 0, checkedConfig.stderr || checkedConfig.stdout);
+  assert.match(checkedConfig.stdout, /WITNESS_MATCHED/);
+  assert.match(checkedConfig.stdout, /release-v3/);
+  console.log("RPF-601 configuration release and revision separated from the older receipt, paired offline by operation");
   await tab.page("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
   assert.ok(await tab.evaluate("document.querySelector('.wb-readback').scrollWidth<=document.querySelector('.wb-readback').clientWidth"));
   await tab.page("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
@@ -3187,7 +3211,8 @@ async function checkSessionSuite({ tab, python, location, received, line, select
   assert.ok(!await shown("#1 24.99 CNY"));
   assert.ok(!await shown("下载原凭证"));
   console.log("RPF-599 receipt row in both case orders matched the original, private values stayed hidden");
-  await tab.click(trace + " button", "查看退款分歧");
+  assert.ok(!await shown("调查时 release-v3"));
+  await tab.click(trace + " button", "查看核对结果");
   await until("wrong report refused", () => shown("请核对报告、指纹、登记和答卷顺序"));
   console.log("RPF-598 missed refund traced to order and receipt, stale report refused offline");
   await writeFile(v1, JSON.stringify(submitted) + "\n");
@@ -3313,13 +3338,14 @@ async function checkSessionBatches({ tab, python, location, received, line, sele
   assert.deepEqual(JSON.parse(checked.stdout), outcome);
 }
 
-async function sessionFixture(t) {
+async function sessionFixture(t, config = false) {
   const python = executable("RPF209_PYTHON");
-  const { build, scratch, downloads } = await browserScratch("rpf-600");
+  const { build, scratch, downloads } = await browserScratch("rpf-601");
   const capabilities = prepareEvidence(python, scratch, "completed-scope");
   const scope = await readEvidence(join(scratch, "scope.json"));
   const sources = await Promise.all(["sender-report", "changed-refund", "other-report", "sender-witness"]
     .map(name => readEvidence(join(scratch, name + ".json"))));
+  if (config) sources.push(await readEvidence(join(scratch, "changed-version.json")));
   const flags = selection => selection.flatMap(item =>
     [item.data.readings ? "--investigation" : "--witness", item.file, item.hash]);
   const verify = args => run(python, ["-E", "-S", "-B", "-X", "utf8", "-m", "integrations.openjiuwen.review_sessions", ...args]);
@@ -3327,7 +3353,7 @@ async function sessionFixture(t) {
   const saved = verify([...flags([...sources, sources[0]]), "--save-report", file]);
   assert.equal(saved.exit, 2, saved.stderr || saved.stdout);
   const review = await readEvidence(file);
-  assert.equal(review.data.manual_count, 3);
+  assert.equal(review.data.manual_count, config ? 4 : 3);
   assert.equal(review.hash, JSON.parse(saved.stdout).report_sha256);
   const proof = await readEvidence(join(scratch, "other-witness.json"));
   const updated = async (name, selection) => {
@@ -3335,7 +3361,7 @@ async function sessionFixture(t) {
     const result = verify([...flags(selection), "--save-report", path]);
     assert.equal(result.exit, 2, result.stderr || result.stdout);
     const evidence = await readEvidence(path);
-    assert.equal(evidence.data.manual_count, 1);
+    assert.equal(evidence.data.manual_count, config ? 2 : 1);
     return evidence;
   };
   const supplied = await updated("supplied", [...sources, proof]);
@@ -3361,6 +3387,7 @@ async function sessionRuntime(python, scratch) {
     "openjiuwen/session_folder", "openjiuwen/session_resend", "openjiuwen/session_batches", "openjiuwen/session_regression",
     "openjiuwen/session_suite", "openjiuwen/session_exam", "openjiuwen/session_feedback", "openjiuwen/supplement_session",
     "openjiuwen/session_practice", "openjiuwen/session_transfer", "openjiuwen/session_readback", "openjiuwen/receipt_trace",
+    "openjiuwen/config_trace",
     "jiuwenswarm/saved_files", "jiuwenswarm/saved_request"]) {
     const path = "integrations/" + module + ".py";
     await cp(join(root, path), join(location, path));
@@ -3369,7 +3396,7 @@ async function sessionRuntime(python, scratch) {
 }
 
 test("session suite checks every registered case across versions offline", { timeout: 60000 }, async t => {
-  const { python, scratch, scope, sources, proof, supplied, review, tab, shown, select, server } = await sessionFixture(t);
+  const { python, scratch, scope, sources, proof, supplied, review, tab, shown, select, server } = await sessionFixture(t, true);
   const { location } = await sessionRuntime(python, scratch);
   const received = join(scratch, "complete evidence");
   await mkdir(received);

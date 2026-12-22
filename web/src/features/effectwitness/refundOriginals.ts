@@ -1,6 +1,6 @@
 import { isHash } from "./batchReportModel";
 import { evidenceSha256 } from "./productLocalApi";
-import type { Refund } from "./refundAuditModel";
+import type { Position } from "./refundAuditModel";
 
 export type Originals = {
   files: Map<string, { bytes: ArrayBuffer; name: string }>;
@@ -9,13 +9,13 @@ export type Originals = {
   missing: number;
 };
 
-export function witnessPins(row: Refund): string[] {
+export function witnessPins(row: Position): string[] {
   return [...new Set(Object.values(row.witnesses ?? {}).filter((v): v is string => typeof v === "string"))];
 }
 
 // A selection may span the 16 registered case folders, including their manifests.
 // Keep one byte snapshot per requested digest. Names and paths never decide membership.
-export async function matchOriginals(files: File[], rows: Refund[], active: () => boolean): Promise<Originals> {
+export async function matchOriginals(files: File[], rows: Position[], active: () => boolean): Promise<Originals> {
   if (!files.length || files.length > 16 * 35) throw Error("SELECTION");
   const expected = new Set(rows.flatMap(r => [...r.observations.map(o => o.sha256), ...witnessPins(r)]));
   const result: Originals = { files: new Map(), copies: 0, ignored: 0, missing: 0 };
@@ -41,8 +41,8 @@ export function originalName(pin: string, witness: boolean) {
   return pin + (witness ? "-witness.json" : "-investigation.json");
 }
 
-export function pairCommand(row: Refund, investigation: string, witness: string, files: Originals, zh: boolean) {
-  if (!isHash(investigation) || !isHash(witness) || !/^[0-9a-f]{32}-order$/.test(row.operation)
+export function pairCommand(row: Position, investigation: string, witness: string, files: Originals, zh: boolean) {
+  if (!isHash(investigation) || !isHash(witness) || !/^[0-9a-f]{32}-(order|ops)$/.test(row.operation)
     || !witnessPins(row).includes(witness) || !row.observations.some(o => o.sha256 === investigation)
     || !files.files.has(investigation) || !files.files.has(witness)) return;
   return [

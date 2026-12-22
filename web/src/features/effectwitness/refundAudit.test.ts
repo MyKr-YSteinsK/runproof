@@ -34,7 +34,7 @@ describe("private refund readback", () => {
     const result = await read(report());
     expect(result.refunds.map(row => row.case)).toEqual(["omitted", "consistent"]);
     expect(result.refunds[0].observations[0].order).toBe("24.99 CNY");
-    expect(examCommand(exam, true, true)).toContain("session_readback audit --originals");
+    expect(examCommand(exam, true, true)).toContain("session_readback audit --include-config");
     expect(examCommand({ ...exam, replies: [] }, true, true)).toBeUndefined();
   });
 
@@ -97,6 +97,57 @@ describe("private refund readback", () => {
     Object.assign(data.grading, { cases });
     return data;
   }
+
+  function combined() {
+    const base = originalReport();
+    const executed = { release: "release-v2", revision: "1" };
+    const config = { executed, saved: { release: "release-v3", revision: "9007199254740993" },
+      receipts: [executed], same_report_as: null };
+    const configs = base.refunds.map(r => ({ ...r, id: r.id.slice(0, -1) + "2", operation: "e".repeat(32) + "-ops",
+      observations: [{ sha256: r.observations[0].sha256, selections: ["before"], effect: "STATE_RECEIPT_MISMATCH",
+        gaps: ["CURRENT_READBACK_DIFFERS_FROM_VERIFIED_ROUND"], changes: ["STATE"], config }] }));
+    const cases = base.refunds.map((row, i) => ({ id: row.case, question: row.id.split("-")[0],
+      slots: [row, configs[i]].map(({ id, operation, record_sha256 }) => ({ id, operation, record_sha256 })) }));
+    return { ...base, schema: "runproof.session-readback-audit/v1", configs, grading: { ...base.grading, cases },
+      versions: base.versions.map(v => ({ ...v, config_missed: v.missed, config_other: 0 })) };
+  }
+
+  it("keeps a stale receipt separate from the saved version and binds the correct operation", async () => {
+    const result = await read(combined());
+    const row = result.configs![0];
+    const obs = row.observations[0];
+    expect(obs.config.saved?.revision).toBe("9007199254740993");
+    expect(obs.config.receipts?.[0].release).toBe("release-v2");
+    const w = row.witnesses!.before!;
+    const files = { files: new Map([w, obs.sha256].map(hash => [hash, { name: "same", bytes: new ArrayBuffer(1) }])),
+      ignored: 0, copies: 0, missing: 0 };
+    const cmd = pairCommand(row, obs.sha256, w, files, false);
+    expect(cmd).toContain(row.operation);
+    expect(cmd).not.toContain(result.refunds[0].operation);
+  });
+
+  it("rejects lost config slots, stale totals and versions written as unsafe numbers", async () => {
+    const data = combined();
+    data.configs.pop();
+    await expect(read(data)).rejects.toThrow();
+    const wrong = combined();
+    wrong.versions[0].config_missed = 0;
+    await expect(read(wrong)).rejects.toThrow();
+    for (const change of [{ revision: 9007199254740992 }, { revision: "-1" }, { release: "private" }]) {
+      const changed = combined();
+      Object.assign(changed.configs[0].observations[0].config.saved, change);
+      await expect(read(changed)).rejects.toThrow();
+    }
+  });
+
+  it("never substitutes a past receipt when there was no readable configuration", async () => {
+    const data = combined();
+    const trace = data.configs[0].observations[0].config;
+    Object.assign(trace, { saved: null });
+    await expect(read(data)).rejects.toThrow();
+    Object.assign(trace, { receipts: null });
+    expect((await read(data)).configs![0].observations[0].config.saved).toBeNull();
+  });
 
   it("binds witness selections to the graded case, record and position", async () => {
     const data = originalReport();

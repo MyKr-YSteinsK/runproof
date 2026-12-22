@@ -2,6 +2,12 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 配置版本与收据对照
+
+[RPF-601](https://github.com/MyKr-YSteinsK/runproof/issues/490) · [七题练习](RUNBOOK.md#核对配置保存的版本和收据)。参考 Agent 的一条合成执行，固定执行时 v2、修订 1，改变调查副本或清单选择。只查材料、只看复查、综合两轮三个脚本分别漏拦 6、1、0 处配置争议，退款漏拦均为 0。工作台按操作分开核对。未连接真实 ConfigCenter。
+
+本机 `.local/maintenance/20261223-config-probe/` 保存基线。`.local/rpf-601/` 中，`登记 端/.local/lab/` 为新练习，`独立答题/` 仅有题面、空卷和标准库程序，`核验 端/.local/combined.json` 是两类操作的私有报告。`acceptance.json` 保存 25 条命令、14 组配对、三版旧报告字节核对与拒绝结果。`browser.log` 记录混合卷下载与离线核验。`runbook.log`、`receipt.log`、`config.log` 保存三套手册练习，`delivery.json` 汇总交付。
+
 ## 退款错题原件定位与配对
 
 [RPF-600](https://github.com/MyKr-YSteinsK/runproof/issues/489) · [找回原件](RUNBOOK.md#从退款错题取回原件并独立核验)。十道合成题共用一个操作和一份原 Witness。共 11 份不同调查，按题检查 20 组配对。不同调查都可能配对成功，因此要同时核对题号、原执行记录和两份文件各自的指纹。原件改名可用，按同名换件或缺件拒绝。

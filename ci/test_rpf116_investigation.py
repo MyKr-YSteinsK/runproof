@@ -769,7 +769,7 @@ class SessionReviewTests(unittest.TestCase):
             session_feedback.retest(*args, first, feedback, revised, output)
         self.assertFalse(output.exists())
 
-    def readback_setup(self, *, receipts=False):
+    def readback_setup(self, *, receipts=False, config=False):
         from ci.rpf595_exam_respondent import respond
 
         root = self.folder / "readback"
@@ -779,7 +779,7 @@ class SessionReviewTests(unittest.TestCase):
         self.enterContext(patch.object(product_local_session, "ROOT", local / "owners"))
         self.enterContext(patch("socket.socket", side_effect=AssertionError("network opened")))
         exercise = local / "exercise"
-        receipt = session_readback.practice(exercise, receipts=receipts)
+        receipt = session_readback.practice(exercise, receipts=receipts, config=config)
         self.assertEqual(len(list((Path(receipt["owner_root"]) / "ledgers").iterdir())), 1)
         self.enterContext(patch("sqlite3.connect", side_effect=AssertionError("reopened ledger")))
         packet = exercise / "packet"
@@ -875,6 +875,73 @@ class SessionReviewTests(unittest.TestCase):
 
         with patch.object(session_readback, "read_report", swapped), self.assertRaisesRegex(ValueError, "MISMATCH"):
             session_readback.audit(*args, replies, receipt_rows=True)
+
+    def test_config_readback_keeps_execution_observation_and_each_receipt_separate(self):
+        args, replies, receipt = self.readback_setup(config=True)
+        before = owner_file_facts(args[2])
+        legacy = session_readback.audit(*args, replies, originals=True)
+        result = session_readback.audit(*args, replies, include_config=True)
+        self.assertEqual(result["grading"], legacy["grading"])
+        self.assertEqual(result["refunds"], legacy["refunds"])
+        self.assertEqual([v["config_missed"] for v in result["versions"]], [6, 1, 0])
+        self.assertEqual([v["missed"] for v in result["versions"]], [0, 0, 0])
+        self.assertEqual([v["config_other"] for v in result["versions"]], [0, 0, 0])
+        self.assertEqual(len(result["configs"]), 7)
+        self.assertEqual(len({r["operation"] for r in result["configs"]}), 1)
+        v2 = dict(release="release-v2", revision="1")
+        variants = {}
+        for row in result["configs"]:
+            name = row["case"]
+            self.assertTrue(row["operation"].endswith("-ops"))
+            self.assertEqual(row["outcomes"][1], "MISSED_HOLD" if name == "omitted" else "MATCH")
+            self.assertEqual(len(row["observations"]), 2)
+            target = receipt["variants"]["changed" if name == "omitted" else name]
+            item, = [o for o in row["observations"] if o["sha256"] == target]
+            self.assertEqual(item["selections"], ["before" if name == "omitted" else "review"])
+            self.assertEqual(item["config"]["executed"], v2)
+            self.assertEqual(row["witnesses"]["before"], row["witnesses"]["review"])
+            variants[name] = item["config"]
+            if name == "export":
+                self.assertEqual([o["config"]["same_report_as"] for o in row["observations"]], [None, 1])
+            if name == "unreadable":
+                self.assertEqual(item["gaps"], ["TARGET_UNREADABLE"])
+        self.assertEqual(variants["changed"], variants["omitted"])
+        self.assertEqual(variants["changed"]["saved"], dict(release="release-v3", revision="2"))
+        self.assertEqual(variants["changed"]["receipts"], [v2])
+        self.assertEqual(variants["revision"]["saved"], dict(v2, revision="2"))
+        self.assertEqual(variants["receipt"]["receipts"], [dict(release="release-v1", revision="0")])
+        self.assertEqual(variants["absent"]["receipts"], [])
+        self.assertIsNone(variants["unreadable"]["saved"])
+        self.assertIsNone(variants["unreadable"]["receipts"])
+        self.assertIn("配置漏拦 6", session_readback.summary(result, True))
+        self.assertIn("At investigation release-v3 · Revision 2", session_readback.summary(result, False))
+        self.assertNotIn(b"release-v", (args[0].parent / "packet/questions.json").read_bytes())
+        self.assertEqual(before, owner_file_facts(args[2]))
+
+    def test_config_readback_preserves_large_revisions_without_exposing_unlisted_fields(self):
+        from integrations.openjiuwen.config_trace import trace, explain
+
+        entry = dict(release="release-v3", revision=9007199254740993, config_id="private")
+        other = dict(release="private", revision=-1, receipt_id="private")
+        saved = dict(config=entry, receipts=[other, entry, dict(release="release-v1\nprivate", revision=True)])
+        snapshot = trace(None, saved, None)
+        self.assertIsNone(snapshot["executed"])
+        self.assertEqual(snapshot["saved"]["revision"], "9007199254740993")
+        self.assertEqual(snapshot["receipts"][0], dict(release=None, revision=None))
+        self.assertEqual(snapshot["receipts"][2], snapshot["receipts"][0])
+        self.assertNotIn(b"private", canonical(snapshot))
+        self.assertIn("收据 #2 release-v3 · 修订号 9007199254740993", list(explain(snapshot, True)))
+
+    def test_config_readback_rejects_substitution_and_preserves_refund_holds(self):
+        args, replies, _ = self.readback_setup(receipts=True)
+        result = session_readback.audit(*args, replies, include_config=True)
+        self.assertEqual([v["missed"] for v in result["versions"]], [9, 1, 0])
+        self.assertFalse(any(v["config_missed"] for v in result["versions"]))
+        self.assertEqual(len(result["configs"]), len(result["refunds"]))
+        self.assertTrue(all(row["outcomes"] == ["MATCH"] * 3 for row in result["configs"]))
+        (args[2] / "wrong/wrong.json").write_bytes((args[2] / "wrong/clean.json").read_bytes())
+        with self.assertRaises(ValueError):
+            session_readback.audit(*args, replies, include_config=True)
 
     def test_refund_originals_bind_each_position_to_selected_investigations_and_unchanged_witness(self):
         args, replies, _ = self.readback_setup(receipts=True)
