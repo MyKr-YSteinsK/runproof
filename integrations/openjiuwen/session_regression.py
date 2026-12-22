@@ -91,6 +91,16 @@ def _rows(findings):
             for record, op, code, reason in sorted(findings)]
 
 
+def grade(raw, expected, last=None):
+    """Grade bytes once. A missing predecessor cannot establish a change."""
+    answer = _parse(raw, expected)
+    issues = _findings(expected, answer)
+    return {"answer_sha256": sha256(raw).hexdigest(), "manual_count": sum(r["manual"] for r in answer["operations"]),
+            "group_manual": answer["group"]["manual"], "findings": _rows(issues),
+            "introduced": None if last is None else _rows(issues - last),
+            "resolved": None if last is None else _rows(last - issues)}, issues
+
+
 def check(directory, pins, answers):
     if not 1 <= len(answers) <= MAX_ANSWERS:
         raise ValueError("ANSWER_COUNT_OUT_OF_RANGE")
@@ -98,15 +108,10 @@ def check(directory, pins, answers):
     versions, last = [], None
     for i, (path, pin) in enumerate(answers, 1):
         try:
-            answer = _parse(read_report(Path(path), pin.lower()), expected)
+            version, last = grade(read_report(Path(path), pin.lower()), expected, last)
         except ValueError as exc:
             raise ValueError(f"ANSWER_{i}_{exc}") from exc
-        issues = _findings(expected, answer)
-        versions.append({"answer_sha256": pin.lower(), "manual_count": sum(r["manual"] for r in answer["operations"]),
-                         "group_manual": answer["group"]["manual"], "findings": _rows(issues),
-                         "introduced": None if last is None else _rows(issues - last),
-                         "resolved": None if last is None else _rows(last - issues)})
-        last = issues
+        versions.append(version)
     return {"schema": "runproof.session-regression/v1", "expected": expected, "versions": versions,
             "status": "DIFFERENCES" if any(v["findings"] for v in versions) else "MATCH",
             "latest": "DIFFERENCES" if last else "MATCH"}

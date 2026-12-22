@@ -4,6 +4,7 @@ import { downloadEvidence } from "./evidenceDownload";
 import { CopyVerificationCommand } from "./CopyVerificationCommand";
 import { SessionComparison } from "./SessionComparison";
 import { SessionFolder } from "./SessionFolder";
+import { SessionSuite } from "./SessionSuite";
 import { locateOriginals, openSessionReview, sessionCheckCommand, type LocatedFile, type SessionReview } from "./sessionReview";
 
 const explanations = new Map<string, [string, string]>([
@@ -151,5 +152,6 @@ export function SavedSessionReview() {
         </li>)}</ul>
     </div>}
     </>}
+    <SessionSuite key={String(folder)} />
   </section>;
 }

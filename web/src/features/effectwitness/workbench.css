@@ -125,6 +125,9 @@
 .wb-regression { background: #f1f7f6; border: 1px solid #c3dad6; border-radius: 8px; padding: 12px; margin-block: 12px; overflow-wrap: anywhere; }
 .wb-regression details { background: white; padding: 10px; border-radius: 6px; margin-block: 8px; }
 .wb-regression li { padding-block: 4px; }
+.wb-suite section { padding-block: 8px; border-top: 1px solid #c3dad6; }
+.wb-suite h4 { margin: 4px 0; }
+.wb-suite-attention { border-left: 3px solid #ac6514; }
 .wb-shift details { padding-block: 4px; }
 .wb-shift details:first-of-type[open] { border-left: 3px solid #ac6514; padding-left: 10px; }
 .wb-sessions .wb-batch-inputs { margin: 12px 0; }

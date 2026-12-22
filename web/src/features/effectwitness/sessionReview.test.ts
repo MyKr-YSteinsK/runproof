@@ -6,6 +6,7 @@ import { groupPreview, openSessionScope, previewCoverage } from "./sessionScope"
 import { receiveSessionFolder, restoreCommand } from "./sessionFolderModel";
 import { batchCommand, batchProgress, compareProgress, openProgress, previewContribution } from "./sessionBatchModel";
 import { blankSheet, changes, previewAnswer, regressionCommand, sessionDecisions } from "./sessionRegressionModel";
+import { previewSuite, readSuite, suiteCommand } from "./sessionSuiteModel";
 
 const session = "a".repeat(32);
 const pin = "1".repeat(64);
@@ -119,6 +120,64 @@ async function regressionFixture() {
   if (!result.ok) throw Error("Missing folder");
   return sessionDecisions(result.before.value, result.after.value, result.scope.value);
 }
+
+async function suiteFixture() {
+  const { files } = await folderSample();
+  const sheet = await regressionFixture();
+  const { before, review, scope } = sheet;
+  const cases = [{ id: "case1", before, review, scope }];
+  const registry = new File([encode({ schema: "runproof.session-suite/v1", cases })], "suite.json");
+  const hash = await evidenceSha256(await registry.arrayBuffer());
+  function at(file: File, dir: string) {
+    return Object.defineProperty(file, "webkitRelativePath", { value: "test/" + dir + "/" + file.name });
+  }
+  const answer = (version: string, reply: unknown) => at(new File([encode(reply)], "case1.json"), "answers/" + version);
+  return { registry, hash, cases, sheet, answer, originals: files.map(f => at(f, "evidence/case1")) };
+}
+
+it("counts absent versions and isolates missing evidence without inventing fixes", async () => {
+  const { registry, hash, answer, originals, sheet } = await suiteFixture();
+  const wrong = structuredClone(sheet);
+  wrong.operations.forEach(row => { row.manual = !row.manual; });
+  const files = [...originals, answer("a", wrong), answer("c", sheet), answer("d", {})];
+  const result = await previewSuite(registry, hash, "a b c d", files);
+  expect(result.rows[0].cells.map(c => c.status)).toEqual(["DIFFERENCES", "MISSING_ANSWER", "MATCH", "INVALID_ANSWER"]);
+  expect(result.rows[0].hold).toBe(true);
+  expect(result.totals[2].compared).toBe(0);
+  expect(result.rows[0].cells[2].delta).toBeUndefined();
+  const broken = await previewSuite(registry, hash, "a b c d", files.slice(1));
+  expect(broken.rows[0].cells.every(c => c.status === "INVALID_EVIDENCE")).toBe(true);
+  expect(broken.rows[0].hold).toBeUndefined();
+});
+
+it("binds an ordered suite command to exact answer bytes and shows new and fixed findings", async () => {
+  const { registry, hash, answer, originals, sheet } = await suiteFixture();
+  const wrong = structuredClone(sheet);
+  wrong.group.manual = !wrong.group.manual;
+  const files = [...originals, answer("a", sheet), answer("b", wrong), answer("c", sheet)];
+  const result = await previewSuite(registry, hash, "a b c", files);
+  expect(result.totals[1].introduced).toBe(1);
+  expect(result.totals[2].resolved).toBe(1);
+  const reversed = await previewSuite(registry, hash, "b a c", files);
+  expect(reversed.inventory).not.toBe(result.inventory);
+  for (const zh of [true, false]) {
+    expect(suiteCommand(result, zh)).toContain("--versions a b c --inventory '" + result.inventory + "'");
+    expect(suiteCommand({ ...result, inventory: "';" }, zh)).toBeUndefined();
+  }
+});
+
+it("rejects unregistered answers, duplicate cases and unsafe or ambiguous labels", async () => {
+  const { registry, hash, answer, originals, sheet, cases } = await suiteFixture();
+  await expect(previewSuite(registry, hash, "a", [...originals, answer("b", sheet)])).rejects.toThrow("LAYOUT");
+  await expect(readSuite(registry, pin)).rejects.toThrow();
+  for (const order of ["a a", "..", "x';", "nul", "a b c d e f g h i j k l m"]) {
+    await expect(previewSuite(registry, hash, order, originals)).rejects.toThrow("VERSIONS");
+  }
+  for (const id of ["case1", "alias", "../x", "con"]) {
+    const invalid = new Blob([encode({ schema: "runproof.session-suite/v1", cases: [...cases, { ...cases[0], id }] })]);
+    await expect(readSuite(invalid, await evidenceSha256(await invalid.arrayBuffer()))).rejects.toThrow();
+  }
+});
 
 it("keeps version findings tied to individual operations when hold totals stay the same", async () => {
   const sheet = await regressionFixture();

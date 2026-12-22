@@ -52,6 +52,8 @@ If different people hold the investigations and the original Witnesses, [collect
 
 [Retest decisions across versions](docs/项目源文件/RUNBOOK.md#用历史调查复测多版判断). Two tools may both flag four operations while disagreeing on which ones need review. Rebuild the case from its originals to identify missed holds, unnecessary holds, changed reasons and gaps in group coverage.
 
+[Retest a registered suite](docs/项目源文件/RUNBOOK.md#按登记清单批量复测事故). Register five cases before collecting answers. If only four arrive, the report identifies the missing case and version even when all four answers match.
+
 Open the [standalone demo](demo/rpf-133/index.html) in a local browser and select A, B, and C. Each case starts with the same timeout.
 
 | Case | What was known at the decision | Result |

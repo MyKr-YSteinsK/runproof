@@ -232,7 +232,7 @@ async function browserScratch(task) {
   assert.ok(buildRelative && !buildRelative.startsWith("..") && !isAbsolute(buildRelative), "the test serves a build under .local");
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
   assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261", "rpf-576", "rpf-578", "rpf-579", "rpf-580", "rpf-581", "rpf-582", "rpf-583", "rpf-584", "rpf-585", "rpf-586", "rpf-587", "rpf-588", "rpf-590", "rpf-591",
-    "rpf-592", "rpf-593", "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
+    "rpf-592", "rpf-593", "rpf-594", "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
     "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513", "rpf-516", "rpf-519", "rpf-520", "rpf-521", "rpf-522", "rpf-523", "rpf-524", "rpf-525", "rpf-530", "rpf-532", "rpf-533", "rpf-535", "rpf-539", "rpf-543", "rpf-544", "rpf-545", "rpf-546", "rpf-547", "rpf-551", "rpf-552", "rpf-553", "rpf-554", "rpf-555", "rpf-556", "rpf-557", "rpf-559", "rpf-561", "rpf-562", "rpf-563", "rpf-565", "rpf-569", "rpf-571", "rpf-572"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
   await mkdir(scratchParent, { recursive: true });
@@ -2954,6 +2954,57 @@ async function checkSessionRegression({ tab, python, location, received, line, s
   assert.ok(await tab.evaluate("document.querySelector('#wb-sessions').scrollWidth<=document.querySelector('#wb-sessions').clientWidth"));
 }
 
+async function checkSessionSuite({ tab, python, location, received, line, select, shown }) {
+  const area = "#wb-sessions .wb-suite";
+  const local = join(location, ".local"), root = join(local, "suite run");
+  const registry = join(local, "cases.json");
+  const [before, after, scope] = line.split(" ").map(pair => pair.split("=")[1]);
+  const reverse = "before=" + after + " review=" + before + " scope=" + scope;
+  const cli = (module, ...args) => run(python, ["-E", "-S", "-B", "-X", "utf8", "-m",
+    "integrations.openjiuwen." + module, ...args], 15000, location);
+  const registered = cli("session_suite", "register", "--case", "checkout", line,
+    "--case", "reverse", reverse, "--output", registry);
+  assert.equal(registered.exit, 0, registered.stderr || registered.stdout);
+  for (const name of ["checkout", "reverse"]) await cp(received, join(root, "evidence", name), { recursive: true });
+  const original = join(local, "verified decisions.json"), wrong = join(local, "first answer.json");
+  for (const v of ["old", "new"]) {
+    const folder = join(root, "answers", v);
+    await mkdir(folder, { recursive: true });
+    await cp(v === "old" ? wrong : original, join(folder, "checkout.json"));
+  }
+  const second = cli("session_regression", received, reverse, "--record", join(root, "answers", "old", "reverse.json"));
+  assert.equal(second.exit, 0, second.stderr || second.stdout);
+  await tab.click(area + " summary", "多事故批量复测");
+  await select(".wb-suite input[type=file]:not([multiple])", [registry]);
+  const type = async (index, text) => {
+    await tab.evaluate("document.querySelectorAll('.wb-suite input[type=text]')[" + index + "].select();true");
+    await tab.page("Input.insertText", { text });
+  };
+  await type(0, JSON.parse(registered.stdout).sha256);
+  await type(1, "old new");
+  await select(".wb-suite input[webkitdirectory]", [root]);
+  await until("suite selected", () => tab.evaluate("document.querySelector('.wb-suite input[multiple]').files.length>0"));
+  await tab.click(area + " button", "核对整个测试集");
+  await until("missing suite answer", () => shown("reverse · 缺答卷"));
+  assert.ok(await shown("可比 1 组 · 新增 0 · 修复 2"));
+  const script = await tab.copy("复制测试集核验命令", area + " button");
+  const replay = () => verifyCopiedCommand(executable("RPF209_PWSH"), python, { registry, root },
+    "$paths = [Collections.Generic.Queue[string]]::new(); $paths.Enqueue($registry); $paths.Enqueue($root); "
+    + "function Read-Host { param($Prompt) $paths.Dequeue() }\n" + script, location);
+  const result = replay();
+  assert.equal(result.exit, 3, result.stderr || result.stdout);
+  for (const marker of ["reverse · 缺答卷", "可比 1 组 · 新增 0 · 修复 2", "MISSED_HOLD", "EXTRA_HOLD", "INCOMPLETE"]) {
+    assert.ok(result.stdout.includes(marker), result.stdout);
+  }
+  await cp(join(root, "answers/old/reverse.json"), join(root, "answers/new/reverse.json"));
+  const changed = replay();
+  assert.equal(changed.exit, 3);
+  assert.equal(JSON.parse(changed.stdout).reason, "ANSWER_SELECTION_CHANGED");
+  assert.ok(await tab.evaluate("document.querySelector('#wb-sessions').scrollWidth<=document.querySelector('#wb-sessions').clientWidth"));
+  await type(1, "old");
+  await until("stale suite cleared", async () => !(await shown("复制测试集核验命令")));
+}
+
 async function checkSessionBatches({ tab, python, location, received, line, select, enter, shown, verify, outcome }) {
   const local = join(location, ".local");
   const incoming = join(local, "split");
@@ -3067,9 +3118,9 @@ async function checkSessionBatches({ tab, python, location, received, line, sele
   assert.deepEqual(JSON.parse(checked.stdout), outcome);
 }
 
-test("session handoff matches renamed originals and recomputes pending operations offline", { timeout: 60000 }, async t => {
+async function sessionFixture(t) {
   const python = executable("RPF209_PYTHON");
-  const { build, scratch, downloads } = await browserScratch("rpf-593");
+  const { build, scratch, downloads } = await browserScratch("rpf-594");
   const capabilities = prepareEvidence(python, scratch, "completed-scope");
   const scope = await readEvidence(join(scratch, "scope.json"));
   const sources = await Promise.all(["sender-report", "changed-refund", "other-report", "sender-witness"]
@@ -3105,6 +3156,51 @@ test("session handoff matches renamed originals and recomputes pending operation
     const { nodeId } = await tab.page("DOM.querySelector", { nodeId: tree.nodeId, selector: "#wb-sessions " + selector });
     await tab.page("DOM.setFileInputFiles", { nodeId, files });
   };
+  return { python, scratch, capabilities, scope, sources, flags, verify, file, review, proof, supplied, omitted,
+    server, tab, shown, select };
+}
+
+async function sessionRuntime(python, scratch) {
+  const { location, ownerRoot, owner } = await stoppedEvidenceRuntime(python, scratch);
+  for (const module of ["openjiuwen/batch_report", "openjiuwen/session_scope", "openjiuwen/review_sessions",
+    "openjiuwen/session_folder", "openjiuwen/session_resend", "openjiuwen/session_batches", "openjiuwen/session_regression",
+    "openjiuwen/session_suite", "openjiuwen/supplement_session",
+    "jiuwenswarm/saved_files", "jiuwenswarm/saved_request"]) {
+    const path = "integrations/" + module + ".py";
+    await cp(join(root, path), join(location, path));
+  }
+  return { location, ownerRoot, owner };
+}
+
+test("session suite checks every registered case across versions offline", { timeout: 60000 }, async t => {
+  const { python, scratch, scope, sources, proof, supplied, review, tab, shown, select, server } = await sessionFixture(t);
+  const { location } = await sessionRuntime(python, scratch);
+  const received = join(scratch, "complete evidence");
+  await mkdir(received);
+  for (const item of [review, scope, ...sources, proof, supplied]) {
+    await cp(item.file, join(received, basename(item.file)));
+  }
+  const line = "before=" + review.hash + " review=" + supplied.hash + " scope=" + scope.hash;
+  const saved = join(location, ".local", "verified decisions.json");
+  const result = run(python, ["-E", "-S", "-B", "-X", "utf8", "-m", "integrations.openjiuwen.session_regression",
+    received, line, "--record", saved], 15000, location);
+  assert.equal(result.exit, 0, result.stderr || result.stdout);
+  const wrong = (await readEvidence(saved)).data;
+  const held = wrong.operations.find(row => row.manual);
+  const clean = wrong.operations.find(row => !row.manual);
+  held.manual = false;
+  clean.manual = true;
+  await writeFile(join(location, ".local", "first answer.json"), JSON.stringify(wrong));
+  await tab.click(".locale-switcher button", "中文");
+  const calls = server.requests.length;
+  await checkSessionSuite({ tab, python, location, received, line, select, shown });
+  assert.equal(server.requests.length, calls);
+  t.diagnostic("RPF-594 suite exposed a missing case, retained two fixes and refused changed answers offline");
+});
+
+test("session handoff matches renamed originals and recomputes pending operations offline", { timeout: 60000 }, async t => {
+  const { python, scratch, capabilities, scope, sources, flags, verify, file, review, proof, supplied, omitted,
+    server, tab, shown, select } = await sessionFixture(t);
   const calls = server.requests.length;
   await select("input[type=file]", [file]);
   await tab.evaluate("document.querySelector('#wb-sessions input[type=text]').focus();true");
@@ -3238,14 +3334,7 @@ test("session handoff matches renamed originals and recomputes pending operation
     "Investigated in latest 1/3"]) assert.ok(scoped.stdout.includes(marker), scoped.stdout);
   assert.deepEqual(await readFile(scope.file), scope.bytes);
   t.diagnostic("RPF-585 ledger scope exposed the jointly absent session offline and stale scope was cleared");
-  const { location, ownerRoot, owner } = await stoppedEvidenceRuntime(python, scratch);
-  for (const module of ["openjiuwen/batch_report", "openjiuwen/session_scope", "openjiuwen/review_sessions",
-    "openjiuwen/session_folder", "openjiuwen/session_resend", "openjiuwen/session_batches", "openjiuwen/session_regression",
-    "openjiuwen/supplement_session",
-    "jiuwenswarm/saved_files", "jiuwenswarm/saved_request"]) {
-    const path = "integrations/" + module + ".py";
-    await cp(join(root, path), join(location, path));
-  }
+  const { location, ownerRoot, owner } = await sessionRuntime(python, scratch);
   const stopped = join(ownerRoot, "absent");
   await cp(join(scratch, "absent"), stopped, { recursive: true });
   const unavailable = join(stopped, capabilities.absent.latest, "order.sqlite");

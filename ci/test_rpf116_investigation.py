@@ -19,7 +19,8 @@ from unittest.mock import patch
 from uuid import uuid4
 
 from integrations.openjiuwen import (
-    review_sessions, session_batches, session_practice, session_regression, session_resend, session_scope, supplement_session,
+    review_sessions, session_batches, session_practice, session_regression, session_resend, session_scope, session_suite,
+    supplement_session,
 )
 from runtime.runproof_runtime.effectwitness import (
     competition_agent_investigate, competition_agent_owner_check, competition_agent_session,
@@ -514,6 +515,101 @@ class SessionReviewTests(unittest.TestCase):
             self.assertEqual(result["prepared"][0]["sha256"], sha256((holder / original).read_bytes()).hexdigest())
             batches.append((target, result["batch_sha256"]))
         return (incoming, line, request), batches
+
+    def suite_setup(self):
+        sender, lines, local = self.resend_setup()
+        root = local / "suite"
+        cases = list(lines.items())
+        file = local / "cases.json"
+        file.write_bytes(session_suite.registry(cases))
+        for name, line in cases:
+            shutil.copytree(sender / name, root / "evidence" / name)
+            folder = root / "answers" / "first"
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / (name + ".json")).write_bytes(canonical(session_regression.rebuild(sender / name, line)))
+        return file, sha256(file.read_bytes()).hexdigest(), root
+
+    def test_suite_missing_case_or_entire_version_cannot_count_as_pass_or_repair(self):
+        args = self.suite_setup()
+        answers = args[2] / "answers"
+        second = answers / "second"
+        second.mkdir()
+        shutil.copyfile(answers / "first/full.json", second / "full.json")
+        before = owner_file_facts(args[2])
+        report = session_suite.run(*args, ["first", "second", "none"])
+        first, part, missing = report["versions"]
+        self.assertEqual(first["counts"]["MATCH"], 4)
+        self.assertEqual(part["counts"]["MISSING_ANSWER"], 3)
+        self.assertEqual(part["compared_cases"], 1)
+        self.assertEqual(missing["counts"]["MISSING_ANSWER"], 4)
+        self.assertIsNone(missing["resolved"])
+        self.assertEqual(report["status"], "INCOMPLETE")
+        self.assertTrue(next(r for r in report["cases"] if r["id"] == "absent")["expected_group"]["manual"])
+        self.assertIn("缺答卷 3", session_suite.summary(report, True))
+        self.assertIn("No comparable cases", session_suite.summary(report, False))
+        self.assertEqual(before, owner_file_facts(args[2]))
+
+    def test_suite_keeps_findings_local_and_compares_only_adjacent_valid_cases(self):
+        args = self.suite_setup()
+        answers = args[2] / "answers"
+        for label in ("second", "third", "last"):
+            shutil.copytree(answers / "first", answers / label)
+        for label in ("first", "third"):
+            file = answers / label / "lost.json"
+            data = json.loads(file.read_bytes())
+            data["group"]["manual"] = False
+            file.write_bytes(canonical(data))
+        (answers / "second/lost.json").write_bytes(b"{}")
+        shutil.copyfile(answers / "first/absent.json", answers / "second/full.json")
+        path = answers / "last/full.json"
+        data = json.loads(path.read_bytes())
+        data["operations"][0]["manual"] = True
+        path.write_bytes(canonical(data))
+        versions = ["first", "second", "third", "last"]
+        report = session_suite.run(*args, versions)
+        self.assertEqual(report["versions"][1]["counts"]["INVALID_ANSWER"], 2)
+        self.assertEqual((report["status"], report["latest"]), ("INCOMPLETE", "DIFFERENCES"))
+        last = report["versions"][-1]
+        self.assertEqual((last["resolved"], last["introduced"]), (1, 1))
+        lost = next(r for r in report["cases"] if r["id"] == "lost")["results"]
+        self.assertIsNone(lost[2]["introduced"])
+        self.assertEqual(lost[-1]["resolved"][0]["operation"], "GROUP")
+        self.assertEqual(report, session_suite.run(*args, versions, inventory=report["inventory_sha256"]))
+        path.write_bytes(b"changed")
+        with self.assertRaisesRegex(ValueError, "ANSWER_SELECTION_CHANGED"):
+            session_suite.run(*args, versions, inventory=report["inventory_sha256"])
+
+    def test_suite_damaged_evidence_cannot_hide_or_erase_other_results(self):
+        args = self.suite_setup()
+        root = args[2]
+        (root / "evidence/full/a-report.json").write_bytes(b"bad")
+        (root / "evidence/lost").rename(root.parent / "outside")
+        (root / "answers/first/both.json").write_bytes(b"x" * 131073)
+        report = session_suite.run(*args, ["first"])
+        self.assertEqual(report["versions"][0]["counts"],
+                         {"INVALID_EVIDENCE": 2, "INVALID_ANSWER": 1, "MATCH": 1, "MISSING_ANSWER": 0, "DIFFERENCES": 0})
+        self.assertNotIn(str(root), json.dumps(report))
+        self.assertTrue(all(row["expected_group"] is None for row in report["cases"] if row["evidence_error"]))
+        (root / "answers/first/unregistered.json").write_bytes(b"{}")
+        with self.assertRaisesRegex(ValueError, "UNREGISTERED_ENTRY"):
+            session_suite.run(*args, ["first"])
+
+    def test_suite_registry_is_pinned_bounded_and_never_uses_supplied_paths(self):
+        args = self.suite_setup()
+        file, pin, root = args
+        cases = session_suite.load_cases(file, pin)
+        for invalid in ([], cases * 5, cases + [("alias", cases[0][1])],
+                        [("same", line) for _, line in cases], [("../x", cases[0][1])], [("nul", cases[0][1])]):
+            with self.assertRaises(ValueError):
+                session_suite.registry(invalid)
+        for labels in ([], ["first"] * 2, ["first", "com1"], [".."], ["v" + str(i) for i in range(13)]):
+            with self.assertRaises(ValueError):
+                session_suite.run(*args, labels)
+        with self.assertRaisesRegex(ValueError, "DIGEST_MISMATCH"):
+            session_suite.run(file, "0" * 64, root, ["first"])
+        file.write_bytes(file.read_bytes().replace(b'"cases":', b'"path":"../x","cases":'))
+        with self.assertRaisesRegex(ValueError, "INVALID_SUITE"):
+            session_suite.run(file, sha256(file.read_bytes()).hexdigest(), root, ["first"])
 
     def regression_case(self, conflict=False):
         sender, lines, local = self.resend_setup()
