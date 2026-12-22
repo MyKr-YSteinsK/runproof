@@ -18,7 +18,9 @@ import unittest
 from unittest.mock import patch
 from uuid import uuid4
 
-from integrations.openjiuwen import review_sessions, session_practice, session_resend, session_scope, supplement_session
+from integrations.openjiuwen import (
+    review_sessions, session_batches, session_practice, session_resend, session_scope, supplement_session,
+)
 from runtime.runproof_runtime.effectwitness import (
     competition_agent_investigate, competition_agent_owner_check, competition_agent_session,
     competition_agent_verify as verifier, product_local_session,
@@ -495,6 +497,132 @@ class SessionReviewTests(unittest.TestCase):
         request = local / (name + ".json")
         saved = session_resend.request(incoming, line, request)
         return incoming, (request, saved["request_sha256"])
+
+    def split_sources(self, sender, lines, local, name="full"):
+        line = lines[name]
+        incoming, request = self.damaged(sender, line, local, name)
+        batches = []
+        for index, original in enumerate(("a-export.json", "b-witness.json")):
+            holder = local / f"holder-{name}-{index}"
+            holder.mkdir()
+            for item in ("before.json", "review.json", "scope.json", original, "c-witness.json"):
+                shutil.copyfile(sender / name / item, holder / item)
+            target = local / f"batch-{name}-{index}"
+            result = session_batches.contribute(holder, line, request, target)
+            self.assertEqual(len(result["prepared"]), 1)
+            self.assertEqual(len(list(target.iterdir())), 2)
+            self.assertEqual(result["prepared"][0]["sha256"], sha256((holder / original).read_bytes()).hexdigest())
+            batches.append((target, result["batch_sha256"]))
+        return (incoming, line, request), batches
+
+    def test_split_contributions_restore_all_four_comparisons_in_any_order(self):
+        sender, lines, local = self.resend_setup()
+        for name, line in lines.items():
+            args, batches = self.split_sources(sender, lines, local, name)
+            expected = review_sessions.compare_folder(sender / name, line)
+            inputs = [args[0], *(path for path, _ in batches)]
+            facts = [owner_file_facts(p) for p in inputs]
+            for index, sequence in enumerate((batches, [batches[1], batches[1], batches[0]])):
+                target = local / f"restore-{name}-{index}"
+                self.assertEqual(session_batches.collect(*args, sequence, output=target), expected)
+                self.assertEqual(sorted(p.read_bytes() for p in target.iterdir()),
+                                 sorted(p.read_bytes() for p in (sender / name).iterdir()))
+            self.assertEqual(facts, [owner_file_facts(p) for p in inputs])
+
+    def test_split_progress_is_pinned_repeatable_and_not_an_outcome(self):
+        sender, lines, local = self.resend_setup()
+        args, batches = self.split_sources(sender, lines, local)
+        path = local / "progress.json"
+        part = [batches[0]] * 2
+        result = session_batches.collect(*args, part, receipt=path)
+        self.assertEqual((result["status"], result["requested"], result["received"]), ("COLLECTING", 2, 1))
+        self.assertEqual(result["batches"][0]["added"], result["batches"][1]["duplicates"])
+        self.assertFalse(result["batches"][1]["added"])
+        self.assertEqual(result["remaining"][0]["role"], "witness")
+        self.assertEqual(path.read_bytes(), canonical(result) + b"\n")
+        for key in ("private", "holder-", "manual_count", "operations", "SAVED_REVIEWS_CHECKED"):
+            self.assertNotIn(key, path.read_text())
+        with self.assertRaisesRegex(ValueError, "BATCHES_INCOMPLETE"):
+            session_batches.collect(*args, part, output=local / "incomplete")
+        self.assertFalse((local / "incomplete").exists())
+        path.write_bytes(b'{"status":"READY_TO_REBUILD"}')
+        self.assertEqual(session_batches.collect(*args, part), result)
+        self.assertEqual(session_batches.collect(*args, batches)["status"], "READY_TO_REBUILD")
+        # Two independent batches can overlap without being identical.
+        full = session_batches.contribute(sender / "full", lines["full"], args[2], local / "overlap")
+        overlap = session_batches.collect(*args, [*part, (local / "overlap", full["batch_sha256"])])
+        self.assertEqual((len(overlap["batches"][-1]["added"]), len(overlap["batches"][-1]["duplicates"])), (1, 1))
+
+    def test_split_rejects_wrong_batch_and_rechecks_duplicates(self):
+        sender, lines, local = self.resend_setup()
+        args, batches = self.split_sources(sender, lines, local)
+        _, other = self.split_sources(sender, lines, local, "lost")
+        target = local / "refused"
+        def rejected(batch, reason):
+            with self.assertRaisesRegex(ValueError, "BATCH_3_" + reason):
+                session_batches.collect(*args, [*batches, batch], output=target)
+            self.assertFalse(target.exists())
+        rejected(other[1], "REQUEST_OR_FILES_MISMATCH")
+        rejected((batches[0][0], batches[1][1]), "PIN_NOT_FOUND")
+        copy = shutil.copytree(batches[0][0], local / "dup")
+        original = next(copy.glob("investigation-*.json"))
+        original.rename(local / "held.json")
+        rejected((copy, batches[0][1]), "UNEXPECTED_ORIGINALS")
+        shutil.copyfile(sender / "full" / "b-witness.json", original)
+        rejected((copy, batches[0][1]), "REQUEST_OR_FILES_MISMATCH")
+        original.write_bytes(b"not requested")
+        rejected((copy, batches[0][1]), "UNEXPECTED_ORIGINALS")
+
+    def test_split_custodian_checks_membership_and_verifies_actual_originals(self):
+        sender, lines, local = self.resend_setup()
+        args, _ = self.split_sources(sender, lines, local)
+        incoming, line, request = args
+        holder = local / "holder-full-0"
+        output = local / "denied"
+        with self.assertRaisesRegex(ValueError, "CONTRIBUTION_UNLISTED_FILES"):
+            session_batches.contribute(incoming, line, request, output)
+        (holder / "a-export.json").rename(local / "held.json")
+        with self.assertRaisesRegex(ValueError, "NO_REQUESTED_ORIGINALS"):
+            session_batches.contribute(holder, line, request, output)
+        # Even repinned lists and requests cannot attest to a fabricated observation.
+        other_session = (sender / "full" / "d-report.json").read_bytes() + b"\n"
+        for label, data in (("wrong-session", other_session),
+                            ("invalid", b'{"untrusted":true}')):
+            replacement = sha256(data).hexdigest()
+            original = sha256((local / "held.json").read_bytes()).hexdigest()
+            changed = line
+            for name in ("before.json", "review.json"):
+                raw = (sender / "full" / name).read_bytes()
+                updated = raw.replace(original.encode(), replacement.encode())
+                (holder / name).write_bytes(updated)
+                changed = changed.replace(sha256(raw).hexdigest(), sha256(updated).hexdigest())
+            (holder / "a-export.json").write_bytes(data)
+            sample = review_sessions.inspect_folder(holder, changed)
+            raw = session_resend.request_bytes(sample, {replacement})
+            forged = local / (label + ".json")
+            forged.write_bytes(raw)
+            expected = "RECORD_MISMATCH" if label == "wrong-session" else "INVESTIGATION_1_"
+            with self.assertRaisesRegex(ValueError, expected):
+                session_batches.contribute(holder, changed, (forged, sha256(raw).hexdigest()), output)
+            self.assertFalse(output.exists())
+
+    def test_split_rejects_stale_requests_and_unsafe_output(self):
+        sender, lines, local = self.resend_setup()
+        args, batches = self.split_sources(sender, lines, local)
+        for invalid in ([], batches * 17):
+            with self.assertRaisesRegex(ValueError, "INVALID_BATCH_SELECTION"):
+                session_batches.collect(*args, invalid)
+        facts = owner_file_facts(local)
+        for target in (args[0] / "new", batches[0][0] / "new", local / "owners", batches[1][0], self.folder / "outside"):
+            with self.assertRaises(ValueError):
+                session_batches.collect(*args, batches, output=target)
+        for path in (args[2][0], args[0] / "bad.json", batches[1][0] / "bad.json"):
+            with self.assertRaises(ValueError):
+                session_batches.collect(*args, batches, receipt=path)
+        self.assertEqual(facts, owner_file_facts(local))
+        shutil.copyfile(sender / "full" / "a-export.json", args[0] / "late.json")
+        with self.assertRaisesRegex(ValueError, "RESEND_REQUEST_STALE"):
+            session_batches.collect(*args, batches)
 
     def test_resend_roundtrip_preserves_four_outcomes_and_shared_bytes(self):
         sender, lines, local = self.resend_setup()

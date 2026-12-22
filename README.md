@@ -46,6 +46,8 @@ Can every operation look settled while a session is missing? [Generate four hand
 
 Received the wrong evidence file? [Request just the missing originals](docs/项目源文件/RUNBOOK.md#按缺件单补发和复原). The sender checks the request against a complete handoff. The recipient rebuilds a separate folder and verifies both lists again, preserving the original files and any unresolved decisions.
 
+If different people hold the investigations and the original Witnesses, [collect their replies in batches](docs/项目源文件/RUNBOOK.md#向多位保管人分批收件). Repeated files count once. The workbench shows what is still missing, and the offline verifier rebuilds both lists once all requested files arrive.
+
 Open the [standalone demo](demo/rpf-133/index.html) in a local browser and select A, B, and C. Each case starts with the same timeout.
 
 | Case | What was known at the decision | Result |

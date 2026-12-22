@@ -24,7 +24,7 @@ def request_bytes(folder, pins):
                       "scope": folder.scope[1], "missing": folder.items(pins)}) + b"\n"
 
 
-def _requested(folder, request):
+def requested(folder, request):
     # Never follow a filename or action from a request. Rebuild every field from the pinned lists.
     raw = read_report(Path(request[0]), request[1].lower(), maximum=16 * 1024)
     try:
@@ -36,7 +36,7 @@ def _requested(folder, request):
     return pins
 
 
-def _separate(path, *inputs):
+def separate(path, *inputs):
     if any(path.resolve().is_relative_to(Path(source).resolve()) for source in inputs):
         raise ValueError("RESEND_OUTPUT_OVERLAP")
 
@@ -46,14 +46,14 @@ def request(directory, line, output):
     if not folder.missing:
         raise ValueError("NO_MISSING_ORIGINALS")
     output = Path(output)
-    _separate(output, directory, product_local_session.ROOT)
+    separate(output, directory, product_local_session.ROOT)
     data = request_bytes(folder, folder.missing)
     save_report(ROOT, output, data)
     return {"status": "REQUEST_ONLY", "request_sha256": sha256(data).hexdigest(),
             "missing": folder.items(folder.missing)}
 
 
-def _copy(folder, files, target, cleanup):
+def copy_originals(folder, files, target, cleanup):
     target.mkdir(mode=0o700)
     cleanup.callback(target.rmdir)
     for item in folder.items(files.keys()):
@@ -64,13 +64,13 @@ def _copy(folder, files, target, cleanup):
 
 def pack(directory, line, request_file, output):
     target = new_directory(ROOT, output)
-    _separate(target, directory)
+    separate(target, directory)
     folder = inspect_folder(directory, line)
-    wanted = _requested(folder, request_file)
+    wanted = requested(folder, request_file)
     # An incomplete or fabricated donor must not supply even a single selected file.
     compare_folder(directory, line)
     with ExitStack() as cleanup:
-        _copy(folder, {pin: folder.files[pin] for pin in wanted}, target, cleanup)
+        copy_originals(folder, {pin: folder.files[pin] for pin in wanted}, target, cleanup)
         if index_files(target).keys() != wanted:
             raise ValueError("RESEND_OUTPUT_MISMATCH")
         cleanup.pop_all()
@@ -78,21 +78,28 @@ def pack(directory, line, request_file, output):
             "prepared": folder.items(wanted)}
 
 
+def received_folder(directory, line, request_file):
+    folder = inspect_folder(directory, line)
+    if requested(folder, request_file) != folder.missing:
+        raise ValueError("RESEND_REQUEST_STALE")
+    return folder
+
+
 def restore(directory, line, request_file, replies, output, *, details=None):
     target = new_directory(ROOT, output)
-    _separate(target, directory, replies)
-    folder = inspect_folder(directory, line)
-    wanted = _requested(folder, request_file)
-    if wanted != folder.missing:
-        raise ValueError("RESEND_REQUEST_STALE")
-    returned = index_files(replies)
-    if returned.keys() != wanted:
+    separate(target, directory, replies)
+    folder = received_folder(directory, line, request_file)
+    return restore_files(folder, line, index_files(replies), target, details=details)
+
+
+def restore_files(folder, line, returned, target, *, details=None):
+    if returned.keys() != folder.missing:
         raise ValueError("RESEND_FILES_MISMATCH")
 
     # Copy only pinned members. Leave the entire received folder, including extras, untouched.
     selected = {pin: path for pin, path in folder.files.items() if pin in folder.expected}
     with ExitStack() as cleanup:
-        _copy(folder, selected | returned, target, cleanup)
+        copy_originals(folder, selected | returned, target, cleanup)
         reports = folder.reports
         for name, path, pin in (("before", *reports[:2]), ("review", *reports[2:]), ("scope", *folder.scope)):
             save_file(target / f"{name}.json", read_report(path, pin), cleanup)

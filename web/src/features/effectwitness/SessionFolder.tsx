@@ -3,6 +3,7 @@ import { useI18n } from "../../i18n";
 import { ComparisonResult } from "./SessionComparison";
 import { CopyVerificationCommand } from "./CopyVerificationCommand";
 import { downloadEvidence } from "./evidenceDownload";
+import { SessionBatches } from "./SessionBatches";
 import { receiveSessionFolder, restoreCommand } from "./sessionFolderModel";
 
 export function SessionFolder({ explain }: { explain: (key: string) => string }) {
@@ -80,6 +81,7 @@ export function SessionFolder({ explain }: { explain: (key: string) => string })
       <button type="button" onClick={() => downloadEvidence(request.bytes, "session-resend.json")}>
         {l("下载缺件单", "Download file request")}</button>
       <p>SHA-256 <code>{request.hash}</code></p>
+      <SessionBatches key={request.hash} request={request} />
       <details>
         <summary>{l("收到补件后复原", "Restore after receiving the reply")}</summary>
         <p>{l("补件单独放在一个目录。用原收件、这份缺件单和补件生成新目录。请以终端重算结果为准，补齐文件不代表可以重试。",

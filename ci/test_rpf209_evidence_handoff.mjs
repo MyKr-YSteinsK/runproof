@@ -231,7 +231,7 @@ async function browserScratch(task) {
   const buildRelative = relative(local, build);
   assert.ok(buildRelative && !buildRelative.startsWith("..") && !isAbsolute(buildRelative), "the test serves a build under .local");
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
-  assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261", "rpf-576", "rpf-578", "rpf-579", "rpf-580", "rpf-581", "rpf-582", "rpf-583", "rpf-584", "rpf-585", "rpf-586", "rpf-587", "rpf-588", "rpf-590",
+  assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261", "rpf-576", "rpf-578", "rpf-579", "rpf-580", "rpf-581", "rpf-582", "rpf-583", "rpf-584", "rpf-585", "rpf-586", "rpf-587", "rpf-588", "rpf-590", "rpf-591",
     "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
     "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513", "rpf-516", "rpf-519", "rpf-520", "rpf-521", "rpf-522", "rpf-523", "rpf-524", "rpf-525", "rpf-530", "rpf-532", "rpf-533", "rpf-535", "rpf-539", "rpf-543", "rpf-544", "rpf-545", "rpf-546", "rpf-547", "rpf-551", "rpf-552", "rpf-553", "rpf-554", "rpf-555", "rpf-556", "rpf-557", "rpf-559", "rpf-561", "rpf-562", "rpf-563", "rpf-565", "rpf-569", "rpf-571", "rpf-572"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
@@ -2905,9 +2905,82 @@ test("browser downloads and copied commands preserve same-session evidence ident
   t.diagnostic("RPF-209 " + JSON.stringify(receipt));
 });
 
+async function checkSessionBatches({ tab, python, location, received, line, select, enter, shown, verify, outcome }) {
+  const local = join(location, ".local");
+  const incoming = join(local, "split");
+  const names = ["supplement.json", "original-witness.json"];
+  await mkdir(incoming);
+  for (const name of await readdir(received)) {
+    if (!names.includes(name)) await cp(join(received, name), join(incoming, name));
+  }
+  const area = "#wb-sessions .wb-session-folder";
+  const batches = area + " .wb-session-batches";
+  await enter(line);
+  await select(".wb-session-folder input[webkitdirectory]", [incoming]);
+  await until("split folder selected", () => tab.evaluate("document.querySelector('.wb-session-folder input[webkitdirectory]').files[0]?.webkitRelativePath.startsWith('split/')"));
+  await tab.click(area + " button", "核对补查目录");
+  await until("split request", () => shown("需要补发 · 2"));
+  const requestFile = await tab.download("下载缺件单", "session-resend.json", bytes => {
+    assert.equal(JSON.parse(bytes).missing.length, 2);
+  }, 0, "split-request.json", area + " button");
+  const request = await readEvidence(requestFile);
+  const parts = [];
+  for (const [i, name] of names.entries()) {
+    const donor = join(local, "holder-" + i), output = join(local, "batch-" + i);
+    await mkdir(donor);
+    for (const f of ["before.json", "review.json", "scope.json", name]) await cp(join(received, f), join(donor, f));
+    const packed = run(python, ["-E", "-S", "-B", "-X", "utf8", "-m", "integrations.openjiuwen.session_batches",
+      "contribute", donor, line, "--request", request.file, request.hash, "--output", output], 15000, location);
+    assert.equal(packed.exit, 0, packed.stderr || packed.stdout);
+    const files = (await readdir(output)).map(file => join(output, file));
+    assert.equal(files.length, 2);
+    parts.push({ output, files, pin: JSON.parse(packed.stdout).batch_sha256 });
+  }
+  const add = async (part, pin = part.pin) => {
+    await select(".wb-session-batches input[type=file]", part.files);
+    await tab.evaluate("document.querySelector('.wb-session-batches input[type=text]').select();true");
+    await tab.page("Input.insertText", { text: pin });
+    await tab.click(batches + " button", "核对并加入本批");
+  };
+  await tab.click(batches + " summary", "分批接收多位保管人的补件");
+  await add(parts[0]);
+  await until("one original", () => shown("已匹配原件 1/2"));
+  assert.equal(await shown("复制分批复原命令"), false);
+  const progress = await tab.copy("复制进度核验命令", batches + " button");
+  await add(parts[0]);
+  await until("duplicate not counted", () => shown("第 2 批 · 新增 0 · 重复 1"));
+  await tab.click(batches + " button", "移除第 2 批");
+  await add(parts[1], parts[0].pin);
+  await until("wrong batch rejected", () => shown("本批未加入"));
+  assert.ok(await shown("已匹配原件 1/2"));
+  assert.equal(await shown("复制进度核验命令"), false);
+  await tab.click(batches + " button", "取消本批");
+  await add(parts[1]);
+  await until("both originals", () => shown("已匹配原件 2/2"));
+  const command = await tab.copy("复制分批复原命令", batches + " button");
+  assert.ok(await tab.evaluate("document.querySelector('#wb-sessions').scrollWidth<=document.querySelector('#wb-sessions').clientWidth"));
+  await tab.click(batches + " button", "移除第 1 批");
+  await until("restore cleared", async () => !(await shown("复制分批复原命令")));
+  assert.ok(await shown("已匹配原件 1/2"));
+  await enter(line.slice(0, -1));
+  await until("cleared stale batches", async () => !(await shown("已匹配原件")));
+  const restored = join(local, "restored-batches");
+  for (const [script, marker] of [[progress, "COLLECTING · 1/2"], [command, "对照后待人工 4"]]) {
+    const check = verifyCopiedCommand(executable("RPF209_PWSH"), python,
+      { incoming, requestPath: request.file, first: parts[0].output, second: parts[1].output, restored },
+      "$paths = [Collections.Generic.Queue[string]]::new(); @($incoming,$requestPath,$first,$second,$restored) "
+        + "| ForEach-Object { $paths.Enqueue($_) }; function Read-Host { param($Prompt) $paths.Dequeue() }\n" + script, location);
+    assert.equal(check.exit, 2, check.stderr || check.stdout);
+    assert.ok(check.stdout.includes(marker), check.stdout);
+  }
+  const checked = verify(["--compare-folder", restored, line]);
+  assert.equal(checked.exit, 2, checked.stderr || checked.stdout);
+  assert.deepEqual(JSON.parse(checked.stdout), outcome);
+}
+
 test("session handoff matches renamed originals and recomputes pending operations offline", { timeout: 60000 }, async t => {
   const python = executable("RPF209_PYTHON");
-  const { build, scratch, downloads } = await browserScratch("rpf-590");
+  const { build, scratch, downloads } = await browserScratch("rpf-591");
   const capabilities = prepareEvidence(python, scratch, "completed-scope");
   const scope = await readEvidence(join(scratch, "scope.json"));
   const sources = await Promise.all(["sender-report", "changed-refund", "other-report", "sender-witness"]
@@ -3078,7 +3151,7 @@ test("session handoff matches renamed originals and recomputes pending operation
   t.diagnostic("RPF-585 ledger scope exposed the jointly absent session offline and stale scope was cleared");
   const { location, ownerRoot, owner } = await stoppedEvidenceRuntime(python, scratch);
   for (const module of ["openjiuwen/batch_report", "openjiuwen/session_scope", "openjiuwen/review_sessions",
-    "openjiuwen/session_folder", "openjiuwen/session_resend", "openjiuwen/supplement_session",
+    "openjiuwen/session_folder", "openjiuwen/session_resend", "openjiuwen/session_batches", "openjiuwen/supplement_session",
     "jiuwenswarm/saved_files", "jiuwenswarm/saved_request"]) {
     const path = "integrations/" + module + ".py";
     await cp(join(root, path), join(location, path));
@@ -3197,6 +3270,8 @@ test("session handoff matches renamed originals and recomputes pending operation
   assert.deepEqual(JSON.parse(finalCheck.stdout), outcome);
   assert.deepEqual(await readFile(join(mixed, "supplement.json")), review.bytes);
   t.diagnostic("RPF-590 browser request matched CLI bytes and the restored folder retained all four holds");
+  await checkSessionBatches({ tab, python, location, received, line, select, enter, shown, verify, outcome });
+  t.diagnostic("RPF-591 split originals matched once, wrong batch refused, both copied commands replayed with four holds retained");
   // All three variants have zero operation holds. A narrower list still needs group review.
   const one = [sources[0], sources[3]], two = [...one, sources[2], proof];
   const three = [...two, await readEvidence(join(scratch, "absent-report.json")),

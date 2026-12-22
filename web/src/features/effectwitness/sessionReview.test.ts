@@ -4,6 +4,7 @@ import { evidenceSha256 } from "./productLocalApi";
 import { compareSessions, holdActions, locateOriginals, openSessionReview, sessionCheckCommand } from "./sessionReview";
 import { groupPreview, openSessionScope, previewCoverage } from "./sessionScope";
 import { receiveSessionFolder, restoreCommand } from "./sessionFolderModel";
+import { batchCommand, batchProgress, previewContribution } from "./sessionBatchModel";
 
 const session = "a".repeat(32);
 const pin = "1".repeat(64);
@@ -109,6 +110,61 @@ it("never offers a resend request for ambiguous files, only extras, or a wrong r
   }
   const result = await receiveSessionFolder(files.slice(1), pins.replace(await hash(files[1]), pin));
   expect(result).not.toHaveProperty("request.hash");
+});
+
+async function splitHandoff() {
+  const { pins, files, hash } = await folderSample();
+  const incoming = await receiveSessionFolder([files[1], files[2], files[4]], pins);
+  if (incoming.ok || !incoming.request) throw new Error("Expected a missing-file request");
+  const request = incoming.request;
+  async function batch(items: File[], anchor = request.hash) {
+    const originals = (await Promise.all(items.map(hash))).sort();
+    const file = new File([encode({ schema: "runproof.session-contribution/v1", request_sha256: anchor, originals })], "batch.json");
+    return { files: [...items, file], pin: await hash(file), originals };
+  }
+  return { request, batch, a: files[0], b: files[3] };
+}
+
+it("matches pinned partial replies in either order without counting repeated originals twice", async () => {
+  const { request, batch, a, b } = await splitHandoff();
+  const one = await batch([a]), two = await batch([b]), overlap = await batch([b, a]);
+  for (const part of [one, two, overlap]) {
+    expect(await previewContribution([...part.files].reverse(), part.pin.toUpperCase(), request))
+      .toEqual({ batch: { pin: part.pin, originals: part.originals } });
+  }
+  const partial = batchProgress(request, [one, one]);
+  expect(partial.count).toBe(1);
+  expect(partial.rows[1].duplicates).toEqual(one.originals);
+  expect(partial.remaining.map(entry => entry.sha256)).toEqual(two.originals);
+  expect(batchProgress(request, [one, overlap]).rows[1].added).toEqual(two.originals);
+  expect(batchProgress(request, [two, one]).remaining).toHaveLength(0);
+});
+
+it("refuses wrong manifests, missing bytes, substitutions, repeated files and unrelated originals", async () => {
+  const { request, batch, a, b } = await splitHandoff();
+  const one = await batch([a]), stale = await batch([a], pin);
+  const wrong = await batch([new File(["other"], "other.json")]);
+  expect(await previewContribution(stale.files, stale.pin, request)).toEqual({ error: "mismatch" });
+  expect(await previewContribution(wrong.files, wrong.pin, request)).toEqual({ error: "unexpected" });
+  expect(await previewContribution([one.files[1], b], one.pin, request)).toEqual({ error: "mismatch" });
+  expect(await previewContribution([one.files[1]], one.pin, request)).toEqual({ error: "unexpected" });
+  expect(await previewContribution(one.files, stale.pin, request)).toEqual({ error: "pin" });
+  expect(await previewContribution([...one.files, new File([a], "copy.json")], one.pin, request)).toEqual({ error: "files" });
+});
+
+it("offers a progress check first and binds the restore command to every accepted batch digest", async () => {
+  const { request, batch, a, b } = await splitHandoff();
+  const one = await batch([a]), two = await batch([b]);
+  for (const zh of [true, false]) {
+    expect(batchCommand(request, [one, one], zh, true)).toBeUndefined();
+    expect(batchCommand(request, [one], zh, false)).toContain("session_batches progress");
+    const script = batchCommand(request, [two, one], zh, true);
+    expect(script).toContain("session_batches restore");
+    expect(script).toContain("--batch $batch1 '" + two.pin + "' --batch $batch2 '" + one.pin + "'");
+    expect(script).not.toContain(a.name);
+    expect(batchCommand(request, [{ ...one, pin: "';" }], zh, false)).toBeUndefined();
+    expect(batchCommand(request, Array(33).fill(one), zh, false)).toBeUndefined();
+  }
 });
 
 it("rejects missing and modified trust inputs even if all originals are present", async () => {

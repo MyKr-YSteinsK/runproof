@@ -114,6 +114,12 @@
 .wb-recompute pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .wb-resend { margin-block: 12px; padding: 14px; border: 1px solid #9abbb7; border-radius: 8px; overflow-wrap: anywhere; }
 .wb-resend summary { cursor: pointer; font-weight: 600; }
+.wb-session-batches { padding-block: 10px; border-block: 1px solid #c3dad6; margin-bottom: 10px; }
+.wb-collection-progress, .wb-collection-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 10px; }
+.wb-collection-progress { background: #ebf5f3; border-radius: 6px; }
+.wb-collection-progress progress { accent-color: var(--ew-teal); flex: 1 1 100px; min-width: 0; }
+.wb-collection-row { border-bottom: 1px solid #c3dad6; }
+.wb-collection-row details { flex: 1 1 220px; min-width: 0; }
 .wb-sessions .wb-batch-inputs { margin: 12px 0; }
 .wb-sessions button { max-width: 100%; overflow-wrap: anywhere; cursor: pointer; }
 .wb-sessions .wb-reading { border-top: 1px solid var(--ew-line); margin-top: 8px; padding-top: 4px; }

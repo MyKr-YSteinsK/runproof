@@ -11,7 +11,7 @@ type Problem = {
 };
 
 type Requested = { sha256: string; role: "investigation" | "witness"; version: "before" | "review" | "both" };
-type RequestFile = { bytes: ArrayBuffer; hash: string; pins: string; missing: Requested[] };
+export type RequestFile = { bytes: ArrayBuffer; hash: string; pins: string; missing: Requested[] };
 
 export function restoreCommand(request: RequestFile, zh: boolean) {
   const prompts = zh
@@ -27,20 +27,14 @@ export function restoreCommand(request: RequestFile, zh: boolean) {
   ].join("\n");
 }
 
-export async function receiveSessionFolder(files: File[], text: string) {
+export async function indexSessionFiles(files: File[]) {
   const problems: Problem[] = [];
-  const reject = (request?: RequestFile) => ({ ok: false as const, problems, request });
-  const pins = /^before=([\da-f]{64})\s+review=([\da-f]{64})\s+scope=([\da-f]{64})$/.exec(text.trim().toLowerCase());
-  if (!pins || new Set(pins.slice(1)).size !== 3) {
-    problems.push({ reason: "pins" });
-    return reject();
-  }
+  const entries = new Map<string, LocatedFile>();
   // A supplement retains at most 32 distinct originals plus the three independently pinned files.
   if (!files.length || files.length > 35) {
     problems.push({ reason: "count" });
-    return reject();
+    return { problems, entries };
   }
-  const [, previous, updated, scopePin] = pins;
   const names = new Set<string>();
   const root = files[0].webkitRelativePath?.split("/")[0];
   for (const { name, size, webkitRelativePath: path } of files) {
@@ -51,9 +45,7 @@ export async function receiveSessionFolder(files: File[], text: string) {
     } else if (size < 1 || size > 128 * 1024) problems.push({ reason: "size", name });
     names.add(name.toLowerCase());
   }
-  if (problems.length) return reject();
-
-  const entries = new Map<string, LocatedFile>();
+  if (problems.length) return { problems, entries };
   for (const file of files) {
     const name = file.name;
     try {
@@ -67,6 +59,19 @@ export async function receiveSessionFolder(files: File[], text: string) {
       problems.push({ reason: "read", name });
     }
   }
+
+  return { problems, entries };
+}
+
+export async function receiveSessionFolder(files: File[], text: string) {
+  const pins = /^before=([\da-f]{64})\s+review=([\da-f]{64})\s+scope=([\da-f]{64})$/.exec(text.trim().toLowerCase());
+  if (!pins || new Set(pins.slice(1)).size !== 3) {
+    return { ok: false as const, problems: [{ reason: "pins" } as Problem], request: undefined };
+  }
+  const [, previous, updated, scopePin] = pins;
+  const { problems, entries } = await indexSessionFiles(files);
+  const reject = (request?: RequestFile) => ({ ok: false as const, problems, request });
+  if (problems.length) return reject();
 
   async function open<T>(hash: string, role: "before" | "review" | "scope",
     parse: (file: Blob, expected: string) => Promise<T>) {
