@@ -3108,16 +3108,21 @@ async function checkSessionSuite({ tab, python, location, received, line, select
   assert.equal(audited.exit, 2, audited.stderr || audited.stdout);
   const reportBytes = await readFile(reportPath);
   assert.ok(audited.stdout.includes(digest(reportBytes)));
-  const missed = JSON.parse(reportBytes).refunds.find(r => r.outcomes.includes("MISSED_HOLD"));
-  assert.ok(missed);
-  const dispute = missed.observations.find(o => o.changes.includes("STATE"));
+  // Other records also require review. Random session IDs can put any of them first.
+  const changedPin = digest(await readFile(join(received, "changed-refund.json")));
+  const held = JSON.parse(reportBytes).refunds.filter(r => r.outcomes.includes("MISSED_HOLD"));
+  const targets = held.filter(r => r.observations.some(o => o.sha256 === changedPin));
+  assert.deepEqual(targets.map(r => r.case).sort(), ["checkout", "reverse"]);
+  const missed = targets.find(r => r.case === "checkout");
+  const dispute = missed.observations.find(o => o.sha256 === changedPin);
+  assert.ok(dispute.changes.includes("STATE"));
   assert.equal(dispute.order, "24.98 CNY");
   await select(".wb-readback input[type=file]", [reportPath]);
   await type(7, digest(reportBytes));
   await tab.click(trace + " button", "查看退款分歧");
   await until("refund positions", () => shown(missed.id));
   const row = trace + " .wb-suite-attention summary";
-  await tab.click(row, await tab.evaluate("document.querySelector('" + row + "').innerText.trim()"));
+  await tab.click(row, "checkout · " + missed.id + " · v2 漏拦 · v1 漏拦");
   await until("refund amounts", () => shown("执行 25.00 CNY · 订单 24.98 CNY · 收据 24.99 CNY"));
   assert.ok(await shown(dispute.sha256));
   await type(7, "0".repeat(64));
