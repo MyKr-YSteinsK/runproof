@@ -20,7 +20,7 @@ from uuid import uuid4
 
 from integrations.openjiuwen import (
     review_sessions, session_batches, session_exam, session_feedback, session_practice, session_regression, session_resend,
-    session_scope, session_suite, session_transfer, supplement_session,
+    session_readback, session_scope, session_suite, session_transfer, supplement_session,
 )
 from runtime.runproof_runtime.effectwitness import (
     competition_agent_investigate, competition_agent_owner_check, competition_agent_session,
@@ -768,6 +768,106 @@ class SessionReviewTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             session_feedback.retest(*args, first, feedback, revised, output)
         self.assertFalse(output.exists())
+
+    def readback_setup(self):
+        from ci.rpf595_exam_respondent import respond
+
+        root = self.folder / "readback"
+        local = root / ".local"
+        local.mkdir(parents=True)
+        self.enterContext(patch.object(review_sessions, "ROOT", root))
+        self.enterContext(patch.object(product_local_session, "ROOT", local / "owners"))
+        self.enterContext(patch("socket.socket", side_effect=AssertionError("network opened")))
+        exercise = local / "exercise"
+        receipt = session_readback.practice(exercise)
+        self.assertEqual(len(list((Path(receipt["owner_root"]) / "ledgers").iterdir())), 1)
+        self.enterContext(patch("sqlite3.connect", side_effect=AssertionError("reopened ledger")))
+        packet = exercise / "packet"
+        raw = (packet / "questions.json").read_bytes()
+        blank = (packet / "reply.json").read_bytes()
+        self.assertEqual(sha256(raw).hexdigest(), receipt["exam_sha256"])
+        self.assertEqual(set(p.name for p in packet.iterdir()), {"questions.json", "reply.json"})
+        self.assertNotRegex(raw.decode(), r"2499|2500|refunded_minor|\.json|[0-9a-f]{32}|simulated")
+        replies = []
+        for rule in ("presence", "review", "all"):
+            data = canonical(respond(raw, blank, rule))
+            path = local / (rule + ".json")
+            path.write_bytes(data)
+            replies.append((rule, path, sha256(data).hexdigest()))
+        return (exercise / "suite.json", receipt["suite_sha256"], exercise / "evidence"), replies, receipt
+
+    def test_readback_traces_equal_file_counts_and_one_cent_dispute_across_both_selections(self):
+        args, replies, receipt = self.readback_setup()
+        before = owner_file_facts(args[2])
+        report = session_readback.audit(*args, replies)
+        self.assertEqual(report["grading"], session_exam.grade(*args, replies))
+        self.assertEqual([v["missed"] for v in report["versions"]], [3, 1, 0])
+        self.assertEqual([v["other"] for v in report["versions"]], [0, 0, 0])
+        self.assertEqual({r["case"] for r in report["refunds"]}, {"consistent", "added", "retained", "omitted"})
+        self.assertEqual(len({r["id"] for r in report["refunds"]}), 4)
+        self.assertEqual(len({r["operation"] for r in report["refunds"]}), 1)
+        for row in report["refunds"]:
+            self.assertEqual(len(row["observations"]), 2)
+            self.assertEqual(len(list((args[2] / row["case"]).iterdir())), 6)
+            adverse = [r for r in row["observations"] if r["sha256"] == receipt["simulated_sha256"]]
+            if row["case"] == "consistent":
+                self.assertFalse(adverse)
+                self.assertEqual(row["outcomes"], ["MATCH"] * 3)
+                continue
+            item, = adverse
+            self.assertEqual(item["selections"], {"added": ["review"], "retained": ["before", "review"],
+                                                  "omitted": ["before"]}[row["case"]])
+            self.assertEqual((item["execution"], item["order"], item["receipts"]),
+                             ("25.00 CNY", "24.99 CNY", ["25.00 CNY"]))
+            self.assertEqual(item["changes"], ["STATE"])
+            self.assertEqual(row["outcomes"][1], "MISSED_HOLD" if row["case"] == "omitted" else "MATCH")
+        self.assertIn("初查 · 执行 25.00 CNY · 订单 24.99 CNY", session_readback.summary(report, True))
+        self.assertIn("Missed holds 3", session_readback.summary(report, False))
+        self.assertEqual(before, owner_file_facts(args[2]))
+
+    def test_readback_keeps_wrong_reasons_and_group_only_errors_separate_from_missed_refunds(self):
+        args, replies, _ = self.readback_setup()
+        result = session_readback.audit(*args, replies[-1:])
+        self.assertEqual(result["status"], "MATCH")
+        reply = json.loads(replies[-1][1].read_bytes())
+        for case in reply["cases"]:
+            case["group"]["manual"] = not case["group"]["manual"]
+
+        def changed():
+            data = canonical(reply)
+            path = args[0].parent.parent / "changed.json"
+            path.write_bytes(data)
+            return session_readback.audit(*args, [("edited", path, sha256(data).hexdigest())])
+
+        group = changed()
+        self.assertEqual(group["status"], "DIFFERENCES")
+        self.assertEqual(group["versions"][0]["other"], 0)
+        slot = next(s for c in reply["cases"] for s in c["operations"] if s["manual"])
+        slot["reasons"] = []
+        reply["cases"].reverse()
+        for case in reply["cases"]:
+            case["operations"].reverse()
+        report = changed()
+        self.assertEqual((report["versions"][0]["missed"], report["versions"][0]["other"]), (0, 1))
+        self.assertEqual([r["id"] for r in report["refunds"] if r["outcomes"] != ["MATCH"]], [slot["id"]])
+
+    def test_readback_rejects_wrong_pins_and_swaps_during_private_trace(self):
+        args, replies, _ = self.readback_setup()
+        with self.assertRaisesRegex(ValueError, "EXISTS"):
+            session_readback.practice(args[0].parent)
+        with self.assertRaisesRegex(ValueError, "MISMATCH"):
+            session_readback.audit(*args, [("wrong", replies[0][1], replies[1][2])])
+        read = session_readback.read_report
+
+        def swapped(path, pin):
+            if path.name == "simulated.json":
+                path.write_bytes((path.parent / "clean.json").read_bytes())
+            return read(path, pin)
+
+        with patch.object(session_readback, "read_report", swapped), self.assertRaisesRegex(ValueError, "MISMATCH"):
+            session_readback.audit(*args, replies)
+        with self.assertRaises(ValueError):
+            session_readback.audit(*args, replies)
 
     def transfer_setup(self):
         from ci.rpf595_exam_respondent import respond

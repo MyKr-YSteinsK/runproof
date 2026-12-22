@@ -109,9 +109,11 @@ export async function examInputs(registry: Blob, digest: string, order: string, 
 
 export type Exam = Awaited<ReturnType<typeof examInputs>>;
 
-export function examCommand({ pin, replies }: Exam, zh: boolean) {
+export function examCommand({ pin, replies }: Exam, zh: boolean, refundAudit = false) {
   if (!isHash(pin) || replies.length > maxAnswers || replies.some(r => !label(r.version) || !isHash(r.hash))) return;
   const grade = replies.length > 0;
+  if (refundAudit && !grade) return;
+  const action = refundAudit ? "session_readback audit" : grade ? "session_exam grade" : "session_exam prepare";
   const paths = [
     ["suite", zh ? "登记文件" : "Registry file"],
     ["evidence", zh ? "原件目录 evidence" : "Evidence folder"],
@@ -119,7 +121,7 @@ export function examCommand({ pin, replies }: Exam, zh: boolean) {
     ["output", grade ? (zh ? ".local 下的新报告 JSON 路径" : "New JSON report under .local")
       : (zh ? ".local 下的新发题目录" : "New exam directory under .local")],
   ];
-  return promptPaths(paths, "& $py -E -S -B -X utf8 -m integrations.openjiuwen.session_exam " + (grade ? "grade" : "prepare")
+  return promptPaths(paths, "& $py -E -S -B -X utf8 -m integrations.openjiuwen." + action
       + " $suite '" + pin + "' $evidence"
       + replies.map((r, i) => " --reply " + r.version + " $reply" + i + " '" + r.hash + "'").join("")
       + " --output $output" + (grade ? " --summary " + (zh ? "zh-CN" : "en-US") : ""));

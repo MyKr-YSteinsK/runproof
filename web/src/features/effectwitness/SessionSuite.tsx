@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { useI18n } from "../../i18n";
 import { CopyVerificationCommand } from "./CopyVerificationCommand";
+import { RefundReadback } from "./RefundReadback";
 import { examCommand, examInputs, feedbackCommand, previewSuite, statuses, suiteCommand, transferCommand, type Exam, type Suite } from "./sessionSuiteModel";
 import type { Issue } from "./sessionRegressionModel";
 
@@ -158,6 +159,7 @@ function SessionExam({ registry, pin }: { registry?: File; pin: string }) {
       <SessionFeedback key={command} exam={result} zh={zh} />
       {result.replies.length > 0 && result.replies.length <= 2 &&
         <SessionTransfer key={"transfer-" + command} exam={result} zh={zh} />}
+      {result.replies.length > 0 && <RefundReadback key={"audit-" + command} exam={result} zh={zh} />}
       <CopyVerificationCommand key={command} command={command} label={l} previewAfterButton
         copyLabel={result.replies.length ? l("复制批改命令", "Copy grading command") : l("复制发题命令", "Copy exam command")} />
     </>}

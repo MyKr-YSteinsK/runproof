@@ -1,5 +1,6 @@
 """Independent synthetic exam control. Uses only the two public JSON files, no RunProof imports."""
 
+import argparse
 from collections import Counter
 import hashlib
 import json
@@ -70,15 +71,25 @@ def solve(question, answer):
     answer["group"].update(manual=bool(group), reasons=sorted(group))
 
 
-def respond(raw, template):
+def respond(raw, template, rule="all"):
     answer = json.loads(template)
     if answer["exam_sha256"] != hashlib.sha256(raw).hexdigest():
         raise ValueError("Wrong template")
     for question, case in zip(json.loads(raw)["cases"], answer["cases"], strict=True):
+        # Deliberately incomplete controls. Never change the files or the reply binding.
+        for task in question["operations"]:
+            if rule == "review":
+                task["before"] = None
+            elif rule == "presence":
+                for side in (task["before"], task["review"]):
+                    for reading in side["readings"] if side else ():
+                        reading.update(effect="COMMITTED", gaps=[])
         solve(question, case)
     return answer
 
 
 if __name__ == "__main__":
-    result = respond(Path("questions.json").read_bytes(), Path("reply.json").read_bytes())
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--rule", choices=("all", "presence", "review"), default="all")
+    result = respond(Path("questions.json").read_bytes(), Path("reply.json").read_bytes(), parser.parse_args().rule)
     json.dump(result, sys.stdout, sort_keys=True)

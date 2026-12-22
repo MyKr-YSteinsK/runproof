@@ -15,9 +15,9 @@ from .review_sessions import compare_folder, review
 from .session_scope import from_ledgers
 
 
-def _capture(root):
+def _capture(root, *, single=False):
     owners, originals = [], {}
-    for label in "abcd":
+    for label in ("a" if single else "abcd"):
         owner = root / "ledgers" / label
         AgentProduct.initialize(owner)
         with AgentProduct(owner).open() as writer:
@@ -49,10 +49,10 @@ def _list(files, selection):
     return canonical(review(reports, witnesses)) + b"\n"
 
 
-def capture():
+def capture(*, single=False):
     root = product_local_session.safe_path(product_local_session.ROOT / f"practice-{uuid4().hex}")
     root.mkdir(parents=True)
-    originals, scope = _capture(root)
+    originals, scope = _capture(root, single=single)
     return root, originals, scope
 
 

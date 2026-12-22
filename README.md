@@ -58,6 +58,8 @@ If different people hold the investigations and the original Witnesses, [collect
 
 [Check for reused records across exams](docs/项目源文件/RUNBOOK.md#换一套题检查记录重合). In a three-case synthetic exercise, copying the old decision matched one case. Reading the evidence again matched all three. Renamed cases stay out of that count.
 
+[Trace a missed refund hold](docs/项目源文件/RUNBOOK.md#从错题追查退款分歧). A saved order shows CNY 24.99 against a CNY 25.00 receipt. The review alone looks consistent. Compare the two selections and identify the exact file that still needs investigation.
+
 [Retest a registered suite](docs/项目源文件/RUNBOOK.md#按登记清单批量复测事故). Register five cases before collecting answers. If only four arrive, the report identifies the missing case and version even when all four answers match.
 
 Open the [standalone demo](demo/rpf-133/index.html) in a local browser and select A, B, and C. Each case starts with the same timeout.

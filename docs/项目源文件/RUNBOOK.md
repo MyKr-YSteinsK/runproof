@@ -18,6 +18,7 @@
 | 收错文件或少了原凭证 | [按缺件单补发和复原](#按缺件单补发和复原) | 只补发缺少的文件，在新目录复核两版清单。 |
 | 没有人单独持有全套原件 | [向多位保管人分批收件](#向多位保管人分批收件) | 追踪新增、重复和仍缺的文件，收齐后合并重算。 |
 | 升级后担心漏掉原有疑点 | [用历史调查复测多版判断](#用历史调查复测多版判断) | 对照每笔操作、整组范围和处置理由，找出新增与修复的偏差。 |
+| 复查金额正常，为什么还要转人工 | [从错题追查退款分歧](#从错题追查退款分歧) | 找出仍有争议的调查和收据。 |
 | 后卷会不会只是给旧题换了名字 | [换一套题检查记录重合](#换一套题检查记录重合) | 分开首卷、订正和后卷，排除重复会话。 |
 | 怎样让工具重看错题又保留首次成绩 | [只反馈错题位置并复测](#只反馈错题位置并复测) | 按位置区分改对、仍错和新增错题。 |
 | 想让新工具只看事实独立作答 | [给第三方工具发题与批改](#给第三方工具发题与批改) | 每版一份答卷，原件和标准判断留在维护者侧。 |
@@ -1468,6 +1469,48 @@ $v2 = Read-Host '修订卷 reply_sha256'
 复测退出 0 表示修订卷匹配，2 表示修订卷仍有偏差，3 表示复测未完成。私有报告里的 `grading` 保留两版逐条判分。只改处置、还缺理由，该位置仍算错。原题改对却把另一题改错时，报告同时列出改对和新增，不能只看总数。匹配仍可能要求转人工，不能据此重试业务操作。
 
 网页入口沿用「给第三方 Agent 发题与批改」。填 `v1`、选首卷、点击「生成批改命令」，展开「仅反馈错题位置」。复测时填 `v1 v2` 并选两份答卷，再次生成命令，展开「按原反馈复测修订卷」，输入留存的反馈指纹。请核对页面显示的首卷和修订卷顺序。批改与复测报告均含私有信息，留在维护者一侧。
+
+#### 从错题追查退款分歧
+
+收据写着 25.00 元，初查的订单只记了 24.99 元。复查清单里只剩一份金额一致的调查。若直接放行，就丢掉了初查中尚未解释的一分钱。应保留两份原件，暂停相关写入，交给维护者核对。初查和复查指两份清单，不能据此推断业务已经自行恢复。
+
+**本机复现。** 按[环境](#环境)选定 `$py`，确保仓库根目录已有 `.local`，在此用 PowerShell 7 运行一次。练习新建一条合成退款记录，保留原始凭据，另制一份模拟订单读回。四题各有一份凭据和两份调查。只有清单选取和调查内容不同。重做时换未使用的输出目录。
+
+```powershell
+$tool = @('-E','-S','-B','-X','utf8','-m','integrations.openjiuwen.session_readback')
+$lab = Join-Path (Get-Location) '.local/refund-lab'
+$solver = Join-Path (Get-Location) 'ci/rpf595_exam_respondent.py'
+$created = & $py @tool practice --output $lab
+if ($LASTEXITCODE -ne 0) { throw $created }
+$pin = ($created | ConvertFrom-Json).suite_sha256
+$more = @()
+foreach ($name in 'presence','review','all') {
+    Push-Location "$lab/packet"
+    try {
+        $answer = & $py -I -B -S -X utf8 $solver --rule $name
+        if ($LASTEXITCODE -ne 0) { throw "答题失败 $name" }
+    } finally { Pop-Location }
+    $path = "$lab/$name.json"
+    $stream = [IO.File]::Open($path, [IO.FileMode]::CreateNew)
+    try { $stream.Write([Text.Encoding]::UTF8.GetBytes($answer)) } finally { $stream.Dispose() }
+    $hash = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
+    $more += @('--reply',$name,$path,$hash)
+}
+& $py @tool audit "$lab/suite.json" $pin "$lab/evidence" @more --summary zh-CN --output "$lab/private.json"
+```
+
+三份答卷中有两份故意答错，因此最后的退出码应为 2。只交全匹配答卷时为 0，材料核验失败等拒绝情形为 3。按退款题位数，忽略读回异常的 `presence` 漏拦 3 处，只看复查的 `review` 漏拦 1 处，同时看两轮的 `all` 漏拦 0 处。它们是本机脚本，四题共用同一条执行记录。
+
+| 题目 | 异常调查在哪份清单 | 应当如何处理 |
+| --- | --- | --- |
+| `consistent` | 两轮均无，只有相同内容的再次导出 | 不把两次导出当成两次退款 |
+| `added` | 仅复查 | 保留新增的异常 |
+| `retained` | 两轮都有 | 核对同一份异常原件 |
+| `omitted` | 仅初查 | 找回复查遗漏的争议 |
+
+**在工作台查看。** 按[整卷流程](#给第三方工具发题与批改)选登记和答卷。按上方顺序输入版本名，生成批改命令后展开「从答卷追查退款分歧」。可以复制核对命令重新核验并写入新路径，也可以选上一步的 `private.json`，填入对应终端末行的 SHA-256。打开 `omitted`，按初查指纹找回调查。收据金额逐行列出，问号表示无可用值。网页只显示指纹和版本匹配的报告，独立判断仍需终端核验原件。
+
+对外只发 `packet/` 中的题面和空卷，另行提供可信题面指纹。登记、`receipt.json`、原件、私有报告和上表留给维护者。正式收卷时从独立渠道核对登记和答卷指纹。[隔离验收记录](HANDOFF_INDEX.md#退款分歧与错题核对)
 
 #### 换一套题检查记录重合
 

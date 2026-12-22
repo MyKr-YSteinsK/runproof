@@ -232,7 +232,7 @@ async function browserScratch(task) {
   assert.ok(buildRelative && !buildRelative.startsWith("..") && !isAbsolute(buildRelative), "the test serves a build under .local");
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
   assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261", "rpf-576", "rpf-578", "rpf-579", "rpf-580", "rpf-581", "rpf-582", "rpf-583", "rpf-584", "rpf-585", "rpf-586", "rpf-587", "rpf-588", "rpf-590", "rpf-591",
-    "rpf-592", "rpf-593", "rpf-594", "rpf-595", "rpf-596", "rpf-597", "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
+    "rpf-592", "rpf-593", "rpf-594", "rpf-595", "rpf-596", "rpf-597", "rpf-598", "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
     "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513", "rpf-516", "rpf-519", "rpf-520", "rpf-521", "rpf-522", "rpf-523", "rpf-524", "rpf-525", "rpf-530", "rpf-532", "rpf-533", "rpf-535", "rpf-539", "rpf-543", "rpf-544", "rpf-545", "rpf-546", "rpf-547", "rpf-551", "rpf-552", "rpf-553", "rpf-554", "rpf-555", "rpf-556", "rpf-557", "rpf-559", "rpf-561", "rpf-562", "rpf-563", "rpf-565", "rpf-569", "rpf-571", "rpf-572"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
   await mkdir(scratchParent, { recursive: true });
@@ -3100,6 +3100,31 @@ async function checkSessionSuite({ tab, python, location, received, line, select
   assert.equal(stale.exit, 3);
   assert.equal(JSON.parse(stale.stdout).reason, "BATCH_REPORT_DIGEST_MISMATCH");
   console.log("RPF-596 feedback positions only, unchanged answers retained and stale feedback rejected");
+  const trace = exam + " .wb-readback";
+  await tab.click(trace + " summary", "从答卷追查退款分歧");
+  const audit = await tab.copy("复制退款核对命令", trace + " button");
+  const reportPath = join(local, "refund audit.json");
+  const audited = invoke(audit, { ...inputs, v2, v1, reportPath });
+  assert.equal(audited.exit, 2, audited.stderr || audited.stdout);
+  const reportBytes = await readFile(reportPath);
+  assert.ok(audited.stdout.includes(digest(reportBytes)));
+  const missed = JSON.parse(reportBytes).refunds.find(r => r.outcomes.includes("MISSED_HOLD"));
+  assert.ok(missed);
+  const dispute = missed.observations.find(o => o.changes.includes("STATE"));
+  assert.equal(dispute.order, "24.98 CNY");
+  await select(".wb-readback input[type=file]", [reportPath]);
+  await type(7, digest(reportBytes));
+  await tab.click(trace + " button", "查看退款分歧");
+  await until("refund positions", () => shown(missed.id));
+  const row = trace + " .wb-suite-attention summary";
+  await tab.click(row, await tab.evaluate("document.querySelector('" + row + "').innerText.trim()"));
+  await until("refund amounts", () => shown("执行 25.00 CNY · 订单 24.98 CNY · 收据 24.99 CNY"));
+  assert.ok(await shown(dispute.sha256));
+  await type(7, "0".repeat(64));
+  await until("old refund report cleared", async () => !(await shown(dispute.sha256)));
+  await tab.click(trace + " button", "查看退款分歧");
+  await until("wrong report refused", () => shown("请核对报告、指纹、登记和答卷顺序"));
+  console.log("RPF-598 missed refund traced to order and receipt, stale report refused offline");
   await writeFile(v1, JSON.stringify(submitted) + "\n");
   const rejected = invoke(grade, { ...inputs, v2, v1, output: join(local, "changed.json") });
   assert.equal(rejected.exit, 3);
@@ -3225,7 +3250,7 @@ async function checkSessionBatches({ tab, python, location, received, line, sele
 
 async function sessionFixture(t) {
   const python = executable("RPF209_PYTHON");
-  const { build, scratch, downloads } = await browserScratch("rpf-597");
+  const { build, scratch, downloads } = await browserScratch("rpf-598");
   const capabilities = prepareEvidence(python, scratch, "completed-scope");
   const scope = await readEvidence(join(scratch, "scope.json"));
   const sources = await Promise.all(["sender-report", "changed-refund", "other-report", "sender-witness"]
@@ -3270,7 +3295,7 @@ async function sessionRuntime(python, scratch) {
   for (const module of ["openjiuwen/batch_report", "openjiuwen/session_scope", "openjiuwen/review_sessions",
     "openjiuwen/session_folder", "openjiuwen/session_resend", "openjiuwen/session_batches", "openjiuwen/session_regression",
     "openjiuwen/session_suite", "openjiuwen/session_exam", "openjiuwen/session_feedback", "openjiuwen/supplement_session",
-    "openjiuwen/session_practice", "openjiuwen/session_transfer",
+    "openjiuwen/session_practice", "openjiuwen/session_transfer", "openjiuwen/session_readback",
     "jiuwenswarm/saved_files", "jiuwenswarm/saved_request"]) {
     const path = "integrations/" + module + ".py";
     await cp(join(root, path), join(location, path));
