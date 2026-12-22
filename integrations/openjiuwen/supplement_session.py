@@ -54,7 +54,7 @@ def _save(path, data, cleanup):
     return str(path), sha256(data).hexdigest()
 
 
-def supplement(reports, investigations, witnesses, scope, ident, owner, output):
+def supplement(reports, investigations, witnesses, scope, ident, owner, output, *, details=None):
     directory = _destination(output)
     original = compare(reports, investigations, witnesses, scope)
     expected = _target(original["coverage"], ident)
@@ -96,7 +96,7 @@ def supplement(reports, investigations, witnesses, scope, ident, owner, output):
         if len(updated) > MAX_BYTES:
             raise ValueError("BATCH_REPORT_TOO_LARGE")
         saved = _save(directory / "review.json", updated, cleanup)
-        result = compare([*baseline, *saved], files["investigation"], files["witness"], assignment)
+        result = compare([*baseline, *saved], files["investigation"], files["witness"], assignment, details=details)
         result["supplement"] = {"session_id": ident, "investigation_sha256": added[1],
                                 "witness_sha256": sha256(witness).hexdigest() if witness else None,
                                 "prior_before_sha256": original["before_sha256"]}
@@ -133,8 +133,9 @@ def main(argv=None):
     try:
         if any(len(values) != 1 for values in (args.compare_reports, args.scope, args.owner, args.session, args.output)):
             raise ValueError("AMBIGUOUS_SUPPLEMENT_ARGUMENTS")
+        details = {}
         result = supplement(args.compare_reports[0], args.investigation, args.witness, args.scope[0],
-                            args.session[0], args.owner[0], args.output[0])
+                            args.session[0], args.owner[0], args.output[0], details=details)
     except (ValueError, OSError, sqlite3.Error, RuntimeError) as exc:
         reason = str(exc) if isinstance(exc, ValueError) and re.fullmatch("[A-Z_0-9]{1,90}", str(exc)) else "SUPPLEMENT_UNAVAILABLE"
         print(json.dumps({"status": "REJECTED", "reason": reason}))
@@ -143,7 +144,7 @@ def main(argv=None):
         return 3
     if args.summary:
         zh = args.summary == "zh-CN"
-        print(comparison_summary(result, zh))
+        print(comparison_summary(result, zh, details=details))
         info = result["supplement"]
         print("补查已保存" if zh else "Supplement saved", info["session_id"])
         print("supplement.json", info["investigation_sha256"])

@@ -643,6 +643,64 @@ class SessionReviewTests(unittest.TestCase):
                          {op["operation"] for op in self.sample["readings"]})
         self.assertEqual(owner_file_facts(self.folder), baseline)
 
+    def test_trace_keeps_shared_adverse_reading_and_witness_in_both_languages(self):
+        def edit(report):
+            report["readings"][0].update(error="TARGET_UNREADABLE", snapshot=None)
+
+        bad = self.save("unreadable", canonical(revised(self.sample, edit)))
+        old = self.report("old", 2, *bad, *self.w)
+        new = self.report("new", 2, *bad, *self.w, *self.a)
+        op, other = [r["operation"] for r in self.sample["readings"]]
+        record = digest(self.sample["session"])
+        trace = ["--trace-hold", op, record]
+        for locale, marker in (("zh-CN", "两版共用"), ("en-US", "Shared")):
+            args = [*bad, *self.w, *self.a, "--compare-reports", *old, *new, "--summary", locale]
+            for flags in ([], trace):
+                text = self.run_review(2, *args, *flags)
+                for value in (op, record, "TARGET_UNREADABLE", marker + " " + bad[2], marker + " " + self.w[2],
+                              "+ " + self.a[2], "BOTH_REPORTS_MATCHED"):
+                    self.assertIn(value, text)
+                self.assertEqual(other in text, not flags)
+                self.assertNotIn(str(self.folder), text)
+
+    def test_trace_rejects_wrong_hold_or_incomplete_comparison(self):
+        other, proof = self.capture()
+        b, bw = self.save("other", canonical(other)), self.save("other-proof", proof, witness=True)
+        group = self.report("missing", 2, *self.a, *b, *bw)
+        reports = ["--compare-reports", *group, *group]
+        args = [*self.a, *b, *bw, *reports]
+        trace = ["--trace-hold", self.sample["readings"][0]["operation"], digest(self.sample["session"])]
+        summary = ["--summary", "en-US"]
+        self.assertIn("Obtain the original Witness", self.run_review(2, *args, *trace, *summary))
+        for selection in ([*args, *trace], [*args, *trace, *trace, *summary], [*args, *reports, *trace, *summary],
+                          [*args, *trace[:2], digest(other["session"]), *summary],
+                          [*args, trace[0], other["readings"][0]["operation"], digest(other["session"]), *summary],
+                          [*self.a, *trace, *summary], [*self.a, *b, *reports, *trace, *summary]):
+            rejected = self.run_review(3, *selection)
+            if isinstance(rejected, str):
+                rejected = json.loads(rejected)
+            self.assertEqual(set(rejected), {"status", "reason"})
+            self.assertEqual(rejected["status"], "REJECTED")
+
+    def test_trace_separates_conflicted_records_and_does_not_request_a_retained_witness(self):
+        def prefix(report):
+            report["session"].update(status="RUNNING", events=report["session"]["events"][:1], rounds=[])
+
+        partial = self.save("prefix", canonical(revised(self.sample, prefix)))
+        first = self.report("complete", 0, *self.a, *self.w)
+        second = self.report("prefix-only", 2, *partial)
+        trace = ["--trace-hold", self.sample["readings"][0]["operation"], digest(self.sample["session"]),
+                 "--summary", "en-US"]
+        text = self.run_review(2, *self.a, *self.w, *partial, "--compare-reports", *first, *second, *trace)
+        self.assertIn("Conflicting records", text)
+        self.assertIn("Review after comparison 4", text)
+        self.assertIn(self.w[2], text)
+        self.assertNotIn(partial[2], text)
+        missing = self.report("without-proof", 2, *self.a)
+        text = self.run_review(2, *self.a, *self.w, "--compare-reports", *first, *missing, *trace)
+        self.assertIn("Recover the originals", text)
+        self.assertNotIn("Obtain the original Witness", text)
+
     def test_session_comparison_preserves_dropped_disputes_and_record_conflicts(self):
         def edit(report):
             report["readings"][0].update(error="TARGET_UNREADABLE", snapshot=None)

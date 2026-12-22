@@ -1,8 +1,9 @@
 import { useRef, useState } from "react";
 import { useI18n } from "../../i18n";
 import { CopyVerificationCommand } from "./CopyVerificationCommand";
+import { downloadEvidence } from "./evidenceDownload";
 import { openSessionScope, previewCoverage, type Scope } from "./sessionScope";
-import { compareSessions, locateOriginals, openSessionReview, sessionCheckCommand,
+import { compareSessions, holdActions, locateOriginals, openSessionReview, sessionCheckCommand,
   type LocatedFile, type ReviewRow, type SessionReview } from "./sessionReview";
 
 export function SessionComparison({ before, name, explain }: {
@@ -111,8 +112,9 @@ export function ComparisonResult({ before, name, after, file, scope, scopeFile, 
   const l = (zh: string, en: string) => locale === "zh-CN" ? zh : en;
   const diff = compareSessions(before, after);
   const coverage = scope && previewCoverage(scope, before, after);
-  const makeCommand = (supplement?: string) => sessionCheckCommand(before, name, found, locale === "zh-CN",
-    { report: after, name: file.name, scope: scope && scopeFile && { name: scopeFile.name, pin: scope.pin }, supplement });
+  const [pendingOnly, setPendingOnly] = useState(false);
+  const makeCommand = (supplement?: string, trace?: ReviewRow) => sessionCheckCommand(before, name, found, locale === "zh-CN",
+    { report: after, name: file.name, scope: scope && scopeFile && { name: scopeFile.name, pin: scope.pin }, supplement, trace });
   const command = makeCommand();
 
   function state(row?: ReviewRow) {
@@ -120,11 +122,18 @@ export function ComparisonResult({ before, name, after, file, scope, scopeFile, 
     if (!row.manual) return l("一致", "Consistent");
     return l("待人工", "Review");
   }
-  function evidence(row: ReviewRow, hash: string, title: string) {
+  function evidence(row: ReviewRow, hash: string, title: string, manual: boolean) {
     const reading = row.readings.find(r => r.sha256 === hash);
-    return <p key={hash}>{title} · {reading
-      ? [reading.effect, ...reading.changes, ...reading.gaps].map(explain).join(" · ") : "Witness"}
-      {" · "}<code>{hash}</code> {found.has(hash) && <bdi>{found.get(hash)?.name}</bdi>}</p>;
+    const file = found.get(hash);
+    return <div className="wb-reading" key={hash}>
+      <strong>{title} · {reading ? l("调查", "Investigation") : "Witness"}</strong>
+      {reading && <p>{[reading.effect, ...reading.changes, ...reading.gaps].map(explain).join(" · ")}
+        {!!reading.gaps.length && <> · <code>{reading.gaps.join(" · ")}</code></>}</p>}
+      <code>{hash}</code>{" "}
+      {file && manual ? <button type="button" onClick={() => downloadEvidence(file.bytes, hash + ".json")}>
+        {l("下载原件", "Download original")} · <bdi>{file.name}</bdi></button>
+        : file ? <bdi>{file.name}</bdi> : <span>{l("尚未匹配", "Not matched")}</span>}
+    </div>;
   }
   return <>
       {coverage ? <ScopePreview coverage={coverage} />
@@ -171,23 +180,39 @@ export function ComparisonResult({ before, name, after, file, scope, scopeFile, 
           })}
         </div>}
       </div> : found.size === diff.hashes.size && <p>{l("请使用不同的简单 JSON 文件名。", "Use distinct, simple JSON filenames.")}</p>}
-      <ul className="wb-batch-rows">{diff.rows.map(({ key, row, old, updated, conflict, added, removed, manual, filled }) =>
-        <li key={key}><details>
+      {!!diff.pending && <label><input type="checkbox" checked={pendingOnly} onChange={e => setPendingOnly(e.target.checked)} />
+        {l("只看对照后仍需人工的操作", "Show comparison holds only")} · {diff.pending}</label>}
+      <ul className="wb-batch-rows">{diff.rows.filter(entry => !pendingOnly || entry.manual).map(entry => {
+        const { key, row, old, updated, conflict, added, removed, shared, manual, filled } = entry;
+        const trace = manual && command && makeCommand(undefined, row);
+        return <li key={key}><details>
           <summary>{manual && <strong>{l("需人工", "Review")} · </strong>}<strong>{conflict ? l("同号执行记录冲突", "Conflicting records")
             : filled ? l("保留原件并补齐缺件", "Missing evidence supplied")
             : !updated ? l("新版未列", "Operation omitted") : !old ? l("新增操作", "New operation")
             : manual && !updated.manual ? l("旧疑点仍需人工核对", "Prior hold still open")
             : manual && !old.manual ? l("新增待办", "New hold")
-            : added.length || removed.length ? l("原件变化", "Evidence changed") : l("无变化", "Unchanged")}</strong>
+            : added.length || removed.length ? l("原件变化", "Evidence changed")
+            : manual ? l("两版仍待处理", "Hold carried forward") : l("无变化", "Unchanged")}</strong>
             {" · "}{row.domain === "order" ? l("退款", "Refund") : l("配置", "Configuration")}
             {" · "}{state(old)} → {state(updated)} · <code>{row.operation}</code></summary>
           <p>{l("执行记录", "Session record")} · <code>{row.record}</code></p>
           {old?.blockers.length ? <p>{l("旧版", "Before")} · {old.blockers.map(explain).join(" · ")}</p> : null}
           {updated?.blockers.length ? <p>{l("新版", "After")} · {updated.blockers.map(explain).join(" · ")}</p> : null}
-          {old && removed.map(hash => evidence(old, hash, l("新版缺少", "Omitted")))}
-          {updated && added.map(hash => evidence(updated, hash, l("新增", "Added")))}
-          {!removed.length && !added.length && <p>{l("原件未变", "Same originals")}</p>}
-        </details></li>)}</ul>
+          {manual && <div className="wb-hold">
+            <strong>{l("先暂停相关写入，勿重试", "Pause disputed writes. Do not retry.")}</strong>
+            {holdActions(entry).map(action => <p key={action}>{explain(action)}</p>)}
+          </div>}
+          {old && removed.map(hash => evidence(old, hash, l("新版缺少", "Omitted"), manual))}
+          {manual && old && shared.map(hash => evidence(old, hash, l("两版共用", "Shared"), true))}
+          {updated && added.map(hash => evidence(updated, hash, l("新增", "Added"), manual))}
+          {!manual && !removed.length && !added.length && <p>{l("原件未变", "Same originals")}</p>}
+          {trace && <details className="wb-recompute wb-hold-check">
+            <summary>{l("单笔核验，仍重算整组", "Trace this hold across the full selection")}</summary>
+            <CopyVerificationCommand key={trace} command={trace} label={l}
+              copyLabel={l("复制单笔核验命令", "Copy hold check")} />
+          </details>}
+        </details></li>;
+      })}</ul>
       {match && <p>{l("以下为旧版清单明细，筛选只作用于旧版。", "The filter below applies only to the baseline list.")}</p>}
   </>;
 }

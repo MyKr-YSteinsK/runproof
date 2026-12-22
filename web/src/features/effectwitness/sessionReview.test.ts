@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { canonicalJson } from "./canonicalJson";
 import { evidenceSha256 } from "./productLocalApi";
-import { compareSessions, locateOriginals, openSessionReview, sessionCheckCommand } from "./sessionReview";
+import { compareSessions, holdActions, locateOriginals, openSessionReview, sessionCheckCommand } from "./sessionReview";
 import { openSessionScope, previewCoverage } from "./sessionScope";
 import { receiveSessionFolder } from "./sessionFolderModel";
 
@@ -180,6 +180,9 @@ it("only credits retained evidence when a missing Witness is supplied", async ()
   const diff = compareSessions(before, after);
   expect([diff.pending, diff.filled, diff.added, diff.removed]).toEqual([1, 1, 1, 0]);
   expect(diff.rows.find(row => row.filled)?.row.domain).toBe("order");
+  expect(diff.rows.map(holdActions)).toEqual([["CHECK_TARGET", "RECONCILE_READINGS"], []]);
+  expect(compareSessions(after, before).rows.map(holdActions).flat()).not.toContain("MISSING_WITNESS");
+  expect(compareSessions(before, before).rows.map(holdActions).flat()).toContain("MISSING_WITNESS");
   expect(compareSessions(after, before).pending).toBe(2);
   expect(compareSessions(after, after).removed).toBe(0);
 });
@@ -197,11 +200,47 @@ it("keeps an omitted dispute and separates same-number records across lists", as
   const diff = compareSessions(before, after);
   expect([diff.pending, diff.filled, diff.removed, diff.added]).toEqual([1, 0, 1, 1]);
   expect(diff.rows[0].removed).toEqual([pin]);
+  expect(holdActions(diff.rows[0])).toEqual(["RESTORE_OMITTED", "CHECK_TARGET", "RECONCILE_READINGS"]);
   clean.records[0].record_sha256 = "4".repeat(64);
   clean.records[0].witness_sha256 = "5".repeat(64);
   const conflict = compareSessions(before, await read(encode(clean)));
   expect(conflict.pending).toBe(4);
   expect(conflict.rows.every(row => row.conflict && !row.filled)).toBe(true);
+  expect(conflict.rows.every(row => holdActions(row)[0] === "SEPARATE_RECORDS")).toBe(true);
+});
+
+it("retains a shared disputed reading alongside a new clean observation on the same operation", async () => {
+  const next = sample();
+  const before = await read(encode(next));
+  for (const op of next.records[0].operations) {
+    op.readings.push({ sha256: "3".repeat(64), effect: "COMMITTED", gaps: [], changes: [] });
+  }
+  for (const list of [before, await read(encode(next))]) {
+    const [held, clear] = compareSessions(before, list).rows;
+    expect(held.shared).toEqual([pin, witness]);
+    expect(held.added).toEqual(list === before ? [] : ["3".repeat(64)]);
+    expect(holdActions(held)).toEqual(["CHECK_TARGET", "RECONCILE_READINGS"]);
+    expect(holdActions(clear)).toEqual([]);
+  }
+});
+
+it("binds the hold check to the record, operation, complete set of originals and scope", async () => {
+  const report = await read(encode(sample()));
+  const plan = await scope([registered]);
+  const files = new Map([...report.hashes].map(hash => [hash, { name: hash + ".json", bytes: new ArrayBuffer(0) }]));
+  const trace = report.rows[0];
+  const build = (operation: string, record: string, supplement?: string) =>
+    sessionCheckCommand(report, "old.json", files, false, { report, name: "new.json",
+      trace: { operation, record }, scope: { name: "scope.json", pin: plan.pin }, supplement });
+  const command = build(trace.operation, trace.record);
+  for (const part of ["--trace-hold", trace.operation, trace.record, plan.pin, pin, witness, "--compare-reports"]) {
+    expect(command).toContain(part);
+  }
+  expect(build(trace.operation, trace.record, session)).toBeUndefined();
+  expect(build("bad'", trace.record)).toBeUndefined();
+  expect(build(trace.operation, "x")).toBeUndefined();
+  files.delete(witness);
+  expect(build(trace.operation, trace.record)).toBeUndefined();
 });
 
 it("builds one command from distinct safe originals and both trusted review pins", async () => {

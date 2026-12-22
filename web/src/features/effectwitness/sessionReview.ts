@@ -112,10 +112,11 @@ export function compareSessions(before: SessionReview, after: SessionReview) {
     const a = sources(old), b = sources(updated);
     const added = [...b].filter(pin => !a.has(pin));
     const removed = [...a].filter(pin => !b.has(pin));
+    const shared = [...a].filter(pin => b.has(pin));
     const filled = !!(old?.manual && updated && !updated.manual && added.length && !removed.length && !conflict
       && old.blockers.length === 1 && ["MISSING_INVESTIGATION", "MISSING_WITNESS"].includes(old.blockers[0]));
     const manual = !!(conflict || updated?.manual || (old?.manual && !filled));
-    return { key, row, old, updated, conflict, added, removed, manual, filled };
+    return { key, row, old, updated, conflict, added, removed, shared, manual, filled };
   }).sort((a, b) => Number(b.manual) - Number(a.manual) || b.removed.length - a.removed.length);
   return {
     rows, hashes: new Set([...before.hashes, ...after.hashes]),
@@ -123,6 +124,26 @@ export function compareSessions(before: SessionReview, after: SessionReview) {
     removed: [...before.hashes].filter(pin => !after.hashes.has(pin)).length,
     added: [...after.hashes].filter(pin => !before.hashes.has(pin)).length,
   };
+}
+
+type ComparisonRow = ReturnType<typeof compareSessions>["rows"][number];
+
+// A hold can outlive the file difference that first caused it.
+export function holdActions({ old, updated, conflict, removed, manual }: ComparisonRow) {
+  if (!manual) return [];
+  const actions: string[] = [];
+  if (conflict) actions.push("SEPARATE_RECORDS");
+  if (removed.length) actions.push("RESTORE_OMITTED");
+  const blockers = (updated ?? old)?.blockers ?? [];
+  if (blockers.includes("MISSING_WITNESS") && !old?.witness) actions.push("MISSING_WITNESS");
+  if (blockers.includes("MISSING_INVESTIGATION") && !old?.readings.length) actions.push("MISSING_INVESTIGATION");
+  if (blockers.includes("SESSION_NOT_COMPLETED")) actions.push("SESSION_NOT_COMPLETED");
+  const readings = [...(old?.readings ?? []), ...(updated?.readings ?? [])];
+  if (readings.some(r => r.gaps.some(g => ["TARGET_ABSENT", "TARGET_UNREADABLE", "SQLITE_WAL_UNSUPPORTED"].includes(g)))) {
+    actions.push("CHECK_TARGET");
+  }
+  if (readings.some(r => r.effect !== "COMMITTED" || r.gaps.length)) actions.push("RECONCILE_READINGS");
+  return actions;
 }
 
 export function simpleReviewName(file: string) {
@@ -133,7 +154,8 @@ export function simpleReviewName(file: string) {
 // Only literal, unambiguous basenames may enter a copied shell command. Pins come from
 // the trusted review, never from the filenames or from a fresh hash of an unknown file.
 export function sessionCheckCommand(report: SessionReview, name: string, files: Map<string, LocatedFile>, zh: boolean,
-  next?: { report: SessionReview; name: string; scope?: { name: string; pin: string }; supplement?: string }) {
+  next?: { report: SessionReview; name: string; scope?: { name: string; pin: string }; supplement?: string;
+    trace?: Pick<ReviewRow, "operation" | "record"> }) {
   const hashes = new Set([...report.hashes, ...(next?.report.hashes ?? [])]);
   if (files.size !== hashes.size) return;
   const witness = new Set([...report.rows, ...(next?.report.rows ?? [])].map(row => row.witness));
@@ -163,6 +185,11 @@ export function sessionCheckCommand(report: SessionReview, name: string, files: 
     }
   } else args.push(`--check-report ${first}`);
   const supplement = next?.supplement;
+  if (next?.trace) {
+    const { operation, record } = next.trace;
+    if (supplement !== undefined || !isHash(record) || !/^[a-f0-9]{32}-(order|ops)$/.test(operation)) return;
+    args.push(`--trace-hold '${operation}' '${record}'`);
+  }
   const setup = [
     `$reviewFolder = Read-Host '${zh ? "清单和原件所在目录" : "Folder containing the report and originals"}'`,
     "if ([string]::IsNullOrWhiteSpace($reviewFolder)) { throw 'Folder required' }",

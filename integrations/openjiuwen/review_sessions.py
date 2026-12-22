@@ -137,7 +137,7 @@ def _source_labels(pair):
     return labels
 
 
-def compare(reports, investigations, witnesses, scope=None):
+def compare(reports, investigations, witnesses, scope=None, *, details=None):
     if not 1 <= len(investigations) + len(witnesses) <= 2 * MAX_FILES:
         raise ValueError("FILE_COUNT_OUT_OF_RANGE")
     first, second = _selection(*reports[:2]), _selection(*reports[2:])
@@ -178,10 +178,50 @@ def compare(reports, investigations, witnesses, scope=None):
         result["coverage"] = coverage(scope, before["records"], after["records"])
         if result["coverage"]["needs_review"]:
             result["status"] = "MANUAL_REVIEW_REQUIRED"
+    # Only expose the rebuilt rows to the human summary, never extend the v1 JSON.
+    if details is not None:
+        details.update({key: (left.get(key), right.get(key)) for key in keys})
     return result
 
 
-def comparison_summary(result, zh):
+def _hold_lines(row, pair, label):
+    before, after = pair
+    previous, current = _source_labels(before), _source_labels(after)
+    lines = []
+    for side, item in ((label("旧版", "Before"), before), (label("新版", "After"), after)):
+        if item and item[0]["blockers"]:
+            lines.append(side + " · " + ", ".join(item[0]["blockers"]))
+    for pin in sorted(previous.keys() & current.keys()):
+        lines.append(label("两版共用", "Shared") + " " + pin + " · " + " · ".join(current[pin]))
+    if row["record_conflict"]:
+        lines.append(label("同号记录冲突。请按执行记录指纹分开核对原账本，禁止合并。",
+                           "Conflicting records. Check the original ledger by record digest. Keep them separate."))
+    if row["removed"]:
+        lines.append(label("找回标有减号的旧原件，保留旧版疑点。", "Recover the originals marked minus. Keep prior holds open."))
+    blockers = (after or before)[0]["blockers"]
+    if "MISSING_WITNESS" in blockers and not (before and before[0]["witness_sha256"]):
+        lines.append(label("请保管人补交同一次执行的原凭证。", "Obtain the original Witness for this execution."))
+    if "MISSING_INVESTIGATION" in blockers and not (before and before[1]["readings"]):
+        lines.append(label("请保管人补交同一记录的调查，先核对原账本。", "Obtain the investigation after checking the original ledger."))
+    if "SESSION_NOT_COMPLETED" in blockers:
+        lines.append(label("会话未完成，保留现场交人工核对。", "Incomplete session. Preserve the records for manual review."))
+    readings = [r for item in pair if item for r in item[1]["readings"]]
+    for reading in {r["sha256"]: r for r in readings if r["changes"]}.values():
+        changes = [label("状态", "State") if key == "STATE" else label("收据", "Receipts")
+                   for key in reading["changes"]]
+        lines.append(label("与执行时不同", "Changed since execution") + " · " + " / ".join(changes)
+                     + " · " + reading["sha256"])
+    gaps = {gap for reading in readings for gap in reading["gaps"]}
+    if gaps & {"TARGET_UNREADABLE", "TARGET_ABSENT", "SQLITE_WAL_UNSUPPORTED"}:
+        lines.append(label("读回失败。请保管人核对原实例和目标可读性，再单独保存只读调查。",
+                           "Readback failed. Check the original instance and target availability, then retain a separate read-only investigation."))
+    if any(r["effect"] != "COMMITTED" or r["gaps"] for r in readings):
+        lines.append(label("核对执行时的状态、收据与各次读回。正常读回不能清除旧疑点。",
+                           "Compare execution state and receipts with each readback. A clean reading cannot clear a prior concern."))
+    return ["  " + line for line in lines]
+
+
+def comparison_summary(result, zh, *, details=None, trace=None):
     def label(cn, en):
         return cn if zh else en
 
@@ -192,6 +232,7 @@ def comparison_summary(result, zh):
                    "Selected files only. Preserve originals and do not retry.")]
     if "coverage" in result:
         check = result["coverage"]
+        session = trace[0].partition("-")[0] if trace else None
         states = {"ABSENT": label("未列入", "Absent"), "RECORD_DIFFERS": label("执行记录不符", "Record differs"),
                   "WITNESS_ONLY": label("仅原凭证", "Witness only"), "INVESTIGATED": label("有调查", "Investigated")}
         lines.extend([f"{label('范围指纹', 'Scope digest')} {check['scope_sha256']}",
@@ -200,16 +241,28 @@ def comparison_summary(result, zh):
                       label("范围有差异，请人工核对。", "Check scope discrepancies.") if check["needs_review"]
                       else label("新版覆盖指定范围。", "Latest list covers the stated scope.")])
         for row in check["records"]:
+            if trace and row["session_id"] != session:
+                continue
             lines.append(f"{row['session_id']} · {states[row['before']]} -> {states[row['after']]} · "
                          f"{label('实例', 'Instance')} {row['owner_id']} · {row['record_sha256']}")
         for row in check["outside"]:
+            if trace and row["session_id"] != session:
+                continue
             side = label("旧版", "Before") if row["side"] == "before" else label("新版", "After")
             lines.append(f"{side} · {label('范围外', 'Outside scope')} {row['session_id']} · {row['record_sha256']}")
     else:
         lines.append(label("未提供独立登记，调查范围未知。", "Coverage unknown without an independent scope."))
     if result["removed"]:
         lines.append(label("新版缺少旧材料，请先找回并核对。", "Recover omitted evidence before proceeding."))
-    for row in sorted(result["operations"], key=lambda r: not r["manual"]):
+    rows = sorted(result["operations"], key=lambda r: not r["manual"])
+    if trace:
+        operation, record = trace
+        rows = [r for r in rows if r["manual"] and r["operation"] == operation and r["record_sha256"] == record]
+        if len(rows) != 1:
+            raise ValueError("HOLD_NOT_FOUND")
+        lines.append(label("已重算整组，仅展开指定待办。加号为新增，减号为新版缺少。",
+                           "Full selection recomputed. Showing one hold. Plus means added, minus means omitted."))
+    for row in rows:
         flags = [label("需人工", "Review") if row["manual"] else label("所选记录一致", "Consistent in selection")]
         if row["record_conflict"]:
             flags.append(label("同号执行记录冲突", "Conflicting execution records"))
@@ -228,6 +281,8 @@ def comparison_summary(result, zh):
         for field, marker in (("removed", "-"), ("added", "+")):
             for pin in row[field]:
                 lines.append(f"  {marker} {pin} " + " · ".join(row["sources"][pin]))
+        if row["manual"] and details is not None:
+            lines.extend(_hold_lines(row, details[row["record_sha256"], row["operation"]], label))
     return "\n".join(lines)
 
 
@@ -287,18 +342,28 @@ def main(argv=None):
     output = parser.add_mutually_exclusive_group()
     output.add_argument("--save-report", type=Path, help="new JSON under .local")
     output.add_argument("--check-report", nargs=2, metavar=("FILE", "SHA256"))
-    output.add_argument("--compare-reports", nargs=4, metavar=("BEFORE", "SHA256", "AFTER", "SHA256"),
+    output.add_argument("--compare-reports", nargs=4, action="append", metavar=("BEFORE", "SHA256", "AFTER", "SHA256"),
                         help="Recompute both lists from their combined originals and compare operations.")
     parser.add_argument("--scope", nargs=2, metavar=("FILE", "SHA256"), action="append",
                         help="Check a comparison against a separately pinned ledger scope.")
     parser.add_argument("--summary", choices=("zh-CN", "en-US"))
+    parser.add_argument("--trace-hold", nargs=2, action="append", metavar=("OPERATION", "RECORD_SHA256"),
+                        help="Show one pending operation after recomputing the entire comparison. Requires --summary.")
     args = parser.parse_args(argv)
     try:
+        if args.trace_hold and (not args.compare_reports or not args.summary or len(args.trace_hold) != 1):
+            raise ValueError("EXPECTED_ONE_HOLD_WITH_COMPARISON_SUMMARY")
         if args.scope and (not args.compare_reports or len(args.scope) != 1):
             raise ValueError("EXPECTED_ONE_SCOPE_WITH_COMPARISON")
         if args.compare_reports:
-            result = compare(args.compare_reports, args.investigation, args.witness, args.scope[0] if args.scope else None)
-            print(comparison_summary(result, args.summary == "zh-CN") if args.summary else json.dumps(result))
+            if len(args.compare_reports) != 1:
+                raise ValueError("EXPECTED_ONE_COMPARISON")
+            details = {}
+            result = compare(args.compare_reports[0], args.investigation, args.witness, args.scope[0] if args.scope else None,
+                             details=details)
+            trace = args.trace_hold[0] if args.trace_hold else None
+            print(comparison_summary(result, args.summary == "zh-CN", details=details, trace=trace)
+                  if args.summary else json.dumps(result))
             return 2 if result["status"] == "MANUAL_REVIEW_REQUIRED" else 0
         result = review(args.investigation, args.witness)
         raw = canonical(result) + b"\n"

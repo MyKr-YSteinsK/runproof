@@ -2,6 +2,16 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 正常读回与旧疑点并存
+
+[操作步骤](RUNBOOK.md#从待办追到原件) · [RPF-588](https://github.com/MyKr-YSteinsK/runproof/issues/477)。在工作台「多会话调查交接 → 一次接收补查目录」选择本机合成练习 `.local/rpf-588/retained/`。这组 13 份文件保留了[退款读回失败组](#只读补查结果)的旧调查，并加上同次执行的正常调查。
+
+```text
+before=9bb5c4434a484735aeea77e4d29c0f5ef59cbed88d94c5f2e76a7d0229034b70 review=45686f1c93d44cc8704f486649c2f2beb715ce713dd3081dd974acdd5e07df9c scope=2dc07b38f7038d98a6fcdbbe29f9fdd356f44964e52d5b24f5437b21bf051a37
+```
+
+展开 `dab000cba1e34aa3ba3f7dcbf96ac763-order`。两版共用的 `supplement.json` 显示 `TARGET_UNREADABLE`，原凭证为 `original-witness.json`。新增的 `normal.json` 显示 `COMMITTED`。独立重算的预期为 4/4、1 笔待人工、退出 2。指纹仅适用于本组练习。
+
 ## 只读补查结果
 
 [发送方补查](RUNBOOK.md#只读补查漏掉的会话) · [接收方操作](RUNBOOK.md#一次接收补查目录) · [RPF-587](https://github.com/MyKr-YSteinsK/runproof/issues/476)。在工作台点「一次接收补查目录」，选择本机 `.local/rpf-586/` 下的一组练习，粘贴下方对应的一行，再复制两版重算命令。两组各有 12 份文件，无需再次补查。

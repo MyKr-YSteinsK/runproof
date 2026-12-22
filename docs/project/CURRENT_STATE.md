@@ -2,11 +2,11 @@
 
 **五个工具都同意，仍可能一起漏掉两笔。** 选 [CHECKOUT-71 的「少一批」](../项目源文件/RUNBOOK.md#核对五路回复)，五份回复只报 2 笔需要人工。补回第 1 批后，一笔保存同时有成功和回滚证据，另一笔复用了旧证据。实际有 4 笔需要人工。先保留原件，暂停有关写入。
 
-2026-12-22 · [RPF-587 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/476) 支持[一次接收补查目录](../项目源文件/RUNBOOK.md#一次接收补查目录)。选一个目录，粘贴单独收到的一行指纹，工作台即可定位多余文件和缺件。用复制的命令从原件重算。[两组练习](../项目源文件/HANDOFF_INDEX.md#只读补查结果)均覆盖 4/4，退款读回失败组仍有一笔待人工，不得重试写入。
+2026-12-22 · [RPF-588 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/477) 支持[从待办追到原件](../项目源文件/RUNBOOK.md#从待办追到原件)。两版对照现在列出仍需人工的操作共用哪些原件，可下载已匹配的调查和原凭证。复制单笔命令后，终端仍会重算整组。用[同一次退款的两份调查](../项目源文件/HANDOFF_INDEX.md#正常读回与旧疑点并存)复核，正常读回与旧读回失败同时存在，覆盖 4/4、1 笔待人工，勿重试退款。
 
-本机通过 18 组收件对照、15 项 Python、426 项 Web、5 条 Chrome 流程和构建。浏览器曾在退出阶段超时，按原时限重跑通过。四次监测重算均未连接业务库或网络。主线结果见 [#476 交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/476)。[下一步](UPGRADE_ROADMAP.md)检查收件人能否从待办直接定位到需要补交的证据。
+本机通过 14 组离线对照、18 项 Python、428 项 Web、5 条 Chrome 流程和构建。两版 JSON 结果与修改前一致。主线结果见 [#477 交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/477)。[下一步](UPGRADE_ROADMAP.md)关注没有单笔待办时仍需检查的整组问题。
 
-[上一提交](https://github.com/MyKr-YSteinsK/runproof/commit/ce3072f27fae60496740bb999f1ec7a217c579e8) 已能[只读补查漏掉的会话](../项目源文件/RUNBOOK.md#只读补查漏掉的会话)。[产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50990259589/job/157418894865) 通过 1,270 项，[Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50990259696/job/157418895997) 缺 0 项。
+[上一提交](https://github.com/MyKr-YSteinsK/runproof/commit/375c33287c73f37c4d93046fad8aa91ac44c7b2f) 已能[一次接收补查目录](../项目源文件/RUNBOOK.md#一次接收补查目录)。[产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50994839599/job/157433731311) 通过 1,275 项，[Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50994839520/job/157433731929) 缺 0 项。
 
 ## 社区工具
 

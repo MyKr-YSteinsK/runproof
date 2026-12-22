@@ -231,7 +231,7 @@ async function browserScratch(task) {
   const buildRelative = relative(local, build);
   assert.ok(buildRelative && !buildRelative.startsWith("..") && !isAbsolute(buildRelative), "the test serves a build under .local");
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
-  assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261", "rpf-576", "rpf-578", "rpf-579", "rpf-580", "rpf-581", "rpf-582", "rpf-583", "rpf-584", "rpf-585", "rpf-586", "rpf-587",
+  assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261", "rpf-576", "rpf-578", "rpf-579", "rpf-580", "rpf-581", "rpf-582", "rpf-583", "rpf-584", "rpf-585", "rpf-586", "rpf-587", "rpf-588",
     "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
     "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513", "rpf-516", "rpf-519", "rpf-520", "rpf-521", "rpf-522", "rpf-523", "rpf-524", "rpf-525", "rpf-530", "rpf-532", "rpf-533", "rpf-535", "rpf-539", "rpf-543", "rpf-544", "rpf-545", "rpf-546", "rpf-547", "rpf-551", "rpf-552", "rpf-553", "rpf-554", "rpf-555", "rpf-556", "rpf-557", "rpf-559", "rpf-561", "rpf-562", "rpf-563", "rpf-565", "rpf-569", "rpf-571", "rpf-572"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
@@ -2907,7 +2907,7 @@ test("browser downloads and copied commands preserve same-session evidence ident
 
 test("session handoff matches renamed originals and recomputes pending operations offline", { timeout: 60000 }, async t => {
   const python = executable("RPF209_PYTHON");
-  const { build, scratch, downloads } = await browserScratch("rpf-587");
+  const { build, scratch, downloads } = await browserScratch("rpf-588");
   const capabilities = prepareEvidence(python, scratch, "completed-scope");
   const scope = await readEvidence(join(scratch, "scope.json"));
   const sources = await Promise.all(["sender-report", "changed-refund", "other-report", "sender-witness"]
@@ -2996,6 +2996,17 @@ test("session handoff matches renamed originals and recomputes pending operation
   await until("paired originals ready", () => shown("Combined originals 5 / 5"));
   const copyComparison = () => tab.copy("Copy comparison command", diff + " .wb-recompute button");
   const filledCommand = await copyComparison();
+  await tab.evaluate("document.querySelector('#wb-sessions .wb-session-diff input[type=checkbox]').click();true");
+  await until("one retained hold", () => tab.evaluate("document.querySelectorAll('#wb-sessions .wb-session-diff li').length===1"));
+  await tab.evaluate("document.querySelectorAll('#wb-sessions .wb-session-diff li details').forEach(d=>d.open=true);true");
+  const held = diff + " li";
+  const rowText = await tab.evaluate("document.querySelector(" + JSON.stringify(held) + ").innerText");
+  for (const part of ["Hold carried forward", "Shared · Investigation", "Shared · Witness", "Receipts changed since execution",
+    "Do not retry", sources[1].hash, sources[3].hash]) assert.ok(rowText.includes(part), part);
+  const traceCommand = await tab.copy("Copy hold check", held + " .wb-hold-check button");
+  await tab.download("Download original · renamed.json", filename, sources[1].bytes, 0, "held.json", held + " button");
+  await tab.download("Download original · sender-witness.json", sources[3].hash + ".json", sources[3].bytes,
+    0, "held-witness.json", held + " button");
   await compare(omitted);
   await until("omitted holds retained", () => shown("Review in preview 3"));
   assert.ok(await shown("Operation omitted"));
@@ -3119,8 +3130,17 @@ test("session handoff matches renamed originals and recomputes pending operation
   assert.equal(await shown("复制只读补查命令"), false);
   assert.ok(await tab.evaluate("document.querySelector('#wb-sessions').scrollWidth<=document.querySelector('#wb-sessions').clientWidth"));
   const folderCommand = await tab.copy("复制两版重算命令", area + " button");
+  const openHold = "(() => { const li = [...document.querySelectorAll('#wb-sessions .wb-session-folder li')]"
+    + ".find(row => row.textContent.includes(" + JSON.stringify(capabilities.absent.latest + "-order") + "));"
+    + "li.querySelectorAll('details').forEach(d=>d.open=true); return li.innerText; })()";
+  const folderText = await tab.evaluate(openHold);
+  for (const part of ["业务数据无法读取", "TARGET_UNREADABLE", "请保管人核对原实例", "勿重试"]) {
+    assert.ok(folderText.includes(part), part);
+  }
+  const folderTrace = await tab.copy("复制单笔核验命令", area + " .wb-hold-check[open] button");
   await enter(line.slice(0, -1));
   await until("pin change cleared command", async () => !(await shown("复制两版重算命令")));
+  assert.equal(await tab.evaluate("document.querySelectorAll('#wb-sessions .wb-batch-rows button').length"), 0);
   await tab.click(area + " button", "核对补查目录");
   await until("bad digest line", () => shown("三项独立指纹"));
   await enter(line);
@@ -3144,6 +3164,19 @@ test("session handoff matches renamed originals and recomputes pending operation
   for (const marker of ["BOTH_REPORTS_MATCHED", "对照后待人工 4", "新版有调查 3/3", "TARGET_UNREADABLE",
     omitted.hash, recovered.hash, scope.hash]) assert.ok(reviewed.stdout.includes(marker), reviewed.stdout);
   t.diagnostic("RPF-587 folder intake replayed the copied comparison offline and located a substituted investigation");
+  for (const [script, directory, markers] of [
+    [traceCommand, scratch, ["Showing one hold", "Shared " + sources[1].hash, "Shared " + sources[3].hash,
+      "CURRENT_READBACK_DIFFERS_FROM_VERIFIED_ROUND", "Changed since execution · State / Receipts · " + sources[1].hash,
+      "Review after comparison 1"]],
+    [folderTrace, received, ["仅展开指定待办", "TARGET_UNREADABLE", supplement.hash, scope.hash,
+      capabilities.absent.latest + "-order", "对照后待人工 4"]],
+  ]) {
+    const trace = verifyCopiedCommand(executable("RPF209_PWSH"), python, { fixtureFolder: directory },
+      "function Read-Host { param($Prompt) return $fixtureFolder }\n" + script);
+    assert.equal(trace.exit, 2, trace.stderr || trace.stdout);
+    for (const part of markers) assert.ok(trace.stdout.includes(part), trace.stdout);
+  }
+  t.diagnostic("RPF-588 retained hold traced in both languages, matched original bytes downloaded and both copied checks replayed offline");
   const replay = verify([...flags([sources[3], sources[2], await readEvidence(downloaded), sources[0]]),
     "--check-report", file, review.hash, "--summary", "zh-CN"]);
   assert.equal(replay.exit, 2, replay.stderr || replay.stdout);
