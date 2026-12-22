@@ -4,33 +4,18 @@ import argparse
 from contextlib import ExitStack
 from hashlib import sha256
 import json
-import os
 from pathlib import Path
 import re
 import sqlite3
 import sys
 
-from runtime.runproof_runtime.effectwitness import product_local_session
-from runtime.runproof_runtime.effectwitness.policy_evaluation import _plain
 from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical, digest
 from runtime.runproof_runtime.effectwitness.product_local_verify import MAX_WITNESS
 
 from .batch_report import MAX_BYTES, read_report
 from .review_sessions import MAX_FILES, ROOT, compare, comparison_summary, review
+from .session_folder import new_directory, save_file as _save
 from .session_scope import checked_session
-
-
-def _destination(path):
-    directory = Path(os.path.abspath(path))
-    local = ROOT / ".local"
-    if (not directory.is_relative_to(local) or directory == local or not directory.parent.is_dir()
-            or directory.resolve().is_relative_to(product_local_session.ROOT.resolve())
-            or not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", directory.name) or directory.is_reserved()):
-        raise ValueError("SUPPLEMENT_OUTPUT_SCOPE")
-    _plain(directory)
-    if os.path.lexists(directory):
-        raise ValueError("SUPPLEMENT_OUTPUT_EXISTS")
-    return directory
 
 
 def _target(check, ident):
@@ -45,17 +30,8 @@ def _target(check, ident):
     raise ValueError("SESSION_OUTSIDE_SCOPE")
 
 
-def _save(path, data, cleanup):
-    with path.open("xb") as stream:
-        cleanup.callback(path.unlink)
-        stream.write(data)
-        stream.flush()
-        os.fsync(stream.fileno())
-    return str(path), sha256(data).hexdigest()
-
-
 def supplement(reports, investigations, witnesses, scope, ident, owner, output, *, details=None):
-    directory = _destination(output)
+    directory = new_directory(ROOT, output)
     original = compare(reports, investigations, witnesses, scope)
     expected = _target(original["coverage"], ident)
     # Retain every distinct original, including adverse readings missing from the latest list.

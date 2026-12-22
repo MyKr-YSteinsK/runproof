@@ -13,11 +13,11 @@ from integrations.jiuwenswarm.saved_files import SHA256
 from runtime.runproof_runtime.effectwitness.competition_agent_verify_file import (
     READBACK_DIFFERS, _execution_snapshot, _readback_changes, witness_matches_session,
 )
-from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical, digest, strict
+from runtime.runproof_runtime.effectwitness.product_local_contracts import SESSION, canonical, digest, strict
 
 from .batch_report import MAX_BYTES, read_report, save_report
 from .session_folder import locate
-from .session_scope import coverage
+from .session_scope import coverage, read_scope
 
 ROOT = Path(__file__).resolve().parents[2]
 SCHEMA = "runproof.session-review/v1"
@@ -99,16 +99,32 @@ class _Selection(NamedTuple):
     witnesses: set[str]
 
 
-def _selection(path, expected):
+def _selection(path, expected, *, folder=False):
     """Read only membership hints until all bytes have been independently rebuilt."""
     raw = read_report(Path(path), expected.lower())
     try:
-        records = strict(raw)["records"]
+        report = strict(raw)
+        records = report["records"]
+        if folder and (report["schema"] != SCHEMA or canonical(report) + b"\n" != raw
+                       or not isinstance(records, list) or not 1 <= len(records) <= MAX_FILES):
+            raise ValueError
         pins, witnesses = set(), set()
         for record in records:
+            readings = [r["sha256"] for r in record["operations"][0]["readings"]]
+            if folder:
+                order, ops = record["operations"]
+                if (not SESSION.fullmatch(record["session_id"]) or not SHA256.fullmatch(record["record_sha256"])
+                        or (order["domain"], ops["domain"]) != ("order", "ops")
+                        or readings != [r["sha256"] for r in ops["readings"]]
+                        or not (readings or record["witness_sha256"])
+                        or len(set(readings)) != len(readings) or pins.intersection(readings)
+                        or record["witness_sha256"] in witnesses):
+                    raise ValueError
             if record["witness_sha256"] is not None:
                 witnesses.add(record["witness_sha256"])
-            pins.update(r["sha256"] for r in record["operations"][0]["readings"])
+            pins.update(readings)
+        if pins & witnesses:
+            raise ValueError
         pins.update(witnesses)
         if not 1 <= len(pins) <= MAX_FILES or not all(SHA256.fullmatch(p) for p in pins):
             raise ValueError
@@ -152,14 +168,73 @@ def compare(reports, investigations, witnesses, scope=None, *, details=None):
     return _compare(reports, first, second, investigations, witnesses, scope, details)
 
 
-def compare_folder(directory, pins, *, details=None):
+class FolderSelection(NamedTuple):
+    reports: list
+    files: dict[str, Path]
+    scope: tuple[Path, str]
+    first: _Selection
+    second: _Selection
+
+    def items(self, pins):
+        return [{"sha256": pin,
+                 "role": "witness" if pin in self.first.witnesses or pin in self.second.witnesses else "investigation",
+                 "version": ("review" if pin not in self.first.pins else
+                             "before" if pin not in self.second.pins else "both")}
+                for pin in sorted(pins)]
+
+    @property
+    def expected(self):
+        return self.first.pins | self.second.pins
+
+    @property
+    def missing(self):
+        return self.expected - self.files.keys()
+
+    @property
+    def extra(self):
+        return self.files.keys() - self.expected
+
+
+class FolderMismatch(ValueError):
+    def __init__(self, folder):
+        super().__init__("SESSION_COMPARISON_FILES_MISMATCH")
+        self.missing = folder.items(folder.missing)
+        self.extra = [{"name": folder.files[p].name, "sha256": p} for p in sorted(folder.extra)]
+
+    def summary(self, zh):
+        lines = ["拒收 · 仅供找件，尚未核实业务结果。" if zh else "REJECTED · Locate files only. No verified outcome."]
+        labels = {"before": "仅旧版", "review": "仅新版", "both": "两版共用",
+                  "investigation": "调查", "witness": "原凭证"}
+        for item in self.missing:
+            role, side = item["role"], item["version"]
+            label = f"缺少 · {labels[role]} · {labels[side]}" if zh else f"Missing · {role} · {side}"
+            lines.append(f"{label} · {item['sha256']}")
+        for item in self.extra:
+            label = "未列入 · 保留在原目录" if zh else "Unlisted · Keep in the original folder"
+            lines.append(f"{label} · {item['name']} · {item['sha256']}")
+        return "\n".join(lines)
+
+
+def inspect_folder(directory, pins):
     reports, files, scope = locate(directory, pins)
-    first, second = _selection(*reports[:2]), _selection(*reports[2:])
-    witness_pins = first.witnesses | second.witnesses
+    first, second = _selection(*reports[:2], folder=True), _selection(*reports[2:], folder=True)
+    read_scope(*scope)
+    folder = FolderSelection(reports, files, scope, first, second)
+    if (len(folder.expected) > MAX_FILES or folder.expected.intersection((reports[1], reports[3], scope[1]))
+            or (first.witnesses | second.witnesses) & ((first.pins - first.witnesses) | (second.pins - second.witnesses))):
+        raise ValueError("INVALID_SESSION_REPORT")
+    return folder
+
+
+def compare_folder(directory, pins, *, details=None):
+    folder = inspect_folder(directory, pins)
+    if folder.missing or folder.extra:
+        raise FolderMismatch(folder)
+    witness_pins = folder.first.witnesses | folder.second.witnesses
     investigations, witnesses = [], []
-    for pin, path in sorted(files.items()):
+    for pin, path in sorted(folder.files.items()):
         (witnesses if pin in witness_pins else investigations).append((path, pin))
-    return _compare(reports, first, second, investigations, witnesses, scope, details)
+    return _compare(folder.reports, folder.first, folder.second, investigations, witnesses, folder.scope, details)
 
 
 def _compare(reports, first, second, investigations, witnesses, scope, details):
@@ -433,6 +508,10 @@ def main(argv=None):
                 raise ValueError("SESSION_REPORT_MISMATCH")
         if args.save_report:
             save_report(ROOT, args.save_report, raw)
+    except FolderMismatch as error:
+        print(error.summary(args.summary == "zh-CN") if args.summary else
+              json.dumps({"status": "REJECTED", "reason": str(error), "missing": error.missing, "extra": error.extra}))
+        return 3
     except (OSError, ValueError) as error:
         reason = str(error) if isinstance(error, ValueError) else "FILE_UNAVAILABLE"
         print(json.dumps({"status": "REJECTED", "reason": reason}))

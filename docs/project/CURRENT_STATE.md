@@ -2,9 +2,11 @@
 
 **五个工具都同意，仍可能一起漏掉两笔。** 选 [CHECKOUT-71 的「少一批」](../项目源文件/RUNBOOK.md#核对五路回复)，五份回复只报 2 笔需要人工。补回第 1 批后，一笔保存同时有成功和回滚证据，另一笔复用了旧证据。实际有 4 笔需要人工。先保留原件，暂停有关写入。
 
-2026-12-22 · [RPF-589](https://github.com/MyKr-YSteinsK/runproof/issues/478) 可直接[从源码生成四组调查练习](../项目源文件/RUNBOOK.md#从源码生成四组调查练习)。接收人凭目录和三项指纹离线重算，不用发送端的账本。四组都显示零笔操作待办。仅完整组退出 0，漏列旧调查、共同漏查会话或二者并存时退出 2。指纹错配退出 3。
+2026-12-22 · [RPF-590](https://github.com/MyKr-YSteinsK/runproof/issues/479) 可在网页或终端[按缺件单补发和复原](../项目源文件/RUNBOOK.md#按缺件单补发和复原)。保管人从完整目录只取指定原件，接收人用新目录重算。网页实测补回一份调查后，原有四笔业务待办都保留。
 
-本机用两个干净源码目录分别生成和接收，四组逐文件核验与目录重算一致。23 项 Python、429 项 Web、构建和 Chrome 四组切换及错配检查通过。主线结果见[同一任务](https://github.com/MyKr-YSteinsK/runproof/issues/478)。[下一步](UPGRADE_ROADMAP.md)核对终端错件提示能否帮助接收人找回原件。
+本机通过 28 项 Python、431 项 Web、构建及 Chrome 交接流程。[两份隔离源码](../项目源文件/HANDOFF_INDEX.md#调查错件与补发)跑了 41 条命令，四组复原结果与完整原件一致。主线结果见[同一任务](https://github.com/MyKr-YSteinsK/runproof/issues/479)。[下一步](UPGRADE_ROADMAP.md)验证原件分属不同保管人时的交接。
+
+[RPF-589](https://github.com/MyKr-YSteinsK/runproof/issues/478#issuecomment-7946067669) 已支持[从源码生成四组调查练习](../项目源文件/RUNBOOK.md#从源码生成四组调查练习)。[产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51024218018) 通过 1,286 项，[Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51024217897) 缺 0 项。
 
 上一轮 [RPF-588](https://github.com/MyKr-YSteinsK/runproof/issues/477#issuecomment-7943553572) 已支持[从待办追到原件](../项目源文件/RUNBOOK.md#从待办追到原件)。[产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50998384867/job/157445279491) 通过 1,280 项，[Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50998384858/job/157445280071) 缺 0 项。
 

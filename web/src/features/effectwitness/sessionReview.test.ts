@@ -3,7 +3,7 @@ import { canonicalJson } from "./canonicalJson";
 import { evidenceSha256 } from "./productLocalApi";
 import { compareSessions, holdActions, locateOriginals, openSessionReview, sessionCheckCommand } from "./sessionReview";
 import { groupPreview, openSessionScope, previewCoverage } from "./sessionScope";
-import { receiveSessionFolder } from "./sessionFolderModel";
+import { receiveSessionFolder, restoreCommand } from "./sessionFolderModel";
 
 const session = "a".repeat(32);
 const pin = "1".repeat(64);
@@ -64,13 +64,51 @@ it("lists the missing digest alongside the unlisted or duplicate file without is
   const { pins, files, hash } = await folderSample();
   const missing = { reason: "missing", hash: await hash(files[0]), role: "investigation" };
   const rest = files.slice(1);
-  expect(await receiveSessionFolder(rest, pins)).toEqual({ ok: false, problems: [missing] });
+  expect(await receiveSessionFolder(rest, pins)).toMatchObject({ ok: false, problems: [missing] });
   const mixed = new File(["other"], files[0].name);
-  expect(await receiveSessionFolder([...rest, mixed], pins)).toEqual({ ok: false,
+  expect(await receiveSessionFolder([...rest, mixed], pins)).toMatchObject({ ok: false,
     problems: [{ reason: "extra", hash: await hash(mixed), name: mixed.name }, missing] });
   expect(await receiveSessionFolder([...files, new File([files[0]], "other.json")], pins)).toMatchObject({
     ok: false, problems: [{ reason: "duplicate" }],
   });
+});
+
+it("exports only ordered missing pins and their roles, with shared sources listed once", async () => {
+  const { pins, files, hash } = await folderSample();
+  const extra = new File(["unrelated customer data"], "private customer.json");
+  const rest = [files[4], extra, files[1], files[2]];
+  const result = await receiveSessionFolder(rest, pins.toUpperCase());
+  if (result.ok || !result.request) throw Error("Request missing");
+  const request = result.request;
+  const missing = [
+    { role: "investigation", version: "review", sha256: await hash(files[0]) },
+    { role: "witness", version: "both", sha256: await hash(files[3]) },
+  ].sort((a, b) => a.sha256 < b.sha256 ? -1 : 1);
+  const expected = { schema: "runproof.session-resend/v1", before: await hash(files[2]),
+    review: await hash(files[4]), scope: await hash(files[1]), missing };
+  expect(new TextDecoder().decode(request.bytes)).toBe(encode(expected));
+  expect(request.hash).toBe(await evidenceSha256(request.bytes));
+  const reverse = await receiveSessionFolder([...rest].reverse(), pins);
+  expect(reverse).toMatchObject({ ok: false, request: { hash: request.hash } });
+  for (const zh of [true, false]) {
+    const command = restoreCommand(request, zh);
+    expect(command).toContain(pins);
+    expect(command).toContain(request.hash);
+    expect(command).not.toContain(extra.name);
+    expect(command).not.toContain(await hash(extra));
+  }
+});
+
+it("never offers a resend request for ambiguous files, only extras, or a wrong registration", async () => {
+  const { pins, files, hash } = await folderSample();
+  const extra = new File(["other"], "extra.json");
+  for (const selection of [[...files, extra], files.slice(2), [...files.slice(1), new File([files[3]], "copy.json")]]) {
+    const result = await receiveSessionFolder(selection, pins);
+    expect(result.ok).toBe(false);
+    expect(result).not.toHaveProperty("request.hash");
+  }
+  const result = await receiveSessionFolder(files.slice(1), pins.replace(await hash(files[1]), pin));
+  expect(result).not.toHaveProperty("request.hash");
 });
 
 it("rejects missing and modified trust inputs even if all originals are present", async () => {

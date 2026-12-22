@@ -1,4 +1,5 @@
 import { evidenceSha256 } from "./productLocalApi";
+import { canonicalJson } from "./canonicalJson";
 import { openSessionReview, simpleReviewName, type LocatedFile } from "./sessionReview";
 import { openSessionScope } from "./sessionScope";
 
@@ -9,9 +10,26 @@ type Problem = {
   hash?: string;
 };
 
+type Requested = { sha256: string; role: "investigation" | "witness"; version: "before" | "review" | "both" };
+type RequestFile = { bytes: ArrayBuffer; hash: string; pins: string; missing: Requested[] };
+
+export function restoreCommand(request: RequestFile, zh: boolean) {
+  const prompts = zh
+    ? ["原收件目录", "下载的缺件单路径", "只含补发原件的目录", "新目录路径（例如 .local/restored）"]
+    : ["Original folder", "Downloaded request file", "Reply folder", "New directory (e.g. .local/restored)"];
+  const variables = ["$received", "$requestFile", "$reply", "$newFolder"];
+  return [
+    ...variables.map((v, i) => v + " = Read-Host '" + prompts[i] + "'"),
+    "if (" + variables.map(v => "[string]::IsNullOrWhiteSpace(" + v + ")").join(" -or ") + ") { throw 'All paths required' }",
+    "& $py -E -S -B -X utf8 -m integrations.openjiuwen.session_resend restore $received '" + request.pins
+      + "' --request $requestFile '" + request.hash + "' --replies $reply --output $newFolder --summary "
+      + (zh ? "zh-CN" : "en-US"),
+  ].join("\n");
+}
+
 export async function receiveSessionFolder(files: File[], text: string) {
   const problems: Problem[] = [];
-  const reject = () => ({ ok: false as const, problems });
+  const reject = (request?: RequestFile) => ({ ok: false as const, problems, request });
   const pins = /^before=([\da-f]{64})\s+review=([\da-f]{64})\s+scope=([\da-f]{64})$/.exec(text.trim().toLowerCase());
   if (!pins || new Set(pins.slice(1)).size !== 3) {
     problems.push({ reason: "pins" });
@@ -76,14 +94,32 @@ export async function receiveSessionFolder(files: File[], text: string) {
     }
   }
   if (!before || !after) return reject();
-  const witnesses = new Set([...before.value.rows, ...after.value.rows].map(row => row.witness));
+  const oldProofs = new Set(before.value.rows.map(row => row.witness));
+  const newProofs = new Set(after.value.rows.map(row => row.witness));
+  if (sources.size > 32 || [...sources].some(hash => before.value.hashes.has(hash) && after.value.hashes.has(hash)
+    && oldProofs.has(hash) !== newProofs.has(hash))) {
+    problems.push({ reason: "invalid" });
+    return reject();
+  }
+  const missing: Requested[] = [];
   const found = new Map<string, LocatedFile>();
-  for (const hash of sources) {
+  for (const hash of [...sources].sort()) {
     const file = entries.get(hash);
-    const role = witnesses.has(hash) ? "witness" : "investigation";
-    if (!file) problems.push({ reason: "missing", role, hash });
+    const role = oldProofs.has(hash) || newProofs.has(hash) ? "witness" : "investigation";
+    if (!file) {
+      problems.push({ reason: "missing", role, hash });
+      missing.push({ sha256: hash, role, version: !before.value.hashes.has(hash) ? "review"
+        : after.value.hashes.has(hash) ? "both" : "before" });
+    }
     else if (file.bytes.byteLength > 65536) problems.push({ reason: "size", name: file.name });
     else found.set(hash, file);
+  }
+  if (scope && missing.length && problems.every(p => p.reason === "missing" || p.reason === "extra")) {
+    // Never export local names, unlisted hashes, or business fields from a rejected folder.
+    const data = { schema: "runproof.session-resend/v1", before: previous, review: updated, scope: scopePin, missing };
+    const bytes = new TextEncoder().encode(canonicalJson(data) + "\n").buffer;
+    return reject({ bytes, hash: await evidenceSha256(bytes), missing,
+      pins: "before=" + previous + " review=" + updated + " scope=" + scopePin });
   }
   if (!scope || problems.length) return reject();
   return { ok: true as const, before, after, scope, found };

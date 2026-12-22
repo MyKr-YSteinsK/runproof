@@ -2,6 +2,12 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 调查错件与补发
+
+[RPF-590](https://github.com/MyKr-YSteinsK/runproof/issues/479) · [按缺件单补发和复原](RUNBOOK.md#按缺件单补发和复原)。四组原件各少两到三份，并混入一份无关文件。复原目录逐份字节与发送端相同，退出码仍为 0、2、2、2。另一次网页实测只补回一份调查，四笔业务待办全部保留。
+
+本机 `.local/rpf-590/` 中，`baseline.log` 记录原先的拒收提示，`acceptance.json` 记录 41 次隔离执行的命令、输出和退出码，`supplement.log` 记录浏览器下载及复制命令复核，`delivery.json` 关联主线提交和覆盖结果。练习材料使用合成数据，不含真人验收结论。
+
 ## 零笔待办的四组对照
 
 首次接手请[从源码生成四组调查练习](RUNBOOK.md#从源码生成四组调查练习)，使用这次终端输出的目录与指纹。[RPF-589](https://github.com/MyKr-YSteinsK/runproof/issues/478) 的本机回执在 `.local/rpf-589/delivery.json`。下表的判断也适用于新生成的材料。

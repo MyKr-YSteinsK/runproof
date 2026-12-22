@@ -231,7 +231,7 @@ async function browserScratch(task) {
   const buildRelative = relative(local, build);
   assert.ok(buildRelative && !buildRelative.startsWith("..") && !isAbsolute(buildRelative), "the test serves a build under .local");
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
-  assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261", "rpf-576", "rpf-578", "rpf-579", "rpf-580", "rpf-581", "rpf-582", "rpf-583", "rpf-584", "rpf-585", "rpf-586", "rpf-587", "rpf-588",
+  assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261", "rpf-576", "rpf-578", "rpf-579", "rpf-580", "rpf-581", "rpf-582", "rpf-583", "rpf-584", "rpf-585", "rpf-586", "rpf-587", "rpf-588", "rpf-590",
     "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
     "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513", "rpf-516", "rpf-519", "rpf-520", "rpf-521", "rpf-522", "rpf-523", "rpf-524", "rpf-525", "rpf-530", "rpf-532", "rpf-533", "rpf-535", "rpf-539", "rpf-543", "rpf-544", "rpf-545", "rpf-546", "rpf-547", "rpf-551", "rpf-552", "rpf-553", "rpf-554", "rpf-555", "rpf-556", "rpf-557", "rpf-559", "rpf-561", "rpf-562", "rpf-563", "rpf-565", "rpf-569", "rpf-571", "rpf-572"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
@@ -2907,7 +2907,7 @@ test("browser downloads and copied commands preserve same-session evidence ident
 
 test("session handoff matches renamed originals and recomputes pending operations offline", { timeout: 60000 }, async t => {
   const python = executable("RPF209_PYTHON");
-  const { build, scratch, downloads } = await browserScratch("rpf-588");
+  const { build, scratch, downloads } = await browserScratch("rpf-590");
   const capabilities = prepareEvidence(python, scratch, "completed-scope");
   const scope = await readEvidence(join(scratch, "scope.json"));
   const sources = await Promise.all(["sender-report", "changed-refund", "other-report", "sender-witness"]
@@ -3078,7 +3078,8 @@ test("session handoff matches renamed originals and recomputes pending operation
   t.diagnostic("RPF-585 ledger scope exposed the jointly absent session offline and stale scope was cleared");
   const { location, ownerRoot, owner } = await stoppedEvidenceRuntime(python, scratch);
   for (const module of ["openjiuwen/batch_report", "openjiuwen/session_scope", "openjiuwen/review_sessions",
-    "openjiuwen/session_folder", "openjiuwen/supplement_session", "jiuwenswarm/saved_files", "jiuwenswarm/saved_request"]) {
+    "openjiuwen/session_folder", "openjiuwen/session_resend", "openjiuwen/supplement_session",
+    "jiuwenswarm/saved_files", "jiuwenswarm/saved_request"]) {
     const path = "integrations/" + module + ".py";
     await cp(join(root, path), join(location, path));
   }
@@ -3161,6 +3162,41 @@ test("session handoff matches renamed originals and recomputes pending operation
   await until("identified missing investigation", () => shown(supplement.hash));
   assert.ok(await shown("文件不在这次交接中 supplement.json"));
   assert.equal(await shown("复制两版重算命令"), false);
+  const resend = (...args) => run(python, ["-E", "-S", "-B", "-X", "utf8", "-m",
+    "integrations.openjiuwen.session_resend", ...args], 15000, location);
+  const requestPath = join(location, ".local", "request.json");
+  const requestResult = resend("request", mixed, line, "--output", requestPath);
+  assert.equal(requestResult.exit, 0, requestResult.stderr || requestResult.stdout);
+  const request = await readEvidence(requestPath);
+  assert.deepEqual(request.data.missing, [{ role: "investigation", version: "review", sha256: supplement.hash }]);
+  assert.ok(await shown(request.hash));
+  const downloadedRequest = await tab.download("下载缺件单", "session-resend.json", request.bytes, 0,
+    "session-resend.json", area + " button");
+  await tab.click(area + " .wb-resend summary", "收到补件后复原");
+  const restoreScript = await tab.copy("复制复原命令", area + " .wb-resend button");
+  assert.ok(!restoreScript.includes("supplement.json") && !restoreScript.includes(review.hash));
+  assert.ok(await tab.evaluate("document.querySelector('#wb-sessions').scrollWidth<=document.querySelector('#wb-sessions').clientWidth"));
+  await enter(line.slice(0, -1));
+  await until("stale request cleared", async () => !(await shown("下载缺件单")));
+  assert.equal(await shown(request.hash), false);
+  const reply = join(location, ".local", "reply");
+  const packed = resend("pack", received, line, "--request", downloadedRequest, request.hash, "--output", reply);
+  assert.equal(packed.exit, 0, packed.stderr || packed.stdout);
+  const [single] = await readdir(reply);
+  assert.deepEqual(await readdir(reply), [single]);
+  assert.deepEqual(await readFile(join(reply, single)), supplement.bytes);
+  const restored = join(location, ".local", "restored");
+  const restoreResult = verifyCopiedCommand(executable("RPF209_PWSH"), python,
+    { originalDir: mixed, downloaded: downloadedRequest, replyDir: reply, restored },
+    "$paths = [Collections.Generic.Queue[string]]::new(); @($originalDir,$downloaded,$replyDir,$restored) "
+    + "| ForEach-Object { $paths.Enqueue($_) }; function Read-Host { param($Prompt) $paths.Dequeue() }\n" + restoreScript, location);
+  assert.equal(restoreResult.exit, 2, restoreResult.stderr || restoreResult.stdout);
+  assert.ok(restoreResult.stdout.includes("对照后待人工 4"));
+  const finalCheck = verify(["--compare-folder", restored, line]);
+  assert.equal(finalCheck.exit, 2, finalCheck.stderr || finalCheck.stdout);
+  assert.deepEqual(JSON.parse(finalCheck.stdout), outcome);
+  assert.deepEqual(await readFile(join(mixed, "supplement.json")), review.bytes);
+  t.diagnostic("RPF-590 browser request matched CLI bytes and the restored folder retained all four holds");
   // All three variants have zero operation holds. A narrower list still needs group review.
   const one = [sources[0], sources[3]], two = [...one, sources[2], proof];
   const three = [...two, await readEvidence(join(scratch, "absent-report.json")),

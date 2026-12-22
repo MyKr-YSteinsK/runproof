@@ -1,7 +1,9 @@
 import { useRef, useState } from "react";
 import { useI18n } from "../../i18n";
 import { ComparisonResult } from "./SessionComparison";
-import { receiveSessionFolder } from "./sessionFolderModel";
+import { CopyVerificationCommand } from "./CopyVerificationCommand";
+import { downloadEvidence } from "./evidenceDownload";
+import { receiveSessionFolder, restoreCommand } from "./sessionFolderModel";
 
 export function SessionFolder({ explain }: { explain: (key: string) => string }) {
   const { locale } = useI18n();
@@ -42,6 +44,8 @@ export function SessionFolder({ explain }: { explain: (key: string) => string })
   };
   const roles = { before: l("旧版清单", "Baseline"), review: l("新版清单", "Updated review"),
     scope: l("范围", "Scope"), investigation: l("调查", "Investigation"), witness: "Witness" };
+  const request = result && !result.ok ? result.request : undefined;
+  const versions = { before: l("仅旧版", "Baseline only"), review: l("仅新版", "Updated only"), both: l("两版共用", "Both lists") };
   return <div className="wb-session-diff wb-session-folder">
     <p>{l("只选择补查输出目录。请从独立可信渠道取得发送人在终端看到的指纹行，勿用收到的文件自行生成。",
       "Choose only the supplement output. Obtain the sender’s digest line independently. Do not derive it from the folder.")}</p>
@@ -63,10 +67,27 @@ export function SessionFolder({ explain }: { explain: (key: string) => string })
     </div>
     {result && !result.ok && <div role="alert" className="wb-alert">
       <strong>{l("请保留原件，核对指纹和文件后再选择。", "Preserve the originals. Check the digests and reselect.")}</strong>
-      {result.problems.map(({ reason, role, name, hash }, index) => <p key={index}>
-        {reasons[reason]} {role && roles[role]} {name && <bdi>{name}</bdi>} {hash && <code>{hash}</code>}
-      </p>)}
+      {result.problems.map(({ reason, role, name, hash }, index) => {
+        const item = request?.missing.find(entry => entry.sha256 === hash);
+        return <p key={index}>{reasons[reason]} {role && roles[role]} {item && versions[item.version]}
+          {" "}{name && <bdi>{name}</bdi>} {hash && <code>{hash}</code>}</p>;
+      })}
     </div>}
+    {request && <section className="wb-resend wb-recompute">
+      <strong>{l("需要补发", "Request originals")} · {request.missing.length}</strong>
+      <p>{l("缺件单只列三项指纹和缺少的原件指纹、类型、所属版本。请另行告知保管人缺件单的 SHA-256。选错的文件留在原目录。",
+        "The request includes the three digests and each missing digest, type and version. Share the request SHA-256 separately. Keep unlisted files in the original folder.")}</p>
+      <button type="button" onClick={() => downloadEvidence(request.bytes, "session-resend.json")}>
+        {l("下载缺件单", "Download file request")}</button>
+      <p>SHA-256 <code>{request.hash}</code></p>
+      <details>
+        <summary>{l("收到补件后复原", "Restore after receiving the reply")}</summary>
+        <p>{l("补件单独放在一个目录。用原收件、这份缺件单和补件生成新目录。请以终端重算结果为准，补齐文件不代表可以重试。",
+          "Keep the reply separate. Rebuild a fresh folder from the original, this request and the reply. Check the terminal result. Recovery never authorizes retries.")}</p>
+        <CopyVerificationCommand command={restoreCommand(request, locale === "zh-CN")} label={l}
+          copyLabel={l("复制复原命令", "Copy restore command")} />
+      </details>
+    </section>}
     {result?.ok && <>
       <strong role="status">{l("文件指纹已匹配，仍需离线重算。", "File digests matched. Offline recomputation required.")}</strong>
       <p>{roles.before} · <bdi>{result.before.name}</bdi> → {roles.review} · <bdi>{result.after.name}</bdi>

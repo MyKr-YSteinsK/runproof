@@ -18,7 +18,7 @@ import unittest
 from unittest.mock import patch
 from uuid import uuid4
 
-from integrations.openjiuwen import review_sessions, session_practice, session_scope, supplement_session
+from integrations.openjiuwen import review_sessions, session_practice, session_resend, session_scope, supplement_session
 from runtime.runproof_runtime.effectwitness import (
     competition_agent_investigate, competition_agent_owner_check, competition_agent_session,
     competition_agent_verify as verifier, product_local_session,
@@ -475,6 +475,144 @@ class SessionReviewTests(unittest.TestCase):
         second, _ = self.practice()
         self.assertNotEqual(first, second)
         self.assertEqual(owner_file_facts(first), facts)
+
+    def resend_setup(self):
+        sender, lines = self.practice()
+        root = self.folder / "receiver"
+        local = root / ".local"
+        local.mkdir(parents=True)
+        self.enterContext(patch.object(session_resend, "ROOT", root))
+        self.enterContext(patch.object(product_local_session, "ROOT", local / "owners"))
+        self.enterContext(patch("socket.socket", side_effect=AssertionError("network opened")))
+        self.enterContext(patch("sqlite3.connect", side_effect=AssertionError("database opened")))
+        return sender, lines, local
+
+    def damaged(self, sender, line, local, name="full"):
+        incoming = shutil.copytree(sender / name, local / ("收件 " + name))
+        for file in ("a-export.json", "b-witness.json"):
+            (incoming / file).rename(local / (name + file))
+        (incoming / "private customer.json").write_bytes(b"unlisted synthetic evidence")
+        request = local / (name + ".json")
+        saved = session_resend.request(incoming, line, request)
+        return incoming, (request, saved["request_sha256"])
+
+    def test_resend_roundtrip_preserves_four_outcomes_and_shared_bytes(self):
+        sender, lines, local = self.resend_setup()
+        donor = owner_file_facts(sender)
+        for name in ("full", "lost", "absent", "both"):
+            line = lines[name]
+            incoming, request = self.damaged(sender, line, local, name)
+            original = owner_file_facts(incoming)
+            body = strict(request[0].read_bytes())
+            self.assertEqual(set(body), {"schema", "before", "review", "scope", "missing"})
+            self.assertNotIn(b"private", request[0].read_bytes())
+            evidence = {(row["role"], row["version"]) for row in body["missing"]}
+            self.assertEqual(evidence, {("witness", "both"),
+                                        ("investigation", "before" if name in ("lost", "both") else "both")})
+            rejected = self.run_review(3, "--compare-folder", incoming, line)
+            self.assertEqual(rejected["missing"], body["missing"])
+            self.assertEqual(rejected["extra"][0]["name"], "private customer.json")
+            self.assertNotIn("operations", rejected)
+            reply, restored = local / ("reply-" + name), local / ("restore-" + name)
+            self.assertEqual(session_resend.pack(sender / name, line, request, reply)["prepared"], body["missing"])
+            self.assertEqual(sorted(p.read_bytes() for p in reply.iterdir()),
+                             sorted((sender / name / f).read_bytes() for f in ("a-export.json", "b-witness.json")))
+            result = session_resend.restore(incoming, line, request, reply, restored)
+            self.assertEqual(result, review_sessions.compare_folder(sender / name, line))
+            self.assertEqual(sorted(p.read_bytes() for p in restored.iterdir()),
+                             sorted(p.read_bytes() for p in (sender / name).iterdir()))
+            self.assertEqual(original, owner_file_facts(incoming))
+        self.assertEqual(donor, owner_file_facts(sender))
+
+    def test_resend_refuses_tampered_request_and_unverified_source(self):
+        sender, lines, local = self.resend_setup()
+        line = lines["full"]
+        incoming, request = self.damaged(sender, line, local)
+        output = local / "reply"
+        raw = request[0].read_bytes()
+        for edit in ("role", "version", "path", "duplicate", "scope", "unlisted"):
+            body = strict(raw)
+            row = body["missing"][0]
+            if edit == "duplicate":
+                body["missing"].append(row)
+            elif edit == "scope":
+                body["scope"] = "1" * 64
+            elif edit == "unlisted":
+                row["sha256"] = "f" * 64
+            else:
+                row[edit] = "untrusted"
+            data = canonical(body) + b"\n"
+            altered = local / (edit + ".json")
+            altered.write_bytes(data)
+            with self.assertRaisesRegex(ValueError, "RESEND_REQUEST_MISMATCH"):
+                session_resend.pack(sender / "full", line, (altered, sha256(data).hexdigest()), output)
+            self.assertFalse(output.exists())
+        with self.assertRaisesRegex(ValueError, "DIGEST_MISMATCH"):
+            session_resend.pack(sender / "full", line, (request[0], "0" * 64), output)
+        with self.assertRaisesRegex(ValueError, "RESEND_REQUEST_MISMATCH"):
+            session_resend.pack(sender / "lost", lines["lost"], request, output)
+        with self.assertRaises(review_sessions.FolderMismatch):
+            session_resend.pack(incoming, line, request, output)
+        self.assertFalse(output.exists())
+
+    def test_resend_rejects_wrong_replies_and_stale_folder(self):
+        sender, lines, local = self.resend_setup()
+        line = lines["full"]
+        incoming, request = self.damaged(sender, line, local)
+        reply, output = local / "reply", local / "fixed"
+        session_resend.pack(sender / "full", line, request, reply)
+        first, second = sorted(reply.iterdir())
+        first.rename(local / "saved")
+        def rejected(reason):
+            with self.assertRaisesRegex(ValueError, reason):
+                session_resend.restore(incoming, line, request, reply, output)
+            self.assertFalse(output.exists())
+        rejected("RESEND_FILES_MISMATCH")
+        shutil.copyfile(second, first)
+        rejected("SESSION_FOLDER_DUPLICATE")
+        first.write_bytes(b"different")
+        rejected("RESEND_FILES_MISMATCH")
+        (local / "saved").replace(first)
+        shutil.copyfile(sender / "full" / "c-report.json", reply / "extra.json")
+        rejected("RESEND_FILES_MISMATCH")
+        (reply / "extra.json").rename(local / "extra.json")
+        shutil.copyfile(first, incoming / "added.json")
+        rejected("RESEND_REQUEST_STALE")
+
+    def test_resend_does_not_write_into_inputs_or_overwrite_existing_files(self):
+        sender, lines, local = self.resend_setup()
+        line = lines["full"]
+        incoming, request = self.damaged(sender, line, local)
+        reply = local / "reply"
+        session_resend.pack(sender / "full", line, request, reply)
+        facts = owner_file_facts(local)
+        for output in (reply, incoming / "new", reply / "new", self.folder / "outside", local / "owners"):
+            with self.assertRaises(ValueError):
+                session_resend.restore(incoming, line, request, reply, output)
+        for output in (request[0], incoming / "request.json"):
+            with self.assertRaises(ValueError):
+                session_resend.request(incoming, line, output)
+        self.assertEqual(owner_file_facts(local), facts)
+
+    def test_resend_rechecks_pinned_lists_and_rolls_back_partial_output(self):
+        sender, lines, local = self.resend_setup()
+        line = lines["full"]
+        incoming, request = self.damaged(sender, line, local)
+        reply, output = local / "reply", local / "restored"
+        session_resend.pack(sender / "full", line, request, reply)
+        with patch.object(session_resend, "compare_folder", side_effect=ValueError("INJECTED")):
+            with self.assertRaisesRegex(ValueError, "INJECTED"):
+                session_resend.restore(incoming, line, request, reply, output)
+        self.assertFalse(output.exists())
+        report = incoming / "review.json"
+        bad = strict(report.read_bytes())
+        bad["records"][0]["operations"][1]["readings"] = []
+        report.write_bytes(canonical(bad) + b"\n")
+        old = line.split()[1].split("=")[1]
+        altered = line.replace(old, sha256(report.read_bytes()).hexdigest())
+        with self.assertRaisesRegex(ValueError, "INVALID_SESSION_REPORT"):
+            session_resend.request(incoming, altered, local / "invalid.json")
+        self.assertFalse((local / "invalid.json").exists())
 
     def report(self, name, code, *sources):
         target = self.folder / (name + ".json")

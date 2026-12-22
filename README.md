@@ -44,6 +44,8 @@ Already have evidence from several shifts? [Try the five-request investigation](
 
 Can every operation look settled while a session is missing? [Generate four handoffs from source](docs/项目源文件/RUNBOOK.md#从源码生成四组调查练习) with `python -E -S -B -X utf8 -m integrations.openjiuwen.session_practice`. A second reader can check each folder offline using its three fingerprints, without the sender’s databases.
 
+Received the wrong evidence file? [Request just the missing originals](docs/项目源文件/RUNBOOK.md#按缺件单补发和复原). The sender checks the request against a complete handoff. The recipient rebuilds a separate folder and verifies both lists again, preserving the original files and any unresolved decisions.
+
 Open the [standalone demo](demo/rpf-133/index.html) in a local browser and select A, B, and C. Each case starts with the same timeout.
 
 | Case | What was known at the decision | Result |
