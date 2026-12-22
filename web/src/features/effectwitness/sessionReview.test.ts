@@ -5,6 +5,7 @@ import { compareSessions, holdActions, locateOriginals, openSessionReview, sessi
 import { groupPreview, openSessionScope, previewCoverage } from "./sessionScope";
 import { receiveSessionFolder, restoreCommand } from "./sessionFolderModel";
 import { batchCommand, batchProgress, compareProgress, openProgress, previewContribution } from "./sessionBatchModel";
+import { blankSheet, changes, previewAnswer, regressionCommand, sessionDecisions } from "./sessionRegressionModel";
 
 const session = "a".repeat(32);
 const pin = "1".repeat(64);
@@ -110,6 +111,61 @@ it("never offers a resend request for ambiguous files, only extras, or a wrong r
   }
   const result = await receiveSessionFolder(files.slice(1), pins.replace(await hash(files[1]), pin));
   expect(result).not.toHaveProperty("request.hash");
+});
+
+async function regressionFixture() {
+  const { pins, files } = await folderSample();
+  const result = await receiveSessionFolder(files, pins);
+  if (!result.ok) throw Error("Missing folder");
+  return sessionDecisions(result.before.value, result.after.value, result.scope.value);
+}
+
+it("keeps version findings tied to individual operations when hold totals stay the same", async () => {
+  const sheet = await regressionFixture();
+  expect(sheet.group).toEqual({ manual: true, reasons: ["OPERATION_HOLDS"] });
+  const answer = structuredClone(sheet);
+  answer.operations.reverse();
+  for (const row of answer.operations) row.manual = !row.manual;
+  const first = await previewAnswer(new File([encode(answer)], "agent.json"), sheet);
+  expect(first.count).toBe(1);
+  expect(first.issues.map(i => i.code).sort()).toEqual(["EXTRA_HOLD", "MISSED_HOLD"]);
+  const correct = await previewAnswer(new File([JSON.stringify(sheet, null, 2)], "fixed.json"), sheet);
+  expect(changes(first, correct)).toEqual({ introduced: [], resolved: first.issues });
+  expect(correct.count).toBe(1);
+  answer.operations = sheet.operations;
+  answer.group = { manual: false, reasons: ["SCOPE_INCOMPLETE"] };
+  const group = await previewAnswer(new File([encode(answer)], "group.json"), sheet);
+  expect(group.issues.map(i => i.operation)).toEqual(["GROUP", "GROUP", "GROUP"]);
+  expect(changes(correct, group).introduced.map(i => i.code)).toEqual(["MISSED_HOLD", "MISSING_REASON", "EXTRA_REASON"]);
+});
+
+it("withholds decisions from templates and rejects wrong cases, incomplete rows and duplicate keys", async () => {
+  const sheet = await regressionFixture();
+  const blank = new TextDecoder().decode(blankSheet(sheet));
+  expect(blank).not.toContain("CHECK_TARGET");
+  expect(JSON.parse(blank).group).toEqual({ manual: null, reasons: [] });
+  const row = sheet.operations[0];
+  for (const text of [blank, encode({ ...sheet, review: pin }), encode({ ...sheet, operations: [row, row] }),
+    encode({ ...sheet, operations: [row] }), encode({ ...sheet, other: true }),
+    encode({ ...sheet, group: { manual: true, reasons: ["OPERATION_HOLDS", "OPERATION_HOLDS"] } }),
+    encode({ ...sheet, group: { manual: true, reasons: ["GRANT"] } }),
+    encode(sheet).replace("{", '{"scope":"other",'), encode(sheet).replace('"manual":', '"manual":true,"manual":')]) {
+    await expect(previewAnswer(new File([text], "reply.json"), sheet)).rejects.toThrow();
+  }
+});
+
+it("pins answer bytes in order and never puts a supplied filename into the command", async () => {
+  const sheet = await regressionFixture();
+  const a = await previewAnswer(new File([encode(sheet)], "unsafe';.json"), sheet);
+  const b = await previewAnswer(new File([JSON.stringify(sheet)], "new.json"), sheet);
+  for (const zh of [false, true]) {
+    const command = regressionCommand(sheet, [a, b], zh);
+    expect(command).toContain("--answer $file1 '" + a.hash + "' --answer $file2 '" + b.hash + "'");
+    expect(command).not.toContain("unsafe");
+    expect(regressionCommand(sheet, [], zh)).toContain("--record $file1");
+    expect(regressionCommand(sheet, Array(13).fill(a), zh)).toBeUndefined();
+    expect(regressionCommand(sheet, [{ ...a, hash: "';" }], zh)).toBeUndefined();
+  }
 });
 
 async function splitHandoff() {

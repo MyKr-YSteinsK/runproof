@@ -232,7 +232,7 @@ async function browserScratch(task) {
   assert.ok(buildRelative && !buildRelative.startsWith("..") && !isAbsolute(buildRelative), "the test serves a build under .local");
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
   assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261", "rpf-576", "rpf-578", "rpf-579", "rpf-580", "rpf-581", "rpf-582", "rpf-583", "rpf-584", "rpf-585", "rpf-586", "rpf-587", "rpf-588", "rpf-590", "rpf-591",
-    "rpf-592", "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
+    "rpf-592", "rpf-593", "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
     "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513", "rpf-516", "rpf-519", "rpf-520", "rpf-521", "rpf-522", "rpf-523", "rpf-524", "rpf-525", "rpf-530", "rpf-532", "rpf-533", "rpf-535", "rpf-539", "rpf-543", "rpf-544", "rpf-545", "rpf-546", "rpf-547", "rpf-551", "rpf-552", "rpf-553", "rpf-554", "rpf-555", "rpf-556", "rpf-557", "rpf-559", "rpf-561", "rpf-562", "rpf-563", "rpf-565", "rpf-569", "rpf-571", "rpf-572"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
   await mkdir(scratchParent, { recursive: true });
@@ -2905,6 +2905,55 @@ test("browser downloads and copied commands preserve same-session evidence ident
   t.diagnostic("RPF-209 " + JSON.stringify(receipt));
 });
 
+async function checkSessionRegression({ tab, python, location, received, line, select, shown }) {
+  const area = "#wb-sessions .wb-regression";
+  await tab.click(area + " summary", "用这组调查复测多版判断");
+  await tab.click(area + " summary", "保存判断或填写答卷");
+  const local = join(location, ".local");
+  const blank = join(local, "answer blank.json");
+  const template = run(python, ["-E", "-S", "-B", "-X", "utf8", "-m", "integrations.openjiuwen.session_regression",
+    received, line, "--template", blank], 15000, location);
+  assert.equal(template.exit, 0, template.stderr || template.stdout);
+  const downloaded = await tab.download("下载空白答卷", "session-decisions.json", await readFile(blank),
+    0, "blank-decisions.json", area + " button");
+  const expected = join(local, "verified decisions.json");
+  const wrong = join(local, "first answer.json");
+  const replay = (script, inputs) => verifyCopiedCommand(executable("RPF209_PWSH"), python, { received, wrong, expected },
+    "$paths = [Collections.Generic.Queue[string]]::new(); @($received," + inputs + ") "
+    + "| ForEach-Object { $paths.Enqueue($_) }; function Read-Host { param($Prompt) $paths.Dequeue() }\n" + script, location);
+  const saved = replay(await tab.copy("复制保存判断命令", area + " button"), "$expected");
+  assert.equal(saved.exit, 0, saved.stderr || saved.stdout);
+  const reference = await readEvidence(expected);
+  assert.equal(JSON.parse(saved.stdout).sha256, reference.hash);
+  const answer = reference.data;
+  assert.equal(answer.group.manual, true);
+  assert.equal(answer.operations.filter(row => row.manual).length, 4);
+  const missed = answer.operations.find(row => row.manual);
+  const extra = answer.operations.find(row => !row.manual);
+  missed.manual = false;
+  extra.manual = true;
+  await writeFile(wrong, JSON.stringify(answer));
+  const input = ".wb-regression input[type=file]";
+  await select(input, [wrong]);
+  await until("equal totals different actions", () => shown("第 1 版 · 偏差 2"));
+  assert.ok(await shown("漏拦"));
+  assert.ok(await shown("误拦"));
+  await select(input, [expected]);
+  await until("second version fixed both", () => shown("新增 0 · 修复 2"));
+  const replayed = replay(await tab.copy("复制批量复测命令", area + " button"), "$wrong,$expected");
+  assert.equal(replayed.exit, 2, replayed.stderr || replayed.stdout);
+  for (const marker of ["整组需人工", "漏拦 · " + missed.operation, "误拦 · " + extra.operation,
+    "新增 0 · 修复 2", "最后一版 MATCH"]) assert.ok(replayed.stdout.includes(marker), replayed.stdout);
+  await select(input, [downloaded]);
+  await until("blank rejected", () => shown("本次选择未加入"));
+  assert.equal(await shown("复制批量复测命令"), false);
+  await tab.click(area + " button", "清空答卷");
+  assert.equal(await shown("第 1 版 · 偏差 2"), false);
+  await select(input, [expected]);
+  await until("review retained", () => shown("第 1 版 · 偏差 0"));
+  assert.ok(await tab.evaluate("document.querySelector('#wb-sessions').scrollWidth<=document.querySelector('#wb-sessions').clientWidth"));
+}
+
 async function checkSessionBatches({ tab, python, location, received, line, select, enter, shown, verify, outcome }) {
   const local = join(location, ".local");
   const incoming = join(local, "split");
@@ -3020,7 +3069,7 @@ async function checkSessionBatches({ tab, python, location, received, line, sele
 
 test("session handoff matches renamed originals and recomputes pending operations offline", { timeout: 60000 }, async t => {
   const python = executable("RPF209_PYTHON");
-  const { build, scratch, downloads } = await browserScratch("rpf-592");
+  const { build, scratch, downloads } = await browserScratch("rpf-593");
   const capabilities = prepareEvidence(python, scratch, "completed-scope");
   const scope = await readEvidence(join(scratch, "scope.json"));
   const sources = await Promise.all(["sender-report", "changed-refund", "other-report", "sender-witness"]
@@ -3191,7 +3240,8 @@ test("session handoff matches renamed originals and recomputes pending operation
   t.diagnostic("RPF-585 ledger scope exposed the jointly absent session offline and stale scope was cleared");
   const { location, ownerRoot, owner } = await stoppedEvidenceRuntime(python, scratch);
   for (const module of ["openjiuwen/batch_report", "openjiuwen/session_scope", "openjiuwen/review_sessions",
-    "openjiuwen/session_folder", "openjiuwen/session_resend", "openjiuwen/session_batches", "openjiuwen/supplement_session",
+    "openjiuwen/session_folder", "openjiuwen/session_resend", "openjiuwen/session_batches", "openjiuwen/session_regression",
+    "openjiuwen/supplement_session",
     "jiuwenswarm/saved_files", "jiuwenswarm/saved_request"]) {
     const path = "integrations/" + module + ".py";
     await cp(join(root, path), join(location, path));
@@ -3257,8 +3307,11 @@ test("session handoff matches renamed originals and recomputes pending operation
     assert.ok(folderText.includes(part), part);
   }
   const folderTrace = await tab.copy("复制单笔核验命令", area + " .wb-hold-check[open] button");
+  await checkSessionRegression({ tab, python, location, received, line, select, shown });
   await enter(line.slice(0, -1));
   await until("pin change cleared command", async () => !(await shown("复制两版重算命令")));
+  assert.equal(await shown("复制批量复测命令"), false);
+  t.diagnostic("RPF-593 blank sheet matched terminal, equal totals hid two errors, fixed answer retained group review");
   assert.equal(await tab.evaluate("document.querySelectorAll('#wb-sessions .wb-batch-rows button').length"), 0);
   await tab.click(area + " button", "核对补查目录");
   await until("bad digest line", () => shown("三项独立指纹"));

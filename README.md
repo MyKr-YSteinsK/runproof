@@ -50,6 +50,8 @@ If different people hold the investigations and the original Witnesses, [collect
 
 [At a shift change](docs/项目源文件/RUNBOOK.md#换班后核对原件), compare the previous receipt with the files on hand. You can see which originals were recorded earlier but are missing now. Only files presented this time count toward completion.
 
+[Retest decisions across versions](docs/项目源文件/RUNBOOK.md#用历史调查复测多版判断). Two tools may both flag four operations while disagreeing on which ones need review. Rebuild the case from its originals to identify missed holds, unnecessary holds, changed reasons and gaps in group coverage.
+
 Open the [standalone demo](demo/rpf-133/index.html) in a local browser and select A, B, and C. Each case starts with the same timeout.
 
 | Case | What was known at the decision | Result |

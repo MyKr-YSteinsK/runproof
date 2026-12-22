@@ -19,7 +19,7 @@ from unittest.mock import patch
 from uuid import uuid4
 
 from integrations.openjiuwen import (
-    review_sessions, session_batches, session_practice, session_resend, session_scope, supplement_session,
+    review_sessions, session_batches, session_practice, session_regression, session_resend, session_scope, supplement_session,
 )
 from runtime.runproof_runtime.effectwitness import (
     competition_agent_investigate, competition_agent_owner_check, competition_agent_session,
@@ -514,6 +514,107 @@ class SessionReviewTests(unittest.TestCase):
             self.assertEqual(result["prepared"][0]["sha256"], sha256((holder / original).read_bytes()).hexdigest())
             batches.append((target, result["batch_sha256"]))
         return (incoming, line, request), batches
+
+    def regression_case(self, conflict=False):
+        sender, lines, local = self.resend_setup()
+        folder = shutil.copytree(sender / "full", local / "case")
+
+        def change(report):
+            if conflict:
+                session = report["session"]
+                session.update(status="RUNNING", events=session["events"][:1], rounds=[])
+            else:
+                report["readings"][0].update(error="TARGET_UNREADABLE", snapshot=None)
+
+        source = json.loads((folder / "a-report.json").read_bytes())
+        (folder / "adverse.json").write_bytes(canonical(revised(source, change)))
+        files = {p.name: (p, sha256(p.read_bytes()).hexdigest()) for p in folder.iterdir()
+                 if p.name not in ("scope.json", "before.json", "review.json")}
+        updated = session_practice._list(files, files)
+        (folder / "review.json").write_bytes(updated)
+        pins = lines["full"].split()
+        pins[1] = "review=" + sha256(updated).hexdigest()
+        return folder, " ".join(pins), local
+
+    def test_regression_checks_equal_totals_and_reasons_across_versions(self):
+        folder, pins, local = self.regression_case()
+        before = owner_file_facts(folder)
+        expected = session_regression.rebuild(folder, pins)
+        wrong = deepcopy(expected)
+        bad, = [r for r in wrong["operations"] if r["manual"]]
+        good = next(r for r in wrong["operations"] if not r["manual"])
+        self.assertEqual(bad["reasons"], ["CHECK_TARGET", "RECONCILE_READINGS"])
+        bad["manual"], good["manual"] = False, True
+        partial = deepcopy(expected)
+        next(r for r in partial["operations"] if r["manual"])["reasons"].remove("CHECK_TARGET")
+        expected["operations"].reverse()
+        answers = [self.save(f"v{i}", canonical(item))[1:]
+                   for i, item in enumerate([wrong, partial, expected])]
+        result = session_regression.check(folder, pins, answers)
+        self.assertEqual((result["status"], result["latest"]), ("DIFFERENCES", "MATCH"))
+        first, second, third = result["versions"]
+        self.assertEqual([v["manual_count"] for v in result["versions"]], [1, 1, 1])
+        self.assertEqual({r["code"] for r in first["findings"]}, {"MISSED_HOLD", "EXTRA_HOLD"})
+        self.assertEqual(second["resolved"], first["findings"])
+        self.assertEqual(second["introduced"][0]["reason"], "CHECK_TARGET")
+        self.assertEqual(third["resolved"], second["introduced"])
+        self.assertIn("漏拦", session_regression.summary(result, True))
+        self.assertIn("Resolved 2", session_regression.summary(result, False))
+        self.assertEqual(owner_file_facts(folder), before)
+
+    def test_regression_keeps_group_only_holds_distinct_from_grading(self):
+        sender, lines, local = self.resend_setup()
+        for name, line in lines.items():
+            expected = session_regression.rebuild(sender / name, line)
+            self.assertFalse(any(row["manual"] for row in expected["operations"]))
+            self.assertEqual(expected["group"]["manual"], name != "full")
+            self.assertEqual("SCOPE_INCOMPLETE" in expected["group"]["reasons"], name in ("absent", "both"))
+            self.assertEqual("OMITTED_ORIGINALS" in expected["group"]["reasons"], name in ("lost", "both"))
+            correct = self.save(name, canonical(expected))[1:]
+            self.assertEqual(session_regression.check(sender / name, line, [correct])["status"], "MATCH")
+            expected["group"]["manual"] = name == "full"
+            wrong = self.save("wrong-" + name, canonical(expected))[1:]
+            row, = session_regression.check(sender / name, line, [wrong])["versions"][0]["findings"]
+            self.assertEqual((row["operation"], row["code"]), ("GROUP", "EXTRA_HOLD" if name == "full" else "MISSED_HOLD"))
+
+    def test_regression_separates_same_operation_on_different_records(self):
+        folder, line, local = self.regression_case(conflict=True)
+        answer = session_regression.rebuild(folder, line)
+        conflicts = [r for r in answer["operations"] if "SEPARATE_RECORDS" in r["reasons"]]
+        self.assertEqual(len(conflicts), 4)
+        selected = conflicts[-1]
+        selected["manual"] = False
+        candidate = self.save("wrong", canonical(answer))[1:]
+        issue, = session_regression.check(folder, line, [candidate])["versions"][0]["findings"]
+        self.assertEqual(issue["record_sha256"], selected["record_sha256"])
+        self.assertEqual(issue["operation"], selected["operation"])
+
+    def test_regression_rejects_ambiguous_answers_and_wrong_inputs(self):
+        sender, lines, local = self.resend_setup()
+        folder, line = sender / "full", lines["full"]
+        expected = session_regression.rebuild(folder, line)
+        rows = expected["operations"]
+        valid = self.save("good", canonical(expected))[1:]
+        for changes in [{"scope": "0" * 64}, {"operations": rows[:-1]}, {"operations": rows[:-1] + rows[:1]},
+                        {"group": {"manual": 0, "reasons": []}}, {"other": False},
+                        {"group": {"manual": True, "reasons": ["OPERATION_HOLDS"] * 2}},
+                        {"group": {"manual": True, "reasons": ["AUTHORIZE_RETRY"]}}]:
+            with self.assertRaisesRegex(ValueError, "INVALID_SESSION_DECISIONS"):
+                session_regression._parse(canonical(expected | changes), expected)
+        template = session_regression.rebuild(folder, line, blank=True)
+        for raw in (canonical(template), b'{"scope":"fake",' + canonical(expected)[1:]):
+            with self.assertRaisesRegex(ValueError, "INVALID_SESSION_DECISIONS"):
+                session_regression._parse(raw, expected)
+        for count in (0, 13):
+            with self.assertRaisesRegex(ValueError, "COUNT_OUT_OF_RANGE"):
+                session_regression.check(folder, line, [valid] * count)
+        with self.assertRaisesRegex(ValueError, "ANSWER_2_.*DIGEST_MISMATCH"):
+            session_regression.check(folder, line, [valid, (valid[0], "0" * 64)])
+        with self.assertRaisesRegex(ValueError, "ANSWER_1_INVALID"):
+            session_regression.check(sender / "lost", lines["lost"], [valid])
+        (folder / "a-export.json").write_bytes(b"wrong")
+        with self.assertRaises(review_sessions.FolderMismatch):
+            session_regression.check(folder, line, [valid])
 
     def test_shift_differentiates_new_missing_and_retained_across_three_shifts(self):
         sender, lines, local = self.resend_setup()

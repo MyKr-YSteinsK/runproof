@@ -2,9 +2,9 @@
 
 **五个工具都同意，仍可能一起漏掉两笔。** 选 [CHECKOUT-71 的「少一批」](../项目源文件/RUNBOOK.md#核对五路回复)，五份回复只报 2 笔需要人工。补回第 1 批后，一笔保存同时有成功和回滚证据，另一笔复用了旧证据。实际有 4 笔需要人工。先保留原件，暂停有关写入。
 
-2026-12-22 · [RPF-592](https://github.com/MyKr-YSteinsK/runproof/issues/481) 支持[换班后核对原件](../项目源文件/RUNBOOK.md#换班后核对原件)。对照上次进度和当前原件，区分上次有本次未交、两次都缺、本次新增和两次都有。只计本次提交的原件。终端复核后可保存下一班的进度。
+2026-12-22 · [RPF-593](https://github.com/MyKr-YSteinsK/runproof/issues/482) 支持[用历史调查复测多版判断](../项目源文件/RUNBOOK.md#用历史调查复测多版判断)。同一组六笔操作，两版都报四笔待人工，逐笔核对找出一笔漏拦和一笔误拦。新版修复两处后，原有四笔人工待办仍然保留。
 
-本机通过 37 项 Python、437 项 Web、构建和 Chrome 实操。[两份独立源码接续旧记录](../项目源文件/HANDOFF_INDEX.md#换班记录与当前原件)跑了 48 次命令，四组复原结果不变。[本轮主线回执](https://github.com/MyKr-YSteinsK/runproof/issues/481) · [上轮已核对 1,301 项，必需覆盖缺 0](https://github.com/MyKr-YSteinsK/runproof/issues/480#issuecomment-7947930091) · [下一步检查已知问题能否自动复测](UPGRADE_ROADMAP.md)。
+本机通过 41 项 Python、440 项 Web、构建和 Chrome 实操。[两份独立源码复测五组样例](../项目源文件/HANDOFF_INDEX.md#多版处置复测)执行 60 次命令。[本轮主线回执](https://github.com/MyKr-YSteinsK/runproof/issues/482) · [上轮已核对 1,308 项，必需覆盖缺 0](https://github.com/MyKr-YSteinsK/runproof/issues/481#issuecomment-7948564322) · [下一步核对多组事故](UPGRADE_ROADMAP.md)。
 
 [RPF-589](https://github.com/MyKr-YSteinsK/runproof/issues/478#issuecomment-7946067669) 已支持[从源码生成四组调查练习](../项目源文件/RUNBOOK.md#从源码生成四组调查练习)。[产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51024218018) 通过 1,286 项，[Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51024217897) 缺 0 项。
 

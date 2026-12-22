@@ -281,8 +281,35 @@ def _compare(reports, first, second, investigations, witnesses, scope, details):
     return result
 
 
+def hold_actions(row, pair):
+    """Keep the human trace and the regression answer on the same action codes."""
+    if not row["manual"]:
+        return []
+    before, after = pair
+    actions = []
+    if row["record_conflict"]:
+        actions.append("SEPARATE_RECORDS")
+    if row["removed"]:
+        actions.append("RESTORE_OMITTED")
+    blockers = (after or before)[0]["blockers"]
+    if "MISSING_WITNESS" in blockers and not (before and before[0]["witness_sha256"]):
+        actions.append("MISSING_WITNESS")
+    if "MISSING_INVESTIGATION" in blockers and not (before and before[1]["readings"]):
+        actions.append("MISSING_INVESTIGATION")
+    if "SESSION_NOT_COMPLETED" in blockers:
+        actions.append("SESSION_NOT_COMPLETED")
+    readings = [r for item in pair if item for r in item[1]["readings"]]
+    gaps = {gap for reading in readings for gap in reading["gaps"]}
+    if gaps & {"TARGET_UNREADABLE", "TARGET_ABSENT", "SQLITE_WAL_UNSUPPORTED"}:
+        actions.append("CHECK_TARGET")
+    if any(r["effect"] != "COMMITTED" or r["gaps"] for r in readings):
+        actions.append("RECONCILE_READINGS")
+    return actions
+
+
 def _hold_lines(row, pair, label):
     before, after = pair
+    actions = hold_actions(row, pair)
     previous, current = _source_labels(before), _source_labels(after)
     lines = []
     for side, item in ((label("旧版", "Before"), before), (label("新版", "After"), after)):
@@ -290,17 +317,16 @@ def _hold_lines(row, pair, label):
             lines.append(side + " · " + ", ".join(item[0]["blockers"]))
     for pin in sorted(previous.keys() & current.keys()):
         lines.append(label("两版共用", "Shared") + " " + pin + " · " + " · ".join(current[pin]))
-    if row["record_conflict"]:
+    if "SEPARATE_RECORDS" in actions:
         lines.append(label("同号记录冲突。请按执行记录指纹分开核对原账本，禁止合并。",
                            "Conflicting records. Check the original ledger by record digest. Keep them separate."))
-    if row["removed"]:
+    if "RESTORE_OMITTED" in actions:
         lines.append(label("找回标有减号的旧原件，保留旧版疑点。", "Recover the originals marked minus. Keep prior holds open."))
-    blockers = (after or before)[0]["blockers"]
-    if "MISSING_WITNESS" in blockers and not (before and before[0]["witness_sha256"]):
+    if "MISSING_WITNESS" in actions:
         lines.append(label("请保管人补交同一次执行的原凭证。", "Obtain the original Witness for this execution."))
-    if "MISSING_INVESTIGATION" in blockers and not (before and before[1]["readings"]):
+    if "MISSING_INVESTIGATION" in actions:
         lines.append(label("请保管人补交同一记录的调查，先核对原账本。", "Obtain the investigation after checking the original ledger."))
-    if "SESSION_NOT_COMPLETED" in blockers:
+    if "SESSION_NOT_COMPLETED" in actions:
         lines.append(label("会话未完成，保留现场交人工核对。", "Incomplete session. Preserve the records for manual review."))
     readings = [r for item in pair if item for r in item[1]["readings"]]
     for reading in {r["sha256"]: r for r in readings if r["changes"]}.values():
@@ -308,11 +334,10 @@ def _hold_lines(row, pair, label):
                    for key in reading["changes"]]
         lines.append(label("与执行时不同", "Changed since execution") + " · " + " / ".join(changes)
                      + " · " + reading["sha256"])
-    gaps = {gap for reading in readings for gap in reading["gaps"]}
-    if gaps & {"TARGET_UNREADABLE", "TARGET_ABSENT", "SQLITE_WAL_UNSUPPORTED"}:
+    if "CHECK_TARGET" in actions:
         lines.append(label("读回失败。请保管人核对原实例和目标可读性，再单独保存只读调查。",
                            "Readback failed. Check the original instance and target availability, then retain a separate read-only investigation."))
-    if any(r["effect"] != "COMMITTED" or r["gaps"] for r in readings):
+    if "RECONCILE_READINGS" in actions:
         lines.append(label("核对执行时的状态、收据与各次读回。正常读回不能清除旧疑点。",
                            "Compare execution state and receipts with each readback. A clean reading cannot clear a prior concern."))
     return ["  " + line for line in lines]

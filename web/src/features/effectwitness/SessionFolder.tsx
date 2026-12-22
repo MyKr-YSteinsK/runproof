@@ -4,6 +4,7 @@ import { ComparisonResult } from "./SessionComparison";
 import { CopyVerificationCommand } from "./CopyVerificationCommand";
 import { downloadEvidence } from "./evidenceDownload";
 import { SessionBatches } from "./SessionBatches";
+import { SessionRegression } from "./SessionRegression";
 import { receiveSessionFolder, restoreCommand } from "./sessionFolderModel";
 
 export function SessionFolder({ explain }: { explain: (key: string) => string }) {
@@ -94,6 +95,7 @@ export function SessionFolder({ explain }: { explain: (key: string) => string })
       <strong role="status">{l("文件指纹已匹配，仍需离线重算。", "File digests matched. Offline recomputation required.")}</strong>
       <p>{roles.before} · <bdi>{result.before.name}</bdi> → {roles.review} · <bdi>{result.after.name}</bdi>
         {" · "}{roles.scope} · <bdi>{result.scope.name}</bdi></p>
+      <SessionRegression before={result.before.value} after={result.after.value} scope={result.scope.value} explain={explain} />
       <ComparisonResult before={result.before.value} name={result.before.name} after={result.after.value}
         file={result.after} scope={result.scope.value} scopeFile={result.scope} found={result.found} explain={explain} />
     </>}
