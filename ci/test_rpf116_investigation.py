@@ -18,7 +18,7 @@ import unittest
 from unittest.mock import patch
 from uuid import uuid4
 
-from integrations.openjiuwen import session_scope, supplement_session
+from integrations.openjiuwen import review_sessions, session_practice, session_scope, supplement_session
 from runtime.runproof_runtime.effectwitness import (
     competition_agent_investigate, competition_agent_owner_check, competition_agent_session,
     competition_agent_verify as verifier, product_local_session,
@@ -390,6 +390,91 @@ class SessionReviewTests(unittest.TestCase):
         self.assertEqual(proc.returncode, code, proc.stderr[:300] or proc.stdout[:300])
         self.assertFalse(proc.stderr)
         return proc.stdout.decode() if "--summary" in args else json.loads(proc.stdout)
+
+    def practice(self):
+        with (patch.object(product_local_session, "ROOT", self.folder / "sender"),
+              patch("socket.socket", side_effect=AssertionError("practice must run offline"))):
+            return session_practice.generate()
+
+    def test_practice_handoffs_match_explicit_files_without_receiver_ledgers(self):
+        sender, lines = self.practice()
+        original = owner_file_facts(sender)
+        self.assertEqual(set(lines), {"full", "lost", "absent", "both"})
+        for name, code, count, omitted in (("full", 0, 4, 0), ("lost", 2, 4, 1),
+                                           ("absent", 2, 3, 0), ("both", 2, 3, 1)):
+            with self.subTest(name=name):
+                folder = shutil.copytree(sender / name, self.folder / ("接收 " + name))
+                self.assertEqual((folder / "a-export.json").read_bytes(), (folder / "a-report.json").read_bytes() + b"\n")
+                files = []
+                for path in sorted(folder.glob("*-*.json")):
+                    role = "--witness" if path.name.endswith("-witness.json") else "--investigation"
+                    files.extend((role, path, sha256(path.read_bytes()).hexdigest()))
+                before, after, scope = [pair.split("=")[1] for pair in lines[name].split()]
+                reference = self.run_review(code, *files, "--compare-reports", folder / "before.json", before,
+                                            folder / "review.json", after, "--scope", folder / "scope.json", scope)
+                (folder / "a-witness.json").rename(folder / "改名 1.json")
+                facts = owner_file_facts(folder)
+                with (patch("sqlite3.connect", side_effect=AssertionError("ledger opened")),
+                      patch("socket.socket", side_effect=AssertionError("network opened"))):
+                    self.assertEqual(review_sessions.compare_folder(folder, lines[name]), reference)
+                result = self.run_review(code, "--compare-folder", folder, lines[name])
+                self.assertEqual(result, reference)
+                self.assertEqual(result["manual_count"], 0)
+                self.assertEqual((result["coverage"]["after_investigated"], result["coverage"]["missing_both"]),
+                                 (count, 4 - count))
+                self.assertEqual(len(result["removed"]), omitted)
+                self.assertEqual(owner_file_facts(folder), facts)
+        self.assertEqual(owner_file_facts(sender), original)
+
+    def test_folder_rejects_cross_case_pins_and_unbound_originals(self):
+        sender, lines = self.practice()
+        folder = sender / "full"
+        args = ["--compare-folder", folder, lines["full"]]
+        for name in ("lost", "absent", "both"):
+            self.assertEqual(self.run_review(3, "--compare-folder", folder, lines[name])["status"], "REJECTED")
+        path = folder / "a-report.json"
+        path.rename(self.folder / "retained.json")
+        self.assertEqual(self.run_review(3, *args)["reason"], "SESSION_COMPARISON_FILES_MISMATCH")
+        path.write_bytes((self.folder / "retained.json").read_bytes() + b"  ")
+        self.assertEqual(self.run_review(3, *args)["reason"], "SESSION_COMPARISON_FILES_MISMATCH")
+        shutil.copyfile(folder / "a-export.json", path)
+        self.assertEqual(self.run_review(3, *args)["reason"], "SESSION_FOLDER_DUPLICATE")
+        shutil.copyfile(self.folder / "retained.json", path)
+        (folder / "extra.json").write_bytes(b"{}")
+        self.assertEqual(self.run_review(3, *args)["reason"], "SESSION_COMPARISON_FILES_MISMATCH")
+
+    def test_folder_is_flat_bounded_and_never_combines_inputs(self):
+        folder = self.folder / "flat"
+        folder.mkdir()
+        line = f"before={'a' * 64} review={'b' * 64} scope={'c' * 64}"
+        args = ["--compare-folder", folder, line]
+        for invalid in ("", line.replace("b" * 64, "a" * 64), line + " extra"):
+            with self.assertRaisesRegex(ValueError, "THREE_DISTINCT"):
+                review_sessions.compare_folder(folder, invalid)
+        for more in (args, self.a, ["--scope", *self.w[1:]]):
+            self.assertEqual(self.run_review(3, *args, *more)["status"], "REJECTED")
+        (folder / "nested.json").mkdir()
+        self.assertEqual(self.run_review(3, *args)["reason"], "FILE_UNAVAILABLE")
+        (folder / "nested.json").rename(self.folder / "nested")
+        big = folder / "big.json"
+        big.write_bytes(b"x" * (128 * 1024 + 1))
+        with self.assertRaisesRegex(ValueError, "INVALID_SIZE"):
+            review_sessions.compare_folder(folder, line)
+        big.rename(self.folder / "big.json")
+        for index in range(36):
+            (folder / f"{index}.json").write_bytes(str(index).encode())
+        with self.assertRaisesRegex(ValueError, "TOO_MANY"):
+            review_sessions.compare_folder(folder, line)
+
+    def test_practice_keeps_existing_directories_and_rejects_collisions(self):
+        with patch.object(session_practice, "uuid4", return_value=uuid4()):
+            first, _ = self.practice()
+            facts = owner_file_facts(first)
+            with self.assertRaises(FileExistsError):
+                self.practice()
+        second, _ = self.practice()
+        self.assertNotEqual(first, second)
+        self.assertEqual(owner_file_facts(first), facts)
 
     def report(self, name, code, *sources):
         target = self.folder / (name + ".json")

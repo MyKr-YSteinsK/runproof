@@ -6,6 +6,7 @@ from hashlib import sha256
 import json
 from pathlib import Path
 import sys
+from typing import NamedTuple
 
 from integrations.jiuwenswarm.saved_request import check_saved_artifact
 from integrations.jiuwenswarm.saved_files import SHA256
@@ -15,6 +16,7 @@ from runtime.runproof_runtime.effectwitness.competition_agent_verify_file import
 from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical, digest, strict
 
 from .batch_report import MAX_BYTES, read_report, save_report
+from .session_folder import locate
 from .session_scope import coverage
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -91,30 +93,36 @@ def _review(groups):
             "status": "MANUAL_REVIEW_REQUIRED" if pending else "SAVED_REVIEWS_CHECKED"}
 
 
+class _Selection(NamedTuple):
+    raw: bytes
+    pins: set[str]
+    witnesses: set[str]
+
+
 def _selection(path, expected):
     """Read only membership hints until all bytes have been independently rebuilt."""
     raw = read_report(Path(path), expected.lower())
     try:
         records = strict(raw)["records"]
-        pins = set()
+        pins, witnesses = set(), set()
         for record in records:
             if record["witness_sha256"] is not None:
-                pins.add(record["witness_sha256"])
+                witnesses.add(record["witness_sha256"])
             pins.update(r["sha256"] for r in record["operations"][0]["readings"])
+        pins.update(witnesses)
         if not 1 <= len(pins) <= MAX_FILES or not all(SHA256.fullmatch(p) for p in pins):
             raise ValueError
     except (ValueError, TypeError, IndexError, KeyError, RecursionError, OverflowError) as exc:
         raise ValueError("INVALID_SESSION_REPORT") from exc
-    return raw, pins
+    return _Selection(raw, pins, witnesses)
 
 
 def _rebuild(selection, investigations, witnesses, side):
-    raw, pins = selection
-    reports = [item for item in investigations if item[1].lower() in pins]
-    proofs = [item for item in witnesses if item[1].lower() in pins]
+    reports = [item for item in investigations if item[1].lower() in selection.pins]
+    proofs = [item for item in witnesses if item[1].lower() in selection.pins]
     groups = _collect(reports, proofs)
     result = _review(groups)
-    if canonical(result) + b"\n" != raw:
+    if canonical(result) + b"\n" != selection.raw:
         raise ValueError(side + "_SESSION_REPORT_MISMATCH")
     # Keep owner identity local to the comparison, outside the v1 saved projection.
     for row in result["records"]:
@@ -141,8 +149,22 @@ def compare(reports, investigations, witnesses, scope=None, *, details=None):
     if not 1 <= len(investigations) + len(witnesses) <= 2 * MAX_FILES:
         raise ValueError("FILE_COUNT_OUT_OF_RANGE")
     first, second = _selection(*reports[:2]), _selection(*reports[2:])
+    return _compare(reports, first, second, investigations, witnesses, scope, details)
+
+
+def compare_folder(directory, pins, *, details=None):
+    reports, files, scope = locate(directory, pins)
+    first, second = _selection(*reports[:2]), _selection(*reports[2:])
+    witness_pins = first.witnesses | second.witnesses
+    investigations, witnesses = [], []
+    for pin, path in sorted(files.items()):
+        (witnesses if pin in witness_pins else investigations).append((path, pin))
+    return _compare(reports, first, second, investigations, witnesses, scope, details)
+
+
+def _compare(reports, first, second, investigations, witnesses, scope, details):
     supplied = {pin.lower() for _, pin in investigations + witnesses}
-    if supplied != first[1] | second[1]:
+    if supplied != first.pins | second.pins:
         raise ValueError("SESSION_COMPARISON_FILES_MISMATCH")
     before = _rebuild(first, investigations, witnesses, "BEFORE")
     after = _rebuild(second, investigations, witnesses, "AFTER")
@@ -168,11 +190,11 @@ def compare(reports, investigations, witnesses, scope=None, *, details=None):
                      "sources": {pin: (previous.get(pin) or current[pin]) for pin in sorted(added | removed)},
                      "manual": bool(conflict or now or (was and not filled))})
     pending = sum(row["manual"] for row in rows)
-    lost = sorted(first[1] - second[1])
+    lost = sorted(first.pins - second.pins)
     result = {"schema": "runproof.session-comparison/v1", "before_sha256": reports[1].lower(),
               "after_sha256": reports[3].lower(), "before_manual": before["manual_count"],
               "after_manual": after["manual_count"], "manual_count": pending,
-              "added": sorted(second[1] - first[1]), "removed": lost, "operations": rows,
+              "added": sorted(second.pins - first.pins), "removed": lost, "operations": rows,
               "status": "MANUAL_REVIEW_REQUIRED" if pending or lost else "SAVED_REVIEWS_CHECKED"}
     if scope:
         result["coverage"] = coverage(scope, before["records"], after["records"])
@@ -372,6 +394,8 @@ def main(argv=None):
     output.add_argument("--check-report", nargs=2, metavar=("FILE", "SHA256"))
     output.add_argument("--compare-reports", nargs=4, action="append", metavar=("BEFORE", "SHA256", "AFTER", "SHA256"),
                         help="Recompute both lists from their combined originals and compare operations.")
+    output.add_argument("--compare-folder", nargs=2, action="append", metavar=("DIRECTORY", "PINS"),
+                        help="Rebuild a flat handoff with one quoted 'before=… review=… scope=…' line.")
     parser.add_argument("--scope", nargs=2, metavar=("FILE", "SHA256"), action="append",
                         help="Check a comparison against a separately pinned ledger scope.")
     parser.add_argument("--summary", choices=("zh-CN", "en-US"))
@@ -379,16 +403,22 @@ def main(argv=None):
                         help="Show one pending operation after recomputing the entire comparison. Requires --summary.")
     args = parser.parse_args(argv)
     try:
-        if args.trace_hold and (not args.compare_reports or not args.summary or len(args.trace_hold) != 1):
+        comparing = args.compare_reports or args.compare_folder
+        if args.trace_hold and (not comparing or not args.summary or len(args.trace_hold) != 1):
             raise ValueError("EXPECTED_ONE_HOLD_WITH_COMPARISON_SUMMARY")
         if args.scope and (not args.compare_reports or len(args.scope) != 1):
             raise ValueError("EXPECTED_ONE_SCOPE_WITH_COMPARISON")
-        if args.compare_reports:
-            if len(args.compare_reports) != 1:
+        if comparing:
+            if len(comparing) != 1:
                 raise ValueError("EXPECTED_ONE_COMPARISON")
             details = {}
-            result = compare(args.compare_reports[0], args.investigation, args.witness, args.scope[0] if args.scope else None,
-                             details=details)
+            if args.compare_folder:
+                if args.investigation or args.witness:
+                    raise ValueError("SESSION_FOLDER_MIXED_INPUTS")
+                result = compare_folder(*args.compare_folder[0], details=details)
+            else:
+                result = compare(args.compare_reports[0], args.investigation, args.witness,
+                                 args.scope[0] if args.scope else None, details=details)
             trace = args.trace_hold[0] if args.trace_hold else None
             print(comparison_summary(result, args.summary == "zh-CN", details=details, trace=trace)
                   if args.summary else json.dumps(result))
