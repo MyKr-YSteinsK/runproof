@@ -113,7 +113,7 @@ export function examCommand({ pin, replies }: Exam, zh: boolean, refundAudit = f
   if (!isHash(pin) || replies.length > maxAnswers || replies.some(r => !label(r.version) || !isHash(r.hash))) return;
   const grade = replies.length > 0;
   if (refundAudit && !grade) return;
-  const action = refundAudit ? "session_readback audit" : grade ? "session_exam grade" : "session_exam prepare";
+  const action = refundAudit ? "session_readback audit --receipt-rows" : grade ? "session_exam grade" : "session_exam prepare";
   const paths = [
     ["suite", zh ? "登记文件" : "Registry file"],
     ["evidence", zh ? "原件目录 evidence" : "Evidence folder"],

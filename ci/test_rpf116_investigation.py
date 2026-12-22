@@ -769,7 +769,7 @@ class SessionReviewTests(unittest.TestCase):
             session_feedback.retest(*args, first, feedback, revised, output)
         self.assertFalse(output.exists())
 
-    def readback_setup(self):
+    def readback_setup(self, *, receipts=False):
         from ci.rpf595_exam_respondent import respond
 
         root = self.folder / "readback"
@@ -779,7 +779,7 @@ class SessionReviewTests(unittest.TestCase):
         self.enterContext(patch.object(product_local_session, "ROOT", local / "owners"))
         self.enterContext(patch("socket.socket", side_effect=AssertionError("network opened")))
         exercise = local / "exercise"
-        receipt = session_readback.practice(exercise)
+        receipt = session_readback.practice(exercise, receipts=receipts)
         self.assertEqual(len(list((Path(receipt["owner_root"]) / "ledgers").iterdir())), 1)
         self.enterContext(patch("sqlite3.connect", side_effect=AssertionError("reopened ledger")))
         packet = exercise / "packet"
@@ -795,6 +795,86 @@ class SessionReviewTests(unittest.TestCase):
             path.write_bytes(data)
             replies.append((rule, path, sha256(data).hexdigest()))
         return (exercise / "suite.json", receipt["suite_sha256"], exercise / "evidence"), replies, receipt
+
+    def test_receipt_trace_positions_explain_equal_amounts_without_changing_the_grade(self):
+        args, replies, receipt = self.readback_setup(receipts=True)
+        before = owner_file_facts(args[2])
+        legacy = session_readback.audit(*args, replies)
+        result = session_readback.audit(*args, replies, receipt_rows=True)
+        self.assertTrue(legacy["schema"].endswith("/v1"))
+        self.assertTrue(result["schema"].endswith("/v2"))
+        self.assertNotIn(b"receipt_trace", canonical(legacy))
+        self.assertEqual(legacy["grading"], result["grading"])
+        self.assertEqual([v["missed"] for v in result["versions"]], [9, 1, 0])
+        self.assertEqual(len(result["refunds"]), 10)
+        self.assertEqual(len({r["record_sha256"] for r in result["refunds"]}), 1)
+        cases = {}
+        for row in result["refunds"]:
+            name = row["case"]
+            self.assertEqual(len(row["observations"]), 2)
+            expected = receipt["variants"][name]
+            item, = [o for o in row["observations"] if o["sha256"] == expected]
+            self.assertEqual(item["execution"], "25.00 CNY")
+            self.assertEqual(item["order"], "25.00 CNY")
+            self.assertEqual(row["outcomes"][1], "MISSED_HOLD" if name == "wrong" else "MATCH")
+            cases[name] = item["receipt_trace"]["rows"]
+            self.assertTrue(item["receipt_trace"]["available"])
+            self.assertEqual(item["receipts"], ["25.00 CNY"] * len(cases[name]))
+            repeated = [o["receipt_trace"]["same_report_as"] for o in row["observations"]]
+            self.assertEqual(repeated, [None, 1 if name == "export" else None])
+        first = dict(number_first=1, content_first=1, changed=[], unknown=[])
+        self.assertEqual(cases["export"], [first])
+        self.assertEqual(cases["repeat"], [first, first])
+        self.assertEqual(cases["conflict"], [first, dict(first, content_first=2, changed=["order_id"])])
+        self.assertEqual(cases["multi"], [first, dict(first, number_first=2, content_first=2, changed=["receipt_id"])])
+        self.assertEqual(cases["wrong"], [dict(first, changed=["order_id"])])
+        self.assertEqual(cases["different"], [dict(first, changed=["receipt_id"])])
+        self.assertEqual(cases["missing"], [dict(first, number_first=None, unknown=["receipt_id"])])
+        self.assertEqual(cases["blank"], [dict(first, unknown=["order_id"])])
+        self.assertEqual(cases["status"], [dict(first, changed=["status"])])
+        self.assertEqual(cases["absent"], [])
+        zh, en = (session_readback.summary(result, flag) for flag in (True, False))
+        self.assertIn("#2 25.00 CNY · 与 #1 同号但内容不同 · 与执行时不同 · 订单编号", zh)
+        self.assertIn("Same report content as observation 1", en)
+        self.assertIn("No receipts in readback", en)
+        for raw in (canonical(result), zh.encode(), en.encode(), (args[0].parent / "packet/questions.json").read_bytes()):
+            self.assertNotIn(b"synthetic-other-order", raw)
+            self.assertNotIn(b"synthetic-new-receipt", raw)
+        self.assertEqual(before, owner_file_facts(args[2]))
+
+    def test_receipt_trace_never_pairs_missing_ids_or_carries_indices_between_observations(self):
+        from integrations.openjiuwen.receipt_trace import trace
+
+        original = dict(order_id="private", receipt_id="a", amount_minor=2500, currency="CNY",
+                        committed_revision=1, status="COMMITTED")
+        ref = {"receipts": [original]}
+        other = dict(original, extra="private")
+        missing = dict(original, receipt_id=" ")
+        rows = trace(ref, {"receipts": [other, original, original, missing, missing]}, None)["rows"]
+        self.assertEqual([r["number_first"] for r in rows], [1, 1, 1, None, None])
+        self.assertEqual([r["content_first"] for r in rows], [1, 2, 2, 4, 4])
+        self.assertNotIn(b"private", canonical(rows))
+        self.assertEqual(trace(ref, ref, None)["rows"][0]["content_first"], 1)
+        self.assertEqual(trace(None, None, None), dict(same_report_as=None, available=False, rows=[]))
+        invalid = {"receipts": [dict(original, committed_revision=True, amount_minor=True, currency="?")]}
+        self.assertEqual(trace(ref, invalid, None)["rows"][0]["unknown"],
+                         ["committed_revision", "amount_minor", "currency"])
+        for execution in (None, {"receipts": []}, {"receipts": [original, other]}):
+            row = trace(execution, ref, None)["rows"][0]
+            self.assertFalse(row["changed"])
+            self.assertEqual(len(row["unknown"]), 6)
+
+    def test_receipt_trace_rejects_a_changed_original_even_if_amounts_still_match(self):
+        args, replies, _ = self.readback_setup(receipts=True)
+        read = session_readback.read_report
+
+        def swapped(path, pin):
+            if path.name == "conflict.json":
+                path.write_bytes((args[2] / "repeat" / "repeat.json").read_bytes())
+            return read(path, pin)
+
+        with patch.object(session_readback, "read_report", swapped), self.assertRaisesRegex(ValueError, "MISMATCH"):
+            session_readback.audit(*args, replies, receipt_rows=True)
 
     def test_readback_traces_equal_file_counts_and_one_cent_dispute_across_both_selections(self):
         args, replies, receipt = self.readback_setup()

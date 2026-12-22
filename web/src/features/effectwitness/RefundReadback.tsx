@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { CopyVerificationCommand } from "./CopyVerificationCommand";
+import { rowDescription } from "./receiptTrace";
 import { readRefundAudit, type RefundAudit } from "./refundAuditModel";
 import { examCommand, type Exam } from "./sessionSuiteModel";
 
@@ -55,9 +56,18 @@ export function RefundReadback({ exam, zh }: { exam: Exam; zh: boolean }) {
         <summary>{r.case} · {r.id} · {r.outcomes.map((o, i) => result.versions[i].version + " " + labels[o]).join(" · ")}</summary>
         <p>{l("操作", "Operation")} <code>{r.operation}</code> · {l("记录", "Record")} <code>{r.record_sha256}</code></p>
         {!r.observations.length && <p>{l("无调查读回。", "No saved investigation.")}</p>}
-        {r.observations.map(o => <section key={o.sha256}>
-          <strong>{o.selections.map(s => s === "before" ? l("初查", "Before") : l("复查", "Review")).join(" + ")}</strong>
+        {r.observations.map((o, index) => <section key={o.sha256}>
+          <strong>[{index + 1}] {o.selections.map(s => s === "before" ? l("初查", "Before") : l("复查", "Review")).join(" + ")}</strong>
           <p>{l("执行", "Execution")} {o.execution} · {l("订单", "Order")} {o.order} · {l("收据", "Receipts")} {o.receipts.join(" / ") || "?"}</p>
+          {o.receipt_trace ? <>
+            {o.receipt_trace.same_report_as && <p>{l("调查内容相同，参见第 " + o.receipt_trace.same_report_as + " 份",
+              "Same report content as observation " + o.receipt_trace.same_report_as)}</p>}
+            {!o.receipt_trace.available ? <p>{l("无可用读回", "Readback unavailable")}</p>
+              : !o.receipt_trace.rows.length ? <p>{l("读回中没有收据", "No receipts in readback")}</p>
+              : <ul>{o.receipt_trace.rows.map((row, i) => <li key={i}>
+                <strong>#{i + 1} {o.receipts[i]}</strong> · {rowDescription(row, i + 1, zh)}
+              </li>)}</ul>}
+          </> : <p>{l("旧报告不含收据行，请用上方命令重新核对。", "For individual rows, rerun the command above.")}</p>}
           <p>{[o.effect, ...o.gaps, ...o.changes].join(" · ")}</p>
           <p>{l("调查 SHA-256", "Investigation SHA-256")} <code>{o.sha256}</code></p>
         </section>)}

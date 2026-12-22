@@ -2,6 +2,12 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 同额收据逐行复核
+
+[RPF-599](https://github.com/MyKr-YSteinsK/runproof/issues/488) · [金额相同时核对收据行](RUNBOOK.md#金额相同时核对收据行)。一笔合成退款的十种材料中，重复导出不产生待办，其余九种需人工核对。只查材料、只看复查、综合两轮的本机脚本依次漏拦 9、1、0 处。三个数字只反映这套对照。收据行数不能证明退款次数。
+
+修改前的十组对照在本机 `.local/maintenance/20261223-receipt-probe/`。本轮 `.local/rpf-599/` 中，`登记复验/.local/refund-lab/` 是独立练习，`答题复验/` 只有公开材料和标准库程序，`核验复验/.local/audit.json` 是私有逐行报告。见 `acceptance.json` 的 14 条命令、原件保全和拒绝对照，`legacy.log` 的旧版字节复核，`browser.log` 的正反顺序实操，`runbook.log` 与 `receipts.log` 的两套手册练习，以及 `delivery.json` 的交付汇总。
+
 ## 退款分歧与错题核对
 
 [RPF-598](https://github.com/MyKr-YSteinsK/runproof/issues/487) · [从错题追查退款分歧](RUNBOOK.md#从错题追查退款分歧)。同一条合成记录生成四题。原始执行与收据为 25.00 元，模拟调查将订单读回改为 24.99 元。只看材料是否齐全、只看复查和两轮都看的脚本分别漏拦 3、1、0 处。独立答题仅接触题面与空卷，核验目录无业务库。换登记指纹、换答卷、缺件、替换文件、覆盖输出均被拒绝。

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { canonicalJson } from "./canonicalJson";
 import { evidenceSha256 } from "./productLocalApi";
+import { rowDescription, type ReceiptTrace, validTraces } from "./receiptTrace";
 import { readRefundAudit } from "./refundAuditModel";
 import { examCommand, type Exam } from "./sessionSuiteModel";
 
@@ -32,8 +33,52 @@ describe("private refund readback", () => {
     const result = await read(report());
     expect(result.refunds.map(row => row.case)).toEqual(["omitted", "consistent"]);
     expect(result.refunds[0].observations[0].order).toBe("24.99 CNY");
-    expect(examCommand(exam, true, true)).toContain("session_readback audit");
+    expect(examCommand(exam, true, true)).toContain("session_readback audit --receipt-rows");
     expect(examCommand({ ...exam, replies: [] }, true, true)).toBeUndefined();
+  });
+
+  it("reads row-level reports, distinguishes mismatches and refuses silent downgrade", async () => {
+    const data = report();
+    data.schema = "runproof.refund-readback-audit/v2";
+    const trace: ReceiptTrace = { same_report_as: null, available: true, rows: [
+      { number_first: 1, content_first: 1, changed: [], unknown: [] },
+      { number_first: 1, content_first: 2, changed: ["order_id"], unknown: [] },
+    ] };
+    for (const row of data.refunds) {
+      const item = row.observations[0];
+      item.receipts.push("25.00 CNY");
+      Object.assign(item, { receipt_trace: trace });
+    }
+    const result = await read(data);
+    const rows = result.refunds[0].observations[0].receipt_trace!.rows;
+    expect(rowDescription(rows[1], 2, true)).toContain("与 #1 同号但内容不同 · 与执行时不同 · 订单编号");
+    expect(rowDescription(rows[0], 2, false)).toBe("Same content as #1");
+    data.schema = "runproof.refund-readback-audit/v1";
+    await expect(read(data)).rejects.toThrow();
+    data.schema = "runproof.refund-readback-audit/v2";
+    trace.rows[1].content_first = 1;
+    await expect(read(data)).rejects.toThrow();
+    trace.rows[1].content_first = 2;
+    trace.rows[1].number_first = 3;
+    await expect(read(data)).rejects.toThrow();
+    trace.rows[1].number_first = 1;
+    trace.rows[1].unknown = ["order_id"];
+    await expect(read(data)).rejects.toThrow();
+    trace.rows.pop();
+    await expect(read(data)).rejects.toThrow();
+  });
+
+  it("keeps separate exports local to a question and distinguishes unavailable from empty", () => {
+    const obs = report().refunds[0].observations[0];
+    const receipt_trace: ReceiptTrace = { same_report_as: null, available: true, rows: [] };
+    const first = { ...obs, receipts: [], receipt_trace };
+    const copy = { ...first, receipt_trace: { ...receipt_trace, same_report_as: 1 } };
+    expect(validTraces([first, copy], true)).toBe(true);
+    expect(validTraces([copy], true)).toBe(false);
+    expect(validTraces([first, { ...copy, order: "24.99 CNY" }], true)).toBe(false);
+    const unavailable = { ...first, receipt_trace: { ...receipt_trace, available: false } };
+    expect(validTraces([unavailable], true)).toBe(false);
+    expect(validTraces([{ ...unavailable, order: "?" }], true)).toBe(true);
   });
 
   it("rejects stale bindings, ambiguous sources, invalid amounts and inconsistent totals", async () => {

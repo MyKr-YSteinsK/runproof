@@ -1,6 +1,7 @@
 import { isHash, record } from "./batchReportModel";
 import { canonicalJson } from "./canonicalJson";
 import { evidenceSha256 } from "./productLocalApi";
+import { type ReceiptTrace, validTraces } from "./receiptTrace";
 import type { Exam } from "./sessionSuiteModel";
 
 type Outcome = "MISSED_HOLD" | "DIFFERENCES" | "MATCH";
@@ -10,6 +11,7 @@ type Observation = {
   execution: string;
   order: string;
   receipts: string[];
+  receipt_trace?: ReceiptTrace;
   effect: string;
   gaps: string[];
   changes: string[];
@@ -54,14 +56,16 @@ export async function readRefundAudit(file: Blob, digest: string, exam: Exam): P
   if (bytes.byteLength !== file.size || await evidenceSha256(bytes) !== pin) throw Error("AUDIT");
   const raw = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
   const data: unknown = JSON.parse(raw);
-  if (!record(data) || data.schema !== "runproof.refund-readback-audit/v1" || data.suite_sha256 !== exam.pin
+  const detailed = record(data) && data.schema === "runproof.refund-readback-audit/v2";
+  if (!record(data) || (!detailed && data.schema !== "runproof.refund-readback-audit/v1") || data.suite_sha256 !== exam.pin
     || !isHash(data.exam_sha256) || !record(data.grading) || data.grading.exam_sha256 !== data.exam_sha256
     || data.grading.suite_sha256 !== exam.pin || data.grading.schema !== "runproof.session-exam-result/v1"
     || !Array.isArray(data.versions) || data.versions.length !== exam.replies.length
     || !Array.isArray(data.refunds) || data.refunds.length > 16 * 32 || canonicalJson(data) + "\n" !== raw) throw Error("AUDIT");
   const refunds: Refund[] = [];
   for (const row of data.refunds) {
-    if (!refund(row, exam.replies.length) || refunds.some(r => r.id === row.id)) throw Error("AUDIT");
+    if (!refund(row, exam.replies.length) || !validTraces(row.observations, detailed)
+      || refunds.some(r => r.id === row.id)) throw Error("AUDIT");
     refunds.push(row);
   }
   const versions: Version[] = [];

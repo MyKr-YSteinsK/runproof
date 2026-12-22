@@ -60,6 +60,8 @@ If different people hold the investigations and the original Witnesses, [collect
 
 [Trace a missed refund hold](docs/项目源文件/RUNBOOK.md#从错题追查退款分歧). A saved order shows CNY 24.99 against a CNY 25.00 receipt. The review alone looks consistent. Compare the two selections and identify the exact file that still needs investigation.
 
+[Check equal-amount receipts by row](docs/项目源文件/RUNBOOK.md#金额相同时核对收据行). Two CNY 25.00 rows can contain the same receipt or point to different orders. See which field changed without disclosing the other order ID.
+
 [Retest a registered suite](docs/项目源文件/RUNBOOK.md#按登记清单批量复测事故). Register five cases before collecting answers. If only four arrive, the report identifies the missing case and version even when all four answers match.
 
 Open the [standalone demo](demo/rpf-133/index.html) in a local browser and select A, B, and C. Each case starts with the same timeout.

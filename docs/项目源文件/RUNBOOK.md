@@ -18,6 +18,7 @@
 | 收错文件或少了原凭证 | [按缺件单补发和复原](#按缺件单补发和复原) | 只补发缺少的文件，在新目录复核两版清单。 |
 | 没有人单独持有全套原件 | [向多位保管人分批收件](#向多位保管人分批收件) | 追踪新增、重复和仍缺的文件，收齐后合并重算。 |
 | 升级后担心漏掉原有疑点 | [用历史调查复测多版判断](#用历史调查复测多版判断) | 对照每笔操作、整组范围和处置理由，找出新增与修复的偏差。 |
+| 金额相同的两行是否属于同一订单 | [金额相同时核对收据行](#金额相同时核对收据行) | 区分重复导出、行内容重复和同号错单。 |
 | 复查金额正常，为什么还要转人工 | [从错题追查退款分歧](#从错题追查退款分歧) | 找出仍有争议的调查和收据。 |
 | 后卷会不会只是给旧题换了名字 | [换一套题检查记录重合](#换一套题检查记录重合) | 分开首卷、订正和后卷，排除重复会话。 |
 | 怎样让工具重看错题又保留首次成绩 | [只反馈错题位置并复测](#只反馈错题位置并复测) | 按位置区分改对、仍错和新增错题。 |
@@ -1478,9 +1479,12 @@ $v2 = Read-Host '修订卷 reply_sha256'
 
 ```powershell
 $tool = @('-E','-S','-B','-X','utf8','-m','integrations.openjiuwen.session_readback')
-$lab = Join-Path (Get-Location) '.local/refund-lab'
+$receiptCases = $false
+$lab = Join-Path (Get-Location) ($receiptCases ? '.local/receipt-lab' : '.local/refund-lab')
+$options = @()
+if ($receiptCases) { $options += '--receipts' }
 $solver = Join-Path (Get-Location) 'ci/rpf595_exam_respondent.py'
-$created = & $py @tool practice --output $lab
+$created = & $py @tool practice @options --output $lab
 if ($LASTEXITCODE -ne 0) { throw $created }
 $pin = ($created | ConvertFrom-Json).suite_sha256
 $more = @()
@@ -1496,7 +1500,7 @@ foreach ($name in 'presence','review','all') {
     $hash = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
     $more += @('--reply',$name,$path,$hash)
 }
-& $py @tool audit "$lab/suite.json" $pin "$lab/evidence" @more --summary zh-CN --output "$lab/private.json"
+& $py @tool audit "$lab/suite.json" $pin "$lab/evidence" @more --receipt-rows --summary zh-CN --output "$lab/private.json"
 ```
 
 三份答卷中有两份故意答错，因此最后的退出码应为 2。只交全匹配答卷时为 0，材料核验失败等拒绝情形为 3。按退款题位数，忽略读回异常的 `presence` 漏拦 3 处，只看复查的 `review` 漏拦 1 处，同时看两轮的 `all` 漏拦 0 处。它们是本机脚本，四题共用同一条执行记录。
@@ -1511,6 +1515,24 @@ foreach ($name in 'presence','review','all') {
 **在工作台查看。** 按[整卷流程](#给第三方工具发题与批改)选登记和答卷。按上方顺序输入版本名，生成批改命令后展开「从答卷追查退款分歧」。可以复制核对命令重新核验并写入新路径，也可以选上一步的 `private.json`，填入对应终端末行的 SHA-256。打开 `omitted`，按初查指纹找回调查。收据金额逐行列出，问号表示无可用值。网页只显示指纹和版本匹配的报告，独立判断仍需终端核验原件。
 
 对外只发 `packet/` 中的题面和空卷，另行提供可信题面指纹。登记、`receipt.json`、原件、私有报告和上表留给维护者。正式收卷时从独立渠道核对登记和答卷指纹。[隔离验收记录](HANDOFF_INDEX.md#退款分歧与错题核对)
+
+#### 金额相同时核对收据行
+
+在[上面的练习命令](#从错题追查退款分歧)中把 `$receiptCases = $false` 改成 `$receiptCases = $true`，运行整段。它会在新的 `.local/receipt-lab` 目录生成一笔合成退款的十个变体。每道题都保留原 Witness。执行金额和订单金额均为 25.00 元。有收据的行也都是 25.00 元。
+
+先找 `conflict`。第 2 行和第 1 行使用同一编号，内容却不同。对照执行时唯一的收据，第 2 行的订单编号变了。按该调查的 SHA-256 找到原件，核对这笔操作并交人工处理。即使金额相同也要保留分歧。
+
+| 题目 | 如何读结果 |
+| --- | --- |
+| `export` | 两份文件指纹不同，解析后的整份调查相同。只有这题不需拦截。 |
+| `repeat`、`conflict`、`multi` | 一份读回里有两行。依次为内容相同、同号错单、不同编号。 |
+| `wrong` | 初查有一行错单，复查只保留正常文件。不能据此认定已经恢复。 |
+| `different`、`status` | 一行收据，分别更换编号和状态。 |
+| `missing`、`blank`、`absent` | 分别为收据缺号、订单编号空白、读回没有收据。缺值无法核对。没有可用读回时另行提示。 |
+
+预期三份答卷的漏拦数依次为 9、1、0，整批退出 2。网页仍从「从答卷追查退款分歧」进入。方括号标出本题的调查序号，每份调查里的收据从 `#1` 重新编号。编号只在该份读回内分组。报告只列差异字段，不披露另一订单的编号。不能把文件数或行数当成退款次数，不能据此重试。
+
+已有材料也可以在 `session_readback audit` 命令加 `--receipt-rows`，写入全新路径。不加这个选项仍输出原版私有报告，网页能打开两版。[验收记录](HANDOFF_INDEX.md#同额收据逐行复核)
 
 #### 换一套题检查记录重合
 
