@@ -2,6 +2,12 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 多会话调查交接
+
+[操作步骤](RUNBOOK.md#多会话调查交接) · [RPF-583](https://github.com/MyKr-YSteinsK/runproof/issues/472)。本机 `.local/rpf-583/received/` 有一份 `review.json` 和编号 01 至 08 的合成原件。清单 SHA-256 为 `b0281588a136e161d4fa31258915685618975902427dc040850802a9a6877983`，仅适用于这组本机材料。打开清单后选择八份原件，预期匹配 8 份、需人工核对 5 笔。独立重算保持退出 2。
+
+同级任务目录的 `baseline.json` 保存原有入口对照，`received-check.json` 保存接收方实际命令和退出码，`verified.json` 保存改名、补件及反例。原始材料和指纹见 `inputs/`、`pins.json`。浏览器和离线检查见 `browser.log`、`py-main.log`、`py-compat.log`，交付见 `delivery.json` 和 Issue。
+
 ## 多条退款收据
 
 [操作方法](RUNBOOK.md#多条收据如何定位) · [RPF-582](https://github.com/MyKr-YSteinsK/runproof/issues/471)。本机 `.local/rpf-582/` 的 `repeat.json` 与 `conflict.json` 都是两张同号等额收据，后者的第二条指向另一订单。`mixed.json` 同时包含相同、冲突、独立编号及缺号的记录。按 `before-*` 和 `final-*` 对照网页、中文网页和命令输出，汇总见 `compat.json`。

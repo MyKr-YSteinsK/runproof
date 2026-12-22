@@ -96,6 +96,12 @@
 .wb-batch-inputs button { padding: 6px 12px; border: 1px solid #08666b; border-radius: 6px; color: white; background: #08666b; }
 .wb-batch-inputs button:disabled { color: #4d646c; background: #edf4f2; border-color: #c9dbd8; }
 .wb-batch-result { margin-top: 13px; }
+.wb-sessions { overflow-wrap: anywhere; }
+.wb-sessions summary { cursor: pointer; }
+.wb-recompute pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.wb-sessions .wb-batch-inputs { margin: 12px 0; }
+.wb-sessions button { max-width: 100%; overflow-wrap: anywhere; cursor: pointer; }
+.wb-sessions .wb-reading { border-top: 1px solid var(--ew-line); margin-top: 8px; padding-top: 4px; }
 .wb-batch-rows { margin: 9px 0 0; padding: 0; display: grid; gap: 8px; list-style: none; }
 .wb-batch-rows li { min-width: 0; padding: 10px; border: 1px solid var(--ew-line); border-radius: 8px; background: white; }
 .wb-batch-rows p { margin: 5px 0 0; }

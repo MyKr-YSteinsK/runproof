@@ -4,6 +4,7 @@ import { AppShell } from "../../components/AppShell";
 import { useI18n } from "../../i18n";
 import type { RecordedEvidence } from "./recordedEvidence";
 import { SavedBatchReview } from "./SavedBatchReview";
+import { SavedSessionReview } from "./SavedSessionReview";
 import { SavedBatchComparison } from "./SavedBatchComparison";
 import { SeriesDesk } from "./SeriesDesk";
 import { domainFromSearch, evidenceForDomain, loadWorkbenchEvidence, workbenchHref, type Domain } from "./workbenchModel";
@@ -211,6 +212,7 @@ export function WorkbenchPage({ search, restrictedRoute = false }: { search: str
       {!offline && !restrictedRoute && <Link href={workbenchHref("?view=config", domain)}>
         {zh ? "核对 ConfigCenter 保存" : "Check a ConfigCenter save"}</Link>}
       <a href="#wb-scenario">{c.scenario}</a><a href="#wb-trace">{c.trace}</a><a href="#wb-witness">{c.limits}</a>
+      <a href="#wb-sessions">{zh ? "多会话调查交接" : "Session review handoff"}</a>
       <a href="#wb-batch">{zh ? "查看批量复核" : "Open a batch review"}</a>
       <a href="#wb-comparison">{zh ? "查看补件对照" : "Open a batch comparison"}</a>
     </nav>
@@ -232,6 +234,7 @@ export function WorkbenchPage({ search, restrictedRoute = false }: { search: str
     </section>
     <SavedBatchReview />
     <SavedBatchComparison />
+    <SavedSessionReview />
     <WorkbenchEvidence state={state} search={search} />
   </div></AppShell>;
 }

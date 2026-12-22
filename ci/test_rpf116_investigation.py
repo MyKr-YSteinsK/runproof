@@ -361,6 +361,110 @@ def capture(folder):
     print("interrupted", crashed_owner.name, crashed_ident, child, crash["summary"]["domains"][0]["fault"])
 
 
+class SessionReviewTests(unittest.TestCase):
+    def setUp(self):
+        self.folder = Path(self.enterContext(TemporaryDirectory(prefix="review-", dir=ROOT.parent)))
+        self.sample, witness = self.capture()
+        self.a = self.save("normal", canonical(self.sample))
+        self.w = self.save("original", witness, witness=True)
+
+    def capture(self):
+        owner, ident = session()
+        with AgentProduct(owner).open(readonly=True) as reader:
+            record, witness = reader.lookup("id", ident)
+            return reader.investigate(record), witness
+
+    def save(self, name, data, witness=False):
+        path = self.folder / (name + ".json")
+        with path.open("xb") as stream:
+            stream.write(data)
+        return ["--witness" if witness else "--investigation", str(path), sha256(data).hexdigest()]
+
+    def run_review(self, code, *args):
+        proc = subprocess.run([sys.executable, "-E", "-S", "-B", "-X", "utf8", "-m",
+                               "integrations.openjiuwen.review_sessions", *map(str, args)],
+                              capture_output=True, timeout=25)
+        self.assertEqual(proc.returncode, code, proc.stderr[:300] or proc.stdout[:300])
+        self.assertFalse(proc.stderr)
+        return proc.stdout.decode() if "--summary" in args else json.loads(proc.stdout)
+
+    def test_session_review_separates_same_request_and_keeps_conflicting_readbacks(self):
+        other, witness = self.capture()
+        self.assertEqual(other["session"]["request_id"], self.sample["session"]["request_id"])
+        b = self.save("other", canonical(other))
+        bw = self.save("other-witness", witness, witness=True)
+        copy = self.save("renamed", canonical(self.sample))
+
+        def change(report):
+            report["readings"][0]["snapshot"]["receipts"][0]["order_id"] = "PRIVATE"
+
+        wrong = self.save("wrong", canonical(revised(self.sample, change)))
+        before = owner_file_facts(self.folder)
+        ok = self.run_review(0, *self.a, *self.w, *b, *bw)
+        self.assertEqual(ok["review"]["manual_count"], 0)
+        self.assertEqual(ok, self.run_review(0, *bw, *b, *copy, *self.w, *self.a, *bw))
+        result = self.run_review(2, *wrong, *self.w, *b, *bw, *copy, *self.a)
+        self.assertNotIn("PRIVATE", json.dumps(result))
+        self.assertEqual(result, self.run_review(2, *bw, *b, *self.a, *self.w, *wrong))
+        self.assertEqual(len(result["review"]["records"]), 2)
+        pending = [op for record in result["review"]["records"] for op in record["operations"] if op["manual"]]
+        self.assertEqual([op["operation"] for op in pending], [self.sample["readings"][0]["operation"]])
+        self.assertEqual({row["sha256"]: row["changes"] for row in pending[0]["readings"]},
+                         {self.a[2]: [], wrong[2]: ["RECEIPTS"]})
+        self.assertEqual(owner_file_facts(self.folder), before)
+
+    def test_session_review_never_pairs_missing_or_partial_evidence(self):
+        _, other = self.capture()
+        unrelated = self.save("other", other, witness=True)
+        queue = self.run_review(2, *self.a, *unrelated)["review"]
+        self.assertEqual(queue["manual_count"], 4)
+        self.assertEqual(sorted(r["blockers"] for r in queue["records"]),
+                         [["MISSING_INVESTIGATION"], ["MISSING_WITNESS"]])
+
+        def truncate(report):
+            record = report["session"]
+            record.update(status="RUNNING", events=record["events"][:1], rounds=[])
+
+        prefix = self.save("running", canonical(revised(self.sample, truncate)))
+        queue = self.run_review(2, *prefix, *self.a, *self.w)["review"]
+        self.assertEqual(queue["manual_count"], 4)
+        self.assertTrue(all("SESSION_RECORDS_DIFFER" in r["blockers"] for r in queue["records"]))
+        lone, = self.run_review(2, *prefix)["review"]["records"]
+        self.assertEqual(lone["blockers"], ["SESSION_NOT_COMPLETED"])
+        self.assertIsNone(lone["witness_sha256"])
+
+    def test_session_review_recomputes_the_entire_pinned_selection(self):
+        def edit(report):
+            report["readings"][0].update(error="TARGET_UNREADABLE", snapshot=None)
+            report["readings"][1]["snapshot"]["config"].update(release="release-v3", revision=2)
+
+        changed = self.save("changed", canonical(revised(self.sample, edit)))
+        target = self.folder / "saved.json"
+        result = self.run_review(2, *changed, *self.w, "--save-report", target)
+        self.assertEqual(result["review"]["manual_count"], 2)
+        self.assertEqual(sha256(target.read_bytes()).hexdigest(), result["report_sha256"])
+        check = ["--check-report", target, result["report_sha256"]]
+        text = self.run_review(2, *self.w, *changed, *check, "--summary", "zh-CN")
+        for clue in ("REPORT_MATCHED", "TARGET_UNREADABLE", "与执行时不同 · 状态", "不得据此重试"):
+            self.assertIn(clue, text)
+        forged = dict(result["review"], manual_count=0)
+        _, altered, pin = self.save("altered", canonical(forged) + b"\n")
+        before = owner_file_facts(self.folder)
+        for args, error in (
+            ([*self.a, *self.w, *check], "SESSION_REPORT_MISMATCH"),
+            ([*changed, *self.w, *self.a, *check], "SESSION_REPORT_MISMATCH"),
+            ([*changed, *self.w, "--check-report", altered, pin], "SESSION_REPORT_MISMATCH"),
+            ([*changed, *self.w, "--check-report", altered, check[2]], "BATCH_REPORT_DIGEST_MISMATCH"),
+            ([*changed, *self.w, "--save-report", target], "BATCH_REPORT_OUTPUT_EXISTS"),
+            ([*changed, *self.w, "--investigation", self.a[1], changed[2]], "INVESTIGATION_2_WITNESS_DIGEST"),
+            (["--investigation", *self.w[1:]], "INVESTIGATION_1_INVESTIGATION_REQUIRED"),
+            (["--witness", self.folder / "missing.json", self.w[2]], "WITNESS_1_ARTIFACT_MISSING"),
+            (self.a * 33, "FILE_COUNT_OUT_OF_RANGE"),
+        ):
+            self.assertEqual(self.run_review(3, *args), {"status": "REJECTED", "reason": error})
+        self.assertEqual(owner_file_facts(self.folder), before)
+
+
 class InvestigationTests(unittest.TestCase):
     def verify_report(self, report):
         result = verifier.verify(canonical(report))

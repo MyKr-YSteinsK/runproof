@@ -231,7 +231,7 @@ async function browserScratch(task) {
   const buildRelative = relative(local, build);
   assert.ok(buildRelative && !buildRelative.startsWith("..") && !isAbsolute(buildRelative), "the test serves a build under .local");
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
-  assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261", "rpf-576", "rpf-578", "rpf-579", "rpf-580", "rpf-581", "rpf-582",
+  assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261", "rpf-576", "rpf-578", "rpf-579", "rpf-580", "rpf-581", "rpf-582", "rpf-583",
     "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
     "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513", "rpf-516", "rpf-519", "rpf-520", "rpf-521", "rpf-522", "rpf-523", "rpf-524", "rpf-525", "rpf-530", "rpf-532", "rpf-533", "rpf-535", "rpf-539", "rpf-543", "rpf-544", "rpf-545", "rpf-546", "rpf-547", "rpf-551", "rpf-552", "rpf-553", "rpf-554", "rpf-555", "rpf-556", "rpf-557", "rpf-559", "rpf-561", "rpf-562", "rpf-563", "rpf-565", "rpf-569", "rpf-571", "rpf-572"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
@@ -2903,6 +2903,78 @@ test("browser downloads and copied commands preserve same-session evidence ident
     checkedPair, fallbackPair, fallbackWithAnchor, swapped, wrongSecond };
   await writeFile(join(scratch, "result.json"), JSON.stringify({ ...receipt, offline }, null, 2));
   t.diagnostic("RPF-209 " + JSON.stringify(receipt));
+});
+
+test("session handoff matches renamed originals and recomputes pending operations offline", { timeout: 60000 }, async t => {
+  const python = executable("RPF209_PYTHON");
+  const { build, scratch, downloads } = await browserScratch("rpf-583");
+  prepareEvidence(python, scratch, "completed-focus");
+  const sources = await Promise.all(["sender-report", "changed-refund", "other-report", "sender-witness"]
+    .map(name => readEvidence(join(scratch, name + ".json"))));
+  const flags = selection => selection.flatMap(item =>
+    [item.data.readings ? "--investigation" : "--witness", item.file, item.hash]);
+  const verify = args => run(python, ["-E", "-S", "-B", "-X", "utf8", "-m", "integrations.openjiuwen.review_sessions", ...args]);
+  const file = join(scratch, "sessions.json");
+  const saved = verify([...flags([...sources, sources[0]]), "--save-report", file]);
+  assert.equal(saved.exit, 2, saved.stderr || saved.stdout);
+  const review = await readEvidence(file);
+  assert.equal(review.data.manual_count, 3);
+  assert.equal(review.hash, JSON.parse(saved.stdout).report_sha256);
+  const server = await serveFixture(t, build, new Map());
+  const tab = await evidenceBrowser(t, executable("RPF209_BROWSER"), scratch, downloads, server);
+  await tab.page("Page.addScriptToEvaluateOnNewDocument", { source: "localStorage.setItem('runproof.locale','en-US');" });
+  await tab.visit(server.origin + "/effectwitness/workbench#wb-sessions");
+  const shown = text => tab.evaluate("document.querySelector('#wb-sessions')?.innerText.includes(" + JSON.stringify(text) + ")");
+  await until("session review area", () => shown("Session review handoff"));
+  const select = async (selector, files) => {
+    const { root: tree } = await tab.page("DOM.getDocument");
+    const { nodeId } = await tab.page("DOM.querySelector", { nodeId: tree.nodeId, selector: "#wb-sessions " + selector });
+    await tab.page("DOM.setFileInputFiles", { nodeId, files });
+  };
+  const calls = server.requests.length;
+  await select("input[type=file]", [file]);
+  await tab.evaluate("document.querySelector('#wb-sessions input[type=text]').focus();true");
+  await tab.page("Input.insertText", { text: review.hash });
+  await tab.click("#wb-sessions button", "Open operation list");
+  await until("three manual operations", () => shown("Manual review 3 / 4"));
+  assert.ok(await shown("Obtain the original Witness"));
+  await tab.evaluate("document.querySelector('#wb-sessions input[type=checkbox]').click();true");
+  await until("manual rows only", () => tab.evaluate("document.querySelectorAll('#wb-sessions li').length===3"));
+  const renamed = join(scratch, "renamed.json");
+  await cp(sources[1].file, renamed);
+  await select("input[multiple]", [renamed, sources[3].file]);
+  await until("originals matched", () => shown("Matched originals 2 / 4"));
+  assert.equal(await shown("Recompute from originals"), false);
+  await select("input[multiple]", [renamed, sources[0].file, sources[2].file, sources[3].file]);
+  await until("all originals matched", () => shown("Matched originals 4 / 4"));
+  await tab.click("#wb-sessions .wb-recompute summary", "Recompute from originals");
+  const command = await tab.copy("Copy recomputation command", "#wb-sessions .wb-recompute button");
+  await tab.evaluate("document.querySelectorAll('#wb-sessions li details').forEach(d=>d.open=true);true");
+  await tab.page("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
+  assert.ok(await shown("Receipts changed since execution"));
+  assert.equal(await tab.evaluate("document.querySelector('#wb-sessions').scrollWidth<=document.querySelector('#wb-sessions').clientWidth"), true);
+  const filename = sources[1].hash + ".json";
+  const downloaded = await tab.download("Download original · renamed.json", filename, sources[1].bytes, 0, filename, "#wb-sessions li button");
+  await select("input[multiple]", [renamed, file]);
+  await until("mixed files rejected", () => shown("Unlisted"));
+  assert.equal(await shown("Download original"), false);
+  assert.equal(await shown("Copy recomputation command"), false);
+  await tab.click(".locale-switcher button", "中文");
+  await until("localized review", () => shown("需人工核对 3 / 4"));
+  await select("input[type=file]", [renamed]);
+  await until("no stale review", async () => !(await shown("需人工核对 3 / 4")));
+  assert.equal(server.requests.length, calls);
+  await tab.browser.close();
+  await server.close();
+  const copied = verifyCopiedCommand(executable("RPF209_PWSH"), python, { fixtureFolder: scratch },
+    "function Read-Host { param($Prompt) return $fixtureFolder }\n" + command);
+  assert.equal(copied.exit, 2, copied.stderr || copied.stdout);
+  assert.match(copied.stdout, /REPORT_MATCHED/);
+  const replay = verify([...flags([sources[3], sources[2], await readEvidence(downloaded), sources[0]]),
+    "--check-report", file, review.hash, "--summary", "zh-CN"]);
+  assert.equal(replay.exit, 2, replay.stderr || replay.stdout);
+  assert.match(replay.stdout, /REPORT_MATCHED/);
+  for (const item of [...sources, review]) assert.deepEqual(await readFile(item.file), item.bytes);
 });
 
 async function changedReadback(t, domain, conflict = false) {

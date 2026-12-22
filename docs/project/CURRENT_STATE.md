@@ -2,11 +2,11 @@
 
 **五个工具都同意，仍可能一起漏掉两笔。** 选 [CHECKOUT-71 的「少一批」](../项目源文件/RUNBOOK.md#核对五路回复)，五份回复只报 2 笔需要人工。补回第 1 批后，一笔保存同时有成功和回滚证据，另一笔复用了旧证据。实际有 4 笔需要人工。先保留原件，暂停有关写入。
 
-2026-12-22 · [退款调查与交接](../项目源文件/RUNBOOK.md#核对退款金额和币种)可以分开核对订单和单张收据。金额相同也能看出订单编号、状态或修订号与执行时的差异。缺字段时保留未知，多张收据[按原位置核对](../项目源文件/RUNBOOK.md#多条收据如何定位)。遇到冲突先停写，保留原件。
+2026-12-22 · [RPF-583 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/472) 支持[多会话调查交接](../项目源文件/RUNBOOK.md#多会话调查交接)。四次会话共八笔操作。错单收据、配置版本变化和读回失败各一笔，另一个会话缺原凭证，合计五笔待人工。补原凭证后仍有三笔需核对。清单匹配不能授权重试。
 
-[本机复核](../项目源文件/HANDOFF_INDEX.md#多条退款收据)覆盖 18 组调查、144 组中英文展示。18 份机器输出和 90 条命令的退出码保持不变。23 项 Python、411 项 Web、6 条 Chrome 流程和构建通过。小修按提交与验收记录追溯。[下一步](UPGRADE_ROADMAP.md)检查多份会话能否一次找齐待人工核对的操作。
+[本机复核](../项目源文件/HANDOFF_INDEX.md#多会话调查交接)覆盖 12 组交接对照、18 项 Python、415 项 Web、5 条 Chrome 流程和构建。换名、乱序和添加副本后清单一致，删除异常材料或篡改待办数无法通过原清单重算。主线结果见 [#472 交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/472)。[下一步](UPGRADE_ROADMAP.md)核对补件与漏选的区别。
 
-前一基线 [RPF-582](https://github.com/MyKr-YSteinsK/runproof/issues/471#issuecomment-7919625555) 的[产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50847872526/job/156936777754) 通过 1,241 项，[Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50847872729/job/156936775597) 缺 0 项。
+[上一提交](https://github.com/MyKr-YSteinsK/runproof/commit/773fe2b3a436c53cb6afe1761c686accdb7b172b) 已能[核对单张收据归属](../项目源文件/RUNBOOK.md#核对退款金额和币种)。[产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50852530283/job/156953080161) 通过 1,244 项，[Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50852530303/job/156953079437) 缺 0 项。
 
 ## 社区工具
 
