@@ -98,6 +98,7 @@
 .wb-batch-result { margin-top: 13px; }
 .wb-sessions { overflow-wrap: anywhere; }
 .wb-sessions summary { cursor: pointer; }
+.wb-session-folder textarea { display: block; width: 100%; box-sizing: border-box; margin-top: 6px; padding: 8px; border: 1px solid #9abbb7; border-radius: 6px; resize: vertical; overflow-wrap: anywhere; }
 .wb-session-diff { margin: 12px 0; padding: 12px; background: #f1f8f7; border: 1px solid var(--ew-line); border-radius: 8px; }
 .wb-session-diff > summary { font-weight: 650; color: #08565a; }
 .wb-scope, .wb-coverage { padding: 0 12px 6px; border: 1px solid var(--ew-line); border-radius: 8px; background: white; }

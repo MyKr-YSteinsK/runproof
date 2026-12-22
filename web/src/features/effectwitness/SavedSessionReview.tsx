@@ -3,6 +3,7 @@ import { useI18n } from "../../i18n";
 import { downloadEvidence } from "./evidenceDownload";
 import { CopyVerificationCommand } from "./CopyVerificationCommand";
 import { SessionComparison } from "./SessionComparison";
+import { SessionFolder } from "./SessionFolder";
 import { locateOriginals, openSessionReview, sessionCheckCommand, type LocatedFile, type SessionReview } from "./sessionReview";
 
 const explanations = new Map<string, [string, string]>([
@@ -25,6 +26,7 @@ export function SavedSessionReview() {
     const pair = explanations.get(key);
     return pair ? l(...pair) : key;
   };
+  const [folder, setFolder] = useState(false);
   const [file, setFile] = useState<File>();
   const [pin, setPin] = useState("");
   const [report, setReport] = useState<SessionReview>();
@@ -71,6 +73,11 @@ export function SavedSessionReview() {
   const command = report && file && sessionCheckCommand(report, file.name, located, locale === "zh-CN");
   return <section className="wb-panel wb-sessions" id="wb-sessions" aria-labelledby="session-review-title">
     <h2 id="session-review-title">{l("多会话调查交接", "Session review handoff")}</h2>
+    <div className="wb-batch-inputs">
+      <button type="button" onClick={() => { reset(); setFile(undefined); setPin(""); setFolder(!folder); }}>
+        {folder ? l("返回分步核对", "Back to individual files") : l("一次接收补查目录", "Receive a supplement folder")}</button>
+    </div>
+    {folder ? <SessionFolder explain={explain} /> : <>
     <p>{l("选择离线核验生成的清单，填写从可信渠道收到的清单指纹。文件只在本机读取。",
       "Select the offline review and enter its independently trusted digest. Files stay on this device.")}</p>
     <details><summary>{l("如何生成或重算清单", "Create or recompute a review")}</summary>
@@ -128,5 +135,6 @@ export function SavedSessionReview() {
           </details>
         </li>)}</ul>
     </div>}
+    </>}
   </section>;
 }

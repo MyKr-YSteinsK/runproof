@@ -20,12 +20,6 @@ export function SessionComparison({ before, name, explain }: {
   const [found, setFound] = useState(new Map<string, LocatedFile>());
   const [error, setError] = useState<"report" | "files" | "scope">();
   const generation = useRef(0);
-  const diff = after && compareSessions(before, after);
-  const coverage = scope && after && previewCoverage(scope, before, after);
-  const makeCommand = (supplement?: string) => after && file && sessionCheckCommand(before, name, found, locale === "zh-CN",
-    { report: after, name: file.name, scope: scope && scopeFile && { name: scopeFile.name, pin: scope.pin }, supplement });
-  const command = makeCommand();
-
   function reset() {
     generation.current++;
     setAfter(undefined);
@@ -56,27 +50,16 @@ export function SessionComparison({ before, name, explain }: {
     }
   }
   async function match(files: File[]) {
-    if (!diff) return;
+    if (!after) return;
     const id = ++generation.current;
     setFound(new Map());
     setError(undefined);
     try {
-      const result = await locateOriginals(files, diff.hashes, 64);
+      const result = await locateOriginals(files, new Set([...before.hashes, ...after.hashes]), 64);
       if (id === generation.current) setFound(result);
     } catch {
       if (id === generation.current) setError("files");
     }
-  }
-  function state(row?: ReviewRow) {
-    if (!row) return l("未列入", "Absent");
-    if (!row.manual) return l("一致", "Consistent");
-    return l("待人工", "Review");
-  }
-  function evidence(row: ReviewRow, hash: string, title: string) {
-    const reading = row.readings.find(r => r.sha256 === hash);
-    return <p key={hash}>{title} · {reading
-      ? [reading.effect, ...reading.changes, ...reading.gaps].map(explain).join(" · ") : "Witness"}
-      {" · "}<code>{hash}</code> {found.has(hash) && <bdi>{found.get(hash)?.name}</bdi>}</p>;
   }
   return <details className="wb-session-diff">
     <summary>{l("对照新版清单，查明待办变化", "Compare an updated review")}</summary>
@@ -114,7 +97,36 @@ export function SessionComparison({ before, name, explain }: {
     </div>
     {error === "report" && <p role="alert" className="wb-alert">{l("新版清单指纹或内容不符。", "Check the updated digest and contents.")}</p>}
     {error === "scope" && <p role="alert" className="wb-alert">{l("范围文件或指纹不符，请核对独立登记。", "Check the scope file and its independent digest.")}</p>}
-    {after && diff && <>
+    {file && after && <ComparisonResult before={before} name={name} after={after} file={file}
+      scope={scope} scopeFile={scopeFile} found={found} explain={explain} match={match} fileError={error === "files"} />}
+  </details>;
+}
+
+export function ComparisonResult({ before, name, after, file, scope, scopeFile, found, explain, match, fileError }: {
+  before: SessionReview; name: string; after: SessionReview; file: { name: string };
+  scope?: Scope; scopeFile?: { name: string }; found: Map<string, LocatedFile>;
+  explain: (key: string) => string; match?: (files: File[]) => void; fileError?: boolean;
+}) {
+  const { locale } = useI18n();
+  const l = (zh: string, en: string) => locale === "zh-CN" ? zh : en;
+  const diff = compareSessions(before, after);
+  const coverage = scope && previewCoverage(scope, before, after);
+  const makeCommand = (supplement?: string) => sessionCheckCommand(before, name, found, locale === "zh-CN",
+    { report: after, name: file.name, scope: scope && scopeFile && { name: scopeFile.name, pin: scope.pin }, supplement });
+  const command = makeCommand();
+
+  function state(row?: ReviewRow) {
+    if (!row) return l("未列入", "Absent");
+    if (!row.manual) return l("一致", "Consistent");
+    return l("待人工", "Review");
+  }
+  function evidence(row: ReviewRow, hash: string, title: string) {
+    const reading = row.readings.find(r => r.sha256 === hash);
+    return <p key={hash}>{title} · {reading
+      ? [reading.effect, ...reading.changes, ...reading.gaps].map(explain).join(" · ") : "Witness"}
+      {" · "}<code>{hash}</code> {found.has(hash) && <bdi>{found.get(hash)?.name}</bdi>}</p>;
+  }
+  return <>
       {coverage ? <ScopePreview coverage={coverage} />
         : <p role="status">{l("未提供独立登记，调查范围未知。", "Coverage unknown without an independent scope.")}</p>}
       <p role="status"><strong>{l("对照预览待人工", "Review in preview")} {diff.pending}</strong>
@@ -124,11 +136,11 @@ export function SessionComparison({ before, name, explain }: {
         {" · "}{l("新版缺少原件", "Omitted files")} {diff.removed}
         {!!diff.removed && l("。先找回缺少的材料，待办减少不能证明问题已解决。", ". Recover missing files before clearing any hold.")}</p>
       <div className="wb-batch-inputs">
-        <label>{l("一起选择两版原件，共用文件只需一份", "Select originals from both lists, shared files once")}
-          <input type="file" multiple accept=".json" onChange={e => void match(Array.from(e.target.files ?? []))} /></label>
+        {match && <label>{l("一起选择两版原件，共用文件只需一份", "Select originals from both lists, shared files once")}
+          <input type="file" multiple accept=".json" onChange={e => void match(Array.from(e.target.files ?? []))} /></label>}
         <span role="status">{l("两版原件匹配", "Combined originals")} {found.size} / {diff.hashes.size}</span>
       </div>
-      {error === "files" && <p role="alert" className="wb-alert">{l("请重新选择两版原件，排除清单和无关文件。", "Reselect both sets without lists or unrelated files.")}</p>}
+      {fileError && <p role="alert" className="wb-alert">{l("请重新选择两版原件，排除清单和无关文件。", "Reselect both sets without lists or unrelated files.")}</p>}
       {found.size < diff.hashes.size && <details className="wb-unmatched">
         <summary>{l("还要找哪些原件", "Originals still needed")} · {diff.hashes.size - found.size}</summary>
         <p>{l("按指纹找回后，把两版原件一起重新选择。", "Locate by digest, then reselect all originals together.")}</p>
@@ -145,7 +157,7 @@ export function SessionComparison({ before, name, explain }: {
         <p>{l("将两份清单和原件放入同一目录。按上方说明设置 $py，在项目根目录用 PowerShell 7 重算。核对前暂停相关写入。",
           "Keep both lists and originals together. Set $py and run in PowerShell 7 at the project root. Pause disputed writes.")}</p>
         <CopyVerificationCommand key={command} command={command} label={l} copyLabel={l("复制两版重算命令", "Copy comparison command")} />
-        {!!coverage?.missingInvestigations.length && <div className="wb-supplement">
+        {match && !!coverage?.missingInvestigations.length && <div className="wb-supplement">
           <strong>{l("从停写原目录补查", "Collect missing investigations")}</strong>
           <p>{l("仅在持有原账本的机器上执行。先输入两版材料目录，再输入下列实例的停写原目录。命令会只读查询业务数据，在 .local 下新建目录，保留旧证据并生成更新清单。核查覆盖与业务待办分别看，勿重试写入。",
             "Run on the machine with the original ledger. Enter the evidence folder, then the stopped owner directory. This reads business state and saves retained evidence and an updated list under .local. Check coverage and holds separately. Do not retry writes.")}</p>
@@ -176,9 +188,8 @@ export function SessionComparison({ before, name, explain }: {
           {updated && added.map(hash => evidence(updated, hash, l("新增", "Added")))}
           {!removed.length && !added.length && <p>{l("原件未变", "Same originals")}</p>}
         </details></li>)}</ul>
-      <p>{l("以下为旧版清单明细，筛选只作用于旧版。", "The filter below applies only to the baseline list.")}</p>
-    </>}
-  </details>;
+      {match && <p>{l("以下为旧版清单明细，筛选只作用于旧版。", "The filter below applies only to the baseline list.")}</p>}
+  </>;
 }
 
 function ScopePreview({ coverage }: { coverage: ReturnType<typeof previewCoverage> }) {

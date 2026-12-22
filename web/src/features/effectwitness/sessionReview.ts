@@ -125,6 +125,11 @@ export function compareSessions(before: SessionReview, after: SessionReview) {
   };
 }
 
+export function simpleReviewName(file: string) {
+  return /^[\p{L}\p{N}_][\p{L}\p{N} _().-]{0,190}\.json$/u.test(file)
+    && !/^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³]) *\./i.test(file);
+}
+
 // Only literal, unambiguous basenames may enter a copied shell command. Pins come from
 // the trusted review, never from the filenames or from a fresh hash of an unknown file.
 export function sessionCheckCommand(report: SessionReview, name: string, files: Map<string, LocatedFile>, zh: boolean,
@@ -135,8 +140,7 @@ export function sessionCheckCommand(report: SessionReview, name: string, files: 
   const names = new Set<string>();
   const args: string[] = [];
   function argument(file: string | undefined, pin: string) {
-    if (!file || !/^[\p{L}\p{N}_][\p{L}\p{N} _().-]{0,190}\.json$/u.test(file)
-      || names.has(file.toLowerCase())) return;
+    if (!file || !simpleReviewName(file) || names.has(file.toLowerCase())) return;
     names.add(file.toLowerCase());
     return `(Join-Path $reviewFolder '${file}') '${pin}'`;
   }

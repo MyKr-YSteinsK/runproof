@@ -4,7 +4,19 @@
 
 ## 只读补查结果
 
-[操作步骤](RUNBOOK.md#只读补查漏掉的会话) · [RPF-586](https://github.com/MyKr-YSteinsK/runproof/issues/475)。在本机 `.local/rpf-586/` 下选择一组练习。打开该目录的 `before.json` 和 `review.json`，再选择 `scope.json`。其余九个 JSON 一起选作原件。使用两版重算命令即可，无需再次补查。
+[发送方补查](RUNBOOK.md#只读补查漏掉的会话) · [接收方操作](RUNBOOK.md#一次接收补查目录) · [RPF-587](https://github.com/MyKr-YSteinsK/runproof/issues/476)。在工作台点「一次接收补查目录」，选择本机 `.local/rpf-586/` 下的一组练习，粘贴下方对应的一行，再复制两版重算命令。两组各有 12 份文件，无需再次补查。
+
+**正常组** `complete/`
+
+```text
+before=bf324875fef04cff9d9533cba583166a8faf710cc11248822426ac290ec5cf17 review=988bcac726ff9d4454bcb0b0d5111be7ba70b3daa8c8fca1196d4ca457f62233 scope=2dc07b38f7038d98a6fcdbbe29f9fdd356f44964e52d5b24f5437b21bf051a37
+```
+
+**退款读回失败组** `unavailable/`
+
+```text
+before=bf324875fef04cff9d9533cba583166a8faf710cc11248822426ac290ec5cf17 review=9bb5c4434a484735aeea77e4d29c0f5ef59cbed88d94c5f2e76a7d0229034b70 scope=2dc07b38f7038d98a6fcdbbe29f9fdd356f44964e52d5b24f5437b21bf051a37
+```
 
 | 合成练习 | 更新清单 review.json 的 SHA-256 | 复核结果 |
 | --- | --- | --- |

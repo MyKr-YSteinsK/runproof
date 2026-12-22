@@ -3,6 +3,7 @@ import { canonicalJson } from "./canonicalJson";
 import { evidenceSha256 } from "./productLocalApi";
 import { compareSessions, locateOriginals, openSessionReview, sessionCheckCommand } from "./sessionReview";
 import { openSessionScope, previewCoverage } from "./sessionScope";
+import { receiveSessionFolder } from "./sessionFolderModel";
 
 const session = "a".repeat(32);
 const pin = "1".repeat(64);
@@ -29,6 +30,80 @@ async function read(text: string, expected?: string) {
 const encode = (value: unknown) => canonicalJson(value) + "\n";
 
 const registered = { session_id: session, owner_id: "1".repeat(32), record_sha256: "b".repeat(64) };
+
+async function folderSample() {
+  const hash = async (file: File) => evidenceSha256(await file.arrayBuffer());
+  const raw = new File(["reading"], "读回 1.json");
+  const proof = new File(["proof"], "w.json");
+  const list = sample();
+  for (const op of list.records[0].operations) op.readings[0].sha256 = await hash(raw);
+  list.records[0].witness_sha256 = await hash(proof);
+  const updated = new File([encode(list)], "before.json");
+  list.records[0].blockers = ["MISSING_INVESTIGATION"];
+  list.manual_count = 2;
+  for (const op of list.records[0].operations) {
+    op.readings = [];
+    op.manual = true;
+  }
+  const before = new File([encode(list)], "review.json");
+  const assignment = new File([encode({ schema: "runproof.session-scope/v1", records: [registered] })], "range.json");
+  const pins = "before=" + await hash(before) + " review=" + await hash(updated) + " scope=" + await hash(assignment);
+  return { pins, files: [raw, assignment, before, proof, updated], hash };
+}
+
+it("assigns the supplement roles by the independent digest line even when filenames are swapped", async () => {
+  const { pins, files } = await folderSample();
+  const result = await receiveSessionFolder(files, pins);
+  if (!result.ok) throw Error(JSON.stringify(result.problems));
+  expect([result.before.name, result.after.name, result.found.size]).toEqual(["review.json", "before.json", 2]);
+  expect(compareSessions(result.before.value, result.after.value).pending).toBe(1);
+  expect(previewCoverage(result.scope.value, result.before.value, result.after.value).count).toBe(1);
+});
+
+it("lists the missing digest alongside the unlisted or duplicate file without issuing a command", async () => {
+  const { pins, files, hash } = await folderSample();
+  const missing = { reason: "missing", hash: await hash(files[0]), role: "investigation" };
+  const rest = files.slice(1);
+  expect(await receiveSessionFolder(rest, pins)).toEqual({ ok: false, problems: [missing] });
+  const mixed = new File(["other"], files[0].name);
+  expect(await receiveSessionFolder([...rest, mixed], pins)).toEqual({ ok: false,
+    problems: [{ reason: "extra", hash: await hash(mixed), name: mixed.name }, missing] });
+  expect(await receiveSessionFolder([...files, new File([files[0]], "other.json")], pins)).toMatchObject({
+    ok: false, problems: [{ reason: "duplicate" }],
+  });
+});
+
+it("rejects missing and modified trust inputs even if all originals are present", async () => {
+  const { pins, files, hash } = await folderSample();
+  for (const text of ["", pins.slice(1), pins + " " + pins, pins.replace(await hash(files[1]), await hash(files[2]))]) {
+    expect(await receiveSessionFolder(files, text)).toMatchObject({ ok: false, problems: [{ reason: "pins" }] });
+  }
+  for (const [index, role] of [[1, "scope"], [2, "before"], [4, "review"]] as const) {
+    const wrong = pins.replace(await hash(files[index]), pin);
+    const result = await receiveSessionFolder(files, wrong);
+    if (result.ok) throw Error("Accepted incorrect " + role);
+    expect(result.problems).toContainEqual({ reason: "missing", role, hash: pin });
+    expect(result.problems).toContainEqual({ reason: index === 1 ? "extra" : "unknown",
+      hash: await hash(files[index]), name: files[index].name });
+  }
+  const bad = new File(["{}"], "x.json");
+  expect(await receiveSessionFolder([bad, ...files.slice(2)], pins.replace(await hash(files[1]), await hash(bad))))
+    .toMatchObject({ ok: false, problems: [{ reason: "invalid", role: "scope" }, { reason: "missing" }] });
+});
+
+it("bounds folder reads and refuses ambiguous paths, device names and unreadable inputs", async () => {
+  const { pins, files } = await folderSample();
+  const nested = Object.defineProperty(new File(["data"], "child.json"), "webkitRelativePath", { value: "a/b/child.json" });
+  const broken = Object.assign(new File(["x"], "bad.json"), { arrayBuffer: async () => { throw Error(); } });
+  for (const [items, reason] of [
+    [Array(36).fill(broken), "count"], [[nested], "path"], [[broken], "read"], [[new File(["x"], "CON.json")], "name"],
+    [[new File(["x"], "REVIEW.json"), ...files], "name"], [[new File([new Uint8Array(131073)], "big.json")], "size"],
+  ] as const) {
+    const result = await receiveSessionFolder([...items], pins);
+    expect(!result.ok && result.problems[0].reason).toBe(reason);
+  }
+});
+
 const another = { session_id: "c".repeat(32), owner_id: "2".repeat(32), record_sha256: "d".repeat(64) };
 async function scope(records: unknown[], pin?: string) {
   const file = new Blob([encode({ schema: "runproof.session-scope/v1", records })]);

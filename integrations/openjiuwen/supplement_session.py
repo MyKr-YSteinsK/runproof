@@ -150,6 +150,8 @@ def main(argv=None):
         if info["witness_sha256"]:
             print("original-witness.json", info["witness_sha256"])
         print("review.json", result["after_sha256"])
+        print("单独传给接收人的指纹" if zh else "Share this line separately with the recipient")
+        print(f"before={result['before_sha256']} review={result['after_sha256']} scope={result['coverage']['scope_sha256']}")
     else:
         print(json.dumps(result))
     return 2 if result["status"] == "MANUAL_REVIEW_REQUIRED" else 0

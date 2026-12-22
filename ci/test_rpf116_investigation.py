@@ -469,6 +469,18 @@ class SessionReviewTests(unittest.TestCase):
                                  out["coverage"]["scope_sha256"])
         self.assertEqual(replay, {k: v for k, v in out.items() if k != "supplement"})
 
+    def test_supplement_shares_pins_for_the_received_files_in_both_languages(self):
+        self.missing()
+        for locale in ("zh-CN", "en-US"):
+            target = self.folder / locale
+            code, raw, errors, _ = observe_investigation(
+                *self.selection, *self.selector, "--output", target, "--summary", locale,
+                main=supplement_session.main)
+            self.assertEqual((code, errors), (0, ""))
+            line = " ".join(name + "=" + sha256((target / (name + ".json")).read_bytes()).hexdigest()
+                            for name in ("before", "review", "scope"))
+            self.assertEqual(raw.decode("utf-8").splitlines()[-1], line)
+
     def test_supplement_recovers_witness_only_and_holds_unreadable_orders(self):
         owner, data = self.missing(with_proof=True)
         databases = [owner / "ledger.sqlite", data / "order.sqlite", data / "ops.sqlite"]
