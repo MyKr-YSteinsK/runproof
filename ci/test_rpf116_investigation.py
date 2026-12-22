@@ -19,7 +19,7 @@ from unittest.mock import patch
 from uuid import uuid4
 
 from integrations.openjiuwen import (
-    review_sessions, session_batches, session_exam, session_practice, session_regression, session_resend,
+    review_sessions, session_batches, session_exam, session_feedback, session_practice, session_regression, session_resend,
     session_scope, session_suite, supplement_session,
 )
 from runtime.runproof_runtime.effectwitness import (
@@ -667,6 +667,107 @@ class SessionReviewTests(unittest.TestCase):
         (evidence / "full").rename(output.parent / "missing")
         with self.assertRaisesRegex(ValueError, "INCOMPLETE"):
             session_exam.grade(*args, supplied)
+
+    def feedback_setup(self):
+        from ci.rpf595_exam_respondent import respond
+
+        args, folder, digest = self.exam_setup()
+        questions = folder / "questions.json"
+        correct = respond(questions.read_bytes(), (folder / "reply.json").read_bytes())
+        bad = deepcopy(correct)
+        bad["cases"].reverse()
+        for case in bad["cases"]:
+            case["operations"].reverse()
+        slot = next(row for case in bad["cases"] for row in case["operations"] if row["manual"])
+        slot.update(manual=False, reasons=[])
+        first = self.reply_file("first", bad)
+        notice = self.folder / "receiver/.local/feedback.json"
+        receipt = session_feedback.issue(*args, first, notice)
+        self.assertEqual(receipt["positions"], 1)
+        return args, (questions, digest), first, (notice, receipt["feedback_sha256"]), correct, slot["id"]
+
+    def reply_file(self, name, value):
+        path = self.folder / "receiver/.local" / (name + ".json")
+        data = canonical(value)
+        with path.open("xb") as stream:
+            stream.write(data)
+        return path, sha256(data).hexdigest()
+
+    def test_feedback_groups_errors_by_location_and_finds_reordered_answers(self):
+        args, public, first, feedback, correct, key = self.feedback_setup()
+        notice = json.loads(feedback[0].read_bytes())
+        self.assertEqual(notice, {"schema": "runproof.session-feedback/v1", "exam_sha256": public[1],
+                                  "first_sha256": first[1], "positions": [key]})
+        loc, = session_feedback.locate(*public, first, feedback)["positions"]
+        self.assertNotEqual(loc["question"], loc["answer"])
+        for (file, _), pointer in [(public, loc["question"]), (first, loc["answer"])]:
+            _, _, i, _, j = pointer.split("/")
+            self.assertEqual(json.loads(file.read_bytes())["cases"][int(i)]["operations"][int(j)]["id"], key)
+        output = first[0].parent / "private.json"
+        result = session_feedback.retest(*args, first, feedback, self.reply_file("correct", correct), output)
+        self.assertEqual(result["corrected"], [key])
+        self.assertEqual((result["first"], result["revision"]), ("DIFFERENCES", "MATCH"))
+        self.assertIn("改对 1", session_feedback.summary(result, True))
+        self.assertEqual(sha256(output.read_bytes()).hexdigest(), result["report_sha256"])
+        self.assertGreaterEqual(json.loads(output.read_bytes())["grading"]["versions"][1]["resolved"], 2)
+        with self.assertRaisesRegex(ValueError, "EXISTS"):
+            session_feedback.issue(*args, first, feedback[0])
+        with self.assertRaisesRegex(ValueError, "NO_CORRECTIONS"):
+            session_feedback.issue(*args, self.reply_file("clean", correct), first[0].parent / "none.json")
+        self.assertFalse((first[0].parent / "none.json").exists())
+
+    def test_feedback_partial_repair_new_group_error_and_unchanged_resubmission(self):
+        args, public, first, feedback, _, key = self.feedback_setup()
+        root = first[0].parent
+        changed = json.loads(first[0].read_bytes())
+        slot = next(s for c in changed["cases"] for s in c["operations"] if s["id"] == key)
+        slot["manual"] = True
+        case = changed["cases"][0]
+        case["group"]["manual"] = not case["group"]["manual"]
+        revised = self.reply_file("part", changed)
+        result = session_feedback.retest(*args, first, feedback, revised, root / "private.json")
+        self.assertEqual(result["still_wrong"], [key])
+        self.assertEqual(result["corrected"], [])
+        self.assertEqual(result["new_errors"], [case["id"]])
+        self.assertEqual(result["revision_wrong"], 2)
+        self.assertIn("Still wrong 1", session_feedback.summary(result, False))
+        both = root / "both.json"
+        receipt = session_feedback.issue(*args, revised, both)
+        loc = session_feedback.locate(*public, revised, (both, receipt["feedback_sha256"]))
+        self.assertEqual({p["kind"] for p in loc["positions"]}, {"GROUP", "OPERATION"})
+        group = next(p for p in loc["positions"] if p["kind"] == "GROUP")
+        self.assertEqual(group["answer"], "/cases/0/group")
+        same = session_feedback.retest(*args, first, feedback, first, root / "same.json")
+        self.assertEqual((same["corrected"], same["still_wrong"], same["new_errors"]), ([], [key], []))
+
+    def test_feedback_rebuild_catches_a_plausible_but_fabricated_position(self):
+        args, public, first, feedback, correct, key = self.feedback_setup()
+        root = first[0].parent
+        output = root / "retest.json"
+        revised = self.reply_file("fixed", correct)
+        fake = json.loads(feedback[0].read_bytes())
+        fake["positions"] = [correct["cases"][0]["id"]]
+        forged = root / "fake.json"
+        forged.write_bytes(canonical(fake) + b"\n")
+        pair = (forged, sha256(forged.read_bytes()).hexdigest())
+        self.assertEqual(session_feedback.locate(*public, first, pair)["status"], "LOCATIONS_ONLY")
+        with self.assertRaisesRegex(ValueError, "FEEDBACK_DIFFERS"):
+            session_feedback.retest(*args, first, pair, revised, output)
+        for positions in ([], [key, key], ["unknown"], [1], [None]):
+            forged.write_bytes(canonical(dict(fake, positions=positions)) + b"\n")
+            with self.assertRaisesRegex(ValueError, "INVALID_OR_UNBOUND"):
+                session_feedback.locate(*public, first, (forged, sha256(forged.read_bytes()).hexdigest()))
+        with self.assertRaisesRegex(ValueError, "UNBOUND"):
+            session_feedback.locate(*public, revised, feedback)
+        with self.assertRaisesRegex(ValueError, "MISMATCH"):
+            session_feedback.retest(*args, first, (feedback[0], "0" * 64), revised, output)
+        correct["cases"].pop()
+        with self.assertRaisesRegex(ValueError, "INVALID_EXAM_REPLY"):
+            session_feedback.retest(*args, first, feedback, self.reply_file("partial", correct), output)
+        (args[2] / "full" / "a-export.json").write_bytes(b"{}")
+        with self.assertRaises(ValueError):
+            session_feedback.retest(*args, first, feedback, revised, output)
+        self.assertFalse(output.exists())
 
     def test_suite_missing_case_or_entire_version_cannot_count_as_pass_or_repair(self):
         args = self.suite_setup()

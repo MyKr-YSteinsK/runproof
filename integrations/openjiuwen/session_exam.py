@@ -99,7 +99,7 @@ def _rebuild(suite, pin, evidence):
     return raw, private
 
 
-def _sheet(raw):
+def blank_sheet(raw):
     exam = strict(raw)
     if (not isinstance(exam, dict) or exam.get("schema") != QUESTIONS or not isinstance(exam.get("cases"), list)
             or not 1 <= len(exam["cases"]) <= session_suite.MAX_CASES):
@@ -127,7 +127,7 @@ def prepare(suite, pin, evidence, output):
     target = new_directory(review_sessions.ROOT, output)
     separate(target, evidence)
     raw, _ = _rebuild(suite, pin, evidence)
-    sheet = _sheet(raw)
+    sheet = blank_sheet(raw)
     with ExitStack() as cleanup:
         target.mkdir(mode=0o700)
         cleanup.callback(target.rmdir)
@@ -145,7 +145,7 @@ def _ordered(rows, template):
     return [indexed[item["id"]] for item in template]
 
 
-def _parse(raw, sheet):
+def parse_reply(raw, sheet):
     location = "HEADER"
     try:
         reply = strict(raw)
@@ -170,11 +170,11 @@ def _parse(raw, sheet):
 
 
 def check(questions, pin, reply):
-    sheet = _sheet(read_report(questions, pin.lower(), maximum=MAX_EXAM))
+    sheet = blank_sheet(read_report(questions, pin.lower(), maximum=MAX_EXAM))
     raw = read_saved_file(reply, MAX_REPLY)
     if len(raw) > MAX_REPLY:
         raise ValueError("REPLY_TOO_LARGE")
-    cases = _parse(raw, sheet)
+    cases = parse_reply(raw, sheet)
     return {"status": "FORMAT_ONLY", "cases": len(cases), "reply_sha256": sha256(raw).hexdigest()}
 
 
@@ -193,11 +193,11 @@ def grade(suite, pin, evidence, replies):
     versions = [version for version, _, _ in replies]
     session_suite.validate_names(versions, session_regression.MAX_ANSWERS)
     raw, private = _rebuild(suite, pin, evidence)
-    sheet = _sheet(raw)
+    sheet = blank_sheet(raw)
     rows, previous = {}, {}
     for version, path, digest in replies:
         try:
-            cases = _parse(read_report(Path(path), digest.lower(), maximum=MAX_REPLY), sheet)
+            cases = parse_reply(read_report(Path(path), digest.lower(), maximum=MAX_REPLY), sheet)
         except ValueError as exc:
             raise ValueError(f"REPLY_{version}_{exc}") from exc
         for case in cases:

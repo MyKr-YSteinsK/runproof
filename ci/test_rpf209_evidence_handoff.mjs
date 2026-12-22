@@ -232,7 +232,7 @@ async function browserScratch(task) {
   assert.ok(buildRelative && !buildRelative.startsWith("..") && !isAbsolute(buildRelative), "the test serves a build under .local");
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
   assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261", "rpf-576", "rpf-578", "rpf-579", "rpf-580", "rpf-581", "rpf-582", "rpf-583", "rpf-584", "rpf-585", "rpf-586", "rpf-587", "rpf-588", "rpf-590", "rpf-591",
-    "rpf-592", "rpf-593", "rpf-594", "rpf-595", "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
+    "rpf-592", "rpf-593", "rpf-594", "rpf-595", "rpf-596", "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
     "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513", "rpf-516", "rpf-519", "rpf-520", "rpf-521", "rpf-522", "rpf-523", "rpf-524", "rpf-525", "rpf-530", "rpf-532", "rpf-533", "rpf-535", "rpf-539", "rpf-543", "rpf-544", "rpf-545", "rpf-546", "rpf-547", "rpf-551", "rpf-552", "rpf-553", "rpf-554", "rpf-555", "rpf-556", "rpf-557", "rpf-559", "rpf-561", "rpf-562", "rpf-563", "rpf-565", "rpf-569", "rpf-571", "rpf-572"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
   await mkdir(scratchParent, { recursive: true });
@@ -3027,6 +3027,23 @@ async function checkSessionSuite({ tab, python, location, received, line, select
   const v1 = join(local, "v1.json"), v2 = join(local, "v2.json");
   await writeFile(v1, JSON.stringify(submitted));
   await writeFile(v2, JSON.stringify(submitted, null, 2));
+  const panel = exam + " .wb-feedback";
+  await type(2, "v2");
+  await select(".wb-exam input[multiple]", [v2]);
+  await tab.click(exam + " button", "生成批改命令");
+  await tab.click(panel + " summary", "仅反馈错题位置");
+  const issue = await tab.copy("复制错题反馈命令", panel + " button");
+  const noticePath = join(local, "feedback positions.json");
+  const issued = invoke(issue, { ...inputs, v2, noticePath });
+  assert.equal(issued.exit, 0, issued.stderr || issued.stdout);
+  const publicBytes = await readFile(noticePath);
+  const notice = JSON.parse(publicBytes);
+  assert.deepEqual(Object.keys(notice).sort(), ["exam_sha256", "first_sha256", "positions", "schema"]);
+  assert.equal(notice.first_sha256, digest(await readFile(v2)));
+  assert.equal(notice.exam_sha256, digest(facts));
+  assert.ok(notice.positions.length && notice.positions.every(id => /^q[a-f0-9]{24}(-[1-9][0-9]*)?$/.test(id)));
+  const anchor = JSON.parse(issued.stdout).feedback_sha256;
+  assert.equal(digest(publicBytes), anchor);
   await type(2, "v2 v1");
   await select(".wb-exam input[multiple]", [v1, v2]);
   await tab.click(exam + " button", "生成批改命令");
@@ -3039,6 +3056,26 @@ async function checkSessionSuite({ tab, python, location, received, line, select
   const report = JSON.parse(await readFile(output, "utf8"));
   assert.deepEqual(report.versions.map(v => v.version), ["v2", "v1"]);
   assert.equal(report.exam_sha256, submitted.exam_sha256);
+  await tab.click(panel + " summary", "按原反馈复测修订卷");
+  assert.equal(await shown("复制错题反馈命令"), false);
+  await type(3, anchor);
+  await until("feedback digest bound", () => shown("复制反馈复测命令"));
+  const retest = await tab.copy("复制反馈复测命令", panel + " button");
+  const privatePath = join(local, "retest report.json");
+  const checked = invoke(retest, { ...inputs, v2, noticePath, v1, privatePath });
+  assert.equal(checked.exit, 2, checked.stderr || checked.stdout);
+  assert.ok(checked.stdout.includes("仍错 " + notice.positions.length), checked.stdout);
+  const comparison = JSON.parse(await readFile(privatePath, "utf8"));
+  assert.deepEqual(comparison.still_wrong, notice.positions);
+  assert.deepEqual(comparison.corrected, []);
+  assert.deepEqual(comparison.new_errors, []);
+  await type(3, "invalid");
+  await until("old retest cleared", async () => !(await shown("复制反馈复测命令")));
+  await writeFile(noticePath, Buffer.concat([publicBytes, Buffer.from("\n")]));
+  const stale = invoke(retest, { ...inputs, v2, noticePath, v1, privatePath: join(local, "must not exist.json") });
+  assert.equal(stale.exit, 3);
+  assert.equal(JSON.parse(stale.stdout).reason, "BATCH_REPORT_DIGEST_MISMATCH");
+  console.log("RPF-596 feedback positions only, unchanged answers retained and stale feedback rejected");
   await writeFile(v1, JSON.stringify(submitted) + "\n");
   const rejected = invoke(grade, { ...inputs, v2, v1, output: join(local, "changed.json") });
   assert.equal(rejected.exit, 3);
@@ -3164,7 +3201,7 @@ async function checkSessionBatches({ tab, python, location, received, line, sele
 
 async function sessionFixture(t) {
   const python = executable("RPF209_PYTHON");
-  const { build, scratch, downloads } = await browserScratch("rpf-595");
+  const { build, scratch, downloads } = await browserScratch("rpf-596");
   const capabilities = prepareEvidence(python, scratch, "completed-scope");
   const scope = await readEvidence(join(scratch, "scope.json"));
   const sources = await Promise.all(["sender-report", "changed-refund", "other-report", "sender-witness"]
@@ -3208,7 +3245,7 @@ async function sessionRuntime(python, scratch) {
   const { location, ownerRoot, owner } = await stoppedEvidenceRuntime(python, scratch);
   for (const module of ["openjiuwen/batch_report", "openjiuwen/session_scope", "openjiuwen/review_sessions",
     "openjiuwen/session_folder", "openjiuwen/session_resend", "openjiuwen/session_batches", "openjiuwen/session_regression",
-    "openjiuwen/session_suite", "openjiuwen/session_exam", "openjiuwen/supplement_session",
+    "openjiuwen/session_suite", "openjiuwen/session_exam", "openjiuwen/session_feedback", "openjiuwen/supplement_session",
     "jiuwenswarm/saved_files", "jiuwenswarm/saved_request"]) {
     const path = "integrations/" + module + ".py";
     await cp(join(root, path), join(location, path));

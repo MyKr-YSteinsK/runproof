@@ -6,7 +6,7 @@ import { groupPreview, openSessionScope, previewCoverage } from "./sessionScope"
 import { receiveSessionFolder, restoreCommand } from "./sessionFolderModel";
 import { batchCommand, batchProgress, compareProgress, openProgress, previewContribution } from "./sessionBatchModel";
 import { blankSheet, changes, previewAnswer, regressionCommand, sessionDecisions } from "./sessionRegressionModel";
-import { examCommand, examInputs, previewSuite, readSuite, suiteCommand } from "./sessionSuiteModel";
+import { examCommand, examInputs, feedbackCommand, previewSuite, readSuite, suiteCommand } from "./sessionSuiteModel";
 
 const session = "a".repeat(32);
 const pin = "1".repeat(64);
@@ -163,6 +163,34 @@ it("pins named whole replies in version order without interpolating paths or acc
     [v1, new File([], "v2.json")], [v1, new File([new Uint8Array(524289)], "v2.json")]]) {
     await expect(examInputs(registry, hash, "v1 v2", files)).rejects.toThrow("REPLIES");
   }
+});
+
+it("keeps the first reply and revision distinct and requires the issued feedback digest", async () => {
+  const { registry, hash } = await suiteFixture();
+  const a = new File(["first"], "old.json"), b = new File(["second"], "new.json");
+  const first = await examInputs(registry, hash, "old", [a]);
+  const feedback = feedbackCommand(first, false)!;
+  expect(feedback).toContain("session_feedback issue");
+  expect(feedback).toContain("--first $first '" + first.replies[0].hash + "'");
+  expect(feedback).not.toContain("--revision");
+  const pair = await examInputs(registry, hash, "old new", [b, a]);
+  expect(feedbackCommand(pair, true)).toBeUndefined();
+  const pin = "cd".repeat(32);
+  const retest = feedbackCommand(pair, true, pin.toUpperCase())!;
+  expect(retest).toContain("session_feedback retest");
+  expect(retest).toContain("--first $first '" + first.replies[0].hash + "'");
+  expect(retest).toContain("--feedback $feedback '" + pin + "' --revision $revision '" + pair.replies[1].hash + "'");
+});
+
+it("rejects unbound versions, invalid digests and extra replies in feedback commands", async () => {
+  const { registry, hash } = await suiteFixture();
+  const one = await examInputs(registry, hash, "first", [new File(["a"], "first.json")]);
+  const row = one.replies[0];
+  for (const replies of [[], [row, row], [row, row, row], [{ ...row, version: "x';exit" }], [{ ...row, hash: "bad" }]]) {
+    expect(feedbackCommand({ ...one, replies }, false, hash)).toBeUndefined();
+  }
+  const pair = { ...one, replies: [row, { ...row, version: "new" }] };
+  expect(feedbackCommand(pair, false, hash + "';exit")).toBeUndefined();
 });
 
 it("prepares a blank exam without collecting existing answers or original names", async () => {

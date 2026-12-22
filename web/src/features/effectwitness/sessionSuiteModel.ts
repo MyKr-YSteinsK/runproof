@@ -119,14 +119,38 @@ export function examCommand({ pin, replies }: Exam, zh: boolean) {
     ["output", grade ? (zh ? ".local 下的新报告 JSON 路径" : "New JSON report under .local")
       : (zh ? ".local 下的新发题目录" : "New exam directory under .local")],
   ];
+  return promptPaths(paths, "& $py -E -S -B -X utf8 -m integrations.openjiuwen.session_exam " + (grade ? "grade" : "prepare")
+      + " $suite '" + pin + "' $evidence"
+      + replies.map((r, i) => " --reply " + r.version + " $reply" + i + " '" + r.hash + "'").join("")
+      + " --output $output" + (grade ? " --summary " + (zh ? "zh-CN" : "en-US") : ""));
+}
+
+function promptPaths(paths: string[][], command: string) {
   return [
     ...paths.map(([name, prompt]) => "$" + name + " = Read-Host '" + prompt + "'"),
     "if (" + paths.map(([name]) => "[string]::IsNullOrWhiteSpace($" + name + ")").join(" -or ") + ") { throw 'Paths required' }",
-    "& $py -E -S -B -X utf8 -m integrations.openjiuwen.session_exam " + (grade ? "grade" : "prepare")
-      + " $suite '" + pin + "' $evidence"
-      + replies.map((r, i) => " --reply " + r.version + " $reply" + i + " '" + r.hash + "'").join("")
-      + " --output $output" + (grade ? " --summary " + (zh ? "zh-CN" : "en-US") : ""),
+    command,
   ].join("\n");
+}
+
+export function feedbackCommand({ pin, replies }: Exam, zh: boolean, digest = "") {
+  const [first, revision] = replies;
+  const feedback = digest.trim().toLowerCase();
+  if (!isHash(pin) || !first || replies.length > 2 || replies.some(r => !label(r.version) || !isHash(r.hash))
+    || (revision && (!isHash(feedback) || revision.version === first.version))) return;
+  const paths = [
+    ["suite", zh ? "登记文件" : "Registry file"],
+    ["evidence", zh ? "原件目录 evidence" : "Evidence folder"],
+    ["first", (zh ? "首卷 " : "First reply ") + first.version + ".json"],
+  ];
+  if (revision) paths.push(["feedback", zh ? "原反馈文件" : "Original feedback"],
+    ["revision", (zh ? "修订卷 " : "Revised reply ") + revision.version + ".json"]);
+  paths.push(["output", revision ? (zh ? ".local 下的新私有报告 JSON" : "New private report JSON under .local")
+    : (zh ? ".local 下的新反馈 JSON" : "New feedback JSON under .local")]);
+  return promptPaths(paths, "& $py -E -S -B -X utf8 -m integrations.openjiuwen.session_feedback "
+    + (revision ? "retest" : "issue") + " $suite '" + pin + "' $evidence --first $first '" + first.hash + "'"
+    + (revision ? " --feedback $feedback '" + feedback + "' --revision $revision '" + revision.hash
+      + "' --summary " + (zh ? "zh-CN" : "en-US") : "") + " --output $output");
 }
 
 export async function previewSuite(file: Blob, digest: string, order: string, files: File[]) {

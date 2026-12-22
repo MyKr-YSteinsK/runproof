@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { useI18n } from "../../i18n";
 import { CopyVerificationCommand } from "./CopyVerificationCommand";
-import { examCommand, examInputs, previewSuite, statuses, suiteCommand, type Exam, type Suite } from "./sessionSuiteModel";
+import { examCommand, examInputs, feedbackCommand, previewSuite, statuses, suiteCommand, type Exam, type Suite } from "./sessionSuiteModel";
 import type { Issue } from "./sessionRegressionModel";
 
 export function SessionSuite() {
@@ -146,6 +146,7 @@ function SessionExam({ registry, pin }: { registry?: File; pin: string }) {
       <button type="button" disabled={!ready || !files.length || !order.trim()} onClick={() => build(true)}>
         {l("生成批改命令", "Prepare grading command")}</button>
     </div>
+    <p>{l("只选首卷可生成错题反馈。按首卷、修订卷的顺序选两版可复测。", "Use one reply for feedback or list the original and revision in order for a retest.")}</p>
     {error && <p role="alert" className="wb-alert">{error === "VERSIONS"
       ? l("请输入 1 至 12 个不同的版本名。", "Enter 1 to 12 distinct versions.")
       : error === "REPLIES" ? l("请核对文件名和数量，每版一份非空 JSON，最多 512 KiB。", "Check filenames and count. One nonempty JSON per version, up to 512 KiB.")
@@ -154,8 +155,35 @@ function SessionExam({ registry, pin }: { registry?: File; pin: string }) {
       <p role="status">{l("登记组数", "Registered cases")} {result.count} · {l("网页仅固定所选文件，终端核验。匹配不授权重试。",
         "The browser pins files only. Verify in the terminal. A match never authorizes retry.")}</p>
       {result.replies.map(r => <p key={r.version}>{r.version}.json · <code>{r.hash}</code></p>)}
+      <SessionFeedback key={command} exam={result} zh={zh} />
       <CopyVerificationCommand key={command} command={command} label={l} previewAfterButton
         copyLabel={result.replies.length ? l("复制批改命令", "Copy grading command") : l("复制发题命令", "Copy exam command")} />
     </>}
+  </details>;
+}
+
+function SessionFeedback({ exam, zh }: { exam: Exam; zh: boolean }) {
+  const [digest, setDigest] = useState("");
+  const l = (cn: string, en: string) => zh ? cn : en;
+  const [first, revision] = exam.replies;
+  if (!first || exam.replies.length > 2) return null;
+  const command = feedbackCommand(exam, zh, digest);
+  return <details className="wb-feedback">
+    <summary>{revision ? l("按原反馈复测修订卷", "Retest against original feedback")
+      : l("仅反馈错题位置", "Return incorrect positions only")}</summary>
+    <p>{l("首卷", "First")} · <code>{first.version}.json</code>
+      {revision && <> → {l("修订卷", "Revision")} · <code>{revision.version}.json</code></>}</p>
+    {revision ? <>
+      <p>{l("终端会从原件重算反馈，再统计改对、仍错和新增错题。复测报告仅供维护者保存。",
+        "Rebuild feedback from originals and count corrected, remaining and new errors. Keep this report private.")}</p>
+      <div className="wb-batch-inputs">
+        <label>{l("首次发出反馈时保存的 SHA-256", "SHA-256 saved when feedback was issued")}
+          <input type="text" value={digest} spellCheck={false} onChange={e => setDigest(e.target.value)} /></label>
+      </div>
+      {digest && !command && <p role="alert">{l("请输入 64 位十六进制指纹。", "Enter a 64-character hexadecimal digest.")}</p>}
+    </> : <p>{l("只交付此命令生成的错题文件，另传反馈指纹。不要发送批改报告。复测时依次填写首卷和修订卷版本，选择两份整卷。",
+      "Share only the feedback file from this command and send its digest separately. Keep the grade private. For a retest, select both replies and list the first version before the revision.")}</p>}
+    {command && <CopyVerificationCommand key={command} command={command} label={l} previewAfterButton
+      copyLabel={revision ? l("复制反馈复测命令", "Copy retest command") : l("复制错题反馈命令", "Copy feedback command")} />}
   </details>;
 }
