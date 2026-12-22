@@ -3078,7 +3078,7 @@ test("session handoff matches renamed originals and recomputes pending operation
   t.diagnostic("RPF-585 ledger scope exposed the jointly absent session offline and stale scope was cleared");
   const { location, ownerRoot, owner } = await stoppedEvidenceRuntime(python, scratch);
   for (const module of ["openjiuwen/batch_report", "openjiuwen/session_scope", "openjiuwen/review_sessions",
-    "openjiuwen/supplement_session", "jiuwenswarm/saved_files", "jiuwenswarm/saved_request"]) {
+    "openjiuwen/session_folder", "openjiuwen/supplement_session", "jiuwenswarm/saved_files", "jiuwenswarm/saved_request"]) {
     const path = "integrations/" + module + ".py";
     await cp(join(root, path), join(location, path));
   }
@@ -3115,6 +3115,11 @@ test("session handoff matches renamed originals and recomputes pending operation
   t.diagnostic("RPF-586 copied read-only supplement rejected the wrong owner and kept the unavailable order on hold");
   const line = collected.stdout.split(/\r?\n/).find(row => row.startsWith("before="));
   assert.equal(line, "before=" + omitted.hash + " review=" + recovered.hash + " scope=" + scope.hash);
+  const folderCheck = run(python, ["-E", "-S", "-B", "-X", "utf8", "-m",
+    "integrations.openjiuwen.review_sessions", "--compare-folder", received, line], 15000, location);
+  assert.equal(folderCheck.exit, checked.exit, folderCheck.stderr || folderCheck.stdout);
+  assert.deepEqual(JSON.parse(folderCheck.stdout), outcome);
+  t.diagnostic("RPF-589 copied runtime matched the explicit comparison from a folder and three pins");
   const area = "#wb-sessions .wb-session-folder";
   await tab.click("#wb-sessions button", "一次接收补查目录");
   const enter = async text => {
