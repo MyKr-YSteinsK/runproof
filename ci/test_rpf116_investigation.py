@@ -18,7 +18,7 @@ import unittest
 from unittest.mock import patch
 from uuid import uuid4
 
-from integrations.openjiuwen import session_scope
+from integrations.openjiuwen import session_scope, supplement_session
 from runtime.runproof_runtime.effectwitness import (
     competition_agent_investigate, competition_agent_owner_check, competition_agent_session,
     competition_agent_verify as verifier, product_local_session,
@@ -91,7 +91,7 @@ def observe_owner_diagnostic(*args, main=competition_agent_owner_check.main):
     return {"exit": code, "output": json.loads(output.getvalue()), "connections": connections, "sql": sql}
 
 
-def observe_investigation(*args):
+def observe_investigation(*args, main=competition_agent_investigate.main):
     actual_connect = sqlite3.connect
     connections = []
     errors = StringIO()
@@ -110,7 +110,8 @@ def observe_investigation(*args):
           patch.object(AgentProduct, "run_agent", side_effect=AssertionError("run agent")),
           patch.object(AgentPolicy, "propose", side_effect=AssertionError("policy")),
           redirect_stdout(output), redirect_stderr(errors)):
-        code = competition_agent_investigate.main([str(arg) for arg in args])
+        code = main([str(arg) for arg in args])
+        output.flush()
         return code, output.buffer.getvalue(), errors.getvalue(), connections
 
 
@@ -408,6 +409,118 @@ class SessionReviewTests(unittest.TestCase):
         self.assertTrue(all(s in ("PRAGMA query_only=ON", "BEGIN") or s.startswith("SELECT ") for s in sql))
         self.assertEqual(result["output"]["scope_sha256"], sha256(path.read_bytes()).hexdigest())
         return ["--scope", path, result["output"]["scope_sha256"]]
+
+    def supplement(self, code, target, args, databases=()):
+        result, raw, errors, connections = observe_investigation(
+            *args, "--output", target, main=supplement_session.main)
+        self.assertEqual(result, code, raw[:300])
+        self.assertEqual(errors, "")
+        self.assertEqual([item["uri"] for item in connections], [path.as_uri() + "?mode=ro" for path in databases])
+        for item in connections:
+            self.assertIn("PRAGMA query_only=ON", item["sql"])
+            self.assertFalse(any(line.startswith(("INSERT", "UPDATE", "DELETE")) for line in item["sql"]))
+        output = json.loads(raw)
+        if code == 3:
+            self.assertEqual(set(output), {"status", "reason"})
+            self.assertEqual(output["status"], "REJECTED")
+        return output
+
+    def missing(self, with_proof=False):
+        first = self.last_owner
+        other, proof = self.capture()
+        self.missing_id = other["session"]["session_id"]
+        self.proof = proof
+        self.expected_report = canonical(other)
+        assigned = self.scope("assigned", first, self.last_owner)
+        self.base = self.report("base", 0, *self.a, *self.w)
+        if with_proof:
+            self.proof_file = self.save("only-proof", proof, witness=True)
+        extra = self.proof_file if with_proof else []
+        self.new = self.report("new", 2 if with_proof else 0, *self.a, *self.w, *extra)
+        self.selection = [*self.a, *self.w, *extra, *assigned, "--compare-reports", *self.base, *self.new]
+        owner = self.last_owner[0]
+        self.selector = ["--session", self.missing_id, "--owner", owner]
+        return owner, owner / self.missing_id
+
+    def test_supplement_preserves_omitted_evidence_and_checks_a_missing_session(self):
+        owner, data = self.missing()
+        def unavailable(report):
+            report["readings"][0].update(error="TARGET_UNREADABLE", snapshot=None)
+        bad = self.save("unavailable", canonical(revised(self.sample, unavailable)))
+        old = self.report("disputed", 2, *self.a, *self.w, *bad)
+        selection = [*bad, *self.selection[:-4], *old, *self.new]
+        target = self.folder / "received"
+        before = owner_file_facts(owner)
+        out = self.supplement(2, target, [*selection, *self.selector],
+                              [owner / "ledger.sqlite", data / "order.sqlite", data / "ops.sqlite"])
+        self.assertEqual(owner_file_facts(owner), before)
+        self.assertEqual(out["coverage"]["after_investigated"], 2)
+        self.assertEqual(out["manual_count"], 1)
+        self.assertEqual((target / "original-witness.json").read_bytes(), self.proof)
+        self.assertEqual((target / "supplement.json").read_bytes(), self.expected_report)
+        self.assertEqual((target / "before.json").read_bytes(), Path(self.new[0]).read_bytes())
+        self.assertEqual({sha256(p.read_bytes()).hexdigest() for p in target.glob("investigation-*.json")},
+                         {bad[2], self.a[2]})
+        files = [*bad, *self.a, *self.w, "--investigation", target / "supplement.json",
+                 out["supplement"]["investigation_sha256"], "--witness", target / "original-witness.json",
+                 out["supplement"]["witness_sha256"]]
+        replay = self.run_review(2, *files, "--compare-reports", target / "before.json", self.new[1],
+                                 target / "review.json", out["after_sha256"], "--scope", target / "scope.json",
+                                 out["coverage"]["scope_sha256"])
+        self.assertEqual(replay, {k: v for k, v in out.items() if k != "supplement"})
+
+    def test_supplement_recovers_witness_only_and_holds_unreadable_orders(self):
+        owner, data = self.missing(with_proof=True)
+        databases = [owner / "ledger.sqlite", data / "order.sqlite", data / "ops.sqlite"]
+        args = [*self.selection, *self.selector]
+        clean = self.supplement(0, self.folder / "complete", args, databases)
+        self.assertEqual(clean["manual_count"], 0)
+        with patch.object(OrderPort, "read", side_effect=sqlite3.OperationalError("offline")):
+            held = self.supplement(2, self.folder / "held", args, [databases[0], databases[2]])
+        self.assertEqual(held["coverage"]["after_investigated"], 2)
+        self.assertFalse(held["coverage"]["needs_review"])
+        pending, = [op for op in held["operations"] if op["manual"]]
+        self.assertEqual(pending["operation"], self.missing_id + "-order")
+        self.assertIn("TARGET_UNREADABLE", pending["sources"][held["supplement"]["investigation_sha256"]])
+        self.assertEqual((self.folder / "held/original-witness.json").read_bytes(), self.proof)
+
+    def test_supplement_blocks_earlier_record_wrong_owner_and_invalid_selections_before_readback(self):
+        wrong = self.last_owner[0]
+        owner, _ = self.missing()
+        target = self.folder / "received"
+        args = [*self.selection, *self.selector]
+        mismatch = self.supplement(3, target, [*args[:-1], wrong], [wrong / "ledger.sqlite"])
+        self.assertEqual(mismatch["reason"], "STOPPED_OWNER_UNCONFIRMED")
+        earlier = Path(self.enterContext(TemporaryDirectory(dir=ROOT))) / owner.name
+        shutil.copytree(owner, earlier)
+        with closing(sqlite3.connect(earlier / "ledger.sqlite")) as db, db:
+            record = strict(db.execute("SELECT payload FROM sessions").fetchone()[0])
+            record.update(status="RUNNING", events=record["events"][:1], rounds=[])
+            verify_session(record)
+            db.execute("UPDATE sessions SET payload=?,witness=NULL", (canonical(record),))
+        before = owner_file_facts(earlier)
+        stale = self.supplement(3, target, [*args[:-1], earlier], [earlier / "ledger.sqlite"])
+        self.assertEqual(stale["reason"], "SCOPE_RECORD_CHANGED")
+        self.assertEqual(owner_file_facts(earlier), before)
+        for invalid in (args[3:], [*args, *self.selector], [*args[:2], "0" * 64, *args[3:]],
+                        [*args[:-3], self.sample["session"]["session_id"], *args[-2:]],
+                        [*args[:-3], "0" * 32, *args[-2:]]):
+            self.supplement(3, target, invalid)
+        self.assertFalse(target.exists())
+        self.supplement(3, owner / "unsafe", args)
+        self.supplement(3, self.folder, args)
+
+    def test_supplement_rejects_conflicted_scope_and_incomplete_output(self):
+        owner, data = self.missing()
+        target = self.folder / "received"
+        narrow = self.scope("narrow", self.last_owner)
+        rejected = self.supplement(3, target, [*self.a, *self.w, *narrow, "--compare-reports",
+                                               *self.base, *self.new, *self.selector])
+        self.assertEqual(rejected["reason"], "RECONCILE_SCOPE_FIRST")
+        with patch.object(supplement_session, "review", side_effect=ValueError("INVALID_ARTIFACT")):
+            self.supplement(3, target, [*self.selection, *self.selector],
+                            [owner / "ledger.sqlite", data / "order.sqlite", data / "ops.sqlite"])
+        self.assertFalse(target.exists())
 
     def test_scope_reads_only_bound_ledgers_and_rechecks_exact_selection(self):
         one = self.last_owner

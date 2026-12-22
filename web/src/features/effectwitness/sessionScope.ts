@@ -42,6 +42,8 @@ export function previewCoverage(scope: Scope, before: SessionReview, after: Sess
     list.rows.filter(r => r.domain === "order" && !rows.some(e => r.session === e.session))
       .map(r => ({ session: r.session, record: r.record, index })));
   const count = rows.filter(r => r.after === "INVESTIGATED").length;
+  const conflict = outside.length > 0 || rows.some(r => r.before === "RECORD_DIFFERS" || r.after === "RECORD_DIFFERS");
   return { rows, outside, count, missing: rows.filter(r => r.before === "ABSENT" && r.after === "ABSENT").length,
-    needsReview: count !== rows.length || outside.length > 0 || rows.some(r => r.before === "RECORD_DIFFERS") };
+    needsReview: count !== rows.length || conflict,
+    missingInvestigations: conflict ? [] : rows.filter(r => r.before !== "INVESTIGATED" && r.after !== "INVESTIGATED") };
 }

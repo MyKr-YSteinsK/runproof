@@ -102,6 +102,8 @@
 .wb-session-diff > summary { font-weight: 650; color: #08565a; }
 .wb-scope, .wb-coverage { padding: 0 12px 6px; border: 1px solid var(--ew-line); border-radius: 8px; background: white; }
 .wb-coverage details { border-top: 1px solid var(--ew-line); padding: 8px 0; }
+.wb-supplement { margin: 14px 0; padding: 12px; background: #fff8ea; border: 1px solid #ded3b8; border-radius: 8px; }
+.wb-supplement details { padding: 6px 0; }
 .wb-recompute pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .wb-sessions .wb-batch-inputs { margin: 12px 0; }
 .wb-sessions button { max-width: 100%; overflow-wrap: anywhere; cursor: pointer; }

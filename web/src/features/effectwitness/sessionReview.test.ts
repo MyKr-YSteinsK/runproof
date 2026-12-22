@@ -42,6 +42,7 @@ it("finds a jointly omitted session only with an independently supplied wider sc
   expect([exact.count, exact.missing, exact.needsReview]).toEqual([1, 0, false]);
   expect([wide.count, wide.missing, wide.needsReview]).toEqual([1, 1, true]);
   expect(wide.rows[1].session).toBe(another.session_id);
+  expect(wide.missingInvestigations.map(row => row.session)).toEqual([another.session_id]);
   expect(previewCoverage(await scope([another]), list, list).outside.map(r => r.index)).toEqual([0, 1]);
 });
 
@@ -52,9 +53,31 @@ it("checks complete records and distinguishes a Witness from an investigation", 
     operations: record.operations.map(op => ({ ...op, readings: [], manual: true })) }] }));
   const match = await scope([registered]);
   expect(previewCoverage(match, list, proof).rows[0].after).toBe("WITNESS_ONLY");
+  expect(previewCoverage(match, list, proof).missingInvestigations).toEqual([]);
+  expect(previewCoverage(match, proof, proof).missingInvestigations).toHaveLength(1);
   expect(previewCoverage(match, proof, list).needsReview).toBe(false);
   const changed = await scope([{ ...registered, record_sha256: another.record_sha256 }]);
   expect(previewCoverage(changed, list, list).rows[0].after).toBe("RECORD_DIFFERS");
+  expect(previewCoverage(changed, list, list).missingInvestigations).toEqual([]);
+});
+
+it("offers a separate scoped readback only for gaps without an existing investigation", async () => {
+  const report = await read(encode(sample()));
+  const plan = await scope([registered, another]);
+  const files = new Map([...report.hashes].map(hash => [hash, { name: hash + ".json", bytes: new ArrayBuffer(0) }]));
+  const args = { report, name: "next.json", scope: { name: "scope.json", pin: plan.pin } };
+  const offline = sessionCheckCommand(report, "first.json", files, true, args);
+  expect(offline).not.toContain("--owner");
+  const command = (supplement: string) => sessionCheckCommand(report, "first.json", files, true, { ...args, supplement });
+  const [row] = previewCoverage(plan, report, report).missingInvestigations;
+  for (const text of ["supplement_session", "--session '" + another.session_id + "'", "--owner $stoppedOwner",
+    "--output $supplementDir", "--compare-reports", plan.pin]) expect(command(row.session)).toContain(text);
+  expect(command("bad'")).toBeUndefined();
+  expect(sessionCheckCommand(report, "first.json", files, true,
+    { report, name: "next.json", supplement: row.session })).toBeUndefined();
+  expect(previewCoverage(await scope([another]), report, report).missingInvestigations).toEqual([]);
+  files.delete(witness);
+  expect(command(row.session)).toBeUndefined();
 });
 
 it("rejects ambiguous or altered scope and never interpolates unsafe scope names", async () => {

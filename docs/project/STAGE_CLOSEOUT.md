@@ -80,4 +80,6 @@ RPF-289 及之前的报告、彩排、历史候选和材料索引保留各自身
 
 [多会话调查交接](https://github.com/MyKr-YSteinsK/runproof/issues/472)按操作列出待办。[两版对照](https://github.com/MyKr-YSteinsK/runproof/issues/473)能区分补齐原凭证和漏选整个会话。两份新版都只列三笔待办，从原件重算后，前者保留三笔，后者保留五笔。
 
-[核查范围](https://github.com/MyKr-YSteinsK/runproof/issues/474)从指定的停写账本生成。两版清单都漏掉同一次执行时，原有六笔操作可以没有待办，但按四次登记核对仍只覆盖三次。未提供独立登记时无法判断共同遗漏。下一步见[升级路线](UPGRADE_ROADMAP.md)。跨仓写入、生产运行、参赛提交和发行仍由所有者决定。
+[核查范围](https://github.com/MyKr-YSteinsK/runproof/issues/474)从指定的停写账本生成。两版清单都漏掉同一次执行时，原有六笔操作可以没有待办，但按四次登记核对仍只覆盖三次。未提供独立登记时无法判断共同遗漏。
+
+[只读补查](https://github.com/MyKr-YSteinsK/runproof/issues/475)在读取业务库前核对完整执行记录。同一实例同一会话的较早记录不能替代原登记。补查后即使覆盖 4/4，退款读回失败仍须人工处理。两组材料都可在停服后从原件复核。下一步见[升级路线](UPGRADE_ROADMAP.md)。跨仓写入、生产运行、参赛提交和发行仍由所有者决定。

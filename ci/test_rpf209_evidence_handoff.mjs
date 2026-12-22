@@ -231,7 +231,7 @@ async function browserScratch(task) {
   const buildRelative = relative(local, build);
   assert.ok(buildRelative && !buildRelative.startsWith("..") && !isAbsolute(buildRelative), "the test serves a build under .local");
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
-  assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261", "rpf-576", "rpf-578", "rpf-579", "rpf-580", "rpf-581", "rpf-582", "rpf-583", "rpf-584", "rpf-585",
+  assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261", "rpf-576", "rpf-578", "rpf-579", "rpf-580", "rpf-581", "rpf-582", "rpf-583", "rpf-584", "rpf-585", "rpf-586",
     "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
     "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513", "rpf-516", "rpf-519", "rpf-520", "rpf-521", "rpf-522", "rpf-523", "rpf-524", "rpf-525", "rpf-530", "rpf-532", "rpf-533", "rpf-535", "rpf-539", "rpf-543", "rpf-544", "rpf-545", "rpf-546", "rpf-547", "rpf-551", "rpf-552", "rpf-553", "rpf-554", "rpf-555", "rpf-556", "rpf-557", "rpf-559", "rpf-561", "rpf-562", "rpf-563", "rpf-565", "rpf-569", "rpf-571", "rpf-572"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
@@ -350,11 +350,11 @@ function reportFilename(report) {
   return "investigation-" + report.hash.slice(0, 16) + "-" + report.data.session.session_id + ".json";
 }
 
-function verifyCopiedCommand(pwsh, python, variables, command) {
+function verifyCopiedCommand(pwsh, python, variables, command, cwd = root) {
   const quote = value => "'" + value.replaceAll("'", "''") + "'";
   const assignments = Object.entries({ py: python, ...variables })
     .map(([name, value]) => "$" + name + " = " + (value === null ? "$null" : quote(value)));
-  return runPowerShell(pwsh, [...assignments, command].join("\n"));
+  return runPowerShell(pwsh, [...assignments, command].join("\n"), cwd);
 }
 
 function runPowerShell(pwsh, command, cwd = root) {
@@ -2907,7 +2907,7 @@ test("browser downloads and copied commands preserve same-session evidence ident
 
 test("session handoff matches renamed originals and recomputes pending operations offline", { timeout: 60000 }, async t => {
   const python = executable("RPF209_PYTHON");
-  const { build, scratch, downloads } = await browserScratch("rpf-585");
+  const { build, scratch, downloads } = await browserScratch("rpf-586");
   const capabilities = prepareEvidence(python, scratch, "completed-scope");
   const scope = await readEvidence(join(scratch, "scope.json"));
   const sources = await Promise.all(["sender-report", "changed-refund", "other-report", "sender-witness"]
@@ -3020,18 +3020,26 @@ test("session handoff matches renamed originals and recomputes pending operation
   assert.ok(await shown("Investigated in latest 1/3"));
   assert.ok(await shown(capabilities.absent.latest));
   assert.ok(await shown(capabilities.absent.instance));
+  assert.equal(await shown("Collect missing investigations"), false);
   await select(".wb-session-diff input[multiple]", combined);
   await until("scoped command enabled", () => shown("Combined originals 4 / 4"));
   const scopedCommand = await copyComparison();
   assert.ok(scopedCommand.includes("--scope") && scopedCommand.includes(scope.hash));
+  assert.equal(await tab.evaluate("document.querySelectorAll('#wb-sessions .wb-supplement details').length"), 1);
+  await tab.click(diff + " .wb-supplement summary", "Investigate session · " + capabilities.absent.latest);
+  const recover = await tab.copy("Copy read-only investigation command", diff + " .wb-supplement button");
+  assert.ok(recover.includes("--scope") && recover.includes(scope.hash) && recover.includes(capabilities.absent.latest));
+  assert.ok(!scopedCommand.includes("--owner"));
   await tab.evaluate("document.querySelectorAll('#wb-sessions .wb-session-diff li details').forEach(d=>d.open=true);true");
   assert.equal(await tab.evaluate("document.querySelector('#wb-sessions').scrollWidth<=document.querySelector('#wb-sessions').clientWidth"), true);
   await tab.click(".locale-switcher button", "中文");
   await until("localized review", () => shown("需人工核对 3 / 4"));
   assert.ok(await shown("对照预览待人工 3"));
   assert.ok(await shown("两版均未列入 1"));
+  assert.ok(await shown("复制只读补查命令"));
   await tab.click(diff + " button", "移除范围");
   await until("scope selection cleared", async () => !(await shown("两版均未列入 1")) && !(await shown("复制两版重算命令")));
+  assert.equal(await shown("复制只读补查命令"), false);
   await select("input[type=file]", [renamed]);
   await until("no stale review", async () => !(await shown("需人工核对 3 / 4")));
   assert.equal(await shown("复制两版重算命令"), false);
@@ -3058,6 +3066,43 @@ test("session handoff matches renamed originals and recomputes pending operation
     "Investigated in latest 1/3"]) assert.ok(scoped.stdout.includes(marker), scoped.stdout);
   assert.deepEqual(await readFile(scope.file), scope.bytes);
   t.diagnostic("RPF-585 ledger scope exposed the jointly absent session offline and stale scope was cleared");
+  const { location, ownerRoot, owner } = await stoppedEvidenceRuntime(python, scratch);
+  for (const module of ["openjiuwen/batch_report", "openjiuwen/session_scope", "openjiuwen/review_sessions",
+    "openjiuwen/supplement_session", "jiuwenswarm/saved_files", "jiuwenswarm/saved_request"]) {
+    const path = "integrations/" + module + ".py";
+    await cp(join(root, path), join(location, path));
+  }
+  const stopped = join(ownerRoot, "absent");
+  await cp(join(scratch, "absent"), stopped, { recursive: true });
+  const unavailable = join(stopped, capabilities.absent.latest, "order.sqlite");
+  await writeFile(unavailable, "synthetic unreadable order");
+  const collect = directory => verifyCopiedCommand(executable("RPF209_PWSH"), python,
+    { fixtureFolder: scratch, ledger: directory },
+    "function Read-Host { param($Prompt) if ($Prompt -like 'Stopped owner*') { return $ledger }; return $fixtureFolder }\n" + recover,
+    location);
+  const wrongOwner = collect(owner);
+  assert.equal(wrongOwner.exit, 3, wrongOwner.stderr || wrongOwner.stdout);
+  assert.match(wrongOwner.stdout, /STOPPED_OWNER_UNCONFIRMED/);
+  const collected = collect(stopped);
+  assert.equal(collected.exit, 2, collected.stderr || collected.stdout);
+  for (const marker of ["BOTH_REPORTS_MATCHED", "Investigated in latest 3/3", "TARGET_UNREADABLE",
+    capabilities.absent.latest + "-order", "Supplement saved"]) assert.ok(collected.stdout.includes(marker), collected.stdout);
+  const outputs = (await readdir(join(location, ".local"))).filter(name => name.startsWith("supplement-"));
+  assert.equal(outputs.length, 1);
+  const received = join(location, ".local", outputs[0]);
+  assert.deepEqual(await readFile(join(received, "original-witness.json")), await readFile(join(scratch, "absent-witness.json")));
+  const recovered = await readEvidence(join(received, "review.json"));
+  assert.ok(collected.stdout.includes(recovered.hash));
+  const originals = (await readdir(received)).filter(name => !["review.json", "before.json", "scope.json"].includes(name));
+  const files = await Promise.all(originals.map(name => readEvidence(join(received, name))));
+  const checked = verify([...flags(files), "--compare-reports", join(received, "before.json"), omitted.hash,
+    recovered.file, recovered.hash, "--scope", join(received, "scope.json"), scope.hash]);
+  assert.equal(checked.exit, 2, checked.stderr || checked.stdout);
+  const outcome = JSON.parse(checked.stdout);
+  assert.equal(outcome.coverage.after_investigated, 3);
+  assert.equal(outcome.manual_count, 4);
+  assert.ok(outcome.operations.some(row => row.manual && row.operation === capabilities.absent.latest + "-order"));
+  t.diagnostic("RPF-586 copied read-only supplement rejected the wrong owner and kept the unavailable order on hold");
   const replay = verify([...flags([sources[3], sources[2], await readEvidence(downloaded), sources[0]]),
     "--check-report", file, review.hash, "--summary", "zh-CN"]);
   assert.equal(replay.exit, 2, replay.stderr || replay.stdout);

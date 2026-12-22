@@ -2,6 +2,19 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 只读补查结果
+
+[操作步骤](RUNBOOK.md#只读补查漏掉的会话) · [RPF-586](https://github.com/MyKr-YSteinsK/runproof/issues/475)。在本机 `.local/rpf-586/` 下选择一组练习。打开该目录的 `before.json` 和 `review.json`，再选择 `scope.json`。其余九个 JSON 一起选作原件。使用两版重算命令即可，无需再次补查。
+
+| 合成练习 | 更新清单 review.json 的 SHA-256 | 复核结果 |
+| --- | --- | --- |
+| `complete/` | `988bcac726ff9d4454bcb0b0d5111be7ba70b3daa8c8fca1196d4ca457f62233` | 4/4，零待办，退出 0 |
+| `unavailable/` | `9bb5c4434a484735aeea77e4d29c0f5ef59cbed88d94c5f2e76a7d0229034b70` | 4/4，退款读回失败一笔，退出 2 |
+
+两组共用的 `before.json` 指纹为 `bf324875fef04cff9d9533cba583166a8faf710cc11248822426ac290ec5cf17`，`scope.json` 指纹为 `2dc07b38f7038d98a6fcdbbe29f9fdd356f44964e52d5b24f5437b21bf051a37`。补回的会话为 `dab000cba1e34aa3ba3f7dcbf96ac763`，两组的原 Witness 字节一致。以上指纹只适用于这两组材料。
+
+任务根目录的 `reproduced.json` 保存原入口在错实例、正确实例和较早记录上的实际连接。18 组进程对照及文件核对值见 `verified.json`，复制命令实测见 `browser.log`，聚焦和兼容结果见 `main3.log`、`compat2.log`，交付结果见 `delivery.json` 和 Issue。
+
 ## 按登记核对会话范围
 
 [操作步骤](RUNBOOK.md#按独立登记核对调查范围) · [RPF-585](https://github.com/MyKr-YSteinsK/runproof/issues/474)。本机合成练习在 `.local/rpf-585/received/`。以下指纹仅适用于这些文件。

@@ -2,11 +2,11 @@
 
 **五个工具都同意，仍可能一起漏掉两笔。** 选 [CHECKOUT-71 的「少一批」](../项目源文件/RUNBOOK.md#核对五路回复)，五份回复只报 2 笔需要人工。补回第 1 批后，一笔保存同时有成功和回滚证据，另一笔复用了旧证据。实际有 4 笔需要人工。先保留原件，暂停有关写入。
 
-2026-12-22 · [RPF-585 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/474) 支持[按独立登记核对调查范围](../项目源文件/RUNBOOK.md#按独立登记核对调查范围)。两版都只列三次会话，六笔操作没有待办。按原定范围核对，查三次时覆盖 3/3，查四次时找到共同漏掉的一次。补回该会话的调查与凭证后覆盖 4/4。范围只覆盖指定实例，不授权重试写入。
+2026-12-22 · [RPF-586 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/475) 支持[只读补查漏掉的会话](../项目源文件/RUNBOOK.md#只读补查漏掉的会话)。工作台按会话生成命令，终端在业务读回前核对原实例、会话和执行记录指纹。两组调查都从 3/4 补到 4/4。正常组零待办，退款库不可读的对照组仍有一笔待人工，不得重试写入。
 
-[本机复核](../项目源文件/HANDOFF_INDEX.md#按登记核对会话范围)覆盖 17 组进程对照、32 项 Python、421 项 Web、5 条 Chrome 流程和构建。生成端从停写账本复核范围，接收端从选定原件重算两版。主线结果见 [#474 交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/474)。[下一步](UPGRADE_ROADMAP.md)验证如何安全补回漏查的一次会话。
+[本机复核](../项目源文件/HANDOFF_INDEX.md#只读补查结果)覆盖 18 组进程对照、36 项 Python、422 项 Web、5 条 Chrome 流程和构建。两组原 Witness 字节一致，接收端无需打开账本即可从原件独立重算。主线结果见 [#475 交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/475)。[下一步](UPGRADE_ROADMAP.md)验证接收方能否少选文件又不漏查。
 
-[上一提交](https://github.com/MyKr-YSteinsK/runproof/commit/6ff31a4db691fb7c0bdb194e817758298e0e51c0) 已能[区分补件与漏选](../项目源文件/RUNBOOK.md#对照两版会话清单)。[产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50975898192/job/157372178912) 通过 1,258 项，[Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50975898152/job/157372178648) 缺 0 项。
+[上一提交](https://github.com/MyKr-YSteinsK/runproof/commit/50639713e9b866c144c3c9f9fd18ed0f67c39b1d) 已能[按独立登记核对调查范围](../项目源文件/RUNBOOK.md#按独立登记核对调查范围)。[产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50979158093/job/157382808644) 通过 1,265 项，[Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50979157909/job/157382808122) 缺 0 项。
 
 ## 社区工具
 

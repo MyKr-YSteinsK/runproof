@@ -20,7 +20,8 @@ SCHEMA = "runproof.session-scope/v1"
 MAX_SESSIONS = 32
 
 
-def _ledger_row(path, expected):
+def checked_session(path, expected):
+    """Return the verified session and Witness from the same bound read transaction."""
     product = AgentProduct(Path(path))
     # The Reference Agent admits one session per owner. Check the reservation and
     # consume the row in the same read-only transaction, never opening a target.
@@ -37,7 +38,7 @@ def _ledger_row(path, expected):
                 raise ValueError("WITNESS_PAIR_MISMATCH")
         elif witness is not None:
             raise ValueError("WITNESS_PAIR_MISMATCH")
-        return {"owner_id": expected, "session_id": session["session_id"], "record_sha256": digest(session)}
+        return product, session, witness
 
 
 def _scope(rows):
@@ -59,7 +60,8 @@ def from_ledgers(owners):
     rows = []
     for index, (path, expected) in enumerate(owners, 1):
         try:
-            rows.append(_ledger_row(path, expected))
+            _, session, _ = checked_session(path, expected)
+            rows.append({"owner_id": expected, "session_id": session["session_id"], "record_sha256": digest(session)})
         except (AttributeError, IndexError, KeyError, OSError, OverflowError, RecursionError,
                 sqlite3.Error, TypeError, ValueError) as exc:
             # Never echo a path, ledger contents or an untrusted exception.

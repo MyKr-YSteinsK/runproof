@@ -21,8 +21,10 @@ export function SessionComparison({ before, name, explain }: {
   const [error, setError] = useState<"report" | "files" | "scope">();
   const generation = useRef(0);
   const diff = after && compareSessions(before, after);
-  const command = after && file && sessionCheckCommand(before, name, found, locale === "zh-CN",
-    { report: after, name: file.name, scope: scope && scopeFile && { name: scopeFile.name, pin: scope.pin } });
+  const coverage = scope && after && previewCoverage(scope, before, after);
+  const makeCommand = (supplement?: string) => after && file && sessionCheckCommand(before, name, found, locale === "zh-CN",
+    { report: after, name: file.name, scope: scope && scopeFile && { name: scopeFile.name, pin: scope.pin }, supplement });
+  const command = makeCommand();
 
   function reset() {
     generation.current++;
@@ -113,7 +115,7 @@ export function SessionComparison({ before, name, explain }: {
     {error === "report" && <p role="alert" className="wb-alert">{l("新版清单指纹或内容不符。", "Check the updated digest and contents.")}</p>}
     {error === "scope" && <p role="alert" className="wb-alert">{l("范围文件或指纹不符，请核对独立登记。", "Check the scope file and its independent digest.")}</p>}
     {after && diff && <>
-      {scope ? <ScopePreview coverage={previewCoverage(scope, before, after)} />
+      {coverage ? <ScopePreview coverage={coverage} />
         : <p role="status">{l("未提供独立登记，调查范围未知。", "Coverage unknown without an independent scope.")}</p>}
       <p role="status"><strong>{l("对照预览待人工", "Review in preview")} {diff.pending}</strong>
         {" · "}{l("清单待办", "Listed holds")} {before.pending} → {after.pending}
@@ -143,6 +145,19 @@ export function SessionComparison({ before, name, explain }: {
         <p>{l("将两份清单和原件放入同一目录。按上方说明设置 $py，在项目根目录用 PowerShell 7 重算。核对前暂停相关写入。",
           "Keep both lists and originals together. Set $py and run in PowerShell 7 at the project root. Pause disputed writes.")}</p>
         <CopyVerificationCommand key={command} command={command} label={l} copyLabel={l("复制两版重算命令", "Copy comparison command")} />
+        {!!coverage?.missingInvestigations.length && <div className="wb-supplement">
+          <strong>{l("从停写原目录补查", "Collect missing investigations")}</strong>
+          <p>{l("仅在持有原账本的机器上执行。先输入两版材料目录，再输入下列实例的停写原目录。命令会只读查询业务数据，在 .local 下新建目录，保留旧证据并生成更新清单。核查覆盖与业务待办分别看，勿重试写入。",
+            "Run on the machine with the original ledger. Enter the evidence folder, then the stopped owner directory. This reads business state and saves retained evidence and an updated list under .local. Check coverage and holds separately. Do not retry writes.")}</p>
+          {coverage.missingInvestigations.map(row => {
+            const script = makeCommand(row.session);
+            return script && <details key={row.session}>
+              <summary>{l("补查会话", "Investigate session")} · <code>{row.session}</code></summary>
+              <p>{l("原实例", "Expected instance")} · <code>{row.owner}</code></p>
+              <CopyVerificationCommand key={script} command={script} label={l} copyLabel={l("复制只读补查命令", "Copy read-only investigation command")} />
+            </details>;
+          })}
+        </div>}
       </div> : found.size === diff.hashes.size && <p>{l("请使用不同的简单 JSON 文件名。", "Use distinct, simple JSON filenames.")}</p>}
       <ul className="wb-batch-rows">{diff.rows.map(({ key, row, old, updated, conflict, added, removed, manual, filled }) =>
         <li key={key}><details>
@@ -186,6 +201,8 @@ function ScopePreview({ coverage }: { coverage: ReturnType<typeof previewCoverag
       <summary>{states[r.before]} → {states[r.after]} · <code>{r.session}</code></summary>
       <p>{l("实例", "Instance")} · <code>{r.owner}</code></p>
       <p>{l("预期执行记录", "Expected record")} · <code>{r.record}</code></p>
+      {r.before === "INVESTIGATED" && (r.after === "ABSENT" || r.after === "WITNESS_ONLY") &&
+        <p>{l("旧版已有调查，先找回并保留旧报告。", "Recover the existing investigation from the earlier list.")}</p>}
     </details>)}
     {outside.map(r => <p key={r.index + r.record}>{l("范围外", "Outside scope")} · {r.index ? l("新版", "After") : l("旧版", "Before")}
       {" · "}<code>{r.session}</code> · <code>{r.record}</code></p>)}

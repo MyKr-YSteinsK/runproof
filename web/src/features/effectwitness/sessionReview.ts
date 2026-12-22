@@ -128,7 +128,7 @@ export function compareSessions(before: SessionReview, after: SessionReview) {
 // Only literal, unambiguous basenames may enter a copied shell command. Pins come from
 // the trusted review, never from the filenames or from a fresh hash of an unknown file.
 export function sessionCheckCommand(report: SessionReview, name: string, files: Map<string, LocatedFile>, zh: boolean,
-  next?: { report: SessionReview; name: string; scope?: { name: string; pin: string } }) {
+  next?: { report: SessionReview; name: string; scope?: { name: string; pin: string }; supplement?: string }) {
   const hashes = new Set([...report.hashes, ...(next?.report.hashes ?? [])]);
   if (files.size !== hashes.size) return;
   const witness = new Set([...report.rows, ...(next?.report.rows ?? [])].map(row => row.witness));
@@ -158,10 +158,24 @@ export function sessionCheckCommand(report: SessionReview, name: string, files: 
       args.push(`--scope ${value}`);
     }
   } else args.push(`--check-report ${first}`);
-  return [
+  const supplement = next?.supplement;
+  const setup = [
     `$reviewFolder = Read-Host '${zh ? "清单和原件所在目录" : "Folder containing the report and originals"}'`,
     "if ([string]::IsNullOrWhiteSpace($reviewFolder)) { throw 'Folder required' }",
-    `& $py -E -S -B -X utf8 -m integrations.openjiuwen.review_sessions --summary ${zh ? "zh-CN" : "en-US"}`,
+  ];
+  if (supplement !== undefined) {
+    if (!next?.scope || !/^[0-9a-f]{32}$/.test(supplement)) return;
+    setup.push(
+      `$stoppedOwner = Read-Host '${zh ? "本次会话的停写原目录" : "Stopped owner directory for this session"}'`,
+      "if ([string]::IsNullOrWhiteSpace($stoppedOwner)) { throw 'Stopped owner required' }",
+      "$supplementDir = Join-Path '.local' ('supplement-' + [guid]::NewGuid().ToString('N'))",
+      "Write-Host $supplementDir",
+    );
+    args.push(`--session '${supplement}' --owner $stoppedOwner --output $supplementDir`);
+  }
+  const tool = supplement ? "supplement_session" : "review_sessions";
+  return [...setup,
+    `& $py -E -S -B -X utf8 -m integrations.openjiuwen.${tool} --summary ${zh ? "zh-CN" : "en-US"}`,
     ...args.map(arg => "  " + arg),
-  ].map((line, i, all) => i >= 2 && i + 1 < all.length ? line + " `" : line).join("\n");
+  ].map((line, i, all) => i >= setup.length && i + 1 < all.length ? line + " `" : line).join("\n");
 }
