@@ -25,14 +25,14 @@ LABEL = re.compile(r"[a-z0-9][a-z0-9_-]{0,31}")
 STATUSES = ("MATCH", "DIFFERENCES", "MISSING_ANSWER", "INVALID_ANSWER", "INVALID_EVIDENCE")
 
 
-def _names(names, maximum):
+def validate_names(names, maximum):
     if (not 1 <= len(names) <= maximum or len(set(names)) != len(names)
             or not all(LABEL.fullmatch(name) and not DEVICE.match(name + ".json") for name in names)):
         raise ValueError("INVALID_OR_DUPLICATE_LABEL")
 
 
 def registry(cases):
-    _names([name for name, _ in cases], MAX_CASES)
+    validate_names([name for name, _ in cases], MAX_CASES)
     rows, seen = [], set()
     for name, line in cases:
         pins = PINS.fullmatch(line.strip().lower())
@@ -57,7 +57,7 @@ def load_cases(file, pin):
     return cases
 
 
-def _entries(directory, allowed):
+def entries_in(directory, allowed):
     """Only descend into exact, predeclared names. Reject unassigned inputs."""
     _plain(directory)
     with os.scandir(directory) as entries:
@@ -70,11 +70,11 @@ def _entries(directory, allowed):
 
 
 def _layout(root, names, versions):
-    top = _entries(root, {"evidence", "answers"})
-    evidence = _entries(root / "evidence", set(names)) if "evidence" in top else set()
-    present = _entries(root / "answers", set(versions)) if "answers" in top else set()
+    top = entries_in(root, {"evidence", "answers"})
+    evidence = entries_in(root / "evidence", set(names)) if "evidence" in top else set()
+    present = entries_in(root / "answers", set(versions)) if "answers" in top else set()
     allowed = {name + ".json" for name in names}
-    return evidence, {v: _entries(root / "answers" / v, allowed) if v in present else set() for v in versions}
+    return evidence, {v: entries_in(root / "answers" / v, allowed) if v in present else set() for v in versions}
 
 
 def _cell(folder, filename, present, expected, previous):
@@ -113,7 +113,7 @@ def _totals(version, cells):
 
 
 def run(file, pin, directory, versions, *, inventory=None):
-    _names(versions, session_regression.MAX_ANSWERS)
+    validate_names(versions, session_regression.MAX_ANSWERS)
     cases = load_cases(file, pin)
     root = Path(directory).absolute()
     evidence, answers = _layout(root, [name for name, _ in cases], versions)
@@ -138,11 +138,15 @@ def run(file, pin, directory, versions, *, inventory=None):
     digest = sha256(canonical(selection)).hexdigest()
     if inventory is not None and inventory.lower() != digest:
         raise ValueError("ANSWER_SELECTION_CHANGED")
+    return dict(results(rows, versions), schema="runproof.session-suite-result/v1",
+                suite_sha256=pin.lower(), inventory_sha256=digest)
+
+
+def results(rows, versions):
     totals = [_totals(v, [row["results"][i] for row in rows]) for i, v in enumerate(versions)]
     states = {item["status"] for item in totals}
     status = next(k for k in ("INCOMPLETE", "DIFFERENCES", "MATCH") if k in states)
-    return {"schema": "runproof.session-suite-result/v1", "suite_sha256": pin.lower(), "inventory_sha256": digest,
-            "status": status, "latest": totals[-1]["status"], "versions": totals, "cases": rows}
+    return {"status": status, "latest": totals[-1]["status"], "versions": totals, "cases": rows}
 
 
 def summary(report, zh):

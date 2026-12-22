@@ -83,13 +83,56 @@ async function grade(file: File | undefined, sheet: Sheet | undefined, previous?
   } catch { return { status: invalid, pin }; }
 }
 
-export async function previewSuite(file: Blob, digest: string, order: string, files: File[]) {
-  const pin = digest.trim().toLowerCase();
-  const cases = await readSuite(file, pin);
+function versionNames(order: string) {
   const versions = order.trim().split(/\s+/);
   if (!versions.every(label) || versions.length > maxAnswers || new Set(versions).size !== versions.length) {
     throw Error("VERSIONS");
   }
+  return versions;
+}
+
+export async function examInputs(registry: Blob, digest: string, order: string, files: File[]) {
+  const pin = digest.trim().toLowerCase();
+  const cases = await readSuite(registry, pin);
+  const versions = files.length || order.trim() ? versionNames(order) : [];
+  if (files.length !== versions.length) throw Error("REPLIES");
+  const replies = [];
+  for (const version of versions) {
+    const file = files.find(f => f.name === version + ".json");
+    if (!file || !file.size || file.size > 512 * 1024) throw Error("REPLIES");
+    const bytes = await file.arrayBuffer();
+    if (bytes.byteLength !== file.size) throw Error("REPLIES");
+    replies.push({ version, hash: await evidenceSha256(bytes) });
+  }
+  return { pin, count: cases.length, replies };
+}
+
+export type Exam = Awaited<ReturnType<typeof examInputs>>;
+
+export function examCommand({ pin, replies }: Exam, zh: boolean) {
+  if (!isHash(pin) || replies.length > maxAnswers || replies.some(r => !label(r.version) || !isHash(r.hash))) return;
+  const grade = replies.length > 0;
+  const paths = [
+    ["suite", zh ? "登记文件" : "Registry file"],
+    ["evidence", zh ? "原件目录 evidence" : "Evidence folder"],
+    ...replies.map((r, i) => ["reply" + i, r.version + ".json"]),
+    ["output", grade ? (zh ? ".local 下的新报告 JSON 路径" : "New JSON report under .local")
+      : (zh ? ".local 下的新发题目录" : "New exam directory under .local")],
+  ];
+  return [
+    ...paths.map(([name, prompt]) => "$" + name + " = Read-Host '" + prompt + "'"),
+    "if (" + paths.map(([name]) => "[string]::IsNullOrWhiteSpace($" + name + ")").join(" -or ") + ") { throw 'Paths required' }",
+    "& $py -E -S -B -X utf8 -m integrations.openjiuwen.session_exam " + (grade ? "grade" : "prepare")
+      + " $suite '" + pin + "' $evidence"
+      + replies.map((r, i) => " --reply " + r.version + " $reply" + i + " '" + r.hash + "'").join("")
+      + " --output $output" + (grade ? " --summary " + (zh ? "zh-CN" : "en-US") : ""),
+  ].join("\n");
+}
+
+export async function previewSuite(file: Blob, digest: string, order: string, files: File[]) {
+  const pin = digest.trim().toLowerCase();
+  const cases = await readSuite(file, pin);
+  const versions = versionNames(order);
   const { evidence, answers } = layout(files, cases, versions);
   const rows: { id: string; hold: boolean | undefined; cells: Cell[] }[] = [];
   const inventory = [];

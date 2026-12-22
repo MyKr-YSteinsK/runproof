@@ -6,7 +6,7 @@ import { groupPreview, openSessionScope, previewCoverage } from "./sessionScope"
 import { receiveSessionFolder, restoreCommand } from "./sessionFolderModel";
 import { batchCommand, batchProgress, compareProgress, openProgress, previewContribution } from "./sessionBatchModel";
 import { blankSheet, changes, previewAnswer, regressionCommand, sessionDecisions } from "./sessionRegressionModel";
-import { previewSuite, readSuite, suiteCommand } from "./sessionSuiteModel";
+import { examCommand, examInputs, previewSuite, readSuite, suiteCommand } from "./sessionSuiteModel";
 
 const session = "a".repeat(32);
 const pin = "1".repeat(64);
@@ -148,6 +148,29 @@ it("counts absent versions and isolates missing evidence without inventing fixes
   const broken = await previewSuite(registry, hash, "a b c d", files.slice(1));
   expect(broken.rows[0].cells.every(c => c.status === "INVALID_EVIDENCE")).toBe(true);
   expect(broken.rows[0].hold).toBeUndefined();
+});
+
+it("pins named whole replies in version order without interpolating paths or accepting cross-version names", async () => {
+  const { registry, hash } = await suiteFixture();
+  const v1 = new File(["one"], "v1.json"), v2 = new File(["two"], "v2.json");
+  const inputs = await examInputs(registry, hash.toUpperCase(), "v2 v1", [v1, v2]);
+  const command = examCommand(inputs, true)!;
+  expect(command).toContain("grade $suite '" + hash + "'");
+  expect(command).toContain("--reply v2 $reply0 '" + await evidenceSha256(await v2.arrayBuffer()) + "'");
+  expect(command).toContain("--reply v1 $reply1 '" + await evidenceSha256(await v1.arrayBuffer()) + "'");
+  expect(examCommand({ ...inputs, replies: [{ version: "v1;exit", hash }] }, false)).toBeUndefined();
+  for (const files of [[v2], [v1, v1], [v1, new File(["bad"], "v2';exit.json")],
+    [v1, new File([], "v2.json")], [v1, new File([new Uint8Array(524289)], "v2.json")]]) {
+    await expect(examInputs(registry, hash, "v1 v2", files)).rejects.toThrow("REPLIES");
+  }
+});
+
+it("prepares a blank exam without collecting existing answers or original names", async () => {
+  const { registry, hash } = await suiteFixture();
+  const inputs = await examInputs(registry, hash, "", []);
+  expect(examCommand(inputs, false)).toContain("prepare $suite '" + hash + "' $evidence --output $output");
+  expect(examCommand(inputs, false)).not.toContain("--reply");
+  await expect(examInputs(registry, "a".repeat(64), "", [])).rejects.toThrow("REGISTRY");
 });
 
 it("binds an ordered suite command to exact answer bytes and shows new and fixed findings", async () => {

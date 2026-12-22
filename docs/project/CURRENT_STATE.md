@@ -2,9 +2,9 @@
 
 **五个工具都同意，仍可能一起漏掉两笔。** 选 [CHECKOUT-71 的「少一批」](../项目源文件/RUNBOOK.md#核对五路回复)，五份回复只报 2 笔需要人工。补回第 1 批后，一笔保存同时有成功和回滚证据，另一笔复用了旧证据。实际有 4 笔需要人工。先保留原件，暂停有关写入。
 
-2026-12-22 · [RPF-594](https://github.com/MyKr-YSteinsK/runproof/issues/483) 支持[按登记清单批量复测事故](../项目源文件/RUNBOOK.md#按登记清单批量复测事故)。五组中四组匹配，第五组没有答卷，报告会列出缺件和版本，整批显示未完成。相邻版本只在同一案例都能核验时计算修复和新增偏差。
+2026-12-22 · [RPF-595](https://github.com/MyKr-YSteinsK/runproof/issues/484) 支持[给第三方工具发题与批改](../项目源文件/RUNBOOK.md#给第三方工具发题与批改)。每版只交一份答卷。独立程序只看两轮观察和应查范围，五组共 34 笔都与原件重算一致，其中四组仍要人工处理。没有向外部服务发送材料。
 
-本机通过 45 项 Python、443 项 Web、构建和两项 Chrome 实操。[五组事故的隔离复测](../项目源文件/HANDOFF_INDEX.md#测试集漏跑与版本对照)执行 17 次命令。[本轮主线回执](https://github.com/MyKr-YSteinsK/runproof/issues/483) · [上轮已核对 1,315 项，必需覆盖缺 0](https://github.com/MyKr-YSteinsK/runproof/issues/482#issuecomment-7949431922) · [下一步核对测试集准备过程](UPGRADE_ROADMAP.md)。
+本机通过 49 项 Python、445 项 Web、构建和两项 Chrome 实操。[隔离验收](../项目源文件/HANDOFF_INDEX.md#第三方整卷复测)执行 20 次命令。[本轮主线回执](https://github.com/MyKr-YSteinsK/runproof/issues/484) · [上轮已核对 1,323 项，必需覆盖缺 0](https://github.com/MyKr-YSteinsK/runproof/issues/483#issuecomment-7950754145) · [下一步核对工具如何改正错答](UPGRADE_ROADMAP.md)。
 
 [RPF-589](https://github.com/MyKr-YSteinsK/runproof/issues/478#issuecomment-7946067669) 已支持[从源码生成四组调查练习](../项目源文件/RUNBOOK.md#从源码生成四组调查练习)。[产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51024218018) 通过 1,286 项，[Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51024217897) 缺 0 项。
 

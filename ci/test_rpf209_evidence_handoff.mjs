@@ -232,7 +232,7 @@ async function browserScratch(task) {
   assert.ok(buildRelative && !buildRelative.startsWith("..") && !isAbsolute(buildRelative), "the test serves a build under .local");
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
   assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261", "rpf-576", "rpf-578", "rpf-579", "rpf-580", "rpf-581", "rpf-582", "rpf-583", "rpf-584", "rpf-585", "rpf-586", "rpf-587", "rpf-588", "rpf-590", "rpf-591",
-    "rpf-592", "rpf-593", "rpf-594", "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
+    "rpf-592", "rpf-593", "rpf-594", "rpf-595", "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
     "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513", "rpf-516", "rpf-519", "rpf-520", "rpf-521", "rpf-522", "rpf-523", "rpf-524", "rpf-525", "rpf-530", "rpf-532", "rpf-533", "rpf-535", "rpf-539", "rpf-543", "rpf-544", "rpf-545", "rpf-546", "rpf-547", "rpf-551", "rpf-552", "rpf-553", "rpf-554", "rpf-555", "rpf-556", "rpf-557", "rpf-559", "rpf-561", "rpf-562", "rpf-563", "rpf-565", "rpf-569", "rpf-571", "rpf-572"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
   await mkdir(scratchParent, { recursive: true });
@@ -3003,6 +3003,50 @@ async function checkSessionSuite({ tab, python, location, received, line, select
   assert.ok(await tab.evaluate("document.querySelector('#wb-sessions').scrollWidth<=document.querySelector('#wb-sessions').clientWidth"));
   await type(1, "old");
   await until("stale suite cleared", async () => !(await shown("复制测试集核验命令")));
+  const exam = area + " .wb-exam";
+  await tab.click(exam + " summary", "给第三方 Agent 发题与批改");
+  await tab.click(exam + " button", "生成发题命令");
+  await until("exam command ready", () => shown("复制发题命令"));
+  const prepare = await tab.copy("复制发题命令", exam + " button");
+  const packet = join(local, "exam");
+  const invoke = (command, paths) => verifyCopiedCommand(executable("RPF209_PWSH"), python, paths,
+    "$paths = [Collections.Generic.Queue[string]]::new(); "
+    + Object.keys(paths).map(name => "$paths.Enqueue($" + name + "); ").join("")
+    + "function Read-Host { param($Prompt) $paths.Dequeue() }\n" + command, location);
+  const inputs = { registry, sourceDir: join(root, "evidence") };
+  const posted = invoke(prepare, { ...inputs, packet });
+  assert.equal(posted.exit, 0, posted.stderr || posted.stdout);
+  assert.deepEqual((await readdir(packet)).sort(), ["questions.json", "reply.json"]);
+  const facts = await readFile(join(packet, "questions.json"));
+  assert.equal(digest(facts), JSON.parse(posted.stdout).exam_sha256);
+  assert.doesNotMatch(facts.toString(), /"manual"|checkout|reverse|[0-9a-f]{32}/);
+  const submitted = JSON.parse(await readFile(join(packet, "reply.json"), "utf8"));
+  for (const item of submitted.cases) {
+    for (const row of [item.group, ...item.operations]) row.manual = false;
+  }
+  const v1 = join(local, "v1.json"), v2 = join(local, "v2.json");
+  await writeFile(v1, JSON.stringify(submitted));
+  await writeFile(v2, JSON.stringify(submitted, null, 2));
+  await type(2, "v2 v1");
+  await select(".wb-exam input[multiple]", [v1, v2]);
+  await tab.click(exam + " button", "生成批改命令");
+  await until("grade command ready", () => shown("复制批改命令"));
+  const grade = await tab.copy("复制批改命令", exam + " button");
+  const output = join(local, "private grade.json");
+  const graded = invoke(grade, { ...inputs, v2, v1, output });
+  assert.equal(graded.exit, 2, graded.stderr || graded.stdout);
+  assert.ok(graded.stdout.includes("MISSED_HOLD"), graded.stdout);
+  const report = JSON.parse(await readFile(output, "utf8"));
+  assert.deepEqual(report.versions.map(v => v.version), ["v2", "v1"]);
+  assert.equal(report.exam_sha256, submitted.exam_sha256);
+  await writeFile(v1, JSON.stringify(submitted) + "\n");
+  const rejected = invoke(grade, { ...inputs, v2, v1, output: join(local, "changed.json") });
+  assert.equal(rejected.exit, 3);
+  assert.match(JSON.parse(rejected.stdout).reason, /REPLY_v1_.*MISMATCH/);
+  assert.ok(await tab.evaluate("document.querySelector('#wb-sessions').scrollWidth<=document.querySelector('#wb-sessions').clientWidth"));
+  await type(0, "0".repeat(64));
+  await until("stale exam cleared", async () => !(await shown("复制批改命令")));
+  console.log("RPF-595 offline exam prepared, graded and changed reply refused");
 }
 
 async function checkSessionBatches({ tab, python, location, received, line, select, enter, shown, verify, outcome }) {
@@ -3120,7 +3164,7 @@ async function checkSessionBatches({ tab, python, location, received, line, sele
 
 async function sessionFixture(t) {
   const python = executable("RPF209_PYTHON");
-  const { build, scratch, downloads } = await browserScratch("rpf-594");
+  const { build, scratch, downloads } = await browserScratch("rpf-595");
   const capabilities = prepareEvidence(python, scratch, "completed-scope");
   const scope = await readEvidence(join(scratch, "scope.json"));
   const sources = await Promise.all(["sender-report", "changed-refund", "other-report", "sender-witness"]
@@ -3164,7 +3208,7 @@ async function sessionRuntime(python, scratch) {
   const { location, ownerRoot, owner } = await stoppedEvidenceRuntime(python, scratch);
   for (const module of ["openjiuwen/batch_report", "openjiuwen/session_scope", "openjiuwen/review_sessions",
     "openjiuwen/session_folder", "openjiuwen/session_resend", "openjiuwen/session_batches", "openjiuwen/session_regression",
-    "openjiuwen/session_suite", "openjiuwen/supplement_session",
+    "openjiuwen/session_suite", "openjiuwen/session_exam", "openjiuwen/supplement_session",
     "jiuwenswarm/saved_files", "jiuwenswarm/saved_request"]) {
     const path = "integrations/" + module + ".py";
     await cp(join(root, path), join(location, path));

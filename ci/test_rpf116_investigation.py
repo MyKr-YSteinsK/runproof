@@ -19,8 +19,8 @@ from unittest.mock import patch
 from uuid import uuid4
 
 from integrations.openjiuwen import (
-    review_sessions, session_batches, session_practice, session_regression, session_resend, session_scope, session_suite,
-    supplement_session,
+    review_sessions, session_batches, session_exam, session_practice, session_regression, session_resend,
+    session_scope, session_suite, supplement_session,
 )
 from runtime.runproof_runtime.effectwitness import (
     competition_agent_investigate, competition_agent_owner_check, competition_agent_session,
@@ -528,6 +528,145 @@ class SessionReviewTests(unittest.TestCase):
             folder.mkdir(parents=True, exist_ok=True)
             (folder / (name + ".json")).write_bytes(canonical(session_regression.rebuild(sender / name, line)))
         return file, sha256(file.read_bytes()).hexdigest(), root
+
+    def exam_setup(self):
+        file, pin, root = self.suite_setup()
+        # The four practice cases only hold groups. Also drop one Witness at review.
+        folder = shutil.copytree(root / "evidence" / "full", root / "evidence" / "partial")
+        files = {p.name: (p, sha256(p.read_bytes()).hexdigest()) for p in folder.iterdir()}
+        chosen = set(files) - {"scope.json", "before.json", "review.json", "a-witness.json"}
+        review = session_practice._list(files, chosen)
+        (folder / "before.json").write_bytes((folder / "review.json").read_bytes())
+        (folder / "review.json").write_bytes(review)
+        line = (f"before={files['review.json'][1]} review={sha256(review).hexdigest()} "
+                f"scope={files['scope.json'][1]}")
+        file.write_bytes(session_suite.registry(session_suite.load_cases(file, pin) + [("partial", line)]))
+        pin = sha256(file.read_bytes()).hexdigest()
+        self.enterContext(patch.object(review_sessions, "ROOT", root.parent.parent))
+        output = root.parent / "exam"
+        args = file, pin, root / "evidence"
+        receipt = session_exam.prepare(*args, output)
+        return args, output, receipt["exam_sha256"]
+
+    def test_exam_exposes_only_observations_and_rejects_overwrite_or_partial_export(self):
+        args, output, digest = self.exam_setup()
+        self.assertEqual({p.name for p in output.iterdir()}, {"questions.json", "reply.json"})
+        raw = (output / "questions.json").read_bytes()
+        self.assertEqual(sha256(raw).hexdigest(), digest)
+        self.assertNotRegex(raw.decode(), r'[0-9a-f]{32}|manual"|blockers|owner_id|sha256|\.json|"(full|lost|both|absent)"')
+        for case in json.loads(raw)["cases"]:
+            self.assertEqual(set(case), {"id", "scope", "operations"})
+            for op in case["operations"]:
+                self.assertEqual(set(op), {"id", "session", "record", "operation", "domain", "before", "review"})
+                for obs in (op["before"], op["review"]):
+                    if obs:
+                        self.assertEqual(set(obs), {"completed", "witness", "readings"})
+                        for r in obs["readings"]:
+                            self.assertEqual(set(r), {"source", "effect", "gaps"})
+        with self.assertRaisesRegex(ValueError, "EXISTS"):
+            session_exam.prepare(*args, output)
+        with self.assertRaisesRegex(ValueError, "OVERLAP"):
+            session_exam.prepare(*args, args[2] / "extra")
+        other = output.parent / "other"
+        real = session_exam.save_file
+
+        def fail_second(path, data, cleanup):
+            if path.name == "reply.json":
+                raise OSError
+            return real(path, data, cleanup)
+
+        with patch.object(session_exam, "save_file", fail_second), self.assertRaises(OSError):
+            session_exam.prepare(*args, other)
+        self.assertFalse(other.exists())
+
+    def test_exam_observations_alone_suffice_and_adjacent_repair_preserves_group_hold(self):
+        from ci.rpf595_exam_respondent import respond
+
+        args, output, digest = self.exam_setup()
+        questions = output / "questions.json"
+        reply = respond(questions.read_bytes(), (output / "reply.json").read_bytes())
+        corrected = output.parent / "fixed.json"
+        corrected.write_bytes(canonical(reply))
+        check = session_exam.check(questions, digest, corrected)
+        self.assertEqual(check["status"], "FORMAT_ONLY")
+        good = ("fixed", corrected, check["reply_sha256"])
+        report = session_exam.grade(*args, [good])
+        self.assertEqual(report["status"], "MATCH")
+        self.assertTrue(any(c["expected_group"]["manual"] for c in report["cases"]))
+        slot = next(row for c in reply["cases"] for row in c["operations"] if row["manual"])
+        slot["manual"] = False
+        reply["cases"].reverse()
+        for case in reply["cases"]:
+            case["operations"].reverse()
+        earlier = output.parent / "earlier.json"
+        earlier.write_bytes(canonical(reply))
+        bad = ("first", earlier, sha256(earlier.read_bytes()).hexdigest())
+        result = session_exam.grade(*args, [bad, good])
+        self.assertEqual((result["status"], result["latest"]), ("DIFFERENCES", "MATCH"))
+        self.assertEqual(result["versions"][1]["resolved"], 1)
+        self.assertEqual(result["versions"][1]["introduced"], 0)
+        mapping = next(s for c in result["cases"] for s in c["slots"] if s["id"] == slot["id"])
+        finding, = [f for c in result["cases"] for f in c["results"][0]["findings"]]
+        self.assertEqual(finding["code"], "MISSED_HOLD")
+        for name in ("operation", "record_sha256"):
+            self.assertEqual(mapping[name], finding[name])
+
+    def test_exam_refuses_partial_duplicate_foreign_or_untyped_replies(self):
+        args, output, digest = self.exam_setup()
+        questions = output / "questions.json"
+        path = output.parent / "response.json"
+        reply = json.loads((output / "reply.json").read_bytes())
+        with self.assertRaises(ValueError):
+            session_exam.check(questions, digest, output / "reply.json")
+        for case in reply["cases"]:
+            for row in [case["group"], *case["operations"]]:
+                row["manual"] = False
+        for mutate in (lambda r: r["cases"].pop(), lambda r: r.update(exam_sha256="0" * 64),
+                       lambda r: r["cases"].__setitem__(0, r["cases"][1]),
+                       lambda r: r["cases"][0]["group"].update(manual=1),
+                       lambda r: r["cases"][0]["group"].update(reasons=["MISSING_WITNESS"]),
+                       lambda r: r["cases"][0]["operations"].pop(),
+                       lambda r: r["cases"][0].update(operations=r["cases"][1]["operations"]),
+                       lambda r: r["cases"][0]["operations"][0].update(reasons=["CHECK_TARGET"] * 2),
+                       lambda r: r["cases"][0]["operations"][0].update(score=1)):
+            bad = deepcopy(reply)
+            mutate(bad)
+            path.write_bytes(canonical(bad))
+            with self.assertRaisesRegex(ValueError, "INVALID_EXAM_REPLY"):
+                session_exam.check(questions, digest, path)
+        path.write_bytes(b'{"cases":[],' + canonical(reply)[1:])
+        with self.assertRaisesRegex(ValueError, "INVALID_EXAM_REPLY"):
+            session_exam.check(questions, digest, path)
+        path.write_bytes(canonical(reply))
+        with self.assertRaisesRegex(ValueError, "MISMATCH"):
+            session_exam.check(questions, "0" * 64, path)
+        with self.assertRaisesRegex(ValueError, "MISMATCH"):
+            session_exam.grade(*args, [("ok", path, "0" * 64)])
+        with self.assertRaisesRegex(ValueError, "DUPLICATE"):
+            session_exam.grade(*args, [("ok", path, digest)] * 2)
+
+    def test_exam_rebuild_rejects_rebound_registry_and_changed_originals(self):
+        from ci.rpf595_exam_respondent import respond
+
+        args, output, _ = self.exam_setup()
+        file, pin, evidence = args
+        reply = output.parent / "response.json"
+        reply.write_bytes(canonical(respond((output / "questions.json").read_bytes(), (output / "reply.json").read_bytes())))
+        supplied = [("first", reply, sha256(reply.read_bytes()).hexdigest())]
+        new = output.parent / "reverse.json"
+        new.write_bytes(session_suite.registry(session_suite.load_cases(file, pin)[::-1]))
+        with self.assertRaisesRegex(ValueError, "INVALID_EXAM_REPLY"):
+            session_exam.grade(new, sha256(new.read_bytes()).hexdigest(), evidence, supplied)
+        (evidence / "full" / "a-export.json").write_bytes(b"{}")
+        with self.assertRaises(ValueError):
+            session_exam.grade(*args, supplied)
+        other = output.parent / "other"
+        with self.assertRaises(ValueError):
+            session_exam.prepare(*args, other)
+        self.assertFalse(other.exists())
+        (evidence / "full").rename(output.parent / "missing")
+        with self.assertRaisesRegex(ValueError, "INCOMPLETE"):
+            session_exam.grade(*args, supplied)
 
     def test_suite_missing_case_or_entire_version_cannot_count_as_pass_or_repair(self):
         args = self.suite_setup()

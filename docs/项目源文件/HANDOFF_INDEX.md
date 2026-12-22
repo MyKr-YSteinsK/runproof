@@ -2,6 +2,12 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 第三方整卷复测
+
+[RPF-595](https://github.com/MyKr-YSteinsK/runproof/issues/484) · [给第三方工具发题与批改](RUNBOOK.md#给第三方工具发题与批改)。五组合成案例共 34 笔。独立答题程序只读取题面与空卷，五组匹配，其中四组仍需人工。刻意放过缺少 Witness 的操作，同时触发漏拦和漏报理由，修正后两处消失。此结果只验证离线接口与信息是否够用，不代表某款外部 Agent 的能力。
+
+本机 `.local/rpf-595/` 的 `repro-*.json` 记录原模板复现。`登记 端/.local/packet/` 保存题面与空卷，`独立答题/` 保存模拟回复，`核验 端/.local/changes.json` 是私有批改结果。`acceptance.json` 记录 20 条命令、退出码与原件指纹。`main.log` 保留首次测试未覆盖单笔待查的失败，补齐案例后看 `main2.log`。`browser.log` 和 `exam-browser.log` 记录命令实操，`delivery.json` 汇总交付。
+
 ## 测试集漏跑与版本对照
 
 [RPF-594](https://github.com/MyKr-YSteinsK/runproof/issues/483) · [按登记清单批量复测事故](RUNBOOK.md#按登记清单批量复测事故)。复用上轮五组合成案例。只核对四份答卷时，原单组命令各自匹配。先登记再批量核对，报告指出漏交 mixed。另一次对照中，一组修复两处，同时另一组新增一处整组漏拦。缺交版本两侧不计算修复。

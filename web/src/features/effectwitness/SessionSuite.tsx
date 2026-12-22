@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { useI18n } from "../../i18n";
 import { CopyVerificationCommand } from "./CopyVerificationCommand";
-import { previewSuite, statuses, suiteCommand, type Suite } from "./sessionSuiteModel";
+import { examCommand, examInputs, previewSuite, statuses, suiteCommand, type Exam, type Suite } from "./sessionSuiteModel";
 import type { Issue } from "./sessionRegressionModel";
 
 export function SessionSuite() {
@@ -9,6 +9,7 @@ export function SessionSuite() {
   const zh = locale === "zh-CN";
   const l = (cn: string, en: string) => zh ? cn : en;
   const [registry, setRegistry] = useState<File>();
+  const [revision, setRevision] = useState(0);
   const [pin, setPin] = useState("");
   const [order, setOrder] = useState("");
   const [files, setFiles] = useState<File[]>([]);
@@ -56,9 +57,9 @@ export function SessionSuite() {
       <code>answers/v1/checkout.json</code> {l("放对应版本答卷。", "for its answer.")}</p>
     <div className="wb-batch-inputs">
       <label>{l("测试集登记文件", "Suite registry")}
-        <input type="file" onChange={e => { clear(); setRegistry(e.target.files?.[0]); setPin(""); }} /></label>
+        <input type="file" onChange={e => { clear(); setRevision(n => n + 1); setRegistry(e.target.files?.[0]); setPin(""); }} /></label>
       <label>{l("独立取得的登记 SHA-256", "Independent registry SHA-256")}
-        <input type="text" value={pin} spellCheck={false} onChange={e => { clear(); setPin(e.target.value); }} /></label>
+        <input type="text" value={pin} spellCheck={false} onChange={e => { clear(); setRevision(n => n + 1); setPin(e.target.value); }} /></label>
       <label>{l("测试目录", "Run folder")}
         <input type="file" multiple ref={node => node?.setAttribute("webkitdirectory", "")}
           onChange={e => { clear(); setFiles(Array.from(e.target.files ?? [])); }} /></label>
@@ -68,6 +69,7 @@ export function SessionSuite() {
       <button type="button" disabled={busy || !registry || !pin.trim() || !order.trim() || !files.length} onClick={inspect}>
         {busy ? l("核对中…", "Checking…") : l("核对整个测试集", "Check suite")}</button>
     </div>
+    <SessionExam key={revision} registry={registry} pin={pin} />
     {error && <p role="alert" className="wb-alert">{error === "VERSIONS"
       ? l("请填写 1 至 12 个不重复的版本名。", "Enter 1 to 12 distinct version names.")
       : error === "LAYOUT" ? l("请检查目录层级、未登记案例和版本名。", "Check folder layout, unregistered cases and versions.")
@@ -97,6 +99,63 @@ export function SessionSuite() {
       </section>)}
       {command && <CopyVerificationCommand key={command} command={command} label={l} previewAfterButton
         copyLabel={l("复制测试集核验命令", "Copy suite check")} />}
+    </>}
+  </details>;
+}
+
+function SessionExam({ registry, pin }: { registry?: File; pin: string }) {
+  const { locale } = useI18n();
+  const zh = locale === "zh-CN";
+  const l = (cn: string, en: string) => zh ? cn : en;
+  const [order, setOrder] = useState("");
+  const [files, setFiles] = useState<File[]>([]);
+  const [result, setResult] = useState<Exam>();
+  const [error, setError] = useState("");
+  const generation = useRef(0);
+  function clear() {
+    generation.current++;
+    setError("");
+    setResult(undefined);
+  }
+  async function build(grade: boolean) {
+    if (!registry) return;
+    clear();
+    const id = generation.current;
+    try {
+      const checked = await examInputs(registry, pin, grade ? order : "", grade ? files : []);
+      if (id === generation.current) setResult(checked);
+    } catch (err) {
+      if (id === generation.current) setError(err instanceof Error ? err.message : "REGISTRY");
+    }
+  }
+  const ready = registry && pin.trim();
+  const command = result && examCommand(result, zh);
+  return <details className="wb-exam">
+    <summary>{l("给第三方 Agent 发题与批改", "Prepare and grade an external Agent exam")}</summary>
+    <p>{l("只需上方登记文件和独立指纹。发题时在终端指定 evidence 目录。仅交付 questions.json 和空白 reply.json，另传题面指纹。保留原件和批改报告。",
+      "Use the registry and independent hash above. Specify evidence in the terminal. Share only questions.json and the blank reply.json, with the question digest separately. Keep originals and grading reports private.")}</p>
+    <button type="button" disabled={!ready} onClick={() => build(false)}>{l("生成发题命令", "Prepare exam command")}</button>
+    <p>{l("收卷后，每个版本一份完整答卷。按版本命名，如 v1.json、v2.json。终端会按下面的顺序逐份核对。",
+      "Collect one complete reply per version. Name them v1.json, v2.json, etc. The terminal checks them in the order below.")}</p>
+    <div className="wb-batch-inputs">
+      <label>{l("整卷版本顺序", "Reply order")}
+        <input type="text" value={order} placeholder="v1 v2" spellCheck={false} maxLength={396}
+          onChange={e => { clear(); setOrder(e.target.value); }} /></label>
+      <label>{l("选择各版本整卷", "Select complete replies")}
+        <input type="file" multiple onChange={e => { clear(); setFiles(Array.from(e.target.files ?? [])); }} /></label>
+      <button type="button" disabled={!ready || !files.length || !order.trim()} onClick={() => build(true)}>
+        {l("生成批改命令", "Prepare grading command")}</button>
+    </div>
+    {error && <p role="alert" className="wb-alert">{error === "VERSIONS"
+      ? l("请输入 1 至 12 个不同的版本名。", "Enter 1 to 12 distinct versions.")
+      : error === "REPLIES" ? l("请核对文件名和数量，每版一份非空 JSON，最多 512 KiB。", "Check filenames and count. One nonempty JSON per version, up to 512 KiB.")
+      : l("请核对登记文件和独立指纹。", "Check registry and digest.")}</p>}
+    {result && command && <>
+      <p role="status">{l("登记组数", "Registered cases")} {result.count} · {l("网页仅固定所选文件，终端核验。匹配不授权重试。",
+        "The browser pins files only. Verify in the terminal. A match never authorizes retry.")}</p>
+      {result.replies.map(r => <p key={r.version}>{r.version}.json · <code>{r.hash}</code></p>)}
+      <CopyVerificationCommand key={command} command={command} label={l} previewAfterButton
+        copyLabel={result.replies.length ? l("复制批改命令", "Copy grading command") : l("复制发题命令", "Copy exam command")} />
     </>}
   </details>;
 }

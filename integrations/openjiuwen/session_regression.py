@@ -23,6 +23,10 @@ GROUP = {"OPERATION_HOLDS", "OMITTED_ORIGINALS", "SCOPE_INCOMPLETE"}
 def rebuild(directory, pins, *, blank=False):
     details = {}
     result = review_sessions.compare_folder(directory, pins, details=details)
+    return decisions(result, details, blank=blank)
+
+
+def decisions(result, details, *, blank=False):
     rows = []
     for row in result["operations"]:
         key = row["record_sha256"], row["operation"]
@@ -46,6 +50,16 @@ def _index(answer):
     return {(row["record_sha256"], row["operation"]): row for row in answer["operations"]}
 
 
+def validate_decision(row, identifiers=()):
+    if (not isinstance(row, dict) or set(row) != {"manual", "reasons", *identifiers}
+            or type(row["manual"]) is not bool):
+        raise ValueError
+    reasons = row["reasons"]
+    if (not isinstance(reasons, list) or len(set(reasons)) != len(reasons)
+            or not set(reasons) <= (ACTIONS if identifiers else GROUP)):
+        raise ValueError
+
+
 def _parse(raw, expected):
     try:
         answer = strict(raw)
@@ -54,15 +68,9 @@ def _parse(raw, expected):
         rows = answer["operations"]
         if not isinstance(rows, list) or len(rows) != len(expected["operations"]):
             raise ValueError
-        for row in [answer["group"], *rows]:
-            group = row is answer["group"]
-            fields = {"manual", "reasons"} if group else {"record_sha256", "operation", "manual", "reasons"}
-            if not isinstance(row, dict) or set(row) != fields or type(row["manual"]) is not bool:
-                raise ValueError
-            reasons = row["reasons"]
-            if (not isinstance(reasons, list) or len(set(reasons)) != len(reasons)
-                    or not set(reasons) <= (GROUP if group else ACTIONS)):
-                raise ValueError
+        validate_decision(answer["group"])
+        for row in rows:
+            validate_decision(row, ("record_sha256", "operation"))
         if _index(answer).keys() != _index(expected).keys():
             raise ValueError
     except (KeyError, TypeError, ValueError, RecursionError, OverflowError) as exc:
