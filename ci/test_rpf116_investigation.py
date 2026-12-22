@@ -574,6 +574,39 @@ class SessionReviewTests(unittest.TestCase):
         self.assertEqual(filled["coverage"]["after_investigated"], 2)
         self.assertFalse(filled["coverage"]["needs_review"])
 
+    def test_zero_operation_holds_still_explain_group_review_and_unknown_scope(self):
+        one = self.last_owner
+        report, proof = self.capture()
+        b, bw = self.save("other", canonical(report)), self.save("proof", proof, witness=True)
+        scope = self.scope("full", one, self.last_owner)
+        first = self.report("one", 0, *self.a, *self.w)
+        full = self.report("two", 0, *self.a, *self.w, *b, *bw)
+        files = [*self.a, *self.w]
+        both = [*files, *b, *bw]
+        for locale, count, title, lost, missing, unknown, clear in (
+            ("zh-CN", "对照后待人工 0", "整组仍需人工核对", "新版漏列原件 2", "新版缺调查的登记会话 1", "范围未知", "登记范围内未发现待办"),
+            ("en-US", "Review after comparison 0", "Group review required", "Originals omitted from latest 2",
+             "Registered sessions without a latest investigation 1", "Coverage unknown", "No holds in the registered scope"),
+        ):
+            def summary(code, selection, old, new, *assignment):
+                text = self.run_review(code, *selection, "--compare-reports", *old, *new, *assignment, "--summary", locale)
+                self.assertIn(count, text)
+                self.assertIn("MANUAL_REVIEW_REQUIRED" if code else "SAVED_REVIEWS_CHECKED", text)
+                return text
+
+            self.assertIn(clear, summary(0, both, first, full, *scope))
+            self.assertIn(unknown, summary(0, files, first, first))
+            omitted = summary(2, both, full, first)
+            for marker in (title, lost, unknown, b[2], bw[2]):
+                self.assertIn(marker, omitted)
+            gap = summary(2, files, first, first, *scope)
+            self.assertIn(missing, gap)
+            self.assertNotIn(lost, gap)
+            combined = summary(2, both, full, first, *scope)
+            for marker in (title, lost, missing):
+                self.assertIn(marker, combined)
+            self.assertNotIn(clear, combined)
+
     def test_scope_keeps_witness_only_changed_and_outside_sessions_distinct(self):
         scope = self.scope("single", self.last_owner)
         def truncate(report):

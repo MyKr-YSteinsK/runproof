@@ -2,11 +2,11 @@
 
 **五个工具都同意，仍可能一起漏掉两笔。** 选 [CHECKOUT-71 的「少一批」](../项目源文件/RUNBOOK.md#核对五路回复)，五份回复只报 2 笔需要人工。补回第 1 批后，一笔保存同时有成功和回滚证据，另一笔复用了旧证据。实际有 4 笔需要人工。先保留原件，暂停有关写入。
 
-2026-12-22 · [RPF-588 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/477) 支持[从待办追到原件](../项目源文件/RUNBOOK.md#从待办追到原件)。两版对照现在列出仍需人工的操作共用哪些原件，可下载已匹配的调查和原凭证。复制单笔命令后，终端仍会重算整组。用[同一次退款的两份调查](../项目源文件/HANDOFF_INDEX.md#正常读回与旧疑点并存)复核，正常读回与旧读回失败同时存在，覆盖 4/4、1 笔待人工，勿重试退款。
+2026-12-22 · 两版调查的网页预览和终端摘要现在单列[整组结论](../项目源文件/RUNBOOK.md#零笔待办时核对整组)。[四组练习](../项目源文件/HANDOFF_INDEX.md#零笔待办的四组对照)都显示零笔操作待办。仅完整组退出 0，新版漏列一份旧调查、两版共同漏查会话或二者并存时，仍须人工核对。
 
-本机通过 14 组离线对照、18 项 Python、428 项 Web、5 条 Chrome 流程和构建。两版 JSON 结果与修改前一致。主线结果见 [#477 交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/477)。[下一步](UPGRADE_ROADMAP.md)关注没有单笔待办时仍需检查的整组问题。
+本机通过 19 项 Python、429 项 Web、5 条 Chrome 流程和构建。八组对照的 JSON 结果、退出码与修改前一致。[主线检查](https://github.com/MyKr-YSteinsK/runproof/actions)按提交核验。[下一步](UPGRADE_ROADMAP.md)从干净目录验证另一位接收人能否复现同一判断。
 
-[上一提交](https://github.com/MyKr-YSteinsK/runproof/commit/375c33287c73f37c4d93046fad8aa91ac44c7b2f) 已能[一次接收补查目录](../项目源文件/RUNBOOK.md#一次接收补查目录)。[产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50994839599/job/157433731311) 通过 1,275 项，[Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50994839520/job/157433731929) 缺 0 项。
+上一轮 [RPF-588](https://github.com/MyKr-YSteinsK/runproof/issues/477#issuecomment-7943553572) 已支持[从待办追到原件](../项目源文件/RUNBOOK.md#从待办追到原件)。[产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50998384867/job/157445279491) 通过 1,280 项，[Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/50998384858/job/157445280071) 缺 0 项。
 
 ## 社区工具
 

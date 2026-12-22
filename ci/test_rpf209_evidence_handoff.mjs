@@ -3156,8 +3156,52 @@ test("session handoff matches renamed originals and recomputes pending operation
   await until("identified missing investigation", () => shown(supplement.hash));
   assert.ok(await shown("文件不在这次交接中 supplement.json"));
   assert.equal(await shown("复制两版重算命令"), false);
+  // All three variants have zero operation holds. A narrower list still needs group review.
+  const one = [sources[0], sources[3]], two = [...one, sources[2], proof];
+  const three = [...two, await readEvidence(join(scratch, "absent-report.json")),
+    await readEvidence(join(scratch, "absent-witness.json"))];
+  const groupChecks = [];
+  for (const [name, before, after, code, expected] of [
+    ["narrow", one, two, 2, "新版缺调查的登记会话 1"],
+    ["reduced", three, two, 2, "新版缺少原件 2"],
+    ["complete", two, three, 0, "预览未发现待办"],
+  ]) {
+    const folder = join(scratch, "group-" + name);
+    await mkdir(folder);
+    const saveList = async (file, items) => {
+      const path = join(folder, file);
+      const result = verify([...flags(items), "--save-report", path]);
+      assert.equal(result.exit, 0, result.stdout);
+      return JSON.parse(result.stdout).report_sha256;
+    };
+    const firstPin = await saveList("before.json", before), secondPin = await saveList("review.json", after);
+    for (const source of new Set([...before, ...after, scope])) await cp(source.file, join(folder, basename(source.file)));
+    await enter("before=" + firstPin + " review=" + secondPin + " scope=" + scope.hash);
+    await select(".wb-session-folder input[webkitdirectory]", [folder]);
+    await tab.click(area + " button", "核对补查目录");
+    await until("group result " + name, () => shown(expected));
+    assert.ok(await shown("对照预览待人工 0"));
+    assert.equal(await shown("整组预览仍需人工核对"), code === 2);
+    assert.equal(await tab.evaluate("document.querySelectorAll('#wb-sessions .wb-hold-check').length"), 0);
+    if (name === "reduced") {
+      await tab.click(area + " .wb-omitted summary", "查看新版漏列的原件 · 2");
+      assert.equal(await tab.evaluate("document.querySelectorAll('#wb-sessions .wb-omitted button').length"), 2);
+      await tab.download("下载原件 · absent-report.json", three[4].hash + ".json", three[4].bytes, 0, "omitted.json",
+        area + " .wb-omitted button");
+      assert.ok(await tab.evaluate("document.querySelector('#wb-sessions').scrollWidth<=document.querySelector('#wb-sessions').clientWidth"));
+    } else assert.equal(await shown("查看新版漏列的原件"), false);
+    groupChecks.push({ folder, code, script: await tab.copy("复制两版重算命令", area + " button") });
+  }
   assert.equal(server.requests.length, calls);
   await tab.browser.close();
+  for (const { folder, code, script } of groupChecks) {
+    const group = verifyCopiedCommand(executable("RPF209_PWSH"), python, { fixtureFolder: folder },
+      "function Read-Host { param($Prompt) return $fixtureFolder }\n" + script);
+    assert.equal(group.exit, code, group.stdout || group.stderr);
+    assert.ok(group.stdout.includes("对照后待人工 0"));
+    assert.ok(group.stdout.includes(code ? "整组仍需人工核对" : "登记范围内未发现待办"));
+  }
+  t.diagnostic("Zero operation holds distinguished full, omitted and jointly absent evidence offline");
   const reviewed = verifyCopiedCommand(executable("RPF209_PWSH"), python, { fixtureFolder: received },
     "function Read-Host { param($Prompt) return $fixtureFolder }\n" + folderCommand);
   assert.equal(reviewed.exit, 2, reviewed.stderr || reviewed.stdout);

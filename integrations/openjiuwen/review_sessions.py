@@ -221,11 +221,43 @@ def _hold_lines(row, pair, label):
     return ["  " + line for line in lines]
 
 
+def _group_summary(result, label, trace):
+    coverage = result.get("coverage")
+    if result["status"] == "MANUAL_REVIEW_REQUIRED":
+        title = label("整组仍需人工核对", "Group review required")
+    elif coverage is None:
+        title = label("所选操作无待办", "No holds in selection")
+    else:
+        title = label("登记范围内未发现待办", "No holds in the registered scope")
+    lines = [f"{title} · {result['status']}"]
+    if result["manual_count"]:
+        lines.append(label("逐笔核对下方待办。", "Check the operation holds below."))
+    if result["removed"]:
+        lines.append(f"{label('新版漏列原件', 'Originals omitted from latest')} {len(result['removed'])} · "
+                     + label("原件已参与重算。保留并核对漏列原因。", "Already checked. Retain them and reconcile the omission."))
+        if not trace:
+            lines.extend("  " + pin for pin in result["removed"])
+    if coverage is None:
+        lines.append(label("调查范围未知。请取得独立登记，才能核对是否漏查。",
+                           "Coverage unknown. Obtain an independent scope to check for omitted sessions."))
+    elif coverage["needs_review"]:
+        rows = coverage["records"]
+        if coverage["outside"] or any("RECORD_DIFFERS" in (r["before"], r["after"]) for r in rows):
+            lines.append(label("先核对范围外会话或不符的执行记录，禁止合并。",
+                               "Resolve out-of-scope sessions or conflicting records before combining evidence."))
+        missing = sum(r["after"] in ("ABSENT", "WITNESS_ONLY") for r in rows)
+        if missing:
+            lines.append(f"{label('新版缺调查的登记会话', 'Registered sessions without a latest investigation')} {missing} · "
+                         + label("先找回旧调查，仍缺时请保管人只读补查。", "Recover prior investigations first. Request read-only checks for remaining gaps."))
+    return lines
+
+
 def comparison_summary(result, zh, *, details=None, trace=None):
     def label(cn, en):
         return cn if zh else en
 
     lines = ["BOTH_REPORTS_MATCHED", result["before_sha256"] + " -> " + result["after_sha256"],
+             *_group_summary(result, label, trace),
              f"{label('清单待办', 'Listed holds')} {result['before_manual']} -> {result['after_manual']} · "
              f"{label('对照后待人工', 'Review after comparison')} {result['manual_count']}",
              label("仅限两版所选文件。保留原件，不得据此重试。",
@@ -250,10 +282,6 @@ def comparison_summary(result, zh, *, details=None, trace=None):
                 continue
             side = label("旧版", "Before") if row["side"] == "before" else label("新版", "After")
             lines.append(f"{side} · {label('范围外', 'Outside scope')} {row['session_id']} · {row['record_sha256']}")
-    else:
-        lines.append(label("未提供独立登记，调查范围未知。", "Coverage unknown without an independent scope."))
-    if result["removed"]:
-        lines.append(label("新版缺少旧材料，请先找回并核对。", "Recover omitted evidence before proceeding."))
     rows = sorted(result["operations"], key=lambda r: not r["manual"])
     if trace:
         operation, record = trace

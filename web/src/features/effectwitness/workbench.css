@@ -107,6 +107,10 @@
 .wb-supplement details { padding: 6px 0; }
 .wb-hold { border-left: 3px solid #a75c17; padding: 9px 12px; margin-top: 10px; background: #fff8ea; }
 .wb-hold-check { margin-top: 12px; }
+.wb-sessions .wb-group { margin: 12px 0; padding: 12px; }
+.wb-group p { margin: 5px 0 0; }
+.wb-omitted { margin-top: 10px; }
+.wb-omitted summary { font-weight: 650; color: var(--ew-teal); }
 .wb-recompute pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .wb-sessions .wb-batch-inputs { margin: 12px 0; }
 .wb-sessions button { max-width: 100%; overflow-wrap: anywhere; cursor: pointer; }

@@ -2,6 +2,41 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 零笔待办的四组对照
+
+在工作台点「多会话调查交接 → 一次接收补查目录」，选择本机 `.local/rpf-588/group-review/` 下的一组，粘贴对应指纹行。[按整组结论核对](RUNBOOK.md#零笔待办时核对整组)。下列指纹仅适用于这四组合成材料。
+
+| 目录 | 新版调查覆盖 | 新版漏列原件 | 操作待办 | 重算退出码 |
+| --- | --- | --- | --- | --- |
+| `full/` | 4/4 | 0 | 0 | 0 |
+| `lost/` | 4/4 | 1 | 0 | 2 |
+| `absent/` | 3/4 | 0 | 0 | 2 |
+| `both/` | 3/4 | 1 | 0 | 2 |
+
+**full/**
+
+```text
+before=bf324875fef04cff9d9533cba583166a8faf710cc11248822426ac290ec5cf17 review=988bcac726ff9d4454bcb0b0d5111be7ba70b3daa8c8fca1196d4ca457f62233 scope=2dc07b38f7038d98a6fcdbbe29f9fdd356f44964e52d5b24f5437b21bf051a37
+```
+
+**lost/**
+
+```text
+before=988bcac726ff9d4454bcb0b0d5111be7ba70b3daa8c8fca1196d4ca457f62233 review=a06bea7092892656b23958aba79aeb3b9be4d658680405066b96f6266a46fe09 scope=2dc07b38f7038d98a6fcdbbe29f9fdd356f44964e52d5b24f5437b21bf051a37
+```
+
+**absent/**
+
+```text
+before=a54f2f2ba745689486819552f4b51909d307a66005d309310d17e4ae0bc281f8 review=bf324875fef04cff9d9533cba583166a8faf710cc11248822426ac290ec5cf17 scope=2dc07b38f7038d98a6fcdbbe29f9fdd356f44964e52d5b24f5437b21bf051a37
+```
+
+**both/**
+
+```text
+before=bf324875fef04cff9d9533cba583166a8faf710cc11248822426ac290ec5cf17 review=a54f2f2ba745689486819552f4b51909d307a66005d309310d17e4ae0bc281f8 scope=2dc07b38f7038d98a6fcdbbe29f9fdd356f44964e52d5b24f5437b21bf051a37
+```
+
 ## 正常读回与旧疑点并存
 
 [操作步骤](RUNBOOK.md#从待办追到原件) · [RPF-588](https://github.com/MyKr-YSteinsK/runproof/issues/477)。在工作台「多会话调查交接 → 一次接收补查目录」选择本机合成练习 `.local/rpf-588/retained/`。这组 13 份文件保留了[退款读回失败组](#只读补查结果)的旧调查，并加上同次执行的正常调查。

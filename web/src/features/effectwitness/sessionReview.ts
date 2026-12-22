@@ -118,10 +118,11 @@ export function compareSessions(before: SessionReview, after: SessionReview) {
     const manual = !!(conflict || updated?.manual || (old?.manual && !filled));
     return { key, row, old, updated, conflict, added, removed, shared, manual, filled };
   }).sort((a, b) => Number(b.manual) - Number(a.manual) || b.removed.length - a.removed.length);
+  const omitted = [...before.hashes].filter(pin => !after.hashes.has(pin));
   return {
     rows, hashes: new Set([...before.hashes, ...after.hashes]),
     pending: rows.filter(r => r.manual).length, filled: rows.filter(r => r.filled).length,
-    removed: [...before.hashes].filter(pin => !after.hashes.has(pin)).length,
+    removed: omitted.length, omitted,
     added: [...after.hashes].filter(pin => !before.hashes.has(pin)).length,
   };
 }

@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { canonicalJson } from "./canonicalJson";
 import { evidenceSha256 } from "./productLocalApi";
 import { compareSessions, holdActions, locateOriginals, openSessionReview, sessionCheckCommand } from "./sessionReview";
-import { openSessionScope, previewCoverage } from "./sessionScope";
+import { groupPreview, openSessionScope, previewCoverage } from "./sessionScope";
 import { receiveSessionFolder } from "./sessionFolderModel";
 
 const session = "a".repeat(32);
@@ -121,6 +121,33 @@ it("finds a jointly omitted session only with an independently supplied wider sc
   expect(previewCoverage(await scope([another]), list, list).outside.map(r => r.index)).toEqual([0, 1]);
 });
 
+it("keeps a group hold at zero operations for a lost shared file or an unlisted session", async () => {
+  const data = sample();
+  data.status = "SAVED_REVIEWS_CHECKED";
+  data.manual_count = 0;
+  const more = "4".repeat(64);
+  for (const op of data.records[0].operations) {
+    op.manual = false;
+    op.readings = [pin, more].map(sha256 => ({ sha256, effect: "COMMITTED", changes: [], gaps: [] }));
+  }
+  const both = await read(encode(data));
+  for (const op of data.records[0].operations) op.readings.pop();
+  const one = await read(encode(data));
+  const reduced = compareSessions(both, one), complete = compareSessions(one, both);
+  expect([reduced.pending, complete.pending]).toEqual([0, 0]);
+  expect(reduced.omitted).toEqual([more]);
+  expect(reduced.rows.map(r => r.removed)).toEqual([[more], [more]]);
+  const exact = previewCoverage(await scope([registered]), both, one);
+  const wider = previewCoverage(await scope([registered, another]), one, both);
+  expect([exact.missingLatest, wider.missingLatest]).toEqual([0, 1]);
+  expect(groupPreview(reduced, exact)).toBe("review");
+  expect(groupPreview(reduced)).toBe("review");
+  expect(groupPreview(complete, wider)).toBe("review");
+  expect(groupPreview(complete, exact)).toBe("recompute");
+  expect(groupPreview(complete)).toBe("unknown");
+  expect(groupPreview(complete, previewCoverage(await scope([another]), one, both))).toBe("review");
+});
+
 it("checks complete records and distinguishes a Witness from an investigation", async () => {
   const list = await read(encode(sample()));
   const record = sample().records[0];
@@ -133,6 +160,7 @@ it("checks complete records and distinguishes a Witness from an investigation", 
   expect(previewCoverage(match, proof, list).needsReview).toBe(false);
   const changed = await scope([{ ...registered, record_sha256: another.record_sha256 }]);
   expect(previewCoverage(changed, list, list).rows[0].after).toBe("RECORD_DIFFERS");
+  expect(previewCoverage(changed, list, list)).toMatchObject({ conflict: true, missingLatest: 0 });
   expect(previewCoverage(changed, list, list).missingInvestigations).toEqual([]);
 });
 

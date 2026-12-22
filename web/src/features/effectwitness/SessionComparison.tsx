@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { useI18n } from "../../i18n";
 import { CopyVerificationCommand } from "./CopyVerificationCommand";
 import { downloadEvidence } from "./evidenceDownload";
-import { openSessionScope, previewCoverage, type Scope } from "./sessionScope";
+import { groupPreview, openSessionScope, previewCoverage, type Scope } from "./sessionScope";
 import { compareSessions, holdActions, locateOriginals, openSessionReview, sessionCheckCommand,
   type LocatedFile, type ReviewRow, type SessionReview } from "./sessionReview";
 
@@ -112,6 +112,7 @@ export function ComparisonResult({ before, name, after, file, scope, scopeFile, 
   const l = (zh: string, en: string) => locale === "zh-CN" ? zh : en;
   const diff = compareSessions(before, after);
   const coverage = scope && previewCoverage(scope, before, after);
+  const group = groupPreview(diff, coverage);
   const [pendingOnly, setPendingOnly] = useState(false);
   const makeCommand = (supplement?: string, trace?: ReviewRow) => sessionCheckCommand(before, name, found, locale === "zh-CN",
     { report: after, name: file.name, scope: scope && scopeFile && { name: scopeFile.name, pin: scope.pin }, supplement, trace });
@@ -136,14 +137,38 @@ export function ComparisonResult({ before, name, after, file, scope, scopeFile, 
     </div>;
   }
   return <>
-      {coverage ? <ScopePreview coverage={coverage} />
-        : <p role="status">{l("未提供独立登记，调查范围未知。", "Coverage unknown without an independent scope.")}</p>}
-      <p role="status"><strong>{l("对照预览待人工", "Review in preview")} {diff.pending}</strong>
-        {" · "}{l("清单待办", "Listed holds")} {before.pending} → {after.pending}
-        {" · "}{l("补齐", "Supplied")} {diff.filled} {l("笔", "operations")}</p>
-      <p className={diff.removed ? "wb-alert" : undefined}>{l("新增原件", "Added files")} {diff.added}
-        {" · "}{l("新版缺少原件", "Omitted files")} {diff.removed}
-        {!!diff.removed && l("。先找回缺少的材料，待办减少不能证明问题已解决。", ". Recover missing files before clearing any hold.")}</p>
+      <div className={group === "review" ? "wb-group wb-hold" : "wb-group wb-coverage"}>
+        <div role="status">
+          <strong>{group === "review" ? l("整组预览仍需人工核对", "Group preview requires review")
+            : group === "unknown" ? l("所选操作无待办，范围未知", "No holds in selection. Coverage unknown")
+            : l("预览未发现待办，仍需离线重算", "No holds in preview. Recompute offline")}</strong>
+          <p>{l("对照预览待人工", "Review in preview")} {diff.pending} {l("笔", "operations")}
+            {" · "}{l("清单待办", "Listed holds")} {before.pending} → {after.pending}
+            {" · "}{l("补齐", "Supplied")} {diff.filled} {l("笔", "operations")}</p>
+          <p>{l("新增原件", "Added files")} {diff.added}{" · "}{l("新版缺少原件", "Omitted files")} {diff.removed}</p>
+          {!coverage && <p>{l("调查范围未知。请取得独立登记，核对是否漏查。", "Coverage unknown. Obtain an independent scope to check for omissions.")}</p>}
+          {coverage?.conflict && <p>{l("先核对范围外会话或不符的执行记录，禁止合并。", "Resolve out-of-scope sessions or conflicting records before combining evidence.")}</p>}
+          {!!coverage?.missingLatest && <p>{l("新版缺调查的登记会话", "Registered sessions without a latest investigation")} {coverage.missingLatest}
+            {l("。先找回旧调查，仍缺时请保管人只读补查。", ". Recover prior investigations first, then request read-only checks for remaining gaps.")}</p>}
+          {!!diff.removed && <p>{l("新版漏列了旧原件。请保留并核对漏列原因。", "Retain originals omitted from the latest list and check why they were omitted.")}</p>}
+          <p>{l("操作数不代表整组完整。核对前暂停相关写入，勿重试。", "Operation counts do not establish completeness. Pause disputed writes. Do not retry.")}</p>
+        </div>
+        {!!diff.removed && <details className="wb-omitted">
+          <summary>{l("查看新版漏列的原件", "Inspect omitted originals")} · {diff.removed}</summary>
+          {diff.omitted.map(hash => {
+            const row = before.rows.find(r => r.witness === hash || r.readings.some(reading => reading.sha256 === hash))!;
+            const source = found.get(hash);
+            return <div key={hash} className="wb-reading">
+              {row.witness === hash ? "Witness" : l("调查", "Investigation")} · {l("会话", "Session")} <code>{row.session}</code>
+              <p>SHA-256 · <code>{hash}</code></p>
+              {source ? <button type="button" onClick={() => downloadEvidence(source.bytes, hash + ".json")}>
+                {l("下载原件", "Download original")} · <bdi>{source.name}</bdi></button>
+                : l("尚未匹配，请按指纹找回原件。", "Not matched. Locate the original by digest.")}
+            </div>;
+          })}
+        </details>}
+      </div>
+      {coverage && <ScopePreview coverage={coverage} />}
       <div className="wb-batch-inputs">
         {match && <label>{l("一起选择两版原件，共用文件只需一份", "Select originals from both lists, shared files once")}
           <input type="file" multiple accept=".json" onChange={e => void match(Array.from(e.target.files ?? []))} /></label>}
@@ -231,8 +256,8 @@ function ScopePreview({ coverage }: { coverage: ReturnType<typeof previewCoverag
       {" · "}{l("两版均未列入", "Absent from both")} {missing}
       {needsReview && l(" · 请核对范围差异", " · Check scope discrepancies")}
     </p>
-    <p>{l("范围按会话计数。下方待办只统计已列出的操作。请用原件重算，核对实例编号与记录。",
-      "Coverage counts sessions. Holds below count listed operations only. Recompute with originals to check instance IDs and records.")}</p>
+    <p>{l("范围按会话计数。请用原件重算，核对实例编号与记录。",
+      "Coverage counts sessions. Recompute with originals to check instance IDs and records.")}</p>
     {rows.map(r => <details key={r.session} open={r.after !== "INVESTIGATED" || r.before === "RECORD_DIFFERS"}>
       <summary>{states[r.before]} → {states[r.after]} · <code>{r.session}</code></summary>
       <p>{l("实例", "Instance")} · <code>{r.owner}</code></p>

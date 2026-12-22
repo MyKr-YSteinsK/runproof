@@ -43,7 +43,13 @@ export function previewCoverage(scope: Scope, before: SessionReview, after: Sess
       .map(r => ({ session: r.session, record: r.record, index })));
   const count = rows.filter(r => r.after === "INVESTIGATED").length;
   const conflict = outside.length > 0 || rows.some(r => r.before === "RECORD_DIFFERS" || r.after === "RECORD_DIFFERS");
-  return { rows, outside, count, missing: rows.filter(r => r.before === "ABSENT" && r.after === "ABSENT").length,
+  return { rows, outside, count, conflict, missing: rows.filter(r => r.before === "ABSENT" && r.after === "ABSENT").length,
+    missingLatest: rows.filter(r => r.after === "ABSENT" || r.after === "WITNESS_ONLY").length,
     needsReview: count !== rows.length || conflict,
     missingInvestigations: conflict ? [] : rows.filter(r => r.before !== "INVESTIGATED" && r.after !== "INVESTIGATED") };
+}
+
+export function groupPreview(diff: { pending: number; removed: number }, coverage?: ReturnType<typeof previewCoverage>) {
+  if (diff.pending || diff.removed || coverage?.needsReview) return "review";
+  return coverage ? "recompute" : "unknown";
 }
