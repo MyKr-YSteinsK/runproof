@@ -89,8 +89,8 @@ def locate(questions, pin, first, feedback):
     return {"status": "LOCATIONS_ONLY", "positions": locations}
 
 
-def retest(suite, pin, evidence, first, feedback, revision, output):
-    report = session_exam.grade(suite, pin, evidence, [("first", *first), ("revision", *revision)])
+def regrade(suite, pin, evidence, first, feedback, revision, *, observe=None):
+    report = session_exam.grade(suite, pin, evidence, [("first", *first), ("revision", *revision)], observe=observe)
     # A digest pins a file, but even a well-formed notice could omit or invent a position.
     data = _read(feedback)
     if data != _feedback_bytes(report):
@@ -98,9 +98,13 @@ def retest(suite, pin, evidence, first, feedback, revision, output):
     original, revised = (_positions(report, i) for i in (0, 1))
     changes = {"corrected": sorted(original - revised), "still_wrong": sorted(original & revised),
                "new_errors": sorted(revised - original)}
-    result = {"schema": "runproof.session-retest/v1", "feedback_sha256": sha256(data).hexdigest(),
-              "first": report["versions"][0]["status"], "revision": report["latest"],
-              "first_wrong": len(original), "revision_wrong": len(revised), **changes, "grading": report}
+    return {"schema": "runproof.session-retest/v1", "feedback_sha256": sha256(data).hexdigest(),
+            "first": report["versions"][0]["status"], "revision": report["latest"],
+            "first_wrong": len(original), "revision_wrong": len(revised), **changes, "grading": report}
+
+
+def retest(suite, pin, evidence, first, feedback, revision, output):
+    result = regrade(suite, pin, evidence, first, feedback, revision)
     digest = _save(output, canonical(result) + b"\n", evidence, [suite, first[0], feedback[0], revision[0]])
     return {key: value for key, value in result.items() if key not in ("schema", "grading")} | {"report_sha256": digest}
 

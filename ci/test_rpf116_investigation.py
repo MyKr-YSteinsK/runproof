@@ -20,7 +20,7 @@ from uuid import uuid4
 
 from integrations.openjiuwen import (
     review_sessions, session_batches, session_exam, session_feedback, session_practice, session_regression, session_resend,
-    session_scope, session_suite, supplement_session,
+    session_scope, session_suite, session_transfer, supplement_session,
 )
 from runtime.runproof_runtime.effectwitness import (
     competition_agent_investigate, competition_agent_owner_check, competition_agent_session,
@@ -768,6 +768,127 @@ class SessionReviewTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             session_feedback.retest(*args, first, feedback, revised, output)
         self.assertFalse(output.exists())
+
+    def transfer_setup(self):
+        from ci.rpf595_exam_respondent import respond
+
+        root = self.folder / "transfer"
+        local = root / ".local"
+        local.mkdir(parents=True)
+        self.enterContext(patch.object(review_sessions, "ROOT", root))
+        self.enterContext(patch.object(product_local_session, "ROOT", local / "owners"))
+        self.enterContext(patch("socket.socket", side_effect=AssertionError("network opened")))
+        folder = local / "exercise"
+        receipt = session_transfer.practice(folder)
+        self.assertEqual(receipt["status"], "SYNTHETIC_PRACTICE")
+        self.enterContext(patch("sqlite3.connect", side_effect=AssertionError("database reopened")))
+        with self.assertRaisesRegex(ValueError, "EXISTS"):
+            session_transfer.practice(folder)
+
+        def load(name):
+            cell = folder / name
+            packet = cell / "packet"
+            raw = (packet / "questions.json").read_bytes()
+            self.assertEqual(sha256(raw).hexdigest(), receipt["sets"][name]["exam_sha256"])
+            self.assertEqual({p.name for p in packet.iterdir()}, {"questions.json", "reply.json"})
+            data = canonical(respond(raw, (packet / "reply.json").read_bytes()))
+            reply = cell / "answer.json"
+            reply.write_bytes(data)
+            args = cell / "suite.json", receipt["sets"][name]["suite_sha256"], cell / "evidence"
+            return args, (reply, sha256(data).hexdigest())
+
+        return folder, {name: load(name) for name in receipt["sets"]}
+
+    def test_transfer_distinguishes_renamed_inputs_changed_history_and_disjoint_records(self):
+        folder, cases = self.transfer_setup()
+        original = cases["base"]
+        for name, kind in (("renamed", "SAME_INPUTS"), ("changed", "SHARED_HISTORY")):
+            report = session_transfer.compare(*original, *cases[name])
+            self.assertNotEqual(report["original"]["exam_sha256"], report["later"]["exam_sha256"])
+            self.assertEqual(report["status"], "NO_SEPARATE_CASES")
+            self.assertIsNone(report["separate_matches"])
+            self.assertEqual(report["cases"][0]["kind"], kind)
+            self.assertEqual(report["cases"][0]["earlier"], ["one"])
+            self.assertIn("No disjoint cases", session_transfer.summary(report, False))
+        later, valid = cases["later"]
+        with self.assertRaisesRegex(ValueError, "INVALID_EXAM_REPLY"):
+            session_transfer.compare(*original, later, original[1])
+        copied = json.loads(valid[0].read_bytes())
+        for case in copied["cases"]:
+            for row in [case["group"], *case["operations"]]:
+                row.update(manual=False, reasons=[])
+        data = canonical(copied)
+        path = folder / "copied.json"
+        path.write_bytes(data)
+        report = session_transfer.compare(*original, later, (path, sha256(data).hexdigest()))
+        self.assertEqual(report["status"], "DIFFERENCES")
+        self.assertIn("无重合案例匹配 1/3", session_transfer.summary(report, True))
+        solved = session_transfer.compare(*original, later, valid)
+        self.assertEqual((solved["status"], solved["separate_matches"], solved["excluded"]), ("MATCH", 3, 0))
+
+    def test_transfer_excludes_both_peers_and_history_visible_only_in_scope(self):
+        from ci.rpf595_exam_respondent import respond
+
+        folder, cases = self.transfer_setup()
+        later, _ = cases["later"]
+        suite, pin, evidence = later
+        specs = dict(session_suite.load_cases(suite, pin))
+        # Append an expected but absent old session to four. Reverse five under a different label.
+        scope_path = evidence / "four" / "scope.json"
+        scope = json.loads(scope_path.read_bytes())
+        scope["records"].extend(json.loads((folder / "base/evidence/one/scope.json").read_bytes())["records"])
+        scope["records"].sort(key=lambda r: r["session_id"])
+        data = canonical(scope) + b"\n"
+        scope_path.write_bytes(data)
+        specs["four"] = specs["four"].split("scope=")[0] + "scope=" + sha256(data).hexdigest()
+        shutil.copytree(evidence / "five", evidence / "reverse")
+        a, b, c = [word.split("=")[1] for word in specs["five"].split()]
+        specs["reverse"] = f"before={b} review={a} scope={c}"
+        registry = session_suite.registry(list(specs.items())[::-1])
+        alt = folder / "expanded.json"
+        alt.write_bytes(registry)
+        args = alt, sha256(registry).hexdigest(), evidence
+        packet = folder / "expanded"
+        session_exam.prepare(*args, packet)
+        answer = canonical(respond((packet / "questions.json").read_bytes(), (packet / "reply.json").read_bytes()))
+        path = folder / "expanded-answer.json"
+        path.write_bytes(answer)
+        report = session_transfer.compare(*cases["base"], args, (path, sha256(answer).hexdigest()))
+        rows = {r["case"]: r for r in report["cases"]}
+        self.assertEqual((report["separate_cases"], report["excluded"]), (1, 3))
+        self.assertEqual(rows["four"]["kind"], "SHARED_HISTORY")
+        self.assertEqual(rows["five"]["peers"], ["reverse"])
+        self.assertEqual(rows["reverse"]["peers"], ["five"])
+        self.assertEqual(rows["six"]["kind"], "DISJOINT")
+        self.assertEqual(report["separate_matches"], 1)
+
+    def test_transfer_preserves_first_and_correction_rebuilding_feedback_and_all_originals(self):
+        folder, cases = self.transfer_setup()
+        base, revision = cases["base"]
+        first = json.loads(revision[0].read_bytes())
+        first["cases"][0]["group"]["manual"] = True
+        path = folder / "first.json"
+        path.write_bytes(canonical(first))
+        original = path, sha256(path.read_bytes()).hexdigest()
+        notice = folder / "notice.json"
+        issued = session_feedback.issue(*base, original, notice)
+        pair = notice, issued["feedback_sha256"]
+        args = base, original, *cases["later"]
+        report = session_transfer.compare(*args, feedback=pair, revision=revision)
+        self.assertEqual(report["correction"]["first"], "DIFFERENCES")
+        self.assertEqual(report["correction"]["revision"], "MATCH")
+        self.assertEqual(report["status"], "MATCH")
+        self.assertIn("订正 · 1/1", session_transfer.summary(report, True))
+        with self.assertRaisesRegex(ValueError, "TOGETHER"):
+            session_transfer.compare(*args, revision=revision)
+        with self.assertRaisesRegex(ValueError, "TOGETHER"):
+            session_transfer.compare(*args, feedback=pair)
+        notice.write_bytes(notice.read_bytes() + b" ")
+        with self.assertRaisesRegex(ValueError, "FEEDBACK_DIFFERS"):
+            session_transfer.compare(*args, feedback=(notice, sha256(notice.read_bytes()).hexdigest()), revision=revision)
+        (folder / "later/evidence/five/c-report.json").write_bytes(b"{}")
+        with self.assertRaises(ValueError):
+            session_transfer.compare(*args)
 
     def test_suite_missing_case_or_entire_version_cannot_count_as_pass_or_repair(self):
         args = self.suite_setup()

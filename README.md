@@ -56,6 +56,8 @@ If different people hold the investigations and the original Witnesses, [collect
 
 [Return only missed positions](docs/项目源文件/RUNBOOK.md#只反馈错题位置并复测). Keep the first result and recheck the entire revision. One corrected answer and one new mistake can leave the total unchanged.
 
+[Check for reused records across exams](docs/项目源文件/RUNBOOK.md#换一套题检查记录重合). In a three-case synthetic exercise, copying the old decision matched one case. Reading the evidence again matched all three. Renamed cases stay out of that count.
+
 [Retest a registered suite](docs/项目源文件/RUNBOOK.md#按登记清单批量复测事故). Register five cases before collecting answers. If only four arrive, the report identifies the missing case and version even when all four answers match.
 
 Open the [standalone demo](demo/rpf-133/index.html) in a local browser and select A, B, and C. Each case starts with the same timeout.

@@ -74,7 +74,7 @@ def _question(key, comparison, details):
     return {"id": key, "scope": scope, "operations": operations}
 
 
-def _rebuild(suite, pin, evidence):
+def _rebuild(suite, pin, evidence, *, observe=None):
     cases = session_suite.load_cases(suite, pin)
     names = {name for name, _ in cases}
     if session_suite.entries_in(evidence, names) != names:
@@ -87,6 +87,8 @@ def _rebuild(suite, pin, evidence):
         key = "q" + sha256(canonical([QUESTIONS, pin.lower(), line])).hexdigest()[:24]
         questions.append(_question(key, result, details))
         private[key] = (name, session_regression.decisions(result, details))
+        if observe is not None:
+            observe(name, result, details)
     if len(private) != len(cases):
         raise ValueError("QUESTION_COLLISION")
     exam = {"schema": QUESTIONS, "cases": sorted(questions, key=lambda q: q["id"]),
@@ -124,16 +126,21 @@ def blank_sheet(raw):
 
 
 def prepare(suite, pin, evidence, output):
+    with ExitStack() as cleanup:
+        receipt = write_packet(suite, pin, evidence, output, cleanup)
+        cleanup.pop_all()
+    return receipt
+
+
+def write_packet(suite, pin, evidence, output, cleanup):
     target = new_directory(review_sessions.ROOT, output)
     separate(target, evidence)
     raw, _ = _rebuild(suite, pin, evidence)
     sheet = blank_sheet(raw)
-    with ExitStack() as cleanup:
-        target.mkdir(mode=0o700)
-        cleanup.callback(target.rmdir)
-        save_file(target / "questions.json", raw, cleanup)
-        _, digest = save_file(target / "reply.json", canonical(sheet) + b"\n", cleanup)
-        cleanup.pop_all()
+    target.mkdir(mode=0o700)
+    cleanup.callback(target.rmdir)
+    save_file(target / "questions.json", raw, cleanup)
+    _, digest = save_file(target / "reply.json", canonical(sheet) + b"\n", cleanup)
     return {"status": "PREPARED", "exam_sha256": sheet["exam_sha256"], "template_sha256": digest,
             "cases": len(sheet["cases"])}
 
@@ -189,10 +196,10 @@ def _grade(case, expected, previous):
     return cell, issues
 
 
-def grade(suite, pin, evidence, replies):
+def grade(suite, pin, evidence, replies, *, observe=None):
     versions = [version for version, _, _ in replies]
     session_suite.validate_names(versions, session_regression.MAX_ANSWERS)
-    raw, private = _rebuild(suite, pin, evidence)
+    raw, private = _rebuild(suite, pin, evidence, observe=observe)
     sheet = blank_sheet(raw)
     rows, previous = {}, {}
     for version, path, digest in replies:

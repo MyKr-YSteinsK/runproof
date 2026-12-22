@@ -243,7 +243,7 @@ if __name__ == "__main__":
                                    "rpf-328", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429",
                                    "rpf-431", "rpf-433", "rpf-554", "rpf-576", "rpf-578", "rpf-579", "rpf-580",
                                    "rpf-581", "rpf-582", "rpf-583", "rpf-584", "rpf-585", "rpf-586", "rpf-587",
-                                   "rpf-588", "rpf-590", "rpf-591", "rpf-592", "rpf-593", "rpf-594", "rpf-595", "rpf-596") and scratch.name.startswith("handoff-")
+                                   "rpf-588", "rpf-590", "rpf-591", "rpf-592", "rpf-593", "rpf-594", "rpf-595", "rpf-596", "rpf-597") and scratch.name.startswith("handoff-")
     sys.path.insert(0, str(workspace))
     if sys.argv[2:] in (["completed"], ["completed-review"], ["completed-focus"], ["completed-scope"]):
         generate_completed(scratch, review=sys.argv[2] == "completed-review",

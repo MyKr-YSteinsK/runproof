@@ -232,7 +232,7 @@ async function browserScratch(task) {
   assert.ok(buildRelative && !buildRelative.startsWith("..") && !isAbsolute(buildRelative), "the test serves a build under .local");
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
   assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261", "rpf-576", "rpf-578", "rpf-579", "rpf-580", "rpf-581", "rpf-582", "rpf-583", "rpf-584", "rpf-585", "rpf-586", "rpf-587", "rpf-588", "rpf-590", "rpf-591",
-    "rpf-592", "rpf-593", "rpf-594", "rpf-595", "rpf-596", "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
+    "rpf-592", "rpf-593", "rpf-594", "rpf-595", "rpf-596", "rpf-597", "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
     "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513", "rpf-516", "rpf-519", "rpf-520", "rpf-521", "rpf-522", "rpf-523", "rpf-524", "rpf-525", "rpf-530", "rpf-532", "rpf-533", "rpf-535", "rpf-539", "rpf-543", "rpf-544", "rpf-545", "rpf-546", "rpf-547", "rpf-551", "rpf-552", "rpf-553", "rpf-554", "rpf-555", "rpf-556", "rpf-557", "rpf-559", "rpf-561", "rpf-562", "rpf-563", "rpf-565", "rpf-569", "rpf-571", "rpf-572"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
   await mkdir(scratchParent, { recursive: true });
@@ -3069,6 +3069,30 @@ async function checkSessionSuite({ tab, python, location, received, line, select
   assert.deepEqual(comparison.still_wrong, notice.positions);
   assert.deepEqual(comparison.corrected, []);
   assert.deepEqual(comparison.new_errors, []);
+  const transfer = exam + " .wb-transfer";
+  await tab.click(transfer + " summary", "换一套题，检查两卷是否共用记录");
+  await type(4, anchor);
+  await type(5, JSON.parse(registered.stdout).sha256);
+  await type(6, notice.first_sha256);
+  await until("comparison pins bound", () => shown("复制跨卷核对命令"));
+  const compare = await tab.copy("复制跨卷核对命令", transfer + " button");
+  const compared = join(local, "cross exam.json");
+  const comparePaths = { ...inputs, v2, noticePath, v1, other: registry, folder: inputs.sourceDir };
+  const sameHistory = invoke(compare, { ...comparePaths, candidate: v2, compared });
+  assert.equal(sameHistory.exit, 2, sameHistory.stderr || sameHistory.stdout);
+  assert.ok(sameHistory.stdout.includes("没有可单列的无重合案例"), sameHistory.stdout);
+  const cross = JSON.parse(await readFile(compared, "utf8"));
+  assert.equal(cross.status, "NO_SEPARATE_CASES");
+  assert.equal(cross.separate_matches, null);
+  assert.equal(cross.excluded, 2);
+  assert.ok(cross.cases.every(row => row.kind === "SAME_INPUTS"));
+  assert.deepEqual(cross.correction.still_wrong, notice.positions);
+  const swapped = invoke(compare, { ...comparePaths, candidate: v1, compared: join(local, "swapped.json") });
+  assert.equal(swapped.exit, 3);
+  assert.match(JSON.parse(swapped.stdout).reason, /REPLY_later_.*MISMATCH/);
+  await type(6, "invalid");
+  await until("stale comparison cleared", async () => !(await shown("复制跨卷核对命令")));
+  console.log("RPF-597 repeated exams excluded, original correction retained and swapped reply rejected");
   await type(3, "invalid");
   await until("old retest cleared", async () => !(await shown("复制反馈复测命令")));
   await writeFile(noticePath, Buffer.concat([publicBytes, Buffer.from("\n")]));
@@ -3201,7 +3225,7 @@ async function checkSessionBatches({ tab, python, location, received, line, sele
 
 async function sessionFixture(t) {
   const python = executable("RPF209_PYTHON");
-  const { build, scratch, downloads } = await browserScratch("rpf-596");
+  const { build, scratch, downloads } = await browserScratch("rpf-597");
   const capabilities = prepareEvidence(python, scratch, "completed-scope");
   const scope = await readEvidence(join(scratch, "scope.json"));
   const sources = await Promise.all(["sender-report", "changed-refund", "other-report", "sender-witness"]
@@ -3246,6 +3270,7 @@ async function sessionRuntime(python, scratch) {
   for (const module of ["openjiuwen/batch_report", "openjiuwen/session_scope", "openjiuwen/review_sessions",
     "openjiuwen/session_folder", "openjiuwen/session_resend", "openjiuwen/session_batches", "openjiuwen/session_regression",
     "openjiuwen/session_suite", "openjiuwen/session_exam", "openjiuwen/session_feedback", "openjiuwen/supplement_session",
+    "openjiuwen/session_practice", "openjiuwen/session_transfer",
     "jiuwenswarm/saved_files", "jiuwenswarm/saved_request"]) {
     const path = "integrations/" + module + ".py";
     await cp(join(root, path), join(location, path));

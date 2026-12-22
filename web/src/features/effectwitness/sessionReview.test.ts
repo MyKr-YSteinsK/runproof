@@ -6,7 +6,7 @@ import { groupPreview, openSessionScope, previewCoverage } from "./sessionScope"
 import { receiveSessionFolder, restoreCommand } from "./sessionFolderModel";
 import { batchCommand, batchProgress, compareProgress, openProgress, previewContribution } from "./sessionBatchModel";
 import { blankSheet, changes, previewAnswer, regressionCommand, sessionDecisions } from "./sessionRegressionModel";
-import { examCommand, examInputs, feedbackCommand, previewSuite, readSuite, suiteCommand } from "./sessionSuiteModel";
+import { examCommand, examInputs, feedbackCommand, previewSuite, readSuite, suiteCommand, transferCommand } from "./sessionSuiteModel";
 
 const session = "a".repeat(32);
 const pin = "1".repeat(64);
@@ -191,6 +191,30 @@ it("rejects unbound versions, invalid digests and extra replies in feedback comm
   }
   const pair = { ...one, replies: [row, { ...row, version: "new" }] };
   expect(feedbackCommand(pair, false, hash + "';exit")).toBeUndefined();
+});
+
+it("pins both exam registries and replies, keeping feedback tied to the corrected attempt", async () => {
+  const { registry, hash } = await suiteFixture();
+  const a = new File(["a"], "a.json"), b = new File(["b"], "b.json");
+  const first = await examInputs(registry, hash, "a", [a]);
+  const pair = await examInputs(registry, hash, "a b", [b, a]);
+  const later = "cd".repeat(32), answer = "ef".repeat(32), notice = "aa".repeat(32);
+  const direct = transferCommand(first, false, later, answer, "")!;
+  expect(direct).toContain("--base $suite '" + hash + "' $evidence --first $first '" + first.replies[0].hash + "'");
+  expect(direct).toContain("--later $later '" + later + "' $sources --answer $answer '" + answer + "'");
+  expect(direct).not.toContain("--revision");
+  expect(transferCommand(pair, true, later, answer, "")).toBeUndefined();
+  expect(transferCommand(pair, true, later, answer, notice.toUpperCase())).toContain(
+    "--feedback $feedback '" + notice + "' --revision $revision '" + pair.replies[1].hash + "'");
+});
+
+it("clears the comparison command when a pin or an attempt is unusable", async () => {
+  const { registry, hash } = await suiteFixture();
+  const exam = await examInputs(registry, hash, "a", [new File(["a"], "a.json")]);
+  expect(transferCommand(exam, true, hash, hash + "';exit", "")).toBeUndefined();
+  expect(transferCommand(exam, true, "", hash, "")).toBeUndefined();
+  expect(transferCommand({ ...exam, replies: [] }, true, hash, hash, "")).toBeUndefined();
+  expect(transferCommand({ ...exam, replies: [{ version: "x';exit", hash }] }, true, hash, hash, "")).toBeUndefined();
 });
 
 it("prepares a blank exam without collecting existing answers or original names", async () => {

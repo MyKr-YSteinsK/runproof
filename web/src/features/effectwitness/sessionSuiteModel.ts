@@ -153,6 +153,29 @@ export function feedbackCommand({ pin, replies }: Exam, zh: boolean, digest = ""
       + "' --summary " + (zh ? "zh-CN" : "en-US") : "") + " --output $output");
 }
 
+export function transferCommand(exam: Exam, zh: boolean, later: string, answer: string, feedback: string) {
+  const [first, revision] = exam.replies;
+  if (!first || !feedbackCommand(exam, zh, feedback)) return;
+  const [registry, submitted, notice] = [later, answer, feedback].map(v => v.trim().toLowerCase());
+  if (!isHash(registry) || !isHash(submitted)) return;
+  const paths = [
+    ["suite", zh ? "前卷登记文件" : "Original registry"],
+    ["evidence", zh ? "前卷原件目录 evidence" : "Original evidence folder"],
+    ["first", (zh ? "首卷 " : "First reply ") + first.version + ".json"],
+  ];
+  if (revision) paths.push(["feedback", zh ? "原反馈文件" : "Original feedback"],
+    ["revision", (zh ? "修订卷 " : "Revision ") + revision.version + ".json"]);
+  paths.push(["later", zh ? "后卷登记文件" : "Later registry"],
+    ["sources", zh ? "后卷原件目录 evidence" : "Later evidence folder"],
+    ["answer", zh ? "后卷答卷" : "Later reply"],
+    ["output", zh ? ".local 下的新私有报告 JSON" : "New private JSON report under .local"]);
+  return promptPaths(paths, "& $py -E -S -B -X utf8 -m integrations.openjiuwen.session_transfer compare"
+    + " --base $suite '" + exam.pin + "' $evidence --first $first '" + first.hash + "'"
+    + (revision ? " --feedback $feedback '" + notice + "' --revision $revision '" + revision.hash + "'" : "")
+    + " --later $later '" + registry + "' $sources --answer $answer '" + submitted + "'"
+    + " --output $output --summary " + (zh ? "zh-CN" : "en-US"));
+}
+
 export async function previewSuite(file: Blob, digest: string, order: string, files: File[]) {
   const pin = digest.trim().toLowerCase();
   const cases = await readSuite(file, pin);

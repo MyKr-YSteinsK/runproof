@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { useI18n } from "../../i18n";
 import { CopyVerificationCommand } from "./CopyVerificationCommand";
-import { examCommand, examInputs, feedbackCommand, previewSuite, statuses, suiteCommand, type Exam, type Suite } from "./sessionSuiteModel";
+import { examCommand, examInputs, feedbackCommand, previewSuite, statuses, suiteCommand, transferCommand, type Exam, type Suite } from "./sessionSuiteModel";
 import type { Issue } from "./sessionRegressionModel";
 
 export function SessionSuite() {
@@ -156,9 +156,36 @@ function SessionExam({ registry, pin }: { registry?: File; pin: string }) {
         "The browser pins files only. Verify in the terminal. A match never authorizes retry.")}</p>
       {result.replies.map(r => <p key={r.version}>{r.version}.json · <code>{r.hash}</code></p>)}
       <SessionFeedback key={command} exam={result} zh={zh} />
+      {result.replies.length > 0 && result.replies.length <= 2 &&
+        <SessionTransfer key={"transfer-" + command} exam={result} zh={zh} />}
       <CopyVerificationCommand key={command} command={command} label={l} previewAfterButton
         copyLabel={result.replies.length ? l("复制批改命令", "Copy grading command") : l("复制发题命令", "Copy exam command")} />
     </>}
+  </details>;
+}
+
+function SessionTransfer({ exam, zh }: { exam: Exam; zh: boolean }) {
+  const l = (cn: string, en: string) => zh ? cn : en;
+  const [later, setLater] = useState("");
+  const [answer, setAnswer] = useState("");
+  const [feedback, setFeedback] = useState("");
+  const command = transferCommand(exam, zh, later, answer, feedback);
+  return <details className="wb-transfer">
+    <summary>{l("换一套题，检查两卷是否共用记录", "Compare another exam and check for reused records")}</summary>
+    <p>{l("前卷", "Original")} · {exam.replies.map(r => r.version + ".json").join(" → ")}</p>
+    <p>{l("后卷要单独发题和收卷。终端会重新核验两套原件。同一条会话换个名字，或在后卷出现多次，都不会计入无重合案例。",
+      "Issue and collect the later exam separately. The terminal rechecks both sets of originals. Renamed or shared sessions do not count as disjoint cases.")}</p>
+    <div className="wb-batch-inputs">
+      {exam.replies.length === 2 && <label>{l("前卷反馈 SHA-256", "Original feedback SHA-256")}
+        <input type="text" value={feedback} spellCheck={false} onChange={e => setFeedback(e.target.value)} /></label>}
+      <label>{l("后卷登记 SHA-256", "Later registry SHA-256")}
+        <input type="text" value={later} spellCheck={false} onChange={e => setLater(e.target.value)} /></label>
+      <label>{l("后卷答卷 SHA-256", "Later reply SHA-256")}
+        <input type="text" value={answer} spellCheck={false} onChange={e => setAnswer(e.target.value)} /></label>
+    </div>
+    {command ? <CopyVerificationCommand key={command} command={command} label={l} previewAfterButton
+      copyLabel={l("复制跨卷核对命令", "Copy exam comparison command")} />
+      : <p>{l("每项都要填入独立取得的 64 位十六进制指纹。", "Enter independently obtained 64-digit hexadecimal digests.")}</p>}
   </details>;
 }
 

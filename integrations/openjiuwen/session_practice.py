@@ -49,10 +49,15 @@ def _list(files, selection):
     return canonical(review(reports, witnesses)) + b"\n"
 
 
-def generate():
+def capture():
     root = product_local_session.safe_path(product_local_session.ROOT / f"practice-{uuid4().hex}")
     root.mkdir(parents=True)
     originals, scope = _capture(root)
+    return root, originals, scope
+
+
+def generate():
+    root, originals, scope = capture()
     all_files = set(originals)
     three = all_files - {"d-witness.json", "d-report.json"}
     extra = {"a-export.json"}

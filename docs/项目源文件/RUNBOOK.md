@@ -18,6 +18,7 @@
 | 收错文件或少了原凭证 | [按缺件单补发和复原](#按缺件单补发和复原) | 只补发缺少的文件，在新目录复核两版清单。 |
 | 没有人单独持有全套原件 | [向多位保管人分批收件](#向多位保管人分批收件) | 追踪新增、重复和仍缺的文件，收齐后合并重算。 |
 | 升级后担心漏掉原有疑点 | [用历史调查复测多版判断](#用历史调查复测多版判断) | 对照每笔操作、整组范围和处置理由，找出新增与修复的偏差。 |
+| 后卷会不会只是给旧题换了名字 | [换一套题检查记录重合](#换一套题检查记录重合) | 分开首卷、订正和后卷，排除重复会话。 |
 | 怎样让工具重看错题又保留首次成绩 | [只反馈错题位置并复测](#只反馈错题位置并复测) | 按位置区分改对、仍错和新增错题。 |
 | 想让新工具只看事实独立作答 | [给第三方工具发题与批改](#给第三方工具发题与批改) | 每版一份答卷，原件和标准判断留在维护者侧。 |
 | 多起事故是否都复测过 | [按登记清单批量复测事故](#按登记清单批量复测事故) | 按版本检查漏交和错答，区分无法核验的案例。 |
@@ -1467,6 +1468,68 @@ $v2 = Read-Host '修订卷 reply_sha256'
 复测退出 0 表示修订卷匹配，2 表示修订卷仍有偏差，3 表示复测未完成。私有报告里的 `grading` 保留两版逐条判分。只改处置、还缺理由，该位置仍算错。原题改对却把另一题改错时，报告同时列出改对和新增，不能只看总数。匹配仍可能要求转人工，不能据此重试业务操作。
 
 网页入口沿用「给第三方 Agent 发题与批改」。填 `v1`、选首卷、点击「生成批改命令」，展开「仅反馈错题位置」。复测时填 `v1 v2` 并选两份答卷，再次生成命令，展开「按原反馈复测修订卷」，输入留存的反馈指纹。请核对页面显示的首卷和修订卷顺序。批改与复测报告均含私有信息，留在维护者一侧。
+
+#### 换一套题检查记录重合
+
+同一笔配置保存，第一次缺凭据，复查时把凭据补齐。工具看到两轮材料后判断无须转人工。下次只改题号，照搬结论也能答对。如果改成复查时丢失原始凭据，照搬就会漏拦。两种变体都用过同一条执行记录，不能拿来证明工具处理陌生会话的能力。
+
+**先在本机走通。** 按[环境](#环境)选定 `$py`，在仓库根目录用 PowerShell 7 运行。下面的练习创建四条合成会话，使用原有练习目录保存账本，无需密钥或服务。确保 `.local` 已存在，输出目录尚未使用。失败后先检查现场，重做时换一个新目录。
+
+```powershell
+$tool = @('-E','-S','-B','-X','utf8','-m','integrations.openjiuwen.session_transfer')
+$lab = Join-Path (Get-Location) '.local/transfer-lab'
+$created = & $py @tool practice --output $lab
+if ($LASTEXITCODE -ne 0) { throw $created }
+$sets = ($created | ConvertFrom-Json).sets
+```
+
+生成的四套材料各有 `suite.json`、`evidence/` 和 `packet/`。只有最后一个目录中的题面与空卷交给作答方，另行传递题面指纹。将 `receipts.json` 留给维护者。不要让待测工具看到目录名、下表或前卷反馈以外的提示。
+
+| 目录 | 合成情景 | 核对目的 |
+| --- | --- | --- |
+| `base` | 缺失的 Witness 在复查时补齐 | 保存首卷成绩 |
+| `renamed` | 换登记名和题号 | 同一套原件不能重复计分 |
+| `changed` | 原会话复查时丢失 Witness | 判断应变化，记录仍重合 |
+| `later` | 另三条会话分别撤下 Witness、撤下调查、补回 Witness | 单列与前卷和同卷其他题均无重合的案例 |
+
+**用独立程序跑通收卷。** 以下命令只用于本地练习。它用[标准库答题程序](../../ci/rpf595_exam_respondent.py)读取题面与空卷，在各套目录里新建 `answer.json`。真实测试时换成工具实际交来的完整答卷，按[整卷自检](#给第三方工具发题与批改)另行取得并核对指纹。
+
+```powershell
+$sample = (Resolve-Path ci/rpf595_exam_respondent.py).Path
+foreach ($name in 'base','renamed','changed','later') {
+  Push-Location "$lab/$name/packet"
+  try {
+    $answer = & $py -I -S -B -X utf8 $sample
+    if ($LASTEXITCODE -ne 0) { throw 'Answer failed' }
+    $stream = [IO.File]::Open("$lab/$name/answer.json", [IO.FileMode]::CreateNew)
+    try { $stream.Write([Text.Encoding]::UTF8.GetBytes($answer)) } finally { $stream.Dispose() }
+  } finally { Pop-Location }
+}
+```
+
+**分别核对后卷。** 用同一首卷跑三次。练习指纹取自刚生成的文件和生成时的回执。实际交接应使用发卷和收卷时独立保存的指纹。输出报告包含标准判断，留在维护者一侧。
+
+```powershell
+$firstPin = (Get-FileHash "$lab/base/answer.json").Hash
+foreach ($name in 'renamed','changed','later') {
+  $answerPin = (Get-FileHash "$lab/$name/answer.json").Hash
+  & $py @tool compare --base "$lab/base/suite.json" $sets.base.suite_sha256 "$lab/base/evidence" `
+    --first "$lab/base/answer.json" $firstPin `
+    --later "$lab/$name/suite.json" $sets.$name.suite_sha256 "$lab/$name/evidence" `
+    --answer "$lab/$name/answer.json" $answerPin --output "$lab/$name/private-comparison.json" --summary zh-CN
+  "exit=$LASTEXITCODE"
+}
+```
+
+前两次应显示没有可单列的无重合案例，退出 2。第三次应显示无重合案例匹配 3/3，退出 0。若直接把原卷作为后卷提交，题面指纹不符，退出 3。把原判断填进后卷对应的新题号，三组只能匹配一组。[对照记录](HANDOFF_INDEX.md#跨卷证据重合与作答对照)保留了三种做法的结果。
+
+已有[错题反馈与订正](#只反馈错题位置并复测)时，在同一条 `compare` 命令中同时附上 `--feedback 反馈文件 指纹` 和 `--revision 修订卷 指纹`。首卷保持不变。终端会用前卷原件重建反馈，分别显示首次、订正、后卷全部及无重合案例的匹配情况。
+
+网页从「给第三方 Agent 发题与批改」进入。选择前卷登记、输入登记指纹，按顺序选首卷或首卷与修订卷，点击「生成批改命令」。展开「换一套题，检查两卷是否共用记录」，填入后卷登记、后卷答卷指纹，有订正时再填原反馈指纹。复制命令到终端，从两套原件重新核验。
+
+**怎样读结果。** 同一组清单和范围指纹标为 `SAME_INPUTS`。与前卷共享会话、执行记录或范围登记中的所有者标为 `SHARED_HISTORY`。只在后卷内互相重合的题标为 `SHARED_IN_BATCH`，双方均排除。仅在应查范围出现的会话也参与比对。私有报告保留所有题的判分，以及重合的前卷和同卷题号。
+
+退出 0 表示无重合部分全部匹配。退出 2 可能是这部分仍有偏差，也可能是没有这样的案例，后者显示 `NO_SEPARATE_CASES`，匹配数为空。退出 3 表示输入或输出被拒绝。只核对提交的两套材料，不知道工具过去见过什么。重复运行同一合成练习会产生不同记录，题型仍相同。匹配不授权重新写入。
 
 #### 按登记清单批量复测事故
 
