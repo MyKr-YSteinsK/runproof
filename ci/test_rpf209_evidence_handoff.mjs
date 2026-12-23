@@ -232,7 +232,7 @@ async function browserScratch(task) {
   assert.ok(buildRelative && !buildRelative.startsWith("..") && !isAbsolute(buildRelative), "the test serves a build under .local");
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
   assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261", "rpf-576", "rpf-578", "rpf-579", "rpf-580", "rpf-581", "rpf-582", "rpf-583", "rpf-584", "rpf-585", "rpf-586", "rpf-587", "rpf-588", "rpf-590", "rpf-591",
-    "rpf-592", "rpf-593", "rpf-594", "rpf-595", "rpf-596", "rpf-597", "rpf-598", "rpf-599", "rpf-600", "rpf-601", "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
+    "rpf-592", "rpf-593", "rpf-594", "rpf-595", "rpf-596", "rpf-597", "rpf-598", "rpf-599", "rpf-600", "rpf-601", "rpf-602", "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
     "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513", "rpf-516", "rpf-519", "rpf-520", "rpf-521", "rpf-522", "rpf-523", "rpf-524", "rpf-525", "rpf-530", "rpf-532", "rpf-533", "rpf-535", "rpf-539", "rpf-543", "rpf-544", "rpf-545", "rpf-546", "rpf-547", "rpf-551", "rpf-552", "rpf-553", "rpf-554", "rpf-555", "rpf-556", "rpf-557", "rpf-559", "rpf-561", "rpf-562", "rpf-563", "rpf-565", "rpf-569", "rpf-571", "rpf-572"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
   await mkdir(scratchParent, { recursive: true });
@@ -3129,8 +3129,22 @@ async function checkSessionSuite({ tab, python, location, received, line, select
   await type(7, digest(reportBytes));
   await tab.click(trace + " button", "查看核对结果");
   await until("refund positions", () => shown(missed.id));
+  assert.ok(await shown("业务待办 · 按题位计"));
+  const rebuild = await tab.copy("复制只读重算命令", trace + " .wb-holds button");
+  assert.ok(rebuild.includes("--verify") && rebuild.includes(digest(reportBytes)) && !rebuild.includes("--output"));
+  const reproduced = invoke(rebuild, { ...inputs, v2, v1, reportPath });
+  assert.equal(reproduced.exit, 2, reproduced.stderr || reproduced.stdout);
+  assert.match(reproduced.stdout, /REPORT_REPRODUCED/);
+  assert.deepEqual(await readFile(reportPath), reportBytes);
+  await tab.click(trace + " button", "只看需人工的操作");
+  const expectedRows = [...JSON.parse(reportBytes).configs, ...JSON.parse(reportBytes).refunds]
+    .filter(r => r.decision.manual).map(r => r.id).sort();
+  assert.deepEqual(await tab.evaluate("[...document.querySelectorAll('.wb-readback [data-position]')].map(el=>el.dataset.position).sort()"), expectedRows);
+  await tab.click(trace + " button", "显示全部操作");
+  console.log("RPF-602 rebuilt separate operation and group holds without writing the private report");
   const row = trace + " .wb-suite-attention summary";
-  await tab.click(row, "退款 · checkout · " + missed.id + " · v2 漏拦 · v1 漏拦");
+  await tab.click(row, "退款 · checkout · " + missed.id + " · v2 漏拦 · v1 漏拦 · 需人工");
+  assert.ok(await shown("核对执行时的状态、收据与各次读回"));
   await until("refund amounts", () => shown("执行 25.00 CNY · 订单 24.98 CNY · 收据 24.99 CNY"));
   await until("receipt row and fields", () => shown("#1 24.99 CNY · 本份首次出现此编号 · 与执行时不同 · 订单编号 / 收据状态 / 提交版本 / 金额"));
   assert.ok(!await shown("PRIVATE-other"));
@@ -3185,7 +3199,7 @@ async function checkSessionSuite({ tab, python, location, received, line, select
   assert.equal(config.record_sha256, missed.record_sha256);
   assert.deepEqual(config.outcomes, ["MISSED_HOLD", "MISSED_HOLD"]);
   const selected = trace + ' [data-position="' + config.id + '"]';
-  await tab.click(selected + " summary", "配置 · checkout · " + config.id + " · v2 漏拦 · v1 漏拦");
+  await tab.click(selected + " summary", "配置 · checkout · " + config.id + " · v2 漏拦 · v1 漏拦 · 需人工");
   const configArea = selected + ' [data-investigation="' + configPin + '"]';
   const details = await tab.evaluate("document.querySelector('" + configArea + "').innerText");
   assert.match(details, /执行时 release-v2 · 修订号 1/);
@@ -3208,6 +3222,7 @@ async function checkSessionSuite({ tab, python, location, received, line, select
   console.log("RPF-600 downloaded a renamed investigation and exact Witness, verified the copied pair offline and refused substitution");
   await type(7, "0".repeat(64));
   await until("old refund report cleared", async () => !(await shown(dispute.sha256)));
+  assert.ok(!await shown("复制只读重算命令"));
   assert.ok(!await shown("#1 24.99 CNY"));
   assert.ok(!await shown("下载原凭证"));
   console.log("RPF-599 receipt row in both case orders matched the original, private values stayed hidden");
@@ -3219,6 +3234,30 @@ async function checkSessionSuite({ tab, python, location, received, line, select
   const rejected = invoke(grade, { ...inputs, v2, v1, output: join(local, "changed.json") });
   assert.equal(rejected.exit, 3);
   assert.match(JSON.parse(rejected.stdout).reason, /REPLY_v1_.*MISMATCH/);
+  const solver = fileURLToPath(new URL("./rpf595_exam_respondent.py", import.meta.url));
+  const perfect = run(python, ["-I", "-B", "-S", "-X", "utf8", solver], 15000, packet);
+  assert.equal(perfect.exit, 0, perfect.stderr || perfect.stdout);
+  const all = join(local, "all.json"), matched = join(local, "matched.json");
+  await writeFile(all, perfect.stdout);
+  await type(2, "all");
+  await select(".wb-exam input[multiple]", [all]);
+  await tab.click(exam + " button", "生成批改命令");
+  await tab.click(trace + " summary", "从答卷追查配置与退款分歧");
+  const single = await tab.copy("复制配置与退款核对命令", trace + " button");
+  const allChecked = invoke(single, { ...inputs, all, matched });
+  assert.equal(allChecked.exit, 0, allChecked.stderr || allChecked.stdout);
+  const matchedBytes = await readFile(matched);
+  assert.ok(allChecked.stdout.includes(digest(matchedBytes)));
+  await select(".wb-readback input[type=file]", [matched]);
+  await tab.evaluate("document.querySelector('.wb-readback input[type=text]').select();true");
+  await tab.page("Input.insertText", { text: digest(matchedBytes) });
+  await tab.click(trace + " button", "查看核对结果");
+  await until("correct answer retains business review", () => shown("all · 整卷 匹配"));
+  for (const id of [config.id, missed.id]) {
+    const summary = await tab.evaluate("document.querySelector('.wb-readback [data-position=\"" + id + "\"] summary').innerText");
+    assert.match(summary, /all 匹配 · 需人工/);
+  }
+  console.log("RPF-602 a single perfect reply still exposes the held configuration and refund");
   assert.ok(await tab.evaluate("document.querySelector('#wb-sessions').scrollWidth<=document.querySelector('#wb-sessions').clientWidth"));
   await type(0, "0".repeat(64));
   await until("stale exam cleared", async () => !(await shown("复制批改命令")));

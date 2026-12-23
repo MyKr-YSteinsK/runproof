@@ -128,6 +128,8 @@
 .wb-suite section { padding-block: 8px; border-top: 1px solid #c3dad6; }
 .wb-suite h4 { margin: 4px 0; }
 .wb-suite-attention { border-left: 3px solid #ac6514; }
+.wb-readback .wb-holds { padding: 12px; background: #fff8ec; border: 1px solid #e4c498; border-radius: 8px; }
+.wb-holds > strong, .wb-readback .wb-suite-attention summary strong { color: #86420b; }
 .wb-originals { min-inline-size: 0; margin: 12px 0; padding: 12px; border: 1px solid #a9c9c2; border-radius: 8px; background: #f1f7f6; }
 .wb-originals legend { padding-inline: 6px; color: #07565c; font-weight: 700; }
 .wb-readback .wb-missing { color: #92400e; }

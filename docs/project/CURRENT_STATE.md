@@ -2,9 +2,11 @@
 
 **五个工具都同意，仍可能一起漏掉两笔。** 选 [CHECKOUT-71 的「少一批」](../项目源文件/RUNBOOK.md#核对五路回复)，五份回复只报 2 笔需要人工。补回第 1 批后，一笔保存同时有成功和回滚证据，另一笔复用了旧证据。实际有 4 笔需要人工。先保留原件，暂停有关写入。
 
-2026-12-23 · [RPF-601](https://github.com/MyKr-YSteinsK/runproof/issues/490) 支持[从整卷答题核对配置版本和收据](../项目源文件/RUNBOOK.md#核对配置保存的版本和收据)。配置和退款分开统计。执行时读到 v2，调查读到 v3，原收据仍写 v2。按题下载原件，离线核对指定配置操作。收据和保存的调查不能代替当前只读查询。
+2026-12-23 · [RPF-602](https://github.com/MyKr-YSteinsK/runproof/issues/491) 支持[全卷答对后交接业务待办](../项目源文件/RUNBOOK.md#答对后交接业务待办)。四道合成题都答对后，仍有一处配置变化、一处退款错单需要人工核对，另有一组只需补齐原件。网页可筛选单笔待办，终端可用原件和答卷只读重算报告。答卷订正不解除争议。
 
-本机通过 67 项 Python、459 项 Web、构建和两条浏览器流程。[隔离验收](../项目源文件/HANDOFF_INDEX.md#配置版本与收据对照)执行 25 条命令，复核 14 组配对，三版历史报告重算后字节相同。[本轮主线回执](https://github.com/MyKr-YSteinsK/runproof/issues/490) · [上轮已核对 1,355 项，必需覆盖缺 0](https://github.com/MyKr-YSteinsK/runproof/issues/489#issuecomment-7959693870) · [下一步检查答对后仍需人工的情况](UPGRADE_ROADMAP.md)。
+本机通过 70 项 Python、461 项 Web、构建和两条浏览器流程。[隔离验收](../项目源文件/HANDOFF_INDEX.md#整卷业务待办)执行 16 条命令，四种旧报告逐字节一致。[本轮主线回执](https://github.com/MyKr-YSteinsK/runproof/issues/491) · [下一步定位整组漏件](UPGRADE_ROADMAP.md)。
+
+[RPF-601 已核对 1,361 项，必需覆盖缺 0](https://github.com/MyKr-YSteinsK/runproof/issues/490#issuecomment-7962243862)。[配置版本与收据](../项目源文件/RUNBOOK.md#核对配置保存的版本和收据)可按题下载原件，离线核验指定操作。保存的调查不能代替当前只读查询。
 
 [RPF-589](https://github.com/MyKr-YSteinsK/runproof/issues/478#issuecomment-7946067669) 已支持[从源码生成四组调查练习](../项目源文件/RUNBOOK.md#从源码生成四组调查练习)。[产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51024218018) 通过 1,286 项，[Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51024217897) 缺 0 项。
 

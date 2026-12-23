@@ -2,6 +2,12 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 整卷业务待办
+
+[RPF-602](https://github.com/MyKr-YSteinsK/runproof/issues/491) · [操作与退出码](RUNBOOK.md#答对后交接业务待办)。本机 `.local/rpf-602/` 的 `acceptance.json` 记录 16 条隔离命令及退出码，`iso.log` 包含四份旧报告的原字节核对结果。对照 `核验 端/.local/mixed.json` 与 `核验 端/.local/matched.json`，两份私有报告的逐笔与整组待办相同。重算拒绝错指纹、被改动后重算指纹的报告和答卷组合不符的报告。
+
+`handbook.log` 是干净目录中的手册运行结果，`browser3.log` 覆盖只给全对答卷和多版错答的网页流程。交付核对见 `delivery.json`。原件、私有报告和答题材料分开保管。
+
 ## 配置版本与收据对照
 
 [RPF-601](https://github.com/MyKr-YSteinsK/runproof/issues/490) · [七题练习](RUNBOOK.md#核对配置保存的版本和收据)。参考 Agent 的一条合成执行，固定执行时 v2、修订 1，改变调查副本或清单选择。只查材料、只看复查、综合两轮三个脚本分别漏拦 6、1、0 处配置争议，退款漏拦均为 0。工作台按操作分开核对。未连接真实 ConfigCenter。

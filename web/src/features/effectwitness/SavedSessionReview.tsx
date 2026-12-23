@@ -6,34 +6,7 @@ import { SessionComparison } from "./SessionComparison";
 import { SessionFolder } from "./SessionFolder";
 import { SessionSuite } from "./SessionSuite";
 import { locateOriginals, openSessionReview, sessionCheckCommand, type LocatedFile, type SessionReview } from "./sessionReview";
-
-const explanations = new Map<string, [string, string]>([
-  ["MISSING_INVESTIGATION", ["只有执行凭证，需补调查报告", "Only a Witness is available. Obtain the investigation."]],
-  ["MISSING_WITNESS", ["需补交同一次执行的原凭证", "Obtain the original Witness for this execution."]],
-  ["SESSION_NOT_COMPLETED", ["会话未完成，请保留已有记录", "Incomplete session. Keep the retained records."]],
-  ["SESSION_RECORDS_DIFFER", ["会话编号相同，执行记录不同，请分开核对", "Different records for this session. Review separately."]],
-  ["COMMITTED", ["本次读回确认效果", "Effect observed in this readback"]],
-  ["STATE_RECEIPT_MISMATCH", ["状态与收据不一致", "State and receipts disagree"]],
-  ["UNCONFIRMED", ["无法确认效果", "Effect unconfirmed"]],
-  ["NO_EFFECT_OBSERVED", ["未观察到效果", "No effect observed"]],
-  ["STATE", ["状态与执行时不同", "State changed since execution"]],
-  ["RECEIPTS", ["收据与执行时不同", "Receipts changed since execution"]],
-  ["TARGET_UNREADABLE", ["业务数据无法读取", "Business data could not be read"]],
-  ["TARGET_ABSENT", ["未找到原业务目标", "Original target not found"]],
-  ["SQLITE_WAL_UNSUPPORTED", ["当前数据库日志模式不支持只读核对", "Database log mode unsupported for readback"]],
-  ["AUTHORITY_IDENTITY_MISMATCH", ["业务实例身份不符", "Business instance mismatch"]],
-  ["AUTHORITY_OPERATION", ["业务操作不符", "Business operation mismatch"]],
-  ["AUTHORITY_STATE", ["业务状态不符合约定", "Unexpected business state"]],
-  ["CURRENT_READBACK_DIFFERS_FROM_VERIFIED_ROUND", ["读回与执行时不同", "Readback differs from execution"]],
-  ["EFFECT_EVIDENCE_INCOMPLETE", ["效果证据不全", "Incomplete effect evidence"]],
-  ["NO_PERSISTED_BEFORE", ["缺少执行前的状态", "Missing pre-execution state"]],
-  ["COMMITTED_WITHOUT_RECORDED_WRITE_INTENT", ["缺少对应的写入意图记录", "Missing recorded write intent"]],
-  ["FAULT_EVENT_NOT_PERSISTED", ["缺少故障事件记录", "Missing fault event record"]],
-  ["SEPARATE_RECORDS", ["按执行记录指纹分开核对原账本，禁止合并", "Check the original ledger by record digest. Keep conflicting records separate."]],
-  ["RESTORE_OMITTED", ["找回新版漏掉的原件，保留旧版疑点", "Recover omitted originals. Keep prior holds open."]],
-  ["CHECK_TARGET", ["请保管人核对原实例和目标可读性，再单独保存只读调查", "Check the original instance and target availability, then retain a separate read-only investigation."]],
-  ["RECONCILE_READINGS", ["核对执行时的状态、收据与各次读回。正常读回不能清除旧疑点", "Compare state and receipts with each readback. A clean reading cannot clear a prior concern."]],
-]);
+import { explanations } from "./sessionExplanations";
 
 export function SavedSessionReview() {
   const { locale } = useI18n();

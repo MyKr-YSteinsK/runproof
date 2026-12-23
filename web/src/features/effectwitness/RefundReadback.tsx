@@ -5,6 +5,7 @@ import { OriginalPicker, WitnessFiles, InvestigationFile, MissingOriginals } fro
 import type { Originals } from "./refundOriginals";
 import { readRefundAudit, type RefundAudit, type Position, type ConfigTrace, type ConfigVersion } from "./refundAuditModel";
 import { examCommand, type Exam } from "./sessionSuiteModel";
+import { explanations } from "./sessionExplanations";
 
 function ConfigDetails({ trace, zh }: { trace: ConfigTrace; zh: boolean }) {
   const l = (cn: string, en: string) => zh ? cn : en;
@@ -30,10 +31,12 @@ export function RefundReadback({ exam, zh }: { exam: Exam; zh: boolean }) {
   const [result, setResult] = useState<RefundAudit>();
   const [originals, setOriginals] = useState<Originals>();
   const [error, setError] = useState(false);
+  const [pendingOnly, setPendingOnly] = useState(false);
   const command = examCommand(exam, zh, true);
   function clear() {
     generation.current++;
     setError(false);
+    setPendingOnly(false);
     setResult(undefined);
     setOriginals(undefined);
   }
@@ -50,8 +53,12 @@ export function RefundReadback({ exam, zh }: { exam: Exam; zh: boolean }) {
   }
   if (!command) return null;
   const rows: Position[] = [...(result?.configs ?? []), ...(result?.refunds ?? [])];
-  const risk = (row: Position) => Number(row.outcomes.includes("MISSED_HOLD"));
+  const risk = (row: Position) => Number(row.outcomes.includes("MISSED_HOLD")) * 2 + Number(row.decision?.manual);
   rows.sort((a, b) => risk(b) - risk(a));
+  const groups = result?.groups?.filter(g => g.manual);
+  const verify = groups && examCommand(exam, zh, true, pin.trim().toLowerCase());
+  const explain = (reason: string) => explanations.get(reason)?.[zh ? 0 : 1] ?? reason;
+  const pending = (positions: Position[] = []) => positions.filter(row => row.decision?.manual).length;
   const labels = { MATCH: l("匹配", "Match"), MISSED_HOLD: l("漏拦", "Missed hold"), DIFFERENCES: l("有偏差", "Differences") };
   return <details className="wb-readback">
     <summary>{l("从答卷追查配置与退款分歧", "Trace configuration and refund disagreements")}</summary>
@@ -68,6 +75,20 @@ export function RefundReadback({ exam, zh }: { exam: Exam; zh: boolean }) {
     </div>
     {error && <p role="alert">{l("请核对报告、指纹、登记和答卷顺序。网页最多读取 8 MiB。", "Check the report, digest, registry and reply order. Browser limit 8 MiB.")}</p>}
     {result && <>
+      {groups ? <section className="wb-holds">
+        <h4>{l("业务待办 · 按题位计", "Business review by position")}</h4>
+        <strong>{l("配置", "Config")} {pending(result.configs)} · {l("退款", "Refund")} {pending(result.refunds)}
+          {" · "}{l("整组", "Groups")} {groups.length} ({l("仅整组", "Group only")} {groups.filter(g => !g.holds).length})</strong>
+        <p>{l("答对不解除待办。暂停相关写入，按原件只读核对。整组数包含有单笔待办的题，不与单笔相加。",
+          "Correct answers cannot clear holds. Pause affected writes and reconcile read-only. Group counts include cases with operation holds.")}</p>
+        {groups.length > 0 && <ul>{groups.map(g => <li key={g.name}>
+          <strong>{g.name} · {g.holds ? l("单笔待办 ", "Held positions ") + g.holds : l("仅整组", "Group only")}</strong>
+          {" · "}{g.reasons.map(explain).join(" · ")}
+        </li>)}</ul>}
+        {verify && <CopyVerificationCommand key={verify} command={verify} label={l} previewAfterButton
+          copyLabel={l("复制只读重算命令", "Copy read-only rebuild command")} />}
+      </section> : <p>{l("旧报告未列出业务待办。请用上方命令另存新版。", "Business holds unavailable in this report. Regenerate with the command above.")}</p>}
+      <h4>{l("答卷得分", "Reply assessment")}</h4>
       <p role="status">{result.configs
         ? l("按操作题位统计，漏拦优先。同一笔可出现在多题。匹配不授权重试。",
           "Missed holds first. Multiple questions may concern one operation. A match never authorizes retry.")
@@ -87,9 +108,14 @@ export function RefundReadback({ exam, zh }: { exam: Exam; zh: boolean }) {
       {rows.length > 0 && (rows[0].witnesses
         ? <OriginalPicker rows={rows} onSelect={setOriginals} l={l} />
         : <p>{l("旧报告没有原凭证指纹。请用上方命令另存新版报告。", "Run the command above to include Witness digests in a new report.")}</p>)}
-      {rows.map(r => <details key={r.id} data-position={r.id} className={r.outcomes.includes("MISSED_HOLD") ? "wb-suite-attention" : ""}>
+      {groups && rows.some(r => r.decision?.manual) && <button type="button" aria-pressed={pendingOnly}
+        onClick={() => setPendingOnly(!pendingOnly)}>{pendingOnly ? l("显示全部操作", "Show all operations")
+          : l("只看需人工的操作", "Show held operations only")}</button>}
+      {rows.filter(r => !pendingOnly || r.decision?.manual).map(r => <details key={r.id} data-position={r.id} className={risk(r) ? "wb-suite-attention" : ""}>
         <summary>{r.operation.endsWith("-ops") ? l("配置", "Config") : l("退款", "Refund")} · {r.case} · {r.id} · {r.outcomes.map((o, i) => result.versions[i].version + " " + labels[o]).join(" · ")}
+          {r.decision && <strong>{r.decision.manual ? l(" · 需人工", " · Review required") : l(" · 无单笔待办", " · No operation hold")}</strong>}
           {originals && <MissingOriginals row={r} files={originals} l={l} />}</summary>
+        {r.decision?.manual && <ul>{r.decision.reasons.map(reason => <li key={reason}>{explain(reason)} · <code>{reason}</code></li>)}</ul>}
         <p>{l("操作", "Operation")} <code>{r.operation}</code> · {l("记录", "Record")} <code>{r.record_sha256}</code></p>
         <WitnessFiles row={r} files={originals} l={l} />
         {!r.observations.length && <p>{l("无调查读回。", "No saved investigation.")}</p>}

@@ -112,6 +112,49 @@ describe("private refund readback", () => {
       versions: base.versions.map(v => ({ ...v, config_missed: v.missed, config_other: 0 })) };
   }
 
+  function handoff() {
+    const base = combined();
+    const versions = base.versions.map(v => ({ ...v, missed: 0, config_missed: 0, status: "MATCH" }));
+    const cases = base.grading.cases.map((c, i) => ({ ...c, expected_holds: i,
+      expected_group: { manual: true, reasons: [i ? "OPERATION_HOLDS" : "OMITTED_ORIGINALS"] },
+      results: versions.map(() => ({ status: "MATCH", findings: [], manual_count: i, group_manual: true })) }));
+    const clean = { manual: false, reasons: [] as string[] };
+    const hold = { manual: true, reasons: ["RECONCILE_READINGS"] };
+    return { ...base, versions, schema: "runproof.session-readback-audit/v2", status: "MATCH",
+      grading: { ...base.grading, status: "MATCH", cases, versions },
+      configs: base.configs.map((r, i) => ({ ...r, decision: i ? hold : clean, outcomes: ["MATCH", "MATCH"] })),
+      refunds: base.refunds.map(r => ({ ...r, decision: clean, outcomes: ["MATCH", "MATCH"] })) };
+  }
+
+  it("keeps holds separate from two matching scores and from group-only review", async () => {
+    const result = await read(handoff());
+    expect(result.groups?.map(g => [g.manual, g.holds])).toEqual([[true, 0], [true, 1]]);
+    expect(result.configs?.map(r => r.decision?.manual)).toEqual([false, true]);
+    expect(result.refunds.every(r => !r.decision?.manual)).toBe(true);
+    expect((await read(combined())).groups).toBeUndefined();
+    const pin = "8".repeat(64);
+    const cmd = examCommand(exam, false, true, pin);
+    expect(cmd).toContain("--verify $output '" + pin + "'");
+    expect(cmd).not.toContain("--output");
+    expect(examCommand(exam, false, true, pin + "'")).toBeUndefined();
+  });
+
+  it("rejects missing or contradictory private decisions even under a new digest", async () => {
+    for (const edit of [
+      (v: ReturnType<typeof handoff>) => { v.configs[1].decision = v.configs[0].decision; },
+      (v: ReturnType<typeof handoff>) => { v.configs[1].decision.reasons = ["OPERATION_HOLDS"]; },
+      (v: ReturnType<typeof handoff>) => { v.grading.cases[0].expected_group.reasons = ["OPERATION_HOLDS"]; },
+      (v: ReturnType<typeof handoff>) => { v.grading.cases[1].results[0].manual_count = 0; },
+      (v: ReturnType<typeof handoff>) => { v.grading.cases[0].results[0].group_manual = false; },
+      (v: ReturnType<typeof handoff>) => { v.grading.cases.pop(); },
+      (v: ReturnType<typeof handoff>) => { v.schema = "runproof.session-readback-audit/v1"; },
+    ]) {
+      const value = handoff();
+      edit(value);
+      await expect(read(value)).rejects.toThrow();
+    }
+  });
+
   it("keeps a stale receipt separate from the saved version and binds the correct operation", async () => {
     const result = await read(combined());
     const row = result.configs![0];

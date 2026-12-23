@@ -22,6 +22,7 @@ from .session_resend import separate
 RECEIPT_CASES = ("export", "repeat", "conflict", "multi", "wrong", "different", "missing", "blank", "status", "absent")
 CONFIG_CASES = ("changed", "revision", "receipt", "absent", "unreadable")
 COMBINED = "runproof.session-readback-audit/v1"
+HANDOFF = "runproof.session-readback-audit/v2"
 
 
 def _config_variant(clean, kind):
@@ -82,8 +83,8 @@ def _resummarize(report):
     return canonical(report)
 
 
-def practice(output, *, receipts=False, config=False):
-    if receipts and config:
+def practice(output, *, receipts=False, config=False, holds=False):
+    if sum((receipts, config, holds)) > 1:
         raise ValueError("CHOOSE_ONE_PRACTICE")
     target = new_directory(review_sessions.ROOT, output)
     with ExitStack() as cleanup:
@@ -102,7 +103,13 @@ def practice(output, *, receipts=False, config=False):
             ("retained", "simulated", ("clean", "simulated")),
             ("omitted", "simulated", ("clean",)),
         )
-        if config:
+        if holds:
+            inputs.update(changed=_config_variant(clean, "changed"), wrong=_variant(clean, "wrong"))
+            selections = [("consistent", "clean", ("clean", "export")),
+                          ("changed", "clean", ("clean", "changed")),
+                          ("wrong", "wrong", ("clean",)),
+                          ("group", "export", ("clean",))]
+        elif config:
             inputs.update({k: _config_variant(clean, k) for k in CONFIG_CASES})
             selections = [(k, "clean", ("clean", k)) for k in ("export", *CONFIG_CASES)]
             selections.append(("omitted", "changed", ("clean",)))
@@ -132,7 +139,7 @@ def practice(output, *, receipts=False, config=False):
         _, pin = save_file(suite, session_suite.registry(cases), cleanup)
         packet = session_exam.write_packet(suite, pin, evidence, target / "packet", cleanup)
         receipt = dict(packet, suite_sha256=pin, status="SYNTHETIC_READBACK_VARIANTS", sessions=1)
-        if config:
+        if config or holds:
             receipt["variants"] = {k: sha256(data).hexdigest() for k, data in inputs.items()}
         elif receipts:
             receipt["variants"] = {k: sha256(inputs[k]).hexdigest() for k in RECEIPT_CASES}
@@ -201,12 +208,19 @@ def _observations(evidence, details, receipt_rows, originals, include_config):
     return rows
 
 
-def audit(suite, pin, evidence, replies, *, receipt_rows=False, originals=False, include_config=False):
+def audit(suite, pin, evidence, replies, *, receipt_rows=False, originals=False, include_config=False, holds=False):
     observations = {}
+    include_config = include_config or holds
     originals = originals or include_config
 
     def observe(name, result, details):
         observations[name] = _observations(evidence / name, details, receipt_rows or originals, originals, include_config)
+        if holds:
+            # Capture the verified comparison before any reply is graded. Never infer a hold from a score.
+            for row in result["operations"]:
+                key = row["record_sha256"], row["operation"]
+                observations[name][key]["decision"] = {
+                    "manual": row["manual"], "reasons": sorted(review_sessions.hold_actions(row, details[key]))}
 
     grading = session_exam.grade(suite, pin, evidence, replies, observe=observe)
     versions = [dict(version=v["version"], reply_sha256=v["reply_sha256"], status=v["status"],
@@ -234,9 +248,53 @@ def audit(suite, pin, evidence, replies, *, receipt_rows=False, originals=False,
             target.append(dict(slot, case=case["id"], outcomes=outcomes, **rows[key]))
     version = 3 if originals else 2 if receipt_rows else 1
     schema = f"runproof.refund-readback-audit/v{version}"
-    return {"schema": COMBINED if include_config else schema, "status": grading["status"],
+    if include_config:
+        schema = HANDOFF if holds else COMBINED
+    return {"schema": schema, "status": grading["status"],
             "suite_sha256": grading["suite_sha256"], "exam_sha256": grading["exam_sha256"],
             "versions": versions, "refunds": refunds, "grading": grading, **({"configs": configs} if include_config else {})}
+
+
+def workload(result):
+    cases = result["grading"]["cases"]
+    return {"config": sum(r["decision"]["manual"] for r in result["configs"]),
+            "refund": sum(r["decision"]["manual"] for r in result["refunds"]),
+            "groups": sum(c["expected_group"]["manual"] for c in cases),
+            "group_only": sum(c["expected_group"]["manual"] and not c["expected_holds"] for c in cases)}
+
+
+def _pending(result, zh):
+    n = workload(result)
+    explanations = {
+        "OPERATION_HOLDS": ("有单笔待办", "Review held operations"),
+        "OMITTED_ORIGINALS": ("找回复查漏列的原件", "Recover omitted originals"),
+        "SCOPE_INCOMPLETE": ("核对登记范围和缺失的调查", "Check scope and missing investigations"),
+        "CHECK_TARGET": ("检查原实例能否只读查询", "Check the original target for read access"),
+        "RECONCILE_READINGS": ("逐份核对状态与收据", "Compare state and receipts across readings"),
+        "RESTORE_OMITTED": ("找回漏件并保留原疑点", "Restore omitted sources and retain prior concerns"),
+        "MISSING_WITNESS": ("补交原凭证", "Obtain the original Witness"),
+        "MISSING_INVESTIGATION": ("补交调查", "Obtain the investigation"),
+        "SESSION_NOT_COMPLETED": ("会话未完成，保留现场", "Preserve the incomplete session"),
+        "SEPARATE_RECORDS": ("按执行记录分开核对", "Separate conflicting records"),
+    }
+
+    def reasons(item):
+        for code in item["reasons"]:
+            yield code + " " + explanations[code][0 if zh else 1]
+
+    yield (f"业务待办按题位计 · 配置 {n['config']} · 退款 {n['refund']} · 整组 {n['groups']}（仅整组 {n['group_only']}）"
+           if zh else f"Review by position · Config {n['config']} · Refund {n['refund']} · Groups {n['groups']} (group only {n['group_only']})")
+    yield ("答对不解除待办。同一操作可出现在多题。暂停相关写入，按原件只读核对。" if zh else
+           "A correct reply cannot clear holds. Operations may recur. Pause affected writes and reconcile read-only.")
+    for case in result["grading"]["cases"]:
+        group = case["expected_group"]
+        if group["manual"]:
+            label = ("仅整组" if zh else "Group only") if not case["expected_holds"] else ("整组" if zh else "Group")
+            yield " · ".join([case["id"], label, *reasons(group)])
+    for name, label in (("configs", "配置" if zh else "Config"), ("refunds", "退款" if zh else "Refund")):
+        for row in result[name]:
+            if row["decision"]["manual"]:
+                yield " · ".join([row["case"], label, row["id"], row["operation"], *reasons(row["decision"])])
 
 
 def summary(result, zh):
@@ -250,6 +308,8 @@ def summary(result, zh):
     if result["schema"] != "runproof.refund-readback-audit/v1":
         lines.append("收据行号从每份调查的 #1 开始。文件数和行数不能证明退款次数。" if zh else
                      "Rows restart at #1 per observation. Neither file nor row counts establish refund counts.")
+    if result["schema"] == HANDOFF:
+        lines.extend(_pending(result, zh))
     for v in result["versions"]:
         counts = (f"漏拦 {v['missed']} · 其他答错位置 {v['other']}" if zh else
                   f"Missed holds {v['missed']} · Other incorrect positions {v['other']}")
@@ -258,7 +318,11 @@ def summary(result, zh):
                       f"Config missed holds {v['config_missed']} · Other incorrect positions {v['config_other']} · Refund {counts}")
         lines.append(f"{v['version']} · {counts} · " + ("整卷 " if zh else "Whole reply ") + v["status"])
     for row in [*result.get("configs", []), *result["refunds"]]:
-        lines.append(" · ".join([row["case"], row["id"], *row["outcomes"]]))
+        labels = [row["case"], row["id"], *row["outcomes"]]
+        if "decision" in row:
+            labels.append(("需人工" if zh else "Review required") if row["decision"]["manual"] else
+                          ("无单笔待办" if zh else "No operation hold"))
+        lines.append(" · ".join(labels))
         if "witnesses" in row:
             lines.append("  " + row["operation"] + " · " + row["record_sha256"])
             for side, label in (("before", "初查"), ("review", "复查")):
@@ -292,6 +356,7 @@ def main(argv=None):
     exercise = create.add_mutually_exclusive_group()
     exercise.add_argument("--receipts", action="store_true", help="practice equal-amount receipt discrepancies")
     exercise.add_argument("--config", action="store_true", help="practice configuration version and receipt discrepancies")
+    exercise.add_argument("--holds", action="store_true", help="practice operation and group-only holds")
     run = sub.add_parser("audit", allow_abbrev=False)
     run.add_argument("suite", type=Path)
     run.add_argument("pin")
@@ -301,22 +366,40 @@ def main(argv=None):
     run.add_argument("--receipt-rows", action="store_true", help="include private per-observation receipt positions")
     run.add_argument("--originals", action="store_true", help="include receipt rows and per-selection Witness pins")
     run.add_argument("--include-config", action="store_true", help="audit both domains with original pins and receipt rows")
-    run.add_argument("--output", type=Path, required=True)
+    run.add_argument("--holds", action="store_true", help="include configuration, refund and group decisions")
+    destination = run.add_mutually_exclusive_group(required=True)
+    destination.add_argument("--output", type=Path)
+    destination.add_argument("--verify", nargs=2, metavar=("REPORT", "SHA256"),
+                             help="rebuild the holds report from originals and compare exact bytes without writing")
     args = parser.parse_args(argv)
     try:
         if args.command == "practice":
-            print(json.dumps(practice(args.output, receipts=args.receipts, config=args.config)))
+            print(json.dumps(practice(args.output, receipts=args.receipts, config=args.config, holds=args.holds)))
             return 0
-        separate(args.output, args.evidence, product_local_session.ROOT)
+        if args.verify:
+            args.holds = True
+        else:
+            separate(args.output, args.evidence, product_local_session.ROOT)
         result = audit(args.suite, args.pin, args.evidence, args.reply,
-                       receipt_rows=args.receipt_rows, originals=args.originals, include_config=args.include_config)
+                       receipt_rows=args.receipt_rows, originals=args.originals, include_config=args.include_config, holds=args.holds)
         data = canonical(result) + b"\n"
-        save_report(review_sessions.ROOT, args.output, data)
+        if args.verify:
+            path, expected = args.verify
+            if read_report(Path(path), expected.lower(), maximum=len(data)) != data:
+                raise ValueError("REBUILT_REPORT_MISMATCH")
+        else:
+            save_report(review_sessions.ROOT, args.output, data)
         receipt = {"status": result["status"], "report_sha256": sha256(data).hexdigest(),
                    "refund_positions": len(result["refunds"]), "versions": result["versions"]}
-        if args.include_config:
+        if args.holds:
+            receipt["holds"] = workload(result)
+        if args.verify:
+            receipt["verification"] = "REPORT_REPRODUCED"
+        if "configs" in result:
             receipt["config_positions"] = len(result["configs"])
         if args.summary:
+            if args.verify:
+                print(receipt["verification"])
             print(summary(result, args.summary == "zh-CN"))
             print("SHA-256 " + receipt["report_sha256"])
         else:

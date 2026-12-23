@@ -2,9 +2,12 @@ import { isHash, record } from "./batchReportModel";
 import { canonicalJson } from "./canonicalJson";
 import { evidenceSha256 } from "./productLocalApi";
 import { type ReceiptTrace, validTraces } from "./receiptTrace";
+import { actionReasons, groupReasons } from "./sessionRegressionModel";
 import type { Exam } from "./sessionSuiteModel";
 
 type Outcome = "MISSED_HOLD" | "DIFFERENCES" | "MATCH";
+type Decision = { manual: boolean; reasons: string[] };
+type Group = Decision & { name: string; holds: number };
 type Source = {
   selections: ("before" | "review")[];
   sha256: string;
@@ -32,6 +35,7 @@ export type Position<T extends Source = Observation | ConfigObservation> = {
   operation: string;
   record_sha256: string;
   outcomes: Outcome[];
+  decision?: Decision;
   observations: T[];
   witnesses?: Partial<Record<"before" | "review", string | null>>;
 };
@@ -39,7 +43,53 @@ export type Refund = Position<Observation>;
 type Config = Position<ConfigObservation>;
 type Version = { version: string; reply_sha256: string; status: "MATCH" | "DIFFERENCES"; missed: number; other: number;
   config_missed?: number; config_other?: number };
-export type RefundAudit = { refunds: Refund[]; configs?: Config[]; versions: Version[] };
+export type RefundAudit = { refunds: Refund[]; configs?: Config[]; versions: Version[]; groups?: Group[] };
+
+function decision(v: unknown, allowed: string[]): v is Decision {
+  return record(v) && typeof v.manual === "boolean" && Array.isArray(v.reasons)
+    && v.manual === Boolean(v.reasons.length) && new Set(v.reasons).size === v.reasons.length
+    && v.reasons.every(reason => allowed.includes(reason));
+}
+
+// The CLI rebuilds business truth. Check that the displayed work matches the private grading and slots.
+function reviewGroups(rows: Position[], grading: Record<string, unknown>, versions: Version[], count: number) {
+  const groups: Group[] = [];
+  const cases = grading.cases, scores = grading.versions;
+  if (!Array.isArray(cases) || cases.length !== count || !Array.isArray(scores) || scores.length !== versions.length
+    || grading.status !== (versions.some(v => v.status === "DIFFERENCES") ? "DIFFERENCES" : "MATCH")) throw Error("AUDIT");
+  const differences = versions.map(() => false);
+  for (const item of cases) {
+    const group = item.expected_group;
+    const slots = rows.filter(r => r.case === item.id);
+    const holds = slots.filter(r => r.decision?.manual).length;
+    if (!slots.length || groups.some(g => g.name === item.id) || !decision(group, groupReasons)
+      || item.expected_holds !== holds || group.reasons.includes("OPERATION_HOLDS") !== Boolean(holds)
+      || !Array.isArray(item.results) || item.results.length !== versions.length) throw Error("AUDIT");
+    for (const [i, cell] of item.results.entries()) {
+      if (!record(cell) || !Array.isArray(cell.findings) || !cell.findings.every(record)
+        || cell.status !== (cell.findings.length ? "DIFFERENCES" : "MATCH")) throw Error("AUDIT");
+      differences[i] ||= cell.status === "DIFFERENCES";
+      let answered = holds;
+      for (const row of slots) {
+        const issues = cell.findings.filter(f => f.operation === row.operation && f.record_sha256 === row.record_sha256);
+        const missed = issues.some(f => f.code === "MISSED_HOLD");
+        const extra = issues.some(f => f.code === "EXTRA_HOLD");
+        if ((missed && !row.decision?.manual) || (extra && row.decision?.manual)
+          || row.outcomes[i] !== (missed ? "MISSED_HOLD" : issues.length ? "DIFFERENCES" : "MATCH")) throw Error("AUDIT");
+        answered += Number(extra) - Number(missed);
+      }
+      const changed = cell.findings.some(f => f.operation === "GROUP" && f.code === (group.manual ? "MISSED_HOLD" : "EXTRA_HOLD"));
+      if (cell.manual_count !== answered || cell.group_manual !== (group.manual !== changed)) throw Error("AUDIT");
+    }
+    groups.push({ ...group, name: item.id, holds });
+  }
+  for (const [i, v] of versions.entries()) {
+    const score = scores[i];
+    if (!record(score) || score.version !== v.version || score.reply_sha256 !== v.reply_sha256
+      || score.status !== v.status || differences[i] !== (v.status === "DIFFERENCES")) throw Error("AUDIT");
+  }
+  return groups;
+}
 
 const code = (v: unknown) => typeof v === "string" && /^[A-Z_0-9]{1,100}$/.test(v);
 const money = (v: unknown) => typeof v === "string" && /^(\?|-?\d+\.\d{2} CNY|-?\d+ [A-Z]{3} minor units)$/.test(v);
@@ -127,7 +177,8 @@ export async function readRefundAudit(file: Blob, digest: string, exam: Exam): P
   if (bytes.byteLength !== file.size || await evidenceSha256(bytes) !== pin) throw Error("AUDIT");
   const raw = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
   const data: unknown = JSON.parse(raw);
-  const combined = record(data) && data.schema === "runproof.session-readback-audit/v1";
+  const handoff = record(data) && data.schema === "runproof.session-readback-audit/v2";
+  const combined = handoff || (record(data) && data.schema === "runproof.session-readback-audit/v1");
   const originals = combined || (record(data) && data.schema === "runproof.refund-readback-audit/v3");
   const detailed = originals || (record(data) && data.schema === "runproof.refund-readback-audit/v2");
   if (!record(data) || (!detailed && data.schema !== "runproof.refund-readback-audit/v1") || data.suite_sha256 !== exam.pin
@@ -150,7 +201,10 @@ export async function readRefundAudit(file: Blob, digest: string, exam: Exam): P
       configs.push(row);
     }
   } else if (data.configs !== undefined) throw Error("AUDIT");
-  if (originals) validateSources([...refunds, ...configs], data.grading.cases, combined);
+  const rows: Position[] = [...refunds, ...configs];
+  if (originals) validateSources(rows, data.grading.cases, combined);
+  if (rows.some(row => handoff ? !decision(row.decision, actionReasons) : row.decision !== undefined)
+    || (handoff && data.status !== data.grading.status)) throw Error("AUDIT");
   const versions: Version[] = [];
   for (const [i, { version, hash }] of exam.replies.entries()) {
     const v: unknown = data.versions[i];
@@ -169,5 +223,6 @@ export async function readRefundAudit(file: Blob, digest: string, exam: Exam): P
   }
   const risk = (r: Position) => Number(r.outcomes.includes("MISSED_HOLD"));
   const sort = (a: Position, b: Position) => risk(b) - risk(a);
-  return { versions, refunds: refunds.sort(sort), configs: combined ? configs.sort(sort) : undefined };
+  const groups = handoff ? reviewGroups(rows, data.grading, versions, exam.count) : undefined;
+  return { versions, groups, refunds: refunds.sort(sort), configs: combined ? configs.sort(sort) : undefined };
 }

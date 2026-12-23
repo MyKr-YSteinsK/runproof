@@ -19,6 +19,7 @@
 | 没有人单独持有全套原件 | [向多位保管人分批收件](#向多位保管人分批收件) | 追踪新增、重复和仍缺的文件，收齐后合并重算。 |
 | 升级后担心漏掉原有疑点 | [用历史调查复测多版判断](#用历史调查复测多版判断) | 对照每笔操作、整组范围和处置理由，找出新增与修复的偏差。 |
 | 配置执行时与调查时版本不同，还能信原收据吗 | [核对配置保存的版本和收据](#核对配置保存的版本和收据) | 从错题找回原始调查，区分历史记录与当前状态。 |
+| 工具答对了，还有哪些写入要暂停 | [答对后交接业务待办](#答对后交接业务待办) | 区分单笔争议和整组缺件，离线重算收到的报告。 |
 | 同一笔退款出现好几次，怎么取对文件 | [从退款错题取回原件并独立核验](#从退款错题取回原件并独立核验) | 按题下载调查与原凭证，离线核对。 |
 | 金额相同的两行是否属于同一订单 | [金额相同时核对收据行](#金额相同时核对收据行) | 区分重复导出、行内容重复和同号错单。 |
 | 复查金额正常，为什么还要转人工 | [从错题追查退款分歧](#从错题追查退款分歧) | 找出仍有争议的调查和收据。 |
@@ -1482,11 +1483,12 @@ $v2 = Read-Host '修订卷 reply_sha256'
 ```powershell
 $tool = @('-E','-S','-B','-X','utf8','-m','integrations.openjiuwen.session_readback')
 $exercise = 'refund'
-if ($exercise -notin 'refund','receipt','config') { throw '请选择 refund、receipt 或 config' }
+if ($exercise -notin 'refund','receipt','config','holds') { throw '请选择 refund、receipt、config 或 holds' }
 $lab = Join-Path (Get-Location) ".local/$exercise-lab"
 $options = @()
 if ($exercise -eq 'receipt') { $options += '--receipts' }
 if ($exercise -eq 'config') { $options += '--config' }
+if ($exercise -eq 'holds') { $options += '--holds' }
 $solver = Join-Path (Get-Location) 'ci/rpf595_exam_respondent.py'
 $created = & $py @tool practice @options --output $lab
 if ($LASTEXITCODE -ne 0) { throw $created }
@@ -1504,7 +1506,7 @@ foreach ($name in 'presence','review','all') {
     $hash = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
     $more += @('--reply',$name,$path,$hash)
 }
-& $py @tool audit "$lab/suite.json" $pin "$lab/evidence" @more --include-config --summary zh-CN --output "$lab/private.json"
+& $py @tool audit "$lab/suite.json" $pin "$lab/evidence" @more --holds --summary zh-CN --output "$lab/private.json"
 ```
 
 三份答卷中有两份故意答错，因此最后的退出码应为 2。只交全匹配答卷时为 0，材料核验失败等拒绝情形为 3。按退款题位数，忽略读回异常的 `presence` 漏拦 3 处，只看复查的 `review` 漏拦 1 处，同时看两轮的 `all` 漏拦 0 处。它们是本机脚本，四题共用同一条执行记录。
@@ -1567,6 +1569,31 @@ foreach ($name in 'presence','review','all') {
 终端应显示三份答卷的配置漏拦分别为 6、1、0，退款漏拦均为 0，整批退出 2。命令中有两份故意答错的答卷。七题共用一条执行记录，不能据此估算真实系统的错误率。
 
 按[整卷流程](#给第三方工具发题与批改)选择登记和三份答卷，展开「从答卷追查配置与退款分歧」，载入 `private.json` 和终端输出的可信指纹。展开「配置 · changed」并[取回调查与原凭证](#从退款错题取回原件并独立核验)。复制配对核验命令时，确认该操作以 `-ops` 结尾。核验通过仍要处理版本冲突。报告只展示参考场景的 `release-v` 加 1 至 64 位数字的标签，修订号按非负十进制字符串保存。问号代表字段缺失或不在展示范围。[独立验收记录](HANDOFF_INDEX.md#配置版本与收据对照)
+
+#### 答对后交接业务待办
+
+把[练习命令](#从错题追查退款分歧)中的 `$exercise = 'refund'` 改为 `$exercise = 'holds'`。运行整段，保留三份答卷的报告。然后在同一终端只取最后一份全对答卷，另存并只读复核。
+
+```powershell
+$single = @('audit',"$lab/suite.json",$pin,"$lab/evidence",'--holds') + $more[-4..-1]
+$saved = & $py @tool @single --output "$lab/matched.json"
+if ($LASTEXITCODE -ne 0) { throw $saved }
+$trusted = ($saved | ConvertFrom-Json).report_sha256
+& $py @tool @single --verify "$lab/matched.json" $trusted --summary zh-CN
+```
+
+看到 `REPORT_REPRODUCED` 表示从登记、原件和指定答卷重算出的报告与收到的文件逐字节相同。退出 0 表示整卷匹配，2 表示答卷有偏差，3 表示材料或操作被拒绝。前两种都要看业务待办。换人核验时，通过独立可信渠道取得登记、答卷和报告指纹。复核不连接业务系统，不能证明当前状态或签发人身份。
+
+| 题目 | 答卷全对后仍要做什么 |
+| --- | --- |
+| `changed` | 暂停相关配置写入，核对 v3 读回和 v2 收据。 |
+| `wrong` | 暂停相关退款，找回初查漏件并核对收据上的订单号。 |
+| `group` | 两笔操作均无单笔待办，但复查漏列一份原件。补齐整组材料。 |
+| `consistent` | 两次导出内容一致，这组没有待办。 |
+
+合计配置 1、退款 1、整组 3，其中仅整组 1。三组包含前两项，不能相加。四题共用一条合成执行。切回三份答卷时得分会变，待办保持不变。任何匹配都不授权重试。
+
+网页按[整卷流程](#给第三方工具发题与批改)只选 `all.json`，展开「从答卷追查配置与退款分歧」，载入 `matched.json` 和可信报告指纹。先看「业务待办」的整组原因，再选「只看需人工的操作」展开对应原件。「复制只读重算命令」要求重新提供登记、证据目录、答卷和收到的报告。只核验一对调查与凭证无法发现整组漏件。旧报告没有逐笔待办时，请用 `audit --holds` 另存新版，私有报告不要发给答题方。
 
 #### 换一套题检查记录重合
 

@@ -769,7 +769,7 @@ class SessionReviewTests(unittest.TestCase):
             session_feedback.retest(*args, first, feedback, revised, output)
         self.assertFalse(output.exists())
 
-    def readback_setup(self, *, receipts=False, config=False):
+    def readback_setup(self, *, receipts=False, config=False, holds=False):
         from ci.rpf595_exam_respondent import respond
 
         root = self.folder / "readback"
@@ -779,7 +779,7 @@ class SessionReviewTests(unittest.TestCase):
         self.enterContext(patch.object(product_local_session, "ROOT", local / "owners"))
         self.enterContext(patch("socket.socket", side_effect=AssertionError("network opened")))
         exercise = local / "exercise"
-        receipt = session_readback.practice(exercise, receipts=receipts, config=config)
+        receipt = session_readback.practice(exercise, receipts=receipts, config=config, holds=holds)
         self.assertEqual(len(list((Path(receipt["owner_root"]) / "ledgers").iterdir())), 1)
         self.enterContext(patch("sqlite3.connect", side_effect=AssertionError("reopened ledger")))
         packet = exercise / "packet"
@@ -795,6 +795,60 @@ class SessionReviewTests(unittest.TestCase):
             path.write_bytes(data)
             replies.append((rule, path, sha256(data).hexdigest()))
         return (exercise / "suite.json", receipt["suite_sha256"], exercise / "evidence"), replies, receipt
+
+    def test_hold_handoff_corrected_score_keeps_operation_and_group_only_holds(self):
+        args, replies, _ = self.readback_setup(holds=True)
+        before = owner_file_facts(args[2])
+        both = session_readback.audit(*args, replies, holds=True)
+        final = session_readback.audit(*args, replies[-1:], holds=True)
+        self.assertEqual((both["status"], final["status"]), ("DIFFERENCES", "MATCH"))
+        self.assertEqual(session_readback.workload(final), dict(config=1, refund=1, groups=3, group_only=1))
+        self.assertEqual(session_readback.workload(both), session_readback.workload(final))
+        for name, label in (("configs", "changed"), ("refunds", "wrong")):
+            rows = final[name]
+            self.assertEqual({r["case"] for r in rows if r["decision"]["manual"]}, {label})
+            self.assertEqual(len({r["operation"] for r in rows}), 1)
+            self.assertEqual([r["decision"] for r in rows], [r["decision"] for r in both[name]])
+            self.assertTrue(all(r["outcomes"] == ["MATCH"] for r in rows))
+        wrong, = [r for r in final["refunds"] if r["case"] == "wrong"]
+        self.assertEqual(wrong["decision"]["reasons"], ["RECONCILE_READINGS", "RESTORE_OMITTED"])
+        self.assertIn("group · 仅整组 · OMITTED_ORIGINALS", session_readback.summary(final, True))
+        self.assertIn("Groups 3 (group only 1)", session_readback.summary(final, False))
+        self.assertEqual(before, owner_file_facts(args[2]))
+
+    def test_hold_handoff_match_keeps_six_config_holds_and_no_refund_hold(self):
+        args, replies, _ = self.readback_setup(config=True)
+        legacy = session_readback.audit(*args, replies[-1:], include_config=True)
+        result = session_readback.audit(*args, replies[-1:], holds=True)
+        self.assertEqual(legacy["grading"], result["grading"])
+        self.assertNotIn("decision", legacy["configs"][0])
+        self.assertEqual(result["status"], "MATCH")
+        self.assertEqual(session_readback.workload(result), dict(config=6, refund=0, groups=6, group_only=0))
+        unreadable, = [r for r in result["configs"] if r["case"] == "unreadable"]
+        self.assertIn("CHECK_TARGET", unreadable["decision"]["reasons"])
+
+    def test_hold_handoff_rebuild_rejects_rehashed_edits_and_wrong_pins_without_writing(self):
+        args, replies, _ = self.readback_setup(holds=True)
+        root = args[0].parent
+        report = root / "private.json"
+        cmd = ["audit", *map(str, args), "--holds", "--reply", *map(str, replies[-1])]
+
+        def invoke(code, *options):
+            with redirect_stdout(StringIO()) as out:
+                self.assertEqual(session_readback.main(cmd + list(options)), code, out.getvalue())
+            return json.loads(out.getvalue())
+
+        pin = invoke(0, "--output", str(report))["report_sha256"]
+        altered = root / "edited.json"
+        altered.write_bytes(report.read_bytes().replace(b'"manual":true', b'"manual":false', 1))
+        before = owner_file_facts(root)
+        checked = invoke(0, "--verify", str(report), pin)
+        self.assertEqual(checked["verification"], "REPORT_REPRODUCED")
+        self.assertEqual(checked["holds"]["group_only"], 1)
+        invoke(3, "--verify", str(report), "0" * 64)
+        invoke(3, "--verify", str(altered), sha256(altered.read_bytes()).hexdigest())
+        invoke(3, "--output", str(report))
+        self.assertEqual(before, owner_file_facts(root))
 
     def test_receipt_trace_positions_explain_equal_amounts_without_changing_the_grade(self):
         args, replies, receipt = self.readback_setup(receipts=True)
