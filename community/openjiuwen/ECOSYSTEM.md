@@ -1,0 +1,46 @@
+# RunProof 的 openJiuwen 使用与社区贡献
+
+2026-12-23 核对。评审可以从一次退款开始，跟踪 Agent 提议、控制器拦截和原件复查，再任选下列工具独立运行。所有业务示例均为合成数据。
+
+## openJiuwen 在哪里参与
+
+[六格实验](../../docs/项目源文件/RUNBOOK.md#openjiuwen-复赛对照演练)运行 openJiuwen 0.1.21 的 ReActAgent。固定回复使同一笔超时可以比较两种行动策略。框架组织工具调用，RunProof 单独读取业务库并核对收据。固定顺序策略在回滚和读回不可用时各多提议了一次配置写入，控制器均拦截。六格没有重试退款。[实现](../../runtime/runproof_runtime/effectwitness/timeout_jiuwen.py) · [独立复核](../../demo/verify_refunds.py)
+
+社区插件在另一套环境验证。使用 WorkSwarm 0.2.10 的插件校验脚本和 openJiuwen 0.1.22，加载到 DeepAgent 后取出各工具。按同一输入比较命令行、普通调用与流式返回，检查坏输入，再卸载。这里测的是工具执行与接入，不评价模型选工具的准确率。
+
+## 已公开的五项资产
+
+按 Agentic Hub 公开目录中的资产编号和公开版本核对。以下五项均显示审核通过、发布成功、公开可见。[下载和例子](README.md)中的重复回调核对已到 1.3.0，平台仍为 1.0.0。旧包、不同版本及镜像不重复计数。
+
+| Agentic Hub | 类型 | 可复用场景 |
+| --- | --- | --- |
+| [撤去证据再问一次 1.0.0](https://agentichub.openjiuwen.com/assets/28e722d4241145fabd690e3f5686ba1e?version=1.0.0) | Swarm Skill | 让不同角色独立复核，撤去读回后检查是否还照抄旧答案。 |
+| [重复回调核对 1.0.0](https://agentichub.openjiuwen.com/assets/00568cf7d5ef49968151c3b364a209d1?version=1.0.0) | Skill | 用脱敏通知对照回执，区分重复投递和多次执行的疑点。 |
+| [重试意见核对 1.0.0](https://agentichub.openjiuwen.com/assets/c9813657583341d69f7f442a8178fb44?version=1.0.0) | Skill | 检查多个重试建议是否依赖同一份证据。 |
+| [重试风险只读查询 1.0.1](https://agentichub.openjiuwen.com/assets/6095a317551344d980b7fd33ec44326c?version=1.0.1) | MCP | 只向助手提供待复核的位置，收到被替换的报告时拒绝沿用旧结果。 |
+| [技能投稿预检 1.0.0](https://agentichub.openjiuwen.com/assets/9515288542814db09df2f359f5499392?version=1.0.0) | Plugin | 检查名称、目录和蜂群角色，帮助贡献者提前发现格式错误。 |
+
+## 两个可独立运行的新插件
+
+这两项提供源码、配置、使用说明和经 CLI 校验打包的 ZIP。各自包含三个可直接调用的工具，尚未在 Hub 送审。包内自有代码采用 Apache-2.0，许可不延伸到整个 RunProof 仓库。
+
+- [退款回执对账](runproof-settlement/README.md) · [ZIP](packages/runproof-settlement-1.0.0.zip)。三条通知中一条重复，实际有两个回执号。按订单合计 5000 分，高于 4000 分的限额。第三个工具比较两份账本，区分变更、增加和删除。只要同一回执指向不同订单，就停止对有关订单给出合计。
+- [证据交接核对](runproof-evidence-desk/README.md) · [ZIP](packages/runproof-evidence-desk-1.0.0.zip)。先查复查时少列的原件，再按文件摘要合并补件请求，最后核对补件。用[四道题](../../docs/项目源文件/RUNBOOK.md#核对漏列与缺件)移走一个四处引用的原件，只需补一份。收到原件仍要说明漏列原因。
+
+## 两份已送交维护者评审的修复
+
+两份 PR 分别基于同一版 skillhub 的 develop 分支验证。测试有重叠，不相加。下列结果为本机测试，两份 PR 均已正式送审，尚未合并。上游机器人提示，贡献协议检查通过后才会继续上游 CI。
+
+- [skillhub #391 · 检查插件打包后会漏掉的工具入口](https://github.com/openJiuwen-ai/skillhub/pull/391)。声明一个包内找不到的文件或类，校验与打包都应提示。兼容旧包，提示不阻断打包。2 个失败用例转绿，整套 CLI 测试 112 项通过。 [受检提交](https://github.com/openJiuwen-ai/skillhub/pull/391/commits/5369b39b9db30764da3c45c13cc4bfe53c10198a)
+- [skillhub #392 · 恢复外层声明为普通技能时的蜂群角色校验](https://github.com/openJiuwen-ai/skillhub/pull/392)。内层标明蜂群时仍检查缺少角色、角色不足或编号重复，保留普通技能路径。6 个失败对照转绿，整套 CLI 测试 111 项通过。 [受检提交](https://github.com/openJiuwen-ai/skillhub/pull/392/commits/06bf7e3c2e5189d6def8e0d823859b18bc015410)
+
+## 四份问题报告
+
+| 我方报告 | 同一问题的 GitCode 链接 | 问题 | 其他贡献者的相关工作 |
+| --- | --- | --- | --- |
+| [jiuwenswarm #16366](https://github.com/openJiuwen-ai/jiuwenswarm/issues/16366) | [#8657](https://gitcode.com/openJiuwen/jiuwenswarm/issues/8657) | 本地校验把蜂群技能当作普通技能 | [PR #16379](https://github.com/openJiuwen-ai/jiuwenswarm/pull/16379) |
+| [jiuwenswarm #16392](https://github.com/openJiuwen-ai/jiuwenswarm/issues/16392) | [#8669](https://gitcode.com/openJiuwen/jiuwenswarm/issues/8669) | 名称中的大写或下划线影响跨端使用 | [PR #16394](https://github.com/openJiuwen-ai/jiuwenswarm/pull/16394) |
+| [skillhub #357](https://github.com/openJiuwen-ai/skillhub/issues/357) | [#328](https://gitcode.com/openJiuwen/skillhub/issues/328) | 重复角色编号未在两端一致拦截 | [PR #365](https://github.com/openJiuwen-ai/skillhub/pull/365) |
+| [skillhub #358](https://github.com/openJiuwen-ai/skillhub/issues/358) | [#329](https://gitcode.com/openJiuwen/skillhub/issues/329) | 标准输入输出连接器的启动占位符未被识别 | [PR #378](https://github.com/openJiuwen-ai/skillhub/pull/378) |
+
+[工程回执](https://github.com/MyKr-YSteinsK/runproof/issues/492)记录实际受检版本。报告、修复提案、合并和上架分别核对。未将他人修复计作本项目的代码贡献。

@@ -1,5 +1,13 @@
 # RunProof 阶段报告
 
+## 2026-12-23 赛前工程复核
+
+[从源码开始](COMPETITION_REHEARSAL.md#从源码复现)。一次超时可能已有真实效果。单进程持续半小时的合成对照中，31 个独立会话共拒绝 10 个不满足条件的配置写入提议，退款重试为零。普通 Python 独立核对了同一批原始记录和报告。复现条件见[证据索引](../项目源文件/HANDOFF_INDEX.md#连续运行与社区工具)。
+
+[七个独立工具包](../../community/openjiuwen/README.md)可用于排查漏件、退款对账及检查重试建议。两个新增插件已完成本机加载和实际调用。平台上架与上游评审按[贡献记录](../../community/openjiuwen/ECOSYSTEM.md)分别核对。竞赛投递、协议签署和生产发布没有执行。
+
+## 2026-12-20 阶段基线
+
 2026-12-20 · [RPF-566](https://github.com/MyKr-YSteinsK/runproof/issues/455) · 复查范围为 [RPF-289](https://github.com/MyKr-YSteinsK/runproof/commit/466e6daaaa3ccee692438bb19c5c29d08b57f552) 后至 [RPF-565](https://github.com/MyKr-YSteinsK/runproof/commit/7592afef176d68dcf4c86706971bdb64f3acdd10) 的主线。最近的产品和发行检查见[当前状态](CURRENT_STATE.md#验收与交付)。
 
 **维护者现在能从一笔有争议的写入，追到哪份原件改变了判断。** 过去可以看到退款超时后为什么要停手。现在拿到多批材料和多个工具的说法，还能找出漏掉哪一批会掩盖问题，并用相同输入检验下一版是否又犯错。

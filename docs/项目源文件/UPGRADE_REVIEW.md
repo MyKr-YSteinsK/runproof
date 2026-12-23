@@ -1,5 +1,7 @@
 # RunProof 竞赛与集成评审
 
+2026-12-23 · [本轮复核](../project/STAGE_CLOSEOUT.md#2026-12-23-赛前工程复核)覆盖连续运行、漏件追查、回执对账与两项上游修复。[上架与待审分开记录](../../community/openjiuwen/ECOSYSTEM.md)。按[官方 DEMO 开发说明](https://developer.huaweicloud.com/competition/information/1300000328/html5)核对，源码可交个人完整 GitHub 仓库地址，作品包仍需演示视频、答辩 PPT、技术方案和部署说明。建议单列生态说明。公开页面列出的提交日为 2026 年 12 月 27 日，队伍资格和后台是否收件以实际登录页为准。
+
 2026-12-20 · 优先让评委独立核对一笔操作。相同的超时报错可能来自已经提交、确定回滚和仍然未知的三种业务结果。让 openJiuwen 提出下一步，Controller 按可信读回裁决，接手人从同一批原件复核。竞赛目标和授权范围见 [D-032](../project/DECISIONS.md#d-032竞赛优先与阶段收口)。工程交付以[当前状态](../project/CURRENT_STATE.md)为准。
 
 ## 1. 服务什么人

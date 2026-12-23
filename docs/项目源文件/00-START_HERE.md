@@ -4,6 +4,8 @@
 
 ## 先看什么
 
+评审从[源码运行与结果对照](../project/COMPETITION_REHEARSAL.md#从源码复现)开始。查[社区资产与修复](../../community/openjiuwen/ECOSYSTEM.md)，或按[交接索引](HANDOFF_INDEX.md#连续运行与社区工具)定位连续运行和独立核验原件。
+
 | 你要做的事 | 从这里开始 | 核对到什么程度 |
 | --- | --- | --- |
 | 第一次看作品 | [三格离线页](../../demo/rpf-133/index.html) · [自己试判六题](RUNBOOK.md#先做六题再核对建议) | 看懂为什么 C 格当时应停手，后来查到收据也不能改写当时的处置。 |

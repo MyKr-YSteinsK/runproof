@@ -2,6 +2,8 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
+**评审从这里开始**　[本地启动与六格结果](docs/project/COMPETITION_REHEARSAL.md#从源码复现) · [只用 Python 试一次](docs/项目源文件/RUNBOOK.md#三分钟离线演练) · [社区作品和修复记录](community/openjiuwen/ECOSYSTEM.md)
+
 RunProof 是面向会改变业务状态的 Agent 的**有状态评测**与可靠性工程项目。退款工具超时后，这笔钱可能已经退了、已经回滚，也可能暂时查不到。RunProof 用独立读回说明当时查到了什么、谁决定下一步，以及下一位维护者可以怎么核对。
 
 **两个 Agent 都说重试，能照做吗？** 打开「其他项目」，[试试三份答卷](docs/项目源文件/RUNBOOK.md#独立核对多份建议)。看看转发同一份文件如何影响多数意见，下载原件和报告，[用一份 Python 文件独立检查](docs/项目源文件/RUNBOOK.md#多数意见会带来哪些重试)。也可[只把位置交给另一位助手](docs/项目源文件/RUNBOOK.md#让-agent-只查建议位置)。

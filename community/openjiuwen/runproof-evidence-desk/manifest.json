@@ -1,0 +1,88 @@
+{
+  "version": "1.0.0",
+  "package_type": "plugin",
+  "id": "runproof-evidence-desk",
+  "name": "证据交接核对",
+  "description": "比较初查与复查的原件清单，找出消失的引用，按摘要合并补件请求，并核对补交后还缺哪些文件。",
+  "display_name": {
+    "zh": "证据交接核对",
+    "en": "Evidence handover"
+  },
+  "display_description": {
+    "zh": "比较初查与复查的原件清单，找出消失的引用，按摘要合并补件请求，并核对补交后还缺哪些文件。",
+    "en": "Trace dropped references, group missing originals and recheck a handover by digest."
+  },
+  "category": "Engineering",
+  "source": "local",
+  "avatar": "",
+  "default_init_input": {
+    "zh": "查看复查清单中漏列了哪些原件。",
+    "en": "Find references dropped during review."
+  },
+  "tags": [
+    {
+      "zh": "交接",
+      "en": "Handover"
+    },
+    {
+      "zh": "原件",
+      "en": "Evidence"
+    },
+    {
+      "zh": "核对",
+      "en": "Review"
+    }
+  ],
+  "quick_inputs": [
+    {
+      "zh": "查看复查清单中漏列了哪些原件。",
+      "en": "Find references dropped during review."
+    },
+    {
+      "zh": "按内容合并缺件，标出保管人不明的条目。",
+      "en": "Group missing originals by SHA-256 and flag uncertain custody."
+    },
+    {
+      "zh": "检查补交原件及尚未解释的漏列。",
+      "en": "Recheck received digests and retain unresolved omissions."
+    }
+  ],
+  "tools": [
+    {
+      "file": "tools/checks.py",
+      "class": "DroppedReferences",
+      "display_name": {
+        "zh": "查漏列",
+        "en": "Find omissions"
+      },
+      "display_description": {
+        "zh": "查看复查清单中漏列了哪些原件。",
+        "en": "Find references dropped during review."
+      }
+    },
+    {
+      "file": "tools/checks.py",
+      "class": "MissingOriginals",
+      "display_name": {
+        "zh": "列补件单",
+        "en": "Request list"
+      },
+      "display_description": {
+        "zh": "按内容合并缺件，标出保管人不明的条目。",
+        "en": "Group missing originals by SHA-256 and flag uncertain custody."
+      }
+    },
+    {
+      "file": "tools/checks.py",
+      "class": "SupplementCheck",
+      "display_name": {
+        "zh": "复核补件",
+        "en": "Check delivery"
+      },
+      "display_description": {
+        "zh": "检查补交原件及尚未解释的漏列。",
+        "en": "Recheck received digests and retain unresolved omissions."
+      }
+    }
+  ]
+}

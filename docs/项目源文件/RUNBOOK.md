@@ -1591,6 +1591,26 @@ $trusted = ($saved | ConvertFrom-Json).report_sha256
 | `group` | 两笔操作均无单笔待办，但复查漏列一份原件。补齐整组材料。 |
 | `consistent` | 两次导出内容一致，这组没有待办。 |
 
+#### 核对漏列与缺件
+
+接上段。先确认 `REPORT_REPRODUCED`，保留独立取得的 `$trusted`。在 PowerShell 7.4 以上的仓库根目录运行。选一个全新目录保存私有清单，输入目录只放这次交接的副本。
+
+```powershell
+$bridge = 'community/openjiuwen/prepare_evidence.py'
+$desk = 'community/openjiuwen/runproof-evidence-desk/tools/checks.py'
+$handover = Join-Path $lab ('handover-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $handover -ErrorAction Stop | Out-Null
+$inputs = @("$lab/matched.json",$trusted,"$lab/evidence")
+& $py -I -S -B -X utf8 $bridge @inputs > "$handover/input.json"
+if ($LASTEXITCODE -ne 0) { throw '请核对报告、摘要和原件目录' }
+& $py -I -S -B -X utf8 $desk changes "$handover/input.json"
+& $py -I -S -B -X utf8 $desk request "$handover/input.json"
+```
+
+四题示例中，第一条检查列出两份漏列记录并退出 2，第二条找不到缺件，退出 0。看 `references` 中对应行的首列即可回到原题的操作编号。行号从 1 开始，配置在前，退款在后。保管人默认未知。补件要放在另一目录，重跑转换命令时追加 `--received 补件目录` 并重定向到一个新文件，再用 `reconcile` 读该文件。补齐文件不能自动消除原来的争议。
+
+[转换脚本](../../community/openjiuwen/prepare_evidence.py)只比对已核验 v2 报告的字节摘要和槽位，按原件字节重新计算库存，只输出报告引用过的指纹。未被引用的其他文件不计入补件统计。只处理本地静止副本，不要传整个工作区。每个目录最多一层子目录、1024 项、128 MiB，每个文件最多 16 MiB。符号链接、空引用槽或输入超限会拒绝。退出 3 时停止，不要当成没有缺件。
+
 合计配置 1、退款 1、整组 3，其中仅整组 1。三组包含前两项，不能相加。四题共用一条合成执行。切回三份答卷时得分会变，待办保持不变。任何匹配都不授权重试。
 
 网页按[整卷流程](#给第三方工具发题与批改)只选 `all.json`，展开「从答卷追查配置与退款分歧」，载入 `matched.json` 和可信报告指纹。先看「业务待办」的整组原因，再选「只看需人工的操作」展开对应原件。「复制只读重算命令」要求重新提供登记、证据目录、答卷和收到的报告。只核验一对调查与凭证无法发现整组漏件。旧报告没有逐笔待办时，请用 `audit --holds` 另存新版，私有报告不要发给答题方。

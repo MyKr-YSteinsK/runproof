@@ -1,4 +1,4 @@
-"""Check five assets including both connector versions. --run executes trusted examples."""
+"""Check seven assets including both connector versions. --run executes trusted examples."""
 import argparse
 from hashlib import sha256
 import json
@@ -10,7 +10,8 @@ from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parent
 SIZES = {"blind-review": 13, "callback-audit": 5, "retry-audit": 7,
-         "retry-review-1.0.0": 16, "retry-review-1.0.1": 18, "skill-preflight-1.0.0": 6}
+         "retry-review-1.0.0": 16, "retry-review-1.0.1": 18, "skill-preflight-1.0.0": 6,
+         "evidence-desk-1.0.0": 8, "settlement-1.0.0": 8}
 
 
 def require(condition, message):
@@ -44,6 +45,11 @@ def unpack(base):
         folder = base / path.stem / name
         require("Apache License" in (folder / "LICENSE").read_text("utf-8"), name)
         source = ROOT / name
+        if slug in {"settlement-1.0.0", "evidence-desk-1.0.0"}:
+            require(source.is_dir(), f"missing plugin source: {name}")
+            manifest = json.loads((folder / "manifest.json").read_bytes())
+            require(manifest["id"] == name and manifest["version"] == "1.0.0", "plugin identity")
+            require(len({tool["class"] for tool in manifest["tools"]}) == 3, "plugin tool set")
         if source.is_dir():
             for item in folder.rglob("*"):
                 if item.is_file():
@@ -237,10 +243,78 @@ def callback_reports(folder, base):
             and clear["writes_authorized"] is False, "clear report")
 
 
-def examples(base):
+def plugin_examples(desk, ledger, case):
+    def call(root, action, data=None, code=2):
+        sample = root / f"examples/{action}.json"
+        if data is not None:
+            sample = case
+            sample.write_bytes((data if isinstance(data, str) else json.dumps(data)).encode())
+        before = sample.read_bytes()
+        result = run(root, "tools/checks.py", action, sample, code=code)
+        require(before == sample.read_bytes() and result["writes_authorized"] is False, action)
+        require(result["status"] == ("INVALID" if code == 3 else "CHECKED"), action)
+        return result
+
+    a, b = "a" * 64, "b" * 64
+    require(call(desk, "changes")["omitted"] == [{"sha256": a, "rows": [1], "on_hand": False}], "omission")
+    require(call(desk, "request")["requests"] == [{"sha256": a, "rows": [1, 2], "ask": None}], "custody")
+    result = call(desk, "reconcile")
+    require(result["filled"] == [a] and result["omitted"] == [a] and not result["remaining"]
+            and result["unrequested_count"] == 1, "filled but still omitted")
+    refs = [["q1", "ops", [a], [a]], ["q2", "ops", [a], [a]]]
+    data = {"references": refs, "available": []}
+    require(call(desk, "request", data)["requests"][0]["ask"] == "ops", "one custodian")
+    refs[1][1] = "vendor"
+    require(call(desk, "request", data)["requests"][0]["ask"] is None, "conflicting owners")
+    require(len(call(desk, "reconcile", dict(data, received=[b]))["remaining"]) == 1, "different export")
+    call(desk, "reconcile", dict(data, received=[a]), 0)
+    call(desk, "changes", dict(data, available=[a, a]), 0)
+    call(desk, "request", dict(data, references=refs[:1] * 2), 3)
+    call(desk, "request", dict(data, available=["bad"]), 3)
+    call(desk, "request", dict(data, references=[]), 3)
+    call(desk, "request", '{"references":[],"references":[]}', 3)
+    call(desk, "request", " " * 262145, 3)
+
+    result = call(ledger, "match")
+    require(result["repeat_notifications"] == 1 and result["distinct_receipt_ids"] == 2
+            and [r["flags"] for r in result["exceptions"]] == [["MULTIPLE_RECEIPTS"], ["NO_RECEIPT"]],
+            "separate notification, receipt and missing request")
+    row = call(ledger, "limits")["accounts"][0]
+    require(row["observed_minor"] == 5000 and row["flags"] == ["ABOVE_LIMIT"], "order limit")
+    diff = call(ledger, "revisions")
+    require(diff["changed"] == [{"before": 2, "after": 1}] and diff["removed"] == [1]
+            and diff["added"] == [2], "revisions")
+    one = ["r1", "req", "order", "CNY", 2500]
+    other = ["r2", "second", "order", "CNY", 1]
+    same = [one, one]
+    call(ledger, "match", dict(requests=[one[1:]], receipts=same), 0)
+    orders = [["order", "CNY", 2500]]
+    require(call(ledger, "limits", dict(orders=orders, receipts=same), 0)["accounts"][0]["observed_minor"]
+            == 2500, "duplicate delivery")
+    call(ledger, "revisions", dict(previous=[one, other], current=[other, one]), 0)
+    call(ledger, "revisions", dict(previous=[one], current=same), 3)
+    conflict = [one, ["r1", "second", "another", "CNY", 1]]
+    result = call(ledger, "limits", dict(orders=orders, receipts=conflict))
+    require(all(r["observed_minor"] is None and "CONFLICTING_RECEIPT" in r["flags"]
+                for r in result["accounts"]), "cross-order reuse")
+    wrong = ["r3", "req", "another", "USD", 1]
+    require(call(ledger, "match", dict(requests=[one[1:]], receipts=[wrong]))["exceptions"][0]["flags"]
+            == ["ORDER", "CURRENCY", "AMOUNT"], "wrong receipt")
+    require(call(ledger, "limits", dict(orders=orders, receipts=[one[:3] + ["USD", 1]]))
+            ["accounts"][0]["observed_minor"] is None, "mixed currencies")
+    for invalid in (True, 1.1, 0, -1, 10**12 + 1, "1"):
+        call(ledger, "limits", dict(orders=orders, receipts=[one[:-1] + [invalid]]), 3)
+
+
+def examples(base, *, plugins_only=False):
     def asset(name):
         slug = "runproof-" + name
         return base / (slug + ("-1.0.0" if name + "-1.0.0" in SIZES else "")) / slug
+
+    plugin_examples(asset("evidence-desk"), asset("settlement"), base / "sample.json")
+    print("Six tools passed the example and negative checks.")
+    if plugins_only:
+        return
 
     votes = run(asset("retry-audit"), "scripts/example.py", code=2)
     require(votes["status"] == "ADVICE_AUDITED" and votes["counts"]["majority_retry"] == 1, "votes")
@@ -298,14 +372,16 @@ def examples(base):
         require(bool(check(folder, code)["issues"]) == bool(code), f"case {index}")
         require(doc.read_bytes() == text.encode(), "changed input")
     require(check(base, 3)["type"] == "UNKNOWN", "missing entry")
-    print("Five examples and negative controls passed. No live service or publication tested.")
+    print("Seven examples and negative controls passed. No live service or publication tested.")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--run", action="store_true", help="also run examples (requires PyYAML 6.x)")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--run", action="store_true", help="also run examples (requires PyYAML 6.x)")
+    mode.add_argument("--plugins", action="store_true", help="exercise the six standalone tools (stdlib only)")
     args = parser.parse_args()
     with TemporaryDirectory(prefix="RunProof demo ") as tmp:
         unpack(Path(tmp))
-        if args.run:
-            examples(Path(tmp))
+        if args.run or args.plugins:
+            examples(Path(tmp), plugins_only=args.plugins)

@@ -2,6 +2,8 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
+**Review the entry** · [Run the six cases locally](docs/project/COMPETITION_REHEARSAL.md#从源码复现) · [Try the Python-only exercise](docs/项目源文件/RUNBOOK.md#三分钟离线演练) · [Community tools and fixes](community/openjiuwen/ECOSYSTEM.md)
+
 An **Agent Reliability** project for tool calls that change business state. A refund tool times out. The refund may have gone through, rolled back, or still be unconfirmed. RunProof shows what an independent readback could establish at the time, who decided whether to proceed, and which evidence the next operator can verify.
 
 **Two agents recommend a retry. Should you act?** [Try three sample replies](docs/项目源文件/RUNBOOK.md#独立核对多份建议) in Other projects. See why two identical votes can be misleading, export the checked files and [recompute the audit with Python](docs/项目源文件/RUNBOOK.md#多数意见会带来哪些重试). [Share only positions](docs/项目源文件/RUNBOOK.md#让-agent-只查建议位置) with another agent.

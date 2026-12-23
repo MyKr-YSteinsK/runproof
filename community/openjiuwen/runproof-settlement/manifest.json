@@ -1,0 +1,88 @@
+{
+  "version": "1.0.0",
+  "package_type": "plugin",
+  "id": "runproof-settlement",
+  "name": "退款回执对账",
+  "description": "将退款请求与账本回执逐行核对，区分重复通知和多笔回执，按订单检查累计金额，并定位账本修订。",
+  "display_name": {
+    "zh": "退款回执对账",
+    "en": "Refund reconciliation"
+  },
+  "display_description": {
+    "zh": "将退款请求与账本回执逐行核对，区分重复通知和多笔回执，按订单检查累计金额，并定位账本修订。",
+    "en": "Separate repeated notifications from multiple receipts, check per-order caps and trace ledger changes."
+  },
+  "category": "Engineering",
+  "source": "local",
+  "avatar": "",
+  "default_init_input": {
+    "zh": "区分同一回执的重复通知与多笔不同回执。",
+    "en": "Distinguish repeat notifications from multiple receipts per request."
+  },
+  "tags": [
+    {
+      "zh": "退款",
+      "en": "Refund"
+    },
+    {
+      "zh": "回执",
+      "en": "Receipts"
+    },
+    {
+      "zh": "对账",
+      "en": "Reconciliation"
+    }
+  ],
+  "quick_inputs": [
+    {
+      "zh": "区分同一回执的重复通知与多笔不同回执。",
+      "en": "Distinguish repeat notifications from multiple receipts per request."
+    },
+    {
+      "zh": "核对每个订单的退款合计是否超过限额。",
+      "en": "Compare each order total with its refund limit."
+    },
+    {
+      "zh": "找出两次导出的回执中新增、改动和删除的行。",
+      "en": "Locate added, changed and removed receipts in two exports."
+    }
+  ],
+  "tools": [
+    {
+      "file": "tools/checks.py",
+      "class": "RequestMatch",
+      "display_name": {
+        "zh": "逐笔对账",
+        "en": "Match requests"
+      },
+      "display_description": {
+        "zh": "区分同一回执的重复通知与多笔不同回执。",
+        "en": "Distinguish repeat notifications from multiple receipts per request."
+      }
+    },
+    {
+      "file": "tools/checks.py",
+      "class": "OrderCaps",
+      "display_name": {
+        "zh": "核对订单限额",
+        "en": "Check order caps"
+      },
+      "display_description": {
+        "zh": "核对每个订单的退款合计是否超过限额。",
+        "en": "Compare each order total with its refund limit."
+      }
+    },
+    {
+      "file": "tools/checks.py",
+      "class": "LedgerDiff",
+      "display_name": {
+        "zh": "查账本变动",
+        "en": "Compare snapshots"
+      },
+      "display_description": {
+        "zh": "找出两次导出的回执中新增、改动和删除的行。",
+        "en": "Locate added, changed and removed receipts in two exports."
+      }
+    }
+  ]
+}

@@ -1,5 +1,7 @@
 # RunProof 维护归档
 
+2026-12-23 · [RPF-602 交接基线](https://github.com/MyKr-YSteinsK/runproof/commit/45e9a7b677d2ce1bdcd44f6ceecdcd661449c779)保留四题报告与原件。后续[连续运行与社区工具](../项目源文件/HANDOFF_INDEX.md#连续运行与社区工具)单独记录。早期[演练附件](../project/COMPETITION_REHEARSAL.md#rpf-254-原彩排记录)按原提交复核。
+
 现行入口为 [AGENTS.md](../../AGENTS.md)，当前结论在 [CURRENT_STATE](../project/CURRENT_STATE.md)。用下列入口查历史来源、验收范围和可恢复的版本。
 
 | 历史阶段 | 仍有价值的成果 | 证据入口 |

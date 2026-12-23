@@ -1,4 +1,6 @@
-# 给 openJiuwen 用户的五个离线工具
+# 给 openJiuwen 用户的七个离线工具
+
+[公开版本、问题报告与修复进度](ECOSYSTEM.md) · 两个新插件可以直接从本页下载。七个独立资产中，连接器保留两版，共八个 ZIP。
 
 **先试重复回调核对。** 用户收到两条退款通知，要查明到底发生了几笔退款。把通知和独立取得的执行凭证按事件分组，同一凭证出现两次和两张不同凭证会得到不同的处置提示。全套示例只用合成数据，没有工具会发起退款或批准重试。
 
@@ -8,6 +10,8 @@
 
 | 包与类型 | 合适的场景 | 如何确认有效 |
 | --- | --- | --- |
+| [退款回执对账](packages/runproof-settlement-1.0.0.zip) · 插件 | 收到三条通知，想知道退款是否超过限额 | [示例](runproof-settlement/README.md)给出两张回执、一次重复通知，并定位两次导出间的改动。 |
+| [证据交接核对](packages/runproof-evidence-desk-1.0.0.zip) · 插件 | 接手的清单漏项，如何避免重复催要 | [按摘要补件](runproof-evidence-desk/README.md)，或从[已复核的 RunProof 报告](../../docs/项目源文件/RUNBOOK.md#核对漏列与缺件)生成输入。 |
 | [重复回调核对 1.3.0](packages/runproof-callback-audit.zip) · Skill | 收到重复退款、发货或支付通知 | 用[脱敏清单](runproof-callback-audit/SKILL.md)定位疑点，对照补件前后，复核同事交来的报告。 |
 | [技能投稿预检](packages/runproof-skill-preflight-1.0.0.zip) · 插件 | 开发者担心技能在本地能用却无法投稿 | 装备后让助手检查本地技能目录。能发现大写、下划线、目录名不一致及重复角色。[独立命令](runproof-skill-preflight/README.md)需要 PyYAML 6.x。 |
 | [重试意见核对](packages/runproof-retry-audit.zip) · Skill | 两三份建议里多数人同意重试 | 在技能目录执行 `python -I -S -B -X utf8 scripts/example.py`。示例退出 2，第一笔的两票来自同一份文件。 |
@@ -71,13 +75,15 @@ python -I -S -B -X utf8 scripts/audit.py --check-report examples/callbacks.csv e
 
 ## 核对整套下载
 
-在此目录使用可信来源的 [verify.py](verify.py)、清单和 packages 目录。第一条只校验和临时解包。第二条还执行示例及错误输入对照，需要已安装 PyYAML 6.x 的解释器。已在 Windows、CPython 3.12.13、PyYAML 6.0.4 验证。
+在可信的完整 `community/openjiuwen` 目录运行 [verify.py](verify.py)。第一条核对八份包及对应源码，第二、三条用标准库跑六个工具和交接测试。最后一条覆盖全部资产，需要 PyYAML 6.x。已在 Windows、CPython 3.12.13、PyYAML 6.0.4 验证。
 
 ```sh
 python -I -S -B -X utf8 verify.py
+python -I -S -B -X utf8 verify.py --plugins
+python -I -S -B -X utf8 test_handover.py
 python -I -B -X utf8 verify.py --run
 ```
 
 三份技能经 Agentic Hub CLI 和 WorkSwarm 0.2.10 本地导入复核，蜂群类型显式指定。插件通过 WorkSwarm 加载与卸载，连接器对照了原生工具与本地进程调用。投稿预检只覆盖部分字段，最终以[官方发布指南](https://agentichub.openjiuwen.com/publish-guide)和审核结果为准。相关复现见 [蜂群识别](https://github.com/openJiuwen-ai/jiuwenswarm/issues/16366#issuecomment-7880456590) 和 [命名检查](https://github.com/openJiuwen-ai/jiuwenswarm/issues/16392)。
 
-五个独立资产及其随包交付的自有代码采用各包内的 Apache-2.0 许可。仓库其他内容和第三方依赖不在这一授权内。可查阅[首批回执](https://github.com/MyKr-YSteinsK/runproof/issues/456)和[连接器兼容性检查及送审进度](https://github.com/MyKr-YSteinsK/runproof/issues/457)。
+七个独立资产及其随包交付的自有代码采用各包内的 Apache-2.0 许可。仓库其他内容和第三方依赖不在这一授权内。可查阅[首批回执](https://github.com/MyKr-YSteinsK/runproof/issues/456)和[连接器兼容性检查及送审进度](https://github.com/MyKr-YSteinsK/runproof/issues/457)。

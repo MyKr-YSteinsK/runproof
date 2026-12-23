@@ -1,10 +1,16 @@
 # RunProof 当前状态
 
+2026-12-23 · [RPF-603 的验收与交付回执](https://github.com/MyKr-YSteinsK/runproof/issues/492) · [评审入口](COMPETITION_REHEARSAL.md#从源码复现) · [社区公开版本及两份修复](../../community/openjiuwen/ECOSYSTEM.md)
+
+**漏列的原件可能还在手上。** [核对漏列与缺件](../项目源文件/RUNBOOK.md#核对漏列与缺件)复用了四题答卷。同一份原件被四处引用，缺失时只请求一次，补齐后仍保留漏列记录。[两个插件](../../community/openjiuwen/README.md)的六个工具均已独立调用并核对坏输入。五项旧资产已公开，两项新插件待送审。两份上游 PR 等待贡献协议检查。
+
+单进程 31 笔合成退款首末相隔 1800.906 秒，拦截 10 次错误提议，退款重试 0。[原件与复验](../项目源文件/HANDOFF_INDEX.md#连续运行与社区工具) · [下一步检查网页找件](UPGRADE_ROADMAP.md#接下来优先解决什么)。上一版 [产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51226584009) 通过 1366 项，[Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51226584053) 必需覆盖缺 0。
+
 **五个工具都同意，仍可能一起漏掉两笔。** 选 [CHECKOUT-71 的「少一批」](../项目源文件/RUNBOOK.md#核对五路回复)，五份回复只报 2 笔需要人工。补回第 1 批后，一笔保存同时有成功和回滚证据，另一笔复用了旧证据。实际有 4 笔需要人工。先保留原件，暂停有关写入。
 
 2026-12-23 · [RPF-602](https://github.com/MyKr-YSteinsK/runproof/issues/491) 支持[全卷答对后交接业务待办](../项目源文件/RUNBOOK.md#答对后交接业务待办)。四道合成题都答对后，仍有一处配置变化、一处退款错单需要人工核对，另有一组只需补齐原件。网页可筛选单笔待办，终端可用原件和答卷只读重算报告。答卷订正不解除争议。
 
-本机通过 70 项 Python、461 项 Web、构建和两条浏览器流程。[隔离验收](../项目源文件/HANDOFF_INDEX.md#整卷业务待办)执行 16 条命令，四种旧报告逐字节一致。[本轮主线回执](https://github.com/MyKr-YSteinsK/runproof/issues/491) · [下一步定位整组漏件](UPGRADE_ROADMAP.md)。
+本机通过 70 项 Python、461 项 Web、构建和两条浏览器流程。[隔离验收](../项目源文件/HANDOFF_INDEX.md#整卷业务待办)执行 16 条命令，四种旧报告逐字节一致。[本轮主线回执](https://github.com/MyKr-YSteinsK/runproof/issues/491) · [整组漏件的核对办法](../项目源文件/RUNBOOK.md#核对漏列与缺件)。
 
 [RPF-601 已核对 1,361 项，必需覆盖缺 0](https://github.com/MyKr-YSteinsK/runproof/issues/490#issuecomment-7962243862)。[配置版本与收据](../项目源文件/RUNBOOK.md#核对配置保存的版本和收据)可按题下载原件，离线核验指定操作。保存的调查不能代替当前只读查询。
 

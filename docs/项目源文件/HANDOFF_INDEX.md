@@ -2,6 +2,14 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 连续运行与社区工具
+
+[RPF-603](https://github.com/MyKr-YSteinsK/runproof/issues/492) 的本机资料位于 `.local/rpf-603/`。公开复跑见[源码与演练](../project/COMPETITION_REHEARSAL.md#从源码复现)，版本和上游链接见[贡献清单](../../community/openjiuwen/ECOSYSTEM.md)。
+
+- `continuous.json`、`continuous.log` 与 `clean/.local/rpf-462/continuous/` 对应同一进程。原清单 SHA-256 为 `44eda4b72a8cb4a16226be769d0fbb0093405e16b9bd820e7f8d112aa03e143e`。用普通 Python 复核，`recomputed.json` 与 `recheck.json` 分别记录生成和重算比对。页在 `clean/.local/rpf-463/checked.html`。
+- `handover.json` 对照原件在手、仅有另一次导出和补回原件。转换与插件按[漏列与缺件](RUNBOOK.md#核对漏列与缺件)操作。`bridge.log` 为交接测试。`native/*.observed` 对照六个框架工具的调用与流式返回。首次缺少 stream 的失败记录保留在 `pack-*-validate-local.json`，修复后查 `rc-*-validate-local.json`。
+- `red.log`、`green.log` 对应 #391，带 `-2` 的一对对应 #392。`market-runproof.json` 记录公开资产状态。`delivery.json` 汇总受检版本、主线任务和制品。内部回执与日志不随作品投递。
+
 ## 整卷业务待办
 
 [RPF-602](https://github.com/MyKr-YSteinsK/runproof/issues/491) · [操作与退出码](RUNBOOK.md#答对后交接业务待办)。本机 `.local/rpf-602/` 的 `acceptance.json` 记录 16 条隔离命令及退出码，`iso.log` 包含四份旧报告的原字节核对结果。对照 `核验 端/.local/mixed.json` 与 `核验 端/.local/matched.json`，两份私有报告的逐笔与整组待办相同。重算拒绝错指纹、被改动后重算指纹的报告和答卷组合不符的报告。
@@ -233,7 +241,7 @@ before=bf324875fef04cff9d9533cba583166a8faf710cc11248822426ac290ec5cf17 review=9
 
 [重复回调核对 1.1.0](RUNBOOK.md#按通知行核对退款凭证) · [RPF-573](https://github.com/MyKr-YSteinsK/runproof/issues/462)。本机 `.local/rpf-573/` 的 `before.json` 和 `final.json` 保存通知位置与主项目读回的分开对照。查看 `left`、`right`，原先相同的疑点列表现在可分辨缺凭证和共用凭证的具体行。`source-matrix.json` 记录组合数和上限报告大小。
 
-[五个工具和使用说明](../../community/openjiuwen/README.md) · [文件指纹](../../community/openjiuwen/SHA256SUMS) · [RPF-567 交付与审核记录](https://github.com/MyKr-YSteinsK/runproof/issues/456)。核对名称、版本和审核记录后再投稿。只选对应技能的内层目录或单个插件、连接器原包。本机旧审阅整包含内部复核材料，不可上传。
+[社区工具和使用说明](../../community/openjiuwen/README.md) · [文件指纹](../../community/openjiuwen/SHA256SUMS) · [RPF-567 交付与审核记录](https://github.com/MyKr-YSteinsK/runproof/issues/456)。核对名称、版本和审核记录后再投稿。只选对应技能的内层目录或单个插件、连接器原包。本机旧审阅整包含内部复核材料，不可上传。
 
 ## 收到保存文件时
 
