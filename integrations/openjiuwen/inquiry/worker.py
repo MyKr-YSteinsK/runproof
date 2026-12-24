@@ -109,6 +109,21 @@ def main():
                 command = receive()
                 if command == {"op": "exit"}:
                     break
+                if command.get("op") == "shift":
+                    from .rollback import run_tools
+                    fields(command, "op", "case")
+
+                    def exchange(tool, case):
+                        need(case == command["case"], "WRONG_CASE")
+                        emit({"op": "inspect", "case": case, "tool": tool})
+                        response = receive()
+                        fields(response, "observation")
+                        return response["observation"]
+
+                    result = driver.runner.run(asyncio.wait_for(run_tools(command["case"], exchange), timeout=30))
+                    need(not driver.blocked, "SDK_BOUNDARY")
+                    emit(result)
+                    continue
                 fields(command, "request")
                 actions = driver.runner.run(asyncio.wait_for(investigate(command["request"], emit), timeout=300))
                 need(not driver.blocked, "SDK_BOUNDARY")

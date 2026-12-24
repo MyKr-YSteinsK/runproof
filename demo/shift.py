@@ -1,0 +1,143 @@
+"""Exchange synthetic RunProof handoffs offline. Exit 2 means follow-up, 3 means rejected input."""
+import argparse
+from hashlib import sha256
+import json
+from pathlib import Path
+import re
+import sys
+
+from integrations.openjiuwen.inquiry import bridge, review, rollback, shift
+from integrations.openjiuwen.inquiry.session import make_dir, write_new
+from integrations.openjiuwen.inquiry.sources import digest, need, read_bytes, strict
+
+
+def arguments(argv):
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    commands = parser.add_subparsers(dest="cmd", required=True)
+    for key, help_text in (
+        ("example", "create eight synthetic tickets, first receipt and final receipt"),
+        ("send", "declare scope using one or more --ticket FILE SHA256 pairs"),
+        ("receive", "match unordered ticket files against a separately pinned register"),
+        ("supply", "fill gaps without changing the register"),
+        ("extend", "sender only - append to a complete register and issue a NEW scope pin"),
+        ("check", "recompute a received batch without writing files"),
+        ("extract", "recover every received ticket at its original position"),
+        ("compare", "check that every earlier file is still present and list changes"),
+        ("worksheet", "make a masked evidence sheet and blank review reply"),
+        ("grade", "check a review reply without approving any business action"),
+        ("audit", "look for contradictory rollbacks with a narrow rule or offline openJiuwen tools"),
+    ):
+        sub = commands.add_parser(key, help=help_text, allow_abbrev=False)
+        if key not in ("example", "send", "receive"):
+            sub.add_argument("--batch", nargs=2, metavar=("FILE", "SHA256"), required=True)
+            sub.add_argument("--register-pin", required=True, help="sender's independently kept register SHA256")
+        if key in ("send", "extend"):
+            sub.add_argument("--ticket", nargs=2, action="append", metavar=("FILE", "SHA256"), required=True)
+        if key == "receive":
+            sub.add_argument("--register", nargs=2, metavar=("FILE", "SHA256"), required=True)
+        if key in ("receive", "supply"):
+            sub.add_argument("--files", nargs="+", required=key == "supply", default=[])
+        if key == "compare":
+            sub.add_argument("--before", nargs=3, metavar=("FILE", "SHA256", "REGISTER_SHA256"), required=True)
+        if key == "grade":
+            sub.add_argument("--reply", nargs=2, metavar=("FILE", "SHA256"), required=True)
+        if key == "audit":
+            sub.add_argument("--sdk-python", type=Path, help="verified Windows SDK venv python.exe, no provider")
+        if key not in ("check", "compare", "grade"):
+            sub.add_argument("--out", type=Path, required=True, help="new directory below .local")
+    return parser.parse_args(argv)
+
+
+def extract(batch, folder):
+    for i, packet in enumerate(batch["packets"], 1):
+        if packet is not None:
+            pin = write_new(folder / f"{i:02}.ticket.json", packet)
+            need(pin == batch["register"]["tickets"][i - 1], "OUTPUT_SLOT")
+
+
+def write_exchange(batch, folder, copies=0, delta=None):
+    info = shift.summary(batch) | {"copies_ignored": copies}
+    write_new(folder / "register.json", batch["register"])
+    write_new(folder / "batch.json", batch)
+    if delta is not None:
+        info["changes"] = delta
+    write_new(folder / "receipt.json", info)
+    return info
+
+
+def reply_file(path, expected):
+    raw = read_bytes(path, review.MAX_REPLY)
+    need(sha256(raw).hexdigest() == expected, "WRONG_REPLY")
+    return strict(raw)
+
+
+def execute(args):
+    cmd = args.cmd
+    if cmd == "example":
+        first, full = shift.example()
+        pin = digest(full["register"])
+        changes = shift.compare(first, pin, full, pin)
+        folder = make_dir(args.out)
+        extract(full, folder)
+        initial = write_new(folder / "first.json", first)
+        return write_exchange(full, folder, delta=changes) | {"first_sha256": initial}
+    if cmd in ("send", "extend"):
+        need(len(args.ticket) <= shift.MAX_FILES, "TOO_MANY_FILES")
+        files = (shift.load(path, pin, shift.MAX_INPUT) for path, pin in args.ticket)
+        if cmd == "send":
+            batch, copies = shift.send(files)
+            return write_exchange(batch, make_dir(args.out), copies)
+    if cmd == "receive":
+        register = shift.load(*args.register, shift.MAX_REGISTER)
+        batch, copies = shift.receive(register, args.register[1], shift.read_files(args.files))
+        return write_exchange(batch, make_dir(args.out), copies)
+
+    pin = args.register_pin
+    batch = shift.verify(shift.load(*args.batch), pin)
+    info = shift.summary(batch)
+    if cmd == "extract":
+        folder = make_dir(args.out)
+        extract(batch, folder)
+        write_new(folder / "register.json", batch["register"])
+    elif cmd in ("supply", "extend"):
+        if cmd == "supply":
+            files = shift.read_files(args.files)
+        current, copies = shift.supply(batch, pin, files, extend=cmd == "extend")
+        changes = shift.compare(batch, pin, current, digest(current["register"]))
+        return write_exchange(current, make_dir(args.out), copies, changes)
+    elif cmd == "compare":
+        before, batch_pin, old_pin = args.before
+        info["changes"] = shift.compare(shift.load(before, batch_pin), old_pin, batch, pin)
+    elif cmd == "worksheet":
+        sheet = review.worksheet(batch, pin)
+        folder = make_dir(args.out)
+        info["worksheet_sha256"] = write_new(folder / "worksheet.json", sheet)
+        info["template_sha256"] = write_new(folder / "reply.json", review.template(sheet))
+    elif cmd == "grade":
+        info["grade"] = review.grade(batch, pin, reply_file(*args.reply)) | {"file_sha256": args.reply[1]}
+    elif cmd == "audit":
+        folder = make_dir(args.out)
+        if args.sdk_python:
+            with bridge.worker(args.sdk_python, folder / "framework") as worker:
+                result = rollback.audit(batch, pin, worker)
+        else:
+            result = rollback.audit(batch, pin)
+        info["audit_sha256"] = write_new(folder / "audit.json", result)
+        info["audit"] = result
+    return info
+
+
+def main(argv=None):
+    try:
+        result = execute(arguments(argv))
+    except (ValueError, TypeError, OSError, OverflowError, KeyError, AttributeError, RecursionError, IndexError,
+            RuntimeError) as exc:
+        reason = str(exc) if isinstance(exc, ValueError) and re.fullmatch(r"[A-Z_0-9]{2,64}", str(exc)) else "UNREADABLE"
+        print(json.dumps({"integrity": "REJECTED", "reason": reason, "writes_authorized": False}), file=sys.stderr)
+        return 3
+    print(json.dumps({"integrity": "RECOMPUTED", **result}, ensure_ascii=True))
+    return 0 if result["status"] == "CHECKED" and result.get("grade", {}).get("matched", True) else 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
