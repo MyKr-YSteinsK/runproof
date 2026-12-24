@@ -279,7 +279,7 @@ before=bf324875fef04cff9d9533cba583166a8faf710cc11248822426ac290ec5cf17 review=9
 | 这一阶段的便携副本 | `.local/rpf-566/runproof-stage-20261220.zip`。解压到新目录，先看 `index.html` 和 `START_HERE.md`。同目录 `manifest.json` 列来源、长度和摘要。包内含定版说明和索引，大文件、完整回执、个人配置及待审社区资产保留在原位。 |
 | 最近通过的产品候选 | `.local/rpf-565/packages-pending-final.json` 记录离线复核包和完整网页包。以 `delivery.json`、`evidence-index.json` 中复核的提交和两包指纹为准。包内两种接收路径见[候选核对](RUNBOOK.md#核对复赛候选版本)。 |
 | RPF-251～289 和 RPF-254 彩排 | 旧包 `.local/rpf-289/runproof-closeout-20261210.zip`。查 `evidence/phase-index.json` 和 `evidence/rehearsal-rpf-254/`。旧版视频、PPT、说明与原场次对应，未随产品升级。 |
-| 更早的账本、版本、实验和工程材料 | [维护归档](../history/MAINTENANCE_ARCHIVE.md) · [清理与恢复](../delete/README.md) · [竞赛材料](../../spikes/rpf-114/DELIVERABLES.md)。 |
+| 更早的账本、版本、实验和工程材料 | [维护归档](../history/MAINTENANCE_ARCHIVE.md) · [清理与恢复](https://github.com/MyKr-YSteinsK/runproof/blob/4ddf46dc294461b1e85a1d30109c07e584c3ab3f/docs/delete/README.md) · [竞赛材料](../../spikes/rpf-114/DELIVERABLES.md)。 |
 
 **例子**　查 [RPF-332](https://github.com/MyKr-YSteinsK/runproof/issues/221) 时，任务提交是 [f0a97c2](https://github.com/MyKr-YSteinsK/runproof/commit/f0a97c230ddf014e715a6c8f6335acabd0ab21fd)。当批依次合入 329、331、332、330，两套检查实际跑在 [188e0a0](https://github.com/MyKr-YSteinsK/runproof/commit/188e0a08b9ba83ad69eb6b1188c0c502499c415c) 上。查 `.local/rpf-332/delivery.json` 时先核对 `actual_checkout`。目录名不能代替版本。
 

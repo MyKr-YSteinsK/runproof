@@ -7,7 +7,7 @@
 [个人公开源码仓](https://github.com/MyKr-YSteinsK/runproof)包含运行入口、配置、依赖锁和示例。下载与材料所列提交一致的源代码并解压。以下操作在 Windows x64 的 PowerShell 仓库根目录执行，使用带 SQLite 的 CPython 3.12。无需订单、云服务或模型密钥。所有订单与配置均在本机新建的合成库中处理。
 
 1. **先看结果**。打开 [三种结果对照](../../demo/rpf-133/index.html)的本地副本，或按[三分钟离线演练](../项目源文件/RUNBOOK.md#三分钟离线演练)用普通 Python 现场重算。这里复现业务判断，未启动 SDK。
-2. **运行 Agent**。按[超时实验](../项目源文件/RUNBOOK.md#超时实验)准备独立 SDK 环境，首次下载依赖需联网。按[六格命令](../项目源文件/RUNBOOK.md#openjiuwen-复赛对照演练)核对版本、运行、导出。openJiuwen 0.1.21 的 ReActAgent 使用固定回复，调用本地提议工具。控制器只在独立读回确认先决条件后才执行配置写入。两种策略各试三笔，比较的是证据能否约束行动。
+2. **运行 Agent**。按[首次准备与复核](../项目源文件/RUNBOOK.md#准备-openjiuwen)建立独立 SDK 环境，首次下载依赖需联网。按[六格命令](../项目源文件/RUNBOOK.md#openjiuwen-复赛对照演练)核对版本、运行、导出。openJiuwen 0.1.21 的 ReActAgent 使用固定回复，调用本地提议工具。控制器只在独立读回确认先决条件后才执行配置写入。两种策略各试三笔，比较的是证据能否约束行动。
 3. **独立查证**。换普通 Python 核对整场目录。看到 `OPENJIUWEN_FOLDER_CHECKED` 后再读 HTML。可另试[连续输入及离线复核](../项目源文件/RUNBOOK.md#连续处理合成退款)或[交接时检查漏件](../项目源文件/RUNBOOK.md#核对漏列与缺件)。
 4. **复用社区工具**。[贡献记录](../../community/openjiuwen/ECOSYSTEM.md)列出公开版本、问题和修复进度。[六个工具的独立样例](../../community/openjiuwen/README.md#核对整套下载)不要求安装 SDK。
 

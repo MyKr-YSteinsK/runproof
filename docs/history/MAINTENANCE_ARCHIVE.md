@@ -13,7 +13,7 @@
 | RPF-111～114，竞赛演示 | 同一解包会话的两域收据、有界故障、独立读回和 Witness，另有报告、截图和工程包清单。项目包、材料与门户提交各有独立状态 | [RPF-112](../../spikes/rpf-112/RESULT.md) · [RPF-113](../../spikes/rpf-113/RESULT.md) · [RPF-114](../../spikes/rpf-114/RESULT.md) · [材料清单](../../spikes/rpf-114/DELIVERABLES.md) |
 | RPF-115～155，本地产品与双域故障演示 | Reference、持久会话、三种超时、历史模型回放及独立验证，兼容恢复与单主线交接。 | [RPF-126](../../spikes/rpf-126/RESULT.md) · [RPF-127](../../spikes/rpf-127/RESULT.md) · [RPF-133](../../spikes/rpf-133/RESULT.md) · [RPF-155](https://github.com/MyKr-YSteinsK/runproof/issues/44) |
 | RPF-156～250，现行门禁与证据交接 | 进程停机后取证，原 Witness 与当前调查分别校验，发行检查按当前产品范围复算。 | [D-031](../project/DECISIONS.md#d-031按当前支持的产品能力确定发行检查) · [RPF-250](https://github.com/MyKr-YSteinsK/runproof/issues/139) · [完整历史状态](https://github.com/MyKr-YSteinsK/runproof/blob/888456c4bebf7145bdbcdce24b20f7f56ffdd129/docs/project/CURRENT_STATE.md) |
-| RPF-251，竞赛阶段收口 | 三格单目录演练、可复核交付、可逆清理与两仓接入准备。 | [阶段报告](../project/STAGE_CLOSEOUT.md) · [现行证据索引](../项目源文件/HANDOFF_INDEX.md) · [本机清理清单](../delete/README.md) |
+| RPF-251，竞赛阶段收口 | 三格单目录演练、可复核交付、可逆清理与两仓接入准备。 | [阶段报告](../project/STAGE_CLOSEOUT.md) · [现行证据索引](../项目源文件/HANDOFF_INDEX.md) · [本机清理清单](https://github.com/MyKr-YSteinsK/runproof/blob/4ddf46dc294461b1e85a1d30109c07e584c3ab3f/docs/delete/README.md) |
 | RPF-252～288，配置回执与可移交核验 | 保留真实 SDK 固定回复、受控写入、网页停机后复核、第三方只读核验和注册文件可信指纹的阶段证据。 | [RPF-258](https://github.com/MyKr-YSteinsK/runproof/issues/147) · [RPF-288](https://github.com/MyKr-YSteinsK/runproof/issues/177) · [接手索引](../项目源文件/HANDOFF_INDEX.md) |
 | RPF-289～565，离线接手、原件核验与跨业务回归 | 从退款六格和配置保存扩展到多次交班、固定策略复测和五路回复核对。 | [阶段结论](../project/STAGE_CLOSEOUT.md) · [本机证据索引](../项目源文件/HANDOFF_INDEX.md#阶段资料与压缩包) · [逐轮记录](#2026-12-20-交接整理) |
 
@@ -32,7 +32,7 @@ RPF-566 以产品提交 `7592afef176d68dcf4c86706971bdb64f3acdd10` 固定整理�
 
 - `.local/rpf-289/phase-index.json` 关联 Plan 去处、交付提交、实际产品与门禁检查、原回执路径与摘要。
 - `.local/rpf-289/runproof-closeout-20261210.zip` 保存工程说明、阶段回执、当前合成验真样本、RPF-254 同场材料与该场接收原件。各类证据按自身来源与运行时点解释。 [证据索引](../项目源文件/HANDOFF_INDEX.md#阶段资料与压缩包)
-- `docs/delete/2026-12-10/rpf-289/inventory.json` 记录 164 个已移出的可替换文件。可用原路径和文件摘要查回，清理时按任务目录操作。 [待清理区](../delete/README.md#2026-12-10-rpf-289)
+- `docs/delete/2026-12-10/rpf-289/inventory.json` 记录 164 个已移出的可替换文件。可用原路径和文件摘要查回，清理时按任务目录操作。 [待清理区](https://github.com/MyKr-YSteinsK/runproof/blob/4ddf46dc294461b1e85a1d30109c07e584c3ab3f/docs/delete/README.md#2026-12-10-rpf-289)
 
 ## 2026-12-08 状态折叠
 
@@ -60,6 +60,6 @@ git show 'b076d2c4206683ba96eb8ffc6ae2cd290074af0c:docs/effectwitness-migration/
 
 ## 清理范围
 
-历次已确认可逆移出的材料列在 [待清理区](../delete/README.md)。旧 CI 结果、`spikes/` 历史证明、reviewed artifacts、旧本机业务账本、未提交研究与受保护文件按各自来源和身份定位。Git 工作树和物理目录的现状在开工和交付时实查。
+历次已确认可逆移出的材料列在 [待清理区](https://github.com/MyKr-YSteinsK/runproof/blob/4ddf46dc294461b1e85a1d30109c07e584c3ab3f/docs/delete/README.md)。旧 CI 结果、`spikes/` 历史证明、reviewed artifacts、旧本机业务账本、未提交研究与受保护文件按各自来源和身份定位。Git 工作树和物理目录的现状在开工和交付时实查。
 
 后续若考虑缩减 `spikes/` 或版本化 Runtime，实现审计至少追踪包入口和动态导入、Web fixture、测试与 workflow、归档验证器和固定 source identity。针对确认退役的路径出具清单，验收引用或构建替代路径，并由用户确认迁移范围。

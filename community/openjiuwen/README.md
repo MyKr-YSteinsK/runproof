@@ -29,7 +29,7 @@ python -I -B -X utf8 -m runproof_retry_review --example --check
 
 确认 WorkSwarm 启动连接器时能找到同一个 Python。停止使用前一版本后再启用新版。示例只运行本地模块，不需要填写任何业务密钥。连接自有文件前阅读包内 README 的原件和摘要要求。
 
-[桌面版 1.0.0](packages/runproof-retry-review-1.0.0.zip) 保留给支持随包启动的 WorkSwarm 环境。**请勿上传此版**。Hub 的[入口校验差异](https://github.com/openJiuwen-ai/skillhub/issues/358)会把路径标记当作凭据。两个版本共用同一套核对代码和样本。整套下载含五个工具、六个 ZIP。
+[桌面版 1.0.0](packages/runproof-retry-review-1.0.0.zip) 保留给支持随包启动的 WorkSwarm 环境。**请勿上传此版**。Hub 的[入口校验差异](https://github.com/openJiuwen-ai/skillhub/issues/358)会把路径标记当作凭据。两个版本共用同一套核对代码和样本。两个版本只计作一项资产。
 
 ## 跑一遍回调样例
 

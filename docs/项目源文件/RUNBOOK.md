@@ -80,9 +80,31 @@ $rehearsal = Split-Path -Parent $run.html
 
 `--summary zh-CN` 或 `--summary en-US` 在 stderr 说明核验范围、各格的处置和事后证据，保留原有 JSON 与退出码。C 格先转人工，事后虽有退款收据，仍没有配置收据。缺件和错配按终端提示核对完整目录。 [RPF-292](https://github.com/MyKr-YSteinsK/runproof/issues/181)
 
+### 准备 openJiuwen
+
+在可信源码根运行。Windows x64、普通 CPython 3.12 和 [uv](https://docs.astral.sh/uv/) 即可。先核对本机两个程序的路径。第一行读入 Python 的绝对路径，第二行只打印目标，不安装。输出里的 SDK 和缓存应当都在这份源码的 `.local/rpf-128-129/` 下。
+
+```powershell
+$py = (Read-Host '已核对的 CPython 3.12 python.exe 完整路径').Trim().Trim('"')
+if (-not [IO.Path]::IsPathFullyQualified($py) -or $py -match '[\\/]WindowsApps[\\/]' -or [IO.Path]::GetFileName($py) -ne 'python.exe' -or -not (Test-Path -LiteralPath $py -PathType Leaf)) { throw '请检查 Python 路径' }
+& $py -I -S -B -X utf8 demo/prepare_openjiuwen.py --plan
+if ($LASTEXITCODE) { throw '先核对源码与依赖锁' }
+```
+
+首次安装需要联网下载[锁定的包](../../spikes/rpf-129/requirements-win-py312.lock)。下方命令只创建缺失的 SDK。已有可信环境会先核验，拒绝更新或清空错版、残缺环境。仅在自己准备或信任的 SDK 上执行。已有环境可以去掉 `--install --uv $uv` 并跳过第一行。
+
+```powershell
+$uv = (Get-Command uv.exe -CommandType Application -ErrorAction Stop).Source
+& $py -I -S -B -X utf8 demo/prepare_openjiuwen.py --install --uv $uv --rehearse
+if ($LASTEXITCODE) { throw '保留原环境和日志，核对上方错误' }
+$sdkPy = (Resolve-Path -LiteralPath .local/rpf-128-129/sdk/Scripts/python.exe).Path
+```
+
+看到 `OPENJIUWEN_FOLDER_CHECKED` 表示六个**固定回复**实验已由普通 Python 复核。打开 `run.score_html` 的本机路径，查看两次拦截。无需实验时去掉 `--rehearse`，看到 `OPENJIUWEN_ENVIRONMENT_CHECKED` 仅表示依赖就绪。缺 SDK 时补上安装参数。若安装中断或遇到版本不符，请保留原目录，在另一份干净源码解压目录准备。不要使用与来源不明的环境合并的目录。
+
 ### openJiuwen 复赛对照演练
 
-在 Windows x64 上，让 `$sdkPy` 指向已有的锁定 SDK 解释器，`$py` 指向带 SQLite 的普通 CPython。首次准备 SDK 参见 [超时实验的依赖锁与命令](#超时实验)。
+在 Windows x64 上，让 `$sdkPy` 指向已有的锁定 SDK 解释器，`$py` 指向带 SQLite 的普通 CPython。首次使用请先[准备 openJiuwen](#准备-openjiuwen)。
 
 ```powershell
 & $sdkPy -E -s -B -X utf8 -m demo.openjiuwen_score check-environment
@@ -2662,19 +2684,7 @@ $out = '.local/rpf-128-129'
 & $py -B -m $module demo "$out/reference-01" --html "$out/reference-demo.html"
 ```
 
-可选的 openJiuwen 路径使用 Windows x64、CPython 3.12 和 [带哈希的依赖锁](../../spikes/rpf-129/requirements-win-py312.lock)。设置 `$uv` 与 `$py` 为已核实的可执行文件。准备环境下载锁定 wheel。实验使用真实 ReAct、进程内固定回复和本地提议记录工具。
-
-```powershell
-$env:UV_CACHE_DIR = Join-Path (Get-Location) "$out/uv-cache"
-$sdkEnv = "$out/sdk"
-& $uv --no-config --no-python-downloads venv --python $py $sdkEnv
-$sdkPy = "$sdkEnv/Scripts/python.exe"
-& $uv --no-config --no-python-downloads pip sync --python $sdkPy --default-index https://pypi.org/simple --only-binary ':all:' --require-hashes spikes/rpf-129/requirements-win-py312.lock
-& $uv --no-config pip check --python $sdkPy
-& $sdkPy -B -m $module run "$out/openjiuwen-01" --engine openjiuwen
-& $py -B -m $module verify "$out/openjiuwen-01"
-& $py -B -m $module demo "$out/openjiuwen-01" --html "$out/openjiuwen-demo.html"
-```
+若要运行 openJiuwen 对照，使用[独立准备和复核命令](#准备-openjiuwen)。它使用真实 ReAct、进程内固定回复和本地提议记录工具。安装目录与运行路径从源码位置计算，无需先运行上面的参考实验。
 
 `manifest.json` 绑定源码、运行和会话，`cells/*/events.jsonl` 保存决策时证据和裁决，`report.json` 单独列出事后只读收据。退出 0 为实跑或只读复核成功，退出 3 会说明拒绝原因。缺少闭合证明的零收据保留未知，出现 `OUTPUT_EXISTS` 时保留原目录并为新实验选新位置。[Windows 实测与证据索引](../../spikes/rpf-129/RESULT.md)
 
