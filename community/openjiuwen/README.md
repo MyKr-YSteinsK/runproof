@@ -73,14 +73,40 @@ python -I -S -B -X utf8 scripts/audit.py --check-report examples/callbacks.csv e
 
 样例返回 `MATCHED`，表示报告与两份表重算的结果一致。仍有 3 个事件要查，所以退出 2。若有人删掉第 5、6 行新增的疑点，工具会指出原表位置，退出 3。用[独立取得的报告指纹](runproof-callback-audit/SKILL.md#交接和复核双表报告)还能核对文件字节。请另行确认原表来源。
 
+## 独立核对两张表
+
+例如，一笔 25 元退款有两张不同回执，合计 50 元，仍在 90 元限额内。只看限额会漏掉重复执行的嫌疑。可把以下两行分别另存为 UTF-8 的 `orders.json` 和 `receipts.json`。金额以分为单位。
+
+```json
+{"requests":[["q","order","CNY",2500]],"orders":[["order","CNY",9000]]}
+```
+
+```json
+{"receipts":[["x","q","order","CNY",2500],["y","q","order","CNY",2500]]}
+```
+
+只需可信的 [joint_check.py](joint_check.py)、对应的原版 ZIP 和两张表。下面的命令在 `community/openjiuwen` 目录执行。单独拷出时改用实际文件位置。
+
+```sh
+python -I -S -B -X utf8 joint_check.py catalog
+python -I -S -B -X utf8 joint_check.py refund packages/runproof-settlement-1.0.0.zip orders.json receipts.json
+python -I -S -B -X utf8 joint_check.py handover packages/runproof-evidence-desk-1.0.0.zip references.json available.json
+```
+
+- `catalog` 列出本地支持的文件名、版本和指纹。程序会先核对所选 ZIP 的完整字节，再运行其中的工具。目录不表示上架状态。
+- 退款例子退出 2，`unresolved` 只有 `match`。把第二张的编号 y 改为 x，变成同一条通知出现两次，退出 0。少交请求表或限额表会标出未执行的检查。
+- 交接时，在工作台多事故复测的原件区选择实际文件，展开“交给独立插件复查”，保存引用表与持有表。也可将[单个工具输入](runproof-evidence-desk/examples/request.json)按字段拆为只含 `references` 的第一张表、含 `available` 的第二张表。补交后在第二张表另加 `received`。补齐文件仍须说明复查漏列。只有摘要和题位也可能暴露关联，请按需交付。
+- 先看 `review` 和 `unresolved`，再看各项 `checks`。退出 0 表示给定范围内没有发现疑点，2 表示待查或未查完，3 表示输入、包或运行无效。表的来源需另行核实，所有结果都不批准写入。
+
 ## 核对整套下载
 
-在可信的完整 `community/openjiuwen` 目录运行 [verify.py](verify.py)。第一条核对八份包及对应源码，第二、三条用标准库跑六个工具和交接测试。最后一条覆盖全部资产，需要 PyYAML 6.x。已在 Windows、CPython 3.12.13、PyYAML 6.0.4 验证。
+在可信的完整 `community/openjiuwen` 目录运行 [verify.py](verify.py)。请将同目录的 `joint_check.py` 一并保留。第一条核对八份包及对应源码，接下来三条用标准库跑六个工具、交接与联合检查。最后一条覆盖全部资产，需要 PyYAML 6.x。已在 Windows、CPython 3.12.13、PyYAML 6.0.4 验证。
 
 ```sh
 python -I -S -B -X utf8 verify.py
 python -I -S -B -X utf8 verify.py --plugins
 python -I -S -B -X utf8 test_handover.py
+python -I -S -B -X utf8 test_joint_check.py
 python -I -B -X utf8 verify.py --run
 ```
 

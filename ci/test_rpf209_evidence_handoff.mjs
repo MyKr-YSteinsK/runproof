@@ -232,7 +232,7 @@ async function browserScratch(task) {
   assert.ok(buildRelative && !buildRelative.startsWith("..") && !isAbsolute(buildRelative), "the test serves a build under .local");
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
   assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261", "rpf-576", "rpf-578", "rpf-579", "rpf-580", "rpf-581", "rpf-582", "rpf-583", "rpf-584", "rpf-585", "rpf-586", "rpf-587", "rpf-588", "rpf-590", "rpf-591",
-    "rpf-592", "rpf-593", "rpf-594", "rpf-595", "rpf-596", "rpf-597", "rpf-598", "rpf-599", "rpf-600", "rpf-601", "rpf-602", "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
+    "rpf-592", "rpf-593", "rpf-594", "rpf-595", "rpf-596", "rpf-597", "rpf-598", "rpf-599", "rpf-600", "rpf-601", "rpf-602", "rpf-604", "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
     "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513", "rpf-516", "rpf-519", "rpf-520", "rpf-521", "rpf-522", "rpf-523", "rpf-524", "rpf-525", "rpf-530", "rpf-532", "rpf-533", "rpf-535", "rpf-539", "rpf-543", "rpf-544", "rpf-545", "rpf-546", "rpf-547", "rpf-551", "rpf-552", "rpf-553", "rpf-554", "rpf-555", "rpf-556", "rpf-557", "rpf-559", "rpf-561", "rpf-562", "rpf-563", "rpf-565", "rpf-569", "rpf-571", "rpf-572"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
   await mkdir(scratchParent, { recursive: true });
@@ -3161,6 +3161,34 @@ async function checkSessionSuite({ tab, python, location, received, line, select
   assert.ok(await shown("未找到原凭证"));
   assert.ok(await shown("缺调查 2 · 缺原凭证 1"));
   assert.ok(await shown("报告列出的原件还缺 5"));
+  const joint = trace + " .wb-handover-index";
+  assert.ok(await shown("已选文件中缺 5"));
+  await tab.click(joint + " summary", "交给独立插件复查");
+  const refs = await tab.download("下载引用表", "references.json", raw => {
+    const { references } = JSON.parse(raw);
+    assert.ok(references.some(([slot]) => slot === missed.id));
+    assert.ok(!raw.includes("operator"));
+  }, 0, undefined, joint + " button");
+  const stock = await tab.download("下载持有表", "available.json", raw => {
+    assert.deepEqual(JSON.parse(raw), { available: [changedPin] });
+  }, 0, undefined, joint + " button");
+  const plugin = fileURLToPath(new URL("../community/openjiuwen/", import.meta.url));
+  const jointCheck = run(python, ["-I", "-S", "-B", "-X", "utf8", join(plugin, "joint_check.py"), "handover",
+    join(plugin, "packages", "runproof-evidence-desk-1.0.0.zip"), refs, stock]);
+  assert.equal(jointCheck.exit, 2, jointCheck.stderr || jointCheck.stdout);
+  assert.ok(jointCheck.stdout, jointCheck.stderr);
+  const combinedMissing = JSON.parse(jointCheck.stdout).requests_now;
+  const expectedPins = new Set(JSON.parse(await readFile(refs, "utf8")).references.flatMap(
+    ([, , before, review]) => [...before, ...review]));
+  assert.ok(expectedPins.delete(changedPin));
+  assert.equal(expectedPins.size, 5);
+  assert.deepEqual(combinedMissing.map(item => item.sha256).sort(), [...expectedPins].sort());
+  assert.ok(combinedMissing.some(item => item.sha256 === proofPin));
+  await tab.evaluate("document.querySelector('.wb-handover-index details').open=true");
+  await tab.evaluate("document.querySelector('.wb-handover-index [data-open-position=\"" + missed.id + "\"]').click();true");
+  await until("original in the selected question", () => tab.evaluate(
+    "document.activeElement?.closest('[data-position]')?.dataset.position===" + JSON.stringify(missed.id)));
+  console.log("RPF-604 original referenced by position, exported inventory rechecked with the independent plugin");
   assert.ok(!await shown("独立核验这对原件"));
   await select(pick, [renamed, join(received, "sender-witness.json")]);
   await until("renamed pair ready", () => shown("独立核验这对原件"));

@@ -3,15 +3,15 @@ import argparse
 from hashlib import sha256
 import json
 from pathlib import Path
+from runpy import run_path
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parent
-SIZES = {"blind-review": 13, "callback-audit": 5, "retry-audit": 7,
-         "retry-review-1.0.0": 16, "retry-review-1.0.1": 18, "skill-preflight-1.0.0": 6,
-         "evidence-desk-1.0.0": 8, "settlement-1.0.0": 8}
+METADATA = run_path(str(ROOT / "joint_check.py"))
+SIZES = {name: data[2] for name, data in METADATA["CATALOG"].items()}
 
 
 def require(condition, message):
@@ -23,7 +23,10 @@ def unpack(base):
     lines = (ROOT / "SHA256SUMS").read_text("ascii").splitlines()
     pins = {name: digest for digest, name in (line.split() for line in lines)}
     names = {f"runproof-{slug}.zip" for slug in SIZES}
-    require(len(lines) == len(names) and set(pins) == names, "unexpected checksum list")
+    catalog = METADATA["inventory"]()
+    require(len(lines) == len(names) and pins == {row["zip"]: row["sha256"] for row in catalog["files"]},
+            "unexpected checksum list")
+    require(catalog["distinct_assets"] == 7 and catalog["packages"] == 8, "asset count")
     require({p.name for p in (ROOT / "packages").iterdir()} == names, "unexpected package set")
     for slug, size in SIZES.items():
         path = ROOT / "packages" / f"runproof-{slug}.zip"
@@ -45,11 +48,24 @@ def unpack(base):
         folder = base / path.stem / name
         require("Apache License" in (folder / "LICENSE").read_text("utf-8"), name)
         source = ROOT / name
+        kind, version, _, _ = METADATA["CATALOG"][slug]
+        if kind in ("plugin", "mcp"):
+            manifest = json.loads((folder / "manifest.json").read_bytes())
+            require(manifest["id"] == name and manifest["version"] == version, "package version")
+            descriptor = (folder.parent / "plugin.yaml").read_text("utf-8").splitlines()
+            require("name: " + name in descriptor and "version: " + version in descriptor
+                    and "  type: agent-" + kind in descriptor, "asset type")
+        else:
+            header = (folder / "SKILL.md").read_text("utf-8").split("---", 2)[1]
+            skill = [line.strip() for line in header.splitlines()]
+            require("name: " + name in skill and f'version: "{version}"' in skill, "skill identity")
+            require(("kind: swarm-skill" in skill) == (kind == "swarm-skill"), "skill type")
         if slug in {"settlement-1.0.0", "evidence-desk-1.0.0"}:
             require(source.is_dir(), f"missing plugin source: {name}")
-            manifest = json.loads((folder / "manifest.json").read_bytes())
-            require(manifest["id"] == name and manifest["version"] == "1.0.0", "plugin identity")
-            require(len({tool["class"] for tool in manifest["tools"]}) == 3, "plugin tool set")
+            classes = ({"RequestMatch", "OrderCaps", "LedgerDiff"} if name == "runproof-settlement"
+                       else {"DroppedReferences", "MissingOriginals", "SupplementCheck"})
+            require(len(manifest["tools"]) == 3 and {tool["class"] for tool in manifest["tools"]} == classes,
+                    "plugin tool set")
         if source.is_dir():
             for item in folder.rglob("*"):
                 if item.is_file():

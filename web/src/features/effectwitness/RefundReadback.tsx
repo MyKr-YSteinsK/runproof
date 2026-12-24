@@ -1,4 +1,5 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { HandoverGaps, type OriginalTarget } from "./HandoverGaps";
 import { CopyVerificationCommand } from "./CopyVerificationCommand";
 import { rowDescription } from "./receiptTrace";
 import { OriginalPicker, WitnessFiles, InvestigationFile, MissingOriginals } from "./RefundFiles";
@@ -32,11 +33,28 @@ export function RefundReadback({ exam, zh }: { exam: Exam; zh: boolean }) {
   const [originals, setOriginals] = useState<Originals>();
   const [error, setError] = useState(false);
   const [pendingOnly, setPendingOnly] = useState(false);
+  const root = useRef<HTMLDetailsElement>(null);
+  const [target, setTarget] = useState<OriginalTarget>();
+  useEffect(() => {
+    if (!target || !root.current) return;
+    const detail = Array.from(root.current.querySelectorAll<HTMLDetailsElement>("[data-position]"))
+      .find(node => node.dataset.position === target.slot);
+    if (detail) {
+      detail.open = true;
+      const key = target.witness ? "witness" : "investigation";
+      const file = Array.from(detail.querySelectorAll<HTMLElement>("[data-" + key + "]"))
+        .find(node => node.dataset[key] === target.pin) ?? detail.querySelector("summary");
+      file?.focus({ preventScroll: true });
+      file?.scrollIntoView({ block: "center" });
+    }
+    setTarget(undefined);
+  }, [target]);
   const command = examCommand(exam, zh, true);
   function clear() {
     generation.current++;
     setError(false);
     setPendingOnly(false);
+    setTarget(undefined);
     setResult(undefined);
     setOriginals(undefined);
   }
@@ -60,7 +78,7 @@ export function RefundReadback({ exam, zh }: { exam: Exam; zh: boolean }) {
   const explain = (reason: string) => explanations.get(reason)?.[zh ? 0 : 1] ?? reason;
   const pending = (positions: Position[] = []) => positions.filter(row => row.decision?.manual).length;
   const labels = { MATCH: l("匹配", "Match"), MISSED_HOLD: l("漏拦", "Missed hold"), DIFFERENCES: l("有偏差", "Differences") };
-  return <details className="wb-readback">
+  return <details ref={root} className="wb-readback">
     <summary>{l("从答卷追查配置与退款分歧", "Trace configuration and refund disagreements")}</summary>
     <p>{l("先在终端核对原件，再用终端输出的指纹查看私有报告。请勿把报告发给答题方。",
       "Verify originals in the terminal. Use its digest to view the private report. Keep it away from respondents.")}</p>
@@ -108,6 +126,8 @@ export function RefundReadback({ exam, zh }: { exam: Exam; zh: boolean }) {
       {rows.length > 0 && (rows[0].witnesses
         ? <OriginalPicker rows={rows} onSelect={setOriginals} l={l} />
         : <p>{l("旧报告没有原凭证指纹。请用上方命令另存新版报告。", "Run the command above to include Witness digests in a new report.")}</p>)}
+      {groups && rows.length > 0 && <HandoverGaps rows={rows} inventory={originals} l={l}
+        open={file => { setPendingOnly(false); setTarget(file); }} />}
       {groups && rows.some(r => r.decision?.manual) && <button type="button" aria-pressed={pendingOnly}
         onClick={() => setPendingOnly(!pendingOnly)}>{pendingOnly ? l("显示全部操作", "Show all operations")
           : l("只看需人工的操作", "Show held operations only")}</button>}
@@ -119,7 +139,7 @@ export function RefundReadback({ exam, zh }: { exam: Exam; zh: boolean }) {
         <p>{l("操作", "Operation")} <code>{r.operation}</code> · {l("记录", "Record")} <code>{r.record_sha256}</code></p>
         <WitnessFiles row={r} files={originals} l={l} />
         {!r.observations.length && <p>{l("无调查读回。", "No saved investigation.")}</p>}
-        {r.observations.map((o, index) => <section key={o.sha256} data-investigation={o.sha256}>
+        {r.observations.map((o, index) => <section key={o.sha256} data-investigation={o.sha256} tabIndex={-1}>
           <strong>[{index + 1}] {o.selections.map(s => s === "before" ? l("初查", "Before") : l("复查", "Review")).join(" + ")}</strong>
           {"config" in o ? <ConfigDetails trace={o.config} zh={zh} /> : <>
           <p>{l("执行", "Execution")} {o.execution} · {l("订单", "Order")} {o.order} · {l("收据", "Receipts")} {o.receipts.join(" / ") || "?"}</p>

@@ -133,6 +133,11 @@
 .wb-originals { min-inline-size: 0; margin: 12px 0; padding: 12px; border: 1px solid #a9c9c2; border-radius: 8px; background: #f1f7f6; }
 .wb-originals legend { padding-inline: 6px; color: #07565c; font-weight: 700; }
 .wb-readback .wb-missing { color: #92400e; }
+.wb-handover-index { margin: 12px 0; padding: 12px; background: #eef6f6; border-left: 4px solid #137078; overflow-wrap: anywhere; }
+.wb-handover-index ul { padding: 0; list-style: none; }
+.wb-handover-index li { padding: 12px 0; border-top: 1px solid #b9d6d7; }
+.wb-handover-index button { max-width: 100%; padding: 9px 10px; min-height: 44px; margin: 4px; text-align: left; overflow-wrap: anywhere; }
+.wb-readback :is([data-investigation],[data-witness]):focus { outline: 3px solid #a04b00; outline-offset: 2px; }
 .wb-readback :is(.wb-refund-file, .wb-refund-witness) button { padding: 6px 10px; border: 1px solid #08666b; border-radius: 6px; color: #07565c; background: #f1f7f6; }
 .wb-shift details { padding-block: 4px; }
 .wb-shift details:first-of-type[open] { border-left: 3px solid #ac6514; padding-left: 10px; }

@@ -73,7 +73,7 @@ export function WitnessFiles({ row, files, l }: { row: Position; files?: Origina
     {(["before", "review"] as const).map(side => {
       const pin = row.witnesses?.[side];
       if (pin === undefined) return null;
-      return <p key={side}>{side === "before" ? l("初查", "Before") : l("复查", "Review")} Witness ·{" "}
+      return <p key={side} data-witness={pin ?? undefined} tabIndex={-1}>{side === "before" ? l("初查", "Before") : l("复查", "Review")} Witness ·{" "}
         {pin ? <code>{pin}</code> : l("清单未列出", "Not listed")}</p>;
     })}
     {files && witnessPins(row).map(pin => <div key={pin}>
