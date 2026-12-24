@@ -109,9 +109,16 @@ def main():
                 command = receive()
                 if command == {"op": "exit"}:
                     break
-                if command.get("op") == "shift":
+                if command.get("op") in ("shift", "shift_follow"):
+                    from .followup import MODES
                     from .rollback import run_tools
-                    fields(command, "op", "case")
+                    mode, heads = None, 0
+                    if command["op"] == "shift_follow":
+                        fields(command, "op", "case", "mode", "heads")
+                        mode, heads = command["mode"], command["heads"]
+                        need(mode in MODES and type(heads) is int and 1 <= heads <= 24, "SHIFT_FOLLOW")
+                    else:
+                        fields(command, "op", "case")
 
                     def exchange(tool, case):
                         need(case == command["case"], "WRONG_CASE")
@@ -120,7 +127,7 @@ def main():
                         fields(response, "observation")
                         return response["observation"]
 
-                    result = driver.runner.run(asyncio.wait_for(run_tools(command["case"], exchange), timeout=30))
+                    result = driver.runner.run(asyncio.wait_for(run_tools(command["case"], exchange, mode, heads), timeout=30))
                     need(not driver.blocked, "SDK_BOUNDARY")
                     emit(result)
                     continue

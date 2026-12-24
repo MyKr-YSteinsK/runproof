@@ -13,7 +13,17 @@ def alias(prefix, value):
 
 
 def refund(folder, manifest_pin, turn):
+    return _refund_turn(folder, verify_refunds.review(folder, manifest_pin), turn)
+
+
+def refund_session(folder, manifest_pin):
+    """Verify the sealed session once. Each subsequent event read must still match its verified bytes."""
     result = verify_refunds.review(folder, manifest_pin)
+    return [_refund_turn(folder, result, n) for n in range(1, len(result["cases"]) + 1)]
+
+
+def _refund_turn(folder, result, turn):
+    manifest_pin = result["manifest_sha256"]
     need(type(turn) is int and 1 <= turn <= len(result["cases"]), "TURN_RANGE")
     row = result["cases"][turn - 1]
     events = read_bytes(Path(folder) / "turns" / f"{turn:02}" / "events.jsonl")
@@ -46,6 +56,10 @@ def config(intent_path, intent_pin, snapshot_path=None, snapshot_pin=None):
     intent = save_evidence._pinned(intent_path, intent_pin, read_bytes=read_bytes)
     snapshot = None if snapshot_path is None else save_evidence._pinned(snapshot_path, snapshot_pin,
                                                                         read_bytes=read_bytes)
+    return _config_source(intent, intent_pin, snapshot, snapshot_pin)
+
+
+def _config_source(intent, intent_pin, snapshot, snapshot_pin):
     validation = save_evidence.inspect_save(intent, snapshot)
     status = validation["status"]
     target, key = alias("C", intent["target"]), alias("R", intent["operation"])

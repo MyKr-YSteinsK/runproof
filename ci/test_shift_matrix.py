@@ -3,7 +3,7 @@ from collections import Counter
 from itertools import combinations, permutations
 import unittest
 
-from integrations.openjiuwen.inquiry import review, rollback, shift, ticket
+from integrations.openjiuwen.inquiry import followup, review, rollback, shift, ticket
 from integrations.openjiuwen.inquiry.samples import CASES, sample
 from integrations.openjiuwen.inquiry.sources import digest
 
@@ -48,8 +48,24 @@ def inspect(packets, counts):
             if set(check["errors"]) - {"MISSING_CITATION", "MISSING_FINDING"}:
                 raise AssertionError("unsupported advice, action or citation")
             counts["supported" if check["matched"] else "partial"] += 1
+            for mode in followup.MODES:
+                row = rollback.opinion(sheet, selection, case, mode)
+                if row["suggestion"] != suggestion or row["check"] != check:
+                    raise AssertionError("first suggestion was overwritten")
+                extra = row.get("followup")
+                if extra:
+                    counts[mode + "_reads"] += 1
+                    counts[mode + "_positions"] += len(extra["positions"])
+                    counts[mode + "_bytes"] += extra["bytes"]
+                    if extra["limited"] or set(extra["check"]["errors"]) - {"MISSING_CITATION", "MISSING_FINDING"}:
+                        raise AssertionError((key, extra))
+                matched = row.get("followup", row)["check"]["matched"]
+                if check["matched"] and not matched:
+                    raise AssertionError("complete flag degraded")
+                counts[mode + ("_complete" if matched else "_partial")] += 1
         else:
             counts["abstained"] += 1
+            counts["silent_holds"] += case["status"] == "manual_review"
         result[case["key"]] = (case["status"], issues, set(case["next"]))
     return result
 
@@ -62,7 +78,15 @@ class ShiftMatrix(unittest.TestCase):
             for order in orders[1:]:
                 self.assertEqual(first, inspect(order, counts))
         self.assertTrue(all(counts[k] for k in ("partial", "supported", "abstained")))
-        print("Shift rule checks", dict(sorted(counts.items())))
+        original = {k: counts[k] for k in ("abstained", "arrangements", "partial", "supported")}
+        self.assertEqual(original, dict(abstained=1082, arrangements=951, partial=96, supported=144))
+        for mode in followup.MODES:
+            self.assertEqual(counts[mode + "_complete"], 240)
+        self.assertEqual((counts["related_reads"], counts["all_reads"], counts["silent_holds"]), (152, 240, 754))
+        self.assertLess(counts["related_positions"], counts["all_positions"])
+        self.assertLess(counts["related_bytes"], counts["all_bytes"])
+        print("Shift rule checks", original)
+        print("Shift follow-up checks", {k: v for k, v in sorted(counts.items()) if k not in original})
 
 
 if __name__ == "__main__":

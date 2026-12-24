@@ -6,7 +6,8 @@ from pathlib import Path
 import re
 import sys
 
-from integrations.openjiuwen.inquiry import bridge, review, rollback, shift
+from demo import shift_roster
+from integrations.openjiuwen.inquiry import bridge, followup, review, rollback, shift
 from integrations.openjiuwen.inquiry.session import make_dir, write_new
 from integrations.openjiuwen.inquiry.sources import digest, need, read_bytes, strict
 
@@ -42,9 +43,12 @@ def arguments(argv):
         if key == "grade":
             sub.add_argument("--reply", nargs=2, metavar=("FILE", "SHA256"), required=True)
         if key == "audit":
+            sub.add_argument("--follow-up", choices=followup.MODES,
+                             help="one extra masked lookup for flags with multiple active tickets or all flags")
             sub.add_argument("--sdk-python", type=Path, help="verified Windows SDK venv python.exe, no provider")
         if key not in ("check", "compare", "grade"):
             sub.add_argument("--out", type=Path, required=True, help="new directory below .local")
+    shift_roster.commands(commands)
     return parser.parse_args(argv)
 
 
@@ -73,6 +77,8 @@ def reply_file(path, expected):
 
 def execute(args):
     cmd = args.cmd
+    if cmd in shift_roster.COMMANDS:
+        return shift_roster.execute(args)
     if cmd == "example":
         first, full = shift.example()
         pin = digest(full["register"])
@@ -119,9 +125,9 @@ def execute(args):
         folder = make_dir(args.out)
         if args.sdk_python:
             with bridge.worker(args.sdk_python, folder / "framework") as worker:
-                result = rollback.audit(batch, pin, worker)
+                result = rollback.audit(batch, pin, worker, mode=args.follow_up)
         else:
-            result = rollback.audit(batch, pin)
+            result = rollback.audit(batch, pin, mode=args.follow_up)
         info["audit_sha256"] = write_new(folder / "audit.json", result)
         info["audit"] = result
     return info

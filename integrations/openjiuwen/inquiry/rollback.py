@@ -1,5 +1,5 @@
 """A narrow read-only second opinion. It can flag contradictory rollbacks but can never clear a case."""
-from . import review
+from . import followup, review
 from .sources import canonical, digest, fields, need
 
 STATES = "shift_transactions"
@@ -44,9 +44,14 @@ def suggest(case_id, states, rows):
             "citations": sorted([*states, *rows])}
 
 
-def via_sdk(bridge, key, data):
-    bridge.send({"op": "shift", "case": key})
+def via_sdk(bridge, key, data, mode=None, count=0):
+    command = {"op": "shift", "case": key}
+    if mode:
+        command.update(op="shift_follow", mode=mode, heads=count)
+    bridge.send(command)
     expected = reads(data[STATES])
+    if followup.TOOL in data:
+        expected.append(followup.TOOL)
     for name in expected:
         need(bridge.get() == {"op": "inspect", "case": key, "tool": name}, "SHIFT_DISPATCH")
         bridge.send({"observation": data[name]})
@@ -57,26 +62,53 @@ def via_sdk(bridge, key, data):
     return result["answer"]
 
 
-def audit(batch, register_pin, bridge=None):
+def opinion(sheet, selection, case, mode=None, bridge=None):
+    key = selection["case"]
+    data = observations(sheet, selection)
+    first = suggest(key, data[STATES], data[ROWS])
+    expanded = followup.selected(mode, len(selection["heads"]), first)
+    expected = first
+    if expanded:
+        extra = data[followup.TOOL] = followup.project(sheet, selection)
+        expected = followup.refine(first, extra)
+    if bridge is not None:
+        answer = via_sdk(bridge, key, data, mode, len(selection["heads"]))
+        need(canonical(answer) == canonical(expected), "SHIFT_PROPOSAL")
+    # Assessment starts after both proposals are fixed. Never use a missed fact to choose a tool.
+    row = {"case": key, "tools": reads(data[STATES]), "suggestion": first,
+           "check": review.assess(case, first) if first else None}
+    if expanded:
+        row["tools"].append(followup.TOOL)
+        row["followup"] = {"limited": extra["limited"], "positions": sorted(extra["facts"]),
+                           "bytes": len(canonical(extra)), "observation_sha256": digest(extra),
+                           "suggestion": expected, "check": review.assess(case, expected)}
+    return row
+
+
+def audit(batch, register_pin, bridge=None, *, mode=None):
+    need(mode is None or mode in followup.MODES, "FOLLOWUP_MODE")
     sheet = review.worksheet(batch, register_pin)
     cases = {review.name(c): c for c in batch["report"]["cases"]}
-    rows = []
-    for selection in sheet["cases"]:
-        key = selection["case"]
-        data = observations(sheet, selection)
-        expected = suggest(key, data[STATES], data[ROWS])
-        answer = via_sdk(bridge, key, data) if bridge is not None else expected
-        need(canonical(answer) == canonical(expected), "SHIFT_PROPOSAL")
-        check = review.assess(cases[key], answer) if answer else None
-        rows.append({"case": key, "tools": reads(data[STATES]), "suggestion": answer, "check": check})
-    return {"batch_sha256": sheet["batch_sha256"], "engine": "openjiuwen/tools" if bridge else "offline-rule",
-            "rows": rows, "matched_flags": sum(bool(r["check"] and r["check"]["matched"]) for r in rows),
-            "partial_flags": sum(bool(r["check"] and not r["check"]["matched"]) for r in rows),
-            "abstentions": sum(r["check"] is None for r in rows), "pending": batch["report"]["pending"],
-            "missing": sheet["missing"], "provider_requests": 0, "writes_authorized": False}
+    rows = [opinion(sheet, selection, cases[selection["case"]], mode, bridge) for selection in sheet["cases"]]
+    result = {"batch_sha256": sheet["batch_sha256"], "engine": "openjiuwen/tools" if bridge else "offline-rule",
+              "rows": rows, "matched_flags": sum(bool(r["check"] and r["check"]["matched"]) for r in rows),
+              "partial_flags": sum(bool(r["check"] and not r["check"]["matched"]) for r in rows),
+              "abstentions": sum(r["check"] is None for r in rows), "pending": batch["report"]["pending"],
+              "missing": sheet["missing"], "provider_requests": 0, "writes_authorized": False}
+    if mode:
+        extra = [r["followup"] for r in rows if "followup" in r]
+        checks = [r.get("followup", r)["check"] for r in rows if r["suggestion"]]
+        result["followup"] = {
+            "mode": mode, "reads": len(extra), "limited": sum(r["limited"] for r in extra),
+            "positions": sum(len(r["positions"]) for r in extra), "bytes": sum(r["bytes"] for r in extra),
+            "complete": sum(c["matched"] for c in checks), "partial": sum(not c["matched"] for c in checks),
+            "unsupported": sum(any(e.startswith("UNSUPPORTED_") for e in c["errors"]) for c in checks),
+            "silent_holds": [r["case"] for r in rows if not r["suggestion"] and cases[r["case"]]["status"] == "manual_review"],
+        }
+    return result
 
 
-async def run_tools(key, exchange):
+async def run_tools(key, exchange, mode=None, count=0):
     """Use real openJiuwen FunctionTools in the existing keyless, network-denied worker."""
     from openjiuwen.core.foundation.tool import tool
 
@@ -90,6 +122,10 @@ async def run_tools(key, exchange):
     def receipts(case: str) -> dict:
         return exchange(ROWS, case)
 
+    @tool(name=followup.TOOL, description="Read related masked facts for a flagged case only.")
+    def related(case: str) -> dict:
+        return exchange(followup.TOOL, case)
+
     async def invoke(ability):
         result = await ability.invoke({"case": key})
         trace.append({"tool": ability.card.name, "sha256": digest(result)})
@@ -97,4 +133,6 @@ async def run_tools(key, exchange):
 
     states = await invoke(transactions)
     rows = await invoke(receipts) if ROWS in reads(states) else {}
-    return {"op": "cited", "case": key, "answer": suggest(key, states, rows), "trace": trace}
+    first = suggest(key, states, rows)
+    answer = followup.refine(first, await invoke(related)) if followup.selected(mode, count, first) else first
+    return {"op": "cited", "case": key, "answer": answer, "trace": trace}

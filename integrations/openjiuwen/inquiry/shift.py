@@ -59,11 +59,7 @@ def collect(packets):
     return originals, counts
 
 
-def _assemble(register, originals):
-    order = register["tickets"]
-    need(originals.keys() <= set(order), "UNREGISTERED_TICKET")
-    packets = [originals.get(k) for k in order]
-    need(sum(len(canonical(p)) for p in originals.values()) <= MAX_INPUT, "TICKET_SET_TOO_LARGE")
+def check_model_receipts(packets):
     # An exact prefix may carry the same archived step twice, but the same response
     # cannot vouch for different inputs, usage, observations or decisions.
     seen = {}
@@ -74,6 +70,14 @@ def _assemble(register, originals):
                     key = step["model"]["response_id_sha256"]
                     value = digest(step)
                     need(seen.setdefault(key, value) == value, "REPEATED_MODEL_RECEIPT")
+
+
+def _assemble(register, originals):
+    order = register["tickets"]
+    need(originals.keys() <= set(order), "UNREGISTERED_TICKET")
+    packets = [originals.get(k) for k in order]
+    need(sum(len(canonical(p)) for p in originals.values()) <= MAX_INPUT, "TICKET_SET_TOO_LARGE")
+    check_model_receipts(packets)
     missing = [i for i, p in enumerate(packets, 1) if p is None]
     cases = conflicts.summarize(packets)
     pending = sum(row["status"] == "manual_review" for row in cases)

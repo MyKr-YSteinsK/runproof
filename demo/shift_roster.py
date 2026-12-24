@@ -1,0 +1,81 @@
+"""Upstream inventory subcommands for demo.shift. Source paths are never accepted by the web host."""
+from pathlib import Path
+
+from integrations.openjiuwen.inquiry import roster, roster_example, shift
+from integrations.openjiuwen.inquiry.session import make_dir, write_new
+from integrations.openjiuwen.inquiry.sources import canonical, digest, need
+
+
+COMMANDS = ("roster", "roster-example", "reconcile")
+FILE_PIN = ("FILE", "SHA256")
+
+
+def commands(parser):
+    sub = parser.add_parser("roster", help="derive or recheck a roster using independent source files", allow_abbrev=False)
+    sub.add_argument("--session", nargs=2, action="append", metavar=("REFUND_DIR", "MANIFEST_SHA256"),
+                     help="one complete synthetic session, including all turns")
+    sub.add_argument("--config", action="append", nargs="+", default=[], metavar="PATH_OR_PIN",
+                     help="INTENT SHA256 [SNAPSHOT SHA256], repeat for each expected observation")
+    mode = sub.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--out", type=Path, help="new directory below .local")
+    mode.add_argument("--verify", nargs=2, metavar=FILE_PIN, help="rebuild from original inputs, write nothing")
+    sub = parser.add_parser("roster-example", help="create one synthetic scope with opposing save snapshots",
+                            allow_abbrev=False)
+    sub.add_argument("--out", type=Path, required=True)
+    sub = parser.add_parser("reconcile", help="reconcile up to four batches against a roster", allow_abbrev=False)
+    sub.add_argument("--roster", nargs=2, action="append", required=True, metavar=FILE_PIN)
+    sub.add_argument("--batch", nargs=2, action="append", required=True, metavar=FILE_PIN)
+    sub.add_argument("--register-pin", action="append", required=True)
+    sub.add_argument("--also", action="append", default=[], nargs=3, metavar=("FILE", "SHA256", "REGISTER_SHA256"))
+
+
+def _store(folder, inventory, batches):
+    info = {"roster_sha256": write_new(folder / "roster.json", inventory), "files": [],
+            "expected": len(inventory["items"]), "writes_authorized": False, "issuer_verified": False}
+    for name, batch in batches.items():
+        info["files"].append({"name": name, "batch_sha256": write_new(folder / f"{name}.json", batch),
+                              "register_sha256": write_new(folder / f"{name}.register.json", batch["register"]),
+                              "registered": len(batch["packets"]), "pending": batch["report"]["pending"]})
+    return info
+
+
+def execute(args):
+    if args.cmd == "roster-example":
+        inventory, samples = roster_example.exercise()
+        pair = [samples["saved"], samples["rollback"]]
+        info = roster.reconcile(inventory, digest(inventory), [(p, digest(p["register"])) for p in pair])
+        folder = make_dir(args.out)
+        receipt = _store(folder, inventory, samples) | {"status": info["status"], "combined": info}
+        for name, obj in zip(("intent", "committed-snapshot", "rollback-snapshot"), roster_example.originals(), strict=True):
+            receipt[name + "_sha256"] = write_new(folder / f"{name}.json", obj)
+        write_new(folder / "receipt.json", receipt)
+        return receipt
+    if args.cmd == "reconcile":
+        need(len(args.also) < roster.MAX_BATCHES, "TOO_MANY_BATCHES")
+        need(len(args.roster) == len(args.batch) == len(args.register_pin) == 1, "USE_ALSO_FOR_ADDITIONAL_BATCHES")
+        file, expected = args.roster[0]
+        inventory = shift.load(file, expected, roster.MAX_ROSTER)
+        roster.verify(inventory, expected)
+        specs = [(*args.batch[0], args.register_pin[0]), *args.also]
+        pairs = [(shift.load(name, pin), register) for name, pin, register in specs]
+        return roster.reconcile(inventory, expected, pairs)
+
+    need(not args.session or len(args.session) == 1, "ONE_SESSION")
+    session = args.session[0] if args.session else None
+    if args.out and session:
+        need(not args.out.resolve().is_relative_to(Path(session[0]).resolve()), "OUTPUT_SCOPE")
+    if args.verify:
+        expected = shift.load(*args.verify, roster.MAX_ROSTER)
+        roster.verify(expected, args.verify[1])
+    inventory, groups = roster.prepare(session, args.config)
+    if args.verify:
+        need(canonical(inventory) == canonical(expected), "ROSTER_SOURCE_CHANGED")
+    report = roster.reconcile(inventory, digest(inventory), [(g, digest(g["register"])) for g in groups])
+    info = {"status": report["status"], "pending": report["pending"], "roster_sha256": digest(inventory),
+            "expected": len(inventory["items"]), "rebuilt_from_sources": True,
+            "issuer_verified": False, "writes_authorized": False}
+    if args.out:
+        folder = make_dir(args.out)
+        info.update(_store(folder, inventory, {f"batch-{i:02}": g for i, g in enumerate(groups, 1)}))
+        write_new(folder / "receipt.json", info)
+    return info
