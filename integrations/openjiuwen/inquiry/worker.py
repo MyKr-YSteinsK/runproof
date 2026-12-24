@@ -1,0 +1,119 @@
+"""Keyless SDK worker. Exchange only allowlisted messages with the host, never free-form code."""
+import asyncio
+from contextlib import redirect_stdout
+from pathlib import Path
+import sys
+from uuid import uuid4
+
+from runtime.runproof_runtime.effectwitness import timeout_jiuwen as sdk
+from .sources import READS, canonical, fields, need, strict
+from .wire import call_for
+
+
+def receive():
+    raw = sys.stdin.buffer.readline(16385)
+    need(0 < len(raw) <= 16384 and raw.endswith(b"\n"), "HOST_FRAME")
+    return strict(raw)
+
+
+async def investigate(request, emit):
+    from openjiuwen.core.foundation.llm import AssistantMessage, ToolCall
+    from openjiuwen.core.foundation.tool import tool
+    from openjiuwen.core.single_agent import AgentCard, ReActAgent, ReActAgentConfig
+
+    observations, results = {}, []
+    pending = None
+    done = False
+
+    def execute(name, args):
+        nonlocal pending, done
+        need(pending is not None and (name, args) == call_for(pending, request["id"]), "DISPATCH_MISMATCH")
+        emit({"op": "execute", "action": pending, "id": args["id"]})
+        reply = receive()
+        fields(reply, "result")
+        results.append(reply["result"])
+        done = name == "propose"
+        pending = None
+        return canonical(reply["result"]).decode()
+
+    @tool(name="state", description="Check the transaction and current state for this request.")
+    def state(id: str) -> str:
+        return execute("state", {"id": id})
+
+    @tool(name="receipts", description="Inspect receipt rows and whether a pinned original is required.")
+    def receipts(id: str) -> str:
+        return execute("receipts", {"id": id})
+
+    @tool(name="original", description="Compare the supplied original against the registered digest.")
+    def original(id: str) -> str:
+        return execute("original", {"id": id})
+
+    @tool(name="propose", description="Record a proposed disposition for checking. Never execute it.")
+    def propose(id: str, decision: str) -> str:
+        return execute("propose", {"id": id, "decision": decision})
+
+    actions = []
+
+    class HostModel:
+        async def invoke(self, *, messages, tools, **kwargs):
+            nonlocal pending
+            need(pending is None and len(actions) == len(results), "MISSING_TOOL")
+            need(len(tools) == 4 and {item.name for item in tools} == {*READS, "propose"}, "SDK_TOOLS")
+            users = [m for m in messages if m.role == "user"]
+            need(len(users) == 1 and strict(users[0].content.encode()) == request, "SDK_REQUEST")
+            feedback = [m for m in messages if m.role == "tool"]
+            need(len(feedback) == len(results), "SDK_FEEDBACK_COUNT")
+            for index, message in enumerate(feedback):
+                value = strict(message.content.encode())
+                need(message.tool_call_id == f"step{index + 1}" and
+                     canonical(value) == canonical(results[index]), "SDK_FEEDBACK")
+                if actions[index] in READS:
+                    observations[actions[index]] = value
+            if done:
+                return AssistantMessage(content=sdk.ACK, finish_reason="stop")
+            need(len(actions) < 4, "STEP_LIMIT")
+            emit({"op": "choose", "view": {"request": request, "observations": observations}})
+            reply = receive()
+            fields(reply, "action")
+            pending = reply["action"]
+            name, args = call_for(pending, request["id"])
+            actions.append(pending)
+            call = ToolCall(id=f"step{len(actions)}", type="function", name=name,
+                            arguments=canonical(args).decode())
+            return AssistantMessage(finish_reason="tool_calls", tool_calls=[call])
+
+    session = uuid4().hex
+    agent = ReActAgent(AgentCard(id=session, name="RunProofInvestigator"))
+    agent.configure(ReActAgentConfig(model_name="runproof-host", max_iterations=5,
+                                    max_iterations_hard_limit=5, parallel_tool_calls=False))
+    agent.set_llm(HostModel())
+    for item in (state, receipts, original, propose):
+        need(agent.ability_manager.add_ability(item.card, item).added, "REGISTRATION")
+    answer = await agent.invoke({"query": canonical(request).decode(), "conversation_id": session})
+    need(done and answer == {"output": sdk.ACK, "result_type": "answer"}, "SDK_ACK")
+    return actions
+
+
+def main():
+    pipe = sys.stdout.buffer
+
+    def emit(message):
+        pipe.write(canonical(message) + b"\n")
+        pipe.flush()
+
+    with redirect_stdout(sys.stderr):
+        env = sdk.environment()
+        with sdk.driver(Path(sys.argv[1])) as driver:
+            emit({"op": "ready", "lock": env["lock_sha256"], "sdk": env["version"]})
+            while True:
+                command = receive()
+                if command == {"op": "exit"}:
+                    break
+                fields(command, "request")
+                actions = driver.runner.run(asyncio.wait_for(investigate(command["request"], emit), timeout=300))
+                need(not driver.blocked, "SDK_BOUNDARY")
+                emit({"op": "done", "actions": actions})
+
+
+if __name__ == "__main__":
+    main()
