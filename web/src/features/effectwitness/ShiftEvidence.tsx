@@ -1,7 +1,7 @@
 import { downloadEvidence } from "./evidenceDownload";
 import { Sources, Trace } from "./InquiryEvidence";
 import { formatValue, words, type Entry, type Label } from "./inquiryTicket";
-import { entryAt, firstExample, fullExample, type Shift, type ShiftCase } from "./shiftFiles";
+import { entryAt, firstExample, fullExample, type Batch, type Shift, type ShiftCase } from "./shiftFiles";
 import { term } from "./shiftWords";
 
 export function download(raw: string, kind: string, pin: string) {
@@ -20,7 +20,14 @@ function locate(row: Entry, field: string, l: Label) {
   const label = field.startsWith("row") ? l("回执第 " + field.slice(3) + " 行", "Receipt " + field.slice(3)) : term(field, l);
   const receipt = field === "original" && row.report.assessment.authority.original === "matched"
     ? original?.receipt : field.startsWith("row") ? receipts?.[Number(field.slice(3)) - 1] : null;
-  if (receipt) return { label, value: receipt.ref + " · " + amount(receipt.value), id: receipt.id, target: receipt.target, raw: receipt };
+  if (receipt) {
+    const difference = request.kind === "refund" && receipt.id === request.id && receipt.target === request.target
+      ? receipt.value - request.value : 0;
+    const note = !difference ? "" : difference > 0
+      ? l("比本工单请求多 ", "Above this ticket’s request by ") + amount(difference)
+      : l("比本工单请求少 ", "Below this ticket’s request by ") + amount(-difference);
+    return { label, value: receipt.ref + " · " + amount(receipt.value), id: receipt.id, target: receipt.target, raw: receipt, note };
+  }
   if (field === "state") return { label, value: state
     ? (state.transaction === "rolled_back" ? l("已回滚", "Rolled back") : words(state.transaction, l))
       + " · " + amount(state.before) + " → " + amount(state.current)
@@ -36,24 +43,26 @@ function locate(row: Entry, field: string, l: Label) {
   return { label, value: row.changed.map(k => term(k, l)).join(" / "), raw: row.source };
 }
 
-function DownloadTicket({ data, slot, l }: { data: Shift; slot: number; l: Label }) {
+function DownloadTicket({ data, slot, l }: { data: Batch; slot: number; l: Label }) {
   const pin = data.register.tickets[slot - 1];
   return <button type="button" className="sh-ticket" data-slot={slot} onClick={() => download(
     JSON.stringify(data.packets[slot - 1]), "ticket-" + slot, pin)}>
     {l("取回工单 ", "Get ticket ")}{slot}</button>;
 }
 
-function Point({ point, data, l }: { point: string; data: Shift; l: Label }) {
+export function Point({ point, data, l, group }: { point: string; data: Batch; l: Label; group?: number }) {
   const [entry, key] = entryAt(data, point);
   const field = locate(entry, key, l);
   const [slot, rev] = point.split(".");
-  return <details className="sh-point" data-point={point}>
+  const where = group ? group + "." + point : point;
+  return <details className="sh-point" data-point={where}>
     <summary>
-      <span>{l("工单 ", "Ticket ")}{slot} · {l("第 " + rev + " 版", "Rev " + rev)} · {field.label}</span>
+      <span>{group && (l("包 ", "Batch ") + group + " · ")}{l("工单 ", "Ticket ")}{slot} · {l("第 " + rev + " 版", "Rev " + rev)} · {field.label}</span>
       <strong>{field.value}</strong>
+      {field.note && <span className="sh-block">{field.note}</span>}
       {field.id && <code>{field.id} / {field.target}</code>}
     </summary>
-    <code>{point}</code>
+    <code>{where}</code>
     <pre>{JSON.stringify(field.raw, null, 2)}</pre>
     <DownloadTicket data={data} slot={Number(slot)} l={l} />
   </details>;

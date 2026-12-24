@@ -55,6 +55,9 @@ def handle(doc):
     if op == "shift_example":
         fields(doc, "op")
         batch, _ = shift.example()
+    elif op == "shift_review_example":
+        fields(doc, "op")
+        batch = shift.review_example()
     elif op == "shift_send":
         fields(doc, "op", "files")
         batch, copies = shift.send(incoming(doc["files"]))

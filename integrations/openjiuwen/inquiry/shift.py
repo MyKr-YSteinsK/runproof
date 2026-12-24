@@ -172,6 +172,21 @@ def summary(batch):
             "registered": len(batch["packets"]), **batch["report"]}
 
 
+def review_example():
+    """Ten requests including a one-cent discrepancy and two holds without a rollback flag."""
+    from .samples import sample
+
+    combinations = (("rollback", "wrong_value"), ("conflict", "missing"), ("rollback", "outage"),
+                    ("wrong",), ("unknown",), ("config_rollback", "config_gap"), ("success",),
+                    ("reused", "conflict"))
+    packets = [ticket.issue(sample(name, 920 + i)) for i, names in enumerate(combinations) for name in names]
+    single = sample("conflict", 111)
+    single["receipts"][0]["value"] += 1
+    packets.append(ticket.issue(single))
+    packets.extend(ticket.issue(sample(name, 942)) for name in ("success", "rollback", "wrong"))
+    return send(packets)[0]
+
+
 def example():
     """Two recorded errors, one cross-file contradiction and a recoverable gap in one synthetic shift."""
     from . import comparison

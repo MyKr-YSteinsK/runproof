@@ -232,7 +232,7 @@ async function browserScratch(task) {
   assert.ok(buildRelative && !buildRelative.startsWith("..") && !isAbsolute(buildRelative), "the test serves a build under .local");
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
   assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261", "rpf-576", "rpf-578", "rpf-579", "rpf-580", "rpf-581", "rpf-582", "rpf-583", "rpf-584", "rpf-585", "rpf-586", "rpf-587", "rpf-588", "rpf-590", "rpf-591",
-    "rpf-592", "rpf-593", "rpf-594", "rpf-595", "rpf-596", "rpf-597", "rpf-598", "rpf-599", "rpf-600", "rpf-601", "rpf-602", "rpf-604", "rpf-605", "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
+    "rpf-592", "rpf-593", "rpf-594", "rpf-595", "rpf-596", "rpf-597", "rpf-598", "rpf-599", "rpf-600", "rpf-601", "rpf-602", "rpf-604", "rpf-605", "rpf-606", "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
     "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513", "rpf-516", "rpf-519", "rpf-520", "rpf-521", "rpf-522", "rpf-523", "rpf-524", "rpf-525", "rpf-530", "rpf-532", "rpf-533", "rpf-535", "rpf-539", "rpf-543", "rpf-544", "rpf-545", "rpf-546", "rpf-547", "rpf-551", "rpf-552", "rpf-553", "rpf-554", "rpf-555", "rpf-556", "rpf-557", "rpf-559", "rpf-561", "rpf-562", "rpf-563", "rpf-565", "rpf-569", "rpf-571", "rpf-572"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
   await mkdir(scratchParent, { recursive: true });
@@ -1228,7 +1228,7 @@ test("shift handoff retains opposing tickets and sends the exact downloaded batc
   const { scratch, downloads } = await browserScratch("rpf-605");
   const python = executable("RPF209_PYTHON");
   const web = await startConfigSavePage(t, scratch, python);
-  const { page, events, visit, evaluate, click, download, browser } =
+  const { page, events, visit, evaluate, click, copy, download, browser } =
     await evidenceBrowser(t, executable("RPF209_BROWSER"), scratch, downloads, web);
   await page("Network.enable");
   await page("Network.setBlockedURLs", { urls: [web.origin + api + "/capability"] });
@@ -1274,6 +1274,47 @@ test("shift handoff retains opposing tickets and sends the exact downloaded batc
   const masked = await readFile(sheet, "utf8");
   assert.equal(JSON.parse(masked).batch_sha256, pin);
   for (const item of report.cases) assert.ok(!masked.includes(item.key.split(":")[1]));
+  await hit(".sh-coverage > summary");
+  await click("[data-action=scope-example]", "Try a split example");
+  await has("Absent from these registers");
+  await hit("[data-variant=missing]");
+  await has("Registered but missing.");
+  await hit("[data-variant=other]");
+  await has("Outside the roster");
+  await hit("[data-variant=rollback]");
+  await has("New across batches 1");
+  await has("Batch 1 holds alone 0 · Batch 2 holds alone 0");
+  for (const at of ["1.1.1.state", "2.1.1.state", "1.1.1.row1"])
+    assert.ok(await evaluate("!!document.querySelector(" + JSON.stringify(".sh-cross [data-point='" + at + "']") + ")"));
+  await hit(".sh-export > summary");
+  const coveredPin = await evaluate("document.querySelector('[data-pin=coverage]').textContent");
+  const coveredName = "runproof-coverage-" + coveredPin.slice(0, 10) + ".json";
+  const covered = await download("Coverage report", coveredName, coveredPin, 0, coveredName, ".sh-export button");
+  const cross = JSON.parse(await readFile(covered, "utf8"));
+  assert.deepEqual([cross.status, cross.covered, cross.pending, cross.new_holds, cross.writes_authorized], ["REVIEW", true, 1, 1, false]);
+  const downloaded = (label, kind, hash, selector = ".sh-export button") => {
+    const name = "runproof-" + kind + "-" + hash.slice(0, 10) + ".json";
+    return download(label, name, hash, 0, name, selector);
+  };
+  const replay = async (section, args, recordFile, hash) => {
+    const cmd = ["-E", "-S", "-B", "-X", "utf8", "-m", "demo.shift", ...args, "--verify", recordFile, hash];
+    const expected = ["python", ...cmd.map(x => isAbsolute(x) ? ".local/received/" + basename(x) : x)].join(" ");
+    assert.equal(await evaluate("document.querySelector(" + JSON.stringify(section + " pre") + ").textContent"), expected);
+    assert.equal(await copy("Copy verification command", section + " button"), expected);
+    const checked = run(python, cmd);
+    assert.equal(checked.exit, 2, checked.stderr || checked.stdout);
+    const receipt = JSON.parse(checked.stdout);
+    assert.deepEqual([receipt.record_matches, receipt.record_sha256, receipt.writes_authorized], [true, hash, false]);
+    return receipt;
+  };
+  const roster = await downloaded("Roster", "roster", cross.roster_sha256);
+  const [b1, b2] = cross.batches;
+  const saved = await downloaded("Batch 1", "batch", b1.batch);
+  const rolled = await downloaded("Batch 2", "batch", b2.batch);
+  const joint = await replay(".sh-export", ["reconcile", "--roster", roster, cross.roster_sha256,
+    "--batch", saved, b1.batch, "--register-pin", b1.register, "--also", rolled, b2.batch, b2.register], covered, coveredPin);
+  assert.deepEqual([joint.received, joint.new_holds, joint.pending], [2, 1, 1]);
+  assert.equal(await evaluate("document.querySelectorAll('.sh-dl code')[1].textContent"), pin);
   // Removing the first file must never render its previous digest next to the second name.
   await hit(".sh-desk [data-action=open]");
   const { packets, register } = JSON.parse(await readFile(file, "utf8"));
@@ -1305,6 +1346,33 @@ test("shift handoff retains opposing tickets and sends the exact downloaded batc
   await until("remaining digest", () => evaluate("document.querySelectorAll('.sh-picks code').length===1"
     + "&&document.querySelector('.sh-picks code')?.textContent===" + JSON.stringify(second)));
   assert.equal(await evaluate("window.stalePreview"), false);
+  await hit(".sh-desk [data-action=open]");
+  await hit("[data-action=review-example]");
+  await has("Two of the ten requests");
+  await hit("[data-action=audit]");
+  await has("Unflagged but still held 2");
+  await hit("[data-action=recheck-related]");
+  await has("Supported after follow-up 6/7");
+  await hit("[data-action=recheck-all]");
+  await has("Supported after follow-up 7/7");
+  await has("Business holds 9");
+  await hit(".sh-audit-export > summary");
+  const auditPin = await evaluate("document.querySelector('[data-pin=followup]').textContent");
+  const auditName = "runproof-audit-" + auditPin.slice(0, 10) + ".json";
+  const record = await download("Get follow-up record", auditName, auditPin, 0, auditName, "[data-action=follow-record]");
+  const advice = JSON.parse(await readFile(record, "utf8"));
+  assert.deepEqual([advice.partial_flags, advice.followup.complete, advice.followup.silent_holds, advice.pending,
+    advice.provider_requests, advice.writes_authorized], [7, 7, ["Q7", "Q8"], 9, 0, false]);
+  const group = await downloaded("Get this batch", "batch", advice.batch_sha256, ".sh-audit-export button");
+  const reviewScope = await evaluate("document.querySelector('.sh-dl code').textContent");
+  const review = await replay(".sh-audit-export", ["audit", "--batch", group, advice.batch_sha256,
+    "--register-pin", reviewScope, "--follow-up", "all"], record, auditPin);
+  assert.deepEqual(review.followup, advice.followup);
+  await hit("[data-inspect=Q14]");
+  await has("Above this ticket’s request by ¥0.01");
+  await hit("[data-silent=Q8]");
+  await until("inspect silent hold", () => evaluate("document.querySelector('[data-case=Q8]').getAttribute('aria-pressed')==='true'"));
+  assert.ok(await evaluate("document.querySelector('#shift-desk').scrollWidth<=document.querySelector('#shift-desk').clientWidth"));
   // The independent editor must also work without opening the batch or sending any new review request.
   await hit(".sh-launch");
   await hit(".sh-independent");
@@ -1322,11 +1390,12 @@ test("shift handoff retains opposing tickets and sends the exact downloaded batc
   assert.ok(!await evaluate("!!document.querySelector('#shift-desk')"));
   const urls = events.filter(e => e.method === "Network.responseReceived")
     .map(e => e.params.response.url).filter(url => url.startsWith(web.origin + api + "/"));
-  assert.deepEqual(urls, Array(3).fill(web.origin + api + "/inquiry/verify"));
+  assert.deepEqual(urls, Array(12).fill(web.origin + api + "/inquiry/verify"));
   assert.deepEqual(events.filter(e => ["ExternalRequest", "Runtime.exceptionThrown"].includes(e.method)), []);
   await browser.close();
   await web.close();
   t.diagnostic("RPF-605 8 tickets, 6 requests, 3 holds, 0 business POSTs, exact batch verified offline, standalone worksheet read locally");
+  t.diagnostic("RPF-606 split saves 0+0 to 1 hold, 6/7 then 7/7 supported, 2 unflagged holds, all 9 retained");
 });
 
 test("the configuration exercise takes no files and replays both reviews before export", { timeout: 60000 }, async t => {

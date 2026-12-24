@@ -1,4 +1,5 @@
 import { endpoint, pinPattern, sha, verifiedResult, type Entry } from "./inquiryTicket";
+import { emptyReply, readSheet } from "./worksheetModel";
 
 export type ShiftCase = { key: string; slots: number[]; heads: number[]; status: string; next: string[];
   findings: { code: string; at: string[] }[]; support: string[] };
@@ -11,22 +12,25 @@ export type Batch = { format: string; register: { format: string; tickets: strin
 export type Shift = Batch & { pin: string; scopePin: string; raw: string; changes: Delta | null; copies: number };
 export type Mode = "send" | "receive" | "check" | "supply" | "extend" | "compare";
 export type ShiftInput = { op: string; raw?: string; pin?: string; register?: string; register_pin?: string;
+  roster?: string; roster_pin?: string; pins?: string[]; registers?: string[]; mode?: "related" | "all";
   files?: string[]; prior?: string; prior_pin?: string; prior_register_pin?: string; reply?: string; reply_pin?: string };
-type Result = { status: string; reason?: string; request_sha256: string; pin: string; register_pin: string;
+export type Result = { status: string; reason?: string; request_sha256: string; pin: string; register_pin: string;
   writes_authorized: boolean; issuer_verified: boolean; provider_requests: number; batch: string;
   copies_ignored: number; changes: Delta | null };
 export type Check = { case: string; errors: string[]; matched: boolean; missed?: string[]; uncited?: string[] };
 export type Advice = { worksheet: string; template: string; audit: { matched_flags: number; partial_flags: number; abstentions: number;
-  batch_sha256: string; writes_authorized: boolean; provider_requests: number;
-  rows: { case: string; tools: string[]; check: Check | null; suggestion: { citations: string[] } | null }[] } };
+  batch_sha256: string; writes_authorized: boolean; provider_requests: number; pending: number; missing: number[]; engine: string;
+  rows: { case: string; tools: string[]; check: Check | null; suggestion: Proposal | null }[] } };
+export type Proposal = { case: string; status: "manual_review"; citations: string[]; findings: string[] };
 export type Grade = { batch_sha256: string; reply_sha256: string; writes_authorized: boolean; provider_requests: number;
   matched: boolean; results: Check[]; missing: number[]; pending: number; inventory_status: string };
 
 export const firstExample = "0756dda19510b7b2854876f2246385f436eceb2a61c980fd22f575adcd7608e1";
 export const fullExample = "3ac08a29338a09a6110ee72f2effc623df069ef53f922938e38fcb7680029a17";
-const maxFiles = 24, maxInputs = 160 * 1024, maxBatch = 240 * 1024;
+export const reviewExample = "280752750139697978b673b0aa4ef2dc069e1739725ef93310709de39ec1925b";
+export const maxFiles = 24, maxInputs = 160 * 1024, maxBatch = 240 * 1024;
 const same = (x: unknown, y: unknown) => JSON.stringify(x) === JSON.stringify(y);
-function requireMatch(ok: unknown): asserts ok {
+export function requireMatch(ok: unknown): asserts ok {
   if (!ok) throw Error("UNRELATED_RESPONSE");
 }
 
@@ -94,7 +98,7 @@ export function requestText(body: ShiftInput) {
   return JSON.stringify(body, Object.keys(body).sort());
 }
 
-async function envelope(body: ShiftInput, payload: unknown) {
+export async function envelope(body: ShiftInput, payload: unknown) {
   const data = payload as Result;
   if (data?.status === "REJECTED") throw Error(data.reason || "REJECTED");
   requireMatch(data?.status === "RECOMPUTED" && data.writes_authorized === false && data.issuer_verified === false
@@ -120,6 +124,7 @@ function confirmScope(batch: Batch, body: ShiftInput, result: Result) {
   const present = packets.filter(Boolean).map(p => JSON.stringify(p));
   const updated = ["shift_finish", "shift_supply", "shift_extend", "shift_compare"].includes(body.op);
   if (body.op === "shift_example") requireMatch(result.pin === firstExample);
+  else if (body.op === "shift_review_example") requireMatch(result.pin === reviewExample);
   else if (body.op === "shift_finish") requireMatch(result.pin === fullExample && body.pin === firstExample);
   else if (body.op === "shift_check" || body.op === "shift_compare") requireMatch(result.batch === body.raw);
   else if (body.op === "shift_receive") {
@@ -174,24 +179,53 @@ export async function checkedShift(body: ShiftInput, payload: unknown): Promise<
     changes: result.changes, copies: result.copies_ignored };
 }
 
+export function checkAssessment(result: Check, name: string) {
+  requireMatch(result.case === name && Array.isArray(result.errors) && result.errors.every(e => typeof e === "string")
+    && result.matched === (result.errors.length === 0) && [result.missed, result.uncited].every(items =>
+      !items || (Array.isArray(items) && items.every(k => typeof k === "string") && (!result.matched || !items.length))));
+}
+
 export async function checkedAdvice(body: ShiftInput, payload: unknown): Promise<Advice> {
   const data = await envelope(body, payload) as Result & Advice;
-  const sheet = JSON.parse(data.worksheet), template = JSON.parse(data.template);
-  requireMatch(data.pin === body.pin && data.register_pin === body.register_pin && data.audit?.batch_sha256 === data.pin
-    && data.audit.writes_authorized === false && data.audit.provider_requests === 0
-    && sheet.format === "runproof-shift-worksheet/v1" && sheet.batch_sha256 === data.pin && sheet.writes_authorized === false
-    && template.format === "runproof-shift-reply/v1" && template.batch_sha256 === data.pin);
+  const sheet = readSheet(data.worksheet), audit = data.audit;
+  const batch = JSON.parse(body.raw!) as Batch;
+  const cases = [...batch.report.cases].sort((a, b) => a.slots[0] - b.slots[0]);
+  requireMatch(body.op === "shift_review" && data.pin === body.pin && data.register_pin === body.register_pin
+    && audit?.batch_sha256 === data.pin && audit.writes_authorized === false && audit.provider_requests === 0
+    && sheet.batch_sha256 === data.pin && sheet.registered === batch.packets.length && audit.engine === "offline-rule"
+    && same(sheet.missing, batch.report.missing) && same(audit.missing, sheet.missing) && audit.pending === batch.report.pending
+    && data.template === JSON.stringify(emptyReply(sheet)) && cases.length === sheet.cases.length && audit.rows.length === cases.length);
+  for (const [i, item] of cases.entries()) {
+    const row = audit.rows[i], name = "Q" + item.slots[0];
+    requireMatch(sheet.cases[i].case === name && same(sheet.cases[i].heads, item.heads) && row.case === name
+      && (!!row.suggestion === !!row.check) && !("followup" in row)
+      && (same(row.tools, ["shift_transactions", "shift_receipt_positions"]) || (!row.suggestion && same(row.tools, ["shift_transactions"]))));
+    if (row.suggestion) {
+      requireMatch(row.suggestion.case === name && row.suggestion.status === "manual_review"
+        && row.suggestion.citations.every(at => Object.hasOwn(sheet.facts, at))
+        && row.suggestion.findings.every(f => sheet.allowed_findings.includes(f)));
+      checkAssessment(row.check!, name);
+    }
+  }
+  requireMatch(audit.abstentions === audit.rows.filter(r => !r.check).length
+    && audit.matched_flags === audit.rows.filter(r => r.check?.matched).length
+    && audit.partial_flags === cases.length - audit.matched_flags - audit.abstentions);
   return { audit: data.audit, worksheet: data.worksheet, template: data.template };
 }
 
 export async function checkedGrade(body: ShiftInput, payload: unknown): Promise<Grade> {
   const data = await envelope(body, payload) as Result & { grade: Grade; file_sha256: string };
-  requireMatch(data.pin === body.pin && data.register_pin === body.register_pin && data.file_sha256 === body.reply_pin
-    && data.grade?.batch_sha256 === data.pin && data.grade.writes_authorized === false && data.grade.provider_requests === 0);
-  return data.grade;
+  const grade = data.grade, report = (JSON.parse(body.raw!) as Batch).report;
+  requireMatch(body.op === "shift_grade" && data.pin === body.pin && data.register_pin === body.register_pin
+    && data.file_sha256 === body.reply_pin && grade?.batch_sha256 === data.pin && pinPattern.test(grade.reply_sha256)
+    && grade.writes_authorized === false && grade.provider_requests === 0 && grade.pending === report.pending
+    && same(grade.missing, report.missing) && grade.inventory_status === report.status && grade.results.length === report.cases.length
+    && grade.matched === grade.results.every(row => row.matched));
+  grade.results.forEach((row, i) => checkAssessment(row, "Q" + report.cases[i].slots[0]));
+  return grade;
 }
 
-export function entryAt(data: Shift, point: string): [Entry, string] {
+export function entryAt(data: Batch, point: string): [Entry, string] {
   const [slot, rev, field] = point.split(".");
   return [data.packets[Number(slot) - 1]!.entries[Number(rev) - 1], field];
 }

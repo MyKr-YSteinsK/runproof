@@ -17,6 +17,7 @@ def arguments(argv):
     commands = parser.add_subparsers(dest="cmd", required=True)
     for key, help_text in (
         ("example", "create eight synthetic tickets, first receipt and final receipt"),
+        ("review-example", "make ten synthetic requests including a one-cent discrepancy"),
         ("send", "declare scope using one or more --ticket FILE SHA256 pairs"),
         ("receive", "match unordered ticket files against a separately pinned register"),
         ("supply", "fill gaps without changing the register"),
@@ -29,7 +30,7 @@ def arguments(argv):
         ("audit", "look for contradictory rollbacks with a narrow rule or offline openJiuwen tools"),
     ):
         sub = commands.add_parser(key, help=help_text, allow_abbrev=False)
-        if key not in ("example", "send", "receive"):
+        if key not in ("example", "review-example", "send", "receive"):
             sub.add_argument("--batch", nargs=2, metavar=("FILE", "SHA256"), required=True)
             sub.add_argument("--register-pin", required=True, help="sender's independently kept register SHA256")
         if key in ("send", "extend"):
@@ -46,7 +47,11 @@ def arguments(argv):
             sub.add_argument("--follow-up", choices=followup.MODES,
                              help="one extra masked lookup for flags with multiple active tickets or all flags")
             sub.add_argument("--sdk-python", type=Path, help="verified Windows SDK venv python.exe, no provider")
-        if key not in ("check", "compare", "grade"):
+            mode = sub.add_mutually_exclusive_group(required=True)
+            mode.add_argument("--out", type=Path, help="new directory below .local")
+            mode.add_argument("--verify", action="append", nargs=2, metavar=("FILE", "SHA256"),
+                              help="compare a downloaded offline-rule record with this batch, write nothing")
+        elif key not in ("check", "compare", "grade"):
             sub.add_argument("--out", type=Path, required=True, help="new directory below .local")
     shift_roster.commands(commands)
     return parser.parse_args(argv)
@@ -79,6 +84,8 @@ def execute(args):
     cmd = args.cmd
     if cmd in shift_roster.COMMANDS:
         return shift_roster.execute(args)
+    if cmd == "review-example":
+        return write_exchange(shift.review_example(), make_dir(args.out))
     if cmd == "example":
         first, full = shift.example()
         pin = digest(full["register"])
@@ -122,6 +129,13 @@ def execute(args):
     elif cmd == "grade":
         info["grade"] = review.grade(batch, pin, reply_file(*args.reply)) | {"file_sha256": args.reply[1]}
     elif cmd == "audit":
+        if args.verify:
+            need(not args.sdk_python, "SDK_REQUIRES_OUTPUT")
+            result = rollback.audit(batch, pin, mode=args.follow_up)
+            return shift_roster.verify_record(result, args.verify) | {
+                "status": info["status"], "batch_sha256": info["batch_sha256"],
+                "matched_flags": result["matched_flags"], "partial_flags": result["partial_flags"],
+                "abstentions": result["abstentions"], "followup": result.get("followup")}
         folder = make_dir(args.out)
         if args.sdk_python:
             with bridge.worker(args.sdk_python, folder / "framework") as worker:

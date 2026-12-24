@@ -2,8 +2,8 @@ export type Label = (zh: string, en: string) => string;
 export type Entry = {
   changed: string[];
   handoff: { status: string; next: string[] };
-  origin: null | { kind: "refund"; turn: number; manifest_sha256: string }
-    | { kind: "config"; reason: string; intent_sha256: string };
+  origin: null | { kind: "refund"; turn: number; manifest_sha256: string; events_sha256: string }
+    | { kind: "config"; reason: string; intent_sha256: string; snapshot_sha256: string | null };
   source: {
     request: { id: string; kind: "refund" | "config"; value: number; target: string };
     state: null | { id: string; target: string; before: number; current: number; transaction: string };

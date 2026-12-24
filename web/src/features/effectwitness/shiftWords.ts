@@ -50,8 +50,12 @@ export function term(code: string, l: Label) {
 export function shiftError(error: unknown, l: Label) {
   const code = error instanceof Error ? error.message : "";
   if (code === "UNREGISTERED_TICKET") return l("有工单不在这张清单中。请向交班人核对文件或索取新清单。", "A ticket is outside this register. Check the files or request an updated register.");
+  if (code === "REPEATED_REGISTER") return l("两包使用同一份清单。请先补齐原包，别把它的两个版本算作两批。", "Two files use the same register. Supply missing tickets first and keep one version.");
+  if (code === "ROSTER_SOURCE_CHANGED") return l("来源与工单不符。请用上游原件重建上游清单。", "Sources disagree. Rebuild the roster from the upstream originals.");
+  if (code === "INVALID_ROSTER" || code === "REPEATED_SOURCE") return l("上游范围不完整或重复。请向交班人核对。", "The source roster is incomplete or repeated. Check with the sender.");
+  if (code === "REQUEST_TOO_LARGE") return l("材料超过网页一次核对的上限。请在终端运行 demo.shift reconcile。", "These files exceed the browser limit. Run demo.shift reconcile in a terminal.");
   if (code === "NO_ADDITIONS") return l("没有新增工单。请按缺件位置查找原件。", "No new tickets. Check the missing positions.");
-  if (["WRONG_FILE", "WRONG_REGISTER", "WRONG_REPLY"].includes(code))
+  if (["WRONG_FILE", "WRONG_REGISTER", "WRONG_REPLY", "WRONG_ROSTER"].includes(code))
     return l("文件与指纹不符。请对照另行保存的 SHA-256，确认没有选错文件。", "Digest mismatch. Check the file against its independently saved SHA-256.");
   if (["DIFFERENT_REGISTER", "DROPPED_TICKET"].includes(code))
     return l("两批范围不同或有原件丢失。请保留两批材料并核对清单。", "Scope changed or a file was dropped. Retain both batches and check the register.");

@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { words, type Label } from "./inquiryTicket";
 import { caseTitle, ShiftEvidence } from "./ShiftEvidence";
 import { ShiftDownloads, ShiftTransfer } from "./ShiftTransfer";
+import { ShiftCoverage } from "./ShiftCoverage";
 import { ShiftReview } from "./ShiftReview";
 import { ShiftWorksheet } from "./ShiftWorksheet";
-import { checkedShift, firstExample, fullExample, pinned, request, type Shift, type ShiftCase, type ShiftInput } from "./shiftFiles";
+import { checkedShift, firstExample, fullExample, pinned, request, reviewExample, type Shift, type ShiftCase, type ShiftInput } from "./shiftFiles";
 import { shiftError, term } from "./shiftWords";
 
 const nameOf = (row: ShiftCase) => "Q" + row.slots[0];
@@ -135,7 +136,10 @@ export default function ShiftDesk({ l, close }: { l: Label; close: () => void })
       if (active.current !== task) return;
       show(next); setForm(null);
       requestAnimationFrame(() => {
-        if (active.current === task) area.current?.scrollIntoView({ block: "start" });
+        if (active.current !== task) return;
+        const review = body.op === "shift_review_example" && area.current?.querySelector<HTMLElement>(".sh-review > summary");
+        if (review) review.focus({ preventScroll: true });
+        (review || area.current)?.scrollIntoView({ block: "start" });
       });
     } catch (err) {
       if (active.current === task) warn(shiftError(err, l));
@@ -170,11 +174,19 @@ export default function ShiftDesk({ l, close }: { l: Label; close: () => void })
     {data && <>
       <p className="sh-note">{example
         ? l("合成样例 · 前两份保留了实测第 38、42 笔的回滚误判。", "Sample · Tickets 1 and 2 preserve the incorrect rollback proposals from trials 38 and 42.")
+        : data.pin === reviewExample
+        ? l("补查练习 · 10 笔合成请求。到下方复查回滚建议，比较两种补查。", "Review exercise · 10 synthetic requests. Compare both follow-ups in the rollback check below.")
         : l("当前显示本机工单。", "Showing local tickets.")}
         {" "}{l("只读复算，无新模型调用。", "Read-only. No new model calls.")}</p>
+      {example && !form && <div className="sh-actions sh-practice">
+        <button type="button" data-action="review-example" disabled={busy}
+          onClick={() => void run(async () => ({ op: "shift_review_example" }))}>
+          {l("换个练习，找出两笔 1 分钱差额", "Switch to the one-cent exercise")}</button>
+      </div>}
       <Overview data={data} l={l} busy={busy} finish={() => void run(async () => ({ op: "shift_finish", ...pinned(data) }))}
         supply={() => { setForm("supply"); warn(""); area.current?.scrollIntoView({ block: "start" }); }} />
       <ShiftDownloads data={data} l={l} />
+      <ShiftCoverage key={"coverage-" + data.pin} data={data} l={l} />
       {!!data.report.cases.length && <Queue data={data} l={l} key={data.pin + (data.changes?.before_sha256 ?? "")} />}
       <p className="sh-note">{l("只核对清单内的合成材料。指纹不证明签发人身份，核验不授权重发。", "Synthetic files within this register only. Digests do not prove who issued a file. No retry authority.")}</p>
     </>}

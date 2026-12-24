@@ -17,6 +17,19 @@ def audit(batch, mode="related"):
 
 
 class FollowUpTests(unittest.TestCase):
+    def test_review_example_keeps_first_results_and_two_silent_holds_in_both_modes(self):
+        batch = shift.review_example()
+        sample_reply = strict(web_verify.handle(canonical({"op": "shift_review_example"})))
+        self.assertEqual(sample_reply["batch"], canonical(batch).decode())
+        self.assertEqual(sample_reply["pin"], "280752750139697978b673b0aa4ef2dc069e1739725ef93310709de39ec1925b")
+        for mode, count, positions in (("related", 6, 51), ("all", 7, 55)):
+            result = audit(batch, mode)
+            added = result["followup"]
+            self.assertEqual((result["partial_flags"], result["pending"], result["abstentions"]), (7, 9, 3))
+            self.assertEqual((added["reads"], added["complete"], added["positions"]), (count, count, positions))
+            self.assertEqual((added["partial"], added["silent_holds"]), (7 - count, ["Q7", "Q8"]))
+            self.assertFalse(added["unsupported"] or added["limited"])
+
     def test_transposed_agreeing_snapshot_is_not_itself_an_opposing_observation(self):
         materials = [sample(name, 201) for name in ("success", "rollback", "wrong")]
         trace = audit(send(*materials))

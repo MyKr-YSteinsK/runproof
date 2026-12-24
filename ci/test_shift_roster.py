@@ -194,6 +194,46 @@ class RosterCommands(unittest.TestCase):
             self.assertEqual(result["audit_sha256"], sha256((out / "audit.json").read_bytes()).hexdigest())
             self.assertEqual(result["audit"], strict((out / "audit.json").read_bytes()))
 
+    def test_downloaded_coverage_requires_both_exact_bytes_and_exact_scope(self):
+        saved, rollback = self.receipt["files"][:2]
+        args = ["reconcile", "--roster", *self.info, "--batch", self.folder / "saved.json", saved["batch_sha256"],
+                "--register-pin", saved["register_sha256"]]
+        extra = ["--also", self.folder / "rollback.json", rollback["batch_sha256"], rollback["register_sha256"]]
+        report = self.receipt["combined"]
+        path = self.folder / "coverage.json"
+        path.write_bytes(canonical(report))
+        compare = ["--verify", path, digest(report)]
+        before = set(self.folder.iterdir())
+        matched = self.call(2, *args, *extra, *compare)
+        self.assertTrue(matched["record_matches"] and matched["covered"])
+        self.assertEqual((matched["pending"], matched["new_holds"]), (1, 1))
+        self.call(3, *args, *compare)
+        self.call(3, *args, *extra, *compare, *compare)
+        self.call(3, *args, *extra, "--verify", path, "0" * 64)
+        self.call(3, "roster", *self.source, "--verify", *self.info, "--verify", *self.info)
+        changed = report | {"pending": 0}
+        path.write_bytes(canonical(changed))
+        self.call(3, *args, *extra, *compare)
+        self.call(3, *args, *extra, "--verify", path, digest(changed))
+        self.assertEqual(before, set(self.folder.iterdir()))
+
+    def test_offline_audit_record_cannot_switch_modes_or_claim_a_live_engine(self):
+        root = self.folder.parent
+        book = self.call(2, "review-example", "--out", root / "review")
+        args = ["audit", "--batch", root / "review" / "batch.json", book["batch_sha256"],
+                "--register-pin", book["register_sha256"]]
+        result = self.call(2, *args, "--follow-up", "all", "--out", root / "all")
+        path = root / "all" / "audit.json"
+        compare = ["--verify", path, result["audit_sha256"]]
+        matched = self.call(2, *args, "--follow-up", "all", *compare)
+        self.assertEqual((matched["record_matches"], matched["pending"], matched["followup"]["complete"]), (True, 9, 7))
+        self.call(3, *args, "--follow-up", "related", *compare)
+        self.call(3, *args, *compare)
+        self.call(3, *args, "--follow-up", "all", *compare, "--sdk-python", "not-allowed")
+        path.write_bytes(canonical(result["audit"]) + b"\n")
+        self.call(3, *args, "--follow-up", "all", *compare)
+        self.assertEqual(path.read_bytes(), canonical(result["audit"]) + b"\n")
+
     def test_cli_empty_repeated_or_corrupt_sources_write_nothing_and_destination_is_fresh(self):
         dest = self.folder.parent / "out"
         for source in ([], self.source[:4], self.source[:5] * 2, self.source[:-1] + ["f" * 64]):

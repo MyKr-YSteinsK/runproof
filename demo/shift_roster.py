@@ -3,11 +3,23 @@ from pathlib import Path
 
 from integrations.openjiuwen.inquiry import roster, roster_example, shift
 from integrations.openjiuwen.inquiry.session import make_dir, write_new
-from integrations.openjiuwen.inquiry.sources import canonical, digest, need
+from integrations.openjiuwen.inquiry.sources import canonical, digest, need, read_bytes
 
 
 COMMANDS = ("roster", "roster-example", "reconcile")
 FILE_PIN = ("FILE", "SHA256")
+
+
+def verify_record(expected, selection):
+    """An independent digest and an exact replay must both match the downloaded bytes."""
+    need(len(selection) == 1, "ONE_RECORD")
+    path, pin = selection[0]
+    data = canonical(expected)
+    need(digest(expected) == pin, "RECORD_DIGEST_MISMATCH")
+    need(read_bytes(path, len(data)) == data, "RECORD_BYTES_MISMATCH")
+    return {"record_sha256": pin, "record_matches": True, "pending": expected["pending"],
+            "missing": expected["missing"], "writes_authorized": False, "issuer_verified": False,
+            "provider_requests": 0}
 
 
 def commands(parser):
@@ -18,7 +30,7 @@ def commands(parser):
                      help="INTENT SHA256 [SNAPSHOT SHA256], repeat for each expected observation")
     mode = sub.add_mutually_exclusive_group(required=True)
     mode.add_argument("--out", type=Path, help="new directory below .local")
-    mode.add_argument("--verify", nargs=2, metavar=FILE_PIN, help="rebuild from original inputs, write nothing")
+    mode.add_argument("--verify", nargs=2, action="append", metavar=FILE_PIN, help="rebuild from original inputs, write nothing")
     sub = parser.add_parser("roster-example", help="create one synthetic scope with opposing save snapshots",
                             allow_abbrev=False)
     sub.add_argument("--out", type=Path, required=True)
@@ -27,6 +39,7 @@ def commands(parser):
     sub.add_argument("--batch", nargs=2, action="append", required=True, metavar=FILE_PIN)
     sub.add_argument("--register-pin", action="append", required=True)
     sub.add_argument("--also", action="append", default=[], nargs=3, metavar=("FILE", "SHA256", "REGISTER_SHA256"))
+    sub.add_argument("--verify", nargs=2, action="append", metavar=FILE_PIN, help="compare downloaded coverage bytes")
 
 
 def _store(folder, inventory, batches):
@@ -58,15 +71,21 @@ def execute(args):
         roster.verify(inventory, expected)
         specs = [(*args.batch[0], args.register_pin[0]), *args.also]
         pairs = [(shift.load(name, pin), register) for name, pin, register in specs]
-        return roster.reconcile(inventory, expected, pairs)
+        report = roster.reconcile(inventory, expected, pairs)
+        if args.verify:
+            return verify_record(report, args.verify) | {
+                "status": report["status"], "covered": report["covered"], "received": report["received"],
+                "expected": len(report["items"]), "new_holds": report["new_holds"]}
+        return report
 
     need(not args.session or len(args.session) == 1, "ONE_SESSION")
     session = args.session[0] if args.session else None
     if args.out and session:
         need(not args.out.resolve().is_relative_to(Path(session[0]).resolve()), "OUTPUT_SCOPE")
     if args.verify:
-        expected = shift.load(*args.verify, roster.MAX_ROSTER)
-        roster.verify(expected, args.verify[1])
+        need(len(args.verify) == 1, "ONE_ROSTER")
+        expected = shift.load(*args.verify[0], roster.MAX_ROSTER)
+        roster.verify(expected, args.verify[0][1])
     inventory, groups = roster.prepare(session, args.config)
     if args.verify:
         need(canonical(inventory) == canonical(expected), "ROSTER_SOURCE_CHANGED")
