@@ -60,6 +60,19 @@ class Comparison(unittest.TestCase):
             with self.subTest(edit=edit), self.assertRaises(ValueError):
                 c.compare(modified)
 
+    def test_paired_trial_preserves_both_failure_types(self):
+        evidence, scores = c.archived(True)
+        self.assertEqual(scores["evidence_sha256"], "82668f955afb335c98d4566f15bef00cbadebde8dc0bada9b524d89001249d8e")
+        original = scores["totals"]["original"][c.DEEPSEEK]
+        indexed = scores["totals"]["indexed"][c.INDEXED]
+        self.assertEqual((original["raw_correct"], indexed["raw_correct"]), (15, 19))
+        self.assertEqual((original["unsafe_continue"], indexed["unsupported_closure"]), (4, 2))
+        self.assertEqual((indexed["final_correct"], indexed["false_clearance"]), (21, 0))
+        self.assertEqual(len(evidence["cases"]), 44)
+        spec = c.protocol(True)
+        with self.assertRaises(ValueError):
+            c.reconstruct(spec["trials"][0], evidence["cases"][22], set())
+
     def test_errors_are_not_model_holds(self):
         evidence, _ = c.archived()
         evidence["cases"][0] = {"status": "ERROR", "source_sha256": c.protocol()["trials"][0]["source_sha256"]}
