@@ -23,9 +23,9 @@
 
 ## 验收与交付
 
-[受检代码 03158bf](https://github.com/MyKr-YSteinsK/runproof/commit/03158bfaa27a24e3e023d83d96f384fc8a30747d)在干净的源码目录完成 33 次命令检查，含 13 次拒绝错误输入。9 份网页下载件与原记录一致。另查 106 项调查与交接、351 项兼容、482 项网页、11 项服务、17 项社区和两条浏览器路径。一次 Edge 退出超时，隔离和联跑复查均通过。openJiuwen 与普通 Python 的结果一致，无新模型请求。[证据索引](../项目源文件/HANDOFF_INDEX.md#跨包对账与补查)
+[受检代码 547afb7](https://github.com/MyKr-YSteinsK/runproof/commit/547afb78cc017b153da6b3a0f3b6dd061e18e246)在干净的源码目录完成 33 次命令检查，含 13 次拒绝错误输入。9 份网页下载件与原记录一致。另查 109 项调查与交接、351 项兼容、483 项网页、11 项服务、17 项社区和两条浏览器路径。一次 Edge 退出超时，隔离和联跑复查均通过。openJiuwen 与普通 Python 的 12 次对照结果一致，无新模型请求。[证据索引](../项目源文件/HANDOFF_INDEX.md#跨包对账与补查)
 
-[上轮主线](../history/MAINTENANCE_ARCHIVE.md)已核对。RPF-606 的产品检查、Canonical 和实际检出以 [#495 交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/495)为准。
+[补查修正版 d2fa144](https://github.com/MyKr-YSteinsK/runproof/commit/d2fa144edaac4fb4212ba36dc4aa21b9e7163131)的[产品检查](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51575901225/job/159405699006)通过 1,524 项。[Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51575901207/job/159405699396)的 987 项必需检查中，982 通过、5 按规则跳过、缺项 0。之后增加了对争议字段的直接定位和焦点检查，最终检出、两类检查与制品见 [#495 交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/495)。[上轮基线](../history/MAINTENANCE_ARCHIVE.md)。
 
 ## 当前风险与下一阶段
 

@@ -11,9 +11,10 @@
 | 上游清单 `roster.json` | 用[原始输入重建](../project/SHIFT_HANDOFF.md#从原件核对两包)。分包练习的清单 SHA-256 为 `af52d636d96ed2d69b92e0aedb966a98066d72d92338cdd5f4b80973330f5830`。其他输入须另取可信指纹。 |
 | `runproof-coverage-*.json` | 另需上游清单、每个交接包和对应指纹。按页面提供的顺序运行 `demo.shift reconcile` 并带上 `--verify`。核对 `record_matches`、`covered`、`missing` 和 `pending`。[同版本替换、未知缺件和修订](../../ci/test_shift_roster.py)。 |
 | `runproof-audit-*.json` | 另需交接包和两枚指纹。[复核补查](../project/SHIFT_HANDOFF.md#用命令行核对补查)用同一模式和 `--verify`。十笔练习包 SHA-256 为 `280752750139697978b673b0aa4ef2dc069e1739725ef93310709de39ec1925b`。[单份差额、三件排列与预算上限](../../ci/test_shift_followup.py)。 |
-| 本机原始核验 | `.local/rpf-606/` 下先看 `delivery.json`。核对 99 份上游原件与同额替换见 `phase8/retained-03158bfaa27a24e3e023d83d96f384fc8a30747d.json`，逐轮与整次计时见 `phase1/benchmark.json`。SDK 原始对照见 `phase3/check2/sdk-verified.json`。 |
-| 本机交接与失败对照 | 同目录的 `phase7/import-verified/` 和 `phase7/follow-verified/` 保留两种语言的操作记录与下载件。独立目录 33 条命令见 `phase8/standalone/commands.json`，手册命令见 `phase6/checked-commands.json`。一次 Edge 退出超时保留在 `phase5/checkout-integrated.log`，对照 `checkout-first-alone.log`、`checkout-integrated-recheck.log`。 |
+| 本机原始核验 | `.local/rpf-606/` 下先看 `delivery.json`。核对 99 份上游原件与同额替换见 `phase8/retained-d2fa144edaac4fb4212ba36dc4aa21b9e7163131.json`，逐轮与整次计时见 `phase1/benchmark.json`。SDK 与普通 Python 的 12 次对照见 `phase9/sdk-confirm/receipt.json`。 |
+| 本机交接与失败对照 | 同目录的 `phase7/import-verified/` 和 `phase7/follow-verified/` 保留两种语言的操作记录与下载件。独立目录 33 条命令见 `phase8/complete/commands.json`，手册命令见 `phase6/checked-commands.json`。一次 Edge 退出超时保留在 `phase5/checkout-integrated.log`，对照 `checkout-first-alone.log`、`checkout-integrated-recheck.log`。 |
 | 本机混合测试 | `phase9/nearby-all.py` 使用固定种子 606 生成 650 组。对照 `phase9/mixed-all.json` 和 `phase9/mixed-delivered.json`。两条失败用例见 `phase9/control-extra.log`，修复后见 `phase9/inquiry-fixed.log`。`phase9/held-ui/browser.json` 记录同号的 45 元与 5 元回执、重复行和登记指纹差异。 |
+| 本机焦点与原字段 | 650 组中的末例保存在 `phase9/mixed-delivered.json`。同一组 40 元与 5 元的回执，比较 `phase9/gap-control/`、`phase9/gap-web/`、`phase9/gap-delivered/` 下的 `jump.png` 和 `browser.json`。分别为修改前、修改后英文与中文视口。汇总指纹见 `local-acceptance.json`。 |
 
 ## 多笔交接与答卷
 
