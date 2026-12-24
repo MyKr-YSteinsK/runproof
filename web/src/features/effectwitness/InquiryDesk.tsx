@@ -1,0 +1,180 @@
+import { useEffect, useRef, useState } from "react";
+import { InquiryEvidence } from "./InquiryEvidence";
+import { endpoint, inputFor, pinPattern, verifiedResult, type FileMode, type Label, type Verified } from "./inquiryTicket";
+import "./inquiry.css";
+
+const options = [
+  ["wrong", "同额错单", "Same amount, other request"], ["missing", "缺原件，可补件", "Missing original"],
+  ["reused", "回执号被共用", "Reused reference"], ["success", "已记账", "Refund booked"],
+  ["rollback", "明确回滚", "Rollback"], ["conflict", "回滚与回执冲突", "Conflicting evidence"],
+  ["multiple", "一单两张回执", "Two receipts"], ["copies", "相同副本", "Identical copies"],
+  ["outage", "暂时不可读", "Readback failed"], ["wrong_state", "查错业务对象", "Wrong state"],
+  ["later", "保存后被覆盖", "Newer version"], ["config_conflict", "配置证据冲突", "Conflicting save"],
+  ["config", "配置已保存", "Saved configuration"], ["config_rollback", "配置回滚", "Save rolled back"],
+  ["config_gap", "版本不一致", "Version mismatch"], ["unknown", "缺事务结果", "Unknown transaction"],
+  ["replacement", "换过导出", "Different export"], ["restored", "原件已补齐", "Recovered original"],
+  ["no_receipt", "回执列表为空", "Empty list"], ["no_index", "回执目录不可用", "Index unavailable"],
+  ["wrong_value", "金额不同", "Wrong amount"], ["mixed", "混合回执", "Mixed receipts"],
+];
+
+function problem(error: unknown, l: Label) {
+  const reason = error instanceof Error ? error.message : "";
+  if (reason === "WRONG_FILE" || reason === "NOT_THE_ORIGINAL")
+    return l("指纹不一致。请找回登记的原始文件。", "Digest mismatch. Recover the registered file.");
+  if (reason === "FILE_SIZE") return l("文件为空或超过大小限制。", "Empty or oversized file.");
+  if (["DIFFERENT_REQUEST", "REPLACED_PIN", "REMOVED_ROWS", "ORIGIN_CHANGED", "REPLACED_TRANSACTION"].includes(reason))
+    return l("新材料与原请求或既有证据冲突。请保留两份材料，转人工。", "Conflicting evidence. Keep both sources for human review.");
+  if (reason === "UNAVAILABLE" || (error instanceof Error && error.name === "AbortError"))
+    return l("本机核验器不可用。请确认从源码启动了本地工作台。", "Local verifier unavailable. Start the checkout workbench.");
+  return l("核验未通过。请检查材料类型、原始文件和指纹。", "Check the input type, original file and digest.");
+}
+
+export function InquiryDesk({ label: l }: { label: Label }) {
+  const [opened, setOpened] = useState(false);
+  const [value, setValue] = useState<Verified | null>(null);
+  const [group, setGroup] = useState("primary");
+  const [example, setExample] = useState("wrong");
+  const [loading, setLoading] = useState(false);
+  const [alert, setAlert] = useState("");
+  const [mode, setMode] = useState<FileMode>("check");
+  const [pin, setPin] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const task = useRef<AbortController | null>(null);
+  const area = useRef<HTMLElement>(null);
+  const entry = useRef<HTMLButtonElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const addition = mode === "restore" || mode === "supplement";
+  const current = value?.entries.at(-1);
+  const registered = current?.source.original_sha256;
+  const expected = mode === "restore" ? registered ?? "" : pin;
+  useEffect(() => () => task.current?.abort(), []);
+
+  function cancel() {
+    task.current?.abort();
+    task.current = null;
+    setLoading(false);
+    setAlert("");
+  }
+
+  function clearForm() {
+    setFile(null);
+    setPin("");
+    if (fileInput.current) fileInput.current.value = "";
+    setMode("check");
+  }
+
+  async function check(build: () => Promise<Record<string, unknown>>, keep = false) {
+    cancel();
+    if (!keep) setValue(null);
+    const active = new AbortController();
+    task.current = active;
+    setLoading(true);
+    const timer = window.setTimeout(() => active.abort(), 10000);
+    try {
+      const body = await build();
+      if (task.current !== active) return;
+      const response = await fetch(endpoint, { method: "POST", signal: active.signal,
+        cache: "no-store", credentials: "omit", redirect: "error", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body) });
+      if (!response.ok) throw Error("UNAVAILABLE");
+      const verified = await verifiedResult(await response.json(), body.op === "check" ? String(body.pin) : undefined);
+      if (body.op === "recorded" && (verified.study?.group !== body.group || verified.study?.case !== body.case))
+        throw Error("INVALID_RESPONSE");
+      if (body.op === "source" && verified.entries.at(-1)?.report.source_sha256 !== body.pin)
+        throw Error("WRONG_FILE");
+      if (task.current === active) {
+        clearForm();
+        setValue(verified);
+      }
+    } catch (err) {
+      if (task.current === active) setAlert(problem(err, l) + (keep
+        ? l(" 下方仍是补件前的判断。", " The previous decision is still shown.") : ""));
+    } finally {
+      window.clearTimeout(timer);
+      if (task.current === active) setLoading(false);
+    }
+  }
+
+  function replay(name: string, study: string) {
+    setGroup(study);
+    setExample(name);
+    clearForm();
+    void check(async () => ({ op: "recorded", case: name, group: study }));
+  }
+
+  function launch() {
+    if (opened) {
+      cancel();
+      setValue(null);
+      clearForm();
+      setOpened(false);
+      entry.current?.focus();
+      return;
+    }
+    setOpened(true);
+    replay("wrong", "primary");
+    requestAnimationFrame(() => {
+      area.current?.focus({ preventScroll: true });
+      area.current?.scrollIntoView({ block: "start" });
+    });
+  }
+
+  return <>
+    <div className="iq-launch">
+      <button type="button" ref={entry} onClick={launch} aria-expanded={opened} aria-controls="iq-desk">
+        {opened ? l("关闭调查", "Close desk") : l("调查一笔退款", "Investigate a refund")} <span aria-hidden="true">{opened ? "×" : "→"}</span>
+      </button>
+      <span>{l("openJiuwen × DeepSeek 实测回放 · 可查新文件 · 本机只读", "Recorded openJiuwen × DeepSeek · Check local files · Read-only")}</span>
+    </div>
+    {opened && <section className="iq-desk" id="iq-desk" ref={area} tabIndex={-1} aria-labelledby="iq-heading">
+      <div className="iq-head">
+        <h2 id="iq-heading">{l("超时调查单", "Timeout investigation")}</h2>
+        <span>{l("合成数据 · 无新模型调用", "Synthetic data · No new API calls")}</span>
+      </div>
+      <div className="iq-filter">
+        <label>{l("实测样本", "Recorded case")}
+          <select value={example} onChange={e => replay(e.target.value, group)}>
+            {options.map(([key, zh, en]) => <option value={key} key={key}>{l(zh, en)}</option>)}
+          </select></label>
+        <label>{l("对照组", "Study arm")}
+          <select value={group} onChange={e => replay(example, e.target.value)}>
+            <option value="primary">{l("首轮 · 第一组", "First study · A")}</option>
+            <option value="holdout">{l("首轮 · 留出组", "First study · B")}</option>
+            <option value="original">{l("同题 · 原始输入", "Matched · Original")}</option>
+            <option value="indexed">{l("同题 · 归属索引", "Matched · Row index")}</option>
+          </select></label>
+        <button type="button" onClick={() => replay(example, group)}>{l("重看样本", "Replay sample")}</button>
+      </div>
+      <details className="iq-import">
+        <summary>{l("打开本机工单、查新材料或补件", "Open a ticket, inspect a source or add evidence")}</summary>
+        <p>{l("只选脱敏的 RunProof 合成 JSON。文件发往本机核验器。工单上限 256 KiB，其他文件 64 KiB。", "Use sanitized RunProof JSON. Local verifier only. Tickets up to 256 KiB, other files 64 KiB.")}</p>
+        <label>{l("文件用途", "Use file as")}
+          <select value={mode} onChange={e => { cancel(); clearForm(); setMode(e.target.value as FileMode); }}>
+            <option value="check">{l("复算工单", "Recheck ticket")}</option>
+            <option value="source">{l("按需规则查新材料", "New adaptive inquiry")}</option>
+            {registered && <option value="restore">{l("补回指定的原件", "Recover pinned original")}</option>}
+            {current && !current.origin && <option value="supplement">{l("同笔请求补充读回", "Additional readback")}</option>}
+          </select></label>
+        <label>{l("选择文件", "Choose file")}
+          <input ref={fileInput} type="file" accept=".json" onChange={e => { cancel(); setFile(e.target.files?.[0] ?? null); }} /></label>
+        <label>{l("另行保留的 SHA-256", "Independently saved SHA-256")}
+          <input type="text" value={expected} readOnly={mode === "restore"} spellCheck={false}
+            onChange={e => { cancel(); setPin(e.target.value.trim().toLowerCase()); }} /></label>
+        <button type="button" disabled={loading || !file || !pinPattern.test(expected) || (addition && !value)}
+          onClick={() => file && void check(() => inputFor(file, expected, mode, value), addition)}>
+          {l("核验选中文件", "Verify selected file")}</button>
+      </details>
+      {value?.study?.case === "missing" && <div className="iq-example">
+        {(["replacement", "restored"] as const).map(variant =>
+          <button type="button" key={variant} disabled={loading} onClick={() => void check(async () => ({
+            op: "example_original", ticket: value.ticket, ticket_pin: value.pin, group, variant }), true)}>
+            {variant === "restored" ? l("补回登记原件", "Restore original") : l("试用另一份导出", "Try a re-export")}</button>)}
+      </div>}
+      <div role="status">{loading ? l("正在本机复算证据…", "Rechecking locally…") :
+        value && !value.study ? l("当前显示本机文件或补件后的判断。", "Showing a local file or revised decision.") : null}</div>
+      {alert && <p role="alert">{alert}</p>}
+      {value && <InquiryEvidence key={value.pin} data={value} label={l} />}
+      <button type="button" className="iq-close" onClick={launch}>{l("关闭并返回入口", "Close and return")}</button>
+    </section>}
+  </>;
+}

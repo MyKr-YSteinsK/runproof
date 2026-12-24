@@ -156,6 +156,28 @@ const uploadHeaders = {
   Origin: "http://127.0.0.1:4187", "Content-Type": "application/json", "Content-Length": submission.length,
 };
 
+test("inquiry verification is isolated, local and bounded", async t => {
+  const calls = [];
+  const server = serverModule.createServer(new Map(), "c".repeat(64), () => assert.fail("wrong verifier"),
+    undefined, async body => {
+      calls.push(body);
+      return Buffer.from('{"status":"RECOMPUTED"}');
+    });
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const route = "/effectwitness-product-api/inquiry/verify";
+  const post = (body, headers) => send(server, route, { method: "POST", body,
+    headers: { ...uploadHeaders, "Content-Length": body.length, ...headers } });
+  assert.equal((await post(submission, { Origin: "https://example.invalid" })).status, 403);
+  assert.equal((await post(Buffer.alloc(540001))).status, 413);
+  assert.equal((await send(server, route)).status, 405);
+  assert.deepEqual(calls, []);
+  const valid = Buffer.from(JSON.stringify({ op: "recorded", case: "missing", group: "primary" }));
+  assert.equal((await post(valid)).status, 200);
+  assert.deepEqual(calls, [valid]);
+});
+
 test("the proxy uses the configured loopback gateway port", async t => {
   const token = "b".repeat(64);
   for (const bad of ["0", "65536", "localhost", "8780.0"]) {

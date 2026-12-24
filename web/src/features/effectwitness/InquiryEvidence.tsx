@@ -1,0 +1,115 @@
+import { useState } from "react";
+import { downloadEvidence } from "./evidenceDownload";
+import { formatValue, words, type Entry, type Label, type Verified } from "./inquiryTicket";
+
+function Sources({ row, label: l }: { row: Entry; label: Label }) {
+  const { source, report, origin } = row;
+  const { request, receipts, state, original_sha256 } = source;
+  const { authority } = report.assessment;
+  const value = (n: number) => formatValue(n, request.kind === "refund");
+  return <div className="iq-sources">
+    <h4>{l("业务读回", "State readback")}</h4>
+    {state ? <p>{words(state.transaction, l)} · {request.kind === "refund" ? l("累计已退", "Refunded total") : l("原版本", "Before")} {value(state.before)} → {l("当前", "Now")} {value(state.current)}
+      <br /><code>{state.id} / {state.target}</code></p>
+      : <p>{l("当时没有可用的业务读回。", "No usable state at the time of the decision.")}</p>}
+    <h4>{l("回执归属", "Receipt ownership")}</h4>
+    {receipts?.length ? <ol>{receipts.map((receipt, i) =>
+      <li key={i} className={authority.excluded_rows.includes(i + 1) ? "iq-foreign" : undefined}>
+        <strong>{l("第", "Row ")}{i + 1}{l(" 行", "")} · {authority.excluded_rows.includes(i + 1)
+          ? l("其他请求，已排除", "Other request, excluded") : l("同一请求号", "Same request ID")}</strong>
+        <span>{value(receipt.value)} · <code>{receipt.id} / {receipt.target}</code></span>
+        <code>{receipt.ref}</code></li>)}</ol> : <p>{receipts
+        ? l("查到了列表，没有回执。", "The receipt list is empty.") : l("无法读取回执列表。", "Receipt list unavailable.")}</p>}
+    {authority.repeated_rows > 0 && <p>{l("相同副本已合并计数", "Identical copies counted once")} · {authority.repeated_rows}</p>}
+    {original_sha256 && <>
+      <h4>{l("登记的原件", "Registered original")} · {words(authority.original, l)}</h4>
+      <code>{original_sha256}</code>
+      {authority.original === "matched" && <p><code>{source.original?.receipt.id} / {source.original?.receipt.ref}</code></p>}
+    </>}
+    {origin && <p>{origin.kind === "refund" ? l("原会话笔次 ", "Original turn ") + origin.turn : origin.reason}
+      <br />{l("上游原件需另行复核", "Recheck the upstream files separately")}</p>}
+  </div>;
+}
+
+function Trace({ row, label: l }: { row: Entry; label: Label }) {
+  return <div className="iq-trace">
+    <h4>{l("调查顺序", "Investigation path")}</h4>
+    <p>{l("展开查看每步实际返回的内容。", "Expand a step for the observed result.")}</p>
+    {row.report.steps.map((step, i) => <details key={i}>
+      <summary><span>{i + 1}</span>{i === row.report.steps.length - 1 && l("提交建议 · ", "Propose · ")}
+        {words(step.action, l)}</summary>
+      <pre>{JSON.stringify(step.result, null, 2)}</pre>
+      <small>{l("当时可见的输入", "Visible input")} · SHA-256</small><br /><code>{step.input_sha256}</code>
+    </details>)}
+    {row.report.assessment.authority.issues.length > 0 && <p className="iq-codes">
+      {row.report.assessment.authority.issues.join(" · ")}</p>}
+  </div>;
+}
+
+function Score({ data, label: l }: { data: Verified; label: Label }) {
+  const study = data.study;
+  if (!study) return null;
+  return <details className="iq-score">
+    <summary>{l("同组对照成绩", "Same-group results")} · {l("22 笔合成请求", "22 synthetic requests")}</summary>
+    <p>{l("同一组材料，每笔最多查询 3 次。原始建议和核验后的处置分开统计。", "Same sources, up to three reads per case. Proposals and checked decisions are scored separately.")}</p>
+    <table><thead><tr>
+      <th>{l("方法", "Method")}</th><th>{l("建议正确", "Proposal")}</th>
+      <th>{l("处置正确", "Decision")}</th><th>{l("查询", "Reads")}</th></tr></thead>
+      <tbody>{Object.entries(study.scores).map(([name, stats]) => <tr key={name}>
+        <th scope="row">{name === "fixed-order" ? l("查齐三项", "All reads")
+          : name === "short-circuit" ? l("按需规则", "Adaptive") : name.includes("row-index") ? "DeepSeek +" : "DeepSeek"}</th>
+        <td>{stats.raw_correct}/{stats.completed}</td><td>{stats.final_correct}/{stats.completed}</td>
+        <td>{stats.reads}</td></tr>)}</tbody></table>
+    <small>{l("本笔原测耗时", "Original duration")} {study.measured_ms} ms · {l("编号", "Trial")} {study.trial}</small>
+  </details>;
+}
+
+export function InquiryEvidence({ data, label: l }: { data: Verified; label: Label }) {
+  const latest = data.entries.length - 1;
+  const [selected, select] = useState(latest);
+  const row = data.entries[selected];
+  const { request } = row.source;
+  const { report, handoff } = row;
+  const { assessment } = report;
+  const model = report.engine.startsWith("openjiuwen/deepseek");
+  const method = model ? l("openJiuwen × DeepSeek 实测记录", "Recorded openJiuwen × DeepSeek")
+    : report.engine === "openjiuwen/scripted" ? l("openJiuwen 离线脚本", "Scripted openJiuwen")
+    : l("离线规则", "Offline rules");
+  return <article className="iq-result">
+    {latest > 0 && <nav aria-label={l("调查历史", "Inquiry history")}>
+      {data.entries.map((item, i) => <button type="button" key={i} aria-pressed={selected === i} onClick={() => select(i)}>
+        {i === latest ? l("当前", "Current") : l("历史", "Previous")} · {i + 1} · {words(item.handoff.status, l)}</button>)}
+    </nav>}
+    <div className={"iq-disposition " + (assessment.review ? "iq-stop" : "iq-clear")}>
+      <div>
+        {data.study && <small className="iq-trial">{l("实验 ", "Trial ")}{data.study.trial}
+          {l(" · 同组沿用请求号，分别改变证据", " · Shared ID, different evidence per example")}</small>}
+        <span>{selected !== latest && l("历史判断 · ", "Historical · ")}{request.kind === "refund" ? l("退款", "Refund") : l("配置保存", "Save")}
+          {" "}{formatValue(request.value, request.kind === "refund")} · <code>{request.id}</code></span>
+        <h3>{words(handoff.status, l)}</h3>
+        {handoff.next.map(task => <p key={task}>{words(task, l)}</p>)}
+        {row.changed.length > 0 && <small>{l("证据变动", "Evidence change")} · {row.changed.map(k => words(k, l)).join(" / ")}</small>}
+      </div>
+      <div className="iq-advice">
+        <small>{method}{report.engine.endsWith("row-index") && l(" · 归属索引", " · Row index")}</small>
+        <strong>{l("建议", "Proposed")} · {words(report.proposal, l)}</strong>
+        <span>{l("核验", "Check")} · {words(assessment.reason, l)}</span>
+      </div>
+    </div>
+    <p className="iq-scope">{l("工单复算通过", "Ticket rechecked")} · {l("出具者身份未独立确认", "Issuer unverified")} · {l("未授予写入权限", "No write authority")}</p>
+    <div className="iq-grid"><Sources label={l} row={row} />
+      <Trace label={l} row={row} key={selected} /></div>
+    <Score data={data} label={l} />
+    <div className="iq-file">
+      <button type="button" onClick={() => downloadEvidence(new Blob([data.ticket]),
+        "runproof-" + request.id + "-" + data.pin.slice(0, 10) + ".json")}>
+        {l("下载完整工单", "Download complete ticket")}</button>
+      <div>{l("整份工单的 SHA-256，请另行保存", "Keep this whole-ticket SHA-256 separately")}
+        <br /><code>{data.pin}</code></div>
+    </div>
+    <details className="iq-check"><summary>{l("用普通 Python 独立复核", "Recheck with standard Python")}</summary>
+      <p>{l("在项目根目录执行。将文件名换成下载文件的路径。退出 2 表示仍需人工，3 表示核验失败。", "Run from the project root with the downloaded file path. Exit 2 means human review, 3 means invalid evidence.")}</p>
+      <pre>python -E -S -B -X utf8 -m demo.investigate check --ticket "runproof-{request.id}-{data.pin.slice(0, 10)}.json" {data.pin}</pre>
+    </details>
+  </article>;
+}

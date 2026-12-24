@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { navigate } from "../../app/navigation";
 import { AgentEntry } from "./AgentEntry";
+import { InquiryDesk } from "./InquiryDesk";
+
+declare const __RPF_INQUIRY__: boolean;
 import { AppShell } from "../../components/AppShell";
 import { useI18n, type Locale } from "../../i18n";
 import { ConfigSaveVerification } from "./ConfigSaveVerification";
@@ -1549,6 +1552,8 @@ export function CompetitionAgentPage({ search }: { search: string }) {
           notice: !!notice || !!visibleSubmission, lookup: !!lookupNotice, ready: startAllowed, capability: cap,
         }} />
       </div>
+      {typeof __RPF_INQUIRY__ !== "undefined" && __RPF_INQUIRY__ && !submissionPhase && !recovery
+        && !lookingUp && (!session || !explicitLookup) && <InquiryDesk label={l} />}
       <nav className="ca-paths" aria-label={l("从这里开始", "Start here")}>
         {!submissionPhase && <a href={compareReplies} rel="noreferrer">
           <strong>{l("核对五份回复", "Check five replies")}</strong>
@@ -1620,6 +1625,7 @@ export function CompetitionAgentPage({ search }: { search: string }) {
     </section>
     {session && <section className="ca-panel" aria-labelledby="ca-evidence">
       <h2 id="ca-evidence" tabIndex={-1}>{l("调查与证据", "Investigation and evidence")}</h2>
+      {!explicitLookup && <p>{l("本目录最近一次本地实验", "Latest local experiment in this directory")} · <code>{session.session_id}</code></p>}
       {/* Keep both targets above every block that grows during an asynchronous read. */}
       <div className="ca-downloads">
         <div>

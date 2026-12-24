@@ -10,6 +10,8 @@ const origin = "http://127.0.0.1:4187";
 const prefix = "/effectwitness-product-api";
 const configSavePath = "/config-save/verify";
 const configSaveLimit = 90000;
+const inquiryPath = "/inquiry/verify";
+const inquiryLimit = 540000;
 const pages = new Set(["/", "/effectwitness/workbench", "/effectwitness/recorded", "/effectwitness/live-local",
   "/effectwitness/agent", "/overview", "/agents", "/runs", "/evaluations", "/failures", "/regressions",
   "/release-decisions", "/failure-intelligence", "/statistical-evaluations", "/statistical-comparisons", "/comparisons"]);
@@ -99,18 +101,29 @@ function gateway(route, method, token, body, port) {
   });
 }
 
-function configSaveVerifier(python, cwd) {
+function offlineVerifier(python, cwd, moduleName, maxBuffer) {
   if (!path.isAbsolute(python)) throw Error("ABSOLUTE_PYTHON_REQUIRED");
   return (body, signal) => new Promise((resolve, reject) => {
-    const child = execFile(python, ["-E", "-S", "-B", "-X", "utf8", "-m", "integrations.config_center.web_verify"],
-      { cwd, encoding: "buffer", maxBuffer: 16 * 1024, timeout: 5000, signal, windowsHide: true },
+    const env = Object.fromEntries(["SystemRoot", "WINDIR", "TEMP", "TMP", "PATH", "LANG"].flatMap(key =>
+      process.env[key] ? [[key, process.env[key]]] : []));
+    const child = execFile(python, ["-E", "-S", "-B", "-X", "utf8", "-m", moduleName],
+      { cwd, env, encoding: "buffer", maxBuffer, timeout: 7500, signal, windowsHide: true },
       (error, stdout) => error ? reject(error) : resolve(stdout));
     child.stdin.on("error", () => {}); // Process failure is reported by execFile.
     child.stdin.end(body);
   });
 }
 
-function createServer(site, token, verifyConfigSave, configuredPort = process.env.RPF100_GATEWAY_PORT ?? "8780") {
+function configSaveVerifier(python, cwd) {
+  return offlineVerifier(python, cwd, "integrations.config_center.web_verify", 16 * 1024);
+}
+
+function inquiryVerifier(python, cwd) {
+  return offlineVerifier(python, cwd, "integrations.openjiuwen.inquiry.web_verify", 512 * 1024);
+}
+
+function createServer(site, token, verifyConfigSave, configuredPort = process.env.RPF100_GATEWAY_PORT ?? "8780",
+  verifyInquiry) {
   if (!/^[a-f0-9]{64}$/.test(token || "")) throw Error("GATEWAY_TOKEN_REQUIRED");
   if (!/^[1-9][0-9]{0,4}$/.test(configuredPort) || Number(configuredPort) > 65535) {
     throw Error("GATEWAY_PORT_INVALID");
@@ -138,12 +151,13 @@ function createServer(site, token, verifyConfigSave, configuredPort = process.en
       const suffix = route.slice(prefix.length);
       const read = /^(?:\/capability|\/(?:session|witness|investigation)\/[a-f0-9]{32}|\/request\/[A-Za-z0-9_-]{8,80})$/.test(suffix);
       const configSave = suffix === configSavePath;
-      const submit = suffix === "/session" || configSave;
+      const inquiry = suffix === inquiryPath;
+      const submit = suffix === "/session" || configSave || inquiry;
       if (query !== undefined || (!read && !submit)) return error(res, 404, "NOT_FOUND");
       if (!(get && read) && !(post && submit)) return error(res, 405, "METHOD_REJECTED");
       if (post && requestOrigin !== origin) return error(res, 403, "ORIGIN_REJECTED");
-      const digits = configSave ? /^[1-9][0-9]{0,4}$/ : /^[1-9][0-9]{0,3}$/;
-      const limit = configSave ? configSaveLimit : 4096;
+      const digits = inquiry ? /^[1-9][0-9]{0,5}$/ : configSave ? /^[1-9][0-9]{0,4}$/ : /^[1-9][0-9]{0,3}$/;
+      const limit = inquiry ? inquiryLimit : configSave ? configSaveLimit : 4096;
       if (transfer || (post
         ? single(req, "content-type") !== "application/json" || !digits.test(length || "")
         : length !== undefined && length !== "0")) return error(res, 400, "INVALID_BODY");
@@ -151,15 +165,16 @@ function createServer(site, token, verifyConfigSave, configuredPort = process.en
       try {
         const body = post ? await readBounded(req, limit) : undefined;
         if (post && body.length !== Number(length)) return error(res, 400, "INVALID_BODY");
-        if (configSave) {
-          if (!verifyConfigSave || activeVerifications >= 2) return error(res, 503, "VERIFIER_UNAVAILABLE");
+        if (configSave || inquiry) {
+          const verify = inquiry ? verifyInquiry : verifyConfigSave;
+          if (!verify || activeVerifications >= 2) return error(res, 503, "VERIFIER_UNAVAILABLE");
           if (res.destroyed) return;
           const controller = new AbortController();
           const abortVerification = () => controller.abort();
           res.once("close", abortVerification);
           activeVerifications++;
           try {
-            const bytes = await verifyConfigSave(body, controller.signal);
+            const bytes = await verify(body, controller.signal);
             if (!res.destroyed) reply(res, 200, bytes, { "Content-Type": "application/json" });
           } finally {
             activeVerifications--;
@@ -199,4 +214,4 @@ if (require.main === module) {
     .listen({ host: "127.0.0.1", port: 4187, exclusive: true });
 }
 
-module.exports = { configSaveVerifier, createServer, loadSite };
+module.exports = { configSaveVerifier, inquiryVerifier, createServer, loadSite };
