@@ -129,8 +129,19 @@ class Review(unittest.TestCase):
         batch, _ = shift.send([ticket.issue(src)])
         result = rollback.audit(batch, digest(batch["register"]))
         self.assertEqual(result["matched_flags"], 0)
+        self.assertEqual(result["partial_flags"], 1)
+        self.assertEqual(result["rows"][0]["check"]["missed"], ["RECEIPT_MISMATCH"])
+        self.assertEqual(result["rows"][0]["check"]["uncited"], ["1.1.request"])
         self.assertIn("MISSING_FINDING", result["rows"][0]["check"]["errors"])
         self.assertFalse(result["writes_authorized"])
+
+    def test_assistant_must_not_treat_unknown_as_an_opposing_transaction(self):
+        batch, _ = shift.send([ticket.issue(sample(case, 28)) for case in ("conflict", "unknown")])
+        result = rollback.audit(batch, digest(batch["register"]))
+        row, = result["rows"]
+        self.assertEqual(row["suggestion"]["findings"], ["ROLLBACK_CONFLICT"])
+        self.assertEqual(row["check"]["missed"], ["NO_CLOSURE"])
+        self.assertEqual(row["check"]["errors"], ["MISSING_FINDING"])
 
     def test_worker_refuses_wrong_tool_or_feedback(self):
         class Fake:

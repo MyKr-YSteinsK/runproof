@@ -12,8 +12,13 @@
 .iq-head h2,.iq-desk h3,.iq-desk p{margin:0}
 .iq-head h2{font-size:22px}
 /* Avoid exposing unrelated session exports next to an example ticket. Closing restores the same session. */
-.competition-agent:has(#iq-desk) > :not(.ca-hero),
-.ca-hero:has(#iq-desk) :is(.ca-guide,.ca-paths){display:none}
+.competition-agent:has(.iq-desk) > :not(.ca-hero),
+.ca-hero:has(.iq-desk) :is(.ca-guide,.ca-paths){display:none}
+.iq-launch .sh-launch{background:#133e48;color:#defcf4;border-color:#80dbc7}
+.iq-launch .sh-launch:hover{background:#246060}
+.iq-launch .sh-independent{font-size:15px;background:transparent;color:#beeee4;border-color:#729d9e}
+.iq-launch .sh-independent:hover{background:#246060}
+.iq-desk.sh-direct{display:contents}
 .iq-trial{display:block;margin-bottom:4px}
 .iq-head span,.iq-desk small,.iq-desk .iq-scope,.iq-codes,.iq-trace>p{font-size:14px;color:#455e65}
 .iq-filter{margin:16px 0 10px;align-items:flex-end}

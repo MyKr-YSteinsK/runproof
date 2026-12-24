@@ -40,6 +40,9 @@ def recorded(doc):
 def investigate(doc):
     need(type(doc) is dict, "OBJECT")
     op = doc.get("op")
+    if type(op) is str and op.startswith("shift_"):
+        from . import shift_web
+        return shift_web.handle(doc)
     meta = None
     if op == "recorded":
         packet, meta = recorded(doc)
@@ -77,6 +80,7 @@ def handle(raw):
     try:
         need(len(raw) <= MAX_REQUEST, "REQUEST_TOO_LARGE")
         result = investigate(strict(raw))
+        need(len(canonical(result)) <= 512 * 1024, "RESPONSE_TOO_LARGE")
     except (ValueError, KeyError, TypeError, AttributeError, IndexError, OSError, RecursionError, OverflowError) as exc:
         reason = str(exc) if isinstance(exc, ValueError) and re.fullmatch(r"[A-Z_]{3,60}", str(exc)) else "UNREADABLE"
         result = {"status": "REJECTED", "reason": reason, "writes_authorized": False}

@@ -96,7 +96,9 @@ def assess(case, answer):
     positions = {p for x in case["findings"] for p in x["at"]} | set(case["support"])
     errors += difference(answer["findings"], issues, "FINDING")
     errors += difference(answer["citations"], positions, "CITATION")
-    return {"case": name(case), "matched": not errors, "errors": errors}
+    return {"case": name(case), "matched": not errors, "errors": errors,
+            "missed": sorted(issues.difference(answer["findings"])),
+            "uncited": sorted(positions.difference(answer["citations"]))}
 
 
 def grade(batch, register_pin, reply):

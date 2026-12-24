@@ -91,12 +91,41 @@ class Disagreement(unittest.TestCase):
         first["original"]["export"] = "REPLACEMENT"
         self.assertNotIn("REUSED_RECEIPT", codes(summarize(ticket.issue(first), ticket.issue(other))[1]))
 
+    def test_maximal_duplicate_set_retains_every_row_but_requires_one_conflicting_pair(self):
+        packets = []
+        for seed in range(shift.MAX_FILES):
+            src = sample("success", seed)
+            src["receipts"] = [src["receipts"][0] | {"ref": "T-SHARED"} for _ in range(12)]
+            packets.append(ticket.issue(src))
+        batch, _ = shift.send(packets)
+        self.assertEqual(batch["packets"], packets)
+        for slot, case in enumerate(batch["report"]["cases"], 1):
+            self.assertEqual(codes(case), {"REUSED_RECEIPT"})
+            points = case["findings"][0]["at"]
+            self.assertEqual(len(points), 2)
+            self.assertIn(f"{slot}.1.row1", points)
+
     def test_foreign_row_can_disprove_another_tickets_rollback(self):
         src = sample("success", 12)
         src["receipts"].append(sample("success", 321)["receipts"][0])
         held, ok = summarize(ticket.issue(src), make("rollback"))
         self.assertEqual(held["findings"], [{"code": "ROLLBACK_CONFLICT", "at": ["2.1.state", "1.1.row2"]}])
         self.assertEqual(ok["status"], "ledger_confirmed")
+
+    def test_misfiled_state_can_dispute_but_never_establish_the_result(self):
+        other = sample("success", 23)
+        other["state"] = sample("rollback", 17)["state"]
+        misplaced = ticket.issue(other)
+        result = summarize(make("success", 17), misplaced)
+        self.assertEqual(result[0]["findings"], [{"code": "MISFILED_STATE", "at": ["1.1.state", "2.1.state"]}])
+        self.assertIn("WRONG_STATE", codes(result[1]))
+        self.assertEqual(codes(summarize(make("outage", 17), misplaced)[0]), {"NO_READBACK"})
+        self.assertEqual(summarize(make("rollback", 17), misplaced)[-1]["status"], "no_effect")
+
+    def test_unknown_is_only_a_gap_not_a_conflicting_transaction(self):
+        for name in ("success", "rollback"):
+            result, = summarize(make(name), make("unknown"))
+            self.assertEqual(codes(result), {"NO_CLOSURE"})
 
     def test_different_refs_and_pins_are_not_silent_replacements(self):
         src = sample("restored", 321)

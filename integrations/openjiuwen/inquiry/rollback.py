@@ -18,12 +18,14 @@ def observations(sheet, case):
         if state and all(state[k] == facts[stem + "request"][k] for k in ("id", "target")):
             states[stem + "state"] = state["transaction"]
     if ROWS in reads(states):
+        seen = set()
         for at, value in facts.items():
             stem, key = at.rsplit(".", 1)
             if facts[stem + ".request"]["kind"] != request["kind"]:
                 continue
             row = value if key.startswith("row") else value.get("row") if key == "original" else None
-            if row and row["id"] == request["id"]:
+            if row and row["id"] == request["id"] and (key == "original" or (stem, digest(row)) not in seen):
+                seen.add((stem, digest(row)))
                 rows[at] = "same_request"
     return {STATES: states, ROWS: rows}
 
@@ -36,7 +38,7 @@ def suggest(case_id, states, rows):
     if "rolled_back" not in states.values() or not rows:
         return None
     issues = ["ROLLBACK_CONFLICT"]
-    if len(set(states.values())) > 1:
+    if "committed" in states.values():
         issues.append("TRANSACTION_CONFLICT")
     return {"case": case_id, "status": "manual_review", "findings": issues,
             "citations": sorted([*states, *rows])}
@@ -69,6 +71,7 @@ def audit(batch, register_pin, bridge=None):
         rows.append({"case": key, "tools": reads(data[STATES]), "suggestion": answer, "check": check})
     return {"batch_sha256": sheet["batch_sha256"], "engine": "openjiuwen/tools" if bridge else "offline-rule",
             "rows": rows, "matched_flags": sum(bool(r["check"] and r["check"]["matched"]) for r in rows),
+            "partial_flags": sum(bool(r["check"] and not r["check"]["matched"]) for r in rows),
             "abstentions": sum(r["check"] is None for r in rows), "pending": batch["report"]["pending"],
             "missing": sheet["missing"], "provider_requests": 0, "writes_authorized": False}
 

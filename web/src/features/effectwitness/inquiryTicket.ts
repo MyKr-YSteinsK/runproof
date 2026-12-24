@@ -9,7 +9,7 @@ export type Entry = {
     state: null | { id: string; target: string; before: number; current: number; transaction: string };
     receipts: null | { id: string; target: string; value: number; ref: string }[];
     original_sha256: string | null;
-    original: { receipt: { ref: string; id: string } } | null;
+    original: { receipt: { ref: string; id: string; target: string; value: number } } | null;
   };
   report: {
     engine: string; proposal: string; source_sha256: string;
@@ -138,5 +138,5 @@ export function words(key: string, l: Label) {
     matched: ["指纹一致", "Matched"], different_export: ["指纹不符，可能是另一份导出", "Different export"],
     missing: ["尚缺原件", "Original missing"], not_registered: ["未要求原件", "No original required"],
   };
-  return map[key] ? l(...map[key]) : key;
+  return Object.hasOwn(map, key) ? l(...map[key]) : key;
 }

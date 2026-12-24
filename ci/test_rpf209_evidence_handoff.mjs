@@ -232,7 +232,7 @@ async function browserScratch(task) {
   assert.ok(buildRelative && !buildRelative.startsWith("..") && !isAbsolute(buildRelative), "the test serves a build under .local");
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
   assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261", "rpf-576", "rpf-578", "rpf-579", "rpf-580", "rpf-581", "rpf-582", "rpf-583", "rpf-584", "rpf-585", "rpf-586", "rpf-587", "rpf-588", "rpf-590", "rpf-591",
-    "rpf-592", "rpf-593", "rpf-594", "rpf-595", "rpf-596", "rpf-597", "rpf-598", "rpf-599", "rpf-600", "rpf-601", "rpf-602", "rpf-604", "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
+    "rpf-592", "rpf-593", "rpf-594", "rpf-595", "rpf-596", "rpf-597", "rpf-598", "rpf-599", "rpf-600", "rpf-601", "rpf-602", "rpf-604", "rpf-605", "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
     "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513", "rpf-516", "rpf-519", "rpf-520", "rpf-521", "rpf-522", "rpf-523", "rpf-524", "rpf-525", "rpf-530", "rpf-532", "rpf-533", "rpf-535", "rpf-539", "rpf-543", "rpf-544", "rpf-545", "rpf-546", "rpf-547", "rpf-551", "rpf-552", "rpf-553", "rpf-554", "rpf-555", "rpf-556", "rpf-557", "rpf-559", "rpf-561", "rpf-562", "rpf-563", "rpf-565", "rpf-569", "rpf-571", "rpf-572"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
   await mkdir(scratchParent, { recursive: true });
@@ -1222,6 +1222,59 @@ test("recorded inquiry checks the exact request and preserves both decisions aft
   await browser.close();
   await web.close();
   t.diagnostic("RPF-604 wrong receipt blocked, indexed proposal paused, re-export rejected, restored ticket replayed");
+});
+
+test("shift handoff retains opposing tickets and sends the exact downloaded batch to the CLI", { timeout: 70000 }, async t => {
+  const { scratch, downloads } = await browserScratch("rpf-605");
+  const python = executable("RPF209_PYTHON");
+  const web = await startConfigSavePage(t, scratch, python);
+  const { page, events, visit, evaluate, click, download, browser } =
+    await evidenceBrowser(t, executable("RPF209_BROWSER"), scratch, downloads, web);
+  await page("Network.enable");
+  await page("Network.setBlockedURLs", { urls: [web.origin + api + "/capability"] });
+  await visit(web.origin + route);
+  const hit = async selector => until(selector, () => evaluate("(() => {const el=document.querySelector("
+    + JSON.stringify(selector) + ");if(!el||el.disabled)return false;el.click();return true;})()"));
+  const has = text => until(text, () => evaluate("document.querySelector('#shift-desk')?.innerText.includes("
+    + JSON.stringify(text) + ")"));
+  await hit(".sh-launch");
+  await has("Incomplete transfer");
+  await has("Proposal blocked");
+  await hit("[data-case='Q6']");
+  await has("Files are missing.");
+  await hit("[data-action='finish']");
+  await has("All received, review needed");
+  await has("New holds 1");
+  await has("Resolved locally 1");
+  await has("Transaction outcomes disagree");
+  assert.equal(await evaluate("document.querySelector('.sh-queue button[aria-pressed=true]').dataset.case"), "Q3");
+  for (const at of ["3.1.state", "7.1.state", "3.1.row1"])
+    assert.ok(await evaluate("!!document.querySelector(" + JSON.stringify("[data-point='" + at + "']") + ")"));
+  await hit("[data-case='Q4']");
+  await has("Earlier copy");
+  await has("Revision 2 · Refund booked");
+  await page("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
+  await click(".sh-review > summary", "Check rollback advice and citations");
+  await click("[data-action=audit]", "Find rollbacks with receipts");
+  await has("Fully supported flags 3");
+  assert.ok(await evaluate("document.querySelector('#shift-desk').scrollWidth<=document.querySelector('#shift-desk').clientWidth"));
+  await click(".sh-transfer > summary", "Save register and batch");
+  const [scope, pin] = await evaluate("[...document.querySelectorAll('.sh-dl code')].map(el=>el.innerText)");
+  const filename = "runproof-batch-" + pin.slice(0, 10) + ".json";
+  const file = await download("Download batch", filename, pin, 0, filename, "[data-action=batch]");
+  const result = run(python, ["-E", "-S", "-B", "-X", "utf8", "-m", "demo.shift", "check",
+    "--batch", file, pin, "--register-pin", scope]);
+  assert.equal(result.exit, 2, result.stderr || result.stdout);
+  const report = JSON.parse(result.stdout);
+  assert.equal(report.batch_sha256, pin);
+  assert.deepEqual([report.registered, report.cases.length, report.pending, report.writes_authorized], [8, 6, 3, false]);
+  const urls = events.filter(e => e.method === "Network.responseReceived")
+    .map(e => e.params.response.url).filter(url => url.startsWith(web.origin + api + "/"));
+  assert.deepEqual(urls, Array(3).fill(web.origin + api + "/inquiry/verify"));
+  assert.deepEqual(events.filter(e => ["ExternalRequest", "Runtime.exceptionThrown"].includes(e.method)), []);
+  await browser.close();
+  await web.close();
+  t.diagnostic("RPF-605 8 tickets, 6 requests, 3 holds, 0 business POSTs, exact batch verified offline");
 });
 
 test("the configuration exercise takes no files and replays both reviews before export", { timeout: 60000 }, async t => {

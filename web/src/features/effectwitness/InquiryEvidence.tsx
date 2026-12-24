@@ -2,7 +2,7 @@ import { useState } from "react";
 import { downloadEvidence } from "./evidenceDownload";
 import { formatValue, words, type Entry, type Label, type Verified } from "./inquiryTicket";
 
-function Sources({ row, label: l }: { row: Entry; label: Label }) {
+export function Sources({ row, label: l }: { row: Entry; label: Label }) {
   const { source, report, origin } = row;
   const { request, receipts, state, original_sha256 } = source;
   const { authority } = report.assessment;
@@ -33,7 +33,7 @@ function Sources({ row, label: l }: { row: Entry; label: Label }) {
   </div>;
 }
 
-function Trace({ row, label: l }: { row: Entry; label: Label }) {
+export function Trace({ row, label: l }: { row: Entry; label: Label }) {
   return <div className="iq-trace">
     <h4>{l("调查顺序", "Investigation path")}</h4>
     <p>{l("展开查看每步实际返回的内容。", "Expand a step for the observed result.")}</p>

@@ -11,6 +11,7 @@ FOLLOW_UP = {
     "PIN_CONFLICT": "recover_pinned_original", "FORKED_REVISION": "recheck_lineage",
     "TRANSACTION_CONFLICT": "reconcile_transaction", "STATE_CONFLICT": "compare_snapshots",
     "CURRENT_VERSION_CONFLICT": "recheck_current_version",
+    "MISFILED_STATE": "check_misfiled_state",
     "PROPOSAL_HELD": "review_proposal",
 }
 
@@ -46,9 +47,12 @@ def facts(item):
 
 
 def references(item):
+    seen = set()
     for field, value in facts(item).items():
         if field.startswith("row"):
-            yield field, value
+            if digest(value) not in seen:
+                yield field, value
+                seen.add(digest(value))
         elif field == "original" and "row" in value:
             yield field, value["row"]
 
@@ -72,7 +76,10 @@ def local_pointers(item, code):
     if code == "RECEIPT_MISMATCH":
         return ["request", *(k for k, r in own if any(req[f] != r[f] for f in ("id", "target", "value")))]
     if code == "MULTIPLE_RECEIPTS":
-        return list({r["ref"]: k for k, r in own}.values())
+        first = {}
+        for k, row in own:
+            first.setdefault(row["ref"], k)
+        return list(first.values())
     if code == "REUSED_RECEIPT":
         refs = {r["ref"] for _, r in own} & {r["ref"] for k, r in rows if (k, r) not in own}
         return [k for k, r in rows if r["ref"] in refs]
@@ -92,6 +99,7 @@ class Case:
         self.issues = {}
         self.observations = {}
         self.support = []
+        self.supported_sources = set()
         self.outcome = None
 
     def flag(self, code, *locators):
@@ -117,7 +125,8 @@ class Case:
         if src["original_sha256"]:
             self.observe("PIN_CONFLICT", src["original_sha256"], prefix + "pin")
         if state and state["id"] == req["id"] and state["target"] == req["target"]:
-            self.observe("TRANSACTION_CONFLICT", state["transaction"], prefix + "state")
+            if state["transaction"] != "unknown":
+                self.observe("TRANSACTION_CONFLICT", state["transaction"], prefix + "state")
             self.observe("STATE_CONFLICT", state["before"], prefix + "state")
             if state["transaction"] == "committed" and req["kind"] == "config":
                 self.observe("CURRENT_VERSION_CONFLICT", state["current"], prefix + "state")
@@ -126,17 +135,14 @@ class Case:
             codes = ["PROPOSAL_HELD"]
         for code in codes:
             self.flag(code, *(prefix + k for k in local_pointers(item, code)))
-        if not codes:
+        if not codes and report["source_sha256"] not in self.supported_sources:
+            self.supported_sources.add(report["source_sha256"])
             self.outcome = item["handoff"]
             self.support.append(prefix + "state")
             if state["transaction"] == "rolled_back":
                 self.support.append(prefix + "receipts")
             else:
-                seen = set()
-                for k, row in references(item):
-                    if row["id"] == req["id"] and (k == "original" or digest(row) not in seen):
-                        self.support.append(prefix + k)
-                        seen.add(digest(row))
+                self.support.extend(prefix + k for k, row in references(item) if row["id"] == req["id"])
 
     def result(self):
         findings = [{"code": code, "at": list(at)} for code, at in self.issues.items()]
@@ -151,9 +157,17 @@ class Case:
                 **disposition, "support": self.support if not findings else []}
 
 
+def conflicting_readbacks(left, right):
+    # Unknown is a gap. It cannot, by itself, contradict a confirmed result.
+    if left["target"] != right["target"] or left["before"] != right["before"]:
+        return True
+    return "unknown" not in (left["transaction"], right["transaction"]) and left != right
+
+
 def summarize(packets):
     """Caller has verified every packet against the manifest and replayed its revision chain."""
     cases, branches, by_reference, by_owner = {}, defaultdict(list), defaultdict(list), defaultdict(list)
+    states, misplaced = defaultdict(list), defaultdict(list)
     heads = active(packets)
     for slot, entries in positions(packets):
         item = entries[-1]
@@ -165,6 +179,10 @@ def summarize(packets):
             continue
         case.inspect(slot, entries)
         branches[digest(entries[0])].append((case, slot, entries))
+        state = item["source"]["state"]
+        if state:
+            owner = request["kind"] + ":" + state["id"]
+            (states if owner == key else misplaced)[owner].append((state, f"{slot}.{len(entries)}.state"))
         for field, row in references(item):
             where = f"{slot}.{len(entries)}.{field}"
             owner = request["kind"] + ":" + row["id"]
@@ -175,21 +193,35 @@ def summarize(packets):
         if len(leaves) > 1:
             case = leaves[0][0]
             case.flag("FORKED_REVISION", *(f"{slot}.{len(path)}.revision" for _, slot, path in leaves))
+    # A mismatched read can dispute another record but must never supply a missing confirmation.
+    for key, extra in misplaced.items():
+        for state, at in extra:
+            for other, where in states.get(key, []):
+                if conflicting_readbacks(state, other):
+                    cases[key].flag("MISFILED_STATE", where, at)
     for records in by_reference.values():
         if len({record[1] for record in records}) > 1:
             # A foreign row might also affect its owner's case. Flag both, even across files.
             affected = {c for c, *_ in records} | {cases[o] for _, o, *_ in records if o in cases}
             for case in affected:
-                case.flag("REUSED_RECEIPT", *(p for *_, p in records))
+                # One concrete pair per reference and affected case, not a quadratic
+                # checklist of every other operator's identical copies.
+                own = next((r for r in records if r[1] == case.key), None)
+                here = own or next(r for r in records if r[0] == case)
+                other = next(r for r in records if r[1] != here[1])
+                case.flag("REUSED_RECEIPT", *(r[3] for r in records if r is here or r is other))
     for owner, records in by_owner.items():
         if owner not in cases:
             continue
         case = cases[owner]
         req, at = case.observations["REQUEST_CONFLICT"]
+        distinct = {}
         for _, _, row, point in records:
             if any(row[k] != req[k] for k in ("target", "value")):
                 case.flag("RECEIPT_MISMATCH", at, point)
-            case.observe("MULTIPLE_RECEIPTS", row["ref"], point)
+            distinct.setdefault(row["ref"], point)
+        if len(distinct) > 1:
+            case.flag("MULTIPLE_RECEIPTS", *distinct.values())
         # A roll-back may be contradicted by a row filed under another request.
         for slot in case.heads:
             entries = packets[slot - 1]["entries"]

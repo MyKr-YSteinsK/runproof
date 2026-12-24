@@ -1,7 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { InquiryEvidence } from "./InquiryEvidence";
 import { endpoint, inputFor, matchRequest, pinPattern, verifiedResult, type FileMode, type Label, type Verified } from "./inquiryTicket";
 import "./inquiry.css";
+
+const ShiftDesk = lazy(() => import("./ShiftDesk"));
+const Paper = lazy(() => import("./ShiftWorksheet").then(m => ({ default: m.ShiftWorksheet })));
 
 const options = [
   ["wrong", "同额错单", "Same amount, other request"], ["missing", "缺原件，可补件", "Missing original"],
@@ -33,6 +36,9 @@ function problem(error: unknown, l: Label) {
 
 export function InquiryDesk({ label: l }: { label: Label }) {
   const [opened, setOpened] = useState(false);
+  const [shift, setShift] = useState(false);
+  const [worksheet, setWorksheet] = useState(false);
+  const shiftEntry = useRef<HTMLButtonElement>(null);
   const [value, setValue] = useState<Verified | null>(null);
   const [group, setGroup] = useState("primary");
   const [example, setExample] = useState("wrong");
@@ -101,7 +107,17 @@ export function InquiryDesk({ label: l }: { label: Label }) {
     void check(async () => ({ op: "recorded", case: name, group: study }));
   }
 
+  function launchShift() {
+    cancel();
+    setValue(null);
+    clearForm();
+    setOpened(false);
+    setShift(!shift);
+    if (shift) shiftEntry.current?.focus();
+  }
+
   function launch() {
+    setShift(false);
     if (opened) {
       cancel();
       setValue(null);
@@ -123,8 +139,19 @@ export function InquiryDesk({ label: l }: { label: Label }) {
       <button type="button" ref={entry} onClick={launch} aria-expanded={opened} aria-controls="iq-desk">
         {opened ? l("关闭调查", "Close desk") : l("调查一笔退款", "Investigate a refund")} <span aria-hidden="true">{opened ? "×" : "→"}</span>
       </button>
+      <button type="button" ref={shiftEntry} className="sh-launch" onClick={launchShift} aria-expanded={shift} aria-controls="shift-desk">
+        {shift ? l("关闭交接", "Close handoff") : l("多笔交接", "Shift handoff")} <span aria-hidden="true">{shift ? "×" : "→"}</span>
+      </button>
+      {!opened && !shift && <button type="button" className="sh-independent" aria-haspopup="dialog"
+        onClick={() => setWorksheet(true)}>{l("只填核对表", "Worksheet only")}</button>}
       <span>{l("openJiuwen × DeepSeek 实测回放 · 可查新文件 · 本机只读", "Recorded openJiuwen × DeepSeek · Check local files · Read-only")}</span>
     </div>
+    {worksheet && <div className="iq-desk sh-desk sh-direct"><Suspense fallback={<p role="status">{l("打开核对表…", "Opening worksheet…")}</p>}>
+      <Paper l={l} close={() => setWorksheet(false)} />
+    </Suspense></div>}
+    {shift && <Suspense fallback={<p role="status">{l("正在打开交接…", "Opening handoff…")}</p>}>
+      <ShiftDesk l={l} close={launchShift} />
+    </Suspense>}
     {opened && <section className="iq-desk" id="iq-desk" ref={area} tabIndex={-1} aria-labelledby="iq-heading">
       <div className="iq-head">
         <h2 id="iq-heading">{l("超时调查单", "Timeout investigation")}</h2>
