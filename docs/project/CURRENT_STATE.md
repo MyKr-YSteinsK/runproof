@@ -23,7 +23,7 @@
 
 本地用干净的源码子集复核了首次准备、调查单与补件，45 项专项 Python、351 项兼容测试、467 项 Web、11 项服务测试、17 项社区测试和两个关键浏览器流程通过。三组浏览器上下文轮换 31 次，首末相隔 1801.961 秒。详见[证据索引](../项目源文件/HANDOFF_INDEX.md#主动调查与交接)。
 
-同一提交的产品 CI、Canonical 任务、实际检出及制品复核见 [#493 交付回执](https://github.com/MyKr-YSteinsK/runproof/issues/493)。上一版 [4ddf46d 的完整状态](../history/MAINTENANCE_ARCHIVE.md)另存，上一版[产品检查](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51226584009)通过 1,366 项，[Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51226584053)必需缺口 0。
+[实现版 0fdc867](https://github.com/MyKr-YSteinsK/runproof/commit/0fdc867be8defc453df92c8df16086f6cb9aefac) 的[产品 CI](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51531307636/job/159258065818)通过 1,436 项，含 903 项 Python、467 项 Web、37 项浏览器、11 项服务、17 项社区及 1 项旧包兼容测试。[Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51531307764/job/159258066177) 必需 987 项，982 通过、5 按规则跳过，缺 0 项。检出与三份制品均为该次运行首轮，未更改准入规则。交付记录提交的最终检出与检查结果见 [#493 回执](https://github.com/MyKr-YSteinsK/runproof/issues/493)。[上一版基线](../history/MAINTENANCE_ARCHIVE.md)单独保留。
 
 ## 当前风险与下一阶段
 

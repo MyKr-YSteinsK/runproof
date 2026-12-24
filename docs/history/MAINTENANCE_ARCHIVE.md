@@ -1,6 +1,6 @@
 # RunProof 维护归档
 
-2026-12-24 · [RPF-603 受检源码](https://github.com/MyKr-YSteinsK/runproof/commit/4ddf46dc294461b1e85a1d30109c07e584c3ab3f) · [当时的完整状态表](https://github.com/MyKr-YSteinsK/runproof/blob/4ddf46dc294461b1e85a1d30109c07e584c3ab3f/docs/project/CURRENT_STATE.md) · [交付回执](https://github.com/MyKr-YSteinsK/runproof/issues/492)。单进程 31 笔退款、六个插件工具和四题交接为基线。后续的[主动调查](../project/INVESTIGATION.md)和浏览器轮换单独统计。
+2026-12-24 · [RPF-603 受检源码](https://github.com/MyKr-YSteinsK/runproof/commit/4ddf46dc294461b1e85a1d30109c07e584c3ab3f) · [当时的完整状态表](https://github.com/MyKr-YSteinsK/runproof/blob/4ddf46dc294461b1e85a1d30109c07e584c3ab3f/docs/project/CURRENT_STATE.md) · [交付回执](https://github.com/MyKr-YSteinsK/runproof/issues/492)。该提交的[产品检查](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51338856820/job/158604662139)通过 1,366 项，[Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51338856890/job/158604662979)必需 987 项，982 通过、5 按规则跳过，缺 0 项。单进程 31 笔退款、六个插件工具和四题交接为基线。后续的[主动调查](../project/INVESTIGATION.md)和浏览器轮换单独统计。
 
 2026-12-23 · [RPF-602 交接基线](https://github.com/MyKr-YSteinsK/runproof/commit/45e9a7b677d2ce1bdcd44f6ceecdcd661449c779)保留四题报告与原件。后续[连续运行与社区工具](../项目源文件/HANDOFF_INDEX.md#连续运行与社区工具)单独记录。早期[演练附件](../project/COMPETITION_REHEARSAL.md#rpf-254-原彩排记录)按原提交复核。
 

@@ -15,7 +15,7 @@
 
 另用普通 Python 直接对照四次已保存退款的事件行和一份配置保存意图及快照，未导入产品模块。差一分、错请求号、旧版本三个反例均拒绝。该抽查仅适用于指定合成材料，详见本机 `phase6/spot-check.py` 与 `spot-check.json`。
 
-本次轮换用 [0990f7e 的源码](https://github.com/MyKr-YSteinsK/runproof/commit/0990f7eca0154753b59b6a4b7c18a88d48f3cfaf)。最终版另有真实浏览器测试，重查错单、切换对照、错误导出、原件补回及下载后的普通 Python 复算。再次执行可用产品工作流的浏览器测试 `recorded inquiry checks` 与 `session suite checks`，两者均不访问模型。
+本次轮换用 [0990f7e 的源码](https://github.com/MyKr-YSteinsK/runproof/commit/0990f7eca0154753b59b6a4b7c18a88d48f3cfaf)。[本轮实现版](https://github.com/MyKr-YSteinsK/runproof/commit/0fdc867be8defc453df92c8df16086f6cb9aefac)另用桌面 Edge 的 390 像素视口逐一选择四组各 22 笔。88 份工单指纹、请求号、实验编号、模型得分均与命令行重建结果一致，核对记录在本机 `phase6/final-ui2/browser.json`。产品工作流另测错单、切换对照、错误导出、原件补回及下载后的普通 Python 复算。再次执行可用产品工作流的浏览器测试 `recorded inquiry checks` 与 `session suite checks`，两者均不访问模型。
 
 ## 连续运行与社区工具
 
