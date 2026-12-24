@@ -1,6 +1,6 @@
 import { sha } from "./inquiryTicket";
 import { readSheet } from "./worksheetModel";
-import { checkAssessment, envelope, requireMatch, type Advice, type Check, type Proposal, type Result, type ShiftInput } from "./shiftFiles";
+import { checkAssessment, envelope, requireMatch, type Advice, type Batch, type Check, type Proposal, type Result, type ShiftInput } from "./shiftFiles";
 
 export type Mode = "related" | "all";
 type Extra = { limited: boolean; positions: string[]; bytes: number; observation_sha256: string; suggestion: Proposal; check: Check };
@@ -12,6 +12,13 @@ type Trace = Omit<Audit, "rows"> & { rows: Item[]; followup: Totals };
 export type FollowResult = { raw: string; pin: string; audit: Trace };
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+// The host can point the reviewer to another request without sharing it with the rule.
+export function otherTickets(data: Batch, check: Check) {
+  const owner = data.report.cases.find(item => "Q" + item.slots[0] === check.case);
+  if (!owner) return [];
+  return (check.uncited ?? []).filter(at => !owner.slots.includes(Number(at.split(".")[0])));
+}
 
 export async function checkedFollow(body: ShiftInput, payload: unknown, initial: Advice, silent: string[]): Promise<FollowResult> {
   const result = await envelope(body, payload) as Result & { record: string; record_pin: string };
@@ -47,6 +54,8 @@ export async function checkedFollow(body: ShiftInput, payload: unknown, initial:
         && detail.limited === capped && same(detail.positions, capped ? [] : selected)
         && await sha(observation) === detail.observation_sha256 && detail.bytes === new TextEncoder().encode(observation).length);
       checkAssessment(detail.check, row.case);
+      requireMatch(detail.check.uncited?.every(p => Object.hasOwn(sheet.facts, p))
+        && detail.check.missed?.every(k => sheet.allowed_findings.includes(k)));
       if (detail.limited) {
         requireMatch(!detail.positions.length && same(detail.suggestion, row.suggestion) && same(detail.check, row.check));
         limited++;

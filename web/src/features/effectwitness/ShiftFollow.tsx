@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { Label } from "./inquiryTicket";
-import { checkedFollow, type FollowResult, type Mode } from "./followModel";
+import { checkedFollow, otherTickets, type FollowResult, type Mode } from "./followModel";
 import { pinned, request, type Advice, type Shift } from "./shiftFiles";
 import { shiftError, term } from "./shiftWords";
 import { download } from "./ShiftEvidence";
@@ -23,6 +23,7 @@ function Difference({ result, data, l, inspect }: Omit<Props, "advice"> & { resu
     <div className="sh-audit-list">{rows.map(row => {
       const after = row.followup, before = row.suggestion!;
       const check = after?.check ?? row.check!;
+      const outside = otherTickets(data, check);
       const extra = after?.suggestion.findings.filter(f => !before.findings.includes(f)) ?? [];
       const plus = after?.suggestion.citations.filter(p => !before.citations.includes(p)) ?? [];
       const removed = after ? before.citations.filter(p => !after.suggestion.citations.includes(p)) : [];
@@ -35,6 +36,7 @@ function Difference({ result, data, l, inspect }: Omit<Props, "advice"> & { resu
         {!!check.errors.length && <span>{check.errors.map(k => term(k, l)).join(" / ")}</span>}
         {!!check.missed?.length && <span>{check.missed.map(k => term(k, l)).join(" / ")}</span>}
         {!!check.uncited?.length && <code>{l("未引用", "Uncited")} · {check.uncited.join(" · ")}</code>}
+        {!!outside.length && <span>{l("需核对另一笔请求。点此查看两边的原始字段。", "Another request is involved. Open both records to check the missing evidence.")}</span>}
       </button>;
     })}</div>
     <details>

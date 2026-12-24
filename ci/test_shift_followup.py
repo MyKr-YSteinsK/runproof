@@ -17,6 +17,45 @@ def audit(batch, mode="related"):
 
 
 class FollowUpTests(unittest.TestCase):
+    def test_reused_reference_in_each_file_retains_distinct_positions_but_not_duplicate_rows(self):
+        left = sample("reused", 222)
+        right = deepcopy(left)
+        copy = right["receipts"][1]
+        right["receipts"].extend([copy | {"target": "O-OTHER"}, copy.copy()])
+        for order in ((left, right), (right, left)):
+            row, = audit(send(*order, sample("rollback", 222)))["rows"]
+            index = 2 if order[1] is right else 1
+            extra = row["followup"]
+            self.assertTrue(extra["check"]["matched"], extra["check"])
+            self.assertIn(f"{index}.1.row3", extra["suggestion"]["citations"])
+            self.assertNotIn(f"{index}.1.row4", extra["suggestion"]["citations"])
+
+    def test_different_pinned_exports_are_compared_by_masked_alias_without_exposing_hashes(self):
+        left = sample("restored", 244)
+        right = deepcopy(left)
+        right["original"]["export"] = "E-OTHER"
+        right["original_sha256"] = digest(right["original"])
+        group = send(left, right, sample("rollback", 244))
+        row, = audit(group)["rows"]
+        self.assertIn("PIN_CONFLICT", row["check"]["missed"])
+        extra = row["followup"]
+        self.assertTrue(extra["check"]["matched"], extra["check"])
+        self.assertIn("PIN_CONFLICT", extra["suggestion"]["findings"])
+        self.assertTrue({"1.1.pin", "2.1.pin"} <= set(extra["suggestion"]["citations"]))
+        self.assertNotIn(left["original_sha256"].encode(), canonical(extra))
+
+    def test_cross_request_reuse_stays_visible_to_the_host_without_giving_away_another_case(self):
+        current, other = sample("conflict", 251), sample("success", 252)
+        other["receipts"][0]["ref"] = current["receipts"][0]["ref"]
+        result = audit(send(current, other), "all")
+        extra = result["rows"][0]["followup"]
+        self.assertFalse(extra["check"]["matched"])
+        self.assertIn("REUSED_RECEIPT", extra["check"]["missed"])
+        self.assertIn("2.1.row1", extra["check"]["uncited"])
+        self.assertFalse(any(k.startswith("2.") for k in extra["positions"]))
+        self.assertEqual(result["followup"]["silent_holds"], ["Q2"])
+        self.assertEqual(result["pending"], 2)
+
     def test_review_example_keeps_first_results_and_two_silent_holds_in_both_modes(self):
         batch = shift.review_example()
         sample_reply = strict(web_verify.handle(canonical({"op": "shift_review_example"})))

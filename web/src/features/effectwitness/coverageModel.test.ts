@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { checkedCoverage, coverageInput, pointAt } from "./coverageModel";
-import { checkedFollow } from "./followModel";
+import { checkedFollow, otherTickets } from "./followModel";
 import { sha } from "./inquiryTicket";
 import { checkedAdvice, checkedGrade, requestText, type Shift, type ShiftInput } from "./shiftFiles";
 import { emptyReply } from "./worksheetModel";
@@ -147,4 +147,13 @@ it("keeps a graded reply tied to the source inventory and its actual omissions",
   expect(await checkedGrade(grading, answer)).toEqual(grade);
   for (const patch of [{ pending: 0 }, { missing: [] }, { inventory_status: "CHECKED" }, { matched: true }, { results: [] }])
     await expect(checkedGrade(grading, { ...answer, grade: { ...grade, ...patch } })).rejects.toThrow();
+});
+
+it("distinguishes references to a different request from two tickets for the same one", async () => {
+  const batch = JSON.parse((await fixture()).raw);
+  batch.report.cases[0].slots = [1, 4];
+  const check = { case: "Q1", matched: false, errors: ["MISSING_CITATION"],
+    uncited: ["1.1.row1", "3.1.row1", "4.1.row1"] };
+  expect(otherTickets(batch, check)).toEqual(["3.1.row1"]);
+  expect(otherTickets(batch, { ...check, uncited: [] })).toEqual([]);
 });

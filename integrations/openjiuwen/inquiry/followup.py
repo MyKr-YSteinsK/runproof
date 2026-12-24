@@ -73,6 +73,9 @@ def refine(first, observation):
         count = facts[stem + "receipts"]
         if count is None:
             flag("NO_RECEIPT_INDEX", stem + "receipts")
+        pin = stem + "pin"
+        if pin in facts:
+            compare("PIN_CONFLICT", facts[pin], pin)
         proof = facts.get(stem + "original")
         if proof and proof["file"] in ("missing", "different_export"):
             reason = "MISSING_ORIGINAL" if proof["file"] == "missing" else "WRONG_EXPORT"
@@ -87,20 +90,26 @@ def refine(first, observation):
             if value not in seen:
                 rows[point] = facts[point]
                 seen.add(value)
-        has_own = False
+        # Each ticket may independently show the same receipt shared with
+        # another request. Cite the distinct local rows in each such ticket.
+        matched, foreign = {}, {}
         for point, row in rows.items():
             own = row["id"] == req["id"]
             (owners if own else other).setdefault(row["ref"], point)
             if own and any(row[k] != facts[primary][k] for k in ("target", "value")):
                 flag("RECEIPT_MISMATCH", primary, point)
             if own or point == stem + "original":
-                has_own = True
+                matched.setdefault(row["ref"], []).append(point)
                 if any(row[k] != req[k] for k in ("id", "target", "value")):
                     flag("RECEIPT_MISMATCH", request, point)
+            else:
+                foreign.setdefault(row["ref"], []).append(point)
+        for ref in matched.keys() & foreign.keys():
+            flag("REUSED_RECEIPT", *matched[ref], *foreign[ref])
         if not snap:
             continue
         if snap["transaction"] == "committed":
-            if not has_own:
+            if not matched:
                 if rows:
                     flag("WRONG_REQUEST", request, *rows)
                 else:
