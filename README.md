@@ -6,7 +6,9 @@
 
 An **Agent Reliability** project for tool calls that change business state. A refund tool times out. The refund may have gone through, rolled back, or still be unconfirmed. RunProof shows what an independent readback could establish at the time, who decided whether to proceed, and which evidence the next operator can verify.
 
-**Two tickets disagree about the same refund.** Open [Shift handoff](docs/project/SHIFT_HANDOFF.md) in the checkout workbench and add sample tickets 7 and 8. One ¥35 case gains its missing receipt. Another gains a conflicting rollback record. Inspect both observations, recover the exact tickets or send a masked worksheet to a second reviewer. No model key is needed.
+**Two batches pass separately. Together they contradict each other.** Open [Shift handoff](docs/project/SHIFT_HANDOFF.md#查漏单和跨包冲突) in the checkout workbench. Under **Check upstream coverage**, try the split example and choose **Both received**. One record says the save reached v2. The other says it rolled back to v1. Download both batches and check the report with Python.
+
+**Can a second look catch a one-cent difference?** In [the ten-request exercise](docs/project/SHIFT_HANDOFF.md#找出两笔一分钱差额), check multi-ticket flags first, then all flags. Compare Q1 with Q14. Both receipts are off by a cent. The check still leaves nine business decisions on hold, including two with no rollback alert. No model key is needed.
 
 **The amount matches. Does the receipt belong to this request?** Open **Investigate a refund** in the [source workbench](docs/project/INVESTIGATION.md). Replay an openJiuwen agent that chose its tools through DeepSeek Flash. In the first 44 synthetic trials, the verifier stopped eight unsupported confirmations. Adaptive rules got 44/44 decisions right, so they remain the offline default. [Recheck the evidence](docs/project/INVESTIGATION.md#只用普通-python) without an API key.
 

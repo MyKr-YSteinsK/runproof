@@ -32,6 +32,38 @@
 
 每批最多 24 份工单，工单总输入上限 160 KiB，整包 240 KiB。相同文件只登记一次，工单内的重复行原样保留。登记位置不代表发生时间。退款与配置分开按请求号汇总。只有完整保留先前各版原文的后续修订才接续原工单。互相冲突的独立材料、不同修订分支、共用回执和错放的相反读回都要复核。业务未查明时不得按多数意见、文件名或上传先后决定重发。
 
+## 查漏单和跨包冲突
+
+**清单内的文件全到，也可能漏了一笔请求。** 交班时需要两种不同的清单。工单清单 `register.json` 记录每包应交哪些文件。上游清单 `roster.json` 记录最初应查哪些来源。后者要从已知的原始会话、保存意图和快照生成，另行提供指纹。若只按收到的材料倒推范围，双方都漏掉的请求仍会看不见。
+
+在「多笔交接」展开「对照上游清单，检查漏单和跨包冲突」，点「试试分包样例」。样例使用独立的合成配置证据。点「核对当前包」可返回自己的材料。
+
+| 选择 | 来源对应数 | 下一步 |
+| --- | --- | --- |
+| 只收保存包 | 1/2 | 这几包没有登记第二份快照。向交班人核对范围，不能认定它在传输中丢失。 |
+| 已登记但未收到 | 1/2 | 第二包第 1 份的指纹恰好对应所缺工单。按 `2.1` 索取原件。 |
+| 同版本换单 | 1/2 | 收到两份，但另一笔保存的版本恰好一样。单独查清范围外的请求。 |
+| 两包都收到 | 2/2 | 两包单独看都没有待查项，合并后新增 1 笔。第一包说已提交至 v2，第二包说已回滚至 v1。展开两个状态和一条回执，保留双方证据，暂停写入。 |
+
+`2.1.1.state` 表示第 2 包、第 1 份工单、第 1 版的事务状态。点开可查看原字段并取回原工单。收到修订时也查旧版，只有前缀完全相同才接续原历史。同号不同来源、缺少上游引用和范围外请求分别标明。遇到指纹无法归属的缺件（`UNLOCATED`），先取回缺件，不能断定某笔从未登记。相同副本不能补足其他缺口。
+
+**核对自己的合成材料**　通过「收发文件 → 复核交接包」打开第一包。选择上游清单并填写指纹，按需再加 1 至 3 包，每包填写交接包和工单清单的两枚指纹。同一张工单清单的两次交付应先补齐，不能重复登记。网页单次请求含封装最多 540,000 字节。超出时用下方终端命令。
+
+**换环境复核**　展开「保存本次对账并用 Python 复核」，下载上游清单、各包和对账结果。放到可信源码目录的 `.local/received` 下，保留下载名，先核对独立保存的指纹。复制并运行命令，或把开头的 `python` 换为 PowerShell 的 `& $py`。它只读文件，逐字节核对下载结果。检查 `record_matches` 后还要读 `covered`（来源是否齐全）和 `pending`（多少笔业务待查）。本例来源齐全，仍有 1 笔待查。只有原会话或配置文件的持有人才能继续重建来源。
+
+## 找出两笔一分钱差额
+
+在默认交接样例上方点「换个练习，找出两笔 1 分钱差额」，再点「找出有回执的回滚记录」。这个练习用 17 份工单表示 10 笔合成请求。首轮规则标出 7 笔，但每笔都漏了部分依据。试试两个按钮。
+
+| 补查范围 | 读了多少 | 看哪笔 |
+| --- | --- | --- |
+| 只补查有多份工单的警示 | 多读 6 次、51 个字段，6 条警示依据齐全 | Q1 有两份工单，原请求 15.00 元，回执 15.01 元。Q14 只有一份工单，被跳过了。 |
+| 补查所有警示 | 多读 7 次、55 个字段，7 条警示依据齐全 | 点 Q14 查看原请求 20.00 元和回执 20.01 元。Q15 列出撤掉的多余引用，首轮记录仍然可见。 |
+
+**警示解释清楚了，业务仍有 9 笔待查。** 点没有警示的 Q7 和 Q8。前者只找到其他请求的回执，后者未确认事务结果。两笔都要交回业务负责人。补查仅给建议端本笔当前工单的脱敏观察，每条警示最多补读一次。超过 96 个字段或 12,000 字节保留首轮建议。不会传入标准答案或业务裁决。网页使用本地只读规则，实际 openJiuwen 工具可按下文单独验证。
+
+「保存两轮结果并用 Python 复核」下载本包和补查记录。按上方相同办法运行只读核对。两种范围的记录不能互换。
+
 ## 独立填表
 
 原持有人在「复查回滚建议与证据引用」中点「找出有回执的回滚记录」。本地规则先读事务结果，遇到回滚才查同请求的回执位置。没有警示的请求仍按原工单处理。若还有其他问题，会列出漏掉的疑点与位置。
@@ -77,4 +109,40 @@ $b.batch_sha256 -eq $s.batch_sha256
 
 如已[核对 Windows 版 openJiuwen 环境](../项目源文件/RUNBOOK.md#准备-openjiuwen)，可另跑 `& $py -E -S -B -X utf8 -m demo.shift audit @batch --out "$dir/sdk" --sdk-python $sdkPy`。该模式用实际 SDK 工具执行同一条只读规则，不调用付费模型。
 
-**复核边界**　清单只能说明交班人登记了哪些文件。它无法证明登记前没有漏报，也不证明签发者身份。若工单来自退款会话或配置快照，仍应[与上游原件比对](INVESTIGATION.md#对接已有证据)。跨设备操作和真人首用仍需另外验证。
+### 从原件核对两包
+
+以下命令自带合成原件。单独的保存和回滚没有待查项，合并后预期 `covered=True`、`new_holds=1`、`pending=1`，退出 2。用 `--verify` 从保存意图和两份快照重建上游清单，预期仍有 1 笔待查。
+
+```powershell
+$desk = ".local/roster-" + [guid]::NewGuid().ToString("N")
+$r = & $py -E -S -B -X utf8 -m demo.shift roster-example --out $desk | ConvertFrom-Json
+$book = @("$desk/roster.json", $r.roster_sha256)
+$x = $r.files | Where-Object name -eq "saved"
+$y = $r.files | Where-Object name -eq "rollback"
+$one = @("--batch", "$desk/saved.json", $x.batch_sha256, "--register-pin", $x.register_sha256)
+$two = @("--also", "$desk/rollback.json", $y.batch_sha256, $y.register_sha256)
+$joint = & $py -E -S -B -X utf8 -m demo.shift reconcile --roster @book @one @two | ConvertFrom-Json
+$joint | Select-Object status, covered, new_holds, pending
+$joint.cases.findings | Format-Table code, at
+$committed = @("--config", "$desk/intent.json", $r.intent_sha256, "$desk/committed-snapshot.json", $r.'committed-snapshot_sha256')
+$rolledBack = @("--config", "$desk/intent.json", $r.intent_sha256, "$desk/rollback-snapshot.json", $r.'rollback-snapshot_sha256')
+& $py -E -S -B -X utf8 -m demo.shift roster @committed @rolledBack --verify @book
+```
+
+把 `--verify @book` 换成 `--out "$desk/new"` 可生成清单和按容量拆开的标准包。使用[已有合成原件](INVESTIGATION.md#对接已有证据)时，可加一次 `--session 会话目录 清单指纹`，读取整次退款会话（最多 36 轮）。最多指定 24 组 `--config`。只给意图文件和指纹时不推测保存结果。上游清单保持固定顺序。交接包可乱序，每加一包用一组 `--also 文件路径 包指纹 工单清单指纹`。保管好输出目录的 `receipt.json`。
+
+### 用命令行核对补查
+
+```powershell
+$lab = ".local/flags-" + [guid]::NewGuid().ToString("N")
+$f = & $py -E -S -B -X utf8 -m demo.shift review-example --out $lab | ConvertFrom-Json
+$pack = @("--batch", "$lab/batch.json", $f.batch_sha256, "--register-pin", $f.register_sha256)
+foreach ($view in @("related", "all")) {
+    $audit = & $py -E -S -B -X utf8 -m demo.shift audit @pack --follow-up $view --out "$lab/$view" | ConvertFrom-Json
+    & $py -E -S -B -X utf8 -m demo.shift audit @pack --follow-up $view --verify "$lab/$view/audit.json" $audit.audit_sha256
+}
+```
+
+两次复核都应返回 `record_matches=true`、`pending=9`，退出 2。查看 `followup.complete` 从 6 变为 7，并核对 `silent_holds` 仍包含 Q7、Q8。省略 `--follow-up` 只看首轮。实际框架检查用 `--sdk-python $sdkPy` 和新的 `--out`，保留独立运行记录。`audit --verify` 只核对离线规则文件。
+
+**复核边界**　上游清单不能发现原始输入本身没有提供的请求。文件匹配不认证签发人。跨设备操作和真人首用仍需另外验证。

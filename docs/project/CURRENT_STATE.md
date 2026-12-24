@@ -1,13 +1,14 @@
 # RunProof 当前状态
 
-2026-12-24 · [RPF-605 rev-1 计划与实际交付](https://github.com/MyKr-YSteinsK/runproof/issues/494) · [从源码复现](COMPETITION_REHEARSAL.md#从源码复现) · [阶段报告](STAGE_CLOSEOUT.md)
+2026-12-24 · [RPF-606 rev-1 计划与交付](https://github.com/MyKr-YSteinsK/runproof/issues/495) · [从源码复现](COMPETITION_REHEARSAL.md#从源码复现) · [阶段报告](STAGE_CLOSEOUT.md)
 
-**两笔退款都是 35 元，补齐材料后，一笔能确认记账，另一笔反而需要停下核对。** 从[多笔交接](SHIFT_HANDOFF.md)开始，点「补齐样例 7、8」，比较 Q3 和 Q4。可取回每份原件，或把核对表交给另一人，按证据所在位置核对答卷。
+**同一次配置保存，两个交接包单独核对都没有待查项。合起来一看，一份说已提交，一份说已回滚。** 从[多笔交接](SHIFT_HANDOFF.md#查漏单和跨包冲突)打开分包样例，选择「两包都收到」。也可以[找出两笔 1 分钱差额](SHIFT_HANDOFF.md#找出两笔一分钱差额)，再看哪些业务没有警示却仍需核对。
 
 ## 当前能做什么
 
 | 维护者的问题 | 从这里开始 |
 | --- | --- |
+| 同额换单和分包冲突怎么查 | [从上游原件核对范围](SHIFT_HANDOFF.md#从原件核对两包) · [复算补查文件](SHIFT_HANDOFF.md#用命令行核对补查)。 |
 | 交接的是同一笔吗，补件改变了什么 | [核对工单、原件和清单](SHIFT_HANDOFF.md#自己收发工单) · [独立填表](SHIFT_HANDOFF.md#独立填表) · [普通 Python 复算](SHIFT_HANDOFF.md#用普通-python-重算)。 |
 | 先看三个不同结果 | [普通 Python 三分钟练习](../项目源文件/RUNBOOK.md#三分钟离线演练) · [安装核验与 openJiuwen 六格](../项目源文件/RUNBOOK.md#准备-openjiuwen)。固定提议可重复运行。 |
 | 模型查了什么，还缺什么 | [查看同额错单和回滚冲突](INVESTIGATION.md#先看一笔) · [复算 88 次调查](INVESTIGATION.md#如何判断-agent-的价值)。只在另行授权的合成试验中调用模型。 |
@@ -22,10 +23,10 @@
 
 ## 验收与交付
 
-[受检功能版 4ef4386](https://github.com/MyKr-YSteinsK/runproof/commit/4ef43867e362c7bd368734a98af5a97f2c76c853)在新源码目录用普通 Python 核对 25 条命令。83 项调查与交接、360 项兼容、476 项网页、11 项服务、17 项社区及两条浏览器路径通过。openJiuwen 实际调用 10 次只读工具，结果与普通 Python 一致。无新模型调用。详见[证据索引](../项目源文件/HANDOFF_INDEX.md#多笔交接与答卷)。
+[受检代码 03158bf](https://github.com/MyKr-YSteinsK/runproof/commit/03158bfaa27a24e3e023d83d96f384fc8a30747d)在干净的源码目录完成 33 次命令检查，含 13 次拒绝错误输入。9 份网页下载件与原记录一致。另查 106 项调查与交接、351 项兼容、482 项网页、11 项服务、17 项社区和两条浏览器路径。一次 Edge 退出超时，隔离和联跑复查均通过。openJiuwen 与普通 Python 的结果一致，无新模型请求。[证据索引](../项目源文件/HANDOFF_INDEX.md#跨包对账与补查)
 
-同一提交的[产品检查](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51562486439/job/159360887601)通过 1,491 项。[Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51562486488/job/159360888207)必需 987 项，982 通过、5 按规则跳过、缺 0。运行与制品的提交、尝试编号一致。文档回写后的主线结果见 [#494 回执](https://github.com/MyKr-YSteinsK/runproof/issues/494)。[上轮主线基线](../history/MAINTENANCE_ARCHIVE.md)保留在原提交。
+[上轮主线](../history/MAINTENANCE_ARCHIVE.md)已核对。RPF-606 的产品检查、Canonical 和实际检出以 [#495 交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/495)为准。
 
 ## 当前风险与下一阶段
 
-回滚检查有意只看必要字段。合成组合中 240 次警示有 96 次还漏掉其他疑点，已由完整核验标明。[下一步先量化哪些补查有用](UPGRADE_ROADMAP.md#接下来优先解决什么)。原按需规则仍是单笔默认路径。RPF-74 的历史反例仍保留。未验证真人首用、实体手机、跨机交接、签发人身份和登记前是否漏报。没有授权重试、提交比赛或发行。
+回滚补查只能解释已发出的警示。十笔练习里 Q7、Q8 没有警示，仍须人工核对。[接下来优先做缺件交接与复查](UPGRADE_ROADMAP.md#接下来优先解决什么)。已知上游范围以外的遗漏、签发人身份、真人首用和跨机验证仍缺独立证据。RPF-74 的历史反例保留。未授权重试、参赛上传或发行。

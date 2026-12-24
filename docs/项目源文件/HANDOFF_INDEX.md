@@ -2,6 +2,18 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 跨包对账与补查
+
+[RPF-606 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/495) · [操作指南](../project/SHIFT_HANDOFF.md#查漏单和跨包冲突) · [阶段结论](../project/STAGE_CLOSEOUT.md#2026-12-24-跨包对账与警示补查)。原会话、上游清单、工单清单、交接包和结果文件的指纹各自保留。
+
+| 手里的文件或问题 | 从哪里复核 |
+| --- | --- |
+| 上游清单 `roster.json` | 用[原始输入重建](../project/SHIFT_HANDOFF.md#从原件核对两包)。分包练习的清单 SHA-256 为 `af52d636d96ed2d69b92e0aedb966a98066d72d92338cdd5f4b80973330f5830`。其他输入须另取可信指纹。 |
+| `runproof-coverage-*.json` | 另需上游清单、每个交接包和对应指纹。按页面提供的顺序运行 `demo.shift reconcile` 并带上 `--verify`。核对 `record_matches`、`covered`、`missing` 和 `pending`。[同版本替换、未知缺件和修订](../../ci/test_shift_roster.py)。 |
+| `runproof-audit-*.json` | 另需交接包和两枚指纹。[复核补查](../project/SHIFT_HANDOFF.md#用命令行核对补查)用同一模式和 `--verify`。十笔练习包 SHA-256 为 `280752750139697978b673b0aa4ef2dc069e1739725ef93310709de39ec1925b`。[单份差额、三件排列与预算上限](../../ci/test_shift_followup.py)。 |
+| 本机原始核验 | `.local/rpf-606/` 下先看 `delivery.json`。核对 99 份上游原件与同额替换见 `phase8/retained-03158bfaa27a24e3e023d83d96f384fc8a30747d.json`，逐轮与整次计时见 `phase1/benchmark.json`。SDK 原始对照见 `phase3/check2/sdk-verified.json`。 |
+| 本机交接与失败对照 | 同目录的 `phase7/import-verified/` 和 `phase7/follow-verified/` 保留两种语言的操作记录与下载件。独立目录 33 条命令见 `phase8/standalone/commands.json`，手册命令见 `phase6/checked-commands.json`。一次 Edge 退出超时保留在 `phase5/checkout-integrated.log`，对照 `checkout-first-alone.log`、`checkout-integrated-recheck.log`。 |
+
 ## 多笔交接与答卷
 
 [RPF-605 rev-1 与交付回执](https://github.com/MyKr-YSteinsK/runproof/issues/494) · [从工单到交接包](../project/SHIFT_HANDOFF.md) · [阶段结论](../project/STAGE_CLOSEOUT.md#2026-12-24-多笔交接与独立复核)。清单、交接包和核对表各自有独立指纹，不能互换。核对新材料时用交班人另行提供的指纹。
@@ -273,6 +285,7 @@ before=bf324875fef04cff9d9533cba583166a8faf710cc11248822426ac290ec5cf17 review=9
 
 | 手中的材料 | 接手操作 |
 | --- | --- |
+| 上游清单、跨包结果或补查文件 | [按文件类型匹配原件和核对方式](#跨包对账与补查)。上游清单要用最初的来源重建。 |
 | 多份 `runproof-handoff/v1` 工单、登记清单或交接包 | [按清单收件](../project/SHIFT_HANDOFF.md#自己收发工单)。交接包可还原完整原件。只有核对表时用「只填核对表」，交回原持有人复查。 |
 | 依次交班的 2～8 批和一笔请求号 | 从[连续调查](RUNBOOK.md#三批交班练习与独立核验)按原顺序核对。若多批相互矛盾，保留每一份读回。 |
 | 完整交班材料和 1～5 份工具回复 | [逐份核对](RUNBOOK.md#核对五路回复)。另行取得每份指纹，按收到的顺序编号。某组能用缺批原件重现时先找原记录，仍然拒绝混用。 |
