@@ -11,7 +11,7 @@
 | 可重复样例 | 按[普通 Python 命令](../project/SHIFT_HANDOFF.md#用普通-python-重算)运行。示例清单 SHA-256 为 `4b6279294e3afd28e28dc57e91698efeb43640cee92b0b00cf003c1edbd3f20d`，完整交接包为 `3ac08a29338a09a6110ee72f2effc623df069ef53f922938e38fcb7680029a17`。 |
 | 独立核对人 | [核对表](../project/SHIFT_HANDOFF.md#独立填表)只给可用记录和代号。准许多次保存本人草稿，交回同批答卷。查看[漏引、错引、旧答卷、重发与处置控制](../../ci/test_shift_review.py)。 |
 | 先后顺序和相同副本 | [成组回归](../../ci/test_shift_matrix.py)覆盖 22 种题面的两两组合，两种编号和两个输入方向共 924 组，加 24 组三份排列与 3 组重复行。另查[错放读回、修订分支与清单范围](../../ci/test_shift.py)。 |
-| 本机限定 | 忽略区 `.local/rpf-605/`。先看 `delivery.json`。网页文件逐份还原与选中项指纹见 `phase5/files-verified/browser.json`，两端答卷与草稿见 `phase5/two-verified/browser.json`。组合检查见 `phase6/invariants-2.log`，产品回归日志见 `phase7/`。新目录 25 条命令和退出码见 `phase8/fresh1/receipt.json`，工具逐项对照见 `phase8/verify-sdk.json`。 |
+| 本机限定 | 忽略区 `.local/rpf-605/`。先看 `delivery.json`。网页文件逐份还原与选中项指纹见 `phase5/files-verified/browser.json`，两端答卷与草稿见 `phase5/two-verified/browser.json`。组合检查见 `phase6/invariants-2.log`，产品回归日志见 `phase7/`。新目录 25 条命令和退出码见 `phase8/fresh2/receipt.json`，工具逐项对照见 `phase8/verify-sdk.json`。移除首项时的指纹错配见 `phase9/old-source.log`，修复对照见 `phase9/checkout-verified.log`。`local-acceptance.json` 汇总日志摘要。 |
 
 ## 主动调查与交接
 

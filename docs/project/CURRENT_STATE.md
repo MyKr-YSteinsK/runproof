@@ -22,9 +22,9 @@
 
 ## 验收与交付
 
-[离线核验版 608c3b3](https://github.com/MyKr-YSteinsK/runproof/commit/608c3b31df7e01e054d7b370c957198e1dba44c1)在新源码目录用普通 Python 核对 25 条命令。83 项调查与交接、360 项兼容、476 项网页、11 项服务、17 项社区及两条浏览器路径通过。openJiuwen 实际调用 10 次只读工具，结果与普通 Python 一致。无新模型调用。详见[证据索引](../项目源文件/HANDOFF_INDEX.md#多笔交接与答卷)。
+[受检功能版 4ef4386](https://github.com/MyKr-YSteinsK/runproof/commit/4ef43867e362c7bd368734a98af5a97f2c76c853)在新源码目录用普通 Python 核对 25 条命令。83 项调查与交接、360 项兼容、476 项网页、11 项服务、17 项社区及两条浏览器路径通过。openJiuwen 实际调用 10 次只读工具，结果与普通 Python 一致。无新模型调用。详见[证据索引](../项目源文件/HANDOFF_INDEX.md#多笔交接与答卷)。
 
-本轮远端检出与运行结果以 [#494 回执](https://github.com/MyKr-YSteinsK/runproof/issues/494) 为准。[上轮主线基线](../history/MAINTENANCE_ARCHIVE.md)保留在原提交。
+同一提交的[产品检查](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51562486439/job/159360887601)通过 1,491 项。[Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51562486488/job/159360888207)必需 987 项，982 通过、5 按规则跳过、缺 0。运行与制品的提交、尝试编号一致。文档回写后的主线结果见 [#494 回执](https://github.com/MyKr-YSteinsK/runproof/issues/494)。[上轮主线基线](../history/MAINTENANCE_ARCHIVE.md)保留在原提交。
 
 ## 当前风险与下一阶段
 
