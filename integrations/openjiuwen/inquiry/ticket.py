@@ -4,7 +4,7 @@ from copy import deepcopy
 from hashlib import sha256
 
 from .bridge import scripted
-from .policy import ADAPTIVE, DEEPSEEK, FIXTURE, RULE, Inquiry, rule
+from .policy import ADAPTIVE, DEEPSEEK, FIXTURE, INDEXED, RULE, Inquiry, rule
 from .sources import PIN, canonical, digest, fields, need, read, read_bytes, strict, validate
 from .wire import check_meter
 
@@ -51,13 +51,13 @@ def replay(source, report, response_ids):
     if engine in (RULE, ADAPTIVE):
         need(canonical(rule(source, engine)) == canonical(report), "RULE_REPLAY")
         return
-    need(engine in (FIXTURE, DEEPSEEK), "ENGINE")
+    need(engine in (FIXTURE, DEEPSEEK, INDEXED), "ENGINE")
     for step in report["steps"]:
         fields(step, "action", "input_sha256", "model", "result")
         view = trial.view()
-        if engine == DEEPSEEK:
+        if engine in (DEEPSEEK, INDEXED):
             meter = step["model"]
-            check_meter(meter, view)
+            check_meter(meter, view, indexed=engine == INDEXED)
             identity = meter["response_id_sha256"]
             need(identity not in response_ids, "REPEATED_MODEL_RECEIPT")
             response_ids.add(identity)

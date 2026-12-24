@@ -115,11 +115,11 @@ class Batch:
         if self.before is not None:
             need(self.before - self.spent - projected >= cfg["floor_fen"] * (CNY // 100), "LOW_BALANCE")
 
-    def choose(self, view):
+    def choose(self, view, *, indexed=False):
         self.check(1)
         need(self.before is not None, "BALANCE_UNAVAILABLE")
         self.stopped = True
-        body = wire.payload(view)
+        body = wire.payload(view, indexed=indexed)
         reservation = {"number": len(self.ids) + 1, "day": self.day,
                        "wire": digest(body), "reserve": wire.COST_NANO}
         events = []
@@ -129,8 +129,8 @@ class Batch:
             self.count += 1
             raw = self.send(canonical(body), lambda name, meta: events.append((name, meta.get("status"))))
             need(events == [("POST_WRITTEN", None), ("HTTP_RESPONSE", 200)], "POST_UNSETTLED")
-            meter = wire.project(raw, view)
-            wire.check_meter(meter, view)
+            meter = wire.project(raw, view, indexed=indexed)
+            wire.check_meter(meter, view, indexed=indexed)
             identity = meter["response_id_sha256"]
             need(identity not in self.ids, "DUPLICATE_RESPONSE")
             append(stream, {"for": digest(reservation), "meter": meter})

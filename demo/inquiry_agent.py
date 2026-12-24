@@ -31,6 +31,7 @@ def main():
     run.add_argument("--sample", action="append", type=scenario, required=True,
                      help="CASE/SEED from " + ", ".join(CASES))
     run.add_argument("--live", action="store_true")
+    run.add_argument("--indexed", action="store_true", help="add a deterministic index of observed rows")
     run.add_argument("--budget-pin")
     run.add_argument("--max-requests", type=int)
     args = parser.parse_args()
@@ -39,7 +40,7 @@ def main():
             result = {"budget_pin": budget.initialize(strict(read_bytes(args.policy)))}
         else:
             result = session.invoke(args.sdk_python, args.out, args.sample, live=args.live,
-                                    pin=args.budget_pin, limit=args.max_requests)
+                                    pin=args.budget_pin, limit=args.max_requests, indexed=args.indexed)
     except Exception as exc:
         code = str(exc) if isinstance(exc, ValueError) and re.fullmatch(r"[A-Z_]{3,60}", str(exc)) else type(exc).__name__
         print(json.dumps({"status": "ERROR", "stop": code, "writes_authorized": False}), file=sys.stderr)

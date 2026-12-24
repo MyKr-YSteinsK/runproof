@@ -7,7 +7,7 @@ from threading import Thread
 
 from demo.prepare_openjiuwen import child_env
 from runtime.runproof_runtime.effectwitness import timeout_jiuwen as sdk
-from .policy import DEEPSEEK, FIXTURE, Inquiry
+from .policy import DEEPSEEK, FIXTURE, INDEXED, Inquiry
 from .sources import canonical, need, strict
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -59,13 +59,13 @@ class Bridge:
         self.proc.stdin.write(canonical(frame) + b"\n")
         self.proc.stdin.flush()
 
-    def run(self, doc, selector=scripted):
+    def run(self, doc, selector=scripted, *, indexed=False):
         trial = Inquiry(doc)
         self.send({"request": trial.view()["request"]})
         while trial.proposal is None:
             view = trial.view()
             need(canonical(self.get()) == canonical({"op": "choose", "view": view}), "OBSERVATION_MISMATCH")
-            action, meter = selector(view)
+            action, meter = selector(view, indexed=True) if indexed else selector(view)
             need((meter is None) == (selector is scripted), "PROVIDER_IDENTITY")
             need(action not in trial.seen, "DUPLICATE_READ")
             self.send({"action": action})
@@ -74,7 +74,7 @@ class Bridge:
             result = trial.take(action, meter=meter)
             self.send({"result": result})
         need(self.get() == {"op": "done", "actions": [step["action"] for step in trial.steps]}, "SDK_TRACE")
-        return trial.report(FIXTURE if selector is scripted else DEEPSEEK)
+        return trial.report(FIXTURE if selector is scripted else INDEXED if indexed else DEEPSEEK)
 
 
 @contextmanager

@@ -5,10 +5,11 @@ from .sources import DECISIONS, READS, digest, need, read, validate, verdict
 
 PROFILE = "runproof-inquiry/v1"
 DEEPSEEK = "openjiuwen/deepseek-flash"
+INDEXED = "openjiuwen/deepseek-flash+row-index"
 FIXTURE = "openjiuwen/scripted"
 RULE = "fixed-order"
 ADAPTIVE = "short-circuit"
-ENGINES = (RULE, ADAPTIVE, FIXTURE, DEEPSEEK)
+ENGINES = (RULE, ADAPTIVE, FIXTURE, DEEPSEEK, INDEXED)
 
 
 def decide(doc, seen, proposal):

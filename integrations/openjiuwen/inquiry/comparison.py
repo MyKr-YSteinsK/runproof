@@ -4,7 +4,7 @@ from pathlib import Path
 from statistics import median
 
 from . import wire
-from .policy import ADAPTIVE, DEEPSEEK, RULE, Inquiry, rule
+from .policy import ADAPTIVE, DEEPSEEK, INDEXED, RULE, Inquiry, rule
 from .samples import CASES, sample
 from .sources import canonical, digest, fields, need, read_bytes, strict
 from .ticket import replay
@@ -42,27 +42,33 @@ SCHEMA = "runproof-inquiry-comparison/v1"
 ARCHIVE = Path(__file__).with_name("comparison.json")
 
 
-def protocol():
+def protocol(paired=False):
     need(set(GOLD) == set(CASES), "QUESTION_SET")
     trials = []
-    for group, seed in VARIANTS:
-        order = sorted(GOLD, key=lambda case: digest([group, case, seed]))
+    variants = (("original", 76493), ("indexed", 76493)) if paired else VARIANTS
+    for group, seed in variants:
+        order = sorted(GOLD, key=lambda case: digest(["pair" if paired else group, case, seed]))
         for case in order:
             src = sample(case, seed)
             expected, required, gaps = GOLD[case]
             trials.append({"case": case, "seed": seed, "group": group, "source_sha256": digest(src),
                            "expected": expected, "required": list(required), "gaps": gaps})
-    return {"schema": SCHEMA, "trials": trials, "model": wire.MODEL, "system": wire.SYSTEM,
+    extra = {"indexed_system": wire.INDEXED_SYSTEM, "index_version": 1} if paired else {}
+    return {**extra, "schema": SCHEMA, "trials": trials, "model": wire.MODEL, "system": wire.SYSTEM,
             "tools": [wire.tool(name) for name in (*wire.READS, "propose")],
             "queries_per_trial": 3, "output_limit": wire.OUTPUT, "batch_limit": 8}
 
 
 def project(row, src, report, elapsed_ms):
     """Publish the sanitized measurements. No raw account, provider reply or SDK log."""
-    need(digest(src) == row["source_sha256"] and report["engine"] == DEEPSEEK, "SOURCE_ORDER")
+    need(digest(src) == row["source_sha256"] and report["engine"] == engine_for(row), "SOURCE_ORDER")
     replay(src, report, set())
     return {"report_sha256": digest(report), "actions": [s["action"] for s in report["steps"]],
             "meters": [s["model"] for s in report["steps"]], "elapsed_ms": elapsed_ms}
+
+
+def engine_for(row):
+    return INDEXED if row["group"] == "indexed" else DEEPSEEK
 
 
 def reconstruct(row, case, response_ids):
@@ -73,7 +79,7 @@ def reconstruct(row, case, response_ids):
     trial = Inquiry(src)
     for action, meter in zip(case["actions"], case["meters"], strict=True):
         trial.take(action, meter=meter)
-    report = trial.report(DEEPSEEK)
+    report = trial.report(engine_for(row))
     need(digest(report) == case["report_sha256"], "TRIAL_PIN")
     replay(src, report, response_ids)
     return src, report
@@ -101,12 +107,12 @@ def score(row, report):
             "peak_nano_cny": sum(m["peak_nano_cny"] for m in usage)}
 
 
-def compare(evidence):
+def compare(evidence, paired=False):
     fields(evidence, "protocol_sha256", "cases")
-    spec = protocol()
+    spec = protocol(paired)
     need(evidence["protocol_sha256"] == digest(spec) and type(evidence["cases"]) is list, "PROTOCOL_CHANGED")
     engines = (RULE, ADAPTIVE, DEEPSEEK)
-    groups = ("all", *(name for name, _ in VARIANTS))
+    groups = ("all", *dict.fromkeys(row["group"] for row in spec["trials"]))
     totals = {group: {engine: Counter() for engine in engines} for group in groups}
     response_ids, timing, exceptions = set(), [], []
     for row, case in zip(spec["trials"], evidence["cases"], strict=True):
@@ -125,11 +131,15 @@ def compare(evidence):
                 exceptions.append([row["group"], row["case"], engine, report["proposal"], row["expected"]])
             for group in ("all", row["group"]):
                 totals[group][engine].update(values)
+    if paired:
+        totals["indexed"][INDEXED] = totals["indexed"].pop(DEEPSEEK)
+        del totals["all"]  # Report arms separately. Together they repeat the same 22 cases.
     return {"protocol_sha256": digest(spec), "evidence_sha256": digest(evidence), "planned": len(spec["trials"]),
             "totals": totals, "exceptions": exceptions, "live_median_ms": median(timing) if timing else None,
             "live_total_ms": sum(timing), "scope": "SYNTHETIC_REPLAY_NOT_PROVIDER_ATTESTATION"}
 
 
-def archived():
-    data = strict(read_bytes(ARCHIVE, 512 * 1024))
-    return data, compare(data)
+def archived(paired=False):
+    path = ARCHIVE.with_name("indexed.json") if paired else ARCHIVE
+    data = strict(read_bytes(path, 512 * 1024))
+    return data, compare(data, paired)

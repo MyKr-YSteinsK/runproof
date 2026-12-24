@@ -14,14 +14,15 @@ def pair_for(spec, batch):
 
 
 def run(args):
-    spec = comparison.protocol()
+    spec = comparison.protocol(args.paired)
     if args.command == "protocol":
         return {"sha256": digest(spec), "spec": spec}
     if args.command == "run":
         need(args.live and args.protocol_pin == digest(spec) and args.max_requests == 8, "EXPLICIT_LIMITS")
         return session.invoke(args.sdk_python, args.out, pair_for(spec, args.pair),
-                              live=True, pin=args.budget_pin, limit=args.max_requests)
-    archive, scores = comparison.archived()
+                              live=True, pin=args.budget_pin, limit=args.max_requests,
+                              indexed=args.paired and args.pair > len(spec["trials"]) // 4)
+    archive, scores = comparison.archived(args.paired)
     if args.command == "check":
         return scores
     need(1 <= args.trial <= len(spec["trials"]), "TRIAL_NUMBER")
@@ -36,6 +37,7 @@ def run(args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--paired", action="store_true", help="use the separate matched trial of the row index")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("protocol")
     commands.add_parser("check")

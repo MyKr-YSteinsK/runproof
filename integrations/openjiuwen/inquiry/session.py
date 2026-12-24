@@ -28,14 +28,14 @@ def make_dir(folder):
     return out
 
 
-def measured(bridge, items, out, run):
+def measured(bridge, items, out, run, indexed=False):
     for idx, (scenario, seed) in enumerate(items, 1):
         source = sample(scenario, seed)
         key = f"{idx:02}"
         source_pin = write_new(out / f"{key}.source.json", source)
         started = monotonic()
         try:
-            report = bridge.run(source, run.choose) if run else bridge.run(source)
+            report = bridge.run(source, run.choose, indexed=indexed) if run else bridge.run(source)
         except Exception as error:
             # No response text, API exception detail, or model-generated data is printed.
             write_new(out / f"{key}.error.json", {"outcome": "ERROR", "source_sha256": source_pin,
@@ -61,16 +61,16 @@ def with_meter(pin, limit, output):
                 "before_nano_cny": meter.before, "after_nano_cny": meter.after, "stopped": meter.stopped})
 
 
-def run_samples(bridge, items, output, *, live=False, pin=None, limit=None):
+def run_samples(bridge, items, output, *, live=False, pin=None, limit=None, indexed=False):
     need(1 <= len(items) <= 2, "ONE_OR_TWO_CASES")
     for case, seed in items:
         sample(case, seed)
     if live:
         need(pin and limit == 4 * len(items), "EXPLICIT_BUDGET_REQUIRED")
         with with_meter(pin, limit, output) as meter:
-            rows = list(measured(bridge, items, output, meter))
+            rows = list(measured(bridge, items, output, meter, indexed))
     else:
-        need(pin is None and limit is None, "OFFLINE_BUDGET_ARGUMENT")
+        need(pin is None and limit is None and not indexed, "OFFLINE_BUDGET_ARGUMENT")
         rows = list(measured(bridge, items, output, None))
     write_new(output / "summary.json", rows)
     return rows
