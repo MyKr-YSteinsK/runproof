@@ -2,10 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { sha, type Label } from "./inquiryTicket";
 import { checkedAdvice, checkedGrade, pinned, readText, request, reviewExample, type Advice, type Grade, type Shift } from "./shiftFiles";
 import { ShiftFollow } from "./ShiftFollow";
+import { followTarget } from "./followModel";
 import { download } from "./ShiftEvidence";
 import { shiftError, term } from "./shiftWords";
 
-export function ShiftReview({ data, l, inspect }: { data: Shift; l: Label; inspect: (name: string) => void }) {
+export function ShiftReview({ data, l, inspect }: { data: Shift; l: Label; inspect: (name: string, finding?: string) => void }) {
   const [advice, setAdvice] = useState<Advice | null>(null);
   const [grade, setGrade] = useState<Grade | null>(null);
   const [sheetPin, setSheetPin] = useState("");
@@ -54,7 +55,7 @@ export function ShiftReview({ data, l, inspect }: { data: Shift; l: Label; inspe
         {" · "}{l("仍有遗漏", "Partial flags")} {advice.audit.partial_flags}
         {" · "}{l("未给意见", "Abstained")} {advice.audit.abstentions}</strong></p>
       <div className="sh-audit-list">{advice.audit.rows.filter(r => r.suggestion).map(row =>
-        <button key={row.case} type="button" onClick={() => inspect(row.case)}>
+        <button key={row.case} type="button" onClick={() => inspect(row.case, followTarget(data, row.check!).code)}>
           <b>{row.case}</b> · {row.check?.matched ? l("依据齐全", "Supported") : l("依据不足", "Partial")}
           <code>{row.suggestion?.citations.join(" · ")}</code>
           {row.check?.errors.filter(e => e.startsWith("UNSUPPORTED_")).map(e => <span key={e}>{term(e, l)}</span>)}
@@ -82,7 +83,7 @@ export function ShiftReview({ data, l, inspect }: { data: Shift; l: Label; inspe
       <strong>{grade.matched ? l("答卷与证据相符", "Citations match") : l("答卷仍需修正", "Reply needs correction")}
         {" · "}{l("业务待查", "Business holds")} {grade.pending}</strong>
       <div className="sh-actions">{grade.results.filter(row => !row.matched).map(row =>
-        <button key={row.case} type="button" onClick={() => inspect(row.case)}>
+        <button key={row.case} type="button" onClick={() => inspect(row.case, followTarget(data, row).code)}>
           {row.case} · {row.errors.map(err => term(err, l)).join(" / ")}
           {!!row.missed?.length && <span> · {row.missed.map(c => term(c, l)).join(" / ")}</span>}
           {!!row.uncited?.length && <code> · {row.uncited.join(" · ")}</code>}

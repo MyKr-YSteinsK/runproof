@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { checkedCoverage, coverageInput, pointAt } from "./coverageModel";
-import { checkedFollow, otherTickets } from "./followModel";
+import { checkedFollow, followTarget } from "./followModel";
 import { sha } from "./inquiryTicket";
 import { checkedAdvice, checkedGrade, requestText, type Shift, type ShiftInput } from "./shiftFiles";
 import { emptyReply } from "./worksheetModel";
@@ -152,8 +152,16 @@ it("keeps a graded reply tied to the source inventory and its actual omissions",
 it("distinguishes references to a different request from two tickets for the same one", async () => {
   const batch = JSON.parse((await fixture()).raw);
   batch.report.cases[0].slots = [1, 4];
+  batch.report.cases[0].findings = [
+    { code: "ROLLBACK_CONFLICT", at: ["1.1.state", "1.1.row1"] },
+    { code: "REUSED_RECEIPT", at: ["4.1.row1", "3.1.row1"] },
+  ];
   const check = { case: "Q1", matched: false, errors: ["MISSING_CITATION"],
     uncited: ["1.1.row1", "3.1.row1", "4.1.row1"] };
-  expect(otherTickets(batch, check)).toEqual(["3.1.row1"]);
-  expect(otherTickets(batch, { ...check, uncited: [] })).toEqual([]);
+  const added = ["ROLLBACK_CONFLICT"];
+  expect(followTarget(batch, check, added)).toEqual({ shared: true, code: "REUSED_RECEIPT" });
+  expect(followTarget(batch, { ...check, uncited: ["4.1.row1"] })).toEqual({ shared: false, code: "REUSED_RECEIPT" });
+  expect(followTarget(batch, { ...check, uncited: [] }, added)).toEqual({ shared: false, code: added[0] });
+  expect(followTarget(batch, { ...check, uncited: [], missed: ["REUSED_RECEIPT"] }, added))
+    .toEqual({ shared: false, code: "REUSED_RECEIPT" });
 });

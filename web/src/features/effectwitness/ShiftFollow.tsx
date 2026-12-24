@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import type { Label } from "./inquiryTicket";
-import { checkedFollow, otherTickets, type FollowResult, type Mode } from "./followModel";
+import { checkedFollow, followTarget, type FollowResult, type Mode } from "./followModel";
 import { pinned, request, type Advice, type Shift } from "./shiftFiles";
 import { shiftError, term } from "./shiftWords";
 import { download } from "./ShiftEvidence";
 import { CopyVerificationCommand } from "./CopyVerificationCommand";
 
-type Props = { advice: Advice; data: Shift; l: Label; inspect: (name: string) => void };
+type Props = { advice: Advice; data: Shift; l: Label; inspect: (name: string, finding?: string) => void };
 
 function Difference({ result, data, l, inspect }: Omit<Props, "advice"> & { result: FollowResult }) {
   const { audit, pin, raw } = result;
@@ -23,11 +23,11 @@ function Difference({ result, data, l, inspect }: Omit<Props, "advice"> & { resu
     <div className="sh-audit-list">{rows.map(row => {
       const after = row.followup, before = row.suggestion!;
       const check = after?.check ?? row.check!;
-      const outside = otherTickets(data, check);
       const extra = after?.suggestion.findings.filter(f => !before.findings.includes(f)) ?? [];
+      const target = followTarget(data, check, extra);
       const plus = after?.suggestion.citations.filter(p => !before.citations.includes(p)) ?? [];
       const removed = after ? before.citations.filter(p => !after.suggestion.citations.includes(p)) : [];
-      return <button key={row.case} type="button" data-inspect={row.case} onClick={() => inspect(row.case)}>
+      return <button key={row.case} type="button" data-inspect={row.case} onClick={() => inspect(row.case, target.code)}>
         <b>{row.case}</b> · {!after ? l("此次未补查", "Skipped") : after.limited ? l("超过上限", "Over limit")
           : !check.matched ? l("仍需核对", "Incomplete") : row.check?.matched ? l("原引用已齐", "Already supported") : l("已补齐", "Now supported")}
         {!!extra.length && <span>{l("补到的疑点", "Added findings")} · {extra.map(f => term(f, l)).join(" / ")}</span>}
@@ -36,7 +36,7 @@ function Difference({ result, data, l, inspect }: Omit<Props, "advice"> & { resu
         {!!check.errors.length && <span>{check.errors.map(k => term(k, l)).join(" / ")}</span>}
         {!!check.missed?.length && <span>{check.missed.map(k => term(k, l)).join(" / ")}</span>}
         {!!check.uncited?.length && <code>{l("未引用", "Uncited")} · {check.uncited.join(" · ")}</code>}
-        {!!outside.length && <span>{l("需核对另一笔请求。点此查看两边的原始字段。", "Another request is involved. Open both records to check the missing evidence.")}</span>}
+        {target.shared && <span>{l("需核对另一笔请求。点此查看两边的原始字段。", "Another request is involved. Open both records to check the missing evidence.")}</span>}
       </button>;
     })}</div>
     <details>

@@ -61,6 +61,7 @@
 .sh-compare,.sh-history{margin-top:18px}
 .sh-desk :is(.sh-compare,.sh-history) h4{font-size:17px;margin-bottom:2px}
 .sh-compare>div{margin-top:10px}
+.sh-compare [data-finding]:focus{outline:3px solid #26787f;outline-offset:4px;scroll-margin-top:12px}
 .sh-points{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));align-items:start;gap:9px;margin-top:6px}
 .sh-point{background:#f0f5f6;border:1px solid #c2d6d8;border-radius:6px;padding:0 12px}
 .sh-point summary{color:var(--sub);min-height:90px}

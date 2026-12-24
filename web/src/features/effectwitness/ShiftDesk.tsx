@@ -31,13 +31,18 @@ function Queue({ data, l }: { data: Shift; l: Label }) {
     return values.join(" ").toLowerCase().includes(query.trim().toLowerCase());
   });
   const item = rows.find(row => row.key === name) ?? rows[0];
-  function choose(row: ShiftCase, fromReview = false) {
+  function choose(row: ShiftCase, fromReview = false, finding?: string) {
     if (fromReview) { search(""); setFilter("all"); }
     setName(row.key);
     if (fromReview || window.matchMedia("(max-width: 780px)").matches || (area.current?.getBoundingClientRect().top ?? 0) < 0) {
       requestAnimationFrame(() => {
-        area.current?.focus({ preventScroll: true });
-        area.current?.scrollIntoView({ block: "start" });
+        const panel = area.current;
+        if (!panel || panel.querySelector<HTMLElement>(".sh-story")?.dataset.current !== row.key) return;
+        const group = finding && Array.from(panel.querySelectorAll<HTMLElement>("[data-finding]"))
+          .find(el => el.dataset.finding === finding);
+        const target = group || panel;
+        target.focus({ preventScroll: true });
+        target.scrollIntoView({ block: "start" });
       });
     }
   }
@@ -75,9 +80,9 @@ function Queue({ data, l }: { data: Shift; l: Label }) {
         }}>{l("回到列表", "Back to requests")} ↑</button>
       </div>
     </div>
-    <ShiftReview data={data} l={l} inspect={name => {
+    <ShiftReview data={data} l={l} inspect={(name, finding) => {
       const target = report.cases.find(c => nameOf(c) === name);
-      if (target) choose(target, true);
+      if (target) choose(target, true, finding);
     }} />
   </>;
 }

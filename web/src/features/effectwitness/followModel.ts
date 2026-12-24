@@ -14,10 +14,13 @@ export type FollowResult = { raw: string; pin: string; audit: Trace };
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 // The host can point the reviewer to another request without sharing it with the rule.
-export function otherTickets(data: Batch, check: Check) {
+export function followTarget(data: Batch, check: Check, added: string[] = []) {
   const owner = data.report.cases.find(item => "Q" + item.slots[0] === check.case);
-  if (!owner) return [];
-  return (check.uncited ?? []).filter(at => !owner.slots.includes(Number(at.split(".")[0])));
+  if (!owner) return { shared: false };
+  const outside = check.uncited?.filter(at => !owner.slots.includes(Number(at.split(".")[0])));
+  const shared = owner.findings.find(item => item.at.some(at => outside?.includes(at)));
+  const missing = owner.findings.find(item => item.at.some(at => check.uncited?.includes(at)));
+  return { shared: !!shared, code: shared?.code ?? check.missed?.[0] ?? missing?.code ?? added[0] };
 }
 
 export async function checkedFollow(body: ShiftInput, payload: unknown, initial: Advice, silent: string[]): Promise<FollowResult> {

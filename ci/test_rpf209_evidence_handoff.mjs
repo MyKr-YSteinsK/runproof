@@ -1370,6 +1370,8 @@ test("shift handoff retains opposing tickets and sends the exact downloaded batc
   assert.deepEqual(review.followup, advice.followup);
   await hit("[data-inspect=Q14]");
   await has("Above this ticket’s request by ¥0.01");
+  await until("focus on the differing receipt", () => evaluate(
+    "document.activeElement?.dataset.finding==='RECEIPT_MISMATCH' && !!document.activeElement.querySelector('[data-point=\"14.1.row1\"]')"));
   await hit("[data-silent=Q8]");
   await until("inspect silent hold", () => evaluate("document.querySelector('[data-case=Q8]').getAttribute('aria-pressed')==='true'"));
   assert.ok(await evaluate("document.querySelector('#shift-desk').scrollWidth<=document.querySelector('#shift-desk').clientWidth"));

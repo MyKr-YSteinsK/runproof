@@ -130,7 +130,9 @@ export function ShiftEvidence({ data, item, l }: { data: Shift; item: ShiftCase;
     <div className="sh-compare">
       <h4>{l("逐条看依据", "Inspect the evidence")}</h4>
       <small>{l("展开查看原始字段。位置按清单编号，先后不代表发生时间。", "Expand for raw fields. Register positions are not timestamps.")}</small>
-      {(conflict ? item.findings : [{ code: "", at: item.support }]).map((group, i) => <div key={group.code}>
+      {(conflict ? item.findings : [{ code: "", at: item.support }]).map((group, i) => <div key={group.code}
+        data-finding={group.code || undefined} role="group" tabIndex={-1}
+        aria-label={group.code ? term(group.code, l) : l("核对依据", "Supporting evidence")}>
         {item.findings.length > 1 && <p><b>{i + 1} · {term(group.code, l)}</b></p>}
         <div className="sh-points">{group.at.map(point => <Point data={data} key={point} point={point} l={l} />)}</div>
       </div>)}
