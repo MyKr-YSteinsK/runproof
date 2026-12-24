@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { InquiryEvidence } from "./InquiryEvidence";
-import { endpoint, inputFor, pinPattern, verifiedResult, type FileMode, type Label, type Verified } from "./inquiryTicket";
+import { endpoint, inputFor, matchRequest, pinPattern, verifiedResult, type FileMode, type Label, type Verified } from "./inquiryTicket";
 import "./inquiry.css";
 
 const options = [
@@ -21,6 +21,8 @@ function problem(error: unknown, l: Label) {
   const reason = error instanceof Error ? error.message : "";
   if (reason === "WRONG_FILE" || reason === "NOT_THE_ORIGINAL")
     return l("指纹不一致。请找回登记的原始文件。", "Digest mismatch. Recover the registered file.");
+  if (reason === "UNRELATED_RESPONSE")
+    return l("返回的工单与本次选择不符，已停止。", "A different ticket was returned. Check stopped.");
   if (reason === "FILE_SIZE") return l("文件为空或超过大小限制。", "Empty or oversized file.");
   if (["DIFFERENT_REQUEST", "REPLACED_PIN", "REMOVED_ROWS", "ORIGIN_CHANGED", "REPLACED_TRANSACTION"].includes(reason))
     return l("新材料与原请求或既有证据冲突。请保留两份材料，转人工。", "Conflicting evidence. Keep both sources for human review.");
@@ -78,10 +80,7 @@ export function InquiryDesk({ label: l }: { label: Label }) {
         body: JSON.stringify(body) });
       if (!response.ok) throw Error("UNAVAILABLE");
       const verified = await verifiedResult(await response.json(), body.op === "check" ? String(body.pin) : undefined);
-      if (body.op === "recorded" && (verified.study?.group !== body.group || verified.study?.case !== body.case))
-        throw Error("INVALID_RESPONSE");
-      if (body.op === "source" && verified.entries.at(-1)?.report.source_sha256 !== body.pin)
-        throw Error("WRONG_FILE");
+      matchRequest(verified, body, value);
       if (task.current === active) {
         clearForm();
         setValue(verified);

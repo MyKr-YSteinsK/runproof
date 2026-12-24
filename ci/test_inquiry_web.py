@@ -26,6 +26,11 @@ class InquiryViewer(unittest.TestCase):
         self.assertEqual([item["report"]["proposal"] for item in (a, b)], ["confirmed", "hold"])
         self.assertTrue(all(item["report"]["assessment"]["review"] for item in (a, b)))
         self.assertEqual(after["provider_requests"], 0)
+        self.assertNotIn("row_index", before["study"])
+        self.assertEqual(after["study"]["row_index"]["exact_refs"], [])
+        self.assertEqual(after["study"]["row_index"]["other_rows"], [1])
+        outage = verify(request | {"group": "indexed", "case": "outage"})
+        self.assertNotIn("exact_refs", outage["study"]["row_index"])
 
     def test_supplement_keeps_both_revisions(self):
         first = verify({"op": "recorded", "case": "missing", "group": "indexed"})

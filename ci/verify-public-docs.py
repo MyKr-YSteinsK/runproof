@@ -53,6 +53,10 @@ REQUIRED_FILES = (
     "docs/项目源文件/HANDOFF_INDEX.md",
     "docs/project/STAGE_CLOSEOUT.md",
     "docs/project/UPGRADE_ROADMAP.md",
+    "docs/project/COMPETITION_REHEARSAL.md",
+    "docs/project/INVESTIGATION.md",
+    "docs/项目源文件/PROJECT_CONTEXT.md",
+    "community/openjiuwen/README.md",
     "AGENTS.md",
 )
 

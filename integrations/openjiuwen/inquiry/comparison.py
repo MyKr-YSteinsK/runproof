@@ -1,5 +1,6 @@
 """Predeclared paired trials. Neither the framework nor the model sees the answer key."""
 from collections import Counter
+from hashlib import sha256
 from pathlib import Path
 from statistics import median
 
@@ -40,6 +41,11 @@ GOLD = {
 VARIANTS = (("primary", 19321), ("holdout", 86032))
 SCHEMA = "runproof-inquiry-comparison/v1"
 ARCHIVE = Path(__file__).with_name("comparison.json")
+# Seal the complete exported bytes, including durations. Recalculation alone cannot detect a substituted study.
+ARCHIVE_PINS = {
+    False: "5b7dbafab8d5cace0c875a18d736003c588d7c29c22a610bb7b11d50f3841aab",
+    True: "82668f955afb335c98d4566f15bef00cbadebde8dc0bada9b524d89001249d8e",
+}
 
 
 def protocol(paired=False):
@@ -128,7 +134,7 @@ def compare(evidence, paired=False):
             report = live if engine == DEEPSEEK else rule(src, engine)
             values = score(row, report) if report else {case["status"]: 1}
             if report and values["raw_correct"] == 0:
-                exceptions.append([row["group"], row["case"], engine, report["proposal"], row["expected"]])
+                exceptions.append([row["group"], row["case"], report["engine"], report["proposal"], row["expected"]])
             for group in ("all", row["group"]):
                 totals[group][engine].update(values)
     if paired:
@@ -141,5 +147,7 @@ def compare(evidence, paired=False):
 
 def archived(paired=False):
     path = ARCHIVE.with_name("indexed.json") if paired else ARCHIVE
-    data = strict(read_bytes(path, 512 * 1024))
+    raw = read_bytes(path, 512 * 1024)
+    need(sha256(raw).hexdigest() == ARCHIVE_PINS[paired], "ARCHIVE_CHANGED")
+    data = strict(raw)
     return data, compare(data, paired)

@@ -2,7 +2,7 @@
 import re
 import sys
 
-from . import comparison, ticket
+from . import comparison, ticket, wire
 from .sources import LIMIT, canonical, digest, fields, need, strict
 
 MAX_REQUEST = 540000
@@ -29,6 +29,10 @@ def recorded(doc):
             meta = {"group": group, "case": row["case"], "trial": idx + 1, "paired": paired,
                     "measured_ms": archive["cases"][idx]["elapsed_ms"], "scores": engines,
                     "source_sha256": digest(src), "archive_sha256": digest(archive)}
+            if group == "indexed":
+                # Show exactly what the model could use before the proposal, not later evidence.
+                meta["row_index"] = wire.index({"request": report["request"], "observations": {
+                    step["action"]: step["result"] for step in report["steps"][:-1]}})
             return ticket.issue(src, report), meta
     raise ValueError("SCENARIO")
 

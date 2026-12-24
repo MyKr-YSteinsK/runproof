@@ -8,6 +8,8 @@ function Sources({ row, label: l }: { row: Entry; label: Label }) {
   const { authority } = report.assessment;
   const value = (n: number) => formatValue(n, request.kind === "refund");
   return <div className="iq-sources">
+    <h4>{l("请求对象", "Requested target")}</h4>
+    <p><code>{request.id} / {request.target}</code> · {value(request.value)}</p>
     <h4>{l("业务读回", "State readback")}</h4>
     {state ? <p>{words(state.transaction, l)} · {request.kind === "refund" ? l("累计已退", "Refunded total") : l("原版本", "Before")} {value(state.before)} → {l("当前", "Now")} {value(state.current)}
       <br /><code>{state.id} / {state.target}</code></p>
@@ -49,6 +51,7 @@ function Trace({ row, label: l }: { row: Entry; label: Label }) {
 function Score({ data, label: l }: { data: Verified; label: Label }) {
   const study = data.study;
   if (!study) return null;
+  const live = Object.values(study.scores).find(row => row.model_calls > 0);
   return <details className="iq-score">
     <summary>{l("同组对照成绩", "Same-group results")} · {l("22 笔合成请求", "22 synthetic requests")}</summary>
     <p>{l("同一组材料，每笔最多查询 3 次。原始建议和核验后的处置分开统计。", "Same sources, up to three reads per case. Proposals and checked decisions are scored separately.")}</p>
@@ -60,6 +63,14 @@ function Score({ data, label: l }: { data: Verified; label: Label }) {
           : name === "short-circuit" ? l("按需规则", "Adaptive") : name.includes("row-index") ? "DeepSeek +" : "DeepSeek"}</th>
         <td>{stats.raw_correct}/{stats.completed}</td><td>{stats.final_correct}/{stats.completed}</td>
         <td>{stats.reads}</td></tr>)}</tbody></table>
+    {live && <>
+      <p>{l("模型建议中，无依据确认", "Unsupported model proposals · effect ")} {live.unsafe_continue}
+        {l(" 笔，无依据回滚", " · rollback ")} {live.unsupported_closure}{l(" 笔。核验后误放行", ". After checking · false clearances ")} {live.false_clearance}
+        {l(" 笔，额外转人工", " · avoidable holds ")} {live.avoidable_hold}{l(" 笔。", ".")}</p>
+      <p>{l("本组模型调用", "Model calls in this arm")} {live.model_calls}
+        {l(" 次。一次建议可能用多次调用。规则和模型共用证据核验逻辑。", ". Each proposal can take several calls. Rules and model share the same verifier.")}</p>
+    </>}
+    {study.paired && <p>{l("同题组同时调整了提示和回执索引，不能把差异只归给索引。", "The matched study changed both the prompt and row index. Their effects cannot be separated.")}</p>}
     <small>{l("本笔原测耗时", "Original duration")} {study.measured_ms} ms · {l("编号", "Trial")} {study.trial}</small>
   </details>;
 }
@@ -72,7 +83,9 @@ export function InquiryEvidence({ data, label: l }: { data: Verified; label: Lab
   const { report, handoff } = row;
   const { assessment } = report;
   const model = report.engine.startsWith("openjiuwen/deepseek");
-  const method = model ? l("openJiuwen × DeepSeek 实测记录", "Recorded openJiuwen × DeepSeek")
+  const index = data.study?.row_index;
+  const method = model ? (data.study ? l("openJiuwen × DeepSeek 实测记录", "Recorded openJiuwen × DeepSeek")
+    : l("工单标注为 DeepSeek · 未验证调用来源", "Recorded as DeepSeek · provider unverified"))
     : report.engine === "openjiuwen/scripted" ? l("openJiuwen 离线脚本", "Scripted openJiuwen")
     : l("离线规则", "Offline rules");
   return <article className="iq-result">
@@ -99,6 +112,14 @@ export function InquiryEvidence({ data, label: l }: { data: Verified; label: Lab
     <p className="iq-scope">{l("工单复算通过", "Ticket rechecked")} · {l("出具者身份未独立确认", "Issuer unverified")} · {l("未授予写入权限", "No write authority")}</p>
     <div className="iq-grid"><Sources label={l} row={row} />
       <Trace label={l} row={row} key={selected} /></div>
+    {index && <details className="iq-index">
+      <summary>{l("看模型提议时收到的归属索引", "Row index at proposal time")}</summary>
+      <p>{l("只对已经查到的行按请求号、对象、数值归类。未查询的材料不会补进来。",
+        "Only rows already read are grouped by request ID, target and value.")}</p>
+      {index.exact_refs && <p>{l("匹配的回执号", "Matching references")} · {index.exact_refs.length}
+        {" / "}{l("其他请求所在行", "Other request rows")} · {index.other_rows?.join(", ") || "—"}</p>}
+      <pre>{JSON.stringify(index, null, 2)}</pre>
+    </details>}
     <Score data={data} label={l} />
     <div className="iq-file">
       <button type="button" onClick={() => downloadEvidence(new Blob([data.ticket]),

@@ -26,8 +26,12 @@ export type Entry = {
 
 export type Study = {
   case: string; group: string; trial: number; measured_ms: number; paired: boolean;
+  source_sha256: string; archive_sha256: string;
+  row_index?: { exact_refs?: string[]; other_rows?: number[]; shared_refs?: string[];
+    conflicting_rows?: (number | string)[]; state_for_request?: boolean };
   scores: Record<string, { completed: number; raw_correct: number; final_correct: number;
-    unsafe_continue: number; reads: number }>;
+    unsafe_continue: number; unsupported_closure: number; false_clearance: number;
+    avoidable_hold: number; reads: number; model_calls: number }>;
 };
 
 export type Verified = { entries: Entry[]; ticket: string; pin: string; study: Study | null };
@@ -66,6 +70,37 @@ export async function verifiedResult(payload: unknown, expected?: string): Promi
   return { ticket: value.ticket, pin: value.pin, study: value.study ?? null, entries: packet.entries };
 }
 
+// A correct but unrelated replay must never replace the ticket selected by the operator.
+export function matchRequest(data: Verified, request: Record<string, unknown>, previous: Verified | null) {
+  const latest = data.entries.at(-1)!;
+  const sourcePin = latest.report.source_sha256;
+  const study = data.study;
+  const invalid = () => { throw Error("UNRELATED_RESPONSE"); };
+  if (request.op === "recorded") {
+    if (!study || study.case !== request.case || study.group !== request.group || data.entries.length !== 1
+        || study.source_sha256 !== sourcePin || !pinPattern.test(study.archive_sha256)) invalid();
+    return;
+  }
+  if (study) invalid();
+  if (request.op === "check") {
+    if (data.pin !== request.pin) invalid();
+    return;
+  }
+  if (request.op === "source") {
+    if (sourcePin !== request.pin || data.entries.length !== 1) invalid();
+    return;
+  }
+  if (!previous || previous.pin !== request.ticket_pin || data.entries.length !== previous.entries.length + 1
+      || JSON.stringify(data.entries.slice(0, -1)) !== JSON.stringify(previous.entries)) invalid();
+  if (request.op === "supplement") {
+    if (sourcePin !== request.pin) invalid();
+  } else if (request.op === "restore" || request.op === "example_original") {
+    if (latest.report.assessment.authority.original !== "matched"
+        || latest.source.original_sha256 !== previous?.entries.at(-1)?.source.original_sha256
+        || (request.op === "restore" && latest.source.original_sha256 !== request.pin)) invalid();
+  } else invalid();
+}
+
 export function formatValue(value: number, refund: boolean) {
   return refund ? "¥" + (value / 100).toFixed(2) : "v" + value;
 }
@@ -86,7 +121,7 @@ export function words(key: string, l: Label) {
     request_transaction_record: ["需要事务结束记录。金额没变也无法证明已回滚。", "Get the transaction record. An unchanged amount cannot prove rollback."],
     review_shared_reference: ["同一个回执号被不同请求使用。逐行核对归属。", "A reference was used by different requests. Check its owner."],
     compare_request_fields: ["核对回执的对象和数值是否与原请求一致。", "Compare the target and value against the request."],
-    reconcile_distinct_references: ["一笔请求出现不同回执号，请逐项核账。目前还不能断定重复扣款。", "Reconcile distinct references before drawing conclusions about duplicate charges."],
+    reconcile_distinct_references: ["一笔请求出现不同回执号，请逐项核账。目前还不能断定重复执行。", "Reconcile distinct references before concluding the operation ran twice."],
     reconcile_amount: ["请核对金额与账面变化。", "Reconcile the amount with the balance change."],
     reconcile_version: ["请核对请求版本和实际版本。", "Check requested and observed versions."],
     recheck_target: ["读回与这笔请求不符，请核对原业务对象。", "Readback mismatch. Check the original target."],

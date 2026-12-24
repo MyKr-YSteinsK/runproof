@@ -1,6 +1,7 @@
 """Offline, checksum-pinned replay of model reports against the sealed answer keys."""
 from copy import deepcopy
 import unittest
+from unittest.mock import patch
 
 from demo.compare_inquiries import pair_for
 from integrations.openjiuwen.inquiry import comparison as c, wire
@@ -69,9 +70,19 @@ class Comparison(unittest.TestCase):
         self.assertEqual((original["unsafe_continue"], indexed["unsupported_closure"]), (4, 2))
         self.assertEqual((indexed["final_correct"], indexed["false_clearance"]), (21, 0))
         self.assertEqual(len(evidence["cases"]), 44)
+        self.assertEqual({row[2] for row in scores["exceptions"] if row[0] == "indexed"}, {c.INDEXED})
         spec = c.protocol(True)
         with self.assertRaises(ValueError):
             c.reconstruct(spec["trials"][0], evidence["cases"][22], set())
+
+    def test_substituted_timing_cannot_pass_as_the_recorded_study(self):
+        for paired in (False, True):
+            evidence, _ = c.archived(paired)
+            evidence["cases"][0]["elapsed_ms"] += 1
+            c.compare(evidence, paired)  # Self-consistent but no longer the recorded study.
+            with patch.object(c, "read_bytes", return_value=c.canonical(evidence)):
+                with self.assertRaisesRegex(ValueError, "ARCHIVE_CHANGED"):
+                    c.archived(paired)
 
     def test_errors_are_not_model_holds(self):
         evidence, _ = c.archived()

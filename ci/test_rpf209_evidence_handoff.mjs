@@ -1161,6 +1161,69 @@ test("the browser checks ConfigCenter evidence through the original verifier and
   t.diagnostic("RPF-259 " + JSON.stringify(receipt));
 });
 
+test("recorded inquiry checks the exact request and preserves both decisions after recovery", { timeout: 70000 }, async t => {
+  const { scratch, downloads } = await browserScratch("rpf-604");
+  const python = executable("RPF209_PYTHON");
+  const web = await startConfigSavePage(t, scratch, python);
+  const { page, events, visit, evaluate, click, download, browser } =
+    await evidenceBrowser(t, executable("RPF209_BROWSER"), scratch, downloads, web);
+  await page("Network.enable");
+  // Only the real checkout verifier is needed. Do not contact a business gateway.
+  await page("Network.setBlockedURLs", { urls: [web.origin + api + "/capability"] });
+  await visit(web.origin + route);
+  await until("checkout inquiry button", () => evaluate("!!document.querySelector('.iq-launch button')"));
+  await evaluate("document.querySelector('.iq-launch button').click(); true");
+  const has = text => until(text, () => evaluate("document.querySelector('#iq-desk')?.innerText.includes("
+    + JSON.stringify(text) + ")"));
+  const change = async (pos, value) => evaluate("(() => {const select=document.querySelectorAll('.iq-filter select')["
+    + pos + "];select.value=" + JSON.stringify(value)
+    + ";select.dispatchEvent(new Event('change',{bubbles:true}));return select.value})()");
+  const pin = () => evaluate("document.querySelector('.iq-file code')?.textContent");
+  await has("Other request, excluded");
+  await change(1, "original");
+  await has("Trial 11 ·");
+  await has("Unsupported proposal blocked");
+  const wrong = await pin();
+  await change(1, "indexed");
+  await has("Investigator stopped");
+  assert.notEqual(await pin(), wrong);
+  await click(".iq-index summary", "Row index at proposal time");
+  await has("Matching references · 0");
+  await has("Other request rows · 1");
+  await page("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
+  await evaluate("document.querySelector('.iq-score').open=true");
+  await has("false clearances 0");
+  assert.ok(await evaluate("document.querySelector('#iq-desk').scrollWidth<=document.querySelector('#iq-desk').clientWidth"));
+  await change(0, "missing");
+  await has("Obtain the original with the registered digest.");
+  const missing = await pin();
+  await click(".iq-example button", "Try a re-export");
+  await has("Digest mismatch.");
+  assert.equal(await pin(), missing);
+  await click(".iq-example button", "Restore original");
+  await has("Current · 2 · Refund booked");
+  await has("Previous · 1 · Pause for human review");
+  const restored = await pin();
+  assert.notEqual(restored, missing);
+  const identity = await evaluate("document.querySelector('.iq-disposition code').textContent");
+  const filename = "runproof-" + identity + "-" + restored.slice(0, 10) + ".json";
+  const file = await download("Download complete ticket", filename, restored, 0, filename, ".iq-file button");
+  const result = run(python, ["-E", "-S", "-B", "-X", "utf8", "-m", "demo.investigate", "check",
+    "--ticket", file, restored]);
+  assert.equal(result.exit, 0, result.stderr || result.stdout);
+  const report = JSON.parse(result.stdout);
+  assert.equal(report.revisions, 2);
+  assert.equal(report.handoff.status, "ledger_confirmed");
+  assert.equal(report.new_model_execution, false);
+  const urls = events.filter(e => e.method === "Network.responseReceived")
+    .map(e => e.params.response.url).filter(url => url.startsWith(web.origin + api + "/"));
+  assert.deepEqual(urls, Array(6).fill(web.origin + api + "/inquiry/verify"));
+  assert.deepEqual(events.filter(e => ["ExternalRequest", "Runtime.exceptionThrown"].includes(e.method)), []);
+  await browser.close();
+  await web.close();
+  t.diagnostic("RPF-604 wrong receipt blocked, indexed proposal paused, re-export rejected, restored ticket replayed");
+});
+
 test("the configuration exercise takes no files and replays both reviews before export", { timeout: 60000 }, async t => {
   const { scratch, downloads } = await browserScratch("rpf-559");
   const python = executable("RPF209_PYTHON");

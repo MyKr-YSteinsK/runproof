@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { inputFor, sha, verifiedResult, words } from "./inquiryTicket";
+import { inputFor, matchRequest, sha, verifiedResult, words, type Verified } from "./inquiryTicket";
 
 const entry = { source: { request: { id: "R-T" } }, handoff: { next: ["review_proposal"] },
   report: { steps: [], assessment: { writes_authorized: false } } };
@@ -27,4 +27,20 @@ it("never accepts authority or a new provider request from a replay response", a
     await expect(verifiedResult({ ...base, pin, ...change }, pin)).rejects.toThrow("INVALID_RESPONSE");
   }
   expect(words("record_booking_not_arrival", zh => zh)).toContain("支付方");
+});
+
+it("requires the selected study, the exact prior history and the new source", () => {
+  const first = { ...entry, report: { ...entry.report, source_sha256: "1".repeat(64) } };
+  const second = { ...entry, report: { ...entry.report, source_sha256: "2".repeat(64) } };
+  const prior = { entries: [first], pin: "a".repeat(64), study: null } as unknown as Verified;
+  const returned = { ...prior, entries: [first, second] } as unknown as Verified;
+  const request = { op: "supplement", ticket_pin: prior.pin, pin: second.report.source_sha256 };
+  matchRequest(returned, request, prior);
+  expect(() => matchRequest(returned, { ...request, pin: "3".repeat(64) }, prior)).toThrow();
+  expect(() => matchRequest(returned, request, { ...prior, entries: returned.entries.slice(1) })).toThrow();
+  const sample = { ...prior, study: { group: "primary", case: "wrong", archive_sha256: prior.pin,
+    source_sha256: first.report.source_sha256 } } as Verified;
+  matchRequest(sample, { op: "recorded", group: "primary", case: "wrong" }, null);
+  expect(() => matchRequest(sample, { op: "recorded", group: "holdout", case: "wrong" }, null)).toThrow();
+  expect(() => matchRequest(sample, { op: "check", pin: prior.pin }, null)).toThrow();
 });
