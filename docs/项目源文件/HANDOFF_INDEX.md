@@ -2,6 +2,21 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 主动调查与交接
+
+[调查单与实验复算](../project/INVESTIGATION.md) · [RPF-604 rev-1 与交付回执](https://github.com/MyKr-YSteinsK/runproof/issues/493)。先核对工单文件与另行取得的 SHA-256。退出 2 仍需人工，退出 3 拒绝采用。若手上另有退款目录或配置保存快照，再对照上游原件。切勿用后来取得的结果改写当时的判断。
+
+| 材料 | 如何验收 |
+| --- | --- |
+| [首轮 44 笔](../../integrations/openjiuwen/inquiry/comparison.json)及[同题 22 对](../../integrations/openjiuwen/inquiry/indexed.json) | 用普通 Python 运行两种 `demo.compare_inquiries check`。确认完整存档指纹再重建逐次输入和结论。原始提议与最终处置分开计数。 |
+| 回复丢失与重启 | 首次提交后截断成功回复，以原请求号只读查两次。用同一实例重开，核对原会话不变。三组独立浏览器上下文依次下载、导入和试错后重查，每分钟轮换一次。 |
+| [交接插件的两张表](../../community/openjiuwen/README.md#独立核对两张表) | 网页所选文件与引用表分开。按指纹定位缺项，补到材料也不会消除漏列的事实。 |
+| 本机受限材料 | 忽略区 `.local/rpf-604/` 中依次为 `phase1` 首用、`phase2` SDK、`phase3` 原件与重发对照、`phase4` 对照试验、`phase5` 界面和插件、`phase6` 新目录、轮换及验收。只读核对 `phase6/reconcile.py rotate` 的结果与 `delivery.json`，勿发布本机资料。 |
+
+另用普通 Python 直接对照四次已保存退款的事件行和一份配置保存意图及快照，未导入产品模块。差一分、错请求号、旧版本三个反例均拒绝。该抽查仅适用于指定合成材料，详见本机 `phase6/spot-check.py` 与 `spot-check.json`。
+
+本次轮换用 [0990f7e 的源码](https://github.com/MyKr-YSteinsK/runproof/commit/0990f7eca0154753b59b6a4b7c18a88d48f3cfaf)。最终版另有真实浏览器测试，重查错单、切换对照、错误导出、原件补回及下载后的普通 Python 复算。再次执行可用产品工作流的浏览器测试 `recorded inquiry checks` 与 `session suite checks`，两者均不访问模型。
+
 ## 连续运行与社区工具
 
 [RPF-603](https://github.com/MyKr-YSteinsK/runproof/issues/492) 的本机资料位于 `.local/rpf-603/`。公开复跑见[源码与演练](../project/COMPETITION_REHEARSAL.md#从源码复现)，版本和上游链接见[贡献清单](../../community/openjiuwen/ECOSYSTEM.md)。

@@ -4,6 +4,7 @@
 
 | 手里有什么 | 从哪里开始 | 核对什么 |
 | --- | --- | --- |
+| 想看模型怎么认错单 | [超时调查单](../project/INVESTIGATION.md) · [普通 Python 复算](../project/INVESTIGATION.md#只用普通-python) | 回放逐步选工具的实测。收据金额相同，请求号不同，应暂停。 |
 | 还没有文件 | [选解释器](#环境) → [配置保存练习](#第一次复核配置保存) | 不开服务，看两组最后状态相同的材料为何要暂停写入。 |
 | 同一笔退款收到多条通知 | [按通知行核对退款凭证](#按通知行核对退款凭证) | 定位凭证缺失、复用和疑似重复执行，保留原件。 |
 | 想试判一次超时 | [三分钟离线演练](#三分钟离线演练) · [六题与答卷核对](#先做六题再核对建议) | 把当时能看到的事实和事后收据分开。 |
@@ -1044,6 +1045,8 @@ $rehearsal = ".local/rpf-128-129/judge-config-01"
 ## 本地 Reference Agent
 
 首次在仓库根运行 `npm ci`。设置 `$py` 和 `$node` 为实际 CPython 与 Node 可执行文件的绝对路径。PowerShell 7.2+ 下，日常启动命令为 `.\demo\competition-bundle\start.ps1 -PythonExe $py -NodeExe $node`。启动器输出 URL 和 owner nonce。复用前一次运行时，加 `-Reopen $nonce`；停机用 `.\demo\competition-bundle\stop.ps1 -Nonce $nonce`。解包后在 `app/` 运行同名脚本。浏览器使用 `127.0.0.1:4187`，后台使用由系统分配的回环端口。启动器核对实际监听进程，再把该端口传给前端代理。停机时按可执行文件、PID 和创建时间确认归属。
+
+使用源码启动器并选「调查一笔退款」可[查新材料、补回原件或回放实验](../project/INVESTIGATION.md)。只在本机传送合成文件。此功能不随旧包补发。多事故复测另有[按原件定位与插件联检](../../community/openjiuwen/README.md#独立核对两张表)，可核对初查和复查之间的漏项。
 
 完整 Web 包下载的调查与原 Witness 可以停机后复核。展开网页「使用已保存的证据」，填入路径和各自独立保存的可信指纹，复制命令到解压包的 `app/` 目录执行。历史源码定位使用包含候选提交的 Git 仓库。 [RPF-306](https://github.com/MyKr-YSteinsK/runproof/issues/195)
 
