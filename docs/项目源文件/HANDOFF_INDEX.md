@@ -2,6 +2,17 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 多笔交接与答卷
+
+[RPF-605 rev-1 与交付回执](https://github.com/MyKr-YSteinsK/runproof/issues/494) · [从工单到交接包](../project/SHIFT_HANDOFF.md) · [阶段结论](../project/STAGE_CLOSEOUT.md#2026-12-24-多笔交接与独立复核)。清单、交接包和核对表各自有独立指纹，不能互换。核对新材料时用交班人另行提供的指纹。
+
+| 复查项目 | 对照与证据入口 |
+| --- | --- |
+| 可重复样例 | 按[普通 Python 命令](../project/SHIFT_HANDOFF.md#用普通-python-重算)运行。示例清单 SHA-256 为 `4b6279294e3afd28e28dc57e91698efeb43640cee92b0b00cf003c1edbd3f20d`，完整交接包为 `3ac08a29338a09a6110ee72f2effc623df069ef53f922938e38fcb7680029a17`。 |
+| 独立核对人 | [核对表](../project/SHIFT_HANDOFF.md#独立填表)只给可用记录和代号。准许多次保存本人草稿，交回同批答卷。查看[漏引、错引、旧答卷、重发与处置控制](../../ci/test_shift_review.py)。 |
+| 先后顺序和相同副本 | [成组回归](../../ci/test_shift_matrix.py)覆盖 22 种题面的两两组合，两种编号和两个输入方向共 924 组，加 24 组三份排列与 3 组重复行。另查[错放读回、修订分支与清单范围](../../ci/test_shift.py)。 |
+| 本机限定 | 忽略区 `.local/rpf-605/`。先看 `delivery.json`。网页文件逐份还原与选中项指纹见 `phase5/files-verified/browser.json`，两端答卷与草稿见 `phase5/two-verified/browser.json`。组合检查见 `phase6/invariants-2.log`，产品回归日志见 `phase7/`。新目录 25 条命令和退出码见 `phase8/fresh1/receipt.json`，工具逐项对照见 `phase8/verify-sdk.json`。 |
+
 ## 主动调查与交接
 
 [调查单与实验复算](../project/INVESTIGATION.md) · [RPF-604 rev-1 与交付回执](https://github.com/MyKr-YSteinsK/runproof/issues/493)。先核对工单文件与另行取得的 SHA-256。退出 2 仍需人工，退出 3 拒绝采用。若手上另有退款目录或配置保存快照，再对照上游原件。切勿用后来取得的结果改写当时的判断。
@@ -262,6 +273,7 @@ before=bf324875fef04cff9d9533cba583166a8faf710cc11248822426ac290ec5cf17 review=9
 
 | 手中的材料 | 接手操作 |
 | --- | --- |
+| 多份 `runproof-handoff/v1` 工单、登记清单或交接包 | [按清单收件](../project/SHIFT_HANDOFF.md#自己收发工单)。交接包可还原完整原件。只有核对表时用「只填核对表」，交回原持有人复查。 |
 | 依次交班的 2～8 批和一笔请求号 | 从[连续调查](RUNBOOK.md#三批交班练习与独立核验)按原顺序核对。若多批相互矛盾，保留每一份读回。 |
 | 完整交班材料和 1～5 份工具回复 | [逐份核对](RUNBOOK.md#核对五路回复)。另行取得每份指纹，按收到的顺序编号。某组能用缺批原件重现时先找原记录，仍然拒绝混用。 |
 | 两份配置调查或差异报告 | [核对两份调查](RUNBOOK.md#对照两份配置调查) · [独立重算差异](RUNBOOK.md#核对收到的差异报告)。结果相符仍须看两侧是否应停写。 |

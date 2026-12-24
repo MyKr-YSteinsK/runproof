@@ -55,6 +55,7 @@ REQUIRED_FILES = (
     "docs/project/UPGRADE_ROADMAP.md",
     "docs/project/COMPETITION_REHEARSAL.md",
     "docs/project/INVESTIGATION.md",
+    "docs/project/SHIFT_HANDOFF.md",
     "docs/项目源文件/PROJECT_CONTEXT.md",
     "community/openjiuwen/README.md",
     "AGENTS.md",

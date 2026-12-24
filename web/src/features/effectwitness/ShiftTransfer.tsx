@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { pinPattern, type Label } from "./inquiryTicket";
 import { input, previewFiles, type Mode, type Preview, type Shift, type ShiftInput } from "./shiftFiles";
 import { shiftError } from "./shiftWords";
@@ -13,15 +13,19 @@ export function ShiftTransfer({ initial, data, busy, submit, clear, l }: Props) 
   const [source, setSource] = useState<File>();
   const [pin, setPin] = useState("");
   const [scope, setScope] = useState("");
-  const [preview, inspect] = useState<Preview[]>([]);
-  const [error, warn] = useState<Error | null>(null);
+  // A render can precede effect cleanup. Never pair old digests with new filenames.
+  const selection = useMemo(() => ({ files, mode, data, source, scope }), [files, mode, data, source, scope]);
+  const [result, setResult] = useState<{ selection: typeof selection; rows: Preview[]; error?: Error }>();
+  const preview = result?.selection === selection ? result : undefined;
   useEffect(() => {
+    const { files, mode, data, source, scope } = selection;
+    if (!files.length) return;
     let current = true;
-    inspect([]); warn(null);
-    if (files.length) void previewFiles(files, mode, data, source, scope)
-      .then(rows => { if (current) inspect(rows); }).catch(err => { if (current) warn(err); });
+    void previewFiles(files, mode, data, source, scope)
+      .then(rows => { if (current) setResult({ selection, rows }); })
+      .catch(error => { if (current) setResult({ selection, rows: [], error }); });
     return () => { current = false; };
-  }, [files, mode, data, source, scope]);
+  }, [selection]);
   const opening = mode === "check" || mode === "compare";
   const needsSource = opening || mode === "receive";
   const valid = (!needsSource || (source && pinPattern.test(scope))) && (!opening || pinPattern.test(pin))
@@ -65,10 +69,11 @@ export function ShiftTransfer({ initial, data, busy, submit, clear, l }: Props) 
           select(Array.from(e.target.files ?? [])); e.target.value = ""; clear();
         }} /></label>}
     </fieldset>
-    {error && <p role="alert">{shiftError(error, l)}</p>}
-    {preview.length > 0 && <div className="sh-picks">
+    {files.length > 0 && !preview && <p role="status">{l("正在核对文件指纹…", "Checking file digests…")}</p>}
+    {preview?.error && <p role="alert">{shiftError(preview.error, l)}</p>}
+    {preview && preview.rows.length > 0 && <div className="sh-picks">
       <p>{l("只预查指纹，尚未核验内容。重新选择将替换列表。", "Digest preview only. Choosing files again replaces this list.")}</p>
-      {preview.map((x, i) => <div key={i} className="sh-line">
+      {preview.rows.map((x, i) => <div key={i} className="sh-line">
         <div>
           <strong className={x.unlisted || !x.pin ? "sh-block" : ""}>
             {!x.pin ? l("文件不可读", "Unreadable") : x.unlisted ? l("清单外文件", "Outside register")

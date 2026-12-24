@@ -4,6 +4,7 @@
 
 | 手里有什么 | 从哪里开始 | 核对什么 |
 | --- | --- | --- |
+| 多份超时工单或独立核对表 | [多笔交接](../project/SHIFT_HANDOFF.md) · [只用普通 Python](../project/SHIFT_HANDOFF.md#用普通-python-重算) | 先核对清单，分批补件，找出哪两份记录冲突。答卷核对保持业务待办。 |
 | 想看模型怎么认错单 | [超时调查单](../project/INVESTIGATION.md) · [普通 Python 复算](../project/INVESTIGATION.md#只用普通-python) | 回放逐步选工具的实测。收据金额相同，请求号不同，应暂停。 |
 | 还没有文件 | [选解释器](#环境) → [配置保存练习](#第一次复核配置保存) | 不开服务，看两组最后状态相同的材料为何要暂停写入。 |
 | 同一笔退款收到多条通知 | [按通知行核对退款凭证](#按通知行核对退款凭证) | 定位凭证缺失、复用和疑似重复执行，保留原件。 |
@@ -3208,6 +3209,7 @@ $LASTEXITCODE
 npm test
 npm run build
 & $py -B -m unittest -v ci.test_control_plane_client_transport runtime.tests.test_control_plane_client runtime.tests.test_durable_worker
+& $py -E -S -B -X utf8 -m unittest -v ci.test_shift ci.test_shift_cli ci.test_shift_review ci.test_shift_web ci.test_shift_matrix
 & $py -B ci/verify-public-docs.py
 & $py -B runtime/verify-reviewed-artifacts.py
 & $py -B demo/verify-golden-demo.py --root . --json

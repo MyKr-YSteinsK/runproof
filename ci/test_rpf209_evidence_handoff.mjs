@@ -1268,13 +1268,65 @@ test("shift handoff retains opposing tickets and sends the exact downloaded batc
   const report = JSON.parse(result.stdout);
   assert.equal(report.batch_sha256, pin);
   assert.deepEqual([report.registered, report.cases.length, report.pending, report.writes_authorized], [8, 6, 3, false]);
+  const sheetPin = await evaluate("document.querySelector('[data-pin=worksheet]').textContent");
+  const sheetName = "runproof-worksheet-" + sheetPin.slice(0, 10) + ".json";
+  const sheet = await download("Get worksheet", sheetName, sheetPin, 0, sheetName, ".sh-review button");
+  const masked = await readFile(sheet, "utf8");
+  assert.equal(JSON.parse(masked).batch_sha256, pin);
+  for (const item of report.cases) assert.ok(!masked.includes(item.key.split(":")[1]));
+  // Removing the first file must never render its previous digest next to the second name.
+  await hit(".sh-desk [data-action=open]");
+  const { packets, register } = JSON.parse(await readFile(file, "utf8"));
+  const pair = [join(scratch, "a.json"), join(scratch, "b.json")];
+  for (const [i, target] of pair.entries())
+    await writeFile(target, JSON.stringify(packets[i]), { flag: "wx" });
+  const { root: currentDom } = await page("DOM.getDocument");
+  const input = await page("DOM.querySelector", { nodeId: currentDom.nodeId, selector: ".sh-form [name=tickets]" });
+  await page("DOM.setFileInputFiles", { nodeId: input.nodeId, files: pair });
+  const second = register.tickets[1];
+  await until("both ticket previews", () => evaluate("document.querySelectorAll('.sh-picks code').length===2"));
+  await evaluate(`(() => {
+    const form = document.querySelector(".sh-form");
+    window.stalePreview = false;
+    const check = root => {
+      for (const row of root.querySelectorAll(".sh-line")) {
+        if (row.querySelector("bdi")?.textContent === "b.json" &&
+            row.querySelector("code")?.textContent !== ${JSON.stringify(second)}) window.stalePreview = true;
+      }
+    };
+    new MutationObserver(records => {
+      check(form);
+      // An effect can clear a stale list before the observer receives its queued mutations.
+      for (const record of records) for (const node of record.removedNodes)
+        if (node.nodeType === Node.ELEMENT_NODE) check(node);
+    }).observe(form, { subtree: true, childList: true, characterData: true });
+  })()`);
+  await hit(".sh-picks button");
+  await until("remaining digest", () => evaluate("document.querySelectorAll('.sh-picks code').length===1"
+    + "&&document.querySelector('.sh-picks code')?.textContent===" + JSON.stringify(second)));
+  assert.equal(await evaluate("window.stalePreview"), false);
+  // The independent editor must also work without opening the batch or sending any new review request.
+  await hit(".sh-launch");
+  await hit(".sh-independent");
+  await until("standalone worksheet", () => evaluate("!!document.querySelector('dialog[open] [name=worksheet]')"));
+  const { root: dom } = await page("DOM.getDocument");
+  const { nodeId } = await page("DOM.querySelector", { nodeId: dom.nodeId, selector: "[name=worksheet]" });
+  await page("DOM.setFileInputFiles", { nodeId, files: [sheet] });
+  await evaluate("document.querySelector('[name=worksheet-pin]').focus(); true");
+  await page("Input.insertText", { text: sheetPin });
+  await click(".sh-paper .sh-primary", "Check digest and open");
+  await hit("[name='1.1.state']");
+  await hit("[name='1.1.row1']");
+  assert.equal(await evaluate("document.querySelectorAll('.sh-paper input:checked').length"), 2);
+  assert.ok(await evaluate("document.querySelector('.sh-paper').scrollWidth<=document.querySelector('.sh-paper').clientWidth"));
+  assert.ok(!await evaluate("!!document.querySelector('#shift-desk')"));
   const urls = events.filter(e => e.method === "Network.responseReceived")
     .map(e => e.params.response.url).filter(url => url.startsWith(web.origin + api + "/"));
   assert.deepEqual(urls, Array(3).fill(web.origin + api + "/inquiry/verify"));
   assert.deepEqual(events.filter(e => ["ExternalRequest", "Runtime.exceptionThrown"].includes(e.method)), []);
   await browser.close();
   await web.close();
-  t.diagnostic("RPF-605 8 tickets, 6 requests, 3 holds, 0 business POSTs, exact batch verified offline");
+  t.diagnostic("RPF-605 8 tickets, 6 requests, 3 holds, 0 business POSTs, exact batch verified offline, standalone worksheet read locally");
 });
 
 test("the configuration exercise takes no files and replays both reviews before export", { timeout: 60000 }, async t => {
