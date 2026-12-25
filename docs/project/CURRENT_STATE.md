@@ -1,6 +1,6 @@
 # RunProof 当前状态
 
-2026-12-24 · [RPF-607 rev-1 计划与交付](https://github.com/MyKr-YSteinsK/runproof/issues/496) · [从源码复现](COMPETITION_REHEARSAL.md#从源码复现) · [阶段报告](STAGE_CLOSEOUT.md)
+2026-12-25 · [RPF-607 rev-1 计划与交付](https://github.com/MyKr-YSteinsK/runproof/issues/496) · [从源码复现](COMPETITION_REHEARSAL.md#从源码复现) · [阶段报告](STAGE_CLOSEOUT.md)
 
 一笔退款可单独索回匹配回执。新版登记范围变小后，上一班的冲突仍留在待查清单。[按笔索取证据](SHIFT_HANDOFF.md#按笔索取证据与核对补件) · [对照两次跨包对账](SHIFT_HANDOFF.md#对照两次跨包对账)
 

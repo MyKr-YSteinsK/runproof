@@ -98,6 +98,9 @@
 .sh-coverage .sh-gap code,.sh-supplement code{overflow-wrap:anywhere}
 .sh-supplement fieldset{display:grid;gap:9px;margin-block:12px;border:1px solid var(--border);padding:10px}
 .sh-supplement label{min-width:0;overflow-wrap:anywhere}
+.sh-supplement .sh-actions{gap:4px 12px}
+.sh-supplement .sh-actions label{display:inline-flex;align-items:center;gap:6px;min-height:44px}
+.sh-supplement input[type=checkbox]{width:1.2rem;height:1.2rem;margin:0;padding:0}
 .sh-supplement input:not([type=checkbox]){display:block;width:100%}
 .sh-coverage .sh-actions button,.sh-review .sh-actions button{max-width:100%;white-space:normal}
 .sh-coverage .sh-actions button[aria-pressed=true],.sh-review .sh-actions button[aria-pressed=true]{color:#fff;background:#105a55;border-color:#105a55}
