@@ -7,7 +7,7 @@ import re
 import sys
 
 from demo import shift_roster
-from integrations.openjiuwen.inquiry import bridge, followup, review, rollback, shift
+from integrations.openjiuwen.inquiry import bridge, followup, review, rollback, shift, supplements
 from integrations.openjiuwen.inquiry.session import make_dir, write_new
 from integrations.openjiuwen.inquiry.sources import digest, need, read_bytes, strict
 
@@ -27,6 +27,8 @@ def arguments(argv):
         ("compare", "check that every earlier file is still present and list changes"),
         ("worksheet", "make a masked evidence sheet and blank review reply"),
         ("grade", "check a review reply without approving any business action"),
+        ("request-evidence", "export locations and evidence types for selected held requests"),
+        ("accept-evidence", "check requested revisions and recompute the entire handoff"),
         ("audit", "look for contradictory rollbacks with a narrow rule or offline openJiuwen tools"),
     ):
         sub = commands.add_parser(key, help=help_text, allow_abbrev=False)
@@ -43,6 +45,11 @@ def arguments(argv):
             sub.add_argument("--before", nargs=3, metavar=("FILE", "SHA256", "REGISTER_SHA256"), required=True)
         if key == "grade":
             sub.add_argument("--reply", nargs=2, metavar=("FILE", "SHA256"), required=True)
+        if key == "request-evidence":
+            sub.add_argument("--case", action="append", required=True, help="position label such as Q7")
+        if key == "accept-evidence":
+            sub.add_argument("--request", nargs=2, required=True, metavar=("FILE", "SHA256"))
+            sub.add_argument("--ticket", nargs=2, action="append", required=True, metavar=("FILE", "SHA256"))
         if key == "audit":
             sub.add_argument("--follow-up", choices=followup.MODES,
                              help="one extra masked lookup for flags with multiple active tickets or all flags")
@@ -128,6 +135,16 @@ def execute(args):
         info["template_sha256"] = write_new(folder / "reply.json", review.template(sheet))
     elif cmd == "grade":
         info["grade"] = review.grade(batch, pin, reply_file(*args.reply)) | {"file_sha256": args.reply[1]}
+    elif cmd == "request-evidence":
+        order = supplements.request(batch, pin, args.case)
+        folder = make_dir(args.out)
+        return info | {"request_sha256": write_new(folder / "request.json", order), "request": order}
+    elif cmd == "accept-evidence":
+        order = shift.load(*args.request, supplements.MAX_REQUEST)
+        need(len(args.ticket) <= shift.MAX_FILES, "TOO_MANY_FILES")
+        packets = (shift.load(path, expected, shift.MAX_INPUT) for path, expected in args.ticket)
+        current, changes, copies = supplements.apply(batch, pin, order, packets)
+        return write_exchange(current, make_dir(args.out), copies, changes)
     elif cmd == "audit":
         if args.verify:
             need(not args.sdk_python, "SDK_REQUIRES_OUTPUT")

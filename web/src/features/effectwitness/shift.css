@@ -95,6 +95,10 @@
 .sh-paper p{margin-block:10px}
 .sh-paper .sh-actions button{max-width:100%;white-space:normal}
 .sh-coverage :is(.sh-actions,fieldset,.sh-outcome,.sh-cross,.sh-matches,.sh-export){margin-block:10px}
+.sh-coverage .sh-gap code,.sh-supplement code{overflow-wrap:anywhere}
+.sh-supplement fieldset{display:grid;gap:9px;margin-block:12px;border:1px solid var(--border);padding:10px}
+.sh-supplement label{min-width:0;overflow-wrap:anywhere}
+.sh-supplement input:not([type=checkbox]){display:block;width:100%}
 .sh-coverage .sh-actions button,.sh-review .sh-actions button{max-width:100%;white-space:normal}
 .sh-coverage .sh-actions button[aria-pressed=true],.sh-review .sh-actions button[aria-pressed=true]{color:#fff;background:#105a55;border-color:#105a55}
 .sh-scope-form fieldset{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:12px;border:1px solid var(--border);padding:12px}

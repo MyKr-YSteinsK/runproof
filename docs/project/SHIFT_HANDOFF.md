@@ -148,3 +148,32 @@ foreach ($view in @("related", "all")) {
 两次复核都应返回 `record_matches=true`、`pending=9`，退出 2。查看 `followup.complete` 从 6 变为 7，并核对 `silent_holds` 仍包含 Q7、Q8。省略 `--follow-up` 只看首轮。实际框架检查用 `--sdk-python $sdkPy` 和新的 `--out`，保留独立运行记录。`audit --verify` 只核对离线规则文件。
 
 **复核边界**　上游清单不能发现原始输入本身没有提供的请求。文件匹配不认证签发人。跨设备操作和真人首用仍需另外验证。
+
+## 按笔索取证据与核对补件
+
+打开「多笔交接」的十笔练习，再展开「按笔索取证据与核对补件」。勾选 Q7 和 Q8。索取单只列出工单位置、所需证据类别及原批次和清单指纹。Q7 指向自己的回执缺口，Q8 指向事务状态。把索取单文件发给保管人，另行确认它的 SHA-256。保管人需要持有对应批次或能从可信渠道找到相应工单。
+
+收到修订后，在原交接包内选择索取单及其可信指纹，再选工单并填各自的指纹。核对器要求修订保留旧版全部内容，且补到所索取的证据。错交同额回执或仅增加无关回执时拒绝接收。可以一次交回一份，也可以同时交回多份。接受后会另生成清单指纹。继续补件前，从当前包重新核对剩余缺口并生成新索取单。已有缺件要先收齐，24 份工单用满时由交班人重新整理分包。
+
+正确回执与事务结果能让示例从 9 笔待查减到 7 笔。如果新回执号恰好与另外一笔共用，待查总数可能仍是 9。页面逐笔说明哪一笔已查明、哪一笔新增疑点。补件前的工单与修订历史随新包保存。
+
+```powershell
+$lab = ".local/shift-evidence-" + [guid]::NewGuid().ToString("N")
+$f = & $py -E -S -B -X utf8 -m demo.shift review-example --out $lab | ConvertFrom-Json
+$batch = @("--batch", "$lab/batch.json", $f.batch_sha256, "--register-pin", $f.register_sha256)
+$q = & $py -E -S -B -X utf8 -m demo.shift request-evidence @batch --case Q7 --case Q8 --out "$lab/request" | ConvertFrom-Json
+$ticket = Read-Host '匹配修订工单路径'
+$ticketPin = Read-Host '修订工单 SHA-256'
+& $py -E -S -B -X utf8 -m demo.shift accept-evidence @batch --request "$lab/request/request.json" $q.request_sha256 --ticket $ticket $ticketPin --out "$lab/revised"
+$LASTEXITCODE
+```
+
+`--ticket` 可重复。新目录有交接包、清单和逐笔变化，退出 2 表示仍有待查，退出 3 表示输入被拒绝。
+
+## 对照两次跨包对账
+
+在工作台对上一班的清单和交接包复算成功后，点「保留为上一班对账」。保持工作台打开，核对本次所收材料，再点「和上一班对照」。原先成功与回滚各有一份证据时，旧待查是 1。只收成功包并换成只列它的新清单，本次单看是 0，接班后仍需核对是 1。展开保留的旧待办可查看双方证据位置。
+
+只有旧来源、登记和已收原件都保留且本次范围完整，才会把证据支持的变化记为本地已查明。如果撤掉旧来源或原件，页面单列这次变化，并继续保留旧待办。改名、重新分包和相同副本不改变原件身份。
+
+「下载两次材料并用 Python 复核」提供两次的原件及独立命令。使用 `demo.shift compare-coverage`，分别传 `--before-roster`、`--before-report`、`--before-batch` 和对应的 `--after-*`。两边各可指定 1 至 4 包。每枚指纹从可信渠道另行核对。附上 `--verify 变化文件 指纹` 可验证网页保存的结果。图表和报告反映收到的证据，无法认证保管人身份。

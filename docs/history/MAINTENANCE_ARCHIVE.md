@@ -1,5 +1,7 @@
 # RunProof 维护归档
 
+2026-12-24 · [RPF-606 跨包对账与补查基线](https://github.com/MyKr-YSteinsK/runproof/commit/f0748a874aaf61640aa59cbeb80fdf5e36d00314) · [回执](https://github.com/MyKr-YSteinsK/runproof/issues/495#issuecomment-8032008685)。产品通过 1,524 项。Canonical 必需 987 项，982 通过、5 按规则跳过，缺 0。650 组合成输入中，575 次警示有 574 次补齐依据，另一次保留跨请求人工核对。
+
 2026-12-24 · [RPF-605 多笔交接基线](https://github.com/MyKr-YSteinsK/runproof/commit/338c32f1d1f507a9c7fe4282bcdc6ea1a17b1812) · [当时状态](https://github.com/MyKr-YSteinsK/runproof/blob/338c32f1d1f507a9c7fe4282bcdc6ea1a17b1812/docs/project/CURRENT_STATE.md) · [回执](https://github.com/MyKr-YSteinsK/runproof/issues/494#issuecomment-8029823223)。[产品检查](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51564128343/job/159366341551)通过 1,491 项，[Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51564128260/job/159366341752)必需 987 项，982 通过、5 按规则跳过、缺 0。本机兼容检查的 360 次执行包含重复引入的 9 项超时实验测试，按测试名去重为 351 项。后续本机按去重结果报告。
 
 2026-12-24 · [RPF-604 单笔调查基线](https://github.com/MyKr-YSteinsK/runproof/commit/786b238e7cc21e24837904dc7606633893037468) · [当时状态](https://github.com/MyKr-YSteinsK/runproof/blob/786b238e7cc21e24837904dc7606633893037468/docs/project/CURRENT_STATE.md) · [回执](https://github.com/MyKr-YSteinsK/runproof/issues/493)。[产品检查](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51532676155/job/159262478639)通过 1,436 项，[Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51532676085/job/159262479277)必需 987 项，982 通过、5 按规则跳过，缺 0 项。88 次合成调查及同题第 38、42 笔错误提议保留在[原调查](../project/INVESTIGATION.md)。后续只读核对不计作新模型运行。

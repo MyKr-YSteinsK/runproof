@@ -13,7 +13,8 @@ export type Shift = Batch & { pin: string; scopePin: string; raw: string; change
 export type Mode = "send" | "receive" | "check" | "supply" | "extend" | "compare";
 export type ShiftInput = { op: string; raw?: string; pin?: string; register?: string; register_pin?: string;
   roster?: string; roster_pin?: string; pins?: string[]; registers?: string[]; mode?: "related" | "all";
-  files?: string[]; prior?: string; prior_pin?: string; prior_register_pin?: string; reply?: string; reply_pin?: string };
+  files?: string[]; prior?: string; prior_pin?: string; prior_register_pin?: string; reply?: string; reply_pin?: string;
+  order?: string; order_pin?: string; selections?: string[]; current?: string; current_pin?: string; reports?: string[] };
 export type Result = { status: string; reason?: string; request_sha256: string; pin: string; register_pin: string;
   writes_authorized: boolean; issuer_verified: boolean; provider_requests: number; batch: string;
   copies_ignored: number; changes: Delta | null };
@@ -122,7 +123,8 @@ function confirmScope(batch: Batch, body: ShiftInput, result: Result) {
   const old: Batch | null = body.raw ? JSON.parse(body.raw) : null;
   const uploaded = [...new Set(files)];
   const present = packets.filter(Boolean).map(p => JSON.stringify(p));
-  const updated = ["shift_finish", "shift_supply", "shift_extend", "shift_compare"].includes(body.op);
+  const extending = ["shift_extend", "shift_accept_evidence"].includes(body.op);
+  const updated = extending || ["shift_finish", "shift_supply", "shift_compare"].includes(body.op);
   if (body.op === "shift_example") requireMatch(result.pin === firstExample);
   else if (body.op === "shift_review_example") requireMatch(result.pin === reviewExample);
   else if (body.op === "shift_finish") requireMatch(result.pin === fullExample && body.pin === firstExample);
@@ -131,15 +133,16 @@ function confirmScope(batch: Batch, body: ShiftInput, result: Result) {
     requireMatch(JSON.stringify(register) === body.register && same(present.sort(), [...uploaded].sort()));
   } else if (body.op === "shift_send") requireMatch(same(present, uploaded));
   else {
-    requireMatch(old && (body.op === "shift_supply" || body.op === "shift_extend"));
+    requireMatch(old && (body.op === "shift_supply" || extending));
     const original = old.packets.filter(Boolean).map(p => JSON.stringify(p));
     const combined = [...new Set([...original, ...uploaded])];
     requireMatch(same(register.tickets.slice(0, old.register.tickets.length), old.register.tickets)
       && same([...present].sort(), [...combined].sort()));
     if (body.op === "shift_extend") requireMatch(same(present, combined));
+    else if (extending) requireMatch(same([...present].sort(), [...combined].sort()) && present.length === combined.length);
     else requireMatch(same(register, old.register));
   }
-  if (body.register_pin && body.op !== "shift_extend") requireMatch(body.register_pin === result.register_pin);
+  if (body.register_pin && !extending) requireMatch(body.register_pin === result.register_pin);
   if (updated) {
     const change = result.changes;
     requireMatch(change && change.before_sha256 === (body.prior_pin ?? body.pin) && change.after_sha256 === result.pin

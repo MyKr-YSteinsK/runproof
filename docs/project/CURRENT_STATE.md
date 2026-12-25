@@ -1,6 +1,8 @@
 # RunProof 当前状态
 
-2026-12-24 · [RPF-606 rev-1 计划与交付](https://github.com/MyKr-YSteinsK/runproof/issues/495) · [从源码复现](COMPETITION_REHEARSAL.md#从源码复现) · [阶段报告](STAGE_CLOSEOUT.md)
+2026-12-24 · [RPF-607 rev-1 计划与交付](https://github.com/MyKr-YSteinsK/runproof/issues/496) · [从源码复现](COMPETITION_REHEARSAL.md#从源码复现) · [阶段报告](STAGE_CLOSEOUT.md)
+
+一笔退款可单独索回匹配回执。新版登记范围变小后，上一班的冲突仍留在待查清单。[按笔索取证据](SHIFT_HANDOFF.md#按笔索取证据与核对补件) · [对照两次跨包对账](SHIFT_HANDOFF.md#对照两次跨包对账)
 
 **同一次配置保存，两个交接包单独核对都没有待查项。合起来一看，一份说已提交，一份说已回滚。** 从[多笔交接](SHIFT_HANDOFF.md#查漏单和跨包冲突)打开分包样例，选择「两包都收到」。也可以[找出两笔 1 分钱差额](SHIFT_HANDOFF.md#找出两笔一分钱差额)，再看哪些业务没有警示却仍需核对。
 
@@ -23,10 +25,10 @@
 
 ## 验收与交付
 
-[受检代码 547afb7](https://github.com/MyKr-YSteinsK/runproof/commit/547afb78cc017b153da6b3a0f3b6dd061e18e246)在干净的源码目录完成 33 次命令检查，含 13 次拒绝错误输入。9 份网页下载件与原记录一致。另查 109 项调查与交接、351 项兼容、483 项网页、11 项服务、17 项社区和两条浏览器路径。一次 Edge 退出超时，隔离和联跑复查均通过。openJiuwen 与普通 Python 的 12 次对照结果一致，无新模型请求。[证据索引](../项目源文件/HANDOFF_INDEX.md#跨包对账与补查)
+旧批次材料与两次对账结果均可在终端独立核验。补件的正反测试包含错交同额工单、两件正确补齐、收到仍有冲突的回执，以及用更小清单移去冲突后保留旧待办。[证据索引](../项目源文件/HANDOFF_INDEX.md#跨包对账与补查)。
 
-[补查修正版 d2fa144](https://github.com/MyKr-YSteinsK/runproof/commit/d2fa144edaac4fb4212ba36dc4aa21b9e7163131)的[产品检查](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51575901225/job/159405699006)通过 1,524 项。[Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51575901207/job/159405699396)的 987 项必需检查中，982 通过、5 按规则跳过、缺项 0。之后增加了对争议字段的直接定位和焦点检查，最终检出、两类检查与制品见 [#495 交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/495)。[上轮基线](../history/MAINTENANCE_ARCHIVE.md)。
+本机验收、产品检查和 Canonical 的实际检出见 [#496 交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/496)。[上轮基线](../history/MAINTENANCE_ARCHIVE.md)。
 
 ## 当前风险与下一阶段
 
-回滚补查只能解释已发出的警示。十笔练习里 Q7、Q8 没有警示，仍须人工核对。[接下来优先做缺件交接与复查](UPGRADE_ROADMAP.md#接下来优先解决什么)。已知上游范围以外的遗漏、签发人身份、真人首用和跨机验证仍缺独立证据。RPF-74 的历史反例保留。未授权重试、参赛上传或发行。
+索取单只覆盖已有工单中可定位的回执、状态和登记原件缺口。已满的批次需要另行分包。[下阶段优先复查分包后的修订](UPGRADE_ROADMAP.md#接下来优先解决什么)。签发人身份、真人首用和跨机验证仍缺独立证据，RPF-74 的历史反例保留。

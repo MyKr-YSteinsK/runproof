@@ -4,6 +4,8 @@
 
 ## 跨包对账与补查
 
+[RPF-607 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/496) 接续补件与换班核对。收到 `runproof-request-*.json` 时，用原交接包、索取单可信指纹和回传修订核对。[补件步骤](../project/SHIFT_HANDOFF.md#按笔索取证据与核对补件)。收到 `runproof-history-*.json` 时，找回该记录指向的两份对账、相应上游清单和各自交接包，用 [compare-coverage](../project/SHIFT_HANDOFF.md#对照两次跨包对账)复算。测试含同额错单、待查数量相同但换了名单，以及新清单缩小后旧冲突仍保留。
+
 [RPF-606 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/495) · [操作指南](../project/SHIFT_HANDOFF.md#查漏单和跨包冲突) · [阶段结论](../project/STAGE_CLOSEOUT.md#2026-12-24-跨包对账与警示补查)。原会话、上游清单、工单清单、交接包和结果文件的指纹各自保留。
 
 | 手里的文件或问题 | 从哪里复核 |

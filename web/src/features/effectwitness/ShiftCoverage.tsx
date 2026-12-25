@@ -5,6 +5,7 @@ import { CopyVerificationCommand } from "./CopyVerificationCommand";
 import { checkedCoverage, coverageInput, exampleInputs, pointAt, type Attachment, type Crosscheck, type Example } from "./coverageModel";
 import { request, type Shift, type ShiftInput } from "./shiftFiles";
 import { shiftError, term } from "./shiftWords";
+import { ShiftCoverageHistory } from "./ShiftCoverageHistory";
 
 const translate = (l: Label, label: readonly [string, string]) => l(...label);
 
@@ -117,7 +118,9 @@ function Pick({ tag, title, value, update, l }: Fields) {
 
 const blank = { pin: "", scope: "" };
 
-export function ShiftCoverage({ data, l }: { data: Shift; l: Label }) {
+export function ShiftCoverage({ data, l, earlier, remember }: {
+  data: Shift; l: Label; earlier: Crosscheck | undefined; remember: (value?: Crosscheck) => void;
+}) {
   const [extra, setExtra] = useState<Attachment[]>([]);
   const [scope, setScope] = useState<Attachment>(blank);
   const [mode, setMode] = useState<Example | null>(null);
@@ -191,6 +194,16 @@ export function ShiftCoverage({ data, l }: { data: Shift; l: Label }) {
     </div>
     {busy && <p role="status">{l("正在逐包复算…", "Rechecking batches…")}</p>}
     {error && <p role="alert">{error}</p>}
+    {earlier && <div className="sh-gap">
+      <strong>{l("已留存上一班对账", "Earlier check retained")} · {l("待查", "Holds")} {earlier.result.pending}</strong>
+      <code>{earlier.pin}</code>
+      <button type="button" onClick={() => remember()}>{l("清除上一班对账", "Clear earlier check")}</button>
+    </div>}
     {result && <Outcome key={result.pin} value={result} l={l} />}
+    {result && earlier?.pin !== result.pin && <button data-action="remember-coverage" type="button"
+      onClick={() => remember(result)}>{earlier ? l("用本次替换上一班对账", "Replace earlier check with this one")
+        : l("保留为上一班对账", "Retain as earlier check")}</button>}
+    {earlier && result && earlier.pin !== result.pin &&
+      <ShiftCoverageHistory key={earlier.pin + result.pin} before={earlier} after={result} l={l} />}
   </details>;
 }

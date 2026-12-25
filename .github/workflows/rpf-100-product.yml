@@ -61,7 +61,7 @@ jobs:
           ci.test_timeout_experiment ci.test_rpf131_preflight ci.test_rpf132 ci.test_rpf133_offline
           ci.test_timeout_policy_comparison ci.test_prepare_openjiuwen ci.test_inquiry_agent ci.test_inquiry_ticket
           ci.test_inquiry_comparison ci.test_inquiry_web ci.test_shift ci.test_shift_review ci.test_shift_cli ci.test_shift_web
-          ci.test_shift_matrix ci.test_shift_roster ci.test_shift_followup
+          ci.test_shift_matrix ci.test_shift_roster ci.test_shift_followup ci.test_shift_continuity
       - name: Check pinned community plugins and combined decisions
         run: |
           python -I -S -B -X utf8 community/openjiuwen/verify.py --plugins

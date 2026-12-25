@@ -3,6 +3,8 @@ import { words, type Label } from "./inquiryTicket";
 import { caseTitle, ShiftEvidence } from "./ShiftEvidence";
 import { ShiftDownloads, ShiftTransfer } from "./ShiftTransfer";
 import { ShiftCoverage } from "./ShiftCoverage";
+import type { Crosscheck } from "./coverageModel";
+import { ShiftSupplement } from "./ShiftSupplement";
 import { ShiftReview } from "./ShiftReview";
 import { ShiftWorksheet } from "./ShiftWorksheet";
 import { checkedShift, firstExample, fullExample, pinned, request, reviewExample, type Shift, type ShiftCase, type ShiftInput } from "./shiftFiles";
@@ -122,6 +124,7 @@ function Overview({ data, l, busy, finish, supply }: { data: Shift; l: Label; bu
 
 export default function ShiftDesk({ l, close }: { l: Label; close: () => void }) {
   const [data, show] = useState<Shift | null>(null);
+  const [earlier, remember] = useState<Crosscheck>();
   const [busy, wait] = useState(false);
   const [error, warn] = useState("");
   const [form, setForm] = useState<"receive" | "supply" | null>(null);
@@ -191,7 +194,8 @@ export default function ShiftDesk({ l, close }: { l: Label; close: () => void })
       <Overview data={data} l={l} busy={busy} finish={() => void run(async () => ({ op: "shift_finish", ...pinned(data) }))}
         supply={() => { setForm("supply"); warn(""); area.current?.scrollIntoView({ block: "start" }); }} />
       <ShiftDownloads data={data} l={l} />
-      <ShiftCoverage key={"coverage-" + data.pin} data={data} l={l} />
+      <ShiftCoverage key={"coverage-" + data.pin} data={data} l={l} earlier={earlier} remember={remember} />
+      <ShiftSupplement key={"supplement-" + data.pin} data={data} l={l} busy={busy} submit={build => void run(build)} />
       {!!data.report.cases.length && <Queue data={data} l={l} key={data.pin + (data.changes?.before_sha256 ?? "")} />}
       <p className="sh-note">{l("只核对清单内的合成材料。指纹不证明签发人身份，核验不授权重发。", "Synthetic files within this register only. Digests do not prove who issued a file. No retry authority.")}</p>
     </>}

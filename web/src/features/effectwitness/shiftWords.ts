@@ -55,6 +55,12 @@ export function shiftError(error: unknown, l: Label) {
   if (code === "INVALID_ROSTER" || code === "REPEATED_SOURCE") return l("上游范围不完整或重复。请向交班人核对。", "The source roster is incomplete or repeated. Check with the sender.");
   if (code === "REQUEST_TOO_LARGE") return l("材料超过网页一次核对的上限。请在终端运行 demo.shift reconcile。", "These files exceed the browser limit. Run demo.shift reconcile in a terminal.");
   if (code === "NO_ADDITIONS") return l("没有新增工单。请按缺件位置查找原件。", "No new tickets. Check the missing positions.");
+  if (code === "UNREQUESTED_REVISION") return l("补件没有接续索取单指向的工单版本。请核对请求和修订链。",
+    "The supplement does not extend the ticket revision requested. Check the case and its revision history.");
+  if (code === "REQUESTED_EVIDENCE_MISSING") return l("该修订未补到索取单所需的证据。请找回对应记录。",
+    "This revision does not contain the requested evidence. Ask for the matching record.");
+  if (code === "REQUEST_CHANGED") return l("索取单与当前批次重算的记录不同。请重新核对索取单及原批次。",
+    "The request differs from the one reconstructed from this batch. Recheck both files.");
   if (["WRONG_FILE", "WRONG_REGISTER", "WRONG_REPLY", "WRONG_ROSTER"].includes(code))
     return l("文件与指纹不符。请对照另行保存的 SHA-256，确认没有选错文件。", "Digest mismatch. Check the file against its independently saved SHA-256.");
   if (["DIFFERENT_REGISTER", "DROPPED_TICKET"].includes(code))

@@ -1,12 +1,12 @@
 """Upstream inventory subcommands for demo.shift. Source paths are never accepted by the web host."""
 from pathlib import Path
 
-from integrations.openjiuwen.inquiry import roster, roster_example, shift
+from integrations.openjiuwen.inquiry import coverage_history, roster, roster_example, shift
 from integrations.openjiuwen.inquiry.session import make_dir, write_new
 from integrations.openjiuwen.inquiry.sources import canonical, digest, need, read_bytes
 
 
-COMMANDS = ("roster", "roster-example", "reconcile")
+COMMANDS = ("roster", "roster-example", "reconcile", "compare-coverage")
 FILE_PIN = ("FILE", "SHA256")
 
 
@@ -40,6 +40,23 @@ def commands(parser):
     sub.add_argument("--register-pin", action="append", required=True)
     sub.add_argument("--also", action="append", default=[], nargs=3, metavar=("FILE", "SHA256", "REGISTER_SHA256"))
     sub.add_argument("--verify", nargs=2, action="append", metavar=FILE_PIN, help="compare downloaded coverage bytes")
+    sub = parser.add_parser("compare-coverage", help="rebuild two exchanges and retain unresolved earlier holds",
+                            allow_abbrev=False)
+    for side in ("before", "after"):
+        for kind in ("roster", "report"):
+            sub.add_argument(f"--{side}-{kind}", nargs=2, required=True, metavar=FILE_PIN)
+        sub.add_argument(f"--{side}-batch", action="append", required=True, nargs=3,
+                         metavar=("FILE", "SHA256", "REGISTER_SHA256"))
+    sub.add_argument("--verify", nargs=2, action="append", metavar=FILE_PIN)
+
+
+def _replay(roster_file, report_file, batch_specs):
+    need(1 <= len(batch_specs) <= roster.MAX_BATCHES, "TOO_MANY_BATCHES")
+    inventory = shift.load(*roster_file, roster.MAX_ROSTER)
+    pairs = [(shift.load(path, pin), scope) for path, pin, scope in batch_specs]
+    report = read_bytes(report_file[0], coverage_history.MAX_REPORT)
+    shift.unpack(report, coverage_history.MAX_REPORT, report_file[1])
+    return coverage_history.replay(inventory, roster_file[1], pairs, report)
 
 
 def _store(folder, inventory, batches):
@@ -53,6 +70,14 @@ def _store(folder, inventory, batches):
 
 
 def execute(args):
+    if args.cmd == "compare-coverage":
+        prior = _replay(args.before_roster, args.before_report, args.before_batch)
+        current = _replay(args.after_roster, args.after_report, args.after_batch)
+        history = coverage_history.compare(prior, current)
+        if args.verify:
+            return verify_record(history, args.verify) | {
+                "status": history["status"], "scope": history["scope"], "holds": history["holds"]}
+        return history
     if args.cmd == "roster-example":
         inventory, samples = roster_example.exercise()
         pair = [samples["saved"], samples["rollback"]]
