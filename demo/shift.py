@@ -7,7 +7,7 @@ import re
 import sys
 
 from demo import shift_roster
-from integrations.openjiuwen.inquiry import bridge, followup, review, rollback, shift, supplements
+from integrations.openjiuwen.inquiry import bridge, followup, review, rollback, shift, split_supplement, supplements
 from integrations.openjiuwen.inquiry.session import make_dir, write_new
 from integrations.openjiuwen.inquiry.sources import digest, need, read_bytes, strict
 
@@ -29,6 +29,7 @@ def arguments(argv):
         ("grade", "check a review reply without approving any business action"),
         ("request-evidence", "export locations and evidence types for selected held requests"),
         ("accept-evidence", "check requested revisions and recompute the entire handoff"),
+        ("split-evidence", "store requested revisions in a second batch or verify its handoff"),
         ("audit", "look for contradictory rollbacks with a narrow rule or offline openJiuwen tools"),
     ):
         sub = commands.add_parser(key, help=help_text, allow_abbrev=False)
@@ -47,9 +48,14 @@ def arguments(argv):
             sub.add_argument("--reply", nargs=2, metavar=("FILE", "SHA256"), required=True)
         if key == "request-evidence":
             sub.add_argument("--case", action="append", required=True, help="position label such as Q7")
-        if key == "accept-evidence":
+        if key in ("accept-evidence", "split-evidence"):
             sub.add_argument("--request", nargs=2, required=True, metavar=("FILE", "SHA256"))
-            sub.add_argument("--ticket", nargs=2, action="append", required=True, metavar=("FILE", "SHA256"))
+            sub.add_argument("--ticket", nargs=2, action="append", required=key == "accept-evidence", metavar=("FILE", "SHA256"))
+        if key == "split-evidence":
+            sub.add_argument("--supplement", nargs=3, metavar=("FILE", "SHA256", "REGISTER_SHA256"))
+            mode = sub.add_mutually_exclusive_group(required=True)
+            mode.add_argument("--out", type=Path)
+            mode.add_argument("--verify", nargs=2, metavar=("FILE", "SHA256"))
         if key == "audit":
             sub.add_argument("--follow-up", choices=followup.MODES,
                              help="one extra masked lookup for flags with multiple active tickets or all flags")
@@ -58,7 +64,7 @@ def arguments(argv):
             mode.add_argument("--out", type=Path, help="new directory below .local")
             mode.add_argument("--verify", action="append", nargs=2, metavar=("FILE", "SHA256"),
                               help="compare a downloaded offline-rule record with this batch, write nothing")
-        elif key not in ("check", "compare", "grade"):
+        elif key not in ("check", "compare", "grade", "split-evidence"):
             sub.add_argument("--out", type=Path, required=True, help="new directory below .local")
     shift_roster.commands(commands)
     return parser.parse_args(argv)
@@ -145,6 +151,23 @@ def execute(args):
         packets = (shift.load(path, expected, shift.MAX_INPUT) for path, expected in args.ticket)
         current, changes, copies = supplements.apply(batch, pin, order, packets)
         return write_exchange(current, make_dir(args.out), copies, changes)
+    elif cmd == "split-evidence":
+        args_match = (args.out and args.ticket and not args.supplement
+                      or args.verify and args.supplement and not args.ticket)
+        need(args_match, "SPLIT_INPUTS")
+        order = shift.load(*args.request, supplements.MAX_REQUEST)
+        if args.verify:
+            path, raw_pin, scope = args.supplement
+            report = split_supplement.verify(batch, pin, order, shift.load(path, raw_pin), scope)
+            return shift_roster.verify_record(report, [args.verify]) | {
+                "status": report["status"], "waiting": report["waiting"], "changes": report["changes"]}
+        need(len(args.ticket) <= shift.MAX_FILES, "TOO_MANY_FILES")
+        packets = (shift.load(path, expected, shift.MAX_INPUT) for path, expected in args.ticket)
+        follow, report = split_supplement.prepare(batch, pin, order, packets)
+        folder = make_dir(args.out)
+        write_new(folder / "supplement.json", follow)
+        record_pin = write_new(folder / "split.json", report)
+        return report | {"record_sha256": record_pin}
     elif cmd == "audit":
         if args.verify:
             need(not args.sdk_python, "SDK_REQUIRES_OUTPUT")

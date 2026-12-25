@@ -61,6 +61,8 @@ export function shiftError(error: unknown, l: Label) {
     "This revision does not contain the requested evidence. Ask for the matching record.");
   if (code === "REQUEST_CHANGED") return l("索取单与当前批次重算的记录不同。请重新核对索取单及原批次。",
     "The request differs from the one reconstructed from this batch. Recheck both files.");
+  if (code === "SPLIT_INCOMPLETE_BATCH") return l("交接包缺少已登记的工单。请补齐后核对两包。",
+    "A batch is missing registered tickets. Recover them before checking both batches.");
   if (["WRONG_FILE", "WRONG_REGISTER", "WRONG_REPLY", "WRONG_ROSTER"].includes(code))
     return l("文件与指纹不符。请对照另行保存的 SHA-256，确认没有选错文件。", "Digest mismatch. Check the file against its independently saved SHA-256.");
   if (["DIFFERENT_REGISTER", "DROPPED_TICKET"].includes(code))

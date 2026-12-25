@@ -232,7 +232,7 @@ async function browserScratch(task) {
   assert.ok(buildRelative && !buildRelative.startsWith("..") && !isAbsolute(buildRelative), "the test serves a build under .local");
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
   assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261", "rpf-576", "rpf-578", "rpf-579", "rpf-580", "rpf-581", "rpf-582", "rpf-583", "rpf-584", "rpf-585", "rpf-586", "rpf-587", "rpf-588", "rpf-590", "rpf-591",
-    "rpf-592", "rpf-593", "rpf-594", "rpf-595", "rpf-596", "rpf-597", "rpf-598", "rpf-599", "rpf-600", "rpf-601", "rpf-602", "rpf-604", "rpf-605", "rpf-606", "rpf-607", "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
+    "rpf-592", "rpf-593", "rpf-594", "rpf-595", "rpf-596", "rpf-597", "rpf-598", "rpf-599", "rpf-600", "rpf-601", "rpf-602", "rpf-604", "rpf-605", "rpf-606", "rpf-607", "rpf-608", "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
     "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513", "rpf-516", "rpf-519", "rpf-520", "rpf-521", "rpf-522", "rpf-523", "rpf-524", "rpf-525", "rpf-530", "rpf-532", "rpf-533", "rpf-535", "rpf-539", "rpf-543", "rpf-544", "rpf-545", "rpf-546", "rpf-547", "rpf-551", "rpf-552", "rpf-553", "rpf-554", "rpf-555", "rpf-556", "rpf-557", "rpf-559", "rpf-561", "rpf-562", "rpf-563", "rpf-565", "rpf-569", "rpf-571", "rpf-572"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
   await mkdir(scratchParent, { recursive: true });
@@ -1411,6 +1411,7 @@ test("shift continuity keeps an earlier hold and accepts only requested evidence
   const fixture = run(python, ["-E", "-S", "-B", "-X", "utf8", "-c", `
 from pathlib import Path
 import sys
+from ci.test_shift_split import complete_example
 from integrations.openjiuwen.inquiry import roster_example, shift, ticket
 from integrations.openjiuwen.inquiry.samples import sample
 from integrations.openjiuwen.inquiry.sources import canonical
@@ -1418,8 +1419,10 @@ spec, files = roster_example.exercise()
 batch = shift.review_example()
 good = ticket.issue(sample("mixed", 923), previous=batch["packets"][6])
 other = next(sample("success", n) for n in range(1220, 1270) if sample("success", n)["request"]["value"] == 3000)
+full, first_revision, next_revision = complete_example()
 for name, data in [("small", spec | {"items": spec["items"][:1]}), ("saved", files["saved"]),
-                   ("good", good), ("wrong", ticket.issue(other))]:
+                   ("good", good), ("wrong", ticket.issue(other)),
+                   ("full", full), ("full-receipt", first_revision), ("full-state", next_revision)]:
     with (Path(sys.argv[1]) / (name + ".json")).open("xb") as stream:
         stream.write(canonical(data))
 `, scratch]);
@@ -1514,14 +1517,64 @@ for name, data in [("small", spec | {"items": spec["items"][:1]}), ("saved", fil
   const result = JSON.parse(checked.stdout);
   assert.deepEqual([result.record_matches, result.pending, result.scope.scope_removed, result.holds[0].change],
     [true, 1, 1, "CARRIED_FORWARD"]);
+  const fullRaw = await readFile(file("full"));
+  const fullPin = digest(fullRaw);
+  await hit(".sh-desk [data-action=open]");
+  await evaluate("(() => {const s=document.querySelector('.sh-form select');s.value='check';s.dispatchEvent(new Event('change',{bubbles:true}));return true})()");
+  await setFiles(".sh-form [name=source]", [file("full")]);
+  await fill("pin", fullPin);
+  await fill("scope", digest(JSON.stringify(JSON.parse(fullRaw).register)));
+  await hit("[data-action=inspect]");
+  await has("Files 24/24");
+  await hit(".sh-supplement > summary");
+  await has("The original batch is full");
+  await click(".sh-supplement label", "Q7");
+  await click(".sh-supplement label", "Q8");
+  await hit("[data-action=make-evidence-request]");
+  await has("7.1.request / 7.1.row1");
+  const splitOrderPin = await evaluate("document.querySelector('[data-pin=evidence-request]').textContent");
+  const splitOrderName = "runproof-request-" + splitOrderPin.slice(0, 10) + ".json";
+  const splitOrder = await download("Download request", splitOrderName, splitOrderPin, 0, splitOrderName, "[data-action=download-evidence-request]");
+  await setFiles("[name=supplement-request]", [splitOrder]);
+  await fill("supplement-request-pin", splitOrderPin);
+  async function splitInputs(names) {
+    const files = names.map(file);
+    await setFiles("[name=supplement-tickets]", files);
+    assert.ok(await evaluate("!document.querySelector('.sh-split')"));
+    for (const [i, p] of files.entries()) await fill("supplement-pin-" + i, digest(await readFile(p)));
+    await hit("[data-action=split-evidence]");
+  }
+  await splitInputs(["full-state"]);
+  await has("Holds across both batches 8");
+  await has("Requested positions still missing 1");
+  await has("1.7 → Still missing");
+  await splitInputs(["full-state", "full-receipt"]);
+  await has("Holds across both batches 7");
+  await has("1.7 → 2.1");
+  await has("1.8 → 2.2");
+  await hit(".sh-split .sh-export > summary");
+  const splitCmd = await copy("Copy verification command", ".sh-split .sh-export button");
+  const splitArgs = splitCmd.split(" ").slice(1);
+  const captions = {batch:"Original batch", request:"Evidence request", supplement:"Supplement batch", split:"Verification record"};
+  for (const target of splitArgs.filter(a => a.startsWith(".local/received/"))) {
+    const name = basename(target), pair = splitArgs[splitArgs.indexOf(target) + 1];
+    const kind = name.split("-")[1];
+    await download(captions[kind], name, pair, 0, name, "[data-split-file=" + kind + "]");
+  }
+  const verified = run(python, splitArgs.map(arg => arg.startsWith(".local/received/") ? join(downloads, basename(arg)) : arg));
+  assert.equal(verified.exit, 2, verified.stderr || verified.stdout);
+  const splitResult = JSON.parse(verified.stdout);
+  assert.deepEqual([splitResult.record_matches, splitResult.pending, splitResult.waiting.length], [true, 7, 0]);
+  assert.equal(digest(await readFile(file("full"))), fullPin);
   assert.ok(await evaluate("document.querySelector('#shift-desk').scrollWidth<=document.querySelector('#shift-desk').clientWidth"));
   assert.deepEqual(events.filter(e => ["ExternalRequest", "Runtime.exceptionThrown"].includes(e.method)), []);
   const replies = events.filter(e => e.method === "Network.responseReceived")
     .map(e => e.params.response.url).filter(url => url.startsWith(web.origin + api + "/"));
-  assert.deepEqual(replies, Array(11).fill(web.origin + api + "/inquiry/verify"));
+  assert.deepEqual(replies, Array(15).fill(web.origin + api + "/inquiry/verify"));
   await browser.close();
   await web.close();
   t.diagnostic("RPF-607 wrong receipt refused, requested revision 9 to 8, smaller roster 1 to 0 retained 1, offline record matched");
+  t.diagnostic("RPF-608 original 24 plus two requested revisions retained, partial 8, both 7, split record replayed offline");
 });
 
 test("the configuration exercise takes no files and replays both reviews before export", { timeout: 60000 }, async t => {

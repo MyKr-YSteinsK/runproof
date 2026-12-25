@@ -71,15 +71,25 @@ def _fills(kind, earlier, later):
 
 def apply(batch, register_pin, order, packets):
     base = shift.verify(batch, register_pin)
+    verified, copies = shift.collect(packets)
+    matched, _ = bind(base, register_pin, order, verified.values())
+    ordered = [matched[slot] for slot in sorted(matched)]
+    current, _ = shift.supply(base, register_pin, ordered, extend=True)
+    changes = shift.compare(base, register_pin, current, digest(current["register"]))
+    return current, changes, sum(copies.values()) - len(verified)
+
+
+def bind(base, register_pin, order, verified):
+    """Match verified packets to the exact head referenced by a reconstructed request."""
     need(type(order) is dict and type(order.get("cases")) is list
          and all(type(r) is dict for r in order["cases"]), "REQUEST_CASES")
     expected = _request(base, register_pin, [row.get("case") for row in order["cases"]])
     need(canonical(order) == canonical(expected), "REQUEST_CHANGED")
     rows = {r["slot"]: r for case in order["cases"] for r in case["tickets"]}
-    verified, copies = shift.collect(packets)
+    verified = list(verified)
     need(verified and len(verified) <= len(rows), "NO_REQUESTED_REVISIONS")
     matched = {}
-    for packet in verified.values():
+    for packet in verified:
         chain = packet["entries"]
         eligible = [s for s in rows if len(chain) > len(base["packets"][s - 1]["entries"])
                     and digest({"format": packet["format"], "entries": chain[:len(base["packets"][s - 1]["entries"])]})
@@ -90,7 +100,4 @@ def apply(batch, register_pin, order, packets):
         later = chain[-1]["source"]
         need(any(_fills(r["kind"], earlier, later) for r in rows[slot]["needs"]), "REQUESTED_EVIDENCE_MISSING")
         matched[slot] = packet
-    ordered = [matched[slot] for slot in sorted(matched)]
-    current, _ = shift.supply(base, register_pin, ordered, extend=True)
-    changes = shift.compare(base, register_pin, current, digest(current["register"]))
-    return current, changes, sum(copies.values()) - len(verified)
+    return matched, rows

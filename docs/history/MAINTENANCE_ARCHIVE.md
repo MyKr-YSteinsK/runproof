@@ -1,5 +1,7 @@
 # RunProof 维护归档
 
+2026-12-25 · [RPF-607 索取单与换班对照基线](https://github.com/MyKr-YSteinsK/runproof/commit/0c9a207e81359f61c6b4b27a8fedc376543e93d6) · [交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/496#交付回执)。产品通过 1,534 项。Canonical 必需 987 项，982 通过、5 按规则跳过、缺 0。对照保留缩小范围后仍未解决的旧待查。
+
 2026-12-24 · [RPF-606 跨包对账与补查基线](https://github.com/MyKr-YSteinsK/runproof/commit/f0748a874aaf61640aa59cbeb80fdf5e36d00314) · [回执](https://github.com/MyKr-YSteinsK/runproof/issues/495#issuecomment-8032008685)。产品通过 1,524 项。Canonical 必需 987 项，982 通过、5 按规则跳过，缺 0。650 组合成输入中，575 次警示有 574 次补齐依据，另一次保留跨请求人工核对。
 
 2026-12-24 · [RPF-605 多笔交接基线](https://github.com/MyKr-YSteinsK/runproof/commit/338c32f1d1f507a9c7fe4282bcdc6ea1a17b1812) · [当时状态](https://github.com/MyKr-YSteinsK/runproof/blob/338c32f1d1f507a9c7fe4282bcdc6ea1a17b1812/docs/project/CURRENT_STATE.md) · [回执](https://github.com/MyKr-YSteinsK/runproof/issues/494#issuecomment-8029823223)。[产品检查](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51564128343/job/159366341551)通过 1,491 项，[Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51564128260/job/159366341752)必需 987 项，982 通过、5 按规则跳过、缺 0。本机兼容检查的 360 次执行包含重复引入的 9 项超时实验测试，按测试名去重为 351 项。后续本机按去重结果报告。

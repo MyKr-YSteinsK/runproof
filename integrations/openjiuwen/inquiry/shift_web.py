@@ -1,7 +1,7 @@
 """Source-checkout transport only. No paths, live SDK, shell, server state or externally fetched bytes."""
 from hashlib import sha256
 
-from . import coverage_history, review, rollback, roster, shift, supplements
+from . import coverage_history, review, rollback, roster, shift, split_supplement, supplements
 from .sources import PIN, canonical, digest, fields, need, strict
 
 BASE = ("op", "raw", "pin", "register_pin")
@@ -93,7 +93,8 @@ def handle(doc):
                   "shift_compare": ("prior", "prior_pin", "prior_register_pin"), "shift_review": (),
                   "shift_follow": ("mode",),
                   "shift_grade": ("reply", "reply_pin"), "shift_request_evidence": ("selections",),
-                  "shift_accept_evidence": ("order", "order_pin", "files", "pins")}
+                  "shift_accept_evidence": ("order", "order_pin", "files", "pins"),
+                  "shift_split_evidence": ("order", "order_pin", "files", "pins")}
         need(op in extras, "OFFLINE_ONLY")
         fields(doc, *BASE, *extras[op])
         pin = doc["register_pin"]
@@ -114,7 +115,7 @@ def handle(doc):
         elif op == "shift_request_evidence":
             order = supplements.request(batch, pin, doc["selections"])
             return response(doc, batch, order=canonical(order).decode(), order_pin=digest(order))
-        elif op == "shift_accept_evidence":
+        elif op in ("shift_accept_evidence", "shift_split_evidence"):
             need(type(doc["order_pin"]) is str and PIN.fullmatch(doc["order_pin"]), "WRONG_FILE")
             order = shift.unpack(ascii_bytes(doc["order"], supplements.MAX_REQUEST), supplements.MAX_REQUEST,
                                  doc["order_pin"])
@@ -124,6 +125,10 @@ def handle(doc):
             need(all(type(expected) is str and PIN.fullmatch(expected) for expected in pins), "WRONG_FILE")
             packets = (shift.unpack(ascii_bytes(raw, shift.MAX_INPUT), shift.MAX_INPUT, expected)
                        for raw, expected in zip(files, pins, strict=True))
+            if op == "shift_split_evidence":
+                follow, report = split_supplement.prepare(batch, pin, order, packets)
+                return response(doc, batch, supplement=canonical(follow).decode(),
+                                record=canonical(report).decode(), record_pin=digest(report))
             batch, changes, copies = supplements.apply(batch, pin, order, packets)
         elif op == "shift_follow":
             need(type(doc["mode"]) is str, "FOLLOWUP_MODE")
