@@ -1023,6 +1023,22 @@ $inputs = @($refundFolder, '--expect-report-sha256', $refundReportPin, '--config
 
 第二条的 `--diagnose` 用于收到配置目录时排查缺件，和回放、答题复核分开运行。退款未通过时不查配置。配置索引指纹不符时先重取 `comparison.json` 或核对可信指纹。索引通过后，`configcenter.file_issues` 一次列出登记文件中缺失或内容不符的相对路径和预期指纹，此时不输出部分处置。材料齐全时，遇到 `same_target_version` 要按请求编号分别看，即使两个请求指向同一配置和版本，保存结果也可能不同。每种预期指纹只传一次，联合命令和单独的 `demo.config_save_comparison` 都以退出码 2 拒绝重复指纹参数。
 
+### 复跑库存预留对照
+
+从仓库根目录用已选的普通 CPython 跑两笔合成请求。每笔初始可用库存是 20 件，尝试预留 3 件。第一笔成功预留，到期后归还 3 件。第二笔在提交前回滚。两笔最后都剩 20 件可用。
+
+```powershell
+$out = ".local/stock-" + [guid]::NewGuid().ToString("N")
+$trial = & $py -E -S -B -X utf8 -m demo.stock_reservation rehearse --out $out | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0) { throw '库存对照生成失败' }
+foreach ($case in @($trial.cases.expired, $trial.cases.'rolled-back')) {
+    & $py -E -S -B -X utf8 -m demo.stock_reservation verify --folder $case.folder --expect-index-sha256 $case.index_sha256 --summary zh-CN
+    if ($LASTEXITCODE -ne 0) { throw '完整样例应通过' }
+}
+```
+
+每份目录有 `request.json`、`inventory.json`、`history.json` 和 `index.json`。交接时通过可信渠道分别传递两个 `index_sha256`，按两组原件重新运行核验命令。退出 0 时两组会分别说明先预留后到期释放、事务回滚未提交预留。它们的 `history_rows` 指向各自流水中的证据。缺目录内原件、缺同号释放或找不到原事务终态会退出 2，保留人工待查。文件或索引指纹拿错时退出 3。这个入口只核对合成材料，后续写入需要独立批准。
+
 ### 打包本机复赛核对目录
 
 用已验证的退款目录和 ConfigCenter 对照目录在仓库根生成本机候选。令 `$git` 指向本机 Git 的绝对路径，`$out` 指向 `.local/` 下的新目录。源码取当前 Git 提交，核验会在新目录从同一份待打包原件重算。 [RPF-300](https://github.com/MyKr-YSteinsK/runproof/issues/189)

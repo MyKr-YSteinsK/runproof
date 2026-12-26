@@ -1,6 +1,8 @@
 # RunProof 当前状态
 
-[从源码复现](COMPETITION_REHEARSAL.md#从源码复现) · [接收六格原件](../项目源文件/RUNBOOK.md#接收和核对六格目录) · [阶段报告](STAGE_CLOSEOUT.md) · [最近正式计划](https://github.com/MyKr-YSteinsK/runproof/issues/498)
+[从源码复现](COMPETITION_REHEARSAL.md#从源码复现) · [接收六格原件](../项目源文件/RUNBOOK.md#接收和核对六格目录) · [阶段报告](STAGE_CLOSEOUT.md) · [RPF-610](https://github.com/MyKr-YSteinsK/runproof/issues/499)
+
+库存候选的离线实验已能区分「曾预留，后到期释放」和「事务回滚，未提交预留」。两组最终库存文件逐字节相同，核验依据是同一请求的事务记录和同一预留编号的释放记录。[复跑库存对照](../项目源文件/RUNBOOK.md#复跑库存预留对照)
 
 **一份补件也要与原件对照。** 两份配置快照单看都支持保存成功，合看却在同一版本记录了不同内容。网页、终端和只读 Agent 都会停下。网页可下载两份结果的[连续调查记录](../项目源文件/RUNBOOK.md#连续核对同一笔配置保存)。原工单已有冲突时，正常补件不能直接改判成功。
 

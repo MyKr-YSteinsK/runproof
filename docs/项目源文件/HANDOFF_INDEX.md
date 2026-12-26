@@ -2,6 +2,10 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 库存预留的两种终态解释
+
+[RPF-610](https://github.com/MyKr-YSteinsK/runproof/issues/499) · [两组 SQLite 对照](../project/STAGE_CLOSEOUT.md#rpf-610-可用库存相同的两种原因) · [普通 Python 复跑](RUNBOOK.md#复跑库存预留对照)。本机 `.local/rpf-610/` 的 `baseline/result.json` 保留终态误判对照，`verify-clean.json` 保存从提交提取源码后的命令、退出码和原件清单，`delivery.json` 汇总交付。
+
 ## 复核错例和配置冲突
 
 [跨终端接收配置调查](../project/STAGE_CLOSEOUT.md#在另一套终端接收配置调查)的本机证据在 `.local/maintenance/2026-12-26-portable-handoff/`。从 `baseline.json` 可查 Bash 上的原命令失败及普通 Python 复算，从 `browser.log` 可查新命令与文件指纹，`delivery.json` 汇总交付。
