@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { pinPattern, sha, type Label } from "./inquiryTicket";
 import { download } from "./ShiftEvidence";
 import { envelope, maxBatch, maxFiles, maxInputs, pinned, readText, request, requireMatch, type Result, type Shift, type ShiftInput } from "./shiftFiles";
 import { shiftError } from "./shiftWords";
 import { checkedSplit, ShiftSplit, type SplitView } from "./ShiftSplit";
+import { locateSavedInputs, maxSplitRecord, type SavedInputs } from "./shiftResumeFiles";
 
 const needs = {
   state: ["事务结果", "Transaction outcome"],
@@ -52,9 +53,14 @@ export function ShiftSupplement({ data, l, busy, submit }: Props) {
   const [file, select] = useState<File>();
   const [pin, setPin] = useState("");
   const [resumeMode, setResumeMode] = useState(false);
-  const [previous, setPrevious] = useState<File>();
-  const [record, setRecord] = useState<File>();
+  const [savedFiles, setSavedFiles] = useState<File[]>([]);
+  const savedInput = useRef<HTMLInputElement>(null);
   const [recordPin, setRecordPin] = useState("");
+  const search = useMemo(() => ({ resumeMode, savedFiles, recordPin,
+    scope: { batch: data.pin, register: data.scopePin, request: pin } }),
+  [resumeMode, savedFiles, recordPin, data.pin, data.scopePin, pin]);
+  const [located, setLocated] = useState<{ search: typeof search; result: SavedInputs }>();
+  const saved = located?.search === search ? located.result : undefined;
   const [tickets, setTickets] = useState<File[]>([]);
   const [pins, setPins] = useState<string[]>([]);
   const ticketInput = useRef<HTMLInputElement>(null);
@@ -68,6 +74,14 @@ export function ShiftSupplement({ data, l, busy, submit }: Props) {
     active.current?.abort(); active.current = null;
     splitTask.current?.abort(); splitTask.current = null;
   }, []);
+  useEffect(() => {
+    if (!search.resumeMode || !pinPattern.test(search.recordPin) || !search.savedFiles.length) return;
+    const task = new AbortController();
+    void locateSavedInputs(search.savedFiles, search.recordPin, search.scope, task.signal).then(result => {
+      if (result && !task.signal.aborted) setLocated({ search, result });
+    });
+    return () => task.abort();
+  }, [search]);
 
   function toggle(name: string) {
     active.current?.abort();
@@ -115,12 +129,26 @@ export function ShiftSupplement({ data, l, busy, submit }: Props) {
     const task = splitTask.current = new AbortController();
     const timer = window.setTimeout(() => task.abort(), 12000);
     waitSplit(true);
+    async function readSaved(file: File, limit: number, expected: string, label: string) {
+      try {
+        return await readText(file, limit, expected);
+      } catch (e) {
+        if (splitTask.current === task) {
+          setSavedFiles(files => files.filter(f => f !== file));
+          if (savedInput.current) savedInput.current.value = "";
+          warn(label + " · " + shiftError(e, l));
+        }
+      }
+    }
     try {
       const body = { ...await acceptance(), op: resumeMode ? "shift_resume_split" : "shift_split_evidence" };
       if (resumeMode) {
-        body.prior_record = await readText(record, 512 * 1024, recordPin);
+        if (!saved?.record || !saved.supplement || !saved.supplementPin) return;
+        body.prior_record = await readSaved(saved.record.file, maxSplitRecord, recordPin, l("上一班核对记录", "Earlier verification record"));
+        if (!body.prior_record || splitTask.current !== task) return;
         body.prior_record_pin = recordPin;
-        body.prior = await readText(previous, maxBatch);
+        body.prior = await readSaved(saved.supplement.file, maxBatch, saved.supplementPin, l("上一班补件包", "Earlier supplement batch"));
+        if (!body.prior) return;
       }
       if (splitTask.current !== task) return;
       const result = await checkedSplit(data, body, await request(body, task.signal));
@@ -137,7 +165,8 @@ export function ShiftSupplement({ data, l, busy, submit }: Props) {
   }
 
   const ready = file && pinPattern.test(pin) && pins.every(p => pinPattern.test(p))
-    && (resumeMode ? previous && record && pinPattern.test(recordPin) : tickets.length > 0);
+    && (resumeMode ? saved?.record && saved.supplement : tickets.length > 0);
+  const copies = (saved?.record?.copies ?? 1) - 1 + (saved?.supplement?.copies ?? 1) - 1;
   const complete = !data.report.missing.length;
   return <details className="sh-transfer sh-supplement">
     <summary>{l("按笔索取证据与核对补件", "Request evidence and check supplements")}</summary>
@@ -169,16 +198,52 @@ export function ShiftSupplement({ data, l, busy, submit }: Props) {
         onChange={e => { clearSplit(); setPin(e.target.value.trim().toLowerCase()); }} /></label>
       <div className="sh-actions">
         <label><input name="resume-mode" type="checkbox" checked={resumeMode} onChange={e => {
-          clearSplit(); setResumeMode(e.target.checked); setPrevious(undefined); setRecord(undefined); setRecordPin("");
+          clearSplit(); setResumeMode(e.target.checked); setSavedFiles([]); setRecordPin(""); setLocated(undefined);
         }} />{l("接续上一班已保存的补件", "Resume from saved supplements")}</label>
       </div>
       {resumeMode && <>
-        <label>{l("上一班补件包", "Earlier supplement batch")}<input name="prior-supplement" type="file" accept=".json"
-          onChange={e => { clearSplit(); setPrevious(e.target.files?.[0]); }} /></label>
-        <label>{l("上一班核对记录", "Earlier verification record")}<input name="prior-split-record" type="file" accept=".json"
-          onChange={e => { clearSplit(); setRecord(e.target.files?.[0]); }} /></label>
-        <label>{l("旧记录 SHA-256", "Earlier record SHA-256")}<input name="prior-split-pin" value={recordPin} spellCheck={false}
+        <label>{l("另行取得的旧记录 SHA-256", "Independently received earlier record SHA-256")}<input name="prior-split-pin" value={recordPin} spellCheck={false}
           onChange={e => { clearSplit(); setRecordPin(e.target.value.trim().toLowerCase()); }} /></label>
+        <label>{l("添加上一班的文件（可分次选择）", "Add earlier files (you can select more later)")}
+          <input ref={savedInput} name="prior-split-files" type="file" multiple accept=".json" onChange={e => {
+            const picked = Array.from(e.target.files ?? []);
+            if (!picked.length) return;
+            clearSplit();
+            if (picked.length + savedFiles.length > maxFiles) {
+              e.target.value = "";
+              warn(l("这次选择未加入。最多保留 24 份候选文件，请清空后分批核对。",
+                "This selection was not added. Clear the list to check at most 24 candidates at a time."));
+            } else setSavedFiles([...savedFiles, ...picked]);
+          }} /></label>
+        {!!savedFiles.length && <button data-action="clear-prior-files" type="button" onClick={() => {
+          clearSplit(); setSavedFiles([]); setLocated(undefined);
+          if (savedInput.current) savedInput.current.value = "";
+        }}>{l("清空候选（已添加 " + savedFiles.length + " 份）", "Clear candidates (" + savedFiles.length + " added)")}</button>}
+        <div className="sh-resume-files" role="status">
+          {!pinPattern.test(recordPin) ? <p>{l("请填交班人通过可信渠道另行提供的旧记录指纹。",
+            "Enter the earlier record digest that the sender supplied through a trusted channel.")}</p>
+            : !saved && savedFiles.length ? <p>{l("正在本机匹配文件…", "Matching files locally…")}</p>
+            : !saved?.record ? <p>{l("缺少上一班核对记录。请找回与下列指纹一致的文件。",
+              "Missing earlier verification record. Find the file matching this digest.")} <code data-expected="prior-record">{recordPin}</code></p>
+            : <>
+              <p>{l("找到匹配的旧记录", "Earlier record matched")} · <bdi>{saved.record.file.name}</bdi></p>
+              {saved.badRecord === "format" && <p>{l("这份文件的字节匹配，但内容不是可识别的旧补件记录。请向交班人核对。",
+                "The bytes match, but this is not a recognized supplement record. Check with the sender.")}</p>}
+              {saved.badRecord === "scope" && <p>{l("旧记录对应另一份原交接包或索取单。请向交班人确认这次应使用的整套材料。",
+                "The earlier record is for a different original batch or request. Confirm the set of files with the sender.")}</p>}
+              {saved.supplementTooLarge && <p>{l("匹配的旧补件包超出核验上限。请向交班人确认原件。",
+                "The matching supplement exceeds the verification limit. Check the original with the sender.")}</p>}
+              {!saved.supplementTooLarge && saved.supplementPin && (saved.supplement
+                ? <p>{l("找到匹配的旧补件包", "Earlier supplement batch matched")} · <bdi>{saved.supplement.file.name}</bdi></p>
+                : <p>{l("缺少上一班补件包。请找回旧记录所列的这个文件。",
+                  "Missing earlier supplement batch. Find the file listed by the earlier record.")} <code data-expected="prior-supplement">{saved.supplementPin}</code></p>)}
+            </>}
+          {saved?.supplement && (!file || !pinPattern.test(pin)) && <p>{l("继续前还需原索取单和它的独立指纹。",
+            "The original request and its independent digest are also required to continue.")}</p>}
+          {!!saved?.other && <p>{l("其他未匹配文件", "Other unmatched files")} · {saved.other}</p>}
+          {!!saved?.unreadable && <p>{l("无法读取或超出文件限制", "Unreadable or outside file limits")} · {saved.unreadable}</p>}
+          {!!copies && <p>{l("匹配文件的重复副本", "Identical copies of matched files")} · {copies}</p>}
+        </div>
       </>}
       <label>{l("补件工单", "Supplement tickets")}<input ref={ticketInput} name="supplement-tickets" type="file" multiple accept=".json" onChange={e => {
         clearSplit();

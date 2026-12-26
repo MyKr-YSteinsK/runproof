@@ -148,3 +148,38 @@ class ResumeSupplements(unittest.TestCase):
                 self.assertEqual(result, 3)
                 self.assertEqual(strict(stderr.getvalue().encode())["position"], "1.8")
                 self.assertFalse((folder/"rejected").exists())
+
+    def test_cli_names_the_missing_or_wrong_saved_input_and_its_pin(self):
+        with TemporaryDirectory() as temp:
+            folder = Path(temp)
+            old = folder / "earlier"
+            new = folder / "later"
+            old.mkdir()
+            new.mkdir()
+            def save(path, value):
+                path.write_bytes(canonical(value))
+                return str(path), digest(value)
+            old_pack, old_pack_pin = save(old / "supplement.json", self.old)
+            old_record, old_pin = save(old / "split.json", self.saved)
+            later, rebuilt, _ = self.resume([self.receipt])
+            new_pack, _ = save(new / "supplement.json", later)
+            new_record, _ = save(new / "split.json", rebuilt)
+            changed, changed_pin = save(folder / "other-request.json", self.saved | {"request_sha256": "0" * 64})
+            batch = save(folder / "base.json", self.base)
+            order = save(folder / "request.json", self.order)
+            base = ["split-evidence", "--batch", *batch, "--register-pin", pin(self.base), "--request", *order]
+            missing = str(folder / "missing.json")
+            for pack, record, pin_to_check, role, reason, expected in (
+                (old_pack, missing, old_pin, "prior_record", "MISSING_FILE", old_pin),
+                (old_pack, new_record, old_pin, "prior_record", "WRONG_FILE", old_pin),
+                (missing, old_record, old_pin, "prior_supplement", "MISSING_FILE", old_pack_pin),
+                (new_pack, old_record, old_pin, "prior_supplement", "WRONG_FILE", old_pack_pin),
+                (missing, changed, changed_pin, "prior_record", "SAVED_SPLIT_CHANGED", changed_pin),
+                (old_pack, old_record, "untrusted", "prior_record", "INVALID_PIN", None),
+            ):
+                with self.subTest(role=role, reason=reason), redirect_stdout(StringIO()) as stdout, redirect_stderr(StringIO()) as stderr:
+                    self.assertEqual(cli.main([*base, "--resume", pack, record, pin_to_check, "--inspect-resume"]), 3)
+                    self.assertEqual(stdout.getvalue(), "")
+                    self.assertEqual(strict(stderr.getvalue().encode()), {
+                        "integrity": "REJECTED", "reason": reason, "input": role,
+                        "expected_sha256": expected, "writes_authorized": False})

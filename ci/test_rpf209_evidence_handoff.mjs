@@ -1576,6 +1576,18 @@ for name, data in [("small", spec | {"items": spec["items"][:1]}), ("saved", fil
   const splitResult = JSON.parse(verified.stdout);
   assert.deepEqual([splitResult.record_matches, splitResult.pending, splitResult.waiting.length], [true, 7, 0]);
   const completePin = await evaluate("document.querySelector('[data-pin=split]').textContent");
+  const earlierFolder = join(scratch, "earlier");
+  const laterFolder = join(scratch, "later");
+  await mkdir(earlierFolder);
+  await mkdir(laterFolder);
+  const oldRecord = join(earlierFolder, "split.json");
+  const oldSupplement = join(earlierFolder, "supplement.json");
+  const nextRecord = join(laterFolder, "split.json");
+  const nextSupplement = join(laterFolder, "supplement.json");
+  await cp(priorReport, oldRecord);
+  await cp(priorPack, oldSupplement);
+  await cp(join(downloads, basename(splitArgs[splitArgs.indexOf("--verify") + 1])), nextRecord);
+  await cp(join(downloads, basename(splitArgs[splitArgs.indexOf("--supplement") + 1])), nextSupplement);
   // Start a fresh page for the next shift. It only receives the saved files.
   await visit(web.origin + route);
   await hit(".sh-launch");
@@ -1591,9 +1603,24 @@ for name, data in [("small", spec | {"items": spec["items"][:1]}), ("saved", fil
   await click(".sh-supplement label", "Resume from saved supplements");
   await setFiles("[name=supplement-request]", [splitOrder]);
   await fill("supplement-request-pin", splitOrderPin);
-  await setFiles("[name=prior-supplement]", [priorPack]);
-  await setFiles("[name=prior-split-record]", [priorReport]);
   await fill("prior-split-pin", oldReportPin);
+  const calls = () => events.filter(e => e.method === "Network.requestWillBeSent"
+    && e.params.request.url === web.origin + api + "/inquiry/verify").length;
+  const beforeSearch = calls();
+  const hint = role => evaluate("document.querySelector('[data-expected=" + role + "]')?.textContent");
+  await has("Missing earlier verification record");
+  assert.equal(await hint("prior-record"), oldReportPin);
+  await setFiles("[name=prior-split-files]", [nextRecord, nextSupplement]);
+  await has("Other unmatched files · 2");
+  assert.equal(await hint("prior-record"), oldReportPin);
+  assert.ok(await evaluate("document.querySelector('[data-action=resume-evidence]').disabled"));
+  await setFiles("[name=prior-split-files]", [oldRecord]);
+  await has("Missing earlier supplement batch");
+  assert.equal(await hint("prior-supplement"), oldPackPin);
+  assert.ok(await evaluate("document.querySelector('[data-action=resume-evidence]').disabled"));
+  await setFiles("[name=prior-split-files]", [oldSupplement, priorReport]);
+  await has("Identical copies of matched files · 1");
+  assert.equal(calls(), beforeSearch);
   await click("[data-action=resume-evidence]", "Verify saved progress");
   await has("Retained from earlier shift · 1.8").catch(async error => {
     const message = await evaluate("document.querySelector('.sh-supplement [role=alert]')?.innerText");
@@ -1614,6 +1641,9 @@ for name, data in [("small", spec | {"items": spec["items"][:1]}), ("saved", fil
   assert.equal(await evaluate("document.querySelector('[data-pin=split]').textContent"), completePin);
   await fill("prior-split-pin", "0".repeat(64));
   assert.ok(await evaluate("!document.querySelector('[data-pin=split]')"));
+  await has("Missing earlier verification record");
+  assert.equal(await hint("prior-record"), "0".repeat(64));
+  assert.equal(await hint("prior-supplement"), undefined);
   assert.equal(digest(await readFile(file("full"))), fullPin);
   assert.ok(await evaluate("document.querySelector('#shift-desk').scrollWidth<=document.querySelector('#shift-desk').clientWidth"));
   assert.deepEqual(events.filter(e => ["ExternalRequest", "Runtime.exceptionThrown"].includes(e.method)), []);
@@ -1625,6 +1655,7 @@ for name, data in [("small", spec | {"items": spec["items"][:1]}), ("saved", fil
   t.diagnostic("RPF-607 wrong receipt refused, requested revision 9 to 8, smaller roster 1 to 0 retained 1, offline record matched");
   t.diagnostic("RPF-608 original 24 plus two requested revisions retained, partial 8, both 7, split record replayed offline");
   t.diagnostic("RPF-609 restored 1.8, stale version named at 1.8, received 1.7, exact full report retained");
+  t.diagnostic("Shift resume matched same-name files locally, named missing record and supplement, and rejected stale preview");
 });
 
 test("the configuration exercise takes no files and replays both reviews before export", { timeout: 60000 }, async t => {

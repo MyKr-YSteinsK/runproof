@@ -1,5 +1,7 @@
 # RunProof 维护归档
 
+2026-12-26 · [RPF-609 恢复已存补件基线](https://github.com/MyKr-YSteinsK/runproof/commit/f5cb832eb0dc50385adc9739c6a19101c04b8dc3) · [交付](https://github.com/MyKr-YSteinsK/runproof/issues/498)。产品通过 1,547 项。Canonical 必需 987 项，982 通过、5 按规则跳过、缺 0。分两班接收 `1.8` 和 `1.7` 后与一次收齐的记录逐字节相同。
+
 2026-12-25 · [RPF-608 满包补件基线](https://github.com/MyKr-YSteinsK/runproof/commit/5c63e712ab29128950787cfacaa6bfa046ecd4b6) · [交付](https://github.com/MyKr-YSteinsK/runproof/issues/497)。产品通过 1,540 项。Canonical 必需 987 项，982 通过、5 按规则跳过、缺 0。满包的 24 份原件保持原样，补件包能与原包一起复算。
 
 2026-12-25 · [RPF-607 索取单与换班对照基线](https://github.com/MyKr-YSteinsK/runproof/commit/0c9a207e81359f61c6b4b27a8fedc376543e93d6) · [交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/496#交付回执)。产品通过 1,534 项。Canonical 必需 987 项，982 通过、5 按规则跳过、缺 0。对照保留缩小范围后仍未解决的旧待查。

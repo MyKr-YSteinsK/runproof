@@ -2,6 +2,7 @@ import { sha, type Label } from "./inquiryTicket";
 import { download } from "./ShiftEvidence";
 import { CopyVerificationCommand } from "./CopyVerificationCommand";
 import { envelope, maxBatch, requireMatch, type Batch, type Result, type Shift, type ShiftInput } from "./shiftFiles";
+import { splitRecordFormat } from "./shiftResumeFiles";
 import { term } from "./shiftWords";
 
 type Group = { batch: string; register: string; registered: number; pending: number };
@@ -69,7 +70,7 @@ export async function checkedSplit(data: Shift, body: ShiftInput, payload: unkno
   const parsed = JSON.parse(reply.supplement) as Batch;
   const packets = parsed.packets.map(p => JSON.stringify(p));
   const offered = new Set(body.files);
-  requireMatch(record.format === "runproof-shift-split-supplement/v1" && record.request_sha256 === body.order_pin
+  requireMatch(record.format === splitRecordFormat && record.request_sha256 === body.order_pin
     && record.writes_authorized === false && record.provider_requests === 0 && record.issuer_verified === false
     && record.batches.length === 2 && record.prior_pending === data.report.pending
     && record.batches[0].batch === data.pin && record.batches[0].register === data.scopePin

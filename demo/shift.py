@@ -9,7 +9,31 @@ import sys
 from demo import shift_roster
 from integrations.openjiuwen.inquiry import bridge, followup, review, rollback, shift, split_supplement, supplements
 from integrations.openjiuwen.inquiry.session import make_dir, write_new
-from integrations.openjiuwen.inquiry.sources import digest, need, read_bytes, strict
+from integrations.openjiuwen.inquiry.sources import PIN, digest, need, read_bytes, strict
+
+
+class SavedInputRejected(ValueError):
+    def __init__(self, reason, role, expected):
+        super().__init__(reason)
+        self.role = role
+        self.expected = expected
+
+
+def rejection_reason(exc):
+    if isinstance(exc, ValueError) and re.fullmatch(r"[A-Z_0-9]{2,64}", str(exc)):
+        return str(exc)
+    return "UNREADABLE"
+
+
+def load_saved(path, pin, limit, role):
+    if not PIN.fullmatch(pin):
+        raise SavedInputRejected("INVALID_PIN", role, None)
+    try:
+        return shift.load(path, pin, limit)
+    except FileNotFoundError as exc:
+        raise SavedInputRejected("MISSING_FILE", role, pin) from exc
+    except (ValueError, OSError, RecursionError) as exc:
+        raise SavedInputRejected(rejection_reason(exc), role, pin) from exc
 
 
 def arguments(argv):
@@ -170,8 +194,16 @@ def execute(args):
         progress = {}
         if args.resume:
             path, report_file, report_pin = args.resume
-            saved = shift.load(report_file, report_pin, split_supplement.MAX_REPORT)
-            earlier = shift.load(path, split_supplement.saved_batch_pin(saved))
+            saved = load_saved(report_file, report_pin, split_supplement.MAX_REPORT, "prior_record")
+            try:
+                supplement_pin = split_supplement.saved_batch_pin(saved)
+                original = saved["batches"][0]
+                need(type(original) is dict and original.get("batch") == args.batch[1]
+                     and original.get("register") == pin and saved.get("request_sha256") == args.request[1],
+                     "SAVED_SPLIT_CHANGED")
+            except ValueError as exc:
+                raise SavedInputRejected(rejection_reason(exc), "prior_record", report_pin) from exc
+            earlier = load_saved(path, supplement_pin, shift.MAX_BATCH, "prior_supplement")
             follow, report, resumed = split_supplement.resume(batch, pin, order, earlier, saved, packets)
             progress = {"resumed": resumed}
             if args.inspect_resume:
@@ -204,13 +236,17 @@ def execute(args):
 def main(argv=None):
     try:
         result = execute(arguments(argv))
+    except SavedInputRejected as exc:
+        print(json.dumps({"integrity": "REJECTED", "reason": str(exc), "input": exc.role,
+                          "expected_sha256": exc.expected, "writes_authorized": False}), file=sys.stderr)
+        return 3
     except split_supplement.RevisionConflict as exc:
         print(json.dumps({"integrity": "REJECTED", "reason": str(exc), "position": exc.position,
                           "writes_authorized": False}), file=sys.stderr)
         return 3
     except (ValueError, TypeError, OSError, OverflowError, KeyError, AttributeError, RecursionError, IndexError,
             RuntimeError) as exc:
-        reason = str(exc) if isinstance(exc, ValueError) and re.fullmatch(r"[A-Z_0-9]{2,64}", str(exc)) else "UNREADABLE"
+        reason = rejection_reason(exc)
         print(json.dumps({"integrity": "REJECTED", "reason": reason, "writes_authorized": False}), file=sys.stderr)
         return 3
     print(json.dumps({"integrity": "RECOMPUTED", **result}, ensure_ascii=True))

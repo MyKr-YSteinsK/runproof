@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { sha } from "./inquiryTicket";
-import { checkedAdvice, checkedGrade, checkedShift, input, pinned, previewFiles, readText, requestText, type ShiftInput } from "./shiftFiles";
+import { checkedAdvice, checkedGrade, checkedShift, input, maxBatch, pinned, previewFiles, readText, requestText, type ShiftInput } from "./shiftFiles";
+import { locateSavedInputs, splitRecordFormat } from "./shiftResumeFiles";
 import { complete, emptyReply, pointsFor, readSheet, restoreDraft, selectFact, type Worksheet } from "./worksheetModel";
 
 const sample = (id: string) => ({ format: "runproof-handoff/v1", entries: [{
@@ -84,6 +85,69 @@ it("locates an unregistered selection without transmitting a filename or accepti
   expect((await previewFiles(files, "extend", batch))[1].unlisted).toBe(false);
   expect((await previewFiles(files, "supply", batch))[0].duplicate).toBe(true);
   expect((await input("receive", null, files, source, "", batch.scopePin)).files).toEqual([packet, JSON.stringify(two), packet]);
+});
+
+const scope = { batch: "1".repeat(64), register: "2".repeat(64), request: "3".repeat(64) };
+async function checkpoint(contents: string) {
+  return { format: splitRecordFormat, request_sha256: scope.request,
+    batches: [{ batch: scope.batch, register: scope.register }, { batch: await sha(contents) }] };
+}
+
+it("finds a saved record and supplement by bytes among same-name files and copies", async () => {
+  const raw = JSON.stringify(await checkpoint(packet));
+  const record = new File([raw], "split.json");
+  const supplement = new File([packet], "supplement.json");
+  const files = [new File([JSON.stringify(two)], "supplement.json"), new File(["{}"], "split.json"),
+    supplement, record, new File([raw], "copy.json")];
+  const found = await locateSavedInputs(files, await sha(raw), scope, new AbortController().signal);
+  expect(found?.record?.file).toBe(record);
+  expect(found?.supplement?.file).toBe(supplement);
+  expect(found).toMatchObject({ record: { copies: 2 }, supplement: { copies: 1 }, other: 2, unreadable: 0 });
+});
+
+it("only gives a supplement digest after matching the independently supplied record for this scope", async () => {
+  const old = await checkpoint(packet), raw = JSON.stringify(old), expected = await sha(raw);
+  const unreadable = Object.assign(file(raw), { arrayBuffer: async () => { throw Error("File disappeared"); } });
+  const noRecord = await locateSavedInputs([file(JSON.stringify(two)), unreadable], expected, scope, new AbortController().signal);
+  expect(noRecord).toMatchObject({ record: undefined, other: 1, unreadable: 1 });
+  expect(noRecord?.supplementPin).toBeUndefined();
+  const noSupplement = await locateSavedInputs([file(raw), file(JSON.stringify(two))], expected, scope, new AbortController().signal);
+  expect(noSupplement).toMatchObject({ supplement: undefined, supplementPin: old.batches[1].batch, other: 1 });
+  for (const current of [{ ...scope, batch: "a".repeat(64) }, { ...scope, request: "a".repeat(64) }]) {
+    const mismatch = await locateSavedInputs([file(raw), file(packet)], expected, current, new AbortController().signal);
+    expect(mismatch?.badRecord).toBe("scope");
+    expect(mismatch?.supplementPin).toBeUndefined();
+  }
+  const brokenRecord = JSON.stringify({ ...old, batches: [old.batches[0], null] });
+  expect((await locateSavedInputs([file(brokenRecord)], await sha(brokenRecord), scope, new AbortController().signal))
+    ?.badRecord).toBe("format");
+});
+
+it("keeps the verifier's supplement size limit even for a digest match", async () => {
+  const large = "a".repeat(maxBatch + 1);
+  const raw = JSON.stringify(await checkpoint(large));
+  const found = await locateSavedInputs([file(large), file(raw)], await sha(raw), scope, new AbortController().signal);
+  expect(found).toMatchObject({ supplementTooLarge: true, supplement: undefined, other: 0 });
+});
+
+it("discards an in-flight match when the candidate selection changes", async () => {
+  const raw = JSON.stringify(await checkpoint(packet));
+  const task = new AbortController();
+  const slow = Object.assign(file(raw), {
+    arrayBuffer: async () => {
+      task.abort();
+      return new TextEncoder().encode(raw).buffer;
+    },
+  });
+  let readSecond = false;
+  const unread = Object.assign(file(packet), {
+    arrayBuffer: async () => {
+      readSecond = true;
+      return new ArrayBuffer(0);
+    },
+  });
+  expect(await locateSavedInputs([slow, unread], await sha(raw), scope, task.signal)).toBeUndefined();
+  expect(readSecond).toBe(false);
 });
 
 it("keeps masked worksheets, answers and advice bound to their own batch", async () => {

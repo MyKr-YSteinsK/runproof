@@ -2,7 +2,7 @@
 
 [RPF-609 rev-1 计划与交付](https://github.com/MyKr-YSteinsK/runproof/issues/498) · [从源码复现](COMPETITION_REHEARSAL.md#从源码复现) · [阶段报告](STAGE_CLOSEOUT.md)
 
-分次到件可以恢复旧进度，在原交接包内核验已保存的补件包与记录，再加入本次新件。[接续操作](SHIFT_HANDOFF.md#从上一班的补件包继续收件)。
+分次到件可以恢复旧进度。网页可在本机从多份同名文件中按指纹挑出上一班的记录和补件包，缺件时显示要找的用途和指纹。终端也会指出具体缺哪份。找齐后仍须重算旧记录，才能加入本次新件。[接续操作](SHIFT_HANDOFF.md#从上一班的补件包继续收件)。
 
 原包已满时也可接续修订。保存原包与独立补件包，两包一起重算并保留尚缺的索取位置。[满包补件操作](SHIFT_HANDOFF.md#原包满了以后分包交接)。
 
@@ -31,7 +31,7 @@
 
 旧批次材料与两次对账结果均可在终端独立核验。补件的正反测试包含错交同额工单、两件正确补齐、收到仍有冲突的回执，以及用更小清单移去冲突后保留旧待办。[证据索引](../项目源文件/HANDOFF_INDEX.md#跨包对账与补查)。
 
-本机验收、产品检查和 Canonical 的实际检出见 [#498 交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/498)。[上轮基线](../history/MAINTENANCE_ARCHIVE.md)。
+同名与缺件对照见[阶段报告](STAGE_CLOSEOUT.md#rpf-609-分次到件后恢复补件进度)。首次恢复流程的交付与核验基线见 [#498](https://github.com/MyKr-YSteinsK/runproof/issues/498) 和[历史索引](../history/MAINTENANCE_ARCHIVE.md)。
 
 ## 当前风险与下一阶段
 
