@@ -4,6 +4,7 @@
 
 | 手里有什么 | 从哪里开始 | 核对什么 |
 | --- | --- | --- |
+| 同一账本的两次导出 | [让 openJiuwen 连续查账](#连续核对两版退款账本) · [只用 Python 或接入自己的导出](../../community/openjiuwen/REFUND_REVIEW.md) | 三条通知有几笔退款，哪张回执变了，原件缺失时还能查什么。 |
 | 上游原件或分开收到的交接包 | [从原件核对两包](../project/SHIFT_HANDOFF.md#从原件核对两包) · [对照漏单和换单](../project/SHIFT_HANDOFF.md#查漏单和跨包冲突) | 先查收件范围，再定位同一请求下互相矛盾的文件和字段。 |
 | 回滚警示和补查记录 | [对照两笔一分钱差额](../project/SHIFT_HANDOFF.md#找出两笔一分钱差额) · [复算下载原件](../project/SHIFT_HANDOFF.md#用命令行核对补查) | 先比引用是否补齐，再看哪些请求仍需人工核对。 |
 | 多份超时工单或独立核对表 | [多笔交接](../project/SHIFT_HANDOFF.md) · [只用普通 Python](../project/SHIFT_HANDOFF.md#用普通-python-重算) | 先核对清单，分批补件，找出哪两份记录冲突。答卷核对保持业务待办。 |
@@ -110,6 +111,32 @@ $setup.run | Select-Object score_html, report_sha256, refused_config_proposals, 
 ```
 
 看到 `OPENJIUWEN_FOLDER_CHECKED` 表示六个**固定回复**实验已由普通 Python 复核。用 `$setup.run.score_html` 查看本场两次拦截，`$setup.run.folder` 是可交接的目录。下一节的 `rehearse` 会新建另一场。只检查环境时去掉 `--rehearse`，用 `$setup.status` 查看 `OPENJIUWEN_ENVIRONMENT_CHECKED`。若安装中断或遇到版本不符，请保留原目录，在另一份干净源码解压目录准备。
+
+### 连续核对两版退款账本
+
+在 Windows x64 的可信源码根，按[准备 openJiuwen](#准备-openjiuwen)取得 `$py` 和 `$sdkPy`。准备时可去掉 `--rehearse`。已有受检环境时直接运行。用新的 `--out` 目录，英文界面可加 `--language en-US`。
+
+```powershell
+& $py -E -S -B -X utf8 -m demo.refund_ledger play --sdk-python $sdkPy --out .local/refund-session
+```
+
+见到 `SESSION_READY` 后，在同一个终端逐行输入。每次可以自行改变限额，单位为分。下面的 `4` 是缺件那一轮的序号，换了输入顺序就跟着终端提示调整。
+
+```text
+same 5000
+same 4999
+changed 5000
+missing 4999
+supply 4
+conflict 5000
+finish
+```
+
+前两次的三条通知都只算两张回执，合计 5000 分。把上限减少 1 分就要停下。第三次只恢复上限仍无法解释 R2 为什么少了 1 分。第四次缺旧表时，先做本期能做的检查。第五次收到原件后才发现旧金额不同。最后一次模拟同号冲突，不猜总额。
+
+每轮打印调用顺序、可打开的 `proof/index.html` 和 `TURN_CHECKED` 后的报告指纹。最多 36 次有效调查。输入有误时该轮不计数。`SESSION_SAVED` 表示已保存各轮，无法代替逐轮结论。若意外中断，保全原目录，先[复核已完成的轮次](HANDOFF_INDEX.md#两版退款账本)，再选新目录启动。
+
+实际执行的是 openJiuwen ReActAgent 和两个本地插件。工具返回会影响下一步。本机策略决定查询顺序，本过程不请求模型、不访问支付系统。`inspect` 也能[读取外部程序生成的合成原件](../../community/openjiuwen/REFUND_REVIEW.md#换成外部项目的导出)。没有 SDK 时可直接从[单次离线核对](../../community/openjiuwen/REFUND_REVIEW.md#先运行再改变一个条件)开始。
 
 ### openJiuwen 复赛对照演练
 

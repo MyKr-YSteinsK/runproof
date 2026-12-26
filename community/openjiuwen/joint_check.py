@@ -122,17 +122,25 @@ def summarize(checks):
             "checks": checks, "scope": "SUPPLIED_TABLES_ONLY"}
 
 
-def inspect(mode, archive, expected, observed):
+def checked_script(mode, archive):
+    """Return only the known plugin entry point, from the exact ZIP bytes we checked."""
     slug = HOSTS[mode]
     _, version, _, pin = CATALOG[slug]
     package = read(archive, 1024 * 1024)
     # Pin bytes before reading any executable, even when the supplied ZIP has the right name.
     need(sha256(package).hexdigest() == pin, "UNRECOGNIZED_PACKAGE")
     root = "runproof-" + slug + "/runproof-" + slug.removesuffix("-" + version) + "/"
+    with ZipFile(BytesIO(package)) as bundle:
+        return bundle.read(root + "tools/checks.py")
+
+
+def inspect(mode, archive, expected, observed):
+    code = checked_script(mode, archive)
+    _, version, _, pin = CATALOG[HOSTS[mode]]
     first, second = read(expected), read(observed)
-    with TemporaryDirectory(prefix="RunProof joint ") as tmp, ZipFile(BytesIO(package)) as bundle:
+    with TemporaryDirectory(prefix="RunProof joint ") as tmp:
         script = Path(tmp) / "checks.py"
-        script.write_bytes(bundle.read(root + "tools/checks.py"))
+        script.write_bytes(code)
         result = summarize(perform(script, mode, decode(first), decode(second)))
     return result | {"version": version, "package_sha256": pin, "expected_sha256": sha256(first).hexdigest(),
                      "observed_sha256": sha256(second).hexdigest()}

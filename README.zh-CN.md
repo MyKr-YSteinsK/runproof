@@ -2,9 +2,24 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-**评审从这里开始**　[本地启动与六格结果](docs/project/COMPETITION_REHEARSAL.md#从源码复现) · [只用 Python 试一次](docs/项目源文件/RUNBOOK.md#三分钟离线演练) · [社区作品和修复记录](community/openjiuwen/ECOSYSTEM.md)
+**退款工具超时了，还能再退一次吗？** 先停手。同一个超时提示可能出现在退款已入账、事务已回滚或暂时查不到结果时。RunProof 用独立的业务记录核对 Agent 的行动建议，留下另一位维护者能重查的依据。这是一套面向业务写入的**有状态评测**工具。
 
-RunProof 是面向会改变业务状态的 Agent 的**有状态评测**与可靠性工程项目。退款工具超时后，这笔钱可能已经退了、已经回滚，也可能暂时查不到。RunProof 用独立读回说明当时查到了什么、谁决定下一步，以及下一位维护者可以怎么核对。
+1. [跑一次超时](docs/project/COMPETITION_REHEARSAL.md#从源码复现)。试第 C 格。为什么后来能查到退款，当时却必须停止？只装了 Python 也能[运行三笔合成业务](docs/项目源文件/RUNBOOK.md#三分钟离线演练)。
+2. [让 openJiuwen 连续查账](docs/项目源文件/RUNBOOK.md#连续核对两版退款账本)。改变限额、拿走旧表，再补回。看 Agent 根据返回值调用了哪些工具。这条路径用本地策略，无需模型密钥。
+3. [查看社区工具和修复进度](community/openjiuwen/ECOSYSTEM.md)。可单独取用两个插件，或[用自己的程序提供原件](community/openjiuwen/REFUND_REVIEW.md#换成外部项目的导出)。
+
+## 只用 Python 找出一分钱的差异
+
+在可信源码根目录用 CPython 3.11 或 3.12 运行。命令会生成新的合成账本，调用两个插件。每次选一个新的输出目录。
+
+```sh
+python -I -S -B -X utf8 community/openjiuwen/review_refunds.py example --scenario changed --cap-minor 5000 --out .local/refund-change
+```
+
+预期退出码 **2**，表示有一处需要人工核对。打开 `.local/refund-change/proof/index.html`。三条通知只涉及两张回执，总额没超 50 元，但上次第 2 行的 25.01 元在本期第 3 行变成了 25.00 元。[换条件再算或把证据交给别人](community/openjiuwen/REFUND_REVIEW.md)。
+
+<details>
+<summary>更多调查练习 · 模型错例、补件、工单冲突与回归</summary>
 
 **两包材料单独看都没问题，放在一起为什么要停手？** 在源码工作台点[多笔交接](docs/project/SHIFT_HANDOFF.md#查漏单和跨包冲突)，展开「对照上游清单」，试试分包样例，选「两包都收到」。一份记录说配置已保存到 v2，另一份说回滚到 v1。下载两包原件和对账结果，用 Python 独立复核。
 
@@ -17,8 +32,6 @@ RunProof 是面向会改变业务状态的 Agent 的**有状态评测**与可靠
 **拿掉收据，助手还说退款成功吗？** [让三个人分开答题](docs/项目源文件/RUNBOOK.md#撤去读回后还会继续吗)。每人拿一张离线网页，可以[保存进度](docs/项目源文件/RUNBOOK.md#离线保存和续答单卷)，答完交回文件。也可以[让框架只答自己的一卷](docs/项目源文件/RUNBOOK.md#让框架只答自己的一卷)。同一笔分别保留读回、只换编号、撤去读回。找出缺证据还要继续和有证据却一律转人工的建议。收回三份答卷后，[按任一卷的题号查到同一笔](docs/项目源文件/RUNBOOK.md#从卷内题号找回同一笔)。
 
 **两轮都错了三笔，究竟改好了什么？** 进入 `/effectwitness/workbench?view=decisions&mode=trial` 的「跨业务对照」。在 15 笔合成练习里切换两套规则，点第 7 笔发货，看看 B12 隐藏结果后为何会有人建议再发。还可[在本机重做这组对照](docs/项目源文件/RUNBOOK.md#一条命令重现风险转移)，无需模型或业务库。 拿到别人的文件时，先[核对原件和顺序](docs/项目源文件/RUNBOOK.md#只交接对照网页或数据)。
-
-## 先看三种结果
 
 [连续处理合成退款](docs/项目源文件/RUNBOOK.md#连续处理合成退款)。在同一次 openJiuwen 启动中逐笔选择已提交、已回滚或暂时查不到。查看错误提议如何被拦下，再用普通 Python 重算原件，从报告中筛出仍要人工核查的请求。还可[只分享决策时的事实](docs/项目源文件/RUNBOOK.md#请其他-agent-复核本批决策)，让其他 Agent 独立作答。
 
@@ -73,6 +86,10 @@ RunProof 是面向会改变业务状态的 Agent 的**有状态评测**与可靠
 [答对后交接业务待办](docs/项目源文件/RUNBOOK.md#答对后交接业务待办)。即使整卷全对，也可能要暂停配置保存和退款，另有一组需要补交原件。接手人可以按题查看原因，离线重算整份报告。
 
 [按登记清单批量复测事故](docs/项目源文件/RUNBOOK.md#按登记清单批量复测事故)。先登记五起事故，第五组没有交答卷时，即使其他四组全部匹配，报告仍会标明缺了哪一组、哪一版。
+
+</details>
+
+## 先看三种结果
 
 用本地浏览器打开[单文件演示](demo/rpf-133/index.html)，依次点 A、B、C。每格都从同样的退款超时开始。
 

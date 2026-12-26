@@ -2,9 +2,24 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-**Review the entry** · [Run the six cases locally](docs/project/COMPETITION_REHEARSAL.md#从源码复现) · [Try the Python-only exercise](docs/项目源文件/RUNBOOK.md#三分钟离线演练) · [Community tools and fixes](community/openjiuwen/ECOSYSTEM.md)
+**A refund times out. Is it safe to try again?** Stop and check. The same timeout can follow a committed refund, a rollback or a transaction whose outcome is still unknown. RunProof is an **Agent Reliability** project that checks proposed actions against independent business records and lets the next operator verify the decision.
 
-An **Agent Reliability** project for tool calls that change business state. A refund tool times out. The refund may have gone through, rolled back, or still be unconfirmed. RunProof shows what an independent readback could establish at the time, who decided whether to proceed, and which evidence the next operator can verify.
+1. [Run the timeout cases](docs/project/COMPETITION_REHEARSAL.md#从源码复现). In case C, why did the agent have to stop even though a receipt turned up later? You can also [run three synthetic transactions with Python alone](docs/项目源文件/RUNBOOK.md#三分钟离线演练).
+2. [Investigate two exports with openJiuwen](docs/项目源文件/RUNBOOK.md#连续核对两版退款账本). Change the order cap, withhold the previous export, then supply it. Watch the offline policy choose tools from their responses. No model key is required.
+3. [Check community tools and fixes](community/openjiuwen/ECOSYSTEM.md). Use the plugins separately or [supply exports from your own program](community/openjiuwen/REFUND_REVIEW.md#换成外部项目的导出).
+
+## Find a one-cent difference with Python alone
+
+Run this at the root of a trusted checkout with CPython 3.11 or 3.12. It creates synthetic exports and runs two plugins. Use a new output directory each time.
+
+```sh
+python -I -S -B -X utf8 community/openjiuwen/review_refunds.py example --scenario changed --cap-minor 5000 --out .local/refund-change
+```
+
+Expect exit **2** for a completed check that needs review. Open `.local/refund-change/proof/index.html` and choose **English**. Three notifications represent two receipts within the CNY 50 cap. Prior row 2 shows 25.01 and current row 3 shows 25.00 for the same receipt. [Change one condition or hand off the evidence](community/openjiuwen/REFUND_REVIEW.md).
+
+<details>
+<summary>More investigations, model errors, missing records and regression exercises</summary>
 
 **Two batches pass separately. Together they contradict each other.** Open [Shift handoff](docs/project/SHIFT_HANDOFF.md#查漏单和跨包冲突) in the checkout workbench. Under **Check upstream coverage**, try the split example and choose **Both received**. One record says the save reached v2. The other says it rolled back to v1. Download both batches and check the report with Python.
 
@@ -17,8 +32,6 @@ An **Agent Reliability** project for tool calls that change business state. A re
 **Does the answer change if the receipt goes missing?** [Run a three-way exercise](docs/项目源文件/RUNBOOK.md#撤去读回后还会继续吗) with the original evidence, a changed ID and an unavailable readback. Give each reviewer one standalone HTML page with [optional offline drafts](docs/项目源文件/RUNBOOK.md#离线保存和续答单卷). Alternatively, [run one worksheet in openJiuwen, LangGraph or Pydantic AI](docs/项目源文件/RUNBOOK.md#让框架只答自己的一卷) using offline rules. Check the downloaded replies against the original cards. Track unsupported decisions and unnecessary handoffs separately. [Locate the same request on all three papers](docs/项目源文件/RUNBOOK.md#从卷内题号找回同一笔) from any question number.
 
 **Three risks before and after. What moved?** Open **Compare operations** at `/effectwitness/workbench?view=decisions&mode=trial`. Switch two fixed rules across 15 synthetic cases. Select shipment 7 to see how a missing record led to a new retry proposal on B12. [Reproduce the pair locally](docs/项目源文件/RUNBOOK.md#一条命令重现风险转移) without model access. [Check a received file](docs/项目源文件/RUNBOOK.md#只交接对照网页或数据) against the two rules before opening it.
-
-## See the three outcomes
 
 [Run consecutive synthetic refunds](docs/项目源文件/RUNBOOK.md#连续处理合成退款) in one offline openJiuwen process. Choose when a receipt is unavailable, watch an unsafe follow-up get blocked, then recheck the originals and filter the report for requests that need a person. [Share only decision-time facts](docs/项目源文件/RUNBOOK.md#请其他-agent-复核本批决策) for an independent response.
 
@@ -77,6 +90,10 @@ If different people hold the investigations and the original Witnesses, [collect
 [Hand off outstanding work after a perfect score](docs/项目源文件/RUNBOOK.md#答对后交接业务待办). A correct answer can flag a disputed save, a refund on the wrong order and a missing original. Review each case and reproduce the private report offline.
 
 [Retest a registered suite](docs/项目源文件/RUNBOOK.md#按登记清单批量复测事故). Register five cases before collecting answers. If only four arrive, the report identifies the missing case and version even when all four answers match.
+
+</details>
+
+## See the three outcomes
 
 Open the [standalone demo](demo/rpf-133/index.html) in a local browser and select A, B, and C. Each case starts with the same timeout.
 

@@ -2,6 +2,12 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 两版退款账本
+
+[连续调查](RUNBOOK.md#连续核对两版退款账本)第 3 轮的 `turn-03/proof/` 含登记表、收到的原件、`report.json` 和 `index.html`。第 4 轮缺旧表，第 5 轮补齐，保留两份报告。补件后 `run.json` 中的 `prior_report_sha256` 指向前一份报告。按[七个文件的复算步骤](../../community/openjiuwen/REFUND_REVIEW.md#交给另一人复算)先核对，再查看网页中的行号和差额。预期指纹要与原件分开保全。
+
+报告 `trace` 列出工具、输入摘要和结果，`assessment` 列出本次发现、缺件和无法比较的原因。命令退出 2 说明确有待查事项。确认运行方式时另查同级的 `run.json`、整场的 `session.json` 及 `framework/sdk/audit.json`。[实测范围](../project/STAGE_CLOSEOUT.md#两版退款账本与独立插件) · [本轮交付](https://github.com/MyKr-YSteinsK/runproof/issues/501)
+
 ## 从库存超时原请求找回回执
 
 [RPF-611](https://github.com/MyKr-YSteinsK/runproof/issues/500) · [合成业务库结果](../project/STAGE_CLOSEOUT.md#rpf-611-库存请求超时后的只读取证) · [独立复跑](RUNBOOK.md#复跑库存超时后的只读补查)。本机 `.local/rpf-611/rev-1-20261227/` 下，`baseline/observed.json` 保存旧入口及同库存基线，`acceptance.json` 保存原件清单、实际命令和退出码，`delivery.json` 汇总提交、GitHub 检查和保全记录。

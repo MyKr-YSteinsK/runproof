@@ -1,10 +1,10 @@
 # RunProof 当前状态
 
-[从源码复现](COMPETITION_REHEARSAL.md#从源码复现) · [接收六格原件](../项目源文件/RUNBOOK.md#接收和核对六格目录) · [阶段报告](STAGE_CLOSEOUT.md) · [RPF-611](https://github.com/MyKr-YSteinsK/runproof/issues/500)
+[从源码复现](COMPETITION_REHEARSAL.md#从源码复现) · [阶段报告](STAGE_CLOSEOUT.md) · [RPF-612 rev-1 与交付检查](https://github.com/MyKr-YSteinsK/runproof/issues/501) · [下一阶段](UPGRADE_ROADMAP.md#接下来优先解决什么)
 
-库存实验可从超时的原请求只读找回事务回执，再按预留编号核查释放原因、数量和时间。三组客户端观测及期末库存都相同，分别核得已预留后到期释放、明确回滚和缺终态待查。交接后可脱离原库存库复算。[复跑库存超时后的只读补查](../项目源文件/RUNBOOK.md#复跑库存超时后的只读补查)
+**本期两笔退款都对，仍能查出旧账多了 1 分。** [连续查账](../项目源文件/RUNBOOK.md#连续核对两版退款账本)由 openJiuwen 按工具返回核对原件、请求、限额和版本。缺旧表时先查本期，补回后按两版原行定位变动。用独立的 JavaScript 程序交换两笔同额请求号，合计不变仍能找到两处错配。[普通 Python 复核与外部接入](../../community/openjiuwen/REFUND_REVIEW.md)
 
-公开资料显示，commercetools 可按购物车键查仍保留的预留，ERPNext 可按已知单号查取消，Adobe Commerce 会清理已抵消流水。站点能否只读提供原请求终态和同号释放证据仍待验证。[库存接入复核](STOCK_SITE_ACCEPTANCE.md)
+[RPF-611 库存实验](https://github.com/MyKr-YSteinsK/runproof/issues/500)在三组相同的期末库存下查出了到期释放、明确回滚和缺终态待查。[公开站点条件](STOCK_SITE_ACCEPTANCE.md)已核对，真实站点能否提供原事务回执和同号流水仍待验证。
 
 **一份补件也要与原件对照。** 两份配置快照单看都支持保存成功，合看却在同一版本记录了不同内容。网页、终端和只读 Agent 都会停下。网页可下载两份结果的[连续调查记录](../项目源文件/RUNBOOK.md#连续核对同一笔配置保存)。原工单已有冲突时，正常补件不能直接改判成功。
 
@@ -30,6 +30,8 @@
 
 | 维护者的问题 | 从这里开始 |
 | --- | --- |
+| 两张回执为何收到三次通知，哪一笔变过 | [核对两版原件](../项目源文件/HANDOFF_INDEX.md#两版退款账本) · [改限额或补旧表](../../community/openjiuwen/REFUND_REVIEW.md#先运行再改变一个条件)。 |
+| 同样剩 20 件，先前有没有占用过 | [复跑库存超时补查](../项目源文件/RUNBOOK.md#复跑库存超时后的只读补查)。 |
 | 同额换单和分包冲突怎么查 | [从上游原件核对范围](SHIFT_HANDOFF.md#从原件核对两包) · [复算补查文件](SHIFT_HANDOFF.md#用命令行核对补查)。 |
 | 交接的是同一笔吗，补件改变了什么 | [核对工单、原件和清单](SHIFT_HANDOFF.md#自己收发工单) · [独立填表](SHIFT_HANDOFF.md#独立填表) · [普通 Python 复算](SHIFT_HANDOFF.md#用普通-python-重算)。 |
 | 先看三个不同结果 | [普通 Python 三分钟练习](../项目源文件/RUNBOOK.md#三分钟离线演练) · [安装核验与 openJiuwen 六格](../项目源文件/RUNBOOK.md#准备-openjiuwen)。固定提议可重复运行。 |
@@ -41,14 +43,14 @@
 
 ## 社区工具
 
-[七项独立资产](../../community/openjiuwen/README.md)共八个 ZIP，连接器有两版。退款、交接两插件各三个工具已在本地逐个调用和联合复核。送审状态、上游修复与协议阻塞见[贡献记录](../../community/openjiuwen/ECOSYSTEM.md)。本轮没有变更发布状态。
+[七项独立资产](../../community/openjiuwen/README.md)共八个 ZIP，连接器有两版。公开目录核到五项，另两件插件可从仓库单独取用。两份上游修复仍待贡献协议检查。[公开版本与修复记录](../../community/openjiuwen/ECOSYSTEM.md)
 
 ## 验收与交付
 
-旧批次材料与两次对账结果均可在终端独立核验。补件的正反测试包含错交同额工单、两件正确补齐、收到仍有冲突的回执，以及用更小清单移去冲突后保留旧待办。[证据索引](../项目源文件/HANDOFF_INDEX.md#跨包对账与补查)。
+[两版退款账本与独立插件](STAGE_CLOSEOUT.md#两版退款账本与独立插件)在同一进程连续自动轮换超过 30 分钟。31 轮共执行 114 次 SDK 工具调用，另一目录重算 31 轮均相符，模型请求 0。旧批次跨包对账、同额错件和冲突补件见[证据索引](../项目源文件/HANDOFF_INDEX.md#跨包对账与补查)。
 
 [干净收件验证](STAGE_CLOSEOUT.md#两包收齐后逐笔核对待办)覆盖总数相同但名单换了一笔、原始字段定位和下载后复算。恢复流程的交付基线见 [#498](https://github.com/MyKr-YSteinsK/runproof/issues/498) 和[历史索引](../history/MAINTENANCE_ARCHIVE.md)。
 
 ## 当前风险与下一阶段
 
-索取单覆盖已有工单中可定位的回执、状态和登记原件缺口。合成材料的复算覆盖已验证的终端和目录，第三人的首次操作与签发人身份仍需独立证据。RPF-74 的历史反例保留。[后续验证方向](UPGRADE_ROADMAP.md#接下来优先解决什么)
+优先从同一合成业务库追踪一次超时到财务查账，分别核对当时判断与事后证据。现有六格与两版账本是独立实验，不能合并声称同一笔交易。真人首次操作和签发人身份仍需独立证据。RPF-74 的历史反例保留。[下一步与验证办法](UPGRADE_ROADMAP.md#接下来优先解决什么)

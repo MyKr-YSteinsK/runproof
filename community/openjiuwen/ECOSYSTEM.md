@@ -1,12 +1,16 @@
 # RunProof 的 openJiuwen 使用与社区贡献
 
-2026-12-23 核对。评审可以从一次退款开始，跟踪 Agent 提议、控制器拦截和原件复查，再任选下列工具独立运行。所有业务示例均为合成数据。
+2026-12-27 按 Agentic Hub 公开目录和 GitHub 记录核对。五项资产已公开，另两件插件可从仓库取得。两份修复已送审，均未合并。所有业务示例均为合成数据。
 
 ## openJiuwen 在哪里参与
 
 [六格实验](../../docs/项目源文件/RUNBOOK.md#openjiuwen-复赛对照演练)运行 openJiuwen 0.1.21 的 ReActAgent。固定回复使同一笔超时可以比较两种行动策略。框架组织工具调用，RunProof 单独读取业务库并核对收据。固定顺序策略在回滚和读回不可用时各多提议了一次配置写入，控制器均拦截。六格没有重试退款。[实现](../../runtime/runproof_runtime/effectwitness/timeout_jiuwen.py) · [独立复核](../../demo/verify_refunds.py)
 
-社区插件在另一套环境验证。使用 WorkSwarm 0.2.10 的插件校验脚本和 openJiuwen 0.1.22，加载到 DeepAgent 后取出各工具。按同一输入比较命令行、普通调用与流式返回，检查坏输入，再卸载。这里测的是工具执行与接入，不评价模型选工具的准确率。
+[两版退款账本](REFUND_REVIEW.md)使用同版 ReActAgent 加载证据交接和退款对账两个插件的工具类。先用 `rp_evi_request` 核对原件。缺本期表就停。收到本期表后，以原始行调用 `rp_settle_match` 和 `rp_settle_limits`。两版可比时，才按回执号折叠完全相同的副本，调用 `rp_settle_revisions` 并还原原行号。每次先核对 SDK 实际调用的参数和返回，再用插件自带的命令行逐步复算。查询由本地策略选择，不调用在线模型。[调度实现](../../integrations/openjiuwen/refund_ledger.py) · [工具选择](refund_ledger.py) · [运行记录](https://github.com/MyKr-YSteinsK/runproof/issues/501)
+
+开发者可用[独立的 JavaScript 导出程序](examples/register_refunds.mjs)接入。只交换两笔请求号，合计完全相同，系统仍能找出两处变更。这是已有插件的联合用例，不重复计作新上架资产。
+
+单独的宿主兼容实验使用 WorkSwarm 0.2.10 的插件校验脚本和 openJiuwen 0.1.22。加载到 DeepAgent 后，按同一输入比较命令行、普通调用与流式返回，检查坏输入，再卸载。这里测的是工具执行与接入，不评价模型选工具的准确率。
 
 ## 已公开的五项资产
 
@@ -22,7 +26,7 @@
 
 ## 两个可独立运行的新插件
 
-这两项提供源码、配置、使用说明和经 CLI 校验打包的 ZIP。各自包含三个可直接调用的工具，尚未在 Hub 送审。包内自有代码采用 Apache-2.0，许可不延伸到整个 RunProof 仓库。
+这两项提供源码、配置、使用说明和经 CLI 校验打包的 ZIP。各自包含三个可直接调用的工具。本次公开目录未查到它们的已发布版本，不能据此判断后台审核进度。包内自有代码采用 Apache-2.0，许可不延伸到整个 RunProof 仓库或包外调用示例。
 
 - [退款回执对账](runproof-settlement/README.md) · [ZIP](packages/runproof-settlement-1.0.0.zip)。三条通知中一条重复，实际有两个回执号。按订单合计 5000 分，高于 4000 分的限额。第三个工具比较两份账本，区分变更、增加和删除。只要同一回执指向不同订单，就停止对有关订单给出合计。
 - [证据交接核对](runproof-evidence-desk/README.md) · [ZIP](packages/runproof-evidence-desk-1.0.0.zip)。先查复查时少列的原件，再按文件摘要合并补件请求，最后核对补件。用[四道题](../../docs/项目源文件/RUNBOOK.md#核对漏列与缺件)移走一个四处引用的原件，只需补一份。收到原件仍要说明漏列原因。

@@ -109,6 +109,13 @@ def main():
                 command = receive()
                 if command == {"op": "exit"}:
                     break
+                if command.get("op") == "refund_review":
+                    from ..refund_ledger import investigate as review_refunds
+                    fields(command, "op", "case")
+                    result = driver.runner.run(asyncio.wait_for(review_refunds(command["case"]), timeout=45))
+                    need(not driver.blocked, "SDK_BOUNDARY")
+                    emit(result)
+                    continue
                 if command.get("op") in ("shift", "shift_follow"):
                     from .followup import MODES
                     from .rollback import run_tools
