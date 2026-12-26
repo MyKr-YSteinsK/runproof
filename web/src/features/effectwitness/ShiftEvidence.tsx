@@ -64,6 +64,7 @@ export function Point({ point, data, l, group }: { point: string; data: Batch; l
     </summary>
     <code>{where}</code>
     <pre>{JSON.stringify(field.raw, null, 2)}</pre>
+    {group && <div><small>{l("工单 SHA-256", "Ticket SHA-256")}</small><code data-ticket-pin>{data.register.tickets[Number(slot) - 1]}</code></div>}
     <DownloadTicket data={data} slot={Number(slot)} l={l} />
   </details>;
 }

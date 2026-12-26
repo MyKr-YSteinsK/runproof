@@ -182,8 +182,9 @@ $LASTEXITCODE
 
 ```powershell
 $checked = & $py -E -S -B -X utf8 -m demo.shift split-evidence @batch --request "$lab/request/request.json" $q.request_sha256 --ticket $ticket $ticketPin --out "$lab/split" | ConvertFrom-Json
-& $py -E -S -B -X utf8 -m demo.shift split-evidence @batch --request "$lab/request/request.json" $q.request_sha256 --supplement "$lab/split/supplement.json" $checked.batches[1].batch $checked.batches[1].register --verify "$lab/split/split.json" $checked.record_sha256
+$readback = & $py -E -S -B -X utf8 -m demo.shift split-evidence @batch --request "$lab/request/request.json" $q.request_sha256 --supplement "$lab/split/supplement.json" $checked.batches[1].batch $checked.batches[1].register --verify "$lab/split/split.json" $checked.record_sha256 | ConvertFrom-Json
 $LASTEXITCODE
+$readback.holds | Select-Object key, new_hold, findings, next | ConvertTo-Json -Depth 6
 ```
 
 需要核对上游来源时，继续把原包和补件包交给「对照上游清单」或 `demo.shift reconcile`。先独立确认本次上游清单的范围。同一次配置保存的旧意图仍可在修订历史中找到，新增快照要能与更新后的上游清单对应。未经独立登记的材料单列，保留来源核对事项。
@@ -211,6 +212,14 @@ $LASTEXITCODE
 旧件缺失或拿错时，终端退出 3。错误的 `input` 为 `prior_record` 时查核对记录，为 `prior_supplement` 时查补件包。用 `Get-FileHash -Algorithm SHA256 -LiteralPath` 对照候选文件的 `expected_sha256`。如提示旧记录与原包或索取单不符，请交班人核对整套材料。
 
 如果把新下载的文件覆盖到了已选文件的位置，请重新选择文件并核对指纹。选入其他修订或更改旧记录指纹后，页面会清除上一次显示的核对结果。
+
+### 从复核结果追到一笔待办
+
+接班人需要原交接包、原索取单、补件包和核对记录。另行确认原包、原清单、索取单及核对记录指纹。按上面的步骤核对已存进度，再打开「逐笔核对待办」。先看新增疑点，或选之前就在待查名单里的请求。
+
+例如，一份工单的状态显示已回滚，同一请求在另一份工单里仍有回执。展开该请求的「回滚记录与其他证据冲突」，分别看状态和回执行。位置 `1.2.1.row1` 指原包第 2 份工单第 1 版的第 1 行回执。开头为 `2` 的位置在补件包。每个引用可展开原字段，并按登记指纹下载工单。保留两边的证据，请业务负责人核对原交易，暂缓再次执行。
+
+终端用上面的 `--verify` 重算四份文件，核对成功后在 `holds` 逐笔列出待查请求、证据位置和后续动作。退出 2 时，即使记录逐字节吻合或待查总数没变，也要逐笔看 `holds`，核对是否出现新的待查请求。
 
 ## 对照两次跨包对账
 

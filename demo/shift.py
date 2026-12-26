@@ -187,7 +187,8 @@ def execute(args):
             path, raw_pin, scope = args.supplement
             report = split_supplement.verify(batch, pin, order, shift.load(path, raw_pin), scope)
             return shift_roster.verify_record(report, [args.verify]) | {
-                "status": report["status"], "waiting": report["waiting"], "changes": report["changes"]}
+                "status": report["status"], "waiting": report["waiting"], "changes": report["changes"],
+                "holds": [row for row in report["cases"] if row["status"] == "manual_review"]}
         inputs = args.ticket or []
         need(len(inputs) <= shift.MAX_FILES, "TOO_MANY_FILES")
         packets = (shift.load(path, expected, shift.MAX_INPUT) for path, expected in inputs)

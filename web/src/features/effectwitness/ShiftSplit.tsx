@@ -1,6 +1,7 @@
 import { sha, type Label } from "./inquiryTicket";
-import { download } from "./ShiftEvidence";
+import { download, Point } from "./ShiftEvidence";
 import { CopyVerificationCommand } from "./CopyVerificationCommand";
+import { checkGroupedCases, pointAt, type CrossBatchCase } from "./coverageModel";
 import { envelope, maxBatch, requireMatch, type Batch, type Result, type Shift, type ShiftInput } from "./shiftFiles";
 import { splitRecordFormat } from "./shiftResumeFiles";
 import { term } from "./shiftWords";
@@ -11,7 +12,7 @@ type Split = {
   prior_pending: number; pending: number; waiting: string[]; missing: string[];
   status: "INCOMPLETE" | "REVIEW" | "CHECKED";
   positions: { before: string; after: string | null }[];
-  cases: { key: string; status: string; files: string[]; findings: { code: string; at: string[] }[] }[];
+  cases: CrossBatchCase[];
   changes: { key: string; before: string; after: string; new: string[]; cleared: string[] }[];
   writes_authorized: false; issuer_verified: false; provider_requests: 0;
 };
@@ -19,7 +20,9 @@ type Resume = {
   previous_record_sha256: string; previous_pending: number; retained: string[];
   added: string[]; advanced: string[]; copies_ignored: number;
 };
-export type SplitView = { record: Split; raw: string; pin: string; supplement: string; order: string; resumed?: Resume };
+export type SplitView = {
+  record: Split; raw: string; pin: string; supplement: string; supplementBatch: Batch; order: string; resumed?: Resume;
+};
 
 function ticketsByPosition(record: Split, batch: Batch) {
   return new Map(record.positions.flatMap(row => row.after
@@ -74,11 +77,11 @@ export async function checkedSplit(data: Shift, body: ShiftInput, payload: unkno
     && record.writes_authorized === false && record.provider_requests === 0 && record.issuer_verified === false
     && record.batches.length === 2 && record.prior_pending === data.report.pending
     && record.batches[0].batch === data.pin && record.batches[0].register === data.scopePin
-    && record.batches[0].registered === data.packets.length
+    && record.batches[0].registered === data.packets.length && record.batches[0].pending === data.report.pending
     && record.batches[1].batch === await sha(reply.supplement) && record.batches[1].register === await sha(JSON.stringify(parsed.register))
     && parsed.format === "runproof-shift/v1" && parsed.register.tickets.length === packets.length
     && parsed.report.missing.length === 0 && record.missing.length === 0
-    && record.batches[1].registered === packets.length);
+    && record.batches[1].registered === packets.length && record.batches[1].pending === parsed.report.pending);
   if (resuming) await checkResume(body, record, parsed, reply.resumed);
   else requireMatch(!reply.resumed && packets.length === offered.size && packets.every(p => offered.delete(p)));
   for (const [i, raw] of packets.entries()) requireMatch(await sha(raw) === parsed.register.tickets[i]);
@@ -97,17 +100,35 @@ export async function checkedSplit(data: Shift, body: ShiftInput, payload: unkno
         JSON.stringify(newer.entries.slice(0, old.entries.length)) === JSON.stringify(old.entries));
     }
   }
+  const groups = [data, parsed];
+  const owners = new Map<string, string>();
+  const seen = new Set<string>();
+  for (const [group, batch] of groups.entries()) {
+    for (const [slot, packet] of batch.packets.entries()) {
+      const ticketPin = batch.register.tickets[slot];
+      if (!packet || seen.has(ticketPin)) continue;
+      seen.add(ticketPin);
+      const { kind, id } = packet.entries.at(-1)!.source.request;
+      owners.set((group + 1) + "." + (slot + 1), kind + ":" + id);
+    }
+  }
+  const earlierHolds = new Set(data.report.cases.filter(c => c.status === "manual_review").map(c => c.key));
+  checkGroupedCases(record.cases, groups, owners, earlierHolds);
   requireMatch(!targets.size && !references.size
     && JSON.stringify(record.waiting) === JSON.stringify(record.positions.filter(p => p.after === null).map(p => p.before))
     && record.pending === record.cases.filter(c => c.status === "manual_review").length
     && record.status === (record.waiting.length ? "INCOMPLETE" : record.pending ? "REVIEW" : "CHECKED"));
-  return { record, raw: reply.record, pin: reply.record_pin, supplement: reply.supplement, order: body.order,
+  return { record, raw: reply.record, pin: reply.record_pin, supplement: reply.supplement, supplementBatch: parsed, order: body.order,
     resumed: reply.resumed };
 }
 
 export function ShiftSplit({ data, value, l }: { data: Shift; value: SplitView; l: Label }) {
   const { record, pin } = value;
   const follow = record.batches[1];
+  const groups = [data, value.supplementBatch];
+  const held = record.cases.filter(row => row.status === "manual_review")
+    .sort((a, b) => Number(b.new_hold) - Number(a.new_hold));
+  const resolved = record.changes.filter(row => row.after !== "manual_review");
   const name = (kind: string, hash: string) => ".local/received/runproof-" + kind + "-" + hash.slice(0, 10) + ".json";
   const files = [
     ["batch", data.raw, data.pin, l("原交接包", "Original batch")],
@@ -136,14 +157,26 @@ export function ShiftSplit({ data, value, l }: { data: Shift; value: SplitView; 
       {!!value.resumed.copies_ignored && <li>{l("已忽略相同副本", "Identical copies ignored")} · {value.resumed.copies_ignored}</li>}
     </ul>}
     <ul>{record.positions.map(row => <li key={row.before}>{row.before} → {row.after ?? l("仍缺", "Still missing")}</li>)}</ul>
-    {record.changes.map(row => {
-      const findings = record.cases.find(c => c.key === row.key)?.findings ?? [];
-      return <details key={row.key} open={row.after === "manual_review"}>
-        <summary><bdi>{row.key}</bdi> · {term(row.after === "manual_review"
-          ? row.before === "manual_review" ? "STILL_HELD" : "NEW_HOLD" : "RESOLVED_LOCALLY", l)}</summary>
-        <ul>{findings.map(f => <li key={f.code}>{term(f.code, l)} · {f.at.join(" / ")}</li>)}</ul>
-      </details>;
-    })}
+    {!!held.length && <section className="sh-split-holds">
+      <h4>{l("逐笔核对待办", "Review each hold")}</h4>
+      <p>{l("暂缓再次写入。展开请求查看依据，位置依次为包号、工单号、版本和字段。",
+        "Keep further writes on hold. Open a request to see its evidence by batch, ticket, revision and field.")}</p>
+      {held.map(row => <details key={row.key} className="sh-cross" data-split-hold={row.key}>
+        <summary>{term(row.new_hold ? "NEW_HOLD" : "STILL_HELD", l)} · <bdi>{row.key}</bdi></summary>
+        {row.findings.map(f => <div key={f.code} data-finding={f.code}>
+          <strong>{term(f.code, l)}</strong>
+          <div className="sh-points">{f.at.map(at => {
+            const where = pointAt(groups, at);
+            return <Point key={at} group={where.group} data={where.batch} point={where.point} l={l} />;
+          })}</div>
+        </div>)}
+        {row.next.map(code => <p key={code}>{term(code, l)}</p>)}
+      </details>)}
+    </section>}
+    {!!resolved.length && <details className="sh-matches">
+      <summary>{l("本次补件后已查明", "Resolved with supplements")} · {resolved.length}</summary>
+      <ul>{resolved.map(row => <li key={row.key}><bdi>{row.key}</bdi> · {term(row.after, l)}</li>)}</ul>
+    </details>}
     <details className="sh-export">
       <summary>{l("下载两包和核对记录", "Download both batches and the record")}</summary>
       <p>{l("保留文件名，放到源码目录的 .local/received。先对照另行保存的指纹，再运行命令。",

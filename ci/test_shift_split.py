@@ -1,5 +1,5 @@
 """Keep the complete earlier batch and independently recheck its exact requested revisions."""
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from copy import deepcopy
 from io import StringIO
 from pathlib import Path
@@ -24,6 +24,13 @@ def complete_example():
     batch, _ = shift.send(ordinary + fillers)
     return batch, ticket.issue(sample("mixed", 923), previous=batch["packets"][6]), ticket.issue(
         sample("rollback", 924), previous=batch["packets"][7])
+
+
+def colliding_revision(batch):
+    source = sample("mixed", 923)
+    shared = batch["packets"][10]["entries"][0]["source"]["receipts"][0]["ref"]
+    source["receipts"] = [r if r["id"] != source["request"]["id"] else r | {"ref": shared} for r in source["receipts"]]
+    return ticket.issue(source, previous=batch["packets"][6])
 
 
 class SplitSupplements(unittest.TestCase):
@@ -79,11 +86,7 @@ class SplitSupplements(unittest.TestCase):
             split_supplement.verify(self.base, pin(self.base), unrequested, new, pin(new))
 
     def test_collision_across_batches_retains_both_receipts_and_changes_the_held_list(self):
-        source = sample("mixed", 923)
-        shared = self.base["packets"][10]["entries"][0]["source"]["receipts"][0]["ref"]
-        source["receipts"] = [r if r["id"] != source["request"]["id"] else r | {"ref": shared} for r in source["receipts"]]
-        collision = ticket.issue(source, previous=self.base["packets"][6])
-        _, report = self.prepare([collision, self.state])
+        _, report = self.prepare([colliding_revision(self.base), self.state])
         self.assertEqual(report["pending"], report["prior_pending"])
         row = next(row for row in report["cases"] if row["files"] == ["1.11"])
         self.assertTrue(row["new_hold"])
@@ -136,3 +139,30 @@ class SplitSupplements(unittest.TestCase):
                 self.assertEqual(cli.main(args), 2)
                 rebuilt = strict(output.getvalue().encode())
                 self.assertEqual((rebuilt["record_matches"], rebuilt["waiting"]), (True, ["1.8"]))
+
+    def test_verified_split_lists_unchanged_holds_and_new_cross_batch_hold(self):
+        with TemporaryDirectory() as tmp:
+            def store(name, value):
+                file = Path(tmp) / name
+                file.write_bytes(canonical(value))
+                return [str(file), digest(value)]
+            common = ["split-evidence", "--batch", *store("batch.json", self.base), "--register-pin", pin(self.base),
+                      "--request", *store("request.json", self.request)]
+            for key, revision, count in (("complete", self.receipt, 7), ("collision", colliding_revision(self.base), 9)):
+                follow, report = self.prepare([revision, self.state])
+                args = [*common, "--supplement", *store(key + "-batch.json", follow), pin(follow)]
+                with redirect_stdout(StringIO()) as output:
+                    self.assertEqual(cli.main([*args, "--verify", *store(key + "-record.json", report)]), 2)
+                replay = strict(output.getvalue().encode())
+                self.assertEqual(replay["pending"], count)
+                self.assertEqual(replay["holds"], [r for r in report["cases"] if r["status"] == "manual_review"])
+                ordinary = next(r for r in replay["holds"] if r["key"] == "refund:R-84BFFCC4")
+                self.assertIn("reconcile_transaction", ordinary["next"])
+                self.assertIn({"code": "ROLLBACK_CONFLICT", "at": ["1.1.1.state", "1.2.1.row1"]}, ordinary["findings"])
+                self.assertFalse(replay["writes_authorized"])
+                if key == "collision":
+                    new, = [r for r in replay["holds"] if r["new_hold"]]
+                    self.assertEqual(new["findings"], [{"code": "REUSED_RECEIPT", "at": ["1.11.1.row1", "2.1.2.row1"]}])
+                with redirect_stdout(StringIO()) as output, redirect_stderr(StringIO()):
+                    self.assertEqual(cli.main([*args, "--verify", *store(key + "-wrong.json", report | {"pending": 0})]), 3)
+                    self.assertEqual(output.getvalue(), "")

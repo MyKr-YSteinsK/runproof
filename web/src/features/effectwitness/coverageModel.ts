@@ -6,10 +6,10 @@ type Expected = { key: string; turn: number | null; kind: "events" | "intent" | 
 type Roster = { items: Expected[]; turns: number; manifest: string | null; format: string; writes_authorized: false };
 type Finding = { key: string; item: number; match: "PRESENT" | "IN_HISTORY" | "IN_REGISTER_MISSING" | "UNLOCATED" | "NOT_REGISTERED"; at: string[] };
 type Record = { batch: string; register: string; registered: number; pending: number };
-type Group = Pick<ShiftCase, "key" | "findings" | "status" | "next"> & { new_hold: boolean; files: string[] };
+export type CrossBatchCase = Pick<ShiftCase, "key" | "findings" | "status" | "next"> & { new_hold: boolean; files: string[] };
 type Coverage = { format: string; roster_sha256: string; batches: Record[]; items: Finding[];
   other: { key: string; reason: "OUTSIDE_SCOPE" | "DIFFERENT_SOURCE" | "UNBOUND"; where: string }[];
-  missing: string[]; cases: Group[]; copies: { first: string; copy: string }[]; received: number; covered: boolean;
+  missing: string[]; cases: CrossBatchCase[]; copies: { first: string; copy: string }[]; received: number; covered: boolean;
   pending: number; new_holds: number; status: string; writes_authorized: boolean; provider_requests: number; issuer_verified: boolean };
 export type Crosscheck = { raw: string; pin: string; result: Coverage; roster: Roster; groups: Batch[]; body: ShiftInput };
 export type Attachment = { file?: File; pin: string; scope: string };
@@ -52,6 +52,21 @@ export function pointAt(groups: Batch[], value: string) {
   requireMatch(item && /^(request|state|row[1-9][0-9]*|origin|receipts|revision|pin|proposal|original)$/.test(field)
     && (!field.startsWith("row") || item.source.receipts?.[Number(field.slice(3)) - 1]));
   return { group: Number(group), point: [slot, rev, field].join("."), batch };
+}
+
+export function checkGroupedCases(rows: CrossBatchCase[], groups: Batch[], owners: Map<string, string>, held: Set<string>) {
+  const keys = new Set(owners.values()), remaining = new Set(owners.keys());
+  for (const row of rows) {
+    requireMatch(keys.delete(row.key) && row.files.length > 0 && row.files.every(f => owners.get(f) === row.key && remaining.delete(f))
+      && ["manual_review", "ledger_confirmed", "save_confirmed", "no_effect", "superseded"].includes(row.status)
+      && (row.status === "manual_review") === !!row.findings.length && row.next.every(code => typeof code === "string")
+      && row.new_hold === (row.status === "manual_review" && !held.has(row.key)));
+    for (const issue of row.findings) {
+      requireMatch(typeof issue.code === "string" && issue.at.length);
+      for (const at of issue.at) pointAt(groups, at);
+    }
+  }
+  requireMatch(!keys.size && !remaining.size);
 }
 
 export async function checkedCoverage(body: ShiftInput, payload: unknown): Promise<Crosscheck> {
@@ -145,18 +160,8 @@ export async function checkedCoverage(body: ShiftInput, payload: unknown): Promi
       && item.reason === (!known ? "OUTSIDE_SCOPE" : entries[rev - 1].origin ? "DIFFERENT_SOURCE" : "UNBOUND"));
   }
   requireMatch(!current.size);
-  const keys = new Set(owners.values()), remaining = new Set(owners.keys());
-  for (const row of result.cases) {
-    requireMatch(keys.delete(row.key) && row.files.length > 0 && row.files.every(f => owners.get(f) === row.key && remaining.delete(f))
-      && ["manual_review", "ledger_confirmed", "save_confirmed", "no_effect", "superseded"].includes(row.status)
-      && (row.status === "manual_review") === !!row.findings.length && row.next.every(code => typeof code === "string")
-      && row.new_hold === (row.status === "manual_review" && !held.has(row.key)));
-    for (const issue of row.findings) {
-      requireMatch(typeof issue.code === "string" && issue.at.length);
-      for (const at of issue.at) pointAt(groups, at);
-    }
-  }
-  requireMatch(!keys.size && !remaining.size && result.pending === result.cases.filter(c => c.status === "manual_review").length
+  checkGroupedCases(result.cases, groups, owners, held);
+  requireMatch(result.pending === result.cases.filter(c => c.status === "manual_review").length
     && result.new_holds === result.cases.filter(c => c.new_hold).length
     && result.received === result.items.filter(c => present.has(c.match)).length
     && result.covered === (result.received === roster.items.length && !absent.length && !result.other.length)

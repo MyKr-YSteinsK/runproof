@@ -1411,7 +1411,7 @@ test("shift continuity keeps an earlier hold and accepts only requested evidence
   const fixture = run(python, ["-E", "-S", "-B", "-X", "utf8", "-c", `
 from pathlib import Path
 import sys
-from ci.test_shift_split import complete_example
+from ci.test_shift_split import colliding_revision, complete_example
 from integrations.openjiuwen.inquiry import roster_example, shift, ticket
 from integrations.openjiuwen.inquiry.samples import sample
 from integrations.openjiuwen.inquiry.sources import canonical
@@ -1423,6 +1423,7 @@ full, first_revision, next_revision = complete_example()
 for name, data in [("small", spec | {"items": spec["items"][:1]}), ("saved", files["saved"]),
                    ("good", good), ("wrong", ticket.issue(other)),
                    ("full", full), ("full-receipt", first_revision), ("full-state", next_revision),
+                   ("full-collision", colliding_revision(full)),
                    ("older-state", full["packets"][7])]:
     with (Path(sys.argv[1]) / (name + ".json")).open("xb") as stream:
         stream.write(canonical(data))
@@ -1558,6 +1559,20 @@ for name, data in [("small", spec | {"items": spec["items"][:1]}), ("saved", fil
     "[data-split-file=supplement]");
   const priorReport = await download("Verification record", basename(oldReportName), oldReportPin, 0, basename(oldReportName),
     "[data-split-file=split]");
+  await splitInputs(["full-state", "full-collision"]);
+  await has("Holds across both batches 9");
+  assert.equal(await evaluate("document.querySelectorAll('.sh-split [data-split-hold]').length"), 9);
+  const collision = '.sh-split [data-split-hold="refund:R-DB247E90"]';
+  await hit(collision + " > summary");
+  const finding = collision + " [data-finding=REUSED_RECEIPT]";
+  assert.deepEqual(await evaluate("Array.from(document.querySelectorAll("
+    + JSON.stringify(finding + " [data-point]") + "), el=>el.dataset.point)"), ["1.11.1.row1", "2.1.2.row1"]);
+  const laterPoint = finding + ' [data-point="2.1.2.row1"]';
+  await hit(laterPoint + " > summary");
+  const collisionPin = digest(await readFile(file("full-collision")));
+  assert.equal(await evaluate("document.querySelector(" + JSON.stringify(laterPoint + " [data-ticket-pin]") + ").innerText"), collisionPin);
+  const collisionName = "runproof-ticket-1-" + collisionPin.slice(0, 10) + ".json";
+  await download("Get ticket 1", collisionName, collisionPin, 0, collisionName, laterPoint + " button");
   await splitInputs(["full-state", "full-receipt"]);
   await has("Holds across both batches 7");
   await has("1.7 → 2.1");
@@ -1575,6 +1590,7 @@ for name, data in [("small", spec | {"items": spec["items"][:1]}), ("saved", fil
   assert.equal(verified.exit, 2, verified.stderr || verified.stdout);
   const splitResult = JSON.parse(verified.stdout);
   assert.deepEqual([splitResult.record_matches, splitResult.pending, splitResult.waiting.length], [true, 7, 0]);
+  assert.equal(splitResult.holds.length, 7);
   const completePin = await evaluate("document.querySelector('[data-pin=split]').textContent");
   const earlierFolder = join(scratch, "earlier");
   const laterFolder = join(scratch, "later");
@@ -1638,6 +1654,12 @@ for name, data in [("small", spec | {"items": spec["items"][:1]}), ("saved", fil
   await click("[data-action=resume-evidence]", "Continue with new tickets");
   await has("First received now · 1.7");
   await has("Holds across both batches 7");
+  assert.equal(await evaluate("document.querySelectorAll('.sh-split [data-split-hold]').length"), 7);
+  const stillHeld = '.sh-split [data-split-hold="refund:R-84BFFCC4"]';
+  await hit(stillHeld + " > summary");
+  assert.deepEqual(await evaluate("Array.from(document.querySelectorAll("
+    + JSON.stringify(stillHeld + " [data-finding=ROLLBACK_CONFLICT] [data-point]")
+    + "), el=>el.dataset.point)"), ["1.1.1.state", "1.2.1.row1"]);
   assert.equal(await evaluate("document.querySelector('[data-pin=split]').textContent"), completePin);
   await fill("prior-split-pin", "0".repeat(64));
   assert.ok(await evaluate("!document.querySelector('[data-pin=split]')"));
@@ -1649,13 +1671,14 @@ for name, data in [("small", spec | {"items": spec["items"][:1]}), ("saved", fil
   assert.deepEqual(events.filter(e => ["ExternalRequest", "Runtime.exceptionThrown"].includes(e.method)), []);
   const replies = events.filter(e => e.method === "Network.responseReceived")
     .map(e => e.params.response.url).filter(url => url.startsWith(web.origin + api + "/"));
-  assert.deepEqual(replies, Array(20).fill(web.origin + api + "/inquiry/verify"));
+  assert.deepEqual(replies, Array(21).fill(web.origin + api + "/inquiry/verify"));
   await browser.close();
   await web.close();
   t.diagnostic("RPF-607 wrong receipt refused, requested revision 9 to 8, smaller roster 1 to 0 retained 1, offline record matched");
   t.diagnostic("RPF-608 original 24 plus two requested revisions retained, partial 8, both 7, split record replayed offline");
   t.diagnostic("RPF-609 restored 1.8, stale version named at 1.8, received 1.7, exact full report retained");
   t.diagnostic("Shift resume matched same-name files locally, named missing record and supplement, and rejected stale preview");
+  t.diagnostic("Split handoff lists all seven unchanged holds and traces a new same-count hold to both original receipt rows");
 });
 
 test("the configuration exercise takes no files and replays both reviews before export", { timeout: 60000 }, async t => {

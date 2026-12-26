@@ -111,10 +111,12 @@
 .sh-scope-form input[type=file]{padding-inline:0}
 .sh-scope-status{background:#e2f1ed;border-left:4px solid var(--accent);display:flex;align-items:baseline;gap:5px 18px;flex-wrap:wrap;padding:12px}
 .sh-scope-status strong{font-size:17px}
-.sh-coverage .sh-cross{border-left:4px solid #b7630e;padding:6px 12px;background:#fff6e7}
+:is(.sh-coverage,.sh-split) .sh-cross{border-left:4px solid #b7630e;padding:6px 12px;background:#fff6e7}
+.sh-split .sh-cross{margin-block:8px}
+.sh-split-holds [data-finding]+[data-finding]{margin-top:12px}
 .sh-cross summary,.sh-matches summary,.sh-export summary{padding-block:8px;min-height:40px}
 .sh-coverage code{display:block;overflow-wrap:anywhere;white-space:normal}
-.sh-desk :is(.sh-coverage,.sh-recheck) pre{max-height:12rem;background:#fff;color:var(--ink);padding:10px;border:1px solid var(--border)}
+.sh-desk :is(.sh-coverage,.sh-recheck,.sh-split) pre{max-height:12rem;background:#fff;color:var(--ink);padding:10px;border:1px solid var(--border)}
 .sh-scope-status[data-open=true]{background:#fff4df;border-color:#b7630e}
 .sh-scope-status[data-open=true] strong{color:var(--amber)}
 .sh-matches .sh-line{border-top:1px solid var(--border);padding:7px 0}
