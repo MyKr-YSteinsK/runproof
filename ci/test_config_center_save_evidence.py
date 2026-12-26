@@ -101,6 +101,13 @@ class ConfigCenterSaveEvidenceTests(unittest.TestCase):
     def test_comparison_diagnosis_lists_all_trusted_missing_files_without_partial_results(self):
         scratch, folder, pin = self.comparison_fixture()
         self.enterContext(patch.object(config_save_comparison, "LOCAL", scratch))
+        with (patch.object(config_save_comparison, "verify_folder") as verify,
+              redirect_stderr(StringIO()) as errors, self.assertRaises(SystemExit) as stop):
+            config_save_comparison.main([str(folder), "--expect-index-sha256", "0" * 64,
+                                         "--expect-index-sha256=" + pin])
+        self.assertEqual(stop.exception.code, 2)
+        self.assertIn("cannot be repeated", errors.getvalue())
+        verify.assert_not_called()
         paths = ["committed/intent.json", "committed/snapshot.json", "rolled-back/snapshot.json",
                  "needs-review/handoff.txt"]
         for name in paths:

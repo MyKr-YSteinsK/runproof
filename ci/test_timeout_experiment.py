@@ -4196,13 +4196,42 @@ class CompetitionStartupTests(unittest.TestCase):
             result = check_competition.verify_scenarios(primary, report, optional)
             self.assertEqual(result, {"status": "REJECTED", "failed_scenario": "configcenter",
                                       "openjiuwen": refund, "configcenter": rejection})
-            verify_config.assert_called_once_with(*optional)
+            verify_config.assert_called_once_with(*optional, diagnose=False)
             verify_refund.side_effect = ValueError("REPORT_SHA256_MISMATCH")
             verify_config.reset_mock()
             result = check_competition.verify_scenarios(primary, report, optional)
             self.assertEqual(result, {"status": "REJECTED", "failed_scenario": "openjiuwen",
                                       "openjiuwen": {"status": "REJECTED", "reason": "REPORT_SHA256_MISMATCH"}})
             verify_config.assert_not_called()
+
+    def test_combined_diagnosis_surfaces_all_config_gaps_only_after_refund_verification(self):
+        refund = openjiuwen_score._comparison(self.score_fixture(self.root / "run"))
+        refund["status"] = "OPENJIUWEN_FOLDER_CHECKED"
+        args = [str(self.root), "--expect-report-sha256", refund["report_sha256"], "--diagnose"]
+        config = self.root / "config"
+        index_pin = "1" * 64
+        issues = [{"file": path, "reason": "COMPARISON_FILE_UNAVAILABLE", "sha256": "a" * 64}
+                  for path in ("committed/intent.json", "rolled-back/snapshot.json")]
+        with (patch.object(openjiuwen_score, "verify_folder", return_value=refund) as check_refund,
+              patch.object(check_competition.config_save_comparison, "verify_folder", return_value={
+                  "status": "REJECTED", "reason": "COMPARISON_INPUTS", "file_issues": issues}) as check_config):
+            with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+                check_competition.main(args)
+            check_refund.assert_not_called()
+            args.extend(["--config", str(config), "--expect-config-index-sha256", index_pin, "--summary", "zh-CN"])
+            with redirect_stderr(StringIO()) as errors, redirect_stdout(StringIO()) as output:
+                self.assertEqual(check_competition.main(args), 3)
+            result = strict(output.getvalue().encode())
+            self.assertEqual(result["failed_scenario"], "configcenter")
+            self.assertEqual(result["configcenter"]["file_issues"], issues)
+            for issue in issues:
+                self.assertIn(issue["file"], errors.getvalue())
+            check_config.assert_called_once_with(config, index_pin, diagnose=True)
+            check_config.reset_mock()
+            check_refund.side_effect = ValueError("REPORT_SHA256_MISMATCH")
+            with redirect_stderr(StringIO()), redirect_stdout(StringIO()):
+                self.assertEqual(check_competition.main(args), 3)
+            check_config.assert_not_called()
 
     def test_review_package_rejects_changed_members_before_importing_packaged_code(self):
         stage = self.root / "review"

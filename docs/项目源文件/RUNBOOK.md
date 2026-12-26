@@ -1016,10 +1016,12 @@ $inputs = @($refundFolder, '--expect-report-sha256', $refundReportPin, '--config
 
 ```powershell
 & $py -E -S -B -X utf8 -m demo.check_competition $refundFolder --expect-report-sha256 $refundReportPin --summary zh-CN
-& $py -E -S -B -X utf8 -m demo.check_competition $refundFolder --expect-report-sha256 $refundReportPin --config $configComparison --expect-config-index-sha256 $configIndexPin --summary zh-CN
+& $py -E -S -B -X utf8 -m demo.check_competition $refundFolder --expect-report-sha256 $refundReportPin --config $configComparison --expect-config-index-sha256 $configIndexPin --diagnose --summary zh-CN
 ```
 
 第二条还需收到 [ConfigCenter 三格的对照目录](#核对-configcenter-的三种处置) 和 `comparison.json` 的可信文件摘要。核对成功时可看到退款六格的两次拒绝、零退款重试，以及配置保存的已提交、已回滚和转人工。配置保存与读回受限在隔离 MySQL 复核，回滚来自独立的隔离 H2。退出 0 表示所选原件与处置通过核验。退出 3 时从 `failed_scenario` 和该场的 `reason` 查看需要重取的原件。 [RPF-299](https://github.com/MyKr-YSteinsK/runproof/issues/188)
+
+第二条的 `--diagnose` 用于收到配置目录时排查缺件，和回放、答题复核分开运行。退款未通过时不查配置。配置索引指纹不符时先重取 `comparison.json` 或核对可信指纹。索引通过后，`configcenter.file_issues` 一次列出登记文件中缺失或内容不符的相对路径和预期指纹，此时不输出部分处置。材料齐全时，遇到 `same_target_version` 要按请求编号分别看，即使两个请求指向同一配置和版本，保存结果也可能不同。每种预期指纹只传一次，联合命令和单独的 `demo.config_save_comparison` 都以退出码 2 拒绝重复指纹参数。
 
 ### 打包本机复赛核对目录
 

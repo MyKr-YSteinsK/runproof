@@ -12,7 +12,7 @@ from integrations.config_center.save_evidence import SUMMARY
 from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical
 
 
-def verify_scenarios(folder, expected_report, config=None):
+def verify_scenarios(folder, expected_report, config=None, *, diagnose=False):
     try:
         refund = openjiuwen_score.verify_folder(folder, expected_report)
     except (ValueError, OSError, sqlite3.Error, KeyError, TypeError, AttributeError, RecursionError) as error:
@@ -23,7 +23,7 @@ def verify_scenarios(folder, expected_report, config=None):
                 "openjiuwen": {"status": "REJECTED", "reason": reason}}
     result = {"status": "COMPETITION_SCENARIOS_CHECKED", "openjiuwen": refund}
     if config is not None:
-        result["configcenter"] = config_save_comparison.verify_folder(*config)
+        result["configcenter"] = config_save_comparison.verify_folder(*config, diagnose=diagnose)
         if result["configcenter"]["status"] == "REJECTED":
             result.update(status="REJECTED", failed_scenario="configcenter")
     return result
@@ -40,6 +40,8 @@ def print_summary(result, locale):
                 prefix = "转人工复核。" if locale == "zh-CN" else "Human review required. "
                 message = prefix + message
             print(f"ConfigCenter · {row['requestNumber']} · {message}", file=sys.stderr)
+    if config is not None:
+        config_save_comparison.print_diagnostics(config, locale)
     if result["status"] == "REJECTED":
         scene = result["failed_scenario"]
         label = {"openjiuwen": "openJiuwen", "configcenter": "ConfigCenter", "replay": "Replay"}[scene]
@@ -58,6 +60,8 @@ def main(argv=None):
     parser.add_argument("--expect-config-index-sha256", action=Once, help="trusted byte SHA-256 of ConfigCenter comparison.json")
     parser.add_argument("--summary", action=Once, choices=tuple(REFUND_SUMMARY), help="print verified dispositions to stderr")
     replay = parser.add_mutually_exclusive_group()
+    replay.add_argument("--diagnose", action="store_true",
+                        help="check all registered ConfigCenter inputs and compare targets after verifying the refund")
     replay.add_argument("--save-replay", action=Once, type=Path, help="write a new offline decision replay under .local")
     replay.add_argument("--verify-replay", action=Once, type=Path, help="recompute and compare an existing offline replay")
     replay.add_argument("--save-questions", action=Once, type=Path, help="save only the observations known at decision time under .local")
@@ -96,11 +100,13 @@ def main(argv=None):
     if (args.config is None) != (args.expect_config_index_sha256 is None):
         parser.error("--config and --expect-config-index-sha256 must be supplied together")
     config = None if args.config is None else (args.config, args.expect_config_index_sha256)
+    if args.diagnose and config is None:
+        parser.error("--diagnose requires --config and --expect-config-index-sha256")
     replay_path = args.save_replay or args.verify_replay
     packet = args.save_questions or args.check_questions or args.verify_review
     if (replay_path or packet) and config is None:
         parser.error("a decision replay requires both verified scenarios")
-    result = verify_scenarios(args.folder, args.expect_report_sha256, config)
+    result = verify_scenarios(args.folder, args.expect_report_sha256, config, diagnose=args.diagnose)
     if packet:
         from demo import decision_questions
 

@@ -136,32 +136,41 @@ def verify_folder(folder, expected_index, *, diagnose=False):
     return result
 
 
+def print_diagnostics(result, locale):
+    zh = locale == "zh-CN"
+    if result.get("file"):
+        print(f'{result["file"]} · {result["reason"]}', file=sys.stderr)
+    for issue in result.get("file_issues", []):
+        print(f'{issue["file"]} · {issue["reason"]}', file=sys.stderr)
+    for pair in result.get("same_target_version", []):
+        if not pair["same_setting"]:
+            note = "配置项不同" if zh else "different settings"
+        elif not pair["same_start"]:
+            note = "同一配置项，写前内容不同" if zh else "same setting, different prior content"
+        else:
+            note = "同一配置项与写前内容" if zh else "same setting and prior content"
+        caution = "同一目标和版本，请按请求编号分别核对" if zh else "Same target and version. Check each request separately"
+        print(f'{" / ".join(pair["cases"])} · {note} · {caution}', file=sys.stderr)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("folder", type=Path, help="received comparison directory under .local")
-    parser.add_argument("--expect-index-sha256", required=True, help="SHA-256 of comparison.json from a trusted source")
+    parser.add_argument("--expect-index-sha256", required=True, action="append",
+                        help="SHA-256 of comparison.json from a trusted source")
     parser.add_argument("--summary", choices=tuple(SUMMARY), help="print dispositions to stderr")
     parser.add_argument("--diagnose", action="store_true",
                         help="locate missing or mismatched files and flag requests sharing a target and starting version")
     args = parser.parse_args(argv)
-    result = verify_folder(args.folder, args.expect_index_sha256, diagnose=args.diagnose)
+    if len(args.expect_index_sha256) != 1:
+        parser.error("--expect-index-sha256 cannot be repeated")
+    result = verify_folder(args.folder, args.expect_index_sha256[0], diagnose=args.diagnose)
     if args.summary and result["status"] == "CONFIGCENTER_COMPARISON_CHECKED":
         messages = SUMMARY[args.summary]
         for row in result["cases"]:
             print(f"{row['requestNumber']} · {messages[row['status']]}", file=sys.stderr)
     if args.summary and args.diagnose:
-        zh = args.summary == "zh-CN"
-        for issue in result.get("file_issues", []):
-            print(f'{issue["file"]} · {issue["reason"]}', file=sys.stderr)
-        for pair in result.get("same_target_version", []):
-            if not pair["same_setting"]:
-                note = "配置项不同" if zh else "different settings"
-            elif not pair["same_start"]:
-                note = "同一配置项，写前内容不同" if zh else "same setting, different prior content"
-            else:
-                note = "同一配置项与写前内容" if zh else "same setting and prior content"
-            caution = "同一目标和版本，请按请求编号分别核对" if zh else "Same target and version. Check each request separately"
-            print(f'{" / ".join(pair["cases"])} · {note} · {caution}', file=sys.stderr)
+        print_diagnostics(result, args.summary)
     print(canonical(result).decode())
     return 3 if result["status"] == "REJECTED" else 0
 
