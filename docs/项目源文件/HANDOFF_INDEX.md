@@ -6,6 +6,8 @@
 
 [RPF-610](https://github.com/MyKr-YSteinsK/runproof/issues/499) · [两组 SQLite 对照](../project/STAGE_CLOSEOUT.md#rpf-610-可用库存相同的两种原因) · [普通 Python 复跑](RUNBOOK.md#复跑库存预留对照)。本机 `.local/rpf-610/` 的 `baseline/result.json` 保留终态误判对照，`verify-clean.json` 保存从提交提取源码后的命令、退出码和原件清单，`delivery.json` 汇总交付。
 
+[ERPNext 只读取证复核](../project/STOCK_READBACK_REVIEW.md)的本机证据在 `.local/maintenance/2026-12-26-stock-source-assessment/`。`source-index.json` 登记固定提交、文件、Git 对象和 SHA-256，`assessment.json` 保存 10 组模拟读回及四次核验结果，`replay-02/` 保存合成原件和反例，`delivery.json` 汇总交付。
+
 ## 复核错例和配置冲突
 
 [跨终端接收配置调查](../project/STAGE_CLOSEOUT.md#在另一套终端接收配置调查)的本机证据在 `.local/maintenance/2026-12-26-portable-handoff/`。从 `baseline.json` 可查 Bash 上的原命令失败及普通 Python 复算，从 `browser.log` 可查新命令与文件指纹，`delivery.json` 汇总交付。
