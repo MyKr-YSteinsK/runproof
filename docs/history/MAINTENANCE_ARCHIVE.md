@@ -1,5 +1,7 @@
 # RunProof 维护归档
 
+2026-12-27 · [RPF-611 库存只读取证基线](https://github.com/MyKr-YSteinsK/runproof/commit/f5a8c518c0b217d25b194058083449415705db95)。三组相同的超时观测和期末库存可用各自业务回执独立复核。[产品检查 1,588 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51983076736/job/160723812100) · [Canonical 覆盖 987 项，缺 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51983076870/job/160723812660)。
+
 2026-12-26 · [ERPNext 只读取证复核基线](https://github.com/MyKr-YSteinsK/runproof/commit/36043d2e30ee5cda5aa61fa0246c1a4f07715660)。确认按已知单号可查取消，客户端超时仍需原事务回执。[产品检查 1,572 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51947857546/job/160612790278) · [Canonical 覆盖 987 项，缺 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51947857640/job/160612790422)。
 
 2026-12-26 · [RPF-610 库存对照基线](https://github.com/MyKr-YSteinsK/runproof/commit/4cda5cfd363f11c89a19d39a59a383988e83d4d8)。两组原始库存字节一致，由同号的预留、释放或回滚回执区分。[产品检查 1,572 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51945274727/job/160604704995) · [Canonical 覆盖 987 项，缺 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51945274706/job/160604705225)。

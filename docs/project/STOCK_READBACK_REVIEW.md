@@ -39,3 +39,5 @@ ERPNext 的取消流程沿用同一张 `Stock Reservation Entry`，更新预留�
 3. 要判为到期释放，还须读到同一预留单号下的释放数量、原因和时间。只有取消状态时，将结论限于单据层。如果曾交付、消耗或转移，已释放数量按流水另查。
 
 [隔离样例](STAGE_CLOSEOUT.md#rpf-611-库存请求超时后的只读取证)已证明，业务库留有原请求回执和同号释放流水时，客户端失去响应后仍可只读采集和独立复核。ERPNext 保留为已知单号的取消核对候选，其真实站点仍需验证上述材料。初筛中 Saleor 的默认到期字段在无在用预留时返回空值，Medusa 的示例会在发货或管理操作后移除预留。这两条读入路径也需要额外的原请求历史来源。[Saleor 预留](https://docs.saleor.io/developer/stock/stock-reservation#testing-checkout-for-reservations) · [Medusa 预留](https://docs.medusajs.com/user-guide/inventory/reservations)
+
+[另外两种库存系统的接入复核](STOCK_SITE_ACCEPTANCE.md)记录了按购物车键读回和已抵消流水被清理的对照。

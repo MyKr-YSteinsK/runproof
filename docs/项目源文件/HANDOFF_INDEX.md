@@ -6,6 +6,8 @@
 
 [RPF-611](https://github.com/MyKr-YSteinsK/runproof/issues/500) · [合成业务库结果](../project/STAGE_CLOSEOUT.md#rpf-611-库存请求超时后的只读取证) · [独立复跑](RUNBOOK.md#复跑库存超时后的只读补查)。本机 `.local/rpf-611/rev-1-20261227/` 下，`baseline/observed.json` 保存旧入口及同库存基线，`acceptance.json` 保存原件清单、实际命令和退出码，`delivery.json` 汇总提交、GitHub 检查和保全记录。
 
+[库存候选站点只读取证](../project/STOCK_SITE_ACCEPTANCE.md)的本机记录在 `.local/maintenance/2026-12-27-stock-site-readback/`。`source-index.json` 和 `ct-spec-index.json` 登记官方引用和文件指纹，`comparison-3.11.json` 与 `comparison-3.12.json` 保存对照及原核验器命令，`delivery.json` 汇总交付。
+
 ## 库存预留的两种终态解释
 
 [RPF-610](https://github.com/MyKr-YSteinsK/runproof/issues/499) · [两组 SQLite 对照](../project/STAGE_CLOSEOUT.md#rpf-610-可用库存相同的两种原因) · [普通 Python 复跑](RUNBOOK.md#复跑库存预留对照)。本机 `.local/rpf-610/` 的 `baseline/result.json` 保留终态误判对照，`verify-clean.json` 保存从提交提取源码后的命令、退出码和原件清单，`delivery.json` 汇总交付。
