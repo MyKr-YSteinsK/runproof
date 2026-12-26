@@ -3003,10 +3003,21 @@ ZIP 内含完整材料，未加密。转交前确认收件人和可分享范围�
 3. 浏览器重新读取选中的文件，将完整 SHA-256 与已核对的指纹比较。另存原意图和快照时还会重新核对调查记录和交接说明。文件变化或读取失败会停止下载并清空候选，请重新选择。读取过程中换清单、改指纹、调整选择或切换模式也会取消这次操作。
 4. 在浏览器下载记录中确认结果。建议文件名含 A 或 B、用途和完整指纹。重复引用的快照以首次出现的位置命名。使用独立目录保存，勿覆盖原件。网页不改写内容，不会自动发给任何人。接收人仍须用独立取得的指纹从整组原件重算。
 
-**用一个目录续查**　给这一笔调查单独建一个目录，只放上述普通文件。最多 16 个文件，每个上限 32 KiB。不要放子目录、链接或无关文件。网页编码后的请求总量超过 90,000 字节时，改用终端。展开「在终端核对整个目录」，复制已填入两串指纹的命令。也可从仓库根目录、离线评审目录或完整网页包的 `app/` 运行下列命令。`$py` 指向 CPython，`$incoming` 是接收目录。
+**用一个目录续查**　给这一笔调查单独建一个目录，只放上述普通文件。最多 16 个文件，每个上限 32 KiB。不要放子目录、链接或无关文件。网页编码后的请求总量超过 90,000 字节时，改用终端。展开「在终端核对整个目录」，选择 PowerShell 或 Bash / Zsh，复制已填入两串指纹的命令。到仓库根目录、离线评审目录或完整网页包的 `app/` 粘贴执行，并按提示输入接收目录的完整路径。PowerShell 需要预先设置 `$py`。Bash / Zsh 使用已安装的 `python3`，在提示处输入路径，有空格也无需加引号。
+
+手上只有文件时，也可直接运行。PowerShell 中的 `$py` 指向 CPython，`$incoming` 是接收目录。
 
 ```powershell
 & $py -E -S -B -X utf8 -m integrations.config_center.save_followup --receive $recordPin $handoffPin --folder $incoming --summary zh-CN
+```
+
+在 Bash / Zsh 中，将以下三项换成另行取得的指纹和实际接收目录。
+
+```sh
+record_pin='调查记录的可信 SHA-256'
+handoff_pin='交接说明的可信 SHA-256'
+incoming='/home/maintainer/收到的证据'
+python3 -E -S -B -X utf8 -m integrations.config_center.save_followup --receive "$record_pin" "$handoff_pin" --folder "$incoming" --summary zh-CN
 ```
 
 只有散件时把 `--folder $incoming` 换成 `--files $record $handoff $intent $second $first`，按实际情况加上原快照及其他补件。终端 `missing` 列缺件，`unexpected` 列待移出的文件。编号从 1 开始，目录模式还会列出多余文件的文件名。补齐后重跑同一命令，程序会重新核对当前文件。没有创建进度副本。
@@ -3084,7 +3095,7 @@ ZIP 内含完整材料，未加密。转交前确认收件人和可分享范围�
 - **少一次和多一次可以同时发生**。例如把一份回滚记录换成成功回执的副本，补件总数没变，但回滚指纹只在 A 中出现。
 - 网页按完整指纹分组，先列次数变化，再列位置变化。终端摘要列出变动项及重复项。两种入口都保留原调查判断。旧版 v1 报告可用同一条命令复核，统计从原件重算，文件名不写入报告。
 
-**离线操作**　在源码根目录、评审目录或完整包的 `app/` 运行。各建一个只放该组原件的目录 `$folderA` 和 `$folderB`，`$py` 是 CPython 绝对路径。通过可信渠道分别取得交接说明指纹 `$handoffPin`、两份调查记录指纹 `$pinA` 和 `$pinB`。生成报告时 `$report` 必须是新文件。只看差异可去掉 `--save-report $report`。
+**离线操作**　在源码根目录、评审目录或完整包的 `app/` 运行。核对已有报告时，可以在网页展开「离线重算两份调查和报告」，选择终端类型后复制命令，依次输入 A、B 的原件目录及目录外的报告路径。以下是 PowerShell 的手动操作。各建一个只放该组原件的目录 `$folderA` 和 `$folderB`，`$py` 是 CPython 绝对路径。通过可信渠道分别取得交接说明指纹 `$handoffPin`、两份调查记录指纹 `$pinA` 和 `$pinB`。生成报告时 `$report` 必须是新文件。只看差异可去掉 `--save-report $report`。
 
 ```powershell
 & $py -E -S -B -X utf8 -m integrations.config_center.review_diff --handoff-sha256 $handoffPin --before $pinA $folderA --after $pinB $folderB --save-report $report --summary zh-CN

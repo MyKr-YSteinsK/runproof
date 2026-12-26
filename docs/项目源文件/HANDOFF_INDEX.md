@@ -4,6 +4,8 @@
 
 ## 复核错例和配置冲突
 
+[跨终端接收配置调查](../project/STAGE_CLOSEOUT.md#在另一套终端接收配置调查)的本机证据在 `.local/maintenance/2026-12-26-portable-handoff/`。从 `baseline.json` 可查 Bash 上的原命令失败及普通 Python 复算，从 `browser.log` 可查新命令与文件指纹，`delivery.json` 汇总交付。
+
 [从错例到原工单](../project/INVESTIGATION.md#从错例找到原工单) · [连续核对](RUNBOOK.md#连续核对同一笔配置保存) · [实测与判断](../project/STAGE_CLOSEOUT.md#从模型错例到跨业务交接)。本机 `.local/maintenance/2026-12-26-request-conflict/` 下，`before.json` 与 `after.json` 是八组快照对照，`revisions-before/` 和 `revisions-after/` 保存修订结果，`replay/commands.json` 可查每次实验导出、复核和跨业务交接，`browser2.log` 记录网页下载与关停服务后的复算，`delivery.json` 汇总交付。
 
 ## 退款超时六格

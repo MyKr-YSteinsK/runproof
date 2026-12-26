@@ -8,7 +8,7 @@ import { requestFileSide } from "./findOriginals";
 import { isDifferenceReport } from "./reviewSelection";
 import { configSaveFingerprint as fingerprint } from "./configSaveHandoff";
 import { folderCommand, readExtension, readFile, readReceipt, type Receipt } from "./configReceipt";
-import { CopyVerificationCommand } from "./CopyVerificationCommand";
+import { ConfigTerminalCommand } from "./ConfigTerminalCommand";
 import { configVerifierOrigin, verifyConfigBody } from "./configVerifier";
 
 type Label = (zh: string, en: string) => string;
@@ -30,7 +30,7 @@ export function ConfigSaveReceiver({ label, explain }: { label: Label; explain: 
   const originalCommand = folderCommand(pins.record, pins.handoff, zh);
   const ready = originalCommand && files.length > 0 && preview !== undefined
     && !preview?.items.some(item => item.requestSide);
-  const command = addition ? folderCommand(result?.extension?.file?.sha256 ?? "", pins.handoff, zh) : originalCommand;
+  const recordForCommand = addition ? result?.extension?.file?.sha256 ?? "" : pins.record;
   function clear(next?: Addition) {
     active.current?.abort();
     active.current = null;
@@ -173,13 +173,13 @@ export function ConfigSaveReceiver({ label, explain }: { label: Label; explain: 
       </>)}
     </div>
     {result?.archive && <ReviewDownload archive={result.archive} label={label} />}
-    {command && <details className="ca-folder-command">
+    {folderCommand(recordForCommand, pins.handoff, zh) && <details className="ca-folder-command">
       <summary>{label("在终端核对整个目录", "Check a folder in the terminal")}</summary>
-      <p>{label("在源码根目录、离线评审目录或完整包的 app 目录启动 PowerShell。将 $py 设为 CPython 的绝对路径。把这笔请求的材料单独放进一个目录，按提示输入目录路径。",
-        "Open PowerShell in the checkout, review folder or full package’s app directory. Set $py to the absolute CPython path. At the prompt, enter the folder containing just this review.")}</p>
-      <CopyVerificationCommand key={command} label={label} command={command} previewAfterButton
+      <p>{label("把这笔请求的材料单独放在一个目录。", "Put only the files for this review in one folder.")}</p>
+      <ConfigTerminalCommand label={label} commandFor={shell => folderCommand(recordForCommand, pins.handoff, zh, shell) ?? ""}
         copyLabel={label("复制目录复核命令", "Copy folder check")} />
-      <p>{label("退出 2 需人工处理，3 表示拒收。补齐后重跑同一条命令。", "Exit 2 requires review, 3 means rejection. Rerun after adding the missing files.")}</p>
+      <p>{label("INCOMPLETE 时补齐缺件、移出错件再跑。MATCHED 表示原件重算一致，若退出 2，仍需人工处理。退出 3 时检查指纹和原件。",
+        "For INCOMPLETE, add required files, remove any wrong ones and rerun. MATCHED with exit 2 still needs human review. With exit 3, check the digests and originals.")}</p>
     </details>}
   </form>;
 }

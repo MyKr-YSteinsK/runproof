@@ -3,6 +3,7 @@ import { matchesFollowUps, type FollowUpResult } from "./ConfigFollowUps";
 import { configSaveFingerprint as fingerprint, parseConfigSaveHandoff } from "./configSaveHandoff";
 import type { PinnedFile } from "./configReceipt";
 import { evidenceSha256 } from "./productLocalApi";
+import { renderConfigCommand, type ConfigTerminal } from "./configTerminal";
 
 const relations = {
   SAME: ["补件内容与顺序一致", "Same snapshots in the same order"],
@@ -146,12 +147,14 @@ export function checkReceivedReport(bytes: ArrayBuffer, { file, report }: Differ
   return matches(reverse) ? "REVERSED" : "MISMATCH";
 }
 
-export function comparisonCommand({ report, file }: Difference, zh: boolean) {
+export function comparisonCommand({ report, file }: Difference, zh: boolean, shell: ConfigTerminal = "powershell") {
   const pins = [report.handoffSha256, report.before.recordSha256, report.after.recordSha256, file.sha256];
   if (!pins.every(p => typeof p === "string" && fingerprint.test(p))) invalid();
-  return `$rpA = (Read-Host '${zh ? "目录 A" : "Folder A"}').Trim().Trim('"')\n` +
-    `$rpB = (Read-Host '${zh ? "目录 B" : "Folder B"}').Trim().Trim('"')\n` +
-    `$rpReport = (Read-Host '${zh ? "差异报告文件" : "Difference report file"}').Trim().Trim('"')\n` +
-    `& $py -E -S -B -X utf8 -m integrations.config_center.review_diff --handoff-sha256 '${pins[0]}' ` +
-    `--before '${pins[1]}' $rpA --after '${pins[2]}' $rpB --check-report $rpReport '${pins[3]}' --summary ${zh ? "zh-CN" : "en-US"}`;
+  const [a, b, diff] = shell === "posix" ? ['"$rpA"', '"$rpB"', '"$rpReport"'] : ["$rpA", "$rpB", "$rpReport"];
+  return renderConfigCommand(shell, [
+    ["rpA", zh ? "目录 A" : "Folder A"],
+    ["rpB", zh ? "目录 B" : "Folder B"],
+    ["rpReport", zh ? "差异报告文件" : "Difference report file"],
+  ], `-E -S -B -X utf8 -m integrations.config_center.review_diff --handoff-sha256 '${pins[0]}' ` +
+    `--before '${pins[1]}' ${a} --after '${pins[2]}' ${b} --check-report ${diff} '${pins[3]}' --summary ${zh ? "zh-CN" : "en-US"}`, zh);
 }

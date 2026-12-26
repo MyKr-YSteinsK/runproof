@@ -363,6 +363,17 @@ function runPowerShell(pwsh, command, cwd = root) {
   return { command: script, ...run(pwsh, ["-NoProfile", "-NonInteractive", "-EncodedCommand", encoded], 15000, cwd) };
 }
 
+function verifyCopiedPosix(sh, python, paths, command, cwd) {
+  const script = 'python3() { "$RPF_REVIEW_TEST_PYTHON" "$@"; }\n' + command;
+  const child = spawnSync(sh, ["-c", script], {
+    cwd, input: paths.join("\n") + "\n", encoding: "utf8", timeout: 15000, windowsHide: true,
+    env: { ...process.env, BASH_ENV: "", ENV: "", RPF_REVIEW_TEST_PYTHON: python },
+  });
+  assert.ifError(child.error);
+  assert.notEqual(child.status, null, child.stderr);
+  return { exit: child.status, stdout: child.stdout.trim(), stderr: child.stderr.trim() };
+}
+
 async function fillPreparedField(page, evaluate, name, value) {
   const target = JSON.stringify("ca-prepared-" + name);
   await evaluate("(() => {const input=document.getElementById(" + target + ");input.focus();input.select();return true})()");
@@ -2568,11 +2579,23 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
   await receiver.click(panel + " .ca-folder-command summary", "Check a folder in the terminal");
   const folderCommand = await receiver.copy("Copy folder check", buttons);
   assert.ok(folderCommand.includes(resolved.pin) && folderCommand.includes(downloadedInitial.hash));
+  const switchTerminal = (value) => receiver.evaluate(`(() => {
+    const select = document.querySelector('#ca-config-save select[name=configCommandShell]');
+    select.value = ${JSON.stringify(value)};
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    return select.value;
+  })()`);
+  const beforeSwitch = await count(receiver);
+  assert.equal(await switchTerminal("posix"), "posix");
+  const posixFolderCommand = await receiver.copy("Copy folder check", buttons);
+  assert.ok(posixFolderCommand.includes(resolved.pin) && posixFolderCommand.includes(downloadedInitial.hash));
+  assert.equal(await count(receiver), beforeSwitch);
   for (const width of [390, 1280]) {
     await receiver.page("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: false });
     assert.ok(await receiver.evaluate("document.documentElement.scrollWidth <= innerWidth && "
       + "document.querySelector('.ca-receiver').scrollWidth <= document.querySelector('.ca-receiver').clientWidth"), width);
   }
+  assert.equal(await switchTerminal("powershell"), "powershell");
   await addFiles([intent.file]);
   await recompute();
   await has(receiver, "No files missing. Remove the flagged files and recompute.");
@@ -2684,6 +2707,10 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
   await receiver.click(panel + " .ca-folder-command summary", "Recheck both reviews and the report offline");
   const diffCommand = await receiver.copy("Copy difference check", buttons);
   for (const pin of [dispute.pin, resolved.pin, downloadedInitial.hash, diffPin]) assert.ok(diffCommand.includes(pin));
+  assert.equal(await switchTerminal("posix"), "posix");
+  const posixDiffCommand = await receiver.copy("Copy difference check", buttons);
+  for (const pin of [dispute.pin, resolved.pin, downloadedInitial.hash, diffPin]) assert.ok(posixDiffCommand.includes(pin));
+  assert.equal(await switchTerminal("powershell"), "powershell");
   assert.equal(await count(receiver), postCount);
   for (const width of [390, 1280]) {
     await receiver.page("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: false });
@@ -3166,6 +3193,63 @@ for archive, folder, expected in json.loads(sys.argv[1]):
   }));
   t.diagnostic("RPF-510 missing evidence resumed, wrong file removed, conflict kept and copied command verified offline");
   t.diagnostic("RPF-525 received, extended and paired ZIP downloads reproduced verified bytes and decisions offline");
+  const sh = process.env.RPF209_POSIX ? executable("RPF209_POSIX") : process.platform === "win32" ? null : "/bin/sh";
+  if (sh) {
+    // Recompute the archives in a new directory containing only the offline verifier's modules.
+    const portable = join(scratch, "portable verifier");
+    const modules = [
+      "integrations/config_center/review_diff.py", "integrations/config_center/save_evidence.py",
+      "integrations/config_center/save_followup.py", "integrations/config_center/save_handoff.py",
+      "integrations/jiuwenswarm/__init__.py", "integrations/jiuwenswarm/saved_files.py",
+      "runtime/__init__.py", "runtime/runproof_runtime/__init__.py",
+      "runtime/runproof_runtime/effectwitness/__init__.py", "runtime/runproof_runtime/effectwitness/effect_oracle.py",
+      "runtime/runproof_runtime/effectwitness/ops_oracle.py", "runtime/runproof_runtime/effectwitness/product_local_contracts.py",
+    ];
+    for (const path of modules) {
+      await mkdir(resolve(portable, path, ".."), { recursive: true });
+      await cp(join(root, path), join(portable, path));
+    }
+    const offline = (paths, command) => verifyCopiedPosix(sh, python, paths, command, portable);
+    const empty = offline([""], posixFolderCommand);
+    assert.equal(empty.exit, 1);
+    assert.equal(empty.stdout, "");
+    assert.match(empty.stderr, /No path entered/);
+
+    const inspectFolder = (exit, action) => {
+      const result = offline([receivedFolder], posixFolderCommand);
+      assert.equal(result.exit, exit, result.stdout + result.stderr);
+      const contents = JSON.parse(result.stdout);
+      assert.equal(contents.recordAction, action);
+      return contents;
+    };
+    await rename(requiredSnapshot, heldSnapshot);
+    const absent = inspectFolder(2, "INCOMPLETE");
+    assert.deepEqual(absent.missing, [{ role: "followUp", sha256: snapshot.hash, slot: 1 }]);
+    await cp(rollback.file, requiredSnapshot);
+    const wrong = inspectFolder(2, "INCOMPLETE");
+    assert.deepEqual(wrong.missing, absent.missing);
+    assert.equal(wrong.unexpected[0].name, basename(requiredSnapshot));
+    assert.equal(wrong.unexpected[0].reason, "FILE_NOT_LISTED");
+    await rename(requiredSnapshot, join(scratch, "unrelated copy.json"));
+    const restored = join(receivedFolder, "重新收到的 快照.json");
+    await rename(heldSnapshot, restored);
+    const recomputed = inspectFolder(0, "MATCHED");
+    assert.deepEqual(recomputed.rows, resolved.record.rows);
+    assert.equal(recomputed.recordSha256, resolved.pin);
+    assert.equal(digest(await readFile(restored)), snapshot.hash);
+    assert.equal(digest(await readFile(join(receivedFolder, "record.json"))), resolved.pin);
+    assert.equal(digest(await readFile(join(receivedFolder, "handoff.txt"))), downloadedInitial.hash);
+    const pair = offline([leftFolder, rightFolder, join(pairFolder, "difference.json")], posixDiffCommand);
+    assert.equal(pair.exit, 2, pair.stdout + pair.stderr);
+    assert.deepEqual(JSON.parse(pair.stdout), JSON.parse(diffOffline.stdout));
+    const portableReview = {
+      platform: process.platform, exits: [empty.exit, 2, 2, 0, pair.exit],
+      review: digest(await readFile(singleZip)), comparison: digest(await readFile(pairZip)),
+      record: resolved.pin, report: diffPin,
+    };
+    await writeFile(join(scratch, "portable-config-receipt.json"), JSON.stringify(portableReview) + "\n");
+    t.diagnostic("Copied config commands checked offline " + JSON.stringify(portableReview));
+  }
   const apiArgs = [...handoffCommand, downloadedInitial.path, "--handoff-sha256", downloadedInitial.hash];
   const extraArgs = [...apiArgs, "--additional-snapshot", snapshot.file, "--additional-snapshot-sha256", snapshot.hash];
   const originalNote = run(python, [...apiArgs, "--print-handoff"]);

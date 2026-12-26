@@ -1,5 +1,7 @@
 # RunProof 维护归档
 
+2026-12-26 · [错例与配置冲突基线](https://github.com/MyKr-YSteinsK/runproof/commit/cd56666583b3e89dd29ecd1753105ffc630a3a4c)。同一配置版本内容不一致时转人工，可复算同一请求的原件、补件和模型错例。[产品检查 1,561 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51936345716/job/160576652211) · [Canonical 覆盖 987 项，缺 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51936345776/job/160576652741)。
+
 2026-12-26 · [首次复核与联合排查基线](https://github.com/MyKr-YSteinsK/runproof/commit/2c25eba3439c4b702b3d5001eafb960fc6c6403a)。退款六格可定位原始事件，配置缺件可整批核对。[产品检查 1,557 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51922637604/job/160533281793) · [Canonical 覆盖 987 项，缺 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51922637630/job/160535012518)。
 
 2026-12-26 · [分叉修订接续基线](https://github.com/MyKr-YSteinsK/runproof/commit/33c0818f2575b779ce0f08e9244bfd68cee41b26)。补回两人分别保管的材料后待查由 1 降为 0，网页可取回原已收版。[产品检查 1,554 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51918030549/job/160518414398) · [Canonical 覆盖 987 项，缺 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51918030547/job/160518414678)。

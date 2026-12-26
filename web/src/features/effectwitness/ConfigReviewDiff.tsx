@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { statusNames } from "./ConfigFollowUps";
 import { ConfigOccurrences, selectedNames, type LocatedDifference } from "./ConfigOccurrences";
-import { CopyVerificationCommand } from "./CopyVerificationCommand";
+import { ConfigTerminalCommand } from "./ConfigTerminalCommand";
 import { readFile, type Receipt } from "./configReceipt";
 import { ReviewDownload, ReviewFiles, useReviewFiles, useSelection } from "./ReviewFiles";
 import { comparisonArchive, type ReviewArchive } from "./reviewArchive";
@@ -20,7 +20,6 @@ type Result = LocatedDifference & { matched: boolean; archive: ReviewArchive };
 export function ReviewComparison({ checked, label, explain }: Labels & { checked: Result }) {
   const { report, file, title } = checked;
   const status = (value: string) => label(...statusNames.get(value)!);
-  const command = comparisonCommand(checked, label("zh", "en") === "zh");
   const sides = [["A", report.before], ["B", report.after]] as const;
   return <section className="ca-config-series ca-review-diff">
     {checked.matched && <div className="ca-report-match">
@@ -68,9 +67,9 @@ export function ReviewComparison({ checked, label, explain }: Labels & { checked
     <ReviewDownload archive={checked.archive} label={label} />
     <details className="ca-folder-command">
       <summary>{label("离线重算两份调查和报告", "Recheck both reviews and the report offline")}</summary>
-      <p>{label("在仓库根目录、评审目录或完整包的 app 目录启动 PowerShell。将 $py 设为 CPython 绝对路径。按提示输入 A、B 两个原件目录和目录外的差异报告路径。请独立核对四串指纹。",
-        "Open PowerShell in the checkout, review folder or complete package’s app directory. Set $py to the absolute CPython path. Enter folders A and B, then the report file outside both. Confirm all four digests independently.")}</p>
-      <CopyVerificationCommand label={label} command={command} previewAfterButton
+      <p>{label("按提示输入 A、B 两个原件目录和目录外的差异报告路径。请独立核对四串指纹。",
+        "Enter folders A and B, then the report file outside both. Confirm all four digests independently.")}</p>
+      <ConfigTerminalCommand label={label} commandFor={shell => comparisonCommand(checked, label("zh", "en") === "zh", shell)}
         copyLabel={label("复制差异复核命令", "Copy difference check")} />
       <p>{label("MATCHED 表示报告与重算一致。退出 2 仍需人工核对。", "MATCHED confirms the report. Exit 2 still requires manual review.")}</p>
     </details>

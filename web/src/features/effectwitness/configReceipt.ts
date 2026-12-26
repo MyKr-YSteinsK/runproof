@@ -2,6 +2,7 @@ import { canonicalJson } from "./canonicalJson";
 import { evidenceSha256 } from "./productLocalApi";
 import { matchesFollowUps, type FollowUpResult } from "./ConfigFollowUps";
 import { configSaveFingerprint as fingerprint, parseConfigSaveHandoff } from "./configSaveHandoff";
+import { renderConfigCommand, type ConfigTerminal } from "./configTerminal";
 
 type Entry = { role: "handoff" | "record" | "intent" | "snapshot" | "followUp"; sha256: string; slot?: number };
 type Match = Entry & { position: number };
@@ -24,12 +25,13 @@ export async function readFile(file: File) {
   return { bytes, sha256, encoded: btoa(binary) };
 }
 
-export function folderCommand(recordPin: string, handoffPin: string, zh: boolean) {
+export function folderCommand(recordPin: string, handoffPin: string, zh: boolean, shell: ConfigTerminal = "powershell") {
   if (!fingerprint.test(recordPin) || !fingerprint.test(handoffPin) || recordPin === handoffPin) return null;
   const prompt = zh ? "接收目录" : "Received folder";
-  return `$rpFolder = (Read-Host '${prompt}').Trim().Trim('"')\n` +
-    `& $py -E -S -B -X utf8 -m integrations.config_center.save_followup --receive '${recordPin}' '${handoffPin}' ` +
-    `--folder $rpFolder --summary ${zh ? "zh-CN" : "en-US"}`;
+  const folder = shell === "posix" ? '"$rpFolder"' : "$rpFolder";
+  return renderConfigCommand(shell, [["rpFolder", prompt]],
+    `-E -S -B -X utf8 -m integrations.config_center.save_followup --receive '${recordPin}' '${handoffPin}' ` +
+    `--folder ${folder} --summary ${zh ? "zh-CN" : "en-US"}`, zh);
 }
 
 function invalid(): never { throw new Error("INVALID_RECEIVE_REPLY"); }

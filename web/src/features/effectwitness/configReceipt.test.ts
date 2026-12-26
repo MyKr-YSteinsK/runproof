@@ -747,6 +747,9 @@ describe("receiving a ConfigCenter review", () => {
     expect(folderCommand(recordPin, handoffPin, false)).toContain("--summary en-US");
     for (const invalid of [recordPin, " ", handoffPin + "'", handoffPin + "\n"]) {
       expect(folderCommand(recordPin, invalid, true)).toBeNull();
+      expect(folderCommand(recordPin, invalid, false, "posix")).toBeNull();
     }
+    expect(folderCommand(recordPin, handoffPin, true, "posix")).toContain("IFS= read -r rpFolder");
+    expect(folderCommand(recordPin, handoffPin, false, "posix")).toContain('--folder "$rpFolder" --summary en-US');
   });
 });
