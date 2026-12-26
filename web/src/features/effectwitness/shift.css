@@ -99,6 +99,11 @@
 .sh-supplement fieldset{display:grid;gap:9px;margin-block:12px;border:1px solid var(--border);padding:10px}
 .sh-supplement label{min-width:0;overflow-wrap:anywhere}
 .sh-resume-files bdi{overflow-wrap:anywhere}
+.sh-order details{border-top:1px solid var(--border);padding-block:4px}
+.sh-order summary{min-height:44px;padding-block:6px}
+.sh-order summary span{display:block;color:var(--sub)}
+.sh-order .ca-copy-actions{display:flex;flex-wrap:wrap;gap:8px}
+.sh-desk .sh-order pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:none}
 .sh-supplement .sh-actions{gap:4px 12px}
 .sh-supplement .sh-actions label{display:inline-flex;align-items:center;gap:6px;min-height:44px}
 .sh-supplement input[type=checkbox]{width:1.2rem;height:1.2rem;margin:0;padding:0}

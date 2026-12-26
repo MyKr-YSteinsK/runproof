@@ -1,5 +1,7 @@
 # RunProof 维护归档
 
+2026-12-26 · [分包待查与原记录定位基线](https://github.com/MyKr-YSteinsK/runproof/commit/909fdbc72004a54336ff244866f76f5dc3bae047)。补件前后都为 9 笔待查的对照能定位新疑点，下载工单与登记指纹吻合。[产品检查 1,553 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51904458251/job/160475241715) · [Canonical 覆盖 987 项，缺 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51904458320/job/160475241742)。
+
 2026-12-26 · [同名旧件与缺件提示基线](https://github.com/MyKr-YSteinsK/runproof/commit/00b8c0b28d968f0f64a5792d486e7b3d3b51d6e8) · [产品检查](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51890606821/job/160434727751)。产品通过 1,552 项，Canonical 必需 987 项、982 通过、5 允许跳过、缺 0。旧记录和补件包按独立指纹找到后再复算。
 
 2026-12-26 · [RPF-609 恢复已存补件基线](https://github.com/MyKr-YSteinsK/runproof/commit/f5cb832eb0dc50385adc9739c6a19101c04b8dc3) · [交付](https://github.com/MyKr-YSteinsK/runproof/issues/498)。产品通过 1,547 项。Canonical 必需 987 项，982 通过、5 按规则跳过、缺 0。分两班接收 `1.8` 和 `1.7` 后与一次收齐的记录逐字节相同。

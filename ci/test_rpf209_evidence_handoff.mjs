@@ -1459,6 +1459,20 @@ for name, data in [("small", spec | {"items": spec["items"][:1]}), ("saved", fil
   await hit("[data-action=make-evidence-request]");
   await has("7.1.request / 7.1.row1");
   const requestPin = await evaluate("document.querySelector('[data-pin=evidence-request]').textContent");
+  const ledger = '.sh-order [data-order-case="Q7"][data-contact=ledger]';
+  const system = '.sh-order [data-order-case="Q8"][data-contact=system]';
+  await hit(ledger + " > summary");
+  await hit(system + " > summary");
+  const ledgerNote = await copy("Copy this evidence request", ledger + " button");
+  const systemNote = await copy("Copy this evidence request", system + " button");
+  const revised = JSON.parse(await readFile(file("good"), "utf8"));
+  const firstTicketPin = digest(JSON.stringify({ ...revised, entries: revised.entries.slice(0, -1) }));
+  assert.ok(ledgerNote.includes("Accounting") && ledgerNote.includes("7.1.request / 7.1.row1")
+    && ledgerNote.includes(firstTicketPin) && ledgerNote.includes(requestPin) && !ledgerNote.includes("8.1.state"));
+  assert.ok(systemNote.includes("Business system owner") && systemNote.includes("8.1.state")
+    && systemNote.includes(requestPin) && !systemNote.includes(firstTicketPin));
+  const ticketName = "runproof-ticket-7-" + firstTicketPin.slice(0, 10) + ".json";
+  await download("Get ticket 7", ticketName, firstTicketPin, 0, ticketName, ledger + " button.sh-ticket");
   const requestName = "runproof-request-" + requestPin.slice(0, 10) + ".json";
   const order = await download("Download request", requestName, requestPin, 0, requestName, "[data-action=download-evidence-request]");
   const text = await readFile(order, "utf8");
@@ -1679,6 +1693,7 @@ for name, data in [("small", spec | {"items": spec["items"][:1]}), ("saved", fil
   t.diagnostic("RPF-609 restored 1.8, stale version named at 1.8, received 1.7, exact full report retained");
   t.diagnostic("Shift resume matched same-name files locally, named missing record and supplement, and rejected stale preview");
   t.diagnostic("Split handoff lists all seven unchanged holds and traces a new same-count hold to both original receipt rows");
+  t.diagnostic("Shift request gives each custodian only its own instructions and verifies the downloaded earlier ticket");
 });
 
 test("the configuration exercise takes no files and replays both reviews before export", { timeout: 60000 }, async t => {

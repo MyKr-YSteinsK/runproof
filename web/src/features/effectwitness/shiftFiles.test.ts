@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import { sha } from "./inquiryTicket";
 import { checkedAdvice, checkedGrade, checkedShift, input, maxBatch, pinned, previewFiles, readText, requestText, type ShiftInput } from "./shiftFiles";
 import { locateSavedInputs, splitRecordFormat } from "./shiftResumeFiles";
+import { custodianNote } from "./shiftCustodian";
 import { complete, emptyReply, pointsFor, readSheet, restoreDraft, selectFact, type Worksheet } from "./worksheetModel";
 
 const sample = (id: string) => ({ format: "runproof-handoff/v1", entries: [{
@@ -13,6 +14,29 @@ const packet = JSON.stringify(one);
 const send = { op: "shift_send", files: [packet] };
 const file = (s: string) => new Blob([s]) as File;
 const base = { status: "RECOMPUTED", writes_authorized: false, issuer_verified: false, provider_requests: 0 };
+
+it("routes the requested material and exposes the registered original digest only to its custodian", () => {
+  const l = (_zh: string, en: string) => en;
+  const common = { name: "Q7", slot: 7, ticketPin: "a".repeat(64), orderPin: "b".repeat(64), originalPin: "c".repeat(64) };
+  const note = (kind: "receipts" | "original" | "state", domain: "refund" | "config") => custodianNote({
+    ...common, domain, need: { kind, at: ["7.2." + (kind === "receipts" ? "row1" : kind)] },
+  }, l);
+  const refund = note("receipts", "refund");
+  expect(refund.contact).toBe("ledger");
+  expect(refund.text).toContain("request ID, order and amount");
+  expect(refund.text).toContain("7.2.row1");
+  expect(refund.text).toContain(common.ticketPin);
+  expect(refund.text).toContain(common.orderPin);
+  expect(refund.text).not.toContain(common.originalPin);
+  const config = note("receipts", "config");
+  expect(config.contact).toBe("system");
+  expect(config.text).toContain("target and version");
+  expect(config.text).not.toContain(common.originalPin);
+  expect(note("state", "refund").contact).toBe("system");
+  const original = note("original", "refund");
+  expect(original.contact).toBe("handoff");
+  expect(original.text).toContain("Registered original SHA-256 " + common.originalPin);
+});
 
 async function response(body: ShiftInput, selected = one) {
   const register = { format: "runproof-shift-register/v1", tickets: [await sha(JSON.stringify(selected))] };

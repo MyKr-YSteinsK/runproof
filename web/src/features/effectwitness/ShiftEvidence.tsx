@@ -43,7 +43,7 @@ function locate(row: Entry, field: string, l: Label) {
   return { label, value: row.changed.map(k => term(k, l)).join(" / "), raw: row.source };
 }
 
-function DownloadTicket({ data, slot, l }: { data: Batch; slot: number; l: Label }) {
+export function DownloadTicket({ data, slot, l }: { data: Batch; slot: number; l: Label }) {
   const pin = data.register.tickets[slot - 1];
   return <button type="button" className="sh-ticket" data-slot={slot} onClick={() => download(
     JSON.stringify(data.packets[slot - 1]), "ticket-" + slot, pin)}>

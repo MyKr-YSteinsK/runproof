@@ -4,6 +4,8 @@
 
 ## 跨包对账与补查
 
+分人补件对照涵盖退款回执、已登记导出及两种错件。[按条取回和转交](../project/SHIFT_HANDOFF.md#分别向保管人索取材料) · [阶段观察](../project/STAGE_CLOSEOUT.md#账务回执与登记原件分人保管)。本机复核见 `.local/maintenance/2026-12-26-shift-custodian-notes/delivery.json`。
+
 首次接收两套保存的合成材料，两端均可从核对结论追到原包或补件包的待查依据。[逐笔核对](../project/SHIFT_HANDOFF.md#从复核结果追到一笔待办) · [观察结果](../project/STAGE_CLOSEOUT.md#两包收齐后逐笔核对待办)。本机完整回执在 `.local/maintenance/2026-12-26-shift-hold-trace/delivery.json`。
 
 [RPF-609 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/498) 的旧进度是原批次、索取单、旧补件包及旧核对记录。按独立保存的旧记录指纹重算后，再登记本班到件。最终补件包和核对记录沿用满包补件格式。[接续命令与错件处理](../project/SHIFT_HANDOFF.md#从上一班的补件包继续收件)。本机的验证材料与编排记录汇总在 `.local/rpf-609/delivery.json`。

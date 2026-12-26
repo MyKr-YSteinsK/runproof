@@ -1,20 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { pinPattern, sha, type Label } from "./inquiryTicket";
-import { download } from "./ShiftEvidence";
+import { download, DownloadTicket } from "./ShiftEvidence";
+import { CopyVerificationCommand } from "./CopyVerificationCommand";
 import { envelope, maxBatch, maxFiles, maxInputs, pinned, readText, request, requireMatch, type Result, type Shift, type ShiftInput } from "./shiftFiles";
 import { shiftError } from "./shiftWords";
 import { checkedSplit, ShiftSplit, type SplitView } from "./ShiftSplit";
 import { locateSavedInputs, maxSplitRecord, type SavedInputs } from "./shiftResumeFiles";
+import { custodianNote, needLabels, type EvidenceNeed } from "./shiftCustodian";
 
-const needs = {
-  state: ["事务结果", "Transaction outcome"],
-  receipts: ["本笔匹配的回执", "Receipt for this request"],
-  original: ["登记原件", "Registered original"],
-} as const;
 const requestable = new Set(["NO_READBACK", "NO_CLOSURE", "WRONG_STATE", "NO_RECEIPT_INDEX",
   "WRONG_REQUEST", "NO_RECEIPT", "MISSING_ORIGINAL", "WRONG_EXPORT"]);
 const orderLimit = 16000;
-type Order = { cases: { case: string; tickets: { slot: number; needs: { kind: keyof typeof needs; at: string[] }[] }[] }[] };
+type Order = { cases: { case: string; tickets: { slot: number; needs: EvidenceNeed[] }[] }[] };
 type Props = { data: Shift; l: Label; busy: boolean; submit: (build: () => Promise<ShiftInput>) => void };
 
 function exactKeys(value: object, keys: string[]) {
@@ -36,8 +33,10 @@ function readOrder(data: Shift, raw: string, selections?: string[]): Order {
     for (const item of row.tickets) {
       requireMatch(exactKeys(item, ["slot", "needs"]) && slots.delete(item.slot)
         && Array.isArray(item.needs) && item.needs.length > 0);
-      const prefix = item.slot + "." + data.packets[item.slot - 1]!.entries.length + ".";
-      for (const n of item.needs) requireMatch(exactKeys(n, ["kind", "at"]) && Object.hasOwn(needs, n.kind)
+      const entries = data.packets[item.slot - 1]!.entries;
+      const prefix = item.slot + "." + entries.length + ".";
+      for (const n of item.needs) requireMatch(exactKeys(n, ["kind", "at"]) && Object.hasOwn(needLabels, n.kind)
+        && (n.kind !== "original" || pinPattern.test(entries.at(-1)!.source.original_sha256 ?? ""))
         && Array.isArray(n.at) && n.at.length > 0 && n.at.every(p => p.startsWith(prefix)
           && /^(request|state|receipts|row[1-9][0-9]*|pin|original)$/.test(p.slice(prefix.length))));
     }
@@ -182,9 +181,29 @@ export function ShiftSupplement({ data, l, busy, submit }: Props) {
         {l("核对并生成索取单", "Check and prepare request")}</button>
     </fieldset>}
     {error && <p role="alert">{error}</p>}
-    {output && <div className="sh-outcome" role="status">
-      <ul>{output.order.cases.flatMap(row => row.tickets.flatMap(t => t.needs.map(n =>
-        <li key={row.case + t.slot + n.kind}>{row.case} · {l(needs[n.kind][0], needs[n.kind][1])} · {n.at.join(" / ")}</li>)))}</ul>
+    {output && <div className="sh-outcome sh-order">
+      <p role="status">{l("索取单已核对。展开每条缺件，复制给有权查看材料的保管人。",
+        "Request verified. Open each missing item and copy its instructions for the authorized custodian.")}</p>
+      {output.order.cases.flatMap(row => row.tickets.flatMap(t => t.needs.map(need => {
+        const { request, original_sha256 } = data.packets[t.slot - 1]!.entries.at(-1)!.source;
+        const note = custodianNote({ name: row.case, slot: t.slot, need, domain: request.kind,
+          ticketPin: data.register.tickets[t.slot - 1], originalPin: original_sha256, orderPin: output.pin }, l);
+        return <details key={output.pin + row.case + t.slot + need.kind} data-order-case={row.case}
+          data-need={need.kind} data-contact={note.contact}>
+          <summary>
+            <strong>{row.case} · {note.material}</strong>
+            <span>{l("建议联系", "Suggested contact")} {note.role} · {need.at.join(" / ")}</span>
+          </summary>
+          <CopyVerificationCommand label={l} command={note.text} previewAfterButton
+            copyLabel={l("复制这条补件说明", "Copy this evidence request")}
+            copiedLabel={l("已复制补件说明。", "Evidence request copied.")}
+            unavailableLabel={l("可选中下方文字手动复制。", "Select the text below to copy it manually.")}>
+            <DownloadTicket data={data} slot={t.slot} l={l} />
+          </CopyVerificationCommand>
+        </details>;
+      })))}
+      <p>{l("同一工单涉及多人时，先汇总材料，再由一人沿现有版本追加修订。",
+        "When several custodians hold evidence for one ticket, gather it before one maintainer appends a revision.")}</p>
       <button type="button" data-action="download-evidence-request" onClick={() => download(output.raw, "request", output.pin)}>
         {l("下载索取单", "Download request")}</button>
       <p>SHA-256 <code data-pin="evidence-request">{output.pin}</code></p>
