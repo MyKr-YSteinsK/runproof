@@ -1,6 +1,8 @@
 # RunProof 当前状态
 
-[从源码复现](COMPETITION_REHEARSAL.md#从源码复现) · [阶段报告](STAGE_CLOSEOUT.md) · [RPF-612 rev-1 与交付检查](https://github.com/MyKr-YSteinsK/runproof/issues/501) · [下一阶段](UPGRADE_ROADMAP.md#接下来优先解决什么)
+[从源码复现](COMPETITION_REHEARSAL.md#从源码复现) · [阶段报告](STAGE_CLOSEOUT.md) · [RPF-613 rev-1 与交付检查](https://github.com/MyKr-YSteinsK/runproof/issues/502) · [下一阶段](UPGRADE_ROADMAP.md#接下来优先解决什么)
+
+**两张表可以一起抄错。** [把回执查回原退款](REFUND_ORIGIN.md)时，两组财务表单独核对都通过。对照第 2 笔退款的原件后，能指出其中一组上次第 1 行、本期第 1、2 行都引了第 1 笔的回执。当时读回失败，事后查到正确回执也保留原先的停手决定。整批合成会话和对账结果可在另一目录用普通 Python 重算。
 
 **本期两笔退款都对，仍能查出旧账多了 1 分。** [连续查账](../项目源文件/RUNBOOK.md#连续核对两版退款账本)由 openJiuwen 按工具返回核对原件、请求、限额和版本。缺旧表时先查本期，补回后按两版原行定位变动。用独立的 JavaScript 程序交换两笔同额请求号，合计不变仍能找到两处错配。[普通 Python 复核与外部接入](../../community/openjiuwen/REFUND_REVIEW.md)
 
@@ -53,4 +55,4 @@
 
 ## 当前风险与下一阶段
 
-优先从同一合成业务库追踪一次超时到财务查账，分别核对当时判断与事后证据。现有六格与两版账本是独立实验，不能合并声称同一笔交易。真人首次操作和签发人身份仍需独立证据。RPF-74 的历史反例保留。[下一步与验证办法](UPGRADE_ROADMAP.md#接下来优先解决什么)
+下一步先测交班描述缺少单号、两笔同额时，Agent 能否找到正确原件或问对问题。当前新对照用会话结束后生成的财务表和另给的练习上限。独立财务方的记录、签发人身份及真人首用仍需证据。原六格和两版账本仍为各自独立的实验。RPF-74 的历史反例保留。[下一步与验证办法](UPGRADE_ROADMAP.md#接下来优先解决什么)

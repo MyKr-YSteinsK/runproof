@@ -4,6 +4,7 @@
 
 | 手里有什么 | 从哪里开始 | 核对什么 |
 | --- | --- | --- |
+| 退款超时和事后财务记录 | [从两张表查回原会话](../project/REFUND_ORIGIN.md) | 同额回执来自哪笔退款，事后找到的证据会不会改变当时的停手决定。 |
 | 同一账本的两次导出 | [让 openJiuwen 连续查账](#连续核对两版退款账本) · [只用 Python 或接入自己的导出](../../community/openjiuwen/REFUND_REVIEW.md) | 三条通知有几笔退款，哪张回执变了，原件缺失时还能查什么。 |
 | 上游原件或分开收到的交接包 | [从原件核对两包](../project/SHIFT_HANDOFF.md#从原件核对两包) · [对照漏单和换单](../project/SHIFT_HANDOFF.md#查漏单和跨包冲突) | 先查收件范围，再定位同一请求下互相矛盾的文件和字段。 |
 | 回滚警示和补查记录 | [对照两笔一分钱差额](../project/SHIFT_HANDOFF.md#找出两笔一分钱差额) · [复算下载原件](../project/SHIFT_HANDOFF.md#用命令行核对补查) | 先比引用是否补齐，再看哪些请求仍需人工核对。 |
@@ -222,6 +223,8 @@ if ($LASTEXITCODE -ne 0) { throw '请先核对 SDK 环境' }
 | `finish` | 关闭 SDK，保存整批清单和指纹。 |
 
 A、B、C 均可与 `follow`（按证据）或 `sequence`（固定顺序）组合。只有 `SESSION_SAVED` 才表示正常收尾。中断后保留原目录，不把未结束的批次当成已核验结果，也不向原目录追加。重新演练须换新名字。
+
+要查第 2 笔是否用错了第 1 笔的回执，保留本批 `manifest_sha256`，按[回执归属对照](../project/REFUND_ORIGIN.md#跑一次对照)从 `$scope` 开始。将 `$session` 换成本批的目录，清单指纹换成本批独立保留的值。核对时不要重新运行退款。
 
 **交给接手人**。只复制本批 `manifest.json`、`framework/audit.json` 和整个 `turns/`，保持目录结构。不要打包 SDK 缓存和用户配置。接收目录放到源码根或离线评审包内的 `.local/rpf-463/` 下。通过另一条可信渠道交接 `SESSION_SAVED` 中的 `manifest_sha256`。
 

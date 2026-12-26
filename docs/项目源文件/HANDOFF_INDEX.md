@@ -2,6 +2,14 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 从两张表查回原退款
+
+[RPF-613](https://github.com/MyKr-YSteinsK/runproof/issues/502) · [从新会话开始](../project/REFUND_ORIGIN.md) · [接收方复算](../project/REFUND_ORIGIN.md#换一个目录独立核对)。原会话清单、审计和全部轮次另存。`handoff/link.json` 中的 `decision` 是当时决定，`after_close` 是事后回执，`statements` 是每组调查。`ledger-1/` 和可选的 `ledger-2/` 存原表、登记表、报告和各自的页面。合看时以重新核对过的 `handoff/index.html` 为入口。
+
+本机 `.local/rpf-613/rev-1-20261227/` 下，`native-01/native-verified.json` 记录新会话交接和反例。`external-02/` 是从已有合成材料接收两份独立调查的结果。`recheck-stable-01/results.json` 复核上一阶段的 31 份财务报告。`delivery.json` 登记命令、提交和远端检查。对应的基线在 `.local/rpf-612/rev-1-20261227/link-probe-2/comparison.json`。
+
+运行指南另测一批，`guide-02/acceptance.json` 记录三个步骤及接收方的 23 个文件。第一次启动测试终端时少传了 `PATHEXT`，未产生任何业务轮次，保留了 `guide-01/reconciled.json` 和 `shell-controls/`。`guide-02/first-two.out` 中的终端表格省略了长行末列，`render-rows.out` 用已保存的同一份结果完整输出字段，没有重发退款。
+
 ## 两版退款账本
 
 [连续调查](RUNBOOK.md#连续核对两版退款账本)第 3 轮的 `turn-03/proof/` 含登记表、收到的原件、`report.json` 和 `index.html`。第 4 轮缺旧表，第 5 轮补齐，保留两份报告。补件后 `run.json` 中的 `prior_report_sha256` 指向前一份报告。按[七个文件的复算步骤](../../community/openjiuwen/REFUND_REVIEW.md#交给另一人复算)先核对，再查看网页中的行号和差额。预期指纹要与原件分开保全。

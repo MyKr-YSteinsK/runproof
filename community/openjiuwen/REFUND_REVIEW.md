@@ -4,6 +4,8 @@
 
 上次导出的第 2 行写着 **25.01 元**。本期同一回执出现在第 3 行，金额变成了 **25.00 元**。需要财务确认修改原因。仅看本期，找不到这一分钱的差异。
 
+两版相同也有例外。两张表可能抄了同一个错误的回执号。独立插件只检验交给它的原件。持有 RunProof 会话和单笔登记条件时，可再用[回执归属核对](../../docs/project/REFUND_ORIGIN.md#接收已有的财务记录)对照业务原件。多笔登记表仍按本页核对，不能当作单笔范围使用。
+
 **English quick start.** Run the first command at the project root with Python 3.11 or 3.12. Open `proof/index.html`, choose **English** and compare prior row 2 with current row 3. Exit 2 means review is needed. Change `changed` to `same` and use a new output folder for a clean control. The offline checker uses two local plugin packages. The [interactive openJiuwen session](../../docs/项目源文件/RUNBOOK.md#连续核对两版退款账本) accepts `--language en-US`.
 
 ## 先运行，再改变一个条件

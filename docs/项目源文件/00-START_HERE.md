@@ -4,7 +4,7 @@
 
 ## 先看什么
 
-评审从[源码运行与结果对照](../project/COMPETITION_REHEARSAL.md#从源码复现)开始。查[社区资产与修复](../../community/openjiuwen/ECOSYSTEM.md)，或按[交接索引](HANDOFF_INDEX.md#连续运行与社区工具)定位连续运行和独立核验原件。
+评审从[源码运行与结果对照](../project/COMPETITION_REHEARSAL.md#从源码复现)开始。拿到新会话后，可[核对两张表共同抄错的回执](../project/REFUND_ORIGIN.md)。查[社区资产与修复](../../community/openjiuwen/ECOSYSTEM.md)，或按[交接索引](HANDOFF_INDEX.md#连续运行与社区工具)定位连续运行和独立核验原件。
 
 | 你要做的事 | 从这里开始 | 核对到什么程度 |
 | --- | --- | --- |

@@ -74,3 +74,52 @@ export async function checkRefundLedger(t, { root, scratch, tab, until, runPytho
   t.diagnostic("Refund ledger " + JSON.stringify({ widths, missing: first.calls.length, compared: second.calls.length,
     externalExports: pins.length, network: 0 }));
 }
+
+export async function checkRefundOrigin(t, { scratch, tab, until, runPython }) {
+  const { page, evaluate, events, visit, click } = tab;
+  const entry = runPython(0, "-m", "ci.test_refund_origin", "--browser", join(scratch, "回执归属"));
+  const link = JSON.parse(await readFile(join(entry.folder, "link.json"), "utf8"));
+  const url = pathToFileURL(entry.html).href;
+  const open = async () => {
+    await visit(url);
+    await until("source check", () => evaluate("document.querySelector('h1')?.innerText.includes('第 2 笔的对照表')"));
+  };
+  await open();
+  const widths = [1280, 390, 320];
+  const original = link.after_close.receipt[0];
+  const other = link.statements[1].issues[0].observed[0];
+  assert.notEqual(original, other);
+  const body = () => evaluate("document.body.innerText");
+  const zh = await body();
+  assert.equal(zh.match(/单独核对通过/g)?.length, 2);
+  for (const word of ["回执与原件相符", "与原会话核对有疑点", "上次导出 · 第 1 行", "本期导出 · 第 1, 2 行",
+                      "当时查不到，停手转人工", "退款重试次数 · 0", "不要重复退款", original, other]) {
+    assert.ok(zh.includes(word), word);
+  }
+  await click("aside summary", "原件指纹");
+  for (const hash of [link.decision.manifest_sha256, ...entry.statements.map(s => s.report_sha256)]) {
+    assert.ok((await body()).includes(hash));
+  }
+  for (const width of widths) {
+    await page("Emulation.setDeviceMetricsOverride", { width, height: 860, deviceScaleFactor: 1, mobile: false });
+    for (const caption of ["Manual review", "转人工核对"]) {
+      await evaluate("document.getElementById('english').focus()");
+      for (const type of ["keyDown", "keyUp"]) {
+        await page("Input.dispatchKeyEvent", { type, key: " ", code: "Space", windowsVirtualKeyCode: 32 });
+      }
+      await until(caption, async () => (await body()).includes(caption));
+      assert.ok(await evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth"));
+    }
+  }
+  for (const [number, receipt] of [[1, original], [2, other]]) {
+    if (number === 2) await open();
+    await click("article section:nth-child(" + number + ") a", "查看原行和插件结果");
+    await until("linked ledger " + number, () => evaluate("location.pathname.endsWith('/ledger-" + number
+      + "/index.html') && document.querySelector('h1')?.innerText.includes('两次导出未见差异')"));
+    await evaluate("document.querySelectorAll('details').forEach(item => item.open = true)");
+    assert.ok((await body()).includes(receipt));
+    assert.ok(await evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth"));
+  }
+  assert.deepEqual(events.filter(e => ["ExternalRequest", "Runtime.exceptionThrown"].includes(e.method)), []);
+  t.diagnostic("Refund origin " + JSON.stringify({ widths, exports: 4, conflictingRows: 3, network: 0 }));
+}

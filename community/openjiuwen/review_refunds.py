@@ -77,23 +77,33 @@ def receipt(folder, report, engine):
             "provider_requests": 0, "writes_authorized": False}
 
 
-def publish(raw, pin, out, *, agent=None):
-    case = ledger.load_case(raw, pin)
-    need(not out.exists() and not out.is_symlink(), "OUTPUT_EXISTS")
-    out.mkdir(parents=True, exist_ok=False)
-    # No business conclusion is published if native dispatch or independent replay fails.
-    trace = agent(case, out / "framework") if agent else None
+def evaluate(raw, case, *, invoke=None):
+    """Compare an optional SDK trace with local tool execution before publishing anything."""
+    trace = invoke(case) if invoke is not None else None
     replay = ledger.replay(case)
-    if agent:
+    if invoke is not None:
         need(ledger.encode(trace) == ledger.encode(replay), "NATIVE_REPLAY_MISMATCH")
-    report = ledger.make_report(raw, case, trace if agent else replay)
+    return ledger.make_report(raw, case, trace if trace is not None else replay)
+
+
+def write_proof(folder, raw, report):
+    case = ledger.load_case(raw, report["files"]["register"])
     page = render(case, report)
-    folder = out / "proof"
     folder.mkdir()
     for name, original in raw.items():
         write_new(folder / (name + ".json"), original)
     write_new(folder / "index.html", page)
     write_new(folder / "report.json", ledger.encode(report))
+
+
+def publish(raw, pin, out, *, agent=None):
+    case = ledger.load_case(raw, pin)
+    need(not out.exists() and not out.is_symlink(), "OUTPUT_EXISTS")
+    out.mkdir(parents=True, exist_ok=False)
+    invoke = None if agent is None else lambda prepared: agent(prepared, out / "framework")
+    report = evaluate(raw, case, invoke=invoke)
+    folder = out / "proof"
+    write_proof(folder, raw, report)
     return report, folder, case
 
 

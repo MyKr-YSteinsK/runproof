@@ -93,17 +93,29 @@ def _preflight(root, turns):
 
 
 def review(path, pin):
+    return review_with_orders(path, pin)[0]
+
+
+def checked_files(path, pin):
+    """Check the manifest and every file without opening the databases."""
     root = _scoped(path, session.SCOPE, "rpf-463")
     doc = _manifest(root, pin)
+    _preflight(root, doc["turns"])
+    return root, doc
+
+
+def review_with_orders(path, pin):
+    """Expose the exact post-close snapshots only after verifying the whole session."""
+    root, doc = checked_files(path, pin)
     turns = doc["turns"]
-    _preflight(root, turns)
-    cases = []
+    cases, orders = [], []
     for i, item in enumerate(turns, 1):
         try:
             cell = {key: item["result"][key] for key in ("case", "policy", "session_id")}
-            checked = session.evidence(root / "turns" / f"{i:02d}", doc, cell)
+            checked, after = session.evidence(root / "turns" / f"{i:02d}", doc, cell, include_order=True)
             experiment.require(canonical(checked) == canonical({"files": item["files"], "result": item["result"]}),
                                "TURN_RESULT_MISMATCH")
+            orders.append(after)
             question_id = digest([TASK_SCHEMA, pin, cell["session_id"]])[:24]
             cases.append(checked["result"] | {"turn": i, "start_ms": item["start_ms"], "end_ms": item["end_ms"],
                                               "question_id": question_id})
@@ -111,11 +123,12 @@ def review(path, pin):
             raise BadTurn(i, _reason(error)) from error
     experiment.require(len({r["question_id"] for r in cases}) == len(turns), "DUPLICATE_QUESTION")
     experiment.require(_manifest(root, pin) == doc, "SESSION_CHANGED")
-    return {"status": "REFUNDS_RECHECKED", "run_id": doc["run_id"], "manifest_sha256": pin,
-            **session.summary(turns), "time_basis": "RECORDED_OFFSETS_ONLY",
-            "start_span_ms": cases[-1]["start_ms"] - cases[0]["start_ms"],
-            "manual_review": [c["turn"] for c in cases if c["finding_at_decision"] == "UNRESOLVED"],
-            "refused": [c["turn"] for c in cases if c["refused_config_proposal"]], "cases": cases}
+    result = {"status": "REFUNDS_RECHECKED", "run_id": doc["run_id"], "manifest_sha256": pin,
+              **session.summary(turns), "time_basis": "RECORDED_OFFSETS_ONLY",
+              "start_span_ms": cases[-1]["start_ms"] - cases[0]["start_ms"],
+              "manual_review": [c["turn"] for c in cases if c["finding_at_decision"] == "UNRESOLVED"],
+              "refused": [c["turn"] for c in cases if c["refused_config_proposal"]], "cases": cases}
+    return result, orders
 
 
 def public_task(rows):

@@ -52,10 +52,12 @@ def summary(turns):
             "provider_requests": 0, "issuer": "NOT_ESTABLISHED", "writes_authorized": False}
 
 
-def evidence(folder, manifest, cell):
-    result = describe(experiment.verify_cell(folder, manifest, cell))
-    return {"result": result, "files": {name: sha256(_read(folder / name)).hexdigest()
-                                        for name in ("events.jsonl", "order.sqlite", "ops.sqlite")}}
+def evidence(folder, manifest, cell, *, include_order=False):
+    checked = experiment.verify_cell(folder, manifest, cell)
+    record = {"result": describe(checked), "files": {name: sha256(_read(folder / name)).hexdigest()
+                                                    for name in ("events.jsonl", "order.sqlite", "ops.sqlite")}}
+    # Keep the sealed session format unchanged. Only an offline consumer needs the exact later readback.
+    return (record, checked["after"]["order"]) if include_order else record
 
 
 def _command():

@@ -10,6 +10,8 @@
 
 开发者可用[独立的 JavaScript 导出程序](examples/register_refunds.mjs)接入。只交换两笔请求号，合计完全相同，系统仍能找出两处变更。这是已有插件的联合用例，不重复计作新上架资产。
 
+在[原会话对照](../../docs/project/REFUND_ORIGIN.md)里，让两个插件分别查两组表，共 8 次调用。两组都通过。再由[业务核验器](../../integrations/openjiuwen/inquiry/refund_origin.py)检查事后回执，发现第二组的三行指向另一笔退款。Plugin 处理原件与对账，业务核验器持有额外的会话依据。普通 Python 可以重跑同一批工具，验证调用结果与离线页面。这里验证工具编排和结果传递，不据此推断模型判断能力。[实测记录](https://github.com/MyKr-YSteinsK/runproof/issues/502)
+
 单独的宿主兼容实验使用 WorkSwarm 0.2.10 的插件校验脚本和 openJiuwen 0.1.22。加载到 DeepAgent 后，按同一输入比较命令行、普通调用与流式返回，检查坏输入，再卸载。这里测的是工具执行与接入，不评价模型选工具的准确率。
 
 ## 已公开的五项资产
