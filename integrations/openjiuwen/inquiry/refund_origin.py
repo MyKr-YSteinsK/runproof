@@ -105,12 +105,24 @@ def locate(folder, pin, *, amount_minor=None, currency=None, order=None, **refer
 def identify(folder, pin, turn, cap_minor, *, ledger_id=None, window=None, **reference):
     if turn is not None:
         need(type(turn) is int and 1 <= turn <= 36, "TURN_RANGE")
+    check_scope(cap_minor, ledger_id, window)
+    verified = batch(folder, pin)
+    turn = verified.select(folder, turn=turn, **reference)
+    return from_batch(verified, turn, cap_minor, ledger_id, window)
+
+
+def check_scope(cap_minor, ledger_id, window):
     need(type(cap_minor) is int and 1 <= cap_minor <= 10**12, "CAP_RANGE")
     need((ledger_id is None) == (window is None), "SCOPE_PAIR")
     if ledger_id is not None:
         ledger.labels(ledger_id, window)
-    verified = batch(folder, pin)
-    turn = verified.select(folder, turn=turn, **reference)
+
+
+def from_batch(verified, turn, cap_minor, ledger_id=None, window=None):
+    """Use a verified session without reopening the evidence for every finance submission."""
+    check_scope(cap_minor, ledger_id, window)
+    need(type(turn) is int and turn in verified.requests, "TURN_RANGE")
+    pin = verified.review["manifest_sha256"]
     row = verified.review["cases"][turn - 1]
     decision = {key: row[key] for key in ("turn", "events_sha256", "finding_at_decision", "readback_at_decision",
                                           "proposal", "controller_verdict", "refused_config_proposal",

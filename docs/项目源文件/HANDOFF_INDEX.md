@@ -2,6 +2,19 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 整场退款交接
+
+[RPF-615](https://github.com/MyKr-YSteinsK/runproof/issues/504) · [三笔交接](../project/REFUND_BATCH.md) · [独立复算](../project/REFUND_BATCH.md#换人复算整批)。保留会话原件与清单指纹、独立取得的核对条件、每笔的工单与登记表和报告指纹、整批指纹。`handoff/batch.json` 按原请求列出结果，`turn-02/` 是原会话第 2 笔。未收到的请求没有子目录。接收时核对整份 `handoff` 后再打开总览。
+
+本机 `.local/rpf-615/rev-1-20261227/` 下有以下记录。
+
+| 文件 | 可核对的事实 |
+| --- | --- |
+| `native-01/results.json` · `frozen-check/result.json` | 5 批实际调用、原单兼容、拒绝记录及最终代码复算。 |
+| `guide-01/verified.json` · `guide-01/output-check.json` | 手册命令、额外一批实际调用和收件端的可见输出。`guide-01/receiver/.local/delivered/index.html` 是三笔接手页。 |
+| `complete-02/result.json` · `complete-02/handoff.json` | 31 笔全部收件的普通 Python 对照。`complete-02/receiver/.local/received/index.html` 是全量接手页。 |
+| `delivery.json` | 交付提交、两项检查和同次制品。 |
+
 ## 从两张表查回原退款
 
 [RPF-614](https://github.com/MyKr-YSteinsK/runproof/issues/503) · [原工单接手](../project/REFUND_ORIGIN.md#不记得第几笔时怎么接手) · [登记两份原表](../../community/openjiuwen/REFUND_REVIEW.md#由已有的导出程序登记原件)。分别保管会话清单、原工单、登记表的指纹。复算单份交接还要保留归属记录和财务报告的指纹。`.local/rpf-614/rev-1-20261227/` 下，`native-01/lookup.json` 记录 31 笔的逐笔定位，`native-01/results.json` 汇总 7 组对照，`native-01/receiver/.local/disputed/handoff/index.html` 可查看错用的三行。`guide-01/verified.json` 对应文档演练，`delivery.json` 记录提交和检查。

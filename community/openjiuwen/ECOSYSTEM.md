@@ -12,6 +12,8 @@
 
 在[原会话对照](../../docs/project/REFUND_ORIGIN.md)里，让两个插件分别查两组表，共 8 次调用。两组都通过。再由[业务核验器](../../integrations/openjiuwen/inquiry/refund_origin.py)检查事后回执，发现第二组的三行指向另一笔退款。Plugin 处理原件与对账，业务核验器持有额外的会话依据。普通 Python 可以重跑同一批工具，验证调用结果与离线页面。这里验证工具编排和结果传递，不据此推断模型判断能力。[实测记录](https://github.com/MyKr-YSteinsK/runproof/issues/502)
 
+[整批接手](../../docs/project/REFUND_BATCH.md)在一个进程中复用环境。每组财务输入新建 Agent 和独立会话，插件只取得本笔参数。交班人即使倒序交件，接收人也能按原工单逐一核对。五批实际运行的 12 组材料共调用工具 44 次。另一组[全量对照](../../docs/project/STAGE_CLOSEOUT.md#收齐材料后还有哪些退款需要查)由 Node.js 登记 31 份合成输入，普通 Python 直接调用同一套插件，按原行复算。两种宿主使用相同的插件包。
+
 单独的宿主兼容实验使用 WorkSwarm 0.2.10 的插件校验脚本和 openJiuwen 0.1.22。加载到 DeepAgent 后，按同一输入比较命令行、普通调用与流式返回，检查坏输入，再卸载。这里测的是工具执行与接入，不评价模型选工具的准确率。
 
 ## 已公开的五项资产

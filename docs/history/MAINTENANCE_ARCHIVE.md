@@ -1,5 +1,7 @@
 # RunProof 维护归档
 
+2026-12-27 · [RPF-614 原工单接手](https://github.com/MyKr-YSteinsK/runproof/commit/960094e2deea4bea044c99076e94b8022bf7c662)。按发起人的独立依据区分 31 笔同额退款，7 组原表实调 24 次，异目录复核 47 个文件。[产品检查 1,640 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52003295568/job/160788355423) · [Canonical 覆盖 987 项，缺 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52003295554/job/160788355804)。
+
 2026-12-27 · [RPF-613 回执归属](https://github.com/MyKr-YSteinsK/runproof/commit/70575a68b29b512ed03a82e34cc57756f5a36526)。同额对照中，两份财务记录核对通过，原会话揭示三行错用。另一个目录复核 11 个会话原件和 12 个交接文件。[产品检查 1,631 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51999270464/job/160775392900) · [Canonical 覆盖 987 项，缺 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51999270535/job/160775393626)。
 
 2026-12-27 · [RPF-612 两版退款账本](https://github.com/MyKr-YSteinsK/runproof/commit/5b36ae5fb815f7e8fbd9d4d71feb406063986324)。连续 31 轮查账，重放 114 次插件调用。重复通知和跨版变更保留原行。[产品检查 1,612 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51994524669/job/160760194443) · [Canonical 覆盖 987 项，缺 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51994524718/job/160760195184)。

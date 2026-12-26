@@ -1,6 +1,8 @@
 # RunProof 当前状态
 
-[从源码复现](COMPETITION_REHEARSAL.md#从源码复现) · [阶段报告](STAGE_CLOSEOUT.md) · [RPF-614 rev-1 与交付检查](https://github.com/MyKr-YSteinsK/runproof/issues/503) · [下一阶段](UPGRADE_ROADMAP.md#接下来优先解决什么)
+[从源码复现](COMPETITION_REHEARSAL.md#从源码复现) · [阶段报告](STAGE_CLOSEOUT.md) · [RPF-615 rev-1 与交付检查](https://github.com/MyKr-YSteinsK/runproof/issues/504) · [下一阶段](UPGRADE_ROADMAP.md#接下来优先解决什么)
+
+**三笔退款交来两份材料，哪笔漏了？** [整批接手](REFUND_BATCH.md)从原会话列全请求，区分未见差异、需复查和未收到。点开疑点可直达财务原行。[31 笔全部交齐的对照](STAGE_CLOSEOUT.md#收齐材料后还有哪些退款需要查)仍保留 20 笔待办，工单重复登记不能充数。
 
 **31 笔都是 25 元，先确定要查哪一笔。** [接收原工单](REFUND_ORIGIN.md#不记得第几笔时怎么接手)可以直接核对登记表和两次导出。单靠金额会提示补问。错拿另一笔工单会在加载插件前停止。两张表一起写错回执时，能指出旧表第 1 行、本期第 1、2 行属于哪一笔。事后找到回执仍保留当时的停手决定。[七组合成对照](STAGE_CLOSEOUT.md#从原工单确定要查哪笔退款)实调工具 24 次，另一目录用普通 Python 复核 47 个文件。
 

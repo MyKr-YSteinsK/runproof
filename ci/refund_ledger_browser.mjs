@@ -155,3 +155,56 @@ export async function checkRefundOrigin(t, { root, scratch, tab, until, runPytho
   assert.deepEqual(events.filter(e => ["ExternalRequest", "Runtime.exceptionThrown"].includes(e.method)), []);
   t.diagnostic("Refund origin " + JSON.stringify({ widths, exports: 4, conflictingRows: 3, network: 0 }));
 }
+
+export async function checkRefundBatch(t, { scratch, tab, until, runPython }) {
+  const { page, evaluate, events, visit, click } = tab;
+  const entry = runPython(0, "-m", "ci.test_refund_batch", "--browser", join(scratch, "批量接手"));
+  const widths = [1280, 390, 320];
+  const body = () => evaluate("document.body.innerText");
+  const visible = () => evaluate("[...document.querySelectorAll('.entry')].filter(r=>r.getClientRects().length)"
+    + ".map(r=>r.classList[1])");
+  await visit(pathToFileURL(entry.html).href);
+  await until("batch loaded", () => evaluate("document.querySelector('h1')?.innerText.includes('3 笔退款')"));
+  const all = ["clear", "review", "missing"];
+  assert.deepEqual(await visible(), all);
+  assert.equal(await evaluate("document.querySelectorAll('.entry.missing a').length"), 0);
+  for (const word of ["已收 2 笔", "当时查不到，停手转人工", "表中引用了第 1 笔的回执", "本笔未调用对账工具"]) {
+    assert.ok((await body()).includes(word), word);
+  }
+  await click(".filters label", "需复查 1");
+  assert.deepEqual(await visible(), ["review"]);
+  await page("Emulation.setEmulatedMedia", { media: "print" });
+  assert.deepEqual(await visible(), all);
+  await page("Emulation.setEmulatedMedia", { media: "screen" });
+  await evaluate("document.getElementById('review').focus()");
+  for (const type of ["keyDown", "keyUp"]) {
+    await page("Input.dispatchKeyEvent", { type, key: "ArrowRight", code: "ArrowRight", windowsVirtualKeyCode: 39 });
+  }
+  assert.deepEqual(await visible(), ["missing"]);
+  await click(".filters label", "未见差异 1");
+  assert.deepEqual(await visible(), ["clear"]);
+  await click(".filters label", "全部 3");
+  await click("aside summary", "核对指纹");
+  for (const width of widths) {
+    await page("Emulation.setDeviceMetricsOverride", { width, height: 860, deviceScaleFactor: 1, mobile: false });
+    for (const caption of ["English", "简体中文"]) {
+      await click("header label", caption);
+      const text = await body();
+      assert.ok(text.includes(caption === "English" ? "Records received for 2 of 3 refunds" : "3 笔退款"));
+      assert.ok(text.includes(caption === "English" ? "Receipt from another turn (1)." : "表中引用了第 1 笔的回执"));
+      assert.ok(await evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth"));
+      assert.deepEqual(await visible(), all);
+    }
+  }
+  await click(".filters label", "需复查 1");
+  await click(".entry.review a", "查看第 2 笔的回执归属 →");
+  await until("second refund", () => evaluate("location.pathname.endsWith('/turn-02/index.html') && "
+    + "document.querySelector('h1')?.innerText.includes('财务记录仍需核对')"));
+  for (const word of ["上次导出 · 第 1 行", "本期导出 · 第 1, 2 行"]) assert.ok((await body()).includes(word));
+  await click("article section a", "查看原行和插件结果");
+  await until("original export", () => evaluate("location.pathname.endsWith('/turn-02/ledger-1/index.html') && "
+    + "document.querySelector('h1')?.innerText.includes('两次导出未见差异')"));
+  assert.deepEqual(events.filter(e => ["ExternalRequest", "Runtime.exceptionThrown"].includes(e.method)), []);
+  const { received, review, missing, clear } = entry.counts;
+  t.diagnostic("Refund batch " + JSON.stringify({ widths, received, review, missing, clear, network: 0 }));
+}
