@@ -1,5 +1,7 @@
 # RunProof 维护归档
 
+2026-12-27 · [RPF-613 回执归属](https://github.com/MyKr-YSteinsK/runproof/commit/70575a68b29b512ed03a82e34cc57756f5a36526)。同额对照中，两份财务记录核对通过，原会话揭示三行错用。另一个目录复核 11 个会话原件和 12 个交接文件。[产品检查 1,631 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51999270464/job/160775392900) · [Canonical 覆盖 987 项，缺 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51999270535/job/160775393626)。
+
 2026-12-27 · [RPF-612 两版退款账本](https://github.com/MyKr-YSteinsK/runproof/commit/5b36ae5fb815f7e8fbd9d4d71feb406063986324)。连续 31 轮查账，重放 114 次插件调用。重复通知和跨版变更保留原行。[产品检查 1,612 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51994524669/job/160760194443) · [Canonical 覆盖 987 项，缺 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51994524718/job/160760195184)。
 
 2026-12-27 · [库存站点取证条件复核](https://github.com/MyKr-YSteinsK/runproof/commit/02e14b3650c7ee3f86bc243447e9a6aac045e3dd)。按公开资料和隔离样例区分缺行、已释放和回滚。真实站点仍待单独验证。[产品检查 1,588 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51987021920/job/160736322374) · [Canonical 覆盖 987 项，缺 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51987021975/job/160736322546)。

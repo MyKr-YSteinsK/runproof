@@ -38,6 +38,59 @@ $result.html
 
 要逐笔交互，按[连续处理合成退款](../项目源文件/RUNBOOK.md#连续处理合成退款)创建同样顺序的会话。已有原件时，从独立取得的清单指纹、目标序号和练习上限组装 `$scope`。复算时可以将 `--sdk-python $sdkPy` 换成 `--portable`，只运行本机插件命令，无需再创建业务会话。
 
+## 不记得第几笔时怎么接手
+
+同事只说“那笔 25 元”。先用上面的 `$session` 和 `$saved` 演练。接收真实材料时，清单指纹要向会话保管人单独取得。金额用分表示。
+
+```powershell
+$batch = @('--session', $session, '--expect-manifest-sha256', $saved.manifest_sha256)
+$clue = & $py -E -S -B -X utf8 -m demo.refund_origin locate @batch --amount-minor 2500 --currency CNY
+if ($LASTEXITCODE -ne 2) { throw "请核对查询条件。$clue" }
+$clue | ConvertFrom-Json | Format-List candidate_count, question
+```
+
+这批有三笔。`REFERENCE_REQUIRED` 表示还要问发起人，尚未查账。就算金额只匹配一笔也不会猜。没有匹配时先问清批次、币种和金额。表里的回执正是要查的内容，不能拿它决定查哪笔。
+
+**由发起人准备工单。** 这里用原会话模拟发起人，明确指定第 2 笔。已有原工单的接收人跳过这段，独立取得 `ticket.json` 和发起人登记的 `ticket_sha256`。
+
+```powershell
+$issued = & $py -E -S -B -X utf8 -m demo.investigate refund --session $session $saved.manifest_sha256 --turn 2 --out .local/original-request
+if ($LASTEXITCODE -ne 2) { throw "第 2 笔当时应当停手。$issued" }
+$ticketPath = '.local/original-request/ticket.json'
+$ticketPin = ($issued | ConvertFrom-Json).ticket_sha256
+```
+
+**接收人从工单定位。** 工单指纹核对后，程序还会用原会话重建当时的记录。也可把 `$identity` 换成 `@('--request-id', $request)` 或 `@('--events-sha256', $eventsPin)`，使用发起人保留的请求代号或事发时的事件文件指纹。每次只选一种。不要从待查财务表反推这些值。
+
+```powershell
+$identity = @('--ticket', $ticketPath, $ticketPin)
+$found = & $py -E -S -B -X utf8 -m demo.refund_origin locate @batch @identity --amount-minor 2500 --currency CNY
+if ($LASTEXITCODE -ne 0) { throw "尚未定位。$found" }
+$found | ConvertFrom-Json | Select-Object status, turn
+```
+
+**直接检查财务原表。** 练习用前面生成的第二组，仅取登记表和两份导出，登记指纹从自己刚生成的归属记录获取。外部接入时让财务保管人另外提供登记指纹。已约定账本和账期时给 `$check` 加上 `--ledger` 和 `--window` 两项。上限按独立约定提供。
+
+```powershell
+$raw = '.local/finance-input'
+New-Item -ItemType Directory -Path $raw -ErrorAction Stop | Out-Null
+foreach ($file in 'register.json', 'previous.json', 'current.json') {
+    Copy-Item -LiteralPath (Join-Path $result.folder "ledger-2/$file") -Destination $raw -ErrorAction Stop
+}
+$comparison = Get-Content -LiteralPath (Join-Path $result.folder 'link.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+$registerPin = $comparison.statements[1].files.register
+$check = $batch + $identity + @('--cap-minor', '2500')
+$record = & $py -E -S -B -X utf8 -m demo.refund_origin inspect @check --source $raw --expect-register-sha256 $registerPin --sdk-python $sdkPy --out .local/from-exports
+if ($LASTEXITCODE -ne 2) { throw "预期查出错用回执。$record" }
+$direct = $record | ConvertFrom-Json
+$direct.calls
+$direct.html
+$direct.link_sha256
+$direct.statements[0].report_sha256
+```
+
+应定位第 2 笔，查出第 1 笔的回执被用在三行。`inspect` 会先检查登记范围，选错工单时不启动 SDK。缺本期表只调用缺件工具，缺旧表仍核对本期的归属和上限。要在普通 Python 上复算，可把 `--sdk-python $sdkPy` 换成 `--portable`，改用新的输出目录。保留最后两个指纹，交给下一班独立核对。
+
 ## 接收已有的财务记录
 
 已经有[两版退款账本调查](../../community/openjiuwen/REFUND_REVIEW.md)的 `proof` 目录时，用 `receive`。先核实这份调查是为当前请求准备的。可以在上面的演练中把 `ledger-2` 当作收到的材料，单独检查它。
@@ -66,8 +119,15 @@ $received = @('--session', '.local/rpf-463/received', '--expect-manifest-sha256'
 & $py -E -S -B -X utf8 -m demo.refund_origin verify @received --folder .local/handoff --expect-link-sha256 $link
 ```
 
-以上命令核对 `compare` 的两组模拟输入。核对 `receive` 的单组交接时，还必须给出 `--expect-report-sha256` 和独立取得的原财务报告指纹。若使用了约定账本和账期，补上同一对参数。核验器会重读整批业务原件，重跑财务插件，并重建归属结果和各层页面。
+以上命令核对 `compare` 的两组模拟输入。核对 `inspect` 或 `receive` 的单组交接时，还必须给出 `--expect-report-sha256` 和独立取得的原财务报告指纹。若使用了约定账本和账期，补上同一对参数。可用上面的 `$identity` 代替 `'--turn', '2'`。核验器会重读整批业务原件，重跑财务插件，并重建归属结果和各层页面。
 
-- 退出 **2** 表示核验完成且需要人工核对。示例应有 `original_hold=true`，两组 `ledger_review=false`。只有第二组出现 `OTHER_TURN`，`belongs_to_turn` 为 1。保留原件，向财务核实标出的行。
-- 退出 **0** 时，`CHECKED` 表示登记范围内未发现待查项。`TERMS_ONLY` 只提供登记条件。两者均不批准业务写入。
+在上面的工单练习中，先在原目录试一次单组复算。换机后把 `$check` 里的会话和工单路径改为实际接收位置，报告目录与两项指纹换成接收方独立确认的值。
+
+```powershell
+$reportPin = $direct.statements[0].report_sha256
+& $py -E -S -B -X utf8 -m demo.refund_origin verify @check --folder $direct.folder --expect-link-sha256 $direct.link_sha256 --expect-report-sha256 $reportPin
+```
+
+- 退出 **2** 时先看状态。`REFERENCE_REQUIRED` 需要先问清目标。`REVIEW_REQUIRED` 表示核验完成且需要人工核对。对照组的 `original_hold=true`，两组 `ledger_review=false`。只有第二组出现 `OTHER_TURN`，`belongs_to_turn` 为 1。只接收第二组时也应指向第 1 笔。
+- 退出 **0** 时，`LOCATED` 只确认目标，`TERMS_ONLY` 只提供登记条件，`CHECKED` 表示登记范围内未发现待查项。没有一种状态批准业务写入。
 - 退出 **3** 表示无法确认材料或运行有误。先检查序号、指纹、账期和目录。缺会话原件请向会话保管人索取。SDK 报错时保留现场，不会自动改用另一种运行方式。

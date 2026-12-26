@@ -4,6 +4,7 @@ from pathlib import Path
 import json
 import re
 import subprocess
+import sys
 
 from community.openjiuwen import refund_ledger as ledger, review_refunds as finance
 from demo import verify_refunds
@@ -20,23 +21,39 @@ def arguments():
     parser = finance.Parser(description=__doc__, allow_abbrev=False)
     modes = parser.add_subparsers(dest="mode", required=True)
     for mode, label in (
+        ("locate", "check a clue or request an independent reference before choosing a refund"),
         ("terms", "show the expected finance scope and request without revealing the later receipt"),
         ("compare", "try the correct and the wrong receipt on the same request"),
+        ("inspect", "check raw finance exports against the original request before running the tools"),
         ("receive", "compare a separately received finance proof with a verified turn"),
         ("verify", "rebuild a received handoff from both sets of originals without the SDK"),
     ):
         p = modes.add_parser(mode, help=label, allow_abbrev=False)
         p.add_argument("--session", action=finance.Once, type=Path, required=True)
         p.add_argument("--expect-manifest-sha256", action=finance.Once, required=True)
-        p.add_argument("--turn", action=finance.Once, type=int, required=True, help="1-based session position")
+        selector = p.add_mutually_exclusive_group(required=mode != "locate")
+        selector.add_argument("--request-id", action=finance.Once, help="request alias from the initiator")
+        selector.add_argument("--events-sha256", action=finance.Once, help="independent digest of the original turn events")
+        selector.add_argument("--ticket", action=finance.Once, nargs=2, metavar=("FILE", "SHA256"),
+                              help="original decision-time refund ticket and its independently kept digest")
+        if mode == "locate":
+            p.add_argument("--amount-minor", type=int, action=finance.Once)
+            p.add_argument("--currency", action=finance.Once)
+            p.add_argument("--order", action=finance.Once)
+            continue
+        selector.add_argument("--turn", action=finance.Once, type=int, help="known 1-based session position")
         p.add_argument("--cap-minor", action=finance.Once, type=int, required=True,
                        help="independently chosen exercise threshold in fen")
         p.add_argument("--ledger", action=finance.Once, help="separately registered ledger, requires --window")
         p.add_argument("--window", action=finance.Once, help="separately registered period, requires --ledger")
-        if mode in ("compare", "receive"):
+        if mode in ("compare", "inspect", "receive"):
             p.add_argument("--out", action=finance.Once, type=Path, required=True)
         if mode == "compare":
             p.add_argument("--other-turn", action=finance.Once, type=int, required=True)
+        if mode == "inspect":
+            p.add_argument("--source", action=finance.Once, type=Path, required=True)
+            p.add_argument("--expect-register-sha256", action=finance.Once, required=True)
+        if mode in ("compare", "inspect"):
             engine = p.add_mutually_exclusive_group(required=True)
             engine.add_argument("--sdk-python", type=Path, action=finance.Once)
             engine.add_argument("--portable", action="count", default=0, help="use only standalone plugin commands")
@@ -51,10 +68,15 @@ def arguments():
     return parser
 
 
-def read_proof(folder, pin):
+def finance_folder(folder):
     finance.check_folder(_plain(folder))
     for entry in folder.iterdir():
         _plain(entry)
+    return folder
+
+
+def read_proof(folder, pin):
+    finance_folder(folder)
     return finance.verified(folder, pin)
 
 
@@ -90,10 +112,19 @@ def save(folder, check, proofs):
     finance.write_new(folder / "link.json", ledger.encode(check))
 
 
+def check_originals(args):
+    verify_refunds.checked_files(args.session, args.expect_manifest_sha256)
+    if args.ticket:
+        path, expected = args.ticket
+        need(ledger.digest(read(_plain(Path(path)))) == expected, "TICKET_CHANGED")
+
+
 def create(args, selected):
     sources = [args.session]
     if args.mode == "receive":
         sources.append(args.proof)
+    elif args.mode == "inspect":
+        sources.append(args.source)
     target = _plain(args.out.absolute())
     need(not target.exists(), "OUTPUT_EXISTS")
     need(not any(target.resolve().is_relative_to(src.resolve()) for src in sources), "OUTPUT_INSIDE_INPUT")
@@ -103,35 +134,53 @@ def create(args, selected):
         check = origin.reconcile(selected, proofs)
         target.mkdir(parents=True)
     else:
-        inputs = origin.controls(selected, args.other_turn)
+        if args.mode == "inspect":
+            raw = finance.folder_bytes(finance_folder(args.source))
+            case = ledger.load_case(raw, args.expect_register_sha256)
+            # Bind the independent business request before starting the SDK or disclosing any rows.
+            origin.check_terms(selected, case)
+            inputs = [(raw, case)]
+        else:
+            inputs = [(raw, ledger.load_case(raw, ledger.digest(raw["register"])))
+                      for raw in origin.controls(selected, args.other_turn)]
         target.mkdir(parents=True)
         sdk = not args.portable
         context = native.session(args.sdk_python, target / "framework") if sdk else nullcontext()
         proofs = []
         with context as bridge:
             invoke = (lambda case: native.run_session(bridge, case)) if sdk else None
-            for raw in inputs:
-                case = ledger.load_case(raw, ledger.digest(raw["register"]))
+            for raw, case in inputs:
                 proofs.append((raw, finance.evaluate(raw, case, invoke=invoke)))
-        check = origin.reconcile(selected, proofs, control_turn=args.other_turn)
+        check = origin.reconcile(selected, proofs, control_turn=getattr(args, "other_turn", None))
+        if args.mode == "inspect":
+            need(finance.folder_bytes(finance_folder(args.source)) == proofs[0][0], "EXPORT_CHANGED")
     folder = target / "handoff"
     # The SDK can take time to start. Refuse to hand off if an original changed in the meantime.
-    verify_refunds.checked_files(args.session, args.expect_manifest_sha256)
+    check_originals(args)
     save(folder, check, proofs)
     return folder, check, native.ENGINE if sdk else finance.PORTABLE
 
 
 def run(args):
     need(getattr(args, "portable", 0) <= 1, "REPEATED_PORTABLE")
+    reference = {"request_id": args.request_id, "events_sha256": args.events_sha256}
+    if args.ticket:
+        reference["original_ticket"] = (_plain(Path(args.ticket[0])), args.ticket[1])
+    if args.mode == "locate":
+        result = origin.locate(args.session, args.expect_manifest_sha256, amount_minor=args.amount_minor,
+                               currency=args.currency, order=args.order, **reference)
+        check_originals(args)
+        return result | {"provider_requests": 0, "writes_authorized": False}
     selected = origin.identify(args.session, args.expect_manifest_sha256, args.turn, args.cap_minor,
-                               ledger_id=args.ledger, window=args.window)
+                               ledger_id=args.ledger, window=args.window, **reference)
     if args.mode == "terms":
+        check_originals(args)
         return {"status": "TERMS_ONLY", "terms": selected.terms, "provider_requests": 0,
                 "cap_source": "OPERATOR_EXERCISE_INPUT", "writes_authorized": False}
     if args.mode == "verify":
         folder, engine = args.folder, finance.PORTABLE
         check = verify(folder, args.expect_link_sha256, selected, args.expect_report_sha256)
-        verify_refunds.checked_files(args.session, args.expect_manifest_sha256)
+        check_originals(args)
     else:
         folder, check, engine = create(args, selected)
     result = {"status": "REVIEW_REQUIRED" if check["review"] else "CHECKED", "engine": engine,
@@ -142,6 +191,10 @@ def run(args):
                               "ledger_holds": s["ledger_holds"], "history_block": s["history_block"],
                               "review": s["review"], "issues": s["issues"]} for s in check["statements"]],
               "provider_requests": 0, "writes_authorized": False}
+    if args.ticket:
+        result["ticket_sha256"] = args.ticket[1]
+    if args.mode == "inspect":
+        result["calls"] = check["statements"][0]["calls"]
     if args.mode != "verify":
         finance.write_new(args.out / "run.json", ledger.encode(result))
     return result
@@ -156,8 +209,10 @@ def main(argv=None):
     except (*verify_refunds.ERRORS, subprocess.SubprocessError) as exc:
         reason = str(exc) if type(exc) is ValueError and re.fullmatch("[A-Z_]{2,60}", str(exc)) else "CHECK_INPUT_OR_RUN"
         result = {"status": "INVALID", "reason": reason, "writes_authorized": False}
-    print(json.dumps(result, sort_keys=True, ensure_ascii=True))
-    return {"INVALID": 3, "REVIEW_REQUIRED": 2, "CHECKED": 0, "TERMS_ONLY": 0}[result["status"]]
+    unicode_question = "question" in result and getattr(sys.stdout, "encoding", None) in (None, "utf-8", "utf8")
+    print(json.dumps(result, sort_keys=True, ensure_ascii=not unicode_question))
+    return {"INVALID": 3, "REVIEW_REQUIRED": 2, "REFERENCE_REQUIRED": 2,
+            "CHECKED": 0, "TERMS_ONLY": 0, "LOCATED": 0}[result["status"]]
 
 
 if __name__ == "__main__":

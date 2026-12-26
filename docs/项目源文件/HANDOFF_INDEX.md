@@ -4,6 +4,8 @@
 
 ## 从两张表查回原退款
 
+[RPF-614](https://github.com/MyKr-YSteinsK/runproof/issues/503) · [原工单接手](../project/REFUND_ORIGIN.md#不记得第几笔时怎么接手) · [登记两份原表](../../community/openjiuwen/REFUND_REVIEW.md#由已有的导出程序登记原件)。分别保管会话清单、原工单、登记表的指纹。复算单份交接还要保留归属记录和财务报告的指纹。`.local/rpf-614/rev-1-20261227/` 下，`native-01/lookup.json` 记录 31 笔的逐笔定位，`native-01/results.json` 汇总 7 组对照，`native-01/receiver/.local/disputed/handoff/index.html` 可查看错用的三行。`guide-01/verified.json` 对应文档演练，`delivery.json` 记录提交和检查。
+
 [RPF-613](https://github.com/MyKr-YSteinsK/runproof/issues/502) · [从新会话开始](../project/REFUND_ORIGIN.md) · [接收方复算](../project/REFUND_ORIGIN.md#换一个目录独立核对)。原会话清单、审计和全部轮次另存。`handoff/link.json` 中的 `decision` 是当时决定，`after_close` 是事后回执，`statements` 是每组调查。`ledger-1/` 和可选的 `ledger-2/` 存原表、登记表、报告和各自的页面。合看时以重新核对过的 `handoff/index.html` 为入口。
 
 本机 `.local/rpf-613/rev-1-20261227/` 下，`native-01/native-verified.json` 记录新会话交接和反例。`external-02/` 是从已有合成材料接收两份独立调查的结果。`recheck-stable-01/results.json` 复核上一阶段的 31 份财务报告。`delivery.json` 登记命令、提交和远端检查。对应的基线在 `.local/rpf-612/rev-1-20261227/link-probe-2/comparison.json`。

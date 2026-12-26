@@ -13,16 +13,17 @@ def alias(prefix, value):
 
 
 def refund(folder, manifest_pin, turn):
-    return _refund_turn(folder, verify_refunds.review(folder, manifest_pin), turn)
+    return project_refund(folder, verify_refunds.review(folder, manifest_pin), turn)
 
 
 def refund_session(folder, manifest_pin):
     """Verify the sealed session once. Each subsequent event read must still match its verified bytes."""
     result = verify_refunds.review(folder, manifest_pin)
-    return [_refund_turn(folder, result, n) for n in range(1, len(result["cases"]) + 1)]
+    return [project_refund(folder, result, n) for n in range(1, len(result["cases"]) + 1)]
 
 
-def _refund_turn(folder, result, turn):
+def project_refund(folder, result, turn):
+    """Project decision-time facts from a verified review, checking event bytes again."""
     manifest_pin = result["manifest_sha256"]
     need(type(turn) is int and 1 <= turn <= len(result["cases"]), "TURN_RANGE")
     row = result["cases"][turn - 1]

@@ -66,6 +66,30 @@ foreach ($mode in 'aligned', 'swapped') {
 & $py -E -S -B -X utf8 -m demo.refund_ledger inspect --sdk-python $sdkPy --source $inputDoc.source --expect-register-sha256 $inputDoc.register_sha256 --out .local/refund-partner/sdk-result
 ```
 
+### 由已有的导出程序登记原件
+
+在自己的 Node.js 程序里导入 `registerRefunds`，把导出时拿到的两个 `Buffer` 直接传入。下面的例子在源码根目录运行，复用刚才的 `aligned` 练习。把程序保存成新的 `.mjs` 文件，使用一个全新的目标目录。
+
+```js
+import { readFile } from "node:fs/promises";
+import { registerRefunds } from "./community/openjiuwen/examples/register_refunds.mjs";
+
+const terms = {
+  ledger: "SHOP9", window: "D2",
+  orders: [["O17", "CNY", 3700], ["O18", "CNY", 3700]],
+  requests: [["Q7", "O17", "CNY", 3700], ["Q8", "O18", "CNY", 3700]]
+};
+const load = name => readFile(".local/refund-partner/aligned/" + name + ".json");
+const captured = await registerRefunds(".local/partner-registered", terms,
+  { revision: 12, bytes: await load("previous") },
+  { revision: 13, bytes: await load("current") });
+console.log(JSON.stringify(captured));
+```
+
+`terms` 取自已约定的账本、账期、订单上限及请求。程序在第一次异步写入前复制原件，不会改写空格、行尾或字段顺序。两份文件各限 256 KiB，版本必须递增。登记表最后写入。若中断，保留现场，另用空闲路径重做。返回的 `register_sha256` 要由导出方单独留存和传递。登记能核对字节，无法确认签发人或证明归属。
+
+把返回的 `source` 和 `register_sha256` 用在上面的 `inspect` 命令里，接收方会校验内容和范围。两张表可能一起写错。已有 RunProof 合成会话时，可用[原工单直接核对两份导出](../../docs/project/REFUND_ORIGIN.md#不记得第几笔时怎么接手)，独立比对这笔请求、回执归属和原行。
+
 ### 登记和原件格式
 
 用合成或获准使用的脱敏标识，输入目录只放以下 UTF-8 JSON。每个文件最多 256 KiB，无额外字段和重复键。登记前先固定订单、请求与来源，按每份导出的**原始文件字节**计算 SHA-256，最后单独保全登记表的指纹。信任来源需要另行确认，收到材料后自己算出的指纹不能证明是谁导出的。

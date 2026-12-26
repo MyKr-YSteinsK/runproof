@@ -8,7 +8,7 @@
 
 [两版退款账本](REFUND_REVIEW.md)使用同版 ReActAgent 加载证据交接和退款对账两个插件的工具类。先用 `rp_evi_request` 核对原件。缺本期表就停。收到本期表后，以原始行调用 `rp_settle_match` 和 `rp_settle_limits`。两版可比时，才按回执号折叠完全相同的副本，调用 `rp_settle_revisions` 并还原原行号。每次先核对 SDK 实际调用的参数和返回，再用插件自带的命令行逐步复算。查询由本地策略选择，不调用在线模型。[调度实现](../../integrations/openjiuwen/refund_ledger.py) · [工具选择](refund_ledger.py) · [运行记录](https://github.com/MyKr-YSteinsK/runproof/issues/501)
 
-开发者可用[独立的 JavaScript 导出程序](examples/register_refunds.mjs)接入。只交换两笔请求号，合计完全相同，系统仍能找出两处变更。这是已有插件的联合用例，不重复计作新上架资产。
+开发者可把[登记函数](REFUND_REVIEW.md#由已有的导出程序登记原件)接到现有 Node.js 导出程序，保留两个原始文件、版次和登记指纹。导入模块不会运行示例。可用[两个同额请求](REFUND_REVIEW.md#换成外部项目的导出)检查交换请求号后能否找到两处变更。[原工单接手](https://github.com/MyKr-YSteinsK/runproof/issues/503)还核对了缺本期表、缺旧表、两次导出共同错用回执和超限 1 分。以上均为已有插件的联合用例，不重复计作新上架资产。
 
 在[原会话对照](../../docs/project/REFUND_ORIGIN.md)里，让两个插件分别查两组表，共 8 次调用。两组都通过。再由[业务核验器](../../integrations/openjiuwen/inquiry/refund_origin.py)检查事后回执，发现第二组的三行指向另一笔退款。Plugin 处理原件与对账，业务核验器持有额外的会话依据。普通 Python 可以重跑同一批工具，验证调用结果与离线页面。这里验证工具编排和结果传递，不据此推断模型判断能力。[实测记录](https://github.com/MyKr-YSteinsK/runproof/issues/502)
 

@@ -4,7 +4,8 @@ from dataclasses import dataclass
 from community.openjiuwen import refund_ledger as ledger
 from demo import verify_refunds
 from runtime.runproof_runtime.effectwitness.product_local_contracts import frozen
-from .imports import alias
+from . import ticket
+from .imports import alias, project_refund
 from .sources import need
 
 SCHEMA = "runproof-refund-origin/v1"
@@ -24,14 +25,38 @@ class Origin:
         return self.by_turn.get(self.decision["turn"])
 
 
-def identify(folder, pin, turn, cap_minor, *, ledger_id=None, window=None):
-    need(type(turn) is int and 1 <= turn <= 36, "TURN_RANGE")
-    need(type(cap_minor) is int and 1 <= cap_minor <= 10**12, "CAP_RANGE")
-    need((ledger_id is None) == (window is None), "SCOPE_PAIR")
-    if ledger_id is not None:
-        ledger.labels(ledger_id, window)
+@dataclass(frozen=True)
+class Batch:
+    """Host-only data. Subject selection never uses the disputed receipt or a decision."""
+    review: dict
+    requests: dict
+    by_turn: dict
+    owners: dict
+
+    def select(self, folder, *, turn=None, request_id=None, events_sha256=None, original_ticket=None):
+        need(sum(x is not None for x in (turn, request_id, events_sha256, original_ticket)) == 1, "ONE_REFERENCE")
+        if original_ticket is not None:
+            # A correctly hashed ticket can still claim a different turn or a different snapshot.
+            packet = ticket.load(*original_ticket)
+            ref = packet["entries"][-1]["origin"]
+            need(ref and ref["kind"] == "refund", "REFUND_TICKET_REQUIRED")
+            need(ref["manifest_sha256"] == self.review["manifest_sha256"], "TICKET_SESSION")
+            turn = ref["turn"]
+            source, identity = project_refund(folder, self.review, turn)
+            need(packet == ticket.issue(source, origin=identity), "TICKET_ORIGINAL")
+        if turn is not None:
+            need(type(turn) is int and turn in self.requests, "TURN_RANGE")
+            return turn
+        if request_id is not None:
+            hits = [no for no, row in self.requests.items() if row[0] == request_id]
+        else:
+            hits = [row["turn"] for row in self.review["cases"] if row["events_sha256"] == events_sha256]
+        need(len(hits) == 1, "REFERENCE_NOT_FOUND")
+        return hits[0]
+
+
+def batch(folder, pin):
     review, orders = verify_refunds.review_with_orders(folder, pin)
-    need(turn <= len(orders), "TURN_RANGE")
     owners, by_turn, requests, seen = {}, {}, {}, set()
     for case, snapshot in zip(review["cases"], orders, strict=True):
         no = case["turn"]
@@ -47,19 +72,56 @@ def identify(folder, pin, turn, cap_minor, *, ledger_id=None, window=None):
             by_turn[no] = [ref, alias("R", actual["operation_id"]), alias("O", actual["order_id"]),
                            actual["currency"], actual["amount_minor"]]
             need(by_turn[no][1:] == requests[no], "ORIGIN_DISAGREEMENT")
+        need((no in by_turn) == (case["finding_at_decision"] != "ROLLED_BACK_NO_EFFECT"), "AFTER_CLOSE")
+    return Batch(review, requests, by_turn, owners)
 
-    row = review["cases"][turn - 1]
+
+def locate(folder, pin, *, amount_minor=None, currency=None, order=None, **reference):
+    """Return a count or the independently identified turn, never a list of plausible answers."""
+    exact = any(x is not None for x in reference.values())
+    need(exact or order is not None or amount_minor is not None, "SEARCH_TERMS")
+    need((amount_minor is None) == (currency is None), "AMOUNT_AND_CURRENCY")
+    if amount_minor is not None:
+        need(type(amount_minor) is int and 1 <= amount_minor <= 10**12, "AMOUNT_RANGE")
+        need(type(currency) is str and len(currency) == 3 and currency.isascii()
+             and currency.isalpha() and currency.isupper(), "CURRENCY")
+    if order is not None:
+        ledger.labels(order)
+    verified = batch(folder, pin)
+    matches = {no for no, (_, target, ccy, amount) in verified.requests.items()
+               if (order is None or order == target)
+               and (amount_minor is None or (currency, amount_minor) == (ccy, amount))}
+    if exact:
+        turn = verified.select(folder, **reference)
+        need(turn in matches, "REFERENCE_CONFLICT")
+        return {"status": "LOCATED", "turn": turn}
+    # Even one matching amount is not an independent request identity.
+    return {"status": "REFERENCE_REQUIRED", "candidate_count": len(matches),
+            "next": "ASK_FOR_ORIGINAL" if matches else "RECHECK_SCOPE",
+            "question": ("请提供发起方保留的原工单和指纹、请求代号或事件指纹。不要按回执号选单。"
+                         if matches else "请先向发起方核对批次、订单、币种和分为单位的金额。")}
+
+
+def identify(folder, pin, turn, cap_minor, *, ledger_id=None, window=None, **reference):
+    if turn is not None:
+        need(type(turn) is int and 1 <= turn <= 36, "TURN_RANGE")
+    need(type(cap_minor) is int and 1 <= cap_minor <= 10**12, "CAP_RANGE")
+    need((ledger_id is None) == (window is None), "SCOPE_PAIR")
+    if ledger_id is not None:
+        ledger.labels(ledger_id, window)
+    verified = batch(folder, pin)
+    turn = verified.select(folder, turn=turn, **reference)
+    row = verified.review["cases"][turn - 1]
     decision = {key: row[key] for key in ("turn", "events_sha256", "finding_at_decision", "readback_at_decision",
                                           "proposal", "controller_verdict", "refused_config_proposal",
                                           "refund_attempts", "refund_retries")}
     decision["manifest_sha256"] = pin
     decision["scope_source"] = "SEPARATELY_DECLARED" if ledger_id else "SESSION_DERIVED"
-    need((turn in by_turn) == (row["finding_at_decision"] != "ROLLED_BACK_NO_EFFECT"), "AFTER_CLOSE")
     # This is a caller-supplied reconciliation threshold. The session contains no financial limit.
-    selected = requests[turn]
+    selected = verified.requests[turn]
     terms = {"schema": ledger.SCHEMA, "ledger": ledger_id or alias("L", pin), "window": window or f"AFTER-{turn}",
              "orders": [[selected[1], selected[2], cap_minor]], "requests": [selected]}
-    return Origin(decision, terms, by_turn, owners)
+    return Origin(decision, terms, verified.by_turn, verified.owners)
 
 
 def controls(origin, other):
@@ -80,11 +142,15 @@ def controls(origin, other):
     return result
 
 
+def check_terms(origin, doc):
+    terms = {k: doc["register"][k] for k in origin.terms}
+    need(terms == origin.terms, "WRONG_SESSION_TERMS")
+
+
 def check_statement(origin, raw, verified):
     """Check each original row, including all exact copies and every conflicting variant."""
     doc = ledger.load_case(raw, verified["files"]["register"])
-    terms = {k: doc["register"][k] for k in origin.terms}
-    need(terms == origin.terms, "WRONG_SESSION_TERMS")
+    check_terms(origin, doc)
     issues = []
     for slot in ("previous", "current"):
         table = doc["exports"].get(slot)

@@ -3,6 +3,37 @@ import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { registerRefunds } from "../community/openjiuwen/examples/register_refunds.mjs";
+
+async function checkOriginalBytes(t, { root, scratch, runPython }, folder) {
+  // Re-register an actual pair. A parse/serialize round trip would erase this whitespace.
+  const file = name => readFile(join(folder, name + ".json"));
+  const terms = JSON.parse(await file("register"));
+  const previous = { revision: terms.previous.revision, bytes: Buffer.concat([Buffer.from(" "), await file("previous")]) };
+  const current = { revision: terms.current.revision, bytes: Buffer.concat([await file("current"), Buffer.from("\r\n")]) };
+  const originals = [previous, current].map(item => Buffer.from(item.bytes));
+  const source = join(scratch, "原始字节");
+  const pending = registerRefunds(source, terms, previous, current);
+  previous.bytes.fill(0);
+  current.bytes.fill(0);
+  const { register_sha256 } = await pending;
+  const cli = join(root, "community/openjiuwen/review_refunds.py");
+  const receipt = runPython(0, cli, "inspect", "--source", source, "--expect-register-sha256", register_sha256,
+    "--out", join(scratch, "copied"));
+  assert.equal(receipt.calls.length, 4);
+  for (const [i, name] of ["previous", "current"].entries()) {
+    assert.deepEqual(await readFile(join(receipt.folder, name + ".json")), originals[i]);
+  }
+  [previous.bytes, current.bytes] = originals;
+  await assert.rejects(registerRefunds(source, terms, previous, current), { code: "EEXIST" });
+  const rejected = join(scratch, "rejected");
+  await assert.rejects(registerRefunds(rejected, terms, current, previous), /increasing revision/);
+  await assert.rejects(registerRefunds(rejected, terms, previous, { ...current, bytes: previous.bytes }), /distinct/);
+  await assert.rejects(registerRefunds(rejected, terms, previous, { ...current, bytes: Buffer.alloc(262145) }), /256 KiB/);
+  await assert.rejects(registerRefunds(rejected, { ...terms, schema: "unknown" }, previous, current), /version/);
+  await assert.rejects(readFile(join(rejected, "register.json")), { code: "ENOENT" });
+  t.diagnostic("Registered finance exports preserve both original buffers");
+}
 
 export async function checkRefundLedger(t, { root, scratch, tab, until, runPython }) {
   const { page, evaluate, events, visit, click } = tab;
@@ -75,10 +106,11 @@ export async function checkRefundLedger(t, { root, scratch, tab, until, runPytho
     externalExports: pins.length, network: 0 }));
 }
 
-export async function checkRefundOrigin(t, { scratch, tab, until, runPython }) {
+export async function checkRefundOrigin(t, { root, scratch, tab, until, runPython }) {
   const { page, evaluate, events, visit, click } = tab;
   const entry = runPython(0, "-m", "ci.test_refund_origin", "--browser", join(scratch, "回执归属"));
   const link = JSON.parse(await readFile(join(entry.folder, "link.json"), "utf8"));
+  await checkOriginalBytes(t, { root, scratch, runPython }, join(entry.folder, "ledger-2"));
   const url = pathToFileURL(entry.html).href;
   const open = async () => {
     await visit(url);
