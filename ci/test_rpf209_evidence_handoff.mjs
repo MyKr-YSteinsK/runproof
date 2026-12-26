@@ -1420,11 +1420,12 @@ batch = shift.review_example()
 good = ticket.issue(sample("mixed", 923), previous=batch["packets"][6])
 other = next(sample("success", n) for n in range(1220, 1270) if sample("success", n)["request"]["value"] == 3000)
 full, first_revision, next_revision = complete_example()
+sibling = ticket.issue(sample("success", 924), previous=full["packets"][7])
 for name, data in [("small", spec | {"items": spec["items"][:1]}), ("saved", files["saved"]),
                    ("good", good), ("wrong", ticket.issue(other)),
                    ("full", full), ("full-receipt", first_revision), ("full-state", next_revision),
                    ("full-collision", colliding_revision(full)),
-                   ("older-state", full["packets"][7])]:
+                   ("older-state", full["packets"][7]), ("sibling-state", sibling)]:
     with (Path(sys.argv[1]) / (name + ".json")).open("xb") as stream:
         stream.write(canonical(data))
 `, scratch]);
@@ -1663,7 +1664,25 @@ for name, data in [("small", spec | {"items": spec["items"][:1]}), ("saved", fil
   await click("[data-action=resume-evidence]", "Continue with new tickets");
   await has("1.8 · This revision predates the earlier accepted one.");
   assert.ok(await evaluate("!document.querySelector('[data-pin=split]')"));
+  const stateBytes = await readFile(file("full-state"));
+  const statePin = digest(stateBytes);
+  const siblingPin = digest(await readFile(file("sibling-state")));
+  await has(statePin);
+  await setFiles("[name=supplement-tickets]", [file("sibling-state")]);
+  assert.ok(await evaluate("!document.querySelector('[data-pin=accepted-revision]')"));
+  await fill("supplement-pin-0", siblingPin);
+  await click("[data-action=resume-evidence]", "Continue with new tickets");
+  await has("1.8 · The new ticket follows a different branch");
+  assert.equal(await evaluate("document.querySelector('[data-pin=accepted-revision]').textContent"), statePin);
+  assert.equal(await evaluate("document.querySelector('[data-pin=revision-candidate]').textContent"), siblingPin);
+  assert.ok(await evaluate("!document.querySelector('[data-pin=split]')"));
+  assert.ok(await evaluate("document.querySelector('#shift-desk').scrollWidth<=document.querySelector('#shift-desk').clientWidth"));
+  const acceptedName = "runproof-accepted-ticket-" + statePin.slice(0, 10) + ".json";
+  const acceptedFile = await download("Download earlier accepted ticket", acceptedName, stateBytes, 0,
+    acceptedName, ".sh-supplement .sh-file button");
+  assert.deepEqual(await readFile(acceptedFile), stateBytes);
   await setFiles("[name=supplement-tickets]", [file("full-receipt")]);
+  assert.ok(await evaluate("!document.querySelector('[data-pin=accepted-revision]')"));
   await fill("supplement-pin-0", digest(await readFile(file("full-receipt"))));
   await click("[data-action=resume-evidence]", "Continue with new tickets");
   await has("First received now · 1.7");
@@ -1685,7 +1704,7 @@ for name, data in [("small", spec | {"items": spec["items"][:1]}), ("saved", fil
   assert.deepEqual(events.filter(e => ["ExternalRequest", "Runtime.exceptionThrown"].includes(e.method)), []);
   const replies = events.filter(e => e.method === "Network.responseReceived")
     .map(e => e.params.response.url).filter(url => url.startsWith(web.origin + api + "/"));
-  assert.deepEqual(replies, Array(21).fill(web.origin + api + "/inquiry/verify"));
+  assert.deepEqual(replies, Array(22).fill(web.origin + api + "/inquiry/verify"));
   await browser.close();
   await web.close();
   t.diagnostic("RPF-607 wrong receipt refused, requested revision 9 to 8, smaller roster 1 to 0 retained 1, offline record matched");
@@ -1694,6 +1713,7 @@ for name, data in [("small", spec | {"items": spec["items"][:1]}), ("saved", fil
   t.diagnostic("Shift resume matched same-name files locally, named missing record and supplement, and rejected stale preview");
   t.diagnostic("Split handoff lists all seven unchanged holds and traces a new same-count hold to both original receipt rows");
   t.diagnostic("Shift request gives each custodian only its own instructions and verifies the downloaded earlier ticket");
+  t.diagnostic("Shift fork names both digests, downloads the accepted bytes without a request, and clears on input change");
 });
 
 test("the configuration exercise takes no files and replays both reviews before export", { timeout: 60000 }, async t => {

@@ -1,8 +1,8 @@
-import { sha, type Label } from "./inquiryTicket";
+import { pinPattern, sha, type Label } from "./inquiryTicket";
 import { download, Point } from "./ShiftEvidence";
 import { CopyVerificationCommand } from "./CopyVerificationCommand";
 import { checkGroupedCases, pointAt, type CrossBatchCase } from "./coverageModel";
-import { envelope, maxBatch, requireMatch, type Batch, type Result, type Shift, type ShiftInput } from "./shiftFiles";
+import { envelope, maxBatch, requestText, requireMatch, type Batch, type Result, type Shift, type ShiftInput } from "./shiftFiles";
 import { splitRecordFormat } from "./shiftResumeFiles";
 import { term } from "./shiftWords";
 
@@ -27,6 +27,36 @@ export type SplitView = {
 function ticketsByPosition(record: Split, batch: Batch) {
   return new Map(record.positions.flatMap(row => row.after
     ? [[row.before, batch.packets[Number(row.after.split(".")[1]) - 1]!] as const] : []));
+}
+
+export class SplitRevisionConflict extends Error {
+  constructor(readonly position: string, readonly candidates: string[], readonly stale: boolean,
+    readonly accepted?: { raw: string; pin: string }) {
+    super("Supplement revision conflict");
+  }
+}
+
+type RevisionRejection = {
+  status?: string; reason?: string; position?: string; request_sha256?: string; writes_authorized?: boolean;
+  candidate_ticket_sha256s?: string[]; accepted_ticket_sha256?: string | null;
+};
+
+async function checkRevisionConflict(body: ShiftInput, reply: RevisionRejection) {
+  const { position, candidate_ticket_sha256s: candidates, accepted_ticket_sha256: pin } = reply;
+  requireMatch(typeof position === "string" && /^1\.(?:[1-9]|1\d|2[0-4])$/.test(position)
+    && reply.writes_authorized === false && reply.request_sha256 === await sha(requestText(body))
+    && Array.isArray(candidates) && (candidates.length === 1 || candidates.length === 2)
+    && new Set(candidates).size === candidates.length && candidates.every(p => body.pins?.includes(p))
+    && body.prior_record && body.prior && await sha(body.prior_record) === body.prior_record_pin);
+  const earlier = JSON.parse(body.prior_record) as Split;
+  const batch = JSON.parse(body.prior) as Batch;
+  requireMatch(earlier.batches[1].batch === await sha(body.prior));
+  const ticket = ticketsByPosition(earlier, batch).get(position);
+  const raw = ticket ? JSON.stringify(ticket) : undefined;
+  requireMatch(raw ? typeof pin === "string" && pinPattern.test(pin) && await sha(raw) === pin
+    : pin === null && candidates.length === 2);
+  return new SplitRevisionConflict(position, candidates, reply.reason === "SPLIT_STALE_REVISION",
+    raw && pin ? {raw, pin} : undefined);
 }
 
 async function checkResume(body: ShiftInput, record: Split, batch: Batch, progress: Resume | undefined) {
@@ -59,11 +89,10 @@ async function checkResume(body: ShiftInput, record: Split, batch: Batch, progre
 }
 
 export async function checkedSplit(data: Shift, body: ShiftInput, payload: unknown): Promise<SplitView> {
-  const failure = payload as {status?: string; reason?: string; position?: string};
-  if (body.op === "shift_resume_split" && failure?.status === "REJECTED" && failure.position
-      && /^1\.(?:[1-9]|1\d|2[0-4])$/.test(failure.position)
+  const failure = payload as RevisionRejection;
+  if (body.op === "shift_resume_split" && failure?.status === "REJECTED"
       && ["SPLIT_STALE_REVISION", "SPLIT_REVISION_BRANCH"].includes(failure.reason ?? ""))
-    throw Error(failure.reason + " " + failure.position);
+    throw await checkRevisionConflict(body, failure);
   const reply = await envelope(body, payload) as Result & { record: string; record_pin: string; supplement: string; resumed?: Resume };
   const resuming = body.op === "shift_resume_split";
   requireMatch((body.op === "shift_split_evidence" || resuming) && body.order && reply.pin === data.pin && reply.register_pin === data.scopePin
@@ -120,6 +149,28 @@ export async function checkedSplit(data: Shift, body: ShiftInput, payload: unkno
     && record.status === (record.waiting.length ? "INCOMPLETE" : record.pending ? "REVIEW" : "CHECKED"));
   return { record, raw: reply.record, pin: reply.record_pin, supplement: reply.supplement, supplementBatch: parsed, order: body.order,
     resumed: reply.resumed };
+}
+
+export function RevisionConflictNotice({ conflict, l }: { conflict: SplitRevisionConflict; l: Label }) {
+  const { accepted, candidates, position, stale } = conflict;
+  const summary = candidates.length === 2
+    ? l("本次为同一工单提交了两份不同修订。", "Two different revisions were submitted for this ticket.")
+    : stale ? l("选中了上一班已经替换的旧版本。", "This revision predates the earlier accepted one.")
+    : l("新件从另一个版本分出，无法直接续接。", "The new ticket follows a different branch and cannot be appended.");
+  return <div className="sh-outcome sh-file">
+    <p role="alert">{position} · {summary} {l("本次未接收新件。", "No new tickets were accepted.")}</p>
+    {accepted ? <>
+      <p>{l("上一班已收的修订 SHA-256", "Earlier accepted ticket SHA-256")}
+        <code data-pin="accepted-revision">{accepted.pin}</code></p>
+      <button type="button" onClick={() => download(accepted.raw, "accepted-ticket", accepted.pin)}>
+        {l("下载上一班已收工单", "Download earlier accepted ticket")}</button>
+      <p>{l("保留各份文件。请核对新增材料，由保管人沿已收工单追加一版，再只提交那一份修订。",
+        "Keep the files. Verify the new evidence, then have its custodian append it to the accepted ticket and submit that single revision.")}</p>
+    </> : <p>{l("上一班尚未收过这笔的修订。请保留两份，由保管人核对材料后，从原工单追加一份修订。",
+      "No revision of this ticket was accepted earlier. Keep both and ask the custodian to verify the evidence and append one revision to the original.")}</p>}
+    <p>{l("本次冲突文件 SHA-256", "Conflicting input SHA-256")}
+      {candidates.map(pin => <code key={pin} data-pin="revision-candidate">{pin}</code>)}</p>
+  </div>;
 }
 
 export function ShiftSplit({ data, value, l }: { data: Shift; value: SplitView; l: Label }) {

@@ -7,9 +7,16 @@ MAX_REPORT = 512 * 1024
 
 
 class RevisionConflict(ValueError):
-    def __init__(self, code, slot):
+    def __init__(self, code, slot, *candidates, accepted):
         super().__init__(code)
         self.position = f"1.{slot}"
+        self.accepted_ticket_sha256 = digest(accepted) if accepted is not None else None
+        self.candidate_ticket_sha256s = sorted(digest(packet) for packet in candidates)
+
+    def rejection(self):
+        return {"reason": str(self), "position": self.position,
+                "accepted_ticket_sha256": self.accepted_ticket_sha256,
+                "candidate_ticket_sha256s": self.candidate_ticket_sha256s, "writes_authorized": False}
 
 
 def _complete(batch, register_pin):
@@ -38,12 +45,6 @@ def _prefix(earlier, later):
     return len(previous) < len(current) and current[:len(previous)] == previous
 
 
-def _multiple(slot, earlier, later):
-    code = ("SPLIT_STALE_REVISION" if _prefix(earlier, later) or _prefix(later, earlier)
-            else "SPLIT_REVISION_BRANCH")
-    return RevisionConflict(code, slot)
-
-
 def saved_batch_pin(saved):
     need(type(saved) is dict and saved.get("format") == FORMAT and type(saved.get("batches")) is list
          and len(saved["batches"]) == 2, "SAVED_SPLIT_CHANGED")
@@ -67,9 +68,14 @@ def resume(batch, pin, order, earlier, saved, packets):
     for packet in incoming.values():
         for slot, accepted in old.items():
             if _prefix(packet, accepted):
-                raise RevisionConflict("SPLIT_STALE_REVISION", slot)
+                raise RevisionConflict("SPLIT_STALE_REVISION", slot, packet, accepted=accepted)
 
-    supplied = supplements.bind(base, pin, order, incoming.values(), repeated=_multiple)[0] if incoming else {}
+    def multiple(slot, earlier, later):
+        code = ("SPLIT_STALE_REVISION" if _prefix(earlier, later) or _prefix(later, earlier)
+                else "SPLIT_REVISION_BRANCH")
+        return RevisionConflict(code, slot, earlier, later, accepted=old.get(slot))
+
+    supplied = supplements.bind(base, pin, order, incoming.values(), repeated=multiple)[0] if incoming else {}
     added, advanced, repeated = [], [], 0
     for slot, packet in sorted(supplied.items()):
         prior = old.get(slot)
@@ -80,7 +86,7 @@ def resume(batch, pin, order, earlier, saved, packets):
         elif _prefix(prior, packet):
             advanced.append(slot)
         else:
-            raise RevisionConflict("SPLIT_REVISION_BRANCH", slot)
+            raise RevisionConflict("SPLIT_REVISION_BRANCH", slot, packet, accepted=prior)
 
     def places(items):
         return [f"1.{slot}" for slot in sorted(items)]

@@ -4,7 +4,7 @@ import { download, DownloadTicket } from "./ShiftEvidence";
 import { CopyVerificationCommand } from "./CopyVerificationCommand";
 import { envelope, maxBatch, maxFiles, maxInputs, pinned, readText, request, requireMatch, type Result, type Shift, type ShiftInput } from "./shiftFiles";
 import { shiftError } from "./shiftWords";
-import { checkedSplit, ShiftSplit, type SplitView } from "./ShiftSplit";
+import { checkedSplit, RevisionConflictNotice, ShiftSplit, SplitRevisionConflict, type SplitView } from "./ShiftSplit";
 import { locateSavedInputs, maxSplitRecord, type SavedInputs } from "./shiftResumeFiles";
 import { custodianNote, needLabels, type EvidenceNeed } from "./shiftCustodian";
 
@@ -63,7 +63,7 @@ export function ShiftSupplement({ data, l, busy, submit }: Props) {
   const [tickets, setTickets] = useState<File[]>([]);
   const [pins, setPins] = useState<string[]>([]);
   const ticketInput = useRef<HTMLInputElement>(null);
-  const [error, warn] = useState("");
+  const [error, warn] = useState<string | SplitRevisionConflict>("");
   const [reading, wait] = useState(false);
   const [split, showSplit] = useState<SplitView>();
   const [splitting, waitSplit] = useState(false);
@@ -153,7 +153,8 @@ export function ShiftSupplement({ data, l, busy, submit }: Props) {
       const result = await checkedSplit(data, body, await request(body, task.signal));
       if (splitTask.current === task) showSplit(result);
     } catch (e) {
-      if (splitTask.current === task) warn(resumeMode && e instanceof Error && ["REQUEST_TOO_LARGE", "RESPONSE_TOO_LARGE"].includes(e.message)
+      if (splitTask.current === task) warn(e instanceof SplitRevisionConflict ? e
+        : resumeMode && e instanceof Error && ["REQUEST_TOO_LARGE", "RESPONSE_TOO_LARGE"].includes(e.message)
         ? l("文件超过网页核对上限。请在终端用 split-evidence --resume 续接。",
           "These files exceed the browser limit. Run split-evidence --resume in a terminal.")
         : shiftError(e, l));
@@ -180,7 +181,7 @@ export function ShiftSupplement({ data, l, busy, submit }: Props) {
       <button data-action="make-evidence-request" type="button" disabled={!selection.length || reading} onClick={() => void prepare()}>
         {l("核对并生成索取单", "Check and prepare request")}</button>
     </fieldset>}
-    {error && <p role="alert">{error}</p>}
+    {typeof error === "string" && error && <p role="alert">{error}</p>}
     {output && <div className="sh-outcome sh-order">
       <p role="status">{l("索取单已核对。展开每条缺件，复制给有权查看材料的保管人。",
         "Request verified. Open each missing item and copy its instructions for the authorized custodian.")}</p>
@@ -291,6 +292,7 @@ export function ShiftSupplement({ data, l, busy, submit }: Props) {
     </fieldset> : <p>{l("先补齐原清单中未收到的工单，再核对修订。",
       "Recover missing tickets from the original register before checking revisions.")}</p>}
     {splitting && <p role="status">{l("正在复算两包…", "Checking both batches…")}</p>}
+    {error instanceof SplitRevisionConflict && <RevisionConflictNotice conflict={error} l={l} />}
     {split && <ShiftSplit data={data} value={split} l={l} />}
   </details>;
 }

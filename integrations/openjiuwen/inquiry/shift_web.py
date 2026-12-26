@@ -141,8 +141,7 @@ def handle(doc):
                 try:
                     follow, report, progress = split_supplement.resume(batch, pin, order, prior, saved, packets)
                 except split_supplement.RevisionConflict as exc:
-                    return {"status": "REJECTED", "reason": str(exc), "position": exc.position,
-                            "writes_authorized": False}
+                    return {"status": "REJECTED", "request_sha256": digest(doc), **exc.rejection()}
                 return response(doc, batch, supplement=canonical(follow).decode(),
                                 record=canonical(report).decode(), record_pin=digest(report), resumed=progress)
             batch, changes, copies = supplements.apply(batch, pin, order, packets)

@@ -4,6 +4,8 @@
 
 ## 跨包对账与补查
 
+两位保管人从同一旧工单修订时，按[分支收件](../project/SHIFT_HANDOFF.md#同一工单收到两份修订)核对已收版、冲突指纹及其原件。[阶段观察](../project/STAGE_CLOSEOUT.md#两位保管人分别修订同一工单)。本机验收与运行身份见 `.local/maintenance/2026-12-26-shift-revision-conflict/delivery.json`。
+
 分人补件对照涵盖退款回执、已登记导出及两种错件。[按条取回和转交](../project/SHIFT_HANDOFF.md#分别向保管人索取材料) · [阶段观察](../project/STAGE_CLOSEOUT.md#账务回执与登记原件分人保管)。本机复核见 `.local/maintenance/2026-12-26-shift-custodian-notes/delivery.json`。
 
 首次接收两套保存的合成材料，两端均可从核对结论追到原包或补件包的待查依据。[逐笔核对](../project/SHIFT_HANDOFF.md#从复核结果追到一笔待办) · [观察结果](../project/STAGE_CLOSEOUT.md#两包收齐后逐笔核对待办)。本机完整回执在 `.local/maintenance/2026-12-26-shift-hold-trace/delivery.json`。

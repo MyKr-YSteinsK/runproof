@@ -60,12 +60,15 @@ class ResumeSupplements(unittest.TestCase):
         for packet, reason in ((self.base["packets"][7], "SPLIT_STALE_REVISION"), (fork, "SPLIT_REVISION_BRANCH")):
             with self.assertRaisesRegex(split.RevisionConflict, reason) as raised:
                 self.resume([self.receipt, packet])
-            self.assertEqual(raised.exception.position, "1.8")
+            self.assertEqual(raised.exception.rejection(), {
+                "reason": reason, "position": "1.8", "accepted_ticket_sha256": digest(self.state),
+                "candidate_ticket_sha256s": [digest(packet)], "writes_authorized": False})
         latest = self.advance()
         newer, record, _ = self.resume([latest])
         with self.assertRaisesRegex(split.RevisionConflict, "SPLIT_STALE_REVISION") as raised:
             self.resume([self.state], old=newer, saved=record)
         self.assertEqual(raised.exception.position, "1.8")
+        self.assertEqual(raised.exception.accepted_ticket_sha256, digest(latest))
         alternative = deepcopy(self.receipt["entries"][-1]["source"])
         for row in alternative["receipts"]:
             if row["id"] == alternative["request"]["id"]:
@@ -75,6 +78,12 @@ class ResumeSupplements(unittest.TestCase):
             with self.assertRaisesRegex(split.RevisionConflict, "SPLIT_REVISION_BRANCH") as raised:
                 self.resume(candidates)
             self.assertEqual(raised.exception.position, "1.7")
+            self.assertIsNone(raised.exception.accepted_ticket_sha256)
+            self.assertEqual(raised.exception.candidate_ticket_sha256s, sorted([digest(self.receipt), digest(another)]))
+        earlier, report, _ = self.resume([self.receipt])
+        with self.assertRaises(split.RevisionConflict) as raised:
+            self.resume([another, self.receipt], old=earlier, saved=report)
+        self.assertEqual(raised.exception.accepted_ticket_sha256, digest(self.receipt))
 
     def advance(self):
         later = deepcopy(self.state["entries"][-1]["source"])
@@ -109,8 +118,12 @@ class ResumeSupplements(unittest.TestCase):
         self.assertEqual(server({"prior_record": canonical(forged).decode(), "prior_record_pin": digest(forged)})["reason"],
                          "SAVED_SPLIT_CHANGED")
         stale = self.base["packets"][7]
-        rejected = server({"files": [canonical(stale).decode()], "pins": [digest(stale)]})
-        self.assertEqual((rejected["reason"], rejected["position"]), ("SPLIT_STALE_REVISION", "1.8"))
+        update = {"files": [canonical(stale).decode()], "pins": [digest(stale)]}
+        self.assertEqual(server(update), {
+            "status": "REJECTED", "request_sha256": digest(wire | update),
+            "reason": "SPLIT_STALE_REVISION", "position": "1.8",
+            "accepted_ticket_sha256": digest(self.state), "candidate_ticket_sha256s": [digest(stale)],
+            "writes_authorized": False})
 
     def test_cli_inspect_resume_write_and_independent_replay(self):
         with TemporaryDirectory() as temp:
@@ -146,7 +159,10 @@ class ResumeSupplements(unittest.TestCase):
                 result = cli.main([*opts, "--ticket", *store("stale.json", self.base["packets"][7]),
                                    "--out", str(folder/"rejected")])
                 self.assertEqual(result, 3)
-                self.assertEqual(strict(stderr.getvalue().encode())["position"], "1.8")
+                self.assertEqual(strict(stderr.getvalue().encode()), {
+                    "integrity": "REJECTED", "reason": "SPLIT_STALE_REVISION", "position": "1.8",
+                    "accepted_ticket_sha256": digest(self.state),
+                    "candidate_ticket_sha256s": [digest(self.base["packets"][7])], "writes_authorized": False})
                 self.assertFalse((folder/"rejected").exists())
 
     def test_cli_names_the_missing_or_wrong_saved_input_and_its_pin(self):

@@ -1,5 +1,7 @@
 # RunProof 维护归档
 
+2026-12-26 · [分人补件基线](https://github.com/MyKr-YSteinsK/runproof/commit/3d79d70a21b2094243e935073d2771192028d7c1)。分人索取回执和原件，错件拒收，分次收齐与一次收齐的最终文件相同。[产品检查 1,554 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51915668865/job/160510903713) · [Canonical 覆盖 987 项，缺 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51915668875/job/160510904031)。
+
 2026-12-26 · [分包待查与原记录定位基线](https://github.com/MyKr-YSteinsK/runproof/commit/909fdbc72004a54336ff244866f76f5dc3bae047)。补件前后都为 9 笔待查的对照能定位新疑点，下载工单与登记指纹吻合。[产品检查 1,553 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51904458251/job/160475241715) · [Canonical 覆盖 987 项，缺 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51904458320/job/160475241742)。
 
 2026-12-26 · [同名旧件与缺件提示基线](https://github.com/MyKr-YSteinsK/runproof/commit/00b8c0b28d968f0f64a5792d486e7b3d3b51d6e8) · [产品检查](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51890606821/job/160434727751)。产品通过 1,552 项，Canonical 必需 987 项、982 通过、5 允许跳过、缺 0。旧记录和补件包按独立指纹找到后再复算。

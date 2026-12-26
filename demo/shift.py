@@ -242,8 +242,7 @@ def main(argv=None):
                           "expected_sha256": exc.expected, "writes_authorized": False}), file=sys.stderr)
         return 3
     except split_supplement.RevisionConflict as exc:
-        print(json.dumps({"integrity": "REJECTED", "reason": str(exc), "position": exc.position,
-                          "writes_authorized": False}), file=sys.stderr)
+        print(json.dumps({"integrity": "REJECTED", **exc.rejection()}), file=sys.stderr)
         return 3
     except (ValueError, TypeError, OSError, OverflowError, KeyError, AttributeError, RecursionError, IndexError,
             RuntimeError) as exc:
