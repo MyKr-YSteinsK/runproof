@@ -1,5 +1,7 @@
 # RunProof 维护归档
 
+2026-12-26 · [首次复核与联合排查基线](https://github.com/MyKr-YSteinsK/runproof/commit/2c25eba3439c4b702b3d5001eafb960fc6c6403a)。退款六格可定位原始事件，配置缺件可整批核对。[产品检查 1,557 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51922637604/job/160533281793) · [Canonical 覆盖 987 项，缺 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51922637630/job/160535012518)。
+
 2026-12-26 · [分叉修订接续基线](https://github.com/MyKr-YSteinsK/runproof/commit/33c0818f2575b779ce0f08e9244bfd68cee41b26)。补回两人分别保管的材料后待查由 1 降为 0，网页可取回原已收版。[产品检查 1,554 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51918030549/job/160518414398) · [Canonical 覆盖 987 项，缺 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51918030547/job/160518414678)。
 
 2026-12-26 · [分人补件基线](https://github.com/MyKr-YSteinsK/runproof/commit/3d79d70a21b2094243e935073d2771192028d7c1)。分人索取回执和原件，错件拒收，分次收齐与一次收齐的最终文件相同。[产品检查 1,554 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51915668865/job/160510903713) · [Canonical 覆盖 987 项，缺 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51915668875/job/160510904031)。

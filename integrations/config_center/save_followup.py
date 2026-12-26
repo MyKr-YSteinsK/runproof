@@ -12,7 +12,7 @@ import sys
 from integrations.jiuwenswarm.saved_files import read_saved_file
 from .save_evidence import (
     MAX_ARTIFACT_BYTES, _check_file_sha256, _parse_file, _pinned_bytes,
-    EXIT, InvalidEvidence, Once, SUMMARY, _pinned, _read_bytes, _read_original_handoff,
+    EXIT, InvalidEvidence, Once, ReadbackChecks, SUMMARY, _pinned, _read_bytes, _read_original_handoff,
     _snapshot, inspect_save, recheck_handoff_details,
 )
 from .save_handoff import parse_handoff, verified_handoff
@@ -50,9 +50,8 @@ def review(note, intent_path, snapshot_path, follow_ups, *, read_bytes=_read_byt
     if checked is None:
         raise InvalidEvidence(original["reason"])
 
-    rows, seen, terminal, versions = [], {}, {}, {}
-    previous = None
-    issues = []
+    rows, seen, checks = [], {}, ReadbackChecks()
+    issues = checks.issues
     for slot in range(len(follow_ups) + 1):
         if slot:
             path, pin = follow_ups[slot - 1]
@@ -74,28 +73,7 @@ def review(note, intent_path, snapshot_path, follow_ups, *, read_bytes=_read_byt
         elif pin:
             seen[pin] = slot
 
-        if reason in {CONFLICT, "DIFFERENT_REQUEST", "INVALID_RECEIPT", "HISTORY_OR_STATE_MISMATCH"}:
-            issues.append({"slot": slot, "reason": reason})
-        if status.startswith("CONFIRMED_"):
-            for other, index in terminal.items():
-                if status != other:
-                    issues.append({"slot": slot, "reason": CONFLICT, "against": index})
-            terminal.setdefault(status, slot)
-
-        current = snapshot and snapshot["current"]
-        if current is None:
-            continue
-        version = current["version"]
-        first, digest = versions.setdefault(version, (slot, current["settingsSha256"]))
-        if digest != current["settingsSha256"]:
-            issues.append({"slot": slot, "reason": "VERSION_CONTENT_CONFLICT", "against": first})
-        if previous is not None:
-            index, last = previous
-            row["comparedTo"] = index
-            row["change"] = "HIGHER" if version > last else "EQUAL" if version == last else "LOWER"
-            if version < last:
-                issues.append({"slot": slot, "reason": "LOWER_VERSION", "against": index})
-        previous = slot, version
+        row.update(checks.observe(slot, result, snapshot))
 
     return {"schema": SCHEMA, "requestNumber": note["requestNumber"], "intentSha256": note["intentSha256"],
             "beforeVersion": note["beforeVersion"], "rows": rows, "issues": issues,

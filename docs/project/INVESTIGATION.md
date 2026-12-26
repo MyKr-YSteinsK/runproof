@@ -15,6 +15,27 @@
 
 左侧列出给核验器的完整材料。**模型在每个时点看到的内容**以「调查顺序」中的已完成查询为准。网页回放会重算已有记录，计费调用为零。打开本机工单只说明记录内部能否成立，不能证明调用来自哪个账号。
 
+## 从错例找到原工单
+
+两套实验都有第 11 笔。首轮是配置保存，核验确认成功。同题实验是退款，模型建议确认，核验发现回执属于另一笔请求，决定转人工。网页上展开「用普通 Python 独立复核」，第二条命令带有这次实验、序号和工单指纹。补件后工单已经改变，页面只保留下载文件的复核命令。
+
+在仓库根目录用[已选的 Python](../项目源文件/RUNBOOK.md#环境)列出同题实验的错例。去掉第一条命令的 `--paired` 可看首轮。
+
+```powershell
+$study = & $py -E -S -B -X utf8 -m demo.compare_inquiries --paired check --mistakes | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0) { throw '实验复算失败' }
+$study.model_mistakes | Format-Table trial,group,kind,case,proposal,decision,expected
+$row = $study.model_mistakes | Where-Object trial -eq 11
+if (!$row.paired) { throw '请选择同题实验第 11 笔' }
+$out = ".local/recheck-" + [guid]::NewGuid().ToString("N")
+& $py -E -S -B -X utf8 -m demo.compare_inquiries --paired export --trial $row.trial --expect-ticket-sha256 $row.ticket_sha256 --out $out
+if ($LASTEXITCODE -ne 0) { throw '未能重建所选工单' }
+& $py -E -S -B -X utf8 -m demo.investigate check --ticket "$out/ticket.json" $row.ticket_sha256
+if ($LASTEXITCODE -ne 2) { throw '错单应转人工' }
+```
+
+`proposal` 是当时的模型建议，`decision` 是核验后的处置，`expected` 是预先写下的答案。`reads` 按顺序列出查过哪些证据，`issues` 列出核验器发现的缺口。第 38 和第 42 笔都建议回滚，两笔都因回执与回滚记录矛盾而停下。误选实验或序号造成工单指纹不符时，导出退出 3，提示 `WRONG_TRIAL_TICKET`，不创建输出目录。上述操作均只复算记录。
+
 ## 只用普通 Python
 
 从仓库根按[环境说明](../项目源文件/RUNBOOK.md#环境)选择已安装的 CPython 3.12，保留同一个 PowerShell 窗口。下例导出同题第 11 笔并重算，再分别核对两组实验。无需安装 openJiuwen 或启动服务。
@@ -57,7 +78,7 @@ $case = & $py -E -S -B -X utf8 -m demo.investigate sample outage --out "$run/out
 | 收到的材料 | 生成工单的参数 | 接手时查什么 |
 | --- | --- | --- |
 | [连续退款目录](../项目源文件/RUNBOOK.md#连续处理合成退款) | `refund --session 目录 清单指纹 --turn 1 --out 新目录` | 只采用决定发生时的读回。后来出现的收据不改写原判断。 |
-| [配置保存](../项目源文件/RUNBOOK.md#第一次复核配置保存) | `config --intent 意图文件 指纹 --snapshot 快照文件 指纹 --out 新目录` | 核对保存版本和当前版本。省略快照会留下待查。补快照时加 `--previous 旧工单 指纹`。 |
+| [配置保存](../项目源文件/RUNBOOK.md#第一次复核配置保存) | `config --intent 意图文件 指纹 --snapshot 快照文件 指纹 --out 新目录` | 核对保存版本和当前版本。原来缺快照时加 `--previous 旧工单 指纹` 补齐。若提示 `PRIOR_SAVE_CONFLICT`，保留原工单，转到[连续核对](../项目源文件/RUNBOOK.md#连续核对同一笔配置保存)检查两份快照。 |
 
 把 `--out 新目录` 换成 `--compare 工单文件 工单指纹` 可用上游原件复查末次投影，不带 `--previous`。普通 `check` 只复算工单内所有版本，不能替代上游原件。跨题查找漏件还可使用[两张脱敏表和独立插件](../../community/openjiuwen/README.md#独立核对两张表)。
 

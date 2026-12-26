@@ -7,7 +7,7 @@ import {
 import { HandoffSummary } from "./HandoffSummary";
 import { ConfigSaveReceiver } from "./ConfigSaveReceiver";
 import { SupplementFinder } from "./SupplementFinder";
-import { FollowUpResults, prepareFollowUps, type FollowUpResult } from "./ConfigFollowUps";
+import { FollowUpResults, prepareFollowUps, ReviewDownload, type FollowUpResult } from "./ConfigFollowUps";
 import { evidenceSha256 } from "./productLocalApi";
 import { configVerifierOrigin, verifyConfigBody } from "./configVerifier";
 import "./competition-agent.css";
@@ -18,7 +18,7 @@ type Label = (zh: string, en: string) => string;
 type Rejected = { status: "REJECTED"; reason: string; file: "intent" | "snapshot" | null };
 type Result = ConfigSaveVerdict | Rejected;
 type Checked = { result: Result; snapshotSha256: string | null };
-type ResultCheck = { kind: "result"; original: Checked; extra?: Checked | "unavailable";
+type ResultCheck = { kind: "result"; original: Checked; extra?: Checked | "unavailable"; pair?: FollowUpResult;
   intentSha256: string; handoffMismatch: boolean };
 type Check = { kind: "checking" } | { kind: "error"; reason: string; slot?: number } | ResultCheck | FollowUpResult;
 type Translation = [string, string];
@@ -278,34 +278,52 @@ function CheckOriginals({ label, explain }: { label: Label; explain: (reason: st
     setCheck({ kind: "checking" });
     try {
       const originalIntent = await upload(intent, intentSha);
-      async function checkFiles(file: File | null, sha256: string): Promise<Checked> {
+      const initial = snapshot ? await upload(snapshot, snapshotSha) : undefined;
+      async function checkFiles(file?: Awaited<ReturnType<typeof upload>>): Promise<Checked> {
         signal.throwIfAborted();
-        const body = { requestNumber: number, intent: originalIntent, ...(file ? { snapshot: await upload(file, sha256) } : {}) };
+        const body = { requestNumber: number, intent: originalIntent, snapshot: file };
         const reply = await verifyConfigBody(JSON.stringify(body), signal);
-        return { result: readResult(reply, number), snapshotSha256: file ? sha256 : null };
+        return { result: readResult(reply, number), snapshotSha256: file?.sha256 ?? null };
       }
 
-      if (handoff && series.length > 1) {
+      async function reviewFiles(note: ConfigSaveHandoff) {
         const body = JSON.stringify({
-          handoff: configSaveHandoffText(handoff), intent: originalIntent.bytes,
-          snapshot: snapshot ? (await upload(snapshot, snapshotSha)).bytes : undefined,
+          handoff: configSaveHandoffText(note), intent: originalIntent.bytes, snapshot: initial?.bytes,
           followUps: await Promise.all(series.map(({ file, pin }) => upload(file, pin))),
         });
         signal.throwIfAborted();
-        if (new TextEncoder().encode(body).length > 90_000) return reject("SERIES_TOO_LARGE");
+        if (new TextEncoder().encode(body).length > 90_000) { reject("SERIES_TOO_LARGE"); return; }
         const reply = await verifyConfigBody(body, signal);
-        if (reply?.status === "REJECTED" && reasons.has(reply.reason)) return reject(reply.reason);
-        const prepared = await prepareFollowUps(reply, handoff, series.map(item => item.pin));
-        if (!signal.aborted) setCheck(prepared);
+        if (reply?.status === "REJECTED" && reasons.has(reply.reason)) {
+          if (!signal.aborted) reject(reply.reason);
+          return;
+        }
+        return prepareFollowUps(reply, note, series.map(item => item.pin));
+      }
+      if (handoff && series.length > 1) {
+        const prepared = await reviewFiles(handoff);
+        if (prepared && !signal.aborted) setCheck(prepared);
         return;
       }
-      const original = await checkFiles(snapshot, snapshotSha);
+      const original = await checkFiles(initial);
       const rechecked = resultHandoff(original, intentSha);
       const handoffMismatch = Boolean(handoff && rechecked && configSaveHandoffText(handoff) !== configSaveHandoffText(rechecked));
       const verified: ResultCheck = { kind: "result", original, intentSha256: intentSha, handoffMismatch };
       if (extra && rechecked && !handoffMismatch && !signal.aborted) {
         try {
-          verified.extra = await checkFiles(extra, extraSha);
+          if (initial) {
+            // Reuse the exact original bytes. A second standalone verdict cannot detect version conflicts.
+            const pair = await reviewFiles(rechecked);
+            if (!pair || signal.aborted) return;
+            const row = pair.record.rows[1];
+            const result = row.snapshotSha256 === undefined
+              ? readResult({ status: "REJECTED", file: "snapshot", reason: row.reason }, number)
+              : readResult({ ...row, requestNumber: number, beforeVersion: rechecked.beforeVersion }, number);
+            verified.extra = { result, snapshotSha256: extraSha };
+            if (row.snapshotSha256 !== undefined) verified.pair = pair;
+          } else {
+            verified.extra = await checkFiles(await upload(extra, extraSha));
+          }
         } catch {
           verified.extra = "unavailable";
         }
@@ -325,10 +343,8 @@ function CheckOriginals({ label, explain }: { label: Label; explain: (reason: st
   const originalPin = earlierHandoff?.snapshotSha256;
   const sameSnapshot = Boolean(originalPin && originalPin === laterHandoff?.snapshotSha256);
   const handoffMismatch = checked?.handoffMismatch;
-  const conflict = Boolean(earlierHandoff && laterHandoff && !sameSnapshot &&
-    [earlierHandoff, laterHandoff].some(item => item.reason === "CONTRADICTORY_EVIDENCE"))
-    || (earlierHandoff?.status === "CONFIRMED_COMMITTED" && laterHandoff?.status === "CONFIRMED_ROLLED_BACK")
-    || (earlierHandoff?.status === "CONFIRMED_ROLLED_BACK" && laterHandoff?.status === "CONFIRMED_COMMITTED");
+  const issues = checked?.pair?.record.issues ?? [];
+  const conflict = !sameSnapshot && (issues.length > 0 || laterHandoff?.reason === "CONTRADICTORY_EVIDENCE");
   const summary = conflict || handoffMismatch ? null : sameSnapshot ? earlierHandoff : laterHandoff || earlierHandoff;
   const comparison = Boolean(earlierHandoff && laterHandoff && !sameSnapshot);
   const latestResult = extra?.result ?? checked?.original.result;
@@ -408,6 +424,15 @@ function CheckOriginals({ label, explain }: { label: Label; explain: (reason: st
       <div role="status">
         {check?.kind === "checking" && label("正在核对已选文件。", "Checking the selected files.")}
         {check?.kind === "series" && <FollowUpResults result={check} label={label} explain={explain} />}
+        {conflict && <div className="ca-config-dispute">
+          <strong>{label("整笔仍需人工核对", "Manual review needed for this request")}</strong>
+          {issues.map((issue, index) => <p key={index}>
+            {issue.against === undefined ? (issue.slot ? label("补件", "Supplement") : label("原件", "Original"))
+              : label("原件与补件", "Original and supplement")} · {issue.reason === "CONTRADICTORY_EVIDENCE" && issue.against !== undefined
+              ? label("同一请求的提交与回滚证据冲突。", "The save and rollback evidence conflict for the same request.")
+              : explain(issue.reason)}
+          </p>)}
+        </div>}
         {checked && <div className={comparison ? "ca-columns" : undefined}
           role={comparison ? "group" : undefined}
           aria-label={comparison ? label("交接与补件的核验对照", "Handoff and additional evidence comparison") : undefined}>
@@ -417,11 +442,13 @@ function CheckOriginals({ label, explain }: { label: Label; explain: (reason: st
         </div>}
         {sameSnapshot && <p>{label("补充文件与已核对的原快照逐字节相同。",
           "The additional file matches the verified original snapshot byte for byte.")}</p>}
-        {conflict && <p><strong>{label("同一请求的提交与回滚证据冲突。", "The save and rollback evidence conflict for the same request.")}</strong></p>}
         {supplementFailed && <p><strong>{label("补充快照核验失败。交接摘要仅对应已核验的原件。",
           "Additional snapshot verification failed. The handoff summary covers the verified original evidence.")}</strong></p>}
         {needsReview && <p>{label("保留原请求号，暂停再次写入，补齐可信证据后再决定下一步。",
           "Keep the original request number, pause further writes, and obtain trusted evidence before deciding what to do next.")}</p>}
+        {conflict && checked?.pair?.file && <div className="ca-config-pair">
+          <ReviewDownload file={checked.pair.file} label={label} />
+        </div>}
         {rollbackConfirmed && <p>{label("记录此次保存未生效并结束此次调查。再次写入需要单独批准。",
           "Record that this save had no effect and close this investigation. Any further write requires separate approval.")}</p>}
       </div>

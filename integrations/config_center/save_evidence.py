@@ -10,7 +10,7 @@ import re
 import sys
 
 from runtime.runproof_runtime.effectwitness.product_local_contracts import strict
-from .save_handoff import handoff_text, read_handoff, read_pinned_handoff, verified_handoff
+from .save_handoff import SAVE_CONFLICTS, handoff_text, read_handoff, read_pinned_handoff, verified_handoff
 
 
 INTENT = "rpf-config-save-intent-v1"
@@ -29,6 +29,8 @@ SUMMARY = {
         "CONFIRMED_ROLLED_BACK": "原请求已回滚，配置保持原版本。记录此次保存未生效并结束此次调查。再次写入需要单独批准。",
         "NEEDS_REVIEW": "请保留原请求号，暂停写入，取得原库的可信回执后再核对。",
         "CONTRADICTORY_EVIDENCE": "同一请求的证据互相矛盾。请保留原请求号和两份材料，暂停写入并转人工核对。",
+        "VERSION_CONTENT_CONFLICT": "两次读回的版本相同，配置内容却不同。请保留两份快照，暂停写入并转人工核对。",
+        "LOWER_VERSION": "补件版本低于原快照。请暂停写入，核对两次采集的顺序和来源。",
         "REJECTED": "请从原交接记录核对请求号、文件和摘要，再提交核验。",
         "TARGET_MISMATCH": "这份快照来自另一套数据库。请暂停写入，按原请求号核对原库。",
         "READBACK_UNAVAILABLE": "没有取得原库快照。请保留原请求号并暂停写入。",
@@ -50,6 +52,8 @@ SUMMARY = {
                                   "Any further write requires separate approval."),
         "NEEDS_REVIEW": "Keep the original request number and pause writes until trusted evidence is available.",
         "CONTRADICTORY_EVIDENCE": "The evidence is contradictory. Keep the original request number and both files, pause writes, and request a manual review.",
+        "VERSION_CONTENT_CONFLICT": "Different settings at the same version. Keep both snapshots, pause writes and request a manual review.",
+        "LOWER_VERSION": "The additional version is lower. Pause writes and check the order and source of both snapshots.",
         "REJECTED": "Check the request number, files, and fingerprints against the original handoff.",
         "TARGET_MISMATCH": "This snapshot came from a different database. Pause writes and investigate the original database.",
         "READBACK_UNAVAILABLE": "No snapshot is available. Keep the original request number and pause writes.",
@@ -274,23 +278,65 @@ def recheck_handoff_details(note, intent_path, snapshot_path, *, read_bytes=_rea
     return original, checked_note, intent, snapshot
 
 
-def recheck_additional_snapshot(intent, intent_sha256, path, expected_sha256, *, read_bytes=_read_bytes):
+def recheck_additional_details(intent, intent_sha256, path, expected_sha256, *, read_bytes=_read_bytes):
     """Check an extra snapshot with the intent retained by the original handoff recheck."""
     try:
-        additional, additional_sha, _ = _inspect_file(intent, path, expected_sha256, read_bytes=read_bytes)
+        additional, additional_sha, snapshot = _inspect_file(intent, path, expected_sha256, read_bytes=read_bytes)
     except InvalidEvidence as error:
-        return {"status": "REJECTED", "reason": str(error)}, None
+        return {"status": "REJECTED", "reason": str(error)}, None, None
     record = (verified_handoff(additional, intent["before"]["version"], intent_sha256, additional_sha)
               if additional_sha is not None else None)
-    return additional, record
+    return additional, record, snapshot
 
 
-def compare_snapshots(original, additional, *, original_pin, additional_pin):
+def recheck_additional_snapshot(intent, intent_sha256, path, expected_sha256, *, read_bytes=_read_bytes):
+    return recheck_additional_details(intent, intent_sha256, path, expected_sha256, read_bytes=read_bytes)[:2]
+
+
+class ReadbackChecks:
+    """Track only verified snapshots of one request, in the supplied order."""
+
+    def __init__(self):
+        self.terminal = {}
+        self.versions = {}
+        self.previous = None
+        self.issues = []
+
+    def observe(self, slot, result, snapshot):
+        status, reason = result["status"], result["reason"]
+        if reason in SAVE_CONFLICTS:
+            self.issues.append({"slot": slot, "reason": reason})
+        if status.startswith("CONFIRMED_"):
+            for other, index in self.terminal.items():
+                if status != other:
+                    self.issues.append({"slot": slot, "reason": "CONTRADICTORY_EVIDENCE", "against": index})
+            self.terminal.setdefault(status, slot)
+
+        current = snapshot and snapshot["current"]
+        if current is None:
+            return {}
+        version = current["version"]
+        first, digest = self.versions.setdefault(version, (slot, current["settingsSha256"]))
+        if digest != current["settingsSha256"]:
+            self.issues.append({"slot": slot, "reason": "VERSION_CONTENT_CONFLICT", "against": first})
+        previous, self.previous = self.previous, (slot, version)
+        if previous is None:
+            return {}
+        index, last = previous
+        if version < last:
+            self.issues.append({"slot": slot, "reason": "LOWER_VERSION", "against": index})
+        return {"comparedTo": index, "change": "HIGHER" if version > last else "EQUAL" if version == last else "LOWER"}
+
+
+def compare_snapshots(original, additional, *, original_pin, additional_pin, original_snapshot, additional_snapshot):
     comparable = additional_pin is not None
     combined = additional
-    if comparable and (original.get("reason") == "CONTRADICTORY_EVIDENCE"
-                       or {original["status"], additional["status"]} == {"CONFIRMED_COMMITTED", "CONFIRMED_ROLLED_BACK"}):
-        combined = {"status": "NEEDS_REVIEW", "reason": "CONTRADICTORY_EVIDENCE"}
+    if comparable:
+        checks = ReadbackChecks()
+        checks.observe(0, original, original_snapshot)
+        checks.observe(1, additional, additional_snapshot)
+        if checks.issues:
+            combined = {"status": "NEEDS_REVIEW", "reason": checks.issues[0]["reason"]}
     if comparable and original_pin == additional_pin:
         combined = combined | {"sameSnapshot": True}
     return combined | {
@@ -302,13 +348,14 @@ def compare_snapshots(original, additional, *, original_pin, additional_pin):
 def _verify_files(args, investigate):
     if investigate and args.handoff is not None:
         note = _read_original_handoff(args)
-        original, original_note, intent = recheck_handoff(note, args.intent, args.snapshot)
+        original, original_note, intent, snapshot = recheck_handoff_details(note, args.intent, args.snapshot)
         context = {"before": intent["before"]["version"], "claimed": note["beforeVersion"]}
         if original_note is None or args.additional_snapshot is None:
             return original, original_note, context
-        additional, additional_note = recheck_additional_snapshot(
+        additional, additional_note, extra = recheck_additional_details(
             intent, note["intentSha256"], args.additional_snapshot, args.additional_snapshot_sha256)
         comparison = compare_snapshots(original, additional, original_pin=original_note["snapshotSha256"],
+                                       original_snapshot=snapshot, additional_snapshot=extra,
                                        additional_pin=additional_note["snapshotSha256"] if additional_note else None)
         if (comparison["status"] != additional["status"]
                 or comparison["reason"] != additional["reason"]):

@@ -10,6 +10,8 @@ MAX_BYTES = 2048
 FIELDS = ("requestNumber", "intentSha256", "snapshotSha256", "status", "reason",
           "beforeVersion", "originalVersion", "currentVersion")
 STATUSES = {"CONFIRMED_COMMITTED", "CONFIRMED_ROLLED_BACK", "NEEDS_REVIEW"}
+# Later evidence may fill a gap, but cannot erase an observed inconsistency.
+SAVE_CONFLICTS = frozenset({"CONTRADICTORY_EVIDENCE", "DIFFERENT_REQUEST", "INVALID_RECEIPT", "HISTORY_OR_STATE_MISMATCH"})
 
 
 def _read_handoff_bytes(path, maximum):

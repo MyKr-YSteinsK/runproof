@@ -8,7 +8,7 @@ from . import wire
 from .policy import ADAPTIVE, DEEPSEEK, INDEXED, RULE, Inquiry, rule
 from .samples import CASES, sample
 from .sources import canonical, digest, fields, need, read_bytes, strict
-from .ticket import replay
+from .ticket import issue, replay
 
 # Label -> expected disposition, the reads needed to substantiate it, expected handoff gap(s).
 # Absence of a receipt alone never establishes a rollback.
@@ -113,7 +113,7 @@ def score(row, report):
             "peak_nano_cny": sum(m["peak_nano_cny"] for m in usage)}
 
 
-def compare(evidence, paired=False):
+def compare(evidence, paired=False, *, mistakes=False):
     fields(evidence, "protocol_sha256", "cases")
     spec = protocol(paired)
     need(evidence["protocol_sha256"] == digest(spec) and type(evidence["cases"]) is list, "PROTOCOL_CHANGED")
@@ -121,7 +121,8 @@ def compare(evidence, paired=False):
     groups = ("all", *dict.fromkeys(row["group"] for row in spec["trials"]))
     totals = {group: {engine: Counter() for engine in engines} for group in groups}
     response_ids, timing, exceptions = set(), [], []
-    for row, case in zip(spec["trials"], evidence["cases"], strict=True):
+    disagreements = []
+    for trial, (row, case) in enumerate(zip(spec["trials"], evidence["cases"], strict=True), 1):
         if type(case) is dict and case.get("status") in ("ERROR", "INVALID", "NOT_RUN"):
             fields(case, "status", "source_sha256")
             need(row["source_sha256"] == case["source_sha256"], "TRIAL_ORDER")
@@ -130,6 +131,16 @@ def compare(evidence, paired=False):
         else:
             src, live = reconstruct(row, case, response_ids)
             timing.append(case["elapsed_ms"])
+            assessment = live["assessment"]
+            if mistakes and not live["proposal"] == assessment["decision"] == row["expected"]:
+                disagreements.append({
+                    "paired": paired, "trial": trial, "group": row["group"], "case": row["case"],
+                    "kind": src["request"]["kind"], "request_id": src["request"]["id"],
+                    "proposal": live["proposal"], "expected": row["expected"], "decision": assessment["decision"],
+                    "reason": assessment["reason"], "issues": assessment["authority"]["issues"],
+                    "reads": [step["action"] for step in live["steps"][:-1]],
+                    "ticket_sha256": digest(issue(src, live)),
+                })
         for engine in engines:
             report = live if engine == DEEPSEEK else rule(src, engine)
             values = score(row, report) if report else {case["status"]: 1}
@@ -140,14 +151,15 @@ def compare(evidence, paired=False):
     if paired:
         totals["indexed"][INDEXED] = totals["indexed"].pop(DEEPSEEK)
         del totals["all"]  # Report arms separately. Together they repeat the same 22 cases.
-    return {"protocol_sha256": digest(spec), "evidence_sha256": digest(evidence), "planned": len(spec["trials"]),
+    return {**({"model_mistakes": disagreements} if mistakes else {}),
+            "protocol_sha256": digest(spec), "evidence_sha256": digest(evidence), "planned": len(spec["trials"]),
             "totals": totals, "exceptions": exceptions, "live_median_ms": median(timing) if timing else None,
             "live_total_ms": sum(timing), "scope": "SYNTHETIC_REPLAY_NOT_PROVIDER_ATTESTATION"}
 
 
-def archived(paired=False):
+def archived(paired=False, *, mistakes=False):
     path = ARCHIVE.with_name("indexed.json") if paired else ARCHIVE
     raw = read_bytes(path, 512 * 1024)
     need(sha256(raw).hexdigest() == ARCHIVE_PINS[paired], "ARCHIVE_CHANGED")
     data = strict(raw)
-    return data, compare(data, paired)
+    return data, compare(data, paired, mistakes=mistakes)

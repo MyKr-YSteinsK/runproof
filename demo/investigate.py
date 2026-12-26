@@ -9,12 +9,12 @@ from integrations.openjiuwen.inquiry import imports, ticket
 from integrations.openjiuwen.inquiry.policy import ADAPTIVE, RULE, rule
 from integrations.openjiuwen.inquiry.retry_probe import measure
 from integrations.openjiuwen.inquiry.samples import CASES, sample
-from integrations.openjiuwen.inquiry.session import make_dir, write_new
+from integrations.openjiuwen.inquiry.session import Once, make_dir, write_new
 from integrations.openjiuwen.inquiry.sources import digest, need, pinned, validate
 
 
 def pair(parser, name, required=False):
-    parser.add_argument("--" + name, nargs=2, metavar=("FILE", "SHA256"), required=required)
+    parser.add_argument("--" + name, nargs=2, metavar=("FILE", "SHA256"), required=required, action=Once)
 
 
 def arguments(argv=None):
@@ -31,10 +31,10 @@ def arguments(argv=None):
     pair(opt, "report")
     restore = commands.add_parser("restore", help="supply the exact original registered in an earlier ticket")
     pair(restore, "ticket", True)
-    restore.add_argument("--original", type=Path, required=True)
+    restore.add_argument("--original", type=Path, required=True, action=Once)
     refund = commands.add_parser("refund", help="project one turn from a sealed interactive session")
-    refund.add_argument("--session", nargs=2, required=True, metavar=("FOLDER", "MANIFEST_SHA256"))
-    refund.add_argument("--turn", type=int, required=True)
+    refund.add_argument("--session", nargs=2, required=True, action=Once, metavar=("FOLDER", "MANIFEST_SHA256"))
+    refund.add_argument("--turn", type=int, required=True, action=Once)
     save = commands.add_parser("config", help="project a pinned ConfigCenter save")
     pair(save, "intent", True)
     pair(save, "snapshot")
@@ -43,10 +43,10 @@ def arguments(argv=None):
     for sub in (run, save):
         pair(sub, "previous")
     for sub in (fixture, run, restore, retry):
-        sub.add_argument("--out", type=Path, required=True)
+        sub.add_argument("--out", type=Path, required=True, action=Once)
     for sub in (save, refund):
         group = sub.add_mutually_exclusive_group(required=True)
-        group.add_argument("--out", type=Path)
+        group.add_argument("--out", type=Path, action=Once)
         pair(group, "compare")
     return parser.parse_args(argv)
 

@@ -1,5 +1,7 @@
 """Cross-check the public ticket and its failure controls, including supplement-only revisions."""
+from contextlib import redirect_stderr
 from copy import deepcopy
+from io import StringIO
 from pathlib import Path
 import tempfile
 import unittest
@@ -134,6 +136,40 @@ class Tickets(unittest.TestCase):
             path.write_bytes(canonical(packet) + b" ")
             with self.assertRaisesRegex(ValueError, "WRONG_TICKET"):
                 investigate.execute(args)
+
+    def test_ambiguous_evidence_flags_stop_before_reading_or_writing(self):
+        pair = ["file", "1" * 64]
+        for start, flag in ((["check"], ["--ticket", *pair]),
+                            (["config", "--intent", *pair, "--out", "dest"], ["--snapshot", *pair]),
+                            (["refund", "--session", *pair, "--out", "dest"], ["--turn", "1"]),
+                            (["run", "--source", *pair], ["--out", "dest"])):
+            with self.subTest(flag=flag[0]), redirect_stderr(StringIO()) as err, self.assertRaises(SystemExit) as stop:
+                investigate.arguments(start + flag + flag)
+            self.assertEqual(stop.exception.code, 2)
+            self.assertIn("cannot be repeated", err.getvalue())
+
+    def test_prior_config_conflict_cannot_be_replaced_by_a_clean_projection(self):
+        intent, snapshot = observations()
+        def project(value):
+            return imports._config_source(intent, digest(intent), value, digest(value))
+
+        new, origin = project(snapshot)
+        for bad in (snapshot | {"originalHistory": None},
+                    snapshot | {"receipt": {"status": "DIFFERENT_REQUEST", "result": None}},
+                    snapshot | {"receipt": {"status": "INVALID_RECEIPT", "result": None}},
+                    snapshot | {"rollback": {"kind": "FIXTURE_RECEIPT_COMPLETION_REJECTED",
+                                             "httpStatus": 500, "serverLogSha256": "a" * 64}}):
+            old, prior = project(bad)
+            original = ticket.issue(old, origin=prior)
+            self.assertEqual(ticket.summary(original)["assessment"]["decision"], "hold")
+            with self.assertRaisesRegex(ValueError, "PRIOR_SAVE_CONFLICT"):
+                ticket.issue(new, previous=original, origin=origin)
+            # Recompute a supplied revision even when its predecessor digest is consistent.
+            forged = ticket.issue(new, origin=origin)["entries"][0]
+            forged["prior_sha256"] = digest(original["entries"][0])
+            forged["changed"] = ticket.changes(old, new)
+            with self.assertRaisesRegex(ValueError, "PRIOR_SAVE_CONFLICT"):
+                ticket.verify(original | {"entries": [*original["entries"], forged]})
 
     def test_config_originals_or_verified_conflict(self):
         with tempfile.TemporaryDirectory() as d:

@@ -1184,6 +1184,13 @@ test("recorded inquiry checks the exact request and preserves both decisions aft
   await has("Trial 11 ·");
   await has("Unsupported proposal blocked");
   const wrong = await pin();
+  const rebuild = await evaluate("document.querySelector('.iq-rebuild').textContent");
+  assert.equal(rebuild, "python -E -S -B -X utf8 -m demo.compare_inquiries --paired export --trial 11 "
+    + "--expect-ticket-sha256 " + wrong + " --out .local/trial-" + wrong.slice(0, 12));
+  const output = join(scratch, "rebuild");
+  const rebuilt = run(python, [...rebuild.split(" ").slice(1, -1), output]);
+  assert.equal(rebuilt.exit, 0, rebuilt.stderr);
+  assert.equal(digest(await readFile(join(output, "ticket.json"))), wrong);
   await change(1, "indexed");
   await has("Investigator stopped");
   assert.notEqual(await pin(), wrong);
@@ -1202,6 +1209,7 @@ test("recorded inquiry checks the exact request and preserves both decisions aft
   assert.equal(await pin(), missing);
   await click(".iq-example button", "Restore original");
   await has("Current · 2 · Refund booked");
+  assert.equal(await evaluate("!!document.querySelector('.iq-rebuild')"), false);
   await has("Previous · 1 · Pause for human review");
   const restored = await pin();
   assert.notEqual(restored, missing);
@@ -2042,7 +2050,8 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
         if (init?.method !== "POST") return request(path, init);
         const body = JSON.parse(init.body);
         configPosts.push({path, body});
-        if (window.unavailableSupplement && body.snapshot?.sha256 === window.unavailableSupplement) {
+        const supplement = body.followUps?.length === 1 ? body.followUps[0] : body.snapshot;
+        if (window.unavailableSupplement && supplement?.sha256 === window.unavailableSupplement) {
           throw new Error("Synthetic supplement diagnostics");
         }
         const shouldHold = body.compare ? window.holdComparison : body.receive ? window.holdReceipt :
@@ -2236,6 +2245,34 @@ test("a ConfigCenter handoff is rechecked before the receiver compares added evi
   assert.match(await sender.evaluate("document.querySelector('#ca-config-save pre').textContent"),
     new RegExp("snapshotSha256=" + later.hash));
   console.log("RPF275_CONFIG_SAVE_SUPPLEMENT_OK failures=4 original_bytes=equal retry=verified");
+
+  const changed = await make("same version changed settings", { ...snapshotDoc, current: state(3, "7") });
+  const older = await make("previous observation", { ...snapshotDoc, current: desired });
+  const pairFiles = [];
+  for (const [file, message, reason] of [
+    [changed, "Settings differ at the same version.", "VERSION_CONTENT_CONFLICT"],
+    [older, "Lower version. Check the supplied order.", "LOWER_VERSION"],
+  ]) {
+    await add(sender, file);
+    assert.equal(await read(sender, panel + " .ca-config-pair"), undefined);
+    await verify(sender);
+    await has(sender, message);
+    await has(sender, "pause further writes");
+    assert.ok(await sender.evaluate("document.querySelector('.ca-config-dispute').getBoundingClientRect().top < "
+      + "document.querySelector('#ca-config-save .ca-columns').getBoundingClientRect().top"));
+    for (const width of [390, 1280]) {
+      await sender.page("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: false });
+      assert.ok(await sender.evaluate("document.documentElement.scrollWidth <= innerWidth"), width);
+    }
+    assert.equal(await read(sender, panel + " pre"), undefined);
+    assert.ok(!(await read(sender, panel)).includes("Copy handoff summary"));
+    const pin = await until("pair review digest", () => read(sender, panel + " .ca-config-pair code"));
+    const name = "config-review-" + pin.slice(0, 16) + ".json";
+    const before = await count(sender);
+    const record = await sender.download("Download review record", name, pin, 0, name, panel + " .ca-config-pair button");
+    assert.equal(await count(sender), before);
+    pairFiles.push({ file, record, pin, reason });
+  }
 
   const rollbackNote = run(python, ["-E", "-S", "-B", "-m",
     "runtime.runproof_runtime.effectwitness.competition_agent_investigate", "config-save", intent.file,
@@ -3044,6 +3081,18 @@ with Path(out).open("xb") as stream:
     assert.deepEqual(JSON.parse(replay.stdout), { ...saved.record, recordAction: "MATCHED", recordSha256: saved.pin });
   }
   t.diagnostic("RPF-507 wrong slot replaced, conflict preserved, download rechecked offline");
+  for (const { file, record, pin, reason } of pairFiles) {
+    const replay = run(python, ["-E", "-S", "-B", "-m", "integrations.config_center.save_followup",
+      intent.file, "--handoff", downloadedUpdate.path, "--handoff-sha256", downloadedUpdate.hash,
+      "--snapshot", snapshot.file, "--follow-up", file.file, file.hash, "--check-record", record, pin]);
+    assert.equal(replay.exit, 2, replay.stdout);
+    const result = JSON.parse(replay.stdout);
+    assert.equal(result.recordAction, "MATCHED");
+    assert.equal(result.status, "NEEDS_REVIEW");
+    assert.deepEqual(result.issues, [{ slot: 1, reason, against: 0 }]);
+    assert.deepEqual(result.rows.map(row => row.snapshotSha256), [snapshot.hash, file.hash]);
+  }
+  t.diagnostic("Single supplement retained both snapshots, same-version and reversed-order holds replayed offline");
   const replayCopies = run(python, ["-E", "-S", "-B", "-m", "integrations.config_center.save_followup",
     intent.file, "--handoff", savedNote, "--handoff-sha256", downloadedInitial.hash,
     "--follow-up", savedSnapshot, snapshot.hash, "--follow-up", savedLater, later.hash,

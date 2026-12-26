@@ -493,7 +493,7 @@ class ConfigCenterHandoffTests(unittest.TestCase):
         self.handoff_file.write_text(handoff.replace("beforeVersion=1", "beforeVersion=3"), encoding="ascii")
         for locale, expected in (("zh-CN", "交接声称保存前版本 3，原意图记录为 1"),
                                  ("en-US", "Handoff claims version 3 before save, original intent records 1")):
-            with patch.object(save_evidence, "recheck_additional_snapshot") as extra:
+            with patch.object(save_evidence, "recheck_additional_details") as extra:
                 code, output, human = self.check(*self.received, "--snapshot", str(self.snapshot_file),
                     "--additional-snapshot", "unused.json", "--additional-snapshot-sha256", self.snapshot_pin,
                     "--print-handoff", "--summary", locale)
@@ -763,6 +763,47 @@ class ConfigFollowUpTests(unittest.TestCase):
         for reason in ("DIFFERENT_REQUEST", "INVALID_RECEIPT"):
             bad = self.later | dict(receipt=dict(status=reason, result=None))
             self.assertEqual(self.call([self.pair(bad), self.pair(self.later)])[1]["reason"], reason)
+
+    def test_single_supplement_and_agent_match_ordered_review_without_losing_history(self):
+        changed = self.later | {"current": state(9007199254740993, "b")}
+        lower = self.later | {"current": state(9007199254740992, "a")}
+        folder = self.folder
+        ip, sp, ap = (folder / f"{name}.json" for name in ("intent", "snapshot", "additional-snapshot"))
+        intent_pin = write_json(ip, self.intent)
+        for left, right, problem in (
+            (self.later, changed, "VERSION_CONTENT_CONFLICT"), (changed, self.later, "VERSION_CONTENT_CONFLICT"),
+            (self.later, lower, "LOWER_VERSION"), (lower, self.later, None), (self.later, self.later, None),
+            (self.later | {"originalHistory": None}, self.later, "HISTORY_OR_STATE_MISMATCH"),
+            (self.later | {"receipt": {"status": "INVALID_RECEIPT", "result": None}}, self.later, "INVALID_RECEIPT"),
+            (self.later | {"receipt": {"status": "DIFFERENT_REQUEST", "result": None}}, self.later, "DIFFERENT_REQUEST"),
+        ):
+            with self.subTest(problem=problem):
+                note = verified_handoff(inspect_save(self.intent, left), 1, intent_pin, write_json(sp, left))
+                raw = handoff_text(note).encode("ascii")
+                hp = folder / "handoff.txt"
+                hp.write_bytes(raw)
+                pin = write_json(ap, right)
+                expected = save_followup.review(note, ip, sp, [(ap, pin)])
+                web = verify_upload(json.dumps(dict(handoff=raw.decode(), intent=uploaded(ip.read_bytes())["bytes"],
+                    snapshot=uploaded(sp.read_bytes())["bytes"], followUps=[uploaded(ap.read_bytes())])).encode())
+                self.assertEqual(web, expected)
+                with patch.object(config_save, "read_saved_file", wraps=config_save.read_saved_file) as read:
+                    agent = config_save.inspect(folder, "original", "original", sha256(raw).hexdigest(),
+                                                additional_snapshot_sha256=pin)
+                    self.assertEqual([call.args[0] for call in read.call_args_list], [hp, ip, sp, ap])
+                with redirect_stdout(StringIO()) as output, redirect_stderr(StringIO()) as human:
+                    code = competition_agent_investigate.main(["config-save", str(ip), "--handoff", str(hp),
+                        "--snapshot", str(sp), "--additional-snapshot", str(ap), "--additional-snapshot-sha256", pin,
+                        "--summary", "en-US", *(["--print-handoff"] if problem else [])])
+                self.assertEqual(code, 2 if problem else 0)
+                self.assertEqual(agent["next"], "MANUAL_REVIEW_NO_REPLAY" if problem else "REVIEW_SAVED_EVIDENCE")
+                for result in (agent, json.loads(output.getvalue())):
+                    self.assertEqual(result["reason"], problem or "ORIGINAL_RECEIPT_AND_HISTORY_MATCH")
+                    self.assertEqual(result["status"], expected["status"])
+                    self.assertTrue(result["comparable"])
+                    self.assertNotIn("settingsSha256", json.dumps(result))
+                if problem in ("VERSION_CONTENT_CONFLICT", "LOWER_VERSION"):
+                    self.assertIn("Pause writes", human.getvalue().replace("pause writes", "Pause writes"))
 
     def test_follow_up_reads_each_input_once_and_stops_at_untrusted_handoff(self):
         one, two = self.pair(self.good), self.pair(self.later)

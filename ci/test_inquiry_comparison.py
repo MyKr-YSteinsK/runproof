@@ -1,10 +1,14 @@
 """Offline, checksum-pinned replay of model reports against the sealed answer keys."""
+from contextlib import redirect_stderr
 from copy import deepcopy
+from io import StringIO
+import json
 import unittest
 from unittest.mock import patch
 
+from demo import compare_inquiries
 from demo.compare_inquiries import pair_for
-from integrations.openjiuwen.inquiry import comparison as c, wire
+from integrations.openjiuwen.inquiry import comparison as c, ticket, wire
 from integrations.openjiuwen.inquiry.policy import Inquiry
 from integrations.openjiuwen.inquiry.samples import sample
 from integrations.openjiuwen.inquiry.sources import digest
@@ -75,6 +79,35 @@ class Comparison(unittest.TestCase):
         with self.assertRaises(ValueError):
             c.reconstruct(spec["trials"][0], evidence["cases"][22], set())
 
+    def test_archived_mistakes_point_to_exact_tickets_and_keep_both_decisions(self):
+        for paired, count, blocked in ((False, 13, 8), (True, 10, 6)):
+            evidence, scores = c.archived(paired, mistakes=True)
+            rows = scores.pop("model_mistakes")
+            self.assertEqual(scores, c.compare(evidence, paired))
+            self.assertEqual(len(rows), count)
+            self.assertEqual(sum(row["decision"] == row["expected"] for row in rows), blocked)
+            self.assertEqual({row["kind"] for row in rows}, {"config", "refund"})
+            spec = c.protocol(paired)
+            for row in rows:
+                i = row["trial"] - 1
+                src, report = c.reconstruct(spec["trials"][i], evidence["cases"][i], set())
+                self.assertEqual(row["paired"], paired)
+                self.assertEqual(row["ticket_sha256"], digest(ticket.issue(src, report)))
+                self.assertEqual(row["request_id"], src["request"]["id"])
+                self.assertEqual(row["proposal"], report["proposal"])
+                self.assertEqual(row["issues"], report["assessment"]["authority"]["issues"])
+                self.assertEqual(row["reads"], evidence["cases"][i]["actions"][:-1])
+        trial = next(row for row in rows if row["trial"] == 11)
+        self.assertEqual((trial["proposal"], trial["decision"]), ("confirmed", "hold"))
+        with patch.object(compare_inquiries.session, "make_dir") as create, redirect_stderr(StringIO()) as errors:
+            args = ["export", "--trial", "11", "--out", ".local/unused", "--expect-ticket-sha256", trial["ticket_sha256"]]
+            self.assertEqual(compare_inquiries.main(args), 3)  # same number in the other study
+            self.assertEqual(json.loads(errors.getvalue())["reason"], "WRONG_TRIAL_TICKET")
+            for repeated in (args[1:3], args[3:5], args[5:]):
+                with self.assertRaises(SystemExit):
+                    compare_inquiries.main(["--paired", *args, *repeated])
+            create.assert_not_called()
+
     def test_substituted_timing_cannot_pass_as_the_recorded_study(self):
         for paired in (False, True):
             evidence, _ = c.archived(paired)
@@ -87,5 +120,7 @@ class Comparison(unittest.TestCase):
     def test_errors_are_not_model_holds(self):
         evidence, _ = c.archived()
         evidence["cases"][0] = {"status": "ERROR", "source_sha256": c.protocol()["trials"][0]["source_sha256"]}
-        actual = c.compare(evidence)["totals"]["all"][c.DEEPSEEK]
+        scores = c.compare(evidence, mistakes=True)
+        self.assertNotIn(1, [row["trial"] for row in scores["model_mistakes"]])
+        actual = scores["totals"]["all"][c.DEEPSEEK]
         self.assertEqual((actual["completed"], actual["ERROR"], actual["raw_holds"]), (43, 1, 25))

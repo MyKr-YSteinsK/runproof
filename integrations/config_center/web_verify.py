@@ -39,7 +39,7 @@ def _uploaded_file(value):
 def _follow_ups(form):
     _object(form, ("handoff", "intent", "followUps"), ("snapshot",))
     extras = form["followUps"]
-    if not isinstance(extras, list) or not 2 <= len(extras) <= MAX_FOLLOW_UPS:
+    if not isinstance(extras, list) or not 1 <= len(extras) <= MAX_FOLLOW_UPS:
         raise InvalidEvidence("INVALID_FOLLOW_UP_COUNT")
     if not isinstance(form["handoff"], str) or ("snapshot" in form and form["snapshot"] is None):
         raise InvalidEvidence("MALFORMED_EVIDENCE")

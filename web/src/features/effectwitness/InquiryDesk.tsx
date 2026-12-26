@@ -27,6 +27,9 @@ function problem(error: unknown, l: Label) {
   if (reason === "UNRELATED_RESPONSE")
     return l("返回的工单与本次选择不符，已停止。", "A different ticket was returned. Check stopped.");
   if (reason === "FILE_SIZE") return l("文件为空或超过大小限制。", "Empty or oversized file.");
+  if (reason === "PRIOR_SAVE_CONFLICT")
+    return l("原配置工单已有冲突。保留两份快照，在配置保存页连续核对并转人工。",
+      "The earlier save is disputed. Keep both snapshots and review them together on the configuration page.");
   if (["DIFFERENT_REQUEST", "REPLACED_PIN", "REMOVED_ROWS", "ORIGIN_CHANGED", "REPLACED_TRANSACTION"].includes(reason))
     return l("新材料与原请求或既有证据冲突。请保留两份材料，转人工。", "Conflicting evidence. Keep both sources for human review.");
   if (reason === "UNAVAILABLE" || (error instanceof Error && error.name === "AbortError"))

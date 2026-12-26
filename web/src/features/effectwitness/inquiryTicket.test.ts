@@ -38,9 +38,13 @@ it("requires the selected study, the exact prior history and the new source", ()
   matchRequest(returned, request, prior);
   expect(() => matchRequest(returned, { ...request, pin: "3".repeat(64) }, prior)).toThrow();
   expect(() => matchRequest(returned, request, { ...prior, entries: returned.entries.slice(1) })).toThrow();
-  const sample = { ...prior, study: { group: "primary", case: "wrong", archive_sha256: prior.pin,
+  const sample = { ...prior, study: { group: "primary", case: "wrong", trial: 1, paired: false, archive_sha256: prior.pin,
     source_sha256: first.report.source_sha256 } } as Verified;
   matchRequest(sample, { op: "recorded", group: "primary", case: "wrong" }, null);
+  for (const changed of [{ paired: true }, { trial: -1 }, { trial: "11" }]) {
+    const mixed = { ...sample, study: { ...sample.study, ...changed } } as Verified;
+    expect(() => matchRequest(mixed, { op: "recorded", group: "primary", case: "wrong" }, null)).toThrow();
+  }
   expect(() => matchRequest(sample, { op: "recorded", group: "holdout", case: "wrong" }, null)).toThrow();
   expect(() => matchRequest(sample, { op: "check", pin: prior.pin }, null)).toThrow();
 });

@@ -2,7 +2,7 @@
 import re
 
 from integrations.config_center.save_evidence import (
-    InvalidEvidence, NUMBER, compare_snapshots, recheck_additional_snapshot, recheck_handoff,
+    InvalidEvidence, NUMBER, compare_snapshots, recheck_additional_details, recheck_handoff_details,
 )
 from integrations.config_center.save_handoff import read_pinned_handoff as read_checked_handoff
 
@@ -37,7 +37,8 @@ def inspect(owner, selected_request, request_id, handoff_sha256, *, additional_s
 
     snapshot = owner / "snapshot.json" if note["snapshotSha256"] is not None else None
     try:
-        result, checked_note, intent = recheck_handoff(note, owner / "intent.json", snapshot, read_bytes=read_saved_file)
+        result, checked_note, intent, original = recheck_handoff_details(
+            note, owner / "intent.json", snapshot, read_bytes=read_saved_file)
     except OSError:
         return _rejected("ORIGINAL_INTENT_UNAVAILABLE")
     except InvalidEvidence as error:
@@ -46,11 +47,12 @@ def inspect(owner, selected_request, request_id, handoff_sha256, *, additional_s
         return {"status": result["status"], "reason": result["reason"], "handoffVerification": "REJECTED", "next": REVIEW}
     output = checked_note
     if additional_snapshot_sha256 is not None:
-        additional, checked_additional = recheck_additional_snapshot(
+        additional, checked_additional, extra = recheck_additional_details(
             intent, checked_note["intentSha256"], owner / "additional-snapshot.json", additional_snapshot_sha256,
             read_bytes=read_saved_file)
         comparison = checked_additional or {"status": additional["status"], "reason": additional["reason"]}
         output = compare_snapshots(checked_note, comparison, original_pin=checked_note["snapshotSha256"],
+                                   original_snapshot=original, additional_snapshot=extra,
                                    additional_pin=checked_additional["snapshotSha256"] if checked_additional else None)
     needs_review = output["status"] == "NEEDS_REVIEW" or output.get("comparable") is False
     if not needs_review and output["status"] == "CONFIRMED_ROLLED_BACK":

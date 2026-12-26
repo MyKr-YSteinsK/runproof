@@ -113,11 +113,16 @@ export function FollowUpResults({ result: { record, file }, label, explain, prev
       </p>}
       {row.duplicateOf !== undefined && <p>{label("文件逐字节相同，见", "Identical file to ")}#{row.duplicateOf}</p>}
     </div>)}
-    {file ? <div className="ca-handoff-file">
+    {file ? <div className="ca-handoff-file"><ReviewDownload file={file} label={label} /></div>
+      : <p>{label("先更换未通过核验的补件，再下载记录。", "Replace the rejected files before downloading the record.")}</p>}
+  </section>;
+}
+
+export function ReviewDownload({ file, label }: { file: NonNullable<FollowUpResult["file"]>; label: Label }) {
+  return <>
       <button type="button" onClick={() => downloadEvidence(file.bytes, `config-review-${file.sha256.slice(0, 16)}.json`,
         "application/json")}>{label("下载连续调查记录", "Download review record")}</button>
       <p>SHA-256 <code>{file.sha256}</code></p>
       <p>{label("另行传递指纹，连同交接说明和各次原件在终端重算。", "Share the digest separately. Recheck with the handoff and all original files.")}</p>
-    </div> : <p>{label("先更换未通过核验的补件，再下载记录。", "Replace the rejected files before downloading the record.")}</p>}
-  </section>;
+  </>;
 }

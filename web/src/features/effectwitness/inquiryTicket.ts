@@ -78,6 +78,8 @@ export function matchRequest(data: Verified, request: Record<string, unknown>, p
   const invalid = () => { throw Error("UNRELATED_RESPONSE"); };
   if (request.op === "recorded") {
     if (!study || study.case !== request.case || study.group !== request.group || data.entries.length !== 1
+        || !Number.isSafeInteger(study.trial) || study.trial < 1
+        || study.paired !== (study.group === "original" || study.group === "indexed")
         || study.source_sha256 !== sourcePin || !pinPattern.test(study.archive_sha256)) invalid();
     return;
   }

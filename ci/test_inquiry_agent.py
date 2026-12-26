@@ -27,7 +27,8 @@ class InquiryAgent(unittest.TestCase):
         views = [policy.Inquiry(sample(k, 27)).view() for k in ("missing", "restored", "unknown", "success")]
         self.assertEqual(len({digest(wire.payload(v)) for v in views}), 1)
         self.assertEqual(set(views[0]), {"observations", "request"})
-        with patch.dict("os.environ", {"DEEPSEEK_API_KEY": "secret", "OPENAI_API_KEY": "secret"}, clear=True):
+        # Do not clear the native Windows environment. Restoring it drops empty Git values.
+        with patch("os.environ", {"DEEPSEEK_API_KEY": "secret", "OPENAI_API_KEY": "secret"}):
             self.assertEqual(child_env(), {})
 
     def test_all_cases_fit_and_change_tools(self):

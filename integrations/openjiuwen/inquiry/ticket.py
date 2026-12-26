@@ -3,6 +3,8 @@ from collections import Counter
 from copy import deepcopy
 from hashlib import sha256
 
+from integrations.config_center.save_handoff import SAVE_CONFLICTS
+
 from .bridge import scripted
 from .policy import ADAPTIVE, DEEPSEEK, FIXTURE, INDEXED, RULE, Inquiry, rule
 from .sources import PIN, canonical, digest, fields, need, read, read_bytes, strict, validate
@@ -106,9 +108,9 @@ def validate_origin(source, origin):
                         else "OBSERVED_ROLLBACK_AND_UNCHANGED_STATE")
             need(len(pins) == 2 and origin["reason"] == expected, "SAVE_REASON")
         else:
-            need(origin["reason"] in {"READBACK_UNAVAILABLE", "TARGET_MISMATCH", "ORIGINAL_REQUEST_MISMATCH",
-                 "DIFFERENT_REQUEST", "INVALID_RECEIPT", "HISTORY_OR_STATE_MISMATCH", "CONTRADICTORY_EVIDENCE",
-                 "ORIGINAL_RECEIPT_MISSING"}, "SAVE_REASON")
+            need(origin["reason"] in SAVE_CONFLICTS or origin["reason"] in {
+                "READBACK_UNAVAILABLE", "TARGET_MISMATCH", "ORIGINAL_REQUEST_MISMATCH", "ORIGINAL_RECEIPT_MISSING"
+            }, "SAVE_REASON")
     need(origin["kind"] == kind and origin["source_sha256"] == digest(source)
          and all(isinstance(p, str) and PIN.fullmatch(p) for p in pins), "ORIGIN_BINDING")
 
@@ -121,6 +123,9 @@ def entry(source, report, previous=None, origin=None):
         if prior:
             need(origin["kind"] == "config" and origin["intent_sha256"] == prior["intent_sha256"],
                  "IMPORT_CHANGED")
+            # The projected state is absent for both a missing snapshot and a disputed one.
+            # Only the former can be resolved by simply supplying another successful readback.
+            need(prior["reason"] not in SAVE_CONFLICTS, "PRIOR_SAVE_CONFLICT")
     return {"source": source, "report": report, "origin": origin, "handoff": handoff(report),
             "prior_sha256": digest(previous) if previous else None,
             "changed": changes(previous["source"], source) if previous else []}

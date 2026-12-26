@@ -96,6 +96,7 @@ export function InquiryEvidence({ data, label: l }: { data: Verified; label: Lab
     <div className={"iq-disposition " + (assessment.review ? "iq-stop" : "iq-clear")}>
       <div>
         {data.study && <small className="iq-trial">{l("实验 ", "Trial ")}{data.study.trial}
+          {" · "}{data.study.paired ? l("同题实验", "Matched study") : l("首轮实验", "First study")}
           {l(" · 同组沿用请求号，分别改变证据", " · Shared ID, different evidence per example")}</small>}
         <span>{selected !== latest && l("历史判断 · ", "Historical · ")}{request.kind === "refund" ? l("退款", "Refund") : l("配置保存", "Save")}
           {" "}{formatValue(request.value, request.kind === "refund")} · <code>{request.id}</code></span>
@@ -131,6 +132,11 @@ export function InquiryEvidence({ data, label: l }: { data: Verified; label: Lab
     <details className="iq-check"><summary>{l("用普通 Python 独立复核", "Recheck with standard Python")}</summary>
       <p>{l("在项目根目录执行。将文件名换成下载文件的路径。退出 2 表示仍需人工，3 表示核验失败。", "Run from the project root with the downloaded file path. Exit 2 means human review, 3 means invalid evidence.")}</p>
       <pre>python -E -S -B -X utf8 -m demo.investigate check --ticket "runproof-{request.id}-{data.pin.slice(0, 10)}.json" {data.pin}</pre>
+      {data.study && <>
+        <p>{l("也可从仓库的实测记录重建这笔工单。两套实验的编号会重复，命令会先核对工单指纹。输出目录须为新目录。",
+          "Rebuild this ticket from the recorded study. Trial numbers repeat across studies. The command checks the ticket digest before creating a new folder.")}</p>
+        <pre className="iq-rebuild">python -E -S -B -X utf8 -m demo.compare_inquiries {data.study.paired && "--paired "}export --trial {data.study.trial} --expect-ticket-sha256 {data.pin} --out .local/trial-{data.pin.slice(0, 12)}</pre>
+      </>}
     </details>
   </article>;
 }

@@ -1,4 +1,5 @@
 """The sole live entry consumes generated cases only, even when called from the CLI."""
+import argparse
 from contextlib import contextmanager
 import os
 from pathlib import Path
@@ -9,6 +10,14 @@ from . import budget
 from .bridge import ROOT, worker
 from .samples import sample
 from .sources import canonical, digest, need
+
+
+class Once(argparse.Action):
+    """Reject replacement of an earlier evidence input or destination."""
+    def __call__(self, parser, namespace, values, option_string=None):
+        if getattr(namespace, self.dest, None) is not None:
+            parser.error(f"{option_string} cannot be repeated")
+        setattr(namespace, self.dest, values)
 
 
 def write_new(path, obj):
