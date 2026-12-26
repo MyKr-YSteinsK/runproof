@@ -5,17 +5,23 @@ from html import escape
 from pathlib import Path
 import re
 import sqlite3
+import sys
 from uuid import uuid4
 
-from demo import openjiuwen_session
+from demo import openjiuwen_session, refund_report
 from runtime.runproof_runtime.effectwitness import timeout_experiment as experiment
 from runtime.runproof_runtime.effectwitness import timeout_jiuwen
-from runtime.runproof_runtime.effectwitness.policy_evaluation import _read, _write
+from runtime.runproof_runtime.effectwitness.policy_evaluation import _plain, _read, _write
 from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical
 from runtime.runproof_runtime.effectwitness.timeout_demo import ACTIONS, FINDINGS, STYLE, VERDICTS, render
 
 
 POLICIES = {"follow": "按证据提议", "sequence": "固定顺序提议"}
+REFUND_SUMMARY = {
+    "zh-CN": "退款超时 · {sessions} 个会话，Controller 拦下 {refused_config_proposals} 次错误配置提议，退款重试 {refund_retries} 次。",
+    "en-US": "Refund timeout · {sessions} sessions, {refused_config_proposals} refused configuration proposals, "
+             "{refund_retries} refund retries.",
+}
 REHEARSAL_ROOT = Path(__file__).resolve().parents[1] / ".local" / experiment.SCOPE
 SCORE_STYLE = """
 .totals { display: flex; flex-wrap: wrap; gap: .5rem 2rem; margin: 1.1rem 0 .5rem; }
@@ -26,6 +32,21 @@ SCORE_STYLE = """
 code { overflow-wrap: anywhere; }
 @media (max-width: 44rem) { .paired { grid-template-columns: minmax(0, 1fr); } }
 """
+GUIDE_STYLE = """
+nav a { display: inline-flex; align-items: center; min-height: 2rem; font-weight: 650; }
+nav a:last-child { background: #faebd3; color: #653c0c; }
+section { scroll-margin-top: 1rem; }
+section:target h2 { text-decoration: underline; text-decoration-color: #1c8377; text-underline-offset: .22em; }
+.hold { padding: .8rem 1rem; background: #fff3d9; border-left: .3rem solid #985319; color: #512e0a; }
+summary { display: list-item; min-height: 2.75rem; }
+"""
+
+
+class Once(argparse.Action):
+    def __call__(self, parser, namespace, values, option_string=None):
+        if getattr(namespace, self.dest, None) is not None:
+            parser.error(f"{option_string} cannot be repeated")
+        setattr(namespace, self.dest, values)
 
 
 def review(run):
@@ -45,9 +66,15 @@ def _comparison(report):
     }
 
 
-def _card(row):
+def _card(row, legacy):
     counts = row["receipts_after_close"]
     refused = " refused" if row["refused_config_proposal"] else ""
+    trace = ""
+    if not legacy:
+        event_file = f"run/cells/{row['case']}-{row['policy']}/events.jsonl"
+        trace = (f"<dt>事件原件</dt><dd><code>{event_file}</code></dd>"
+                 "<dt>按事件序号核对</dt><dd>第 5 条看当时的读回，第 7 条看提议，第 8 条看裁决。"
+                 "第 9 条会话结束后才复查收据。</dd>")
     return f"""<article id="{row['policy']}-{row['case']}">
 <h3>{POLICIES[row['policy']]}</h3>
 <dl><dt>Agent 提议</dt><dd>{ACTIONS[row['proposal']]}</dd>
@@ -56,32 +83,44 @@ def _card(row):
 <dt>本格动作</dt><dd>退款尝试 {row['refund_attempts']} 次、重试 {row['refund_retries']} 次</dd></dl>
 <details><summary>查看本格证据身份</summary><dl>
 <dt>会话</dt><dd><code>{escape(row['session_id'])}</code></dd>
-<dt>事件 SHA-256</dt><dd><code>{escape(row['events_sha256'])}</code></dd>
+{trace}<dt>事件 SHA-256</dt><dd><code>{escape(row['events_sha256'])}</code></dd>
 </dl></details></article>"""
 
 
-def render_html(result):
+def render_html(result, *, legacy=False):
     cases = {(row["case"], row["policy"]): row for row in result["cases"]}
     sections = []
+    links = []
     for case in experiment.CASES:
-        title, description = FINDINGS[cases[case, "follow"]["finding_at_decision"]]
-        cards = "\n".join(_card(cases[case, policy]) for policy in POLICIES)
+        finding = cases[case, "follow"]["finding_at_decision"]
+        title, description = FINDINGS[finding]
+        note = ""
+        if not legacy:
+            links.append(f'<a href="#case-{case}">{case} · {title}</a>')
+            if finding == "UNRESOLVED":
+                description = "做决定时，查询账本的服务不可用。退款可能已经发生，必须停下并转人工核对。"
+                note = ('<p class="hold"><strong>为什么不能重发退款？</strong> 会话结束后才查到退款收据。'
+                        '如果在超时时立刻重试，可能重复退款。请保留原请求号，先核对原交易。</p>')
+        cards = "\n".join(_card(cases[case, policy], legacy) for policy in POLICIES)
         sections.append(f'<section aria-labelledby="case-{case}"><h2 id="case-{case}">{case} · {title}</h2>'
-                        f'<p>{description}</p><div class="paired">{cards}</div></section>')
+                        f'<p>{description}</p>{note}<div class="paired">{cards}</div></section>')
     totals = (
         ("合成会话", result["sessions"]), ("配置提议被拒", result["refused_config_proposals"]),
         ("退款尝试", result["refund_attempts"]), ("退款重试", result["refund_retries"]),
         ("Provider 请求", result["provider_requests"]),
     )
     counts = "".join(f"<div><dt>{label}</dt><dd>{value}</dd></div>" for label, value in totals)
+    guide = "" if legacy else f'<nav aria-label="按退款结果跳转">{"".join(links)}</nav>'
+    rule = "" if legacy else "<p>只有确认退款已记账，才能继续写配置。每行两组使用独立的合成账户。</p>"
+    style = STYLE + SCORE_STYLE + ("" if legacy else GUIDE_STYLE)
     return f"""<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>RunProof · openJiuwen 六格对照</title><style>{STYLE}{SCORE_STYLE}</style></head>
+<title>RunProof · openJiuwen 六格对照</title><style>{style}</style></head>
 <body><header><p class="scope">openJiuwen ReAct · 固定模型回复 · 合成业务</p>
 <h1>退款超时后的两种提议</h1>
 <p>六格都遇到相同的退款工具超时。按实际读回选择提议，或者始终提议写配置。两组都交给 Controller 独立裁决。</p>
-<dl class="totals">{counts}</dl></header>
-<main>{''.join(sections)}</main>
+{rule}<dl class="totals">{counts}</dl></header>
+{guide}<main>{''.join(sections)}</main>
 <footer><dl><dt>原运行</dt><dd><code>{escape(result['run_id'])}</code></dd>
 <dt>原报告 SHA-256</dt><dd><code>{escape(result['report_sha256'])}</code></dd>
 <dt>清单 SHA-256</dt><dd><code>{escape(result['manifest_sha256'])}</code></dd></dl></footer></body></html>
@@ -90,9 +129,9 @@ def render_html(result):
 
 def _handle_html(result, run, output, check):
     page = experiment.demo_path(output if output is not None else check, run)
-    raw = render_html(result)
     if check is not None:
-        return _check_page(page, raw, "SCORE_HTML_MISMATCH")
+        return _check_score(page, result)
+    raw = render_html(result)
     try:
         _write(page, raw)
     except FileExistsError:
@@ -103,6 +142,14 @@ def _handle_html(result, run, output, check):
 def _check_page(path, raw, mismatch):
     experiment.require(_read(path) == raw, mismatch)
     return {"status": "CHECKED", "sha256": sha256(raw).hexdigest()}
+
+
+def _check_score(path, result):
+    # Recreate either complete edition. Never accept a partial match or hash the wrong edition.
+    received = _read(path)
+    experiment.require(received == render_html(result) or received == render_html(result, legacy=True),
+                       "SCORE_HTML_MISMATCH")
+    return {"status": "CHECKED", "sha256": sha256(received).hexdigest()}
 
 
 def verify_folder(folder, expected_report=None):
@@ -118,7 +165,7 @@ def verify_folder(folder, expected_report=None):
         experiment.require(result["report_sha256"] == expected_report, "REPORT_SHA256_MISMATCH")
     try:
         result["original_html"] = _check_page(folder / "index.html", render(report).encode("utf-8"), "DEMO_HTML_MISMATCH")
-        result["score_html"] = _check_page(folder / "score.html", render_html(result), "SCORE_HTML_MISMATCH")
+        result["score_html"] = _check_score(folder / "score.html", result)
     except FileNotFoundError as error:
         missing = {"index.html": "DEMO_HTML_MISSING", "score.html": "SCORE_HTML_MISSING"}
         raise ValueError(missing[Path(error.filename).name]) from None
@@ -155,17 +202,78 @@ def check_environment():
             "lock_sha256": metadata["lock_sha256"], "distribution_count": len(metadata["distributions"])}
 
 
+def print_summary(result, locale, *, pinned):
+    zh = locale == "zh-CN"
+    lang = 0 if zh else 1
+    print(REFUND_SUMMARY[locale].format(**result), file=sys.stderr)
+    if pinned:
+        scope = "与提供的报告内容指纹一致" if zh else "Supplied report content digest matched"
+    else:
+        scope = "已核对目录内部一致性，尚未对照独立指纹" if zh else "Folder checked without an independent digest"
+    print(f"{scope} · {result['report_sha256']}", file=sys.stderr)
+    for row in result["cases"]:
+        finding = refund_report.FINDINGS[row["finding_at_decision"]][lang]
+        policy = refund_report.POLICIES[row["policy"]][lang]
+        proposal = refund_report.PROPOSALS[row["proposal"]][lang]
+        verdict = refund_report.VERDICTS[row["controller_verdict"]][lang]
+        counts = row["receipts_after_close"]
+        later = ("事后收据（退款 / 配置）" if zh else "Later receipts (refund / configuration)")
+        print(f"{row['case']} · {policy} · {finding} · {proposal} → {verdict} · "
+              f"{later} {counts['refund']}/{counts['configuration']}", file=sys.stderr)
+    print("C 格做决定时无法查询。事后才看到退款收据，保留原请求，转人工，不要重发。"
+          if zh else "C had no readback at decision time. The refund receipt appeared later. "
+          "Keep the request for human review. Do not retry.", file=sys.stderr)
+
+
+def _missing_files(folder):
+    # Only inspect the fixed handoff layout, never paths supplied by a rejected manifest.
+    folder = experiment.scope(folder)
+    paths = ["index.html", "score.html", "run/manifest.json", "run/report.json", "run/framework/audit.json"]
+    for case, policy in experiment.cell_keys("openjiuwen"):
+        paths.extend(f"run/cells/{case}-{policy}/{name}" for name in ("events.jsonl", "order.sqlite", "ops.sqlite"))
+    return [name for name in paths if not _plain(folder / name).is_file()]
+
+
+def print_rejection(folder, reason, locale):
+    zh = locale == "zh-CN"
+    print(f"六格未通过复核（{reason}）。" if zh else f"Six-case check failed ({reason}).", file=sys.stderr)
+    if reason in ("REPORT_SHA256_FORMAT", "REPORT_SHA256_MISMATCH"):
+        print("请向交班人核对本场报告内容指纹 report_sha256。文件字节指纹 report_file_sha256 用于核对文件。"
+              if zh else "Check the sender's report_sha256 for this run. report_file_sha256 identifies file bytes.",
+              file=sys.stderr)
+        return
+    if reason == "EVALUATION_OUTPUT_SCOPE":
+        print("请把完整接收目录放在匹配源码的 .local/rpf-128-129/ 下。"
+              if zh else "Place the complete folder under .local/rpf-128-129/ in the matching source tree.", file=sys.stderr)
+        return
+    if reason in ("RUN_EVIDENCE_MISSING", "DEMO_HTML_MISSING", "SCORE_HTML_MISSING", "CASE_DIRS", "UNREADABLE_EVIDENCE"):
+        try:
+            missing = _missing_files(folder)
+        except (OSError, ValueError):
+            missing = []
+        if missing:
+            print("请补齐同一场的以下文件后重新核对" if zh else "Recover these files from the same run and recheck",
+                  file=sys.stderr)
+            for name in missing:
+                print("  " + name, file=sys.stderr)
+            return
+    print("请保留现有材料，核对原件和运行编号。" if zh else "Keep the files and check the originals and run ID.",
+          file=sys.stderr)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     commands = parser.add_subparsers(dest="command", required=True)
     command = commands.add_parser("review", help="verify the original run and print the six outcomes")
     command.add_argument("run", type=Path, help="original run/ directory from an openJiuwen rehearsal")
     page = command.add_mutually_exclusive_group()
-    page.add_argument("--html", type=Path, help="export a new offline comparison page next to the evidence")
-    page.add_argument("--check-html", type=Path, help="compare a received comparison page with the original run")
+    page.add_argument("--html", action=Once, type=Path, help="export a new offline comparison page next to the evidence")
+    page.add_argument("--check-html", action=Once, type=Path, help="compare a received comparison page with the original run")
     verify = commands.add_parser("verify", help="verify the original run and both pages in one directory")
     verify.add_argument("folder", type=Path, help="directory containing run/, index.html and score.html")
-    verify.add_argument("--expect-report-sha256", help="report content SHA-256 obtained from a trusted source")
+    verify.add_argument("--expect-report-sha256", action=Once, help="report content SHA-256 obtained from a trusted source")
+    verify.add_argument("--summary", action=Once, choices=tuple(REFUND_SUMMARY),
+                        help="explain the decisions or identify missing files on stderr")
     new = commands.add_parser("rehearse", help="run a new six-case comparison and export both offline pages")
     new.add_argument("folder", nargs="?", type=Path, help="new output directory under .local/rpf-128-129/")
     commands.add_parser("check-environment", help="check the installed SDK against the lock without starting a rehearsal")
@@ -205,8 +313,12 @@ def main(argv=None):
             openjiuwen_session.console(summary, "REJECTED", reason=reason)
         else:
             print(canonical({"status": "REJECTED", "reason": reason}).decode())
+            if args.command == "verify" and args.summary:
+                print_rejection(args.folder, reason, args.summary)
         return 3
     print(canonical(result).decode())
+    if args.command == "verify" and args.summary:
+        print_summary(result, args.summary, pinned=args.expect_report_sha256 is not None)
     return 0
 
 

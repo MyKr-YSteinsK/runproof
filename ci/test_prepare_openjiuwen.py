@@ -25,10 +25,11 @@ class PreparationTests(unittest.TestCase):
         self.assertFalse((self.root / ".local").exists())
 
     def test_ignore_stale_environment(self):
-        with patch.dict(os.environ, {"UV_CACHE_DIR": "/elsewhere", "UV_INDEX": "wrong", "OTHER_TOKEN": "dummy"}):
-            paths = setup.layout(self.root)
-            self.assertEqual(paths["sdk"], self.root / ".local/rpf-128-129/sdk")
-            self.assertFalse({"UV_CACHE_DIR", "UV_INDEX", "OTHER_TOKEN"} & setup.child_env().keys())
+        # Clearing and restoring os.environ drops empty variables from child processes on Windows.
+        env = {"PATH": "tools", "UV_CACHE_DIR": "/elsewhere", "UV_INDEX": "wrong", "OTHER_TOKEN": "dummy"}
+        with patch.object(os, "environ", env):
+            self.assertEqual(setup.layout(self.root)["sdk"], self.root / ".local/rpf-128-129/sdk")
+            self.assertEqual(setup.child_env(), {"PATH": "tools"})
 
     def test_existing_directory_untouched(self):
         self.paths["sdk"].mkdir(parents=True)

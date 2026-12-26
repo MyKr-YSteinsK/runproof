@@ -2,6 +2,10 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 退款超时六格
+
+[先看 C 格](../project/COMPETITION_REHEARSAL.md#从源码复现) · [接收目录及独立指纹](RUNBOOK.md#接收和核对六格目录) · [现场复核结果](../project/STAGE_CLOSEOUT.md#从干净源码核对六格退款)。本机 `.local/maintenance/2026-12-26-first-refund-check/` 的 `six.json` 和 `rehearse-final.json` 指向两次运行，`verification-trials.json` 保存 10 次接收对照，`edge.json` 记录桌面浏览器验证，`delivery.json` 汇总交付。
+
 ## 跨包对账与补查
 
 两位保管人从同一旧工单修订时，按[分支收件](../project/SHIFT_HANDOFF.md#同一工单收到两份修订)核对已收版、冲突指纹及其原件。[阶段观察](../project/STAGE_CLOSEOUT.md#两位保管人分别修订同一工单)。本机验收与运行身份见 `.local/maintenance/2026-12-26-shift-revision-conflict/delivery.json`。

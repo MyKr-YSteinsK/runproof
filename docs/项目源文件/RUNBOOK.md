@@ -73,9 +73,12 @@ if ($LASTEXITCODE -ne 0) { $py = $null; throw '请检查 CPython 版本和 SQLit
 在仓库根令 `$py` 指向已安装且带 SQLite 的 CPython 3.11+。按以下命令运行，工具会在 `.local/rpf-128-129/` 下选一个新目录。
 
 ```powershell
-$run = & $py -B -m demo.rpf133_offline rehearse | ConvertFrom-Json
+$run = & $py -E -S -B -X utf8 -m demo.rpf133_offline rehearse | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0) { throw "三格运行失败 $($run.reason)" }
 $rehearsal = Split-Path -Parent $run.html
-& $py -B -m demo.rpf133_offline verify $rehearsal --summary zh-CN
+& $py -E -S -B -X utf8 -m demo.rpf133_offline verify $rehearsal --summary zh-CN
+if ($LASTEXITCODE -ne 0) { throw '请保留运行目录并核对原件' }
+$run.html
 ```
 
 打开 `$run.html` 指向的文件，保留同目录的 `run/`。其中 `manifest.json` 记录运行与源码，`cells/` 包含原 SQLite 与事件，`report.json` 绑定验证结果。独立复核成功为 `REFERENCE_SQLITE_CHECKED`。接手者将整个目录放入匹配源码中的 `.local/rpf-128-129/`，把 `$rehearsal` 设为接收目录后运行最后一条命令。命令也接受单独的页面路径与 `--reference` 原运行路径。 [RPF-290](https://github.com/MyKr-YSteinsK/runproof/issues/179) · [RPF-291](https://github.com/MyKr-YSteinsK/runproof/issues/180)
@@ -99,12 +102,14 @@ if ($LASTEXITCODE) { throw '先核对源码与依赖锁' }
 
 ```powershell
 $uv = (Get-Command uv.exe -CommandType Application -ErrorAction Stop).Source
-& $py -I -S -B -X utf8 demo/prepare_openjiuwen.py --install --uv $uv --rehearse
-if ($LASTEXITCODE) { throw '保留原环境和日志，核对上方错误' }
+$setup = & $py -I -S -B -X utf8 demo/prepare_openjiuwen.py --install --uv $uv --rehearse | ConvertFrom-Json
+if ($LASTEXITCODE) { throw "保留原环境和日志，核对错误 $($setup.reason)" }
 $sdkPy = (Resolve-Path -LiteralPath .local/rpf-128-129/sdk/Scripts/python.exe).Path
+$setup.verified
+$setup.run | Select-Object score_html, report_sha256, refused_config_proposals, refund_retries
 ```
 
-看到 `OPENJIUWEN_FOLDER_CHECKED` 表示六个**固定回复**实验已由普通 Python 复核。打开 `run.score_html` 的本机路径，查看两次拦截。无需实验时去掉 `--rehearse`，看到 `OPENJIUWEN_ENVIRONMENT_CHECKED` 仅表示依赖就绪。缺 SDK 时补上安装参数。若安装中断或遇到版本不符，请保留原目录，在另一份干净源码解压目录准备。不要使用与来源不明的环境合并的目录。
+看到 `OPENJIUWEN_FOLDER_CHECKED` 表示六个**固定回复**实验已由普通 Python 复核。用 `$setup.run.score_html` 查看本场两次拦截，`$setup.run.folder` 是可交接的目录。下一节的 `rehearse` 会新建另一场。只检查环境时去掉 `--rehearse`，用 `$setup.status` 查看 `OPENJIUWEN_ENVIRONMENT_CHECKED`。若安装中断或遇到版本不符，请保留原目录，在另一份干净源码解压目录准备。
 
 ### openJiuwen 复赛对照演练
 
@@ -114,15 +119,34 @@ $sdkPy = (Resolve-Path -LiteralPath .local/rpf-128-129/sdk/Scripts/python.exe).P
 & $sdkPy -E -s -B -X utf8 -m demo.openjiuwen_score check-environment
 if ($LASTEXITCODE -ne 0) { throw '请选用与依赖锁匹配的 SDK 环境' }
 $rehearsal = & $sdkPy -E -s -B -X utf8 -m demo.openjiuwen_score rehearse | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0) { throw "六格运行失败 $($rehearsal.reason)" }
 $demo = $rehearsal.folder
-& $py -E -S -B -X utf8 -m demo.openjiuwen_score verify $demo
+$checked = & $py -E -S -B -X utf8 -m demo.openjiuwen_score verify $demo --expect-report-sha256 $rehearsal.report_sha256 --summary zh-CN | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0) { throw "核对失败 $($checked.reason)" }
+$checked.status
+$rehearsal.score_html
 ```
 
 环境检查只比对平台、解释器和已安装依赖。解释器或依赖锁不匹配时，六格命令会在创建演练目录前退出。换成匹配的环境后可以使用原先指定的新路径。离线核对 ZIP 的退款区也有复跑入口。 [RPF-307](https://github.com/MyKr-YSteinsK/runproof/issues/196)
 
 启动时，SDK 在本次 `run/framework/` 的独立配置和缓存目录中准备，stderr 会显示准备耗时。正常结束的 JSON 为 `OPENJIUWEN_SCORE_REHEARSED`，给出 6 个合成会话、2 个错误配置提议被拒、0 次退款重试和 0 次 Provider 请求。打开 `$rehearsal.score_html` 指向的对照页，或在 `$rehearsal.html` 查看原始两组事件。在 `.local/rpf-128-129/` 下也可给 `rehearse` 指定新目录，原目录重复提交返回 `OUTPUT_EXISTS`。 [RPF-296](https://github.com/MyKr-YSteinsK/runproof/issues/185)
 
-接手人把 `index.html`、`score.html`、`run/manifest.json`、`run/report.json`、`run/cells/`、`run/framework/audit.json` 放到匹配源码检出的同一个新演练目录。将 `$demo` 设为接收位置并重跑 `verify` 命令。如果出现 `DEMO_HTML_MISMATCH` 或 `SCORE_HTML_MISMATCH`，按运行编号核对两页和原报告。
+### 接收和核对六格目录
+
+接手人把 `index.html`、`score.html`、`run/manifest.json`、`run/report.json`、`run/cells/`、`run/framework/audit.json` 放到匹配源码的 `.local/rpf-128-129/` 下同一个新目录。请交班人从可信渠道另给本场的 `report_sha256`。用[普通 Python](#环境)执行以下命令，先核对再打开页面。
+
+```powershell
+$demo = (Read-Host '收到的六格目录').Trim().Trim('"')
+$reportPin = (Read-Host '单独收到的报告内容指纹 report_sha256').Trim()
+$checked = & $py -E -S -B -X utf8 -m demo.openjiuwen_score verify $demo --expect-report-sha256 $reportPin --summary zh-CN | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0) { throw "核对失败 $($checked.reason)" }
+$checked.status
+Join-Path $demo 'score.html'
+```
+
+核验成功后，终端逐格列出当时的读回、提议、裁决和事后收据。C 格的 `1/0` 表示事后查到一张退款收据、零张配置收据。两组都应停写，保留原请求并转人工。旧版对照页也可复核。查原始事件时，`run/cells/C-sequence/events.jsonl` 的第 5、7、8 条分别记录读回、提议和裁决，第 9 条才是会话结束。
+
+若提示缺件，按列出的相对路径索回同一场的文件。若出现 `DEMO_HTML_MISMATCH` 或 `SCORE_HTML_MISMATCH`，按运行编号核对两页和原报告。遇到 `REPORT_SHA256_MISMATCH` 时核对场次和指纹用途。报告内容指纹为 `report_sha256`，完整文件字节指纹为 `report_file_sha256`。同一参数重复给出时，命令退出 2。材料被拒收时退出 3。
 
 用普通 CPython 从原运行重算六格对照。
 
@@ -139,13 +163,13 @@ $demo = $rehearsal.folder
 & $py -E -S -B -X utf8 -m demo.openjiuwen_score review "$demo/run" --check-html "$demo/score.html"
 ```
 
-若收到 `run/`、`index.html` 和 `score.html` 同场目录，整个目录放进 `.local/rpf-128-129/`，直接复核。
+暂时没有独立指纹时，以下命令只检查目录内部一致性。
 
 ```powershell
-& $py -E -S -B -X utf8 -m demo.openjiuwen_score verify $demo
+& $py -E -S -B -X utf8 -m demo.openjiuwen_score verify $demo --summary zh-CN
 ```
 
-`OPENJIUWEN_FOLDER_CHECKED` 同时核对原始运行和两页，结果列出两页及原报告文件的字节 SHA-256。交接人若另行提供可信的报告**内容**摘要，追加 `--expect-report-sha256` 和 `report_sha256` 的值，用来认出拿错的整场。若报告文件缺件或提示 `DEMO_HTML_MISSING`、`SCORE_HTML_MISSING`，请从交接人取得同一场的原件。 [RPF-295](https://github.com/MyKr-YSteinsK/runproof/issues/184)
+`OPENJIUWEN_FOLDER_CHECKED` 表示原始运行和两页均已核对。拿错的整场也可能内部一致，交接时须另外核对可信的报告内容指纹。[RPF-295](https://github.com/MyKr-YSteinsK/runproof/issues/184)
 
 如果出现 `SDK_STARTUP_FAILED`，先核对解释器和依赖锁，再检查本次 `run/framework/` 的审计记录和启动错误。`SDK_REQUIRES_FRESH_PROCESS` 时，按上述命令启动新的 Python 进程。失败目录用于排查，重跑时换用新路径。 [演练讲解顺序](../project/STAGE_CLOSEOUT.md#openjiuwen-复赛演练稿) · [RPF-253](https://github.com/MyKr-YSteinsK/runproof/issues/142)
 

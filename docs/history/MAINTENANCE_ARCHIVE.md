@@ -1,5 +1,7 @@
 # RunProof 维护归档
 
+2026-12-26 · [分叉修订接续基线](https://github.com/MyKr-YSteinsK/runproof/commit/33c0818f2575b779ce0f08e9244bfd68cee41b26)。补回两人分别保管的材料后待查由 1 降为 0，网页可取回原已收版。[产品检查 1,554 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51918030549/job/160518414398) · [Canonical 覆盖 987 项，缺 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51918030547/job/160518414678)。
+
 2026-12-26 · [分人补件基线](https://github.com/MyKr-YSteinsK/runproof/commit/3d79d70a21b2094243e935073d2771192028d7c1)。分人索取回执和原件，错件拒收，分次收齐与一次收齐的最终文件相同。[产品检查 1,554 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51915668865/job/160510903713) · [Canonical 覆盖 987 项，缺 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51915668875/job/160510904031)。
 
 2026-12-26 · [分包待查与原记录定位基线](https://github.com/MyKr-YSteinsK/runproof/commit/909fdbc72004a54336ff244866f76f5dc3bae047)。补件前后都为 9 笔待查的对照能定位新疑点，下载工单与登记指纹吻合。[产品检查 1,553 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51904458251/job/160475241715) · [Canonical 覆盖 987 项，缺 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51904458320/job/160475241742)。

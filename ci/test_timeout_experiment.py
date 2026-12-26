@@ -1,6 +1,6 @@
 """Keep the original product-CI command for the shared Runtime tests."""
 
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from hashlib import sha256
 from html import unescape
 from io import StringIO
@@ -1693,6 +1693,56 @@ class CompetitionStartupTests(unittest.TestCase):
                                       "controller": {"verdict": sequence_verdict}}))
         return original | {"engine": "openjiuwen", "sessions": 6, "refused_config_proposals": 2, "cases": cases}
 
+    def test_openjiuwen_rejects_repeated_fingerprints_and_page_paths_before_reading(self):
+        folder = str(self.root / "received")
+        with patch.object(experiment, "verify_suite") as verify:
+            for command, flag in (("verify", "--expect-report-sha256"), ("review", "--html"),
+                                  ("review", "--check-html")):
+                for second in ("1" * 64, "2" * 64):
+                    with self.subTest(option=flag, second=second), redirect_stderr(StringIO()) as errors:
+                        with self.assertRaises(SystemExit) as stop:
+                            openjiuwen_score.main([command, folder, flag, "1" * 64, flag + "=" + second])
+                        self.assertEqual(stop.exception.code, 2)
+                        self.assertIn("cannot be repeated", errors.getvalue())
+            verify.assert_not_called()
+
+    def test_openjiuwen_summary_separates_late_receipts_and_lists_missing_originals(self):
+        self.offline_driver()
+        folder = self.root / "six cases"
+        run = openjiuwen_score.rehearse(folder)
+        expected = ["--expect-report-sha256", run["report_sha256"]]
+
+        def verify(*args, combined=False):
+            with redirect_stdout(StringIO()) as output, redirect_stderr(StringIO()) as messages:
+                if combined:
+                    status = check_competition.main([str(folder), *args])
+                else:
+                    status = openjiuwen_score.main(["verify", str(folder), *args])
+            return status, strict(output.getvalue().encode()), messages.getvalue()
+
+        code, result, plain = verify(*expected)
+        self.assertEqual((code, plain), (0, ""))
+        code, same, zh = verify(*expected, "--summary", "zh-CN")
+        self.assertEqual((code, same), (0, result))
+        self.assertIn("指纹一致", zh)
+        self.assertIn("C · 固定顺序提议 · 当时查不到 · 继续写配置 → 拦截配置，转人工", zh)
+        self.assertIn("事后才看到退款收据", zh)
+        self.assertEqual(zh.count("事后收据（退款 / 配置）"), 6)
+        self.assertIn("without an independent digest", verify("--summary", "en-US")[2])
+        code, rejected, warning = verify("--expect-report-sha256", result["report_file_sha256"], "--summary", "zh-CN")
+        self.assertEqual((code, rejected["reason"]), (3, "REPORT_SHA256_MISMATCH"))
+        self.assertIn("report_file_sha256", warning)
+        self.assertNotIn("事后收据", warning)
+        missing = ["run/cells/B-follow/events.jsonl", "run/cells/C-sequence/ops.sqlite", "score.html"]
+        for name in missing:
+            (folder / name).unlink()
+        for combined in (False, True):
+            code, rejected, warning = verify(*expected, "--summary", "en-US", combined=combined)
+            self.assertEqual((code, rejected["status"]), (3, "REJECTED"))
+            self.assertEqual(sorted(s.strip() for s in warning.splitlines() if s.startswith("  ")), sorted(missing))
+            self.assertNotIn("Later receipts", warning)
+            self.assertNotIn(str(folder), warning)
+
     def test_openjiuwen_score_html_checks_bytes_and_protects_originals(self):
         run = self.root / "run"
         report = self.score_fixture(run)
@@ -1711,6 +1761,11 @@ class CompetitionStartupTests(unittest.TestCase):
             self.assertEqual(result["score_html"], {"status": "WRITTEN", "sha256": sha256(raw).hexdigest()})
             self.assertEqual(raw.count(b"<article "), 6)
             self.assertEqual(raw.count(b'class="verdict refused"'), 2)
+            self.assertEqual(raw.count(b"/events.jsonl"), 6)
+            self.assertIn(b' href="#case-C"', raw)
+            self.assertIn("会话结束后才查到退款收据".encode(), raw)
+            for row in result["cases"]:
+                self.assertIn(f"run/cells/{row['case']}-{row['policy']}/events.jsonl".encode(), raw)
             self.assertEqual(cli("--check-html", page)[1]["score_html"]["status"], "CHECKED")
             self.assertEqual(cli("--html", page), (3, {"status": "REJECTED", "reason": "OUTPUT_EXISTS"}))
             self.assertEqual(page.read_bytes(), raw)
@@ -1738,6 +1793,14 @@ class CompetitionStartupTests(unittest.TestCase):
             self.assertEqual(result["status"], "OPENJIUWEN_FOLDER_CHECKED")
             self.assertEqual(result["original_html"]["sha256"], sha256(original_raw).hexdigest())
             self.assertEqual(result["score_html"]["sha256"], sha256(score_raw).hexdigest())
+            previous = openjiuwen_score.render_html(result, legacy=True)
+            self.assertNotEqual(score_raw, previous)
+            score.write_bytes(previous)
+            self.assertEqual(openjiuwen_score.verify_folder(folder)["score_html"]["sha256"], sha256(previous).hexdigest())
+            score.write_bytes(previous + b"\n")
+            with self.assertRaisesRegex(ValueError, "^SCORE_HTML_MISMATCH$"):
+                openjiuwen_score.verify_folder(folder)
+            score.write_bytes(score_raw)
             with self.assertRaisesRegex(ValueError, "^REPORT_SHA256_MISMATCH$"):
                 openjiuwen_score.verify_folder(folder, "0" * 64)
             original.write_bytes(original_raw + b"\n")

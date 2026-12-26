@@ -7,15 +7,9 @@ import sqlite3
 import sys
 
 from demo import config_save_comparison, openjiuwen_score
+from demo.openjiuwen_score import Once, REFUND_SUMMARY
 from integrations.config_center.save_evidence import SUMMARY
 from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical
-
-
-REFUND_SUMMARY = {
-    "zh-CN": "退款超时 · {sessions} 个会话，Controller 拦下 {refused_config_proposals} 次错误配置提议，退款重试 {refund_retries} 次。",
-    "en-US": "Refund timeout · {sessions} sessions, {refused_config_proposals} refused configuration proposals, "
-             "{refund_retries} refund retries.",
-}
 
 
 def verify_scenarios(folder, expected_report, config=None):
@@ -37,7 +31,7 @@ def verify_scenarios(folder, expected_report, config=None):
 
 def print_summary(result, locale):
     if result["openjiuwen"]["status"] == "OPENJIUWEN_FOLDER_CHECKED":
-        print(REFUND_SUMMARY[locale].format(**result["openjiuwen"]), file=sys.stderr)
+        openjiuwen_score.print_summary(result["openjiuwen"], locale, pinned=True)
     config = result.get("configcenter")
     if config is not None and config["status"] == "CONFIGCENTER_COMPARISON_CHECKED":
         for row in config["cases"]:
@@ -54,13 +48,6 @@ def print_summary(result, locale):
         if locale == "en-US":
             message = f"{label} evidence verification failed ({problem}). Check the originals and trusted digest."
         print(message, file=sys.stderr)
-
-
-class Once(argparse.Action):
-    def __call__(self, parser, namespace, values, option_string=None):
-        if getattr(namespace, self.dest, None) is not None:
-            parser.error(f"{option_string} cannot be repeated")
-        setattr(namespace, self.dest, values)
 
 
 def main(argv=None):
@@ -163,7 +150,10 @@ def main(argv=None):
             reason = str(error) if isinstance(error, ValueError) else "REPLAY_UNAVAILABLE"
             result.update(status="REJECTED", failed_scenario="replay", replay={"status": "REJECTED", "reason": reason})
     if args.summary:
-        print_summary(result, args.summary)
+        if result.get("failed_scenario") == "openjiuwen":
+            openjiuwen_score.print_rejection(args.folder, result["openjiuwen"]["reason"], args.summary)
+        else:
+            print_summary(result, args.summary)
     print(canonical(result).decode())
     return 3 if result["status"] == "REJECTED" else 0
 
