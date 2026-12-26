@@ -2,6 +2,10 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 从库存超时原请求找回回执
+
+[RPF-611](https://github.com/MyKr-YSteinsK/runproof/issues/500) · [合成业务库结果](../project/STAGE_CLOSEOUT.md#rpf-611-库存请求超时后的只读取证) · [独立复跑](RUNBOOK.md#复跑库存超时后的只读补查)。本机 `.local/rpf-611/rev-1-20261227/` 下，`baseline/observed.json` 保存旧入口及同库存基线，`acceptance.json` 保存原件清单、实际命令和退出码，`delivery.json` 汇总提交、GitHub 检查和保全记录。
+
 ## 库存预留的两种终态解释
 
 [RPF-610](https://github.com/MyKr-YSteinsK/runproof/issues/499) · [两组 SQLite 对照](../project/STAGE_CLOSEOUT.md#rpf-610-可用库存相同的两种原因) · [普通 Python 复跑](RUNBOOK.md#复跑库存预留对照)。本机 `.local/rpf-610/` 的 `baseline/result.json` 保留终态误判对照，`verify-clean.json` 保存从提交提取源码后的命令、退出码和原件清单，`delivery.json` 汇总交付。

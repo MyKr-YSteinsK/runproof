@@ -1039,6 +1039,28 @@ foreach ($case in @($trial.cases.expired, $trial.cases.'rolled-back')) {
 
 每份目录有 `request.json`、`inventory.json`、`history.json` 和 `index.json`。交接时通过可信渠道分别传递两个 `index_sha256`，按两组原件重新运行核验命令。退出 0 时两组会分别说明先预留后到期释放、事务回滚未提交预留。它们的 `history_rows` 指向各自流水中的证据。缺目录内原件、缺同号释放或找不到原事务终态会退出 2，保留人工待查。文件或索引指纹拿错时退出 3。这个入口只核对合成材料，后续写入需要独立批准。
 
+### 复跑库存超时后的只读补查
+
+从仓库根或完整源码目录用普通 CPython 3.11 或 3.12。这个例子生成三个隔离的合成库存库，模拟业务端处理完成后客户端拿不到响应。每组可用库存最后都是 20 件。
+
+```powershell
+$area = ".local/stock-timeout-" + [guid]::NewGuid().ToString("N")
+$trial = & $py -E -S -B -X utf8 -m demo.stock_timeout rehearse --out "$area/source" | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0) { throw '库存超时样例生成失败' }
+foreach ($label in @('expired', 'rolled-back', 'missing-terminal')) {
+    $case = $trial.cases.$label
+    $recovered = & $py -E -S -B -X utf8 -m demo.stock_timeout recover --folder $case.folder --expect-registration-sha256 $case.registration_sha256 --out "$area/received/$label" --summary zh-CN | ConvertFrom-Json
+    $expected = if ($label -eq 'missing-terminal') { 2 } else { 0 }
+    if ($LASTEXITCODE -ne $expected -or -not $recovered.index_sha256) { throw '采集结果与样例不符' }
+    & $py -E -S -B -X utf8 -m demo.stock_timeout verify --folder $recovered.folder --expect-index-sha256 $recovered.index_sha256 --summary zh-CN
+    if ($LASTEXITCODE -ne $expected) { throw '独立复核结果与采集时不符' }
+}
+```
+
+拿到已经采集的材料时，只运行最后的 `verify`。接收目录有 `registration.json`、`readback.json` 和 `index.json`。从可信渠道取得对应的 `index_sha256`，可在脱离原库存库的目录复算。`terminal_receipt` 给出原请求的事务回执，`release_records` 给出预留编号、释放件数、原因和逻辑时间。退出码 0 表示已确认到期释放或回滚，2 表示仍待查，3 表示材料被拒收。缺终态时，只看到库存恢复到 20 件仍要等原请求回执。
+
+每次采集使用新输出目录。指定的请求指纹须来自写前登记，同一请求号和相同库存也可能出现在另一个库。该入口只读本机生成的合成库，使用原有的 SQLite 日志模式检查。报告中的指纹用于核对文件，实际业务来源与签发人仍需另行验证。[实测结果](../project/STAGE_CLOSEOUT.md#rpf-611-库存请求超时后的只读取证)
+
 ### 打包本机复赛核对目录
 
 用已验证的退款目录和 ConfigCenter 对照目录在仓库根生成本机候选。令 `$git` 指向本机 Git 的绝对路径，`$out` 指向 `.local/` 下的新目录。源码取当前 Git 提交，核验会在新目录从同一份待打包原件重算。 [RPF-300](https://github.com/MyKr-YSteinsK/runproof/issues/189)

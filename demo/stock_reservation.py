@@ -27,10 +27,14 @@ MESSAGES = {
 }
 
 
+def sample_request():
+    return {"warehouse": "DEMO-WEST", "sku": "SKU-1", "request_id": "REQ-STOCK-1",
+            "units": 3, "before": 20, "requested_at": 10, "expires_at": 40}
+
+
 def simulate(commit):
     """Keep each transaction and its receipt together in a private in-memory database."""
-    request = {"warehouse": "DEMO-WEST", "sku": "SKU-1", "request_id": "REQ-STOCK-1",
-               "units": 3, "before": 20, "requested_at": 10, "expires_at": 40}
+    request = sample_request()
     identity = {key: request[key] for key in BINDING}
     reservation = "HOLD-1"
     with closing(sqlite3.connect(":memory:", isolation_level=None)) as db:
@@ -65,18 +69,22 @@ def simulate(commit):
     return dict(zip(FILES, (request, inventory, history), strict=True)), [request["before"], after_attempt, inventory["available"]]
 
 
-def evaluate(request, inventory, history):
+def validate_request(request):
     fields(request, *BINDING, "before", "requested_at", "expires_at")
-    fields(inventory, *TARGET, "available", "observed_at")
-    fields(history, "through", "events")
     for key in ("request_id", *TARGET):
         identifier(request[key])
-    for key in TARGET:
-        identifier(inventory[key])
     number(request["units"], 1)
     number(request["before"], request["units"])
     number(request["requested_at"])
     number(request["expires_at"], request["requested_at"] + 1)
+
+
+def evaluate(request, inventory, history):
+    validate_request(request)
+    fields(inventory, *TARGET, "available", "observed_at")
+    fields(history, "through", "events")
+    for key in TARGET:
+        identifier(inventory[key])
     number(inventory["available"])
     number(inventory["observed_at"])
     number(history["through"])

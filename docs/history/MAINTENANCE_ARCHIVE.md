@@ -1,5 +1,7 @@
 # RunProof 维护归档
 
+2026-12-26 · [ERPNext 只读取证复核基线](https://github.com/MyKr-YSteinsK/runproof/commit/36043d2e30ee5cda5aa61fa0246c1a4f07715660)。确认按已知单号可查取消，客户端超时仍需原事务回执。[产品检查 1,572 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51947857546/job/160612790278) · [Canonical 覆盖 987 项，缺 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51947857640/job/160612790422)。
+
 2026-12-26 · [RPF-610 库存对照基线](https://github.com/MyKr-YSteinsK/runproof/commit/4cda5cfd363f11c89a19d39a59a383988e83d4d8)。两组原始库存字节一致，由同号的预留、释放或回滚回执区分。[产品检查 1,572 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51945274727/job/160604704995) · [Canonical 覆盖 987 项，缺 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51945274706/job/160604705225)。
 
 2026-12-26 · [跨终端接收基线](https://github.com/MyKr-YSteinsK/runproof/commit/beace2c40af73febdccef7ebd9a45ecda4048821)。Windows 和 Linux 复算出的工单、报告及两个 ZIP 指纹相同。[产品检查 1,561 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51941000332/job/160595181997) · [Canonical 覆盖 987 项，缺 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/51941000398/job/160591302571)。
