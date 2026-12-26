@@ -1,6 +1,8 @@
 # RunProof 当前状态
 
-[RPF-608 rev-1 计划与交付](https://github.com/MyKr-YSteinsK/runproof/issues/497) · [从源码复现](COMPETITION_REHEARSAL.md#从源码复现) · [阶段报告](STAGE_CLOSEOUT.md)
+[RPF-609 rev-1 计划与交付](https://github.com/MyKr-YSteinsK/runproof/issues/498) · [从源码复现](COMPETITION_REHEARSAL.md#从源码复现) · [阶段报告](STAGE_CLOSEOUT.md)
+
+分次到件可以恢复旧进度，在原交接包内核验已保存的补件包与记录，再加入本次新件。[接续操作](SHIFT_HANDOFF.md#从上一班的补件包继续收件)。
 
 原包已满时也可接续修订。保存原包与独立补件包，两包一起重算并保留尚缺的索取位置。[满包补件操作](SHIFT_HANDOFF.md#原包满了以后分包交接)。
 
@@ -29,8 +31,8 @@
 
 旧批次材料与两次对账结果均可在终端独立核验。补件的正反测试包含错交同额工单、两件正确补齐、收到仍有冲突的回执，以及用更小清单移去冲突后保留旧待办。[证据索引](../项目源文件/HANDOFF_INDEX.md#跨包对账与补查)。
 
-本机验收、产品检查和 Canonical 的实际检出见 [#497 交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/497)。[上轮基线](../history/MAINTENANCE_ARCHIVE.md)。
+本机验收、产品检查和 Canonical 的实际检出见 [#498 交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/498)。[上轮基线](../history/MAINTENANCE_ARCHIVE.md)。
 
 ## 当前风险与下一阶段
 
-索取单只覆盖已有工单中可定位的回执、状态和登记原件缺口。后续到件要把本轮已收到的修订和新件一起核对。[下阶段优先检查分次到件的恢复](UPGRADE_ROADMAP.md#接下来优先解决什么)。签发人身份、真人首用和跨机验证仍缺独立证据，RPF-74 的历史反例保留。
+索取单覆盖已有工单中可定位的回执、状态和登记原件缺口。旧记录能够复算已知范围的交接；签发人身份、真人首用和跨机验证仍缺独立证据，RPF-74 的历史反例保留。[后续验证方向](UPGRADE_ROADMAP.md#接下来优先解决什么)。

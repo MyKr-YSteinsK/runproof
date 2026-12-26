@@ -49,6 +49,14 @@ export function term(code: string, l: Label) {
 
 export function shiftError(error: unknown, l: Label) {
   const code = error instanceof Error ? error.message : "";
+  if (code === "FILE_UNREADABLE") return l("已选文件无法读取。如果文件已移动或替换，请重新选择并核对指纹。",
+    "The selected file cannot be read. If it was moved or replaced, select it again and check its digest.");
+  const revision = /^(SPLIT_STALE_REVISION|SPLIT_REVISION_BRANCH) (1\.\d+)$/.exec(code);
+  if (revision) return revision[2] + " · " + (revision[1] === "SPLIT_STALE_REVISION"
+    ? l("选中了上一班已经替换的旧版本。请选后来收到的修订。", "This revision predates the earlier accepted one. Select the later revision.")
+    : l("新件和原修订来自不同分支。请核对两个版本的来源。", "The new ticket and the accepted revision follow different branches. Check both sources."));
+  if (code === "SAVED_SPLIT_CHANGED") return l("旧记录与原件重算不符。请找回上一班的补件包和核对记录。",
+    "The earlier record does not match recomputation. Retrieve the saved supplement and verification record.");
   if (code === "UNREGISTERED_TICKET") return l("有工单不在这张清单中。请向交班人核对文件或索取新清单。", "A ticket is outside this register. Check the files or request an updated register.");
   if (code === "REPEATED_REGISTER") return l("两包使用同一份清单。请先补齐原包，别把它的两个版本算作两批。", "Two files use the same register. Supply missing tickets first and keep one version.");
   if (code === "ROSTER_SOURCE_CHANGED") return l("来源与工单不符。请用上游原件重建上游清单。", "Sources disagree. Rebuild the roster from the upstream originals.");

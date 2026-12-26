@@ -14,11 +14,55 @@ type Split = {
   changes: { key: string; before: string; after: string; new: string[]; cleared: string[] }[];
   writes_authorized: false; issuer_verified: false; provider_requests: 0;
 };
-export type SplitView = { record: Split; raw: string; pin: string; supplement: string; order: string };
+type Resume = {
+  previous_record_sha256: string; previous_pending: number; retained: string[];
+  added: string[]; advanced: string[]; copies_ignored: number;
+};
+export type SplitView = { record: Split; raw: string; pin: string; supplement: string; order: string; resumed?: Resume };
+
+function ticketsByPosition(record: Split, batch: Batch) {
+  return new Map(record.positions.flatMap(row => row.after
+    ? [[row.before, batch.packets[Number(row.after.split(".")[1]) - 1]!] as const] : []));
+}
+
+async function checkResume(body: ShiftInput, record: Split, batch: Batch, progress: Resume | undefined) {
+  requireMatch(body.prior && body.prior_record && body.files && progress && await sha(body.prior_record) === body.prior_record_pin);
+  const earlier = JSON.parse(body.prior_record) as Split;
+  const old = JSON.parse(body.prior) as Batch;
+  requireMatch(earlier.batches[1].batch === await sha(body.prior)
+    && earlier.batches[0].batch === record.batches[0].batch && earlier.request_sha256 === record.request_sha256
+    && progress.previous_record_sha256 === body.prior_record_pin && progress.previous_pending === earlier.pending);
+  const before = ticketsByPosition(earlier, old), after = ticketsByPosition(record, batch);
+  const incoming = new Set(body.files);
+  const added: string[] = [], retained: string[] = [], advanced: string[] = [];
+  for (const [where, packet] of after) {
+    const oldTicket = before.get(where), now = JSON.stringify(packet);
+    if (oldTicket && JSON.stringify(oldTicket) === now) {
+      retained.push(where);
+      incoming.delete(now);
+      continue;
+    }
+    requireMatch(incoming.delete(now));
+    if (oldTicket) {
+      requireMatch(packet.entries.length > oldTicket.entries.length &&
+        JSON.stringify(packet.entries.slice(0, oldTicket.entries.length)) === JSON.stringify(oldTicket.entries));
+      advanced.push(where);
+    } else added.push(where);
+  }
+  requireMatch(!incoming.size && before.size === retained.length + advanced.length
+    && body.files.length - added.length - advanced.length === progress.copies_ignored
+    && JSON.stringify([retained, added, advanced]) === JSON.stringify([progress.retained, progress.added, progress.advanced]));
+}
 
 export async function checkedSplit(data: Shift, body: ShiftInput, payload: unknown): Promise<SplitView> {
-  const reply = await envelope(body, payload) as Result & { record: string; record_pin: string; supplement: string };
-  requireMatch(body.op === "shift_split_evidence" && body.order && reply.pin === data.pin && reply.register_pin === data.scopePin
+  const failure = payload as {status?: string; reason?: string; position?: string};
+  if (body.op === "shift_resume_split" && failure?.status === "REJECTED" && failure.position
+      && /^1\.(?:[1-9]|1\d|2[0-4])$/.test(failure.position)
+      && ["SPLIT_STALE_REVISION", "SPLIT_REVISION_BRANCH"].includes(failure.reason ?? ""))
+    throw Error(failure.reason + " " + failure.position);
+  const reply = await envelope(body, payload) as Result & { record: string; record_pin: string; supplement: string; resumed?: Resume };
+  const resuming = body.op === "shift_resume_split";
+  requireMatch((body.op === "shift_split_evidence" || resuming) && body.order && reply.pin === data.pin && reply.register_pin === data.scopePin
     && typeof reply.record === "string" && await sha(reply.record) === reply.record_pin
     && typeof reply.supplement === "string" && reply.supplement.length <= maxBatch);
   const record = JSON.parse(reply.record) as Split;
@@ -31,9 +75,11 @@ export async function checkedSplit(data: Shift, body: ShiftInput, payload: unkno
     && record.batches[0].batch === data.pin && record.batches[0].register === data.scopePin
     && record.batches[0].registered === data.packets.length
     && record.batches[1].batch === await sha(reply.supplement) && record.batches[1].register === await sha(JSON.stringify(parsed.register))
-    && parsed.format === "runproof-shift/v1" && parsed.register.tickets.length === offered.size
+    && parsed.format === "runproof-shift/v1" && parsed.register.tickets.length === packets.length
     && parsed.report.missing.length === 0 && record.missing.length === 0
-    && record.batches[1].registered === packets.length && packets.every(p => offered.delete(p)) && offered.size === 0);
+    && record.batches[1].registered === packets.length);
+  if (resuming) await checkResume(body, record, parsed, reply.resumed);
+  else requireMatch(!reply.resumed && packets.length === offered.size && packets.every(p => offered.delete(p)));
   for (const [i, raw] of packets.entries()) requireMatch(await sha(raw) === parsed.register.tickets[i]);
 
   const order = JSON.parse(body.order) as { cases: { tickets: { slot: number }[] }[] };
@@ -54,7 +100,8 @@ export async function checkedSplit(data: Shift, body: ShiftInput, payload: unkno
     && JSON.stringify(record.waiting) === JSON.stringify(record.positions.filter(p => p.after === null).map(p => p.before))
     && record.pending === record.cases.filter(c => c.status === "manual_review").length
     && record.status === (record.waiting.length ? "INCOMPLETE" : record.pending ? "REVIEW" : "CHECKED"));
-  return { record, raw: reply.record, pin: reply.record_pin, supplement: reply.supplement, order: body.order };
+  return { record, raw: reply.record, pin: reply.record_pin, supplement: reply.supplement, order: body.order,
+    resumed: reply.resumed };
 }
 
 export function ShiftSplit({ data, value, l }: { data: Shift; value: SplitView; l: Label }) {
@@ -81,6 +128,12 @@ export function ShiftSplit({ data, value, l }: { data: Shift; value: SplitView; 
       <span>{l("原包", "Original batch")} {data.packets.length} · {l("补件包", "Supplement batch")} {follow.registered}</span>
       <span>{l("索取位置尚未补齐", "Requested positions still missing")} {record.waiting.length}</span>
     </div>
+    {value.resumed && <ul>
+      <li>{l("从上一班保留", "Retained from earlier shift")} · {value.resumed.retained.join(" / ") || "—"}</li>
+      <li>{l("本次首次收到", "First received now")} · {value.resumed.added.join(" / ") || "—"}</li>
+      {!!value.resumed.advanced.length && <li>{l("接续到更新的修订", "Advanced to a newer revision")} · {value.resumed.advanced.join(" / ")}</li>}
+      {!!value.resumed.copies_ignored && <li>{l("已忽略相同副本", "Identical copies ignored")} · {value.resumed.copies_ignored}</li>}
+    </ul>}
     <ul>{record.positions.map(row => <li key={row.before}>{row.before} → {row.after ?? l("仍缺", "Still missing")}</li>)}</ul>
     {record.changes.map(row => {
       const findings = record.cases.find(c => c.key === row.key)?.findings ?? [];

@@ -1,9 +1,15 @@
 """Check requested revisions in a separate batch without moving the original tickets."""
 from . import roster, shift, supplements
-from .sources import digest, need
+from .sources import PIN, canonical, digest, need
 
 FORMAT = "runproof-shift-split-supplement/v1"
 MAX_REPORT = 512 * 1024
+
+
+class RevisionConflict(ValueError):
+    def __init__(self, code, slot):
+        super().__init__(code)
+        self.position = f"1.{slot}"
 
 
 def _complete(batch, register_pin):
@@ -25,6 +31,68 @@ def verify(batch, pin, order, follow, follow_pin):
     supplement = _complete(follow, follow_pin)
     matched, requested = supplements.bind(base, pin, order, supplement["packets"])
     return _report(base, pin, order, supplement, follow_pin, matched, requested)
+
+
+def _prefix(earlier, later):
+    previous, current = earlier["entries"], later["entries"]
+    return len(previous) < len(current) and current[:len(previous)] == previous
+
+
+def _multiple(slot, earlier, later):
+    code = ("SPLIT_STALE_REVISION" if _prefix(earlier, later) or _prefix(later, earlier)
+            else "SPLIT_REVISION_BRANCH")
+    return RevisionConflict(code, slot)
+
+
+def saved_batch_pin(saved):
+    need(type(saved) is dict and saved.get("format") == FORMAT and type(saved.get("batches")) is list
+         and len(saved["batches"]) == 2, "SAVED_SPLIT_CHANGED")
+    identity = saved["batches"][1]
+    need(type(identity) is dict and type(identity.get("batch")) is str and PIN.fullmatch(identity["batch"]),
+         "SAVED_SPLIT_CHANGED")
+    return identity["batch"]
+
+
+def resume(batch, pin, order, earlier, saved, packets):
+    """Recompute the earlier receipt before carrying any old revisions forward."""
+    base = _complete(batch, pin)
+    need(saved_batch_pin(saved) == digest(earlier), "SAVED_SPLIT_CHANGED")
+    follow_pin = saved["batches"][1].get("register")
+    supplement = _complete(earlier, follow_pin)
+    old, requested = supplements.bind(base, pin, order, supplement["packets"])
+    previous = _report(base, pin, order, supplement, follow_pin, old, requested)
+    need(canonical(saved) == canonical(previous), "SAVED_SPLIT_CHANGED")
+    incoming, counts = shift.collect(packets)
+
+    for packet in incoming.values():
+        for slot, accepted in old.items():
+            if _prefix(packet, accepted):
+                raise RevisionConflict("SPLIT_STALE_REVISION", slot)
+
+    supplied = supplements.bind(base, pin, order, incoming.values(), repeated=_multiple)[0] if incoming else {}
+    added, advanced, repeated = [], [], 0
+    for slot, packet in sorted(supplied.items()):
+        prior = old.get(slot)
+        if prior is None:
+            added.append(slot)
+        elif prior == packet:
+            repeated += 1
+        elif _prefix(prior, packet):
+            advanced.append(slot)
+        else:
+            raise RevisionConflict("SPLIT_REVISION_BRANCH", slot)
+
+    def places(items):
+        return [f"1.{slot}" for slot in sorted(items)]
+
+    progress = {"previous_record_sha256": digest(previous), "previous_pending": previous["pending"],
+                "retained": places(old.keys() - set(advanced)), "added": places(added), "advanced": places(advanced),
+                "copies_ignored": repeated + sum(counts.values()) - len(incoming)}
+    if not (added or advanced):
+        return supplement, previous, progress
+    combined = old | supplied
+    latest, _ = shift.send(combined[slot] for slot in sorted(combined))
+    return latest, _report(base, pin, order, latest, digest(latest["register"]), combined, requested), progress
 
 
 def _report(base, pin, order, follow, follow_pin, matched, requested):

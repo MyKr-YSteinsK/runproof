@@ -79,7 +79,7 @@ def apply(batch, register_pin, order, packets):
     return current, changes, sum(copies.values()) - len(verified)
 
 
-def bind(base, register_pin, order, verified):
+def bind(base, register_pin, order, verified, repeated=None):
     """Match verified packets to the exact head referenced by a reconstructed request."""
     need(type(order) is dict and type(order.get("cases")) is list
          and all(type(r) is dict for r in order["cases"]), "REQUEST_CASES")
@@ -87,15 +87,19 @@ def bind(base, register_pin, order, verified):
     need(canonical(order) == canonical(expected), "REQUEST_CHANGED")
     rows = {r["slot"]: r for case in order["cases"] for r in case["tickets"]}
     verified = list(verified)
-    need(verified and len(verified) <= len(rows), "NO_REQUESTED_REVISIONS")
+    need(verified and (repeated or len(verified) <= len(rows)), "NO_REQUESTED_REVISIONS")
     matched = {}
     for packet in verified:
         chain = packet["entries"]
         eligible = [s for s in rows if len(chain) > len(base["packets"][s - 1]["entries"])
                     and digest({"format": packet["format"], "entries": chain[:len(base["packets"][s - 1]["entries"])]})
                     == base["register"]["tickets"][s - 1]]
-        need(len(eligible) == 1 and eligible[0] not in matched, "UNREQUESTED_REVISION")
+        need(len(eligible) == 1, "UNREQUESTED_REVISION")
         slot, = eligible
+        if slot in matched:
+            if repeated:
+                raise repeated(slot, matched[slot], packet)
+            raise ValueError("UNREQUESTED_REVISION")
         earlier = base["packets"][slot - 1]["entries"][-1]["source"]
         later = chain[-1]["source"]
         need(any(_fills(r["kind"], earlier, later) for r in rows[slot]["needs"]), "REQUESTED_EVIDENCE_MISSING")

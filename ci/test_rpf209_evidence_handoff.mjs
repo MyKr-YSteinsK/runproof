@@ -232,7 +232,7 @@ async function browserScratch(task) {
   assert.ok(buildRelative && !buildRelative.startsWith("..") && !isAbsolute(buildRelative), "the test serves a build under .local");
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
   assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261", "rpf-576", "rpf-578", "rpf-579", "rpf-580", "rpf-581", "rpf-582", "rpf-583", "rpf-584", "rpf-585", "rpf-586", "rpf-587", "rpf-588", "rpf-590", "rpf-591",
-    "rpf-592", "rpf-593", "rpf-594", "rpf-595", "rpf-596", "rpf-597", "rpf-598", "rpf-599", "rpf-600", "rpf-601", "rpf-602", "rpf-604", "rpf-605", "rpf-606", "rpf-607", "rpf-608", "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
+    "rpf-592", "rpf-593", "rpf-594", "rpf-595", "rpf-596", "rpf-597", "rpf-598", "rpf-599", "rpf-600", "rpf-601", "rpf-602", "rpf-604", "rpf-605", "rpf-606", "rpf-607", "rpf-608", "rpf-609", "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
     "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513", "rpf-516", "rpf-519", "rpf-520", "rpf-521", "rpf-522", "rpf-523", "rpf-524", "rpf-525", "rpf-530", "rpf-532", "rpf-533", "rpf-535", "rpf-539", "rpf-543", "rpf-544", "rpf-545", "rpf-546", "rpf-547", "rpf-551", "rpf-552", "rpf-553", "rpf-554", "rpf-555", "rpf-556", "rpf-557", "rpf-559", "rpf-561", "rpf-562", "rpf-563", "rpf-565", "rpf-569", "rpf-571", "rpf-572"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
   await mkdir(scratchParent, { recursive: true });
@@ -1422,7 +1422,8 @@ other = next(sample("success", n) for n in range(1220, 1270) if sample("success"
 full, first_revision, next_revision = complete_example()
 for name, data in [("small", spec | {"items": spec["items"][:1]}), ("saved", files["saved"]),
                    ("good", good), ("wrong", ticket.issue(other)),
-                   ("full", full), ("full-receipt", first_revision), ("full-state", next_revision)]:
+                   ("full", full), ("full-receipt", first_revision), ("full-state", next_revision),
+                   ("older-state", full["packets"][7])]:
     with (Path(sys.argv[1]) / (name + ".json")).open("xb") as stream:
         stream.write(canonical(data))
 `, scratch]);
@@ -1548,6 +1549,15 @@ for name, data in [("small", spec | {"items": spec["items"][:1]}), ("saved", fil
   await has("Holds across both batches 8");
   await has("Requested positions still missing 1");
   await has("1.7 → Still missing");
+  await hit(".sh-split .sh-export > summary");
+  const earlierCmd = await copy("Copy verification command", ".sh-split .sh-export button");
+  const previousArgs = earlierCmd.split(" ");
+  const [oldPackName, oldPackPin] = previousArgs.slice(previousArgs.indexOf("--supplement") + 1);
+  const [oldReportName, oldReportPin] = previousArgs.slice(previousArgs.indexOf("--verify") + 1);
+  const priorPack = await download("Supplement batch", basename(oldPackName), oldPackPin, 0, basename(oldPackName),
+    "[data-split-file=supplement]");
+  const priorReport = await download("Verification record", basename(oldReportName), oldReportPin, 0, basename(oldReportName),
+    "[data-split-file=split]");
   await splitInputs(["full-state", "full-receipt"]);
   await has("Holds across both batches 7");
   await has("1.7 → 2.1");
@@ -1565,16 +1575,56 @@ for name, data in [("small", spec | {"items": spec["items"][:1]}), ("saved", fil
   assert.equal(verified.exit, 2, verified.stderr || verified.stdout);
   const splitResult = JSON.parse(verified.stdout);
   assert.deepEqual([splitResult.record_matches, splitResult.pending, splitResult.waiting.length], [true, 7, 0]);
+  const completePin = await evaluate("document.querySelector('[data-pin=split]').textContent");
+  // Start a fresh page for the next shift. It only receives the saved files.
+  await visit(web.origin + route);
+  await hit(".sh-launch");
+  await has("Incomplete transfer");
+  await hit(".sh-desk [data-action=open]");
+  await evaluate("(() => {const s=document.querySelector('.sh-form select');s.value='check';s.dispatchEvent(new Event('change',{bubbles:true}));return true})()");
+  await setFiles(".sh-form [name=source]", [file("full")]);
+  await fill("pin", fullPin);
+  await fill("scope", digest(JSON.stringify(JSON.parse(fullRaw).register)));
+  await hit("[data-action=inspect]");
+  await has("Files 24/24");
+  await hit(".sh-supplement > summary");
+  await click(".sh-supplement label", "Resume from saved supplements");
+  await setFiles("[name=supplement-request]", [splitOrder]);
+  await fill("supplement-request-pin", splitOrderPin);
+  await setFiles("[name=prior-supplement]", [priorPack]);
+  await setFiles("[name=prior-split-record]", [priorReport]);
+  await fill("prior-split-pin", oldReportPin);
+  await click("[data-action=resume-evidence]", "Verify saved progress");
+  await has("Retained from earlier shift · 1.8").catch(async error => {
+    const message = await evaluate("document.querySelector('.sh-supplement [role=alert]')?.innerText");
+    throw new Error([error.message, message].filter(Boolean).join(" · "), { cause: error });
+  });
+  await has("1.7 → Still missing");
+  assert.equal(await evaluate("document.querySelector('[data-pin=split]').textContent"), oldReportPin);
+  await setFiles("[name=supplement-tickets]", [file("older-state")]);
+  await fill("supplement-pin-0", digest(await readFile(file("older-state"))));
+  await click("[data-action=resume-evidence]", "Continue with new tickets");
+  await has("1.8 · This revision predates the earlier accepted one.");
+  assert.ok(await evaluate("!document.querySelector('[data-pin=split]')"));
+  await setFiles("[name=supplement-tickets]", [file("full-receipt")]);
+  await fill("supplement-pin-0", digest(await readFile(file("full-receipt"))));
+  await click("[data-action=resume-evidence]", "Continue with new tickets");
+  await has("First received now · 1.7");
+  await has("Holds across both batches 7");
+  assert.equal(await evaluate("document.querySelector('[data-pin=split]').textContent"), completePin);
+  await fill("prior-split-pin", "0".repeat(64));
+  assert.ok(await evaluate("!document.querySelector('[data-pin=split]')"));
   assert.equal(digest(await readFile(file("full"))), fullPin);
   assert.ok(await evaluate("document.querySelector('#shift-desk').scrollWidth<=document.querySelector('#shift-desk').clientWidth"));
   assert.deepEqual(events.filter(e => ["ExternalRequest", "Runtime.exceptionThrown"].includes(e.method)), []);
   const replies = events.filter(e => e.method === "Network.responseReceived")
     .map(e => e.params.response.url).filter(url => url.startsWith(web.origin + api + "/"));
-  assert.deepEqual(replies, Array(15).fill(web.origin + api + "/inquiry/verify"));
+  assert.deepEqual(replies, Array(20).fill(web.origin + api + "/inquiry/verify"));
   await browser.close();
   await web.close();
   t.diagnostic("RPF-607 wrong receipt refused, requested revision 9 to 8, smaller roster 1 to 0 retained 1, offline record matched");
   t.diagnostic("RPF-608 original 24 plus two requested revisions retained, partial 8, both 7, split record replayed offline");
+  t.diagnostic("RPF-609 restored 1.8, stale version named at 1.8, received 1.7, exact full report retained");
 });
 
 test("the configuration exercise takes no files and replays both reviews before export", { timeout: 60000 }, async t => {

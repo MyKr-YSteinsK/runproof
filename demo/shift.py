@@ -53,9 +53,11 @@ def arguments(argv):
             sub.add_argument("--ticket", nargs=2, action="append", required=key == "accept-evidence", metavar=("FILE", "SHA256"))
         if key == "split-evidence":
             sub.add_argument("--supplement", nargs=3, metavar=("FILE", "SHA256", "REGISTER_SHA256"))
+            sub.add_argument("--resume", nargs=3, metavar=("SUPPLEMENT_BATCH", "OLD_RECORD", "OLD_RECORD_SHA256"))
             mode = sub.add_mutually_exclusive_group(required=True)
             mode.add_argument("--out", type=Path)
             mode.add_argument("--verify", nargs=2, metavar=("FILE", "SHA256"))
+            mode.add_argument("--inspect-resume", action="store_true", help="recheck a saved checkpoint without writing")
         if key == "audit":
             sub.add_argument("--follow-up", choices=followup.MODES,
                              help="one extra masked lookup for flags with multiple active tickets or all flags")
@@ -153,7 +155,8 @@ def execute(args):
         return write_exchange(current, make_dir(args.out), copies, changes)
     elif cmd == "split-evidence":
         args_match = (args.out and args.ticket and not args.supplement
-                      or args.verify and args.supplement and not args.ticket)
+                      or args.verify and args.supplement and not args.ticket and not args.resume
+                      or args.inspect_resume and args.resume and not args.ticket and not args.supplement)
         need(args_match, "SPLIT_INPUTS")
         order = shift.load(*args.request, supplements.MAX_REQUEST)
         if args.verify:
@@ -161,13 +164,24 @@ def execute(args):
             report = split_supplement.verify(batch, pin, order, shift.load(path, raw_pin), scope)
             return shift_roster.verify_record(report, [args.verify]) | {
                 "status": report["status"], "waiting": report["waiting"], "changes": report["changes"]}
-        need(len(args.ticket) <= shift.MAX_FILES, "TOO_MANY_FILES")
-        packets = (shift.load(path, expected, shift.MAX_INPUT) for path, expected in args.ticket)
-        follow, report = split_supplement.prepare(batch, pin, order, packets)
+        inputs = args.ticket or []
+        need(len(inputs) <= shift.MAX_FILES, "TOO_MANY_FILES")
+        packets = (shift.load(path, expected, shift.MAX_INPUT) for path, expected in inputs)
+        progress = {}
+        if args.resume:
+            path, report_file, report_pin = args.resume
+            saved = shift.load(report_file, report_pin, split_supplement.MAX_REPORT)
+            earlier = shift.load(path, split_supplement.saved_batch_pin(saved))
+            follow, report, resumed = split_supplement.resume(batch, pin, order, earlier, saved, packets)
+            progress = {"resumed": resumed}
+            if args.inspect_resume:
+                return report | progress | {"record_sha256": digest(report)}
+        else:
+            follow, report = split_supplement.prepare(batch, pin, order, packets)
         folder = make_dir(args.out)
         write_new(folder / "supplement.json", follow)
         record_pin = write_new(folder / "split.json", report)
-        return report | {"record_sha256": record_pin}
+        return report | progress | {"record_sha256": record_pin}
     elif cmd == "audit":
         if args.verify:
             need(not args.sdk_python, "SDK_REQUIRES_OUTPUT")
@@ -190,6 +204,10 @@ def execute(args):
 def main(argv=None):
     try:
         result = execute(arguments(argv))
+    except split_supplement.RevisionConflict as exc:
+        print(json.dumps({"integrity": "REJECTED", "reason": str(exc), "position": exc.position,
+                          "writes_authorized": False}), file=sys.stderr)
+        return 3
     except (ValueError, TypeError, OSError, OverflowError, KeyError, AttributeError, RecursionError, IndexError,
             RuntimeError) as exc:
         reason = str(exc) if isinstance(exc, ValueError) and re.fullmatch(r"[A-Z_0-9]{2,64}", str(exc)) else "UNREADABLE"

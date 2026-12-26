@@ -94,7 +94,8 @@ def handle(doc):
                   "shift_follow": ("mode",),
                   "shift_grade": ("reply", "reply_pin"), "shift_request_evidence": ("selections",),
                   "shift_accept_evidence": ("order", "order_pin", "files", "pins"),
-                  "shift_split_evidence": ("order", "order_pin", "files", "pins")}
+                  "shift_split_evidence": ("order", "order_pin", "files", "pins"),
+                  "shift_resume_split": ("order", "order_pin", "files", "pins", "prior", "prior_record", "prior_record_pin")}
         need(op in extras, "OFFLINE_ONLY")
         fields(doc, *BASE, *extras[op])
         pin = doc["register_pin"]
@@ -115,12 +116,13 @@ def handle(doc):
         elif op == "shift_request_evidence":
             order = supplements.request(batch, pin, doc["selections"])
             return response(doc, batch, order=canonical(order).decode(), order_pin=digest(order))
-        elif op in ("shift_accept_evidence", "shift_split_evidence"):
+        elif op in ("shift_accept_evidence", "shift_split_evidence", "shift_resume_split"):
             need(type(doc["order_pin"]) is str and PIN.fullmatch(doc["order_pin"]), "WRONG_FILE")
             order = shift.unpack(ascii_bytes(doc["order"], supplements.MAX_REQUEST), supplements.MAX_REQUEST,
                                  doc["order_pin"])
             files, pins = doc["files"], doc["pins"]
-            need(type(files) is list and type(pins) is list and 1 <= len(files) == len(pins) <= shift.MAX_FILES,
+            minimum = 0 if op == "shift_resume_split" else 1
+            need(type(files) is list and type(pins) is list and minimum <= len(files) == len(pins) <= shift.MAX_FILES,
                  "REQUESTED_TICKETS")
             need(all(type(expected) is str and PIN.fullmatch(expected) for expected in pins), "WRONG_FILE")
             packets = (shift.unpack(ascii_bytes(raw, shift.MAX_INPUT), shift.MAX_INPUT, expected)
@@ -129,6 +131,20 @@ def handle(doc):
                 follow, report = split_supplement.prepare(batch, pin, order, packets)
                 return response(doc, batch, supplement=canonical(follow).decode(),
                                 record=canonical(report).decode(), record_pin=digest(report))
+            if op == "shift_resume_split":
+                record_pin = doc["prior_record_pin"]
+                need(type(record_pin) is str and PIN.fullmatch(record_pin), "WRONG_FILE")
+                limit = split_supplement.MAX_REPORT
+                saved = shift.unpack(ascii_bytes(doc["prior_record"], limit), limit, record_pin)
+                prior = shift.unpack(ascii_bytes(doc["prior"], shift.MAX_BATCH), shift.MAX_BATCH,
+                                     split_supplement.saved_batch_pin(saved))
+                try:
+                    follow, report, progress = split_supplement.resume(batch, pin, order, prior, saved, packets)
+                except split_supplement.RevisionConflict as exc:
+                    return {"status": "REJECTED", "reason": str(exc), "position": exc.position,
+                            "writes_authorized": False}
+                return response(doc, batch, supplement=canonical(follow).decode(),
+                                record=canonical(report).decode(), record_pin=digest(report), resumed=progress)
             batch, changes, copies = supplements.apply(batch, pin, order, packets)
         elif op == "shift_follow":
             need(type(doc["mode"]) is str, "FOLLOWUP_MODE")

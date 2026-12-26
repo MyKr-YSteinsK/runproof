@@ -14,7 +14,8 @@ export type Mode = "send" | "receive" | "check" | "supply" | "extend" | "compare
 export type ShiftInput = { op: string; raw?: string; pin?: string; register?: string; register_pin?: string;
   roster?: string; roster_pin?: string; pins?: string[]; registers?: string[]; mode?: "related" | "all";
   files?: string[]; prior?: string; prior_pin?: string; prior_register_pin?: string; reply?: string; reply_pin?: string;
-  order?: string; order_pin?: string; selections?: string[]; current?: string; current_pin?: string; reports?: string[] };
+  order?: string; order_pin?: string; selections?: string[]; current?: string; current_pin?: string; reports?: string[];
+  prior_record?: string; prior_record_pin?: string };
 export type Result = { status: string; reason?: string; request_sha256: string; pin: string; register_pin: string;
   writes_authorized: boolean; issuer_verified: boolean; provider_requests: number; batch: string;
   copies_ignored: number; changes: Delta | null };
@@ -37,7 +38,13 @@ export function requireMatch(ok: unknown): asserts ok {
 
 export async function readText(file: File | undefined, limit: number, pin?: string) {
   if (!file || !file.size || file.size > limit) throw Error("FILE_SIZE");
-  const raw = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(await file.arrayBuffer());
+  let bytes: ArrayBuffer;
+  try {
+    bytes = await file.arrayBuffer();
+  } catch (error) {
+    throw new Error("FILE_UNREADABLE", { cause: error });
+  }
+  const raw = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
   if (pin !== undefined && (!pinPattern.test(pin) || await sha(raw) !== pin)) throw Error("WRONG_FILE");
   if (/[^\x00-\x7f]/.test(raw)) throw Error("FILE_SIZE_OR_ENCODING");
   return raw;

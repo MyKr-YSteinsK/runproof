@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { pinPattern, sha, type Label } from "./inquiryTicket";
 import { download } from "./ShiftEvidence";
-import { envelope, maxFiles, maxInputs, pinned, readText, request, requireMatch, type Result, type Shift, type ShiftInput } from "./shiftFiles";
+import { envelope, maxBatch, maxFiles, maxInputs, pinned, readText, request, requireMatch, type Result, type Shift, type ShiftInput } from "./shiftFiles";
 import { shiftError } from "./shiftWords";
 import { checkedSplit, ShiftSplit, type SplitView } from "./ShiftSplit";
 
@@ -51,8 +51,13 @@ export function ShiftSupplement({ data, l, busy, submit }: Props) {
   const [output, show] = useState<{ raw: string; pin: string; order: Order }>();
   const [file, select] = useState<File>();
   const [pin, setPin] = useState("");
+  const [resumeMode, setResumeMode] = useState(false);
+  const [previous, setPrevious] = useState<File>();
+  const [record, setRecord] = useState<File>();
+  const [recordPin, setRecordPin] = useState("");
   const [tickets, setTickets] = useState<File[]>([]);
   const [pins, setPins] = useState<string[]>([]);
+  const ticketInput = useRef<HTMLInputElement>(null);
   const [error, warn] = useState("");
   const [reading, wait] = useState(false);
   const [split, showSplit] = useState<SplitView>();
@@ -111,19 +116,28 @@ export function ShiftSupplement({ data, l, busy, submit }: Props) {
     const timer = window.setTimeout(() => task.abort(), 12000);
     waitSplit(true);
     try {
-      const body = { ...await acceptance(), op: "shift_split_evidence" };
+      const body = { ...await acceptance(), op: resumeMode ? "shift_resume_split" : "shift_split_evidence" };
+      if (resumeMode) {
+        body.prior_record = await readText(record, 512 * 1024, recordPin);
+        body.prior_record_pin = recordPin;
+        body.prior = await readText(previous, maxBatch);
+      }
       if (splitTask.current !== task) return;
       const result = await checkedSplit(data, body, await request(body, task.signal));
       if (splitTask.current === task) showSplit(result);
     } catch (e) {
-      if (splitTask.current === task) warn(shiftError(e, l));
+      if (splitTask.current === task) warn(resumeMode && e instanceof Error && ["REQUEST_TOO_LARGE", "RESPONSE_TOO_LARGE"].includes(e.message)
+        ? l("文件超过网页核对上限。请在终端用 split-evidence --resume 续接。",
+          "These files exceed the browser limit. Run split-evidence --resume in a terminal.")
+        : shiftError(e, l));
     } finally {
       window.clearTimeout(timer);
       if (splitTask.current === task) waitSplit(false);
     }
   }
 
-  const ready = file && pinPattern.test(pin) && tickets.length > 0 && pins.every(p => pinPattern.test(p));
+  const ready = file && pinPattern.test(pin) && pins.every(p => pinPattern.test(p))
+    && (resumeMode ? previous && record && pinPattern.test(recordPin) : tickets.length > 0);
   const complete = !data.report.missing.length;
   return <details className="sh-transfer sh-supplement">
     <summary>{l("按笔索取证据与核对补件", "Request evidence and check supplements")}</summary>
@@ -153,7 +167,20 @@ export function ShiftSupplement({ data, l, busy, submit }: Props) {
       }} /></label>
       <label>{l("索取单 SHA-256", "Request SHA-256")}<input name="supplement-request-pin" value={pin} spellCheck={false}
         onChange={e => { clearSplit(); setPin(e.target.value.trim().toLowerCase()); }} /></label>
-      <label>{l("补件工单", "Supplement tickets")}<input name="supplement-tickets" type="file" multiple accept=".json" onChange={e => {
+      <div className="sh-actions">
+        <label><input name="resume-mode" type="checkbox" checked={resumeMode} onChange={e => {
+          clearSplit(); setResumeMode(e.target.checked); setPrevious(undefined); setRecord(undefined); setRecordPin("");
+        }} />{l("接续上一班已保存的补件", "Resume from saved supplements")}</label>
+      </div>
+      {resumeMode && <>
+        <label>{l("上一班补件包", "Earlier supplement batch")}<input name="prior-supplement" type="file" accept=".json"
+          onChange={e => { clearSplit(); setPrevious(e.target.files?.[0]); }} /></label>
+        <label>{l("上一班核对记录", "Earlier verification record")}<input name="prior-split-record" type="file" accept=".json"
+          onChange={e => { clearSplit(); setRecord(e.target.files?.[0]); }} /></label>
+        <label>{l("旧记录 SHA-256", "Earlier record SHA-256")}<input name="prior-split-pin" value={recordPin} spellCheck={false}
+          onChange={e => { clearSplit(); setRecordPin(e.target.value.trim().toLowerCase()); }} /></label>
+      </>}
+      <label>{l("补件工单", "Supplement tickets")}<input ref={ticketInput} name="supplement-tickets" type="file" multiple accept=".json" onChange={e => {
         clearSplit();
         const inputs = Array.from(e.target.files ?? []);
         if (inputs.length <= maxFiles) { setTickets(inputs); setPins(inputs.map(() => "")); warn(""); }
@@ -164,11 +191,16 @@ export function ShiftSupplement({ data, l, busy, submit }: Props) {
           clearSplit(); setPins(pins.map((p, j) => i === j ? e.target.value.trim().toLowerCase() : p));
         }} /></label>)}
       <div className="sh-actions">
-        {data.packets.length < maxFiles && <button type="button" data-action="accept-evidence" disabled={!ready}
+        {resumeMode && !!tickets.length && <button data-action="clear-resume-tickets" type="button" onClick={() => {
+          clearSplit(); setTickets([]); setPins([]);
+          if (ticketInput.current) ticketInput.current.value = "";
+        }}>{l("清除本次新件", "Clear new tickets")}</button>}
+        {!resumeMode && data.packets.length < maxFiles && <button type="button" data-action="accept-evidence" disabled={!ready}
           onClick={() => { clearSplit(); submit(acceptance); }}>
           {l("核对补件并重算待办", "Check supplements and recompute holds")}</button>}
-        <button type="button" data-action="split-evidence" disabled={!ready} onClick={() => void prepareSplit()}>
-          {l("生成补件包并核对两包", "Create supplement batch and check both")}</button>
+        <button type="button" data-action={resumeMode ? "resume-evidence" : "split-evidence"} disabled={!ready} onClick={() => void prepareSplit()}>
+          {resumeMode ? tickets.length ? l("续收新件并重算", "Continue with new tickets") : l("核对已存进度", "Verify saved progress")
+            : l("生成补件包并核对两包", "Create supplement batch and check both")}</button>
       </div>
       {data.packets.length === maxFiles && <p>{l("原包已满。修订单独存放，两包一起复算。",
         "The original batch is full. Save revisions separately and check both batches together.")}</p>}

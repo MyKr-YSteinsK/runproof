@@ -4,6 +4,8 @@
 
 ## 跨包对账与补查
 
+[RPF-609 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/498) 的旧进度是原批次、索取单、旧补件包及旧核对记录。按独立保存的旧记录指纹重算后，再登记本班到件。最终补件包和核对记录沿用满包补件格式。[接续命令与错件处理](../project/SHIFT_HANDOFF.md#从上一班的补件包继续收件)。本机的验证材料与编排记录汇总在 `.local/rpf-609/delivery.json`。
+
 [RPF-608 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/497) 的满包补件需要保存四个文件。原包、索取单、补件包和两包核对记录用同一条 `split-evidence --verify` 命令核对。原包与补件包另可用于上游对账。位置 `1.7` 是原包第 7 份，`2.1` 是补件包第 1 份。[复跑命令](../project/SHIFT_HANDOFF.md#原包满了以后分包交接)。本机验收与实际运行身份汇总在 `.local/rpf-608/delivery.json`。
 
 [RPF-607 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/496) 接续补件与换班核对。收到 `runproof-request-*.json` 时，用原交接包、索取单可信指纹和回传修订核对。[补件步骤](../project/SHIFT_HANDOFF.md#按笔索取证据与核对补件)。收到 `runproof-history-*.json` 时，找回该记录指向的两份对账、相应上游清单和各自交接包，用 [compare-coverage](../project/SHIFT_HANDOFF.md#对照两次跨包对账)复算。测试含同额错单、待查数量相同但换了名单，以及新清单缩小后旧冲突仍保留。

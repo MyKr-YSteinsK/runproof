@@ -64,6 +64,10 @@ it("checks size before reading and preserves BOMs when comparing the original fi
   const pin = await sha(packet);
   await expect(readText(file("\ufeff" + packet), 4096, pin)).rejects.toThrow("WRONG_FILE");
   await expect(readText(file(packet), 4)).rejects.toThrow("FILE_SIZE");
+  const replaced = Object.assign(file(packet), {
+    arrayBuffer: async () => { throw new DOMException("File replaced", "NotReadableError"); },
+  });
+  await expect(readText(replaced, 4096, pin)).rejects.toThrow("FILE_UNREADABLE");
   await expect(input("send", null, Array(25).fill(file(packet)), undefined, "", "")).rejects.toThrow("TOO_MANY_FILES");
   await expect(input("send", null, [file("A".repeat(163841))], undefined, "", "")).rejects.toThrow("TICKET_SET_TOO_LARGE");
   expect(await input("send", null, [file(packet)], undefined, "", "")).toEqual(send);
