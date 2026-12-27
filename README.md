@@ -5,7 +5,7 @@
 **A refund times out. Is it safe to try again?** Stop and check. The same timeout can follow a committed refund, a rollback or a transaction whose outcome is still unknown. RunProof is an **Agent Reliability** project that checks proposed actions against independent business records and lets the next operator verify the decision.
 
 1. [Run the timeout cases](docs/project/COMPETITION_REHEARSAL.md#从源码复现). In case C, why did the agent have to stop even though a receipt turned up later? You can also [run three synthetic transactions with Python alone](docs/项目源文件/RUNBOOK.md#三分钟离线演练).
-2. [Trace a receipt to the original refund](docs/project/REFUND_ORIGIN.md). Both exports show CNY 25 but cite another refund’s receipt. [Hand off all three requests](docs/project/REFUND_BATCH.md) and distinguish a disputed receipt from a missing submission. Withhold an export to see [openJiuwen choose the next tool](docs/项目源文件/RUNBOOK.md#连续核对两版退款账本). No model key is required.
+2. [Check the full finance handoff against the original refund](docs/project/REFUND_TRACE.md). Two exports and a journal agree on CNY 25 but all cite the wrong receipt. Checking only the exports can also hide a one-fen approval gap. [Hand off the batch](docs/project/REFUND_BATCH.md) or [let openJiuwen investigate](docs/项目源文件/RUNBOOK.md#连续核对两版退款账本). No model key required.
 3. [Check community tools and fixes](community/openjiuwen/ECOSYSTEM.md). Use the plugins separately or [supply exports from your own program](community/openjiuwen/REFUND_REVIEW.md#换成外部项目的导出). [Was a row missing, or did the notification arrive later?](community/openjiuwen/REFUND_CUTOFF.md)
 
 ## Catch a mismatch that both exports share

@@ -4,10 +4,11 @@
 
 ## 先看什么
 
-评审从[源码运行与结果对照](../project/COMPETITION_REHEARSAL.md#从源码复现)开始。拿到新会话后，可[核对两张表共同抄错的回执](../project/REFUND_ORIGIN.md)。交班时只知道金额，先按[原工单定位](../project/REFUND_ORIGIN.md#不记得第几笔时怎么接手)。查[社区资产与修复](../../community/openjiuwen/ECOSYSTEM.md)，或按[交接索引](HANDOFF_INDEX.md#连续运行与社区工具)定位连续运行和独立核验原件。
+评审从[源码运行与结果对照](../project/COMPETITION_REHEARSAL.md#从源码复现)开始。三笔会话可[核对两张表和流水一起抄错的回执](../project/REFUND_TRACE.md)。交班时只知道金额，先按[原工单定位](../project/REFUND_ORIGIN.md#不记得第几笔时怎么接手)。查[社区资产与修复](../../community/openjiuwen/ECOSYSTEM.md)，或按[交接索引](HANDOFF_INDEX.md#连续运行与社区工具)定位连续运行和独立核验原件。
 
 | 你要做的事 | 从这里开始 | 核对到什么程度 |
 | --- | --- | --- |
+| 整份交接与原退款 | [原会话和三份财务材料](../project/REFUND_TRACE.md) · [证据位置](HANDOFF_INDEX.md#原退款与整份财务交接) | 回执属于哪笔，审批是否足额，当时是否已经知道。 |
 | 两人从同一次调查分头收件 | [合并对照](../../community/openjiuwen/REFUND_COMBINED.md) · [证据位置](HANDOFF_INDEX.md#两人分开收到的原件) | 两边合计都是 50 元，按回执号查出两版共 5 行请求号不符。 |
 | 接手续查旧表、本期表和财务流水 | [分次收件](../../community/openjiuwen/REFUND_PROGRESS.md) · [进度与原件](HANDOFF_INDEX.md#分次补交退款原件) | 只收最初要求的材料，查出收齐后仍超出审批的 1 分。 |
 | 查旧表少一笔的原因 | [财务流水与导出截止位置](../../community/openjiuwen/REFUND_CUTOFF.md) · [复核原件](HANDOFF_INDEX.md#财务流水与导出时点) | 同一份原表，改变上次已记录的通知范围，找出漏行、共同错配和审批差额。 |

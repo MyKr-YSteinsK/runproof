@@ -132,6 +132,11 @@ def example(scenario):
             register[slot]["sha256"] = ledger.digest(files[slot])
         files["register"] = ledger.encode(register)
     _, journal = cli.sample(2, 5000)
+    return split(files, journal)
+
+
+def split(files, journal):
+    """Prepare the two partial histories of an exercise from separately supplied originals."""
     raw = {"register": files["register"]}
     report = finance.evaluate(raw, ledger.load_case(raw, ledger.digest(raw["register"])))
     audit, page = cli.investigate(raw, report, None, ledger.digest(journal))
@@ -165,22 +170,48 @@ def receipt(folder, report, engine):
             "writes_authorized": False, "provider_requests": 0}
 
 
-def verify(args):
-    folder, start = args.folder, args.expect_start_sha256
+@dataclass(frozen=True)
+class Joint:
+    home: Series
+    partner: Series
+    result: Series
+
+    @property
+    def report(self):
+        return describe(self.home, self.partner, self.result)
+
+    def save(self, folder):
+        report = self.report
+        folder.mkdir()
+        for role, series in (("home", self.home), ("partner", self.partner), ("progress", self.result)):
+            series.save(folder / role)
+        finance.write_new(folder / "index.html", render(report))
+        finance.write_new(folder / "combined.json", ledger.encode(report))
+
+
+def verified(folder, start, home_pin, partner_pin, combined_pin):
+    """Return the exact verified histories, including all originals used for the comparison."""
     finance.check_folder(folder)
     need({f.name for f in folder.iterdir()} == {"home", "partner", "progress", "combined.json", "index.html"},
          "COMBINED_FILES")
     raw = finance.read(folder / "combined.json")
-    need(ledger.digest(raw) == args.expect_combined_sha256, "WRONG_COMBINED")
-    home = load("HOME", folder / "home", start, args.expect_home_sha256)
-    partner = load("PARTNER", folder / "partner", start, args.expect_partner_sha256)
+    need(ledger.digest(raw) == combined_pin, "WRONG_COMBINED")
+    home = load("HOME", folder / "home", start, home_pin)
+    partner = load("PARTNER", folder / "partner", start, partner_pin)
     prepared = prepare(home, partner)
     expected = home.extend(prepared) if prepared else home
-    report = describe(home, partner, expected)
+    joint = Joint(home, partner, expected)
+    report = joint.report
     need(ledger.encode(report) == raw, "COMBINED_MISMATCH")
     load("RESULT", folder / "progress", start, expected.pin)
     need(finance.read(folder / "index.html", 1024 * 1024) == render(report), "COMBINED_PAGE")
-    return receipt(folder, report, finance.PORTABLE)
+    return joint
+
+
+def verify(args):
+    joint = verified(args.folder, args.expect_start_sha256, args.expect_home_sha256,
+                     args.expect_partner_sha256, args.expect_combined_sha256)
+    return receipt(args.folder, joint.report, finance.PORTABLE)
 
 
 def execute(args, native=None):
@@ -201,13 +232,9 @@ def execute(args, native=None):
     else:
         result = home.extend(prepared) if prepared else home
         out.mkdir(parents=True)
-    report = describe(home, partner, result)
+    joint = Joint(home, partner, result)
     folder = out / "combined"
-    folder.mkdir()
-    for role, series in (("home", home), ("partner", partner), ("progress", result)):
-        series.save(folder / role)
-    finance.write_new(folder / "index.html", render(report))
-    finance.write_new(folder / "combined.json", ledger.encode(report))
-    info = receipt(folder, report, engine)
+    joint.save(folder)
+    info = receipt(folder, joint.report, engine)
     finance.write_new(out / "run.json", ledger.encode(info))
     return info

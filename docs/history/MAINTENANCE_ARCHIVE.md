@@ -1,5 +1,7 @@
 # RunProof 维护归档
 
+2026-12-27 · [RPF-619 双方原件合并核对](https://github.com/MyKr-YSteinsK/runproof/commit/31a743767b8dad606e83de817f0c44e919a09857)。49 组交接中 14 组发现双方单看都不知道的疑点，19 组无需派发新工具。[复核与保全](https://github.com/MyKr-YSteinsK/runproof/issues/508) · [产品检查 1,725 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52053899143/job/160951103814) · [Canonical 必需 987 项，缺 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52053899148/job/160951104206)。
+
 2026-12-27 · [RPF-618 分次收件](https://github.com/MyKr-YSteinsK/runproof/commit/415e40e2ce17663602a3067940d0975a63a498c2)。三件按不同顺序补齐，最后仍有 1 分审批差额。21 条交接路径、49 次交件与 28 个拒绝对照见 [#507](https://github.com/MyKr-YSteinsK/runproof/issues/507)。[产品检查 1,710 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52050151455/job/160939024967) · [Canonical 必需 987 项，缺 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52050151392/job/160939024503)。
 
 2026-12-27 · [RPF-617 财务流水与截止位置](https://github.com/MyKr-YSteinsK/runproof/commit/5f4e8264a6c9075df748cce58aaedf206506b843)。同一原调查区分通知晚到与导出漏行。14 组材料、50 次 SDK 工具调用和 110 个交件文件的核对见 [#506](https://github.com/MyKr-YSteinsK/runproof/issues/506)。[产品检查 1,693 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52046550517/job/160927409713) · [Canonical 必需 987 项，缺 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52046550439/job/160927409573)。

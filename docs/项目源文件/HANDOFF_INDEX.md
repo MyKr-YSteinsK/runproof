@@ -2,6 +2,12 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 原退款与整份财务交接
+
+[RPF-620](https://github.com/MyKr-YSteinsK/runproof/issues/509) · [操作和复核](../project/REFUND_TRACE.md) · [三种核对范围](../project/STAGE_CLOSEOUT.md#三份材料共同用错回执)。保留原会话、独立的发起记录、原范围、整份 `trace/` 和另存的 `trace_sha256`。接收外部合并交接时，还要保留合并前后的四枚指纹。取出 `trace/received/` 即可独立核验两边历史。只有练习才使用对照笔数。
+
+本机 `.local/rpf-620/rev-1-20261227/` 里的 `baseline/` 保留四组拆件对照。`native-01/received/.local/agent/trace/index.html` 从原工单核对第 2 笔，`native-02` 从另一场的事件指纹核对第 1 笔。`replay-01` 是异目录接手。`grid.json` 固定预期，`sweep-1` 和 `sweep-2` 各 26 组。`negative-01` 记录 29 组拒收及原因。`tutorial-01` 留存按教程逐条运行的程序和核验材料。`delivery.json` 汇总实际命令、检出、制品与保全。
+
 ## 两人分开收到的原件
 
 [RPF-619](https://github.com/MyKr-YSteinsK/runproof/issues/508) · [普通 Python 操作](../../community/openjiuwen/REFUND_COMBINED.md) · [SDK 入口](RUNBOOK.md#合并核对两份交接) · [49 组对照](../project/STAGE_CLOSEOUT.md#两人分开收件后才发现的错配)。保留完整的 `combined/` 及独立取得的起点、甲方原进度、乙方原进度、合并结果四枚指纹。只把 `progress/` 交给旧版收件工具可以续查，若要知道乙方当时看到什么，须保留两边原件。

@@ -27,6 +27,9 @@ def arguments():
         ("inspect", "check raw finance exports against the original request before running the tools"),
         ("receive", "compare a separately received finance proof with a verified turn"),
         ("verify", "rebuild a received handoff from both sets of originals without the SDK"),
+        ("trace-example", "compare a match, a shared receipt error and a one-fen approval gap"),
+        ("trace", "check a complete joint handoff against its original request"),
+        ("verify-trace", "rebuild a trace from the session and both finance histories"),
     ):
         p = modes.add_parser(mode, help=label, allow_abbrev=False)
         p.add_argument("--session", action=finance.Once, type=Path, required=True)
@@ -46,14 +49,24 @@ def arguments():
                        help="independently chosen exercise threshold in fen")
         p.add_argument("--ledger", action=finance.Once, help="separately registered ledger, requires --window")
         p.add_argument("--window", action=finance.Once, help="separately registered period, requires --ledger")
-        if mode in ("compare", "inspect", "receive"):
+        if mode in ("compare", "inspect", "receive", "trace-example", "trace"):
             p.add_argument("--out", action=finance.Once, type=Path, required=True)
-        if mode == "compare":
-            p.add_argument("--other-turn", action=finance.Once, type=int, required=True)
+        if mode in ("compare", "trace-example", "verify-trace"):
+            p.add_argument("--other-turn", action=finance.Once, type=int, required=mode != "verify-trace",
+                           help="for an exercise only, the independent turn used as a control")
+        if mode == "trace":
+            p.add_argument("--joint", action=finance.Once, type=Path, required=True, help="the complete combined/ folder")
+        if mode in ("trace", "verify-trace"):
+            for key in ("start", "home", "partner", "combined"):
+                p.add_argument(f"--expect-{key}-sha256", action=finance.Once, required=mode == "trace",
+                               help="required for a received joint handoff, never for an exercise")
+        if mode == "verify-trace":
+            p.add_argument("--folder", action=finance.Once, type=Path, required=True)
+            p.add_argument("--expect-trace-sha256", action=finance.Once, required=True)
         if mode == "inspect":
             p.add_argument("--source", action=finance.Once, type=Path, required=True)
             p.add_argument("--expect-register-sha256", action=finance.Once, required=True)
-        if mode in ("compare", "inspect"):
+        if mode in ("compare", "inspect", "trace-example"):
             engine = p.add_mutually_exclusive_group(required=True)
             engine.add_argument("--sdk-python", type=Path, action=finance.Once)
             engine.add_argument("--portable", action="count", default=0, help="use only standalone plugin commands")
@@ -173,6 +186,9 @@ def run(args):
         return result | {"provider_requests": 0, "writes_authorized": False}
     selected = origin.identify(args.session, args.expect_manifest_sha256, args.turn, args.cap_minor,
                                ledger_id=args.ledger, window=args.window, **reference)
+    if args.mode in ("trace-example", "trace", "verify-trace"):
+        from demo import refund_trace
+        return refund_trace.run(args, selected, check_originals)
     if args.mode == "terms":
         check_originals(args)
         return {"status": "TERMS_ONLY", "terms": selected.terms, "provider_requests": 0,

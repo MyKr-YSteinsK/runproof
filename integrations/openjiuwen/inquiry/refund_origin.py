@@ -159,8 +159,36 @@ def check_terms(origin, doc):
     need(terms == origin.terms, "WRONG_SESSION_TERMS")
 
 
-def check_statement(origin, raw, verified):
+def check_rows(origin, slot, table):
     """Check each original row, including all exact copies and every conflicting variant."""
+    if not table and origin.expected:
+        return [{"slot": slot, "reason": "RECEIPT_MISSING", "rows": []}]
+    positions = {}
+    for i, row in enumerate(table, 1):
+        positions.setdefault(tuple(row), []).append(i)
+    issues = []
+    for row, indices in positions.items():
+        owner = origin.owner.get(row[0])
+        if origin.expected is None:
+            reason = "RECEIPT_DESPITE_ROLLBACK"
+            fields = ["receipt"]
+        else:
+            fields = [name for name, observed, expected in zip(FIELDS, row, origin.expected, strict=True)
+                      if observed != expected]
+            if not fields:
+                continue
+            if owner is None:
+                reason = "UNRECOGNIZED_RECEIPT"
+            elif owner != origin.decision["turn"]:
+                reason = "OTHER_TURN"
+            else:
+                reason = "RECEIPT_FIELDS"
+        issues.append({"slot": slot, "reason": reason, "rows": indices, "observed": list(row),
+                       "belongs_to_turn": owner, "fields": fields})
+    return issues
+
+
+def check_statement(origin, raw, verified):
     doc = ledger.load_case(raw, verified["files"]["register"])
     check_terms(origin, doc)
     issues = []
@@ -169,29 +197,7 @@ def check_statement(origin, raw, verified):
         if table is None:
             issues.append({"slot": slot, "reason": "EXPORT_MISSING", "rows": []})
             continue
-        if not table and origin.expected:
-            issues.append({"slot": slot, "reason": "RECEIPT_MISSING", "rows": []})
-        positions = {}
-        for i, row in enumerate(table, 1):
-            positions.setdefault(tuple(row), []).append(i)
-        for row, indices in positions.items():
-            owner = origin.owner.get(row[0])
-            if origin.expected is None:
-                reason = "RECEIPT_DESPITE_ROLLBACK"
-                fields = ["receipt"]
-            else:
-                fields = [name for name, observed, expected in zip(FIELDS, row, origin.expected, strict=True)
-                          if observed != expected]
-                if not fields:
-                    continue
-                if owner is None:
-                    reason = "UNRECOGNIZED_RECEIPT"
-                elif owner != origin.decision["turn"]:
-                    reason = "OTHER_TURN"
-                else:
-                    reason = "RECEIPT_FIELDS"
-            issues.append({"slot": slot, "reason": reason, "rows": indices, "observed": list(row),
-                           "belongs_to_turn": owner, "fields": fields})
+        issues.extend(check_rows(origin, slot, table))
     assessed = verified["assessment"]
     return {"report_sha256": ledger.digest(ledger.encode(verified)), "files": verified["files"],
             "rows": {slot: len(rows) for slot, rows in doc["exports"].items()},
