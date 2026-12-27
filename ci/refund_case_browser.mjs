@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { checkRefundRelay } from "./refund_relay_browser.mjs";
+import { checkRefundConsult } from "./refund_consult_browser.mjs";
 
 export async function checkRefundCase(t, { scratch, tab, until, runPython, runRelay }) {
   const { page, evaluate, events, visit, click, download } = tab;
@@ -121,4 +122,5 @@ export async function checkRefundCase(t, { scratch, tab, until, runPython, runRe
   assert.deepEqual(events.filter(item => ["ExternalRequest", "Runtime.exceptionThrown"].includes(item.method)), []);
   t.diagnostic("RPF-622 same case, swapped receipt, one fen, late file, 10 downloads, 320/390/1280, network 0");
   await checkRefundRelay(t, { tab, until, runRelay }, entry);
+  await checkRefundConsult(t, { tab, until, runRelay }, entry);
 }

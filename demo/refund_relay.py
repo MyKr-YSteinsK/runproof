@@ -1,11 +1,13 @@
 """Continue one registered synthetic refund without repeating a refund or discarding a wrong delivery."""
 import argparse
+from contextlib import redirect_stdout
 from pathlib import Path
 import re
 import subprocess
+import sys
 
 from community.openjiuwen import review_refunds as io
-from demo import prepare_openjiuwen as setup, refund_case, refund_relay_files as storage, verify_refunds
+from demo import prepare_openjiuwen as setup, refund_case, refund_consult, refund_relay_files as storage, verify_refunds
 from demo.refund_collection_view import RESULTS
 from integrations.openjiuwen import refund_ledger as native
 from integrations.openjiuwen.inquiry import refund_relay as relay
@@ -22,6 +24,7 @@ class Delivery(argparse.Action):
 def parse(argv):
     parser = io.Parser(description=__doc__, allow_abbrev=False)
     modes = parser.add_subparsers(dest="command", required=True)
+    refund_consult.commands(modes)
     for cmd, label in (("practice", "follow the wrong file with a matching reply from the same synthetic case"),
                        ("open", "adopt one or two verified intake receipts"),
                        ("add", "check the previous package before adding the last declared delivery"),
@@ -66,7 +69,7 @@ def source(args):
     return storage.from_session(args.session, args.note, args.original, args.collection or [], args.item)
 
 
-def apply(origin, deliveries, output, *, channel=None, calls=None):
+def review_tools(channel, calls):
     def dispatch(payload):
         trace = native.run_registered(channel, payload, "evidence_review")
         calls.extend(step["tool"] for step in trace)
@@ -77,8 +80,12 @@ def apply(origin, deliveries, output, *, channel=None, calls=None):
         calls.extend(step["action"] for step in report["steps"])
         return report
 
+    return {"dispatch": dispatch, "investigate": investigate} if channel else {}
+
+
+def apply(origin, deliveries, output, *, channel=None, calls=None):
     # A resumed shift dispatches only its last new batch. Prefixes always replay locally.
-    tools = {"dispatch": dispatch, "investigate": investigate} if channel else {}
+    tools = review_tools(channel, calls)
     current = relay.adopt(origin, **({} if deliveries else tools))
     for number, item in enumerate(deliveries, 1):
         files, manifest = storage.supplement(current, item, output)
@@ -115,6 +122,8 @@ def prepare(args, out, original, *, exercise, create=False):
 
 
 def execute(args):
+    if args.command in refund_consult.COMMANDS:
+        return refund_consult.execute(args, review_tools)
     verify = args.command == "verify"
     exercise = args.command == "practice" or (verify and args.practice)
     calls = []
@@ -175,6 +184,9 @@ def show(result, args):
     def say(zh, en):
         print(en if args.en else zh)
 
+    if args.command in refund_consult.COMMANDS and result["status"] != "RELAY_STOPPED":
+        refund_consult.show(result, say)
+        return
     print(result["status"])
     if result["status"] == "RELAY_STOPPED":
         print(result["reason"])
@@ -199,6 +211,15 @@ def show(result, args):
 
 def main(argv=None):
     args = parse(argv)
+    if getattr(args, "stdio", False):
+        # Reserve stdout for public questions. Keep the final report and any diagnostics with the host.
+        args.streams = (sys.stdin.buffer, sys.stdout.buffer)
+        with redirect_stdout(sys.stderr):
+            return finish(args)
+    return finish(args)
+
+
+def finish(args):
     try:
         result = execute(args)
     except (*verify_refunds.ERRORS, subprocess.SubprocessError) as exc:

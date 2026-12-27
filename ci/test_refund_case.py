@@ -9,7 +9,8 @@ import sys
 import unittest
 from unittest.mock import patch
 
-from ci import refund_relay_checks as relay
+from ci import refund_consult_study, refund_relay_checks as relay
+from ci.refund_consult_checks import ConsultChecks
 from ci import test_timeout_experiment as sessions
 from demo import refund_case as cli, refund_case_source as source
 from integrations.openjiuwen.inquiry import refund_case as case
@@ -28,7 +29,7 @@ def proof(folder):
             for p in folder.rglob("*") if p.is_file()}
 
 
-class RefundCaseTests(unittest.TestCase):
+class RefundCaseTests(ConsultChecks, unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         fixture = sessions.CompetitionStartupTests()
@@ -49,6 +50,7 @@ class RefundCaseTests(unittest.TestCase):
         cls.path = Path(cls.sample["folder"])
         cls.data = strict((cls.path / "case.json").read_bytes())
         cls.anchor = digest(cls.data)
+        cls.consult_pair = refund_consult_study.source_pair(cls.original, cls.sample["cell"])
 
     @classmethod
     def tearDownClass(cls):
@@ -331,17 +333,19 @@ def browser_sample(dest):
         print(json.dumps(result))
 
 
-def browser_relay(folder, pin):
+def browser_relay(folder, pin, command):
     # Restore the original fixture's scope, without running the comparison again.
     root = folder.parents[2]
     with patch.object(sessions.product_local_session, "ROOT", root / "agent"):
+        if command == "--consult":
+            return relay.cli.main(["consult", "--case", str(folder), pin, "--out", str(root / "consulted"), "--json"])
         return relay.cli.main(["practice", str(folder), pin, "--out", str(root / "handover"), "--json"])
 
 
 if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "--browser":
         browser_sample(Path(sys.argv[2]))
-    elif len(sys.argv) == 4 and sys.argv[1] == "--relay":
-        raise SystemExit(browser_relay(Path(sys.argv[2]), sys.argv[3]))
+    elif len(sys.argv) == 4 and sys.argv[1] in ("--relay", "--consult"):
+        raise SystemExit(browser_relay(Path(sys.argv[2]), sys.argv[3], sys.argv[1]))
     else:
         unittest.main()

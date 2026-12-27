@@ -4,6 +4,8 @@
 
 **English.** Use the `case` directory and separate case digest from [one synthetic run](REFUND_CASE.md#第一次运行). In the first command below, add `--en` for terminal instructions or use `--json` for a receipt. Choose **English** on the page. View batch 2, then batch 3. Only the latter has both originals. The decision-time hold stays in force. Use `verify --practice` with both independently retained digests to check the exercise in another directory.
 
+如果希望接手程序自己判断向谁要文件，先[试逐步补问](REFUND_CONSULT.md)。下文从已经开好的请求开始，适合保管人按单交件。
+
 ## 从已核对的调查接手
 
 先用可信源码、带 SQLite 的普通 CPython 3.11 或 3.12。已有[三格或六格调查](REFUND_CASE.md)时保留 `case` 整个目录和另存的 `case_sha256`。第一次运行则先按[首次运行](REFUND_CASE.md#第一次运行)生成一次。下面的 `CASE` 是本机页面 `index.html` 的上级目录，`PIN` 是当时打印的 64 位指纹。

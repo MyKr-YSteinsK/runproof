@@ -64,7 +64,7 @@ def destination(path, inputs):
             break
         need(not any(os.path.lexists(folder / name) for name in (
             "case.json", "collection.json", "relay.json", "reply.json", "report.json", "manifest.json",
-            "register.json", "pyvenv.cfg", "audit.json")), "INSIDE_EVIDENCE")
+            "register.json", "pyvenv.cfg", "audit.json", "private.json", "consult.json")), "INSIDE_EVIDENCE")
     return where
 
 
@@ -72,11 +72,15 @@ def from_case(pair, branch):
     path, pin = pair
     need(branch in ("missing", "other"), "BRANCH")
     _, saved, case = refund_case.verified_case(directory(path), pin, {})
+    return case_origin(case, {"kind": "case", "case_sha256": pin, "cell": saved["cell"], "branch": branch})
+
+
+def case_origin(case, source):
+    branch = source["branch"]
     chosen = case.entries[case.turn - 1]
     stages = [case.stages["missing"]]
     if branch == "other":
         stages.append(case.stages["other"])
-    source = {"kind": "case", "case_sha256": pin, "cell": saved["cell"], "branch": branch}
     return Origin(case.directory, "昨天那笔 25 元", ["events:" + chosen["events_sha256"]], source,
                   stages, case.deliveries[branch])
 

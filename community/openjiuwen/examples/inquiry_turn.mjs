@@ -23,7 +23,7 @@ function receipt(row) {
   check(typeof row.ref === "string" && id.test(row.ref) && Number.isSafeInteger(row.value) && row.value > 0);
 }
 
-function validate(prompt) {
+export function validate(prompt) {
   exact(prompt, "schema", "actions", "view", "session", "turn", "previous_reply_sha256");
   check(prompt.schema === "runproof-inquiry-turn/v1" && typeof prompt.session === "string" &&
     /^[a-f0-9]{32}$/u.test(prompt.session));
@@ -99,7 +99,7 @@ export function respond(raw, expected, select = choose) {
   return { action, prompt_sha256: expected, request_id: prompt.view.request.id };
 }
 
-async function readPrompt(file) {
+export async function readPrompt(file) {
   const before = await lstat(file);
   check(before.isFile() && before.nlink === 1 && before.size <= 16384);
   const handle = await open(file, "r");

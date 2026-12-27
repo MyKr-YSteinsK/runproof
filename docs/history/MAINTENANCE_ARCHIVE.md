@@ -1,5 +1,7 @@
 # RunProof 维护归档
 
+2026-12-27 · [RPF-629 错件后补交原件](https://github.com/MyKr-YSteinsK/runproof/commit/6ed5fa839785e662dd2b3a244ef26ba1f186adbc)。96 组中，能收齐的从 24 组增至 72 组。相同文件一次收齐也有 72 组，逐批交接还保留每次来件与原决定。[原记录](https://github.com/MyKr-YSteinsK/runproof/issues/518) · [产品检查 1,945 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52109696462/job/161129569429) · [Canonical 必需 987 项，982 项通过，5 项允许跳过，缺 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52109696446/job/161129569704)。
+
 2026-12-27 · [RPF-628 逐次选择查询](https://github.com/MyKr-YSteinsK/runproof/commit/75c508dfa3540dcddcc5e27c5c71e6b74e76606b)。22 种条件下 1,408 条有序路线的网页、外部交接和 Python 记录一致。外部规则查 44 次，未漏参考要求。[原记录](https://github.com/MyKr-YSteinsK/runproof/issues/517) · [产品检查 1,926 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52103026774/job/161108189041) · [Canonical 必需 987 项，缺 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52103026783/job/161108189488)。
 
 2026-12-27 · [RPF-627 四笔请求和五份来件](https://github.com/MyKr-YSteinsK/runproof/commit/e1c42db4a3219d095024d3ce0935a7323affe730)。24 种收件顺序全部匹配完整请求。两批补齐后仍保留同版冲突和未经允许的两笔待查。[复核与保全](https://github.com/MyKr-YSteinsK/runproof/issues/516) · [产品检查 1,904 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52098962773/job/161095130867) · [Canonical 必需 987 项，缺 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52098962572/job/161095130745)。

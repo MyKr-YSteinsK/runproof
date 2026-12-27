@@ -2,6 +2,8 @@
 
 [公开版本、问题报告与修复进度](ECOSYSTEM.md) · 两个新插件可以直接从本页下载。七个独立资产中，连接器保留两版，共八个 ZIP。
 
+**自己的程序能问谁、拿到什么？** [四步接手一笔 25 元退款](../../docs/project/REFUND_CONSULT.md#用另一套程序回答)。独立回答只需要[问答示例](examples/refund_consult.mjs)和[读回判断](examples/inquiry_turn.mjs)，可换掉选动作的规则。[English](../../docs/project/REFUND_CONSULT.md#english)
+
 **文件同名，怎么知道是另一笔的快照？** [让自己的项目直接核对原件](EVIDENCE_HANDOVER.md)。用一条命令收三批文件，给两位保管人各存一张补件单。原件都到了，仍能看出复查清单漏掉了哪一行审批。[English quick start](EVIDENCE_HANDOVER.md#english)
 
 **收到一张补件单，能交哪几份？** [保管人按单核对](EVIDENCE_REPLY.md)。先看候选位置，确认后只在本地备好获准的原件。另一位保管人的回执晚到仍能接收，重复交件不占批次。[English](EVIDENCE_REPLY.md#english)

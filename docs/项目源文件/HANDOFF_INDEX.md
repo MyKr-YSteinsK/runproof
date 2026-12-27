@@ -2,6 +2,12 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 退款补问和每步输入
+
+[RPF-630](https://github.com/MyKr-YSteinsK/runproof/issues/519) · [交给另一人复核](../project/REFUND_CONSULT.md#交给另一人复核) · [144 组对照](../project/STAGE_CLOSEOUT.md#程序能否自己问对人)。保留原 `case`、`consultation` 整目录和各自独立指纹。自带材料另留初始文件、实际收到的原件和交件顺序。逐步交接的 `private.json` 与其摘要留给宿主。只向答题程序交 `prompt.json` 与问题指纹。
+
+本机 `.local/rpf-630/rev-1-20261227/` 下，`conditions.json` 和 `predeclared.json` 固定条件与预期收件数。`cases-01/` 复用原三格与六格，`comparison-02/` 留存 489 次独立作答，`sdk-observed-01/` 可核对工具输入与执行记录，`timing-01/` 保存同案两种传递过程。交付后以 `delivery.json` 核对检查、失败记录和源码提交。
+
 ## 退款错件与后续补交
 
 [RPF-629](https://github.com/MyKr-YSteinsK/runproof/issues/518) · [接手与复核](../project/REFUND_RELAY.md) · [同场对照](../project/STAGE_CLOSEOUT.md#收错原件后接着查)。保留原 `case` 目录和独立指纹。练习另留 `request`、`reply`、`relay` 三个目录和 `relay_sha256`。自行收件的要保留每批散件、按单答复、先前收件页与原登记。

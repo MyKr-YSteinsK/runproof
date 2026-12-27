@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>RunProof · 补问记录</title>
+<style>
+:root{color-scheme:light;--ink:#122f39;--faint:#4c666d;--line:#d6e2e3;--pine:#00675b;--mint:#e2f4ef;--amber:#814400;--sand:#fff2da;background:#f2f6f6;color:var(--ink);font:16px/1.55 "Segoe UI","Microsoft YaHei",sans-serif}
+*{box-sizing:border-box}
+body{max-width:1200px;margin:auto;padding:16px 28px 32px;overflow-wrap:anywhere}
+header,.flex,footer,.brand,.stem{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header,footer,.stem,.spread{justify-content:space-between}
+.brand{gap:9px}
+.brand b:first-child{font:700 21px/31px system-ui;width:31px;color:white;background:var(--pine);text-align:center;border-radius:8px}
+.brand b{font-size:18px;letter-spacing:-.4px}
+.brand span{color:var(--faint);font-size:14px}
+h1,h2,h3,p,dl,dd{margin:0}
+h1{font-size:clamp(1.45rem,3.4vw,2.05rem);line-height:1.3;letter-spacing:-.03em;margin:12px 0 8px}
+h2{font-size:1.24rem;line-height:1.4}
+h3{font-size:1rem}
+a,button,summary{font:inherit;cursor:pointer;min-height:44px}
+button,a.main{background:white;border-radius:9px;padding:8px 16px;font-weight:650;border:1px solid var(--line);color:var(--ink)}
+a{display:inline-flex;align-items:center;color:var(--pine);font-weight:600;text-underline-offset:3px}
+a.main,button.next{color:white;background:var(--pine);border-color:var(--pine);text-decoration:none}
+:focus-visible{outline:3px solid #2265cf;outline-offset:3px}
+button:hover,a.main:hover{box-shadow:0 0 0 1px var(--pine)}
+.muted,small,dt{color:var(--faint);font-size:.92rem}
+code,.key{font:500 .9rem/1.6 Consolas,monospace;overflow-wrap:anywhere}
+code{user-select:all}
+.panel{border-radius:16px;background:white;border:1px solid var(--line);padding:23px 25px;min-width:0}
+.hero{margin:12px 0 16px;border-top:4px solid var(--pine)}
+.tag{background:var(--mint);color:var(--pine);padding:5px 10px;border-radius:6px;font-size:.88rem;font-weight:650}
+.warn{color:var(--amber);background:var(--sand)}
+.summary{display:grid;grid-template-columns:1fr auto;gap:18px;align-items:end}
+.metrics{display:flex;gap:23px;border-left:1px solid var(--line);padding:0 0 0 26px}
+.metrics div{min-width:66px}
+.metrics dd{font-size:1.65rem;font-weight:650;font-variant-numeric:tabular-nums}
+.rule{margin-top:17px;padding-top:16px;border-top:1px solid var(--line)}
+.work{display:grid;grid-template-columns:310px minmax(0,1fr);gap:16px}
+nav.panel{padding:20px;align-self:start}
+#steps{display:grid;gap:8px;margin:14px 0}
+#steps button{display:flex;text-align:left;gap:12px;align-items:center;line-height:1.45;padding:12px}
+#steps button[aria-current]{border-color:var(--pine);box-shadow:inset 0 0 0 1px var(--pine);color:var(--pine);background:#edf9f6}
+.num{display:grid;place-items:center;border-radius:8px;background:#eff4f5;width:32px;height:32px;flex:none;font:650 .94rem/1 Consolas,monospace}
+[aria-current] .num{background:var(--pine);color:#fff}
+#steps small{display:block;font-weight:400;margin-top:2px}
+.cells{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0}
+.slot{background:#f4f8f8;padding:14px;border-radius:10px;min-width:0}
+.slot code{display:block;margin-top:8px}
+.focus{background:#f1f8f7;border-left:4px solid var(--pine);padding:14px 16px;margin:16px 0;border-radius:2px 10px 10px 2px}
+.focus.warn{background:#fff5e5;border-color:#b66400}
+.focus p{margin-top:4px}
+summary{font-weight:600;color:var(--pine);padding:10px 0}
+details code{display:block}
+footer{margin-top:16px}footer p{max-width:620px}
+@media(max-width:950px){.summary{grid-template-columns:1fr;gap:15px}.metrics{border-left:0;gap:28px;padding:0}.work{grid-template-columns:260px minmax(0,1fr)}.cells{grid-template-columns:1fr}}
+@media(max-width:740px){body{padding:12px}.work{grid-template-columns:1fr}.panel,nav.panel{padding:16px}#steps{grid-template-columns:repeat(auto-fit,minmax(160px,1fr))}.metrics{gap:14px;justify-content:space-between;flex-wrap:wrap}.metrics div{min-width:42px}.metrics dd{font-size:1.3rem}.brand{max-width:60%}.stem{gap:7px}.rule{margin-top:13px;padding-top:12px}.flex{gap:9px}.key{font-size:.82rem}}
+@media(max-width:390px){.metrics{display:grid;grid-template-columns:1fr 1fr}.flex>*{max-width:100%}.panel{padding:14px}}
+</style>
+</head>
+<body>
+<header><div class="brand"><b aria-hidden="true">✓</b><b>RunProof</b><span id="type"></span></div><button id="lang" type="button">English</button></header>
+<main>
+<section class="hero panel" aria-labelledby="title">
+<div class="stem"><div class="flex"><strong id="amount"></strong><span class="key" id="request"></span></div><span id="review" class="tag"></span></div>
+<div class="summary">
+<div><h1 id="title"></h1><p id="finding"></p></div>
+<dl class="metrics" id="metrics"></dl>
+</div>
+<div class="flex rule"><strong id="origin"></strong><span id="verdict"></span></div>
+</section>
+<div class="work">
+<nav class="panel" aria-labelledby="journey"><h2 id="journey"></h2><div id="steps"></div><p class="muted" id="help"></p></nav>
+<section class="panel" aria-labelledby="step" id="detail" tabindex="-1">
+<div class="stem" aria-live="polite"><h2 id="step"></h2><span class="tag" id="count"></span></div>
+<h3 class="rule" id="before"></h3>
+<div class="cells" id="slots"></div>
+<p id="unmatched"></p>
+<p id="seen"></p>
+<div class="focus" id="result"><h3 id="resultLabel"></h3><p id="answer"></p></div>
+<div class="flex spread"><a id="download" class="main"></a><button id="next" class="next" type="button"></button></div>
+<details class="rule" id="proof"><summary id="labels"></summary><div id="digests"></div></details>
+</section>
+</div>
+</main>
+<footer><a href="relay/index.html" id="link"></a><p class="muted" id="boundary"></p></footer>
+<script>
+"use strict";
+const data=__CONSULT__, $=id=>document.getElementById(id), rows=data.steps;
+let en=false, i=0;
+const tr=(a,b)=>en?b:a, word=a=>a[Number(en)], put=(name,value)=>{$(name).textContent=value};
+function add(parent,tag,value,cls=""){
+  const n=document.createElement(tag); n.className=cls; n.textContent=value; parent.append(n);return n;
+}
+const money=n=>"¥"+(n/100).toFixed(2);
+function count(view){return Object.values(view.registration).filter(k=>view.received.includes(k)).length}
+function received(row){
+  const a=row.answer;
+  return a.answer==="file" ? (a.match ? tr("原件相符","Original matched") : tr("来件不符","File did not match")) :
+    a.answer==="declined" ? tr("对方拒交","Declined") : a.answer==="copy" ? tr("重复来件","Copy received") : tr("未能取得","Unavailable");
+}
+function readText(seen){
+  const facts=[];
+  if(seen.state){
+    const s=seen.state.snapshot;
+    facts.push(!s?tr("状态查不到","State unavailable"):
+      (s.transaction==="rolled_back"?tr("已回滚","Rolled back"):s.transaction==="committed"?
+        tr("已提交","Committed"):tr("状态未知","Unknown state"))+" · "+money(s.before)+" → "+money(s.current));
+  }
+  if(seen.receipts){
+    const receipts=seen.receipts.rows;
+    facts.push(!receipts?tr("回执列表查不到","Receipt list unavailable"):
+      tr("回执 ","Receipts ")+receipts.length+receipts.map(row=>" · "+row.ref+" "+money(row.value)).join(""));
+  }
+  return facts.join(" / ");
+}
+function heading(){
+  const r=data.result;
+  document.documentElement.lang=en?"en":"zh-CN";
+  put("type",tr("合成退款调查","Synthetic refund inquiry")+" · "+word(data.participant));put("lang",tr("English","中文"));
+  put("amount",money(data.original.minor));put("request",data.original.request);
+  $("review").className=r.review?"tag warn":"tag";
+  put("review",r.review?tr("仍需人工复核","Manual review required"):tr("核对完成","Checked"));
+  put("title",tr("本轮判断 · ","This inquiry · ")+word(data.decisions[r.decision]));
+  document.title="RunProof · "+$("title").textContent;
+  put("finding",word(data.finding));
+  put("origin",tr("原决定","Original decision"));
+  put("verdict",word(data.original_text[data.original.decision])+
+    (data.excluded.length ? tr(" 另有不符来件，保留原件核查。"," Keep the mismatched files for review.") : ""));
+  const stats=$("metrics");stats.replaceChildren();
+  for(const [k,v] of [[tr("补问","Requests"),data.observed.requests],[tr("已收原件","Originals"),Object.keys(data.matched).length+"/2"],
+    [tr("查询次数","Reads shown"),data.observed.reads.length],[tr("退款重发","Retries"),0]]){
+    const item=add(stats,"div","");add(item,"dt",k);add(item,"dd",v);
+  }
+  put("journey",tr("按步回看","Review each step"));
+  put("help",tr("顶部保留最终结果。每一步只用当时可见的材料。","The final result stays above. Each step shows the information available then."));
+  put("link",tr("查看各批来件与原件 →","Inspect all batches and originals →"));
+  put("boundary",tr("仅在本机演练。供接手程序使用的只有单步问题。完整页面含原判断，请由宿主保管。","Local exercise. Share only a single question with a participant. Keep this full report with the host."));
+}
+function render(){
+  heading();
+  const row=rows[i], action=row.action, v=row.prompt.view, last=i===rows.length-1;
+  const trail=$("steps");trail.replaceChildren();
+  for(const [index,r] of rows.entries()){
+    const b=add(trail,"button","");b.type="button";b.id="s"+index;
+    if(index===i)b.setAttribute("aria-current","step");
+    add(b,"span",String(index+1).padStart(2,"0"),"num");
+    const box=add(b,"span",word(data.actions[r.action]));
+    add(box,"small",r.answer?received(r):index===rows.length-1?tr("本轮结果","Outcome"):tr("只读查询","Read only"));
+    b.onclick=()=>{
+      i=index;render();
+      if(matchMedia("(max-width:740px)").matches) $("detail").focus();
+      else $("s"+index).focus();
+    };
+  }
+  put("step",tr("第 "+(i+1)+" 步","Step "+(i+1))+" · "+word(data.actions[action]));
+  put("count",tr("本步开始前 ","Before this step ")+count(v)+"/2");
+  put("before",tr("行动前能看到的登记和来件","Registration and files before this action"));
+  const slots=$("slots");slots.replaceChildren();
+  for(const [k,t] of Object.entries(v.registration)){
+    const slot=add(slots,"div","","slot"),line=add(slot,"div","","stem");
+    add(line,"strong",k==="initiator"?tr("发起人 · 工单","Initiator · Ticket"):tr("维护者 · 事件","Operator · Events"));
+    const pos=v.received.indexOf(t);
+    add(line,"span",pos<0?tr("还缺","Missing"):tr("第 "+(pos+1)+" 份","File "+(pos+1)),pos<0?"tag warn":"tag");
+    add(slot,"code",t);
+  }
+  const other=v.received.filter(t=>!Object.values(v.registration).includes(t)).length;
+  put("unmatched",other?tr("另有 "+other+" 份来件与登记不符。",other+" other file(s) did not match."):"");
+  put("seen",readText(v.observations)||tr("尚未向调查者展示交易状态或回执。","No state or receipt data shown to the participant yet."));
+  put("resultLabel",last?tr("宿主核对","Host check"):tr("这一步得到什么","What this step returned"));
+  $("result").className="focus"+(last&&data.result.review||row.answer&&!row.answer.match?" warn":"");
+  let after;
+  if(last)after=word(data.finding);
+  else if(row.answer){
+    after=row.answer.answer==="file"?received(row)+" · "+row.answer.bytes+tr(" 字节"," bytes"):word(data.answers[row.answer.answer]);
+  } else after=readText({[action]:rows[i+1].prompt.view.observations[action]});
+  put("answer",after);
+  const file="prompt-"+String(i+1).padStart(2,"0")+".json";
+  put("download",tr("下载本步公开问题","Download this question"));$("download").href=row.href;$("download").download=file;
+  put("next",last?tr("回到第一步","Back to step 1"):tr("下一步 →","Next step →"));
+  put("labels",tr("核对问题和完整记录的指纹","Compare the question and report digests"));
+  $("digests").replaceChildren();
+  for(const [label,pin] of [[file,row.pin],["consult.json",data.pin],["relay/relay.json",data.relay_sha256]]){
+    add($("digests"),"strong",label);add($("digests"),"code",pin);
+  }
+}
+$("lang").onclick=()=>{en=!en;render()};
+$("next").onclick=()=>{
+  i=(i+1)%rows.length;render();
+  if(matchMedia("(max-width:740px)").matches) $("detail").scrollIntoView({block:"start"});
+};
+render();
+</script>
+</body>
+</html>
