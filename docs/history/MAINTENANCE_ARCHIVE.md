@@ -1,5 +1,7 @@
 # RunProof 维护归档
 
+2026-12-27 · [RPF-623 其他项目的原件交接](https://github.com/MyKr-YSteinsK/runproof/commit/31f50d955a917703dcdd0b0ba42f92ee2870f9f0)。144 组原件核对，按需调工具 276 次，固定全查 432 次，答案相同。[复核与保全](https://github.com/MyKr-YSteinsK/runproof/issues/512) · [产品检查 1,795 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52075689510/job/161020434097) · [Canonical 必需 987 项，缺 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52075689515/job/161020434361)。
+
 2026-12-27 · [RPF-622 同一笔退款的完整交接](https://github.com/MyKr-YSteinsK/runproof/commit/81e2cf40c6c1fa320f51f1599f86334df382fb39)。15 格共 2,042 个文件在另一目录复算一致。桌面浏览器串行轮换 31 次，另逐格核对 186 次下载。[复核与保全](https://github.com/MyKr-YSteinsK/runproof/issues/511) · [产品检查 1,776 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52070961666/job/161005457712) · [Canonical 必需 987 项，缺 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52070961665/job/161005457897)。
 
 2026-12-27 · [RPF-621 按缺件补问](https://github.com/MyKr-YSteinsK/runproof/commit/c3d6e52b449ecf64595d022ccf7e26a62aec67d2)。96 组合成收件，按缺件补问收齐 48 组，固定只问事件文件收齐 30 组。[复核与保全](https://github.com/MyKr-YSteinsK/runproof/issues/510) · [产品检查 1,757 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52061798406/job/160976322585) · [Canonical 必需 987 项，缺 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52061798351/job/160976322678)。

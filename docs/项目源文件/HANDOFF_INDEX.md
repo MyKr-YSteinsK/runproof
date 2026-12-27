@@ -4,6 +4,10 @@
 
 ## 其他项目的原件和补件单
 
+[RPF-624](https://github.com/MyKr-YSteinsK/runproof/issues/513) · [保管人核对](../../community/openjiuwen/EVIDENCE_REPLY.md) · [96 组选件与 24 组到件顺序](../project/STAGE_CLOSEOUT.md#保管人按单补件)。另存各张请求、对应的 `issued[].reference`、上批原件及核对目录、回件目录与各自的 `reply_sha256`。只凭最终报告无法追溯按哪张单交付。候选清单与本地复核结果留给保管人。
+
+本机 `.local/rpf-624/rev-1-20261227/` 下，`baseline-01/` 复现三次重复来件占满五批，`study-01.json` 记录选件和迟到对照，`native-01/` 保留两类原件、六次 SDK 运行及另目录复算，`controls-01/` 包含原样重试三次后仍能补回回执的对照，`tutorial-01/` 实跑手册四段命令。原件、交付批次和命令记录分开保留。
+
 [RPF-623](https://github.com/MyKr-YSteinsK/runproof/issues/512) · [用自己的登记接入](../../community/openjiuwen/EVIDENCE_HANDOVER.md#接自己的项目) · [从原件复算](../../community/openjiuwen/EVIDENCE_HANDOVER.md#独立复算)。保留原登记、选中的行名、各批文件及给定的次序、`handover/` 目录和独立取得的两枚指纹。`report.json` 记录每批进度，`request-*.json` 按保管人拆分，`index.html` 供核对后查看。只有核对记录时无法找回丢失的原件。
 
 本机 `.local/rpf-623/rev-1-20261227/` 下，`baseline-01/` 比较声明与实收，`matrix-01/` 保留 144 组输入与逐步对照，`sdk-control-01/` 检查原有三条插件路径与边界大小，`refusals-01/` 保留改件和拒绝路径。`delivery.json` 索引本轮交接示例、干净目录实跑、命令、版本、保全和两套远端结果。

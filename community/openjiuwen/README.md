@@ -4,6 +4,8 @@
 
 **文件同名，怎么知道是另一笔的快照？** [让自己的项目直接核对原件](EVIDENCE_HANDOVER.md)。用一条命令收三批文件，给两位保管人各存一张补件单。原件都到了，仍能看出复查清单漏掉了哪一行审批。[English quick start](EVIDENCE_HANDOVER.md#english)
 
+**收到一张补件单，能交哪几份？** [保管人按单核对](EVIDENCE_REPLY.md)。先看候选位置，确认后只在本地备好获准的原件。另一位保管人的回执晚到仍能接收，重复交件不占批次。[English](EVIDENCE_REPLY.md#english)
+
 **两张表合计正确，请求号却都记反了。** [用一条命令合并核对两份交接](REFUND_COMBINED.md)。一边持有两次导出，另一边持有财务流水。分别看只能发现缺件，一起看能找出 5 行差异。
 
 **本期都对，为什么仍要核对旧账？** [一起用证据交接和退款对账插件](REFUND_REVIEW.md)。先改限额，再补回一份旧表，定位 1 分钱的改动。可以只带七个文件在普通 Python 中复查，或用 [Node.js 示例](examples/register_refunds.mjs)从另一个项目交入两笔同额退款。

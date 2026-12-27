@@ -7,32 +7,12 @@ import { promisify } from "node:util";
 import { example } from "./register_evidence.mjs";
 
 const run = promisify(execFile);
-const command = fileURLToPath(new URL("../review_evidence.py", import.meta.url));
 const pin = value => typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
 
-// Keep the register digest and the preceding report digest separate from the attachments.
-// "files" always lists earlier originals in their original order. Only "reply" adds a batch.
-export async function reviewOriginals(python, options) {
-  const { mode, register, registerPin, slots, files, folder, reportPin, reply = [], out } = options;
-  if (Object.keys(options).some(k => !["mode", "register", "registerPin", "slots", "files",
-    "folder", "reportPin", "reply", "out"].includes(k))) throw new TypeError("Unknown option");
-  if (!isAbsolute(python) || !["inspect", "add", "verify"].includes(mode) || !pin(registerPin) ||
-      !Array.isArray(slots) || !slots.length || slots.length > 16 || !Array.isArray(files) ||
-      !Array.isArray(reply) || files.length + reply.length > 32 || (mode === "add") !== (reply.length > 0) ||
-      (mode === "verify") !== (out === undefined) ||
-      (mode === "inspect" ? folder !== undefined || reportPin !== undefined : !folder || !pin(reportPin))) {
-    throw new TypeError("Check mode, trusted references and file lists");
-  }
-  const args = ["-I", "-S", "-B", "-X", "utf8", command, mode, "--register", resolve(register),
-    "--expect-register-sha256", registerPin];
-  for (const name of slots) {
-    if (typeof name !== "string") throw new TypeError("Expected a slot name");
-    args.push("--slot", name);
-  }
-  for (const file of files) args.push("--file", resolve(file));
-  if (mode !== "inspect") args.push("--folder", resolve(folder), "--expect-report-sha256", reportPin);
-  for (const file of reply) args.push("--reply", resolve(file));
-  if (mode !== "verify") args.push("--out", resolve(out));
+async function check(python, sender, mode, flags) {
+  const script = sender ? "../reply_evidence.py" : "../review_evidence.py";
+  const command = fileURLToPath(new URL(script, import.meta.url));
+  const args = ["-I", "-S", "-B", "-X", "utf8", command, mode, ...flags];
   const env = {};
   for (const name of ["SystemRoot", "WINDIR", "TEMP", "TMP", "TMPDIR", "LANG"]) {
     if (process.env[name]) env[name] = process.env[name];
@@ -41,15 +21,76 @@ export async function reviewOriginals(python, options) {
   try {
     ({ stdout } = await run(python, args, { encoding: "utf8", timeout: 60000, windowsHide: true, env }));
   } catch (error) {
-    // The CLI intentionally returns 2 for a verifiable record that requires review.
     if (![2, 3].includes(error.code) || !error.stdout) throw new Error("Local check did not finish");
     ({ code, stdout } = error);
   }
   const result = JSON.parse(stdout);
-  if (result.writes_authorized !== false || result.status !== ["CHECKED", null, "REVIEW_REQUIRED", "INVALID"][code] ||
-      (code !== 3 && (result.register_sha256 !== registerPin || !pin(result.report_sha256) ||
+  const statuses = sender ? [["READY"], [], ["PARTIAL", "NONE_AVAILABLE"], ["INVALID"]]
+    : [["CHECKED"], [], ["REVIEW_REQUIRED"], ["INVALID"]];
+  if (result.writes_authorized !== false || result.provider_requests !== 0 || !statuses[code].includes(result.status) ||
+      (code !== 3 && result.operation !== mode)) throw new Error("Unexpected local response");
+  return result;
+}
+
+// The caller supplies its own verified identity, register, allowed slots and local file choices.
+// The incoming request is never used as options or a source of paths.
+export async function answerRequest(python, options) {
+  const { mode, register, registerPin, owner, allowed, request, reference, files, selectionPin, out } = options;
+  if (Object.keys(options).some(k => !["mode", "register", "registerPin", "owner", "allowed", "request",
+    "reference", "files", "selectionPin", "out"].includes(k))) throw new TypeError("Unknown option");
+  if (!isAbsolute(python) || !["check", "prepare"].includes(mode) || !pin(registerPin) ||
+      typeof owner !== "string" || typeof reference !== "string" || !Array.isArray(allowed) ||
+      !allowed.length || allowed.length > 16 || !allowed.every(x => typeof x === "string") ||
+      !Array.isArray(files) || files.length > 32 ||
+      (mode === "check" ? selectionPin !== undefined || out !== undefined : !pin(selectionPin) || !out)) {
+    throw new TypeError("Check custodian, selection and file lists");
+  }
+  const args = ["--register", resolve(register), "--expect-register-sha256", registerPin, "--owner", owner,
+    "--request", resolve(request), "--reference", reference];
+  for (const slot of allowed) args.push("--allow-slot", slot);
+  for (const file of files) args.push("--file", resolve(file));
+  if (mode === "prepare") args.push("--expect-selection-sha256", selectionPin, "--out", resolve(out));
+  const result = await check(python, true, mode, args);
+  if (result.status !== "INVALID" && (result.sent !== false || result.owner !== owner || !pin(result.selection_sha256) ||
+      (mode === "prepare" && (!pin(result.reply_sha256) || result.selection_sha256 !== selectionPin)))) {
+    throw new Error("Unexpected custodian response");
+  }
+  return result;
+}
+
+// Keep the register digest and the preceding report digest separate from the attachments.
+// "files" always lists earlier originals in their original order. Only "reply" adds a batch.
+export async function reviewOriginals(python, options) {
+  const { mode, register, registerPin, slots, files, folder, reportPin, reply = [], parcels = [], out } = options;
+  if (Object.keys(options).some(k => !["mode", "register", "registerPin", "slots", "files",
+    "folder", "reportPin", "reply", "parcels", "out"].includes(k))) throw new TypeError("Unknown option");
+  if (!isAbsolute(python) || !["inspect", "add", "verify"].includes(mode) || !pin(registerPin) ||
+      !Array.isArray(slots) || !slots.length || slots.length > 16 || !Array.isArray(files) ||
+      !Array.isArray(reply) || files.length + reply.length > 32 || !Array.isArray(parcels) || parcels.length > 16 ||
+      (reply.length && parcels.length) || (mode === "add") !== (reply.length + parcels.length > 0) ||
+      (mode === "verify") !== (out === undefined) ||
+      (mode === "inspect" ? folder !== undefined || reportPin !== undefined : !folder || !pin(reportPin))) {
+    throw new TypeError("Check mode, trusted references and file lists");
+  }
+  const args = ["--register", resolve(register), "--expect-register-sha256", registerPin];
+  for (const name of slots) {
+    if (typeof name !== "string") throw new TypeError("Expected a slot name");
+    args.push("--slot", name);
+  }
+  for (const file of files) args.push("--file", resolve(file));
+  if (mode !== "inspect") args.push("--folder", resolve(folder), "--expect-report-sha256", reportPin);
+  for (const file of reply) args.push("--reply", resolve(file));
+  for (const pair of parcels) {
+    if (!Array.isArray(pair) || pair.length !== 2 || !pin(pair[1])) throw new TypeError("Check parcel and digest");
+    args.push("--parcel", resolve(pair[0]), pair[1]);
+  }
+  if (mode !== "verify") args.push("--out", resolve(out));
+  const result = await check(python, false, mode, args);
+  if (result.status !== "INVALID" && (result.register_sha256 !== registerPin || !pin(result.report_sha256) ||
         (mode === "verify" && result.report_sha256 !== reportPin) ||
-        (mode === "add" && result.previous_sha256 !== reportPin)))) {
+        (mode === "add" && result.previous_sha256 !== reportPin) ||
+        (parcels.length && (result.parcels?.length !== parcels.length ||
+          parcels.some(([, sha], i) => result.parcels[i].reply_sha256 !== sha))))) {
     throw new Error("Unexpected local response");
   }
   return result;

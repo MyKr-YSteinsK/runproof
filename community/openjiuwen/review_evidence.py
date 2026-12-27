@@ -61,32 +61,57 @@ def contents(report):
             **{name: encode(data) for name, data in report["requests"].items()}}
 
 
-def check_output(folder, expected):
+def check_output(folder, expected, *, limit=MIB):
     plain(folder, directory=True)
     seen = set()
     for entry in folder.iterdir():
         need(entry.name in expected, "EXTRA_FILE")
-        need(read(entry, MIB) == expected[entry.name], "CHANGED_FILE")
+        need(read(entry, limit) == expected[entry.name], "CHANGED_FILE")
         seen.add(entry.name)
     need(seen == expected.keys(), "MISSING_FILE")
 
 
-def verified(folder, expected, register, pins):
+def verified(folder, expected, register, pins, *, history=None):
     original = read(folder / "report.json")
     need(digest(original) == expected, "WRONG_REPORT")
-    report = desk.rebuild(register, pins, desk.ledger.plugins.decode(original))
+    report = desk.rebuild(register, pins, desk.ledger.plugins.decode(original), history=history)
     need(encode(report) == original, "REPORT_MISMATCH")
     check_output(folder, contents(report))
     return report
 
 
+def parcel_files(parcels, history, out):
+    """Validate every manifest before reading any of the enclosed originals."""
+    need(1 <= len(parcels) <= 16, "PARCEL_COUNT")
+    paths, pins, sources = [], [], []
+    for folder, expected in parcels:
+        folder = Path(folder)
+        plain(folder, directory=True)
+        need(not out.resolve().is_relative_to(folder.resolve()), "INSIDE_PARCEL")
+        raw = read(folder / "reply.json", 4096)
+        need(digest(raw) == expected, "WRONG_REPLY")
+        batch, originals = desk.resolve_reply(raw, history)
+        expected_names = {"reply.json", *originals}
+        for entry in folder.iterdir():
+            need(entry.name in expected_names, "EXTRA_FILE")
+            expected_names.remove(entry.name)
+        need(not expected_names, "MISSING_FILE")
+        need(set(pins).isdisjoint(originals.values()), "REPEATED_ORIGINAL")
+        paths.extend(folder / name for name in originals)
+        pins.extend(originals.values())
+        sources.append({"requested_in": batch, "reply_sha256": expected, "files": list(originals)})
+    return paths, pins, sources
+
+
 def execute(args, agent=None, engine=PORTABLE):
     book = desk.Register.load(read(args.register), args.expect_register_sha256, args.slot)
-    inputs = args.file + getattr(args, "reply", [])
+    inputs = args.file + (getattr(args, "reply", None) or [])
     pins = inventory(inputs)
+    parcels = getattr(args, "parcel", None)
+    history, sources = [], []
     old = None
     if args.mode != "inspect":
-        old = verified(args.folder, args.expect_report_sha256, book, pins[:len(args.file)])
+        old = verified(args.folder, args.expect_report_sha256, book, pins[:len(args.file)], history=history)
     if args.mode == "verify":
         report, target = old, args.folder
         engine = PORTABLE
@@ -95,6 +120,12 @@ def execute(args, agent=None, engine=PORTABLE):
         need(not os.path.lexists(args.out), "OUTPUT_EXISTS")
         if old:
             need(not args.out.resolve().is_relative_to(args.folder.resolve()), "INSIDE_PRIOR")
+        if parcels:
+            need(len(history) < desk.MAX_ROUNDS, "LIMIT")
+            paths, expected_pins, sources = parcel_files(parcels, history, args.out)
+            inputs += paths
+            pins += expected_pins
+            need(inventory(inputs) == pins, "WRONG_ORIGINAL")
         target = args.out / "handover"
 
         def dispatch(case):
@@ -105,6 +136,8 @@ def execute(args, agent=None, engine=PORTABLE):
     need(digest(read(args.register)) == book.sha256 and inventory(inputs) == pins, "INPUT_CHANGED")
     if old:
         check_output(args.folder, contents(old))
+    if parcels:
+        need(parcel_files(parcels, history, args.out) == (paths, expected_pins, sources), "PARCEL_CHANGED")
     if args.mode != "verify":
         expected = contents(report)
         if not agent:
@@ -122,6 +155,7 @@ def execute(args, agent=None, engine=PORTABLE):
             "complete": report["complete"], "missing": len(report["missing"]),
             "omitted": len(report["omitted"]), "outside": sum(x["kind"] != "MATCH" for x in report["items"]),
             "copies": sum(x["copy_of"] is not None for x in report["items"]),
+            "issued": desk.issued(report), "parcels": sources,
             "requests": list(report["requests"]), "calls": [x["tool"] for x in report["trace"]],
             "provider_requests": 0, "writes_authorized": False, "issuer_verified": False}
 
@@ -152,7 +186,10 @@ def parser(sdk):
             p.add_argument("--folder", required=True, type=Path, action=Single, help="received handover directory")
             p.add_argument("--expect-report-sha256", required=True, action=Single)
         if mode == "add":
-            p.add_argument("--reply", required=True, type=Path, action="append", help="additional files in this reply")
+            incoming = p.add_mutually_exclusive_group(required=True)
+            incoming.add_argument("--reply", type=Path, action="append", help="loose files, recorded as received")
+            incoming.add_argument("--parcel", nargs=2, action="append", metavar=("DIR", "REPLY_SHA256"),
+                                  help="a prepared reply directory and its independent manifest digest")
         if mode != "verify":
             p.add_argument("--out", required=True, type=Path, action=Single, help="new directory with an existing parent")
             if sdk:
@@ -160,14 +197,18 @@ def parser(sdk):
     return cli
 
 
+def invalid(exc):
+    reason = str(exc) if isinstance(exc, ValueError) else ""
+    return {"status": "INVALID", "writes_authorized": False, "provider_requests": 0,
+            "reason": reason if re.fullmatch(r"[A-Z][A-Z_0-9]{1,55}", reason) else "CHECK_INPUT"}
+
+
 def main(agent=None, engine=PORTABLE):
     try:
         args = parser(agent is not None).parse_args()
         result = execute(args, agent, engine)
     except (OSError, ValueError, KeyError, TypeError, OverflowError, RecursionError, subprocess.SubprocessError) as exc:
-        reason = str(exc) if isinstance(exc, ValueError) else ""
-        result = {"status": "INVALID", "writes_authorized": False, "provider_requests": 0,
-                  "reason": reason if re.fullmatch(r"[A-Z][A-Z_0-9]{1,55}", reason) else "CHECK_INPUT"}
+        result = invalid(exc)
     print(encode(result).decode("ascii"))
     return {"CHECKED": 0, "REVIEW_REQUIRED": 2, "INVALID": 3}[result["status"]]
 

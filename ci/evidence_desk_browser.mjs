@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { registerEvidence } from "../community/openjiuwen/examples/register_evidence.mjs";
-import { reviewOriginals } from "../community/openjiuwen/examples/receive_evidence.mjs";
+import { answerRequest, reviewOriginals } from "../community/openjiuwen/examples/receive_evidence.mjs";
 
 export async function checkEvidenceDesk(t, { root, scratch, tab, until, runPython }) {
   const { page, events, evaluate, click, visit, download } = tab;
@@ -50,6 +50,7 @@ export async function checkEvidenceDesk(t, { root, scratch, tab, until, runPytho
     assert.equal(await evaluate("document.getElementById('reportPin').textContent"), entry.report_sha256);
   }
   await show(initial, "还缺 3 份原件");
+  const saved = new Map();
   assert.ok(await evaluate("document.querySelector('#exceptions').innerText.endsWith('3')"));
   for (const width of [320, 390, 1280]) {
     await page("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: false });
@@ -72,6 +73,7 @@ export async function checkEvidenceDesk(t, { root, scratch, tab, until, runPytho
       const path = await download("保存补件单", name, await readFile(join(initial.folder, name)),
         0, width + "-" + name, selector, () => key(selector));
       const sent = JSON.parse(await readFile(path, "utf8"));
+      if (width === 390) saved.set(sent.to, path);
       assert.deepEqual(Object.keys(sent).sort(), ["schema", "sha256", "to", "writes_authorized"]);
       assert.equal(sent.to, ["config", "operator"][i]);
       assert.equal(sent.sha256.length, 2 - i);
@@ -93,6 +95,27 @@ export async function checkEvidenceDesk(t, { root, scratch, tab, until, runPytho
   await show(added, "原件已齐，仍需复核");
   assert.ok(await evaluate("document.getElementById('omitted').innerText.includes('已持有，仍漏列')"));
   assert.equal(await evaluate("document.querySelectorAll('a[download]').length"), 0);
+  const parcels = [];
+  for (const [owner, allowed, files, positions] of [
+    ["config", ["snapshot", "approval", "review"], [receipt, unrelated, approval, state, state], [4, 3]],
+    ["operator", ["receipt"], [approval, receipt], [2]],
+  ]) {
+    const issued = initial.issued.find(item => item.to === owner);
+    const grant = { owner, allowed, files, register: inputScope.register, registerPin: inputScope.registerPin,
+      request: saved.get(owner), reference: issued.reference };
+    const checked = await answerRequest(process.env.RPF209_PYTHON, { ...grant, mode: "check" });
+    assert.deepEqual(checked.selected.map(row => row.file), positions);
+    const out = join(scratch, owner);
+    const prepared = await answerRequest(process.env.RPF209_PYTHON, { ...grant, mode: "prepare",
+      selectionPin: checked.selection_sha256, out });
+    assert.equal(prepared.sent, false);
+    parcels.push([out, prepared.reply_sha256]);
+  }
+  const matched = await reviewOriginals(process.env.RPF209_PYTHON, { ...inputScope, mode: "add",
+    folder: initial.folder, reportPin: initial.report_sha256, parcels, out: join(scratch, "by-request") });
+  assert.equal(matched.report_sha256, added.report_sha256);
+  await show(matched, "原件已齐，仍需复核");
+  assert.ok(await evaluate("document.getElementById('omitted').innerText.includes('已持有，仍漏列')"));
   const clean = await reviewOriginals(process.env.RPF209_PYTHON, { mode: "inspect", ...inputScope,
     slots: ["snapshot"], files: [state], out: join(scratch, "snapshot") });
   assert.equal(clean.status, "CHECKED");
@@ -102,4 +125,5 @@ export async function checkEvidenceDesk(t, { root, scratch, tab, until, runPytho
   assert.throws(() => registerEvidence([["dup", "team", [], []]]));
   assert.deepEqual(events.filter(e => ["ExternalRequest", "Runtime.exceptionThrown"].includes(e.method)), []);
   t.diagnostic("RPF-623 independent register, 2 owners, 6 downloads, omitted after receipt, 320/390/1280, network 0");
+  t.diagnostic("RPF-624 answered both saved requests, 3 exact files, same verified report, sent 0");
 }

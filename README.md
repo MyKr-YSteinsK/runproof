@@ -18,7 +18,7 @@ Open the printed file URL and select **English**. Why was C put on hold? Try a d
 
 1. [Run the timeout cases](docs/project/COMPETITION_REHEARSAL.md#从源码复现). In case C, why did the agent have to stop even though a receipt turned up later? You can also [run three synthetic transactions with Python alone](docs/项目源文件/RUNBOOK.md#三分钟离线演练).
 2. [Check the full finance handoff against the original refund](docs/project/REFUND_TRACE.md). Two exports and a journal agree on CNY 25 but all cite the wrong receipt. Checking only the exports can also hide a one-fen approval gap. If attachments got mixed up, [find both originals](docs/project/REFUND_COLLECTION.md). [Hand off the batch](docs/project/REFUND_BATCH.md) or [let openJiuwen investigate](docs/项目源文件/RUNBOOK.md#连续核对两版退款账本). No model key required.
-3. [Check files from another project](community/openjiuwen/EVIDENCE_HANDOVER.md#english). A matching filename can hide a different configuration change. Ask each custodian only for the originals they hold, then verify the handover with Python alone.
+3. [Check files from another project](community/openjiuwen/EVIDENCE_HANDOVER.md#english). A matching filename can hide a different configuration change. [Answer one request](community/openjiuwen/EVIDENCE_REPLY.md#english), reject duplicates and verify a late delivery with Python alone.
 4. [Community tools and fixes](community/openjiuwen/ECOSYSTEM.md) · [Supply finance exports from your own program](community/openjiuwen/REFUND_REVIEW.md#换成外部项目的导出) · [Distinguish a missing row from a late notification](community/openjiuwen/REFUND_CUTOFF.md).
 
 ## Catch a mismatch that both exports share

@@ -2,7 +2,7 @@
 
 **收到三个文件，为什么还缺三份？** 同事要复核配置变更 A21。收件箱里有申请、一份申请副本和一个名叫 `state.json` 的快照。快照里保存的值也是绿色，但它属于 A22。要查 A21，还缺正确的快照、审批和回执。复查清单又把审批漏掉了。即使后来找到审批原件，也得查清为什么漏列。
 
-[一次跑完](#一次跑完) · [接自己的项目](#接自己的项目) · [分批交接](#分批交接) · [独立复算](#独立复算) · [English](#english)
+[一次跑完](#一次跑完) · [接自己的项目](#接自己的项目) · [分批交接](#分批交接) · [收到补件单](EVIDENCE_REPLY.md) · [独立复算](#独立复算) · [English](#english)
 
 ## 一次跑完
 
@@ -54,6 +54,8 @@ export function recordSnapshot(snapshot, approval) {
 调用方先看 `status`。`INVALID` 时保留已有文件，按 `reason` 排查。`REVIEW_REQUIRED` 时先看 `missing`、`omitted` 和 `outside`。即使 `complete` 为真，也可能有漏列或范围外来件。`CHECKED` 仅表示本次所选登记和来件未见上述问题。所有结果均无业务写入权限。
 
 ## 分批交接
+
+本节按散件原样收录，收到重复文件也会占用批次。若有明确的补件单，优先[按单挑件和收件](EVIDENCE_REPLY.md)。`issued` 中列有各保管人的核对码。保留这一码，交给对应保管人单独核对。`add --parcel` 能接收最初开单后迟到但仍待补的原件，拒绝重复回件。
 
 也可直接使用 Python 命令。接着前面的例子，在同一终端运行。这里从示例生产方返回值取得登记指纹。实际交接须另行核对指纹。
 
@@ -113,6 +115,8 @@ $verified.status
 同一来源限 16 行、16 个不同指纹、两版合计 64 次引用，每行至少一项，每列不重复。代号限 1–64 个字符，英文字母或数字开头，其余允许英文字母、数字、点、下划线和连字符。每轮核对累计最多 32 件、每件 16 MiB、来件总计 64 MiB，含首次在内最多 5 批。只传显式指定的本机普通文件，核对期间保持文件不变。超出容量请按业务范围另行准备可信登记，保留旧记录。工具无法发现始终未登记的材料，不能确定收到的是最新一批，也不判断配置是否生效或能否重试。
 
 ## English
+
+For replies to a particular request, [match files on the custodian's side](EVIDENCE_REPLY.md#english) and use `add --parcel`. Loose intake below records duplicates as received.
 
 From a trusted checkout, use Node.js and an absolute path to CPython 3.11 or 3.12. The parent directory must exist. Choose a new output name each time. For example, in a POSIX shell with a trusted `python3` on the path, run the following command.
 

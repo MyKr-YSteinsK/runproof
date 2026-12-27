@@ -1,6 +1,6 @@
 # RunProof 当前状态
 
-[第一次运行](REFUND_CASE.md) · [阶段报告](STAGE_CLOSEOUT.md) · [RPF-623 交付检查](https://github.com/MyKr-YSteinsK/runproof/issues/512) · [下一阶段](UPGRADE_ROADMAP.md#接下来优先解决什么)
+[第一次运行](REFUND_CASE.md) · [阶段报告](STAGE_CLOSEOUT.md) · [RPF-624 交付检查](https://github.com/MyKr-YSteinsK/runproof/issues/513) · [下一阶段](UPGRADE_ROADMAP.md#接下来优先解决什么)
 
 **退款超时后，接班人能从同一笔请求一直查到财务原行。** 在可信源码根目录用普通 Python 执行 `python -E -S -B -X utf8 -m demo.refund_case start`。已有三格或六格则[接手原场](REFUND_CASE.md#接手原场)，不会再退款。第 C 格当时无法查账，即使后来有回执，仍保留停手决定。
 
@@ -8,7 +8,7 @@
 
 ## 当前能做什么
 
-其他项目也能用[证据交接插件](../../community/openjiuwen/EVIDENCE_HANDOVER.md)核对原件。三批配置来件从缺 3 件到缺 1 件再到收齐，仍能查出漏列的审批。[144 组合成对照](STAGE_CLOSEOUT.md#从其他项目收原件)中，openJiuwen 按需调了 276 次工具，固定全查 432 次，结论一致。
+其他项目也能用[证据交接插件](../../community/openjiuwen/EVIDENCE_HANDOVER.md)核对原件。保管人可[凭单张请求挑件](../../community/openjiuwen/EVIDENCE_REPLY.md)，无需取得整份调查。按单接收时重复交件不占批次，迟到的回执仍能补回。[96 组选件对照](STAGE_CLOSEOUT.md#保管人按单补件)中，按名字和按单都选了 64 件，前者有 30 组夹带错件，后者为零。
 
 | 维护者的问题 | 从这里开始 |
 | --- | --- |
@@ -42,4 +42,4 @@
 
 ## 当前风险与下一阶段
 
-下一步从保管人一端检查补件单。能否在不接触整份调查的前提下，独立核实请求范围并只给出自己有权交付的原件？仍需区分材料齐备、签发方可信与真实到账。语言模型在补问中的增益、真人首次体验和外部采用情况仍需实证。RPF-74 的历史反例保留。[验证办法与边界](UPGRADE_ROADMAP.md#接下来优先解决什么)
+下一步从已有受控保存的配置原件，检查接班人能否分清当时提交、后来被覆盖和无法确认。不凭最后的配置值推断某一次保存的效果。语言模型在补问中的增益、真人首次体验和外部采用情况仍需实证。RPF-74 的历史反例保留。[验证办法与边界](UPGRADE_ROADMAP.md#接下来优先解决什么)

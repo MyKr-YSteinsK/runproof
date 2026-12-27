@@ -16,6 +16,8 @@ TOOLS = {
 MAX_FILES, MAX_ROUNDS = 32, 5
 LABEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 SCHEMA = "runproof-original-handover/v1"
+REQUEST = "runproof-original-request/v1"
+REPLY = "runproof-original-reply/v1"
 
 
 def check_projection(case):
@@ -135,9 +137,72 @@ def requests(missing):
     for item in missing:
         if item["ask"]:
             groups.setdefault(item["ask"], []).append(item["sha256"])
-    return {f"request-{i:02}.json": {"schema": "runproof-original-request/v1", "to": owner,
+    return {f"request-{i:02}.json": {"schema": REQUEST, "to": owner,
                                    "sha256": groups[owner], "writes_authorized": False}
             for i, owner in enumerate(sorted(groups), 1)}
+
+
+def reference(register_pin, report_pin, raw):
+    """One independent comparison value. It cannot authenticate the person sending it."""
+    check = digest(encode([REQUEST, register_pin, report_pin, digest(raw)]))
+    return report_pin + "." + check
+
+
+def issued(report):
+    """Keep the v1 handover, page and request bytes stable. Only the caller sees these references."""
+    source = digest(encode(report))
+    return [{"file": name, "to": req["to"], "request_sha256": digest(encode(req)),
+             "reference": reference(report["register_sha256"], source, encode(req))}
+            for name, req in report["requests"].items()]
+
+
+def check_request(raw, book, owner, expected):
+    """Check the separate register, grant and exact request before reading any candidates."""
+    origin = expected.partition(".")[0]
+    need(ledger.PIN.fullmatch(origin) and reference(book.sha256, origin, raw) == expected, "WRONG_REFERENCE")
+    req = ledger.plugins.decode(raw)
+    need(LABEL.fullmatch(owner) and owner.lower() != "unknown" and req.get("to") == owner, "WRONG_CUSTODIAN")
+    pins = req.get("sha256")
+    need(type(pins) is list and 1 <= len(pins) <= 16 and
+         all(type(p) is str and ledger.PIN.fullmatch(p) for p in pins) and len(set(pins)) == len(pins),
+         "REQUEST_ITEMS")
+    need(raw == encode({"schema": REQUEST, "to": owner, "sha256": pins, "writes_authorized": False}),
+         "REQUEST_FORMAT")
+    need(set(pins) <= book.wanted, "OUT_OF_SCOPE")
+    # One byte sequence can serve several rows, even outside the selected rows.
+    need(all(book.owners[p] == {owner} for p in book.wanted), "CHECK_CUSTODY")
+    allowed = set(book.numbers.values())
+    need(all(set(book.locations[p]) <= allowed for p in pins), "SHARED_SCOPE")
+    return pins
+
+
+def manifest(ref, positions):
+    return encode({"schema": REPLY, "reference": ref, "provided": positions, "writes_authorized": False})
+
+
+def original_name(position):
+    return f"original-{position:02}.bin"
+
+
+def resolve_reply(raw, history):
+    """Find the original request by content, then check every item against today's outstanding set."""
+    reply = ledger.plugins.decode(raw)
+    ref, positions = reply.get("reference"), reply.get("provided")
+    need(type(ref) is str and type(positions) is list and 1 <= len(positions) <= 16
+         and all(type(i) is int and 1 <= i <= 16 for i in positions)
+         and positions == sorted(set(positions)) and raw == manifest(ref, positions), "REPLY_FORMAT")
+    for batch, report in enumerate(history, 1):
+        for item in issued(report):
+            if ref != item["reference"]:
+                continue
+            request = report["requests"][item["file"]]
+            pending = {p for r in history[-1]["requests"].values() if r["to"] == request["to"]
+                       for p in r["sha256"]}
+            need(positions[-1] <= len(request["sha256"]), "REPLY_POSITION")
+            files = {original_name(i): request["sha256"][i - 1] for i in positions}
+            need(set(files.values()) <= pending, "NO_LONGER_REQUESTED")
+            return batch, files
+    raise ValueError("UNKNOWN_REQUEST")
 
 
 def evaluate(register, files, first_count, dispatch=None):
@@ -178,7 +243,7 @@ def advance(register, files, previous=None, *, dispatch=None):
             "issuer_verified": False, "writes_authorized": False, "provider_requests": 0, **result}
 
 
-def rebuild(register, files, saved):
+def rebuild(register, files, saved, *, history=None):
     need(saved.get("schema") == SCHEMA, "REPORT_TYPE")
     need(saved.get("register_sha256") == register.sha256 and saved.get("target") == register.selected,
          "TARGET_CHANGED")
@@ -186,8 +251,12 @@ def rebuild(register, files, saved):
     rounds = saved.get("rounds")
     need(type(rounds) is list and 1 <= len(rounds) <= MAX_ROUNDS, "ROUNDS")
     prior = None
+    verified = []
     for step in rounds:
         need(type(step) is dict and type(step.get("through")) is int and 0 <= step["through"] <= len(files), "ROUND")
         prior = advance(register, files[:step["through"]], prior)
+        verified.append(prior)
     need(rounds[-1]["through"] == len(files) and encode(prior) == encode(saved), "REPORT_MISMATCH")
+    if history is not None:
+        history.extend(verified)
     return prior

@@ -65,7 +65,7 @@ jobs:
           ci.test_refund_ledger ci.test_refund_origin ci.test_refund_intake ci.test_refund_batch ci.test_refund_question
           ci.test_refund_cutoff ci.test_refund_progress ci.test_refund_combined ci.test_refund_trace
           ci.test_refund_collection
-          ci.test_refund_case ci.test_evidence_desk
+          ci.test_refund_case ci.test_evidence_desk ci.test_evidence_reply
           ci.test_shift ci.test_shift_review ci.test_shift_cli ci.test_shift_web
           ci.test_shift_matrix ci.test_shift_roster ci.test_shift_followup ci.test_shift_continuity ci.test_shift_split ci.test_shift_resume
       - name: Check pinned community plugins and combined decisions

@@ -6,6 +6,7 @@
 | --- | --- | --- |
 | 从超时查到原始财务行 | [一条命令](../project/REFUND_CASE.md#第一次运行) · [原场再用](../project/REFUND_CASE.md#接手原场) · [复算目录](../project/REFUND_CASE.md#换人复核) | 交错文件时保留原来的目标，核对事后回执，不再退款。 |
 | 其他项目提供的登记、附件 | [一次跑完三批](../../community/openjiuwen/EVIDENCE_HANDOVER.md#一次跑完) · [直接用 Python](../../community/openjiuwen/EVIDENCE_HANDOVER.md#分批交接) · [独立复算](../../community/openjiuwen/EVIDENCE_HANDOVER.md#独立复算) | 来件 3 属于别行。快照只需补一份，审批补到后仍要核查漏列。 |
+| 单张补件单或备好的回件目录 | [核对可交文件](../../community/openjiuwen/EVIDENCE_REPLY.md#按单核对) · [换人接收](../../community/openjiuwen/EVIDENCE_REPLY.md#换人接收) | 先确认保管人和允许的行。补件单可能重新编号，接收时以原始请求及当前缺件为准。 |
 | 混放、重复、缺一份原件 | [先交一份再补一份](../project/REFUND_COLLECTION.md#先交一份再补一份) · [换人重算](../project/REFUND_COLLECTION.md#换人复核) | 何时找发起人，何时找运行保管人，为什么仍须转人工。 |
 | 整份财务交接和原退款 | [原会话三组对照](../project/REFUND_TRACE.md#同一笔做三次对照) · [查整份来件](../project/REFUND_TRACE.md#接收整份合并记录) | 三份材料共同用错回执、审批差额与原来停手的原因。 |
 | 两人从同一起点分别收到原件 | [一条命令合并核对](../../community/openjiuwen/REFUND_COMBINED.md) · [让 openJiuwen 接手](#合并核对两份交接) | 原来只看到缺件，合并后出现了哪些新争议。 |
