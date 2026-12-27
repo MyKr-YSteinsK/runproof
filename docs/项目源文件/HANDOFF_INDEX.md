@@ -2,6 +2,12 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 分次补交退款原件
+
+[RPF-618](https://github.com/MyKr-YSteinsK/runproof/issues/507) · [练习与换人复核](../../community/openjiuwen/REFUND_PROGRESS.md) · [SDK 入口](RUNBOOK.md#从缺件调查继续) · [对照与限制](../project/STAGE_CLOSEOUT.md#原件收齐后还差一分)。发出 `progress/`，保留原件。另存起点 `start_sha256`、最新进度 `progress_sha256` 和来源。`step-00/` 是原调查。后续各步仍可按下面的三项指纹单独复算。
+
+本机 `.local/rpf-618/rev-1-20261227/` 下 `baseline/` 复现误用另一份审批，`controls.json` 记录预期。`hold-01`、`clean-01` 各看 `source/.local/series-pcj/3/progress/index.html` 对照相差 1 分与刚好等额。`partners-01` 用 `source/.local/series-swap-only/1/progress/index.html` 查两表同错。对应的 `replay-*-01` 是独立接手结果。`rejected-01` 保留错误输入与退出码。`native-02` 核对实际命令入口，`visual-02` 是浏览器窄屏与桌面检查。交付身份与检查见 `delivery.json`。
+
 ## 财务流水与导出时点
 
 [RPF-617](https://github.com/MyKr-YSteinsK/runproof/issues/506) · [交件、复算与格式](../../community/openjiuwen/REFUND_CUTOFF.md) · [SDK 入口](RUNBOOK.md#核对导出时的财务流水) · [结果与限制](../project/STAGE_CLOSEOUT.md#旧表少一笔该查谁)。先分别核对原调查 `report_sha256`、财务流水 `journal_sha256` 和本次交接 `audit_sha256`。保留整份 `audit/`。原调查在 `registered/`，财务方的原始字节在 `journal.json`。缺流水时只保留预期指纹，待补齐再另建目录。

@@ -1,6 +1,8 @@
 # RunProof 当前状态
 
-[从源码复现](COMPETITION_REHEARSAL.md#从源码复现) · [阶段报告](STAGE_CLOSEOUT.md) · [RPF-617 rev-1 与交付检查](https://github.com/MyKr-YSteinsK/runproof/issues/506) · [下一阶段](UPGRADE_ROADMAP.md#接下来优先解决什么)
+[从源码复现](COMPETITION_REHEARSAL.md#从源码复现) · [阶段报告](STAGE_CLOSEOUT.md) · [RPF-618 rev-1 与交付检查](https://github.com/MyKr-YSteinsK/runproof/issues/507) · [下一阶段](UPGRADE_ROADMAP.md#接下来优先解决什么)
+
+**接班时，文件收齐能否结案？** [从原调查继续](../../community/openjiuwen/REFUND_PROGRESS.md)，两张表合计 50 元，补来的审批只有 49.99 元。页面分别列出仍缺的文件和要查的账。两个审批金额各跑完所有到件顺序，各自结论不变。[21 条交接路径与 28 个错误对照](STAGE_CLOSEOUT.md#原件收齐后还差一分)
 
 **上次没有第二笔 25 元，是通知晚到还是导出漏行？** [只换财务方的截止位置](../../community/openjiuwen/REFUND_CUTOFF.md)，同一份原调查能得到两种有依据的解释。也能查出两版共同记反的 5 行和登记上限与审批相差的 1 分。[14 组离线对照](STAGE_CLOSEOUT.md#旧表少一笔该查谁)中，两个插件经 openJiuwen 调用 50 次。另一个目录里只用普通 Python 复核，110 个交件文件与对照逐字节相同。
 
@@ -61,4 +63,4 @@
 
 ## 当前风险与下一阶段
 
-下一步让接手人从上一次缺件记录继续，拿错材料能指出原因，补对一件只解除对应疑点。选单和流水分别依赖可信的发起与财务记录。真实签发人、流水完整性、模型对补问的增益和真人首用仍需证据。RPF-74 的历史反例保留。[下一步与验证办法](UPGRADE_ROADMAP.md#接下来优先解决什么)
+下一步检查没有原进程的新接手人如何识别拿错的进度，按原始要求恢复。只有旧目录和配套旧指纹时无法知道另有更新。选单和流水分别依赖可信的发起与财务记录。真实签发人、流水完整性、模型对补问的增益和真人首用仍需证据。RPF-74 的历史反例保留。[下一步与验证办法](UPGRADE_ROADMAP.md#接下来优先解决什么)

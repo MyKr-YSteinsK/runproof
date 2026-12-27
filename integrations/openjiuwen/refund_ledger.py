@@ -14,12 +14,12 @@ from .inquiry.sources import canonical, digest, need, strict
 ENGINE = "OPENJIUWEN_REACT_OFFLINE_POLICY"
 
 
-def native_tools(invocations):
+def native_tools(invocations, catalog=ledger.TOOLS):
     """Use the plugin classes themselves. Only their model-facing text needs a JSON renderer."""
     modules = {}
     # The worker's current directory is the new, private SDK run folder.
     with TemporaryDirectory(dir=Path.cwd()) as folder:
-        for family in ledger.plugins.HOSTS:
+        for family in sorted({spec[0] for spec in catalog.values()}):
             path = Path(folder) / (family + ".py")
             path.write_bytes(ledger.plugin_bytes(family))
             spec = spec_from_file_location("runproof_" + family, path)
@@ -27,7 +27,7 @@ def native_tools(invocations):
             spec.loader.exec_module(module)
             modules[family] = module
     tools = []
-    for family, name, class_name in ledger.TOOLS.values():
+    for family, name, class_name in catalog.values():
         class JsonTool(getattr(modules[family], class_name)):
             async def invoke(self, inputs, **kwargs):
                 output = await super().invoke(inputs, **kwargs)
@@ -43,14 +43,20 @@ def native_tools(invocations):
     return tools
 
 
-async def investigate(case):
+async def investigate(case, *, supplement=False):
     from openjiuwen.core.foundation.llm import AssistantMessage, ToolCall
     from openjiuwen.core.single_agent import AgentCard, ReActAgent, ReActAgentConfig
 
-    task = {"task": "reconcile_refund_exports", "case_sha256": digest(case)}
+    # The host selects a fixed operation. Received material never names a tool or module.
+    if supplement:
+        from community.openjiuwen import refund_progress as policy
+    else:
+        policy = ledger
+    task = {"task": "receive_refund_evidence" if supplement else "reconcile_refund_exports",
+            "case_sha256": digest(case)}
     observations, trace, invocations = {}, [], []
     pending = None
-    names = {name for _, name, _ in ledger.TOOLS.values()}
+    names = {name for _, name, _ in policy.TOOLS.values()}
 
     class OfflinePlanner:
         """Choose at most one query per turn from the tool results received so far."""
@@ -64,21 +70,21 @@ async def investigate(case):
             if pending is not None:
                 action, payload = pending
                 result = strict(feedback[-1].content.encode())
-                expected = (ledger.TOOLS[action][1], canonical({"payload": canonical(payload).decode()}),
+                expected = (policy.TOOLS[action][1], canonical({"payload": canonical(payload).decode()}),
                             canonical(result))
                 need(len(invocations) == len(feedback) and invocations[-1] == expected, "SDK_DISPATCH")
-                trace.append(ledger.record(action, payload, result))
+                trace.append(ledger.record(action, payload, result, policy.TOOLS))
                 observations[action] = result
             for i, (message, step) in enumerate(zip(feedback, trace), 1):
                 need(message.tool_call_id == f"read{i}" and
                      message.content == canonical(step["result"]).decode(), "SDK_FEEDBACK")
-            pending = ledger.next_query(case, observations)
+            pending = policy.next_query(case, observations)
             if pending is None:
                 return AssistantMessage(content=sdk.ACK, finish_reason="stop")
             action, payload = pending
             need(action not in observations and len(trace) < len(names), "DUPLICATE_READ")
             args = {"payload": canonical(payload).decode()}
-            call = ToolCall(id=f"read{len(trace)+1}", type="function", name=ledger.TOOLS[action][1],
+            call = ToolCall(id=f"read{len(trace)+1}", type="function", name=policy.TOOLS[action][1],
                             arguments=canonical(args).decode())
             return AssistantMessage(content="", tool_calls=[call], finish_reason="tool_calls")
 
@@ -87,19 +93,20 @@ async def investigate(case):
     agent.configure(ReActAgentConfig(model_name="offline-refund-policy", max_iterations=5,
                                      max_iterations_hard_limit=5, parallel_tool_calls=False))
     agent.set_llm(OfflinePlanner())
-    for tool in native_tools(invocations):
+    for tool in native_tools(invocations, policy.TOOLS):
         need(agent.ability_manager.add_ability(tool.card, tool).added, "REGISTRATION")
     result = await agent.invoke({"query": canonical(task).decode(), "conversation_id": identity})
     need(pending is None and result == {"output": sdk.ACK, "result_type": "answer"}, "SDK_ACK")
-    return {"op": "refund_result", "case_sha256": digest(case), "trace": trace}
+    return {"op": "supplement_result" if supplement else "refund_result", "case_sha256": digest(case), "trace": trace}
 
 
-def run_session(bridge, case):
-    command = {"op": "refund_review", "case": case}
+def run_session(bridge, case, *, supplement=False):
+    command = {"op": "refund_supplement" if supplement else "refund_review", "case": case}
     need(len(canonical(command)) < 16384, "SDK_FRAME")
     bridge.send(command)
     answer = bridge.get()
-    need(set(answer) == {"op", "case_sha256", "trace"} and answer["op"] == "refund_result" and
+    operation = "supplement_result" if supplement else "refund_result"
+    need(set(answer) == {"op", "case_sha256", "trace"} and answer["op"] == operation and
          answer["case_sha256"] == digest(case), "SDK_CASE")
     return answer["trace"]
 

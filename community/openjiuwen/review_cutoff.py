@@ -59,7 +59,7 @@ def save(folder, raw, report, journal, audit, page):
     original.write_new(folder / "audit.json", ledger.encode(audit))
 
 
-def verify(folder, report_pin, journal_pin, audit_pin):
+def verified_snapshot(folder, report_pin, journal_pin, audit_pin):
     original.check_folder(folder)
     names = {"audit.json", "index.html", "registered"}
     present = {path.name for path in folder.iterdir()}
@@ -71,7 +71,11 @@ def verify(folder, report_pin, journal_pin, audit_pin):
     audit, page = investigate(raw, report, journal, journal_pin)
     need(ledger.encode(audit) == record, "AUDIT_MISMATCH")
     need(page == original.read(folder / "index.html", 1024 * 1024), "PAGE_MISMATCH")
-    return audit
+    return raw, report, journal, audit, page
+
+
+def verify(folder, report_pin, journal_pin, audit_pin):
+    return verified_snapshot(folder, report_pin, journal_pin, audit_pin)[3]
 
 
 def receipt(folder, audit, engine):
@@ -90,6 +94,16 @@ def receipt(folder, audit, engine):
 
 
 def execute(args, native=None):
+    if args.mode in ("practice", "resume", "verify-progress"):
+        # The original ten-file receiver does not depend on the continuation modules.
+        try:
+            if __package__:
+                from . import refund_progress
+            else:
+                import refund_progress
+        except ImportError:
+            raise ValueError("PROGRESS_FILES_REQUIRED") from None
+        return refund_progress.execute(args, native)
     if args.mode == "verify":
         audit = verify(args.folder, args.expect_report_sha256, args.expect_journal_sha256, args.expect_audit_sha256)
         return receipt(args.folder, audit, original.PORTABLE)
@@ -138,7 +152,19 @@ def arguments(with_agent):
                           help="original proof folder" if mode is check else "received audit folder")
         mode.add_argument("--expect-report-sha256", action=original.Once, required=True)
         mode.add_argument("--expect-journal-sha256", action=original.Once, required=True)
-    for mode in (example, check):
+    practice = modes.add_parser("practice", allow_abbrev=False, help="create a register and three separate originals")
+    practice.add_argument("--approved-minor", type=int, action=original.Once, required=True)
+    practice.add_argument("--out", type=Path, action=original.Once, required=True)
+    resume = modes.add_parser("resume", allow_abbrev=False, help="continue a pinned audit without changing the request")
+    resume.add_argument("--original", type=Path, action="append", required=True, help="one new original, repeat up to three times")
+    progress = modes.add_parser("verify-progress", allow_abbrev=False, help="replay each delivery from the original audit")
+    for mode in (progress, resume):
+        mode.add_argument("--folder", type=Path, action=original.Once, required=True)
+        mode.add_argument("--expect-start-sha256", action=original.Once, required=True,
+                          help="the independently retained initial audit digest")
+        mode.add_argument("--expect-progress-sha256", action=original.Once, required=mode is progress,
+                          help="required when reading a previous progress folder")
+    for mode in (example, check, resume):
         mode.add_argument("--out", type=Path, action=original.Once, required=True)
         if with_agent:
             mode.add_argument("--sdk-python", type=Path, action=original.Once, required=True)
@@ -152,6 +178,8 @@ def main(native=None):
     except (ValueError, OSError, RecursionError, OverflowError, subprocess.SubprocessError) as exc:
         reason = str(exc) if isinstance(exc, ValueError) and re.fullmatch("[A-Z_]{2,60}", str(exc)) else "CHECK_INPUT_OR_RUN"
         result = {"status": "INVALID", "reason": reason, "writes_authorized": False}
+        if getattr(exc, "input_number", None):
+            result["input_number"] = exc.input_number
     print(json.dumps(result, sort_keys=True, ensure_ascii=True))
     return {"INVALID": 3, "REVIEW_REQUIRED": 2, "CHECKED": 0}[result["status"]]
 

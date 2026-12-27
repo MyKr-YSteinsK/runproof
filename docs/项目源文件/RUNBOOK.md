@@ -115,6 +115,19 @@ $setup.run | Select-Object score_html, report_sha256, refused_config_proposals, 
 
 看到 `OPENJIUWEN_FOLDER_CHECKED` 表示六个**固定回复**实验已由普通 Python 复核。用 `$setup.run.score_html` 查看本场两次拦截，`$setup.run.folder` 是可交接的目录。下一节的 `rehearse` 会新建另一场。只检查环境时去掉 `--rehearse`，用 `$setup.status` 查看 `OPENJIUWEN_ENVIRONMENT_CHECKED`。若安装中断或遇到版本不符，请保留原目录，在另一份干净源码解压目录准备。
 
+### 从缺件调查继续
+
+按[分次收件练习](../../community/openjiuwen/REFUND_PROGRESS.md#从三份缺件开始)运行到两张表已交，保留 `$pair`、`$anchor`、`$last`、`$files` 和 `$work`。普通 Python 能完成余下核对。若已按[准备 openJiuwen](#准备-openjiuwen)取得 `$py` 和 `$sdkPy`，可在同一终端用锁定 SDK 接手原来的 4999 分练习。
+
+```powershell
+$agent = & $py -E -S -B -X utf8 -m demo.refund_cutoff resume --sdk-python $sdkPy --folder $pair.folder @anchor @last --original "$files/journal.json" --out "$work/agent"
+if ($LASTEXITCODE -ne 2) { throw '检查流水和交接要求' }
+$agent = $agent | ConvertFrom-Json
+$agent | Select-Object html, issues, over_cap, last_checks, progress_sha256
+```
+
+`last_checks` 应有 `delivery` 和 `journal`，本次只收到流水，无需再次派发两版导出的查询。接手程序先在本机重算前面每一步。ReActAgent 用现有插件查缺件、核对来件，再核算审批下的流水。派发 6 次，模型请求 0。若用普通 Python 从同一进度接收同一份流水，`progress_sha256` 应一致。实际运行记录另保留在 `run.json` 和 `framework/`。
+
 ### 核对导出时的财务流水
 
 从[准备 openJiuwen](#准备-openjiuwen)取得 `$py` 和 `$sdkPy`。在可信源码根目录，用锁定 SDK 查看财务流水在两次导出截止时各有几条。原调查由普通 Python 验证。随后 ReActAgent 的本机离线策略调度两个插件，逐步核对从财务流水重建的视图。主程序另行核对原行、请求、审批和副本。没有模型请求。

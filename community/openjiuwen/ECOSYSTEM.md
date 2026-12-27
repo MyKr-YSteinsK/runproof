@@ -4,6 +4,8 @@
 
 ## openJiuwen 在哪里参与
 
+[从上一班的记录继续收件](REFUND_PROGRESS.md)复用相同的两件插件。ReActAgent 先调 `rp_evi_request` 查原清单，再将实际补件交给 `rp_evi_reconcile`。主程序逐件核对原始份数和指纹，拒绝夹带和重复，随后只派发与新增材料有关的账目检查。接收人在无 SDK 的目录能重算全部步骤。[21 条交接路径](../../docs/project/STAGE_CLOSEOUT.md#原件收齐后还差一分)
+
 [核对导出截止位置](REFUND_CUTOFF.md)把原调查与财务方单独保留的通知序列分开。开发者可复用[只依赖 Node.js 内置模块的采集函数](examples/finance_journal.mjs)。ReActAgent 调度已有的证据交接与退款对账工具，主程序再核对原行和相同副本数。接收人只需十个文件就能在普通 Python 中复核。它是两个现有插件的联合用法。尚无第三方部署、独立签发或新增上架的凭据。[逐项对照](../../docs/project/STAGE_CLOSEOUT.md#旧表少一笔该查谁)
 
 [六格实验](../../docs/项目源文件/RUNBOOK.md#openjiuwen-复赛对照演练)运行 openJiuwen 0.1.21 的 ReActAgent。固定回复使同一笔超时可以比较两种行动策略。框架组织工具调用，RunProof 单独读取业务库并核对收据。固定顺序策略在回滚和读回不可用时各多提议了一次配置写入，控制器均拦截。六格没有重试退款。[实现](../../runtime/runproof_runtime/effectwitness/timeout_jiuwen.py) · [独立复核](../../demo/verify_refunds.py)

@@ -4,6 +4,8 @@
 
 **English quick start.** Run the two commands below from a trusted checkout with CPython 3.11 or 3.12. Both return 2 because the original review remains open. Open each `audit/index.html` and select **English**. Both have the same original report. With a cutoff at 1, R2 was first recorded later. At 2, the earlier export omitted an existing record. This checks supplied evidence only. It cannot establish settlement or authorize a retry.
 
+拿到缺件的 `audit/` 时，从[上次调查接着收件](REFUND_PROGRESS.md)。沿用已经核验的原始要求，无需重填审批指纹。
+
 ## 只改截止位置
 
 在可信源码根目录运行。下文的 `python` 指普通 CPython 3.11 或 3.12。只需要标准库和仓库里的两个插件包。每次指定新目录。

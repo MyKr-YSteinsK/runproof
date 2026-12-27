@@ -158,10 +158,10 @@ def next_query(case, results):
     return None
 
 
-def record(action, payload, result):
+def record(action, payload, result, tools=TOOLS):
     need(type(result) is dict and result.get("status") == "CHECKED" and
          result.get("writes_authorized") is False and type(result.get("review")) is bool, "PLUGIN_RESULT")
-    return {"tool": TOOLS[action][1], "payload_sha256": digest(encode(payload)), "result": result}
+    return {"tool": tools[action][1], "payload_sha256": digest(encode(payload)), "result": result}
 
 
 def plugin_bytes(family):
@@ -169,17 +169,18 @@ def plugin_bytes(family):
     return plugins.checked_script(family, path)
 
 
-def replay(case):
+def replay(case, *, tools=TOOLS, query_for=next_query):
     """A fresh bundled Python CLI per tool. No SDK, account, original process or network."""
-    scripts = {family: plugin_bytes(family) for family in plugins.HOSTS}
+    scripts = {family: plugin_bytes(family) for family in sorted({spec[0] for spec in tools.values()})}
     with TemporaryDirectory(prefix="RunProof ledger ") as tmp:
         results, trace = {}, []
-        while query := next_query(case, results):
+        while query := query_for(case, results):
             action, payload = query
+            need(action in tools and action not in results, "UNEXPECTED_TOOL")
             script = Path(tmp) / (action + "-tool.py")
-            script.write_bytes(scripts[TOOLS[action][0]])
+            script.write_bytes(scripts[tools[action][0]])
             result = plugins.execute(script, action, payload)
-            trace.append(record(action, payload, result))
+            trace.append(record(action, payload, result, tools))
             results[action] = result
     return trace
 
