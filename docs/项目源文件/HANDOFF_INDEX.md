@@ -2,6 +2,12 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 逐步调查和外部答复
+
+[RPF-628](https://github.com/MyKr-YSteinsK/runproof/issues/517) · [逐步调查](../project/INQUIRY_PRACTICE.md) · [对照](../project/STAGE_CLOSEOUT.md#下一次只读查询有什么价值) · [已锁定的两组模型记录](../../integrations/openjiuwen/inquiry/indexed.json)
+
+本机 `.local/rpf-628/rev-1-20261227/` 下，`baseline-01/` 是分组与原工单，`sdk-02/` 留有固定回复工具轨迹，`external-03/` 保存独立示例的逐轮输入输出。`edge-05/` 是页面和真实下载，`edge-06/` 与 `raw-01/` 交叉复算 1,408 条路线。`server-01.log`、`paired-sockets-01/` 和 `server-fixed/` 分别保留本机测试初次断连、原提交对照和修正后的复跑。检查最终版本、原件清单和远端结果用本轮 `delivery.json` 与 Issue。
+
 ## 四笔配置混收
 
 [RPF-627](https://github.com/MyKr-YSteinsK/runproof/issues/516) · [重新操作](../project/CONFIG_INBOX.md) · [两批对照](../project/STAGE_CLOSEOUT.md#四笔请求和五份来件)。练习交接 `received` 整目录和另行核对的报告指纹。自己选件时保留原场清单、保管人登记、两批原始字节及接续工单，按照原来件顺序复核。

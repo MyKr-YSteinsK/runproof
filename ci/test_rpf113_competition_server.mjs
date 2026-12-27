@@ -170,12 +170,19 @@ test("inquiry verification is isolated, local and bounded", async t => {
   const post = (body, headers) => send(server, route, { method: "POST", body,
     headers: { ...uploadHeaders, "Content-Length": body.length, ...headers } });
   assert.equal((await post(submission, { Origin: "https://example.invalid" })).status, 403);
-  assert.equal((await post(Buffer.alloc(540001))).status, 413);
+  // The handler rejects the declared size before reading a large body. Keep HTTP open for
+  // that reply so closing an in-flight upload on Windows cannot race the 413 at the client.
+  const denied = await post(Buffer.alloc(540001), { Connection: "keep-alive" });
+  assert.equal(denied.status, 413);
+  assert.deepEqual(JSON.parse(denied.text), { error: "BODY_LIMIT" });
   assert.equal((await send(server, route)).status, 405);
   assert.deepEqual(calls, []);
   const valid = Buffer.from(JSON.stringify({ op: "recorded", case: "missing", group: "primary" }));
+  const atLimit = Buffer.alloc(540000, " ");
+  valid.copy(atLimit);
+  assert.equal((await post(atLimit)).status, 200);
   assert.equal((await post(valid)).status, 200);
-  assert.deepEqual(calls, [valid]);
+  assert.deepEqual(calls, [atLimit, valid]);
 });
 
 test("the proxy uses the configured loopback gateway port", async t => {

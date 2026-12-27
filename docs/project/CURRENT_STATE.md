@@ -1,12 +1,14 @@
 # RunProof 当前状态
 
-[第一次运行](REFUND_CASE.md) · [换个场景查配置](CONFIG_SAVE_CASE.md) · [阶段报告](STAGE_CLOSEOUT.md) · [RPF-627 交付检查](https://github.com/MyKr-YSteinsK/runproof/issues/516) · [下一阶段](UPGRADE_ROADMAP.md#接下来优先解决什么)
+[第一次运行](REFUND_CASE.md) · [自己选下一步](INQUIRY_PRACTICE.md) · [换个场景查配置](CONFIG_SAVE_CASE.md) · [阶段报告](STAGE_CLOSEOUT.md) · [RPF-628 交付检查](https://github.com/MyKr-YSteinsK/runproof/issues/517) · [下一阶段](UPGRADE_ROADMAP.md#接下来优先解决什么)
 
 **退款超时后，接班人能从同一笔请求一直查到财务原行。** 在可信源码根目录用普通 Python 执行 `python -E -S -B -X utf8 -m demo.refund_case start`。已有三格或六格则[接手原场](REFUND_CASE.md#接手原场)，不会再退款。第 C 格当时无法查账，即使后来有回执，仍保留停手决定。
 
 [三场合成实验的 15 格](STAGE_CLOSEOUT.md#从同一场超时查到原行)全部换目录复算。10 格可核对回执，5 格已回滚，没有虚构流水。openJiuwen 六格拦下两次配置提议，退款重试 0。桌面浏览器连续轮换半小时，31 次换人练习均能核对、保存和重置。另对 15 份调查逐格核对 186 次离线下载。
 
 ## 当前能做什么
+
+**同一笔 15 元，账面和回执列表都相同，能否确认要看原件。** 运行 `python -E -S -B -X utf8 -m demo.compare_inquiries practice`。在 07、09、15 三种假设下分别做判断。浏览器与外部程序的 [1,408 条路线](STAGE_CLOSEOUT.md#下一次只读查询有什么价值)都能从原材料重算。在本机固定回复组中 openJiuwen 确实执行了 45 次读取和 22 次提议。本轮在线模型调用 0 次。
 
 **原请求保存过，横幅也可能已变回原样。** `python -E -S -B -X utf8 -m demo.config_save_case start` 生成合成配置保存。另试 `--after keep --receipt missing`，内容符合目标仍需停手。[八组对照](STAGE_CLOSEOUT.md#原请求和第-3-版)分别改变后续内容与回执。终端和网页共用同一核验器。历史 ConfigCenter 材料只读复核，不代表线上现状。
 
@@ -48,4 +50,4 @@
 
 ## 当前风险与下一阶段
 
-单笔和多笔配置补件都可独立核对。下一步检查第一次运行的人能否看懂停手的原因，自己改变证据并验证不同结果。语言模型在补问中的增益、真人首次体验和外部采用情况仍需实证。RPF-74 的历史反例保留。[验证办法与边界](UPGRADE_ROADMAP.md#接下来优先解决什么)
+逐步练习来自锁定题集，不能证明能处理新发生的事故。下一步在新生成的退款会话上检查是否能先取得有限事实，再让独立工具发起补问，最后由接班人从原件复算。语言模型在补问中的增益、真人首次体验和外部采用情况仍需实证。RPF-74 的历史反例保留。[验证办法与边界](UPGRADE_ROADMAP.md#接下来优先解决什么)

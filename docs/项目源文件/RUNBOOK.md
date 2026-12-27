@@ -4,6 +4,7 @@
 
 | 手里有什么 | 从哪里开始 | 核对什么 |
 | --- | --- | --- |
+| 想先自己决定查什么 | [普通 Python 离线页面](../project/INQUIRY_PRACTICE.md#自己选下一步) · [逐步接入外部程序](../project/INQUIRY_PRACTICE.md#只交给其他程序当时能看的信息) | 07 先查状态和回执仍要停手。查过原件再和 09、15 比较。下载记录用 `recheck` 复算。 |
 | 从超时查到原始财务行 | [一条命令](../project/REFUND_CASE.md#第一次运行) · [原场再用](../project/REFUND_CASE.md#接手原场) · [复算目录](../project/REFUND_CASE.md#换人复核) | 交错文件时保留原来的目标，核对事后回执，不再退款。 |
 | 其他项目提供的登记、附件 | [一次跑完三批](../../community/openjiuwen/EVIDENCE_HANDOVER.md#一次跑完) · [直接用 Python](../../community/openjiuwen/EVIDENCE_HANDOVER.md#分批交接) · [独立复算](../../community/openjiuwen/EVIDENCE_HANDOVER.md#独立复算) | 来件 3 属于别行。快照只需补一份，审批补到后仍要核查漏列。 |
 | 单张补件单或备好的回件目录 | [核对可交文件](../../community/openjiuwen/EVIDENCE_REPLY.md#按单核对) · [换人接收](../../community/openjiuwen/EVIDENCE_REPLY.md#换人接收) | 先确认保管人和允许的行。补件单可能重新编号，接收时以原始请求及当前缺件为准。 |

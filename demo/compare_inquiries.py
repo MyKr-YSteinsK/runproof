@@ -1,9 +1,10 @@
-"""Review archived comparisons offline, print the protocol or run one explicitly authorized pair."""
+"""Compare or practice paired investigations offline, or run one explicitly authorized live pair."""
 import argparse
 import json
 from pathlib import Path
 import sys
 
+from demo import inquiry_practice
 from integrations.openjiuwen.inquiry import comparison, session, ticket
 from integrations.openjiuwen.inquiry.session import Once
 from integrations.openjiuwen.inquiry.sources import digest, need
@@ -15,6 +16,8 @@ def pair_for(spec, batch):
 
 
 def run(args):
+    if args.command in inquiry_practice.COMMANDS:
+        return inquiry_practice.dispatch(args)
     spec = comparison.protocol(args.paired)
     if args.command == "protocol":
         return {"sha256": digest(spec), "spec": spec}
@@ -42,6 +45,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--paired", action="store_true", help="use the separate matched trial of the row index")
     commands = parser.add_subparsers(dest="command", required=True)
+    inquiry_practice.add_commands(commands)
     commands.add_parser("protocol")
     check = commands.add_parser("check")
     check.add_argument("--mistakes", action="store_true",
@@ -63,9 +67,14 @@ def main(argv=None):
         result = run(args)
     except Exception as error:
         reason = "WRONG_TRIAL_TICKET" if isinstance(error, ValueError) and str(error) == "WRONG_TRIAL_TICKET" else type(error).__name__
+        if args.command in inquiry_practice.COMMANDS:
+            reason = inquiry_practice.error_code(error)
         print(json.dumps({"status": "ERROR", "reason": reason}), file=sys.stderr)
         return 3
-    print(json.dumps(result, ensure_ascii=True))
+    if args.command == "practice" and not args.json:
+        print(inquiry_practice.describe(result, args.en))
+    else:
+        print(json.dumps(result, ensure_ascii=True))
     return 0
 
 

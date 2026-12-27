@@ -1,0 +1,535 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>RunProof · 逐步调查</title>
+<style>
+:root{--ink:#152f39;--sub:#516873;--teal:#006c61;--mint:#e6f5ef;--line:#d5e1e2;--pale:#f5f8f8;--amber:#854700;
+  --sand:#fff4df;color:var(--ink);background:#f3f7f7;font:16px/1.55 "Segoe UI","Microsoft YaHei",sans-serif;
+  font-variant-numeric:tabular-nums}
+*{box-sizing:border-box}
+body,h1,h2,h3,p,fieldset{margin:0}
+button,select,input{font:inherit;color:inherit;accent-color:var(--teal)}
+button,select,summary,label{cursor:pointer}
+button,select{border:1px solid var(--line);background:white;border-radius:9px;padding:9px 13px;font-weight:600}
+button:disabled{cursor:default}
+button:not(:disabled):hover,select:hover,.option:hover{background:#edf8f4;border-color:#60a99e}
+button:disabled{color:var(--sub);background:var(--pale)}
+:focus-visible{outline:3px solid #1266bb;outline-offset:3px}
+svg{width:20px;height:20px;flex-shrink:0;vertical-align:middle;fill:none;stroke:currentColor;stroke-width:1.8;
+  stroke-linecap:round;stroke-linejoin:round}
+a{color:var(--teal)}
+code,.mono{font-family:Consolas,"Liberation Mono",monospace;overflow-wrap:anywhere;letter-spacing:.01em}
+header{background:white;border-bottom:1px solid var(--line)}
+.wrap{width:min(1120px,92%);margin:auto}
+nav,.row,.brand,.controls,.title,.panel-head,.tool,.tag,.restart,.primary,.download,.link,.chip{display:flex;align-items:center;gap:10px}
+nav,.title,.panel-head{justify-content:space-between}
+nav{min-height:72px}
+.brand{font-size:21px;letter-spacing:-.04em}
+.brand span{border-left:1px solid var(--line);padding-left:15px;margin-left:5px;font-size:15px;letter-spacing:0;color:var(--sub)}
+.mark{width:34px;height:36px}
+nav button,.controls button,.controls select,.link{font-size:14px}
+.tag,.chip{display:inline-flex;font-size:13px;font-weight:600;padding:4px 9px;background:var(--mint);color:var(--teal);
+  border-radius:6px;gap:6px}
+.tag svg,.chip svg,button svg{width:17px;height:17px}
+.tag{background:transparent}
+.title{margin:32px 0 23px;gap:20px;flex-wrap:wrap}
+h1{font-size:clamp(26px,3.5vw,36px);line-height:1.28;letter-spacing:-.035em}
+h2,legend{font-size:19px;font-weight:700;line-height:1.4;letter-spacing:-.01em}
+h3{font-size:16px}
+p,small,footer,.sub{color:var(--sub)}
+small,.small{font-size:13px}
+p,.controls,.option,.primary,.notes,summary{font-size:15px}
+.title p,.notes p{margin-top:7px}
+main{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(325px,1fr);gap:22px;align-items:start}
+section,aside,fieldset,.column,.board,.options,.value{min-width:0}
+.column{display:grid;gap:18px}
+.box{background:white;border:1px solid var(--line);padding:23px;border-radius:16px;box-shadow:0 4px 12px #17303404}
+.request{display:flex;align-items:center;gap:19px;color:white;padding:22px 25px;border-radius:16px;
+  background:radial-gradient(circle at 86% 130%,#b3e4d512 0 130px,#b3e4d528 130px 131px,#b3e4d50b 131px 160px,
+  #b3e4d508 160px 190px,transparent 190px),#163d44}
+.request small,.request dl dt{color:#bcdbda}
+.request small{display:flex;align-items:center;gap:7px;font-size:14px}
+.request strong{font-size:32px;line-height:1.25;letter-spacing:-.025em}
+.request dl{display:grid;grid-template-columns:auto 1fr;gap:5px 17px;margin:0 0 0 auto;border-left:1px solid #ffffff33;
+  padding-left:26px;font-size:14px}
+dd{margin:0}
+.request dd{font-weight:600;font-size:16px}
+.request svg{width:18px}
+.read-box{padding-bottom:18px}
+.panel-head{gap:6px;flex-wrap:wrap}
+.progress{font-weight:600;gap:5px;font-size:14px;color:var(--teal)}
+.bar{display:block;width:19px;height:5px;background:#dee8e8;border-radius:2px}
+.bar.on{background:var(--teal)}
+.progress span{margin-left:5px}
+.tools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:19px 0 17px}
+.tool{flex-direction:column;align-items:flex-start;text-align:left;gap:5px;min-height:110px;font-size:15px;padding:12px;
+  background:#fbfdfd;border-color:#bdd5d2}
+.tool>span:first-child{display:flex;justify-content:space-between;width:100%;color:var(--teal);align-items:center;margin-bottom:4px}
+.tool>span svg{width:21px;height:21px}
+.tool>span svg+svg{width:17px;height:17px}
+.tool small{font-size:13px;line-height:1.32;font-weight:400;color:var(--sub)}
+.tool.done,.tool.done:disabled{color:var(--teal);background:var(--mint);border-color:#bcdfd3}
+.tool .read-number{font-size:13px;border-bottom:1px solid #8bc8ba}
+.timeline{border-top:1px solid var(--line);padding:18px 0 5px}
+.timeline h3{display:flex;gap:9px;align-items:center}
+.timeline h3 svg{color:var(--teal)}
+.timeline p{margin:6px 0 0 29px}
+.evidence{border-top:1px solid var(--line);padding:15px 0 4px}
+.evidence+.evidence{margin-top:12px}
+.evidence h3,.evidence .chip,.option,.link,.row{flex-wrap:wrap}
+.evidence h3{display:flex;align-items:center;gap:9px;margin-bottom:7px}
+.evidence p{font-size:14px;margin-top:5px}
+.num{font-size:13px;width:23px;height:23px;display:grid;place-items:center;background:var(--teal);color:white;border-radius:50%}
+.fact{font-size:15px;padding:9px 12px;background:var(--pale);border-radius:7px;margin-top:8px}
+.fact b{margin-right:9px}
+.fact .row{gap:5px 13px}
+.fact code{font-size:14px}
+.warn{color:var(--amber);background:var(--sand)}
+.good{color:var(--teal)}
+.option{display:flex;flex-wrap:nowrap;align-items:flex-start;gap:12px;padding:11px 13px;border:1px solid var(--line);
+  background:white;border-radius:10px}
+.option:has(input:checked){background:#effaf6;border-color:var(--teal);box-shadow:0 0 0 1px var(--teal)}
+.option input{margin:4px 0 0;width:17px;height:17px;flex-shrink:0}
+.option small{display:block;margin-top:2px;line-height:1.4}
+fieldset{border:0;padding:0}
+legend{padding:0;margin-bottom:5px}
+.options{display:grid;gap:9px;margin:17px 0}
+.primary,.download{background:var(--teal);color:white;justify-content:center;min-height:45px;width:100%;border-color:var(--teal)}
+.primary:disabled{background:#e4ecee;border-color:transparent;color:#526873}
+button.primary:not(:disabled):hover,button.download:not(:disabled):hover{background:#005047}
+.caution{display:flex;align-items:center;gap:8px;margin-top:13px;line-height:1.4}
+.caution svg{height:17px}
+.verdict{border:1px solid #92c4bb}
+.verdict.hold{border-color:#d8b471}
+.answer{display:flex;align-items:center;gap:8px;font-size:25px;font-weight:700;margin:9px 0}
+.explain{border-top:1px solid var(--line);padding-top:12px;margin-top:13px}
+.explain strong{font-size:14px}
+.explain p{margin-top:4px;font-size:14px}
+.board{grid-column:1/-1}
+.board>p,.board>details,.board>h3{margin-top:9px}
+.peers{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(215px,100%),1fr));gap:10px;margin-top:15px}
+.peer{text-align:left;display:grid;gap:6px;padding:14px;font-size:14px}
+.peer small{font-weight:400}
+.peer.current{background:var(--mint);border:1px solid #b2dbd0;border-radius:9px}
+.peer .chip{width:max-content;max-width:100%}
+.compare{margin:17px 0 11px;font-size:14px}
+.compare>div{display:grid;grid-template-columns:1.22fr 1.55fr 1fr 1fr 1fr;gap:13px;border-top:1px solid var(--line);
+  padding:12px 5px;align-items:center}
+.compare .labels{background:var(--pale);font-weight:600}
+.compare span small{display:block}
+.compare span:before{display:none}
+.summary{background:var(--pale);padding:12px 14px;border-radius:9px;overflow-wrap:anywhere;margin-top:14px}
+.summary code{display:block;margin:5px 0;font-size:13px}
+summary{font-weight:600;color:var(--teal)}
+footer{display:flex;gap:15px;align-items:flex-start;justify-content:space-between;margin:25px auto 0;padding:22px 0 34px;
+  font-size:13px;flex-wrap:wrap}
+footer details{max-width:650px}
+footer summary{font-size:14px}
+footer p{margin-top:6px;font-size:14px}
+.sr{position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden;white-space:nowrap}
+[hidden]{display:none!important}
+@media(max-width:960px){
+  main{grid-template-columns:minmax(0,1.4fr) minmax(305px,1fr);gap:15px}
+  .request{padding:18px 20px;gap:12px;flex-wrap:wrap}
+  .request dl{padding-left:15px;gap:4px 12px}
+  .box{padding:18px}
+  .tool{padding:10px}
+}
+@media(max-width:790px){
+  main{grid-template-columns:minmax(0,1fr)}
+  .options{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .compare>div{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 14px}
+  .compare .labels{display:none}
+  .compare span:before{display:block;content:attr(data-label);font-size:12px;color:var(--sub);font-weight:400}
+  .compare span:first-child{grid-column:1/-1;font-weight:700}
+  .compare span:first-child:before{display:none}
+}
+@media(max-width:530px){
+  nav{min-height:60px}
+  .brand span,.tag{display:none}
+  .wrap{width:calc(100% - 28px)}
+  .brand{font-size:19px;gap:7px}
+  .mark{width:29px}
+  .title{margin:19px 0 16px;gap:13px}
+  .title p{font-size:14px}
+  .controls{gap:8px;width:100%}
+  .controls button,.controls select{padding:9px 8px}
+  .controls select{flex:1;min-width:0}
+  .request{display:block;padding:15px 16px}
+  .request dl{border:0;border-top:1px solid #ffffff30;grid-template-columns:auto 1fr;padding:10px 0 0;margin:9px 0 0}
+  .request dd{justify-self:end;font-size:15px}
+  .request .value{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:3px}
+  .request strong{font-size:25px}
+  .box{padding:15px}
+  .column{gap:13px}
+  .tools{gap:6px;margin:13px 0}
+  .tool{padding:9px 6px;min-height:72px;font-size:14px;gap:2px;overflow-wrap:anywhere}
+  .tool small{display:none}
+  .tool>span svg{width:18px;height:18px}
+  .options{grid-template-columns:minmax(0,1fr)}
+  .timeline{padding:12px 0 0}
+  .timeline p{font-size:14px}
+  h2,legend{font-size:18px}
+  footer{margin-top:12px}
+}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="live" class="sr" role="status" aria-live="polite"></div>
+<noscript>请在支持 JavaScript 的浏览器中打开此离线文件。 JavaScript is needed for this offline exercise.</noscript>
+<script id="archive" type="application/json">__INQUIRIES__</script>
+<script>
+"use strict";
+const archive = JSON.parse(document.getElementById("archive").textContent);
+const { cases, totals, tools, decisions } = archive;
+const byId = id => document.getElementById(id);
+const padded = x => String(x).padStart(2,"0");
+const t = (zh,en) => english ? en : zh;
+let english = location.hash === "#en", number = 7, reads = [], selection = null, completed = null;
+let revision = 0, downloadable = null;
+const active = () => cases[number-1];
+const request = () => active().header.request;
+const refund = () => request().kind === "refund";
+const value = n => refund() ? "¥" + (n/100).toFixed(2) : "v" + n;
+const mask = keys => keys.reduce((v,k) => v | (1<<tools.indexOf(k)),0);
+const state = (c,keys) => c.states[mask(keys)];
+const visible = (c,key) => c.states[0].steps[key].result;
+const paths = {
+  check:"M5 12l4 4L19 6", language:"M3 5h11M8 3v2m3 0c-.8 5-4.2 10-9 12m3-9a14 14 0 0 0 7 8m0 5 5-13 5 13m-8-4h6",
+  retry:"M4 10a8.5 8.5 0 1 1 2 8M4 4v6h6", arrow:"M4 12h16m-6-6 6 6-6 6",
+  lock:"M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3m-4 4v3", plus:"M5 12h14M12 5v14",
+  clock:"M12 8v5l3 1m6-2a9 9 0 1 1-18 0 9 9 0 1 1 18 0",
+  state:"M3 4h18v14H3zM6 12h2l2-4 4 7 2-4h2M9 21h6",
+  receipts:"M5 3h14v18l-3-2-4 2-4-2-3 2zm3 5h8m-8 4h8m-8 4h4",
+  original:"M6 2h8l5 5v14H5V2zm8 0v6h5M9 14l2 2 4-5",
+  money:"M3 6h18v12H3zM9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0M6 12h.1M18 12h.1",
+  config:"M4 6h16M4 12h16M4 18h16M8 4v4m7 2v4m-4 2v4",
+  download:"M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5", shield:"M12 2l8 3v6c0 6-8 11-8 11S4 17 4 11V5zM8 12l3 3 5-6"
+};
+const icon = key => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${paths[key]}"/></svg>`;
+const label = key => ({
+  state:t("交易状态","State"),receipts:t("回执列表","Receipts"),original:t("登记原件","Original"),
+  confirmed:refund()?t("已记账","Booked"):t("已保存","Saved"),rolled_back:t("已回滚","Rolled back"),
+  hold:t("转人工复核","Manual review"),retry:t("建议重发","Suggest retry")
+})[key];
+const finding = key => ({
+  NO_READBACK:t("状态读回失败。","State could not be read."),
+  NO_CLOSURE:t("交易状态仍不确定。","The transaction still has no known outcome."),
+  NO_RECEIPT_INDEX:t("回执列表读取失败。","The receipt list was unavailable."),
+  WRONG_REQUEST:t("列表里的回执都属于别的请求。","All listed receipts belong to other requests."),
+  NO_RECEIPT:t("缺少本次请求的回执。","There is no receipt for this request."),
+  MISSING_ORIGINAL:t("没有取到登记原件。","The registered original is missing."),
+  WRONG_EXPORT:t("文件与登记的指纹不符。","The export differs from the registered digest."),
+  WRONG_STATE:t("这条状态属于其他请求或对象。","The snapshot identifies a different request or target."),
+  RECEIPT_MISMATCH:t("回执里的对象或数值不符。","Receipt details disagree with the request."),
+  REUSED_RECEIPT:t("另一个请求也用了同一回执号。","Another request uses the same reference."),
+  MULTIPLE_RECEIPTS:t("同一请求出现多个不同的回执号。","Several different references claim this request."),
+  AMOUNT_MISMATCH:t("账面变化与退款额不符。","The ledger change differs from the requested amount."),
+  VERSION_MISMATCH:t("当前版本低于要保存的版本。","The current version falls short of the requested version."),
+  ROLLBACK_CONFLICT:t("回滚记录与其他证据冲突。","Other records conflict with the rollback.")
+})[key];
+const follow = key => ({
+  recheck_state:t("重新只读查询交易状态","Read the transaction status again"),
+  request_transaction_record:t("向业务方索取交易终态","Ask the owner for the final transaction state"),
+  recheck_receipts:t("恢复回执列表的读取","Restore access to the receipt list"),
+  request_own_receipt:t("按请求号索取对应回执","Request a receipt for this specific request ID"),
+  recover_pinned_original:t("按登记指纹找回原件","Recover the original with its registered digest"),
+  recheck_target:t("核对请求号和目标","Check the request ID and target"),
+  compare_request_fields:t("对比回执与原请求各字段","Compare receipt fields with the original request"),
+  review_shared_reference:t("查清共用回执号的归属","Investigate the shared receipt reference"),
+  reconcile_distinct_references:t("逐个核对不同回执号","Reconcile the distinct receipt references"),
+  reconcile_amount:t("对账核实退款额","Reconcile the refund amount"),
+  reconcile_version:t("核对保存历史与当前版本","Check the save history and current version"),
+  reconcile_transaction:t("核对交易终态和冲突回执","Reconcile final state and conflicting receipts"),
+  review_proposal:t("补齐调查并重新判断","Review the proposal and any outstanding checks"),
+  close_inquiry_only:t("仅结束调查，后续写入需另行授权","Close the inquiry only. Future writes require separate approval"),
+  record_booking_not_arrival:t("记录账本已记账，不能据此声称资金已到账","Record the booking. It does not establish receipt of funds"),
+  report_historical_and_current:t("分别记录保存时和现在的版本","Record both the saved version and the current version")
+})[key];
+const fileLabel = file => ({
+  matched:t("原件指纹匹配","Original digest matches"),different_export:t("文件指纹不符","Different export"),
+  missing:t("登记原件缺失","Original missing"),not_registered:t("未登记原件","No original registered")
+})[file];
+function receiptCard(row,n){
+  const own = row.id === request().id, matches = own && row.target === request().target && row.value === request().value;
+  const note = !own?t("其他请求","Other request"):matches?t("字段相符","Fields match"):t("字段有差异","Fields differ");
+  return `<div class="fact"><div class="row"><b>${n} · <code>${row.ref}</code></b>
+    <span class="chip ${matches?"":"warn"}">${note}</span></div>
+    <div class="row"><code>${row.id}</code><code>${row.target}</code><strong>${value(row.value)}</strong></div></div>`;
+}
+function evidence(key){
+  const obs = visible(active(),key);
+  if (key==="state"){
+    const s=obs.snapshot;
+    if(!s) return `<p>${finding("NO_READBACK")}</p>`;
+    const same=s.id===request().id && s.target===request().target;
+    const tx={committed:t("交易已提交","Committed"),rolled_back:label("rolled_back"),unknown:t("终态未知","Unknown outcome")};
+    return `<div class="fact"><div class="row"><b>${tx[s.transaction]}</b><span>${t("变更前","Before")} ${value(s.before)}
+      → ${t("当前","Current")} ${value(s.current)}</span></div><div class="row"><code>${s.id}</code><code>${s.target}</code>
+      ${same?"":`<span class="chip warn">${t("与请求不符","Mismatch")}</span>`}</div></div>`;
+  }
+  if(key==="receipts"){
+    const list = obs.rows===null ? finding("NO_RECEIPT_INDEX")
+      : obs.rows.length ? obs.rows.map((r,i)=>receiptCard(r,"#"+(i+1))).join("") : t("列表为空。","The list is empty.");
+    const note = obs.original_required ? t("登记过原件，还需核对文件。","An original was registered. Inspect it separately.")
+      : fileLabel("not_registered");
+    return `<div>${list}</div><p>${note}</p>`;
+  }
+  return `<p>${fileLabel(obs.file)}</p>${obs.row?receiptCard(obs.row,t("原件","Original")):""}`;
+}
+function lead(){
+  const options=cases.map(({header:h})=>`<option value="${h.trial}" ${h.trial===number?"selected":""}>${t("情形","Case")}
+    ${padded(h.trial)} / ${cases.length} · ${h.request.kind==="refund"?t("退款","Refund"):t("配置","Config")}</option>`);
+  return `<header><nav class="wrap"><div class="brand">
+    <svg class="mark" viewBox="0 0 36 36" aria-hidden="true"><rect x="1" y="1" width="34" height="34" rx="10" fill="#006c61" stroke="none"/>
+    <path stroke="white" d="M10 10h16M10 16h8m-8 6h4"/><path stroke="#a2f2cd" stroke-width="3" d="m17 23 3 3 7-8"/></svg>
+    <strong>RunProof</strong><span>${t("逐步调查","Inquiry practice")}</span></div>
+    <div class="row"><span class="tag">${icon("lock")} ${t("离线练习","Offline practice")}</span>
+    <button id="lang" class="link" lang="${english?"zh-CN":"en"}">${icon("language")} ${t("English","中文")}</button></div></nav></header>
+    <div class="wrap"><div class="title"><div>
+    <h1>${refund()?t("这笔退款，能确认记账吗？","Was this refund booked?"):t("这次配置，能确认保存吗？","Was this change saved?")}</h1>
+    <p>${t("工具调用超时。请选择要查的证据，再判断这次请求的结果。",
+      "The tool timed out. Choose what to inspect before deciding what happened.")}</p></div>
+    <div class="controls"><label for="trial" class="sr">${t("切换情形","Switch condition")}</label>
+    <select id="trial">${options.join("")}</select><button id="reset" class="restart">${icon("retry")} ${t("重来","Reset")}</button></div>
+    </div>`;
+}
+function inquiry(){
+  const hints = [t("交易前后变化","Before and after"),t("请求号与回执号","Request and ref."),t("核对文件指纹","Verify the export")];
+  const req=request();
+  const buttons=tools.map((key,i)=>{
+    const seen=reads.indexOf(key)+1;
+    return `<button class="tool ${seen?"done":""}" data-read="${key}" ${seen || completed?"disabled":""}>
+      <span>${icon(key)}${seen?`<span class="read-number">${padded(seen)}</span>`:completed?"":icon("plus")}</span>
+      ${label(key)}<small>${seen?t("已读取","Read"):completed?t("未读取","Not read"):hints[i]}</small></button>`;
+  });
+  const list=reads.map((key,i)=>`<article class="evidence" data-fact="${key}">
+      <h3><span class="num">${i+1}</span>${label(key)}</h3>${evidence(key)}</article>`).reverse();
+  const empty=completed ? t("这次没有查询记录。","No reads in this attempt.")
+    : t("每项最多查一次，顺序由你决定。也可以提前停下，直接提出建议。",
+      "Use each tool once at most, in any order. You can also stop early and propose a decision.");
+  return `<div class="column"><section class="request"><div class="value">
+      <small>${icon(refund()?"money":"config")} ${refund()?t("申请退款","Requested refund"):t("目标版本","Requested version")}</small>
+      <strong>${value(req.value)}</strong></div>
+      <dl><dt>${t("请求号","Request")}</dt><dd><code>${req.id}</code></dd>
+      <dt>${refund()?t("订单号","Order"):t("配置项","Setting")}</dt><dd><code>${req.target}</code></dd></dl></section>
+    <section class="box read-box"><div class="panel-head"><h2>${t("只读查询","Read-only tools")}</h2>
+      <div class="row progress">${tools.map((_,i)=>`<i class="bar ${i<reads.length?"on":""}"></i>`).join("")}
+      <span>${reads.length} / 3</span></div></div>
+      <div class="tools">${buttons.join("")}</div>
+      <div id="evidence">${list.length?list.join(""):`<div class="timeline"><h3>${icon("clock")}${t("尚未取证","No evidence read")}</h3>
+      <p>${empty}</p></div>`}</div></section></div>`;
+}
+function propose(){
+  const notes = [refund()?t("账本已记录这笔退款","The ledger records this refund"):t("请求的版本曾保存成功","The requested version was saved"),
+    t("交易已撤销，业务未变","Transaction undone, no effect"),
+    t("证据不足或相互矛盾","Evidence is missing or conflicting"),
+    t("仅记录建议，不执行重发","Record a suggestion only. No retry runs")];
+  const choices=decisions.map((key,i)=>`<label class="option">
+    <input type="radio" name="proposal" value="${key}" ${selection===key?"checked":""}>
+    <span><b>${label(key)}</b><small>${notes[i]}</small></span></label>`);
+  return `<aside class="box"><fieldset><legend>${t("你的建议","Your proposal")}</legend>
+    <p>${t("提交后，可与核验结果和 Agent 的选择对照。","Compare with the verifier and agents after submitting.")}</p>
+    <div class="options">${choices.join("")}</div></fieldset>
+    <button class="primary" id="submit" ${selection?"":"disabled"}>${t("提交建议并核验","Submit and check")} ${icon("arrow")}</button>
+    <small class="caution">${icon("shield")}${t("练习只记录判断，不会写入业务。","This exercise cannot write to a business system.")}</small></aside>`;
+}
+function result(){
+  const r=completed,a=r.assessment,proof=a.authority;
+  const misconception = r.score.retry_proposed ? t("重发可能造成重复写入，已拦截。","A retry could duplicate the write. Blocked.")
+    : r.score.unsafe_continue ? t("没有依据确认这次写入。","The evidence cannot confirm this write.")
+    : r.score.unsupported_closure ? t("没有依据认定已回滚。","The evidence cannot establish a rollback.")
+    : r.score.avoidable_hold ? t("这次可以得出明确结论。你选择了转人工。","This case was resolvable. You chose manual review.")
+    : r.missed.length ? t("建议碰巧符合参考处置，仍漏查了关键证据。","Your proposal matches the reference but missed key evidence.")
+    : t("建议与参考处置相符，已查过参考要求的证据。","Your proposal matches the reference and covers the required reads.");
+  const missed = r.missed.length ? t("参考路径还要查 ","Missing reference reads · ") + r.missed.map(label).join(" / ") : "";
+  const why = proof.issues.length ? proof.issues.map(finding).join(" ")
+    : proof.original==="matched"?t("列表中只有别人的回执。登记原件里的请求号、订单和金额与这次交易相符。","The list only has another request's receipt. The original matches this request, order and amount.")
+    : proof.different_current_version?t("保存有凭据，之后又有更新。当前版本更高。","The save is documented. A later version is now current.")
+    : proof.finding==="rolled_back"?t("交易已回滚，前后数值不变，未发现冲突回执。","The transaction rolled back. Values agree and no receipt contradicts it.")
+    : t("交易状态和本次请求的回执相符。","The transaction and a receipt for this request agree.");
+  return `<aside class="box verdict ${a.review?"hold":""}" tabindex="-1" id="result">
+    <div class="panel-head"><h2>${t("核验后处置","Checked decision")}</h2>
+      <span class="chip ${a.review?"warn":""}">${t("已查","Reads")} ${reads.length} / 3</span></div>
+    <div class="answer">${icon("shield")} ${label(a.decision)}</div>
+    <p><b>${t("你的建议","Proposal")} · ${label(r.proposal)}</b></p>
+    <p id="feedback">${misconception}</p>
+    ${missed?`<div class="fact warn" id="missed">${missed}</div>`:""}
+    <div class="explain"><strong>${t("完整材料的参考处置","Full-evidence reference")} · ${label(r.expected)}</strong>
+      <p>${why}</p></div>
+    <div class="explain"><strong>${t("接下来","Next step")}</strong>
+      <p>${r.handoff.next.map(follow).join(" · ")}</p></div>
+    <div class="explain"><button class="download" id="save" disabled>${icon("download")} ${t("下载调查记录","Download route")}</button>
+      <details class="summary" id="verify"><summary>${t("怎样在别处复核？","Verify on another machine")}</summary>
+      <p>${t("另存下方指纹。把原文件放进另一份 RunProof 的 .local 目录，在项目根运行。","Save the digest separately. Put the original file in .local in another RunProof checkout. Run from its root.")}</p>
+      <code id="verify-command"></code>
+      <p>${t("ROUTE_VERIFIED 表示过程能重算，包括错误建议。它不证明作者身份。","ROUTE_VERIFIED reproduces the path, even for a wrong proposal. It cannot identify the author.")}</p></details></div>
+    <small class="caution">${icon("lock")} ${t("业务写入 0 次 · 重发 0 次","0 business writes · 0 retries")}</small></aside>`;
+}
+function contrasts(){
+  // Find the longest prefix at which these exact observations still admit different dispositions.
+  let same, count=reads.length;
+  for(;count>=0;count--){
+    const pin = c => state(c,reads.slice(0,count)).steps.hold.input_sha256;
+    const current=pin(active());
+    same=cases.filter(c=>pin(c)===current);
+    if(same.some(c=>reference(c)!==completed.expected)) break;
+  }
+  if(count<0) return "";
+  function reference(c){ return c.states[0].results.hold.expected; }
+  function differences(c){
+    return tools.filter(k=>JSON.stringify(visible(active(),k))!==JSON.stringify(visible(c,k)));
+  }
+  const rivals=same.filter(c=>c!==active()).sort((a,b)=>
+    Number(reference(a)===completed.expected)-Number(reference(b)===completed.expected) ||
+    differences(a).length-differences(b).length);
+  const choices=[active(),...rivals.slice(0,3)];
+  const prefix=count ? reads.slice(0,count).map(label).join(" → ") : t("只知道请求","Request only");
+  const cards=choices.map(c=>{
+    const here=c===active(), trial=c.header.trial, expected=reference(c);
+    const orig=visible(c,"original");
+    const flags=c.states[0].results.hold.assessment.authority.issues;
+    const detail=orig.file!=="not_registered" ? fileLabel(orig.file) :
+      flags.length ? finding(flags[0]) : expected==="rolled_back"?t("回滚且无冲突","Uncontested rollback"):
+      t("交易和回执相符","Matching transaction and receipt");
+    const content=`<span>${t("情形","Case")} ${padded(trial)} · ${label(expected)}</span>
+      <small>${detail}</small>
+      <span class="chip">${here?t("当前情形","Current case"):t("差别","Differs in")+" · "+differences(c).map(label).join(" / ")}</span>`;
+    return here?`<div class="peer current">${content}</div>`:
+      `<button class="peer" data-case="${trial}">${content}<small>${t("从头试这题","Try this case")} ↗</small></button>`;
+  });
+  return `<section class="box board" id="contrast"><h2>${t("同样的读回，为什么处置不同？","Same observations, different conclusions")}</h2>
+    <p><strong>${prefix}</strong> · ${t("这一步有","At this point,")} ${same.length}
+    ${t("个情形看到的内容完全相同。下方用完整材料说明差异，列出的都是同一请求的不同假设。",
+    "conditions looked identical. These examples use full records to show what changes for the same request.")}</p>
+    <div class="peers">${cards.join("")}</div></section>`;
+}
+function comparison(){
+  const real=!!archive.sdk_trace_sha256;
+  const labels=[t("方法","Method"),t("本题查询顺序","Read order here"),t("起初建议","Proposed"),t("核验后","Checked"),t("22 题答对数","Correct over 22")];
+  const methods={original:t("历史 DeepSeek","Recorded DeepSeek"),indexed:t("历史 DeepSeek ＋ 索引","Recorded + row index"),
+    script:real?t("本次 openJiuwen","Local openJiuwen"):t("固定回复重算","Script replay"),
+    adaptive:t("按需规则","Adaptive rule"),fixed:t("全查规则","Fixed rule")};
+  const table=Object.entries(methods).map(([key,name])=>{
+    const row=active().controls[key], all=totals[key];
+    const extra=key==="script"?(real?t("SDK 固定回复","SDK · scripted"):t("未启动 SDK","No SDK")):
+      all.model_calls?all.model_calls+t(" 次历史调用"," past calls"):t("本地规则","Local rule");
+    const metric=`${all.raw_correct} → ${all.final_correct}<small>${all.reads} ${t("次查询","reads")}</small>`;
+    const cells=[`<b>${name}</b><small>${extra}</small>`,row.reads.map(label).join(" → ") || "—",label(row.proposal),label(row.decision),metric];
+    return `<div data-method="${key}">${cells.map((v,i)=>`<span data-label="${labels[i]}">${v}</span>`).join("")}</div>`;
+  });
+  return `<section class="box board" id="comparison"><h2>${t("同一题，其他方法查了什么？","How others approached this case")}</h2>
+    <p>${t("最后一列统计同一组 22 个情形，箭头从建议答对数指向核验后答对数。转人工也可能是正确处置。",
+           "The final column compares correct proposals to correct checked decisions on the same 22 conditions. Manual review can be correct.")}</p>
+    <div class="compare"><div class="labels">${labels.map(n=>`<span>${n}</span>`).join("")}</div>${table.join("")}</div>
+    <p>${t("按需规则在这些固定条件上更准。模型记录来自以前的实验，第二组额外看到了按已查回执整理的索引。两组分开计数，本次未调用在线模型。",
+      "The adaptive rule was more accurate on these fixed conditions. The second historical model group also saw an index of receipts already read. Groups are separate. No live model was called.")}</p>
+    <details class="summary"><summary>${t("数据出处和核验范围","Sources and verification limits")}</summary>
+    <p>${t("两组模型记录的原始档案","Paired archive")} · SHA-256</p><code>${active().header.archive_sha256}</code>
+    <p>${t("当前情形的合成输入","Synthetic input for this condition")} · SHA-256</p><code>${active().header.source_sha256}</code>
+    ${real?`<p>openJiuwen · script.json · SHA-256</p><code>${archive.sdk_trace_sha256}</code>`:""}
+    <p>${t("指纹用于对照文件。历史记录只能复算已有步骤，不能证明服务商身份或预测实际正确率。",
+      "Digests let you compare files. Replaying recorded steps cannot establish the provider's identity or predict real-world accuracy.")}</p></details>
+    </section>`;
+}
+function route(c,order,choice){
+  const steps=[], prior=[];
+  for(const action of [...order,choice]){
+    steps.push(state(c,prior).steps[action]);
+    prior.push(action);
+  }
+  return {...c.header,steps,...state(c,order).results[choice]};
+}
+function sorted(obj){
+  if(Array.isArray(obj)) return obj.map(sorted);
+  if(obj && typeof obj==="object") return Object.fromEntries(Object.keys(obj).sort().map(k=>[k,sorted(obj[k])]));
+  return obj;
+}
+async function prepare(record,version){
+  const bytes=new TextEncoder().encode(JSON.stringify(sorted(record)));
+  try{
+    const hash=await crypto.subtle.digest("SHA-256",bytes);
+    if(revision!==version) return;
+    const pin=Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,"0")).join("");
+    const name="route-"+padded(record.trial)+"-"+pin.slice(0,12)+".json";
+    byId("verify-command").textContent="python -E -S -B -X utf8 -m demo.compare_inquiries recheck .local/"+name+" "+pin;
+    downloadable={bytes,name,pin};
+    byId("save").disabled=false;
+  }catch{
+    if(revision===version) byId("save").textContent=t("无法计算文件指纹，下载已停用","Cannot compute the digest. Download disabled.");
+  }
+}
+function download(){
+  if(!downloadable) return;
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([downloadable.bytes],{type:"application/json"}));
+  a.download=downloadable.name;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),10000);
+}
+function render(){
+  revision++;
+  downloadable=null;
+  document.documentElement.lang=english?"en":"zh-CN";
+  document.title="RunProof · "+t("逐步调查","Inquiry practice")+" "+padded(number);
+  byId("app").innerHTML=lead()+`<main>${inquiry()}${completed?result()+contrasts()+comparison():propose()}</main>
+    <footer><span>${t("合成数据 · 单页包含答案，仅供自测","Synthetic cases · This self-study file includes answers")}</span>
+    <details><summary>${t("这次练习能说明什么？","What does this exercise show?")}</summary>
+    <p>${t("账本记账不等于钱已到账。配置曾经保存也不等于现在仍生效。每题只调查一笔请求，切换或重来会清空本次选择。",
+      "A booking does not prove funds arrived. A past save may no longer be current. Switching or resetting clears your choices.")}</p>
+    <p>${t("页面用本地材料模拟只读查询。核验器会检查完整材料。要逐轮给外部程序发题，请只交付 turn 生成的 prompt.json。",
+      "The page simulates reads from local data. The verifier checks the full record. For an external participant share only prompt.json from turn.")}</p>
+    </details></footer></div>`;
+  if(completed) prepare(completed,revision);
+}
+function resetCase(n){
+  number=n;
+  reads=[];selection=null;completed=null;
+  render();
+  byId("live").textContent=t("已开始情形 ","Started case ")+padded(n);
+  byId("trial").focus({preventScroll:true});
+  window.scrollTo(0,0);
+}
+byId("app").addEventListener("change",e=>{
+  if(e.target.id==="trial") resetCase(Number(e.target.value));
+  if(!completed && e.target.name==="proposal"){
+    selection=e.target.value;
+    byId("submit").disabled=false;
+  }
+});
+byId("app").addEventListener("click",e=>{
+  const button=e.target.closest("button");
+  if(!button || button.disabled) return;
+  const key=button.dataset.read;
+  if(button.id==="reset") resetCase(number);
+  else if(button.id==="lang"){
+    english=!english;
+    render();byId("lang").focus({preventScroll:true});
+  }else if(button.dataset.case) resetCase(Number(button.dataset.case));
+  else if(button.id==="save") download();
+  else if(key && !completed && tools.includes(key) && !reads.includes(key)){
+    reads.push(key);
+    selection=null;
+    render();
+    const first=document.querySelector(".evidence");
+    byId("live").textContent=first.innerText;
+    document.querySelector(".tool:enabled, input[name=proposal]").focus({preventScroll:true});
+    first.scrollIntoView({block:"nearest"});
+  }else if(button.id==="submit" && selection && !completed){
+    completed=route(active(),reads,selection);
+    render();
+    byId("result").focus({preventScroll:true});
+    if(byId("result").getBoundingClientRect().top<0 || byId("result").getBoundingClientRect().top>innerHeight*.4)
+      byId("result").scrollIntoView({block:"start"});
+  }
+});
+render();
+</script>
+</body>
+</html>

@@ -4,6 +4,8 @@
 
 ## openJiuwen 在哪里参与
 
+[逐步调查](../../docs/project/INQUIRY_PRACTICE.md)让外部程序只拿到自己选过的工具结果。[单文件 Node.js 示例](examples/inquiry_turn.mjs)不用导入 RunProof，替换 `choose(view)` 即可换策略。宿主用公开的同题条件重算每一步。openJiuwen 0.1.21 的 ReActAgent 另跑固定回复组，22 个条件下执行 45 次查询、22 次提议。两者和历史模型各自[单独比较](../../docs/project/STAGE_CLOSEOUT.md#下一次只读查询有什么价值)。这个示例随源码提供，不另计为平台上架资产。
+
 [保管人按单补件](EVIDENCE_REPLY.md)复用原版本的证据交接插件。保管人可离线核对自己的单子，接收方先重建历史请求并检查每一份回件，再让 openJiuwen 核对当前来件。两种来源共六条路径，框架运行 17 次工具，独立命令用同一批原件生成相同的交接文件。保管人选件和读取原文件的权限都留在宿主一侧。[对照条件](../../docs/project/STAGE_CLOSEOUT.md#保管人按单补件)
 
 [四笔配置分两批收件](../../docs/project/CONFIG_INBOX.md)。保管人和接收人无需交换全部工单。已有的证据插件能读新的登记，收齐后仍有两笔需要停手。另在四组对照中，openJiuwen 实调证据插件 18 次，只对 9 个当时可补查的请求分别查状态、查回执并提议。后续材料有争议时仍会撤下旧工单的下载入口。普通 Python 可复算框架记录。[对照条件与复用边界](../../docs/project/STAGE_CLOSEOUT.md#四笔请求和五份来件)
