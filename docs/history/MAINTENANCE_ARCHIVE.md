@@ -1,5 +1,7 @@
 # RunProof 维护归档
 
+2026-12-27 · [RPF-616 交班补问](https://github.com/MyKr-YSteinsK/runproof/commit/d629c8e7e1afed4f60a052176d168be03f1d57d5)。40 道合成题可定位数由 8 道增至 22 道，18 道仍待补证。[原件和限制](https://github.com/MyKr-YSteinsK/runproof/issues/505) · [产品检查 1,677 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52042896966/job/160915562773) · [Canonical 必需 987 项，缺 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52042897015/job/160915563340)。
+
 2026-12-27 · [RPF-615 整批交接](https://github.com/MyKr-YSteinsK/runproof/commit/3801057e027f752def8fbc3b0e42636a32ed4333)。31 笔全部交齐时仍有 20 笔待复核。旧入口和原件见 [#504](https://github.com/MyKr-YSteinsK/runproof/issues/504)。[产品检查 1,655 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52008549228/job/160805238537) · [Canonical 覆盖 987 项，缺 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52008549260/job/160805239173)。
 
 2026-12-27 · [RPF-614 原工单接手](https://github.com/MyKr-YSteinsK/runproof/commit/960094e2deea4bea044c99076e94b8022bf7c662)。按发起人的独立依据区分 31 笔同额退款，7 组原表实调 24 次，异目录复核 47 个文件。[产品检查 1,640 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52003295568/job/160788355423) · [Canonical 覆盖 987 项，缺 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52003295554/job/160788355804)。

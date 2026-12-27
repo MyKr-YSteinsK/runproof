@@ -2,6 +2,12 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 财务流水与导出时点
+
+[RPF-617](https://github.com/MyKr-YSteinsK/runproof/issues/506) · [交件、复算与格式](../../community/openjiuwen/REFUND_CUTOFF.md) · [SDK 入口](RUNBOOK.md#核对导出时的财务流水) · [结果与限制](../project/STAGE_CLOSEOUT.md#旧表少一笔该查谁)。先分别核对原调查 `report_sha256`、财务流水 `journal_sha256` 和本次交接 `audit_sha256`。保留整份 `audit/`。原调查在 `registered/`，财务方的原始字节在 `journal.json`。缺流水时只保留预期指纹，待补齐再另建目录。
+
+本机 `.local/rpf-617/rev-1-20261227/` 下，`baseline.json` 是原始反例，`preregistered.json` 记录预期。`batch-02`、`batch-03` 分别为普通 Python 和 openJiuwen 对照。后者 `source/.local/results/` 下可打开 `later`、`omission`、`swap` 或 `limit` 的 `index.html`。`replay-01` 保留 14 组复算和六个拒绝案例。SDK 运行、命令退出码与 CI 身份另见 `delivery.json`。首次准备 `native-01` 因换行字节不同在启动前停止，随后按 Git 导出原方式复核。
+
 ## 交班补问与选单
 
 [RPF-616](https://github.com/MyKr-YSteinsK/runproof/issues/505) · [网页、终端与接收人核对](../project/REFUND_QUESTION.md) · [40 题结果及 961 组交叉核对](../project/STAGE_CLOSEOUT.md#同一句交班话会指向哪笔退款)。原工单 `ticket.json`、这一次的核对记录 `answer.json` 和整场私有目录 `directory.json` 各有自己的指纹。另存原话和发起记录，不把财务表当作发起记录。选单对照 `study.json` 用 `check-study` 复算。

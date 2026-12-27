@@ -4,6 +4,8 @@
 
 ## openJiuwen 在哪里参与
 
+[核对导出截止位置](REFUND_CUTOFF.md)把原调查与财务方单独保留的通知序列分开。开发者可复用[只依赖 Node.js 内置模块的采集函数](examples/finance_journal.mjs)。ReActAgent 调度已有的证据交接与退款对账工具，主程序再核对原行和相同副本数。接收人只需十个文件就能在普通 Python 中复核。它是两个现有插件的联合用法。尚无第三方部署、独立签发或新增上架的凭据。[逐项对照](../../docs/project/STAGE_CLOSEOUT.md#旧表少一笔该查谁)
+
 [六格实验](../../docs/项目源文件/RUNBOOK.md#openjiuwen-复赛对照演练)运行 openJiuwen 0.1.21 的 ReActAgent。固定回复使同一笔超时可以比较两种行动策略。框架组织工具调用，RunProof 单独读取业务库并核对收据。固定顺序策略在回滚和读回不可用时各多提议了一次配置写入，控制器均拦截。六格没有重试退款。[实现](../../runtime/runproof_runtime/effectwitness/timeout_jiuwen.py) · [独立复核](../../demo/verify_refunds.py)
 
 [两版退款账本](REFUND_REVIEW.md)使用同版 ReActAgent 加载证据交接和退款对账两个插件的工具类。先用 `rp_evi_request` 核对原件。缺本期表就停。收到本期表后，以原始行调用 `rp_settle_match` 和 `rp_settle_limits`。两版可比时，才按回执号折叠完全相同的副本，调用 `rp_settle_revisions` 并还原原行号。每次先核对 SDK 实际调用的参数和返回，再用插件自带的命令行逐步复算。查询由本地策略选择，不调用在线模型。[调度实现](../../integrations/openjiuwen/refund_ledger.py) · [工具选择](refund_ledger.py) · [运行记录](https://github.com/MyKr-YSteinsK/runproof/issues/501)

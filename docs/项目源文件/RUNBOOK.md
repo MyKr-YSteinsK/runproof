@@ -115,6 +115,24 @@ $setup.run | Select-Object score_html, report_sha256, refused_config_proposals, 
 
 看到 `OPENJIUWEN_FOLDER_CHECKED` 表示六个**固定回复**实验已由普通 Python 复核。用 `$setup.run.score_html` 查看本场两次拦截，`$setup.run.folder` 是可交接的目录。下一节的 `rehearse` 会新建另一场。只检查环境时去掉 `--rehearse`，用 `$setup.status` 查看 `OPENJIUWEN_ENVIRONMENT_CHECKED`。若安装中断或遇到版本不符，请保留原目录，在另一份干净源码解压目录准备。
 
+### 核对导出时的财务流水
+
+从[准备 openJiuwen](#准备-openjiuwen)取得 `$py` 和 `$sdkPy`。在可信源码根目录，用锁定 SDK 查看财务流水在两次导出截止时各有几条。原调查由普通 Python 验证。随后 ReActAgent 的本机离线策略调度两个插件，逐步核对从财务流水重建的视图。主程序另行核对原行、请求、审批和副本。没有模型请求。
+
+```powershell
+$result = & $py -E -S -B -X utf8 -m demo.refund_cutoff example --sdk-python $sdkPy --through 2 --approved-minor 5000 --out .local/finance-cutoff | ConvertFrom-Json
+if ($LASTEXITCODE -ne 2 -or $result.findings.previous[0].flags -notcontains 'MISSING_VISIBLE') { throw '检查导出和流水' }
+$result | Select-Object html, projection_engine, projection_calls, audit_sha256
+```
+
+先看 R2。财务保存的第 2 条通知没有出现在上次导出里。把 `--through` 改为 `1`、更换输出目录后重跑第一行，预期变为 `FIRST_RECORDED_LATER`。两个例子均保持转人工。终端模式 `check` 接收另一人已经保存的原调查和原始流水。按[财务方交件](../../community/openjiuwen/REFUND_CUTOFF.md#接收财务方单独保存的流水)准备 `$inputs` 和 `$finance`，在同一个终端运行。
+
+```powershell
+& $py -E -S -B -X utf8 -m demo.refund_cutoff check --sdk-python $sdkPy @inputs --journal $finance.journal --out .local/finance-received
+```
+
+上例沿用 4999 分的审批，预期退出 2。复核用[十个文件与独立指纹](../../community/openjiuwen/REFUND_CUTOFF.md#交给另一人复算)。`audit/` 保存可复算的结果，实际使用的引擎、运行与 SDK 记录另见 `run.json` 和 `framework/`。
+
 ### 连续核对两版退款账本
 
 在 Windows x64 的可信源码根，按[准备 openJiuwen](#准备-openjiuwen)取得 `$py` 和 `$sdkPy`。准备时可去掉 `--rehearse`。已有受检环境时直接运行。用新的 `--out` 目录，英文界面可加 `--language en-US`。

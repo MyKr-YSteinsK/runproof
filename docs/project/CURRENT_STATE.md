@@ -1,6 +1,8 @@
 # RunProof 当前状态
 
-[从源码复现](COMPETITION_REHEARSAL.md#从源码复现) · [阶段报告](STAGE_CLOSEOUT.md) · [RPF-616 rev-1 与交付检查](https://github.com/MyKr-YSteinsK/runproof/issues/505) · [下一阶段](UPGRADE_ROADMAP.md#接下来优先解决什么)
+[从源码复现](COMPETITION_REHEARSAL.md#从源码复现) · [阶段报告](STAGE_CLOSEOUT.md) · [RPF-617 rev-1 与交付检查](https://github.com/MyKr-YSteinsK/runproof/issues/506) · [下一阶段](UPGRADE_ROADMAP.md#接下来优先解决什么)
+
+**上次没有第二笔 25 元，是通知晚到还是导出漏行？** [只换财务方的截止位置](../../community/openjiuwen/REFUND_CUTOFF.md)，同一份原调查能得到两种有依据的解释。也能查出两版共同记反的 5 行和登记上限与审批相差的 1 分。[14 组离线对照](STAGE_CLOSEOUT.md#旧表少一笔该查谁)中，两个插件经 openJiuwen 调用 50 次。另一个目录里只用普通 Python 复核，110 个交件文件与对照逐字节相同。
 
 **同事说的是昨天哪笔 25 元？** [从交班话查单](REFUND_QUESTION.md)，换两位发起人的答复，对照当时和事后。40 道合成题从初始能定位 8 道到补问后 22 道，另外 18 道未选单。按需规则和 openJiuwen 离线策略都用 34 次读取。网页可换人复核，普通 Python 可重算原工单和工具轨迹。[对照与来源限制](STAGE_CLOSEOUT.md#同一句交班话会指向哪笔退款)
 
@@ -59,4 +61,4 @@
 
 ## 当前风险与下一阶段
 
-下一步核对财务方在导出时实际可见的行、限额来源及补件前后差异。选单仍依赖可信的发起记录，原件指纹无法识别冒名。独立财务方、真实模型对补问的增益和真人首用仍需证据。原六格和两版账本各自独立。RPF-74 的历史反例保留。[下一步与验证办法](UPGRADE_ROADMAP.md#接下来优先解决什么)
+下一步让接手人从上一次缺件记录继续，拿错材料能指出原因，补对一件只解除对应疑点。选单和流水分别依赖可信的发起与财务记录。真实签发人、流水完整性、模型对补问的增益和真人首用仍需证据。RPF-74 的历史反例保留。[下一步与验证办法](UPGRADE_ROADMAP.md#接下来优先解决什么)

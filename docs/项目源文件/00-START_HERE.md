@@ -8,6 +8,7 @@
 
 | 你要做的事 | 从这里开始 | 核对到什么程度 |
 | --- | --- | --- |
+| 查旧表少一笔的原因 | [财务流水与导出截止位置](../../community/openjiuwen/REFUND_CUTOFF.md) · [复核原件](HANDOFF_INDEX.md#财务流水与导出时点) | 同一份原表，改变上次已记录的通知范围，找出漏行、共同错配和审批差额。 |
 | 从一句交班话确定要查的退款 | [网页或终端补问](../project/REFUND_QUESTION.md) · [选单对照](../project/STAGE_CLOSEOUT.md#同一句交班话会指向哪笔退款) | 转述、工具建议和独立登记分开，查到原工单再看当时能否确认。 |
 | 交接同一场会话的退款 | [整批核对](../project/REFUND_BATCH.md) · [收件人复算](../project/REFUND_BATCH.md#换人复算整批) | 分清漏交、缺一版和两版都用错回执。按原请求定位。 |
 | 拿两次退款导出查账 | [让 openJiuwen 连续核对](RUNBOOK.md#连续核对两版退款账本) · [普通 Python 复算](../../community/openjiuwen/REFUND_REVIEW.md) | 本期逐笔相符，旧表却多出 1 分。拿走旧表再补回，确认两轮判断各有依据。 |
