@@ -26,6 +26,7 @@ class Investigation:
     entries: list
     stages: dict
     deliveries: dict
+    directory: refund_question.Directory
 
     @property
     def turn(self):
@@ -87,7 +88,7 @@ def investigate(report, events, cell, *, dispatch=None, query=None):
     need(ready["matched"] == {"ticket": 1, "events": 2} and ready["check"]["selected"]["request"] ==
          batch.requests[turn][0], "CELL_DELIVERY")
     subject = refund_origin.from_batch(batch, turn, batch.requests[turn][3])
-    return Investigation(subject, other, entries, stages, deliveries)
+    return Investigation(subject, other, entries, stages, deliveries, directory)
 
 
 def identify_event(record, raw):

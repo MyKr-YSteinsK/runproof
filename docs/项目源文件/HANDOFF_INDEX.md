@@ -2,6 +2,12 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 退款错件与后续补交
+
+[RPF-629](https://github.com/MyKr-YSteinsK/runproof/issues/518) · [接手与复核](../project/REFUND_RELAY.md) · [同场对照](../project/STAGE_CLOSEOUT.md#收错原件后接着查)。保留原 `case` 目录和独立指纹。练习另留 `request`、`reply`、`relay` 三个目录和 `relay_sha256`。自行收件的要保留每批散件、按单答复、先前收件页与原登记。
+
+本机 `.local/rpf-629/rev-1-20261227/` 下，`baseline-02/` 是第三批被拒的原对照，`conditions.json`、`old-comparison.json`、`new-comparison-02.json` 可核对同一组来件。`study-01/` 保存新六格与两种接手方式，`sdk-observe-01/` 核对六笔工具调用，`metrics-six-01/` 记录选件对照。`edge-04/` 的实际下载可与 `stock-01/` 保管端和复核端比较。交付后先读 `delivery.json`。
+
 ## 逐步调查和外部答复
 
 [RPF-628](https://github.com/MyKr-YSteinsK/runproof/issues/517) · [逐步调查](../project/INQUIRY_PRACTICE.md) · [对照](../project/STAGE_CLOSEOUT.md#下一次只读查询有什么价值) · [已锁定的两组模型记录](../../integrations/openjiuwen/inquiry/indexed.json)

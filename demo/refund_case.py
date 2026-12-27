@@ -111,10 +111,11 @@ def create(folder, original, cell, sdk):
     return result, calls
 
 
-def verify(args, progress):
-    folder = experiment.scope(args.folder)
+def verified_case(folder, expected, progress):
+    """Return the checked investigation only after validating the entire original package."""
+    folder = experiment.scope(folder)
     raw = source.raw(folder / "case.json")
-    need(sha256(raw).hexdigest() == args.expect_case_sha256, "WRONG_CASE")
+    need(sha256(raw).hexdigest() == expected, "WRONG_CASE")
     saved = strict(raw)
     need(saved["schema"] == SCHEMA and isinstance(saved["cell"], str), "CASE_FORMAT")
     progress["stage"] = "source"
@@ -137,6 +138,11 @@ def verify(args, progress):
     page = refund_case_view.render(result, original.events, review.deliveries["missing"][0])
     need(page == source.raw(folder / "index.html"), "CASE_PAGE")
     original.recheck()
+    return folder, result, review
+
+
+def verify(args, progress):
+    folder, result, _ = verified_case(args.folder, args.expect_case_sha256, progress)
     response = receipt(folder, result, "verify")
     if args.event:
         progress["stage"] = "event"

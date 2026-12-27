@@ -33,8 +33,8 @@ permissions:
 jobs:
   product:
     runs-on: ubuntu-latest
-    # Leave time to prepare the archived verifier after the Python and browser suites.
-    timeout-minutes: 12
+    # Full checkout, Python, browser and archived verification took 11m49s before refund relays.
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:

@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { checkRefundRelay } from "./refund_relay_browser.mjs";
 
-export async function checkRefundCase(t, { scratch, tab, until, runPython }) {
+export async function checkRefundCase(t, { scratch, tab, until, runPython, runRelay }) {
   const { page, evaluate, events, visit, click, download } = tab;
   const entry = runPython(0, "-m", "ci.test_refund_case", "--browser", join(scratch, "同一笔 交接"));
   const report = JSON.parse(await readFile(join(entry.folder, "case.json"), "utf8"));
@@ -119,4 +120,5 @@ export async function checkRefundCase(t, { scratch, tab, until, runPython }) {
   }
   assert.deepEqual(events.filter(item => ["ExternalRequest", "Runtime.exceptionThrown"].includes(item.method)), []);
   t.diagnostic("RPF-622 same case, swapped receipt, one fen, late file, 10 downloads, 320/390/1280, network 0");
+  await checkRefundRelay(t, { tab, until, runRelay }, entry);
 }

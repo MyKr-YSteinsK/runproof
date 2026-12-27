@@ -4,6 +4,8 @@
 
 ## openJiuwen 在哪里参与
 
+[接手一笔退款](../../docs/project/REFUND_RELAY.md)可直接使用证据交接插件与[保管人命令](EVIDENCE_REPLY.md)。同一工单先收到其他请求的事件文件，再按登记取件。六种同名顺序下都能补齐，另两组缺件或拒交时均保留缺口。[对照与实际调用](../../docs/project/STAGE_CLOSEOUT.md#收错原件后接着查)区分了本机保管、SDK 收件和完整调查。这里复用既有插件，不增加上架件数。
+
 [逐步调查](../../docs/project/INQUIRY_PRACTICE.md)让外部程序只拿到自己选过的工具结果。[单文件 Node.js 示例](examples/inquiry_turn.mjs)不用导入 RunProof，替换 `choose(view)` 即可换策略。宿主用公开的同题条件重算每一步。openJiuwen 0.1.21 的 ReActAgent 另跑固定回复组，22 个条件下执行 45 次查询、22 次提议。两者和历史模型各自[单独比较](../../docs/project/STAGE_CLOSEOUT.md#下一次只读查询有什么价值)。这个示例随源码提供，不另计为平台上架资产。
 
 [保管人按单补件](EVIDENCE_REPLY.md)复用原版本的证据交接插件。保管人可离线核对自己的单子，接收方先重建历史请求并检查每一份回件，再让 openJiuwen 核对当前来件。两种来源共六条路径，框架运行 17 次工具，独立命令用同一批原件生成相同的交接文件。保管人选件和读取原文件的权限都留在宿主一侧。[对照条件](../../docs/project/STAGE_CLOSEOUT.md#保管人按单补件)

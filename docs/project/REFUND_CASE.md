@@ -23,6 +23,8 @@ python -E -S -B -X utf8 -m demo.refund_case start
 
 “整场对照与复核依据”可下载某格原事件。把它交给“核对原件”中的文件选择框，即使改名也能按内容确认归属。最多 256 KiB，仅在当前浏览器计算指纹。两份示例来件使用预先核验的收件记录。自己选择的文件不会被上传或写进原卷。点“重置”会清空选择、恢复中文和第一步。
 
+要把第 2 批错件留下来，交给另一人补齐后继续核对，用[分批交接](REFUND_RELAY.md)。保留刚才的 `case` 目录和调查指纹，接手时不会再退款。
+
 ## 用 openJiuwen 跑六格
 
 Windows x64、PowerShell 7。按[准备 openJiuwen](../项目源文件/RUNBOOK.md#准备-openjiuwen)取得普通解释器 `$py` 和锁定环境 `$sdkPy`。只准备环境时去掉 `--rehearse`。已经生成六格的，直接使用下一节。以下 PowerShell 命令都在可信源码根执行。

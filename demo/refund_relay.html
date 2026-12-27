@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>RunProof · 退款交接</title>
+<style>
+:root{--ink:#122f39;--muted:#506972;--green:#00675b;--mint:#e1f4ed;--edge:#d5e2e3;--amber:#834506;--sand:#fff3dd;
+  background:#f2f6f6;color:var(--ink);font:16px/1.56 "Segoe UI","Microsoft YaHei",sans-serif}
+*{box-sizing:border-box}body,h1,h2,h3,p,ol{margin:0}button,a{font:inherit;color:var(--green);font-weight:650;
+  cursor:pointer;text-decoration-thickness:1px;text-underline-offset:.25em;min-height:44px;display:inline-flex;align-items:center}
+button{border:1px solid var(--edge);background:white;border-radius:9px;padding:.45rem 1rem}
+button:hover,a:hover{background:var(--mint)}:focus-visible{outline:3px solid #1262c6;outline-offset:3px}
+header,main,footer{width:min(71rem,94%);margin:auto}header,footer,.line,.origin,.slot,.top,.anchors,.review{display:flex;
+  flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.55rem 1rem}
+header{padding:1rem 0 .6rem}header b{font-size:1.17rem;letter-spacing:-.03em}.mark{display:inline-grid;
+  margin-right:.5rem;border-radius:6px;background:var(--green);width:30px;height:30px;color:white;place-content:center}
+small,.muted,footer{color:var(--muted);font-size:.92rem}
+.badge{display:inline-flex;background:var(--mint);color:var(--green);padding:.3rem .65rem;border-radius:6px;
+  font-weight:600;font-size:.91rem}.amber{background:var(--sand);color:var(--amber)}
+code{font-family:Consolas,monospace;font-size:.92rem;overflow-wrap:anywhere;user-select:all;line-height:1.45}
+h1{font-size:clamp(1.55rem,3.5vw,2.08rem);line-height:1.3;letter-spacing:-.03em}h2{font-size:1.17rem}
+h3{font-size:1.01rem}main{display:grid;gap:1rem}main>*{min-width:0}
+.summary{border-top:4px solid var(--green)}section,aside,.panel{background:white;border:1px solid var(--edge);border-radius:14px;
+  padding:clamp(.85rem,2.1vw,1.55rem);min-width:0;overflow-wrap:anywhere}
+.summary>h1{margin:.75rem 0 .45rem}.origin{justify-content:flex-start}
+.origin strong{font-variant-numeric:tabular-nums}.review{margin-top:1.05rem;border-top:1px solid var(--edge);
+  padding-top:1rem;justify-content:flex-start}.review b{color:var(--green)}.review.warn b{color:var(--amber)}
+.work{display:grid;grid-template-columns:minmax(14.5rem,1fr) minmax(0,2.35fr);gap:1rem}
+#batches{display:grid;gap:.65rem;margin:1rem 0}#batches button{padding:.75rem .85rem;display:grid;grid-template-columns:auto 1fr;
+  text-align:left;gap:.08rem .85rem;color:var(--ink);align-items:start;border-color:var(--edge)}
+#batches button[aria-pressed=true]{background:#edfaf6;box-shadow:inset 0 0 0 1px var(--green);border-color:var(--green)}
+.num{font:600 .95rem Consolas,monospace;background:#eff3f4;border-radius:8px;padding:.58rem .48rem;grid-row:1/3}
+[aria-pressed=true] .num{background:var(--green);color:white}
+#batches small{font-weight:400}ol{list-style:none;padding:0}.arrived{margin:1rem 0;border-top:1px solid var(--edge)}
+.arrived li{border-bottom:1px solid var(--edge);padding:.7rem 0;display:flex;flex-wrap:wrap;align-items:center;
+  justify-content:space-between;gap:.3rem 1rem}.arrived p{flex-basis:100%}
+#explain{padding:.55rem 0 .15rem}.slot{padding:.75rem .9rem;margin:.65rem 0;border-radius:9px;background:#f5f8f9}
+.slot .digest{flex:1 1 100%}.slot code,.anchors code{display:block}.slot strong,.slot small{display:block}
+.slot a{border-radius:7px;background:var(--green);color:white;padding:.45rem 1rem;text-decoration:none}
+.slot a:hover{background:#004e46}.slot .waiting{color:var(--amber);font-weight:600}
+details{padding:.3rem 0;min-width:0}summary{cursor:pointer;min-height:36px;color:var(--green);font-weight:600}
+details p{margin:.25rem 0}.anchors{align-items:start}.anchors div{min-width:0;flex:1 1 20rem}
+#request:empty{display:none}#request{background:#f5f8f9;padding:.8rem 1rem;border-radius:10px;margin-top:.75rem}
+#request code{display:block}#request p{font-size:.92rem}
+#proof{margin-top:.5rem;border-top:1px solid var(--edge);padding-top:.75rem}
+footer{padding:.9rem 0 2.35rem}footer a{margin-right:.9rem}footer p{max-width:54rem}
+@media(max-width:720px){.work{grid-template-columns:1fr}.work aside{padding-bottom:.75rem}
+ #batches{margin:.65rem 0}.summary{padding-top:1rem}header .line{gap:.35rem}header small{font-size:.84rem}}
+@media(max-width:420px){header .line{display:grid}.review{margin-top:.75rem}.slot{padding:.65rem}#batches button{gap:.1rem .65rem}}
+@media print{body{background:white}button#language{display:none}.work{grid-template-columns:1fr}section,aside{break-inside:avoid}}
+</style>
+</head>
+<body>
+<header>
+  <div class="line"><b><span class="mark" aria-hidden="true">✓</span>RunProof</b><small id="type"></small></div>
+  <button type="button" id="language">English</button>
+</header>
+<main>
+  <section class="summary" aria-labelledby="headline">
+    <div class="top"><div class="origin" id="origin"></div><span class="badge" id="status"></span></div>
+    <h1 id="headline"></h1><p id="decision"></p>
+    <div class="review" id="review"></div>
+  </section>
+  <div class="work">
+    <aside aria-labelledby="timeline">
+      <h2 id="timeline"></h2>
+      <div id="batches"></div>
+      <p class="muted" id="tip"></p>
+    </aside>
+    <section aria-labelledby="batch">
+      <div class="top"><h2 id="batch"></h2><span class="badge" id="count"></span></div>
+      <div aria-live="polite" aria-atomic="true" id="explain"></div>
+      <ol class="arrived" id="items"></ol>
+      <h3 id="inventory"></h3>
+      <div id="slots"></div>
+      <div id="request"></div>
+      <details id="proof"><summary id="show"></summary><div id="anchors" class="anchors"></div></details>
+    </section>
+  </div>
+</main>
+<footer>
+  <div><a id="packet" href="collection/index.html"></a><a id="desk" href="desk/index.html"></a></div>
+  <p id="scope"></p>
+</footer>
+<noscript>请启用本地脚本查看分批记录。Enable local JavaScript to inspect each batch.</noscript>
+<script>
+"use strict";
+const report = __RELAY__;
+const $ = id => document.getElementById(id);
+const last = report.batches.length - 1;
+let active = last, en = location.hash === "#en";
+const t = (zh, english) => en ? english : zh;
+const text = (id, zh, english) => {$(id).textContent = t(zh, english)};
+function el(tag, label, cls) {
+  const node = document.createElement(tag);
+  if (label) node.textContent = label;
+  if (cls) node.className = cls;
+  return node;
+}
+function chip(id, label, warn) {
+  $(id).textContent = label;
+  $(id).className = warn ? "badge amber" : "badge";
+}
+function fileLink(label, href, name) {
+  const node = el("a",label);
+  node.href = href;node.download = name;return node;
+}
+function keyLine(label, key) {
+  const part = el("div");
+  part.append(el("small",label),el("code",key));return part;
+}
+const assigned = (b,k) => report.accepted[k]?.at <= b.through;
+const matches = b => Object.keys(report.files).filter(k => assigned(b,k)).length;
+const mismatch = f => ["UNKNOWN","OTHER_REQUEST"].includes(f.status);
+const title = b => {
+  if (!b.items.length) return t("等待两份原件","Awaiting originals");
+  if (b.items.some(mismatch)) return t("有来件不符","File set aside");
+  if (b.received_from) return t("收到按单回件","Reply received");
+  const added = b.items.filter(f => f.status === "MATCH");
+  if (added.length === 2) return t("两份原件到齐","Both files arrived");
+  if (!added.length) return t("重复来件","Repeat delivery");
+  return added[0].kind === "events" ? t("收到事件文件","Log arrived") : t("收到原工单","Ticket arrived");
+};
+function overview() {
+  const s = report.selected, id = report.source.cell || t("第 " + s.turn + " 笔","Turn " + s.turn);
+  document.documentElement.lang = en ? "en" : "zh-CN";
+  document.title = "RunProof · " + t("退款交接","Refund handover");
+  text("language","English","中文");text("type","合成退款交接","Synthetic refund handover");
+  $("origin").replaceChildren(el("b",id),el("code",s.request),el("strong","¥" + (s.minor / 100).toFixed(2)));
+  chip("status",report.review ? t("仍须人工复核","Review required") : t("已核对","Checked"),report.review);
+  const missing = !report.complete;
+  const head = missing ? (report.limit ? t("未收齐，已达上限","Incomplete at the limit")
+    : t("还缺原件，请保留已收材料","Still missing originals. Keep the files on hand."))
+    : s.decision === "hold" ? t("两份原件已齐，当时的停手决定仍有效","Both files arrived. The original hold stands.")
+    : report.review ? t("原件已齐，仍有疑点要查","Both files arrived. Resolve the open questions.")
+    : t("已核对同一笔退款的两份原件","Both originals match this refund");
+  $("headline").textContent = head;
+  $("decision").textContent = s.decision === "hold"
+    ? t("当时无法查到退款结果。请由人工核实，不能据此再退一次。",
+      "The original readback failed. Keep the hold for review. Do not repeat the refund.")
+    : t("原决定　","Original decision · ") + t(...report.decision);
+  const issues = report.excluded.length;
+  const notes = [];
+  if (issues) notes.push(t("第 " + report.excluded.join("、") + " 份不属于已登记的两份原件。请单独核查来源。",
+    "Check the source of " + (issues === 1 ? "file " : "files ") + report.excluded.join(", ") + " against the registration."));
+  if (s.discrepancies.length || report.repeated) notes.push(t("请另行向发起人核实转述和登记。","Check the note and registration with the initiator."));
+  if (report.limit) notes.push(t("保留全部来件和记录，交给人工处理。","Keep every file and receipt for manual review."));
+  if (!notes.length) notes.push(t("文件核对不会触发退款。","Checking files sends no refunds."));
+  $("review").className = issues ? "review warn" : "review";
+  $("review").replaceChildren(el("b",t("共 "+(last+1)+" 批 · 退款重发 0 次",(last+1)+(last?" batches":" batch")+" · 0 refund retries")),
+    el("span",notes.join(en?" ":"")));
+  text("timeline","按批次回看","Delivery history");
+  text("tip","上方始终显示最终结果。切换批次，查看当时实际收到的原件。",
+    "The summary stays on the final result. Select a batch to see what was available then.");
+  text("packet","查看最终工单与调查","Final ticket and inquiry");
+  text("desk","查看插件收件记录","Evidence plugin report");
+  text("scope","仅供离线核对。请用另存的指纹和原件运行 verify。指纹不能证明发送人身份，页面不授予写入权限。",
+    "Offline review only. Use verify with independent digests and originals. A digest does not identify the sender or grant write access.");
+}
+function deliveryLabel(f) {
+  if (mismatch(f)) return f.status === "OTHER_REQUEST" ? t("属于另一笔退款","Different refund") : t("来源待核实","Unrecognized");
+  return t(...report.roles[f.kind]);
+}
+function drawBatch() {
+  const batch = report.batches[active], n = active + 1, count = matches(batch);
+  Array.from($("batches").children).forEach((node,i) => node.setAttribute("aria-pressed",String(active===i)));
+  $("batch").textContent = t("第 "+n+" 批","Batch "+n) + " · " + title(batch);
+  chip("count",t("已核对 "+count+"/2",count+"/2 matched"),count!==2);
+  const lines = [];
+  if (batch.received_from) lines.push(t("按第 "+batch.received_from+" 批发出的请求核对回件。",
+    "Matched the request from batch "+batch.received_from+". "));
+  if (batch.items.some(mismatch)) lines.push(t("未匹配的文件单独保留，不抵缺件。","Files set aside do not fill a gap. "));
+  if (count === 2) lines.push(t("两份原件都与发起时的登记相符。","Both originals match the registration."));
+  else if (active === last && report.limit) lines.push(t("停止收件，转人工。","Stop intake and refer for review."));
+  else lines.push(active === last ? t("只索取下方缺件。","Request only the missing files below.")
+    : t("这是先前的缺件状态，请勿重复索取。","This is an earlier state. Do not request these files again."));
+  $("explain").textContent = lines.join("");
+  const entries = batch.items.map(f => {
+    const row = el("li");
+    const status = mismatch(f) ? t("隔离","Set aside") : f.copy_of ? t("与第 "+f.copy_of+" 份相同","Copy of file "+f.copy_of) : t("原件相符","Matched");
+    row.append(el("b",t("第 "+f.number+" 份","File "+f.number)+" · "+deliveryLabel(f)),
+      el("span",status,mismatch(f)?"badge amber":"badge"));return row;
+  });
+  $("items").replaceChildren(...entries);
+  text("inventory","这一批结束时的原件","Originals through this batch");
+  $("slots").replaceChildren(...["ticket","events"].map(k => {
+    const slot = el("div","","slot"), label = el("div"), name = t(...report.roles[k]);
+    label.append(el("strong",name));slot.append(label);
+    if (assigned(batch,k)) {
+      const original = report.accepted[k];
+      label.append(el("small",t("来自第 "+original.at+" 份","From file "+original.at)));
+      slot.append(fileLink(t("下载","Download")+" "+report.files[k],original.href,report.files[k]));
+    } else {
+      slot.append(el("span",k === "ticket" ? t("缺件 · 发起人保管","Missing · Initiator") : t("缺件 · 运行保管人","Missing · Operator"),"waiting"));
+    }
+    const pin = el("details","","digest");
+    pin.append(el("summary",name+" · SHA-256"),el("code",report.expected[k]));slot.append(pin);return slot;
+  }));
+  $("request").replaceChildren();
+  if (active === last && report.issued.length) {
+    $("request").append(el("h3",t("只交给对应保管人","For the designated custodian")),
+      el("p",t("只取对应的请求单。通过独立渠道核对登记、授权范围和下方参考值。","Pass only the appropriate request. Check the register, permissions and reference separately.")));
+    for (const q of report.issued) {
+      const role = q.to === "operator" ? t("运行保管人","Operator") : t("发起人","Initiator");
+      $("request").append(fileLink(role+" · "+q.file,q.href,q.file),el("code",q.reference));
+    }
+  }
+  text("show","核对本批次与来源指纹","Check batch and source digests");
+  const keys = [keyLine(t("本批插件记录","Batch report"),batch.desk)];
+  if (batch.adopted) keys.push(keyLine(t("原收件记录","Adopted receipt"),batch.adopted));
+  if (batch.previous) keys.push(keyLine(t("上一次交接","Prior handover"),batch.previous));
+  keys.push(keyLine(t("登记","Register"),report.register),keyLine(t("最终交接","Final relay"),report.relay));
+  $("anchors").replaceChildren(...keys);
+}
+function draw() {
+  overview();
+  $("batches").replaceChildren(...report.batches.map((b,i) => {
+    const btn = el("button");
+    btn.type = "button";
+    btn.append(el("span",String(i+1).padStart(2,"0"),"num"),el("b",title(b)),
+      el("small",t("累计 "+matches(b)+"/2",matches(b)+"/2 on hand")));
+    btn.addEventListener("click",() => {active=i;drawBatch()});
+    return btn;
+  }));
+  drawBatch();
+}
+$("language").addEventListener("click",() => {en=!en;draw()});
+draw();
+</script>
+</body>
+</html>

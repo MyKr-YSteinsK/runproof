@@ -7,6 +7,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import Mock, patch
 
+from ci import refund_relay_checks as relay
 from ci import refund_collection_study as study, test_refund_origin as fixtures, test_timeout_experiment as sessions
 from ci.test_refund_question import call, OfflineDouble
 from demo import refund_collection as receive, refund_question as cli
@@ -246,6 +247,268 @@ class CollectionTests(unittest.TestCase):
         with redirect_stderr(StringIO()), self.assertRaises(SystemExit) as error:
             cli.arguments().parse_args(list(map(str, ["collect", *self.scope, "--note", "repeat", "--out", self.root])))
         self.assertEqual(error.exception.code, 3)
+
+    def relay_inputs(self, first="T", *, turn=2, second=None, late=False):
+        self.work, session = relay.bind(self, self.session, "rpf-463")
+        self.files = {"T": self.work / "ticket", "E": session / f"turns/{turn:02}/events.jsonl",
+                      "W": session / f"turns/{1 if turn != 1 else 3:02}/events.jsonl"}
+        self.files["T"].write_bytes(canonical(self.directory.packets[turn]))
+        note = ["--note", self.note]
+        refs = ["--original", "events:" + self.events[turn - 1]]
+        items = [arg for mark in first for arg in ("--item", self.files[mark])]
+        scope = ["--session", session, "--expect-manifest-sha256", self.pin, *note, *items]
+        prefix = [] if late else refs
+        old = call(2, "collect", *scope, *prefix, "--out", self.work / "original")
+        args = ["--session", session, self.pin, *note, *refs, *items, "--collection", old["folder"],
+                old["collection_sha256"]]
+        if second or late:
+            extra = ["--reply-original", refs[-1]] if late else ["--add", self.files[second]]
+            newer = call(2, "collect", *scope, *prefix, *self.prior(old), *extra, "--out", self.work / "second")
+            if second:
+                args.extend(["--item", self.files[second]])
+            args.extend(["--collection", newer["folder"], newer["collection_sha256"]])
+        return args
+
+    def test_relay_adopts_wrong_second_file_and_checks_all_three_arrivals_without_reissuing(self):
+        args = self.relay_inputs(second="W")
+        with patch.object(relay.cli.native, "session", side_effect=AssertionError), \
+                patch.object(relay.cli.refund_case.source, "start", side_effect=AssertionError):
+            old = relay.call(2, "open", *args)
+            supply = ["--files", self.files["E"]]
+            full = relay.call(2, "add", *args, *relay.prior(old), *supply)
+            replay = relay.call(2, "verify", *args, *relay.prior(full), *supply)
+        self.assertTrue(replay["recomputed"] and replay["complete"] and replay["review"])
+        self.assertEqual(replay["matched"], {"ticket": 1, "events": 3})
+        self.assertEqual(replay["excluded"], [2])
+        self.assertEqual(replay["selected"]["decision"], "hold")
+        self.assertEqual(replay["relay_sha256"], full["relay_sha256"])
+        folder = Path(full["folder"])
+        rec = strict((folder / "relay.json").read_bytes())
+        self.assertEqual([b["adopted_collection_sha256"] for b in rec["batches"]], [args[11], args[-1], None])
+        self.assertEqual(rec["batches"][2]["previous_relay_sha256"], old["relay_sha256"])
+        for mark, file in (("T", "ticket.json"), ("E", "events.jsonl")):
+            self.assertEqual((folder / "collection" / file).read_bytes(), self.files[mark].read_bytes())
+
+    def test_relay_late_registration_keeps_both_legacy_anchors_and_issues_only_after_selection(self):
+        args = self.relay_inputs(late=True)
+        received = relay.call(2, "open", *args)
+        self.assertEqual(received["batches"], 1)
+        self.assertEqual([r["to"] for r in received["issued"]], ["operator"])
+        self.assertEqual(relay.call(3, "open", *args[:-3])["reason"], "SOURCE_BINDING")
+        data = strict((Path(received["folder"]) / "relay.json").read_bytes())
+        self.assertEqual([r["registered"] for r in data["source"]["collections"]], [False, True])
+
+    def test_relay_rejects_unregistered_mislabelled_conflicting_and_different_original_references(self):
+        args = self.relay_inputs()
+        out = self.work / "refused"
+        for changes in ([], ["--original", "ticket:" + self.events[1]], args[5:7] + ["--original", self.a],
+                        ["--original", self.a], ["--original", "ticket:" + "f" * 64]):
+            relay.call(3, "open", *args[:5], *changes, *args[7:], "--out", out)
+        self.assertFalse(out.exists())
+
+    def test_relay_conflicting_original_order_and_removal_of_second_receipt_stop(self):
+        args = self.relay_inputs(second="W")
+        old = relay.call(2, "open", *args)
+        for wrong in (args[:-3], [*args[:-1], "f" * 64], args[:-5], [*args[:-4], self.files["E"], *args[-3:]]):
+            relay.call(3, "verify", *wrong, *relay.prior(old))
+        (Path(args[-2]) / "index.html").write_bytes(b"changed")
+        relay.call(3, "open", *args)
+
+    def test_relay_keeps_identity_and_review_separate_on_clean_booking_and_rollback(self):
+        for turn, action in ((1, "confirmed"), (3, "rolled_back")):
+            args = self.relay_inputs("E", turn=turn)
+            old = relay.call(2, "open", *args)
+            self.assertEqual([r["to"] for r in old["issued"]], ["initiator"])
+            reply = relay.supplied(self.work / "answer", old["issued"][0], self.files["T"])
+            result = relay.call(0, "add", *args, *relay.prior(old), *reply)
+            self.assertFalse(result["review"])
+            self.assertEqual(result["selected"]["decision"], action)
+            self.assertEqual(result["status"], "CHECKED")
+            self.assertTrue(relay.call(0, "verify", *args, *relay.prior(result), *reply)["complete"])
+            call_again = relay.call(3, "add", *args, *relay.prior(result), *reply, *reply)
+            self.assertEqual(call_again["reason"], "ALREADY_COMPLETE")
+
+    def test_relay_old_request_still_missing_after_renumbering_but_repeated_reply_stops(self):
+        args = self.relay_inputs("")
+        initial = relay.call(2, "open", *args)
+        issuer, operator = initial["issued"]
+        reply = relay.supplied(self.work / "event", operator, self.files["E"])
+        arrival = relay.supplied(self.work / "ticket-reply", issuer, self.files["T"])
+        middle = relay.call(2, "add", *args, *relay.prior(initial), *arrival)
+        self.assertNotEqual(middle["issued"][0]["file"], operator["file"])
+        repeat = relay.call(3, "add", *args, *relay.prior(middle), *arrival, *arrival)
+        self.assertEqual(repeat["reason"], "NO_LONGER_REQUESTED")
+        result = relay.call(2, "add", *args, *relay.prior(middle), *arrival, *reply)
+        doc = strict((Path(result["folder"]) / "relay.json").read_bytes())
+        self.assertEqual(doc["batches"][-1]["reply"]["requested_in"], 1)
+        self.assertEqual(doc["matched"], {"ticket": 1, "events": 2})
+        relay.call(3, "verify", *args, *relay.prior(result), *reply, *arrival)
+
+    def test_relay_rebuilds_mixed_loose_and_sealed_deliveries_from_earlier_files(self):
+        args = self.relay_inputs()
+        old = relay.call(2, "open", *args)
+        extra = ["--files", self.files["W"]]
+        wrong = relay.call(2, "add", *args, *relay.prior(old), *extra)
+        reply = relay.supplied(self.work / "sealed", old["issued"][0], self.files["E"])
+        got = relay.call(2, "add", *args, *relay.prior(wrong), *extra, *reply)
+        latest = relay.prior(got)
+        self.assertEqual(relay.call(2, "verify", *args, *latest, *extra, *reply)["excluded"], [2])
+        for history in (reply, extra, [*extra, "--files", self.files["E"]], ["--files", *self.files.values()]):
+            relay.call(3, "verify", *args, *latest, *history)
+        self.assertEqual(relay.call(3, "add", *args, *relay.prior(wrong), *extra, *extra)["reason"], "NO_NEW_FILE")
+
+    def test_relay_rejects_wrong_reference_extra_file_missing_wrong_or_modified_parcel(self):
+        args = self.relay_inputs()
+        old = relay.call(2, "open", *args)
+        start = ["add", *args, *relay.prior(old)]
+        req, = old["issued"]
+        for option in ("reference", "hash", "extra", "missing", "tampered", "wrong"):
+            parcel = self.work / option
+            request = {"reference": "c" * 64 + "." + "d" * 64} if option == "reference" else req
+            sent = relay.supplied(parcel, request, self.files["W" if option == "wrong" else "E"])
+            original = parcel / "original-01.bin"
+            if option == "tampered":
+                original.write_bytes(original.read_bytes() + b" ")
+            if option == "hash":
+                sent[-1] = "a" * 64
+            if option == "extra":
+                (parcel / "private.txt").write_bytes(b"do not copy")
+            if option == "missing":
+                original.unlink()
+            out = self.work / "not-created"
+            relay.call(3, *start, *sent, "--out", out)
+            self.assertFalse(out.exists())
+
+    def test_relay_preserves_the_fifth_batch_and_stops_when_the_budget_is_spent(self):
+        args = self.relay_inputs()
+        latest = relay.call(2, "open", *args)
+        files = []
+        for n in range(2, 6):
+            other = self.work / str(n)
+            other.write_text(str(n), encoding="ascii")
+            files.extend(["--files", other])
+            latest = relay.call(2, "add", *args, *relay.prior(latest), *files)
+            self.assertEqual(latest["limit_reached"], n == 5)
+            self.assertEqual(bool(latest["issued"]), n < 5)
+        over = relay.call(3, "add", *args, *relay.prior(latest), *files, "--files", self.files["E"])
+        self.assertEqual(over["reason"], "LIMIT")
+
+    def test_relay_blocks_only_copies_and_limits_file_count_and_size_without_losing_the_prior(self):
+        args = self.relay_inputs()
+        latest = relay.call(2, "open", *args)
+        start = ["add", *args, *relay.prior(latest), "--files"]
+        large = self.work / "extra"
+        large.write_bytes(b"x" * (receive.MAX_BYTES + 1))
+        for files, reason in (([large], "FILE_SIZE"), ([self.files["T"]], "NO_NEW_FILE"),
+                              ([self.files["W"]] * 12, "LIMIT")):
+            self.assertEqual(relay.call(3, *start, *files)["reason"], reason)
+        full = relay.call(2, *start, *[self.files["W"]] * 11)
+        self.assertTrue(full["limit_reached"] and not full["issued"])
+        self.assertTrue(relay.call(2, *start, self.files["E"])["complete"])
+
+    def test_relay_refuses_newly_hashed_conclusions_and_complete_views_that_drop_wrong_arrivals(self):
+        args = self.relay_inputs(second="W")
+        old = relay.call(2, "open", *args)
+        new = ["--files", self.files["E"]]
+        result = relay.call(2, "add", *args, *relay.prior(old), *new)
+        folder = Path(result["folder"])
+        path = folder / "relay.json"
+        checked = strict(path.read_bytes())
+        for field, value in (("review", False), ("excluded", []), ("batches", checked["batches"][1:]),
+                             ("writes_authorized", True), ("matched", {"ticket": 1, "events": 2})):
+            doc = checked | {field: value}
+            path.write_bytes(canonical(doc))
+            response = relay.call(3, "verify", *args, "--prior", folder, digest(doc), *new)
+            self.assertEqual(response["reason"], "RELAY_MISMATCH")
+
+    def test_relay_verifies_the_entire_output_including_other_pages_and_downloads(self):
+        args = self.relay_inputs()
+        old = relay.call(2, "open", *args)
+        root = Path(old["folder"])
+        for name in ("index.html", "desk/request-01.json", "desk/report.json", "collection/ticket.json",
+                     "collection/index.html", "register.json"):
+            path = root / name
+            saved = path.read_bytes()
+            path.write_bytes(saved + b" ")
+            relay.call(3, "verify", *args, *relay.prior(old))
+            path.write_bytes(saved)
+        (root / "desk/private").write_bytes(b"extra")
+        self.assertEqual(relay.call(3, "verify", *args, *relay.prior(old))["reason"], "RELAY_FILES")
+
+    def test_relay_stops_wrong_tools_and_undelivered_inquiries_never_see_the_wrong_digest(self):
+        from community.openjiuwen import evidence
+        from integrations.openjiuwen.inquiry import refund_relay
+        args = self.relay_inputs(second="W")
+        origin = relay.cli.source(relay.cli.parse(list(map(str, ["open", *args]))))
+        agent = OfflineDouble()
+        calls = []
+
+        def dispatch(payload):
+            calls.append(deepcopy(payload))
+            return evidence.ledger.replay(payload, tools=evidence.TOOLS, query_for=evidence.next_query)
+
+        earlier = refund_relay.adopt(origin, dispatch=dispatch, investigate=agent.run)
+        self.assertEqual(agent.calls, [])
+        self.assertEqual(len(calls), 2)
+        event = self.files["E"].read_bytes()
+        with self.assertRaisesRegex(ValueError, "SDK_DISAGREEMENT"):
+            earlier.extend([event], dispatch=lambda _: [], investigate=agent.run)
+        self.assertEqual(agent.calls, [])
+        received = earlier.extend([event], dispatch=dispatch, investigate=agent.run)
+        self.assertEqual(len(agent.calls), 1)
+        self.assertEqual(agent.calls[0], self.directory.packets[2]["entries"][0]["source"])
+        self.assertEqual(calls[-1]["received"], [self.events[1]])
+        for secret in (self.note, self.a, self.c, self.events[0], self.events[2], self.pin, str(self.work)):
+            self.assertNotIn(secret, str(calls))
+        self.assertEqual(received.result["inquiry"], [s["action"] for s in
+                         self.directory.packets[2]["entries"][0]["report"]["steps"]])
+
+    def test_relay_changed_original_during_replay_gets_no_final_report(self):
+        args = self.relay_inputs()
+        target = self.work / "interrupted"
+        original = relay.cli.apply
+        def change(*values, **kwargs):
+            built = original(*values, **kwargs)
+            self.files["T"].write_bytes(b"unexpected")
+            return built
+        with patch.object(relay.cli, "apply", change):
+            relay.call(3, "open", *args, "--out", target)
+        self.assertFalse((target / "relay/relay.json").exists())
+
+    def test_relay_disallows_extra_execution_paths_and_output_inside_an_earlier_package(self):
+        args = self.relay_inputs()
+        with patch.object(relay.cli.native, "session", side_effect=AssertionError):
+            self.assertEqual(relay.call(3, "open", *args, "--sdk-python", self.files["T"])["reason"],
+                             "USE_PINNED_PROJECT_SDK")
+        old = relay.call(2, "open", *args)
+        inside = Path(old["folder"]) / "desk/copy"
+        for forbidden in (inside, self.root / "outside", self.work, Path(args[-2]) / "child"):
+            relay.call(3, "add", *args, *relay.prior(old), "--files", self.files["E"], "--out", forbidden)
+        self.assertFalse(inside.exists())
+        with redirect_stderr(StringIO()), self.assertRaises(SystemExit) as invalid:
+            relay.cli.parse(list(map(str, ["verify", *args, *relay.prior(old), *relay.prior(old)])))
+        self.assertEqual(invalid.exception.code, 3)
+
+    def test_relay_delivery_comparison_preserves_the_option_to_withhold_and_counts_extra_bytes(self):
+        from ci.refund_relay_study import compare
+        from integrations.openjiuwen.inquiry import refund_relay
+        args = self.relay_inputs()
+        origin = relay.cli.source(relay.cli.parse(list(map(str, ["open", *args]))))
+        start = refund_relay.adopt(origin)
+        events = [self.items[i].read_bytes() for i in (1, 3, 5)]
+        report = compare(start, events, events[1])
+        self.assertEqual([r["availability"] for r in report["rows"]], ["available"] * 3 + ["absent", "withheld"])
+        totals = report["totals"]
+        self.assertEqual([totals[key]["complete"] for key in ("all", "first", "requested")], [3, 1, 3])
+        self.assertEqual(totals["all"]["other_files"], 8)
+        self.assertEqual(totals["requested"]["other_files"], 0)
+        self.assertEqual(totals["requested"]["bytes"], 3 * len(events[1]))
+        for row in report["rows"]:
+            self.assertEqual([r["review"] for r in row["results"].values()], [1, 1, 1])
+        for trial in report["rows"][-2:]:
+            self.assertFalse(trial["selected"])
+        with self.assertRaisesRegex(ValueError, "EVENT_REGISTRATION"):
+            compare(start, events, events[0])
 
     def test_collection_study_fixes_the_same_budget_and_distinguishes_pairing_from_release(self):
         self.assertEqual(study.subjects(self.batch, False), [1, 2, 3])

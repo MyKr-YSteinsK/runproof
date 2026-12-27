@@ -9,6 +9,7 @@ import sys
 import unittest
 from unittest.mock import patch
 
+from ci import refund_relay_checks as relay
 from ci import test_timeout_experiment as sessions
 from demo import refund_case as cli, refund_case_source as source
 from integrations.openjiuwen.inquiry import refund_case as case
@@ -262,6 +263,55 @@ class RefundCaseTests(unittest.TestCase):
         self.assertEqual((code, result["reason"]), (3, "SOURCE_CHANGED"))
         self.assertFalse((dest / "case/case.json").exists())
 
+    def test_relay_practice_adopts_the_wrong_branch_and_cannot_overrule_the_original_hold(self):
+        root, case_dir = relay.bind(self, self.path, sessions.experiment.SCOPE)
+        dest = root / "shift"
+        before = proof(case_dir)
+        with patch.object(source, "start", side_effect=AssertionError), \
+                patch.object(cli.native, "session", side_effect=AssertionError), \
+                patch.object(cli, "verified_case", wraps=cli.verified_case) as verify:
+            practice = relay.call(2, "practice", case_dir, self.anchor, "--out", dest)
+            self.assertEqual(verify.call_count, 1)
+            received = copytree(dest, root / "received")
+            check = relay.call(2, "verify", "--case", case_dir, self.anchor, "--practice",
+                               "--prior", received / "relay", practice["relay_sha256"])
+            self.assertEqual(verify.call_count, 2)
+        self.assertEqual(proof(case_dir), before)
+        self.assertTrue(check["complete"] and check["recomputed"] and check["review"])
+        self.assertEqual(check["selected"]["decision"], "hold")
+        self.assertEqual(check["excluded"], [2])
+        self.assertEqual(check["matched"], {"ticket": 1, "events": 3})
+        self.assertEqual((received / "reply/original-01.bin").read_bytes(),
+                         (case_dir / "matched/events.jsonl").read_bytes())
+        record = strict((received / "relay/relay.json").read_bytes())
+        self.assertEqual(record["source"]["case_sha256"], self.anchor)
+        self.assertEqual([row["sha256"] for row in record["source"]["collections"]],
+                         [self.data["collections"][name]["sha256"] for name in ("missing", "other")])
+        self.assertEqual(record["batches"][-1]["reply"]["requested_in"], 2)
+        self.assertEqual(check["selected"]["request"], self.data["cells"][self.data["turn"] - 1]["request"])
+
+    def test_relay_wrong_case_digest_or_source_file_fails_before_any_business_check(self):
+        root, case_dir = relay.bind(self, self.path, sessions.experiment.SCOPE)
+        with patch.object(source.six, "verify_folder", side_effect=AssertionError):
+            error = relay.call(3, "practice", case_dir, "0" * 64, "--out", root / "wrong")
+            self.assertEqual(error["reason"], "WRONG_CASE")
+            (case_dir / "source/run/cells/A-follow/events.jsonl").write_bytes(b"changed")
+            relay.call(3, "open", "--case", case_dir, self.anchor, "--out", root / "changed")
+        self.assertFalse((root / "wrong").exists() or (root / "changed").exists())
+
+    def test_relay_detects_a_finance_file_changed_after_verification_and_before_publish(self):
+        root, case_dir = relay.bind(self, self.path, sessions.experiment.SCOPE)
+        original = relay.cli.apply
+        log = case_dir / "finance/index.html"
+        def drift(*args, **kwargs):
+            work = original(*args, **kwargs)
+            log.write_bytes(b"stale")
+            return work
+        with patch.object(relay.cli, "apply", drift):
+            result = relay.call(3, "open", "--case", case_dir, self.anchor, "--from", "missing", "--out", root / "new")
+        self.assertEqual(result["reason"], "SOURCE_CHANGED")
+        self.assertFalse((root / "new/relay/relay.json").exists())
+
     def test_cli_explains_current_command_separately_from_the_source(self):
         message = StringIO()
         with redirect_stdout(message):
@@ -281,8 +331,17 @@ def browser_sample(dest):
         print(json.dumps(result))
 
 
+def browser_relay(folder, pin):
+    # Restore the original fixture's scope, without running the comparison again.
+    root = folder.parents[2]
+    with patch.object(sessions.product_local_session, "ROOT", root / "agent"):
+        return relay.cli.main(["practice", str(folder), pin, "--out", str(root / "handover"), "--json"])
+
+
 if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "--browser":
         browser_sample(Path(sys.argv[2]))
+    elif len(sys.argv) == 4 and sys.argv[1] == "--relay":
+        raise SystemExit(browser_relay(Path(sys.argv[2]), sys.argv[3]))
     else:
         unittest.main()
