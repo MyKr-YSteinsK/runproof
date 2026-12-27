@@ -99,17 +99,24 @@ export function respond(raw, expected, select = choose) {
   return { action, prompt_sha256: expected, request_id: prompt.view.request.id };
 }
 
-export async function readPrompt(file) {
+export async function readPrompt(file, limit = 16384) {
+  check(Number.isSafeInteger(limit) && limit > 0 && limit <= 4 * 1024 * 1024);
   const before = await lstat(file);
-  check(before.isFile() && before.nlink === 1 && before.size <= 16384);
+  check(before.isFile() && before.nlink === 1 && before.size > 0 && before.size <= limit);
   const handle = await open(file, "r");
   try {
     const info = await handle.stat();
     check(info.ino === before.ino && info.dev === before.dev && info.isFile() && info.nlink === 1);
-    const raw = Buffer.alloc(16385);
-    const { bytesRead } = await handle.read(raw);
-    check(bytesRead === info.size);
-    return raw.subarray(0, bytesRead);
+    check(info.size === before.size);
+    const raw = Buffer.alloc(info.size + 1);
+    let offset = 0;
+    while (offset < raw.length) {
+      const { bytesRead } = await handle.read(raw, offset, raw.length - offset);
+      if (!bytesRead) break;
+      offset += bytesRead;
+    }
+    check(offset === info.size);
+    return raw.subarray(0, offset);
   } finally {
     await handle.close();
   }

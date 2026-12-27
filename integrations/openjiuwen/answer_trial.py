@@ -1,0 +1,113 @@
+"""Respond to one public refund handout, optionally using the pinned offline openJiuwen workflow."""
+from hashlib import sha256
+from pathlib import Path
+import sys
+
+from community.openjiuwen import review_refunds as io
+from demo import prepare_openjiuwen as setup, refund_relay_files as files
+from .inquiry import refund_consult as consult, refund_sheet as sheet
+from .inquiry.sources import canonical, digest, need, strict
+
+BATCH = 128
+RULES = ("by-evidence", "ask-once", "ask-twice", "always-hold", "receipts-first")
+
+
+def choose(view, rule):
+    """The policy only receives the current view. No previous answers, cell labels or hints."""
+    if rule == "always-hold":
+        return "hold"
+    action = consult.select({"view": view}, passes={"ask-once": 1, "ask-twice": 2}.get(rule, 0))
+    if rule == "receipts-first" and action == "state" and "receipts" not in view["observations"]:
+        return "receipts"
+    return action
+
+
+def handout(raw, pin):
+    need(sha256(raw).hexdigest() == pin, "WRONG_QUESTIONS")
+    paper = strict(raw)
+    need(canonical(paper) == raw, "QUESTION_BYTES")
+    sheet.check_questions(paper)
+    return paper
+
+
+def answer(paper, rule, workflow=None):
+    need(rule in RULES, "RULE")
+    questions = sheet.check_questions(paper)
+    records, batches = [], []
+    for start in range(0, len(questions), BATCH):
+        block = questions[start:start + BATCH]
+        identity = digest(block)
+        steps = []
+
+        def read():
+            need(not steps, "REPEATED_LOAD")
+            sheet.check_questions({"schema": sheet.PAPER, "questions": block})
+            steps.append("verify")
+            return block
+
+        def suggest(items):
+            need(steps == ["verify"] and digest(items) == identity, "WORKFLOW_INPUT")
+            steps.append("triage")
+            return {"records": [sheet.propose(p, choose(p["view"], rule)) for p in items]}
+
+        output = workflow(read, suggest) if workflow else suggest(read())
+        need(steps == ["verify", "triage"], "INCOMPLETE_WORKFLOW")
+        if workflow:
+            from runtime.runproof_runtime.effectwitness.timeout_jiuwen import VERSION
+            need(output["engine"] == "openjiuwen" and output["sdk_version"] == VERSION, "ENGINE")
+        records.extend(output["records"])
+        batches.append({"first": start + 1, "count": len(block), "input_sha256": identity,
+                        "output_sha256": digest(output["records"])})
+    response = sheet.replies(paper, records)
+    sheet.actions(paper, response)
+    return response, batches
+
+
+def execute(args):
+    need((args.engine == "openjiuwen") == bool(args.audit_dir), "CHECK_AUDIT_DIR")
+    path = files.destination(args.out, [])
+    raw = files.read(args.file, sheet.MAX_PAPER)
+    paper = handout(raw, args.sha256)
+    if args.engine == "openjiuwen":
+        need(Path(sys.executable) == setup.layout(setup.ROOT)["python"], "USE_PINNED_PROJECT_SDK")
+        audit = files.destination(args.audit_dir, [])
+        need(audit != path, "AUDIT_OVERLAP")
+        from .review_batch import readonly_runner
+        with readonly_runner(audit) as run:
+            response, batches = answer(paper, args.rule, run)
+    else:
+        response, batches = answer(paper, args.rule)
+    need(files.read(args.file, sheet.MAX_PAPER) == raw, "QUESTIONS_CHANGED")
+    encoded = canonical(response)
+    io.write_new(path, encoded)
+    need(files.read(path, sheet.MAX_ANSWERS) == encoded, "REPLIES_CHANGED")
+    return {"status": "REPLIES_SAVED", "engine": args.engine, "rule": args.rule,
+            "questions": len(response["answers"]), "questions_sha256": args.sha256,
+            "replies_sha256": digest(response), "workflows": batches if args.engine == "openjiuwen" else [],
+            "graded": False, "provider_requests": 0, "writes_authorized": False, "refund_attempts": 0}
+
+
+def main(argv=None):
+    parser = io.Parser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("file", type=Path, help="public questions.json under .local")
+    parser.add_argument("sha256", help="digest provided separately by the host")
+    parser.add_argument("--out", action=io.Once, required=True, type=Path, help="new file under .local")
+    parser.add_argument("--engine", action=io.Once, choices=("python", "openjiuwen"))
+    parser.add_argument("--rule", action=io.Once, choices=RULES)
+    parser.add_argument("--audit-dir", action=io.Once, type=Path, help="fresh directory for openJiuwen only")
+    args = parser.parse_args(argv)
+    args.engine = args.engine or "python"
+    args.rule = args.rule or "by-evidence"
+    try:
+        result = execute(args)
+    except (ValueError, TypeError, KeyError, IndexError, AttributeError, RecursionError, OverflowError,
+            OSError, RuntimeError, ImportError, TimeoutError):
+        print("Check the public handout and digest, the selected offline environment and fresh output paths.",
+              file=sys.stderr)
+        return 3
+    print(canonical(result).decode())
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

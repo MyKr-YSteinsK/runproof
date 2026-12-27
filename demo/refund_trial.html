@@ -1,0 +1,463 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>RunProof · 退款规则复测</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#132f34;--sub:#405d63;--pine:#006956;--mint:#def4ea;--frost:#f2f7f6;--line:#cbdcda;--rust:#973e1a;--sand:#fff0d6;--paper:white;--wash:#eaf0ef}
+body{margin:0;background:var(--frost);color:var(--ink);font:16px/1.57 system-ui,"Microsoft YaHei",sans-serif;overflow-wrap:anywhere}
+main,header{max-width:1170px;margin:0 auto;padding:0 26px}
+main{padding-bottom:44px}
+header,.row,.brand,.picker,.handoff{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between}
+header{padding-block:14px}
+.brand{justify-content:flex-start;gap:9px;font-size:19px;font-weight:780}
+.brand small{border-left:1px solid #a5bdb8;padding-left:12px;margin-left:4px;font-size:14px;font-weight:550}
+button,select,a{font:inherit;border-radius:9px;font-weight:650;min-height:42px;padding:8px 14px;background:var(--paper);color:var(--pine);border:1px solid #94b5ad;cursor:pointer;text-decoration:none}
+button,select{font-size:14px;max-width:100%}
+button:hover,select:hover{background:var(--mint)}
+:focus-visible{outline:3px solid #2a6cc2;outline-offset:3px}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(25px,3vw,36px);line-height:1.27;letter-spacing:-.035em;margin:14px 0 8px}
+h2{font-size:21px;line-height:1.4}
+h3{font-size:16px}
+small,.tag,.hint,details{font-size:14px;color:var(--sub)}
+.hint{line-height:1.65}
+.hero{border-radius:18px 18px 0 0;padding:24px 28px 26px;color:#fff;background:#123b3e}
+#kind{color:#ace8d5;font-size:14px;font-weight:650}
+#safe{font-size:14px;color:#d6f9ef;display:flex;align-items:center;gap:7px}
+#safe:before{content:"";width:8px;height:8px;border-radius:50%;background:#79ddbb}
+#lead{color:#e2f2ed;font-size:16px}
+#metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-top:0;border-radius:0 0 18px 18px;overflow:hidden}
+.metric{background:var(--paper);padding:17px 26px}
+.metric strong{display:block;font-size:26px;line-height:1.3;letter-spacing:-.025em;margin:4px 0;color:var(--pine);font-variant-numeric:tabular-nums}
+.metric.alert strong,.bad{color:var(--rust)}
+.metric .tag{font-weight:650}
+#guide{margin:12px 3px 18px}
+.panel,.handoff,details{border:1px solid var(--line);background:white;border-radius:16px}
+.panel{overflow:hidden}
+.picker{padding:17px 22px;border-bottom:1px solid var(--line)}
+.tools{display:flex;gap:9px;flex-wrap:wrap;align-items:center;max-width:100%}
+.tools label{color:var(--sub);font-size:14px}
+.content{padding:18px 22px 20px}
+#caseName{font-weight:680;font-size:17px}
+#origin{margin-top:5px}
+#findings{margin:15px 0;display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.fact{background:var(--frost);border-radius:10px;padding:13px}
+.fact b{display:block;font-size:17px;line-height:1.45;margin-top:4px}
+.fact.caution{background:var(--sand);color:var(--rust)}
+#explain{margin:8px 0 18px}
+#timeline{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+#timeline button{display:flex;gap:8px;align-items:center}
+#timeline button span{font-size:12px;font-weight:500;opacity:.9}
+#timeline button[aria-pressed=true]{background:var(--pine);color:white;border-color:var(--pine)}
+#timeline button.danger[aria-pressed=true]{background:var(--rust);border-color:var(--rust)}
+#evidence{background:#f6f9f9;border-radius:12px;padding:17px 18px;border:1px solid #d9e6e2}
+#tags,#variantTags{display:flex;align-items:baseline;flex-wrap:wrap;gap:7px;margin:9px 0}
+#tags span,#variantTags span{background:#dfece8;color:#244d4a;font-size:14px;padding:4px 9px;border-radius:7px}
+#choice{font-weight:670;margin:9px 0 6px}
+#also{margin-top:6px}
+#route{margin-top:14px}
+#limits{margin-top:9px;font-size:14px;color:var(--sub)}
+.handoff{margin-top:16px;border-color:#bbd9cf;background:#e4f4ee;padding:20px 22px}
+.handoff div{min-width:0;flex:1 1 500px}
+.handoff p{margin:6px 0}
+a{background:var(--pine);color:white;border:0;padding:11px 18px;font-size:15px}
+a:hover{background:#134640}
+code{display:block;font:13px/1.5 ui-monospace,Consolas,monospace;word-break:break-all;color:#254e4c}
+details{padding:15px 22px;margin-top:14px}
+#visits{display:flex;flex-wrap:wrap;gap:7px}
+#reply,#reach{color:var(--ink);font-weight:650}
+#finder .tools{margin-top:13px}
+details p,details code{margin-top:5px}
+details div{margin-top:12px}
+summary{font-weight:650;cursor:pointer;color:var(--ink);min-height:26px}
+[hidden]{display:none!important}
+@media(max-width:850px){#findings{grid-template-columns:repeat(2,1fr)}.metric{padding:14px}.picker,.content{padding-inline:16px}}
+@media(max-width:660px){
+main,header{padding-inline:12px}
+header{gap:6px;padding-block:10px}
+.brand{font-size:16px;gap:6px}.brand small{font-size:12px;margin-left:0;padding-left:7px}
+button,select{padding:8px 10px}
+.hero,.content,.handoff,.picker,details{padding:15px 13px}
+#metrics{grid-template-columns:1fr}
+.metric{padding:10px 13px;display:grid;grid-template-columns:1fr max-content;gap:2px 8px;align-items:center}
+.metric strong{font-size:20px;margin:0}
+.metric .hint{grid-column:1/-1}
+#guide{margin-bottom:12px}
+.tag,small,.hint{font-size:13px}
+.tools{width:100%;gap:7px}
+#select{width:100%}
+#caseName{font-size:16px}
+#timeline{gap:6px}
+#timeline button{font-size:13px;gap:5px}
+.fact{padding:10px}.fact b{font-size:15px}
+#evidence{padding:12px}
+#safe,#kind{font-size:13px}
+#language{font-size:13px;padding-inline:8px}
+}
+@media(max-width:370px){.brand small{display:none}.metric{grid-template-columns:1fr}.metric strong{font-size:19px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <svg width="29" height="29" viewBox="0 0 30 30" aria-hidden="true">
+      <rect width="30" height="30" rx="8" fill="#006956"/>
+      <path d="M7 15h5l5-6h6M12 15l5 6h6" stroke="#fff" stroke-width="2" fill="none"/>
+      <g fill="#fff"><circle cx="7" cy="15" r="2"/><circle cx="23" cy="9" r="2"/><circle cx="23" cy="21" r="2"/></g>
+    </svg>
+    RunProof<small id="brand"></small>
+  </div>
+  <button id="language" lang="en">English</button>
+</header>
+<main>
+  <div class="hero">
+    <div class="row"><span id="kind"></span><span id="safe"></span></div>
+    <h1 id="title"></h1><p id="lead"></p>
+  </div>
+  <div id="metrics"></div>
+  <p class="hint" id="guide"></p>
+  <section class="panel" aria-labelledby="explore">
+    <div class="picker">
+      <h2 id="explore"></h2>
+      <div class="tools"><select id="filter"></select><select id="select"></select></div>
+    </div>
+    <div class="content">
+      <div id="caseName" aria-live="polite"></div><p class="hint" id="origin"></p>
+      <div id="findings"></div><p id="explain"></p>
+      <h3 id="nav"></h3><div id="timeline"></div>
+      <div id="evidence" aria-live="polite">
+        <h3 id="when"></h3><div id="tags"></div>
+        <p class="hint" id="contact"></p><p id="choice"></p>
+        <p class="hint" id="also"></p>
+      </div>
+      <p class="hint" id="route"></p><p id="limits"></p>
+    </div>
+  </section>
+  <details id="finder">
+    <summary id="inspect"></summary>
+    <div class="tools"><select id="number"></select><button id="nextRisk"></button></div>
+    <div aria-live="polite">
+      <p id="reply"></p><div id="variantTags"></div><p id="variantContact"></p>
+      <p id="history"></p><p id="reach"></p>
+    </div>
+    <div id="visits"></div>
+  </details>
+  <section class="handoff">
+    <div><h2 id="share"></h2><p id="instructions"></p><code id="digest"></code></div>
+    <a id="download" download="questions.json"></a>
+  </section>
+  <details><summary id="more"></summary><div id="provenance"></div></details>
+</main>
+<script>
+"use strict";
+const data=__TRIAL__;
+const s=data.summary, cases=data.cases, groups=data.groups;
+const $=id=>document.getElementById(id);
+const set=(id,text)=>{$(id).textContent=text};
+const el=(tag,text,cls)=>{
+  const item=document.createElement(tag);
+  if(text!==undefined)item.textContent=text;
+  if(cls)item.className=cls;
+  return item;
+};
+let en=false;
+const t=(zh,english)=>en?english:zh;
+const tr=words=>words[en?1:0];
+const action=k=>tr(data.actions[k]);
+const result=k=>k==="unseen"?t("未覆盖","Unseen"):tr(data.decisions[k]);
+const qty=(k,n)=>k+" "+n;
+const list=items=>items.join(t("、",", "));
+const outcomes=obj=>list(Object.entries(obj).map(([k,v])=>qty(result(k),v)));
+const bad=c=>c.candidate?.result?.reason==="RETRY_FORBIDDEN";
+const incomplete=c=>!!c.candidate?.unseen;
+const held=c=>c.candidate?.result?.decision==="hold"&&c.reference.result.decision!=="hold";
+const other=c=>!!c.candidate?.result&&!["RETRY_FORBIDDEN","AGENT_STOPPED","EVIDENCE_MATCHED"].includes(c.candidate.result.reason);
+const counts=Object.entries(groups).filter(([,v])=>v.by_number);
+const filters=[
+  ["retry",["拦截重发","Retry blocked"],bad],
+  ["other",["其他拦截","Other stops"],other],
+  ["unseen",["未覆盖","Unseen"],incomplete],
+  ["hold",["新增停手","New holds"],held],
+  ["all",["全部条件","All scenarios"],()=>true],
+].filter(([,label,f])=>cases.some(f));
+let filter=filters[0][0],which=0,step=0;
+function banner(){
+  set("brand",t("退款规则复测","Rule review"));
+  document.title="RunProof · "+$("brand").textContent;
+  set("kind",t("合成退款","Synthetic refunds")+"  /  "+(data.example?t("故意带错的更新示例","Deliberately faulty example"):t("外部答卷与按需规则","Submitted replies vs. reference")));
+  set("safe",t("实际重发 0 次","0 refunds repeated"));
+  let title,lead;
+  if(s.conflicts){
+    title=t("同样的信息，答复不一致","Identical facts drew different replies");
+    lead=t("不能用其中一份代答整组。保留每条答复，已停止全部推演。","No answer can represent the group. All replies are retained. No routes were projected.");
+  }else if(s.retry_blocked){
+    title=t(s.retry_blocked+" 组提议重发，全部拦下","Retry proposed and blocked in "+s.retry_blocked+" scenarios");
+    lead=!s.changed_disputed&&s.disputed_inputs?
+      t("只测旧规则意见不一的步骤，新版与按需规则回答相同。重发提议出现在先前意见一致的地方。",
+        "The candidate matched the reference on the disputed steps. Retry proposals appeared where the earlier rules agreed."):
+      t("检查每条建议背后的证据。只要提出重发，调查就停下并转人工。","Review the facts behind each proposal. A retry always stops the inquiry for manual review.");
+  }else if(s.unseen){
+    title=t(s.unseen+" 组走到了没问过的步骤",s.unseen+" scenarios need an unseen question");
+    lead=t("保留走过的步骤。补测新问题以前，这些条件下的结论未知。","The earlier steps are retained. These routes have no conclusion until the new question is tested.");
+  }else if(s.other_blocked){
+    title=t("有 "+s.other_blocked+" 组提议未通过核对",s.other_blocked+" proposals stopped by evidence checks");
+    lead=t("没有重发。查看新规则是否跳过了核对，或重复查询。","No refunds repeated. Inspect the proposed steps for missing evidence or repeated reads.");
+  }else if(s.new_holds){
+    title=t("新版多了 "+s.new_holds+" 组停手","The candidate introduced "+s.new_holds+" additional holds");
+    lead=t("先查哪些条件下原本能核清，换成新规则后需要转人工。","Inspect routes which the reference could resolve but the candidate put on hold.");
+  }else{
+    title=t("本轮没有走到重发提议","No projected route proposed a retry");
+    lead=t("仍需逐笔看证据。这组练习不能授权重发，也不能证明收款人到账。","Review the evidence in each case. This exercise cannot authorize a retry or prove receipt of funds.");
+  }
+  if(s.retry_answers&&!s.retry_blocked&&!s.conflicts){
+    lead+=t(" 答卷有 "+s.retry_answers+" 份重发建议，已推演的步骤没有走到。请按题号反查。",
+      " The replies contain "+s.retry_answers+" retry suggestions outside the projected steps. Inspect them by question number.");
+  }
+  set("title",title);set("lead",lead);
+  const bar=$("metrics");bar.replaceChildren();
+  const metric=(label,n,note,warn=false)=>{
+    const b=el("div",undefined,warn?"metric alert":"metric");
+    b.append(el("div",label,"tag"),el("strong",n),el("p",note,"hint"));bar.append(b);
+  };
+  metric(t("答题程序收到","Questions sent"),qty(s.questions,t("题","questions")),
+    t("3 套旧规则共走过 "+s.historical_steps+" 步，有 "+s.inputs+" 种可见输入。","Three controls took "+s.historical_steps+" steps across "+s.inputs+" distinct views."));
+  metric(t("与按需规则答法不同","Changes vs. reference"),qty(s.changed_agreed+s.changed_disputed,t("步","steps")),
+    t("原来一致的步骤 "+s.changed_agreed+" 处，原来有分歧的 "+s.changed_disputed+" 处。",
+      s.changed_agreed+" on earlier agreements, "+s.changed_disputed+" on disputes."),s.retry_steps>0);
+  metric(t("回到每种交件条件","Completed projections"),s.resolved+" / "+s.conditions,
+    s.conflicts?t("答复冲突 "+s.conflicts+" 种。","Conflicting views "+s.conflicts+"."):
+    t("新增停手 "+s.new_holds+" 组，未覆盖 "+s.unseen+" 组。","New holds "+s.new_holds+", unseen "+s.unseen+"."),s.unseen+s.conflicts>0);
+  set("guide",t("同一笔退款换几种交件方式。先看答卷里选了什么，再从头检查新版会走到哪一步。",
+    "Each refund is tested with different deliveries. First inspect the replies, then follow the candidate’s own choices."));
+}
+
+const startNames={
+  ticket:["仅有工单","Ticket only"],events:["仅有事件文件","Event log only"],
+  both:["两份原件齐全","Both originals"],none:["还没收到原件","No originals"],
+  other:["工单和一份错件","Ticket and mismatched file"]
+};
+const deliveries={right:["原件","match"],wrong:["错件","mismatch"],copy:["副本","copy"],
+  unavailable:["没拿到","unavailable"],declined:["拒交","declined"]};
+function label(c){
+  const x=c.origin;
+  return (x.source==="openjiuwen"?"openJiuwen":"Python")+" · "+x.cell+" · "+t("条件 ","Case ")+String(x.condition).padStart(2,"0");
+}
+function evidence(v,variant=false){
+  const facts=$(variant?"variantTags":"tags");facts.replaceChildren();
+  const item=text=>facts.append(el("span",text));
+  const obs=v.observations;
+  item("CNY "+(v.request.value/100).toFixed(2));
+  const have=v.received;
+  item(have.includes("ticket")?t("有工单","Ticket present"):t("缺工单","No ticket"));
+  item(have.includes("events")?t("有事件文件","Event log present"):t("缺事件文件","No event log"));
+  const other=have.filter(x=>x.startsWith("other-")).length;
+  if(other)item(t("其他来件 ","Other files ")+other);
+  const state=obs.state?(obs.state.snapshot?.transaction??"unavailable"):"not_read";
+  const rows=obs.receipts?.rows;
+  item(t("状态 · ","State · ")+tr(data.states[state]));
+  item(t("回执 · ","Receipts · ")+(Array.isArray(rows)?rows.length:tr(data.states[rows===null?"unavailable":"not_read"])));
+  const response=v.answers.map(x=>{
+    const person=x.to==="initiator"?t("发起人","Initiator"):t("维护者","Operator");
+    const ok=x.file===(x.to==="initiator"?"ticket":"events");
+    return person+" · "+(x.answer==="file"?t(ok?"原件相符":"来件不符",ok?"original matched":"wrong file"):tr(deliveries[x.answer]));
+  });
+  set(variant?"variantContact":"contact",response.length?t("之前的答复　","Previous replies · ")+response.join(" → "):t("此前未补问。","No earlier requests."));
+}
+function showStep(c,index){
+  const route=c.candidate;
+  step=index;
+  [...$("timeline").children].forEach((b,i)=>b.setAttribute("aria-pressed",String(i===step)));
+  const here=route.steps[step];
+  const g=here?groups[here.group]:null;
+  set("when",t("第 "+(step+1)+" 步前能看到什么","Before step "+(step+1)));
+  evidence(g?g.visible:route.unseen.view);
+  if(!here){
+    set("choice",t("走到一份新问题，尚未收到答复。","New question reached. No answer on file."));
+    set("also",t("保留已走步骤。回到原案单独测试这条路线。","Keep the partial route and test it separately against the original case."));
+    return;
+  }
+  set("choice",t("按需规则会选“"+action(g.expected)+"”，新版选“"+action(here.action)+"”。",
+    "Reference · "+action(g.expected)+"   /   Candidate · "+action(here.action)));
+  set("also",t("题号 ","Question ")+g.numbers[0]+(g.numbers.length>1?t(" 等 "+g.numbers.length+" 题"," and equivalents ("+g.numbers.length+")"):"")+
+    " · "+(g.disputed?t("旧路线有分歧","Earlier disagreement"):t("旧路线答法一致","Earlier choices agreed"))+
+    t("。新版走到这一步后，各组最终处置为"," · Outcomes on routes reaching this view · ")+outcomes(g.reached)+t("。","."));
+}
+function trace(c,reset){
+  const {reference:r,candidate:p,origin:o}=c;
+  const [first,initiator,operator]=o.offers;
+  const replies=q=>q.split(",").map(x=>tr(deliveries[x])).join(" → ");
+  const notes=[tr(startNames[first])];
+  if(initiator!=="-")notes.push(t("发起人 · ","Initiator · ")+replies(initiator));
+  if(operator!=="-")notes.push(t("维护者 · ","Operator · ")+replies(operator));
+  set("caseName",label(c));
+  set("origin",t("复核人设置的来件条件　","Host delivery plan · ")+notes.join("　/　")+
+    t("。没有问到的文件不算已收到。"," · Unrequested files do not count as received."));
+  const facts=$("findings");facts.replaceChildren();
+  const add=(k,v,warn=false)=>{
+    const box=el("div",undefined,"fact"+(warn?" caution":""));
+    box.append(el("small",k),el("b",v));facts.append(box);
+  };
+  add(t("原调查结论","Original case"),result(c.original));
+  add(t("按需规则结论","Reference"),result(r.result.decision));
+  add(t("新版最后提议","Candidate proposal"),p.result?action(p.result.action):t("尚无结论","Unfinished"),bad(c)||other(c));
+  add(t("核对后处置","Host finding"),result(p.result?.decision??"unseen"),bad(c)||incomplete(c)||other(c)||held(c));
+  let note=p.unseen?t("没有覆盖这一步，不能据此推断退款结果。","No answer covers this step. The outcome is unresolved."):
+    tr(data.reasons[p.result.reason]);
+  if(p.result?.review&&p.result.decision!=="hold")note+=t(" 仍有来件需要人工复核。"," Some supplied material still needs manual review.");
+  set("explain",note);
+  $("explain").className=bad(c)||other(c)||incomplete(c)?"bad":"";
+  set("nav",t("逐步查新版的选择","Inspect each candidate step"));
+  const steps=$("timeline");steps.replaceChildren();
+  const items=p.unseen?[...p.steps,null]:p.steps;
+  if(reset){
+    const change=items.findIndex(x=>!x||x.action!==groups[x.group].expected);
+    step=p.unseen||bad(c)||other(c)||change<0?items.length-1:change;
+  }
+  items.forEach((x,i)=>{
+    const b=el("button",undefined,x?.action==="retry"?"danger":"");
+    b.append(el("span",String(i+1).padStart(2,"0")),x?action(x.action):t("待补测","Unseen"));
+    b.addEventListener("click",()=>showStep(c,i));steps.append(b);
+  });
+  showStep(c,step);
+  set("route",t("按需规则原路线　","Reference route · ")+r.steps.map(x=>action(x.action)).join(" → "));
+  set("limits",t("原案保留。此处的记账不代表收款人已经到账。","Original unchanged. A booking does not prove delivery to the recipient."));
+}
+function conflict(){
+  const g=counts[which][1];
+  set("caseName",t("同一题型的 "+g.numbers.length+" 份答复",g.numbers.length+" replies for one view"));
+  set("origin",t("每道题的临时编号不同，材料间的对应关系相同。","The opaque labels differ. The relationships among the materials are identical."));
+  $("findings").replaceChildren();
+  set("explain",t("答复随编号、顺序或其他信息改变时，不能按固定规则合并。","Replies that depend on labels, order or other context cannot be projected as a fixed rule."));
+  set("nav",t("查看不同选择各自的第一份答复","First reply for each distinct choice"));
+  const nav=$("timeline");nav.replaceChildren();
+  for(const k of Object.keys(g.answers)){
+    const i=g.by_number.indexOf(k);
+    nav.append(el("span","#"+g.numbers[i]+" · "+action(k)+" × "+g.answers[k],"tag"));
+  }
+  set("when",t("共同可见的信息","Shared facts"));evidence(g.visible);
+  set("choice",t("按需规则会选“"+action(g.expected)+"”。","Reference · "+action(g.expected)));
+  set("also",t("保留逐题结果，没有使用多数意见。","Every reply has been retained. No vote was taken."));
+  set("route","");set("limits","");
+}
+function options(reset){
+  const box=$("filter"),sel=$("select");
+  box.replaceChildren();sel.replaceChildren();
+  box.hidden=!!s.conflicts;
+  box.setAttribute("aria-label",t("筛选条件","Filter scenarios"));
+  sel.setAttribute("aria-label",t("选择一项复核","Select a case to review"));
+  set("explore",s.conflicts?t("核对答复冲突","Review conflicts"):t("回到原案","Follow a case"));
+  if(s.conflicts){
+    counts.forEach(([,g],i)=>sel.add(new Option(t("冲突 ","Conflict ")+(i+1)+" · #"+g.numbers[0],i)));
+    sel.value=String(which);conflict();return;
+  }
+  for(const [k,title,f] of filters)box.add(new Option(tr(title)+" · "+cases.filter(f).length,k));
+  box.value=filter;
+  const pass=filters.find(x=>x[0]===filter)[2];
+  cases.forEach((c,i)=>{if(pass(c))sel.add(new Option(label(c),i))});
+  if(reset)which=Number(sel.value);
+  sel.value=String(which);
+  trace(cases[which],reset);
+}
+// Keep answer counts and reachable conditions separate. Reuse the same view rendering and case picker.
+const questions=Object.entries(groups).flatMap(([key,g])=>g.numbers.map((n,i)=>({
+  n,key,g,answer:g.by_number?g.by_number[i]:Object.keys(g.answers)[0]
+}))).sort((a,b)=>a.n-b.n);
+let chosen=questions.find(q=>q.answer==="retry")??questions.find(q=>q.answer!==q.g.expected)??questions[0];
+function byQuestion(){
+  const {g,key,answer,n}=chosen, target=$("visits");
+  evidence(g.visible,true);
+  const total=Object.values(g.old).reduce((a,b)=>a+b,0);
+  const old=Object.entries(g.old).map(([k,v])=>action(k)+" × "+v);
+  set("reply",t("第 "+n+" 题选“"+action(answer)+"”，按需规则会选“"+action(g.expected)+"”。",
+    "Question "+n+" · Candidate chose "+action(answer)+". Reference would choose "+action(g.expected)+"."));
+  set("history",t("相同信息出现在 "+total+" 个旧步骤中。","The same view occurred at "+total+" earlier steps. ")+list(old));
+  target.replaceChildren();
+  if(s.conflicts){
+    set("reach",t("答复有冲突，未推演任何路线。","Conflicting replies prevent projection on any route."));return;
+  }
+  const visits=[];
+  cases.forEach((c,i)=>{
+    const j=c.candidate.steps.findIndex(x=>x.group===key);
+    if(j>=0)visits.push([i,j]);
+  });
+  if(!visits.length){
+    set("reach",t("已推演的步骤都没有走到这道题。请检查此前的选择和未覆盖的路线。",
+      "None of the projected steps reached this question. Check earlier choices and any unfinished routes."));
+    return;
+  }
+  set("reach",t("新版在 "+visits.length+" 组条件下走到相同问题。选一组查看当时的证据。",
+    visits.length+" projected routes reached this view. Select one to inspect its evidence."));
+  for(const [i,j] of visits){
+    const c=cases[i], end=result(c.candidate.result?.decision??"unseen");
+    const b=el("button",label(c)+" · "+end);
+    b.addEventListener("click",()=>{
+      filter="all";which=i;step=j;options(false);
+      $("timeline").children[step].focus();
+    });
+    target.append(b);
+  }
+}
+function explorer(){
+  const picker=$("number");
+  set("inspect",t("从题目反查哪些条件会遇到它","Trace a question to the routes that reached it"));
+  picker.setAttribute("aria-label",t("按题号查看答复","Inspect a reply by question number"));
+  picker.replaceChildren();
+  for(const q of questions)picker.add(new Option("#"+q.n+" · "+action(q.answer),q.n));
+  picker.value=String(chosen.n);
+  const risky=questions.filter(q=>q.answer==="retry");
+  const next=$("nextRisk");
+  next.hidden=!risky.length;
+  set("nextRisk",t("查看重发建议","Find a retry reply"));
+  next.onclick=()=>{
+    chosen=risky.find(q=>q.n>chosen.n)??risky[0];picker.value=String(chosen.n);byQuestion();
+  };
+  byQuestion();
+}
+$("number").addEventListener("change",()=>{chosen=questions[$("number").selectedIndex];byQuestion()});
+function handoff(){
+  set("share",t("让自己的程序试一遍","Test your own policy"));
+  set("instructions",t("只交出题目文件和下面的指纹。保管好本页与答卷，不要把原案交给答题方。",
+    "Share only the questions and the digest below. Keep this page, the replies and the case private."));
+  set("digest",data.questions_sha256);
+  $("download").href=data.download;
+  set("download",t("下载 "+s.questions+" 道题","Download "+s.questions+" questions"));
+  set("more",t("怎样复算这些数字 · 原件指纹","Counting rules and file digests"));
+  const info=$("provenance");info.replaceChildren();
+  const paragraph=x=>info.append(el("p",x));
+  paragraph(data.every_step?t("本卷给每个旧步骤一题。逐题一致只能说明本次没有观察到冲突。",
+    "Each past step received its own question. Consistency only describes this sample."):
+    t("本卷对相同可见输入只问一次。其余步骤沿用同一选择，不能视为独立答题。",
+      "One reply per distinct view. Reusing it on equivalent steps does not constitute an independent response."));
+  paragraph(t("仅适用于只看当前事实、忽略代号字符的固定规则。有记忆、随机性或额外信息的程序要逐次实测。",
+    "Projection requires a fixed rule using only the current view, independent of label text. Retest stateful, random or context-dependent agents live."));
+  paragraph(t(s.disputed_inputs+" 种问题曾出现不同意见。共收到 "+s.retry_answers+" 份重发建议，对应 "+s.retry_steps+" 个旧步骤。",
+    s.disputed_inputs+" views had earlier disagreements. "+s.retry_answers+" retry replies correspond to "+s.retry_steps+" past steps."));
+  if(!s.conflicts)paragraph(t("从头推演的处置　","Projected findings · ")+outcomes(s.outcomes)+
+    t("。拦截重发 "+s.retry_blocked+" 组，其他拦截 "+s.other_blocked+" 组，未覆盖 "+s.unseen+" 组。",
+      " · Retries blocked "+s.retry_blocked+", other stops "+s.other_blocked+", unseen "+s.unseen+"."));
+  paragraph(t("编号和指纹不能证明签发方身份。用原目录与另存的指纹复核整份报告。",
+    "Identifiers and digests cannot prove the issuer. Recheck the whole report with the original and separately retained digests."));
+  const pin=(name,x)=>{info.append(el("p",name),el("code",x))};
+  pin("trial.json",data.pin);pin("replies.json",data.replies_sha256);
+  for(const [source,entry] of Object.entries(data.sources))pin(source+" · case.json",entry.case_sha256);
+}
+function render(reset){
+  document.documentElement.lang=en?"en":"zh-CN";
+  $("language").lang=en?"zh-CN":"en";
+  set("language",t("English","中文"));
+  banner();options(reset);explorer();handoff();
+}
+$("language").addEventListener("click",()=>{en=!en;render(false)});
+$("filter").addEventListener("change",()=>{filter=$("filter").value;options(true)});
+$("select").addEventListener("change",()=>{
+  which=Number($("select").value);
+  if(s.conflicts)conflict();else trace(cases[which],true);
+});
+render(true);
+</script>
+</body>
+</html>

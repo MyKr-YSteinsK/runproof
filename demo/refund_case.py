@@ -113,6 +113,11 @@ def create(folder, original, cell, sdk):
 
 def verified_case(folder, expected, progress):
     """Return the checked investigation only after validating the entire original package."""
+    return verified_original(folder, expected, progress)[:3]
+
+
+def verified_original(folder, expected, progress):
+    """Retain the checked comparison when another operation needs all its cells."""
     folder = experiment.scope(folder)
     raw = source.raw(folder / "case.json")
     need(sha256(raw).hexdigest() == expected, "WRONG_CASE")
@@ -138,7 +143,7 @@ def verified_case(folder, expected, progress):
     page = refund_case_view.render(result, original.events, review.deliveries["missing"][0])
     need(page == source.raw(folder / "index.html"), "CASE_PAGE")
     original.recheck()
-    return folder, result, review
+    return folder, result, review, original
 
 
 def verify(args, progress):

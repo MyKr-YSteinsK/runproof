@@ -4,6 +4,8 @@
 
 ## openJiuwen 在哪里参与
 
+[用工作流复测退款程序](../../docs/project/REFUND_TRIAL.md#在同一台电脑走完收发和复核)。openJiuwen 0.1.21 在本机接收匿名题目，逐批核对输入、运行固定提议规则并交回整卷。两次分别执行 1 批和 11 批。81 题、1,407 题的答卷分别和[独立 Node 示例](examples/refund_trial.mjs)逐字节一致。复核方单独持有原案，核对每种条件下的后果。[实测范围](../../docs/project/STAGE_CLOSEOUT.md#旧规则都同意的步骤也会出错)。这是源码示例，沿用已登记工具，模型调用 0 次。
+
 [只重答分歧那一步](../../docs/project/REFUND_CONTRAST.md#只交出分歧那一问)。复核方把一份已经过 openJiuwen 工具核对的调查，分别与连续问答和逐文件作答比对。相同过程不因换了编号而产生分歧。另在固定材料、改变策略时，从 225 次不同选择中取出 11 种可见输入。独立程序只读题目，不接收旧建议。交换两边重新问，动作一致。[实测与边界](../../docs/project/STAGE_CLOSEOUT.md#只重答当时可见的那一问)。沿用原有工具和答题端，未新增平台资产。
 
 [独立程序补问](../../docs/project/REFUND_CONSULT.md)可在两次错误或延迟交件间自己选择动作。[两个程序连用的入口](examples/refund_consult_pair.mjs)只把当步问题发给答题端。答题端的[问答模块](examples/refund_consult.mjs)与[读回规则](examples/inquiry_turn.mjs)不依赖 RunProof 服务。六笔样例由 openJiuwen 实调收件和原调查工具，普通 Python 能逐步复算。[输入边界与实际结果](../../docs/project/STAGE_CLOSEOUT.md#框架工具与交接复算)。这些示例随源码提供，沿用已有插件，未新增上架项。

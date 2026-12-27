@@ -25,6 +25,8 @@ python -E -S -B -X utf8 -m demo.refund_case start
 
 要把第 2 批错件留下来，交给另一人补齐后继续核对，用[分批交接](REFUND_RELAY.md)。保留刚才的 `case` 目录和调查指纹，接手时不会再退款。
 
+要检查一版新程序会不会提议重复退款，保留同一目录与指纹，[试一次完整规则复测](REFUND_TRIAL.md#先看一笔)。只交出题目，原案留在本机。
+
 ## 用 openJiuwen 跑六格
 
 Windows x64、PowerShell 7。按[准备 openJiuwen](../项目源文件/RUNBOOK.md#准备-openjiuwen)取得普通解释器 `$py` 和锁定环境 `$sdkPy`。只准备环境时去掉 `--rehearse`。已经生成六格的，直接使用下一节。以下 PowerShell 命令都在可信源码根执行。

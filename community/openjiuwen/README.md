@@ -2,6 +2,8 @@
 
 [公开版本、问题报告与修复进度](ECOSYSTEM.md) · 两个新插件可以直接从本页下载。七个独立资产中，连接器保留两版，共八个 ZIP。
 
+**改完规则，怎么测以前没出过错的地方？** [接收整卷](../../docs/project/REFUND_TRIAL.md#把题交给另一个程序)，用[独立客户端](examples/refund_trial.mjs)的 `answer` 传入自己的固定规则。只需要三份脚本、题目及另收的指纹。也可以[交给 openJiuwen 工作流](../../docs/project/REFUND_TRIAL.md#在同一台电脑走完收发和复核)作答，再用原案检查哪些条件会走到重发建议。
+
 **自己的程序能问谁、拿到什么？** [四步接手一笔 25 元退款](../../docs/project/REFUND_CONSULT.md#用另一套程序回答)。独立回答只需要[问答示例](examples/refund_consult.mjs)和[读回判断](examples/inquiry_turn.mjs)，可换掉选动作的规则。也可[只接收两份调查出现分歧的那一道问题](../../docs/project/REFUND_CONTRAST.md#只交出分歧那一问)，无需接触原交易和原建议。[English](../../docs/project/REFUND_CONSULT.md#english)
 
 **文件同名，怎么知道是另一笔的快照？** [让自己的项目直接核对原件](EVIDENCE_HANDOVER.md)。用一条命令收三批文件，给两位保管人各存一张补件单。原件都到了，仍能看出复查清单漏掉了哪一行审批。[English quick start](EVIDENCE_HANDOVER.md#english)

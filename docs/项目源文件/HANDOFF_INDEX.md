@@ -2,6 +2,12 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 换版后重测所有已知问题
+
+[RPF-632](https://github.com/MyKr-YSteinsK/runproof/issues/521) · [从原案开始](../project/REFUND_TRIAL.md) · [重发建议会走到几次](../project/STAGE_CLOSEOUT.md#旧规则都同意的步骤也会出错) · [独立答题](../../community/openjiuwen/examples/refund_trial.mjs)
+
+本机 `.local/rpf-632/rev-1-20261227/` 下，`baseline-01/` 固定原记录，`project-02/` 比较逐步发题和归组发题。两次都从原材料推演 144 组。独立 Node 与 openJiuwen 的答卷见 `independent-01/`、`sdk-01/`。先问回执、只停手、冲突与错误提议见 `controls-02/`、`controls-03/`。按手册走三种答题方式和另一目录复核见 `guide-01/`、`transfer-01/`。核对一轮结果时使用该轮原目录、另存的原案和结果指纹。同一条件下重新发卷仍会使用新题号。
+
 ## 两次问答和单步复测
 
 [核对原案和双方材料](../project/REFUND_CONTRAST.md#核对已经收到的两份问答) · [固定交件和固定程序](../project/STAGE_CLOSEOUT.md#固定交件再固定程序)。保留双方各自的完整问答及独立指纹、交件原件、原案、对照目录和对照指纹。只给答题程序单独的问题与指纹，核对答复时另存回复和对应指纹。
