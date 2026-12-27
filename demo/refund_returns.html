@@ -1,0 +1,113 @@
+ <section class="panel" aria-labelledby="returnTitle">
+  <div class="bar"><h2 id="returnTitle"></h2><span id="returnState"></span></div>
+  <p id="returnCount" style="margin:8px 0 3px"></p>
+  <p id="returnWork" class="small"></p>
+  <div class="tabs" id="returnTasks" role="group"></div>
+  <div class="columns" id="returned" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,425px),1fr));margin-bottom:14px"></div>
+  <details id="returnProof" style="margin-bottom:0"><summary id="returnLabel"></summary><div id="returnPins"></div></details>
+ </section>
+<script>
+function returnTasks(){
+ const r=d.returns;
+ return [
+  ["listed",t("交回的差异","Listed differences"),r.findings.map(f=>f.row),
+   t("核对有差异的提议、当时可见的证据和拦截理由。","Check the proposal, the evidence available then and any block.")],
+  ["waiting",t("未交回","Awaiting return"),r.waiting,
+   t("请按此来源的清单指纹索取回传文件。这里只能看到本机原案。","Request a receipt for this source digest. Only the local case is available.")],
+  ["blocked",t("建议相符仍被拦","Agreed but blocked"),r.follow_up.blocked,
+   t("最后的建议符合对照，但操作被拦下。检查当时还缺哪一步。","The proposal agrees but was blocked. Check the missing step.")],
+  ["unavailable",t("收不齐原件","Files unavailable"),r.follow_up.unavailable,
+   t("这组交件安排无法收齐原件。向保管人补取同一笔的材料。","These deliveries cannot supply both files. Request matching originals from the custodian.")],
+  ["stopped_early",t("可收齐但提前停手","Stopped short"),r.follow_up.stopped_early,
+   t("可以收齐原件，至少一侧提前停手。核对双方最后一次索取。","Both files were obtainable. Check which request was missed.")],
+  ["unresolved",t("收齐仍未决","Still unresolved"),r.follow_up.unresolved,
+   t("两版都已收齐原件，仍不能确认交易。向业务方核对原请求，不重发。","Both have the files. Reconcile the original request with the owner. Do not retry.")],
+  ["delivery",t("回查可疑来件","Check deliveries"),r.follow_up.delivery,
+   t("结果已有依据。还要核查此前交错或重复的来件。","The outcome is supported. Inspect earlier mismatched or repeated deliveries.")]
+ ].filter(task=>task[2].length);
+}
+function returnFilters(){
+ return returnTasks().map(([id,label,numbers])=>{
+  const cases=new Set(numbers.map(n=>rows[n-1]));
+  return [id,label,r=>cases.has(r)];
+ });
+}
+function returnSource(g){
+ const box=el("article","",g.received?"":"risk"),bar=el("div","","bar");
+ const tag=g.received?t("已核对","Checked"):t("未交回","Missing");
+ bar.append(el("h3",source(g.source)+" · "+g.size+t(" 组"," routes")),el("span",tag,g.received?"tag":"tag warn"));
+ box.append(bar);
+ if(!g.received){
+  box.append(el("p",t("请补交这个来源。缺件不能记为零差异。","Request this source. Missing does not mean zero differences."),"small"));
+  return box;
+ }
+ if(!g.differences){
+  box.append(el("p",t("0 组差异。仍须检查交件和未决交易。","0 differences. Inspect deliveries and unresolved outcomes."),"small"));
+  return box;
+ }
+ const selectId="lookup-"+g.source, previous=$(selectId)?.value;
+ const pick=el("select","");pick.id=selectId;
+ const targets=[];
+ for(const f of d.returns.findings.filter(x=>x.source===g.source)){
+  for(const side of f.unsupported_replies){
+   const k=sides[side-1],step=rows[f.row-1][k].steps.length;
+   const action=f.retry_replies.includes(side)?t("重发","retry"):t("建议不同","differs");
+   pick.add(new Option("#"+f.position+" · "+who(k)+" "+action+" · "+at(step),targets.length));
+   targets.push([f.row-1,step]);
+  }
+ }
+ if(previous!==undefined)pick.value=previous;
+ const label=el("label",t("位置与提议","Position and proposal"));label.htmlFor=pick.id;
+ const jump=button(t("查这一步","Open step"),()=>{
+  const [i,n]=targets[pick.selectedIndex];
+  filter="listed";select(i);turn=n;paint();$("focus").focus();
+ });
+ const line=el("div","","picker");line.style.margin="10px 0 0";line.append(label,pick,jump);
+ box.append(el("p",t(g.differences+" 组有差异，共 "+targets.length+" 条。",g.differences+" routes, "+targets.length+" differing proposals."),"small"),line);
+ return box;
+}
+function showReturns(){
+ const r=d.returns,c=r.summary,missing=r.state==="PARTIAL";
+ set("mode",t("原案全部条件 · 合成交易","All original routes · Synthetic transactions"));
+ set("returnTitle",t("助手交回的复核结果","Returned review"));
+ set("returnState",t("已收 "+c.received+" / "+c.sources+" 份",c.received+" of "+c.sources+" received"));
+ $("returnState").className=missing?"tag warn":"tag";
+ set("returnCount",t("已收部分有 "+c.flagged+" 组建议与对照不同。其中 "+c.retry_routes+" 组提议重发，共 "+c.retry_proposals+" 条重发建议。",
+  "Received differences on "+c.flagged+" routes, including "+c.retry_proposals+" retry proposals on "+c.retry_routes+" routes."));
+ set("returnWork",t("原案需人工复核 "+c.needs_review+" 组。清单内 "+c.flagged_review+" 组，清单外 "+c.other_review+" 组，未交回部分 "+c.pending_review+" 组。",
+  c.needs_review+" need review. Listed "+c.flagged_review+", unlisted "+c.other_review+", still awaiting receipts "+c.pending_review+"."));
+ const tasks=$("returnTasks");
+ tasks.setAttribute("aria-label",t("按收件情况和复核原因筛选","Filter by return and review reason"));
+ tasks.replaceChildren(...returnTasks().map(([id,label,numbers])=>button(label+" "+numbers.length,()=>{
+  filter=id;select(numbers[0]-1);paint();$("focus").focus();
+ },id===filter)));
+ const boxes=r.groups.map(returnSource);
+ $("returned").replaceChildren(...boxes);
+ set("returnLabel",t("核对回传文件和指纹","Check receipts and digests"));
+ const proof=$("returnPins");
+ proof.replaceChildren(el("p",t("通道由交件人填写。核对内容无法证明通道或身份。","Channels are self-reported. Content checks do not establish transport or identity.")));
+ proof.append(el("p",t("本次复核","This review")),el("code",d.review_pin));
+ for(const g of r.groups){
+  proof.append(el("p",source(g.source)+t(" · 位置清单"," · Position list")),el("code",g.positions_sha256));
+  if(g.received)proof.append(el("p",g.declared_transport+" · "+t(g.pages+" 页，"+g.calls+" 次查询",g.pages+" pages, "+g.calls+" queries")),el("code",g.receipt_sha256));
+ }
+ set("positionLabel",t("本机原对照的全部位置","All local comparison positions"));
+ set("scope",t("这里按原案重算，包含尚未交回的来源。核对实际收件请看上方的助手结果。",
+   "Computed from the original cases, including any missing sources. See the returned review for actual receipts."));
+ r.groups.forEach((g,i)=>{
+  const anchor=$("groups").children[i].querySelector("h3");
+  anchor.append(el("span"," · "+(g.received?t("已核对","Checked"):t("未交回","Missing")),g.received?"":"warn"));
+ });
+}
+function showTask(){
+ const task=returnTasks().find(x=>x[2].includes(index+1));
+ const note=$("nextCheck");
+ note.hidden=!task;
+ if(task){
+  const [id,name,,action]=task;
+  const scope=id==="waiting"||id==="listed"?"":t("清单外 · ","Unlisted · ");
+  note.className="action"+(id==="listed"||id==="waiting"?" warn":"");
+  note.replaceChildren(el("b",scope+name+"　"),document.createTextNode(action));
+ }
+}
+</script>

@@ -1,5 +1,7 @@
 # RunProof 维护归档
 
+2026-12-27 · [RPF-636 一个文件交班，外部只看当前问题](https://github.com/MyKr-YSteinsK/runproof/commit/f19d4799c3070cfe3260de565e1063f4282f4626)。16 份接班记录恢复了相同的 324 份原件。原需传 184 或 195 个文件，现各用 1 个文件与单独的指纹。首次产品检查[超出 15 分钟](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52161474401)。保留全部检查和时限，将同一工作机上的 Python 和浏览器测试并行，656 秒通过。[交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/525) · [产品检查 2,031 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52164159523) · [必需 987 项，982 通过，5 允许跳过，缺 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52164159547)
+
 2026-12-27 · [RPF-635 先查退款再看原案](https://github.com/MyKr-YSteinsK/runproof/commit/641594c78b8a8a7965fb68a54839ca40d13622cb)。9 笔合成原案各换 16 种交件条件。桌面浏览器自动串行试走中英文 288 轮，24 次恢复进度，4 次错配被拒收。[交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/524) · [产品检查 2,022 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52154505503) · [必需 987 项，982 通过，5 允许跳过，缺 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52154505525)
 
 2026-12-27 · [RPF-634 同一笔退款对照两版程序](https://github.com/MyKr-YSteinsK/runproof/commit/fcb8f136b24d7badfd9fc8fcc97c7d076b4ba793)。144 组中有 24 组出现重发建议，实际重发 0 次。对照先找维护者的版本，9 组在首次分歧后才建议重发。[交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/523) · [产品检查 2,004 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52144426791) · [必需 987 项，982 通过，5 允许跳过](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52144426828)

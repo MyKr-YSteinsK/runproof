@@ -193,6 +193,14 @@ class VersionChecks:
         self.assertFalse(summary["writes_authorized"])
         for word in ("P001-", "B-follow", "B-sequence", self.anchor, str(folder), "queue:", "case:", "left.json"):
             self.assertNotIn(word, str(summary))
+        target = local / "detached.json"
+        saved = reader.save(target, folder, summary)
+        self.assertEqual(target.read_bytes(), reader.encode(summary))
+        self.assertEqual(saved["receipt_sha256"], reader.pin(target.read_bytes()))
+        self.assertNotIn(str(local), str(saved))
+        self.assertRaises(FileExistsError, reader.save, target, folder, summary)
+        self.assertRaises(ValueError, reader.save, folder / "nested.json", folder, summary)
+        self.assertEqual(target.read_bytes(), reader.encode(summary))
         (folder / "unlisted").write_bytes(b"x")
         self.assertRaises(ValueError, reader.binding, folder, pin)
 

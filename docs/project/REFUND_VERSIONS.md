@@ -52,6 +52,8 @@ python -E -S -B -X utf8 -m demo.refund_relay compare-versions --case CASE PIN --
 
 ## 只给助手查询位置
 
+需要把结果交还原案持有人时，按[保存清单和接回风险位置](REFUND_RETURNS.md)使用 `--out`。两份来源单独核对，未交回的部分单列。
+
 复核端先完成上一步。展开“从助手给出的位置回到原案”，核对来源、位置目录和指纹。每个来源单独从 1 开始，三格最多 48 组，六格最多 96 组。连接器每次最多接收 128 组，合计 144 组时必须分别查完。换来源或换一版记录，要重新打开清单。
 
 **在复核方的机器上操作。** 从可信材料取一个完整的 `positions-1` 或 `positions-2` 目录，另取[查询示例](../../community/openjiuwen/examples/review_positions.py)和[重试风险连接器 1.0.1 原包](../../community/openjiuwen/packages/runproof-retry-review-1.0.1.zip)。这两个文件和目录可放在单独的工作目录，脚本不依赖其余 RunProof 源码。用刚才核对过的清单指纹替换 `POSITIONS_PIN`。不需要解压。
@@ -78,4 +80,4 @@ Keep the entire synthetic case and its independently saved digest. Run the first
 
 Use `--left FOLDER PIN --right FOLDER PIN` for two existing trials or follow-ups with the same sources and delivery conditions. Compare the first split with the retry step. To recheck elsewhere, copy the whole comparison and original cases, obtain their digests separately and use `--check COMPARISON COMPARISON_PIN`. Exit 2 means manual review, 3 means rejection.
 
-Keep all files on the host. For a complete pair, the standalone script above can follow every page and item in the pinned connector. Run it once per source. Replies 1 and 2 mean left and right. An empty queue means the final advice agrees with the reference. Inspect early guesses, blocked actions and file quality separately. The exercise establishes neither identity nor permission to act.
+Keep all files on the host. For a complete pair, the standalone script above can follow every page and item in the pinned connector. Run it once per source. Replies 1 and 2 mean left and right. An empty queue means the final advice agrees with the reference. Inspect early guesses, blocked actions and file quality separately. The exercise establishes neither identity nor permission to act. [Return the checked positions](REFUND_RETURNS.md#english) to the owner to find unlisted cases that still need review.

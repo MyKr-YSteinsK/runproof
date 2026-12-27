@@ -65,7 +65,8 @@ def destination(path, inputs):
         need(not any(os.path.lexists(folder / name) for name in (
             "case.json", "collection.json", "relay.json", "reply.json", "report.json", "manifest.json",
             "register.json", "pyvenv.cfg", "audit.json", "private.json", "consult.json", "contrast.json",
-            "trial.json", "supplement.json", "versions.json", "positions.json", "walk.json", "transfer.json")), "INSIDE_EVIDENCE")
+            "trial.json", "supplement.json", "versions.json", "positions.json", "walk.json", "transfer.json",
+            "review.json")), "INSIDE_EVIDENCE")
     return where
 
 

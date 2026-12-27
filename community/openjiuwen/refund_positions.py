@@ -66,3 +66,90 @@ def build(report):
         total += len(entries)
     need(total == len(report["rows"]), "POSITIONS_UNMAPPED")
     return queues, data
+
+
+def match(report, receipts):
+    """Treat each returned file as bytes, never as instructions or a list of paths to follow.
+
+    The host already knows the complete transcript for every source. Wire format is the same
+    as the standalone example. Allow the single line ending of older redirected stdout.
+    """
+    need(report["state"] == "COMPLETE", "NO_COMPLETE_QUEUE")
+    queues = report["queues"]
+    need(type(queues) is list and 1 <= len(queues) <= 2, "QUEUE_COUNT")
+    need(1 <= len(receipts) <= len(queues), "RECEIPT_COUNT")
+    expected = {}
+    for number, queue in enumerate(queues, 1):
+        for transport in viewer.TRANSPORTS:
+            body = viewer.encode(viewer.result(queue["positions_sha256"], queue, transport))
+            need(body not in expected, "DUPLICATE_QUEUE")
+            expected[body] = number, transport
+    seen = {}
+    for raw in receipts:
+        need(0 < len(raw) <= viewer.LIMIT, "RECEIPT_SIZE")
+        body = raw[:-2] if raw.endswith(b"\r\n") else raw.removesuffix(b"\n")
+        need(body in expected, "UNMATCHED_RECEIPT")
+        number, transport = expected[body]
+        need(number not in seen, "DUPLICATE_RECEIPT")
+        seen[number] = transport, raw
+    return seen
+
+
+def _follow_up(row):
+    if row["other_blocked"]:
+        return "blocked"
+    if not row["control"]["complete"]:
+        return "unavailable"
+    if not all(row[k]["complete"] for k in SIDES):
+        return "stopped_early"
+    if row["control"]["decision"] == "hold":
+        return "unresolved"
+    return "delivery"
+
+
+def receive(report, receipts):
+    """Map verified positions to original routes. A missing reply never counts as an empty queue."""
+    seen = match(report, receipts)
+    groups, copies, findings = [], {}, []
+    tasks = {key: [] for key in ("blocked", "unavailable", "stopped_early", "unresolved", "delivery")}
+    waiting, pending_review, flagged_review = [], [], []
+    for number, queue in enumerate(report["queues"], 1):
+        section = {k: queue[k] for k in ("source", "positions_sha256", "size")}
+        groups.append(section)
+        section["received"] = number in seen
+        if number not in seen:
+            waiting.extend(queue["rows"])
+        else:
+            transport, raw = seen[number]
+            copies[f"receipt-{number}.json"] = raw
+            section.update(declared_transport=transport, receipt_sha256=viewer.pin(raw),
+                           differences=len(queue["items"]), calls=queue["calls"], pages=queue["pages"])
+        items = {item["position"]: item for item in queue["items"]}
+        for position, n in enumerate(queue["rows"], 1):
+            row = report["rows"][n - 1]
+            review = any(row[k]["result"]["review"] for k in SIDES)
+            if number not in seen:
+                if review:
+                    pending_review.append(n)
+            elif position in items:
+                if review:
+                    flagged_review.append(n)
+                findings.append({**items[position], "row": n, "source": queue["source"],
+                                 "first_change": row["first_change"], "later_retry": row["later_retry"],
+                                 "retry_at": {k: row[k]["retry_at"] for k in row["retry"]}})
+            elif review:
+                tasks[_follow_up(row)].append(n)
+    outside = sum(map(len, tasks.values()))
+    need(len(flagged_review) + outside + len(pending_review) == report["summary"]["needs_review"], "REVIEW_COUNTS")
+    summary = {"received": len(seen), "sources": len(groups), "pending": len(waiting),
+               "pending_review": len(pending_review), "needs_review": report["summary"]["needs_review"],
+               "flagged": len(findings), "flagged_review": len(flagged_review), "other_review": outside,
+               "unsupported_advice": sum(len(f["unsupported_replies"]) for f in findings),
+               "retry_routes": sum(bool(f["retry_replies"]) for f in findings),
+               "retry_proposals": sum(len(f["retry_replies"]) for f in findings),
+               "later_retry": sum(f["later_retry"] for f in findings)}
+    return {"schema": "runproof-refund-position-review/v1", "versions_sha256": digest(report),
+            "state": "PARTIAL" if waiting else "RECEIVED", "groups": groups, "findings": findings,
+            "waiting": waiting, "pending_review": pending_review, "flagged_review": flagged_review,
+            "follow_up": tasks, "summary": summary, "synthetic": True, "issuer_verified": False,
+            "transport_verified": False, "writes_authorized": False, "refund_attempts": 0, "provider_requests": 0}, copies

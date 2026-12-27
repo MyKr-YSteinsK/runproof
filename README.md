@@ -18,7 +18,7 @@ This creates three synthetic refunds. One round is enough. [Save your route, res
 
 **Can another agent decide whom to ask without seeing the answer?** [Run a second program on the same case](docs/project/REFUND_CONSULT.md#english). It asks for the event log twice, then stops when the original state is unavailable. Download each question or replay the full exchange with ordinary Python. [Compare the two choices at step 2](docs/project/REFUND_CONTRAST.md#english) and ask a fresh program without showing it the earlier answers.
 
-**Would a second agent retry the same refund?** [Compare two versions side by side](docs/project/REFUND_VERSIONS.md#english). Both gave identical answers on the original test. On a new question, one checks the transaction state and the other proposes a retry. Open either step to see the evidence each had.
+**Would a second agent retry the same refund?** [Compare two versions side by side](docs/project/REFUND_VERSIONS.md#english). Both gave identical answers on the original test. On a new question, one checks the transaction state and the other proposes a retry. Open either step to see the evidence each had. [Return the reviewer’s findings](docs/project/REFUND_RETURNS.md#english) to the case owner. In one comparison, every final suggestion agreed with the reference, yet 120 of 144 routes still required review.
 
 **Would an update introduce a retry where earlier agents agreed?** [Test a rule change](docs/project/REFUND_TRIAL.md#english) on the original case. Give a second program the questions alone. Trace each retry suggestion to the cases that would reach it, including a [handoff](docs/project/REFUND_RELAY.md) that starts with the wrong file.
 

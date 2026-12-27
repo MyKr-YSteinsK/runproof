@@ -120,7 +120,7 @@ footer{margin:12px 0 32px;color:var(--muted);font-size:14px}
    <h1 id="title"></h1><p id="intro"></p>
   </div>
   <div id="stats"></div>
- </header>
+ </header>__RETURN_PANEL__
  <section class="panel">
   <div class="bar"><h2 id="review"></h2><span id="where"></span></div>
   <div id="tabs" class="tabs" role="group"></div>
@@ -132,7 +132,7 @@ footer{margin:12px 0 32px;color:var(--muted);font-size:14px}
   <details id="condition"><summary id="delivery"></summary><p id="offers"></p></details>
  </section>
  <section class="panel" aria-live="polite">
-  <h2 id="focus" tabindex="-1"></h2>
+  <h2 id="focus" tabindex="-1"></h2>__RETURN_HINT__
   <p id="interpret"></p>
   <div id="jump"></div>
   <p class="small" id="position"></p>
@@ -167,7 +167,7 @@ const source=k=>k==="reference"?t("三格","Trio"):t("六格","Six");
 const place=row=>source(row.origin.source)+" / "+row.origin.cell+" · "+t("条件 ","case ")+row.origin.condition;
 const at=n=>t("第 "+n+" 步","Step "+n);
 const list=()=>{
- const opts=[
+ const opts=[__RETURN_FILTERS__
   ["retry",t("有重发建议","Retry proposed"),r=>r.retry.length],
   ["late",t("先分歧，后重发","Retry after a split"),r=>r.later_retry],
   ["block",t("其他拦截","Other blocks"),r=>r.other_blocked.length],
@@ -234,7 +234,7 @@ function picker(){
  set("where",(spot+1)+" / "+group.length);
  set("choose",t("原案与条件","Original and case"));
  $("tabs").setAttribute("aria-label",t("筛选来件条件","Filter routes"));
- $("tabs").replaceChildren(...list().map(([id,title,items],j)=>button(title+" "+items.length,()=>{
+ $("tabs").replaceChildren(...list()__RETURN_BASE__.map(([id,title,items],j)=>button(title+" "+items.length,()=>{
    filter=id;select(items[0]);paint();$("tabs").children[j].focus();
  },id===filter)));
  $("route").replaceChildren(...group.map(i=>new Option(place(rows[i]),i)));
@@ -255,7 +255,7 @@ function picker(){
  const show=offer=>offer.split(",").map(k=>names[k]).join(" → ");
  set("offers",t("起始材料 · ","Initial files · ")+names[start]+t("　 / 　发起人答复 · ","  /  Initiator · ")+show(initiator)+
   t("　 / 　维护者答复 · ","  /  Operator · ")+show(operator)+t("。答题时只能看到已收到的内容。",". Only deliveries so far are visible to the participant."));
- set("origin",t("原案","Original")+" · "+dec(r.original)+"　 / 　"+scope+t("，对照处置为"," · Reference outcome ")+dec(r.control.decision));
+ set("origin",t("原案","Original")+" · "+dec(r.original)+"　 / 　"+scope+t("，对照处置为"," · Reference outcome ")+dec(r.control.decision));__RETURN_DRAW__
 }
 function chooseStep(n){
  turn=n;detail();
@@ -422,7 +422,7 @@ function proof(){
  set("boundary",t("合成条件会复用同一笔退款。只复核固定规则下的选择，不能靠文件指纹确认答题者身份。没有发起退款，不授予操作或发布权限。",
  "Synthetic conditions can reuse the same refund. Fixed-rule comparison only. Digests do not identify the participants. No refund or authorization."));
 }
-function paint(){header();picker();detail();queue();proof()}
+function paint(){header();picker();detail();queue();proof()__RETURN_READY__}
 $("route").onchange=()=>{select(Number($("route").value));picker();detail()};
 function move(delta){
  const options=item(), next=options[options.indexOf(index)+delta];

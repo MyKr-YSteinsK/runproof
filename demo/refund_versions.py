@@ -47,17 +47,19 @@ def _side(args, pair, host=None, rule=None):
     return engine.Side.checked(initial, paper, session), data
 
 
-def _checked_inputs(pair):
+def _checked_inputs(pair, precheck):
     folder = files.directory(pair[0])
     raw = files.read(folder / "versions.json", LIMIT)
     need(sha256(raw).hexdigest() == pair[1], "WRONG_COMPARISON")
     report = trial.read_json(raw)
     need(report["schema"] == engine.SCHEMA, "COMPARISON_FORMAT")
+    if precheck:
+        precheck(report)  # Only reject early. Acceptance always requires a full replay below.
     # Only fixed names, never an incoming filename or absolute path.
     return [(folder / k, report["sides"][k]["sha256"]) for k in engine.SIDES]
 
 
-def _verify(root, data):
+def verify_tree(root, data):
     """Check the entire bounded tree, including both independently usable records."""
     directories = {"": set()}
     for name in data:
@@ -93,33 +95,37 @@ def _assemble(args, pairs):
     output["index.html"] = view.render(report, sides)
     output["versions.json"] = canonical(report)
     need(len(output["index.html"]) <= 2 * LIMIT and len(output["versions.json"]) <= LIMIT, "COMPARISON_LIMIT")
-    return report, output, original
+    return report, output, original, sides
 
 
-def execute(args):
+def reconstruct(args, *, precheck=None):
+    """Create or verify a comparison, with a final check the recipient can repeat before saving."""
     need(1 <= len(args.case) <= 2 and len({p for _, p in args.case}) == len(args.case), "UNIQUE_SOURCES")
     need(bool(args.left) == bool(args.right), "NEED_BOTH_VERSIONS")
     need(args.practice or not (args.full or args.every_step), "USE_TRIAL_SCOPE")
     need(not (args.check and args.out), "NO_OUTPUT_ON_CHECK")
     for pair in [*args.case, args.left, args.right, args.check]:
         need(not pair or PIN.fullmatch(pair[1]), "CHECK_DIGEST")
-    pairs = _checked_inputs(args.check) if args.check else [args.left, args.right]
+    pairs = _checked_inputs(args.check, precheck) if args.check else [args.left, args.right]
     sources = [p[0] for p in [*args.case, *pairs] if p]
     dest = files.directory(args.check[0]) if args.check else files.destination(args.out, sources)
     before = [files.case_files(p) for p in args.case]
     with ledger.verified_batch(fresh=args.fresh_tools) as tools:
-        report, output, originals = _assemble(args, pairs)
+        report, output, originals, sides = _assemble(args, pairs)
 
     def unchanged():
         need([files.case_files(p) for p in args.case] == before, "SOURCE_CHANGED")
-        for pair, data in zip(pairs, originals, strict=True):
-            if pair:
-                _verify(files.directory(pair[0]), data)
+        if args.check:
+            verify_tree(dest, output)
+        else:
+            for pair, data in zip(pairs, originals, strict=True):
+                if pair:
+                    verify_tree(files.directory(pair[0]), data)
 
-    unchanged()
     if args.check:
         need(digest(report) == args.check[1], "COMPARISON_MISMATCH")
     else:
+        unchanged()
         dest.mkdir()
         # Recheck all inputs before creating the final receipt. Incomplete output is not a handoff.
         for name, raw in output.items():
@@ -128,8 +134,13 @@ def execute(args):
                 io.write_new(dest / name, raw)
         unchanged()
         io.write_new(dest / "versions.json", output["versions.json"])
-    _verify(dest, output)
+        verify_tree(dest, output)
     unchanged()
+    return dest, report, output, sides, tools, unchanged
+
+
+def execute(args):
+    dest, report, _, _, tools, _ = reconstruct(args)
     return {**BOUNDARY, "status": "VERSIONS_VERIFIED" if args.check else "VERSIONS_SAVED",
             "recomputed": bool(args.check), "folder": str(dest), "html": str(dest / "index.html"),
             "versions_sha256": digest(report), "tools": tools, "review": True,

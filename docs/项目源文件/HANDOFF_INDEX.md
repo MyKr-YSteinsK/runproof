@@ -2,6 +2,14 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 复核助手交回的位置
+
+[RPF-637](https://github.com/MyKr-YSteinsK/runproof/issues/526) · [只给五份查询材料](../project/REFUND_RETURNS.md#单独查一个来源) · [按来源接回](../project/REFUND_RETURNS.md#收件后找原步骤) · [接班人独立复算](../project/REFUND_RETURNS.md#换目录再查)
+
+先保留原案、两版对照、位置清单和独立指纹。查询端保存原始回传文件和另传的 `receipt_sha256`。每个来源分别编号，收到一份只能确认那一份。接收人保留整个复核目录，另存 `review_sha256`。从同版本可信代码核对后再打开复核页。仅有页面、位置或汇总数字不能证明材料相符。
+
+本机 `.local/rpf-637/rev-1-20261227/` 下，`before-01` 保留两批位置相同的对照。查原包和对应通道看 `reader-03` 与 `reader-04`，Windows 日志占用的失败看 `reader-01`、`reader-02`，恢复看 `reader-05`。`routes-02` 和 `short-02` 逐条检查原案、双方建议和清单外的处置。`controls-01` 记录 37 个拒收。`host-01` 使用上轮两份原始输出，`receiver-01` 在新目录重算并检查错件。`guide-02` 对照手册。交付源码与独立核验结果见 `delivery.json`。
+
 ## 一个文件交班
 
 [RPF-636](https://github.com/MyKr-YSteinsK/runproof/issues/525) · [新目录接手](../project/REFUND_TRANSFER.md) · [同一场只传进度](../project/REFUND_TRANSFER.md#只传后续进度) · [请另一套程序只看一问](../project/REFUND_TRANSFER.md#只请外部程序看当前一步)

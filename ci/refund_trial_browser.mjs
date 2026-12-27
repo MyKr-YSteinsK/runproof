@@ -205,4 +205,46 @@ export async function checkRefundVersions(t, context) {
   }
   assert.deepEqual(events.filter(e => ["ExternalRequest", "Runtime.exceptionThrown"].includes(e.method)), []);
   t.diagnostic("RPF-634 9 paired routes, 2 retry proposals blocked, queue positions traced to both sides, network 0");
+
+  const tool = join(context.root, "community", "openjiuwen");
+  const file = join(scratch, "returned.json");
+  const receipt = runRelay(2, join(tool, "examples", "review_positions.py"), join(doc.folder, queue.folder),
+    queue.positions_sha256, join(tool, "packages", "runproof-retry-review-1.0.1.zip"), "--out", file);
+  assert.equal(receipt.status, "POSITIONS_SAVED");
+  assert.equal(receipt.receipt_sha256, hash(await readFile(file)));
+  const review = runRelay(2, "-m", "ci.test_refund_case", "--continue-trial", entry.folder,
+    entry.case_sha256, "review-positions", "--versions", doc.folder, doc.versions_sha256,
+    "--receipt", file, receipt.receipt_sha256, "--out", join(scratch, "returned"));
+  assert.deepEqual([review.status, review.state, review.summary.flagged, review.summary.retry_proposals,
+    review.writes_authorized, review.transport_verified], ["REVIEW_SAVED", "RECEIVED", 2, 2, false, false]);
+  assert.equal(review.review_sha256, hash(await readFile(join(review.folder, "review.json"))));
+  await visit(pathToFileURL(review.html).href);
+  await see("#returnState", "已收 1 / 1 份");
+  await see("#returnCount", "2 组提议重发");
+  await evaluate("document.querySelector('#returned select').selectedIndex = 1");
+  await enter("#returned button");
+  assert.equal(await evaluate("document.activeElement.id"), "focus");
+  const selected = queue.items[1].position;
+  assert.equal(await evaluate("Number(document.querySelector('#route').value)"), queue.rows[selected - 1] - 1);
+  await see("#right .action", "提议重发");
+  await see("#nextCheck", "交回的差异");
+  await click("#language", "English");
+  await see("#returnWork", "unlisted " + review.summary.other_review);
+  await see("#right .action", "No receipt was visible");
+  await enter("#returnLabel");
+  await see("#returnPins", receipt.receipt_sha256);
+  await see("#returnPins", review.review_sha256);
+  assert.equal(await evaluate("document.querySelector('#right a').href"),
+    pathToFileURL(join(review.folder, "right", "index.html")).href);
+  const unlisted = await evaluate("[...document.querySelectorAll('#returnTasks button')].findIndex(b=>b.textContent.includes('Files unavailable'))");
+  assert.ok(unlisted >= 0);
+  await enter("#returnTasks button:nth-child(" + (unlisted + 1) + ")");
+  await see("#positionLabel", "All local comparison positions");
+  await see("#nextCheck", "Request matching originals");
+  for (const width of [320, 768, 1280]) {
+    await page("Emulation.setDeviceMetricsOverride", { width, height: 860, mobile: false, deviceScaleFactor: 1 });
+    assert.ok(await evaluate("document.documentElement.scrollWidth === document.documentElement.clientWidth"));
+  }
+  assert.deepEqual(events.filter(e => ["ExternalRequest", "Runtime.exceptionThrown"].includes(e.method)), []);
+  t.diagnostic("RPF-637 Returned the exact risk file, opened the retry and checked an unlisted review, network 0");
 }
