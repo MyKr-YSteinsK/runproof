@@ -769,6 +769,40 @@ class SessionReviewTests(unittest.TestCase):
             session_feedback.retest(*args, first, feedback, revised, output)
         self.assertFalse(output.exists())
 
+    def assert_readback_redacted(self, raw, keys):
+        # Opaque identifiers can contain the amount by chance. Exempt only the
+        # exact registered identifiers in their assigned slots, never free text.
+        exam = strict(raw)
+        self.assertEqual(raw, canonical(exam) + b"\n")
+        self.assertEqual([case["id"] for case in exam["cases"]], sorted(keys))
+        for case in exam["cases"]:
+            key = case.pop("id")
+            self.assertRegex(key, r"\Aq[0-9a-f]{24}\Z")
+            for index, row in enumerate(case["operations"], 1):
+                self.assertEqual(row.pop("id"), f"{key}-{index}")
+        self.assertNotRegex(canonical(exam).decode(), r"2499|2500|refunded_minor|\.json|[0-9a-f]{32}|simulated")
+
+    def test_readback_redaction_checks_registered_ids_before_scanning_business_fields(self):
+        key = "qb106f608250043ff0d4cee65"  # Actual collision from the product job.
+        keys = [key.replace("2500", "2499"), key]
+
+        def check(**fields):
+            cases = [{"id": k, "operations": [{"id": f"{k}-1"}, {"id": f"{k}-2"}]} for k in keys]
+            cases[1]["operations"][1].update(fields)
+            self.assert_readback_redacted(canonical({"cases": cases}) + b"\n", keys)
+
+        check()
+        for leak in (2500, "amount=2499", "a" * 32, "simulated", "proof.json", key):
+            with self.subTest(leak=leak), self.assertRaises(AssertionError):
+                check(note=leak)
+        with self.assertRaises(AssertionError):
+            check(refunded_minor=0)
+        with self.assertRaises(AssertionError):
+            check(id=f"{key}-1")
+        other = "q" + "a" * 24
+        with self.assertRaises(AssertionError):
+            self.assert_readback_redacted(canonical({"cases": [{"id": other, "operations": []}]}) + b"\n", [key])
+
     def readback_setup(self, *, receipts=False, config=False, holds=False):
         from ci.rpf595_exam_respondent import respond
 
@@ -787,7 +821,10 @@ class SessionReviewTests(unittest.TestCase):
         blank = (packet / "reply.json").read_bytes()
         self.assertEqual(sha256(raw).hexdigest(), receipt["exam_sha256"])
         self.assertEqual(set(p.name for p in packet.iterdir()), {"questions.json", "reply.json"})
-        self.assertNotRegex(raw.decode(), r"2499|2500|refunded_minor|\.json|[0-9a-f]{32}|simulated")
+        pin = receipt["suite_sha256"]
+        keys = ["q" + sha256(canonical([session_exam.QUESTIONS, pin.lower(), line])).hexdigest()[:24]
+                for _, line in session_suite.load_cases(exercise / "suite.json", pin)]
+        self.assert_readback_redacted(raw, keys)
         replies = []
         for rule in ("presence", "review", "all"):
             data = canonical(respond(raw, blank, rule))
