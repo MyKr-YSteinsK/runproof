@@ -5,6 +5,7 @@ from hashlib import sha256
 
 from integrations.config_center.save_handoff import SAVE_CONFLICTS
 
+from . import config_history
 from .bridge import scripted
 from .policy import ADAPTIVE, DEEPSEEK, FIXTURE, INDEXED, RULE, Inquiry, rule
 from .sources import PIN, canonical, digest, fields, need, read, read_bytes, strict, validate
@@ -102,6 +103,7 @@ def validate_origin(source, origin):
         pins = [origin["intent_sha256"]]
         if origin["snapshot_sha256"] is not None:
             pins.append(origin["snapshot_sha256"])
+        need((origin["snapshot_sha256"] is None) == (origin["reason"] == "READBACK_UNAVAILABLE"), "SAVE_REASON")
         state = source["state"]
         if state:
             expected = ("ORIGINAL_RECEIPT_AND_HISTORY_MATCH" if state["transaction"] == "committed"
@@ -123,8 +125,8 @@ def entry(source, report, previous=None, origin=None):
         if prior:
             need(origin["kind"] == "config" and origin["intent_sha256"] == prior["intent_sha256"],
                  "IMPORT_CHANGED")
-            # The projected state is absent for both a missing snapshot and a disputed one.
-            # Only the former can be resolved by simply supplying another successful readback.
+            # A later reading cannot undo an observed conflict. Other revisions
+            # still need their raw snapshots checked before a new handoff.
             need(prior["reason"] not in SAVE_CONFLICTS, "PRIOR_SAVE_CONFLICT")
     return {"source": source, "report": report, "origin": origin, "handoff": handoff(report),
             "prior_sha256": digest(previous) if previous else None,
@@ -146,9 +148,17 @@ def verify(packet):
     return packet
 
 
-def issue(source, report=None, previous=None, origin=None):
+def issue(source, report=None, previous=None, origin=None, *, originals=None):
     source = validate(deepcopy(source))
     old = deepcopy(verify(previous)["entries"]) if previous is not None else []
+    need(len(old) < MAX_EDITS, "TICKET")
+    if old and old[-1]["origin"] and old[-1]["origin"]["kind"] == "config":
+        need(old[-1]["origin"]["reason"] not in SAVE_CONFLICTS, "PRIOR_SAVE_CONFLICT")
+        need(not config_history.registered(old) or originals is not None, "PRIOR_SNAPSHOT_REQUIRED")
+    if originals is not None:
+        validate_origin(source, origin)
+        need(type(originals) is config_history.Originals, "CONFIG_FILES")
+        originals.recheck([*old, {"source": source, "origin": origin}])
     result = rule(source, ADAPTIVE) if report is None else deepcopy(report)
     replay(source, result, set())
     item = entry(source, result, old[-1] if old else None, origin)
@@ -170,10 +180,27 @@ def supplement(previous, original):
     return issue(source, previous=previous)
 
 
-def summary(packet):
-    last = verify(packet)["entries"][-1]
+def summary(packet, *, originals=None):
+    entries = verify(packet)["entries"]
+    last = entries[-1]
     report = last["report"]
-    return {"integrity": "RECOMPUTED", "ticket_sha256": digest(packet), "revisions": len(packet["entries"]),
+    info = {"integrity": "RECOMPUTED", "ticket_sha256": digest(packet), "revisions": len(entries),
             "request": report["request"], "engine": report["engine"], "proposal": report["proposal"],
             "assessment": report["assessment"], "handoff": last["handoff"], "changed": last["changed"],
-            "origin": last["origin"], "scope": "SUPPLIED_SOURCES_ONLY", "issuer_verified": False, "new_model_execution": False}
+            "origin": last["origin"], "scope": "SUPPLIED_SOURCES_ONLY", "issuer_verified": False,
+            "new_model_execution": False}
+    snapshots = config_history.registered(entries)
+    if originals is not None:
+        need(type(originals) is config_history.Originals, "CONFIG_FILES")
+        observations = originals.recheck(entries)
+        if len(snapshots) > 1:
+            info.update(scope="ALL_CONFIG_ORIGINALS_RECHECKED", observations=observations)
+    elif len(snapshots) > 1:
+        # The historical disposition stays in the original ticket bytes.
+        # It cannot answer a new question about unprovided snapshot contents.
+        info.update(scope="CONFIG_ORIGINALS_REQUIRED", required_snapshots=snapshots,
+                    recorded={"assessment": report["assessment"], "handoff": last["handoff"]},
+                    assessment={"decision": "hold", "review": True, "reason": "CONFIG_ORIGINALS_REQUIRED",
+                                "writes_authorized": False},
+                    handoff={"status": "manual_review", "next": ["recheck_config_history"]})
+    return info

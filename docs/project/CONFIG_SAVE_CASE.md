@@ -49,6 +49,28 @@ $pin = Read-Host '输入另行取得的 case.json SHA-256'
 
 指纹能发现换件，不能证明提供者的身份或线上状态。命令不会授权新写入。
 
+## 接手缺回执的工单
+
+先让接班人和保管人各留一份快照。已有原场时，直接用当时的文件和另存的指纹，从下面第 2 步开始。
+
+```sh
+python -E -S -B -X utf8 -m demo.config_save_case start --after keep --separate-receipt
+```
+
+1. **停在第 3 版。** 原场 `case/snapshot.json` 里横幅和说明都符合目标，却没有第 2 版的原回执。退出 2 正常。原库保管人从同一只读连接另存 `custodian/snapshot.json`，两份文件同名，用途不同。别互相覆盖。保留 `case/` 和原场指纹，另从保管人确认补件来源及指纹。
+2. **只收补件。** 在项目根执行最后打印的 `receive` 命令。核验器先检查原场和两份快照。内容相符且补到原回执和历史时，第 2 版可以确认，退出 0。新工单 `ticket.json` 保留补件前的停手判断。此时没有重新保存，也没有查询数据库。
+3. **交另一人复核。** 保留新工单及指纹，连同上述原件一起交接。执行刚打印的带 `--ticket` 的命令。换目录时把三处路径改为收到的 `case/`、补件和新工单，原指纹不变。只复算文件，不运行 SDK。只拿到新工单时，仍需找回两份快照。
+
+默认路径会打印可复制命令。自选路径含空格或中文时，按下列格式用引号包住路径，把占位内容换成实值。接收时省去 `--ticket` 和后面两项。可向 `start` 或首次 `receive` 另加 `--sdk-python` 和[锁定的解释器路径](#让-openjiuwen-调度调查)。
+
+```text
+python -E -S -B -X utf8 -m demo.config_save_case receive "原场目录" --expect-case-sha256 原场指纹 --reply "保管人的快照" 补件指纹 --ticket "新工单" 新工单指纹
+```
+
+**在网页上接收。** 在[源码工作台](INVESTIGATION.md)选「调查退款或配置保存」→「打开本机工单、查新材料或补件」。载入 `case/capture-ticket.json` 与它自己的指纹。在「核对保存原件或接收补件」选择 `case/intent.json` 和 `case/snapshot.json`，再单独选择保管人的快照并填补件指纹。核对后可下载完整工单。重新打开下载件时，选「只核对现有工单」，把意图和两份快照都加进原件栏，可分次添加。网页仅处理合成文件。另一个「核对配置保存」练习的三件套无法代替这场材料。
+
+**遇到冲突怎么办。** 如果两份快照都写着第 3 版，一份却把说明改了，就会看到 `VERSION_CONTENT_CONFLICT` 和两次采集的位置，退出 2。保留两份原件，请原库保管人核实。退出 3 表示错件、指纹不符或材料无法复核，先检查文件来源。[同版冲突和同名错件对照](STAGE_CLOSEOUT.md#补到回执后还要查什么)
+
 ## 让 openJiuwen 调度调查
 
 可选，Windows x64、PowerShell 7。按[准备 openJiuwen](../项目源文件/RUNBOOK.md#准备-openjiuwen)取得 `$py` 和本机锁定环境 `$sdkPy`。仅需准备环境时去掉 `--rehearse`。
@@ -81,3 +103,5 @@ $handoff = Read-Host '输入另行取得的 handoff.txt SHA-256'
 From a trusted checkout with CPython 3.11 or 3.12 and SQLite, run the two `start` commands above with `--en`. One original save commits before its reply is lost. With the receipt and its history, the verifier can confirm version 2 even though a colleague restored the original contents in version 3. With `--after keep --receipt missing` the contents match, but the original save remains unconfirmed. Stop and request the original receipt. Each command creates a new synthetic case in memory, with no ConfigCenter connection.
 
 Keep the ten files in `case/` intact. Retain the printed SHA-256 separately. Use the printed `verify` command to recheck without sending a new save. Change the directory argument if the case moved under `.local/`. Exit 0 confirms the recorded save, 2 keeps the hold and 3 rejects the input or check. In the local workbench choose **Check a ConfigCenter save → Try a sample → Check version 3**. This uses synthetic inputs only. Unzip the three downloaded files, retain the handoff digest separately and use **Check originals**. The joint digest cannot say which field changed. No result authorizes a write.
+
+To recover a receipt, run `start --after keep --separate-receipt --en`. Expect exit 2. Keep the two files named `snapshot.json` separate. The first is in `case/`. The custodian kept a second one with the receipt. Check its source and digest independently. Run the printed `receive` command, then use the printed command with `--ticket` to verify the new ticket against both originals. In the workbench choose **Investigate a refund or save → Open a ticket, inspect a source or add evidence**. Import `case/capture-ticket.json` using its own digest. Add the intent and original capture first, then select the custodian’s capture and its digest separately. A conflicting version keeps the hold. No step resends the save.

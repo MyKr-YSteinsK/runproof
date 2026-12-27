@@ -16,7 +16,7 @@ Open the printed file URL and select **English**. Why was C put on hold? Try a d
 
 ## The banner turned blue again. Did the save fail?
 
-Run `python -E -S -B -X utf8 -m demo.config_save_case start --en`. The first save timed out. A colleague later restored the old banner. Now try `--after keep --receipt missing`. The banner is green, yet the evidence cannot confirm the first save. [Check the two observations and hand off the files](docs/project/CONFIG_SAVE_CASE.md#english). Each exercise uses in-memory SQLite and the ConfigCenter evidence format.
+Run `python -E -S -B -X utf8 -m demo.config_save_case start --en`. The first save timed out. A colleague later restored the old banner. Now try `--after keep --receipt missing`. The banner is green, yet the evidence cannot confirm the first save. [Check the two observations and hand off the files](docs/project/CONFIG_SAVE_CASE.md#english). Each exercise uses in-memory SQLite and the ConfigCenter evidence format. Use `--after keep --separate-receipt` to [recover the receipt](docs/project/CONFIG_SAVE_CASE.md#english) without repeating the save.
 
 ## More checks
 
@@ -56,7 +56,7 @@ Expect exit **2** for a completed check that needs review. Open `.local/refund-c
 
 **Can a second look catch a one-cent difference?** In [the ten-request exercise](docs/project/SHIFT_HANDOFF.md#找出两笔一分钱差额), check multi-ticket flags first, then all flags. Compare Q1 with Q14. Both receipts are off by a cent. The check still leaves nine business decisions on hold, including two with no rollback alert. No model key is needed.
 
-**The amount matches. Does the receipt belong to this request?** Open **Investigate a refund** in the [source workbench](docs/project/INVESTIGATION.md). Replay an openJiuwen agent that chose its tools through DeepSeek Flash. In the first 44 synthetic trials, the verifier stopped eight unsupported confirmations. Adaptive rules got 44/44 decisions right, so they remain the offline default. [Recheck the evidence](docs/project/INVESTIGATION.md#只用普通-python) without an API key.
+**The amount matches. Does the receipt belong to this request?** Open **Investigate a refund or save** in the [source workbench](docs/project/INVESTIGATION.md). Replay an openJiuwen agent that chose its tools through DeepSeek Flash. In the first 44 synthetic trials, the verifier stopped eight unsupported confirmations. Adaptive rules got 44/44 decisions right, so they remain the offline default. [Recheck the evidence](docs/project/INVESTIGATION.md#只用普通-python) without an API key.
 
 **Two agents recommend a retry. Should you act?** [Try three sample replies](docs/项目源文件/RUNBOOK.md#独立核对多份建议) in Other projects. See why two identical votes can be misleading, export the checked files and [recompute the audit with Python](docs/项目源文件/RUNBOOK.md#多数意见会带来哪些重试). [Share only positions](docs/项目源文件/RUNBOOK.md#让-agent-只查建议位置) with another agent.
 

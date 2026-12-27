@@ -36,9 +36,10 @@ class Mask:
         facts = conflicts.facts(item)
         origin = facts["origin"]
         if origin:
-            identity = ((origin["manifest_sha256"], origin["turn"], origin["events_sha256"])
-                        if origin["kind"] == "refund" else origin["intent_sha256"])
-            facts["origin"] = self.alias("O", identity)
+            if origin["kind"] == "config":
+                facts["origin"] = self.capture(origin)
+            else:
+                facts["origin"] = self.alias("O", (origin["manifest_sha256"], origin["turn"], origin["events_sha256"]))
         facts["pin"] = self.alias("P", facts["pin"])
         facts["revision"] = {"root": self.alias("L", digest(entries[0])), "changed": item["changed"]}
         facts["proposal"] = {"action": facts["proposal"], "unchecked": item["report"]["assessment"]["unchecked"]}
@@ -49,6 +50,10 @@ class Mask:
             facts["original"]["row"] = self.row(facts["original"]["row"])
         return facts
 
+    def capture(self, origin):
+        return {"intent": self.alias("O", origin["intent_sha256"]), "snapshot": self.alias("S", digest(origin))
+                if origin["snapshot_sha256"] else None}
+
 
 def worksheet(batch, register_pin):
     """One copy per fact. The status, expected findings and acceptable citations stay on the host."""
@@ -57,13 +62,19 @@ def worksheet(batch, register_pin):
     cases = sorted(report["cases"], key=lambda case: case["slots"][0])
     facts, mask = {}, Mask()
     heads = conflicts.active(checked["packets"])
+    allowed = set(conflicts.FOLLOW_UP) - {"CONFIG_ORIGINALS_REQUIRED"}
     for slot, entries in conflicts.positions(checked["packets"]):
         if slot in heads:
+            if entries[-1]["origin"] and entries[-1]["origin"]["kind"] == "config":
+                allowed.add("CONFIG_ORIGINALS_REQUIRED")
+                for rev, earlier in enumerate(entries[:-1], 1):
+                    if earlier["origin"]["snapshot_sha256"]:
+                        facts[f"{slot}.{rev}.origin"] = mask.capture(earlier["origin"])
             prefix = f"{slot}.{len(entries)}."
             facts.update({prefix + key: value for key, value in mask.visible(entries).items()})
     return {"format": WORKSHEET, "batch_sha256": digest(checked), "registered": len(checked["packets"]),
             "missing": report["missing"], "cases": [{"case": name(c), "heads": c["heads"]} for c in cases],
-            "facts": facts, "allowed_status": list(STATUSES), "allowed_findings": sorted(conflicts.FOLLOW_UP),
+            "facts": facts, "allowed_status": list(STATUSES), "allowed_findings": sorted(allowed),
             "writes_authorized": False}
 
 

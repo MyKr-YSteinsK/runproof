@@ -5,7 +5,7 @@ import json
 import re
 import sys
 
-from integrations.openjiuwen.inquiry import imports, ticket
+from integrations.openjiuwen.inquiry import config_history, imports, ticket
 from integrations.openjiuwen.inquiry.policy import ADAPTIVE, RULE, rule
 from integrations.openjiuwen.inquiry.retry_probe import measure
 from integrations.openjiuwen.inquiry.samples import CASES, sample
@@ -38,6 +38,8 @@ def arguments(argv=None):
     save = commands.add_parser("config", help="project a pinned ConfigCenter save")
     pair(save, "intent", True)
     pair(save, "snapshot")
+    save.add_argument("--prior-snapshot", action="append", default=[], metavar="FILE", type=Path,
+                      help="supply one earlier snapshot registered by --previous or --compare, repeat in any order")
     retry = commands.add_parser("retry-probe", help="test the controller with an isolated counting double")
     pair(retry, "source", True)
     for sub in (run, save):
@@ -65,6 +67,7 @@ def execute(args):
         return probe, 0
     previous = ticket.load(*args.previous) if getattr(args, "previous", None) else None
     compare = getattr(args, "compare", None)
+    originals = None
     if args.cmd == "check":
         packet = ticket.load(*args.ticket)
     elif args.cmd == "restore":
@@ -80,17 +83,21 @@ def execute(args):
         if args.cmd == "refund":
             source, origin = imports.refund(*args.session, args.turn)
         else:
-            source, origin = imports.config(*args.intent, *(args.snapshot or (None, None)))
+            need(len(args.prior_snapshot) < ticket.MAX_EDITS, "UNEXPECTED_SNAPSHOT")
+            need(not args.prior_snapshot or previous or compare, "UNEXPECTED_SNAPSHOT")
+            originals = config_history.Originals.read(args.intent, args.snapshot, args.prior_snapshot)
+            source, origin = originals.project()
         if compare:
             need(previous is None, "UNEXPECTED_PREVIOUS")
             packet = ticket.load(*compare)
             last = packet["entries"][-1]
             need(last["origin"] == origin and digest(source) == digest(last["source"]), "ORIGINALS_DIFFER")
         else:
-            packet = ticket.issue(source, previous=previous, origin=origin)
-    info = ticket.summary(packet)
+            packet = ticket.issue(source, previous=previous, origin=origin, originals=originals)
+    info = ticket.summary(packet, originals=originals)
     if compare:
-        info["scope"] = "LATEST_ORIGINALS_RECHECKED"
+        if info["scope"] == "SUPPLIED_SOURCES_ONLY":
+            info["scope"] = "LATEST_ORIGINALS_RECHECKED"
     elif args.cmd != "check":
         out = make_dir(args.out)
         write_new(out / "source.json", packet["entries"][-1]["source"])
@@ -102,6 +109,8 @@ def execute(args):
 def main(argv=None):
     try:
         data, code = execute(arguments(argv))
+    except config_history.Conflict as conflict:
+        data, code = conflict.result(), 2
     except (ValueError, OSError, OverflowError, TypeError, KeyError, RecursionError, IndexError, AttributeError) as exc:
         reason = str(exc) if isinstance(exc, ValueError) and re.fullmatch(r"[A-Z_0-9]{2,64}", str(exc)) else "UNREADABLE"
         print(json.dumps({"integrity": "REJECTED", "reason": reason, "writes_authorized": False}), file=sys.stderr)

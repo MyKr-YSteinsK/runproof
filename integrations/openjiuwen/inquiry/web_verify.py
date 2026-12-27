@@ -1,8 +1,11 @@
 """Read-only local checkout service. The browser can submit bytes, never paths or live work."""
+from base64 import b64decode
+from hashlib import sha256
 import re
 import sys
 
-from . import comparison, ticket, wire
+from integrations.config_center.save_evidence import MAX_ARTIFACT_BYTES
+from . import comparison, config_history, ticket, wire
 from .sources import LIMIT, canonical, digest, fields, need, strict
 
 MAX_REQUEST = 540000
@@ -50,9 +53,55 @@ def consult(doc):
             "issuer_verified": False, "writes_authorized": False, "provider_requests": 0}
 
 
+def _capture(value):
+    need(type(value) is str and 0 < len(value) <= 4 * ((MAX_ARTIFACT_BYTES + 2) // 3), "FILE_SIZE")
+    try:
+        raw = b64decode(value, validate=True)
+    except ValueError:
+        raise ValueError("FILE_ENCODING") from None
+    need(0 < len(raw) <= MAX_ARTIFACT_BYTES, "FILE_SIZE")
+    return raw
+
+
+def config(doc):
+    fields(doc, "op", "ticket", "ticket_pin", "originals", "reply", "reply_pin")
+    old = ticket.verify(decode(doc["ticket"], doc["ticket_pin"], ticket.MAX_BYTES))
+    entries = old["entries"]
+    origin = entries[-1]["origin"]
+    need(origin and origin["kind"] == "config", "CONFIG_TICKET_REQUIRED")
+    registered = config_history.registered(entries)
+    supplied = doc["originals"]
+    need(type(supplied) is list and len(supplied) == 1 + len(registered), "PRIOR_SNAPSHOT_REQUIRED")
+    raw = [_capture(data) for data in supplied]
+    files = {sha256(data).hexdigest(): data for data in raw}
+    pins = {origin["intent_sha256"], *(s["sha256"] for s in registered)}
+    need(files.keys() == pins and len(files) == len(raw), "PRIOR_SNAPSHOT_MISMATCH")
+    intent = files.pop(origin["intent_sha256"])
+    try:
+        if doc["op"] == "config_append":
+            shot = _capture(doc["reply"])
+            need(sha256(shot).hexdigest() == doc["reply_pin"], "WRONG_FILE")
+            originals = config_history.Originals(intent, shot, tuple(files.values()))
+            source, ref = originals.project()
+            need(ref["reason"] not in ("TARGET_MISMATCH", "ORIGINAL_REQUEST_MISMATCH"), "ORIGINALS_DIFFER")
+            packet = ticket.issue(source, previous=old, origin=ref, originals=originals)
+        else:
+            need(doc["reply"] is None and doc["reply_pin"] is None, "UNEXPECTED_SNAPSHOT")
+            shot = files.pop(origin["snapshot_sha256"], None)
+            originals = config_history.Originals(intent, shot, tuple(files.values()))
+            packet = old
+        observations = originals.recheck(packet["entries"])
+    except config_history.Conflict as conflict:
+        return conflict.result() | {"ticket_pin": doc["ticket_pin"], "reply_pin": doc["reply_pin"]}
+    return {"status": "RECOMPUTED", "ticket": canonical(packet).decode("ascii"), "pin": digest(packet),
+            "observations": observations, "issuer_verified": False, "writes_authorized": False, "provider_requests": 0}
+
+
 def investigate(doc):
     need(type(doc) is dict, "OBJECT")
     op = doc.get("op")
+    if op in ("config_recheck", "config_append"):
+        return config(doc)
     if op == "refund_question":
         return consult(doc)
     if type(op) is str and op.startswith("shift_"):

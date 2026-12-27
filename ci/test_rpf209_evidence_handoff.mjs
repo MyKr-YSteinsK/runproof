@@ -21,6 +21,7 @@ import { checkRefundTrace } from "./refund_trace_browser.mjs";
 import { checkRefundCase } from "./refund_case_browser.mjs";
 import { checkEvidenceDesk } from "./evidence_desk_browser.mjs";
 import { checkVersionPractice } from "./config_settings_browser.mjs";
+import { checkConfigHistory } from "./config_history_browser.mjs";
 import { checkQuestionStudy, checkRefundQuestion } from "./refund_question_browser.mjs";
 import { changingCapability, checkRuntimeProbe, checkBlindPapers, checkPaperChanges, checkTrial, checkTrialReceipt, checkDecisions } from "./decision_browser.mjs";
 
@@ -242,7 +243,7 @@ async function browserScratch(task) {
   const scratchTask = process.env.RPF209_SCRATCH_TASK ?? task;
   assert.ok(["rpf-209", "rpf-212", "rpf-226", "rpf-259", "rpf-260", "rpf-261", "rpf-576", "rpf-578", "rpf-579", "rpf-580", "rpf-581", "rpf-582", "rpf-583", "rpf-584", "rpf-585", "rpf-586", "rpf-587", "rpf-588", "rpf-590", "rpf-591",
     "rpf-592", "rpf-593", "rpf-594", "rpf-595", "rpf-596", "rpf-597", "rpf-598", "rpf-599", "rpf-600", "rpf-601", "rpf-602", "rpf-604", "rpf-605", "rpf-606", "rpf-607", "rpf-608", "rpf-609", "rpf-612", "rpf-613", "rpf-614",
-    "rpf-615", "rpf-616", "rpf-617", "rpf-618", "rpf-619", "rpf-620", "rpf-621", "rpf-622", "rpf-623", "rpf-624", "rpf-625",
+    "rpf-615", "rpf-616", "rpf-617", "rpf-618", "rpf-619", "rpf-620", "rpf-621", "rpf-622", "rpf-623", "rpf-624", "rpf-625", "rpf-626",
     "rpf-264", "rpf-265", "rpf-266", "rpf-268", "rpf-269", "rpf-270", "rpf-273", "rpf-274", "rpf-275",
     "rpf-278", "rpf-283", "rpf-284", "rpf-328", "rpf-340", "rpf-346", "rpf-351", "rpf-361", "rpf-372", "rpf-389", "rpf-405", "rpf-429", "rpf-431", "rpf-433", "rpf-446", "rpf-447", "rpf-448", "rpf-451", "rpf-457", "rpf-458", "rpf-460", "rpf-464", "rpf-469", "rpf-473", "rpf-477", "rpf-481", "rpf-484", "rpf-487", "rpf-490", "rpf-493", "rpf-498", "rpf-501", "rpf-505", "rpf-508", "rpf-511", "rpf-513", "rpf-516", "rpf-519", "rpf-520", "rpf-521", "rpf-522", "rpf-523", "rpf-524", "rpf-525", "rpf-530", "rpf-532", "rpf-533", "rpf-535", "rpf-539", "rpf-543", "rpf-544", "rpf-545", "rpf-546", "rpf-547", "rpf-551", "rpf-552", "rpf-553", "rpf-554", "rpf-555", "rpf-556", "rpf-557", "rpf-559", "rpf-561", "rpf-562", "rpf-563", "rpf-565", "rpf-569", "rpf-571", "rpf-572"].includes(scratchTask));
   const scratchParent = join(local, scratchTask);
@@ -1311,6 +1312,16 @@ test("recorded inquiry checks the exact request and preserves both decisions aft
   await browser.close();
   await web.close();
   t.diagnostic("RPF-604 wrong receipt blocked, indexed proposal paused, re-export rejected, restored ticket replayed");
+});
+
+test("configuration ticket checks the registered captures before recovering a receipt", { timeout: 70000 }, async t => {
+  const { scratch, downloads } = await browserScratch("rpf-626");
+  const python = executable("RPF209_PYTHON");
+  const web = await startConfigSavePage(t, scratch, python);
+  const tab = await evidenceBrowser(t, executable("RPF209_BROWSER"), scratch, downloads, web);
+  await checkConfigHistory({ t, scratch, python, web, tab, run, route, api, until, digest });
+  await tab.browser.close();
+  await web.close();
 });
 
 test("shift handoff retains opposing tickets and sends the exact downloaded batch to the CLI", { timeout: 70000 }, async t => {

@@ -16,7 +16,7 @@ python -E -S -B -X utf8 -m demo.refund_case start
 
 ## 横幅又变蓝了，刚才保存失败了吗
 
-运行 `python -E -S -B -X utf8 -m demo.config_save_case start`。保存绿色横幅时超时，同事后来又换回蓝色。再加 `--after keep --receipt missing` 试一次。横幅是绿色，为什么反而要停手？[核对这次保存和后来的内容](docs/project/CONFIG_SAVE_CASE.md)。练习使用内存 SQLite 和 ConfigCenter 的证据格式，无需连接业务系统。
+运行 `python -E -S -B -X utf8 -m demo.config_save_case start`。保存绿色横幅时超时，同事后来又换回蓝色。再加 `--after keep --receipt missing` 试一次。横幅是绿色，为什么反而要停手？[核对这次保存和后来的内容](docs/project/CONFIG_SAVE_CASE.md)。练习使用内存 SQLite 和 ConfigCenter 的证据格式，无需连接业务系统。 想把回执补回来，把两项参数换成 `--after keep --separate-receipt`，[接手原工单](docs/project/CONFIG_SAVE_CASE.md#接手缺回执的工单)，不用再点保存。
 
 ## 从问题找工具
 
@@ -56,7 +56,7 @@ python -I -S -B -X utf8 community/openjiuwen/review_refunds.py example --scenari
 
 **多查一次能找到 1 分钱的差额吗？** 在[十笔请求练习](docs/project/SHIFT_HANDOFF.md#找出两笔一分钱差额)里，先只补查有多份工单的警示，再查所有警示。比较 Q1 和 Q14 的回执，找出两笔差额。即使都查到，仍有 9 笔业务待查，其中两笔没有回滚警示。整个过程无需模型密钥。
 
-**金额对了，回执就是这笔的吗？** 在[源码工作台](docs/project/INVESTIGATION.md)点「调查一笔退款」，回放 openJiuwen 和 DeepSeek Flash 如何选择查询工具。首轮 44 次合成调查中，核验器拦下 8 次无依据的确认。按需规则答对 44 次，仍是默认离线路径。也可[只用普通 Python 复算](docs/project/INVESTIGATION.md#只用普通-python)，不用密钥。
+**金额对了，回执就是这笔的吗？** 在[源码工作台](docs/project/INVESTIGATION.md)点「调查退款或配置保存」，回放 openJiuwen 和 DeepSeek Flash 如何选择查询工具。首轮 44 次合成调查中，核验器拦下 8 次无依据的确认。按需规则答对 44 次，仍是默认离线路径。也可[只用普通 Python 复算](docs/project/INVESTIGATION.md#只用普通-python)，不用密钥。
 
 **两个 Agent 都说重试，能照做吗？** 打开「其他项目」，[试试三份答卷](docs/项目源文件/RUNBOOK.md#独立核对多份建议)。看看转发同一份文件如何影响多数意见，下载原件和报告，[用一份 Python 文件独立检查](docs/项目源文件/RUNBOOK.md#多数意见会带来哪些重试)。也可[只把位置交给另一位助手](docs/项目源文件/RUNBOOK.md#让-agent-只查建议位置)。
 

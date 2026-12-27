@@ -186,6 +186,76 @@ class ConfigCaseTests(unittest.TestCase):
         (folder / "extra").write_bytes(b"")
         self.assertEqual(self.invoke("verify", folder, "--expect-case-sha256", pin)[0], 3)
 
+    def separate(self, name, after="keep"):
+        code, info = self.invoke("start", "--after", after, "--out", self.local / name, "--separate-receipt")
+        self.assertEqual((code, info["status"], info["receipt"]), (2, "NEEDS_REVIEW", "missing"))
+        return info, ["receive", info["folder"], "--expect-case-sha256", info["case_sha256"],
+                      "--reply", info["reply"]["path"], info["reply"]["sha256"]]
+
+    def test_separate_reader_uses_same_db_once_without_changing_original_files(self):
+        with patch.object(fixture, "capture", wraps=fixture.capture) as read:
+            first, args = self.separate("handover")
+        self.assertEqual([call.args[-1] for call in read.call_args_list], ["missing", "present"])
+        self.assertIs(read.call_args_list[0].args[0], read.call_args_list[1].args[0])
+        folder = Path(first["folder"])
+        shot = json.loads((folder / "snapshot.json").read_bytes())
+        with_receipt = json.loads(Path(args[-2]).read_bytes())
+        self.assertIsNone(shot["receipt"])
+        self.assertEqual(with_receipt | {"receipt": None}, shot)
+        self.assertEqual(with_receipt["receipt"]["result"], shot["originalHistory"])
+        self.assertEqual(len(list(folder.iterdir())), 10)
+        old = {p: p.read_bytes() for p in folder.iterdir()}
+        with patch.object(sqlite3, "connect", side_effect=AssertionError("reopened")), \
+                patch.object(case.bridge, "worker", side_effect=AssertionError("worker started")):
+            code, got = self.invoke(*args)
+            self.assertEqual((code, got["status"]), (0, "CONFIRMED_COMMITTED"))
+            self.assertFalse(got["writes_authorized"] or got["issuer_verified"])
+            self.assertEqual([r["settings"] for r in got["inquiry"]["observations"]], ["TARGET", "TARGET"])
+            copy = self.local / "received"
+            shutil.copytree(folder, copy)
+            for name, path in (("custodian.json", args[-2]), ("ticket.json", got["ticket"])):
+                shutil.copyfile(path, self.local / name)
+            code, verified = self.invoke("receive", copy, *args[2:5], self.local / "custodian.json", args[-1],
+                                         "--ticket", self.local / "ticket.json", got["inquiry"]["ticket_sha256"])
+            self.assertEqual((code, verified["checked_only"], verified["inquiry"]), (0, True, got["inquiry"]))
+        self.assertEqual(old, {p: p.read_bytes() for p in folder.iterdir()})
+
+    def test_wrong_reply_wrong_prior_and_replacement_ticket_cannot_start_a_worker_or_output(self):
+        first, receive = self.separate("one")
+        second, other = self.separate("two")
+        out = self.local / "no-result"
+        right = self.invoke(*receive)[1]
+        unrelated = self.invoke(*other)[1]
+        wrong = [(*receive[:-1], "0" * 64), (*receive[:-2], *other[-2:]),
+                 (*receive[:3], second["case_sha256"], *receive[4:])]
+        with patch.object(case.bridge, "worker", side_effect=AssertionError("worker started")):
+            for args in wrong:
+                self.assertEqual(self.invoke(*args, "--out", out, "--sdk-python", "unused")[0], 3)
+                self.assertFalse(out.exists())
+            self.assertEqual(self.invoke(*receive, "--out", Path(first["folder"]) / "no")[0], 3)
+            self.assertEqual(self.invoke(*receive, "--ticket", unrelated["ticket"],
+                                         unrelated["inquiry"]["ticket_sha256"])[0], 3)
+            self.assertEqual(self.invoke(*receive, "--ticket", right["ticket"],
+                                         right["inquiry"]["ticket_sha256"], "--sdk-python", "unused")[0], 3)
+            self.assertEqual(self.invoke(*receive, "--ticket", right["ticket"], "f" * 64)[0], 3)
+
+    def test_recomputed_reply_digest_does_not_resolve_a_disagreement(self):
+        _, args = self.separate("first")
+        captured = json.loads(Path(args[-2]).read_bytes())
+        captured["current"] = fixture.state(3, *fixture.LATER["note"])
+        path = self.local / "other.json"
+        path.write_bytes(canonical(captured))
+        out = self.local / "no-result"
+        code, info = self.invoke(*args[:-2], path, digest(captured), "--out", out)
+        self.assertEqual((code, info["reason"], info["slot"], info["against"]), (2, "VERSION_CONTENT_CONFLICT", 2, 1))
+        self.assertNotIn("ticket", info)
+        self.assertFalse(out.exists())
+
+    def test_wrong_exercise_choice_fails_before_initial_save(self):
+        with patch.object(fixture, "exercise", side_effect=AssertionError("dispatch")):
+            self.assertEqual(self.invoke("start", "--receipt", "present", "--separate-receipt")[0], 3)
+        self.assertFalse(self.local.exists())
+
     def test_web_practice_inputs_are_derived_from_the_same_controlled_settings(self):
         path = Path(__file__).resolve().parents[1] / "web/src/features/effectwitness/bannerPractice.json"
         web = json.loads(path.read_bytes())

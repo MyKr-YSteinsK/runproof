@@ -29,7 +29,7 @@ SUMMARY = {
         "CONFIRMED_ROLLED_BACK": "原请求已回滚，配置保持原版本。记录此次保存未生效并结束此次调查。再次写入需要单独批准。",
         "NEEDS_REVIEW": "请保留原请求号，暂停写入，取得原库的可信回执后再核对。",
         "CONTRADICTORY_EVIDENCE": "同一请求的证据互相矛盾。请保留原请求号和两份材料，暂停写入并转人工核对。",
-        "VERSION_CONTENT_CONFLICT": "两次读回的版本相同，配置内容却不同。请保留两份快照，暂停写入并转人工核对。",
+        "VERSION_CONTENT_CONFLICT": "两次读回对同一版的内容说法不同。请一并核对原请求历史与采集时的配置，保留快照，停写转人工。",
         "LOWER_VERSION": "补件版本低于原快照。请暂停写入，核对两次采集的顺序和来源。",
         "REJECTED": "请从原交接记录核对请求号、文件和摘要，再提交核验。",
         "TARGET_MISMATCH": "这份快照来自另一套数据库。请暂停写入，按原请求号核对原库。",
@@ -351,6 +351,7 @@ class ReadbackChecks:
     def __init__(self):
         self.terminal = {}
         self.versions = {}
+        self.conflict_versions = {}
         self.previous = None
         self.issues = []
 
@@ -364,13 +365,22 @@ class ReadbackChecks:
                     self.issues.append({"slot": slot, "reason": "CONTRADICTORY_EVIDENCE", "against": index})
             self.terminal.setdefault(status, slot)
 
+        # A newer read can still describe the same version in its history.
+        # History is evidence about content, never a step back in capture time.
         current = snapshot and snapshot["current"]
+        for point in (current, snapshot and snapshot["originalHistory"]):
+            if point is None:
+                continue
+            version, value = point["version"], point["settingsSha256"]
+            first, contents = self.versions.setdefault(version, (slot, set()))
+            if first == slot:
+                contents.add(value)
+            elif contents != {value} and (slot, first) not in self.conflict_versions:
+                self.conflict_versions[slot, first] = str(version)
+                self.issues.append({"slot": slot, "reason": "VERSION_CONTENT_CONFLICT", "against": first})
         if current is None:
             return {}
         version = current["version"]
-        first, digest = self.versions.setdefault(version, (slot, current["settingsSha256"]))
-        if digest != current["settingsSha256"]:
-            self.issues.append({"slot": slot, "reason": "VERSION_CONTENT_CONFLICT", "against": first})
         previous, self.previous = self.previous, (slot, version)
         if previous is None:
             return {}

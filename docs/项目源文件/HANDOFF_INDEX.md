@@ -2,6 +2,12 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 补查配置回执
+
+[RPF-626](https://github.com/MyKr-YSteinsK/runproof/issues/515) · [收件与独立复核](../project/CONFIG_SAVE_CASE.md#接手缺回执的工单) · [原件对照](../project/STAGE_CLOSEOUT.md#补到回执后还要查什么)。保留十份原场文件、保管人另交的快照与新工单。分别核对原场清单、补件和新工单的独立指纹。工单里的采集摘要不足以比较同一版本的内容。
+
+本机 `.local/rpf-626/rev-1-20261227/` 下，`baseline-01/` 保留旧工单及对照，`matrix-02/` 以原件核对 16 种组合和批量交接，`historical-01/` 记录 84 条旧命令重算。`native-01/` 是四场脚本 SDK 调查及跨场错件，`edge-03/` 是中英文桌面收件和实际下载，`isolated-01/` 在独立目录核对终端操作与下载件。`delivery.json` 登记本机复核、实际检出、制品和保全。
+
 ## 一笔保存和后来的版本
 
 [RPF-625](https://github.com/MyKr-YSteinsK/runproof/issues/514) · [第一次运行与换人复算](../project/CONFIG_SAVE_CASE.md) · [八组对照](../project/STAGE_CLOSEOUT.md#原请求和第-3-版)。保留完整 `case/` 和独立取得的 `case.json` 指纹。网页另用三件合成原件及 `handoff.txt` 指纹。两种练习不能互换。

@@ -38,7 +38,7 @@ function locate(row: Entry, field: string, l: Label) {
   if (field === "original") return { label, value: words(row.report.assessment.authority.original, l), raw: original };
   if (field === "pin") return { label, value: original_sha256, raw: original_sha256 };
   if (field === "origin") return { label, value: row.origin?.kind === "refund" ? row.origin.manifest_sha256
-    : row.origin?.intent_sha256, raw: row.origin };
+    : row.origin?.snapshot_sha256 ?? row.origin?.intent_sha256, raw: row.origin };
   if (field === "proposal") return { label, value: words(row.report.proposal, l), raw: row.report.assessment };
   return { label, value: row.changed.map(k => term(k, l)).join(" / "), raw: row.source };
 }
@@ -112,7 +112,7 @@ export function ShiftEvidence({ data, item, l }: { data: Shift; item: ShiftCase;
   });
   const headline = withRow ? l("记录说已回滚，回执却还在", "Rollback recorded, receipt still present")
     : conflict ? term(item.findings[0].code, l) : item.status === "superseded" && first.source.state
-      ? l("已保存 ", "Saved ") + formatValue(entry.value, false) + l("，当前为 ", ", now ") + formatValue(first.source.state.current, false)
+      ? l("已保存 ", "Saved ") + formatValue(entry.value, false) + l("，采集时为 ", ", observed ") + formatValue(first.source.state.current, false)
       : words(item.status, l);
   const blocked = first.report.assessment.review && first.report.proposal !== "hold";
   return <article className="sh-story" data-current={item.key}>

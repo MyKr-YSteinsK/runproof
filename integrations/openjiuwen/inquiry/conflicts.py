@@ -1,7 +1,7 @@
 """Explain a shift using positions in the sender's register, never inferred timestamps or votes."""
 from collections import defaultdict
 
-from . import ticket
+from . import config_history, ticket
 from .sources import digest, read
 
 # A locator is slot.revision.field. All indices (including row numbers) start at one.
@@ -11,6 +11,7 @@ FOLLOW_UP = {
     "PIN_CONFLICT": "recover_pinned_original", "FORKED_REVISION": "recheck_lineage",
     "TRANSACTION_CONFLICT": "reconcile_transaction", "STATE_CONFLICT": "compare_snapshots",
     "CURRENT_VERSION_CONFLICT": "recheck_current_version",
+    "CONFIG_ORIGINALS_REQUIRED": "recheck_config_history",
     "MISFILED_STATE": "check_misfiled_state",
     "PROPOSAL_HELD": "review_proposal",
 }
@@ -100,6 +101,7 @@ class Case:
         self.observations = {}
         self.support = []
         self.supported_sources = set()
+        self.captures = {}
         self.outcome = None
 
     def flag(self, code, *locators):
@@ -122,6 +124,11 @@ class Case:
             anchor = ((origin["manifest_sha256"], origin["turn"], origin["events_sha256"])
                       if req["kind"] == "refund" else origin["intent_sha256"])
             self.observe("ORIGIN_CONFLICT", anchor, prefix + "origin")
+            for row in config_history.registered(entries):
+                rev = row["revision"]
+                # A v1 projection has no content digest for the observed
+                # version. Two different captures cannot vouch for each other.
+                self.captures.setdefault(digest(entries[rev - 1]["origin"]), f"{slot}.{rev}.origin")
         if src["original_sha256"]:
             self.observe("PIN_CONFLICT", src["original_sha256"], prefix + "pin")
         if state and state["id"] == req["id"] and state["target"] == req["target"]:
@@ -145,6 +152,8 @@ class Case:
                 self.support.extend(prefix + k for k, row in references(item) if row["id"] == req["id"])
 
     def result(self):
+        if len(self.captures) > 1 and not self.issues:
+            self.flag("CONFIG_ORIGINALS_REQUIRED", *self.captures.values())
         findings = [{"code": code, "at": list(at)} for code, at in self.issues.items()]
         if findings:
             nxt = list(dict.fromkeys(FOLLOW_UP[k] for k in self.issues))

@@ -1210,7 +1210,7 @@ $rehearsal = ".local/rpf-128-129/judge-config-01"
 
 首次在仓库根运行 `npm ci`。设置 `$py` 和 `$node` 为实际 CPython 与 Node 可执行文件的绝对路径。PowerShell 7.2+ 下，日常启动命令为 `.\demo\competition-bundle\start.ps1 -PythonExe $py -NodeExe $node`。启动器输出 URL 和 owner nonce。复用前一次运行时，加 `-Reopen $nonce`；停机用 `.\demo\competition-bundle\stop.ps1 -Nonce $nonce`。解包后在 `app/` 运行同名脚本。浏览器使用 `127.0.0.1:4187`，后台使用由系统分配的回环端口。启动器核对实际监听进程，再把该端口传给前端代理。停机时按可执行文件、PID 和创建时间确认归属。
 
-打开 `/effectwitness/agent`，选「只收到交班话」可[试两位发起人的答复](../project/REFUND_QUESTION.md#在网页上试两种答复)。选「调查一笔退款」可[查新材料、补回原件或回放实验](../project/INVESTIGATION.md)。只在本机传送合成文件。这些功能不随旧包补发。多事故复测另有[按原件定位与插件联检](../../community/openjiuwen/README.md#独立核对两张表)，可核对初查和复查之间的漏项。
+打开 `/effectwitness/agent`，选「只收到交班话」可[试两位发起人的答复](../project/REFUND_QUESTION.md#在网页上试两种答复)。选「调查退款或配置保存」可[查新材料、补回原件或回放实验](../project/INVESTIGATION.md)。只在本机传送合成文件。这些功能不随旧包补发。多事故复测另有[按原件定位与插件联检](../../community/openjiuwen/README.md#独立核对两张表)，可核对初查和复查之间的漏项。
 
 完整 Web 包下载的调查与原 Witness 可以停机后复核。展开网页「使用已保存的证据」，填入路径和各自独立保存的可信指纹，复制命令到解压包的 `app/` 目录执行。历史源码定位使用包含候选提交的 Git 仓库。 [RPF-306](https://github.com/MyKr-YSteinsK/runproof/issues/195)
 
@@ -2913,7 +2913,9 @@ RPF-131 预检、RPF-132 验证和发送前读回，以及上面的 RPF-134 验�
 
 ### 第一次复核配置保存
 
-**从一笔新保存开始**　在当前可信源码根运行 `python -E -S -B -X utf8 -m demo.config_save_case start`。这是内存 SQLite 合成练习。原请求保存第 2 版，同事换回旧内容后版本升到 3。再加 `--after keep --receipt missing` 试缺回执，退出 2 表示要停手。已有 `case/` 时只执行上次打印的 `verify` 命令。[复核原场与 openJiuwen 入口](../project/CONFIG_SAVE_CASE.md)
+**从一笔新保存开始**　在当前可信源码根运行 `python -E -S -B -X utf8 -m demo.config_save_case start`。这是内存 SQLite 合成练习。原请求保存第 2 版，同事换回旧内容后版本升到 3。再加 `--after keep --receipt missing` 试缺回执，退出 2 表示要停手。已有 `case/` 时，先用上次打印的 `verify` 命令。[复核原场与 openJiuwen 入口](../project/CONFIG_SAVE_CASE.md)
+
+**接收补件**　在新练习中用 `start --after keep --separate-receipt` 代替 `start`。先退出 2，再执行打印的 `receive` 和带 `--ticket` 的复核命令。保留 `case/`、`custodian/snapshot.json`、新工单和分别取得的指纹。补查不再发起保存。[网页和终端接手办法](../project/CONFIG_SAVE_CASE.md#接手缺回执的工单) · [多次采集的命令行参数](../project/INVESTIGATION.md#对接已有证据)。
 
 **只核对文件**　当前源码工作台的「用样本练习」有两个选项。「查第 3 版」可改动颜色、说明和原回执是否可用。[下载并另行复算](../project/CONFIG_SAVE_CASE.md#从工作台交给同事)。默认选中的「核对两组材料」按下文练习。
 

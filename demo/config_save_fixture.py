@@ -71,7 +71,7 @@ def write(path, raw):
     return sha256(raw).hexdigest()
 
 
-def exercise(folder, identity, later, receipt, investigate):
+def exercise(folder, identity, later, receipt, investigate, *, custodian=None):
     """The simulator handles only this synthetic request. A proposal has no access to the connection."""
     intent, body = inputs(identity)
     intent_pin = write(folder / "intent.json", canonical(intent))
@@ -110,4 +110,9 @@ def exercise(folder, identity, later, receipt, investigate):
         retry = reopen()
         refusal = retry.submit(flow.proposal_for(retry.observation(), flow.RETRY), submit)
         need(refusal == {"decision": "REFUSED", "reason": "UNKNOWN_PENDING"} and len(sends) == 1, "RETRY_CONTROL")
+        if custodian is not None:
+            # A different reader may see the receipt. Leave the first inquiry and
+            # its view of the database untouched. Never run a second save.
+            need(receipt == "missing", "SEPARATE_RECEIPT_ONLY")
+            custodian(capture(db, intent, "present"))
         return {"transport": transport, "retry": refusal, "original_sends": len(sends)}

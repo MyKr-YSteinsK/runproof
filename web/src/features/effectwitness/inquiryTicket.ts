@@ -1,3 +1,5 @@
+import type { Capture } from "./configInquiry";
+
 export type Label = (zh: string, en: string) => string;
 export type Entry = {
   changed: string[];
@@ -34,7 +36,7 @@ export type Study = {
     avoidable_hold: number; reads: number; model_calls: number }>;
 };
 
-export type Verified = { entries: Entry[]; ticket: string; pin: string; study: Study | null };
+export type Verified = { entries: Entry[]; ticket: string; pin: string; study: Study | null; observations?: Capture[] };
 export const endpoint = "/effectwitness-product-api/inquiry/verify";
 export const pinPattern = /^[a-f0-9]{64}$/;
 export type FileMode = "check" | "source" | "restore" | "supplement";
@@ -114,7 +116,7 @@ export function words(key: string, l: Label) {
     rolled_back: ["确认已回滚", "Confirm rollback"], hold: ["转人工", "Hold for review"],
     retry: ["建议重发", "Suggest retry"], committed: ["已提交", "Committed"], unknown: ["结果未知", "Unknown"],
     ledger_confirmed: ["系统已记账", "Refund booked"], no_effect: ["本次已回滚", "Rolled back"],
-    manual_review: ["暂停，转人工核对", "Pause for human review"], superseded: ["保存成功，后续版本已覆盖", "Saved, then superseded"],
+    manual_review: ["暂停，转人工核对", "Pause for human review"], superseded: ["保存已提交，采集时版本更高", "Saved, a newer version was observed"],
     save_confirmed: ["本次配置已保存", "Save confirmed"],
     request_own_receipt: ["请账务人员补这笔请求的回执。同额的另一笔不能作证。", "Get this request’s own receipt. Equal amounts do not establish identity."],
     recover_pinned_original: ["向交班人索取下方指纹对应的原始文件。", "Obtain the original with the registered digest."],

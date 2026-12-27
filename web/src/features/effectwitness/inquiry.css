@@ -39,6 +39,17 @@
 .iq-disposition span{font-size:15px}
 .iq-advice{display:grid;gap:4px;align-content:center}
 .iq-desk .iq-scope{margin:10px 0 0}
+.iq-config{margin:14px 0;background:#f1f6f6;border:1px solid #ccdfdf;border-radius:10px;padding:4px 16px 8px;overflow-wrap:anywhere}
+.iq-config summary{cursor:pointer;font-size:16px;font-weight:650}
+.iq-config p,.iq-config li{font-size:14px;margin:4px 0 8px}
+.iq-config ol{padding-left:22px}
+.iq-config .iq-checked{margin-top:12px;padding:12px;background:white;border-left:3px solid #176c66}
+.iq-pins code{display:block;white-space:normal}
+.iq-config label{display:grid;gap:4px;font-size:14px;font-weight:600;min-width:0;margin:14px 0 6px}
+.iq-config input,.iq-config select{max-width:100%;box-sizing:border-box}
+.iq-config button{margin-top:6px;white-space:normal}
+.iq-originals{display:flex;align-items:baseline;justify-content:space-between;gap:6px;flex-wrap:wrap;font-size:14px}
+.iq-config .iq-originals button{background:white;color:#15554e}
 .iq-grid{padding:16px 0 20px;border-bottom:1px solid #cddfdf}
 .iq-desk h4{font-size:16px;margin:0 0 4px}
 .iq-sources h4:not(:first-child){margin-top:16px}

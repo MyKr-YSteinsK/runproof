@@ -1,5 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { InquiryEvidence } from "./InquiryEvidence";
+import { ConfigOriginals } from "./ConfigOriginals";
+import { ConfigConflict, configResult } from "./configInquiry";
 import { endpoint, inputFor, matchRequest, pinPattern, verifiedResult, type FileMode, type Label, type Verified } from "./inquiryTicket";
 import "./inquiry.css";
 
@@ -13,7 +15,7 @@ const options = [
   ["rollback", "明确回滚", "Rollback"], ["conflict", "回滚与回执冲突", "Conflicting evidence"],
   ["multiple", "一单两张回执", "Two receipts"], ["copies", "相同副本", "Identical copies"],
   ["outage", "暂时不可读", "Readback failed"], ["wrong_state", "查错业务对象", "Wrong state"],
-  ["later", "保存后被覆盖", "Newer version"], ["config_conflict", "配置证据冲突", "Conflicting save"],
+  ["later", "后续版本更高", "Newer version"], ["config_conflict", "配置证据冲突", "Conflicting save"],
   ["config", "配置已保存", "Saved configuration"], ["config_rollback", "配置回滚", "Save rolled back"],
   ["config_gap", "版本不一致", "Version mismatch"], ["unknown", "缺事务结果", "Unknown transaction"],
   ["replacement", "换过导出", "Different export"], ["restored", "原件已补齐", "Recovered original"],
@@ -23,6 +25,20 @@ const options = [
 
 function problem(error: unknown, l: Label) {
   const reason = error instanceof Error ? error.message : "";
+  if (error instanceof ConfigConflict) {
+    const location = error.against ? error.against + " ↔ " + error.slot : String(error.slot);
+    const cause = reason === "VERSION_CONTENT_CONFLICT" ? l("版本相同，内容不同。", "Same version, different settings. ")
+      : reason === "LOWER_VERSION" ? l("后一次版本更低。", "A later capture has a lower version. ")
+      : l("原件互相矛盾。", "Conflicting originals. ");
+    return l("快照 ", "Capture ") + location + " · " + (error.version ? "v" + error.version + " · " : "") + cause
+      + l("保留原件，暂停写入，交原库维护者核对。", "Keep the files, pause writes and consult the custodian.");
+  }
+  if (reason === "PRIOR_SNAPSHOT_MISMATCH" || reason === "PRIOR_SNAPSHOT_REQUIRED")
+    return l("原件与登记不符。请清空后重新选择意图和当时的快照。", "Clear the selection and choose the original intent and registered snapshots.");
+  if (reason === "ORIGINALS_DIFFER")
+    return l("材料与原工单不符。核对原库、请求号和当时的快照。", "The files do not match the ticket. Check the database, request and snapshots.");
+  if (reason === "NO_NEW_EVIDENCE")
+    return l("没有新增的可核对记录，保留原工单。", "No new evidence. Keep the original ticket.");
   if (reason === "WRONG_FILE" || reason === "NOT_THE_ORIGINAL")
     return l("指纹不一致。请找回登记的原始文件。", "Digest mismatch. Recover the registered file.");
   if (reason === "UNRELATED_RESPONSE")
@@ -62,6 +78,13 @@ export function InquiryDesk({ label: l }: { label: Label }) {
   const registered = current?.source.original_sha256;
   const expected = mode === "restore" ? registered ?? "" : pin;
   useEffect(() => () => task.current?.abort(), []);
+  useEffect(() => {
+    if (current?.origin?.kind !== "config" || (!alert && !value?.observations)) return;
+    // On a narrow screen the verdict can be several screens above the file picker.
+    const message = area.current?.querySelector<HTMLElement>(alert ? ":scope > [role=alert]" : ".iq-disposition");
+    message?.focus({ preventScroll: true });
+    message?.scrollIntoView({ block: "nearest" });
+  }, [current, alert, value?.observations]);
 
   function cancel() {
     task.current?.abort();
@@ -91,8 +114,11 @@ export function InquiryDesk({ label: l }: { label: Label }) {
         cache: "no-store", credentials: "omit", redirect: "error", headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body) });
       if (!response.ok) throw Error("UNAVAILABLE");
-      const verified = await verifiedResult(await response.json(), body.op === "check" ? String(body.pin) : undefined);
-      matchRequest(verified, body, value);
+      const payload = await response.json();
+      const config = body.op === "config_append" || body.op === "config_recheck";
+      const verified = config && value ? await configResult(payload, body, value)
+        : await verifiedResult(payload, body.op === "check" ? String(body.pin) : undefined);
+      if (!config) matchRequest(verified, body, value);
       if (task.current === active) {
         clearForm();
         setValue(verified);
@@ -155,7 +181,7 @@ export function InquiryDesk({ label: l }: { label: Label }) {
   return <>
     <div className="iq-launch">
       <button type="button" ref={entry} onClick={launch} aria-expanded={opened} aria-controls="iq-desk">
-        {opened ? l("关闭调查", "Close desk") : l("调查一笔退款", "Investigate a refund")} <span aria-hidden="true">{opened ? "×" : "→"}</span>
+        {opened ? l("关闭调查", "Close desk") : l("调查退款或配置保存", "Investigate a refund or save")} <span aria-hidden="true">{opened ? "×" : "→"}</span>
       </button>
       <button type="button" ref={shiftEntry} className="sh-launch" onClick={launchShift} aria-expanded={shift} aria-controls="shift-desk">
         {shift ? l("关闭交接", "Close handoff") : l("多笔交接", "Shift handoff")} <span aria-hidden="true">{shift ? "×" : "→"}</span>
@@ -223,8 +249,15 @@ export function InquiryDesk({ label: l }: { label: Label }) {
       </div>}
       <div role="status">{loading ? l("正在本机复算证据…", "Rechecking locally…") :
         value && !value.study ? l("当前显示本机文件或补件后的判断。", "Showing a local file or revised decision.") : null}</div>
-      {alert && <p role="alert">{alert}</p>}
-      {value && <InquiryEvidence key={value.pin} data={value} label={l} />}
+      {alert && <p role="alert" tabIndex={-1}>{alert}</p>}
+      {value && <InquiryEvidence key={value.pin} data={value} label={l} onSelect={cancel}>
+        {current?.origin?.kind === "config" && <ConfigOriginals
+          data={value} label={l} busy={loading} cancel={() => {
+            cancel();
+            if (value.observations) setValue({ ...value, observations: undefined });
+          }}
+          submit={build => void check(build, true)} />}
+      </InquiryEvidence>}
       <button type="button" className="iq-close" onClick={launch}>{l("关闭并返回入口", "Close and return")}</button>
     </section>}
   </>;
