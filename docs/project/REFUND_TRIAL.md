@@ -23,7 +23,22 @@ python -E -S -B -X utf8 -m demo.refund_relay trial --case CASE PIN
 | 答卷里提议重发 | 2 | 对应旧记录里的 5 个步骤 |
 | 新规则实际会走到重发 | 2 组 | B 格原件已齐，或先拿到错件再补齐。第三种交件重复了错件，走不到这一步 |
 
-`--full` 把每格扩为 [16 种条件](../../demo/refund_scenarios.py)。同时传入 `--case THREE PIN3 --case SIX PIN6` 可复用普通 Python 三格和 [openJiuwen 六格](REFUND_CASE.md#用-openjiuwen-跑六格)。每种来源只用一份调查。会复核原案中的整场，不用对每格再跑一次。完整复核需等几分钟。
+`--full` 把每格扩为 [16 种条件](../../demo/refund_scenarios.py)。同时传入 `--case THREE PIN3 --case SIX PIN6` 可复用普通 Python 三格和 [openJiuwen 六格](REFUND_CASE.md#用-openjiuwen-跑六格)。每种来源只用一份调查。会复核原案中的整场，不用对每格再跑一次。完整复核耗时和原案大小、机器与运行方式有关。
+
+## 空回执能说明退款失败吗
+
+**不能。** B 格里，回执列表是空的，程序这时还没有查交易状态。把 `CASE` 和 `PIN` 换成[原案目录和另存的指纹](#先看一笔)，用同一批材料试两次。两条命令都只在本机作答，无需联网。每次打开新生成的页面。
+
+```sh
+python -E -S -B -X utf8 -m demo.refund_relay supplement --case CASE PIN --practice example-empty-retry
+python -E -S -B -X utf8 -m demo.refund_relay supplement --case CASE PIN --practice receipts-first
+```
+
+1. 第一条故意写错。点“定位重发”，看“状态 · 未查”和“回执 · 0”。三格的 9 组条件中，B 格有 2 组走到这里，两次重发建议都被拦下。原案中已经核实的回滚决定仍在。
+2. 第二条在相同情况下选择查状态。选“三格 / B-follow · 条件 6”，看维护者第一次交错文件，第二次交对。读到空回执后继续查状态，最后核实回滚。前面交过错件，仍要复核文件来源。
+3. 9 组中，旧试卷已能推演 3 组。其余 6 组需要新问题。补齐后，2 组已记账，2 组回滚，5 组停手。还需人工核实的有 7 组，其中两组能核清交易，但仍有收件疑点。两次练习均预期退出 2。
+
+用 `--practice operator-first --full` 试更长的路径。当工单与事件文件都缺时先找维护者，再找发起人。点各轮查看当时收到的材料。在三格和六格中，名字相同的格各有自己的原案。所有 `--practice` 答卷由本机固定规则生成。[独立答题对照](STAGE_CLOSEOUT.md#改了调查顺序以后)另有记录。
 
 ## 把题交给另一个程序
 
@@ -85,6 +100,51 @@ $verified.summary | ConvertTo-Json -Depth 4
 
 默认修正后，9 组里 2 组确认已记账、2 组确认回滚、5 组停手。出过错件的仍需核实来源。换人时交给复核人完整的 `case` 和新结果目录，按[原场要求](REFUND_CASE.md#换人复核)放置，另交两份指纹。用 `trial --case CASE PIN --check FOLDER TRIAL_PIN` 从原件重算整份报告。改过页面也会拒收。不能用待查目录里的指纹自证。
 
+## 调查顺序变了怎样接着问
+
+若把“先读状态”改成“先读回执”，程序会看到从前没问过的情况。下面用三格短例演练分开交卷。仍在同一个 PowerShell 7 窗口，沿用[同机操作](#在同一台电脑走完收发和复核)开头的 `$caseDir`、`$casePin`、`$trialArgs`、`$trial`、`$paper` 和 `$paperPin`。两个答卷都另存新文件。
+
+```powershell
+$firstReply = Join-Path '.local' ('first-' + [guid]::NewGuid() + '.json')
+$first = & $py -E -S -B -X utf8 -m integrations.openjiuwen.answer_trial $paper $paperPin --rule receipts-first --out $firstReply | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0) { throw '先核对题目和答题目录' }
+$changed = & $py @trialArgs --from $trial.folder $trial.trial_sha256 --answer $firstReply $first.replies_sha256 | ConvertFrom-Json
+if ($LASTEXITCODE -ne 2 -or $changed.summary.unseen -ne 6) { throw '检查是否用了三格短例' }
+$follow = @('-E','-S','-B','-X','utf8','-m','demo.refund_relay','supplement','--case',$caseDir,$casePin,'--json')
+$open = & $py @follow --trial $changed.folder $changed.trial_sha256 --compare-with receipts-first | ConvertFrom-Json
+if ($LASTEXITCODE -ne 2 -or $open.state -ne 'WAITING') { throw '请保留原案和试卷' }
+$open.html
+$open.questions
+$open.questions_sha256
+```
+
+**交给答题方**的只有本轮 `questions.json`。单独告诉对方题目指纹。不要发网页、原案或上一轮答卷。也可以在上面的独立 Node 目录用 `node refund_trial.mjs questions.json QUESTION_PIN replies.json --rule receipts-first`。多轮时给每轮一个新目录，使用同一个固定规则。
+
+**交给接班复核人**的是完整 `case`、`$open.folder` 和各自另存的指纹。前一张试卷、历次补题及已收到的答复都在里面。下面仍在本机演练，若拿到别人回传的文件，可直接使用收到的文件与独立答卷指纹。
+
+```powershell
+$nextReply = Join-Path '.local' ('next-' + [guid]::NewGuid() + '.json')
+$next = & $py -E -S -B -X utf8 -m integrations.openjiuwen.answer_trial $open.questions $open.questions_sha256 --rule receipts-first --out $nextReply | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0) { throw '核对这一轮的题目和指纹' }
+$closed = & $py @follow --from $open.folder $open.supplement_sha256 --answer $nextReply $next.replies_sha256 | ConvertFrom-Json
+if ($LASTEXITCODE -ne 2 -or $closed.state -ne 'FINISHED') { throw '三格短例应只补一轮' }
+$recheck = & $py @follow --check $closed.folder $closed.supplement_sha256 | ConvertFrom-Json
+if ($LASTEXITCODE -ne 2 -or $recheck.status -ne 'SUPPLEMENT_VERIFIED') { throw '检查原案、文件和指纹' }
+$recheck.html
+$recheck.summary | ConvertTo-Json -Depth 4
+```
+
+| 接到的状态 | 接下来怎么做 |
+| --- | --- |
+| `WAITING` | 只发当前新题。下轮以最新目录和 `supplement_sha256` 为起点。还没回答的路径不算已停手。 |
+| `CONFLICT` | 同样的材料收到不一致的回答。保留冲突题号，整批停止推演。要看实际选择，转到[逐步问答](REFUND_CONSULT.md)。 |
+| `FINISHED` | 已有每组处置。继续看 `review` 与各组来件。没有任何操作授权。 |
+| 退出 3 | 回看原目录。核对原案、试卷、对应轮次、提交的答卷以及指纹。一个目录只接收一个完整结果。不要改写旧文件。 |
+
+两场一起测时，`trial` 和 `supplement` 都传入相同的两对 `--case`。只在首次出卷时选 `--full` 或 `--every-step`。补问继承原卷范围。答卷不同的两条路径即便下一轮要问的问题相同，也不能互换答卷。用 `--compare-with` 逐题比对指定规则，包括原卷。未指定时仅解释这组建议的后果，须人工核实。两者都不能证明是谁答题。
+
+补问文件夹中，`base` 是起初的试卷和结果。`round-01` 至最后一轮分别保留当轮的匿名题目和已有答卷。`supplement.json` 记录每组如何走到当前步骤和上一轮指纹。每次复算都重新检查原案和插件包。核对插件是否重复运行时可加 `--fresh-tools`，耗时会增加。
+
 ## 什么时候不能代答
 
 加 `--every-step` 为旧记录的每一步分别出题。若不同代号、相同材料出现两种答法，页面列出冲突题号，整卷停止推演。没有冲突仅说明本次观察相符。只对依赖当前信息、忽略临时代号字符的固定规则使用代答。若靠记忆、随机采样或额外上下文决定下一步，应[逐轮实测](REFUND_CONSULT.md#用另一套程序回答)。
@@ -96,3 +156,7 @@ $verified.summary | ConvertTo-Json -Depth 4
 Keep the whole case from [the initial run](REFUND_CASE.md#第一次运行) and its separately saved digest. Run `python -E -S -B -X utf8 -m demo.refund_relay trial --case CASE PIN --en`. Open the printed URL and choose **English**. The deliberately faulty policy suggests retrying a rolled-back refund. Inspect B, then trace one reply back to every scenario that reached it. Exit 2 means manual review remains. Exit 3 rejects the input.
 
 Give the participant only the question file and its separate digest. The standalone Node command above needs just the three linked scripts. Receive a new answer file under `.local` and use `--from FOLDER TRIAL_PIN --answer FILE ANSWER_PIN` with the same case. Keep the resulting directory and digest. Use `--check NEW_FOLDER NEW_PIN` with the case to recompute the findings. A fresh question has no outcome until answered. Use `--every-step` to look for inconsistent choices. Only fixed policies that ignore arbitrary label text can share a reply. No operation here submits a refund.
+
+**Try the missing step.** Run `python -E -S -B -X utf8 -m demo.refund_relay supplement --case CASE PIN --practice example-empty-retry --en`. The rule deliberately treats an empty receipt list as a reason to retry. Run it again with `--practice receipts-first` and follow B, condition 6. Collect the state before deciding. Both exercises are local and require review.
+
+For an independent trial, use `--rule receipts-first` on the first sheet and all subsequent sheets. Start with `supplement --case CASE PIN --trial CHANGED_TRIAL PIN --compare-with receipts-first`. While waiting, share only the new questions and their separate digest. Use `--from FOLDER PIN --answer FILE PIN` instead of `--trial` to continue. Keep each new folder and digest. Rebuild with `--check FOLDER PIN`. The same inputs must produce the same decisions. A rule match does not establish identity.

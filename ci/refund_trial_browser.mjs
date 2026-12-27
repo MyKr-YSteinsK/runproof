@@ -1,19 +1,26 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { refundCaseFixture } from "./refund_case_browser.mjs";
-import { answer } from "../community/openjiuwen/examples/refund_trial.mjs";
+import { answer, ordered } from "../community/openjiuwen/examples/refund_trial.mjs";
 import { decide } from "../community/openjiuwen/examples/refund_consult.mjs";
 
 const hash = bytes => createHash("sha256").update(bytes).digest("hex");
 
+let trial;
+
+function originalTrial({ runRelay }, entry) {
+  trial ??= Object.freeze(runRelay(2, "-m", "ci.test_refund_case", "--trial", entry.folder, entry.case_sha256));
+  return trial;
+}
+
 export async function checkRefundTrial(t, context) {
-  const { tab, until, runRelay } = context;
+  const { tab, until } = context;
   const entry = refundCaseFixture(context);
   const { page, evaluate, events, visit, click, download } = tab;
-  const saved = runRelay(2, "-m", "ci.test_refund_case", "--trial", entry.folder, entry.case_sha256);
+  const saved = originalTrial(context, entry);
   assert.equal(saved.status, "TRIAL_SAVED");
   assert.equal(hash(await readFile(join(saved.folder, "trial.json"))), saved.trial_sha256);
   const s = saved.summary;
@@ -76,4 +83,64 @@ export async function checkRefundTrial(t, context) {
   assert.equal(calls, 0);
   assert.deepEqual(events.filter(e => ["ExternalRequest", "Runtime.exceptionThrown"].includes(e.method)), []);
   t.diagnostic("RPF-632 17 detached questions, 85 original steps, 2 blocked routes, matching Node replies, network 0");
+}
+
+export async function checkRefundSupplement(t, context) {
+  const { tab, until, runRelay, scratch } = context;
+  const { page, evaluate, events, visit, click, download } = tab;
+  const entry = refundCaseFixture(context);
+  const saved = originalTrial(context, entry);
+  const run = (...args) => runRelay(2, "-m", "ci.test_refund_case", "--continue-trial", entry.folder,
+    entry.case_sha256, ...args);
+  const respond = async (raw, pin, name) => {
+    const result = answer(raw, pin, ordered("receipts-first"));
+    const path = join(scratch, name);
+    await writeFile(path, result, { flag: "wx" });
+    return ["--answer", path, hash(result)];
+  };
+  const first = await readFile(join(saved.folder, "questions.json"));
+  const change = run("trial", "--from", saved.folder, saved.trial_sha256,
+    ...await respond(first, saved.questions_sha256, "receipts.json"), "--out", join(scratch, "changed"));
+  assert.equal(change.summary.unseen, 6);
+  const ask = run("supplement", "--trial", change.folder, change.trial_sha256, "--compare-with", "receipts-first",
+    "--out", join(scratch, "send"));
+  assert.equal(ask.state, "WAITING");
+  assert.deepEqual([ask.summary.resolved, ask.summary.unseen, ask.summary.pending], [3, 6, 6]);
+  const see = (selector, text) => until(text, () => evaluate(
+    "document.querySelector(" + JSON.stringify(selector) + ")?.innerText.includes(" + JSON.stringify(text) + ")"));
+  await visit(pathToFileURL(ask.html).href);
+  await see("h1", "6 组还要补问");
+  await see("#advice", "尚未收到");
+  await see("#facts", "状态 · 未查");
+  await click("#language", "English");
+  await see("#flow", "Pending");
+  const file = await download("Download 6 questions", "questions.json", ask.questions_sha256, 0,
+    "follow-up.json", "#download");
+  const follow = await readFile(file);
+  assert.deepEqual(follow, await readFile(ask.questions));
+  for (const secret of [entry.cell, saved.trial_sha256, change.trial_sha256, ask.supplement_sha256, "candidate",
+    "offers", "originals", "reference", "expected", "receipts-first"]) assert.ok(!follow.includes(secret));
+  const report = run("supplement", "--from", ask.folder, ask.supplement_sha256,
+    ...await respond(follow, ask.questions_sha256, "new-answers.json"), "--out", join(scratch, "finished"));
+  assert.equal(report.state, "FINISHED");
+  assert.equal(report.parent_sha256, ask.supplement_sha256);
+  assert.deepEqual(report.summary.outcomes, { confirmed: 2, rolled_back: 2, hold: 5 });
+  assert.equal(report.summary.review, 7);
+  assert.ok(!report.questions && !report.refund_attempts && !report.writes_authorized);
+  await visit(pathToFileURL(report.html).href);
+  await see("h1", "已补齐 6 组");
+  await see("#lead", "仍需人工核实 7 组");
+  await see("#advice", "查状态");
+  await click("#focus", "看最后一轮");
+  assert.equal(await evaluate("document.activeElement.id"), "question");
+  assert.ok(await evaluate("document.querySelector('#send').hidden && !document.querySelector('#download').href"));
+  await click("#verify", "核对原件和每轮指纹");
+  await see("#chain", ask.supplement_sha256);
+  for (const width of [320, 760, 1280]) {
+    await page("Emulation.setDeviceMetricsOverride", { width, height: 860, mobile: false, deviceScaleFactor: 1 });
+    assert.ok(await evaluate("document.documentElement.scrollWidth === document.documentElement.clientWidth"));
+  }
+  assert.equal(hash(await readFile(join(report.folder, "supplement.json"))), report.supplement_sha256);
+  assert.deepEqual(events.filter(e => ["ExternalRequest", "Runtime.exceptionThrown"].includes(e.method)), []);
+  t.diagnostic("RPF-633 6 new questions only, 9 routes checked, 7 for review, offline Node handoff, network 0");
 }

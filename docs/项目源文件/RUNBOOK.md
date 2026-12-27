@@ -6,6 +6,7 @@
 | --- | --- | --- |
 | 想先自己决定查什么 | [普通 Python 离线页面](../project/INQUIRY_PRACTICE.md#自己选下一步) · [逐步接入外部程序](../project/INQUIRY_PRACTICE.md#只交给其他程序当时能看的信息) | 07 先查状态和回执仍要停手。查过原件再和 09、15 比较。下载记录用 `recheck` 复算。 |
 | 从超时查到原始财务行 | [一条命令](../project/REFUND_CASE.md#第一次运行) · [原场再用](../project/REFUND_CASE.md#接手原场) · [复算目录](../project/REFUND_CASE.md#换人复核) | 交错文件时保留原来的目标，核对事后回执，不再退款。 |
+| 改成先看回执，还缺哪些步骤 | [一条命令试错误提议](../project/REFUND_TRIAL.md#空回执能说明退款失败吗) · [中途交给另一人](../project/REFUND_TRIAL.md#调查顺序变了怎样接着问) | 看“状态 · 未查”时谁建议重发。未答与停手分开。补问时只发本轮问题。 |
 | 换了调查规则，会不会重发 | [在原案上出题](../project/REFUND_TRIAL.md#先看一笔) · [按原材料复算](../project/REFUND_TRIAL.md#在同一台电脑走完收发和复核) | 先看旧例中提议重发的步骤，再看新版实际会走到几次。未覆盖和答复冲突单独核对。 |
 | 两份问答都停手，想核对哪一步不同 | [先试两种规则](../project/REFUND_CONTRAST.md#先试两种做法) · [只重答分歧那一步](../project/REFUND_CONTRAST.md#只交出分歧那一问) | 没查、查不到与提议被拦截分别显示。重答不会再执行任何动作 |
 | 让另一套程序自己找人补件 | [连续问答](../project/REFUND_CONSULT.md#用另一套程序回答) · [保留每次断点](../project/REFUND_CONSULT.md#中断后接着答) · [核对原决定](../project/REFUND_CONSULT.md#交给另一人复核) | C 补问两次后收齐，查当时状态仍无结果，停手且不再退款。完整报告由宿主保管 |

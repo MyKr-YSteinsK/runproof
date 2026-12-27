@@ -42,15 +42,29 @@ export function answer(raw, expected, choose = decide) {
   return bytes({ answers, questions_sha256: expected, schema: "runproof-refund-answers/v1" });
 }
 
+// A different order can lead to a question no prior investigation ever saw.
+export function ordered(rule) {
+  need(["by-evidence", "receipts-first", "operator-first"].includes(rule));
+  return view => {
+    const action = decide(view);
+    if (rule === "by-evidence") return action;
+    if (action === "state" && !Object.hasOwn(view.observations, "receipts")) return "receipts";
+    if (rule === "operator-first" && action === "ask_initiator" && !view.received.includes(view.registration.operator)) {
+      return view.answers.filter(item => item.to === "operator").length < 2 ? "ask_operator" : "hold";
+    }
+    return action;
+  };
+}
+
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
   try {
-    need(process.argv.length === 5);
-    const [file, expected, out] = process.argv.slice(2);
-    const replies = answer(await readPrompt(file, maxPaper), expected);
+    const [file, expected, out, flag, rule = "by-evidence"] = process.argv.slice(2);
+    need(process.argv.length === 5 || (process.argv.length === 7 && flag === "--rule"));
+    const replies = answer(await readPrompt(file, maxPaper), expected, ordered(rule));
     await writeFile(out, replies, { flag: "wx" });
     console.log(JSON.stringify({ questions: JSON.parse(replies).answers.length, replies_sha256: sha(replies) }));
   } catch {
-    console.error("Check questions.json, its separate digest, and a new destination for the replies.");
+    console.error("Check questions.json, its digest, a new output path and --rule by-evidence, receipts-first or operator-first.");
     process.exitCode = 3;
   }
 }

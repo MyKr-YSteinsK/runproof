@@ -69,10 +69,15 @@ def decode(raw):
     return doc
 
 
-def execute(script, action, data):
-    target = script.with_name(action + ".json")
+def tool_input(data):
     payload = json.dumps(data, ensure_ascii=True, separators=(",", ":"), allow_nan=False).encode()
     need(len(payload) <= LIMIT, "PAYLOAD_LIMIT")
+    return payload
+
+
+def execute(script, action, data):
+    target = script.with_name(action + ".json")
+    payload = tool_input(data)
     target.write_bytes(payload)
     env = {k: os.environ[k] for k in ("SystemRoot", "WINDIR", "TMP", "TEMP", "LANG") if k in os.environ}
     proc = subprocess.run([sys.executable, "-I", "-S", "-B", "-X", "utf8", script, action, target],

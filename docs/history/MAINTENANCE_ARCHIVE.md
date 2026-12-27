@@ -1,5 +1,7 @@
 # RunProof 维护归档
 
+2026-12-27 · [RPF-632 把新建议放回原来的退款调查](https://github.com/MyKr-YSteinsK/runproof/commit/d990ad1bebeec0d423b312aa36aa5e5686a6aea1)。432 条旧路线含 1,407 步，按当时能看到的事实合为 81 题。只测旧分歧会漏掉 24 组危险重发建议。[原记录](https://github.com/MyKr-YSteinsK/runproof/issues/521) · [产品检查 1,980 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52130284539/job/161195289556) · [Canonical 必需 987 项，982 通过、允许跳过 5、缺 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52130284568/job/161195290197)。
+
 2026-12-27 · [RPF-631 找到两次调查首次选得不同的地方](https://github.com/MyKr-YSteinsK/runproof/commit/0c0f8a43cbf4fbc19f71b69f464f17ee01cbee8c)。1,944 对调查换边、换临时编号后共核对 7,776 次。225 次首次选不同动作共 11 种可见输入。[原记录](https://github.com/MyKr-YSteinsK/runproof/issues/520) · [产品检查 1,969 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52123142884/job/161172435810) · [Canonical 必需 987 项，982 通过、允许跳过 5、缺 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52123143042/job/161172436120)。
 
 2026-12-27 · [RPF-630 让独立程序逐步补问](https://github.com/MyKr-YSteinsK/runproof/commit/14dcf09c3876237ca871ebbdb40872a67df9cf10)。三格和六格上各试 16 种条件，共 144 组。允许再问一轮多收齐 27 组，多收 18 份无关来件。[原记录](https://github.com/MyKr-YSteinsK/runproof/issues/519) · [产品检查 1,956 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52116645913/job/161151685425) · [Canonical 必需 987 项，缺 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52116645829/job/161151685537)。

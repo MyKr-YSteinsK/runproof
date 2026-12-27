@@ -3,7 +3,7 @@ from hashlib import sha256
 from pathlib import Path
 from uuid import uuid4
 
-from community.openjiuwen import review_refunds as io
+from community.openjiuwen import refund_ledger as ledger, review_refunds as io
 from demo import refund_case, refund_relay_files as files, refund_scenarios as scenarios
 from demo import refund_trial_view as view
 from demo.refund_consult import BOUNDARY
@@ -19,6 +19,7 @@ def commands(modes):
     p = modes.add_parser("trial", help="test a rule change on prior agreements as well as disagreements",
                          allow_abbrev=False)
     refund_case.display_options(p)
+    replay_options(p)
     p.add_argument("--case", action="append", required=True, nargs=2, metavar=("CASE", "SHA256"),
                    help="use the whole original comparison behind a checked case, once per source")
     p.add_argument("--full", action="store_true", help="exercise all 16 custody conditions per cell")
@@ -30,6 +31,11 @@ def commands(modes):
                        help="recompute an entire saved trial from the supplied cases")
     p.add_argument("--answer", action=io.Once, nargs=2, metavar=("REPLIES", "SHA256"), help="required with --from")
     p.add_argument("--out", action=io.Once, type=Path, help="a fresh directory under .local")
+
+
+def replay_options(p):
+    p.add_argument("--fresh-tools", action="store_true",
+                   help="launch the offline tools again even for identical verified input in this command")
 
 
 def read_json(raw):
@@ -103,18 +109,9 @@ def build(pairs, nonce, full, every_step, progress):
     return run
 
 
-def execute(args):
-    need(1 <= len(args.case) <= 2 and len({pin for _, pin in args.case}) == len(args.case), "UNIQUE_SOURCES")
-    need(bool(args.previous) == bool(args.answer), "NEED_TRIAL_AND_ANSWER")
-    need(not (args.check and args.out), "NO_OUTPUT_ON_CHECK")
-    pair = args.check or args.previous
-    for _, pin in [*args.case, *[p for p in (pair, args.answer) if p]]:
-        need(PIN.fullmatch(pin), "CHECK_DIGEST")
-    inputs = [d for d, _ in args.case] + ([pair[0]] if pair else [])
-    folder = files.directory(pair[0]) if args.check else files.destination(args.out, inputs)
-    incoming = answer(args.answer) if args.answer else None
+def reconstruct(args, pair, incoming=None, *, waiting=None, practice=None):
+    need(not (practice and pair), "USE_SAVED_ANSWERS")
     saved, original = load(pair, args, incoming) if pair else (None, None)
-    before = [files.case_files(p) for p in args.case]
 
     def progress(engine, cell):
         if not args.json:
@@ -125,17 +122,40 @@ def execute(args):
     paper = run.questions()
     if pair:
         need(digest(paper) == saved["questions_sha256"], "PAPER_CHANGED")
-    example = not pair or saved["example"]
-    response = run.example() if example else original
-    report = run.assess(response, example=example)
+    example = (not pair or saved["example"]) and practice is None
+    if practice is not None:
+        response = practice(paper)
+    else:
+        response = run.example() if example else original
+    report = run.assess(response, example=example, waiting=waiting)
     data = contents(report, paper, response)
     if pair:
         need(digest(report) == pair[1], "TRIAL_MISMATCH")
         verify_folder(pair[0], data)
+    return run, report, data
+
+
+def execute(args):
+    with ledger.verified_batch(fresh=args.fresh_tools) as tools:
+        return {**_evaluate(args), "tools": tools}
+
+
+def _evaluate(args):
+    need(1 <= len(args.case) <= 2 and len({pin for _, pin in args.case}) == len(args.case), "UNIQUE_SOURCES")
+    need(bool(args.previous) == bool(args.answer), "NEED_TRIAL_AND_ANSWER")
+    need(not (args.check and args.out), "NO_OUTPUT_ON_CHECK")
+    pair = args.check or args.previous
+    for _, pin in [*args.case, *[p for p in (pair, args.answer) if p]]:
+        need(PIN.fullmatch(pin), "CHECK_DIGEST")
+    inputs = [d for d, _ in args.case] + ([pair[0]] if pair else [])
+    folder = files.directory(pair[0]) if args.check else files.destination(args.out, inputs)
+    incoming = answer(args.answer) if args.answer else None
+    before = [files.case_files(p) for p in args.case]
+    run, report, data = reconstruct(args, pair, incoming)
     parent_data = data
     if incoming is not None:
         report = run.assess(incoming, example=False)
-        data = contents(report, paper, incoming)
+        data = contents(report, run.questions(), incoming)
 
     def unchanged():
         need(before == [files.case_files(p) for p in args.case], "SOURCE_CHANGED")
@@ -172,6 +192,7 @@ def show(result, say):
         if s["unseen"]:
             say(f'{s["unseen"]} 组遇到题库以外的新问题，尚无结论。',
                 f'{s["unseen"]} routes reached an unseen question and have no conclusion.')
+            say("用 supplement --trial 和这份报告的指纹只补问新问题。", "Use supplement --trial with this report and digest to ask only the missing questions.")
     say("仅适用于给相同信息就作相同选择的规则。未重发退款。", "For fixed, alias-independent rules only. No refund repeated.")
     print(Path(result["html"]).as_uri())
     say("自行保留复核指纹", "Keep this trial digest separately")

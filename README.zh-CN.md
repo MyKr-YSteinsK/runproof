@@ -16,6 +16,8 @@ python -E -S -B -X utf8 -m demo.refund_case start
 
 **不给答案，另一个程序能自己问对人吗？** [在同一笔退款上试四步问答](docs/project/REFUND_CONSULT.md)。第一次拿错文件，第二次才找到原件。第三步查不到当时的状态，第四步停手。[并排看第 2 步](docs/project/REFUND_CONTRAST.md)，把当时的问题单独交给新程序，看它会停手还是再问。
 
+**没看到回执就再退一次？** [在原案上试两条规则](docs/project/REFUND_TRIAL.md#空回执能说明退款失败吗)。一条规则继续查状态，另一条立刻提议重发。在旧题里，它们的答案完全一样。换个顺序查，才看出哪一步需要拦截。
+
 **新规则会不会在以前都答对的地方犯错？** [用刚才的调查复测](docs/project/REFUND_TRIAL.md)。只把题目交给另一套程序。选一条重发建议，回到当时的来件，看[先拿错文件再补齐](docs/project/REFUND_RELAY.md)会走到哪一步。
 
 **想先自己判断？** 运行 `python -E -S -B -X utf8 -m demo.compare_inquiries practice`。先查情形 07 的交易状态和回执列表。金额、订单都对，请求号却不同。你会停手，还是再查一份原件？[自己选、对照历史 Agent、换人复算](docs/project/INQUIRY_PRACTICE.md)。这组离线练习不会再次退款。

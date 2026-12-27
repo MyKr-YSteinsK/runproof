@@ -41,21 +41,33 @@ def first_difference(left, right):
 
 def detached(run, turn, session):
     """Replay only the common public prefix under new labels. Neither actual session accepts the reply."""
+    need(1 <= turn <= len(run.steps), "TURN")
+    return _detach(run.steps[:turn - 1], run.steps[turn - 1]["prompt"], session)
+
+
+def pending(run, session):
+    """Expose only the open prompt. No placeholder action is inserted into the real history."""
+    need(not run.outcome and len(run.steps) < consult.MAX_STEPS, "NO_PENDING_STEP")
+    return _detach(run.steps, run.prompt(), session)
+
+
+def _detach(history, current, session):
     def alias(tag):
         return "F" + digest([session, "file", tag])[:24] if tag else None
 
+    def relabel(original, previous):
+        info = visible(original["view"])
+        view = {**info, "registration": {k: alias(v) for k, v in consult.ROLES.items()},
+                "received": [alias(t) for t in info["received"]],
+                "answers": [{**c, "file": alias(c["file"])} for c in info["answers"]]}
+        return {"schema": consult.PROMPT, "session": session, "turn": original["turn"],
+                "previous_reply_sha256": previous, "view": view, "actions": list(consult.ACTIONS)}
+
     previous = None
-    for index, step in enumerate(run.steps[:turn], 1):
-        current = visible(step["prompt"]["view"])
-        view = {**current, "registration": {k: alias(v) for k, v in consult.ROLES.items()},
-                "received": [alias(t) for t in current["received"]],
-                "answers": [{**c, "file": alias(c["file"])} for c in current["answers"]]}
-        prompt = {"schema": consult.PROMPT, "session": session, "turn": index,
-                  "previous_reply_sha256": previous, "view": view, "actions": list(consult.ACTIONS)}
-        if index == turn:
-            return prompt
+    for step in history:
+        prompt = relabel(step["prompt"], previous)
         previous = digest({"session": session, "prompt_sha256": digest(prompt), "action": step["reply"]["action"]})
-    raise ValueError("TURN")
+    return relabel(current, previous)
 
 
 def checks(run):

@@ -1,0 +1,374 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>RunProof · 退款调查补问</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#163134;--sub:#486166;--teal:#006756;--dark:#123c3e;--mint:#def4ea;--line:#cbdcda;--rust:#8b3817;--sand:#fff1db}
+body{background:#f3f7f6;color:var(--ink);font:16px/1.55 system-ui,"Microsoft YaHei",sans-serif;margin:0;overflow-wrap:anywhere}
+header,main{max-width:1140px;margin:auto;padding:0 24px}
+header,.line,.tools,nav,#flow,.facts{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+header,.line{justify-content:space-between}
+header{padding-block:14px}
+.brand{font-size:20px;letter-spacing:-.04em;font-weight:800}
+.brand span{font-size:14px;font-weight:600;letter-spacing:normal;border-left:1px solid #9fb7b5;margin-left:14px;padding-left:14px;color:var(--sub)}
+button,select,a{font:inherit;font-size:14px;font-weight:650;color:var(--teal);background:white;border:1px solid #97b7ae;border-radius:9px;min-height:42px;max-width:100%;padding:8px 13px;text-decoration:none;cursor:pointer}
+button:hover,a:hover,select:hover{background:var(--mint)}
+button[aria-pressed=true],a{color:white;background:var(--teal);border-color:var(--teal)}
+a:hover{background:#004b40}
+:focus-visible{outline:3px solid #2c68c3;outline-offset:3px}
+.hero{background:var(--dark);color:white;padding:23px 28px 26px;border-radius:19px 19px 0 0}
+.hero small{font-weight:650;color:#b1efdc}
+#mode{color:#c8e5df;font-size:14px}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(26px,3.4vw,36px);line-height:1.28;letter-spacing:-.035em;margin:14px 0 8px}
+h2{font-size:20px;line-height:1.35;margin-bottom:6px}
+h3{font-size:16px;margin-top:16px}
+#lead{color:#e0f1ec}
+#lesson{color:#fff4da;font-weight:550;border-top:1px solid #477674;padding-top:12px;margin-top:14px}
+#stats,.split{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+#stats{border:1px solid var(--line);border-top:none;gap:1px;background:var(--line);border-radius:0 0 16px 16px;overflow:hidden}
+.stat{background:white;padding:15px 26px;display:flex;flex-direction:column}
+.stat strong{font-size:27px;font-weight:750;letter-spacing:-.035em;font-variant-numeric:tabular-nums}
+.stat span,small,label,.hint,summary{font-size:14px;color:var(--sub)}
+.stat span,label,summary{font-weight:600}
+section,article,details{background:white;border:1px solid var(--line);border-radius:15px;padding:21px 23px;margin-top:17px}
+.split{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+.split article{min-width:0}
+label{display:block;margin:14px 0 5px}
+select{display:block;width:100%;color:var(--ink)}
+nav{margin-top:13px;gap:7px}
+nav button{min-height:46px;flex:1 1 110px}
+#send{background:#e6f5ee;border-color:#b7dacb}
+#send p{margin:4px 0}
+code{font:13px/1.55 ui-monospace,Consolas,monospace;user-select:all;display:block;color:#345b5d}
+#hash{margin-top:6px}
+.facts{gap:6px;margin:8px 0}
+.facts span{font-size:14px;border-radius:7px;padding:4px 9px;background:#e8f1ef}
+.highlight{margin:13px 0 6px;border-radius:10px;background:var(--mint);padding:13px 15px}
+.highlight strong{display:block}
+.alert{background:var(--sand);color:var(--rust)}
+#flow{margin:13px 0 7px;gap:7px}
+#flow span{padding:5px 8px;font-size:14px;border:1px solid var(--line);border-radius:7px}
+#flow span.chosen{background:var(--teal);color:white;border-color:var(--teal);font-weight:650}
+#flow span.warn{background:var(--sand);color:var(--rust);border-color:#d9a36c}
+#flow span.warn.chosen{box-shadow:inset 0 0 0 1px var(--rust)}
+#links{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+#links button{padding:6px 10px;min-height:37px}
+#questionNote,#pathNote,#limit{margin-top:8px}
+#bound{margin-bottom:32px}
+details code{margin-bottom:12px}
+summary{cursor:pointer}
+details p{margin:12px 0 3px}
+ol{margin:5px 0;padding-left:21px}
+li{margin:4px 0}
+@media(max-width:760px){
+ header,main{padding-inline:14px}
+ .split{display:block}
+ .hero,section,article,details{padding:17px 16px}
+ #stats .stat{padding:12px}
+ .stat strong{font-size:23px}
+ nav button{flex-basis:90px}
+}
+@media(max-width:450px){
+ .brand{font-size:18px}.brand span{margin-left:8px;padding-left:8px;font-size:13px}
+ header,main{padding-inline:10px}
+ .hero,section,article,details{padding:14px}
+ #stats .stat{padding:10px 8px}
+ .stat span{font-size:13px}
+ #stats small{display:none}
+ .tools{width:100%}
+ .line a{text-align:center;width:100%}
+}
+@media print{header button,nav,a{display:none}body{background:white}.hero,#lead,#mode,.hero small{color:black;background:white}}
+</style>
+</head>
+<body>
+<header><div class="brand">RunProof<span id="brand"></span></div><button id="language" type="button">English</button></header>
+<main>
+<div class="hero">
+ <div class="line"><small id="kind"></small><span id="mode"></span></div>
+ <h1 id="title"></h1><p id="lead"></p>
+ <p id="lesson" hidden></p>
+</div>
+<div id="stats"></div>
+<section id="send" hidden>
+ <div class="line"><h2 id="sendTitle"></h2><a download="questions.json" id="download"></a></div>
+ <p id="sendHint"></p><code id="hash"></code>
+</section>
+<section>
+ <div class="line"><h2 id="roundsTitle"></h2><div class="tools"><button id="focus"></button></div></div>
+ <p class="hint" id="how"></p>
+ <nav id="rounds"></nav>
+</section>
+<div class="split">
+ <article>
+  <h2 id="roundTitle"></h2><p class="hint" id="roundHint"></p>
+  <label for="question" id="questionLabel"></label><select id="question"></select>
+  <div id="questionNote" class="hint"></div>
+  <h3 id="known"></h3><div class="facts" id="facts"></div><ol id="contact"></ol>
+  <div class="highlight" id="advice" aria-live="polite"></div>
+  <h3 id="who"></h3><div id="links"></div>
+ </article>
+ <article>
+  <h2 id="routeTitle"></h2>
+  <p class="hint" id="routeIntro"></p>
+  <label for="route" id="routeLabel"></label><select id="route"></select>
+  <h3 id="origin"></h3>
+  <p class="hint" id="pathNote"></p>
+  <div id="flow"></div>
+  <div class="highlight" id="finding" aria-live="polite"></div>
+  <p class="hint" id="limit"></p>
+ </article>
+</div>
+<details><summary id="verify"></summary><div id="chain"></div></details>
+<section id="bound"><h2 id="limitTitle"></h2><p id="safety"></p></section>
+</main>
+<script>
+"use strict";
+const data=__SUPPLEMENT__;
+const s=data.summary, rounds=data.rounds, cases=data.cases;
+const waiting=data.state==="WAITING", conflict=data.state==="CONFLICT";
+const $=id=>document.getElementById(id);
+const set=(id,txt)=>{$(id).textContent=txt};
+function node(tag,txt,cls){
+ const item=document.createElement(tag);
+ item.textContent=txt;
+ if(cls)item.className=cls;
+ return item;
+}
+let en=false, r=rounds.length-1, key, current;
+const t=(cn,eng)=>en?eng:cn;
+const tr=pair=>pair[en?1:0];
+const act=a=>tr(data.actions[a]);
+const state=d=>tr(data.decisions[d]);
+const entries=i=>Object.entries(rounds[i].groups).sort((a,b)=>Math.min(...a[1].numbers)-Math.min(...b[1].numbers));
+const source=c=>c.origin.source==="reference"?t("三格","Trio"):t("六格","Six");
+const idName=c=>source(c)+" / "+c.origin.cell+" · "+t("条件 ","case ")+c.origin.condition;
+const result=c=>!c.candidate?t("停止推演","No projection"):!c.candidate.result?t("待补问","Open"):state(c.candidate.result.decision);
+const label=i=>t("第 "+(i+1)+" 轮","Round "+(i+1));
+const issue=row=>new Set(row.answers).size>1;
+const danger=row=>row.answers.includes("retry");
+const urgent=([_,row])=>issue(row)||danger(row);
+function selectRound(i){
+ r=i;
+ const pairs=entries(i);
+ const selected=pairs.find(urgent)||pairs[0];
+ key=selected[0];
+ current=selected[1].cases[0];
+}
+function priority(){
+ if(!conflict&&s.retry_blocked){
+  const n=cases.findIndex(c=>c.candidate?.result?.reason==="RETRY_FORBIDDEN");
+  for(let i=rounds.length-1;i>=0;i--){
+   const row=entries(i).find(([,v])=>v.cases.includes(n+1)&&danger(v));
+   if(row){r=i;key=row[0];current=n+1;return}
+  }
+  selectRound(rounds.length-1);current=n+1;return;
+ }
+ for(let i=rounds.length-1;i>=0;i--){
+  if(conflict?entries(i).some(([,v])=>issue(v)):entries(i).some(urgent)){selectRound(i);return}
+ }
+ selectRound(rounds.length-1);
+}
+function msg(id,title,text,warning){
+ const el=$(id);
+ el.classList.toggle("alert",!!warning);
+ el.replaceChildren(node("strong",title),node("p",text));
+}
+function button(text,pressed,handler){
+ const b=node("button",text);
+ b.type="button";b.setAttribute("aria-pressed",String(pressed));
+ b.onclick=handler;
+ return b;
+}
+function printStats(){
+ set("brand",t("退款调查补问","Refund follow-up"));
+ set("kind",data.practice?t("本机规则练习 · 合成调查","Local practice · Synthetic cases"):
+  t("复核人留存 · 合成调查","Private review · Synthetic cases"));
+ if(data.practice){
+  $("lesson").hidden=false;
+  const rule=data.compare_with;
+  set("lesson",rule==="example-empty-retry"?
+   t("故意试一条错误规则。没看到回执就建议重发，此时还没有查过交易状态。",
+    "Deliberate error. Suggest a retry on an empty receipt list, before checking transaction state."):
+   rule==="operator-first"?
+    t("两份原件都缺时，先找维护者，再找发起人。原件齐了先读回执。","When both originals are missing, ask the operator first. Read receipts first once the files arrive."):
+    t("先读回执。即使回执列表为空，也要看交易状态再决定。","Read receipts first. Even with an empty list, check transaction state before deciding."));
+ }
+ set("mode",t("本次重发退款 0 笔","No refund repeated"));
+ set("title",conflict?t("相同材料收到不同建议，整批停下","Conflicting replies stopped the whole trial"):
+  waiting?t(s.unseen+" 组还要补问，本轮只发 "+s.pending+" 题",s.unseen+" open routes · Send only "+s.pending+" questions"):
+  s.retry_blocked?t("已拦下 "+s.retry_blocked+" 组重发建议",s.retry_blocked+" routes had retries blocked"):
+  t("已补齐 "+s.initially_unseen+" 组调查的下一步","All "+s.initially_unseen+" open routes now have outcomes"));
+ const outcomes=s.outcomes;
+ set("lead",conflict?t("保留双方答复，不选多数意见，也不沿用此前的推演。","Keep the conflicting replies. No vote or prior projection stands."):
+  t("已核实记账 "+(outcomes.confirmed||0)+" 组，回滚 "+(outcomes.rolled_back||0)+" 组，停手 "+(outcomes.hold||0)+" 组。"+(waiting?"待答的另算。":"仍需人工核实 "+s.review+" 组。"),
+   (outcomes.confirmed||0)+" booked, "+(outcomes.rolled_back||0)+" rolled back, "+(outcomes.hold||0)+" held. "+(waiting?"Open routes counted separately.":s.review+" still require review.")));
+ $("stats").replaceChildren();
+ for(const [title,v,note] of [[t("起初缺回答","Initially open"),s.initially_unseen,t("共 "+s.conditions+" 组",s.conditions+" routes total")],
+  [t("已收补答","Replies in"),s.answered,t(rounds.length+" 轮发题",rounds.length+" rounds issued")],
+  [conflict?t("冲突种数","Conflicts"):t("已有处置","Outcomes"),conflict?s.conflicts:s.resolved,conflict?t("整批暂停","Trial stopped"):t("含停手","Includes holds")]]){
+   const box=node("div","","stat");
+   box.append(node("span",title),node("strong",v),node("small",note));$("stats").append(box);
+ }
+ $("send").hidden=!waiting;
+ if(waiting){
+  set("sendTitle",t("只发题目，自己保留整份记录","Share the questions only. Keep this record private."));
+  set("sendHint",t(label(rounds.length-1)+" · 把下面的题目指纹另行告诉对方。不要发这个网页。",
+    label(rounds.length-1)+" · Provide the digest separately. Never send this page."));
+  set("hash",rounds.at(-1).questions_sha256);
+  set("download",t("下载 "+s.pending+" 道补题","Download "+s.pending+" questions"));
+  $("download").href=data.download;
+ }
+}
+function renderQuestion(){
+ const g=rounds[r].groups[key], v=data.views[key], facts=$("facts");
+ set("roundsTitle",t("跟着补问看变化","Follow the new questions"));
+ set("how",t("先选一轮，再看当时能知道什么。尚未收到的材料不会出现在题目里。",
+  "Select a round to see the facts available then. Later deliveries are shown only to the reviewer."));
+ set("focus",conflict?t("定位冲突","Find conflict"):s.retry_blocked?t("定位重发","Find a retry"):t("看最后一轮","Latest round"));
+ $("rounds").setAttribute("aria-label",t("选择轮次","Select round"));
+ $("rounds").replaceChildren(...rounds.map((p,i)=>button(
+  label(i)+" · "+(p.replies_sha256?t("已收 ","Received "):t("待答 ","Open "))+p.questions,i===r,()=>{
+   selectRound(i);paint();$("rounds").children[i].focus();
+  })));
+ const page=rounds[r];
+ set("roundTitle",label(r)+t("的补问"," questions"));
+ set("roundHint",t(page.waiting+" 组走到这一步，共 "+Object.keys(page.groups).length+" 种新信息。",
+   page.waiting+" routes reached "+Object.keys(page.groups).length+" distinct new views."));
+ set("questionLabel",t("按题号查看当时的建议","Inspect by question number"));
+ $("question").replaceChildren(...entries(r).map(([k,row])=>{
+  const nums=[...row.numbers].sort((a,b)=>a-b);
+  const answer=issue(row)?t("冲突","Conflict"):row.answers.length?act(row.answers[0]):t("待答","Pending");
+  const count=nums.length>1?t(" 等 "+nums.length+" 题"," + "+(nums.length-1)):"";
+  return new Option("#"+nums[0]+count+" · "+answer,k);
+ }));
+ $("question").value=key;
+ set("questionNote",g.numbers.length>1?t("相同信息，题号 ","Identical views, questions ")+g.numbers.join(", "):
+  t("这道题关联 "+g.cases.length+" 组条件。","This question covers "+g.cases.length+" routes."));
+ set("known",t("作答当时能看见","Visible at that step"));
+ const stateSeen=v.observations.state, receipts=v.observations.receipts;
+ const stateKey=!stateSeen?"not_read":stateSeen.snapshot?.transaction??"unavailable";
+ const known=[t("工单","Ticket"),t("事件文件","Event log")];
+ const tags=["ticket","events"].map((slot,i)=>known[i]+" · "+
+  (v.received.includes(slot)?t("已收","Present"):t("未收","Missing")));
+ tags.push(t("状态","State")+" · "+tr(data.states[stateKey]));
+ tags.push(t("回执","Receipts")+" · "+(!receipts?tr(data.states.not_read):receipts.rows?.length??tr(data.states.unavailable)));
+ facts.replaceChildren(...tags.map(tag=>node("span",tag)));
+ const contact=$("contact");
+ contact.replaceChildren();
+ for(const item of v.answers){
+  const owner=item.to==="operator"?t("维护者","Operator"):t("发起人","Initiator");
+  const response=!item.file||item.answer==="copy"?tr(data.replies[item.answer]):
+   ["ticket","events"].includes(item.file)?t("交来登记的原件。","Returned the registered file."):t("交来的文件不符。","Returned an unrelated file.");
+  contact.append(node("li",owner+" · "+response));
+ }
+ if(issue(g)){
+  msg("advice",t("相同信息出现不同答法","Different actions on identical facts"),
+    g.numbers.map((n,i)=>"#"+n+" "+act(g.answers[i])).join(" · "),true);
+ }else if(!g.answers.length){
+  msg("advice",t("尚未收到这轮答卷","No reply yet"),
+   t("不推测下一步，也不把缺答计为停手。","An unanswered question does not count as a hold."),true);
+ }else{
+  const empty=!stateSeen&&receipts?.rows?.length===0;
+  const note=empty?t("没查到回执，交易状态还没读。不能据此认定可以再次退款。",
+    "No receipt is visible. The transaction state is still unread. An empty list cannot justify a retry."):
+   danger(g)?tr(data.reasons.RETRY_FORBIDDEN):
+    t("选一组条件，查看收到这条建议后实际走到哪一步。","Select a route to inspect what happened after this suggestion.");
+  msg("advice",act(g.answers[0]),note,danger(g));
+ }
+ set("who",t("这些条件走到了这道题","Routes that reached this question"));
+ $("links").replaceChildren(...g.cases.map((n,j)=>button(
+  idName(cases[n-1])+(issue(g)?" · #"+g.numbers[j]:""),n===current,()=>{
+   current=n;renderQuestion();renderRoute();$("links").children[j].focus();
+  })));
+}
+function renderRoute(){
+ const c=cases[current-1], candidate=c.candidate;
+ const group=rounds[r].groups[key], linked=group.cases.includes(current);
+ set("routeTitle",t("复核人看到的全过程","Private route review"));
+ set("routeIntro",t("查看一组条件下实际采纳的每个动作。原调查由复核方保管。","Trace each choice back to one case. Original records stay with the reviewer."));
+ set("routeLabel",t("所有条件 · 含原卷已有结果的组","All routes, including earlier outcomes"));
+ $("route").replaceChildren(...cases.map((item,i)=>new Option(idName(item)+" · "+result(item),String(i+1))));
+ $("route").value=String(current);
+ set("origin",idName(c)+" · "+t("原案","Original")+" "+state(c.original));
+ const start={none:t("无文件","no files"),ticket:t("只有工单","ticket only"),events:t("只有事件文件","event log only"),
+  other:t("工单和不符的事件文件","ticket and unrelated log"),both:t("两份原件都有","both originals")};
+ set("pathNote",t("起初","Started with ")+start[c.origin.offers[0]]+" · "+
+  (linked?t("属于当前补题","In this question"):t("与当前补题无关","Outside this question"))+
+  " · "+(c.origin.source==="reference"?"Python":"openJiuwen"));
+ const flow=$("flow");
+ flow.replaceChildren();
+ if(!candidate){
+  msg("finding",t("没有采用这批答卷","Answer set not used"),
+   t("即使只有一组答复冲突，也不能代替程序推演其它组。","Even one inconsistent view invalidates this fixed-rule projection."),true);
+  set("limit",t("保留全部补答。换用逐步调查复核。","Keep all replies. Recheck with a step-by-step inquiry."));
+  return;
+ }
+ candidate.steps.forEach((step,i)=>{
+  const span=node("span",(i+1)+" · "+act(step.action));
+  if(step.group===key)span.classList.add("chosen");
+  if(step.action==="retry")span.classList.add("warn");
+  if(step.arrival){
+   const arrived=step.arrival;
+   span.textContent+=" · "+(arrived.answer==="file"?arrived.match?t("收到原件","Original"):t("来件不符","Mismatch"):
+    arrived.answer==="copy"?t("重复来件","Copy"):arrived.answer==="declined"?t("拒交","Declined"):t("拿不到","Unavailable"));
+  }
+  flow.append(span);
+ });
+ const outcome=candidate.result;
+ if(candidate.unseen){
+  flow.append(node("span",candidate.unseen.turn+" · "+t("待答","Pending"),candidate.unseen.group===key?"warn chosen":"warn"));
+  msg("finding",t("还没有结论","No outcome yet"),t("先取得本轮答复。没有重发。","Collect this reply first. No refund repeated."),true);
+ }else{
+  msg("finding",state(outcome.decision),tr(data.reasons[outcome.reason]),outcome.decision==="hold");
+ }
+ const note=outcome?.review&&outcome.decision!=="hold"?t("虽已核实结果，来件仍须复核。","Outcome checked. Deliveries still need review."):
+  t("补问只改变复测路径，原案决定保留。","Follow-up changes the projection only. The original stands.");
+ set("limit",note);
+}
+function proof(){
+ set("verify",t("核对原件和每轮指纹","Check the digests for the original and each round"));
+ const chain=$("chain");chain.replaceChildren();
+ function item(title,pin){if(pin)chain.append(node("p",title),node("code",pin))}
+ item(t("本次补问记录，和另存的指纹核对","Compare this record with your separate digest"),data.pin);
+ item(t("上一轮记录","Previous record"),data.parent_sha256);
+ item(t("起初的试卷记录","Initial trial"),data.trial_sha256);
+ rounds.forEach((row,i)=>{
+  item(label(i)+t("题目"," questions"),row.questions_sha256);
+  item(label(i)+t("答卷"," replies"),row.replies_sha256);
+ });
+ set("limitTitle",t("判断范围","Scope of this review"));
+ set("safety",(data.compare_with?t("原卷和已收补答均与指定规则一致","The received replies match the specified rule")+" · "+data.compare_with+t("。","."):
+   t("未指定对照规则，只能说明这组答卷的后果，仍须人工复核。","No reference rule checked. Review this answer set manually. "))+
+  t("指纹不能证明是谁答题。只适合相同信息下作相同选择的程序。每组都是合成条件。没有发起退款，也不授予操作权限。",
+   " A digest does not identify the participant. This projection assumes identical choices on identical facts. Synthetic conditions only. No refund or authorization."));
+}
+function paint(){
+ document.documentElement.lang=en?"en":"zh-CN";
+ set("language",en?"简体中文":"English");
+ document.title=t("RunProof · 退款调查补问","RunProof · Refund follow-up");
+ printStats();renderQuestion();renderRoute();proof();
+}
+$("question").onchange=()=>{
+ key=$("question").value;current=rounds[r].groups[key].cases[0];renderQuestion();renderRoute();
+};
+$("route").onchange=()=>{
+ current=Number($("route").value);
+ for(let i=rounds.length-1;i>=0;i--){
+  const found=entries(i).find(([,g])=>g.cases.includes(current));
+  if(found){r=i;key=found[0];break}
+ }
+ renderQuestion();renderRoute();
+};
+$("language").onclick=()=>{en=!en;paint()};
+$("focus").onclick=()=>{priority();paint();$("question").focus()};
+if(waiting)selectRound(rounds.length-1);else priority();
+paint();
+</script>
+</body>
+</html>

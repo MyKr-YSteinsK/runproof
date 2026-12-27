@@ -2,6 +2,14 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 改变调查顺序后接续
+
+[RPF-633](https://github.com/MyKr-YSteinsK/runproof/issues/522) · [只试一条规则](../project/REFUND_TRIAL.md#空回执能说明退款失败吗) · [收下一轮答卷](../project/REFUND_TRIAL.md#调查顺序变了怎样接着问) · [改序对照](../project/STAGE_CLOSEOUT.md#改了调查顺序以后)
+
+复核人保存完整原案、最新补问目录和两项独立指纹。原卷在 `base`，给答题人只发当前轮的 `questions.json`，另交题目指纹。用 `supplement --check` 从原件重建。恢复时用 `--from` 指定上次记录，不要从未答样例重新发题。
+
+本机目录 `.local/rpf-633/rev-1-20261227/` 下，`every-route-04` 逐步核对三套规则和两种发题法，`same-initial.json` 对照旧卷。独立程序和 SDK 的分轮回件见 `whole-02`、`whole-03`、`sdk-01`、`sdk-02`。页面和命令随开发迭代，按交付回执中指定的版本取件。错轮与缺件对照见 `negative-01`，同一张题单交回不同答卷的对照见 `sibling-01` 和 `sibling-02`。用 `delivery.json` 找本次可直接复核的结果和各次检查。
+
 ## 换版后重测所有已知问题
 
 [RPF-632](https://github.com/MyKr-YSteinsK/runproof/issues/521) · [从原案开始](../project/REFUND_TRIAL.md) · [重发建议会走到几次](../project/STAGE_CLOSEOUT.md#旧规则都同意的步骤也会出错) · [独立答题](../../community/openjiuwen/examples/refund_trial.mjs)

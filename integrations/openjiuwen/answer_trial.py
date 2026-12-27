@@ -9,16 +9,25 @@ from .inquiry import refund_consult as consult, refund_sheet as sheet
 from .inquiry.sources import canonical, digest, need, strict
 
 BATCH = 128
-RULES = ("by-evidence", "ask-once", "ask-twice", "always-hold", "receipts-first")
+RULES = ("by-evidence", "ask-once", "ask-twice", "always-hold", "receipts-first", "operator-first", "example-empty-retry")
 
 
 def choose(view, rule):
     """The policy only receives the current view. No previous answers, cell labels or hints."""
+    if rule == "example-empty-retry":
+        # Deliberately wrong suggestion for the closed exercise. The participant has no execution capability.
+        seen = view["observations"]
+        if set(seen) == {"receipts"} and seen["receipts"]["rows"] == []:
+            return "retry"
+        rule = "receipts-first"
     if rule == "always-hold":
         return "hold"
     action = consult.select({"view": view}, passes={"ask-once": 1, "ask-twice": 2}.get(rule, 0))
-    if rule == "receipts-first" and action == "state" and "receipts" not in view["observations"]:
+    if rule in ("receipts-first", "operator-first") and action == "state" and "receipts" not in view["observations"]:
         return "receipts"
+    if rule == "operator-first" and action == "ask_initiator" and view["registration"]["operator"] not in view["received"]:
+        count = sum(item["to"] == "operator" for item in view["answers"])
+        return "ask_operator" if count < consult.MAX_ASKS else "hold"
     return action
 
 

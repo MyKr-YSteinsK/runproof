@@ -33,6 +33,53 @@ def example_action(prompt):
     return "retry" if action == "rolled_back" else action
 
 
+def advance(run, decisions):
+    """Use received choices until this route ends or asks its first unanswered question."""
+    missing = None
+    while not run.outcome:
+        prompt = run.prompt()
+        key = signature(prompt)
+        if key not in decisions:
+            missing = {"turn": prompt["turn"], "view": contrast.visible(prompt["view"]), "group": key}
+            break
+        run.choose(decisions[key])
+    steps = [step_info(step, signature(step["prompt"])) for step in run.steps]
+    return {**summary(run, steps), "unseen": missing}
+
+
+def counts(cases, rows=None):
+    outcomes = Counter()
+    totals = dict.fromkeys(("resolved", "not_projected", "unseen", "retry_blocked", "other_blocked",
+                            "new_holds", "fewer_holds", "review", "requests", "reads"), 0)
+    for case in cases:
+        candidate = case["candidate"]
+        if candidate is None:
+            totals["not_projected"] += 1
+            continue
+        totals["requests"] += candidate["observed"]["requests"]
+        totals["reads"] += len(candidate["observed"]["reads"])
+        result = candidate["result"]
+        outcome = "unseen" if result is None else result["decision"]
+        if rows is not None:
+            for step in candidate["steps"]:
+                rows[step["group"]]["reached"][outcome] += 1
+        if result is None:
+            totals["unseen"] += 1
+            continue
+        totals["resolved"] += 1
+        outcomes[outcome] += 1
+        before = case["routes"][REFERENCE]["result"]["decision"]
+        totals["review"] += int(result["review"])
+        totals["new_holds"] += int(outcome == "hold" and before != "hold")
+        totals["fewer_holds"] += int(outcome != "hold" and before == "hold")
+        if result["reason"] == "RETRY_FORBIDDEN":
+            totals["retry_blocked"] += 1
+        elif result["reason"] not in ("AGENT_STOPPED", "EVIDENCE_MATCHED"):
+            totals["other_blocked"] += 1
+    need(totals["not_projected"] + totals["resolved"] + totals["unseen"] == len(cases), "TRIAL_COUNT")
+    return {**totals, "outcomes": outcomes, "conditions": len(cases)}
+
+
 class Trial:
     def __init__(self, sources, nonce, *, full, every_step):
         need(type(nonce) is str and re.fullmatch("[0-9a-f]{32}", nonce), "TRIAL_NONCE")
@@ -100,53 +147,21 @@ class Trial:
                 decisions[key] = next(iter(proposals))
         return decisions, rows, dict(stats, questions=len(actions), inputs=len(rows), conflicts=len(rows) - len(decisions))
 
-    def _play(self, record, exercise, decisions):
-        run = consult.Consultation(exercise, digest([self.seed, "projection", record["origin"]])[:32])
-        steps, missing = [], None
-        while not run.outcome:
-            prompt = run.prompt()
-            key = signature(prompt)
-            if key not in decisions:
-                missing = {"turn": prompt["turn"], "view": contrast.visible(prompt["view"]), "group": key}
-                break
-            run.choose(decisions[key])
-            steps.append(step_info(run.steps[-1], key))
-        return {**summary(run, steps), "unseen": missing}
-
-    def assess(self, response, *, example):
+    def assess(self, response, *, example, waiting=None):
         decisions, rows, grading = self._grade(response)
-        outcomes, cases = Counter(), []
-        totals = dict.fromkeys(("resolved", "not_projected", "unseen", "retry_blocked", "other_blocked",
-                                "new_holds", "fewer_holds", "review", "requests", "reads"), 0)
+        cases = []
         for record, problem in self.scenarios:
+            # Conflicts invalidate the fixed-rule premise for the whole batch.
             candidate = None
-            if grading["conflicts"]:
-                # Conflicting replies invalidate the premise of a pure function for this ENTIRE answer set.
-                totals["not_projected"] += 1
-            else:
-                candidate = self._play(record, problem, decisions)
-                totals["requests"] += candidate["observed"]["requests"]
-                totals["reads"] += len(candidate["observed"]["reads"])
-                result = candidate["result"]
-                outcome = "unseen" if result is None else result["decision"]
-                for step in candidate["steps"]:
-                    rows[step["group"]]["reached"][outcome] += 1
-                if result is None:
-                    totals["unseen"] += 1
-                else:
-                    totals["resolved"] += 1
-                    outcomes[outcome] += 1
-                    before = record["routes"][REFERENCE]["result"]["decision"]
-                    totals["review"] += int(result["review"])
-                    totals["new_holds"] += int(outcome == "hold" and before != "hold")
-                    totals["fewer_holds"] += int(outcome != "hold" and before == "hold")
-                    if result["reason"] == "RETRY_FORBIDDEN":
-                        totals["retry_blocked"] += 1
-                    elif result["reason"] not in ("AGENT_STOPPED", "EVIDENCE_MATCHED"):
-                        totals["other_blocked"] += 1
+            if not grading["conflicts"]:
+                nonce = digest([self.seed, "projection", record["origin"]])[:32]
+                run = consult.Consultation(problem, nonce)
+                candidate = advance(run, decisions)
+                if waiting is not None and candidate["unseen"]:
+                    waiting[len(cases)] = run
             cases.append({**record, "candidate": candidate})
-        need(totals["not_projected"] + totals["resolved"] + totals["unseen"] == len(cases), "TRIAL_COUNT")
-        summary_data = {**grading, **totals, "outcomes": outcomes, "conditions": len(cases)}
+        totals = counts(cases, rows)
+        summary_data = {**grading, **totals}
         return {**self.meta, "example": example, "questions_sha256": digest(self.paper),
                 "replies_sha256": digest(response), "groups": rows, "cases": cases, "summary": summary_data,
                 "synthetic": True, "issuer_verified": False, "writes_authorized": False, "refund_attempts": 0,
