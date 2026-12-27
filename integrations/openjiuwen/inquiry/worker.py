@@ -109,10 +109,11 @@ def main():
                 command = receive()
                 if command == {"op": "exit"}:
                     break
-                if command.get("op") in ("refund_review", "refund_supplement"):
+                if command.get("op") in ("refund_review", "refund_supplement", "refund_collection"):
                     from ..refund_ledger import investigate as review_refunds
                     fields(command, "op", "case")
-                    run = review_refunds(command["case"], supplement=command["op"] == "refund_supplement")
+                    run = review_refunds(command["case"], supplement=command["op"] == "refund_supplement",
+                                         collection=command["op"] == "refund_collection")
                     result = driver.runner.run(asyncio.wait_for(run, timeout=45))
                     need(not driver.blocked, "SDK_BOUNDARY")
                     emit(result)

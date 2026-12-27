@@ -5,7 +5,7 @@
 **退款工具超时了，还能再退一次吗？** 先停手。同一个超时提示可能出现在退款已入账、事务已回滚或暂时查不到结果时。RunProof 用独立的业务记录核对 Agent 的行动建议，留下另一位维护者能重查的依据。这是一套面向业务写入的**有状态评测**工具。
 
 1. [跑一次超时](docs/project/COMPETITION_REHEARSAL.md#从源码复现)。试第 C 格。为什么后来能查到退款，当时却必须停止？只装了 Python 也能[运行三笔合成业务](docs/项目源文件/RUNBOOK.md#三分钟离线演练)。
-2. [把整份财务记录查回原退款](docs/project/REFUND_TRACE.md)。两次导出和流水都写 25 元，却一起用了另一笔的回执。只拿表去核对，还可能漏掉超出审批的 1 分钱。也可[接手整批退款](docs/project/REFUND_BATCH.md)或[让 openJiuwen 连续查账](docs/项目源文件/RUNBOOK.md#连续核对两版退款账本)。无需模型密钥。
+2. [把整份财务记录查回原退款](docs/project/REFUND_TRACE.md)。两次导出和流水都写 25 元，却一起用了另一笔的回执。只拿表去核对，还可能漏掉超出审批的 1 分钱。文件混放时先[找齐原工单和事件文件](docs/project/REFUND_COLLECTION.md)。也可[接手整批退款](docs/project/REFUND_BATCH.md)或[让 openJiuwen 连续查账](docs/项目源文件/RUNBOOK.md#连续核对两版退款账本)。无需模型密钥。
 3. [查看社区工具和修复进度](community/openjiuwen/ECOSYSTEM.md)。可单独取用两个插件，或[用自己的程序提供原件](community/openjiuwen/REFUND_REVIEW.md#换成外部项目的导出)。[旧表少一笔](community/openjiuwen/REFUND_CUTOFF.md)，如何分清是漏行还是通知晚到？
 
 ## 只用 Python 查两张表都写错的退款

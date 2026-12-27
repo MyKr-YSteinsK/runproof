@@ -2,6 +2,12 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 一次补问与原始附件
+
+[RPF-621](https://github.com/MyKr-YSteinsK/runproof/issues/510) · [收件和换人复算](../project/REFUND_COLLECTION.md) · [96 组合成交件](../project/STAGE_CLOSEOUT.md#一次补问能收齐多少份原件)。保留原会话、交班原话、每一行发起登记、按次序收到的全部文件、两轮 `collection/` 和独立留存的指纹。目录里只复制已核对相符的原件。错交和多交的文件也须另存。浏览器选中的附件留在本机，不生成两轮交接。
+
+本机 `.local/rpf-621/rev-1-20261227/` 下，`baseline/` 留存单件核对，`smoke-02/received/.local/mixed/collection/index.html` 是五件混放练习。`native-02/` 从暂存内容实调并将收到的工单用于财务复核。`grid.txt` 固定题面，`portable-02`、`portable-03` 分别与 `agent-01`、`agent-02` 对照。`replay-01` 独立重算，`negative-01` 核对拒收原因。`tutorial-01` 按手册原命令验收，`visual-02` 留存双语离线页。`delivery.json` 汇总命令、实际检出、制品及保全。
+
 ## 原退款与整份财务交接
 
 [RPF-620](https://github.com/MyKr-YSteinsK/runproof/issues/509) · [操作和复核](../project/REFUND_TRACE.md) · [三种核对范围](../project/STAGE_CLOSEOUT.md#三份材料共同用错回执)。保留原会话、独立的发起记录、原范围、整份 `trace/` 和另存的 `trace_sha256`。接收外部合并交接时，还要保留合并前后的四枚指纹。取出 `trace/received/` 即可独立核验两边历史。只有练习才使用对照笔数。

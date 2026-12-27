@@ -32,6 +32,17 @@
 .rq-outcome .rq-ticket{margin-top:6px}
 .rq-outcome code{font-size:14px;color:#103941}
 .rq-outcome button+small{margin-bottom:0}
+.rq-files{border:1px solid #a8c4c1;border-radius:8px;padding:0 14px;margin-bottom:10px;background:#fff}
+.rq-files summary{cursor:pointer;padding:12px 0;font-weight:650;color:#0d514d}
+.rq-files label{margin-top:12px}
+.rq-files input[type=file]{max-width:100%;min-width:0}
+.rq-files .rq-arrival{padding:10px 0;color:#0d514d}
+.rq-files .rq-file-role{border-top:1px solid #ccdfdb;padding-top:10px}
+.rq-files .rq-file-role code{font-size:13px;user-select:all}
+.rq-files ol{padding-inline-start:1.4em;margin:0 0 14px}
+.rq-files li{padding:5px 0;overflow-wrap:anywhere}
+.rq-files .rq-caution{margin-top:4px;padding:6px}
+.rq-files .rq-clear{margin-bottom:14px}
 .rq-practice{border-top:1px solid #ccdfdb;padding-top:16px}
 .rq-practice h4{flex-basis:100%}
 .rq-practice button{font-size:15px;padding:8px 10px}

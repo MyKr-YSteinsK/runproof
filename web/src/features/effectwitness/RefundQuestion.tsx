@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { downloadEvidence } from "./evidenceDownload";
 import { Sources, Trace } from "./InquiryEvidence";
+import RefundAttachments from "./RefundAttachments";
 import { endpoint, type Label } from "./inquiryTicket";
 import { checkSaved, questionInput, readReply, type Difference, type Reply } from "./refundQuestionData";
 import "./refundQuestion.css";
@@ -74,6 +75,8 @@ function Outcome({ value, l }: { value: Reply; l: Label }) {
       <button type="button" className="rq-ticket" onClick={() => downloadEvidence(new Blob([ticket]), "ticket.json")}>
         {l("下载原工单", "Download original ticket")}</button>
       <small>{l("原工单 SHA-256", "Ticket SHA-256")}</small><code>{row.ticket_sha256}</code>
+      {entry.origin?.kind === "refund" && <RefundAttachments key={pin} l={l}
+        expected={{ ticket: row.ticket_sha256, events: entry.origin.events_sha256 }}/>}
     </>}
     <details className="rq-proof">
       <summary>{l("保存这次核对，交给下一班", "Save this check for the next shift")}</summary>

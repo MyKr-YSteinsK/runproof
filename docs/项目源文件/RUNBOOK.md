@@ -4,6 +4,7 @@
 
 | 手里有什么 | 从哪里开始 | 核对什么 |
 | --- | --- | --- |
+| 混放、重复、缺一份原件 | [先交一份再补一份](../project/REFUND_COLLECTION.md#先交一份再补一份) · [换人重算](../project/REFUND_COLLECTION.md#换人复核) | 何时找发起人，何时找运行保管人，为什么仍须转人工。 |
 | 整份财务交接和原退款 | [原会话三组对照](../project/REFUND_TRACE.md#同一笔做三次对照) · [查整份来件](../project/REFUND_TRACE.md#接收整份合并记录) | 三份材料共同用错回执、审批差额与原来停手的原因。 |
 | 两人从同一起点分别收到原件 | [一条命令合并核对](../../community/openjiuwen/REFUND_COMBINED.md) · [让 openJiuwen 接手](#合并核对两份交接) | 原来只看到缺件，合并后出现了哪些新争议。 |
 | 连续退款会话与多组财务原表 | [查整批还有哪些待办](../project/REFUND_BATCH.md) · [收件人独立复算](../project/REFUND_BATCH.md#换人复算整批) | 错用回执能查到原行，拿同一笔交两次不能抵掉漏交的一笔。 |
@@ -116,6 +117,10 @@ $setup.run | Select-Object score_html, report_sha256, refused_config_proposals, 
 ```
 
 看到 `OPENJIUWEN_FOLDER_CHECKED` 表示六个**固定回复**实验已由普通 Python 复核。用 `$setup.run.score_html` 查看本场两次拦截，`$setup.run.folder` 是可交接的目录。下一节的 `rehearse` 会新建另一场。只检查环境时去掉 `--rehearse`，用 `$setup.status` 查看 `OPENJIUWEN_ENVIRONMENT_CHECKED`。若安装中断或遇到版本不符，请保留原目录，在另一份干净源码解压目录准备。
+
+### 分两次收到原工单和事件文件
+
+从[三笔练习](../project/REFUND_ORIGIN.md#跑一次对照)保留一场会话。用 `demo.refund_question collect` [核对第一份原件](../project/REFUND_COLLECTION.md#先交一份再补一份)。保留两次收件目录及各自的指纹。`check-collection` 要同时核对原会话、登记和两批文件。浏览器本地也能[从多份附件中选出原件](../project/REFUND_COLLECTION.md#在网页里分次选文件)，不保存交班历史。
 
 ### 收到合并记录后查原退款
 

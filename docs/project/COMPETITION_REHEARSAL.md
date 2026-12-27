@@ -28,6 +28,7 @@ C 的事后收据显示退款已发生。立即重试可能重复退款。六格
 
 | 现有材料 | 可继续体验 |
 | --- | --- |
+| 第 2 笔的登记和一份工单 | [换掉补交的事件文件](REFUND_COLLECTION.md#把事件文件换成第-1-笔的)。看谁能提供缺件，为什么收齐了仍不能再次退款。 |
 | 只有“昨天那笔 25 元” | [换两位发起人的原始登记](REFUND_QUESTION.md)。只给金额时先补问，不能按争议回执选单。 |
 | 只有两张表和流水 | [查双方分开收到的原件](../../community/openjiuwen/REFUND_COMBINED.md#只改请求号)。[只改截止位置](../../community/openjiuwen/REFUND_CUTOFF.md#只改截止位置)，区分通知晚到和漏行。无需原会话。 |
 | 材料陆续收到 | [从上一班继续收件](../../community/openjiuwen/REFUND_PROGRESS.md)。区分仍缺原件和已经收齐但超出审批。 |

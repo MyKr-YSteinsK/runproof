@@ -43,17 +43,20 @@ def native_tools(invocations, catalog=ledger.TOOLS):
     return tools
 
 
-async def investigate(case, *, supplement=False):
+async def investigate(case, *, supplement=False, collection=False):
     from openjiuwen.core.foundation.llm import AssistantMessage, ToolCall
     from openjiuwen.core.single_agent import AgentCard, ReActAgent, ReActAgentConfig
 
     # The host selects a fixed operation. Received material never names a tool or module.
-    if supplement:
+    need(not (collection and supplement), "CONFLICTING_MODES")
+    if collection:
+        from .inquiry import refund_collection as policy
+    elif supplement:
         from community.openjiuwen import refund_progress as policy
     else:
         policy = ledger
-    task = {"task": "receive_refund_evidence" if supplement else "reconcile_refund_exports",
-            "case_sha256": digest(case)}
+    purpose = "receive_refund_evidence" if supplement else "reconcile_refund_exports"
+    task = {"task": "collect_refund_originals" if collection else purpose, "case_sha256": digest(case)}
     observations, trace, invocations = {}, [], []
     pending = None
     names = {name for _, name, _ in policy.TOOLS.values()}
@@ -97,15 +100,19 @@ async def investigate(case, *, supplement=False):
         need(agent.ability_manager.add_ability(tool.card, tool).added, "REGISTRATION")
     result = await agent.invoke({"query": canonical(task).decode(), "conversation_id": identity})
     need(pending is None and result == {"output": sdk.ACK, "result_type": "answer"}, "SDK_ACK")
-    return {"op": "supplement_result" if supplement else "refund_result", "case_sha256": digest(case), "trace": trace}
+    operation = "supplement_result" if supplement else "refund_result"
+    return {"op": "collection_result" if collection else operation, "case_sha256": digest(case), "trace": trace}
 
 
-def run_session(bridge, case, *, supplement=False):
+def run_session(bridge, case, *, supplement=False, collection=False):
+    need(not (collection and supplement), "CONFLICTING_MODES")
     command = {"op": "refund_supplement" if supplement else "refund_review", "case": case}
+    operation = "supplement_result" if supplement else "refund_result"
+    if collection:
+        command["op"], operation = "refund_collection", "collection_result"
     need(len(canonical(command)) < 16384, "SDK_FRAME")
     bridge.send(command)
     answer = bridge.get()
-    operation = "supplement_result" if supplement else "refund_result"
     need(set(answer) == {"op", "case_sha256", "trace"} and answer["op"] == operation and
          answer["case_sha256"] == digest(case), "SDK_CASE")
     return answer["trace"]

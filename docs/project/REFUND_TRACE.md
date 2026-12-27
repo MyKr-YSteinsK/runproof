@@ -2,6 +2,8 @@
 
 **第 1 笔和第 2 笔各退 25 元。查第 2 笔时，旧表、新表和财务流水都给出了第 1 笔的回执。** 三份材料互相一致。只有核对原会话，才能查出它们共同用错了哪张回执。只拿两张表回去查也有代价，接班人可能漏掉财务审批少的那一分钱。
 
+如果同事给了几份同名附件，先[根据发起登记核对原件](REFUND_COLLECTION.md)。只把核对相符的那份工单交给下游，仍向发起人独立确认工单指纹。
+
 **English.** Start with the [three-turn session](REFUND_ORIGIN.md#跑一次对照). Check turn 2 with the PowerShell commands below, then switch the report to **English**. Compare a correct receipt, a receipt copied from turn 1 across all three records, and a one-fen approval gap. The original hold stands. These are separate after-close simulations, never additional refunds.
 
 ## 同一笔做三次对照

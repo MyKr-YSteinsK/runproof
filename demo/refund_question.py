@@ -24,28 +24,40 @@ def arguments():
         ("verify", "rebuild the answer and replay any SDK trace using only the standard library"),
         ("study", "compare ways of selecting a target using fixed synthetic notes and replies"),
         ("check-study", "replay the entire comparison from its original session"),
+        ("collect", "find a registered refund's ticket and event file among supplied originals"),
+        ("check-collection", "rebuild a collection from the session and all supplied files"),
     ):
         p = modes.add_parser(mode, help=detail, allow_abbrev=False)
         source = p.add_mutually_exclusive_group(required=True)
         source.add_argument("--session", action=io.Once, type=Path)
         p.add_argument("--expect-manifest-sha256", action=io.Once)
-        if mode in ("ask", "verify"):
-            source.add_argument("--practice", action="store_true", help="use the three illustrative web examples")
+        if mode in ("ask", "verify", "collect", "check-collection"):
             p.add_argument("--note", required=True, action=io.Once, help="synthetic handoff, up to 500 characters")
             p.add_argument("--original", action="append", metavar="REFERENCE",
                            help="initiator's R-… alias, events:SHA256 or ticket:SHA256. Up to three must agree.")
+        if mode in ("ask", "verify"):
+            source.add_argument("--practice", action="store_true", help="use the three illustrative web examples")
             p.add_argument("--ticket", nargs=2, action=io.Once, metavar=("FILE", "SHA256"),
                            help="also check the original ticket bytes against its separately retained digest")
             p.add_argument("--suggestion", action=io.Once, help="untrusted R-… suggestion, never used for selection")
-        if mode in ("ask", "study"):
+        if mode in ("collect", "check-collection"):
+            p.add_argument("--item", type=Path, action="append", default=[], help="one first-round file, repeat in order")
+            p.add_argument("--prior", nargs=2, action=io.Once, metavar=("FOLDER", "SHA256"),
+                           help="for one reply, also resupply the earlier --item and --original arguments")
+            p.add_argument("--add", type=Path, action="append", default=[], help="a file in the reply")
+            p.add_argument("--reply-original", action="append", default=[], help="answer a missing registration")
+        if mode in ("ask", "study", "collect"):
             p.add_argument("--sdk-python", type=Path, action=io.Once, help="checked keyless SDK venv, requires --out")
         if mode == "check-study":
             p.add_argument("--page", type=Path, action=io.Once, help="also compare the complete offline page")
-        if mode in ("verify", "check-directory", "check-study"):
+        if mode == "check-collection":
+            p.add_argument("--folder", type=Path, required=True, action=io.Once)
+            p.add_argument("--expect-collection-sha256", required=True, action=io.Once)
+        elif mode in ("verify", "check-directory", "check-study"):
             p.add_argument("--file", type=Path, required=True, action=io.Once)
             p.add_argument("--expect-sha256", required=True, action=io.Once, help="independently retained file digest")
         else:
-            p.add_argument("--out", type=Path, required=mode in ("export", "study"), action=io.Once,
+            p.add_argument("--out", type=Path, required=mode in ("export", "study", "collect"), action=io.Once,
                            help="fresh directory")
     return parser
 
@@ -97,6 +109,10 @@ def run(args):
         if getattr(args, "ticket", None):
             original, expected = args.ticket
             ticket.load(_plain(Path(original).absolute()), expected)
+
+    if args.mode in ("collect", "check-collection"):
+        from demo import refund_collection
+        return refund_collection.run(args, directory, folder, recheck)
 
     if args.mode in ("study", "check-study"):
         from demo.refund_question_view import render
