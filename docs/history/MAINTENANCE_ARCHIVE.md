@@ -1,5 +1,7 @@
 # RunProof 维护归档
 
+2026-12-27 · [RPF-618 分次收件](https://github.com/MyKr-YSteinsK/runproof/commit/415e40e2ce17663602a3067940d0975a63a498c2)。三件按不同顺序补齐，最后仍有 1 分审批差额。21 条交接路径、49 次交件与 28 个拒绝对照见 [#507](https://github.com/MyKr-YSteinsK/runproof/issues/507)。[产品检查 1,710 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52050151455/job/160939024967) · [Canonical 必需 987 项，缺 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52050151392/job/160939024503)。
+
 2026-12-27 · [RPF-617 财务流水与截止位置](https://github.com/MyKr-YSteinsK/runproof/commit/5f4e8264a6c9075df748cce58aaedf206506b843)。同一原调查区分通知晚到与导出漏行。14 组材料、50 次 SDK 工具调用和 110 个交件文件的核对见 [#506](https://github.com/MyKr-YSteinsK/runproof/issues/506)。[产品检查 1,693 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52046550517/job/160927409713) · [Canonical 必需 987 项，缺 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52046550439/job/160927409573)。
 
 2026-12-27 · [RPF-616 交班补问](https://github.com/MyKr-YSteinsK/runproof/commit/d629c8e7e1afed4f60a052176d168be03f1d57d5)。40 道合成题可定位数由 8 道增至 22 道，18 道仍待补证。[原件和限制](https://github.com/MyKr-YSteinsK/runproof/issues/505) · [产品检查 1,677 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52042896966/job/160915562773) · [Canonical 必需 987 项，缺 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52042897015/job/160915563340)。

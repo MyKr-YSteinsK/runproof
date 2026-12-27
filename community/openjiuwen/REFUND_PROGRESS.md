@@ -4,6 +4,8 @@
 
 **English quick start.** From a trusted checkout with PowerShell and CPython 3.11 or 3.12, run the first three blocks in order. Open the verified page and select **English**. Both exports match. An independent approval is one cent below the journal total. Exit 2 means review is required. Keep the initial and latest hashes separately. Receipt of all files cannot establish customer settlement.
 
+另一人已经从同一调查收过一批原件时，可[直接核对两份进度](REFUND_COMBINED.md#从两份现有进度接手)。双方的原记录会分别保留，不需要拆包找文件。
+
 ## 从三份缺件开始
 
 以下是合成原件，保管方和接收方在同一台机器上练习。每轮用新目录。普通 Python 无需安装其他模块。在可信源码根目录打开 PowerShell。

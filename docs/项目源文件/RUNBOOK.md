@@ -4,6 +4,7 @@
 
 | 手里有什么 | 从哪里开始 | 核对什么 |
 | --- | --- | --- |
+| 两人从同一起点分别收到原件 | [一条命令合并核对](../../community/openjiuwen/REFUND_COMBINED.md) · [让 openJiuwen 接手](#合并核对两份交接) | 原来只看到缺件，合并后出现了哪些新争议。 |
 | 连续退款会话与多组财务原表 | [查整批还有哪些待办](../project/REFUND_BATCH.md) · [收件人独立复算](../project/REFUND_BATCH.md#换人复算整批) | 错用回执能查到原行，拿同一笔交两次不能抵掉漏交的一笔。 |
 | 退款超时和事后财务记录 | [从两张表查回原会话](../project/REFUND_ORIGIN.md) · [只收到工单和原表](../project/REFUND_ORIGIN.md#不记得第几笔时怎么接手) | 同额回执来自哪笔退款，事后找到的证据会不会改变当时的停手决定。 |
 | 同一账本的两次导出 | [让 openJiuwen 连续查账](#连续核对两版退款账本) · [只用 Python 或接入自己的导出](../../community/openjiuwen/REFUND_REVIEW.md) | 三条通知有几笔退款，哪张回执变了，原件缺失时还能查什么。 |
@@ -114,6 +115,18 @@ $setup.run | Select-Object score_html, report_sha256, refused_config_proposals, 
 ```
 
 看到 `OPENJIUWEN_FOLDER_CHECKED` 表示六个**固定回复**实验已由普通 Python 复核。用 `$setup.run.score_html` 查看本场两次拦截，`$setup.run.folder` 是可交接的目录。下一节的 `rehearse` 会新建另一场。只检查环境时去掉 `--rehearse`，用 `$setup.status` 查看 `OPENJIUWEN_ENVIRONMENT_CHECKED`。若安装中断或遇到版本不符，请保留原目录，在另一份干净源码解压目录准备。
+
+### 合并核对两份交接
+
+在可信源码根目录，按[准备 openJiuwen](#准备-openjiuwen)取得 `$py` 和 `$sdkPy`。以下一条练习先在本机生成两份合成进度，再用锁定 SDK 把财务流水交给已经持有两张表的接收方。每次输出到新目录。
+
+```powershell
+$joint = & $py -E -S -B -X utf8 -m demo.refund_cutoff split-example --scenario swapped --sdk-python $sdkPy --out .local/refund-joint-sdk | ConvertFrom-Json
+if ($LASTEXITCODE -ne 2 -or $joint.differing_rows -ne 5 -or $joint.calls.Count -ne 6) { throw '检查双方记录与插件执行' }
+$joint | Select-Object html, new_issues, calls, combined_sha256
+```
+
+此处由 ReActAgent 按离线规则先查清单、核对补件，再从财务流水重建两版记录，派发查询、匹配、金额和版本检查。实调 6 次，模型请求 0。已有原件与完整历史由本机重算，签发与业务处置仍须另查。接收既有进度时，用[双方目录和指纹](../../community/openjiuwen/REFUND_COMBINED.md#从两份现有进度接手)替代练习输入，入口改用 `combine`。没有新材料时只做本机复核。
 
 ### 从缺件调查继续
 

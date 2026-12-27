@@ -2,6 +2,12 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 两人分开收到的原件
+
+[RPF-619](https://github.com/MyKr-YSteinsK/runproof/issues/508) · [普通 Python 操作](../../community/openjiuwen/REFUND_COMBINED.md) · [SDK 入口](RUNBOOK.md#合并核对两份交接) · [49 组对照](../project/STAGE_CLOSEOUT.md#两人分开收件后才发现的错配)。保留完整的 `combined/` 及独立取得的起点、甲方原进度、乙方原进度、合并结果四枚指纹。只把 `progress/` 交给旧版收件工具可以续查，若要知道乙方当时看到什么，须保留两边原件。
+
+本机 `.local/rpf-619/rev-1-20261227/` 内，`baseline/` 复现拆包前后与漏掉的来源，`grid.json` 是先列出的预期。`one-01/source/.local/trial-3-4/combined/index.html` 合起来才发现两版都记反。`two-01` 和 `three-01` 是其余配对。`replay-01` 保存 49 组异目录复核，`compat-old-01` 核对旧工具和七种记录关系。`rejected-02` 保留 29 组拒收，首次检查把缺流水的错误原因预期写成目录缺件，原输出保留在 `rejected-01`。`key-01.log` 记录回车字符对照。`delivery.json` 保留命令、校验和实际检出。
+
 ## 分次补交退款原件
 
 [RPF-618](https://github.com/MyKr-YSteinsK/runproof/issues/507) · [练习与换人复核](../../community/openjiuwen/REFUND_PROGRESS.md) · [SDK 入口](RUNBOOK.md#从缺件调查继续) · [对照与限制](../project/STAGE_CLOSEOUT.md#原件收齐后还差一分)。发出 `progress/`，保留原件。另存起点 `start_sha256`、最新进度 `progress_sha256` 和来源。`step-00/` 是原调查。后续各步仍可按下面的三项指纹单独复算。

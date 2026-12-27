@@ -4,6 +4,8 @@
 
 ## openJiuwen 在哪里参与
 
+[核对两人分别收下的原件](REFUND_COMBINED.md)时，只有对方带来原来还缺的材料，ReActAgent 才需追加查询。[49 种配对](../../docs/project/STAGE_CLOSEOUT.md#两人分开收件后才发现的错配)中 30 组新增材料，实调 188 次工具。两人原先不知道的差异在 14 组中出现。接收方仅靠同版源码中的 14 个文件就能重走两份历史。这个操作复用现有两件插件，没有增加公开资产数。
+
 [从上一班的记录继续收件](REFUND_PROGRESS.md)复用相同的两件插件。ReActAgent 先调 `rp_evi_request` 查原清单，再将实际补件交给 `rp_evi_reconcile`。主程序逐件核对原始份数和指纹，拒绝夹带和重复，随后只派发与新增材料有关的账目检查。接收人在无 SDK 的目录能重算全部步骤。[21 条交接路径](../../docs/project/STAGE_CLOSEOUT.md#原件收齐后还差一分)
 
 [核对导出截止位置](REFUND_CUTOFF.md)把原调查与财务方单独保留的通知序列分开。开发者可复用[只依赖 Node.js 内置模块的采集函数](examples/finance_journal.mjs)。ReActAgent 调度已有的证据交接与退款对账工具，主程序再核对原行和相同副本数。接收人只需十个文件就能在普通 Python 中复核。它是两个现有插件的联合用法。尚无第三方部署、独立签发或新增上架的凭据。[逐项对照](../../docs/project/STAGE_CLOSEOUT.md#旧表少一笔该查谁)

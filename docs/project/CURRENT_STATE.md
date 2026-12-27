@@ -1,6 +1,8 @@
 # RunProof 当前状态
 
-[从源码复现](COMPETITION_REHEARSAL.md#从源码复现) · [阶段报告](STAGE_CLOSEOUT.md) · [RPF-618 rev-1 与交付检查](https://github.com/MyKr-YSteinsK/runproof/issues/507) · [下一阶段](UPGRADE_ROADMAP.md#接下来优先解决什么)
+[从源码复现](COMPETITION_REHEARSAL.md#从源码复现) · [阶段报告](STAGE_CLOSEOUT.md) · [RPF-619 rev-1 与交付检查](https://github.com/MyKr-YSteinsK/runproof/issues/508) · [下一阶段](UPGRADE_ROADMAP.md#接下来优先解决什么)
+
+**两边分别看都找不出错行，放在一起会怎样？** [单条命令核对两份交接](../../community/openjiuwen/REFUND_COMBINED.md)，从两张回执追出 5 行请求号不符。双方原记录保留，可直接续收。[49 种配对](STAGE_CLOSEOUT.md#两人分开收件后才发现的错配)中 14 组发现新疑点，19 组无需新增查询。另一目录用普通 Python 逐份复核通过。
 
 **接班时，文件收齐能否结案？** [从原调查继续](../../community/openjiuwen/REFUND_PROGRESS.md)，两张表合计 50 元，补来的审批只有 49.99 元。页面分别列出仍缺的文件和要查的账。两个审批金额各跑完所有到件顺序，各自结论不变。[21 条交接路径与 28 个错误对照](STAGE_CLOSEOUT.md#原件收齐后还差一分)
 
@@ -63,4 +65,4 @@
 
 ## 当前风险与下一阶段
 
-下一步检查没有原进程的新接手人如何识别拿错的进度，按原始要求恢复。只有旧目录和配套旧指纹时无法知道另有更新。选单和流水分别依赖可信的发起与财务记录。真实签发人、流水完整性、模型对补问的增益和真人首用仍需证据。RPF-74 的历史反例保留。[下一步与验证办法](UPGRADE_ROADMAP.md#接下来优先解决什么)
+下一步查两张表与流水都使用了别笔回执的情况，观察独立的原会话能否直接定位错用，且保留当时的停手决定。只有旧目录和配套旧指纹时无法知道另有更新。选单和流水分别依赖可信的发起与财务记录。真实签发人、流水完整性、模型对补问的增益和真人首用仍需证据。RPF-74 的历史反例保留。[下一步与验证办法](UPGRADE_ROADMAP.md#接下来优先解决什么)

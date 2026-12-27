@@ -85,7 +85,14 @@ def receive(previous, paths):
         if role in additions:
             raise BadOriginal(i, "REPEATED_ORIGINAL")
         additions[role] = raw
+    return fill(previous, additions)
 
+
+def fill(previous, additions):
+    """Validate a complete delivery against the original request before dispatch."""
+    missing = previous.outstanding()
+    need(additions and all(key in missing and ledger.digest(data) == missing[key]
+                           for key, data in additions.items()), "SUPPLY_NOT_REQUESTED")
     raw = previous.raw | {k: v for k, v in additions.items() if k != "journal"}
     case = ledger.load_case(raw, previous.report["files"]["register"])
     journal = additions.get("journal", previous.journal)
@@ -219,6 +226,15 @@ def restore(folder, start_pin, progress_pin):
     return states, rebuilt
 
 
+def save_series(folder, states, progress):
+    """Save the exact bytes that an independent receiver reconstructs."""
+    folder.mkdir()
+    for i, state in enumerate(states):
+        state.save(stage(folder, i))
+    finance.write_new(folder / "index.html", render(progress))
+    finance.write_new(folder / "progress.json", ledger.encode(progress))
+
+
 def receipt(folder, progress, engine):
     last = progress["steps"][-1]
     current = last["after"]
@@ -280,11 +296,7 @@ def execute(args, native=None):
         after, trace = advance(before, incoming, dispatch if native else None)
     progress = append(progress, before, after, trace)
     folder = args.out / "progress"
-    folder.mkdir()
-    for i, state in enumerate([*states, after]):
-        state.save(stage(folder, i))
-    finance.write_new(folder / "index.html", render(progress))
-    finance.write_new(folder / "progress.json", ledger.encode(progress))
+    save_series(folder, [*states, after], progress)
     result = receipt(folder, progress, native.ENGINE if native else finance.PORTABLE)
     finance.write_new(args.out / "run.json", ledger.encode(result))
     return result

@@ -94,6 +94,15 @@ def receipt(folder, audit, engine):
 
 
 def execute(args, native=None):
+    if args.mode in ("combine", "verify-combined", "split-example"):
+        try:
+            if __package__:
+                from . import refund_combined
+            else:
+                import refund_combined
+        except ImportError:
+            raise ValueError("COMBINED_FILES_REQUIRED") from None
+        return refund_combined.execute(args, native)
     if args.mode in ("practice", "resume", "verify-progress"):
         # The original ten-file receiver does not depend on the continuation modules.
         try:
@@ -164,7 +173,18 @@ def arguments(with_agent):
                           help="the independently retained initial audit digest")
         mode.add_argument("--expect-progress-sha256", action=original.Once, required=mode is progress,
                           help="required when reading a previous progress folder")
-    for mode in (example, check, resume):
+    split = modes.add_parser("split-example", allow_abbrev=False, help="compare two synthetic partial handoffs")
+    split.add_argument("--scenario", choices=("same", "swapped"), action=original.Once, required=True)
+    combine = modes.add_parser("combine", allow_abbrev=False, help="receive another verified handoff with the same start")
+    verify_combined = modes.add_parser("verify-combined", allow_abbrev=False, help="rebuild both sources and their joint findings")
+    for role in ("home", "partner"):
+        combine.add_argument("--" + role, nargs=2, metavar=("FOLDER", "SHA256"), action=original.Once, required=True)
+        verify_combined.add_argument("--expect-" + role + "-sha256", action=original.Once, required=True)
+    for mode in (combine, verify_combined):
+        mode.add_argument("--expect-start-sha256", action=original.Once, required=True)
+    verify_combined.add_argument("--folder", type=Path, action=original.Once, required=True)
+    verify_combined.add_argument("--expect-combined-sha256", action=original.Once, required=True)
+    for mode in (example, check, resume, split, combine):
         mode.add_argument("--out", type=Path, action=original.Once, required=True)
         if with_agent:
             mode.add_argument("--sdk-python", type=Path, action=original.Once, required=True)

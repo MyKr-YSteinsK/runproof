@@ -8,6 +8,19 @@
 2. [Trace a receipt to the original refund](docs/project/REFUND_ORIGIN.md). Both exports show CNY 25 but cite another refund’s receipt. [Hand off all three requests](docs/project/REFUND_BATCH.md) and distinguish a disputed receipt from a missing submission. Withhold an export to see [openJiuwen choose the next tool](docs/项目源文件/RUNBOOK.md#连续核对两版退款账本). No model key is required.
 3. [Check community tools and fixes](community/openjiuwen/ECOSYSTEM.md). Use the plugins separately or [supply exports from your own program](community/openjiuwen/REFUND_REVIEW.md#换成外部项目的导出). [Was a row missing, or did the notification arrive later?](community/openjiuwen/REFUND_CUTOFF.md)
 
+## Catch a mismatch that both exports share
+
+From the root of a trusted checkout, run this with CPython 3.11 or 3.12. It checks two synthetic handoffs using the bundled plugins. Use a new output directory each time. No model key is required.
+
+```sh
+python -I -S -B -X utf8 community/openjiuwen/review_cutoff.py split-example --scenario swapped --out .local/refund-split
+```
+
+Expect exit **2** for a completed check that needs review. Open `.local/refund-split/combined/index.html` and select **English**. Both exports link receipt R1 to request Q2. The journal links it to Q1. The totals agree. Inspect both histories and [change only the request IDs](community/openjiuwen/REFUND_COMBINED.md).
+
+<details>
+<summary>More investigations, model errors, missing records and regression exercises</summary>
+
 [Follow a handoff across shifts](community/openjiuwen/REFUND_PROGRESS.md). Two exports agree on ¥50.00. The last missing file shows approval for ¥49.99. See what still needs review.
 
 **Only have a handoff note?** [Try the same CNY 25 story with two different replies](docs/project/REFUND_QUESTION.md). The first request was booked. The second could not be confirmed at decision time. Check the initiator's own record before using the receipt quoted in the note.
@@ -21,9 +34,6 @@ python -I -S -B -X utf8 community/openjiuwen/review_refunds.py example --scenari
 ```
 
 Expect exit **2** for a completed check that needs review. Open `.local/refund-change/proof/index.html` and choose **English**. Three notifications represent two receipts within the CNY 50 cap. Prior row 2 shows 25.01 and current row 3 shows 25.00 for the same receipt. [Change one condition or hand off the evidence](community/openjiuwen/REFUND_REVIEW.md).
-
-<details>
-<summary>More investigations, model errors, missing records and regression exercises</summary>
 
 **Two batches pass separately. Together they contradict each other.** Open [Shift handoff](docs/project/SHIFT_HANDOFF.md#查漏单和跨包冲突) in the checkout workbench. Under **Check upstream coverage**, try the split example and choose **Both received**. One record says the save reached v2. The other says it rolled back to v1. Download both batches and check the report with Python.
 

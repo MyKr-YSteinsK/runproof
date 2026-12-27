@@ -8,6 +8,19 @@
 2. [把回执查回原退款](docs/project/REFUND_ORIGIN.md)。两张表都写 25 元，却用了另一笔的回执。[接手整批退款](docs/project/REFUND_BATCH.md)，找出哪笔抄错、哪笔漏交。也可[让 openJiuwen 连续查账](docs/项目源文件/RUNBOOK.md#连续核对两版退款账本)，拿走旧表再补回，看它如何选择工具。无需模型密钥。
 3. [查看社区工具和修复进度](community/openjiuwen/ECOSYSTEM.md)。可单独取用两个插件，或[用自己的程序提供原件](community/openjiuwen/REFUND_REVIEW.md#换成外部项目的导出)。[旧表少一笔](community/openjiuwen/REFUND_CUTOFF.md)，如何分清是漏行还是通知晚到？
 
+## 只用 Python 查两张表都写错的退款
+
+运行下面一条命令，核对两人分开收到的合成原件。需要可信源码、CPython 3.11 或 3.12，无需模型密钥。每次选一个新目录。
+
+```sh
+python -I -S -B -X utf8 community/openjiuwen/review_cutoff.py split-example --scenario swapped --out .local/refund-split
+```
+
+预期退出 **2**，表示核对完成、仍有疑点。打开 `.local/refund-split/combined/index.html`。回执 R1 在两张表中都记作请求 Q2，财务流水却写 Q1。金额对得上，申请对不上。查看甲乙原记录，再[只改请求号作对照](community/openjiuwen/REFUND_COMBINED.md)。
+
+<details>
+<summary>更多调查练习 · 模型错例、补件、工单冲突与回归</summary>
+
 [接手一笔没查完的退款](community/openjiuwen/REFUND_PROGRESS.md)。两张表都写着 50 元，最后补来的审批只有 49.99 元。打开交接记录，看哪一步查出相差 1 分。
 
 **只收到一句交班话？** [用同一句话换两份发起记录](docs/project/REFUND_QUESTION.md)。两笔都是 25 元，一笔已记账，一笔当时查不到。先问清对方指哪笔，再核对财务提到的回执。
@@ -21,9 +34,6 @@ python -I -S -B -X utf8 community/openjiuwen/review_refunds.py example --scenari
 ```
 
 预期退出码 **2**，表示有一处需要人工核对。打开 `.local/refund-change/proof/index.html`。三条通知只涉及两张回执，总额没超 50 元，但上次第 2 行的 25.01 元在本期第 3 行变成了 25.00 元。[换条件再算或把证据交给别人](community/openjiuwen/REFUND_REVIEW.md)。
-
-<details>
-<summary>更多调查练习 · 模型错例、补件、工单冲突与回归</summary>
 
 **两包材料单独看都没问题，放在一起为什么要停手？** 在源码工作台点[多笔交接](docs/project/SHIFT_HANDOFF.md#查漏单和跨包冲突)，展开「对照上游清单」，试试分包样例，选「两包都收到」。一份记录说配置已保存到 v2，另一份说回滚到 v1。下载两包原件和对账结果，用 Python 独立复核。
 
