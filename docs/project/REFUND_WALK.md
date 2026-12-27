@@ -21,6 +21,8 @@ python -E -S -B -X utf8 -m demo.refund_walk start
 
 ## 接手同一份练习
 
+**换人换目录，优先用[单文件交班](REFUND_TRANSFER.md)。** 交班人只发一个文件，另传指纹。接手人运行 `receive`，打开新页面就能从上一步继续。若只是请另一个程序出主意，只交出当前可见的[一道题](REFUND_TRANSFER.md#只请外部程序看当前一步)。以下方式适合已经保留完整目录的人。
+
 | 终端标记 | 保留什么 | 交接时的用途 |
 | --- | --- | --- |
 | `--case` | 完整 `case` 目录和原案指纹 | 核对同一场中的每一笔 |
@@ -86,4 +88,4 @@ python -E -S -B -X utf8 -m demo.refund_walk join --case CASE C_PIN --walk WALK W
 
 Run `python -E -S -B -X utf8 -m demo.refund_walk start --en` once from trusted source for three new synthetic refunds. If you already have a case, use `open --case CASE C_PIN --en`. Open the printed file URL. Ask the operator for the event log. The first file belongs to another request. Delegate one step, then read the receipts and state. Finish the route, compare the original proposal with your own and try **Change deliveries**.
 
-Save the JSON and keep its full digest separately. Transfer the original case, the practice folder and the saved record. Use the `check` command above before opening received files. Load a partial record into the same practice set. For a finished record, `handoff` opens an investigation for the selected request without issuing a refund. Exit 2 indicates unfinished work or manual review. Exit 3 means the check stopped. A new practice set cannot resume an old download. The offline page contains all answers. The optional SDK runs a fixed policy. This exercise grants no authority to write.
+Save the JSON and keep its full digest separately. For a new reviewer use [one checked file](REFUND_TRANSFER.md#english). The full directory method below also works if you have the original case, practice folder and saved record. Use the `check` command above before opening received files. Load a partial record into the same practice set. For a finished record, `handoff` opens an investigation for the selected request without issuing a refund. Exit 2 indicates unfinished work or manual review. Exit 3 means the check stopped. A new practice set cannot resume an old download. The offline page contains all answers. The optional SDK runs a fixed policy. This exercise grants no authority to write.

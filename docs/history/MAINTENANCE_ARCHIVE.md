@@ -1,5 +1,7 @@
 # RunProof 维护归档
 
+2026-12-27 · [RPF-635 先查退款再看原案](https://github.com/MyKr-YSteinsK/runproof/commit/641594c78b8a8a7965fb68a54839ca40d13622cb)。9 笔合成原案各换 16 种交件条件。桌面浏览器自动串行试走中英文 288 轮，24 次恢复进度，4 次错配被拒收。[交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/524) · [产品检查 2,022 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52154505503) · [必需 987 项，982 通过，5 允许跳过，缺 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52154505525)
+
 2026-12-27 · [RPF-634 同一笔退款对照两版程序](https://github.com/MyKr-YSteinsK/runproof/commit/fcb8f136b24d7badfd9fc8fcc97c7d076b4ba793)。144 组中有 24 组出现重发建议，实际重发 0 次。对照先找维护者的版本，9 组在首次分歧后才建议重发。[交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/523) · [产品检查 2,004 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52144426791) · [必需 987 项，982 通过，5 允许跳过](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52144426828)
 
 2026-12-27 · [RPF-633 改变调查顺序后接续](https://github.com/MyKr-YSteinsK/runproof/commit/441b7385fafec6d072201c174d98c3050cae1c74)。改变找人顺序时，6 轮只需回答 42 个新问题，逐次回答 207 题得到相同处置。另一组原卷答案完全相同，补问暴露 24 组重发建议。[交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/522) · [产品检查 1,990 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52137344653) · [必需 987 项，982 通过，5 允许跳过](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52137344549)

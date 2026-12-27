@@ -14,7 +14,7 @@ python -E -S -B -X utf8 -m demo.refund_walk start --en
 
 Open the printed file URL. Ask the operator for the event log. The first file belongs to another request. Delegate one step, then check receipts and state. Finish the route and try **Change deliveries**. What if the second file is just a copy?
 
-This creates three synthetic refunds. One round is enough. [Save your route, resume it, or have someone recheck the exact request](docs/project/REFUND_WALK.md#english). If you already have a case, keep it and use `open --case`. The [full investigation](docs/project/REFUND_CASE.md) traces a receipt back to the finance records. The [six-case openJiuwen run](docs/project/REFUND_CASE.md#用-openjiuwen-跑六格) uses scripted proposals.
+This creates three synthetic refunds. One round is enough. [Save your route, resume it, or have someone recheck the exact request](docs/project/REFUND_WALK.md#english). To switch reviewers, [send one file and its digest separately](docs/project/REFUND_TRANSFER.md#english). If you only have an existing case, use `open --case`. The [full investigation](docs/project/REFUND_CASE.md) traces a receipt back to the finance records. The [six-case openJiuwen run](docs/project/REFUND_CASE.md#用-openjiuwen-跑六格) uses scripted proposals.
 
 **Can another agent decide whom to ask without seeing the answer?** [Run a second program on the same case](docs/project/REFUND_CONSULT.md#english). It asks for the event log twice, then stops when the original state is unavailable. Download each question or replay the full exchange with ordinary Python. [Compare the two choices at step 2](docs/project/REFUND_CONTRAST.md#english) and ask a fresh program without showing it the earlier answers.
 

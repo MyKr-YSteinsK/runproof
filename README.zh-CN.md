@@ -14,7 +14,7 @@ python -E -S -B -X utf8 -m demo.refund_walk start
 
 打开终端给出的地址。选 **问维护者要事件文件**，第一份文件属于别人。选 **请程序走一步**，再自己查回执和状态。结束后选 **同一笔换种来件**。如果第二次只拿到副本，你还会作出相同判断吗？
 
-这会新建三笔合成退款。选一题就能[保存、接手和复算](docs/project/REFUND_WALK.md)。已有原案请直接用 [open 接手](docs/project/REFUND_WALK.md#接手同一份练习)。完成后可[定位同一笔财务记录](docs/project/REFUND_WALK.md#找到刚处理的原请求)。想查原 Agent 的两次错误配置提议，可[用 openJiuwen 跑六格](docs/project/REFUND_CASE.md#用-openjiuwen-跑六格)。
+这会新建三笔合成退款。选一题就能[保存、接手和复算](docs/project/REFUND_WALK.md)。换人时[只交一个文件，另传指纹](docs/project/REFUND_TRANSFER.md)。只有原案时请用 [open 接手](docs/project/REFUND_WALK.md#接手同一份练习)。完成后可[定位同一笔财务记录](docs/project/REFUND_WALK.md#找到刚处理的原请求)。想查原 Agent 的两次错误配置提议，可[用 openJiuwen 跑六格](docs/project/REFUND_CASE.md#用-openjiuwen-跑六格)。
 
 **不给答案，另一个程序能自己问对人吗？** [在同一笔退款上试四步问答](docs/project/REFUND_CONSULT.md)。第一次拿错文件，第二次才找到原件。第三步查不到当时的状态，第四步停手。[并排看第 2 步](docs/project/REFUND_CONTRAST.md)，把当时的问题单独交给新程序，看它会停手还是再问。
 

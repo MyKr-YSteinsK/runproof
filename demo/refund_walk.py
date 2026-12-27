@@ -3,12 +3,13 @@ from hashlib import sha256
 from pathlib import Path
 import re
 import subprocess
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from uuid import uuid4
 
 from community.openjiuwen import refund_ledger as ledger, review_refunds as io
 from demo import prepare_openjiuwen as setup, refund_case, refund_relay_files as files, refund_scenarios as scenarios
-from demo import refund_trial, refund_walk_view as view, verify_refunds
+from demo import refund_transfer as transfer, refund_trial, refund_walk_view as view, verify_refunds
 from integrations.openjiuwen import answer_trial as client
 from integrations.openjiuwen.inquiry import refund_sheet as sheet, refund_walk as walk
 from integrations.openjiuwen.inquiry.sources import PIN, canonical, digest, need, strict
@@ -23,6 +24,7 @@ def arguments():
     for command, help_text in (("start", "create one fresh synthetic comparison and open a practice set"),
                                ("open", "begin with an existing checked case, no new refunds"),
                                ("join", "use a participant's replies on the same questions"),
+                               ("send", "preserve one route with its verified originals in a single JSON file"),
                                ("handoff", "prepare the investigation for the exact request in a finished route"),
                                ("check", "rebuild all four files and optionally replay one saved route")):
         p = modes.add_parser(command, help=help_text, allow_abbrev=False)
@@ -31,7 +33,7 @@ def arguments():
             p.add_argument("--case", nargs=2, action=io.Once, required=True, metavar=("CASE", "SHA256"))
         if command in ("start", "open"):
             p.add_argument("--sdk-python", action=io.Once, type=Path, help="pinned offline project SDK only")
-        if command in ("join", "check", "handoff"):
+        if command in ("join", "check", "handoff", "send"):
             p.add_argument("--walk", nargs=2, action=io.Once, required=True, metavar=("WALK", "SHA256"))
         if command in ("open", "join"):
             p.add_argument("--out", action=io.Once, type=Path, help="new directory under .local")
@@ -39,9 +41,21 @@ def arguments():
             p.add_argument("--answer", nargs=2, action=io.Once, required=True, metavar=("REPLIES", "SHA256"))
         if command == "handoff":
             p.add_argument("--out", action=io.Once, type=Path, help="new direct child under .local/rpf-128-129")
-        if command in ("check", "handoff"):
-            p.add_argument("--progress", nargs=2, action=io.Once, required=command == "handoff",
+        if command == "send":
+            p.add_argument("--out", action=io.Once, type=Path, help="new transfer file under .local")
+        if command in ("check", "handoff", "send"):
+            p.add_argument("--progress", nargs=2, action=io.Once, required=command != "check",
                            metavar=("RECORD", "SHA256"))
+    receive_parser = modes.add_parser("receive", help="rebuild a single checked handover and resume the selected route",
+                                      allow_abbrev=False)
+    refund_case.display_options(receive_parser)
+    receive_parser.add_argument("transfer_file", metavar="FILE", help="transfer JSON under .local")
+    receive_parser.add_argument("transfer_pin", metavar="SHA256", help="digest retained separately by the sender")
+    receive_parser.add_argument("--progress", nargs=2, action=io.Once, metavar=("NEWER", "SHA256"),
+                                help="only a strict extension of this record")
+    receive_parser.add_argument("--answer", nargs=2, action=io.Once, metavar=("REPLY", "SHA256"),
+                                help="one external suggestion for the open step, never applied automatically")
+    receive_parser.add_argument("--out", type=Path, action=io.Once, help="new direct child under .local/rpf-128-129")
     return parser
 
 
@@ -164,8 +178,71 @@ def handoff(args, folder, saved, replayed):
             "progress_sha256": replayed["progress_sha256"]}
 
 
+def receive(args, progress, tools):
+    progress["stage"] = "transfer"
+    packet = transfer.incoming((args.transfer_file, args.transfer_pin))
+    anchor = digest(packet["walk"])
+    if args.progress:
+        progress["stage"] = "record"
+        newer = load_progress(args.progress, anchor)
+        extended = transfer.advance(packet, newer)
+    if args.answer:
+        progress["stage"] = "answer"
+        reply = refund_trial.answer(args.answer)
+    else:
+        reply = None
+    progress["stage"] = "destination"
+    target = transfer.output_folder(args.out)
+    with TemporaryDirectory(prefix=".receiving-", dir=target.parent) as name:
+        scratch = Path(name)
+        ready = scratch / "checked"
+        progress["stage"] = "originals"
+        source, pair = transfer.restore(packet, scratch, ready)
+        progress["stage"] = "walk"
+        game, saved = compile_walk(pair, packet["walk"]["nonce"])
+        doc, graph, pages = package(game, saved, packet["walk"]["advisor"], packet["replies"])
+        need(canonical(doc) == canonical(packet["walk"]), "WALK_CHANGED")
+        before = files.case_files(pair)
+        need(transfer.inventory(pair[0], before, pages) == packet["inventory_sha256"], "TRANSFER_FILES")
+        progress["stage"] = "record"
+        replayed = route(game, graph, anchor, packet["progress"])
+        if args.progress:
+            replayed = route(game, graph, anchor, newer)
+            packet = extended
+        paper = selected = advice = None
+        if replayed["finished"]:
+            need(reply is None, "FINISHED_ROUTE")
+            progress["stage"] = "handoff"
+            selected = transfer.selected_case(ready / "investigation", source, replayed)
+        else:
+            progress["stage"] = "answer"
+            paper = transfer.question(game, graph, packet)
+            if reply is not None:
+                advice, = sheet.actions(paper, reply)
+        progress["stage"] = "save"
+        resume = view.resume(doc, graph, packet["progress"], advice)
+        bundle = transfer.persist(ready, packet, pages, resume, paper, reply)
+        source.recheck()
+        need(files.case_files(pair) == before, "SOURCE_CHANGED")
+        verify_folder(ready / "walk", pages)
+        need(transfer.sha(files.read(args.transfer_file, transfer.LIMIT)) == args.transfer_pin, "TRANSFER_CHANGED")
+        if args.progress:
+            need(canonical(load_progress(args.progress, anchor)) == canonical(newer), "PROGRESS_CHANGED")
+        if args.answer:
+            need(canonical(refund_trial.answer(args.answer)) == canonical(reply), "ANSWER_CHANGED")
+        proof = transfer.check_delivery(ready, bundle, selected, replayed)
+        # Publish a verified tree under an exclusively created parent. Never merge with an old receipt.
+        refund_case.experiment.scope(target).mkdir()
+        final = target / "checked"
+        ready.rename(final)
+    return transfer.receipt(final, proof, packet, replayed, paper, advice, selected, tools)
+
+
 def execute(args, progress):
     view.page_template()
+    if args.command == "receive":
+        with ledger.verified_batch(fresh=args.fresh_tools) as tools:
+            return receive(args, progress, tools)
     sdk = getattr(args, "sdk_python", None)
     if sdk:
         need(sdk == setup.layout(setup.ROOT)["python"], "USE_PINNED_PROJECT_SDK")
@@ -197,7 +274,7 @@ def execute(args, progress):
     progress.clear()
     progress.update(stage="case", case=str(folder), case_sha256=pair[1], refund_attempts_this_command=attempts)
     before = files.case_files(pair)
-    checking = args.command in ("check", "handoff")
+    checking = args.command in ("check", "handoff", "send")
     selected = None
     target = files.directory(previous[0]) if checking else files.destination(
         getattr(args, "out", None) or setup.ROOT / ".local" / ("refund-walk-" + uuid4().hex),
@@ -229,6 +306,13 @@ def execute(args, progress):
                 need(sha256(files.read(record[0], 8192)).hexdigest() == record[1], "PROGRESS_CHANGED")
 
         unchanged()
+        if args.command == "send":
+            progress["stage"] = "transfer"
+            packet = transfer.compose(folder, before, saved, contents, received)
+            progress["stage"] = "save"
+            transfer_file = transfer.send(args.out, [folder, target], packet, unchanged)
+            return {**walk.BOUNDARY, "status": "TRANSFER_SAVED", "refund_attempts_this_command": 0,
+                    "progress": replayed, "tools": tools, **transfer_file}
         if args.command == "handoff":
             progress["stage"] = "handoff"
             selected = handoff(args, folder, saved, replayed)
@@ -270,6 +354,9 @@ def show(result, args):
             print(result["case"], result["case_sha256"], sep="\n")
         else:
             view.recovery(result, say)
+        return
+    if result["status"] in ("TRANSFER_SAVED", "TRANSFER_RECEIVED"):
+        view.show_transfer(result, say, args.en)
         return
     if result["status"] == "WALK_READY":
         say("打开练习，从一笔退款超时开始。先自己查，或请程序走一步。", "Start here. Choose a step or let the adviser take one.")

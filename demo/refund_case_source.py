@@ -50,17 +50,23 @@ class SourceFileError(ValueError):
         self.name = name
 
 
-def inventory(folder, engine, *, delivered):
-    """Use fixed locations, never paths from the received report. Leave SDK caches at the sender."""
+def layout(engine):
+    """Names for both copying a verified comparison and rebuilding an offline transfer."""
+    need(engine in ("openjiuwen", "reference"), "SOURCE_ENGINE")
     names = ["index.html", "run/report.json", "run/manifest.json"]
     if engine == "openjiuwen":
         names.extend(["score.html", "run/framework/audit.json"])
     cells = [a + "-" + b for a, b in experiment.cell_keys(engine)]
+    names.extend("run/cells/" + cell + "/" + name for cell in cells for name in ORIGINALS)
+    return cells, names
+
+
+def inventory(folder, engine, *, delivered):
+    """Use fixed locations, never paths from the received report. Leave SDK caches at the sender."""
+    cells, names = layout(engine)
     contents(folder / "run/cells", cells)
     for cell in cells:
-        prefix = "run/cells/" + cell
-        contents(folder / prefix, ORIGINALS)
-        names.extend(prefix + "/" + name for name in ORIGINALS)
+        contents(folder / "run/cells" / cell, ORIGINALS)
     if delivered:
         contents(folder, {p.split("/")[0] for p in names})
         contents(folder / "run", {"cells"} | {p.split("/")[1] for p in names if p.startswith("run/")})
