@@ -2,6 +2,12 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 交班补问与选单
+
+[RPF-616](https://github.com/MyKr-YSteinsK/runproof/issues/505) · [网页、终端与接收人核对](../project/REFUND_QUESTION.md) · [40 题结果及 961 组交叉核对](../project/STAGE_CLOSEOUT.md#同一句交班话会指向哪笔退款)。原工单 `ticket.json`、这一次的核对记录 `answer.json` 和整场私有目录 `directory.json` 各有自己的指纹。另存原话和发起记录，不把财务表当作发起记录。选单对照 `study.json` 用 `check-study` 复算。
+
+本机 `.local/rpf-616/rev-1-20261227/` 下，`baseline.json` 保留错号对照，`controls/design.json` 和 `controls/answers.json` 固定题目与答复。`trial-01` 因最后一组误选第 31 笔而未通过。`trial-04` 与 `trial-native-03` 为交付代码的两次对照，各自的 `received/.local/referrals/index.html` 和 `study.json` 成对保存。`cross-02` 保留有序配对，`replay-02` 保留手册命令、另一目录复算和重算指纹后拒绝的反例。交付与远端检查见 `delivery.json`。
+
 ## 整场退款交接
 
 [RPF-615](https://github.com/MyKr-YSteinsK/runproof/issues/504) · [三笔交接](../project/REFUND_BATCH.md) · [独立复算](../project/REFUND_BATCH.md#换人复算整批)。保留会话原件与清单指纹、独立取得的核对条件、每笔的工单与登记表和报告指纹、整批指纹。`handoff/batch.json` 按原请求列出结果，`turn-02/` 是原会话第 2 笔。未收到的请求没有子目录。接收时核对整份 `handoff` 后再打开总览。

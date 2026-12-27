@@ -37,9 +37,24 @@ def recorded(doc):
     raise ValueError("SCENARIO")
 
 
+def consult(doc):
+    from . import refund_question as question
+    fields(doc, "op", "raw", "pin", "note", "originals", "suggestion")
+    if doc["raw"] is None:
+        need(doc["pin"] is None, "PRACTICE_ONLY")
+        directory = question.Directory(question.example(), practice=True)
+    else:
+        directory = question.Directory(decode(doc["raw"], doc["pin"], question.LIMIT))
+    result = question.answer(*directory.consult(doc["note"], doc["originals"], doc["suggestion"]))
+    return {"status": "RECOMPUTED", "answer": canonical(result).decode("ascii"), "pin": digest(result),
+            "issuer_verified": False, "writes_authorized": False, "provider_requests": 0}
+
+
 def investigate(doc):
     need(type(doc) is dict, "OBJECT")
     op = doc.get("op")
+    if op == "refund_question":
+        return consult(doc)
     if type(op) is str and op.startswith("shift_"):
         from . import shift_web
         return shift_web.handle(doc)

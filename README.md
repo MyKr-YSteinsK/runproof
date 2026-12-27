@@ -8,6 +8,8 @@
 2. [Trace a receipt to the original refund](docs/project/REFUND_ORIGIN.md). Both exports show CNY 25 but cite another refund’s receipt. [Hand off all three requests](docs/project/REFUND_BATCH.md) and distinguish a disputed receipt from a missing submission. Withhold an export to see [openJiuwen choose the next tool](docs/项目源文件/RUNBOOK.md#连续核对两版退款账本). No model key is required.
 3. [Check community tools and fixes](community/openjiuwen/ECOSYSTEM.md). Use the plugins separately or [supply exports from your own program](community/openjiuwen/REFUND_REVIEW.md#换成外部项目的导出).
 
+**Only have a handoff note?** [Try the same CNY 25 story with two different replies](docs/project/REFUND_QUESTION.md). The first request was booked. The second could not be confirmed at decision time. Check the initiator's own record before using the receipt quoted in the note.
+
 ## Find a one-cent difference with Python alone
 
 Run this at the root of a trusted checkout with CPython 3.11 or 3.12. It creates synthetic exports and runs two plugins. Use a new output directory each time.

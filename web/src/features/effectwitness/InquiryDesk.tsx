@@ -4,6 +4,7 @@ import { endpoint, inputFor, matchRequest, pinPattern, verifiedResult, type File
 import "./inquiry.css";
 
 const ShiftDesk = lazy(() => import("./ShiftDesk"));
+const RefundQuestion = lazy(() => import("./RefundQuestion"));
 const Paper = lazy(() => import("./ShiftWorksheet").then(m => ({ default: m.ShiftWorksheet })));
 
 const options = [
@@ -39,6 +40,8 @@ function problem(error: unknown, l: Label) {
 
 export function InquiryDesk({ label: l }: { label: Label }) {
   const [opened, setOpened] = useState(false);
+  const [question, setQuestion] = useState(false);
+  const questionEntry = useRef<HTMLButtonElement>(null);
   const [shift, setShift] = useState(false);
   const [worksheet, setWorksheet] = useState(false);
   const shiftEntry = useRef<HTMLButtonElement>(null);
@@ -111,6 +114,7 @@ export function InquiryDesk({ label: l }: { label: Label }) {
   }
 
   function launchShift() {
+    setQuestion(false);
     cancel();
     setValue(null);
     clearForm();
@@ -120,6 +124,7 @@ export function InquiryDesk({ label: l }: { label: Label }) {
   }
 
   function launch() {
+    setQuestion(false);
     setShift(false);
     if (opened) {
       cancel();
@@ -137,6 +142,16 @@ export function InquiryDesk({ label: l }: { label: Label }) {
     });
   }
 
+  function toggleQuestion() {
+    cancel();
+    clearForm();
+    setValue(null);
+    setShift(false);
+    setOpened(false);
+    setQuestion(!question);
+    if (question) questionEntry.current?.focus();
+  }
+
   return <>
     <div className="iq-launch">
       <button type="button" ref={entry} onClick={launch} aria-expanded={opened} aria-controls="iq-desk">
@@ -145,10 +160,17 @@ export function InquiryDesk({ label: l }: { label: Label }) {
       <button type="button" ref={shiftEntry} className="sh-launch" onClick={launchShift} aria-expanded={shift} aria-controls="shift-desk">
         {shift ? l("关闭交接", "Close handoff") : l("多笔交接", "Shift handoff")} <span aria-hidden="true">{shift ? "×" : "→"}</span>
       </button>
-      {!opened && !shift && <button type="button" className="sh-independent" aria-haspopup="dialog"
+      <button type="button" ref={questionEntry} className="sh-launch rq-launch" aria-expanded={question}
+        aria-controls="rq-desk" onClick={toggleQuestion}>
+        {question ? l("关闭查单", "Close lookup") : l("只收到交班话", "Start with a note")} <span aria-hidden="true">{question ? "×" : "→"}</span>
+      </button>
+      {!opened && !shift && !question && <button type="button" className="sh-independent" aria-haspopup="dialog"
         onClick={() => setWorksheet(true)}>{l("只填核对表", "Worksheet only")}</button>}
-      <span>{l("openJiuwen × DeepSeek 实测回放 · 可查新文件 · 本机只读", "Recorded openJiuwen × DeepSeek · Check local files · Read-only")}</span>
+      {!question && <span>{l("openJiuwen × DeepSeek 实测回放 · 可查新文件 · 本机只读", "Recorded openJiuwen × DeepSeek · Check local files · Read-only")}</span>}
     </div>
+    {question && <Suspense fallback={<p role="status">{l("正在打开查单…", "Opening lookup…")}</p>}>
+      <RefundQuestion l={l} close={toggleQuestion} />
+    </Suspense>}
     {worksheet && <div className="iq-desk sh-desk sh-direct"><Suspense fallback={<p role="status">{l("打开核对表…", "Opening worksheet…")}</p>}>
       <Paper l={l} close={() => setWorksheet(false)} />
     </Suspense></div>}

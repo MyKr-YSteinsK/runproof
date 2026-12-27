@@ -8,6 +8,8 @@
 2. [把回执查回原退款](docs/project/REFUND_ORIGIN.md)。两张表都写 25 元，却用了另一笔的回执。[接手整批退款](docs/project/REFUND_BATCH.md)，找出哪笔抄错、哪笔漏交。也可[让 openJiuwen 连续查账](docs/项目源文件/RUNBOOK.md#连续核对两版退款账本)，拿走旧表再补回，看它如何选择工具。无需模型密钥。
 3. [查看社区工具和修复进度](community/openjiuwen/ECOSYSTEM.md)。可单独取用两个插件，或[用自己的程序提供原件](community/openjiuwen/REFUND_REVIEW.md#换成外部项目的导出)。
 
+**只收到一句交班话？** [用同一句话换两份发起记录](docs/project/REFUND_QUESTION.md)。两笔都是 25 元，一笔已记账，一笔当时查不到。先问清对方指哪笔，再核对财务提到的回执。
+
 ## 只用 Python 找出一分钱的差异
 
 在可信源码根目录用 CPython 3.11 或 3.12 运行。命令会生成新的合成账本，调用两个插件。每次选一个新的输出目录。

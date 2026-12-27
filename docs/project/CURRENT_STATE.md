@@ -1,6 +1,8 @@
 # RunProof 当前状态
 
-[从源码复现](COMPETITION_REHEARSAL.md#从源码复现) · [阶段报告](STAGE_CLOSEOUT.md) · [RPF-615 rev-1 与交付检查](https://github.com/MyKr-YSteinsK/runproof/issues/504) · [下一阶段](UPGRADE_ROADMAP.md#接下来优先解决什么)
+[从源码复现](COMPETITION_REHEARSAL.md#从源码复现) · [阶段报告](STAGE_CLOSEOUT.md) · [RPF-616 rev-1 与交付检查](https://github.com/MyKr-YSteinsK/runproof/issues/505) · [下一阶段](UPGRADE_ROADMAP.md#接下来优先解决什么)
+
+**同事说的是昨天哪笔 25 元？** [从交班话查单](REFUND_QUESTION.md)，换两位发起人的答复，对照当时和事后。40 道合成题从初始能定位 8 道到补问后 22 道，另外 18 道未选单。按需规则和 openJiuwen 离线策略都用 34 次读取。网页可换人复核，普通 Python 可重算原工单和工具轨迹。[对照与来源限制](STAGE_CLOSEOUT.md#同一句交班话会指向哪笔退款)
 
 **三笔退款交来两份材料，哪笔漏了？** [整批接手](REFUND_BATCH.md)从原会话列全请求，区分未见差异、需复查和未收到。点开疑点可直达财务原行。[31 笔全部交齐的对照](STAGE_CLOSEOUT.md#收齐材料后还有哪些退款需要查)仍保留 20 笔待办，工单重复登记不能充数。
 
@@ -57,4 +59,4 @@
 
 ## 当前风险与下一阶段
 
-程序已能按明确字段查对原件。下一步测 Agent 能否从口语交班中分清可信线索和待查内容，用更少补问查对单。独立财务方的记录、限额来源、签发人身份及真人首用仍需证据。原六格和两版账本各自独立。RPF-74 的历史反例保留。[下一步与验证办法](UPGRADE_ROADMAP.md#接下来优先解决什么)
+下一步核对财务方在导出时实际可见的行、限额来源及补件前后差异。选单仍依赖可信的发起记录，原件指纹无法识别冒名。独立财务方、真实模型对补问的增益和真人首用仍需证据。原六格和两版账本各自独立。RPF-74 的历史反例保留。[下一步与验证办法](UPGRADE_ROADMAP.md#接下来优先解决什么)
