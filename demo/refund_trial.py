@@ -19,7 +19,6 @@ def commands(modes):
     p = modes.add_parser("trial", help="test a rule change on prior agreements as well as disagreements",
                          allow_abbrev=False)
     refund_case.display_options(p)
-    replay_options(p)
     p.add_argument("--case", action="append", required=True, nargs=2, metavar=("CASE", "SHA256"),
                    help="use the whole original comparison behind a checked case, once per source")
     p.add_argument("--full", action="store_true", help="exercise all 16 custody conditions per cell")
@@ -31,11 +30,6 @@ def commands(modes):
                        help="recompute an entire saved trial from the supplied cases")
     p.add_argument("--answer", action=io.Once, nargs=2, metavar=("REPLIES", "SHA256"), help="required with --from")
     p.add_argument("--out", action=io.Once, type=Path, help="a fresh directory under .local")
-
-
-def replay_options(p):
-    p.add_argument("--fresh-tools", action="store_true",
-                   help="launch the offline tools again even for identical verified input in this command")
 
 
 def read_json(raw):

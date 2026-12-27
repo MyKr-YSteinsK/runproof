@@ -15,6 +15,7 @@ from ci.refund_contrast_checks import ContrastChecks
 from ci.refund_trial_checks import TrialChecks
 from ci.refund_supplement_checks import SupplementChecks
 from ci.refund_versions_checks import VersionChecks
+from ci.refund_walk_checks import WalkChecks
 from ci import test_timeout_experiment as sessions
 from demo import refund_case as cli, refund_case_source as source
 from integrations.openjiuwen.inquiry import refund_case as case
@@ -33,7 +34,8 @@ def proof(folder):
             for p in folder.rglob("*") if p.is_file()}
 
 
-class RefundCaseTests(VersionChecks, SupplementChecks, TrialChecks, ContrastChecks, ConsultChecks, unittest.TestCase):
+class RefundCaseTests(WalkChecks, VersionChecks, SupplementChecks, TrialChecks, ContrastChecks, ConsultChecks,
+                      unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         fixture = sessions.CompetitionStartupTests()
@@ -341,6 +343,9 @@ def browser_relay(folder, pin, command, more=()):
     # Restore the original fixture's scope, without running the comparison again.
     root = folder.parents[2]
     with patch.object(sessions.product_local_session, "ROOT", root / "agent"):
+        if command == "--walk":
+            from demo import refund_walk
+            return refund_walk.main([more[0], "--case", str(folder), pin, *more[1:], "--json"])
         if command == "--continue-trial":
             return relay.cli.main([more[0], "--case", str(folder), pin, *more[1:], "--json"])
         if command == "--trial":
@@ -356,6 +361,8 @@ def browser_relay(folder, pin, command, more=()):
 if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "--browser":
         browser_sample(Path(sys.argv[2]))
+    elif len(sys.argv) >= 5 and sys.argv[1] == "--walk" and sys.argv[4] in ("open", "check"):
+        raise SystemExit(browser_relay(Path(sys.argv[2]), sys.argv[3], sys.argv[1], sys.argv[4:]))
     elif len(sys.argv) >= 5 and sys.argv[1] == "--continue-trial" and sys.argv[4] in ("trial", "supplement", "compare-versions"):
         raise SystemExit(browser_relay(Path(sys.argv[2]), sys.argv[3], sys.argv[1], sys.argv[4:]))
     elif len(sys.argv) == 4 and sys.argv[1] in ("--relay", "--consult", "--contrast", "--trial"):

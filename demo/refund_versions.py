@@ -18,7 +18,6 @@ def commands(modes):
     p = modes.add_parser("compare-versions", allow_abbrev=False,
                          help="trace different choices and retry advice in two trials or follow-ups")
     refund_case.display_options(p)
-    trial.replay_options(p)
     p.add_argument("--case", action="append", required=True, nargs=2, metavar=("CASE", "SHA256"))
     modes = p.add_mutually_exclusive_group(required=True)
     modes.add_argument("--left", action=io.Once, nargs=2, metavar=("FOLDER", "SHA256"),

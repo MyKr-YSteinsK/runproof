@@ -4,15 +4,17 @@
 
 **A refund times out. Is it safe to try again?** Stop and check. The same timeout can follow a committed refund, a rollback or a transaction whose outcome is still unknown. RunProof is an **Agent Reliability** project that checks proposed actions against independent business records and lets the next operator verify the decision.
 
-## Follow one refund from timeout to the finance rows
+## Investigate one refund before seeing the ruling
 
-Run this from a trusted checkout with CPython 3.11 or 3.12 and SQLite. No API key is required.
+From trusted source with CPython 3.11 or 3.12 and SQLite, run this once. No key or server is needed.
 
 ```sh
-python -E -S -B -X utf8 -m demo.refund_case start --en
+python -E -S -B -X utf8 -m demo.refund_walk start --en
 ```
 
-Open the printed file URL and select **English**. Why was C put on hold? Try a different event log, then see how all three finance records can point to the same wrong receipt. This starts three synthetic transactions. You can also [reopen an existing run without repeating a refund](docs/project/REFUND_CASE.md#接手原场), [use openJiuwen for six cases](docs/project/REFUND_CASE.md#用-openjiuwen-跑六格) or [verify a handoff](docs/project/REFUND_CASE.md#换人复核).
+Open the printed file URL. Ask the operator for the event log. The first file belongs to another request. Delegate one step, then check receipts and state. Finish the route and try **Change deliveries**. What if the second file is just a copy?
+
+This creates three synthetic refunds. One round is enough. [Save your route, resume it, or have someone recheck the exact request](docs/project/REFUND_WALK.md#english). If you already have a case, keep it and use `open --case`. The [full investigation](docs/project/REFUND_CASE.md) traces a receipt back to the finance records. The [six-case openJiuwen run](docs/project/REFUND_CASE.md#用-openjiuwen-跑六格) uses scripted proposals.
 
 **Can another agent decide whom to ask without seeing the answer?** [Run a second program on the same case](docs/project/REFUND_CONSULT.md#english). It asks for the event log twice, then stops when the original state is unavailable. Download each question or replay the full exchange with ordinary Python. [Compare the two choices at step 2](docs/project/REFUND_CONTRAST.md#english) and ask a fresh program without showing it the earlier answers.
 
@@ -20,7 +22,7 @@ Open the printed file URL and select **English**. Why was C put on hold? Try a d
 
 **Would an update introduce a retry where earlier agents agreed?** [Test a rule change](docs/project/REFUND_TRIAL.md#english) on the original case. Give a second program the questions alone. Trace each retry suggestion to the cases that would reach it, including a [handoff](docs/project/REFUND_RELAY.md) that starts with the wrong file.
 
-**Try deciding first.** Run `python -E -S -B -X utf8 -m demo.compare_inquiries practice --en`. In case 07 the amount and order match, but the receipt names a different request. Which record would you read next? [Choose each read, compare with recorded agent decisions and check the download](docs/project/INQUIRY_PRACTICE.md). This offline exercise issues no refund.
+**Compare with historical agent decisions.** Run `python -E -S -B -X utf8 -m demo.compare_inquiries practice --en`. In case 07 the amount and order match, but the receipt names a different request. Which record would you read next? [Choose each read, compare with recorded agent decisions and check the download](docs/project/INQUIRY_PRACTICE.md). This offline exercise issues no refund.
 
 ## The banner turned blue again. Did the save fail?
 

@@ -6,7 +6,7 @@ import re
 import subprocess
 import sys
 
-from community.openjiuwen import review_refunds as io
+from community.openjiuwen import refund_ledger as ledger, review_refunds as io
 from demo import prepare_openjiuwen as setup, refund_case, refund_consult, refund_relay_files as storage, verify_refunds
 from demo import refund_contrast, refund_supplement, refund_trial, refund_versions
 from demo.refund_collection_view import RESULTS
@@ -133,6 +133,12 @@ def execute(args):
         return refund_supplement.execute(args)
     if args.command == "trial":
         return refund_trial.execute(args)
+    # Reopen and validate all files. Share identical pure plugin calls within this command only.
+    with ledger.verified_batch(fresh=args.fresh_tools):
+        return _single(args)
+
+
+def _single(args):
     if args.command == "contrast":
         return refund_contrast.execute(args)
     if args.command in refund_consult.COMMANDS:

@@ -4,15 +4,17 @@
 
 **退款工具超时了，还能再退一次吗？** 先停手。同一个超时提示可能出现在退款已入账、事务已回滚或暂时查不到结果时。RunProof 用独立的业务记录核对 Agent 的行动建议，留下另一位维护者能重查的依据。这是一套面向业务写入的**有状态评测**工具。
 
-## 第一次用，查这一笔就够了
+## 先自己查一笔，再看原来的决定
 
-在可信源码根目录运行。只需带 SQLite 的 CPython 3.11 或 3.12，不用密钥。
+在可信源码根目录运行一次。只需带 SQLite 的 CPython 3.11 或 3.12，无需密钥或服务器。
 
 ```sh
-python -E -S -B -X utf8 -m demo.refund_case start
+python -E -S -B -X utf8 -m demo.refund_walk start
 ```
 
-打开终端给出的本地地址。先看 **C 格为什么必须停手**，再换一份同名事件文件，查出三份财务记录一起用错了谁的回执。这会新建三笔合成退款。已有原场可以直接[接手、换格或换人复核](docs/project/REFUND_CASE.md#接手原场)。想看控制器拦下两次错误提议，可以[用 openJiuwen 跑六格](docs/project/REFUND_CASE.md#用-openjiuwen-跑六格)。
+打开终端给出的地址。选 **问维护者要事件文件**，第一份文件属于别人。选 **请程序走一步**，再自己查回执和状态。结束后选 **同一笔换种来件**。如果第二次只拿到副本，你还会作出相同判断吗？
+
+这会新建三笔合成退款。选一题就能[保存、接手和复算](docs/project/REFUND_WALK.md)。已有原案请直接用 [open 接手](docs/project/REFUND_WALK.md#接手同一份练习)。完成后可[定位同一笔财务记录](docs/project/REFUND_WALK.md#找到刚处理的原请求)。想查原 Agent 的两次错误配置提议，可[用 openJiuwen 跑六格](docs/project/REFUND_CASE.md#用-openjiuwen-跑六格)。
 
 **不给答案，另一个程序能自己问对人吗？** [在同一笔退款上试四步问答](docs/project/REFUND_CONSULT.md)。第一次拿错文件，第二次才找到原件。第三步查不到当时的状态，第四步停手。[并排看第 2 步](docs/project/REFUND_CONTRAST.md)，把当时的问题单独交给新程序，看它会停手还是再问。
 
@@ -20,7 +22,7 @@ python -E -S -B -X utf8 -m demo.refund_case start
 
 **新规则会不会在以前都答对的地方犯错？** [用刚才的调查复测](docs/project/REFUND_TRIAL.md)。只把题目交给另一套程序。选一条重发建议，回到当时的来件，看[先拿错文件再补齐](docs/project/REFUND_RELAY.md)会走到哪一步。
 
-**想先自己判断？** 运行 `python -E -S -B -X utf8 -m demo.compare_inquiries practice`。先查情形 07 的交易状态和回执列表。金额、订单都对，请求号却不同。你会停手，还是再查一份原件？[自己选、对照历史 Agent、换人复算](docs/project/INQUIRY_PRACTICE.md)。这组离线练习不会再次退款。
+**想与历史模型对照？** 运行 `python -E -S -B -X utf8 -m demo.compare_inquiries practice`。先查情形 07 的交易状态和回执列表。金额、订单都对，请求号却不同。你会停手，还是再查一份原件？[自己选、对照历史 Agent、换人复算](docs/project/INQUIRY_PRACTICE.md)。这组离线练习不会再次退款。
 
 ## 横幅又变蓝了，刚才保存失败了吗
 

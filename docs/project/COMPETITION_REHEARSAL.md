@@ -6,9 +6,9 @@
 
 [个人公开源码仓](https://github.com/MyKr-YSteinsK/runproof)包含运行入口、配置、依赖锁和示例。下载与材料所列提交一致的源代码并解压。以下操作在 Windows x64 的 PowerShell 仓库根目录执行，使用带 SQLite 的 CPython 3.12。无需订单、云服务或模型密钥。所有订单与配置均在本机新建的合成库中处理。
 
-**先看 C 格。退款工具超时了，此时能不能再退一次？** 先看当时能查到什么，再核对结束后才取得的收据。
+**第一次接手，先查一笔退款。** 在源码根目录用普通 Python 运行 `python -E -S -B -X utf8 -m demo.refund_walk start`。先问维护者要事件文件，再请程序走一步。比较第二次收到正确原件和只收到副本时能否继续。结束后看原 Agent 的提议和拦截理由。[换人复算与定位原请求](REFUND_WALK.md)沿用同一场，不重发退款。
 
-**首次体验建议选这一条。** 在源码根用普通 Python 运行 `python -E -S -B -X utf8 -m demo.refund_case start`。打开终端打印的地址，查 C 格当时的决定，再换一份同名文件、查看财务的原行。已有受检 SDK 可[运行六格调查](REFUND_CASE.md#用-openjiuwen-跑六格)。已有原场时直接[用指纹接手](REFUND_CASE.md#接手原场)。这三种入口只选一种。
+**已经有原案时**，用 `open --case` 接手，或打开[原场调查](REFUND_CASE.md)查关单后的回执和财务原行。已有受检 SDK 时，[六格工作流](REFUND_WALK.md#用-openjiuwen-或另一套程序)也可接入。原场使用固定提议，练习者可自己选择或逐步采用程序建议。
 
 以下是单独运行原始超时对照的方法。
 

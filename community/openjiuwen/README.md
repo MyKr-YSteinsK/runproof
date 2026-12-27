@@ -2,6 +2,8 @@
 
 [公开版本、问题报告与修复进度](ECOSYSTEM.md) · 两个新插件可以直接从本页下载。七个独立资产中，连接器保留两版，共八个 ZIP。
 
+**做一份程序能参加的退款练习。** [从一笔超时开始](../../docs/project/REFUND_WALK.md)，自己走一步，再请程序接手。独立作答只需三个 Node.js 文件（[入口脚本](examples/refund_trial.mjs)）和公开题目，完整文件清单和接收答复命令见[接入说明](../../docs/project/REFUND_WALK.md#用-openjiuwen-或另一套程序)。练习和原案留在本地。示例随仓库提供，不计入上面的七项资产。
+
 **两版程序都同意重发，怎么找到原案？** [按位置复查](../../docs/project/REFUND_VERSIONS.md#只给助手查询位置)。复核端只需[一个 Python 文件](examples/review_positions.py)、[原包](packages/runproof-retry-review-1.0.1.zip)和五份核对材料。实际查询会逐页核实每个不同建议。助手可报告哪一侧建议重发，原件留在复核端。
 
 **换了调查顺序，走到从没问过的步骤怎么办？** [只答新题](../../docs/project/REFUND_TRIAL.md#调查顺序变了怎样接着问)。把本轮题目放在独立目录，用 `node refund_trial.mjs questions.json QUESTION_PIN replies.json --rule operator-first` 接受测试。初次和各轮用同一个规则。每轮只接收新题目和它的独立指纹，回交完整答卷与答卷指纹。只有复核人保管原案、校验结果和完整的补问历史。可分别传 `by-evidence`、`receipts-first` 或 `operator-first`。

@@ -18,7 +18,6 @@ def commands(modes):
     p = modes.add_parser("supplement", help="continue a checked trial at the first unanswered view of each route",
                          allow_abbrev=False)
     refund_case.display_options(p)
-    trial.replay_options(p)
     p.add_argument("--full", action="store_true", help="use all conditions in a new practice")
     p.add_argument("--every-step", action="store_true", help="issue every occurrence in a new practice")
     p.add_argument("--case", action="append", required=True, nargs=2, metavar=("CASE", "SHA256"))

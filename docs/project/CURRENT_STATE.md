@@ -1,10 +1,12 @@
 # RunProof 当前状态
 
-[第一次运行](REFUND_CASE.md) · [核对两版建议](REFUND_VERSIONS.md) · [自己选下一步](INQUIRY_PRACTICE.md) · [换个场景查配置](CONFIG_SAVE_CASE.md) · [阶段报告](STAGE_CLOSEOUT.md) · [RPF-634 交付检查](https://github.com/MyKr-YSteinsK/runproof/issues/523) · [下一阶段](UPGRADE_ROADMAP.md#接下来优先解决什么)
+[第一次运行](REFUND_WALK.md) · [直接查原案](REFUND_CASE.md) · [核对两版建议](REFUND_VERSIONS.md) · [换个场景查配置](CONFIG_SAVE_CASE.md) · [阶段报告](STAGE_CLOSEOUT.md) · [RPF-635 交付检查](https://github.com/MyKr-YSteinsK/runproof/issues/524) · [下一阶段](UPGRADE_ROADMAP.md#接下来优先解决什么)
 
-**退款超时后，接班人能从同一笔请求一直查到财务原行。** 在可信源码根目录用普通 Python 执行 `python -E -S -B -X utf8 -m demo.refund_case start`。已有三格或六格则[接手原场](REFUND_CASE.md#接手原场)，不会再退款。第 C 格当时无法查账，即使后来有回执，仍保留停手决定。
+**退款超时，第一次收错了文件，再问一次有用吗？** 从可信源码根目录运行 `python -E -S -B -X utf8 -m demo.refund_walk start`，打开打印的地址。先[自己查一笔](REFUND_WALK.md)，也可把一步交给程序。答完看原 Agent 的提议、当时的拦截和事后账目。已有原案或进度请[接手续查](REFUND_WALK.md#接手同一份练习)，不用再创建交易。
 
-[三场合成实验的 15 格](STAGE_CLOSEOUT.md#从同一场超时查到原行)全部换目录复算。10 格可核对回执，5 格已回滚，没有虚构流水。openJiuwen 六格拦下两次配置提议，退款重试 0。桌面浏览器连续轮换半小时，31 次换人练习均能核对、保存和重置。另对 15 份调查逐格核对 186 次离线下载。
+[三格和六格原案](STAGE_CLOSEOUT.md#先查再看原案)的 9 笔请求各换 16 种交件条件。在六格的 96 组中，故意将空回执当作可重发信号的程序有 16 组提议重发，均被拦下，实际重发 0 次。六格中原 Agent 被拦下的两次配置写入另计。接班人可[按完成记录找到原请求](REFUND_WALK.md#找到刚处理的原请求)。
+
+[桌面浏览器连续轮换](STAGE_CLOSEOUT.md#先查再看原案)超过半小时，中英文合计 288 轮。24 次恢复进度成功，4 次拿错练习均被拒收。测试为自动串行操作。
 
 ## 当前能做什么
 
@@ -52,4 +54,4 @@
 
 ## 当前风险与下一阶段
 
-本轮用合成原案和固定规则验证，仍不能确认保管人身份或交件完整性。下一步从[第一次运行](REFUND_CASE.md)实测，能否在同一笔退款上先做判断，再看程序的选择、拦截理由和原始依据。语言模型相对规则的收益、第三方采用和真人首用仍需实证。RPF-74 的历史反例保留。[验证办法与边界](UPGRADE_ROADMAP.md#接下来优先解决什么)
+本轮用合成原案和固定规则验证。下一步从[同一笔的换人复核](REFUND_WALK.md#接手同一份练习)实测交接成本，重点查多笔并存时会不会选错文件、错用后来的材料。签发人身份、交件完整性、语言模型相对规则的收益、第三方采用和真人首用仍需实证。RPF-74 的历史反例保留。[验证办法与边界](UPGRADE_ROADMAP.md#接下来优先解决什么)

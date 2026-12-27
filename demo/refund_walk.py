@@ -1,0 +1,314 @@
+"""Try a synthetic refund timeout before opening the original ruling. No server or key required."""
+from hashlib import sha256
+from pathlib import Path
+import re
+import subprocess
+from types import SimpleNamespace
+from uuid import uuid4
+
+from community.openjiuwen import refund_ledger as ledger, review_refunds as io
+from demo import prepare_openjiuwen as setup, refund_case, refund_relay_files as files, refund_scenarios as scenarios
+from demo import refund_trial, refund_walk_view as view, verify_refunds
+from integrations.openjiuwen import answer_trial as client
+from integrations.openjiuwen.inquiry import refund_sheet as sheet, refund_walk as walk
+from integrations.openjiuwen.inquiry.sources import PIN, canonical, digest, need, strict
+
+LIMITS = {"walk.json": 65536, "questions.json": sheet.MAX_PAPER, "replies.json": sheet.MAX_ANSWERS,
+          "index.html": 4 << 20}
+
+
+def arguments():
+    parser = io.Parser(description=__doc__, allow_abbrev=False)
+    modes = parser.add_subparsers(dest="command", required=True)
+    for command, help_text in (("start", "create one fresh synthetic comparison and open a practice set"),
+                               ("open", "begin with an existing checked case, no new refunds"),
+                               ("join", "use a participant's replies on the same questions"),
+                               ("handoff", "prepare the investigation for the exact request in a finished route"),
+                               ("check", "rebuild all four files and optionally replay one saved route")):
+        p = modes.add_parser(command, help=help_text, allow_abbrev=False)
+        refund_case.display_options(p)
+        if command != "start":
+            p.add_argument("--case", nargs=2, action=io.Once, required=True, metavar=("CASE", "SHA256"))
+        if command in ("start", "open"):
+            p.add_argument("--sdk-python", action=io.Once, type=Path, help="pinned offline project SDK only")
+        if command in ("join", "check", "handoff"):
+            p.add_argument("--walk", nargs=2, action=io.Once, required=True, metavar=("WALK", "SHA256"))
+        if command in ("open", "join"):
+            p.add_argument("--out", action=io.Once, type=Path, help="new directory under .local")
+        if command == "join":
+            p.add_argument("--answer", nargs=2, action=io.Once, required=True, metavar=("REPLIES", "SHA256"))
+        if command == "handoff":
+            p.add_argument("--out", action=io.Once, type=Path, help="new direct child under .local/rpf-128-129")
+        if command in ("check", "handoff"):
+            p.add_argument("--progress", nargs=2, action=io.Once, required=command == "handoff",
+                           metavar=("RECORD", "SHA256"))
+    return parser
+
+
+def compile_walk(pair, nonce):
+    _, saved, selected, source = refund_case.verified_original(files.directory(pair[0]), pair[1], {})
+    game = walk.Walk(nonce)
+    for row in saved["cells"]:
+        cell = row["cell"]
+        origin = scenarios.source_pair(source, cell, selected if cell == saved["cell"] else None)
+        for number, condition in enumerate(scenarios.CONDITIONS, 1):
+            game.add(row, number, scenarios.problem(origin, condition))
+    source.recheck()
+    return game, saved
+
+
+def workflow(sdk, paper, progress):
+    # Only the anonymous handout crosses into the participant process. Keep its audit separate.
+    folder = files.destination(setup.ROOT / ".local" / ("walk-sdk-" + uuid4().hex), [])
+    folder.mkdir()
+    progress.update(stage="workflow", audit=str(folder))
+    question, reply = folder / "questions.json", folder / "replies.json"
+    io.write_new(question, canonical(paper))
+    with (folder / "workflow.log").open("xb") as log:
+        child = subprocess.run([sdk, "-E", "-s", "-B", "-X", "utf8", "-m", "integrations.openjiuwen.answer_trial",
+                                question, digest(paper), "--out", reply, "--engine", "openjiuwen",
+                                "--audit-dir", folder / "audit"], cwd=setup.ROOT, env=setup.child_env(),
+                               stdout=subprocess.PIPE, stderr=log, timeout=180)
+    need(child.returncode == 0, "WORKFLOW_STOPPED")
+    result = strict(child.stdout)
+    expected, batches = client.answer(paper, "by-evidence")
+    need(result["status"] == "REPLIES_SAVED" and result["engine"] == "openjiuwen"
+         and result["rule"] == "by-evidence" and result["questions_sha256"] == digest(paper)
+         and result["replies_sha256"] == digest(expected) and result["questions"] == len(paper["questions"])
+         and result["workflows"] == batches and not result["graded"] and not result["writes_authorized"]
+         and not result["provider_requests"] and not result["refund_attempts"], "WORKFLOW_MISMATCH")
+    need(files.read(question, sheet.MAX_PAPER) == canonical(paper), "QUESTIONS_CHANGED")
+    io.write_new(folder / "workflow.json", child.stdout)
+    return refund_trial.answer((reply, result["replies_sha256"]))
+
+
+def package(game, original, kind, response):
+    paper = game.paper()
+    need(kind in ("python", "openjiuwen", "participant"), "UNKNOWN_ADVISOR")
+    batches = []
+    if kind != "participant":
+        expected, checked = client.answer(paper, "by-evidence")
+        need(canonical(response) == canonical(expected), "CHANGED_ADVICE")
+        if kind == "openjiuwen":
+            batches = checked
+    graph = game.graph(response)
+    graph["cells"] = {row["cell"]: row for row in original["cells"]}
+    doc = {"schema": walk.SCHEMA, "nonce": game.nonce, "case_sha256": digest(original),
+           "engine": original["source"]["engine"], "advisor": kind, "workflow_inputs": batches,
+           "questions_sha256": digest(paper), "replies_sha256": digest(response), "graph_sha256": digest(graph),
+           "questions": len(game.questions), "positions": len(game.nodes), "rounds": len(game.roots),
+           **walk.BOUNDARY}
+    contents = {"walk.json": canonical(doc), "questions.json": canonical(paper), "replies.json": canonical(response),
+                "index.html": view.render(doc, graph)}
+    need(all(0 < len(data) <= LIMITS[name] for name, data in contents.items()), "WALK_SIZE")
+    return doc, graph, contents
+
+
+def verify_folder(path, contents):
+    folder = files.directory(path)
+    need({entry.name for entry in folder.iterdir()} == set(LIMITS), "WALK_FILES")
+    for name, raw in contents.items():
+        need(files.read(folder / name, len(raw)) == raw, "WALK_CHANGED")
+
+
+def load(folder_pin, pair):
+    folder, pin = folder_pin
+    raw = files.read(files.directory(folder) / "walk.json", LIMITS["walk.json"])
+    need(sha256(raw).hexdigest() == pin, "WRONG_WALK")
+    doc = refund_trial.read_json(raw)
+    need(doc["schema"] == walk.SCHEMA and doc["case_sha256"] == pair[1], "WRONG_CASE")
+    response = refund_trial.answer((Path(folder) / "replies.json", doc["replies_sha256"]))
+    game, saved = compile_walk(pair, doc["nonce"])
+    package_data = package(game, saved, doc["advisor"], response)
+    verify_folder(folder, package_data[2])
+    return game, saved, package_data
+
+
+def load_progress(pair, expected_walk):
+    raw = files.read(pair[0], 8192)
+    need(sha256(raw).hexdigest() == pair[1], "WRONG_PROGRESS")
+    saved = refund_trial.read_json(raw)
+    need(saved["schema"] == walk.RECORD and saved["walk_sha256"] == expected_walk, "WRONG_WALK")
+    return saved
+
+
+def route(game, graph, pin, saved):
+    root, run = game.replay(graph, pin, saved)
+    result = {"progress_sha256": digest(saved), "finished": bool(run.outcome), "steps": len(run.steps),
+              "delegated": sum(item["source"] == "advisor" for item in saved["steps"]),
+              "observed": run.record()["observed"], "round": saved["round"]}
+    if run.outcome:
+        row = graph["cells"][root["cell"]]
+        result.update(cell=root["cell"], condition=root["condition"], result=run.outcome,
+                      original={k: row[k] for k in (
+                          "request", "events_sha256", "finding", "proposal", "verdict", "refused", "refund_retries")})
+    else:
+        result["pending"] = saved["pending"]
+    return result
+
+
+def handoff(args, folder, saved, replayed):
+    """A case opens one specific cell. Re-select the completed route, never the default C."""
+    need(replayed["finished"], "UNFINISHED_ROUTE")
+    cell = replayed["cell"]
+    request = SimpleNamespace(command="reuse", cell=cell, source=folder / "source",
+                              expect_source_sha256=saved["source"]["pin"], sdk_python=None, out=args.out)
+    receipt = refund_case.run(request, {})
+    _, checked, _ = refund_case.verified_case(Path(receipt["folder"]), receipt["case_sha256"], {})
+    need(checked["cell"] == cell and checked["source"] == saved["source"] and checked["cells"] == saved["cells"]
+         and receipt["cell"] == cell and receipt["refund_attempts_this_command"] == 0, "WRONG_HANDOFF")
+    row = checked["cells"][checked["turn"] - 1]
+    need(row["cell"] == cell and row["request"] == replayed["original"]["request"]
+         and row["events_sha256"] == replayed["original"]["events_sha256"], "WRONG_REQUEST")
+    return {**receipt, "request": row["request"], "events_sha256": row["events_sha256"],
+            "progress_sha256": replayed["progress_sha256"]}
+
+
+def execute(args, progress):
+    view.page_template()
+    sdk = getattr(args, "sdk_python", None)
+    if sdk:
+        need(sdk == setup.layout(setup.ROOT)["python"], "USE_PINNED_PROJECT_SDK")
+    attempts = 0
+    if args.command == "start":
+        request = SimpleNamespace(command="start", cell=None, sdk_python=sdk, out=None)
+        with ledger.verified_batch(fresh=args.fresh_tools):
+            created = refund_case.run(request, progress)
+        pair = [created["folder"], created["case_sha256"]]
+        attempts = created["refund_attempts_this_command"]
+    else:
+        pair = args.case
+        if sdk:
+            progress["stage"] = "environment"
+            refund_case.source.check_sdk(sdk)
+    previous = getattr(args, "walk", None)
+    answer = getattr(args, "answer", None)
+    record = getattr(args, "progress", None)
+    for entry in (pair, previous, answer, record):
+        need(not entry or PIN.fullmatch(entry[1]), "CHECK_DIGEST")
+    # Reject mismatched bytes before touching the original. Re-read the files after replay too.
+    if record:
+        progress["stage"] = "record"
+        received = load_progress(record, previous[1])
+    if answer:
+        progress["stage"] = "answer"
+        submitted = refund_trial.answer(answer)
+    folder = files.directory(pair[0])
+    progress.clear()
+    progress.update(stage="case", case=str(folder), case_sha256=pair[1], refund_attempts_this_command=attempts)
+    before = files.case_files(pair)
+    checking = args.command in ("check", "handoff")
+    selected = None
+    target = files.directory(previous[0]) if checking else files.destination(
+        getattr(args, "out", None) or setup.ROOT / ".local" / ("refund-walk-" + uuid4().hex),
+        [folder] + ([previous[0]] if previous else []))
+    with ledger.verified_batch(fresh=args.fresh_tools) as tools:
+        if previous:
+            progress["stage"] = "walk"
+            game, saved, original_package = load(previous, pair)
+            data = original_package
+            if answer:
+                progress["stage"] = "answer"
+                data = package(game, saved, "participant", submitted)
+        else:
+            game, saved = compile_walk(pair, uuid4().hex)
+            paper = game.paper()
+            responses = workflow(sdk, paper, progress) if sdk else client.answer(paper, "by-evidence")[0]
+            data = package(game, saved, "openjiuwen" if sdk else "python", responses)
+        doc, graph, contents = data
+        progress["stage"] = "record"
+        replayed = route(game, graph, digest(doc), received) if record else None
+
+        def unchanged():
+            need(files.case_files(pair) == before, "SOURCE_CHANGED")
+            if previous:
+                verify_folder(previous[0], original_package[2])
+            if answer:
+                need(canonical(refund_trial.answer(answer)) == contents["replies.json"], "ANSWER_CHANGED")
+            if record:
+                need(sha256(files.read(record[0], 8192)).hexdigest() == record[1], "PROGRESS_CHANGED")
+
+        unchanged()
+        if args.command == "handoff":
+            progress["stage"] = "handoff"
+            selected = handoff(args, folder, saved, replayed)
+            unchanged()
+        elif not checking:
+            progress["stage"] = "save"
+            target.mkdir()
+            for name, raw in contents.items():
+                io.write_new(target / name, raw)
+            verify_folder(target, contents)
+            unchanged()
+    return {**walk.BOUNDARY, "refund_attempts": attempts,
+            "status": "WALK_HANDOFF" if selected else "WALK_VERIFIED" if checking else "WALK_READY",
+            "handoff": selected, "case": str(folder),
+            "case_sha256": pair[1], "folder": str(target), "html": str(target / "index.html"),
+            "walk_sha256": digest(doc), "questions_sha256": doc["questions_sha256"],
+            "replies_sha256": doc["replies_sha256"], "questions": doc["questions"], "positions": doc["positions"],
+            "rounds": doc["rounds"], "advisor": doc["advisor"], "progress": replayed,
+            "refund_attempts_this_command": attempts, "workflows_this_command": len(doc["workflow_inputs"]) if sdk else 0,
+            "audit": progress.get("audit"), "tools": tools}
+
+
+def show(result, args):
+    if args.json:
+        print(canonical(result).decode())
+        return
+
+    def say(zh, en):
+        print(en if args.en else zh)
+
+    if result["status"] == "WALK_STOPPED":
+        if result.get("source_sha256") or result.get("original"):
+            refund_case.show({**result, "status": "CASE_STOPPED"}, args)
+            return
+        print(result["status"], result["stage"], result["reason"])
+        if args.command == "start" and result.get("case_sha256"):
+            say("原案已保存。保留目录和指纹，用 open --case 继续。不要再次运行 start。",
+                "Keep this case and digest. Continue with open --case. Do not run start again.")
+            print(result["case"], result["case_sha256"], sep="\n")
+        else:
+            view.recovery(result, say)
+        return
+    if result["status"] == "WALK_READY":
+        say("打开练习，从一笔退款超时开始。先自己查，或请程序走一步。", "Start here. Choose a step or let the adviser take one.")
+        print(Path(result["html"]).as_uri() + ("#en" if args.en else ""))
+    else:
+        say("原案、题目、答复和练习页面已复算。", "Rebuilt the case, questions, replies and page.")
+    if result["progress"]:
+        saved = result["progress"]
+        if saved["finished"]:
+            view.describe(saved, say)
+        else:
+            say("进度有效，仍未处置。可在同一份练习中读入文件继续。", "Progress checked. Resume in this practice set. No decision yet.")
+    if result["handoff"]:
+        case = result["handoff"]
+        say("打开本轮对应的调查。后续取得的材料不改变当时的处置。",
+            "Open the original investigation for this route. Later evidence does not change the earlier ruling.")
+        print(case["cell"], case["request"])
+        print(Path(case["html"]).as_uri())
+        say("带走整个 case 目录，指纹单独保留。", "Keep the entire case folder and its digest separately.")
+        print(case["folder"], case["case_sha256"], sep="\n")
+        return
+    say("单独保留下列原案和练习的目录、指纹，供另一人核对。", "Keep these two folders and their digests separately for the reviewer.")
+    print("--case", result["case"], result["case_sha256"], "--walk", result["folder"], result["walk_sha256"], sep="\n")
+    say("只有 start 会新建合成退款。练习、接手和核对不会重发。", "Only start creates synthetic refunds. Practice and checks never resend.")
+
+
+def main(argv=None):
+    args = arguments().parse_args(argv)
+    progress = {"stage": "input"}
+    try:
+        result = execute(args, progress)
+    except (*verify_refunds.ERRORS, subprocess.SubprocessError) as exc:
+        reason = str(exc) if type(exc) is ValueError and re.fullmatch("[A-Z_0-9]{2,80}", str(exc)) else "CHECK_INPUT"
+        show({"status": "WALK_STOPPED", "reason": reason, "writes_authorized": False, **progress}, args)
+        return 3
+    show(result, args)
+    record = result["progress"]
+    return 2 if record and (not record["finished"] or record["result"]["review"]) else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

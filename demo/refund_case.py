@@ -19,6 +19,8 @@ SCHEMA = "runproof-timeout-investigation/v1"
 
 
 def display_options(command):
+    command.add_argument("--fresh-tools", action="store_true",
+                         help="launch the offline tools again even for identical verified input in this command")
     group = command.add_mutually_exclusive_group()
     group.add_argument("--json", action="store_true", help="return a machine-readable receipt")
     group.add_argument("--en", action="store_true", help="explain the next step in English")
@@ -244,7 +246,8 @@ def main(argv=None):
     args = arguments().parse_args(argv)
     progress = {"stage": "input"}
     try:
-        result = run(args, progress)
+        with ledger.verified_batch(fresh=args.fresh_tools):
+            result = run(args, progress)
     except (*verify_refunds.ERRORS, subprocess.SubprocessError) as exc:
         reason = str(exc) if type(exc) is ValueError and re.fullmatch("[A-Z_0-9]{2,80}", str(exc)) else "CHECK_INPUT"
         result = {"status": "CASE_STOPPED", "reason": reason, "writes_authorized": False, **progress}

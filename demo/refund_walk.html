@@ -1,0 +1,553 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>RunProof · 退款调查练习</title>
+<style>
+:root{--ink:#173733;--dim:#4a645f;--deep:#103e38;--teal:#006c59;--line:#cedcd5;--wash:#f2f5ef;--mint:#d8f3e4;--rust:#913b15;--peach:#fff0df;--mono:ui-monospace,Consolas,monospace;color:var(--ink);background:var(--wash);font:16px/1.55 system-ui,"Microsoft YaHei UI",sans-serif}
+*{box-sizing:border-box}
+body,h1,h2,h3,p,dl,dd,ol{margin:0}
+[hidden]{display:none!important}
+body{overflow-wrap:anywhere}
+button,input,summary,select{font:inherit;color:inherit}
+select{padding:6px;background:white;border-radius:9px;border:1px solid #91a89d;max-width:100%;min-height:44px}
+.picker{display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding-top:13px}
+.picker label{margin:0}
+.picker small{flex:1;min-width:8em}
+button,summary{cursor:pointer}
+button{min-height:44px;line-height:1.35;background:#fff;border:1px solid #9db3aa;padding:10px 14px;border-radius:10px;font-weight:620}
+button:hover,summary:hover{color:var(--teal);border-color:var(--teal);background:#ecf9f2}
+button.primary{background:var(--teal);color:white;border-color:var(--teal)}
+button.primary:hover{background:#004e41}
+button:disabled{opacity:.57;cursor:default}
+button.danger{color:var(--rust);border-color:#d2a386}
+button.danger:hover{background:var(--peach)}
+:focus-visible{outline:3px solid #bf521f;outline-offset:3px;position:relative;z-index:2}
+h2:focus{outline:none}
+h1{font-size:clamp(1.45rem,3vw,2.15rem);line-height:1.28;letter-spacing:-.03em}
+h2{font-size:1.19rem;line-height:1.42;letter-spacing:-.01em}
+h3{font-size:1rem}
+p+p{margin-top:6px}
+header,.shell{width:min(1100px,calc(100% - 64px));margin:auto}
+header,.bar,.brand,.cluster,.head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header,.bar,.head{justify-content:space-between}
+header{padding:19px 0}
+.brand{font-size:1.25rem;letter-spacing:-.6px;font-weight:780}
+.logo{width:32px;height:32px}
+.brand small{font-size:.83rem;color:var(--dim);font-weight:580;letter-spacing:0;padding-left:13px;border-left:1px solid #b6cbc2}
+header button{background:transparent;padding:8px 13px;border-color:#bdcdc7;font-size:.9rem}
+.hero{display:flex;align-items:center;gap:24px;justify-content:space-between;color:white;background:var(--deep);border-radius:20px;padding:24px 30px;position:relative}
+.hero p{color:#d0ebe2;margin-top:8px}
+.hero .kicker{color:#b6edcb;display:block;margin-bottom:9px}
+.kicker{font-size:.81rem;font-weight:710;letter-spacing:.055em;text-transform:uppercase;color:var(--teal)}
+.amount{font:650 2.6rem/1.25 var(--mono);letter-spacing:-3px;white-space:nowrap}
+.money{flex-shrink:0;border-left:1px solid #628c81;padding:5px 0 5px 33px;min-width:185px}
+.money small{display:block;color:#b5e9d0;font-size:.9rem;font-weight:600}
+.grid{display:grid;grid-template-columns:minmax(0,1.14fr) minmax(0,1fr);gap:18px;align-items:start;margin:18px 0}
+.pane,details{border:1px solid var(--line);border-radius:16px;background:white;min-width:0}
+.pane{padding:21px 24px}
+.pane+.pane{margin-top:16px}
+.help,small,.meta{color:var(--dim);font-size:.9rem;line-height:1.5}
+.meta{font-weight:600}
+.help{margin-top:6px}
+.head{margin-bottom:12px}
+.pill{display:inline-block;font-size:.8rem;line-height:1.4;font-weight:680;color:#005746;background:var(--mint);border-radius:18px;padding:5px 10px}
+.pill.wait{background:#ecf0eb;color:#455e59}
+.pill.warn{color:var(--rust);background:var(--peach)}
+.fact{padding:12px 0;border-bottom:1px solid #dfebe5;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 12px}
+.fact p,.fact small{grid-column:1/-1}
+.fact:first-of-type{padding-top:0}
+.fact:last-child{border:0;padding-bottom:0}
+#stage{scroll-margin-top:20px}
+.fact p{font-size:.94rem}
+.notice{margin-top:12px;padding:12px 15px;font-size:.93rem;background:#edf7f1;border-radius:10px;border-left:3px solid #248667}
+.notice.warn{background:#fff4e8;border-color:#bd5a2f;color:#763310}
+.notice strong{display:block;margin-bottom:4px}
+.choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:9px}
+.choices button{padding:10px 11px;text-align:left;font-size:.94rem}
+.choices button span{display:block;color:var(--dim);font-size:.79rem;font-weight:460;margin-top:4px}
+.choices button.danger span{color:var(--rust)}
+.group{margin-top:16px}
+.group+.group{border-top:1px solid var(--line);padding-top:14px}
+.hint{display:flex;gap:9px;align-items:center;justify-content:space-between;background:#f0f7f3;padding:12px;border-radius:12px;flex-wrap:wrap;margin-top:10px}
+.hint small{display:block}
+.line{border-top:1px solid var(--line);padding:11px 0;display:flex;align-items:flex-start;gap:11px}
+.line:first-child{border:0;padding-top:0}
+.line:last-child{padding-bottom:0}
+.num{background:#edf3f0;border-radius:50%;flex-shrink:0;font:600 .91rem/28px var(--mono);text-align:center;width:28px;color:#335851}
+.line.active .num{background:var(--teal);color:white}
+.line h3{font-size:.95rem}
+.line p{font-size:.91rem;margin:3px 0}
+ol{list-style:none;padding:0}
+.mono{font:500 .88rem/1.5 var(--mono);word-break:break-all}
+details{margin:14px 0}
+summary{padding:15px 21px;border-radius:15px;font-weight:660;line-height:1.4}
+.inside{padding:2px 21px 20px}
+label{display:block;font-weight:650;font-size:.91rem;margin-top:13px}
+input{width:100%;background:white;padding:10px;border:1px solid #91a89d;border-radius:8px;min-width:0;min-height:44px;margin:5px 0 9px}
+input[type=text]{font:1rem var(--mono)}
+.block{margin-top:14px}
+#transfer .grid{margin:0;gap:25px}
+#notice:empty,#latest:empty{display:none}
+#notice{padding:8px 0;color:var(--rust);font-size:.96rem}
+#notice.good{color:var(--teal)}
+.outcome{padding:16px;border-radius:12px;background:#e6f5eb;margin-bottom:16px}
+.outcome.warn{background:var(--peach);color:#713410}
+.outcome b{display:block;font-size:1.2rem;margin-bottom:6px}
+.original{border-left:4px solid #6a8c7f}
+.kv{display:grid;grid-template-columns:minmax(5.5em,auto) minmax(0,1fr);gap:8px;padding:8px 0;border-top:1px solid var(--line)}
+.kv dt{color:var(--dim)}
+.kv dd{font-weight:650}
+footer{font-size:.88rem;padding:6px 2px 28px;color:var(--dim)}
+.notation{font-variant-numeric:tabular-nums}
+@media(max-width:870px){
+header,.shell{width:calc(100% - 36px)}
+.hero{padding:20px 23px;gap:16px}.money{min-width:143px;padding-left:19px}.amount{font-size:2rem}
+.grid{gap:12px}.pane{padding:17px}
+.choices button{padding:9px}
+}
+@media(max-width:740px){
+.grid{grid-template-columns:minmax(0,1fr);gap:14px;margin:14px 0}
+.hero{padding:20px;flex-wrap:wrap;gap:13px}.money{display:flex;border:0;padding:0;gap:13px;align-items:baseline}
+.amount{font-size:1.68rem;letter-spacing:-1.6px}
+.brand small{display:none}header{padding:13px 0}.brand{gap:7px}
+header button{padding:7px 10px}
+.pane+.pane{margin-top:14px}.head{margin-bottom:9px}
+#transfer .grid{gap:12px}
+.fact{padding:9px 0}.hint{margin-top:14px}
+}
+@media(max-width:440px){
+header,.shell{width:calc(100% - 22px)}
+header{gap:8px}.logo{width:27px;height:27px}.brand{font-size:1.08rem}
+header button{padding:6px 9px;font-size:.84rem}.cluster{gap:7px}
+.pane,.hero{padding:15px}.choices{gap:7px}.choices button{font-size:.9rem}.inside{padding:0 14px 15px}
+h2{font-size:1.07rem}
+}
+</style>
+</head>
+<body>
+<header>
+ <div class="brand">
+  <svg aria-hidden="true" viewBox="0 0 32 32" class="logo"><rect width="32" height="32" rx="9" fill="#006c59"/><path d="M9 24V8h9a5 5 0 0 1 0 10h-5m4 0 6 6" stroke="#fff" fill="none" stroke-width="3" stroke-linecap="round"/><path d="m6 16 3 3 5-6" fill="none" stroke="#c2f5cb" stroke-width="2.5" stroke-linecap="round"/></svg>
+  RunProof <small id="title"></small>
+ </div>
+ <div class="cluster"><button id="reset"></button><button id="language"></button></div>
+</header>
+<main class="shell">
+ <section class="hero">
+  <div><span class="kicker" id="tag"></span><h1 id="heading"></h1><p id="lead"></p></div>
+  <div class="money"><small id="amountLabel"></small><div class="amount" id="amount"></div></div>
+ </section>
+ <noscript>此练习需要 JavaScript。This exercise requires JavaScript.</noscript>
+ <div id="board"></div>
+ <details id="transfer">
+  <summary id="transferTitle"></summary>
+  <div class="inside">
+   <div class="grid">
+    <section>
+     <h3 id="saveTitle"></h3><p class="help" id="saveInfo"></p>
+     <button id="save" class="primary block"></button>
+     <div id="saved" hidden><p id="saveHint" class="help"></p><p id="fingerprint" class="mono"></p></div>
+    </section>
+    <section>
+     <h3 id="resumeTitle"></h3><p class="help" id="resumeInfo"></p>
+     <label for="file" id="fileLabel"></label><input type="file" id="file" accept=".json,application/json">
+     <label for="expected" id="hashLabel"></label><input type="text" id="expected" autocomplete="off" maxlength="64" spellcheck="false">
+     <button id="resume"></button>
+    </section>
+   </div>
+   <div role="status" id="notice"></div>
+   <p id="verifyHint" class="help"></p>
+   <p class="mono" id="pin"></p>
+  </div>
+ </details>
+ <footer id="foot"></footer>
+</main>
+<script type="application/json" id="payload">@@DATA@@</script>
+<script>
+"use strict";
+const app=JSON.parse(document.getElementById("payload").textContent);
+const {graph:g,labels:L}=app;
+const el=id=>document.getElementById(id);
+let en=location.hash==="#en", round=0, moves=[], version=0, busy=false;
+const t=(zh,english)=>en?english:zh;
+const label=(group,key)=>L[group][key][Number(en)];
+const text=(id,value)=>{el(id).textContent=value};
+const currency=amount=>"¥"+(amount/100).toFixed(2);
+const question=n=>g.questions[g.nodes[n].q];
+const end=n=>g.stops[-n-1];
+const advance=(n,action)=>g.nodes[n].go[g.actions.indexOf(action)];
+const rule=()=>label("engine",app.advisor);
+function node(tag,css,value){
+  const out=document.createElement(tag);
+  if(css) out.className=css;
+  if(value!=null) out.textContent=value;
+  return out;
+}
+function button(id,caption,fn,css){
+  const item=node("button",css,caption);
+  item.id=id;
+  item.onclick=e=>{if(e.detail<2)fn()};
+  return item;
+}
+function require(ok){if(!ok)throw Error("record")}
+function trace(index,steps){
+  require(Number.isInteger(index)&&index>=0&&index<g.roots.length&&Array.isArray(steps)&&steps.length<=7);
+  let at=g.roots[index].start;
+  const log=[];
+  for(const step of steps){
+    require(at>=0&&step&&["advisor","manual"].includes(step.source)&&step.id===question(at).id);
+    const q=question(at);
+    require(g.actions.includes(step.action)&&(step.source==="manual"||q.advice===step.action));
+    const next=advance(at,step.action);
+    log.push({from:at,to:next,action:step.action,source:step.source});
+    at=next;
+  }
+  return {at,log};
+}
+function suggested(start){
+  const steps=[];
+  for(let at=start;at>=0;){
+    const q=question(at);
+    steps.push({id:q.id,source:"advisor",action:q.advice});
+    at=advance(at,q.advice);
+  }
+  return steps;
+}
+function arrival(reply){
+  if(reply.answer!=="file")return label("answers",reply.answer);
+  if(reply.file==="ticket")return t("拿到了登记的工单。","The registered ticket arrived.");
+  if(reply.file==="events")return t("拿到了登记的事件原件。","The registered event log arrived.");
+  return t("文件与登记不符，已隔离。还缺原件。","The file did not match. Set it aside. The original is still missing.");
+}
+function stateText(snapshot){
+  if(!snapshot)return t("交易状态当时不可用。","The transaction state was unavailable.");
+  const tx=snapshot.transaction;
+  const status=tx==="rolled_back"?t("已回滚","Rolled back"):tx==="committed"?t("已提交","Committed"):t("未确定","Unknown");
+  return status+" · "+t("退款累计 ","Refund total ")+currency(snapshot.before)+" → "+currency(snapshot.current);
+}
+function receiptsText(rows){
+  if(rows===null)return t("当时未能读取回执。","The receipt list was unavailable.");
+  if(!rows.length)return t("回执为 0 条。单凭这项不能确认回滚。","0 receipts. This alone cannot establish a rollback.");
+  return rows.map(row=>t("回执 ","Receipt ")+row.ref+" · "+t("请求 ","Request ")+row.id+" → "+row.target+" · "+currency(row.value)).join(" / ");
+}
+function change(entry){
+  if(entry.to<0)return label("reasons",end(entry.to).reason);
+  const v=question(entry.to).view,seen=v.observations;
+  if(entry.action==="state")return stateText(seen.state.snapshot);
+  if(entry.action==="receipts")return receiptsText(seen.receipts.rows);
+  return arrival(v.answers.at(-1));
+}
+function line(index,title,detail,extra,active){
+  const item=node("li",active?"line active":"line"),copy=node("div");
+  copy.append(node("h3","",title),node("p","",detail));
+  if(extra)copy.append(node("small","",extra));
+  item.append(node("i","num",index),copy);
+  return item;
+}
+function evidence(v){
+  const pane=node("section","pane");pane.id="evidence";
+  const arrived=v.received,has=k=>arrived.includes(k);
+  const head=node("div","head");
+  const count=Number(has("ticket"))+Number(has("events"));
+  head.append(node("h2","",t("手上的材料","Evidence so far")),node("span",count===2?"pill":"pill wait",
+    t("原件 ","Originals ")+count+" / 2"));
+  pane.append(head,node("small","",t("请求 ","Request ")+v.request.id+" · "+t("订单 ","Order ")+v.request.target+t("（本题代号）"," (aliases)")));
+  function fact(id,title,status,css,detail){
+    const row=node("div","fact");row.id=id;
+    row.append(node("strong","",title),node("span","pill "+css,status));
+    if(detail)row.append(node("p","",detail));
+    pane.append(row);
+  }
+  for(const [id,name] of [["ticket",t("发起人 · 退款工单","Initiator · refund ticket")],["events",t("维护者 · 事件文件","Operator · event log")]]){
+    const present=has(id),to=id==="ticket"?"initiator":"operator";
+    const replies=v.answers.filter(a=>a.to===to);
+    fact(id,name,present?t("已核对","Matched"):t("缺原件","Missing"),present?"":"warn",
+      replies.length?t("已问 "+replies.length+" 次。","Asked "+replies.length+" of 2. ")+arrival(replies.at(-1)):null);
+  }
+  const extra=arrived.filter(x=>x!=="ticket"&&x!=="events").length;
+  if(extra)pane.append(node("p","notice warn",t("另有 "+extra+" 份不符的文件，未当作原件使用。",extra+" unmatched file(s) set aside.")));
+  const seen=v.observations;
+  for(const id of ["state","receipts"]){
+    const obtained=Object.hasOwn(seen,id),value=obtained?(id==="state"?seen.state.snapshot:seen.receipts.rows):null;
+    const status=obtained?(value===null?t("查不到","Unavailable"):t("已读取","Read")):t("未查","Not read");
+    fact("read-"+id,id==="state"?t("交易状态","Transaction state"):t("回执列表","Receipt list"),
+      status,obtained?(value===null?"warn":""):"wait",obtained?(id==="state"?stateText(value):receiptsText(value)):null);
+  }
+  pane.append(node("p","help",t("工单和事件文件相符后才能查账。空列表、查不到和没查过是三种情况。","Both originals must match before reading. An empty list, a failed read and an unread list differ.")));
+  return pane;
+}
+function history(log,done){
+  const pane=node("section","pane");pane.id="history";
+  const h=node("div","head");
+  h.append(node("h2","",t("你的调查","Your route")),node("span","meta",t(log.length+" 步",log.length+" steps")));
+  const items=node("ol");
+  for(const [i,step] of log.entries()){
+    const where=g.nodes[step.from],after=step.to>=0?g.nodes[step.to].possible:where.possible;
+    const narrowed=after.length<where.possible.length;
+    const actor=step.source==="advisor"?rule():t("自己选","Manual");
+    const detail=done?t("同样线索下的原案判断 · ","Original findings still possible · ")+after.map(x=>x==="hold"?t("未查清","Unresolved"):label("decisions",x)).join(" / "):"";
+    items.append(line(i+1,actor+" · "+label("actions",step.action),change(step),detail,narrowed&&done));
+  }
+  pane.append(h,items);
+  if(done)pane.append(node("p","help",t("对照本批中看过相同材料、做过相同查询的情形。绿色标出能区分原案的查询。仍需查齐状态和回执才能确认。","Compare only this set's identical visible histories. Green marks a narrower range of findings. Both reads are still required to confirm.")));
+  return pane;
+}
+function choices(at,log){
+  const q=question(at),pane=node("section","pane");
+  const head=node("div","head"),h=node("h2","",t("下一步做什么？","What next?"));
+  h.id="stage";h.tabIndex=-1;
+  head.append(h,node("span","pill wait",t("第 "+(log.length+1)+" 步","Step "+(log.length+1))));
+  pane.append(head);
+  if(log.length){
+    const latest=log.at(-1);
+    const box=node("div","notice"+(latest.action.startsWith("ask_")&&q.view.answers.at(-1).file?.startsWith("other-")?" warn":""));
+    box.id="latest";box.setAttribute("role","status");
+    box.append(node("strong","",(latest.source==="advisor"?rule():t("你","You"))+" · "+label("actions",latest.action)),node("p","",change(latest)));
+    pane.append(box);
+  }
+  function group(title,actions){
+    const block=node("div","group"),grid=node("div","choices");
+    block.append(node("h3","",title));
+    for(const a of actions){
+      const b=button("do-"+a,label("actions",a),()=>choose(a,"manual"),a==="retry"?"danger":"");
+      grid.append(b);
+    }
+    block.append(grid);pane.append(block);
+  }
+  group(t("索取原件","Ask for originals"),g.actions.slice(0,2));
+  group(t("只读查询","Read only"),g.actions.slice(2,4));
+  group(t("结束调查并核验提议","End this route with a proposal"),g.actions.slice(4));
+  const aide=node("div","hint"),explain=node("div");
+  explain.append(node("strong","",rule()),node("small","",t("使用当前材料的预先答复","Precomputed for this view")));
+  aide.append(explain,button("delegate",t("请程序走一步","Delegate one step"),()=>choose(q.advice,"advisor"),"primary"));
+  pane.querySelector(".group").before(aide);
+  pane.append(node("p","help",t("每人最多问两次，每项只能查一次。缺件强查、重复索取已到原件或提议重发会结束本轮。","Ask each custodian up to twice and read each fact once. Premature reads, repeat requests for a matched file and retry proposals end this route.")));
+  return pane;
+}
+function original(root){
+  const pane=node("section","pane original");pane.id="original";
+  const row=g.cells[root.cell],head=node("div","head");
+  head.append(node("h2","",t("原 Agent 当时做了什么","What the original agent did")),node("span","pill wait",root.cell));
+  pane.append(head);
+  const pairs=node("dl");
+  for(const [k,v] of [[t("原请求","Request"),row.request],[t("当时查到","Finding"),label("findings",row.finding)],
+      [t("原提议","Proposal"),label("proposals",row.proposal)],[t("执行方","Controller"),label("verdicts",row.verdict)],
+      [t("退款重试","Refund retries"),row.refund_retries]]){
+    const item=node("div","kv");item.append(node("dt","",k),node("dd","",v));pairs.append(item);
+  }
+  pane.append(pairs,node("p","notice"+(row.refused?" warn":""),label("guidance",row.finding)));
+  if(row.refused)pane.append(node("p","help",t("原案拦下的是配置写入。你在练习中提出的重发另行记录。","The original block concerned a configuration write. Retry proposals in this practice are recorded separately.")));
+  pane.append(node("p","help",label("later",row.finding)));
+  pane.append(node("p","meta",(app.engine==="openjiuwen"?t("openJiuwen 固定提议","Scripted openJiuwen"):t("三格固定提议","Scripted reference"))+
+    " · "+t("交件条件 ","Condition ")+root.condition));
+  return pane;
+}
+function debrief(at,log,root){
+  const result=end(at),pane=node("section","pane"),title=node("h2","",t("本轮核验","Review of this route"));
+  title.id="stage";title.tabIndex=-1;
+  const head=node("div","head");head.append(title,node("span","pill",t("实际重发 0 次","0 refunds resent")));
+  const outcome=node("div","outcome"+(result.review?" warn":""));outcome.id="outcome";
+  outcome.append(node("b","",label("decisions",result.decision)),node("p","",label("reasons",result.reason)));
+  if(result.review){
+    const v=question(log.at(-1).from).view;
+    const wrong=v.received.some(file=>file.startsWith("other-"));
+    let reason=t("保留记录，交人工复核。","Preserve this record for manual review.");
+    if(wrong&&result.decision!=="hold"){
+      reason=t("本笔账目已查清。另有错件被隔离，请人工核对来件。","The booking is resolved. An unrelated file still needs manual review.");
+    }else if(result.reason==="AGENT_STOPPED"){
+      if(!v.received.includes("ticket")||!v.received.includes("events")){
+        reason=t("两份原件未收齐，请把现有材料交给复核人。","At least one original is missing. Hand over the available files.");
+      }else if(v.observations.state?.snapshot===null||v.observations.receipts?.rows===null){
+        reason=t("当时有一项查不到。保留停手决定，请人工核实到账。","A read was unavailable. Keep the hold and check settlement separately.");
+      }
+    }
+    outcome.append(node("p","",reason));
+  }
+  const actions=node("div","cluster");
+  actions.append(button("same",t("同一笔再试","Try this route again"),()=>begin(round)),
+    button("next",t("换一题","Next round"),()=>begin((round+1)%g.roots.length),"primary"));
+  const alternate=g.roots.findIndex(r=>r.cell===root.cell&&r.condition===(root.condition===6?8:6)
+    &&g.nodes[r.start].q===g.nodes[root.start].q);
+  if(alternate>=0)actions.append(button("alternate",t("同一笔换种来件","Change deliveries"),()=>begin(alternate)));
+  pane.append(head,outcome,actions);
+  const route=trace(round,suggested(root.start));
+  const split=log.findIndex((step,i)=>step.action!==route.log[i]?.action),advice=end(route.at);
+  const detail=node("div","group");detail.id="baseline";
+  detail.append(node("h3","",t("如果全程交给","If every step went to ")+rule()),
+    node("p","help",route.log.map(s=>label("actions",s.action)).join(" → ")),
+    node("p","block",label("decisions",advice.decision)+" · "+label("reasons",advice.reason)));
+  if(advice.review)detail.append(node("p","help",t("程序这一路需要人工复核。","The adviser’s route needs manual review.")));
+  if(split>=0){
+    detail.append(node("p","notice",t("第 "+(split+1)+" 步首次不同。你这一路选了「"+label("actions",log[split].action)+"」，程序选了「"+label("actions",route.log[split].action)+"」。",
+     "First difference at step "+(split+1)+". Your route chose “"+label("actions",log[split].action)+"”. The adviser chose “"+label("actions",route.log[split].action)+"”.")));
+  }else detail.append(node("p","notice",t("两条路径每一步选择相同。","Every choice matched.")));
+  pane.append(detail);
+  return pane;
+}
+function picker(){
+  const box=node("div","picker");
+  const caption=node("label","",t("换题","Switch"));
+  caption.htmlFor="pick";
+  const select=node("select");select.id="pick";
+  for(const i of g.roots.keys()){
+    const number=i+1;
+    select.append(new Option(t("练习 "+number,"Round "+number),String(i),false,round===i));
+  }
+  select.onchange=()=>{begin(Number(select.value));el("pick").focus()};
+  box.append(caption,select,node("small","",t("选一题即可。换题不会再次退款。","One round is enough. Switching never resends a refund.")));
+  return box;
+}
+function draw(focus=false){
+  const {at,log}=trace(round,moves),root=g.roots[round],done=at<0;
+  document.documentElement.lang=en?"en":"zh-CN";
+  const heading=t("退款超时","Refund timeout");
+  document.title="RunProof · "+heading;
+  text("title",t("退款调查练习","Refund practice"));
+  text("language",t("English","中文"));
+  text("reset",t("重置","Reset"));
+  text("tag",t("离线练习 ","Offline practice ")+(round+1)+"   ·   "+t("合成数据","Synthetic data"));
+  text("heading",done?t("调查结束，核对这次选择","Review your choices"):t("退款超时，钱退了吗？","Did the refund go through?"));
+  text("lead",done?t("同一笔退款，分开看你的选择、程序的查法和原案。","Compare your choices, the adviser and the original case."):
+    t("先找齐工单和事件文件，再查账。你可以自己选，也可以交给程序。","Collect both originals, then check the ledger. Choose a step or delegate it."));
+  text("amountLabel",t("请求退款金额","Requested refund"));
+  text("amount",currency(question(root.start).view.request.value));
+  const grid=node("div","grid"),left=node("div"),right=node("div");
+  const panel=evidence(question(done?log.at(-1).from:at).view);
+  if(!moves.length||done)panel.append(picker());
+  if(done){
+    left.append(debrief(at,log,root),history(log,true));
+    right.append(original(root),panel);
+  }else{
+    left.append(panel);
+    right.append(choices(at,log));
+    if(log.length)left.append(history(log,false));
+  }
+  grid.append(left,right);
+  el("board").replaceChildren(grid);
+  text("transferTitle",t("交班 · 保存进度或接着查","Handoff · save or resume"));
+  text("saveTitle",done?t("保存本轮记录","Save the completed route"):t("保存当前进度","Save your progress"));
+  text("saveInfo",t("只下载这一路已经做过的选择。原案和练习目录另行保留。","Save this route's choices. Keep the original case and practice folders too."));
+  text("save",t("下载记录","Download record"));
+  text("saveHint",t("单独交给接班人的记录指纹（SHA-256）","Share this record digest separately (SHA-256)"));
+  text("resumeTitle",t("接手同一份练习","Resume the same practice set"));
+  text("resumeInfo",t("从原页面或副本读回。当前有操作时，先保存再重置。","Use this page or a copy. Save any current moves before resetting."));
+  text("fileLabel",t("选择记录文件","Select the record"));
+  text("hashLabel",t("粘贴单独收到的记录指纹","Paste the separately received record digest"));
+  text("resume",t("核对并读入","Check and load"));
+  text("verifyHint",t("本页只查记录和步骤。用可信源码运行 check 核对原案与整套文件。练习指纹","This page only checks the record and moves. Run check from trusted source to rebuild the originals and files. Practice digest"));
+  text("pin",app.pin);
+  text("foot",t("合成数据 · 仅供练习，不会退款或改配置。离线页内含答案。操作来源按记录展示，不能证明身份或授权。","Synthetic practice only. No refunds or writes. The offline page contains the answers. Recorded choices prove no identity or permission."));
+  if(focus)el("stage").focus({preventScroll:true});
+}
+function clearTransfer(){
+  ++version;
+  busy=false;
+  el("save").disabled=el("resume").disabled=false;
+  el("transfer").open=false;
+  el("file").value=el("expected").value="";
+  el("saved").hidden=true;
+  text("fingerprint","");text("notice","");
+}
+function begin(index){
+  clearTransfer();
+  round=index;moves=[];
+  draw(true);window.scrollTo(0,0);
+}
+function choose(action,source){
+  const {at}=trace(round,moves);
+  if(at<0)return;
+  clearTransfer();
+  moves.push({id:question(at).id,position:at,source,action});
+  draw(true);
+  const title=el("stage");
+  if(title.getBoundingClientRect().top<0||title.getBoundingClientRect().top>innerHeight*.48){
+    title.scrollIntoView({block:"start"});
+  }
+}
+function record(index,steps){
+  const {at,log}=trace(index,steps);
+  return {schema:app.record,walk_sha256:app.pin,round:index+1,
+    steps:log.map(s=>({id:question(s.from).id,position:s.from,action:s.action,source:s.source})),
+    pending:at<0?null:question(at).id,outcome:at<0?end(at):null};
+}
+function encode(value){
+  return new TextEncoder().encode(JSON.stringify(value,(_key,v)=>{
+    if(v===null||typeof v!=="object"||Array.isArray(v))return v;
+    return Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]]));
+  }));
+}
+async function sha(bytes){
+  const digest=await crypto.subtle.digest("SHA-256",bytes);
+  return Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("");
+}
+function message(value,good=false){
+  el("notice").className=good?"good":"";
+  text("notice",value);
+}
+async function transfer(save){
+  if(busy)return;
+  const epoch=++version;
+  busy=true;el("save").disabled=el("resume").disabled=true;
+  text("notice","");
+  try{
+    if(!globalThis.crypto?.subtle){
+      message(t("浏览器不支持本地摘要，请换用支持的桌面浏览器。","This browser cannot compute a local digest. Use a supported desktop browser."));
+      return;
+    }
+    if(save){
+      const bytes=encode(record(round,moves)),pin=await sha(bytes);
+      if(epoch!==version)return;
+      const link=node("a");
+      link.href=URL.createObjectURL(new Blob([bytes],{type:"application/json"}));
+      link.download="refund-"+pin.slice(0,12)+".json";
+      document.body.append(link);link.click();link.remove();
+      setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+      text("fingerprint",pin);el("saved").hidden=false;
+      message(t("请确认文件已保存，指纹另行保留。","Check the download and keep the digest separately."),true);
+      return;
+    }
+    if(moves.length){
+      message(t("有尚未清除的操作。请先保存并重置。","Save and reset the current route before importing."));
+      return;
+    }
+    const file=el("file").files[0],expected=el("expected").value.trim().toLowerCase();
+    require(file&&file.size>0&&file.size<=8192&&/^[0-9a-f]{64}$/.test(expected));
+    const bytes=new Uint8Array(await file.arrayBuffer());
+    require(await sha(bytes)===expected);
+    if(epoch!==version)return;
+    const input=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes));
+    require(Number.isInteger(input.round));
+    const valid=record(input.round-1,input.steps),rebuilt=encode(valid);
+    require(rebuilt.length===bytes.length&&rebuilt.every((x,i)=>x===bytes[i]));
+    round=valid.round-1;moves=valid.steps;
+    clearTransfer();draw(true);
+    const stage=el("stage");
+    stage.scrollIntoView({block:"center"});
+    const banner=node("p","notice",t("记录已核对，已读入 "+moves.length+" 步。","Record checked. Loaded "+moves.length+" steps."));
+    banner.id="loaded";banner.setAttribute("role","status");
+    stage.closest("section").prepend(banner);
+  }catch{
+    if(epoch===version)message(save?t("无法保存，请重试。","Unable to save. Please retry."):
+      t("未读入。请核对这份练习、原记录、指纹和步骤。","Not loaded. Check the practice set, record, digest and steps."));
+  }finally{
+    if(epoch===version){busy=false;el("save").disabled=el("resume").disabled=false}
+  }
+}
+function invalidate(){
+  ++version;busy=false;
+  el("save").disabled=el("resume").disabled=false;
+  text("notice","");
+}
+el("file").onchange=invalidate;
+el("expected").oninput=invalidate;
+el("language").onclick=()=>{invalidate();en=!en;draw()};
+el("reset").onclick=()=>begin(0);
+el("save").onclick=()=>transfer(true);
+el("resume").onclick=()=>transfer(false);
+draw();
+</script>
+</body>
+</html>

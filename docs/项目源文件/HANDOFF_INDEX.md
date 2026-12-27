@@ -2,6 +2,14 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 接续一笔退款练习
+
+[RPF-635](https://github.com/MyKr-YSteinsK/runproof/issues/524) · [自己查或请程序走一步](../project/REFUND_WALK.md) · [先验后开](../project/REFUND_WALK.md#接手同一份练习) · [定位原请求](../project/REFUND_WALK.md#找到刚处理的原请求)
+
+保留完整原案、同一份练习目录、最后下载的 JSON 和三份单独核对的指纹。只有原案时可以重开练习，题号会变。只有下载记录时不能重建原案。练习目录含答案，只把 `questions.json` 和它的指纹给另一个程序。收到答复后用 `join` 生成独立练习。新建中断时沿用终端留下的原件，禁止盲目重跑。
+
+本机 `.local/rpf-635/rev-1-20261227/` 下，`before-01` 记录开局对照，`recover-01` 保留中断后接手续查，`first-02` 从空目录新建三格，`workflow-01` 记录 openJiuwen 的六格接手与新建。独立程序的逐项对照见 `interop-01`，可达位置和全部动作见 `explore-01`，完成记录对应的 9 笔原案见 `selected-01`。工具重复调用的对照在 `time-05`。 `controls-02` 记录最后的 25 个反例与 5 个对照。`guide-01` 按手册用含中文和空格的路径新建与换人。`edge-05` 保存半小时轮换和 24 份下载，`edge-06` 对照空回执和读回失败。以同一 Issue 的验收记录定位交付版本、交接反例、浏览器和云端检查。
+
 ## 比较两版退款调查
 
 [RPF-634](https://github.com/MyKr-YSteinsK/runproof/issues/523) · [一页看两版的建议](../project/REFUND_VERSIONS.md) · [独立复算](../project/REFUND_VERSIONS.md#换目录独立复核) · [按位置查询](../project/REFUND_VERSIONS.md#只给助手查询位置)
