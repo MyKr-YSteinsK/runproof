@@ -24,10 +24,16 @@ def refund_session(folder, manifest_pin):
 
 def project_refund(folder, result, turn):
     """Project decision-time facts from a verified review, checking event bytes again."""
+    need(type(turn) is int and 1 <= turn <= len(result["cases"]), "TURN_RANGE")
+    events = read_bytes(Path(folder) / "turns" / f"{turn:02}" / "events.jsonl")
+    return project_events(result, turn, events)
+
+
+def project_events(result, turn, events):
+    """Project an event file from an already verified session or timeout comparison."""
     manifest_pin = result["manifest_sha256"]
     need(type(turn) is int and 1 <= turn <= len(result["cases"]), "TURN_RANGE")
     row = result["cases"][turn - 1]
-    events = read_bytes(Path(folder) / "turns" / f"{turn:02}" / "events.jsonl")
     need(sha256(events).hexdigest() == row["events_sha256"], "TURN_CHANGED")
     facts = {e["kind"]: e["data"] for e in map(strict, events.splitlines())
              if e["kind"] in ("REFUND_INTENT", "EXECUTOR_CLOSED", "DECISION_READBACK")}

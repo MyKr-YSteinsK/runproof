@@ -56,7 +56,11 @@ class Batch:
 
 
 def batch(folder, pin):
-    review, orders = verify_refunds.review_with_orders(folder, pin)
+    return from_review(*verify_refunds.review_with_orders(folder, pin))
+
+
+def from_review(review, orders):
+    """Build one ownership index after the native verifier has checked the whole run."""
     owners, by_turn, requests, seen = {}, {}, {}, set()
     for case, snapshot in zip(review["cases"], orders, strict=True):
         no = case["turn"]

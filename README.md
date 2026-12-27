@@ -4,6 +4,18 @@
 
 **A refund times out. Is it safe to try again?** Stop and check. The same timeout can follow a committed refund, a rollback or a transaction whose outcome is still unknown. RunProof is an **Agent Reliability** project that checks proposed actions against independent business records and lets the next operator verify the decision.
 
+## Follow one refund from timeout to the finance rows
+
+Run this from a trusted checkout with CPython 3.11 or 3.12 and SQLite. No API key is required.
+
+```sh
+python -E -S -B -X utf8 -m demo.refund_case start --en
+```
+
+Open the printed file URL and select **English**. Why was C put on hold? Try a different event log, then see how all three finance records can point to the same wrong receipt. This starts three synthetic transactions. You can also [reopen an existing run without repeating a refund](docs/project/REFUND_CASE.md#接手原场), [use openJiuwen for six cases](docs/project/REFUND_CASE.md#用-openjiuwen-跑六格) or [verify a handoff](docs/project/REFUND_CASE.md#换人复核).
+
+## More checks
+
 1. [Run the timeout cases](docs/project/COMPETITION_REHEARSAL.md#从源码复现). In case C, why did the agent have to stop even though a receipt turned up later? You can also [run three synthetic transactions with Python alone](docs/项目源文件/RUNBOOK.md#三分钟离线演练).
 2. [Check the full finance handoff against the original refund](docs/project/REFUND_TRACE.md). Two exports and a journal agree on CNY 25 but all cite the wrong receipt. Checking only the exports can also hide a one-fen approval gap. If attachments got mixed up, [find both originals](docs/project/REFUND_COLLECTION.md). [Hand off the batch](docs/project/REFUND_BATCH.md) or [let openJiuwen investigate](docs/项目源文件/RUNBOOK.md#连续核对两版退款账本). No model key required.
 3. [Check community tools and fixes](community/openjiuwen/ECOSYSTEM.md). Use the plugins separately or [supply exports from your own program](community/openjiuwen/REFUND_REVIEW.md#换成外部项目的导出). [Was a row missing, or did the notification arrive later?](community/openjiuwen/REFUND_CUTOFF.md)

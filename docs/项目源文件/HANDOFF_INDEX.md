@@ -2,6 +2,14 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 一笔退款的整份调查
+
+[RPF-622](https://github.com/MyKr-YSteinsK/runproof/issues/511) · [运行和换人复核](../project/REFUND_CASE.md) · [错误对照](../project/STAGE_CLOSEOUT.md#从同一场超时查到原行)。保留原运行、原场指纹、所选格名和接手时另取的文件。只交接 `case/` 和单独保管的 `case_sha256`。`source/` 含整场原件，`missing/`、`other/`、`matched/` 保存三组收件条件，有回执时才有 `finance/`。SDK 审计和日志留在发送方。
+
+本机 `.local/rpf-622/rev-1-20261227/` 下，`baseline/` 保存两种原格式的对照，`tutorial-01/` 按手册走查。`native-02/`、`reference-02/` 保存实跑原场与首次交接。收件页修正后用相同原场重建，最终示例在 `resend-01/received/.local/rpf-128-129/native/case/index.html` 和同级的 `reference/case/index.html`，`resend-01/guest/` 换目录复算。`reference-03/` 另从最终代码新建三格。
+
+`matrix-01/`、`matrix-02/`、`matrix-04/` 分别在修正下载前、修正首页后和修正收件页后复用同样的 15 格。`matrix-03/` 是开发期语法错误记录。`refusals-02/` 验证拒收和错件，`walk-02/summary.json` 记录首页及收件页下载。`rotate-02/` 是含下载的首页轮换长测。`delivery.json` 汇总命令、浏览器检查、保全、实际检出与制品。
+
 ## 一次补问与原始附件
 
 [RPF-621](https://github.com/MyKr-YSteinsK/runproof/issues/510) · [收件和换人复算](../project/REFUND_COLLECTION.md) · [96 组合成交件](../project/STAGE_CLOSEOUT.md#一次补问能收齐多少份原件)。保留原会话、交班原话、每一行发起登记、按次序收到的全部文件、两轮 `collection/` 和独立留存的指纹。目录里只复制已核对相符的原件。错交和多交的文件也须另存。浏览器选中的附件留在本机，不生成两轮交接。

@@ -1,0 +1,288 @@
+"""One pinned comparison, one selected request, no repeat transactions during review."""
+from contextlib import redirect_stderr, redirect_stdout
+from hashlib import sha256
+from io import StringIO
+import json
+from pathlib import Path
+from shutil import copytree
+import sys
+import unittest
+from unittest.mock import patch
+
+from ci import test_timeout_experiment as sessions
+from demo import refund_case as cli, refund_case_source as source
+from integrations.openjiuwen.inquiry import refund_case as case
+from integrations.openjiuwen.inquiry.sources import canonical, digest, strict
+
+
+def invoke(command, *args):
+    output = StringIO()
+    with redirect_stdout(output):
+        code = cli.main([command, "--json", *map(str, args)])
+    return code, strict(output.getvalue().encode())
+
+
+def proof(folder):
+    return {p.relative_to(folder): (sha256(p.read_bytes()).hexdigest(), p.stat().st_mtime_ns)
+            for p in folder.rglob("*") if p.is_file()}
+
+
+class RefundCaseTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        fixture = sessions.CompetitionStartupTests()
+        cls.addClassCleanup(fixture.doCleanups)
+        fixture.setUp()
+        cls.root = fixture.root
+        cls.enterClassContext(patch.object(source.six, "REHEARSAL_ROOT", cls.root))
+        # Exercise real databases and events. Stub only the fixed-reply SDK boundary in product CI.
+        fixture.offline_driver()
+        cls.six = cls.root / "six"
+        cls.pin = source.six.rehearse(cls.six)["report_sha256"]
+        cls.original = source.verified(cls.six, cls.pin)
+        cls.source_args = ["--source", cls.six, "--expect-source-sha256", cls.pin]
+        cls.before = proof(cls.six)
+        status, cls.sample = invoke("reuse", *cls.source_args, "--out", cls.root / "approved")
+        if status:
+            raise AssertionError(cls.sample)
+        cls.path = Path(cls.sample["folder"])
+        cls.data = strict((cls.path / "case.json").read_bytes())
+        cls.anchor = digest(cls.data)
+
+    @classmethod
+    def tearDownClass(cls):
+        if proof(cls.six) != cls.before:
+            raise AssertionError("original comparison changed during review")
+
+    def copy(self):
+        return copytree(self.path, self.root / self._testMethodName)
+
+    def verify(self, folder, pin=None, *args):
+        return invoke("verify", folder, "--expect-case-sha256", pin or self.anchor, *args)
+
+    def test_six_reuse_follows_the_same_cell_into_five_rows(self):
+        self.assertEqual(self.sample["cell"], "C-sequence")
+        self.assertEqual(self.sample["source_refusals"], 2)
+        self.assertEqual(self.sample["source_retries"], 0)
+        self.assertEqual(self.sample["refund_attempts_this_command"], 0)
+        self.assertEqual(self.sample["sdk_review_steps_this_command"], [])
+        doc = self.data
+        self.assertEqual(doc["source"]["pin"], self.pin)
+        self.assertEqual(doc["decision"]["controller_verdict"], "UNKNOWN_PENDING")
+        self.assertEqual(doc["after_close"][1], doc["cells"][doc["turn"] - 1]["request"])
+        self.assertEqual(doc["collections"]["matched"]["inquiry"], ["state", "hold"])
+        reports = doc["finance"]["records"]
+        self.assertFalse(reports["matched"]["review"])
+        wrong = reports["substituted"]
+        self.assertFalse(wrong["finance"]["review"])
+        self.assertTrue(wrong["review"])
+        self.assertEqual(wrong["disputed_rows"], 5)
+        owners = {conflict["belongs_to_turn"] for conflict in wrong["disputes"]}
+        self.assertEqual(owners, {doc["comparison_turn"]})
+        self.assertEqual(doc["cells"][doc["comparison_turn"] - 1]["cell"], "A-sequence")
+        self.assertEqual(reports["short"]["finance"]["over_cap"][0]["excess_minor"], 1)
+
+    def test_both_policies_map_by_cell_and_by_the_event_bytes(self):
+        original = self.original
+        reverse = dict(reversed(list(original.events.items())))
+        for name, events in reverse.items():
+            with self.subTest(cell=name):
+                review = case.investigate(original.report, reverse, name)
+                summary = review.summary()
+                self.assertEqual(summary["cell"], name)
+                self.assertEqual(summary["decision"]["events_sha256"], sha256(events).hexdigest())
+                self.assertEqual(review.deliveries["matched"][1], events)
+                self.assertNotEqual(review.deliveries["other"][1], events)
+                for key in ("missing", "other"):
+                    self.assertFalse(review.stages[key]["complete"])
+                    self.assertEqual(review.stages[key]["inquiry"], [])
+                    self.assertEqual(review.stages[key]["next"], "events")
+                self.assertEqual(review.stages["matched"]["inquiry"][-1],
+                                 {"A": "confirmed", "B": "rolled_back", "C": "hold"}[name[0]])
+                self.assertEqual(review.has_receipt, name[0] != "B")
+                self.assertEqual(summary["decision"]["refused_config_proposal"],
+                                 name in ("B-sequence", "C-sequence"))
+
+    def test_reference_rollback_has_no_fictitious_finance_records(self):
+        code, result = invoke("start", "--cell", "B-follow", "--out", self.root / "three")
+        self.assertEqual(code, 0, result)
+        folder = Path(result["folder"])
+        self.assertEqual(result["engine"], "reference")
+        self.assertEqual(result["refund_attempts_this_command"], 3)
+        self.assertEqual(result["source_sessions"], 3)
+        self.assertFalse(result["after_close_receipt"])
+        self.assertFalse(result["finance_compared"])
+        self.assertFalse((folder / "finance").exists())
+        self.assertIsNone(strict((folder / "case.json").read_bytes())["finance"])
+        self.assertEqual(self.verify(folder, result["case_sha256"])[0], 0)
+        (folder / "finance").mkdir()
+        self.assertEqual(self.verify(folder, result["case_sha256"])[0], 3)
+
+    def test_copy_replays_without_sdk_or_a_new_run(self):
+        root = self.copy()
+        event = self.root / "renamed.txt"
+        event.write_bytes((root / "matched/events.jsonl").read_bytes())
+        before = proof(root)
+        with patch.object(source, "start", side_effect=AssertionError), patch.object(cli.native, "session",
+                                                                                     side_effect=AssertionError):
+            code, result = self.verify(root, self.anchor, "--event", event)
+        self.assertEqual(code, 0, result)
+        self.assertEqual(result["status"], "CASE_VERIFIED")
+        self.assertEqual(result["event"]["cell"], self.sample["cell"])
+        self.assertEqual(result["event"]["status"], "MATCH")
+        self.assertEqual(proof(root), before)
+        self.assertFalse(result["writes_authorized"])
+
+    def test_unrelated_event_does_not_retarget_a_valid_case(self):
+        with patch.object(cli.refund_trace, "verify_trace", wraps=cli.refund_trace.verify_trace) as finance:
+            other = self.path / "source/run/cells/C-follow/events.jsonl"
+            code, result = self.verify(self.path, self.anchor, "--event", other)
+        self.assertEqual(code, 2, result)
+        self.assertEqual(result["cell"], "C-sequence")
+        self.assertEqual(result["event"]["status"], "OTHER_CELL")
+        self.assertEqual(result["event"]["cell"], "C-follow")
+        self.assertEqual(case.identify_event(self.data, b"unknown")["status"], "UNKNOWN")
+        finance.assert_called_once()
+
+    def test_case_pin_is_checked_before_opening_the_source(self):
+        with patch.object(source, "verified", side_effect=AssertionError):
+            code, result = self.verify(self.path, "0" * 64)
+        self.assertEqual(code, 3)
+        self.assertEqual(result["reason"], "WRONG_CASE")
+
+    def test_the_entire_source_is_pinned_before_native_database_checks(self):
+        copied = self.copy()
+        unrelated = "run/cells/B-follow/ops.sqlite"
+        (copied / "source" / unrelated).write_bytes(b"other")
+        with patch.object(source.six, "verify_folder", side_effect=AssertionError):
+            code, result = self.verify(copied)
+            self.assertEqual(code, 3)
+            self.assertEqual(result["source_file"], unrelated)
+            with self.assertRaisesRegex(ValueError, "WRONG_SOURCE"):
+                source.verified(self.six, "0" * 64)
+
+    def test_tampered_result_still_fails_with_a_new_digest(self):
+        copied = self.copy()
+        replacement = self.data | {"writes_authorized": True, "issuer_verified": True}
+        (copied / "case.json").write_bytes(canonical(replacement))
+        code, result = self.verify(copied, digest(replacement))
+        self.assertEqual(code, 3)
+        self.assertEqual(result["reason"], "CASE_MISMATCH")
+        self.assertFalse(result["writes_authorized"])
+
+    def test_wrong_event_replacement_is_rejected_at_intake(self):
+        copied = self.copy()
+        (copied / "matched/events.jsonl").write_bytes(self.original.events["B-follow"])
+        code, result = self.verify(copied)
+        self.assertEqual(code, 3)
+        self.assertEqual(result["stage"], "matched")
+
+    def test_intake_views_embed_only_delivered_originals_and_are_verified(self):
+        copied = self.copy()
+        for stage in ("missing", "other", "matched"):
+            folder = copied / stage
+            raw = (folder / "index.html").read_bytes()
+            report = strict((folder / "collection.json").read_bytes())
+            for name in ("ticket.json", "events.jsonl"):
+                tag = f'download="{name}"'.encode()
+                if (folder / name).exists():
+                    self.assertIn(tag, raw)
+                    encoded = cli.refund_case_view.downloadable((folder / name).read_bytes())
+                    self.assertIn(encoded.encode(), raw)
+                else:
+                    self.assertNotIn(tag, raw)
+            self.assertNotIn(b'href="ticket.json"', raw)
+            # An otherwise valid standalone receipt cannot replace this case's exact page.
+            if stage == "other":
+                (folder / "index.html").write_bytes(cli.refund_collection.render(report))
+        code, result = self.verify(copied)
+        self.assertEqual((code, result["stage"]), (3, "other"))
+
+    def test_appended_unverified_material_is_not_handed_on(self):
+        copied = self.copy()
+        (copied / "source/extra.txt").write_text("different", encoding="utf8")
+        code, result = self.verify(copied)
+        self.assertEqual((code, result["stage"]), (3, "source"))
+
+    def test_changed_page_is_not_checked_by_title_alone(self):
+        copied = self.copy()
+        page = copied / "index.html"
+        page.write_bytes(page.read_bytes() + b" ")
+        code, result = self.verify(copied)
+        self.assertEqual((code, result["reason"]), (3, "CASE_PAGE"))
+
+    def test_decline_ambiguous_cells_or_environment_before_running(self):
+        dest = self.root / "not-started"
+        with patch.object(source, "start", side_effect=AssertionError):
+            for flag, arg, reason in (("--cell", "", "CELL_NAME"), ("--cell", "B", "CELL_NAME"),
+                                      ("--cell", "C-sequence", "SEQUENCE_NEEDS_SIX"),
+                                      ("--sdk-python", "missing", "SDK_PYTHON_REQUIRED")):
+                code, result = invoke("start", flag, arg, "--out", dest)
+                self.assertEqual((code, result["reason"]), (3, reason))
+        self.assertFalse(dest.exists())
+        with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+            cli.main(["reuse", *map(str, self.source_args), "--cell", "A-follow", "--cell", "B-follow"])
+
+    def test_refuse_output_inside_any_existing_run_or_sdk(self):
+        with patch.object(source, "start", side_effect=AssertionError):
+            for path, reason in ((self.six, "OUTPUT_EXISTS"), (self.six / "new", "OUTPUT_INSIDE_INPUT"),
+                                 (self.root / "sdk" / "run", "OUTPUT_DIRECT_CHILD")):
+                code, result = invoke("reuse", *self.source_args, "--out", path)
+                self.assertEqual((code, result["reason"]), (3, reason))
+            self.assertEqual(invoke("start", "--out", self.path / "injected")[0], 3)
+        self.assertFalse((self.root / "sdk").exists())
+
+    def test_failed_investigation_returns_the_checked_original_for_recovery(self):
+        dest = self.root / "interrupted"
+        with patch.object(cli, "create", side_effect=OSError("private details")):
+            code, result = invoke("start", "--out", dest)
+        self.assertEqual((code, result["next"]), (3, "REUSE_CHECKED_SOURCE"))
+        self.assertNotIn("private details", str(result))
+        self.assertFalse((dest / "case/case.json").exists())
+        with patch.object(source, "start", side_effect=AssertionError):
+            code, recovered = invoke("reuse", "--source", result["source"], "--expect-source-sha256",
+                                     result["source_sha256"], "--cell", "B-follow")
+        self.assertEqual(code, 0, recovered)
+        self.assertEqual(recovered["refund_attempts_this_command"], 0)
+        self.assertEqual(recovered["source_sha256"], result["source_sha256"])
+
+    def test_incomplete_launch_keeps_the_folder_without_retry(self):
+        dest = self.root / "uncertain"
+        with patch.object(source, "start", side_effect=ValueError("INCOMPLETE")) as start:
+            code, result = invoke("start", "--out", dest)
+        start.assert_called_once()
+        self.assertEqual((code, result["next"]), (3, "PRESERVE_AND_CHECK_ORIGINAL"))
+        self.assertEqual(result["original"], str(dest / "original"))
+        self.assertTrue(dest.is_dir())
+
+    def test_folder_changed_before_publish_cannot_issue_a_case_digest(self):
+        dest = self.root / "stale"
+        with patch.object(source.Comparison, "recheck", side_effect=[None, ValueError("SOURCE_CHANGED")]):
+            code, result = invoke("reuse", *self.source_args, "--out", dest)
+        self.assertEqual((code, result["reason"]), (3, "SOURCE_CHANGED"))
+        self.assertFalse((dest / "case/case.json").exists())
+
+    def test_cli_explains_current_command_separately_from_the_source(self):
+        message = StringIO()
+        with redirect_stdout(message):
+            cli.show(self.sample, cli.arguments().parse_args(["reuse", *map(str, self.source_args), "--en"]))
+        self.assertIn("Original run · 6 synthetic refunds", message.getvalue())
+        self.assertIn("This command · 0 synthetic refunds", message.getvalue())
+        self.assertIn(self.path.as_uri(), message.getvalue())
+
+
+def browser_sample(dest):
+    root = dest.resolve()
+    with (patch.object(sessions.product_local_session, "ROOT", root / "agent"),
+          patch.object(source.six, "REHEARSAL_ROOT", root / sessions.experiment.SCOPE)):
+        code, result = invoke("start", "--out", source.six.REHEARSAL_ROOT / "case study")
+        if code:
+            raise AssertionError(result)
+        print(json.dumps(result))
+
+
+if __name__ == "__main__":
+    if len(sys.argv) == 3 and sys.argv[1] == "--browser":
+        browser_sample(Path(sys.argv[2]))
+    else:
+        unittest.main()

@@ -33,29 +33,38 @@ def compare_copy(source, copy):
 
 
 def exercise(selected, other, sdk, out):
-    samples = trace.examples(selected, other)
-    packets = {}
+    examples = trace.examples(selected, other)
     if sdk:
         out.mkdir(parents=True)
     with native.session(sdk, out / "framework") if sdk else nullcontext() as channel:
-        def invoke(case, *, supplement=False):
-            return native.run_session(channel, case, supplement=supplement)
+        return exercise_packets(examples, channel)
 
-        for name, (files, journal) in samples.items():
-            left, right = joint.split(files, journal)
-            result = left.extend(joint.prepare(left, right), invoke if sdk else None)
-            packets[name] = joint.Joint(left, right, result)
+
+def exercise_packets(examples, channel=None):
+    def invoke(case, *, supplement=False):
+        return native.run_session(channel, case, supplement=supplement)
+
+    packets = {}
+    for name, (files, journal) in examples.items():
+        left, right = joint.split(files, journal)
+        result = left.extend(joint.prepare(left, right), invoke if channel else None)
+        packets[name] = joint.Joint(left, right, result)
     return packets
 
 
 def verify(args, selected):
-    folder = _plain(args.folder.absolute())
+    return verify_trace(args.folder, args.expect_trace_sha256, selected, args.other_turn, supplied_pins(args))
+
+
+def verify_trace(folder, expected, selected, other, pins):
+    need((other is None and pins and len(pins) == len(trace.ANCHORS))
+         or (other is not None and pins is None), "TRACE_INPUTS")
+    folder = _plain(folder.absolute())
     finance.check_folder(folder)
-    pins = supplied_pins(args)
     labels = ("received",) if pins else trace.EXERCISE
     need({p.name for p in folder.iterdir()} == {"index.html", "trace.json", *labels}, "TRACE_FILES")
     raw = finance.read(_plain(folder / "trace.json"))
-    need(ledger.digest(raw) == args.expect_trace_sha256, "WRONG_TRACE")
+    need(ledger.digest(raw) == expected, "WRONG_TRACE")
     record = ledger.plugins.decode(raw)
     need(record.get("schema") == trace.SCHEMA, "TRACE_SCHEMA")
     packets = {}
@@ -64,7 +73,7 @@ def verify(args, selected):
         # A received handoff always requires four external anchors.
         anchors = pins or [record["records"][name]["anchors"][key] for key in trace.ANCHORS]
         packets[name] = joint.verified(_plain(folder / name), *anchors)
-    check = trace.reconcile(selected, packets, args.other_turn)
+    check = trace.reconcile(selected, packets, other)
     need(ledger.encode(check) == raw, "TRACE_MISMATCH")
     need(render(check) == finance.read(_plain(folder / "index.html"), 1024 * 1024), "TRACE_PAGE")
     return folder, check
@@ -83,21 +92,29 @@ def create(args, selected, check_originals):
     else:
         packets = exercise(selected, other, sdk, out)
     check = trace.reconcile(selected, packets, other)
-    page = render(check)
     if not sdk:
         out.mkdir(parents=True)
     folder = out / "trace"
-    folder.mkdir()
-    for name, packet in packets.items():
-        packet.save(folder / name)
-    if received:
-        compare_copy(args.joint.absolute(), folder / "received")
-    check_originals(args)
-    finance.write_new(folder / "index.html", page)
-    finance.write_new(folder / "trace.json", ledger.encode(check))
+
+    def before_publish():
+        if received:
+            compare_copy(args.joint.absolute(), folder / "received")
+        check_originals(args)
+
+    save(folder, check, packets, before_publish)
     calls = [tool for packet in packets.values() for group in packet.report["checks"].values()
              for tool in group] if sdk else []
     return folder, check, calls
+
+
+def save(folder, check, packets, before_publish):
+    page = render(check)
+    folder.mkdir()
+    for name, packet in packets.items():
+        packet.save(folder / name)
+    before_publish()
+    finance.write_new(folder / "index.html", page)
+    finance.write_new(folder / "trace.json", ledger.encode(check))
 
 
 def run(args, selected, check_originals):

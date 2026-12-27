@@ -8,6 +8,7 @@
 
 | 你要做的事 | 从这里开始 | 核对到什么程度 |
 | --- | --- | --- |
+| 第一次体验或接手原场 | [同一笔退款](../project/REFUND_CASE.md) · [交接文件](HANDOFF_INDEX.md#一笔退款的整份调查) | 先看当时的决定，再交原件、查财务、换人复算。 |
 | 收到几份同名附件 | [原工单和事件文件](../project/REFUND_COLLECTION.md) · [证据位置](HANDOFF_INDEX.md#一次补问与原始附件) | 按发起登记找齐两件，保留错件与原来的停手。 |
 | 整份交接与原退款 | [原会话和三份财务材料](../project/REFUND_TRACE.md) · [证据位置](HANDOFF_INDEX.md#原退款与整份财务交接) | 回执属于哪笔，审批是否足额，当时是否已经知道。 |
 | 两人从同一次调查分头收件 | [合并对照](../../community/openjiuwen/REFUND_COMBINED.md) · [证据位置](HANDOFF_INDEX.md#两人分开收到的原件) | 两边合计都是 50 元，按回执号查出两版共 5 行请求号不符。 |

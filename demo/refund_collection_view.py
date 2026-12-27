@@ -1,4 +1,5 @@
 """Bilingual collection receipt. Only the two accepted originals can have local links."""
+from base64 import b64encode
 from pathlib import Path
 from string import Template
 
@@ -81,7 +82,12 @@ def incoming(report):
     return body + '</ol></section>'
 
 
-def render(report):
+def downloadable(raw):
+    # A sibling file link may navigate instead of downloading in a local browser.
+    return "data:application/octet-stream;base64," + b64encode(raw).decode("ascii")
+
+
+def render(report, *, originals=None):
     anchor = report["check"]
     selected = anchor["selected"]
     title, guidance = heading(report)
@@ -99,7 +105,13 @@ def render(report):
             n = report["matched"].get(kind)
             label = both(f"第 {n} 份", f"File {n}") if n else both("待补交", "Missing")
             klass = "" if n else "absent"
-            link = f'<a href="{file}" download>{file}</a>' if n else file
+            link = file
+            if n:
+                if originals is None:
+                    # Keep the standalone v1 collection receipt reproducible.
+                    link = f'<a href="{file}" download>{file}</a>'
+                else:
+                    link = f'<a href="{downloadable(originals[file])}" download="{file}">{file}</a>'
             body += (f'<div class="{klass}">{both(*ROLES[kind])} · {label}<strong>{link}</strong>'
                      f'<code>{report["expected"][kind]}</code></div>')
         body += '</div></section>'

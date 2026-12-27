@@ -8,6 +8,10 @@
 
 **先看 C 格。退款工具超时了，此时能不能再退一次？** 先看当时能查到什么，再核对结束后才取得的收据。
 
+**首次体验建议选这一条。** 在源码根用普通 Python 运行 `python -E -S -B -X utf8 -m demo.refund_case start`。打开终端打印的地址，查 C 格当时的决定，再换一份同名文件、查看财务的原行。已有受检 SDK 可[运行六格调查](REFUND_CASE.md#用-openjiuwen-跑六格)。已有原场时直接[用指纹接手](REFUND_CASE.md#接手原场)。这三种入口只选一种。
+
+以下是单独运行原始超时对照的方法。
+
 1. 只装了 Python 时，按[三分钟离线演练](../项目源文件/RUNBOOK.md#三分钟离线演练)跑三笔合成退款，核对终端中的 `REFERENCE_SQLITE_CHECKED`。也可直接打开[历史演示页](../../demo/rpf-133/index.html)的本地副本。
 2. 要看 openJiuwen 实际调用工具，按[首次准备与复核](../项目源文件/RUNBOOK.md#准备-openjiuwen)运行一次。首次下载依赖需联网。已有锁定环境可直接用[六格命令](../项目源文件/RUNBOOK.md#openjiuwen-复赛对照演练)。两条路径任选一条。openJiuwen 0.1.21 的 ReActAgent 使用固定回复调用本地提议工具，控制器负责决定能否写入配置。
 3. 普通 Python 核对整场目录，看到 `OPENJIUWEN_FOLDER_CHECKED` 后打开 `score.html`。点击「C · 决策时未知」，对照两组的提议与裁决。展开「查看本格证据身份」，用事件文件第 5、7、8 条逐项核对。接手他人的材料时，先[对照独立取得的报告指纹](../项目源文件/RUNBOOK.md#接收和核对六格目录)。

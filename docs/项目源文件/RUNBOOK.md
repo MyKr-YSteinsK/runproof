@@ -4,6 +4,7 @@
 
 | 手里有什么 | 从哪里开始 | 核对什么 |
 | --- | --- | --- |
+| 从超时查到原始财务行 | [一条命令](../project/REFUND_CASE.md#第一次运行) · [原场再用](../project/REFUND_CASE.md#接手原场) · [复算目录](../project/REFUND_CASE.md#换人复核) | 交错文件时保留原来的目标，核对事后回执，不再退款。 |
 | 混放、重复、缺一份原件 | [先交一份再补一份](../project/REFUND_COLLECTION.md#先交一份再补一份) · [换人重算](../project/REFUND_COLLECTION.md#换人复核) | 何时找发起人，何时找运行保管人，为什么仍须转人工。 |
 | 整份财务交接和原退款 | [原会话三组对照](../project/REFUND_TRACE.md#同一笔做三次对照) · [查整份来件](../project/REFUND_TRACE.md#接收整份合并记录) | 三份材料共同用错回执、审批差额与原来停手的原因。 |
 | 两人从同一起点分别收到原件 | [一条命令合并核对](../../community/openjiuwen/REFUND_COMBINED.md) · [让 openJiuwen 接手](#合并核对两份交接) | 原来只看到缺件，合并后出现了哪些新争议。 |
@@ -72,6 +73,12 @@ if ($LASTEXITCODE -ne 0) { $py = $null; throw '请检查 CPython 版本和 SQLit
 | Windows 本机操作 | PowerShell 7.2+、已确认绝对路径的 Python 和 Node。 | 本机当前为 PowerShell 7.7.0。三格复跑使用 CPython 与浏览器。 |
 
 检查依赖身份时，先比对以上锁、POM 和工作流。各运行的确切源码、归档解释器和历史版本见对应回执。
+
+## 在同一笔上试完收件和财务核对
+
+在源码根执行 `& $py -E -S -B -X utf8 -m demo.refund_case start`，打开给出的本机页面。按[操作顺序](../project/REFUND_CASE.md)查看当时的决定，换来件，再查同一张回执的 5 行记录。要换人重算，只传 `case/` 整个目录和独立渠道保存的 `case_sha256`。
+
+已运行下方的三格时，用 `--source $rehearsal --expect-source-sha256 $run.projection_sha256` [接手原场](../project/REFUND_CASE.md#接手原场)。六格用 `--source $rehearsal.folder --expect-source-sha256 $rehearsal.report_sha256`。都用 `reuse`。接手与复算不执行这场的业务写入。
 
 ## 三分钟离线演练
 

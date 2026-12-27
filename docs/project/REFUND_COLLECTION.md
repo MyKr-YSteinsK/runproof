@@ -4,6 +4,8 @@
 
 **English.** Use the [three-turn synthetic session](REFUND_ORIGIN.md#跑一次对照) and the commands below. Keep the initiator’s registration separate from the supplied files. The first check needs the event log. After receipt, open `$pair.html` and switch to **English**. Both originals are present but the decision-time hold still applies. Use ordinary Python to verify both rounds.
 
+已经跑过三格或六格超时对照，可[直接接手某一格](REFUND_CASE.md#接手原场)。下文的多附件分次收件使用独立的连续会话，需保留完整原件和每次的交件顺序。
+
 ## 先交一份，再补一份
 
 用带 SQLite 的 CPython 3.11 或 3.12、PowerShell 7 和可信源码。已有[三笔会话](REFUND_ORIGIN.md#跑一次对照)时保留 `$session`、`$saved.manifest_sha256` 和 `$py`，无需再跑退款。实跑 openJiuwen 时使用[核对过的 `$sdkPy`](../项目源文件/RUNBOOK.md#准备-openjiuwen)。下例在同一台电脑上模拟发起人、运行保管人和接收人。

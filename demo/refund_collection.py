@@ -18,18 +18,19 @@ def read(path):
     return read_bytes(_plain(path.absolute()), MAX_BYTES)
 
 
-def package(report, files):
+def package(report, files, *, embed_originals=False):
     # Only hand on the exact originals that actually arrived. No reconstructed substitutes.
     matched = {desk.FILES[role]: files[index - 1] for role, index in report["matched"].items()}
-    return matched | {"index.html": render(report), "collection.json": canonical(report)}
+    page = render(report, originals=matched if embed_originals else None)
+    return matched | {"index.html": page, "collection.json": canonical(report)}
 
 
-def verify(folder, expected, report, files):
+def verify(folder, expected, report, files, *, embed_originals=False):
     io.check_folder(_plain(folder.absolute()))
     raw = read(folder / "collection.json")
     need(sha256(raw).hexdigest() == expected, "WRONG_COLLECTION")
     need(raw == canonical(report), "COLLECTION_MISMATCH")
-    wanted = package(report, files)
+    wanted = package(report, files, embed_originals=embed_originals)
     need(set(p.name for p in folder.iterdir()) == set(wanted), "COLLECTION_FILES")
     for name, data in wanted.items():
         need(read(folder / name) == data, "COLLECTION_CHANGED")
