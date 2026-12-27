@@ -1,12 +1,14 @@
 # RunProof 当前状态
 
-[第一次运行](REFUND_CASE.md) · [阶段报告](STAGE_CLOSEOUT.md) · [RPF-622 交付检查](https://github.com/MyKr-YSteinsK/runproof/issues/511) · [下一阶段](UPGRADE_ROADMAP.md#接下来优先解决什么)
+[第一次运行](REFUND_CASE.md) · [阶段报告](STAGE_CLOSEOUT.md) · [RPF-623 交付检查](https://github.com/MyKr-YSteinsK/runproof/issues/512) · [下一阶段](UPGRADE_ROADMAP.md#接下来优先解决什么)
 
 **退款超时后，接班人能从同一笔请求一直查到财务原行。** 在可信源码根目录用普通 Python 执行 `python -E -S -B -X utf8 -m demo.refund_case start`。已有三格或六格则[接手原场](REFUND_CASE.md#接手原场)，不会再退款。第 C 格当时无法查账，即使后来有回执，仍保留停手决定。
 
 [三场合成实验的 15 格](STAGE_CLOSEOUT.md#从同一场超时查到原行)全部换目录复算。10 格可核对回执，5 格已回滚，没有虚构流水。openJiuwen 六格拦下两次配置提议，退款重试 0。桌面浏览器连续轮换半小时，31 次换人练习均能核对、保存和重置。另对 15 份调查逐格核对 186 次离线下载。
 
 ## 当前能做什么
+
+其他项目也能用[证据交接插件](../../community/openjiuwen/EVIDENCE_HANDOVER.md)核对原件。三批配置来件从缺 3 件到缺 1 件再到收齐，仍能查出漏列的审批。[144 组合成对照](STAGE_CLOSEOUT.md#从其他项目收原件)中，openJiuwen 按需调了 276 次工具，固定全查 432 次，结论一致。
 
 | 维护者的问题 | 从这里开始 |
 | --- | --- |
@@ -40,4 +42,4 @@
 
 ## 当前风险与下一阶段
 
-下一步从其他项目的接入者视角检查证据插件。能否只凭独立登记和手上文件，知道该找谁补哪一件，并把结果交给不运行 Agent 的人复算？仍需区分材料齐备、签发方可信与真实到账。语言模型在补问中的增益、真人首次体验和外部采用情况仍需实证。RPF-74 的历史反例保留。[验证办法与边界](UPGRADE_ROADMAP.md#接下来优先解决什么)
+下一步从保管人一端检查补件单。能否在不接触整份调查的前提下，独立核实请求范围并只给出自己有权交付的原件？仍需区分材料齐备、签发方可信与真实到账。语言模型在补问中的增益、真人首次体验和外部采用情况仍需实证。RPF-74 的历史反例保留。[验证办法与边界](UPGRADE_ROADMAP.md#接下来优先解决什么)

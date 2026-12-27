@@ -2,6 +2,12 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 其他项目的原件和补件单
+
+[RPF-623](https://github.com/MyKr-YSteinsK/runproof/issues/512) · [用自己的登记接入](../../community/openjiuwen/EVIDENCE_HANDOVER.md#接自己的项目) · [从原件复算](../../community/openjiuwen/EVIDENCE_HANDOVER.md#独立复算)。保留原登记、选中的行名、各批文件及给定的次序、`handover/` 目录和独立取得的两枚指纹。`report.json` 记录每批进度，`request-*.json` 按保管人拆分，`index.html` 供核对后查看。只有核对记录时无法找回丢失的原件。
+
+本机 `.local/rpf-623/rev-1-20261227/` 下，`baseline-01/` 比较声明与实收，`matrix-01/` 保留 144 组输入与逐步对照，`sdk-control-01/` 检查原有三条插件路径与边界大小，`refusals-01/` 保留改件和拒绝路径。`delivery.json` 索引本轮交接示例、干净目录实跑、命令、版本、保全和两套远端结果。
+
 ## 一笔退款的整份调查
 
 [RPF-622](https://github.com/MyKr-YSteinsK/runproof/issues/511) · [运行和换人复核](../project/REFUND_CASE.md) · [错误对照](../project/STAGE_CLOSEOUT.md#从同一场超时查到原行)。保留原运行、原场指纹、所选格名和接手时另取的文件。只交接 `case/` 和单独保管的 `case_sha256`。`source/` 含整场原件，`missing/`、`other/`、`matched/` 保存三组收件条件，有回执时才有 `finance/`。SDK 审计和日志留在发送方。

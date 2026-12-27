@@ -1,5 +1,7 @@
 # RunProof 维护归档
 
+2026-12-27 · [RPF-622 同一笔退款的完整交接](https://github.com/MyKr-YSteinsK/runproof/commit/81e2cf40c6c1fa320f51f1599f86334df382fb39)。15 格共 2,042 个文件在另一目录复算一致。桌面浏览器串行轮换 31 次，另逐格核对 186 次下载。[复核与保全](https://github.com/MyKr-YSteinsK/runproof/issues/511) · [产品检查 1,776 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52070961666/job/161005457712) · [Canonical 必需 987 项，缺 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52070961665/job/161005457897)。
+
 2026-12-27 · [RPF-621 按缺件补问](https://github.com/MyKr-YSteinsK/runproof/commit/c3d6e52b449ecf64595d022ccf7e26a62aec67d2)。96 组合成收件，按缺件补问收齐 48 组，固定只问事件文件收齐 30 组。[复核与保全](https://github.com/MyKr-YSteinsK/runproof/issues/510) · [产品检查 1,757 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52061798406/job/160976322585) · [Canonical 必需 987 项，缺 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52061798351/job/160976322678)。
 
 2026-12-27 · [RPF-620 原退款与整份财务交接](https://github.com/MyKr-YSteinsK/runproof/commit/9301759a7dc41ef0a4d00ccca7bff9f7203a8ba5)。同一笔退款对照两版导出、流水和原会话。52 组中有 51 组保留待查原因。[复核与保全](https://github.com/MyKr-YSteinsK/runproof/issues/509) · [产品检查 1,739 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52057777751/job/160963486041) · [Canonical 必需 987 项，缺 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52057777772/job/160963486152)。

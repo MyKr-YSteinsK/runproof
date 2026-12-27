@@ -12,6 +12,12 @@ from .inquiry.bridge import worker
 from .inquiry.sources import canonical, digest, need, strict
 
 ENGINE = "OPENJIUWEN_REACT_OFFLINE_POLICY"
+OPERATIONS = {
+    "refund_review": ("reconcile_refund_exports", "refund_result"),
+    "refund_supplement": ("receive_refund_evidence", "supplement_result"),
+    "refund_collection": ("collect_refund_originals", "collection_result"),
+    "evidence_review": ("inspect_registered_originals", "evidence_result"),
+}
 
 
 def native_tools(invocations, catalog=ledger.TOOLS):
@@ -43,20 +49,34 @@ def native_tools(invocations, catalog=ledger.TOOLS):
     return tools
 
 
+def refund_operation(supplement, collection):
+    need(not (collection and supplement), "CONFLICTING_MODES")
+    if collection:
+        return "refund_collection"
+    return "refund_supplement" if supplement else "refund_review"
+
+
 async def investigate(case, *, supplement=False, collection=False):
+    return await inspect_registered(case, refund_operation(supplement, collection))
+
+
+async def inspect_registered(case, operation):
     from openjiuwen.core.foundation.llm import AssistantMessage, ToolCall
     from openjiuwen.core.single_agent import AgentCard, ReActAgent, ReActAgentConfig
 
     # The host selects a fixed operation. Received material never names a tool or module.
-    need(not (collection and supplement), "CONFLICTING_MODES")
-    if collection:
+    need(operation in OPERATIONS, "OPERATION")
+    if operation == "refund_collection":
         from .inquiry import refund_collection as policy
-    elif supplement:
+    elif operation == "refund_supplement":
         from community.openjiuwen import refund_progress as policy
+    elif operation == "evidence_review":
+        from community.openjiuwen import evidence as policy
+        policy.check_projection(case)
     else:
         policy = ledger
-    purpose = "receive_refund_evidence" if supplement else "reconcile_refund_exports"
-    task = {"task": "collect_refund_originals" if collection else purpose, "case_sha256": digest(case)}
+    purpose, response = OPERATIONS[operation]
+    task = {"task": purpose, "case_sha256": digest(case)}
     observations, trace, invocations = {}, [], []
     pending = None
     names = {name for _, name, _ in policy.TOOLS.values()}
@@ -92,28 +112,33 @@ async def investigate(case, *, supplement=False, collection=False):
             return AssistantMessage(content="", tool_calls=[call], finish_reason="tool_calls")
 
     identity = uuid4().hex
-    agent = ReActAgent(AgentCard(id=identity, name="RunProofRefundReview"))
-    agent.configure(ReActAgentConfig(model_name="offline-refund-policy", max_iterations=5,
+    desk = operation == "evidence_review"
+    agent = ReActAgent(AgentCard(id=identity, name="RunProofEvidenceDesk" if desk else "RunProofRefundReview"))
+    name = "offline-evidence-policy" if desk else "offline-refund-policy"
+    agent.configure(ReActAgentConfig(model_name=name, max_iterations=5,
                                      max_iterations_hard_limit=5, parallel_tool_calls=False))
     agent.set_llm(OfflinePlanner())
     for tool in native_tools(invocations, policy.TOOLS):
         need(agent.ability_manager.add_ability(tool.card, tool).added, "REGISTRATION")
     result = await agent.invoke({"query": canonical(task).decode(), "conversation_id": identity})
     need(pending is None and result == {"output": sdk.ACK, "result_type": "answer"}, "SDK_ACK")
-    operation = "supplement_result" if supplement else "refund_result"
-    return {"op": "collection_result" if collection else operation, "case_sha256": digest(case), "trace": trace}
+    return {"op": response, "case_sha256": digest(case), "trace": trace}
 
 
 def run_session(bridge, case, *, supplement=False, collection=False):
-    need(not (collection and supplement), "CONFLICTING_MODES")
-    command = {"op": "refund_supplement" if supplement else "refund_review", "case": case}
-    operation = "supplement_result" if supplement else "refund_result"
-    if collection:
-        command["op"], operation = "refund_collection", "collection_result"
+    return run_registered(bridge, case, refund_operation(supplement, collection))
+
+
+def run_registered(bridge, case, operation):
+    need(operation in OPERATIONS, "OPERATION")
+    if operation == "evidence_review":
+        from community.openjiuwen.evidence import check_projection
+        check_projection(case)
+    command = {"op": operation, "case": case}
     need(len(canonical(command)) < 16384, "SDK_FRAME")
     bridge.send(command)
     answer = bridge.get()
-    need(set(answer) == {"op", "case_sha256", "trace"} and answer["op"] == operation and
+    need(set(answer) == {"op", "case_sha256", "trace"} and answer["op"] == OPERATIONS[operation][1] and
          answer["case_sha256"] == digest(case), "SDK_CASE")
     return answer["trace"]
 
