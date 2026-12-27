@@ -2,6 +2,14 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 比较两版退款调查
+
+[RPF-634](https://github.com/MyKr-YSteinsK/runproof/issues/523) · [一页看两版的建议](../project/REFUND_VERSIONS.md) · [独立复算](../project/REFUND_VERSIONS.md#换目录独立复核) · [按位置查询](../project/REFUND_VERSIONS.md#只给助手查询位置)
+
+复核人保留完整原案、对照目录和分别取得的指纹。两边的原卷、补问、答案与原页面都在 `left`、`right` 下。未生成 `versions.json` 或复算被拒时，不采用页面上的结论。位置编号随来源和对照版本解释，才知道指的是哪一笔。
+
+本机 `.local/rpf-634/rev-1-20261227/` 下，`before-01` 保存逐组初始对照，`pairs-01` 覆盖 144 组、互换、同一副本和两种出题方式，`short-01` 区分主动停手、猜测与错误读取。开发期间的页面随版保留，换目录核验记录见 `controls-01`。独立示例与原包在 `comparison-02`，本机标准输入输出和 openJiuwen 工具的逐项记录在 `mcp-02`、`native-01`。提交版本的命令、浏览器和两类云端检查见同一 Issue 的验收记录。
+
 ## 改变调查顺序后接续
 
 [RPF-633](https://github.com/MyKr-YSteinsK/runproof/issues/522) · [只试一条规则](../project/REFUND_TRIAL.md#空回执能说明退款失败吗) · [收下一轮答卷](../project/REFUND_TRIAL.md#调查顺序变了怎样接着问) · [改序对照](../project/STAGE_CLOSEOUT.md#改了调查顺序以后)

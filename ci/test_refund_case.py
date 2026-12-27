@@ -14,6 +14,7 @@ from ci.refund_consult_checks import ConsultChecks
 from ci.refund_contrast_checks import ContrastChecks
 from ci.refund_trial_checks import TrialChecks
 from ci.refund_supplement_checks import SupplementChecks
+from ci.refund_versions_checks import VersionChecks
 from ci import test_timeout_experiment as sessions
 from demo import refund_case as cli, refund_case_source as source
 from integrations.openjiuwen.inquiry import refund_case as case
@@ -32,7 +33,7 @@ def proof(folder):
             for p in folder.rglob("*") if p.is_file()}
 
 
-class RefundCaseTests(SupplementChecks, TrialChecks, ContrastChecks, ConsultChecks, unittest.TestCase):
+class RefundCaseTests(VersionChecks, SupplementChecks, TrialChecks, ContrastChecks, ConsultChecks, unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         fixture = sessions.CompetitionStartupTests()
@@ -355,7 +356,7 @@ def browser_relay(folder, pin, command, more=()):
 if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "--browser":
         browser_sample(Path(sys.argv[2]))
-    elif len(sys.argv) >= 5 and sys.argv[1] == "--continue-trial" and sys.argv[4] in ("trial", "supplement"):
+    elif len(sys.argv) >= 5 and sys.argv[1] == "--continue-trial" and sys.argv[4] in ("trial", "supplement", "compare-versions"):
         raise SystemExit(browser_relay(Path(sys.argv[2]), sys.argv[3], sys.argv[1], sys.argv[4:]))
     elif len(sys.argv) == 4 and sys.argv[1] in ("--relay", "--consult", "--contrast", "--trial"):
         raise SystemExit(browser_relay(Path(sys.argv[2]), sys.argv[3], sys.argv[1]))

@@ -144,3 +144,65 @@ export async function checkRefundSupplement(t, context) {
   assert.deepEqual(events.filter(e => ["ExternalRequest", "Runtime.exceptionThrown"].includes(e.method)), []);
   t.diagnostic("RPF-633 6 new questions only, 9 routes checked, 7 for review, offline Node handoff, network 0");
 }
+
+export async function checkRefundVersions(t, context) {
+  const { tab, until, runRelay, scratch } = context;
+  const { page, evaluate, events, visit, click } = tab;
+  const entry = refundCaseFixture(context);
+  const doc = runRelay(2, "-m", "ci.test_refund_case", "--continue-trial", entry.folder,
+    entry.case_sha256, "compare-versions", "--practice", "--out", join(scratch, "paired"));
+  const raw = await readFile(join(doc.folder, "versions.json"));
+  assert.equal(hash(raw), doc.versions_sha256);
+  const pair = JSON.parse(raw);
+  assert.ok(doc.review && pair.same_initial_bytes && pair.same_initial_choices && !pair.same_record);
+  assert.deepEqual([pair.state, pair.summary.paired, pair.summary.retry, doc.refund_attempts], ["COMPLETE", 9, 2, 0]);
+  const [queue] = pair.queues;
+  assert.equal(queue.items.length, 2);
+  const see = (selector, value) => until(value, () =>
+    evaluate("document.querySelector(" + JSON.stringify(selector) + ")?.innerText.includes(" + JSON.stringify(value) + ")"));
+  const enter = async selector => {
+    await evaluate("document.querySelector(" + JSON.stringify(selector) + ").focus()");
+    for (const type of ["keyDown", "keyUp"]) {
+      await page("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13,
+        nativeVirtualKeyCode: 13, text: type === "keyDown" ? "\r" : "" });
+    }
+  };
+  await visit(pathToFileURL(doc.html).href);
+  await see("h1", "2 组出现重发建议，全部已拦截");
+  await see("#intro", "补问时");
+  await see("#left .action", "查状态");
+  await see("#right .action", "没查到回执");
+  await see("#right .result", "停手");
+  await enter("#right .steps button");
+  await see("#right .facts", "第 1 步");
+  assert.equal(await evaluate("document.querySelector('#right .action b').innerText"), "查回执");
+  await enter("#jump button");
+  await see("#right .action", "提议重发");
+  await click("#next", "下一组");
+  await see("#where", "2 / 2");
+  await enter("#delivery");
+  await see("#offers", "其他文件");
+  await click("#language", "English");
+  await see("#title", "Retries blocked on 2 routes");
+  await see("#right .action", "No receipt was visible");
+  await enter("#positionLabel");
+  await see("#groups", queue.positions_sha256);
+  await enter("#groups .traces button");
+  assert.equal(await evaluate("document.activeElement.id"), "focus");
+  const i = queue.items[0].position;
+  await see("#position", queue.folder + " #" + i);
+  assert.equal(await evaluate("Number(document.querySelector('#route').value)"), queue.rows[i - 1] - 1);
+  await enter("#proofLabel");
+  await see("#proof", doc.versions_sha256);
+  for (const k of ["left", "right"]) {
+    await see("#proof", pair.sides[k].sha256);
+    assert.equal(await evaluate("document.querySelector('#" + k + " a').href"),
+      pathToFileURL(join(doc.folder, k, "index.html")).href);
+  }
+  for (const width of [320, 768, 1280]) {
+    await page("Emulation.setDeviceMetricsOverride", { width, height: 860, mobile: false, deviceScaleFactor: 1 });
+    assert.ok(await evaluate("document.documentElement.scrollWidth === document.documentElement.clientWidth"));
+  }
+  assert.deepEqual(events.filter(e => ["ExternalRequest", "Runtime.exceptionThrown"].includes(e.method)), []);
+  t.diagnostic("RPF-634 9 paired routes, 2 retry proposals blocked, queue positions traced to both sides, network 0");
+}

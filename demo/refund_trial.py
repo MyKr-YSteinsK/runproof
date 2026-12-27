@@ -109,7 +109,7 @@ def build(pairs, nonce, full, every_step, progress):
     return run
 
 
-def reconstruct(args, pair, incoming=None, *, waiting=None, practice=None):
+def reconstruct(args, pair, incoming=None, *, waiting=None, practice=None, host=None):
     need(not (practice and pair), "USE_SAVED_ANSWERS")
     saved, original = load(pair, args, incoming) if pair else (None, None)
 
@@ -117,8 +117,12 @@ def reconstruct(args, pair, incoming=None, *, waiting=None, practice=None):
         if not args.json:
             print("Replaying" if args.en else "正在复算", engine, cell, flush=True)
 
-    run = build(args.case, saved["nonce"] if pair else uuid4().hex, saved["full"] if pair else args.full,
-                saved["every_step"] if pair else args.every_step, progress)
+    if host is None:
+        run = build(args.case, saved["nonce"] if pair else uuid4().hex, saved["full"] if pair else args.full,
+                    saved["every_step"] if pair else args.every_step, progress)
+    else:
+        need(practice and not pair and not incoming, "PRACTICE_ONLY")
+        run = host
     paper = run.questions()
     if pair:
         need(digest(paper) == saved["questions_sha256"], "PAPER_CHANGED")

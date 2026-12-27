@@ -16,7 +16,7 @@ Open the printed file URL and select **English**. Why was C put on hold? Try a d
 
 **Can another agent decide whom to ask without seeing the answer?** [Run a second program on the same case](docs/project/REFUND_CONSULT.md#english). It asks for the event log twice, then stops when the original state is unavailable. Download each question or replay the full exchange with ordinary Python. [Compare the two choices at step 2](docs/project/REFUND_CONTRAST.md#english) and ask a fresh program without showing it the earlier answers.
 
-**Does an empty receipt list mean the refund failed?** [Try the two rules](docs/project/REFUND_TRIAL.md#english) on the same case. An empty list prompts one rule to check the state and another to suggest a retry. Trace where their choices split. The controller blocks the retry.
+**Would a second agent retry the same refund?** [Compare two versions side by side](docs/project/REFUND_VERSIONS.md#english). Both gave identical answers on the original test. On a new question, one checks the transaction state and the other proposes a retry. Open either step to see the evidence each had.
 
 **Would an update introduce a retry where earlier agents agreed?** [Test a rule change](docs/project/REFUND_TRIAL.md#english) on the original case. Give a second program the questions alone. Trace each retry suggestion to the cases that would reach it, including a [handoff](docs/project/REFUND_RELAY.md) that starts with the wrong file.
 

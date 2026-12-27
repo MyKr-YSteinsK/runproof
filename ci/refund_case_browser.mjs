@@ -14,7 +14,7 @@ export function refundCaseFixture({ scratch, runPython }) {
 }
 
 export async function checkRefundCase(t, context) {
-  const { tab, until, runRelay } = context;
+  const { tab, until } = context;
   const { page, evaluate, events, visit, click, download } = tab;
   const entry = refundCaseFixture(context);
   const report = JSON.parse(await readFile(join(entry.folder, "case.json"), "utf8"));
@@ -130,6 +130,10 @@ export async function checkRefundCase(t, context) {
   }
   assert.deepEqual(events.filter(item => ["ExternalRequest", "Runtime.exceptionThrown"].includes(item.method)), []);
   t.diagnostic("RPF-622 same case, swapped receipt, one fen, late file, 10 downloads, 320/390/1280, network 0");
-  await checkRefundRelay(t, { tab, until, runRelay }, entry);
-  await checkRefundConsult(t, { tab, until, runRelay }, entry);
+}
+
+export async function checkRefundHandoff(t, context) {
+  const entry = refundCaseFixture(context);
+  await checkRefundRelay(t, context, entry);
+  await checkRefundConsult(t, context, entry);
 }

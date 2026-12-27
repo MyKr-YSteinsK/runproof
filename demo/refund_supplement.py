@@ -73,7 +73,7 @@ def compare(paper, response, rule):
         need(canonical(expected) == canonical(response), "RULE_MISMATCH")
 
 
-def restore(args):
+def restore(args, *, host=None):
     pair = args.previous or args.check
     rule = args.practice or args.compare_with
     practice = bool(args.practice)
@@ -97,7 +97,8 @@ def restore(args):
     def suggest(paper):
         return client.answer(paper, rule)[0]
 
-    run, original, base = trial.reconstruct(args, source, waiting=waiting, practice=suggest if args.practice else None)
+    run, original, base = trial.reconstruct(args, source, waiting=waiting, host=host,
+                                           practice=suggest if args.practice else None)
     compare(run.questions(), trial.read_json(base["replies.json"]), rule)
     session = engine.Supplement(original, waiting, nonce, compare_with=rule, practice=practice)
     if args.practice:
