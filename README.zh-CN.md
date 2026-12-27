@@ -14,7 +14,7 @@ python -E -S -B -X utf8 -m demo.refund_case start
 
 打开终端给出的本地地址。先看 **C 格为什么必须停手**，再换一份同名事件文件，查出三份财务记录一起用错了谁的回执。这会新建三笔合成退款。已有原场可以直接[接手、换格或换人复核](docs/project/REFUND_CASE.md#接手原场)。想看控制器拦下两次错误提议，可以[用 openJiuwen 跑六格](docs/project/REFUND_CASE.md#用-openjiuwen-跑六格)。
 
-**不给答案，另一个程序能自己问对人吗？** [在同一笔退款上试四步问答](docs/project/REFUND_CONSULT.md)。第一次拿错文件，第二次才找到原件。第三步查不到当时的状态，第四步停手。每一步都能下载公开问题，换台电脑也能重算。
+**不给答案，另一个程序能自己问对人吗？** [在同一笔退款上试四步问答](docs/project/REFUND_CONSULT.md)。第一次拿错文件，第二次才找到原件。第三步查不到当时的状态，第四步停手。[并排看第 2 步](docs/project/REFUND_CONTRAST.md)，把当时的问题单独交给新程序，看它会停手还是再问。
 
 交班时拿错文件了？[沿用这笔工单，按单补件](docs/project/REFUND_RELAY.md)。第二批收到别笔的记录，第三批才拿到正确原件。查清当时为什么停手，仍须人工核实。
 

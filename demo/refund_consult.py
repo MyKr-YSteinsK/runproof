@@ -24,6 +24,13 @@ EXAMPLES = {
 BOUNDARY = {"writes_authorized": False, "refund_attempts": 0, "provider_requests": 0, "issuer_verified": False}
 
 
+def input_options(p, prefix=""):
+    p.add_argument("--" + prefix + "scenario", action=io.Once, choices=(*EXAMPLES, "supplied"))
+    p.add_argument("--" + prefix + "item", action="append", type=Path, help="supplied only, initial file in receipt order")
+    p.add_argument("--" + prefix + "offer", action="append", nargs=3, metavar=("WHO", "FILE", "SHA256"),
+                   help="supplied only, one per reply. For a negative answer use WHO declined - or WHO unavailable -")
+
+
 def commands(modes):
     for name, label in zip(COMMANDS, ("choose each contact and read, or run the offline example",
                                       "hand a separate participant one public question",
@@ -31,10 +38,7 @@ def commands(modes):
         p = modes.add_parser(name, help=label, allow_abbrev=False)
         refund_case.display_options(p)
         p.add_argument("--case", required=True, action=io.Once, nargs=2, metavar=("CASE", "SHA256"))
-        p.add_argument("--scenario", action=io.Once, choices=(*EXAMPLES, "supplied"))
-        p.add_argument("--item", action="append", type=Path, help="supplied only, initial file in receipt order")
-        p.add_argument("--offer", action="append", nargs=3, metavar=("WHO", "FILE", "SHA256"),
-                       help="supplied only, one per reply. For a negative answer use WHO declined - or WHO unavailable -")
+        input_options(p)
         if name != "recheck":
             p.add_argument("--out", action=io.Once, type=Path, help="new directory under .local")
         if name == "turn":

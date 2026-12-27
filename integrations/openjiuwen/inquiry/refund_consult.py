@@ -135,7 +135,7 @@ class Consultation:
     """Only a checked registration plus actual bytes can open the read-only inquiry."""
     def __init__(self, problem, nonce, *, participant="external", **tools):
         need(type(nonce) is str and re.fullmatch("[0-9a-f]{32}", nonce), "SESSION")
-        need(participant in ("local_rule", "interactive", "external", "stream"), "PARTICIPANT")
+        need(participant in ("local_rule", "one_pass", "interactive", "external", "stream"), "PARTICIPANT")
         self.participant = participant
         self.problem, self.nonce, self.tools = problem, nonce, tools
         self.identity = problem.identity()
@@ -219,8 +219,9 @@ class Consultation:
         need(reply["session"] == self.session and reply["prompt_sha256"] == digest(public), "STALE_REPLY")
         action = reply["action"]
         need(type(action) is str and action in ACTIONS, "UNKNOWN_ACTION")
-        if self.participant == "local_rule":
-            need(action == select(public), "RULE_MISMATCH")
+        if self.participant in ("local_rule", "one_pass"):
+            passes = 1 if self.participant == "one_pass" else 0
+            need(action == select(public, passes=passes), "RULE_MISMATCH")
         previous_contacts = len(self.contacts)
         if action in ASK:
             self._ask(action)

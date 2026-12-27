@@ -2,6 +2,12 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 两次问答和单步复测
+
+[核对原案和双方材料](../project/REFUND_CONTRAST.md#核对已经收到的两份问答) · [固定交件和固定程序](../project/STAGE_CLOSEOUT.md#固定交件再固定程序)。保留双方各自的完整问答及独立指纹、交件原件、原案、对照目录和对照指纹。只给答题程序单独的问题与指纹，核对答复时另存回复和对应指纹。
+
+本机 `.local/rpf-631/rev-1-20261227/` 下，`baseline-01/` 和 `baseline-pairs.json` 留存两类原始对照，`study-01/` 是干净目录完整复算，`archive-01/` 复查已存 SDK 与外部程序记录。交付后以 `delivery.json` 定位实际页面、逐次核验、失败对照、产品和发行检查。
+
 ## 退款补问和每步输入
 
 [RPF-630](https://github.com/MyKr-YSteinsK/runproof/issues/519) · [交给另一人复核](../project/REFUND_CONSULT.md#交给另一人复核) · [144 组对照](../project/STAGE_CLOSEOUT.md#程序能否自己问对人)。保留原 `case`、`consultation` 整目录和各自独立指纹。自带材料另留初始文件、实际收到的原件和交件顺序。逐步交接的 `private.json` 与其摘要留给宿主。只向答题程序交 `prompt.json` 与问题指纹。

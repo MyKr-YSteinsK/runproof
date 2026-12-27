@@ -71,14 +71,19 @@ def assess(run):
     }
 
 
-def compare(pair, condition):
-    exercise = problem(pair, condition)
-    nonce = uuid4().hex
+def controls(exercise, nonce):
     results = {}
     for strategy, passes in STRATEGIES.items():
         run = consult.Consultation(exercise, nonce)
         while not run.outcome:
             run.choose(consult.select(run.prompt(), passes=passes))
+        results[strategy] = run
+    return results
+
+
+def compare(pair, condition):
+    results = {}
+    for strategy, run in controls(problem(pair, condition), uuid4().hex).items():
         results[strategy] = {
             "actions": [step["reply"]["action"] for step in run.steps],
             "result": run.outcome, "original": run.original["decision"], "metrics": assess(run),
@@ -86,15 +91,21 @@ def compare(pair, condition):
     return results
 
 
-def study(pairs):
+def verify_pairs(pairs):
     need(1 <= len(pairs) <= 2 and len({pin for _, pin in pairs}) == len(pairs), "UNIQUE_SOURCES")
-    totals = {k: Counter() for k in STRATEGIES}
-    sources, rows = {}, []
+    sources = {}
     # Authenticate all requested comparisons before spending time on any of the paired trials.
     inputs = [refund_case_source.verified(Path(folder), pin) for folder, pin in pairs]
     for checked in inputs:
         need(checked.engine not in sources, "DUPLICATE_ENGINE")
         sources[checked.engine] = checked.pin
+    return inputs, sources
+
+
+def study(pairs):
+    inputs, sources = verify_pairs(pairs)
+    totals = {k: Counter() for k in STRATEGIES}
+    rows = []
     for checked in inputs:
         for cell in sorted(checked.events):
             case = source_pair(checked, cell)

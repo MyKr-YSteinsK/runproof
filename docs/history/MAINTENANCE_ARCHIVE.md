@@ -1,5 +1,7 @@
 # RunProof 维护归档
 
+2026-12-27 · [RPF-630 让独立程序逐步补问](https://github.com/MyKr-YSteinsK/runproof/commit/14dcf09c3876237ca871ebbdb40872a67df9cf10)。三格和六格上各试 16 种条件，共 144 组。允许再问一轮多收齐 27 组，多收 18 份无关来件。[原记录](https://github.com/MyKr-YSteinsK/runproof/issues/519) · [产品检查 1,956 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52116645913/job/161151685425) · [Canonical 必需 987 项，缺 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52116645829/job/161151685537)。
+
 2026-12-27 · [RPF-629 错件后补交原件](https://github.com/MyKr-YSteinsK/runproof/commit/6ed5fa839785e662dd2b3a244ef26ba1f186adbc)。96 组中，能收齐的从 24 组增至 72 组。相同文件一次收齐也有 72 组，逐批交接还保留每次来件与原决定。[原记录](https://github.com/MyKr-YSteinsK/runproof/issues/518) · [产品检查 1,945 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52109696462/job/161129569429) · [Canonical 必需 987 项，982 项通过，5 项允许跳过，缺 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52109696446/job/161129569704)。
 
 2026-12-27 · [RPF-628 逐次选择查询](https://github.com/MyKr-YSteinsK/runproof/commit/75c508dfa3540dcddcc5e27c5c71e6b74e76606b)。22 种条件下 1,408 条有序路线的网页、外部交接和 Python 记录一致。外部规则查 44 次，未漏参考要求。[原记录](https://github.com/MyKr-YSteinsK/runproof/issues/517) · [产品检查 1,926 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52103026774/job/161108189041) · [Canonical 必需 987 项，缺 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52103026783/job/161108189488)。

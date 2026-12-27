@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 from ci import refund_consult_study, refund_relay_checks as relay
 from ci.refund_consult_checks import ConsultChecks
+from ci.refund_contrast_checks import ContrastChecks
 from ci import test_timeout_experiment as sessions
 from demo import refund_case as cli, refund_case_source as source
 from integrations.openjiuwen.inquiry import refund_case as case
@@ -29,7 +30,7 @@ def proof(folder):
             for p in folder.rglob("*") if p.is_file()}
 
 
-class RefundCaseTests(ConsultChecks, unittest.TestCase):
+class RefundCaseTests(ContrastChecks, ConsultChecks, unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         fixture = sessions.CompetitionStartupTests()
@@ -337,6 +338,9 @@ def browser_relay(folder, pin, command):
     # Restore the original fixture's scope, without running the comparison again.
     root = folder.parents[2]
     with patch.object(sessions.product_local_session, "ROOT", root / "agent"):
+        if command == "--contrast":
+            return relay.cli.main(["contrast", "--case", str(folder), pin, "--example",
+                                   "--out", str(root / "contrasted"), "--json"])
         if command == "--consult":
             return relay.cli.main(["consult", "--case", str(folder), pin, "--out", str(root / "consulted"), "--json"])
         return relay.cli.main(["practice", str(folder), pin, "--out", str(root / "handover"), "--json"])
@@ -345,7 +349,7 @@ def browser_relay(folder, pin, command):
 if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "--browser":
         browser_sample(Path(sys.argv[2]))
-    elif len(sys.argv) == 4 and sys.argv[1] in ("--relay", "--consult"):
+    elif len(sys.argv) == 4 and sys.argv[1] in ("--relay", "--consult", "--contrast"):
         raise SystemExit(browser_relay(Path(sys.argv[2]), sys.argv[3], sys.argv[1]))
     else:
         unittest.main()

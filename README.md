@@ -14,7 +14,7 @@ python -E -S -B -X utf8 -m demo.refund_case start --en
 
 Open the printed file URL and select **English**. Why was C put on hold? Try a different event log, then see how all three finance records can point to the same wrong receipt. This starts three synthetic transactions. You can also [reopen an existing run without repeating a refund](docs/project/REFUND_CASE.md#接手原场), [use openJiuwen for six cases](docs/project/REFUND_CASE.md#用-openjiuwen-跑六格) or [verify a handoff](docs/project/REFUND_CASE.md#换人复核).
 
-**Can another agent decide whom to ask without seeing the answer?** [Run a second program on the same case](docs/project/REFUND_CONSULT.md#english). It asks for the event log twice, then stops when the original state is unavailable. Download each question or replay the full exchange with ordinary Python.
+**Can another agent decide whom to ask without seeing the answer?** [Run a second program on the same case](docs/project/REFUND_CONSULT.md#english). It asks for the event log twice, then stops when the original state is unavailable. Download each question or replay the full exchange with ordinary Python. [Compare the two choices at step 2](docs/project/REFUND_CONTRAST.md#english) and ask a fresh program without showing it the earlier answers.
 
 If the next operator receives the wrong event file, [keep the original ticket, request only the missing file and recheck each delivery](docs/project/REFUND_RELAY.md). The original hold survives even when both files arrive.
 

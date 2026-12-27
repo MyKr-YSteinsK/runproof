@@ -8,6 +8,7 @@ import sys
 
 from community.openjiuwen import review_refunds as io
 from demo import prepare_openjiuwen as setup, refund_case, refund_consult, refund_relay_files as storage, verify_refunds
+from demo import refund_contrast
 from demo.refund_collection_view import RESULTS
 from integrations.openjiuwen import refund_ledger as native
 from integrations.openjiuwen.inquiry import refund_relay as relay
@@ -25,6 +26,7 @@ def parse(argv):
     parser = io.Parser(description=__doc__, allow_abbrev=False)
     modes = parser.add_subparsers(dest="command", required=True)
     refund_consult.commands(modes)
+    refund_contrast.commands(modes)
     for cmd, label in (("practice", "follow the wrong file with a matching reply from the same synthetic case"),
                        ("open", "adopt one or two verified intake receipts"),
                        ("add", "check the previous package before adding the last declared delivery"),
@@ -122,6 +124,8 @@ def prepare(args, out, original, *, exercise, create=False):
 
 
 def execute(args):
+    if args.command == "contrast":
+        return refund_contrast.execute(args)
     if args.command in refund_consult.COMMANDS:
         return refund_consult.execute(args, review_tools)
     verify = args.command == "verify"
@@ -184,6 +188,9 @@ def show(result, args):
     def say(zh, en):
         print(en if args.en else zh)
 
+    if args.command == "contrast" and result["status"] != "RELAY_STOPPED":
+        refund_contrast.show(result, say)
+        return
     if args.command in refund_consult.COMMANDS and result["status"] != "RELAY_STOPPED":
         refund_consult.show(result, say)
         return

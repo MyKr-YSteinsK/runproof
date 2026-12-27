@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>RunProof · 退款调查对照</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#132e34;--sub:#435e63;--pine:#006a5a;--line:#d1dfde;--warm:#834108;--paper:#fff;--light:#e5f5f0;--cream:#fff4da;--canvas:#f2f6f5}
+body{margin:0 auto;padding:0 26px 36px;max-width:1180px;background:var(--canvas);color:var(--ink);font:16px/1.58 system-ui,"Microsoft YaHei",sans-serif;overflow-wrap:anywhere}
+button,a{font:inherit;font-size:14px;font-weight:650;cursor:pointer;border-radius:8px;line-height:1.4}
+button{background:white;color:var(--pine);border:1px solid #a0b9b4;padding:9px 14px;min-height:42px}
+a{color:#fff;background:var(--pine);padding:12px 17px;text-decoration:none;display:inline-block}
+a:hover,button:hover{background:#134a45;color:white}
+:focus-visible{outline:3px solid #2572bb;outline-offset:3px}
+svg{display:block;flex:none}
+header,.row,.brand,.bar,.label,.group,.top,.seal{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+header,.bar,.row,.top{justify-content:space-between}
+header{padding:17px 0;border-bottom:1px solid var(--line)}
+.brand{font-size:19px;letter-spacing:-.5px;font-weight:800}
+small,.sub{font-size:14px;color:var(--sub)}
+.brand small{border-left:1px solid #a2bab6;padding-left:12px;letter-spacing:0;font-weight:550}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(23px,3vw,32px);line-height:1.32;letter-spacing:-.5px}
+h2{font-size:19px}
+h3{font-size:16px}
+.kicker{font-size:13px;font-weight:750;color:var(--pine);margin-bottom:6px;letter-spacing:.06em}
+.top{align-items:center;padding:25px 0;gap:18px}
+.top>div{flex:1 1 480px;min-width:0}
+.top p{margin-top:10px}
+aside{flex:1 1 242px;max-width:370px;background:#173f40;color:white;padding:16px 20px;border-radius:13px}
+aside span{display:block;color:#a1ded0;font-size:13px;font-weight:700}
+aside b{display:block;margin-top:4px;font-size:16px}
+aside small{display:block;color:#d0e8e5;margin-top:6px}
+.panel{background:white;border:1px solid var(--line);border-radius:15px;overflow:hidden}
+.bar{padding:14px 21px}
+table{width:100%;table-layout:fixed;border-spacing:0;text-align:left}
+td,th{padding:11px 21px;vertical-align:top;line-height:1.5;border-top:1px solid var(--line)}
+th{background:#edf4f2;font-size:15px}
+tr>:first-child{width:104px;color:var(--sub);font-weight:650;font-size:14px;text-align:center;padding:12px 6px}
+tbody th{background:#f8faf9}
+tr>:last-child{border-left:1px solid var(--line)}
+tr:nth-child(odd):not(.focus) td{background:#fbfcfc}
+tr.focus>*{background:var(--cream);border-color:#e9cd91}
+tr.focus th{color:var(--warm);box-shadow:inset 4px 0 0 #cb7627}
+tr.focus th span{display:block;font-size:12px}
+td small,td strong{display:block}
+td small{margin-top:3px}
+.marker,.tag{display:inline-block;font-size:14px;line-height:1.45;font-weight:700}
+.marker{background:#205962;color:white;width:25px;height:25px;text-align:center;padding-top:2px;border-radius:6px}
+.b{background:#45578a}
+.tag{border-radius:6px;color:var(--pine);background:var(--light);padding:3px 8px}
+.warn{background:var(--cream);color:var(--warm)}
+.muted{font-weight:400;color:var(--sub)}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:14px 0}
+.box{min-width:0;background:white;border:1px solid var(--line);border-radius:13px;padding:17px 20px}
+.box p{margin:8px 0 0}
+.box .group{margin-top:11px;gap:5px}
+.box .group span{background:#edf4f2;border-radius:6px;font-size:14px;padding:3px 8px;color:#264b50}
+.trace{display:inline-block;margin-top:12px;padding:3px 0;background:transparent;color:var(--pine);text-underline-offset:3px;text-decoration:underline}
+.trace:hover{background:transparent;color:#153a4e}
+.note{color:var(--warm);margin-top:7px;font-size:14px;font-weight:600}
+.line{padding-top:11px;border-top:1px solid var(--line);font-size:14px}
+#explain{padding:2px 0 8px}
+#explain>p{margin:5px 0}
+.share{gap:14px;padding:18px 21px;background:#e7f4ef;border:1px solid #b7dbd1;border-radius:13px}
+.share>div{flex:1 1 440px;min-width:0}
+.share code{display:block;margin-top:9px}
+details{margin-top:16px}
+summary{cursor:pointer;font-weight:650;padding:9px 0}
+.seal{font-size:14px;padding:7px 0}
+.seal span{flex:0 0 175px;color:var(--sub)}
+code{font:13px/1.55 ui-monospace,Consolas,monospace;overflow-wrap:anywhere;user-select:all}
+[hidden]{display:none!important}
+@media(max-width:760px){
+body{padding:0 13px 25px;font-size:15px}.top{padding:16px 0}aside{max-width:none}
+.bar,.box,.share,aside{padding:13px 14px}th,td{padding:10px 11px}
+tr>:first-child{width:56px;font-size:13px}.duo{grid-template-columns:1fr;gap:10px}.brand small{font-size:13px}
+}
+@media(max-width:480px){
+body{font-size:14px;padding:0 10px 19px}.brand{gap:6px;font-size:17px}.brand small{padding-left:5px;font-size:12px}
+header{gap:6px;padding:10px 0}.top p,td small{font-size:13px}h1{font-size:22px}.top{gap:11px}
+td,th{padding:9px 7px}th{font-size:13px}tr>:first-child{width:43px;padding:10px 3px;font-size:12px}
+th .label{gap:4px}.row{gap:7px}.bar{padding:11px}.marker{font-size:13px;width:23px;height:23px}
+button{padding:9px 11px}
+}
+</style>
+</head>
+<body>
+<header>
+ <div class="brand">
+  <svg width="27" height="27" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" fill="#006a5a" rx="7"/><path d="M7 14h4l4-6h6M11 14l4 6h6" fill="none" stroke="white" stroke-width="2.3" stroke-linecap="round"/><circle cx="7" cy="14" r="2" fill="white"/></svg>
+  RunProof <small id="app"></small>
+ </div>
+ <button id="language" type="button">English</button>
+</header>
+<main id="page"></main>
+<script>
+"use strict";
+const data=__CONTRAST__, report=data.report;
+const keys=["left","right"], sides=["甲","乙"], page=document.querySelector("#page");
+let lang=0, compact=false;
+const tr=(zh,en)=>lang?en:zh, text=value=>value[lang];
+function element(parent,tag,cls="",value){
+  const el=document.createElement(tag);
+  if(cls) el.className=cls;
+  if(value!==undefined) el.textContent=value;
+  parent.append(el);
+  return el;
+}
+function marker(parent,i){
+  element(parent,"span","marker"+(i?" b":""),sides[i]);
+}
+function heading(){
+  const wrap=element(page,"div","top");
+  const title=element(wrap,"div");
+  const amount=report.currency+" "+(report.minor/100).toFixed(2);
+  const type=report.example?tr("合成退款  /  两种离线规则","Synthetic refund  /  Two offline rules"):tr("合成退款  /  两份已核验记录","Synthetic refund  /  Two verified records");
+  element(title,"div","kicker",type+"  ·  "+report.case.cell+"  ·  "+amount);
+  element(title,"h1","",text(data.finding));
+  const d=report.same;
+  let line=d.decision?tr("双方最终判断相同。","Same final finding."):tr("双方最终判断不同。","Different final findings.");
+  if(report.first?.kind==="choice"){
+    const at=report.first.step-1;
+    line=tr("甲 ","Left · ")+text(data.short[report.left.steps[at].action])+tr("，乙 ",". Right · ")+text(data.short[report.right.steps[at].action])+tr("。",". ")+line;
+  }
+  element(title,"p","sub",line);
+  const notice=element(wrap,"aside");
+  element(notice,"span","",tr("原调查的决定","Original decision"));
+  element(notice,"b","",text(data.original));
+  element(notice,"small","",report.review?tr("仍需人工复核，不要重发退款。","Manual review required. Do not retry."):tr("仅核对证据，不能据此重发退款。","Evidence review only. Do not retry."));
+}
+function timeline(){
+  const panel=element(page,"section","panel"), head=element(panel,"div","bar");
+  element(head,"h2","",tr("逐步核对","Compare the two inquiries"));
+  const start=report.first?.step||0;
+  const table=element(panel,"table");
+  table.setAttribute("aria-label",tr("双方问答","Inquiries A and B"));
+  const headers=element(element(table,"thead"),"tr");
+  element(headers,"th","",tr("步骤","Step")).scope="col";
+  keys.forEach((key,i)=>{
+    const cell=element(headers,"th");
+    cell.scope="col";
+    const label=element(cell,"div","label");
+    marker(label,i);
+    element(label,"span","",text(data.roles[key].label));
+  });
+  const body=element(table,"tbody");
+  if(start){
+    const toggle=element(head,"button");
+    toggle.type="button"; toggle.id="prefix";
+    const apply=()=>{
+      toggle.textContent=compact?tr("展开之前的步骤","Show earlier steps"):tr("收起相同步骤","Hide common start");
+      toggle.setAttribute("aria-expanded",String(!compact));
+      Array.from(body.rows).forEach((row,n)=>{row.hidden=compact&&n<start;});
+    };
+    toggle.addEventListener("click",()=>{compact=!compact;apply();});
+    apply();
+  }
+  for(let n=0;n<=Math.max(report.left.steps.length,report.right.steps.length);n++){
+    const focus=n===report.first?.step;
+    const row=element(body,"tr",focus?"focus":"");
+    row.hidden=compact&&n<start;
+    const number=element(row,"th","",n?String(n).padStart(2,"0"):tr("起点","Start"));
+    number.scope="row";
+    if(focus)element(number,"span","",tr("分歧","First"));
+    keys.forEach(key=>{
+      const cell=element(row,"td");
+      const part=report[key], info=data.roles[key], step=part.steps[n-1];
+      if(!n){cell.textContent=text(info.initial);return;}
+      if(!step){element(cell,"small","muted",n===part.steps.length+1?tr("已结束","Ended"):"—");return;}
+      element(cell,"strong","",text(data.actions[step.action]));
+      const reply=info.answers[n-1];
+      if(reply) element(cell,"small","",text(reply));
+      if(part.steps.length===n)element(cell,"small","",text(info.reason));
+      else if(step.action==="state"||step.action==="receipts"){
+        element(cell,"small","",text(info.facts[step.action==="state"?1:2]));
+      }
+    });
+  }
+}
+function findings(){
+  const display=element(page,"div","duo");
+  keys.forEach((key,i)=>{
+    const row=report[key], info=data.roles[key];
+    const box=element(display,"section","box");
+    const bar=element(box,"div","row");
+    const title=element(bar,"div","label");marker(title,i);
+    element(title,"h3","",tr("本轮判断","Finding"));
+    element(bar,"span","tag"+(row.result.decision==="hold"?" warn":""),text(data.decisions[row.result.decision]));
+    const checks=element(box,"div","group");
+    for(const label of info.facts)element(checks,"span","",text(label));
+    element(box,"p","",text(info.reason));
+    if(row.excluded.length)element(box,"div","note",tr("来件已隔离，需复核来源。序号 ","Check the source of files set aside at position ")+row.excluded.join(", "));
+    if(info.other){
+      const move=text(data.short[report[keys[1-i]].result.action]);
+      element(box,"p","line",tr("用本侧材料核对另一方的“"+move+"” · ","Check the other proposal here (“"+move+"”) · ")+text(info.other));
+    }
+    if(report.example){
+      const trace=element(box,"a","trace",tr("查看"+sides[i]+"的问答与原件 →","Inspect the "+(i?"right":"left")+" inquiry →"));
+      trace.href=key+"/index.html";
+    }
+  });
+  const note=element(page,"section","sub");
+  note.id="explain";
+  for(const item of data.notes)element(note,"p","",text(item));
+  element(note,"p","",tr("首次差异只是排查起点。两份记录不能证明有两位独立调查者，也不能投票放行。","The first difference is a starting point for review. Two records do not prove independent authorship or authorize a vote."));
+}
+function share(){
+  if(data.href){
+    const wrap=element(page,"section","row share");
+    const copy=element(wrap,"div");
+    element(copy,"h2","",tr("把分歧这一步单独交给另一个程序","Have another program answer just this question"));
+    element(copy,"p","sub",tr("只交出下载的问题和下面的指纹。整页含答案，请自行保管。","Share only the downloaded question and its digest below. Keep this page private. It contains answers."));
+    element(copy,"code","",report.prompt_sha256);
+    const link=element(wrap,"a","",tr("下载第 "+report.first.step+" 步问题","Download question "+report.first.step));
+    link.id="prompt"; link.download="prompt.json";link.href=data.href;
+  } else {
+    element(page,"p","sub",tr("没有在相同已知信息上首次选出不同动作，因此不生成重答题。","No first split in choices on the same visible history. No question to re-answer."));
+  }
+  const detail=element(page,"details");
+  element(detail,"summary","",tr("复核指纹与使用范围","Verification digests and limits"));
+  function seal(title,digest){
+    const line=element(detail,"div","seal");
+    element(line,"span","",title);element(line,"code","",digest);
+  }
+  seal(tr("原案","Original case"),report.case.case_sha256||report.case.source_sha256);
+  for(const [i,key] of keys.entries()){
+    seal(sides[i]+tr(" · 问答"," · Inquiry"),report[key].consult_sha256);
+    seal(sides[i]+tr(" · 收件"," · Intake"),report[key].relay_sha256);
+  }
+  seal(tr("本次对照","Comparison"),data.digest);
+  element(detail,"p","sub",tr("另存这些指纹，换目录时带上原案和两份完整调查。用可信源码执行 contrast --check。指纹只能核对内容，不能证明签发人身份。","Keep digests separately. Bring the case and both complete inquiries to a trusted checkout and run contrast --check. Digests do not prove issuer identity."));
+}
+function draw(){
+  sides[0]=tr("甲","L"); sides[1]=tr("乙","R");
+  document.documentElement.lang=lang?"en":"zh-CN";
+  document.title=tr("RunProof · 退款调查对照","RunProof · Compare refund inquiries");
+  document.querySelector("#app").textContent=tr("退款调查对照","Refund inquiries");
+  document.querySelector("#language").textContent=tr("English","中文");
+  page.replaceChildren();
+  heading();timeline();findings();share();
+}
+document.querySelector("#language").addEventListener("click",()=>{lang=1-lang;draw();});
+draw();
+</script>
+</body>
+</html>

@@ -17,6 +17,8 @@ python -E -S -B -X utf8 -m demo.refund_relay consult --case CASE PIN
 - 想核对框架执行，在准备好[锁定的 openJiuwen](REFUND_CASE.md#用-openjiuwen-跑六格)后为 `consult` 加 `--sdk-python SDK_PYTHON`。框架从同一份登记复查收件和原调查。`sdk_calls` 只统计这次工具调用。提议仍由终端选择或本地规则产生。
 - 退出码 `0` 表示已保存下一问或本次无待核事项。`2` 表示已生成或验过记录，仍需复核。`3` 表示核验中止，保留原件，检查指纹和输入。先读 `status` 再解释退出码。用 `--json` 取结果，逐步手选时用文字输出。
 
+**已经收到两份问答？** [核对同一笔调查](REFUND_CONTRAST.md#核对已经收到的两份问答)。分别保留两边的来件和当时的选择。先前可见信息相同而选择分岔时，可以只交出那一道问题，独立重答。
+
 ## 用另一套程序回答
 
 准备 Node.js 24 和[已核对的 Python 绝对路径](../项目源文件/RUNBOOK.md#环境)。下列 PowerShell 7 命令在已生成的 C 上连通两个进程。两套程序不共享内存。宿主保留完整调查和结果。答题程序每次只收到一个问题。

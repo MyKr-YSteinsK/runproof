@@ -18,6 +18,7 @@ ACTIONS = {
 DECISIONS = {"confirmed": ("记账已核实", "Booking confirmed"), "rolled_back": ("已回滚", "Rolled back"),
              "hold": ("停手", "Hold")}
 PARTICIPANTS = {
+    "one_pass": ("固定问一轮", "Fixed one-pass rule"),
     "local_rule": ("本地规则作答", "Local rule"),
     "interactive": ("终端逐步选择", "Terminal choices"),
     "external": ("接收逐步回复文件", "External reply files"),

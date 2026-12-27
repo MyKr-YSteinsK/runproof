@@ -5,9 +5,18 @@ import { pathToFileURL } from "node:url";
 import { checkRefundRelay } from "./refund_relay_browser.mjs";
 import { checkRefundConsult } from "./refund_consult_browser.mjs";
 
-export async function checkRefundCase(t, { scratch, tab, until, runPython, runRelay }) {
+// Either test can run first. Share only the immutable input location and independent case digest.
+// The browser harness retains its scratch directory. Every consumer rechecks the original files.
+let sample;
+export function refundCaseFixture({ scratch, runPython }) {
+  sample ??= Object.freeze(runPython(0, "-m", "ci.test_refund_case", "--browser", join(scratch, "同一笔 交接")));
+  return sample;
+}
+
+export async function checkRefundCase(t, context) {
+  const { tab, until, runRelay } = context;
   const { page, evaluate, events, visit, click, download } = tab;
-  const entry = runPython(0, "-m", "ci.test_refund_case", "--browser", join(scratch, "同一笔 交接"));
+  const entry = refundCaseFixture(context);
   const report = JSON.parse(await readFile(join(entry.folder, "case.json"), "utf8"));
   assert.equal(entry.cell, "C-follow");
   assert.equal(entry.engine, "reference");

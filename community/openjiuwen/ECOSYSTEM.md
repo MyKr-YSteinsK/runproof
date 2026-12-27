@@ -4,6 +4,8 @@
 
 ## openJiuwen 在哪里参与
 
+[只重答分歧那一步](../../docs/project/REFUND_CONTRAST.md#只交出分歧那一问)。复核方把一份已经过 openJiuwen 工具核对的调查，分别与连续问答和逐文件作答比对。相同过程不因换了编号而产生分歧。另在固定材料、改变策略时，从 225 次不同选择中取出 11 种可见输入。独立程序只读题目，不接收旧建议。交换两边重新问，动作一致。[实测与边界](../../docs/project/STAGE_CLOSEOUT.md#只重答当时可见的那一问)。沿用原有工具和答题端，未新增平台资产。
+
 [独立程序补问](../../docs/project/REFUND_CONSULT.md)可在两次错误或延迟交件间自己选择动作。[两个程序连用的入口](examples/refund_consult_pair.mjs)只把当步问题发给答题端。答题端的[问答模块](examples/refund_consult.mjs)与[读回规则](examples/inquiry_turn.mjs)不依赖 RunProof 服务。六笔样例由 openJiuwen 实调收件和原调查工具，普通 Python 能逐步复算。[输入边界与实际结果](../../docs/project/STAGE_CLOSEOUT.md#框架工具与交接复算)。这些示例随源码提供，沿用已有插件，未新增上架项。
 
 [接手一笔退款](../../docs/project/REFUND_RELAY.md)可直接使用证据交接插件与[保管人命令](EVIDENCE_REPLY.md)。同一工单先收到其他请求的事件文件，再按登记取件。六种同名顺序下都能补齐，另两组缺件或拒交时均保留缺口。[对照与实际调用](../../docs/project/STAGE_CLOSEOUT.md#收错原件后接着查)区分了本机保管、SDK 收件和完整调查。这里复用既有插件，不增加上架件数。
