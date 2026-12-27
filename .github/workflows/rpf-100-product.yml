@@ -33,7 +33,6 @@ permissions:
 jobs:
   product:
     runs-on: ubuntu-latest
-    # Full checkout, Python, browser and archived verification took 11m49s before refund relays.
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -53,8 +52,20 @@ jobs:
         run: >-
           python -I -S -m compileall -q --invalidation-mode checked-hash
           runtime/runproof_runtime integrations/config_center integrations/openjiuwen integrations/jiuwenswarm
-      - run: >-
-          python -B -m unittest -v ci.test_control_plane_client_transport runtime.tests.test_control_plane_client
+      - name: Check pinned community plugins and combined decisions
+        run: |
+          python -I -S -B -X utf8 community/openjiuwen/verify.py --plugins
+          python -I -S -B -X utf8 community/openjiuwen/test_handover.py -v
+          python -I -S -B -X utf8 community/openjiuwen/test_joint_check.py -v
+      - run: node --test ci/test_rpf113_competition_server.mjs
+      - run: npm ci
+      - run: npm test
+      - run: npm run build -- --outDir .local/rpf-100-product/ci-build
+      - name: Verify saved investigation handoff in the browser
+        # The built site is read-only. Browser profiles and Python fixtures use separate temp directories.
+        run: >-
+          python -I -S -B ci/run_product_checks.py
+          ci.test_control_plane_client_transport runtime.tests.test_control_plane_client
           runtime.tests.test_durable_worker ci.test_agent_registration ci.test_public_docs
           integrations.jiuwenswarm.tests.test_saved_request
           ci.test_pydantic_evidence_review ci.test_saved_review_batch ci.test_investigate_series
@@ -75,22 +86,6 @@ jobs:
           ci.test_refund_case ci.test_evidence_desk ci.test_evidence_reply
           ci.test_shift ci.test_shift_review ci.test_shift_cli ci.test_shift_web
           ci.test_shift_matrix ci.test_shift_roster ci.test_shift_followup ci.test_shift_continuity ci.test_shift_split ci.test_shift_resume
-      - name: Check pinned community plugins and combined decisions
-        run: |
-          python -I -S -B -X utf8 community/openjiuwen/verify.py --plugins
-          python -I -S -B -X utf8 community/openjiuwen/test_handover.py -v
-          python -I -S -B -X utf8 community/openjiuwen/test_joint_check.py -v
-      - run: node --test ci/test_rpf113_competition_server.mjs
-      - run: npm ci
-      - run: npm test
-      - run: npm run build -- --outDir .local/rpf-100-product/ci-build
-      - name: Verify saved investigation handoff in the browser
-        run: |
-          RPF209_BROWSER="$(command -v google-chrome)"
-          RPF209_PYTHON="$(command -v python)"
-          RPF209_PWSH="$(command -v pwsh)"
-          export RPF209_BROWSER RPF209_PYTHON RPF209_PWSH
-          node --test ci/test_rpf209_evidence_handoff.mjs
       - run: python -B ci/verify-public-docs.py
       - run: python -B runtime/verify-reviewed-artifacts.py
       - run: python -B demo/verify-golden-demo.py --root . --json
