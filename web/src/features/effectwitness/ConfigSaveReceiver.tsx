@@ -9,7 +9,7 @@ import { isDifferenceReport } from "./reviewSelection";
 import { configSaveFingerprint as fingerprint } from "./configSaveHandoff";
 import { folderCommand, readExtension, readFile, readReceipt, type Receipt } from "./configReceipt";
 import { ConfigTerminalCommand } from "./ConfigTerminalCommand";
-import { configVerifierOrigin, verifyConfigBody } from "./configVerifier";
+import { configVerifierOrigin, verifyConfigSettings } from "./configVerifier";
 
 type Label = (zh: string, en: string) => string;
 
@@ -75,7 +75,7 @@ export function ConfigSaveReceiver({ label, explain }: { label: Label; explain: 
         append: extra && { bytes: extra.encoded, sha256: addition?.pin },
       } });
       if (body.length > 90_000) return setError(explain("SERIES_TOO_LARGE"));
-      const reply = await verifyConfigBody(body, signal);
+      const { reply, settings } = await verifyConfigSettings(body, signal);
       if (addition && reply?.status === "REJECTED") return setError(explain(reply.reason));
       if (reply?.status === "REJECTED") return setError(label(
         "原件与记录未能相互印证。暂停写入，核对说明、记录和对应材料。",
@@ -84,6 +84,8 @@ export function ConfigSaveReceiver({ label, explain }: { label: Label; explain: 
         ? await readExtension(reply, inputs, pins.record, pins.handoff, addition.pin)
         : readReceipt(reply, inputs, pins.record, pins.handoff);
       signal.throwIfAborted();
+      const displayed = checked.extension ?? checked.review;
+      if (displayed) displayed.settings = settings;
       const updated = checked.extension?.file;
       const archive = checked.review && reviewArchive(inputs, pins,
         updated && extra ? { record: updated, snapshot: extra } : undefined);

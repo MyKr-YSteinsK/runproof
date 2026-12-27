@@ -13,7 +13,7 @@ from integrations.jiuwenswarm.saved_files import read_saved_file
 from .save_evidence import (
     MAX_ARTIFACT_BYTES, _check_file_sha256, _parse_file, _pinned_bytes,
     EXIT, InvalidEvidence, Once, ReadbackChecks, SUMMARY, _pinned, _read_bytes, _read_original_handoff,
-    _snapshot, inspect_save, recheck_handoff_details,
+    _snapshot, inspect_save, recheck_handoff_details, settings_text, snapshot_settings,
 )
 from .save_handoff import parse_handoff, verified_handoff
 
@@ -41,7 +41,7 @@ def _read_follow_up(intent, path, pin, read_bytes):
         return {"status": "REJECTED", "reason": str(error)}, None
 
 
-def review(note, intent_path, snapshot_path, follow_ups, *, read_bytes=_read_bytes):
+def review(note, intent_path, snapshot_path, follow_ups, *, read_bytes=_read_bytes, settings=None):
     """Slot zero is the handoff. Input order is supplied, never inferred from file dates."""
     if not 1 <= len(follow_ups) <= MAX_FOLLOW_UPS:
         raise InvalidEvidence("INVALID_FOLLOW_UP_COUNT")
@@ -50,7 +50,7 @@ def review(note, intent_path, snapshot_path, follow_ups, *, read_bytes=_read_byt
     if checked is None:
         raise InvalidEvidence(original["reason"])
 
-    rows, seen, checks = [], {}, ReadbackChecks()
+    rows, seen, checks, captures = [], {}, ReadbackChecks(), []
     issues = checks.issues
     for slot in range(len(follow_ups) + 1):
         if slot:
@@ -74,14 +74,19 @@ def review(note, intent_path, snapshot_path, follow_ups, *, read_bytes=_read_byt
             seen[pin] = slot
 
         row.update(checks.observe(slot, result, snapshot))
+        if settings is not None:
+            captures.append(snapshot_settings(intent, result, snapshot))
 
+    # Keep explanations out of the v1 record. Never use the last row to hide earlier conflicts.
+    if settings is not None and not issues:
+        settings.extend(captures)
     return {"schema": SCHEMA, "requestNumber": note["requestNumber"], "intentSha256": note["intentSha256"],
             "beforeVersion": note["beforeVersion"], "rows": rows, "issues": issues,
             "status": "NEEDS_REVIEW" if issues else rows[-1]["status"],
             "reason": issues[0]["reason"] if issues else rows[-1]["reason"]}
 
 
-def _summary(result, locale):
+def _summary(result, locale, settings=()):
     zh = locale == "zh-CN"
     def show(message):
         print(message, file=sys.stderr)
@@ -97,6 +102,8 @@ def _summary(result, locale):
         if "duplicateOf" in row:
             same = (" · 字节相同 #" if zh else " · Identical to #") + str(row["duplicateOf"])
         show(f"#{slot} {title} · {row['status']} · {row['reason']} · {versions}{same}")
+        if settings and settings[slot]:
+            show("  " + settings_text(settings[slot], row, locale))
     for item in result["issues"]:
         reason = item["reason"]
         message = MESSAGES.get(reason, (reason, reason))[0 if zh else 1]
@@ -193,7 +200,7 @@ def _match_files(wanted, positions, problems, *, indexed):
     return {"matched": matched, "missing": missing, "unexpected": sorted(problems, key=lambda p: p["position"])}
 
 
-def receive(record_pin, handoff_pin, files, *, read_bytes=read_saved_file, append=None):
+def receive(record_pin, handoff_pin, files, *, read_bytes=read_saved_file, append=None, settings=None):
     """Resolve an unordered selection from two trusted pins, then replay the strict verifier."""
     _check_file_sha256(record_pin)
     _check_file_sha256(handoff_pin)
@@ -233,12 +240,15 @@ def receive(record_pin, handoff_pin, files, *, read_bytes=read_saved_file, appen
         return sources[pin]
 
     pairs = [(item["sha256"], item["sha256"]) for item in wanted if item["role"] == "followUp"]
-    result = review(note, note["intentSha256"], note["snapshotSha256"], pairs, read_bytes=retained)
+    captures = [] if settings is not None and append is None else None
+    result = review(note, note["intentSha256"], note["snapshotSha256"], pairs, read_bytes=retained, settings=captures)
     if any("snapshotSha256" not in row for row in result["rows"]) or _canonical(result) != _canonical(claimed):
         raise InvalidEvidence("RECORD_RECOMPUTATION_MISMATCH")
     matched = result | {"recordAction": "MATCHED", "recordSha256": record_pin,
                         "handoffSha256": handoff_pin, **matches}
     if append is None:
+        if captures:
+            settings.extend(captures)
         return matched
 
     # Only a fully reconstructed record may be extended. Replay the very same
@@ -250,7 +260,8 @@ def receive(record_pin, handoff_pin, files, *, read_bytes=read_saved_file, appen
         sources[pin] = _pinned_bytes(path, pin, read_bytes=read_bytes)
     except OSError as error:
         raise InvalidEvidence("READBACK_UNAVAILABLE") from error
-    updated = review(note, note["intentSha256"], note["snapshotSha256"], [*pairs, (pin, pin)], read_bytes=retained)
+    updated = review(note, note["intentSha256"], note["snapshotSha256"], [*pairs, (pin, pin)], read_bytes=retained,
+                     settings=settings)
     last = updated["rows"][-1]
     if "snapshotSha256" not in last:
         raise InvalidEvidence(last["reason"])
@@ -280,12 +291,12 @@ def _inventory(folder):
         raise InvalidEvidence("INVALID_RECEIVE_FOLDER") from error
 
 
-def receive_folder(record_pin, handoff_pin, folder, *, append=None):
+def receive_folder(record_pin, handoff_pin, folder, *, append=None, settings=None):
     _check_file_sha256(record_pin)
     _check_file_sha256(handoff_pin)
     entries = _inventory(folder)
     paths = sorted(entries, key=lambda p: p.name)
-    result = receive(record_pin, handoff_pin, paths, append=append)
+    result = receive(record_pin, handoff_pin, paths, append=append, settings=settings)
     if entries != _inventory(folder):
         raise InvalidEvidence("RECEIVE_FOLDER_CHANGED")
     for item in result.get("unexpected", []):
@@ -445,12 +456,12 @@ def _file_summary(result, locale, *, paths=()):
         print("材料不符，暂停写入。" if zh else "Evidence mismatch. Pause writes.", file=sys.stderr)
 
 
-def _receive_args(args):
+def _receive_args(args, settings=None):
     append = (Path(args.append_snapshot[0]), args.append_snapshot[1].lower()) if args.append_snapshot else None
     if args.folder:
-        result = receive_folder(*args.receive, args.folder, append=append)
+        result = receive_folder(*args.receive, args.folder, append=append, settings=settings)
     else:
-        result = receive(*args.receive, args.files or [], append=append)
+        result = receive(*args.receive, args.files or [], append=append, settings=settings)
     if result["recordAction"] == "EXTENDED" and args.save_as:
         try:
             if args.folder and args.save_as.parent.samefile(args.folder):
@@ -507,13 +518,15 @@ def main(argv=None):
             parser.error("--receive takes the original evidence through --files or --folder")
     elif args.folder or args.files or not (args.intent and args.handoff and args.handoff_sha256 and args.follow_up):
         parser.error("supply intent, --handoff, --handoff-sha256 and --follow-up, or use --receive")
+    settings = [] if args.summary else None
     try:
         if args.receive:
-            result = _receive_args(args)
+            result = _receive_args(args, settings)
         else:
             claimed = _read_record(args.check_record) if args.check_record else None
             note = _read_original_handoff(args)
-            result = review(note, args.intent, args.snapshot, [(Path(p), pin.lower()) for p, pin in args.follow_up])
+            result = review(note, args.intent, args.snapshot, [(Path(p), pin.lower()) for p, pin in args.follow_up],
+                            settings=settings)
             result = _exchange(result, args, claimed)
         if args.summary:
             if args.receive and result["recordAction"] == "INCOMPLETE":
@@ -522,9 +535,9 @@ def main(argv=None):
                 previous = result["previous"]
                 title = "追加前 → 追加后" if args.summary == "zh-CN" else "Before → after"
                 print(f"{title} · {previous['status']} → {result['status']}", file=sys.stderr)
-                _summary(result["record"], args.summary)
+                _summary(result["record"], args.summary, settings)
             else:
-                _summary(result, args.summary)
+                _summary(result, args.summary, settings)
             if "recordAction" in result:
                 print(result["recordAction"], result.get("recordSha256", ""), file=sys.stderr)
     except OSError:

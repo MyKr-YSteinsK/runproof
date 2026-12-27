@@ -1,5 +1,7 @@
 import { downloadEvidence } from "./evidenceDownload";
 import { evidenceSha256 } from "./productLocalApi";
+import { ConfigSettings } from "./ConfigSettings";
+import type { SettingsMatch } from "./configVerifier";
 import { configSaveFingerprint as fingerprint, configSaveRequestNumber, readConfigSaveVerdict,
   type ConfigSaveHandoff, type ConfigSaveVerdict } from "./configSaveHandoff";
 
@@ -17,6 +19,7 @@ type Review = {
 };
 export type FollowUpResult = {
   kind: "series"; record: Review; file?: { bytes: ArrayBuffer; sha256: string };
+  settings?: SettingsMatch[];
 };
 
 export const statusNames = new Map<string, [string, string]>([
@@ -85,7 +88,7 @@ export async function prepareFollowUps(value: unknown, note: ConfigSaveHandoff, 
   return result;
 }
 
-export function FollowUpResults({ result: { record, file }, label, explain, previous }: {
+export function FollowUpResults({ result: { record, file, settings }, label, explain, previous }: {
   result: FollowUpResult; label: Label; explain: (reason: string) => string; previous?: FollowUpResult;
 }) {
   const status = (value: string) => label(...statusNames.get(value)!);
@@ -111,7 +114,8 @@ export function FollowUpResults({ result: { record, file }, label, explain, prev
           : row.change === "HIGHER" ? label("版本更高", "Higher version") : label("版本更低", "Lower version")}
           {label("，对照", " vs ")}#{row.comparedTo}</>}
       </p>}
-      {row.duplicateOf !== undefined && <p>{label("文件逐字节相同，见", "Identical file to ")}#{row.duplicateOf}</p>}
+      {row.duplicateOf !== undefined ? <p>{label("文件逐字节相同，见", "Identical file to ")}#{row.duplicateOf}</p>
+        : <ConfigSettings match={settings?.[row.slot]} result={row} label={label} />}
     </div>)}
     {file ? <div className="ca-handoff-file"><ReviewDownload file={file} label={label} /></div>
       : <p>{label("先更换未通过核验的补件，再下载记录。", "Replace the rejected files before downloading the record.")}</p>}

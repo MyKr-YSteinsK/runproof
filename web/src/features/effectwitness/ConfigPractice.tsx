@@ -3,6 +3,7 @@ import { ReviewComparison } from "./ConfigReviewDiff";
 import { CopyVerificationCommand } from "./CopyVerificationCommand";
 import { configVerifierOrigin } from "./configVerifier";
 import { loadConfigExercise, type ConfigExercise } from "./configExercise";
+import { ConfigVersionPractice } from "./ConfigVersionPractice";
 import "./configPractice.css";
 
 type Label = (zh: string, en: string) => string;
@@ -20,6 +21,19 @@ function Terminal({ label }: { label: Label }) {
 }
 
 export default function ConfigPractice({ label, explain }: { label: Label; explain: (reason: string) => string }) {
+  const [version, select] = useState(false);
+  return <>
+    <div className="cp-switch" role="group" aria-label={label("选择练习", "Choose an exercise")}>
+      <button type="button" aria-pressed={!version} onClick={() => select(false)}>
+        {label("核对两组材料", "Compare two sets")}</button>
+      <button type="button" aria-pressed={version} onClick={() => select(true)}>
+        {label("查第 3 版", "Check version 3")}</button>
+    </div>
+    {version ? <ConfigVersionPractice label={label} /> : <ComparisonPractice label={label} explain={explain} />}
+  </>;
+}
+
+function ComparisonPractice({ label, explain }: { label: Label; explain: (reason: string) => string }) {
   const [sample, setSample] = useState<ConfigExercise | null>();
   const [answer, choose] = useState<Answer>();
   const [result, setResult] = useState<Result>();

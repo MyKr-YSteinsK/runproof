@@ -101,12 +101,12 @@ function gateway(route, method, token, body, port) {
   });
 }
 
-function offlineVerifier(python, cwd, moduleName, maxBuffer) {
+function offlineVerifier(python, cwd, moduleName, maxBuffer, options = []) {
   if (!path.isAbsolute(python)) throw Error("ABSOLUTE_PYTHON_REQUIRED");
   return (body, signal) => new Promise((resolve, reject) => {
     const env = Object.fromEntries(["SystemRoot", "WINDIR", "TEMP", "TMP", "PATH", "LANG"].flatMap(key =>
       process.env[key] ? [[key, process.env[key]]] : []));
-    const child = execFile(python, ["-E", "-S", "-B", "-X", "utf8", "-m", moduleName],
+    const child = execFile(python, ["-E", "-S", "-B", "-X", "utf8", "-m", moduleName, ...options],
       { cwd, env, encoding: "buffer", maxBuffer, timeout: 7500, signal, windowsHide: true },
       (error, stdout) => error ? reject(error) : resolve(stdout));
     child.stdin.on("error", () => {}); // Process failure is reported by execFile.
@@ -115,7 +115,10 @@ function offlineVerifier(python, cwd, moduleName, maxBuffer) {
 }
 
 function configSaveVerifier(python, cwd) {
-  return offlineVerifier(python, cwd, "integrations.config_center.web_verify", 16 * 1024);
+  const name = "integrations.config_center.web_verify";
+  const verify = offlineVerifier(python, cwd, name, 16 * 1024);
+  const explain = offlineVerifier(python, cwd, name, 16 * 1024, ["--settings"]);
+  return (body, signal, settings) => (settings ? explain : verify)(body, signal);
 }
 
 function inquiryVerifier(python, cwd) {
@@ -174,7 +177,8 @@ function createServer(site, token, verifyConfigSave, configuredPort = process.en
           res.once("close", abortVerification);
           activeVerifications++;
           try {
-            const bytes = await verify(body, controller.signal);
+            const settings = configSave && single(req, "x-runproof-settings") === "v1";
+            const bytes = await verify(body, controller.signal, settings);
             if (!res.destroyed) reply(res, 200, bytes, { "Content-Type": "application/json" });
           } finally {
             activeVerifications--;

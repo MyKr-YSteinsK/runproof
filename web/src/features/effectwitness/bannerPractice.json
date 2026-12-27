@@ -1,0 +1,44 @@
+{
+  "intent": {
+    "schema": "rpf-config-save-intent-v1",
+    "target": {
+      "id": "62506250625062506250625062506250",
+      "sourceCommit": "0000000000000000000000000000000000000000",
+      "jarSha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "operation": {
+      "app": "shop",
+      "env": "practice",
+      "key": "banner",
+      "kind": "CONFIG_UPSERT",
+      "number": "BANNER-62506250625062506250625062506250",
+      "intentSha256": "c7e84317e061fe522a8416e1c2690c51870bf30cf8203e9c27d3345ba5a18ba8"
+    },
+    "before": {
+      "version": 1,
+      "settingsSha256": "d61aba8ff687068083eeb1f3f28c80929191de47e5b8bfe387795e0e206f5efb"
+    },
+    "desired": {
+      "version": 2,
+      "settingsSha256": "243f6183a0af21df68c80abd760d6648361786df3dab28a00798e2a6ad2d617e"
+    }
+  },
+  "later": {
+    "keep": [
+      "green",
+      "sale"
+    ],
+    "note": [
+      "green",
+      "extended"
+    ],
+    "value": [
+      "red",
+      "sale"
+    ],
+    "restore": [
+      "blue",
+      "regular"
+    ]
+  }
+}

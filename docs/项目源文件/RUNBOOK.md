@@ -2913,6 +2913,10 @@ RPF-131 预检、RPF-132 验证和发送前读回，以及上面的 RPF-134 验�
 
 ### 第一次复核配置保存
 
+**从一笔新保存开始**　在当前可信源码根运行 `python -E -S -B -X utf8 -m demo.config_save_case start`。这是内存 SQLite 合成练习。原请求保存第 2 版，同事换回旧内容后版本升到 3。再加 `--after keep --receipt missing` 试缺回执，退出 2 表示要停手。已有 `case/` 时只执行上次打印的 `verify` 命令。[复核原场与 openJiuwen 入口](../project/CONFIG_SAVE_CASE.md)
+
+**只核对文件**　当前源码工作台的「用样本练习」有两个选项。「查第 3 版」可改动颜色、说明和原回执是否可用。[下载并另行复算](../project/CONFIG_SAVE_CASE.md#从工作台交给同事)。默认选中的「核对两组材料」按下文练习。
+
 **网页练习**　按[启动说明](#本地-reference-agent)运行本机服务。打开 `http://127.0.0.1:4187/effectwitness/workbench?view=config&mode=practice`，也可在证据工作台依次选「核对 ConfigCenter 保存」「用样本练习」。不需要任何文件或会话。先看 A、B 的第 2 份快照，选自己的处置，再点「重算两组原件」。只有点下按钮后，浏览器才会把内置样本依次交给本机核验器。个人选择不会发出。
 
 看第 1 行的采集版本和指纹。A 的版本 1 记录回滚，B 的版本 2 与第 2 份完全相同。B 重复引用同一个文件，不能当成两次独立证明。展开「查看首次差异，下载两组原件和报告」可保存 ZIP。把它解压到新的 `.local/check-save`，确认该目录直接包含 `A/`、`B/` 和 `difference.json`，只执行下方的 `--verify`。不要在已有目录执行 `--run`。

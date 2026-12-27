@@ -14,6 +14,10 @@ python -E -S -B -X utf8 -m demo.refund_case start --en
 
 Open the printed file URL and select **English**. Why was C put on hold? Try a different event log, then see how all three finance records can point to the same wrong receipt. This starts three synthetic transactions. You can also [reopen an existing run without repeating a refund](docs/project/REFUND_CASE.md#接手原场), [use openJiuwen for six cases](docs/project/REFUND_CASE.md#用-openjiuwen-跑六格) or [verify a handoff](docs/project/REFUND_CASE.md#换人复核).
 
+## The banner turned blue again. Did the save fail?
+
+Run `python -E -S -B -X utf8 -m demo.config_save_case start --en`. The first save timed out. A colleague later restored the old banner. Now try `--after keep --receipt missing`. The banner is green, yet the evidence cannot confirm the first save. [Check the two observations and hand off the files](docs/project/CONFIG_SAVE_CASE.md#english). Each exercise uses in-memory SQLite and the ConfigCenter evidence format.
+
 ## More checks
 
 1. [Run the timeout cases](docs/project/COMPETITION_REHEARSAL.md#从源码复现). In case C, why did the agent have to stop even though a receipt turned up later? You can also [run three synthetic transactions with Python alone](docs/项目源文件/RUNBOOK.md#三分钟离线演练).

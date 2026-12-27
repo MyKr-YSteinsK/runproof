@@ -9,7 +9,8 @@ import { ConfigSaveReceiver } from "./ConfigSaveReceiver";
 import { SupplementFinder } from "./SupplementFinder";
 import { FollowUpResults, prepareFollowUps, ReviewDownload, type FollowUpResult } from "./ConfigFollowUps";
 import { evidenceSha256 } from "./productLocalApi";
-import { configVerifierOrigin, verifyConfigBody } from "./configVerifier";
+import { configVerifierOrigin, verifyConfigSettings, type SettingsMatch } from "./configVerifier";
+import { ConfigSettings } from "./ConfigSettings";
 import "./competition-agent.css";
 
 const ConfigPractice = lazy(() => import("./ConfigPractice"));
@@ -17,7 +18,7 @@ const maxFileBytes = 32 * 1024;
 type Label = (zh: string, en: string) => string;
 type Rejected = { status: "REJECTED"; reason: string; file: "intent" | "snapshot" | null };
 type Result = ConfigSaveVerdict | Rejected;
-type Checked = { result: Result; snapshotSha256: string | null };
+type Checked = { result: Result; snapshotSha256: string | null; settings?: SettingsMatch };
 type ResultCheck = { kind: "result"; original: Checked; extra?: Checked | "unavailable"; pair?: FollowUpResult;
   intentSha256: string; handoffMismatch: boolean };
 type Check = { kind: "checking" } | { kind: "error"; reason: string; slot?: number } | ResultCheck | FollowUpResult;
@@ -95,7 +96,9 @@ function resultHandoff(checked: Checked, intentSha256: string): ConfigSaveHandof
   return { ...result, intentSha256, snapshotSha256 };
 }
 
-function ResultEvidence({ result, label, title }: { result: Result; label: Label; title?: string }) {
+function ResultEvidence({ result, settings, label, title }: {
+  result: Result; settings?: SettingsMatch; label: Label; title?: string;
+}) {
   const explanation = reasons.get(result.reason);
   const unknownVersion = label("未核实", "Unverified");
   return <div className="ca-effect">
@@ -113,6 +116,7 @@ function ResultEvidence({ result, label, title }: { result: Result; label: Label
           <dd>{result.originalVersion ?? (result.status === "CONFIRMED_ROLLED_BACK" ? label("未产生", "None") : unknownVersion)}</dd></div>
         <div><dt>{label("快照采集时版本", "Version at snapshot time")}</dt><dd>{result.currentVersion ?? unknownVersion}</dd></div>
       </dl>
+      <ConfigSettings match={settings} result={result} label={label} />
     </>}
   </div>;
 }
@@ -282,8 +286,8 @@ function CheckOriginals({ label, explain }: { label: Label; explain: (reason: st
       async function checkFiles(file?: Awaited<ReturnType<typeof upload>>): Promise<Checked> {
         signal.throwIfAborted();
         const body = { requestNumber: number, intent: originalIntent, snapshot: file };
-        const reply = await verifyConfigBody(JSON.stringify(body), signal);
-        return { result: readResult(reply, number), snapshotSha256: file?.sha256 ?? null };
+        const { reply, settings } = await verifyConfigSettings(JSON.stringify(body), signal);
+        return { result: readResult(reply, number), snapshotSha256: file?.sha256 ?? null, settings: settings[0] };
       }
 
       async function reviewFiles(note: ConfigSaveHandoff) {
@@ -293,12 +297,12 @@ function CheckOriginals({ label, explain }: { label: Label; explain: (reason: st
         });
         signal.throwIfAborted();
         if (new TextEncoder().encode(body).length > 90_000) { reject("SERIES_TOO_LARGE"); return; }
-        const reply = await verifyConfigBody(body, signal);
+        const { reply, settings } = await verifyConfigSettings(body, signal);
         if (reply?.status === "REJECTED" && reasons.has(reply.reason)) {
           if (!signal.aborted) reject(reply.reason);
           return;
         }
-        return prepareFollowUps(reply, note, series.map(item => item.pin));
+        return { ...await prepareFollowUps(reply, note, series.map(item => item.pin)), settings };
       }
       if (handoff && series.length > 1) {
         const prepared = await reviewFiles(handoff);
@@ -319,7 +323,7 @@ function CheckOriginals({ label, explain }: { label: Label; explain: (reason: st
             const result = row.snapshotSha256 === undefined
               ? readResult({ status: "REJECTED", file: "snapshot", reason: row.reason }, number)
               : readResult({ ...row, requestNumber: number, beforeVersion: rechecked.beforeVersion }, number);
-            verified.extra = { result, snapshotSha256: extraSha };
+            verified.extra = { result, snapshotSha256: extraSha, settings: pair.settings[1] };
             if (row.snapshotSha256 !== undefined) verified.pair = pair;
           } else {
             verified.extra = await checkFiles(await upload(extra, extraSha));
@@ -437,8 +441,10 @@ function CheckOriginals({ label, explain }: { label: Label; explain: (reason: st
           role={comparison ? "group" : undefined}
           aria-label={comparison ? label("交接与补件的核验对照", "Handoff and additional evidence comparison") : undefined}>
           <ResultEvidence result={checked.original.result} label={label}
+            settings={conflict || handoffMismatch || supplementFailed ? null : checked.original.settings}
             title={handoff ? label("交接材料复核", "Handoff recheck") : undefined} />
-          {extra && !sameSnapshot && <ResultEvidence result={extra.result} label={label} title={label("补充快照核验", "Additional snapshot check")} />}
+          {extra && !sameSnapshot && <ResultEvidence result={extra.result} settings={conflict ? null : extra.settings}
+            label={label} title={label("补充快照核验", "Additional snapshot check")} />}
         </div>}
         {sameSnapshot && <p>{label("补充文件与已核对的原快照逐字节相同。",
           "The additional file matches the verified original snapshot byte for byte.")}</p>}

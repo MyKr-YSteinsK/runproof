@@ -48,6 +48,12 @@ function storedZip(members: Member[]) {
   return new Blob([...bodies, ...directory, end.buffer], { type: "application/zip" });
 }
 
+export function practiceArchive(intent: ArrayBuffer, snapshot: ArrayBuffer, handoff: PinnedFile) {
+  const members = [{ path: "intent.json", bytes: intent }, { path: "snapshot.json", bytes: snapshot },
+    { path: "handoff.txt", bytes: handoff.bytes }];
+  return { zip: storedZip(members), name: "config-practice-" + handoff.sha256.slice(0, 16) + ".zip" };
+}
+
 // The verifier has already checked these buffers. Rebuild the inventory from
 // its inputs, never the preview, file names or another read of the disk.
 function originals(files: PinnedFile[], pins: ReviewPins, prefix = "") {

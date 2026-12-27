@@ -190,6 +190,55 @@ def inspect_save(intent, snapshot=None):
     return _result("NEEDS_REVIEW", "ORIGINAL_RECEIPT_MISSING", intent, snapshot)
 
 
+def snapshot_settings(intent, result, snapshot):
+    """Compare the joint value/description digest only after inspect_save bound this readback.
+
+    This describes one capture. It cannot settle a missing receipt or name the field that changed.
+    """
+    if (result["reason"] not in {"ORIGINAL_RECEIPT_AND_HISTORY_MATCH", "OBSERVED_ROLLBACK_AND_UNCHANGED_STATE",
+                                "ORIGINAL_RECEIPT_MISSING"}
+            or not snapshot or not snapshot["current"] or snapshot["target"] != intent["target"]
+            or snapshot["operation"] != intent["operation"]):
+        return None
+    current = snapshot["current"]
+    if result["reason"] == "ORIGINAL_RECEIPT_MISSING":
+        # A missing receipt remains unresolved. Don't offer even a descriptive match
+        # for a capture that disagrees with known states at the same version.
+        start, history = intent["before"], snapshot["originalHistory"]
+        if current["version"] <= start["version"] and current != start:
+            return None
+        if history and (history != intent["desired"] or not snapshot["historyCount"]
+                        or not snapshot["namespaceRevision"] or current["version"] < history["version"]
+                        or (current["version"] == history["version"] and current != history)):
+            return None
+    observed = current["settingsSha256"]
+    target = observed == intent["desired"]["settingsSha256"]
+    before = observed == intent["before"]["settingsSha256"]
+    if target:
+        return "BOTH" if before else "TARGET"
+    return "BEFORE" if before else "NEITHER"
+
+
+def settings_text(match, result, locale):
+    if match is None:
+        return ""
+    zh = locale == "zh-CN"
+    note = {
+        "BOTH": ("与目标和保存前都一致，单看内容分不出是否保存。", "Matches both the target and the starting state. Contents alone cannot prove a save."),
+        "TARGET": ("与保存目标一致。", "Matches the save target."),
+        "BEFORE": ("与保存前一致，与目标不同。这一点本身不能证明回滚。",
+                   "Matches the starting state and differs from the target. This alone cannot prove a rollback."),
+        "NEITHER": ("与目标和保存前都不同。可能只改了说明。", "Differs from both the target and the starting state. Only the description might have changed."),
+    }[match][0 if zh else 1]
+    saved = result.get("originalVersion")
+    if saved is not None and result["currentVersion"] != saved:
+        note += ("版本已更高，中间的变化需查历史。" if zh else
+                 " The version is higher. Check history for intervening changes.")
+    if result["reason"] == "ORIGINAL_RECEIPT_MISSING":
+        note += "缺原回执，仍不能确认保存。" if zh else " Without the original receipt the save remains unconfirmed."
+    return ("采集时的配置值和说明合起来看，" if zh else "Value and description at capture · ") + note
+
+
 def _check_file_sha256(expected):
     if not _matches(expected, HEX + "{64}"):
         raise InvalidEvidence("INVALID_FILE_SHA256")
@@ -253,9 +302,12 @@ def _read_original_handoff(args):
         raise InvalidEvidence(str(error)) from error
 
 
-def recheck_handoff(note, intent_path, snapshot_path, *, read_bytes=_read_bytes):
+def recheck_handoff(note, intent_path, snapshot_path, *, read_bytes=_read_bytes, settings=None):
     """Recompute a parsed handoff and retain the pinned intent for supplementary evidence."""
-    return recheck_handoff_details(note, intent_path, snapshot_path, read_bytes=read_bytes)[:3]
+    result, checked, intent, snapshot = recheck_handoff_details(note, intent_path, snapshot_path, read_bytes=read_bytes)
+    if settings is not None and checked is not None:
+        settings.append(snapshot_settings(intent, result, snapshot))
+    return result, checked, intent
 
 
 def recheck_handoff_details(note, intent_path, snapshot_path, *, read_bytes=_read_bytes):
@@ -350,6 +402,8 @@ def _verify_files(args, investigate):
         note = _read_original_handoff(args)
         original, original_note, intent, snapshot = recheck_handoff_details(note, args.intent, args.snapshot)
         context = {"before": intent["before"]["version"], "claimed": note["beforeVersion"]}
+        if original_note is not None:
+            context["settings"] = [snapshot_settings(intent, original, snapshot)]
         if original_note is None or args.additional_snapshot is None:
             return original, original_note, context
         additional, additional_note, extra = recheck_additional_details(
@@ -360,6 +414,10 @@ def _verify_files(args, investigate):
         if (comparison["status"] != additional["status"]
                 or comparison["reason"] != additional["reason"]):
             additional_note = None
+        if additional_note is None or comparison["reason"] in SAVE_CONFLICTS:
+            context.pop("settings", None)
+        else:
+            context["settings"].append(snapshot_settings(intent, additional, extra))
         return comparison, additional_note, context
 
     intent = _intent(_pinned(args.intent, args.intent_sha256))
@@ -367,13 +425,14 @@ def _verify_files(args, investigate):
         if len(args.request) != 1:
             raise InvalidEvidence("INVALID_REQUEST_NUMBER")
         _check_request(intent, args.request[0])
-    original, verified_sha, _ = _inspect_file(intent, args.snapshot, args.snapshot_sha256)
+    original, verified_sha, snapshot = _inspect_file(intent, args.snapshot, args.snapshot_sha256)
     record = (verified_handoff(original, intent["before"]["version"], args.intent_sha256, verified_sha)
               if investigate and args.print_handoff else None)
-    return original, record, {"before": intent["before"]["version"]}
+    return original, record, {"before": intent["before"]["version"],
+                              "settings": [snapshot_settings(intent, original, snapshot)]}
 
 
-def _summarize(result, locale, *, before=None, claimed=None):
+def _summarize(result, locale, *, before=None, claimed=None, settings=()):
     zh = locale == "zh-CN"
     messages = SUMMARY[locale]
     reason = result["reason"]
@@ -398,12 +457,14 @@ def _summarize(result, locale, *, before=None, claimed=None):
     print((f"原请求 {request} · 保存前版本 {before}" if zh else
            f"Original request {request} · Version before save {before}"), file=sys.stderr)
 
-    def show(heading, evidence):
+    def show(heading, evidence, slot=0):
         saved = evidence.get("originalVersion") or "—"
         observed = evidence.get("currentVersion") or "—"
         versions = (f"原请求保存版本 {saved}，快照采集时版本 {observed}" if zh
                     else f"Version saved by request {saved}, version at snapshot time {observed}")
         print(f"{heading} · {evidence['status']} · {evidence['reason']} · {versions}", file=sys.stderr)
+        if settings and settings[slot]:
+            print(settings_text(settings[slot], evidence, locale), file=sys.stderr)
 
     heading = "原件复核" if zh else "Original recheck"
     if reason == "HANDOFF_RESULT_MISMATCH":
@@ -415,7 +476,7 @@ def _summarize(result, locale, *, before=None, claimed=None):
         print(("补充文件与已核对的原快照逐字节相同。" if zh else
                "The additional file matches the verified original snapshot byte for byte."), file=sys.stderr)
     elif "additional" in result:
-        show("补充快照" if zh else "Additional snapshot", result["additional"])
+        show("补充快照" if zh else "Additional snapshot", result["additional"], 1)
 
 
 def _print_handoff(record):

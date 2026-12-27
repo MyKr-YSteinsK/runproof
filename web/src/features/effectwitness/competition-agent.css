@@ -137,6 +137,10 @@
 .ca-effect{margin-bottom:9px;border-top:1px solid #bfd4d7;padding-top:8px}
 .ca-effect dl{display:flex;flex-wrap:wrap;gap:6px 18px;margin:4px 0 8px}
 .ca-effect dd{margin:0;font-weight:650}
+.ca-settings{margin:8px 0;padding:10px 12px;border-left:3px solid #39717b;background:#f1f7f8;color:#163f47;overflow-wrap:anywhere}
+.ca-settings p{margin:4px 0;line-height:1.5}
+.ca-settings p:first-child{margin-top:0;font-size:.88em;letter-spacing:.01em}
+.ca-settings strong{display:block;line-height:1.45}
 .ca-handoff-file{margin:10px 0}
 .ca-handoff-file label,.ca-handoff-file input{display:block}
 .ca-handoff-file input{max-width:100%;margin:5px 0 8px}

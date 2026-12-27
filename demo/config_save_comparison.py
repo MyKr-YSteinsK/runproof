@@ -7,7 +7,9 @@ from pathlib import Path
 import re
 import sys
 
-from integrations.config_center.save_evidence import InvalidEvidence, SUMMARY, _pinned, _pinned_bytes, recheck_handoff
+from integrations.config_center.save_evidence import (
+    InvalidEvidence, SUMMARY, _pinned, _pinned_bytes, recheck_handoff, settings_text,
+)
 from integrations.config_center.save_handoff import read_pinned_handoff
 from runtime.runproof_runtime.effectwitness.policy_evaluation import _plain
 from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical, digest
@@ -48,7 +50,7 @@ def _attachments(folder, case, pin, issues):
     return files
 
 
-def _verify_case(folder, case, handoff_sha256, files=None):
+def _verify_case(folder, case, handoff_sha256, files=None, settings=None):
     def read(path, maximum):
         return _read(path, maximum) if files is None else files[path]
 
@@ -56,7 +58,7 @@ def _verify_case(folder, case, handoff_sha256, files=None):
     snapshot = folder / "snapshot.json"
     present = os.path.lexists(snapshot) if files is None else snapshot in files
     result, checked, intent = recheck_handoff(
-        note, folder / "intent.json", snapshot if present else None, read_bytes=read,
+        note, folder / "intent.json", snapshot if present else None, read_bytes=read, settings=settings,
     )
     if checked is None:
         raise InvalidEvidence(result["reason"])
@@ -95,7 +97,7 @@ def _overlaps(intents):
     return pairs
 
 
-def verify_folder(folder, expected_index, *, diagnose=False):
+def verify_folder(folder, expected_index, *, diagnose=False, settings=None):
     try:
         folder = Path(os.path.abspath(folder))
         if folder == LOCAL or not folder.is_relative_to(LOCAL):
@@ -120,10 +122,10 @@ def verify_folder(folder, expected_index, *, diagnose=False):
             captured[case] = _attachments(folder / case, case, pins[case], issues)
         if issues:
             return {"status": "REJECTED", "reason": "COMPARISON_INPUTS", "file_issues": issues}
-    rows, intents = [], {}
+    rows, intents, captures = [], {}, []
     for case in CASES:
         try:
-            row, intent = _verify_case(folder / case, case, pins[case], captured.get(case))
+            row, intent = _verify_case(folder / case, case, pins[case], captured.get(case), captures)
         except (ValueError, OSError, RecursionError) as error:
             return _rejected(error, case)
         rows.append(row)
@@ -133,6 +135,8 @@ def verify_folder(folder, expected_index, *, diagnose=False):
     result = {"status": "CONFIGCENTER_COMPARISON_CHECKED", "comparison_sha256": expected_index, "cases": rows}
     if diagnose:
         result["same_target_version"] = _overlaps(intents)
+    if settings is not None:
+        settings.extend(captures)
     return result
 
 
@@ -164,11 +168,14 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if len(args.expect_index_sha256) != 1:
         parser.error("--expect-index-sha256 cannot be repeated")
-    result = verify_folder(args.folder, args.expect_index_sha256[0], diagnose=args.diagnose)
+    settings = []
+    result = verify_folder(args.folder, args.expect_index_sha256[0], diagnose=args.diagnose, settings=settings)
     if args.summary and result["status"] == "CONFIGCENTER_COMPARISON_CHECKED":
         messages = SUMMARY[args.summary]
-        for row in result["cases"]:
+        for row, match in zip(result["cases"], settings, strict=True):
             print(f"{row['requestNumber']} · {messages[row['status']]}", file=sys.stderr)
+            if match:
+                print(settings_text(match, row, args.summary), file=sys.stderr)
     if args.summary and args.diagnose:
         print_diagnostics(result, args.summary)
     print(canonical(result).decode())

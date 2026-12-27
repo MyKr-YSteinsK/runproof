@@ -1,5 +1,7 @@
 # RunProof 维护归档
 
+2026-12-27 · [RPF-624 保管人按单补件](https://github.com/MyKr-YSteinsK/runproof/commit/8df0752430ef34121c8928b6ece35db69f7b1795)。96 组中按单选件未夹带或漏选。24 组迟到件有 10 组接收、14 组拒收。[复核与保全](https://github.com/MyKr-YSteinsK/runproof/issues/513) · [产品检查 1,815 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52079698118/job/161037853635) · [Canonical 必需 987 项，缺 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52079698036/job/161035782536)。两套检查均为原提交第二次运行，首轮分别超时和遇到 Maven Central 限流。
+
 2026-12-27 · [RPF-623 其他项目的原件交接](https://github.com/MyKr-YSteinsK/runproof/commit/31f50d955a917703dcdd0b0ba42f92ee2870f9f0)。144 组原件核对，按需调工具 276 次，固定全查 432 次，答案相同。[复核与保全](https://github.com/MyKr-YSteinsK/runproof/issues/512) · [产品检查 1,795 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52075689510/job/161020434097) · [Canonical 必需 987 项，缺 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52075689515/job/161020434361)。
 
 2026-12-27 · [RPF-622 同一笔退款的完整交接](https://github.com/MyKr-YSteinsK/runproof/commit/81e2cf40c6c1fa320f51f1599f86334df382fb39)。15 格共 2,042 个文件在另一目录复算一致。桌面浏览器串行轮换 31 次，另逐格核对 186 次下载。[复核与保全](https://github.com/MyKr-YSteinsK/runproof/issues/511) · [产品检查 1,776 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52070961666/job/161005457712) · [Canonical 必需 987 项，缺 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52070961665/job/161005457897)。

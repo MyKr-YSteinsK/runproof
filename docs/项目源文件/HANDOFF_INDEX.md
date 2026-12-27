@@ -2,6 +2,12 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 一笔保存和后来的版本
+
+[RPF-625](https://github.com/MyKr-YSteinsK/runproof/issues/514) · [第一次运行与换人复算](../project/CONFIG_SAVE_CASE.md) · [八组对照](../project/STAGE_CLOSEOUT.md#原请求和第-3-版)。保留完整 `case/` 和独立取得的 `case.json` 指纹。网页另用三件合成原件及 `handoff.txt` 指纹。两种练习不能互换。
+
+本机 `.local/rpf-625/rev-1-20261227/` 下，`baseline-01/` 固定原输出和 19 例输入。历史来源为 RPF-259 已登记的 RPF-256 至 258 原件，另两组来自 RPF-298 的 `acceptance.json`。`comparison-01/` 和 `replay-01/` 核对两组及新旧解释。`isolated-01/` 保存干净源码的八例与两套 Python 复核，`native-01/` 保存四场 SDK 调查。`edge-02/` 记录实际下载、换人载入、错件和窄屏。`delivery.json` 汇总命令日志、主线检出、制品和保全。
+
 ## 其他项目的原件和补件单
 
 [RPF-624](https://github.com/MyKr-YSteinsK/runproof/issues/513) · [保管人核对](../../community/openjiuwen/EVIDENCE_REPLY.md) · [96 组选件与 24 组到件顺序](../project/STAGE_CLOSEOUT.md#保管人按单补件)。另存各张请求、对应的 `issued[].reference`、上批原件及核对目录、回件目录与各自的 `reply_sha256`。只凭最终报告无法追溯按哪张单交付。候选清单与本地复核结果留给保管人。

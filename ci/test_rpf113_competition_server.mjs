@@ -204,7 +204,9 @@ test("the proxy uses the configured loopback gateway port", async t => {
 
 test("the ConfigCenter proof route uses its own bounded local verifier", async t => {
   const calls = [];
-  const server = serverModule.createServer(new Map(), "a".repeat(64), async body => {
+  const settings = [];
+  const server = serverModule.createServer(new Map(), "a".repeat(64), async (body, signal, explain) => {
+    settings.push(explain);
     calls.push(body);
     return Buffer.from('{"status":"NEEDS_REVIEW"}');
   });
@@ -227,6 +229,10 @@ test("the ConfigCenter proof route uses its own bounded local verifier", async t
   assert.equal(accepted.status, 200);
   assert.equal(accepted.headers["cache-control"], "no-store");
   assert.deepEqual(calls, [bytes]);
+  assert.equal((await post(bytes, { "X-RunProof-Settings": "v1" })).status, 200);
+  assert.equal((await post(bytes, { "X-RunProof-Settings": "unsupported" })).status, 200);
+  assert.deepEqual(settings, [false, true, false]);
+  assert.deepEqual(calls, [bytes, bytes, bytes]);
 });
 
 test("the proxy rejects an oversized body and forwards a complete body at the limit", async t => {

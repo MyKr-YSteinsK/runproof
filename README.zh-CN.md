@@ -14,6 +14,10 @@ python -E -S -B -X utf8 -m demo.refund_case start
 
 打开终端给出的本地地址。先看 **C 格为什么必须停手**，再换一份同名事件文件，查出三份财务记录一起用错了谁的回执。这会新建三笔合成退款。已有原场可以直接[接手、换格或换人复核](docs/project/REFUND_CASE.md#接手原场)。想看控制器拦下两次错误提议，可以[用 openJiuwen 跑六格](docs/project/REFUND_CASE.md#用-openjiuwen-跑六格)。
 
+## 横幅又变蓝了，刚才保存失败了吗
+
+运行 `python -E -S -B -X utf8 -m demo.config_save_case start`。保存绿色横幅时超时，同事后来又换回蓝色。再加 `--after keep --receipt missing` 试一次。横幅是绿色，为什么反而要停手？[核对这次保存和后来的内容](docs/project/CONFIG_SAVE_CASE.md)。练习使用内存 SQLite 和 ConfigCenter 的证据格式，无需连接业务系统。
+
 ## 从问题找工具
 
 1. [跑一次超时](docs/project/COMPETITION_REHEARSAL.md#从源码复现)。试第 C 格。为什么后来能查到退款，当时却必须停止？只装了 Python 也能[运行三笔合成业务](docs/项目源文件/RUNBOOK.md#三分钟离线演练)。

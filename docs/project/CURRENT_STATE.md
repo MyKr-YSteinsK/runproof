@@ -1,12 +1,14 @@
 # RunProof 当前状态
 
-[第一次运行](REFUND_CASE.md) · [阶段报告](STAGE_CLOSEOUT.md) · [RPF-624 交付检查](https://github.com/MyKr-YSteinsK/runproof/issues/513) · [下一阶段](UPGRADE_ROADMAP.md#接下来优先解决什么)
+[第一次运行](REFUND_CASE.md) · [换个场景查配置](CONFIG_SAVE_CASE.md) · [阶段报告](STAGE_CLOSEOUT.md) · [RPF-625 交付检查](https://github.com/MyKr-YSteinsK/runproof/issues/514) · [下一阶段](UPGRADE_ROADMAP.md#接下来优先解决什么)
 
 **退款超时后，接班人能从同一笔请求一直查到财务原行。** 在可信源码根目录用普通 Python 执行 `python -E -S -B -X utf8 -m demo.refund_case start`。已有三格或六格则[接手原场](REFUND_CASE.md#接手原场)，不会再退款。第 C 格当时无法查账，即使后来有回执，仍保留停手决定。
 
 [三场合成实验的 15 格](STAGE_CLOSEOUT.md#从同一场超时查到原行)全部换目录复算。10 格可核对回执，5 格已回滚，没有虚构流水。openJiuwen 六格拦下两次配置提议，退款重试 0。桌面浏览器连续轮换半小时，31 次换人练习均能核对、保存和重置。另对 15 份调查逐格核对 186 次离线下载。
 
 ## 当前能做什么
+
+**原请求保存过，横幅也可能已变回原样。** `python -E -S -B -X utf8 -m demo.config_save_case start` 生成合成配置保存。另试 `--after keep --receipt missing`，内容符合目标仍需停手。[八组对照](STAGE_CLOSEOUT.md#原请求和第-3-版)分别改变后续内容与回执。终端和网页共用同一核验器。历史 ConfigCenter 材料只读复核，不代表线上现状。
 
 其他项目也能用[证据交接插件](../../community/openjiuwen/EVIDENCE_HANDOVER.md)核对原件。保管人可[凭单张请求挑件](../../community/openjiuwen/EVIDENCE_REPLY.md)，无需取得整份调查。按单接收时重复交件不占批次，迟到的回执仍能补回。[96 组选件对照](STAGE_CLOSEOUT.md#保管人按单补件)中，按名字和按单都选了 64 件，前者有 30 组夹带错件，后者为零。
 
@@ -42,4 +44,4 @@
 
 ## 当前风险与下一阶段
 
-下一步从已有受控保存的配置原件，检查接班人能否分清当时提交、后来被覆盖和无法确认。不凭最后的配置值推断某一次保存的效果。语言模型在补问中的增益、真人首次体验和外部采用情况仍需实证。RPF-74 的历史反例保留。[验证办法与边界](UPGRADE_ROADMAP.md#接下来优先解决什么)
+下一步用两个角色检验缺件补查。发起方和保管人分别拿到哪些材料，补交什么才能改变处置，哪些情况仍必须停手。语言模型在补问中的增益、真人首次体验和外部采用情况仍需实证。RPF-74 的历史反例保留。[验证办法与边界](UPGRADE_ROADMAP.md#接下来优先解决什么)

@@ -30,7 +30,33 @@
 .cp-exercise .cp-evidence { margin: 12px 0; padding: 10px; }
 .cp-evidence > summary { font-weight: 650; }
 .cp-terminal { font-size: 14px; }
+.cp-switch { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 14px; }
+.cp-switch button { border: 1px solid #91b3b6; color: #244759; background: white; border-radius: 7px; min-height: 41px; padding: 7px 12px; }
+.cp-switch button[aria-pressed="true"] { color: #fff; background: #164954; border-color: #164954; }
+.cp-banner { margin: 10px 0; display: grid; gap: 15px; min-width: 0; }
+.cp-banner h2, .cp-banner h3, .cp-banner p, .cp-banner .cp-check { margin: 0; }
+.cp-banner h2 { margin: 7px 0; }
+.cp-banner-state { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px; margin: 0; }
+.cp-banner-state div { border: 1px solid #d1e1e4; border-radius: 6px; padding: 9px; background: #f6fafb; overflow-wrap: anywhere; }
+.cp-banner-state dt { color: #345765; font-size: 13px; }
+.cp-banner-state dd { margin: 5px 0 0; font-weight: 650; }
+.cp-banner-state small { display: block; font-size: 12px; font-weight: 500; }
+.cp-banner-state dd::before { display: inline-block; width: .75em; height: .75em; border-radius: 50%; margin-right: .35em; content: ""; background: #338068; }
+.cp-banner-state .blue::before { background: #3576bc; }
+.cp-banner-state .red::before { background: #c84c3d; }
+.cp-banner .ca-settings { margin: 9px 0; }
+.cp-banner .ca-settings p { margin: 4px 0; }
+.cp-banner-result { border-top: 1px solid #b5c8cf; padding-top: 12px; min-width: 0; }
+.cp-banner-result p { line-height: 1.5; margin: 6px 0; }
+.cp-banner-result pre { overflow-wrap: anywhere; white-space: pre-wrap; user-select: all;
+  margin: 6px 0 10px; font: 14px/1.5 ui-monospace, Consolas, monospace; }
+.cp-banner-result button { min-height: 40px; }
+.cp-banner-result .cp-stop { color: #743915; }
 @media (max-width: 560px) {
+  .cp-banner-state { grid-template-columns: 1fr; }
+  .cp-banner-state div { display: grid; grid-template-columns: minmax(0, 40%) minmax(0, 1fr); align-items: center; gap: 5px; }
+  .cp-banner-state dd { margin: 0; }
+  .cp-banner-state small { display: inline; margin-left: .45em; }
   .cp-pair th, .cp-pair td { font-size: 13px; }
   .cp-pair td code { font-size: 10px; }
   .cp-pair .cp-hidden { font-size: 12px; }
