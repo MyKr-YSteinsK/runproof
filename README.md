@@ -18,6 +18,8 @@ Open the printed file URL and select **English**. Why was C put on hold? Try a d
 
 Run `python -E -S -B -X utf8 -m demo.config_save_case start --en`. The first save timed out. A colleague later restored the old banner. Now try `--after keep --receipt missing`. The banner is green, yet the evidence cannot confirm the first save. [Check the two observations and hand off the files](docs/project/CONFIG_SAVE_CASE.md#english). Each exercise uses in-memory SQLite and the ConfigCenter evidence format. Use `--after keep --separate-receipt` to [recover the receipt](docs/project/CONFIG_SAVE_CASE.md#english) without repeating the save.
 
+**Five files arrived for four saves.** Run `python -E -S -B -X utf8 -m demo.config_inbox practice --en`. [Compare the first delivery with the second](docs/project/CONFIG_INBOX.md#english). See why two requests must stay on hold even when every registered file has arrived. Exit code 2 is expected.
+
 ## More checks
 
 1. [Run the timeout cases](docs/project/COMPETITION_REHEARSAL.md#从源码复现). In case C, why did the agent have to stop even though a receipt turned up later? You can also [run three synthetic transactions with Python alone](docs/项目源文件/RUNBOOK.md#三分钟离线演练).

@@ -16,7 +16,9 @@ python -E -S -B -X utf8 -m demo.refund_case start
 
 ## 横幅又变蓝了，刚才保存失败了吗
 
-运行 `python -E -S -B -X utf8 -m demo.config_save_case start`。保存绿色横幅时超时，同事后来又换回蓝色。再加 `--after keep --receipt missing` 试一次。横幅是绿色，为什么反而要停手？[核对这次保存和后来的内容](docs/project/CONFIG_SAVE_CASE.md)。练习使用内存 SQLite 和 ConfigCenter 的证据格式，无需连接业务系统。 想把回执补回来，把两项参数换成 `--after keep --separate-receipt`，[接手原工单](docs/project/CONFIG_SAVE_CASE.md#接手缺回执的工单)，不用再点保存。
+运行 `python -E -S -B -X utf8 -m demo.config_save_case start`。保存绿色横幅时超时，同事后来又换回蓝色。再加 `--after keep --receipt missing` 试一次。横幅是绿色，为什么反而要停手？[核对这次保存和后来的内容](docs/project/CONFIG_SAVE_CASE.md)。练习使用内存 SQLite 和 ConfigCenter 的证据格式，无需连接业务系统。想把回执补回来，把两项参数换成 `--after keep --separate-receipt`，[接手原工单](docs/project/CONFIG_SAVE_CASE.md#接手缺回执的工单)，不用再点保存。
+
+**四笔保存，来了五份同名文件。** 运行 `python -E -S -B -X utf8 -m demo.config_inbox practice`。[比较首批和补件后](docs/project/CONFIG_INBOX.md)，为什么登记的文件全到了，仍有两笔必须停手？练习预期退出 2。
 
 ## 从问题找工具
 

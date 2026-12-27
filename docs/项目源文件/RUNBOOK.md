@@ -2917,6 +2917,8 @@ RPF-131 预检、RPF-132 验证和发送前读回，以及上面的 RPF-134 验�
 
 **接收补件**　在新练习中用 `start --after keep --separate-receipt` 代替 `start`。先退出 2，再执行打印的 `receive` 和带 `--ticket` 的复核命令。保留 `case/`、`custodian/snapshot.json`、新工单和分别取得的指纹。补查不再发起保存。[网页和终端接手办法](../project/CONFIG_SAVE_CASE.md#接手缺回执的工单) · [多次采集的命令行参数](../project/INVESTIGATION.md#对接已有证据)。
 
+**多笔一起核对**　`python -E -S -B -X utf8 -m demo.config_inbox practice` 建立四个隔离的内存例子。两批来件只触发两笔新调查。练习和打印的 `verify` 复算都应退出 2。核对 02 的两份来件和 03 的两次判断，再试[按权限分头选件](../project/CONFIG_INBOX.md#自己选两笔并调换来件顺序)。
+
 **只核对文件**　当前源码工作台的「用样本练习」有两个选项。「查第 3 版」可改动颜色、说明和原回执是否可用。[下载并另行复算](../project/CONFIG_SAVE_CASE.md#从工作台交给同事)。默认选中的「核对两组材料」按下文练习。
 
 **网页练习**　按[启动说明](#本地-reference-agent)运行本机服务。打开 `http://127.0.0.1:4187/effectwitness/workbench?view=config&mode=practice`，也可在证据工作台依次选「核对 ConfigCenter 保存」「用样本练习」。不需要任何文件或会话。先看 A、B 的第 2 份快照，选自己的处置，再点「重算两组原件」。只有点下按钮后，浏览器才会把内置样本依次交给本机核验器。个人选择不会发出。

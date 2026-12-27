@@ -2,6 +2,12 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 四笔配置混收
+
+[RPF-627](https://github.com/MyKr-YSteinsK/runproof/issues/516) · [重新操作](../project/CONFIG_INBOX.md) · [两批对照](../project/STAGE_CLOSEOUT.md#四笔请求和五份来件)。练习交接 `received` 整目录和另行核对的报告指纹。自己选件时保留原场清单、保管人登记、两批原始字节及接续工单，按照原来件顺序复核。
+
+本机 `.local/rpf-627/rev-1-20261227/` 下，`baseline-01/` 留存单笔对照，`matrix-01/` 是 24 种顺序、两批及异常对照，`cross-02/` 是四组 SDK 执行与另一解释器复算，`sdk-04/` 是独立练习，`guest-01/` 是七文件工具，`edge-04/` 记录窄屏和实际下载。`isolated-01/` 复核暂存源码和操作命令。`delivery.json` 登记本机验证、实际检出、同次制品和保全。
+
 ## 补查配置回执
 
 [RPF-626](https://github.com/MyKr-YSteinsK/runproof/issues/515) · [收件与独立复核](../project/CONFIG_SAVE_CASE.md#接手缺回执的工单) · [原件对照](../project/STAGE_CLOSEOUT.md#补到回执后还要查什么)。保留十份原场文件、保管人另交的快照与新工单。分别核对原场清单、补件和新工单的独立指纹。工单里的采集摘要不足以比较同一版本的内容。

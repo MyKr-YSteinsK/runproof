@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>RunProof · 配置保存交接</title>
+<style>
+:root{color-scheme:light;--ink:#182f34;--sub:#516971;--line:#d4dfdf;--teal:#006554;--amber:#893e08;--paper:#f4f6f4}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 "Segoe UI","Microsoft YaHei",sans-serif;overflow-wrap:anywhere}
+button{cursor:pointer;color:inherit;border:none;border-radius:7px;background:transparent;font:inherit;line-height:1.4}
+button:focus-visible,summary:focus-visible{outline:3px solid #1674b6;outline-offset:3px}
+button:disabled{cursor:wait;opacity:.6}
+header{background:white;border-bottom:1px solid var(--line)}
+.wrap,main{max-width:1180px;width:calc(100% - 88px);margin:auto}
+.wrap,.head,.controls,.badges,.timeline,.queueTitle,.actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.wrap,.head,.controls,.queueTitle{justify-content:space-between}
+.wrap{padding:14px 0}
+.brand{display:flex;gap:11px;align-items:center;font-size:19px;letter-spacing:-.3px}
+.brand span{border-left:1px solid var(--line);padding-left:15px;margin-left:3px;font-size:14px;letter-spacing:0;color:var(--sub)}
+.language,.action{background:white;border:1px solid #a1b8b6;padding:9px 15px;font-weight:600;font-size:14px}
+.language:hover,.action:hover{background:#eef7f3}
+main{padding:34px 0 42px}
+h1,h2,h3,p,ol{margin:0}
+h1{font-size:clamp(26px,3.15vw,39px);line-height:1.3;letter-spacing:-.025em}
+h2{font-size:19px;line-height:1.4}
+h3{font-size:16px}
+.head p,.muted,small,footer,summary+p{color:var(--sub)}
+.head p{margin-top:8px;max-width:800px}
+.controls{margin:24px 0 15px}
+.timeline{background:#e3e9e6;border:1px solid #dae3df;border-radius:10px;padding:4px;gap:1px}
+.timeline button{font-size:15px;font-weight:650;padding:8px 19px;flex:auto}
+.timeline button[aria-pressed=true]{color:white;background:var(--ink)}
+.engine{display:flex;align-items:center;gap:7px;font-size:14px;color:var(--sub);text-wrap:pretty}
+.engine:before{content:"";width:7px;height:7px;background:var(--teal);border-radius:50%}
+.totals{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-radius:14px;background:#16383c;color:#fff;padding:19px 0 20px}
+.stat{padding:0 26px;border-left:1px solid #466062}
+.stat:first-child{border:0}
+.stat span{font-size:14px;color:#d8e9ea}
+.stat strong{display:block;font:650 33px/1.25 "Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+.stat:nth-child(3) strong{color:#8ce6be}
+.stat:nth-child(4) strong{color:#ffd096}
+#takeaway{padding:12px 2px 16px;font-weight:550;font-size:15px}
+.grid{display:grid;grid-template-columns:minmax(0,41fr) minmax(0,59fr);gap:18px;align-items:start}
+.panel{border:1px solid var(--line);border-radius:14px;background:white;min-width:0}
+.queueTitle{padding:16px 18px 14px}
+.queueTitle button{display:flex;align-items:center;gap:6px;padding:6px;font-size:14px;font-weight:550}
+.queueTitle button:before{content:"";display:block;width:13px;height:13px;border:1px solid #638887;border-radius:4px}
+.queueTitle button[aria-pressed=true]:before{background:var(--teal);box-shadow:inset 0 0 0 2px white}
+.row{display:grid;width:100%;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;text-align:left;border-radius:0;border-top:1px solid #dfe8e7;gap:13px;padding:16px 17px}
+.row:last-child{border-radius:0 0 13px 13px}
+.row[aria-pressed=true]{background:#e5f3ef;box-shadow:inset 4px 0 var(--teal)}
+.row:hover{background:#f0f7f6}
+.row strong,.row small{display:block}
+.row small{margin-top:4px;font:13px/1.4 Consolas,monospace}
+.num{font:600 14px/1.2 Consolas,monospace;color:#527070}
+.tag{display:inline-block;background:#fff1de;color:var(--amber);font-size:13px;font-weight:650;padding:4px 9px;border-radius:6px}
+.tag.done{background:#d9f4e7;color:#035847}
+.detail{padding:21px 24px}
+.title{font-size:23px;margin:12px 0 8px}
+.note{font-size:15px;line-height:1.65}
+.notice{background:#fff5e7;color:#773b0b;padding:10px 13px;margin:12px 0;border-radius:8px;font-size:14px}
+.detail .notice:first-child{margin-top:0}
+.row .warning{display:block;color:var(--amber);font-weight:650;font-size:14px;margin-top:5px}
+.comparison{margin-top:8px;display:grid;gap:5px}
+.comparison span{font-size:14px;display:block;background:#f0f6f5;padding:7px 11px;border-radius:6px}
+.comparison .conflict{background:#fff5e7;color:#773b0b;font-weight:600}
+code{font:13px/1.45 Consolas,monospace;overflow-wrap:anywhere}
+.detail ol{list-style:none;margin:18px 0}
+.detail li{position:relative;margin-left:6px;padding:0 0 16px 22px;border-left:1px solid #bad0cd}
+.detail li:last-child{border-color:transparent;padding-bottom:0}
+.detail li:before{content:"";width:9px;height:9px;display:block;position:absolute;background:white;border:2px solid #547d7c;left:-7px;top:6px;border-radius:50%}
+.detail li p{color:var(--sub);font-size:14px;margin-top:4px}
+.detail li:last-child:before{background:#ca7119;border-color:#ca7119}
+.detail .positive li:last-child:before{background:var(--teal);border-color:var(--teal)}
+details{margin:14px 0;border-top:1px solid var(--line);padding-top:12px}
+summary{cursor:pointer;color:var(--teal);font-size:15px;font-weight:650}
+details p{font-size:14px;margin-top:9px}
+details code{display:block;padding:6px 0}
+#path{margin-top:18px;padding:18px 22px}
+#path summary{font-size:16px}
+#path ol{padding-left:22px;margin-top:10px}
+#path li{padding:3px 0}
+footer{margin-top:19px;font-size:14px}
+footer p{max-width:950px;margin-top:10px}
+footer code{display:block;margin-top:7px}
+.primary{color:white;background:var(--teal);border-color:var(--teal)}
+.primary:hover{background:#00463e}
+#failure{color:var(--amber);padding:18px}
+.empty{padding:20px;color:var(--sub)}
+[hidden]{display:none!important}
+@media(max-width:850px){
+  .wrap,main{width:calc(100% - 40px)}
+  .grid{grid-template-columns:minmax(0,1fr)}
+  .row{padding:13px 17px}
+  .stat{padding:0 17px}
+}
+@media(max-width:600px){
+  .wrap,main{width:calc(100% - 28px)}
+  main{padding-top:20px}
+  .wrap{padding:10px 0}
+  .brand span{display:none}
+  .controls{margin-top:15px;gap:9px}
+  .timeline{width:100%}
+  .engine{font-size:13px}
+  .timeline button{font-size:14px;padding:8px 9px}
+  .totals{grid-template-columns:repeat(2,minmax(0,1fr));padding:5px 0}
+  .stat{padding:10px 15px}
+  .stat strong{font-size:26px}
+  .stat:nth-child(3){border-left:none}
+  .stat span{font-size:13px}
+  .queueTitle,.detail,#path{padding:15px}
+  .queueTitle{padding-top:8px;padding-bottom:8px}
+  .row{padding:12px 13px;gap:9px}
+  .row strong{font-size:15px}
+  .detail{scroll-margin-top:12px}
+  .row .tag{font-size:12px;padding:4px 6px}
+  .title{font-size:20px}
+}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <div class="brand"><svg role="presentation" width="30" height="33" viewBox="0 0 30 33"><path fill="#086453" d="M0 0h20l10 10v23H0z"/><path fill="#b0ebd9" d="M20 0v10h10z"/><path d="m7 18 5 5 11-12" fill="none" stroke="#fff" stroke-width="3.3"/></svg><b>RunProof</b><span id="section"></span></div>
+  <button class="language" id="language">English</button>
+</div></header>
+<p id="failure" role="alert">请使用支持本地文件核验的浏览器，并核对原件。Check the originals before use.</p>
+<main hidden>
+  <div class="head"><div><h1 id="heading"></h1><p id="lead"></p></div></div>
+  <div class="controls"><div class="timeline" id="stages"></div><div class="engine" id="engine"></div></div>
+  <div aria-live="polite"><div class="totals" id="totals"></div><p id="takeaway"></p></div>
+  <div class="grid">
+    <section class="panel" aria-labelledby="queue">
+      <div class="queueTitle"><h2 id="queue"></h2><button id="filter"></button></div>
+      <div id="rows"></div>
+    </section>
+    <section class="panel detail" tabindex="-1" aria-live="polite" aria-labelledby="title" id="detail"></section>
+  </div>
+  <details class="panel" id="path"></details>
+  <footer>
+    <div class="actions"><button id="download" class="action"></button><span id="scope"></span></div>
+    <p id="boundary"></p><code id="hash"></code>
+  </footer>
+</main>
+<script>
+"use strict";
+const files=__CHECKED_FILES__;
+const el=id=>document.getElementById(id);
+const bytes=name=>Uint8Array.from(atob(files[name]),ch=>ch.charCodeAt(0));
+const read=name=>JSON.parse(new TextDecoder().decode(bytes(name)));
+const pack=read("report.json");
+const labels=pack.rounds;
+let en=location.hash==="#en", stage=labels.length-1, selected=0, pending=false;
+const l=(zh,english)=>en?english:zh;
+const fmt=n=>String(n).padStart(2,"0");
+const count=(n,one,many=one+"s")=>n+" "+(n===1?one:many);
+const done=row=>row.status!=="NEEDS_REVIEW";
+const latestFor=row=>labels.at(-1).rows[row.slot-1];
+const withdrawn=row=>done(row)&&!done(latestFor(row));
+const section=(tag,cls,text)=>{
+  const n=document.createElement(tag);
+  if(cls)n.className=cls;
+  if(text!==undefined)n.textContent=text;
+  return n;
+};
+const set=(id,text)=>{el(id).textContent=text};
+const button=(text,fn,on,cls)=>{
+  const b=section("button",cls,text);
+  b.onclick=fn;
+  if(on!==undefined)b.setAttribute("aria-pressed",String(on));
+  return b;
+};
+const download=name=>{
+  const a=section("a");
+  const url=URL.createObjectURL(new Blob([bytes(name)],{type:"application/json"}));
+  a.href=url;a.download=name;a.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
+function words(row){
+  const conflict=row.observations.find(item=>item.reason==="VERSION_CONTENT_CONFLICT");
+  const v=conflict?.version?"v"+conflict.version:"";
+  const lookup={
+    VERSION_CONTENT_CONFLICT:[l("同版内容冲突","Version conflict"),
+      l("两份快照对 "+v+" 的描述不同","The captures disagree on "+v),
+      l("保留两份原件，请原库保管人查清这一版本的值和说明。即使有原回执也先停写。","Keep both originals. Ask the custodian to resolve the settings and description for this version, even if a receipt is present.")],
+    MISSING_CAPTURE:[l("还缺登记原件","Missing capture"),
+      l("有 "+row.missing.length+" 份已登记的快照未收到",count(row.missing.length,"registered capture")+" missing"),
+      l("按下方指纹向保管人取回缺件。有一份看起来正确，也不能略过另一份。","Request the missing files by digest. One matching receipt cannot rule out conflicting evidence.")],
+    NO_GRANT:[l("不在补查范围","Outside scope"),l("本次未获准补查","Outside this handoff’s scope"),
+      l("先核实谁有权核对这笔请求。清单中没有获准用于补查的材料，无法判断原保存是否提交。","Identify an authorized custodian first. This register provides no approved evidence for this request.")],
+    UNREGISTERED_CAPTURE:[l("另有未登记来件","Unlisted capture"),l("先核对补件清单","Check the register first"),
+      l("同一请求还有未登记的快照。保留文件，让保管人确认来历和完整范围。","A related capture is unlisted. Keep it and ask the custodian about its origin and the scope of the register.")],
+    MULTIPLE_CAPTURES:[l("多份独立补件","Multiple captures"),l("无法确定采集先后","Capture order not established"),
+      l("请保管人确认采集顺序后连续复核。文件顺序不等于采集顺序。","Establish capture order with the custodian. Do not infer it from delivery order.")],
+    ORIGINAL_RECEIPT_AND_HISTORY_MATCH:[l("原保存已提交","Save committed"),l("原请求的第 2 版已提交","Original save committed at v2"),
+      l("原请求的回执和历史一致。当前内容要看采集时的版本，不能靠旧回执推断。请勿重新保存。","The receipt and history agree. Check the observed version for later changes. Do not repeat the save.")],
+    LOWER_VERSION:[l("版本降低","Lower version"),l("补件中的版本更低","The new version is lower"),
+      l("保留两份原件，核对数据库和采集先后。","Retain both files. Check the database and capture order.")],
+    NO_NEW_CAPTURE:[l("未找到新快照","No new capture"),l("仍缺原请求回执","Original receipt still missing"),
+      l("请原库保管人按原请求补查。原件副本不能替代新证据。","Ask the custodian for a read-only check. Another copy cannot replace new evidence.")],
+    ORIGINAL_RECEIPT_MISSING:[l("仍缺回执","No receipt"),l("补件仍缺原回执","The receipt is still missing"),
+      l("即使内容一致也无法判断，请补查原请求回执和历史。","Matching contents are insufficient. Obtain the original receipt and history.")]
+  };
+  return lookup[row.reason]||[l("原件待查","Review"),l("需核对原始记录","Check the originals"),
+    l("保持停写，请原库保管人核对证据。","Pause writes and consult the custodian.")];
+}
+function drawQueue(){
+  const round=labels[stage], visible=round.rows.filter(row=>!pending||!done(row));
+  if(!visible.some(row=>row.slot===selected)){
+    selected=(visible.find(r=>r.reason==="VERSION_CONTENT_CONFLICT")||visible.find(r=>!done(r))||visible[0])?.slot;
+  }
+  const rows=el("rows");
+  rows.replaceChildren();
+  for(const row of visible){
+    const b=button("",()=>{
+      selected=row.slot;drawQueue();
+      if(matchMedia("(max-width:850px)").matches){
+        el("detail").focus({preventScroll:true});el("detail").scrollIntoView({block:"start"});
+      }else rows.querySelector('[aria-pressed="true"]').focus({preventScroll:true});
+    },selected===row.slot,"row");
+    b.dataset.slot=fmt(row.slot);
+    const label=section("span");
+    label.append(section("strong","",words(row)[0]),section("small","",row.request));
+    const changed=withdrawn(row), ok=done(row)&&!changed;
+    if(changed)label.append(section("span","warning",l("补件后须停手","On hold after delivery")));
+    const status=changed?l("现待查","Now on hold"):ok?l("已确认","Confirmed"):l("待查","Hold");
+    b.append(section("span","num",fmt(row.slot)),label,section("span",ok?"tag done":"tag",status));
+    rows.append(b);
+  }
+  if(!visible.length)rows.append(section("p","empty",l("这次没有待查请求。","No pending requests in this delivery.")));
+  set("filter",l("只看待查","Pending only"));el("filter").setAttribute("aria-pressed",String(pending));
+  el("detail").hidden=!selected;
+  if(selected) drawDetail(round,visible.find(r=>r.slot===selected));
+  else el("detail").replaceChildren();
+}
+function drawDetail(round,row){
+  const card=el("detail"), [short,title,why]=words(row);
+  const head=section("div","badges");
+  head.append(section("span",done(row)?"tag done":"tag",fmt(row.slot)+" · "+short),section("code","",row.request));
+  const h=section("h2","title",title);h.id="title";
+  card.replaceChildren(head,h,section("p","note",why));
+  const latest=latestFor(row);
+  if(stage<labels.length-1){
+    const warning=withdrawn(row)
+      ?l("当前须停手。新增未登记快照使首批结论失效，切到“补件后”核对。","On hold now. A new unlisted capture invalidates this earlier conclusion. Check After delivery.")
+      :l("这是首批记录。补件后的判断为","First delivery only. Latest finding — ")+words(latest)[0];
+    card.prepend(section("p","notice",warning));
+    if(withdrawn(row)){
+      head.firstChild.className="tag";
+      h.textContent=l("首批曾判断已提交","Previously marked as committed");
+    }
+  }
+  const timeline=section("ol",done(row)?"positive":"");
+  function step(label,text){
+    const item=section("li");item.append(section("h3","",label),section("p","",text));timeline.append(item);
+  }
+  step(l("原工单 · 暂停写入","Original ticket · Paused"),
+    l("读到了第 3 版，缺这笔第 2 版的回执。","Version 3 observed. Receipt for this v2 save missing."));
+  const incoming=round.evidence.items.slice(round.rows.length);
+  const positions=pin=>incoming.flatMap((item,i)=>item.sha256===pin?[i+1]:[]);
+  const matched=incoming.flatMap((item,i)=>row.expected.includes(item.sha256)?[i+1]:[]);
+  const received=row.expected.length-row.missing.length;
+  step(l("补件已到 ","Received ")+received+" / "+row.expected.length,
+    matched.length?l("来件位置 ",matched.length===1?"File ":"Files ")+matched.join(", ")+(matched.length>received?l("。相同副本只算一件。",". Identical copies count once."):"")
+      :l("没有新的匹配快照。","No new matching capture."));
+  if(row.observations.length && !row.ticket){
+    const comparison=section("div","comparison");
+    const byArrival=[...row.observations].sort((a,b)=>positions(a.sha256)[0]-positions(b.sha256)[0]);
+    for(const shot of byArrival){
+      const which=l("来件 ","File ")+positions(shot.sha256).join(", ")+" · ";
+      const conflict=shot.reason==="VERSION_CONTENT_CONFLICT";
+      const message=conflict?l("与原快照在 v"+shot.version+" 冲突","Disagrees with the original at v"+shot.version)
+        :shot.reason==="ORIGINAL_RECEIPT_AND_HISTORY_MATCH"
+          ?l("单看此件，原回执和历史一致","Receipt and history match in this file alone")
+          :words({...row,reason:shot.reason})[0];
+      comparison.append(section("span",conflict?"conflict":"",which+message));
+    }
+    timeline.lastChild.append(comparison);
+  }
+  const settings={
+    TARGET:l("与目标一致","matches the target"),BEFORE:l("与保存前一致","matches the starting state"),
+    BOTH:l("与起点和目标都一致","matches both"),NEITHER:l("与起点、目标都不同","differs from both")
+  };
+  if(row.ticket){
+    const capture=row.observations[0];
+    step(round.queried.includes(row.slot)?l("本次补查 · 只读","Read-only inquiry"):l("沿用上批调查","Earlier inquiry retained"),
+      l("核对状态和回执归属。采集时 ","State and receipt checked. At capture, ")+"v"+capture.current_version+" · "+(settings[capture.settings]||l("内容待查","contents unknown")));
+  } else step(l("未发起新的业务调查","No new business inquiry"),
+    l("先处理原件范围或内容问题，不再发起保存。","Resolve scope or contents first. Do not repeat the save."));
+  card.append(timeline);
+  if(row.ticket && row.ticket===latest.ticket){
+    const name="ticket-"+fmt(row.slot)+".json";
+    const file=button(l("下载两次判断的工单","Download both decisions"),()=>download(name),undefined,"action primary");
+    file.id="ticket";card.append(file);
+  }
+  const details=section("details");
+  details.append(section("summary","",l("核对文件和指纹","Compare files and digests")));
+  const fact=(label,text)=>details.append(section("p","",label),section("code","",text));
+  fact(l("原工单","Initial ticket"),row.initial_ticket);
+  fact(l("原快照","Original capture"),row.original);
+  if(row.ticket)fact(l("接续工单","Revised ticket"),row.ticket);
+  for(const pin of row.expected){
+    const numbers=positions(pin);
+    fact(numbers.length?l("来件 ","File ")+numbers.join(", "):l("缺少原件","Missing"),pin);
+  }
+  if(row.outside.length)fact(l("未登记来件位置","Unlisted file positions"),row.outside.join(", "));
+  fact(l("复核结果","Finding"),row.reason);
+  card.append(details);
+}
+function draw(){
+  document.documentElement.lang=en?"en":"zh-CN";
+  document.title=l("RunProof · 配置保存交接","RunProof · Save handoff");
+  const round=labels[stage], two=labels.length>1;
+  set("section",l("配置保存交接","Save handoff"));
+  set("language",en?"简体中文":"English");
+  set("heading",l(round.rows.length+" 笔保存，哪些能确认？","Which saves can we confirm?"));
+  set("lead",l("保存超时后，每笔都有快照，却缺原回执。按原请求核对后来收到的材料。","Each save timed out. The first captures lacked receipts. Match later evidence to each original request."));
+  el("stages").replaceChildren(...labels.map((_,i)=>button(two?(i?l("补件后","After delivery"):l("首批到件","First delivery")):l("本批来件","Delivery"),
+    ()=>{stage=i;draw();el("stages").children[i].focus({preventScroll:true})},i===stage)));
+  set("engine",(pack.engine==="openjiuwen/scripted"?l("openJiuwen 固定策略","Scripted openJiuwen"):l("本机规则","Local rules"))+l(" · 合成数据 · 无模型调用"," · Synthetic · No model calls"));
+  el("totals").replaceChildren(...[
+    [l("累计来件","Files received"),round.through],
+    [l("登记缺件","Missing files"),round.missing.length],
+    [l("原保存已提交","Committed"),round.confirmed],
+    [l("仍待查","Pending"),round.pending]
+  ].map(([label,count])=>{
+    const card=section("div","stat");card.append(section("span","",label),section("strong","",count));return card;
+  }));
+  const copies=round.copies?l("其中 "+round.copies+" 份是副本。",count(round.copies,"duplicate")+". "):"";
+  const outside=round.outside?l("有 "+round.outside+" 份未登记，须核对。","Check "+count(round.outside,"unlisted file")+". "):"";
+  const msg=round.missing.length?l("先补齐缺件，再判断对应的保存。","Obtain missing files before deciding those requests.")
+    :round.pending?l("登记文件已经收齐，仍有请求缺少一致的证据。","All registered files are here. Some requests still lack consistent evidence.")
+    :l("当前证据足以核对原请求，不能据此发起写入。","Evidence supports the recorded decisions. No writes authorized.");
+  const changed=round.rows.filter(withdrawn);
+  const warning=changed.length
+    ?l("仅看首批。以下请求现已转为待查 ","First delivery only. Now on hold — ")+changed.map(r=>fmt(r.slot)).join(", ")+l("。",". ")
+    :"";
+  set("takeaway",warning+copies+outside+msg);
+  el("takeaway").classList.toggle("notice",changed.length>0);
+  set("queue",l("按原请求核对","Original requests"));
+  drawQueue();
+  const toolpath=el("path");
+  toolpath.replaceChildren(section("summary","",l("这次调用了哪些工具","Tools used in this round")));
+  const list=section("ol");
+  const wordsByTool={
+    rp_evi_request:l("找出登记中还缺的文件","Find missing registered originals"),
+    rp_evi_changes:l("核对前后登记有没有漏项","Check for dropped references"),
+    rp_evi_reconcile:l("用这次来件核对缺件","Match newly received files")
+  };
+  for(const s of round.evidence.trace){
+    const item=section("li","",wordsByTool[s.tool]+" · ");
+    item.append(section("code","",s.tool));list.append(item);
+  }
+  toolpath.append(list,section("p","",round.queried.length?l("进入新调查的行号 ","New inquiries for ")+round.queried.map(fmt).join(", "):l("本批没有启动新调查。","No new inquiry started.")));
+  set("download",l("下载整份核对记录","Download full report"));
+  set("scope",l("本地记录 · 未授权写入","Local record · No write authority"));
+  set("boundary",l("本页展示生成时的判断。换人复核要带原件和另行取得的指纹。指纹无法证明出具人身份。",
+    "These are recorded decisions. Recheck with the originals and an independent digest. A digest cannot identify the issuer."));
+}
+el("filter").onclick=()=>{pending=!pending;drawQueue()};
+el("language").onclick=()=>{en=!en;draw()};
+el("download").onclick=()=>download("report.json");
+async function init(){
+  const hash=async name=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes(name))),
+    v=>v.toString(16).padStart(2,"0")).join("");
+  for(const stage of labels) for(const row of stage.rows){
+    if(row.ticket && await hash("ticket-"+fmt(row.slot)+".json")!==row.ticket)return;
+  }
+  set("hash","report.json · SHA-256 "+await hash("report.json"));
+  draw();
+  el("failure").hidden=true;
+  document.querySelector("main").hidden=false;
+}
+init();
+</script>
+</body>
+</html>

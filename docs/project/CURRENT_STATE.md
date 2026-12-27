@@ -1,6 +1,6 @@
 # RunProof 当前状态
 
-[第一次运行](REFUND_CASE.md) · [换个场景查配置](CONFIG_SAVE_CASE.md) · [阶段报告](STAGE_CLOSEOUT.md) · [RPF-626 交付检查](https://github.com/MyKr-YSteinsK/runproof/issues/515) · [下一阶段](UPGRADE_ROADMAP.md#接下来优先解决什么)
+[第一次运行](REFUND_CASE.md) · [换个场景查配置](CONFIG_SAVE_CASE.md) · [阶段报告](STAGE_CLOSEOUT.md) · [RPF-627 交付检查](https://github.com/MyKr-YSteinsK/runproof/issues/516) · [下一阶段](UPGRADE_ROADMAP.md#接下来优先解决什么)
 
 **退款超时后，接班人能从同一笔请求一直查到财务原行。** 在可信源码根目录用普通 Python 执行 `python -E -S -B -X utf8 -m demo.refund_case start`。已有三格或六格则[接手原场](REFUND_CASE.md#接手原场)，不会再退款。第 C 格当时无法查账，即使后来有回执，仍保留停手决定。
 
@@ -11,6 +11,8 @@
 **原请求保存过，横幅也可能已变回原样。** `python -E -S -B -X utf8 -m demo.config_save_case start` 生成合成配置保存。另试 `--after keep --receipt missing`，内容符合目标仍需停手。[八组对照](STAGE_CLOSEOUT.md#原请求和第-3-版)分别改变后续内容与回执。终端和网页共用同一核验器。历史 ConfigCenter 材料只读复核，不代表线上现状。
 
 **[接手缺回执的原工单](CONFIG_SAVE_CASE.md#接手缺回执的工单)**　用 `--after keep --separate-receipt`，按打印的命令接收保管人留存的快照，再从原件复核。[16 组同版本对照](STAGE_CLOSEOUT.md#补到回执后还要查什么)中，4 组内容一致，12 组冲突全部停手。只收到工单时，先取回已登记的快照。
+
+**[四笔保存一起交班](CONFIG_INBOX.md)**　`python -E -S -B -X utf8 -m demo.config_inbox practice`。五份同名文件分两批到齐，两笔可以确认，两笔仍需停手。[24 种顺序](STAGE_CLOSEOUT.md#四笔请求和五份来件)下，收件工具与手工逐一核对完整请求的结果一致。
 
 其他项目也能用[证据交接插件](../../community/openjiuwen/EVIDENCE_HANDOVER.md)核对原件。保管人可[凭单张请求挑件](../../community/openjiuwen/EVIDENCE_REPLY.md)，无需取得整份调查。按单接收时重复交件不占批次，迟到的回执仍能补回。[96 组选件对照](STAGE_CLOSEOUT.md#保管人按单补件)中，按名字和按单都选了 64 件，前者有 30 组夹带错件，后者为零。
 
@@ -46,4 +48,4 @@
 
 ## 当前风险与下一阶段
 
-单笔补件已能按原件复核。下一步查多笔交接里容易认错的同名文件，检验保管人能否只给出所需材料，接班人能否判断哪些请求仍需停手。语言模型在补问中的增益、真人首次体验和外部采用情况仍需实证。RPF-74 的历史反例保留。[验证办法与边界](UPGRADE_ROADMAP.md#接下来优先解决什么)
+单笔和多笔配置补件都可独立核对。下一步检查第一次运行的人能否看懂停手的原因，自己改变证据并验证不同结果。语言模型在补问中的增益、真人首次体验和外部采用情况仍需实证。RPF-74 的历史反例保留。[验证办法与边界](UPGRADE_ROADMAP.md#接下来优先解决什么)

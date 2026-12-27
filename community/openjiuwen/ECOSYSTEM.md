@@ -6,6 +6,8 @@
 
 [保管人按单补件](EVIDENCE_REPLY.md)复用原版本的证据交接插件。保管人可离线核对自己的单子，接收方先重建历史请求并检查每一份回件，再让 openJiuwen 核对当前来件。两种来源共六条路径，框架运行 17 次工具，独立命令用同一批原件生成相同的交接文件。保管人选件和读取原文件的权限都留在宿主一侧。[对照条件](../../docs/project/STAGE_CLOSEOUT.md#保管人按单补件)
 
+[四笔配置分两批收件](../../docs/project/CONFIG_INBOX.md)。保管人和接收人无需交换全部工单。已有的证据插件能读新的登记，收齐后仍有两笔需要停手。另在四组对照中，openJiuwen 实调证据插件 18 次，只对 9 个当时可补查的请求分别查状态、查回执并提议。后续材料有争议时仍会撤下旧工单的下载入口。普通 Python 可复算框架记录。[对照条件与复用边界](../../docs/project/STAGE_CLOSEOUT.md#四笔请求和五份来件)
+
 [其他项目也能用的原件交接](EVIDENCE_HANDOVER.md)只需要生产方登记和实际文件。openJiuwen 0.1.21 的 ReActAgent 每轮调用 `rp_evi_request`，两版引用集合有变化时调用 `rp_evi_changes`，收到所需补件时再用 `rp_evi_reconcile`。这三个工具均来自同一版证据交接插件。调用记录与原 ZIP 的独立命令逐项相符。无需复制业务模型，接入程序可直接[登记字节](examples/register_evidence.mjs)并[接收和复算](examples/receive_evidence.mjs)。
 
 [144 组合成对照](../../docs/project/STAGE_CLOSEOUT.md#从其他项目收原件)中，按需策略执行 276 次工具调用，固定全查 432 次，结论相同。选择工具用离线规则，未比较在线模型。这里核对独立程序的接入成本和原插件的实际用途，不增加上架数量，也没有第三方采用凭证。

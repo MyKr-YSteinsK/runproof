@@ -1,5 +1,7 @@
 # RunProof 维护归档
 
+2026-12-27 · [RPF-626 接手缺回执的原工单](https://github.com/MyKr-YSteinsK/runproof/commit/65d325c7c12cbf874198973877f7052b355da8fd)。16 组同版本对照，12 组内容冲突都停手，4 组一致时保留原工单。84 条历史命令输出一致。[复核与保全](https://github.com/MyKr-YSteinsK/runproof/issues/515) · [产品检查 1,880 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52094933190/job/161082211108) · [Canonical 必需 987 项，982 项通过，5 项允许跳过，缺 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52094933119/job/161082210942)。
+
 2026-12-27 · [RPF-625 原请求和第 3 版](https://github.com/MyKr-YSteinsK/runproof/commit/40a7d0eff1e90c0e09039e668515329e87d314bb)。八组对照和原件独立重算。首次产品检查把随机编号内的四位数字当成金额，已限定可出现编号的位置并补回归。[复核与保全](https://github.com/MyKr-YSteinsK/runproof/issues/514) · [产品检查 1,851 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52089350774/job/161064202266) · [Canonical 必需 987 项，982 项通过，5 项允许跳过，缺 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52089350862/job/161064202876)。
 
 2026-12-27 · [RPF-624 保管人按单补件](https://github.com/MyKr-YSteinsK/runproof/commit/8df0752430ef34121c8928b6ece35db69f7b1795)。96 组中按单选件未夹带或漏选。24 组迟到件有 10 组接收、14 组拒收。[复核与保全](https://github.com/MyKr-YSteinsK/runproof/issues/513) · [产品检查 1,815 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52079698118/job/161037853635) · [Canonical 必需 987 项，缺 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52079698036/job/161035782536)。两套检查均为原提交第二次运行，首轮分别超时和遇到 Maven Central 限流。
