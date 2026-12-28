@@ -2,6 +2,8 @@
 
 同一场有几笔 25 元退款。第 C 笔超时，手上只有工单。你问维护者要事件文件，第一次拿错，第二次才拿对。**文件都找到了，能不能说退款成功？** 看第三步查到的交易状态。C 当时查不到结果，仍须交人工核实。任何选项都不会重发退款。
 
+希望等 Agent 问过再决定交哪份文件时，用[本机调查台](REFUND_DESK.md)。这里按已约定的交件顺序让外部程序选下一步。
+
 ## 先看一笔
 
 在可信源码根目录使用带 SQLite 的普通 CPython 3.11 或 3.12。`CASE` 是[三格或六格调查](REFUND_CASE.md#第一次运行)生成的整个 `case` 目录，放在 `.local/rpf-128-129/` 下。`PIN` 是生成时另外留存的 `case_sha256`。已有原案可以直接用。默认只运行本地规则。
@@ -51,7 +53,7 @@ $checked | Select-Object participant, observed, excluded, original, result, sdk_
 
 只需 [refund_consult.mjs](../../community/openjiuwen/examples/refund_consult.mjs) 和同目录的 [inquiry_turn.mjs](../../community/openjiuwen/examples/inquiry_turn.mjs) 即可处理公开问题。可以给 `respond` 传入自己的 `select(view)`。每步只能选一个动作。发起人保管工单，维护者保管事件文件，各最多问两次。每项读回只能查一次，最多七步。对方拒绝或无法提供后停止索取。
 
-下面演示只交换文件。两个目录都留在本机，答题端通过单独目录收题。断点是最近一轮的 `$turn.folder` 和另存的 `private_sha256`，恢复时不重新创建第一问。若需要异地交接，将公开问题和指纹分开交付，收回回复文件与其指纹。
+下面演示只交换文件。两个目录都留在本机，答题端通过单独目录收题。断点是最近一轮的 `$turn.folder` 和另存的 `private_sha256`，恢复时不重新创建第一问。若需要异地交接，将公开问题和指纹分开交付，收回回复文件与其指纹。 将对方的回复原样复制到接收方源码的 `.local/` 下，令 `$a` 指向这份副本，再执行 `turn --resume`。直接引用另一目录的回复会被拒绝。
 
 ```powershell
 $client = Join-Path '.local' ('participant-' + [guid]::NewGuid().ToString('N'))

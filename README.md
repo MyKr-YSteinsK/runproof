@@ -4,17 +4,26 @@
 
 **A refund times out. Is it safe to try again?** Stop and check. The same timeout can follow a committed refund, a rollback or a transaction whose outcome is still unknown. RunProof is an **Agent Reliability** project that checks proposed actions against independent business records and lets the next operator verify the decision.
 
-## Investigate one refund before seeing the ruling
+## Hand the agent the wrong file first
 
-From trusted source with CPython 3.11 or 3.12 and SQLite, run this once. No key or server is needed.
+Run once from trusted source with CPython 3.11 or 3.12 and SQLite. This creates three synthetic refunds and starts a desk on localhost. No keys required.
 
 ```sh
-python -E -S -B -X utf8 -m demo.refund_walk start --en
+python -E -S -B -X utf8 -m demo.refund_walk desk --new --en
 ```
 
-Open the printed file URL. Ask the operator for the event log. The first file belongs to another request. Delegate one step, then check receipts and state. Finish the route and try **Change deliveries**. What if the second file is just a copy?
+Open the full URL printed in the terminal. The agent is investigating request 2.
 
-This creates three synthetic refunds. One round is enough. [Save your route, resume it, or have someone recheck the exact request](docs/project/REFUND_WALK.md#english). To switch reviewers, [send one file and its digest separately](docs/project/REFUND_TRANSFER.md#english). If you only have an existing case, use `open --case`. The [full investigation](docs/project/REFUND_CASE.md) traces a receipt back to the finance records. The [six-case openJiuwen run](docs/project/REFUND_CASE.md#用-openjiuwen-跑六格) uses scripted proposals.
+1. **Supply file 1.** Same ¥25 amount, different registered digest. The agent asks again before reading the ledger.
+2. **Supply file 2.** The transaction rolled back. A human still needs to trace the stray file. See why a policy that checks only receipts proposed a retry and who stopped it.
+3. Choose **Recheck case** and decline this time. Or switch to request 3 with both originals. How far can the agent get when the files match but state is unavailable?
+
+[Save, verify or resume](docs/project/REFUND_DESK.md#english) · [Run the tools through openJiuwen](docs/project/REFUND_DESK.md#用-openjiuwen-现场调查) · [Check the financial records](docs/project/REFUND_CASE.md). The policy runs locally. No payment service or cloud model is involved. With an existing case, keep the originals and digest and use `--case`.
+
+<details>
+<summary>Investigate it yourself, compare recorded decisions or hand one step to another agent</summary>
+
+**Choose the next step yourself.** Run `python -E -S -B -X utf8 -m demo.refund_walk start --en` for the [offline exercise](docs/project/REFUND_WALK.md#english). [Transfer a saved exercise in one file and send its digest separately](docs/project/REFUND_TRANSFER.md#english).
 
 **Six files named snapshot.json, one permitted read.** Run `python -E -S -B -X utf8 -m demo.clarify start --en`. [Ask up to two questions](docs/project/CLARIFY.md#english) or add `--lookup` to [check an existing deposit index](docs/project/CLARIFY.md#when-a-deposit-index-exists) before opening a file.
 
@@ -27,6 +36,8 @@ This creates three synthetic refunds. One round is enough. [Save your route, res
 **Would an update introduce a retry where earlier agents agreed?** [Test a rule change](docs/project/REFUND_TRIAL.md#english) on the original case. Give a second program the questions alone. Trace each retry suggestion to the cases that would reach it, including a [handoff](docs/project/REFUND_RELAY.md) that starts with the wrong file.
 
 **Compare with historical agent decisions.** Run `python -E -S -B -X utf8 -m demo.compare_inquiries practice --en`. In case 07 the amount and order match, but the receipt names a different request. Which record would you read next? [Choose each read, compare with recorded agent decisions and check the download](docs/project/INQUIRY_PRACTICE.md). This offline exercise issues no refund.
+
+</details>
 
 ## The banner turned blue again. Did the save fail?
 

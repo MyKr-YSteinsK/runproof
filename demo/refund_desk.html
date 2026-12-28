@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RunProof · 退款调查 / Refund desk</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/desk.css">
+<script src="/desk.js" defer></script>
+</head>
+<body>
+<header><div class="wrap top">
+  <div class="logo"><svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="currentColor"/><path d="M9 8h9a5 5 0 0 1 0 10h-5l8 7M9 23V12" fill="none" stroke="var(--back)" stroke-width="3" stroke-linejoin="round"/><path d="m17 13 3 3 7-8" fill="none" stroke="var(--lime)" stroke-width="3"/></svg>RunProof</div>
+  <span id="mode"></span>
+  <button id="lang" class="plain" lang="en">English</button>
+  <button id="stop" class="plain" hidden></button>
+</div></header>
+<div class="wrap">
+  <div id="notice" class="notice" role="alert" hidden></div>
+  <div id="busy" role="status" aria-live="polite">正在连接本机调查… / Opening the local desk…</div>
+  <main hidden>
+    <div class="intro">
+      <div><div class="eyebrow" id="kicker"></div><h1 id="heading"></h1></div>
+      <div class="actions"><button id="repeat"></button><button id="switch" class="primary"></button></div>
+    </div>
+    <div class="workspace">
+      <aside>
+        <div class="receipt">
+          <div class="ticketTop"><strong id="serial"></strong><span id="timeout" class="status warn"></span></div>
+          <div class="amount"><span>¥</span>25.00</div>
+          <div id="target" class="small"></div>
+        </div>
+        <section class="inventory">
+          <div class="bar"><h2 id="inventory"></h2><b id="total"></b></div>
+          <ul id="files"></ul>
+          <h2 id="checks"></h2>
+          <dl id="observed"></dl>
+        </section>
+      </aside>
+      <article tabindex="-1" id="focus">
+        <div id="stage"></div>
+        <div id="handover">
+          <div class="bar"><h3 id="holder"></h3><span id="askCount" class="small"></span></div>
+          <div class="cards" id="choices"></div>
+          <div class="negative"><button id="unavailable"></button><button id="declined"></button></div>
+          <div class="small" id="tip"></div>
+        </div>
+        <section id="comparison" hidden>
+          <h3 id="compareHeading"></h3>
+          <div id="alternates"></div>
+          <p id="difference"></p>
+          <details id="archive"><summary id="original"></summary><div id="facts"></div></details>
+        </section>
+      </article>
+    </div>
+    <section class="record">
+      <div class="bar"><h2 id="trail"></h2><span id="engine"></span></div>
+      <ol id="actions"></ol>
+      <div class="save">
+        <div><strong id="saved"></strong><code id="pin"></code></div>
+        <button id="download" class="primary"></button>
+      </div>
+      <details id="more"><summary id="recover"></summary>
+        <div id="commands"></div>
+      </details>
+    </section>
+    <footer id="boundary"></footer>
+  </main>
+</div>
+<dialog id="picker" aria-labelledby="title">
+  <form id="form">
+    <h2 id="title"></h2>
+    <label for="turn" id="selectTurn"></label><select id="turn"></select>
+    <label for="start" id="selectStart"></label><select id="start"></select>
+    <p id="switchInfo"></p>
+    <div class="actions"><button type="button" id="dismiss"></button><button type="submit" id="begin" class="primary"></button></div>
+  </form>
+</dialog>
+</body>
+</html>

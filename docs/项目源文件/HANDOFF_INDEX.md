@@ -2,6 +2,12 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 现场交件
+
+[RPF-642](https://github.com/MyKr-YSteinsK/runproof/issues/531) · [接手同一场](../project/REFUND_DESK.md#继续同一场调查) · [全路径核对](../project/REFUND_DESK.md#核对全部交件路径) · [对照结果](../project/STAGE_CLOSEOUT.md#同一笔换交件)。交接原案目录和一份过程记录，两份预期指纹分别核对。切勿交出正在使用的本机网址。
+
+本机核验目录为 `.local/rpf-642/rev-1-20261228/`。`study01/` 可查三格与六格全路径汇总，`paired02/` 比较同一笔的预设来件和现场交件，`screen02/` 记录双标签页与下载，`soak01/` 留存 SDK 连续操作与另一目录复算结果。清单与入口见该目录的 `README.md` 和 `delivery.json`。
+
 ## 一次取件和交接
 
 [RPF-641](https://github.com/MyKr-YSteinsK/runproof/issues/530) · [按登记找原件](../project/CLARIFY.md#已有归档登记) · [保管人和收件人分开运行](../../community/openjiuwen/EVIDENCE_REPLY.md#按登记取一份) · [九笔对照](../project/STAGE_CLOSEOUT.md#归档时多记一项能少读几份)。只给收件人原来件、对应回件和独立确认的摘要，保管人保留位置清单。本机核验目录为 `.local/rpf-641/rev-1-20261228/`。

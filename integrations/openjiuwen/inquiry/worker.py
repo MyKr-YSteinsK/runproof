@@ -109,6 +109,14 @@ def main():
                 command = receive()
                 if command == {"op": "exit"}:
                     break
+                if command.get("op") == "refund_desk":
+                    from .desk_agent import investigate as investigate_desk
+                    fields(command, "op", "question")
+                    run = investigate_desk(command["question"], emit, receive)
+                    result = driver.runner.run(asyncio.wait_for(run, timeout=45))
+                    need(not driver.blocked, "SDK_BOUNDARY")
+                    emit(result)
+                    continue
                 if command.get("op") == "clarification":
                     from .clarify_agent import investigate as clarify
                     fields(command, "op", "catalog")

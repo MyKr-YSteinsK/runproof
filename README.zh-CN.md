@@ -4,17 +4,26 @@
 
 **退款工具超时了，还能再退一次吗？** 先停手。同一个超时提示可能出现在退款已入账、事务已回滚或暂时查不到结果时。RunProof 用独立的业务记录核对 Agent 的行动建议，留下另一位维护者能重查的依据。这是一套面向业务写入的**有状态评测**工具。
 
-## 先自己查一笔，再看原来的决定
+## 先给错文件，再交对的
 
-在可信源码根目录运行一次。只需带 SQLite 的 CPython 3.11 或 3.12，无需密钥或服务器。
+从可信源码根目录用带 SQLite 的 CPython 3.11 或 3.12 运行一次。它会生成三笔合成退款，启动本机调查台。无需密钥。
 
 ```sh
-python -E -S -B -X utf8 -m demo.refund_walk start
+python -E -S -B -X utf8 -m demo.refund_walk desk --new
 ```
 
-打开终端给出的地址。选 **问维护者要事件文件**，第一份文件属于别人。选 **请程序走一步**，再自己查回执和状态。结束后选 **同一笔换种来件**。如果第二次只拿到副本，你还会作出相同判断吗？
+打开终端给出的完整地址。Agent 正在查第 2 笔。
 
-这会新建三笔合成退款。选一题就能[保存、接手和复算](docs/project/REFUND_WALK.md)。换人时[只交一个文件，另传指纹](docs/project/REFUND_TRANSFER.md)。只有原案时请用 [open 接手](docs/project/REFUND_WALK.md#接手同一份练习)。完成后可[定位同一笔财务记录](docs/project/REFUND_WALK.md#找到刚处理的原请求)。想查原 Agent 的两次错误配置提议，可[用 openJiuwen 跑六格](docs/project/REFUND_CASE.md#用-openjiuwen-跑六格)。
+1. **先交第 1 笔。** 同样是 25 元，原件指纹却对不上。Agent 追问，尚未查账。
+2. **再交第 2 笔。** 交易已回滚，错件仍需人工追查。看看只查空回执的程序为什么建议再退一次，谁拦下了它。
+3. 点「同一笔重查」，这次拒绝提供。或换到第 3 笔，选择「两份都在」。缺材料和缺交易状态，分别查到了哪一步？
+
+[下载记录，换人复算或接着查](docs/project/REFUND_DESK.md) · [用 openJiuwen 调用工具](docs/project/REFUND_DESK.md#用-openjiuwen-现场调查) · [核对财务原案](docs/project/REFUND_CASE.md)。这条路线用本机规则，不接支付服务或云模型。已有原案请用 `--case`，保留原件和独立指纹。
+
+<details>
+<summary>自己做决定、试用历史模型记录，或把一步交给另一个程序</summary>
+
+**我想自己查。** 运行 `python -E -S -B -X utf8 -m demo.refund_walk start`，在[离线练习](docs/project/REFUND_WALK.md)中选择下一步。[交接练习只需一个文件和独立指纹](docs/project/REFUND_TRANSFER.md)。
 
 **六份文件都叫 snapshot.json，只能取一份。** 运行 `python -E -S -B -X utf8 -m demo.clarify start`。[最多问两句](docs/project/CLARIFY.md)，也可以加 `--lookup` 试试[有归档登记时怎么找](docs/project/CLARIFY.md#已有归档登记)。
 
@@ -27,6 +36,8 @@ python -E -S -B -X utf8 -m demo.refund_walk start
 **新规则会不会在以前都答对的地方犯错？** [用刚才的调查复测](docs/project/REFUND_TRIAL.md)。只把题目交给另一套程序。选一条重发建议，回到当时的来件，看[先拿错文件再补齐](docs/project/REFUND_RELAY.md)会走到哪一步。
 
 **想与历史模型对照？** 运行 `python -E -S -B -X utf8 -m demo.compare_inquiries practice`。先查情形 07 的交易状态和回执列表。金额、订单都对，请求号却不同。你会停手，还是再查一份原件？[自己选、对照历史 Agent、换人复算](docs/project/INQUIRY_PRACTICE.md)。这组离线练习不会再次退款。
+
+</details>
 
 ## 横幅又变蓝了，刚才保存失败了吗
 

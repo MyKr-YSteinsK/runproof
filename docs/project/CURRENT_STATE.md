@@ -1,18 +1,14 @@
 # RunProof 当前状态
 
-[第一次运行](REFUND_WALK.md) · [直接查原案](REFUND_CASE.md) · [核对两版建议](REFUND_RETURNS.md#一条命令复核两版) · [换个场景查配置](CONFIG_SAVE_CASE.md) · [阶段报告](STAGE_CLOSEOUT.md) · [RPF-641 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/530) · [下一阶段](UPGRADE_ROADMAP.md#接下来优先解决什么)
+[第一次运行](REFUND_DESK.md) · [续查或复算](REFUND_DESK.md#继续同一场调查) · [查原案](REFUND_CASE.md) · [查配置](CONFIG_SAVE_CASE.md) · [阶段报告](STAGE_CLOSEOUT.md) · [RPF-642 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/531) · [下一阶段](UPGRADE_ROADMAP.md#接下来优先解决什么)
+
+**你来交件，Agent 决定下一步。** 在可信源码根目录运行 `python -E -S -B -X utf8 -m demo.refund_walk desk --new`。调查第 2 笔时先给第 1 笔，再给第 2 笔。交易已回滚，错件仍须追查。拒绝提供则不查账。可[现场改选](REFUND_DESK.md)或[逐条复查所有交件路径](STAGE_CLOSEOUT.md#同一笔换交件)。本机规则与 SDK 调度分开记录。
 
 **同名文件有归档登记时，先查位置。** 运行 `python -E -S -B -X utf8 -m demo.clarify start --lookup`。先看文件指纹能否对上，再查当时的业务结果。第 3 笔退款取对文件仍需转人工。openJiuwen 复核 12 条路径，66 次工具调用，普通 Python 复算一致。无可靠登记时可以[先问两句](CLARIFY.md)。[独立取件](../../community/openjiuwen/EVIDENCE_REPLY.md#按登记取一份) · [用同一批原件对照](STAGE_CLOSEOUT.md#归档时多记一项能少读几份)
 
 **同一份回执为什么一次被拦、一次通过？** 运行 `python -E -S -B -X utf8 -m demo.evidence_choice practice`。点 **换请求**，第 3 题选 C，再[用 C 核对第 4 题](EVIDENCE_CHOICE.md#同一份回执能回答什么)。模型两次都选了提交回执。回执与登记相符，仍然补不了缺失的配置快照。两次都可下载复算。回放不联网。真实取件流程另用[保管人命令](../../community/openjiuwen/EVIDENCE_REPLY.md#只读一个候选文件)。
 
-**退款超时，第一次收错了文件，再问一次有用吗？** 从可信源码根目录运行 `python -E -S -B -X utf8 -m demo.refund_walk start`，打开打印的地址。先[自己查一笔](REFUND_WALK.md)，也可把一步交给程序。答完看原 Agent 的提议、当时的拦截和事后账目。已有原案或进度请[接手续查](REFUND_WALK.md#接手同一份练习)，不用再创建交易。
-
-[三格和六格原案](STAGE_CLOSEOUT.md#先查再看原案)的 9 笔请求各换 16 种交件条件。在六格的 96 组中，故意将空回执当作可重发信号的程序有 16 组提议重发，均被拦下，实际重发 0 次。六格中原 Agent 被拦下的两次配置写入另计。接班人可[按完成记录找到原请求](REFUND_WALK.md#找到刚处理的原请求)。
-
-[桌面浏览器连续轮换](STAGE_CLOSEOUT.md#先查再看原案)超过半小时，中英文合计 288 轮。24 次恢复进度成功，4 次拿错练习均被拒收。测试为自动串行操作。
-
-**交班时只带[一个文件和单独的指纹](REFUND_TRANSFER.md)。** 接收人从原进度继续。16 份下载记录在新目录里都找回了相同的原件和步骤。只给外部程序当前一问，即使它提出重发也不会替你行动。[查看双人接力和独立复核](STAGE_CLOSEOUT.md#一个文件接着查同一笔)。
+**想自己查？** [离线练习](REFUND_WALK.md)允许自己选动作或委托一步，按预设顺序收取文件。这种练习可以[打成一份交班包](REFUND_TRANSFER.md)。现场调查用原案和过程记录分别复核。
 
 ## 当前能做什么
 
@@ -55,6 +51,8 @@
 [七项独立资产](../../community/openjiuwen/README.md)共八个 ZIP，连接器有两版。公开目录核到五项，另两件插件可从仓库单独取用。两份上游修复仍待贡献协议检查。[公开版本与修复记录](../../community/openjiuwen/ECOSYSTEM.md)
 
 ## 验收与交付
+
+[现场交件的核验与受检版本](https://github.com/MyKr-YSteinsK/runproof/issues/531) · [原件与记录索引](../项目源文件/HANDOFF_INDEX.md#现场交件) · [上一轮已核对的产品与 Canonical 结果](https://github.com/MyKr-YSteinsK/runproof/issues/530#issuecomment-8152116194)。
 
 [一次取件](STAGE_CLOSEOUT.md#模型能帮助保管人找对原件吗)先复算 40 次换序选择，再核对 8 次固定文件的请求。新题中模型比关键词多取对 1 份，也多取错 1 份，核验拦下错件。浏览器中英文各下载 248 份，两种语言得到相同的 248 份记录，另一目录逐份复算通过。[六笔退款分别从两种起点补件](STAGE_CLOSEOUT.md#补齐后还要看什么)，12 条路径中 8 条仍需人工复核。[RPF-639 受检提交与结果](https://github.com/MyKr-YSteinsK/runproof/issues/528#issuecomment-8146637770) · [本机原件与日志](../项目源文件/HANDOFF_INDEX.md#一次取件和交接)
 
