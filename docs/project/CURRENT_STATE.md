@@ -1,8 +1,10 @@
 # RunProof 当前状态
 
-[第一次运行](REFUND_DESK.md) · [续查或复算](REFUND_DESK.md#把现场交给另一个人) · [查原案](REFUND_CASE.md) · [查配置](CONFIG_SAVE_CASE.md) · [阶段报告](STAGE_CLOSEOUT.md) · [RPF-645 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/534) · [下一阶段](UPGRADE_ROADMAP.md#接下来优先解决什么)
+[第一次运行](REFUND_DESK.md) · [续查或复算](REFUND_DESK.md#把现场交给另一个人) · [查原案](REFUND_CASE.md) · [查配置](CONFIG_SAVE_CASE.md) · [阶段报告](STAGE_CLOSEOUT.md) · [RPF-646 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/535) · [下一阶段](UPGRADE_ROADMAP.md#接下来优先解决什么)
 
 **你来交件，Agent 决定下一步。** 在可信源码根目录运行 `python -E -S -B -X utf8 -m demo.refund_walk desk --new`。调查第 2 笔时先给第 1 笔，再给第 2 笔。交易已回滚，错件仍须追查。拒绝提供则不查账。可[现场改选](REFUND_DESK.md)或[逐条复查所有交件路径](STAGE_CLOSEOUT.md#同一笔换交件)。本机规则与 SDK 调度分开记录。
+
+**已有登记，保管人可以按需找原件。** 在上面的命令末尾加 `--sample-archive`。开局选「两份都缺」，点「按登记补齐原件」。先看谁被问到，再看[保管人读了哪些文件](REFUND_DESK.md#按登记补齐原件)。没权限、登记不唯一或文件对不上就停。建档和取件由保管工具负责。
 
 **换人也能接着第二问查。** 点「下载完整交接」，另交一条独立的指纹。接班人在同一版可信源码中用 `desk-check` 复算，需要继续才用 `desk --handoff`。接班人已有原案时，可只传进度。[操作步骤](REFUND_DESK.md#把现场交给另一个人) · [整场核对与反例](STAGE_CLOSEOUT.md#一份文件能否接住第二问)。
 
@@ -58,7 +60,7 @@
 
 ## 验收与交付
 
-[完整交接的受检版本与结果](https://github.com/MyKr-YSteinsK/runproof/issues/534) · [原件与记录索引](../项目源文件/HANDOFF_INDEX.md#交给另一份源码) · [原场接手与丢回复的交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/533#issuecomment-8157563262)。
+[按登记补件与首次下载的受检版本](https://github.com/MyKr-YSteinsK/runproof/issues/535) · [同一份证据的两种交法](STAGE_CLOSEOUT.md#原件位置变了还能找对吗) · [本机复核材料](../项目源文件/HANDOFF_INDEX.md#现场按登记取件) · [完整交接的上一版](https://github.com/MyKr-YSteinsK/runproof/issues/534#issuecomment-8159252054)。
 
 [一次取件](STAGE_CLOSEOUT.md#模型能帮助保管人找对原件吗)先复算 40 次换序选择，再核对 8 次固定文件的请求。新题中模型比关键词多取对 1 份，也多取错 1 份，核验拦下错件。浏览器中英文各下载 248 份，两种语言得到相同的 248 份记录，另一目录逐份复算通过。[六笔退款分别从两种起点补件](STAGE_CLOSEOUT.md#补齐后还要看什么)，12 条路径中 8 条仍需人工复核。[RPF-639 受检提交与结果](https://github.com/MyKr-YSteinsK/runproof/issues/528#issuecomment-8146637770) · [本机原件与日志](../项目源文件/HANDOFF_INDEX.md#一次取件和交接)
 

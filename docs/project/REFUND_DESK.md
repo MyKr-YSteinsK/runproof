@@ -21,6 +21,28 @@ python -E -S -B -X utf8 -m demo.refund_walk desk --new
 
 用 Tab 移动、Enter 确认。结束前可下载当前记录，点「结束」或在终端按 Ctrl+C 关闭。服务只监听 `127.0.0.1` 的临时端口，限 45 分钟、100 轮和 1,200 次连接。浏览器只能选本次原案已登记的文件。练习自己选下一步时，改用[离线练习](REFUND_WALK.md)。
 
+## 按登记补齐原件
+
+六笔退款都是 25 元。查第 5 笔时，发起人的原工单在第 3 个位置，维护者的事件文件在第 4 个位置。**位置随保管人而变。** 现场只要指定调查哪一笔，保管工具会按原件的完整指纹定位。
+
+首次可在可信源码中运行下面这条命令，体验三笔合成退款。已有原案时，在原来的 `desk --case`、`desk --source` 或 `desk --handoff` 命令后加 `--sample-archive`，沿用原场。可同时用[本机 openJiuwen](#用-openjiuwen-现场调查)执行新步骤。
+
+```sh
+python -E -S -B -X utf8 -m demo.refund_walk desk --new --sample-archive
+```
+
+1. 选「换一笔或换材料」，用第 2 笔，选「两份都缺」。点「按登记补齐原件」。先问发起人要原工单。只有这份相符，Agent 又问了维护者，保管工具才去取事件文件。查看「保管人取件」中的两条记录，再看「调查经过」中的请求、查账和决定。
+2. 换第 3 笔。文件齐了，查不到交易状态，仍须转人工。换成已具备两份原件的开局，取件数为零。在新一轮也可以直接记录保管人拒交。
+3. 留存原案、进度和终端单独给出的归档目录与指纹。下次用终端的接手命令，另加 `--archive DIR SHA256`。把两个占位符分别换为自己保管的目录和 64 位指纹。归档只适用于同一原案，不能和 `--new` 或 `--sample-archive` 同用。普通接手默认手工交件。
+
+**把保管目录单独放。** 例如把 `.local/交接.json` 和 `.local/归档/` 并排放。原案或原场目录要与归档目录分开，两边都不能包含对方。交接文件和进度文件也别放进归档。看到 `ARCHIVE_OVERLAP`，请重新核对目录。程序会在读原件和启动页面前停下。
+
+**没有唯一匹配就停。** 缺少登记、登记与原案不符、部分准许位置未登记、没有许可或有多份匹配时，不读候选。目标打不开、被替换或内容不符时，不尝试下一份。当前问题和之前已收妥的文件保留。先查保管人的登记与实际文件，别把查不到文件当成对方拒交。若页面失去回复，先点「只读核对进度」。同一页收到失败记录后，旧页面的操作也会被挡住。先看这条记录，再决定是否登记对方的明确答复。本轮不会重取。核实后可由持有人用已保存的进度和可信归档重新接手。
+
+**建档与取件分开计数。** 样例把原件另存成打乱顺序的独立副本，三格建档另读回 6 份，六格 12 份。每个实际问题最多读取一个获准候选。点开「保管人取件」中的记录，能看到尝试数、成功读取的份数、读取登记的次数和本机回单的 SHA-256。终端打印的 `collection-轮次-步骤.json` 记录取件前的进度、问题、归档和选择指纹，以及成功交件后的进度。指纹只帮助核对内容。保管人身份和授权来自本机外的可信安排。
+
+这里的归档是合成演练。持有人在本机选择目录和独立核实的 `private.json` 指纹。目录位于本份源码的 `.local` 下。保管工具按[固定位置](../../demo/refund_desk_archive.py)访问获准的 `initiator` 或 `operator` 文件，浏览器无法提供路径。调查台还要核对完整原案，这部分读取另算。[完整交接](#把现场交给另一个人)包含整场合成原件和当前进度，接收人能复算来件及处置。私有登记、授权和本机回单留在保管端，接收人无法据此证明文件曾如何被保管。
+
 ## 启动中断后从哪里继续
 
 **先看最后一次核对通过的材料。** 一次启动会依次留下三种材料。越靠下，离中断前的进度越近。如果最后一份检查失败，保留现场，先查原因。不要跳过失败的记录，拿旧命令当作最新进度。
@@ -117,6 +139,8 @@ python -E -S -B -X utf8 -m ci.refund_desk_study --case CASE CASE_PIN
 ## English
 
 Run `python -E -S -B -X utf8 -m demo.refund_walk desk --new --en` once from trusted source with CPython 3.11 or 3.12 and SQLite. Keep the case folder and digest. Open the full private localhost URL. Supply file 1, then file 2 for request 2. Both originals now match. The refund rolled back, but a human still needs to trace the stray file. The faulty retry proposal was blocked. Recheck with file 2 alone, then refuse delivery. Switch to request 3 with both files to see why a missing state still requires a hold.
+
+**If the holder has a trusted index**, add `--sample-archive` to the desk command to build a shuffled local example. Select a request with neither file and choose **Collect registered files**. Each holder may read at most one candidate after a matching request. Check **Holder activity** separately from tool calls. Setup reads back six or twelve fixture copies. Missing access, incomplete coverage, multiple matches or a changed file stop collection without trying a second copy. Check the holder's deposit before reopening. A handoff contains the full synthetic comparison and current record. The index, access grant and collection receipts stay local. To reuse the deposit for the same case, add `--archive DIR SHA256` to a reopen command using your own trusted directory and digest.
 
 If a previous launch stopped, keep the latest checked materials. Use `desk --source ORIGINAL PIN` for a completed comparison, `desk --case CASE CASE_PIN` for an investigation, and add `--resume RECORD RECORD_PIN` to restore a specific saved question. Verify the record first. For the three-request comparison, use the original `projection_sha256`. For the six-request one, use `report_sha256`. [Reuse a checked openJiuwen run](#用-openjiuwen-现场调查) without generating any new refunds. The trail distinguishes calls in the old record from calls made in the current round.
 

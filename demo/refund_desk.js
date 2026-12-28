@@ -63,6 +63,62 @@ function inventory() {
   row(t("退款回执", "Receipts"), !seen.receipts ? unread : !rows ? unknown : t(rows.length + " 张", String(rows.length)));
 }
 
+function archivePanel() {
+  const panel = clear("filed");
+  panel.hidden = !saved.archive;
+  if (!saved.archive) return;
+  const {setup_reads: setup, receipts} = saved.archive;
+  const why = {
+    NO_GRANT:t("保管人未授权", "No access granted"),
+    INDEX_INVALID:t("登记缺失、失效或与本案不符", "Missing, invalid or mismatched index"),
+    OUTSIDE_GRANT:t("文件不在授权范围内", "File outside the granted locations"),
+    INCOMPLETE_INDEX:t("部分授权位置未登记", "Incomplete coverage of granted locations"),
+    NO_ENTRY:t("没有匹配的登记", "No matching entry"),
+    MULTIPLE_COPIES:t("多份登记相符，无法唯一确定", "Multiple matching copies"),
+    WRONG_FILE:t("取回的文件与原案不符", "Retrieved file differs from the case"),
+    FILE_UNAVAILABLE:t("目标不是可读的独立文件", "No readable standalone file"),
+    INPUT_CHANGED:t("取件期间登记或文件有变化", "The deposit changed during collection"),
+    MATCH:t("原件相符，已交件", "Matched and delivered"),
+  };
+  const count = key => receipts.reduce((total, r) => total + r[key], 0);
+  const bar = add(panel, "div", undefined, "bar");
+  add(bar, "h3", t("保管人取件", "Holder activity"));
+  badge(bar, t("本轮读取候选 " + count("reads") + " 份", "Candidate files read · " + count("reads")));
+  for (const item of receipts) {
+    const role = item.owner === "initiator" ? t("发起人", "Initiator") : t("维护者", "Operator");
+    const line = add(panel, "details", undefined, item.reason === "MATCH" ? "" : "issue");
+    add(line, "summary", t("第 " + item.step + " 步", "Step " + item.step) + " · " + role + " · " + why[item.reason]);
+    add(line, "p", t("尝试取件 " + item.attempts + " 次，读回 " + item.reads + " 份。读取登记 " + item.metadata_reads + " 次。",
+      "Attempts · " + item.attempts + ". Files read · " + item.reads + ". Index reads · " + item.metadata_reads + "."));
+    add(line, "code", t("本机收件记录", "Local receipt") + " · SHA-256\n" + item.receipt_sha256);
+  }
+  const origin = setup ? t("启动时另建合成归档，读回核对了 " + setup + " 份文件。", "Sample setup read back " + setup + " copies. ") :
+    t("使用另行指定的本机登记。", "Using a separately supplied local index. ");
+  add(panel, "p", origin + t("取件由保管工具处理，单独计数。交接文件能复核来件和调查，不含私有登记、授权或本机收件记录。",
+    "The holder tool is counted separately. A handoff checks delivered evidence and decisions. The private index, grants and collection receipts stay here."), "small");
+}
+
+function offerCollection(stage, role) {
+  const blocked = saved.archive.receipts.length > 0;
+  text("holder", role + " · " + t("本机归档", "Local deposit"));
+  if (blocked) {
+    const item = saved.archive.receipts.at(-1);
+    if (item.reason !== "MATCH") {
+      add(stage, "p", t("取件已停止，尚未查账。查看下方保管记录，核对登记和原件后再决定如何接手。",
+        "Collection stopped before the ledger check. Review the holder record and check the deposit before continuing."), "warning");
+    }
+  } else {
+    const button = add(el("choices"), "button", t("按登记补齐原件", "Collect registered files"), "primary");
+    button.id = "collect";
+    button.onclick = () => send({op:"collect"});
+  }
+  text("tip", blocked ?
+    t("本轮不再自动取件。只有保管人明确表态时，才记录找不到或拒绝提供。",
+      "No more automatic collection this round. Mark unavailable or declined only if the holder says so.") :
+    t("只在 Agent 问到后才取件。每位保管人最多读一份，先核实再继续。取不到就停，不会重发退款。",
+      "Collect only when asked. Each holder reads at most one file. Stop on any mismatch. No refund retries."));
+}
+
 function ask(stage) {
   const { turn } = doc.route, owner = doc.waiting.to;
   const ticket = owner === "initiator";
@@ -77,6 +133,9 @@ function ask(stage) {
   text("holder", t("你来当" + role + "，交哪一份？", role + " · Which file will you send?"));
   text("askCount", t("询问次数 ", "Ask ") + index + " / 2");
   const list = clear("choices");
+  text("declined", t("拒绝提供", "Decline"));
+  text("unavailable", labels().unavailable);
+  if (saved.archive) return offerCollection(stage, role);
   for (const item of saved.rows) {
     const button = add(list, "button", request(item.turn));
     button.dataset.item = item.turn;
@@ -84,8 +143,6 @@ function ask(stage) {
     add(button, "span", (sent ? t("已交过 · ", "Sent · ") : "…") + item.ref, "small");
     button.onclick = () => send({op:"deliver", item:item.turn});
   }
-  text("declined", t("拒绝提供", "Decline"));
-  text("unavailable", labels().unavailable);
   text("tip", index === 2 ?
     t("核对左侧请求号的末六位。只交对应原件，不确定时可以拒绝提供。",
       "Match the last six characters of the request ID. If unsure, decline.") :
@@ -117,7 +174,7 @@ function result(stage) {
       "The transaction committed. The balance rose by ¥25 and one receipt matches. A retry would pay twice."));
   }
   if (doc.excluded.length) add(stage, "p", t("另有错件被排除，须人工追查它来自哪一单。", "A mismatched file was set aside. Check its origin."), "small");
-  text("compareHeading", t("用你刚交的文件，换一种查法", "Same deliveries, different policies"));
+  text("compareHeading", t("用同一组材料，换一种查法", "Same evidence, different policies"));
   const target = clear("alternates");
   const controls = [{result:doc.result, reads:doc.observed.reads}, ...doc.controls];
   const names = [t("本次 · 先查状态", "This run · State first"), t("先查回执", "Receipts first"), t("错误示例 · 空回执就重发", "Faulty · Retry on empty")];
@@ -233,6 +290,8 @@ function trail() {
     "To check a download, copy it under .local in the receiving checkout. Replace the record path and keep the original digest."));
   add(commands, "p", t("接着查同一笔。默认用本机规则，不重建业务。", "Reopen this request with the local policy. No new transactions."));
   add(commands, "pre", saved.commands.resume);
+  if (saved.archive) add(commands, "p", t("接手时默认手工交件。复用可信归档，须另加终端提供的 --archive 目录 指纹。",
+    "Reopening defaults to manual delivery. To reuse a trusted deposit add --archive DIR SHA256 from the terminal."));
 }
 
 function showNotice(kind) {
@@ -297,6 +356,7 @@ function render() {
     add(stage, "p", t("如需续查，先按终端的记录核对进度。", "Check the terminal record before resuming."));
   } else if (doc.waiting) ask(stage);
   else result(stage);
+  archivePanel();
   trail();
   text("boundary", t("本次启动新建 " + saved.attempts + " 笔合成退款。调查只查原案，不连支付系统，不调用云模型。当前第 " + saved.round + " 轮。",
     "New synthetic refunds on launch · " + saved.attempts + ". Read-only investigation. No payment service or cloud model. Round " + saved.round + "."));
@@ -422,7 +482,8 @@ async function send(command) {
     el("busy").classList.add("transient");
   }
   try {
-    let data = await call(command.op === "sync" ? command : {...command, expect:saved.pin});
+    const expect = saved?.archive?.action_pin ?? saved?.pin;
+    let data = await call(command.op === "sync" ? command : {...command, expect});
     const conflict = data === null;
     if (conflict) data = await call({op:"sync"});
     else if (command.op === "handoff") {

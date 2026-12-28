@@ -10,7 +10,7 @@ from uuid import uuid4
 from community.openjiuwen import refund_ledger as ledger, review_refunds as io
 from demo import prepare_openjiuwen as setup, refund_case, refund_relay_files as files
 from demo import refund_desk_handoff as handoff, refund_desk_recovery as recovery, refund_desk_server as server
-from demo import verify_refunds
+from demo import refund_desk_archive as archive, verify_refunds
 from demo.refund_desk_handoff import open_case
 from integrations.openjiuwen import refund_ledger as native
 from integrations.openjiuwen.inquiry import refund_consult as consult, refund_desk as desk
@@ -30,6 +30,11 @@ def arguments(modes):
     source.add_argument("--handoff", action=io.Once, nargs=2, metavar=("FILE", "SHA256"),
                         help="reconstruct and continue one verified desk handoff")
     serve.add_argument("--resume", action=io.Once, nargs=2, metavar=("RECORD", "SHA256"))
+    holders = serve.add_mutually_exclusive_group()
+    holders.add_argument("--sample-archive", action="store_true",
+                         help="file independent synthetic copies for on-demand collection")
+    holders.add_argument("--archive", action=io.Once, nargs=2, metavar=("DIR", "SHA256"),
+                         help="use a trusted local deposit for this case, never a path from a handoff")
     serve.add_argument("--sdk-python", action=io.Once, type=Path, help="verified local openJiuwen only")
     serve.add_argument("--out", action=io.Once, type=Path, help="new folder under .local for immutable records")
     for name, help_text in (("desk-check", "replay a full handoff or a record with its original case"),
@@ -64,7 +69,8 @@ def describe(doc):
 
 
 class Board:
-    def __init__(self, case, guard, folder, pair, agent, args, attempts, checkpoints=None):
+    def __init__(self, case, guard, folder, pair, agent, args, attempts, checkpoints=None, *, deposit=None):
+        self.archive, self.collections = deposit, {}
         self.case, self.guard, self.folder, self.agent = case, guard, folder, agent
         self.args, self.attempts = args, attempts
         self.rounds, self.stopped = 0, False
@@ -76,6 +82,7 @@ class Board:
         self.guard()
         if new:
             self.rounds += 1
+            self.collections.clear()
             self.replayed_steps = len(doc["steps"]) if resumed else 0
             self.replayed_calls = sum(map(len, doc["dispatches"])) if resumed else 0
         file = self.folder / f"round-{self.rounds:03d}-{len(doc['deliveries'])}.json"
@@ -101,11 +108,54 @@ class Board:
                 "engine": desk.engine(self.agent), "commands": self.commands(),
                 "replayed": {"steps": self.replayed_steps, "calls": self.replayed_calls},
                 "rows": [{"turn": r["turn"], "ref": r["request"][-6:]} for r in self.case.rows],
-                "target": self.case.row(route["turn"])["request"][-6:]}
+                "target": self.case.row(route["turn"])["request"][-6:], **self.archive_status()}
 
     def check(self):
         self.guard()
         need(files.read(self.path, desk.LIMIT) == canonical(self.doc), "RECORD_CHANGED")
+        for path, raw in self.collections.items():
+            need(files.read(path, desk.LIMIT) == raw, "COLLECTION_CHANGED")
+
+    def action_pin(self):
+        # A failed collection changes the holder's record, even when no answer reached the desk.
+        # Its receipt commits to the waiting record. Old tabs must see it before acting on that ask.
+        if self.collections and self.doc["waiting"]:
+            return sha256(next(reversed(self.collections.values()))).hexdigest()
+        return self.pin
+
+    def archive_status(self):
+        if not self.archive:
+            return {}
+        reports = []
+        for raw in self.collections.values():
+            item = strict(raw)
+            public = {k: item[k] for k in ("owner", "step", "attempts", "reads", "metadata_reads", "reason")}
+            reports.append({**public, "receipt_sha256": sha256(raw).hexdigest()})
+        return {"archive": {"setup_reads": self.archive.setup_reads, "receipts": reports,
+                            "action_pin": self.action_pin()}}
+
+    def collect(self):
+        """Stop after the first failure. Do not even look up the next holder until asked."""
+        for _ in consult.ROLES:
+            self.check()
+            receipt, original = self.archive.take(self.case, self.doc)
+            self.check()
+            if original is not None:
+                turn = self.doc["route"]["turn"]
+                updated = desk.deliver(self.case, self.doc, turn, self.agent, supplied=original)
+                # The SDK can take time. Do not advance past a record changed during that call.
+                self.check()
+                self.publish(updated)
+            file = self.folder / f"collection-{self.rounds:03d}-{receipt['step']}.json"
+            raw = canonical({**receipt, "record_after": self.pin if original is not None else None})
+            io.write_new(file, raw)
+            self.collections[file] = raw
+            self.check()
+            if not self.args.json:
+                print(file, sha256(raw).hexdigest(), sep="\n", flush=True)
+            if original is None or not self.doc["waiting"] or self.doc["waiting"]["to"] == receipt["owner"]:
+                break
+        return self.snapshot()
 
     def command(self, data):
         def accept(ok, code="BAD_INPUT"):
@@ -118,8 +168,12 @@ class Board:
             self.check()
             return self.snapshot()
         op = data.get("op")
-        accept(op in ("begin", "deliver", "stop", "handoff"))
-        accept(data.get("expect") == self.pin, "STALE_RECORD")
+        accept(op in ("begin", "deliver", "stop", "handoff", "collect"))
+        accept(data.get("expect") == self.action_pin(), "STALE_RECORD")
+        if op == "collect":
+            accept(set(data) == {"op", "expect"} and self.archive is not None)
+            accept(self.doc["waiting"] and not self.collections, "COLLECTION_CLOSED")
+            return self.collect()
         if op == "handoff":
             accept(set(data) == {"op", "expect"})
             self.check()
@@ -141,7 +195,8 @@ class Board:
         accept(set(data) == {"op", "item", "expect"})
         accept(self.doc["waiting"] is not None, "DECIDED")
         item = data["item"]
-        accept(item in consult.NO_FILE or (type(item) is int and 1 <= item <= len(self.case.rows)))
+        accept(item in consult.NO_FILE or
+               (self.archive is None and type(item) is int and 1 <= item <= len(self.case.rows)))
         self.check()
         return self.publish(desk.deliver(self.case, self.doc, item, self.agent))
 
@@ -157,6 +212,11 @@ def emit(data, args):
               else "45 分钟后自动关闭，提前结束可按 Ctrl+C。")
         print("Keep the case and digest separately." if args.en else "保留原案和单独的指纹。")
         print(data["case"], data["case_sha256"], sep="\n", flush=True)
+        if "archive" in data:
+            held = data["archive"]
+            print("Private deposit for this machine only. To reuse, add --archive DIR SHA256."
+                  if args.en else "下方归档留在本机。再次使用时另加 --archive 目录 指纹。")
+            print(held["directory"], held["sha256"], sep="\n", flush=True)
     elif data["status"] == "DESK_SENT":
         print("Full synthetic comparison and selected record. Share only with a trusted reviewer."
               if args.en else "含整场合成原件与选中的进度，只交给可信的复核人。")
@@ -198,7 +258,7 @@ def prepare(args, progress, checkpoints, sdk):
         options.source, options.expect_source_sha256 = args.source
     created = refund_case.run(options, progress, source_ready=ready,
                               choose_cell=lambda engine: "B-sequence" if engine == "openjiuwen" else "B-follow")
-    return (created["folder"], created["case_sha256"]), created["refund_attempts_this_command"]
+    return (files.directory(created["folder"]), created["case_sha256"]), created["refund_attempts_this_command"]
 
 
 def serve(board, pages, args, pair, progress):
@@ -213,6 +273,7 @@ def serve(board, pages, args, pair, progress):
         emit({"status": "DESK_READY", "url": host.origin + "/#" + host.key, "case": str(pair[0]),
               "case_sha256": pair[1], "attempts": board.attempts, "records": str(board.folder),
               "record_sha256": board.pin, "commands": board.commands(), "engine": desk.engine(board.agent),
+              **({"archive": board.archive.terminal()} if board.archive else {}),
               "provider_requests": 0, "writes_authorized": False}, args)
         try:
             return host.listen()
@@ -265,11 +326,16 @@ def execute(args, progress, checkpoints):
         return review(args, progress, checkpoints)
     resume, sdk = args.resume, args.sdk_python
     need(not resume or args.case, "RESUME_NEEDS_CASE")
+    need(not args.archive or not args.new, "ARCHIVE_NEEDS_CASE")
+    deposit = archive.Archive.existing(*args.archive) if args.archive else None
     if sdk:
         need(sdk == setup.layout(setup.ROOT)["python"], "USE_PINNED_PROJECT_SDK")
     pages = server.assets()
     setup.local(setup.ROOT, ".local").mkdir(exist_ok=True)
     inputs = [] if args.new or args.handoff else [(args.case or args.source)[0]]
+    if deposit:
+        deposit.require_separate(inputs, args.handoff or resume)
+        inputs.append(deposit.root)
     folder = files.destination(args.out or setup.ROOT / ".local" / ("refund-desk-" + uuid4().hex), inputs)
     attempts = 0
     if args.handoff:
@@ -297,6 +363,10 @@ def execute(args, progress, checkpoints):
     progress["stage"] = "destination"
     folder.mkdir()
     progress["records"] = str(folder)
+    if args.sample_archive:
+        guard()
+        deposit = archive.deposit(case, folder / "filed")
+        guard()
     progress["stage"] = "engine"
     if sdk:
         checkpoints.say("正在准备 openJiuwen 处理新步骤。已保存的步骤只复算。",
@@ -304,7 +374,7 @@ def execute(args, progress, checkpoints):
     else:
         checkpoints.say("接下来的步骤由本机规则处理。", "New steps will use local rules.")
     with native.session(sdk, folder / "engine") if sdk else nullcontext() as agent:
-        board = Board(case, guard, folder, pair, agent, args, attempts, checkpoints)
+        board = Board(case, guard, folder, pair, agent, args, attempts, checkpoints, deposit=deposit)
         if resume:
             checked_record()
         board.publish(replayed if resume else desk.begin(case, turn, "ticket", agent), new=True, resumed=bool(resume))

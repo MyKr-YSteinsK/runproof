@@ -56,6 +56,12 @@ article:focus{outline:none}
 .cards button::before{content:"";width:.92rem;height:1.15rem;background:linear-gradient(var(--green),var(--green)) 45% 43%/.5rem 1px no-repeat,linear-gradient(var(--green),var(--green)) 45% 67%/.5rem 1px no-repeat;border:1.6px solid var(--green);border-radius:.14rem;margin-bottom:.12rem}
 .cards button::after{content:"↗";position:absolute;right:.84rem;top:.68rem;color:var(--green)}
 .cards .small{font-weight:400}
+.cards #collect{grid-column:1/-1;display:block;text-align:center}
+.cards #collect::before,.cards #collect::after{content:none}
+#filed{border-top:1px solid var(--line);margin-top:1.15rem;padding-top:1rem}
+#filed details{font-size:.95rem;margin:.6rem 0}
+#filed .issue summary,#stage .warning{color:var(--red)}
+#filed code{padding:.55rem;background:var(--bg);user-select:all}
 .negative button{font-size:.92rem}
 #tip{margin-top:.84rem}
 .resultRow{padding:.62rem .72rem;margin:.42rem 0;border-radius:.45rem;background:var(--bg)}

@@ -29,7 +29,7 @@ class Originals:
         need(row["turn"] == number, "REQUEST_ORDER")
         return row
 
-    def exercise(self, route):
+    def exercise(self, route, *, supplied=None):
         fields(route, "nonce", "turn", "start", "answers", "engines")
         row = self.row(route["turn"])
         need(route["start"] in STARTS, "DESK_START")
@@ -42,7 +42,7 @@ class Originals:
         need(initial.stages[-1]["check"]["selected"]["turn"] == route["turn"] and
              sha256(events).hexdigest() == row["events_sha256"], "ORIGINAL_REQUEST")
         offers = {role: [] for role in consult.ROLES}
-        for answer in answers:
+        for index, answer in enumerate(answers, 1):
             fields(answer, "to", "item")
             role, item = answer["to"], answer["item"]
             need(type(role) is str and role in offers, "HOLDER")
@@ -55,6 +55,11 @@ class Originals:
                 else:
                     raw = self.events[selected["cell"]]
                     need(sha256(raw).hexdigest() == selected["events_sha256"], "EVENT_CHANGED")
+                if supplied is not None and index == len(answers):
+                    # Use the holder's actual bytes for this delivery. Replay needs only the original
+                    # case after proving that its copy is byte-for-byte identical.
+                    need(type(supplied) is bytes and supplied == raw, "DIFFERENT_ORIGINAL")
+                    raw = supplied
                 offer = consult.Offer.saved(raw)
             offers[role].append(offer)
         return consult.Exercise(initial, offers)
@@ -72,9 +77,14 @@ def alternate(problem, nonce, observed, rule):
             "reads": list(run.inquiry.seen), "result": run.outcome}
 
 
-def replay(case, route, *, channel=None, previous=None):
+def replay(case, route, *, channel=None, previous=None, supplied=None):
     """Reconstruct earlier decisions offline. Only the last, newly requested burst may use the SDK."""
-    problem = case.exercise(route)
+    if supplied is not None:
+        need(previous and previous["waiting"] and type(supplied) is bytes and
+             len(route["answers"]) == len(previous["route"]["answers"]) + 1 and
+             route["answers"][-1]["item"] == route["turn"] and
+             sha256(supplied).hexdigest() == previous["waiting"]["expected"], "WRONG_ORIGINAL")
+    problem = case.exercise(route, supplied=supplied)
     ref = consult.Consultation(problem, route["nonce"])
     # The fixed consultation binds *its own* complete queue. Here a fresh session binds the opening
     # only. Each later public question commits to the preceding reply and the evidence seen so far.
@@ -147,12 +157,12 @@ def begin(case, turn, start, channel=None):
     return replay(case, route, channel=channel)
 
 
-def deliver(case, prior, item, channel=None):
+def deliver(case, prior, item, channel=None, *, supplied=None):
     need(prior["case_sha256"] == case.pin and prior["waiting"], "DESK_CLOSED")
     route = prior["route"]
     answer = {"to": prior["waiting"]["to"], "item": item}
     updated = {**route, "answers": [*route["answers"], answer], "engines": [*route["engines"], engine(channel)]}
-    return replay(case, updated, channel=channel, previous=prior)
+    return replay(case, updated, channel=channel, previous=prior, supplied=supplied)
 
 
 def verify(case, saved):

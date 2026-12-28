@@ -660,15 +660,20 @@ test("equal claims distinguish lucky hits from justified picks and replay the ex
     await offlinePaperBrowser(t, "rpf-643", checkClaimReplay);
   });
 
+async function refundDeskScenario(t, filed) {
+  const { scratch, downloads } = await browserScratch("rpf-642");
+  const python = executable("RPF209_PYTHON");
+  const open = origin => evidenceBrowser(t, executable("RPF209_BROWSER"), scratch, downloads,
+    { origin, requests: [] });
+  await checkRefundDesk(t, { filed, root, scratch, python, open, until, runPython: paperRunner(scratch),
+    runRelay: paperRunner(scratch, 45000) });
+}
+
 test("a local refund desk waits for a real delivery before choosing what to check",
-  { timeout: 80000 }, async t => {
-    const { scratch, downloads } = await browserScratch("rpf-642");
-    const python = executable("RPF209_PYTHON");
-    const open = origin => evidenceBrowser(t, executable("RPF209_BROWSER"), scratch, downloads,
-      { origin, requests: [] });
-    await checkRefundDesk(t, { root, scratch, python, open, until, runPython: paperRunner(scratch),
-      runRelay: paperRunner(scratch, 45000) });
-  });
+  { timeout: 80000 }, t => refundDeskScenario(t, false));
+
+test("a local refund desk collects only the two requested registered files",
+  { timeout: 80000 }, t => refundDeskScenario(t, true));
 
 test("a private index locates one copy and the actual file check decides admission",
   { timeout: 75000 }, async t => {

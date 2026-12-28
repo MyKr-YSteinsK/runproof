@@ -5,6 +5,7 @@
 | 手里有什么 | 从哪里开始 | 核对什么 |
 | --- | --- | --- |
 | 第一次处理一笔超时退款 | [你来交件](../project/REFUND_DESK.md) · [保留现场](../project/REFUND_DESK.md#继续同一场调查) | 运行 `python -E -S -B -X utf8 -m demo.refund_walk desk --new`。打开本机地址，先交第 1 笔再交第 2 笔。已有原案用 `--case`，不要再用 `--new`。 |
+| 保管人有可信的归档登记 | [按登记补齐原件](../project/REFUND_DESK.md#按登记补齐原件) | 首次演练在调查台命令后加 `--sample-archive`。接手时只用另行核准的本机 `--archive DIR SHA256`。分别查建档、取件和 Agent 调用。 |
 | 已生成三格或六格原场，现场中断或没有收到交件回复 | [按已有材料接手](../project/REFUND_DESK.md#启动中断后从哪里继续) | 原场用 `desk --source`。已经交件时先复算对应的记录。回复不明时点「只读核对进度」，勿重复交件。 |
 | 只有一份完整的现场交接文件 | [换人接班](../project/REFUND_DESK.md#把现场交给另一个人) | 另取交接指纹。先 `desk-check`，再确认是否有更新。需要继续时才用 `desk --handoff`。 |
 | 同名文件，已有独立归档指纹 | [按登记找一份](../project/CLARIFY.md#已有归档登记) · [只有补件单](../../community/openjiuwen/EVIDENCE_REPLY.md#按登记取一份) | 先核对许可和目录，只有一处匹配才读。取对文件后另查业务，退款未决时不重发。 |

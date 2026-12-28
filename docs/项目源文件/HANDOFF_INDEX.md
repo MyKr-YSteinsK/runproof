@@ -2,6 +2,24 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 现场按登记取件
+
+[操作步骤](../project/REFUND_DESK.md#按登记补齐原件) · [人工与自动取件对照](../project/STAGE_CLOSEOUT.md#原件位置变了还能找对吗) · [RPF-646](https://github.com/MyKr-YSteinsK/runproof/issues/535)
+
+本机材料在 `.local/rpf-646/rev-1-20261229/`。公开源码可重建合成场景。不要把本机私有登记、凭据或完整工作目录随报告交出。
+
+| 要复核的事 | 从哪里查 |
+| --- | --- |
+| 手工和按登记交件是否等价，调换位置后打开了几份 | `pairs02/summary.json` 和 `pairs02/cross.out` |
+| 新建后直接下载失败，如何核实旧进度 | `scratch01/type-control.out`、`saved01/summary.json`、`pre-export.log`、`post-export.log` |
+| 两套环境分别新建和下载，另一端核对前后差异 | `judge01/evidence.json`、`judge02/evidence.json`、`judge03/evidence.json`，同目录有下载前后页面和复算命令 |
+| 旧页面、失去回复、错件、第二问接手 | `oldtabs01/example.json`、`edge02/evidence.json`、`connect01/accepted.json`。同一问题的不同答复见 `twins01/vectors.json` |
+| 连续使用后逐份重算 | `thirty01/evidence.json`、`reuse01/evidence.json`、每轮的 `turn-*.json` 和 `verify-*.out` |
+| 两套目录需分开，三条正常接班路线 | `overlap01/inspect.out`、`overlap02/inspect.out`、`nearby02/outcomes.json` |
+| 只用键盘和窄屏交件、下载并核对 | `keys01/keys.json`、`keys01/verified.out` |
+| 不打开候选，独立核对保管回单的位置和七种调包 | `local-audit.py`、`thirty01-positions.json`、`reuse01-positions.json` |
+| 本机回归、实际提交与两项远端检查 | `accepted.json`、`archive01/accepted.json`、`compared.json`、`delivery.json` |
+
 ## 交给另一份源码
 
 [现场交接](../project/REFUND_DESK.md#把现场交给另一个人) · [接住第二问](../project/STAGE_CLOSEOUT.md#一份文件能否接住第二问) · [RPF-645](https://github.com/MyKr-YSteinsK/runproof/issues/534)

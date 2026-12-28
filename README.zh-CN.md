@@ -20,6 +20,8 @@ python -E -S -B -X utf8 -m demo.refund_walk desk --new
 2. **再交第 2 笔。** 交易已回滚，错件仍需人工追查。看看只查空回执的程序为什么建议再退一次，谁拦下了它。
 3. 点「同一笔重查」，这次拒绝提供。或换到第 3 笔，选择「两份都在」。缺材料和缺交易状态，分别查到了哪一步？
 
+**保管人已有登记时**，首次启动或用原案接手时加 `--sample-archive`。开局选「两份都缺」，点「按登记补齐原件」。看 Agent 问到谁、保管人实际打开几份文件。[查看建档成本和本机回单](docs/project/REFUND_DESK.md#按登记补齐原件)。
+
 [用一份文件交给下一班](docs/project/REFUND_DESK.md#把现场交给另一个人) · [用 openJiuwen 调用工具](docs/project/REFUND_DESK.md#用-openjiuwen-现场调查) · [核对财务原案](docs/project/REFUND_CASE.md)。对方已有原案时只需下载进度。这条路线用本机规则，不接支付服务或云模型。交件后没收到回复，先点「只读核对进度」。
 
 **两位保管人都说有原件，模型猜了 B，要不要开柜？** 运行 `python -E -S -B -X utf8 -m demo.evidence_choice practice --contrast`。先选 B，再把原件位置改为 C。开关「相同说明先不取」，看看谁能阻止这次读取。[自己选、对照 24 次真实模型建议、下载复算](docs/project/EVIDENCE_CHOICE.md#两人都说有原件)。练习全程离线。

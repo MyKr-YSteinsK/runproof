@@ -205,8 +205,8 @@ class DeskRecoveryChecks:
         self.enterContext(chdir(board.folder.parent.parent))
         init = host.Board.__init__
 
-        def switch(target, *args):
-            init(target, *args)
+        def switch(target, *args, **kwargs):
+            init(target, *args, **kwargs)
             board.path.write_bytes(board.path.read_bytes() + b"\n")
 
         with patch.object(host.Board, "__init__", switch), patch.object(host.server, "LocalDesk") as listener:

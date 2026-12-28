@@ -6,11 +6,12 @@ import { createInterface } from "node:readline";
 import { refundCaseFixture } from "./refund_case_browser.mjs";
 
 export async function checkRefundDesk(t, context) {
-  const { root, python, scratch, open, until, runRelay } = context;
+  const { filed, root, python, scratch, open, until, runRelay } = context;
   const entry = refundCaseFixture(context);
   const original = [entry.folder, entry.case_sha256];
   const args = ["-E", "-S", "-B", "-X", "utf8", "-m", "ci.test_refund_case", "--walk",
     ...original, "desk", "--out", join(scratch, "交件记录")];
+  if (filed) args.push("--sample-archive");
   const child = spawn(python, args, { cwd: root, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
   const replies = [];
   let errors = "";
@@ -57,6 +58,38 @@ export async function checkRefundDesk(t, context) {
   assert.equal(await at(null), ready.record_sha256);
   assert.match(await text("stage"), /第 3 笔/);
   assert.match(await text("activity"), /本轮新执行 1 步，openJiuwen 新调用工具 0 次/);
+  if (filed) {
+    assert.equal(ready.archive.setup_reads, 6);
+    assert.ok(!await evaluate("document.querySelector('[data-item]')"));
+    assert.match(await text("filed"), /读回核对了 6 份文件/);
+    await click("#switch", "换一笔或换材料");
+    await evaluate("document.getElementById('turn').value = '2'; document.getElementById('start').value = 'none'");
+    await move("#begin");
+    await move("#collect");
+    assert.match(await text("stage"), /已回滚/);
+    assert.match(await text("filed"), /本轮读取候选 2 份/);
+    assert.match(await text("filed"), /发起人.*维护者/s);
+    assert.match(await text("alternates"), /重发提议被拦/);
+    assert.ok(!(await text("actions")).includes(ready.archive.sha256));
+    assert.equal(await evaluate("document.querySelectorAll('#filed details').length"), 2);
+    assert.ok(!await evaluate("document.querySelector('#collect')"));
+    const pin = await text("pin");
+    await click("#refresh", "核对最新进度");
+    await until("same saved receipts", async () => (await text("notice")).includes("本机保存的进度"));
+    assert.equal(await text("pin"), pin);
+    await page("Emulation.setDeviceMetricsOverride", { width: 320, height: 840, deviceScaleFactor: 1, mobile: false });
+    await click("#lang", "English");
+    assert.match(await text("filed"), /Candidate files read · 2/);
+    assert.ok(await evaluate("document.documentElement.scrollWidth <= innerWidth"));
+    await click("#stop", "End");
+    assert.equal(await exit, 0, errors);
+    const end = JSON.parse(replies[1]);
+    assert.equal(end.record_sha256, pin);
+    assert.equal(end.refund_retries, 0);
+    assert.equal(events.filter(e => e.method === "ExternalRequest").length, 0);
+    console.log("RPF-646 live collection · two requested originals and zero retries");
+    return;
+  }
   // The host saves the delivery, but the tab never receives the new bytes.
   await evaluate(`(() => {
     const send = window.fetch;

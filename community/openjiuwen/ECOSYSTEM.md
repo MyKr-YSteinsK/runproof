@@ -6,6 +6,8 @@
 
 [收到新交件后再调查](../../docs/project/REFUND_DESK.md#用-openjiuwen-现场调查)。openJiuwen 0.1.21 的 ReActAgent 在 61 轮调查中调用 223 次工具，向保管人请求 96 次、查交易 39 次、查回执 27 次、提出处置 61 次。自动脚本扮演保管人，每次在收到请求后才交件。独立的 Python 进程逐步复算了 61 次下载。另一次调查在第二次询问时从 SDK 转给普通 Python，[业务结论、过程和待办一致](../../docs/project/STAGE_CLOSEOUT.md#同一笔换交件)。框架实际运行，策略固定，云模型请求为零。
 
+[现场按登记补件](../../docs/project/REFUND_DESK.md#按登记补齐原件)复用社区工具 [lookup_evidence](lookup_evidence.py)。持有人独立指定目录与指纹。`locate` 只查登记，`collect` 只取一份获准的原件。ReActAgent 提出缺件请求，不接收目录或其他候选。[45 组对照](../../docs/project/STAGE_CLOSEOUT.md#原件位置变了还能找对吗)分别记录人工选择、实际读取和后续判断。这里复用了现有工具，没有新增上架条目。
+
 [复用已核对的六格](../../docs/project/REFUND_DESK.md#启动中断后从哪里继续)。准备框架时已运行过六格，可用 `desk --source` 接手。保管人交错一次文件后，换进程接回同一问题。原有两次调用只复算。交对文件后才新增三次工具调用。[核对时间和故障结果](../../docs/project/STAGE_CLOSEOUT.md#调查中断后能否原地接班)。
 
 [换人接着查](../../docs/project/REFUND_DESK.md#把现场交给另一个人)。本机规则和 openJiuwen 可以分担同一笔调查。用完整交接文件带走原件和进度。在另一台机器上核对历史步骤只需普通 Python，接手后才为新步骤选择执行方式。文件中没有 SDK 环境、模型或密钥。
