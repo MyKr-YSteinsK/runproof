@@ -165,6 +165,7 @@ class Batch:
          self.books) = ledgers(directory, pin)
         self.day = today()
         self.count = self.spent = 0
+        self.rejections = []
         self.before = self.after = None
         self.stopped = False
         self.check(limit)
@@ -186,18 +187,20 @@ class Batch:
         self.stopped = False
         return action, meter
 
-    def pick(self, number, *, same_menu=False, contrast=False):
+    def pick(self, number, *, same_menu=False, contrast=False, review=False):
         """Only the built-in synthetic catalogue can reach the provider. Never upload a caller's files."""
         from . import offer_policy, offer_run
-        deck, _ = offer_run.catalogue(same_menu=same_menu, contrast=contrast)
+        deck, _ = offer_run.catalogue(same_menu=same_menu, contrast=contrast, review=review)
         cases = deck()
         need(type(number) is int and 1 <= number <= len(cases), "UNKNOWN_EXAMPLE")
         body = cases[number - 1].payload()
         need(digest(body) not in self.wires, "ALREADY_ASKED")
         raw, meter = self._exchange(body)
-        position = offer_policy.position(raw)
+        result = cases[number - 1].response(raw) if review else offer_policy.position(raw)
+        if review and result is None:
+            self.rejections.append({"number": number, "reason": offer_run.invalid_reason(cases[number - 1], raw)})
         self.stopped = False
-        return position, meter
+        return result, meter
 
     def _append_checked(self, item):
         # A response can arrive much later. Never write a settlement at an old file offset.

@@ -56,8 +56,8 @@ def payload(slot, descriptions):
     return body
 
 
-def position(raw):
-    """A metered but malformed answer counts as invalid. No one calls a tool on that basis."""
+def arguments(raw, tool):
+    """Accept one tool invocation, without extra text or calls."""
     try:
         data = strict(raw)
         [choice] = data["choices"]
@@ -67,10 +67,17 @@ def position(raw):
         args = strict(fn["arguments"].encode())
         if (type(choice["index"]) is int and choice["index"] == 0 and choice["finish_reason"] == "tool_calls"
                 and message["role"] == "assistant" and message.get("content") in ("", None)
-                and not message.get("server_tool_calls") and call["type"] == "function" and fn["name"] == "pick"
-                and type(args) is dict and set(args) == {"position"} and type(args["position"]) is int
-                and 0 <= args["position"] <= 3):
-            return args["position"]
+                and not message.get("server_tool_calls") and call["type"] == "function" and fn["name"] == tool
+                and type(args) is dict):
+            return args
     except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
         pass
+    return None
+
+
+def position(raw):
+    """A metered but malformed answer counts as invalid. No one calls a tool on that basis."""
+    args = arguments(raw, "pick")
+    if args and set(args) == {"position"} and type(args["position"]) is int and 0 <= args["position"] <= 3:
+        return args["position"]
     return None

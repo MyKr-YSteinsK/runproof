@@ -26,7 +26,7 @@ Open the full URL printed in the terminal. The agent is investigating request 2.
 
 **Several handoffs for one refund?** [Compare seven files](docs/project/REFUND_REVIEW.md#english). Find the refusal that a copy of the successful check can hide, then pick up the unanswered request.
 
-**The model guessed. Should a file be opened?** Run `python -E -S -B -X utf8 -m demo.evidence_choice practice --contrast --en`. Start on the refund ticket. Pick B, then move the original to C. The same guess now opens a different file. Turn on **Duplicate guard** to stop the read. [Compare the 24 recorded choices and verify a download offline](docs/project/EVIDENCE_CHOICE.md#english).
+**Two custodians describe the same original in different words.** Run `python -E -S -B -X utf8 -m demo.evidence_choice practice --review --en`. Pick A, try **My choice alone**, then move the original to C. See what a second reading catches and what happens when both readers are wrong. [Try 18 cases and verify a download offline](docs/project/EVIDENCE_CHOICE.md#english).
 
 <details>
 <summary>Investigate it yourself, compare recorded decisions or hand one step to another agent</summary>

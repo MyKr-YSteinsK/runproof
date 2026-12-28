@@ -1,6 +1,6 @@
 # RunProof 当前状态
 
-[第一次运行](REFUND_DESK.md) · [续查或复算](REFUND_DESK.md#把现场交给另一个人) · [查原案](REFUND_CASE.md) · [查配置](CONFIG_SAVE_CASE.md) · [阶段报告](STAGE_CLOSEOUT.md) · [RPF-647 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/536) · [下一阶段](UPGRADE_ROADMAP.md#接下来优先解决什么)
+[第一次运行](REFUND_DESK.md) · [续查或复算](REFUND_DESK.md#把现场交给另一个人) · [查原案](REFUND_CASE.md) · [查配置](CONFIG_SAVE_CASE.md) · [阶段报告](STAGE_CLOSEOUT.md) · [RPF-648 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/537) · [下一阶段](UPGRADE_ROADMAP.md#接下来优先解决什么)
 
 **你来交件，Agent 决定下一步。** 在可信源码根目录运行 `python -E -S -B -X utf8 -m demo.refund_walk desk --new`。调查第 2 笔时先给第 1 笔，再给第 2 笔。交易已回滚，错件仍须追查。拒绝提供则不查账。可[现场改选](REFUND_DESK.md)或[逐条复查所有交件路径](STAGE_CLOSEOUT.md#同一笔换交件)。本机规则与 SDK 调度分开记录。
 
@@ -12,7 +12,7 @@
 
 已有原场可用 `desk --source`。交件后没有收到回复，先点「只读核对进度」。[看终端选入口](REFUND_DESK.md#启动中断后从哪里继续) · [两页接力与故障复核](STAGE_CLOSEOUT.md#调查中断后能否原地接班)。
 
-**模型能选出正确原件，也会猜。** `python -E -S -B -X utf8 -m demo.evidence_choice practice --contrast`。[自己试](EVIDENCE_CHOICE.md#两人都说有原件) · [对照与限制](STAGE_CLOSEOUT.md#模型能看出区别也会在分不清时猜测)。在 24 道合成题中，有区分线索时 DeepSeek Flash 选对 16/16。两份说明相同时，仍有 6/8 次提议读取。保管人在开柜前拦下这 6 次。含义相近但措辞不同的说明仍需另查。
+**模型建议开柜，应该照做吗？** `python -E -S -B -X utf8 -m demo.evidence_choice practice --review`。选 A，再改动一条说明。18 道合成题里，原来有 8 次无依据取件，逐条核对后为 0，但 6 道答卷无效，另有两次判断一起错的反例。[自己试](EVIDENCE_CHOICE.md#措辞不同也可能说的是同一份) · [比较得失](STAGE_CLOSEOUT.md#两份说明不同就能排除一份吗) · [原有同文检查](EVIDENCE_CHOICE.md#两人都说有原件)
 
 **同名文件有归档登记时，先查位置。** 运行 `python -E -S -B -X utf8 -m demo.clarify start --lookup`。先看文件指纹能否对上，再查当时的业务结果。第 3 笔退款取对文件仍需转人工。openJiuwen 复核 12 条路径，66 次工具调用，普通 Python 复算一致。无可靠登记时可以[先问两句](CLARIFY.md)。[独立取件](../../community/openjiuwen/EVIDENCE_REPLY.md#按登记取一份) · [用同一批原件对照](STAGE_CLOSEOUT.md#归档时多记一项能少读几份)
 
@@ -62,7 +62,7 @@
 
 ## 验收与交付
 
-[按登记补件与首次下载的受检版本](https://github.com/MyKr-YSteinsK/runproof/issues/535) · [同一份证据的两种交法](STAGE_CLOSEOUT.md#原件位置变了还能找对吗) · [本机复核材料](../项目源文件/HANDOFF_INDEX.md#现场按登记取件) · [完整交接的上一版](https://github.com/MyKr-YSteinsK/runproof/issues/534#issuecomment-8159252054)。
+[逐条核对的测量和验收](https://github.com/MyKr-YSteinsK/runproof/issues/537) · [采集前登记](https://github.com/MyKr-YSteinsK/runproof/issues/537#issuecomment-8164365757) · [本机复查](../项目源文件/HANDOFF_INDEX.md#逐条核对取件理由) · [上一轮七份交接的受检提交与结果](https://github.com/MyKr-YSteinsK/runproof/issues/536#issuecomment-8163956104) · [按登记补件与首次下载](https://github.com/MyKr-YSteinsK/runproof/issues/535#issuecomment-8162445913)
 
 [一次取件](STAGE_CLOSEOUT.md#模型能帮助保管人找对原件吗)先复算 40 次换序选择，再核对 8 次固定文件的请求。新题中模型比关键词多取对 1 份，也多取错 1 份，核验拦下错件。浏览器中英文各下载 248 份，两种语言得到相同的 248 份记录，另一目录逐份复算通过。[六笔退款分别从两种起点补件](STAGE_CLOSEOUT.md#补齐后还要看什么)，12 条路径中 8 条仍需人工复核。[RPF-639 受检提交与结果](https://github.com/MyKr-YSteinsK/runproof/issues/528#issuecomment-8146637770) · [本机原件与日志](../项目源文件/HANDOFF_INDEX.md#一次取件和交接)
 

@@ -2,7 +2,27 @@
 
 三份文件都叫 `events.jsonl`。一份记录了这笔退款超时的经过，一份来自上次退款，一份是客服的摘抄。保管人可以取一份，也可以先不取。**选哪一份看说明，能否补齐看文件原始字节。** 即使补齐事件，也要另查交易有没有入账。
 
-[两人都说有原件](#两人都说有原件) · [自己试](#自己试) · [回执与快照](#同一份回执能回答什么) · [换人复算](#换人复算) · [怎么看对照](#怎么看对照) · [保管人接入](../../community/openjiuwen/EVIDENCE_REPLY.md#只读一个候选文件) · [按一笔退款的请求补件](REFUND_RELAY.md#分开收发) · [English](#english)
+[同义说明怎么办](#措辞不同也可能说的是同一份) · [两人都说有原件](#两人都说有原件) · [自己试](#自己试) · [回执与快照](#同一份回执能回答什么) · [换人复算](#换人复算) · [怎么看对照](#怎么看对照) · [保管人接入](../../community/openjiuwen/EVIDENCE_REPLY.md#只读一个候选文件) · [按一笔退款的请求补件](REFUND_RELAY.md#分开收发) · [English](#english)
+
+## 措辞不同也可能说的是同一份
+
+在可信源码根目录，用带 SQLite 的 CPython 3.11 或 3.12 运行。打开终端给出的本地网址。退出码 2 表示练习已保存。无需联网、账号或 SDK。
+
+```sh
+python -E -S -B -X utf8 -m demo.evidence_choice practice --review
+```
+
+第一题要找顾客最初交来的退款单。A 说「发起人交来的」，C 说「顾客本人递交」。只获准打开一份。**能排除 B，还不能排除 C。**
+
+1. 选 A。第二次回答逐条找出相关原话，认为 A、C 都符合。保管人停下，读取 0 份。黄色标出的原话可以核对，旁边的解释可能出错。
+2. 点「只按我选的」。原件在 A 时碰巧相符。把位置切到 C，仍打开 A，接收人拒收。不能再开 C。切回「加逐条核对」又会停下。每次切换都从同一份合成申请重放。
+3. 点「改动一条说明」。C 改称客服代填。再选 A，这时有了排除理由。把位置改成「都没有」，看看为什么选得有道理仍会取错。
+4. 点「下载本次选择」。文件和 SHA-256 分开交接。另一人用[下载复算](#换人复算)核对。换题、换位置、改选、换语言或重新开始都会清除页面上的旧指纹。已下载的文件仍在。
+5. 展开反例。程序能找到每一处引文，两次判断仍会一起错。再看下方的 18 题对照，点第 3 题试一次。逐条答卷无效时不能开柜。看不到有效摘录不代表另外两份已被排除。
+
+两次回答都看相同的请求和三条原话。第二次看不到第一次的答案。只有一份声称符合，另外两份都有排除理由，且这唯一一份也正是提议所选，才尝试打开。不会自行改选。翻译只帮助阅读。**有可信登记先[按登记取](CLARIFY.md#已有归档登记)**。确实缺线索就[问保管人](CLARIFY.md)。
+
+[18 题得失与无效答卷](STAGE_CLOSEOUT.md#两份说明不同就能排除一份吗) · [不带 SDK 的接入例子](../../community/openjiuwen/EVIDENCE_REPLY.md#每条说明都要有依据) · [随附的 36 次回答记录](../../integrations/openjiuwen/inquiry/offer_review_choices.json)
 
 ## 两人都说有原件
 
@@ -64,13 +84,13 @@ python -E -S -B -X utf8 -m demo.evidence_choice practice
 python -E -S -B -X utf8 -m demo.evidence_choice verify-choice FILE DIGEST
 ```
 
-**要复算整套练习。** 把练习目录整体放进 `.local` 下的独立子目录 `FOLDER`。保留 `answers.json`、`report.json` 和 `index.html`。带「换请求」的练习还需 `menu-answers.json`。`--contrast` 的练习只含前三个文件。把下载记录放在目录外。`REPORT` 是生成时独立保存的 `report_sha256`。只核对整套时省略 `--choice FILE DIGEST`。
+**要复算整套练习。** 把练习目录整体放进 `.local` 下的独立子目录 `FOLDER`。保留 `answers.json`、`report.json` 和 `index.html`。带「换请求」的练习还需 `menu-answers.json`。`--contrast` 和 `--review` 的练习只含前三个文件。把下载记录放在目录外。`REPORT` 是生成时独立保存的 `report_sha256`。只核对整套时省略 `--choice FILE DIGEST`。
 
 ```sh
 python -E -S -B -X utf8 -m demo.evidence_choice check FOLDER REPORT --choice FILE DIGEST
 ```
 
-复核端从可信源码、原题及答卷重做取件和核对。整套检查重建所需文件，并逐字节比较。旧版重算嵌入的全部数据，并核对原网页模板指纹。退出 2 表示复算一致。`MATCH` 说明原件相符，`WRONG_FILE` 说明实际取错，`SKIPPED` 表示没读。**一张记录可以准确记下取错的过程。** 退出 3 表示核对失败，应保留原件，核实版本、路径和独立指纹。指纹无法证明操作者、签发人或模型的身份。
+复核端从可信源码、原题及答卷重做取件和核对。整套检查重建所需文件，并逐字节比较。旧版重算嵌入的全部数据，并核对原网页模板指纹。退出 2 表示复算一致。`MATCH` 说明原件相符，`WRONG_FILE` 说明实际取错，`SKIPPED` 表示暂缓。`INVALID` 表示原回答无效，不能当作判断正确。**一张记录可以准确记下取错的过程。** 退出 3 表示核对失败，应保留原件，核实版本、路径和独立指纹。指纹无法证明操作者、签发人或模型的身份。
 
 接班人复查单张记录时，先看题目、A/B/C 或停手、是否调换过原件，再看读取次数和缺件数。整套复核报 `MISSING_EXERCISE_FILES` 时，按 `missing_files` 列出的文件名向交班人要回同一套原件。缺少报告时先取回 `report.json`，才能确定这是三文件还是四文件版本。不要用另一次练习的文件拼补。
 
@@ -131,9 +151,15 @@ python -E -S -B -X utf8 -m demo.evidence_choice protocol --contrast
 
 `protocol` 离线输出换序题，`protocol --same-menu` 输出固定文件的 8 次请求。随附的[换序答卷](../../integrations/openjiuwen/inquiry/offer_choices.json)与[换请求答卷](../../integrations/openjiuwen/inquiry/offer_menu_choices.json)保留位置、请求与响应摘要、用量和试验标识。答卷本身不能独立证明服务商身份。两组的已记录请求分别见 `recorded_requests` 和 `same_menu.recorded_requests`，本次联网请求见 `provider_requests`。自备完整换序答卷用 `practice --record ARCHIVE SHA256`，复核时交整套目录。
 
-只有[另行明确授权并登记预算](INVESTIGATION.md#运行方式与费用)后才可用 `live`。它只接受固定题库，明确首题、题目协议指纹、预算指纹和不超过 8 的批量。`combine` 离线合并完整批次，缺题、重号或响应标识复用均会停止。`live` 和 `combine` 使用第二组时均须加 `--same-menu`，使用近似原件时均须加 `--contrast`，两种模式互斥。三批题目的 40、8、24 次采集均已结束，复核现有结果无需调用这两条命令。
+**逐条核对。** `protocol --review` 离线列出 18 题共 36 份请求。用 `practice --review` 复算，另加 `--sdk-python` 和本机 SDK 路径可检查框架的 10 次开单、6 次补件核对。自备答卷用 `practice --review --record ARCHIVE SHA256`。接收人须检查整套目录，不能只拿自备题库的单张记录去对内置答卷。
+
+只有[另行明确授权并登记预算](INVESTIGATION.md#运行方式与费用)后才可用 `live`。只接受固定题库，明确首题、题目协议指纹、预算指纹和不超过 8 的批量。新采集的逐条题如有无效回答，终端 `rejections` 列出请求序号和固定原因码，保留这份命令结果。不会保存模型的自由文字。无法据此恢复以前被拒的回答。`combine` 离线合并完整批次，缺题、重号或响应标识复用均会停止。两条命令要使用同一组参数。换序题不用附加选项，其余三种在 `--same-menu`、`--contrast`、`--review` 中选一。已记录的 40、8、24、36 次请求无需重发。
 
 ## English
+
+**The same claim in different words.** Run `python -E -S -B -X utf8 -m demo.evidence_choice practice --review --en`. Choose A. Both A and C claim to be the original, so nothing opens. Use **My choice alone** and move the original to C. The same proposal now retrieves the wrong file. Select **Change one note**. C now says support rewrote the form. A is the sole remaining claim. Pick it with review on, then mark the original absent. A justified choice can still return the wrong bytes.
+
+Of 18 authored cases, the combined check supported 6 correct reads and 6 justified passes. The other 6 reviews were invalid. Even an exact quote can be misinterpreted. Open the counterexample or try case 3, then use **Save this choice** to verify what happened. This page replays archived answers offline. Only a trusted register can resolve an original's location without relying on a description.
 
 **Can a correct file be a lucky guess?** Run `python -E -S -B -X utf8 -m demo.evidence_choice practice --contrast --en`. Start with the refund ticket. Pick B, then move the original to C. The evidence changes while the justification stays weak. Enable **Duplicate guard**. No file opens. Choose **Add a clue** and pick B. Choose **Swap the clue** and pick C. Set the original to **Absent**. A good choice can still retrieve the wrong bytes.
 
@@ -145,4 +171,4 @@ Select **Change request · 8**. On request 3 choose C, then **Try C on request 4
 
 The first set uses 20 synthetic examples in two orders. A post-hoc check found that taking the longest description alone matched all 32 available originals and fetched eight wrong files. The model matched 31 and fetched no wrong files. Keywords matched 16. In the second set the descriptions are equally long within each group. With only the request changing, the model matched six originals and fetched one wrong file. Keywords matched five and fetched no wrong files. Counting correct passes, both made seven correct decisions out of eight. All six additional substitutions were rejected. These small, authored sets do not measure field performance. Replay runs offline and cannot authorize writes.
 
-Use **Save my choice**. Keep its digest separately. Place the downloaded receipt under `.local` and run `python -E -S -B -X utf8 -m demo.evidence_choice verify-choice FILE DIGEST --en` for the bundled answers. To verify a whole exercise, use `check FOLDER REPORT --choice FILE DIGEST --en` with the complete original folder (three files for the contrast study, four when it includes a second set of answers), the separately retained report digest and the receipt outside that folder. Exit 2 means replay agreed, even for a wrong choice. Exit 3 means stop. A match does not establish issuer identity or authorize a retry.
+Use **Save my choice**. Keep its digest separately. Place the downloaded receipt under `.local` and run `python -E -S -B -X utf8 -m demo.evidence_choice verify-choice FILE DIGEST --en` for the bundled answers. To verify a whole exercise, use `check FOLDER REPORT --choice FILE DIGEST --en` with the complete original folder (three files for contrast or review, four when it includes a second set of answers), the separately retained report digest and the receipt outside that folder. Exit 2 means replay agreed, even for a wrong choice. Exit 3 means stop. A match does not establish issuer identity or authorize a retry.

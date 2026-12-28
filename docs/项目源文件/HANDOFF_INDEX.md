@@ -2,6 +2,14 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 逐条核对取件理由
+
+[使用和下载](../project/EVIDENCE_CHOICE.md#措辞不同也可能说的是同一份) · [18 题的比较](../project/STAGE_CLOSEOUT.md#两份说明不同就能排除一份吗) · [RPF-648 与交付](https://github.com/MyKr-YSteinsK/runproof/issues/537) · [随附答卷](../../integrations/openjiuwen/inquiry/offer_review_choices.json)
+
+本机 `.local/rpf-648/rev-1-20261229/` 中，`frozen.json` 对应[采集前登记](https://github.com/MyKr-YSteinsK/runproof/issues/537#issuecomment-8164365757)。`paid01` 至 `paid06` 各 6 项。`verified-meter.json`、`outcome.json`、`initial-report.json` 可查用量、无效题号和每次取件结果。旧答卷未保留无效原文，不能回填原因。
+
+`sdk01/audit-worker.json` 核对工具顺序与参数。`solo01/passed.json` 核对两端独立源码。`screens02/screens.json` 对应 5 种桌面窗口宽度。`README.md`、`accepted.json`、`delivery.json` 分别定位本机材料、验收和提交结果。接收人只需可信源码、单次下载和独立指纹。自备答卷另交完整练习目录和报告指纹。不要外发本机账本与路径。
+
 ## 多份现场交接
 
 [七份和九份的区别](../project/STAGE_CLOSEOUT.md#七份交接里还有哪两件事) · [接班手册](../project/REFUND_REVIEW.md) · [RPF-647](https://github.com/MyKr-YSteinsK/runproof/issues/536)

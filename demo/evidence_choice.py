@@ -15,7 +15,9 @@ def arguments():
     modes = parser.add_subparsers(dest="command", required=True)
     practice = modes.add_parser("practice", help="open a new offline exercise", allow_abbrev=False)
     practice.add_argument("--out", type=Path, action=io.Once)
-    practice.add_argument("--contrast", action="store_true", help="one decisive clue, two conflicting claims")
+    kind = practice.add_mutually_exclusive_group()
+    kind.add_argument("--contrast", action="store_true", help="one decisive clue, two conflicting claims")
+    kind.add_argument("--review", action="store_true", help="compare a first choice with a separate reading")
     practice.add_argument("--sdk-python", type=Path, action=io.Once, help="verified local SDK, offline")
     practice.add_argument("--record", nargs=2, action=io.Once, metavar=("ARCHIVE", "SHA256"),
                           help="copy the answer file under .local and supply its independent digest")
@@ -43,11 +45,16 @@ def arguments():
         group = mode.add_mutually_exclusive_group()
         group.add_argument("--same-menu", action="store_true", help="hold three descriptions fixed, change the request")
         group.add_argument("--contrast", action="store_true", help="distinguish near-identical claims or defer")
+        group.add_argument("--review", action="store_true", help="pair each choice with a separate review of every note")
     return parser
 
 
+def menu(args):
+    return {"same_menu": args.same_menu, "contrast": args.contrast, "review": args.review}
+
+
 def sample(args, progress):
-    version, deck = offer_run.question_set(same_menu=args.same_menu, contrast=args.contrast)
+    version, deck = offer_run.question_set(**menu(args))
     first, count = args.first, args.max_requests
     need(version == args.protocol_sha256 and PIN.fullmatch(args.budget_pin), "WRONG_PIN")
     need(1 <= first and 1 <= count <= 8 and first + count - 1 <= len(deck), "BATCH_RANGE")
@@ -59,8 +66,10 @@ def sample(args, progress):
         need(not any(digest(c.payload()) in batch.wires for c in questions), "ALREADY_ASKED")
         for case in questions:
             progress["question"] = case.number
-            answer, meter = batch.pick(case.number, same_menu=args.same_menu, contrast=args.contrast)
-            row = offer_run.entry(case.number, answer, meter)
+            answer, meter = batch.pick(case.number, **menu(args))
+            if args.review and answer is None:
+                progress["rejections"] = batch.rejections.copy()
+            row = offer_run.entry(case.number, answer, meter, reviewing=args.review and case.reviewing)
             offer_run.check_entry(row, case)
             io.write_new(target / f"{case.number:02}.json", canonical(row))
             progress["saved"] += 1
@@ -70,7 +79,7 @@ def sample(args, progress):
 
 def combine(args):
     rows = {}
-    _, deck = offer_run.question_set(same_menu=args.same_menu, contrast=args.contrast)
+    _, deck = offer_run.question_set(**menu(args))
     need(1 <= len(args.batch) <= len(deck), "BATCH_COUNT")
     for directory in args.batch:
         for path in files.directory(directory).iterdir():
@@ -78,7 +87,7 @@ def combine(args):
             index = int(path.stem)
             need(1 <= index <= len(deck) and index not in rows, "DUPLICATE_EXAMPLE")
             rows[index] = refund_trial.read_json(files.read(path, 8192))
-    saved = offer_run.archive([rows[n] for n in sorted(rows)], same_menu=args.same_menu, contrast=args.contrast)
+    saved = offer_run.archive([rows[n] for n in sorted(rows)], **menu(args))
     target = files.destination(args.out, args.batch)
     io.write_new(target, canonical(saved))
     need(files.read(target, 1 << 20) == canonical(saved), "RECORD_CHANGED")
@@ -87,8 +96,8 @@ def combine(args):
 
 def execute(args, progress):
     if args.command == "protocol":
-        pin, deck = offer_run.question_set(same_menu=args.same_menu, contrast=args.contrast)
-        _, spec = offer_run.catalogue(same_menu=args.same_menu, contrast=args.contrast)
+        pin, deck = offer_run.question_set(**menu(args))
+        _, spec = offer_run.catalogue(**menu(args))
         protocol = spec()
         return {"status": "PROTOCOL", "protocol_sha256": pin, "protocol": protocol,
                 "prompts": [c.payload() for c in deck], "provider_requests": 0}

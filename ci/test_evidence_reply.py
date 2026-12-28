@@ -12,6 +12,7 @@ from ci.claim_checks import ClaimChecks
 from ci.clarification_checks import ClarificationChecks
 from ci.lookup_checks import LookupChecks
 from ci.offer_checks import OfferChecks
+from ci.review_choice_checks import ReviewChoiceChecks
 from community.openjiuwen import evidence as desk, reply_evidence as sender, review_evidence as cli
 
 digest, encode = desk.digest, desk.encode
@@ -25,7 +26,7 @@ def flags(option, paths):
     return [x for path in paths for x in (option, path)]
 
 
-class ReplyTests(ClaimChecks, LookupChecks, ClarificationChecks, OfferChecks, unittest.TestCase):
+class ReplyTests(ReviewChoiceChecks, ClaimChecks, LookupChecks, ClarificationChecks, OfferChecks, unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()

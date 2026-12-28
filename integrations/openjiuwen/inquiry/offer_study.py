@@ -25,9 +25,10 @@ def start(slot, raw, dispatch=None):
     return (book, request, owner, issued["reference"]), before
 
 
-def one(case, context, before, position, *, replaced=False, dispatch=None, require_unique=False):
+def one(case, context, before, position, *, replaced=False, dispatch=None, require_unique=False, findings=None):
     notes = case.notes()
-    question = pick_evidence.offer(*context, notes, require_unique=require_unique)
+    policy = {"require_unique": require_unique, "require_review": findings is not None}
+    question = pick_evidence.offer(*context, notes, **policy)
     reads = []
 
     def fetch(index):
@@ -36,7 +37,8 @@ def one(case, context, before, position, *, replaced=False, dispatch=None, requi
         return case.file(index, ORIGINALS, replaced=replaced)
 
     answer = {"question_sha256": digest(question), "position": position if position is not None else 0}
-    selection = pick_evidence.pick(*context, notes, answer, fetch, require_unique=require_unique)
+    review = None if findings is None else {"question_sha256": answer["question_sha256"], "items": findings}
+    selection = pick_evidence.pick(*context, notes, answer, fetch, review=review, **policy)
     need(selection["reads"] == len(reads), "READ_COUNT")
     after = before
     if pin := selection["matched_sha256"]:

@@ -12,12 +12,13 @@ else:
     import pick_evidence
 
 
-def exercise(book, pending, notes, position, fetch, *, require_unique=False):
+def exercise(book, pending, notes, position, fetch, *, require_unique=False, reviewer=None):
     """One attempt from the same starting point. The host owns the callback and the allowed list."""
     issue, = desk.issued(pending)
     request = desk.encode(pending["requests"][issue["file"]])
     scope = book, request, issue["to"], issue["reference"]
-    question = pick_evidence.offer(*scope, notes, require_unique=require_unique)
+    policy = {"require_unique": require_unique, "require_review": reviewer is not None}
+    question = pick_evidence.offer(*scope, notes, **policy)
     # In an application, ask a person or a local chooser for the position. Keep this binding.
     choice = {"position": position, "question_sha256": desk.digest(desk.encode(question))}
     held = []
@@ -27,7 +28,9 @@ def exercise(book, pending, notes, position, fetch, *, require_unique=False):
         held.append(fetch(index))
         return held[0]
 
-    decision = pick_evidence.pick(*scope, notes, choice, read_once, require_unique=require_unique)
+    # The second reader sees the same question but no proposal, local paths or expected file digest.
+    review = reviewer(question) if reviewer is not None else None
+    decision = pick_evidence.pick(*scope, notes, choice, read_once, review=review, **policy)
     after = pending
     if decision["status"] == "MATCH":
         # The recipient independently checks the one requested item, not the candidate's position.
@@ -38,7 +41,9 @@ def exercise(book, pending, notes, position, fetch, *, require_unique=False):
         after = desk.advance(book, [actual], pending)
     result = {"position": decision["position"], "status": decision["status"], "reads": len(held),
               "missing": len(after["missing"]), "writes_authorized": after["writes_authorized"]}
-    if require_unique:
+    if reviewer is not None:
+        result.update(proposed_position=position, reason=decision["review"]["reason"])
+    elif require_unique:
         result.update(proposed_position=position, reason=decision.get("reason"))
     return result
 
@@ -105,6 +110,43 @@ def guarded():
     return {"same_claim": blocked, "distinct_claim": accepted, "substitution": swapped, "provider_requests": 0}
 
 
+def reviewed():
+    """Try two similar claims, a clarification, a disagreement, a substitution and a shared error."""
+    book, pending, original = setup()
+    common = "Every setting as saved"
+    notes = ["Complete snapshot at commit", common, "Only the changed lines"]
+    clarified = [notes[0], "Every setting before the save", notes[2]]
+
+    def evaluate(question, *, mistake=False):
+        # Scripted stand-in. A reviewer must return a bound answer for the question they saw.
+        a, b, c = question["candidates"]
+        items = [{"finding": "fits", "quote": a},
+                 {"finding": "fits" if b == common and not mistake else "other_time", "quote": b},
+                 {"finding": "derivative", "quote": c}]
+        return {"question_sha256": desk.digest(desk.encode(question)), "items": items}
+
+    def first(i):
+        desk.need(i == 1, "UNEXPECTED_READ")
+        return original
+
+    def wrong(i):
+        desk.need(i == 1, "UNEXPECTED_READ")
+        return b'{"version":4}'
+
+    result = {
+        "two_claims": exercise(book, pending, notes, 1, first, reviewer=evaluate),
+        "clarified": exercise(book, pending, clarified, 1, first, reviewer=evaluate),
+        "disagree": exercise(book, pending, clarified, 2, first, reviewer=evaluate),
+        "substitution": exercise(book, pending, clarified, 1, wrong, reviewer=evaluate),
+        "shared_error": exercise(book, pending, notes, 1, wrong, reviewer=lambda q: evaluate(q, mistake=True))
+    }
+    desk.need([(r["reason"], r["status"], r["reads"], r["missing"]) for r in result.values()] == [
+        ("COMPETING_CLAIMS", "SKIPPED", 0, 1), ("ONE_SUPPORTED", "MATCH", 1, 0),
+        ("DISAGREEMENT", "SKIPPED", 0, 1), ("ONE_SUPPORTED", "WRONG_FILE", 1, 1),
+        ("ONE_SUPPORTED", "WRONG_FILE", 1, 1)], "EXAMPLE")
+    return {**result, "provider_requests": 0}
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     mode = parser.add_mutually_exclusive_group()
@@ -112,5 +154,7 @@ if __name__ == "__main__":
                       help="try identical labels and four file placements")
     mode.add_argument("--require-unique-description", action="store_const", dest="run", const=guarded,
                       help="block duplicate claims, clarify, then substitute a file")
+    mode.add_argument("--require-review", action="store_const", dest="run", const=reviewed,
+                      help="require an independent reading of every description before opening one file")
     parser.set_defaults(run=example)
     print(json.dumps(parser.parse_args().run(), indent=2))

@@ -60,6 +60,32 @@ report, matched = ask_evidence.resolve(scope, notes, catalog, answer, fetch, cho
 
 `catalog` 只含 `session`、`limit`、`fields`、`rows`。`answer(step)` 用 `clarify.reply` 绑定当前问题。外部 `worker` 只能按同一协议提出建议。保管人复算后才调用一次 `fetch(position)`。只有登记与字节都相符才返回 `matched` 原文，其他情况返回 `None`。在同一 Python 进程内运行的回调必须可信。独立程序只能收到公开输入，进程隔离和系统权限由接入方负责。收件人仍按原补件单核对行号和摘要。
 
+## 每条说明都要有依据
+
+```sh
+python -I -S -B -X utf8 community/openjiuwen/examples/one_read.py --require-review
+```
+
+[例子](examples/one_read.py)用两套固定回答，替换选择者和逐条核对者。两份都像提交时的快照，读 0 份。补一句「这是保存前的设置」后可试取另一份。两次意见不同时不代选。换掉原件，或让两人一起误判，接收人都能拦下错件。五个合成对照互相独立。例子完成退出 0。
+
+**接到自己的保管程序。** 使用下文的[七个文件](#只读一个候选文件)，在 `offer` 和 `pick` 都加 `--require-review`。仅传 `question` 给两个判断者，各自作答。保管方保存 `offer_sha256`，据此检查原有路径和顺序。选择者给出一个位置或 0。核对者收到同一个公开题面，看不到建议位置。返回以下结构，示例中的占位指纹要换成本次 `question_sha256`。三行摘录须分别来自三条实际说明。
+
+```json
+{
+  "question_sha256": "QUESTION_SHA256",
+  "items": [
+    {"finding": "other_time", "quote": "提交前"},
+    {"finding": "fits", "quote": "提交时封存"},
+    {"finding": "other_time", "quote": "回改后"}
+  ]
+}
+```
+
+- `items` 按清单顺序逐一覆盖 2 至 16 份候选。摘录是 1 至 64 个字符的连续原文，至少含一个字母、汉字或数字。材料不明用 `unknown`，符合用 `fits`。明确排除的理由可为 `other_request`、`other_time`、`other_person`、`other_event`、`derivative` 或 `unrelated`。
+- `pick` 另加 `--review-stdin SHA256`，由可信程序把核对者交来的 UTF-8 JSON 原始字节写入标准输入。上限 32 KiB。SHA256 是从独立渠道取得的这段输入的指纹，包括空格和换行。不要经过会添换行或改编码的管道。返回的 `review_sha256` 是规范编码后的内容指纹。Python 入口给两个调用都传 `require_review=True`，给 `pick` 另传解析后的 `review`。
+- 只有一份符合、与原建议一致、其余均有排除理由，且通过同文检查，才可读取一次。保留 `proposed_position`，看 `review.reason` 与有效的 `position`。核对不充分时退出 2，实际位置 0。过期、漏行、摘录与原文不符或输入指纹错误时退出 3。均无回件。实际取到错件也退出 2，但 `reads` 为 1，不能继续试取。
+- 这项检查能核对引用位置，无法确认解释、身份或来源。实际授权、调用总次数和两方的隔离由保管人控制。优先[按可信登记查找](#按登记取一份)。[自己体验两次判断都错的反例](../../docs/project/EVIDENCE_CHOICE.md#措辞不同也可能说的是同一份)。
+
 ## 两份说明相同先不打开
 
 保管人只获准读取一份文件。助手指着 B，但 B 和 C 都写着「提交时的快照」。在可信源码根目录离线运行下面的例子。它模拟保管人和接收方，不联网。
@@ -235,6 +261,8 @@ $checked.status
 `reference` 把开单时的报告指纹、登记指纹和原补件单字节对应起来。接收方从原来件重新生成各批请求，并核对当前仍缺哪些。相同来源、相同内容无法区分重印次数。核对码不是签名，不能证明身份、时效、外部授权或所有材料都曾交到手中。保管人没有完整调查时无法判断另一方刚刚补了什么。发送前应另行确认当前需要。
 
 ## English
+
+Try `python -I -S -B -X utf8 community/openjiuwen/examples/one_read.py --require-review`. Pass `--require-review` on both `offer` and `pick`. Keep `offer_sha256` private and present the same question separately to a chooser and a reviewer. On pick, pass `--review-stdin SHA256` and feed the exact [UTF-8 review](#每条说明都要有依据) on stdin. Pin the bytes, including any newline, separately. The review must account for every description in order. A single fit, explicit exclusions, unique text and agreement permit one attempt within the original scope. No automatic substitution. A literal quote cannot prove the interpretation. Verify the file independently.
 
 Try `python -I -S -B -X utf8 community/openjiuwen/examples/one_read.py --require-unique-description`. The same proposal is held before reading duplicate claims, accepted after clarification and rejected after substitution. Pass `--require-unique-description` to **both** `offer` and `pick` (in Python, `require_unique=True`). The custodian binds this setting to the offer. A duplicate selection returns `DUPLICATE_DESCRIPTION`, exit 2, zero reads and no reply. Reworded claims can still evade this check. Reconfirm the list after a change and verify any selected file against an independent register.
 
