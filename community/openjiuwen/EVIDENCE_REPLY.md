@@ -2,7 +2,34 @@
 
 **配置方收到一张单，要快照和审批。** 文件夹里有两份同名快照，其中一份属于另一笔操作。执行方的回执也在里面。保管人先核实自己负责的范围，选出能交的那一份。晚到的补件仍可接收，重复交件不会占用下一批。
 
-[只取一份](#只读一个候选文件) · [跑一遍](#跑一遍) · [按单核对](#按单核对) · [换人接收](#换人接收) · [接到自己的程序](#接到自己的程序) · [English](#english)
+[先问再取](#先问再取) · [只取一份](#只读一个候选文件) · [跑一遍](#跑一遍) · [按单核对](#按单核对) · [换人接收](#换人接收) · [接到自己的程序](#接到自己的程序) · [English](#english)
+
+## 先问再取
+
+导出的文件都叫 `snapshot.json`。若允许向申请人问两次，先问渠道，线上再问时段，门店再问窗口。运行[独立示例](examples/ask_first.py)看八条路径。每条都是全新的合成练习。也可[自己答题，接着核对配置或退款](../../docs/project/CLARIFY.md)。
+
+```sh
+python -I -S -B -X utf8 community/openjiuwen/examples/ask_first.py
+```
+
+**只接入提问端**。单独复制 [clarify.py](clarify.py)，用 `python -I -S -B -X utf8 clarify.py` 从标准输入读一个不超过 16 KiB 的 UTF-8 JSON 对象，写出一个 JSON 对象。下面的会话号只供试跑。实际使用时，每次申请和目录变化后都要换成新的随机值。
+
+```json
+{"schema":"runproof-clarify/v1","session":"ec31108e239d4d37b048edc8daea5082","fields":["channel","station","period"],"rows":[["web","a","am"],["web","a","pm"],["shop","a","am"],["shop","b","am"]],"limit":2,"answers":[]}
+```
+
+第一步返回 `ask` 和字段 `channel`。每次只把当前的 `question_sha256`、`field` 和答复 `kind`、`value` 加到 `answers`，其余输入不变。答复类型为 `value` 时填分类代码。暂时不清楚用 `unavailable`，明确拒绝用 `refused`，后两种都填 `null`。拒绝后停止。答 `web` 后问 `period`，再答 `pm` 将得到 `pick` 和从 1 开始的位置 2。`stop` 的位置为 0。不合法或过期输入退出 3。
+
+一次最多两问，支持 2 至 16 行、1 至 6 列。列名以小写英文字母开头，后接小写字母、数字或下划线，共 1 至 20 个字符。只给可披露的分类代码，限 1 至 24 个英文字母、数字、短横线或下划线。缺值用 `null`。当前组含缺值的列不能用来排除记录。不要把客户数据、原文、摘要答案或文件路径放入分类。
+
+**连接可信保管人**。在[六个文件](#接到自己的程序)旁放 `pick_evidence.py`、`ask_evidence.py` 和 `clarify.py`。[resolve](ask_evidence.py) 先检查单项申请，将本次会话与原单和说明绑定。由调用方固定授权、文件顺序和索引，验证答复人身份，在多进程或重启之间管理读取次数。示例的单次调用限制不能代替生产环境的权限管理。
+
+```python
+scope = book, request_bytes, owner, reference
+report, matched = ask_evidence.resolve(scope, notes, catalog, answer, fetch, chooser=worker)
+```
+
+`catalog` 只含 `session`、`limit`、`fields`、`rows`。`answer(step)` 用 `clarify.reply` 绑定当前问题。外部 `worker` 只能按同一协议提出建议。保管人复算后才调用一次 `fetch(position)`。只有登记与字节都相符才返回 `matched` 原文，其他情况返回 `None`。在同一 Python 进程内运行的回调必须可信。独立程序只能收到公开输入，进程隔离和系统权限由接入方负责。收件人仍按原补件单核对行号和摘要。
 
 ## 只读一个候选文件
 

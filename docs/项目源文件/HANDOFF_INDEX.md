@@ -4,6 +4,8 @@
 
 ## 一次取件和交接
 
+[RPF-640](https://github.com/MyKr-YSteinsK/runproof/issues/529) · [先问哪一句](../project/CLARIFY.md) · [下载后复核](../project/CLARIFY.md#换人复核) · [提问端单文件协议](../../community/openjiuwen/EVIDENCE_REPLY.md#先问再取)。同版本源码接收完整 `desk` 和取件记录，另行确认两项摘要。原案登记、选件结果和业务结论分别核对。本机核验目录为 `.local/rpf-640/rev-1-20261228/`。
+
 [RPF-639](https://github.com/MyKr-YSteinsK/runproof/issues/528) · [单张下载记录或整套复算](../project/EVIDENCE_CHOICE.md#换人复算) · [工具结果](../project/STAGE_CLOSEOUT.md#模型能帮助保管人找对原件吗) · [保管人接入](../../community/openjiuwen/EVIDENCE_REPLY.md#只读一个候选文件)
 
 随源码保留[固定题库](../../integrations/openjiuwen/inquiry/offer_cases.py)、[换序答卷](../../integrations/openjiuwen/inquiry/offer_choices.json)和[换请求答卷](../../integrations/openjiuwen/inquiry/offer_menu_choices.json)。每张下载记录只对应一题。按独立指纹复核，不能用练习里的选择替代另一笔的补件。原始实验和用量账本不随作品投递。

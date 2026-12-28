@@ -109,6 +109,14 @@ def main():
                 command = receive()
                 if command == {"op": "exit"}:
                     break
+                if command.get("op") == "clarification":
+                    from .clarify_agent import investigate as clarify
+                    fields(command, "op", "catalog")
+                    run = clarify(command["catalog"], emit, receive)
+                    result = driver.runner.run(asyncio.wait_for(run, timeout=300))
+                    need(not driver.blocked, "SDK_BOUNDARY")
+                    emit(result)
+                    continue
                 if command.get("op") in ("refund_review", "refund_supplement", "refund_collection", "evidence_review"):
                     from ..refund_ledger import inspect_registered
                     fields(command, "op", "case")

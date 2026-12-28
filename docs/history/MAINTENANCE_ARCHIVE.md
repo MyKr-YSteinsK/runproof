@@ -1,5 +1,7 @@
 # RunProof 维护归档
 
+2026-12-28 · [RPF-639 同一份材料换请求](https://github.com/MyKr-YSteinsK/runproof/issues/528) · [交接比较与复核用时基线](https://github.com/MyKr-YSteinsK/runproof/commit/a6af658cfeacd8a41f8eb07c3ca9f7ab47f71814) · [保留的单件选择对照](../project/EVIDENCE_CHOICE.md)。这组结果使用给定说明，未增加向申请人提问的机会。
+
 2026-12-27 · [RPF-637 从匿名风险位置查回原案](https://github.com/MyKr-YSteinsK/runproof/commit/e3f3a26477d85979fba8090934949b3957a45a0b)。[交付核验](https://github.com/MyKr-YSteinsK/runproof/issues/526)覆盖 38 份回件、9 份对照的 13,338 种搭配，132 种接收，13,206 种拒收。产品检查 2,039 项通过。Canonical 必需 987 项，通过 982 项，允许跳过 5 项，缺 0。独立查询与分步接收仍可[按来源单独运行](../project/REFUND_RETURNS.md#先拿到原对照)。
 
 2026-12-27 · [RPF-636 一个文件交班，外部只看当前问题](https://github.com/MyKr-YSteinsK/runproof/commit/f19d4799c3070cfe3260de565e1063f4282f4626)。16 份接班记录恢复了相同的 324 份原件。原需传 184 或 195 个文件，现各用 1 个文件与单独的指纹。首次产品检查[超出 15 分钟](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52161474401)。保留全部检查和时限，将同一工作机上的 Python 和浏览器测试并行，656 秒通过。[交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/525) · [产品检查 2,031 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52164159523) · [必需 987 项，982 通过，5 允许跳过，缺 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52164159547)

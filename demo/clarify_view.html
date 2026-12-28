@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>RunProof · 取件复盘 / Evidence replay</title>
+<style>
+:root{color-scheme:light dark;--ink:#12273b;--soft:#485d70;--fine:#c5d0d7;--paper:#fff;--back:#f1f4f7;--tint:#e1edf9;
+--accent:#134f9d;--good:#126247;--wash:#e1f4ed;--warn:#8a4108;--caution:#fff0d9;--dim:#566877;--stripe:#9abab3}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:var(--back);font:1rem/1.55 "Segoe UI","Microsoft YaHei",system-ui,sans-serif;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+main,header{max-width:72rem;margin:auto;padding:0 max(1rem,env(safe-area-inset-left)) 0 max(1rem,env(safe-area-inset-right))}
+header,.row,nav,.tags,.line{display:flex;align-items:center;gap:.8rem;flex-wrap:wrap}
+header,.row,nav{justify-content:space-between}
+header{min-height:4.9rem;border-bottom:1px solid var(--fine);gap:.45rem}
+.logo{display:inline-flex;gap:.65rem;align-items:center;font-size:1.2rem;letter-spacing:-.045em}
+.logo svg{width:1.7rem;height:1.7rem;color:var(--accent)}
+h1,h2,h3,p,dl,dd{margin:0}
+h1{font-size:clamp(1.65rem,3vw,2.32rem);line-height:1.3;letter-spacing:-.02em;margin:.32rem 0}
+h2{font-size:1.16rem;line-height:1.45}
+h3{font-size:1rem}
+small,.small{font-size:.91rem}
+p,small,.small,dt{color:var(--soft)}
+.intro{margin:1.5rem 0 1.35rem;max-width:57rem}
+.eyebrow{font-size:.87rem;color:var(--accent);font-weight:700;letter-spacing:.055em}
+button,a{min-height:44px;padding:.52rem .94rem;border:1px solid var(--fine);border-radius:.46rem;background:var(--paper);color:var(--ink);font:inherit;font-weight:600;text-decoration:none;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+button:disabled{cursor:default;opacity:.54}
+button:hover:enabled,a:hover{border-color:var(--accent);text-decoration:underline;text-underline-offset:.26rem}
+#next{color:var(--paper);border-color:var(--accent);background:var(--accent);min-width:9.5rem}
+.board{display:grid;grid-template-columns:minmax(0,1.03fr) minmax(0,1fr);border:1px solid var(--fine);background:var(--paper);border-radius:.86rem}
+.sheet{padding:clamp(1rem,2.5vw,1.65rem);min-width:0}
+.sheet+.sheet{border-inline-start:1px solid var(--fine)}
+#left{display:flex;flex-direction:column;gap:.85rem}
+#title{font-size:1.45rem;line-height:1.35}
+#stage{font-weight:700;color:var(--accent)}
+#step{display:flex;gap:.35rem;align-items:center}
+#step i{width:1.8rem;height:.31rem;background:var(--fine);border-radius:1rem}
+#step .on{background:var(--accent)}
+#path{color:var(--ink);font-size:.95rem;display:flex;column-gap:.8rem;flex-wrap:wrap}
+#path span{border-bottom:2px solid var(--stripe);padding-block:.18rem}
+#choice{display:grid;gap:.45rem;grid-template-columns:repeat(auto-fit,minmax(6.55rem,1fr))}
+#choice button{padding:.48rem .35rem;display:grid;text-align:left;font-weight:400;gap:.08rem;justify-content:stretch}
+#choice strong{font-size:1.1rem}
+#choice [aria-pressed=true]{background:var(--tint);color:var(--accent);border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+#choice button small{font-size:.84rem}
+#why{margin-top:.52rem;font-size:.94rem}
+#why b{color:var(--ink)}
+#routes{display:flex;gap:.3rem .8rem;flex-wrap:wrap;margin-top:.55rem;font-size:.91rem}
+#routes span{border-inline-start:3px solid var(--stripe);padding-inline-start:.44rem}
+nav{margin-top:auto;padding-top:.7rem;border-top:1px solid var(--fine);gap:.48rem}
+table{width:100%;border-collapse:collapse;text-align:left;font-variant-numeric:tabular-nums}
+th,td{padding:.64rem .55rem;border-bottom:1px solid var(--fine)}
+th{color:var(--soft);font-size:.89rem;font-weight:500}
+#ledger{margin:.42rem 0 .78rem}
+#ledger td:first-child{font-weight:650;font-family:ui-monospace,monospace}
+#ledger .marked{background:var(--tint);color:var(--accent);font-weight:650}
+#ledger .out{color:var(--dim);background:var(--back)}
+#ledger .out td:first-child{text-decoration:line-through}
+#ledger .chosen{color:var(--good);background:var(--wash);font-weight:700}
+#ledger .wrong{color:var(--warn);background:var(--caution)}
+#amount{color:var(--accent);font-weight:700}
+#verdict{padding:.8rem 1rem;border-radius:.44rem;background:var(--wash);color:var(--good)}
+#verdict.review{color:var(--warn);background:var(--caution)}
+#verdict p{color:inherit;margin-top:.24rem}
+#verdict b{display:block;margin-top:.4rem}
+.proof{padding:1.4rem 0 1.6rem;display:grid;grid-template-columns:minmax(0,1.03fr) minmax(0,1fr);gap:2rem}
+.proof p{margin:.46rem 0}
+.proof p,.proof table{font-size:.95rem}
+.proof th,.proof td{padding:.43rem .38rem}
+#contrast tr:last-child td{border-bottom:0}
+#contrast td:last-child{color:var(--accent);font-weight:650}
+#contrast td span{display:block;font-size:.8rem;color:var(--soft);font-weight:400}
+details{border-block-start:1px solid var(--fine);padding:.2rem 0 .85rem}
+summary{cursor:pointer;min-height:44px;padding:.62rem .08rem;font-weight:600}
+code{font: .85rem/1.55 ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
+dd{margin:.2rem 0 .8rem}
+footer{margin-bottom:calc(1.8rem + env(safe-area-inset-bottom));display:flex;gap:.55rem;align-items:center;flex-wrap:wrap}
+[hidden],#path:empty{display:none!important}
+@media(prefers-color-scheme:dark){
+:root{--ink:#eff5fa;--soft:#bdccdb;--fine:#405463;--paper:#152635;--back:#0e1b26;--tint:#183b5d;--accent:#99caff;--good:#98e0bc;--wash:#113f34;--warn:#ffce93;--caution:#4e321c;--dim:#adbdcd;--stripe:#4d968a}}
+@media(max-width:51rem){
+.board,.proof{grid-template-columns:minmax(0,1fr)}
+.proof{gap:1rem}.sheet+.sheet{border-inline-start:0;border-top:1px solid var(--fine)}
+header{min-height:4rem}.intro{margin:1rem 0}.proof table{font-size:.91rem}
+#left{gap:.62rem}.sheet{padding:1rem}#title{font-size:1.28rem}
+#choice{grid-template-columns:repeat(3,minmax(0,1fr))}
+#choice button{padding:.36rem .18rem;text-align:center}
+th,td{padding:.46rem .28rem}
+}
+@media(max-width:28rem){#mode{display:none}#previous,#next{padding-inline:.55rem;min-width:0}#next{flex-grow:1}.sheet{padding:.8rem}#choice button small{font-size:.8rem}#ledger{font-size:.92rem}}
+@media(forced-colors:active){#choice [aria-pressed=true],.chosen,.wrong{outline:2px solid Highlight}#step i.on{outline:2px solid CanvasText}}
+</style>
+</head>
+<body>
+<header>
+<strong class="logo"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="3.4" aria-hidden="true"><path d="M5 29V5h13a7 7 0 0 1 0 14h-5M12 24l5 5L29 16"/></svg>RunProof</strong>
+<div class="line"><small id="mode"></small><button id="lang" type="button">English</button></div>
+</header>
+<main>
+<div class="intro"><div id="case" class="eyebrow"></div><h1 id="headline"></h1><p id="problem"></p></div>
+<noscript>请启用 JavaScript 查看离线回放。 Enable JavaScript to replay this record.</noscript>
+<div class="board">
+<section class="sheet" id="left" aria-labelledby="title">
+<div class="row"><span id="stage"></span><span id="step" aria-hidden="true"></span></div>
+<div id="path"></div><h2 id="title" aria-live="polite"></h2>
+<p id="context"></p>
+<div id="compare"><div id="choice"></div><div aria-live="polite"><p id="why"></p><div id="routes"></div></div></div>
+<div id="verdict" hidden><h3 id="result"></h3><p id="fact"></p><b id="action"></b></div>
+<nav><button id="previous" type="button"></button><button id="next" type="button"></button></nav>
+</section>
+<section class="sheet" aria-labelledby="catalog">
+<div class="row"><h2 id="catalog"></h2><span id="amount"></span></div>
+<table id="ledger"><thead><tr id="fields"></tr></thead><tbody id="rows"></tbody></table>
+<p id="note" class="small"></p>
+</section>
+</div>
+<div class="proof">
+<section aria-labelledby="budget"><h2 id="budget"></h2><p id="basis"></p><p id="limits"></p></section>
+<table id="contrast" aria-labelledby="budget"><thead><tr id="policies"></tr></thead><tbody id="scores"></tbody></table>
+</div>
+<details id="details"><summary id="tech"></summary><dl id="pins"></dl><p id="recheck"></p></details>
+<footer><a id="download" download></a><small id="boundary"></small></footer>
+</main>
+<script>
+"use strict";
+const raw=atob("@@PAYLOAD@@"), pin="@@PIN@@", data=JSON.parse(raw);
+const {steps,public:table,selection}=data.exchange, answers=table.answers, total=table.rows.length;
+const $=id=>document.getElementById(id), put=(id,s)=>{$(id).textContent=s};
+let en=location.hash==="#en", index=0;
+const t=(zh,english)=>en?english:zh;
+const labels={channel:["渠道","Channel"],station:["窗口","Station"],batch:["时段","Time"],
+  am:["上午","Morning"],pm:["下午","Afternoon"],eve:["晚间","Evening"],web:["线上","Online"],shop:["门店","Store"],
+  refused:["拒绝回答","Declined"],unavailable:["不清楚","Unknown"],other:["都不符","None of these"]};
+const nameOf=k=>labels[k]?.[+en]??k.toUpperCase();
+const answerName=a=>nameOf(a.kind==="value"?a.value:a.kind);
+const file=data.domain==="config"?"snapshot.json":"events.jsonl";
+const node=(type,txt="")=>{const n=document.createElement(type);n.textContent=txt;return n};
+function drawRows(step,current=step.field){
+  const active=step.remaining;
+  put("catalog",t("同名附件","Same-name files"));
+  put("amount",t("剩余 ","Left ")+active.length+" / "+total);
+  $("fields").replaceChildren(node("th","#"),...table.fields.map(k=>node("th",nameOf(k))));
+  const cells=table.rows.map((r,i)=>{
+    const row=node("tr"), id=i+1;
+    const pick=step.action==="pick"&&id===step.position;
+    const kept=active.includes(id);
+    row.className=pick?(selection.status==="MATCH"?"chosen":"wrong"):kept?"":"out";
+    const number=node("td",String(id).padStart(2,"0")+(pick?(selection.status==="MATCH"?" ✓":" ×"):kept?"":" –"));
+    number.setAttribute("aria-label",id+" "+(pick?t("选中","selected"):kept?t("待选","candidate"):t("已排除","excluded")));
+    row.append(number);
+    table.fields.forEach((field,j)=>{
+      const cell=node("td",nameOf(r[j]));
+      if(kept&&field===current)cell.className="marked";
+      row.append(cell);
+    });
+    return row;
+  });
+  $("rows").replaceChildren(...cells);
+  put("note",t("文件都叫 "+file+"。表中是合成的归档标签，只用于筛选。划去的行与答复不符。",
+               "All files are named "+file+". Synthetic tags narrow the search. Crossed-out rows do not fit the replies."));
+}
+function preview(option,step){
+  for(const btn of $("choice").children)btn.setAttribute("aria-pressed",String(btn.dataset.field===option.field));
+  const sizes=option.groups.map(g=>g.length).join(" + "), chosen=option.field===step.field;
+  const tag=chosen?t("本次选择","Chosen"):t("假设改问","Alternative");
+  const head=node("b",tag+" · "+nameOf(option.field)+" → "+sizes);
+  const note=t("。算上后续能问的问题，最多分清 "+option.separable+" 份。最难的一组最终还剩 "+option.largest+" 份。",
+               ". Up to "+option.separable+" files can be isolated with follow-ups. The largest final group has "+option.largest+".");
+  $("why").replaceChildren(head,note);
+  const column=table.fields.indexOf(option.field);
+  const branches=option.groups.map((group,i)=>{
+    const label=nameOf(table.rows[group[0]-1][column]), again=option.follow[i];
+    const outcome=again?t("再问","Ask ")+nameOf(again):
+      group.length===1?t("剩 1 份","One file"):t("还剩 "+group.length+" 份",group.length+" left");
+    return node("span",label+" → "+outcome);
+  });
+  $("routes").replaceChildren(...branches);
+  drawRows(step,option.field);
+}
+function drawQuestions(step){
+  const options=step.options;
+  put("title",t("先确认","Ask about ")+nameOf(step.field)+t("，能分清几份？"," — how many can we isolate?"));
+  if(index)put("title",t("根据刚才的回答，再问","Given that reply, ask about ")+nameOf(step.field));
+  put("context",t("还可问 "+(table.limit-index)+" 次。点不同问题，比较每种问法能分清几份。","Questions left "+(table.limit-index)+". Select a field to compare how many files each route could isolate."));
+  const buttons=options.map(o=>{
+    const button=node("button");
+    button.type="button";
+    button.dataset.field=o.field;
+    button.append(node("small",(o.field===step.field?"✓ ":"")+nameOf(o.field)),node("strong",o.separable+" / "+step.remaining.length));
+    button.addEventListener("click",()=>preview(o,step));
+    return button;
+  });
+  $("choice").replaceChildren(...buttons);
+  preview(options.find(o=>o.field===step.field),step);
+}
+function finish(step){
+  const bad=selection.status==="WRONG_FILE", trade=data.business, review=data.review;
+  put("title",selection.reads?t("打开第 "+step.position+" 份，"+(bad?"登记不符":"符合原登记"),
+    "File "+step.position+(bad?" did not match":" matched")+" the register"):t("停止取件，保留原申请","Stopped without opening a file"));
+  put("context",t("已问 "+index+" 次 · 选件读取 "+selection.reads+"/1 · 业务重发 0","Questions "+index+" · Candidate reads "+selection.reads+"/1 · Retries 0"));
+  const reasons={
+    REFUSED:t("对方明确拒绝，不能换个问题继续追问。","The respondent declined. Do not ask another question."),
+    LIMIT:t("可问次数已用完，仍有多份符合。","Multiple candidates remain and the question limit was reached."),
+    CONFLICT:t("所有候选都与答复冲突。请先核对归档线索。","No entry fits the replies. Check the filing information."),
+    INDISTINGUISHABLE:t("没有能区分这些候选的线索。需要另找来源。","No field distinguishes these entries. Seek another source."),
+    NO_UNIQUE_BRANCH:t("剩余问题不能唯一确定任何一份。","No remaining route can isolate a file.")
+  };
+  const findings={
+    restore:t("第 3 版恢复了蓝色。","Version 3 restored blue."),keep:t("第 3 版沿用绿色和原说明。","Version 3 kept green and the same note."),
+    value:t("第 3 版改成红色。","Version 3 changed to red."),note:t("第 3 版沿用绿色，改了说明。","Version 3 kept green but changed the note.")
+  };
+  let finding=t("仍缺原件","Original still missing"), detail=reasons[step.reason];
+  if(bad)detail=t("线索只指向一份，文件内容却与登记不符。用完一次读取机会，不能再试下一份。",
+                  "The clues pointed to one file, but its bytes did not match. The only read has been used.");
+  if(trade){
+    const decisions={
+      CONFIRMED_COMMITTED:[t("原保存成功","Original save confirmed"),
+        t("原回执和版本历史都确认第 2 版改成了绿色。","Receipt and history both confirm green at version 2. ")+findings[trade.settings]],
+      confirmed:[t("退款已核实","Refund confirmed"),t("交易状态和原回执相符。","State and original receipt agree.")],
+      rolled_back:[t("退款已回滚","Refund rolled back"),t("状态和回执核查表明该笔退款没有入账。","The investigation found no credit from this refund.")],
+      hold:[t("附件齐了，退款仍未确认","Files complete, refund unresolved"),
+        t("决策时无法查清交易状态。","The transaction state was unclear at decision time. ")+(trade.after_close?
+          t("事后找到回执也不能改写当时的结论。","A receipt found later cannot rewrite that decision."):"")]
+    };
+    [finding,detail]=decisions[trade.decision];
+  }
+  $("verdict").className=review?"review":"";
+  put("result",finding);
+  put("fact",detail);
+  put("action",review?t("转人工核查。禁止重发。","Escalate for review. Do not retry."):
+    t("记录原结果。没有新的写入授权。","Record the outcome. No new write is authorized."));
+}
+function draw(){
+  const step=steps[index], last=step.action!=="ask";
+  put("stage",last?t("取件结果","Outcome"):t("第 "+(index+1)+" 问","Question "+(index+1)));
+  $("step").replaceChildren(...steps.map((_,i)=>{const s=node("i");s.className=i<=index?"on":"";return s}));
+  $("path").replaceChildren(...answers.slice(0,index).map(a=>node("span",nameOf(a.field)+" → "+answerName(a))));
+  $("verdict").hidden=!last;
+  $("compare").hidden=last;
+  if(last){
+    for(const id of ["choice","routes","why"])$(id).replaceChildren();
+    finish(step);
+    drawRows(step);
+  }else{
+    for(const id of ["result","fact","action"])put(id,"");
+    drawQuestions(step);
+  }
+  put("previous",t("上一步","Back"));
+  $("previous").disabled=index===0;
+  put("next",last?t("从头回看","Replay"):t("看"+nameOf(step.field)+"答复","Reveal "+nameOf(step.field))+" →");
+  $("next").disabled=steps.length===1;
+  $("next").hidden=steps.length===1;
+  $("previous").parentNode.hidden=steps.length===1;
+}
+function language(){
+  document.documentElement.lang=en?"en":"zh-Hans";
+  put("lang",t("English","中文"));
+  $("lang").lang=en?"zh-Hans":"en";
+  put("mode",t("离线回放 · 合成数据","Offline replay · Synthetic data"));
+  const config=data.domain==="config";
+  const title=config?t("店铺横幅保存过吗？","Was the banner saved?"):t("退款超时，钱退了吗？","The refund timed out. Was it credited?");
+  document.title="RunProof · "+title;
+  put("case",t("取件复盘","Evidence replay")+"  /  "+(config?t("配置保存","Settings"):t("退款","Refund"))+
+    "  ·  "+t("合成案例","Synthetic case"));
+  put("headline",title);
+  put("problem",(config?t("把蓝色改成绿色时，保存回执丢了。","The receipt was lost when changing blue to green. "):
+    t("缺少原始事件记录。","The original event log is missing. "))+
+    t(total+" 份同名文件，只允许取一份。先根据线索提问，再用原登记核对。",
+      "Only one of "+total+" same-name files may be opened. Ask first, then check it against the register."));
+  put("budget",t("多问一句，有什么用？","What changes with another question?"));
+  put("basis",t("假设原件在表内，答复完整且正确。分数是能唯一定位的份数。固定问法提前选好最优组合，按答复调整可以换下一问。",
+    "Assume a listed original and complete, correct replies. Scores count uniquely identifiable files. Fixed questions use the best preset combination. Adaptive questions follow each reply."));
+  put("limits",t("这里只比较归档线索。分清文件后仍要核对内容，业务结果另行判断。",
+    "Only filing clues are compared here. The file contents and the business outcome still need separate checks."));
+  $("policies").replaceChildren(...[t("最多问","Limit"),t("固定问法","Best fixed"),t("按答复调整","Adaptive")].map(s=>node("th",s)));
+  $("scores").replaceChildren(...data.comparison.map(item=>{
+    const r=node("tr");
+    const fixed=node("td",item.fixed.separable+" / "+total);
+    const adaptive=node("td",item.separable+" / "+total);
+    if(item.first){
+      fixed.append(node("span",item.fixed.fields.map(nameOf).join(" + ")));
+      adaptive.append(node("span",t("先问","First · ")+nameOf(item.first)));
+    }
+    r.append(node("td",item.limit+t(" 次","")),fixed,adaptive);
+    return r;
+  }));
+  put("tech",t("核对原件与记录","Check the sources and record"));
+  const pins=[[t("申请编号","Request"),data.request],[t("原案目录","Desk")+" · SHA-256",data.desk_sha256],
+              [t("取件记录","Record")+" · SHA-256",pin]];
+  $("pins").replaceChildren(...pins.flatMap(([caption,value])=>{
+    const dd=node("dd");dd.append(node("code",value));return [node("dt",caption),dd]
+  }));
+  put("recheck",t("将下载的记录和原案目录交给复核人。另行提供可信的记录摘要，运行 demo.clarify check。页面只回放已存记录，不能证明签发人身份。",
+    "Give the downloaded record and desk to the reviewer. Supply the trusted record digest separately and run demo.clarify check. This replay cannot authenticate an issuer."));
+  put("download",t("下载取件记录","Download record")+" · JSON");
+  put("boundary",t("仅回放 · 不读取原案 · 不调用模型 · 不发起写入","Replay only · No source reads, model calls or business writes"));
+  draw();
+}
+$("lang").addEventListener("click",()=>{en=!en;language()});
+$("previous").addEventListener("click",()=>{index=Math.max(0,index-1);draw();if(index===0)$("next").focus({preventScroll:true})});
+$("next").addEventListener("click",()=>{index=(index+1)%steps.length;draw()});
+$("download").download="runproof-"+data.domain+"-"+pin.slice(0,12)+".json";
+$("download").href=URL.createObjectURL(new Blob([raw],{type:"application/json"}));
+language();
+</script>
+</body>
+</html>
