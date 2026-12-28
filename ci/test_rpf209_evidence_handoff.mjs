@@ -4157,7 +4157,6 @@ async function checkSessionBatches({ tab, python, location, received, line, sele
   const batches = area + " .wb-session-batches";
   await enter(line);
   await select(".wb-session-folder input[webkitdirectory]", [incoming]);
-  await until("split folder selected", () => tab.evaluate("document.querySelector('.wb-session-folder input[webkitdirectory]').files[0]?.webkitRelativePath.startsWith('split/')"));
   await tab.click(area + " button", "核对补查目录");
   await until("split request", () => shown("需要补发 · 2"));
   const requestFile = await tab.download("下载缺件单", "session-resend.json", bytes => {
@@ -4294,8 +4293,26 @@ async function sessionFixture(t, config = false) {
   await until("session review area", () => shown("Session review handoff"));
   const select = async (selector, files) => {
     const { root: tree } = await tab.page("DOM.getDocument");
-    const { nodeId } = await tab.page("DOM.querySelector", { nodeId: tree.nodeId, selector: "#wb-sessions " + selector });
+    const target = "#wb-sessions " + selector;
+    const { nodeId } = await tab.page("DOM.querySelector", { nodeId: tree.nodeId, selector: target });
+    // Directory enumeration can finish after CDP returns. A prior selection keeps the button
+    // enabled, even when its files belong to a different comparison. Wait for this change.
+    const directory = await tab.evaluate(`(() => {
+      const input = document.querySelector(${JSON.stringify(target)});
+      if (!input.hasAttribute("webkitdirectory")) return false;
+      window.sessionFolderPaths = null;
+      input.addEventListener("change", e => {
+        window.sessionFolderPaths = Array.from(e.target.files, f => f.webkitRelativePath);
+      }, { once: true });
+      return true;
+    })()`);
+    if (directory) assert.equal(files.length, 1);
     await tab.page("DOM.setFileInputFiles", { nodeId, files });
+    if (directory) {
+      const prefix = basename(files[0]) + "/";
+      const paths = await until("selected " + prefix, () => tab.evaluate("window.sessionFolderPaths"));
+      assert.ok(paths.length && paths.every(path => path.startsWith(prefix)), "Expected files from " + prefix);
+    }
   };
   return { python, scratch, capabilities, scope, sources, flags, verify, file, review, proof, supplied, omitted,
     server, tab, shown, select };

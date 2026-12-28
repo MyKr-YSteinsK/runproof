@@ -18,7 +18,9 @@
 | 两套目录需分开，三条正常接班路线 | `overlap01/inspect.out`、`overlap02/inspect.out`、`nearby02/outcomes.json` |
 | 只用键盘和窄屏交件、下载并核对 | `keys01/keys.json`、`keys01/verified.out` |
 | 不打开候选，独立核对保管回单的位置和七种调包 | `local-audit.py`、`thirty01-positions.json`、`reuse01-positions.json` |
-| 本机回归、实际提交与两项远端检查 | `accepted.json`、`archive01/accepted.json`、`compared.json`、`delivery.json` |
+| 原提交的本机回归与远端结果，产品检查在会话交接处超时 | `accepted.json`、`archive01/accepted.json`、`compared.json`、`delivery.json` |
+
+会话目录复核的续查材料在 `.local/rpf-646/rev-1-folder-20261229/`。`before03/session.out` 是延迟对照，`before04/session.out` 是正常速度下先点击、后换目录的记录。查看该目录的 `accepted.json` 和 `delivery.json` 核对修复与最终检查。
 
 ## 交给另一份源码
 
