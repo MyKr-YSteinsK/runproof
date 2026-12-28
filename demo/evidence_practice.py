@@ -4,10 +4,12 @@ from pathlib import Path
 from uuid import uuid4
 
 from community.openjiuwen import refund_ledger as ledger, review_refunds as io
-from demo import claim_practice, reading_practice, prepare_openjiuwen as setup, refund_relay_files as files, refund_trial
+from demo import citation_practice, claim_practice, reading_practice, prepare_openjiuwen as setup
+from demo import refund_relay_files as files, refund_trial
 from demo.offer_translations import by_note
 from integrations.openjiuwen import refund_ledger as native
-from integrations.openjiuwen.inquiry import offer_cases, offer_policy, offer_replay, offer_review_replay, offer_study
+from integrations.openjiuwen.inquiry import offer_cases, offer_citation_replay, offer_policy, offer_replay
+from integrations.openjiuwen.inquiry import offer_review_replay, offer_study
 from integrations.openjiuwen.inquiry.sources import PIN, canonical, digest, fields, need, read_bytes
 
 REFERENCE = "9de5e88ca5bb4e0d37044de446d3eb46672c4301934e573e1ac6f6f3ad160179"
@@ -22,17 +24,22 @@ def destination(path):
     return files.destination(path or files.ROOT / ".local" / ("choices-" + uuid4().hex), [])
 
 
-def reference(contrast, review):
-    if review:
-        need(not contrast, "UNKNOWN_PROTOCOL")
-        return "offer_review_choices.json", reading_practice.REFERENCE
-    if contrast:
-        return "offer_contrast_choices.json", offer_replay.REFERENCE
-    return "offer_choices.json", REFERENCE
+# A report and its download must always select the same reader, page and pinned reference.
+PROTOCOLS = {
+    "contrast": (offer_replay, claim_practice, "offer_contrast_choices.json", offer_replay.REFERENCE),
+    "review": (offer_review_replay, reading_practice, "offer_review_choices.json", reading_practice.REFERENCE),
+    "cite": (offer_citation_replay, citation_practice, "offer_citation_choices.json", citation_practice.REFERENCE),
+}
 
 
-def record(pair, *, contrast=False, review=False):
-    name, expected = reference(contrast, review)
+def reference(contrast=False, review=False, cite=False):
+    active = [key for key, enabled in (("contrast", contrast), ("review", review), ("cite", cite)) if enabled]
+    need(len(active) <= 1, "UNKNOWN_PROTOCOL")
+    return PROTOCOLS[active[0]][2:] if active else ("offer_choices.json", REFERENCE)
+
+
+def record(pair, **options):
+    name, expected = reference(**options)
     if pair is None:
         raw = read_bytes(Path(offer_cases.__file__).with_name(name), LIMIT)
     else:
@@ -112,10 +119,10 @@ def verify(folder, contents, *, legacy_report=None):
 
 def check_choice(raw, report):
     item = refund_trial.read_json(raw)
-    if report["schema"] == offer_review_replay.SCHEMA:
-        return {**offer_review_replay.check(item, report), "choice_sha256": ledger.digest(raw)}
-    if report["schema"] == offer_replay.SCHEMA:
-        return {**offer_replay.check(item, report), "choice_sha256": ledger.digest(raw)}
+    for engine, display, *_ in PROTOCOLS.values():
+        if report["schema"] == engine.SCHEMA:
+            check = display.check if engine is offer_citation_replay else engine.check
+            return {**check(item, report), "choice_sha256": ledger.digest(raw)}
     fixed = item.get("schema") == "runproof-evidence-menu-receipt/v1"
     extra = ("question_sha256",) if fixed else ()
     fields(item, "schema", "report_sha256", "number", "position", "replaced", "status", *extra)
@@ -167,24 +174,22 @@ def run(args, progress):
         target = files.directory(args.folder)
         raw, expected = received(target, args.pin, progress)
         pair = target / "answers.json", expected["record_sha256"]
-        contrast = expected["schema"] == offer_replay.SCHEMA
-        review = expected["schema"] == offer_review_replay.SCHEMA
+        options = {k: expected["schema"] == engine.SCHEMA for k, (engine, *_) in PROTOCOLS.items()}
     elif receipt_only:
         pair, target = None, None
         schema = refund_trial.read_json(selection)["schema"]
-        contrast = schema == offer_replay.RECEIPT
-        review = schema == offer_review_replay.RECEIPT
+        options = {k: schema == engine.RECEIPT for k, (engine, *_) in PROTOCOLS.items()}
     else:
         pair, target = args.record, destination(args.out)
-        contrast, review = args.contrast, args.review
-    saved = record(pair, contrast=contrast, review=review)
+        options = {k: getattr(args, k) for k in PROTOCOLS}
+    saved = record(pair, **options)
+    mode = next((k for k in PROTOCOLS if options[k]), None)
     menu = None
     with ledger.verified_batch(fresh=args.fresh_tools):
         with worker(args.sdk_python if args.command == "practice" else None, target, progress) as dispatch:
-            if review:
-                report = offer_review_replay.evaluate(saved, dispatch=dispatch)
-            elif contrast:
-                report = offer_replay.evaluate(saved, dispatch=dispatch)
+            if mode:
+                engine, display, _, _ = PROTOCOLS[mode]
+                report = engine.evaluate(saved, dispatch=dispatch)
             else:
                 report = offer_study.evaluate(saved, dispatch=dispatch)
                 if checking:
@@ -201,32 +206,34 @@ def run(args, progress):
         selected = check_choice(selection, report) if selection is not None else None
     if selection is not None:
         need(files.read(args.choice[0], 2048) == selection, "CHOICE_CHANGED")
-    _, reference_pin = reference(contrast, review)
+    _, reference_pin = reference(**options)
     result = {"report_sha256": digest(report), "reference_record": report["record_sha256"] == reference_pin,
               "totals": report["totals"], "choice": selected, "recorded_requests": report["recorded_requests"],
               "refund_attempts": 0}
-    if contrast or review:
-        result["review" if review else "contrast"] = True
+    if mode:
+        result[mode] = True
         result["protocol_sha256"] = report["protocol_sha256"]
+        if "grounding" in report:
+            result["grounding"] = report["grounding"]
     if menu is not None:
         control = report["same_menu"]
         result["same_menu"] = {k: control[k] for k in ("recorded_requests", "record_sha256", "protocol_sha256",
                                                         "totals", "old_longest")}
     if receipt_only:
         return {**result, "status": "CHOICE_CHECKED"}
-    render = reading_practice.page if review else claim_practice.page if contrast else page
+    render = display.page if mode else page
     contents = {"answers.json": canonical(saved), "index.html": render(report), "report.json": canonical(report)}
     if menu is not None:
         contents["menu-answers.json"] = canonical(menu)
     need(all(len(v) <= LIMIT for v in contents.values()), "EXERCISE_SIZE")
     if not checking:
-        need(canonical(record(pair, contrast=contrast, review=review)) == contents["answers.json"], "RECORD_CHANGED")
+        need(canonical(record(pair, **options)) == contents["answers.json"], "RECORD_CHANGED")
         if menu is not None:
             need(canonical(menu_record(saved, None)) == contents["menu-answers.json"], "RECORD_CHANGED")
         target.mkdir()
         for name, data in contents.items():
             io.write_new(target / name, data)
-    legacy = checking and menu is None and not contrast and not review
+    legacy = checking and menu is None and not mode
     verify(target, contents, legacy_report=report if legacy else None)
     return {**result, "status": "PRACTICE_CHECKED" if checking else "PRACTICE_SAVED", "folder": str(target),
             "page": (target / "index.html").as_uri() + ("#en" if args.en else "")}
@@ -264,12 +271,10 @@ def describe(result, en):
     if "page" in result:
         print(result["page"])
         print(result["folder"])
-    if result.get("review"):
-        reading_practice.describe(result, en)
-        return
-    if result.get("contrast"):
-        claim_practice.describe(result, en)
-        return
+    for mode, (_, display, *_) in PROTOCOLS.items():
+        if result.get(mode):
+            display.describe(result, en)
+            return
     if answer := result["choice"]:
         describe_choice(answer, en)
         print("report_sha256", result["report_sha256"])

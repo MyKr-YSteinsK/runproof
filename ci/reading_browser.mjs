@@ -3,13 +3,9 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
-export async function checkReadingExercise(t, { scratch, tab, until, runPython }) {
+function controls(tab, runPython) {
   const run = (...args) => runPython(2, "-m", "demo.evidence_choice", ...args, "--json");
-  const trial = run("practice", "--review", "--out", join(scratch, "independent reading"));
-  assert.equal(trial.provider_requests, 0);
-  assert.equal(trial.recorded_requests, 36);
-  const report = JSON.parse(await readFile(join(trial.folder, "report.json")));
-  const { page, events, visit, evaluate, click, download, browser } = tab;
+  const { page, evaluate, click } = tab;
   const text = selector => evaluate("document.querySelector(" + JSON.stringify(selector) + ")?.innerText.trim()");
   const press = async selector => click(selector, await text(selector));
   const width = async value => {
@@ -17,6 +13,16 @@ export async function checkReadingExercise(t, { scratch, tab, until, runPython }
     assert.equal(await evaluate("innerWidth"), value);
     assert.ok(await evaluate("document.documentElement.scrollWidth <= innerWidth"));
   };
+  return { run, text, press, width };
+}
+
+export async function checkReadingExercise(t, { scratch, tab, until, runPython }) {
+  const { run, text, press, width } = controls(tab, runPython);
+  const trial = run("practice", "--review", "--out", join(scratch, "independent reading"));
+  assert.equal(trial.provider_requests, 0);
+  assert.equal(trial.recorded_requests, 36);
+  const report = JSON.parse(await readFile(join(trial.folder, "report.json")));
+  const { page, events, visit, evaluate, click, download, browser } = tab;
   await page("Network.enable");
   await visit(trial.page);
   await until("new reading", () => evaluate("document.querySelector('#count')?.textContent.includes('0/18')"));
@@ -86,4 +92,62 @@ export async function checkReadingExercise(t, { scratch, tab, until, runPython }
   assert.deepEqual(events.filter(e => ["ExternalRequest", "Runtime.exceptionThrown"].includes(e.method)), []);
   await browser.close();
   t.diagnostic("RPF-648 · separate review held competing claims, invalid answers stayed invalid, wrong bytes refused");
+}
+
+export async function checkCitations(t, { scratch, tab, until, runPython }) {
+  const { run, text, press, width } = controls(tab, runPython);
+  const { page, events, visit, evaluate, download, browser } = tab;
+  const trial = run("practice", "--cite", "--out", join(scratch, "review by passage"));
+  assert.equal(trial.provider_requests, 0);
+  assert.equal(trial.recorded_requests, 32);
+  const report = JSON.parse(await readFile(join(trial.folder, "report.json")));
+  const row = report.rows[9];
+  await page("Network.enable");
+  await visit(trial.page);
+  await until("choose a passage", () => evaluate("document.querySelector('#case')?.value === '10'"));
+  assert.ok(await evaluate("document.querySelector('#readings').hidden && !document.querySelector('blockquote')"));
+  await press("#C2");
+  assert.match(await text("#yourClue"), /缺少关键词/);
+  await press("#C1");
+  assert.match(await text("#facts"), /读取 1\/1 · 缺件 0 · MATCH/);
+  await press('#methods [data-value="source"]');
+  assert.match(await text("#why"), /现场封存.*A1.*另一次退款/);
+  assert.match(await text("#facts"), /读取 0\/1 · 缺件 1 · SKIPPED/);
+  const selection = [trial.report_sha256, row.readings.quote.wire, row.readings.source.wire, "C1", "source", 3];
+  const bytes = Buffer.from(JSON.stringify({
+    at: 3, marked_clue: true, marks: row.readings.source.marks, method: "source", number: 10,
+    outcome: "missed", proposal: "C1", reason: "COMPETING_CLAIMS", report_sha256: trial.report_sha256,
+    result: row.worlds[0].options[0], schema: "runproof-citation-receipt/v1",
+    selection_sha256: createHash("sha256").update(JSON.stringify(selection)).digest("hex")
+  }));
+  const pin = createHash("sha256").update(bytes).digest("hex");
+  const name = "cite-10-source-" + pin.slice(0, 12) + ".json";
+  const receipt = await download("下载选择记录", name, bytes, 0, name, "#save");
+  assert.equal(await text("#pin"), pin);
+  assert.equal(await text("#cmd"), "python -E -S -B -X utf8 -m demo.evidence_choice verify-choice .local/" + name + " " + pin);
+  assert.equal(run("verify-choice", receipt, pin).choice.outcome, "missed");
+  await press('#methods [data-value="quote"]');
+  assert.equal(await text("#cmd"), "");
+  await press('#locations [data-value="0"]');
+  assert.match(await text("#outcome"), /拒收/);
+  await press("#flip");
+  assert.equal(await text("#changeInfo"), "只有 B 的说明改了，请重新选。");
+  assert.equal(await text("#decision"), "");
+  await press("#C1");
+  assert.match(await text("#facts"), /SKIPPED/);
+  await press('#methods [data-value="off"]');
+  assert.match(await text("#outcome"), /碰巧/);
+  await press('#locations [data-value="2"]');
+  assert.match(await text("#facts"), /WRONG_FILE/);
+  await width(390);
+  await press("#language");
+  assert.equal(await evaluate("document.querySelectorAll('.note small').length"), 6);
+  await press("#studyName");
+  await width(320);
+  await press("#reset");
+  assert.ok(await evaluate("document.querySelector('#result').hidden && !document.querySelector('details[open], blockquote')"));
+  assert.equal(await text("#count"), "0 of 16 tried");
+  assert.deepEqual(events.filter(e => ["ExternalRequest", "Runtime.exceptionThrown"].includes(e.method)), []);
+  await browser.close();
+  t.diagnostic("RPF-650 · same notes, different reasons, exact file and offline replay");
 }

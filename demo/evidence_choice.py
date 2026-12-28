@@ -18,6 +18,7 @@ def arguments():
     kind = practice.add_mutually_exclusive_group()
     kind.add_argument("--contrast", action="store_true", help="one decisive clue, two conflicting claims")
     kind.add_argument("--review", action="store_true", help="compare a first choice with a separate reading")
+    kind.add_argument("--cite", action="store_true", help="compare exact quotes with passage references")
     practice.add_argument("--sdk-python", type=Path, action=io.Once, help="verified local SDK, offline")
     practice.add_argument("--record", nargs=2, action=io.Once, metavar=("ARCHIVE", "SHA256"),
                           help="copy the answer file under .local and supply its independent digest")
@@ -46,11 +47,12 @@ def arguments():
         group.add_argument("--same-menu", action="store_true", help="hold three descriptions fixed, change the request")
         group.add_argument("--contrast", action="store_true", help="distinguish near-identical claims or defer")
         group.add_argument("--review", action="store_true", help="pair each choice with a separate review of every note")
+        group.add_argument("--cite", action="store_true", help="same notes, literal and location reviews")
     return parser
 
 
 def menu(args):
-    return {"same_menu": args.same_menu, "contrast": args.contrast, "review": args.review}
+    return {"same_menu": args.same_menu, "contrast": args.contrast, "review": args.review, "cite": args.cite}
 
 
 def sample(args, progress):
@@ -67,9 +69,11 @@ def sample(args, progress):
         for case in questions:
             progress["question"] = case.number
             answer, meter = batch.pick(case.number, **menu(args))
-            if args.review and answer is None:
+            if (args.review or args.cite) and answer is None:
                 progress["rejections"] = batch.rejections.copy()
-            row = offer_run.entry(case.number, answer, meter, reviewing=args.review and case.reviewing)
+            row = offer_run.entry(case.number, answer, meter, reviewing=args.cite or (args.review and case.reviewing))
+            if args.cite:
+                row["rejection"] = batch.rejections[-1]["reason"] if answer is None else None
             offer_run.check_entry(row, case)
             io.write_new(target / f"{case.number:02}.json", canonical(row))
             progress["saved"] += 1

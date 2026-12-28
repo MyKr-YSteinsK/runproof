@@ -60,6 +60,32 @@ report, matched = ask_evidence.resolve(scope, notes, catalog, answer, fetch, cho
 
 `catalog` 只含 `session`、`limit`、`fields`、`rows`。`answer(step)` 用 `clarify.reply` 绑定当前问题。外部 `worker` 只能按同一协议提出建议。保管人复算后才调用一次 `fetch(position)`。只有登记与字节都相符才返回 `matched` 原文，其他情况返回 `None`。在同一 Python 进程内运行的回调必须可信。独立程序只能收到公开输入，进程隔离和系统权限由接入方负责。收件人仍按原补件单核对行号和摘要。
 
+## 由程序找回所引的原话
+
+```sh
+python -I -S -B -X utf8 community/openjiuwen/examples/one_read.py --cite
+```
+
+A 是提交时的快照，B 是保存前的版本。B1 说「由复核人保存」，B2 才说「保存前」。让核对者引用 A2 去解释 B，程序在读取前拒绝。改引 B1 或 B2，两个独立例子都能取对 A。只有 B2 解释了为什么排除 B。示例用固定答复，成功退出 0。
+
+沿用[下文](#每条说明都要有依据)的选择、核对和收件步骤。只用源码中的七个文件，无需改装插件。
+
+1. 保管人分别给 2 至 16 个候选文件写两段简短说明，例如 `--candidate "由复核人保存 | 保存前的完整快照" FILE`。分隔符是一个半角竖线，两侧各一个空格。每段 1 至 64 个可打印字符，首尾不留空白，至少含一个文字或数字。保留原话和顺序。
+2. 在 `offer` 和 `pick` 两次都加 `--require-review --cite`。按 `question.passages` 里已经给出的位置引用。A 的第一段是 A1，第二段是 A2。核对者按原顺序交回以下结构。换入本题真实指纹。选择者仍单独交回原建议。
+3. 在 `pick` 用 `--review-stdin SHA256` 接收完整答卷。Python 接口给两次调用都传 `require_review=True, cite=True`。漏项、跨文件引用、沿用逐字题面或变更候选顺序都会被拒绝。若合法但意见不合，读取 0 份。核对者不能换掉原建议。只有收件人能凭原请求复核打开的文件。
+
+```json
+{
+  "question_sha256": "QUESTION_SHA256",
+  "items": [
+    {"finding": "fits", "source": "A1"},
+    {"finding": "other_time", "source": "B2"}
+  ]
+}
+```
+
+当原文很长、保管人能标明分段时，这种方式可以省去抄写。它无法替代对语义的判断。[比较同一组说明的两份实际答卷](../../docs/project/EVIDENCE_CHOICE.md#引的是原话理由就成立吗)。
+
 ## 每条说明都要有依据
 
 ```sh

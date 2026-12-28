@@ -2,7 +2,26 @@
 
 三份文件都叫 `events.jsonl`。一份记录了这笔退款超时的经过，一份来自上次退款，一份是客服的摘抄。保管人可以取一份，也可以先不取。**选哪一份看说明，能否补齐看文件原始字节。** 即使补齐事件，也要另查交易有没有入账。
 
-[同义说明怎么办](#措辞不同也可能说的是同一份) · [两人都说有原件](#两人都说有原件) · [自己试](#自己试) · [回执与快照](#同一份回执能回答什么) · [换人复算](#换人复算) · [怎么看对照](#怎么看对照) · [保管人接入](../../community/openjiuwen/EVIDENCE_REPLY.md#只读一个候选文件) · [按一笔退款的请求补件](REFUND_RELAY.md#分开收发) · [English](#english)
+[引对了却读错了](#引的是原话理由就成立吗) · [同义说明怎么办](#措辞不同也可能说的是同一份) · [两人都说有原件](#两人都说有原件) · [自己试](#自己试) · [回执与快照](#同一份回执能回答什么) · [换人复算](#换人复算) · [怎么看对照](#怎么看对照) · [保管人接入](../../community/openjiuwen/EVIDENCE_REPLY.md#只读一个候选文件) · [按一笔退款的请求补件](REFUND_RELAY.md#分开收发) · [English](#english)
+
+## 引的是原话，理由就成立吗
+
+用带 SQLite 的 CPython 3.11 或 3.12，在可信项目根目录运行，打开终端给出的本地页面。退出码 2 表示练习已保存。答卷来自一次已经结束的测试，练习可以断网完成。
+
+```sh
+python -E -S -B -X utf8 -m demo.evidence_choice practice --cite
+```
+
+第 10 题要找**本次**退款从发出到超时的完整事件记录。每个保管人说了两句话。点你愿意凭哪一句打开那份文件。
+
+1. 选 **C1**。用「逐字摘录」时，答卷排除了 A 的另一笔退款，也排除了 B 仅剩的最后十行。打开 C，收件人核对了原件。
+2. 切到「按位置引用」。这次答卷引了 A2「超时现场封存的原件」，看漏了 A1 的「另一次退款」。它认为 A 和 C 都符合，因此不开文件。**原话确实存在，解释仍可能错。**
+3. 切回「逐字摘录」，把真件位置改成「都没有」。选择仍有道理，打开的 C 却被拒收。读取 1 份，仍缺 1 份，不能再试 B。点「下载选择记录」，让同事[另行复算](#换人复算)。
+4. 点「只改一处」回到第 2 题。B 也声称保留了全程。再选 C1，看为什么应当暂缓。改用「只按我选的」，把原件从 C 移到 B，比较碰巧拿对与拿错的结果。
+
+每次改选、切换读法或移动真件都从同一份合成请求重新开始。先看引文能不能找到，再问判断有没有根据，最后核对实际收到的文件。就算都成立，也要另行查账。
+
+[16 题的比较和反例](STAGE_CLOSEOUT.md#引文和判断分别对了多少) · [接入保管人程序](../../community/openjiuwen/EVIDENCE_REPLY.md#由程序找回所引的原话) · [随附的答卷](../../integrations/openjiuwen/inquiry/offer_citation_choices.json)
 
 ## 措辞不同也可能说的是同一份
 
@@ -84,7 +103,7 @@ python -E -S -B -X utf8 -m demo.evidence_choice practice
 python -E -S -B -X utf8 -m demo.evidence_choice verify-choice FILE DIGEST
 ```
 
-**要复算整套练习。** 把练习目录整体放进 `.local` 下的独立子目录 `FOLDER`。保留 `answers.json`、`report.json` 和 `index.html`。带「换请求」的练习还需 `menu-answers.json`。`--contrast` 和 `--review` 的练习只含前三个文件。把下载记录放在目录外。`REPORT` 是生成时独立保存的 `report_sha256`。只核对整套时省略 `--choice FILE DIGEST`。
+**要复算整套练习。** 把练习目录整体放进 `.local` 下的独立子目录 `FOLDER`。保留 `answers.json`、`report.json` 和 `index.html`。带「换请求」的练习还需 `menu-answers.json`。`--contrast`、`--review` 和 `--cite` 的练习只含前三个文件。把下载记录放在目录外。`REPORT` 是生成时独立保存的 `report_sha256`。只核对整套时省略 `--choice FILE DIGEST`。
 
 ```sh
 python -E -S -B -X utf8 -m demo.evidence_choice check FOLDER REPORT --choice FILE DIGEST
@@ -155,7 +174,11 @@ python -E -S -B -X utf8 -m demo.evidence_choice protocol --contrast
 
 只有[另行明确授权并登记预算](INVESTIGATION.md#运行方式与费用)后才可用 `live`。只接受固定题库，明确首题、题目协议指纹、预算指纹和不超过 8 的批量。新采集的逐条题如有无效回答，终端 `rejections` 列出请求序号和固定原因码，保留这份命令结果。不会保存模型的自由文字。无法据此恢复以前被拒的回答。`combine` 离线合并完整批次，缺题、重号或响应标识复用均会停止。两条命令要使用同一组参数。换序题不用附加选项，其余三种在 `--same-menu`、`--contrast`、`--review` 中选一。已记录的 40、8、24、36 次请求无需重发。
 
+**逐字与位置对照。** `protocol --cite` 离线列出相同描述的两种问法、选项、事先标注和题序。可在 `practice --cite` 后加 `--sdk-python SDK_PYTHON` 用已核对的本项目 openJiuwen 环境调度工具。已有同协议的答卷时用 `--record FILE DIGEST` 指定答卷原文件与独立指纹。外部答卷的选择记录需要连同整套练习一起核对。工具能检查结构、关联和计算结果，无法证明是谁生成的答卷。
+
 ## English
+
+**Was the quote relevant?** Run `python -E -S -B -X utf8 -m demo.evidence_choice practice --cite --en`. Choose **C1** on question 10. Switch from **Exact quote** to **Passage**. A2 really says the original was captured at timeout. A1 says it was a different refund. The second review accepts both A and C, so no file opens. Switch back to **Exact quote** and move the original to **Absent**. The recipient rejects C. Use **Save record** to check the missed handoff on a second machine. **Change one clue** takes you to question 2, where both B and C claim to have the full log. The saved answers are replayed offline.
 
 **The same claim in different words.** Run `python -E -S -B -X utf8 -m demo.evidence_choice practice --review --en`. Choose A. Both A and C claim to be the original, so nothing opens. Use **My choice alone** and move the original to C. The same proposal now retrieves the wrong file. Select **Change one note**. C now says support rewrote the form. A is the sole remaining claim. Pick it with review on, then mark the original absent. A justified choice can still return the wrong bytes.
 

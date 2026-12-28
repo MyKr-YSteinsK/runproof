@@ -1,12 +1,13 @@
 """Public replay of a private, bounded host run. A digest does not establish provider identity."""
-from community.openjiuwen import pick_evidence
-from . import offer_cases, offer_contrast, offer_policy, offer_review, wire
+from . import offer_cases, offer_citation, offer_contrast, offer_policy, offer_review, wire
 from .sources import digest, fields, need
 
 
-def catalogue(*, same_menu=False, contrast=False, review=False):
-    need(type(same_menu) is type(contrast) is type(review) is bool and
-         sum((same_menu, contrast, review)) <= 1, "UNKNOWN_PROTOCOL")
+def catalogue(*, same_menu=False, contrast=False, review=False, cite=False):
+    modes = same_menu, contrast, review, cite
+    need(all(type(v) is bool for v in modes) and sum(modes) <= 1, "UNKNOWN_PROTOCOL")
+    if cite:
+        return offer_citation.tasks, offer_citation.protocol
     if review:
         return offer_review.tasks, offer_review.protocol
     if contrast:
@@ -16,8 +17,8 @@ def catalogue(*, same_menu=False, contrast=False, review=False):
     return offer_cases.cases, offer_cases.protocol
 
 
-def question_set(*, same_menu=False, contrast=False, review=False):
-    cases, spec = catalogue(same_menu=same_menu, contrast=contrast, review=review)
+def question_set(*, same_menu=False, contrast=False, review=False, cite=False):
+    cases, spec = catalogue(same_menu=same_menu, contrast=contrast, review=review, cite=cite)
     deck = cases()
     version = digest(spec())
     need(len({digest(c.payload()) for c in deck}) == len(deck), "REPEATED_QUESTION")
@@ -26,6 +27,10 @@ def question_set(*, same_menu=False, contrast=False, review=False):
 
 def entry(number, position, meter, *, reviewing=False):
     return {"number": number, "items" if reviewing else "position": position, "meter": meter}
+
+
+def rejection_codes(case):
+    return ("TOOL_REPLY", "REVIEW_KEYS", "REVIEW_FINDING", "REVIEW_SOURCE" if case.cite else "REVIEW_QUOTE")
 
 
 def invalid_reason(task, raw):
@@ -38,9 +43,9 @@ def invalid_reason(task, raw):
     if set(args) != set("ABC"):
         return "REVIEW_KEYS"
     try:
-        pick_evidence.assess(task.scene.notes(), [args[k] for k in "ABC"])
+        task.validate([args[k] for k in "ABC"])
     except ValueError as exc:
-        if str(exc) in {"REVIEW_COUNT", "REVIEW_FINDING", "REVIEW_QUOTE"}:
+        if str(exc) in rejection_codes(task):
             return str(exc)
     return "INVALID_ANSWER"
 
@@ -48,19 +53,24 @@ def invalid_reason(task, raw):
 def check_entry(item, case):
     reviewing = isinstance(case, offer_review.Task) and case.reviewing
     key = "items" if reviewing else "position"
-    fields(item, "number", key, "meter")
+    if reviewing and isinstance(case.scene, offer_citation.Scene):
+        fields(item, "number", key, "meter", "rejection")
+        need(item["rejection"] in rejection_codes(case) if item[key] is None else item["rejection"] is None,
+             "REJECTION_CODE")
+    else:
+        fields(item, "number", key, "meter")
     need(type(item["number"]) is int and item["number"] == case.number, "EXAMPLE_ORDER")
     value = item[key]
     if reviewing:
         if value is not None:
-            pick_evidence.assess(case.scene.notes(), value)
+            case.validate(value)
     else:
         need(value is None or type(value) is int and 0 <= value <= 3, "BAD_POSITION")
     wire.check_usage(item["meter"], digest(case.payload()))
 
 
-def archive(rows, *, same_menu=False, contrast=False, review=False):
-    version, deck = question_set(same_menu=same_menu, contrast=contrast, review=review)
+def archive(rows, *, same_menu=False, contrast=False, review=False, cite=False):
+    version, deck = question_set(same_menu=same_menu, contrast=contrast, review=review, cite=cite)
     need(type(rows) is list and len(rows) == len(deck), "INCOMPLETE_TRIAL")
     ids = set()
     for row, case in zip(rows, deck, strict=True):
@@ -69,5 +79,7 @@ def archive(rows, *, same_menu=False, contrast=False, review=False):
         need(identity not in ids, "DUPLICATE_RESPONSE")
         ids.add(identity)
     schema = "runproof-reviewed-choices/v1" if review else "runproof-evidence-choices/v1"
+    if cite:
+        schema = "runproof-cited-choices/v1"
     return {"schema": schema, "model": wire.MODEL, "protocol_sha256": version,
             "answers": rows, "issuer_verified": False, "writes_authorized": False}

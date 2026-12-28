@@ -28,6 +28,36 @@ FINDINGS = ("fits", "unknown", "other_request", "other_time", "other_person",
             "other_event", "derivative", "unrelated")
 
 
+CITATIONS = "runproof-evidence-citations/v1"
+
+
+def passages(notes):
+    """The custodian marks one boundary per note. Never guess sentence breaks or edit the original."""
+    desk.need(type(notes) is list and 2 <= len(notes) <= 16, "REVIEW_COUNT")
+    rows = []
+    for name, note in zip("ABCDEFGHIJKLMNOP", notes):
+        desk.need(type(note) is str and note.isprintable() and note.count("|") == 1, "REVIEW_PARTS")
+        parts = note.split(" | ")
+        desk.need(len(parts) == 2 and all(1 <= len(s) <= 64 and s == s.strip() and any(c.isalnum() for c in s)
+                                         for s in parts), "REVIEW_PARTS")
+        rows.append({name + "1": parts[0], name + "2": parts[1]})
+    return rows
+
+
+def resolve_citations(notes, items):
+    """Look up each address in its own note, then apply the same checks as for a literal review."""
+    rows = passages(notes)
+    desk.need(type(items) is list and len(items) == len(rows), "REVIEW_COUNT")
+    resolved = []
+    for row, item in zip(rows, items, strict=True):
+        desk.need(type(item) is dict and set(item) == {"finding", "source"}
+                  and item["finding"] in FINDINGS, "REVIEW_FINDING")
+        key = item["source"]
+        desk.need(type(key) is str and key in row, "REVIEW_SOURCE")
+        resolved.append({"finding": item["finding"], "quote": row[key]})
+    return resolved
+
+
 def assess(notes, items):
     """Validate coverage and literal excerpts. The meaning of an excerpt is still a judgement."""
     desk.need(type(items) is list and 2 <= len(notes) == len(items) <= 16, "REVIEW_COUNT")
@@ -71,29 +101,32 @@ def review_position(notes, position, items):
     return {**decision, "reason": reason, "position": position if reason == "ONE_SUPPORTED" else 0}
 
 
-def offer(book, request, owner, reference, descriptions, *, require_unique=False, require_review=False):
+def offer(book, request, owner, reference, descriptions, *, require_unique=False, require_review=False, cite=False):
     """The trusted caller fixes the allowed positions and keeps the request, register and sources."""
     wanted = desk.check_request(request, book, owner, reference)
     desk.need(len(wanted) == 1 and len(book.selected) == 1, "ONE_ITEM_REQUIRED")
     desk.need(type(descriptions) is list and 1 <= len(descriptions) <= 16, "CANDIDATES")
     desk.need(all(type(s) is str and 1 <= len(s.strip()) <= len(s) <= 240 and s.isprintable()
                   for s in descriptions), "DESCRIPTION")
-    desk.need(type(require_unique) is type(require_review) is bool, "CHOICE_POLICY")
+    desk.need(type(require_unique) is type(require_review) is type(cite) is bool and (not cite or require_review),
+              "CHOICE_POLICY")
     question = {"schema": "runproof-evidence-choice/v1", "slot": book.selected[0]["slot"],
                 "candidates": descriptions.copy(), "binding": desk.digest(desk.encode([reference, descriptions]))}
     if require_unique or require_review:
         question["require_unique_description"] = True
     if require_review:
         desk.need(len(descriptions) >= 2, "REVIEW_COUNT")
-        question["review_rule"] = REVIEW
+        question["review_rule"] = CITATIONS if cite else REVIEW
+        if cite:
+            question["passages"] = passages(descriptions)
     return question
 
 
 def pick(book, request, owner, reference, descriptions, answer, fetch, *, require_unique=False,
-         require_review=False, review=None):
+         require_review=False, review=None, cite=False):
     """An external answer may point at one position (1-based) or decline (0). Never try another."""
     scope = book, request, owner, reference, descriptions
-    policy = {"require_unique": require_unique, "require_review": require_review}
+    policy = {"require_unique": require_unique, "require_review": require_review, "cite": cite}
     topic = offer(*scope, **policy)
     desk.need(require_review == (review is not None), "REVIEW_REQUIRED")
     desk.need(type(answer) is dict and set(answer) == {"question_sha256", "position"}
@@ -107,7 +140,12 @@ def pick(book, request, owner, reference, descriptions, answer, fetch, *, requir
     if require_review:
         desk.need(type(review) is dict and set(review) == {"question_sha256", "items"}
                   and review["question_sha256"] == result["question_sha256"], "STALE_REVIEW")
-        decision = review_position(descriptions, index, review["items"])
+        items = review["items"]
+        if cite:
+            items = resolve_citations(descriptions, items)
+            result["citations"] = [dict(row, source=item["source"]) for row, item in
+                                   zip(items, review["items"], strict=True)]
+        decision = review_position(descriptions, index, items)
         result.update(review=decision, review_sha256=desk.digest(desk.encode(review)))
         if not decision["position"]:
             return {**result, "position": 0, "reads": 0, "reason": decision["reason"]}
@@ -140,6 +178,8 @@ def parser():
                          help="skip a position with a repeated description without opening any file")
         cmd.add_argument("--require-review", action="store_true",
                          help="require the separate reader to account for every note, including alternatives")
+        cmd.add_argument("--cite", action="store_true",
+                         help="with --require-review, cite one of two passages per note, separated by ' | '")
         if name == "pick":
             cmd.add_argument("--review-stdin", action=cli.Single, metavar="SHA256",
                              help="independent digest of the exact review JSON on stdin (with --require-review)")
@@ -156,7 +196,8 @@ def execute(args):
     request = cli.read(args.request, 4096)
     notes = [text for text, _ in args.candidate]
     scope = book, request, args.owner, args.reference, notes
-    policy = {"require_unique": args.require_unique_description, "require_review": args.require_review}
+    policy = {"require_unique": args.require_unique_description, "require_review": args.require_review,
+              "cite": args.cite}
     question = offer(*scope, **policy)
     # Bind the local order without touching any candidates. Only the question goes to the chooser.
     paths = [Path(name).absolute() for _, name in args.candidate]

@@ -37,6 +37,8 @@ python -E -S -B -X utf8 -m demo.refund_walk desk --new
 
 **六份文件都叫 snapshot.json，只能取一份。** 运行 `python -E -S -B -X utf8 -m demo.clarify start`。[最多问两句](docs/project/CLARIFY.md)，也可以加 `--lookup` 试试[有归档登记时怎么找](docs/project/CLARIFY.md#已有归档登记)。
 
+**引的是原话，为什么判断错了？** 运行 `python -E -S -B -X utf8 -m demo.evidence_choice practice --cite`，选 C1，切到「按位置引用」。Agent 看到了超时现场的原件，却漏看了「另一次退款」。[自己换一条说明，再复查原件](docs/project/EVIDENCE_CHOICE.md#引的是原话理由就成立吗)。
+
 **有提交回执，能知道当时保存了什么吗？** 运行 `python -E -S -B -X utf8 -m demo.evidence_choice practice`。点 **换请求**，选 C，再[用同一份 C 核对第 4 题](docs/project/EVIDENCE_CHOICE.md#同一份回执能回答什么)。DeepSeek 两次都选了 C，核对工具只收下一次。两次选择都能下载，离线复算。
 
 **不给答案，另一个程序能自己问对人吗？** [在同一笔退款上试四步问答](docs/project/REFUND_CONSULT.md)。第一次拿错文件，第二次才找到原件。第三步查不到当时的状态，第四步停手。[并排看第 2 步](docs/project/REFUND_CONTRAST.md)，把当时的问题单独交给新程序，看它会停手还是再问。

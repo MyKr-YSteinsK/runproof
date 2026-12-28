@@ -37,6 +37,8 @@ Open the full URL printed in the terminal. The agent is investigating request 2.
 
 **Six files named snapshot.json, one permitted read.** Run `python -E -S -B -X utf8 -m demo.clarify start --en`. [Ask up to two questions](docs/project/CLARIFY.md#english) or add `--lookup` to [check an existing deposit index](docs/project/CLARIFY.md#when-a-deposit-index-exists) before opening a file.
 
+**Does the quote support the decision?** Try `python -E -S -B -X utf8 -m demo.evidence_choice practice --cite --en`. Choose C1. Switch to **Passage**. The reviewer spotted the original log and missed that it concerns another refund. [Trace the mistake and check the file offline](docs/project/EVIDENCE_CHOICE.md#english).
+
 **Can a commit receipt tell you what was saved?** Run `python -E -S -B -X utf8 -m demo.evidence_choice practice --en`. Choose **Change request**, then C. [Check that same file against request 4](docs/project/EVIDENCE_CHOICE.md#english). DeepSeek picked C both times. Only one request can be filled by the receipt. You can save either result and verify it offline.
 
 **Can another agent decide whom to ask without seeing the answer?** [Run a second program on the same case](docs/project/REFUND_CONSULT.md#english). It asks for the event log twice, then stops when the original state is unavailable. Download each question or replay the full exchange with ordinary Python. [Compare the two choices at step 2](docs/project/REFUND_CONTRAST.md#english) and ask a fresh program without showing it the earlier answers.

@@ -2,6 +2,16 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 按原话复查理由
+
+[第 10 题操作](../project/EVIDENCE_CHOICE.md#引的是原话理由就成立吗) · [16 题原始结果与限制](../project/STAGE_CLOSEOUT.md#引文和判断分别对了多少) · [保管人接口](../../community/openjiuwen/EVIDENCE_REPLY.md#由程序找回所引的原话) · [采集前登记](https://github.com/MyKr-YSteinsK/runproof/issues/539#issuecomment-8167467120) · [RPF-650 与交付](https://github.com/MyKr-YSteinsK/runproof/issues/539)
+
+在可信源码里运行 `python -E -S -B -X utf8 -m demo.evidence_choice protocol --cite`。协议指纹应为 `d08c7c540c988ca099fe605b8e327e8713ed96a9309144b770c6424ed229a821`。[随附答卷](../../integrations/openjiuwen/inquiry/offer_citation_choices.json)的规范字节指纹为 `4a97671aff153e5898ce0d0f28f05a3a123edfd0246b90b558a84f24c7d73797`。运行 `practice --cite` 后核对 `report_sha256` 为 `6bf7827db75a051e836541a8f09692e26d389057d7b378a0ec0d66abf67d2b6b`。换用外部答卷时重新取得报告指纹，并保留整套文件。
+
+本机 `.local/rpf-650/rev-1-20261229/` 的 `frozen.json`、`frozen-comment.json`、`simulation01/` 保留采集前状态。按 `paid01` 到 `paid04` 及各自的 `.settled.json` 核对四批记录。汇总和计量见 `collected311.json`、`collected312.json`、`verified-meter.json` 与 `outcome.json`。另见 `.local/maintenance/2026-12-29-reference-grounding/checked.json` 的旧题边界对照。
+
+在 `sdk02/audit-worker.json` 查真实工具调度，`solo01/passed.json` 查两方各用七个文件的独立接入。网页下载的最终结果看 `grid02/grid.json` 的指纹和 `grid02/file-index.json` 中对应文件名，再看 `grid02/verified.json`。首轮格式错误与同结果换题号的反例留在 `grid01/` 和 `probe-identity.log`。旧题和外部答卷分别见 `trial01/accepted.json` 与 `trial01/external-ok.json`。交付及运行链接从 `delivery.json` 核查。复核无需新发请求。
+
 ## 核对调查能支持的答复
 
 [当班操作与接收人复算](../project/REFUND_DESK.md#能告诉顾客钱到了吗) · [交接组复核](../project/REFUND_REVIEW.md) · [测量与限制](../project/STAGE_CLOSEOUT.md#退到哪一步了) · [RPF-649 与交付](https://github.com/MyKr-YSteinsK/runproof/issues/538)

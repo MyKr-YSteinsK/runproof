@@ -12,12 +12,12 @@ else:
     import pick_evidence
 
 
-def exercise(book, pending, notes, position, fetch, *, require_unique=False, reviewer=None):
+def exercise(book, pending, notes, position, fetch, *, require_unique=False, reviewer=None, cite=False):
     """One attempt from the same starting point. The host owns the callback and the allowed list."""
     issue, = desk.issued(pending)
     request = desk.encode(pending["requests"][issue["file"]])
     scope = book, request, issue["to"], issue["reference"]
-    policy = {"require_unique": require_unique, "require_review": reviewer is not None}
+    policy = {"require_unique": require_unique, "require_review": reviewer is not None, "cite": cite}
     question = pick_evidence.offer(*scope, notes, **policy)
     # In an application, ask a person or a local chooser for the position. Keep this binding.
     choice = {"position": position, "question_sha256": desk.digest(desk.encode(question))}
@@ -43,6 +43,8 @@ def exercise(book, pending, notes, position, fetch, *, require_unique=False, rev
               "missing": len(after["missing"]), "writes_authorized": after["writes_authorized"]}
     if reviewer is not None:
         result.update(proposed_position=position, reason=decision["review"]["reason"])
+        if cite:
+            result["citations"] = decision["citations"]
     elif require_unique:
         result.update(proposed_position=position, reason=decision.get("reason"))
     return result
@@ -147,6 +149,38 @@ def reviewed():
     return {**result, "provider_requests": 0}
 
 
+def cited():
+    """The source can be real even when the reason for choosing it is wrong."""
+    book, pending, original = setup()
+    notes = ["Snapshot as committed | Stored by the editor",
+             "Stored by the reviewer | Full snapshot before the save"]
+    calls = []
+
+    def once(i):
+        calls.append(i)
+        return original
+
+    def read(question, second):
+        return {"question_sha256": desk.digest(desk.encode(question)),
+                "items": [{"finding": "fits", "source": "A1"},
+                          {"finding": "other_time", "source": second}]}
+
+    def try_it(second):
+        return exercise(book, pending, notes, 1, once, cite=True, reviewer=lambda q: read(q, second))
+
+    try:
+        try_it("A2")
+    except ValueError as exc:
+        desk.need(str(exc) == "REVIEW_SOURCE" and not calls, "EXPECTED_WRONG_SOURCE")
+    else:
+        raise ValueError("ACCEPTED_OTHER_FILE")
+    # Separate runs. Both addresses exist, but only B2 says when the snapshot was taken.
+    ok, weak = try_it("B2"), try_it("B1")
+    desk.need(calls == [1, 1] and ok["status"] == weak["status"] == "MATCH", "EXAMPLE")
+    return {"another_note": {"reads": 0, "reason": "REVIEW_SOURCE"}, "time_evidence": ok,
+            "right_file_unsupported_reason": weak, "provider_requests": 0}
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     mode = parser.add_mutually_exclusive_group()
@@ -156,5 +190,7 @@ if __name__ == "__main__":
                       help="block duplicate claims, clarify, then substitute a file")
     mode.add_argument("--require-review", action="store_const", dest="run", const=reviewed,
                       help="require an independent reading of every description before opening one file")
+    mode.add_argument("--cite", action="store_const", dest="run", const=cited,
+                      help="compare a wrong note, a real reason and an irrelevant passage")
     parser.set_defaults(run=example)
     print(json.dumps(parser.parse_args().run(), indent=2))

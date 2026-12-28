@@ -2,6 +2,8 @@
 
 [公开版本、问题报告与修复进度](ECOSYSTEM.md) · 两个新插件可以直接从本页下载。七个独立资产中，连接器保留两版，共八个 ZIP。
 
+**引用对了，解释也对吗？** 运行 `python -I -S -B -X utf8 community/openjiuwen/examples/one_read.py --cite`。先试一次把别人的话挂到 B 名下，再比较「保存在谁那里」和「保存前的版本」。[按位置取回原话](EVIDENCE_REPLY.md#由程序找回所引的原话)由源码中的保管人命令提供。
+
 **两人都说存着同一份原件，保管人只准打开一次。** 运行 `python -I -S -B -X utf8 community/openjiuwen/examples/one_read.py --require-review`。试一次补充线索、一次换件，再看两次判断一起错。用[逐条核对命令](EVIDENCE_REPLY.md#每条说明都要有依据)接入自己的程序。选择者只看说明，保管人控制文件，接收端照原单复查。示例和命令随源码提供，沿用证据交接插件。
 
 **只给一个建议。** 收到一笔未完成的退款调查时，用[一问一答示例](../../docs/project/REFUND_TRANSFER.md#只请外部程序看当前一步)试接自己的策略。你只需要看到这一步能用的材料。答案回到复核人手里，尚未采用，不能执行退款。

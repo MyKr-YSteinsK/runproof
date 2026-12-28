@@ -25,9 +25,10 @@ def start(slot, raw, dispatch=None):
     return (book, request, owner, issued["reference"]), before
 
 
-def one(case, context, before, position, *, replaced=False, dispatch=None, require_unique=False, findings=None):
+def one(case, context, before, position, *, replaced=False, dispatch=None, require_unique=False,
+        findings=None, cite=False):
     notes = case.notes()
-    policy = {"require_unique": require_unique, "require_review": findings is not None}
+    policy = {"require_unique": require_unique, "require_review": findings is not None, "cite": cite}
     question = pick_evidence.offer(*context, notes, **policy)
     reads = []
 

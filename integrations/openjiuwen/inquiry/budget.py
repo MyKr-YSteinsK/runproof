@@ -187,17 +187,17 @@ class Batch:
         self.stopped = False
         return action, meter
 
-    def pick(self, number, *, same_menu=False, contrast=False, review=False):
+    def pick(self, number, *, same_menu=False, contrast=False, review=False, cite=False):
         """Only the built-in synthetic catalogue can reach the provider. Never upload a caller's files."""
         from . import offer_policy, offer_run
-        deck, _ = offer_run.catalogue(same_menu=same_menu, contrast=contrast, review=review)
+        deck, _ = offer_run.catalogue(same_menu=same_menu, contrast=contrast, review=review, cite=cite)
         cases = deck()
         need(type(number) is int and 1 <= number <= len(cases), "UNKNOWN_EXAMPLE")
         body = cases[number - 1].payload()
         need(digest(body) not in self.wires, "ALREADY_ASKED")
         raw, meter = self._exchange(body)
-        result = cases[number - 1].response(raw) if review else offer_policy.position(raw)
-        if review and result is None:
+        result = cases[number - 1].response(raw) if review or cite else offer_policy.position(raw)
+        if (review or cite) and result is None:
             self.rejections.append({"number": number, "reason": offer_run.invalid_reason(cases[number - 1], raw)})
         self.stopped = False
         return result, meter

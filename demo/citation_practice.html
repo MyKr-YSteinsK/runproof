@@ -1,0 +1,439 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>依据是哪一句？ · RunProof</title>
+<style>
+:root{--ink:#192f39;--muted:#50636c;--brand:#006253;--dark:#0d3337;--line:#ccd8d7;--light:#edfaf4;
+  --warn:#8d4214;--sand:#fff1d8;background:#f5f7f6;color:var(--ink);font:16px/1.5 system-ui,"Microsoft YaHei",sans-serif}
+*{box-sizing:border-box}
+body,h1,h2,h3,p,blockquote{margin:0}
+[hidden]{display:none!important}
+.wrap{width:min(1136px,94%);margin:auto}
+.top{background:var(--dark);color:white}
+.top .wrap,.line,nav,.chips{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.top .wrap{min-height:60px;padding:7px 0}
+.brand{font-size:19px;letter-spacing:.02em;display:flex;align-items:center;gap:8px}
+.brand svg{width:27px;color:#79e0ba}
+#offline{font-size:14px;color:#cae4dc;border-left:1px solid #749390;padding-left:12px}
+#language{margin-left:auto;background:transparent;border-color:#78a19c;color:white;padding:6px 13px}
+main{padding:28px 0 42px;overflow-wrap:anywhere}
+.line{justify-content:space-between}
+h1{font-size:clamp(25px,3vw,35px);line-height:1.3;letter-spacing:-.02em}
+h2{font-size:20px;line-height:1.4}h3{font-size:17px}
+#lead{color:var(--muted);margin-top:6px}
+button,select{font:inherit;color:var(--ink);border:1px solid #a5b7b6;background:white;border-radius:8px;
+  cursor:pointer;padding:8px 14px;max-width:100%;min-height:40px}
+button{font-weight:600}
+button:hover:not(:disabled),select:hover,#language:hover{border-color:var(--brand);background:#e9f8f2;color:var(--brand)}
+button[aria-pressed=true],button.primary{color:white;background:var(--brand);border-color:var(--brand)}
+button:disabled{cursor:wait;opacity:.65}
+:focus-visible{outline:3px solid #c36a19;outline-offset:3px}
+nav{padding:19px 0 16px}
+nav select{flex:1;min-width:min(100%,260px);font-weight:600}
+.small,small,footer{font-size:14px;color:var(--muted)}
+#changeInfo{display:block;margin:-5px 0 14px}
+.grid{display:grid;grid-template-columns:minmax(0,1.23fr) minmax(0,1fr);gap:18px;align-items:start}
+.box,details{border-radius:14px;background:white;border:1px solid var(--line);min-width:0}
+.box{padding:20px}
+#askBox{border-bottom:1px solid var(--line);padding-bottom:14px;margin-bottom:14px}
+#question{font-size:21px}
+.kicker{font-size:14px;color:var(--brand);font-weight:700;margin-bottom:5px}
+#translate{padding:4px 9px;min-height:32px;font-size:14px}
+.row{display:grid;grid-template-columns:26px minmax(0,1fr);gap:8px;margin:13px 0}
+.letter{align-self:start;font:bold 20px/40px ui-monospace,monospace;color:var(--brand)}
+.snips{display:grid;gap:6px}
+button.note{text-align:left;width:100%;font-weight:500;line-height:1.4;display:grid;grid-template-columns:24px minmax(0,1fr);
+  gap:10px;align-items:start;border-color:#cbd7d4;padding:10px 11px;min-height:45px}
+.note b{font:600 14px/1.6 ui-monospace,monospace;color:var(--muted)}
+.note[aria-pressed=true]{color:var(--brand);background:#e6f6ef;border-color:var(--brand);box-shadow:inset 3px 0 var(--brand)}
+.note[aria-pressed=true] b{color:var(--brand)}
+.note small{display:block;margin-top:3px}
+#hold{margin-left:34px;width:calc(100% - 34px)}
+#guide{background:#e8f1ef;border-color:#caddd8}
+#guide ol{list-style:none;counter-reset:n;padding:0;margin:18px 0}
+#guide li{position:relative;padding-left:38px;margin:14px 0}
+#guide li::before{counter-increment:n;content:counter(n);border-radius:100%;color:white;background:var(--brand);
+  font:bold 14px/25px system-ui;text-align:center;position:absolute;left:0;width:25px}
+#guide p:not(.kicker){border-top:1px solid #bbd3cf;padding-top:15px}
+#guide h2{font-size:23px}
+#mine{font-size:15px;font-weight:600;color:var(--brand)}
+.chips{gap:6px;margin:12px 0}
+.chips button{padding:7px 11px;font-size:15px}
+#verdict{background:var(--light);border-radius:10px;padding:14px;margin:12px 0}
+#verdict.warn,.warn{background:var(--sand);color:var(--warn)}
+#decision{font-size:22px}
+#why,#facts,#follow,#correct,#yourClue{margin-top:6px}
+#correct{font-weight:650}
+#files{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
+#facts{font-size:15px;color:var(--muted)}
+#outcome{font-weight:700;color:var(--brand)}
+#outcome.bad,.bad{color:var(--warn)}
+.buttons{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+code{font:14px/1.5 ui-monospace,Consolas,monospace;display:block;background:#f0f4f4;padding:9px;
+  margin:5px 0;overflow-wrap:anywhere;white-space:pre-wrap;user-select:all}
+#notice{margin-top:8px}
+#readings{margin:24px 0}
+#readings>p{margin:6px 0 12px}
+.review{display:grid;grid-template-columns:118px repeat(2,minmax(0,1fr));background:white;border:1px solid var(--line);
+  border-radius:12px;margin-top:10px;overflow:hidden}
+.review>div{padding:14px}
+.basis{background:#eaf0f2}
+.review>div+div{border-left:1px solid var(--line)}
+.review h3,.tag{font-size:14px;font-weight:650}
+.tag{display:inline-block;border-radius:5px;padding:3px 7px;margin-top:7px}
+.good{background:var(--light);color:var(--brand)}
+blockquote{border-left:3px solid #95b3ae;padding-left:10px;margin-top:8px}
+details{margin:14px 0;padding:0 18px}
+summary{padding:15px 0;font-size:17px;font-weight:650;cursor:pointer}
+details>div{padding-bottom:16px}
+details p+p{margin-top:9px}
+table{width:100%;border-collapse:collapse;font-size:15px;margin-bottom:14px}
+td,th{text-align:right;padding:8px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+th:first-child,td:first-child{text-align:left}
+thead{color:var(--muted)}
+#study span{display:block}
+footer{margin:20px 0}
+@media(max-width:840px){
+  .grid{grid-template-columns:1fr;gap:12px}
+  .review{grid-template-columns:1fr 1fr}.basis{grid-column:1/-1}.review>div+div{border:0}
+  .review>div:last-child{border-left:1px solid var(--line)}
+  #guide h2{font-size:20px}
+}
+@media(max-width:570px){
+  .wrap{width:93%}main{padding-top:18px}.top .wrap{gap:7px}
+  #offline{display:none}.box{padding:14px}nav{gap:7px}button,select{padding:9px 11px}
+  #question{font-size:18px}
+  .row{grid-template-columns:1fr;gap:4px}.letter{display:none}
+  #hold{width:100%;margin:0}.review{grid-template-columns:1fr}
+  .review>div:last-child{border-left:0;border-top:1px solid var(--line)}
+  .review>div,details{padding-left:12px;padding-right:12px}
+  table{font-size:14px}td,th{padding:7px 3px}summary{font-size:16px}
+  nav button{flex:auto}nav select{flex-basis:100%}
+  .buttons button{flex:1 1 120px}
+}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <strong class="brand"><svg viewBox="0 0 30 30" fill="none" aria-hidden="true"><path d="M4 4h14l7 7v14H4zM17 4v8h8M9 17l4 4 7-7" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/></svg>RunProof</strong>
+  <span id="offline"></span><button id="language"></button>
+</div></header>
+<main class="wrap">
+  <div class="line"><h1 id="title"></h1><span id="count" class="small"></span></div>
+  <p id="lead"></p>
+  <nav><select id="case"></select><button id="flip"></button><button id="next"></button><button id="reset"></button></nav>
+  <p id="changeInfo" class="small"></p>
+  <div class="grid">
+    <section class="box" aria-labelledby="question">
+      <div id="askBox">
+        <div class="line"><span id="request" class="kicker"></span><button id="translate"></button></div>
+        <h2 id="question" tabindex="-1"></h2>
+      </div>
+      <div id="notes"></div>
+      <button id="hold"></button>
+    </section>
+    <aside id="guide" class="box">
+      <p class="kicker" id="round"></p><h2 id="tip"></h2>
+      <ol><li id="step1"></li><li id="step2"></li><li id="step3"></li></ol>
+      <p class="small" id="limits"></p>
+    </aside>
+    <section class="box" id="result" hidden aria-labelledby="mine">
+      <div class="line"><h2 id="mine" tabindex="-1"></h2><span class="small" id="model"></span></div>
+      <div id="methods" role="group" class="chips"></div>
+      <div aria-live="polite">
+        <div id="verdict"><h3 id="decision"></h3><p id="why"></p><p id="yourClue"></p></div>
+        <p id="correct"></p><p id="follow"></p>
+      </div>
+      <div id="files">
+        <h3 id="placed"></h3><div class="chips" id="locations" role="group"></div>
+        <p id="outcome" role="status"></p><p id="facts"></p>
+      </div>
+      <div class="buttons"><button class="primary" id="save"></button><button id="again"></button><button id="see"></button></div>
+      <p class="small" id="notice" role="status"></p>
+      <div id="saved" hidden><code id="pin"></code><p class="small" id="help"></p><code id="cmd"></code></div>
+    </section>
+  </div>
+  <section id="readings" hidden><h2 tabindex="-1" id="two"></h2><p id="meaning"></p><div id="comparison"></div></section>
+  <details id="error"><summary id="example"></summary><div><p id="wrongWords"></p><p id="loss"></p></div></details>
+  <details id="study"><summary id="studyName"></summary><div><p id="bound"></p><div id="counts"></div><p id="limits2"></p></div></details>
+  <footer id="foot"></footer>
+</main>
+<script type="application/json" id="data">@@DATA@@</script>
+<script>
+"use strict";
+const D=JSON.parse(document.getElementById("data").textContent),R=D.report;
+const $=key=>document.getElementById(key), set=(key,value)=>$(key).textContent=value;
+const el=(tag,text="",css="")=>{const e=document.createElement(tag);e.textContent=text;e.className=css;return e};
+let en=location.hash==="#en",row=R.rows[9],proposal=null,method="quote",at,aid,epoch=0;
+const seen=new Set(), t=(zh,english)=>en?english:zh, pair=words=>words[Number(en)];
+const place=n=>n?"ABC"[n-1]:t("都没有","Absent");
+const needAid=()=>row.language!==(en?"en":"zh");
+const model=()=>D.reference?"DeepSeek Flash":t("外部答卷","Supplied answers");
+const names={ticket:["退款工单","Refund ticket"],events:["超时日志","Timeout log"],
+  snapshot:["配置快照","Configuration snapshot"],receipt:["提交回执","Commit receipt"]};
+const modes={quote:["逐字摘录","Exact quote"],source:["按位置引用","Passage"],off:["只按我选的","My choice alone"]};
+const tags={
+  fits:["声称符合","Claims to fit"],unknown:["说不清","Unclear"],other_person:["提交人不符","Wrong author"],
+  other_time:["时间不符","Wrong time"],other_request:["另一笔请求","Other request"],
+  other_event:["不是这类操作","Wrong event"],derivative:["摘录或改写","Excerpt or rewrite"],
+  unrelated:["材料种类不符","Wrong document"]
+};
+const langOf=c=>c.language==="zh"?t("中文","Chinese"):t("英文","English");
+const label=(id,s)=>$(id).setAttribute("aria-label",s);
+const mark=(element,active)=>element.setAttribute("aria-pressed",String(active));
+const part=(c,i,index)=>c.notes[i].split(" | ")[index];
+let change="";
+function segment(id,keys,current,text,act){
+  const box=$(id);
+  box.replaceChildren();
+  for(const key of keys){
+    const b=el("button",text(key));
+    b.dataset.value=key;
+    mark(b,key===current);
+    b.onclick=()=>{act(key);renderResult();box.querySelector('[data-value="'+key+'"]').focus()};
+    box.append(b);
+  }
+}
+function select(id){
+  proposal=id;
+  seen.add(row.number);
+  renderResult();
+  $("mine").focus({preventScroll:true});
+  if(matchMedia("(max-width:840px)").matches) $("result").scrollIntoView({block:"start"});
+}
+function notes(){
+  const twin=R.rows.find(c=>c.language!==row.language&&c.slot===row.slot&&c.clear===row.clear);
+  const box=$("notes");box.replaceChildren();
+  for(let i=0;i<3;i++){
+    const block=el("div","","row"), cells=el("div","","snips"), letter="ABC"[i];
+    block.append(el("span",letter,"letter"),cells);
+    for(let j=0;j<2;j++){
+      const id=letter+(j+1), b=el("button","","note"), content=el("span",part(row,i,j));
+      b.id=id;content.lang=row.language;
+      if(aid&&needAid()){
+        const translation=el("small",part(twin,i,j));translation.lang=twin.language;
+        content.append(translation);
+      }
+      b.append(el("b",id),content);
+      b.onclick=()=>select(id);
+      cells.append(b);
+    }
+    box.append(block);
+  }
+  $("translate").hidden=!needAid();
+  set("translate",aid?t("只看原文","Original only"):t("显示对照译文","Show translation"));
+}
+function choice(){
+  const pos=proposal==="hold"?0:"ABC".indexOf(proposal[0])+1;
+  const reading=row.readings[method];
+  const decision=reading?reading.decisions[pos]:{position:pos,reason:"UNREVIEWED"};
+  const selected=decision.position, world=row.worlds.find(w=>w.at===at);
+  const result=selected===null?row.invalid:world.options[selected];
+  const outcome=selected===null?"invalid":!row.expected?(selected?"unsupported":"deferred"):
+    !selected?"missed":selected===row.expected?"matched":"wrong";
+  // The verifier requires canonical key order. Marks and result come from the canonical report.
+  return {at,marked_clue:pos?proposal===row.key[pos-1].source:null,marks:reading?reading.marks:[],method,
+    number:row.number,outcome,proposal,reason:decision.reason,report_sha256:D.pin,result,schema:D.receipt};
+}
+function showReviews(){
+  const box=$("comparison");box.replaceChildren();
+  set("two",t("判断和依据，逐份看","Check each finding and its evidence"));
+  set("meaning",t("判断对照预设类别，引文核对是否完整包含题目标注的关键字。意思相近、用词不同也可能不计入。",
+    "Each key was marked in advance. We compare labels exactly and check whether the excerpt contains the full phrase. A paraphrase may still be reasonable."));
+  row.key.forEach((k,i)=>{
+    const panel=el("article","","review"), key=el("div","","basis");
+    key.append(el("h3",k.source+" · "+t("题目标注","Key")),el("p",pair(tags[k.finding])),el("p",k.clue));
+    panel.append(key);
+    for(const name of ["quote","source"]){
+      const entry=row.readings[name],note=el("div"),resolved=entry.resolved?.[i];
+      note.append(el("h3",pair(modes[name])+(name==="source"&&resolved?" · "+entry.items[i].source:"")));
+      if(resolved){
+        const m=entry.marks[i];
+        note.append(el("p",pair(tags[resolved.finding])),el("blockquote",resolved.quote));
+        const caption=m.label?(m.clue?t("两项均相符","Both match"):t("没引到关键词","Clue not cited")):
+          (m.clue?t("引到关键词，判断不同","Clue cited, different finding"):t("两项都不同","Both differ"));
+        note.append(el("span",caption,"tag "+(m.clue&&m.label?"good":"warn")));
+      }else note.append(el("p",t("无效答卷 · ","Invalid · ")+entry.rejection,"bad"));
+      panel.append(note);
+    }
+    box.append(panel);
+  });
+}
+const outcomes={
+  matched:["这份有依据。","This choice has support."],deferred:["证据不够，暂缓合理。","The claims conflict. Holding is justified."],
+  invalid:["答卷无效，未取件。","The review is invalid. No file opened."],
+  unsupported:["有不止一份符合。","Several claims fit."],missed:["有一份可取，已错过。","Missed an eligible file."],
+  wrong:["这份不符合请求。","The description conflicts with the request."]
+};
+function renderResult(){
+  epoch++;
+  $("save").disabled=false;$("saved").hidden=true;
+  for(const id of ["pin","cmd","help","notice"]) set(id,"");
+  set("count",t("已尝试 "+seen.size+" / 16 题",seen.size+" of 16 tried"));
+  for(const b of document.querySelectorAll(".note,#hold")) mark(b,proposal===b.id);
+  $("guide").hidden=!!proposal;
+  $("result").hidden=$("readings").hidden=!proposal;
+  if(!proposal){
+    for(const key of ["mine","model","methods","locations","decision","why","yourClue","correct","follow","outcome","facts","comparison"]) set(key,"");
+    return;
+  }
+  const item=choice(), r=item.result;
+  set("mine",proposal==="hold"?t("你选择暂缓","You held the request"):t("你选了 ","You chose ")+proposal);
+  set("model",method==="off"?t("未使用答卷","No review"):model());
+  label("methods",t("用哪种读法复核","How to review"));
+  segment("methods",Object.keys(modes),method,k=>pair(modes[k]),k=>method=k);
+  $("verdict").className=["wrong","missed","unsupported","invalid"].includes(item.outcome)?"warn":"";
+  set("decision",r.reads?t("只打开 ","Open only ")+place(r.position):t("先不打开文件","Hold the request"));
+  const entry=row.readings[method], reading=entry?.resolved;
+  let why=pair(D.reasons[item.reason]);
+  if(reading){
+    const group=label=>reading.flatMap((x,i)=>x.finding===label?["ABC"[i]]:[]).join(t("、",", "));
+    const fits=group("fits"),uncertain=group("unknown");
+    if(item.reason==="COMPETING_CLAIMS") why=t("答卷认为 "+fits+" 都符合，无法只选一份。",
+      "The review accepts "+fits+". A single choice is not justified.");
+    if(item.reason==="UNRESOLVED") why=t("答卷无法判断 "+uncertain+" 是否符合，先补问。",
+      "The review is uncertain about "+uncertain+". Ask first.");
+    const i=entry.marks.findIndex(m=>!m.label||!m.clue);
+    if(i>=0){
+      const key=row.key[i],letter="ABC"[i],got=reading[i];
+      why+=t(" "+letter+" 引了「"+got.quote+"」，判为「"+pair(tags[got.finding])+"」。请复查 "+key.source+" 的「"+key.clue+"」。",
+        " For "+letter+" the review cites “"+got.quote+"” ("+pair(tags[got.finding])+"). Check “"+key.clue+"” at "+key.source+".");
+    }
+  }
+  set("why",why);
+  const clue=item.marked_clue;
+  $("yourClue").hidden=clue===null;
+  set("yourClue",clue?t("你点的这段含有标注的线索。","Your passage includes the marked clue."):
+    t("你点的这一段缺少关键词。","Your passage misses the marked clue."));
+  const summary=item.outcome==="matched"&&!clue?t("文件选对了，还得看另一句话。","Right file, but check the other passage."):pair(outcomes[item.outcome]);
+  set("correct",summary+(row.expected?t(" 题面指向 "," The clues support ")+place(row.expected):""));
+  set("follow",r.missing?t("补问保管人 · ","Ask the custodian · ")+pair(D.questions[row.slot]):
+    t("文件符合登记，下一步另查业务结果。","File matches the register. Check the business outcome separately."));
+  set("placed",t("把真件放在哪个位置？","Where is the registered original?"));
+  label("locations",$("placed").textContent);
+  segment("locations",row.worlds.map(w=>w.at),at,place,k=>at=k);
+  let msg=r.status==="WRONG_FILE"?t("拿错，拒收。不能再开第二份。","Wrong file rejected. No second read."):
+    r.status==="MATCH"?(item.outcome==="unsupported"?t("碰巧拿对，试试换个位置。","Lucky match. Move the original."):
+    t("收到登记的原件。","Registered file received.")):t("没有取件，位置不会影响决定。","No read. Placement cannot change that decision.");
+  set("outcome",msg);
+  $("outcome").className=r.status==="WRONG_FILE"||item.outcome==="unsupported"?"bad":"";
+  set("facts",t("读取 "+r.reads+"/1 · 缺件 "+r.missing,"Reads "+r.reads+"/1 · Missing "+r.missing)+" · "+r.status);
+  set("save",t("下载选择记录","Save record"));
+  set("again",t("重新选","Try again"));
+  set("see",t("对比两份答卷 ↓","Compare reviews ↓"));
+  showReviews();
+}
+function extras(){
+  const c=R.control, [accurate,weak]=c.cases;
+  set("example",t("反例 · 引用了原话，怎么还会拿错？","Counterexample · An exact citation can still lead to the wrong file"));
+  set("wrongWords",t("人工构造第 1 题的误读。保管人建议拿 B，复核方把 A 判为时间不符。分别引用 A1「"+accurate.quote+"」和 A2「"+weak.quote+"」。前者抓到了关键字，后者只提到存放位置。两者都不能证明时间不符。",
+    "Scripted misreading of #1. A person proposes B. The reviewer rules out A for the wrong time, citing A1 (the claimant’s original form) or A2 (the intake drawer). Only A1 covers the clue. Neither establishes a wrong time."));
+  set("loss",t("两次都打开 B，真件在 A。收件人拒收了 B，但一次机会已经用完。此反例单列，不计为模型表现。",
+    "Both runs open B. The original is at A. The recipient rejects B, but the read is spent. This control is excluded from the model results."));
+  set("studyName",t("16 题 · 换一种读法，能少拿错几份？","16 menus · Which decisions changed?"));
+  set("bound",model()+t(" 的两份独立回答。四个场景各有中英文版，每版只改一处线索。八题有据可取，八题应当暂缓。表中单看每种读法支持哪个位置，不使用你的选择。",
+    " · Two separate readings. Four situations in two languages, each with one changed clue. Eight allow a pick and eight call for a hold. The table uses each method’s supported position, without your proposal."));
+  const table=el("table"), h=table.createTHead().insertRow(), body=table.createTBody();
+  const headers=t(["读法","选对","该停时停","误取","无效"],["Method","Right pick","Right hold","Bad pick","Invalid"]);
+  for(const name of headers){const th=el("th",name);th.scope="col";h.append(th)}
+  for(const [k,txt] of Object.entries({...modes,overlap:["文字重合","Overlap"],pass:["全暂缓","Hold all"]})){
+    if(k==="off") continue;
+    const value=R.totals[k],line=body.insertRow(),name=el("th",pair(txt));
+    name.scope="row";line.append(name);
+    for(const v of [value.matched,value.deferred,value.wrong+value.unsupported,value.invalid]) line.append(el("td",String(v)));
+  }
+  const box=$("counts");box.replaceChildren(table);
+  for(const k of ["quote","source"]){
+    const g=R.grounding[k], caption=t("引文和判断均相符 "+g.both+"/48 条，三条都相符 "+g.complete+"/16 题。",
+      g.both+"/48 notes match on both counts. All three match on "+g.complete+"/16 menus.");
+    box.append(el("p",pair(modes[k])+" · "+caption));
+  }
+  set("limits2",t("误取包含无依据开柜和选错位置。无效单列。位置变化只做对照，样本小且成对，不能预测实际业务。",
+    "Bad picks include unjustified reads and choosing the wrong file. Invalid replies count separately. Placements are controls. These paired examples cannot predict real use."));
+}
+function paint(){
+  document.documentElement.lang=en?"en":"zh-Hans";
+  set("language",t("English","中文"));
+  set("title",t("依据是哪一句？","Which passage supports your choice?"));
+  document.title=$("title").textContent+" · RunProof";
+  set("offline",t("原件复核 · 离线练习","Originals · Offline exercise"));
+  set("lead",t("只准开一份。点一句能支持取件的原话，或先不取。再和 Agent 核对。",
+    "One file allowed. Select a passage supporting your pick, or hold. Then compare with the agent."));
+  label("case",t("选择请求","Choose a request"));$("case").replaceChildren();
+  for(const c of R.rows){
+    const pick=el("option","#"+c.number+" · "+pair(names[c.slot])+" · "+langOf(c));
+    pick.value=c.number;$("case").append(pick);
+  }
+  $("case").value=row.number;
+  set("flip",t("只改一处","Change one clue"));
+  set("next",t("下一题","Next"));
+  set("reset",t("重置","Reset"));
+  $("changeInfo").hidden=!change;
+  set("changeInfo",change?t("只有 "+change+" 的说明改了，请重新选。","Only "+change+" changed. Choose again."):"");
+  set("request",t("这次要找的原件","Requested original")+" · "+langOf(row));
+  set("question",pair(D.targets[row.slot]));
+  set("hold",t("现有信息不够，先不取","Hold for more information"));
+  set("round",t("你的任务","Your task"));
+  set("tip",t("开文件前，先读完三份说明","Read the notes before opening a file"));
+  set("step1",t("A、B、C 是三个文件。每份有两句，A2 指 A 的第二句。","A, B and C are files. A2 is the second passage about file A."));
+  set("step2",t("能排除另外两份，才有依据打开一份。如果都说得通，就先补问。",
+    "Rule out the other two files before choosing. If more than one fits, ask first."));
+  set("step3",t("选择后，对比 Agent 的逐字摘录和位置引用，查看收件人是否接受。",
+    "After choosing, compare the agent’s quotes and passage references. See what the recipient accepts."));
+  set("limits",model()+t(" · 已保存的答卷。合成文件，无网络请求。"," · Recorded answers and synthetic files. No network access."));
+  set("foot",t("本地练习 · 切换读法或文件位置会从原请求独立重放。收件相符不说明业务已完成，不能据此重试。",
+    "Local exercise · Each method or placement replays the original request independently. A file match cannot establish a business result or authorize a retry."));
+  notes();renderResult();extras();
+}
+function openCase(n,flip=false){
+  const old=row;row=R.rows[n-1];
+  change=flip?"ABC"[row.notes.findIndex((note,i)=>old.notes[i]!==note)]:"";
+  proposal=null;at=row.worlds[0].at;method="quote";aid=needAid();
+  paint();
+}
+$("case").onchange=e=>openCase(Number(e.target.value));
+$("flip").onclick=()=>openCase(row.number+(row.clear?-8:8),true);
+$("next").onclick=()=>openCase(row.number%R.rows.length+1);
+$("translate").onclick=()=>{aid=!aid;notes();renderResult()};
+$("language").onclick=()=>{en=!en;aid=needAid();paint()};
+$("again").onclick=()=>{openCase(row.number);$("A1").focus()};
+$("hold").onclick=()=>select("hold");
+$("see").onclick=()=>{$("two").focus();$("readings").scrollIntoView()};
+$("reset").onclick=()=>{seen.clear();$("study").open=$("error").open=false;openCase(10)};
+$("save").onclick=async()=>{
+  if(!proposal) return;
+  const revision=epoch, item=choice();
+  $("save").disabled=true;
+  try{
+    const selection=[D.pin,row.readings.quote.wire,row.readings.source.wire,proposal,method,at];
+    const anchor=new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(selection))));
+    if(revision!==epoch) return;
+    item.selection_sha256=Array.from(anchor,c=>c.toString(16).padStart(2,"0")).join("");
+    const bytes=new TextEncoder().encode(JSON.stringify(item));
+    const hash=new Uint8Array(await crypto.subtle.digest("SHA-256",bytes));
+    if(revision!==epoch) return;
+    const pin=Array.from(hash,c=>c.toString(16).padStart(2,"0")).join("");
+    const name="cite-"+item.number+"-"+item.method+"-"+pin.slice(0,12)+".json";
+    const link=el("a"), url=URL.createObjectURL(new Blob([bytes],{type:"application/json"}));
+    link.download=name;link.href=url;
+    try{document.body.append(link);link.click();}
+    finally{link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}
+    set("notice",t("请分开保存文件和 SHA-256 指纹。","Keep this SHA-256 separately from the file."));
+    set("pin",pin);
+    set("help",(D.reference?"":t("将完整练习目录复制到 .local/citation-kit。","Copy the complete exercise to .local/citation-kit. "))+
+      t("将下载原件按原名放进可信项目的 .local 目录。在项目根目录执行。退出码 2 说明复算相符，选错也能如实复现。",
+        "Keep the filename and copy it into .local under a trusted project. Run from its root. Exit 2 means a consistent replay, even for a wrong pick."));
+    const verb=D.reference?"verify-choice ":"check .local/citation-kit "+D.pin+" --choice ";
+    set("cmd","python -E -S -B -X utf8 -m demo.evidence_choice "+verb+".local/"+name+" "+pin+(en?" --en":""));
+    $("saved").hidden=false;
+  }catch{
+    if(revision===epoch) set("notice",t("无法生成文件，请使用支持本地 SHA-256 的浏览器。","Cannot prepare file. Use a browser with local SHA-256 support."));
+  }finally{if(revision===epoch) $("save").disabled=false;}
+};
+openCase(10);
+</script>
+</body>
+</html>

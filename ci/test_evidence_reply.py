@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from ci import evidence_reply_study as study
+from ci.citation_checks import CitationChecks
 from ci.claim_checks import ClaimChecks
 from ci.clarification_checks import ClarificationChecks
 from ci.lookup_checks import LookupChecks
@@ -26,7 +27,8 @@ def flags(option, paths):
     return [x for path in paths for x in (option, path)]
 
 
-class ReplyTests(ReviewChoiceChecks, ClaimChecks, LookupChecks, ClarificationChecks, OfferChecks, unittest.TestCase):
+class ReplyTests(CitationChecks, ReviewChoiceChecks, ClaimChecks, LookupChecks, ClarificationChecks, OfferChecks,
+                 unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
