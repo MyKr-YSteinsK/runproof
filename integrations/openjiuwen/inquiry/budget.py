@@ -1,12 +1,14 @@
-"""Local opt-in only. One append-only meter per checkout. An unpaired reservation blocks new calls."""
+"""One local chain of append-only meters. An unpaired reservation blocks new calls."""
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
+from hashlib import sha256
 import http.client
 import os
 from pathlib import Path
 import re
 import ssl
+import stat
 
 from demo.prepare_openjiuwen import local
 from . import wire
@@ -17,6 +19,7 @@ LOCATION = Path(".local/inquiry")
 CNY = 1_000_000_000
 RATES = (40, 2000, 8000)
 TZ = timezone(timedelta(hours=8))
+BOOK_LIMIT = 4 * 1024 * 1024
 
 
 def today():
@@ -71,15 +74,19 @@ def initialize(config, root=ROOT):
     return digest(config)
 
 
-def history(path, pin):
-    raw = read_bytes(path, 4 * 1024 * 1024)
+def _history(raw, pin, previous=None):
     need(raw.endswith(b"\n"), "TORN_BUDGET")
     lines = raw[:-1].split(b"\n")
-    config = policy(strict(lines[0]))
-    need(digest(config) == pin, "BUDGET_CHANGED")
+    header = strict(lines[0])
+    need(digest(header) == pin, "BUDGET_CHANGED")
+    if previous is not None:
+        fields(header, "policy", "previous_sha256")
+        need(header["previous_sha256"] == previous, "PREVIOUS_LEDGER_CHANGED")
+        header = header["policy"]
+    config = policy(header)
     need(len(lines) % 2 == 1, "UNSETTLED_REQUEST")
     used = {day: 0 for day in config["days_fen"]}
-    ids = set()
+    ids, wires = set(), set()
     for i in range(1, len(lines), 2):
         reservation, settlement = strict(lines[i]), strict(lines[i + 1])
         fields(reservation, "day", "number", "wire", "reserve")
@@ -91,14 +98,71 @@ def history(path, pin):
         wire.check_usage(meter, reservation["wire"])
         need(meter["response_id_sha256"] not in ids, "DUPLICATE_RESPONSE")
         ids.add(meter["response_id_sha256"])
+        wires.add(reservation["wire"])
         used[reservation["day"]] += meter["peak_nano_cny"]
-    return config, used, ids
+    return config, used, ids, wires
+
+
+def read_book(path):
+    info = path.lstat()
+    need(stat.S_ISREG(info.st_mode) and info.st_nlink == 1
+         and not getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT, "LEDGER_FILE")
+    return read_bytes(path, BOOK_LIMIT)
+
+
+def history(path, pin):
+    return _history(read_book(path), pin)[:3]
+
+
+def ledgers(directory, pin):
+    """Validate the entire chain, including expired reservations, before opening a new budget."""
+    names = {p.name for p in directory.glob("calls*.jsonl")}
+    order = ["calls.jsonl"] + [f"calls-{i}.jsonl" for i in range(2, len(names) + 1)]
+    need(names == set(order), "LEDGER_SEQUENCE")
+    previous, last_day, past_ids, fingerprints = None, "", set(), {}
+    for name in order:
+        path = directory / name
+        raw = read_book(path)
+        expected = pin if name == order[-1] else digest(strict(raw.partition(b"\n")[0]))
+        config, used, ids, wires = _history(raw, expected, previous)
+        need(min(used) > last_day and not ids.intersection(past_ids), "LEDGER_SEQUENCE")
+        previous, last_day = sha256(raw).hexdigest(), max(used)
+        fingerprints[path] = previous
+        if name != order[-1]:
+            past_ids.update(ids)
+    return path, config, used, ids, wires, past_ids, fingerprints
+
+
+@contextmanager
+def exclusive(root):
+    directory = local(root, LOCATION)
+    lock = directory / "busy"
+    lock.mkdir(exist_ok=False)
+    try:
+        yield directory
+    finally:
+        lock.rmdir()
+
+
+def renew(config, pin, previous_sha256, *, root=ROOT):
+    """Explicit local action only. No network, in-place edits, overlapping dates or pending charges."""
+    policy(config)
+    with exclusive(root) as directory:
+        path, _, used, _, _, _, books = ledgers(directory, pin)
+        previous = books[path]
+        need(previous == previous_sha256, "PREVIOUS_LEDGER_CHANGED")
+        need(max(used) < today() <= min(config["days_fen"]), "OVERLAPPING_DAYS")
+        header = {"policy": config, "previous_sha256": previous}
+        with (directory / f"calls-{len(books) + 1}.jsonl").open("xb") as stream:
+            append(stream, header)
+        return digest(header)
 
 
 class Batch:
-    def __init__(self, path, pin, limit, send, balance):
-        self.path, self.limit, self.send, self.balance = path, limit, send, balance
-        self.config, self.used, self.ids = history(path, pin)
+    def __init__(self, directory, pin, limit, send, balance):
+        self.limit, self.send, self.balance = limit, send, balance
+        (self.path, self.config, self.used, self.ids, self.wires, self.past_ids,
+         self.books) = ledgers(directory, pin)
         self.day = today()
         self.count = self.spent = 0
         self.before = self.after = None
@@ -116,40 +180,73 @@ class Batch:
             need(self.before - self.spent - projected >= cfg["floor_fen"] * (CNY // 100), "LOW_BALANCE")
 
     def choose(self, view, *, indexed=False):
-        self.check(1)
-        need(self.before is not None, "BALANCE_UNAVAILABLE")
-        self.stopped = True
         body = wire.payload(view, indexed=indexed)
-        reservation = {"number": len(self.ids) + 1, "day": self.day,
-                       "wire": digest(body), "reserve": wire.COST_NANO}
-        events = []
-        with self.path.open("r+b") as stream:
-            stream.seek(0, os.SEEK_END)
-            append(stream, reservation)
-            self.count += 1
-            raw = self.send(canonical(body), lambda name, meta: events.append((name, meta.get("status"))))
-            need(events == [("POST_WRITTEN", None), ("HTTP_RESPONSE", 200)], "POST_UNSETTLED")
-            meter = wire.project(raw, view, indexed=indexed)
-            wire.check_meter(meter, view, indexed=indexed)
-            identity = meter["response_id_sha256"]
-            need(identity not in self.ids, "DUPLICATE_RESPONSE")
-            append(stream, {"for": digest(reservation), "meter": meter})
-        self.ids.add(identity)
-        self.used[self.day] += meter["peak_nano_cny"]
-        self.spent += meter["peak_nano_cny"]
+        raw, meter = self._exchange(body)
         action = wire.action_of(raw, view)
         self.stopped = False
         return action, meter
+
+    def pick(self, number):
+        """Only the built-in synthetic catalogue can reach the provider. Never upload a caller's files."""
+        from . import offer_cases, offer_policy
+        cases = offer_cases.cases()
+        need(type(number) is int and 1 <= number <= len(cases), "UNKNOWN_EXAMPLE")
+        body = cases[number - 1].payload()
+        need(digest(body) not in self.wires, "ALREADY_ASKED")
+        raw, meter = self._exchange(body)
+        position = offer_policy.position(raw)
+        self.stopped = False
+        return position, meter
+
+    def _append_checked(self, item):
+        # A response can arrive much later. Never write a settlement at an old file offset.
+        directory = self.path.parent
+        need(directory.resolve() == directory and set(directory.glob("calls*.jsonl")) == set(self.books),
+             "LEDGER_CHANGED")
+        for path, expected in self.books.items():
+            need(sha256(read_book(path)).hexdigest() == expected, "LEDGER_CHANGED")
+        flags = os.O_RDWR | os.O_APPEND | getattr(os, "O_BINARY", 0)
+        with os.fdopen(os.open(self.path, flags), "r+b") as stream:
+            raw = stream.read(BOOK_LIMIT + 1)
+            need(sha256(raw).hexdigest() == self.books[self.path], "LEDGER_CHANGED")
+            updated = raw + canonical(item) + b"\n"
+            # Reserve space for the small, bounded meter before allowing a post.
+            need(len(updated) + (4096 if "reserve" in item else 0) <= BOOK_LIMIT, "LEDGER_FULL")
+            stream.seek(0, os.SEEK_END)
+            need(stream.tell() == len(raw) and os.path.samestat(os.fstat(stream.fileno()), self.path.stat()),
+                 "LEDGER_CHANGED")
+            append(stream, item)
+        need(read_book(self.path) == updated, "LEDGER_CHANGED")
+        self.books[self.path] = sha256(updated).hexdigest()
+
+    def _exchange(self, body):
+        self.check(1)
+        need(self.before is not None, "BALANCE_UNAVAILABLE")
+        self.stopped = True
+        reservation = {"number": len(self.ids) + 1, "day": self.day,
+                       "wire": digest(body), "reserve": wire.COST_NANO}
+        events = []
+        self._append_checked(reservation)
+        self.count += 1
+        raw = self.send(canonical(body), lambda name, meta: events.append((name, meta.get("status"))))
+        need(events == [("POST_WRITTEN", None), ("HTTP_RESPONSE", 200)], "POST_UNSETTLED")
+        meter = wire.usage_meter(raw, reservation["wire"])
+        wire.check_usage(meter, reservation["wire"])
+        identity = meter["response_id_sha256"]
+        need(identity not in self.ids and identity not in self.past_ids, "DUPLICATE_RESPONSE")
+        self._append_checked({"for": digest(reservation), "meter": meter})
+        self.ids.add(identity)
+        self.wires.add(reservation["wire"])
+        self.used[self.day] += meter["peak_nano_cny"]
+        self.spent += meter["peak_nano_cny"]
+        return raw, meter
 
 
 @contextmanager
 def batch(pin, limit, *, root=ROOT, sender=None, balance=official_balance):
     need(type(limit) is int and 1 <= limit <= 8 and PIN.fullmatch(pin), "EXPLICIT_BUDGET_REQUIRED")
-    directory = local(root, LOCATION)
-    lock = directory / "busy"
-    lock.mkdir(exist_ok=False)
-    try:
-        run = Batch(directory / "calls.jsonl", pin, limit, sender, balance)
+    with exclusive(root) as directory:
+        run = Batch(directory, pin, limit, sender, balance)
         if sender is None:
             need(not os.environ.get("SSLKEYLOGFILE"), "DISABLE_TLS_LOGGING")
             run.send = wire.api._configured_sender()
@@ -160,5 +257,3 @@ def batch(pin, limit, *, root=ROOT, sender=None, balance=official_balance):
         finally:
             run.after = balance()
             need(run.after >= run.config["floor_fen"] * (CNY // 100), "LOW_BALANCE")
-    finally:
-        lock.rmdir()

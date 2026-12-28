@@ -4,6 +4,8 @@
 
 ## openJiuwen 在哪里参与
 
+[同名文件只取一份](../../docs/project/EVIDENCE_CHOICE.md)。在 40 个合成选择及 8 个换件对照中，openJiuwen 调用了 66 次证据工具，独立 Python 重算的答卷、报告和页面字节均相同。框架调度缺件查询和匹配后的复核，模型只按文字建议位置。文件与交付权留在保管人手中。其他团队可从[两个隔离目录各自核对](EVIDENCE_REPLY.md#只读一个候选文件)。这些是包外使用实例。
+
 [同一台电脑复查两版](../../docs/project/REFUND_RETURNS.md#一条命令复核两版)。用 `compare --new --via openjiuwen` 时，框架先调度六格合成原案中的固定提议和调查工具，再由独立进程调用只读连接器的原生工具。给已有的 144 组对照改用本机 MCP 标准输入输出，每种方式各查 27 次，24 组重发建议的位置一致。原案的控制器掌握写入权限，复核程序从原件重算。已有连接器版本和许可保持不变。
 
 [把清单交还原案持有人](../../docs/project/REFUND_RETURNS.md)。从单独目录直接使用已公开的重试风险只读连接器 1.0.1。普通离线查询、原包内的 openJiuwen 0.1.21 工具和本地 MCP 服务各核对 11 份清单，每条路径 16 页和 105 个详情，内容一致。接收方识别出两个位置完全相同、第一次分歧却不同的批次。Windows 上曾出现工具已答完而日志仍被占用的问题，现由独立调用在退出前关闭自己的日志。脚本和[复核用例](../../ci/refund_returns_checks.py)可以在仓库取得。该实例复用已有资产，不另计平台贡献。
@@ -84,7 +86,14 @@
 - [skillhub #391 · 检查插件打包后会漏掉的工具入口](https://github.com/openJiuwen-ai/skillhub/pull/391)。声明一个包内找不到的文件或类，校验与打包都应提示。兼容旧包，提示不阻断打包。2 个失败用例转绿，整套 CLI 测试 112 项通过。 [受检提交](https://github.com/openJiuwen-ai/skillhub/pull/391/commits/5369b39b9db30764da3c45c13cc4bfe53c10198a)
 - [skillhub #392 · 恢复外层声明为普通技能时的蜂群角色校验](https://github.com/openJiuwen-ai/skillhub/pull/392)。内层标明蜂群时仍检查缺少角色、角色不足或编号重复，保留普通技能路径。6 个失败对照转绿，整套 CLI 测试 111 项通过。 [受检提交](https://github.com/openJiuwen-ai/skillhub/pull/392/commits/06bf7e3c2e5189d6def8e0d823859b18bc015410)
 
-## 四份问题报告
+## 五份问题报告
+
+**找到插件和连接器。** 在本次受检 CLI 上，`agentichub search runproof` 只返回 3 个技能类资产。明确类型后还可查到上表的插件和连接器。请核对资产编号与版本，不能从默认结果推断是否已经发布。以下是[已提交的复现与范围说明](https://github.com/openJiuwen-ai/skillhub/issues/421)中的两条查询。
+
+```sh
+agentichub search runproof-skill-preflight --type agent-plugin --market-url https://agentichub.openjiuwen.com --page-size 50
+agentichub search runproof-retry-review --type agent-mcp --market-url https://agentichub.openjiuwen.com --page-size 50
+```
 
 | 我方报告 | 同一问题的 GitCode 链接 | 问题 | 其他贡献者的相关工作 |
 | --- | --- | --- | --- |
@@ -92,5 +101,6 @@
 | [jiuwenswarm #16392](https://github.com/openJiuwen-ai/jiuwenswarm/issues/16392) | [#8669](https://gitcode.com/openJiuwen/jiuwenswarm/issues/8669) | 名称中的大写或下划线影响跨端使用 | [PR #16394](https://github.com/openJiuwen-ai/jiuwenswarm/pull/16394) |
 | [skillhub #357](https://github.com/openJiuwen-ai/skillhub/issues/357) | [#328](https://gitcode.com/openJiuwen/skillhub/issues/328) | 重复角色编号未在两端一致拦截 | [PR #365](https://github.com/openJiuwen-ai/skillhub/pull/365) |
 | [skillhub #358](https://github.com/openJiuwen-ai/skillhub/issues/358) | [#329](https://gitcode.com/openJiuwen/skillhub/issues/329) | 标准输入输出连接器的启动占位符未被识别 | [PR #378](https://github.com/openJiuwen-ai/skillhub/pull/378) |
+| [skillhub #421](https://github.com/openJiuwen-ai/skillhub/issues/421) | — | 关键词默认检索漏掉已公开的插件和连接器，帮助中未标明范围 | [受检 CLI](https://github.com/openJiuwen-ai/skillhub/tree/4f51abd81dc689658cf35a89df735ac96659ea95/cli) 原有 110 项通过。新增 6 项重现 3 个失败，本机试改后 116 项通过。仅报告，未提 PR。 |
 
-[工程回执](https://github.com/MyKr-YSteinsK/runproof/issues/492)记录实际受检版本。报告、修复提案、合并和上架分别核对。未将他人修复计作本项目的代码贡献。
+[先前工程回执](https://github.com/MyKr-YSteinsK/runproof/issues/492)和[本轮核对](https://github.com/MyKr-YSteinsK/runproof/issues/528)分别记录受检版本。报告、修复提案、合并和上架分别核对。未将他人修复计作本项目的代码贡献。

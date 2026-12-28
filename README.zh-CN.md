@@ -16,6 +16,8 @@ python -E -S -B -X utf8 -m demo.refund_walk start
 
 这会新建三笔合成退款。选一题就能[保存、接手和复算](docs/project/REFUND_WALK.md)。换人时[只交一个文件，另传指纹](docs/project/REFUND_TRANSFER.md)。只有原案时请用 [open 接手](docs/project/REFUND_WALK.md#接手同一份练习)。完成后可[定位同一笔财务记录](docs/project/REFUND_WALK.md#找到刚处理的原请求)。想查原 Agent 的两次错误配置提议，可[用 openJiuwen 跑六格](docs/project/REFUND_CASE.md#用-openjiuwen-跑六格)。
 
+**三份附件同名，只能取一份，模型能帮什么忙？** 运行 `python -E -S -B -X utf8 -m demo.evidence_choice practice`，[先自己选，再换掉文件内容](docs/project/EVIDENCE_CHOICE.md)。有原件可取的 32 次合成选择中，关键词规则取对 16 次，DeepSeek 留存答卷取对 31 次。原件被调换后，8 次错件都被拦下。回放不联网。
+
 **不给答案，另一个程序能自己问对人吗？** [在同一笔退款上试四步问答](docs/project/REFUND_CONSULT.md)。第一次拿错文件，第二次才找到原件。第三步查不到当时的状态，第四步停手。[并排看第 2 步](docs/project/REFUND_CONTRAST.md)，把当时的问题单独交给新程序，看它会停手还是再问。
 
 **没看到回执就再退一次？** [在一页里复核两版程序](docs/project/REFUND_RETURNS.md#一条命令复核两版)。已有原案时运行 `python -E -S -B -X utf8 -m demo.refund_case compare --case CASE PIN`，把 `CASE`、`PIN` 换成原案目录与独立保存的指纹。首次试用可把 `--case CASE PIN` 换成 `--new`。左版查交易，右版提议重发。回看上一步，两版当时各知道什么？[原始对照](docs/project/REFUND_VERSIONS.md)还能解释为什么旧题没发现这个问题。

@@ -225,6 +225,7 @@ def compare_steps(records, runs):
                           "left": {k: left[k] for k in ("action", "source")},
                           "right": {k: right[k] for k in ("action", "source")}}
             if different:
+                difference["next_check"] = walk.next_check(difference["before"])
                 action_change = difference
                 break
             source_change = difference

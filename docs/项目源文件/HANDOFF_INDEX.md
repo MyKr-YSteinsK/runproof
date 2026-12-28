@@ -2,6 +2,16 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 一次取件和交接
+
+[RPF-639](https://github.com/MyKr-YSteinsK/runproof/issues/528) · [单张下载记录或整套复算](../project/EVIDENCE_CHOICE.md#换人复算) · [工具结果](../project/STAGE_CLOSEOUT.md#模型能帮助保管人找对原件吗) · [保管人接入](../../community/openjiuwen/EVIDENCE_REPLY.md#只读一个候选文件)
+
+随源码保留[固定题库](../../integrations/openjiuwen/inquiry/offer_cases.py)和[匿名答卷](../../integrations/openjiuwen/inquiry/offer_choices.json)。接班人按独立指纹复核，不能用练习里的选择替代另一笔的补件。原始实验和用量账本不随作品投递。
+
+本机 `.local/rpf-639/rev-1-20261228/` 的 `frozen.json` 和 `frozen-src/` 对应采集前固定的内容。`model-check.json`、`graded.json` 记录逐题计分、用量与换件对照。`offline03/`、`offline-fresh/`、`sdk-practice03/` 分别是常规、逐次重启工具和 SDK 路径。`visual-03/` 有中英文下载记录，`soak-01/` 有自动轮换日志。`mobile-pack-02/proof.json` 保留七文件双目录验收，`delivery.json` 汇总本机与主线检查。不得用新的在线调用填补旧记录。
+
+上轮两包直接比较见 `.local/maintenance/2026-12-28-compare-transfer-files/delivery.json`。`.local/maintenance/2026-12-28-evidence-offers/` 里的 `baseline.json`、`public-index.json` 和 `search.log` 分别对应同名文件基线、公开资产编号和检索复现。RPF-639 本机目录的 `scope-01/checks.json` 和 `suggestion.patch` 对应 [skillhub #421](https://github.com/openJiuwen-ai/skillhub/issues/421) 的本机试改，未提交外仓代码。
+
 ## 整份复查与交班
 
 [RPF-638](https://github.com/MyKr-YSteinsK/runproof/issues/527) · [自己比较](../project/REFUND_RETURNS.md#一条命令复核两版) · [独立复算](../project/REFUND_RETURNS.md#交给另一个人) · [中断后继续](../project/REFUND_RETURNS.md#查询中断)

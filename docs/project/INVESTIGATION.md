@@ -94,6 +94,8 @@ $case = & $py -E -S -B -X utf8 -m demo.investigate sample outage --out "$run/out
 
 ## 如何判断 Agent 的价值
 
+下表回答的是结构化读数能否支持业务判断。另一个问题是保管人只准读取一份时，模型能否从自然语言中找对文件。参见[一次取件对照](EVIDENCE_CHOICE.md#怎么看对照)。取对原件和判对交易分别统计。
+
 先固定[首轮题面、答案和查询上限](https://github.com/MyKr-YSteinsK/runproof/commit/098a1a3d013ef66963679dcf6404cfc0e76002e9)，再比较两组各 22 个合成条件。留出组换标识、数值及顺序，业务类型相同。观察到错单后，另用新种子[固定同题实验](https://github.com/MyKr-YSteinsK/runproof/commit/6598e92b60d4c870e53eb4a7808b7d7bf17f94bb)。同题两臂共用 22 份材料，索引组同时调整了提示和已观察行的归类，无法单独估计其中一项的贡献。
 
 | 对照 | 建议正确 | 最终处置正确 | 无依据确认 / 回滚 | 额外转人工 | 只读查询 | 模型请求 |
@@ -116,6 +118,7 @@ $case = & $py -E -S -B -X utf8 -m demo.investigate sample outage --out "$run/out
 | 入口 | 谁决定查什么 | 需要什么 |
 | --- | --- | --- |
 | 网页与前述命令 | 回放当次选择，或新材料走按需规则 | 本机核验器，零模型请求 |
+| [同名附件](EVIDENCE_CHOICE.md) | 回放 40 次模型选择、逐题改选和反事实换件，保管人按原登记核对 | 普通 Python 或本机 SDK，零模型请求 |
 | [原六格](../项目源文件/RUNBOOK.md#openjiuwen-复赛对照演练) | 固定回复的 ReActAgent 提议配置操作 | openJiuwen 0.1.21，本机合成库 |
 | 下方离线调查 | ReActAgent 逐步调用，脚本根据工具返回选择下一步 | 同一 SDK，无模型费用 |
 | 显式在线实验 | DeepSeek Flash 逐步选工具，openJiuwen 执行 | 另行授权的有限预算、SDK 与官方接口 |
@@ -132,4 +135,5 @@ $dest = ".local/inquiry-" + [guid]::NewGuid().ToString("N")
 
 - 首次用 `demo.inquiry_agent init-budget 本机策略文件` 登记限额。JSON 字段为 `days_fen`（北京时间日期对应当日上限，分）、`floor_fen`（最低保留余额，分）、`total_fen`（本次总上限，分）、`rates_nano`（每个缓存命中、未命中、输出 token 的十亿分之一元，本版依次为 40、2000、8000）。先核对[官方费率](https://api-docs.deepseek.com/zh-cn/quick_start/pricing/)。限额与价格变动需先复核。
 - 上例默认离线。仅显式加 `--live --budget-pin 策略指纹 --max-requests 8` 才会为两笔样本联网。单笔上限填 4。可加 `--indexed`。一批最多两笔，每次预留 0.013 元，按原计量估算高峰费用。达到限额、余额或请求状态不明即停。无自动重试。
+- 只有旧预算过期且全部结清、下一期另获授权后，才用 `demo.inquiry_agent renew-budget 新策略文件 --previous-pin 上期预算指纹 --previous-ledger-sha256 上期完整账本指纹`。保留最初的 `calls.jsonl`，按顺序新建 `calls-2.jsonl` 等。续期本身不联网。日期不能重叠，后续调用使用新指纹。每次预留与结算都重查账本是否变化。
 - 发生中断，先保留 `.local/inquiry/` 与本批目录。一笔预留缺结算时停止新调用，对照平台记录，不要删除旧账本或换目录重发。精确执行路径见[预算控制](../../integrations/openjiuwen/inquiry/budget.py)和[调查桥接](../../integrations/openjiuwen/inquiry/bridge.py)。

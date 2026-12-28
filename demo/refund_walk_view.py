@@ -46,6 +46,20 @@ def describe(saved, say):
     say(*VERDICTS[row["verdict"]])
 
 
+CHECKS = {
+    "MISSING_ORIGINAL": ("只取这一份，按原登记核对。", "Fetch just this item and compare it with the registration."),
+    "DECLINED": ("对方已明确拒交，停止索取。", "The custodian declined. Stop asking."),
+    "UNAVAILABLE": ("保管人无法提供原件，转人工。", "No original was available. Refer for review."),
+    "ASK_LIMIT": ("已问两次仍缺原件，转人工。", "The original is still missing after two requests. Refer for review."),
+    "STATE_NOT_READ": ("尚未核对交易结果。", "The transaction outcome has not been checked."),
+    "RECEIPTS_NOT_READ": ("还需要核对这笔交易的回执。", "The receipts for this request still need checking."),
+    "NO_STATE": ("当时交易结果不可知，转人工。", "The outcome was unavailable or unknown. Refer for review."),
+    "OTHER_STATE": ("交易状态与本笔不符，转人工。", "The state belongs to another request. Refer for review."),
+    "NO_RECEIPTS": ("回执列表无法读取，转人工。", "Receipts could not be read. Refer for review."),
+    "READS_DONE": ("已查完两项，请复核原始读数与两边的判断。", "Both reads are in. Review them alongside both decisions."),
+}
+
+
 def show_comparison(result, say, en):
     descriptions = {
         "DIVERGED": ("两份记录选了不同的动作。", "The records chose different actions."),
@@ -78,6 +92,10 @@ def show_comparison(result, say, en):
         if change := result[field]:
             say(f'第 {change["step"]} 步 · {zh}', f'Step {change["step"]} · {english}')
             explain(change)
+            if hint := change.get("next_check"):
+                name = consult.ACTIONS[hint["action"]] if hint["action"] else ("停手复核", "Stop and review")
+                why = CHECKS[hint["reason"]]
+                say(f"建议在这一步先{name[0]}。{why[0]}", f"Suggested step · {name[1]}. {why[1]}")
     for side, caption in (("left", ("左边", "Left")), ("right", ("右边", "Right"))):
         record = result["sides"][side]
         end = consult.DECISIONS[record["result"]["decision"]] if record["result"] else ("尚未处置", "Unfinished")

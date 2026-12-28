@@ -50,6 +50,8 @@ python -E -S -B -X utf8 -m demo.refund_walk compare --case CASE C_PIN --walk WAL
 
 同一笔退款，两人先查到 0 条回执。一人继续查交易状态，另一人提议重发。结果把第 2 步标为第一次不同动作，并展示这一步之前双方都知道什么。较短的一份只走过共同步骤时，结果提示进度长短。动作相同但选择来源不同，会另行指出。保留两份原始记录，由人工决定下一步。程序不写回记录、不重发退款。
 
+发生动作分歧时，`first_action_difference.next_check` 只根据分歧前已见的材料建议下一步。上例建议查交易状态。若尚缺原件，先向对应保管人索取。收到拒绝、无法提供、次数已尽、关键读数不可用或状态属于另一笔时，停手复核。已经读完两项则回看原始读数。建议不会使用后来交到的文件，也不会自动选择一方。保管人若有多份同名文件，可以[只读一份](../../community/openjiuwen/EVIDENCE_REPLY.md#只读一个候选文件)。
+
 看到 `WALK_COMPARED` 和退出码 `2` 表示两份记录都已复算。加 `--json` 可取两边的步骤数、处置、首处差异与当时的证据。换题、换练习、指纹不符或复算失败时退出 `3`。同一题的两份记录可以来自任何两次保存。文件时间和步骤长短不能证明哪份应当采用。
 
 ## 只请外部程序看当前一步
@@ -81,6 +83,8 @@ python -E -S -B -X utf8 -m demo.refund_walk receive FILE T_PIN --answer REPLY A_
 默认输出到新位置。指定 `--out` 时，发送端填写 `.local/` 内一个尚不存在的文件名，父目录需已存在。接收端填写 `.local/rpf-128-129/` 下一层尚不存在的目录。加 `--json` 可取机器可读回执。指纹只能核对字节。签发人、最新版本、交件是否齐全和真实支付结果仍需各自的依据。
 
 ## English
+
+When actions diverge, `first_action_difference.next_check` suggests a single read or a stop using only the evidence visible before the split. An empty list of receipts still calls for a state check. This suggestion changes neither record.
 
 Use trusted source at the same revision and CPython 3.11 or 3.12 with SQLite. Keep incoming files under `.local/` and obtain the digests separately. The sender runs `send` above with the original case, practice folder and downloaded record. A trusted reviewer needs just the resulting file and digest. Run `python -E -S -B -X utf8 -m demo.refund_walk receive FILE T_PIN --en` and open the first printed URL. Check the restored steps and save the next record before leaving.
 

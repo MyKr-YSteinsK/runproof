@@ -11,6 +11,31 @@ BOUNDARY = {"synthetic": True, "refund_attempts": 0, "provider_requests": 0,
             "writes_authorized": False, "issuer_verified": False}
 
 
+def next_check(before):
+    """One read at the fork. Neither outcome, the remaining offers nor a winning side is an input."""
+    answers, seen = before["answers"], before["observations"]
+    for reply in answers:
+        if reply["answer"] in consult.NO_FILE:
+            return {"action": None, "reason": reply["answer"].upper()}
+    missing = [owner for owner, slot in consult.ROLES.items() if slot not in before["received"]]
+    if any(sum(item["to"] == owner for item in answers) >= consult.MAX_ASKS for owner in missing):
+        return {"action": None, "reason": "ASK_LIMIT"}
+    if missing:
+        return {"action": "ask_" + missing[0], "reason": "MISSING_ORIGINAL"}
+    if "state" in seen:
+        state = seen["state"]["snapshot"]
+        if not state or state["transaction"] == "unknown":
+            return {"action": None, "reason": "NO_STATE"}
+        if any(state[k] != before["request"][k] for k in ("id", "target")):
+            return {"action": None, "reason": "OTHER_STATE"}
+    if "receipts" in seen and seen["receipts"]["rows"] is None:
+        return {"action": None, "reason": "NO_RECEIPTS"}
+    for read in consult.READ:
+        if read not in seen:
+            return {"action": read, "reason": read.upper() + "_NOT_READ"}
+    return {"action": None, "reason": "READS_DONE"}
+
+
 def branch(run, action):
     """Fork only the mutable history. Each accepted delivery produces a new immutable Relay."""
     child = copy(run)

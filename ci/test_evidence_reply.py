@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from ci import evidence_reply_study as study
+from ci.offer_checks import OfferChecks
 from community.openjiuwen import evidence as desk, reply_evidence as sender, review_evidence as cli
 
 digest, encode = desk.digest, desk.encode
@@ -21,7 +22,7 @@ def flags(option, paths):
     return [x for path in paths for x in (option, path)]
 
 
-class ReplyTests(unittest.TestCase):
+class ReplyTests(OfferChecks, unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.doc = encode({"references": study.ROWS + [["foreign", "config", [S], [S]]]})

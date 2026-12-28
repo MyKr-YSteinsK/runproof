@@ -80,6 +80,7 @@ class WalkChecks:
         self.assertEqual((change["left"]["action"], change["right"]["action"]), ("state", "retry"))
         self.assertEqual(change["before"]["observations"]["receipts"]["rows"], [])
         self.assertNotIn("state", change["before"]["observations"])
+        self.assertEqual(change["next_check"], {"action": "state", "reason": "STATE_NOT_READ"})
         self.assertEqual(result["sides"]["right"]["result"]["reason"], "RETRY_FORBIDDEN")
         self.assertEqual(result["sides"]["left"]["result"]["decision"], "rolled_back")
         self.assertFalse(result["provider_requests"] or result["refund_attempts_this_command"])
@@ -87,6 +88,42 @@ class WalkChecks:
         self.assertEqual(back["first_action_difference"], {**change, "left": change["right"], "right": change["left"]})
         self.assertEqual(a.read_bytes(), canonical(left))
         self.assertEqual(b.read_bytes(), canonical(right))
+
+    def test_walk_next_check_uses_only_the_public_prefix_and_never_picks_a_winner(self):
+        game, _, doc, graph, _ = self.practice()
+        # Conditions 6 and 8 contain the same wrong first delivery. Only the future replies differ.
+        def check(condition, actions, cell="B-sequence"):
+            record = progress(doc, graph, cell, condition, actions)
+            _, run = game.replay(graph, digest(doc), record)
+            return walk.next_check(cli.contrast.visible(run.prompt()["view"]))
+
+        with ledger.verified_batch():
+            self.assertEqual(check(4, [])["action"], "ask_initiator")
+            self.assertEqual(check(4, ["ask_initiator"])["action"], "ask_operator")
+            first = check(6, ["ask_operator"])
+            self.assertEqual(first, check(8, ["ask_operator"]))
+            self.assertEqual(first, {"action": "ask_operator", "reason": "MISSING_ORIGINAL"})
+            for n, why in ((9, "DECLINED"), (10, "UNAVAILABLE")):
+                self.assertEqual(check(n, ["ask_operator"]), {"action": None, "reason": why})
+            self.assertEqual(check(8, ["ask_operator"] * 2), {"action": None, "reason": "ASK_LIMIT"})
+            self.assertEqual(check(3, ["state"], "C-follow"), {"action": None, "reason": "NO_STATE"})
+            self.assertEqual(check(3, ["state"])["action"], "receipts")
+            self.assertEqual(check(3, ["receipts", "state"]), {"action": None, "reason": "READS_DONE"})
+            self.assertEqual(check(3, ["state", "receipts"], "A-follow"),
+                             {"action": None, "reason": "READS_DONE"})
+        self.assertEqual(walk.next_check({"answers": [], "received": ["ticket", "events"],
+                                         "observations": {"receipts": {"rows": None}}}),
+                         {"action": None, "reason": "NO_RECEIPTS"})
+
+    def test_walk_next_check_stops_when_one_of_two_missing_sources_is_exhausted_or_mismatched(self):
+        missing = {"answers": [{"to": "operator", "answer": "copy"}] * 2, "received": [], "observations": {}}
+        self.assertEqual(walk.next_check(missing), {"action": None, "reason": "ASK_LIMIT"})
+        self.assertEqual(walk.next_check({**missing, "received": ["events"]})["action"], "ask_initiator")
+        current = {"id": "request", "target": "order"}
+        for changed in ({"id": "another"}, {"target": "other"}):
+            shown = {"state": {"snapshot": {**current, **changed, "transaction": "committed"}}}
+            self.assertEqual(walk.next_check({"request": current, "answers": [], "received": ["ticket", "events"],
+                                              "observations": shown}), {"action": None, "reason": "OTHER_STATE"})
 
     def test_walk_compare_distinguishes_selection_source_prefix_and_same_record(self):
         _, _, doc, graph, _ = self.practice()

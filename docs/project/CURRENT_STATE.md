@@ -1,6 +1,8 @@
 # RunProof 当前状态
 
-[第一次运行](REFUND_WALK.md) · [直接查原案](REFUND_CASE.md) · [核对两版建议](REFUND_RETURNS.md#一条命令复核两版) · [换个场景查配置](CONFIG_SAVE_CASE.md) · [阶段报告](STAGE_CLOSEOUT.md) · [RPF-638 交付检查](https://github.com/MyKr-YSteinsK/runproof/issues/527) · [下一阶段](UPGRADE_ROADMAP.md#接下来优先解决什么)
+[第一次运行](REFUND_WALK.md) · [直接查原案](REFUND_CASE.md) · [核对两版建议](REFUND_RETURNS.md#一条命令复核两版) · [换个场景查配置](CONFIG_SAVE_CASE.md) · [阶段报告](STAGE_CLOSEOUT.md) · [RPF-639 交付检查](https://github.com/MyKr-YSteinsK/runproof/issues/528) · [下一阶段](UPGRADE_ROADMAP.md#接下来优先解决什么)
+
+**想知道模型能帮上哪一步？** 运行 `python -E -S -B -X utf8 -m demo.evidence_choice practice`，[只看说明选一份原件](EVIDENCE_CHOICE.md)。40 次真实模型选择中，32 次有原件，DeepSeek Flash 取对 31 次，关键词规则取对 16 次。第 14 题模型漏取。另换掉 8 份文件内容，均未补入。回放无模型请求。可用[保管人命令](../../community/openjiuwen/EVIDENCE_REPLY.md#只读一个候选文件)核对本地候选。
 
 **退款超时，第一次收错了文件，再问一次有用吗？** 从可信源码根目录运行 `python -E -S -B -X utf8 -m demo.refund_walk start`，打开打印的地址。先[自己查一笔](REFUND_WALK.md)，也可把一步交给程序。答完看原 Agent 的提议、当时的拦截和事后账目。已有原案或进度请[接手续查](REFUND_WALK.md#接手同一份练习)，不用再创建交易。
 
@@ -52,6 +54,8 @@
 
 ## 验收与交付
 
+[一次取件](STAGE_CLOSEOUT.md#模型能帮助保管人找对原件吗)的三条复算路径得到相同文件。桌面 Edge 自动换人 529 轮，连续运行超 30 分钟，97 次下载均核对相符。[本轮验收与受检提交](https://github.com/MyKr-YSteinsK/runproof/issues/528) · [本机原件与日志](../项目源文件/HANDOFF_INDEX.md#一次取件和交接)
+
 [六格固定回复](STAGE_CLOSEOUT.md#从干净源码核对六格退款)每场拦下两次错误配置提议，退款重试为 0。[真实模型的历史提议](INVESTIGATION.md#如何判断-agent-的价值)与离线策略分开统计。[配置保存](SHIFT_HANDOFF.md#查漏单和跨包冲突)与[库存补查](STOCK_SITE_ACCEPTANCE.md)分别有离线对照。详细复查入口见[交接索引](../项目源文件/HANDOFF_INDEX.md)。
 
 [两版退款账本与独立插件](STAGE_CLOSEOUT.md#两版退款账本与独立插件)在同一进程连续自动轮换超过 30 分钟。31 轮共执行 114 次 SDK 工具调用，另一目录重算 31 轮均相符，模型请求 0。旧批次跨包对账、同额错件和冲突补件见[证据索引](../项目源文件/HANDOFF_INDEX.md#跨包对账与补查)。
@@ -60,6 +64,6 @@
 
 ## 当前风险与下一阶段
 
-[两位接班人各自继续](REFUND_TRANSFER.md#两份进度从哪里分开)后，可用 `refund_walk compare-transfers` 直接复算两份交班包。已有共享原案和练习时仍可用 `compare`。本机样例的第 2 步，一人查交易，另一人提议重发并被拦。较短进度和动作分歧分别报告。
+[两份交班包](REFUND_TRANSFER.md#两份进度从哪里分开)可直接复算。第 2 步，一人查交易，另一人提议重发并被拦。此时已见空回执，建议先查交易状态。建议只用分歧前的材料。
 
-[两版规则对照](STAGE_CLOSEOUT.md#同一笔退款上复查两版)用固定规则和合成原案验证。独立复算拒收 23 个错误样本，Edge 自动轮换 30 分钟通过。签发人身份、交件完整性、语言模型相对规则的收益、第三方采用和真人首用仍需实证。RPF-74 的历史反例保留。[验证办法与边界](UPGRADE_ROADMAP.md#接下来优先解决什么)
+下一步优先用未参与调试的描述检查模型在矛盾线索下是否仍会选错。作者自编题的收益不能外推。签发人身份、交件完整性、第三方采用和真人首用仍需实证。RPF-74 的历史反例保留。[验证办法与边界](UPGRADE_ROADMAP.md#接下来优先解决什么)

@@ -90,12 +90,16 @@ def payload(view, *, indexed=False):
 
 
 def project(raw, view, *, indexed=False):
+    return usage_meter(raw, digest(payload(view, indexed=indexed)))
+
+
+def usage_meter(raw, wire_pin):
     data = strict(raw)
     need(isinstance(data, dict) and data.get("model") == MODEL and data.get("object") == "chat.completion"
          and isinstance(data.get("id"), str) and data["id"], "UNEXPECTED_RESPONSE")
     usage = api._usage(data.get("usage"))
     need(usage and usage["prompt_tokens"] <= INPUT and usage["completion_tokens"] <= OUTPUT, "USAGE_UNKNOWN")
-    return {"wire_sha256": digest(payload(view, indexed=indexed)), "reply_sha256": sha256(raw).hexdigest(),
+    return {"wire_sha256": wire_pin, "reply_sha256": sha256(raw).hexdigest(),
             "response_id_sha256": digest(data["id"]), "usage": usage,
             "peak_nano_cny": api.usage_cost(usage, "CNY")}
 

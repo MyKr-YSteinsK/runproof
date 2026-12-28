@@ -2,7 +2,51 @@
 
 **配置方收到一张单，要快照和审批。** 文件夹里有两份同名快照，其中一份属于另一笔操作。执行方的回执也在里面。保管人先核实自己负责的范围，选出能交的那一份。晚到的补件仍可接收，重复交件不会占用下一批。
 
-[跑一遍](#跑一遍) · [按单核对](#按单核对) · [换人接收](#换人接收) · [接到自己的程序](#接到自己的程序) · [English](#english)
+[只取一份](#只读一个候选文件) · [跑一遍](#跑一遍) · [按单核对](#按单核对) · [换人接收](#换人接收) · [接到自己的程序](#接到自己的程序) · [English](#english)
+
+## 只读一个候选文件
+
+收到的单只缺一种原件，且本人只获准从候选清单取一份时，可以先看说明再取。用 `python -I -S -B -X utf8 community/openjiuwen/examples/one_read.py` 运行[独立合成例子](examples/one_read.py)。四次从同一起点开始，依次是不取、取错、匹配、保持位置但调换原件。只有第三次补齐。也可[在页面上自己选](../../docs/project/EVIDENCE_CHOICE.md)。
+
+已有本地登记、补件单和独立核对码时，保管人仅需[下文六个文件](#接到自己的程序)和 [pick_evidence.py](pick_evidence.py)。下面在 PowerShell 7 中建立一份全新的合成登记。只在本例里由同一人模拟双方。实际使用时，登记、读权限、位置清单和指纹要分别从可信渠道确认。
+
+```powershell
+$pick = 'community/openjiuwen/pick_evidence.py'
+$desk = 'community/openjiuwen/review_evidence.py'
+$dir = Join-Path $PWD ('.local/one-read-' + [guid]::NewGuid().ToString('N'))
+[IO.Directory]::CreateDirectory($dir) | Out-Null
+foreach ($n in 4,5,6) {
+    Set-Content -LiteralPath "$dir/v$n.txt" -Value "version $n" -NoNewline -Encoding utf8NoBOM
+}
+$pin = (Get-FileHash "$dir/v5.txt").Hash.ToLowerInvariant()
+$json = '{"references":[["snapshot","config",["' + $pin + '"],["' + $pin + '"]]]}'
+Set-Content -LiteralPath "$dir/register.json" -Value $json -NoNewline -Encoding utf8NoBOM
+$reg = @('--register', "$dir/register.json", '--expect-register-sha256', (Get-FileHash "$dir/register.json").Hash.ToLowerInvariant())
+$first = & $py -I -S -B -X utf8 $desk inspect @reg --slot snapshot --out "$dir/first" | ConvertFrom-Json
+if ($LASTEXITCODE -ne 2 -or $first.missing -ne 1) { throw '先核对补件单' }
+$notice = $first.issued[0]
+$scope = @('--owner', 'config', '--allow-slot', 'snapshot', '--request', (Join-Path $first.folder $notice.file),
+    '--reference', $notice.reference, '--candidate', '提交前', "$dir/v4.txt",
+    '--candidate', '提交时封存', "$dir/v5.txt", '--candidate', '回改后', "$dir/v6.txt")
+$menu = & $py -I -S -B -X utf8 $pick offer @reg @scope | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0 -or $menu.reads -ne 0) { throw '请核对保管人和范围' }
+$menu.question | Format-List slot, candidates
+```
+
+只把 `question` 交给选择者。清单指纹 `offer_sha256` 绑定本地文件位置和顺序，保管人自己保留。这里选第 2 份。指定 `--out` 和独立的 `--expect-original-sha256` 才准备本地回件。省去这两项就只做核对。请使用 `inspect` 实际返回的 `folder`，它在输出目录下面的 `handover` 里。
+
+```powershell
+$parcel = & $py -I -S -B -X utf8 $pick pick @reg @scope --expect-offer-sha256 $menu.offer_sha256 --position 2 --out "$dir/parcel" --expect-original-sha256 $pin | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0 -or $parcel.status -ne 'MATCH' -or $parcel.reads -ne 1) { throw '不交件' }
+$prior = @('--folder', $first.folder, '--expect-report-sha256', $first.report_sha256)
+$result = & $py -I -S -B -X utf8 $desk add @reg --slot snapshot @prior --parcel "$dir/parcel" $parcel.reply_sha256 --out "$dir/second" | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0 -or -not $result.complete) { throw '接收方需复核' }
+$result | Format-List complete, missing, calls
+```
+
+清单支持 1 至 16 条已获准读取的本机候选，每份最多 4 MiB。位置 0 会跳过。取错退出 2，不会读下一份。清单已换、原单不符、读失败或输出已存在时退出 3。只从同一次读取保留的字节打包，回件中按单上的第 1 项命名为 `original-01.bin`。不会自动发送。每次调用各自计数，多人共用的限额和访问控制由宿主管理。
+
+程序接入时，`offer` 只接收登记、原单、保管人、核对码和说明列表。把 `desk.digest(desk.encode(question))` 作为 `question_sha256`，连同位置交给 `pick`。`fetch(index)` 由宿主实施授权并返回原始字节。单据、保管人、顺序或位置不符时不会调用它。相同说明本身无法区分两个来源，宿主需另行绑定文件位置。
 
 ## 跑一遍
 
@@ -117,6 +161,8 @@ $checked.status
 `reference` 把开单时的报告指纹、登记指纹和原补件单字节对应起来。接收方从原来件重新生成各批请求，并核对当前仍缺哪些。相同来源、相同内容无法区分重印次数。核对码不是签名，不能证明身份、时效、外部授权或所有材料都曾交到手中。保管人没有完整调查时无法判断另一方刚刚补了什么。发送前应另行确认当前需要。
 
 ## English
+
+Try `python -I -S -B -X utf8 community/openjiuwen/examples/one_read.py`. A custodian may pass or fetch one approved candidate. In [the file example](#只读一个候选文件), `offer` inspects the request and descriptions without reading any candidate. Keep the local binding and approved paths private. Pass just `question` to the chooser. `pick` checks one position against the registered bytes. Only an exact match with an explicit output directory and expected original digest produces a local parcel. No file is sent.
 
 From a trusted checkout, run `node community/openjiuwen/examples/answer_request.mjs ABSOLUTE_PYTHON_PATH NEW_DIRECTORY` with CPython 3.11 or 3.12. Open the four local `html` links. Missing originals go from three to zero. A duplicate is rejected without consuming a batch. One omitted approval still needs review.
 

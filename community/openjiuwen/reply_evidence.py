@@ -12,17 +12,21 @@ else:
 desk, need, encode, digest = cli.desk, cli.need, cli.encode, cli.digest
 
 
+def request_flags(cmd):
+    cmd.add_argument("--register", required=True, type=Path, action=cli.Single)
+    cmd.add_argument("--expect-register-sha256", required=True, action=cli.Single)
+    cmd.add_argument("--owner", required=True, action=cli.Single, help="confirmed custodian, not inferred")
+    cmd.add_argument("--allow-slot", required=True, action="append", help="independently permitted row")
+    cmd.add_argument("--request", required=True, type=Path, action=cli.Single)
+    cmd.add_argument("--reference", required=True, action=cli.Single, help="separately confirmed issued reference")
+
+
 def parser():
     p = cli.Parser(description=__doc__, allow_abbrev=False)
     modes = p.add_subparsers(dest="mode", required=True)
     for mode in ("check", "prepare"):
         cmd = modes.add_parser(mode, allow_abbrev=False)
-        cmd.add_argument("--register", required=True, type=Path, action=cli.Single)
-        cmd.add_argument("--expect-register-sha256", required=True, action=cli.Single)
-        cmd.add_argument("--owner", required=True, action=cli.Single, help="confirmed custodian, not inferred")
-        cmd.add_argument("--allow-slot", required=True, action="append", help="independently permitted row")
-        cmd.add_argument("--request", required=True, type=Path, action=cli.Single)
-        cmd.add_argument("--reference", required=True, action=cli.Single, help="separately confirmed issued reference")
+        request_flags(cmd)
         cmd.add_argument("--file", type=Path, default=[], action="append", help="approved local candidate to check")
         if mode == "prepare":
             cmd.add_argument("--expect-selection-sha256", required=True, action=cli.Single)
@@ -51,23 +55,16 @@ def select(book, requested, files):
     return {"status": status, "selected": selected, "missing": missing, "copies": copies, "excluded": excluded}
 
 
-def prepare(args, selection, pins, check_inputs):
-    need(selection["selected"], "NO_MATCH")
-    need(selection["selection_sha256"] == args.expect_selection_sha256, "SELECTION_CHANGED")
+def check_destination(args):
     cli.plain(args.out.parent, directory=True)
     need(not os.path.lexists(args.out), "OUTPUT_EXISTS")
     parent = args.request.parent.resolve()
     if args.out.resolve().is_relative_to(parent):
         need(not os.path.lexists(parent / "report.json"), "INSIDE_PRIOR")
-    # Hold only the approved bytes. Never copy from a path supplied inside a request.
-    payload = {}
-    for match in selection["selected"]:
-        i = match["file"] - 1
-        data = cli.read(args.file[i], 16 * cli.MIB)
-        need(digest(data) == pins[i], "INPUT_CHANGED")
-        payload[desk.original_name(match["item"])] = data
-    check_inputs()
-    positions = [item["item"] for item in selection["selected"]]
+
+
+def write_reply(args, positions, payload):
+    need(set(payload) == {desk.original_name(i) for i in positions}, "REPLY_POSITION")
     raw = desk.manifest(args.reference, positions)
     args.out.mkdir(mode=0o700)
     for name, data in payload.items():
@@ -79,6 +76,21 @@ def prepare(args, selection, pins, check_inputs):
         stream.write(raw)
     cli.check_output(args.out, {**payload, "reply.json": raw}, limit=16 * cli.MIB)
     return {"reply_sha256": digest(raw), "files": list(payload)}
+
+
+def prepare(args, selection, pins, check_inputs):
+    need(selection["selected"], "NO_MATCH")
+    need(selection["selection_sha256"] == args.expect_selection_sha256, "SELECTION_CHANGED")
+    check_destination(args)
+    # Hold only the approved bytes. Never copy from a path supplied inside a request.
+    payload = {}
+    for match in selection["selected"]:
+        i = match["file"] - 1
+        data = cli.read(args.file[i], 16 * cli.MIB)
+        need(digest(data) == pins[i], "INPUT_CHANGED")
+        payload[desk.original_name(match["item"])] = data
+    check_inputs()
+    return write_reply(args, [item["item"] for item in selection["selected"]], payload)
 
 
 def execute(args):

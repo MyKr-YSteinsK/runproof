@@ -1,6 +1,7 @@
 """No SDK, account or network is needed in CI."""
 from contextlib import contextmanager
 from copy import deepcopy
+from hashlib import sha256
 from pathlib import Path
 import tempfile
 import unittest
@@ -200,3 +201,100 @@ class Budget(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, reason):
                     item.choose(self.view)
         self.assertEqual(self.posts, 1)
+
+    def test_renewal_requires_an_expired_settled_book_and_exact_bytes(self):
+        before = self.book.read_bytes()
+        pin = sha256(before).hexdigest()
+        with self.assertRaisesRegex(ValueError, "OVERLAPPING_DAYS"):
+            budget.renew(self.config, self.pin, pin, root=self.root)
+        after = {**self.config, "days_fen": {"2090-01-01": 20}}
+        with patch.object(budget, "today", return_value="2090-01-01"):
+            with self.assertRaisesRegex(ValueError, "PREVIOUS_LEDGER_CHANGED"):
+                budget.renew(after, self.pin, "0" * 64, root=self.root)
+            with budget.exclusive(self.root), self.assertRaises(FileExistsError):
+                budget.renew(after, self.pin, pin, root=self.root)
+            self.book.write_bytes(before + b"{}\n")
+            with self.assertRaisesRegex(ValueError, "UNSETTLED_REQUEST"):
+                budget.renew(after, self.pin, sha256(self.book.read_bytes()).hexdigest(), root=self.root)
+        self.assertFalse(self.book.with_name("calls-2.jsonl").exists())
+        self.assertEqual(self.posts, 0)
+
+    def test_new_budget_preserves_the_prior_ledger_and_rejects_a_replaced_predecessor(self):
+        with self.run_batch() as run:
+            run.choose(self.view)
+        before = self.book.read_bytes()
+        with patch.object(budget, "today", return_value="2090-01-01"):
+            after = {**self.config, "days_fen": {"2090-01-01": 20}}
+            pin = budget.renew(after, self.pin, sha256(before).hexdigest(), root=self.root)
+            with self.assertRaisesRegex(ValueError, "BUDGET_CHANGED"), self.run_batch():
+                self.fail("old pin")
+            with self.run_batch(pin=pin) as run:
+                self.assertEqual(len(run.past_ids), 1)
+                run.choose(self.view)
+            self.assertEqual(self.book.read_bytes(), before)
+            self.book.write_bytes(before.splitlines()[0] + b"\n")
+            with self.assertRaisesRegex(ValueError, "PREVIOUS_LEDGER_CHANGED"), self.run_batch(pin=pin):
+                self.fail("missing history")
+            self.book.unlink()
+            with self.assertRaisesRegex(ValueError, "LEDGER_SEQUENCE"), self.run_batch(pin=pin):
+                self.fail("missing book")
+        self.assertEqual(self.posts, 2)
+
+    def test_changed_ledger_and_an_already_asked_selection_block_before_sending(self):
+        with self.run_batch() as run:
+            before = self.book.read_bytes()
+            self.book.write_bytes(before + b"\n")
+            with self.assertRaisesRegex(ValueError, "LEDGER_CHANGED"):
+                run.choose(self.view)
+        self.book.write_bytes(before)
+
+        def choose(data, record):
+            from integrations.openjiuwen.inquiry.offer_cases import cases
+            self.assertEqual(data, canonical(cases()[0].payload()))
+            self.posts += 1
+            record("POST_WRITTEN", {})
+            record("HTTP_RESPONSE", {"status": 200})
+            obj = completion(self.view, "state", "choice")
+            obj["choices"][0]["message"]["tool_calls"][0]["function"] = {"name": "pick", "arguments": '{"position":2}'}
+            return canonical(obj)
+
+        with self.run_batch(sender=choose) as run:
+            for invalid in (0, -1, 41, "1", True):
+                with self.assertRaisesRegex(ValueError, "UNKNOWN_EXAMPLE"):
+                    run.pick(invalid)
+            self.assertEqual(run.pick(1)[0], 2)
+            with self.assertRaisesRegex(ValueError, "ALREADY_ASKED"):
+                run.pick(1)
+        with self.run_batch(sender=choose) as run:
+            with self.assertRaisesRegex(ValueError, "ALREADY_ASKED"):
+                run.pick(1)
+        self.assertEqual(self.posts, 1)
+
+    def test_renewal_rechecks_history_inside_the_batch_before_any_post(self):
+        previous = self.book.read_bytes()
+        with patch.object(budget, "today", return_value="2090-01-01"):
+            after = {**self.config, "days_fen": {"2090-01-01": 20}}
+            pin = budget.renew(after, self.pin, sha256(previous).hexdigest(), root=self.root)
+            with self.run_batch(pin=pin) as run:
+                self.book.write_bytes(previous + b"\n")
+                with self.assertRaisesRegex(ValueError, "LEDGER_CHANGED"):
+                    run.choose(self.view)
+            self.assertEqual(self.posts, 0)
+            self.assertEqual(len(self.book.with_name("calls-2.jsonl").read_bytes().splitlines()), 1)
+
+    def test_concurrent_ledger_change_during_a_post_cannot_be_overwritten_or_retried(self):
+        def interfere(raw, callback):
+            answer = self.sender(raw, callback)
+            with self.book.open("ab") as stream:
+                stream.write(b"external change\n")
+            return answer
+
+        with self.run_batch(sender=interfere) as run:
+            with self.assertRaisesRegex(ValueError, "LEDGER_CHANGED"):
+                run.choose(self.view)
+            self.assertTrue(self.book.read_bytes().endswith(b"external change\n"))
+            with self.assertRaisesRegex(ValueError, "BATCH_LIMIT"):
+                run.choose(self.view)
+        self.assertEqual(self.posts, 1)
+        with self.assertRaises(ValueError), self.run_batch():
+            self.fail("requires a separate reconciliation")

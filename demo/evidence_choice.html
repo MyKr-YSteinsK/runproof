@@ -1,0 +1,387 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<meta name="color-scheme" content="light">
+<title>RunProof · 一次取件</title>
+<style>
+:root {
+  --paper:#f4f5ef;--ink:#163732;--muted:#49635f;--edge:#c9d7cd;--green:#006452;--tint:#e1f3e9;
+  --amber:#914410;--warm:#fff0d9;--dark:#123d37;--mono:ui-monospace,Consolas,monospace;
+  color:var(--ink);background:var(--paper);font:16px/1.55 system-ui,"Microsoft YaHei",sans-serif
+}
+*{box-sizing:border-box}body,h1,h2,h3,p,dl,dd{margin:0}body{padding-bottom:max(36px,env(safe-area-inset-bottom))}
+[hidden]{display:none!important}button,select,a{font:inherit;color:inherit;min-height:44px}button,select,summary,a{cursor:pointer}
+button,select{border:1px solid var(--edge);background:white;border-radius:9px;padding:8px 14px;font-weight:600}
+button:hover,summary:hover,select:hover{color:var(--green);border-color:var(--green);background:var(--tint)}
+:focus-visible{outline:3px solid #bf651a;outline-offset:3px}button,select,summary,details,.layout>*{min-width:0}
+.wrap{max-width:1160px;padding:0 clamp(16px,3vw,34px);margin:auto}.line{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.between{justify-content:space-between}.muted,small{color:var(--muted)}small,.small{font-size:.89rem}code{font: .89rem/1.55 var(--mono);overflow-wrap:anywhere}
+header{border-bottom:1px solid var(--edge);background:#fff}header .wrap{min-height:72px;gap:12px;padding-block:10px}
+.brand{font-size:1.24rem;letter-spacing:-.035em}.logo{background:var(--green);border-radius:8px;padding:6px;display:block;width:34px;height:34px}
+.tag{font-weight:600;font-size:.84rem;padding:4px 10px;background:var(--tint);color:var(--green);border-radius:4px}
+h1{font-size:clamp(1.6rem,3.2vw,2.3rem);letter-spacing:-.035em;line-height:1.25}h2{font-size:1.12rem;line-height:1.48}h3{font-size:1rem}
+.intro{padding:28px 0 22px}.intro p{margin-top:8px;max-width:73ch}.nav{gap:8px;margin-bottom:14px}
+#round{max-width:100%}.nav .arrows{gap:6px;flex-wrap:nowrap}.arrows button{padding-inline:12px;font-size:1.15rem}
+.layout{display:grid;grid-template-columns:1.22fr 1fr;gap:18px;align-items:stretch}
+.tray,.proof,.scores{background:white;border:1px solid var(--edge);border-radius:16px;padding:clamp(16px,2.35vw,27px)}
+.headline{margin-bottom:16px}.headline h2{font-weight:680;font-size:1.2rem;margin:6px 0}
+.index{font:600 .84rem/1.5 var(--mono);color:var(--green);letter-spacing:.05em}#file{font-family:var(--mono)}
+.choice{display:flex;width:100%;gap:15px;align-items:center;text-align:left;min-height:66px;margin:9px 0;font-weight:500;line-height:1.42;padding:13px 15px}
+.key{font:700 1rem/2 var(--mono);text-align:center;flex:0 0 32px;border-radius:8px;background:#eef3ef;color:#32574e}
+.choice small{display:block;font-weight:400;margin-top:5px}.choice .body{min-width:0;overflow-wrap:anywhere}
+.choice[aria-pressed=true],#skip[aria-pressed=true]{background:var(--tint);color:var(--green);border-color:var(--green);box-shadow:inset 0 0 0 1px var(--green)}
+.choice[aria-pressed=true] .key{background:var(--green);color:white}
+.choices{margin-bottom:14px}.hint{margin-top:13px;font-size:.9rem}
+.proof{display:flex;flex-direction:column;gap:15px}.proof.ready{color:white;background:var(--dark);border-color:var(--dark)}
+.ready .muted,.ready small{color:#cee6da}
+.empty{display:flex;flex:1;align-items:center;flex-direction:column;justify-content:center;text-align:center;gap:13px}
+.empty p{max-width:30ch}.empty h2{font-size:1.36rem}.empty svg{height:84px;width:84px}
+#verdict{padding:14px 16px;border-radius:10px;background:#eef2f0;border-inline-start:4px solid var(--muted)}
+#verdict.good{background:var(--tint);border-color:var(--green)}#verdict.bad{background:var(--warm);border-color:var(--amber)}
+#verdict h2{margin-bottom:4px}#result{display:grid;gap:12px}.rows{display:grid;row-gap:3px}
+table{border-collapse:collapse;width:100%;text-align:right;font-variant-numeric:tabular-nums}
+th,td{font-size:.92rem;padding:7px 5px;border-bottom:1px solid #dfe6df;overflow-wrap:anywhere}
+th:first-child,td:first-child{text-align:left;padding-left:0}th{font-weight:600;color:var(--muted)}
+.good-text{color:var(--green)}.warn-text{color:var(--amber)}
+summary{font-weight:600;color:var(--green);padding:10px 0;min-height:44px}
+.evidence{border-block:1px solid var(--edge)}.evidence code{display:block;padding:3px 0 10px}
+.download{color:#fff;background:var(--green);border-color:var(--green)}#saved,#how code{display:block;overflow-wrap:anywhere}
+#how{border-top:1px solid var(--edge);padding-top:10px}#how code{margin-top:6px;user-select:all}
+.scores{margin-top:18px;padding-block:12px}.scores summary{color:var(--ink);font-size:1.06rem}
+.scores p{margin:12px auto}.scores .jump{margin:15px auto 6px}.scores td:not(:first-child){font-family:var(--mono)}
+footer{padding-top:16px}.bottom{padding-top:10px;margin-top:10px;border-top:1px solid var(--edge)}
+#alert{padding:9px 13px;background:var(--warm);color:var(--amber);border-radius:8px;font-weight:600}
+@media(max-width:850px){.layout{grid-template-columns:1fr}.empty{padding-block:10px}.empty svg{display:none}.empty p{max-width:48ch}.intro{padding-block:21px}.nav{gap:10px}.scores{padding-inline:15px}}
+@media(max-width:520px){
+  .wrap{padding-inline:13px}header .wrap{justify-content:space-between}.line{gap:7px}
+  header button,.nav button{padding-inline:10px}.brand{font-size:1.07rem}.logo{width:29px;height:29px}
+  .tag{display:none}.arrows{width:100%}.arrows #round{flex:1;width:0;padding-inline:7px}.choice{padding:11px;gap:10px}
+  .layout{gap:13px}.tray,.proof{padding:14px}.proof{gap:8px}th,td{font-size:.84rem;padding:7px 3px}
+  .intro p{font-size:.95rem}.hint{font-size:.87rem}
+}
+@media(max-width:680px){
+  .scores table,.scores tbody{display:block}
+  .scores thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  .scores tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 13px;border-bottom:1px solid var(--edge);padding:9px 0}
+  .scores td{display:flex;justify-content:space-between;align-items:center;gap:3px;border:0;padding:2px;font-size:.9rem}
+  .scores td:first-child{grid-column:1/-1;font-size:1rem;font-weight:650}
+  .scores td:not(:first-child)::before{content:attr(data-label);color:var(--muted);font-family:system-ui,sans-serif}
+}
+@media(forced-colors:active){button[aria-pressed=true]{outline:3px solid Highlight}}
+</style>
+</head>
+<body>
+<header><div class="wrap line between">
+  <div class="line"><svg class="logo" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.3" aria-hidden="true"><path d="M3 4h12v5M4 10h7M4 16h4M10 16l4 4 8-11"/></svg>
+    <strong class="brand">RunProof</strong><span class="tag" data-en="Offline · Synthetic">离线 · 合成材料</span></div>
+  <div class="line"><button id="language">English</button><button id="reset" data-en="New reviewer">换人重来</button></div>
+</div></header>
+<main class="wrap">
+  <div class="intro">
+    <h1 data-en="Three files. Which one would you fetch?">三份同名附件，先取哪一份？</h1>
+    <p class="muted" data-en="You can fetch one file or pass. Descriptions are clues. Only the original bytes can fill the request.">你可以取一份，也可以先不取。说明只提供线索，文件内容和登记完全相符才能补齐。</p>
+  </div>
+  <nav class="line between nav">
+    <div class="line arrows">
+      <button id="prev" aria-label="上一题">←</button>
+      <select id="round" aria-label="选择题目"></select>
+      <button id="next" aria-label="下一题">→</button>
+    </div>
+    <div class="line">
+      <button id="rotate" data-en="Change order">换个顺序</button>
+      <button id="replace" aria-pressed="false">调换文件内容</button>
+    </div>
+  </nav>
+  <div class="layout">
+    <section class="tray" aria-labelledby="target">
+      <div class="headline">
+        <div class="line between"><span class="index" id="topic"></span><code id="file"></code></div>
+        <h2 id="target"></h2>
+        <p id="alert" hidden></p>
+      </div>
+      <div class="choices" id="choices"></div>
+      <button id="skip" aria-pressed="false" data-en="Pass · ask for clarification">先不取，交人确认</button>
+      <p class="hint muted" data-en="Try another answer as a separate replay. Each attempt starts with one missing original.">每次改选都会从缺一份原件时重新推演，不会把几次选择合并。</p>
+    </section>
+    <section id="proof" class="proof ready" aria-live="polite" aria-atomic="false">
+      <div class="line between"><strong data-en="Original check">原件核对</strong><small id="reads"></small></div>
+      <div class="empty" id="empty">
+        <svg viewBox="0 0 96 96" fill="none" stroke="#a3d7c0" stroke-width="2.5" aria-hidden="true"><path d="M32 11h31l15 15v49H32zM62 11v17h16M23 22h-5v65h46v-5M42 40h24M42 50h14"/><circle cx="66" cy="66" r="13" fill="#123d37"/><path d="m76 76 10 10M60 66l4 4 8-9"/></svg>
+        <h2 data-en="One original is missing">还差一份原件</h2>
+        <p class="muted" id="prompt"></p>
+      </div>
+      <div id="result" hidden>
+        <div id="verdict"><h2 id="outcome"></h2><p id="why"></p></div>
+        <div class="rows">
+          <table><thead><tr><th data-en="Decision">谁来选</th><th data-en="Pick">位置</th><th data-en="Verified result">核对结果</th></tr></thead><tbody id="peers"></tbody></table>
+          <small id="contrast"></small>
+        </div>
+        <details class="evidence" id="evidence">
+          <summary data-en="Check the source and tool results">核对原件和工具结果</summary>
+          <div id="trace"></div>
+        </details>
+        <div class="line"><button class="download" id="download" data-en="Save my choice">保存这次选择</button>
+        <small data-en="Keep the digest separately.">指纹另存。</small></div>
+        <code id="saved" hidden></code>
+        <div id="how" hidden><small id="where"></small><code id="command"></code></div>
+      </div>
+    </section>
+  </div>
+  <details class="scores" id="scores">
+    <summary data-en="Compare all 40 decisions and 8 file substitutions">查看 40 次选择和 8 次换件对照</summary>
+    <p id="summary"></p>
+    <table><thead><tr><th data-en="Method">做法</th><th data-en="Reads">取件</th><th data-en="Match">取对</th><th data-en="Wrong">错件</th><th data-en="Pass*">无件停手</th><th data-en="Miss">漏取</th><th data-en="Invalid">无效</th><th class="wide" data-en="Changed">换序改选</th></tr></thead><tbody id="stats"></tbody></table>
+    <p class="muted small" id="limits"></p>
+    <div class="line jump"><button id="pair" data-en="Try the changed choice">看换序后改选的那一组</button>
+    <button id="swap" data-en="Test a substituted file">试一次换件</button></div>
+    <details class="bottom"><summary data-en="Report digest for offline verification">离线复算用的报告指纹</summary>
+      <code id="pin"></code></details>
+  </details>
+  <footer class="small muted" data-en="Local replay of synthetic cases. No live model call, refund or configuration write. Use the terminal to verify a saved choice.">本机回放合成样例，不联网问模型，不退款，不改配置。保存的选择可在终端独立复算。</footer>
+</main>
+<script type="application/json" id="data">@@DATA@@</script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const data = JSON.parse($("data").textContent);
+const {rows, receipts, controls, totals} = data.report;
+let en = location.hash === "#en", index = en ? 4 : 0, chosen = null, swapped = false, revision = 0;
+const tr = (zh, english) => en ? english : zh;
+const nameOf = n => n === null ? "—" : n ? "ABC"[n - 1] : tr("不取","Pass");
+const roles = {events:["退款 · 事件","Refund · Events"], ticket:["退款 · 工单","Refund · Ticket"],
+               snapshot:["配置 · 快照","Config · Snapshot"], receipt:["配置 · 回执","Config · Receipt"]};
+const labels = {MATCH:["原件相符","Match"], WRONG_FILE:["错件，已拦下","Wrong file"], SKIPPED:["未取件","No fetch"], INVALID:["答复无效","Invalid"]};
+const model = () => data.reference ? "DeepSeek" : tr("外部答卷","Supplied");
+const methods = () => ({first:tr("固定第一份","First file"), keyword:tr("关键词","Keywords"), model:model()});
+const make = (tag, value) => {
+  const node = document.createElement(tag);
+  node.textContent = value;
+  return node;
+};
+function line(parent, cells, last = "") {
+  const row = document.createElement("tr");
+  for (const value of cells) row.append(make("td", value));
+  row.lastElementChild.className = last;
+  parent.append(row);
+}
+function stats() {
+  const all = totals.all, m = totals.model, missing = rows.length - all.matched;
+  const wrong = controls.filter(c => c.status === "WRONG_FILE").length;
+  $("summary").textContent = tr(
+    "20 组材料各摆两次，第二次只换顺序。"+all.matched+" 题里有原件，另 "+missing+" 题没有。"+model()+" 找到 "+m.matched+" 份，关键词规则找到 "+totals.keyword.matched+" 份。",
+    "20 sets, each offered in two orders. "+all.matched+" contain the original and "+missing+" do not. "+model()+" retrieved "+m.matched+" originals and keywords found "+totals.keyword.matched+".");
+  $("stats").replaceChildren();
+  for (const [key, title] of Object.entries(methods())) {
+    const a = totals[key];
+    line($("stats"), [title,a.reads,a.matched,a.wrong,a.declined,a.missed,a.invalid,a.changed], "wide");
+  }
+  line($("stats"), [tr("三份全查","All files"), all.reads,all.matched,"—","—","—","—","—"], "wide");
+  const headers = [...$("scores").querySelectorAll("th")];
+  for (const row of $("stats").rows) {
+    [...row.cells].forEach((cell,i) => cell.dataset.label = headers[i].textContent);
+  }
+  $("limits").textContent = tr(
+    "取件按实际读取次数计。无件停手是没有原件时主动放弃，漏取是有原件时放弃。错件一律未补入。换序改选按说明内容比较，位置变了但仍选同一份不算。8 次换件沿用原建议，其中 "+wrong+" 次读到错件，均未补齐。题目由项目自编，不能据此推断真实工单表现。",
+    "Reads count individual fetches. Pass* means no original was available. Miss means passing on an available original. Changing position while choosing the same note is consistent. In 8 substitutions we kept the original suggestions. "+wrong+" wrong files were fetched and none filled the request. These synthetic exercises do not measure field performance.");
+  $("pair").hidden = !data.reference;
+  $("pin").textContent = data.pin;
+}
+function proof(row, outcome) {
+  const matched = outcome.status === "MATCH";
+  const report = receipts[row.slot][matched ? "matched" : "request"];
+  const trace = $("trace");
+  trace.replaceChildren();
+  function field(title, value) {
+    trace.append(make("small",title),make("code",value));
+  }
+  field(tr("登记要求的文件指纹","Registered original SHA-256"), receipts[row.slot].request.missing[0].sha256);
+  if (matched) field(tr("实际匹配的原件","Accepted original"),report.items[0].sha256);
+  field(tr("核对工具","Verification tools"),report.trace.map(t => t.tool).join(" → "));
+  field(tr("仍缺原件","Still missing"),outcome.missing);
+  field(tr("核对记录指纹","Verification SHA-256"),outcome.evidence_sha256);
+  field(tr("题目和选择记录指纹","Answer archive SHA-256"),data.report.record_sha256);
+}
+function option(row, position) {
+  return (swapped ? row.substituted : row.options)[position];
+}
+function choiceIdentity(item) {
+  const n = item.choices.model.position;
+  return n ? item.notes[n-1] : n;
+}
+function result(row) {
+  const ans = option(row, chosen);
+  const ok = ans.status === "MATCH", wrong = ans.status === "WRONG_FILE";
+  $("verdict").className = ok ? "good" : wrong ? "bad" : "";
+  $("outcome").textContent = ok ? tr("取对了，原件已补齐","Match · Original recovered") :
+      wrong ? tr("内容不符，仍缺原件","Mismatch · Original still missing") : tr("你选择了停手","You chose to pass");
+  $("why").textContent = ok ? tr("指纹与登记一致。还要另查业务结果，不能据此重试。","The bytes match. Check the business outcome separately. Do not retry.") :
+      swapped ? tr("说明和位置没变，但原件已被调换。保留缺件，交人核实。","The notes and order are unchanged. The original was replaced. Keep the request open.") :
+      !row.available ? tr("这三份里没有登记原件。保留缺件，交人核实。","None of these is the registered original. Keep the request open.") :
+      wrong ? tr("这次取件机会已用完。错件没有交付，改选会重新开始对照。","The one read is spent. The wrong file was withheld. Choose again to start another replay.") :
+      tr("原件在三份里，未取到。请保管人再核实线索。","An original was available but not fetched. Ask the custodian to check the clues.");
+  $("peers").replaceChildren();
+  const answers = {[tr("我","You")]: chosen};
+  for (const [key,title] of Object.entries(methods())) answers[title] = row.choices[key].position;
+  for (const [who, pos] of Object.entries(answers)) {
+    const status = pos === null ? "INVALID" : option(row, pos).status;
+    line($("peers"), [who, nameOf(pos),tr(...labels[status])],
+         status === "MATCH" ? "good-text" : status === "SKIPPED" ? "" : "warn-text");
+  }
+  const paired = rows[index ^ 1];
+  const changed = choiceIdentity(row) !== choiceIdentity(paired);
+  const other = nameOf(paired.choices.model.position);
+  $("contrast").textContent = tr(
+     "同一组换序后，"+model()+" 选择 "+other+"。"+(changed?"换序改变了选择。":other==="不取"?"两次都没取。":"仍选了同一份。"),
+      "In the other order, "+model()+" chose "+other+". "+(changed?"The choice changed.":"Same choice."));
+  proof(row, ans);
+}
+function render() {
+  revision++;
+  const row = rows[index];
+  $("round").value = String(index);
+  $("topic").textContent = tr(...roles[row.slot])+"   /   "+String(row.number).padStart(2,"0");
+  $("file").textContent = data.names[row.slot];
+  $("target").textContent = tr("要找的是","Find · ")+tr(...data.targets[row.slot]);
+  $("replace").hidden = !row.substituted;
+  $("replace").textContent = swapped ? tr("恢复原件","Restore file") : tr("调换文件内容","Substitute file");
+  $("replace").setAttribute("aria-pressed", String(swapped));
+  $("alert").hidden = !swapped;
+  $("alert").textContent = tr("对照中。只换掉登记原件，保留原说明和当时的建议。","Control · Same notes and prior suggestions, substituted bytes.");
+  for (const [i, note] of row.notes.entries()) {
+    const button = $("choices").children[i];
+    const body = button.lastElementChild;
+    body.textContent = note;
+    const cn = /[\u4e00-\u9fff]/.test(note);
+    if (cn === en) body.append(make("small",tr("参考译文 · ","Translation · ")+data.translations[note]));
+    button.setAttribute("aria-pressed", String(chosen === i+1));
+  }
+  $("skip").setAttribute("aria-pressed", String(chosen === 0));
+  $("proof").classList.toggle("ready",chosen === null);
+  $("empty").hidden = chosen !== null;
+  $("result").hidden = chosen === null;
+  $("reads").textContent = tr("本次取件 ","Read budget ")+(chosen ? 1 : 0)+" / 1";
+  $("saved").textContent = "";
+  $("saved").hidden = true;
+  $("how").hidden = true;
+  $("command").textContent = "";
+  $("where").textContent = "";
+  $("download").disabled = false;
+  $("evidence").open = false;
+  if (chosen !== null) {
+    result(row);
+  } else {
+    for (const id of ["trace","peers","contrast","outcome","why"]) $(id).replaceChildren();
+    $("verdict").className = "";
+  }
+}
+function menu() {
+  const compact = matchMedia("(max-width:520px)").matches;
+  $("round").replaceChildren(...rows.map((row,i) => new Option(
+    String(row.number).padStart(2,"0")+(compact ? " · " : " / 40  ·  ")+tr(...roles[row.slot]), i)));
+  $("round").value = String(index);
+}
+matchMedia("(max-width:520px)").addEventListener("change",menu);
+function init() {
+  document.documentElement.lang = en ? "en" : "zh-CN";
+  document.title = tr("RunProof · 一次取件","RunProof · One file");
+  document.querySelectorAll("[data-en]").forEach(n => {
+    if (!n.dataset.zh) n.dataset.zh = n.textContent;
+    n.textContent = tr(n.dataset.zh, n.dataset.en);
+  });
+  $("language").textContent = tr("English","中文");
+  $("prev").setAttribute("aria-label",tr("上一题","Previous"));
+  $("next").setAttribute("aria-label",tr("下一题","Next"));
+  $("round").setAttribute("aria-label",tr("选择题目","Question"));
+  $("prompt").textContent = tr("先自己选，再和关键词规则、"+model()+" 留下的选择对照。",
+      "Pick first, then compare the keyword rule and the recorded "+model()+" choice.");
+  menu();
+  stats();
+  render();
+}
+function move(i, substitute = false) {
+  index = (i + rows.length) % rows.length;
+  swapped = substitute;
+  chosen = null;
+  render();
+}
+function select(n) {
+  chosen = n;
+  render();
+  if ($("proof").getBoundingClientRect().top > innerHeight * .72) $("proof").scrollIntoView({block:"start"});
+}
+function jump(i, substitute = false) {
+  move(i,substitute);
+  $("round").focus();
+  $("round").scrollIntoView({block:"center"});
+}
+for (let n=1;n<=3;n++) {
+  const button = document.createElement("button");
+  button.className = "choice";
+  const key = make("span",nameOf(n));
+  key.className = "key";
+  const body = make("span","");
+  body.className = "body";
+  button.append(key, body);
+  button.onclick = () => select(n);
+  $("choices").append(button);
+}
+$("skip").onclick = () => select(0);
+$("prev").onclick = () => move(index-1);
+$("next").onclick = () => move(index+1);
+$("round").onchange = () => move(Number($("round").value));
+$("rotate").onclick = () => move(index ^ 1,swapped);
+$("replace").onclick = () => {swapped = !swapped; render();};
+$("language").onclick = () => { en = !en; init(); };
+$("reset").onclick = () => {
+  document.querySelectorAll("details").forEach(n=>n.open=false);
+  move(en ? 4 : 0);
+  window.scrollTo(0,0);
+};
+$("pair").onclick = () => jump(13);
+$("swap").onclick = () => jump(0,true);
+$("download").onclick = async () => {
+  if (chosen === null) return;
+  const row = rows[index], token = revision;
+  const receipt = {number:row.number,position:chosen,replaced:swapped,report_sha256:data.pin,
+                   schema:"runproof-evidence-choice-receipt/v1",status:option(row,chosen).status};
+  const raw = new TextEncoder().encode(JSON.stringify(receipt));
+  $("download").disabled = true;
+  try {
+    const hash = new Uint8Array(await crypto.subtle.digest("SHA-256",raw));
+    if (token !== revision) return;
+    const pin = Array.from(hash,b=>b.toString(16).padStart(2,"0")).join("");
+    const link = document.createElement("a");
+    link.download = "choice-"+row.number+"-"+pin.slice(0,10)+".json";
+    link.href = URL.createObjectURL(new Blob([raw],{type:"application/json"}));
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+    $("saved").textContent = pin;
+    $("saved").hidden = false;
+    $("how").hidden = false;
+    if (data.reference) {
+      $("where").textContent = tr(
+        "把下载文件放在可信项目的 .local 目录，保留原文件名。在项目根目录运行下面的命令。退出码 2 表示复算一致，取错也能复算。",
+        "Place the download in .local in a trusted copy of the project. Keep the filename and run from the project root. Exit 2 means the replay agrees, even for a wrong file.");
+      $("command").textContent = "python -E -S -B -X utf8 -m demo.evidence_choice verify-choice .local/"+link.download+" "+pin+(en?" --en":"");
+    } else {
+      $("where").textContent = tr("外部答卷需要保留整套练习，用 check 加 --choice 在另一处核对。",
+        "Retain this custom exercise. Use check with --choice to verify the download elsewhere.");
+    }
+  } catch {
+    if (token === revision) {
+      $("saved").textContent = tr("无法生成指纹，请换用支持 Web Crypto 的本地浏览器。","Digest unavailable. Use a browser with Web Crypto.");
+      $("saved").hidden = false;
+    }
+  } finally {
+    if (token === revision) $("download").disabled = false;
+  }
+};
+init();
+</script>
+</body>
+</html>

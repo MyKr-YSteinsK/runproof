@@ -6,6 +6,58 @@ import { join } from "node:path";
 
 const digest = raw => createHash("sha256").update(raw).digest("hex");
 
+export async function checkEvidenceChoice(t, { scratch, tab, until, runPython }) {
+  const run = (...args) => runPython(2, "-m", "demo.evidence_choice", ...args, "--json");
+  const exercise = run("practice", "--out", join(scratch, "one read"));
+  assert.equal(exercise.reference_record, true);
+  assert.equal(exercise.provider_requests, 0);
+  const { page, events, visit, evaluate, click, download, browser } = tab;
+  const text = selector => evaluate("document.querySelector(" + JSON.stringify(selector) + ")?.innerText.trim()");
+  const width = async value => {
+    await page("Emulation.setDeviceMetricsOverride", { width: value, height: 820, mobile: false, deviceScaleFactor: 1 });
+    assert.equal(await evaluate("innerWidth"), value);
+    assert.ok(await evaluate("document.documentElement.scrollWidth <= innerWidth"));
+  };
+  await page("Network.enable");
+  await visit(exercise.page);
+  await until("three available descriptions", () => evaluate("document.querySelectorAll('.choice').length === 3"));
+  await width(320);
+  assert.ok(await evaluate("document.querySelector('#result').hidden"));
+  await click(".choice", await text(".choice"));
+  assert.equal(await text("#outcome"), "取对了，原件已补齐");
+  await click("#replace", "调换文件内容");
+  assert.equal(await text("#outcome"), "内容不符，仍缺原件");
+  const bytes = Buffer.from(JSON.stringify({
+    number: 1, position: 1, replaced: true, report_sha256: exercise.report_sha256,
+    schema: "runproof-evidence-choice-receipt/v1", status: "WRONG_FILE"
+  }));
+  const pin = digest(bytes), name = "choice-1-" + pin.slice(0, 10) + ".json";
+  const receipt = await download("保存这次选择", name, bytes, 0, name, "#download");
+  assert.equal(await text("#saved"), pin);
+  assert.equal(await text("#command"), "python -E -S -B -X utf8 -m demo.evidence_choice verify-choice .local/" + name + " " + pin);
+  const checked = run("verify-choice", receipt, pin);
+  assert.equal(checked.choice.status, "WRONG_FILE");
+  assert.equal(checked.choice.missing, 1);
+  assert.equal(checked.provider_requests, 0);
+  await click("#language", "English");
+  assert.equal(await text("#outcome"), "Mismatch · Original still missing");
+  await click("#replace", "Restore file");
+  assert.equal(await text("#outcome"), "Match · Original recovered");
+  await click("#scores > summary", "Compare all 40 decisions and 8 file substitutions");
+  await click("#pair", "Try the changed choice");
+  assert.equal(await evaluate("document.querySelector('#round').value"), "13");
+  assert.ok(await evaluate("document.querySelector('#empty').offsetWidth > 0"));
+  await click("#skip", "Pass · ask for clarification");
+  assert.match(await text("#contrast"), /The choice changed/);
+  await width(1280);
+  await click("#reset", "New reviewer");
+  assert.ok(await evaluate("document.querySelector('#result').hidden && !document.querySelector('details[open], [aria-pressed=true]')"));
+  for (const selector of ["#command", "#saved", "#trace", "#peers"]) assert.equal(await text(selector), "");
+  assert.deepEqual(events.filter(e => ["ExternalRequest", "Runtime.exceptionThrown"].includes(e.method)), []);
+  await browser.close();
+  t.diagnostic("RPF-639 one read · substitution rejected, download independently checked, reviewer reset, offline");
+}
+
 // This recipient gets a standalone example and prompt.json only. Never pass the host path as an argument.
 async function clientRoute(root, scratch, run) {
   const receiver = join(scratch, "external");
