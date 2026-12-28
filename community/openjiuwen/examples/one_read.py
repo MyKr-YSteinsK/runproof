@@ -1,4 +1,5 @@
 """A tiny in-memory custodian and recipient. Run with Python -I -S -B. No Agent or account needed."""
+import argparse
 import json
 from pathlib import Path
 import sys
@@ -39,13 +40,18 @@ def exercise(book, pending, notes, position, fetch):
             "missing": len(after["missing"]), "writes_authorized": after["writes_authorized"]}
 
 
-def example():
+def setup():
     original = b'{"name":"banner","version":5,"value":"green"}'
     pin = desk.digest(original)
     register = desk.encode({"references": [["snapshot", "config", [pin], [pin]]]})
     # Synthetic setup only. A real recipient must authenticate these inputs separately.
     book = desk.Register.load(register, desk.digest(register), ["snapshot"])
     pending = desk.advance(book, [])
+    return book, pending, original
+
+
+def example():
+    book, pending, original = setup()
     notes = ["Before the save", "At the moment this save committed", "After the rollback"]
     candidates = [b'{"version":4}', original, b'{"version":6}']
     result = [exercise(book, pending, notes, n, lambda i: candidates[i - 1]) for n in (0, 1, 2)]
@@ -55,5 +61,28 @@ def example():
     return result
 
 
+def same_notes():
+    """Only the custodian knows where the original is, or that it is absent."""
+    book, pending, original = setup()
+    notes = ["Settings saved, version 5"] * 3
+    issue, = desk.issued(pending)
+    request = desk.encode(pending["requests"][issue["file"]])
+    question = pick_evidence.offer(book, request, issue["to"], issue["reference"], notes)
+    cases = []
+    for hidden in range(4):
+        # A different environment can also have a version 5. Do not hand the placement to a chooser.
+        def fetch(index):
+            return original if index == hidden else desk.encode({"version": 5, "other_environment": index})
+
+        attempts = [exercise(book, pending, notes, n, fetch) for n in range(4)]
+        desk.need([row["missing"] for row in attempts] ==
+                  [int(n == 0 or n != hidden) for n in range(4)], "EXAMPLE")
+        cases.append({"original_position": hidden, "attempts": attempts})
+    return {"question_sha256": desk.digest(desk.encode(question)), "descriptions": notes,
+            "cases": cases, "provider_requests": 0, "writes_authorized": False}
+
+
 if __name__ == "__main__":
-    print(json.dumps(example(), indent=2))
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--same-notes", action="store_true", help="try identical labels and four file placements")
+    print(json.dumps(same_notes() if parser.parse_args().same_notes else example(), indent=2))

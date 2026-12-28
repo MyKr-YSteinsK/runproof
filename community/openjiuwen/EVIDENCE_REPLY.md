@@ -8,6 +8,8 @@
 
 收到的单只缺一种原件，且本人只获准从候选清单取一份时，可以先看说明再取。用 `python -I -S -B -X utf8 community/openjiuwen/examples/one_read.py` 运行[独立合成例子](examples/one_read.py)。四次从同一起点开始，依次是不取、取错、匹配、保持位置但调换原件。只有第三次补齐。也可[在页面上自己选](../../docs/project/EVIDENCE_CHOICE.md)。
 
+**如果三份说明完全一样呢？** 在同一命令后加 `--same-notes`。四种情况只改变原件在后台的位置。输出里的 `original_position` 为 0 表示没有原件，1 至 3 分别表示原件在这三个位置。每种情况独立模拟不取、选 A、选 B、选 C。选择者看到的请求和说明完全相同。无论固定选哪个位置，都只匹配一种情况，另外三种耗费一次读取且仍缺件。若不能承受错取，先选 0，请保管人补充可核实的来源。此例没有调用模型，四种情况的排列也不代表发生概率。
+
 已有本地登记、补件单和独立核对码时，保管人仅需[下文六个文件](#接到自己的程序)和 [pick_evidence.py](pick_evidence.py)。下面在 PowerShell 7 中建立一份全新的合成登记。只在本例里由同一人模拟双方。实际使用时，登记、读权限、位置清单和指纹要分别从可信渠道确认。
 
 ```powershell
@@ -163,6 +165,8 @@ $checked.status
 ## English
 
 Try `python -I -S -B -X utf8 community/openjiuwen/examples/one_read.py`. A custodian may pass or fetch one approved candidate. In [the file example](#只读一个候选文件), `offer` inspects the request and descriptions without reading any candidate. Keep the local binding and approved paths private. Pass just `question` to the chooser. `pick` checks one position against the registered bytes. Only an exact match with an explicit output directory and expected original digest produces a local parcel. No file is sent.
+
+Append `--same-notes` to try four inventories with a single identical question. The original may be in any of three positions or missing. Each fixed pick succeeds once and spends a read on a wrong file three times. Passing leaves the request open without a read. Ask for independent provenance before spending the allowance if a wrong fetch is costly. These are enumerated cases, not observed frequencies.
 
 From a trusted checkout, run `node community/openjiuwen/examples/answer_request.mjs ABSOLUTE_PYTHON_PATH NEW_DIRECTORY` with CPython 3.11 or 3.12. Open the four local `html` links. Missing originals go from three to zero. A duplicate is rejected without consuming a batch. One omitted approval still needs review.
 

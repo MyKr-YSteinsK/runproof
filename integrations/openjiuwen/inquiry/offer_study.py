@@ -46,7 +46,13 @@ def one(case, context, before, position, *, replaced=False, dispatch=None):
             "reads": len(reads), "missing": len(after["missing"]), "evidence_sha256": digest(after)}
 
 
-def summary(rows, policy):
+def longest(notes):
+    sizes = [len(s) for s in notes]
+    high = max(sizes)
+    return sizes.index(high) + 1 if sizes.count(high) == 1 else 0
+
+
+def summary(rows, policy, *, paired=True):
     counts = Counter()
     for row in rows:
         choice = row["choices"][policy]
@@ -60,22 +66,26 @@ def summary(rows, policy):
             counts["invalid"] += 1
         elif choice["status"] == "SKIPPED":
             counts["missed" if row["available"] else "declined"] += 1
-    counts["changed"] = 0
+    totals = {key: counts[key] for key in ("matched", "wrong", "declined", "missed", "invalid", "reads")}
+    if not paired:
+        return totals
+    totals["changed"] = 0
     for a, b in zip(rows[::2], rows[1::2], strict=True):
         def identity(item):
             n = item["choices"][policy]["position"]
             return item["notes"][n - 1] if n else n
-        counts["changed"] += identity(a) != identity(b)
-    return {key: counts[key] for key in ("matched", "wrong", "declined", "missed", "invalid", "reads", "changed")}
+        totals["changed"] += identity(a) != identity(b)
+    return totals
 
 
-def evaluate(record, *, dispatch=None):
+def _replay(record, dispatch, *, same_menu):
     """Cache only the original request. Each choice still makes its own bounded read and check."""
     answers = record["answers"]
-    need(canonical(offer_run.archive(answers)) == canonical(record), "RECORD_CHANGED")
+    need(canonical(offer_run.archive(answers, same_menu=same_menu)) == canonical(record), "RECORD_CHANGED")
+    deck = offer_cases.menu_cases() if same_menu else offer_cases.cases()
     rows, controls, receipts = [], [], {}
     by_slot = {slot: start(slot, raw, dispatch) for slot, raw in ORIGINALS.items()}
-    for case, answer in zip(offer_cases.cases(), answers, strict=True):
+    for case, answer in zip(deck, answers, strict=True):
         context, before = by_slot[case.slot]
         notes = case.notes()
         # The exhaustive baseline and manual branches are separate replays, never available to a chooser.
@@ -85,15 +95,18 @@ def evaluate(record, *, dispatch=None):
         need([i for i, result in enumerate(options) if result["status"] == "MATCH"] == matches
              and len(matches) == int(case.available()), "ORIGINALS")
         choices = {"first": 1, "keyword": offer_policy.keyword(case.slot, notes), "model": answer["position"]}
+        if same_menu:
+            choices["longest"] = longest(notes)
         results = {}
         for name, position in choices.items():
             result = one(case, context, before, position, dispatch=dispatch if name == "model" else None)
             if position is not None:
                 need(result == options[position], "RECONCILIATION")
             results[name] = result
+        tag = {"group": case.group} if same_menu else {"rotation": case.rotation}
         rows.append({"number": case.number, "slot": case.slot, "notes": notes, "available": bool(matches),
-                     "choices": results, "options": options, "rotation": case.rotation})
-        if case.variant == 0:
+                     "choices": results, "options": options, **tag})
+        if same_menu or case.variant == 0:
             # A plausible title paired with unrelated bytes must not fill the request.
             rows[-1]["substituted"] = [one(case, context, before, n, replaced=True) for n in range(4)]
             altered = one(case, context, before, answer["position"], replaced=True, dispatch=dispatch)
@@ -101,15 +114,30 @@ def evaluate(record, *, dispatch=None):
                  "SUBSTITUTION")
             if answer["position"] is not None:
                 need(rows[-1]["substituted"][answer["position"]] == altered, "CONTROL_REPLAY")
-            controls.append({"number": case.number, **altered})
-        if case.slot not in receipts:
+            if matches:
+                controls.append({"number": case.number, **altered})
+        if not same_menu and case.slot not in receipts:
             pin, = context[0].wanted
             after = evidence.advance(context[0], [pin], before)
             receipts[case.slot] = {"request": before, "matched": after}
-    totals = {name: summary(rows, name) for name in ("first", "keyword", "model")}
+    totals = {name: summary(rows, name, paired=not same_menu) for name in rows[0]["choices"]}
     totals["all"] = {"reads": 3 * len(rows), "matched": sum(row["available"] for row in rows)}
-    return {"schema": "runproof-evidence-choice-study/v1", "record_sha256": digest(record),
+    return {"record_sha256": digest(record),
             "protocol_sha256": record["protocol_sha256"], "rows": rows, "controls": controls,
             "receipts": receipts, "totals": totals, "synthetic": True, "writes_authorized": False,
             "recorded_requests": len(answers), "provider_requests": 0, "issuer_verified": False,
             "refund_attempts": 0}
+
+
+def evaluate(record, *, dispatch=None):
+    return {"schema": "runproof-evidence-choice-study/v1", **_replay(record, dispatch, same_menu=False)}
+
+
+def extend(primary, record, *, dispatch=None):
+    """Keep the original paired rotations separate from the fixed-file requests."""
+    need(primary["schema"] == "runproof-evidence-choice-study/v1", "OTHER_EXERCISE")
+    baseline = [{**row, "choices": {"longest": row["options"][longest(row["notes"])]}}
+                for row in primary["rows"]]
+    control = _replay(record, dispatch, same_menu=True)
+    control["old_longest"] = summary(baseline, "longest")
+    return {**primary, "schema": "runproof-evidence-choice-study/v2", "same_menu": control}

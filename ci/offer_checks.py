@@ -42,6 +42,179 @@ def command(test, expected, *args):
 
 
 class OfferChecks:
+    def test_offer_two_requests_can_give_opposite_results_for_the_same_receipt(self):
+        with TemporaryDirectory() as name, patch.object(budget, "batch", side_effect=AssertionError):
+            root = Path(name).resolve()
+            with patch.object(cli.files, "ROOT", root):
+                exercise = command(self, 2, "practice", "--json")
+                folder, pin = Path(exercise["folder"]), exercise["report_sha256"]
+                control = exercise["same_menu"]
+                self.assertEqual(control["recorded_requests"], 8)
+                self.assertEqual(control["totals"]["model"], dict(matched=6, wrong=1, declined=1, missed=0,
+                                                                  invalid=0, reads=7))
+                self.assertEqual(control["totals"]["keyword"]["matched"], 5)
+                report = strict((folder / "report.json").read_bytes())
+                self.assertEqual(report["same_menu"]["record_sha256"], practice.MENU_REFERENCE)
+                rows = report["same_menu"]["rows"]
+                self.assertEqual([c["status"] for c in report["same_menu"]["controls"]], ["WRONG_FILE"] * 6)
+                self.assertEqual(rows[2]["notes"], rows[3]["notes"])
+                self.assertEqual([r["choices"]["model"]["position"] for r in rows[2:4]], [3, 3])
+                receipt = folder.parent / "one.json"
+                for n, status in [(3, "WRONG_FILE"), (4, "MATCH")]:
+                    item = {"schema": "runproof-evidence-menu-receipt/v1", "report_sha256": pin,
+                            "question_sha256": digest(offer_cases.menu_cases()[n - 1].payload()),
+                            "number": n, "position": 3, "replaced": False, "status": status}
+                    receipt.write_bytes(canonical(item))
+                    checked = command(self, 2, "verify-choice", receipt, digest(item), "--json")
+                    self.assertEqual(checked["choice"]["status"], status)
+                    self.assertEqual(checked["choice"]["slot"], rows[n - 1]["slot"])
+                    self.assertTrue(checked["choice"]["same_menu"])
+                    self.assertEqual(checked["provider_requests"], 0)
+                with refund_ledger.verified_batch():
+                    for change in ({"schema": "runproof-evidence-choice-receipt/v1"}, {"number": 3},
+                                   {"number": 9}, {"question_sha256": "0" * 64}, {"position": False},
+                                   {"replaced": True}, {"status": "SKIPPED"}):
+                        with self.assertRaises(ValueError):
+                            practice.check_choice(canonical({**item, **change}), report)
+                complete = command(self, 2, "check", folder, pin, "--choice", receipt, digest(item), "--json")
+                self.assertEqual(complete["choice"], checked["choice"])
+                with refund_ledger.verified_batch():
+                    for position, replaced, status, words, english in [
+                            (3, False, "MATCH", "选择 C", "Picked C"),
+                            (3, True, "WRONG_FILE", "原件已调换", "Original substituted"),
+                            (0, False, "SKIPPED", "先不取", "Passed")]:
+                        rec = {**item, "position": position, "replaced": replaced, "status": status}
+                        choice = practice.check_choice(canonical(rec), report)
+                        for en, label in [(False, words), (True, english)]:
+                            output = StringIO()
+                            with redirect_stdout(output):
+                                practice.describe({**checked, "choice": choice}, en)
+                            message = output.getvalue()
+                            self.assertIn(label, message)
+                            self.assertIn(status, message)
+                            self.assertIn(digest(rec), message)
+                            self.assertIn(offer_policy.TARGETS["receipt"][int(en)], message)
+                            self.assertNotIn("DeepSeek", message)
+                            self.assertNotIn("TX-04", message)
+                menu = folder / "menu-answers.json"
+                menu.rename(folder.parent / menu.name)
+                missing = command(self, 3, "check", folder, pin, "--json")
+                self.assertEqual(missing["reason"], "MISSING_EXERCISE_FILES")
+                self.assertEqual(missing["missing_files"], ["menu-answers.json"])
+                self.assertEqual(missing["provider_requests"], 0)
+                menu.write_bytes((folder / "answers.json").read_bytes())
+                self.assertEqual(command(self, 3, "check", folder, pin, "--json")["reason"], "WRONG_RECORD")
+
+    def test_offer_previous_record_and_download_still_verify_without_a_new_trial(self):
+        with TemporaryDirectory() as name, patch.object(budget, "batch", side_effect=AssertionError):
+            root = Path(name).resolve()
+            pin = "b919d3bec53b498cd690d4c5f1a7fdfd901fe2344ded8a2d42c6735195fb5802"
+            item = {"schema": "runproof-evidence-choice-receipt/v1", "report_sha256": pin,
+                    "number": 1, "position": 1, "replaced": False, "status": "MATCH"}
+            receipt = root / ".local" / "saved.json"
+            receipt.parent.mkdir()
+            receipt.write_bytes(canonical(item))
+            with patch.object(cli.files, "ROOT", root):
+                reply = command(self, 2, "verify-choice", receipt, digest(item), "--json")
+                self.assertEqual(reply["report_sha256"], pin)
+                self.assertNotIn("same_menu", reply)
+                self.assertEqual(reply["choice"]["status"], "MATCH")
+                self.assertFalse(reply["choice"]["same_menu"])
+                self.assertEqual(reply["provider_requests"], 0)
+
+    def test_offer_same_menu_changes_only_the_need_and_balances_positions(self):
+        pin, deck = offer_run.question_set(same_menu=True)
+        self.assertEqual(len(deck), 8)
+        self.assertNotEqual(pin, digest(offer_cases.protocol()))
+        self.assertEqual(pin, digest(offer_cases.menu_protocol()))
+        self.assertEqual(len({digest(c.payload()) for c in deck}), 8)
+        for group in (deck[:4], deck[4:]):
+            self.assertEqual({c.slot for c in group}, set(offer_study.ORIGINALS))
+            bodies, keys = [], []
+            for case in group:
+                notes = case.notes()
+                self.assertEqual(len(set(notes)), 3)
+                self.assertEqual(len({len(s) for s in notes}), 1)
+                self.assertEqual(len({len(s.encode()) for s in notes}), 1)
+                self.assertEqual(len({len(s.split()) for s in notes}), 1)
+                body = case.payload()
+                view = strict(body["messages"][1].pop("content").encode())
+                self.assertEqual(view, {"need": list(offer_policy.TARGETS[case.slot]), "files": notes})
+                bodies.append((body, view["files"]))
+                matches = [n for n in (1, 2, 3) if case.file(n, offer_study.ORIGINALS) ==
+                           offer_study.ORIGINALS[case.slot]]
+                keys.append(matches[0] if matches else 0)
+            self.assertEqual(sorted(keys), [0, 1, 2, 3])
+            self.assertTrue(all(item == bodies[0] for item in bodies))
+
+    def test_offer_same_menu_cannot_mix_protocols_or_resend(self):
+        with TemporaryDirectory() as name:
+            root = Path(name).resolve()
+            policy = {"days_fen": {budget.today(): 50}, "total_fen": 50, "floor_fen": 100,
+                      "rates_nano": list(budget.RATES)}
+            pin = budget.initialize(policy, root)
+            batch = budget.batch
+            calls = []
+
+            def sender(raw, callback):
+                calls.append(raw)
+                callback("POST_WRITTEN", {})
+                callback("HTTP_RESPONSE", {"status": 200})
+                return response(len(calls) % 4, len(calls))
+
+            def offline(*args):
+                return batch(*args, root=root, sender=sender, balance=lambda: 2 * budget.CNY)
+
+            with patch.object(cli.files, "ROOT", root), patch.object(budget, "batch", offline):
+                protocol = command(self, 0, "protocol", "--same-menu")
+                common = ["live", "--budget-pin", pin, "--first", "1", "--max-requests", "8", "--protocol-sha256"]
+                folder = root / ".local" / "fixed"
+                for flag, bad_pin in (([], protocol["protocol_sha256"]), (["--same-menu"], digest(offer_cases.protocol()))):
+                    invalid = command(self, 3, *common, bad_pin, *flag, "--out", folder)
+                    self.assertEqual(invalid["reason"], "WRONG_PIN")
+                self.assertFalse(calls or folder.exists())
+                args = [*common, protocol["protocol_sha256"], "--same-menu", "--out"]
+                self.assertEqual(command(self, 0, *args, folder)["requests"], 8)
+                self.assertEqual(calls, list(map(canonical, protocol["prompts"])))
+                self.assertEqual(command(self, 3, *args, folder.parent / "again")["reason"], "ALREADY_ASKED")
+                self.assertEqual(len(calls), 8)
+                output = folder.parent / "answers.json"
+                args = ["combine", "--batch", folder, "--out", output]
+                self.assertEqual(command(self, 3, *args)["reason"], "INCOMPLETE_TRIAL")
+                self.assertFalse(output.exists())
+                command(self, 0, *args, "--same-menu")
+                saved = strict(output.read_bytes())
+                self.assertEqual(saved["protocol_sha256"], protocol["protocol_sha256"])
+                with self.assertRaisesRegex(ValueError, "INCOMPLETE_TRIAL"):
+                    offer_run.archive(saved["answers"])
+
+    def test_offer_longest_rule_and_same_menu_preserve_negative_results(self):
+        with refund_ledger.verified_batch():
+            primary = offer_study.evaluate(synthetic_record())
+            original = digest(primary)
+            deck = offer_cases.menu_cases()
+            rows = [offer_run.entry(c.number, v, wire.usage_meter(response(v, c.number), digest(c.payload())))
+                    for c, v in zip(deck, (1, 0, None, 3, 2, 3, 1, 0), strict=True)]
+            record = offer_run.archive(rows, same_menu=True)
+            report = offer_study.extend(primary, record)
+            self.assertEqual(digest(primary), original)
+            control = report["same_menu"]
+            self.assertEqual(control["old_longest"]["matched"], 32)
+            self.assertEqual(control["old_longest"]["wrong"], 8)
+            self.assertEqual(control["totals"]["longest"]["reads"], 0)
+            self.assertEqual(control["totals"]["longest"]["missed"], 6)
+            self.assertEqual(control["totals"]["model"]["invalid"], 1)
+            self.assertEqual(control["totals"]["all"], {"matched": 6, "reads": 24})
+            self.assertTrue(all(r["missing"] == 1 for c in control["rows"] for r in c["substituted"]))
+            mixed = deepcopy(record)
+            mixed["answers"][0]["meter"] = synthetic_record()["answers"][0]["meter"]
+            with self.assertRaises(ValueError):
+                offer_study.extend(primary, mixed)
+            mixed = deepcopy(record)
+            mixed["answers"][2]["meter"]["response_id_sha256"] = rows[0]["meter"]["response_id_sha256"]
+            with self.assertRaisesRegex(ValueError, "DUPLICATE_RESPONSE"):
+                offer_study.extend(primary, mixed)
+
     def test_offer_file_command_opens_only_the_chosen_item_and_emits_an_existing_parcel(self):
         desk = pick_evidence.desk
         original = b"raw bytes\r\n"
@@ -135,6 +308,21 @@ class OfferChecks:
         self.assertEqual([(r["reads"], r["missing"]) for r in rows], [(0, 1), (1, 1), (1, 0), (1, 1)])
         self.assertFalse(any(row["writes_authorized"] for row in rows))
         self.assertEqual(rows[-1]["position"], rows[-2]["position"])
+
+    def test_offer_identical_notes_do_not_distinguish_four_different_inventories(self):
+        with patch.object(pick_evidence, "pick", wraps=pick_evidence.pick) as pick:
+            result = one_read.same_notes()
+        self.assertEqual(pick.call_count, 16)
+        views = {canonical(pick_evidence.offer(*call.args[:5])) for call in pick.call_args_list}
+        self.assertEqual(len(views), 1)
+        self.assertEqual(sha256(views.pop()).hexdigest(), result["question_sha256"])
+        self.assertEqual([case["original_position"] for case in result["cases"]], [0, 1, 2, 3])
+        for case in result["cases"]:
+            for pos, row in enumerate(case["attempts"]):
+                matched = pos > 0 and pos == case["original_position"]
+                expected = "SKIPPED" if not pos else "MATCH" if matched else "WRONG_FILE"
+                self.assertEqual(row, {"status": expected, "position": pos, "reads": int(pos > 0),
+                                       "missing": int(not matched), "writes_authorized": False})
 
     def test_offer_one_callback_or_none_with_no_unrelated_digest_in_the_receipt(self):
         original, wrong = b"signed separately", b"other operation"

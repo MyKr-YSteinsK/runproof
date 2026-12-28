@@ -10,6 +10,12 @@
 
 **练习中途换人。** 下载进度，另存指纹。按[单文件交班](REFUND_TRANSFER.md)接手，核对已走过的步骤。若要比较两套程序的下一步建议，只给它们当前问题。检查收件前后进度指纹能否对上，再由接手人自己选择。
 
+**同一份文件能回答两个问题吗？** 运行 `python -E -S -B -X utf8 -m demo.evidence_choice practice`。点 **换请求**，第 3 题选 C，再用 C 核对第 4 题。配置提交回执能补回执，却补不了配置快照。核对单中可以复查取件位置、是否调换原件、读取次数和仍缺的材料。退出 2 表示离线回放已生成或记录与复算相符，不表示可以重发。[取件、换人和反例](EVIDENCE_CHOICE.md#同一份回执能回答什么)
+
+这条路径分三步。采集时 DeepSeek Flash 只看到需要的材料和三段合成说明，建议一个位置或停手。回放时由本机工具核对原始字节，使用 openJiuwen 的可选路径共调度 82 次证据工具。接收方只需普通 Python 和独立指纹即可复算。上述命令不会连接模型服务。
+
+[换序的 40 次选择](EVIDENCE_CHOICE.md#第一组只换顺序)受说明长度影响。另固定文件、使用等长说明，只改要件。8 次请求中，关键词规则漏取 1 次，模型取错 1 次。后者暴露了回执与快照混淆的风险。两条路径都没有让错件填补缺口。合成样本无法估计真实工单的成功率。
+
 **已经有原案时**，用 `open --case` 接手，或打开[原场调查](REFUND_CASE.md)查关单后的回执和财务原行。已有受检 SDK 时，[六格工作流](REFUND_WALK.md#用-openjiuwen-或另一套程序)也可接入。原场使用固定提议，练习者可自己选择或逐步采用程序建议。
 
 **现场复查两版建议。** 有原案时用 [`compare --case`](REFUND_RETURNS.md#一条命令复核两版)。可用本机 openJiuwen 原生工具或 MCP 查询。先找拦下重发的那一步，再查两版都停手的原因。整份目录移到另一处，用普通 Python 和另存的指纹重算。合成对照的[覆盖和局限](STAGE_CLOSEOUT.md#同一笔退款上复查两版)可逐项核对。
@@ -64,6 +70,17 @@ C 的事后收据显示退款已发生。立即重试可能重复退款。六格
 
 2026-12-23 在干净源码目录进行一次连续运行。单进程从首笔到末笔相隔 1800.906 秒，31 笔合成请求各尝试一次，退款重试 0，拦截错误配置提议 10 次。普通 Python 从原件重建并比对了整页。[运行回执](https://github.com/MyKr-YSteinsK/runproof/issues/492)可核对版本和范围。此次验证为串行固定回复，不测并发、在线服务可用性或模型正确率。
 
+## 当前源码和外部依赖
+
+| 核对对象 | 从源码重做时使用什么 |
+| --- | --- |
+| 首次查一笔、取件、换人复核 | 支持 SQLite 的 CPython，使用本仓库的调查逻辑、证据登记、核验器和离线网页。无需模型密钥、Web 构建或 SDK。 |
+| 原生工具调度 | [openJiuwen 0.1.21 和依赖锁](../../spikes/rpf-129/requirements-win-py312.lock)。[固定回复的六格](REFUND_CASE.md#用-openjiuwen-跑六格)与[留存模型选择的取件练习](EVIDENCE_CHOICE.md#复核工具和答卷来源)使用不同的提议来源。 |
+| 题目和模型记录 | [作者设计的题目](../../integrations/openjiuwen/inquiry/offer_cases.py)、[首次选择](../../integrations/openjiuwen/inquiry/offer_choices.json)和[固定文件的选择](../../integrations/openjiuwen/inquiry/offer_menu_choices.json)。保存的是位置、摘要与用量，无法仅凭答卷认证外部服务商身份。 |
+| 可供他人接入的代码 | [保管人工具](../../community/openjiuwen/EVIDENCE_REPLY.md#只读一个候选文件)可脱离业务系统运行。随仓库提供的示例、已公开上架的版本和待合入的修复分别见[贡献记录](../../community/openjiuwen/ECOSYSTEM.md)。 |
+
+[主要组件的来源、版本及用途](#来源和新增贡献)与早期作品包分别记录。当前源码的复现入口以上述命令为准，核对时请保留实际提交编号和配套的运行结果。
+
 ## 历史候选与早期演练
 
 当前入口为上方源码路径。[官方说明](https://developer.huaweicloud.com/competition/information/1300000328/html5)将完整源码仓地址与作品包分别列出。以下 RPF-308 和 RPF-254 记录只用于核对早期演练及材料来源，旧包不含最新功能。
@@ -76,7 +93,7 @@ C 的事后收据显示退款已发生。立即重试可能重复退款。六格
 
 把 RPF-254 的视频、PPT 和技术说明连同原回执纳入版本核对时，三份文件的大小和摘要均相符。原回执引用的是 RPF-254 的源码和退款报告，当前工程候选使用后续源码和另一场报告。材料仍可沿下文的原运行查证。完整版本核对结果见 `.local/rpf-304/acceptance.json`。 [核对现有附件的方法](../项目源文件/RUNBOOK.md#核对复赛候选版本)
 
-| 评审关心的问题 | 现在能当场核对的东西 |
+| 评审关心的问题 | 早期候选包已核对的能力 |
 | --- | --- |
 | 第一次打开能用什么 | 两个新解压目录可打开离线页，普通 Python 核对原始文件并现场重跑三格。预编译 Web 可在有 Node 和 Python 的 Windows 解压运行。 |
 | 技术贡献发生在哪里 | 真正运行 openJiuwen 的两种提议策略遇到同样超时。Controller 拒绝 B、C 的两次错误配置提议，六格退款重试 0。C 格的决策时证据和事后读回分开。 |
@@ -95,7 +112,7 @@ C 的事后收据显示退款已发生。立即重试可能重复退款。六格
 | [LangGraph](https://github.com/langchain-ai/langgraph/tree/main/libs/langgraph) 与 [Pydantic AI](https://github.com/pydantic/pydantic-ai/tree/main/pydantic_ai_slim) | 可选 `langgraph 1.3.2`、`pydantic-ai-slim 2.57.0`，实测发行包均声明 MIT。用于执行流程、传递固定建议和核对保存的记录，判定逻辑由 RunProof 实现。 |
 | [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk) | 可选 `mcp 1.30.0`，MIT。为 JiuwenSwarm 提供本地只读工具通信。[依赖](../../integrations/jiuwenswarm/requirements.txt) |
 | [浏览器依赖](https://github.com/facebook/react) | Web 包随附 React 19.1.1、React DOM 19.1.1 和 Scheduler 0.26.0 的 MIT 声明。用于界面组件、浏览器渲染和任务调度。[版本锁](../../package-lock.json) · 包内 `LICENSES.md` |
-| 本轮新增 | [建议比对工具](../../integrations/openjiuwen/peer_risk.py)及[调用示例](../项目源文件/RUNBOOK.md#独立核对多份建议)由本仓库提供。核心比较只用标准库，原生适配使用 openJiuwen 的工具接口。独立核对仍由宿主掌握。 |
+| 建议比对 | [建议比对工具](../../integrations/openjiuwen/peer_risk.py)及[调用示例](../项目源文件/RUNBOOK.md#独立核对多份建议)由本仓库提供。核心比较只用标准库，原生适配使用 openJiuwen 的工具接口。独立核对仍由宿主掌握。 |
 | 独立复用 | [多数意见审查](../项目源文件/RUNBOOK.md#多数意见会带来哪些重试)在 WorkSwarm 0.2.10 实际导入后，独立 Python 重放合成邮件、工单和退款建议。Hub 本地 [CLI](https://github.com/openJiuwen-ai/skillhub/tree/61ea0c7d41e9e0838134c0d810982256871005d8/cli) 仅用于校验打包，未随资产分发。[上游反馈](https://github.com/openJiuwen-ai/jiuwenswarm/issues/16366) 可查新旧标识对照。 |
 
 上表区分主要运行依赖与本仓库的贡献，未穷举开发工具和传递依赖。项目根目录尚无已登记的项目许可。最终送审范围、有效代码占比、通用库统计口径和作者声明仍待核对。视频和提交包分别按[当前参赛计划](../项目源文件/UPGRADE_REVIEW.md)核查。

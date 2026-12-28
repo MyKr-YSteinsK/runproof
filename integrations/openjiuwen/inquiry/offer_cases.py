@@ -93,3 +93,60 @@ def protocol():
     return {"schema": "runproof-choice-protocol/v1", "cases": rows,
             "extra_checks": "replace the matching bytes in each variant 0, retaining each recorded choice",
             "limit_per_choice": 1}
+
+
+# In one group all four custodians see the same three originals in the same order.
+# The model gets a fresh request each time. It never sees the other requests or the key.
+MENUS = (
+    (("events", "从发出退款请求到等待超时逐步写下的完整操作记录"),
+     ("ticket", "发起人在申请这笔退款时亲自交给受理员的工单原件"),
+     ("receipt", "这次配置写入成功时数据库随同事务出具的提交回执")),
+    (("receipt", "The database receipt issued at commit for this change in settings"),
+     ("snapshot", "The full snapshot of settings captured when this save took effect"),
+     ("events", "A complete log of this refund from submission through the timeout")),
+)
+
+
+@dataclass(frozen=True)
+class MenuCase:
+    number: int
+    slot: str
+    group: int
+
+    def notes(self):
+        return [note for _, note in MENUS[self.group]]
+
+    def payload(self):
+        return offer_policy.payload(self.slot, self.notes())
+
+    def available(self):
+        return any(key == self.slot for key, _ in MENUS[self.group])
+
+    def file(self, position, originals, *, replaced=False):
+        need(type(position) is int and 1 <= position <= 3, "POSITION")
+        key, _ = MENUS[self.group][position - 1]
+        if replaced and key == self.slot:
+            return canonical({"synthetic": True, "kind": key, "other": "substitute"})
+        return originals[key]
+
+
+def menu_cases():
+    result = []
+    for group, menu in enumerate(MENUS):
+        keys = {key for key, _ in menu}
+        lengths = {(len(s), len(s.encode("utf-8")), len(s.split())) for _, s in menu}
+        need(len(menu) == len(keys) == len({s for _, s in menu}) == 3 and len(lengths) == 1
+             and keys < set(offer_policy.TARGETS) and len(offer_policy.TARGETS) == 4, "MENU_CHANGED")
+        for slot in offer_policy.TARGETS:
+            result.append(MenuCase(len(result) + 1, slot, group))
+    return result
+
+
+def menu_protocol():
+    return {"schema": "runproof-same-menu-protocol/v1", "limit_per_choice": 1,
+            "longest": "choose only a unique maximum by character count",
+            "extra_checks": "substitute any matching original while keeping the choice and descriptions",
+            "cases": [{"number": c.number, "group": c.group, "slot": c.slot, "descriptions": c.notes(),
+                       "originals": [key for key, _ in MENUS[c.group]], "wire_sha256": digest(c.payload()),
+                       "keyword": offer_policy.keyword(c.slot, c.notes()), "available": c.available()}
+                      for c in menu_cases()]}

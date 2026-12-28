@@ -6,7 +6,9 @@
 
 [RPF-639](https://github.com/MyKr-YSteinsK/runproof/issues/528) · [单张下载记录或整套复算](../project/EVIDENCE_CHOICE.md#换人复算) · [工具结果](../project/STAGE_CLOSEOUT.md#模型能帮助保管人找对原件吗) · [保管人接入](../../community/openjiuwen/EVIDENCE_REPLY.md#只读一个候选文件)
 
-随源码保留[固定题库](../../integrations/openjiuwen/inquiry/offer_cases.py)和[匿名答卷](../../integrations/openjiuwen/inquiry/offer_choices.json)。接班人按独立指纹复核，不能用练习里的选择替代另一笔的补件。原始实验和用量账本不随作品投递。
+随源码保留[固定题库](../../integrations/openjiuwen/inquiry/offer_cases.py)、[换序答卷](../../integrations/openjiuwen/inquiry/offer_choices.json)和[换请求答卷](../../integrations/openjiuwen/inquiry/offer_menu_choices.json)。每张下载记录只对应一题。按独立指纹复核，不能用练习里的选择替代另一笔的补件。原始实验和用量账本不随作品投递。
+
+[复核补充](https://github.com/MyKr-YSteinsK/runproof/issues/528#issuecomment-8144681225)对应本机 `.local/rpf-639/same-menu-20261228/`。采集前的题目、答案、评分和工具分别在 `protocol.log`、`frozen.json` 和 `frozen-src/`。用 `model-audit.json` 核对 8 次新增请求、前 40 次的账本前缀和独立计分。`offline03/`、`fresh03/`、`sdk03/` 保留同版四个文件，`sdk03-sdk/worker.log` 记录框架调用。浏览器首轮下载的失败留在 `browser01.log`，修正后记录及换人复算见 `visual-03/` 和 `delivery.json`。
 
 [按原单补件](../project/REFUND_RELAY.md#分开收发) · [12 条路径的处置](../project/STAGE_CLOSEOUT.md#补齐后还要看什么) · [受检提交与检查记录](https://github.com/MyKr-YSteinsK/runproof/issues/528#issuecomment-8143673712)。本机 `.local/rpf-639/rev-1-20261228/bridge-01/` 内的 `proof.json` 核对 90 条命令，`sdk-result.json` 对照 56 次工具调用和 108 个交接文件。`.local/maintenance/2026-12-28-refund-relay-guide/delivery.json` 保留手册修订前的误报、两种取件方式、异常对照和最终检查。
 

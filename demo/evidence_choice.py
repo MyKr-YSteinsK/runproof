@@ -25,7 +25,8 @@ def arguments():
     receipt.add_argument("choice", nargs=2, metavar="FILE_OR_SHA256", help="receipt file followed by its SHA-256")
     for mode in (practice, check, receipt):
         refund_case.display_options(mode)
-    modes.add_parser("protocol", help="inspect all synthetic prompts and the protocol digest", allow_abbrev=False)
+    protocol = modes.add_parser("protocol", help="inspect all synthetic prompts and the protocol digest",
+                                allow_abbrev=False)
     live = modes.add_parser("live", help="paid, synthetic catalogue only, no automatic retry", allow_abbrev=False)
     live.add_argument("--budget-pin", required=True, action=io.Once)
     live.add_argument("--protocol-sha256", required=True, action=io.Once)
@@ -35,11 +36,13 @@ def arguments():
     pack = modes.add_parser("combine", help="combine each recorded choice once, offline", allow_abbrev=False)
     pack.add_argument("--batch", type=Path, action="append", required=True)
     pack.add_argument("--out", type=Path, action=io.Once, required=True)
+    for mode in (protocol, live, pack):
+        mode.add_argument("--same-menu", action="store_true", help="hold three descriptions fixed, change the request")
     return parser
 
 
 def sample(args, progress):
-    version, deck = offer_run.question_set()
+    version, deck = offer_run.question_set(same_menu=args.same_menu)
     first, count = args.first, args.max_requests
     need(version == args.protocol_sha256 and PIN.fullmatch(args.budget_pin), "WRONG_PIN")
     need(1 <= first and 1 <= count <= 8 and first + count - 1 <= len(deck), "BATCH_RANGE")
@@ -51,7 +54,7 @@ def sample(args, progress):
         need(not any(digest(c.payload()) in batch.wires for c in questions), "ALREADY_ASKED")
         for case in questions:
             progress["question"] = case.number
-            answer, meter = batch.pick(case.number)
+            answer, meter = batch.pick(case.number, same_menu=args.same_menu)
             row = offer_run.entry(case.number, answer, meter)
             offer_run.check_entry(row, case)
             io.write_new(target / f"{case.number:02}.json", canonical(row))
@@ -62,14 +65,15 @@ def sample(args, progress):
 
 def combine(args):
     rows = {}
-    need(1 <= len(args.batch) <= 40, "BATCH_COUNT")
+    _, deck = offer_run.question_set(same_menu=args.same_menu)
+    need(1 <= len(args.batch) <= len(deck), "BATCH_COUNT")
     for directory in args.batch:
         for path in files.directory(directory).iterdir():
-            need(re.fullmatch(r"[0-3][0-9]\.json|40\.json", path.name), "UNEXPECTED_FILE")
+            need(re.fullmatch(r"[0-9]{2}\.json", path.name), "UNEXPECTED_FILE")
             index = int(path.stem)
-            need(1 <= index <= 40 and index not in rows, "DUPLICATE_EXAMPLE")
+            need(1 <= index <= len(deck) and index not in rows, "DUPLICATE_EXAMPLE")
             rows[index] = refund_trial.read_json(files.read(path, 8192))
-    saved = offer_run.archive([rows[n] for n in sorted(rows)])
+    saved = offer_run.archive([rows[n] for n in sorted(rows)], same_menu=args.same_menu)
     target = files.destination(args.out, args.batch)
     io.write_new(target, canonical(saved))
     need(files.read(target, 1 << 20) == canonical(saved), "RECORD_CHANGED")
@@ -78,8 +82,9 @@ def combine(args):
 
 def execute(args, progress):
     if args.command == "protocol":
-        pin, deck = offer_run.question_set()
-        return {"status": "PROTOCOL", "protocol_sha256": pin, "protocol": offer_cases.protocol(),
+        pin, deck = offer_run.question_set(same_menu=args.same_menu)
+        protocol = offer_cases.menu_protocol() if args.same_menu else offer_cases.protocol()
+        return {"status": "PROTOCOL", "protocol_sha256": pin, "protocol": protocol,
                 "prompts": [c.payload() for c in deck], "provider_requests": 0}
     if args.command == "live":
         return sample(args, progress)

@@ -49,13 +49,53 @@ export async function checkEvidenceChoice(t, { scratch, tab, until, runPython })
   assert.ok(await evaluate("document.querySelector('#empty').offsetWidth > 0"));
   await click("#skip", "Pass · ask for clarification");
   assert.match(await text("#contrast"), /The choice changed/);
+  await click("#requests", "Change request · 8");
+  assert.equal(await evaluate("document.querySelector('#round').value"), "2");
+  const notes = await text("#choices");
+  assert.ok(await evaluate("document.querySelector('#result').hidden && document.querySelector('#replace').hidden"));
+  const third = "#choices button:nth-child(3)";
+  await click(third, await text(third));
+  assert.equal(await text("#outcome"), "Mismatch · Original still missing");
+  assert.match(await text("#contrast"), /chose C twice/);
+  assert.ok(await evaluate("document.querySelector('.choice.wrong') && !document.querySelector('#example')"));
+  const menuBytes = Buffer.from(JSON.stringify({
+    number: 3, position: 3, question_sha256: "93e90ae4cbb9abb2cadb874959dcb6af4d64b1099d4867a18d213f851f41070d",
+    replaced: false, report_sha256: exercise.report_sha256, schema: "runproof-evidence-menu-receipt/v1", status: "WRONG_FILE"
+  }));
+  const filePin = digest(menuBytes), filename = "request-3-" + filePin.slice(0, 10) + ".json";
+  const wrong = await download("Save my choice", filename, menuBytes, 0, filename, "#download");
+  const replay = run("verify-choice", wrong, filePin);
+  assert.equal(replay.choice.slot, "snapshot");
+  assert.equal(replay.choice.status, "WRONG_FILE");
+  assert.equal(replay.choice.missing, 1);
+  assert.equal(replay.provider_requests, 0);
+  assert.match(await text("#command"), /verify-choice .local\/request-3-/);
+  await click("#again", "Try C on request 4 · Config · Receipt");
+  assert.equal(await text("#choices"), notes);
+  assert.equal(await text("#outcome"), "Match · Original recovered");
+  assert.equal(await text("#saved"), "");
+  assert.equal(await text("#command"), "");
+  assert.equal(await evaluate("document.querySelector('#round').value"), "3");
+  assert.ok(!await evaluate("!!document.querySelector('.choice.wrong')"));
+  const example = await evaluate("document.querySelector('#example').textContent");
+  assert.equal(digest(Buffer.from(example)), "7fff828e462e555c4e8b6cd729da1ea090d45674547be6cf45192ba3d3fa9db2");
+  await click("#replace", "Substitute file");
+  assert.ok(await evaluate("document.querySelector('#again').hidden && !document.querySelector('#example')"));
+  assert.equal(await text("#outcome"), "Mismatch · Original still missing");
+  await click("#scores > summary", "Compare 8 requests and 6 file substitutions");
+  assert.equal(await evaluate("document.querySelectorAll('#stats tr').length"), 5);
+  await width(320);
   await width(1280);
   await click("#reset", "New reviewer");
   assert.ok(await evaluate("document.querySelector('#result').hidden && !document.querySelector('details[open], [aria-pressed=true]')"));
-  for (const selector of ["#command", "#saved", "#trace", "#peers"]) assert.equal(await text(selector), "");
+  for (const selector of ["#command", "#saved", "#trace", "#peers", "#again", "#checked"]) {
+    assert.equal(await text(selector), "");
+  }
+  assert.equal(await evaluate("document.querySelector('#orders').getAttribute('aria-current')"), "true");
   assert.deepEqual(events.filter(e => ["ExternalRequest", "Runtime.exceptionThrown"].includes(e.method)), []);
   await browser.close();
   t.diagnostic("RPF-639 one read · substitution rejected, download independently checked, reviewer reset, offline");
+  t.diagnostic("RPF-639 same files · receipt rejected for snapshot, accepted for receipt, original hash checked");
 }
 
 // This recipient gets a standalone example and prompt.json only. Never pass the host path as an argument.

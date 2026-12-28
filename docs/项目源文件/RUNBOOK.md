@@ -4,7 +4,7 @@
 
 | 手里有什么 | 从哪里开始 | 核对什么 |
 | --- | --- | --- |
-| 只能取一个同名文件 | [离线选择](../project/EVIDENCE_CHOICE.md) · [保存后复算](../project/EVIDENCE_CHOICE.md#换人复算) · [本地保管人](../../community/openjiuwen/EVIDENCE_REPLY.md#只读一个候选文件) | `python -E -S -B -X utf8 -m demo.evidence_choice practice`。第 1 题选 A 后调换内容。第 13 和 14 题换顺序。下载的选择用 `verify-choice` 重算。 |
+| 只能取一个文件 | [离线选择](../project/EVIDENCE_CHOICE.md) · [保存后复算](../project/EVIDENCE_CHOICE.md#换人复算) · [本地保管人](../../community/openjiuwen/EVIDENCE_REPLY.md#只读一个候选文件) | `python -E -S -B -X utf8 -m demo.evidence_choice practice`。点「换请求」，第 3 题选 C，再用 C 核对第 4 题。两次结果相反。用 `verify-choice` 复算任一下载，或用 `check` 核对整套目录。 |
 | 想先自己决定查什么 | [普通 Python 离线页面](../project/INQUIRY_PRACTICE.md#自己选下一步) · [逐步接入外部程序](../project/INQUIRY_PRACTICE.md#只交给其他程序当时能看的信息) | 07 先查状态和回执仍要停手。查过原件再和 09、15 比较。下载记录用 `recheck` 复算。 |
 | 首次接手，先自己选下一步 | [开始一题](../project/REFUND_WALK.md#新开一场) · [换人续查](../project/REFUND_WALK.md#接手同一份练习) · [定位原案](../project/REFUND_WALK.md#找到刚处理的原请求) | 先收到错件。第二次拿到原件或副本，后续能做的查询不同。已知进度须使用原练习。 |
 | 收到交班 JSON 和独立指纹 | [单文件接手](../project/REFUND_TRANSFER.md) · [只传新进度](../project/REFUND_TRANSFER.md#只传后续进度) | 运行 `receive`，核对题号、操作来源和步数。只征求意见就给外部程序一问。 |

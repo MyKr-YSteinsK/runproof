@@ -118,7 +118,7 @@ $case = & $py -E -S -B -X utf8 -m demo.investigate sample outage --out "$run/out
 | 入口 | 谁决定查什么 | 需要什么 |
 | --- | --- | --- |
 | 网页与前述命令 | 回放当次选择，或新材料走按需规则 | 本机核验器，零模型请求 |
-| [同名附件](EVIDENCE_CHOICE.md) | 回放 40 次模型选择、逐题改选和反事实换件，保管人按原登记核对 | 普通 Python 或本机 SDK，零模型请求 |
+| [一次取件](EVIDENCE_CHOICE.md) | 回放 40 次换序选择和 8 次固定文件的请求。保管人按原登记核对，错件不能补入 | 普通 Python 或本机 SDK，零模型请求 |
 | [原六格](../项目源文件/RUNBOOK.md#openjiuwen-复赛对照演练) | 固定回复的 ReActAgent 提议配置操作 | openJiuwen 0.1.21，本机合成库 |
 | 下方离线调查 | ReActAgent 逐步调用，脚本根据工具返回选择下一步 | 同一 SDK，无模型费用 |
 | 显式在线实验 | DeepSeek Flash 逐步选工具，openJiuwen 执行 | 另行授权的有限预算、SDK 与官方接口 |

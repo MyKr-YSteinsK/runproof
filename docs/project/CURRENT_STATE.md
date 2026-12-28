@@ -2,7 +2,7 @@
 
 [第一次运行](REFUND_WALK.md) · [直接查原案](REFUND_CASE.md) · [核对两版建议](REFUND_RETURNS.md#一条命令复核两版) · [换个场景查配置](CONFIG_SAVE_CASE.md) · [阶段报告](STAGE_CLOSEOUT.md) · [RPF-639 交付检查](https://github.com/MyKr-YSteinsK/runproof/issues/528) · [下一阶段](UPGRADE_ROADMAP.md#接下来优先解决什么)
 
-**想知道模型能帮上哪一步？** 运行 `python -E -S -B -X utf8 -m demo.evidence_choice practice`，[只看说明选一份原件](EVIDENCE_CHOICE.md)。40 次真实模型选择中，32 次有原件，DeepSeek Flash 取对 31 次，关键词规则取对 16 次。第 14 题模型漏取。另换掉 8 份文件内容，均未补入。回放无模型请求。可用[保管人命令](../../community/openjiuwen/EVIDENCE_REPLY.md#只读一个候选文件)核对本地候选。
+**同一份回执为什么一次被拦、一次通过？** 运行 `python -E -S -B -X utf8 -m demo.evidence_choice practice`。点 **换请求**，第 3 题选 C，再[用 C 核对第 4 题](EVIDENCE_CHOICE.md#同一份回执能回答什么)。模型两次都选了提交回执。回执与登记相符，仍然补不了缺失的配置快照。两次都可下载复算。回放不联网。真实取件流程另用[保管人命令](../../community/openjiuwen/EVIDENCE_REPLY.md#只读一个候选文件)。
 
 **退款超时，第一次收错了文件，再问一次有用吗？** 从可信源码根目录运行 `python -E -S -B -X utf8 -m demo.refund_walk start`，打开打印的地址。先[自己查一笔](REFUND_WALK.md)，也可把一步交给程序。答完看原 Agent 的提议、当时的拦截和事后账目。已有原案或进度请[接手续查](REFUND_WALK.md#接手同一份练习)，不用再创建交易。
 
@@ -54,7 +54,7 @@
 
 ## 验收与交付
 
-[一次取件](STAGE_CLOSEOUT.md#模型能帮助保管人找对原件吗)的三条复算路径得到相同文件。[六笔退款分别从两种起点补件](STAGE_CLOSEOUT.md#补齐后还要看什么)，12 条路径中 8 条仍需人工复核。桌面 Edge 自动换人 529 轮，连续运行超 30 分钟，97 次下载均核对相符。[本轮验收与受检提交](https://github.com/MyKr-YSteinsK/runproof/issues/528#issuecomment-8143673712) · [本机原件与日志](../项目源文件/HANDOFF_INDEX.md#一次取件和交接)
+[一次取件](STAGE_CLOSEOUT.md#模型能帮助保管人找对原件吗)先复算 40 次换序选择，再核对 8 次固定文件的请求。新题中模型比关键词多取对 1 份，也多取错 1 份，核验拦下错件。三条复算路径得到的四个文件逐字节相同。[六笔退款分别从两种起点补件](STAGE_CLOSEOUT.md#补齐后还要看什么)，12 条路径中 8 条仍需人工复核。[本轮复核与受检提交](https://github.com/MyKr-YSteinsK/runproof/issues/528) · [本机原件与日志](../项目源文件/HANDOFF_INDEX.md#一次取件和交接)
 
 [六格固定回复](STAGE_CLOSEOUT.md#从干净源码核对六格退款)每场拦下两次错误配置提议，退款重试为 0。[真实模型的历史提议](INVESTIGATION.md#如何判断-agent-的价值)与离线策略分开统计。[配置保存](SHIFT_HANDOFF.md#查漏单和跨包冲突)与[库存补查](STOCK_SITE_ACCEPTANCE.md)分别有离线对照。详细复查入口见[交接索引](../项目源文件/HANDOFF_INDEX.md)。
 

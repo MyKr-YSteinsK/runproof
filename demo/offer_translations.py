@@ -1,5 +1,5 @@
 """Reading aids only. The agent and the keyword baseline both received the original notes."""
-from integrations.openjiuwen.inquiry.offer_cases import CASES
+from integrations.openjiuwen.inquiry.offer_cases import CASES, MENUS
 
 TRANSLATIONS = {
     "events": (
@@ -43,7 +43,20 @@ TRANSLATIONS = {
 }
 
 
-def by_note():
-    return {source: hint for slot, groups in CASES.items()
-            for group, translation in zip(groups, TRANSLATIONS[slot], strict=True)
-            for source, hint in zip(group, translation, strict=True)}
+MENU_HINTS = (
+    "Complete step-by-step log from sending the refund request until timeout",
+    "The original ticket the initiator handed to the clerk when requesting this refund",
+    "Commit receipt issued by the database in the transaction that saved this configuration",
+    "数据库在本次配置变更提交时出具的回执",
+    "本次保存生效时留存的完整配置快照",
+    "从提交这笔退款到超时的完整日志",
+)
+
+
+def by_note(*, same_menu=False):
+    hints = {source: hint for slot, groups in CASES.items()
+             for group, translation in zip(groups, TRANSLATIONS[slot], strict=True)
+             for source, hint in zip(group, translation, strict=True)}
+    if same_menu:
+        hints.update(zip((s for group in MENUS for _, s in group), MENU_HINTS, strict=True))
+    return hints
