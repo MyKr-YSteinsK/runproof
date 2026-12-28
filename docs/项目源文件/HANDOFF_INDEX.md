@@ -8,6 +8,8 @@
 
 随源码保留[固定题库](../../integrations/openjiuwen/inquiry/offer_cases.py)和[匿名答卷](../../integrations/openjiuwen/inquiry/offer_choices.json)。接班人按独立指纹复核，不能用练习里的选择替代另一笔的补件。原始实验和用量账本不随作品投递。
 
+[按原单补件](../project/REFUND_RELAY.md#分开收发) · [12 条路径的处置](../project/STAGE_CLOSEOUT.md#补齐后还要看什么) · [受检提交与检查记录](https://github.com/MyKr-YSteinsK/runproof/issues/528#issuecomment-8143673712)。本机 `.local/rpf-639/rev-1-20261228/bridge-01/` 内的 `proof.json` 核对 90 条命令，`sdk-result.json` 对照 56 次工具调用和 108 个交接文件。`.local/maintenance/2026-12-28-refund-relay-guide/delivery.json` 保留手册修订前的误报、两种取件方式、异常对照和最终检查。
+
 本机 `.local/rpf-639/rev-1-20261228/` 的 `frozen.json` 和 `frozen-src/` 对应采集前固定的内容。`model-check.json`、`graded.json` 记录逐题计分、用量与换件对照。`offline03/`、`offline-fresh/`、`sdk-practice03/` 分别是常规、逐次重启工具和 SDK 路径。`visual-03/` 有中英文下载记录，`soak-01/` 有自动轮换日志。`mobile-pack-02/proof.json` 保留七文件双目录验收，`delivery.json` 汇总本机与主线检查。不得用新的在线调用填补旧记录。
 
 上轮两包直接比较见 `.local/maintenance/2026-12-28-compare-transfer-files/delivery.json`。`.local/maintenance/2026-12-28-evidence-offers/` 里的 `baseline.json`、`public-index.json` 和 `search.log` 分别对应同名文件基线、公开资产编号和检索复现。RPF-639 本机目录的 `scope-01/checks.json` 和 `suggestion.patch` 对应 [skillhub #421](https://github.com/openJiuwen-ai/skillhub/issues/421) 的本机试改，未提交外仓代码。

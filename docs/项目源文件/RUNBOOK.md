@@ -16,7 +16,7 @@
 | 换了调查规则，会不会重发 | [在原案上出题](../project/REFUND_TRIAL.md#先看一笔) · [按原材料复算](../project/REFUND_TRIAL.md#在同一台电脑走完收发和复核) | 先看旧例中提议重发的步骤，再看新版实际会走到几次。未覆盖和答复冲突单独核对。 |
 | 两份问答都停手，想核对哪一步不同 | [先试两种规则](../project/REFUND_CONTRAST.md#先试两种做法) · [只重答分歧那一步](../project/REFUND_CONTRAST.md#只交出分歧那一问) | 没查、查不到与提议被拦截分别显示。重答不会再执行任何动作 |
 | 让另一套程序自己找人补件 | [连续问答](../project/REFUND_CONSULT.md#用另一套程序回答) · [保留每次断点](../project/REFUND_CONSULT.md#中断后接着答) · [核对原决定](../project/REFUND_CONSULT.md#交给另一人复核) | C 补问两次后收齐，查当时状态仍无结果，停手且不再退款。完整报告由宿主保管 |
-| 先收到别笔的事件文件 | [从 case 接手](../project/REFUND_RELAY.md#从已核对的调查接手) · [保管人按单取件](../project/REFUND_RELAY.md#分开收发) · [连续会话](../project/REFUND_RELAY.md#接连续会话的收件记录) | 第二批保留错件，第三批取得登记原件。复核时要用实际来件和独立指纹。 |
+| 按一笔退款补交事件文件 | [从 case 接手](../project/REFUND_RELAY.md#从已核对的调查接手) · [两种起点与读取权限](../project/REFUND_RELAY.md#分开收发) · [接收并复算](../project/REFUND_RELAY.md#接收并复算) · [连续会话](../project/REFUND_RELAY.md#接连续会话的收件记录) | 只缺件时补齐，A、B 格退出 0。C 格或先前收过错件时仍需人工复核，退出 2。退出 3 时保留材料查原因。 |
 | 其他项目提供的登记、附件 | [一次跑完三批](../../community/openjiuwen/EVIDENCE_HANDOVER.md#一次跑完) · [直接用 Python](../../community/openjiuwen/EVIDENCE_HANDOVER.md#分批交接) · [独立复算](../../community/openjiuwen/EVIDENCE_HANDOVER.md#独立复算) | 来件 3 属于别行。快照只需补一份，审批补到后仍要核查漏列。 |
 | 单张补件单或备好的回件目录 | [核对可交文件](../../community/openjiuwen/EVIDENCE_REPLY.md#按单核对) · [换人接收](../../community/openjiuwen/EVIDENCE_REPLY.md#换人接收) | 先确认保管人和允许的行。补件单可能重新编号，接收时以原始请求及当前缺件为准。 |
 | 混放、重复、缺一份原件 | [先交一份再补一份](../project/REFUND_COLLECTION.md#先交一份再补一份) · [换人重算](../project/REFUND_COLLECTION.md#换人复核) | 何时找发起人，何时找运行保管人，为什么仍须转人工。 |

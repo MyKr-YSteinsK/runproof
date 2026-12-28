@@ -54,7 +54,7 @@
 
 ## 验收与交付
 
-[一次取件](STAGE_CLOSEOUT.md#模型能帮助保管人找对原件吗)的三条复算路径得到相同文件。桌面 Edge 自动换人 529 轮，连续运行超 30 分钟，97 次下载均核对相符。[本轮验收与受检提交](https://github.com/MyKr-YSteinsK/runproof/issues/528) · [本机原件与日志](../项目源文件/HANDOFF_INDEX.md#一次取件和交接)
+[一次取件](STAGE_CLOSEOUT.md#模型能帮助保管人找对原件吗)的三条复算路径得到相同文件。[六笔退款分别从两种起点补件](STAGE_CLOSEOUT.md#补齐后还要看什么)，12 条路径中 8 条仍需人工复核。桌面 Edge 自动换人 529 轮，连续运行超 30 分钟，97 次下载均核对相符。[本轮验收与受检提交](https://github.com/MyKr-YSteinsK/runproof/issues/528#issuecomment-8143673712) · [本机原件与日志](../项目源文件/HANDOFF_INDEX.md#一次取件和交接)
 
 [六格固定回复](STAGE_CLOSEOUT.md#从干净源码核对六格退款)每场拦下两次错误配置提议，退款重试为 0。[真实模型的历史提议](INVESTIGATION.md#如何判断-agent-的价值)与离线策略分开统计。[配置保存](SHIFT_HANDOFF.md#查漏单和跨包冲突)与[库存补查](STOCK_SITE_ACCEPTANCE.md)分别有离线对照。详细复查入口见[交接索引](../项目源文件/HANDOFF_INDEX.md)。
 
