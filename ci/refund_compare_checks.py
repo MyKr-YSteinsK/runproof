@@ -125,7 +125,9 @@ class CompareChecks:
             self.assertNotIn("RUNPROOF_TEST_PRIVATE", kwargs["env"])
             return run_child(command, **kwargs)
 
-        with (patch.dict(query.setup.os.environ, {"RUNPROOF_TEST_PRIVATE": "not forwarded"}),
+        # Mock the mapping rather than clearing and restoring the Windows process environment.
+        env = {**query.setup.os.environ, "RUNPROOF_TEST_PRIVATE": "not forwarded"}
+        with (patch.object(query.setup.os, "environ", env),
               patch.object(query.subprocess, "run", side_effect=observed)):
             result = query.ask(queue, data, query.prepare("offline"), "offline")
         self.assertEqual(result, reader.encode(reader.result(queue["positions_sha256"], queue, "offline")))
