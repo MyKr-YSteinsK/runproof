@@ -5,6 +5,7 @@
 | 手里有什么 | 从哪里开始 | 核对什么 |
 | --- | --- | --- |
 | 第一次处理一笔超时退款 | [你来交件](../project/REFUND_DESK.md) · [保留现场](../project/REFUND_DESK.md#继续同一场调查) | 运行 `python -E -S -B -X utf8 -m demo.refund_walk desk --new`。打开本机地址，先交第 1 笔再交第 2 笔。已有原案用 `--case`，不要再用 `--new`。 |
+| 要回复顾客或复核答复 | [核对具体说法](../project/REFUND_DESK.md#能告诉顾客钱到了吗) | 第 1 笔选「两份都在」，切换「入账了？」和「已到账？」。交班时下载核对单与完整交接，两个指纹分别保留。接手时看 `desk-check` 的证据、待办和权限。 |
 | 保管人有可信的归档登记 | [按登记补齐原件](../project/REFUND_DESK.md#按登记补齐原件) | 首次演练在调查台命令后加 `--sample-archive`。接手时只用另行核准的本机 `--archive DIR SHA256`。分别查建档、取件和 Agent 调用。 |
 | 已生成三格或六格原场，现场中断或没有收到交件回复 | [按已有材料接手](../project/REFUND_DESK.md#启动中断后从哪里继续) | 原场用 `desk --source`。已经交件时先复算对应的记录。回复不明时点「只读核对进度」，勿重复交件。 |
 | 同一次调查收到多份交接，或想找出哪一问开始分歧 | [逐份核对和接班](../project/REFUND_REVIEW.md) | 练习用 `desk-review --new`。已有材料用 `--entry`。保存后先 `--check`，再加 `--select` 看一个位置。 |

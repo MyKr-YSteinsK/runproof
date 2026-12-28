@@ -110,6 +110,9 @@ export async function checkRefundDesk(t, context) {
   await until("hide stale commands", () => evaluate(`!document.getElementById('lost').hidden &&
     !document.getElementById('readback').disabled && document.querySelector('main').hidden`));
   assert.equal(await text("commands"), "");
+  assert.equal(await text("answer"), "");
+  assert.equal(await text("noteReceipt"), "");
+  assert.ok(await evaluate("document.getElementById('claimPanel').hidden"));
   assert.equal(await text("pin"), "");
   assert.ok(await evaluate("document.getElementById('download').disabled"));
   await click("#readback", "只读核对进度");
@@ -140,12 +143,33 @@ export async function checkRefundDesk(t, context) {
   assert.equal(await text("pin"), afterWrong);
   assert.deepEqual(await evaluate("window.deskActions"), ["deliver", "sync", "sync", "handoff"]);
   assert.match(await text("transferReceipt"), /desk --handoff/);
+  const choose = value => click('#claims input[value="' + value + '"]', "");
+  assert.match(await text("answer"), /证据不足.*尚未查账/);
+  await choose("retry");
+  assert.match(await text("answer"), /没有这项授权.*不能说/);
+  await click("#basisHeading", await text("basisHeading"));
+  const claim = runRelay(2, "-m", "ci.test_refund_case", "--walk", ...original,
+    "desk-check", record, afterWrong, "--claim", "retry");
+  const noteName = "refund-claim-3-retry-" + claim.note_sha256.slice(0, 12) + ".json";
+  const note = await download("下载核对单", noteName, claim.note_sha256, 0, noteName, "#saveNote");
+  assert.deepEqual(JSON.parse(await readFile(note, "utf8")), claim.note);
+  assert.equal(claim.note.record_sha256, afterWrong);
+  assert.equal(claim.note.verdict, "NO_AUTHORITY");
   await click("#lang", "English");
+  assert.match(await text("answer"), /Not authorized.*Do not say/);
   assert.equal(await text("handoffPin"), sent.sha256);
   assert.match(await text("transferScope"), /all 3 synthetic requests/);
   assert.match(await text("transferReceipt"), /desk-check/);
   assert.equal(await copy("Copy handoff digest", "#transferReceipt .copy"), sent.sha256);
   assert.equal(await copy("Copy check command", "#transferReceipt .copy"), await label("#transferReceipt pre"));
+  const command = await copy("Copy check with note", "#transferReceipt .copy");
+  assert.equal(command, await text("withNote"));
+  assert.ok(command.includes(sent.sha256) && command.endsWith("--claim retry --note .local/" + noteName + " " + claim.note_sha256));
+  await choose("settled");
+  assert.match(await text("answer"), /Not established.*settlement/);
+  assert.equal(await text("noteReceipt"), "");
+  assert.ok(!(await text("transferReceipt")).includes("--note"));
+  assert.deepEqual(await evaluate("window.deskActions"), ["deliver", "sync", "sync", "handoff"]);
   await click("#refresh", "Check latest");
   await until("retain the same verified digest", async () => await text("handoffPin") === sent.sha256 &&
     await evaluate("document.getElementById('busy').hidden"));
@@ -158,6 +182,10 @@ export async function checkRefundDesk(t, context) {
   assert.match(await text("difference"), /少读一次/);
   assert.match(await text("stage"), /事后再查已有一张退款回执/);
   assert.match(await text("observed"), /交易查不到退款回执未查/);
+  await choose("receipt");
+  assert.match(await text("answer"), /证据不足.*不能把未查当成零张/);
+  assert.match(await text("afterClose"), /原案关单后查到 1 张/);
+  assert.ok(!(await text("basis")).includes("在此判定"));
   await click("#switch", "换一笔或换材料");
   await evaluate("document.getElementById('turn').value = '2'");
   await move("#begin");
@@ -165,6 +193,11 @@ export async function checkRefundDesk(t, context) {
   assert.match(await text("stage"), /已回滚/);
   assert.match(await text("observed"), /退款回执0 张/);
   assert.match(await text("alternates"), /重发提议被拦/);
+  assert.match(await text("answer"), /证据与说法相反/);
+  await choose("rolled_back");
+  assert.match(await text("answer"), /有证据支持.*可确认/);
+  assert.match(await text("basis"), /确认回滚.*在此判定/);
+  assert.equal(await text("noteReceipt"), "");
   const [file, completed] = await save(2, final, "round-002-1");
   assert.equal(completed.controls[1].result.reason, "RETRY_FORBIDDEN");
   assert.equal(completed.refund_attempts, 0);
@@ -182,6 +215,7 @@ export async function checkRefundDesk(t, context) {
   assert.deepEqual(checked.controls, completed.controls);
   assert.equal(checked.new_refund_attempts, 0);
   assert.equal(checked.provider_requests, 0);
+  console.log("RPF-649 desk claim · exact note bytes, no extra call, no settlement or retry authority");
   assert.equal(events.filter(e => e.method === "ExternalRequest").length, 0);
   console.log("RPF-642 live desk", JSON.stringify({ sameCase: true, resumed: true, blocked: 1,
     downloads: 2, actualRetries: end.refund_retries, provider: checked.provider_requests }));

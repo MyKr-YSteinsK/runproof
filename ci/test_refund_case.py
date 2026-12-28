@@ -12,6 +12,7 @@ from unittest.mock import patch
 from ci import refund_consult_study, refund_relay_checks as relay
 from ci.refund_consult_checks import ConsultChecks
 from ci.refund_desk_checks import DeskChecks
+from ci.refund_desk_claim_checks import DeskClaimChecks
 from ci.refund_desk_archive_checks import DeskArchiveChecks
 from ci.refund_desk_handoff_checks import DeskHandoffChecks
 from ci.refund_desk_recovery_checks import DeskRecoveryChecks
@@ -44,7 +45,7 @@ def proof(folder):
 
 class RefundCaseTests(CompareChecks, TransferChecks, WalkChecks, ReturnChecks, VersionChecks, SupplementChecks, TrialChecks,
                       ContrastChecks, ConsultChecks, DeskChecks, DeskRecoveryChecks, DeskHandoffChecks,
-                      DeskArchiveChecks, DeskReviewChecks, unittest.TestCase):
+                      DeskArchiveChecks, DeskReviewChecks, DeskClaimChecks, unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         fixture = sessions.CompetitionStartupTests()

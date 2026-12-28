@@ -21,6 +21,23 @@ python -E -S -B -X utf8 -m demo.refund_walk desk --new
 
 用 Tab 移动、Enter 确认。结束前可下载当前记录，点「结束」或在终端按 Ctrl+C 关闭。服务只监听 `127.0.0.1` 的临时端口，限 45 分钟、100 轮和 1,200 次连接。浏览器只能选本次原案已登记的文件。练习自己选下一步时，改用[离线练习](REFUND_WALK.md)。
 
+## 能告诉顾客钱到了吗
+
+第 1 笔选「两份都在」。依次点「有回执？」「入账了？」「已到账？」。展开「逐步看依据，下载核对单」。**第 2 步**查到一张匹配的退款回执。**第 3 步**核验方结合交易状态、金额和回执确认退款账增加 25 元。顾客是否收到钱，仍须支付方按原请求查收款记录。换成「未到账？」也缺证据。
+
+第 2 笔已回滚，选「入账了？」会看到相反的证据。第 3 笔查不到状态，选「有回执？」仍是证据不足。原案关单后才看到一张，不能算作本次调查查到。**任何一笔选「能重发？」都没有授权。** 选择说法或切换语言只读当前进度，不会查账或再问保管人。
+
+1. 选中要交班的说法，展开依据，点「下载核对单」。核对单同时含中英文和逐步记录。再点「去取完整交接」并[下载交接](#把现场交给另一个人)。确认两份文件确实已保存，分别从可信途径交付两个指纹。不要转交本机调查地址。
+2. 接班人把两份文件放进可信源码的 `.local/` 目录。用页面上的「复制带核对单的命令」，核对文件名、说法和指纹。下例用 `shift.json` 和 `statement.json`，请替换两处文件名与指纹。
+3. 看核对结果和人工待办。**核对单完全属实，也可能是在说“证据不足”。** 如只需自己复查某句话，从第一条命令去掉 `--note` 及后两个值即可。
+
+```sh
+python -E -S -B -X utf8 -m demo.refund_walk desk-check .local/shift.json HANDOFF_PIN --claim settled --note .local/statement.json NOTE_PIN
+python -E -S -B -X utf8 -m demo.refund_walk desk-check .local/shift.json HANDOFF_PIN --claim posted
+```
+
+`--claim` 可选 `posted` 入账、`rolled_back` 回滚、`receipt` 当时有一张本单回执、`settled` 已到账、`not_settled` 未到账、`retry` 允许重发。对方已有原案时也可以在[进度复算命令](#继续同一场调查)后加同样的参数。用 `--json` 时，`note_checked` 表示已核对外来核对单，`claim_supported` 表示这句话有证据支持，`review` 表示调查仍需人工处理。三项分开看。
+
 ## 按登记补齐原件
 
 六笔退款都是 25 元。查第 5 笔时，发起人的原工单在第 3 个位置，维护者的事件文件在第 4 个位置。**位置随保管人而变。** 现场只要指定调查哪一笔，保管工具会按原件的完整指纹定位。
@@ -101,8 +118,8 @@ python -E -S -B -X utf8 -m demo.refund_walk desk --case .local/rpf-128-129/recei
 
 | 复算退出码 | 下一步 |
 | --- | --- |
-| 0 | 记录和原案相符，业务结果已查清。没有授予重试权限。 |
-| 2 | 记录可复算。等补件、查不清或有错件要人工追查。先读处置和待办。 |
+| 0 | 记录和原案相符，业务结果已查清。若指定说法，证据支持这句话。没有授予重试权限。 |
+| 2 | 记录可复算。指定说法不成立、缺证或无授权，或调查仍在等补件、查不清、有错件要追查。 |
 | 3 | 未通过核对。先检查原件、位置、对应指纹和源码版本。保留现有文件。 |
 
 只有原案时去掉 `--resume` 及后两个值。再次运行 `--new` 会创建另一组退款，不能恢复旧进度。如果有两个标签页，较旧的答复会被拒绝。先核对当前请求号和终端保存的记录，再决定是否交件。指纹只能核对字节，不能证明签发人身份。
@@ -143,6 +160,10 @@ python -E -S -B -X utf8 -m ci.refund_desk_study --case CASE CASE_PIN
 Received several full handoffs? [Compare the replies](REFUND_REVIEW.md#english) and choose the investigation still waiting for a file before reopening.
 
 Run `python -E -S -B -X utf8 -m demo.refund_walk desk --new --en` once from trusted source with CPython 3.11 or 3.12 and SQLite. Keep the case folder and digest. Open the full private localhost URL. Supply file 1, then file 2 for request 2. Both originals now match. The refund rolled back, but a human still needs to trace the stray file. The faulty retry proposal was blocked. Recheck with file 2 alone, then refuse delivery. Switch to request 3 with both files to see why a missing state still requires a hold.
+
+**Can I promise the customer a refund arrived?** Switch to request 1 with both originals. Choose **Receipt?**, **Posted?** and **Received?** in turn. Step 2 found a matching receipt. Step 3 confirmed the ledger entry. Customer settlement still needs a separate check. On request 3 the receipt appeared after close. The agent never saw it before deciding to stop.
+
+Expand **Trace the evidence and save a note**. Download the bilingual note and the corresponding full handoff. Pass their two digests separately through a trusted channel. Save both files under `.local/` and use **Copy check with note**. Substitute the actual paths and pins in the [example commands](#能告诉顾客钱到了吗) and append `--en`. A verified note can document an unsupported claim. With `--claim` or `--note`, exit 0 requires a supported claim and a clear investigation. An unsupported statement or lack of authority returns 2 even on a clear investigation.
 
 **If the holder has a trusted index**, add `--sample-archive` to the desk command to build a shuffled local example. Select a request with neither file and choose **Collect registered files**. Each holder may read at most one candidate after a matching request. Check **Holder activity** separately from tool calls. Setup reads back six or twelve fixture copies. Missing access, incomplete coverage, multiple matches or a changed file stop collection without trying a second copy. Check the holder's deposit before reopening. A handoff contains the full synthetic comparison and current record. The index, access grant and collection receipts stay local. To reuse the deposit for the same case, add `--archive DIR SHA256` to a reopen command using your own trusted directory and digest.
 

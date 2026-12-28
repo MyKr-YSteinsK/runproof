@@ -2,10 +2,11 @@
 from collections import defaultdict
 from dataclasses import dataclass
 
-from . import refund_consult as consult
+from . import desk_claims as claims, refund_consult as consult
 from .sources import digest, need
 
-SCHEMA = "runproof-desk-review/v1"
+LEGACY = "runproof-desk-review/v1"
+SCHEMA = "runproof-desk-review/v2"
 LIMIT = 12
 
 
@@ -70,13 +71,20 @@ def link(paths):
     return sorted(differences, key=lambda d: (d["step"], d["question"]))
 
 
-def compare(items):
+def compare(items, *, schema=SCHEMA):
+    need(schema in (SCHEMA, LEGACY), "REVIEW_VERSION")
     need(1 <= len(items) <= LIMIT, "REVIEW_COUNT")
-    entries, paths, first = [], {}, {}
+    entries, paths, first, checks = [], {}, {}, {}
     for slot, item in enumerate(items, 1):
         row, doc = history(item), item.record
         key = digest([row["opening"], doc["route"]["answers"]])
         need(paths.setdefault(key, row) == row, "DESK_HISTORY")
+        if schema == SCHEMA and key not in checks:
+            events = list(claims.trace(doc))
+            checks[key] = {}
+            for claim in claims.CLAIMS:
+                verdict, step = claims.assess(claim, doc["result"], events)
+                checks[key][claim] = {"verdict": verdict, "decided_at_step": step}
         prev = first.setdefault(item.handoff_sha256, slot)
         entries.append({"slot": slot, "handoff_sha256": item.handoff_sha256, "record_sha256": digest(doc),
                         "copy_of": None if prev == slot else prev, "path": key, "engines": doc["route"]["engines"],
@@ -92,7 +100,8 @@ def compare(items):
               "openings": len({r["opening"] for r in ends}), "reused_nonces": len(reused),
               "differences": len(differences), "earlier": len(paths) - len(ends),
               "ends": len(ends), "needs_review": len(attention)}
-    return {"schema": SCHEMA, "entries": entries, "counts": counts, **semantic,
+    return {"schema": schema, "entries": entries, "counts": counts, **semantic,
+            **({"claims": checks} if schema == SCHEMA else {}),
             "history_sha256": digest(semantic), "review": bool(attention or differences or reused),
             "issuer_verified": False, "scope_complete": False, "latest_verified": False,
             "provider_requests": 0, "refund_attempts": 0, "writes_authorized": False}

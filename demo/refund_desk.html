@@ -50,6 +50,24 @@
           <div class="negative"><button id="unavailable"></button><button id="declined"></button></div>
           <div class="small" id="tip"></div>
         </div>
+        <section id="claimPanel" aria-labelledby="claimHeading">
+          <fieldset>
+            <legend id="claimHeading"></legend>
+            <div id="claims"></div>
+          </fieldset>
+          <div id="answer" aria-live="polite" aria-atomic="true"></div>
+          <details id="claimDetails">
+            <summary id="basisHeading"></summary>
+            <ol id="basis"></ol>
+            <p id="afterClose" class="small"></p>
+            <p id="limits" class="small"></p>
+            <div class="actions">
+              <button id="saveNote"></button>
+              <button class="plain" id="toHandoff"></button>
+            </div>
+            <div id="noteReceipt" hidden></div>
+          </details>
+        </section>
         <section id="comparison" hidden>
           <h3 id="compareHeading"></h3>
           <div id="alternates"></div>

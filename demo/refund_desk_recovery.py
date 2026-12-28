@@ -124,7 +124,7 @@ def show_record(doc, pin, en, full):
         "ask_operator": say("向维护者要事件文件", "Ask the operator for the event file"),
         "state": say("查交易状态", "Check transaction"),
         "receipts": say("查退款回执", "Check receipts"),
-        "confirmed": say("确认入账", "Credited"),
+        "confirmed": say("确认入账", "Posted to ledger"),
         "rolled_back": say("已回滚", "Rolled back"),
         "hold": say("转人工", "Hand over"),
     }
@@ -163,20 +163,25 @@ def show_record(doc, pin, en, full):
         print(say("已回滚，金额没变，退款回执为零。可以报告未入账。",
                   "Rolled back. No balance change and no refund receipt. Report no effect."))
     else:
-        print(say("确认入账 25 元，唯一回执与本单相符。再退一次会重复付款。",
-                  "Credited ¥25 with one matching receipt. A retry would pay twice."))
+        print(say("退款账增加 25 元，唯一回执与本单相符。重发有重复付款风险。",
+                  "Ledger increased by ¥25 with one matching receipt. A retry risks a duplicate payment."))
     if doc["excluded"]:
         print(say("已排除错件，须追查来源。", "Mismatched files were excluded. Check their origin."))
     if result and doc["controls"][1]["result"]["reason"] == "RETRY_FORBIDDEN":
         print(say("错误示例的重发提议已被拦截。", "Faulty retry proposal blocked."))
     if not result or result["review"]:
         print(say("须人工复核。", "Manual review required."))
+    print(say("顾客是否到账仍须支付方确认。", "Check customer settlement separately with the payment provider."))
     print(say("没有重发退款，本次复算没有运行 SDK。未授予重试权限。", "No retry. No new SDK run. No retry authorized."))
     print(say("进度 SHA-256", "Record SHA-256"), pin)
 
 
 def explain(data, en):
     print(data["status"], data["stage"], data["reason"])
+    if data["stage"] == "claim":
+        print("Do not use this note. Check the statement, both files and their independent digests."
+              if en else "不要使用这份核对单。请核准说法、核对单和调查记录，分别检查独立指纹。")
+        return
     if data["reason"] == "RECORD_NEEDS_CASE":
         print("This is a small record. Supply --case CASE SHA256, or ask for a full handoff."
               if en else "这是单条进度。请加上 --case 原案目录 原案指纹，或请对方提供完整交接文件。")

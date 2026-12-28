@@ -2,7 +2,8 @@
 from html import escape
 from pathlib import Path
 
-from demo import refund_desk_recovery as recovery
+from demo import refund_desk_note as notes, refund_desk_recovery as recovery
+from integrations.openjiuwen.inquiry import desk_review as review
 
 
 def selected(report, slot, entry):
@@ -31,12 +32,13 @@ def groups(report):
     return sorted(report["paths"].items(), key=order)
 
 
-def result(row, say):
+def result(row, say, legacy=False):
     if row["waiting"]:
         if row["continued_in"]:
             return say("有后续记录", "Continued elsewhere")
         return say("待补原件", "Waiting for a file")
-    return {"confirmed": say("已入账", "Credited"), "rolled_back": say("已回滚", "Rolled back"),
+    return {"confirmed": say("已入账", "Credited" if legacy else "Posted to ledger"),
+            "rolled_back": say("已回滚", "Rolled back"),
             "hold": say("仍未查清", "Unresolved")}[row["result"]["decision"]]
 
 
@@ -58,7 +60,7 @@ def answer(reply, say):
             (say("，相符", " · match") if reply["match"] else say("，不符", " · mismatch")))
 
 
-def advice(row, say):
+def advice(row, say, legacy=False):
     if row["continued_in"]:
         return say("此份停在问题发出时。先看同一问已有的答复，避免重复索取。",
                    "This stops at a question. Check the longer records before asking again.")
@@ -79,8 +81,11 @@ def advice(row, say):
         parts.append(say("文件相符，交易状态查不到，请人工核实交易。", "Files match. Check the unavailable transaction state manually."))
     elif row["result"]["decision"] == "rolled_back":
         parts.append(say("25 元未入账，余额没变。", "No balance change. The ¥25 refund was rolled back."))
-    else:
+    elif legacy:
         parts.append(say("25 元已入账，勿重复付款。", "¥25 credited. Do not pay again."))
+    else:
+        parts.append(say("退款账增加 25 元。顾客是否到账仍须向支付方确认。",
+                         "The ledger increased by ¥25. Confirm customer settlement separately."))
     if row["excluded"]:
         parts.append(say("排除过错件，仍须追查来源。", "Trace the mismatched file even after correction."))
     return " ".join(parts)
@@ -91,6 +96,13 @@ def choices(report, difference, say):
         row = report["paths"][keys[0]]
         event = next(a for a in row["answers"] if a["question"] == difference["question"])
         yield slots(report, keys), answer(event, say)
+
+
+def statements(checks, say):
+    for name, item in checks.items():
+        step = item["decided_at_step"]
+        line = say(*notes.QUESTIONS[name]) + " · " + say(*notes.LABELS[item["verdict"]])
+        yield line + (say(f"（第 {step} 步）", f" (step {step})") if step else "")
 
 
 def stopped(reason, en):
@@ -107,6 +119,9 @@ def show(data, en):
         return english if en else zh
 
     report = data["report"]
+    if data.get("legacy_wording"):
+        print(say("已复核旧版原页。旧页的入账字样只涉及退款账，不能说明顾客已收到钱。",
+                  "Legacy pages verified. ‘Credited’ refers only to the ledger. Customer settlement is unknown."))
     c = report["counts"]
     print(say("需要复核" if report["review"] else "来件中未发现待办",
               "Review required" if report["review"] else "No open item in these files"))
@@ -129,6 +144,7 @@ def show(data, en):
             print(numbers([e["slot"]]), say("副本，内容同", "Copy of"), numbers([e["copy_of"]]))
     print(say("仅核对收到的材料。不能判定谁签发、是否齐全或最新。禁止据此重发。",
               "Only these files were checked. Issuer, completeness and recency are unknown. No retry authorized."))
+    print(say("顾客是否到账仍需支付方确认。", "Customer settlement requires separate confirmation."))
     print(say("本次新建合成退款", "New synthetic refunds"), data["new_refund_attempts"],
           say("复算时新调用 SDK 0 次", "No SDK calls during replay"))
     print(say("复核报告 SHA-256，请另存", "Review SHA-256 · keep separately"), data["review_sha256"])
@@ -142,6 +158,10 @@ def show(data, en):
     if "selected" in data:
         chosen = data["selected"]
         flag = " --en" if en else ""
+        if "claims" in report:
+            path = report["entries"][chosen["slot"] - 1]["path"]
+            for line in statements(report["claims"][path], say):
+                print(line)
         print(numbers([chosen["slot"]]), chosen["verify"] + flag, sep="\n")
         if "resume" in chosen:
             print(say("请先确认要跟进的确是这一份，勿混用其他答复。", "Confirm this is the intended path. Keep answers separate."))
@@ -166,7 +186,8 @@ def style():
 
 
 def page(report, en, css):
-    """Both pages are derived from the same report. Paths, filenames and notes stay out."""
+    """Reproduce v1 byte for byte only when verifying an independently pinned v1 report."""
+    legacy = report["schema"] == review.LEGACY
     def say(zh, english):
         return english if en else zh
 
@@ -191,7 +212,7 @@ def page(report, en, css):
     def badge(n):
         item = entries[n - 1]
         copied = say("副本", "copy")
-        text = copied if item["copy_of"] else result(report["paths"][item["path"]], say)
+        text = copied if item["copy_of"] else result(report["paths"][item["path"]], say, legacy)
         return f'<a class="tag" href="#p{n}">#{n:02} {text}</a>'
 
     def tags(ids):
@@ -259,10 +280,14 @@ def page(report, en, css):
         start = {"none": say("起初缺两份", "Both missing at start"), "other": say("先有错件", "Mismatch at start"),
                  "both": say("起初两份都在", "Both present at start"), "ticket": say("起初有工单", "Ticket at start"),
                  "events": say("起初有事件文件", "Event file at start")}[row["start"]]
+        if not legacy:
+            lines = "".join("<li>" + escape(line) + "</li>" for line in statements(report["claims"][k], say))
+            title = say("本次调查能支持哪些说法？", "Which statements does this investigation support?")
+            more += f"<details><summary>{title}</summary><ul>{lines}</ul></details>"
         return f"""<article class="route {state}">
-<div class="routehead"><div class="tags">{"".join(marks)}</div><span class="state">{result(row, say)}</span></div>
+<div class="routehead"><div class="tags">{"".join(marks)}</div><span class="state">{result(row, say, legacy)}</span></div>
 <h3>{say("退款", "Request")} {row["turn"]} · {say("调查", "Session")} {openings[row["opening"]]} · {start}</h3>
-<p class="mono">{escape(row["request"])}</p><p class="note">{advice(row, say)}</p>{more}
+<p class="mono">{escape(row["request"])}</p><p class="note">{advice(row, say, legacy)}</p>{more}
 <details><summary>{say("查看原件、每次答复和复算位置", "Files, replies and replay positions")}</summary>
 <p class="steps">{escape(" → ".join(row["steps"]))}</p>
 <dl>{code(say("原案", "Case"), row["case_sha256"])}{code(say("调查", "Session"), row["opening"])}</dl>

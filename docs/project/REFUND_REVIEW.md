@@ -49,6 +49,10 @@ python -E -S -B -X utf8 -m demo.refund_walk desk-review --check .local/received-
 
 程序先检查每个文件与独立指纹，再重建原案并逐份复算 Agent 的提问、交件、查账和决定。**只有内容完全相同的原案材料才共用一次还原。** 同一调查中，问题与此前的交件都相符，才会把不同答复列在一起。同一笔另外发起的调查单独保留。执行工具不同、答复相同的记录会显示各自动用了什么工具。
 
+展开每条调查的「本次调查能支持哪些说法？」。#02 的回滚有证据，#03 拒交后没有查账。不能替 #03 填上 #02 的答案。确认顾客到账和放行重发都超出这组材料的能力。要把某句话交给同事复算，先用 `--select` 定位，再[核对该份交接](REFUND_DESK.md#能告诉顾客钱到了吗)。
+
+新版报告为 `runproof-desk-review/v2`。复核已保存的 v1 时，程序按旧版原字节检查两种语言的页面并提示旧措辞的局限。旧页说的入账只指退款账。要看新判断，请将原始交接和各自的独立指纹交给 `--entry`，另存到新目录。
+
 目录复查使用整份报告的指纹，绑定位置、文件和执行记录。页面底部的调查内容指纹只用来对比去重后的经过。重排或多放一份副本，后者不变，前者改变。两种指纹都不能证明谁签发、是否收齐所有来件、哪份最新。即便复核通过，也没有重试授权。
 
 | 退出码 | 含义 |
@@ -76,5 +80,7 @@ This creates three synthetic requests and seven handoffs. To reuse a case instea
 ```sh
 python -E -S -B -X utf8 -m demo.refund_walk desk-review --check .local/received-review REVIEW_PIN --en
 ```
+
+Expand **Which statements does this investigation support?** for each path. The rollback at #02 does not carry over to the refusal at #03. For a single file, [check the exact statement](REFUND_DESK.md#english). A v1 folder is verified using its original page bytes. Treat any reference to credit there as a ledger finding only. Use the initial handoffs and pins in a fresh destination for a v2 comparison.
 
 Exit 2 is expected for the exercise. It means checked material still needs review. Exit 0 means no issue was detected in the supplied set. Exit 3 means the check did not complete. Retain the files. Never repeat a refund on this basis. Only the report digest binds the exact order and included copies. Neither digest establishes authorship, completeness or recency. Replaying SDK records makes no new SDK calls.

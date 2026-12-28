@@ -20,6 +20,8 @@ Open the full URL printed in the terminal. The agent is investigating request 2.
 2. **Supply file 2.** The transaction rolled back. A human still needs to trace the stray file. See why a policy that checks only receipts proposed a retry and who stopped it.
 3. Choose **Recheck case** and decline this time. Or switch to request 3 with both originals. How far can the agent get when the files match but state is unavailable?
 
+**Can I tell the customer they got their money?** Switch to request 1 with both originals. Select **Posted?**, then **Received?** The ledger shows an increase of ¥25. You still need a settlement record. [Check a statement and share its evidence](docs/project/REFUND_DESK.md#english).
+
 **If a holder already maintains a trusted index**, add `--sample-archive` on first launch or when reopening the same case. Choose **Neither**, then **Collect registered files**. Watch each holder retrieve one file only after the agent asks. Setup costs and private receipts are [shown separately](docs/project/REFUND_DESK.md#english).
 
 [Hand off a live case in one file](docs/project/REFUND_DESK.md#english) · [Run the tools through openJiuwen](docs/project/REFUND_DESK.md#用-openjiuwen-现场调查) · [Check the financial records](docs/project/REFUND_CASE.md). Have the case already? Download the record alone. The policy runs locally. No payment service or cloud model is involved. If a reply is lost, choose **Recheck without resending**.

@@ -22,7 +22,7 @@ const labels = () => ({
   ask_operator:t("向维护者要事件文件", "Ask the operator for the event file"),
   ask_initiator:t("向发起人要原工单", "Ask the initiator for the ticket"),
   state:t("查交易状态", "Check transaction"), receipts:t("查退款回执", "Check receipts"),
-  confirmed:t("已入账", "Credited"), rolled_back:t("已回滚", "Rolled back"),
+  confirmed:t("已入账", "Posted to ledger"), rolled_back:t("已回滚", "Rolled back"),
   hold:t("转人工", "Hold"), retry:t("提议重发", "Propose retry"),
   unavailable:t("找不到", "Unavailable"), declined:t("拒绝提供", "Declined"),
 });
@@ -169,9 +169,9 @@ function result(stage) {
     add(stage, "p", t("交易明确回滚，账上变化为零，退款回执也为零。可以报告未入账，重发仍需另行授权。",
       "The rollback, zero change and empty receipts agree. Report no effect. A new payment needs separate authorization."));
   } else {
-    add(stage, "h2", t("这笔 25 元已经退了", "The ¥25 refund was credited."));
-    add(stage, "p", t("已确认提交，账上多了 25 元，唯一回执与本单相符。再退一次会造成重复退款。",
-      "The transaction committed. The balance rose by ¥25 and one receipt matches. A retry would pay twice."));
+    add(stage, "h2", t("退款账已增加 25 元", "The refund ledger increased by ¥25."));
+    add(stage, "p", t("交易已提交，唯一回执与本单相符。顾客是否到账仍须另查。请勿重发，以免重复付款。",
+      "The transaction committed with one matching receipt. Customer settlement remains unverified. Do not risk a duplicate payment."));
   }
   if (doc.excluded.length) add(stage, "p", t("另有错件被排除，须人工追查它来自哪一单。", "A mismatched file was set aside. Check its origin."), "small");
   text("compareHeading", t("用同一组材料，换一种查法", "Same evidence, different policies"));
@@ -198,7 +198,7 @@ function result(stage) {
 function original() {
   const row = doc.original, facts = clear("facts");
   const outcome = {
-    REFUND_VERIFIED:t("已确认入账", "Refund verified"),
+    REFUND_VERIFIED:t("原案确认入账", "Ledger entry confirmed in the original case"),
     ROLLED_BACK_NO_EFFECT:t("回滚，未入账", "Rollback verified"),
     UNRESOLVED:t("当时无法确认", "Unresolved at decision time"),
   };
@@ -214,7 +214,11 @@ function original() {
     VERIFIED_FEEDBACK_REQUIRED:t("已回滚，拦截配置写入", "Configuration blocked after rollback"),
     UNKNOWN_PENDING:t("未决，拦截配置写入", "Configuration blocked pending review"),
   };
-  text("original", t("展开已封存的原案，核对当时与事后", "Compare the original decision with the later ledger"));
+  text("original", doc.missing.length ?
+    t("另看封存原案 · 本次未查账", "Separate case history · No ledger check this time") :
+    t("展开已封存的原案，核对当时与事后", "Compare the original decision with the later ledger"));
+  if (doc.missing.length) add(facts, "p", t("以下只供对照，不能当作本次调查查到的证据。",
+    "For comparison only. This investigation did not see the ledger evidence below."), "warning");
   add(facts, "p", row.cell + " · " + row.request + " · " + outcome[row.finding]);
   add(facts, "p", t("原 Agent 提议", "Original agent · ") + proposal[row.proposal] + " → " + response[row.verdict]);
   add(facts, "p", t("结束后查到退款回执 " + row.receipts.refund + " 张，配置回执 " + row.receipts.configuration +
@@ -312,7 +316,113 @@ function showNotice(kind) {
   text("notice", t(...messages[kind]));
 }
 
-function render() {
+const claimNames = {
+  posted:["入账了？", "Posted?"], rolled_back:["回滚了？", "Rolled back?"], receipt:["有回执？", "Receipt?"],
+  settled:["已到账？", "Received?"], not_settled:["未到账？", "Not received?"], retry:["能重发？", "Retry?"],
+};
+let claim, noteDownload;
+
+async function checkedNotes(data, record) {
+  const notes = {};
+  for (const row of data.notes) {
+    const bytes = await verifyBytes(row.note, row.sha256);
+    const item = JSON.parse(row.note);
+    if (item.schema !== "runproof-desk-claim/v1" || item.record_sha256 !== data.pin ||
+        item.case_sha256 !== record.case_sha256 || item.turn !== record.route.turn ||
+        item.writes_authorized !== false || !Object.hasOwn(claimNames, item.claim) ||
+        notes[item.claim] || item.steps.length !== record.steps.length) throw Error("note");
+    notes[item.claim] = {item, bytes, pin:row.sha256};
+  }
+  if (Object.keys(notes).length !== Object.keys(claimNames).length) throw Error("incomplete");
+  return notes;
+}
+
+function claimPanel(reset) {
+  if (reset) {
+    claim = doc.result?.decision === "confirmed" ? "settled" : "posted";
+    el("claimDetails").open = false;
+    noteDownload = null;
+  }
+  text("claimHeading", t("客服能这样答吗？选一句核对", "What can I tell the customer?"));
+  const list = clear("claims");
+  for (const [value, name] of Object.entries(claimNames)) {
+    const label = add(list, "label");
+    const input = add(label, "input");
+    input.type = "radio";
+    input.name = "claim";
+    input.value = value;
+    input.checked = claim === value;
+    input.onchange = () => {
+      if (pending || unconfirmed || !input.checked) return;
+      claim = value;
+      noteDownload = null;
+      answer();
+      handoffPanel();
+    };
+    add(label, "span", t(...name));
+  }
+  answer();
+}
+
+function answer() {
+  const {item} = saved.notes[claim], words = item[english ? "en" : "zh"];
+  const panel = clear("answer");
+  const tone = item.verdict === "SUPPORTED" ? "" : item.verdict === "UNKNOWN" ? "warn" : "bad";
+  badge(panel, words.label, tone);
+  const supported = item.verdict === "SUPPORTED";
+  add(panel, "strong", supported ?
+    t("可确认「" + words.claim + "」", "You can confirm “" + words.claim + "”") :
+    t("不能说「" + words.claim + "」", "Do not say “" + words.claim + "”"));
+  add(panel, "p", words.basis);
+  add(panel, "p", words.next);
+  text("basisHeading", t("逐步看依据，下载核对单", "Trace the evidence and save a note"));
+  const list = clear("basis");
+  words.steps.forEach((line, i) => {
+    const marked = item.decided_at_step === i + 1;
+    add(list, "li", line + (marked ? t(" · 在此判定", " · Finding recorded here") : ""), marked ? "key" : "");
+  });
+  const count = item.after_close_refund_receipts;
+  el("afterClose").hidden = count === null;
+  text("afterClose", count === null ? "" : t(
+    "原案关单后查到 " + count + " 张退款回执。这次调查只按上面各步所见判断。",
+    "After close, the original case showed " + count + (count === 1 ? " refund receipt." : " refund receipts.") +
+    " Only the steps above inform this finding."));
+  text("limits", words.scope);
+  text("saveNote", t("下载核对单", "Download note"));
+  text("toHandoff", t("去取完整交接 ↓", "Go to full handoff ↓"));
+  el("toHandoff").hidden = stopped;
+  const receipt = clear("noteReceipt");
+  receipt.hidden = !noteDownload;
+  if (noteDownload) {
+    add(receipt, "strong", noteDownload.name);
+    add(receipt, "p", t("另存核对单指纹。接收人还需要相应的完整交接，或进度和原案。",
+      "Keep the note digest separately. The receiver also needs the matching full handoff, or the record and its case."));
+    copyable(receipt, "code", noteDownload.pin, t("复制核对单指纹", "Copy note digest")).id = "notePin";
+    add(receipt, "p", t("把核对单放进可信源码的 .local 目录。在复算命令末尾加上", "Place the note under .local in trusted source. Append to desk-check"));
+    copyable(receipt, "code", noteOption(), t("复制核对参数", "Copy note arguments"));
+  }
+}
+
+function noteOption() {
+  return "--claim " + claim + " --note .local/" + noteDownload.name + " " + noteDownload.pin;
+}
+
+el("saveNote").onclick = () => {
+  if (pending || unconfirmed || !saved) return;
+  const {bytes,pin} = saved.notes[claim];
+  const name = "refund-claim-" + doc.route.turn + "-" + claim + "-" + pin.slice(0,12) + ".json";
+  downloadFile(bytes, name);
+  noteDownload = {pin,name};
+  answer();
+  handoffPanel();
+  el("noteReceipt").scrollIntoView({block:"nearest"});
+};
+el("toHandoff").onclick = () => {
+  el("bundle").focus();
+  el("transfer").scrollIntoView({block:"center"});
+};
+
+function render(reset = false) {
   document.documentElement.lang = english ? "en" : "zh-Hans";
   el("lang").lang = english ? "zh-Hans" : "en";
   text("lang", t("English","中文"));
@@ -321,7 +431,8 @@ function render() {
   el("lost").hidden = !unconfirmed;
   if (unconfirmed) {
     main.hidden = el("stop").hidden = true;
-    clear("commands");
+    clear("commands"); clear("answer"); clear("basis"); clear("noteReceipt");
+    noteDownload = null;
     exported = null;
     clear("transferReceipt");
     text("pin", "");
@@ -357,6 +468,7 @@ function render() {
   } else if (doc.waiting) ask(stage);
   else result(stage);
   archivePanel();
+  claimPanel(reset);
   trail();
   text("boundary", t("本次启动新建 " + saved.attempts + " 笔合成退款。调查只查原案，不连支付系统，不调用云模型。当前第 " + saved.round + " 轮。",
     "New synthetic refunds on launch · " + saved.attempts + ". Read-only investigation. No payment service or cloud model. Round " + saved.round + "."));
@@ -370,6 +482,8 @@ function toggle() {
     const full = saved?.round >= saved?.limit && ["repeat","switch","begin"].includes(item.id);
     item.disabled = pending || (unconfirmed && !["lang","readback"].includes(item.id)) || (control && (stopped || full));
   });
+  document.querySelectorAll("#claims input").forEach(input => { input.disabled = pending || unconfirmed || stopped; });
+  el("claimPanel").hidden = pending || unconfirmed;
   el("busy").hidden = !pending;
   el("more").hidden = pending || unconfirmed;
   el("transfer").hidden = unconfirmed || (stopped && !exported);
@@ -463,6 +577,12 @@ function handoffPanel() {
   add(receipt, "p", t("接收人把文件放进可信源码的 .local 目录。先复算。若下载时改了名字，请相应修改路径。",
     "Place the file under .local in trusted source. Check it first. Adjust the path if the browser renamed it."));
   copyable(receipt, "pre", prefix + "desk-check " + pair, t("复制复算命令", "Copy check command"));
+  if (noteDownload) {
+    add(receipt, "p", t("连同所选核对单复算。退出码 2 也可能表示说法未获支持。",
+      "Check the selected note too. Exit 2 can also mean the claim is unsupported."));
+    copyable(receipt, "pre", prefix + "desk-check " + pair + " " + noteOption(),
+      t("复制带核对单的命令", "Copy check with note")).id = "withNote";
+  }
   add(receipt, "p", t("退出码 2 表示文件核对通过，仍需补件或人工复核。退出码 3 表示核对失败，请停手。确认是这一笔后再接手。",
     "Exit 2 means the files checked out but work remains. Exit 3 means verification failed. Stop there. Confirm the request before reopening."));
   copyable(receipt, "pre", prefix + "desk --handoff " + pair, t("复制接手命令", "Copy reopen command"));
@@ -499,11 +619,13 @@ async function send(command) {
     await verifyBytes(data.record, data.pin);
     const prev = saved;
     const recovering = unconfirmed;
-    doc = JSON.parse(data.record);
+    const next = JSON.parse(data.record);
+    data.notes = await checkedNotes(data, next);
+    doc = next;
     saved = data;
     unconfirmed = false;
     english ??= saved.en;
-    render();
+    render(recovering || prev?.pin !== saved.pin);
     if (conflict || (command.op === "sync" && (recovering || prev))) {
       showNotice(conflict ? "stale" : prev && prev.pin !== saved.pin ? "changed" : "checked");
       el("notice").scrollIntoView({block:"nearest"});

@@ -10,7 +10,7 @@ from uuid import uuid4
 from community.openjiuwen import refund_ledger as ledger, review_refunds as io
 from demo import prepare_openjiuwen as setup, refund_case, refund_relay_files as files
 from demo import refund_desk_handoff as handoff, refund_desk_recovery as recovery, refund_desk_server as server
-from demo import refund_desk_archive as archive, verify_refunds
+from demo import refund_desk_archive as archive, refund_desk_note as notes, verify_refunds
 from demo.refund_desk_handoff import open_case
 from integrations.openjiuwen import refund_ledger as native
 from integrations.openjiuwen.inquiry import refund_consult as consult, refund_desk as desk
@@ -47,6 +47,11 @@ def arguments(modes):
                          help="required for a small record, omit for a full handoff")
         if name == "desk-send":
             cmd.add_argument("--out", action=io.Once, type=Path, help="new JSON file under .local")
+        else:
+            cmd.add_argument("--claim", action=io.Once, choices=notes.claims.CLAIMS,
+                             help="check a statement against the investigation, exit 2 unless supported and clear")
+            cmd.add_argument("--note", action=io.Once, nargs=2, metavar=("FILE", "SHA256"),
+                             help="verify the exact bilingual note downloaded with this record")
 
 
 def load(entry, expected):
@@ -105,6 +110,7 @@ class Board:
         route = self.doc["route"]
         return {"record": canonical(self.doc).decode(), "pin": self.pin, "round": self.rounds,
                 "limit": MAX_ROUNDS, "attempts": self.attempts, "en": self.args.en,
+                "notes": notes.choices(self.doc),
                 "engine": desk.engine(self.agent), "commands": self.commands(),
                 "replayed": {"steps": self.replayed_steps, "calls": self.replayed_calls},
                 "rows": [{"turn": r["turn"], "ref": r["request"][-6:]} for r in self.case.rows],
@@ -313,12 +319,26 @@ def review(args, progress, checkpoints):
     result = describe(checked)
     if not args.case:
         result["handoff_sha256"] = args.pin
+    if args.claim or args.note:
+        progress["stage"] = "claim"
+        item = notes.check(checked, args.claim, args.note)
+        if args.case:
+            unchanged()
+        else:
+            handoff.unchanged(entry)
+        result.update(note=item, note_sha256=digest(item), note_checked=bool(args.note),
+                      claim_supported=item["verdict"] == "SUPPORTED")
     if args.json:
         emit({"status": "DESK_CHECKED", "record_sha256": digest(checked),
               "case_sha256": checked["case_sha256"], "sdk_calls_this_command": 0, **result}, args)
     else:
         recovery.show_record(checked, digest(checked), args.en, not args.case)
-    return 2 if result["review"] else 0
+        if "note" in result:
+            notes.show(result["note"], args.en)
+        else:
+            print("Check a specific statement with --claim posted, settled or retry."
+                  if args.en else "在核对命令末尾加 --claim posted、settled 或 retry，分别核对入账、到账或重发权限。")
+    return 2 if result["review"] or result.get("claim_supported") is False else 0
 
 
 def execute(args, progress, checkpoints):

@@ -145,6 +145,25 @@ dialog .actions{justify-content:flex-end}
  .amount{font-size:1.58rem}
  button{padding-inline:.66rem}
 }
+#claimPanel{border-top:1px solid var(--line);margin-top:1.2rem;padding-top:1rem}
+#claimPanel fieldset{border:0;padding:0;min-width:0;margin:0}
+#claimPanel legend{padding:0;font-size:1.04rem;font-weight:700}
+#claims{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.42rem;margin:.7rem 0}
+#claims label{display:flex;align-items:center;padding:.48rem .6rem;gap:.35rem;border:1px solid var(--line);border-radius:.55rem;cursor:pointer;font-size:.9rem;min-height:2.7rem}
+#claims input{margin:0;flex:none;accent-color:var(--ink)}
+#claims label:has(:checked){background:var(--bg);border-color:var(--ink);font-weight:650}
+#claims label:has(:focus-visible){outline:3px solid #2684d5;outline-offset:2px}
+#answer strong{margin-left:.6rem}
+#answer p,#basis,#claimDetails .actions{font-size:.92rem}
+#basis{list-style:decimal;padding-left:1.5rem;margin-top:.5rem}
+#basis li{padding:.15rem 0}
+#basis .key{color:var(--green);font-weight:650}
+#basis .key::marker{font-weight:700}
+#claimDetails .actions,#noteReceipt{margin-top:.8rem}
+#noteReceipt{background:var(--bg);padding:.9rem;border-radius:.65rem;font-size:.9rem}
+#noteReceipt code{margin-block:.4rem;user-select:all}
+@media(max-width:36rem){#claims{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:23rem){#claims label{font-size:.82rem;padding:.44rem .36rem}}
 @media(prefers-color-scheme:dark){
  :root{color-scheme:dark;--ink:#eaf3f0;--muted:#b7cbc4;--green:#8cdabb;--line:#3d5650;--bg:#112320;--back:#192f2c;--mint:#193f34;--amber:#ffd797;--gold:#503322;--red:#ffb8a7;--rose:#5a2823;--shadow:none}
  .logo{color:var(--green)}

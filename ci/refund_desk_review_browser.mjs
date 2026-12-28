@@ -18,6 +18,10 @@ export async function checkDeskReview(t, context) {
   assert.equal(report.counts.differences, 1);
   assert.equal(report.counts.needs_review, 2);
   assert.equal(report.entries[6].copy_of, 2);
+  assert.equal(report.schema, "runproof-desk-review/v2");
+  assert.equal(report.claims[report.entries[2].path].posted.verdict, "UNKNOWN");
+  assert.equal(report.claims[report.entries[1].path].rolled_back.verdict, "SUPPORTED");
+  assert.equal(data.customer_settlement_verified, false);
 
   const key = async selector => {
     await evaluate("document.querySelector(" + JSON.stringify(selector) + ").focus()");
@@ -41,7 +45,15 @@ export async function checkDeskReview(t, context) {
     assert.equal(await evaluate("document.querySelectorAll('.route.past').length"), 3);
     await key('.answers a[href="#p3"]');
     await until("decline position", () => evaluate("location.hash==='#p3'"));
-    await key(".route.hold summary");
+    const route = ".route.hold:has(#p3)";
+    await key(route + " details:has(> ul) summary");
+    const claims = await evaluate("Array.from(document.querySelectorAll('" + route +
+      " details[open] li'), row => row.innerText)");
+    assert.equal(claims.length, 6);
+    assert.equal(claims.filter(line => /证据不足|Not established/.test(line)).length, 5);
+    assert.ok(claims.some(line => /没有这项授权|Not authorized/.test(line)));
+    assert.ok(await fits());
+    await key(route + " details:has(> .steps) summary");
     assert.ok(await evaluate("document.body.innerText.includes(" + JSON.stringify(report.entries[2].handoff_sha256) + ")"));
     assert.ok(await evaluate("document.body.innerText.includes('--select 3')"));
     assert.ok(await fits());

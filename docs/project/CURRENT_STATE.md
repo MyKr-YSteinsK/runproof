@@ -1,8 +1,10 @@
 # RunProof 当前状态
 
-[第一次运行](REFUND_DESK.md) · [续查或复算](REFUND_DESK.md#把现场交给另一个人) · [查原案](REFUND_CASE.md) · [查配置](CONFIG_SAVE_CASE.md) · [阶段报告](STAGE_CLOSEOUT.md) · [RPF-648 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/537) · [下一阶段](UPGRADE_ROADMAP.md#接下来优先解决什么)
+[第一次运行](REFUND_DESK.md) · [续查或复算](REFUND_DESK.md#把现场交给另一个人) · [查原案](REFUND_CASE.md) · [查配置](CONFIG_SAVE_CASE.md) · [阶段报告](STAGE_CLOSEOUT.md) · [RPF-649 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/538) · [下一阶段](UPGRADE_ROADMAP.md#接下来优先解决什么)
 
 **你来交件，Agent 决定下一步。** 在可信源码根目录运行 `python -E -S -B -X utf8 -m demo.refund_walk desk --new`。调查第 2 笔时先给第 1 笔，再给第 2 笔。交易已回滚，错件仍须追查。拒绝提供则不查账。可[现场改选](REFUND_DESK.md)或[逐条复查所有交件路径](STAGE_CLOSEOUT.md#同一笔换交件)。本机规则与 SDK 调度分开记录。
+
+**顾客收到了吗？** 换成第 1 笔、两份都在，依次选「入账了？」和「已到账？」。可核实退款账增加 25 元，到账仍要找支付方。把[双语核对单](REFUND_DESK.md#能告诉顾客钱到了吗)和完整交接交给同事复算。单据相符、说法有据、是否仍要人工处理分别给出。
 
 **已有登记，保管人可以按需找原件。** 在上面的命令末尾加 `--sample-archive`。开局选「两份都缺」，点「按登记补齐原件」。先看谁被问到，再看[保管人读了哪些文件](REFUND_DESK.md#按登记补齐原件)。没权限、登记不唯一或文件对不上就停。建档和取件由保管工具负责。
 
@@ -62,7 +64,7 @@
 
 ## 验收与交付
 
-[逐条核对的测量和验收](https://github.com/MyKr-YSteinsK/runproof/issues/537) · [采集前登记](https://github.com/MyKr-YSteinsK/runproof/issues/537#issuecomment-8164365757) · [本机复查](../项目源文件/HANDOFF_INDEX.md#逐条核对取件理由) · [上一轮七份交接的受检提交与结果](https://github.com/MyKr-YSteinsK/runproof/issues/536#issuecomment-8163956104) · [按登记补件与首次下载](https://github.com/MyKr-YSteinsK/runproof/issues/535#issuecomment-8162445913)
+[调查答复与验收](https://github.com/MyKr-YSteinsK/runproof/issues/538) · [本机材料](../项目源文件/HANDOFF_INDEX.md#核对调查能支持的答复) · [逐条核对取件理由的受检提交与结果](https://github.com/MyKr-YSteinsK/runproof/issues/537#issuecomment-8165676701) · [采集前登记](https://github.com/MyKr-YSteinsK/runproof/issues/537#issuecomment-8164365757) · [七份交接](https://github.com/MyKr-YSteinsK/runproof/issues/536#issuecomment-8163956104)
 
 [一次取件](STAGE_CLOSEOUT.md#模型能帮助保管人找对原件吗)先复算 40 次换序选择，再核对 8 次固定文件的请求。新题中模型比关键词多取对 1 份，也多取错 1 份，核验拦下错件。浏览器中英文各下载 248 份，两种语言得到相同的 248 份记录，另一目录逐份复算通过。[六笔退款分别从两种起点补件](STAGE_CLOSEOUT.md#补齐后还要看什么)，12 条路径中 8 条仍需人工复核。[RPF-639 受检提交与结果](https://github.com/MyKr-YSteinsK/runproof/issues/528#issuecomment-8146637770) · [本机原件与日志](../项目源文件/HANDOFF_INDEX.md#一次取件和交接)
 

@@ -38,7 +38,7 @@ def inventory(packet):
     return canonical({k: packet[k] for k in ("schema", "case", "originals", "inventory_sha256")})
 
 
-def verify(entries, progress):
+def verify(entries, progress, *, schema=review.SCHEMA):
     need(1 <= len(entries) <= review.LIMIT, "REVIEW_COUNT")
     packets, groups = [], {}
     for i, entry in enumerate(entries):
@@ -60,7 +60,7 @@ def verify(entries, progress):
                 checked[i] = review.Checked(entries[i][1], request, doc)
             guard()
     unchanged(entries, progress)
-    return review.compare(checked), len(groups)
+    return review.compare(checked, schema=schema), len(groups)
 
 
 def unchanged(entries, progress):
@@ -76,9 +76,9 @@ def load(folder, expected):
     need(transfer.sha(raw) == expected, "WRONG_REVIEW")
     saved = refund_trial.read_json(raw)
     rows = saved["entries"]
-    need(saved["schema"] == review.SCHEMA and type(rows) is list and 1 <= len(rows) <= review.LIMIT,
+    need(saved["schema"] in (review.LEGACY, review.SCHEMA) and type(rows) is list and 1 <= len(rows) <= review.LIMIT,
          "REVIEW_COUNT")
-    return [(folder / name(i), row["handoff_sha256"]) for i, row in enumerate(rows, 1)]
+    return saved["schema"], [(folder / name(i), row["handoff_sha256"]) for i, row in enumerate(rows, 1)]
 
 
 def exact(folder, entries, pages, progress):
@@ -158,19 +158,23 @@ def run(args, progress, checkpoints):
     elif args.out or sample:
         folder = destination(args.out)
     css = view.style() if folder else None
+    schema = review.SCHEMA
     with TemporaryDirectory(prefix=".incoming-", dir=transfer.output_folder(None).parent) as tmp:
         if sample:
             pair = host.prepare(args, progress, checkpoints, None)[0] if args.new else (
                 files.directory(args.example_case[0]), args.example_case[1])
             entries = example(pair, Path(tmp), progress, checkpoints)
+        elif args.check:
+            schema, entries = load(folder, expected)
         else:
-            entries = load(folder, expected) if args.check else args.entry
+            entries = args.entry
         need(args.select is None or 1 <= args.select <= len(entries), "POSITION")
-        report, rebuilt = verify(entries, progress)
+        report, rebuilt = verify(entries, progress, schema=schema)
         pin = digest(report)
         result = {"status": "DESK_REVIEWED", "report": report, "review_sha256": pin,
                   "rebuilt": rebuilt, "new_refund_attempts": progress.get("attempts", 0),
-                  "provider_requests": 0, "sdk_calls_this_command": 0, "writes_authorized": False}
+                  "provider_requests": 0, "sdk_calls_this_command": 0, "writes_authorized": False,
+                  "legacy_wording": schema == review.LEGACY, "customer_settlement_verified": False}
         if folder:
             progress["stage"] = "review"
             pages = {"index.html": view.page(report, False, css), "english.html": view.page(report, True, css),

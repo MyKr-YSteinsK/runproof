@@ -17,6 +17,35 @@ from runtime.runproof_runtime.effectwitness.product_local_session import ROOT, C
 from runtime.runproof_runtime.effectwitness.product_local_verify import verify
 
 
+class ProductRunnerTests(unittest.TestCase):
+    def test_refund_suite_stays_intact_and_every_other_module_keeps_its_place(self):
+        from ci.run_product_checks import split_modules
+        refund = "ci.test_refund_case"
+        self.assertEqual(split_modules(["a", refund, "b"]), (["a", "b"], [refund]))
+        for modules in ([refund], [refund + ".Example", "b"], ["a", refund, refund], ["c"]):
+            self.assertEqual(split_modules(modules), (modules, []))
+
+    def test_product_waits_for_each_suite_and_a_single_failure_still_fails(self):
+        program = """import sys
+from ci.run_product_checks import run_suites
+
+def part(name, code):
+    return [sys.executable, "-I", "-S", "-B", "-c",
+            "import sys; print('completed-' + sys.argv[1]); sys.exit(int(sys.argv[2]))", name, code]
+
+a, b, c = sys.argv[1:]
+sys.exit(run_suites(part("other", a), part("page", b), None, part("case", c)))
+"""
+        for a, b, c in [(0, 0, 0), (2, 0, 0), (0, 3, 0), (0, 0, 5), (2, 3, 5)]:
+            with self.subTest(other=a, page=b, refunds=c):
+                done = subprocess.run([sys.executable, "-E", "-S", "-B", "-c", program, str(a), str(b), str(c)],
+                                      capture_output=True, text=True, timeout=30)
+                self.assertEqual(done.returncode, int(bool(a or b or c)), done.stderr)
+                self.assertIn(f"python={a} browser={b} refunds={c}", done.stdout)
+                for label in ("other", "page", "case"):
+                    self.assertEqual(done.stdout.splitlines().count("completed-" + label), 1)
+
+
 class ProductTests(unittest.TestCase):
     def owner(self):
         owner = safe_path(ROOT / "tests" / uuid4().hex)

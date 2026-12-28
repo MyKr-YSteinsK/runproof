@@ -1,4 +1,5 @@
-"""Run the two longest, isolated product suites in the same checkout."""
+"""Run isolated product suites in one checkout and keep each test log intact."""
+from contextlib import ExitStack
 import os
 import shutil
 import subprocess
@@ -6,19 +7,37 @@ import sys
 import tempfile
 
 
-def run_suites(python, browser, browser_env):
-    # Keep TAP output intact. Combined live streams can split a unittest result
-    # across multiple lines, and a browser pipe can fill before Python finishes.
-    with tempfile.TemporaryFile() as tap:
-        with subprocess.Popen(browser, env=browser_env, stdout=tap, stderr=subprocess.STDOUT) as handoff:
-            try:
-                tests = subprocess.call(python)
-            finally:
-                page = handoff.wait()
-                tap.seek(0)
-                shutil.copyfileobj(tap, sys.stdout.buffer)
-    print(f"Product exit codes: python={tests} browser={page}", flush=True)
-    return 0 if tests == page == 0 else 1
+def split_modules(modules):
+    # The refund suite builds its own case and private copies in its own temporary root.
+    # Separate the entire module, never a subset of its shared class fixture.
+    refund = "ci.test_refund_case"
+    if len(modules) > 1 and modules.count(refund) == 1:
+        return [m for m in modules if m != refund], [refund]
+    return list(modules), []
+
+
+def run_suites(python, browser, browser_env, refunds=None):
+    results = {}
+    with ExitStack() as stack:
+        workers = []
+        for name, command, env in (("browser", browser, browser_env), ("refunds", refunds, None)):
+            if command is None:
+                continue
+            # Neither stream can block on a full pipe or split another suite's output.
+            output = stack.enter_context(tempfile.TemporaryFile())
+            proc = stack.enter_context(subprocess.Popen(command, env=env, stdout=output, stderr=subprocess.STDOUT))
+            workers.append((name, proc, output))
+        try:
+            results["python"] = subprocess.call(python)
+        finally:
+            for name, proc, output in workers:
+                results[name] = proc.wait()
+                print(f"Product suite log [{name}]", flush=True)
+                output.seek(0)
+                shutil.copyfileobj(output, sys.stdout.buffer)
+                sys.stdout.buffer.flush()
+    print("Product exit codes:", *(f"{k}={v}" for k, v in results.items()), flush=True)
+    return 1 if any(results.values()) else 0
 
 
 def main(modules):
@@ -31,10 +50,13 @@ def main(modules):
         if not path:
             raise SystemExit(f"Missing {program} for browser tests.")
         env[key] = path
+    other, refunds = split_modules(modules)
+    prefix = [sys.executable, "-B", "-m", "unittest", "-v"]
     return run_suites(
-        [sys.executable, "-B", "-m", "unittest", "-v", *modules],
+        [*prefix, *other],
         ["node", "--test", "ci/test_rpf209_evidence_handoff.mjs"],
         env,
+        [*prefix, *refunds] if refunds else None,
     )
 
 

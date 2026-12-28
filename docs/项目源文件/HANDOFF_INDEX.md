@@ -2,6 +2,23 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 核对调查能支持的答复
+
+[当班操作与接收人复算](../project/REFUND_DESK.md#能告诉顾客钱到了吗) · [交接组复核](../project/REFUND_REVIEW.md) · [测量与限制](../project/STAGE_CLOSEOUT.md#退到哪一步了) · [RPF-649 与交付](https://github.com/MyKr-YSteinsK/runproof/issues/538)
+
+接班人只需可信源码、交接文件、核对单和分开取得的两个指纹。传交接文件前确认对方能看整场合成原件。只有一份核对单时应先要交接文件或对应的原案与进度。
+
+本机复现位于 `.local/maintenance/2026-12-29-ledger-answer/visit01/`。旧版原件只读。改进后的检查位于 `.local/rpf-649/rev-1-20261229/`。
+
+| 要核对什么 | 先读哪份记录 |
+| --- | --- |
+| 七份交接与两个版本 | `receipts01/verified.json`、`receipts01/versions.json` |
+| 核对单互换和改写 | `negative01/confirmed.json`、`sweep02/sweep.json` |
+| 浏览器断线、双语下载、键盘取件 | `web02/accepted.json`、`browser02/session.out` |
+| 同一场连续调查和另一套 Python 复算 | `sdk01/shift01.command.json`、`shift01/evidence.json`、逐轮 `turn-*.json` 和 `verify-*.command.json` |
+| 测试调度前后 | `prior01/expected.json`、`runner01/outcome.json`、`python-tests.json` |
+| 源码归档与受检提交 | `README.md`、`accepted.json`、`archive01/accepted.json`、`delivery.json` |
+
 ## 逐条核对取件理由
 
 [使用和下载](../project/EVIDENCE_CHOICE.md#措辞不同也可能说的是同一份) · [18 题的比较](../project/STAGE_CLOSEOUT.md#两份说明不同就能排除一份吗) · [RPF-648 与交付](https://github.com/MyKr-YSteinsK/runproof/issues/537) · [随附答卷](../../integrations/openjiuwen/inquiry/offer_review_choices.json)
