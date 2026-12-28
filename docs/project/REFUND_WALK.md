@@ -84,10 +84,14 @@ node refund_trial.mjs questions.json Q_PIN replies.json --rule receipts-first
 python -E -S -B -X utf8 -m demo.refund_walk join --case CASE C_PIN --walk WALK W_PIN --answer REPLIES ANSWER_PIN
 ```
 
-**使用边界。** 公开卷含多种可能的当前材料，不能把 190 份无状态答复算成逐步独立运行。要让有记忆的程序一次只能看到当前一步，请用[逐问交接](REFUND_CONSULT.md)。练习页包含全套答案，只留给可信的练习和复核人。文件指纹能核对同一份字节。谁操作的、谁签发的、交件是否完整，仍须另行确认。工具默认在一条命令内复用通过核对的相同脚本与输入，可加 `--fresh-tools` 强制逐次启动。无论哪种方式都重读原件。
+**使用边界。** 公开卷含多种可能的当前材料，不能把 190 份无状态答复算成逐步独立运行。要让有记忆的程序一次只能看到当前一步，请用[逐问交接](REFUND_CONSULT.md)。练习页包含全套答案，只留给可信的练习和复核人。文件指纹能核对同一份字节。谁操作的、谁签发的、交件是否完整，仍须另行确认。
+
+**想逐次重算？** 默认先核对原案，再同时准备最多三格，按原案顺序编号。同一命令内仅复用脚本、工具和输入都相同且已核对的结果。加 `--fresh-tools` 可逐格处理，每次都启动工具。两种方式都重读原件，复核不会重发退款。
 
 ## English
 
 Run `python -E -S -B -X utf8 -m demo.refund_walk start --en` once from trusted source for three new synthetic refunds. If you already have a case, use `open --case CASE C_PIN --en`. Open the printed file URL. Ask the operator for the event log. The first file belongs to another request. Delegate one step, then read the receipts and state. Finish the route, compare the original proposal with your own and try **Change deliveries**.
 
 Save the JSON and keep its full digest separately. For a new reviewer use [one checked file](REFUND_TRANSFER.md#english). The full directory method below also works if you have the original case, practice folder and saved record. Use the `check` command above before opening received files. Load a partial record into the same practice set. For a finished record, `handoff` opens an investigation for the selected request without issuing a refund. Exit 2 indicates unfinished work or manual review. Exit 3 means the check stopped. A new practice set cannot resume an old download. The offline page contains all answers. The optional SDK runs a fixed policy. This exercise grants no authority to write.
+
+The default prepares up to three verified cells at a time and numbers them in source order. Add `--fresh-tools` to process cells one at a time and run every tool call separately. Both modes reread the originals.

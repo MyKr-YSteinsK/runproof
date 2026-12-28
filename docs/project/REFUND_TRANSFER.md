@@ -42,6 +42,10 @@ python -E -S -B -X utf8 -m demo.refund_walk compare-transfers --left LEFT_FILE L
 
 程序核对两份包和所带原件，确认原案、练习和相同的材料，再用一份经复核的原案分别复算两条进度。原包保持原样，命令不会留下新的接班目录。两份包必须来自同一练习的同一题。
 
+想复查工具复用会不会影响结果，可在上面的命令末尾加 `--fresh-tools`。本机用同一对六格交班包复算，默认核对 1,109 次，其中 110 次启动工具，999 次复用本次已核对的相同结果。加参数后串行启动 1,109 次，得到同一份判断。两种方式都不请求退款。
+
+在 Windows、CPython 3.12.13 下，旧版与新版交替先跑，各用默认模式跑 5 次。耗时中位数从 17.16 秒降至 10.52 秒。另测交换左右、进度一长一短，两版输出也逐字节相同。换原案、换题、单边或双边替换原件、改写结论这五种情况均停止复核。耗时只代表这台机器和这组输入。[本机记录位置](../项目源文件/HANDOFF_INDEX.md#一次取件和交接)
+
 **已拿到原案和练习目录**，用下列命令。把两人从该题下载的进度及指纹分别放在 `--left` 和 `--right`。
 
 ```sh
@@ -92,4 +96,4 @@ If both reviewers already have the file, add `--progress NEWER N_PIN` for a stri
 
 To compare two saved records from the same round, use [the compare command above](#两份进度从哪里分开) with `--en`. It replays both records and separately reports the first different action and any earlier change in selection source. At each reported step it shows what both reviewers knew before choosing. After `WALK_COMPARED` and exit 2, keep both records for human review. Exit 3 means the inputs did not pass verification.
 
-With only two transfer files, use `compare-transfers --left LEFT_FILE L_PIN --right RIGHT_FILE R_PIN --en`. It checks both files before sharing a reconstruction. It leaves the originals in place and produces no persistent handover folder.
+With only two transfer files, use `compare-transfers --left LEFT_FILE L_PIN --right RIGHT_FILE R_PIN --en`. It checks both files before sharing a reconstruction. It leaves the originals in place and produces no persistent handover folder. Append `--fresh-tools` to run every check sequentially without reusing tool replies. This does not retry a refund.

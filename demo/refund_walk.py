@@ -71,11 +71,18 @@ def arguments():
 def compile_walk(pair, nonce):
     _, saved, selected, source = refund_case.verified_original(files.directory(pair[0]), pair[1], {})
     game = walk.Walk(nonce)
-    for row in saved["cells"]:
+
+    def prepare(row):
+        # Only verified, in-memory originals enter the worker. Number the shared walk on the caller.
+        part = walk.Walk(nonce)
         cell = row["cell"]
         origin = scenarios.source_pair(source, cell, selected if cell == saved["cell"] else None)
         for number, condition in enumerate(scenarios.CONDITIONS, 1):
-            game.add(row, number, scenarios.problem(origin, condition))
+            part.add(row, number, scenarios.problem(origin, condition))
+        return part
+
+    for part in ledger.verified_map(prepare, saved["cells"]):
+        game.extend(part)
     source.recheck()
     return game, saved
 

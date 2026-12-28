@@ -65,21 +65,28 @@ class Walk:
         need(run.original["turn"] == row["turn"], "WRONG_REQUEST")
         self.roots.append({"cell": row["cell"], "condition": condition, "start": self._node(run, None)})
 
+    def _stop(self, outcome):
+        key = digest(outcome)
+        if key not in self.ends:
+            self.stops.append(outcome)
+            self.ends[key] = -len(self.stops)
+        return self.ends[key]
+
+    def _question(self, signature, prompt):
+        if signature not in self.groups:
+            need(trial.signature(prompt) == signature, "CHANGED_VIEW")
+            self.groups[signature] = len(self.questions)
+            self.questions.append(prompt)
+        return self.groups[signature]
+
     def _node(self, run, history):
         if run.outcome:
-            key = digest(run.outcome)
-            if key not in self.ends:
-                self.stops.append(run.outcome)
-                self.ends[key] = -len(self.stops)
-            return self.ends[key]
+            return self._stop(run.outcome)
         # The external policy is stateless. Two identical current views get one detached question.
         signature = trial.signature(run.prompt())
         if signature not in self.groups:
             session = digest([self.nonce, "prompt", signature])[:32]
-            prompt = contrast.pending(run, session)
-            need(trial.signature(prompt) == signature, "CHANGED_VIEW")
-            self.groups[signature] = len(self.questions)
-            self.questions.append(prompt)
+            self._question(signature, contrast.pending(run, session))
         group = self.groups[signature]
         # The user may remember earlier choices. Only compare identical *ordered* visible histories.
         prefix = digest([history, signature])
@@ -89,6 +96,21 @@ class Walk:
         self.nodes.append(node)
         node["go"] = [self._node(branch(run, action), [prefix, action]) for action in consult.ACTIONS]
         return index
+
+    def extend(self, part):
+        """Append a private cell in source order. Preserve the serial numbering of shared questions and stops."""
+        need(part.nonce == self.nonce, "WALK_ID")
+        need(self.exercises.keys().isdisjoint(part.exercises), "REPEATED_EXERCISE")
+        self.exercises.update(part.exercises)
+        questions = {i: self._question(signature, part.questions[i]) for signature, i in part.groups.items()}
+        stops = {-i: self._stop(outcome) for i, outcome in enumerate(part.stops, 1)}
+        for prefix, decisions in part.possible.items():
+            self.possible.setdefault(prefix, set()).update(decisions)
+        start = len(self.nodes)
+        for node in part.nodes:
+            edges = [start + i if i >= 0 else stops[i] for i in node["go"]]
+            self.nodes.append({**node, "q": questions[node["q"]], "go": edges})
+        self.roots.extend({**row, "start": start + row["start"]} for row in part.roots)
 
     def paper(self):
         # Order by an exercise-specific pseudonym, not by the host's actual case or answer.

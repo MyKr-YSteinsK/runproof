@@ -10,6 +10,10 @@
 
 [复核补充](https://github.com/MyKr-YSteinsK/runproof/issues/528#issuecomment-8144681225)对应本机 `.local/rpf-639/same-menu-20261228/`。采集前的题目、答案、评分和工具分别在 `protocol.log`、`frozen.json` 和 `frozen-src/`。用 `model-audit.json` 核对 8 次新增请求、前 40 次的账本前缀和独立计分。`offline03/`、`fresh03/`、`sdk03/` 保留同版四个文件，`sdk03-sdk/worker.log` 记录框架调用。浏览器首轮下载的失败留在 `browser01.log`，修正后记录及换人复算见 `visual-03/` 和 `delivery.json`。
 
+[最终受检版本与复核结果](https://github.com/MyKr-YSteinsK/runproof/issues/528#issuecomment-8146637770)对应同目录的 `try/README.md`（五份实操记录）、`grid-01/`（两种语言共 496 次实际下载）、`six-cell/`（六格复核）和 `soak-01/`（浏览器连续轮换）。`HUB-CHECK.md` 和 `hub-comparison.json` 对照五件上架资产的公开预览与同版源码。社区清单和可复制链接在 `.local/maintenance/2026-12-28-refund-relay-guide/` 的 `CONTRIBUTIONS.md` 和 `public-links.txt`。
+
+[交班包复核用时](../project/REFUND_TRANSFER.md#两份进度从哪里分开)见 `.local/maintenance/2026-12-28-walk-recheck-time/`。用 `benchmark.json` 看七组新旧对照，`rejections.json` 看五种拒收原因，`checked/trace.json` 和 `checked/trace-fresh.json` 核对两种模式的工具输入和启动次数。交付记录见 `delivery.json`。
+
 [按原单补件](../project/REFUND_RELAY.md#分开收发) · [12 条路径的处置](../project/STAGE_CLOSEOUT.md#补齐后还要看什么) · [受检提交与检查记录](https://github.com/MyKr-YSteinsK/runproof/issues/528#issuecomment-8143673712)。本机 `.local/rpf-639/rev-1-20261228/bridge-01/` 内的 `proof.json` 核对 90 条命令，`sdk-result.json` 对照 56 次工具调用和 108 个交接文件。`.local/maintenance/2026-12-28-refund-relay-guide/delivery.json` 保留手册修订前的误报、两种取件方式、异常对照和最终检查。
 
 本机 `.local/rpf-639/rev-1-20261228/` 的 `frozen.json` 和 `frozen-src/` 对应采集前固定的内容。`model-check.json`、`graded.json` 记录逐题计分、用量与换件对照。`offline03/`、`offline-fresh/`、`sdk-practice03/` 分别是常规、逐次重启工具和 SDK 路径。`visual-03/` 有中英文下载记录，`soak-01/` 有自动轮换日志。`mobile-pack-02/proof.json` 保留七文件双目录验收，`delivery.json` 汇总本机与主线检查。不得用新的在线调用填补旧记录。

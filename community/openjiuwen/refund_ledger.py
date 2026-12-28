@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import re
 from tempfile import TemporaryDirectory
+from threading import Condition
 
 if __package__:
     from . import joint_check as plugins
@@ -178,7 +179,8 @@ _batch = ContextVar("runproof_ledger_batch", default=None)
 def verified_batch(*, fresh=False):
     """Limit reuse of the pinned offline tools to one synchronous comparison. No disk cache."""
     totals = {"process_calls": 0, "reused": 0}
-    state = {"replies": {}, "size": 0, "totals": totals, "enabled": not fresh}
+    state = {"replies": {}, "size": 0, "totals": totals, "enabled": not fresh,
+             "guard": Condition(), "running": set()}
     token = _batch.set(state)
     try:
         yield totals
@@ -188,42 +190,80 @@ def verified_batch(*, fresh=False):
         _batch.reset(token)
 
 
-def _checked_tool(script, family, code, action, payload, tools):
+def verified_map(function, items):
+    """Bound work to one open batch. Only that batch travels to the read-only workers."""
     batch = _batch.get()
-    reuse = batch is not None and batch["enabled"]
-    if reuse:
-        key = family, code, action, plugins.tool_input(payload)
+    if batch is None or not batch["enabled"]:
+        return list(map(function, items))
+
+    from concurrent.futures import ThreadPoolExecutor
+
+    def run(item):
+        token = _batch.set(batch)
+        try:
+            return function(item)
+        finally:
+            _batch.reset(token)
+
+    try:
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            return list(pool.map(run, items))
+    except RuntimeError as exc:
+        raise ValueError("TOOL_BATCH_FAILED") from exc
+
+
+def _run_tool(batch, code, action, payload, tools):
+    with TemporaryDirectory(prefix="RunProof ledger ") as tmp:
+        script = Path(tmp) / (action + "-tool.py")
+        script.write_bytes(code)
+        if batch is not None:
+            with batch["guard"]:
+                batch["totals"]["process_calls"] += 1
+        return record(action, payload, plugins.execute(script, action, payload), tools)
+
+
+def _checked_tool(family, code, action, payload, tools):
+    batch = _batch.get()
+    if batch is None or not batch["enabled"]:
+        return _run_tool(batch, code, action, payload, tools)
+
+    # Serialize only identical inputs. The external program never runs under the lock.
+    key = family, code, action, plugins.tool_input(payload)
+    guard = batch["guard"]
+    with guard:
+        guard.wait_for(lambda: key not in batch["running"])
         saved = batch["replies"].get(key)
         if saved is not None:
             batch["totals"]["reused"] += 1
             return record(action, payload, plugins.decode(saved), tools)
-    script.write_bytes(code)
-    if batch is not None:
-        batch["totals"]["process_calls"] += 1
-    entry = record(action, payload, plugins.execute(script, action, payload), tools)
-    if reuse and len(batch["replies"]) < 2048:
-        # Keep a private byte copy only after successful validation. The caller owns the returned dict.
+        batch["running"].add(key)
+    try:
+        entry = _run_tool(batch, code, action, payload, tools)
+        # Cache private bytes only after validation. The caller owns the returned dict.
         saved = json.dumps(entry["result"], ensure_ascii=True, allow_nan=False, separators=(",", ":")).encode()
         size = len(code) + len(key[-1]) + len(saved)
-        if batch["size"] + size <= 16 << 20:
-            batch["replies"][key] = saved
-            batch["size"] += size
-    return entry
+        with guard:
+            if len(batch["replies"]) < 2048 and batch["size"] + size <= 16 << 20:
+                batch["replies"][key] = saved
+                batch["size"] += size
+        return entry
+    finally:
+        with guard:
+            batch["running"].remove(key)
+            guard.notify_all()
 
 
 def replay(case, *, tools=TOOLS, query_for=next_query):
     """Reopen each pinned package on every replay, even within an explicit batch."""
     scripts = {family: plugin_bytes(family) for family in sorted({spec[0] for spec in tools.values()})}
-    with TemporaryDirectory(prefix="RunProof ledger ") as tmp:
-        results, trace = {}, []
-        while query := query_for(case, results):
-            action, payload = query
-            need(action in tools and action not in results, "UNEXPECTED_TOOL")
-            script = Path(tmp) / (action + "-tool.py")
-            family = tools[action][0]
-            entry = _checked_tool(script, family, scripts[family], action, payload, tools)
-            trace.append(entry)
-            results[action] = entry["result"]
+    results, trace = {}, []
+    while query := query_for(case, results):
+        action, payload = query
+        need(action in tools and action not in results, "UNEXPECTED_TOOL")
+        family = tools[action][0]
+        entry = _checked_tool(family, scripts[family], action, payload, tools)
+        trace.append(entry)
+        results[action] = entry["result"]
     return trace
 
 

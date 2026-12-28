@@ -1,6 +1,6 @@
 # RunProof 的 openJiuwen 使用与社区贡献
 
-2026-12-27 按 Agentic Hub 公开目录和 GitHub 记录核对。五项资产已公开，另两件插件可从仓库取得。两份修复已送审，均未合并。所有业务示例均为合成数据。
+2026-12-28 按 Agentic Hub 公开目录和 GitHub 记录核对。五项资产已公开，另两件插件可从仓库取得。两份修复已送审，均未合并。所有业务示例均为合成数据。
 
 ## openJiuwen 在哪里参与
 
@@ -63,6 +63,8 @@
 ## 已公开的五项资产
 
 按 Agentic Hub 公开目录中的资产编号和公开版本核对。以下五项均显示审核通过、发布成功、公开可见。[下载和例子](README.md)中的重复回调核对已到 1.3.0，平台仍为 1.0.0。旧包、不同版本及镜像不重复计数。
+
+从 [Hub 公开文件预览](https://github.com/openJiuwen-ai/skillhub/blob/4f51abd81dc689658cf35a89df735ac96659ea95/docs/zh/7.%20API%E5%8F%82%E8%80%83/openJiuwen-Agentic-Hub-%E6%8E%A5%E5%8F%A3%E5%8F%82%E8%80%83.md#L403-L411)逐份比对同版安装包。重复回调核对使用[仓库中的 1.0.0 版](https://github.com/MyKr-YSteinsK/runproof/blob/2f3928533780c0676eb27b941d8cc759e0552bda/community/openjiuwen/packages/runproof-callback-audit.zip)。45 份可见文本中，43 份按 UTF-8 编码后逐字节一致，两份 `manifest.json` 的预览仅少了末尾换行，解析后的字段和值相同。预览不含两份外层 `plugin.yaml` 和连接器图标。此次核对范围限于预览文本，无法据此确认平台整个安装包一致或第三方已采用。
 
 | Agentic Hub | 类型 | 可复用场景 |
 | --- | --- | --- |

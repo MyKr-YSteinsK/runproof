@@ -2,6 +2,7 @@
 from contextlib import redirect_stdout
 from copy import deepcopy
 from io import StringIO
+from threading import Barrier, get_ident
 from unittest.mock import patch
 
 from ci import refund_relay_checks as relay, test_timeout_experiment as sessions
@@ -186,6 +187,75 @@ class WalkChecks:
             result = call(self, 3, *args, "--left", a, digest(left), "--right", b, digest(right))
         self.assertEqual((result["stage"], result["reason"]), ("right", "WRONG_PROGRESS"))
         self.assertNotIn("first_action_difference", result)
+
+    def test_walk_merging_cells_keeps_serial_question_and_stop_numbers(self):
+        game, saved, *_ = self.practice()
+        serial = walk.Walk(game.nonce)
+        joined = walk.Walk(game.nonce)
+        with ledger.verified_batch():
+            for row in saved["cells"][:3]:
+                part = walk.Walk(game.nonce)
+                for number in (3, 6):
+                    problem, _ = game.exercises[row["cell"], number]
+                    serial.add(row, number, problem)
+                    part.add(row, number, problem)
+                joined.extend(part)
+
+        replies, _ = answer_trial.answer(serial.paper(), "by-evidence")
+        self.assertEqual(canonical(joined.paper()), canonical(serial.paper()))
+        self.assertEqual(canonical(joined.graph(replies)), canonical(serial.graph(replies)))
+        self.assertEqual(joined.exercises, serial.exercises)
+        self.assertRaisesRegex(ValueError, "REPEATED_EXERCISE", joined.extend, part)
+        self.assertRaisesRegex(ValueError, "WALK_ID", joined.extend, walk.Walk("2" * 32))
+
+    def test_walk_shared_tool_runs_once_and_each_worker_owns_its_reply(self):
+        ready = Barrier(3)
+        tools = {"match": ("refund", "rp_match", "match")}
+        result = {"status": "CHECKED", "writes_authorized": False, "review": False, "rows": []}
+
+        def check(n):
+            ready.wait(timeout=10)
+            entry, = ledger.replay({"row": 1}, tools=tools,
+                                   query_for=lambda data, seen: None if seen else ("match", data))
+            entry["result"]["rows"].append(n)
+            return get_ident(), entry["result"]["rows"]
+
+        with ledger.verified_batch() as calls, patch.object(ledger, "plugin_bytes", return_value=b"v1") as read, \
+                patch.object(ledger.plugins, "execute", return_value=result) as child:
+            first = ledger.verified_map(check, range(6))
+            self.assertEqual([rows for _, rows in first], [[n] for n in range(6)])
+            self.assertEqual(len({worker for worker, _ in first}), 3)
+            self.assertEqual(read.call_count, 6)
+            child.assert_called_once()
+            self.assertEqual(calls, {"process_calls": 1, "reused": 5})
+
+    def test_walk_failed_cell_cannot_publish_a_partial_practice(self):
+        local, case = relay.bind(self, self.path, sessions.experiment.SCOPE)
+        target = local / "partial"
+        original = cli.scenarios.source_pair
+
+        def changed(source, cell, selected):
+            if cell == "B-follow":
+                raise ValueError("REGISTRATION_CHANGED")
+            return original(source, cell, selected)
+
+        with patch.object(refund_case.source.six, "REHEARSAL_ROOT", case.parent), \
+                patch.object(refund_case.source, "start", side_effect=AssertionError("no new refund")), \
+                patch.object(cli.scenarios, "source_pair", changed):
+            result = call(self, 3, "open", "--case", case, self.anchor, "--out", target)
+        self.assertEqual(result["reason"], "REGISTRATION_CHANGED")
+        self.assertEqual(result["refund_attempts_this_command"], 0)
+        self.assertNotIn("walk_sha256", result)
+        self.assertFalse(target.exists())
+
+    def test_walk_only_an_active_batch_can_schedule_independent_cells(self):
+        here = get_ident()
+        self.assertEqual(ledger.verified_map(lambda x: get_ident(), range(3)), [here] * 3)
+        with ledger.verified_batch(fresh=True):
+            self.assertEqual(ledger.verified_map(lambda x: get_ident(), range(3)), [here] * 3)
+        with ledger.verified_batch():
+            with patch("concurrent.futures.ThreadPoolExecutor", side_effect=RuntimeError("cannot start")):
+                self.assertRaisesRegex(ValueError, "TOOL_BATCH_FAILED", ledger.verified_map, str, [1])
 
     def test_walk_all_openings_are_ambiguous_and_only_visible_views_cross_the_boundary(self):
         game, saved, doc, graph, contents = self.practice()
