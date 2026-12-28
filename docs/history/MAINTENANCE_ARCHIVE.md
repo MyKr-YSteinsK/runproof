@@ -1,5 +1,7 @@
 # RunProof 维护归档
 
+2026-12-29 · [RPF-644 从原场接班](https://github.com/MyKr-YSteinsK/runproof/commit/8ac2579607760d07d6a6e6986138a6ba2c477c10) · [交付与限制](https://github.com/MyKr-YSteinsK/runproof/issues/533#issuecomment-8157563262) · [产品检查 2,166 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52339211343/job/161877875229) · [Canonical 必需 987 项，982 通过，5 允许跳过，缺 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52339211574/job/161877875759)。[调查中断后能否原地接班](../project/STAGE_CLOSEOUT.md#调查中断后能否原地接班)用旧页、断线和两次交件核对同一条进度。
+
 2026-12-29 · [RPF-643 开柜前识别重复说明](https://github.com/MyKr-YSteinsK/runproof/commit/59a4ec37801fd195b486397bc92e24b971b1efa6) · [交付与限制](https://github.com/MyKr-YSteinsK/runproof/issues/532#issuecomment-8156138108) · [产品检查 2,152 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52330115671/job/161846706244) · [Canonical 必需 987 项，982 通过，5 允许跳过，缺 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52330115770/job/161846707867)。[24 道合成题](../project/STAGE_CLOSEOUT.md#模型能看出区别也会在分不清时猜测)中，保管人拦下 6 次缺少区分线索的取件建议。
 
 2026-12-28 · [RPF-642 现场交件](https://github.com/MyKr-YSteinsK/runproof/commit/ed0d137ae2613c20e2d8379eecc48b2baf52c298) · [交付与限制](https://github.com/MyKr-YSteinsK/runproof/issues/531#issuecomment-8154184902) · [产品检查 2,139 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52317928949/job/161804929992) · [Canonical 必需 987 项，982 通过，5 允许跳过，缺 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52317929021/job/161804931034)。[同一笔换交件](../project/STAGE_CLOSEOUT.md#同一笔换交件)已在本机 SDK 轮换复核，独立接收端复算 61 份记录。

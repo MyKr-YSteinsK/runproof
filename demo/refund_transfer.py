@@ -16,19 +16,28 @@ def sha(data):
     return sha256(data).hexdigest()
 
 
+def case_inventory(folder, snapshot):
+    return {p.relative_to(folder).as_posix(): h for p, h in snapshot.items()}
+
+
 def inventory(folder, snapshot, pages):
     """Commit to every byte, including derived documents omitted in transit."""
-    manifest = {p.relative_to(folder).as_posix(): h for p, h in snapshot.items()}
-    return digest({"case": manifest, "walk": source.fingerprints(pages)})
+    return digest({"case": case_inventory(folder, snapshot), "walk": source.fingerprints(pages)})
 
 
-def compose(folder, snapshot, saved, pages, progress):
+def encode_originals(folder, saved):
+    """The sender and recipient share one fixed order for both kinds of transfer."""
     _, names = source.layout(saved["source"]["engine"])
     originals = []
     for name in names:
         raw = files.read(folder / "source" / name, source.LIMIT)
         need(sha(raw) == saved["source"]["files"][name], "SOURCE_CHANGED")
         originals.append(b64encode(raw).decode("ascii"))
+    return originals
+
+
+def compose(folder, snapshot, saved, pages, progress):
+    originals = encode_originals(folder, saved)
     packet = {"schema": FORMAT, "case": saved, "originals": originals, "walk": refund_trial.read_json(pages["walk.json"]),
               "replies": refund_trial.read_json(pages["replies.json"]), "progress": progress,
               "progress_sha256": digest(progress), "inventory_sha256": inventory(folder, snapshot, pages)}

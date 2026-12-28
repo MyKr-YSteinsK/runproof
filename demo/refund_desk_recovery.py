@@ -21,6 +21,11 @@ def identity(pair):
     return argument(pair[0]) + " " + pair[1]
 
 
+def handoff(entry):
+    item = identity(entry)
+    return {"verify": WALK + "desk-check " + item, "resume": WALK + "desk --handoff " + item}
+
+
 def commands(pair, record=None):
     case = "--case " + identity(pair)
     if record is None:
@@ -103,8 +108,73 @@ class Checkpoints:
         return info
 
 
+def show_record(doc, pin, en, full):
+    """Describe the verified stopping point without disclosing the underlying files."""
+    def say(zh, english):
+        return english if en else zh
+
+    labels = {
+        "ask_initiator": say("向发起人要原工单", "Ask the initiator for the ticket"),
+        "ask_operator": say("向维护者要事件文件", "Ask the operator for the event file"),
+        "state": say("查交易状态", "Check transaction"),
+        "receipts": say("查退款回执", "Check receipts"),
+        "confirmed": say("确认入账", "Credited"),
+        "rolled_back": say("已回滚", "Rolled back"),
+        "hold": say("转人工", "Hand over"),
+    }
+    turn = doc["route"]["turn"]
+    print(say(f"核对第 {turn} 笔", f"Request {turn}"))
+    if full:
+        print(say("完整交接已复算，未保存新的原案目录。", "Full handoff checked. No case folder published."))
+    print(say("已从原件逐步复算", "Recomputed from originals"),
+          " → ".join(labels[row["reply"]["action"]] for row in doc["steps"]))
+    result = doc["result"]
+    if doc["waiting"]:
+        to = doc["waiting"]["to"]
+        ask = 1 + sum(row["contact"]["to"] == to for row in doc["deliveries"])
+        print(say(f"正在等补件，尚未查账。第 {ask}/2 问，请", f"Waiting. No ledger check yet. Ask {ask}/2. "),
+              labels["ask_" + to], sep="")
+    elif doc["missing"]:
+        needed = {"ticket": say("发起人的原工单", "initiator’s ticket"), "events": say("维护者的事件文件", "operator’s event file")}
+        print(say("原件不齐，查账前已停止。仍缺", "Stopped before checking the ledger. Missing "),
+              say("、", ", ").join(needed[key] for key in doc["missing"]), sep="")
+        answer = doc["deliveries"][-1]["contact"]["answer"]
+        if answer == "declined":
+            print(say("保管人已拒绝提供。停止催交，交负责人处理。", "The holder declined. Stop requesting files and escalate."))
+        elif answer == "unavailable":
+            print(say("保管人找不到这份原件。请人工追查存档。", "The original is unavailable. Check the archive manually."))
+        elif answer == "copy":
+            print(say("副本没有补上缺件。请人工核对归档位置。", "A repeat copy adds no evidence. Check its location."))
+        else:
+            print(say("补问次数已用完。请人工核对来件与登记。", "No more requests. Compare the deliveries with the register."))
+    elif result["decision"] == "hold":
+        print(say("原件齐全，当时查不到交易状态。请人工核对原交易，不能凭回执重发。",
+                  "Files matched. Transaction state was unavailable. Check the original transaction. Do not retry."))
+        if doc["original"]["receipts"]["refund"] == 1:
+            print(say("事后发现一张退款回执。当时重发可能多退 25 元。",
+                      "One receipt was found later. Retrying could have paid an extra ¥25."))
+    elif result["decision"] == "rolled_back":
+        print(say("已回滚，金额没变，退款回执为零。可以报告未入账。",
+                  "Rolled back. No balance change and no refund receipt. Report no effect."))
+    else:
+        print(say("确认入账 25 元，唯一回执与本单相符。再退一次会重复付款。",
+                  "Credited ¥25 with one matching receipt. A retry would pay twice."))
+    if doc["excluded"]:
+        print(say("已排除错件，须追查来源。", "Mismatched files were excluded. Check their origin."))
+    if result and doc["controls"][1]["result"]["reason"] == "RETRY_FORBIDDEN":
+        print(say("错误示例的重发提议已被拦截。", "Faulty retry proposal blocked."))
+    if not result or result["review"]:
+        print(say("须人工复核。", "Manual review required."))
+    print(say("没有重发退款，本次复算没有运行 SDK。未授予重试权限。", "No retry. No new SDK run. No retry authorized."))
+    print(say("进度 SHA-256", "Record SHA-256"), pin)
+
+
 def explain(data, en):
     print(data["status"], data["stage"], data["reason"])
+    if data["reason"] == "RECORD_NEEDS_CASE":
+        print("This is a small record. Supply --case CASE SHA256, or ask for a full handoff."
+              if en else "这是单条进度。请加上 --case 原案目录 原案指纹，或请对方提供完整交接文件。")
+        return
     if recovery := data.get("recovery"):
         print("Use the last checked files. Verify first if a record exists. These commands use plain Python."
               if en else "只接手已核对的材料。有进度时先复算，再继续。以下命令用普通 Python，不会再发起退款。")

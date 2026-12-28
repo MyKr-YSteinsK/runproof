@@ -2,7 +2,7 @@
 const el = id => document.getElementById(id);
 const main = document.querySelector("main");
 const key = location.hash.slice(1);
-let saved, doc, english, pending = false, stopped = false, unconfirmed = false, notice;
+let saved, exported, doc, english, pending = false, stopped = false, unconfirmed = false, notice;
 const t = (zh, en) => english ? en : zh;
 const text = (id, value) => { el(id).textContent = value; };
 const add = (parent, tag, value, cls) => {
@@ -219,14 +219,15 @@ function trail() {
     }
     if (delivery) offset++;
   });
-  text("saved", t("已自动保存 · 记录 SHA-256", "Saved · Record SHA-256"));
+  handoffPanel();
+  text("saved", t("单条进度 · 需另有原案 · 记录 SHA-256", "Small record · Case required · Record SHA-256"));
   text("pin", saved.pin);
   text("refresh", t("核对最新进度", "Check latest"));
   text("download", t("下载这份记录", "Download record"));
-  text("recover", t("换人复算或退出后接着查", "Recheck or reopen after exit"));
+  text("recover", t("已有原案，如何复算或接着查？", "Already have the case? Recheck or reopen"));
   const commands = clear("commands");
-  add(commands, "p", t("在同一源码根目录用 PowerShell 复算。命令已指向本机自动保存的文件。另交一份原案目录、记录和各自独立的指纹，接收方可在另一目录改用自己的路径。指纹不证明签发人。",
-    "Recompute in PowerShell at the source root. Commands point to the saved file. For another copy, transfer the case folder and record, retain both digests separately and adjust the paths. Digests do not prove authorship."));
+  add(commands, "p", t("在同一源码根目录用 PowerShell 复算。命令已指向自动保存的文件。换人也可以只交一份完整交接文件和单独的指纹。",
+    "Run in PowerShell at the source root using the auto-saved file. To move to another computer, use the full handoff and its separate digest."));
   add(commands, "pre", saved.commands.verify);
   add(commands, "p", t("核对下载件时，先把它复制到接收端源码下的 .local 目录，只替换上面命令里的记录路径。用原先单独保留的指纹。",
     "To check a download, copy it under .local in the receiving checkout. Replace the record path and keep the original digest."));
@@ -262,6 +263,8 @@ function render() {
   if (unconfirmed) {
     main.hidden = el("stop").hidden = true;
     clear("commands");
+    exported = null;
+    clear("transferReceipt");
     text("pin", "");
     showNotice("lost");
     text("lostTitle", t("先找回本机保存的记录", "Check the last saved record"));
@@ -309,6 +312,9 @@ function toggle() {
   });
   el("busy").hidden = !pending;
   el("more").hidden = pending || unconfirmed;
+  el("transfer").hidden = unconfirmed || (stopped && !exported);
+  el("transferReceipt").hidden = pending || !exported;
+  el("bundle").hidden = stopped;
   el("refresh").hidden = stopped;
   main.setAttribute("aria-busy", String(pending));
 }
@@ -328,9 +334,87 @@ async function call(payload) {
   }
 }
 
+async function verifyBytes(content, expected) {
+  if (typeof content !== "string") throw Error("content");
+  const bytes = new TextEncoder().encode(content);
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  if (Array.from(hash, b => b.toString(16).padStart(2, "0")).join("") !== expected) throw Error("digest");
+  return bytes;
+}
+
+function downloadFile(content, name) {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([content], {type:"application/json"}));
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 2000);
+}
+
+async function saveHandoff(data) {
+  const bytes = await verifyBytes(data.handoff, data.sha256);
+  const packet = JSON.parse(data.handoff);
+  if (bytes.length !== data.bytes || bytes.length > 4 * 1024 * 1024 ||
+      packet.schema !== "runproof-refund-desk-transfer/v1" || data.record_sha256 !== saved.pin ||
+      packet.record_sha256 !== saved.pin || JSON.stringify(packet.record) !== JSON.stringify(doc)) {
+    throw Error("handoff");
+  }
+  const name = "refund-desk-" + doc.route.turn + "-" + data.sha256.slice(0,12) + ".json";
+  downloadFile(bytes, name);
+  // Keep only a receipt in the tab. A second export must check the current record again.
+  exported = {name, sha:data.sha256, size:bytes.length, record:saved.pin};
+  handoffPanel();
+  el("transferReceipt").scrollIntoView({block:"nearest"});
+}
+
+function copyable(parent, tag, value, title) {
+  const field = add(parent, tag, value);
+  const button = add(parent, "button", title, "copy");
+  button.type = "button";
+  button.onclick = async () => {
+    // Only copy on request. Restricted browser profiles can still select the exact bytes.
+    try {
+      await navigator.clipboard.writeText(value);
+      button.textContent = t("已复制", "Copied");
+    } catch {
+      const selection = window.getSelection();
+      selection.selectAllChildren(field);
+      button.textContent = t("已选中，请手动复制", "Selected · Copy manually");
+    }
+  };
+  return field;
+}
+
+function handoffPanel() {
+  if (exported && exported.record !== saved.pin) exported = null;
+  text("transferTitle", t("接手人没有原案？", "No case folder at the other end?"));
+  text("transferScope", t("完整交接包含全部 " + saved.rows.length + " 笔合成原件和本轮进度。只交给可信的复核人。",
+    "Includes all " + saved.rows.length + " synthetic requests and this round’s record. Share only with a trusted reviewer."));
+  text("bundle", t("下载完整交接", "Download full handoff"));
+  const receipt = clear("transferReceipt");
+  receipt.hidden = !exported;
+  if (!exported) return;
+  const {name, sha, size} = exported;
+  add(receipt, "strong", t("请确认已下载 · ", "Check your downloads · ") + name + " · " + size + " B");
+  add(receipt, "p", t("单独保留交接文件的 SHA-256，通过另一条可信渠道交给复核人。它只核对内容。签发人身份和是否有更新还需另查。",
+    "Pass this SHA-256 separately over a trusted channel. It checks these bytes, not the author or whether a newer copy exists."));
+  copyable(receipt, "code", sha, t("复制交接指纹", "Copy handoff digest")).id = "handoffPin";
+  const prefix = "python -E -S -B -X utf8 -m demo.refund_walk ";
+  const pair = ".local/" + name + " " + sha;
+  add(receipt, "p", t("接收人把文件放进可信源码的 .local 目录。先复算。若下载时改了名字，请相应修改路径。",
+    "Place the file under .local in trusted source. Check it first. Adjust the path if the browser renamed it."));
+  copyable(receipt, "pre", prefix + "desk-check " + pair, t("复制复算命令", "Copy check command"));
+  add(receipt, "p", t("退出码 2 表示文件核对通过，仍需补件或人工复核。退出码 3 表示核对失败，请停手。确认是这一笔后再接手。",
+    "Exit 2 means the files checked out but work remains. Exit 3 means verification failed. Stop there. Confirm the request before reopening."));
+  copyable(receipt, "pre", prefix + "desk --handoff " + pair, t("复制接手命令", "Copy reopen command"));
+}
+
 async function send(command) {
   if (pending || stopped || (unconfirmed && command.op !== "sync")) return;
   pending = true;
+  if (saved && !["stop","sync"].includes(command.op)) {
+    exported = null;
+    handoffPanel();
+  }
   toggle();
   showNotice(null);
   if (saved) {
@@ -341,15 +425,17 @@ async function send(command) {
     let data = await call(command.op === "sync" ? command : {...command, expect:saved.pin});
     const conflict = data === null;
     if (conflict) data = await call({op:"sync"});
+    else if (command.op === "handoff") {
+      await saveHandoff(data);
+      return;
+    }
     if (data.stopped && command.op === "stop") {
       stopped = true;
       showNotice("closed");
       render();
       return;
     }
-    const bytes = new TextEncoder().encode(data.record);
-    const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
-    if (Array.from(hash, b => b.toString(16).padStart(2, "0")).join("") !== data.pin) throw Error("record");
+    await verifyBytes(data.record, data.pin);
     const prev = saved;
     const recovering = unconfirmed;
     doc = JSON.parse(data.record);
@@ -403,12 +489,9 @@ el("form").onsubmit = event => {
 };
 for (const item of ["declined","unavailable"]) el(item).onclick = () => send({op:"deliver", item});
 el("stop").onclick = () => send({op:"stop"});
+el("bundle").onclick = () => send({op:"handoff"});
 el("download").onclick = () => {
   if (pending || unconfirmed || !saved) return;
-  const link = document.createElement("a");
-  link.href = URL.createObjectURL(new Blob([saved.record], {type:"application/json"}));
-  link.download = "refund-" + doc.route.turn + "-" + saved.pin.slice(0,12) + ".json";
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href), 2000);
+  downloadFile(saved.record, "refund-" + doc.route.turn + "-" + saved.pin.slice(0,12) + ".json");
 };
 send({op:"sync"});

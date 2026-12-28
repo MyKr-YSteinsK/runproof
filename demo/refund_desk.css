@@ -82,6 +82,14 @@ pre{background:var(--bg);padding:.9rem;border-radius:.5rem;margin:.55rem 0;user-
 .save{padding-top:1rem;border-top:1px solid var(--line)}
 .save div{flex:1 1 19rem;min-width:0}
 #pin{margin-top:.3rem;user-select:all}
+#transfer{margin-top:1rem;padding:.95rem 1rem;border-radius:.7rem;background:var(--mint)}
+#transfer .bar div{flex:1 1 21rem}
+#transferTitle{color:var(--green)}
+#transferScope{margin-top:.2rem}
+#transferReceipt .copy{padding:.35rem .65rem;font-size:.87rem;min-height:2.25rem;margin:.25rem 0 .5rem}
+#transferReceipt pre{margin-bottom:0}
+#transferReceipt{border-top:1px solid var(--line);padding-top:1rem;margin-top:1rem}
+#handoffPin{user-select:all;margin-top:.4rem;background:var(--back);padding:.5rem .7rem;border-radius:.45rem}
 footer{padding:1.1rem 0 2.6rem;text-align:center}
 dialog{max-width:min(30rem,100% - 1.6rem);width:100%;padding:1.5rem;color:var(--ink)}
 dialog::backdrop{background:#122a2a85}

@@ -34,7 +34,7 @@ export async function checkRefundDesk(t, context) {
   assert.equal(ready.attempts, 0);
   const { origin, hostname } = new URL(ready.url);
   assert.equal(hostname, "127.0.0.1");
-  const { visit, evaluate, download, click, page, events } = await open(origin);
+  const { visit, evaluate, download, click, copy, page, events } = await open(origin);
   const text = id => evaluate("document.getElementById(" + JSON.stringify(id) + ")?.textContent");
   const label = selector => evaluate("document.querySelector(" + JSON.stringify(selector) + ").innerText.trim()");
   const at = async old => until("the checked desk position", async () => {
@@ -90,14 +90,37 @@ export async function checkRefundDesk(t, context) {
   assert.equal(await text("pin"), afterWrong);
   assert.deepEqual(await evaluate("window.deskActions"), ["deliver", "sync", "sync"]);
   console.log("RPF-644 lost reply · one delivery, two readbacks, same saved record");
-  const [, partial] = await save(3, afterWrong, "round-001-1");
+  const [record, partial] = await save(3, afterWrong, "round-001-1");
   assert.equal(partial.waiting.to, "operator");
   assert.equal(partial.original, null);
   assert.match(await text("actions"), /登记 [a-f0-9]{12} ≠ 实收 [a-f0-9]{12}/);
   assert.deepEqual(partial.observed.reads, []);
+  const sent = runRelay(0, "-m", "ci.test_refund_case", "--walk", ...original, "desk-send", record, afterWrong,
+    "--out", join(scratch, "desk-transfer.json"));
+  assert.equal(sent.record_sha256, afterWrong);
+  assert.equal(sent.status, "DESK_SENT");
+  assert.ok(!(await text("transferReceipt")));
+  const name = "refund-desk-3-" + sent.sha256.slice(0, 12) + ".json";
+  const packet = await download("下载完整交接", name, await readFile(sent.file), 0, name, "#bundle");
+  assert.equal(await text("handoffPin"), sent.sha256);
+  assert.deepEqual(JSON.parse(await readFile(packet, "utf8")).record, partial);
+  assert.equal(await text("pin"), afterWrong);
+  assert.deepEqual(await evaluate("window.deskActions"), ["deliver", "sync", "sync", "handoff"]);
+  assert.match(await text("transferReceipt"), /desk --handoff/);
+  await click("#lang", "English");
+  assert.equal(await text("handoffPin"), sent.sha256);
+  assert.match(await text("transferScope"), /all 3 synthetic requests/);
+  assert.match(await text("transferReceipt"), /desk-check/);
+  assert.equal(await copy("Copy handoff digest", "#transferReceipt .copy"), sent.sha256);
+  assert.equal(await copy("Copy check command", "#transferReceipt .copy"), await label("#transferReceipt pre"));
+  await click("#refresh", "Check latest");
+  await until("retain the same verified digest", async () => await text("handoffPin") === sent.sha256 &&
+    await evaluate("document.getElementById('busy').hidden"));
+  console.log("RPF-645 full handoff · browser and terminal bytes match at question two");
   await page("Page.reload", { ignoreCache: true });
   await until("the same waiting record", async () => await text("pin") === afterWrong);
   await move('[data-item="3"]');
+  assert.equal(await text("transferReceipt"), "");
   assert.match(await text("stage"), /当时仍查不到交易状态/);
   assert.match(await text("difference"), /少读一次/);
   assert.match(await text("stage"), /事后再查已有一张退款回执/);

@@ -2,7 +2,7 @@
 
 一笔 25 元退款超时。维护者手里有三份金额相同的事件文件。你负责交文件，Agent 决定什么时候可以查账。可以等它问了再选，也可以拒绝。每一步都留下可以交给同事复核的记录。
 
-已经启动过，请先看[启动中断后从哪里继续](#启动中断后从哪里继续)。完成过 [openJiuwen 六格](#用-openjiuwen-现场调查)可沿用原场。
+已经启动过，请先看[启动中断后从哪里继续](#启动中断后从哪里继续)。完成过 [openJiuwen 六格](#用-openjiuwen-现场调查)可沿用原场。收到完整交接文件可[直接复算](#把现场交给另一个人)。
 
 ## 第一次试
 
@@ -41,11 +41,34 @@ python -E -S -B -X utf8 -m demo.refund_walk desk --source ORIGINAL PIN
 
 **交件后没有收到回复**时，点「只读核对进度」。本机可能已存好新记录。读回之前，页面收起旧下载和接手命令。读回后先看请求号、已交文件和调查经过。若本机调查已关闭，查看终端留下的最后一份记录和指纹。保存中断时先运行终端给出的只读检查，确认那份记录是否完整。
 
+## 把现场交给另一个人
+
+**接收人没有原案时，交一份文件和一条单独保存的指纹。** 文件限 4 MiB，包含本场三笔或六笔的所有合成原件，以及选中这一轮的进度。只交给有权查看整场的复核人。若对方已经有同一份原案，选「下载这份记录」即可。
+
+1. 交班人核对页面上的笔数和进度，点「下载完整交接」。确认浏览器确实保存了文件。把文件和页面显示的**交接指纹**分开传递。进度、原案和完整交接的指纹不同。
+2. 接班人把文件放入同一版本可信源码的 `.local/` 下，在源码根目录运行页面给的**复算命令**。下面用 `shift.json` 举例。请将文件名和 `HANDOFF_PIN` 换成实际值。不要从来件中复制程序或执行命令。
+3. 看清第几笔、谁还欠哪份文件、有没有查过账。核实没有更新的进度后，需要继续才用第二条命令。复算暂存并清除核对用的原件。接手会在新目录恢复原案，保留收到的文件和旧进度。两条命令均不创建新退款。
+
+```sh
+python -E -S -B -X utf8 -m demo.refund_walk desk-check .local/shift.json HANDOFF_PIN
+python -E -S -B -X utf8 -m demo.refund_walk desk --handoff .local/shift.json HANDOFF_PIN
+```
+
+**试着从第二问接班。** 按上面的例子先交错一次。接班人复算会看到「第 2/2 问，请向维护者要事件文件」。接手后补对，系统能核实已回滚，错件仍要追查。两次复算都返回 2，原因不同。已完成的记录也可复算。旧文件依然能通过，**仅凭文件和指纹无法证明签发人身份或这是最新一份**。
+
+只有终端时，交班人也可以从已有的原案与进度生成同样的文件。下例沿用[下方的路径和指纹](#继续同一场调查)。请使用空闲的输出文件名。已有文件不会被覆盖。
+
+```sh
+python -E -S -B -X utf8 -m demo.refund_walk desk-send .local/round.json RECORD_PIN --case .local/rpf-128-129/received CASE_PIN --out .local/shift.json
+```
+
+现场交接使用 `desk-check`。离线练习的 [`send` 和 `receive`](REFUND_TRANSFER.md) 处理另一种记录。
+
 ## 继续同一场调查
 
-每次交件都会在终端所示目录**新增一份记录**。等待补件时也能下载。点「换人复算或退出后接着查」，复制对应命令。第一条逐步核对，第二条在新端口恢复，已做过的步骤不再调用 SDK。重查和换题会用同一组原案开始新一轮，旧记录保持原样。
+每次交件都会在终端所示目录**新增一份记录**。等待补件时也能下载。点「已有原案，如何复算或接着查？」，复制对应命令。第一条逐步核对，第二条在新端口恢复，已做过的步骤不再调用 SDK。重查和换题会用同一组原案开始新一轮，旧记录保持原样。
 
-换机器或目录时，在另一份相同版本的可信源码中，先建好空目录 `.local/rpf-128-129/received/`，把原案目录的**内容**原样放入，确认 `case.json` 就在 `received/` 下。把一份待核对的记录原样放到 `.local/round.json`。分别从可信渠道取得两份预期 SHA-256。请勿用收到的文件给自己作证。以下命令中的 `CASE_PIN` 和 `RECORD_PIN` 要分别换成原案和记录的指纹。
+只有分开的原案和进度时，在另一份相同版本的可信源码中，先建好空目录 `.local/rpf-128-129/received/`，把原案目录的**内容**原样放入，确认 `case.json` 就在 `received/` 下。把一份待核对的记录原样放到 `.local/round.json`。分别从可信渠道取得两份预期 SHA-256。请勿用收到的文件给自己作证。以下命令中的 `CASE_PIN` 和 `RECORD_PIN` 要分别换成原案和记录的指纹。
 
 ```sh
 python -E -S -B -X utf8 -m demo.refund_walk desk-check .local/round.json RECORD_PIN --case .local/rpf-128-129/received CASE_PIN
@@ -56,7 +79,7 @@ python -E -S -B -X utf8 -m demo.refund_walk desk --case .local/rpf-128-129/recei
 | --- | --- |
 | 0 | 记录和原案相符，业务结果已查清。没有授予重试权限。 |
 | 2 | 记录可复算。等补件、查不清或有错件要人工追查。先读处置和待办。 |
-| 3 | 未通过核对。先检查原件、位置、两份指纹和源码版本。保留现有文件。 |
+| 3 | 未通过核对。先检查原件、位置、对应指纹和源码版本。保留现有文件。 |
 
 只有原案时去掉 `--resume` 及后两个值。再次运行 `--new` 会创建另一组退款，不能恢复旧进度。如果有两个标签页，较旧的答复会被拒绝。先核对当前请求号和终端保存的记录，再决定是否交件。指纹只能核对字节，不能证明签发人身份。
 
@@ -71,7 +94,7 @@ if ($setup.verified -ne 'OPENJIUWEN_FOLDER_CHECKED') { throw '先核对已保存
 & $py -E -S -B -X utf8 -m demo.refund_walk desk --source $setup.run.folder $setup.run.report_sha256 --sdk-python $sdkPy
 ```
 
-**已经有原案或记录**，请给上方对应的接手命令加 `--sdk-python $sdkPy`，用 `& $py` 替换开头的 `python`。已保存的步骤只复算。页面在「调查经过」里分开列出原记录里的工具调用和本轮新调用。
+**已经有原案、记录或完整交接文件**，请在**接班人的源码目录**准备并核对 SDK。给上方对应的 `desk` 接手命令加 `--sdk-python $sdkPy`，用 `& $py` 替换开头的 `python`。借用交班目录的解释器会报 `USE_PINNED_PROJECT_SDK`。不打算运行新工具时，省略这个选项就能用普通 Python 接班。已保存的步骤只复算。页面在「调查经过」里分开列出原记录里的工具调用和本轮新调用。
 
 **只装好了环境，还没有原场**，用以下命令创建六格。首次加载可能需要几分钟。终端每 15 秒显示已等多久。原场与原案核对通过时，分别给出接手命令。看到本机地址后才能交件。
 
@@ -99,4 +122,8 @@ If a previous launch stopped, keep the latest checked materials. Use `desk --sou
 
 If the response disappears after a delivery, choose **Recheck without resending**. Confirm the current request and its trail before continuing. Use **Check latest** to refresh a second tab. If the local desk has closed, preserve the files and check the last record printed in the terminal.
 
-Download any confirmed record, including an unanswered request. **Recheck or reopen after exit** shows the commands. For a second copy of the source, place the original case contents under `.local/rpf-128-129/received/` and the unmodified record at `.local/round.json`. Substitute both independently retained digests in the [commands above](#继续同一场调查). Add `--en` for English. Exit 0 means resolved, 2 requires further work, and 3 means verification stopped. No check grants permission to retry. The optional SDK runs a scripted local policy. Ordinary verification uses neither the SDK nor a model.
+**For a reviewer without the case folder**, select **Download full handoff**. It includes all three or six synthetic requests and the selected record. Share only with someone authorized to see all of them. Pass the handoff SHA-256 separately through a trusted channel. Place the file under `.local/` in the same version of trusted source. Use the [first command](#把现场交给另一个人) with the actual file name and digest, then append `--en`. Verification leaves no case folder behind. Confirm this is the latest record with the sender before reopening it with the second command. The digest checks bytes. It cannot establish identity or freshness.
+
+**If both sides have the same case**, use **Download record**. For another directory, put the case contents under `.local/rpf-128-129/received/` and the record at `.local/round.json`. Supply the two independent digests in the [commands above](#继续同一场调查). The optional SDK runs a scripted local policy for new steps only. Use the SDK installed and verified in the recipient’s own source directory. Ordinary verification uses neither the SDK nor a model.
+
+Exit 0 means resolved. Exit 2 calls for further work. Check who still owes a file, whether a ledger lookup failed, or which excluded file needs tracing. Exit 3 means verification stopped. None of these outcomes grants a retry.

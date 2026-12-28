@@ -1,6 +1,5 @@
 """A custodian supplies one registered original at a time. Only the host has file access."""
 from contextlib import nullcontext
-from functools import lru_cache
 from hashlib import sha256
 from pathlib import Path
 import re
@@ -10,7 +9,9 @@ from uuid import uuid4
 
 from community.openjiuwen import refund_ledger as ledger, review_refunds as io
 from demo import prepare_openjiuwen as setup, refund_case, refund_relay_files as files
-from demo import refund_desk_recovery as recovery, refund_desk_server as server, refund_scenarios, verify_refunds
+from demo import refund_desk_handoff as handoff, refund_desk_recovery as recovery, refund_desk_server as server
+from demo import verify_refunds
+from demo.refund_desk_handoff import open_case
 from integrations.openjiuwen import refund_ledger as native
 from integrations.openjiuwen.inquiry import refund_consult as consult, refund_desk as desk
 from integrations.openjiuwen.inquiry.sources import PIN, canonical, digest, need, strict
@@ -26,14 +27,21 @@ def arguments(modes):
     source.add_argument("--source", action=io.Once, nargs=2, metavar=("ORIGINAL", "SHA256"),
                         help="investigate an existing three- or six-cell comparison without new refunds")
     source.add_argument("--case", action=io.Once, nargs=2, metavar=("CASE", "SHA256"))
+    source.add_argument("--handoff", action=io.Once, nargs=2, metavar=("FILE", "SHA256"),
+                        help="reconstruct and continue one verified desk handoff")
     serve.add_argument("--resume", action=io.Once, nargs=2, metavar=("RECORD", "SHA256"))
     serve.add_argument("--sdk-python", action=io.Once, type=Path, help="verified local openJiuwen only")
     serve.add_argument("--out", action=io.Once, type=Path, help="new folder under .local for immutable records")
-    check = modes.add_parser("desk-check", allow_abbrev=False, help="reconstruct all desk steps from the original case")
-    refund_case.display_options(check)
-    check.add_argument("file", metavar="RECORD")
-    check.add_argument("pin", metavar="SHA256")
-    check.add_argument("--case", required=True, action=io.Once, nargs=2, metavar=("CASE", "SHA256"))
+    for name, help_text in (("desk-check", "replay a full handoff or a record with its original case"),
+                            ("desk-send", "save a full handoff including the entire synthetic comparison")):
+        cmd = modes.add_parser(name, allow_abbrev=False, help=help_text)
+        refund_case.display_options(cmd)
+        cmd.add_argument("file", metavar="FILE")
+        cmd.add_argument("pin", metavar="SHA256")
+        cmd.add_argument("--case", required=name == "desk-send", action=io.Once, nargs=2, metavar=("CASE", "SHA256"),
+                         help="required for a small record, omit for a full handoff")
+        if name == "desk-send":
+            cmd.add_argument("--out", action=io.Once, type=Path, help="new JSON file under .local")
 
 
 def load(entry, expected):
@@ -44,23 +52,6 @@ def load(entry, expected):
     doc = strict(raw)
     need(canonical(doc) == raw and doc["case_sha256"] == expected, "RECORD_BINDING")
     return doc
-
-
-def open_case(pair, progress):
-    folder, pin = pair
-    progress["stage"] = "case"
-    before = files.case_files(pair)
-    _, saved, primary, source = refund_case.verified_original(folder, pin, progress)
-
-    def guard():
-        need(files.case_files(pair) == before, "SOURCE_CHANGED")
-
-    @lru_cache(maxsize=6)
-    def at(cell):
-        return refund_scenarios.source_pair(source, cell, primary if cell == saved["cell"] else None)
-
-    guard()
-    return desk.Originals(pin, saved["cells"], source.events, at), saved["turn"], guard
 
 
 def describe(doc):
@@ -127,8 +118,15 @@ class Board:
             self.check()
             return self.snapshot()
         op = data.get("op")
-        accept(op in ("begin", "deliver", "stop"))
+        accept(op in ("begin", "deliver", "stop", "handoff"))
         accept(data.get("expect") == self.pin, "STALE_RECORD")
+        if op == "handoff":
+            accept(set(data) == {"op", "expect"})
+            self.check()
+            verified = desk.verify(self.case, self.doc)
+            raw = canonical(handoff.compose(self.pair, verified, self.check))
+            return {"handoff": raw.decode(), "sha256": sha256(raw).hexdigest(),
+                    "bytes": len(raw), "record_sha256": self.pin}
         if op == "stop":
             accept(set(data) == {"op", "expect"})
             self.stopped = True
@@ -159,20 +157,13 @@ def emit(data, args):
               else "45 分钟后自动关闭，提前结束可按 Ctrl+C。")
         print("Keep the case and digest separately." if args.en else "保留原案和单独的指纹。")
         print(data["case"], data["case_sha256"], sep="\n", flush=True)
-    elif data["status"] == "DESK_CHECKED":
-        print("Recomputed from originals" if args.en else "已从原件逐步复算", " → ".join(data["steps"]))
-        decisions = {"hold": ("交人工处理", "Hold"), "rolled_back": ("已回滚，未入账", "Rolled back"),
-                     "confirmed": ("确认入账", "Credited")}
-        if data["finished"]:
-            print(decisions[data["result"]["decision"]][int(args.en)])
-            if data["controls"][1]["result"]["reason"] == "RETRY_FORBIDDEN":
-                print("Faulty retry proposal blocked." if args.en else "错误示例的重发提议已被拦截。")
-        else:
-            print("Awaiting a file. No decision yet." if args.en else "正在等补件，尚未处置。")
-        if data["review"]:
-            print("Manual review required." if args.en else "须人工复核。")
-        print("No retry. No new SDK run." if args.en else "没有重发退款，本次复算没有运行 SDK。")
-        print(data["record_sha256"])
+    elif data["status"] == "DESK_SENT":
+        print("Full synthetic comparison and selected record. Share only with a trusted reviewer."
+              if args.en else "含整场合成原件与选中的进度，只交给可信的复核人。")
+        print(data["file"])
+        print("Keep this SHA-256 separately." if args.en else "单独保留下方 SHA-256。")
+        print(data["sha256"])
+        print(data["commands"]["verify"], data["commands"]["resume"], sep="\n")
     elif data["status"] == "DESK_ENDED":
         print(data["reason"])
         print("Recheck / reopen" if args.en else "复算 / 重开")
@@ -231,48 +222,76 @@ def serve(board, pages, args, pair, progress):
             return "INTERRUPTED"
 
 
+def recheck(pair, entry, progress, original=None):
+    old = load(entry, pair[1])
+    case, _, guard = open_case(pair, progress)
+    progress["stage"] = "replay"
+    replayed = desk.verify(case, old)
+
+    def checked_record():
+        need(canonical(load(entry, pair[1])) == canonical(replayed), "RECORD_CHANGED")
+        guard()
+        if original:
+            handoff.unchanged(original)
+
+    checked_record()
+    return case, guard, replayed, checked_record
+
+
+def review(args, progress, checkpoints):
+    entry = (args.file, args.pin)
+    if args.case:
+        pair = (files.directory(args.case[0]), args.case[1])
+        _, _, checked, unchanged = recheck(pair, entry, progress)
+        if args.command == "desk-send":
+            progress["stage"] = "save"
+            emit(handoff.send(pair, checked, args.out, unchanged, checkpoints), args)
+            return 0
+    else:
+        checked, _ = handoff.receive(entry, progress, publish=False)
+    result = describe(checked)
+    if not args.case:
+        result["handoff_sha256"] = args.pin
+    if args.json:
+        emit({"status": "DESK_CHECKED", "record_sha256": digest(checked),
+              "case_sha256": checked["case_sha256"], "sdk_calls_this_command": 0, **result}, args)
+    else:
+        recovery.show_record(checked, digest(checked), args.en, not args.case)
+    return 2 if result["review"] else 0
+
+
 def execute(args, progress, checkpoints):
-    check = args.command == "desk-check"
-    resume = (args.file, args.pin) if check else args.resume
-    sdk = getattr(args, "sdk_python", None)
+    if args.command != "desk":
+        return review(args, progress, checkpoints)
+    resume, sdk = args.resume, args.sdk_python
     need(not resume or args.case, "RESUME_NEEDS_CASE")
     if sdk:
         need(sdk == setup.layout(setup.ROOT)["python"], "USE_PINNED_PROJECT_SDK")
-    if not check:
-        pages = server.assets()
-        setup.local(setup.ROOT, ".local").mkdir(exist_ok=True)
-        inputs = [] if args.new else [(args.case or args.source)[0]]
-        folder = files.destination(args.out or setup.ROOT / ".local" / ("refund-desk-" + uuid4().hex), inputs)
-    if args.case:
+    pages = server.assets()
+    setup.local(setup.ROOT, ".local").mkdir(exist_ok=True)
+    inputs = [] if args.new or args.handoff else [(args.case or args.source)[0]]
+    folder = files.destination(args.out or setup.ROOT / ".local" / ("refund-desk-" + uuid4().hex), inputs)
+    attempts = 0
+    if args.handoff:
+        checkpoints.say("正在从交接文件复算原场、原案和进度。", "Rebuilding the comparison, case and record.")
+        received, ready = handoff.receive(args.handoff, progress, publish=True)
+        pair = (ready / "case", received["case_sha256"])
+        resume = (ready / "record.json", digest(received))
+    elif args.case:
         pair = (files.directory(args.case[0]), args.case[1])
-        attempts = 0
     else:
         pair, attempts = prepare(args, progress, checkpoints, sdk)
     need(PIN.fullmatch(pair[1]), "CHECK_DIGEST")
     progress.clear()
     progress.update(stage="record", attempts=attempts)
-    if not check:
-        checkpoints.say("正在核对原案和进度。", "Checking case and progress.")
-    old = load(resume, pair[1]) if resume else None
-    case, turn, guard = open_case(pair, progress)
-    if old:
-        progress["stage"] = "replay"
-        replayed = desk.verify(case, old)
-
-        def checked_record():
-            need(canonical(load(resume, pair[1])) == canonical(replayed), "RECORD_CHANGED")
-            guard()
-
-        checked_record()
-        if check:
-            result = describe(replayed)
-            emit({"status": "DESK_CHECKED", "record_sha256": digest(replayed),
-                  "case_sha256": pair[1], "sdk_calls_this_command": 0, **result}, args)
-            return 2 if result["review"] else 0
+    checkpoints.say("正在核对原案和进度。", "Checking case and progress.")
+    if resume:
+        case, guard, replayed, checked_record = recheck(pair, resume, progress, args.handoff)
         checkpoints.case(pair, checked_record, (Path(resume[0]).absolute(), resume[1]))
     else:
+        case, turn, guard = open_case(pair, progress)
         checkpoints.case(pair, guard)
-    if sdk and args.case:
+    if sdk and (args.case or args.handoff):
         progress["stage"] = "environment"
         refund_case.source.check_sdk(sdk)
     progress["stage"] = "destination"
@@ -286,9 +305,9 @@ def execute(args, progress, checkpoints):
         checkpoints.say("接下来的步骤由本机规则处理。", "New steps will use local rules.")
     with native.session(sdk, folder / "engine") if sdk else nullcontext() as agent:
         board = Board(case, guard, folder, pair, agent, args, attempts, checkpoints)
-        if old:
+        if resume:
             checked_record()
-        board.publish(replayed if old else desk.begin(case, turn, "ticket", agent), new=True, resumed=bool(old))
+        board.publish(replayed if resume else desk.begin(case, turn, "ticket", agent), new=True, resumed=bool(resume))
         progress["stage"] = "open"
         reason = serve(board, pages, args, pair, progress)
         board.check()

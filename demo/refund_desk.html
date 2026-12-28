@@ -65,8 +65,15 @@
       <div class="save">
         <div><strong id="saved"></strong><code id="pin"></code></div>
         <button id="refresh"></button>
-        <button id="download" class="primary"></button>
+        <button id="download"></button>
       </div>
+      <section id="transfer" aria-labelledby="transferTitle">
+        <div class="bar">
+          <div><h3 id="transferTitle"></h3><p id="transferScope" class="small"></p></div>
+          <button id="bundle" class="primary" aria-describedby="transferScope"></button>
+        </div>
+        <div id="transferReceipt" aria-live="polite" hidden></div>
+      </section>
       <details id="more"><summary id="recover"></summary>
         <div id="commands"></div>
       </details>

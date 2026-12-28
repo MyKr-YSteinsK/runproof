@@ -6,6 +6,7 @@
 | --- | --- | --- |
 | 第一次处理一笔超时退款 | [你来交件](../project/REFUND_DESK.md) · [保留现场](../project/REFUND_DESK.md#继续同一场调查) | 运行 `python -E -S -B -X utf8 -m demo.refund_walk desk --new`。打开本机地址，先交第 1 笔再交第 2 笔。已有原案用 `--case`，不要再用 `--new`。 |
 | 已生成三格或六格原场，现场中断或没有收到交件回复 | [按已有材料接手](../project/REFUND_DESK.md#启动中断后从哪里继续) | 原场用 `desk --source`。已经交件时先复算对应的记录。回复不明时点「只读核对进度」，勿重复交件。 |
+| 只有一份完整的现场交接文件 | [换人接班](../project/REFUND_DESK.md#把现场交给另一个人) | 另取交接指纹。先 `desk-check`，再确认是否有更新。需要继续时才用 `desk --handoff`。 |
 | 同名文件，已有独立归档指纹 | [按登记找一份](../project/CLARIFY.md#已有归档登记) · [只有补件单](../../community/openjiuwen/EVIDENCE_REPLY.md#按登记取一份) | 先核对许可和目录，只有一处匹配才读。取对文件后另查业务，退款未决时不重发。 |
 | 同名文件，只能开一份，还能问两句 | [先问再取](../project/CLARIFY.md) · [接收记录](../project/CLARIFY.md#换人复核) | 输入 `!` 就停止，输入 `?` 可换问题。收到可信原案和记录摘要后用 `check`。完整收件仍可能需要人工。 |
 | 两人都说保存了同一份原件 | [先看依据](../project/EVIDENCE_CHOICE.md#两人都说有原件) · [保管人读前拦截](../../community/openjiuwen/EVIDENCE_REPLY.md#两份说明相同先不打开) | `python -E -S -B -X utf8 -m demo.evidence_choice practice --contrast`。选 B，把原件移到 C，再打开重复说明保护。检查读取次数从 1 降到 0。 |

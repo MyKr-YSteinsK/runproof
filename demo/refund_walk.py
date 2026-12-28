@@ -509,7 +509,7 @@ def show(result, args):
 
 def main(argv=None):
     args = arguments().parse_args(argv)
-    if args.command in ("desk", "desk-check"):
+    if args.command in ("desk", "desk-check", "desk-send"):
         return refund_desk.main(args)
     progress = {"stage": "input"}
     try:

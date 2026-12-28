@@ -2,6 +2,12 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 交给另一份源码
+
+[现场交接](../project/REFUND_DESK.md#把现场交给另一个人) · [接住第二问](../project/STAGE_CLOSEOUT.md#一份文件能否接住第二问) · [RPF-645](https://github.com/MyKr-YSteinsK/runproof/issues/534)
+
+本机 `.local/rpf-645/rev-1-20261229/` 中，`quick01/packet.out` 给出交接指纹和命令，`recv01/proved.json` 记下交件前后两份指纹。看 `display02/after-cli.json` 区分等补件、拒交、找不到原件和状态不可查。看 `page02/tab02-result.json` 核对旧页与回复损坏。看 `rotate01/evidence.json` 和同目录每轮的 `turn-*.json`、`verify-*.out` 查接班结果。用 `archive01/accepted.json` 核对受检源码的实际命令，`delivery.json` 关联检出、日志和指纹。材料只含本机合成实验。
+
 ## 接手中断的现场
 
 [找到最后一次核对的材料](../project/REFUND_DESK.md#启动中断后从哪里继续) · [同一笔五个入口](../project/STAGE_CLOSEOUT.md#调查中断后能否原地接班) · [RPF-644](https://github.com/MyKr-YSteinsK/runproof/issues/533)
