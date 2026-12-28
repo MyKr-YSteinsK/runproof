@@ -60,6 +60,22 @@ report, matched = ask_evidence.resolve(scope, notes, catalog, answer, fetch, cho
 
 `catalog` 只含 `session`、`limit`、`fields`、`rows`。`answer(step)` 用 `clarify.reply` 绑定当前问题。外部 `worker` 只能按同一协议提出建议。保管人复算后才调用一次 `fetch(position)`。只有登记与字节都相符才返回 `matched` 原文，其他情况返回 `None`。在同一 Python 进程内运行的回调必须可信。独立程序只能收到公开输入，进程隔离和系统权限由接入方负责。收件人仍按原补件单核对行号和摘要。
 
+## 两份说明相同先不打开
+
+保管人只获准读取一份文件。助手指着 B，但 B 和 C 都写着「提交时的快照」。在可信源码根目录离线运行下面的例子。它模拟保管人和接收方，不联网。
+
+```sh
+python -I -S -B -X utf8 community/openjiuwen/examples/one_read.py --require-unique-description
+```
+
+提议一直是位置 2。先有两份相同说明，`same_claim` 显示 `SKIPPED`，读取 0 份。保管人核实了来源并更正另一份说明后，`distinct_claim` 显示 `MATCH`。保持更正后的说明，换掉文件，`substitution` 显示 `WRONG_FILE`。三次是独立的合成对照。示例完成退出 0。
+
+接入自己的程序时，给[下面的命令](#只读一个候选文件)中 `offer` 和 `pick` **同时**加 `--require-unique-description`。也可以给两个 Python 调用都传 `require_unique=True`。清单指纹包含这项设置，拿旧指纹关掉保护会报 `STALE_OFFER`。更正说明后要重做清单，让选择者重新决定。
+
+- 选中说明重复时，命令退出 2，`reason` 为 `DUPLICATE_DESCRIPTION`。保留原建议 `proposed_position`，实际 `position` 为 0。不打开候选，不生成回件。
+- 只比较所选说明。统一 Unicode 字符形式、大小写和连续空白。措辞不同却含义相同可能漏过。别的两份重名，也不会阻止读取唯一的第三份。合规范围、访问次数、原件核对与交接仍须分别控制。
+- 已有独立归档登记时可[直接查位置](#按登记取一份)。没有可靠线索就[请保管人补充](#先问再取)。第三方给出的说明和模型猜测都不能代替授权。
+
 ## 只读一个候选文件
 
 收到的单只缺一种原件，且本人只获准从候选清单取一份时，可以先看说明再取。用 `python -I -S -B -X utf8 community/openjiuwen/examples/one_read.py` 运行[独立合成例子](examples/one_read.py)。四次从同一起点开始，依次是不取、取错、匹配、保持位置但调换原件。只有第三次补齐。也可[在页面上自己选](../../docs/project/EVIDENCE_CHOICE.md)。
@@ -219,6 +235,8 @@ $checked.status
 `reference` 把开单时的报告指纹、登记指纹和原补件单字节对应起来。接收方从原来件重新生成各批请求，并核对当前仍缺哪些。相同来源、相同内容无法区分重印次数。核对码不是签名，不能证明身份、时效、外部授权或所有材料都曾交到手中。保管人没有完整调查时无法判断另一方刚刚补了什么。发送前应另行确认当前需要。
 
 ## English
+
+Try `python -I -S -B -X utf8 community/openjiuwen/examples/one_read.py --require-unique-description`. The same proposal is held before reading duplicate claims, accepted after clarification and rejected after substitution. Pass `--require-unique-description` to **both** `offer` and `pick` (in Python, `require_unique=True`). The custodian binds this setting to the offer. A duplicate selection returns `DUPLICATE_DESCRIPTION`, exit 2, zero reads and no reply. Reworded claims can still evade this check. Reconfirm the list after a change and verify any selected file against an independent register.
 
 ### Retrieve one registered copy
 

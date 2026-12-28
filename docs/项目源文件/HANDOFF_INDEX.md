@@ -2,6 +2,14 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 近似原件
+
+[RPF-643](https://github.com/MyKr-YSteinsK/runproof/issues/532) · [采集前固定条件](https://github.com/MyKr-YSteinsK/runproof/issues/532#issuecomment-8154432576) · [交接与下载](../project/EVIDENCE_CHOICE.md#两人都说有原件) · [对照结果](../project/STAGE_CLOSEOUT.md#模型能看出区别也会在分不清时猜测)。用 `practice --contrast` 生成的三文件目录可整体复算。内置题库另可只交一份下载和独立指纹。原件相符与取件有依据分别看。
+
+本机 `.local/rpf-643/rev-1-20261228/` 的 `frozen.json`、`verified-meter.json` 分别记录采集前的条件和逐题核账。`paid01` 至 `paid03` 各八次，`answers.json` 对应[随附答卷](../../integrations/openjiuwen/inquiry/offer_contrast_choices.json)。`sdk01/audit-worker.json` 对照了 36 次工具调用，`solo01/passed.json` 核对两端各七个文件。
+
+`grid01/grid.json` 与 48 份分题记录对应中英文各 448 次下载。`focus04` 留下两版解释器的回归，`archive01/accepted.json` 留下提交后从干净目录运行的 17 条命令。查本机索引用 `README.md`，交付与检查见 `delivery.json` 和上方 Issue。原账和本机路径不要交给接收人。
+
 ## 现场交件
 
 [RPF-642](https://github.com/MyKr-YSteinsK/runproof/issues/531) · [接手同一场](../project/REFUND_DESK.md#继续同一场调查) · [全路径核对](../project/REFUND_DESK.md#核对全部交件路径) · [对照结果](../project/STAGE_CLOSEOUT.md#同一笔换交件)。交接原案目录和一份过程记录，两份预期指纹分别核对。切勿交出正在使用的本机网址。

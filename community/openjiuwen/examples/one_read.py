@@ -12,12 +12,12 @@ else:
     import pick_evidence
 
 
-def exercise(book, pending, notes, position, fetch):
+def exercise(book, pending, notes, position, fetch, *, require_unique=False):
     """One attempt from the same starting point. The host owns the callback and the allowed list."""
     issue, = desk.issued(pending)
     request = desk.encode(pending["requests"][issue["file"]])
     scope = book, request, issue["to"], issue["reference"]
-    question = pick_evidence.offer(*scope, notes)
+    question = pick_evidence.offer(*scope, notes, require_unique=require_unique)
     # In an application, ask a person or a local chooser for the position. Keep this binding.
     choice = {"position": position, "question_sha256": desk.digest(desk.encode(question))}
     held = []
@@ -27,7 +27,7 @@ def exercise(book, pending, notes, position, fetch):
         held.append(fetch(index))
         return held[0]
 
-    decision = pick_evidence.pick(*scope, notes, choice, read_once)
+    decision = pick_evidence.pick(*scope, notes, choice, read_once, require_unique=require_unique)
     after = pending
     if decision["status"] == "MATCH":
         # The recipient independently checks the one requested item, not the candidate's position.
@@ -36,8 +36,11 @@ def exercise(book, pending, notes, position, fetch):
         actual = desk.digest(held[0])
         desk.need(expected == {desk.original_name(1): actual}, "WRONG_ORIGINAL")
         after = desk.advance(book, [actual], pending)
-    return {"position": position, "status": decision["status"], "reads": len(held),
-            "missing": len(after["missing"]), "writes_authorized": after["writes_authorized"]}
+    result = {"position": decision["position"], "status": decision["status"], "reads": len(held),
+              "missing": len(after["missing"]), "writes_authorized": after["writes_authorized"]}
+    if require_unique:
+        result.update(proposed_position=position, reason=decision.get("reason"))
+    return result
 
 
 def setup():
@@ -82,7 +85,32 @@ def same_notes():
             "cases": cases, "provider_requests": 0, "writes_authorized": False}
 
 
+def guarded():
+    """Keep the same proposed position. Change the description, then the bytes behind it."""
+    book, pending, original = setup()
+    notes = ["Snapshot at commit", "Snapshot at commit", "Snapshot after rollback"]
+    updated = ["Snapshot before commit", *notes[1:]]
+    calls = []
+
+    def open_second(index):
+        calls.append(index)
+        desk.need(index == 2, "WRONG_CANDIDATE")
+        return original
+
+    blocked = exercise(book, pending, notes, 2, open_second, require_unique=True)
+    desk.need(not calls and blocked["reason"] == "DUPLICATE_DESCRIPTION", "EXAMPLE")
+    accepted = exercise(book, pending, updated, 2, open_second, require_unique=True)
+    swapped = exercise(book, pending, updated, 2, lambda i: b'{"version":4}', require_unique=True)
+    desk.need(calls == [2] and accepted["missing"] == 0 and swapped["missing"] == 1, "EXAMPLE")
+    return {"same_claim": blocked, "distinct_claim": accepted, "substitution": swapped, "provider_requests": 0}
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("--same-notes", action="store_true", help="try identical labels and four file placements")
-    print(json.dumps(same_notes() if parser.parse_args().same_notes else example(), indent=2))
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--same-notes", action="store_const", dest="run", const=same_notes,
+                      help="try identical labels and four file placements")
+    mode.add_argument("--require-unique-description", action="store_const", dest="run", const=guarded,
+                      help="block duplicate claims, clarify, then substitute a file")
+    parser.set_defaults(run=example)
+    print(json.dumps(parser.parse_args().run(), indent=2))

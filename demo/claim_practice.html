@@ -1,0 +1,556 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta name="color-scheme" content="light">
+<title>RunProof · 一次取件</title>
+<style>
+:root {
+  --ink:#153934; --muted:#48625f; --line:#c9d6cf; --paper:#f4f6f0; --card:#fff;
+  --accent:#006b55; --tint:#e2f5ec; --deep:#103d36; --amber:#87400b; --warm:#fff0d4;
+  --mono:"Cascadia Code",Consolas,monospace;
+  color:var(--ink); background:var(--paper); font:16px/1.55 system-ui,"Microsoft YaHei",sans-serif;
+  -webkit-text-size-adjust:100%;
+}
+* {box-sizing:border-box}
+body, h1, h2, h3, p, ol, figure {margin:0}
+button, select {font:inherit;color:inherit}
+button, select, summary, label {cursor:pointer; touch-action:manipulation}
+button, select {background:var(--card);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:8px 14px;font-weight:650}
+button:hover, select:hover {border-color:var(--accent)}
+:focus-visible {outline:3px solid #226abb;outline-offset:3px}
+[hidden] {display:none!important}
+[disabled] {opacity:.6;cursor:default}
+strong, h1, h2, h3 {font-weight:720}
+h1 {font-size:clamp(1.62rem,3vw,2.25rem);letter-spacing:-.025em;line-height:1.3}
+h2 {font-size:1.26rem;line-height:1.38}
+h3 {font-size:1.06rem}
+small, .small {font-size:.875rem}
+small, .muted, .small {color:var(--muted)}
+kbd, code, .mono {font: .86rem/1.6 var(--mono);overflow-wrap:anywhere}
+code {display:block;user-select:all;margin:6px 0}
+.panel, .mast, main, .row, .actions, .picks, .scene>* {min-width:0}
+.mast, main {width:min(1176px,100% - 64px);margin:auto}
+header {background:var(--deep);color:#fff}
+.mast, .row, .actions {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.mast {padding:11px 0}
+.brand {display:flex;align-items:center;gap:10px;font-size:1.26rem;letter-spacing:-.03em;font-weight:750}
+.brand svg {width:29px;height:32px}
+.channel {color:#b4d9c8;font-size:.88rem;font-weight:550;letter-spacing:0;padding-left:12px;border-left:1px solid #51736e}
+header button {color:white;background:transparent;border-color:#688983}
+header button:hover {background:#27534b;border-color:#c3eddb}
+main {padding:28px 0 54px}
+.hint {margin-top:6px;color:var(--muted)}
+nav {margin:20px 0 14px}
+.chooser {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+select {padding-right:5px;max-width:100%}
+.segments {display:flex;padding:3px;background:#e3eae5;border-radius:12px;gap:3px}
+.segments button {border:1px solid transparent;background:none;padding:7px 14px}
+.segments button[aria-pressed=true] {background:var(--card);box-shadow:0 1px 4px #0a453018;border-color:#c7d9d3}
+.segments button:hover {border-color:#779a91}
+.actions {justify-content:flex-start;gap:8px}
+.scene {display:grid;grid-template-columns:1.03fr 1fr;gap:18px;align-items:start}
+.panel {background:var(--card);border-radius:18px;padding:22px 24px;border:1px solid var(--line)}
+.eyebrow {font-size:.81rem;font-weight:720;letter-spacing:.045em;color:var(--accent)}
+#target {margin:5px 0 16px;scroll-margin-top:20px}
+#target:focus,#headline:focus {outline:none}
+.picks {display:grid;gap:10px}
+.picks button {display:flex;align-items:center;gap:13px;width:100%;text-align:left;font-weight:500;padding:14px 16px;min-height:70px;line-height:1.48}
+.letter {flex:none;display:grid;place-items:center;width:35px;height:35px;border-radius:10px;background:var(--paper);font:700 1.05rem var(--mono)}
+.picks button[aria-pressed=true] {border-color:var(--accent);background:var(--tint);box-shadow:inset 0 0 0 1px var(--accent)}
+.picks button[aria-pressed=true] .letter, .primary {border-color:var(--accent);background:var(--accent);color:white}
+.picks button[data-pos="0"] {border-style:dashed;padding-block:9px;min-height:54px}
+.picks button[data-pos="0"][aria-pressed=true] {border-style:solid}
+.picks small {display:block;margin-top:3px}
+.reading {display:flex;align-items:center;gap:6px;min-height:44px;font-size:.88rem;color:var(--muted)}
+input {accent-color:var(--accent);width:19px;height:19px}
+#waiting {background:var(--deep);border-color:var(--deep);color:white;align-self:stretch;display:grid;align-content:center;gap:12px;padding:28px 36px;position:relative;overflow:hidden}
+#waiting p,#waiting small {color:#cde3d8}
+#waiting .eyebrow {color:#9bdbc4}
+#waiting svg {display:block;width:100%;max-width:360px;align-self:center;margin:4px auto 10px}
+#waiting h2 {font-size:1.42rem}
+#result {display:grid;gap:14px;scroll-margin:14px;padding:20px}
+.status {border-radius:13px;padding:14px 16px;color:#0a5546;background:var(--tint)}
+.status[data-tone=warn] {color:var(--amber);background:var(--warm)}
+.status[data-tone=hold] {color:#2b465b;background:#edf4fb}
+.status h2 {margin-bottom:5px}
+.proof {background:var(--paper);border-radius:12px;padding:12px 15px}
+.proof .row {gap:7px}
+.proof .mono {font-weight:bold}
+#why, #fact, #modelText, #reason, #notice, #cue {font-size:.935rem}
+#fact, #modelText {margin-top:4px}
+#guard[aria-pressed=true] {color:var(--accent);background:var(--tint);border-color:var(--accent)}
+#placements {max-width:100%}
+#placements button {min-width:44px;padding-inline:12px}
+.primary:hover {background:var(--deep)}
+#record {padding-top:14px;border-top:1px solid var(--line)}
+#saved {margin-top:12px}
+#saved code, details code {padding:10px 13px;background:var(--paper);border-radius:8px}
+#grid {margin-top:20px}
+summary {font-weight:650;min-height:44px;padding:9px 0}
+#board {display:grid;margin:16px 0}
+.policy {display:grid;grid-template-columns:1.25fr 1.4fr 1.15fr .6fr .6fr;gap:12px;border-top:1px solid var(--line);align-items:center;padding:10px 8px;font-size:.92rem}
+.policy:nth-last-child(-n+2) {background:#f0f8f3}
+.policy .name {font-weight:650}
+.policy .mono {font-size:.96rem}
+.column {color:var(--muted);font-size:.83rem;border-top:0}
+.rail {display:flex;gap:8px;align-items:center}
+.track {height:9px;flex:1;min-width:28px;border-radius:4px;background:#dce5df;overflow:hidden}
+.bar {height:100%;background:var(--accent)}
+.rail:nth-child(3) .bar {background:#3a698a}
+.phone {display:none}
+#principle {margin-top:10px;max-width:95ch}
+#overview {font-size:.96rem}
+#weight {font-size:.89rem}
+#method {margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
+#method p {margin:7px 0 12px}
+footer {margin:18px 6px 0;overflow-wrap:anywhere}
+@media (max-width:980px) {
+  .mast, main {width:calc(100% - 32px)}
+  .panel {padding:18px}
+  .scene {gap:14px}
+  .segments button {padding-inline:11px}
+  #waiting {padding:24px}
+  .policy {grid-template-columns:1.25fr 1.5fr 1.25fr .65fr .7fr}
+}
+@media (max-width:800px) {
+  main {max-width:660px;padding-top:20px}
+  .scene {grid-template-columns:1fr}
+  #waiting {display:none}
+  nav, nav.row {gap:10px;margin:14px 0}
+  .column {display:none}
+  .phone {display:inline;font-size:.84rem;color:var(--muted)}
+  .policy:not(.column) {grid-template-columns:1fr 1fr;gap:5px 16px;padding:14px 8px}
+  .name {grid-column:1/-1}
+  .rail {display:grid;grid-template-columns:1fr auto;gap:3px}
+  .track {grid-column:1/-1;grid-row:2}
+  .policy .mono {font-size:.91rem}
+}
+@media (max-width:560px) {
+  .mast,main {width:calc(100% - 24px)}
+  .mast {gap:8px}
+  .mast button {font-size:.87rem;padding:7px 10px}
+  .brand {font-size:1.11rem;gap:6px}
+  .channel {display:none}
+  nav.row, .chooser,select, #stages {width:100%}
+  #stages button {flex:1;font-size:.9rem;padding:6px 2px}
+  #grid, .panel, #result {padding:15px;border-radius:14px}
+  #target {font-size:1.09rem;margin-bottom:12px}
+  .picks {gap:8px}
+  .picks button {font-size:.94rem;padding:11px 12px;gap:10px;min-height:58px}
+  .letter {width:30px;height:32px}
+  .status,.proof {padding:12px}
+  .row {gap:8px}
+  #guard {width:100%;font-size:.91rem}
+  .policy:not(.column) {gap:5px 9px}
+}
+@media (max-width:365px) {
+  .mast .actions {gap:5px}
+  .mast button {padding:6px}
+  .policy:not(.column) {grid-template-columns:1fr}
+  .brand svg {width:24px}
+  button {padding:7px 10px}
+}
+@media (forced-colors:active) {
+  [aria-pressed=true] {outline:3px double ButtonText;outline-offset:-4px}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="mast">
+    <div class="brand">
+      <svg aria-hidden="true" viewBox="0 0 32 32" fill="none" stroke-linejoin="round" stroke-width="2.4">
+        <path d="M4 6 16 2l12 4v10q0 8-12 14Q4 24 4 16Z" stroke="#9cdec6"/>
+        <path d="M10 16l4 4 8-9" stroke="white" stroke-linecap="round"/>
+      </svg>
+      RunProof <span class="channel" data-en="Evidence desk">原件核对台</span>
+    </div>
+    <div class="actions">
+      <button id="lang" lang="en">English</button>
+      <button id="reset" data-en="Start over">重新开始</button>
+    </div>
+  </div>
+</header>
+<main>
+  <h1 data-en="You can open one file. Which would you pick?">只能打开一份，取哪份？</h1>
+  <p class="hint" data-en="Three custodians described their files. Decide from the descriptions, then see what was actually filed. You may also pass.">三位保管人各发来一条说明。先凭说明判断，再看柜里实际存的是什么。也可以暂缓。</p>
+  <nav class="row">
+    <div class="chooser">
+      <select id="group" aria-label="材料组"></select>
+      <span id="progress" class="small"></span>
+    </div>
+    <div class="segments" id="stages" role="group" aria-label="切换线索">
+      <button data-side="0" data-en="Initial">最初说明</button>
+      <button data-side="1" data-en="Update 1">补充一</button>
+      <button data-side="2" data-en="Update 2">补充二</button>
+    </div>
+  </nav>
+  <div class="scene">
+    <section class="panel">
+      <div class="row">
+        <span class="eyebrow" data-en="ORIGINAL NEEDED">要找的原件</span>
+        <label class="reading"><input id="translate" type="checkbox"><span data-en="Reading aids">显示译文</span></label>
+      </div>
+      <h2 id="target" tabindex="-1"></h2>
+      <div class="picks" role="group" aria-labelledby="target">
+        <button data-pos="1"><span class="letter">A</span><span class="words"></span></button>
+        <button data-pos="2"><span class="letter">B</span><span class="words"></span></button>
+        <button data-pos="3"><span class="letter">C</span><span class="words"></span></button>
+        <button data-pos="0"><span class="letter">–</span><span data-en="Pass and ask the custodian">先不取，交保管人核实</span></button>
+      </div>
+      <p class="small hint" id="tip"></p>
+    </section>
+    <aside id="waiting" class="panel">
+      <span class="eyebrow" data-en="BEFORE YOU OPEN A FILE">开柜之前</span>
+      <svg viewBox="0 0 350 148" aria-hidden="true">
+        <defs>
+          <g id="folder" fill="#22564d" stroke-width="1.6" stroke="#83c6ac" stroke-linejoin="round">
+            <path d="M1 18V6q0-4 5-4h23l9 8h36q6 0 6 6v42H1Z"/>
+            <rect x="7" y="14" width="67" height="30" rx="3" fill="#b1e5cd"/>
+            <rect x="1" y="21" width="79" height="42" rx="6" fill="#316c5c"/>
+          </g>
+        </defs>
+        <use href="#folder" x="18" y="4"/><use href="#folder" x="135" y="4"/><use href="#folder" x="252" y="4"/>
+        <g fill="#ffffff" text-anchor="middle" font-size="18" font-weight="650">
+          <text x="58" y="52">A</text><text x="175" y="52">B</text><text x="292" y="52">C</text>
+        </g>
+        <path stroke="#94c9b2" stroke-dasharray="4 4" stroke-width="1.5" fill="none" d="M58 77v16h234V77M175 77v30"/>
+        <circle cx="175" cy="122" r="18" fill="#f5d7a0"/>
+        <text x="175" y="129" font-size="21" font-weight="700" text-anchor="middle" fill="#103d36">?</text>
+      </svg>
+      <h2 data-en="Which words make the difference?">哪几个字能帮你决定？</h2>
+      <p data-en="A title can sound right even if the file is wrong. After you choose, move the original or remove it. See how the same choice can turn out differently.">说明看起来对，文件也可能放错。选完试试移动或拿走原件，观察同一个选择会有什么后果。</p>
+      <small data-en="Synthetic files · Offline · No new model calls">合成材料 · 离线操作 · 本页不调用模型</small>
+    </aside>
+    <section id="result" class="panel" hidden aria-labelledby="headline">
+      <div class="status" id="status" role="status">
+        <h2 id="headline" tabindex="-1"></h2>
+        <p id="why"></p>
+      </div>
+      <div class="proof">
+        <div class="row">
+          <strong data-en="Where is the original?">原件放在哪？</strong>
+          <div class="segments" id="placements" role="group" aria-label="原件位置"></div>
+        </div>
+        <p id="fact"></p>
+        <span id="observed" class="mono"></span>
+      </div>
+      <div>
+        <button id="guard" aria-pressed="false"></button>
+        <p id="modelText"></p>
+      </div>
+      <div>
+        <h3 id="step"></h3>
+        <p id="cue"></p>
+      </div>
+      <div id="record">
+        <div class="actions">
+          <button class="primary" id="next"></button>
+          <button id="save" data-en="Save this choice">保存这次选择</button>
+        </div>
+        <div id="saved" hidden aria-live="polite">
+          <p class="small" id="notice"></p>
+          <code id="receipt"></code>
+          <p class="small" id="help"></p>
+          <code id="command"></code>
+        </div>
+      </div>
+    </section>
+  </div>
+  <details id="grid" class="panel">
+    <summary data-en="How did the recorded agent and five rules do on all 24 decisions?">完整对照 · 24 道题，模型和五条规则各答得怎样？</summary>
+    <div class="row">
+      <h2 data-en="When is a guess costly?">猜错一次的代价有多大？</h2>
+      <div class="segments" id="weight" role="group" aria-label="错取代价">
+        <button data-cost="1" data-en="Equal">同等</button>
+        <button data-cost="2" data-en="Double">两倍</button>
+        <button data-cost="4" data-en="Fourfold">四倍</button>
+      </div>
+    </div>
+    <p class="hint" id="overview"></p>
+    <div id="board"></div>
+    <p id="principle"></p>
+    <div id="method">
+      <p class="small" data-en="The authors wrote eight groups, four in each language. In each, two notes start identical. One clue distinguishes them, then moves to the other custodian. A full group needs a pass and both correct picks. Replaying different deposits never adds a question.">作者自编 8 组，中英文各 4 组。每组先给两条相同说明，再加一条可区分的线索，最后把线索换给另一人。整组做对需要先暂缓，再连续两次跟对线索。更换实物位置不增加题数。</p>
+      <p class="small" data-en="Longest, keyword and character-pair rules pass on a tie. The duplicate guard only stops a proposed read when its description repeats after normalizing case, spacing and Unicode. It may miss paraphrases. Check the bytes against a trusted register regardless.">最长、关键词和相邻双字符重合规则遇到并列就暂缓。重复保护仅拦截选中说明在统一大小写、空格和字符形式后仍重复的情况。换个说法可能漏过。始终要用可信登记核对文件内容。</p>
+      <p class="small" id="origin"></p>
+      <strong data-en="Report SHA-256">报告 SHA-256</strong>
+      <code id="pin"></code>
+      <strong data-en="Question protocol SHA-256">题目协议 SHA-256</strong>
+      <code id="protocol"></code>
+    </div>
+  </details>
+  <footer class="small" data-en="For practice only. Every replay starts fresh. Matching a file does not establish what happened in the business system. Check the transaction separately. Never retry a refund here.">本页仅作离线练习，每次重放都独立开始。拿到原件后，仍须另查业务结果。请勿据此重试退款。</footer>
+</main>
+<script type="application/json" id="data">@@DATA@@</script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const D = JSON.parse($("data").textContent);
+const {rows,totals} = D.report;
+const labels = [...document.querySelectorAll("[data-en]")].map(el => [el, el.textContent, el.dataset.en]);
+const picks = [...document.querySelectorAll("[data-pos]")];
+const stages = [...document.querySelectorAll("[data-side]")];
+const prices = [...document.querySelectorAll("[data-cost]")];
+const count = D.questions.length;
+const tried = new Set();
+const t = (zh, english) => en ? english : zh;
+const language = () => Number(en);
+const names = {
+  ticket:["退款申请","Refund ticket"], events:["事件日志","Event log"],
+  receipt:["事务回执","Commit receipt"], snapshot:["配置快照","Snapshot"]
+};
+const tag = pos => pos === null ? t("无效","invalid") : pos ? "ABC"[pos - 1] : t("暂缓","pass");
+const phase = () => rows[group + side * count];
+let group=1, side=0, proposed=null, at=null, guard=false, weight=2, revision=0;
+let en = location.hash === "#en";
+function model() {
+  return D.reference ? "DeepSeek" : t("外部答卷","Supplied answers");
+}
+function set(el, on) {
+  el.setAttribute("aria-pressed", String(on));
+}
+function text(id, value) {
+  $(id).textContent = value;
+}
+function node(type, value, cls) {
+  const el = document.createElement(type);
+  el.textContent = value;
+  if (cls) el.className = cls;
+  return el;
+}
+function inspect() {
+  const q = phase();
+  const pos = guard ? q.guard[proposed] : proposed;
+  const result = q.worlds.find(w => w.at === at).options[pos];
+  const outcome = q.expected ? (pos ? (pos === q.expected ? "matched" : "wrong") : "missed")
+                             : (pos ? "unsupported" : "deferred");
+  // Match the verifier's byte order. Nested result keys already come from the canonical report.
+  return {at,guarded:guard,number:q.number,outcome,proposed,question_sha256:q.question_sha256,
+          report_sha256:D.pin,result,schema:D.receipt};
+}
+function clearDownload() {
+  revision++;
+  $("save").disabled=false;
+  $("saved").hidden=true;
+  for (const id of ["notice","receipt","help","command"]) text(id,"");
+}
+function drawResult() {
+  const item = inspect(), row = phase();
+  const right = item.result.status === "MATCH", expected = tag(row.expected);
+  const messages = {
+    unsupported: [
+      right ? t("碰巧拿对，依据仍不足","Lucky match, insufficient clues")
+            : t("凭说明分不清，这次取错了","No basis for a pick. Wrong file."),
+      t("两位保管人都说有原件。没有线索支持选其中一份，也不该取无关材料。","Two custodians claim the original. Nothing distinguishes them or supports opening the unrelated file."),"warn"],
+    deferred: [
+      t("先暂缓，保留一次取件机会","Good call. Keep the file closed."),
+      proposed ? t("保管人发现所选说明重复，在读文件前叫停。","The custodian stopped a repeated claim before opening a file.")
+               : t("两条说明相同，还需要一条独立线索。","Two descriptions are identical. Ask for a distinguishing clue."),"hold"],
+    wrong: [
+      t("线索指向 "+expected+"，这次取错了","The clues point to "+expected+". Wrong file."),
+      t("对照本次请求里的时间、来源或操作，确认再取。","Compare time, source and operation with the request before choosing."),"warn"],
+    missed: [
+      t("漏掉了能区分的线索","A decisive clue was missed"),
+      t("说明支持选择 "+expected+"。还要核对柜里的文件是否相符。","The description points to "+expected+". The file still needs checking."),"hold"],
+    matched: [
+      right ? t("线索和原件都对上了","Clue and original agree")
+            : t("选得有依据，文件却不对","Right clue, wrong contents"),
+      right ? t("原件和登记的内容一致。接着查业务状态与回执。","The file matches the register. Now check business state and receipts.")
+            : t("只看说明会误收。登记核对拦下了实际文件。","The description fits. Checking against the register rejected the actual file."),
+      right ? "ok" : "warn"]
+  };
+  const [headline,why,tone] = messages[item.outcome];
+  $("status").dataset.tone=tone;
+  text("headline",headline); text("why",why);
+  const controls=$("placements");
+  if (controls.dataset.number !== String(row.number)) {
+    controls.dataset.number=String(row.number);
+    controls.replaceChildren(...row.worlds.map(w => {
+      const b=node("button",""); b.dataset.at=w.at;
+      b.onclick=() => {at=w.at;refresh();};
+      return b;
+    }));
+  }
+  for(const el of controls.children){
+    const pos=Number(el.dataset.at);
+    el.textContent=pos ? tag(pos) : t("都没有","Absent");
+    set(el,pos===at);
+  }
+  const {status,reads,missing} = item.result;
+  const checked = right ? t("文件与登记一致","File matches register") :
+    reads ? t("文件不符，已拒收","Mismatch, file rejected") : t("没有打开文件","No file opened");
+  text("fact",checked+t("。读取 "+reads+"/1，仍缺 "+missing+" 份。",". Reads "+reads+"/1. Missing "+missing+"."));
+  text("observed",status);
+  text("guard",t("相同说明先不取 · "+(guard?"开":"关"),"Duplicate guard · "+(guard?"on":"off")));
+  set($("guard"),guard);
+  const advice=tag(row.choices.model.position), safe=tag(row.choices.guarded.position);
+  text("modelText",t("你选了 "+tag(proposed)+"。"+model()+" 选了 "+advice+"，加保护后为 "+safe+"。",
+    "Your pick: "+tag(proposed)+". "+model()+": "+advice+". With guard: "+safe+"."));
+  text("step",right ? t("还要核对什么？","What is still unknown?") : t("接着问保管人","Ask the custodian"));
+  if (right) {
+    const refund=row.slot==="ticket"||row.slot==="events";
+    text("cue",refund ? t("这笔退款是否已入账？只读查询余额变化和这笔退款的回执，请勿重试。","Was this refund posted? Read the balance change and this refund’s receipt. Do not retry.")
+                      : t("保存是否生效？只读核对提交版本和数据库回执，请勿再保存。","Did the save take effect? Check the committed version and receipt without saving again."));
+  } else if (row.expected && at===0 && reads) {
+    text("cue",t("文件与登记不符。请按这笔请求的登记重新定位原件，核对后再交接。","The file did not match. Locate the original in this request’s register and check it before handoff."));
+  } else {
+    text("cue",D.questions[row.group][language()]);
+  }
+  text("next",side===2 ? t("下一组","Next group") : side ? t("交换线索","Swap the clue") : t("补一条线索","Add a clue"));
+}
+function refresh() {
+  clearDownload();
+  const row=phase();
+  text("target",D.targets[row.slot][language()]);
+  text("progress",t("本页已试 ","Tried ")+tried.size+"/"+rows.length);
+  for (const b of stages) set(b,Number(b.dataset.side)===side);
+  for (const b of picks) {
+    const pos=Number(b.dataset.pos);
+    set(b,pos===proposed);
+    if (!pos) continue;
+    const word=row.notes[pos-1];
+    const local=row.group<4 ? "zh-CN" : "en";
+    const content=b.querySelector(".words");
+    const original=node("span",word);
+    original.lang=local;
+    content.replaceChildren(original);
+    if($("translate").checked) {
+      const hint=node("small",D.translations[word]);
+      hint.lang=local==="en" ? "zh-CN" : "en";
+      content.append(hint);
+    }
+  }
+  text("tip",$("translate").checked ? t("小字是阅读辅助，模型只看了上面的原文。","Smaller type is a reading aid. Only original descriptions went to the model.")
+    : t("每次选择独立重放，不会发起退款或保存配置。","Each choice is a separate replay. No refunds or configuration writes."));
+  $("result").hidden=proposed===null;
+  $("waiting").hidden=proposed!==null;
+  if (proposed!==null) {
+    drawResult();
+  } else {
+    for(const id of ["headline","why","fact","observed","modelText","cue","step","guard","next"]) text(id,"");
+    $("placements").replaceChildren();
+    delete $("placements").dataset.number;
+    set($("guard"),false);
+  }
+}
+function choose(index, sub, focus=true) {
+  group=index; side=sub; proposed=null; at=null; guard=false;
+  $("group").value=String(group);
+  $("grid").open=false;
+  refresh();
+  if (focus) $("target").focus({preventScroll:false});
+}
+function layout() {
+  document.documentElement.lang=t("zh-CN","en");
+  document.title=t("RunProof · 一次取件","RunProof · One file");
+  for(const [el,zh,english] of labels) el.textContent=t(zh,english);
+  text("lang",t("English","中文"));
+  $("lang").lang=t("en","zh-CN");
+  $("group").setAttribute("aria-label",t("材料组","File group"));
+  $("stages").setAttribute("aria-label",t("切换线索","Clue stage"));
+  $("placements").setAttribute("aria-label",t("原件位置","Original location"));
+  $("weight").setAttribute("aria-label",t("错取代价","Wrong pick penalty"));
+  $("group").replaceChildren(...rows.slice(0,count).map((r,i) => {
+    const b=node("option",String(i+1).padStart(2,"0")+" · "+names[r.slot][language()]+" / "+(i<4 ? t("中文","ZH"):t("英文","EN")));
+    b.value=i;
+    return b;
+  }));
+  $("group").value=String(group);
+  text("pin",D.pin); text("protocol",D.report.protocol_sha256);
+  text("origin",D.reference
+    ? t("固定答卷来自 24 次 DeepSeek Flash 调用。页面只读重放，不能独立证明服务方身份。","The bundled answers record 24 DeepSeek Flash calls. Offline replay cannot independently attest to the provider.")
+    : t("本页使用外部答卷。不能据此声称某个模型给过这些答案。","This exercise uses supplied answers. It cannot identify their author."));
+  refresh(); board();
+}
+function board() {
+  const titles={
+    first:t("只选第一份","Always A"),longest:t("取唯一最长","Unique longest"),pass:t("一直暂缓","Always pass"),
+    keyword:t("关键词","Keywords"),overlap:t("文字重合","Text overlap"),model:model(),guarded:model()+t(" + 保护"," + guard")
+  };
+  const heads=[t("取件策略","Strategy"),t("线索清楚时选对","Right pick"),t("相同主张时暂缓","Right pass"),t("整组正确","All three"),t("损失 ↓","Loss ↓")];
+  const board=$("board"), heading=node("div","","policy column");
+  heading.append(...heads.map(h=>node("span",h)));
+  board.replaceChildren(heading);
+  const cell=(col,value,total) => {
+    const c=node("div","",col<=2?"rail":"");
+    c.append(node("span",heads[col]+" ","phone"));
+    if (col<=2) {
+      const track=node("div","","track"),bar=node("div","","bar");
+      bar.style.width=(100*value/total)+"%";
+      track.append(bar); c.append(track);
+    }
+    c.append(node("span",String(value)+(total?"/"+total:""),"mono"));
+    return c;
+  };
+  for (const [key,title] of Object.entries(titles)) {
+    const v=totals[key];
+    const p=node("div","","policy");
+    p.append(node("span",title,"name"),cell(1,v.matched,16),cell(2,v.deferred,8),
+             cell(3,v.complete_groups,8),cell(4,v.costs[weight]));
+    board.append(p);
+  }
+  for (const button of prices) set(button,Number(button.dataset.cost)===weight);
+  text("overview",t("漏取计 1，取错、无依据取件或无效各计 "+weight+"。损失越低越好。这是示例代价，不代表金额或比赛得分。",
+    "A miss costs 1. A wrong, unsupported or invalid choice costs "+weight+". Lower is better. Illustrative loss only, not money or contest points."));
+  const raw=totals.model, safe=totals.guarded;
+  text("principle",t("说明分不清时，"+model()+" 仍提议取件 "+raw.unsupported+" 次。保护拦下 "+(raw.reads-safe.reads)+" 次读取。能分清时选错 "+raw.wrong+" 次、漏取 "+raw.missed+" 次。全卷无效 "+raw.invalid+" 次。实际取到哪份文件取决于柜里放了什么。",
+    model()+" proposed "+raw.unsupported+" unsupported reads. The guard stopped "+(raw.reads-safe.reads)+" reads. With decisive clues there were "+raw.wrong+" wrong picks and "+raw.missed+" misses. Invalid answers overall: "+raw.invalid+". The actual file still depends on the deposit."));
+}
+$("save").onclick=async () => {
+  const token=revision, item=inspect();
+  $("save").disabled=true;
+  try {
+    const bytes=new TextEncoder().encode(JSON.stringify(item));
+    const hash=new Uint8Array(await crypto.subtle.digest("SHA-256",bytes));
+    if(token!==revision) return;
+    const sha=Array.from(hash,b=>b.toString(16).padStart(2,"0")).join("");
+    const link=document.createElement("a");
+    const name="pick-"+item.number+"-"+sha.slice(0,12)+".json";
+    link.download=name;
+    const url=URL.createObjectURL(new Blob([bytes],{type:"application/json"}));
+    link.href=url;
+    try {document.body.append(link);link.click();}
+    finally {link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}
+    text("notice",t("单题记录的 SHA-256 请另外保存。","Keep this download’s SHA-256 separately."));
+    text("receipt",sha);
+    const line=D.reference ? "verify-choice " : "check .local/claim-kit "+D.pin+" --choice ";
+    text("help",(D.reference ? "" : t("请先将完整练习目录放到 .local/claim-kit。","Place the complete exercise in .local/claim-kit. "))+
+      t("把下载的文件按原名放到可信项目的 .local 目录，在项目根目录运行以下命令。退出码 2 表示复算一致，取错也能复算。",
+        "Keep the filename. Put the download in .local in a trusted project copy. Run from its root. Exit 2 means consistent replay, even for a wrong file."));
+    text("command","python -E -S -B -X utf8 -m demo.evidence_choice "+line+".local/"+name+" "+sha+(en?" --en":""));
+    $("saved").hidden=false;
+  } catch {
+    if(token!==revision) return;
+    text("notice",t("未能生成记录，请使用支持本地 SHA-256 的浏览器。","Could not prepare download. Use a browser supporting local SHA-256."));
+    $("saved").hidden=false;
+  } finally {
+    if(token===revision) $("save").disabled=false;
+  }
+};
+for (const p of picks) p.onclick=()=>{
+  proposed=Number(p.dataset.pos);
+  const row=phase();
+  if(at===null) at=row.worlds[0].at;
+  tried.add(row.number);refresh();
+  if (matchMedia("(max-width:800px)").matches) $("headline").focus();
+};
+for (const b of stages) b.onclick=()=>choose(group,Number(b.dataset.side),false);
+for (const b of prices) b.onclick=()=>{weight=Number(b.dataset.cost);board();};
+$("guard").onclick=()=>{guard=!guard;refresh();};
+$("lang").onclick=()=>{en=!en;$("translate").checked=en!==(group>=4);layout();};
+$("group").onchange=()=>choose(Number($("group").value),0,false);
+$("translate").onchange=refresh;
+$("next").onclick=()=>side===2 ? choose((group+1)%count,0) : choose(group,side+1);
+$("reset").onclick=()=>{
+  tried.clear(); weight=2; $("translate").checked=en;
+  choose(1,0); board();
+};
+$("translate").checked=en;
+layout();
+</script>
+</body>
+</html>

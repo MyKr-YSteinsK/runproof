@@ -4,10 +4,10 @@ from pathlib import Path
 from uuid import uuid4
 
 from community.openjiuwen import refund_ledger as ledger, review_refunds as io
-from demo import prepare_openjiuwen as setup, refund_relay_files as files, refund_trial
+from demo import claim_practice, prepare_openjiuwen as setup, refund_relay_files as files, refund_trial
 from demo.offer_translations import by_note
 from integrations.openjiuwen import refund_ledger as native
-from integrations.openjiuwen.inquiry import offer_cases, offer_policy, offer_study
+from integrations.openjiuwen.inquiry import offer_cases, offer_policy, offer_replay, offer_study
 from integrations.openjiuwen.inquiry.sources import PIN, canonical, digest, fields, need, read_bytes
 
 REFERENCE = "9de5e88ca5bb4e0d37044de446d3eb46672c4301934e573e1ac6f6f3ad160179"
@@ -22,11 +22,11 @@ def destination(path):
     return files.destination(path or files.ROOT / ".local" / ("choices-" + uuid4().hex), [])
 
 
-def record(pair):
+def record(pair, *, contrast=False):
     if pair is None:
-        archive = Path(offer_cases.__file__).with_name("offer_choices.json")
-        raw = read_bytes(archive, LIMIT)
-        expected = REFERENCE
+        name = "offer_contrast_choices.json" if contrast else "offer_choices.json"
+        raw = read_bytes(Path(offer_cases.__file__).with_name(name), LIMIT)
+        expected = offer_replay.REFERENCE if contrast else REFERENCE
     else:
         path, expected = pair
         raw = files.read(path, LIMIT)
@@ -104,6 +104,8 @@ def verify(folder, contents, *, legacy_report=None):
 
 def check_choice(raw, report):
     item = refund_trial.read_json(raw)
+    if report["schema"] == offer_replay.SCHEMA:
+        return {**offer_replay.check(item, report), "choice_sha256": ledger.digest(raw)}
     fixed = item.get("schema") == "runproof-evidence-menu-receipt/v1"
     extra = ("question_sha256",) if fixed else ()
     fields(item, "schema", "report_sha256", "number", "position", "replaced", "status", *extra)
@@ -155,50 +157,61 @@ def run(args, progress):
         target = files.directory(args.folder)
         raw, expected = received(target, args.pin, progress)
         pair = target / "answers.json", expected["record_sha256"]
+        contrast = expected["schema"] == offer_replay.SCHEMA
     elif receipt_only:
         pair, target = None, None
+        contrast = refund_trial.read_json(selection)["schema"] == offer_replay.RECEIPT
     else:
         pair, target = args.record, destination(args.out)
-    saved = record(pair)
+        contrast = args.contrast
+    saved = record(pair, contrast=contrast)
     menu = None
     with ledger.verified_batch(fresh=args.fresh_tools):
         with worker(args.sdk_python if args.command == "practice" else None, target, progress) as dispatch:
-            report = offer_study.evaluate(saved, dispatch=dispatch)
-            if checking:
-                fixed = expected["schema"] == "runproof-evidence-choice-study/v2"
-            elif receipt_only:
-                fixed = refund_trial.read_json(selection)["report_sha256"] != digest(report)
+            if contrast:
+                report = offer_replay.evaluate(saved, dispatch=dispatch)
             else:
-                fixed = pair is None
-            if fixed:
-                menu = menu_record(saved, target if checking else None)
-                report = offer_study.extend(report, menu, dispatch=dispatch)
+                report = offer_study.evaluate(saved, dispatch=dispatch)
+                if checking:
+                    fixed = expected["schema"] == "runproof-evidence-choice-study/v2"
+                elif receipt_only:
+                    fixed = refund_trial.read_json(selection)["report_sha256"] != digest(report)
+                else:
+                    fixed = pair is None
+                if fixed:
+                    menu = menu_record(saved, target if checking else None)
+                    report = offer_study.extend(report, menu, dispatch=dispatch)
         if checking:
             need(canonical(report) == raw, "STUDY_MISMATCH")
         selected = check_choice(selection, report) if selection is not None else None
     if selection is not None:
         need(files.read(args.choice[0], 2048) == selection, "CHOICE_CHANGED")
-    result = {"report_sha256": digest(report), "reference_record": report["record_sha256"] == REFERENCE,
+    reference = offer_replay.REFERENCE if contrast else REFERENCE
+    result = {"report_sha256": digest(report), "reference_record": report["record_sha256"] == reference,
               "totals": report["totals"], "choice": selected, "recorded_requests": report["recorded_requests"],
               "refund_attempts": 0}
+    if contrast:
+        result["contrast"] = True
+        result["protocol_sha256"] = report["protocol_sha256"]
     if menu is not None:
         control = report["same_menu"]
         result["same_menu"] = {k: control[k] for k in ("recorded_requests", "record_sha256", "protocol_sha256",
                                                         "totals", "old_longest")}
     if receipt_only:
         return {**result, "status": "CHOICE_CHECKED"}
-    contents = {"answers.json": canonical(saved), "index.html": page(report), "report.json": canonical(report)}
+    render = claim_practice.page if contrast else page
+    contents = {"answers.json": canonical(saved), "index.html": render(report), "report.json": canonical(report)}
     if menu is not None:
         contents["menu-answers.json"] = canonical(menu)
     need(all(len(v) <= LIMIT for v in contents.values()), "EXERCISE_SIZE")
     if not checking:
-        need(canonical(record(pair)) == contents["answers.json"], "RECORD_CHANGED")
+        need(canonical(record(pair, contrast=contrast)) == contents["answers.json"], "RECORD_CHANGED")
         if menu is not None:
             need(canonical(menu_record(saved, None)) == contents["menu-answers.json"], "RECORD_CHANGED")
         target.mkdir()
         for name, data in contents.items():
             io.write_new(target / name, data)
-    verify(target, contents, legacy_report=report if checking and menu is None else None)
+    verify(target, contents, legacy_report=report if checking and menu is None and not contrast else None)
     return {**result, "status": "PRACTICE_CHECKED" if checking else "PRACTICE_SAVED", "folder": str(target),
             "page": (target / "index.html").as_uri() + ("#en" if args.en else "")}
 
@@ -235,6 +248,9 @@ def describe(result, en):
     if "page" in result:
         print(result["page"])
         print(result["folder"])
+    if result.get("contrast"):
+        claim_practice.describe(result, en)
+        return
     if answer := result["choice"]:
         describe_choice(answer, en)
         print("report_sha256", result["report_sha256"])

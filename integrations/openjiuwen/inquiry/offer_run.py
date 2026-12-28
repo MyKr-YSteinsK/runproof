@@ -1,12 +1,21 @@
 """Public replay of a private, bounded host run. A digest does not establish provider identity."""
-from . import offer_cases, wire
+from . import offer_cases, offer_contrast, wire
 from .sources import digest, fields, need
 
 
-def question_set(*, same_menu=False):
-    need(type(same_menu) is bool, "UNKNOWN_PROTOCOL")
-    deck = offer_cases.menu_cases() if same_menu else offer_cases.cases()
-    version = digest(offer_cases.menu_protocol() if same_menu else offer_cases.protocol())
+def catalogue(*, same_menu=False, contrast=False):
+    need(type(same_menu) is type(contrast) is bool and not (same_menu and contrast), "UNKNOWN_PROTOCOL")
+    if contrast:
+        return offer_contrast.cases, offer_contrast.protocol
+    if same_menu:
+        return offer_cases.menu_cases, offer_cases.menu_protocol
+    return offer_cases.cases, offer_cases.protocol
+
+
+def question_set(*, same_menu=False, contrast=False):
+    cases, spec = catalogue(same_menu=same_menu, contrast=contrast)
+    deck = cases()
+    version = digest(spec())
     need(len({digest(c.payload()) for c in deck}) == len(deck), "REPEATED_QUESTION")
     return version, deck
 
@@ -23,8 +32,8 @@ def check_entry(item, case):
     wire.check_usage(item["meter"], digest(case.payload()))
 
 
-def archive(rows, *, same_menu=False):
-    version, deck = question_set(same_menu=same_menu)
+def archive(rows, *, same_menu=False, contrast=False):
+    version, deck = question_set(same_menu=same_menu, contrast=contrast)
     need(type(rows) is list and len(rows) == len(deck), "INCOMPLETE_TRIAL")
     ids = set()
     for row, case in zip(rows, deck, strict=True):

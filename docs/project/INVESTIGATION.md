@@ -94,7 +94,7 @@ $case = & $py -E -S -B -X utf8 -m demo.investigate sample outage --out "$run/out
 
 ## 如何判断 Agent 的价值
 
-下表回答的是结构化读数能否支持业务判断。另一个问题是保管人只准读取一份时，模型能否从自然语言中找对文件。参见[一次取件对照](EVIDENCE_CHOICE.md#怎么看对照)。取对原件和判对交易分别统计。
+下表回答的是结构化读数能否支持业务判断。另一个问题是保管人只准读取一份时，模型能否从自然语言中找对文件。参见[一次取件对照](EVIDENCE_CHOICE.md#怎么看对照)和[辨别近似原件](EVIDENCE_CHOICE.md#两人都说有原件)。取对原件和判对交易分别统计。
 
 先固定[首轮题面、答案和查询上限](https://github.com/MyKr-YSteinsK/runproof/commit/098a1a3d013ef66963679dcf6404cfc0e76002e9)，再比较两组各 22 个合成条件。留出组换标识、数值及顺序，业务类型相同。观察到错单后，另用新种子[固定同题实验](https://github.com/MyKr-YSteinsK/runproof/commit/6598e92b60d4c870e53eb4a7808b7d7bf17f94bb)。同题两臂共用 22 份材料，索引组同时调整了提示和已观察行的归类，无法单独估计其中一项的贡献。
 
@@ -118,7 +118,7 @@ $case = & $py -E -S -B -X utf8 -m demo.investigate sample outage --out "$run/out
 | 入口 | 谁决定查什么 | 需要什么 |
 | --- | --- | --- |
 | 网页与前述命令 | 回放当次选择，或新材料走按需规则 | 本机核验器，零模型请求 |
-| [一次取件](EVIDENCE_CHOICE.md) | 回放 40 次换序选择和 8 次固定文件的请求。保管人按原登记核对，错件不能补入 | 普通 Python 或本机 SDK，零模型请求 |
+| [一次取件](EVIDENCE_CHOICE.md) | 分别回放 40 次换序选择、8 次固定文件的请求和 24 次近似原件的选择。相同主张先看依据，拿到文件再按登记核对 | 普通 Python 或本机 SDK，零模型请求 |
 | [原六格](../项目源文件/RUNBOOK.md#openjiuwen-复赛对照演练) | 固定回复的 ReActAgent 提议配置操作 | openJiuwen 0.1.21，本机合成库 |
 | 下方离线调查 | ReActAgent 逐步调用，脚本根据工具返回选择下一步 | 同一 SDK，无模型费用 |
 | 显式在线实验 | DeepSeek Flash 逐步选工具，openJiuwen 执行 | 另行授权的有限预算、SDK 与官方接口 |

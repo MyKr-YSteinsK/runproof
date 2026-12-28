@@ -20,6 +20,8 @@ Open the full URL printed in the terminal. The agent is investigating request 2.
 
 [Save, verify or resume](docs/project/REFUND_DESK.md#english) · [Run the tools through openJiuwen](docs/project/REFUND_DESK.md#用-openjiuwen-现场调查) · [Check the financial records](docs/project/REFUND_CASE.md). The policy runs locally. No payment service or cloud model is involved. With an existing case, keep the originals and digest and use `--case`.
 
+**The model guessed. Should a file be opened?** Run `python -E -S -B -X utf8 -m demo.evidence_choice practice --contrast --en`. Start on the refund ticket. Pick B, then move the original to C. The same guess now opens a different file. Turn on **Duplicate guard** to stop the read. [Compare the 24 recorded choices and verify a download offline](docs/project/EVIDENCE_CHOICE.md#english).
+
 <details>
 <summary>Investigate it yourself, compare recorded decisions or hand one step to another agent</summary>
 

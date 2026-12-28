@@ -25,9 +25,9 @@ def start(slot, raw, dispatch=None):
     return (book, request, owner, issued["reference"]), before
 
 
-def one(case, context, before, position, *, replaced=False, dispatch=None):
+def one(case, context, before, position, *, replaced=False, dispatch=None, require_unique=False):
     notes = case.notes()
-    question = pick_evidence.offer(*context, notes)
+    question = pick_evidence.offer(*context, notes, require_unique=require_unique)
     reads = []
 
     def fetch(index):
@@ -36,13 +36,14 @@ def one(case, context, before, position, *, replaced=False, dispatch=None):
         return case.file(index, ORIGINALS, replaced=replaced)
 
     answer = {"question_sha256": digest(question), "position": position if position is not None else 0}
-    selection = pick_evidence.pick(*context, notes, answer, fetch)
+    selection = pick_evidence.pick(*context, notes, answer, fetch, require_unique=require_unique)
     need(selection["reads"] == len(reads), "READ_COUNT")
     after = before
     if pin := selection["matched_sha256"]:
         after = evidence.advance(context[0], [pin], before, dispatch=dispatch)
     need(after["complete"] == (selection["status"] == "MATCH"), "WRONG_INVENTORY")
-    return {"position": position, "status": selection["status"] if position is not None else "INVALID",
+    effective = selection["position"] if position is not None else None
+    return {"position": effective, "status": selection["status"] if position is not None else "INVALID",
             "reads": len(reads), "missing": len(after["missing"]), "evidence_sha256": digest(after)}
 
 

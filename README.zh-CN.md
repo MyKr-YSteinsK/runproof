@@ -20,6 +20,8 @@ python -E -S -B -X utf8 -m demo.refund_walk desk --new
 
 [下载记录，换人复算或接着查](docs/project/REFUND_DESK.md) · [用 openJiuwen 调用工具](docs/project/REFUND_DESK.md#用-openjiuwen-现场调查) · [核对财务原案](docs/project/REFUND_CASE.md)。这条路线用本机规则，不接支付服务或云模型。已有原案请用 `--case`，保留原件和独立指纹。
 
+**两位保管人都说有原件，模型猜了 B，要不要开柜？** 运行 `python -E -S -B -X utf8 -m demo.evidence_choice practice --contrast`。先选 B，再把原件位置改为 C。开关「相同说明先不取」，看看谁能阻止这次读取。[自己选、对照 24 次真实模型建议、下载复算](docs/project/EVIDENCE_CHOICE.md#两人都说有原件)。练习全程离线。
+
 <details>
 <summary>自己做决定、试用历史模型记录，或把一步交给另一个程序</summary>
 

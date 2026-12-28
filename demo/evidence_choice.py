@@ -5,7 +5,8 @@ import sys
 
 from community.openjiuwen import review_refunds as io
 from demo import evidence_practice, refund_case, refund_relay_files as files, refund_trial
-from integrations.openjiuwen.inquiry import budget, offer_cases, offer_run
+from integrations.jiuwenswarm.saved_files import PreparationError
+from integrations.openjiuwen.inquiry import budget, offer_run
 from integrations.openjiuwen.inquiry.sources import PIN, canonical, digest, need
 
 
@@ -14,8 +15,10 @@ def arguments():
     modes = parser.add_subparsers(dest="command", required=True)
     practice = modes.add_parser("practice", help="open a new offline exercise", allow_abbrev=False)
     practice.add_argument("--out", type=Path, action=io.Once)
+    practice.add_argument("--contrast", action="store_true", help="one decisive clue, two conflicting claims")
     practice.add_argument("--sdk-python", type=Path, action=io.Once, help="verified local SDK, offline")
-    practice.add_argument("--record", nargs=2, action=io.Once, metavar=("ARCHIVE", "SHA256"))
+    practice.add_argument("--record", nargs=2, action=io.Once, metavar=("ARCHIVE", "SHA256"),
+                          help="copy the answer file under .local and supply its independent digest")
     check = modes.add_parser("check", help="rebuild the exercise offline", allow_abbrev=False)
     check.add_argument("folder", type=Path)
     check.add_argument("pin")
@@ -37,12 +40,14 @@ def arguments():
     pack.add_argument("--batch", type=Path, action="append", required=True)
     pack.add_argument("--out", type=Path, action=io.Once, required=True)
     for mode in (protocol, live, pack):
-        mode.add_argument("--same-menu", action="store_true", help="hold three descriptions fixed, change the request")
+        group = mode.add_mutually_exclusive_group()
+        group.add_argument("--same-menu", action="store_true", help="hold three descriptions fixed, change the request")
+        group.add_argument("--contrast", action="store_true", help="distinguish near-identical claims or defer")
     return parser
 
 
 def sample(args, progress):
-    version, deck = offer_run.question_set(same_menu=args.same_menu)
+    version, deck = offer_run.question_set(same_menu=args.same_menu, contrast=args.contrast)
     first, count = args.first, args.max_requests
     need(version == args.protocol_sha256 and PIN.fullmatch(args.budget_pin), "WRONG_PIN")
     need(1 <= first and 1 <= count <= 8 and first + count - 1 <= len(deck), "BATCH_RANGE")
@@ -54,7 +59,7 @@ def sample(args, progress):
         need(not any(digest(c.payload()) in batch.wires for c in questions), "ALREADY_ASKED")
         for case in questions:
             progress["question"] = case.number
-            answer, meter = batch.pick(case.number, same_menu=args.same_menu)
+            answer, meter = batch.pick(case.number, same_menu=args.same_menu, contrast=args.contrast)
             row = offer_run.entry(case.number, answer, meter)
             offer_run.check_entry(row, case)
             io.write_new(target / f"{case.number:02}.json", canonical(row))
@@ -65,7 +70,7 @@ def sample(args, progress):
 
 def combine(args):
     rows = {}
-    _, deck = offer_run.question_set(same_menu=args.same_menu)
+    _, deck = offer_run.question_set(same_menu=args.same_menu, contrast=args.contrast)
     need(1 <= len(args.batch) <= len(deck), "BATCH_COUNT")
     for directory in args.batch:
         for path in files.directory(directory).iterdir():
@@ -73,7 +78,7 @@ def combine(args):
             index = int(path.stem)
             need(1 <= index <= len(deck) and index not in rows, "DUPLICATE_EXAMPLE")
             rows[index] = refund_trial.read_json(files.read(path, 8192))
-    saved = offer_run.archive([rows[n] for n in sorted(rows)], same_menu=args.same_menu)
+    saved = offer_run.archive([rows[n] for n in sorted(rows)], same_menu=args.same_menu, contrast=args.contrast)
     target = files.destination(args.out, args.batch)
     io.write_new(target, canonical(saved))
     need(files.read(target, 1 << 20) == canonical(saved), "RECORD_CHANGED")
@@ -82,8 +87,9 @@ def combine(args):
 
 def execute(args, progress):
     if args.command == "protocol":
-        pin, deck = offer_run.question_set(same_menu=args.same_menu)
-        protocol = offer_cases.menu_protocol() if args.same_menu else offer_cases.protocol()
+        pin, deck = offer_run.question_set(same_menu=args.same_menu, contrast=args.contrast)
+        _, spec = offer_run.catalogue(same_menu=args.same_menu, contrast=args.contrast)
+        protocol = spec()
         return {"status": "PROTOCOL", "protocol_sha256": pin, "protocol": protocol,
                 "prompts": [c.payload() for c in deck], "provider_requests": 0}
     if args.command == "live":
@@ -101,6 +107,11 @@ def main(argv=None):
     except Exception as exc:
         # Network, SDK and filesystem exceptions must not leak a path, key or response.
         why = str(exc) if type(exc) is ValueError and re.fullmatch("[A-Z0-9_]{2,64}", str(exc)) else "CHECK_INPUT"
+        if (type(exc) is PreparationError and args.command in ("practice", "check", "verify-choice")
+                and str(exc) in ("RECEIVED_DIRECTORY_SCOPE", "RECEIVED_DIRECTORY_INVALID")):
+            why = str(exc)
+            progress["hint"] = ("Use a regular file or folder under .local in this project. Keep the original digest."
+                                if args.en else "请把文件或目录的普通副本放在本项目的 .local 下，沿用独立取得的指纹。")
         print(canonical({**progress, "status": "STOPPED", "reason": why}).decode(), file=sys.stderr)
         return 3
     if args.command not in ("practice", "check", "verify-choice") or args.json:

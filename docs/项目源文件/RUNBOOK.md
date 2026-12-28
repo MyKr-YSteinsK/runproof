@@ -7,6 +7,7 @@
 | 第一次处理一笔超时退款 | [你来交件](../project/REFUND_DESK.md) · [保留现场](../project/REFUND_DESK.md#继续同一场调查) | 运行 `python -E -S -B -X utf8 -m demo.refund_walk desk --new`。打开本机地址，先交第 1 笔再交第 2 笔。已有原案用 `--case`，不要再用 `--new`。 |
 | 同名文件，已有独立归档指纹 | [按登记找一份](../project/CLARIFY.md#已有归档登记) · [只有补件单](../../community/openjiuwen/EVIDENCE_REPLY.md#按登记取一份) | 先核对许可和目录，只有一处匹配才读。取对文件后另查业务，退款未决时不重发。 |
 | 同名文件，只能开一份，还能问两句 | [先问再取](../project/CLARIFY.md) · [接收记录](../project/CLARIFY.md#换人复核) | 输入 `!` 就停止，输入 `?` 可换问题。收到可信原案和记录摘要后用 `check`。完整收件仍可能需要人工。 |
+| 两人都说保存了同一份原件 | [先看依据](../project/EVIDENCE_CHOICE.md#两人都说有原件) · [保管人读前拦截](../../community/openjiuwen/EVIDENCE_REPLY.md#两份说明相同先不打开) | `python -E -S -B -X utf8 -m demo.evidence_choice practice --contrast`。选 B，把原件移到 C，再打开重复说明保护。检查读取次数从 1 降到 0。 |
 | 只能取一个文件 | [离线选择](../project/EVIDENCE_CHOICE.md) · [保存后复算](../project/EVIDENCE_CHOICE.md#换人复算) · [本地保管人](../../community/openjiuwen/EVIDENCE_REPLY.md#只读一个候选文件) | `python -E -S -B -X utf8 -m demo.evidence_choice practice`。点「换请求」，第 3 题选 C，再用 C 核对第 4 题。两次结果相反。用 `verify-choice` 复算任一下载，或用 `check` 核对整套目录。 |
 | 想先自己决定查什么 | [普通 Python 离线页面](../project/INQUIRY_PRACTICE.md#自己选下一步) · [逐步接入外部程序](../project/INQUIRY_PRACTICE.md#只交给其他程序当时能看的信息) | 07 先查状态和回执仍要停手。查过原件再和 09、15 比较。下载记录用 `recheck` 复算。 |
 | 首次接手，先自己选下一步 | [开始一题](../project/REFUND_WALK.md#新开一场) · [换人续查](../project/REFUND_WALK.md#接手同一份练习) · [定位原案](../project/REFUND_WALK.md#找到刚处理的原请求) | 先收到错件。第二次拿到原件或副本，后续能做的查询不同。已知进度须使用原练习。 |

@@ -1,5 +1,7 @@
 # RunProof 维护归档
 
+2026-12-28 · [RPF-642 现场交件](https://github.com/MyKr-YSteinsK/runproof/commit/ed0d137ae2613c20e2d8379eecc48b2baf52c298) · [交付与限制](https://github.com/MyKr-YSteinsK/runproof/issues/531#issuecomment-8154184902) · [产品检查 2,139 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52317928949/job/161804929992) · [Canonical 必需 987 项，982 通过，5 允许跳过，缺 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52317929021/job/161804931034)。[同一笔换交件](../project/STAGE_CLOSEOUT.md#同一笔换交件)已在本机 SDK 轮换复核，独立接收端复算 61 份记录。
+
 2026-12-28 · [RPF-641 按登记找原件](https://github.com/MyKr-YSteinsK/runproof/commit/2af3d3a3aa706ed249b5463542e86df7e49d84a6) · [交付与限制](https://github.com/MyKr-YSteinsK/runproof/issues/530#issuecomment-8152116194) · [产品检查 2,124 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52304444737/job/161759122979) · [Canonical 必需 987 项，982 通过，5 允许跳过，缺 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52304444732/job/161759124045)。[查登记](../project/CLARIFY.md#已有归档登记)可少取错件，不能代替查交易。
 
 2026-12-28 · [RPF-640 先问哪一句](https://github.com/MyKr-YSteinsK/runproof/commit/1de522ee37374016e0087cddac9fd54efa6f1551) · [交付与限制](https://github.com/MyKr-YSteinsK/runproof/issues/529#issuecomment-8150321732) · [产品检查 2,107 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52293377032) · [Canonical 必需 987 项，982 通过，5 允许跳过，缺 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52293377016)。[两问对照](../project/CLARIFY.md#问法之间的差距)只使用分类和回答。独立登记定位另测。

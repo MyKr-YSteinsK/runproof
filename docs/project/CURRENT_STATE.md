@@ -1,8 +1,10 @@
 # RunProof 当前状态
 
-[第一次运行](REFUND_DESK.md) · [续查或复算](REFUND_DESK.md#继续同一场调查) · [查原案](REFUND_CASE.md) · [查配置](CONFIG_SAVE_CASE.md) · [阶段报告](STAGE_CLOSEOUT.md) · [RPF-642 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/531) · [下一阶段](UPGRADE_ROADMAP.md#接下来优先解决什么)
+[第一次运行](REFUND_DESK.md) · [续查或复算](REFUND_DESK.md#继续同一场调查) · [查原案](REFUND_CASE.md) · [查配置](CONFIG_SAVE_CASE.md) · [阶段报告](STAGE_CLOSEOUT.md) · [RPF-643 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/532) · [下一阶段](UPGRADE_ROADMAP.md#接下来优先解决什么)
 
 **你来交件，Agent 决定下一步。** 在可信源码根目录运行 `python -E -S -B -X utf8 -m demo.refund_walk desk --new`。调查第 2 笔时先给第 1 笔，再给第 2 笔。交易已回滚，错件仍须追查。拒绝提供则不查账。可[现场改选](REFUND_DESK.md)或[逐条复查所有交件路径](STAGE_CLOSEOUT.md#同一笔换交件)。本机规则与 SDK 调度分开记录。
+
+**模型能选出正确原件，也会猜。** `python -E -S -B -X utf8 -m demo.evidence_choice practice --contrast`。[自己试](EVIDENCE_CHOICE.md#两人都说有原件) · [对照与限制](STAGE_CLOSEOUT.md#模型能看出区别也会在分不清时猜测)。在 24 道合成题中，有区分线索时 DeepSeek Flash 选对 16/16。两份说明相同时，仍有 6/8 次提议读取。保管人在开柜前拦下这 6 次。含义相近但措辞不同的说明仍需另查。
 
 **同名文件有归档登记时，先查位置。** 运行 `python -E -S -B -X utf8 -m demo.clarify start --lookup`。先看文件指纹能否对上，再查当时的业务结果。第 3 笔退款取对文件仍需转人工。openJiuwen 复核 12 条路径，66 次工具调用，普通 Python 复算一致。无可靠登记时可以[先问两句](CLARIFY.md)。[独立取件](../../community/openjiuwen/EVIDENCE_REPLY.md#按登记取一份) · [用同一批原件对照](STAGE_CLOSEOUT.md#归档时多记一项能少读几份)
 
@@ -52,7 +54,7 @@
 
 ## 验收与交付
 
-[现场交件的核验与受检版本](https://github.com/MyKr-YSteinsK/runproof/issues/531) · [原件与记录索引](../项目源文件/HANDOFF_INDEX.md#现场交件) · [上一轮已核对的产品与 Canonical 结果](https://github.com/MyKr-YSteinsK/runproof/issues/530#issuecomment-8152116194)。
+[近似原件的协议、受检版本和结果](https://github.com/MyKr-YSteinsK/runproof/issues/532) · [原件与记录索引](../项目源文件/HANDOFF_INDEX.md#近似原件) · [上一轮现场交件的产品与 Canonical 结果](https://github.com/MyKr-YSteinsK/runproof/issues/531#issuecomment-8154184902)。
 
 [一次取件](STAGE_CLOSEOUT.md#模型能帮助保管人找对原件吗)先复算 40 次换序选择，再核对 8 次固定文件的请求。新题中模型比关键词多取对 1 份，也多取错 1 份，核验拦下错件。浏览器中英文各下载 248 份，两种语言得到相同的 248 份记录，另一目录逐份复算通过。[六笔退款分别从两种起点补件](STAGE_CLOSEOUT.md#补齐后还要看什么)，12 条路径中 8 条仍需人工复核。[RPF-639 受检提交与结果](https://github.com/MyKr-YSteinsK/runproof/issues/528#issuecomment-8146637770) · [本机原件与日志](../项目源文件/HANDOFF_INDEX.md#一次取件和交接)
 

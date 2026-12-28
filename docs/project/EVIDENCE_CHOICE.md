@@ -2,7 +2,33 @@
 
 三份文件都叫 `events.jsonl`。一份记录了这笔退款超时的经过，一份来自上次退款，一份是客服的摘抄。保管人可以取一份，也可以先不取。**选哪一份看说明，能否补齐看文件原始字节。** 即使补齐事件，也要另查交易有没有入账。
 
-[自己试](#自己试) · [回执与快照](#同一份回执能回答什么) · [换人复算](#换人复算) · [怎么看对照](#怎么看对照) · [保管人接入](../../community/openjiuwen/EVIDENCE_REPLY.md#只读一个候选文件) · [按一笔退款的请求补件](REFUND_RELAY.md#分开收发) · [English](#english)
+[两人都说有原件](#两人都说有原件) · [自己试](#自己试) · [回执与快照](#同一份回执能回答什么) · [换人复算](#换人复算) · [怎么看对照](#怎么看对照) · [保管人接入](../../community/openjiuwen/EVIDENCE_REPLY.md#只读一个候选文件) · [按一笔退款的请求补件](REFUND_RELAY.md#分开收发) · [English](#english)
+
+## 两人都说有原件
+
+用带 SQLite 的 CPython 3.11 或 3.12，在可信源码根目录运行。无需账户、网络或 SDK。打开终端给出的本地页面。退出码 2 表示练习已保存。
+
+```sh
+python -E -S -B -X utf8 -m demo.evidence_choice practice --contrast
+```
+
+要找最初的退款申请。B 和 C 都说「由发起人填好并递交」。你有一次取件机会。
+
+1. 先选 **B**。柜里的原件和登记相符。把右边的原件位置切到 **C**，B 就取错了。再选 **都没有**。每一次都用相同的说明和选择重放。**初次碰巧选对，仍然缺少当时该选 B 的理由。**
+2. 打开 **相同说明先不取**。即使改回 B，仍然读取 0 份。请保管人查谁提交了工单。若有可靠的[位置登记](CLARIFY.md#已有归档登记)，可以直接查登记。
+3. 点 **补一条线索**。C 改称由审批人递交，B 才成为唯一符合要求的一份。选 B，再选 **交换线索**。这次应选 C。试试选对位置却拿走原件，核对程序仍会拒收。
+4. 点 **保存这次选择**，把文件和独立指纹交给另一人[复算](#换人复算)。观察 `outcome` 和 `status` 两项。前者根据选择时的线索打分，后者记录实际读到什么。点 **重新开始** 可清空本页选择和进度，已下载的文件仍归你保管。
+
+| 复算显示 | 怎么处置 |
+| --- | --- |
+| `unsupported` 和 `MATCH` | 碰巧拿到正确文件。调查当时的访问依据，另查交易。 |
+| `deferred` 和 `SKIPPED` | 线索不足，暂缓合理。未打开文件，仍缺原件。 |
+| `matched` 和 `WRONG_FILE` | 说明指向唯一位置，文件内容却对不上。保留这次异常，交保管人核实。 |
+| `matched` 和 `MATCH` | 取件有依据且文件相符。再查这笔业务的状态与回执。 |
+
+`wrong` 表示有明确线索却选错，`missed` 表示有线索却没选。`invalid` 是答卷中的无效建议，不能触发取件。每次重放独立，不能把另外一次的读取当成本次的第二次机会。
+
+展开 **完整对照**，看看错取代价提高后，哪一项更值得交给模型。这里拿回的是合成原件。即使原件齐全，也不能直接决定重发或批准保存。[24 题对照及限制](STAGE_CLOSEOUT.md#模型能看出区别也会在分不清时猜测) · [保管人在读前拦截](../../community/openjiuwen/EVIDENCE_REPLY.md#两份说明相同先不打开)
 
 ## 自己试
 
@@ -38,13 +64,13 @@ python -E -S -B -X utf8 -m demo.evidence_choice practice
 python -E -S -B -X utf8 -m demo.evidence_choice verify-choice FILE DIGEST
 ```
 
-**要复算整套练习。** 把练习目录整体放进 `.local` 下的独立子目录 `FOLDER`。新版内置练习包含 `answers.json`、`menu-answers.json`、`report.json` 和 `index.html`。旧版和单独提供答卷的练习仅有其中三份，保留原样，不补第二份答卷。把下载记录放在目录外。`REPORT` 是生成时独立保存的 `report_sha256`。只核对整套时省略 `--choice FILE DIGEST`。
+**要复算整套练习。** 把练习目录整体放进 `.local` 下的独立子目录 `FOLDER`。保留 `answers.json`、`report.json` 和 `index.html`。带「换请求」的练习还需 `menu-answers.json`。`--contrast` 的练习只含前三个文件。把下载记录放在目录外。`REPORT` 是生成时独立保存的 `report_sha256`。只核对整套时省略 `--choice FILE DIGEST`。
 
 ```sh
 python -E -S -B -X utf8 -m demo.evidence_choice check FOLDER REPORT --choice FILE DIGEST
 ```
 
-复核端从可信源码、原题及答卷重做取件和核对。新版整套检查会重建四份文件并逐字节比较。旧版重算嵌入的全部数据，并核对原网页模板指纹。退出 2 表示复算一致。`MATCH` 说明原件相符，`WRONG_FILE` 说明实际取错，`SKIPPED` 表示没读。**一张记录可以准确记下取错的过程。** 退出 3 表示核对失败，应保留原件，核实版本、路径和独立指纹。指纹无法证明操作者、签发人或模型的身份。
+复核端从可信源码、原题及答卷重做取件和核对。整套检查重建所需文件，并逐字节比较。旧版重算嵌入的全部数据，并核对原网页模板指纹。退出 2 表示复算一致。`MATCH` 说明原件相符，`WRONG_FILE` 说明实际取错，`SKIPPED` 表示没读。**一张记录可以准确记下取错的过程。** 退出 3 表示核对失败，应保留原件，核实版本、路径和独立指纹。指纹无法证明操作者、签发人或模型的身份。
 
 接班人复查单张记录时，先看题目、A/B/C 或停手、是否调换过原件，再看读取次数和缺件数。整套复核报 `MISSING_EXERCISE_FILES` 时，按 `missing_files` 列出的文件名向交班人要回同一套原件。缺少报告时先取回 `report.json`，才能确定这是三文件还是四文件版本。不要用另一次练习的文件拼补。
 
@@ -93,13 +119,25 @@ $sdk = (Resolve-Path '.local/rpf-128-129/sdk/Scripts/python.exe').Path
 & $py -E -S -B -X utf8 -m demo.evidence_choice practice --sdk-python $sdk --json
 ```
 
-框架调用证据插件开单和核对补件，独立 Python 工具复算并比较返回值。两组分别调用 66 次、16 次。每组先查 4 张初始缺件单，37 次匹配各重新开单、核对补件一次。日志共计 45 次 `rp_evi_request` 和 37 次 `rp_evi_reconcile`。另一个带 `-sdk` 后缀的目录存放调度日志。复核方只需原练习目录、独立指纹和可信源码。
+框架调用证据插件开单和核对补件，独立 Python 工具复算并比较返回值。普通练习的两组分别调用 66 次、16 次。每组先查 4 张初始缺件单，37 次匹配各重新开单、核对补件一次。日志共计 45 次 `rp_evi_request` 和 37 次 `rp_evi_reconcile`。另一个带 `-sdk` 后缀的目录存放调度日志。复核方只需原练习目录、独立指纹和可信源码。
+
+**只重放近似原件这组。** 给上面的 `practice` 加 `--contrast`。openJiuwen 用固定策略调用 20 次 `rp_evi_request` 和 16 次 `rp_evi_reconcile`。程序复核受保护的选择。SDK 不决定某笔交易是否成功。单独执行下列命令可以检查提出建议时可见的请求和预先固定的标准，模型只看到 `prompts` 里的单题输入。
+
+```sh
+python -E -S -B -X utf8 -m demo.evidence_choice protocol --contrast
+```
+
+[这份答卷](../../integrations/openjiuwen/inquiry/offer_contrast_choices.json)在重放结果中显示 `recorded_requests` 为 24。使用随附答卷无需指定 `--record`。自备答卷时把文件的普通副本放到本项目的 `.local` 下，用 `practice --contrast --record ARCHIVE SHA256` 读取该副本，指纹另取。接收方须保留整套目录，用 `check` 复核。外部答卷不证明作答人身份。
 
 `protocol` 离线输出换序题，`protocol --same-menu` 输出固定文件的 8 次请求。随附的[换序答卷](../../integrations/openjiuwen/inquiry/offer_choices.json)与[换请求答卷](../../integrations/openjiuwen/inquiry/offer_menu_choices.json)保留位置、请求与响应摘要、用量和试验标识。答卷本身不能独立证明服务商身份。两组的已记录请求分别见 `recorded_requests` 和 `same_menu.recorded_requests`，本次联网请求见 `provider_requests`。自备完整换序答卷用 `practice --record ARCHIVE SHA256`，复核时交整套目录。
 
-只有[另行明确授权并登记预算](INVESTIGATION.md#运行方式与费用)后才可用 `live`。它只接受固定题库，明确首题、题目协议指纹、预算指纹和不超过 8 的批量。`combine` 离线合并完整批次，缺题、重号或响应标识复用均会停止。`live` 和 `combine` 使用第二组时均须加 `--same-menu`。本次 48 次采集已结束，复核现有结果无需调用这两条命令。
+只有[另行明确授权并登记预算](INVESTIGATION.md#运行方式与费用)后才可用 `live`。它只接受固定题库，明确首题、题目协议指纹、预算指纹和不超过 8 的批量。`combine` 离线合并完整批次，缺题、重号或响应标识复用均会停止。`live` 和 `combine` 使用第二组时均须加 `--same-menu`，使用近似原件时均须加 `--contrast`，两种模式互斥。三批题目的 40、8、24 次采集均已结束，复核现有结果无需调用这两条命令。
 
 ## English
+
+**Can a correct file be a lucky guess?** Run `python -E -S -B -X utf8 -m demo.evidence_choice practice --contrast --en`. Start with the refund ticket. Pick B, then move the original to C. The evidence changes while the justification stays weak. Enable **Duplicate guard**. No file opens. Choose **Add a clue** and pick B. Choose **Swap the clue** and pick C. Set the original to **Absent**. A good choice can still retrieve the wrong bytes.
+
+In [24 predeclared synthetic choices](https://github.com/MyKr-YSteinsK/runproof/issues/532#issuecomment-8154432576), DeepSeek Flash followed the decisive clue 16 times out of 16. It guessed in six of eight ambiguous cases. The exact duplicate check stopped all six reads. Paraphrases can still get through. Each replay uses the same archived answers, without calling the model. Check the file against a trusted register and investigate the transaction separately.
 
 Run `python -E -S -B -X utf8 -m demo.evidence_choice practice --en` from trusted source. Open the local URL. Choose A in question 1 and select **Substitute file**. The title and suggestion stay the same. The original check fails. Compare questions 13 and 14 with **Change order** to see the one missed original. Use **New reviewer** to clear the page.
 
@@ -107,4 +145,4 @@ Select **Change request · 8**. On request 3 choose C, then **Try C on request 4
 
 The first set uses 20 synthetic examples in two orders. A post-hoc check found that taking the longest description alone matched all 32 available originals and fetched eight wrong files. The model matched 31 and fetched no wrong files. Keywords matched 16. In the second set the descriptions are equally long within each group. With only the request changing, the model matched six originals and fetched one wrong file. Keywords matched five and fetched no wrong files. Counting correct passes, both made seven correct decisions out of eight. All six additional substitutions were rejected. These small, authored sets do not measure field performance. Replay runs offline and cannot authorize writes.
 
-Use **Save my choice**. Keep its digest separately. Place the downloaded receipt under `.local` and run `python -E -S -B -X utf8 -m demo.evidence_choice verify-choice FILE DIGEST --en` for the bundled answers. To verify a whole exercise, use `check FOLDER REPORT --choice FILE DIGEST --en` with all four exercise files (three for a legacy exercise), the separately retained report digest and the receipt outside that folder. Exit 2 means replay agreed, even for a wrong choice. Exit 3 means stop. A match does not establish issuer identity or authorize a retry.
+Use **Save my choice**. Keep its digest separately. Place the downloaded receipt under `.local` and run `python -E -S -B -X utf8 -m demo.evidence_choice verify-choice FILE DIGEST --en` for the bundled answers. To verify a whole exercise, use `check FOLDER REPORT --choice FILE DIGEST --en` with the complete original folder (three files for the contrast study, four when it includes a second set of answers), the separately retained report digest and the receipt outside that folder. Exit 2 means replay agreed, even for a wrong choice. Exit 3 means stop. A match does not establish issuer identity or authorize a retry.

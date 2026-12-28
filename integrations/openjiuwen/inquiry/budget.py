@@ -186,11 +186,11 @@ class Batch:
         self.stopped = False
         return action, meter
 
-    def pick(self, number, *, same_menu=False):
+    def pick(self, number, *, same_menu=False, contrast=False):
         """Only the built-in synthetic catalogue can reach the provider. Never upload a caller's files."""
-        from . import offer_cases, offer_policy
-        need(type(same_menu) is bool, "UNKNOWN_PROTOCOL")
-        cases = offer_cases.menu_cases() if same_menu else offer_cases.cases()
+        from . import offer_policy, offer_run
+        deck, _ = offer_run.catalogue(same_menu=same_menu, contrast=contrast)
+        cases = deck()
         need(type(number) is int and 1 <= number <= len(cases), "UNKNOWN_EXAMPLE")
         body = cases[number - 1].payload()
         need(digest(body) not in self.wires, "ALREADY_ASKED")
