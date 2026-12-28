@@ -2,6 +2,20 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 多份现场交接
+
+[七份和九份的区别](../project/STAGE_CLOSEOUT.md#七份交接里还有哪两件事) · [接班手册](../project/REFUND_REVIEW.md) · [RPF-647](https://github.com/MyKr-YSteinsK/runproof/issues/536)
+
+本机材料在 `.local/rpf-647/rev-1-20261229/`。整组目录含全部合成原件。只复核本人有权查阅的那一组。
+
+| 要复核的事 | 从哪里查 |
+| --- | --- |
+| 七份中哪两份要追查，补交后有没有丢掉原来的错件 | `example03/starter.out`、`example03/continuity.json`、`example03/shift-checked.out` 和 `screens03/browser.json` |
+| 旧交接能否换版本复算，框架与普通 Python 交接有何区别 | `archive-test01/checked.json`、`sdk01/evidence.json`、`six01/pass.json` |
+| 重复工作、顺序对照、混合原案和改件反例 | `timing01/compared.json`、`order-study.json`、`multi02/data.json`、`tamper02/accepted.json` |
+| 命令能否保留目录中的引号 | `example03/parsed01.json` 与 `shell01/usability.json` |
+| 本地验收、受检提交和检查结果 | `accepted.json`、`delivery.json`，从上面的 Issue 查对应运行 |
+
 ## 现场按登记取件
 
 [操作步骤](../project/REFUND_DESK.md#按登记补齐原件) · [人工与自动取件对照](../project/STAGE_CLOSEOUT.md#原件位置变了还能找对吗) · [RPF-646](https://github.com/MyKr-YSteinsK/runproof/issues/535)

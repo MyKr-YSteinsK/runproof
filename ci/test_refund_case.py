@@ -15,6 +15,7 @@ from ci.refund_desk_checks import DeskChecks
 from ci.refund_desk_archive_checks import DeskArchiveChecks
 from ci.refund_desk_handoff_checks import DeskHandoffChecks
 from ci.refund_desk_recovery_checks import DeskRecoveryChecks
+from ci.refund_desk_review_checks import DeskReviewChecks
 from ci.refund_contrast_checks import ContrastChecks
 from ci.refund_trial_checks import TrialChecks
 from ci.refund_supplement_checks import SupplementChecks
@@ -43,7 +44,7 @@ def proof(folder):
 
 class RefundCaseTests(CompareChecks, TransferChecks, WalkChecks, ReturnChecks, VersionChecks, SupplementChecks, TrialChecks,
                       ContrastChecks, ConsultChecks, DeskChecks, DeskRecoveryChecks, DeskHandoffChecks,
-                      DeskArchiveChecks, unittest.TestCase):
+                      DeskArchiveChecks, DeskReviewChecks, unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         fixture = sessions.CompetitionStartupTests()
@@ -356,7 +357,8 @@ def browser_relay(folder, pin, command, more=()):
                 return cli.main(["compare", "--case", str(folder), pin, "--versions", *more, "--json"])
         if command == "--walk":
             from demo import refund_walk
-            origin = [] if more[0] == "receive" else ["--case", str(folder), pin]
+            flag = "--example-case" if more[0] == "desk-review" else "--case"
+            origin = [] if more[0] == "receive" else [flag, str(folder), pin]
             with patch.object(source.six, "REHEARSAL_ROOT", root / sessions.experiment.SCOPE):
                 return refund_walk.main([more[0], *origin, *more[1:], "--json"])
         if command == "--continue-trial":
@@ -377,7 +379,7 @@ if __name__ == "__main__":
     elif len(sys.argv) == 6 and sys.argv[1] == "--compare":
         raise SystemExit(browser_relay(Path(sys.argv[2]), sys.argv[3], sys.argv[1], sys.argv[4:]))
     elif len(sys.argv) >= 5 and sys.argv[1] == "--walk" and sys.argv[4] in (
-            "open", "check", "send", "receive", "desk", "desk-check", "desk-send"):
+            "open", "check", "send", "receive", "desk", "desk-check", "desk-send", "desk-review"):
         raise SystemExit(browser_relay(Path(sys.argv[2]), sys.argv[3], sys.argv[1], sys.argv[4:]))
     elif len(sys.argv) >= 5 and sys.argv[1] == "--continue-trial" and sys.argv[4] in (
             "trial", "supplement", "compare-versions", "review-positions"):

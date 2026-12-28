@@ -65,6 +65,8 @@ python -E -S -B -X utf8 -m demo.refund_walk desk --source ORIGINAL PIN
 
 ## 把现场交给另一个人
 
+**手里有多份完整交接时**，先[并排查进度](REFUND_REVIEW.md)。逐份提供文件和指纹，比较同一个问题的答复。要接手时选择仍在等原件的那一份。下面是只收到一份时的做法。
+
 **接收人没有原案时，交一份文件和一条单独保存的指纹。** 文件限 4 MiB，包含本场三笔或六笔的所有合成原件，以及选中这一轮的进度。只交给有权查看整场的复核人。若对方已经有同一份原案，选「下载这份记录」即可。
 
 1. 交班人核对页面上的笔数和进度，点「下载完整交接」。确认浏览器确实保存了文件。把文件和页面显示的**交接指纹**分开传递。进度、原案和完整交接的指纹不同。
@@ -137,6 +139,8 @@ python -E -S -B -X utf8 -m ci.refund_desk_study --case CASE CASE_PIN
 应读到 `DESK_PATHS_CHECKED`。三格共 267 种结尾，六格共 2,550 种。检查会核对每一次追问、读账、处置、人工待办和错误重试的拦截。详见[同一笔换交件](STAGE_CLOSEOUT.md#同一笔换交件)。这些路径重复使用同一批合成案，不能据此估计事故概率。
 
 ## English
+
+Received several full handoffs? [Compare the replies](REFUND_REVIEW.md#english) and choose the investigation still waiting for a file before reopening.
 
 Run `python -E -S -B -X utf8 -m demo.refund_walk desk --new --en` once from trusted source with CPython 3.11 or 3.12 and SQLite. Keep the case folder and digest. Open the full private localhost URL. Supply file 1, then file 2 for request 2. Both originals now match. The refund rolled back, but a human still needs to trace the stray file. The faulty retry proposal was blocked. Recheck with file 2 alone, then refuse delivery. Switch to request 3 with both files to see why a missing state still requires a hold.
 

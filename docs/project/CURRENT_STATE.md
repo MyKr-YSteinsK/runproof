@@ -1,12 +1,14 @@
 # RunProof 当前状态
 
-[第一次运行](REFUND_DESK.md) · [续查或复算](REFUND_DESK.md#把现场交给另一个人) · [查原案](REFUND_CASE.md) · [查配置](CONFIG_SAVE_CASE.md) · [阶段报告](STAGE_CLOSEOUT.md) · [RPF-646 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/535) · [下一阶段](UPGRADE_ROADMAP.md#接下来优先解决什么)
+[第一次运行](REFUND_DESK.md) · [续查或复算](REFUND_DESK.md#把现场交给另一个人) · [查原案](REFUND_CASE.md) · [查配置](CONFIG_SAVE_CASE.md) · [阶段报告](STAGE_CLOSEOUT.md) · [RPF-647 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/536) · [下一阶段](UPGRADE_ROADMAP.md#接下来优先解决什么)
 
 **你来交件，Agent 决定下一步。** 在可信源码根目录运行 `python -E -S -B -X utf8 -m demo.refund_walk desk --new`。调查第 2 笔时先给第 1 笔，再给第 2 笔。交易已回滚，错件仍须追查。拒绝提供则不查账。可[现场改选](REFUND_DESK.md)或[逐条复查所有交件路径](STAGE_CLOSEOUT.md#同一笔换交件)。本机规则与 SDK 调度分开记录。
 
 **已有登记，保管人可以按需找原件。** 在上面的命令末尾加 `--sample-archive`。开局选「两份都缺」，点「按登记补齐原件」。先看谁被问到，再看[保管人读了哪些文件](REFUND_DESK.md#按登记补齐原件)。没权限、登记不唯一或文件对不上就停。建档和取件由保管工具负责。
 
 **换人也能接着第二问查。** 点「下载完整交接」，另交一条独立的指纹。接班人在同一版可信源码中用 `desk-check` 复算，需要继续才用 `desk --handoff`。接班人已有原案时，可只传进度。[操作步骤](REFUND_DESK.md#把现场交给另一个人) · [整场核对与反例](STAGE_CLOSEOUT.md#一份文件能否接住第二问)。
+
+**同一问，怎么既交件又拒交？** `python -E -S -B -X utf8 -m demo.refund_walk desk-review --new` 生成[七份交接](REFUND_REVIEW.md)。#03 和 #06 各有一件事要追。选择 #06 补齐两份原件后，能看到退款已回滚，仍要追查错件。[九份复核和用时对照](STAGE_CLOSEOUT.md#七份交接里还有哪两件事)。
 
 已有原场可用 `desk --source`。交件后没有收到回复，先点「只读核对进度」。[看终端选入口](REFUND_DESK.md#启动中断后从哪里继续) · [两页接力与故障复核](STAGE_CLOSEOUT.md#调查中断后能否原地接班)。
 
@@ -74,4 +76,4 @@
 
 [两份交班包](REFUND_TRANSFER.md#两份进度从哪里分开)可直接复算。第 2 步，一人查交易，另一人提议重发并被拦。建议只用分歧前的材料。本机用同一对六格交班包交替比较 5 轮，耗时中位数从 17.16 秒降至 10.52 秒，输出逐字节相同。
 
-交接指纹只能核对这一份材料。交班前请确认没有更新，错件即使已补对仍要追查。同一问如果收到旧进度、拒绝和合格答复三份交接，请逐份核对，暂时不能一并查清哪里开始分歧。作者自编题的收益不能外推。签发人身份、交件完整性、第三方采用和真人首用仍需实证。RPF-74 的历史反例保留。[验证办法与边界](UPGRADE_ROADMAP.md#接下来优先解决什么)
+整组复核能找出所交记录的分歧，无法断定哪份最新。交班前仍要向负责人核实。签发人身份、交件完整性、第三方采用和真人首用仍需实证。作者自编题的收益不能外推。RPF-74 的历史反例保留。[验证办法与边界](UPGRADE_ROADMAP.md#接下来优先解决什么)

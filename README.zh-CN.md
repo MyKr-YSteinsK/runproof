@@ -24,6 +24,8 @@ python -E -S -B -X utf8 -m demo.refund_walk desk --new
 
 [用一份文件交给下一班](docs/project/REFUND_DESK.md#把现场交给另一个人) · [用 openJiuwen 调用工具](docs/project/REFUND_DESK.md#用-openjiuwen-现场调查) · [核对财务原案](docs/project/REFUND_CASE.md)。对方已有原案时只需下载进度。这条路线用本机规则，不接支付服务或云模型。交件后没收到回复，先点「只读核对进度」。
 
+**同一笔退款收到好几份交接？** [试着从七份里找出两项待办](docs/project/REFUND_REVIEW.md)。查出哪一问同时出现了交件和拒交，再从另一场调查补齐原件。
+
 **两位保管人都说有原件，模型猜了 B，要不要开柜？** 运行 `python -E -S -B -X utf8 -m demo.evidence_choice practice --contrast`。先选 B，再把原件位置改为 C。开关「相同说明先不取」，看看谁能阻止这次读取。[自己选、对照 24 次真实模型建议、下载复算](docs/project/EVIDENCE_CHOICE.md#两人都说有原件)。练习全程离线。
 
 <details>

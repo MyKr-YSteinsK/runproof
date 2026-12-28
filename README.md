@@ -24,6 +24,8 @@ Open the full URL printed in the terminal. The agent is investigating request 2.
 
 [Hand off a live case in one file](docs/project/REFUND_DESK.md#english) · [Run the tools through openJiuwen](docs/project/REFUND_DESK.md#用-openjiuwen-现场调查) · [Check the financial records](docs/project/REFUND_CASE.md). Have the case already? Download the record alone. The policy runs locally. No payment service or cloud model is involved. If a reply is lost, choose **Recheck without resending**.
 
+**Several handoffs for one refund?** [Compare seven files](docs/project/REFUND_REVIEW.md#english). Find the refusal that a copy of the successful check can hide, then pick up the unanswered request.
+
 **The model guessed. Should a file be opened?** Run `python -E -S -B -X utf8 -m demo.evidence_choice practice --contrast --en`. Start on the refund ticket. Pick B, then move the original to C. The same guess now opens a different file. Turn on **Duplicate guard** to stop the read. [Compare the 24 recorded choices and verify a download offline](docs/project/EVIDENCE_CHOICE.md#english).
 
 <details>

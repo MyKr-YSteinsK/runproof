@@ -1,6 +1,7 @@
 """Only print a handoff after checking its files. A stopped run never starts a new refund."""
 from contextlib import contextmanager
 from pathlib import Path
+import sys
 from threading import Event, Thread
 from time import monotonic
 
@@ -11,10 +12,15 @@ PYTHON = "python -E -S -B -X utf8 -m "
 WALK = PYTHON + "demo.refund_walk "
 
 
-def argument(path):
+def argument(path, *, powershell=sys.platform == "win32"):
     text = Path(path).relative_to(setup.ROOT).as_posix()
     need(not any(ord(c) < 32 for c in text), "FILENAME")
-    return "'" + text.replace("'", "''") + "'"
+    if powershell:
+        # PowerShell also treats curly apostrophes as string delimiters.
+        text = "".join(c * 2 if c in "'\u2018\u2019\u201a\u201b" else c for c in text)
+    else:
+        text = text.replace("'", "'\"'\"'")
+    return "'" + text + "'"
 
 
 def identity(pair):

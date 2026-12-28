@@ -76,6 +76,22 @@ def unchanged(entry):
     need(transfer.sha(files.read(entry[0], transfer.LIMIT)) == entry[1], "TRANSFER_CHANGED")
 
 
+def rebuild(packet, scratch, ready, progress):
+    """Restore one complete inventory. Call the guard after checking its records."""
+    progress["stage"] = "originals"
+    source, pair = transfer.restore(packet, scratch, ready)
+    snapshot = files.case_files(pair)
+    need(digest(transfer.case_inventory(pair[0], snapshot)) == packet["inventory_sha256"], "TRANSFER_FILES")
+    case, _, guard = open_case(pair, progress)
+
+    def recheck():
+        source.recheck()
+        guard()
+        need(files.case_files(pair) == snapshot, "SOURCE_CHANGED")
+
+    return case, recheck
+
+
 def receive(entry, progress, *, publish):
     """Rebuild every file from fixed slots. A read-only check leaves no case behind."""
     progress["stage"] = "transfer"
@@ -84,19 +100,13 @@ def receive(entry, progress, *, publish):
     with TemporaryDirectory(prefix=".desk-", dir=target.parent) as name:
         scratch = Path(name)
         ready = scratch / "checked"
-        progress["stage"] = "originals"
-        source, pair = transfer.restore(packet, scratch, ready)
-        snapshot = files.case_files(pair)
-        need(digest(transfer.case_inventory(pair[0], snapshot)) == packet["inventory_sha256"], "TRANSFER_FILES")
-        case, _, guard = open_case(pair, progress)
+        case, recheck = rebuild(packet, scratch, ready, progress)
         progress["stage"] = "replay"
         checked = desk.verify(case, packet["record"])
         if publish:
             io.write_new(ready / "record.json", canonical(checked))
             need(files.read(ready / "record.json", desk.LIMIT) == canonical(checked), "RECORD_CHANGED")
-        source.recheck()
-        guard()
-        need(files.case_files(pair) == snapshot, "SOURCE_CHANGED")
+        recheck()
         unchanged(entry)
         if not publish:
             return checked, None
