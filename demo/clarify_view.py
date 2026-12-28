@@ -8,6 +8,8 @@ from integrations.openjiuwen.inquiry.sources import canonical, digest
 
 ROOT = Path(__file__).resolve().parents[1]
 RECOVERY = {
+    "LOOKUP_OPTIONS": ("按登记取件时不向申请人提问。请去掉 --limit 和提问条件。换件对照只适用完整登记。",
+                       "Lookup uses no questions. Omit question options. Substitution needs the complete index."),
     "REFUND_DESK_SCOPE": ("请把完整退款原案复制到源码的 .local/rpf-128-129/ 下，改用新路径复核。",
                           "Copy the complete refund source under .local/rpf-128-129/ in this checkout and check that copy."),
     "REPORT_PIN": ("记录摘要不符。请用取件记录的 SHA-256，保留原有文件。",
@@ -24,6 +26,11 @@ LABEL = {"channel": ("申请渠道", "channel"), "station": ("受理窗口", "st
          "web": ("线上", "online"), "shop": ("门店", "store"), "am": ("上午", "morning"),
          "pm": ("下午", "afternoon"), "eve": ("晚间", "evening")}
 STOP = {
+    "NO_ENTRY": ("登记中没有这份原件。请核对归档批次。", "No entry for this file. Check the deposit batch."),
+    "OUTSIDE_GRANT": ("登记里有记录，允许读取的位置里没有。请保管人核对范围。",
+                      "The indexed copy is outside your grant. Ask the custodian to confirm the scope."),
+    "MULTIPLE_COPIES": ("范围内有多份匹配。请保管人确认取哪一处。", "Several copies match. Confirm one permitted location."),
+    "INCOMPLETE_INDEX": ("位置缺少登记。请取回完整的归档清单。", "An allowed location is missing. Request the full index."),
     "WRONG_FILE": ("原件和登记不符，不再尝试另一份。", "The file did not match the register. No second try."),
     "LIMIT": ("已用完提问次数，仍有多份可能。", "Question budget exhausted with multiple candidates."),
     "NO_UNIQUE_BRANCH": ("剩余次数无法区分任何一份。", "No question can isolate a file within the remaining budget."),
@@ -70,7 +77,10 @@ def prompt(en):
 
 
 def render(doc):
-    template = Path(__file__).with_suffix(".html").read_text(encoding="utf-8")
+    path = Path(__file__).with_suffix(".html")
+    if "lookup" in doc["options"]:
+        path = path.with_name("lookup_view.html")
+    template = path.read_text(encoding="utf-8")
     return (template.replace("@@PAYLOAD@@", b64encode(canonical(doc)).decode("ascii"))
             .replace("@@PIN@@", digest(doc))).encode("utf-8")
 
@@ -114,6 +124,13 @@ def show(result, en):
         say("已保存一次合成调查。", "Synthetic investigation saved.")
     if result["html"]:
         print(("在浏览器打开", "Open in a browser")[en], Path(result["html"]).as_uri() + ("#en" if en else ""))
+    if "lookup" in result:
+        places, count = result["inventory_size"], result["deposits"]
+        say(f"核对 {count} 条归档登记，允许取件的位置有 {places} 个。没有向申请人提问。",
+            f"Checked {count} deposit entries against {places} permitted locations. No questions asked.")
+        if result["position"]:
+            pos = result["position"]
+            say(f"按登记定位到第 {pos} 份。", f"The index points to position {pos}.")
     if result["business"]:
         finding = result["business"]
         print(FINDING[finding["decision"]][en], AFTER.get(finding.get("settings"), ("", ""))[en])
@@ -137,4 +154,5 @@ def show(result, en):
             say("换人从原件复算", "Verify this record against the originals")
             print(f"python -B -X utf8 -m demo.clarify check {folder} {result['report_sha256']} --desk {desk}"
                   + (" --en" if en else ""))
-        _reuse(result, en)
+        if "lookup" not in result:
+            _reuse(result, en)

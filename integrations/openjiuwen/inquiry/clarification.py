@@ -1,10 +1,12 @@
 """A synthetic disclosure protocol. Only the issuer knows the record number and the contents."""
 from itertools import combinations
 
-from community.openjiuwen import ask_evidence, clarify
+from community.openjiuwen import ask_evidence, clarify, evidence, lookup_evidence
 from .sources import canonical, digest, fields, need
 
 REPORT = "runproof-clarification-trial/v1"
+LOOKUP_REPORT = "runproof-clarification-lookup/v1"
+INDEX_MODES = ("recorded", "missing", "duplicate", "restricted", "absent")
 CONDITIONS = ("available", "refused", "unavailable", "conflict", "identical", "substituted", "interactive")
 COLUMNS = ("channel", "station", "batch")
 # Synthetic filing codes, independent of transaction status. These are not fields extracted by an agent.
@@ -46,8 +48,7 @@ def contrasts(public):
 def run(task, desk_pin, options, *, prompt=None, card=None, replay=None, chooser=clarify.decide):
     fields(options, "nonce", "limit", "condition", "rotation")
     limit, condition = options["limit"], options["condition"]
-    need(type(options["nonce"]) is str and len(options["nonce"]) == 32 and
-         all(c in "0123456789abcdef" for c in options["nonce"]), "SESSION")
+    _session(options["nonce"])
     rows, order = layout(task.count, condition, options["rotation"])
     index = order.index(task.number - 1)
     session = digest([REPORT, options, desk_pin, task.scope[3]])[:32]
@@ -84,11 +85,75 @@ def run(task, desk_pin, options, *, prompt=None, card=None, replay=None, chooser
     exchange, raw = ask_evidence.resolve(task.scope, notes, catalog, respond, fetch, chooser=chooser)
     if replay is not None:
         need(canonical(replay) == canonical(answers), "ANSWER_MISMATCH")
+    return _report(task, desk_pin, options, exchange, raw, REPORT, comparison=contrasts(exchange["public"]))
+
+
+def _report(task, desk_pin, options, exchange, raw, schema, **details):
     selection = exchange["selection"]
     decision = task.accept(raw) if raw is not None else None
     need((selection["status"] == "MATCH") == (decision is not None), "MATCH_REQUIRED")
-    return {"schema": REPORT, "desk_sha256": desk_pin, "domain": task.domain, "turn": task.number,
+    return {"schema": schema, "desk_sha256": desk_pin, "domain": task.domain, "turn": task.number,
             "request": task.request, "options": options, "exchange": exchange, "business": decision,
-            "review": decision is None or decision["review"], "comparison": contrasts(exchange["public"]),
+            "review": decision is None or decision["review"], **details,
             "issuer_verified": False, "synthetic": True, "provider_requests": 0, "writes_authorized": False,
             "refund_retries": 0}
+
+
+def _session(nonce):
+    need(type(nonce) is str and len(nonce) == 32 and all(c in "0123456789abcdef" for c in nonce), "SESSION")
+
+
+def index_options(mode, condition):
+    need(mode in INDEX_MODES and (condition == "available" or
+         (mode == "recorded" and condition == "substituted")), "LOOKUP_OPTIONS")
+
+
+def _shelves(pins, rotate, mode, number):
+    """Simulation only. Change the visibility of a deposit without touching the original register."""
+    entries = [[f"site{i}", pin] for i, pin in enumerate(pins, 1)]
+    order = list(range(1, len(entries)+1))
+    order = order[rotate:] + order[:rotate]
+    allowed = [entries[i-1][0] for i in order]
+    if mode == "duplicate":
+        entries.append(["second", pins[number-1]])
+        allowed.append("second")
+    if mode in ("restricted", "absent"):
+        allowed.pop(order.index(number))
+        order.remove(number)
+    if mode in ("missing", "absent"):
+        entries.pop(number-1)
+    return entries, allowed, order
+
+
+def by_index(task, desk_pin, options, deposits):
+    """The custodian compares metadata. The original evidence tools still own admission and readback."""
+    fields(options, "lookup", "condition", "nonce", "rotation")
+    mode, fault = options["lookup"], options["condition"]
+    index_options(mode, fault)
+    _session(options["nonce"])
+    need(len(deposits) == task.count and type(options["rotation"]) is int
+         and 0 <= options["rotation"] < task.count, "ROTATION")
+    entries, allowed, order = _shelves(deposits, options["rotation"], mode, task.number)
+    raw = canonical({"schema": lookup_evidence.SCHEMA, "entries": entries})
+    index_pin = evidence.digest(raw)
+    binding = digest([LOOKUP_REPORT, desk_pin, options])
+    scope = task.scope, raw, index_pin, allowed
+    preview = lookup_evidence.locate(*scope, binding=binding)
+
+    def fetch(position):
+        slot = position % len(order) if fault == "substituted" else position-1
+        return task.fetch(order[slot])
+
+    selection, content = lookup_evidence.collect(*scope, preview["selection_sha256"], fetch, binding=binding)
+    # The exercise may show the requested digest. Never include a different file's digest.
+    matched = None
+    if preview["position"]:
+        book, request, owner, reference = task.scope
+        wanted, = evidence.check_request(request, book, owner, reference)
+        recorded = dict(entries)[allowed[preview["position"]-1]]
+        obtained = evidence.digest(content) if content is not None else None
+        need(wanted == recorded and (obtained is None or obtained == wanted), "INDEX_MISMATCH")
+        matched = {"requested": wanted, "registered": recorded, "received": obtained}
+    exchange = {"preview": preview, "selection": selection, "index_sha256": index_pin,
+                "inventory_size": len(allowed), "deposits": len(entries), "fingerprints": matched}
+    return _report(task, desk_pin, options, exchange, content, LOOKUP_REPORT)

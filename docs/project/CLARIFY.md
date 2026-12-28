@@ -1,6 +1,6 @@
 # 六份同名文件，只能打开一份
 
-[English](#english) · [自己回答](#自己回答) · [换人复核](#换人复核) · [接入其他程序](../../community/openjiuwen/EVIDENCE_REPLY.md#先问再取)
+[English](#english) · [已有归档登记](#已有归档登记) · [自己回答](#自己回答) · [换人复核](#换人复核) · [接入其他程序](../../community/openjiuwen/EVIDENCE_REPLY.md#先问再取)
 
 店铺横幅原来是蓝色。把它改成绿色时，保存回执丢了。现在又是蓝色。**上一次保存失败了，还是后来有人又改过？** 保管人手上有六份名为 `snapshot.json` 的导出。能先问申请人两次，只能打开一份。
 
@@ -13,6 +13,30 @@ python -E -S -B -X utf8 -m demo.clarify start
 打开打印的文件地址。先点 **窗口** 看另一种问法，再点 **看渠道答复**。线上三份都在 A 窗口，问窗口分不出，问上午、下午还是晚间才有用。门店三份都在上午，反过来要问窗口。
 
 第二次答复是下午。保管人取第 2 份，比对原登记和文件内容。原回执与版本历史都确认第 2 版改成绿色，第 3 版又改回蓝色。**第一次保存成功过。** 当前颜色单独回答不了这个问题。
+
+## 已有归档登记
+
+归档人在保存导出件时，记下了位置和文件指纹。现在只知道缺件的指纹，未必记得在哪个窗口办理。先试一次有登记的情况。
+
+```sh
+python -E -S -B -X utf8 -m demo.clarify start --lookup
+```
+
+在页面上选一份，再揭开登记。你的选择只供对照，不触发读取。保管人用申请上的指纹去查许可范围内的位置，唯一命中才取一份。再比对**申请、归档、实际文件**，最后回查版本历史。保管人这一环能免去提问，前提是归档时已经保存可核实的记录。没有这样的记录时，请按上面的提问流程判断能否继续，不要靠打开每个文件补建索引。
+
+用刚才的原案目录 `DESK` 和原案 SHA-256 `PIN` 复试。每行单独运行，不会重新保存横幅。
+
+```sh
+python -E -S -B -X utf8 -m demo.clarify reuse DESK PIN --lookup --rotate 2
+python -E -S -B -X utf8 -m demo.clarify reuse DESK PIN --lookup duplicate
+python -E -S -B -X utf8 -m demo.clarify reuse DESK PIN --lookup --condition substituted
+```
+
+默认第 2 笔换序后排到第 6 行，仍能核实同一次保存。第二行故意让两处登记的指纹相同，第三行在定位后给错文件。这两次都要停，但只有最后一次打开了文件。另可把 `duplicate` 改为 `missing`（许可清单有一行缺登记）、`restricted`（原件在许可范围外）或 `absent`（登记里没有这个指纹）。这些是隔离的合成对照，均不改原案。查登记时不搭配提问次数或答复条件。
+
+换成 `start --domain refund --lookup`。第 3 笔的三项指纹都相同，但在决定是否重发时仍查不到交易状态。**找对了哪一份文件和能否确认钱已退回，要分别回答。** 沿用[换人复核](#换人复核)的命令。若你只持有补件单，改用[保管人接口](../../community/openjiuwen/EVIDENCE_REPLY.md#按登记取一份)。
+
+[九笔对照](STAGE_CLOSEOUT.md#归档时多记一项能少读几份)中人工按同一登记给出位置和自动查表的结果相同。openJiuwen 可复核申请、收件和业务，目录查找是保管人本地的精确比对。
 
 ## 自己回答
 
@@ -108,3 +132,9 @@ Run the printed `reuse` command to answer the questions yourself. Enter `?` for 
 Use `start --domain refund --en` for three fresh synthetic refunds or `start --case CASE CASE_PIN --en` to import an existing comparison without issuing a transaction. In case 3 the file matches, yet the original state was unknown. Keep the hold. Evidence found after the decision cannot change what was known then.
 
 To recheck elsewhere, copy the downloaded JSON and the complete desk into a new directory under `.local/rpf-128-129/` in the same source revision. Run `python -E -S -B -X utf8 -m demo.clarify check RECORD.json REPORT_PIN --desk DESK --en`. Use the independently retained record digest and compare the printed desk digest to your copy. Supply the entire record directory to check the page too. Exit 0 confirms the original outcome, 2 calls for human review and 3 stops on invalid inputs or failed verification. The custodian handles at most one candidate per exercise. A separate reviewer checks the full inventory. No result authorizes a write.
+
+### When a deposit index exists
+
+Try `python -E -S -B -X utf8 -m demo.clarify start --lookup --en`. Make a guess, reveal the permitted location, then compare the request digest, the archive entry and the retrieved bytes. Your guess is local to the page. The custodian only retrieves a unique match and asks no questions. The host must already have the deposit records and an independent way to authenticate them.
+
+Use `reuse DESK PIN --lookup duplicate --en` to see two matching locations and zero reads. Try `reuse DESK PIN --lookup --condition substituted --en` for one wrong read and no acceptance. Other controls are `missing` for an incomplete index, `restricted` for a record outside the grant and `absent` for an unlisted digest. With `start --domain refund --lookup --en`, case 3 stays on hold even when all three digests agree. Use the same `check` command above on a fresh copy. See the [custodian example](../../community/openjiuwen/EVIDENCE_REPLY.md#english) for use without a full case.

@@ -2,7 +2,36 @@
 
 **配置方收到一张单，要快照和审批。** 文件夹里有两份同名快照，其中一份属于另一笔操作。执行方的回执也在里面。保管人先核实自己负责的范围，选出能交的那一份。晚到的补件仍可接收，重复交件不会占用下一批。
 
-[先问再取](#先问再取) · [只取一份](#只读一个候选文件) · [跑一遍](#跑一遍) · [按单核对](#按单核对) · [换人接收](#换人接收) · [接到自己的程序](#接到自己的程序) · [English](#english)
+[按登记取件](#按登记取一份) · [先问再取](#先问再取) · [只取一份](#只读一个候选文件) · [跑一遍](#跑一遍) · [按单核对](#按单核对) · [换人接收](#换人接收) · [接到自己的程序](#接到自己的程序) · [English](#english)
+
+## 按登记取一份
+
+用[六份同名导出](examples/registered_copy.py)试跑，不需要密钥或服务。第 4 份才是要找的文件。三次练习分别是无权取件、文件被替换和原件仍在。看 `opened` 和 `missing`。第一次不打开任何文件，后两次都只打开第 4 份，只有最后一次补齐。
+
+```sh
+python -I -S -B -X utf8 community/openjiuwen/examples/registered_copy.py
+```
+
+**前提**。归档人每次保存文件时，在私有目录记录位置代号和完整文件指纹。保管人独立确认目录的 SHA-256 和本地的准许范围。登记、请求和许可均由可信方提供。只拿到一堆没有登记的文件时，不能用这条路径。
+
+```json
+{"schema":"runproof-evidence-index/v1","entries":[["box-4","bc8d559b6f15b210a56e8292e99a6c5c03898927eb144e6cbcec8a0916aa5d37"]]}
+```
+
+上面是格式示意。每行两个值，代号和小写十六进制 SHA-256。共 1 至 16 行，最多 16 KiB。代号以英文字母或数字开头，后面也可用短横线和下划线，总长最多 40 个字符。大小写不同的同名代号不能并用。匹配时保留大小写。**目录里不写文件路径**。只有本地调用方能指定哪些文件可取及各自的位置。
+
+在[六个文件](#接到自己的程序)旁加 [pick_evidence.py](pick_evidence.py) 和 [lookup_evidence.py](lookup_evidence.py)。在保管人目录中用下面的命令。大写占位符换成已独立确认的值，含空格的路径加引号。每个准许位置给一组 `--candidate`。例子只给一个位置。
+
+```sh
+python -I -S -B -X utf8 lookup_evidence.py locate --register REGISTER --expect-register-sha256 REGISTER_PIN --request REQUEST --owner OWNER --allow-slot SLOT --reference REFERENCE --index INDEX --expect-index-sha256 INDEX_PIN --candidate box-4 FILE
+python -I -S -B -X utf8 lookup_evidence.py collect --register REGISTER --expect-register-sha256 REGISTER_PIN --request REQUEST --owner OWNER --allow-slot SLOT --reference REFERENCE --index INDEX --expect-index-sha256 INDEX_PIN --candidate box-4 FILE --expect-selection-sha256 SELECTION_PIN --out NEW --expect-original-sha256 FILE_PIN
+```
+
+1. `locate` 核对单项申请，按**许可清单顺序**返回位置，从 1 开始。退出 0 且为 `LOCATED` 才继续。位置和 `selection_sha256` 留在保管人一侧。停止时位置为 0。登记不全、没有对应指纹、超出范围和存在多个获准副本都退出 2，不开候选文件。
+2. `collect` 用同一批参数和上一步的 `selection_sha256`，填入单独确认的所需原件指纹 `FILE_PIN` 及全新目录 `NEW`。匹配则退出 0，按[换人接收](#换人接收)操作。内容不符则退出 2，保留缺件，不再取别的。退出 3 请先核对输入、权限、路径和文件是否变化。出错时不要自动重试。省去最后两个选项可只做核验，但核验也会消耗这一次读取。
+3. 收件人按原补件单、回件清单和实际收到的原件独立核对。无需提供私有目录、其他位置或选择摘要。程序只在本地准备回件，未发送任何文件。
+
+从 Python 调用时，见[可运行例子](examples/registered_copy.py)。`locate` 和 `collect` 共用 `scope`、目录原始字节、可信摘要与准许代号。保持读取映射固定。若映射能变更，两步都用 `binding=` 传入对应映射的独立 SHA-256。调用方须控制跨进程、重启或多次调用的总读取次数，确保文件和目录在操作期间不被并发替换。摘要不证明授权或签发身份。
 
 ## 先问再取
 
@@ -190,6 +219,14 @@ $checked.status
 `reference` 把开单时的报告指纹、登记指纹和原补件单字节对应起来。接收方从原来件重新生成各批请求，并核对当前仍缺哪些。相同来源、相同内容无法区分重印次数。核对码不是签名，不能证明身份、时效、外部授权或所有材料都曾交到手中。保管人没有完整调查时无法判断另一方刚刚补了什么。发送前应另行确认当前需要。
 
 ## English
+
+### Retrieve one registered copy
+
+Run `python -I -S -B -X utf8 community/openjiuwen/examples/registered_copy.py`. Only box 4 holds the requested export. A restricted grant opens nothing. A replacement consumes the one read and leaves the request open. Only the original completes the request.
+
+Use [the two commands above](#按登记取一份) from the custodian directory. The deposit index contains up to 16 pairs of local keys and lowercase SHA-256 digests. Confirm the index digest, original register, request reference and grant independently. Each `--candidate KEY FILE` grants one local position. Index entries cannot choose paths. Only continue on `LOCATED`. Keep the selection digest private and reuse it with identical arguments. The position is one-based in the approved list. `collect` retrieves at most that one file and prepares a parcel only for an exact match with both output options. Skipping and a wrong file both exit 2. Invalid inputs or changed mappings exit 3. No fallback follows a failed read. The host controls the total allowance across invocations. The recipient checks the parcel separately and does not need the index.
+
+### Choose from descriptions
 
 Try `python -I -S -B -X utf8 community/openjiuwen/examples/one_read.py`. A custodian may pass or fetch one approved candidate. In [the file example](#只读一个候选文件), `offer` inspects the request and descriptions without reading any candidate. Keep the local binding and approved paths private. Pass just `question` to the chooser. `pick` checks one position against the registered bytes. Only an exact match with an explicit output directory and expected original digest produces a local parcel. No file is sent.
 

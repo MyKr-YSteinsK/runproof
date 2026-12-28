@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { copyFile, cp, readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 export async function checkClarification(t, { tab, until, runRelay }) {
@@ -60,4 +61,71 @@ export async function checkClarification(t, { tab, until, runRelay }) {
   assert.deepEqual(events.filter(e => ["ExternalRequest", "Runtime.exceptionThrown"].includes(e.method)), []);
   await browser.close();
   t.diagnostic("RPF-640 two questions, one read, exported bytes checked, wrong file stopped without another read");
+}
+
+export async function checkLookup(t, { tab, until, runRelay, scratch }) {
+  const { page, events, visit, evaluate, click, download, browser } = tab;
+  const run = (code, ...args) => runRelay(code, "-m", "demo.clarify", ...args, "--json");
+  const text = id => evaluate("document.getElementById(" + JSON.stringify(id) + ")?.textContent.trim()");
+  const next = label => click("#next", label);
+  const initial = async saved => {
+    await visit(pathToFileURL(saved.html).href);
+    await until("private index", () => evaluate("document.querySelector('#next')?.innerText === '查归档登记'"));
+    assert.equal(await text("outcome"), "");
+    assert.equal(await text("marks"), "");
+    assert.equal(await evaluate("document.querySelectorAll('#cards button').length"), saved.inventory_size);
+    assert.ok(await evaluate("document.documentElement.scrollWidth <= innerWidth"));
+  };
+  await page("Network.enable");
+  await page("Emulation.setDeviceMetricsOverride", { width: 320, height: 760, mobile: false, deviceScaleFactor: 1 });
+  const first = run(0, "start", "--lookup");
+  assert.deepEqual(first.questions, []);
+  await initial(first);
+  await click("#cards button:first-child b", "试选");
+  await next("查归档登记");
+  assert.match(await text("hint"), /你选的是第 1 份/);
+  assert.match(await text("headline"), /第 2 份/);
+  assert.equal(await text("fact"), "");
+  assert.equal(await evaluate("document.querySelectorAll('#marks code').length"), 2);
+  await click("#lang", "English");
+  await next("See outcome");
+  assert.match(await text("fact"), /Version 3 restored blue/);
+  assert.ok(await evaluate("document.documentElement.scrollWidth <= innerWidth"));
+  const marks = await evaluate("Array.from(document.querySelectorAll('#marks code'), n => n.textContent)");
+  assert.equal(marks.length, 3);
+  assert.equal(new Set(marks).size, 1);
+  await click("#back", "Back");
+  assert.equal(await text("fact"), "");
+  assert.equal(await text("cost"), "");
+  const bytes = await readFile(first.record);
+  const file = "runproof-index-config-" + first.report_sha256.slice(0, 12) + ".json";
+  const delivered = await download("Download record · JSON", file, bytes, 0, file, "#download");
+  const verified = run(0, "check", delivered, first.report_sha256, "--desk", first.desk);
+  assert.equal(verified.sources_checked, 6);
+  assert.equal(verified.new_synthetic_requests, 0);
+  const duplicate = run(2, "reuse", first.desk, first.desk_sha256, "--lookup", "duplicate");
+  assert.equal(duplicate.candidate_reads, 0);
+  await initial(duplicate);
+  await next("查归档登记");
+  await next("看核验结果");
+  assert.match(await text("fact"), /多份相符/);
+  assert.equal(await text("marks"), "");
+  // Change a copy outside the built-in fault injection. The page must follow the actual check.
+  const other = join(scratch, "desk with a replaced copy");
+  await cp(first.desk, other, { recursive: true });
+  await copyFile(join(other, "1", "custodian", "snapshot.json"), join(other, "2", "custodian", "snapshot.json"));
+  const switched = run(2, "reuse", other, first.desk_sha256, "--lookup");
+  assert.equal(switched.match, "WRONG_FILE");
+  assert.equal(switched.candidate_reads, 1);
+  assert.equal(switched.business, null);
+  await initial(switched);
+  await next("查归档登记");
+  await next("看核验结果");
+  assert.equal(await text("headline"), "原件与登记不符");
+  assert.match(await text("fact"), /拒收/);
+  assert.match(await text("marks"), /不符，未披露/);
+  assert.equal(run(3, "check", switched.record, switched.report_sha256, "--desk", other).reason, "CAPTURE_REGISTER");
+  assert.deepEqual(events.filter(e => ["ExternalRequest", "Runtime.exceptionThrown"].includes(e.method)), []);
+  await browser.close();
+  t.diagnostic("RPF-641 private index, copy stopped before reading, replaced original rejected, exact record rechecked");
 }

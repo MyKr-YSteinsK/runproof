@@ -1,8 +1,8 @@
 # RunProof 当前状态
 
-[第一次运行](REFUND_WALK.md) · [直接查原案](REFUND_CASE.md) · [核对两版建议](REFUND_RETURNS.md#一条命令复核两版) · [换个场景查配置](CONFIG_SAVE_CASE.md) · [阶段报告](STAGE_CLOSEOUT.md) · [RPF-640 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/529) · [下一阶段](UPGRADE_ROADMAP.md#接下来优先解决什么)
+[第一次运行](REFUND_WALK.md) · [直接查原案](REFUND_CASE.md) · [核对两版建议](REFUND_RETURNS.md#一条命令复核两版) · [换个场景查配置](CONFIG_SAVE_CASE.md) · [阶段报告](STAGE_CLOSEOUT.md) · [RPF-641 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/530) · [下一阶段](UPGRADE_ROADMAP.md#接下来优先解决什么)
 
-**六份同名文件，先问哪一句？** 运行 `python -E -S -B -X utf8 -m demo.clarify start`。按答复改问时段或窗口，核实横幅曾保存成功。换人[只读复核](CLARIFY.md#换人复核)，无需再建业务。六条合成路径中 openJiuwen 调度 52 次工具，复算记录与普通 Python 一致。三格退款里第 3 笔取对了文件仍需人工。比较用的分类由示例提供，实际使用要先确认能否取得这些线索。
+**同名文件有归档登记时，先查位置。** 运行 `python -E -S -B -X utf8 -m demo.clarify start --lookup`。先看文件指纹能否对上，再查当时的业务结果。第 3 笔退款取对文件仍需转人工。openJiuwen 复核 12 条路径，66 次工具调用，普通 Python 复算一致。无可靠登记时可以[先问两句](CLARIFY.md)。[独立取件](../../community/openjiuwen/EVIDENCE_REPLY.md#按登记取一份) · [用同一批原件对照](STAGE_CLOSEOUT.md#归档时多记一项能少读几份)
 
 **同一份回执为什么一次被拦、一次通过？** 运行 `python -E -S -B -X utf8 -m demo.evidence_choice practice`。点 **换请求**，第 3 题选 C，再[用 C 核对第 4 题](EVIDENCE_CHOICE.md#同一份回执能回答什么)。模型两次都选了提交回执。回执与登记相符，仍然补不了缺失的配置快照。两次都可下载复算。回放不联网。真实取件流程另用[保管人命令](../../community/openjiuwen/EVIDENCE_REPLY.md#只读一个候选文件)。
 

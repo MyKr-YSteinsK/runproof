@@ -16,7 +16,7 @@ python -E -S -B -X utf8 -m demo.refund_walk start
 
 这会新建三笔合成退款。选一题就能[保存、接手和复算](docs/project/REFUND_WALK.md)。换人时[只交一个文件，另传指纹](docs/project/REFUND_TRANSFER.md)。只有原案时请用 [open 接手](docs/project/REFUND_WALK.md#接手同一份练习)。完成后可[定位同一笔财务记录](docs/project/REFUND_WALK.md#找到刚处理的原请求)。想查原 Agent 的两次错误配置提议，可[用 openJiuwen 跑六格](docs/project/REFUND_CASE.md#用-openjiuwen-跑六格)。
 
-**六份文件都叫 snapshot.json，只能取一份，先问什么？** 运行 `python -E -S -B -X utf8 -m demo.clarify start`。线上三份都在同一窗口，门店三份都在上午。点不同问法看区别，再[亲自答一次或交给 openJiuwen 复查](docs/project/CLARIFY.md)。
+**六份文件都叫 snapshot.json，只能取一份。** 运行 `python -E -S -B -X utf8 -m demo.clarify start`。[最多问两句](docs/project/CLARIFY.md)，也可以加 `--lookup` 试试[有归档登记时怎么找](docs/project/CLARIFY.md#已有归档登记)。
 
 **有提交回执，能知道当时保存了什么吗？** 运行 `python -E -S -B -X utf8 -m demo.evidence_choice practice`。点 **换请求**，选 C，再[用同一份 C 核对第 4 题](docs/project/EVIDENCE_CHOICE.md#同一份回执能回答什么)。DeepSeek 两次都选了 C，核对工具只收下一次。两次选择都能下载，离线复算。
 

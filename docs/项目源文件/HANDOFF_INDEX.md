@@ -4,6 +4,8 @@
 
 ## 一次取件和交接
 
+[RPF-641](https://github.com/MyKr-YSteinsK/runproof/issues/530) · [按登记找原件](../project/CLARIFY.md#已有归档登记) · [保管人和收件人分开运行](../../community/openjiuwen/EVIDENCE_REPLY.md#按登记取一份) · [九笔对照](../project/STAGE_CLOSEOUT.md#归档时多记一项能少读几份)。只给收件人原来件、对应回件和独立确认的摘要，保管人保留位置清单。本机核验目录为 `.local/rpf-641/rev-1-20261228/`。
+
 [RPF-640](https://github.com/MyKr-YSteinsK/runproof/issues/529) · [先问哪一句](../project/CLARIFY.md) · [下载后复核](../project/CLARIFY.md#换人复核) · [提问端单文件协议](../../community/openjiuwen/EVIDENCE_REPLY.md#先问再取)。同版本源码接收完整 `desk` 和取件记录，另行确认两项摘要。原案登记、选件结果和业务结论分别核对。本机核验目录为 `.local/rpf-640/rev-1-20261228/`。
 
 [RPF-639](https://github.com/MyKr-YSteinsK/runproof/issues/528) · [单张下载记录或整套复算](../project/EVIDENCE_CHOICE.md#换人复算) · [工具结果](../project/STAGE_CLOSEOUT.md#模型能帮助保管人找对原件吗) · [保管人接入](../../community/openjiuwen/EVIDENCE_REPLY.md#只读一个候选文件)

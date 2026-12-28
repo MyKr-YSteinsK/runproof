@@ -2,6 +2,7 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from threading import Lock
 
 from community.openjiuwen import evidence, review_refunds as io
 from demo import config_save_case as config, refund_case, refund_case_source as source, refund_relay
@@ -63,6 +64,21 @@ class Task:
     recheck: Callable[[], None]
 
 
+def single_read(fetch, count):
+    """One attempt per exercise, shared by both selection strategies, even on an I/O error."""
+    lock, used = Lock(), False
+
+    def read_once(position):
+        nonlocal used
+        need(type(position) is int and 1 <= position <= count, "POSITION")
+        with lock:
+            need(not used, "READ_LIMIT")
+            used = True
+        return fetch(position)
+
+    return read_once
+
+
 def _request(book, pending):
     notice, = evidence.issued(pending)
     raw = evidence.encode(pending["requests"][notice["file"]])
@@ -91,7 +107,6 @@ def _configuration(folder, items, number, tools):
         return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns, info.st_nlink
 
     def fetch(position):
-        need(not opened, "READ_LIMIT")
         path = folder / str(position) / "custodian/snapshot.json"
         opened[path] = stamp(path)
         raw = files.read(path, config.LIMIT)
@@ -115,7 +130,7 @@ def _configuration(folder, items, number, tools):
         need(_settings(case, slot["case"]) == held, "CONFIG_CHANGED")
         need(all(stamp(path) == before for path, before in opened.items()), "CANDIDATE_CHANGED")
 
-    return Task("config", number, len(items), held.request_id, scope, fetch, accept, check)
+    return Task("config", number, len(items), held.request_id, scope, single_read(fetch, len(items)), accept, check)
 
 
 def _refund(folder, description, number, tools):
@@ -145,7 +160,7 @@ def _refund(folder, description, number, tools):
                 "actions": result["inquiry"], "review": result["review"], "after_close": selected["after_close"],
                 "cell": cell}
 
-    return Task("refund", number, len(cells), request, scope, fetch, accept, comparison.recheck)
+    return Task("refund", number, len(cells), request, scope, single_read(fetch, len(cells)), accept, comparison.recheck)
 
 
 def read(folder, pin):
@@ -166,6 +181,26 @@ def read(folder, pin):
                  "CASE_ANCHOR")
         need(len({item["case"] for item in doc["saves"]}) == len(MODES), "REPEATED_CASE")
     return doc
+
+
+def deposits(folder, pin):
+    """Project the original deposit records. Never open the candidates to rebuild a missing index."""
+    doc = read(folder, pin)
+    if doc["domain"] == "refund":
+        item = doc["comparison"]
+        cells, _ = source.layout(item["engine"])
+        return [item["files"][f"run/cells/{cell}/events.jsonl"] for cell in cells]
+    recorded = []
+    for save in doc["saves"]:
+        rows = evidence.load_rows(evidence.encode(save["register"]))
+        need(len(rows) == 1, "DEPOSIT_REGISTER")
+        _, owner, previous, current = rows[0]
+        # At deposit, one actual snapshot was added to the request's original record.
+        added = set(current) - set(previous)
+        need(owner == "config" and len(previous) == 1 and len(current) == 2 and len(added) == 1,
+             "DEPOSIT_REGISTER")
+        recorded.append(added.pop())
+    return recorded
 
 
 def audit_saves(folder, pin):

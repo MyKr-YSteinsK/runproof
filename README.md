@@ -16,7 +16,7 @@ Open the printed file URL. Ask the operator for the event log. The first file be
 
 This creates three synthetic refunds. One round is enough. [Save your route, resume it, or have someone recheck the exact request](docs/project/REFUND_WALK.md#english). To switch reviewers, [send one file and its digest separately](docs/project/REFUND_TRANSFER.md#english). If you only have an existing case, use `open --case`. The [full investigation](docs/project/REFUND_CASE.md) traces a receipt back to the finance records. The [six-case openJiuwen run](docs/project/REFUND_CASE.md#用-openjiuwen-跑六格) uses scripted proposals.
 
-**Six files named snapshot.json and one permitted read. What would you ask first?** Run `python -E -S -B -X utf8 -m demo.clarify start --en`. Online entries share a station. Store entries share a time slot. [Compare the questions, answer them yourself or recheck with openJiuwen](docs/project/CLARIFY.md#english).
+**Six files named snapshot.json, one permitted read.** Run `python -E -S -B -X utf8 -m demo.clarify start --en`. [Ask up to two questions](docs/project/CLARIFY.md#english) or add `--lookup` to [check an existing deposit index](docs/project/CLARIFY.md#when-a-deposit-index-exists) before opening a file.
 
 **Can a commit receipt tell you what was saved?** Run `python -E -S -B -X utf8 -m demo.evidence_choice practice --en`. Choose **Change request**, then C. [Check that same file against request 4](docs/project/EVIDENCE_CHOICE.md#english). DeepSeek picked C both times. Only one request can be filled by the receipt. You can save either result and verify it offline.
 

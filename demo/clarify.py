@@ -39,6 +39,8 @@ def parser():
         cmd.add_argument("--limit", type=int, choices=range(3), action=io.Once, help="maximum questions (default 2)")
         cmd.add_argument("--rotate", type=int, choices=range(6), action=io.Once, help="move the first N entries to the end")
         cmd.add_argument("--condition", choices=trial.CONDITIONS, action=io.Once)
+        cmd.add_argument("--lookup", choices=trial.INDEX_MODES, nargs="?", const="recorded", action=io.Once,
+                         help="use original deposit metadata instead of questioning the applicant")
         cmd.add_argument("--out", type=Path, action=io.Once, help="new directory immediately under .local/rpf-128-129")
     for cmd in (start, reuse, check):
         cmd.add_argument("--sdk-python", type=Path, action=io.Once, help="checked local openJiuwen SDK, no model request")
@@ -58,7 +60,9 @@ def _load(args):
     raw = files.read(record, LIMIT)
     need(PIN.fullmatch(args.pin) and evidence.digest(raw) == args.pin, "REPORT_PIN")
     doc = strict(raw)
-    need(doc["schema"] == trial.REPORT and canonical(doc) == raw, "REPORT_FORMAT")
+    need(doc["schema"] in (trial.REPORT, trial.LOOKUP_REPORT) and type(doc["options"]) is dict
+         and ("lookup" in doc["options"]) == (doc["schema"] == trial.LOOKUP_REPORT)
+         and canonical(doc) == raw, "REPORT_FORMAT")
     return doc, files.directory(args.desk or path.parent / "desk"), record, page
 
 
@@ -73,6 +77,9 @@ def _prepare(args, progress):
     if args.mode == "check":
         saved, desk, record, page = _load(args)
         return desk, saved["desk_sha256"], saved["turn"], saved["options"], saved, record, page
+    if args.lookup:
+        need(args.limit is None, "LOOKUP_OPTIONS")
+        trial.index_options(args.lookup, args.condition or "available")
     need(args.condition != "interactive" or not args.json, "INTERACTIVE_OUTPUT")
     target = _target(args.out)
     if args.mode == "start":
@@ -96,8 +103,11 @@ def _prepare(args, progress):
         target.mkdir(parents=True)
     turn = args.turn or (3 if sources.read(desk, pin)["domain"] == "refund" else 2)
     progress.update(desk=str(desk), desk_sha256=pin, work=str(target), turn=turn)
-    options = {"condition": args.condition or "available", "limit": 2 if args.limit is None else args.limit,
-               "nonce": uuid4().hex, "rotation": args.rotate or 0}
+    options = {"condition": args.condition or "available", "nonce": uuid4().hex, "rotation": args.rotate or 0}
+    if args.lookup:
+        options["lookup"] = args.lookup
+    else:
+        options["limit"] = 2 if args.limit is None else args.limit
     return desk, pin, turn, options, None, target / "record/report.json", target / "record/index.html"
 
 
@@ -120,10 +130,14 @@ def execute(args, progress):
         worker = nullcontext()
     with ledger.verified_batch(fresh=args.fresh_tools), worker as channel:
         task = sources.task(desk, pin, turn, channel, calls)
-        progress["stage"] = "clarify"
-        doc = trial.run(task, pin, options, prompt=view.prompt(args.en), chooser=clarify_agent.chooser(channel, calls),
-                        card=lambda clues: view.instructions(args.en, clues),
-                        replay=saved["exchange"]["public"]["answers"] if checking else None)
+        if "lookup" in options:
+            progress["stage"] = "lookup"
+            doc = trial.by_index(task, pin, options, sources.deposits(desk, pin))
+        else:
+            progress["stage"] = "clarify"
+            doc = trial.run(task, pin, options, prompt=view.prompt(args.en), chooser=clarify_agent.chooser(channel, calls),
+                            card=lambda clues: view.instructions(args.en, clues),
+                            replay=saved["exchange"]["public"]["answers"] if checking else None)
     progress["stage"] = "recheck"
     raw = canonical(doc)
     need(len(raw) <= LIMIT, "REPORT_SIZE")
@@ -149,12 +163,17 @@ def execute(args, progress):
         sources.read(desk, pin)
     selection = doc["exchange"]["selection"]
     new = args.mode == "start" and not args.case
+    if "lookup" in options:
+        extra = {"questions": [], "lookup": options["lookup"], "inventory_size": doc["exchange"]["inventory_size"],
+                 "deposits": doc["exchange"]["deposits"], "reason": selection["reason"]}
+    else:
+        extra = {"questions": [a["field"] for a in doc["exchange"]["public"]["answers"]],
+                 "reason": "WRONG_FILE" if selection["status"] == "WRONG_FILE" else doc["exchange"]["steps"][-1]["reason"]}
     return {"status": "CLARIFICATION_CHECKED" if checking else "CLARIFICATION_SAVED",
             "desk": str(desk), "desk_sha256": pin, "record": str(record), "report_sha256": digest(doc),
             "html": str(page) if page else None, "domain": task.domain, "turn": task.number,
-            "questions": [a["field"] for a in doc["exchange"]["public"]["answers"]],
+            **extra,
             "position": selection["position"], "candidate_reads": selection["reads"], "match": selection["status"],
-            "reason": "WRONG_FILE" if selection["status"] == "WRONG_FILE" else doc["exchange"]["steps"][-1]["reason"],
             "business": doc["business"], "review": doc["review"],
             "sdk_calls": calls, "audit": progress.get("audit"), "provider_requests": 0, "writes_authorized": False,
             "sources_checked": task.count if checking or task.domain == "refund" else 1,

@@ -4,6 +4,7 @@
 
 | 手里有什么 | 从哪里开始 | 核对什么 |
 | --- | --- | --- |
+| 同名文件，已有独立归档指纹 | [按登记找一份](../project/CLARIFY.md#已有归档登记) · [只有补件单](../../community/openjiuwen/EVIDENCE_REPLY.md#按登记取一份) | 先核对许可和目录，只有一处匹配才读。取对文件后另查业务，退款未决时不重发。 |
 | 同名文件，只能开一份，还能问两句 | [先问再取](../project/CLARIFY.md) · [接收记录](../project/CLARIFY.md#换人复核) | 输入 `!` 就停止，输入 `?` 可换问题。收到可信原案和记录摘要后用 `check`。完整收件仍可能需要人工。 |
 | 只能取一个文件 | [离线选择](../project/EVIDENCE_CHOICE.md) · [保存后复算](../project/EVIDENCE_CHOICE.md#换人复算) · [本地保管人](../../community/openjiuwen/EVIDENCE_REPLY.md#只读一个候选文件) | `python -E -S -B -X utf8 -m demo.evidence_choice practice`。点「换请求」，第 3 题选 C，再用 C 核对第 4 题。两次结果相反。用 `verify-choice` 复算任一下载，或用 `check` 核对整套目录。 |
 | 想先自己决定查什么 | [普通 Python 离线页面](../project/INQUIRY_PRACTICE.md#自己选下一步) · [逐步接入外部程序](../project/INQUIRY_PRACTICE.md#只交给其他程序当时能看的信息) | 07 先查状态和回执仍要停手。查过原件再和 09、15 比较。下载记录用 `recheck` 复算。 |
