@@ -15,6 +15,7 @@ from ci.refund_contrast_checks import ContrastChecks
 from ci.refund_trial_checks import TrialChecks
 from ci.refund_supplement_checks import SupplementChecks
 from ci.refund_versions_checks import VersionChecks
+from ci.refund_compare_checks import CompareChecks
 from ci.refund_returns_checks import ReturnChecks
 from ci.refund_walk_checks import WalkChecks
 from ci.refund_transfer_checks import TransferChecks
@@ -36,7 +37,7 @@ def proof(folder):
             for p in folder.rglob("*") if p.is_file()}
 
 
-class RefundCaseTests(TransferChecks, WalkChecks, ReturnChecks, VersionChecks, SupplementChecks, TrialChecks,
+class RefundCaseTests(CompareChecks, TransferChecks, WalkChecks, ReturnChecks, VersionChecks, SupplementChecks, TrialChecks,
                       ContrastChecks, ConsultChecks, unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -345,6 +346,9 @@ def browser_relay(folder, pin, command, more=()):
     # Restore the original fixture's scope, without running the comparison again.
     root = folder.parents[2]
     with patch.object(sessions.product_local_session, "ROOT", root / "agent"):
+        if command == "--compare":
+            with patch.object(source.six, "REHEARSAL_ROOT", root / sessions.experiment.SCOPE):
+                return cli.main(["compare", "--case", str(folder), pin, "--versions", *more, "--json"])
         if command == "--walk":
             from demo import refund_walk
             origin = [] if more[0] == "receive" else ["--case", str(folder), pin]
@@ -365,6 +369,8 @@ def browser_relay(folder, pin, command, more=()):
 if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "--browser":
         browser_sample(Path(sys.argv[2]))
+    elif len(sys.argv) == 6 and sys.argv[1] == "--compare":
+        raise SystemExit(browser_relay(Path(sys.argv[2]), sys.argv[3], sys.argv[1], sys.argv[4:]))
     elif len(sys.argv) >= 5 and sys.argv[1] == "--walk" and sys.argv[4] in ("open", "check", "send", "receive"):
         raise SystemExit(browser_relay(Path(sys.argv[2]), sys.argv[3], sys.argv[1], sys.argv[4:]))
     elif len(sys.argv) >= 5 and sys.argv[1] == "--continue-trial" and sys.argv[4] in (

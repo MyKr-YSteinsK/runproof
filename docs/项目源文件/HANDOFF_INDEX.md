@@ -2,6 +2,14 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 整份复查与交班
+
+[RPF-638](https://github.com/MyKr-YSteinsK/runproof/issues/527) · [自己比较](../project/REFUND_RETURNS.md#一条命令复核两版) · [独立复算](../project/REFUND_RETURNS.md#交给另一个人) · [中断后继续](../project/REFUND_RETURNS.md#查询中断)
+
+只接收来自可信渠道的整份指纹和未经改动的完整目录。以 `manifest.json` 校验目录，用 `case-1` 和可选的 `case-2` 复算 `versions`、`review` 和查看页。另一次出题的指纹不通用。合成原案可以含完整业务记录，只需助手查询时仍按来源单独交出五份材料。
+
+本机 `.local/rpf-638/rev-1-20261227/` 中，`baseline-01` 记录分步成本，`boot-02` 与 `final-01` 核对新建、续查和接手，`series-02`、`mini-02` 对照逐步操作的原件和结论。`workflow-01` 保存六格、原生工具与 MCP 的实测，`repeat-02` 重新出题，`repeat-03` 沿用原题。独立复算看 `receiver-01`，拒收与恢复看 `tamper-03`、`break-02`。中英文界面看 `edge-06`，连续轮换看 `edge-05`。交付源码、测试与制品对应关系见 `delivery.json`。
+
 ## 复核助手交回的位置
 
 [RPF-637](https://github.com/MyKr-YSteinsK/runproof/issues/526) · [只给五份查询材料](../project/REFUND_RETURNS.md#单独查一个来源) · [按来源接回](../project/REFUND_RETURNS.md#收件后找原步骤) · [接班人独立复算](../project/REFUND_RETURNS.md#换目录再查)

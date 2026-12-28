@@ -1,6 +1,6 @@
 # RunProof 当前状态
 
-[第一次运行](REFUND_WALK.md) · [直接查原案](REFUND_CASE.md) · [核对两版建议](REFUND_VERSIONS.md) · [换个场景查配置](CONFIG_SAVE_CASE.md) · [阶段报告](STAGE_CLOSEOUT.md) · [RPF-637 交付检查](https://github.com/MyKr-YSteinsK/runproof/issues/526) · [下一阶段](UPGRADE_ROADMAP.md#接下来优先解决什么)
+[第一次运行](REFUND_WALK.md) · [直接查原案](REFUND_CASE.md) · [核对两版建议](REFUND_RETURNS.md#一条命令复核两版) · [换个场景查配置](CONFIG_SAVE_CASE.md) · [阶段报告](STAGE_CLOSEOUT.md) · [RPF-638 交付检查](https://github.com/MyKr-YSteinsK/runproof/issues/527) · [下一阶段](UPGRADE_ROADMAP.md#接下来优先解决什么)
 
 **退款超时，第一次收错了文件，再问一次有用吗？** 从可信源码根目录运行 `python -E -S -B -X utf8 -m demo.refund_walk start`，打开打印的地址。先[自己查一笔](REFUND_WALK.md)，也可把一步交给程序。答完看原 Agent 的提议、当时的拦截和事后账目。已有原案或进度请[接手续查](REFUND_WALK.md#接手同一份练习)，不用再创建交易。
 
@@ -11,6 +11,8 @@
 **交班时只带[一个文件和单独的指纹](REFUND_TRANSFER.md)。** 接收人从原进度继续。16 份下载记录在新目录里都找回了相同的原件和步骤。只给外部程序当前一问，即使它提出重发也不会替你行动。[查看双人接力和独立复核](STAGE_CLOSEOUT.md#一个文件接着查同一笔)。
 
 ## 当前能做什么
+
+**想在一页看出哪一步会重复退款？** [用同一份原案比较两版](REFUND_RETURNS.md#一条命令复核两版)。初次试用可运行 `python -E -S -B -X utf8 -m demo.refund_case compare --new`。第 4 步，两边都看到空回执，左版查交易，右版提议重发。三格短例拦下 2 条，清单外还有 6 组要复核。接收人凭整个目录与独立指纹[另行复算](REFUND_RETURNS.md#交给另一个人)。
 
 **助手没查到差异，能放行吗？** [把位置交还原案持有人](REFUND_RETURNS.md)。两版只换取件顺序，最终建议都符合对照，144 组中仍有 120 组需要人工复核。[分清收不齐、收齐仍未决和已知结果但来件可疑](STAGE_CLOSEOUT.md#助手交回清单后还要查什么)。
 
@@ -58,4 +60,4 @@
 
 ## 当前风险与下一阶段
 
-本轮用合成原案和固定规则验证。下一步从已有原案实测首次复核。先查能否把两版比较、独立只读查询和接回结果连起来，减少复制路径与长指纹的次数。换机器或换人时，独立保留的指纹仍不可省。签发人身份、交件完整性、语言模型相对规则的收益、第三方采用和真人首用仍需实证。RPF-74 的历史反例保留。[验证办法与边界](UPGRADE_ROADMAP.md#接下来优先解决什么)
+[本轮](STAGE_CLOSEOUT.md#同一笔退款上复查两版)用固定规则和合成原案验证。独立复算拒收 23 个错误样本，Edge 自动轮换 30 分钟通过。下一步检查两位接班人从同一份进度各自继续时，能否找出共同的步骤、第一次分歧和各自当时看到的证据。不得按文件时间、建议票数或步骤长短自动选一份，也不能代替人批准退款。签发人身份、交件完整性、语言模型相对规则的收益、第三方采用和真人首用仍需实证。RPF-74 的历史反例保留。[验证办法与边界](UPGRADE_ROADMAP.md#接下来优先解决什么)

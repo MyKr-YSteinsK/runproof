@@ -29,6 +29,8 @@ python -E -S -B -X utf8 -m demo.refund_case start
 
 要检查一版新程序会不会提议重复退款，保留同一目录与指纹，[试一次完整规则复测](REFUND_TRIAL.md#先看一笔)。只交出题目，原案留在本机。
 
+**已有原案，想看程序会不会再退一次？** 用 [`compare --case`](REFUND_RETURNS.md#一条命令复核两版) 加上 `case` 路径和刚保留的调查指纹。新页会并排列出同一交件条件下两版程序看到的材料，不再创建合成交易。
+
 ## 用 openJiuwen 跑六格
 
 Windows x64、PowerShell 7。按[准备 openJiuwen](../项目源文件/RUNBOOK.md#准备-openjiuwen)取得普通解释器 `$py` 和锁定环境 `$sdkPy`。只准备环境时去掉 `--rehearse`。已经生成六格的，直接使用下一节。以下 PowerShell 命令都在可信源码根执行。

@@ -2,6 +2,52 @@
 
 复核人要查出谁提议再退一次，还要找出**两版建议相同却仍须停手**的记录。把助手给的位置抄过来容易查错。两场实测中，24 个位置、左右侧和优先级完全一样，一场有 9 组在第一次分歧后才提议重发，另一场没有。[查看对照](STAGE_CLOSEOUT.md#助手交回清单后还要查什么)
 
+## 一条命令复核两版
+
+从可信源码根目录选择一种启动方式。普通离线版只需带 SQLite 的 CPython 3.11 或 3.12 和仓库随附的只读连接器原包。无需账号或密钥。
+
+**第一次试**，新建三笔合成退款，每笔换三种交件条件。
+
+```sh
+python -E -S -B -X utf8 -m demo.refund_case compare --new
+```
+
+**有原案**，把 `CASE` 换成整个 `case` 目录的路径，`PIN` 换成独立保存的 `case_sha256`。有空格的路径加引号。下列两条选一条。第一条重新出题，第二条原样沿用已完成的[两版对照](REFUND_VERSIONS.md)及其 `versions_sha256`。都不会再发起退款。
+
+```sh
+python -E -S -B -X utf8 -m demo.refund_case compare --case CASE PIN
+python -E -S -B -X utf8 -m demo.refund_case compare --case CASE PIN --versions COMPARISON COMPARISON_PIN
+```
+
+看到 `COMPARISON_READY`，把打印的 `file:///` 地址粘到浏览器。退出码 **2** 表示仍需人工复核。默认三格短例，第一屏先看这三处。
+
+1. **重发被拦**。第 4 步前，工单和事件文件已到，回执为零，交易状态还没查。左版选择查状态，右版已提议再退一次。点“上一步”看它们何时拿到空列表，再看下一步。实际重发为 0。
+2. **收齐仍未决**。原件齐了，交易结果仍不明。两版都停手，这种情况不会出现在不同建议的清单里。9 组中有 2 组拦下重发，还有 6 组要人工复核。
+3. **逐项查看全部 9 组**。按来源和位置查到一组，回到左、右原记录。第一次选择不同和提议重发可能发生在不同步骤。若两边来自同一份记录，页面会提示。不能把它当作两次独立判断。
+
+### 交给另一个人
+
+保留终端倒数第二行给出的**整个目录**，把末行的 `folder_sha256` 由另一条可信渠道交给接收人。它核对的是 `manifest.json` 及其对应的所有材料。原案、对照、回件各自的指纹不能代替它。
+
+接收人只从同版本可信源码运行命令。把收到的目录原样放在该项目的 `.local/rpf-128-129/` 下，改名可以。把 `FOLDER` 和 `FOLDER_PIN` 换成收到的目录和独立指纹。**先核对，再打开页面**。
+
+```sh
+python -E -S -B -X utf8 -m demo.refund_case compare --check FOLDER FOLDER_PIN
+```
+
+`COMPARISON_VERIFIED` 和退出码 **2** 表示复算结果一致，仍须人工判断。程序用原件重建两版的每一步、查询回件、待办和页面。不会执行收到的文件，不启动查询助手，无需 SDK。核对范围不含签发人身份、当时实际使用的通信方式、真实付款结果或批准权限。
+
+### 加入 openJiuwen 或扩大范围
+
+- 先按[六格环境说明](REFUND_CASE.md#用-openjiuwen-跑六格)准备好本机锁定的 SDK。用 `compare --new --via openjiuwen` 跑六格和原生查询。18 组里拦下 4 条重发建议，清单外 12 组仍要人工核实。六格原案的两次配置写入拒绝另计。
+- `--via mcp` 使用本机标准输入输出查同一连接器。新建时仍是三格。给已有原案加 `--via openjiuwen` 或 `--via mcp` 只改变查询办法。查询端每次只收到一个来源的五份材料和指纹，原案留在主进程所在的目录。要在不同机器上分工，请用[分步操作](#先拿到原对照)。
+- 新出题时加 `--full`，每笔用 16 种交件条件。可写两次 `--case`，各给一份三格、六格原案与指纹，合计 144 组。使用 `--versions` 时沿用原对照的来源、顺序和条件，不能再加 `--full`。相同原案重新出题会换答题编号，不能沿用上一次的回件。
+- `--json` 返回目录、指纹、按来源统计的 `groups` 和汇总 `summary`。指定 `--out` 时使用 `.local/rpf-128-129/` 下一个不存在的直接子目录。核对已有目录只用 `--check`，可加 `--json` 或 `--en`。
+
+### 查询中断
+
+`COMPARISON_STOPPED` 和退出码 **3** 表示未通过。先保留原目录。原案已生成就按输出的 `--case` 继续，已有对照再带上 `--versions`，让程序另存到新目录。只完成原场时先[恢复原场](REFUND_CASE.md#接手原场)。不要再用 `--new`。若是接收人核对失败，向发送人确认整份材料和指纹，勿自行重算指纹来放行。
+
 ## 先拿到原对照
 
 从同一份[三格原案](REFUND_CASE.md#第一次运行)和独立保留的指纹开始。用可信源码和带 SQLite 的 CPython 3.11 或 3.12。下文大写字母表示要换成的目录、文件或完整指纹。路径中有空格时加引号。原案与本机收件放在项目的 `.local` 下。已有[两版对照](REFUND_VERSIONS.md)就复核原目录，跳过第一条。
@@ -57,6 +103,26 @@ python -E -S -B -X utf8 -m demo.refund_relay review-positions --case CASE PIN --
 
 ## English
 
-Run the first command with a trusted synthetic case and its digest. Keep the comparison folder and `versions_sha256`. On a separate host use the second command for each entry in `positions`, with that entry's folder and `positions_sha256`. Use a new output name. Save the exact bytes and send `receipt_sha256` separately. Exit 2 means differences, 0 means agreement on final advice only, 3 means rejection.
+To compare two policies on three new synthetic refunds, use a trusted checkout with Python 3.11 or 3.12 and SQLite.
+
+```sh
+python -E -S -B -X utf8 -m demo.refund_case compare --new --en
+```
+
+Open the printed URL. Step back from the blocked retry. Both programs saw an empty receipt list. Only one checked the transaction next. Two of nine routes proposed a retry. Six more need review despite agreement. Open **Inspect all 9 routes** to find them.
+
+For an existing case, replace `--new` with `--case CASE PIN`. Add `--versions COMPARISON COMPARISON_PIN` to keep the original questions and answers. To replay a failed query, use those saved inputs in a fresh destination. Avoid repeating the synthetic transactions. For six new cases and native queries with the locked local SDK use `--new --via openjiuwen`. The two policies are deterministic. No model or external payment is involved.
+
+Send the whole folder on the penultimate line and use a separate trusted channel for the last line. In a matching trusted checkout place the folder under `.local/rpf-128-129/`. Verify before opening anything.
+
+```sh
+python -E -S -B -X utf8 -m demo.refund_case compare --check FOLDER FOLDER_PIN --en
+```
+
+Expect `COMPARISON_VERIFIED` and exit 2. A human decision is still needed. On exit 3 preserve the files and check the source and the independent digest. Verification does not call the reader or require its SDK.
+
+### Separate hosts
+
+For an independent query on a different host, use the [step-by-step workflow](#先拿到原对照). Run its first command with a trusted synthetic case and its digest. Keep the comparison folder and `versions_sha256`. On a separate host use the second command for each entry in `positions`, with that entry's folder and `positions_sha256`. Use a new output name. Save the exact bytes and send `receipt_sha256` separately. Exit 2 means differences, 0 means agreement on final advice only, 3 means rejection.
 
 On the original host, run the third command with the full comparison and one or two receipt pairs. Repeat `--case` for both original sources when applicable. Choose **English**, select the position and side, then **Open step**. Check unlisted cases and missing returns separately. Use the last command with the original cases, comparison and complete review folder to recheck elsewhere. Host exit 2 always requires review. No payment, identity verification or approval is implied.

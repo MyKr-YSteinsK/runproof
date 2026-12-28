@@ -45,6 +45,21 @@ def arguments():
     verify.add_argument("folder", type=Path, help="case folder under .local/rpf-128-129")
     verify.add_argument("--expect-case-sha256", required=True, action=io.Once)
     verify.add_argument("--event", type=Path, action=io.Once, help="also check an event file, regardless of its name")
+    compare = modes.add_parser("compare", help="compare two advisers, query the risk list and hand over one folder",
+                               allow_abbrev=False)
+    display_options(compare)
+    start = compare.add_mutually_exclusive_group(required=True)
+    start.add_argument("--new", action="store_true", help="create a new synthetic case first (six with --via openjiuwen)")
+    start.add_argument("--case", action="append", nargs=2, metavar=("CASE", "SHA256"),
+                       help="reuse a checked case, once per source, without new transactions")
+    start.add_argument("--check", action=io.Once, nargs=2, metavar=("FOLDER", "SHA256"),
+                       help="independently rebuild a whole review without the SDK or the query process")
+    compare.add_argument("--versions", action=io.Once, nargs=2, metavar=("COMPARISON", "SHA256"),
+                         help="use an existing comparison for --case instead of the two sample rules")
+    compare.add_argument("--full", action="store_true", help="exercise all 16 delivery conditions per cell")
+    compare.add_argument("--via", action=io.Once, choices=("offline", "openjiuwen", "mcp"),
+                         help="local query process, default offline. Other choices need the locked project SDK")
+    compare.add_argument("--out", action=io.Once, type=Path, help="new direct child of .local/rpf-128-129")
     return parser
 
 
@@ -244,6 +259,9 @@ def show(result, args):
 
 def main(argv=None):
     args = arguments().parse_args(argv)
+    if args.command == "compare":
+        from demo import refund_compare
+        return refund_compare.main(args)
     progress = {"stage": "input"}
     try:
         with ledger.verified_batch(fresh=args.fresh_tools):

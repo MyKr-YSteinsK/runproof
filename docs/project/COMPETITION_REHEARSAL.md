@@ -12,6 +12,8 @@
 
 **已经有原案时**，用 `open --case` 接手，或打开[原场调查](REFUND_CASE.md)查关单后的回执和财务原行。已有受检 SDK 时，[六格工作流](REFUND_WALK.md#用-openjiuwen-或另一套程序)也可接入。原场使用固定提议，练习者可自己选择或逐步采用程序建议。
 
+**现场复查两版建议。** 有原案时用 [`compare --case`](REFUND_RETURNS.md#一条命令复核两版)。可用本机 openJiuwen 原生工具或 MCP 查询。先找拦下重发的那一步，再查两版都停手的原因。整份目录移到另一处，用普通 Python 和另存的指纹重算。合成对照的[覆盖和局限](STAGE_CLOSEOUT.md#同一笔退款上复查两版)可逐项核对。
+
 以下是单独运行原始超时对照的方法。
 
 1. 只装了 Python 时，按[三分钟离线演练](../项目源文件/RUNBOOK.md#三分钟离线演练)跑三笔合成退款，核对终端中的 `REFERENCE_SQLITE_CHECKED`。也可直接打开[历史演示页](../../demo/rpf-133/index.html)的本地副本。

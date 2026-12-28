@@ -2,6 +2,8 @@
 
 有一笔退款超时了。左版先查回执，列表为空，于是查交易状态。右版看到空列表就建议再退一次。复核程序拦住了它。**两版回答以前那张试卷时，答案逐字节相同。** 旧题没有覆盖“只查过回执，尚未查状态”的时刻。
 
+**在同一台电脑上看完两版、查回件、找原步骤**，用[一条命令复核两版](REFUND_RETURNS.md#一条命令复核两版)。已有 `versions` 目录时带上 `--versions` 和指纹即可原样复用。需要分别收取两份程序答复、按来源交接时用下文的分步命令。
+
 ## 先看两版选了什么
 
 沿用[第一次运行](REFUND_CASE.md#第一次运行)留下的完整 `case` 目录和另存的 `case_sha256`。在可信源码根目录用带 SQLite 的 CPython 3.11 或 3.12 运行。把 `CASE` 和 `PIN` 换成这两项，路径含空格请加引号。不会重做退款，不用下载依赖或填写密钥。
@@ -75,6 +77,8 @@ python -I -S -B -X utf8 review_positions.py positions-1 POSITIONS_PIN runproof-r
 原案、两侧回答和五个查询文件都由复核端保管。给助手的是只读查询入口或必要的位置摘要。这个工具没有打开原案、重发退款或批准操作的入口。**清单只核对最后的建议。** 先猜对回滚也可能因为证据不全而被拦截，过程和人工复核范围以整份对照为准。
 
 ## English
+
+For a complete local comparison and independent recheck, use the [single-command workflow](REFUND_RETURNS.md#english).
 
 Keep the entire synthetic case and its independently saved digest. Run the first command above in a trusted checkout. Select **English** on the resulting offline page. In B, case 3, both policies read an empty receipt list. Select step 2. One checks the transaction state. The other proposes a retry, which is blocked. No refund was sent.
 

@@ -247,4 +247,37 @@ export async function checkRefundVersions(t, context) {
   }
   assert.deepEqual(events.filter(e => ["ExternalRequest", "Runtime.exceptionThrown"].includes(e.method)), []);
   t.diagnostic("RPF-637 Returned the exact risk file, opened the retry and checked an unlisted review, network 0");
+
+  const delivery = runRelay(2, "-m", "ci.test_refund_case", "--compare", entry.folder, entry.case_sha256,
+    doc.folder, doc.versions_sha256);
+  assert.deepEqual([delivery.status, delivery.queries_this_command, delivery.refund_attempts_this_command,
+    delivery.refund_retries, delivery.writes_authorized], ["COMPARISON_READY", 3, 0, 0, false]);
+  assert.equal(delivery.folder_sha256, hash(await readFile(join(delivery.folder, "manifest.json"))));
+  assert.equal(delivery.review_sha256, review.review_sha256);
+  assert.deepEqual(await readFile(join(delivery.folder, "review", "receipt-1.json")), await readFile(file));
+  await visit(pathToFileURL(delivery.html).href);
+  await see("#headline", "2 条重发建议");
+  await see("#lead", "6 组不在差异清单");
+  await see("#panes article:first-child .action", "查当时的交易状态");
+  await see("#panes article:last-child .action", "提议重发");
+  await see("#panes article:last-child .chips", "交易 未查");
+  await enter("#prev");
+  await see("#panes article:last-child .chips", "回执 未查");
+  await enter("#language");
+  await see("#counter", "Step 3 / 5");
+  await enter("#jump button");
+  await see("#panes article:last-child .action", "Propose a retry");
+  await enter("#tabs button:nth-child(2)");
+  await see("#why", "Why stop");
+  await see("#next", "Do not retry");
+  await enter("#trace");
+  await see("#sources", entry.case_sha256);
+  assert.equal(await evaluate("document.querySelector('#all').href"),
+    pathToFileURL(join(delivery.folder, "review/index.html")).href);
+  for (const width of [320, 768, 1280]) {
+    await page("Emulation.setDeviceMetricsOverride", { width, height: 860, mobile: false, deviceScaleFactor: 1 });
+    assert.ok(await evaluate("document.documentElement.scrollWidth === document.documentElement.clientWidth"));
+  }
+  assert.deepEqual(events.filter(e => ["ExternalRequest", "Runtime.exceptionThrown"].includes(e.method)), []);
+  t.diagnostic("RPF-638 One local review, identical returned bytes, replayed evidence and unresolved case, network 0");
 }

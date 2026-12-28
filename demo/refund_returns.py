@@ -40,6 +40,17 @@ def _inputs(args, dest):
     return saved
 
 
+def pages(comparison, data, sides, received):
+    """Build the identical review for a separate recipient or the local one-command flow."""
+    review, output = positions.receive(comparison, received)
+    output["index.html"] = view.render(comparison, sides, review)
+    need(len(output["index.html"]) <= 2 * versions.LIMIT, "REVIEW_LIMIT")
+    for slot in SIDES:
+        name = slot + "/index.html"
+        output[name] = data[name]
+    return review, output
+
+
 def execute(args):
     need(not (args.check and args.out), "NO_OUTPUT_ON_CHECK")
     need(1 <= len(args.case) <= 2 and len(args.receipt or []) <= 2, "SOURCE_COUNT")
@@ -53,12 +64,7 @@ def execute(args):
                              fresh_tools=args.fresh_tools)
     _, comparison, data, sides, tools, unchanged = versions.reconstruct(
         verify, precheck=lambda report: positions.match(report, received))
-    review, output = positions.receive(comparison, received)
-    output["index.html"] = view.render(comparison, sides, review)
-    need(len(output["index.html"]) <= 2 * versions.LIMIT, "REVIEW_LIMIT")
-    for slot in SIDES:
-        name = slot + "/index.html"
-        output[name] = data[name]
+    review, output = pages(comparison, data, sides, received)
     receipt = canonical(review)
 
     def recheck():
