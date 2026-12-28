@@ -26,6 +26,8 @@
 
 [两人分开查后对照](../project/REFUND_TRANSFER.md#两份进度从哪里分开)用 `refund_walk compare` 复算同一题的两份下载记录，保留两边的结论。原样例与首处分歧记录在本机 `.local/maintenance/2026-12-28-refund-handoff-fork/`，产品命令的验收凭证在 `.local/maintenance/2026-12-28-compare-refund-handoffs/delivery.json`。
 
+若只收到两份包，用 `refund_walk compare-transfers` 和各自的指纹。它核对两个包的原件与进度，原案和练习相符时共用一次重建。直接收包的验收位于本机 `.local/maintenance/2026-12-28-compare-transfer-files/delivery.json`。
+
 本机 `.local/rpf-636/rev-1-20261227/` 下，`before-01`、`series-01` 对照 16 份交件和恢复的原件。`opinion-01`、`host-01` 记录离线工作流和独立程序逐问回传。`edge-01`、`third-01` 保留同一笔手动查账和提议重发的两条路线。`edge-02` 是 16 份进度双语重存，`controls-02` 覆盖 30 组拒收。`red-resume-01.log` 与 `focus-02.log` 保留交付前页面被改动的修复前后结果。交付版复核看 `final-01`，其中 `接班练习.html` 可直接离线打开。`guide-02` 在干净目录执行手册中的五条命令。
 
 ## 接续一笔退款练习

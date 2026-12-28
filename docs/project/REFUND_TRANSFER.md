@@ -34,7 +34,15 @@ python -E -S -B -X utf8 -m demo.refund_walk receive FILE T_PIN --progress NEWER 
 
 ## 两份进度从哪里分开
 
-用同一份原案目录、练习目录和各自的指纹。把两人从该题下载的记录及其独立留存的指纹分别放在 `--left` 和 `--right`。如果只收到交班包，先用 `receive` 核对并恢复，在其 `checked` 目录取 `case`、`walk` 和 `progress.json`。保留接收回执中的指纹。
+**只有两份交班包**，将两个 `transfer.json` 和各自独立留存的指纹交给下面的命令。无需先执行 `receive`。
+
+```sh
+python -E -S -B -X utf8 -m demo.refund_walk compare-transfers --left LEFT_FILE L_PIN --right RIGHT_FILE R_PIN
+```
+
+程序核对两份包和所带原件，确认原案、练习和相同的材料，再用一份经复核的原案分别复算两条进度。原包保持原样，命令不会留下新的接班目录。两份包必须来自同一练习的同一题。
+
+**已拿到原案和练习目录**，用下列命令。把两人从该题下载的进度及指纹分别放在 `--left` 和 `--right`。
 
 ```sh
 python -E -S -B -X utf8 -m demo.refund_walk compare --case CASE C_PIN --walk WALK W_PIN --left LEFT L_PIN --right RIGHT R_PIN
@@ -79,3 +87,5 @@ Use trusted source at the same revision and CPython 3.11 or 3.12 with SQLite. Ke
 If both reviewers already have the file, add `--progress NEWER N_PIN` for a strict continuation. Keep the updated transfer and its digest. To ask for one opinion share only `question.json` and its digest. Run the Node.js example above, then add `--answer REPLY A_PIN` to the matching receive command. The suggestion never changes the record. Exit 0 means a completed exercise, 2 means unfinished work or manual review, and 3 means verification stopped. This is synthetic practice. A digest cannot prove identity, freshness or a real refund.
 
 To compare two saved records from the same round, use [the compare command above](#两份进度从哪里分开) with `--en`. It replays both records and separately reports the first different action and any earlier change in selection source. At each reported step it shows what both reviewers knew before choosing. After `WALK_COMPARED` and exit 2, keep both records for human review. Exit 3 means the inputs did not pass verification.
+
+With only two transfer files, use `compare-transfers --left LEFT_FILE L_PIN --right RIGHT_FILE R_PIN --en`. It checks both files before sharing a reconstruction. It leaves the originals in place and produces no persistent handover folder.

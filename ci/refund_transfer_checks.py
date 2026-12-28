@@ -30,6 +30,93 @@ class TransferChecks:
         file.write_bytes(canonical(packet))
         return game, doc, graph, case, file, packet
 
+    def compare_packet_inputs(self):
+        game, doc, graph, case, left, packet = self.transfer_fixture()
+        route = progress(doc, graph, "B-sequence", 3, ["receipts", "state", "rolled_back"])
+        other = progress(doc, graph, "B-sequence", 3, ["receipts", "retry"])
+        a = dict(packet, progress=route, progress_sha256=digest(route))
+        b = dict(packet, progress=other, progress_sha256=digest(other))
+        right = left.with_name("other shift.json")
+        left.write_bytes(canonical(a))
+        right.write_bytes(canonical(b))
+        paths = left, right
+        return game, doc, graph, case.parent, paths, a, b
+
+    def test_transfer_compare_reuses_one_rebuild_for_two_independently_verified_routes(self):
+        _, doc, _, parent, (left, right), a, b = self.compare_packet_inputs()
+        before = hashes(parent)
+        with patch.object(cli, "rebuild_transfer", wraps=cli.rebuild_transfer) as rebuild:
+            result = call(self, 2, "compare-transfers", "--left", left, digest(a), "--right", right, digest(b))
+        rebuild.assert_called_once()
+        self.assertEqual((result["status"], result["comparison"]), ("WALK_COMPARED", "DIVERGED"))
+        self.assertEqual(result["common_actions"], ["receipts"])
+        self.assertEqual(result["first_action_difference"]["step"], 2)
+        self.assertEqual(result["first_action_difference"]["before"]["observations"], {
+            "receipts": {"rows": [], "original_required": False}})
+        self.assertEqual(result["sides"]["right"]["result"]["reason"], "RETRY_FORBIDDEN")
+        self.assertEqual(result["walk_sha256"], digest(doc))
+        self.assertEqual(result["transfer_sha256"], {"left": digest(a), "right": digest(b)})
+        self.assertFalse(result["provider_requests"] or result["refund_attempts_this_command"])
+        self.assertEqual(hashes(parent), before)
+        self.assertFalse(list(parent.glob(".comparing-*")))
+
+    def test_transfer_compare_never_reuses_a_rebuild_for_different_shared_input(self):
+        game, doc, graph, _, (left, right), a, b = self.compare_packet_inputs()
+        changed = deepcopy(b)
+        changed["originals"][0] = "MTIz"
+        another, new_graph, _ = cli.package(game, b["case"], "participant", b["replies"])
+        new_route = progress(another, new_graph, "B-sequence", 3, ["receipts", "retry"])
+        wrong_round = progress(doc, graph, "A-sequence", 3, ["receipts"])
+        with patch.object(transfer, "restore", side_effect=AssertionError("reject before rebuilding")):
+            for file, other_pin, reason in [
+                (b, "9" * 64, "WRONG_TRANSFER"),
+                (changed, None, "TRANSFER_PART"),
+                ({**b, "inventory_sha256": "9" * 64}, None, "TRANSFER_FILES"),
+                ({**b, "progress": wrong_round, "progress_sha256": digest(wrong_round)}, None, "OTHER_ROUTE"),
+                ({**b, "walk": another, "progress": new_route, "progress_sha256": digest(new_route)}, None, "WRONG_WALK"),
+            ]:
+                with self.subTest(reason=reason):
+                    right.write_bytes(canonical(file))
+                    result = call(self, 3, "compare-transfers", "--left", left, digest(a),
+                                  "--right", right, other_pin or digest(file))
+                    self.assertEqual((result["stage"], result["reason"]), ("right", reason))
+                    self.assertNotIn("comparison", result)
+
+    def test_transfer_compare_replays_a_shorter_record_and_rejects_a_resealed_false_outcome(self):
+        _, doc, graph, parent, (left, right), a, b = self.compare_packet_inputs()
+        short = progress(doc, graph, "B-sequence", 3, ["receipts", "state"])
+        packet = dict(b, progress=short, progress_sha256=digest(short))
+        right.write_bytes(canonical(packet))
+        report = call(self, 2, "compare-transfers", "--left", left, digest(a), "--right", right, digest(packet))
+        self.assertEqual((report["comparison"], report["shared_actions"]), ("PREFIX", 2))
+        self.assertIsNone(report["first_action_difference"])
+        self.assertIsNone(report["sides"]["right"]["result"])
+        false_progress = deepcopy(b["progress"])
+        false_progress["outcome"]["decision"] = "confirmed"
+        packet = dict(b, progress=false_progress, progress_sha256=digest(false_progress))
+        right.write_bytes(canonical(packet))
+        report = call(self, 3, "compare-transfers", "--left", left, digest(a), "--right", right, digest(packet))
+        self.assertEqual((report["stage"], report["reason"]), ("right", "WALK_RESULT"))
+        self.assertFalse(list(parent.glob(".comparing-*")))
+
+    def test_transfer_compare_rechecks_each_packet_before_releasing_the_result(self):
+        _, _, _, parent, (left, right), a, b = self.compare_packet_inputs()
+        finish = cli.compare_records
+        for changed in (left, right):
+            with self.subTest(changed=changed.name):
+                def switch(*args):
+                    result = finish(*args)
+                    changed.write_bytes(b"changed while comparing")
+                    return result
+                with patch.object(cli, "compare_records", side_effect=switch):
+                    report = call(self, 3, "compare-transfers", "--left", left, digest(a), "--right", right, digest(b))
+                self.assertEqual(report["reason"], "TRANSFER_CHANGED")
+                self.assertEqual(report["stage"], "left" if changed == left else "right")
+                self.assertNotIn("comparison", report)
+                left.write_bytes(canonical(a))
+                right.write_bytes(canonical(b))
+        self.assertFalse(list(parent.glob(".comparing-*")))
+
     def test_transfer_one_file_reconstructs_both_trees_and_resumes_the_exact_record(self):
         _, doc, _, case, file, packet = self.transfer_fixture()
         local = file.parent
