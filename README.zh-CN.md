@@ -6,6 +6,8 @@
 
 ## 先给错文件，再交对的
 
+已经跑过 [openJiuwen 六格](docs/project/REFUND_DESK.md#用-openjiuwen-现场调查)，用 [`--source` 接手原场](docs/project/REFUND_DESK.md#启动中断后从哪里继续)。已有调查原案用 `--case`。
+
 从可信源码根目录用带 SQLite 的 CPython 3.11 或 3.12 运行一次。它会生成三笔合成退款，启动本机调查台。无需密钥。
 
 ```sh
@@ -18,7 +20,7 @@ python -E -S -B -X utf8 -m demo.refund_walk desk --new
 2. **再交第 2 笔。** 交易已回滚，错件仍需人工追查。看看只查空回执的程序为什么建议再退一次，谁拦下了它。
 3. 点「同一笔重查」，这次拒绝提供。或换到第 3 笔，选择「两份都在」。缺材料和缺交易状态，分别查到了哪一步？
 
-[下载记录，换人复算或接着查](docs/project/REFUND_DESK.md) · [用 openJiuwen 调用工具](docs/project/REFUND_DESK.md#用-openjiuwen-现场调查) · [核对财务原案](docs/project/REFUND_CASE.md)。这条路线用本机规则，不接支付服务或云模型。已有原案请用 `--case`，保留原件和独立指纹。
+[下载记录，换人复算或接着查](docs/project/REFUND_DESK.md) · [用 openJiuwen 调用工具](docs/project/REFUND_DESK.md#用-openjiuwen-现场调查) · [核对财务原案](docs/project/REFUND_CASE.md)。这条路线用本机规则，不接支付服务或云模型。交件后没收到回复，先点「只读核对进度」。
 
 **两位保管人都说有原件，模型猜了 B，要不要开柜？** 运行 `python -E -S -B -X utf8 -m demo.evidence_choice practice --contrast`。先选 B，再把原件位置改为 C。开关「相同说明先不取」，看看谁能阻止这次读取。[自己选、对照 24 次真实模型建议、下载复算](docs/project/EVIDENCE_CHOICE.md#两人都说有原件)。练习全程离线。
 

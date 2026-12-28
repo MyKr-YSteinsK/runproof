@@ -172,7 +172,7 @@ def verify(args, progress):
     return response
 
 
-def run(args, progress):
+def run(args, progress, *, choose_cell=None, source_ready=None):
     need(refund_case_view.page_template().is_valid(), "CASE_TEMPLATE")
     if args.command == "verify":
         return verify(args, progress)
@@ -180,18 +180,28 @@ def run(args, progress):
     need(not folder.exists(), "OUTPUT_EXISTS")
     sdk = args.sdk_python
     fresh = args.command == "start"
+
+    def selected(engine):
+        return case.select(engine, choose_cell(engine) if choose_cell else args.cell)[0]
+
+    def checked(path, pin):
+        progress["stage"] = "source"
+        original = source.verified(path, pin)
+        if source_ready:
+            source_ready(original)
+        return original
+
     if fresh:
-        cell, _ = case.select("openjiuwen" if sdk else "reference", args.cell)
+        cell = selected("openjiuwen" if sdk else "reference")
         path = folder / "original"
     else:
         path = experiment.scope(args.source)
         need(not folder.resolve().is_relative_to(path.resolve()), "OUTPUT_INSIDE_INPUT")
     need(folder.parent == source.six.REHEARSAL_ROOT, "OUTPUT_DIRECT_CHILD")
     if not fresh:
-        progress["stage"] = "source"
         pin = args.expect_source_sha256
-        original = source.verified(path, pin)
-        cell, _ = case.select(original.engine, args.cell)
+        original = checked(path, pin)
+        cell = selected(original.engine)
     if sdk:
         progress["stage"] = "environment"
         source.check_sdk(sdk)
@@ -200,8 +210,7 @@ def run(args, progress):
     if fresh:
         progress.update(stage="original", original=str(path))
         pin = source.start(path, sdk)
-        progress["stage"] = "source"
-        original = source.verified(path, pin)
+        original = checked(path, pin)
     # Always recover a completed run with 'reuse'. Never fall back to 'start'.
     progress.update(stage="investigation", source=str(path), source_sha256=pin, cell=cell)
     result, calls = create(folder, original, cell, sdk)

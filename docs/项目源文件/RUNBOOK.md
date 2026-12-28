@@ -5,6 +5,7 @@
 | 手里有什么 | 从哪里开始 | 核对什么 |
 | --- | --- | --- |
 | 第一次处理一笔超时退款 | [你来交件](../project/REFUND_DESK.md) · [保留现场](../project/REFUND_DESK.md#继续同一场调查) | 运行 `python -E -S -B -X utf8 -m demo.refund_walk desk --new`。打开本机地址，先交第 1 笔再交第 2 笔。已有原案用 `--case`，不要再用 `--new`。 |
+| 已生成三格或六格原场，现场中断或没有收到交件回复 | [按已有材料接手](../project/REFUND_DESK.md#启动中断后从哪里继续) | 原场用 `desk --source`。已经交件时先复算对应的记录。回复不明时点「只读核对进度」，勿重复交件。 |
 | 同名文件，已有独立归档指纹 | [按登记找一份](../project/CLARIFY.md#已有归档登记) · [只有补件单](../../community/openjiuwen/EVIDENCE_REPLY.md#按登记取一份) | 先核对许可和目录，只有一处匹配才读。取对文件后另查业务，退款未决时不重发。 |
 | 同名文件，只能开一份，还能问两句 | [先问再取](../project/CLARIFY.md) · [接收记录](../project/CLARIFY.md#换人复核) | 输入 `!` 就停止，输入 `?` 可换问题。收到可信原案和记录摘要后用 `check`。完整收件仍可能需要人工。 |
 | 两人都说保存了同一份原件 | [先看依据](../project/EVIDENCE_CHOICE.md#两人都说有原件) · [保管人读前拦截](../../community/openjiuwen/EVIDENCE_REPLY.md#两份说明相同先不打开) | `python -E -S -B -X utf8 -m demo.evidence_choice practice --contrast`。选 B，把原件移到 C，再打开重复说明保护。检查读取次数从 1 降到 0。 |
@@ -142,6 +143,8 @@ $setup.run | Select-Object score_html, report_sha256, refused_config_proposals, 
 ```
 
 看到 `OPENJIUWEN_FOLDER_CHECKED` 表示六个**固定回复**实验已由普通 Python 复核。用 `$setup.run.score_html` 查看本场两次拦截，`$setup.run.folder` 是可交接的目录。下一节的 `rehearse` 会新建另一场。只检查环境时去掉 `--rehearse`，用 `$setup.status` 查看 `OPENJIUWEN_ENVIRONMENT_CHECKED`。若安装中断或遇到版本不符，请保留原目录，在另一份干净源码解压目录准备。
+
+要[进入本机调查台](../project/REFUND_DESK.md#用-openjiuwen-现场调查)，保留这次的 `$setup`，直接使用 `desk --source $setup.run.folder $setup.run.report_sha256 --sdk-python $sdkPy`。原场、调查原案、交件记录各有单独指纹。
 
 ### 分两次收到原工单和事件文件
 

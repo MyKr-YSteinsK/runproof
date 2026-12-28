@@ -2,6 +2,12 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 接手中断的现场
+
+[找到最后一次核对的材料](../project/REFUND_DESK.md#启动中断后从哪里继续) · [同一笔五个入口](../project/STAGE_CLOSEOUT.md#调查中断后能否原地接班) · [RPF-644](https://github.com/MyKr-YSteinsK/runproof/issues/533)
+
+本机 `.local/rpf-644/rev-1-20261229/` 中，`sdk02/console.json` 是启动进度，`three-paths.json`、`two-pages.json` 和 `blocking.json` 分别记三种普通接手、两页交接与启动失败。准备阶段已有六格时看 `sdk01/receipt.json`。交件后断线的五组对照在 `page03/proof.json`，交付索引在 `delivery.json`。旧版超时和误报见 `.local/maintenance/2026-12-28-desk-start/checked.json`。
+
 ## 近似原件
 
 [RPF-643](https://github.com/MyKr-YSteinsK/runproof/issues/532) · [采集前固定条件](https://github.com/MyKr-YSteinsK/runproof/issues/532#issuecomment-8154432576) · [交接与下载](../project/EVIDENCE_CHOICE.md#两人都说有原件) · [对照结果](../project/STAGE_CLOSEOUT.md#模型能看出区别也会在分不清时猜测)。用 `practice --contrast` 生成的三文件目录可整体复算。内置题库另可只交一份下载和独立指纹。原件相符与取件有依据分别看。

@@ -17,6 +17,11 @@
 </div></header>
 <div class="wrap">
   <div id="notice" class="notice" role="alert" hidden></div>
+  <section id="lost" aria-labelledby="lostTitle" hidden>
+    <h1 id="lostTitle"></h1>
+    <p id="lostHint"></p>
+    <button id="readback" class="primary"></button>
+  </section>
   <div id="busy" role="status" aria-live="polite">正在连接本机调查… / Opening the local desk…</div>
   <main hidden>
     <div class="intro">
@@ -55,9 +60,11 @@
     </div>
     <section class="record">
       <div class="bar"><h2 id="trail"></h2><span id="engine"></span></div>
+      <p id="activity" class="small"></p>
       <ol id="actions"></ol>
       <div class="save">
         <div><strong id="saved"></strong><code id="pin"></code></div>
+        <button id="refresh"></button>
         <button id="download" class="primary"></button>
       </div>
       <details id="more"><summary id="recover"></summary>

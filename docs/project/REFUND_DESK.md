@@ -2,6 +2,8 @@
 
 一笔 25 元退款超时。维护者手里有三份金额相同的事件文件。你负责交文件，Agent 决定什么时候可以查账。可以等它问了再选，也可以拒绝。每一步都留下可以交给同事复核的记录。
 
+已经启动过，请先看[启动中断后从哪里继续](#启动中断后从哪里继续)。完成过 [openJiuwen 六格](#用-openjiuwen-现场调查)可沿用原场。
+
 ## 第一次试
 
 在可信源码根目录打开终端。使用带 SQLite 的 CPython 3.11 或 3.12。已有原案或已保存的调查请直接[接手](#继续同一场调查)。
@@ -18,6 +20,26 @@ python -E -S -B -X utf8 -m demo.refund_walk desk --new
 4. 点「换一笔或换材料」。选第 3 笔和「两份都在」。状态查不到，回执没有再查。展开原案，看看事后知道的事为什么不能拿来指导当时的决定。换成第 1 笔，对照确认入账的情形。
 
 用 Tab 移动、Enter 确认。结束前可下载当前记录，点「结束」或在终端按 Ctrl+C 关闭。服务只监听 `127.0.0.1` 的临时端口，限 45 分钟、100 轮和 1,200 次连接。浏览器只能选本次原案已登记的文件。练习自己选下一步时，改用[离线练习](REFUND_WALK.md)。
+
+## 启动中断后从哪里继续
+
+**先看最后一次核对通过的材料。** 一次启动会依次留下三种材料。越靠下，离中断前的进度越近。如果最后一份检查失败，保留现场，先查原因。不要跳过失败的记录，拿旧命令当作最新进度。
+
+| 手里有什么 | 怎么认 | 下一步 |
+| --- | --- | --- |
+| 原场 | 三笔或六笔合成操作的原始目录，里面有 `run/` 和 `index.html` | 用已保存的 `desk --source` 命令，从同一批操作生成调查原案。三格查第 2 笔，六格查第 5 笔。 |
+| 原案 | 调查目录中有 `case.json` 和原始证据 | 还没有交件进度时，用 `desk --case`。 |
+| 交件记录 | 已保存的一轮提问和交件，形如 `round-001-1.json` | 先用 `desk-check` 核对。确认是要接手的记录，再用含 `--case` 和 `--resume` 的命令。 |
+
+三种入口都不会发起新退款。终端给的接手命令默认用普通 Python。使用机器模式 `--json` 时，等 `DESK_READY` 再打开网页。出现 `DESK_STOPPED` 时只查看 `next`、`inspect` 和 `recovery`。没有通过核对的续查命令时，请保留原文件。只读检查能确认内容是否一致，但从来件本身算出的摘要不能作为独立指纹。
+
+如果只保存了原场，在可信源码根目录执行下面的命令。把 `ORIGINAL` 换成实际目录，`PIN` 换成事先独立保存的指纹。三格使用 `projection_sha256`，六格使用 `report_sha256`。不要填网页或报告文件本身的摘要。
+
+```sh
+python -E -S -B -X utf8 -m demo.refund_walk desk --source ORIGINAL PIN
+```
+
+**交件后没有收到回复**时，点「只读核对进度」。本机可能已存好新记录。读回之前，页面收起旧下载和接手命令。读回后先看请求号、已交文件和调查经过。若本机调查已关闭，查看终端留下的最后一份记录和指纹。保存中断时先运行终端给出的只读检查，确认那份记录是否完整。
 
 ## 继续同一场调查
 
@@ -40,10 +62,18 @@ python -E -S -B -X utf8 -m demo.refund_walk desk --case .local/rpf-128-129/recei
 
 ## 用 openJiuwen 现场调查
 
-Windows x64 下按[准备 openJiuwen](../项目源文件/RUNBOOK.md#准备-openjiuwen)取得普通解释器 `$py` 和核过的 `$sdkPy`。只建环境时去掉 `--rehearse`。在 PowerShell 中选择一个入口。
+Windows x64 下按[准备 openJiuwen](../项目源文件/RUNBOOK.md#准备-openjiuwen)取得普通解释器 `$py` 和核过的 `$sdkPy`。按已有材料选择下面一种方式。
 
-- 已有原案时，给终端打印的 `desk --case` 命令加 `--sdk-python $sdkPy`，用 `$py` 作为启动解释器。只为接下来的新问题调用 SDK。
-- 初次建立六格时运行下面的命令。首次加载环境可能花几分钟，等终端给出地址。第 5 笔对应上面的回滚，第 6 笔对应当时查不清。
+**已经运行过准备命令里的 `--rehearse`**，请直接接手它生成的六格原场。保留这次终端返回的 `$setup`。下面的命令会核对原场，用框架生成调查原案，并在浏览器中等你交文件。第 5 笔是回滚，第 6 笔当时查不到状态。
+
+```powershell
+if ($setup.verified -ne 'OPENJIUWEN_FOLDER_CHECKED') { throw '先核对已保存的原场' }
+& $py -E -S -B -X utf8 -m demo.refund_walk desk --source $setup.run.folder $setup.run.report_sha256 --sdk-python $sdkPy
+```
+
+**已经有原案或记录**，请给上方对应的接手命令加 `--sdk-python $sdkPy`，用 `& $py` 替换开头的 `python`。已保存的步骤只复算。页面在「调查经过」里分开列出原记录里的工具调用和本轮新调用。
+
+**只装好了环境，还没有原场**，用以下命令创建六格。首次加载可能需要几分钟。终端每 15 秒显示已等多久。原场与原案核对通过时，分别给出接手命令。看到本机地址后才能交件。
 
 ```powershell
 & $py -E -S -B -X utf8 -m demo.refund_walk desk --new --sdk-python $sdkPy
@@ -65,4 +95,8 @@ python -E -S -B -X utf8 -m ci.refund_desk_study --case CASE CASE_PIN
 
 Run `python -E -S -B -X utf8 -m demo.refund_walk desk --new --en` once from trusted source with CPython 3.11 or 3.12 and SQLite. Keep the case folder and digest. Open the full private localhost URL. Supply file 1, then file 2 for request 2. Both originals now match. The refund rolled back, but a human still needs to trace the stray file. The faulty retry proposal was blocked. Recheck with file 2 alone, then refuse delivery. Switch to request 3 with both files to see why a missing state still requires a hold.
 
-Download the record at any point. **Recheck or reopen after exit** shows the commands. For a second copy of the source, place the original case contents under `.local/rpf-128-129/received/` and the unmodified record at `.local/round.json`. Substitute both independently retained digests in the [commands above](#继续同一场调查). Add `--en` for English. Exit 0 means resolved, 2 requires further work, and 3 means verification stopped. No check grants permission to retry. The optional SDK runs a scripted local policy. Ordinary verification uses neither the SDK nor a model.
+If a previous launch stopped, keep the latest checked materials. Use `desk --source ORIGINAL PIN` for a completed comparison, `desk --case CASE CASE_PIN` for an investigation, and add `--resume RECORD RECORD_PIN` to restore a specific saved question. Verify the record first. For the three-request comparison, use the original `projection_sha256`. For the six-request one, use `report_sha256`. [Reuse a checked openJiuwen run](#用-openjiuwen-现场调查) without generating any new refunds. The trail distinguishes calls in the old record from calls made in the current round.
+
+If the response disappears after a delivery, choose **Recheck without resending**. Confirm the current request and its trail before continuing. Use **Check latest** to refresh a second tab. If the local desk has closed, preserve the files and check the last record printed in the terminal.
+
+Download any confirmed record, including an unanswered request. **Recheck or reopen after exit** shows the commands. For a second copy of the source, place the original case contents under `.local/rpf-128-129/received/` and the unmodified record at `.local/round.json`. Substitute both independently retained digests in the [commands above](#继续同一场调查). Add `--en` for English. Exit 0 means resolved, 2 requires further work, and 3 means verification stopped. No check grants permission to retry. The optional SDK runs a scripted local policy. Ordinary verification uses neither the SDK nor a model.

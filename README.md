@@ -6,6 +6,8 @@
 
 ## Hand the agent the wrong file first
 
+Already ran the [six openJiuwen requests](docs/project/REFUND_DESK.md#用-openjiuwen-现场调查)? Reuse that run with [`--source`](docs/project/REFUND_DESK.md#english). If you have a saved investigation, use `--case`.
+
 Run once from trusted source with CPython 3.11 or 3.12 and SQLite. This creates three synthetic refunds and starts a desk on localhost. No keys required.
 
 ```sh
@@ -18,7 +20,7 @@ Open the full URL printed in the terminal. The agent is investigating request 2.
 2. **Supply file 2.** The transaction rolled back. A human still needs to trace the stray file. See why a policy that checks only receipts proposed a retry and who stopped it.
 3. Choose **Recheck case** and decline this time. Or switch to request 3 with both originals. How far can the agent get when the files match but state is unavailable?
 
-[Save, verify or resume](docs/project/REFUND_DESK.md#english) · [Run the tools through openJiuwen](docs/project/REFUND_DESK.md#用-openjiuwen-现场调查) · [Check the financial records](docs/project/REFUND_CASE.md). The policy runs locally. No payment service or cloud model is involved. With an existing case, keep the originals and digest and use `--case`.
+[Save, verify or resume](docs/project/REFUND_DESK.md#english) · [Run the tools through openJiuwen](docs/project/REFUND_DESK.md#用-openjiuwen-现场调查) · [Check the financial records](docs/project/REFUND_CASE.md). The policy runs locally. No payment service or cloud model is involved. If a reply is lost, choose **Recheck without resending**.
 
 **The model guessed. Should a file be opened?** Run `python -E -S -B -X utf8 -m demo.evidence_choice practice --contrast --en`. Start on the refund ticket. Pick B, then move the original to C. The same guess now opens a different file. Turn on **Duplicate guard** to stop the read. [Compare the 24 recorded choices and verify a download offline](docs/project/EVIDENCE_CHOICE.md#english).
 

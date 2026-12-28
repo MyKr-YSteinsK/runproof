@@ -2,7 +2,7 @@
 const el = id => document.getElementById(id);
 const main = document.querySelector("main");
 const key = location.hash.slice(1);
-let saved, doc, english, pending = false, stopped = false;
+let saved, doc, english, pending = false, stopped = false, unconfirmed = false, notice;
 const t = (zh, en) => english ? en : zh;
 const text = (id, value) => { el(id).textContent = value; };
 const add = (parent, tag, value, cls) => {
@@ -75,19 +75,22 @@ function ask(stage) {
     t("这是最后一次补问。没有匹配的原件，调查就停在这里。", " Last request. Without a match, the investigation stops here.") :
     t("查账前要对齐工单和事件文件。金额相同，可能属于不同订单。", " Match the ticket and events before checking the ledger. Several orders have the same amount.")));
   text("holder", t("你来当" + role + "，交哪一份？", role + " · Which file will you send?"));
-  text("askCount", t("向你询问 ", "Request ") + index + " / 2");
+  text("askCount", t("询问次数 ", "Ask ") + index + " / 2");
   const list = clear("choices");
   for (const item of saved.rows) {
     const button = add(list, "button", request(item.turn));
     button.dataset.item = item.turn;
     const sent = doc.route.answers.some(a => a.to === owner && a.item === item.turn);
-    add(button, "span", (sent ? t("再交一份 · ", "Repeat · ") : "…") + item.ref, "small");
+    add(button, "span", (sent ? t("已交过 · ", "Sent · ") : "…") + item.ref, "small");
     button.onclick = () => send({op:"deliver", item:item.turn});
   }
   text("declined", t("拒绝提供", "Decline"));
   text("unavailable", labels().unavailable);
-  text("tip", t("可以故意选另一笔。只交出所选请求的" + kind + "，不会操作退款。",
-    "Try a different order. This supplies only its " + kind + " and never sends a refund."));
+  text("tip", index === 2 ?
+    t("核对左侧请求号的末六位。只交对应原件，不确定时可以拒绝提供。",
+      "Match the last six characters of the request ID. If unsure, decline.") :
+    t("可选另一笔试试错件如何被拦截。只交所选请求的" + kind + "，不会操作退款。",
+      "Try another request to see how mismatched files are handled. This sends only its " + kind + ", never a refund."));
 }
 
 function result(stage) {
@@ -167,10 +170,15 @@ function original() {
 function trail() {
   const l = labels(), seen = latest().observations;
   const actions = clear("actions");
-  const calls = doc.dispatches.flat();
+  const prior = saved.replayed;
+  const calls = doc.dispatches.flat().length - prior.calls;
   text("trail", t("调查经过", "Investigation trail"));
-  text("engine", t("查账 ", "Ledger reads ") + doc.observed.reads.length +
-    t(" 次 · 实际重发 0 次", " · No retries") + (calls.length ? " · openJiuwen × " + calls.length : ""));
+  text("engine", t("累计查账 ", "Total ledger reads ") + doc.observed.reads.length +
+    t(" 次 · 实际重发 0 次", " · No retries"));
+  const history = prior.steps ? t("接手时复算了前 " + prior.steps + " 步，其中记有 " + prior.calls + " 次工具调用。",
+    "Rechecked " + prior.steps + " prior steps with " + prior.calls + " recorded tool calls. ") : "";
+  text("activity", history + t("本轮新执行 " + (doc.steps.length - prior.steps) + " 步，openJiuwen 新调用工具 " + calls + " 次。",
+    "New steps this round · " + (doc.steps.length - prior.steps) + ". New openJiuwen tool calls · " + calls + "."));
   let offset = 0;
   doc.steps.forEach((step, i) => {
     const line = add(actions, "li");
@@ -197,7 +205,8 @@ function trail() {
     const tool = doc.dispatches[offset].find(c => c.input && c.name === ({
       ask_operator:"rp_desk_request", ask_initiator:"rp_desk_request", state:"rp_desk_state", receipts:"rp_desk_receipts"
     }[a] || "rp_desk_propose"));
-    add(detail, "p", (tool ? "openJiuwen · " + tool.name : t("本机规则", "Local policy")) +
+    add(detail, "p", (i < prior.steps ? t("已复算 · ", "Rechecked · ") : t("本轮执行 · ", "New · ")) +
+      (tool ? "openJiuwen · " + tool.name : t("本机规则", "Local policy")) +
       t(" · 本步交给 Agent 的匿名问题", " · Anonymous question sent at this step"));
     add(detail, "pre", JSON.stringify(step.question, null, 2));
     if (delivery?.file) {
@@ -212,6 +221,7 @@ function trail() {
   });
   text("saved", t("已自动保存 · 记录 SHA-256", "Saved · Record SHA-256"));
   text("pin", saved.pin);
+  text("refresh", t("核对最新进度", "Check latest"));
   text("download", t("下载这份记录", "Download record"));
   text("recover", t("换人复算或退出后接着查", "Recheck or reopen after exit"));
   const commands = clear("commands");
@@ -224,11 +234,42 @@ function trail() {
   add(commands, "pre", saved.commands.resume);
 }
 
+function showNotice(kind) {
+  notice = kind;
+  el("notice").hidden = !kind;
+  if (!kind) return;
+  const messages = {
+    lost: ["无法确认当前进度。请勿重复交件。", "Current progress is unconfirmed. Do not resubmit."],
+    closed: ["本机调查已结束。下方是最后一次核对的记录，仍可下载。",
+      "Desk closed. You can still download the last checked record."],
+    stale: ["这一步未提交。已读回本机最新记录，继续前请核对请求号。",
+      "No change applied. The current record was reloaded. Check the request before continuing."],
+    changed: ["已只读核对。记录有变化，请先查看请求号和调查经过。未重复交件。",
+      "Read-only check complete. The record changed. Review the request and trail. No file was resent."],
+    checked: ["已只读核对本机保存的进度，未重复交件。",
+      "Checked the saved position without resending a file."],
+  };
+  text("notice", t(...messages[kind]));
+}
+
 function render() {
   document.documentElement.lang = english ? "en" : "zh-Hans";
   el("lang").lang = english ? "zh-Hans" : "en";
   text("lang", t("English","中文"));
   text("mode", t("本机调查台", "Local desk"));
+  showNotice(notice);
+  el("lost").hidden = !unconfirmed;
+  if (unconfirmed) {
+    main.hidden = el("stop").hidden = true;
+    clear("commands");
+    text("pin", "");
+    showNotice("lost");
+    text("lostTitle", t("先找回本机保存的记录", "Check the last saved record"));
+    text("lostHint", t("页面没有收到可核对的回复，本机可能已经保存。只读核对不会再次交件。若调查已结束，请看终端中最后一份记录和指纹。",
+      "The response could not be verified. The desk may already have saved the change. This check sends no files. If the desk has closed, check the last record and digest in the terminal."));
+    text("readback", t("只读核对进度", "Recheck without resending"));
+    return;
+  }
   text("kicker", t("合成原案", "Synthetic case") + "  /  " +
     (saved.engine === "openjiuwen" ? "openJiuwen · " : "Python · ") + t("离线策略", "Offline policy"));
   text("heading", t("退款超时，还能再退一次吗？", "Refund timed out. Retry?"));
@@ -262,28 +303,36 @@ function render() {
 
 function toggle() {
   document.querySelectorAll("button,select").forEach(item => {
-    const control = !["lang","download"].includes(item.id);
+    const control = !["lang","download","readback"].includes(item.id);
     const full = saved?.round >= saved?.limit && ["repeat","switch","begin"].includes(item.id);
-    item.disabled = pending || (control && (stopped || full));
+    item.disabled = pending || (unconfirmed && !["lang","readback"].includes(item.id)) || (control && (stopped || full));
   });
   el("busy").hidden = !pending;
+  el("more").hidden = pending || unconfirmed;
+  el("refresh").hidden = stopped;
   main.setAttribute("aria-busy", String(pending));
 }
 
 async function call(payload) {
-  const response = await fetch("/desk", {method:"POST", mode:"same-origin", cache:"no-store", credentials:"omit",
-    headers:{"Content-Type":"application/json","X-Desk-Key":key}, body:JSON.stringify(payload)});
-  const data = await response.json();
-  if (response.status === 409) return null;
-  if (!response.ok) throw Error("desk");
-  return data;
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), 60000);
+  try {
+    const response = await fetch("/desk", {method:"POST", mode:"same-origin", cache:"no-store", credentials:"omit",
+      headers:{"Content-Type":"application/json","X-Desk-Key":key}, body:JSON.stringify(payload), signal:abort.signal});
+    const data = await response.json();
+    if (response.status === 409) return null;
+    if (!response.ok) throw Error("desk");
+    return data;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function send(command) {
-  if (pending || stopped) return;
+  if (pending || stopped || (unconfirmed && command.op !== "sync")) return;
   pending = true;
   toggle();
-  el("notice").hidden = true;
+  showNotice(null);
   if (saved) {
     text("busy", t("正在核对原案与记录…", "Checking the original and the record…"));
     el("busy").classList.add("transient");
@@ -292,46 +341,46 @@ async function send(command) {
     let data = await call(command.op === "sync" ? command : {...command, expect:saved.pin});
     const conflict = data === null;
     if (conflict) data = await call({op:"sync"});
-    if (data.stopped) {
+    if (data.stopped && command.op === "stop") {
       stopped = true;
+      showNotice("closed");
       render();
-      text("notice", t("本机调查已结束。下方是最后一次核对的记录，仍可下载。", "Desk closed. You can still download the last checked record."));
-      el("notice").hidden = false;
       return;
     }
     const bytes = new TextEncoder().encode(data.record);
     const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
     if (Array.from(hash, b => b.toString(16).padStart(2, "0")).join("") !== data.pin) throw Error("record");
     const prev = saved;
+    const recovering = unconfirmed;
     doc = JSON.parse(data.record);
     saved = data;
+    unconfirmed = false;
     english ??= saved.en;
     render();
-    if (conflict) {
-      text("notice", t("这一步未提交。已读回本机最新记录，继续前请核对请求号。", "No change applied. The current record was reloaded. Check the request before continuing."));
-      el("notice").hidden = false;
+    if (conflict || (command.op === "sync" && (recovering || prev))) {
+      showNotice(conflict ? "stale" : prev && prev.pin !== saved.pin ? "changed" : "checked");
       el("notice").scrollIntoView({block:"nearest"});
     } else if (prev) {
       el("focus").focus({preventScroll:true});
       if (el("focus").getBoundingClientRect().top < 0) main.scrollIntoView({block:"start"});
     }
   } catch {
-    stopped = true;
-    if (saved) render();
-    text("notice", t("无法核对当前进度。请先刷新读取最新记录，再检查终端中保存的文件。不要重复交件。",
-      "Cannot confirm the current position. Refresh first and check the records in the terminal. Do not resend."));
-    el("notice").hidden = false;
+    // A lost response can follow a committed save. Only sync can clear this state.
+    unconfirmed = true;
+    render();
   } finally {
     pending = false;
     toggle();
-    if (stopped) el("notice").scrollIntoView({block:"nearest"});
+    if (unconfirmed) el("readback").focus();
+    else if (stopped) el("notice").scrollIntoView({block:"nearest"});
   }
 }
 
 el("lang").onclick = () => {
   english = !english;
-  if (saved) { render(); toggle(); }
+  if (saved || unconfirmed) { render(); toggle(); }
 };
+el("readback").onclick = el("refresh").onclick = () => send({op:"sync"});
 el("repeat").onclick = () => send({op:"begin", turn:doc.route.turn, start:doc.route.start});
 el("switch").onclick = () => {
   const selection = clear("turn");
@@ -355,6 +404,7 @@ el("form").onsubmit = event => {
 for (const item of ["declined","unavailable"]) el(item).onclick = () => send({op:"deliver", item});
 el("stop").onclick = () => send({op:"stop"});
 el("download").onclick = () => {
+  if (pending || unconfirmed || !saved) return;
   const link = document.createElement("a");
   link.href = URL.createObjectURL(new Blob([saved.record], {type:"application/json"}));
   link.download = "refund-" + doc.route.turn + "-" + saved.pin.slice(0,12) + ".json";

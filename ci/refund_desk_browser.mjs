@@ -56,7 +56,40 @@ export async function checkRefundDesk(t, context) {
   await visit(ready.url);
   assert.equal(await at(null), ready.record_sha256);
   assert.match(await text("stage"), /第 3 笔/);
-  const afterWrong = await move('[data-item="1"]');
+  assert.match(await text("activity"), /本轮新执行 1 步，openJiuwen 新调用工具 0 次/);
+  // The host saves the delivery, but the tab never receives the new bytes.
+  await evaluate(`(() => {
+    const send = window.fetch;
+    window.deskActions = [];
+    window.fetch = async (url, options) => {
+      const op = JSON.parse(options.body).op;
+      window.deskActions.push(op);
+      const response = await send(url, options);
+      if (op === "deliver" && response.ok && window.deskActions.length === 1) {
+        await response.arrayBuffer();
+        throw Error("DROP_FIRST_REPLY");
+      }
+      return response;
+    };
+    return true;
+  })()`);
+  await click('[data-item="1"]', await label('[data-item="1"]'));
+  await until("hide stale commands", () => evaluate(`!document.getElementById('lost').hidden &&
+    !document.getElementById('readback').disabled && document.querySelector('main').hidden`));
+  assert.equal(await text("commands"), "");
+  assert.equal(await text("pin"), "");
+  assert.ok(await evaluate("document.getElementById('download').disabled"));
+  await click("#readback", "只读核对进度");
+  const afterWrong = await at(ready.record_sha256);
+  assert.match(await text("notice"), /记录有变化/);
+  assert.deepEqual(await evaluate("window.deskActions"), ["deliver", "sync"]);
+  assert.match(await text("commands"), new RegExp(afterWrong));
+  assert.ok(!(await text("commands")).includes(ready.record_sha256));
+  await click("#refresh", "核对最新进度");
+  await until("repeat sync without changes", async () => (await text("notice")).includes("本机保存的进度"));
+  assert.equal(await text("pin"), afterWrong);
+  assert.deepEqual(await evaluate("window.deskActions"), ["deliver", "sync", "sync"]);
+  console.log("RPF-644 lost reply · one delivery, two readbacks, same saved record");
   const [, partial] = await save(3, afterWrong, "round-001-1");
   assert.equal(partial.waiting.to, "operator");
   assert.equal(partial.original, null);
