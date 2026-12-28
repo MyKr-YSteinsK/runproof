@@ -3,6 +3,7 @@ from pathlib import Path
 
 from demo import refund_consult_view as consult
 from demo.refund_case_view import GUIDANCE
+from demo.refund_contrast_view import STATE
 from demo.refund_report import FINDINGS, PROPOSALS, VERDICTS
 from integrations.openjiuwen.inquiry.refund_walk import RECORD
 from integrations.openjiuwen.inquiry.sources import canonical, digest, need
@@ -43,6 +44,48 @@ def describe(saved, say):
     say(*FINDINGS[row["finding"]])
     say(*PROPOSALS[row["proposal"]])
     say(*VERDICTS[row["verdict"]])
+
+
+def show_comparison(result, say, en):
+    descriptions = {
+        "DIVERGED": ("两份记录选了不同的动作。", "The records chose different actions."),
+        "PREFIX": ("一份记录沿相同的动作继续走了几步。", "One record continued along the same actions."),
+        "SOURCE_DIFFERS": ("动作相同，选择来源不同。", "The actions match and their selection sources differ."),
+        "SAME_STEPS": ("两份记录的动作和选择来源相同。", "Both records have the same actions and selection sources."),
+    }
+    say(*descriptions[result["comparison"]])
+    count = result["shared_actions"]
+    say(f'第 {result["round"]} 题。开头有 {count} 步动作相同。', f'Round {result["round"]}. Matching initial actions {count}.')
+    if result["common_actions"]:
+        print(" → ".join(consult.ACTIONS[action][en] for action in result["common_actions"]))
+    labels = {"manual": ("自己选择", "Manual"), "advisor": ("程序选择", "Adviser")}
+
+    def explain(change):
+        received, observed = change["before"]["received"], change["before"]["observations"]
+        state = (observed["state"]["snapshot"] or {}).get("transaction", "unavailable") if "state" in observed else "not_read"
+        rows = observed["receipts"]["rows"] if "receipts" in observed else None
+        count = (f"{len(rows)} 条", str(len(rows))) if rows is not None else STATE["unavailable" if "receipts" in observed else "not_read"]
+        ticket = ("已收", "present") if "ticket" in received else ("未收", "missing")
+        events = ("已收", "present") if "events" in received else ("未收", "missing")
+        say(f"两边在这一步前都看到 工单{ticket[0]}，事件文件{events[0]}，交易{STATE[state][0]}，回执{count[0]}。",
+            f"Both sides before this step. Ticket {ticket[1]}, event log {events[1]}, state {STATE[state][1]}, receipts {count[1]}.")
+        for side, caption in (("left", ("左边", "Left")), ("right", ("右边", "Right"))):
+            choice = change[side]
+            print(caption[en], "·", consult.ACTIONS[choice["action"]][en], "·", labels[choice["source"]][en])
+
+    for field, zh, english in (("first_source_difference", "首次选择来源不同", "First different selection source"),
+                               ("first_action_difference", "首次动作不同", "First different action")):
+        if change := result[field]:
+            say(f'第 {change["step"]} 步 · {zh}', f'Step {change["step"]} · {english}')
+            explain(change)
+    for side, caption in (("left", ("左边", "Left")), ("right", ("右边", "Right"))):
+        record = result["sides"][side]
+        end = consult.DECISIONS[record["result"]["decision"]] if record["result"] else ("尚未处置", "Unfinished")
+        say(f"{caption[0]}共 {record['steps']} 步 · {end[0]}", f"{caption[1]} · {record['steps']} steps · {end[1]}")
+        if record["result"]:
+            say(*consult.REASONS[record["result"]["reason"]])
+    say("两份进度均已复算。请保留两份原记录，由人工决定接下来查什么。",
+        "Both records were replayed. Keep both originals and choose the next check manually.")
 
 
 def recovery(result, say):

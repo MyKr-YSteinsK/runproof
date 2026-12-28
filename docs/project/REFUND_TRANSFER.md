@@ -32,6 +32,18 @@ python -E -S -B -X utf8 -m demo.refund_walk receive FILE T_PIN --progress NEWER 
 
 新记录必须保留同一题的每一步及其选择来源，并至少多走一步。改了旧动作、把程序选择改成自己选、换题、从终点继续都会被拒收。命令最后给出更新后的 `transfer.json` 和指纹。下一次交接改用这一对。两人从同一个起点各走一步可能得到不同分支，别用文件日期猜哪一份有效。
 
+## 两份进度从哪里分开
+
+用同一份原案目录、练习目录和各自的指纹。把两人从该题下载的记录及其独立留存的指纹分别放在 `--left` 和 `--right`。如果只收到交班包，先用 `receive` 核对并恢复，在其 `checked` 目录取 `case`、`walk` 和 `progress.json`。保留接收回执中的指纹。
+
+```sh
+python -E -S -B -X utf8 -m demo.refund_walk compare --case CASE C_PIN --walk WALK W_PIN --left LEFT L_PIN --right RIGHT R_PIN
+```
+
+同一笔退款，两人先查到 0 条回执。一人继续查交易状态，另一人提议重发。结果把第 2 步标为第一次不同动作，并展示这一步之前双方都知道什么。较短的一份只走过共同步骤时，结果提示进度长短。动作相同但选择来源不同，会另行指出。保留两份原始记录，由人工决定下一步。程序不写回记录、不重发退款。
+
+看到 `WALK_COMPARED` 和退出码 `2` 表示两份记录都已复算。加 `--json` 可取两边的步骤数、处置、首处差异与当时的证据。换题、换练习、指纹不符或复算失败时退出 `3`。同一题的两份记录可以来自任何两次保存。文件时间和步骤长短不能证明哪份应当采用。
+
 ## 只请外部程序看当前一步
 
 未结束时，接收命令还会给出 `question.json` 和指纹。**只交出这一问。** 原案、交班文件、整套练习和页面都留在复核人手里。
@@ -65,3 +77,5 @@ python -E -S -B -X utf8 -m demo.refund_walk receive FILE T_PIN --answer REPLY A_
 Use trusted source at the same revision and CPython 3.11 or 3.12 with SQLite. Keep incoming files under `.local/` and obtain the digests separately. The sender runs `send` above with the original case, practice folder and downloaded record. A trusted reviewer needs just the resulting file and digest. Run `python -E -S -B -X utf8 -m demo.refund_walk receive FILE T_PIN --en` and open the first printed URL. Check the restored steps and save the next record before leaving.
 
 If both reviewers already have the file, add `--progress NEWER N_PIN` for a strict continuation. Keep the updated transfer and its digest. To ask for one opinion share only `question.json` and its digest. Run the Node.js example above, then add `--answer REPLY A_PIN` to the matching receive command. The suggestion never changes the record. Exit 0 means a completed exercise, 2 means unfinished work or manual review, and 3 means verification stopped. This is synthetic practice. A digest cannot prove identity, freshness or a real refund.
+
+To compare two saved records from the same round, use [the compare command above](#两份进度从哪里分开) with `--en`. It replays both records and separately reports the first different action and any earlier change in selection source. At each reported step it shows what both reviewers knew before choosing. After `WALK_COMPARED` and exit 2, keep both records for human review. Exit 3 means the inputs did not pass verification.

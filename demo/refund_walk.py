@@ -11,7 +11,7 @@ from community.openjiuwen import refund_ledger as ledger, review_refunds as io
 from demo import prepare_openjiuwen as setup, refund_case, refund_relay_files as files, refund_scenarios as scenarios
 from demo import refund_transfer as transfer, refund_trial, refund_walk_view as view, verify_refunds
 from integrations.openjiuwen import answer_trial as client
-from integrations.openjiuwen.inquiry import refund_sheet as sheet, refund_walk as walk
+from integrations.openjiuwen.inquiry import refund_contrast as contrast, refund_sheet as sheet, refund_walk as walk
 from integrations.openjiuwen.inquiry.sources import PIN, canonical, digest, need, strict
 
 LIMITS = {"walk.json": 65536, "questions.json": sheet.MAX_PAPER, "replies.json": sheet.MAX_ANSWERS,
@@ -26,6 +26,7 @@ def arguments():
                                ("join", "use a participant's replies on the same questions"),
                                ("send", "preserve one route with its verified originals in a single JSON file"),
                                ("handoff", "prepare the investigation for the exact request in a finished route"),
+                               ("compare", "compare two saved routes from the same round without changing either"),
                                ("check", "rebuild all four files and optionally replay one saved route")):
         p = modes.add_parser(command, help=help_text, allow_abbrev=False)
         refund_case.display_options(p)
@@ -33,8 +34,11 @@ def arguments():
             p.add_argument("--case", nargs=2, action=io.Once, required=True, metavar=("CASE", "SHA256"))
         if command in ("start", "open"):
             p.add_argument("--sdk-python", action=io.Once, type=Path, help="pinned offline project SDK only")
-        if command in ("join", "check", "handoff", "send"):
+        if command in ("join", "check", "handoff", "send", "compare"):
             p.add_argument("--walk", nargs=2, action=io.Once, required=True, metavar=("WALK", "SHA256"))
+        if command == "compare":
+            for side in ("left", "right"):
+                p.add_argument("--" + side, nargs=2, action=io.Once, required=True, metavar=("RECORD", "SHA256"))
         if command in ("open", "join"):
             p.add_argument("--out", action=io.Once, type=Path, help="new directory under .local")
         if command == "join":
@@ -161,6 +165,62 @@ def route(game, graph, pin, saved):
     return result
 
 
+def compare(args, progress):
+    """Rebuild one practice set, then independently replay both saved records."""
+    pair, previous = args.case, args.walk
+    need(all(PIN.fullmatch(item[1]) for item in (pair, previous, args.left, args.right)), "CHECK_DIGEST")
+    records = {}
+    for side in ("left", "right"):
+        progress["stage"] = side
+        records[side] = load_progress(getattr(args, side), previous[1])
+    need(records["left"]["round"] == records["right"]["round"], "OTHER_ROUTE")
+    progress["stage"] = "case"
+    before = files.case_files(pair)
+    with ledger.verified_batch(fresh=args.fresh_tools):
+        progress["stage"] = "walk"
+        game, _, (doc, graph, contents) = load(previous, pair)
+        runs, sides = {}, {}
+        for side, saved in records.items():
+            progress["stage"] = side
+            _, run = game.replay(graph, digest(doc), saved)
+            runs[side] = run
+            sides[side] = {"steps": len(run.steps), "result": run.outcome, "progress_sha256": digest(saved)}
+        progress["stage"] = "comparison"
+        shared, source_change, action_change = compare_steps(records, runs)
+        result = ("DIVERGED" if action_change else "PREFIX" if sides["left"]["steps"] != sides["right"]["steps"]
+                  else "SOURCE_DIFFERS" if source_change else "SAME_STEPS")
+        need(files.case_files(pair) == before, "SOURCE_CHANGED")
+        verify_folder(previous[0], contents)
+        for side, saved in records.items():
+            progress["stage"] = side
+            need(canonical(load_progress(getattr(args, side), previous[1])) == canonical(saved), "PROGRESS_CHANGED")
+    return {**walk.BOUNDARY, "status": "WALK_COMPARED", "comparison": result,
+            "case_sha256": pair[1], "walk_sha256": previous[1], "round": records["left"]["round"],
+            "shared_actions": shared, "common_actions": [s["action"] for s in records["left"]["steps"][:shared]],
+            "first_source_difference": source_change,
+            "first_action_difference": action_change, "sides": sides, "refund_attempts_this_command": 0}
+
+
+def compare_steps(records, runs):
+    """A changed selection source does not terminate the common action history."""
+    shared, source_change, action_change = 0, None, None
+    for left, right in zip(records["left"]["steps"], records["right"]["steps"]):
+        step = shared + 1
+        different = left["action"] != right["action"]
+        if different or (source_change is None and left["source"] != right["source"]):
+            a, b = (runs[side].steps[shared]["prompt"] for side in ("left", "right"))
+            need(canonical(a) == canonical(b), "DIFFERENT_VIEW")
+            difference = {"step": step, "before": contrast.visible(a["view"]),
+                          "left": {k: left[k] for k in ("action", "source")},
+                          "right": {k: right[k] for k in ("action", "source")}}
+            if different:
+                action_change = difference
+                break
+            source_change = difference
+        shared += 1
+    return shared, source_change, action_change
+
+
 def handoff(args, folder, saved, replayed):
     """A case opens one specific cell. Re-select the completed route, never the default C."""
     need(replayed["finished"], "UNFINISHED_ROUTE")
@@ -243,6 +303,8 @@ def execute(args, progress):
     if args.command == "receive":
         with ledger.verified_batch(fresh=args.fresh_tools) as tools:
             return receive(args, progress, tools)
+    if args.command == "compare":
+        return compare(args, progress)
     sdk = getattr(args, "sdk_python", None)
     if sdk:
         need(sdk == setup.layout(setup.ROOT)["python"], "USE_PINNED_PROJECT_SDK")
@@ -352,11 +414,17 @@ def show(result, args):
             say("原案已保存。保留目录和指纹，用 open --case 继续。不要再次运行 start。",
                 "Keep this case and digest. Continue with open --case. Do not run start again.")
             print(result["case"], result["case_sha256"], sep="\n")
+        elif args.command == "compare":
+            say("请核对是否用了同一题的两份记录，以及原案、练习和记录各自的指纹。",
+                "Check that both records use the same round and confirm the separate case, practice and record digests.")
         else:
             view.recovery(result, say)
         return
     if result["status"] in ("TRANSFER_SAVED", "TRANSFER_RECEIVED"):
         view.show_transfer(result, say, args.en)
+        return
+    if result["status"] == "WALK_COMPARED":
+        view.show_comparison(result, say, args.en)
         return
     if result["status"] == "WALK_READY":
         say("打开练习，从一笔退款超时开始。先自己查，或请程序走一步。", "Start here. Choose a step or let the adviser take one.")
@@ -393,6 +461,8 @@ def main(argv=None):
         show({"status": "WALK_STOPPED", "reason": reason, "writes_authorized": False, **progress}, args)
         return 3
     show(result, args)
+    if args.command == "compare":
+        return 2
     record = result["progress"]
     return 2 if record and (not record["finished"] or record["result"]["review"]) else 0
 

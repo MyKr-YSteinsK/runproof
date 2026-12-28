@@ -51,6 +51,105 @@ class WalkChecks:
             cls._walk = game, saved, doc, graph, contents
         return cls._walk
 
+    def compare_inputs(self, left, right):
+        game, saved, doc, graph, contents = self.practice()
+        local, case = relay.bind(self, self.path, sessions.experiment.SCOPE)
+        folder = local / "checked walk"
+        folder.mkdir()
+        for name, raw in contents.items():
+            (folder / name).write_bytes(raw)
+        self.enterContext(patch.object(cli, "compile_walk", return_value=(game, saved)))
+        self.enterContext(patch.object(refund_case.source, "start", side_effect=AssertionError("no new refund")))
+        paths = [local / "left.json", local / "right.json"]
+        for file, payload in zip(paths, (left, right), strict=True):
+            file.write_bytes(canonical(payload))
+        args = ["compare", "--case", case, self.anchor, "--walk", folder, digest(doc)]
+        return args, paths
+
+    def test_walk_compare_first_action_reads_only_the_evidence_known_before_it(self):
+        _, _, doc, graph, _ = self.practice()
+        left = progress(doc, graph, "B-sequence", 3, ["receipts", "state", "rolled_back"])
+        right = progress(doc, graph, "B-sequence", 3, ["receipts", "retry"])
+        args, (a, b) = self.compare_inputs(left, right)
+        result = call(self, 2, *args, "--left", a, digest(left), "--right", b, digest(right))
+        self.assertEqual(result["status"], "WALK_COMPARED")
+        self.assertEqual((result["comparison"], result["shared_actions"]), ("DIVERGED", 1))
+        self.assertEqual(result["common_actions"], ["receipts"])
+        change = result["first_action_difference"]
+        self.assertEqual(change["step"], 2)
+        self.assertEqual((change["left"]["action"], change["right"]["action"]), ("state", "retry"))
+        self.assertEqual(change["before"]["observations"]["receipts"]["rows"], [])
+        self.assertNotIn("state", change["before"]["observations"])
+        self.assertEqual(result["sides"]["right"]["result"]["reason"], "RETRY_FORBIDDEN")
+        self.assertEqual(result["sides"]["left"]["result"]["decision"], "rolled_back")
+        self.assertFalse(result["provider_requests"] or result["refund_attempts_this_command"])
+        back = call(self, 2, *args, "--left", b, digest(right), "--right", a, digest(left))
+        self.assertEqual(back["first_action_difference"], {**change, "left": change["right"], "right": change["left"]})
+        self.assertEqual(a.read_bytes(), canonical(left))
+        self.assertEqual(b.read_bytes(), canonical(right))
+
+    def test_walk_compare_distinguishes_selection_source_prefix_and_same_record(self):
+        _, _, doc, graph, _ = self.practice()
+        right = progress(doc, graph, "B-sequence", 3, ["*"])
+        first = right["steps"][0]["action"]
+        self.assertIn(first, ("state", "receipts"))
+        read_next = "receipts" if first == "state" else "state"
+        left = dict(right, steps=[dict(right["steps"][0], source="manual")])
+        args, (a, b) = self.compare_inputs(left, right)
+        result = call(self, 2, *args, "--left", a, digest(left), "--right", b, digest(right))
+        self.assertEqual((result["comparison"], result["shared_actions"]), ("SOURCE_DIFFERS", 1))
+        self.assertIsNone(result["first_action_difference"])
+        self.assertEqual(result["first_source_difference"]["step"], 1)
+        same = call(self, 2, *args, "--left", a, digest(left), "--right", a, digest(left))
+        self.assertEqual(same["comparison"], "SAME_STEPS")
+        self.assertIsNone(same["first_source_difference"])
+        for action in (read_next, "retry"):
+            longer = progress(doc, graph, "B-sequence", 3, [first, action])
+            b.write_bytes(canonical(longer))
+            result = call(self, 2, *args, "--left", a, digest(left), "--right", b, digest(longer))
+            self.assertEqual(result["comparison"], "PREFIX")
+            self.assertIsNone(result["first_action_difference"])
+        left = progress(doc, graph, "B-sequence", 3, [first, read_next])
+        a.write_bytes(canonical(left))
+        longer["steps"][0]["source"] = "advisor"
+        b.write_bytes(canonical(longer))
+        combined = call(self, 2, *args, "--left", a, digest(left), "--right", b, digest(longer))
+        self.assertEqual(combined["first_source_difference"]["step"], 1)
+        self.assertEqual(combined["first_action_difference"]["step"], 2)
+
+    def test_walk_compare_rejects_wrong_round_practice_digest_and_resealed_outcome(self):
+        _, _, doc, graph, _ = self.practice()
+        left = progress(doc, graph, "B-sequence", 3, ["receipts"])
+        right = progress(doc, graph, "B-sequence", 3, ["receipts", "retry"])
+        args, (a, b) = self.compare_inputs(left, right)
+        for record, sha, reason in [
+            (right, "0" * 64, "WRONG_PROGRESS"),
+            (dict(right, walk_sha256="1" * 64), None, "WRONG_WALK"),
+            (progress(doc, graph, "A-sequence", 3, ["receipts"]), None, "OTHER_ROUTE"),
+            (dict(right, outcome=dict(right["outcome"], decision="confirmed")), None, "WALK_RESULT"),
+        ]:
+            with self.subTest(reason=reason):
+                b.write_bytes(canonical(record))
+                result = call(self, 3, *args, "--left", a, digest(left), "--right", b, sha or digest(record))
+                self.assertEqual(result["reason"], reason)
+                self.assertNotIn("first_action_difference", result)
+
+    def test_walk_compare_checks_both_files_again_before_reporting(self):
+        _, _, doc, graph, _ = self.practice()
+        left = progress(doc, graph, "B-sequence", 3, ["receipts", "state"])
+        right = progress(doc, graph, "B-sequence", 3, ["receipts", "retry"])
+        args, (a, b) = self.compare_inputs(left, right)
+        original = cli.compare_steps
+
+        def switch(records, runs):
+            b.write_bytes(canonical(left))
+            return original(records, runs)
+
+        with patch.object(cli, "compare_steps", side_effect=switch):
+            result = call(self, 3, *args, "--left", a, digest(left), "--right", b, digest(right))
+        self.assertEqual((result["stage"], result["reason"]), ("right", "WRONG_PROGRESS"))
+        self.assertNotIn("first_action_difference", result)
+
     def test_walk_all_openings_are_ambiguous_and_only_visible_views_cross_the_boundary(self):
         game, saved, doc, graph, contents = self.practice()
         self.assertEqual((doc["rounds"], doc["positions"], doc["questions"]), (96, 774, 190))
