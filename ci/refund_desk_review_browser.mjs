@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -61,6 +62,59 @@ export async function checkDeskReview(t, context) {
   assert.deepEqual(events.filter(e => e.method === "ExternalRequest"), []);
   t.diagnostic("RPF-647 same question · one disagreement, two pending paths and one copy");
   await checkProgress(t, context, item, key, fits);
+  await checkCandidate(t, context, data, key, fits);
+}
+
+async function checkCandidate(t, { root, scratch, runRelay, tab, until }, source, key, fits) {
+  const { visit, evaluate, page, events } = tab;
+  const base = join(scratch, "第一版");
+  const output = join(scratch, "第二版");
+  const inputs = [source.folder, source.review_sha256];
+  const a = runRelay(2, "-m", "demo.refund_walk", "desk-bench", ...inputs, "--rule", "example-empty-retry",
+    "--out", base, "--json");
+  assert.equal(a.report.counts.blocked_retries, 1);
+  const against = ["--against", base, a.report_sha256];
+  const child = spawnSync(process.execPath, ["community/openjiuwen/examples/refund_consult_pair.mjs", "--bench",
+    process.env.RPF209_PYTHON, ...inputs, output, ...against, "--json"],
+  { cwd: root, encoding: "utf8", windowsHide: true, timeout: 45000 });
+  assert.ifError(child.error);
+  assert.equal(child.status, 2, child.stderr || child.stdout);
+  const b = JSON.parse(child.stdout);
+  assert.deepEqual(b.report, JSON.parse(await readFile(join(output, "report.json"), "utf8")));
+  assert.equal(b.report.rule, null);
+  assert.equal(b.report.before_sha256, a.report_sha256);
+  assert.equal(b.report.counts.tested, 6);
+  assert.equal(b.report.original_review, true);
+  assert.equal(b.new_refund_attempts + b.sdk_workflows_this_command + b.provider_requests, 0);
+  const row = b.report.rows[1];
+  assert.deepEqual(row.slots, [2, 7]);
+  assert.equal(row.comparison.retry_check, "DIFFERENT_PATH");
+  assert.equal(row.comparison.split.step, 3);
+  assert.equal(row.test.status, "SUPPORTED");
+  for (const [file, lang, width, terms] of [
+    ["index.html", "zh-CN", 1280, ["更早改道", "第 3 步", "有据报告回滚", "原调查仍需复核", "#02, #07", "只看到空回执"]],
+    ["english.html", "en", 320, ["changed course", "step 3", "Rollback supported", "2 open paths", "#02, #07",
+      "1 retry blocked", "1 disagreement", "remains untested"]],
+  ]) {
+    await page("Emulation.setDeviceMetricsOverride", { width, height: 930, deviceScaleFactor: 1, mobile: false });
+    await visit(pathToFileURL(join(output, file)).href);
+    await until("desk bench " + lang, () => evaluate(
+      "document.documentElement?.lang===" + JSON.stringify(lang) + " && !!document.querySelector('.jump a')"));
+    const body = await evaluate("document.body.innerText");
+    for (const term of terms) assert.ok(body.includes(term), term);
+    assert.equal(await evaluate("document.querySelectorAll('article').length"), 6);
+    assert.equal(await evaluate("document.querySelectorAll('script').length"), 0);
+    assert.ok(await fits());
+    await key('.jump a[href="#r2"]');
+    await until("linked record", () => evaluate("location.hash==='#r2'"));
+    await key("#r2 details summary");
+    const evidence = await evaluate("document.querySelector('#r2 details[open]').innerText");
+    for (const pin of [row.record_sha256, row.test_sha256, a.report.rows[1].test_sha256,
+      row.comparison.split.question_sha256]) assert.ok(evidence.includes(pin), pin);
+    assert.ok(await fits());
+  }
+  assert.deepEqual(events.filter(e => e.method === "ExternalRequest"), []);
+  t.diagnostic("RPF-662 · actual Node answers, 6 distinct records, 1 copy, earlier split at step 3, no retries");
 }
 
 async function checkProgress(t, { scratch, tab, runRelay, until }, item, key, fits) {

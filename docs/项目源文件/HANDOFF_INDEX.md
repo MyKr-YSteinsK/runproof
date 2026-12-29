@@ -2,9 +2,17 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 用接入方的实际回答复核
+
+[整组输入与换人复核](../project/REFUND_RETEST.md#用自己的程序跑完整组) · [489 步与 24 道单题](../project/STAGE_CLOSEOUT.md#两套程序完全同答还会漏掉什么) · [交付与检出](https://github.com/MyKr-YSteinsK/runproof/issues/551)
+
+原组、A 和 B 分别拿到完整目录与独立指纹。使用 `desk-bench` 的 `--against` 和 `--check`。单独拿 B、调换两版或沿用别轮的答案均不能完成这次核对。原记录有后续时，先看交接编号，别把早期缺答当成重新催交的指令。
+
+本机 `.local/rpf-662/rev-1-20261230/` 的 `sdkA02`、`sdkB02` 和 `vsNode02` 对应上一轮 `nine02` 的实际答卷。另见相邻的 `.workflows` 调用目录和 `checked-candidates-01-02.json`。早期界面稿留作研发记录。`contrast01/result.json`、`variants.py` 和 `probe.mjs` 记录 144 条路径与另取单题的实验。`unit01.log`、`unit02.log` 记录旧卷和加长页面在哪一步被拦。交付检索从 `delivery.json` 开始。
+
 ## 换版与补件分开核对
 
-[第一次试和整组接收](../project/REFUND_REVIEW.md#补件前后各试两版) · [分组结果](../project/STAGE_CLOSEOUT.md#为什么补件前没看出风险) · [交付与检出](https://github.com/MyKr-YSteinsK/runproof/issues/550)
+[第一次试和整组接收](../project/REFUND_REVIEW.md#补件前后各试两版) · [分组结果](../project/STAGE_CLOSEOUT.md#为什么补件前没看出风险) · [交付与检出](https://github.com/MyKr-YSteinsK/runproof/issues/550#issuecomment-8193441778)
 
 收到完整目录和另行保存的报告指纹，先用 `desk-review --check`。用原目录换策略时选 `--from-review`。复测页的每条编号对应原交接位置。`--select` 提供逐份复算命令。报告指纹绑定全组，单题和两份答卷的指纹只用于核对对应位置。旧进度不能替下一份进度作答。
 

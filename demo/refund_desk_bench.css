@@ -1,0 +1,19 @@
+.intro + .intro {margin-top:.55rem}
+.legend {display:flex; flex-wrap:wrap; gap:.35rem 1.85rem}
+.jump {margin:.85rem 0 1.5rem}
+.jump a {min-height:2.1rem; display:inline-flex; align-items:center; padding-inline:.7rem}
+article:target {outline:3px solid var(--green); outline-offset:2px}
+article {scroll-margin-block:1.5rem}
+h3 {font-size:1.25rem}
+.runs {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(19rem,100%),1fr));gap:.85rem;margin:.9rem 0}
+.runs section {border-left:.25rem solid var(--line);padding:.7rem 1rem;background:var(--wash)}
+.runs section + section {border-color:var(--green)}
+.runs h4 {margin:0 0 .35rem}
+.pivot {color:var(--amber)}
+.proof dd {max-width:72ch;margin-bottom:.65rem}
+article .proof h4 {font-size:.95rem}
+@media (max-width:550px) {
+  .legend b {width:100%}
+  .runs section {padding:.6rem .7rem}
+  h3 {font-size:1.12rem}
+}

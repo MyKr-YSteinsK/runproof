@@ -76,26 +76,42 @@ export function respondLine(bytes, select = decide) {
   return Buffer.from(JSON.stringify({ reply, reply_sha256: hash(Buffer.from(JSON.stringify(reply))) }));
 }
 
-async function dialogue() {
+async function dialogue(group) {
   let pending = Buffer.alloc(0), count = 0;
+  const sessions = new Set();
+  let session, expected = 1, previous = null;
   for await (const chunk of process.stdin) {
     pending = Buffer.concat([pending, chunk]);
     for (let end; (end = pending.indexOf(10)) !== -1;) {
-      ensure(++count <= 7);
+      ensure(++count <= (group ? 12 * 7 : 7));
       const line = pending.subarray(0, end > 0 && pending[end - 1] === 13 ? end - 1 : end);
-      process.stdout.write(respondLine(line));
+      const response = respondLine(line);
+      if (group) {
+        const { prompt } = JSON.parse(line.toString("utf8"));
+        if (prompt.session !== session) {
+          ensure(sessions.size < 12 && !sessions.has(prompt.session));
+          session = prompt.session;
+          sessions.add(session);
+          expected = 1;
+          previous = null;
+        }
+        ensure(prompt.turn === expected && expected <= 7 && prompt.previous_reply_sha256 === previous);
+        previous = JSON.parse(response.toString("utf8")).reply_sha256;
+        expected++;
+      }
+      process.stdout.write(response);
       process.stdout.write("\n");
       pending = pending.subarray(end + 1);
     }
     ensure(pending.length <= 18001);
   }
-  ensure(count > 0 && pending.length === 0);
+  ensure((group || count > 0) && pending.length === 0);
 }
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
   try {
-    if (process.argv.length === 3 && process.argv[2] === "--stdio") {
-      await dialogue();
+    if (process.argv.length === 3 && ["--stdio", "--stdio-bench"].includes(process.argv[2])) {
+      await dialogue(process.argv[2] === "--stdio-bench");
     } else {
       ensure(process.argv.length === 5);
       const [path, expected, out] = process.argv.slice(2);

@@ -76,14 +76,18 @@ def advance(doc, view, action):
     return "SUPPORTED", decision["reason"], None
 
 
-def run(doc, *, rule=None, replies=()):
+def run(doc, *, rule=None, replies=(), scope=None):
     """Caller supplies a host record or refund_desk.verify output. Never query an unrecorded fact."""
     need(doc["route"], "REGISTRATION_REQUIRED")
     need(rule is None or (rule in answer_trial.RULES and not replies), "RETEST_RULE")
     need(len(replies) <= consult.MAX_STEPS, "RETEST_LENGTH")
     original = [s["reply"]["action"] for s in doc["steps"]]
     pin = digest(doc)
-    session = digest([SCHEMA, pin])[:32]
+    # Keep detached v1 transcripts byte-identical. A batch binds both candidates to
+    # one independently verified review and one fresh round, even for the same doc.
+    if scope is not None:
+        need(type(scope) is str and sources.PIN.fullmatch(scope), "RETEST_SCOPE")
+    session = digest([SCHEMA, pin] if scope is None else [SCHEMA, pin, scope])[:32]
     view = deepcopy(doc["steps"][0]["question"]["view"])
     steps = []
     different = None
@@ -119,13 +123,13 @@ def run(doc, *, rule=None, replies=()):
     return result
 
 
-def verify(doc, saved):
+def verify(doc, saved, *, scope=None):
     """Reconstruct questions, accepted replies, original step locations and terminal result."""
     need(saved["schema"] == SCHEMA and saved["record_sha256"] == digest(doc), "WRONG_RETEST")
     steps = saved["steps"]
     need(type(steps) is list and len(steps) <= consult.MAX_STEPS, "RETEST_LENGTH")
     rule = saved["rule"]
-    expected = run(doc, rule=rule, replies=[] if rule else [s["response"] for s in steps])
+    expected = run(doc, rule=rule, replies=[] if rule else [s["response"] for s in steps], scope=scope)
     need(canonical(expected) == canonical(saved), "RETEST_MISMATCH")
     return expected
 

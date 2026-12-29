@@ -1,4 +1,5 @@
 """Detached one-question handouts and checked receipts for one desk investigation."""
+from contextlib import contextmanager
 from hashlib import sha256
 from pathlib import Path
 
@@ -77,29 +78,30 @@ def received(entry, limit):
     return data
 
 
-def participate(doc, answer, unchanged):
+def participate(doc, answer, unchanged, *, scope=None):
     """The candidate gets one public question. Recheck the source around every exchange."""
     replies = []
-    report = trial.run(doc)
+    report = trial.run(doc, scope=scope)
     while question := report["next"]:
         unchanged()
         response = answer(question)
         unchanged()
         replies.append(response)
-        report = trial.run(doc, replies=replies)
+        report = trial.run(doc, replies=replies, scope=scope)
     return report
 
 
-def exchange(doc, streams, unchanged):
+def exchange(doc, streams, unchanged, *, scope=None):
     def reply(paper):
         prompt, = paper["questions"]
         return sheet.replies(paper, [stream_answer(*streams, prompt)])
 
-    return participate(doc, reply, unchanged)
+    return participate(doc, reply, unchanged, scope=scope)
 
 
-def sdk_test(doc, args, path, unchanged, progress, checkpoints):
-    need(doc["route"], "REGISTRATION_REQUIRED")
+@contextmanager
+def sdk_candidates(args, path, unchanged, progress, checkpoints):
+    """One pinned worker per invocation. Each public prompt still creates a new workflow."""
     progress["stage"] = "retest_sdk"
     sdk = args.sdk_python
     need(sdk == setup.layout(setup.ROOT)["python"], "USE_PINNED_PROJECT_SDK")
@@ -110,16 +112,17 @@ def sdk_test(doc, args, path, unchanged, progress, checkpoints):
     progress["records"] = str(audit)
     traces = {}
 
-    def reply(paper):
+    def reply(paper, slot):
         turn = paper["questions"][0]["turn"]
-        checkpoints.stage(f"第 {turn} 步 · 只把这一题交给本机 openJiuwen。",
-                          f"Step {turn} · Sending only this question to local openJiuwen.")
+        prefix = f"#{slot:02} · " if slot else ""
+        checkpoints.stage(f"{prefix}第 {turn} 步 · 只把这一题交给本机 openJiuwen。",
+                          f"{prefix}Step {turn} · Sending only this question to local openJiuwen.")
         frame = {"op": "refund_retest", "paper": paper, "rule": args.rule}
         need(len(canonical(frame)) < 16384, "SDK_FRAME")
         bridge.send(frame)
         actual = bridge.get()
         need(canonical(actual) == canonical(answer_trial.one_question(paper, args.rule)), "WORKFLOW_MISMATCH")
-        folder = files.destination(audit / str(turn), [])
+        folder = files.destination(audit / (f"{slot:02}-{turn}" if slot else str(turn)), [])
         folder.mkdir()
         for name, item in (("questions", paper), ("replies", actual["response"]), ("workflow", actual["workflows"])):
             file = folder / (name + ".json")
@@ -127,16 +130,25 @@ def sdk_test(doc, args, path, unchanged, progress, checkpoints):
             traces[file] = canonical(item)
         return actual["response"]
 
+    def test(doc, scope=None, slot=None):
+        actual = participate(doc, lambda paper: reply(paper, slot), unchanged, scope=scope)
+        # The control on the original questions is local. Only candidate steps went to the SDK.
+        expected = trial.run(doc, rule=args.rule, scope=scope)
+        need(canonical(actual["steps"]) == canonical(expected["steps"]), "WORKFLOW_MISMATCH")
+        return expected
+
     checkpoints.stage("正在加载一次本机 SDK。每一题使用独立工作流和会话。",
                       "Loading the local SDK once. Each question uses its own workflow and session.")
     with native.session(sdk, audit) as bridge:
-        actual = participate(doc, reply, unchanged)
+        yield test
     for file, raw in traces.items():
         need(files.read(file, trial.LIMIT) == raw, "WORKFLOW_CHANGED")
-    # The fixed-question control is computed locally. It does not count as an SDK call.
-    expected = trial.run(doc, rule=args.rule)
-    need(canonical(actual["steps"]) == canonical(expected["steps"]), "WORKFLOW_MISMATCH")
-    return expected
+
+
+def sdk_test(doc, args, path, unchanged, progress, checkpoints):
+    need(doc["route"], "REGISTRATION_REQUIRED")
+    with sdk_candidates(args, path, unchanged, progress, checkpoints) as test:
+        return test(doc)
 
 
 def evaluate(doc, args, unchanged):

@@ -33,6 +33,8 @@ Open the full localhost URL from the terminal, including the part after `#`. Kee
 
 **Did the policy improve or did more evidence arrive?** [Retest two agents on seven handoffs](docs/project/REFUND_REVIEW.md#retest-both-policies). Neither proposed a retry while a file was missing. Once it arrived, one proposed a retry and the other verified rollback. [Find the two tasks still open](docs/project/REFUND_REVIEW.md#english).
 
+**Would your agent catch the same mistake?** [Run a separate Node.js client on the same set](docs/project/REFUND_RETEST.md#run-a-candidate-across-a-saved-review). It only receives the current question. On #02 it checks state first and never sees empty receipts alone. Another reviewer can check every answer without running the client.
+
 **Two custodians describe the same original in different words.** Run `python -E -S -B -X utf8 -m demo.evidence_choice practice --review --en`. Pick A, try **My choice alone**, then move the original to C. See what a second reading catches and what happens when both readers are wrong. [Try 18 cases and verify a download offline](docs/project/EVIDENCE_CHOICE.md#english).
 
 <details>

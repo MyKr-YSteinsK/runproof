@@ -6,6 +6,8 @@
 
 想看程序改版的效果，直接[补件前后各试两版](#补件前后各试两版)。已经保存整组目录时可以直接复用。
 
+接入方能逐题作答时，把这份整组目录和另存的指纹交给[实答复核](REFUND_RETEST.md#用自己的程序跑完整组)。调查方保管原件，答题方每次只收一个公开问题。
+
 ## 第一次试
 
 在可信源码根目录用带 SQLite 的 Python 3.11 或 3.12。以下命令在本机发起三笔**合成**退款，保存七份交接，核对后打印报告路径和复查命令。无需模型密钥。
@@ -124,6 +126,8 @@ Expand **Which statements does this investigation support?** for each path. The 
 Exit 2 is expected for the exercise. It means checked material still needs review. Exit 0 means no issue was detected in the supplied set. Exit 3 means the check did not complete. Retain the files. Never repeat a refund on this basis. Only the report digest binds the exact order and included copies. Neither digest establishes authorship, completeness or recency. Replaying SDK records makes no new SDK calls.
 
 ### Retest both policies
+
+For an external participant, [use the checked directory with a Node.js client](REFUND_RETEST.md#run-a-candidate-across-a-saved-review). Each answer belongs to its actual round and record.
 
 Use Python 3.11 or 3.12 with SQLite from the trusted source root. For a fresh synthetic exercise run the first command once. If you already have a folder, use the second command with its independent review digest. The third reverses the rules to show a new risk.
 

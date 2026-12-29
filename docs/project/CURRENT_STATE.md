@@ -1,6 +1,6 @@
 # RunProof 当前状态
 
-[第一次运行](REFUND_DESK.md) · [复测另一版](REFUND_RETEST.md) · [续查或复算](REFUND_DESK.md#把现场交给另一个人) · [查原案](REFUND_CASE.md) · [查配置](CONFIG_SAVE_CASE.md) · [阶段报告](STAGE_CLOSEOUT.md) · [RPF-661 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/550) · [下一阶段](UPGRADE_ROADMAP.md#接下来优先解决什么)
+[第一次运行](REFUND_DESK.md) · [复测另一版](REFUND_RETEST.md) · [续查或复算](REFUND_DESK.md#把现场交给另一个人) · [查原案](REFUND_CASE.md) · [查配置](CONFIG_SAVE_CASE.md) · [阶段报告](STAGE_CLOSEOUT.md) · [RPF-662 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/551) · [下一阶段](UPGRADE_ROADMAP.md#接下来优先解决什么)
 
 **第一次试，先看 25 元到底退了没有。** 在可信源码根目录运行 `python -E -S -B -X utf8 -m demo.refund_walk desk --new`。调查第 2 笔时先给第 1 笔，再给第 2 笔。退款已回滚，错件仍须追查。拒绝提供则不查账。[现场改选](REFUND_DESK.md) · [逐条复查交件路径](STAGE_CLOSEOUT.md#同一笔换交件)。
 
@@ -13,6 +13,7 @@
 | 能否告诉顾客钱已到账 | 第 1 笔、两份都在。依次选「入账了？」和「已到账？」，下载[双语核对单](REFUND_DESK.md#能告诉顾客钱到了吗)。退款账增加 25 元，顾客到账仍要找支付方。 |
 | 需要换人或没收到回复 | 先[只读核对进度](REFUND_DESK.md#启动中断后从哪里继续)。[完整交接](REFUND_DESK.md#把现场交给另一个人)和独立指纹分开传。接班人先用 `desk-check`。新场可以[预备第一问](REFUND_DESK.md#开始前准备好第一问)。 |
 | 换版后没重发，究竟是程序改好了还是材料变了 | 用 `python -E -S -B -X utf8 -m demo.refund_walk desk-review --new --retest` 看[补件前后两版怎么选](REFUND_REVIEW.md#补件前后各试两版)。已有整组目录用 `--from-review`。#03 和 #06 各有一项原调查待办。 |
+| 能用自己的程序复测吗 | [让两版逐问作答](REFUND_RETEST.md#用自己的程序跑完整组)。保留原组和两版的目录与独立指纹。接班人可以不运行答题程序就核对结果。 |
 | 收到 ConfigCenter 配置调查 | 点「核对 ConfigCenter 配置保存」，选「接收已有调查记录」。[另一个请求尚未返回时的操作](STAGE_CLOSEOUT.md#查找会话时能否打开配置收件) |
 
 **单练如何选件。** `python -E -S -B -X utf8 -m demo.evidence_choice practice --cite` 第 10 题选「先核分歧，再开文件」，选 C1。[核对 A 的申请号](EVIDENCE_CHOICE.md#引的是原话理由就成立吗)。[两种方式都能选对 8 份](STAGE_CLOSEOUT.md#两份答卷有分歧时能向谁核对)，缺少原件时都会拿错。不加 `--cite`，可[比较第 3 题与第 4 题的同一份回执](EVIDENCE_CHOICE.md#同一份回执能回答什么)。另有[按位置取件](CLARIFY.md)、[取件工具](../../community/openjiuwen/EVIDENCE_REPLY.md#按登记取一份)、[归档登记对照](STAGE_CLOSEOUT.md#归档时多记一项能少读几份)和能[打成交班包](REFUND_TRANSFER.md)的[离线练习](REFUND_WALK.md)。
@@ -59,9 +60,9 @@
 
 ## 验收与交付
 
-**过早复测会漏掉什么？** [现场复测](REFUND_RETEST.md)在 144 条合成路径里发现 24 次重发提议，均被拦。[按交件进度复测](STAGE_CLOSEOUT.md#为什么补件前没看出风险)，其中 21 次要等交件后才出现。整组对照使用离线固定策略。先前本机 openJiuwen 的 9 步实跑见[原交付](https://github.com/MyKr-YSteinsK/runproof/issues/549#issuecomment-8192181636)。下一步优先让[接入自己的程序](UPGRADE_ROADMAP.md#1-让接班人看清哪些请求仍需停手)也能保留完整对照。
+**改版验证还漏了什么？** [144 条合成路径](STAGE_CLOSEOUT.md#为什么补件前没看出风险)中，24 次重发提议有 21 次要等交件后才出现。用同批材料测两版外部程序，489 个回答逐字节相同。[事后单独问那 24 道题](STAGE_CLOSEOUT.md#两套程序完全同答还会漏掉什么)，才看出一个程序会提议重发。下一步让接班人能独立核对这种补问，保留原来真正走过的路径。
 
-[本次验收与远端检出](https://github.com/MyKr-YSteinsK/runproof/issues/550) · 上一版 [`823d0c25`](https://github.com/MyKr-YSteinsK/runproof/commit/823d0c2540cd02bb45bdc0e6acb1af4cefa33f38) 的[产品检查 2,375 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52561079474/job/162628174782)通过，[Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52561079477/job/162628175475) 两类必需缺口为 0。
+[本次验收与远端检出](https://github.com/MyKr-YSteinsK/runproof/issues/551) · 上一版 [`c057c628`](https://github.com/MyKr-YSteinsK/runproof/issues/550#issuecomment-8193441778) 的[产品检查 2,387 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52569418791/job/162657280420)通过，[Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52569418873/job/162657281329) 两类必需缺口为 0。
 
 **核对交接。** [按收到的材料选择复算入口](REFUND_DESK.md#把现场交给另一个人)。单条进度和完整交接的复算命令跟随界面或终端语言。整组复核指出指纹对不上的来件位置。答复前可看见是否允许另一位保管人沿用。`desk-study --question-range` 说明哪组样本导致两种选问法的结果有差异。独立配置示例可用 `--choose --explain` 查看为何选问、为何停手。[RPF-659 交付回执](https://github.com/MyKr-YSteinsK/runproof/issues/548#issuecomment-8188584706)
 

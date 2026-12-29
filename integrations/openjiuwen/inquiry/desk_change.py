@@ -28,6 +28,12 @@ def evaluate_record(record, policies):
     split = comparison["split"]
     proof = {"tests": [comparison[k]["test_sha256"] for k in ("before", "after")],
              "question_sha256": split and split["question_sha256"]}
+    return describe(a, b, comparison), proof
+
+
+def describe(a, b, comparison):
+    """Summarize the visible decision point of two already compared transcripts."""
+    split = comparison["split"]
     result = {"runs": [trace(a), trace(b)], "retry_check": comparison["retry_check"], "split": None}
     if split:
         view = a["steps"][split["step"] - 1]["paper"]["questions"][0]["view"]
@@ -35,7 +41,7 @@ def evaluate_record(record, policies):
         result["split"] = {"step": split["step"], "before": split["before"], "after": split["after"],
                            "view_sha256": digest(view), "state_queried": "state" in seen,
                            "empty_receipts": seen.get("receipts", {}).get("rows") == []}
-    return result, proof
+    return result
 
 
 def neighbours(paths):

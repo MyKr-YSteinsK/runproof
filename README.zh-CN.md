@@ -33,6 +33,8 @@ python -E -S -B -X utf8 -m demo.refund_walk desk --new
 
 **换了程序，还是多了材料？** [用七份交接复测两版 Agent](docs/project/REFUND_REVIEW.md#补件前后各试两版)。文件没齐时，两版都没提议重发。补齐后，一版要重发，另一版查明已回滚。从原件里[找出仍要追查的两件事](docs/project/REFUND_REVIEW.md)。
 
+**自己的 Agent 能过这一关吗？** [把同一组交接交给独立的 Node.js 程序](docs/project/REFUND_RETEST.md#用自己的程序跑完整组)。它每次只拿一道题。看第 #02 份，它先查了交易，绕开了另一版犯错的那道题。[489 步同答仍会漏掉的风险](docs/project/STAGE_CLOSEOUT.md#两套程序完全同答还会漏掉什么)。
+
 **两位保管人用不同的话说自己有原件，能信谁？** 运行 `python -E -S -B -X utf8 -m demo.evidence_choice practice --review`。选 A，点「只按我选的」，把原件移到 C。看看逐条核对能拦住什么，以及两次都看错时会怎样。[离线试 18 道题并下载复算](docs/project/EVIDENCE_CHOICE.md#措辞不同也可能说的是同一份)。
 
 <details>

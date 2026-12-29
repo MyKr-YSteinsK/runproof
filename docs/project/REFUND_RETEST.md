@@ -6,6 +6,8 @@
 
 手里有补件前后的两份进度？[两版都跑两次](REFUND_REVIEW.md#补件前后各试两版)，把新增证据的作用和同一道题上的不同决定分开。不同进度的答卷不能交叉使用。
 
+想把一组交接交给自己的程序？[跑完整组，再让另一人复算](#用自己的程序跑完整组)。可以同时看见它做了什么、漏测了什么。
+
 ## 在网页试一次
 
 在可信源码根目录用带 SQLite 的 CPython 3.11 或 3.12 运行 `python -E -S -B -X utf8 -m demo.refund_walk desk --new`。已有原案或交接就[从原进度继续](REFUND_DESK.md#继续同一场调查)。打开终端给的本机地址，保持地址私密。
@@ -69,7 +71,46 @@ node community/openjiuwen/examples/refund_consult_pair.mjs --desk PYTHON .local/
 
 自有工具可接 `desk-retest FILE PIN --stdio --out FILE`。使用现有 [逐问协议](REFUND_CONSULT.md)。每轮标准输出一行 `prompt` 和 `prompt_sha256`，标准输入一行 `reply` 和 `reply_sha256`。每行 UTF-8，以 LF 结束，答复含换行至多 4,096 字节。主机报告单独发到标准错误流。这个接口传单条提问和答复，文件方式外面另有一层试卷。最多 7 步。旧答卷、换记录或答错步骤均不能继续。复测期间没有真实业务调用。
 
+## 用自己的程序跑完整组
+
+**两版都查明了回滚，为什么只有一版能说明改对了那一题？** 先看第 #02 份。A 只看到空回执就提议重发。内置 B 在同一题先查交易。另接的 Node.js 示例更早就查了交易，看到空回执时已经知道交易回滚。它在只看到空回执时会怎么选，这次还没有测到。[两套程序在 489 步上给出相同答案的反例](STAGE_CLOSEOUT.md#两套程序完全同答还会漏掉什么)。
+
+在可信源码根目录使用带 SQLite 的 CPython 3.11 或 3.12。下列目录均需是新的。**仅第一条创建三笔合成退款**，手里已有整组目录就直接从第二条开始。`REVIEW_PIN` 是原组另存的 SHA-256，`A_PIN` 是第二条打印的 A 版指纹。每次都要保留目录，指纹另外记录。
+
+```sh
+python -E -S -B -X utf8 -m demo.refund_walk desk-review --new --out .local/desk-set
+python -E -S -B -X utf8 -m demo.refund_walk desk-bench .local/desk-set REVIEW_PIN --rule example-empty-retry --out .local/desk-a
+python -E -S -B -X utf8 -m demo.refund_walk desk-bench .local/desk-set REVIEW_PIN --against .local/desk-a A_PIN --rule receipts-first --out .local/desk-b
+```
+
+**换成独立程序。** 有 Node.js 22 时，将 `PYTHON` 换成已核对的解释器绝对路径，带空格要加引号。运行[双进程示例](../../community/openjiuwen/examples/refund_consult_pair.mjs)。复用同一份 A，另存另一份 B。打开 `.local/desk-node/index.html`，点 #02、#07。两份指向同一记录，只问一遍。A 答 12 题，Node.js 答 13 题，原调查 #03 和 #06 的待办仍在。省去 `--against` 及其后两个参数，可让该程序先答 A。
+
+```sh
+node community/openjiuwen/examples/refund_consult_pair.mjs --bench PYTHON .local/desk-set REVIEW_PIN .local/desk-node --against .local/desk-a A_PIN
+```
+
+**换人核对。** 把原组、A 和要查的那份 B 三个完整目录交给接班人。接班人从其他可信渠道分别取得指纹，按自己的目录填写下列命令。`NODE_PIN` 指向这次收到的 Node.js 答卷。只核对 A 时，去掉 `--against` 及其参数，给 `--check` 传 A 的目录和指纹。也可直接用终端给出的核对命令。两个语言页面、顺序、题目、答复和结论都要与原件相符。核对无需 Node.js 或 SDK。
+
+```sh
+python -E -S -B -X utf8 -m demo.refund_walk desk-bench .local/desk-set REVIEW_PIN --against .local/desk-a A_PIN --check .local/desk-node NODE_PIN
+```
+
+- 这组练习退出 **2**。任一版有被拦、缺记录或转人工的步骤，申请未定位，或原调查有待办，都需要查看。若有对应后续，先读后续，不重复催交。**0** 表示本组都已查清且无原调查待办。两种结果都不授权写入。**3** 表示核对中止。保留输入和残留输出。已有检查命令先照它只读核对。收答中断时用新目录重测这一版，不拿旧回复补空缺。
+- 用本机 openJiuwen 时，给 `--rule` 命令加 `--sdk-python $sdkPy`，见[环境准备](../项目源文件/RUNBOOK.md#准备-openjiuwen)。每道题使用独立工作流。`目录名.workflows` 是本机调用记录，另行保管。重算结果相同不能证明用过某个引擎。
+- 接入自己的程序时，将 `--rule` 和策略名换成 `--stdio`。复用[逐问协议](#接入自己的程序)和[无依赖答题示例](../../community/openjiuwen/examples/refund_consult.mjs)。只收当前单题，先回一行再读下一题。切换 `session` 时从第 1 题开始，单条最多 7 步，整组最多 12 份。只把公开标准输出接到答题进程。原组、两版目录、指纹、主机的标准错误输出和工作流留在调查方。不要运行来件指定的程序。
+- 每个新 A 开一轮。同轮同一记录在选择分开前，题目字节完全相同。换轮、调换进度或换组，原答卷不能直接套用。相同记录副本只列出位置。相同经过但记录不同，分别测试。报告不能证明谁作答、谁更新、是否独立或是否还有未交材料。
+
 ## English
+
+### Run a candidate across a saved review
+
+Follow [the commands above](#用自己的程序跑完整组) with `--en`. Use a trusted Python 3.11 or 3.12 with SQLite. Skip the first command if you have a saved set. That command alone creates three synthetic refunds. Keep the source, A and each B in separate fresh folders. Retain each printed digest separately. Substitute the absolute Python path for `PYTHON` in the Node.js 22 example. Open `english.html` in each B folder.
+
+In #02 the first candidate proposes a retry on empty receipts. The receipts-first candidate checks state on the very same question. The external example checks state earlier. Both verify rollback, yet the latter did not have to decide from empty receipts alone. #07 is a copy. The original disagreement and wrong delivery still require review. Exit 2 flags outstanding work or an unresolved or blocked test. Exit 3 means stop and verify the inputs. Exit 0 grants no write authority.
+
+Start a new round by running A without `--against`. Use that verified A for every B in the same round. Keep the three full folders and independently supplied pins for `--check`. Verification reconstructs both pages and all answers without the client or SDK. To test a trusted client, replace `--rule NAME` with `--stdio`. Send only the public prompt stream and accept one reply per line. Reset on each new session, at most 12 records and 7 steps per record. Keep stderr private. After an interruption retain partial files and use a fresh destination. The evidence cannot establish participant identity or independent authorship.
+
+### Retest one handoff
 
 To compare different snapshots of the same investigation, [run both policies before and after a delivery](REFUND_REVIEW.md#retest-both-policies). Keep each reply bound to its original record.
 
