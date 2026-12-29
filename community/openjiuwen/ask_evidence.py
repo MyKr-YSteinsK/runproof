@@ -13,25 +13,40 @@ desk = pick_evidence.desk
 def _catalog(catalog):
     desk.need(type(catalog) is dict and set(catalog) == {"session", "fields", "rows", "limit"}, "CATALOG")
     public = {"schema": clarify.SCHEMA, **deepcopy(catalog), "answers": []}
-    clarify.decide(public)
+    clarify.validate_shape(public)
     return public
 
 
-def one_question(catalog, field, context_sha256):
-    """Restrict an existing offer to one answerable field. None means no question.
+def _project(table, selected, context, version, decision):
+    desk.need(type(context) is str and len(context) == 64
+              and all(c in "0123456789abcdef" for c in context), "QUESTION_CONTEXT")
+    session = desk.digest(desk.encode([version, table, context, decision]))[:32]
+    if not selected:
+        return {"session": session, "limit": 0, "fields": ["withheld"], "rows": [[None] for _ in table["rows"]]}
+    desk.need(table["limit"] and all(name in table["fields"] for name in selected), "UNAVAILABLE_FIELD")
+    indices = [table["fields"].index(name) for name in selected]
+    return {"session": session, "limit": 1, "fields": selected,
+            "rows": [[row[i] for i in indices] for row in table["rows"]]}
 
-    Bind the whole original table and the caller's reviewed decision, even when two
-    decisions project to identical rows. Only the projected table goes to the worker.
+
+def one_question(catalog, field, context_sha256):
+    """One fixed field, or none. Preserve the session format used by existing handoffs."""
+    selected = [] if field is None else [field]
+    return _project(_catalog(catalog), selected, context_sha256, "single/v1", field)
+
+
+def question_range(catalog, permitted, context_sha256):
+    """The host has confirmed which columns may be used for at most one question.
+
+    Keep catalogue order to resolve ties. Bind even the hidden columns to the review.
+    A proposal from a worker or a language model cannot establish this permission.
     """
     table = _catalog(catalog)
-    desk.need(type(context_sha256) is str and len(context_sha256) == 64
-              and all(c in "0123456789abcdef" for c in context_sha256), "QUESTION_CONTEXT")
-    session = desk.digest(desk.encode(["single/v1", table, context_sha256, field]))[:32]
-    if field is None:
-        return {"session": session, "limit": 0, "fields": ["withheld"], "rows": [[None] for _ in table["rows"]]}
-    desk.need(table["limit"] and field in table["fields"], "UNAVAILABLE_FIELD")
-    index = table["fields"].index(field)
-    return {"session": session, "limit": 1, "fields": [field], "rows": [[r[index]] for r in table["rows"]]}
+    desk.need(type(permitted) is list and len(permitted) <= len(table["fields"])
+              and all(type(f) is str for f in permitted), "UNAVAILABLE_FIELD")
+    selected = [f for f in table["fields"] if f in permitted]
+    desk.need(len(selected) == len(permitted), "UNAVAILABLE_FIELD")
+    return _project(table, selected, context_sha256, "range/v1", selected)
 
 
 def start(scope, notes, catalog):

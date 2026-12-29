@@ -69,7 +69,10 @@ const validReference = value => typeof value === "string" && /^R-(?:[A-F0-9]{20}
 
 export function checkedCustomer(doc, rows) {
   const customer = doc.intake?.customer;
-  if (doc.schema !== "runproof-refund-desk/v5") return customer === undefined;
+  const range = doc.clues?.[0]?.one?.use === "range";
+  if (range !== (doc.schema === "runproof-refund-desk/v6") || (range && !doc.route)) return false;
+  if (customer === undefined) return doc.schema !== "runproof-refund-desk/v5";
+  if (!range && doc.schema !== "runproof-refund-desk/v5") return false;
   const item = rows.find(row => row.turn === customer?.turn);
   return item && ["sample", "entered"].includes(customer.kind) && validReference(customer.reference) &&
     customer.reference.split("@")[0].endsWith(item.ref) &&

@@ -1,11 +1,13 @@
 """Public replay of a private, bounded host run. A digest does not establish provider identity."""
-from . import one_question, offer_cases, offer_citation, offer_contrast, offer_policy, offer_review, wire
+from . import one_question, offer_cases, offer_citation, offer_contrast, offer_policy, offer_review, question_range, wire
 from .sources import digest, fields, need
 
 
-def catalogue(*, same_menu=False, contrast=False, review=False, cite=False, one=False):
-    modes = same_menu, contrast, review, cite, one
+def catalogue(*, same_menu=False, contrast=False, review=False, cite=False, one=False, ranges=False):
+    modes = same_menu, contrast, review, cite, one, ranges
     need(all(type(v) is bool for v in modes) and sum(modes) <= 1, "UNKNOWN_PROTOCOL")
+    if ranges:
+        return question_range.tasks, question_range.protocol
     if one:
         return one_question.tasks, one_question.protocol
     if cite:
@@ -19,8 +21,8 @@ def catalogue(*, same_menu=False, contrast=False, review=False, cite=False, one=
     return offer_cases.cases, offer_cases.protocol
 
 
-def question_set(*, same_menu=False, contrast=False, review=False, cite=False, one=False):
-    cases, spec = catalogue(same_menu=same_menu, contrast=contrast, review=review, cite=cite, one=one)
+def question_set(**options):
+    cases, spec = catalogue(**options)
     deck = cases()
     version = digest(spec())
     need(len({digest(c.payload()) for c in deck}) == len(deck), "REPEATED_QUESTION")
@@ -53,7 +55,7 @@ def invalid_reason(task, raw):
 
 
 def check_entry(item, case):
-    if isinstance(case, one_question.Task):
+    if isinstance(case, one_question.ReviewedNote):
         return case.check(item)
     reviewing = isinstance(case, offer_review.Task) and case.reviewing
     key = "items" if reviewing else "position"
@@ -73,8 +75,8 @@ def check_entry(item, case):
     wire.check_usage(item["meter"], digest(case.payload()))
 
 
-def archive(rows, *, same_menu=False, contrast=False, review=False, cite=False, one=False):
-    version, deck = question_set(same_menu=same_menu, contrast=contrast, review=review, cite=cite, one=one)
+def archive(rows, **options):
+    version, deck = question_set(**options)
     need(type(rows) is list and len(rows) == len(deck), "INCOMPLETE_TRIAL")
     ids = set()
     for row, case in zip(rows, deck, strict=True):
@@ -82,10 +84,12 @@ def archive(rows, *, same_menu=False, contrast=False, review=False, cite=False, 
         identity = row["meter"]["response_id_sha256"]
         need(identity not in ids, "DUPLICATE_RESPONSE")
         ids.add(identity)
-    schema = "runproof-reviewed-choices/v1" if review else "runproof-evidence-choices/v1"
-    if cite:
+    schema = "runproof-reviewed-choices/v1" if options.get("review") else "runproof-evidence-choices/v1"
+    if options.get("cite"):
         schema = "runproof-cited-choices/v1"
-    if one:
+    if options.get("one"):
         schema = one_question.SCHEMA
+    if options.get("ranges"):
+        schema = question_range.SCHEMA
     return {"schema": schema, "model": wire.MODEL, "protocol_sha256": version,
             "answers": rows, "issuer_verified": False, "writes_authorized": False}

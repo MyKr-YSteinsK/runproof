@@ -1,4 +1,6 @@
 // The holder chooses what to ask. Only a subsequent bound reply can narrow the shelf.
+import { rangePicker, rangeReceipt } from "./range.js";
+
 let draft;
 
 function showNote(parent, source, {t, add, names}) {
@@ -25,15 +27,36 @@ export function oneChoice(routes, saved, ui) {
   const {cards, unique, default:plain} = saved.question_options;
   const box = add(routes, "details", undefined, "oneChoice");
   box.id = "oneChoice";
-  add(box, "summary", t("只能答一次？先看留言，再选一问", "Only one reply? Review a note and choose one question"));
-  if (draft?.pin !== saved.pin || draft?.archive !== cards[0]?.record_sha256) {
-    draft = {pin:saved.pin, archive:cards[0]?.record_sha256, open:false,
+  add(box, "summary", t("只能答一次？自己选，或让 Agent 在允许范围内选", "One reply? Choose or let the agent pick within agreed limits"));
+  const rangeRef = saved.question_options.range.cards[0]?.record_sha256;
+  if (draft?.pin !== saved.pin || draft?.archive !== cards[0]?.record_sha256 || draft.rangeRef !== rangeRef) {
+    draft = {pin:saved.pin, archive:cards[0]?.record_sha256, open:false, rangeRef, useRange:false,
+      range:{number:rangeRef ? t(1, 2) : 0, allowed:[], share:false},
       number:cards.length ? t(13, 14) : 0, use:cards.length ? "recorded" : ""};
   }
   const current = draft;
   box.open = current.open;
   box.ontoggle = () => { current.open = box.open; };
+  const modes = add(box, "div", undefined, "oneModes");
+  const manual = add(modes, "button", t("我指定一项", "I choose one"));
+  const ranged = add(modes, "button", t("Agent 在范围内选", "Agent chooses within scope"));
+  manual.id = "singleMode";
+  ranged.id = "rangeMode";
   const body = add(box, "div", undefined, "oneBody");
+  const panel = add(box, "fieldset", undefined, "oneBody");
+  panel.id = "rangeForm";
+  panel.setAttribute("aria-label", t("确认可问范围", "Confirm permitted questions"));
+  function mode(value) {
+    current.useRange = value;
+    manual.setAttribute("aria-pressed", String(!value));
+    ranged.setAttribute("aria-pressed", String(value));
+    body.hidden = value;
+    panel.hidden = !value;
+    if (value && !panel.childElementCount) rangePicker(panel, saved, current.range, ui);
+  }
+  manual.onclick = () => mode(false);
+  ranged.onclick = () => mode(true);
+  mode(current.useRange);
   function picker(parent, name, label) {
     const line = add(parent, "label", undefined, "oneLine");
     add(line, "span", label);
@@ -108,6 +131,7 @@ export function oneChoice(routes, saved, ui) {
 
 export function oneReceipt(parent, one, ui) {
   const {t, add, names} = ui;
+  if (one.use === "range") return rangeReceipt(parent, one, ui);
   const source = one.source;
   if (source) showNote(parent, source, ui);
   const kind = one.use === "recorded" ? t("采用建议", "Used advice") :

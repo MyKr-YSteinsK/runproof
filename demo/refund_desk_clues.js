@@ -44,11 +44,12 @@ export function showClues({ doc, saved, stopped }, { t, el, add, clear, send, ba
   if (!routes.hidden) {
     const canReuse = saved.can_reuse;
     const row = add(routes, "div");
-    add(row, "strong", canReuse ? t("同一笔，换了一位保管人", "Same request, different holder") :
+    add(row, "strong", canReuse || last?.one ? t("同一笔，换了一位保管人", "Same request, different holder") :
       t("手里只有几份同名文件？", "Only have files with the same name?"));
     add(row, "div", canReuse ?
       t("已核实 ", "Verified earlier · ") + summary(last) + t("。换个顺序重新找，只读一份。",
         ". Use these clues in the new order. Read one file.") :
+      last?.one ? t("一次答复已经用完，未获准沿用。请直接交件。", "The one reply is spent. No reuse agreed. Send the file directly.") :
       t("没有位置登记时，先问申请人。最多问两句，只取一份。", "No index? Ask the applicant up to two questions before opening one file."), "small");
     const actions = add(routes, "div", undefined, "actions");
     if (canReuse) {
@@ -61,7 +62,8 @@ export function showClues({ doc, saved, stopped }, { t, el, add, clear, send, ba
       start.id = "clueStart";
       start.onclick = () => send({op:"clues"});
     }
-    if (saved.question_options) oneChoice(routes, saved, {t, add, names, send});
+    if (saved.question_options) oneChoice(routes, saved, {t, add, names, send,
+      anotherHolder:doc.route.start === "none" && !doc.deliveries.length});
   }
   if (current && !stopped) {
     const stage = clear("stage");
@@ -125,8 +127,8 @@ export function showClues({ doc, saved, stopped }, { t, el, add, clear, send, ba
         LIMIT:!current.steps.some(s => s.action === "ask") ? t("没有能确认的项目，未提问", "Nothing confirmed. No question asked.") :
           current.one ? t("一问后还有 " + count + " 份", count + " files still fit after one question") :
           t("两问后还有 " + count + " 份", count + " files still fit after two questions"),
-        NO_UNIQUE_BRANCH:t("只问这一项无法定位，未提问", "This field cannot isolate a file. No question asked."),
-        INDISTINGUISHABLE:t("所有候选在这一项上相同，未提问", "All values are identical. No question asked."),
+        NO_UNIQUE_BRANCH:t("可问项都不能单独定位，未提问", "No permitted field isolates a file. No question asked."),
+        INDISTINGUISHABLE:t("候选在可问项上都相同，未提问", "The permitted values are identical. No question asked."),
       };
       const wrong = current.selection.status === "WRONG_FILE";
       badge(stage, t("停止取件 · 尚未查账", "Pickup stopped · ledger not checked"), "warn");

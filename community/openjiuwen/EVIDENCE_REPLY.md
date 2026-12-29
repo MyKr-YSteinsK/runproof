@@ -76,6 +76,16 @@ python -I -S -B -X utf8 community/openjiuwen/examples/one_answer.py
 
 可信调用方把已同意询问的**字段名**和这次决定的独立指纹传给 `ask_evidence.one_question(catalog, field, context_sha256)`。字段填 `None` 就不问。工具把公开表限为这一栏，绑定原表、场次和选择。把返回的表传给已有的 `resolve`，只有收到实际问题才向答复人要值。接入者负责核实身份、可问范围和跨重启的一次限额。指纹不授予这些权限。[调查台的用法](../../docs/project/REFUND_DESK.md#申请人只能回答一次)
 
+## 能答两项但只许问一项
+
+```sh
+python -I -S -B -X utf8 community/openjiuwen/examples/one_answer.py --choose
+```
+
+找同一份东区下午保存的配置。两张表各有四份同名文件。第一张表只有一份在下午保存，就问时段。第二张表有两份在下午保存，只有一份属于东区，就问环境。两次都要拿到回答，保管人再核对原件。另四次分别试只准问不能区分的字段、没有许可、临时拒答和调换文件。前三次不打开文件，最后一次扣下错件。
+
+沿用上例的十三个文件即可独立运行。可信调用方先核实许可，把可问字段名列表和本次决定的指纹交给 `ask_evidence.question_range(catalog, permitted, context_sha256)`。返回的表只给提问工具看允许的列，按原目录顺序排列。传空列表时所有行都显示同一占位符，不提问。负责人一栏即使能区分全部文件也不给提问工具。原目录变动会使旧回答失效。调用方仍负责控制原表、授权、转交和跨重启的次数。
+
 ## 两份判断不一致时
 
 保管人收到一份要配置快照的申请。操作者选了 B。两份审阅都认可 B，其中一份也认可 A。先核 A 的保存时点。在可信源码根运行以下例子，使用带 SQLite 的 CPython 3.11 或 3.12。
@@ -323,6 +333,8 @@ $checked.status
 ## English
 
 Run `python -I -S -B -X utf8 community/openjiuwen/examples/one_answer.py`. Four snapshots share a name. Only one was saved in the afternoon. Restrict the table with [one_question](ask_evidence.py) before calling `resolve`. Ask for a permitted detail, then wait for the actual answer. One reply identifies a match, five cases open nothing and one substitution is withheld. Pass `None` to withhold all fields. The caller authenticates the respondent and enforces the one-use limit across restarts. [Source example](examples/one_answer.py)
+
+Append `--choose` to let the worker choose between two approved fields. The target is still the east-region afternoon snapshot. The first table calls for **period**, the second for **environment**. Call `ask_evidence.question_range(catalog, permitted, context_sha256)` on the custodian's side and give the worker only its result. Neither table exposes the owner column to the worker. An empty list stops questioning. Expect two matches, three skips and one wrong file withheld.
 
 Run `python -I -S -B -X utf8 community/openjiuwen/examples/one_dispute.py`. Two reviews agree about B but disagree about A. A separate clerk may rule out A by checking the time of capture. Only the original proposal can then be opened. A copied statement, a missing reply or a record consistent with this request leaves both files closed. The caller authenticates the clerk, limits each request to one exchange and supplies a fresh grant. Return bytes only on a match. See [the adapter](check_dispute.py) and [the example](examples/one_dispute.py).
 

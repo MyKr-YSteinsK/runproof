@@ -2,6 +2,14 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 同意问一项时如何选问题
+
+[按目录选一问](../project/REFUND_DESK.md#只能答一次但能查好几项) · [工单对照](../project/STAGE_CLOSEOUT.md#只能问一次时该问哪一项) · [独立配置示例](../../community/openjiuwen/EVIDENCE_REPLY.md#能答两项但只许问一项) · [RPF-658](https://github.com/MyKr-YSteinsK/runproof/issues/547)
+
+从完整交接加独立指纹运行 `desk-study --question-range`。随源码提供的 [24 条合成留言](../../integrations/openjiuwen/inquiry/question_range.py)和[中断记录](../../integrations/openjiuwen/inquiry/range_interruption.json)可离线重算。第 4 次用量未核清，暂停调用，不能补跑或为这组模型打分。
+
+维护者本机可在 `.local/maintenance/2026-12-29-permitted-question/checked.json` 查试验前的目录和问法。在 `.local/rpf-658/rev-1-20261229/` 里，`study3/conditions.out` 与 `study11/conditions.out` 是两版 Python 逐题复算，`picks01.log` 和 `picks02.log` 对应两种执行方式，`incident01.log` 对应中断核对。公开验收和实际提交见同一 Issue。
+
 ## 顾客问的是哪一笔
 
 [保留顾客联](../project/REFUND_DESK.md#顾客另存了申请号时) · [结果相同的错单](../project/STAGE_CLOSEOUT.md#真登记也能指向另一笔) · [RPF-657](https://github.com/MyKr-YSteinsK/runproof/issues/546)

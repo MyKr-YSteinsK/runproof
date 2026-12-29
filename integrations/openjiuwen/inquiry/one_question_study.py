@@ -21,19 +21,28 @@ def score(task, card, mode):
 
 def attempt(case, doc, task, mode, field, *, chooser=clarify.decide, substitute=False):
     """A fresh counterfactual. The simulated applicant consults the filing card *after* a question."""
+    return try_pick(case, doc, task.number, mode, field, (task.available,), task.number in (19, 20),
+                    chooser=chooser, substitute=substitute)
+
+
+def try_pick(case, doc, number, mode, selection, available, refuses, *, chooser=clarify.decide, substitute=False):
+    """Use the same custodian, reply and byte check for a fixed field and a set of alternatives."""
     scope = clues.request(case, doc)
     rows, order = clues.table(len(case.rows), scope[2])
     notes = ["export.json"] * len(rows)
-    context = digest([case.pin, doc["route"]["turn"], task.number, mode, field, substitute])
+    context = digest([case.pin, doc["route"]["turn"], number, mode, selection, substitute])
     table = {"session": context[:32], "limit": 1, "rows": rows, "fields": list(clarification.COLUMNS)}
     if mode != "existing":
-        selected = field if field in table["fields"] else None
-        table = ask_evidence.one_question(table, selected, context)
+        if type(selection) is list:
+            table = ask_evidence.question_range(table, selection, context)
+        else:
+            field = selection if selection in table["fields"] else None
+            table = ask_evidence.one_question(table, field, context)
 
     def respond(step):
         asked = step["field"]
-        if asked != task.available:
-            return clarify.reply(step, "refused" if task.number in (19, 20) else "unavailable")
+        if asked not in available:
+            return clarify.reply(step, "refused" if refuses else "unavailable")
         return clarify.reply(step, "value", clues.applicant(case, doc)[asked])
 
     def fetch(position):
@@ -74,11 +83,13 @@ def exercise(case, saved, *, chooser_factory=None):
     return {"case_sha256": case.pin, "size": size, "rows": rows, "substituted": control}
 
 
-def totals(rows, mode):
+def totals(rows, mode, *, tasks=None):
+    if tasks is None:
+        tasks = trial.tasks()
     stats = Counter(conditions=0, questions=0, unanswered=0, refusals=0, no_available_detail=0,
                     reads=0, wrong=0, matched=0, withheld=0, zh=0, en=0)
     for row in rows:
-        task = trial.tasks()[row["number"] - 1]
+        task = tasks[row["number"] - 1]
         result = row["policies"][mode]
         asked = result["asked"] is not None
         found = result["status"] == "MATCH"
@@ -86,7 +97,7 @@ def totals(rows, mode):
         stats["questions"] += asked
         stats["unanswered"] += asked and result["answer"] != "value"
         stats["refusals"] += result["answer"] == "refused"
-        stats["no_available_detail"] += asked and task.available == "none"
+        stats["no_available_detail"] += asked and (task.available == "none" or not task.available)
         stats["reads"] += result["read"]
         stats["wrong"] += result["status"] == "WRONG_FILE"
         stats["matched"] += found

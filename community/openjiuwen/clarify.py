@@ -15,7 +15,8 @@ def _need(ok, message):
         raise ValueError(message)
 
 
-def _validate(state):
+def validate_shape(state):
+    """Check the envelope and row formats without planning questions or replaying answers."""
     _need(type(state) is dict and set(state) == {"schema", "session", "limit", "fields", "rows", "answers"}
           and state["schema"] == SCHEMA, "CLARIFY_SCHEMA")
     session, limit = state["session"], state["limit"]
@@ -68,6 +69,16 @@ def _plans(rows, positions, fields, left):
     return options
 
 
+def best_question(options):
+    """Compare aggregate counts in catalogue order. No row values or target are needed."""
+    if not options:
+        return None, "INDISTINGUISHABLE"
+    best = min(options, key=_rank)
+    if not best["separable"]:
+        return None, "NO_UNIQUE_BRANCH"
+    return best["field"], "CLARIFY"
+
+
 def _turn(state, positions, fields, history, refused):
     def output(action, reason, *, field=None, options=()):
         public = {**state, "answers": history}
@@ -86,12 +97,8 @@ def _turn(state, positions, fields, history, refused):
     if not left:
         return output("stop", "LIMIT")
     options = _plans(state["rows"], positions, fields, left)
-    if not options:
-        return output("stop", "INDISTINGUISHABLE")
-    best = min(options, key=_rank)
-    if not best["separable"]:
-        return output("stop", "NO_UNIQUE_BRANCH", options=options)
-    return output("ask", "CLARIFY", field=best["field"], options=options)
+    field, reason = best_question(options)
+    return output("ask" if field else "stop", reason, field=field, options=options)
 
 
 def reply(turn, kind, value=None):
@@ -104,7 +111,7 @@ def reply(turn, kind, value=None):
 
 def decide(state):
     """Replay only public exchanges. A unique position is a proposal for the custodian, never a match."""
-    _validate(state)
+    validate_shape(state)
     fields = {field: i for i, field in enumerate(state["fields"])}
     rows = state["rows"]
     remaining, refused = list(range(1, len(rows) + 1)), False

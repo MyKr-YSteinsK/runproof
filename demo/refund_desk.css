@@ -64,6 +64,21 @@ article:focus{outline:none}
 .oneNote mark{background:var(--gold);color:var(--amber);font-weight:600}
 .oneMethods{display:flex;gap:.4rem .9rem;flex-wrap:wrap;font-size:.9rem;margin:.5rem 0}
 .oneDiff{color:var(--red);font-weight:700}
+.oneModes{display:flex;gap:.35rem;flex-wrap:wrap;margin-top:.67rem}
+.oneModes button{flex:1 1 11rem;padding:.48rem .65rem;font-size:.93rem}
+.oneModes button[aria-pressed="true"]{background:var(--green);color:var(--back);border-color:var(--green)}
+#rangeForm,.scopeFields{border:0;min-width:0;margin-inline:0}
+.scopeFields,.scopeFields legend{padding:0}
+.scopeFields legend{font-weight:650}
+.scopeRows{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(8.5rem,100%),1fr));gap:.5rem;margin-top:.45rem}
+.scopeRows label{display:grid;grid-template-columns:auto 1fr;align-items:center;column-gap:.55rem;border:1px solid var(--line);border-radius:.55rem;padding:.58rem}
+.scopeRows label:has(:checked){border-color:var(--green);background:var(--mint)}
+.scopeRows label:has(:disabled){color:var(--muted);background:var(--bg)}
+.scopeRows label:has(:enabled),.scopeShare{cursor:pointer}
+.scopeRows input,.scopeShare input{margin:0;flex:none;accent-color:var(--green);height:1.15rem;width:1.15rem;grid-row:span 2}
+.scopeShare{display:flex;align-items:center;gap:.55rem;min-height:2.75rem}
+.scopeDecision{padding:.6rem .8rem;border-inline-start:3px solid var(--green);background:var(--bg)}
+@media(max-width:38rem){.scopeRows{grid-template-columns:minmax(0,1fr)}.scopeRows span{grid-column:2}.scopeRows label{padding:.42rem .6rem}}
 @media(max-width:30rem){.oneBody{padding:.75rem}.oneLine{gap:.3rem}.oneLine select,.oneBody button{width:100%}}
 .cue{margin-top:1rem}
 .cue strong{display:block;margin:.18rem 0;font-size:1.14rem}

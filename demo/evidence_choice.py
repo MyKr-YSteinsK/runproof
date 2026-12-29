@@ -49,12 +49,14 @@ def arguments():
         group.add_argument("--review", action="store_true", help="pair each choice with a separate review of every note")
         group.add_argument("--cite", action="store_true", help="same notes, literal and location reviews")
         group.add_argument("--one-question", dest="one", action="store_true", help="one available filing detail")
+        group.add_argument("--question-range", dest="ranges", action="store_true",
+                           help="identify possible topics, without choosing a question or supplying an answer")
     return parser
 
 
 def menu(args):
     return {"same_menu": args.same_menu, "contrast": args.contrast, "review": args.review, "cite": args.cite,
-            "one": args.one}
+            "one": args.one, "ranges": args.ranges}
 
 
 def sample(args, progress):
@@ -71,13 +73,14 @@ def sample(args, progress):
         for case in questions:
             progress["question"] = case.number
             answer, meter = batch.pick(case.number, **menu(args))
-            if (args.review or args.cite or args.one) and answer is None:
+            note = args.one or args.ranges
+            if (args.review or args.cite or note) and answer is None:
                 progress["rejections"] = batch.rejections.copy()
-            if args.one:
+            if note:
                 row = {"number": case.number, "advice": answer, "meter": meter}
             else:
                 row = offer_run.entry(case.number, answer, meter, reviewing=args.cite or (args.review and case.reviewing))
-            if args.cite or args.one:
+            if args.cite or note:
                 row["rejection"] = batch.rejections[-1]["reason"] if answer is None else None
             offer_run.check_entry(row, case)
             io.write_new(target / f"{case.number:02}.json", canonical(row))

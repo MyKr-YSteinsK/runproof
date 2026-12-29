@@ -2,7 +2,7 @@
 from copy import deepcopy
 
 from community.openjiuwen import ask_evidence, clarify, evidence
-from . import clarification, clarify_agent, desk_question as single, refund_consult as consult
+from . import clarification, clarify_agent, desk_question as single, desk_range as ranges, refund_consult as consult
 from .sources import canonical, digest, need
 
 VERSION = "runproof-refund-desk/v2"
@@ -31,6 +31,8 @@ def memory(doc):
     if not doc["waiting"] or pending(doc):
         return None
     for entry in doc.get("clues", []):
+        if entry.get("one", {}).get("share") is False:
+            continue
         if (entry["to"] != doc["waiting"]["to"] and entry["selection"]["status"] == "MATCH"
                 and all(a["kind"] == "value" for a in entry["public"]["answers"])):
             return entry
@@ -92,12 +94,7 @@ def original(case, doc, number):
 def options(case, doc):
     """Compare the same table before contact. Never examine the private target."""
     rows, _ = table(len(case.rows), doc["waiting"]["to"])
-    public = {"schema": clarify.SCHEMA, "session": "0" * 32, "fields": list(clarification.COLUMNS),
-              "rows": rows, "limit": 1, "answers": []}
-    step = clarify.decide(public)
-    counts = {option["field"]: option["separable"] for option in step["options"]}
-    return {"cards": single.menu(), "default": step["field"],
-            "unique": {f: counts.get(f, 0) for f in public["fields"]}}
+    return {"cards": single.menu(), **ranges.menu(rows)}
 
 
 def exchange(case, before, answers, engines, reuse, channel=None, *, one=None):
@@ -114,11 +111,17 @@ def exchange(case, before, answers, engines, reuse, channel=None, *, one=None):
     source = memory(before) if reuse else None
     if one is not None:
         need(not previous and not reuse, "ONE_QUESTION_ONLY")
-        one = single.check(one)
     elif previous and "one" in previous[0]:
         need(source and "one" in source, "ONE_QUESTION_ONLY")
-        one = single.check(source["one"])
-    if one:
+        one = source["one"]
+    if type(one) is dict and one.get("use") == "range":
+        origin = table(count, source["to"])[0] if source else rows
+        one = ranges.check(origin, one)
+        # A second holder may get the verified answer, never a second choice of questions.
+        permitted = [one["field"]] if source else one["allowed"]
+        catalog = ask_evidence.question_range(catalog, permitted, digest(one))
+    elif one is not None:
+        one = single.check(one)
         field = None if one["field"] == "none" else one["field"]
         catalog = ask_evidence.one_question(catalog, field, digest(one))
     notes = ["export.json"] * count
@@ -151,6 +154,9 @@ def exchange(case, before, answers, engines, reuse, channel=None, *, one=None):
         bound = reply(public, step, answer["kind"], answer["value"])
         need(canonical(answer) == canonical(bound), "STALE_CLUE")
         public["answers"].append(bound)
+    if one and one["use"] == "range" and not reuse:
+        need((steps[0]["field"] or "none") == one["field"] and steps[0]["reason"] == one["reason"],
+             "QUESTION_CHANGED")
     if channel:
         need(engines[-1] == "openjiuwen", "CLUE_ENGINE")
         channel.send({"op": "clarification_step", "catalog": deepcopy(public)})

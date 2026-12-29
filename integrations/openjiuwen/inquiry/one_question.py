@@ -28,40 +28,40 @@ TERMS = {
 EXCLUDE = ("上次", "上一次", "旧单", "其他人", "不知", "不清", "没确认", "糊了", "不能", "无法", "答不了", "不愿", "没有", "last time", "previous", "old ticket", "no idea", "no record", "faded", "decline", "cannot", "unsure")
 
 
-def keyword(note):
+def keywords(note):
     clauses = re.split(r"[,，。;；.!！?？|]|\bbut\b", note.casefold())
     usable = " ".join(c for c in clauses if not any(word in c for word in EXCLUDE))
-    found = [name for name, words in TERMS.items() if any(word in usable for word in words)]
+    return [name for name, words in TERMS.items() if any(word in usable for word in words)]
+
+
+def keyword(note):
+    found = keywords(note)
     return found[0] if len(found) == 1 else "none"
 
 
-@dataclass(frozen=True)
-class Task:
-    number: int
-    language: str
-    available: str  # Used only by the local test respondent and the scorer.
-    note: str
+class ReviewedNote:
+    """The answer key is for offline scoring. The provider sees only one synthetic note."""
 
     def payload(self):
-        params = {"type": "object", "additionalProperties": False, "required": ["field", "quote"],
-                  "properties": {"field": {"type": "string", "enum": list(OPTIONS)}, "quote": {"type": "string"}}}
+        params = {"type": "object", "additionalProperties": False, "required": [self.key, "quote"],
+                  "properties": {self.key: self.definition(), "quote": {"type": "string"}}}
         body = {"model": wire.MODEL, "max_tokens": wire.OUTPUT, "thinking": {"type": "disabled"},
                 "temperature": 0, "stream": False,
-                "messages": [{"role": "system", "content": SYSTEM},
+                "messages": [{"role": "system", "content": self.system},
                              {"role": "user", "content": canonical({"note": self.note}).decode()}],
-                "tools": [{"type": "function", "function": {"name": REQUEST, "parameters": params}}]}
+                "tools": [{"type": "function", "function": {"name": self.request, "parameters": params}}]}
         need(len(canonical(body)) + 1024 <= wire.INPUT, "PROMPT_TOO_LARGE")
         return body
 
     def validate(self, advice):
-        need(type(advice) is dict and set(advice) == {"field", "quote"}, "TOOL_REPLY")
-        need(advice["field"] in OPTIONS, "QUESTION_FIELD")
+        need(type(advice) is dict and set(advice) == {self.key, "quote"}, "TOOL_REPLY")
+        need(self.valid(advice[self.key]), "QUESTION_FIELD")
         quote = advice["quote"]
         need(type(quote) is str and 2 <= len(quote) <= 180 and quote in self.note
              and sum(c.isalnum() for c in quote) >= 2, "QUESTION_QUOTE")
 
     def response(self, raw):
-        args = offer_policy.arguments(raw, REQUEST)
+        args = offer_policy.arguments(raw, self.request)
         try:
             self.validate(args)
         except ValueError:
@@ -70,7 +70,7 @@ class Task:
 
     def rejection(self, raw):
         try:
-            self.validate(offer_policy.arguments(raw, REQUEST))
+            self.validate(offer_policy.arguments(raw, self.request))
         except ValueError as exc:
             return str(exc)
         raise ValueError("VALID_ANSWER")
@@ -84,6 +84,22 @@ class Task:
             need(row["rejection"] is None, "REJECTION_CODE")
             self.validate(row["advice"])
         wire.check_usage(row["meter"], digest(self.payload()))
+
+
+@dataclass(frozen=True)
+class Task(ReviewedNote):
+    number: int
+    language: str
+    available: str
+    note: str
+
+    system, request, key = SYSTEM, REQUEST, "field"
+
+    def definition(self):
+        return {"type": "string", "enum": list(OPTIONS)}
+
+    def valid(self, field):
+        return field in OPTIONS
 
 
 # Paired alternatives and negative controls were fixed before sampling. No caller input.

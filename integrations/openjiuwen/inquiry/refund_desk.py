@@ -10,7 +10,7 @@ from . import desk_agent, desk_clues as clues, desk_intake as intake, refund_con
 from .sources import canonical, digest, fields, need
 
 VERSION = "runproof-refund-desk/v1"
-VERSIONS = (VERSION, clues.VERSION, intake.VERSION, clues.single.VERSION, intake.CUSTOMER_VERSION)
+VERSIONS = (VERSION, clues.VERSION, intake.VERSION, clues.single.VERSION, intake.CUSTOMER_VERSION, clues.ranges.VERSION)
 STARTS = ("ticket", "events", "none", "both", "other")
 LIMIT = 64 * 1024
 CONTROLS = ("receipts-first", "example-empty-retry")
@@ -188,8 +188,11 @@ def with_clues(doc, entries):
     version = clues.VERSION if entries else VERSION
     if "intake" in base:
         version = intake.version(base["intake"])
-    if entries and "one" in entries[0] and version != intake.CUSTOMER_VERSION:
-        version = clues.single.VERSION
+    if entries and "one" in entries[0]:
+        if entries[0]["one"]["use"] == "range":
+            version = clues.ranges.VERSION
+        elif version != intake.CUSTOMER_VERSION:
+            version = clues.single.VERSION
     saved = {**base, "schema": version, **({"clues": entries} if entries else {})}
     need(len(canonical(saved)) <= LIMIT, "DESK_SIZE")
     return saved
@@ -255,7 +258,7 @@ def check_clues(case, doc, entries):
 
 def verify(case, saved):
     need(type(saved) is dict and saved["schema"] in VERSIONS and saved["case_sha256"] == case.pin, "DESK_CASE")
-    single = saved["schema"] == clues.single.VERSION
+    single = saved["schema"] in (clues.single.VERSION, clues.ranges.VERSION)
     has_intake = saved["schema"] in (intake.VERSION, intake.CUSTOMER_VERSION) or single and "intake" in saved
     entry = intake.verify(case, saved["intake"]) if has_intake else None
     if entry and not entry["selected"]:

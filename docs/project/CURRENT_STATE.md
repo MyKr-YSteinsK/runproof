@@ -1,13 +1,13 @@
 # RunProof 当前状态
 
-[第一次运行](REFUND_DESK.md) · [续查或复算](REFUND_DESK.md#把现场交给另一个人) · [查原案](REFUND_CASE.md) · [查配置](CONFIG_SAVE_CASE.md) · [阶段报告](STAGE_CLOSEOUT.md) · [RPF-657 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/546) · [下一阶段](UPGRADE_ROADMAP.md#接下来优先解决什么)
+[第一次运行](REFUND_DESK.md) · [续查或复算](REFUND_DESK.md#把现场交给另一个人) · [查原案](REFUND_CASE.md) · [查配置](CONFIG_SAVE_CASE.md) · [阶段报告](STAGE_CLOSEOUT.md) · [RPF-658 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/547) · [下一阶段](UPGRADE_ROADMAP.md#接下来优先解决什么)
 
 **第一次试，先看 25 元到底退了没有。** 在可信源码根目录运行 `python -E -S -B -X utf8 -m demo.refund_walk desk --new`。调查第 2 笔时先给第 1 笔，再给第 2 笔。退款已回滚，错件仍须追查。拒绝提供则不查账。[现场改选](REFUND_DESK.md) · [逐条复查交件路径](STAGE_CLOSEOUT.md#同一笔换交件)。
 
 | 卡在哪里 | 怎么查 |
 | --- | --- |
 | 启动很久或浏览器无法核对文件 | 已保存的交接可在加载 SDK 时[另开终端只读核对](REFUND_DESK.md#启动中断后从哪里继续)。总览服务不可用时可单独试两项合成练习。浏览器无法计算指纹时，原件是否相符仍未知。 |
-| 同事只能答一次 | 第 2 笔、两份都缺。看[留言 #13](REFUND_DESK.md#申请人只能回答一次)，问时段，答下午。两份原件在不同位置。六笔样本的 #8 能看到模型摘对原话却选错问题。[四种问法的对照](STAGE_CLOSEOUT.md#一次答复能找到几份工单) |
+| 同事只能答一次 | 知道问哪一栏可[直接选](REFUND_DESK.md#申请人只能回答一次)。可问两项但只能挑一项，在第 3 笔勾渠道和窗口，让 [Agent 选](REFUND_DESK.md#只能答一次但能查好几项)。交给第二位保管人前要另征同意。 |
 | 不确定是哪一笔 | 顾客有独立保存的申请号和批次，先用[顾客联](REFUND_DESK.md#顾客另存了申请号时)限定目标。仍要查[发起登记](REFUND_DESK.md#从交班话先定位申请)和两份原件。接班人可用 `--for-request` 再核对。[两笔都回滚也能认出错单](STAGE_CLOSEOUT.md#真登记也能指向另一笔)。 |
 | 同名文件太多 | 有登记时[按登记补齐](REFUND_DESK.md#按登记补齐原件)。无登记可以[先问两句](REFUND_DESK.md#不知道文件位置时先问什么)。 |
 | 能否告诉顾客钱已到账 | 第 1 笔、两份都在。依次选「入账了？」和「已到账？」，下载[双语核对单](REFUND_DESK.md#能告诉顾客钱到了吗)。退款账增加 25 元，顾客到账仍要找支付方。 |
@@ -59,7 +59,7 @@
 
 ## 验收与交付
 
-[本轮顾客联与错单](https://github.com/MyKr-YSteinsK/runproof/issues/546) · [现场与对照](STAGE_CLOSEOUT.md#真登记也能指向另一笔) · [复算材料](../项目源文件/HANDOFF_INDEX.md#顾客问的是哪一笔) · [上轮首次打开与接手](https://github.com/MyKr-YSteinsK/runproof/issues/545#issuecomment-8178034301) · [上轮主线 `185f66f5f37b9e98d004251f4ed319871ca34d75`](https://github.com/MyKr-YSteinsK/runproof/commit/185f66f5f37b9e98d004251f4ed319871ca34d75) · [产品测试 2,324 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52470439333/job/162320544269) · [Canonical 两类缺口均为 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52470439150/job/162320544695)。未发布。
+[按许可选一问](https://github.com/MyKr-YSteinsK/runproof/issues/547) · [原件对照](STAGE_CLOSEOUT.md#只能问一次时该问哪一项) · [复算材料](../项目源文件/HANDOFF_INDEX.md#同意问一项时如何选问题) · [上轮顾客联与错单](https://github.com/MyKr-YSteinsK/runproof/issues/546#issuecomment-8179822784) · [上轮主线 `a9dc918eb0270576a7a510f803aebb96a8e1ca8b`](https://github.com/MyKr-YSteinsK/runproof/commit/a9dc918eb0270576a7a510f803aebb96a8e1ca8b) · [产品测试 2,339 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52482126970/job/162359065316) · [Canonical 两类缺口均为 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52482127032/job/162359066036)。未发布。
 
 [同一批原件两问能找对几份](STAGE_CLOSEOUT.md#两问能找对哪份原件)取决于标签和申请人答复。六份同名样本，固定两项最多定位四份，按答复选下一问定位六份。三份时两种都能找全。另见[模型取件](STAGE_CLOSEOUT.md#模型能帮助保管人找对原件吗)和[补齐后的人工待办](STAGE_CLOSEOUT.md#补齐后还要看什么)。
 
@@ -70,6 +70,8 @@
 [干净收件验证](STAGE_CLOSEOUT.md#两包收齐后逐笔核对待办)覆盖总数相同但名单换了一笔、原始字段定位和下载后复算。恢复流程的交付基线见 [#498](https://github.com/MyKr-YSteinsK/runproof/issues/498) 和[历史索引](../history/MAINTENANCE_ARCHIVE.md)。
 
 ## 当前风险与下一阶段
+
+**模型调用暂停。** 新一组 24 条留言的第 4 次响应未通过核对，用量未知。已核到 3 次，另 20 条未发送。整组不评分，不补发。已录制的旧题与直接确认路径可以继续离线复算。
 
 [两份交班包](REFUND_TRANSFER.md#两份进度从哪里分开)可直接复算。第 2 步，一人查交易，另一人提议重发并被拦。建议只用分歧前的材料。本机用同一对六格交班包交替比较 5 轮，耗时中位数从 17.16 秒降至 10.52 秒，输出逐字节相同。
 

@@ -564,6 +564,7 @@ function toggle() {
     item.disabled = pending || (unconfirmed && !["lang","readback"].includes(item.id)) || (control && (stopped || full));
   });
   document.querySelectorAll("#claims input").forEach(input => { input.disabled = pending || unconfirmed || stopped; });
+  if (el("rangeForm")) el("rangeForm").disabled = pending || unconfirmed || stopped;
   el("claimPanel").hidden = pending || unconfirmed || !doc?.route;
   el("busy").hidden = !pending;
   el("more").hidden = pending || unconfirmed;
@@ -687,10 +688,13 @@ function handoffPanel() {
     "Exit 2 means the files checked out but work remains. Exit 3 means verification failed. Stop there. Confirm the request before reopening."));
   if (doc.clues?.[0]?.one) {
     const study = add(receipt, "details");
+    const range = doc.clues[0].one.use === "range";
     add(study, "summary", t("用这批原件比较四种提问方法", "Compare four ways to ask on this case"));
     add(study, "p", t("只模拟如何找到第一份工单。24 条合成留言逐笔复用，不会修改调查、联网或重发退款。",
       "Replay 24 synthetic notes per request to find the first ticket. Offline. No changes or refund retries."));
-    copyable(study, "pre", prefix + "desk-study " + pair + t("", " --en"),
+    if (range) add(study, "p", t("含全部 8 种可答范围。模型采集中断，本组只比较离线方法。",
+      "Covers all 8 permission sets. Model collection stopped. Offline methods only."));
+    copyable(study, "pre", prefix + "desk-study " + pair + (range ? " --question-range" : "") + t("", " --en"),
       t("复制提问对照命令", "Copy comparison command")).id = "studyCommand";
   }
   if (pickupClosed()) {

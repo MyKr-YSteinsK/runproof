@@ -152,7 +152,32 @@ def clue_label(name, say):
     return say(zh, en)
 
 
+def range_text(choice, say):
+    def names(fields):
+        return " / ".join(clue_label(f, say) for f in fields) or say("无", "None")
+
+    parts = []
+    if note := choice["source"]:
+        parts.append(say("合成留言", "Synthetic note") + " #" + str(note["number"]) + " «" + note["note"] + "»")
+        parts.append(say("按词", "Keywords") + " " + names(note["terms"]))
+        if advice := note["advice"]:
+            parts.append(say("中断前的单条建议", "One suggestion before interruption") +
+                         " " + names(advice["fields"]) + " «" + advice["quote"] + "»")
+        else:
+            parts.append({"REJECTED": say("建议无效", "Invalid suggestion"),
+                          "UNSETTLED": say("用量待核对", "Usage unresolved"),
+                          "UNSENT": say("未发给模型", "Not sent to model")}[note["state"]])
+        parts.append(say("整批无模型评分", "No model score for this batch"))
+    parts.extend([say("人工确认可问", "Confirmed options") + " " + names(choice["allowed"]),
+                  say("目录选择", "Table choice") + " " + clue_label(choice["field"], say),
+                  (say("核实后可沿用这一答", "May reuse after verification") if choice["share"] else
+                   say("不沿用答复", "No answer reuse"))])
+    return " · ".join(parts)
+
+
 def one_text(choice, say):
+    if choice["use"] == "range":
+        return range_text(choice, say)
     selected = clue_label(choice["field"], say)
     note = choice["source"]
     if not note:
@@ -191,7 +216,7 @@ def clue_text(entry, say):
             "LIMIT": (say("没有可问项", "No available detail") if not entry["questions"] else
                       say("一次答复后仍不清楚", "Still unclear after one answer") if one else
                       say("两问后仍不清楚", "Still unclear after two questions")),
-            "NO_UNIQUE_BRANCH": say("这一项不能单独定位", "This field cannot isolate any file"),
+            "NO_UNIQUE_BRANCH": say("可问项都不能单独定位", "No available field isolates a file"),
             "INDISTINGUISHABLE": say("候选同值", "Identical values"),
         }.get(entry["reason"], say("线索不足", "Insufficient clues"))
     return " · ".join([owner, mode, *labels, say(f"余 {count} 份，取 {reads} 份", f"{count} left, {reads} read"), state])

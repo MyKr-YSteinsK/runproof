@@ -6,6 +6,7 @@ import { createInterface } from "node:readline";
 import { refundCaseFixture } from "./refund_case_browser.mjs";
 import { checkDeskSupport } from "./first_use_browser.mjs";
 import { checkCustomer } from "./refund_desk_customer_browser.mjs";
+import { checkRange } from "./refund_desk_range_browser.mjs";
 
 export async function checkRefundDesk(t, context) {
   const { filed, root, python, scratch, open, until, runRelay } = context;
@@ -70,6 +71,18 @@ export async function checkRefundDesk(t, context) {
     assert.equal(stopped.provider_requests, 0);
     assert.ok(!events.some(x => x.method === "ExternalRequest" || x.method === "Runtime.exceptionThrown"));
     console.log("RPF-656 · browser check before and after one delivery, same record after readback");
+    return;
+  }
+  if (context.range) {
+    const relay = (code, ...args) => runRelay(code, ...fixture, ...args);
+    const pin = await checkRange({ page, evaluate, click, until, label, move, text, at, save, download, scratch, relay });
+    assert.equal(await exit, 0, errors);
+    const ended = JSON.parse(replies[1]);
+    assert.equal(ended.record_sha256, pin);
+    assert.equal(ended.refund_retries, 0);
+    assert.equal(ended.provider_requests, 0);
+    assert.ok(!events.some(e => e.method === "ExternalRequest" || e.method === "Runtime.exceptionThrown"));
+    console.log("RPF-658 · scope checked before contact, one lost reply, one verified reuse, one refused reuse");
     return;
   }
   if (context.customer) {
