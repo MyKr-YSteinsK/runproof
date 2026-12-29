@@ -121,14 +121,34 @@ def clue_label(name, say):
         "shop": ("门店", "In store"), "web": ("线上", "Online"), "am": ("上午", "Morning"),
         "pm": ("下午", "Afternoon"), "eve": ("晚间", "Evening"), "a": ("A 窗口", "Counter A"),
         "b": ("B 窗口", "Counter B"), "c": ("C 窗口", "Counter C"), "other": ("都不符合", "None of these"),
+        "none": ("不提问", "No question"),
         "refused": ("不愿回答", "Prefer not to say"), "unavailable": ("记不清", "Not sure"),
     }[name]
     return say(zh, en)
 
 
+def one_text(choice, say):
+    selected = clue_label(choice["field"], say)
+    note = choice["source"]
+    if not note:
+        return say("本人说明能答哪一项", "Direct statement") + " · " + selected
+    advice = note["advice"]
+    suggestion = (clue_label(advice["field"], say) + " «" + advice["quote"] + "»" if advice
+                  else say("建议无效", "Invalid advice"))
+    return " · ".join([say("留言", "Note") + " #" + str(note["number"]) + " «" + note["note"] + "»",
+                       say("按词", "Terms") + " " + clue_label(note["terms"], say),
+                       say("模型记录", "Recorded advice") + " " + suggestion,
+                       (say("采用", "Used") if choice["use"] == "recorded" else
+                        say("人工选择", "Operator chose")) + " " + selected])
+
+
 def clue_text(entry, say):
     owner = (say("发起人", "Initiator") if entry["to"] == "initiator" else say("维护者", "Operator"))
     mode = say("沿用答复", "Reused") if entry["reuse"] else say("询问申请人", "Asked applicant")
+    one = entry.get("one")
+    if one and not entry["reuse"]:
+        mode = (say("已问一次", "Asked once") if entry["questions"] else
+                say("未提问", "No question asked")) + " · " + one_text(one, say)
     labels = [clue_label(r["value"] or r["kind"], say) for r in entry["answers"]]
     count, reads = len(entry["remaining"]), entry["reads"]
     status = entry["status"]
@@ -143,7 +163,11 @@ def clue_text(entry, say):
         state = say("未交件", "No delivery") + " · " + {
             "REFUSED": say("申请人拒答", "Applicant declined"),
             "CONFLICT": say("答复冲突", "Conflict"),
-            "LIMIT": say("两问后仍不清楚", "Still unclear after two questions"),
+            "LIMIT": (say("没有可问项", "No available detail") if not entry["questions"] else
+                      say("一次答复后仍不清楚", "Still unclear after one answer") if one else
+                      say("两问后仍不清楚", "Still unclear after two questions")),
+            "NO_UNIQUE_BRANCH": say("这一项不能单独定位", "This field cannot isolate any file"),
+            "INDISTINGUISHABLE": say("候选同值", "Identical values"),
         }.get(entry["reason"], say("线索不足", "Insufficient clues"))
     return " · ".join([owner, mode, *labels, say(f"余 {count} 份，取 {reads} 份", f"{count} left, {reads} read"), state])
 

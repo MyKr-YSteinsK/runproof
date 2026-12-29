@@ -123,6 +123,83 @@ export async function checkRefundDesk(t, context) {
     console.log("RPF-654 registration · two conflicting references, one lost response, no premature file or ledger read");
     return;
   }
+  if (context.one) {
+    await click("#switch", "换一笔或换材料");
+    await evaluate("document.getElementById('turn').value = '2'; document.getElementById('start').value = 'none'");
+    const before = await move("#begin");
+    await click("#oneChoice summary", await label("#oneChoice summary"));
+    const select = (id, value) => evaluate(`(() => {
+      const item = document.getElementById(${JSON.stringify(id)});
+      item.value = ${JSON.stringify(value)};
+      item.dispatchEvent(new Event("change"));
+      return item.value;
+    })()`);
+    await select("oneSource", "8");
+    assert.match(await text("oneChoice"), /For this request I can look up/);
+    assert.match(await label("#oneChoice mark"), /previous visit/);
+    assert.match(await text("oneChoice"), /判断不同/);
+    assert.match(await text("oneApply"), /不提问/);
+    await select("oneSource", "13");
+    assert.match(await text("oneApply"), /只问一次.*办理时段/);
+    assert.equal(await text("pin"), before);
+    await page("Emulation.setDeviceMetricsOverride", { width: 320, height: 820, deviceScaleFactor: 1, mobile: false });
+    await click("#lang", "English");
+    assert.ok(await evaluate("document.getElementById('oneChoice').open && document.documentElement.scrollWidth <= innerWidth"));
+    assert.equal(await evaluate("document.getElementById('oneSource').value"), "13");
+    assert.match(await text("oneApply"), /Ask once.*Time of day/);
+    await click("#lang", "中文");
+    await evaluate(`(() => {
+      const send = window.fetch;
+      window.oneCalls = [];
+      window.fetch = async (url, options) => {
+        const op = JSON.parse(options.body).op;
+        window.oneCalls.push(op);
+        const response = await send(url, options);
+        if (op === "one" && response.ok) {
+          await response.arrayBuffer();
+          throw Error("DROP_FIRST_QUESTION");
+        }
+        return response;
+      };
+      return true;
+    })()`);
+    await click("#oneApply", await label("#oneApply"));
+    await until("check the single question", () => evaluate("!document.getElementById('lost').hidden"));
+    await click("#readback", "只读核对进度");
+    await at(before);
+    assert.deepEqual(await evaluate("window.oneCalls"), ["one", "sync"]);
+    assert.match(await text("stage"), /1 \/ 1.*尚未取件/);
+    assert.match(await text("clueCue"), /下午/);
+    assert.doesNotMatch(await text("clueCue"), /线上|窗口/);
+    await move('[data-clue="pm"]');
+    assert.equal(await evaluate("document.querySelectorAll('#clueStart,#oneSource').length"), 0);
+    const complete = await move("#clueReuse");
+    assert.deepEqual(await evaluate("window.oneCalls"), ["one", "sync", "answer", "reuse"]);
+    assert.match(await text("stage"), /已回滚/);
+    assert.match(await text("clueLog"), /已问 1 次.*只取位置 3 .*沿用答复.*只取位置 1 /);
+    const [file, saved] = await save(2, complete, "round-002-2-clue-" + complete.slice(0,16));
+    const checked = runRelay(0, ...fixture, "desk-check", file, complete);
+    assert.deepEqual(checked.clues.map(v => [v.questions,v.position,v.reads]), [[1,3,1],[0,1,1]]);
+    assert.equal(checked.clues[0].one.source.advice.field, "batch");
+    assert.equal(checked.controls[1].result.reason, "RETRY_FORBIDDEN");
+    assert.equal(saved.schema, "runproof-refund-desk/v4");
+    const packet = runRelay(0, ...fixture, "desk-send", file, complete, "--out", join(scratch,"question.json"));
+    const name = "refund-desk-2-" + packet.sha256.slice(0,12) + ".json";
+    await download("下载完整交接", name, await readFile(packet.file), 0, name, "#bundle");
+    assert.ok((await text("studyCommand")).endsWith("desk-study .local/" + name + " " + packet.sha256));
+    await move("#repeat");
+    assert.equal(await text("transferReceipt"), "");
+    assert.equal(await text("clueLog"), "");
+    await click("#oneChoice summary", await label("#oneChoice summary"));
+    await select("oneSource", "19");
+    assert.match(await text("oneApply"), /转人工/);
+    await click("#stop", "结束");
+    assert.equal(await exit, 0, errors);
+    assert.equal(JSON.parse(replies[1]).refund_retries, 0);
+    assert.equal(events.filter(e => e.method === "ExternalRequest").length, 0);
+    console.log("RPF-655 one reply · recorded quote, one lost response, two separately verified files");
+    return;
+  }
   if (context.clues) {
     await click("#switch", "换一笔或换材料");
     await evaluate("document.getElementById('turn').value = '2'; document.getElementById('start').value = 'none'");

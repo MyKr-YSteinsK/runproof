@@ -10,7 +10,7 @@ from . import desk_agent, desk_clues as clues, desk_intake as intake, refund_con
 from .sources import canonical, digest, fields, need
 
 VERSION = "runproof-refund-desk/v1"
-VERSIONS = (VERSION, clues.VERSION, intake.VERSION)
+VERSIONS = (VERSION, clues.VERSION, intake.VERSION, clues.single.VERSION)
 STARTS = ("ticket", "events", "none", "both", "other")
 LIMIT = 64 * 1024
 CONTROLS = ("receipts-first", "example-empty-retry")
@@ -186,6 +186,8 @@ def with_clues(doc, entries):
     """Keep v1 unchanged for direct deliveries, including the original session and agent prompts."""
     base = {k: v for k, v in doc.items() if k != "clues"}
     version = intake.VERSION if "intake" in base else clues.VERSION if entries else VERSION
+    if entries and "one" in entries[0]:
+        version = clues.single.VERSION
     saved = {**base, "schema": version, **({"clues": entries} if entries else {})}
     need(len(canonical(saved)) <= LIMIT, "DESK_SIZE")
     return saved
@@ -205,21 +207,22 @@ def deliver(case, prior, item, channel=None, *, supplied=None):
     return with_clues(current, prior.get("clues", []))
 
 
-def clarify(case, prior, channel=None, *, answer=None, reuse=False):
+def clarify(case, prior, channel=None, *, answer=None, reuse=False, one=None):
     """Start a conversation, append one bound applicant answer, or explicitly reuse verified values."""
     need(prior["case_sha256"] == case.pin and prior["waiting"], "DESK_CLOSED")
     entries = prior.get("clues", [])
     active = clues.pending(prior)
     answers, engines = [], []
     if active:
-        need(not reuse and answer and active["selection"] is None, "CLUE_CLOSED")
+        need(one is None and not reuse and answer and active["selection"] is None, "CLUE_CLOSED")
         entries = entries[:-1]
         answers = [*active["public"]["answers"], answer]
         engines = active["engines"]
+        one = active.get("one")
     else:
         need(answer is None, "NOT_ASKED")
     before = with_clues(prior, entries)
-    entry, raw = clues.exchange(case, before, answers, [*engines, engine(channel)], reuse, channel)
+    entry, raw = clues.exchange(case, before, answers, [*engines, engine(channel)], reuse, channel, one=one)
     updated = before if raw is None else deliver(case, before, before["route"]["turn"], channel, supplied=raw)
     return with_clues(updated, [*entries, entry])
 
@@ -236,7 +239,8 @@ def check_clues(case, doc, entries):
         prefix = {**route, "answers": route["answers"][:at], "engines": route["engines"][:at+1]}
         before = with_clues(doc if at == count else replay(case, prefix, entry=doc.get("intake")), checked)
         answers = [] if item["reuse"] else item["public"]["answers"]
-        entry, raw = clues.exchange(case, before, answers, item["engines"], item["reuse"])
+        choice = None if item["reuse"] else item.get("one")
+        entry, raw = clues.exchange(case, before, answers, item["engines"], item["reuse"], one=choice)
         need(canonical(item) == canonical(entry), "CLUE_MISMATCH")
         if raw is None:
             need(at == count, "UNMATCHED_CLUE")
@@ -249,12 +253,14 @@ def check_clues(case, doc, entries):
 
 def verify(case, saved):
     need(type(saved) is dict and saved["schema"] in VERSIONS and saved["case_sha256"] == case.pin, "DESK_CASE")
-    entry = intake.verify(case, saved["intake"]) if saved["schema"] == intake.VERSION else None
+    single = saved["schema"] == clues.single.VERSION
+    has_intake = saved["schema"] == intake.VERSION or single and "intake" in saved
+    entry = intake.verify(case, saved["intake"]) if has_intake else None
     if entry and not entry["selected"]:
         expected = register(case, entry)
     else:
         expected = replay(case, saved["route"], entry=entry)
-        if saved["schema"] == clues.VERSION or entry and "clues" in saved:
+        if single or saved["schema"] == clues.VERSION or entry and "clues" in saved:
             expected = check_clues(case, expected, saved["clues"])
     need(canonical(expected) == canonical(saved), "DESK_MISMATCH")
     return expected

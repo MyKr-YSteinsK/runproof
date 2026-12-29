@@ -45,6 +45,26 @@ python -E -S -B -X utf8 -m demo.refund_walk desk --new
 
 **只取一份的范围。** 每位保管人每次按线索最多问两句，只在能唯一定位时取一份核对。开始和复算时会读取整组合成原案。练习里的办理信息是预设标签，提问端只看候选表和已给的答复。只有第一份核验通过且使用的回答都有具体值，才会提供沿用选项。仍可「重新问」。接手保存了线索的调查时不加 `--archive` 或 `--sample-archive`。单独重开练习、打开另一份副本都无法证明其他人未取过件。[对照结果和限制](STAGE_CLOSEOUT.md#两问能找对哪份原件)
 
+## 申请人只能回答一次
+
+申请人说「表里先写窗口，再写受理时段。我这边只留了后者。」能知道他有时段记录，还不知道他是上午办的还是下午办的。**决定问哪一栏、听到答案和取到原件是三步。**
+
+1. 在三笔练习里换到第 2 笔、两份都缺。展开「只能答一次？先看留言，再选一问」，选 **#13 · 表格顺序**。先读整句，再看高亮。选择「采用建议 · 办理时段」，点「只问一次」。这时可以下载交接。还没有答复，也没有打开候选件。
+2. 按申请人提示答「下午」。只有位置 3 符合。收到工单后点「沿用这次答复」，维护者用自己的表查出位置 1。两份核对通过，才看到这笔退款已回滚。若对方已经说清能查哪项，选「本人已说明，直接选」，跳过模型建议。
+3. 用[六笔原案](#用-openjiuwen-现场调查)试第 5 笔、两份都缺。看 **#8 · 两次办理**。模型引用了上次办理的时段，漏掉第一句里这次能查窗口。沿用它的判断会停手。用新一轮同样的条件，改为「我选 · 窗口」，问一次，答「B 窗口」，沿用答复。两位保管人核对的是位置 6 和位置 2。若答 C，候选件与原登记不符，保管人扣下文件。保留这次错件记录，不得换一份碰运气。
+
+拒答、记不清、不能唯一定位或没有适合的问题，就保存进度请人核实。先问之前会显示这一栏能唯一认出几份，不能预知申请人会怎么答。合成留言与 DeepSeek 的回答随源码离线提供，点击不会把你的内容送给模型。只有这一问限制为一次。登记定位、查账、重开练习或别的副本各有自己的记录。
+
+### 用收到的原案复算
+
+把「下载完整交接」取得的文件放进可信源码的 `.local`。从独立可信渠道取得每份的 64 位小写 SHA-256，替换下例中的文件名和指纹。也可用 [`desk-prepare` 的 opening.json](#开始前准备好第一问)。只有一份时去掉 `--also` 及后面的两项。两份须分别有三笔和六笔。
+
+```sh
+python -E -S -B -X utf8 -m demo.refund_walk desk-study .local/three.json THREE_SHA --also .local/six.json SIX_SHA
+```
+
+先核对交接，再把同一组 24 条留言分别用于每笔的工单。看[四种问法的差别](STAGE_CLOSEOUT.md#一次答复能找到几份工单)。加 `--json` 可查每个组合。退出码 0 表示比较完成，3 表示无法复核。它不接班、不重新调用模型或发起退款。要查那一场实际发生了什么，请用 [`desk-check`](#把现场交给另一个人)。
+
 ## 能告诉顾客钱到了吗
 
 第 1 笔选「两份都在」。依次点「有回执？」「入账了？」「已到账？」。展开「逐步看依据，下载核对单」。**第 2 步**查到一张匹配的退款回执。**第 3 步**核验方结合交易状态、金额和回执确认退款账增加 25 元。顾客是否收到钱，仍须支付方按原请求查收款记录。换成「未到账？」也缺证据。
@@ -221,6 +241,12 @@ Run `python -E -S -B -X utf8 -m demo.refund_walk desk --new --en` once from trus
 **No location index?** Start request 2 with **Neither** in the three-request exercise. Choose **Find by clues**, then **Online** and **Afternoon**. The initiator finds the ticket in slot 3. The operator stores files in a different order. Choose **Use verified answers**. The event file comes from slot 1. Both receipts must match request 2 before any ledger check. In another round, try **Morning**. A mismatch stops pickup. Choosing **Not sure** twice opens no file. Neither outcome tells you whether the refund succeeded.
 
 For request 5 in the six-request SDK run, choose **In store**. You can pass on the full handoff now. After checking it, reopen without archive options. The new operator should see the counter question. **Counter B** leads to slot 2, which holds the file for request 5. The agent gets the synthetic table and the applicant's replies. The holder checks at most one candidate per clue request. Rebuilding the synthetic case itself reads all originals.
+
+**Only one reply?** Try request 2 with **Neither**. Open **Only one reply?**, select note **#14** and ask about the time of day. You have a question, no answer and no file yet. Answer **Afternoon**, then **Use verified answers**. If the applicant already told you which field they can check, choose **They told me directly**.
+
+Now try request 5 with **Neither** in the six-request case. Note **#8** mentions two visits. DeepSeek quoted the previous visit and missed the available counter number. The recorded advice stops pickup. In a separate exercise, select **I choose · Counter** and answer **Counter B**. The ticket is in slot 6 and the events are in slot 2. A wrong answer can point to another file. The register still has to match. Stop on a mismatch, refusal or ambiguity. Keep the full handoff.
+
+Run `python -E -S -B -X utf8 -m demo.refund_walk desk-study .local/three.json THREE_SHA --en` against a full handoff with its separately trusted digest. Add `--also .local/six.json SIX_SHA` for the other case size. This checks the handoffs, then compares four ways to ask about the **first ticket** using the same 24 recorded notes. Use `--json` for individual trials. Exit 0 means the comparison finished. Exit 3 means it could not be verified. No new model call or refund. Use `desk-check` to inspect the actual investigation.
 
 **Prepare a handoff before anyone opens a browser.** With no earlier run, use `python -E -S -B -X utf8 -m demo.refund_walk desk-prepare --new --out .local/first-shift --en` once. For an existing comparison use `--source ORIGINAL PIN` in place of `--new`. For a checked case use `--case CASE CASE_PIN`. If anyone has already supplied a file, use the latest saved record instead. The preparation command reserves a new folder and exits without opening a port.
 

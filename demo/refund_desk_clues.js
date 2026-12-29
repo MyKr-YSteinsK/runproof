@@ -1,4 +1,6 @@
 // Applicant controls and the holder's receipt. No file reads or positions supplied by the browser.
+import { oneChoice, oneReceipt } from "./one.js";
+
 export function showClues({ doc, saved, stopped }, { t, el, add, clear, send, badge }) {
   const log = clear("clueLog");
   const panel = clear("clueBox");
@@ -8,6 +10,7 @@ export function showClues({ doc, saved, stopped }, { t, el, add, clear, send, ba
   const current = last?.after === doc.deliveries.length ? last : null;
   const names = {
     channel:t("办理渠道", "Channel"), station:t("窗口", "Counter"), batch:t("办理时段", "Time of day"),
+    none:t("不提问", "No question"),
     shop:t("门店", "In store"), web:t("线上", "Online"),
     a:t("A 窗口", "Counter A"), b:t("B 窗口", "Counter B"), c:t("C 窗口", "Counter C"),
     am:t("上午", "Morning"), pm:t("下午", "Afternoon"), eve:t("晚间", "Evening"),
@@ -31,7 +34,7 @@ export function showClues({ doc, saved, stopped }, { t, el, add, clear, send, ba
         possible ? t("待核实", "Possible") : t("已排除", "Ruled out");
       if (checked && entry.selection.status !== "MATCH") slot.classList.add("wrong");
       add(slot, "strong", t("位置 ", "Slot ") + i + " · " + state);
-      add(slot, "span", row.map(v => names[v]).join(" / "));
+      add(slot, "span", row.map(v => names[v] ?? t("未询问", "Not asked")).join(" / "));
     });
   };
   const manual = doc.waiting && !saved.archive && !stopped;
@@ -53,9 +56,12 @@ export function showClues({ doc, saved, stopped }, { t, el, add, clear, send, ba
       use.id = "clueReuse";
       use.onclick = () => send({op:"reuse"});
     }
-    const start = add(actions, "button", canReuse ? t("重新问", "Ask again") : t("按办理线索找", "Find by clues"));
-    start.id = "clueStart";
-    start.onclick = () => send({op:"clues"});
+    if (!last?.one) {
+      const start = add(actions, "button", canReuse ? t("重新问", "Ask again") : t("按办理线索找", "Find by clues"));
+      start.id = "clueStart";
+      start.onclick = () => send({op:"clues"});
+    }
+    if (saved.question_options) oneChoice(routes, saved, {t, add, names, send});
   }
   if (current && !stopped) {
     const stage = clear("stage");
@@ -72,7 +78,9 @@ export function showClues({ doc, saved, stopped }, { t, el, add, clear, send, ba
         station:t("当时去了哪个窗口？", "Which counter did you use?"),
         batch:t("大概是什么时候办的？", "What time of day was it?"),
       };
-      badge(stage, holder(current) + t(" · 第 " + number + " / 2 问", " · Question " + number + " of 2"), "warn");
+      const limit = current.public.limit;
+      badge(stage, holder(current) + t(" · 第 " + number + " / " + limit + " 问",
+        " · Question " + number + " of " + limit), "warn");
       add(stage, "h2", question[field]);
       add(stage, "p", (number > 1 ? t("上一答", "Last reply") + " · " + summary(current) + "  /  " : "") +
         t("还剩 " + count + " 份候选，尚未取件或查账。",
@@ -80,7 +88,9 @@ export function showClues({ doc, saved, stopped }, { t, el, add, clear, send, ba
       const cue = add(panel, "div", undefined, "cue");
       cue.id = "clueCue";
       add(cue, "span", t("你扮演申请人 · 模拟记忆", "Your role · applicant with synthetic details"), "small");
-      add(cue, "strong", fields.map(f => names[saved.applicant[f]]).join("  /  "));
+      const details = fields.map(f => names[saved.applicant[f]]).filter(Boolean);
+      add(cue, "strong", details.join("  /  ") || t("留言里没有说能查这一项。可以选记不清或不愿回答。",
+        "The note does not confirm this detail. Choose Not sure or Prefer not to say."));
       add(cue, "div", t("这张提示只给你看。提问工具只收到候选表和已经说出的答复。",
         "Only you see this hint. The planner sees the table and your replies."), "small");
       const reply = (parent, kind, value) => {
@@ -112,7 +122,11 @@ export function showClues({ doc, saved, stopped }, { t, el, add, clear, send, ba
       const reason = {
         REFUSED:t("申请人不愿回答", "Applicant declined to answer"),
         CONFLICT:t("回答与候选表对不上", "No candidate fits the answer"),
-        LIMIT:t("两问后还有 " + count + " 份", count + " files still fit after two questions"),
+        LIMIT:!current.steps.some(s => s.action === "ask") ? t("没有能确认的项目，未提问", "Nothing confirmed. No question asked.") :
+          current.one ? t("一问后还有 " + count + " 份", count + " files still fit after one question") :
+          t("两问后还有 " + count + " 份", count + " files still fit after two questions"),
+        NO_UNIQUE_BRANCH:t("只问这一项无法定位，未提问", "This field cannot isolate a file. No question asked."),
+        INDISTINGUISHABLE:t("所有候选在这一项上相同，未提问", "All values are identical. No question asked."),
       };
       const wrong = current.selection.status === "WRONG_FILE";
       badge(stage, t("停止取件 · 尚未查账", "Pickup stopped · ledger not checked"), "warn");
@@ -145,6 +159,7 @@ export function showClues({ doc, saved, stopped }, { t, el, add, clear, send, ba
     } else add(row, "div", t("取件 0 份", "Files opened · 0"));
     const more = add(row, "details");
     add(more, "summary", t("核对问题、工具和登记", "Check questions, tools and register"));
+    if (entry.one && !reuse) oneReceipt(more, entry.one, {t, add, names});
     inventory(more, entry);
     const tools = entry.dispatches.flat();
     add(more, "div", tools.length ? t("记录中的 openJiuwen 调用", "Recorded openJiuwen calls") + " · " + tools.join(" → ") :

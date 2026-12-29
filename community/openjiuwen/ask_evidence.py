@@ -10,13 +10,35 @@ else:
 desk = pick_evidence.desk
 
 
+def _catalog(catalog):
+    desk.need(type(catalog) is dict and set(catalog) == {"session", "fields", "rows", "limit"}, "CATALOG")
+    public = {"schema": clarify.SCHEMA, **deepcopy(catalog), "answers": []}
+    clarify.decide(public)
+    return public
+
+
+def one_question(catalog, field, context_sha256):
+    """Restrict an existing offer to one answerable field. None means no question.
+
+    Bind the whole original table and the caller's reviewed decision, even when two
+    decisions project to identical rows. Only the projected table goes to the worker.
+    """
+    table = _catalog(catalog)
+    desk.need(type(context_sha256) is str and len(context_sha256) == 64
+              and all(c in "0123456789abcdef" for c in context_sha256), "QUESTION_CONTEXT")
+    session = desk.digest(desk.encode(["single/v1", table, context_sha256, field]))[:32]
+    if field is None:
+        return {"session": session, "limit": 0, "fields": ["withheld"], "rows": [[None] for _ in table["rows"]]}
+    desk.need(table["limit"] and field in table["fields"], "UNAVAILABLE_FIELD")
+    index = table["fields"].index(field)
+    return {"session": session, "limit": 1, "fields": [field], "rows": [[r[index]] for r in table["rows"]]}
+
+
 def start(scope, notes, catalog):
     """Bind a public table to one verified request without reading a candidate."""
     offered = pick_evidence.offer(*scope, notes)
-    desk.need(type(catalog) is dict and set(catalog) == {"session", "fields", "rows", "limit"}
-              and type(catalog["rows"]) is list and len(catalog["rows"]) == len(notes), "CATALOG")
-    public = {"schema": clarify.SCHEMA, **deepcopy(catalog), "answers": []}
-    clarify.decide(public)  # Validate the original nonce and the bounded table before binding.
+    public = _catalog(catalog)
+    desk.need(len(public["rows"]) == len(notes), "CATALOG")
     snapshot = desk.encode(catalog)
     # Do not reveal a request digest to the worker, or accept a reply from another offer
     # even if the caller reused a nonce for two identical tables.

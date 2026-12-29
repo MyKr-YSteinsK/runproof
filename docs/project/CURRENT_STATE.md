@@ -1,32 +1,20 @@
 # RunProof 当前状态
 
-[第一次运行](REFUND_DESK.md) · [续查或复算](REFUND_DESK.md#把现场交给另一个人) · [查原案](REFUND_CASE.md) · [查配置](CONFIG_SAVE_CASE.md) · [阶段报告](STAGE_CLOSEOUT.md) · [RPF-654 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/543) · [下一阶段](UPGRADE_ROADMAP.md#接下来优先解决什么)
+[第一次运行](REFUND_DESK.md) · [续查或复算](REFUND_DESK.md#把现场交给另一个人) · [查原案](REFUND_CASE.md) · [查配置](CONFIG_SAVE_CASE.md) · [阶段报告](STAGE_CLOSEOUT.md) · [RPF-655 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/544) · [下一阶段](UPGRADE_ROADMAP.md#接下来优先解决什么)
 
-**你来交件，Agent 决定下一步。** 在可信源码根目录运行 `python -E -S -B -X utf8 -m demo.refund_walk desk --new`。调查第 2 笔时先给第 1 笔，再给第 2 笔。交易已回滚，错件仍须追查。拒绝提供则不查账。可[现场改选](REFUND_DESK.md)或[逐条复查所有交件路径](STAGE_CLOSEOUT.md#同一笔换交件)。本机规则与 SDK 调度分开记录。
+**第一次试，先看 25 元到底退了没有。** 在可信源码根目录运行 `python -E -S -B -X utf8 -m demo.refund_walk desk --new`。调查第 2 笔时先给第 1 笔，再给第 2 笔。退款已回滚，错件仍须追查。拒绝提供则不查账。[现场改选](REFUND_DESK.md) · [逐条复查交件路径](STAGE_CLOSEOUT.md#同一笔换交件)。
 
-**同事说的和顾客问的是同一笔吗？** [从交班话开始](REFUND_DESK.md#从交班话先定位申请)，先用发起人的登记定位，再交两份原件。登记冲突要单独追查。[两人都查到回滚](STAGE_CLOSEOUT.md#两次都查到回滚查的是同一笔吗)，仍可能各查了不同的一笔。
+| 卡在哪里 | 怎么查 |
+| --- | --- |
+| 同事只能答一次 | 第 2 笔、两份都缺。看[留言 #13](REFUND_DESK.md#申请人只能回答一次)，问时段，答下午。两份原件在不同位置。六笔样本的 #8 能看到模型摘对原话却选错问题。[四种问法的对照](STAGE_CLOSEOUT.md#一次答复能找到几份工单) |
+| 不确定是哪一笔 | [先查发起登记](REFUND_DESK.md#从交班话先定位申请)。[两人都查到回滚](STAGE_CLOSEOUT.md#两次都查到回滚查的是同一笔吗)，仍可能各查了不同请求。 |
+| 同名文件太多 | 有登记时[按登记补齐](REFUND_DESK.md#按登记补齐原件)。无登记可以[先问两句](REFUND_DESK.md#不知道文件位置时先问什么)。 |
+| 能否告诉顾客钱已到账 | 第 1 笔、两份都在。依次选「入账了？」和「已到账？」，下载[双语核对单](REFUND_DESK.md#能告诉顾客钱到了吗)。退款账增加 25 元，顾客到账仍要找支付方。 |
+| 需要换人或没收到回复 | 先[只读核对进度](REFUND_DESK.md#启动中断后从哪里继续)。[完整交接](REFUND_DESK.md#把现场交给另一个人)和独立指纹分开传。接班人先用 `desk-check`。新场可以[预备第一问](REFUND_DESK.md#开始前准备好第一问)。 |
+| 同一问既交了件又被拒绝 | 用 `python -E -S -B -X utf8 -m demo.refund_walk desk-review --new` 核对[七份交接](REFUND_REVIEW.md)。#03 和 #06 各有一件事要追。[核对时间](STAGE_CLOSEOUT.md#七份交接里还有哪两件事) |
+| 收到 ConfigCenter 配置调查 | 点「核对 ConfigCenter 配置保存」，选「接收已有调查记录」。[另一个请求尚未返回时的操作](STAGE_CLOSEOUT.md#查找会话时能否打开配置收件) |
 
-**只有同名文件？** 第 2 笔选「两份都缺」。[按办理线索找](REFUND_DESK.md#不知道文件位置时先问什么)，答「线上」「下午」。沿用答复时，两位保管人找的位置仍然不同。任一份对不上就停。可以在两问之间[交给同事续查](REFUND_DESK.md#把现场交给另一个人)，或提前[准备第一问](REFUND_DESK.md#开始前准备好第一问)。
-
-**顾客收到了吗？** 换成第 1 笔、两份都在，依次选「入账了？」和「已到账？」。可核实退款账增加 25 元，到账仍要找支付方。把[双语核对单](REFUND_DESK.md#能告诉顾客钱到了吗)和完整交接交给同事复算。单据相符、说法有据、是否仍要人工处理分别给出。
-
-**正在查会话时也能打开配置收件。** 点「核对 ConfigCenter 配置保存」再选「接收已有调查记录」。原来回复抵达的一刻，指针下可能变成相邻的证据面板。[延迟回复复查](STAGE_CLOSEOUT.md#查找会话时能否打开配置收件)
-
-**已有登记，保管人可以按需找原件。** 在上面的命令末尾加 `--sample-archive`。开局选「两份都缺」，点「按登记补齐原件」。先看谁被问到，再看[保管人读了哪些文件](REFUND_DESK.md#按登记补齐原件)。没权限、登记不唯一或文件对不上就停。建档和取件由保管工具负责。
-
-**换人也能接着第二问查。** 点「下载完整交接」，另交一条独立的指纹。接班人在同一版可信源码中用 `desk-check` 复算，需要继续才用 `desk --handoff`。接班人已有原案时，可只传进度。[操作步骤](REFUND_DESK.md#把现场交给另一个人) · [整场核对与反例](STAGE_CLOSEOUT.md#一份文件能否接住第二问)。
-
-**同一问，怎么既交件又拒交？** `python -E -S -B -X utf8 -m demo.refund_walk desk-review --new` 生成[七份交接](REFUND_REVIEW.md)。#03 和 #06 各有一件事要追。选择 #06 补齐两份原件后，能看到退款已回滚，仍要追查错件。[九份复核和用时对照](STAGE_CLOSEOUT.md#七份交接里还有哪两件事)。
-
-已有原场可用 `desk --source`。交件后没有收到回复，先点「只读核对进度」。[看终端选入口](REFUND_DESK.md#启动中断后从哪里继续) · [两页接力与故障复核](STAGE_CLOSEOUT.md#调查中断后能否原地接班)。
-
-**两份答卷看法不同，能只核对一项吗？** 运行 `python -E -S -B -X utf8 -m demo.evidence_choice practice --cite`。第 10 题点「先核分歧，再开文件」，选 C1。[核对 A 的申请号](EVIDENCE_CHOICE.md#引的是原话理由就成立吗)，看何时能开 C。16 题中补问 2 次，从选对 6 份到 8 份，[逐字摘录也选对 8 份](STAGE_CLOSEOUT.md#两份答卷有分歧时能向谁核对)。缺少原件时两种方法都会拿错。
-
-**同名文件有归档登记时，先查位置。** 运行 `python -E -S -B -X utf8 -m demo.clarify start --lookup`。先看文件指纹能否对上，再查当时的业务结果。第 3 笔退款取对文件仍需转人工。openJiuwen 复核 12 条路径，66 次工具调用，普通 Python 复算一致。无可靠登记时可以[先问两句](CLARIFY.md)。[独立取件](../../community/openjiuwen/EVIDENCE_REPLY.md#按登记取一份) · [用同一批原件对照](STAGE_CLOSEOUT.md#归档时多记一项能少读几份)
-
-**同一份回执为什么一次被拦、一次通过？** 运行 `python -E -S -B -X utf8 -m demo.evidence_choice practice`。点 **换请求**，第 3 题选 C，再[用 C 核对第 4 题](EVIDENCE_CHOICE.md#同一份回执能回答什么)。模型两次都选了提交回执。回执与登记相符，仍然补不了缺失的配置快照。两次都可下载复算。回放不联网。真实取件流程另用[保管人命令](../../community/openjiuwen/EVIDENCE_REPLY.md#只读一个候选文件)。
-
-**想自己查？** [离线练习](REFUND_WALK.md)允许自己选动作或委托一步，按预设顺序收取文件。这种练习可以[打成一份交班包](REFUND_TRANSFER.md)。现场调查用原案和过程记录分别复核。
+**单练如何选件。** `python -E -S -B -X utf8 -m demo.evidence_choice practice --cite` 第 10 题选「先核分歧，再开文件」，选 C1。[核对 A 的申请号](EVIDENCE_CHOICE.md#引的是原话理由就成立吗)。[两种方式都能选对 8 份](STAGE_CLOSEOUT.md#两份答卷有分歧时能向谁核对)，缺少原件时都会拿错。不加 `--cite`，可[比较第 3 题与第 4 题的同一份回执](EVIDENCE_CHOICE.md#同一份回执能回答什么)。另有[按位置取件](CLARIFY.md)、[取件工具](../../community/openjiuwen/EVIDENCE_REPLY.md#按登记取一份)、[归档登记对照](STAGE_CLOSEOUT.md#归档时多记一项能少读几份)和能[打成交班包](REFUND_TRANSFER.md)的[离线练习](REFUND_WALK.md)。
 
 ## 当前能做什么
 
@@ -70,7 +58,7 @@
 
 ## 验收与交付
 
-[本轮登记定位与验收](https://github.com/MyKr-YSteinsK/runproof/issues/543) · [复算材料](../项目源文件/HANDOFF_INDEX.md#从交班话查到原申请) · [上轮确认分歧](https://github.com/MyKr-YSteinsK/runproof/issues/542#issuecomment-8173771894) · [上轮主线 `30b688cd7fd66d5b8889536bf0856b5e0c10946c`](https://github.com/MyKr-YSteinsK/runproof/commit/30b688cd7fd66d5b8889536bf0856b5e0c10946c) · [产品测试 2,276 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52444529030/job/162235477460) · [Canonical 两类缺口均为 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52444528954/job/162235477493)。未发布。
+[本轮一次答复与验收](https://github.com/MyKr-YSteinsK/runproof/issues/544) · [复算材料](../项目源文件/HANDOFF_INDEX.md#只能答一次时问哪一栏) · [上轮登记定位](https://github.com/MyKr-YSteinsK/runproof/issues/543#issuecomment-8174748719) · [上轮主线 `c0652d0ede0b64c7bc494519a92300beb7d2e199`](https://github.com/MyKr-YSteinsK/runproof/commit/c0652d0ede0b64c7bc494519a92300beb7d2e199) · [产品测试 2,293 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52450883832/job/162256427061) · [Canonical 两类缺口均为 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52450883760/job/162256427096)。未发布。
 
 [同一批原件两问能找对几份](STAGE_CLOSEOUT.md#两问能找对哪份原件)取决于标签和申请人答复。六份同名样本，固定两项最多定位四份，按答复选下一问定位六份。三份时两种都能找全。另见[模型取件](STAGE_CLOSEOUT.md#模型能帮助保管人找对原件吗)和[补齐后的人工待办](STAGE_CLOSEOUT.md#补齐后还要看什么)。
 

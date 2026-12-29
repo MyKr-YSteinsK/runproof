@@ -45,6 +45,12 @@ def arguments(modes):
                          help="file independent synthetic copies for on-demand collection")
     holders.add_argument("--archive", action=io.Once, nargs=2, metavar=("DIR", "SHA256"),
                          help="use a trusted local deposit for this case, never a path from a handoff")
+    study = modes.add_parser("desk-study", allow_abbrev=False, help="compare four one-reply policies offline")
+    refund_case.display_options(study)
+    study.add_argument("file", metavar="FILE", help="full synthetic desk handoff")
+    study.add_argument("pin", metavar="SHA256")
+    study.add_argument("--also", nargs=2, action=io.Once, metavar=("FILE", "SHA256"),
+                       help="optionally add the other size, three or six requests")
     for name, help_text in (("desk-check", "replay a full handoff or a record with its original case"),
                             ("desk-send", "save a full handoff including the entire synthetic comparison")):
         cmd = modes.add_parser(name, allow_abbrev=False, help=help_text)
@@ -127,8 +133,14 @@ class Board:
         route = self.doc["route"]
         cue = {}
         active = desk.clues.pending(self.doc)
+        if self.doc["waiting"] and not self.archive and not self.doc.get("clues"):
+            cue["question_options"] = desk.clues.options(self.case, self.doc)
         if active and active["selection"] is None:
-            cue["applicant"] = desk.clues.applicant(self.case, self.doc)
+            applicant = desk.clues.applicant(self.case, self.doc)
+            if one := active.get("one"):
+                field = one["field"]
+                applicant = {field: applicant[field]} if desk.clues.single.can_answer(one) else {}
+            cue["applicant"] = applicant
         if desk.clues.memory(self.doc):
             cue["can_reuse"] = True
         if self.doc.get("clues") or "intake" in self.doc:
@@ -222,7 +234,7 @@ class Board:
             return self.snapshot()
         op = data.get("op")
         accept(op in ("begin", "deliver", "stop", "handoff", "collect", "clues", "answer", "reuse",
-                      "intake", "register"))
+                      "one", "intake", "register"))
         accept(data.get("expect") == self.action_pin(), "STALE_RECORD")
         if op in ("intake", "register"):
             return self.registration(data)
@@ -250,9 +262,9 @@ class Board:
             return self.publish(desk.begin(self.case, turn, data["start"], self.agent), new=True)
         accept(self.doc["waiting"] is not None, "DECIDED")
         active = desk.clues.pending(self.doc)
-        if op in ("clues", "answer", "reuse"):
+        if op in ("clues", "one", "answer", "reuse"):
             accept(not self.archive, "REGISTERED_ONLY")
-            answer = None
+            answer = one = None
             if op == "answer":
                 accept(set(data) == {"op", "expect", "question_sha256", "kind", "value"})
                 accept(active and active["selection"] is None, "NOT_ASKED")
@@ -262,11 +274,22 @@ class Board:
                     answer = desk.clues.reply(active["public"], step, data["kind"], data["value"])
                 except ValueError as err:
                     raise server.Rejected("BAD_ANSWER") from err
+            elif op == "one":
+                accept(set(data) == {"op", "expect", "number", "use", "record_sha256"}
+                       and not self.doc.get("clues"), "ONE_QUESTION_ONLY")
+                try:
+                    one = desk.clues.single.plan(data["number"], data["use"])
+                except (ValueError, OSError) as exc:
+                    raise server.Rejected("QUESTION_CHOICE") from exc
+                accept(data["record_sha256"] == (one["source"] and one["source"]["record_sha256"]),
+                       "QUESTION_CHANGED")
             else:
                 accept(set(data) == {"op", "expect"} and not active, "CLUE_CLOSED")
-                accept(op != "reuse" or desk.clues.memory(self.doc), "NO_CLUE_MEMORY")
+                memory = desk.clues.memory(self.doc)
+                accept(op != "reuse" or memory, "NO_CLUE_MEMORY")
+                accept(op != "clues" or not (memory and "one" in memory), "ONE_QUESTION_ONLY")
             self.check()
-            updated = desk.clarify(self.case, self.doc, self.agent, answer=answer, reuse=op == "reuse")
+            updated = desk.clarify(self.case, self.doc, self.agent, answer=answer, reuse=op == "reuse", one=one)
             self.check()
             return self.publish(updated)
         accept(not active, "CLUE_CLOSED")
@@ -457,6 +480,9 @@ def save_opening(board, opening, progress):
 
 def execute(args, progress, checkpoints):
     preparing = args.command == "desk-prepare"
+    if args.command == "desk-study":
+        from demo import refund_desk_study
+        return refund_desk_study.run(args, progress)
     if not preparing and args.command != "desk":
         return review(args, progress, checkpoints)
     resume, sdk = args.resume, args.sdk_python

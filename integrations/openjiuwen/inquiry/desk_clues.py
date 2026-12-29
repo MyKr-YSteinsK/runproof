@@ -2,7 +2,7 @@
 from copy import deepcopy
 
 from community.openjiuwen import ask_evidence, clarify, evidence
-from . import clarification, clarify_agent, refund_consult as consult
+from . import clarification, clarify_agent, desk_question as single, refund_consult as consult
 from .sources import canonical, digest, need
 
 VERSION = "runproof-refund-desk/v2"
@@ -73,6 +73,8 @@ def summary(doc):
                      "questions": 0 if entry["reuse"] else sum(s["action"] == "ask" for s in entry["steps"]),
                      "reads": selection["reads"] if selection else 0,
                      "status": selection["status"] if selection else "ASKING", "reason": step["reason"]})
+        if "one" in entry:
+            rows[-1]["one"] = deepcopy(entry["one"])
     return rows
 
 
@@ -87,7 +89,18 @@ def original(case, doc, number):
     return raw
 
 
-def exchange(case, before, answers, engines, reuse, channel=None):
+def options(case, doc):
+    """Compare the same table before contact. Never examine the private target."""
+    rows, _ = table(len(case.rows), doc["waiting"]["to"])
+    public = {"schema": clarify.SCHEMA, "session": "0" * 32, "fields": list(clarification.COLUMNS),
+              "rows": rows, "limit": 1, "answers": []}
+    step = clarify.decide(public)
+    counts = {option["field"]: option["separable"] for option in step["options"]}
+    return {"cards": single.menu(), "default": step["field"],
+            "unique": {f: counts.get(f, 0) for f in public["fields"]}}
+
+
+def exchange(case, before, answers, engines, reuse, channel=None, *, one=None):
     """Recompute all prefixes, execute only the new decision, and withhold mismatching bytes."""
     need(before["waiting"] and not pending(before), "NO_CLUE_REQUEST")
     scope = request(case, before)
@@ -97,13 +110,23 @@ def exchange(case, before, answers, engines, reuse, channel=None):
     pin = digest(before)
     catalog = {"fields": list(clarification.COLUMNS), "rows": rows, "limit": 2,
                "session": digest([VERSION, pin, reference])[:32]}
+    previous = before.get("clues", [])
+    source = memory(before) if reuse else None
+    if one is not None:
+        need(not previous and not reuse, "ONE_QUESTION_ONLY")
+        one = single.check(one)
+    elif previous and "one" in previous[0]:
+        need(source and "one" in source, "ONE_QUESTION_ONLY")
+        one = single.check(source["one"])
+    if one:
+        field = None if one["field"] == "none" else one["field"]
+        catalog = ask_evidence.one_question(catalog, field, digest(one))
     notes = ["export.json"] * count
     _, public, _ = ask_evidence.start(scope, notes, catalog)
 
-    need(type(reuse) is bool and type(answers) is list and len(answers) <= 2, "CLUE_INPUT")
+    need(type(reuse) is bool and type(answers) is list and len(answers) <= catalog["limit"], "CLUE_INPUT")
     need(type(engines) is list and len(engines) == (1 if reuse else len(answers) + 1)
          and all(e in ("python", "openjiuwen") for e in engines), "CLUE_ENGINES")
-    source = memory(before) if reuse else None
     if reuse:
         need(source and not answers, "NO_CLUE_MEMORY")
         known = {a["field"]: a["value"] for a in source["public"]["answers"]}
@@ -152,4 +175,6 @@ def exchange(case, before, answers, engines, reuse, channel=None):
     entry = {"after": len(before["deliveries"]), "before_sha256": pin, "to": owner, "reference": reference,
              "reuse": reuse, "source_sha256": digest(source) if source else None,
              "public": public, "steps": steps, "engines": engines, "dispatches": calls, "selection": selection}
+    if one:
+        entry["one"] = one
     return entry, raw

@@ -12,6 +12,7 @@ MAX_REQUESTS = 1200
 MAX_COMMAND = 2048
 ASSETS = {"/": ("refund_desk.html", "text/html"), "/desk.js": ("refund_desk.js", "text/javascript"),
           "/intake.js": ("refund_desk_intake.js", "text/javascript"),
+          "/one.js": ("refund_desk_one.js", "text/javascript"),
           "/clues.js": ("refund_desk_clues.js", "text/javascript"), "/desk.css": ("refund_desk.css", "text/css")}
 POLICY = ("default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src data:; "
           "object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")

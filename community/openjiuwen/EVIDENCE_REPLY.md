@@ -64,6 +64,18 @@ report, matched = ask_evidence.resolve(scope, notes, catalog, answer, fetch, cho
 
 `catalog` 只含 `session`、`limit`、`fields`、`rows`。`answer(step)` 用 `clarify.reply` 绑定当前问题。外部 `worker` 只能按同一协议提出建议。保管人复算后才调用一次 `fetch(position)`。只有登记与字节都相符才返回 `matched` 原文，其他情况返回 `None`。在同一 Python 进程内运行的回调必须可信。独立程序只能收到公开输入，进程隔离和系统权限由接入方负责。收件人仍按原补件单核对行号和摘要。
 
+## 对方只能回答一次
+
+四个文件都叫 `snapshot.json`。申请人能查时段。三个在上午，只有一个在下午，问到下午才有用。运行[配置快照示例](examples/one_answer.py)。
+
+```sh
+python -I -S -B -X utf8 community/openjiuwen/examples/one_answer.py
+```
+
+会看到七组结果。下午能取对一份。上午仍有三份、环境没有唯一值、没有可问的栏、拒答和记不清这五种情况不会取件。第七次故意把下午的文件调换，保管人打开一次后扣下。接收方仍缺原件。单独运行时给上面的十二个文件加上 `examples/one_answer.py`，从独立目录执行 `python -I -S -B -X utf8 examples/one_answer.py`。
+
+可信调用方把已同意询问的**字段名**和这次决定的独立指纹传给 `ask_evidence.one_question(catalog, field, context_sha256)`。字段填 `None` 就不问。工具把公开表限为这一栏，绑定原表、场次和选择。把返回的表传给已有的 `resolve`，只有收到实际问题才向答复人要值。接入者负责核实身份、可问范围和跨重启的一次限额。指纹不授予这些权限。[调查台的用法](../../docs/project/REFUND_DESK.md#申请人只能回答一次)
+
 ## 两份判断不一致时
 
 保管人收到一份要配置快照的申请。操作者选了 B。两份审阅都认可 B，其中一份也认可 A。先核 A 的保存时点。在可信源码根运行以下例子，使用带 SQLite 的 CPython 3.11 或 3.12。
@@ -309,6 +321,8 @@ $checked.status
 `reference` 把开单时的报告指纹、登记指纹和原补件单字节对应起来。接收方从原来件重新生成各批请求，并核对当前仍缺哪些。相同来源、相同内容无法区分重印次数。核对码不是签名，不能证明身份、时效、外部授权或所有材料都曾交到手中。保管人没有完整调查时无法判断另一方刚刚补了什么。发送前应另行确认当前需要。
 
 ## English
+
+Run `python -I -S -B -X utf8 community/openjiuwen/examples/one_answer.py`. Four snapshots share a name. Only one was saved in the afternoon. Restrict the table with [one_question](ask_evidence.py) before calling `resolve`. Ask for a permitted detail, then wait for the actual answer. One reply identifies a match, five cases open nothing and one substitution is withheld. Pass `None` to withhold all fields. The caller authenticates the respondent and enforces the one-use limit across restarts. [Source example](examples/one_answer.py)
 
 Run `python -I -S -B -X utf8 community/openjiuwen/examples/one_dispute.py`. Two reviews agree about B but disagree about A. A separate clerk may rule out A by checking the time of capture. Only the original proposal can then be opened. A copied statement, a missing reply or a record consistent with this request leaves both files closed. The caller authenticates the clerk, limits each request to one exchange and supplies a fresh grant. Return bytes only on a match. See [the adapter](check_dispute.py) and [the example](examples/one_dispute.py).
 

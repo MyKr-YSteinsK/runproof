@@ -55,6 +55,16 @@ article:focus{outline:none}
 #clueRoute{display:flex;align-items:center;justify-content:space-between;gap:.6rem;flex-wrap:wrap}
 #clueRoute>div:first-child{flex:1 1 14rem}
 #clueRoute .actions{gap:.4rem}
+.oneChoice{flex-basis:100%;min-width:0;border-top:1px solid var(--line);padding-top:.6rem}
+.oneBody{display:grid;gap:.78rem;margin-top:.72rem;grid-template-columns:minmax(0,1fr);background:var(--back);border-radius:.65rem;padding:1rem}
+.oneBody button{justify-self:start}
+.oneLine{display:flex;gap:.7rem;align-items:center;justify-content:space-between;flex-wrap:wrap;font-weight:600}
+.oneLine select{min-width:0;max-width:100%;flex:1 1 12rem}
+.oneNote{border-inline-start:3px solid var(--green);padding:.75rem;margin:.35rem 0 .65rem;background:var(--bg)}
+.oneNote mark{background:var(--gold);color:var(--amber);font-weight:600}
+.oneMethods{display:flex;gap:.4rem .9rem;flex-wrap:wrap;font-size:.9rem;margin:.5rem 0}
+.oneDiff{color:var(--red);font-weight:700}
+@media(max-width:30rem){.oneBody{padding:.75rem}.oneLine{gap:.3rem}.oneLine select,.oneBody button{width:100%}}
 .cue{margin-top:1rem}
 .cue strong{display:block;margin:.18rem 0;font-size:1.14rem}
 #clueBox .actions{margin:.7rem 0;gap:.45rem}

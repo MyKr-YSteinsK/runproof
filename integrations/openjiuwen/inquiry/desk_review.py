@@ -83,6 +83,8 @@ def conversation(row):
     for index, answer in enumerate([*row["answers"], None]):
         if c := entries.get(index):
             history.append(("reuse" if c["reuse"] else "ask", c["to"]))
+            if "one" in c:
+                history.append(("one", digest(c["one"])))
             for reply in c["answers"]:
                 history.append(("question", reply["question_sha256"]))
                 history.append((reply["kind"], reply["value"]))

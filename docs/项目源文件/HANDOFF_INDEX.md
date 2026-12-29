@@ -2,6 +2,14 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 只能答一次时问哪一栏
+
+[用留言选问题](../project/REFUND_DESK.md#申请人只能回答一次) · [四种问法与一次误判](../project/STAGE_CLOSEOUT.md#一次答复能找到几份工单) · [独立配置快照示例](../../community/openjiuwen/examples/one_answer.py) · [RPF-655](https://github.com/MyKr-YSteinsK/runproof/issues/544)
+
+公开复算使用[24 条合成留言](../../integrations/openjiuwen/inquiry/one_question.py)、[实际建议](../../integrations/openjiuwen/inquiry/one_question_choices.json)和 `desk-study`。实际某一场的答复请查 `desk-check`。分开接班的冲突用 `desk-review`。
+
+本机目录 `.local/rpf-655/rev-1-20261229/` 下的 `README.md`、`menu.json` 和 `delivery.json` 是入口。`aligned.json` 是预定条件与实测的逐项检查，`sdk03/bystep01-checked.json` 是 SDK 工具记录，`sdk01/tour01/` 保留真实下载。收件复核看 `cross01/receipt.json`，换班看 `shifts02/accepted.json` 和 `shifts02/verified.json`。十份交接中同一问的三种答复见 `handover02/receipt.json`。实验前的词表、协议、材料指纹和对照在 `.local/maintenance/2026-12-29-one-applicant-reply/`。不要把本地调用账、交接原件或保管目录加入提交。
+
 ## 从交班话查到原申请
 
 [现场先问发起人](../project/REFUND_DESK.md#从交班话先定位申请) · [同样回滚却查了不同的请求](../project/STAGE_CLOSEOUT.md#两次都查到回滚查的是同一笔吗) · [RPF-654](https://github.com/MyKr-YSteinsK/runproof/issues/543)

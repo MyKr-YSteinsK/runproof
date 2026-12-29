@@ -640,6 +640,14 @@ function handoffPanel() {
   }
   add(receipt, "p", t("退出码 2 表示文件核对通过，仍需补件或人工复核。退出码 3 表示核对失败，请停手。确认是这一笔后再接手。",
     "Exit 2 means the files checked out but work remains. Exit 3 means verification failed. Stop there. Confirm the request before reopening."));
+  if (doc.clues?.[0]?.one) {
+    const study = add(receipt, "details");
+    add(study, "summary", t("用这批原件比较四种提问方法", "Compare four ways to ask on this case"));
+    add(study, "p", t("只模拟如何找到第一份工单。24 条合成留言逐笔复用，不会修改调查、联网或重发退款。",
+      "Replay 24 synthetic notes per request to find the first ticket. Offline. No changes or refund retries."));
+    copyable(study, "pre", prefix + "desk-study " + pair + t("", " --en"),
+      t("复制提问对照命令", "Copy comparison command")).id = "studyCommand";
+  }
   if (pickupClosed()) {
     add(receipt, "p", doc.route ?
       t("本次取件已结束，请人工核准。这份文件可以复算，不能继续提交答复。",

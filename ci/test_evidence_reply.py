@@ -14,6 +14,7 @@ from ci.clarification_checks import ClarificationChecks
 from ci.dispute_checks import DisputeChecks
 from ci.lookup_checks import LookupChecks
 from ci.offer_checks import OfferChecks
+from ci.one_question_checks import OneQuestionChecks
 from ci.review_choice_checks import ReviewChoiceChecks
 from community.openjiuwen import evidence as desk, reply_evidence as sender, review_evidence as cli
 
@@ -29,7 +30,7 @@ def flags(option, paths):
 
 
 class ReplyTests(DisputeChecks, CitationChecks, ReviewChoiceChecks, ClaimChecks, LookupChecks, ClarificationChecks,
-                 OfferChecks, unittest.TestCase):
+                 OfferChecks, OneQuestionChecks, unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
