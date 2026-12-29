@@ -26,6 +26,8 @@ def arguments(modes):
     prep.set_defaults(handoff=None, resume=None, archive=None, sample_archive=False)
     for cmd in (prep, serve):
         refund_case.display_options(cmd)
+        cmd.add_argument("--intake", action="store_true",
+                         help="ask for an initiator register entry before selecting any request")
         source = cmd.add_mutually_exclusive_group(required=True)
         source.add_argument("--new", action="store_true", help="create one fresh synthetic comparison")
         source.add_argument("--source", action=io.Once, nargs=2, metavar=("ORIGINAL", "SHA256"),
@@ -72,9 +74,10 @@ def load(entry, expected):
 
 def describe(doc):
     result = doc["result"]
-    return {"finished": bool(result), "turn": doc["route"]["turn"], "result": result,
+    return {"finished": bool(result), "turn": doc["route"] and doc["route"]["turn"], "result": result,
             "steps": [s["reply"]["action"] for s in doc["steps"]], "observed": doc["observed"],
-            "review": result is None or result["review"],
+            "review": desk.intake.needs_review(doc),
+            **({"intake": desk.intake.summary(doc)} if "intake" in doc else {}),
             "recorded_sdk_calls": desk.recorded_calls(doc), "controls": doc["controls"],
             **({"clues": desk.clues.summary(doc)} if doc.get("clues") else {}),
             "new_refund_attempts": 0, "provider_requests": 0, "writes_authorized": False}
@@ -105,6 +108,8 @@ class Board:
             self.resumed_pin = pin if resumed else None
         # Multiple applicant answers may precede a single file. Preserve each distinct position.
         suffix = "-clue-" + pin[:16] if doc.get("clues") else ""
+        if "intake" in doc:
+            suffix = "-intake-" + pin[:16]
         file = self.folder / f"round-{self.rounds:03d}-{len(doc['deliveries'])}{suffix}.json"
         self.checkpoints.pending = recovery.commands(self.pair, (file, pin))["verify"]
         io.write_new(file, raw)
@@ -126,15 +131,17 @@ class Board:
             cue["applicant"] = desk.clues.applicant(self.case, self.doc)
         if desk.clues.memory(self.doc):
             cue["can_reuse"] = True
-        if self.doc.get("clues"):
+        if self.doc.get("clues") or "intake" in self.doc:
             cue["resumed_unchanged"] = self.resumed_pin == self.pin
+        if route is None and self.doc["intake"]["question_sha256"]:
+            cue["registrations"] = desk.intake.examples(self.case)
         return {"record": canonical(self.doc).decode(), "pin": self.pin, "round": self.rounds, **cue,
                 "limit": MAX_ROUNDS, "attempts": self.attempts, "en": self.args.en,
-                "notes": notes.choices(self.doc),
+                "notes": notes.choices(self.doc) if route else [],
                 "engine": desk.engine(self.agent), "commands": self.commands(),
                 "replayed": {"steps": self.replayed_steps, "calls": self.replayed_calls},
                 "rows": [{"turn": r["turn"], "ref": r["request"][-6:]} for r in self.case.rows],
-                "target": self.case.row(route["turn"])["request"][-6:], **self.archive_status()}
+                "target": route and self.case.row(route["turn"])["request"][-6:], **self.archive_status()}
 
     def check(self):
         self.guard()
@@ -183,6 +190,26 @@ class Board:
                 break
         return self.snapshot()
 
+    def registration(self, data):
+        starting = data["op"] == "intake"
+        if starting:
+            if self.rounds >= MAX_ROUNDS or set(data) != {"op", "expect", "note"}:
+                raise server.Rejected("INTAKE")
+        elif self.doc["route"] or set(data) != {"op", "expect", "question_sha256", "kind", "originals"}:
+            raise server.Rejected("REGISTRATION_CLOSED")
+        self.check()
+        try:
+            if starting:
+                entry = desk.intake.start(self.case, data["note"])
+            else:
+                reply = {k: data[k] for k in ("question_sha256", "kind", "originals")}
+                entry = desk.intake.extend(self.case, self.doc["intake"], reply)
+        except ValueError as exc:
+            raise server.Rejected("REGISTRATION") from exc
+        doc = desk.register(self.case, entry, self.agent)
+        self.check()
+        return self.publish(doc, new=starting)
+
     def command(self, data):
         def accept(ok, code="BAD_INPUT"):
             if not ok:
@@ -194,8 +221,11 @@ class Board:
             self.check()
             return self.snapshot()
         op = data.get("op")
-        accept(op in ("begin", "deliver", "stop", "handoff", "collect", "clues", "answer", "reuse"))
+        accept(op in ("begin", "deliver", "stop", "handoff", "collect", "clues", "answer", "reuse",
+                      "intake", "register"))
         accept(data.get("expect") == self.action_pin(), "STALE_RECORD")
+        if op in ("intake", "register"):
+            return self.registration(data)
         if op == "collect":
             accept(set(data) == {"op", "expect"} and self.archive is not None)
             accept(self.doc["waiting"] and not self.collections, "COLLECTION_CLOSED")
@@ -268,8 +298,12 @@ def emit(data, args):
         ready = data["status"] == "DESK_PREPARED"
         if ready:
             turn = data["turn"]
-            print((f"Request {turn} is waiting for the operator's event file. No desk is running." if args.en
-                   else f"第 {turn} 笔等维护者交事件文件。还没查账，本次没有启动网页服务。"))
+            if turn is None:
+                print("Waiting for an initiator register entry. No request selected. No server is running." if args.en
+                      else "等发起人提供登记。还没有选单或查账，本次没有启动网页服务。")
+            else:
+                print((f"Request {turn} is waiting for the operator's event file. No desk is running." if args.en
+                       else f"第 {turn} 笔等维护者交事件文件。还没查账，本次没有启动网页服务。"))
             print(("New synthetic requests " if args.en else "本次新建合成退款 ") + str(data["new_refund_attempts"]))
         print("Full synthetic comparison and selected record. Share only with a trusted reviewer."
               if args.en else "含整场合成原件与选中的进度，只交给可信的复核人。")
@@ -376,6 +410,7 @@ def review(args, progress, checkpoints):
         result["handoff_sha256"] = args.pin
     if args.claim or args.note:
         progress["stage"] = "claim"
+        need(checked["route"], "REGISTRATION_REQUIRED")
         item = notes.check(checked, args.claim, args.note)
         if args.case:
             unchanged()
@@ -390,7 +425,7 @@ def review(args, progress, checkpoints):
         recovery.show_record(checked, digest(checked), args.en, not args.case)
         if "note" in result:
             notes.show(result["note"], args.en)
-        else:
+        elif checked["route"]:
             print("Check a specific statement with --claim posted, settled or retry."
                   if args.en else "在核对命令末尾加 --claim posted、settled 或 retry，分别核对入账、到账或重发权限。")
     return 2 if result["review"] or result.get("claim_supported") is False else 0
@@ -400,19 +435,23 @@ def save_opening(board, opening, progress):
     """Only the audited first question can be sent, with no replies from the holder yet."""
     progress["stage"] = "opening"
     checked = desk.verify(board.case, opening)
-    need(not checked["deliveries"] and checked["result"] is None and checked["waiting"]
-         and checked["waiting"]["to"] == "operator" and len(checked["steps"]) == 1
-         and checked["route"]["engines"] == [desk.engine(board.agent)], "NOT_FIRST_QUESTION")
+    if checked["route"] is None:
+        need(not checked["intake"]["history"] and not checked["steps"], "NOT_FIRST_QUESTION")
+    else:
+        need(not checked["deliveries"] and checked["result"] is None and checked["waiting"]
+             and checked["waiting"]["to"] == "operator" and len(checked["steps"]) == 1
+             and checked["route"]["engines"] == [desk.engine(board.agent)], "NOT_FIRST_QUESTION")
     board.publish(checked, new=True)
     progress["stage"] = "save"
     sent = handoff.send(board.pair, checked, board.folder / "opening.json", board.check, board.checkpoints,
                         replay=progress)
     if board.args.en:
         sent["commands"] = {name: cmd + " --en" for name, cmd in sent["commands"].items()}
-    emit({**sent, "status": "DESK_PREPARED", "case": str(board.pair[0]), "turn": checked["route"]["turn"],
-          "engine": desk.engine(board.agent), "first_question_sdk_calls": len(checked["dispatches"][0]),
-          "new_refund_attempts": board.attempts, "refund_retries": 0, "finished": False, "waiting_for": "operator"},
-         board.args)
+    route = checked["route"]
+    emit({**sent, "status": "DESK_PREPARED", "case": str(board.pair[0]), "turn": route and route["turn"],
+          "engine": desk.engine(board.agent), "first_question_sdk_calls": desk.recorded_calls(checked),
+          "new_refund_attempts": board.attempts, "refund_retries": 0, "finished": False,
+          "waiting_for": "operator" if route else "registration"}, board.args)
     return 0
 
 
@@ -422,6 +461,7 @@ def execute(args, progress, checkpoints):
         return review(args, progress, checkpoints)
     resume, sdk = args.resume, args.sdk_python
     need(not resume or args.case, "RESUME_NEEDS_CASE")
+    need(not args.intake or not (args.handoff or resume), "INTAKE_WITH_RESUME")
     need(not args.archive or not args.new, "ARCHIVE_NEEDS_CASE")
     deposit = archive.Archive.existing(*args.archive) if args.archive else None
     if sdk:
@@ -482,7 +522,13 @@ def execute(args, progress, checkpoints):
         board = Board(case, guard, folder, pair, agent, args, attempts, checkpoints, deposit=deposit)
         if resume:
             checked_record()
-        opening = replayed if resume else desk.begin(case, turn, "ticket", agent)
+        if resume:
+            opening = replayed
+        elif args.intake:
+            entry = desk.intake.start(case, desk.intake.example(case, args.en))
+            opening = desk.register(case, entry)
+        else:
+            opening = desk.begin(case, turn, "ticket", agent)
         if preparing:
             guard()
         else:

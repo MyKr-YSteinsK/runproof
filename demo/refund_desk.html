@@ -30,10 +30,13 @@
         <h1 id="heading"></h1>
         <p id="resumed" hidden></p>
       </div>
-      <div class="actions"><button id="repeat"></button><button id="switch" class="primary"></button></div>
+      <div class="actions">
+        <button id="fromNote"></button><button id="repeat"></button><button id="switch" class="primary"></button>
+      </div>
     </div>
     <div class="workspace">
-      <aside>
+      <aside id="intakeCard" hidden></aside>
+      <aside id="caseCard">
         <div class="receipt">
           <div class="ticketTop"><strong id="serial"></strong><span id="timeout" class="status warn"></span></div>
           <div class="amount"><span>¥</span>25.00</div>
@@ -47,6 +50,7 @@
         </section>
       </aside>
       <article tabindex="-1" id="focus">
+        <div id="intake" aria-live="polite" hidden></div>
         <div id="stage" aria-live="polite"></div>
         <div id="clueBox" hidden></div>
         <div id="handover">
@@ -107,6 +111,19 @@
     <footer id="boundary"></footer>
   </main>
 </div>
+<dialog id="writer" aria-labelledby="writerTitle">
+  <form id="noteForm" autocomplete="off">
+    <h2 id="writerTitle"></h2>
+    <p id="writerHint"></p>
+    <label id="writerLabel" for="message"></label>
+    <textarea id="message" rows="4" required maxlength="240" aria-describedby="writerHint"></textarea>
+    <p id="writerScope" class="small"></p>
+    <div class="actions">
+      <button id="discard" type="button"></button>
+      <button id="askForRegister" type="submit" class="primary"></button>
+    </div>
+  </form>
+</dialog>
 <dialog id="picker" aria-labelledby="title">
   <form id="form">
     <h2 id="title"></h2>

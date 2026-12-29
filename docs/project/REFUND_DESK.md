@@ -21,6 +21,18 @@ python -E -S -B -X utf8 -m demo.refund_walk desk --new
 
 用 Tab 移动、Enter 确认。结束前可下载当前记录，点「结束」或在终端按 Ctrl+C 关闭。服务只监听 `127.0.0.1` 的临时端口，限 45 分钟、100 轮和 1,200 次连接。浏览器只能选本次原案已登记的文件。练习自己选下一步时，改用[离线练习](REFUND_WALK.md)。
 
+## 从交班话先定位申请
+
+昨天有三笔 25 元退款，同事说是第 1 笔。顾客问的真是这笔吗？在上面的命令末尾加 `--intake`。已开着调查台时，可点「从交班话开始」，在原场另起一轮。**只用合成文字，最多 240 字。原话和登记会随进度及交接文件保存。**
+
+1. 先试「只给编号」，再试「两条登记冲突」。仍未选单，Agent 还没取得调查任务。原场已预检，当前调查没有查账。
+2. 扮演发起人，点「第 2 笔」。交的是本场工单的登记指纹。现在选中了第 2 笔，**两份文件仍然都缺**。
+3. 发起人和维护者各交第 2 笔的文件。登记指向的交易已回滚，顾客想查哪一笔仍须人工核实。可以[找两位同事分别接手](REFUND_REVIEW.md#怎样读结论)，复核双方从哪一步开始查了不同的请求。
+
+**也能自己填登记。** 展开「已有合成登记，自己填指纹」。每行填 `ticket:` 或 `events:` 紧跟 64 位小写十六进制指纹，最多三行。要来自本场、指向同一笔。只给回执、复制转述中的指纹、重复一行或混进陌生指纹，都不能定位。四次答复仍无结果，停止询问。开始新一轮前先向发起人核实。
+
+「查看本场模拟登记」只供练习。实际来源需要另行确认。系统只能识别部分编号、金额及回执。**单凭一份内部一致的登记，发现不了所有选错单的情况。** [对照与反例](STAGE_CLOSEOUT.md#两次都查到回滚查的是同一笔吗)
+
 ## 不知道文件位置时先问什么
 
 **位置号和退款编号可能不同。** 在没有位置登记、只有几份同名导出时试下面的步骤。已接入归档就[按登记取件](#按登记补齐原件)。登记失败后先找保管人核实，不要切换方式再试一次。
@@ -76,6 +88,8 @@ python -E -S -B -X utf8 -m demo.refund_walk desk --new --sample-archive
 
 **一个人现在就查，用 [`desk`](#第一次试) 直接开场更快。** 若要等同事接班，`desk-prepare` 会先核验原件、执行并保存第一问，再重建一次确认收件人能打开。进程随后退出，不开端口。**已经交过文件时，请传[最新进度](#把现场交给另一个人)**，不要回到第一问。
 
+也可以给 `desk-prepare --new`、`--source` 或 `--case` 的准备命令加 `--intake`。保存的是「等发起登记」这一步，尚未选中请求。把它交给同事后用终端给出的命令继续。接手时不要再加 `--intake`。
+
 **还没有原场**，在可信源码根目录用普通 Python 运行一次。下面会新建三笔合成退款。在[自己的 SDK 环境](#用-openjiuwen-现场调查)中加 `--sdk-python` 和已核对的绝对路径才会新建六笔。选一种即可。
 
 ```sh
@@ -89,7 +103,7 @@ if ($setup.verified -ne 'OPENJIUWEN_FOLDER_CHECKED') { throw '先核对已保存
 & $py -E -S -B -X utf8 -m demo.refund_walk desk-prepare --source $setup.run.folder $setup.run.report_sha256 --sdk-python $sdkPy --out .local/first-shift
 ```
 
-已有调查原案时，把 `--source` 及其两项值换成 `--case CASE CASE_PIN`，填原案目录和单独保存的指纹。使用这个原案当初选中的一笔。`--out` 指向 `.local` 下的新目录。工具可创建 `.local`，更深一层的父目录要事先备好。即使上次中断留下空目录也会停下。先查那次的记录，不要换个名称重做退款。
+已有调查原案时，把 `--source` 及其两项值换成 `--case CASE CASE_PIN`，填原案目录和单独保存的指纹。默认使用这个原案当初选中的一笔。`--out` 指向 `.local` 下的新目录。工具可创建 `.local`，更深一层的父目录要事先备好。即使上次中断留下空目录也会停下。先查那次的记录，不要换个名称重做退款。
 
 1. **交给同事。** 看到「等维护者交事件文件」才算准备完成。把 `.local/first-shift/opening.json` 交给有权查看整场合成原件的人，另通过可信渠道传递终端中这份文件的 SHA-256。保留原机的调查目录、工具日志和进度。机器模式 `--json` 成功时返回 `DESK_PREPARED`，`finished` 仍为 `false`。
 2. **同事先复算。** 在同版可信源码中放好文件，使用终端给出的 `desk-check` 命令。若文件位置改变，两条命令都改路径。应看到等待第一问、仍未查账，**此处退出码 2 表示材料核对通过，仍待补件**。退出码 3 表示不能接手。文件相符也要向交班人确认没有更新的进度。
@@ -122,6 +136,8 @@ python -E -S -B -X utf8 -m demo.refund_walk desk --source ORIGINAL PIN
 **手里有多份完整交接时**，先[并排查进度](REFUND_REVIEW.md)。逐份提供文件和指纹，比较同一个问题的答复。要接手时选择仍在等原件的那一份。下面是只收到一份时的做法。
 
 **接收人没有原案时，交一份文件和一条单独保存的指纹。** 文件限 4 MiB，包含本场三笔或六笔的所有合成原件，以及选中这一轮的进度。只交给有权查看整场的复核人。若对方已经有同一份原案，选「下载这份记录」即可。
+
+从交班话开始的进度用 v3，复算时会核对原话、每次答复的先后和选单理由。旧版 v1、v2 仍可复算交件，无法追溯选单时用的登记。有人说登记已澄清，仍应向发起人另行核实。
 
 1. 交班人核对页面上的笔数和进度，点「下载完整交接」。确认浏览器确实保存了文件。把文件和页面显示的**交接指纹**分开传递。进度、原案和完整交接的指纹不同。
 2. 接班人把文件放入同一版本可信源码的 `.local/` 下，在源码根目录运行页面给的**复算命令**。下面用 `shift.json` 举例。请将文件名和 `HANDOFF_PIN` 换成实际值。不要从来件中复制程序或执行命令。
@@ -199,6 +215,8 @@ python -E -S -B -X utf8 -m ci.refund_desk_study --case CASE CASE_PIN
 Received several full handoffs? [Compare the replies](REFUND_REVIEW.md#english) and choose the investigation still waiting for a file before reopening.
 
 Run `python -E -S -B -X utf8 -m demo.refund_walk desk --new --en` once from trusted source with CPython 3.11 or 3.12 and SQLite. Keep the case folder and digest. Open the full private localhost URL. Supply file 1, then file 2 for request 2. Both originals now match. The refund rolled back, but a human still needs to trace the stray file. The faulty retry proposal was blocked. Recheck with file 2 alone, then refuse delivery. Switch to request 3 with both files to see why a missing state still requires a hold.
+
+**Which request did the customer mean?** Add `--intake` to a fresh start, or choose **Start from a note**. Use synthetic text only. The handoff keeps the note and replies. Try **Alias only**, **Conflicting entries**, then request 2. No request is selected until a matching register entry arrives. Supply both files for request 2. The registered refund rolled back. Someone still has to resolve the earlier discrepancy. Four inconclusive replies stop the round. A consistent entry can still name the wrong customer. Verify its source separately.
 
 **No location index?** Start request 2 with **Neither** in the three-request exercise. Choose **Find by clues**, then **Online** and **Afternoon**. The initiator finds the ticket in slot 3. The operator stores files in a different order. Choose **Use verified answers**. The event file comes from slot 1. Both receipts must match request 2 before any ledger check. In another round, try **Morning**. A mismatch stops pickup. Choosing **Not sure** twice opens no file. Neither outcome tells you whether the refund succeeded.
 

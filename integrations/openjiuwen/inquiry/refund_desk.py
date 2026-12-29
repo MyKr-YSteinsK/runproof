@@ -6,11 +6,11 @@ from uuid import uuid4
 
 from community.openjiuwen import evidence
 from .. import answer_trial
-from . import desk_agent, desk_clues as clues, refund_consult as consult, refund_sheet as sheet
+from . import desk_agent, desk_clues as clues, desk_intake as intake, refund_consult as consult, refund_sheet as sheet
 from .sources import canonical, digest, fields, need
 
 VERSION = "runproof-refund-desk/v1"
-VERSIONS = (VERSION, clues.VERSION)
+VERSIONS = (VERSION, clues.VERSION, intake.VERSION)
 STARTS = ("ticket", "events", "none", "both", "other")
 LIMIT = 64 * 1024
 CONTROLS = ("receipts-first", "example-empty-retry")
@@ -78,7 +78,7 @@ def alternate(problem, nonce, observed, rule):
             "reads": list(run.inquiry.seen), "result": run.outcome}
 
 
-def replay(case, route, *, channel=None, previous=None, supplied=None):
+def replay(case, route, *, channel=None, previous=None, supplied=None, entry=None):
     """Reconstruct earlier decisions offline. Only the last, newly requested burst may use the SDK."""
     if supplied is not None:
         need(previous and previous["waiting"] and type(supplied) is bytes and
@@ -90,7 +90,14 @@ def replay(case, route, *, channel=None, previous=None, supplied=None):
     # The fixed consultation binds *its own* complete queue. Here a fresh session binds the opening
     # only. Each later public question commits to the preceding reply and the evidence seen so far.
     opening = {k: route[k] for k in ("nonce", "turn", "start")}
-    session = digest([VERSION, case.pin, opening])[:32]
+    version = VERSION
+    if entry is not None:
+        selected = entry["selected"]
+        need(selected and selected["turn"] == route["turn"] and route["start"] == "none"
+             and route["nonce"] == entry["nonce"], "REGISTRATION_BINDING")
+        version = intake.VERSION
+        opening["intake_sha256"] = digest(entry)
+    session = digest([version, case.pin, opening])[:32]
     steps, deliveries, dispatches = [], [], []
 
     def current():
@@ -137,7 +144,7 @@ def replay(case, route, *, channel=None, previous=None, supplied=None):
     if ref.outcome:
         controls = [alternate(problem, route["nonce"], ref, rule) for rule in CONTROLS]
         original = case.row(route["turn"])
-    doc = {"schema": VERSION, "case_sha256": case.pin, "route": route,
+    doc = {"schema": version, "case_sha256": case.pin, "route": route,
            "steps": steps, "dispatches": dispatches, "deliveries": deliveries, "waiting": waiting,
            "expected": ref.current.result["expected"], "observed": ref.record()["observed"],
            "missing": ref.current.result["missing"],
@@ -145,6 +152,8 @@ def replay(case, route, *, channel=None, previous=None, supplied=None):
            "result": ref.outcome, "controls": controls, "original": original,
            "synthetic": True, "writes_authorized": False, "issuer_verified": False,
            "refund_attempts": 0, "provider_requests": 0}
+    if entry is not None:
+        doc["intake"] = entry
     need(len(canonical(doc)) <= LIMIT, "DESK_SIZE")
     return doc
 
@@ -158,10 +167,26 @@ def begin(case, turn, start, channel=None):
     return replay(case, route, channel=channel)
 
 
+def register(case, entry, channel=None):
+    """No placeholder request, file contact, read or Agent run before the subject is known."""
+    entry = intake.verify(case, entry)
+    if selected := entry["selected"]:
+        route = {"nonce": entry["nonce"], "turn": selected["turn"], "start": "none",
+                 "answers": [], "engines": [engine(channel)]}
+        return replay(case, route, channel=channel, entry=entry)
+    return {"schema": intake.VERSION, "case_sha256": case.pin, "intake": entry, "route": None,
+            "steps": [], "dispatches": [], "deliveries": [], "waiting": None, "result": None,
+            "controls": [], "original": None, "missing": [], "excluded": [],
+            "observed": {"bytes": 0, "files": 0, "reads": [], "requests": 0, "unrelated": 0},
+            "synthetic": True, "writes_authorized": False, "issuer_verified": False,
+            "refund_attempts": 0, "provider_requests": 0}
+
+
 def with_clues(doc, entries):
     """Keep v1 unchanged for direct deliveries, including the original session and agent prompts."""
     base = {k: v for k, v in doc.items() if k != "clues"}
-    saved = {**base, "schema": clues.VERSION, "clues": entries} if entries else {**base, "schema": VERSION}
+    version = intake.VERSION if "intake" in base else clues.VERSION if entries else VERSION
+    saved = {**base, "schema": version, **({"clues": entries} if entries else {})}
     need(len(canonical(saved)) <= LIMIT, "DESK_SIZE")
     return saved
 
@@ -176,7 +201,7 @@ def deliver(case, prior, item, channel=None, *, supplied=None):
     route = prior["route"]
     answer = {"to": prior["waiting"]["to"], "item": item}
     updated = {**route, "answers": [*route["answers"], answer], "engines": [*route["engines"], engine(channel)]}
-    current = replay(case, updated, channel=channel, previous=prior, supplied=supplied)
+    current = replay(case, updated, channel=channel, previous=prior, supplied=supplied, entry=prior.get("intake"))
     return with_clues(current, prior.get("clues", []))
 
 
@@ -209,7 +234,7 @@ def check_clues(case, doc, entries):
         at = item["after"]
         need(type(at) is int and 0 <= at <= count and (not checked or at > checked[-1]["after"]), "CLUE_ORDER")
         prefix = {**route, "answers": route["answers"][:at], "engines": route["engines"][:at+1]}
-        before = with_clues(doc if at == count else replay(case, prefix), checked)
+        before = with_clues(doc if at == count else replay(case, prefix, entry=doc.get("intake")), checked)
         answers = [] if item["reuse"] else item["public"]["answers"]
         entry, raw = clues.exchange(case, before, answers, item["engines"], item["reuse"])
         need(canonical(item) == canonical(entry), "CLUE_MISMATCH")
@@ -224,8 +249,12 @@ def check_clues(case, doc, entries):
 
 def verify(case, saved):
     need(type(saved) is dict and saved["schema"] in VERSIONS and saved["case_sha256"] == case.pin, "DESK_CASE")
-    expected = replay(case, saved["route"])
-    if saved["schema"] == clues.VERSION:
-        expected = check_clues(case, expected, saved["clues"])
+    entry = intake.verify(case, saved["intake"]) if saved["schema"] == intake.VERSION else None
+    if entry and not entry["selected"]:
+        expected = register(case, entry)
+    else:
+        expected = replay(case, saved["route"], entry=entry)
+        if saved["schema"] == clues.VERSION or entry and "clues" in saved:
+            expected = check_clues(case, expected, saved["clues"])
     need(canonical(expected) == canonical(saved), "DESK_MISMATCH")
     return expected

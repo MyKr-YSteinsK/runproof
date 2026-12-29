@@ -59,6 +59,70 @@ export async function checkRefundDesk(t, context) {
   await visit(ready.url);
   assert.equal(await at(null), ready.record_sha256);
   assert.match(await text("stage"), /第 3 笔/);
+  if (context.intake) {
+    await click("#fromNote", "从交班话开始");
+    await evaluate("document.querySelector('#message').value = '同事提供 R-AAAAAAAA。昨天 25 元退款是否已到账？<img> '");
+    const initial = await move("#askForRegister");
+    assert.match(await text("intakeCard"), /同金额有 3 笔/);
+    assert.equal(await evaluate("document.querySelector('#intakeCard img')"), null);
+    assert.equal(await evaluate("document.querySelectorAll('[data-item],#claims input').length"), 0);
+    assert.equal(await text("serial"), "");
+    const [raw, question] = await save("intake", initial, "round-002-0-intake-" + initial.slice(0, 16));
+    const check = (code, file, pin) => runRelay(code, ...fixture, "desk-check", file, pin);
+    assert.equal(question.route, null);
+    const before = check(2, raw, initial);
+    assert.equal(before.turn, null);
+    assert.deepEqual(before.steps, []);
+    await move("#echo");
+    assert.match(await text("intake"), /不能选单/);
+    const conflict = await move("#conflict");
+    assert.match(await text("intake"), /登记指向不同申请/);
+    await evaluate(`(() => {
+      const send = window.fetch;
+      window.registerOps = [];
+      window.fetch = async (url, options) => {
+        const op = JSON.parse(options.body).op;
+        window.registerOps.push(op);
+        const response = await send(url, options);
+        if (op === "register" && response.ok) {
+          await response.arrayBuffer();
+          throw Error("DROP_REGISTRATION_REPLY");
+        }
+        return response;
+      };
+      return true;
+    })()`);
+    await click("#supply-2", await label("#supply-2"));
+    await until("no second registration", () => evaluate("!document.getElementById('lost').hidden"));
+    await click("#readback", "只读核对进度");
+    const located = await at(conflict);
+    assert.deepEqual(await evaluate("window.registerOps"), ["register", "sync"]);
+    assert.match(await text("intake"), /第 2 笔.*转述的申请号不同/);
+    assert.equal(await text("total"), "0 / 2");
+    const [request] = await save(2, located, "round-002-0-intake-" + located.slice(0, 16));
+    const mid = check(2, request, located);
+    assert.deepEqual(mid.steps, ["ask_initiator"]);
+    assert.deepEqual(mid.observed.reads, []);
+    assert.equal(mid.intake.questions, 3);
+    await move('[data-item="2"]');
+    const done = await move('[data-item="2"]');
+    const [record] = await save(2, done, "round-002-2-intake-" + done.slice(0, 16));
+    const final = check(2, record, done);
+    assert.equal(final.result.decision, "rolled_back");
+    assert.equal(final.result.review, false);
+    assert.equal(final.review, true);
+    assert.match(await text("answer"), /人工核对登记/);
+    await page("Emulation.setDeviceMetricsOverride", { width: 320, height: 810, deviceScaleFactor: 1, mobile: false });
+    await click("#lang", "English");
+    assert.match(await text("intake"), /Check which request/);
+    assert.ok(await evaluate("document.documentElement.scrollWidth <= innerWidth"));
+    await click("#stop", "End");
+    assert.equal(await exit, 0, errors);
+    assert.equal(JSON.parse(replies[1]).refund_retries, 0);
+    assert.equal(events.filter(e => e.method === "ExternalRequest").length, 0);
+    console.log("RPF-654 registration · two conflicting references, one lost response, no premature file or ledger read");
+    return;
+  }
   if (context.clues) {
     await click("#switch", "换一笔或换材料");
     await evaluate("document.getElementById('turn').value = '2'; document.getElementById('start').value = 'none'");

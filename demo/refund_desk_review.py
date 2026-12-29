@@ -56,7 +56,7 @@ def verify(entries, progress, *, schema=review.SCHEMA):
             for i in positions:
                 progress.update(stage="replay", slot=i + 1)
                 doc = desk.verify(case, packets[i]["record"])
-                request = case.row(doc["route"]["turn"])["request"]
+                request = doc["route"] and case.row(doc["route"]["turn"])["request"]
                 checked[i] = review.Checked(entries[i][1], request, doc)
             guard()
     unchanged(entries, progress)

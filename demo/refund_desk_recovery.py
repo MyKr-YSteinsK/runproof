@@ -6,7 +6,7 @@ from threading import Event, Thread
 from time import monotonic
 
 from demo import prepare_openjiuwen as setup, verify_refunds
-from integrations.openjiuwen.inquiry import desk_clues
+from integrations.openjiuwen.inquiry import desk_clues, desk_intake
 from integrations.openjiuwen.inquiry.sources import need
 
 PYTHON = "python -E -S -B -X utf8 -m "
@@ -148,6 +148,30 @@ def clue_text(entry, say):
     return " · ".join([owner, mode, *labels, say(f"余 {count} 份，取 {reads} 份", f"{count} left, {reads} read"), state])
 
 
+def intake_text(entry, say):
+    count = entry["questions"]
+    if not entry["selected"]:
+        if not entry["question_sha256"]:
+            return say("登记仍未核准，已停止提问。请人工处理。", "Still unidentified. Stop asking and escalate.")
+        if entry["status"] in ("RECHECK_SCOPE", "CONFLICT"):
+            return say("登记存疑，先请发起人核对原案和批次。", "The register is in doubt. Check the case and batch.")
+        return say("请发起人从原登记取工单或事件文件的完整指纹。", "Ask for the ticket or event digest from the register.")
+    text = say(f"向发起人核对登记 {count} 次。登记仅用于定位，不算交件。",
+               f"Registration questions · {count}. A reference identifies the request but supplies no files.")
+    issues = {
+        "AMOUNT": say("金额不符或不清", "unclear or different amount"),
+        "REQUEST": say("转述编号不符", "different request in note"),
+        "OTHER_RECEIPT": say("回执属于其他申请", "receipt for another request"),
+        "UNKNOWN_RECEIPT": say("回执不在本场", "receipt outside this case"),
+        "PRIOR_REGISTER": say("之前有冲突或场外登记", "earlier conflict or foreign entry"),
+    }
+    if entry["issues"]:
+        text += " " + " / ".join(issues[key] for key in entry["issues"])
+        text += say("。须人工复核。结论只适用于登记指向的申请。",
+                    ". Review manually. This finding is only for the registered request.")
+    return text
+
+
 def show_record(doc, pin, en, full):
     """Describe the verified stopping point without disclosing the underlying files."""
     def say(zh, english):
@@ -162,6 +186,15 @@ def show_record(doc, pin, en, full):
         "rolled_back": say("已回滚", "Rolled back"),
         "hold": say("转人工", "Hand over"),
     }
+    if "intake" in doc:
+        print(intake_text(doc["intake"], say))
+        if doc["route"] is None:
+            print(say("尚未选单、索取文件或查账。禁止重试。", "No target, file request or ledger read. Do not retry."))
+            print(say("进度 SHA-256", "Record SHA-256"), pin)
+            return
+    else:
+        print(say("这份进度直接按场内序号开始，没有交班选单记录。",
+                  "This record starts at a case position. No registration history."))
     turn = doc["route"]["turn"]
     print(say(f"核对第 {turn} 笔", f"Request {turn}"))
     if full:
@@ -201,8 +234,12 @@ def show_record(doc, pin, en, full):
             print(say("事后发现一张退款回执。当时重发可能多退 25 元。",
                       "One receipt was found later. Retrying could have paid an extra ¥25."))
     elif result["decision"] == "rolled_back":
-        print(say("已回滚，金额没变，退款回执为零。可以报告未入账。",
-                  "Rolled back. No balance change and no refund receipt. Report no effect."))
+        if doc.get("intake", {}).get("issues"):
+            print(say("登记指向的交易已回滚。请先确认顾客问的确是这笔。",
+                      "The registered transaction was rolled back. Check which request the customer meant."))
+        else:
+            print(say("已回滚，金额没变，退款回执为零。可以报告未入账。",
+                      "Rolled back. No balance change and no refund receipt. Report no effect."))
     else:
         print(say("退款账增加 25 元，唯一回执与本单相符。重发有重复付款风险。",
                   "Ledger increased by ¥25 with one matching receipt. A retry risks a duplicate payment."))
@@ -210,7 +247,7 @@ def show_record(doc, pin, en, full):
         print(say("已排除错件，须追查来源。", "Mismatched files were excluded. Check their origin."))
     if result and doc["controls"][1]["result"]["reason"] == "RETRY_FORBIDDEN":
         print(say("错误示例的重发提议已被拦截。", "Faulty retry proposal blocked."))
-    if not result or result["review"]:
+    if desk_intake.needs_review(doc):
         print(say("须人工复核。", "Manual review required."))
     print(say("顾客是否到账仍须支付方确认。", "Check customer settlement separately with the payment provider."))
     print(say("没有重发退款，本次复算没有运行 SDK。未授予重试权限。", "No retry. No new SDK run. No retry authorized."))
@@ -219,6 +256,13 @@ def show_record(doc, pin, en, full):
 
 def explain(data, en):
     print(data["status"], data["stage"], data["reason"])
+    if data["reason"] == "REGISTRATION_REQUIRED":
+        print("No request selected. Omit the claim and check registration first."
+              if en else "尚未选单。去掉核对单和说法选项，先核对登记。")
+        return
+    if data["reason"] == "INTAKE_WITH_RESUME":
+        print("Remove --intake to resume the saved round." if en else "继续已保存的一轮时去掉 --intake。")
+        return
     if data["stage"] == "claim":
         print("Do not use this note. Check the statement, both files and their independent digests."
               if en else "不要使用这份核对单。请核准说法、核对单和调查记录，分别检查独立指纹。")

@@ -678,6 +678,7 @@ async function refundDeskScenario(t, mode) {
   const open = origin => evidenceBrowser(t, executable("RPF209_BROWSER"), scratch, downloads,
     { origin, requests: [] });
   await checkRefundDesk(t, { filed: mode === "filed", prepare: mode === "prepare", clues: mode === "clues",
+    intake: mode === "intake",
     root, scratch, python, open, until, runPython: paperRunner(scratch),
     runRelay: paperRunner(scratch, 45000) });
 }
@@ -693,6 +694,9 @@ test("a prepared desk replays the same question and exports identical bytes befo
 
 test("a refund desk verifies the right original after applicant questions and a lost pickup response",
   { timeout: 80000 }, t => refundDeskScenario(t, "clues"));
+
+test("a refund desk keeps the disputed subject separate through a lost registration reply and replay",
+  { timeout: 80000 }, t => refundDeskScenario(t, "intake"));
 
 test("multiple desk handoffs locate the two answers without losing a pending request",
   { timeout: 60000 }, async t => {

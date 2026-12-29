@@ -187,6 +187,41 @@ dialog .actions{justify-content:flex-end}
 #noteReceipt code{margin-block:.4rem;user-select:all}
 @media(max-width:36rem){#claims{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:23rem){#claims label{font-size:.82rem;padding:.44rem .36rem}}
+textarea{width:100%;resize:vertical;font:inherit;line-height:1.45;padding:.7rem;border:1px solid var(--line);border-radius:.55rem;background:var(--back);color:var(--ink)}
+#intakeCard{display:block}
+#intakeCard .receipt{display:block;border-radius:.95rem .95rem 0 0}
+#intakeCard .receipt strong{color:var(--lime);font-size:.9rem}
+blockquote{margin:.5rem 0 0;font-size:1.1rem;white-space:pre-wrap;overflow-wrap:anywhere}
+#intakeCard .inventory p{margin:.4rem 0;font-size:.94rem}
+#intake h2{margin:.6rem 0;font-size:clamp(1.23rem,1.9vw,1.6rem)}
+.registerHistory,.registerInput,.registerInput details{margin-top:.85rem}
+.registerHistory p,.registerInput label{display:block;margin:.5rem 0}
+.registerHistory code,.registerInput code{display:block;font-size:.86rem;margin:.25rem 0 .55rem;overflow-wrap:anywhere}
+.registerShelf,.sourceNotice{padding:1rem 1.1rem;border-radius:.7rem;background:var(--mint);color:var(--green)}
+.registerShelf{margin:1rem 0}
+.registerShelf p,.sourceNotice p{margin:.25rem 0}
+.sourceNotice{margin-bottom:1.2rem;border-inline-start:.27rem solid currentColor}
+.sourceNotice.disputed,.response{color:var(--amber);background:var(--gold)}
+.response{padding:.6rem .85rem;border-radius:.55rem}
+.registerGrid{display:grid;gap:.55rem;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:.75rem}
+.registerGrid button{padding:.6rem .45rem}
+.registerGrid span{display:block;font:normal .85rem/1.5 ui-monospace,Consolas,monospace;color:var(--muted)}
+#intake .alternatives button{flex:auto;font-size:.92rem;padding:.48rem .62rem}
+.registerInput textarea{font:normal .95rem/1.45 ui-monospace,Consolas,monospace}
+@media(max-width:48rem){
+ #intakeCard .receipt{padding:.8rem 1rem}
+ #intakeCard blockquote{font-size:1rem;margin-top:.2rem}
+ #intakeCard .inventory{padding:.7rem 1rem}
+ #intakeCard .inventory p{margin:.15rem 0}
+ .registerHistory{margin-top:.45rem}
+}
+@media(max-width:28rem){
+ .registerShelf{padding:.8rem}
+ .registerGrid{gap:.34rem}
+ .registerGrid button{font-size:.83rem;padding:.5rem .25rem}
+ .registerGrid span{font-size:.76rem}
+}
+@media(max-width:22rem){.registerGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(prefers-color-scheme:dark){
  :root{color-scheme:dark;--ink:#eaf3f0;--muted:#b7cbc4;--green:#8cdabb;--line:#3d5650;--bg:#112320;--back:#192f2c;--mint:#193f34;--amber:#ffd797;--gold:#503322;--red:#ffb8a7;--rose:#5a2823;--shadow:none}
  .logo{color:var(--green)}

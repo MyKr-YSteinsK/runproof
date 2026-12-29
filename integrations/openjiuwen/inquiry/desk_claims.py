@@ -1,6 +1,6 @@
 """What can a verified refund desk record support? No file access, lookup or authority."""
 
-from . import desk_clues
+from . import desk_clues, desk_intake
 from .sources import digest, need
 
 CLAIMS = ("posted", "rolled_back", "receipt", "settled", "not_settled", "retry")
@@ -62,6 +62,7 @@ def assess(claim, result, events):
 
 def evidence(doc):
     """Input is a host-generated record or the result of refund_desk.verify, never a received summary."""
+    need(doc["route"], "REGISTRATION_REQUIRED")
     events = list(trace(doc))
     result = doc["result"]
     if desk_clues.pending(doc):
@@ -80,6 +81,7 @@ def evidence(doc):
         "schema": SCHEMA, "case_sha256": doc["case_sha256"], "record_sha256": digest(doc),
         "turn": doc["route"]["turn"], "amount_fen": doc["steps"][0]["question"]["view"]["request"]["value"],
         "steps": events, "reason": reason, "missing": doc["missing"], "excluded": len(doc["excluded"]),
-        "after_close_refund_receipts": archived, "review": not result or result["review"],
+        "after_close_refund_receipts": archived, "review": desk_intake.needs_review(doc),
+        **({"intake": desk_intake.summary(doc)} if "intake" in doc else {}),
         "synthetic": True, "writes_authorized": False, "issuer_verified": False,
     }

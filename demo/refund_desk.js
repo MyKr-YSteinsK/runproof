@@ -1,4 +1,5 @@
 import { showClues } from "./clues.js";
+import { bindWriter, showIntake } from "./intake.js";
 const el = id => document.getElementById(id);
 const main = document.querySelector("main");
 const key = location.hash.slice(1);
@@ -17,6 +18,8 @@ const money = n => "¥" + (n / 100).toFixed(2);
 const request = n => t("第 " + n + " 笔", "Request " + n);
 const badge = (parent, title, cls = "") => add(parent, "span", title, "status " + cls);
 const latest = () => doc.steps.at(-1).question.view;
+const subject = () => doc.route?.turn ?? "intake";
+const disputed = () => !!doc.intake?.issues.length;
 const labels = () => ({
   ticket:t("原工单", "Ticket"), events:t("事件文件", "Event file"),
   ask_operator:t("向维护者要事件文件", "Ask the operator for the event file"),
@@ -151,7 +154,8 @@ function ask(stage) {
 }
 
 function result(stage) {
-  const {decision, review} = doc.result;
+  const {decision} = doc.result;
+  const review = doc.result.review || disputed();
   const l = labels(), complete = !doc.missing.length;
   badge(stage, review ? t("留给人工复核", "Manual review") : t("两项记录相符", "Evidence agrees"), review ? "warn" : "");
   if (!complete) {
@@ -166,8 +170,11 @@ function result(stage) {
       "A receipt was found after close. Retrying at the time could have paid an extra ¥25."));
   } else if (decision === "rolled_back") {
     add(stage, "h2", t("退款已回滚，金额没变", "Rolled back. Balance unchanged."));
-    add(stage, "p", t("交易明确回滚，账上变化为零，退款回执也为零。可以报告未入账，重发仍需另行授权。",
-      "The rollback, zero change and empty receipts agree. Report no effect. A new payment needs separate authorization."));
+    add(stage, "p", disputed() ?
+      t("登记对应的交易已回滚，账上变化为零，退款回执为零。先核清顾客问的是哪一笔。",
+        "The registered transaction rolled back with no ledger change and no receipts. Verify the customer’s request first.") :
+      t("交易明确回滚，账上变化为零，退款回执也为零。可以报告未入账，重发仍需另行授权。",
+        "The rollback, zero change and empty receipts agree. Report no effect. A new payment needs separate authorization."));
   } else {
     add(stage, "h2", t("退款账已增加 25 元", "The refund ledger increased by ¥25."));
     add(stage, "p", t("交易已提交，唯一回执与本单相符。顾客是否到账仍须另查。请勿重发，以免重复付款。",
@@ -229,7 +236,7 @@ function original() {
 }
 
 function trail() {
-  const l = labels(), seen = latest().observations;
+  const l = labels(), seen = doc.route && latest().observations;
   const actions = clear("actions");
   const prior = saved.replayed;
   const clueCalls = (doc.clues || []).reduce((sum, q) => sum + q.dispatches.flat().length, 0);
@@ -245,6 +252,8 @@ function trail() {
   text("activity", history + lead + (doc.steps.length - prior.steps) + units +
     t("openJiuwen 新调用工具 " + calls + " 次。", "New openJiuwen tool calls · " + calls + "."));
   let offset = 0;
+  if (doc.intake) add(el("activity"), "span", t(" 另计发起登记提问 " + doc.intake.questions + " 次。",
+    " Separate registration questions · " + doc.intake.questions + "."));
   doc.steps.forEach((step, i) => {
     const line = add(actions, "li");
     line.dataset.n = i + 1;
@@ -300,9 +309,12 @@ function trail() {
   add(commands, "p", t("核对下载件时，先把它复制到接收端源码下的 .local 目录，只替换上面命令里的记录路径。用原先单独保留的指纹。",
     "To check a download, copy it under .local in the receiving checkout. Replace the record path and keep the original digest."));
   if (pickupClosed()) {
-    add(commands, "p", t("本轮取件已结束。请人工复核，不再提交同一请求。", "Pickup is closed. Escalate without repeating the request."));
+    const message = doc.route ? t("本轮取件已结束。请人工复核，不再提交同一请求。", "Pickup is closed. Escalate without repeating the request.") :
+      t("本轮登记提问已结束。请交给负责人核对。", "Registration questions closed. Escalate to the owner.");
+    add(commands, "p", message);
   } else {
-    add(commands, "p", t("接着查同一笔。默认用本机规则，不重建业务。", "Reopen this request with the local policy. No new transactions."));
+    add(commands, "p", doc.route ? t("接着查同一笔。默认用本机规则，不重建业务。", "Reopen this request with the local policy. No new transactions.") :
+      t("接着核对登记。不会再次退款。", "Resume the registration check. No new refund."));
     add(commands, "pre", saved.commands.resume);
   }
   if (saved.archive) add(commands, "p", t("接手时默认手工交件。复用可信归档，须另加终端提供的 --archive 目录 指纹。",
@@ -334,6 +346,11 @@ const claimNames = {
 let claim, noteDownload;
 
 async function checkedNotes(data, record) {
+  if (record.route === null) {
+    if (record.schema !== "runproof-refund-desk/v3" || !record.intake || record.intake.selected ||
+        record.steps.length || record.waiting || record.result || data.notes.length || data.target !== null) throw Error("intake");
+    return {};
+  }
   const notes = {};
   for (const row of data.notes) {
     const bytes = await verifyBytes(row.note, row.sha256);
@@ -382,7 +399,8 @@ function answer() {
   badge(panel, words.label, tone);
   const supported = item.verdict === "SUPPORTED";
   add(panel, "strong", supported ?
-    t("可确认「" + words.claim + "」", "You can confirm “" + words.claim + "”") :
+    (disputed() ? t("仅对登记这笔成立「" + words.claim + "」", "For the registered request only · " + words.claim) :
+      t("可确认「" + words.claim + "」", "You can confirm “" + words.claim + "”")) :
     t("不能说「" + words.claim + "」", "Do not say “" + words.claim + "”"));
   add(panel, "p", words.basis);
   add(panel, "p", words.next);
@@ -419,7 +437,7 @@ function noteOption() {
 }
 
 el("saveNote").onclick = () => {
-  if (pending || unconfirmed || !saved) return;
+  if (pending || unconfirmed || !saved || !doc.route) return;
   const {bytes,pin} = saved.notes[claim];
   const name = "refund-claim-" + doc.route.turn + "-" + claim + "-" + pin.slice(0,12) + ".json";
   downloadFile(bytes, name);
@@ -458,15 +476,20 @@ function render(reset = false) {
   const current = saved.engine === "openjiuwen" ? "openJiuwen" : "Python";
   text("kicker", t("合成原案", "Synthetic case") + "  /  " +
     (count ? t("本轮用 ", "This round · ") : "") + current + t(" · 离线策略", " · Offline policy"));
-  text("heading", t("退款超时，还能再退一次吗？", "Refund timed out. Retry?"));
+  text("heading", doc.route ? t("退款超时，还能再退一次吗？", "Refund timed out. Retry?") :
+    t("交班说的，是哪笔退款？", "Which refund did they mean?"));
   const restored = saved.resumed_unchanged ?? (count > 0 && count === doc.steps.length);
   el("resumed").hidden = !restored;
   const history = t("接手时已复算 " + count + " 步。", "Rechecked " + count + " saved step" + (count === 1 ? ". " : "s. "));
-  const position = doc.waiting ? t("沿用上一次提问，未重复询问。", "Continuing the same request without asking again.") :
+  const position = !doc.route ? t("保留了登记核对进度。", "Registration history retained.") :
+    doc.waiting ? t("沿用上一次提问，未重复询问。", "Continuing the same request without asking again.") :
     t("这里是上一次的判断。", "This is the earlier decision.");
   text("resumed", restored ? history + position + t("本次未发起退款。", " No new refund.") : "");
-  text("repeat", t("同一笔重查", "Recheck case"));
-  text("switch", t("换一笔或换材料", "Change case or files"));
+  text("fromNote", t("从交班话开始", "Start from a note"));
+  el("repeat").hidden = !doc.route;
+  text("repeat", doc.intake ? t("重新核对原话", "Recheck note") : t("同一笔重查", "Recheck case"));
+  text("switch", doc.intake ? t("另按序号开一轮", "Start separately by number") : t("换一笔或换材料", "Change case or files"));
+  el("switch").classList.toggle("primary", !!doc.route);
   text("stop", t("结束", "End"));
   text("title", t("换一种开局", "Change the opening"));
   text("selectTurn", t("选择一笔 25 元退款", "Select a ¥25 refund"));
@@ -474,13 +497,18 @@ function render(reset = false) {
   text("switchInfo", t("上一轮已单独保存。接下来沿用同一组原案，不再退款。", "The previous record is saved. The same cases are reused without a new refund."));
   text("dismiss", t("取消", "Cancel"));
   text("begin", t("开始调查", "Investigate"));
-  inventory();
+  showIntake({doc, saved, stopped}, {t, el, add, clear, send, badge, request});
+  if (doc.route) inventory();
   const stage = clear("stage");
   el("handover").hidden = !doc.waiting || stopped;
-  el("comparison").hidden = !!doc.waiting;
+  el("comparison").hidden = !doc.result;
   el("archive").open = false;
   clear("choices"); clear("facts"); clear("alternates");
-  if (doc.waiting && stopped) {
+  if (!doc.route) {
+    // Clear the last subject on a switch, including a cached claim download.
+    noteDownload = null;
+    for (const id of ["serial","target","total","files","observed","answer","claims","basis","afterClose","limits","noteReceipt"]) clear(id);
+  } else if (doc.waiting && stopped) {
     badge(stage, t("上次核对的记录", "Last checked record"), "warn");
     add(stage, "h2", t("当时仍在等补件", "Waiting for evidence at that point"));
     add(stage, "p", t("如需续查，先按终端的记录核对进度。", "Check the terminal record before resuming."));
@@ -489,7 +517,7 @@ function render(reset = false) {
   } else result(stage);
   showClues({doc, saved, stopped}, {t, el, add, clear, send, badge});
   archivePanel();
-  claimPanel(reset);
+  if (doc.route) claimPanel(reset);
   trail();
   text("boundary", t("本次启动新建 " + saved.attempts + " 笔合成退款。调查只查原案，不连支付系统，不调用云模型。当前第 " + saved.round + " 轮。",
     "New synthetic refunds on launch · " + saved.attempts + ". Read-only investigation. No payment service or cloud model. Round " + saved.round + "."));
@@ -500,11 +528,11 @@ function render(reset = false) {
 function toggle() {
   document.querySelectorAll("button,select").forEach(item => {
     const control = !["lang","download","readback"].includes(item.id);
-    const full = saved?.round >= saved?.limit && ["repeat","switch","begin"].includes(item.id);
+    const full = saved?.round >= saved?.limit && ["fromNote","askForRegister","repeat","switch","begin"].includes(item.id);
     item.disabled = pending || (unconfirmed && !["lang","readback"].includes(item.id)) || (control && (stopped || full));
   });
   document.querySelectorAll("#claims input").forEach(input => { input.disabled = pending || unconfirmed || stopped; });
-  el("claimPanel").hidden = pending || unconfirmed;
+  el("claimPanel").hidden = pending || unconfirmed || !doc?.route;
   el("busy").hidden = !pending;
   el("more").hidden = pending || unconfirmed;
   el("transfer").hidden = unconfirmed || (stopped && !exported);
@@ -553,7 +581,7 @@ async function saveHandoff(data) {
       packet.record_sha256 !== saved.pin || JSON.stringify(packet.record) !== JSON.stringify(doc)) {
     throw Error("handoff");
   }
-  const name = "refund-desk-" + doc.route.turn + "-" + data.sha256.slice(0,12) + ".json";
+  const name = "refund-desk-" + subject() + "-" + data.sha256.slice(0,12) + ".json";
   downloadFile(bytes, name);
   // Keep only a receipt in the tab. A second export must check the current record again.
   exported = {name, sha:data.sha256, size:bytes.length, record:saved.pin};
@@ -580,6 +608,7 @@ function copyable(parent, tag, value, title) {
 }
 
 function pickupClosed() {
+  if (doc.intake && !doc.route) return !doc.intake.question_sha256;
   const status = doc.clues?.at(-1)?.selection?.status;
   return status === "WRONG_FILE" || status === "SKIPPED";
 }
@@ -612,8 +641,10 @@ function handoffPanel() {
   add(receipt, "p", t("退出码 2 表示文件核对通过，仍需补件或人工复核。退出码 3 表示核对失败，请停手。确认是这一笔后再接手。",
     "Exit 2 means the files checked out but work remains. Exit 3 means verification failed. Stop there. Confirm the request before reopening."));
   if (pickupClosed()) {
-    add(receipt, "p", t("本次取件已结束，请人工核准。这份文件可以复算，不能继续提交答复。",
-      "This pickup is closed. Escalate for review. You can verify this handoff, but no further answers are accepted."));
+    add(receipt, "p", doc.route ?
+      t("本次取件已结束，请人工核准。这份文件可以复算，不能继续提交答复。",
+        "This pickup is closed. Escalate for review. You can verify this handoff, but no further answers are accepted.") :
+      t("登记未核准，请人工复核。不能继续提交答复。", "Registration unresolved. Escalate without submitting more replies."));
   } else {
     copyable(receipt, "pre", prefix + "desk --handoff " + pair, t("复制接手命令", "Copy reopen command"));
   }
@@ -681,18 +712,22 @@ el("lang").onclick = () => {
   if (saved || unconfirmed) { render(); toggle(); }
 };
 el("readback").onclick = el("refresh").onclick = () => send({op:"sync"});
-el("repeat").onclick = () => send({op:"begin", turn:doc.route.turn, start:doc.route.start});
+bindWriter({t, el, send});
+el("repeat").onclick = () => doc.intake ? send({op:"intake", note:doc.intake.note}) :
+  send({op:"begin", turn:doc.route.turn, start:doc.route.start});
 el("switch").onclick = () => {
   const selection = clear("turn");
+  selection.required = !doc.route;
+  if (!doc.route) add(selection, "option", t("另选一笔", "Choose a request")).value = "";
   for (const item of saved.rows) add(selection, "option", request(item.turn) + " · …" + item.ref).value = item.turn;
-  selection.value = doc.route.turn;
+  selection.value = doc.route?.turn ?? "";
   const start = clear("start");
   for (const [id, name] of [
     ["ticket",t("只有原工单", "Ticket only")], ["events",t("只有事件文件", "Event file only")],
     ["none",t("两份都缺", "Neither")], ["both",t("两份都在", "Both")],
     ["other",t("原工单与另一笔的事件文件", "Ticket and another order’s events")],
   ]) add(start, "option", name).value = id;
-  start.value = doc.route.start;
+  start.value = doc.route?.start ?? "none";
   el("picker").showModal();
 };
 el("dismiss").onclick = () => el("picker").close();
@@ -706,6 +741,6 @@ el("stop").onclick = () => send({op:"stop"});
 el("bundle").onclick = () => send({op:"handoff"});
 el("download").onclick = () => {
   if (pending || unconfirmed || !saved) return;
-  downloadFile(saved.record, "refund-" + doc.route.turn + "-" + saved.pin.slice(0,12) + ".json");
+  downloadFile(saved.record, "refund-" + subject() + "-" + saved.pin.slice(0,12) + ".json");
 };
 send({op:"sync"});

@@ -96,6 +96,9 @@ def words(facts, claim, verdict, lang):
     next_step = NEXT[reason][lang]
     if facts["excluded"]:
         next_step += (" 另有错件，须追查来源。", " Also trace the mismatched file.")[lang]
+    if facts.get("intake", {}).get("issues"):
+        next_step = ("请先人工核对登记与交班话。结论只适用于登记指向的申请。",
+                     "Check the handoff and register manually. This finding is only for the registered request.")[lang] + " " + next_step
     boundary = ("到账须向支付方另查。本单据不授权重试。",
                 "Confirm settlement separately with the payment provider. This note never authorizes a retry.")
     return {"claim": QUESTIONS[claim][lang], "label": LABELS[verdict][lang], "basis": basis[lang],

@@ -20,6 +20,8 @@ Open the full URL printed in the terminal. The agent is investigating request 2.
 2. **Supply file 2.** The transaction rolled back. A human still needs to trace the stray file. See why a policy that checks only receipts proposed a retry and who stopped it.
 3. Choose **Recheck case** and decline this time. Or switch to request 3 with both originals. How far can the agent get when the files match but state is unavailable?
 
+**Unsure which refund to check?** Choose **Start from a note**, then **Conflicting entries**. No ledger read yet. Use the [initiator’s register](docs/project/REFUND_DESK.md#english) to identify request 2. You still need both originals.
+
 **Can't tell the files apart?** In a fresh round choose request 2 and **Neither**. Use **Find by clues**, **Online**, then **Afternoon**. The ticket is in slot 3. [Reuse the answers](docs/project/REFUND_DESK.md#english) and see why the operator needs slot 1 for that same refund.
 
 **Can I tell the customer they got their money?** Switch to request 1 with both originals. Select **Posted?**, then **Received?** The ledger shows an increase of ¥25. You still need a settlement record. [Check a statement and share its evidence](docs/project/REFUND_DESK.md#english).

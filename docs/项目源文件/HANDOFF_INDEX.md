@@ -2,6 +2,12 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 从交班话查到原申请
+
+[现场先问发起人](../project/REFUND_DESK.md#从交班话先定位申请) · [同样回滚却查了不同的请求](../project/STAGE_CLOSEOUT.md#两次都查到回滚查的是同一笔吗) · [RPF-654](https://github.com/MyKr-YSteinsK/runproof/issues/543)
+
+本机从 `.local/rpf-654/rev-1-20261229/` 下的 `README.md`、`menu.json` 与 `delivery.json` 开始。原案选择对照在 `.local/maintenance/2026-12-29-select-by-original/`。看 `aligned.json` 的计数、`all-records.json` 的逐项指纹、`sdk01/tour01/` 的实际下载和 `cross01/receipt.json` 的双版本复算。要查两人从哪里开始选了不同请求，用 `overlap02/proof.json` 的六份文件与报告指纹。收件人的本机归档记录另存，交接本身不能证明登记是谁提供的。
+
 ## 先核分歧再开一份原件
 
 [亲自试第 10 题](../project/EVIDENCE_CHOICE.md#引的是原话理由就成立吗) · [四种方法与反例](../project/STAGE_CLOSEOUT.md#两份答卷有分歧时能向谁核对) · [RPF-653](https://github.com/MyKr-YSteinsK/runproof/issues/542)

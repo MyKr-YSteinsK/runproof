@@ -1,8 +1,10 @@
 # RunProof 当前状态
 
-[第一次运行](REFUND_DESK.md) · [续查或复算](REFUND_DESK.md#把现场交给另一个人) · [查原案](REFUND_CASE.md) · [查配置](CONFIG_SAVE_CASE.md) · [阶段报告](STAGE_CLOSEOUT.md) · [RPF-653 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/542) · [下一阶段](UPGRADE_ROADMAP.md#接下来优先解决什么)
+[第一次运行](REFUND_DESK.md) · [续查或复算](REFUND_DESK.md#把现场交给另一个人) · [查原案](REFUND_CASE.md) · [查配置](CONFIG_SAVE_CASE.md) · [阶段报告](STAGE_CLOSEOUT.md) · [RPF-654 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/543) · [下一阶段](UPGRADE_ROADMAP.md#接下来优先解决什么)
 
 **你来交件，Agent 决定下一步。** 在可信源码根目录运行 `python -E -S -B -X utf8 -m demo.refund_walk desk --new`。调查第 2 笔时先给第 1 笔，再给第 2 笔。交易已回滚，错件仍须追查。拒绝提供则不查账。可[现场改选](REFUND_DESK.md)或[逐条复查所有交件路径](STAGE_CLOSEOUT.md#同一笔换交件)。本机规则与 SDK 调度分开记录。
+
+**同事说的和顾客问的是同一笔吗？** [从交班话开始](REFUND_DESK.md#从交班话先定位申请)，先用发起人的登记定位，再交两份原件。登记冲突要单独追查。[两人都查到回滚](STAGE_CLOSEOUT.md#两次都查到回滚查的是同一笔吗)，仍可能各查了不同的一笔。
 
 **只有同名文件？** 第 2 笔选「两份都缺」。[按办理线索找](REFUND_DESK.md#不知道文件位置时先问什么)，答「线上」「下午」。沿用答复时，两位保管人找的位置仍然不同。任一份对不上就停。可以在两问之间[交给同事续查](REFUND_DESK.md#把现场交给另一个人)，或提前[准备第一问](REFUND_DESK.md#开始前准备好第一问)。
 
@@ -68,7 +70,7 @@
 
 ## 验收与交付
 
-[分歧核对与验收](https://github.com/MyKr-YSteinsK/runproof/issues/542) · [复算材料](../项目源文件/HANDOFF_INDEX.md#先核分歧再开一份原件) · [上轮按线索取件](https://github.com/MyKr-YSteinsK/runproof/issues/541#issuecomment-8172705225) · [上轮产品测试 2,263 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52437588639/job/162212368464) · [上轮 Canonical 两类缺口均为 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52437588564/job/162212368478)。未发布。
+[本轮登记定位与验收](https://github.com/MyKr-YSteinsK/runproof/issues/543) · [复算材料](../项目源文件/HANDOFF_INDEX.md#从交班话查到原申请) · [上轮确认分歧](https://github.com/MyKr-YSteinsK/runproof/issues/542#issuecomment-8173771894) · [上轮主线 `30b688cd7fd66d5b8889536bf0856b5e0c10946c`](https://github.com/MyKr-YSteinsK/runproof/commit/30b688cd7fd66d5b8889536bf0856b5e0c10946c) · [产品测试 2,276 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52444529030/job/162235477460) · [Canonical 两类缺口均为 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52444528954/job/162235477493)。未发布。
 
 [同一批原件两问能找对几份](STAGE_CLOSEOUT.md#两问能找对哪份原件)取决于标签和申请人答复。六份同名样本，固定两项最多定位四份，按答复选下一问定位六份。三份时两种都能找全。另见[模型取件](STAGE_CLOSEOUT.md#模型能帮助保管人找对原件吗)和[补齐后的人工待办](STAGE_CLOSEOUT.md#补齐后还要看什么)。
 

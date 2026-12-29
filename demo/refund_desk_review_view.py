@@ -3,7 +3,7 @@ from html import escape
 from pathlib import Path
 
 from demo import refund_desk_note as notes, refund_desk_recovery as recovery
-from integrations.openjiuwen.inquiry import desk_review as review
+from integrations.openjiuwen.inquiry import desk_intake as intake, desk_review as review
 
 
 def selected(report, slot, entry):
@@ -26,8 +26,8 @@ def numbers(ids):
 def groups(report):
     def order(item):
         k, path = item
-        return (bool(path["continued_in"]), not (path["waiting"] or path["result"]["review"]),
-                path["turn"], slots(report, [k])[0])
+        return (bool(path["continued_in"]), not intake.needs_review(path),
+                path["turn"] or 0, slots(report, [k])[0])
 
     return sorted(report["paths"].items(), key=order)
 
@@ -36,6 +36,10 @@ def result(row, say, legacy=False):
     if row["waiting"]:
         if row["continued_in"]:
             return say("有后续记录", "Continued elsewhere")
+        if row["turn"] is None:
+            if review.stopped(row):
+                return say("未定位，转人工", "Unidentified. Escalate.")
+            return say("等发起人登记", "Awaiting registration")
         if review.stopped(row):
             return say("取件已停", "Pickup stopped")
         if row.get("clues") and row["clues"][-1]["field"]:
@@ -47,6 +51,8 @@ def result(row, say, legacy=False):
 
 
 def holder(q, say):
+    if q["to"] == "registration":
+        return say("发起人的登记", "the initiator's register")
     if q["to"] == "operator":
         return say("维护者的事件文件", "the operator’s event file")
     return say("发起人的原工单", "the initiator’s ticket")
@@ -69,6 +75,8 @@ def advice(row, say, legacy=False):
         return say("此份停在问题发出时。先看同一问已有的答复，避免重复索取。",
                    "This stops at a question. Check the longer records before asking again.")
     parts = []
+    if row["turn"] is None:
+        return recovery.intake_text(row["intake"], say)
     if review.stopped(row):
         parts.append(say("没有交件，尚未查账。请负责人核对存档，不要催交。",
                          "No delivery for this request. No ledger check. Escalate the archive check."))
@@ -98,13 +106,21 @@ def advice(row, say, legacy=False):
                          "The ledger increased by ¥25. Confirm customer settlement separately."))
     if row["excluded"]:
         parts.append(say("排除过错件，仍须追查来源。", "Trace the mismatched file even after correction."))
+    if "intake" in row:
+        parts.append(recovery.intake_text(row["intake"], say))
     return " ".join(parts)
 
 
 def choices(report, difference, say):
     for keys in sorted(difference["alternatives"], key=lambda ks: slots(report, ks)[0]):
         row = report["paths"][keys[0]]
-        if "field" in difference:
+        if difference["to"] == "registration":
+            reply = row["intake"]["history"][difference["step"] - 1]
+            if reply["status"] == "LOCATED":
+                label = say("登记指向第 %d 笔" % row["turn"], "Registration for request %d" % row["turn"])
+            else:
+                label = say("尚未定位", "Unresolved") + " · " + reply["status"] + " · " + reply["reply_sha256"][:12]
+        elif "field" in difference:
             event = next(a for a in review.applicant_answers(row) if a["question"] == difference["question"])
             label = recovery.clue_label(event["field"], say) + " · " + recovery.clue_label(event["item"], say)
         else:
@@ -151,7 +167,7 @@ def show(data, en):
             print(" ", numbers(ids), text)
     for k, row in groups(report):
         tag = numbers(slots(report, [k]))
-        print(tag, say("退款", "Refund"), row["turn"], row["request"], result(row, say), advice(row, say))
+        print(tag, say("退款", "Refund"), row["turn"] or "—", row["request"] or "", result(row, say), advice(row, say))
         for clue in row.get("clues", []):
             print("  ", recovery.clue_text(clue, say))
         if row["continued_in"]:
@@ -239,6 +255,8 @@ def page(report, en, css):
         return f'<div class="proof"><dt>{label}</dt><dd>{escape(str(value))}</dd></div>'
 
     def event(a):
+        if a["to"] == "registration":
+            return code(say("登记问题指纹", "Registration question"), a["prompt_sha256"])
         return (code(say("问题指纹", "Question digest"), a["prompt_sha256"]) +
                 code(say("取件编号", "Holder reference"), a["reference"]) +
                 code(say("预期原件", "Expected file"), a["expected"]))
@@ -276,9 +294,15 @@ def page(report, en, css):
             files.append(f"""<h4>#{n:02} · handoff-{n:02}.json</h4>
 <p>{say("在已核对的整组命令末尾加", "Append to the checked folder command")} <code>--select {n}</code></p>
 <dl>{code(say("交接文件", "Handoff"), e["handoff_sha256"])}{code(say("调查进度", "Record"), e["record_sha256"])}
-{code(say("各轮执行方式", "Recorded engines"), engine)}
+{code(say("各轮执行方式", "Recorded engines"), engine or say("尚未调用", "Not started"))}
 {code(say("记录中的 SDK 调用数", "Recorded SDK calls"), e["recorded_sdk_calls"])}</dl>""")
         history = []
+        if intake_row := row.get("intake"):
+            history.append("<dl>" + code(say("选单过程", "Registration history"), intake_row["intake_sha256"]) + "</dl>")
+            for index, reply in enumerate(intake_row["history"], 1):
+                history.append(f'<h4>{index} · {say("登记", "Registration")} · {escape(reply["status"])}</h4>'
+                               f'<dl>{code(say("问题", "Question"), reply["question_sha256"])}'
+                               f'{code(say("答复", "Reply"), reply["reply_sha256"])}</dl>')
         for entry in row.get("clues", []):
             history.append("<p>" + escape(recovery.clue_text(entry, say)) + "</p>")
         for a in row["answers"]:
@@ -298,19 +322,20 @@ def page(report, en, css):
         if row["reused_nonce"]:
             more += f"""<p class="warn">{say("不同情境用了同一个调查编号。请核实来源，分别处理。",
                                          "Opening identifier reused across contexts. Keep the cases separate.")}</p>"""
-        active = not row["continued_in"] and (row["waiting"] or row["result"]["review"])
+        active = not row["continued_in"] and intake.needs_review(row)
         state = "hold" if active else "past" if row["continued_in"] else "done"
         start = {"none": say("起初缺两份", "Both missing at start"), "other": say("先有错件", "Mismatch at start"),
                  "both": say("起初两份都在", "Both present at start"), "ticket": say("起初有工单", "Ticket at start"),
+                 "registration": say("待核登记", "Check register"),
                  "events": say("起初有事件文件", "Event file at start")}[row["start"]]
-        if not legacy:
+        if not legacy and row["turn"] is not None:
             lines = "".join("<li>" + escape(line) + "</li>" for line in statements(report["claims"][k], say))
             title = say("本次调查能支持哪些说法？", "Which statements does this investigation support?")
             more += f"<details><summary>{title}</summary><ul>{lines}</ul></details>"
         return f"""<article class="route {state}">
 <div class="routehead"><div class="tags">{"".join(marks)}</div><span class="state">{result(row, say, legacy)}</span></div>
-<h3>{say("退款", "Request")} {row["turn"]} · {say("调查", "Session")} {openings[row["opening"]]} · {start}</h3>
-<p class="mono">{escape(row["request"])}</p><p class="note">{advice(row, say, legacy)}</p>{more}
+<h3>{say("退款", "Request")} {row["turn"] or "—"} · {say("调查", "Session")} {openings[row["opening"]]} · {start}</h3>
+<p class="mono">{escape(row["request"] or "")}</p><p class="note">{advice(row, say, legacy)}</p>{more}
 <details><summary>{say("查看原件、每次答复和复算位置", "Files, replies and replay positions")}</summary>
 <p class="steps">{escape(" → ".join(row["steps"]))}</p>
 <dl>{code(say("原案", "Case"), row["case_sha256"])}{code(say("调查", "Session"), row["opening"])}</dl>
