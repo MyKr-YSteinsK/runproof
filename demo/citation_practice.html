@@ -59,6 +59,17 @@ button.note{text-align:left;width:100%;font-weight:500;line-height:1.4;display:g
   font:bold 14px/25px system-ui;text-align:center;position:absolute;left:0;width:25px}
 #guide p:not(.kicker){border-top:1px solid #bbd3cf;padding-top:15px}
 #guide h2{font-size:23px}
+#joint{margin:0 0 15px}
+#checkFact{padding:14px 0 0;border-top:1px solid var(--line)}
+#checkFact h3{margin:5px 0}
+#checkFact .chips{margin-bottom:5px}
+#checkFact .chips button{padding:6px 9px}
+#replies{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(126px,100%),1fr))}
+#replies button{height:100%;line-height:1.25}
+#replies button:first-child:not([aria-pressed=true]){background:var(--light);border-color:var(--brand);color:var(--brand)}
+#clerk{color:var(--brand);font-weight:650}
+#factWarning{margin:6px 0}
+#why:empty,#follow:empty,#correct:empty{display:none}
 #mine{font-size:15px;font-weight:600;color:var(--brand)}
 .chips{gap:6px;margin:12px 0}
 .chips button{padding:7px 11px;font-size:15px}
@@ -138,11 +149,16 @@ footer{margin:20px 0}
     <aside id="guide" class="box">
       <p class="kicker" id="round"></p><h2 id="tip"></h2>
       <ol><li id="step1"></li><li id="step2"></li><li id="step3"></li></ol>
+      <button id="joint" aria-pressed="false"></button>
       <p class="small" id="limits"></p>
     </aside>
     <section class="box" id="result" hidden aria-labelledby="mine">
       <div class="line"><h2 id="mine" tabindex="-1"></h2><span class="small" id="model"></span></div>
       <div id="methods" role="group" class="chips"></div>
+      <div id="checkFact" hidden>
+        <p id="clerk"></p><h3 id="prompt"></h3><p id="dispute"></p><p class="small" id="factWarning"></p>
+        <div id="replies" class="chips" role="group" aria-labelledby="prompt"></div>
+      </div>
       <div aria-live="polite">
         <div id="verdict"><h3 id="decision"></h3><p id="why"></p><p id="yourClue"></p></div>
         <p id="correct"></p><p id="follow"></p>
@@ -168,13 +184,17 @@ const D=JSON.parse(document.getElementById("data").textContent),R=D.report;
 const $=key=>document.getElementById(key), set=(key,value)=>$(key).textContent=value;
 const el=(tag,text="",css="")=>{const e=document.createElement(tag);e.textContent=text;e.className=css;return e};
 let en=location.hash==="#en",row=R.rows[9],proposal=null,method="quote",at,aid,epoch=0;
+let reply=null;
+const disputeData=()=>D.disputes.rows[row.number-1];
+const position=()=>proposal==="hold"?0:"ABC".indexOf(proposal[0])+1;
 const seen=new Set(), t=(zh,english)=>en?english:zh, pair=words=>words[Number(en)];
 const place=n=>n?"ABC"[n-1]:t("都没有","Absent");
 const needAid=()=>row.language!==(en?"en":"zh");
 const model=()=>D.reference?"DeepSeek Flash":t("外部答卷","Supplied answers");
 const names={ticket:["退款工单","Refund ticket"],events:["超时日志","Timeout log"],
   snapshot:["配置快照","Configuration snapshot"],receipt:["提交回执","Commit receipt"]};
-const modes={quote:["逐字摘录","Exact quote"],source:["按位置引用","Passage"],off:["只按我选的","My choice alone"]};
+const modes={quote:["逐字摘录","Exact quote"],source:["按位置引用","Passage"],
+  fact:["先核分歧","Check dispute"],off:["只按我选的","My choice alone"]};
 const tags={
   fits:["声称符合","Claims to fit"],unknown:["说不清","Unclear"],other_person:["提交人不符","Wrong author"],
   other_time:["时间不符","Wrong time"],other_request:["另一笔请求","Other request"],
@@ -198,7 +218,7 @@ function segment(id,keys,current,text,act){
   }
 }
 function select(id){
-  proposal=id;
+  proposal=id;reply=null;
   seen.add(row.number);
   renderResult();
   $("mine").focus({preventScroll:true});
@@ -227,7 +247,15 @@ function notes(){
   set("translate",aid?t("只看原文","Original only"):t("显示对照译文","Show translation"));
 }
 function choice(){
-  const pos=proposal==="hold"?0:"ABC".indexOf(proposal[0])+1;
+  const pos=position();
+  if(method==="fact"){
+    const options=disputeData()[pos], audit=options.find(s=>s.reply===reply);
+    const step=audit?.steps.at(-1), selected=step?.position??0;
+    const result=row.worlds.find(w=>w.at===at).options[selected];
+    const outcome=!row.expected?(selected?"unsupported":"deferred"):!selected?"missed":selected===row.expected?"matched":"wrong";
+    return {at,audit,method,number:row.number,outcome,proposal,reason:step?.reason,report_sha256:D.pin,
+      result,schema:D.disputes.schema};
+  }
   const reading=row.readings[method];
   const decision=reading?reading.decisions[pos]:{position:pos,reason:"UNREVIEWED"};
   const selected=decision.position, world=row.worlds.find(w=>w.at===at);
@@ -268,10 +296,59 @@ const outcomes={
   unsupported:["有不止一份符合。","Several claims fit."],missed:["有一份可取，已错过。","Missed an eligible file."],
   wrong:["这份不符合请求。","The description conflicts with the request."]
 };
+const slipText={
+  record:["核对登记","Check register"],contrary:["仍符合本次","Same as requested"],missing:["没有记录","Missing"],
+  refused:["拒绝提供","Refused"],copied:["复述原话","Repeated note"],conflicting:["两条登记冲突","Conflicting records"]
+};
+const fieldText={request:["申请号","request ID"],moment:["留存时点","capture time"],event:["事务结果","transaction result"],
+  format:["材料类型","type of copy"]};
+const stampText={before:["提交前","Before commit"],commit:["提交时","At commit"],after:["提交后","After commit"],
+  original:["原件","Original"],copy:["副本","Copy"],committed:["已提交","Committed"],queued:["已排队","Queued"],
+  rolled_back:["已回滚","Rolled back"]};
+const stamp=v=>stampText[v]?pair(stampText[v]):v;
+function checkClerk(item){
+  const step=disputeData()[position()][0].steps[0], asked=step.action==="ask";
+  $("checkFact").hidden=!asked;
+  if(!asked){
+    if(step.reason==="AGREED") return t("两份答卷对三个文件的判断一致，均只支持你选的这一份。没有补问。",
+      "Both readings agree on all files and support only your pick. No lookup.");
+    if(step.reason==="NOT_PERMITTED") return t("未获准核对这项登记。","This field is outside the grant.");
+    if(step.reason==="NO_PROPOSAL") return t("你选择了暂缓，未核登记。","You held the request. No lookup.");
+    return t("核一项还不足以支持你的选择。请保管人补齐依据，不能自动改选。",
+      "A single check cannot support your choice. Ask the custodian for better evidence. No automatic switch.");
+  }
+  const id=place(step.candidate), field=pair(fieldText[step.field]), index=step.candidate-1;
+  const a=pair(tags[row.readings.quote.resolved[index].finding]), b=pair(tags[row.readings.source.resolved[index].finding]);
+  set("clerk",t("收件登记 · 只核一项","Intake register · One field"));
+  const target=stamp(disputeData()[position()][0].target);
+  set("prompt",t("请核对 "+id+" 的"+field+" · 本次为 "+target,"Check "+id+" · "+field+" · Expected "+target));
+  set("dispute",t("你选了 "+place(position())+"。对于 "+id+"，逐字摘录判为「"+a+"」，按位置引用判为「"+b+"」。",
+    "You picked "+place(position())+". For "+id+", exact quote says “"+a+"”, passage says “"+b+"”."));
+  set("factWarning",t("另有一张合成收件单。选择一次答复，或换个条件从头比较。",
+    "The clerk has a separate synthetic slip. Each response starts an independent replay."));
+  segment("replies",Object.keys(slipText),reply,k=>pair(slipText[k]),k=>reply=k);
+  if(!item.audit){
+    set("decision",t("等登记答复，暂不开件","Waiting for the clerk"));
+    return t("尚未查登记，未消耗取件机会。","No lookup or file read yet.");
+  }
+  const fact=item.audit, value=fact.record.value;
+  const origin=value?t("本次要求「"+stamp(fact.target)+"」，"+id+" 登记为「"+stamp(value)+"」。",
+    "Requested “"+stamp(fact.target)+"”. "+id+" is marked “"+stamp(value)+"”. "):pair(slipText[reply])+t("。",". ");
+  if(item.reason==="CORROBORATED")
+    return origin+t("只排除了 "+id+"。两份答卷都认可 "+place(position())+"，还要核对文件。",
+      "Only "+id+" was ruled out. Both reviews accept "+place(position())+". Check its bytes next.");
+  return origin+t("未能独立排除 "+id+"，保留分歧。","No independent reason to rule out "+id+". Keep the disagreement.");
+}
 function renderResult(){
   epoch++;
   $("save").disabled=false;$("saved").hidden=true;
   for(const id of ["pin","cmd","help","notice"]) set(id,"");
+  $("checkFact").hidden=true;
+  for(const id of ["prompt","clerk","dispute","factWarning","replies"]) set(id,"");
+  $("joint").hidden=!disputeData();
+  mark($("joint"),method==="fact");
+  set("joint",method==="fact"?t("已选先核分歧 · 点击取消","Check dispute selected · Cancel"):
+    t("先核分歧，再开文件","Check disagreements before reading"));
   set("count",t("已尝试 "+seen.size+" / 16 题",seen.size+" of 16 tried"));
   for(const b of document.querySelectorAll(".note,#hold")) mark(b,proposal===b.id);
   $("guide").hidden=!!proposal;
@@ -282,13 +359,16 @@ function renderResult(){
   }
   const item=choice(), r=item.result;
   set("mine",proposal==="hold"?t("你选择暂缓","You held the request"):t("你选了 ","You chose ")+proposal);
-  set("model",method==="off"?t("未使用答卷","No review"):model());
+  set("model",method==="off"?t("未使用答卷","No review"):model()+t(" · 已保存"," · Recorded"));
   label("methods",t("用哪种读法复核","How to review"));
-  segment("methods",Object.keys(modes),method,k=>pair(modes[k]),k=>method=k);
+  segment("methods",Object.keys(modes).filter(k=>k!=="fact"||disputeData()),method,k=>pair(modes[k]),k=>{method=k;reply=null});
+  const fact=method==="fact", pending=fact&&!item.audit;
+  $("save").disabled=pending;
+  $("save").hidden=$("see").hidden=$("readings").hidden=$("files").hidden=pending;
   $("verdict").className=["wrong","missed","unsupported","invalid"].includes(item.outcome)?"warn":"";
   set("decision",r.reads?t("只打开 ","Open only ")+place(r.position):t("先不打开文件","Hold the request"));
   const entry=row.readings[method], reading=entry?.resolved;
-  let why=pair(D.reasons[item.reason]);
+  let why=fact?checkClerk(item):pair(D.reasons[item.reason]);
   if(reading){
     const group=label=>reading.flatMap((x,i)=>x.finding===label?["ABC"[i]]:[]).join(t("、",", "));
     const fits=group("fits"),uncertain=group("unknown");
@@ -305,12 +385,13 @@ function renderResult(){
   }
   set("why",why);
   const clue=item.marked_clue;
-  $("yourClue").hidden=clue===null;
-  set("yourClue",clue?t("你点的这段含有标注的线索。","Your passage includes the marked clue."):
+  $("yourClue").hidden=clue==null;
+  set("yourClue",clue==null?"":clue?t("你点的这段含有标注的线索。","Your passage includes the marked clue."):
     t("你点的这一段缺少关键词。","Your passage misses the marked clue."));
-  const summary=item.outcome==="matched"&&!clue?t("文件选对了，还得看另一句话。","Right file, but check the other passage."):pair(outcomes[item.outcome]);
-  set("correct",summary+(row.expected?t(" 题面指向 "," The clues support ")+place(row.expected):""));
-  set("follow",r.missing?t("补问保管人 · ","Ask the custodian · ")+pair(D.questions[row.slot]):
+  const summary=item.outcome==="matched"&&clue===false?t("文件选对了，还得看另一句话。","Right file, but check the other passage."):pair(outcomes[item.outcome]);
+  set("correct",fact?"":summary+(row.expected?t(" 题面指向 "," The clues support ")+place(row.expected):""));
+  set("follow",pending?"":r.missing?(fact?t("仍缺原件。请保管人另查，不能改开第二份。","Still missing. Refer to the custodian. No second read."):
+    t("补问保管人 · ","Ask the custodian · ")+pair(D.questions[row.slot])):
     t("文件符合登记，下一步另查业务结果。","File matches the register. Check the business outcome separately."));
   set("placed",t("把真件放在哪个位置？","Where is the registered original?"));
   label("locations",$("placed").textContent);
@@ -321,10 +402,11 @@ function renderResult(){
   set("outcome",msg);
   $("outcome").className=r.status==="WRONG_FILE"||item.outcome==="unsupported"?"bad":"";
   set("facts",t("读取 "+r.reads+"/1 · 缺件 "+r.missing,"Reads "+r.reads+"/1 · Missing "+r.missing)+" · "+r.status);
+  if(fact) set("facts",t("补问 "+(item.audit?.queries??0)+" 次 · ","Lookups "+(item.audit?.queries??0)+" · ")+$("facts").textContent);
   set("save",t("下载选择记录","Save record"));
   set("again",t("重新选","Try again"));
   set("see",t("对比两份答卷 ↓","Compare reviews ↓"));
-  showReviews();
+  if(pending) $("comparison").replaceChildren();else showReviews();
 }
 function extras(){
   const c=R.control, [accurate,weak]=c.cases;
@@ -339,13 +421,21 @@ function extras(){
   const table=el("table"), h=table.createTHead().insertRow(), body=table.createTBody();
   const headers=t(["读法","选对","该停时停","误取","无效"],["Method","Right pick","Right hold","Bad pick","Invalid"]);
   for(const name of headers){const th=el("th",name);th.scope="col";h.append(th)}
-  for(const [k,txt] of Object.entries({...modes,overlap:["文字重合","Overlap"],pass:["全暂缓","Hold all"]})){
-    if(k==="off") continue;
-    const value=R.totals[k],line=body.insertRow(),name=el("th",pair(txt));
+  const policies={quote:modes.quote,source:modes.source,agree:["判断一致才取","Agreement"],fact:modes.fact,
+    overlap:["文字重合","Overlap"],pass:["全暂缓","Hold all"]};
+  for(const [k,txt] of Object.entries(policies)){
+    const value=D.disputes.totals[k]??R.totals[k],line=body.insertRow(),name=el("th",pair(txt));
     name.scope="row";line.append(name);
     for(const v of [value.matched,value.deferred,value.wrong+value.unsupported,value.invalid]) line.append(el("td",String(v)));
   }
   const box=$("counts");box.replaceChildren(table);
+  const checked=D.disputes.totals.fact, agree=D.disputes.totals.agree;
+  box.append(el("p",t("判断一致才取能选对 "+agree.matched+" 份。只核有望解决分歧的那一项，补问 "+checked.questions+
+    " 次，能选对 "+checked.matched+" 份。单看逐字摘录是 "+R.totals.quote.matched+" 份。",
+    "Agreement supports "+agree.matched+" correct picks. With "+checked.questions+" targeted checks the count is "+
+    checked.matched+". Exact quotes alone support "+R.totals.quote.matched+".")));
+  box.append(el("p",t("后两种复核沿用同一份提议。两份答卷合起来只支持一个位置时才提议。补问查另设的合成登记，没有让模型重新答题。",
+    "Agreement and dispute checks start from the same proposal. Propose only if the reviews offer one distinct position between them. The clerk uses a synthetic register. The model is not called again.")));
   for(const k of ["quote","source"]){
     const g=R.grounding[k], caption=t("引文和判断均相符 "+g.both+"/48 条，三条都相符 "+g.complete+"/16 题。",
       g.both+"/48 notes match on both counts. All three match on "+g.complete+"/16 menus.");
@@ -391,9 +481,10 @@ function paint(){
 function openCase(n,flip=false){
   const old=row;row=R.rows[n-1];
   change=flip?"ABC"[row.notes.findIndex((note,i)=>old.notes[i]!==note)]:"";
-  proposal=null;at=row.worlds[0].at;method="quote";aid=needAid();
+  proposal=null;reply=null;at=row.worlds[0].at;method="quote";aid=needAid();
   paint();
 }
+$("joint").onclick=()=>{method=method==="fact"?"quote":"fact";renderResult()};
 $("case").onchange=e=>openCase(Number(e.target.value));
 $("flip").onclick=()=>openCase(row.number+(row.clear?-8:8),true);
 $("next").onclick=()=>openCase(row.number%R.rows.length+1);
@@ -404,11 +495,12 @@ $("hold").onclick=()=>select("hold");
 $("see").onclick=()=>{$("two").focus();$("readings").scrollIntoView()};
 $("reset").onclick=()=>{seen.clear();$("study").open=$("error").open=false;openCase(10)};
 $("save").onclick=async()=>{
-  if(!proposal) return;
+  if(!proposal||$("save").disabled) return;
   const revision=epoch, item=choice();
   $("save").disabled=true;
   try{
     const selection=[D.pin,row.readings.quote.wire,row.readings.source.wire,proposal,method,at];
+    if(method==="fact") selection.push(item.audit);
     const anchor=new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(selection))));
     if(revision!==epoch) return;
     item.selection_sha256=Array.from(anchor,c=>c.toString(16).padStart(2,"0")).join("");

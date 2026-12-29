@@ -2,6 +2,12 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 先核分歧再开一份原件
+
+[亲自试第 10 题](../project/EVIDENCE_CHOICE.md#引的是原话理由就成立吗) · [四种方法与反例](../project/STAGE_CLOSEOUT.md#两份答卷有分歧时能向谁核对) · [RPF-653](https://github.com/MyKr-YSteinsK/runproof/issues/542)
+
+本机复核从 `.local/rpf-653/rev-1-20261229/` 下的 `README.md`、`menu.json` 和 `delivery.json` 开始。开工前的对照在 `.local/maintenance/2026-12-29-custody-question/`。查看 `compare01/comparison.json` 里的逐组结果、`sdk02/` 的调用原文、`ui02/` 的 14 份下载、`cross01/receipts.json` 的双版本复算、`outside03/` 的独立示例及 `legacy04.json` 的旧调查复核。配置原案还需保留各自 `case.json` 登记的两份文本。
+
 ## 按申请人答复找回原件
 
 [实操](../project/REFUND_DESK.md#不知道文件位置时先问什么) · [提问对照](../project/STAGE_CLOSEOUT.md#两问能找对哪份原件) · [RPF-652](https://github.com/MyKr-YSteinsK/runproof/issues/541)

@@ -2,7 +2,7 @@
 
 **配置方收到一张单，要快照和审批。** 文件夹里有两份同名快照，其中一份属于另一笔操作。执行方的回执也在里面。保管人先核实自己负责的范围，选出能交的那一份。晚到的补件仍可接收，重复交件不会占用下一批。
 
-[按登记取件](#按登记取一份) · [先问再取](#先问再取) · [只取一份](#只读一个候选文件) · [跑一遍](#跑一遍) · [按单核对](#按单核对) · [换人接收](#换人接收) · [接到自己的程序](#接到自己的程序) · [English](#english)
+[核实一处分歧](#两份判断不一致时) · [按登记取件](#按登记取一份) · [先问再取](#先问再取) · [只取一份](#只读一个候选文件) · [跑一遍](#跑一遍) · [按单核对](#按单核对) · [换人接收](#换人接收) · [接到自己的程序](#接到自己的程序) · [English](#english)
 
 ## 按登记取一份
 
@@ -63,6 +63,24 @@ report, matched = ask_evidence.resolve(scope, notes, catalog, answer, fetch, cho
 ```
 
 `catalog` 只含 `session`、`limit`、`fields`、`rows`。`answer(step)` 用 `clarify.reply` 绑定当前问题。外部 `worker` 只能按同一协议提出建议。保管人复算后才调用一次 `fetch(position)`。只有登记与字节都相符才返回 `matched` 原文，其他情况返回 `None`。在同一 Python 进程内运行的回调必须可信。独立程序只能收到公开输入，进程隔离和系统权限由接入方负责。收件人仍按原补件单核对行号和摘要。
+
+## 两份判断不一致时
+
+保管人收到一份要配置快照的申请。操作者选了 B。两份审阅都认可 B，其中一份也认可 A。先核 A 的保存时点。在可信源码根运行以下例子，使用带 SQLite 的 CPython 3.11 或 3.12。
+
+```sh
+python -I -S -B -X utf8 community/openjiuwen/examples/one_dispute.py
+```
+
+看输出里的 `inspected`。第一组先查 `A.moment`，登记显示早于提交，才打开 B。第 2 至 5 组只有补问，没有开文件。最后一组打开 B 却得到错件，`missing` 仍为 1。可以在[双语练习](../../docs/project/EVIDENCE_CHOICE.md#引的是原话理由就成立吗)中换一个回答。
+
+**接到自己的保管程序。** [示例](examples/one_dispute.py)用两份脚本答卷和单独的收件登记。一次调用只服务于一个请求。调用方须事先确认来源确实独立，核准能查哪个候选的哪个字段，限制每个请求只能用一次。没有这些条件时不要开放查询。
+
+1. 用 [prepare](check_dispute.py) 核对原申请、授权范围、候选说明和两份逐项审阅。每次授权使用新的随机 `session`，只列出允许核实的字段、目标值和明确排除值。原选择必须绑定这次返回的 `binding`。
+2. 调用 `resolve`。可选的 `chooser` 只看标签、范围、提议及已有核验结果。保管程序独立检查每一步。`lookup` 接收问题指纹、候选编号和字段，返回同一指纹、来源和该项值。原话复述、拒答、无记录、相互矛盾及未知值都无法排除候选。指纹用来核对答复对应的问题，无法证明登记的身份。
+3. 只有原选择得到足够支持时才会调用一次 `fetch`。返回值中仅第二项可能包含核对相符的文件。保留第一项的步骤和登记回条，按原请求[交给接收人](#换人接收)。错件不改选。业务结果还须独立调查。
+
+单独运行时保持本目录相对位置。需要 `check_dispute.py`、`pick_evidence.py`、`evidence.py`、`evidence_view.py`、`review_evidence.py`、`reply_evidence.py`、`refund_ledger.py`、`joint_check.py`、`examples/one_read.py`、`examples/one_dispute.py` 和 `packages/runproof-evidence-desk-1.0.0.zip` 原件。新增的程序放在 ZIP 外。
 
 ## 由程序找回所引的原话
 
@@ -291,6 +309,8 @@ $checked.status
 `reference` 把开单时的报告指纹、登记指纹和原补件单字节对应起来。接收方从原来件重新生成各批请求，并核对当前仍缺哪些。相同来源、相同内容无法区分重印次数。核对码不是签名，不能证明身份、时效、外部授权或所有材料都曾交到手中。保管人没有完整调查时无法判断另一方刚刚补了什么。发送前应另行确认当前需要。
 
 ## English
+
+Run `python -I -S -B -X utf8 community/openjiuwen/examples/one_dispute.py`. Two reviews agree about B but disagree about A. A separate clerk may rule out A by checking the time of capture. Only the original proposal can then be opened. A copied statement, a missing reply or a record consistent with this request leaves both files closed. The caller authenticates the clerk, limits each request to one exchange and supplies a fresh grant. Return bytes only on a match. See [the adapter](check_dispute.py) and [the example](examples/one_dispute.py).
 
 Try `python -I -S -B -X utf8 community/openjiuwen/examples/one_read.py --require-review`. Pass `--require-review` on both `offer` and `pick`. Keep `offer_sha256` private and present the same question separately to a chooser and a reviewer. On pick, pass `--review-stdin SHA256` and feed the exact [UTF-8 review](#每条说明都要有依据) on stdin. Pin the bytes, including any newline, separately. The review must account for every description in order. A single fit, explicit exclusions, unique text and agreement permit one attempt within the original scope. No automatic substitution. A literal quote cannot prove the interpretation. Verify the file independently.
 

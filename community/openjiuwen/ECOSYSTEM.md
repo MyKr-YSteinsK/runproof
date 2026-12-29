@@ -8,6 +8,8 @@
 
 [同名文件里找原件](../../docs/project/REFUND_DESK.md#不知道文件位置时先问什么)。没有位置登记时，ReActAgent 用 `rp_evi_compare` 比较候选，用 `rp_evi_ask` 提出一问，等申请人回答。文件保管工具 [ask_evidence](ask_evidence.py) 独立核对。换保管人后，选择沿用已经核实的答复时只需再比较一次。查交易和确认结果仍需另行满足条件。[六份同名文件的实测](../../docs/project/STAGE_CLOSEOUT.md#两问能找对哪份原件)
 
+[两份答卷冲突时](../../docs/project/STAGE_CLOSEOUT.md#两份答卷有分歧时能向谁核对)，ReActAgent 在 16 道旧题上比较 18 次，向另一本合成登记核实 2 次。两次问题分别对应另一笔申请和较早的保存时点。现场调度、离线页面和[独立保管程序](EVIDENCE_REPLY.md#两份判断不一致时)可分开检查。两份答卷来自已有采集。工具随仓库提供，不增加上架数。
+
 [现场按登记补件](../../docs/project/REFUND_DESK.md#按登记补齐原件)复用社区工具 [lookup_evidence](lookup_evidence.py)。持有人独立指定目录与指纹。`locate` 只查登记，`collect` 只取一份获准的原件。ReActAgent 提出缺件请求，不接收目录或其他候选。[45 组对照](../../docs/project/STAGE_CLOSEOUT.md#原件位置变了还能找对吗)分别记录人工选择、实际读取和后续判断。这里复用了现有工具，没有新增上架条目。
 
 [复用已核对的六格](../../docs/project/REFUND_DESK.md#启动中断后从哪里继续)。准备框架时已运行过六格，可用 `desk --source` 接手。保管人交错一次文件后，换进程接回同一问题。原有两次调用只复算。交对文件后才新增三次工具调用。[核对时间和故障结果](../../docs/project/STAGE_CLOSEOUT.md#调查中断后能否原地接班)。

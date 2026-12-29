@@ -399,6 +399,31 @@ class ClarificationChecks:
             copy = self.clarify_cli(2, *check[:-1], inside)
             self.assertEqual(copy["business"], result["business"])
 
+    def test_clarify_sdk_question_tool_yields_or_resumes_with_a_fresh_bound_reply(self):
+        state, emit = table(), Mock()
+        for i, value in enumerate(("web", "pm"), 1):
+            step = clarify.decide(state)
+            args = state, step["field"], step["question_sha256"], clarify.decide, emit
+            same, prompt = clarify_agent.answer_question(*args, None)
+            self.assertIs(same, state)
+            self.assertEqual(prompt, {"field": step["field"], "question_sha256": step["question_sha256"]})
+            expected = answer(state, value)
+            message = {"answer": expected["answers"][-1]}
+            self.assertEqual(emit.call_count, i - 1)
+
+            def receive():
+                self.assertEqual(emit.call_count, i)
+                emit.assert_called_with(clarify_agent.frame(state, step))
+                return message
+
+            updated, received = clarify_agent.answer_question(*args, receive)
+            self.assertEqual((updated, received), (expected, message["answer"]))
+            self.assertEqual(len(state["answers"]), i - 1)
+            self.assertRaisesRegex(ValueError, "STALE_QUESTION", clarify_agent.answer_question, updated, *args[1:], None)
+            state = updated
+        self.assertEqual(clarify.decide(state)["position"], 2)
+        self.assertEqual(emit.call_count, 2)
+
     def test_clarify_sdk_gets_only_the_initial_public_view_then_one_reply_at_a_time(self):
         calls, channel = [], Mock()
         choose = clarify_agent.chooser(channel, calls)

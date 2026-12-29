@@ -2,18 +2,28 @@
 from pathlib import Path
 
 from demo.reading_practice import REASONS
-from integrations.openjiuwen.inquiry import offer_citation as deck, offer_citation_replay as replay, offer_policy
+from integrations.openjiuwen.inquiry import offer_citation as deck, offer_citation_replay as replay
+from integrations.openjiuwen.inquiry import offer_dispute, offer_policy
 from integrations.openjiuwen.inquiry.sources import canonical, digest, need
 
 REFERENCE = "4a97671aff153e5898ce0d0f28f05a3a123edfd0246b90b558a84f24c7d73797"
 TEMPLATE = Path(__file__).with_suffix(".html")
+LEGACY_TEMPLATE = "f45e171d411bade02924ada786b6d2e81a4c7bd273f35e4d6415fd9a645809e0"
 
 
-def page(report):
+def page_data(report, facts=None):
     data = {"report": report, "pin": digest(report), "receipt": replay.RECEIPT,
             "reference": report["record_sha256"] == REFERENCE, "reasons": REASONS, "targets": offer_policy.TARGETS,
             "questions": {p.slot: p.ask for p in deck.PAIRS}}
-    value = canonical(data).decode().replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
+    if facts is not None:
+        data["disputes"] = facts
+    return canonical(data).decode().replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
+
+
+def page(report, facts=None):
+    if facts is None:
+        facts, _ = offer_dispute.table(report)
+    value = page_data(report, facts)
     template = TEMPLATE.read_text(encoding="utf-8")
     need(template.count("@@DATA@@") == 1, "TEMPLATE")
     return template.replace("@@DATA@@", value).encode("utf-8")
@@ -21,6 +31,8 @@ def page(report):
 
 def check(item, report):
     """A stay-closed result can be identical on two menus. Bind both questions and the actual choice."""
+    if item.get("schema") == offer_dispute.RECEIPT:
+        return offer_dispute.check(item, report)
     core = item.copy()
     anchor = core.pop("selection_sha256", None)
     checked = replay.check(core, report)
@@ -31,6 +43,27 @@ def check(item, report):
     return {**checked, "selection_sha256": anchor}
 
 
+def describe_dispute(audit, en):
+    first = audit["steps"][0]
+    if first["action"] != "ask":
+        ok = first["action"] == "pick"
+        print(("Both reviews support your pick." if en else "两份答卷都支持这次选择。") if ok else
+              ("No single check resolves this choice. Hold." if en else "核一项还不能支持这次选择，先不取。"))
+        return
+    name = "ABC"[first["candidate"] - 1]
+    field = {"moment": "留存时点", "request": "申请号", "event": "事务结果", "format": "原件或副本"}[first["field"]]
+    value = audit["record"]["value"]
+    if en:
+        print(f'Checked {name} · {first["field"]}. Expected {audit["target"]}. Received {value or audit["reply"]}.')
+        print("Only the competing file was ruled out." if audit["answers"][0]["verdict"] == "excluded" else
+              "No independent exclusion. Do not open a file.")
+    else:
+        received = {"copied": "复述原话", "refused": "拒答", "missing": "没有登记", "conflicting": "登记冲突"}
+        print(f'补问 {name} 的{field}。本次为 {audit["target"]}，另查得到{value or received[audit["reply"]]}。')
+        print("只排除了有争议的文件，还要核对原件。" if audit["answers"][0]["verdict"] == "excluded" else
+              "缺少独立排除依据，不开文件。")
+
+
 def describe(result, en):
     def say(zh, english):
         print(english if en else zh)
@@ -39,10 +72,13 @@ def describe(result, en):
         scene = deck.scenes()[choice["number"] - 1]
         print(f'#{scene.number} · {offer_policy.TARGETS[scene.slot][int(en)]}')
         print(choice["proposal"], choice["method"], choice["outcome"], choice["status"])
-        say(*REASONS[choice["reason"]])
-        if choice["marked_clue"] is False:
+        if choice["method"] == "fact":
+            describe_dispute(choice["audit"], en)
+        else:
+            say(*REASONS[choice["reason"]])
+        if choice.get("marked_clue") is False:
             say("所选这段没有本题标注的关键字。", "Your passage misses the marked clue.")
-        if choice["marks"]:
+        if choice.get("marks"):
             covered = sum(m["label"] and m["clue"] for m in choice["marks"])
             say(f"判断和引文都符合题目标注的有 {covered}/3 条。",
                 f"Finding and excerpt both agree with the key on {covered}/3 notes.")

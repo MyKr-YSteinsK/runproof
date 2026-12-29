@@ -39,7 +39,7 @@ Open the full URL printed in the terminal. The agent is investigating request 2.
 
 **Six files named snapshot.json, one permitted read.** Run `python -E -S -B -X utf8 -m demo.clarify start --en`. [Ask up to two questions](docs/project/CLARIFY.md#english) or add `--lookup` to [check an existing deposit index](docs/project/CLARIFY.md#when-a-deposit-index-exists) before opening a file.
 
-**Does the quote support the decision?** Try `python -E -S -B -X utf8 -m demo.evidence_choice practice --cite --en`. Choose C1. Switch to **Passage**. The reviewer spotted the original log and missed that it concerns another refund. [Trace the mistake and check the file offline](docs/project/EVIDENCE_CHOICE.md#english).
+**Why ask about A before opening C?** Run `python -E -S -B -X utf8 -m demo.evidence_choice practice --cite --en`. On question 10 choose **Check disagreements before reading**, then **C1**. Two readings disagree about A. [Change the filing clerk’s answer and verify the decision offline](docs/project/EVIDENCE_CHOICE.md#english).
 
 **Can a commit receipt tell you what was saved?** Run `python -E -S -B -X utf8 -m demo.evidence_choice practice --en`. Choose **Change request**, then C. [Check that same file against request 4](docs/project/EVIDENCE_CHOICE.md#english). DeepSeek picked C both times. Only one request can be filled by the receipt. You can save either result and verify it offline.
 

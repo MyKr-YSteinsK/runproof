@@ -9,7 +9,7 @@ from demo import refund_relay_files as files, refund_trial
 from demo.offer_translations import by_note
 from integrations.openjiuwen import refund_ledger as native
 from integrations.openjiuwen.inquiry import offer_cases, offer_citation_replay, offer_policy, offer_replay
-from integrations.openjiuwen.inquiry import offer_review_replay, offer_study
+from integrations.openjiuwen.inquiry import offer_dispute, offer_review_replay, offer_study
 from integrations.openjiuwen.inquiry.sources import PIN, canonical, digest, fields, need, read_bytes
 
 REFERENCE = "9de5e88ca5bb4e0d37044de446d3eb46672c4301934e573e1ac6f6f3ad160179"
@@ -110,8 +110,11 @@ def verify(folder, contents, *, legacy_report=None):
         saved = files.read(folder / name, LIMIT)
         if saved != raw and name == "index.html" and legacy_report is not None:
             # Recompute every byte of the embedded data and pin all the surrounding v1 HTML/JS.
-            data = page_data(legacy_report).encode("utf-8")
-            need(saved.count(data) == 1 and ledger.digest(saved.replace(data, b"@@DATA@@")) == LEGACY_TEMPLATE,
+            cite = legacy_report.get("schema") == offer_citation_replay.SCHEMA
+            render = citation_practice.page_data if cite else page_data
+            template_pin = citation_practice.LEGACY_TEMPLATE if cite else LEGACY_TEMPLATE
+            data = render(legacy_report).encode("utf-8")
+            need(saved.count(data) == 1 and ledger.digest(saved.replace(data, b"@@DATA@@")) == template_pin,
                  "EXERCISE_CHANGED")
         else:
             need(saved == raw, "EXERCISE_CHANGED")
@@ -149,7 +152,7 @@ def check_choice(raw, report):
 @contextmanager
 def worker(sdk, target, progress):
     if sdk is None:
-        yield None
+        yield None, None
         return
     need(sdk == setup.layout(setup.ROOT)["python"], "USE_PINNED_PROJECT_SDK")
     folder = destination(target.with_name(target.name + "-sdk"))
@@ -159,7 +162,7 @@ def worker(sdk, target, progress):
             result = native.run_registered(bridge, case, "evidence_review")
             progress["sdk_calls"] += len(result)
             return result
-        yield dispatch
+        yield dispatch, bridge
 
 
 def run(args, progress):
@@ -179,17 +182,25 @@ def run(args, progress):
         pair, target = None, None
         schema = refund_trial.read_json(selection)["schema"]
         options = {k: schema == engine.RECEIPT for k, (engine, *_) in PROTOCOLS.items()}
+        if schema == offer_dispute.RECEIPT:
+            options["cite"] = True
     else:
         pair, target = args.record, destination(args.out)
         options = {k: getattr(args, k) for k in PROTOCOLS}
     saved = record(pair, **options)
     mode = next((k for k in PROTOCOLS if options[k]), None)
-    menu = None
+    menu = facts = None
     with ledger.verified_batch(fresh=args.fresh_tools):
-        with worker(args.sdk_python if args.command == "practice" else None, target, progress) as dispatch:
+        sdk = args.sdk_python if args.command == "practice" else None
+        with worker(sdk, target, progress) as (dispatch, bridge):
             if mode:
                 engine, display, _, _ = PROTOCOLS[mode]
                 report = engine.evaluate(saved, dispatch=dispatch)
+                if mode == "cite" and not receipt_only:
+                    facts, calls = offer_dispute.table(report, channel=bridge, dispatch=dispatch)
+                    progress["sdk_calls"] += len(calls)
+                    progress["dispute_tools"] = calls
+                    progress["dispute_totals"] = facts["totals"]
             else:
                 report = offer_study.evaluate(saved, dispatch=dispatch)
                 if checking:
@@ -222,7 +233,8 @@ def run(args, progress):
     if receipt_only:
         return {**result, "status": "CHOICE_CHECKED"}
     render = display.page if mode else page
-    contents = {"answers.json": canonical(saved), "index.html": render(report), "report.json": canonical(report)}
+    html = render(report, facts) if facts is not None else render(report)
+    contents = {"answers.json": canonical(saved), "index.html": html, "report.json": canonical(report)}
     if menu is not None:
         contents["menu-answers.json"] = canonical(menu)
     need(all(len(v) <= LIMIT for v in contents.values()), "EXERCISE_SIZE")
@@ -233,7 +245,9 @@ def run(args, progress):
         target.mkdir()
         for name, data in contents.items():
             io.write_new(target / name, data)
-    legacy = checking and menu is None and not mode
+    legacy = checking and menu is None and (not mode or mode == "cite")
+    if selected and selected.get("method") == "fact":
+        legacy = False
     verify(target, contents, legacy_report=report if legacy else None)
     return {**result, "status": "PRACTICE_CHECKED" if checking else "PRACTICE_SAVED", "folder": str(target),
             "page": (target / "index.html").as_uri() + ("#en" if args.en else "")}

@@ -11,6 +11,7 @@ from ci import evidence_reply_study as study
 from ci.citation_checks import CitationChecks
 from ci.claim_checks import ClaimChecks
 from ci.clarification_checks import ClarificationChecks
+from ci.dispute_checks import DisputeChecks
 from ci.lookup_checks import LookupChecks
 from ci.offer_checks import OfferChecks
 from ci.review_choice_checks import ReviewChoiceChecks
@@ -27,8 +28,8 @@ def flags(option, paths):
     return [x for path in paths for x in (option, path)]
 
 
-class ReplyTests(CitationChecks, ReviewChoiceChecks, ClaimChecks, LookupChecks, ClarificationChecks, OfferChecks,
-                 unittest.TestCase):
+class ReplyTests(DisputeChecks, CitationChecks, ReviewChoiceChecks, ClaimChecks, LookupChecks, ClarificationChecks,
+                 OfferChecks, unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()

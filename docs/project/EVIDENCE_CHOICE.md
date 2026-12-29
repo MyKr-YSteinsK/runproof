@@ -19,9 +19,15 @@ python -E -S -B -X utf8 -m demo.evidence_choice practice --cite
 3. 切回「逐字摘录」，把真件位置改成「都没有」。选择仍有道理，打开的 C 却被拒收。读取 1 份，仍缺 1 份，不能再试 B。点「下载选择记录」，让同事[另行复算](#换人复算)。
 4. 点「只改一处」回到第 2 题。B 也声称保留了全程。再选 C1，看为什么应当暂缓。改用「只按我选的」，把原件从 C 移到 B，比较碰巧拿对与拿错的结果。
 
-每次改选、切换读法或移动真件都从同一份合成请求重新开始。先看引文能不能找到，再问判断有没有根据，最后核对实际收到的文件。就算都成立，也要另行查账。
+**只查分歧，不改你的选择。** 点「重置」，点「先核分歧，再开文件」，选 **C1**。现在还不许开 C。两份答卷都认为 C 符合，只对 A 是否属于本次申请看法不同。
 
-[16 题的比较和反例](STAGE_CLOSEOUT.md#引文和判断分别对了多少) · [接入保管人程序](../../community/openjiuwen/EVIDENCE_REPLY.md#由程序找回所引的原话) · [随附的答卷](../../integrations/openjiuwen/inquiry/offer_citation_choices.json)
+1. 点「仍符合本次」。如果 A 也登记在 RF-08，也许 A、C 都对。保管人没有动用取件机会。换成「复述原话」，仍然缺依据。
+2. 点「核对登记」。另一本合成收件簿把 A 记在 RF-03。排除 A，按原选择只打开 C。把真件位置改成「都没有」，看同样的答复为什么仍会拿错。点击「下载选择记录」，让同事核对问题、答复、取件和收件结果。
+3. 选第 11 题，点「先核分歧，再开文件」，选 **A2**。这次该问 C 的保留时点。试一下「没有记录」，再试「核对登记」。
+
+每个按钮从同一份合成请求重新比较一种情形。页面离线使用保存的两份答卷和预先算好的分支。不会联系保管人或重新请求模型。只拿到文件仍须另查业务结果。
+
+[补问的收益与代价](STAGE_CLOSEOUT.md#两份答卷有分歧时能向谁核对) · [16 题的比较和反例](STAGE_CLOSEOUT.md#引文和判断分别对了多少) · [接入保管人程序](../../community/openjiuwen/EVIDENCE_REPLY.md#两份判断不一致时) · [随附的答卷](../../integrations/openjiuwen/inquiry/offer_citation_choices.json)
 
 ## 措辞不同也可能说的是同一份
 
@@ -179,6 +185,8 @@ python -E -S -B -X utf8 -m demo.evidence_choice protocol --contrast
 ## English
 
 **Was the quote relevant?** Run `python -E -S -B -X utf8 -m demo.evidence_choice practice --cite --en`. Choose **C1** on question 10. Switch from **Exact quote** to **Passage**. A2 really says the original was captured at timeout. A1 says it was a different refund. The second review accepts both A and C, so no file opens. Switch back to **Exact quote** and move the original to **Absent**. The recipient rejects C. Use **Save record** to check the missed handoff on a second machine. **Change one clue** takes you to question 2, where both B and C claim to have the full log. The saved answers are replayed offline.
+
+**Ask the filing clerk about A before opening C.** Reset. Select **Check disagreements before reading**, then **C1**. Both readings accept C. If A is for the same request, leave both unopened. Select **Check register**. The synthetic filing entry places A under RF-03 instead of RF-08. Only C may be opened. Move the original to **Absent**. The recipient still has to reject C. Save the record to replay the question, the reply and the file check. Each alternative starts from the same request. The page uses precomputed branches and makes no model calls.
 
 **The same claim in different words.** Run `python -E -S -B -X utf8 -m demo.evidence_choice practice --review --en`. Choose A. Both A and C claim to be the original, so nothing opens. Use **My choice alone** and move the original to C. The same proposal now retrieves the wrong file. Select **Change one note**. C now says support rewrote the form. A is the sole remaining claim. Pick it with review on, then mark the original absent. A justified choice can still return the wrong bytes.
 

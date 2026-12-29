@@ -1,6 +1,6 @@
 # RunProof 当前状态
 
-[第一次运行](REFUND_DESK.md) · [续查或复算](REFUND_DESK.md#把现场交给另一个人) · [查原案](REFUND_CASE.md) · [查配置](CONFIG_SAVE_CASE.md) · [阶段报告](STAGE_CLOSEOUT.md) · [RPF-652 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/541) · [下一阶段](UPGRADE_ROADMAP.md#接下来优先解决什么)
+[第一次运行](REFUND_DESK.md) · [续查或复算](REFUND_DESK.md#把现场交给另一个人) · [查原案](REFUND_CASE.md) · [查配置](CONFIG_SAVE_CASE.md) · [阶段报告](STAGE_CLOSEOUT.md) · [RPF-653 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/542) · [下一阶段](UPGRADE_ROADMAP.md#接下来优先解决什么)
 
 **你来交件，Agent 决定下一步。** 在可信源码根目录运行 `python -E -S -B -X utf8 -m demo.refund_walk desk --new`。调查第 2 笔时先给第 1 笔，再给第 2 笔。交易已回滚，错件仍须追查。拒绝提供则不查账。可[现场改选](REFUND_DESK.md)或[逐条复查所有交件路径](STAGE_CLOSEOUT.md#同一笔换交件)。本机规则与 SDK 调度分开记录。
 
@@ -18,7 +18,7 @@
 
 已有原场可用 `desk --source`。交件后没有收到回复，先点「只读核对进度」。[看终端选入口](REFUND_DESK.md#启动中断后从哪里继续) · [两页接力与故障复核](STAGE_CLOSEOUT.md#调查中断后能否原地接班)。
 
-**看到「原件」就能开柜吗？** 运行 `python -E -S -B -X utf8 -m demo.evidence_choice practice --cite`，选 C1。切到「按位置引用」，看答卷怎么把另一笔退款也算进来。[16 题中](STAGE_CLOSEOUT.md#引文和判断分别对了多少)，逐字摘录能找齐 8 份，按位置引用漏了 2 份。两种读法各有解释出错的实例。[试一次](EVIDENCE_CHOICE.md#引的是原话理由就成立吗) · [旧版 18 题](EVIDENCE_CHOICE.md#措辞不同也可能说的是同一份) · [两条同文](EVIDENCE_CHOICE.md#两人都说有原件)
+**两份答卷看法不同，能只核对一项吗？** 运行 `python -E -S -B -X utf8 -m demo.evidence_choice practice --cite`。第 10 题点「先核分歧，再开文件」，选 C1。[核对 A 的申请号](EVIDENCE_CHOICE.md#引的是原话理由就成立吗)，看何时能开 C。16 题中补问 2 次，从选对 6 份到 8 份，[逐字摘录也选对 8 份](STAGE_CLOSEOUT.md#两份答卷有分歧时能向谁核对)。缺少原件时两种方法都会拿错。
 
 **同名文件有归档登记时，先查位置。** 运行 `python -E -S -B -X utf8 -m demo.clarify start --lookup`。先看文件指纹能否对上，再查当时的业务结果。第 3 笔退款取对文件仍需转人工。openJiuwen 复核 12 条路径，66 次工具调用，普通 Python 复算一致。无可靠登记时可以[先问两句](CLARIFY.md)。[独立取件](../../community/openjiuwen/EVIDENCE_REPLY.md#按登记取一份) · [用同一批原件对照](STAGE_CLOSEOUT.md#归档时多记一项能少读几份)
 
@@ -68,7 +68,7 @@
 
 ## 验收与交付
 
-[两问取件与验收](https://github.com/MyKr-YSteinsK/runproof/issues/541) · [原件和逐项复算](../项目源文件/HANDOFF_INDEX.md#按申请人答复找回原件) · [上一轮准备与配置收件修复](https://github.com/MyKr-YSteinsK/runproof/issues/540#issuecomment-8171228493) · [上一提交产品测试 2,249 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52428687886/job/162182459702) · [Canonical 两类缺口均为 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52428687948/job/162182462930)。未发布。
+[分歧核对与验收](https://github.com/MyKr-YSteinsK/runproof/issues/542) · [复算材料](../项目源文件/HANDOFF_INDEX.md#先核分歧再开一份原件) · [上轮按线索取件](https://github.com/MyKr-YSteinsK/runproof/issues/541#issuecomment-8172705225) · [上轮产品测试 2,263 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52437588639/job/162212368464) · [上轮 Canonical 两类缺口均为 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52437588564/job/162212368478)。未发布。
 
 [同一批原件两问能找对几份](STAGE_CLOSEOUT.md#两问能找对哪份原件)取决于标签和申请人答复。六份同名样本，固定两项最多定位四份，按答复选下一问定位六份。三份时两种都能找全。另见[模型取件](STAGE_CLOSEOUT.md#模型能帮助保管人找对原件吗)和[补齐后的人工待办](STAGE_CLOSEOUT.md#补齐后还要看什么)。
 

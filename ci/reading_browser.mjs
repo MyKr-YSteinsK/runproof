@@ -126,6 +126,51 @@ export async function checkCitations(t, { scratch, tab, until, runPython }) {
   assert.equal(await text("#pin"), pin);
   assert.equal(await text("#cmd"), "python -E -S -B -X utf8 -m demo.evidence_choice verify-choice .local/" + name + " " + pin);
   assert.equal(run("verify-choice", receipt, pin).choice.outcome, "missed");
+  await press('#methods [data-value="fact"]');
+  assert.equal(await text("#cmd"), "");
+  assert.match(await text("#prompt"), /A 的申请号.*RF-08/);
+  assert.ok(await evaluate("document.querySelector('#save').hidden && document.querySelector('#files').hidden"));
+  await press('#replies [data-value="copied"]');
+  assert.match(await text("#facts"), /补问 1 次.*读取 0.*SKIPPED/);
+  await press('#replies [data-value="record"]');
+  assert.match(await text("#why"), /RF-03.*排除了 A/);
+  assert.match(await text("#decision"), /只打开 C/);
+  const audit = await evaluate("JSON.parse(document.querySelector('#data').textContent).disputes.rows[9][3][0]");
+  assert.equal(audit.queries, 1);
+  assert.deepEqual(audit.steps.map(s => [s.action, s.position]), [["ask", 0], ["pick", 3]]);
+  assert.equal(audit.steps[0].candidate, 1);
+  const joint = [trial.report_sha256, row.readings.quote.wire, row.readings.source.wire, "C1", "fact", 3, audit];
+  const documentBytes = Buffer.from(JSON.stringify({
+    at: 3, audit, method: "fact", number: 10, outcome: "matched", proposal: "C1", reason: "CORROBORATED",
+    report_sha256: trial.report_sha256, result: row.worlds[0].options[3], schema: "runproof-dispute-receipt/v1",
+    selection_sha256: createHash("sha256").update(JSON.stringify(joint)).digest("hex")
+  }));
+  const seal = createHash("sha256").update(documentBytes).digest("hex");
+  const file = "cite-10-fact-" + seal.slice(0, 12) + ".json";
+  const picked = await download("下载选择记录", file, documentBytes, 0, file, "#save");
+  assert.equal(await text("#pin"), seal);
+  const verified = run("verify-choice", picked, seal).choice;
+  assert.deepEqual(verified.audit, audit);
+  assert.equal(verified.status, "MATCH");
+  await press('#locations [data-value="0"]');
+  assert.match(await text("#facts"), /读取 1.*WRONG_FILE/);
+  assert.equal(await text("#cmd"), "");
+  await press('#replies [data-value="contrary"]');
+  assert.match(await text("#facts"), /读取 0.*SKIPPED/);
+  await press("#next");
+  assert.equal(await text("#prompt"), "");
+  await press("#joint");
+  await press("#A2");
+  assert.match(await text("#prompt"), /C 的留存时点/);
+  await width(320);
+  await press("#language");
+  await press('#replies [data-value="record"]');
+  assert.match(await text("#why"), /Before commit/);
+  assert.match(await text("#facts"), /Lookups 1.*Reads 1.*MATCH/);
+  await width(1024);
+  await press("#language");
+  await press("#reset");
+  await press("#C1");
   await press('#methods [data-value="quote"]');
   assert.equal(await text("#cmd"), "");
   await press('#locations [data-value="0"]');
@@ -150,4 +195,5 @@ export async function checkCitations(t, { scratch, tab, until, runPython }) {
   assert.deepEqual(events.filter(e => ["ExternalRequest", "Runtime.exceptionThrown"].includes(e.method)), []);
   await browser.close();
   t.diagnostic("RPF-650 · same notes, different reasons, exact file and offline replay");
+  t.diagnostic("RPF-653 · one disputed field, one separate register, no automatic switch");
 }

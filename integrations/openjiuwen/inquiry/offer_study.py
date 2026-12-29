@@ -40,13 +40,18 @@ def one(case, context, before, position, *, replaced=False, dispatch=None, requi
     answer = {"question_sha256": digest(question), "position": position if position is not None else 0}
     review = None if findings is None else {"question_sha256": answer["question_sha256"], "items": findings}
     selection = pick_evidence.pick(*context, notes, answer, fetch, review=review, **policy)
+    return receive(selection, context, before, reads, dispatch, valid=position is not None)
+
+
+def receive(selection, context, before, reads, dispatch=None, *, valid=True):
+    """A selection alone cannot complete a request. Check the one deposit against the original register."""
     need(selection["reads"] == len(reads), "READ_COUNT")
     after = before
     if pin := selection["matched_sha256"]:
         after = evidence.advance(context[0], [pin], before, dispatch=dispatch)
     need(after["complete"] == (selection["status"] == "MATCH"), "WRONG_INVENTORY")
-    effective = selection["position"] if position is not None else None
-    return {"position": effective, "status": selection["status"] if position is not None else "INVALID",
+    effective = selection["position"] if valid else None
+    return {"position": effective, "status": selection["status"] if valid else "INVALID",
             "reads": len(reads), "missing": len(after["missing"]), "evidence_sha256": digest(after)}
 
 
