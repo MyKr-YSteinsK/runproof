@@ -31,7 +31,7 @@ Open the full localhost URL from the terminal, including the part after `#`. Kee
 
 [Hand off a live case in one file](docs/project/REFUND_DESK.md#english) · [Run the tools through openJiuwen](docs/project/REFUND_DESK.md#用-openjiuwen-现场调查) · [Check the financial records](docs/project/REFUND_CASE.md). Have the case already? Download the record alone. The policy runs locally. No payment service or cloud model is involved. If a reply is lost, choose **Recheck without resending**.
 
-**Several handoffs for one refund?** [Compare seven files](docs/project/REFUND_REVIEW.md#english). Find the refusal that a copy of the successful check can hide, then pick up the unanswered request.
+**Did the policy improve or did more evidence arrive?** [Retest two agents on seven handoffs](docs/project/REFUND_REVIEW.md#retest-both-policies). Neither proposed a retry while a file was missing. Once it arrived, one proposed a retry and the other verified rollback. [Find the two tasks still open](docs/project/REFUND_REVIEW.md#english).
 
 **Two custodians describe the same original in different words.** Run `python -E -S -B -X utf8 -m demo.evidence_choice practice --review --en`. Pick A, try **My choice alone**, then move the original to C. See what a second reading catches and what happens when both readers are wrong. [Try 18 cases and verify a download offline](docs/project/EVIDENCE_CHOICE.md#english).
 

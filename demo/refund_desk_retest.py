@@ -333,4 +333,6 @@ def run(doc, args, unchanged, progress, checkpoints):
             print(result["file"], result.get("question_sha256", pin), sep="\n")
         elif args.check:
             print("Retest verified" if args.en else "复测文件已核对", pin)
+        elif args.rule:
+            print("Test record SHA-256" if args.en else "复测记录 SHA-256", pin)
     return 0 if report["status"] == "SUPPORTED" and not report["original_review"] else 2

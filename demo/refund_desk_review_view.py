@@ -2,13 +2,16 @@
 from html import escape
 from pathlib import Path
 
-from demo import refund_desk_note as notes, refund_desk_recovery as recovery
+from demo import refund_desk_change as change, refund_desk_note as notes, refund_desk_recovery as recovery
 from integrations.openjiuwen.inquiry import desk_intake as intake, desk_review as review
 
 
 def selected(report, slot, entry):
     row = report["paths"][report["entries"][slot - 1]["path"]]
     commands = recovery.handoff(entry)
+    if "change" in report and row["turn"] is not None:
+        base = recovery.WALK + "desk-retest " + recovery.identity(entry)
+        commands["retest"] = [base + " --rule " + rule for rule in report["change"]["rules"]]
     later = slots(report, row["continued_in"])
     if not row["waiting"] or later or review.stopped(row):
         del commands["resume"]
@@ -137,6 +140,15 @@ def statements(checks, say):
 
 
 def stopped(reason, en, *, slot=None):
+    if reason == "EXAMPLE_CASE_DIRECTORY":
+        print("Use --example-case with a trusted case directory under .local. For a complete handoff use --entry FILE SHA256."
+              if en else "--example-case 要填 .local 下的原案目录。已有完整交接文件，请用 --entry 文件 独立指纹。")
+    if reason == "REVIEW_RULES":
+        print("Use --retest alone or give two supported rules in order."
+              if en else "单独使用 --retest，或按顺序给两个支持的策略名。")
+    if reason == "SAVED_RULES":
+        print("The check uses the saved rules. To change policies use --from-review FOLDER SHA256 --retest A B."
+              if en else "复核时沿用已保存的策略。更换策略请用 --from-review 原目录 独立指纹 --retest 策略A 策略B。")
     if reason == "WRONG_TRANSFER" and slot is not None:
         print(f"Handoff {slot} does not match its digest. Keep the file and check that pair with the sender."
               if en else f"第 {slot} 份交接的指纹不符。保留文件，向交班人核对这一组文件与独立指纹。")
@@ -154,7 +166,7 @@ def stopped(reason, en, *, slot=None):
               if en else "请保留目录，使用同版可信源码复核。若仍有差异，按独立指纹逐份核对。")
     if reason == "REVIEW_STYLE":
         print("Restore the trusted review stylesheet before trying again."
-              if en else "请先从可信源码恢复 demo/refund_desk_review.css。")
+              if en else "请从可信源码恢复复核页样式。整组复测还需要 demo/refund_desk_change.css。")
 
 
 def show(data, en):
@@ -162,12 +174,22 @@ def show(data, en):
         return english if en else zh
 
     report = data["report"]
+    if "change" in report:
+        if "source_review_sha256" in data:
+            print(say("本次先复核的原报告", "Source review checked first"), data["source_review_sha256"])
+        print(say("整组仍需复核", "Review required for this set") if report["review"]
+              else say("整组复算完成，未发现待办", "Checked. No open item in this set."))
+        change.show(report, en, say, slots, numbers, answer)
+        if report["change"]["review"]:
+            print(say("复测中仍有提议被拦或结果未查清。", "Retest includes blocked or unresolved results."))
+        print(say("原调查", "Original investigation"))
     if data.get("legacy_wording"):
         print(say("已复核旧版原页。旧页的入账字样只涉及退款账，不能说明顾客已收到钱。",
                   "Legacy pages verified. ‘Credited’ refers only to the ledger. Customer settlement is unknown."))
     c = report["counts"]
-    print(say("需要复核" if report["review"] else "来件中未发现待办",
-              "Review required" if report["review"] else "No open item in these files"))
+    original = report.get("original_review", report["review"])
+    print(say("需要复核" if original else "来件中未发现待办",
+              "Review required" if original else "No open item in these files"))
     print(say("文件", "Files"), c["files"], say("副本", "Copies"), c["copies"],
           say("独立开始的调查", "Sessions"), c["openings"], say("答复分歧", "Disagreements"), c["differences"],
           say("仍需处理的路径", "Paths needing review"), c["needs_review"])
@@ -200,6 +222,8 @@ def show(data, en):
         print(data["check"] + (" --en" if en else ""))
         print(say("在核对命令末尾加 --select 和位置数字，可查看单份复算或接手命令。",
                   "Append --select and a position number to see commands for that file."))
+        print(say("更换策略时，把 --check 换成 --from-review，末尾加 --retest 和两个策略名。",
+                  "To change policies replace --check with --from-review and append --retest and two rule names."))
     if "selected" in data:
         chosen = data["selected"]
         flag = " --en" if en else ""
@@ -208,6 +232,8 @@ def show(data, en):
             for line in statements(report["claims"][path], say):
                 print(line)
         print(numbers([chosen["slot"]]), chosen["verify"] + flag, sep="\n")
+        for test in chosen.get("retest", []):
+            print(test + flag)
         if "resume" in chosen:
             print(say("请先确认要跟进的确是这一份，勿混用其他答复。", "Confirm this is the intended path. Keep answers separate."))
             print(chosen["resume"] + flag)
@@ -218,8 +244,8 @@ def show(data, en):
             print(say("这条调查已经停止或完成，没有待答问题。", "This path stopped or finished. No pending question."))
 
 
-def style():
-    path = Path(__file__).with_name("refund_desk_review.css")
+def style(name="refund_desk_review.css"):
+    path = Path(__file__).with_name(name)
     try:
         css = path.read_text(encoding="utf-8")
     except OSError:
@@ -353,15 +379,24 @@ def page(report, en, css):
 <dl>{code(say("原案", "Case"), row["case_sha256"])}{code(say("调查", "Session"), row["opening"])}</dl>
 {"".join(history)}{"".join(files)}</details></article>"""
 
+    open_label = say("原调查待办", "Original open paths") if "change" in report else say("仍需处理", "Open paths")
     metrics = [(c["files"], say("收到文件", "Files")), (c["copies"], say("其中副本", "Copies")),
                (c["openings"], say("调查次数", "Sessions")), (c["differences"], say("答复分歧", "Conflicts")),
-               (c["needs_review"], say("仍需处理", "Open paths"))]
+               (c["needs_review"], open_label)]
     totals = "".join(f"<div><dt>{label}</dt><dd>{n}</dd></div>" for n, label in metrics)
     routes = "".join(detail(k, row) for k, row in ordered)
     gaps = "".join(difference(d) for d in report["differences"])
     empty = say("未发现同一问有两种答复。分别开始的调查仍需单独核对。",
                 "No conflicting replies to one question. Separate openings remain separate.")
     status = say("需复核", "Review") if report["review"] else say("已复算", "Replayed")
+    panel = ""
+    if "change" in report:
+        panel = change.panel(report, en, say, slots, tags, answer)
+        title = say("交接复核与 Agent 复测", "Handoff review and agent retest")
+        if report["change"]["review"] and not report["original_review"]:
+            head = say("原调查已完成，复测仍需核对", "Original clear. Check the retest.")
+        elif c["differences"]:
+            head = say("同一问收到不同答复，分开复测", "Conflicting replies. Test each path separately.")
     return f"""<!doctype html>
 <html lang="{say("zh-CN", "en")}">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -372,7 +407,7 @@ def page(report, en, css):
 <a class="lang" href="{other}" lang="{say("en", "zh-CN")}">{say("English", "中文")}</a></nav></header>
 <main><div class="kicker">{title} <span>{status}</span></div>
 <h1>{head}</h1><p class="intro">{intro}</p><dl class="counts">{totals}</dl>
-<div class="columns"><div><section id="answers"><h2>{say("先看分歧", "Compare answers")}</h2>
+{panel}<div class="columns"><div><section id="answers"><h2>{say("先看分歧", "Compare answers")}</h2>
 {gaps or '<p>'+empty+'</p>'}</section>
 <aside id="how"><h2>{say("如何接班", "How to resume")}</h2>
 <ol><li>{say("用独立取得的报告指纹核对整个目录。", "Verify the folder with an independently obtained report digest.")}</li>

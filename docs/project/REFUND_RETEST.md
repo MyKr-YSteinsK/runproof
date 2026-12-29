@@ -4,6 +4,8 @@
 
 **同样看到 0 张回执，下一步是再退一次，还是先查交易？** 一版提出重发，被拦下。另一版查到回滚、金额没变。两版看到的第 4 题逐字节相同。照着原调查逐题问却试不出这个差异。
 
+手里有补件前后的两份进度？[两版都跑两次](REFUND_REVIEW.md#补件前后各试两版)，把新增证据的作用和同一道题上的不同决定分开。不同进度的答卷不能交叉使用。
+
 ## 在网页试一次
 
 在可信源码根目录用带 SQLite 的 CPython 3.11 或 3.12 运行 `python -E -S -B -X utf8 -m demo.refund_walk desk --new`。已有原案或交接就[从原进度继续](REFUND_DESK.md#继续同一场调查)。打开终端给的本机地址，保持地址私密。
@@ -68,6 +70,8 @@ node community/openjiuwen/examples/refund_consult_pair.mjs --desk PYTHON .local/
 自有工具可接 `desk-retest FILE PIN --stdio --out FILE`。使用现有 [逐问协议](REFUND_CONSULT.md)。每轮标准输出一行 `prompt` 和 `prompt_sha256`，标准输入一行 `reply` 和 `reply_sha256`。每行 UTF-8，以 LF 结束，答复含换行至多 4,096 字节。主机报告单独发到标准错误流。这个接口传单条提问和答复，文件方式外面另有一层试卷。最多 7 步。旧答卷、换记录或答错步骤均不能继续。复测期间没有真实业务调用。
 
 ## English
+
+To compare different snapshots of the same investigation, [run both policies before and after a delivery](REFUND_REVIEW.md#retest-both-policies). Keep each reply bound to its original record.
 
 Run `python -E -S -B -X utf8 -m demo.refund_walk desk --new --en` from trusted source, or [reopen a handoff](REFUND_DESK.md#english). For request 2 supply file 1, then file 2. Open **Test another agent on this refund**. Save the **Retry on empty** result and its digest, then choose **Receipts then state**. Expand **Step 4 same question**. The first policy suggested a retry. The second checked state and found a rollback at Step 5. The stray file still needs review. Save both results and a full handoff. On request 3 with both files, a receipts-first candidate runs out of recorded evidence. A later receipt cannot fill in a missing observation.
 

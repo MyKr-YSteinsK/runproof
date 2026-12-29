@@ -17,6 +17,7 @@
 | 保管人有可信的归档登记 | [按登记补齐原件](../project/REFUND_DESK.md#按登记补齐原件) | 首次演练在调查台命令后加 `--sample-archive`。接手时只用另行核准的本机 `--archive DIR SHA256`。分别查建档、取件和 Agent 调用。 |
 | 已生成三格或六格原场，现场中断或没有收到交件回复 | [按已有材料接手](../project/REFUND_DESK.md#启动中断后从哪里继续) | 原场用 `desk --source`。已经交件时先复算对应的记录。回复不明时点「只读核对进度」，勿重复交件。 |
 | 同一次调查收到多份交接，或想找出哪一问开始分歧 | [逐份核对和接班](../project/REFUND_REVIEW.md) | 练习用 `desk-review --new`。已有材料用 `--entry`。保存后先 `--check`，再加 `--select` 看一个位置。 |
+| 换版后为什么没再提议重发 | [补件前后各试两版](../project/REFUND_REVIEW.md#补件前后各试两版) | 首次练习用 `desk-review --new --retest`。已有整组报告用 `desk-review --from-review FOLDER PIN`。换策略可加 `--retest receipts-first example-empty-retry`，在 #02 观察 B 新增的风险。 |
 | 只有一份完整的现场交接文件 | [换人接班](../project/REFUND_DESK.md#把现场交给另一个人) | 另取交接指纹。先 `desk-check`，再确认是否有更新。需要继续时才用 `desk --handoff`。 |
 | 同名文件，已有独立归档指纹 | [按登记找一份](../project/CLARIFY.md#已有归档登记) · [只有补件单](../../community/openjiuwen/EVIDENCE_REPLY.md#按登记取一份) | 先核对许可和目录，只有一处匹配才读。取对文件后另查业务，退款未决时不重发。 |
 | 同名文件，只能开一份，还能问两句 | [先问再取](../project/CLARIFY.md) · [接收记录](../project/CLARIFY.md#换人复核) | 输入 `!` 就停止，输入 `?` 可换问题。收到可信原案和记录摘要后用 `check`。完整收件仍可能需要人工。 |

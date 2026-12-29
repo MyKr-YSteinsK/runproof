@@ -2,6 +2,14 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 换版与补件分开核对
+
+[第一次试和整组接收](../project/REFUND_REVIEW.md#补件前后各试两版) · [分组结果](../project/STAGE_CLOSEOUT.md#为什么补件前没看出风险) · [交付与检出](https://github.com/MyKr-YSteinsK/runproof/issues/550)
+
+收到完整目录和另行保存的报告指纹，先用 `desk-review --check`。用原目录换策略时选 `--from-review`。复测页的每条编号对应原交接位置。`--select` 提供逐份复算命令。报告指纹绑定全组，单题和两份答卷的指纹只用于核对对应位置。旧进度不能替下一份进度作答。
+
+本机 `.local/rpf-661/rev-1-20261230/` 保留 `baseline01.log` 的九件复核、`old-to-new01.log` 和 `new-to-new01.log` 的正反方向、`contrast05.json` 的 144 条路径及进度比较。`contrast02.log` 与 `contrast03.log` 留有发现「答复来自另一方」的反例。交付检索从 `delivery.json` 开始。原交接来自下方第 660 轮。
+
 ## 复测同一笔退款
 
 [调查台和终端](../project/REFUND_RETEST.md) · [同题对照和 144 条路径](../project/STAGE_CLOSEOUT.md#同一道风险题改版后怎么答) · [RPF-660 验收](https://github.com/MyKr-YSteinsK/runproof/issues/549)

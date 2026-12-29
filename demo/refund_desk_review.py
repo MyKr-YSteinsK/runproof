@@ -9,7 +9,7 @@ from community.openjiuwen import refund_ledger as ledger, review_refunds as io
 from demo import refund_case, refund_desk as host, refund_desk_handoff as handoff, refund_desk_recovery as recovery
 from demo import refund_desk_review_view as view, refund_relay_files as files, refund_transfer as transfer
 from demo import refund_trial, verify_refunds
-from integrations.openjiuwen.inquiry import desk_review as review, refund_desk as desk
+from integrations.openjiuwen.inquiry import desk_change as change, desk_review as review, refund_desk as desk
 from integrations.openjiuwen.inquiry.sources import PIN, canonical, digest, need
 
 
@@ -21,11 +21,15 @@ def arguments(modes):
                       help=f"one complete handoff and a trusted digest, repeat up to {review.LIMIT} times")
     pick.add_argument("--check", action=io.Once, nargs=2, metavar=("FOLDER", "SHA256"),
                       help="rebuild a saved review from its copies and check both pages")
+    pick.add_argument("--from-review", action=io.Once, nargs=2, metavar=("FOLDER", "SHA256"),
+                      help="verify a saved review, then retest its handoffs with the default pair or --retest")
     pick.add_argument("--new", action="store_true", help="make three synthetic refunds once and save seven handoffs")
     pick.add_argument("--example-case", action=io.Once, nargs=2, metavar=("CASE", "SHA256"),
                       help="simulate seven deliveries for an existing three- or six-cell case")
     cmd.add_argument("--out", type=Path, action=io.Once, help="save the review AND all supplied handoffs under .local")
     cmd.add_argument("--select", type=int, action=io.Once, help="with --check, print commands for one position")
+    cmd.add_argument("--retest", action=io.Once, nargs="*", metavar="RULE",
+                     help="compare two rules across handoffs. Use the default pair or supply BEFORE AFTER")
     cmd.set_defaults(sdk_python=None)
 
 
@@ -38,7 +42,7 @@ def inventory(packet):
     return canonical({k: packet[k] for k in ("schema", "case", "originals", "inventory_sha256")})
 
 
-def verify(entries, progress, *, schema=review.SCHEMA):
+def verify(entries, progress):
     need(1 <= len(entries) <= review.LIMIT, "REVIEW_COUNT")
     packets, groups = [], {}
     for i, entry in enumerate(entries):
@@ -60,7 +64,7 @@ def verify(entries, progress, *, schema=review.SCHEMA):
                 checked[i] = review.Checked(entries[i][1], request, doc)
             guard()
     unchanged(entries, progress)
-    return review.compare(checked, schema=schema), len(groups)
+    return checked, len(groups)
 
 
 def unchanged(entries, progress):
@@ -76,9 +80,13 @@ def load(folder, expected):
     need(transfer.sha(raw) == expected, "WRONG_REVIEW")
     saved = refund_trial.read_json(raw)
     rows = saved["entries"]
-    need(saved["schema"] in (review.LEGACY, review.SCHEMA) and type(rows) is list and 1 <= len(rows) <= review.LIMIT,
+    need(saved["schema"] in (review.LEGACY, review.SCHEMA, change.SCHEMA)
+         and type(rows) is list and 1 <= len(rows) <= review.LIMIT,
          "REVIEW_COUNT")
-    return saved["schema"], [(folder / name(i), row["handoff_sha256"]) for i, row in enumerate(rows, 1)]
+    policies = change.rules(saved["change"]["rules"]) if saved["schema"] == change.SCHEMA else None
+    entries = [(folder / name(i), row["handoff_sha256"]) for i, row in enumerate(rows, 1)]
+    base_schema = review.SCHEMA if policies else saved["schema"]
+    return base_schema, entries, policies
 
 
 def exact(folder, entries, pages, progress):
@@ -127,6 +135,33 @@ def checked_command(folder, pin):
     return recovery.WALK + "desk-review --check " + recovery.identity((folder, pin))
 
 
+def render(report, css):
+    return {"index.html": view.page(report, False, css), "english.html": view.page(report, True, css),
+            "review.json": canonical(report)}
+
+
+def verify_saved(pair, progress):
+    """Reconstruct every input before using it. A changed page must also block a new comparison."""
+    folder, expected = files.directory(pair[0]), pair[1]
+    schema, entries, policies = load(folder, expected)
+    css = view.style() + (view.style("refund_desk_change.css") if policies else "")
+    items, rebuilt = verify(entries, progress)
+    report = desk_report(items, schema, policies)
+    need(digest(report) == expected, "REVIEW_MISMATCH")
+    pages = render(report, css)
+
+    def unchanged_source():
+        exact(folder, entries, pages, progress)
+
+    unchanged_source()
+    return folder, entries, items, rebuilt, report, unchanged_source
+
+
+def desk_report(items, schema, policies):
+    report = review.compare(items, schema=schema)
+    return change.evaluate(report, items, policies) if policies else report
+
+
 def publish(folder, entries, pages, progress, checkpoints, command):
     progress["stage"] = "save"
     unchanged(entries, progress)
@@ -151,41 +186,52 @@ def publish(folder, entries, pages, progress, checkpoints, command):
 def run(args, progress, checkpoints):
     need(not (args.check and args.out), "CHECK_READ_ONLY")
     need(args.select is None or args.check, "SELECT_REVIEW")
-    folder, expected = None, None
+    need(not args.check or args.retest is None, "SAVED_RULES")
+    policies = (change.rules(args.retest or list(change.DEFAULT))
+                if args.retest is not None or args.from_review else None)
     sample = args.new or args.example_case is not None
-    if args.check:
-        folder, expected = files.directory(args.check[0]), args.check[1]
-    elif args.out or sample:
-        folder = destination(args.out)
+    folder = destination(args.out) if args.out or sample else None
     css = view.style() if folder else None
-    schema = review.SCHEMA
+    if folder and policies:
+        css += view.style("refund_desk_change.css")
     with TemporaryDirectory(prefix=".incoming-", dir=transfer.output_folder(None).parent) as tmp:
-        if sample:
-            pair = host.prepare(args, progress, checkpoints, None)[0] if args.new else (
-                files.directory(args.example_case[0]), args.example_case[1])
-            entries = example(pair, Path(tmp), progress, checkpoints)
-        elif args.check:
-            schema, entries = load(folder, expected)
+        if args.check or args.from_review:
+            source, entries, items, rebuilt, report, recheck = verify_saved(args.check or args.from_review, progress)
+            if args.check:
+                folder = source
         else:
             entries = args.entry
+            if sample:
+                if args.new:
+                    pair = host.prepare(args, progress, checkpoints, None)[0]
+                else:
+                    try:
+                        pair = files.directory(args.example_case[0]), args.example_case[1]
+                    except verify_refunds.ERRORS:
+                        raise ValueError("EXAMPLE_CASE_DIRECTORY") from None
+                entries = example(pair, Path(tmp), progress, checkpoints)
+            items, rebuilt = verify(entries, progress)
         need(args.select is None or 1 <= args.select <= len(entries), "POSITION")
-        report, rebuilt = verify(entries, progress, schema=schema)
+        if not args.check:
+            report = desk_report(items, review.SCHEMA, policies)
+            unchanged(entries, progress)
         pin = digest(report)
         result = {"status": "DESK_REVIEWED", "report": report, "review_sha256": pin,
                   "rebuilt": rebuilt, "new_refund_attempts": progress.get("attempts", 0),
                   "provider_requests": 0, "sdk_calls_this_command": 0, "writes_authorized": False,
-                  "legacy_wording": schema == review.LEGACY, "customer_settlement_verified": False}
+                  "legacy_wording": report["schema"] == review.LEGACY, "customer_settlement_verified": False}
         if folder:
             progress["stage"] = "review"
-            pages = {"index.html": view.page(report, False, css), "english.html": view.page(report, True, css),
-                     "review.json": canonical(report)}
             command = checked_command(folder, pin)
-            if args.check:
-                need(expected == pin, "REVIEW_MISMATCH")
-                exact(folder, entries, pages, progress)
-            else:
+            if not args.check:
+                pages = render(report, css)
+                if args.from_review:
+                    recheck()
                 publish(folder, entries, pages, progress, checkpoints, command)
             result.update(folder=str(folder), check=command)
+        if args.from_review:
+            recheck()
+            result["source_review_sha256"] = args.from_review[1]
         if sample:
             result.update(example=True, case=str(pair[0]), case_sha256=pair[1])
         if args.select is not None:

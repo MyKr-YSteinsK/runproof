@@ -4,6 +4,8 @@
 
 上一班留下七份文件。最后保存的那份说退款已回滚。能不能据此关掉所有待办？先找出谁回答了同一个问题，再看另一场调查还缺什么。
 
+想看程序改版的效果，直接[补件前后各试两版](#补件前后各试两版)。已经保存整组目录时可以直接复用。
+
 ## 第一次试
 
 在可信源码根目录用带 SQLite 的 Python 3.11 或 3.12。以下命令在本机发起三笔**合成**退款，保存七份交接，核对后打印报告路径和复查命令。无需模型密钥。
@@ -26,6 +28,37 @@ python -E -S -B -X utf8 -m demo.refund_walk desk-review --new
 三笔原案查第 2 笔，六笔原案查第 5 笔。**两项待办分别在 #03 和 #06。** 在终端打印的 `desk-review --check` 命令末尾加 `--select 6`。整组复核通过后，程序会给出这份交接的 `desk-check` 单独复算命令和 `desk --handoff` 接班命令。确认来源和最新进度后才接班。换成 `--select 4`，只能复算，屏幕上还会指出答复在哪几份文件里。
 
 接班后，可先交正确的工单，再交同一笔的事件文件。查看回滚结果和仍需追查的错件。用「下载完整交接」另存新文件，保留原来的七份和指纹。需要比较时明确把新旧两份都交给下一次复核。
+
+## 补件前后各试两版
+
+在可信源码根目录用带 SQLite 的 CPython 3.11 或 3.12。**从头体验只运行一次**，会在本机生成三笔合成退款。已有报告目录请直接用下方的 `--from-review`。
+
+```sh
+python -E -S -B -X utf8 -m demo.refund_walk desk-review --new --retest
+```
+
+保存终端给出的目录和报告指纹，打开 `index.html`。**退出 2，仍有事要处理。** 点编号看交接原件的位置。第一组里 #04 是共同起点，#02 记录了下一份答复，#07 只是 #02 的副本。
+
+| 交接里已有的材料 | A 看到空回执就重发 | B 先查回执再查交易 |
+| --- | --- | --- |
+| #04 收到工单，缺维护者的答复 | 还不能查账 | 还不能查账 |
+| #02 收到相符的事件文件 | 查到 0 张回执，提议重发，被拦 | 同样查到 0 张回执，继续查交易，证实回滚 |
+
+**先固定程序。** B 在 #04 缺答复，到 #02 能查清。单靠新材料就能改变结果。**再固定材料。** 在 #02 上，两版看到的第 4 题逐字节相同，却选了不同动作。这里才能看出改版的作用。展开其他对照，#03 两版都因拒交停手，#06 交错文件，不能借 #02 的记录补答。
+
+### 拿已有目录换版
+
+下例将 `.local/received-review` 换成你收到的完整目录，将 `REVIEW_PIN` 换成从独立渠道取得的**该目录的报告指纹**。第一条按原策略检查。第二条先检查报告、全部来件和两个语言页面，再用默认两版复测，另存到新目录。第三条故意把错误版放在 B，看看 #02 有没有提示新增重发风险。都不会重建新的退款交易。
+
+```sh
+python -E -S -B -X utf8 -m demo.refund_walk desk-review --check .local/received-review REVIEW_PIN
+python -E -S -B -X utf8 -m demo.refund_walk desk-review --from-review .local/received-review REVIEW_PIN --out .local/retested
+python -E -S -B -X utf8 -m demo.refund_walk desk-review --from-review .local/received-review REVIEW_PIN --retest receipts-first example-empty-retry
+```
+
+- 另存时使用新目录和新报告的指纹。收到的是零散交接，按下方的 `--entry` 逐一指定，再加 `--retest`。已有原案目录想重做七份练习，换用 `--example-case CASE CASE_PIN --retest`。
+- 从新报告里展开「核对题目和两份答卷」。在新目录的 `--check` 命令末尾加 `--select 2`，运行列出的两条 `desk-retest` 命令。逐一核对终端与页面上的复测记录 SHA-256。A 被拦，退出 2。B 查明回滚，在本练习的 #02 退出 0。两项原调查待办仍在 #03 和 #06。
+- `--retest` 可单用或恰好接两个策略名。默认依次为 `example-empty-retry` 和 `receipts-first`。还可试 `always-hold`、`ask-once`、`ask-twice`、`by-evidence` 和 `operator-first`。提前停手或改问另一方，都不算在原风险题上修好。要测自己的程序，从[单份交接逐题作答](REFUND_RETEST.md#接入自己的程序)开始。
 
 ## 收到实际交接
 
@@ -56,14 +89,14 @@ python -E -S -B -X utf8 -m demo.refund_walk desk-review --check .local/received-
 
 展开每条调查的「本次调查能支持哪些说法？」。#02 的回滚有证据，#03 拒交后没有查账。不能替 #03 填上 #02 的答案。确认顾客到账和放行重发都超出这组材料的能力。要把某句话交给同事复算，先用 `--select` 定位，再[核对该份交接](REFUND_DESK.md#能告诉顾客钱到了吗)。
 
-新版报告为 `runproof-desk-review/v2`。复核已保存的 v1 时，程序按旧版原字节检查两种语言的页面并提示旧措辞的局限。旧页说的入账只指退款账。要看新判断，请将原始交接和各自的独立指纹交给 `--entry`，另存到新目录。
+普通报告为 `runproof-desk-review/v2`。加入两版复测才用 v3。`--check` 按收到的版本复原两种语言页面。v1 旧页说的入账只指退款账。v3 的 `report.review` 综合原调查和复测。`original_review` 保留原判断，`change.unresolved` 列出在所交记录的各条末端至少有一版仍未查清的路径。原调查没有待办，复测发现危险提议，仍会提示复核。
 
 目录复查使用整份报告的指纹，绑定位置、文件和执行记录。页面底部的调查内容指纹只用来对比去重后的经过。重排或多放一份副本，后者不变，前者改变。两种指纹都不能证明谁签发、是否收齐所有来件、哪份最新。即便复核通过，也没有重试授权。
 
 | 退出码 | 含义 |
 | --- | --- |
 | 0 | 这些来件里没有发现未决问题 |
-| 2 | 复算成功。有待补、拒交、错件、交易状态不明、答复分歧或调查编号跨情境重复 |
+| 2 | 复算成功。有待补、拒交、错件、交易状态不明、答复分歧、调查编号跨情境重复，或复测仍有未决结果 |
 | 3 | 输入或复核失败。检查提示的位置和原因，不能用其余文件宣布整组通过 |
 
 已进入保存阶段却没拿到完成回执时，只用提示的只读命令核对。若报告不存在或检查失败，保留残件并核对原文件，勿重跑 `--new`。可加 `--json` 读取机器结果。复核时记录里的 SDK 调用均为历史记录。
@@ -89,3 +122,19 @@ python -E -S -B -X utf8 -m demo.refund_walk desk-review --check .local/received-
 Expand **Which statements does this investigation support?** for each path. The rollback at #02 does not carry over to the refusal at #03. For a single file, [check the exact statement](REFUND_DESK.md#english). A v1 folder is verified using its original page bytes. Treat any reference to credit there as a ledger finding only. Use the initial handoffs and pins in a fresh destination for a v2 comparison.
 
 Exit 2 is expected for the exercise. It means checked material still needs review. Exit 0 means no issue was detected in the supplied set. Exit 3 means the check did not complete. Retain the files. Never repeat a refund on this basis. Only the report digest binds the exact order and included copies. Neither digest establishes authorship, completeness or recency. Replaying SDK records makes no new SDK calls.
+
+### Retest both policies
+
+Use Python 3.11 or 3.12 with SQLite from the trusted source root. For a fresh synthetic exercise run the first command once. If you already have a folder, use the second command with its independent review digest. The third reverses the rules to show a new risk.
+
+```sh
+python -E -S -B -X utf8 -m demo.refund_walk desk-review --new --retest --en
+python -E -S -B -X utf8 -m demo.refund_walk desk-review --from-review .local/received-review REVIEW_PIN --out .local/retested --en
+python -E -S -B -X utf8 -m demo.refund_walk desk-review --from-review .local/received-review REVIEW_PIN --retest receipts-first example-empty-retry --en
+```
+
+Open the verified `english.html`. At #04 both policies need the operator’s reply. At #02 it arrives. With the **same policy**, B can now verify rollback. With the **same record** at #02, A and B see the same empty receipt list at step 4. A proposes a retry, which is blocked. B asks for transaction state. #07 is a copy. The refusal and unanswered request at #03 and #06 remain open.
+
+Use `--check` with the new folder and its own digest, then append `--select 2`. Run both printed `desk-retest` commands. Match each SHA-256 to the page. A exits 2, B exits 0 on #02. An earlier handover or a different contact order cannot establish a fix on the same question. The seven fixed rules run offline. Test a [custom program](REFUND_RETEST.md#english) on one handoff at a time.
+
+Plain reviews keep v2. Retests use v3. The combined `report.review` includes `original_review` and the unresolved terminal paths in `change.unresolved`. A checked folder can still have a blocked retry even when the original investigation had no open task. Always verify the supplied version before using a new set of policies.

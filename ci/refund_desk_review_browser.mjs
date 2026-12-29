@@ -60,4 +60,46 @@ export async function checkDeskReview(t, context) {
   }
   assert.deepEqual(events.filter(e => e.method === "ExternalRequest"), []);
   t.diagnostic("RPF-647 same question · one disagreement, two pending paths and one copy");
+  await checkProgress(t, context, item, key, fits);
+}
+
+async function checkProgress(t, { scratch, tab, runRelay, until }, item, key, fits) {
+  const { visit, evaluate, page, events } = tab;
+  const folder = join(scratch, "补件前后");
+  const data = runRelay(2, "-m", "ci.test_refund_case", "--walk", item.folder, item.case_sha256,
+    "desk-review", "--retest", "--out", folder);
+  const { report } = data;
+  assert.equal(report.schema, "runproof-desk-review/v3");
+  assert.deepEqual(JSON.parse(await readFile(join(folder, "review.json"), "utf8")), report);
+  assert.equal(data.new_refund_attempts + data.provider_requests + data.sdk_calls_this_command, 0);
+  const second = report.entries[1];
+  const proof = report.change.proofs[second.record_sha256];
+  assert.equal(report.change.rows[second.path].split.step, 4);
+  for (const [file, width, lang, terms] of [
+    ["index.html", 1240, "zh-CN", ["同一题", "提议重发，被拦", "有据报告回滚", "第 4 步", "0 张回执"]],
+    ["english.html", 320, "en", ["Same question", "Retry blocked", "Rollback supported", "step 4", "0 receipts"]],
+  ]) {
+    await page("Emulation.setDeviceMetricsOverride", { width, height: 940, deviceScaleFactor: 1, mobile: false });
+    await visit(pathToFileURL(join(folder, file)).href);
+    await until("policy comparison " + file, () => evaluate(
+      "document.documentElement?.lang===" + JSON.stringify(lang) + " && !!document.querySelector('#changes .choice')"));
+    const visible = await evaluate("document.querySelector('#changes > .pair').innerText");
+    for (const term of terms) assert.ok(visible.includes(term), term);
+    assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('#changes > .pair a'), a => a.hash)"),
+      ["#p4", "#p2", "#p7"]);
+    assert.equal(await evaluate("document.querySelectorAll('#changes > .pair .policy').length"), 4);
+    assert.ok(await fits());
+    await key("#changes > .pair details summary");
+    const open = await evaluate("document.querySelector('#changes > .pair details[open]').innerText");
+    for (const pin of [proof.question_sha256, ...proof.tests]) assert.ok(open.includes(pin), pin);
+    assert.ok(open.includes("--select 2"));
+    await key("#changes .others > summary");
+    assert.equal(await evaluate("document.querySelectorAll('#changes .others[open] .pair').length"), 3);
+    assert.ok(await fits());
+    await key('#changes > .pair a[href="#p2"]');
+    await until("reported rollback", () => evaluate("location.hash==='#p2'"));
+    assert.equal(await evaluate("document.querySelectorAll('.route.hold').length"), 2);
+  }
+  assert.deepEqual(events.filter(e => e.method === "ExternalRequest"), []);
+  t.diagnostic("RPF-661 · 2 policies, 4 progress links, 1 copy, 2 original open paths, question and tests verified");
 }
