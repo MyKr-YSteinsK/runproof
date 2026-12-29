@@ -4,11 +4,17 @@
 
 ## 用接入方的实际回答复核
 
-[整组输入与换人复核](../project/REFUND_RETEST.md#用自己的程序跑完整组) · [489 步与 24 道单题](../project/STAGE_CLOSEOUT.md#两套程序完全同答还会漏掉什么) · [交付与检出](https://github.com/MyKr-YSteinsK/runproof/issues/551)
+[整组输入与换人复核](../project/REFUND_RETEST.md#用自己的程序跑完整组) · [489 步与 24 道单题](../project/STAGE_CLOSEOUT.md#两套程序完全同答还会漏掉什么) · [RPF-662 验收](https://github.com/MyKr-YSteinsK/runproof/issues/551#issuecomment-8194798867) · [逐轮检出和检查](../history/MAINTENANCE_ARCHIVE.md#2026-12-30-调查台换版复核)
 
 原组、A 和 B 分别拿到完整目录与独立指纹。使用 `desk-bench` 的 `--against` 和 `--check`。单独拿 B、调换两版或沿用别轮的答案均不能完成这次核对。原记录有后续时，先看交接编号，别把早期缺答当成重新催交的指令。
 
 本机 `.local/rpf-662/rev-1-20261230/` 的 `sdkA02`、`sdkB02` 和 `vsNode02` 对应上一轮 `nine02` 的实际答卷。另见相邻的 `.workflows` 调用目录和 `checked-candidates-01-02.json`。早期界面稿留作研发记录。`contrast01/result.json`、`variants.py` 和 `probe.mjs` 记录 144 条路径与另取单题的实验。`unit01.log`、`unit02.log` 记录旧卷和加长页面在哪一步被拦。交付检索从 `delivery.json` 开始。
+
+| 想核实什么 | 按本机文件复查 |
+| --- | --- |
+| 同题查状态和提前改道 | 原组为 `.local/rpf-661/rev-1-20261230/nine02`。固定 A 为 `sdkA02`，B 分别取 `sdkB02`、`vsNode02`。看第 02 份各自首次分歧。第 09 份为副本。报告与两种语言页面放在一起。 |
+| 接班人无需安装 SDK | `source01/report.json` 逐条记录独立源码目录的命令与退出码。`sdkcopy.out`、`nodecopy.out` 在同一目录。`wrong12.out` 是替换末件的失败对照。`export01.log` 和 `export02.log` 保留对合成练习目录的误判及修正，练习只建了一次。 |
+| 阶段核对与可恢复清理 | 本机 `.local/maintenance/2026-12-30-desk-close/` 记录收口。`cache-plan.json`、`build-plan.json` 给出原路径，后者另列保留件。仅将可再生的测试缓存和重复构建按原路径移入 `docs/delete/2026-12-30-desk-close/`，复原前先核对原位置为空。原案、答卷、旧账本和验收证据留在原处。 |
 
 ## 换版与补件分开核对
 
@@ -20,7 +26,7 @@
 
 ## 复测同一笔退款
 
-[调查台和终端](../project/REFUND_RETEST.md) · [同题对照和 144 条路径](../project/STAGE_CLOSEOUT.md#同一道风险题改版后怎么答) · [RPF-660 验收](https://github.com/MyKr-YSteinsK/runproof/issues/549)
+[调查台和终端](../project/REFUND_RETEST.md) · [同题对照和 144 条路径](../project/STAGE_CLOSEOUT.md#同一道风险题改版后怎么答) · [RPF-660 验收](https://github.com/MyKr-YSteinsK/runproof/issues/549#issuecomment-8192181636)
 
 收件人先按独立指纹核对完整交接。单份复测用 `desk-retest FILE PIN --check TEST SHA256`，两份用 `--compare BEFORE SHA256 AFTER SHA256`。两份必须基于完全相同的进度。只有单题时可请程序作答，不能判断最终结果。调查台上下载的文件不证明调用方身份。
 

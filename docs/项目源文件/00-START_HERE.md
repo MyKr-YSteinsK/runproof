@@ -4,6 +4,8 @@
 
 ## 先看什么
 
+**刚接手本阶段，先看[这笔 25 元退款](../project/STAGE_CLOSEOUT.md#换版后没有重发能说明什么)。** 拿到完整交接后，可以[换另一版 Agent 试同一笔](../project/REFUND_RETEST.md#在网页试一次)。已经有两套答卷，直接按[证据索引](HANDOFF_INDEX.md#用接入方的实际回答复核)核对。后续候选按[风险、接手和独立接入](../project/UPGRADE_ROADMAP.md#下一轮先验哪三件事)排序。
+
 评审从[源码运行与结果对照](../project/COMPETITION_REHEARSAL.md#从源码复现)开始。三笔会话可[核对两张表和流水一起抄错的回执](../project/REFUND_TRACE.md)。交班时只知道金额，先按[原工单定位](../project/REFUND_ORIGIN.md#不记得第几笔时怎么接手)。查[社区资产与修复](../../community/openjiuwen/ECOSYSTEM.md)，或按[交接索引](HANDOFF_INDEX.md#连续运行与社区工具)定位连续运行和独立核验原件。
 
 | 你要做的事 | 从这里开始 | 核对到什么程度 |

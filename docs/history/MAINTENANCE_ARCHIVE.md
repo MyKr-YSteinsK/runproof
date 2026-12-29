@@ -1,5 +1,19 @@
 # RunProof 维护归档
 
+## 2026-12-30 调查台换版复核
+
+[接手基线 `fd0e8cb0`](https://github.com/MyKr-YSteinsK/runproof/commit/fd0e8cb0693e208e0b920c1b718a324be85202ed) · [此前五项交接改进](https://github.com/MyKr-YSteinsK/runproof/issues/548) · [收口前的完整场景导航](https://github.com/MyKr-YSteinsK/runproof/blob/efef533ffefccd69f92da3d1c143ea5dc8b8ad7f/docs/project/CURRENT_STATE.md) · [本阶段结论](../project/STAGE_CLOSEOUT.md#换版后没有重发能说明什么)
+
+| 功能提交 | 复现与验收 | 同一提交的产品检查 | 本次 Canonical |
+| --- | --- | --- | --- |
+| [`823d0c25`](https://github.com/MyKr-YSteinsK/runproof/commit/823d0c2540cd02bb45bdc0e6acb1af4cefa33f38) | [RPF-660 · 同一笔换版](https://github.com/MyKr-YSteinsK/runproof/issues/549#issuecomment-8192181636) | [2,375 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52561079474/job/162628174782) | [核对记录](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52561079477/job/162628175475) |
+| [`c057c628`](https://github.com/MyKr-YSteinsK/runproof/commit/c057c628f2b785306f24d241fe93628a535e2edd) | [RPF-661 · 区分补件和改版](https://github.com/MyKr-YSteinsK/runproof/issues/550#issuecomment-8193441778) | [2,387 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52569418791/job/162657280420) | [核对记录](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52569418873/job/162657281329) |
+| [`efef533f`](https://github.com/MyKr-YSteinsK/runproof/commit/efef533ffefccd69f92da3d1c143ea5dc8b8ad7f) | [RPF-662 · 接入独立程序复核整组](https://github.com/MyKr-YSteinsK/runproof/issues/551#issuecomment-8194798867) | [2,400 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52577887937/job/162686811687) | [核对记录](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52577887910/job/162686812254) |
+
+三次产品检查均通过。各次分别核对实际检出和同一次尝试的三份制品。每次必需 987 项，982 项通过，5 项按规则跳过。Runtime 和 RPF-89 两类必需缺口均为 0。各轮重用同一组合成原案，样本数不累加。[复核与原件位置](../项目源文件/HANDOFF_INDEX.md#用接入方的实际回答复核)
+
+## 2026-12-29 及以前的交付
+
 2026-12-29 · [RPF-645 一份文件接住第二问](https://github.com/MyKr-YSteinsK/runproof/commit/ad07a5f86caf6100cb1d19b8bd38bc2f8dd3f819) · [交付与限制](https://github.com/MyKr-YSteinsK/runproof/issues/534#issuecomment-8159252054) · [产品检查 2,181 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52350095442/job/161915241434) · [Canonical 必需 987 项，982 通过，5 允许跳过，缺 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52350095634/job/161915242263)。[换人复算](../project/STAGE_CLOSEOUT.md#一份文件能否接住第二问)已覆盖原案和交接文件入口。新建和从原场启动后直接下载的遗漏见 [RPF-646](https://github.com/MyKr-YSteinsK/runproof/issues/535)。
 
 2026-12-29 · [RPF-644 从原场接班](https://github.com/MyKr-YSteinsK/runproof/commit/8ac2579607760d07d6a6e6986138a6ba2c477c10) · [交付与限制](https://github.com/MyKr-YSteinsK/runproof/issues/533#issuecomment-8157563262) · [产品检查 2,166 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52339211343/job/161877875229) · [Canonical 必需 987 项，982 通过，5 允许跳过，缺 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52339211574/job/161877875759)。[调查中断后能否原地接班](../project/STAGE_CLOSEOUT.md#调查中断后能否原地接班)用旧页、断线和两次交件核对同一条进度。
