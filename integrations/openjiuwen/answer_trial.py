@@ -72,6 +72,13 @@ def answer(paper, rule, workflow=None):
     return response, batches
 
 
+def one_question(paper, rule, workflow=None):
+    """Bounded worker response, also reconstructed by the ordinary Python host for comparison."""
+    need(len(paper["questions"]) == 1, "ONE_QUESTION_ONLY")
+    response, calls = answer(paper, rule, workflow)
+    return {"op": "retest_answer", "rule": rule, "response": response, "workflows": calls}
+
+
 def execute(args):
     need((args.engine == "openjiuwen") == bool(args.audit_dir), "CHECK_AUDIT_DIR")
     path = files.destination(args.out, [])

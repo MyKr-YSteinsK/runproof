@@ -1,6 +1,6 @@
 # RunProof 当前状态
 
-[第一次运行](REFUND_DESK.md) · [续查或复算](REFUND_DESK.md#把现场交给另一个人) · [查原案](REFUND_CASE.md) · [查配置](CONFIG_SAVE_CASE.md) · [阶段报告](STAGE_CLOSEOUT.md) · [RPF-659 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/548) · [下一阶段](UPGRADE_ROADMAP.md#接下来优先解决什么)
+[第一次运行](REFUND_DESK.md) · [复测另一版](REFUND_RETEST.md) · [续查或复算](REFUND_DESK.md#把现场交给另一个人) · [查原案](REFUND_CASE.md) · [查配置](CONFIG_SAVE_CASE.md) · [阶段报告](STAGE_CLOSEOUT.md) · [RPF-660 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/549) · [下一阶段](UPGRADE_ROADMAP.md#接下来优先解决什么)
 
 **第一次试，先看 25 元到底退了没有。** 在可信源码根目录运行 `python -E -S -B -X utf8 -m demo.refund_walk desk --new`。调查第 2 笔时先给第 1 笔，再给第 2 笔。退款已回滚，错件仍须追查。拒绝提供则不查账。[现场改选](REFUND_DESK.md) · [逐条复查交件路径](STAGE_CLOSEOUT.md#同一笔换交件)。
 
@@ -58,6 +58,10 @@
 [七项独立资产](../../community/openjiuwen/README.md)共八个 ZIP，连接器有两版。公开目录核到五项，另两件插件可从仓库单独取用。两份上游修复仍待贡献协议检查。[公开版本与修复记录](../../community/openjiuwen/ECOSYSTEM.md)
 
 ## 验收与交付
+
+**同一道题，为什么一版提议重发，另一版查清了回滚？** [现场复测](REFUND_RETEST.md)使用调查时实际收过的原件答复和读回。第 3 步查回执，第 4 步两版看到同一份空列表。用原题逐道问漏掉了 [24 条路径](STAGE_CLOSEOUT.md#同一道风险题改版后怎么答)上的重发提议。沿各自的选择继续走，全部拦下。两版本机 openJiuwen 答题共 9 步，普通 Python 从同一份交接复核。原错件仍待追查。下一步优先区分[程序变了还是材料变了](UPGRADE_ROADMAP.md#1-让接班人看清哪些请求仍需停手)。
+
+[本次验收与远端检出](https://github.com/MyKr-YSteinsK/runproof/issues/549) · 上一版 [`fd0e8cb0`](https://github.com/MyKr-YSteinsK/runproof/commit/fd0e8cb0693e208e0b920c1b718a324be85202ed) 的[产品检查 2,358 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52548314869/job/162583702172)通过，[Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52548314800/job/162583702812) 两类必需缺口为 0。
 
 **核对交接。** [按收到的材料选择复算入口](REFUND_DESK.md#把现场交给另一个人)。单条进度和完整交接的复算命令跟随界面或终端语言。整组复核指出指纹对不上的来件位置。答复前可看见是否允许另一位保管人沿用。`desk-study --question-range` 说明哪组样本导致两种选问法的结果有差异。独立配置示例可用 `--choose --explain` 查看为何选问、为何停手。[RPF-659 交付回执](https://github.com/MyKr-YSteinsK/runproof/issues/548#issuecomment-8188584706)
 

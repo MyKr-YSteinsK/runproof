@@ -1,4 +1,4 @@
-"""Run one-reply counterfactuals on verified synthetic desk handoffs. No new model requests."""
+"""Compare offline policies on verified synthetic desk handoffs. No new model requests."""
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -9,11 +9,8 @@ from integrations.openjiuwen.inquiry import one_question_study as study, questio
 from integrations.openjiuwen.inquiry.sources import canonical, digest, need
 
 
-def compare(entries, progress, *, question_range=False):
-    load = desk_range.observations if question_range else single.recording
-    experiment = ranges if question_range else study
+def verified_groups(entries, progress, exercise):
     groups = []
-    saved = load()
     for entry in entries:
         progress["stage"] = "transfer"
         packet = handoff.read(entry)
@@ -23,10 +20,18 @@ def compare(entries, progress, *, question_range=False):
             progress["stage"] = "replay"
             refund_desk.verify(case, packet["record"])
             need(not any(g["size"] == len(case.rows) for g in groups), "REPEATED_SIZE")
-            groups.append(experiment.exercise(case, saved))
+            groups.append(exercise(case))
             check()
     for entry in entries:
         handoff.unchanged(entry)
+    return groups
+
+
+def compare(entries, progress, *, question_range=False):
+    load = desk_range.observations if question_range else single.recording
+    experiment = ranges if question_range else study
+    saved = load()
+    groups = verified_groups(entries, progress, lambda case: experiment.exercise(case, saved))
     need(load() == saved, "QUESTION_CHANGED")
     report = experiment.report(groups, saved)
     return {"status": "QUESTION_STUDY_CHECKED", "handoffs": [p for _, p in entries], "report": report,
@@ -130,9 +135,18 @@ def run(args, progress):
     entries = [(args.file, args.pin)]
     if args.also:
         entries.append(tuple(args.also))
-    result = compare(entries, progress, question_range=args.question_range)
+    if args.retest:
+        from demo import refund_retest_study as retest
+        report = retest.report(verified_groups(entries, progress, retest.exercise))
+        result = {"status": "RETEST_STUDY_CHECKED", "handoffs": [p for _, p in entries], "report": report,
+                  "report_sha256": digest(report), "new_refund_attempts": 0, "provider_requests": 0,
+                  "writes_authorized": False}
+        display = retest.show
+    else:
+        result = compare(entries, progress, question_range=args.question_range)
+        display = show_ranges if args.question_range else show
     if args.json:
         print(canonical(result).decode())
     else:
-        (show_ranges if args.question_range else show)(result, args.en)
+        display(result, args.en)
     return 0

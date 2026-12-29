@@ -109,6 +109,13 @@ def main():
                 command = receive()
                 if command == {"op": "exit"}:
                     break
+                if command.get("op") == "refund_retest":
+                    from ..answer_trial import one_question
+                    from ..review_batch import bind_workflow
+                    fields(command, "op", "paper", "rule")
+                    workflow = bind_workflow(driver, env, Path(sys.argv[1]))
+                    emit(one_question(command["paper"], command["rule"], workflow))
+                    continue
                 if command.get("op") == "refund_desk":
                     from .desk_agent import investigate as investigate_desk
                     fields(command, "op", "question")

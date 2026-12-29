@@ -2,6 +2,22 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 复测同一笔退款
+
+[调查台和终端](../project/REFUND_RETEST.md) · [同题对照和 144 条路径](../project/STAGE_CLOSEOUT.md#同一道风险题改版后怎么答) · [RPF-660 验收](https://github.com/MyKr-YSteinsK/runproof/issues/549)
+
+收件人先按独立指纹核对完整交接。单份复测用 `desk-retest FILE PIN --check TEST SHA256`，两份用 `--compare BEFORE SHA256 AFTER SHA256`。两份必须基于完全相同的进度。只有单题时可请程序作答，不能判断最终结果。调查台上下载的文件不证明调用方身份。
+
+下表相对本机 `.local/rpf-660/rev-1-20261229/`。从公开源码可按上方命令重新生成合成样本，新场的指纹会变。
+
+| 需要复核的事实 | 本机证据 |
+| --- | --- |
+| 原来的五道题没暴露重发，第三笔当时没查回执 | `baseline-paths.log`、`correction.summary.json`、`unknown.summary.json`。原交接为同名前缀的 JSON |
+| openJiuwen 逐问作答和独立复算 | `outside01/result.json`、`pair03.log`、`checked-connected03.json`。`connected03-*.json.workflows/` 内含单题、答卷、工作流和本机 SDK 审计 |
+| 三笔、六笔各配 16 种交件 | `study02.log`。按 `groups → records → request / condition` 查找。第 2 笔、第 6 种条件为先错后对。`split` 记录两版回答不同的同一道题 |
+| Node.js 按单题连续答复 | `node01-correction.log`、`node01-clean.log`、`node01-unknown.log`、`node01-refusal.log` |
+| 实际检出、测试、限制和重现入口 | `delivery.json` 与上方 Issue 的验收回执 |
+
 ## 答复许可和完整交接命令
 
 [RPF-659 验收](https://github.com/MyKr-YSteinsK/runproof/issues/548)记录五项离线检查。核对命令行对照可查[三笔和六笔的选问结果](../project/STAGE_CLOSEOUT.md#只能问一次时该问哪一项)。浏览器回归包含[回答前的许可说明](../../ci/refund_desk_range_browser.mjs)和[中英文交接命令](../../ci/refund_desk_browser.mjs)。[独立配置示例](../../community/openjiuwen/EVIDENCE_REPLY.md#能答两项但只许问一项)可用 `--choose --explain` 查看选问和停手原因。

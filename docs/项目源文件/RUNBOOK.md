@@ -6,6 +6,7 @@
 
 | 手里有什么 | 从哪里开始 | 核对什么 |
 | --- | --- | --- |
+| 想用一次交件测试新程序 | [现场复测](../project/REFUND_RETEST.md) · [两版同题对照](../project/STAGE_CLOSEOUT.md#同一道风险题改版后怎么答) | 在调查台选「用这笔测试另一版 Agent」。完整交接用 `desk-retest FILE PIN`。逐步接程序用 `--question` 或 `--stdio`。复核用 `--check` 或 `--compare`。 |
 | 想先备好原件，换人再交件 | [从第一问接手](../project/REFUND_DESK.md#开始前准备好第一问) | `desk-prepare` 不开端口。已有六格时用 `--source`，交出 `opening.json` 和独立指纹。收件人先复算，再启动。 |
 | 第一次处理一笔超时退款 | [你来交件](../project/REFUND_DESK.md) · [保留现场](../project/REFUND_DESK.md#继续同一场调查) | 运行 `python -E -S -B -X utf8 -m demo.refund_walk desk --new`。打开本机地址，先交第 1 笔再交第 2 笔。已有原案用 `--case`，不要再用 `--new`。 |
 | 同事和顾客说的可能是两笔退款 | [先问发起人](../project/REFUND_DESK.md#从交班话先定位申请) | 调查台命令加 `--intake`。先给冲突登记，再指向第 2 笔。两份原件都核对后，只能确认登记这笔已回滚。 |

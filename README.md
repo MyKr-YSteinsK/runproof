@@ -17,8 +17,9 @@ python -E -S -B -X utf8 -m demo.refund_walk desk --new --en
 Open the full localhost URL from the terminal, including the part after `#`. Keep it private. The agent is investigating request 2. If a reply goes missing, choose **Recheck without resending**. Keep the terminal open until you know which file was received. [Resume a saved investigation](docs/project/REFUND_DESK.md#english).
 
 1. **Supply file 1.** Same ¥25 amount, different registered digest. The agent asks again before reading the ledger.
-2. **Supply file 2.** The transaction rolled back. A human still needs to trace the stray file. See why a policy that checks only receipts proposed a retry and who stopped it.
-3. Choose **Recheck case** and decline this time. Or switch to request 3 with both originals. How far can the agent get when the files match but state is unavailable?
+2. **Supply file 2.** The transaction rolled back. A human still needs to trace the stray file.
+3. Choose **Test another agent on this refund**. At Step 4 both versions have an empty receipt list. One proposes a retry and gets blocked. Switch to **Receipts then state** to see how the other verifies rollback. [Download the shared question, test your program and recheck both paths](docs/project/REFUND_RETEST.md#english).
+4. Switch to request 3 with both originals. The first investigation never checked receipts. What happens when another agent wants to check them first?
 
 **The register is genuine. Is it for the right refund?** Choose **Start from a note** and **Sample 2**. Keep the customer copy separately. Supply registration 1 first. The agent waits without reading the ledger. Supply registration 2 and both files for request 2. [Check the same request at handoff](docs/project/REFUND_DESK.md#english).
 

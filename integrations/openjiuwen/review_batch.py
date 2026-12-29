@@ -76,7 +76,12 @@ def readonly_runner(audit_dir):
         raise ValueError("OUTPUT_EXISTS")
     metadata = timeout_jiuwen.environment()
     with redirect_stdout(sys.stderr), timeout_jiuwen.driver(audit_dir) as driver:
-        yield lambda read, project: _invoke(driver, read, project, metadata["version"], audit_dir)
+        yield bind_workflow(driver, metadata, audit_dir)
+
+
+def bind_workflow(driver, metadata, audit_dir):
+    """Share the audited driver, with a fresh workflow and SDK session for every call."""
+    return lambda read, project: _invoke(driver, read, project, metadata["version"], audit_dir)
 
 
 def _invoke(driver, read, project, sdk_version, audit_dir):

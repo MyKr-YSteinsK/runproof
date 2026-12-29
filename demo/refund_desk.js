@@ -1,4 +1,5 @@
 import { showClues } from "./clues.js";
+import { createRetest } from "./retest.js";
 import { bindWriter, checkedCustomer, showIntake } from "./intake.js";
 const el = id => document.getElementById(id);
 const main = document.querySelector("main");
@@ -182,7 +183,7 @@ function result(stage) {
       "The transaction committed with one matching receipt. Customer settlement remains unverified. Do not risk a duplicate payment."));
   }
   if (doc.excluded.length) add(stage, "p", t("另有错件被排除，须人工追查它来自哪一单。", "A mismatched file was set aside. Check its origin."), "small");
-  text("compareHeading", t("用同一组材料，换一种查法", "Same evidence, different policies"));
+  text("compareHeading", t("回到合成原案，模拟另外两种查法", "Simulate two other policies on the synthetic case"));
   const target = clear("alternates");
   const controls = [{result:doc.result, reads:doc.observed.reads}, ...doc.controls];
   const names = [t("本次 · 先查状态", "This run · State first"), t("先查回执", "Receipts first"), t("错误示例 · 空回执就重发", "Faulty · Retry on empty")];
@@ -198,7 +199,8 @@ function result(stage) {
     t("只看空回执会漏掉回滚证据。核验方拦下了错误提议，实际重发 0 次。", "Empty receipts alone miss the rollback. The verifier blocked the proposal. No refund was retried.") :
     !complete ? t("三种查法都收不齐原件，均在查账前停手。", "All three stopped before any ledger check.") :
     controls[1].reads.length > controls[0].reads.length ?
-    t("先查交易状态少读一次，三种查法都需要转人工。", "State first saved one read. All three still require review.") :
+    t("先查交易状态少读一次，三种查法都需要转人工。这里模拟重查原案，本次调查没有查过回执。",
+      "State first saved one read. All three still require review. This simulation uses the original case. The desk never read the receipts.") :
     t("这次三种查法结论相同，查询次数也相同。", "All three reached the same conclusion with the same number of reads."));
   original();
 }
@@ -458,7 +460,7 @@ el("toHandoff").onclick = () => {
 function recoveryMessage() {
   const browser = failure === "browser" || failure === "before";
   const mismatch = failure === "digest";
-  const invalid = ["content", "handoff", "note", "record", "intake", "incomplete"].includes(failure);
+  const invalid = ["content", "handoff", "note", "record", "intake", "incomplete", "retest"].includes(failure);
   const title = browser ? t("浏览器无法计算文件指纹", "Browser verification unavailable")
     : mismatch ? t("收到的内容与指纹不符", "The received bytes do not match the digest")
     : invalid ? t("无法核对收到的记录", "The returned record could not be checked")
@@ -487,6 +489,7 @@ function render(reset = false) {
   showNotice(notice);
   el("lost").hidden = !unconfirmed;
   if (unconfirmed) {
+    retest.reset();
     main.hidden = el("stop").hidden = true;
     clear("commands"); clear("answer"); clear("basis"); clear("noteReceipt");
     noteDownload = null;
@@ -497,6 +500,7 @@ function render(reset = false) {
     return;
   }
   const count = saved.replayed.steps;
+  retest.update(doc, saved, stopped, reset);
   const current = saved.engine === "openjiuwen" ? "openJiuwen" : "Python";
   text("kicker", t("合成原案", "Synthetic case") + "  /  " +
     (count ? t("本轮用 ", "This round · ") : "") + current + t(" · 离线策略", " · Offline policy"));
@@ -567,6 +571,7 @@ function toggle() {
   if (el("rangeForm")) el("rangeForm").disabled = pending || unconfirmed || stopped;
   el("claimPanel").hidden = pending || unconfirmed || !doc?.route;
   el("busy").hidden = !pending;
+  retest.busy(pending);
   el("more").hidden = pending || unconfirmed;
   el("transfer").hidden = unconfirmed || (stopped && !exported);
   el("transferReceipt").hidden = pending || !exported;
@@ -679,6 +684,7 @@ function handoffPanel() {
   add(receipt, "p", t("接收人把文件放进可信源码的 .local 目录。先复算。若下载时改了名字，请相应修改路径。",
     "Place the file under .local in trusted source. Check it first. Adjust the path if the browser renamed it."));
   copyable(receipt, "pre", command("desk-check " + pair), t("复制复算命令", "Copy check command"));
+  retest.attach(receipt, command, pair);
   if (doc.intake?.customer || saved.request_checked) {
     add(receipt, "p", t("要核准顾客问的申请，请在复算和接手命令后加 --for-request 申请号@批次指纹。用开场前另存的顾客联，勿从文件抄取。",
       "To compare the intended request, append --for-request REQUEST@BATCH when checking or reopening. Use a separate copy kept before registration."));
@@ -714,6 +720,7 @@ function handoffPanel() {
 
 function showProgress(op) {
   const message = op === "sync" ? t("正在只读核对进度", "Reading the saved record")
+    : op === "retest" ? t("正在复测这份调查", "Replaying this investigation")
     : op === "handoff" ? t("正在复核交接文件", "Checking the handoff")
     : op === "stop" ? t("正在关闭本机调查台", "Closing the local desk")
     : t("正在处理这一步，请勿重复操作", "Processing this step. Do not resubmit");
@@ -730,7 +737,7 @@ function showProgress(op) {
 async function send(command) {
   if (pending || stopped || (unconfirmed && command.op !== "sync")) return;
   pending = true;
-  if (saved && !["stop","sync"].includes(command.op)) {
+  if (saved && !["stop","sync","retest"].includes(command.op)) {
     exported = null;
     handoffPanel();
   }
@@ -746,13 +753,18 @@ async function send(command) {
     }
     const expect = saved?.archive?.action_pin ?? saved?.pin;
     sent = true;
-    change = !["sync", "handoff"].includes(command.op);
+    change = !["sync", "handoff", "retest"].includes(command.op);
     let data = await call(command.op === "sync" ? command : {...command, expect});
     const wrongCustomer = data?.wrongCustomer === true;
     const conflict = data === null || wrongCustomer;
     if (conflict) {
       change = false;
+      retest.reset();
       data = await call({op:"sync"});
+    } else if (command.op === "retest") {
+      await retest.receive(data, command);
+      handoffPanel();
+      return;
     } else if (command.op === "handoff") {
       await saveHandoff(data);
       return;
@@ -797,6 +809,8 @@ async function send(command) {
   }
 }
 
+const retest = createRetest({t, el, add, clear, send, labels, request, money, hexDigest, verifyBytes,
+  downloadFile, copyable, deskCommand, handoffPanel});
 el("lang").onclick = () => {
   english = !english;
   if (saved || unconfirmed) { render(); toggle(); }

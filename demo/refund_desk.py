@@ -11,6 +11,7 @@ from community.openjiuwen import refund_ledger as ledger, review_refunds as io
 from demo import prepare_openjiuwen as setup, refund_case, refund_relay_files as files
 from demo import refund_desk_handoff as handoff, refund_desk_recovery as recovery, refund_desk_server as server
 from demo import refund_desk_archive as archive, refund_desk_note as notes, verify_refunds
+from demo import refund_desk_retest as retest
 from demo.refund_desk_handoff import open_case
 from integrations.openjiuwen import refund_ledger as native
 from integrations.openjiuwen.inquiry import refund_consult as consult, refund_desk as desk
@@ -25,6 +26,7 @@ def request_option(parser):
 
 
 def arguments(modes):
+    retest.arguments(modes)
     serve = modes.add_parser("desk", allow_abbrev=False, help="investigate as each original arrives on localhost")
     prep = modes.add_parser("desk-prepare", allow_abbrev=False,
                             help="save a checked handoff at the first question without starting a server")
@@ -53,12 +55,15 @@ def arguments(modes):
                          help="file independent synthetic copies for on-demand collection")
     holders.add_argument("--archive", action=io.Once, nargs=2, metavar=("DIR", "SHA256"),
                          help="use a trusted local deposit for this case, never a path from a handoff")
-    study = modes.add_parser("desk-study", allow_abbrev=False, help="compare four one-reply policies offline")
+    study = modes.add_parser("desk-study", allow_abbrev=False, help="compare offline policies on synthetic refunds")
     refund_case.display_options(study)
     study.add_argument("file", metavar="FILE", help="full synthetic desk handoff")
     study.add_argument("pin", metavar="SHA256")
-    study.add_argument("--question-range", action="store_true",
+    topic = study.add_mutually_exclusive_group()
+    topic.add_argument("--question-range", action="store_true",
                        help="compare applicant-approved sets offline, with the model trial marked incomplete")
+    topic.add_argument("--retest", action="store_true",
+                       help="compare fixed questions with each candidate's own path in 16 custody conditions")
     study.add_argument("--also", nargs=2, action=io.Once, metavar=("FILE", "SHA256"),
                        help="optionally add the other size, three or six requests")
     for name, help_text in (("desk-check", "replay a full handoff or a record with its original case"),
@@ -251,8 +256,16 @@ class Board:
             return self.snapshot()
         op = data.get("op")
         accept(op in ("begin", "deliver", "stop", "handoff", "collect", "clues", "answer", "reuse",
-                      "one", "range", "intake", "register"))
+                      "one", "range", "intake", "register", "retest"))
         accept(data.get("expect") == self.action_pin(), "STALE_RECORD")
+        if op == "retest":
+            self.check()
+            try:
+                result = retest.browser(self.doc, data)
+            except ValueError as exc:
+                raise server.Rejected("RETEST_INPUT") from exc
+            self.check()
+            return result
         accept(not self.for_request or op not in ("begin", "intake"), "FIXED_REQUEST")
         if op in ("intake", "register"):
             return self.registration(data)
@@ -468,6 +481,11 @@ def review(args, progress, checkpoints):
             unchanged()
     else:
         checked, _ = handoff.receive(entry, progress, publish=False, for_request=args.for_request)
+        def unchanged():
+            handoff.unchanged(entry)
+
+    if args.command == "desk-retest":
+        return retest.run(checked, args, unchanged, progress, checkpoints)
     result = describe(checked)
     if args.for_request is not None:
         result["request_check"] = ("OPENING_ONLY" if not checked["route"] else

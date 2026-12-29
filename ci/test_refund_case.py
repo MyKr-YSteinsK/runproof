@@ -22,6 +22,7 @@ from ci.refund_desk_archive_checks import DeskArchiveChecks
 from ci.refund_desk_handoff_checks import DeskHandoffChecks
 from ci.refund_desk_recovery_checks import DeskRecoveryChecks
 from ci.refund_desk_review_checks import DeskReviewChecks
+from ci.refund_desk_retest_checks import DeskRetestChecks
 from ci.refund_contrast_checks import ContrastChecks
 from ci.refund_trial_checks import TrialChecks
 from ci.refund_supplement_checks import SupplementChecks
@@ -50,7 +51,7 @@ def proof(folder):
 
 class RefundCaseTests(CompareChecks, TransferChecks, WalkChecks, ReturnChecks, VersionChecks, SupplementChecks, TrialChecks,
                       ContrastChecks, ConsultChecks, DeskChecks, DeskRecoveryChecks, DeskHandoffChecks,
-                      DeskArchiveChecks, DeskReviewChecks, DeskClaimChecks, DeskClueChecks,
+                      DeskArchiveChecks, DeskReviewChecks, DeskRetestChecks, DeskClaimChecks, DeskClueChecks,
                       DeskIntakeChecks, DeskCustomerChecks, DeskQuestionChecks, DeskRangeChecks, unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -387,7 +388,8 @@ if __name__ == "__main__":
     elif len(sys.argv) == 6 and sys.argv[1] == "--compare":
         raise SystemExit(browser_relay(Path(sys.argv[2]), sys.argv[3], sys.argv[1], sys.argv[4:]))
     elif len(sys.argv) >= 5 and sys.argv[1] == "--walk" and sys.argv[4] in (
-            "open", "check", "send", "receive", "desk", "desk-prepare", "desk-check", "desk-send", "desk-review"):
+            "open", "check", "send", "receive", "desk", "desk-prepare", "desk-check", "desk-send", "desk-review",
+            "desk-retest"):
         raise SystemExit(browser_relay(Path(sys.argv[2]), sys.argv[3], sys.argv[1], sys.argv[4:]))
     elif len(sys.argv) >= 5 and sys.argv[1] == "--continue-trial" and sys.argv[4] in (
             "trial", "supplement", "compare-versions", "review-positions"):

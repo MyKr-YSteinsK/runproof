@@ -384,8 +384,29 @@ def explain(data, en):
                   if en else "请用另存的顾客联核实申请号和原批次的完整指纹。")
         return
     if data["reason"] == "REGISTRATION_REQUIRED":
-        print("No request selected. Omit the claim and check registration first."
-              if en else "尚未选单。去掉核对单和说法选项，先核对登记。")
+        if data["stage"] == "retest":
+            print("No request selected. Check registration before testing." if en else "尚未选单。先核对登记，再复测。")
+        else:
+            print("No request selected. Omit the claim and check registration first."
+                  if en else "尚未选单。去掉核对单和说法选项，先核对登记。")
+        return
+    if data["reason"] == "RETEST_SDK_INPUT":
+        print("Use --sdk-python with one --rule and a fresh --out file. Omit it to verify a saved test."
+              if en else "--sdk-python 须配合一项 --rule 和新文件 --out。只复算时去掉 --sdk-python。")
+        return
+    if data["stage"] == "retest_sdk":
+        print("Check the pinned project SDK and audit directory. Keep partial files. No accepted result."
+              if en else "请核对项目固定的 SDK 和审计目录。保留中间文件，本次未得到有效复测结果。")
+        if "records" in data:
+            print(data["records"])
+        return
+    if data["stage"] == "retest_save":
+        print("Keep any partial file. Check the saved bytes and original inputs before trying again."
+              if en else "保留残件。先核对保存的文件与原输入，确认结果前不要重复操作。")
+        return
+    if data["stage"] == "retest":
+        print("Check the original record, answer order and separate digests. Use --check for one saved test or --compare for two."
+              if en else "核对原记录、答卷顺序和各自的独立指纹。复算一份用 --check，对照两份用 --compare，不追加答卷。")
         return
     if data["reason"] == "INTAKE_WITH_RESUME":
         print("Remove --intake and --customer to resume the saved round." if en else "继续已保存的一轮时去掉 --intake 和 --customer。")

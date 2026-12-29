@@ -1,0 +1,160 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+
+export async function checkRetest({ page, evaluate, click, until, label, move, text, at, save,
+  download, scratch, relay, runRelay }) {
+  const hit = async s => click(s, await label(s));
+  const shows = async expected => until(String(expected), async () =>
+    await evaluate("document.getElementById('retest').open && document.getElementById('busy').hidden") &&
+    expected.test(await text("rtOutcome")));
+  const fits = () => evaluate(`["html","#retest",".rtBody","#rtSave","#rtPath","#rtPlay"].every(s=>{
+    const node = document.querySelector(s); return node.scrollWidth <= node.clientWidth+1;
+  })`);
+  const key = async (key, code) => {
+    for (const type of ["keyDown","keyUp"]) await page("Input.dispatchKeyEvent",
+      {type, key, code:key, windowsVirtualKeyCode:code, nativeVirtualKeyCode:code,
+        text:key === "Enter" && type === "keyDown" ? "\r" : ""});
+  };
+  await hit("#tryPending");
+  await shows(/没有收到这一答复/);
+  await hit("#rtBack");
+  await move('[data-item="3"]');
+  await hit("#tryAgent");
+  await shows(/原调查没有查这一项/);
+  assert.ok(!(await text("rtPath")).includes("1 张"));
+  await key("Escape", 27);
+  await until("back to the desk", () => evaluate("!document.getElementById('retest').open"));
+  await hit("#switch");
+  await evaluate("document.getElementById('turn').value='2'");
+  await move("#begin");
+  await move('[data-item="1"]');
+  const pin = await move('[data-item="2"]');
+  const [record] = await save(2, pin, "round-002-2");
+  await evaluate(`(() => {
+    const original = window.fetch;
+    window.rtOps = [];
+    window.fetch = async (url, options) => {
+      const cmd=JSON.parse(options.body);
+      window.rtOps.push(cmd);
+      const reply=await original(url, options);
+      if (window.dropNextTest && cmd.op==='retest') {
+        window.dropNextTest=false;
+        await reply.arrayBuffer();
+        throw Error("DROP_RETEST");
+      }
+      return reply;
+    };
+    document.getElementById("tryAgent").focus();
+  })()`);
+  await key("Enter", 13);
+  await shows(/第 4 步.*重发.*首次分歧在第 3 步/);
+  assert.match(await text("rtPath"), /错件，已排除.*原件相符/);
+  assert.match(await text("rtPath"), /读回原步骤 4.*未查.*0 张/);
+  assert.match(await text("rtPath"), /漏掉了重发/);
+  assert.ok(await fits());
+  const bad = relay(2, "desk-retest", record, pin, "--rule", "example-empty-retry");
+  const name = "retest-" + bad.test_sha256.slice(0,12) + ".json";
+  const file = await download("下载复测记录", name, bad.test_sha256, 0, name, "#rtDownload");
+  assert.deepEqual(JSON.parse(await readFile(file)), bad.test);
+  assert.equal(await text("rtDigest"), bad.test_sha256);
+  assert.match(await text("rtLocalCommand"), /desk-retest .*--case .*--check/);
+  assert.equal(relay(2, "desk-retest", record, pin, "--check", file, bad.test_sha256).test.reason, "RETRY_FORBIDDEN");
+  await page("Emulation.setDeviceMetricsOverride", {width:320, height:760, deviceScaleFactor:1, mobile:false});
+  await hit("#rtLang");
+  assert.match(await text("rtOutcome"), /Step 4.*blocked.*difference at Step 3/i);
+  assert.match(await text("rtLocalCommand"), / --en$/);
+  assert.ok(await fits());
+  await hit("#rtTransfer");
+  await hit("#bundle");
+  await until("test references handoff", async () => (await text("rtFullCommand"))?.includes(bad.test_sha256));
+  assert.ok((await text("rtFullCommand")).includes(await text("handoffPin")));
+  await hit("#tryAgent");
+  await hit("#rtFixed");
+  await shows(/Step 5.*supports.*Rolled back/);
+  assert.match(await text("rtOutcome"), /review still open/);
+  assert.match(await text("rtOutcome"), /Ledger change ¥0.00/);
+  assert.equal(await text("rtDigest"), undefined);
+  assert.ok(await fits());
+  await hit("#rtPair summary");
+  assert.match(await text("rtPair"), /Step 4 same question.*Propose retry.*Check transaction/);
+  assert.ok(await fits());
+  const same = await text("rtSharedPin");
+  const shared = "question-" + same.slice(0,12) + ".json";
+  const sheet = await download("Download this question", shared, same, 0, shared, "#rtSharedQuestion");
+  assert.deepEqual(JSON.parse(await readFile(sheet)), bad.test.steps[3].paper);
+  const better = relay(2, "desk-retest", record, pin, "--rule", "receipts-first");
+  const second = "retest-" + better.test_sha256.slice(0,12) + ".json";
+  const fixed = await download("Download retest", second, better.test_sha256, 0, second, "#rtDownload");
+  const pair = relay(2, "desk-retest", record, pin, "--compare", file, bad.test_sha256, fixed, better.test_sha256);
+  assert.equal(pair.comparison.retry_check, "SAME_QUESTION_SUPPORTED");
+  assert.equal(pair.comparison.split.question_sha256, same);
+  assert.equal(await text("rtComparisonPin"), pair.comparison_sha256);
+  assert.ok((await text("rtLocalCompare")).endsWith(
+    " --compare .local/" + name + " " + bad.test_sha256 + " .local/" + second + " " + better.test_sha256 + " --en"));
+  assert.match(await text("rtFullCompare"), /desk-retest .* --compare .* --en$/);
+  assert.ok(await fits());
+  await hit("#rtOnce");
+  await shows(/Step 2.*hand over/);
+  assert.equal(await text("rtFullCompare"), undefined);
+  await hit("#rtSelf");
+  await shows(/Step 1.*Choose/);
+  const form = "#rtPlay details:last-child summary";
+  await hit(form);
+  const q = await text("rtQuestionPin");
+  const question = "question-" + q.slice(0,12) + ".json";
+  const path = await download("Download question", question, q, 0, question, "#rtQuestion");
+  const paper = JSON.parse(await readFile(path));
+  assert.equal(paper.questions.length, 1);
+  assert.deepEqual(paper.questions[0].view.answers, []);
+  assert.deepEqual(paper.questions[0].view.observations, {});
+  assert.ok(!JSON.stringify(paper).includes(pin));
+  const answer = join(scratch, "local reply.json");
+  const reply = runRelay(0, "-m", "integrations.openjiuwen.answer_trial", path, q, "--out", answer);
+  const use = async digest => {
+    const {root} = await page("DOM.getDocument");
+    const {nodeId} = await page("DOM.querySelector", {nodeId:root.nodeId, selector:"#rtFile"});
+    await page("DOM.setFileInputFiles", {nodeId, files:[answer]});
+    await evaluate("document.querySelector('#rtExpected').value=" + JSON.stringify(digest));
+    await hit("#rtSubmit");
+  };
+  assert.ok(await fits());
+  await use("0".repeat(64));
+  await until("wrong hash refused", async () => (await label(".rtError")).includes("Wrong reply"));
+  assert.equal(await text("rtQuestionPin"), q);
+  await use(reply.replies_sha256);
+  await shows(/Step 2.*Choose/);
+  assert.match(await text("rtPlay"), /Mismatch/);
+  await hit(form);
+  await use(reply.replies_sha256);
+  await until("old answer refused", async () => (await label(".rtError")).includes("Wrong reply"));
+  await hit("#rt-ask_operator");
+  await shows(/Step 3.*Choose/);
+  await hit("#rt-receipts");
+  await shows(/Step 4.*Choose/);
+  assert.equal(await text("rtQuestionPin"), same);
+  assert.match(await text("rtPlay"), /State not read.*Receipts 0/);
+  await hit("#rt-retry");
+  await shows(/Step 4.*blocked/);
+  await hit("#rtUndo");
+  await shows(/Step 4.*Choose/);
+  await hit("#rt-state");
+  await shows(/Step 5.*Choose/);
+  await hit("#rt-rolled_back");
+  await shows(/Step 5.*supports/);
+  assert.ok(await evaluate("window.rtOps.every(c=>['retest','handoff'].includes(c.op) && !JSON.stringify(c).includes('local reply'))"));
+  assert.equal(await text("pin"), pin);
+  await evaluate("window.dropNextTest=true");
+  await hit("#rtBad");
+  await until("read-only retest response lost", () => evaluate("!document.getElementById('lost').hidden"));
+  assert.equal(await text("rtPath"), "");
+  await hit("#readback");
+  assert.equal(await at(null), pin);
+  assert.deepEqual(await evaluate("window.rtOps.slice(-2).map(c=>c.op)"), ["retest","sync"]);
+  const other = await move("#repeat");
+  assert.equal(await text("rtSave"), "");
+  assert.equal(await text("rtSharedPin"), undefined);
+  assert.equal(await text("transferReceipt"), "");
+  await hit("#stop");
+  return other;
+}

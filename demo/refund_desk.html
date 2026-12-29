@@ -52,6 +52,7 @@
       <article tabindex="-1" id="focus">
         <div id="intake" aria-live="polite" hidden></div>
         <div id="stage" aria-live="polite"></div>
+        <button type="button" id="tryAgent" hidden></button>
         <div id="clueBox" hidden></div>
         <div id="handover">
           <div id="clueRoute" hidden></div>
@@ -91,6 +92,7 @@
     <section class="record">
       <div class="bar"><h2 id="trail"></h2><span id="engine"></span></div>
       <p id="activity" class="small"></p>
+      <button type="button" id="tryPending" hidden></button>
       <ol id="actions"></ol>
       <div class="save">
         <div><strong id="saved"></strong><code id="pin"></code></div>
@@ -111,6 +113,22 @@
     <footer id="boundary"></footer>
   </main>
 </div>
+<dialog id="retest" aria-labelledby="rtTitle">
+  <div class="bar rtTop">
+    <div><div class="eyebrow" id="rtScope"></div><h2 id="rtTitle"></h2></div>
+    <div class="actions">
+      <button id="rtLang" class="plain"></button>
+      <button id="rtBack" autofocus></button>
+    </div>
+  </div>
+  <div class="rtBody">
+    <div class="actions" id="rtModes"></div>
+    <div id="rtOutcome" tabindex="-1" aria-live="polite" aria-atomic="true"></div>
+    <div id="rtPlay" hidden></div>
+    <div id="rtPath"></div>
+    <div id="rtSave"></div>
+  </div>
+</dialog>
 <dialog id="writer" aria-labelledby="writerTitle">
   <form id="noteForm" autocomplete="off">
     <h2 id="writerTitle"></h2>

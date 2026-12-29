@@ -1,8 +1,10 @@
 """Investigate a synthetic refund timeout offline. Only desk starts a temporary local web page."""
+from contextlib import redirect_stdout
 from hashlib import sha256
 from pathlib import Path
 import re
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from uuid import uuid4
@@ -512,7 +514,12 @@ def main(argv=None):
     args = arguments().parse_args(argv)
     if args.command == "desk-review":
         return refund_desk_review.main(args)
-    if args.command in ("desk", "desk-prepare", "desk-check", "desk-send", "desk-study"):
+    if args.command == "desk-retest" and args.stdio:
+        # Only public prompts go to the participant. Even failures belong to the host.
+        args.streams = (sys.stdin.buffer, sys.stdout.buffer)
+        with redirect_stdout(sys.stderr):
+            return refund_desk.main(args)
+    if args.command in ("desk", "desk-prepare", "desk-check", "desk-send", "desk-study", "desk-retest"):
         return refund_desk.main(args)
     progress = {"stage": "input"}
     try:
