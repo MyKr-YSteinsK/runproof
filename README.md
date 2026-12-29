@@ -6,7 +6,7 @@
 
 ## Hand the agent the wrong file first
 
-Already ran the [six openJiuwen requests](docs/project/REFUND_DESK.md#用-openjiuwen-现场调查)? Reuse that run with [`--source`](docs/project/REFUND_DESK.md#english). If you have a saved investigation, use `--case`.
+Already ran the [six openJiuwen requests](docs/project/REFUND_DESK.md#用-openjiuwen-现场调查)? Reuse that run with [`--source`](docs/project/REFUND_DESK.md#english). If you have a saved investigation, use `--case`. To let someone else take the first question later, [prepare a checked handoff](docs/project/REFUND_DESK.md#english) without leaving a server running.
 
 Run once from trusted source with CPython 3.11 or 3.12 and SQLite. This creates three synthetic refunds and starts a desk on localhost. No keys required.
 

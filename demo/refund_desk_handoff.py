@@ -44,12 +44,16 @@ def compose(pair, record, unchanged):
     return packet
 
 
-def send(pair, record, path, unchanged, checkpoints):
+def send(pair, record, path, unchanged, checkpoints, *, replay=None):
     packet = compose(pair, record, unchanged)
     dest = files.destination(path or files.ROOT / ".local" / ("desk-transfer-" + uuid4().hex + ".json"), [pair[0]])
     commands = recovery.handoff((dest, digest(packet)))
     checkpoints.pending = commands["verify"]
     result = transfer.send(dest, [pair[0]], packet, unchanged)
+    if replay is not None:
+        restored, _ = receive((dest, digest(packet)), replay, publish=False)
+        need(canonical(restored) == canonical(record), "WRONG_OPENING")
+        unchanged()
     checkpoints.pending = None
     return {"status": "DESK_SENT", **result, "commands": commands, "record_sha256": packet["record_sha256"],
             "case_sha256": pair[1], "new_refund_attempts": 0, "provider_requests": 0, "writes_authorized": False}

@@ -6,7 +6,7 @@
 
 ## 先给错文件，再交对的
 
-已经跑过 [openJiuwen 六格](docs/project/REFUND_DESK.md#用-openjiuwen-现场调查)，用 [`--source` 接手原场](docs/project/REFUND_DESK.md#启动中断后从哪里继续)。已有调查原案用 `--case`。
+已经跑过 [openJiuwen 六格](docs/project/REFUND_DESK.md#用-openjiuwen-现场调查)，用 [`--source` 接手原场](docs/project/REFUND_DESK.md#启动中断后从哪里继续)。已有调查原案用 `--case`。 若要稍后换人交件，可[先准备好第一问](docs/project/REFUND_DESK.md#开始前准备好第一问)，准备完就能关掉终端。
 
 从可信源码根目录用带 SQLite 的 CPython 3.11 或 3.12 运行一次。它会生成三笔合成退款，启动本机调查台。无需密钥。
 

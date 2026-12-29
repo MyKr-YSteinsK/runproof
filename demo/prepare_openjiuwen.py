@@ -5,8 +5,10 @@ import json
 import os
 from pathlib import Path
 import platform
+import re
 import subprocess
 import sys
+from uuid import uuid4
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -63,27 +65,69 @@ def score(exe, *args, sdk=False):
                              "-m", "demo.openjiuwen_score", *args],
                             cwd=ROOT, env=child_env(), stdout=subprocess.PIPE, timeout=360)
     data = json.loads(result.stdout)
+    if not isinstance(data, dict):
+        raise ValueError("INVALID_SDK_REPLY")
     if result.returncode:
         raise ValueError(data.get("reason", "SDK_COMMAND_FAILED"))
     return data
 
 
-def prepare(paths, args):
+def expect_counts(data):
+    expected = {"sessions": 6, "refused_config_proposals": 2, "refund_retries": 0, "provider_requests": 0}
+    if not isinstance(data, dict) or any(type(data.get(k)) is not int or data[k] != v for k, v in expected.items()):
+        raise ValueError("REHEARSAL_MISMATCH")
+
+
+def rehearse(paths, progress):
+    """Choose the only location we can suggest inspecting, before a possibly lost response."""
+    folder = local(paths["root"], paths["sdk"].parent / ("openjiuwen-" + uuid4().hex))
+    if os.path.lexists(folder):
+        raise ValueError("OUTPUT_EXISTS")
+    relative = folder.relative_to(paths["root"]).as_posix()
+    progress.update(stage="rehearse", original=relative,
+                    inspect="python -E -S -B -X utf8 -m demo.openjiuwen_score verify " + relative)
+    print(json.dumps(progress), file=sys.stderr, flush=True)
+    run = score(paths["python"], "rehearse", str(folder), sdk=True)
+    expect_counts(run)
+    locations = {"folder": folder, "reference": folder / "run", "html": folder / "index.html",
+                 "score_html": folder / "score.html"}
+    if (run.get("status") != "OPENJIUWEN_SCORE_REHEARSED"
+            or any(run.get(k) != path.as_posix() for k, path in locations.items())
+            or not re.fullmatch("[0-9a-f]{32}", run.get("run_id") or "")
+            or not all(re.fullmatch("[0-9a-f]{64}", run.get(k) or "")
+                       for k in ("report_sha256", "score_html_sha256"))):
+        raise ValueError("REHEARSAL_MISMATCH")
+    pin = run["report_sha256"]
+    progress.update(stage="verify", inspect=progress["inspect"] + " --expect-report-sha256 " + pin)
+    print(json.dumps(progress), file=sys.stderr, flush=True)
+    check = score(sys.executable, "verify", str(folder), "--expect-report-sha256", pin)
+    expect_counts(check)
+    page = {"status": "CHECKED", "sha256": run["score_html_sha256"]}
+    if (check.get("status") != "OPENJIUWEN_FOLDER_CHECKED" or check.get("run_id") != run["run_id"]
+            or check.get("report_sha256") != pin or check.get("score_html") != page
+            or type(check.get("refund_attempts")) is not int or check["refund_attempts"] != 6):
+        raise ValueError("REHEARSAL_MISMATCH")
+    return run, check["status"]
+
+
+def prepare(paths, args, progress=None):
+    if progress is None:
+        progress = {}
+    progress["stage"] = "environment"
     if not paths["sdk"].exists():
         if not args.install:
             raise ValueError("SDK_MISSING_USE_INSTALL_WITH_UV")
+        progress["stage"] = "install"
         install(paths, args.uv)
+        progress["stage"] = "environment"
     if not paths["python"].is_file() or not (paths["sdk"] / "pyvenv.cfg").is_file():
         raise ValueError("EXISTING_ENVIRONMENT_INCOMPLETE")
     info = score(paths["python"], "check-environment", sdk=True)
-    if info.get("status") != "OPENJIUWEN_ENVIRONMENT_CHECKED" or info.get("lock_sha256") != LOCK_PIN:
+    if (not isinstance(info, dict) or info.get("status") != "OPENJIUWEN_ENVIRONMENT_CHECKED"
+            or info.get("lock_sha256") != LOCK_PIN):
         raise ValueError("SDK_ENVIRONMENT_NOT_VERIFIED")
     if args.rehearse:
-        run = score(paths["python"], "rehearse", sdk=True)
-        check = score(sys.executable, "verify", run["folder"], "--expect-report-sha256", run["report_sha256"])
-        if check["status"] != "OPENJIUWEN_FOLDER_CHECKED" or check["run_id"] != run["run_id"]:
-            raise ValueError("REHEARSAL_MISMATCH")
-        info.update(run=run, verified=check["status"])
+        info["run"], info["verified"] = rehearse(paths, progress)
     return info
 
 
@@ -94,6 +138,7 @@ def main():
     parser.add_argument("--uv", type=Path, help="trusted absolute path to uv.exe for first install")
     parser.add_argument("--rehearse", action="store_true", help="run six fixed replies and independently recheck")
     args = parser.parse_args()
+    progress = {"stage": "preflight"}
     try:
         paths = layout(ROOT)
         print(json.dumps({"interpreter": sys.executable, **paths}, default=str), file=sys.stderr)
@@ -103,11 +148,12 @@ def main():
                 or sys.version_info[:2] != (3, 12) or sys.implementation.name != "cpython"
                 or sys.base_prefix != sys.prefix):
             raise ValueError("USE_BASE_WINDOWS_X64_CPYTHON_312")
-        print(json.dumps(prepare(paths, args)))
+        print(json.dumps(prepare(paths, args, progress)))
         return 0
-    except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
-        reason = str(error) if type(error) is ValueError else type(error).__name__
-        print(json.dumps({"status": "SETUP_STOPPED", "reason": reason}))
+    except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError, KeyboardInterrupt) as error:
+        known = type(error) is ValueError and re.fullmatch("[A-Z_0-9]{2,80}", str(error))
+        reason = str(error) if known else type(error).__name__
+        print(json.dumps({"status": "SETUP_STOPPED", "reason": reason, **progress}))
         return 3
 
 

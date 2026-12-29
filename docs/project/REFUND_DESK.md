@@ -2,7 +2,7 @@
 
 一笔 25 元退款超时。维护者手里有三份金额相同的事件文件。你负责交文件，Agent 决定什么时候可以查账。可以等它问了再选，也可以拒绝。每一步都留下可以交给同事复核的记录。
 
-已经启动过，请先看[启动中断后从哪里继续](#启动中断后从哪里继续)。完成过 [openJiuwen 六格](#用-openjiuwen-现场调查)可沿用原场。收到完整交接文件可[直接复算](#把现场交给另一个人)。
+已经启动过，请先看[启动中断后从哪里继续](#启动中断后从哪里继续)。完成过 [openJiuwen 六格](#用-openjiuwen-现场调查)可沿用原场。收到完整交接文件可[直接复算](#把现场交给另一个人)。 需要先准备材料、稍后由别人开始交件时，可[先准备好第一问](#开始前准备好第一问)。
 
 ## 第一次试
 
@@ -60,9 +60,34 @@ python -E -S -B -X utf8 -m demo.refund_walk desk --new --sample-archive
 
 这里的归档是合成演练。持有人在本机选择目录和独立核实的 `private.json` 指纹。目录位于本份源码的 `.local` 下。保管工具按[固定位置](../../demo/refund_desk_archive.py)访问获准的 `initiator` 或 `operator` 文件，浏览器无法提供路径。调查台还要核对完整原案，这部分读取另算。[完整交接](#把现场交给另一个人)包含整场合成原件和当前进度，接收人能复算来件及处置。私有登记、授权和本机回单留在保管端，接收人无法据此证明文件曾如何被保管。
 
+## 开始前准备好第一问
+
+**一个人现在就查，用 [`desk`](#第一次试) 直接开场更快。** 若要等同事接班，`desk-prepare` 会先核验原件、执行并保存第一问，再重建一次确认收件人能打开。进程随后退出，不开端口。**已经交过文件时，请传[最新进度](#把现场交给另一个人)**，不要回到第一问。
+
+**还没有原场**，在可信源码根目录用普通 Python 运行一次。下面会新建三笔合成退款。在[自己的 SDK 环境](#用-openjiuwen-现场调查)中加 `--sdk-python` 和已核对的绝对路径才会新建六笔。选一种即可。
+
+```sh
+python -E -S -B -X utf8 -m demo.refund_walk desk-prepare --new --out .local/first-shift
+```
+
+**已经用 openJiuwen 跑过六格**，改用下面这一条 PowerShell 命令。保留[准备命令](../项目源文件/RUNBOOK.md#准备-openjiuwen)得到的 `$setup`。程序核对原有六笔，调查第 5 笔并向维护者要事件文件。新建退款为 0。
+
+```powershell
+if ($setup.verified -ne 'OPENJIUWEN_FOLDER_CHECKED') { throw '先核对已保存的原场' }
+& $py -E -S -B -X utf8 -m demo.refund_walk desk-prepare --source $setup.run.folder $setup.run.report_sha256 --sdk-python $sdkPy --out .local/first-shift
+```
+
+已有调查原案时，把 `--source` 及其两项值换成 `--case CASE CASE_PIN`，填原案目录和单独保存的指纹。使用这个原案当初选中的一笔。`--out` 指向 `.local` 下的新目录。工具可创建 `.local`，更深一层的父目录要事先备好。即使上次中断留下空目录也会停下。先查那次的记录，不要换个名称重做退款。
+
+1. **交给同事。** 看到「等维护者交事件文件」才算准备完成。把 `.local/first-shift/opening.json` 交给有权查看整场合成原件的人，另通过可信渠道传递终端中这份文件的 SHA-256。保留原机的调查目录、工具日志和进度。机器模式 `--json` 成功时返回 `DESK_PREPARED`，`finished` 仍为 `false`。
+2. **同事先复算。** 在同版可信源码中放好文件，使用终端给出的 `desk-check` 命令。若文件位置改变，两条命令都改路径。应看到等待第一问、仍未查账，**此处退出码 2 表示材料核对通过，仍待补件**。退出码 3 表示不能接手。文件相符也要向交班人确认没有更新的进度。
+3. **开始交件。** 执行第二条 `desk --handoff` 命令。默认用普通 Python。若希望后续工具由 openJiuwen 调度，在接班人的环境中另加 `--sdk-python $sdkPy`。开页看标题下的提示和「调查经过」，已保存的第一问只复算。交一份文件后再看本次新增了哪些步骤。
+
+[同一份原件的计时与中断对照](STAGE_CLOSEOUT.md#开场前能准备到哪一步)把原场准备、开页前等待和交件分开计量。
+
 ## 启动中断后从哪里继续
 
-**先看最后一次核对通过的材料。** 一次启动会依次留下三种材料。越靠下，离中断前的进度越近。如果最后一份检查失败，保留现场，先查原因。不要跳过失败的记录，拿旧命令当作最新进度。
+**先看最后一次核对通过的材料。** 一次启动会依次留下三种材料。越靠下，离中断前的进度越近。如果最后一份检查失败，保留现场，先查原因。不要跳过失败的记录，拿旧命令当作最新进度。 若启动 `prepare_openjiuwen.py --rehearse` 时中断，先按[运行手册](../项目源文件/RUNBOOK.md#准备-openjiuwen)查 `original` 和 `inspect`。
 
 | 手里有什么 | 怎么认 | 下一步 |
 | --- | --- | --- |
@@ -160,6 +185,10 @@ python -E -S -B -X utf8 -m ci.refund_desk_study --case CASE CASE_PIN
 Received several full handoffs? [Compare the replies](REFUND_REVIEW.md#english) and choose the investigation still waiting for a file before reopening.
 
 Run `python -E -S -B -X utf8 -m demo.refund_walk desk --new --en` once from trusted source with CPython 3.11 or 3.12 and SQLite. Keep the case folder and digest. Open the full private localhost URL. Supply file 1, then file 2 for request 2. Both originals now match. The refund rolled back, but a human still needs to trace the stray file. The faulty retry proposal was blocked. Recheck with file 2 alone, then refuse delivery. Switch to request 3 with both files to see why a missing state still requires a hold.
+
+**Prepare a handoff before anyone opens a browser.** With no earlier run, use `python -E -S -B -X utf8 -m demo.refund_walk desk-prepare --new --out .local/first-shift --en` once. For an existing comparison use `--source ORIGINAL PIN` in place of `--new`. For a checked case use `--case CASE CASE_PIN`. If anyone has already supplied a file, use the latest saved record instead. The preparation command reserves a new folder and exits without opening a port.
+
+Share only `opening.json` with a trusted recipient and convey its digest separately. It contains **all synthetic originals** and the checked first question. Keep tool logs on the original machine. In the same version of trusted source, adjust the paths if needed and use the printed `desk-check` command. Expect exit 2 with the first request pending and no ledger reads. Stop on exit 3. Confirm there is no later record before using `desk --handoff`. Plain Python is sufficient. To route only new steps through openJiuwen, supply the receiving checkout’s verified SDK interpreter with `--sdk-python`. No question or refund is issued twice when reopening.
 
 **Can I promise the customer a refund arrived?** Switch to request 1 with both originals. Choose **Receipt?**, **Posted?** and **Received?** in turn. Step 2 found a matching receipt. Step 3 confirmed the ledger entry. Customer settlement still needs a separate check. On request 3 the receipt appeared after close. The agent never saw it before deciding to stop.
 

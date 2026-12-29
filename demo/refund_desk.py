@@ -21,22 +21,28 @@ MAX_ROUNDS = 100
 
 def arguments(modes):
     serve = modes.add_parser("desk", allow_abbrev=False, help="investigate as each original arrives on localhost")
-    refund_case.display_options(serve)
-    source = serve.add_mutually_exclusive_group(required=True)
-    source.add_argument("--new", action="store_true", help="create one fresh synthetic comparison")
-    source.add_argument("--source", action=io.Once, nargs=2, metavar=("ORIGINAL", "SHA256"),
-                        help="investigate an existing three- or six-cell comparison without new refunds")
-    source.add_argument("--case", action=io.Once, nargs=2, metavar=("CASE", "SHA256"))
-    source.add_argument("--handoff", action=io.Once, nargs=2, metavar=("FILE", "SHA256"),
-                        help="reconstruct and continue one verified desk handoff")
+    prep = modes.add_parser("desk-prepare", allow_abbrev=False,
+                            help="save a checked handoff at the first question without starting a server")
+    prep.set_defaults(handoff=None, resume=None, archive=None, sample_archive=False)
+    for cmd in (prep, serve):
+        refund_case.display_options(cmd)
+        source = cmd.add_mutually_exclusive_group(required=True)
+        source.add_argument("--new", action="store_true", help="create one fresh synthetic comparison")
+        source.add_argument("--source", action=io.Once, nargs=2, metavar=("ORIGINAL", "SHA256"),
+                            help="investigate an existing three- or six-cell comparison without new refunds")
+        source.add_argument("--case", action=io.Once, nargs=2, metavar=("CASE", "SHA256"))
+        if cmd is serve:
+            source.add_argument("--handoff", action=io.Once, nargs=2, metavar=("FILE", "SHA256"),
+                                help="reconstruct and continue one verified desk handoff")
+        cmd.add_argument("--sdk-python", action=io.Once, type=Path, help="verified local openJiuwen only")
+        cmd.add_argument("--out", required=cmd is prep, action=io.Once, type=Path,
+                         help="new folder under .local for immutable records")
     serve.add_argument("--resume", action=io.Once, nargs=2, metavar=("RECORD", "SHA256"))
     holders = serve.add_mutually_exclusive_group()
     holders.add_argument("--sample-archive", action="store_true",
                          help="file independent synthetic copies for on-demand collection")
     holders.add_argument("--archive", action=io.Once, nargs=2, metavar=("DIR", "SHA256"),
                          help="use a trusted local deposit for this case, never a path from a handoff")
-    serve.add_argument("--sdk-python", action=io.Once, type=Path, help="verified local openJiuwen only")
-    serve.add_argument("--out", action=io.Once, type=Path, help="new folder under .local for immutable records")
     for name, help_text in (("desk-check", "replay a full handoff or a record with its original case"),
                             ("desk-send", "save a full handoff including the entire synthetic comparison")):
         cmd = modes.add_parser(name, allow_abbrev=False, help=help_text)
@@ -223,13 +229,27 @@ def emit(data, args):
             print("Private deposit for this machine only. To reuse, add --archive DIR SHA256."
                   if args.en else "下方归档留在本机。再次使用时另加 --archive 目录 指纹。")
             print(held["directory"], held["sha256"], sep="\n", flush=True)
-    elif data["status"] == "DESK_SENT":
+    elif data["status"] in ("DESK_SENT", "DESK_PREPARED"):
+        ready = data["status"] == "DESK_PREPARED"
+        if ready:
+            turn = data["turn"]
+            print((f"Request {turn} is waiting for the operator's event file. No desk is running." if args.en
+                   else f"第 {turn} 笔等维护者交事件文件。还没查账，本次没有启动网页服务。"))
+            print(("New synthetic requests " if args.en else "本次新建合成退款 ") + str(data["new_refund_attempts"]))
         print("Full synthetic comparison and selected record. Share only with a trusted reviewer."
               if args.en else "含整场合成原件与选中的进度，只交给可信的复核人。")
         print(data["file"])
         print("Keep this SHA-256 separately." if args.en else "单独保留下方 SHA-256。")
         print(data["sha256"])
-        print(data["commands"]["verify"], data["commands"]["resume"], sep="\n")
+        if ready:
+            print("Check first. Exit 2 means pending here. If the file moved, change the path in both commands."
+                  if args.en else "先复算。这里退出码 2 表示仍待补件。转交后如位置有变，两条命令都改路径。")
+            print(data["commands"]["verify"])
+            print("Continue with plain Python. To use openJiuwen for new steps, append --sdk-python ABSOLUTE_PATH."
+                  if args.en else "下方用普通 Python 接手。想让 openJiuwen 处理新步骤，末尾加 --sdk-python 和解释器绝对路径。")
+            print(data["commands"]["resume"])
+        else:
+            print(data["commands"]["verify"], data["commands"]["resume"], sep="\n")
     elif data["status"] == "DESK_ENDED":
         print(data["reason"])
         print("Recheck / reopen" if args.en else "复算 / 重开")
@@ -341,8 +361,29 @@ def review(args, progress, checkpoints):
     return 2 if result["review"] or result.get("claim_supported") is False else 0
 
 
+def save_opening(board, opening, progress):
+    """Only the audited first question can be sent, with no replies from the holder yet."""
+    progress["stage"] = "opening"
+    checked = desk.verify(board.case, opening)
+    need(not checked["deliveries"] and checked["result"] is None and checked["waiting"]
+         and checked["waiting"]["to"] == "operator" and len(checked["steps"]) == 1
+         and checked["route"]["engines"] == [desk.engine(board.agent)], "NOT_FIRST_QUESTION")
+    board.publish(checked, new=True)
+    progress["stage"] = "save"
+    sent = handoff.send(board.pair, checked, board.folder / "opening.json", board.check, board.checkpoints,
+                        replay=progress)
+    if board.args.en:
+        sent["commands"] = {name: cmd + " --en" for name, cmd in sent["commands"].items()}
+    emit({**sent, "status": "DESK_PREPARED", "case": str(board.pair[0]), "turn": checked["route"]["turn"],
+          "engine": desk.engine(board.agent), "first_question_sdk_calls": len(checked["dispatches"][0]),
+          "new_refund_attempts": board.attempts, "refund_retries": 0, "finished": False, "waiting_for": "operator"},
+         board.args)
+    return 0
+
+
 def execute(args, progress, checkpoints):
-    if args.command != "desk":
+    preparing = args.command == "desk-prepare"
+    if not preparing and args.command != "desk":
         return review(args, progress, checkpoints)
     resume, sdk = args.resume, args.sdk_python
     need(not resume or args.case, "RESUME_NEEDS_CASE")
@@ -350,13 +391,19 @@ def execute(args, progress, checkpoints):
     deposit = archive.Archive.existing(*args.archive) if args.archive else None
     if sdk:
         need(sdk == setup.layout(setup.ROOT)["python"], "USE_PINNED_PROJECT_SDK")
-    pages = server.assets()
+    pages = None if preparing else server.assets()
     setup.local(setup.ROOT, ".local").mkdir(exist_ok=True)
     inputs = [] if args.new or args.handoff else [(args.case or args.source)[0]]
     if deposit:
         deposit.require_separate(inputs, args.handoff or resume)
         inputs.append(deposit.root)
     folder = files.destination(args.out or setup.ROOT / ".local" / ("refund-desk-" + uuid4().hex), inputs)
+    if preparing:
+        # Claim the requested folder before any synthetic refund, even if preparation is interrupted.
+        progress["stage"] = "destination"
+        recovery.argument(folder)
+        folder.mkdir()
+        progress["records"] = str(folder)
     attempts = 0
     if args.handoff:
         checkpoints.say("正在从交接文件复算原场、原案和进度。", "Rebuilding the comparison, case and record.")
@@ -381,7 +428,9 @@ def execute(args, progress, checkpoints):
         progress["stage"] = "environment"
         refund_case.source.check_sdk(sdk)
     progress["stage"] = "destination"
-    folder.mkdir()
+    if not preparing:
+        folder.mkdir()
+    files.directory(folder)
     progress["records"] = str(folder)
     if args.sample_archive:
         guard()
@@ -397,11 +446,17 @@ def execute(args, progress, checkpoints):
         board = Board(case, guard, folder, pair, agent, args, attempts, checkpoints, deposit=deposit)
         if resume:
             checked_record()
-        board.publish(replayed if resume else desk.begin(case, turn, "ticket", agent), new=True, resumed=bool(resume))
-        progress["stage"] = "open"
-        reason = serve(board, pages, args, pair, progress)
-        board.check()
+        opening = replayed if resume else desk.begin(case, turn, "ticket", agent)
+        if preparing:
+            guard()
+        else:
+            board.publish(opening, new=True, resumed=bool(resume))
+            progress["stage"] = "open"
+            reason = serve(board, pages, args, pair, progress)
+            board.check()
         progress["stage"] = "audit"
+    if preparing:
+        return save_opening(board, opening, progress)
     board.check()
     if reason is None:
         progress["stage"] = "open"

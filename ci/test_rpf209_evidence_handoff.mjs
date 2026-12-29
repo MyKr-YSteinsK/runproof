@@ -672,12 +672,12 @@ test("passage review distinguishes an unsupported quote from the actual file",
     await offlinePaperBrowser(t, "rpf-650", checkCitations);
   });
 
-async function refundDeskScenario(t, filed) {
+async function refundDeskScenario(t, filed, prepare = false) {
   const { scratch, downloads } = await browserScratch("rpf-642");
   const python = executable("RPF209_PYTHON");
   const open = origin => evidenceBrowser(t, executable("RPF209_BROWSER"), scratch, downloads,
     { origin, requests: [] });
-  await checkRefundDesk(t, { filed, root, scratch, python, open, until, runPython: paperRunner(scratch),
+  await checkRefundDesk(t, { filed, prepare, root, scratch, python, open, until, runPython: paperRunner(scratch),
     runRelay: paperRunner(scratch, 45000) });
 }
 
@@ -686,6 +686,9 @@ test("a local refund desk waits for a real delivery before choosing what to chec
 
 test("a local refund desk collects only the two requested registered files",
   { timeout: 80000 }, t => refundDeskScenario(t, true));
+
+test("a prepared desk replays the same question and exports identical bytes before new deliveries",
+  { timeout: 80000 }, t => refundDeskScenario(t, false, true));
 
 test("multiple desk handoffs locate the two answers without losing a pending request",
   { timeout: 60000 }, async t => {

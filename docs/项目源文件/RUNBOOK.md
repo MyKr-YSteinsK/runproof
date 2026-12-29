@@ -4,6 +4,7 @@
 
 | 手里有什么 | 从哪里开始 | 核对什么 |
 | --- | --- | --- |
+| 想先备好原件，换人再交件 | [从第一问接手](../project/REFUND_DESK.md#开始前准备好第一问) | `desk-prepare` 不开端口。已有六格时用 `--source`，交出 `opening.json` 和独立指纹。收件人先复算，再启动。 |
 | 第一次处理一笔超时退款 | [你来交件](../project/REFUND_DESK.md) · [保留现场](../project/REFUND_DESK.md#继续同一场调查) | 运行 `python -E -S -B -X utf8 -m demo.refund_walk desk --new`。打开本机地址，先交第 1 笔再交第 2 笔。已有原案用 `--case`，不要再用 `--new`。 |
 | 要回复顾客或复核答复 | [核对具体说法](../project/REFUND_DESK.md#能告诉顾客钱到了吗) | 第 1 笔选「两份都在」，切换「入账了？」和「已到账？」。交班时下载核对单与完整交接，两个指纹分别保留。接手时看 `desk-check` 的证据、待办和权限。 |
 | 保管人有可信的归档登记 | [按登记补齐原件](../project/REFUND_DESK.md#按登记补齐原件) | 首次演练在调查台命令后加 `--sample-archive`。接手时只用另行核准的本机 `--archive DIR SHA256`。分别查建档、取件和 Agent 调用。 |
@@ -142,13 +143,20 @@ if ($LASTEXITCODE) { throw '先核对源码与依赖锁' }
 ```powershell
 $uv = (Get-Command uv.exe -CommandType Application -ErrorAction Stop).Source
 $setup = & $py -I -S -B -X utf8 demo/prepare_openjiuwen.py --install --uv $uv --rehearse | ConvertFrom-Json
-if ($LASTEXITCODE) { throw "保留原环境和日志，核对错误 $($setup.reason)" }
+if ($LASTEXITCODE -or $setup.status -ne 'OPENJIUWEN_ENVIRONMENT_CHECKED') {
+    $setup | Select-Object stage, reason, original, inspect
+    throw '保留原环境和日志。不要重复执行演练。'
+}
 $sdkPy = (Resolve-Path -LiteralPath .local/rpf-128-129/sdk/Scripts/python.exe).Path
 $setup.verified
 $setup.run | Select-Object score_html, report_sha256, refused_config_proposals, refund_retries
 ```
 
-看到 `OPENJIUWEN_FOLDER_CHECKED` 表示六个**固定回复**实验已由普通 Python 复核。用 `$setup.run.score_html` 查看本场两次拦截，`$setup.run.folder` 是可交接的目录。下一节的 `rehearse` 会新建另一场。只检查环境时去掉 `--rehearse`，用 `$setup.status` 查看 `OPENJIUWEN_ENVIRONMENT_CHECKED`。若安装中断或遇到版本不符，请保留原目录，在另一份干净源码解压目录准备。
+看到 `OPENJIUWEN_FOLDER_CHECKED` 表示六个**固定回复**实验已由普通 Python 复核。用 `$setup.run.score_html` 查看本场两次拦截，`$setup.run.folder` 是可交接的目录。下一节的 `rehearse` 会新建另一场。只检查环境时去掉 `--rehearse`，最后两行换成 `$setup.status`。应看到 `OPENJIUWEN_ENVIRONMENT_CHECKED`，不会生成原场。若安装中断或遇到版本不符，请保留原目录，在另一份干净源码解压目录准备。
+
+**没有收到六格的完整回复**，先保留控制台和原场。程序会在启动前给出 `original` 目录和只读命令 `inspect`。只有 `SETUP_STOPPED` 时才需要用到它们。阶段 `rehearse` 还拿不到已核对的报告指纹，阶段 `verify` 会带上预期的 `report_sha256`。关单前不要读。确认旧进程已结束后，在这份源码根运行打印出的 `verify` 命令。可用 `& $py` 代替开头的 `python`。不自动执行来件里的文本。结果为 `OPENJIUWEN_FOLDER_CHECKED` 时再核对请求、来源与另存的指纹。若没有独立指纹，只能说明目录内部一致。目录不全、指纹不符或来源不明时，保留现场并转人工，不另起一场。
+
+如果想先关掉终端、交给另一位再开场，用[准备首问](../project/REFUND_DESK.md#开始前准备好第一问)的 `desk-prepare --source`。交接文件在无 SDK 的环境也能复算。
 
 要[进入本机调查台](../project/REFUND_DESK.md#用-openjiuwen-现场调查)，保留这次的 `$setup`，直接使用 `desk --source $setup.run.folder $setup.run.report_sha256 --sdk-python $sdkPy`。原场、调查原案、交件记录各有单独指纹。
 

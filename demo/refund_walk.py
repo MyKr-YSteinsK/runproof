@@ -512,7 +512,7 @@ def main(argv=None):
     args = arguments().parse_args(argv)
     if args.command == "desk-review":
         return refund_desk_review.main(args)
-    if args.command in ("desk", "desk-check", "desk-send"):
+    if args.command in ("desk", "desk-prepare", "desk-check", "desk-send"):
         return refund_desk.main(args)
     progress = {"stage": "input"}
     try:

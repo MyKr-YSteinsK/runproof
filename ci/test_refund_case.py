@@ -359,7 +359,8 @@ def browser_relay(folder, pin, command, more=()):
         if command == "--walk":
             from demo import refund_walk
             flag = "--example-case" if more[0] == "desk-review" else "--case"
-            origin = [] if more[0] == "receive" else [flag, str(folder), pin]
+            standalone = more[0] == "receive" or (more[0] == "desk" and "--handoff" in more[1:])
+            origin = [] if standalone else [flag, str(folder), pin]
             with patch.object(source.six, "REHEARSAL_ROOT", root / sessions.experiment.SCOPE):
                 return refund_walk.main([more[0], *origin, *more[1:], "--json"])
         if command == "--continue-trial":
@@ -380,7 +381,7 @@ if __name__ == "__main__":
     elif len(sys.argv) == 6 and sys.argv[1] == "--compare":
         raise SystemExit(browser_relay(Path(sys.argv[2]), sys.argv[3], sys.argv[1], sys.argv[4:]))
     elif len(sys.argv) >= 5 and sys.argv[1] == "--walk" and sys.argv[4] in (
-            "open", "check", "send", "receive", "desk", "desk-check", "desk-send", "desk-review"):
+            "open", "check", "send", "receive", "desk", "desk-prepare", "desk-check", "desk-send", "desk-review"):
         raise SystemExit(browser_relay(Path(sys.argv[2]), sys.argv[3], sys.argv[1], sys.argv[4:]))
     elif len(sys.argv) >= 5 and sys.argv[1] == "--continue-trial" and sys.argv[4] in (
             "trial", "supplement", "compare-versions", "review-positions"):

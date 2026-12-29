@@ -9,8 +9,10 @@ export async function checkRefundDesk(t, context) {
   const { filed, root, python, scratch, open, until, runRelay } = context;
   const entry = refundCaseFixture(context);
   const original = [entry.folder, entry.case_sha256];
-  const args = ["-E", "-S", "-B", "-X", "utf8", "-m", "ci.test_refund_case", "--walk",
-    ...original, "desk", "--out", join(scratch, "交件记录")];
+  const fixture = ["-m", "ci.test_refund_case", "--walk", ...original];
+  const first = context.prepare && runRelay(0, ...fixture, "desk-prepare", "--out", join(scratch, "准备首问"));
+  const args = ["-E", "-S", "-B", "-X", "utf8", ...fixture, "desk", "--out", join(scratch, "交件记录")];
+  if (first) args.push("--handoff", first.file, first.sha256);
   if (filed) args.push("--sample-archive");
   const child = spawn(python, args, { cwd: root, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
   const replies = [];
@@ -57,6 +59,35 @@ export async function checkRefundDesk(t, context) {
   await visit(ready.url);
   assert.equal(await at(null), ready.record_sha256);
   assert.match(await text("stage"), /第 3 笔/);
+  if (first) {
+    assert.equal(first.status, "DESK_PREPARED");
+    assert.equal(first.new_refund_attempts, 0);
+    assert.equal(first.record_sha256, ready.record_sha256);
+    assert.match(await text("resumed"), /已复算 1 步.*沿用上一次提问.*未发起退款/);
+    assert.match(await text("activity"), /本轮新执行 0 步，openJiuwen 新调用工具 0 次/);
+    await click("#lang", "English");
+    assert.match(await text("resumed"), /1 saved step.*without asking again.*No new refund/);
+    await click("#lang", "中文");
+    const name = "refund-desk-3-" + first.sha256.slice(0, 12) + ".json";
+    await download("下载完整交接", name, await readFile(first.file), 0, name, "#bundle");
+    assert.equal(await text("handoffPin"), first.sha256);
+    await move('[data-item="1"]');
+    assert.equal(await text("resumed"), "");
+    assert.equal(await text("transferReceipt"), "");
+    assert.match(await text("activity"), /本轮新执行 1 步/);
+    assert.match(await text("askCount"), /2 \/ 2/);
+    const pin = await move("#declined");
+    assert.match(await text("stage"), /拒绝/);
+    await click("#stop", "结束");
+    assert.equal(await exit, 0, errors);
+    const end = JSON.parse(replies[1]);
+    assert.equal(end.record_sha256, pin);
+    assert.equal(end.refund_retries, 0);
+    assert.equal(events.filter(e => e.method === "ExternalRequest").length, 0);
+    console.log("RPF-651 prepared desk · exact opening, no repeat question, new steps only");
+    return;
+  }
+  assert.equal(await text("resumed"), "");
   assert.match(await text("activity"), /本轮新执行 1 步，openJiuwen 新调用工具 0 次/);
   if (filed) {
     assert.equal(ready.archive.setup_reads, 6);

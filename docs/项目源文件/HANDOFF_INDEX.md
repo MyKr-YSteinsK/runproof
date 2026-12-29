@@ -2,6 +2,22 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 从已保存的第一问接手
+
+[操作与适用范围](../project/REFUND_DESK.md#开始前准备好第一问) · [等待时间与交件](../project/STAGE_CLOSEOUT.md#开场前能准备到哪一步) · [旧场演练的中断处理](RUNBOOK.md#准备-openjiuwen) · [验收](https://github.com/MyKr-YSteinsK/runproof/issues/540)
+
+在本机 `.local/rpf-651/rev-1-20261229/` 下查 `README.md` 和 `menu.json`。源码和测试可以公开复现，以下是这一次保存的具体记录。
+
+| 要核实什么 | 入口 |
+| --- | --- |
+| 旧准备命令为什么难恢复 | `.local/maintenance/2026-12-29-sdk-first-use/checked.json` 是改动前对照。本轮 `sdk01/interruptions.json` 对应十个出口，`fault-*` 是模拟回包，`look-*` 是两版解释器的实际复查。 |
+| 第一次准备到哪里 | `sdk01/new.out` 包含六格第一问的文件名和指纹。`sdk02/rehearse.out` 是另一场。两场的报告和会话不可混用。 |
+| 交件时到底跑了什么 | `sdk03/onstage02/accepted.json`、`sdk03/onstage02.command.json` 和对应调查目录的 `engine/worker.log`。两版复算与 11 项改件查 `proof01/counterchecks.json`。 |
+| 能节省谁的时间 | `sdk04/timing.json` 是一轮预热、八次 SDK 和两次普通 Python 对照。`recv01/take-new.json`、`recv02/take-a.json` 是无 SDK 的收件结果。 |
+| 交付是否复核 | `accepted.json` 核对实现、原始文件和回归。`archive01/accepted.json` 从提交归档重放。`delivery.json` 记录受检提交和远端验证。 |
+
+上轮[引文比较的交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/539#issuecomment-8168813591)核对了 2,235 项产品测试。首次 Canonical 依赖拉取被限流，同提交第二次检查通过。
+
 ## 按原话复查理由
 
 [第 10 题操作](../project/EVIDENCE_CHOICE.md#引的是原话理由就成立吗) · [16 题原始结果与限制](../project/STAGE_CLOSEOUT.md#引文和判断分别对了多少) · [保管人接口](../../community/openjiuwen/EVIDENCE_REPLY.md#由程序找回所引的原话) · [采集前登记](https://github.com/MyKr-YSteinsK/runproof/issues/539#issuecomment-8167467120) · [RPF-650 与交付](https://github.com/MyKr-YSteinsK/runproof/issues/539)

@@ -237,7 +237,8 @@ function trail() {
   text("engine", t("累计查账 ", "Total ledger reads ") + doc.observed.reads.length +
     t(" 次 · 实际重发 0 次", " · No retries"));
   const history = prior.steps ? t("接手时复算了前 " + prior.steps + " 步，其中记有 " + prior.calls + " 次工具调用。",
-    "Rechecked " + prior.steps + " prior steps with " + prior.calls + " recorded tool calls. ") : "";
+    "Rechecked " + prior.steps + " saved step" + (prior.steps === 1 ? "" : "s") + " with " + prior.calls +
+    " recorded tool call" + (prior.calls === 1 ? ". " : "s. ")) : "";
   text("activity", history + t("本轮新执行 " + (doc.steps.length - prior.steps) + " 步，openJiuwen 新调用工具 " + calls + " 次。",
     "New steps this round · " + (doc.steps.length - prior.steps) + ". New openJiuwen tool calls · " + calls + "."));
   let offset = 0;
@@ -443,9 +444,17 @@ function render(reset = false) {
     text("readback", t("只读核对进度", "Recheck without resending"));
     return;
   }
+  const count = saved.replayed.steps;
+  const current = saved.engine === "openjiuwen" ? "openJiuwen" : "Python";
   text("kicker", t("合成原案", "Synthetic case") + "  /  " +
-    (saved.engine === "openjiuwen" ? "openJiuwen · " : "Python · ") + t("离线策略", "Offline policy"));
+    (count ? t("本轮用 ", "This round · ") : "") + current + t(" · 离线策略", " · Offline policy"));
   text("heading", t("退款超时，还能再退一次吗？", "Refund timed out. Retry?"));
+  const restored = count > 0 && count === doc.steps.length;
+  el("resumed").hidden = !restored;
+  const history = t("接手时已复算 " + count + " 步。", "Rechecked " + count + " saved step" + (count === 1 ? ". " : "s. "));
+  const position = doc.waiting ? t("沿用上一次提问，未重复询问。", "Continuing the same request without asking again.") :
+    t("这里是上一次的判断。", "This is the earlier decision.");
+  text("resumed", restored ? history + position + t("本次未发起退款。", " No new refund.") : "");
   text("repeat", t("同一笔重查", "Recheck case"));
   text("switch", t("换一笔或换材料", "Change case or files"));
   text("stop", t("结束", "End"));

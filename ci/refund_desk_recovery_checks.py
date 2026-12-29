@@ -1,5 +1,5 @@
 """Exercise checkpoint publication at real file boundaries. No live listener in the unit suite."""
-from contextlib import chdir, redirect_stdout
+from contextlib import chdir, contextmanager, redirect_stderr, redirect_stdout
 from io import StringIO
 from pathlib import Path
 import shlex
@@ -252,3 +252,156 @@ class DeskRecoveryChecks:
             stop = walk.call(self, 3, *cli(board.commands()["resume"]))
         self.assertEqual(stop["next"], "RECHECK_FILES")
         self.assertNotIn("recovery", stop)
+
+    def test_desk_prepare_saves_one_pending_question_and_never_opens_a_listener(self):
+        local, path = self.original_desk()
+        self.forbid_new_refunds()
+        out = local / "first question"
+        with (patch.object(host.server, "assets", side_effect=AssertionError("no pages")),
+              patch.object(host.server, "LocalDesk", side_effect=AssertionError("no port")),
+              patch.object(host.native, "session", side_effect=AssertionError("no SDK"))):
+            first = walk.call(self, 0, "desk-prepare", "--source", path, self.pin, "--out", out)
+            self.assertEqual(first["status"], "DESK_PREPARED")
+            self.assertNotIn("url", first)
+            self.assertEqual((first["finished"], first["waiting_for"], first["first_question_sdk_calls"]),
+                             (False, "operator", 0))
+            self.assertEqual((first["new_refund_attempts"], first["refund_retries"], first["provider_requests"]),
+                             (0, 0, 0))
+            saved = strict((out / "opening.json").read_bytes())
+            self.assertEqual(saved["record"], strict((out / "round-001-0.json").read_bytes()))
+            self.assertEqual(saved["record"]["deliveries"], [])
+            self.assertEqual(saved["record"]["observed"]["reads"], [])
+            self.assertFalse(list(path.parent.glob(".desk-*")))
+            Path(first["case"]).rename(local / "original case kept elsewhere")
+            checked = walk.call(self, 2, *cli(first["commands"]["verify"]))
+            self.assertEqual((checked["turn"], checked["steps"]), (5, ["ask_operator"]))
+            self.assertEqual(checked["record_sha256"], first["record_sha256"])
+            self.assertEqual(checked["handoff_sha256"], first["sha256"])
+        with patch.object(host.desk, "begin", side_effect=AssertionError("no second ask")), \
+                patch.object(host.server, "LocalDesk") as factory:
+            listener = factory.return_value.__enter__.return_value
+            listener.origin, listener.key = "http://127.0.0.1:12345", "fixture"
+            listener.listen.return_value = "CLOSED"
+            rows = terminal(self, *cli(first["commands"]["resume"]), "--json", expected=0)
+        ready, end = [strict(line.encode()) for line in rows.splitlines()]
+        self.assertEqual(ready["attempts"], 0)
+        self.assertEqual(end["record_sha256"], checked["record_sha256"])
+
+    def test_desk_prepare_new_output_claim_precedes_refunds_and_survives_interruption(self):
+        local, _ = self.original_desk()
+        out = local / "reserve this"
+
+        def interrupt(*_):
+            self.assertTrue(out.is_dir())
+            raise KeyboardInterrupt
+
+        with patch.object(host.refund_case.source, "start", side_effect=interrupt) as start:
+            args = ["desk-prepare", "--new", "--out", out]
+            first = walk.call(self, 3, *args)
+            self.assertEqual(first["next"], "CHECK_ORIGINAL")
+            self.assertIn("demo.rpf133_offline verify", first["inspect"])
+            self.assertNotIn("commands", first)
+            self.assertEqual(walk.call(self, 3, *args)["reason"], "OUTPUT_EXISTS")
+        start.assert_called_once()
+        self.assertFalse(list(out.iterdir()))
+
+    def test_desk_prepare_new_three_is_distinct_from_reusing_the_case(self):
+        local, _ = self.original_desk()
+        prepared = walk.call(self, 0, "desk-prepare", "--new", "--out", local / "one")
+        self.assertEqual((prepared["turn"], prepared["new_refund_attempts"]), (2, 3))
+        self.forbid_new_refunds()
+        again = walk.call(self, 0, "desk-prepare", "--case", prepared["case"], prepared["case_sha256"],
+                          "--out", local / "again")
+        self.assertEqual(again["new_refund_attempts"], 0)
+        self.assertEqual(again["case_sha256"], prepared["case_sha256"])
+        self.assertNotEqual(again["record_sha256"], prepared["record_sha256"])
+        self.assertNotEqual(again["sha256"], prepared["sha256"])
+        crossed = walk.call(self, 3, "desk-check", again["file"], prepared["sha256"])
+        self.assertEqual(crossed["reason"], "WRONG_TRANSFER")
+        self.assertNotIn("recovery", crossed)
+
+    def test_desk_prepare_incompatible_or_missing_options_never_reach_a_new_run(self):
+        with (patch.object(host, "main", side_effect=AssertionError("invalid options")),
+              redirect_stderr(StringIO())):
+            for extra in ([], ["--case", "case", "digest"], ["--handoff", "file", "digest"],
+                          ["--resume", "file", "digest"], ["--source", "folder", "pin"],
+                          ["--archive", "folder", "pin"], ["--sample-archive"], ["--out", ".local/two"]):
+                with self.subTest(extra=extra), self.assertRaises(SystemExit) as error:
+                    walk.cli.main(["desk-prepare", "--new", *(["--out", ".local/one"] if extra else []), *extra])
+                self.assertEqual(error.exception.code, 3)
+
+    def test_desk_prepare_lost_write_reply_only_checks_the_exact_full_file(self):
+        local, path = self.original_desk()
+        self.forbid_new_refunds()
+        actual = host.io.write_new
+
+        def interrupted(file, raw):
+            actual(file, raw)
+            if file.name == "opening.json":
+                raise KeyboardInterrupt
+
+        with patch.object(host.io, "write_new", side_effect=interrupted):
+            stop = walk.call(self, 3, "desk-prepare", "--source", path, self.pin, "--out", local / "lost")
+        self.assertEqual((stop["reason"], stop["next"]), ("INTERRUPTED", "CHECK_LAST_SAVE"))
+        self.assertNotIn("recovery", stop)
+        cmd = cli(stop["inspect"])
+        self.assertEqual(len(cmd), 3)
+        self.assertEqual(Path(cmd[1]), Path(".local/lost/opening.json"))
+        self.assertEqual(walk.call(self, 2, *cmd)["turn"], 5)
+
+    def test_desk_prepare_bad_reconstruction_never_returns_success_or_a_resume_command(self):
+        local, path = self.original_desk()
+        self.forbid_new_refunds()
+        receive = host.handoff.receive
+
+        def changed(*args, **kwargs):
+            doc, _ = receive(*args, **kwargs)
+            doc["writes_authorized"] = True
+            return doc, None
+
+        with patch.object(host.handoff, "receive", side_effect=changed):
+            stop = walk.call(self, 3, "desk-prepare", "--source", path, self.pin, "--out", local / "changed")
+        self.assertEqual((stop["reason"], stop["next"]), ("WRONG_OPENING", "CHECK_LAST_SAVE"))
+        self.assertNotIn("recovery", stop)
+        self.assertNotIn("commands", stop)
+        self.assertIn("opening.json", stop["inspect"])
+
+    def test_desk_prepare_audit_failure_never_exports_the_opening(self):
+        board = self.desk_board()
+        self.enterContext(chdir(board.folder.parent.parent))
+        self.forbid_new_refunds()
+        out = board.folder.parent / "not checked"
+        sdk = board.folder.parent / "sdk" / "python.exe"
+
+        @contextmanager
+        def bad_audit(*_):
+            yield object()
+            self.assertTrue(out.exists())
+            self.assertFalse(list(out.iterdir()))
+            raise ValueError("SDK_BOUNDARY")
+
+        with (patch.object(host.setup, "layout", return_value={"python": sdk}),
+              patch.object(host.refund_case.source, "check_sdk"),
+              patch.object(host.native, "session", bad_audit),
+              patch.object(host.desk, "begin", return_value=board.doc), patch.object(host.handoff, "send") as send):
+            stop = walk.call(self, 3, "desk-prepare", "--case", *board.pair, "--sdk-python", sdk, "--out", out)
+        self.assertEqual((stop["stage"], stop["reason"]), ("audit", "SDK_BOUNDARY"))
+        self.assertEqual(stop["recovery"]["kind"], "case")
+        self.assertFalse(list(out.iterdir()))
+        send.assert_not_called()
+
+    def test_desk_prepare_both_languages_explain_pending_digests_and_commands(self):
+        local, path = self.original_desk()
+        self.forbid_new_refunds()
+        for lang, label, pending in (([], "中文", "仍待补件"), (["--en"], "English", "Exit 2 means pending")):
+            message = terminal(self, "desk-prepare", "--source", path, self.pin, "--out", local / label,
+                               *lang, expected=0)
+            self.assertIn(pending, message)
+            commands = [cli(s) for s in message.splitlines() if "opening.json" in s and s.startswith("python ")]
+            self.assertEqual(len(commands), 2)
+            verify, resume = commands
+            self.assertEqual(verify[0], "desk-check")
+            self.assertEqual(resume[:2], ["desk", "--handoff"])
+            self.assertEqual(verify[1:], resume[2:])
+            self.assertEqual("--en" in verify, bool(lang))
+            self.assertNotIn("--new", message)
