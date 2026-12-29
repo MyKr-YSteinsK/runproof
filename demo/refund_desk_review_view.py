@@ -136,7 +136,19 @@ def statements(checks, say):
         yield line + (say(f"（第 {step} 步）", f" (step {step})") if step else "")
 
 
-def stopped(reason, en):
+def stopped(reason, en, *, slot=None):
+    if reason == "WRONG_TRANSFER" and slot is not None:
+        print(f"Handoff {slot} does not match its digest. Keep the file and check that pair with the sender."
+              if en else f"第 {slot} 份交接的指纹不符。保留文件，向交班人核对这一组文件与独立指纹。")
+    elif reason == "WRONG_REVIEW":
+        print("The saved review report does not match its digest. Use the digest supplied for this folder."
+              if en else "保存的复核报告与指纹不符。请用为这份目录另行保存的报告指纹核对。")
+    elif reason == "RECORD_NEEDS_CASE":
+        print("This is a small record. Recheck it with desk-check and --case, or ask for a full handoff."
+              if en else "这是一份单条进度。请用 desk-check 加 --case、原案目录和原案指纹复算，或请交班人提供完整交接。")
+    elif reason == "POSITION":
+        print("Use an entry number printed by the report with --select."
+              if en else "请给 --select 填入报告中已有的来件位置。")
     if reason in ("REVIEW_CHANGED", "UNEXPECTED_FILE", "MISSING_FILE", "REVIEW_MISMATCH"):
         print("Use matching trusted source. Preserve the folder. Recheck each file with its independent pin."
               if en else "请保留目录，使用同版可信源码复核。若仍有差异，按独立指纹逐份核对。")

@@ -3,7 +3,7 @@ from copy import deepcopy
 import shlex
 from unittest.mock import patch
 
-from ci.refund_desk_recovery_checks import cli
+from ci.refund_desk_recovery_checks import cli, terminal
 from ci.refund_walk_checks import call
 from demo import refund_desk_handoff as handoff, refund_desk_review as batch
 from integrations.openjiuwen.inquiry import desk_review as review, refund_desk as desk
@@ -128,6 +128,16 @@ class DeskReviewChecks:
             self.assertEqual(count["reason"], "REVIEW_COUNT")
             self.assertEqual(call(self, 3, "desk-review", "--entry", board.path, board.pin)["reason"],
                              "RECORD_NEEDS_CASE")
+            for en, hint, small in (
+                ([], "第 2 份交接的指纹不符", "这是一份单条进度"),
+                (["--en"], "Handoff 2 does not match its digest", "This is a small record"),
+            ):
+                wrong = terminal(self, "desk-review", *good, "--entry", file, "0" * 64, *en)
+                self.assertIn(hint, wrong)
+                self.assertNotIn("desk --handoff", wrong)
+                progress = terminal(self, "desk-review", "--entry", board.path, board.pin, *en)
+                self.assertIn(small, progress)
+                self.assertIn("desk-check", progress)
         bad = deepcopy(packet)
         bad["record"]["refund_attempts"] = 1
         bad["record_sha256"] = digest(bad["record"])
@@ -147,6 +157,7 @@ class DeskReviewChecks:
         self.assertEqual(call(self, 3, *follow, "--select", 2)["reason"], "POSITION")
         self.assertEqual(call(self, 3, *follow, "--out", out.parent / "x")["reason"], "CHECK_READ_ONLY")
         self.assertEqual(call(self, 3, *follow[:-1], "3" * 64)["reason"], "WRONG_REVIEW")
+        self.assertIn("saved review report does not match", terminal(self, *follow[:-1], "3" * 64, "--en"))
         view = out / "english.html"
         content = view.read_bytes()
         view.write_bytes(content.replace(b"Waiting", b"Settled"))

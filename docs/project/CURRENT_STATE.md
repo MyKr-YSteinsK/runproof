@@ -59,7 +59,7 @@
 
 ## 验收与交付
 
-**核对交接。** 答复前可看见是否允许另一位保管人沿用。英文界面复制的完整交接命令按英文运行。`desk-study --question-range` 说明哪组样本导致两种选问法的结果有差异。同规模的两组输入会提示去掉 `--also` 或更换其中一组。独立配置示例可用 `--choose --explain` 查看为何选问、为何停手。复跑入口及交付记录见 [RPF-659](https://github.com/MyKr-YSteinsK/runproof/issues/548)。
+**核对交接。** [按收到的材料选择复算入口](REFUND_DESK.md#把现场交给另一个人)。单条进度和完整交接的复算命令跟随界面或终端语言。整组复核指出指纹对不上的来件位置。答复前可看见是否允许另一位保管人沿用。`desk-study --question-range` 说明哪组样本导致两种选问法的结果有差异。独立配置示例可用 `--choose --explain` 查看为何选问、为何停手。[RPF-659 交付回执](https://github.com/MyKr-YSteinsK/runproof/issues/548#issuecomment-8188584706)
 
 [按许可选一问的验收](https://github.com/MyKr-YSteinsK/runproof/issues/547#issuecomment-8183513458)保存了原件对照和连续换班结果。当次主线 [`da9c4e2174413d623dbbc8a1c13203addc3650da`](https://github.com/MyKr-YSteinsK/runproof/commit/da9c4e2174413d623dbbc8a1c13203addc3650da) 的[产品测试通过 2,355 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52506143882/job/162440164873)，[Canonical 两类缺口均为 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52506143717/job/162440165364)。
 

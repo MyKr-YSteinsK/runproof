@@ -40,6 +40,7 @@ python -E -S -B -X utf8 -m demo.refund_walk desk-review --entry .local/a.json PI
 - **先核对，后打开。** 接收方保留同版可信源码，把目录放在 `.local` 下。用另交的报告指纹复算，不执行来件自带的说明或脚本。下例中的 `REVIEW_PIN` 要换成报告指纹。
 - 整组复核会检查 `review.json`、固定编号的 `handoff-01.json` 等原始文件和两份语言页面。多文件、缺文件、换位置或内容变化都会停止。修改页面说明的新版源码也可能生成不同字节。保留收到的目录，先用相同版本核对。
 - 只有一条小进度时，还要取得原案。用[原案加进度](REFUND_DESK.md#把现场交给另一个人)复算，或请对方重发完整交接。只有原场而没有现场调查时，用 [desk --source](REFUND_DESK.md#启动中断后从哪里继续)。
+- 整组复核若提示第几份交接的指纹不符，按 `--entry` 的顺序找到该份，向交班人核对这一组。若提示保存的复核报告与指纹不符，请核对目录对应的报告指纹。
 
 ```sh
 python -E -S -B -X utf8 -m demo.refund_walk desk-review --check .local/received-review REVIEW_PIN

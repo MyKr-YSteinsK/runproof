@@ -209,7 +209,7 @@ def main(args):
             print(("Check input " if args.en else "请核对位置 ") + str(error["slot"]))
         host.emit(error, args)
         if not args.json:
-            view.stopped(reason, args.en)
+            view.stopped(reason, args.en, slot=error["slot"])
         return 3
     if args.json:
         host.emit(outcome, args)

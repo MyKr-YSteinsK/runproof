@@ -99,6 +99,14 @@ class DeskHandoffChecks:
         self.assertFalse(checked["finished"])
         self.assertEqual(hashes(file.parent), before)
         self.assertFalse(list(board.pair[0].parent.glob(".desk-*")))
+        for lang in ([], ["--en"]):
+            target = file.with_name("printed english.json" if lang else "printed chinese.json")
+            output = terminal(self, "desk-send", board.path, board.pin, "--case", *board.pair,
+                              "--out", target, *lang, expected=0)
+            self.assertEqual(target.read_bytes(), file.read_bytes())
+            commands = [line for line in output.splitlines() if line.startswith(host.recovery.WALK)]
+            self.assertEqual(commands, [v + (" --en" if lang else "") for v in
+                                        host.recovery.handoff((target, sent["sha256"])).values()])
 
     def test_desk_handoff_rebuilds_the_whole_case_and_restores_the_pending_question(self):
         board, file, packet = self.packet()

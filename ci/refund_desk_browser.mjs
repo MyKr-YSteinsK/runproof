@@ -443,6 +443,11 @@ export async function checkRefundDesk(t, context) {
     "desk --handoff " + pair,
   ].map(line => "python -E -S -B -X utf8 -m demo.refund_walk " + line));
   const checkedBytes = await readFile(packet);
+  await click("#recover", await label("#recover"));
+  const smallCommands = () => evaluate("Array.from(document.querySelectorAll('#commands pre'), item => item.textContent)");
+  const zhSmall = await smallCommands();
+  assert.equal(zhSmall.length, 2);
+  assert.ok(zhSmall.every(line => line.includes(afterWrong) && !line.endsWith(" --en")));
   await click("#lang", "English");
   assert.match(await text("answer"), /Not authorized.*Do not say/);
   assert.equal(await text("handoffPin"), sent.sha256);
@@ -450,6 +455,7 @@ export async function checkRefundDesk(t, context) {
   assert.match(await text("transferReceipt"), /desk-check/);
   const enCommands = await commands();
   assert.deepEqual(enCommands, zhCommands.map(line => line + " --en"));
+  assert.deepEqual(await smallCommands(), zhSmall.map(line => line + " --en"));
   assert.equal(await copy("Copy handoff digest", "#transferReceipt .copy"), sent.sha256);
   assert.equal(await copy("Copy check command", "#transferReceipt .copy"), await label("#transferReceipt pre"));
   const command = await copy("Copy check with note", "#transferReceipt .copy");
@@ -471,6 +477,7 @@ export async function checkRefundDesk(t, context) {
   assert.deepEqual(await readFile(packet), checkedBytes);
   await click("#lang", "中文");
   assert.deepEqual(await commands(), zhCommands);
+  assert.deepEqual(await smallCommands(), zhSmall);
   await click("#lang", "English");
   assert.deepEqual(await commands(), enCommands);
   await choose("settled");
@@ -527,6 +534,9 @@ export async function checkRefundDesk(t, context) {
   assert.equal(await text("handoffPin"), refusedPacket.sha256);
   assert.match(await text("transferReceipt"), /This pickup is closed/);
   assert.ok(!(await commands()).some(line => line.includes("desk --handoff")));
+  const [check] = await smallCommands();
+  assert.match(check, /desk-check .* --en$/);
+  assert.equal((await smallCommands()).length, 1);
   await click("#stop", "End");
   assert.equal(await exit, 0, errors);
   const end = JSON.parse(replies[1]);

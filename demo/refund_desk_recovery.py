@@ -13,6 +13,10 @@ PYTHON = "python -E -S -B -X utf8 -m "
 WALK = PYTHON + "demo.refund_walk "
 
 
+def desk_command(command, en):
+    return command + (" --en" if en else "")
+
+
 def argument(path, *, powershell=sys.platform == "win32"):
     text = Path(path).relative_to(setup.ROOT).as_posix()
     need(not any(ord(c) < 32 for c in text), "FILENAME")
@@ -106,7 +110,7 @@ class Checkpoints:
         count = original.report["sessions"]
         self.say(f"{count} 笔原场核对通过。保存下方命令和指纹，可直接调查，不会再发起退款。",
                  f"Checked {count} original requests. Keep this command and digest to investigate without more refunds.",
-                 self.latest["resume"])
+                 desk_command(self.latest["resume"], self.args.en))
 
     def case(self, pair, guard, record=None):
         actions = commands(pair, record, getattr(self.args, "for_request", None))
@@ -115,10 +119,11 @@ class Checkpoints:
         self.remember("record" if record else "case", actions, guard)
         if record:
             self.say("原案与进度已复算。只从下一步继续。", "Case and progress rechecked. Only new steps will run.",
-                     self.latest["resume"])
+                     desk_command(actions["resume"], self.args.en))
         else:
             self.say("原案核对通过。尚无交件进度时可用下面的命令接手。",
-                     "Case checked. Use this command if no delivery has been recorded.", self.latest["resume"])
+                     "Case checked. Use this command if no delivery has been recorded.",
+                     desk_command(actions["resume"], self.args.en))
 
     def stopped(self, progress):
         # A rejected input must never be copied into a suggested command.
@@ -400,8 +405,8 @@ def explain(data, en):
         print("Use the last checked files. Verify first if a record exists. These commands use plain Python."
               if en else "只接手已核对的材料。有进度时先复算，再继续。以下命令用普通 Python，不会再发起退款。")
         if recovery.get("verify"):
-            print(recovery["verify"])
-        print(recovery["resume"])
+            print(desk_command(recovery["verify"], en))
+        print(desk_command(recovery["resume"], en))
     elif data.get("next") == "CHECK_LAST_SAVE":
         print("Save interrupted. The command below checks for the expected bytes. Do not resubmit."
               if en else "保存中断。请用下面的命令只读检查最后一次准备保存的内容。勿重复交件。")

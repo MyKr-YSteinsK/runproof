@@ -306,7 +306,7 @@ function trail() {
   const commands = clear("commands");
   add(commands, "p", t("在同一源码根目录用 PowerShell 复算。命令已指向自动保存的文件。换人也可以只交一份完整交接文件和单独的指纹。",
     "Run in PowerShell at the source root using the auto-saved file. To move to another computer, use the full handoff and its separate digest."));
-  add(commands, "pre", saved.commands.verify);
+  add(commands, "pre", deskCommand(saved.commands.verify));
   add(commands, "p", t("核对下载件时，先把它复制到接收端源码下的 .local 目录，只替换上面命令里的记录路径。用原先单独保留的指纹。",
     "To check a download, copy it under .local in the receiving checkout. Replace the record path and keep the original digest."));
   if (pickupClosed()) {
@@ -316,7 +316,7 @@ function trail() {
   } else {
     add(commands, "p", doc.route ? t("接着查同一笔。默认用本机规则，不重建业务。", "Reopen this request with the local policy. No new transactions.") :
       t("接着核对登记。不会再次退款。", "Resume the registration check. No new refund."));
-    add(commands, "pre", saved.commands.resume);
+    add(commands, "pre", deskCommand(saved.commands.resume));
   }
   if (saved.archive) add(commands, "p", t("接手时默认手工交件。复用可信归档，须另加终端提供的 --archive 目录 指纹。",
     "Reopening defaults to manual delivery. To reuse a trusted deposit add --archive DIR SHA256 from the terminal."));
@@ -655,6 +655,10 @@ function pickupClosed() {
   return status === "WRONG_FILE" || status === "SKIPPED";
 }
 
+function deskCommand(command) {
+  return command + t("", " --en");
+}
+
 function handoffPanel() {
   if (exported && exported.record !== saved.pin) exported = null;
   text("transferTitle", t("接手人没有原案？", "No case folder at the other end?"));
@@ -671,7 +675,7 @@ function handoffPanel() {
   copyable(receipt, "code", sha, t("复制交接指纹", "Copy handoff digest")).id = "handoffPin";
   const prefix = "python -E -S -B -X utf8 -m demo.refund_walk ";
   const pair = ".local/" + name + " " + sha;
-  const command = args => prefix + args + t("", " --en");
+  const command = args => deskCommand(prefix + args);
   add(receipt, "p", t("接收人把文件放进可信源码的 .local 目录。先复算。若下载时改了名字，请相应修改路径。",
     "Place the file under .local in trusted source. Check it first. Adjust the path if the browser renamed it."));
   copyable(receipt, "pre", command("desk-check " + pair), t("复制复算命令", "Copy check command"));

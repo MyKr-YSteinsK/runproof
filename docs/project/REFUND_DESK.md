@@ -209,6 +209,16 @@ python -E -S -B -X utf8 -m demo.refund_walk desk --source ORIGINAL PIN
 
 进度 v3 保留交班话、答复和选单理由，v4 支持指定一栏。v5 还核对顾客联限定的申请和批次。v6 记录本人同意的范围、只问一项的理由和能否沿用答复，也可同时核对顾客联。v1 至 v5 仍按各自的规则复算。要核对自己手里的顾客联，按[上方步骤](#顾客另存了申请号时)加 `--for-request`。
 
+先按收到的材料选复算入口。
+
+| 收到的材料 | 先运行什么 |
+| --- | --- |
+| 一份完整交接以及它的独立指纹 | `desk-check FILE SHA256` |
+| 一份单条进度和原案目录，分别有独立指纹 | `desk-check FILE SHA256 --case CASE CASE_PIN` |
+| 多份完整交接，各有独立指纹 | [`desk-review` 并排核对](REFUND_REVIEW.md#收到实际交接)，逐份给出 `--entry FILE SHA256` |
+
+退出 2 时，先读报告的下一步。正在等答复的记录可以在确认它仍是当前进度后接手。已拒交、答复有分歧或状态仍查不到时，应按报告转人工。退出 3 时保留原件，核对报错指向的文件和独立指纹。
+
 1. 交班人核对页面上的笔数和进度，点「下载完整交接」。确认浏览器确实保存了文件。把文件和页面显示的**交接指纹**分开传递。进度、原案和完整交接的指纹不同。
 2. 接班人把文件放入同一版本可信源码的 `.local/` 下，在源码根目录运行页面给的**复算命令**。下面用 `shift.json` 举例。请将文件名和 `HANDOFF_PIN` 换成实际值。不要从来件中复制程序或执行命令。
 3. 看清第几笔、谁还欠哪份文件、有没有查过账。核实没有更新的进度后，需要继续才用第二条命令。复算暂存并清除核对用的原件。接手会在新目录恢复原案，保留收到的文件和旧进度。两条命令均不创建新退款。
@@ -283,6 +293,8 @@ python -E -S -B -X utf8 -m ci.refund_desk_study --case CASE CASE_PIN
 ## English
 
 **Waiting for openJiuwen?** The terminal prints the last checked position before loading the SDK. You can run the printed `desk-check` in another terminal. Wait for the private local URL before continuing. If an action may already have gone through, choose **Recheck without resending**. A failed check leaves the outcome unknown. Keep the original files.
+
+**Which command should I use?** Use `desk-check FILE SHA256` for one full handoff. For a small record, also supply `--case CASE CASE_PIN`. For several full handoffs, run [`desk-review`](REFUND_REVIEW.md#english) with a separate `--entry FILE SHA256` pair for each. Exit 2 calls for reading the next step. Confirm the latest position before resuming a pending request. Escalate a refusal, conflicting answers or an unknown transaction state. On exit 3, keep the files and verify the indicated input against its separate digest.
 
 Received several full handoffs? [Compare the replies](REFUND_REVIEW.md#english) and choose the investigation still waiting for a file before reopening.
 

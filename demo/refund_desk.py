@@ -367,19 +367,21 @@ def emit(data, args):
         print(data["file"])
         print("Keep this SHA-256 separately." if args.en else "单独保留下方 SHA-256。")
         print(data["sha256"])
+        verify, resume = (recovery.desk_command(data["commands"][key], args.en) for key in ("verify", "resume"))
         if ready:
             print("Check first. Exit 2 means pending here. If the file moved, change the path in both commands."
                   if args.en else "先复算。这里退出码 2 表示仍待补件。转交后如位置有变，两条命令都改路径。")
-            print(data["commands"]["verify"])
+            print(verify)
             print("Continue with plain Python. To use openJiuwen for new steps, append --sdk-python ABSOLUTE_PATH."
                   if args.en else "下方用普通 Python 接手。想让 openJiuwen 处理新步骤，末尾加 --sdk-python 和解释器绝对路径。")
-            print(data["commands"]["resume"])
+            print(resume)
         else:
-            print(data["commands"]["verify"], data["commands"]["resume"], sep="\n")
+            print(verify, resume, sep="\n")
     elif data["status"] == "DESK_ENDED":
         print(data["reason"])
         print("Recheck / reopen" if args.en else "复算 / 重开")
-        print(data["commands"]["verify"], data["commands"]["resume"], sep="\n")
+        for key in ("verify", "resume"):
+            print(recovery.desk_command(data["commands"][key], args.en))
     else:
         recovery.explain(data, args.en)
 
@@ -577,7 +579,7 @@ def execute(args, progress, checkpoints):
             recovery.show_record(replayed, resume[1], args.en, False)
             checkpoints.say("可另开终端只读复核下方进度，勿重复启动。",
                             "Recheck the saved position in another terminal. Do not start a second desk.",
-                            checkpoints.latest["verify"])
+                            recovery.desk_command(checkpoints.latest["verify"], args.en))
     else:
         case, turn, guard = open_case(pair, progress)
         value = args.customer if args.customer is not None else args.for_request
