@@ -33,8 +33,12 @@ def handoff(entry):
     return {"verify": WALK + "desk-check " + item, "resume": WALK + "desk --handoff " + item}
 
 
-def commands(pair, record=None):
+def commands(pair, record=None, for_request=None):
     case = "--case " + identity(pair)
+    if for_request is not None:
+        # Only repeat the reference supplied at the terminal, never one extracted from the handoff.
+        desk_intake.split_reference(for_request)
+        case += " --for-request " + for_request
     if record is None:
         return {"resume": WALK + "desk " + case}
     item = identity(record)
@@ -88,16 +92,27 @@ class Checkpoints:
         self.latest = {"kind": kind, **actions}
         self.pending = None
 
+    def opening_option(self):
+        customer = getattr(self.args, "customer", None)
+        if customer is not None:
+            need(type(customer) is int and 1 <= customer <= 6, "CUSTOMER_NUMBER")
+            return " --customer " + str(customer)
+        return " --intake" if getattr(self.args, "intake", False) else ""
+
     def source(self, original):
         pair = original.folder, original.pin
-        self.remember("source", {"resume": WALK + "desk --source " + identity(pair)}, original.recheck)
+        resume = WALK + "desk --source " + identity(pair) + self.opening_option()
+        self.remember("source", {"resume": resume}, original.recheck)
         count = original.report["sessions"]
         self.say(f"{count} 笔原场核对通过。保存下方命令和指纹，可直接调查，不会再发起退款。",
                  f"Checked {count} original requests. Keep this command and digest to investigate without more refunds.",
                  self.latest["resume"])
 
     def case(self, pair, guard, record=None):
-        self.remember("record" if record else "case", commands(pair, record), guard)
+        actions = commands(pair, record, getattr(self.args, "for_request", None))
+        if not record:
+            actions["resume"] += self.opening_option()
+        self.remember("record" if record else "case", actions, guard)
         if record:
             self.say("原案与进度已复算。只从下一步继续。", "Case and progress rechecked. Only new steps will run.",
                      self.latest["resume"])
@@ -182,15 +197,41 @@ def clue_text(entry, say):
     return " · ".join([owner, mode, *labels, say(f"余 {count} 份，取 {reads} 份", f"{count} left, {reads} read"), state])
 
 
+def show_customer(doc, en, status):
+    if status == "OPENING_ONLY":
+        print("The customer copy matches the opening. Registration is still unresolved." if en else
+              "另存的顾客联与开场相符。尚未核准发起登记。")
+    elif status == "FROM_OPENING":
+        print("The customer copy matches the opening and the selected request." if en else
+              "另存的顾客联、开场和实际调查的申请相符。")
+    elif status == "AT_REVIEW":
+        print("The selected request matches. This comparison was made at review only." if en else
+              "顾客联与调查的申请相符。这次在接手时才核对。")
+    elif doc.get("intake", {}).get("customer"):
+        print("To compare with your own copy, append --for-request REQUEST@BATCH. Do not copy it from the file."
+              if en else "仅核对了交接内部内容。另有顾客联时加 --for-request 申请号@批次指纹，勿从交接里抄取。")
+    else:
+        print("The customer's intended request has not been independently checked." if en else
+              "还没有另行核对顾客原本问的是哪一笔。")
+
+
 def intake_text(entry, say):
     count = entry["questions"]
+    customer = entry.get("customer")
+    prefix = ""
+    if customer:
+        turn = customer["turn"]
+        prefix = say(f"顾客联指向第 {turn} 笔。", f"Customer copy for request {turn}. ")
+        prefix += say("仅限合成演练，来源另核。", "Synthetic only. Verify the source separately. ")
     if not entry["selected"]:
         if not entry["question_sha256"]:
-            return say("登记仍未核准，已停止提问。请人工处理。", "Still unidentified. Stop asking and escalate.")
+            return prefix + say("登记仍未核准，已停止提问。请人工处理。", "Still unidentified. Stop asking and escalate.")
+        if entry["status"] == "OTHER_REQUEST":
+            return prefix + say("发起人给了另一笔登记，请核对后再交。", "Wrong registration. Ask the initiator to check again.")
         if entry["status"] in ("RECHECK_SCOPE", "CONFLICT"):
-            return say("登记存疑，先请发起人核对原案和批次。", "The register is in doubt. Check the case and batch.")
-        return say("请发起人从原登记取工单或事件文件的完整指纹。", "Ask for the ticket or event digest from the register.")
-    text = say(f"向发起人核对登记 {count} 次。登记仅用于定位，不算交件。",
+            return prefix + say("登记存疑，先请发起人核对原案和批次。", "The register is in doubt. Check the case and batch.")
+        return prefix + say("请发起人从原登记取工单或事件文件的完整指纹。", "Ask for the ticket or event digest from the register.")
+    text = prefix + say(f"向发起人核对登记 {count} 次。登记仅用于定位，不算交件。",
                f"Registration questions · {count}. A reference identifies the request but supplies no files.")
     issues = {
         "AMOUNT": say("金额不符或不清", "unclear or different amount"),
@@ -198,6 +239,7 @@ def intake_text(entry, say):
         "OTHER_RECEIPT": say("回执属于其他申请", "receipt for another request"),
         "UNKNOWN_RECEIPT": say("回执不在本场", "receipt outside this case"),
         "PRIOR_REGISTER": say("之前有冲突或场外登记", "earlier conflict or foreign entry"),
+        "OTHER_REQUEST": say("发起人给过另一笔登记", "registration for another request"),
     }
     if entry["issues"]:
         text += " " + " / ".join(issues[key] for key in entry["issues"])
@@ -290,12 +332,29 @@ def show_record(doc, pin, en, full):
 
 def explain(data, en):
     print(data["status"], data["stage"], data["reason"])
+    if data["reason"].startswith("CUSTOMER_"):
+        reason = data["reason"]
+        if reason == "CUSTOMER_INPUT":
+            print("Use --for-request with --case or --handoff, without --customer." if en else
+                  "--for-request 只用于已有原案或交接，请配合 --case 或 --handoff，去掉 --customer。")
+        elif reason == "CUSTOMER_NUMBER":
+            print("Choose a sample request in this batch." if en else "请选择本批次内的演练序号。")
+        elif reason == "CUSTOMER_MISMATCH":
+            print("Different request. Do not use this finding. Check the customer copy and the register."
+                  if en else "查的不是顾客联上的申请。请勿采用这份结论，先核对顾客联和发起登记。")
+        elif reason == "CUSTOMER_UNBOUND":
+            print("No request selected and no original customer copy. Check registration first." if en else
+                  "尚未选单，开场也没有顾客联。先核对登记。")
+        else:
+            print("Check the request alias and the full digest of the original batch against a separate copy."
+                  if en else "请用另存的顾客联核实申请号和原批次的完整指纹。")
+        return
     if data["reason"] == "REGISTRATION_REQUIRED":
         print("No request selected. Omit the claim and check registration first."
               if en else "尚未选单。去掉核对单和说法选项，先核对登记。")
         return
     if data["reason"] == "INTAKE_WITH_RESUME":
-        print("Remove --intake to resume the saved round." if en else "继续已保存的一轮时去掉 --intake。")
+        print("Remove --intake and --customer to resume the saved round." if en else "继续已保存的一轮时去掉 --intake 和 --customer。")
         return
     if data["stage"] == "claim":
         print("Do not use this note. Check the statement, both files and their independent digests."

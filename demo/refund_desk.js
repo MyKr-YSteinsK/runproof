@@ -1,5 +1,5 @@
 import { showClues } from "./clues.js";
-import { bindWriter, showIntake } from "./intake.js";
+import { bindWriter, checkedCustomer, showIntake } from "./intake.js";
 const el = id => document.getElementById(id);
 const main = document.querySelector("main");
 const key = location.hash.slice(1);
@@ -330,6 +330,8 @@ function showNotice(kind) {
     lost: ["无法确认当前进度。请勿重复交件。", "Current progress is unconfirmed. Do not resubmit."],
     closed: ["本机调查已结束。下方是最后一次核对的记录，仍可下载。",
       "Desk closed. You can still download the last checked record."],
+    customer: ["顾客联与本场申请对不上。新一轮没有开始。请向提供者核实申请号和批次。",
+      "Customer copy does not match this batch. No new round started. Check the request ID and batch with the sender."],
     stale: ["这一步未提交。已读回本机最新记录，继续前请核对请求号。",
       "No change applied. The current record was reloaded. Check the request before continuing."],
     changed: ["已只读核对。记录有变化，请先查看请求号和调查经过。未重复交件。",
@@ -347,8 +349,9 @@ const claimNames = {
 let claim, noteDownload;
 
 async function checkedNotes(data, record) {
+  if (!checkedCustomer(record, data.rows)) throw Error("intake");
   if (record.route === null) {
-    if (record.schema !== "runproof-refund-desk/v3" || !record.intake || record.intake.selected ||
+    if (!["runproof-refund-desk/v3", "runproof-refund-desk/v5"].includes(record.schema) || !record.intake || record.intake.selected ||
         record.steps.length || record.waiting || record.result || data.notes.length || data.target !== null) throw Error("intake");
     return {};
   }
@@ -500,25 +503,33 @@ function render(reset = false) {
   text("heading", doc.route ? t("退款超时，还能再退一次吗？", "Refund timed out. Retry?") :
     t("交班说的，是哪笔退款？", "Which refund did they mean?"));
   const restored = saved.resumed_unchanged ?? (count > 0 && count === doc.steps.length);
-  el("resumed").hidden = !restored;
   const history = t("接手时已复算 " + count + " 步。", "Rechecked " + count + " saved step" + (count === 1 ? ". " : "s. "));
   const position = !doc.route ? t("保留了登记核对进度。", "Registration history retained.") :
     doc.waiting ? t("沿用上一次提问，未重复询问。", "Continuing the same request without asking again.") :
     t("这里是上一次的判断。", "This is the earlier decision.");
-  text("resumed", restored ? history + position + t("本次未发起退款。", " No new refund.") : "");
+  const limited = !!saved.request_checked;
+  const bound = !!doc.intake?.customer;
+  const fixed = limited ? t("本次已用另存的顾客联核对。只能继续这一笔。", "Checked against a separate customer copy. This session stays on that request. ") : "";
+  el("resumed").hidden = !restored && !limited;
+  text("resumed", fixed + (restored ? history + position + t("本次未发起退款。", " No new refund.") : ""));
+  el("fromNote").hidden = el("switch").hidden = limited;
   text("fromNote", t("从交班话开始", "Start from a note"));
-  el("repeat").hidden = !doc.route;
-  text("repeat", doc.intake ? t("重新核对原话", "Recheck note") : t("同一笔重查", "Recheck case"));
-  text("switch", doc.intake ? t("另按序号开一轮", "Start separately by number") : t("换一笔或换材料", "Change case or files"));
+  el("repeat").hidden = !doc.route || limited;
+  text("repeat", bound ? t("同一顾客联另开一轮", "Reopen with this copy") :
+    doc.intake ? t("重新核对原话", "Recheck note") : t("同一笔重查", "Recheck case"));
+  text("switch", bound ? t("另开不带顾客联的调查", "Start without a customer copy") :
+    doc.intake ? t("另按序号开一轮", "Start separately by number") : t("换一笔或换材料", "Change case or files"));
   el("switch").classList.toggle("primary", !!doc.route);
   text("stop", t("结束", "End"));
   text("title", t("换一种开局", "Change the opening"));
   text("selectTurn", t("选择一笔 25 元退款", "Select a ¥25 refund"));
   text("selectStart", t("开始时有哪些材料？", "Which originals do you start with?"));
-  text("switchInfo", t("上一轮已单独保存。接下来沿用同一组原案，不再退款。", "The previous record is saved. The same cases are reused without a new refund."));
+  text("switchInfo", bound ? t("新一轮只按序号查，原来的顾客联不会沿用。上一轮已单独保存。",
+    "This new round uses the number alone. The previous round and its customer copy stay in their own record.") :
+    t("上一轮已单独保存。接下来沿用同一组原案，不再退款。", "The previous record is saved. The same cases are reused without a new refund."));
   text("dismiss", t("取消", "Cancel"));
   text("begin", t("开始调查", "Investigate"));
-  showIntake({doc, saved, stopped}, {t, el, add, clear, send, badge, request});
+  showIntake({doc, saved, stopped}, {t, el, add, clear, send, badge, request, copyable});
   if (doc.route) inventory();
   const stage = clear("stage");
   el("handover").hidden = !doc.waiting || stopped;
@@ -570,7 +581,7 @@ async function call(payload) {
     const response = await fetch("/desk", {method:"POST", mode:"same-origin", cache:"no-store", credentials:"omit",
       headers:{"Content-Type":"application/json","X-Desk-Key":key}, body:JSON.stringify(payload), signal:abort.signal});
     const data = await response.json();
-    if (response.status === 409) return null;
+    if (response.status === 409) return data?.error === "CUSTOMER_REFERENCE" ? {wrongCustomer:true} : null;
     if (!response.ok) throw Error("desk");
     return data;
   } finally {
@@ -662,6 +673,10 @@ function handoffPanel() {
   add(receipt, "p", t("接收人把文件放进可信源码的 .local 目录。先复算。若下载时改了名字，请相应修改路径。",
     "Place the file under .local in trusted source. Check it first. Adjust the path if the browser renamed it."));
   copyable(receipt, "pre", prefix + "desk-check " + pair, t("复制复算命令", "Copy check command"));
+  if (doc.intake?.customer || saved.request_checked) {
+    add(receipt, "p", t("要核准顾客问的申请，请在复算和接手命令后加 --for-request 申请号@批次指纹。用开场前另存的顾客联，勿从文件抄取。",
+      "To compare the intended request, append --for-request REQUEST@BATCH when checking or reopening. Use a separate copy kept before registration."));
+  }
   if (noteDownload) {
     add(receipt, "p", t("连同所选核对单复算。退出码 2 也可能表示说法未获支持。",
       "Check the selected note too. Exit 2 can also mean the claim is unsupported."));
@@ -724,7 +739,8 @@ async function send(command) {
     sent = true;
     change = !["sync", "handoff"].includes(command.op);
     let data = await call(command.op === "sync" ? command : {...command, expect});
-    const conflict = data === null;
+    const wrongCustomer = data?.wrongCustomer === true;
+    const conflict = data === null || wrongCustomer;
     if (conflict) {
       change = false;
       data = await call({op:"sync"});
@@ -751,7 +767,7 @@ async function send(command) {
     english ??= saved.en;
     render(recovering || prev?.pin !== saved.pin);
     if (conflict || (command.op === "sync" && (recovering || prev))) {
-      showNotice(conflict ? "stale" : prev && prev.pin !== saved.pin ? "changed" : "checked");
+      showNotice(wrongCustomer ? "customer" : conflict ? "stale" : prev && prev.pin !== saved.pin ? "changed" : "checked");
       el("notice").scrollIntoView({block:"nearest"});
     } else if (prev) {
       el("focus").focus({preventScroll:true});
@@ -777,9 +793,14 @@ el("lang").onclick = () => {
   if (saved || unconfirmed) { render(); toggle(); }
 };
 el("readback").onclick = el("refresh").onclick = () => send({op:"sync"});
-bindWriter({t, el, send});
-el("repeat").onclick = () => doc.intake ? send({op:"intake", note:doc.intake.note}) :
-  send({op:"begin", turn:doc.route.turn, start:doc.route.start});
+bindWriter({t, el, add, send, rows:() => saved.rows, request});
+el("repeat").onclick = () => {
+  if (!doc.intake) return send({op:"begin", turn:doc.route.turn, start:doc.route.start});
+  const {note, customer} = doc.intake;
+  const again = {op:"intake", note};
+  if (customer) again.customer = customer.kind === "sample" ? customer.turn : customer.reference;
+  send(again);
+};
 el("switch").onclick = () => {
   const selection = clear("turn");
   selection.required = !doc.route;

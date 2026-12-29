@@ -96,7 +96,7 @@ def rebuild(packet, scratch, ready, progress):
     return case, recheck
 
 
-def receive(entry, progress, *, publish):
+def receive(entry, progress, *, publish, for_request=None):
     """Rebuild every file from fixed slots. A read-only check leaves no case behind."""
     progress["stage"] = "transfer"
     packet = read(entry)
@@ -107,6 +107,8 @@ def receive(entry, progress, *, publish):
         case, recheck = rebuild(packet, scratch, ready, progress)
         progress["stage"] = "replay"
         checked = desk.verify(case, packet["record"])
+        if for_request is not None:
+            desk.intake.check_request(case, checked, for_request)
         if publish:
             io.write_new(ready / "record.json", canonical(checked))
             need(files.read(ready / "record.json", desk.LIMIT) == canonical(checked), "RECORD_CHANGED")

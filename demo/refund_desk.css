@@ -207,6 +207,12 @@ blockquote{margin:.5rem 0 0;font-size:1.1rem;white-space:pre-wrap;overflow-wrap:
 .registerHistory,.registerInput,.registerInput details{margin-top:.85rem}
 .registerHistory p,.registerInput label{display:block;margin:.5rem 0}
 .registerHistory code,.registerInput code{display:block;font-size:.86rem;margin:.25rem 0 .55rem;overflow-wrap:anywhere}
+.customerCopy{margin-top:.7rem;padding:.75rem;border:1px solid var(--line);border-radius:.55rem;background:var(--back)}
+.customerCopy p,#customerHint,#writerScope{margin:.35rem 0}
+.customerCopy code{display:block;user-select:all;font-size:.83rem;overflow-wrap:anywhere;margin:.45rem 0}
+.customerCopy .copy{padding:.35rem .65rem;font-size:.87rem;min-height:2.25rem}
+#customerCode{font:normal .92rem/1.45 ui-monospace,Consolas,monospace}
+#writer .actions{margin-top:1rem}
 .registerShelf,.sourceNotice{padding:1rem 1.1rem;border-radius:.7rem;background:var(--mint);color:var(--green)}
 .registerShelf{margin:1rem 0}
 .registerShelf p,.sourceNotice p{margin:.25rem 0}

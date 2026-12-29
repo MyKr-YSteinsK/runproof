@@ -117,6 +117,13 @@
     <p id="writerHint"></p>
     <label id="writerLabel" for="message"></label>
     <textarea id="message" rows="4" required maxlength="240" aria-describedby="writerHint"></textarea>
+    <label id="customerLabel" for="customer"></label>
+    <select id="customer" aria-describedby="customerHint"></select>
+    <div id="customerInput" hidden>
+      <label id="customerCodeLabel" for="customerCode"></label>
+      <textarea rows="3" id="customerCode" spellcheck="false" dir="ltr" aria-describedby="customerHint"></textarea>
+    </div>
+    <p id="customerHint" class="small"></p>
     <p id="writerScope" class="small"></p>
     <div class="actions">
       <button id="discard" type="button"></button>

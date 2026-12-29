@@ -2,6 +2,14 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 顾客问的是哪一笔
+
+[保留顾客联](../project/REFUND_DESK.md#顾客另存了申请号时) · [结果相同的错单](../project/STAGE_CLOSEOUT.md#真登记也能指向另一笔) · [RPF-657](https://github.com/MyKr-YSteinsK/runproof/issues/546)
+
+从[登记与接班核对](../../ci/refund_desk_customer_checks.py)和[浏览器交件](../../ci/refund_desk_customer_browser.mjs)复现。另存顾客联，复核时加 `--for-request`。仅给文件和文件指纹无法证明顾客原本要查哪笔。
+
+本机 `.local/rpf-657/rev-1-20261229/` 按 `delivery.json` 查验。看 `sdk01/comparison.json` 的三笔和六笔对照、`protocol01/proof.json` 的新旧交接及 `path01/cli-proof.json` 的四次进度。原主线对照在 `.local/maintenance/2026-12-29-caller-target/checked.json`。未持有本机材料时可用自己的合成原案重走流程。
+
 ## 第一次打开和接手
 
 [按现象找下一步](../project/REFUND_DESK.md#启动中断后从哪里继续) · [原件和加载计时](../project/STAGE_CLOSEOUT.md#第一次打开时如何继续) · [RPF-656 验收](https://github.com/MyKr-YSteinsK/runproof/issues/545)

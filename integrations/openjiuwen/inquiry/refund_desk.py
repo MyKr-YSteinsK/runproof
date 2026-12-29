@@ -10,7 +10,7 @@ from . import desk_agent, desk_clues as clues, desk_intake as intake, refund_con
 from .sources import canonical, digest, fields, need
 
 VERSION = "runproof-refund-desk/v1"
-VERSIONS = (VERSION, clues.VERSION, intake.VERSION, clues.single.VERSION)
+VERSIONS = (VERSION, clues.VERSION, intake.VERSION, clues.single.VERSION, intake.CUSTOMER_VERSION)
 STARTS = ("ticket", "events", "none", "both", "other")
 LIMIT = 64 * 1024
 CONTROLS = ("receipts-first", "example-empty-retry")
@@ -95,7 +95,7 @@ def replay(case, route, *, channel=None, previous=None, supplied=None, entry=Non
         selected = entry["selected"]
         need(selected and selected["turn"] == route["turn"] and route["start"] == "none"
              and route["nonce"] == entry["nonce"], "REGISTRATION_BINDING")
-        version = intake.VERSION
+        version = intake.version(entry)
         opening["intake_sha256"] = digest(entry)
     session = digest([version, case.pin, opening])[:32]
     steps, deliveries, dispatches = [], [], []
@@ -174,7 +174,7 @@ def register(case, entry, channel=None):
         route = {"nonce": entry["nonce"], "turn": selected["turn"], "start": "none",
                  "answers": [], "engines": [engine(channel)]}
         return replay(case, route, channel=channel, entry=entry)
-    return {"schema": intake.VERSION, "case_sha256": case.pin, "intake": entry, "route": None,
+    return {"schema": intake.version(entry), "case_sha256": case.pin, "intake": entry, "route": None,
             "steps": [], "dispatches": [], "deliveries": [], "waiting": None, "result": None,
             "controls": [], "original": None, "missing": [], "excluded": [],
             "observed": {"bytes": 0, "files": 0, "reads": [], "requests": 0, "unrelated": 0},
@@ -185,8 +185,10 @@ def register(case, entry, channel=None):
 def with_clues(doc, entries):
     """Keep v1 unchanged for direct deliveries, including the original session and agent prompts."""
     base = {k: v for k, v in doc.items() if k != "clues"}
-    version = intake.VERSION if "intake" in base else clues.VERSION if entries else VERSION
-    if entries and "one" in entries[0]:
+    version = clues.VERSION if entries else VERSION
+    if "intake" in base:
+        version = intake.version(base["intake"])
+    if entries and "one" in entries[0] and version != intake.CUSTOMER_VERSION:
         version = clues.single.VERSION
     saved = {**base, "schema": version, **({"clues": entries} if entries else {})}
     need(len(canonical(saved)) <= LIMIT, "DESK_SIZE")
@@ -254,7 +256,7 @@ def check_clues(case, doc, entries):
 def verify(case, saved):
     need(type(saved) is dict and saved["schema"] in VERSIONS and saved["case_sha256"] == case.pin, "DESK_CASE")
     single = saved["schema"] == clues.single.VERSION
-    has_intake = saved["schema"] == intake.VERSION or single and "intake" in saved
+    has_intake = saved["schema"] in (intake.VERSION, intake.CUSTOMER_VERSION) or single and "intake" in saved
     entry = intake.verify(case, saved["intake"]) if has_intake else None
     if entry and not entry["selected"]:
         expected = register(case, entry)

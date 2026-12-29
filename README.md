@@ -20,7 +20,7 @@ Open the full localhost URL from the terminal, including the part after `#`. Kee
 2. **Supply file 2.** The transaction rolled back. A human still needs to trace the stray file. See why a policy that checks only receipts proposed a retry and who stopped it.
 3. Choose **Recheck case** and decline this time. Or switch to request 3 with both originals. How far can the agent get when the files match but state is unavailable?
 
-**Unsure which refund to check?** Choose **Start from a note**, then **Conflicting entries**. No ledger read yet. Use the [initiator’s register](docs/project/REFUND_DESK.md#english) to identify request 2. You still need both originals.
+**The register is genuine. Is it for the right refund?** Choose **Start from a note** and **Sample 2**. Keep the customer copy separately. Supply registration 1 first. The agent waits without reading the ledger. Supply registration 2 and both files for request 2. [Check the same request at handoff](docs/project/REFUND_DESK.md#english).
 
 **Only time for one answer?** Choose request 2 and **Neither**. Open **Only one reply?** and select note #14. Ask about the time of day. Answer **Afternoon** and [reuse that answer](docs/project/REFUND_DESK.md#english). The same refund needs a ticket from slot 3 and events from slot 1.
 

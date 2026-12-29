@@ -698,6 +698,7 @@ async function refundDeskScenario(t, mode) {
     { origin, requests: [] });
   await checkRefundDesk(t, { filed: mode === "filed", prepare: mode === "prepare", clues: mode === "clues",
     intake: mode === "intake", one: mode === "one", diagnostics: mode === "diagnostics",
+    customer: mode === "customer",
     root, scratch, python, open, until, runPython: paperRunner(scratch),
     runRelay: paperRunner(scratch, 45000) });
 }
@@ -722,6 +723,9 @@ test("a refund desk asks once and reuses the answer only after verifying the fir
 
 test("a refund desk keeps the disputed subject separate through a lost registration reply and replay",
   { timeout: 80000 }, t => refundDeskScenario(t, "intake"));
+
+test("a refund desk matches a separately retained request before any pickup and rechecks it on receipt",
+  { timeout: 80000 }, t => refundDeskScenario(t, "customer"));
 
 test("multiple desk handoffs locate the two answers without losing a pending request",
   { timeout: 60000 }, async t => {

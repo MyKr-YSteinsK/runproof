@@ -33,6 +33,25 @@ python -E -S -B -X utf8 -m demo.refund_walk desk --new
 
 「查看本场模拟登记」只供练习。实际来源需要另行确认。系统只能识别部分编号、金额及回执。**单凭一份内部一致的登记，发现不了所有选错单的情况。** [对照与反例](STAGE_CLOSEOUT.md#两次都查到回滚查的是同一笔吗)
 
+### 顾客另存了申请号时
+
+同样是 25 元，第 1 笔入账，第 2 笔回滚。发起人拿出第 1 笔的真登记，怎么知道顾客问的是第 2 笔？顾客在登记前留存的**申请号和原批次指纹**能帮你排除这张错单。下面只用合成的顾客联演练。
+
+1. 已打开调查台，点「从交班话开始」，选「模拟第 2 笔」。还没启动，可在开头的 `desk --new` 命令末尾加 `--customer 2`。已有原场或原案就沿用 `--source` 或 `--case`。三笔场选 1 到 3，六笔场可选到 6。
+2. **先另存顾客联**。复制形如 `R-…@…` 的整行，交给接班人单独保管。前半是申请号，后半是该批次原始清单的 SHA-256。已有独立保存的合成顾客联，可在开场选「有，我来填写」。它只能限定要查的申请。提供者身份和来源仍需另核。
+3. 发起人先交第 1 笔的登记。界面停在「尚未选单」，没有取件、调用调查工具或查账。再交第 2 笔登记，分别给第 2 笔的工单和事件文件。交易已回滚。为什么还要人工复核？**错单从哪里来仍未查清**。重查时一开始就交对，比较两次结果。
+4. [下载完整交接](#把现场交给另一个人)。接班人用另存的顾客联，在 `desk-check` 和 `desk --handoff` 两条命令末尾各加 `--for-request` 和那一整行，中间空一格。只收到原案和记录时，对下方 `desk-check … --case` 和 `desk --case … --resume` 也适用。用这个选项接手后，本次只能续查这笔。不要从收到的文件抄取顾客联。
+
+**接班人能核对到哪一步**　加 `--json` 时，下面三种结果见 `request_check`。
+
+| 接班人独立核对到哪一步 | 还要做什么 |
+| --- | --- |
+| 仅开场相符（`OPENING_ONLY`） | 尚未定位，继续核对发起登记或转人工。 |
+| 开场和选中的申请都相符（`FROM_OPENING`） | 再看原件、账本和先前冲突。 |
+| 接手时才比对（`AT_REVIEW`） | 原记录没用顾客联选单。只能确认现在对得上。 |
+
+没另给顾客联就没有这项独立比对。给错批次、申请不符，或旧进度尚未选单且没有顾客联，退出码为 3。请从独立渠道核实，别删掉这个选项去取另一笔的结论。[第 2 笔和第 5 笔都回滚时的对照](STAGE_CLOSEOUT.md#真登记也能指向另一笔)
+
 ## 不知道文件位置时先问什么
 
 **位置号和退款编号可能不同。** 在没有位置登记、只有几份同名导出时试下面的步骤。已接入归档就[按登记取件](#按登记补齐原件)。登记失败后先找保管人核实，不要切换方式再试一次。
@@ -110,6 +129,8 @@ python -E -S -B -X utf8 -m demo.refund_walk desk --new --sample-archive
 
 也可以给 `desk-prepare --new`、`--source` 或 `--case` 的准备命令加 `--intake`。保存的是「等发起登记」这一步，尚未选中请求。把它交给同事后用终端给出的命令继续。接手时不要再加 `--intake`。
 
+若要预先准备带顾客联的开场，可用 `--customer 2` 代替 `--intake`。把终端给出的合成顾客联与文件分开保存。已从别处拿到顾客联和原案时，`desk-prepare --case` 可直接加 `--for-request` 和完整顾客联。
+
 **还没有原场**，在可信源码根目录用普通 Python 运行一次。下面会新建三笔合成退款。在[自己的 SDK 环境](#用-openjiuwen-现场调查)中加 `--sdk-python` 和已核对的绝对路径才会新建六笔。选一种即可。
 
 ```sh
@@ -165,7 +186,7 @@ python -E -S -B -X utf8 -m demo.refund_walk desk --source ORIGINAL PIN
 
 **接收人没有原案时，交一份文件和一条单独保存的指纹。** 文件限 4 MiB，包含本场三笔或六笔的所有合成原件，以及选中这一轮的进度。只交给有权查看整场的复核人。若对方已经有同一份原案，选「下载这份记录」即可。
 
-从交班话开始的进度用 v3，复算时会核对原话、每次答复的先后和选单理由。旧版 v1、v2 仍可复算交件，无法追溯选单时用的登记。有人说登记已澄清，仍应向发起人另行核实。
+进度 v3 保留交班话、答复和选单理由，v4 支持只能答一次的提问。带顾客联的调查用 v5，还核对开场限定的申请和批次。v1 至 v4 仍可复算。要核对自己手里的顾客联，按[上方步骤](#顾客另存了申请号时)加 `--for-request`。
 
 1. 交班人核对页面上的笔数和进度，点「下载完整交接」。确认浏览器确实保存了文件。把文件和页面显示的**交接指纹**分开传递。进度、原案和完整交接的指纹不同。
 2. 接班人把文件放入同一版本可信源码的 `.local/` 下，在源码根目录运行页面给的**复算命令**。下面用 `shift.json` 举例。请将文件名和 `HANDOFF_PIN` 换成实际值。不要从来件中复制程序或执行命令。
@@ -247,6 +268,10 @@ Received several full handoffs? [Compare the replies](REFUND_REVIEW.md#english) 
 Run `python -E -S -B -X utf8 -m demo.refund_walk desk --new --en` once from trusted source with CPython 3.11 or 3.12 and SQLite. Keep the case folder and digest. Open the full private localhost URL. Supply file 1, then file 2 for request 2. Both originals now match. The refund rolled back, but a human still needs to trace the stray file. The faulty retry proposal was blocked. Recheck with file 2 alone, then refuse delivery. Switch to request 3 with both files to see why a missing state still requires a hold.
 
 **Which request did the customer mean?** Add `--intake` to a fresh start, or choose **Start from a note**. Use synthetic text only. The handoff keeps the note and replies. Try **Alias only**, **Conflicting entries**, then request 2. No request is selected until a matching register entry arrives. Supply both files for request 2. The registered refund rolled back. Someone still has to resolve the earlier discrepancy. Four inconclusive replies stop the round. A consistent entry can still name the wrong customer. Verify its source separately.
+
+**A valid register entry can point to another refund.** Choose **Start from a note** and **Sample 2**. Alternatively, add `--customer 2` on first launch. Save the synthetic customer copy before registration. It contains a request ID and its original batch digest, separated by `@`. Try entry 1 first. The agent waits without collecting files or reading the ledger. Supply entry 2, then both originals for request 2. The refund rolled back. A reviewer must still trace the earlier mismatch.
+
+Append `--for-request` and your separately saved copy to both `desk-check` and `desk --handoff`. Never take the copy from the incoming file. A different batch or request stops verification with exit 3. A match can cover just the opening, both the opening and selection, or only the selected request at review time. The last case says nothing about what the first operator intended. Verify the source and identity independently. A matching reference alone cannot select a request or authorize a retry.
 
 **No location index?** Start request 2 with **Neither** in the three-request exercise. Choose **Find by clues**, then **Online** and **Afternoon**. The initiator finds the ticket in slot 3. The operator stores files in a different order. Choose **Use verified answers**. The event file comes from slot 1. Both receipts must match request 2 before any ledger check. In another round, try **Morning**. A mismatch stops pickup. Choosing **Not sure** twice opens no file. Neither outcome tells you whether the refund succeeded.
 

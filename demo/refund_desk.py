@@ -19,6 +19,11 @@ from integrations.openjiuwen.inquiry.sources import PIN, canonical, digest, need
 MAX_ROUNDS = 100
 
 
+def request_option(parser):
+    parser.add_argument("--for-request", action=io.Once, metavar="REQUEST@BATCH",
+                        help="check against a separately held synthetic request and original batch digest")
+
+
 def arguments(modes):
     serve = modes.add_parser("desk", allow_abbrev=False, help="investigate as each original arrives on localhost")
     prep = modes.add_parser("desk-prepare", allow_abbrev=False,
@@ -28,6 +33,9 @@ def arguments(modes):
         refund_case.display_options(cmd)
         cmd.add_argument("--intake", action="store_true",
                          help="ask for an initiator register entry before selecting any request")
+        cmd.add_argument("--customer", action=io.Once, type=int, choices=range(1, 7), metavar="N",
+                         help="simulate a customer retaining request N before registration")
+        request_option(cmd)
         source = cmd.add_mutually_exclusive_group(required=True)
         source.add_argument("--new", action="store_true", help="create one fresh synthetic comparison")
         source.add_argument("--source", action=io.Once, nargs=2, metavar=("ORIGINAL", "SHA256"),
@@ -62,6 +70,7 @@ def arguments(modes):
         if name == "desk-send":
             cmd.add_argument("--out", action=io.Once, type=Path, help="new JSON file under .local")
         else:
+            request_option(cmd)
             cmd.add_argument("--claim", action=io.Once, choices=notes.claims.CLAIMS,
                              help="check a statement against the investigation, exit 2 unless supported and clear")
             cmd.add_argument("--note", action=io.Once, nargs=2, metavar=("FILE", "SHA256"),
@@ -94,6 +103,7 @@ class Board:
         self.archive, self.collections = deposit, {}
         self.case, self.guard, self.folder, self.agent = case, guard, folder, agent
         self.args, self.attempts = args, attempts
+        self.for_request = getattr(args, "for_request", None)
         self.rounds, self.stopped = 0, False
         self.path = self.doc = self.pin = None
         self.replayed_steps = self.replayed_calls = 0
@@ -117,7 +127,7 @@ class Board:
         if "intake" in doc:
             suffix = "-intake-" + pin[:16]
         file = self.folder / f"round-{self.rounds:03d}-{len(doc['deliveries'])}{suffix}.json"
-        self.checkpoints.pending = recovery.commands(self.pair, (file, pin))["verify"]
+        self.checkpoints.pending = recovery.commands(self.pair, (file, pin), self.for_request)["verify"]
         io.write_new(file, raw)
         need(files.read(file, desk.LIMIT) == raw, "RECORD_CHANGED")
         self.doc, self.path, self.pin = doc, file, pin
@@ -127,11 +137,11 @@ class Board:
         return self.snapshot()
 
     def commands(self):
-        return recovery.commands(self.pair, (self.path, self.pin))
+        return recovery.commands(self.pair, (self.path, self.pin), self.for_request)
 
     def snapshot(self):
         route = self.doc["route"]
-        cue = {}
+        cue = {"request_checked": True} if self.for_request else {}
         active = desk.clues.pending(self.doc)
         if self.doc["waiting"] and not self.archive and not self.doc.get("clues"):
             cue["question_options"] = desk.clues.options(self.case, self.doc)
@@ -205,19 +215,23 @@ class Board:
     def registration(self, data):
         starting = data["op"] == "intake"
         if starting:
-            if self.rounds >= MAX_ROUNDS or set(data) != {"op", "expect", "note"}:
+            keys = {"op", "expect", "note"}
+            if self.rounds >= MAX_ROUNDS or set(data) not in (keys, keys | {"customer"}):
                 raise server.Rejected("INTAKE")
         elif self.doc["route"] or set(data) != {"op", "expect", "question_sha256", "kind", "originals"}:
             raise server.Rejected("REGISTRATION_CLOSED")
         self.check()
         try:
             if starting:
-                entry = desk.intake.start(self.case, data["note"])
+                copy = desk.intake.customer_copy(self.case, data["customer"]) if "customer" in data else None
+                entry = desk.intake.start(self.case, data["note"], customer=copy)
             else:
                 reply = {k: data[k] for k in ("question_sha256", "kind", "originals")}
                 entry = desk.intake.extend(self.case, self.doc["intake"], reply)
         except ValueError as exc:
-            raise server.Rejected("REGISTRATION") from exc
+            code = "CUSTOMER_REFERENCE" if starting and "customer" in data and str(exc) in {
+                "CUSTOMER_BATCH", "CUSTOMER_REQUEST", "CUSTOMER_REFERENCE", "CUSTOMER_NUMBER"} else "REGISTRATION"
+            raise server.Rejected(code) from exc
         doc = desk.register(self.case, entry, self.agent)
         self.check()
         return self.publish(doc, new=starting)
@@ -236,6 +250,7 @@ class Board:
         accept(op in ("begin", "deliver", "stop", "handoff", "collect", "clues", "answer", "reuse",
                       "one", "intake", "register"))
         accept(data.get("expect") == self.action_pin(), "STALE_RECORD")
+        accept(not self.for_request or op not in ("begin", "intake"), "FIXED_REQUEST")
         if op in ("intake", "register"):
             return self.registration(data)
         if op == "collect":
@@ -301,10 +316,19 @@ class Board:
         return self.publish(desk.deliver(self.case, self.doc, item, self.agent))
 
 
+def opening_copy(doc):
+    customer = doc.get("intake", {}).get("customer")
+    return {"customer_copy": customer} if customer else {}
+
+
 def emit(data, args):
     if args.json:
         print(canonical(data).decode(), flush=True)
         return
+    if customer := data.get("customer_copy"):
+        print("Keep this synthetic request and batch separately, before registration." if args.en else
+              "登记前请另存下面的合成申请号和原批次指纹，供接班人核对。")
+        print(customer["reference"])
     if data["status"] == "DESK_READY":
         print("Open this local address" if args.en else "在本机浏览器打开", data["url"], sep="\n")
         print(("New synthetic requests " if args.en else "本次新建合成退款 ") + str(data["attempts"]))
@@ -391,6 +415,7 @@ def serve(board, pages, args, pair, progress):
         emit({"status": "DESK_READY", "url": host.origin + "/#" + host.key, "case": str(pair[0]),
               "case_sha256": pair[1], "attempts": board.attempts, "records": str(board.folder),
               "record_sha256": board.pin, "commands": board.commands(), "engine": desk.engine(board.agent),
+              **(opening_copy(board.doc) if not board.resumed_pin else {}),
               **({"archive": board.archive.terminal()} if board.archive else {}),
               "provider_requests": 0, "writes_authorized": False}, args)
         try:
@@ -421,14 +446,20 @@ def review(args, progress, checkpoints):
     entry = (args.file, args.pin)
     if args.case:
         pair = (files.directory(args.case[0]), args.case[1])
-        _, _, checked, unchanged = recheck(pair, entry, progress)
+        case, _, checked, unchanged = recheck(pair, entry, progress)
         if args.command == "desk-send":
             progress["stage"] = "save"
             emit(handoff.send(pair, checked, args.out, unchanged, checkpoints), args)
             return 0
+        if args.for_request is not None:
+            desk.intake.check_request(case, checked, args.for_request)
+            unchanged()
     else:
-        checked, _ = handoff.receive(entry, progress, publish=False)
+        checked, _ = handoff.receive(entry, progress, publish=False, for_request=args.for_request)
     result = describe(checked)
+    if args.for_request is not None:
+        result["request_check"] = ("OPENING_ONLY" if not checked["route"] else
+                                   "FROM_OPENING" if opening_copy(checked) else "AT_REVIEW")
     if not args.case:
         result["handoff_sha256"] = args.pin
     if args.claim or args.note:
@@ -445,6 +476,7 @@ def review(args, progress, checkpoints):
         emit({"status": "DESK_CHECKED", "record_sha256": digest(checked),
               "case_sha256": checked["case_sha256"], "sdk_calls_this_command": 0, **result}, args)
     else:
+        recovery.show_customer(checked, args.en, result.get("request_check"))
         recovery.show_record(checked, digest(checked), args.en, not args.case)
         if "note" in result:
             notes.show(result["note"], args.en)
@@ -471,7 +503,7 @@ def save_opening(board, opening, progress):
     if board.args.en:
         sent["commands"] = {name: cmd + " --en" for name, cmd in sent["commands"].items()}
     route = checked["route"]
-    emit({**sent, "status": "DESK_PREPARED", "case": str(board.pair[0]), "turn": route and route["turn"],
+    emit({**sent, **opening_copy(checked), "status": "DESK_PREPARED", "case": str(board.pair[0]), "turn": route and route["turn"],
           "engine": desk.engine(board.agent), "first_question_sdk_calls": desk.recorded_calls(checked),
           "new_refund_attempts": board.attempts, "refund_retries": 0, "finished": False,
           "waiting_for": "operator" if route else "registration"}, board.args)
@@ -487,7 +519,10 @@ def execute(args, progress, checkpoints):
         return review(args, progress, checkpoints)
     resume, sdk = args.resume, args.sdk_python
     need(not resume or args.case, "RESUME_NEEDS_CASE")
-    need(not args.intake or not (args.handoff or resume), "INTAKE_WITH_RESUME")
+    need(not (args.intake or args.customer) or not (args.handoff or resume), "INTAKE_WITH_RESUME")
+    need(args.for_request is None or (not args.customer and (args.case or args.handoff)), "CUSTOMER_INPUT")
+    need(not (args.new and args.customer and args.customer > 3 and not sdk), "CUSTOMER_NUMBER")
+    intake = args.intake or args.customer is not None or args.for_request is not None
     need(not args.archive or not args.new, "ARCHIVE_NEEDS_CASE")
     deposit = archive.Archive.existing(*args.archive) if args.archive else None
     if sdk:
@@ -508,7 +543,7 @@ def execute(args, progress, checkpoints):
     attempts = 0
     if args.handoff:
         checkpoints.stage("正在从交接文件复算原场、原案和进度。", "Rebuilding the comparison, case and record.")
-        received, ready = handoff.receive(args.handoff, progress, publish=True)
+        received, ready = handoff.receive(args.handoff, progress, publish=True, for_request=args.for_request)
         pair = (ready / "case", received["case_sha256"])
         resume = (ready / "record.json", digest(received))
     elif args.case:
@@ -521,6 +556,9 @@ def execute(args, progress, checkpoints):
     checkpoints.stage("正在核对原案和进度。", "Checking case and progress.")
     if resume:
         case, guard, replayed, checked_record = recheck(pair, resume, progress, args.handoff)
+        if args.for_request is not None:
+            desk.intake.check_request(case, replayed, args.for_request)
+            checked_record()
         checkpoints.case(pair, checked_record, (Path(resume[0]).absolute(), resume[1]))
         need(not ((deposit or args.sample_archive) and replayed.get("clues")), "CLUE_ARCHIVE")
         if sdk and not args.json:
@@ -532,6 +570,8 @@ def execute(args, progress, checkpoints):
                             checkpoints.latest["verify"])
     else:
         case, turn, guard = open_case(pair, progress)
+        value = args.customer if args.customer is not None else args.for_request
+        customer = desk.intake.customer_copy(case, value) if value is not None else None
         checkpoints.case(pair, guard)
     if sdk and (args.case or args.handoff):
         progress["stage"] = "environment"
@@ -557,15 +597,17 @@ def execute(args, progress, checkpoints):
         if sdk:
             if resume:
                 checkpoints.stage("组件已加载。正在重查原件和接手进度。", "Components loaded. Rechecking files and progress.")
-            elif args.intake:
+            elif intake:
                 checkpoints.stage("组件已加载。正在准备交班登记。", "Components loaded. Preparing the register.")
             else:
                 checkpoints.stage("组件已加载。正在处理第一问。", "Components loaded. Processing the first question.")
         if resume:
             checked_record()
             opening = replayed
-        elif args.intake:
-            entry = desk.intake.start(case, desk.intake.example(case, args.en))
+        elif intake:
+            note = desk.intake.example(case, args.en) if not customer else (
+                "That ¥25 refund timed out. Can we try again?" if args.en else "这笔 25 元退款超时了，能再退一次吗？")
+            entry = desk.intake.start(case, note, customer=customer)
             opening = desk.register(case, entry)
         else:
             opening = desk.begin(case, turn, "ticket", agent)

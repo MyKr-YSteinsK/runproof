@@ -15,6 +15,7 @@ from ci.refund_desk_checks import DeskChecks
 from ci.refund_desk_clue_checks import DeskClueChecks
 from ci.refund_desk_question_checks import DeskQuestionChecks
 from ci.refund_desk_intake_checks import DeskIntakeChecks
+from ci.refund_desk_customer_checks import DeskCustomerChecks
 from ci.refund_desk_claim_checks import DeskClaimChecks
 from ci.refund_desk_archive_checks import DeskArchiveChecks
 from ci.refund_desk_handoff_checks import DeskHandoffChecks
@@ -49,7 +50,7 @@ def proof(folder):
 class RefundCaseTests(CompareChecks, TransferChecks, WalkChecks, ReturnChecks, VersionChecks, SupplementChecks, TrialChecks,
                       ContrastChecks, ConsultChecks, DeskChecks, DeskRecoveryChecks, DeskHandoffChecks,
                       DeskArchiveChecks, DeskReviewChecks, DeskClaimChecks, DeskClueChecks,
-                      DeskIntakeChecks, DeskQuestionChecks, unittest.TestCase):
+                      DeskIntakeChecks, DeskCustomerChecks, DeskQuestionChecks, unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         fixture = sessions.CompetitionStartupTests()

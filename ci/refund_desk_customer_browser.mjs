@@ -1,0 +1,93 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+
+export async function checkCustomer({ page, evaluate, click, until, label, move, text, at, save, entry, check }) {
+  const choose = value => evaluate(`(() => {
+    const source = document.getElementById("customer");
+    source.value = ${JSON.stringify(value)};
+    source.dispatchEvent(new Event("change"));
+    return source.value;
+  })()`);
+  await click("#fromNote", "从交班话开始");
+  assert.equal(await choose("enter"), "enter");
+  await evaluate("document.getElementById('customerCode').value = 'R-12345678'");
+  await click("#askForRegister", "向发起人核对");
+  assert.equal(await evaluate("document.getElementById('writer').open && !document.getElementById('customerCode').validity.valid"), true);
+  assert.equal(await choose("2"), "2");
+  const opening = await move("#askForRegister");
+  const reference = await text("customerReference");
+  const batch = JSON.parse(await readFile(join(entry.folder, "case.json"), "utf8"));
+  assert.match(reference, /^R-[0-9A-F]{20}@[a-f0-9]{64}$/);
+  assert.equal(reference.split("@")[0], batch.cells[1].request);
+  const other = batch.cells[0].request + "@" + reference.split("@")[1];
+  await evaluate(`(() => {
+    const send = window.fetch;
+    window.customerOps = [];
+    let dropped = false;
+    window.fetch = async (url, options) => {
+      const op = JSON.parse(options.body).op;
+      window.customerOps.push(op);
+      const reply = await send(url, options);
+      if (!dropped && op === "register" && reply.ok) {
+        dropped = true;
+        await reply.arrayBuffer();
+        throw Error("LOST_MISMATCH");
+      }
+      return reply;
+    };
+    return true;
+  })()`);
+  await click("#supply-1", await label("#supply-1"));
+  await until("lost registration response", () => evaluate("!document.getElementById('lost').hidden"));
+  await click("#readback", "只读核对进度");
+  const stopped = await at(opening);
+  assert.deepEqual(await evaluate("window.customerOps"), ["register", "sync"]);
+  assert.match(await text("intake"), /顾客问第 2 笔，登记指纹属于另一笔/);
+  assert.equal(await evaluate("document.querySelectorAll('[data-item],#claims input,#customerReference').length"), 0);
+  const [, pending] = await save("intake", stopped, "round-002-0-intake-" + stopped.slice(0, 16));
+  assert.equal(pending.intake.history[0].status, "OTHER_REQUEST");
+  assert.equal(pending.route, null);
+  assert.deepEqual([pending.steps, pending.dispatches, pending.deliveries, pending.observed.reads], [[], [], [], []]);
+  await move("#supply-2");
+  assert.equal(await text("total"), "0 / 2");
+  await move('[data-item="2"]');
+  const pin = await move('[data-item="2"]');
+  const [file, record] = await save(2, pin, "round-002-2-intake-" + pin.slice(0, 16));
+  assert.equal(record.schema, "runproof-refund-desk/v5");
+  assert.deepEqual(record.intake.issues, ["OTHER_REQUEST"]);
+  assert.equal(record.intake.customer.reference, reference);
+  assert.deepEqual(await evaluate("window.customerOps"), ["register", "sync", "register", "deliver", "deliver"]);
+  const checked = check(2, file, pin, "--for-request", reference, "--claim", "rolled_back");
+  assert.equal(checked.request_check, "FROM_OPENING");
+  assert.equal(checked.result.decision, "rolled_back");
+  assert.equal(checked.claim_supported, true);
+  assert.equal(checked.review, true);
+  const denied = check(3, file, pin, "--for-request", other, "--claim", "rolled_back");
+  assert.equal(denied.reason, "CUSTOMER_MISMATCH");
+  assert.ok(!denied.note && !denied.result && !denied.claim_supported);
+  await page("Emulation.setDeviceMetricsOverride", { width: 320, height: 820, deviceScaleFactor: 1, mobile: false });
+  await click("#lang", "English");
+  assert.match(await text("intake"), /Earlier registration for a different request/);
+  assert.ok(await evaluate("document.documentElement.scrollWidth <= innerWidth"));
+  await move("#repeat");
+  assert.equal(await text("customerReference"), reference);
+  assert.equal(await text("serial"), "");
+  await click("#fromNote", "Start from a note");
+  assert.equal(await evaluate("document.getElementById('customer').value"), "");
+  await choose("enter");
+  await evaluate("document.getElementById('customerCode').value = " + JSON.stringify(other));
+  await move("#askForRegister");
+  assert.equal(await text("customerReference"), other);
+  assert.match(await text("intakeCard"), /Entered customer copy/);
+  assert.ok(await evaluate("document.documentElement.scrollWidth <= innerWidth"));
+  await click("#switch", "Start without a customer copy");
+  await evaluate("document.getElementById('turn').value = '3'; document.getElementById('start').value = 'ticket'");
+  const last = await move("#begin");
+  assert.equal(await text("intakeCard"), "");
+  assert.equal(await text("intake"), "");
+  assert.equal(await evaluate("document.querySelectorAll('.customerCopy').length"), 0);
+  assert.match(await text("stage"), /Request 3/);
+  await click("#stop", "End");
+  return last;
+}
