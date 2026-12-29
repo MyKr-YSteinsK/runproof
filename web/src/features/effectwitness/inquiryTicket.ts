@@ -1,3 +1,4 @@
+import { sha256Hex } from "../../app/browserChecks";
 import type { Capture } from "./configInquiry";
 
 export type Label = (zh: string, en: string) => string;
@@ -42,8 +43,7 @@ export const pinPattern = /^[a-f0-9]{64}$/;
 export type FileMode = "check" | "source" | "restore" | "supplement";
 
 export async function sha(text: string) {
-  const result = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-  return Array.from(new Uint8Array(result), byte => byte.toString(16).padStart(2, "0")).join("");
+  return sha256Hex(new TextEncoder().encode(text));
 }
 
 export async function inputFor(file: File, pin: string, mode: FileMode, prior: Verified | null) {

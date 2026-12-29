@@ -4,6 +4,7 @@ const el = id => document.getElementById(id);
 const main = document.querySelector("main");
 const key = location.hash.slice(1);
 let saved, exported, doc, english, pending = false, stopped = false, unconfirmed = false, notice;
+let failure = "", uncertainChange = false;
 const t = (zh, en) => english ? en : zh;
 const text = (id, value) => { el(id).textContent = value; };
 const add = (parent, tag, value, cls) => {
@@ -451,6 +452,30 @@ el("toHandoff").onclick = () => {
   el("transfer").scrollIntoView({block:"center"});
 };
 
+function recoveryMessage() {
+  const browser = failure === "browser" || failure === "before";
+  const mismatch = failure === "digest";
+  const invalid = ["content", "handoff", "note", "record", "intake", "incomplete"].includes(failure);
+  const title = browser ? t("浏览器无法计算文件指纹", "Browser verification unavailable")
+    : mismatch ? t("收到的内容与指纹不符", "The received bytes do not match the digest")
+    : invalid ? t("无法核对收到的记录", "The returned record could not be checked")
+    : t("没有收到可用的本机回复", "No usable reply from the local desk");
+  const next = browser ? t("请使用终端提供的本机地址和支持 SHA-256 的浏览器。恢复后只读核对进度。",
+      "Use the local address from the terminal and a browser that supports SHA-256. Recheck the saved record once restored.")
+    : mismatch || invalid ? t("请保留原件和单独收到的指纹，核对本机保存的记录。",
+      "Preserve the originals and independent digest. Recheck the local record.")
+    : t("先确认终端里的调查台仍在运行，再只读核对进度。",
+      "Check that the desk is still running in the terminal, then recheck its saved record.");
+  const scope = uncertainChange ? t("之前的操作可能已经保存。请勿重发。", "An earlier change may already have been saved. Do not resubmit.")
+    : failure === "before" ? t("此次操作未发出。", "This action was not sent.")
+    : t("本次检查没有提交新进度。", "This check did not submit a change.");
+  showNotice(uncertainChange ? "lost" : null);
+  text("lostTitle", title);
+  text("lostHint", [scope, next, t("若调查已结束，请按终端最后的记录和指纹复算。",
+    "If the desk has closed, use the last record and digest from the terminal.")].join(" "));
+  text("readback", t("只读核对进度", "Recheck without resending"));
+}
+
 function render(reset = false) {
   document.documentElement.lang = english ? "en" : "zh-Hans";
   el("lang").lang = english ? "zh-Hans" : "en";
@@ -465,11 +490,7 @@ function render(reset = false) {
     exported = null;
     clear("transferReceipt");
     text("pin", "");
-    showNotice("lost");
-    text("lostTitle", t("先找回本机保存的记录", "Check the last saved record"));
-    text("lostHint", t("页面没有收到可核对的回复，本机可能已经保存。只读核对不会再次交件。若调查已结束，请看终端中最后一份记录和指纹。",
-      "The response could not be verified. The desk may already have saved the change. This check sends no files. If the desk has closed, check the last record and digest in the terminal."));
-    text("readback", t("只读核对进度", "Recheck without resending"));
+    recoveryMessage();
     return;
   }
   const count = saved.replayed.steps;
@@ -557,11 +578,20 @@ async function call(payload) {
   }
 }
 
+async function hexDigest(bytes) {
+  try {
+    const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+    if (hash.length === 32) return Array.from(hash, b => b.toString(16).padStart(2, "0")).join("");
+  } catch {
+    // A present API may still be disabled.
+  }
+  throw Error("browser");
+}
+
 async function verifyBytes(content, expected) {
   if (typeof content !== "string") throw Error("content");
   const bytes = new TextEncoder().encode(content);
-  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
-  if (Array.from(hash, b => b.toString(16).padStart(2, "0")).join("") !== expected) throw Error("digest");
+  if (await hexDigest(bytes) !== expected) throw Error("digest");
   return bytes;
 }
 
@@ -658,6 +688,21 @@ function handoffPanel() {
   }
 }
 
+function showProgress(op) {
+  const message = op === "sync" ? t("正在只读核对进度", "Reading the saved record")
+    : op === "handoff" ? t("正在复核交接文件", "Checking the handoff")
+    : op === "stop" ? t("正在关闭本机调查台", "Closing the local desk")
+    : t("正在处理这一步，请勿重复操作", "Processing this step. Do not resubmit");
+  const started = performance.now();
+  text("busy", message + "…");
+  el("busy").classList.toggle("transient", Boolean(saved));
+  const clock = add(el("busy"), "span", "");
+  clock.setAttribute("aria-hidden", "true");
+  return setInterval(() => {
+    clock.textContent = " · " + Math.floor((performance.now() - started) / 1000) + " s";
+  }, 1000);
+}
+
 async function send(command) {
   if (pending || stopped || (unconfirmed && command.op !== "sync")) return;
   pending = true;
@@ -667,16 +712,23 @@ async function send(command) {
   }
   toggle();
   showNotice(null);
-  if (saved) {
-    text("busy", t("正在核对原案与记录…", "Checking the original and the record…"));
-    el("busy").classList.add("transient");
-  }
+  const clock = showProgress(command.op);
+  let sent = false;
+  let change = false;
   try {
+    // Test a known digest before sending anything that can advance a saved record.
+    if (await hexDigest(new Uint8Array()) !== "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855") {
+      throw Error("browser");
+    }
     const expect = saved?.archive?.action_pin ?? saved?.pin;
+    sent = true;
+    change = !["sync", "handoff"].includes(command.op);
     let data = await call(command.op === "sync" ? command : {...command, expect});
     const conflict = data === null;
-    if (conflict) data = await call({op:"sync"});
-    else if (command.op === "handoff") {
+    if (conflict) {
+      change = false;
+      data = await call({op:"sync"});
+    } else if (command.op === "handoff") {
       await saveHandoff(data);
       return;
     }
@@ -693,6 +745,8 @@ async function send(command) {
     data.notes = await checkedNotes(data, next);
     doc = next;
     saved = data;
+    failure = "";
+    uncertainChange = false;
     unconfirmed = false;
     english ??= saved.en;
     render(recovering || prev?.pin !== saved.pin);
@@ -703,11 +757,14 @@ async function send(command) {
       el("focus").focus({preventScroll:true});
       if (el("focus").getBoundingClientRect().top < 0) main.scrollIntoView({block:"start"});
     }
-  } catch {
-    // A lost response can follow a committed save. Only sync can clear this state.
+  } catch (error) {
+    // A failed recheck must not erase an earlier uncertain submission.
+    uncertainChange ||= change;
+    failure = !sent ? "before" : error?.message;
     unconfirmed = true;
     render();
   } finally {
+    clearInterval(clock);
     pending = false;
     toggle();
     if (unconfirmed) el("readback").focus();

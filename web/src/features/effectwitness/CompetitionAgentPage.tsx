@@ -1,3 +1,4 @@
+import { newRequestId } from "../../app/browserChecks";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { navigate } from "../../app/navigation";
 import { AgentEntry } from "./AgentEntry";
@@ -29,7 +30,7 @@ const route = "/effectwitness/agent";
 type RecoveryRequest = { requestId: string; ownerId: string };
 type PreflightStop =
   | { reason: "directoryChanged"; expectedOwner: string; currentOwner: string }
-  | { reason: "admissionChanged" | "checksUnavailable" };
+  | { reason: "admissionChanged" | "checksUnavailable" | "noRequestId" };
 type SubmissionReply = "rejected" | "unconfirmed";
 type SubmissionFeedback =
   | ({ kind: SubmissionReply } & RecoveryRequest)
@@ -1224,6 +1225,7 @@ export function AgentSubmissionNotice({ feedback, label }: { feedback: Submissio
       directoryChanged: ["提交前检测到数据目录已切换。", "The data directory changed before submission."],
       admissionChanged: ["当前目录已无法启动新的实验。", "This directory no longer allows a new experiment."],
       checksUnavailable: ["提交前的检查未能完成。", "Could not finish the checks before submission."],
+      noRequestId: ["当前浏览器无法生成请求编号。", "The browser could not generate a request ID."],
     };
     return <div className="ca-effect" role="status">
       <p><strong>{label(...explanations[feedback.reason])}{" "}{label("请求未发出。", "The request was never sent.")}</strong></p>
@@ -1231,7 +1233,10 @@ export function AgentSubmissionNotice({ feedback, label }: { feedback: Submissio
         <div><dt>{label("原数据目录标识", "Original data directory ID")}</dt><dd><code>{feedback.expectedOwner}</code></dd></div>
         <div><dt>{label("当前数据目录标识", "Current data directory ID")}</dt><dd><code>{feedback.currentOwner}</code></dd></div>
       </dl>}
-      <p>{label("请核对目录，再刷新只读结果。", "Check the directory, then refresh read-only results.")}</p>
+      <p>{feedback.reason === "noRequestId"
+        ? label("请用可信 HTTPS 或本机回环地址打开，确认浏览器支持 randomUUID。",
+          "Use trusted HTTPS or a loopback address and check browser support for randomUUID.")
+        : label("请核对目录，再刷新只读结果。", "Check the directory, then refresh read-only results.")}</p>
     </div>;
   }
   return <p role="status">
@@ -1478,7 +1483,11 @@ export function CompetitionAgentPage({ search }: { search: string }) {
         setSubmission({ kind: "notSent", reason: "admissionChanged" });
         return;
       }
-      const id = crypto.randomUUID();
+      const id = newRequestId(normalizeAgentRequestId);
+      if (!id) {
+        setSubmission({ kind: "notSent", reason: "noRequestId" });
+        return;
+      }
       const request = { requestId: id, ownerId };
       // Keep a bound read-only address even if the tab reloads while the POST is in flight.
       history.replaceState(history.state, "", requestRecoveryPath(request));
@@ -1539,7 +1548,7 @@ export function CompetitionAgentPage({ search }: { search: string }) {
 
   const focus = session?.events.find(item => item.seq === selected);
   const next = session?.events.find(item => item.kind === "AGENT_INTENT" && item.data.intent?.candidate_id === "ops");
-  return <AppShell lab compactMenu version={cap?.version ?? "Reference Agent"}><div className="competition-agent">
+  return <AppShell lab version={cap?.version ?? "Reference Agent"}><div className="competition-agent">
     <header className="ca-hero">
       <div className="ca-intro">
         <div>

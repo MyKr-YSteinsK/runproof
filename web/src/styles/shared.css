@@ -1,4 +1,40 @@
 /* Shared evidence-state and status presentation ownership. */
+.data-source-state:has(.entry-help) { grid-template-columns: minmax(0, 1fr); padding: clamp(1rem, 4vw, 2.5rem); }
+.entry-help {
+  width: min(660px, 100%);
+  min-width: 0;
+  padding: clamp(1.1rem, 5vw, 2.25rem);
+  border-radius: 1rem;
+  background: #131c1f;
+  border-color: #36484d;
+  overflow-wrap: anywhere;
+}
+.entry-meta, .entry-restore { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem 1rem; }
+.entry-meta { justify-content: space-between; font-weight: 650; color: #92e0cf; letter-spacing: .03em; }
+.entry-meta .locale-switcher button { min-width: 42px; min-height: 40px; font-size: .8rem; }
+.entry-help h1 { line-height: 1.24; font-size: clamp(1.5rem, 4.5vw, 2rem); text-wrap: balance; }
+.entry-help p { font-size: .96rem; margin: .7rem 0 0; color: #bdcece; line-height: 1.65; }
+.entry-restore { margin-top: 1.1rem; }
+.entry-help code { color: #f0b28c; padding: 0; font-size: .78rem; border: 0; }
+.entry-restore code { margin: 0; }
+.entry-action, .entry-choices a {
+  min-height: 44px;
+  border-radius: .6rem;
+  cursor: pointer;
+  padding: .7rem 1rem;
+  line-height: 1.45;
+}
+.entry-action { background: #a2e9da; color: #0b2928; border: 0; font-size: .95rem; font-weight: 650; }
+.entry-action:hover { background: #c0f7eb; }
+.entry-steps { margin-top: 1.6rem; border-top: 1px solid #39494d; padding-top: 1.4rem; }
+.entry-steps h2 { font-size: 1.12rem; margin: 0; line-height: 1.35; color: #edf5f3; }
+.entry-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: .75rem; }
+.entry-choices, .entry-steps .entry-action { margin-top: 1.15rem; }
+.entry-choices a { border: 1px solid #405e60; background: #19292b; }
+.entry-choices a:hover, .entry-choices a:focus-visible { border-color: #9be5d6; background: #1d3434; }
+.entry-choices strong { color: #a2e9da; font-size: 1rem; }
+.entry-choices a > span { display: block; color: #c6d7d8; font-size: .875rem; margin-top: .3rem; }
+
 .data-source-state-card code {
   overflow-wrap: anywhere;
 }

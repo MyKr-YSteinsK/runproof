@@ -1,3 +1,4 @@
+import { sha256Hex } from "../../app/browserChecks";
 const base = "/effectwitness-product-api";
 export const mode = "CONTROLLED_LOCAL_PRODUCT";
 export const investigationSourceMismatch = "INVESTIGATION_SOURCE_MISMATCH";
@@ -11,10 +12,7 @@ export class SessionNotAdmitted extends Error {
   }
 }
 
-export async function evidenceSha256(bytes: ArrayBuffer) {
-  return [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))]
-    .map(byte => byte.toString(16).padStart(2, "0")).join("");
-}
+export const evidenceSha256 = sha256Hex;
 
 export type Capability = { mode: string; remaining: number; blocked: boolean; provider_reservations: number; latest: string | null };
 type Event = { seq: number; kind: string; domain: string | null };

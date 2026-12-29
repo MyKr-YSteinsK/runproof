@@ -37,6 +37,81 @@ class DeskRecoveryChecks:
     def forbid_new_refunds(self):
         self.enterContext(patch.object(host.refund_case.source, "start", side_effect=AssertionError("new refund")))
 
+    def restored_sdk_args(self):
+        self.forbid_new_refunds()
+        board = self.desk_board()
+        self.enterContext(chdir(board.folder.parent.parent))
+        sdk = board.folder.parent / "sdk" / "python.exe"
+        self.enterContext(patch.object(host.setup, "layout", return_value={"python": sdk}))
+        self.enterContext(patch.object(host.server, "LocalDesk", side_effect=AssertionError("no listener")))
+        return board, [*cli(board.commands()["resume"]), "--sdk-python", sdk]
+
+    def test_desk_startup_replays_before_sdk_wait_and_offers_a_read_only_check(self):
+        board, args = self.restored_sdk_args()
+        for lang, waiting, version, loading in [
+            ([], "正在等补件，尚未查账", "版本与依赖", "正在加载 openJiuwen"),
+            (["--en"], "Waiting. No ledger check yet.", "version and dependencies", "Loading openJiuwen"),
+        ]:
+            with (patch.object(host.refund_case.source, "check_sdk"),
+                  patch.object(host.native, "session", side_effect=ValueError("SDK_TIMEOUT"))):
+                output = terminal(self, *args, *lang)
+            self.assertLess(output.index(waiting), output.index(version))
+            self.assertLess(output.index(version), output.index(loading))
+            self.assertLess(output.index(loading), output.index("DESK_STOPPED engine SDK_TIMEOUT"))
+            self.assertIn(board.commands()["verify"], output[:output.index(loading)])
+            self.assertNotIn("--new", output)
+            self.assertNotIn("DESK_READY", output)
+            checked = walk.call(self, 2, *cli(board.commands()["verify"]))
+            self.assertEqual(checked["record_sha256"], board.pin)
+            self.assertEqual(checked["steps"], ["ask_operator"])
+
+    def test_desk_startup_no_environment_probe_or_saved_status_on_a_bad_pin(self):
+        board, args = self.restored_sdk_args()
+        args[args.index(board.pin)] = "0" * 64
+        with patch.object(host.refund_case.source, "check_sdk", side_effect=AssertionError("wrong record")):
+            message = terminal(self, *args)
+        for fragment in ("正在等补件", "交接时的进度", "版本与依赖", "python -", "0" * 64):
+            self.assertNotIn(fragment, message)
+
+    def test_desk_startup_rechecks_even_after_the_early_message(self):
+        board, args = self.restored_sdk_args()
+
+        @contextmanager
+        def changed(*_):
+            board.path.write_bytes(board.path.read_bytes() + b" ")
+            yield object()
+
+        with (patch.object(host.refund_case.source, "check_sdk"),
+              patch.object(host.native, "session", changed),
+              patch.object(host.Board, "publish", side_effect=AssertionError("no publication"))):
+            message = terminal(self, *args)
+        self.assertIn("正在等补件", message)
+        self.assertIn("组件已加载", message)
+        self.assertIn("勿使用上面的接手命令", message)
+        self.assertNotIn("在本机浏览器打开", message)
+
+    def test_desk_startup_json_does_not_mix_the_early_message_with_the_result(self):
+        board, args = self.restored_sdk_args()
+        with (patch.object(host.refund_case.source, "check_sdk", side_effect=ValueError("SDK_ENVIRONMENT_NOT_VERIFIED")),
+              patch.object(host.recovery, "show_record", side_effect=AssertionError("human text")),
+              patch.object(host.recovery, "Thread", side_effect=AssertionError("progress timer"))):
+            output = terminal(self, *args, "--json")
+        self.assertEqual(len(output.splitlines()), 1)
+        result = strict(output.encode())
+        self.assertEqual(result["stage"], "environment")
+        self.assertEqual(result["recovery"]["verify"], board.commands()["verify"])
+
+    def test_desk_startup_clock_names_the_active_stage_and_its_own_elapsed_time(self):
+        board = self.desk_board()
+        for english, expected in [(False, "[28s] 载入组件。 本步已等 16 秒"), (True, "[28s] Loading. This step has taken 16s")]:
+            board.args.json, board.args.en = False, english
+            out = StringIO()
+            with patch.object(host.recovery, "monotonic", side_effect=[0, 12, 12, 28, 28]), redirect_stdout(out):
+                checks = host.recovery.Checkpoints(board.args)
+                checks.stage("载入组件。", "Loading.")
+                checks.remind()
+            self.assertIn(expected, out.getvalue())
+
     def test_desk_existing_six_cells_select_request_five_and_ask_for_the_same_file(self):
         local, path = self.original_desk()
         self.forbid_new_refunds()

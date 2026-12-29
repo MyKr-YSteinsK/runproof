@@ -48,6 +48,17 @@ class Checkpoints:
         self.started = monotonic()
         self.guard = self.latest = self.pending = None
         self.done = Event()
+        self.activity = ("正在准备本机调查。", "Preparing the local desk.", self.started)
+
+    def stage(self, zh, en):
+        self.activity = (zh, en, monotonic())
+        self.say(zh, en)
+
+    def remind(self):
+        zh, en, started = self.activity
+        seconds = round(monotonic() - started)
+        self.say(f"{zh} 本步已等 {seconds} 秒。请保留窗口，勿重复启动。",
+                 f"{en} This step has taken {seconds}s. Keep the window open. Do not start again.")
 
     @contextmanager
     def waiting(self):
@@ -57,8 +68,7 @@ class Checkpoints:
 
         def progress():
             while not self.done.wait(15):
-                self.say("仍在准备本机调查。请保留窗口，勿重复启动。",
-                         "Still preparing the local desk. Keep this window open. Do not start again.")
+                self.remind()
 
         ticker = Thread(target=progress, daemon=True)
         ticker.start()

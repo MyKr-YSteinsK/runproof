@@ -133,6 +133,14 @@ if ($setup.verified -ne 'OPENJIUWEN_FOLDER_CHECKED') { throw '先核对已保存
 
 ## 启动中断后从哪里继续
 
+接手已保存的调查时，终端先复算进度，再加载 openJiuwen。看见「交接时的进度」就能在另一个终端运行紧随其后的 `desk-check`。它只检查保存的那一步。等第一个终端给出本机地址再交下一份，不要启动第二场。
+
+| 你看到了什么 | 该怎么做 |
+| --- | --- |
+| 浏览器无法核对文件，页面明确写着「此次操作未发出」 | 保留原件。用支持 SHA-256 的浏览器打开终端给出的本机地址，先核对当前进度。 |
+| 已经交过件，没收到回复，或收到的内容与指纹不符 | 保留原窗口和终端，点「只读核对进度」。重查失败时，仍按结果未知处理。 |
+| 终端已关闭 | 先看下面的材料表。只复算最后一个可信记录，给下一位带去原件和另行保存的指纹。 |
+
 **先看最后一次核对通过的材料。** 一次启动会依次留下三种材料。越靠下，离中断前的进度越近。如果最后一份检查失败，保留现场，先查原因。不要跳过失败的记录，拿旧命令当作最新进度。 若启动 `prepare_openjiuwen.py --rehearse` 时中断，先按[运行手册](../项目源文件/RUNBOOK.md#准备-openjiuwen)查 `original` 和 `inspect`。
 
 | 手里有什么 | 怎么认 | 下一步 |
@@ -231,6 +239,8 @@ python -E -S -B -X utf8 -m ci.refund_desk_study --case CASE CASE_PIN
 应读到 `DESK_PATHS_CHECKED`。三格共 267 种结尾，六格共 2,550 种。检查会核对每一次追问、读账、处置、人工待办和错误重试的拦截。详见[同一笔换交件](STAGE_CLOSEOUT.md#同一笔换交件)。这些路径重复使用同一批合成案，不能据此估计事故概率。
 
 ## English
+
+**Waiting for openJiuwen?** The terminal prints the last checked position before loading the SDK. You can run the printed `desk-check` in another terminal. Wait for the private local URL before continuing. If an action may already have gone through, choose **Recheck without resending**. A failed check leaves the outcome unknown. Keep the original files.
 
 Received several full handoffs? [Compare the replies](REFUND_REVIEW.md#english) and choose the investigation still waiting for a file before reopening.
 

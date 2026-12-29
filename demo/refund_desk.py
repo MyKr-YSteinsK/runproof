@@ -354,22 +354,22 @@ def prepare(args, progress, checkpoints, sdk):
     """Turn an existing comparison or one new run into a case. Never retry either step."""
     from_file = not args.new
     if from_file:
-        checkpoints.say("正在核对原场和独立指纹，不会新建退款。",
-                        "Checking the original run and its digest. No new refunds.")
+        checkpoints.stage("正在核对原场和独立指纹，不会新建退款。",
+                          "Checking the original run and its digest. No new refunds.")
     elif sdk:
-        checkpoints.say("正在核对 openJiuwen 环境并生成六笔合成退款，首次可能需要几分钟。请勿重复启动。",
-                        "Checking openJiuwen and preparing six synthetic refunds. Allow a few minutes. Start only once.")
+        checkpoints.stage("正在核对 openJiuwen 环境并生成六笔合成退款，首次可能需要几分钟。请勿重复启动。",
+                          "Checking openJiuwen and preparing six synthetic refunds. Allow a few minutes. Start only once.")
     else:
-        checkpoints.say("正在生成三笔合成退款。", "Preparing three synthetic refunds.")
+        checkpoints.stage("正在生成三笔合成退款。", "Preparing three synthetic refunds.")
 
     def ready(original):
         progress["attempts"] = 0 if from_file else original.report["sessions"]
         checkpoints.source(original)
         if sdk:
-            checkpoints.say("正在用 openJiuwen 的固定策略调查，未请求在线模型。",
-                            "Investigating with a scripted openJiuwen policy. No online model.")
+            checkpoints.stage("正在用 openJiuwen 的固定策略调查，未请求在线模型。",
+                              "Investigating with a scripted openJiuwen policy. No online model.")
         else:
-            checkpoints.say("正在用普通 Python 核对调查材料。", "Checking the investigation with plain Python.")
+            checkpoints.stage("正在用普通 Python 核对调查材料。", "Checking the investigation with plain Python.")
 
     options = SimpleNamespace(command="reuse" if from_file else "start", sdk_python=sdk, out=None)
     if from_file:
@@ -507,7 +507,7 @@ def execute(args, progress, checkpoints):
         progress["records"] = str(folder)
     attempts = 0
     if args.handoff:
-        checkpoints.say("正在从交接文件复算原场、原案和进度。", "Rebuilding the comparison, case and record.")
+        checkpoints.stage("正在从交接文件复算原场、原案和进度。", "Rebuilding the comparison, case and record.")
         received, ready = handoff.receive(args.handoff, progress, publish=True)
         pair = (ready / "case", received["case_sha256"])
         resume = (ready / "record.json", digest(received))
@@ -518,16 +518,24 @@ def execute(args, progress, checkpoints):
     need(PIN.fullmatch(pair[1]), "CHECK_DIGEST")
     progress.clear()
     progress.update(stage="record", attempts=attempts)
-    checkpoints.say("正在核对原案和进度。", "Checking case and progress.")
+    checkpoints.stage("正在核对原案和进度。", "Checking case and progress.")
     if resume:
         case, guard, replayed, checked_record = recheck(pair, resume, progress, args.handoff)
         checkpoints.case(pair, checked_record, (Path(resume[0]).absolute(), resume[1]))
         need(not ((deposit or args.sample_archive) and replayed.get("clues")), "CLUE_ARCHIVE")
+        if sdk and not args.json:
+            # Show only the independently checked history. Read it again after the SDK loads.
+            checkpoints.say("交接时的进度，尚未执行新步骤。", "Saved position before any new steps.")
+            recovery.show_record(replayed, resume[1], args.en, False)
+            checkpoints.say("可另开终端只读复核下方进度，勿重复启动。",
+                            "Recheck the saved position in another terminal. Do not start a second desk.",
+                            checkpoints.latest["verify"])
     else:
         case, turn, guard = open_case(pair, progress)
         checkpoints.case(pair, guard)
     if sdk and (args.case or args.handoff):
         progress["stage"] = "environment"
+        checkpoints.stage("正在核对本机 openJiuwen 版本与依赖。", "Checking the local openJiuwen version and dependencies.")
         refund_case.source.check_sdk(sdk)
     progress["stage"] = "destination"
     if not preparing:
@@ -540,15 +548,21 @@ def execute(args, progress, checkpoints):
         guard()
     progress["stage"] = "engine"
     if sdk:
-        checkpoints.say("正在准备 openJiuwen 处理新步骤。已保存的步骤只复算。",
-                        "Loading openJiuwen for new steps. Saved steps are replayed only.")
+        checkpoints.stage("正在加载 openJiuwen 组件。已保存的步骤只复算。",
+                          "Loading openJiuwen components. Saved steps are replayed only.")
     else:
-        checkpoints.say("接下来的步骤由本机规则处理。", "New steps will use local rules.")
+        checkpoints.stage("接下来的步骤由本机规则处理。", "New steps will use local rules.")
     with native.session(sdk, folder / "engine") if sdk else nullcontext() as agent:
         board = Board(case, guard, folder, pair, agent, args, attempts, checkpoints, deposit=deposit)
+        if sdk:
+            if resume:
+                checkpoints.stage("组件已加载。正在重查原件和接手进度。", "Components loaded. Rechecking files and progress.")
+            elif args.intake:
+                checkpoints.stage("组件已加载。正在准备交班登记。", "Components loaded. Preparing the register.")
+            else:
+                checkpoints.stage("组件已加载。正在处理第一问。", "Components loaded. Processing the first question.")
         if resume:
             checked_record()
-        if resume:
             opening = replayed
         elif args.intake:
             entry = desk.intake.start(case, desk.intake.example(case, args.en))

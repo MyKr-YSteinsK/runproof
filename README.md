@@ -14,7 +14,7 @@ Run once from trusted source with CPython 3.11 or 3.12 and SQLite. This creates 
 python -E -S -B -X utf8 -m demo.refund_walk desk --new --en
 ```
 
-Open the full URL printed in the terminal. The agent is investigating request 2.
+Open the full localhost URL from the terminal, including the part after `#`. Keep it private. The agent is investigating request 2. If a reply goes missing, choose **Recheck without resending**. Keep the terminal open until you know which file was received. [Resume a saved investigation](docs/project/REFUND_DESK.md#english).
 
 1. **Supply file 1.** Same ¥25 amount, different registered digest. The agent asks again before reading the ledger.
 2. **Supply file 2.** The transaction rolled back. A human still needs to trace the stray file. See why a policy that checks only receipts proposed a retry and who stopped it.
@@ -194,6 +194,8 @@ An offline ZIP can carry both scenarios, their original evidence, and a browser 
 Add `--config-center-port` to read a presentation locale from a local test instance and generate `brief.md`. The handout shows the configuration version or why it used the built-in locale. Offline verification still takes the HTML and `run/`. [ConfigCenter rehearsal](docs/项目源文件/RUNBOOK.md#从-configcenter-读取讲解稿语言)
 
 ## Investigate a session in the browser
+
+If the dashboard cannot load, **Try six timeouts** and **Compare five replies** open synthetic exercises. They do not recover a live session. If a file check is unavailable, keep the file and its separate digest. Reopen the local address in a supported browser and choose **Check browser again**.
 
 On Windows use PowerShell 7.2+, Node 22+, and CPython 3.11+ with SQLite. Run `npm ci` once from the repository root. [Select an installed Python interpreter](docs/项目源文件/RUNBOOK.md#环境) for `$py` and set `$node` to the absolute path of the installed Node executable.
 

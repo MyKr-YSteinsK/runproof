@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { refundCaseFixture } from "./refund_case_browser.mjs";
+import { checkDeskSupport } from "./first_use_browser.mjs";
 
 export async function checkRefundDesk(t, context) {
   const { filed, root, python, scratch, open, until, runRelay } = context;
@@ -59,6 +60,17 @@ export async function checkRefundDesk(t, context) {
   await visit(ready.url);
   assert.equal(await at(null), ready.record_sha256);
   assert.match(await text("stage"), /第 3 笔/);
+  if (context.diagnostics) {
+    const pin = await checkDeskSupport({ page, evaluate, click, until, at, label, text, ready, save });
+    assert.equal(await exit, 0, errors);
+    const stopped = JSON.parse(replies[1]);
+    assert.equal(stopped.record_sha256, pin);
+    assert.equal(stopped.refund_retries, 0);
+    assert.equal(stopped.provider_requests, 0);
+    assert.ok(!events.some(x => x.method === "ExternalRequest" || x.method === "Runtime.exceptionThrown"));
+    console.log("RPF-656 · browser check before and after one delivery, same record after readback");
+    return;
+  }
   if (context.intake) {
     await click("#fromNote", "从交班话开始");
     await evaluate("document.querySelector('#message').value = '同事提供 R-AAAAAAAA。昨天 25 元退款是否已到账？<img> '");

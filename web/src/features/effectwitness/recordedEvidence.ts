@@ -1,3 +1,4 @@
+import { sha256Hex } from "../../app/browserChecks";
 import manifestText from "../../../../spikes/rpf-47/EVIDENCE_MANIFEST.json?raw";
 import reportText from "../../../../spikes/rpf-46/session-report.json?raw";
 import orderWitnessText from "../../../../spikes/rpf-43/sample-witness.json?raw";
@@ -65,10 +66,7 @@ export const embeddedRecordedPayload = {
 };
 
 async function digest(text: string): Promise<string> {
-  if (!globalThis.crypto?.subtle) throw new Error("WEBCRYPTO_UNAVAILABLE");
-  const bytes = new TextEncoder().encode(text.replace(/\r\n/g, "\n"));
-  const hash = await globalThis.crypto.subtle.digest("SHA-256", bytes);
-  return Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return sha256Hex(new TextEncoder().encode(text.replace(/\r\n/g, "\n")));
 }
 
 function parseJson(text: string, code: string): Record<string, unknown> {

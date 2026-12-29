@@ -1,3 +1,4 @@
+import { readRecovery, RecoveryUnavailable, useRequestRegistration } from "./useRequestRegistration";
 import { useEffect, useState } from "react";
 import { navigate } from "../../app/navigation";
 import { AppShell } from "../../components/AppShell";
@@ -151,6 +152,7 @@ export function SessionEvidence({ session, search, label, witness }: {
 
 export function ProductLocalPage({ search }: { search: string }) {
   const zh = useI18n().locale === "zh-CN";
+  const registration = useRequestRegistration();
   const label: Label = (en, cn) => zh ? cn : en;
   const params = new URLSearchParams(search);
   const sessionId = params.get("session");
@@ -170,7 +172,11 @@ export function ProductLocalPage({ search }: { search: string }) {
     setError("");
     async function read() {
       try {
-        const pendingId = localStorage.getItem(requestKey);
+        const pendingId = readRecovery(() => localStorage.getItem(requestKey));
+        if (pendingId === undefined) {
+          if (active) setError("RECOVERY_UNAVAILABLE");
+          return;
+        }
         setPending(!!pendingId);
         const value = await productApi.capability();
         if (value.mode !== mode || value.provider_reservations !== 0) throw new Error("GATEWAY_IDENTITY");
@@ -209,9 +215,11 @@ export function ProductLocalPage({ search }: { search: string }) {
     setError("");
     setWitness(null);
     try {
-      if (localStorage.getItem(requestKey)) { setPending(true); return; }
-      const id = crypto.randomUUID();
-      localStorage.setItem(requestKey, id);
+      const previous = readRecovery(() => localStorage.getItem(requestKey));
+      if (previous === undefined) { setError("RECOVERY_UNAVAILABLE"); setConfirm(false); return; }
+      if (previous) { setPending(true); return; }
+      const id = registration.register(undefined, id => localStorage.setItem(requestKey, id));
+      if (!id) { setConfirm(false); return; }
       setPending(true);
       const data = await productApi.create(id);
       if (data.status === "COMPLETED" && localStorage.getItem(requestKey) === id) localStorage.removeItem(requestKey);
@@ -269,7 +277,8 @@ export function ProductLocalPage({ search }: { search: string }) {
       <label className="pl-confirm"><input type="checkbox" checked={confirm} disabled={!canStart} onChange={e => setConfirm(e.target.checked)} /> {label("I authorize one fictional local session", "确认执行一次虚构本地会话")}</label>
       <div className="product-actions"><button type="button" onClick={start} disabled={!canStart || !confirm}>{label("Start local session", "启动本地会话")}</button>
         <button className="pl-secondary" type="button" onClick={() => { setCap(null); setConfirm(false); setRefresh(value => value + 1); }} disabled={busy}>{label("Refresh readback", "刷新只读状态")}</button></div>
-      {(error || pending) && <p className="pl-warning" role="alert">{error || "PENDING_REQUEST"} · {error === "READBACK_UNAVAILABLE" && !pending
+      {error === "RECOVERY_UNAVAILABLE" ? <RecoveryUnavailable /> : !pending && !error && registration.notice}
+      {error !== "RECOVERY_UNAVAILABLE" && (error || pending) && <p className="pl-warning" role="alert">{error || "PENDING_REQUEST"} · {error === "READBACK_UNAVAILABLE" && !pending
         ? label("The local Gateway or readback is unavailable. Refresh the read-only status before starting.", "本地 Gateway 或读回暂不可用。启动前请刷新只读状态。")
         : label("Use readback to inspect the existing request. Do not repeat a write after uncertainty.", "只读查询原请求。结果未知时不得重复写入。")}</p>}
     </section>

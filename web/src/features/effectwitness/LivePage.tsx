@@ -1,3 +1,4 @@
+import { readRecovery, RecoveryUnavailable, useRequestRegistration } from "./useRequestRegistration";
 import { useEffect, useState } from "react";
 import { AppShell } from "../../components/AppShell";
 import { useI18n } from "../../i18n";
@@ -43,12 +44,13 @@ function Witness({s,t,online}: {s: LiveSession;t: LiveTrial;online:boolean}) {
 }
 export function LivePage({path,search}:{path:string;search:string}) {
   const {locale}=useI18n();const c=liveText[locale];
+  const registration = useRequestRegistration();
   const sid=path.match(/^\/effectwitness\/explorations\/(exploration-[a-f0-9]{32})$/)?.[1];
   const valid=path==="/effectwitness/explorations" || Boolean(sid);
   const [cap,setCap]=useState<LiveCapability|null>(null);const [s,setS]=useState<LiveSession|null>(null);
   const [error,setError]=useState("");const [online,setOnline]=useState(false);const [busy,setBusy]=useState(false);
   const [revision,setRevision]=useState(0);
-  const [pending,setPending]=useState(()=>{try{return sessionStorage.getItem(PENDING)||"";}catch{return "";}});
+  const [pending,setPending]=useState(() => readRecovery(() => sessionStorage.getItem(PENDING)));
   useEffect(()=>{
     let disposed=false;let timer:ReturnType<typeof setTimeout>|undefined;const deadline=Date.now()+1200000;
     setOnline(false);setS(null);setError("");
@@ -62,8 +64,11 @@ export function LivePage({path,search}:{path:string;search:string}) {
     };
     if(valid)void load();return()=>{disposed=true;if(timer)clearTimeout(timer);};
   },[sid,revision,valid]);
-  async function start(){setBusy(true);setError("");
-    const id=pending || crypto.randomUUID();setPending(id);sessionStorage.setItem(PENDING,id);
+  async function start(){
+    if (pending === undefined || busy) return;
+    const id = registration.register(pending ?? undefined, id => sessionStorage.setItem(PENDING, id));
+    if (!id) return;
+    setBusy(true); setError(""); setPending(id);
     try{const value=await startLive(id);sessionStorage.removeItem(PENDING);setPending("");navigate("/effectwitness/explorations/"+value.session_id);}
     catch(e){setOnline(false);setError(e instanceof Error?e.message:"GATEWAY_UNAVAILABLE");}finally{setBusy(false);}
   }
@@ -73,7 +78,8 @@ export function LivePage({path,search}:{path:string;search:string}) {
     {(!valid||error)&&<div className="ew-error" role="alert"><strong>{valid?error:"INVALID_LAB_ROUTE"}</strong><p>{c.offline}</p><button onClick={()=>setRevision(x=>x+1)}>{c.reconnect}</button></div>}
     {valid&&!sid&&<section className="ew-panel ew-setup"><h2>01 · {c.setup}</h2><p>{c.model}: <strong>{cap?.requested_model||"UNAVAILABLE"}</strong></p>
       <p>Explorer: <strong>{online?cap?.explorer:"UNAVAILABLE"}</strong> · {c.remaining}: {cap?.remaining_sessions??"—"} · busy: {String(cap?.busy??false)}</p>
-      <p>{c.note}</p><button className="ew-primary" disabled={busy||!online||(!pending&&(!cap?.enabled||cap.busy||!cap.remaining_sessions))} onClick={()=>void start()}>{busy?"…":pending?c.recover:c.start}</button>
+      {pending === undefined ? <RecoveryUnavailable /> : registration.notice}
+      <p>{c.note}</p><button className="ew-primary" disabled={pending===undefined||busy||!online||(!pending&&(!cap?.enabled||cap.busy||!cap.remaining_sessions))} onClick={()=>void start()}>{busy?"…":pending?c.recover:c.start}</button>
       <p>{pending?c.unknown:c.disabled}</p><h3>{c.budget}</h3><pre>{pretty(cap?.limits||"UNAVAILABLE")}</pre></section>}
     {sid&&<div className="ew-session"><strong>{online?s?.status||"LOADING":"INCONCLUSIVE / SNAPSHOT"}</strong><code>{sid}</code><code>{s?.plan_digest}</code><button onClick={()=>setRevision(x=>x+1)}>{c.reconnect}</button></div>}
     {s&&<><div className="ew-provenance"><strong>{s.explorer}</strong><span>{s.target_driver}</span><span>{s.source}</span><small>{s.rationale} · {c.noReason}</small></div>

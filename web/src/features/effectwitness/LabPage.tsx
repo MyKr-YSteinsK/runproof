@@ -1,3 +1,4 @@
+import { readRecovery, RecoveryUnavailable, useRequestRegistration } from "./useRequestRegistration";
 import { useEffect, useRef, useState } from "react";
 import { AppShell } from "../../components/AppShell";
 import { useI18n } from "../../i18n";
@@ -8,19 +9,27 @@ import "./lab.css";
 
 const PENDING = "runproof.lab.pending-request";
 const pretty = (v: unknown) => JSON.stringify(v, null, 2);
-function pendingRequest(): { domain: Domain; id: string } | null {
-  try { const p = JSON.parse(sessionStorage.getItem(PENDING) || "null"); return p && ["order", "ops"].includes(p.domain) && typeof p.id === "string" ? p : null; }
-  catch { return null; }
+function pendingRequest(): { domain: Domain; id: string } | null | undefined {
+  const saved = readRecovery(() => sessionStorage.getItem(PENDING));
+  if (saved == null) return saved;
+  try {
+    const p = JSON.parse(saved);
+    if (p && ["order", "ops"].includes(p.domain) && typeof p.id === "string" && p.id.trim()) return p;
+  } catch {
+    // Keep unreadable entries in place for reconciliation.
+  }
+  return undefined;
 }
 export function LabPage({ path, search }: { path: string; search: string }) {
   const { locale } = useI18n();
+  const registration = useRequestRegistration();
   const text = labCopy[locale];
   const sid = path.match(/^\/effectwitness\/sessions\/(session-[a-f0-9]{32})$/)?.[1];
   const validPath = path === "/effectwitness" || Boolean(sid);
   const [cap, setCap] = useState<Capability | null>(null);
   const [session, setSession] = useState<Session | null>(null);
-  const [domain, setDomain] = useState<Domain>(() => pendingRequest()?.domain || "order");
   const [pending, setPending] = useState(pendingRequest);
+  const [domain, setDomain] = useState<Domain>(() => pending?.domain || "order");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [checked, setChecked] = useState(false);
@@ -53,11 +62,12 @@ export function LabPage({ path, search }: { path: string; search: string }) {
     return () => { active = false; clearTimeout(timer); document.removeEventListener("visibilitychange", visibility); };
   }, [sid, revision]);
   async function start() {
-    if (submitting.current) return;
+    if (pending === undefined || submitting.current) return;
+    const id = registration.register(pending?.id, id => sessionStorage.setItem(PENDING, pretty(pending || { domain, id })));
+    if (!id) return;
+    const request = pending || { domain, id };
     submitting.current = true; setBusy(true); setError("");
-    const request = pending || { domain, id: crypto.randomUUID() };
     try {
-      sessionStorage.setItem(PENDING, pretty(request));
       setPending(request);
       const value = await startSession(request.domain, request.id);
       sessionStorage.removeItem(PENDING); setPending(null);
@@ -88,7 +98,8 @@ export function LabPage({ path, search }: { path: string; search: string }) {
     {validPath && !sid && <><p><a href="/effectwitness/explorations" onClick={e => {e.preventDefault();navigate("/effectwitness/explorations");}}>{locale === "zh-CN" ? "订单 PGE · 实时 Explorer（显式付费入口）" : "Order PGE · Live Explorer (explicit paid mode)"}</a></p><section className="ew-panel ew-setup"><h2>01 · {text.setup}</h2>
       <label htmlFor="ew-domain">{text.domain}</label><select id="ew-domain" value={domain} disabled={Boolean(pending) || busy} onChange={e => setDomain(e.target.value as Domain)}><option value="order">{text.order}</option><option value="ops">{text.ops}</option></select>
       <p>{text.fault}</p><p>{text.remaining}: {cap?.remaining_reservations ?? "—"}</p>
-      <button className="ew-primary" disabled={busy || !cap?.enabled || (!pending && cap.remaining_reservations === 0)} onClick={() => void start()}>{busy ? "…" : pending ? text.recover : text.start}</button>
+      {pending === undefined ? <RecoveryUnavailable /> : registration.notice}
+      <button className="ew-primary" disabled={pending === undefined || busy || !cap?.enabled || (!pending && cap.remaining_reservations === 0)} onClick={() => void start()}>{busy ? "…" : pending ? text.recover : text.start}</button>
       {pending && <p role="status">{text.unknown}</p>}
       <h3>{text.budget}</h3><pre>{pretty(cap?.limits ?? "UNAVAILABLE")}</pre>
     </section></>}

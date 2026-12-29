@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { readLocation } from "./app/navigation";
 import { workbenchRoute } from "./app/workbenchRoute";
 import { useI18n } from "./i18n";
+import { BrowserCheck } from "./components/BrowserCheck";
 
 const CanonicalApp = lazy(() => import("./CanonicalApp"));
 const Workbench = lazy(() => import("./features/effectwitness/WorkbenchPage").then(m => ({ default: m.WorkbenchPage })));
@@ -22,5 +23,9 @@ export default function App() {
     : local && location.pathname === "/effectwitness/agent" ? <AgentPage search={location.search} />
     : local && location.pathname === "/effectwitness/live-local" ? <ProductPage search={location.search} />
     : <CanonicalApp location={location} />;
-  return <Suspense fallback={<p role="status">{zh ? "正在加载页面" : "Loading page"}</p>}>{page}</Suspense>;
+  // Keep the creation and recovery routes reachable even when the browser cannot verify files.
+  const needsDigest = workbench || location.pathname === "/effectwitness/recorded";
+  return <Suspense fallback={<p role="status">{zh ? "正在加载页面" : "Loading page"}</p>}>
+    {needsDigest ? <BrowserCheck>{page}</BrowserCheck> : page}
+  </Suspense>;
 }

@@ -1,3 +1,4 @@
+import { sha256Hex } from "../../app/browserChecks";
 export type Domain = "order" | "ops";
 export const PREFIX = "/effectwitness-api";
 export const TERMINAL = new Set(["COMPLETED", "CANCELLED", "INCONCLUSIVE", "ERROR", "RECONCILE_REQUIRED"]);
@@ -81,7 +82,7 @@ export async function witnessBytes(session: Session): Promise<Uint8Array> {
   const response = await fetch(PREFIX + "/sessions/" + encodeURIComponent(session.session_id) + "/witness", { cache: "no-store", credentials: "omit" });
   if (!response.ok) throw new LabApiError("WITNESS_UNAVAILABLE");
   const raw = new Uint8Array(await response.arrayBuffer());
-  const hash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", raw))).map(x => x.toString(16).padStart(2, "0")).join("");
+  const hash = await sha256Hex(raw);
   if (raw.byteLength !== session.witness.bytes || hash !== session.witness.sha256) throw new LabApiError("WITNESS_HASH_MISMATCH");
   return raw;
 }

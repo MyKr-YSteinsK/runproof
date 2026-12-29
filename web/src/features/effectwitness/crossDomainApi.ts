@@ -1,3 +1,4 @@
+import { sha256Hex } from "../../app/browserChecks";
 import {request,LabApiError} from './labApi';
 export const CROSS='/cross-domain';
 export const TERMINAL=new Set(['COMPLETED','CANCELLED','RECONCILE_REQUIRED','INCONCLUSIVE','PLATFORM_ERROR']);
@@ -19,7 +20,16 @@ export function parseCross(x:unknown,source:'LIVE'|'REVIEWED',id?:string):CrossS
  if(x.status!=='COMPLETED'&&x.witness!==null)throw new LabApiError('UNVERIFIED_CROSS_WITNESS');
  return x as unknown as CrossSession;
 }
-export async function capabilities(){const x=await request(CROSS+'/capabilities');if(!obj(x)||x.schema_version!=='rpf60-cross-domain-lab-v1'||typeof x.enabled!=='boolean'||typeof x.reason!=='string'||!Number.isInteger(x.remaining_sessions))throw new LabApiError('INVALID_CROSS_CAPABILITIES');return x as unknown as CrossCapability;}
+export async function capabilities(): Promise<CrossCapability> {
+  const x = await request(CROSS + "/capabilities");
+  if (!obj(x) || x.schema_version !== "rpf60-cross-domain-lab-v1" || typeof x.enabled !== "boolean"
+      || typeof x.reason !== "string" || !Number.isInteger(x.remaining_sessions)
+      || (x.enabled && (x.remaining_sessions !== 1 || x.reason !== "AVAILABLE"
+        || typeof x.nonce !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(x.nonce)))) {
+    throw new LabApiError("INVALID_CROSS_CAPABILITIES");
+  }
+  return x as unknown as CrossCapability;
+}
 export async function getReviewed(){return parseCross(await request(CROSS+'/reviewed/rpf-59'),'REVIEWED');}
 export async function getSession(id:string){return parseCross(await request(CROSS+'/sessions/'+encodeURIComponent(id)),'LIVE',id);}
 export async function recoverSession(id:string){return parseCross(await request(CROSS+'/requests/'+encodeURIComponent(id)),'LIVE');}
@@ -28,5 +38,5 @@ export async function cancelSession(id:string){return parseCross(await request(C
 export async function witnessBytes(s:CrossSession){
  if(!s.witness)throw new LabApiError('WITNESS_NOT_ISSUED');
  const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),15000);
- try{const r=await fetch('/effectwitness-api'+CROSS+(s.source==='REVIEWED'?'/reviewed/rpf-59':'/sessions/'+s.session_id)+'/witness',{cache:'no-store',credentials:'omit',signal:controller.signal});if(!r.ok)throw new LabApiError('WITNESS_UNAVAILABLE');const raw=new Uint8Array(await r.arrayBuffer());if(raw.byteLength>8000000||raw.byteLength!==s.witness.bytes)throw new LabApiError('WITNESS_SIZE');const sha=[...new Uint8Array(await crypto.subtle.digest('SHA-256',raw))].map(x=>x.toString(16).padStart(2,'0')).join('');if(sha!==s.witness.sha256)throw new LabApiError('WITNESS_HASH');return raw;}finally{clearTimeout(timer);}
+ try{const r=await fetch('/effectwitness-api'+CROSS+(s.source==='REVIEWED'?'/reviewed/rpf-59':'/sessions/'+s.session_id)+'/witness',{cache:'no-store',credentials:'omit',signal:controller.signal});if(!r.ok)throw new LabApiError('WITNESS_UNAVAILABLE');const raw=new Uint8Array(await r.arrayBuffer());if(raw.byteLength>8000000||raw.byteLength!==s.witness.bytes)throw new LabApiError('WITNESS_SIZE');const sha=await sha256Hex(raw);if(sha!==s.witness.sha256)throw new LabApiError('WITNESS_HASH');return raw;}finally{clearTimeout(timer);}
 }

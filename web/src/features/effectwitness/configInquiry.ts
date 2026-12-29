@@ -1,3 +1,4 @@
+import { sha256Hex } from "../../app/browserChecks";
 import { pinPattern, verifiedResult, type Entry, type Verified } from "./inquiryTicket";
 
 export type Capture = {
@@ -35,8 +36,7 @@ async function original(file: File) {
   if (file.size < 1 || file.size > 32768) throw Error("FILE_SIZE");
   const raw = new Uint8Array(await file.arrayBuffer());
   if (raw.byteLength !== file.size) throw Error("FILE_SIZE");
-  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", raw));
-  const pin = Array.from(digest, b => b.toString(16).padStart(2, "0")).join("");
+  const pin = await sha256Hex(raw);
   return { pin, content: btoa(String.fromCharCode(...raw)) };
 }
 

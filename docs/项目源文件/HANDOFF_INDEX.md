@@ -2,6 +2,12 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 第一次打开和接手
+
+[按现象找下一步](../project/REFUND_DESK.md#启动中断后从哪里继续) · [原件和加载计时](../project/STAGE_CLOSEOUT.md#第一次打开时如何继续) · [RPF-656 验收](https://github.com/MyKr-YSteinsK/runproof/issues/545)
+
+回归入口在 [浏览器](../../ci/first_use_browser.mjs)、[接手与恢复](../../ci/refund_desk_recovery_checks.py)和[浏览器能力自检](../../web/src/components/BrowserCheck.test.tsx)。本机 `.local/rpf-656/rev-1-20261229/` 按 `delivery.json` 核对。先看交接早期与结束时的两次独立复核，再对照工具调用。若没有本机回执，使用上述测试和自己的合成原件重新验证。
+
 ## 只能答一次时问哪一栏
 
 [用留言选问题](../project/REFUND_DESK.md#申请人只能回答一次) · [四种问法与一次误判](../project/STAGE_CLOSEOUT.md#一次答复能找到几份工单) · [独立配置快照示例](../../community/openjiuwen/examples/one_answer.py) · [RPF-655](https://github.com/MyKr-YSteinsK/runproof/issues/544)
