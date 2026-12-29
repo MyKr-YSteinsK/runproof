@@ -671,9 +671,10 @@ function handoffPanel() {
   copyable(receipt, "code", sha, t("复制交接指纹", "Copy handoff digest")).id = "handoffPin";
   const prefix = "python -E -S -B -X utf8 -m demo.refund_walk ";
   const pair = ".local/" + name + " " + sha;
+  const command = args => prefix + args + t("", " --en");
   add(receipt, "p", t("接收人把文件放进可信源码的 .local 目录。先复算。若下载时改了名字，请相应修改路径。",
     "Place the file under .local in trusted source. Check it first. Adjust the path if the browser renamed it."));
-  copyable(receipt, "pre", prefix + "desk-check " + pair, t("复制复算命令", "Copy check command"));
+  copyable(receipt, "pre", command("desk-check " + pair), t("复制复算命令", "Copy check command"));
   if (doc.intake?.customer || saved.request_checked) {
     add(receipt, "p", t("要核准顾客问的申请，请在复算和接手命令后加 --for-request 申请号@批次指纹。用开场前另存的顾客联，勿从文件抄取。",
       "To compare the intended request, append --for-request REQUEST@BATCH when checking or reopening. Use a separate copy kept before registration."));
@@ -681,7 +682,7 @@ function handoffPanel() {
   if (noteDownload) {
     add(receipt, "p", t("连同所选核对单复算。退出码 2 也可能表示说法未获支持。",
       "Check the selected note too. Exit 2 can also mean the claim is unsupported."));
-    copyable(receipt, "pre", prefix + "desk-check " + pair + " " + noteOption(),
+    copyable(receipt, "pre", command("desk-check " + pair + " " + noteOption()),
       t("复制带核对单的命令", "Copy check with note")).id = "withNote";
   }
   add(receipt, "p", t("退出码 2 表示文件核对通过，仍需补件或人工复核。退出码 3 表示核对失败，请停手。确认是这一笔后再接手。",
@@ -694,7 +695,7 @@ function handoffPanel() {
       "Replay 24 synthetic notes per request to find the first ticket. Offline. No changes or refund retries."));
     if (range) add(study, "p", t("含全部 8 种可答范围。模型采集中断，本组只比较离线方法。",
       "Covers all 8 permission sets. Model collection stopped. Offline methods only."));
-    copyable(study, "pre", prefix + "desk-study " + pair + (range ? " --question-range" : "") + t("", " --en"),
+    copyable(study, "pre", command("desk-study " + pair + (range ? " --question-range" : "")),
       t("复制提问对照命令", "Copy comparison command")).id = "studyCommand";
   }
   if (pickupClosed()) {
@@ -703,7 +704,7 @@ function handoffPanel() {
         "This pickup is closed. Escalate for review. You can verify this handoff, but no further answers are accepted.") :
       t("登记未核准，请人工复核。不能继续提交答复。", "Registration unresolved. Escalate without submitting more replies."));
   } else {
-    copyable(receipt, "pre", prefix + "desk --handoff " + pair, t("复制接手命令", "Copy reopen command"));
+    copyable(receipt, "pre", command("desk --handoff " + pair), t("复制接手命令", "Copy reopen command"));
   }
 }
 

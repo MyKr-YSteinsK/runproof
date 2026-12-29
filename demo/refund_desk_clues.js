@@ -95,6 +95,12 @@ export function showClues({ doc, saved, stopped }, { t, el, add, clear, send, ba
         "The note does not confirm this detail. Choose Not sure or Prefer not to say."));
       add(cue, "div", t("这张提示只给你看。提问工具只收到候选表和已经说出的答复。",
         "Only you see this hint. The planner sees the table and your replies."), "small");
+      if (current.one?.use === "range") {
+        add(panel, "p", current.one.share ?
+          t("核对第一份原件通过后，第二位保管人才可沿用这一答。",
+            "The second holder can reuse this reply after the first file is verified.") :
+          t("这次答复仅用于本次取件。", "This reply is for this pickup only.")).id = "clueReplyScope";
+      }
       const reply = (parent, kind, value) => {
         const button = add(parent, "button", names[value ?? kind]);
         button.dataset.clue = value ?? kind;

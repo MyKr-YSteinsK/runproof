@@ -1,5 +1,7 @@
 """A range is an upper bound on questions. It cannot answer one, extend a reply or open a file."""
+from contextlib import redirect_stdout
 from copy import deepcopy
+from io import StringIO
 from unittest.mock import Mock, patch
 
 from ci.refund_desk_archive_checks import start
@@ -10,6 +12,7 @@ from ci.refund_desk_question_checks import choose
 from ci.refund_walk_checks import call
 from community.openjiuwen import clarify
 from demo import refund_desk as host
+from demo import refund_desk_study
 from integrations.openjiuwen.inquiry import clarify_agent, desk_clues as clues, desk_range as ranges, refund_desk as desk
 from integrations.openjiuwen.inquiry.sources import canonical, digest, strict
 
@@ -22,6 +25,39 @@ def confirm(board, allowed=PAIR, *, number=2, share=False, field="station"):
 
 
 class DeskRangeChecks:
+    def test_desk_range_study_explains_only_the_sets_with_different_results(self):
+        allowed = ["channel", "batch"]
+        report = {
+            "alternatives": {"by_set": [
+                {"allowed": ["channel"], "best_fixed": 2, "adaptive": 2},
+                {"allowed": allowed, "best_fixed": 4, "adaptive": 7},
+            ]},
+            "groups": [
+                {"size": 6, "controls": [
+                    {"allowed": allowed, "declared": {"asked": "batch", "status": status}}
+                    for status in ["MATCH"] * 4 + ["SKIPPED", "WRONG_FILE"]
+                ]},
+                {"size": 3, "controls": [
+                    {"allowed": allowed, "declared": {"asked": "channel", "status": "MATCH"}}
+                    for _ in range(3)
+                ]},
+            ],
+        }
+        before = deepcopy(report)
+        out = StringIO()
+        with redirect_stdout(out):
+            refund_desk_study.show_range_differences(report, lambda zh, en: en)
+        self.assertEqual(out.getvalue().splitlines(), [
+            "Channel / Time of day · Best fixed matched 4. Table-based choice matched 7.",
+            "  6 requests · Asked about Time of day. Matched 4.",
+            "  3 requests · Asked about Channel. Matched 3.",
+        ])
+        self.assertEqual(report, before)
+        report["alternatives"]["by_set"].pop()
+        with redirect_stdout(out := StringIO()):
+            refund_desk_study.show_range_differences(report, lambda zh, en: zh)
+        self.assertEqual(out.getvalue().strip(), "在每种许可范围内，按表选问和最佳固定问法取对的件数相同。")
+
     def test_desk_range_study_reports_stopped_capture_separately_and_never_fills_the_gaps(self):
         _, file, packet = self.packet()
         pin = digest(packet)

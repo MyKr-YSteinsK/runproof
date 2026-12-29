@@ -1,5 +1,7 @@
 """One opportunity to ask. Hold on no reply, no distinction, or an unrelated original."""
+from contextlib import redirect_stdout
 from copy import deepcopy
+from io import StringIO
 from unittest.mock import Mock, patch
 
 from ci.refund_desk_archive_checks import start
@@ -7,6 +9,7 @@ from ci.refund_desk_clue_checks import act, response
 from ci.refund_desk_intake_checks import ask, respond
 from ci.refund_walk_checks import call
 from demo import refund_desk as host
+from demo import refund_walk
 from integrations.openjiuwen.inquiry import clarify_agent, desk_clues as clues, desk_question as single
 from integrations.openjiuwen.inquiry import desk_review, refund_desk as desk
 from integrations.openjiuwen.inquiry.sources import canonical, digest, strict
@@ -17,6 +20,33 @@ def choose(board, number, use="recorded"):
 
 
 class DeskQuestionChecks:
+    def test_desk_study_duplicate_size_explains_how_to_change_the_inputs(self):
+        _, file, packet = self.packet()
+        pin = digest(packet)
+        base = ["desk-study", str(file), pin]
+        initial = file.read_bytes()
+
+        def run(*options):
+            buf = StringIO()
+            with redirect_stdout(buf):
+                code = refund_walk.main([*base, *options])
+            self.assertEqual(code, 3)
+            return buf.getvalue().splitlines()
+
+        for mode in ([], ["--question-range"]):
+            for language, hint in (
+                ([], "单看一组请去掉 --also。合并比较请使用一组三笔和一组六笔的完整交接。"),
+                (["--en"], "Omit --also to check one group. To compare two groups, use a three-request handoff and a six-request handoff."),
+            ):
+                with self.subTest(mode=mode, language=language):
+                    self.assertEqual(run(*mode, *language, "--also", str(file), pin),
+                                     ["DESK_STOPPED replay REPEATED_SIZE", hint])
+                    wrong, advice = run(*mode, *language, "--also", str(file), "0" * 64)
+                    self.assertEqual(wrong, "DESK_STOPPED transfer WRONG_TRANSFER")
+                    self.assertNotIn("--also", advice)
+                    self.assertRegex(advice, r"独立保存的指纹|independently held digests")
+        self.assertEqual(file.read_bytes(), initial)
+
     def test_desk_single_offline_study_replays_one_shelf_per_request_and_never_resumes_a_refund(self):
         board, file, packet = self.packet()
         pin = digest(packet)

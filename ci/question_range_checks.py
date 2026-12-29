@@ -23,6 +23,30 @@ def answer(task, values):
 
 
 class RangeChecks:
+    def test_range_config_explanation_uses_approved_aggregates_and_reports_stops(self):
+        command = [sys.executable, "-I", "-S", "-B", "-X", "utf8", str(Path(one_answer.__file__).resolve())]
+        explained = subprocess.run([*command, "--choose", "--explain"], cwd=self.root, capture_output=True,
+                                   encoding="utf-8", timeout=55)
+        self.assertEqual(explained.returncode, 0, explained.stderr)
+        lines = explained.stdout.splitlines()
+        self.assertEqual(len(lines), 6)
+        self.assertIn("Ask about period.", lines[0])
+        self.assertIn("environment 0, period 1", lines[0])
+        self.assertIn("Ask about environment.", lines[1])
+        self.assertIn("environment 1, period 0", lines[1])
+        self.assertIn("no approved field could single out a snapshot", lines[2])
+        self.assertIn("no field was approved", lines[3])
+        self.assertIn("declined to answer", lines[4])
+        self.assertIn("did not match the request and was withheld", lines[5])
+        for line, status, reads in zip(lines, ["MATCH", "MATCH", "SKIPPED", "SKIPPED", "SKIPPED", "WRONG_FILE"],
+                                       [1, 1, 0, 0, 0, 1], strict=True):
+            self.assertTrue(line.endswith(f"{status}. Files read {reads}. No writes authorized."))
+        self.assertNotRegex(explained.stdout, r"owner|person\d|\b(?:east|west|am|pm)\b|[a-f0-9]{32}")
+        bad = subprocess.run([*command, "--explain"], cwd=self.root, capture_output=True, timeout=55)
+        self.assertEqual(bad.returncode, 2)
+        self.assertIn(b"--explain requires --choose", bad.stderr)
+        self.assertFalse(bad.stdout)
+
     def test_range_config_worker_sees_only_permitted_columns_and_rechecks_the_original(self):
         seen = []
 

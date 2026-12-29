@@ -2,6 +2,10 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 答复许可和完整交接命令
+
+[RPF-659 验收](https://github.com/MyKr-YSteinsK/runproof/issues/548)记录五项离线检查。核对命令行对照可查[三笔和六笔的选问结果](../project/STAGE_CLOSEOUT.md#只能问一次时该问哪一项)。浏览器回归包含[回答前的许可说明](../../ci/refund_desk_range_browser.mjs)和[中英文交接命令](../../ci/refund_desk_browser.mjs)。[独立配置示例](../../community/openjiuwen/EVIDENCE_REPLY.md#能答两项但只许问一项)可用 `--choose --explain` 查看选问和停手原因。
+
 ## 同意问一项时如何选问题
 
 [按目录选一问](../project/REFUND_DESK.md#只能答一次但能查好几项) · [工单对照](../project/STAGE_CLOSEOUT.md#只能问一次时该问哪一项) · [独立配置示例](../../community/openjiuwen/EVIDENCE_REPLY.md#能答两项但只许问一项) · [RPF-658](https://github.com/MyKr-YSteinsK/runproof/issues/547)

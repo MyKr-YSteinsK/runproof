@@ -25,6 +25,27 @@ export async function checkRange({ page, evaluate, click, until, label, move, te
     }
   };
   const checked = () => evaluate("Array.from(document.querySelectorAll('#rangeForm input:checked'), i => i.id)");
+  const scope = () => text("clueReplyScope");
+  const checkScope = async (pin, zh, en) => {
+    const visibleBeforeReplies = () => evaluate(`(() => {
+      const notice = document.getElementById('clueReplyScope');
+      const button = document.querySelector('[data-clue]');
+      return !!notice && !!button && notice.getBoundingClientRect().height > 0 &&
+        notice.getBoundingClientRect().bottom <= button.getBoundingClientRect().top &&
+        document.documentElement.scrollWidth <= innerWidth;
+    })()`);
+    assert.match(await scope(), zh);
+    assert.ok(await visibleBeforeReplies());
+    await click("#lang", "English");
+    assert.match(await scope(), en);
+    assert.ok(await visibleBeforeReplies());
+    await click("#lang", "中文");
+    await page("Page.reload", { ignoreCache:true });
+    await until("same reply permission after reload", async () =>
+      await text("pin") === pin && !!await scope());
+    assert.match(await scope(), zh);
+    assert.ok(await visibleBeforeReplies());
+  };
   await click("#fromNote", "从交班话开始");
   await evaluate("document.getElementById('customer').value = '3'; document.getElementById('customer').dispatchEvent(new Event('change'))");
   await move("#askForRegister");
@@ -58,10 +79,12 @@ export async function checkRange({ page, evaluate, click, until, label, move, te
   assert.match(await text("rangeDecision"), /Channel.*1 of 3/);
   await click("#lang", "中文");
   assert.equal(await text("pin"), initial);
-  await move("#rangeApply");
+  const waiting = await move("#rangeApply");
   assert.match(await text("stage"), /在哪里办理/);
   assert.match(await text("clueCue"), /门店/);
   assert.doesNotMatch(await text("clueCue"), /窗口|上午/);
+  await checkScope(waiting, /第一份原件通过后.*第二位保管人才可沿用/,
+    /second holder.*after the first file is verified/);
   const before = await text("pin");
   await evaluate(`(() => {
     const send = window.fetch;
@@ -78,10 +101,15 @@ export async function checkRange({ page, evaluate, click, until, label, move, te
     };
     return true;
   })()`);
-  await click('[data-clue="shop"]', "门店");
+  await evaluate("document.querySelector('[data-clue=shop]').focus()");
+  assert.equal(await evaluate("document.activeElement.dataset.clue"), "shop");
+  for (const type of ["keyDown","keyUp"]) {
+    await page("Input.dispatchKeyEvent", { type, code:"Space", key:" ", windowsVirtualKeyCode:32 });
+  }
   await until("lost first pickup", () => evaluate("!document.getElementById('lost').hidden"));
   await click("#readback", "只读核对进度");
   await at(before);
+  assert.equal(await scope(), undefined);
   assert.equal(await evaluate("document.querySelectorAll('#clueStart,#rangeMode,[data-clue]').length"), 0);
   const pin = await move("#clueReuse");
   assert.deepEqual(await evaluate("window.rangeOps"), ["answer","sync","reuse"]);
@@ -100,15 +128,37 @@ export async function checkRange({ page, evaluate, click, until, label, move, te
   await click("#switch", await label("#switch"));
   await evaluate("document.getElementById('turn').value = '3'; document.getElementById('start').value = 'none'");
   await move("#begin");
+  assert.equal(await scope(), undefined);
   await open();
   assert.deepEqual(await checked(), []);
   await choose(0);
   await press("allow-channel");
-  await move("#rangeApply");
-  const held = await move('[data-clue="shop"]');
+  const privateReply = await move("#rangeApply");
+  await checkScope(privateReply, /仅用于本次取件/, /this pickup only/);
+  await move('[data-clue="shop"]');
+  assert.equal(await scope(), undefined);
   assert.match(await text("clueRoute"), /未获准沿用/);
   assert.equal(await evaluate("document.querySelectorAll('#clueStart,#clueReuse,#oneChoice').length"), 0);
   assert.ok(await evaluate("document.documentElement.scrollWidth <= innerWidth"));
+  await click("#switch", await label("#switch"));
+  await evaluate("document.getElementById('turn').value = '3'; document.getElementById('start').value = 'none'");
+  await move("#begin");
+  await click("#oneChoice summary", await label("#oneChoice summary"));
+  await click("#singleMode", await label("#singleMode"));
+  await evaluate(`(() => {
+    const field = document.getElementById('oneField');
+    field.value = 'channel';
+    field.dispatchEvent(new Event('change'));
+  })()`);
+  await move("#oneApply");
+  assert.ok(await evaluate("!!document.querySelector('[data-clue]')"));
+  assert.equal(await scope(), undefined);
+  await click("#switch", await label("#switch"));
+  await evaluate("document.getElementById('turn').value = '3'; document.getElementById('start').value = 'none'");
+  await move("#begin");
+  const held = await move("#clueStart");
+  assert.ok(await evaluate("!!document.querySelector('[data-clue]')"));
+  assert.equal(await scope(), undefined);
   await click("#stop", "结束");
   return held;
 }

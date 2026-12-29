@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -434,16 +434,45 @@ export async function checkRefundDesk(t, context) {
   assert.deepEqual(JSON.parse(await readFile(note, "utf8")), claim.note);
   assert.equal(claim.note.record_sha256, afterWrong);
   assert.equal(claim.note.verdict, "NO_AUTHORITY");
+  const commands = async () => evaluate("Array.from(document.querySelectorAll('#transferReceipt pre'), item => item.textContent)");
+  const zhCommands = await commands();
+  const pair = ".local/" + name + " " + sent.sha256;
+  assert.deepEqual(zhCommands, [
+    "desk-check " + pair,
+    "desk-check " + pair + " --claim retry --note .local/" + noteName + " " + claim.note_sha256,
+    "desk --handoff " + pair,
+  ].map(line => "python -E -S -B -X utf8 -m demo.refund_walk " + line));
+  const checkedBytes = await readFile(packet);
   await click("#lang", "English");
   assert.match(await text("answer"), /Not authorized.*Do not say/);
   assert.equal(await text("handoffPin"), sent.sha256);
   assert.match(await text("transferScope"), /all 3 synthetic requests/);
   assert.match(await text("transferReceipt"), /desk-check/);
+  const enCommands = await commands();
+  assert.deepEqual(enCommands, zhCommands.map(line => line + " --en"));
   assert.equal(await copy("Copy handoff digest", "#transferReceipt .copy"), sent.sha256);
   assert.equal(await copy("Copy check command", "#transferReceipt .copy"), await label("#transferReceipt pre"));
   const command = await copy("Copy check with note", "#transferReceipt .copy");
   assert.equal(command, await text("withNote"));
-  assert.ok(command.includes(sent.sha256) && command.endsWith("--claim retry --note .local/" + noteName + " " + claim.note_sha256));
+  assert.equal(command, enCommands[1]);
+  assert.equal(await copy("Copy reopen command", "#transferReceipt .copy"), enCommands[2]);
+  const verify = line => spawnSync(python, [
+    "-E", "-S", "-B", "-X", "utf8", "-m", "demo.refund_walk",
+    "desk-check", packet, sent.sha256, "--claim", "retry", "--note", note, claim.note_sha256,
+    ...line.split(" ").filter(word => word === "--en"),
+  ], { cwd:root, encoding:"utf8", timeout:30000, windowsHide:true });
+  const zhCheck = verify(zhCommands[1]);
+  const enCheck = verify(enCommands[1]);
+  assert.equal(zhCheck.status, 2, zhCheck.stderr);
+  assert.equal(enCheck.status, 2, enCheck.stderr);
+  assert.match(zhCheck.stdout, /进度 SHA-256/);
+  assert.match(enCheck.stdout, /Record SHA-256/);
+  assert.ok(zhCheck.stdout.includes(afterWrong) && enCheck.stdout.includes(afterWrong));
+  assert.deepEqual(await readFile(packet), checkedBytes);
+  await click("#lang", "中文");
+  assert.deepEqual(await commands(), zhCommands);
+  await click("#lang", "English");
+  assert.deepEqual(await commands(), enCommands);
   await choose("settled");
   assert.match(await text("answer"), /Not established.*settlement/);
   assert.equal(await text("noteReceipt"), "");
@@ -484,11 +513,25 @@ export async function checkRefundDesk(t, context) {
   await click("#lang", "English");
   assert.match(await text("stage"), /Rolled back/);
   assert.ok(await evaluate("document.documentElement.scrollWidth <= innerWidth"));
+  await click("#switch", await label("#switch"));
+  await evaluate("document.getElementById('turn').value = '3'; document.getElementById('start').value = 'none'");
+  await move("#begin");
+  await move("#clueStart");
+  const refused = await move('[data-clue="refused"]');
+  const refusedName = "refund-3-" + refused.slice(0, 12) + ".json";
+  const refusedFile = await download(await label("#download"), refusedName, refused, 0, refusedName, "#download");
+  const refusedPacket = runRelay(0, ...fixture, "desk-send", refusedFile, refused,
+    "--out", join(scratch, "refused-handoff.json"));
+  const refusedFull = "refund-desk-3-" + refusedPacket.sha256.slice(0, 12) + ".json";
+  await download("Download full handoff", refusedFull, await readFile(refusedPacket.file), 0, refusedFull, "#bundle");
+  assert.equal(await text("handoffPin"), refusedPacket.sha256);
+  assert.match(await text("transferReceipt"), /This pickup is closed/);
+  assert.ok(!(await commands()).some(line => line.includes("desk --handoff")));
   await click("#stop", "End");
   assert.equal(await exit, 0, errors);
   const end = JSON.parse(replies[1]);
   assert.equal(end.reason, "CLOSED");
-  assert.equal(end.record_sha256, final);
+  assert.equal(end.record_sha256, refused);
   const checked = runRelay(0, "-m", "ci.test_refund_case", "--walk", ...original, "desk-check", file, final);
   assert.equal(checked.record_sha256, final);
   assert.deepEqual(checked.controls, completed.controls);
@@ -496,6 +539,7 @@ export async function checkRefundDesk(t, context) {
   assert.equal(checked.provider_requests, 0);
   console.log("RPF-649 desk claim · exact note bytes, no extra call, no settlement or retry authority");
   assert.equal(events.filter(e => e.method === "ExternalRequest").length, 0);
+  t.diagnostic("RPF-659 handoff commands · Chinese and English replay agree. Closed pickup only offers a check");
   console.log("RPF-642 live desk", JSON.stringify({ sameCase: true, resumed: true, blocked: 1,
-    downloads: 2, actualRetries: end.refund_retries, provider: checked.provider_requests }));
+    shortRecords: 3, fullHandoffs: 2, claimNotes: 1, actualRetries: end.refund_retries, provider: checked.provider_requests }));
 }

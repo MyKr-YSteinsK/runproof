@@ -3,6 +3,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from demo import refund_desk_handoff as handoff, refund_transfer as transfer
+from demo.refund_desk_recovery import clue_label
 from integrations.openjiuwen.inquiry import desk_question as single, desk_range, refund_desk
 from integrations.openjiuwen.inquiry import one_question_study as study, question_range_study as ranges
 from integrations.openjiuwen.inquiry.sources import canonical, digest, need
@@ -57,6 +58,28 @@ def show(result, en):
     print("Report SHA-256" if en else "报告 SHA-256", result["report_sha256"])
 
 
+def show_range_differences(report, say):
+    different = [row for row in report["alternatives"]["by_set"] if row["adaptive"] != row["best_fixed"]]
+    if not different:
+        print(say("在每种许可范围内，按表选问和最佳固定问法取对的件数相同。",
+                  "The table-based choice and the best fixed question matched the same number for every permission set."))
+    for row in different:
+        allowed = row["allowed"]
+        scope = " / ".join(clue_label(field, say) for field in allowed)
+        fixed, adaptive = row["best_fixed"], row["adaptive"]
+        print(say(f"{scope} · 最佳固定问法取对 {fixed} 份，按表选问取对 {adaptive} 份。",
+                  f"{scope} · Best fixed matched {fixed}. Table-based choice matched {adaptive}."))
+        for group in report["groups"]:
+            decisions = [item["declared"] for item in group["controls"] if item["allowed"] == allowed]
+            fields = dict.fromkeys(item["asked"] for item in decisions if item["asked"] is not None)
+            asked = " / ".join(clue_label(field, say) for field in fields)
+            question = say(f"问{asked}", f"Asked about {asked}") if asked else say("未提问", "No question asked")
+            hits = sum(item["status"] == "MATCH" for item in decisions)
+            size = group["size"]
+            print(say(f"  {size} 笔申请 · {question}，取对 {hits} 份。",
+                      f"  {size} requests · {question}. Matched {hits}."))
+
+
 def show_ranges(result, en):
     def say(zh, english):
         return english if en else zh
@@ -75,6 +98,7 @@ def show_ranges(result, en):
               f"取对 {allowed['matched']} 份。熟悉表格的人手选同一项也能做到。",
               f"Adaptive choice within scope asked {allowed['questions']} times. {allowed['unanswered']} unanswered. "
               f"Matched {allowed['matched']}. Manually choosing the same fields works equally well."))
+    show_range_differences(report, say)
     print()
     count, targets = report["messages"], sum(report["sizes"])
     print(say(f"{count} 条合成留言（{count//2} 对中英译文）各配 {targets} 笔申请。只比取首份工单，不能推算真实准确率。",

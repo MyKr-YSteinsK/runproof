@@ -357,6 +357,10 @@ def show_record(doc, pin, en, full):
 
 def explain(data, en):
     print(data["status"], data["stage"], data["reason"])
+    if data["reason"] == "REPEATED_SIZE":
+        print("Omit --also to check one group. To compare two groups, use a three-request handoff and a six-request handoff."
+              if en else "单看一组请去掉 --also。合并比较请使用一组三笔和一组六笔的完整交接。")
+        return
     if data["reason"].startswith("CUSTOMER_"):
         reason = data["reason"]
         if reason == "CUSTOMER_INPUT":
