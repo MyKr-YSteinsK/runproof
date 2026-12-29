@@ -59,6 +59,74 @@ export async function checkRefundDesk(t, context) {
   await visit(ready.url);
   assert.equal(await at(null), ready.record_sha256);
   assert.match(await text("stage"), /第 3 笔/);
+  if (context.clues) {
+    await click("#switch", "换一笔或换材料");
+    await evaluate("document.getElementById('turn').value = '2'; document.getElementById('start').value = 'none'");
+    await move("#begin");
+    await move("#clueStart");
+    assert.match(await text("clueCue"), /线上.*下午/);
+    assert.equal(await evaluate("document.getElementById('handover').hidden"), true);
+    const mid = await move('[data-clue="web"]');
+    assert.match(await text("stage"), /什么时候办.*还剩 2 份/);
+    await click("#clueWhy summary", await label("#clueWhy summary"));
+    assert.equal(await evaluate("document.querySelectorAll('#clueWhy .possible').length"), 2);
+    const [record] = await save(2, mid, "round-002-0-clue-" + mid.slice(0, 16));
+    const replay = (code, file, pin) => runRelay(code, ...fixture, "desk-check", file, pin);
+    const before = replay(2, record, mid);
+    assert.equal(before.clues[0].field, "batch");
+    assert.equal(before.clues[0].reads, 0);
+    assert.deepEqual(before.observed.reads, []);
+    await move('[data-clue="pm"]');
+    assert.match(await text("clueLog"), /只取位置 3 .*已交给第 2 笔/);
+    assert.match(await text("observed"), /未查/);
+    // Losing the last reply must not repeat pickup or allow switching to the manual buttons.
+    await evaluate(`(() => {
+      const send = window.fetch;
+      window.clueCalls = [];
+      window.fetch = async (url, options) => {
+        const op = JSON.parse(options.body).op;
+        window.clueCalls.push(op);
+        const response = await send(url, options);
+        if (op === "reuse" && response.ok) {
+          await response.arrayBuffer();
+          throw Error("DROP_REUSE_REPLY");
+        }
+        return response;
+      };
+      return true;
+    })()`);
+    const previous = await text("pin");
+    await click("#clueReuse", "沿用这次答复");
+    await until("no speculative second send", () => evaluate("!document.getElementById('lost').hidden"));
+    await click("#readback", "只读核对进度");
+    const matched = await at(previous);
+    assert.deepEqual(await evaluate("window.clueCalls"), ["reuse", "sync"]);
+    assert.match(await text("stage"), /已回滚/);
+    assert.match(await text("clueLog"), /沿用答复，未重问.*只取位置 1 .*已交给第 2 笔/);
+    const [complete] = await save(2, matched, "round-002-2-clue-" + matched.slice(0, 16));
+    const after = replay(0, complete, matched);
+    assert.deepEqual(after.clues.map(c => [c.questions, c.position, c.reads]), [[2, 3, 1], [0, 1, 1]]);
+    assert.equal(after.controls[1].result.reason, "RETRY_FORBIDDEN");
+    await move("#repeat");
+    await move("#clueStart");
+    const held = await move('[data-clue="refused"]');
+    assert.match(await text("stage"), /停止取件.*申请人不愿回答/);
+    assert.match(await text("clueBox"), /不代表保管人拒交/);
+    assert.equal(await evaluate("document.querySelectorAll('[data-clue], #clueReuse, [data-item]').length"), 0);
+    await page("Emulation.setDeviceMetricsOverride", { width: 320, height: 810, deviceScaleFactor: 1, mobile: false });
+    await click("#lang", "English");
+    assert.match(await text("clueLog"), /Files opened · 0/);
+    assert.match(await text("answer"), /manually/);
+    assert.ok(await evaluate("document.documentElement.scrollWidth <= innerWidth"));
+    await click("#stop", "End");
+    assert.equal(await exit, 0, errors);
+    const end = JSON.parse(replies[1]);
+    assert.equal(end.record_sha256, held);
+    assert.equal(end.refund_retries, 0);
+    assert.equal(events.filter(e => e.method === "ExternalRequest").length, 0);
+    console.log("RPF-652 live clues · separate holders, one lost reply, no repeated pickup");
+    return;
+  }
   if (first) {
     assert.equal(first.status, "DESK_PREPARED");
     assert.equal(first.new_refund_attempts, 0);
@@ -91,6 +159,7 @@ export async function checkRefundDesk(t, context) {
   assert.match(await text("activity"), /本轮新执行 1 步，openJiuwen 新调用工具 0 次/);
   if (filed) {
     assert.equal(ready.archive.setup_reads, 6);
+    assert.ok(await evaluate("document.getElementById('clueStart') === null"));
     assert.ok(!await evaluate("document.querySelector('[data-item]')"));
     assert.match(await text("filed"), /读回核对了 6 份文件/);
     await click("#switch", "换一笔或换材料");

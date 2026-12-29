@@ -6,6 +6,7 @@ from threading import Event, Thread
 from time import monotonic
 
 from demo import prepare_openjiuwen as setup, verify_refunds
+from integrations.openjiuwen.inquiry import desk_clues
 from integrations.openjiuwen.inquiry.sources import need
 
 PYTHON = "python -E -S -B -X utf8 -m "
@@ -114,6 +115,39 @@ class Checkpoints:
         return info
 
 
+def clue_label(name, say):
+    zh, en = {
+        "channel": ("办理渠道", "Channel"), "station": ("窗口", "Counter"), "batch": ("办理时段", "Time of day"),
+        "shop": ("门店", "In store"), "web": ("线上", "Online"), "am": ("上午", "Morning"),
+        "pm": ("下午", "Afternoon"), "eve": ("晚间", "Evening"), "a": ("A 窗口", "Counter A"),
+        "b": ("B 窗口", "Counter B"), "c": ("C 窗口", "Counter C"), "other": ("都不符合", "None of these"),
+        "refused": ("不愿回答", "Prefer not to say"), "unavailable": ("记不清", "Not sure"),
+    }[name]
+    return say(zh, en)
+
+
+def clue_text(entry, say):
+    owner = (say("发起人", "Initiator") if entry["to"] == "initiator" else say("维护者", "Operator"))
+    mode = say("沿用答复", "Reused") if entry["reuse"] else say("询问申请人", "Asked applicant")
+    labels = [clue_label(r["value"] or r["kind"], say) for r in entry["answers"]]
+    count, reads = len(entry["remaining"]), entry["reads"]
+    status = entry["status"]
+    if status == "ASKING":
+        state = say("等答复", "Waiting for") + " · " + clue_label(entry["field"], say)
+    elif status == "MATCH":
+        position = entry["position"]
+        state = say(f"位置 {position} 已核验交件", f"Position {position} matched and delivered")
+    elif status == "WRONG_FILE":
+        state = say("取到错件，未交件", "Wrong file withheld")
+    else:
+        state = say("未交件", "No delivery") + " · " + {
+            "REFUSED": say("申请人拒答", "Applicant declined"),
+            "CONFLICT": say("答复冲突", "Conflict"),
+            "LIMIT": say("两问后仍不清楚", "Still unclear after two questions"),
+        }.get(entry["reason"], say("线索不足", "Insufficient clues"))
+    return " · ".join([owner, mode, *labels, say(f"余 {count} 份，取 {reads} 份", f"{count} left, {reads} read"), state])
+
+
 def show_record(doc, pin, en, full):
     """Describe the verified stopping point without disclosing the underlying files."""
     def say(zh, english):
@@ -135,7 +169,14 @@ def show_record(doc, pin, en, full):
     print(say("已从原件逐步复算", "Recomputed from originals"),
           " → ".join(labels[row["reply"]["action"]] for row in doc["steps"]))
     result = doc["result"]
-    if doc["waiting"]:
+    for entry in desk_clues.summary(doc):
+        print(clue_text(entry, say))
+    if (pending := desk_clues.pending(doc)) and pending["selection"]:
+        print(say("取件已停，尚未查账。请负责人另查原件和登记，不要重新索取。",
+                  "Pickup stopped. No ledger check. Escalate the register check. Do not ask again."))
+    elif pending:
+        print(say("等待申请人的答复，尚未查账。", "Waiting for the applicant. No ledger check yet."))
+    elif doc["waiting"]:
         to = doc["waiting"]["to"]
         ask = 1 + sum(row["contact"]["to"] == to for row in doc["deliveries"])
         print(say(f"正在等补件，尚未查账。第 {ask}/2 问，请", f"Waiting. No ledger check yet. Ask {ask}/2. "),
@@ -182,6 +223,9 @@ def explain(data, en):
         print("Do not use this note. Check the statement, both files and their independent digests."
               if en else "不要使用这份核对单。请核准说法、核对单和调查记录，分别检查独立指纹。")
         return
+    if data["reason"] == "CLUE_ARCHIVE":
+        print("Keep the clue history. Remove --archive or --sample-archive and use the verified handoff."
+              if en else "保留线索记录。去掉 --archive 或 --sample-archive，从已核对的交接继续。")
     if data["reason"] == "RECORD_NEEDS_CASE":
         print("This is a small record. Supply --case CASE SHA256, or ask for a full handoff."
               if en else "这是单条进度。请加上 --case 原案目录 原案指纹，或请对方提供完整交接文件。")

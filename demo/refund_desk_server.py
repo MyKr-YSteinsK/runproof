@@ -10,8 +10,8 @@ from integrations.openjiuwen.inquiry.sources import canonical, strict
 LIFETIME = 45 * 60
 MAX_REQUESTS = 1200
 MAX_COMMAND = 2048
-ASSETS = {"/": ("html", "text/html"), "/desk.js": ("js", "text/javascript"),
-          "/desk.css": ("css", "text/css")}
+ASSETS = {"/": ("refund_desk.html", "text/html"), "/desk.js": ("refund_desk.js", "text/javascript"),
+          "/clues.js": ("refund_desk_clues.js", "text/javascript"), "/desk.css": ("refund_desk.css", "text/css")}
 POLICY = ("default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src data:; "
           "object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
 
@@ -21,8 +21,7 @@ class Rejected(ValueError):
 
 
 def assets():
-    return {url: (mime, Path(__file__).with_name("refund_desk." + ext).read_bytes())
-            for url, (ext, mime) in ASSETS.items()}
+    return {url: (mime, Path(__file__).with_name(name).read_bytes()) for url, (name, mime) in ASSETS.items()}
 
 
 class Handler(BaseHTTPRequestHandler):

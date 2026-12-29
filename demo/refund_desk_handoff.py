@@ -65,11 +65,11 @@ def read(entry):
     raw = files.read(path, transfer.LIMIT)
     need(transfer.sha(raw) == pin, "WRONG_TRANSFER")
     packet = refund_trial.read_json(raw)
-    need(packet.get("schema") != desk.VERSION, "RECORD_NEEDS_CASE")
+    need(packet.get("schema") not in desk.VERSIONS, "RECORD_NEEDS_CASE")
     fields(packet, "schema", "case", "originals", "record", "record_sha256", "inventory_sha256")
     case, record = packet["case"], packet["record"]
     need(packet["schema"] == SCHEMA and case["schema"] == refund_case.SCHEMA and
-         record["schema"] == desk.VERSION and case["synthetic"] is True and record["synthetic"] is True,
+         record["schema"] in desk.VERSIONS and case["synthetic"] is True and record["synthetic"] is True,
          "TRANSFER_FORMAT")
     need(len(canonical(record)) <= desk.LIMIT and digest(record) == packet["record_sha256"] and
          record["case_sha256"] == digest(case), "RECORD_BINDING")

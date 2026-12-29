@@ -2,6 +2,22 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 按申请人答复找回原件
+
+[实操](../project/REFUND_DESK.md#不知道文件位置时先问什么) · [提问对照](../project/STAGE_CLOSEOUT.md#两问能找对哪份原件) · [RPF-652](https://github.com/MyKr-YSteinsK/runproof/issues/541)
+
+本机定位从 `.local/rpf-652/rev-1-20261229/` 下的 `README.md` 和 `menu.json` 开始。两份改动前的复现分别在 `.local/maintenance/2026-12-29-counter-question/` 和 `.local/maintenance/2026-12-29-open-question/`，后者对应开工提交。
+
+| 要核实什么 | 入口 |
+| --- | --- |
+| 固定问两项、按答复改问、按登记取件差在哪 | `comparison.json`，`compare01` 和 `compare02` 的 `trial3.out`、`trial6.out`。同一批合成原件，两版解释器，逐条有选择、实取、查账和处置。 |
+| 哪一步用到了框架 | `sdk03/onstage02/accepted.json` 有十次下载和截图。查 `first.json`、`second.json`、`match.json`，再看同目录上层的 `onstage02.command.json`。回包丢失后核对进度，没有重复取件。 |
+| 换班或遇到不同答复时 | `reopen01/shift.json` 对应四次接手，`group01/group.json` 对应十二份来件。先查 `group01/join.out`，再看 `select02.out` 和 `select05.out`。 |
+| 复算能否发现改动 | `proof01/done.json`、`proof01/changed.json` 及 `p311-*`、`p312-*`。每一处改件都重算内外指纹。 |
+| 连续运行和独立取用 | `shifts03/accepted.json`、`verify00.out` 至 `verify60.out` 与 `sdk02/shifts03.command.json`。社区示例的完整文件表和两版结果在 `outside01/originals.json` 与 `outside01/results.json`。 |
+
+下载的完整交接含全部合成原件。先确认是要核对的那一次，另取可信文件指纹。问到一半的交接保留当时的问题。核对通过不证明手里这份最新。
+
 ## 从已保存的第一问接手
 
 [操作与适用范围](../project/REFUND_DESK.md#开始前准备好第一问) · [等待时间与交件](../project/STAGE_CLOSEOUT.md#开场前能准备到哪一步) · [旧场演练的中断处理](RUNBOOK.md#准备-openjiuwen) · [验收](https://github.com/MyKr-YSteinsK/runproof/issues/540)

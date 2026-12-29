@@ -6,6 +6,8 @@
 
 [收到新交件后再调查](../../docs/project/REFUND_DESK.md#用-openjiuwen-现场调查)。openJiuwen 0.1.21 的 ReActAgent 在 61 轮调查中调用 223 次工具，向保管人请求 96 次、查交易 39 次、查回执 27 次、提出处置 61 次。自动脚本扮演保管人，每次在收到请求后才交件。独立的 Python 进程逐步复算了 61 次下载。另一次调查在第二次询问时从 SDK 转给普通 Python，[业务结论、过程和待办一致](../../docs/project/STAGE_CLOSEOUT.md#同一笔换交件)。框架实际运行，策略固定，云模型请求为零。
 
+[同名文件里找原件](../../docs/project/REFUND_DESK.md#不知道文件位置时先问什么)。没有位置登记时，ReActAgent 用 `rp_evi_compare` 比较候选，用 `rp_evi_ask` 提出一问，等申请人回答。文件保管工具 [ask_evidence](ask_evidence.py) 独立核对。换保管人后，选择沿用已经核实的答复时只需再比较一次。查交易和确认结果仍需另行满足条件。[六份同名文件的实测](../../docs/project/STAGE_CLOSEOUT.md#两问能找对哪份原件)
+
 [现场按登记补件](../../docs/project/REFUND_DESK.md#按登记补齐原件)复用社区工具 [lookup_evidence](lookup_evidence.py)。持有人独立指定目录与指纹。`locate` 只查登记，`collect` 只取一份获准的原件。ReActAgent 提出缺件请求，不接收目录或其他候选。[45 组对照](../../docs/project/STAGE_CLOSEOUT.md#原件位置变了还能找对吗)分别记录人工选择、实际读取和后续判断。这里复用了现有工具，没有新增上架条目。
 
 [复用已核对的六格](../../docs/project/REFUND_DESK.md#启动中断后从哪里继续)。准备框架时已运行过六格，可用 `desk --source` 接手。保管人交错一次文件后，换进程接回同一问题。原有两次调用只复算。交对文件后才新增三次工具调用。[核对时间和故障结果](../../docs/project/STAGE_CLOSEOUT.md#调查中断后能否原地接班)。

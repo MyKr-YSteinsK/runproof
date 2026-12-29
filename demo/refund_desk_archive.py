@@ -51,15 +51,7 @@ def stamp(path):
     return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
 
 
-def request(case, saved):
-    waiting = saved["waiting"]
-    owner = waiting["to"]
-    origin, _ = case.pair(case.row(saved["route"]["turn"])["cell"])
-    register = origin.register()
-    book = evidence.Register.load(register, evidence.digest(register), [consult.ROLES[owner]])
-    query = evidence.encode({"schema": evidence.REQUEST, "to": owner,
-                             "sha256": [waiting["expected"]], "writes_authorized": False})
-    return book, query, owner, waiting["reference"]
+request = desk.clues.request
 
 
 @dataclass(frozen=True)
@@ -90,7 +82,7 @@ class Archive:
     def take(self, case, saved):
         """One grant lookup, at most one candidate. Never turn a failed lookup into a new offer."""
         verified = desk.verify(case, saved)
-        need(verified["waiting"], "NO_REQUEST")
+        need(verified["waiting"] and "clues" not in verified, "NO_REQUEST")
         scope = request(case, verified)
         _, _, owner, reference = scope
         log = {"schema": RECEIPT, "case_sha256": case.pin, "record_before": digest(saved),

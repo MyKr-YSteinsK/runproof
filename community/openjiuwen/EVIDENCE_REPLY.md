@@ -37,6 +37,8 @@ python -I -S -B -X utf8 lookup_evidence.py collect --register REGISTER --expect-
 
 导出的文件都叫 `snapshot.json`。若允许向申请人问两次，先问渠道，线上再问时段，门店再问窗口。运行[独立示例](examples/ask_first.py)看八条路径。每条都是全新的合成练习。也可[自己答题，接着核对配置或退款](../../docs/project/CLARIFY.md)。
 
+要把每一次补问接入正在进行的调查，可参考 [RunProof 调查台](../../docs/project/REFUND_DESK.md#不知道文件位置时先问什么)。[保管人一侧](../../integrations/openjiuwen/inquiry/desk_clues.py)用 `ask_evidence.start` 生成候选表，收到最后一答后调用 `resolve` 重算并在唯一定位时取件。提问端独立工作，不保管原件或申请人提示。
+
 ```sh
 python -I -S -B -X utf8 community/openjiuwen/examples/ask_first.py
 ```
@@ -52,6 +54,8 @@ python -I -S -B -X utf8 community/openjiuwen/examples/ask_first.py
 一次最多两问，支持 2 至 16 行、1 至 6 列。列名以小写英文字母开头，后接小写字母、数字或下划线，共 1 至 20 个字符。只给可披露的分类代码，限 1 至 24 个英文字母、数字、短横线或下划线。缺值用 `null`。当前组含缺值的列不能用来排除记录。不要把客户数据、原文、摘要答案或文件路径放入分类。
 
 **连接可信保管人**。在[六个文件](#接到自己的程序)旁放 `pick_evidence.py`、`ask_evidence.py` 和 `clarify.py`。[resolve](ask_evidence.py) 先检查单项申请，将本次会话与原单和说明绑定。由调用方固定授权、文件顺序和索引，验证答复人身份，在多进程或重启之间管理读取次数。示例的单次调用限制不能代替生产环境的权限管理。
+
+**单独试跑含收件核对的八个例子**。除上面的九个 Python 文件，按原有目录层级带上 `examples/ask_first.py`、`examples/one_read.py` 和 `packages/runproof-evidence-desk-1.0.0.zip`。从这个独立目录运行 `python -I -S -B -X utf8 examples/ask_first.py`。预期三次匹配、四次不取、一份错件被扣下。若启动时提示 `ValueError: FILE`，先检查插件包是否放在 `packages` 中并核实来源，勿解压替换包内文件。只用提问端时无需这个插件。
 
 ```python
 scope = book, request_bytes, owner, reference

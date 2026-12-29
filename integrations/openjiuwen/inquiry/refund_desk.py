@@ -6,10 +6,11 @@ from uuid import uuid4
 
 from community.openjiuwen import evidence
 from .. import answer_trial
-from . import desk_agent, refund_consult as consult, refund_sheet as sheet
+from . import desk_agent, desk_clues as clues, refund_consult as consult, refund_sheet as sheet
 from .sources import canonical, digest, fields, need
 
 VERSION = "runproof-refund-desk/v1"
+VERSIONS = (VERSION, clues.VERSION)
 STARTS = ("ticket", "events", "none", "both", "other")
 LIMIT = 64 * 1024
 CONTROLS = ("receipts-first", "example-empty-retry")
@@ -157,16 +158,74 @@ def begin(case, turn, start, channel=None):
     return replay(case, route, channel=channel)
 
 
+def with_clues(doc, entries):
+    """Keep v1 unchanged for direct deliveries, including the original session and agent prompts."""
+    base = {k: v for k, v in doc.items() if k != "clues"}
+    saved = {**base, "schema": clues.VERSION, "clues": entries} if entries else {**base, "schema": VERSION}
+    need(len(canonical(saved)) <= LIMIT, "DESK_SIZE")
+    return saved
+
+
+def recorded_calls(doc):
+    return sum(map(len, doc["dispatches"])) + sum(
+        len(calls) for q in doc.get("clues", []) for calls in q["dispatches"])
+
+
 def deliver(case, prior, item, channel=None, *, supplied=None):
-    need(prior["case_sha256"] == case.pin and prior["waiting"], "DESK_CLOSED")
+    need(prior["case_sha256"] == case.pin and prior["waiting"] and not clues.pending(prior), "DESK_CLOSED")
     route = prior["route"]
     answer = {"to": prior["waiting"]["to"], "item": item}
     updated = {**route, "answers": [*route["answers"], answer], "engines": [*route["engines"], engine(channel)]}
-    return replay(case, updated, channel=channel, previous=prior, supplied=supplied)
+    current = replay(case, updated, channel=channel, previous=prior, supplied=supplied)
+    return with_clues(current, prior.get("clues", []))
+
+
+def clarify(case, prior, channel=None, *, answer=None, reuse=False):
+    """Start a conversation, append one bound applicant answer, or explicitly reuse verified values."""
+    need(prior["case_sha256"] == case.pin and prior["waiting"], "DESK_CLOSED")
+    entries = prior.get("clues", [])
+    active = clues.pending(prior)
+    answers, engines = [], []
+    if active:
+        need(not reuse and answer and active["selection"] is None, "CLUE_CLOSED")
+        entries = entries[:-1]
+        answers = [*active["public"]["answers"], answer]
+        engines = active["engines"]
+    else:
+        need(answer is None, "NOT_ASKED")
+    before = with_clues(prior, entries)
+    entry, raw = clues.exchange(case, before, answers, [*engines, engine(channel)], reuse, channel)
+    updated = before if raw is None else deliver(case, before, before["route"]["turn"], channel, supplied=raw)
+    return with_clues(updated, [*entries, entry])
+
+
+def check_clues(case, doc, entries):
+    """Rebuild the exact record before each exchange. A match must explain the next delivery."""
+    need(type(entries) is list and 1 <= len(entries) <= len(consult.ROLES), "CLUE_COUNT")
+    route = doc["route"]
+    count = len(route["answers"])
+    checked = []
+    for item in entries:
+        at = item["after"]
+        need(type(at) is int and 0 <= at <= count and (not checked or at > checked[-1]["after"]), "CLUE_ORDER")
+        prefix = {**route, "answers": route["answers"][:at], "engines": route["engines"][:at+1]}
+        before = with_clues(doc if at == count else replay(case, prefix), checked)
+        answers = [] if item["reuse"] else item["public"]["answers"]
+        entry, raw = clues.exchange(case, before, answers, item["engines"], item["reuse"])
+        need(canonical(item) == canonical(entry), "CLUE_MISMATCH")
+        if raw is None:
+            need(at == count, "UNMATCHED_CLUE")
+        else:
+            need(at < count and route["answers"][at] == {"to": entry["to"], "item": route["turn"]}
+                 and doc["deliveries"][at]["contact"]["match"], "CLUE_DELIVERY")
+        checked.append(entry)
+    return with_clues(doc, checked)
 
 
 def verify(case, saved):
-    need(type(saved) is dict and saved["schema"] == VERSION and saved["case_sha256"] == case.pin, "DESK_CASE")
+    need(type(saved) is dict and saved["schema"] in VERSIONS and saved["case_sha256"] == case.pin, "DESK_CASE")
     expected = replay(case, saved["route"])
+    if saved["schema"] == clues.VERSION:
+        expected = check_clues(case, expected, saved["clues"])
     need(canonical(expected) == canonical(saved), "DESK_MISMATCH")
     return expected

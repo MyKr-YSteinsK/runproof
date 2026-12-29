@@ -6,7 +6,7 @@
 <title>RunProof · 退款调查 / Refund desk</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/desk.css">
-<script src="/desk.js" defer></script>
+<script type="module" src="/desk.js"></script>
 </head>
 <body>
 <header><div class="wrap top">
@@ -47,13 +47,16 @@
         </section>
       </aside>
       <article tabindex="-1" id="focus">
-        <div id="stage"></div>
+        <div id="stage" aria-live="polite"></div>
+        <div id="clueBox" hidden></div>
         <div id="handover">
+          <div id="clueRoute" hidden></div>
           <div class="bar"><h3 id="holder"></h3><span id="askCount" class="small"></span></div>
           <div class="cards" id="choices"></div>
           <div class="negative"><button id="unavailable"></button><button id="declined"></button></div>
           <div class="small" id="tip"></div>
         </div>
+        <section id="clueLog" hidden></section>
         <section id="claimPanel" aria-labelledby="claimHeading">
           <fieldset>
             <legend id="claimHeading"></legend>

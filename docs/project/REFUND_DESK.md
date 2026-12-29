@@ -21,6 +21,18 @@ python -E -S -B -X utf8 -m demo.refund_walk desk --new
 
 用 Tab 移动、Enter 确认。结束前可下载当前记录，点「结束」或在终端按 Ctrl+C 关闭。服务只监听 `127.0.0.1` 的临时端口，限 45 分钟、100 轮和 1,200 次连接。浏览器只能选本次原案已登记的文件。练习自己选下一步时，改用[离线练习](REFUND_WALK.md)。
 
+## 不知道文件位置时先问什么
+
+**位置号和退款编号可能不同。** 在没有位置登记、只有几份同名导出时试下面的步骤。已接入归档就[按登记取件](#按登记补齐原件)。登记失败后先找保管人核实，不要切换方式再试一次。
+
+1. 上面三笔的练习里，选「换一笔或换材料」，第 2 笔，「两份都缺」。点「按办理线索找」。你扮演申请人，按提示答「线上」「下午」。发起人从位置 3 取到原工单。此时仍缺事件文件，尚未查账。
+2. 维护者手里的文件顺序不同。点「沿用这次答复」。维护者重新定位，从位置 1 取事件文件。两份都与第 2 笔登记的指纹相符后，Agent 才查账。展开「线索与取件」下的详情，逐一对比位置、已问次数和两次核验的指纹。
+3. 另开一轮，试试「记不清」两次，或「不愿回答」。线索不足时一份都不取。若把「下午」记成「上午」，会取到另一笔。指纹不符，文件留在保管人手中，本轮取件结束。保存完整交接，请负责人核实原件来源。**申请人答不出来，不代表保管人拒绝交件。**
+
+在 [openJiuwen 六格](#用-openjiuwen-现场调查)的第 5 笔，缺事件文件。展开「为什么问办理渠道？」。三份门店记录都在上午，问窗口才有用。三份线上记录的窗口相同，问时段才有用。选「门店」，还剩三个位置。可以现在[下载完整交接](#把现场交给另一个人)，用同版程序复算后接手，从第二问继续。答「B 窗口」，位置 2 的原件对应第 5 笔。切勿把位置 2 当成手动交件的第 2 笔。
+
+**只取一份的范围。** 每位保管人每次按线索最多问两句，只在能唯一定位时取一份核对。开始和复算时会读取整组合成原案。练习里的办理信息是预设标签，提问端只看候选表和已给的答复。只有第一份核验通过且使用的回答都有具体值，才会提供沿用选项。仍可「重新问」。接手保存了线索的调查时不加 `--archive` 或 `--sample-archive`。单独重开练习、打开另一份副本都无法证明其他人未取过件。[对照结果和限制](STAGE_CLOSEOUT.md#两问能找对哪份原件)
+
 ## 能告诉顾客钱到了吗
 
 第 1 笔选「两份都在」。依次点「有回执？」「入账了？」「已到账？」。展开「逐步看依据，下载核对单」。**第 2 步**查到一张匹配的退款回执。**第 3 步**核验方结合交易状态、金额和回执确认退款账增加 25 元。顾客是否收到钱，仍须支付方按原请求查收款记录。换成「未到账？」也缺证据。
@@ -172,6 +184,8 @@ if ($setup.verified -ne 'OPENJIUWEN_FOLDER_CHECKED') { throw '先核对已保存
 
 ## 核对全部交件路径
 
+这里枚举直接交件、错件、找不到和拒交。按线索取件的提问、拒答、换人和错答另见[提问对照](STAGE_CLOSEOUT.md#两问能找对哪份原件)。
+
 用已核过的原案目录和指纹替换 `CASE CASE_PIN`。下面的检查枚举五种开局。只缺一种文件时，保管人可以交任一笔、拒绝或找不到。交错后最多再问一次。两份都缺时先问发起人，拿到正确工单才问维护者。
 
 ```sh
@@ -185,6 +199,10 @@ python -E -S -B -X utf8 -m ci.refund_desk_study --case CASE CASE_PIN
 Received several full handoffs? [Compare the replies](REFUND_REVIEW.md#english) and choose the investigation still waiting for a file before reopening.
 
 Run `python -E -S -B -X utf8 -m demo.refund_walk desk --new --en` once from trusted source with CPython 3.11 or 3.12 and SQLite. Keep the case folder and digest. Open the full private localhost URL. Supply file 1, then file 2 for request 2. Both originals now match. The refund rolled back, but a human still needs to trace the stray file. The faulty retry proposal was blocked. Recheck with file 2 alone, then refuse delivery. Switch to request 3 with both files to see why a missing state still requires a hold.
+
+**No location index?** Start request 2 with **Neither** in the three-request exercise. Choose **Find by clues**, then **Online** and **Afternoon**. The initiator finds the ticket in slot 3. The operator stores files in a different order. Choose **Use verified answers**. The event file comes from slot 1. Both receipts must match request 2 before any ledger check. In another round, try **Morning**. A mismatch stops pickup. Choosing **Not sure** twice opens no file. Neither outcome tells you whether the refund succeeded.
+
+For request 5 in the six-request SDK run, choose **In store**. You can pass on the full handoff now. After checking it, reopen without archive options. The new operator should see the counter question. **Counter B** leads to slot 2, which holds the file for request 5. The agent gets the synthetic table and the applicant's replies. The holder checks at most one candidate per clue request. Rebuilding the synthetic case itself reads all originals.
 
 **Prepare a handoff before anyone opens a browser.** With no earlier run, use `python -E -S -B -X utf8 -m demo.refund_walk desk-prepare --new --out .local/first-shift --en` once. For an existing comparison use `--source ORIGINAL PIN` in place of `--new`. For a checked case use `--case CASE CASE_PIN`. If anyone has already supplied a file, use the latest saved record instead. The preparation command reserves a new folder and exits without opening a port.
 

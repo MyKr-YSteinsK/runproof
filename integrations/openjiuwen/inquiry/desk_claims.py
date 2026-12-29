@@ -1,5 +1,6 @@
 """What can a verified refund desk record support? No file access, lookup or authority."""
 
+from . import desk_clues
 from .sources import digest, need
 
 CLAIMS = ("posted", "rolled_back", "receipt", "settled", "not_settled", "retry")
@@ -16,6 +17,8 @@ def trace(doc):
         if action.startswith("ask_"):
             contact = deliveries.get(i)
             outcome = contact["answer"] if contact else "waiting"
+            if not contact and (entry := desk_clues.pending(doc)):
+                outcome = "pickup_stopped" if entry["selection"] else "applicant"
             if outcome == "file":
                 outcome = "match" if contact["match"] else "mismatch"
             event["outcome"] = outcome
@@ -61,7 +64,9 @@ def evidence(doc):
     """Input is a host-generated record or the result of refund_desk.verify, never a received summary."""
     events = list(trace(doc))
     result = doc["result"]
-    if doc["waiting"]:
+    if desk_clues.pending(doc):
+        reason = events[-1]["outcome"]
+    elif doc["waiting"]:
         reason = "ask_" + doc["waiting"]["to"]
     elif doc["missing"]:
         reason = doc["deliveries"][-1]["contact"]["answer"]

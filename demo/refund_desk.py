@@ -75,7 +75,8 @@ def describe(doc):
     return {"finished": bool(result), "turn": doc["route"]["turn"], "result": result,
             "steps": [s["reply"]["action"] for s in doc["steps"]], "observed": doc["observed"],
             "review": result is None or result["review"],
-            "recorded_sdk_calls": sum(map(len, doc["dispatches"])), "controls": doc["controls"],
+            "recorded_sdk_calls": desk.recorded_calls(doc), "controls": doc["controls"],
+            **({"clues": desk.clues.summary(doc)} if doc.get("clues") else {}),
             "new_refund_attempts": 0, "provider_requests": 0, "writes_authorized": False}
 
 
@@ -87,6 +88,7 @@ class Board:
         self.rounds, self.stopped = 0, False
         self.path = self.doc = self.pin = None
         self.replayed_steps = self.replayed_calls = 0
+        self.resumed_pin = None
         self.pair, self.checkpoints = pair, checkpoints or recovery.Checkpoints(args)
 
     def publish(self, doc, new=False, *, resumed=False):
@@ -95,11 +97,15 @@ class Board:
             self.rounds += 1
             self.collections.clear()
             self.replayed_steps = len(doc["steps"]) if resumed else 0
-            self.replayed_calls = sum(map(len, doc["dispatches"])) if resumed else 0
-        file = self.folder / f"round-{self.rounds:03d}-{len(doc['deliveries'])}.json"
+            self.replayed_calls = desk.recorded_calls(doc) if resumed else 0
         raw = canonical(doc)
         files.directory(self.folder)
         pin = sha256(raw).hexdigest()
+        if new:
+            self.resumed_pin = pin if resumed else None
+        # Multiple applicant answers may precede a single file. Preserve each distinct position.
+        suffix = "-clue-" + pin[:16] if doc.get("clues") else ""
+        file = self.folder / f"round-{self.rounds:03d}-{len(doc['deliveries'])}{suffix}.json"
         self.checkpoints.pending = recovery.commands(self.pair, (file, pin))["verify"]
         io.write_new(file, raw)
         need(files.read(file, desk.LIMIT) == raw, "RECORD_CHANGED")
@@ -114,7 +120,15 @@ class Board:
 
     def snapshot(self):
         route = self.doc["route"]
-        return {"record": canonical(self.doc).decode(), "pin": self.pin, "round": self.rounds,
+        cue = {}
+        active = desk.clues.pending(self.doc)
+        if active and active["selection"] is None:
+            cue["applicant"] = desk.clues.applicant(self.case, self.doc)
+        if desk.clues.memory(self.doc):
+            cue["can_reuse"] = True
+        if self.doc.get("clues"):
+            cue["resumed_unchanged"] = self.resumed_pin == self.pin
+        return {"record": canonical(self.doc).decode(), "pin": self.pin, "round": self.rounds, **cue,
                 "limit": MAX_ROUNDS, "attempts": self.attempts, "en": self.args.en,
                 "notes": notes.choices(self.doc),
                 "engine": desk.engine(self.agent), "commands": self.commands(),
@@ -180,7 +194,7 @@ class Board:
             self.check()
             return self.snapshot()
         op = data.get("op")
-        accept(op in ("begin", "deliver", "stop", "handoff", "collect"))
+        accept(op in ("begin", "deliver", "stop", "handoff", "collect", "clues", "answer", "reuse"))
         accept(data.get("expect") == self.action_pin(), "STALE_RECORD")
         if op == "collect":
             accept(set(data) == {"op", "expect"} and self.archive is not None)
@@ -204,8 +218,29 @@ class Board:
             accept(self.rounds < MAX_ROUNDS, "ROUND_LIMIT")
             self.check()
             return self.publish(desk.begin(self.case, turn, data["start"], self.agent), new=True)
-        accept(set(data) == {"op", "item", "expect"})
         accept(self.doc["waiting"] is not None, "DECIDED")
+        active = desk.clues.pending(self.doc)
+        if op in ("clues", "answer", "reuse"):
+            accept(not self.archive, "REGISTERED_ONLY")
+            answer = None
+            if op == "answer":
+                accept(set(data) == {"op", "expect", "question_sha256", "kind", "value"})
+                accept(active and active["selection"] is None, "NOT_ASKED")
+                step = active["steps"][-1]
+                accept(data["question_sha256"] == step["question_sha256"], "STALE_CLUE")
+                try:
+                    answer = desk.clues.reply(active["public"], step, data["kind"], data["value"])
+                except ValueError as err:
+                    raise server.Rejected("BAD_ANSWER") from err
+            else:
+                accept(set(data) == {"op", "expect"} and not active, "CLUE_CLOSED")
+                accept(op != "reuse" or desk.clues.memory(self.doc), "NO_CLUE_MEMORY")
+            self.check()
+            updated = desk.clarify(self.case, self.doc, self.agent, answer=answer, reuse=op == "reuse")
+            self.check()
+            return self.publish(updated)
+        accept(not active, "CLUE_CLOSED")
+        accept(set(data) == {"op", "item", "expect"})
         item = data["item"]
         accept(item in consult.NO_FILE or
                (self.archive is None and type(item) is int and 1 <= item <= len(self.case.rows)))
@@ -421,6 +456,7 @@ def execute(args, progress, checkpoints):
     if resume:
         case, guard, replayed, checked_record = recheck(pair, resume, progress, args.handoff)
         checkpoints.case(pair, checked_record, (Path(resume[0]).absolute(), resume[1]))
+        need(not ((deposit or args.sample_archive) and replayed.get("clues")), "CLUE_ARCHIVE")
     else:
         case, turn, guard = open_case(pair, progress)
         checkpoints.case(pair, guard)

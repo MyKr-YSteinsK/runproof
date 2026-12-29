@@ -51,6 +51,29 @@ article:focus{outline:none}
 #stage h2{font-size:clamp(1.35rem,2vw,1.72rem);letter-spacing:-.02em;margin-top:.5rem}
 #stage strong{color:var(--green)}
 #handover,#comparison{border-top:1px solid var(--line);margin-top:1.2rem;padding-top:1.16rem}
+#clueRoute,.cue{background:var(--mint);border-radius:.75rem;margin:.3rem 0 1rem;padding:.85rem 1rem}
+#clueRoute{display:flex;align-items:center;justify-content:space-between;gap:.6rem;flex-wrap:wrap}
+#clueRoute>div:first-child{flex:1 1 14rem}
+#clueRoute .actions{gap:.4rem}
+.cue{margin-top:1rem}
+.cue strong{display:block;margin:.18rem 0;font-size:1.14rem}
+#clueBox .actions{margin:.7rem 0;gap:.45rem}
+#clueBox .clueValues button{flex:auto;background:var(--green);color:var(--back);border-color:var(--green)}
+#clueBox .clueValues button:hover{box-shadow:0 0 0 2px var(--back),0 0 0 4px var(--green)}
+#clueBox .actions:not(.clueValues) button{font-size:.93rem;padding-inline:.72rem}
+#clueBox details,#clueLog{border-top:1px solid var(--line);margin-top:1.1rem;padding-top:.8rem}
+.clueReceipt{border-inline-start:3px solid var(--line);margin-top:.75rem;padding:.2rem .9rem}
+.clueReceipt details{margin-top:.25rem;font-size:.93rem}
+.clueReceipt code{display:block;user-select:all}
+.clueReceipt .match{color:var(--green)}
+.clueReceipt .warning{color:var(--red)}
+.clueShelf{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr));gap:.45rem;margin:.75rem 0;font-size:.875rem}
+.clueShelf>div{display:grid;align-content:start;padding:.6rem;border-radius:.6rem;border:1px solid var(--line);background:var(--bg)}
+.clueShelf .possible{background:var(--mint)}
+.clueShelf .selected{border:2px solid var(--green);color:var(--green);background:var(--mint)}
+.clueShelf .wrong{border-color:var(--red);color:var(--red);background:var(--rose)}
+.clueShelf .excluded{color:var(--muted);border-style:dashed}
+.clueShelf .excluded span{text-decoration:line-through}
 .cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.6rem;margin:.85rem 0}
 .cards button{display:flex;flex-direction:column;gap:.38rem;text-align:left;position:relative;padding:.95rem;background:var(--bg);line-height:1.35}
 .cards button::before{content:"";width:.92rem;height:1.15rem;background:linear-gradient(var(--green),var(--green)) 45% 43%/.5rem 1px no-repeat,linear-gradient(var(--green),var(--green)) 45% 67%/.5rem 1px no-repeat;border:1.6px solid var(--green);border-radius:.14rem;margin-bottom:.12rem}

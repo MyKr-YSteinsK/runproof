@@ -28,6 +28,8 @@ EVENTS = {
     "declined": ("保管人拒绝提供", "The holder declined"),
     "unavailable": ("保管人找不到原件", "The holder could not find the original"),
     "waiting": ("等待答复", "Waiting for a reply"),
+    "applicant": ("正在向申请人核实线索", "Asking the applicant for a clue"),
+    "pickup_stopped": ("未交件，取件已停止", "Pickup stopped without a delivery"),
     "committed": ("交易已提交", "Committed"),
     "state_unavailable": ("查不到交易状态", "Transaction state unavailable"),
     "receipts_unavailable": ("查不到回执列表", "Receipt list unavailable"),
@@ -36,6 +38,8 @@ EVENTS = {
     "hold": ("保留未决，转人工", "Unresolved. Escalate to a person"),
 }
 NEXT = {
+    "applicant": ("接着回答当前问题，不要重交文件。", "Continue the pending question. Do not send another file."),
+    "pickup_stopped": ("请负责人核准原件和登记。勿重试取件。", "Check the files and register manually. Do not retry pickup."),
     "ask_operator": ("等维护者提供本单的事件文件。", "Wait for the operator’s event file for this request."),
     "ask_initiator": ("等发起人提供本单的原工单。", "Wait for the initiator’s original ticket for this request."),
     "declined": ("停止催交，交给负责人处理。", "Stop asking. Escalate the refusal."),

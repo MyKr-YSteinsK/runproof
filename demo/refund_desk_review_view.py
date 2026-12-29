@@ -10,7 +10,7 @@ def selected(report, slot, entry):
     row = report["paths"][report["entries"][slot - 1]["path"]]
     commands = recovery.handoff(entry)
     later = slots(report, row["continued_in"])
-    if not row["waiting"] or later:
+    if not row["waiting"] or later or review.stopped(row):
         del commands["resume"]
     return {"slot": slot, "answered_in": later, **commands}
 
@@ -36,6 +36,10 @@ def result(row, say, legacy=False):
     if row["waiting"]:
         if row["continued_in"]:
             return say("有后续记录", "Continued elsewhere")
+        if review.stopped(row):
+            return say("取件已停", "Pickup stopped")
+        if row.get("clues") and row["clues"][-1]["field"]:
+            return say("等申请人答复", "Waiting for the applicant")
         return say("待补原件", "Waiting for a file")
     return {"confirmed": say("已入账", "Credited" if legacy else "Posted to ledger"),
             "rolled_back": say("已回滚", "Rolled back"),
@@ -65,7 +69,13 @@ def advice(row, say, legacy=False):
         return say("此份停在问题发出时。先看同一问已有的答复，避免重复索取。",
                    "This stops at a question. Check the longer records before asking again.")
     parts = []
-    if row["waiting"]:
+    if review.stopped(row):
+        parts.append(say("没有交件，尚未查账。请负责人核对存档，不要催交。",
+                         "No delivery for this request. No ledger check. Escalate the archive check."))
+    elif row.get("clues") and row["clues"][-1]["field"]:
+        field = recovery.clue_label(row["clues"][-1]["field"], say)
+        parts.append(say(f"接着核实申请人的{field}。尚未查账。", f"Ask about {field}. No ledger check yet."))
+    elif row["waiting"]:
         what = holder(row["waiting"], say)
         parts.append(say(f"核准后只补{what}。尚未查账。", f"After confirmation, obtain only {what}. No ledger check yet."))
     elif row["missing"]:
@@ -94,8 +104,13 @@ def advice(row, say, legacy=False):
 def choices(report, difference, say):
     for keys in sorted(difference["alternatives"], key=lambda ks: slots(report, ks)[0]):
         row = report["paths"][keys[0]]
-        event = next(a for a in row["answers"] if a["question"] == difference["question"])
-        yield slots(report, keys), answer(event, say)
+        if "field" in difference:
+            event = next(a for a in review.applicant_answers(row) if a["question"] == difference["question"])
+            label = recovery.clue_label(event["field"], say) + " · " + recovery.clue_label(event["item"], say)
+        else:
+            event = next(a for a in row["answers"] if a["question"] == difference["question"])
+            label = answer(event, say)
+        yield slots(report, keys), label
 
 
 def statements(checks, say):
@@ -137,6 +152,8 @@ def show(data, en):
     for k, row in groups(report):
         tag = numbers(slots(report, [k]))
         print(tag, say("退款", "Refund"), row["turn"], row["request"], result(row, say), advice(row, say))
+        for clue in row.get("clues", []):
+            print("  ", recovery.clue_text(clue, say))
         if row["continued_in"]:
             print("  →", numbers(slots(report, row["continued_in"])))
     for e in report["entries"]:
@@ -254,24 +271,30 @@ def page(report, en, css):
         for e in items:
             n = e["slot"]
             engine = " → ".join(e["engines"])
+            for engines in e.get("clue_engines", []):
+                engine += say(" / 线索 ", " / Clues ") + " → ".join(engines)
             files.append(f"""<h4>#{n:02} · handoff-{n:02}.json</h4>
 <p>{say("在已核对的整组命令末尾加", "Append to the checked folder command")} <code>--select {n}</code></p>
 <dl>{code(say("交接文件", "Handoff"), e["handoff_sha256"])}{code(say("调查进度", "Record"), e["record_sha256"])}
 {code(say("各轮执行方式", "Recorded engines"), engine)}
 {code(say("记录中的 SDK 调用数", "Recorded SDK calls"), e["recorded_sdk_calls"])}</dl>""")
         history = []
+        for entry in row.get("clues", []):
+            history.append("<p>" + escape(recovery.clue_text(entry, say)) + "</p>")
         for a in row["answers"]:
             title = f'{a["step"]} · {holder(a, say)}'
             received = code(say("实际文件", "Received file"), a["file"]) if a["file"] else ""
             history.append(f'<h4>{title}</h4><p>{escape(answer(a, say))}</p><dl>{event(a)}{received}</dl>')
         if row["waiting"]:
             q = row["waiting"]
-            history.append(f'<h4>{q["step"]} · {holder(q, say)} · {say("待答", "Pending")}</h4><dl>{event(q)}</dl>')
+            pending = say("未交件", "Not delivered") if review.stopped(row) else say("待答", "Pending")
+            history.append(f'<h4>{q["step"]} · {holder(q, say)} · {pending}</h4><dl>{event(q)}</dl>')
         if row["retry_blocked_in_control"]:
             history.append(f'<p>{say("对照程序的重发提议被拦下。", "Retry proposal blocked in the control.")}</p>')
         more = ""
         if row["continued_in"]:
-            more = say("已答复的位置", "Continued in") + tags(slots(report, row["continued_in"]))
+            has_clues = any(report["paths"][p].get("clues") for p in row["continued_in"])
+            more = say("后续进度" if has_clues else "已答复的位置", "Continued in") + tags(slots(report, row["continued_in"]))
         if row["reused_nonce"]:
             more += f"""<p class="warn">{say("不同情境用了同一个调查编号。请核实来源，分别处理。",
                                          "Opening identifier reused across contexts. Keep the cases separate.")}</p>"""

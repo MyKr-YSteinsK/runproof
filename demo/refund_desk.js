@@ -1,4 +1,4 @@
-"use strict";
+import { showClues } from "./clues.js";
 const el = id => document.getElementById(id);
 const main = document.querySelector("main");
 const key = location.hash.slice(1);
@@ -232,15 +232,18 @@ function trail() {
   const l = labels(), seen = latest().observations;
   const actions = clear("actions");
   const prior = saved.replayed;
-  const calls = doc.dispatches.flat().length - prior.calls;
+  const clueCalls = (doc.clues || []).reduce((sum, q) => sum + q.dispatches.flat().length, 0);
+  const calls = doc.dispatches.flat().length + clueCalls - prior.calls;
   text("trail", t("调查经过", "Investigation trail"));
   text("engine", t("累计查账 ", "Total ledger reads ") + doc.observed.reads.length +
     t(" 次 · 实际重发 0 次", " · No retries"));
   const history = prior.steps ? t("接手时复算了前 " + prior.steps + " 步，其中记有 " + prior.calls + " 次工具调用。",
     "Rechecked " + prior.steps + " saved step" + (prior.steps === 1 ? "" : "s") + " with " + prior.calls +
     " recorded tool call" + (prior.calls === 1 ? ". " : "s. ")) : "";
-  text("activity", history + t("本轮新执行 " + (doc.steps.length - prior.steps) + " 步，openJiuwen 新调用工具 " + calls + " 次。",
-    "New steps this round · " + (doc.steps.length - prior.steps) + ". New openJiuwen tool calls · " + calls + "."));
+  const lead = doc.clues ? t("本轮新增调查步骤 ", "New investigation steps · ") : t("本轮新执行 ", "New steps this round · ");
+  const units = doc.clues ? t("，含线索工具在内，", ". Including clue tools, ") : t(" 步，", ". ");
+  text("activity", history + lead + (doc.steps.length - prior.steps) + units +
+    t("openJiuwen 新调用工具 " + calls + " 次。", "New openJiuwen tool calls · " + calls + "."));
   let offset = 0;
   doc.steps.forEach((step, i) => {
     const line = add(actions, "li");
@@ -251,8 +254,11 @@ function trail() {
     const isAsk = a.startsWith("ask_");
     const action = l[a];
     let note;
-    if (isAsk && !delivery) note = t("等你回应", "Waiting");
-    else if (delivery) {
+    if (isAsk && !delivery) {
+      const last = doc.clues?.at(-1);
+      note = last?.after !== doc.deliveries.length ? t("等你回应", "Waiting") :
+        last.selection ? t("取件已停止", "Pickup stopped") : t("正向申请人核实", "Asking the applicant");
+    } else if (delivery) {
       const id = doc.route.answers[offset].item;
       note = delivery.file ? request(id) + " · " + (delivery.answer === "copy" ? t("重复", "Duplicate") :
         delivery.match ? t("原件相符", "Matched") : t("不符，已排除", "Mismatch")) : l[delivery.answer];
@@ -293,8 +299,12 @@ function trail() {
   add(commands, "pre", saved.commands.verify);
   add(commands, "p", t("核对下载件时，先把它复制到接收端源码下的 .local 目录，只替换上面命令里的记录路径。用原先单独保留的指纹。",
     "To check a download, copy it under .local in the receiving checkout. Replace the record path and keep the original digest."));
-  add(commands, "p", t("接着查同一笔。默认用本机规则，不重建业务。", "Reopen this request with the local policy. No new transactions."));
-  add(commands, "pre", saved.commands.resume);
+  if (pickupClosed()) {
+    add(commands, "p", t("本轮取件已结束。请人工复核，不再提交同一请求。", "Pickup is closed. Escalate without repeating the request."));
+  } else {
+    add(commands, "p", t("接着查同一笔。默认用本机规则，不重建业务。", "Reopen this request with the local policy. No new transactions."));
+    add(commands, "pre", saved.commands.resume);
+  }
   if (saved.archive) add(commands, "p", t("接手时默认手工交件。复用可信归档，须另加终端提供的 --archive 目录 指纹。",
     "Reopening defaults to manual delivery. To reuse a trusted deposit add --archive DIR SHA256 from the terminal."));
 }
@@ -449,7 +459,7 @@ function render(reset = false) {
   text("kicker", t("合成原案", "Synthetic case") + "  /  " +
     (count ? t("本轮用 ", "This round · ") : "") + current + t(" · 离线策略", " · Offline policy"));
   text("heading", t("退款超时，还能再退一次吗？", "Refund timed out. Retry?"));
-  const restored = count > 0 && count === doc.steps.length;
+  const restored = saved.resumed_unchanged ?? (count > 0 && count === doc.steps.length);
   el("resumed").hidden = !restored;
   const history = t("接手时已复算 " + count + " 步。", "Rechecked " + count + " saved step" + (count === 1 ? ". " : "s. "));
   const position = doc.waiting ? t("沿用上一次提问，未重复询问。", "Continuing the same request without asking again.") :
@@ -474,8 +484,10 @@ function render(reset = false) {
     badge(stage, t("上次核对的记录", "Last checked record"), "warn");
     add(stage, "h2", t("当时仍在等补件", "Waiting for evidence at that point"));
     add(stage, "p", t("如需续查，先按终端的记录核对进度。", "Check the terminal record before resuming."));
-  } else if (doc.waiting) ask(stage);
-  else result(stage);
+  } else if (doc.waiting) {
+    if (doc.clues?.at(-1)?.after !== doc.deliveries.length) ask(stage);
+  } else result(stage);
+  showClues({doc, saved, stopped}, {t, el, add, clear, send, badge});
   archivePanel();
   claimPanel(reset);
   trail();
@@ -567,6 +579,11 @@ function copyable(parent, tag, value, title) {
   return field;
 }
 
+function pickupClosed() {
+  const status = doc.clues?.at(-1)?.selection?.status;
+  return status === "WRONG_FILE" || status === "SKIPPED";
+}
+
 function handoffPanel() {
   if (exported && exported.record !== saved.pin) exported = null;
   text("transferTitle", t("接手人没有原案？", "No case folder at the other end?"));
@@ -594,7 +611,12 @@ function handoffPanel() {
   }
   add(receipt, "p", t("退出码 2 表示文件核对通过，仍需补件或人工复核。退出码 3 表示核对失败，请停手。确认是这一笔后再接手。",
     "Exit 2 means the files checked out but work remains. Exit 3 means verification failed. Stop there. Confirm the request before reopening."));
-  copyable(receipt, "pre", prefix + "desk --handoff " + pair, t("复制接手命令", "Copy reopen command"));
+  if (pickupClosed()) {
+    add(receipt, "p", t("本次取件已结束，请人工核准。这份文件可以复算，不能继续提交答复。",
+      "This pickup is closed. Escalate for review. You can verify this handoff, but no further answers are accepted."));
+  } else {
+    copyable(receipt, "pre", prefix + "desk --handoff " + pair, t("复制接手命令", "Copy reopen command"));
+  }
 }
 
 async function send(command) {

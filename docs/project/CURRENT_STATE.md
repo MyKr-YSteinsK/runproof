@@ -1,10 +1,10 @@
 # RunProof 当前状态
 
-[第一次运行](REFUND_DESK.md) · [续查或复算](REFUND_DESK.md#把现场交给另一个人) · [查原案](REFUND_CASE.md) · [查配置](CONFIG_SAVE_CASE.md) · [阶段报告](STAGE_CLOSEOUT.md) · [RPF-651 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/540) · [下一阶段](UPGRADE_ROADMAP.md#接下来优先解决什么)
+[第一次运行](REFUND_DESK.md) · [续查或复算](REFUND_DESK.md#把现场交给另一个人) · [查原案](REFUND_CASE.md) · [查配置](CONFIG_SAVE_CASE.md) · [阶段报告](STAGE_CLOSEOUT.md) · [RPF-652 rev-1](https://github.com/MyKr-YSteinsK/runproof/issues/541) · [下一阶段](UPGRADE_ROADMAP.md#接下来优先解决什么)
 
 **你来交件，Agent 决定下一步。** 在可信源码根目录运行 `python -E -S -B -X utf8 -m demo.refund_walk desk --new`。调查第 2 笔时先给第 1 笔，再给第 2 笔。交易已回滚，错件仍须追查。拒绝提供则不查账。可[现场改选](REFUND_DESK.md)或[逐条复查所有交件路径](STAGE_CLOSEOUT.md#同一笔换交件)。本机规则与 SDK 调度分开记录。
 
-**想换人后直接交第一份文件？** 用 [`desk-prepare`](REFUND_DESK.md#开始前准备好第一问) 准备到第一问，交出 `opening.json` 和单独的指纹。收件人在普通 Python 复算，核准后用 `desk --handoff`。已有六格用 `--source`。已经交过文件要交最新进度。准备演练中断，先查 [`inspect`](../项目源文件/RUNBOOK.md#准备-openjiuwen)。[用时与误操作检查](STAGE_CLOSEOUT.md#开场前能准备到哪一步)
+**只有同名文件？** 第 2 笔选「两份都缺」。[按办理线索找](REFUND_DESK.md#不知道文件位置时先问什么)，答「线上」「下午」。沿用答复时，两位保管人找的位置仍然不同。任一份对不上就停。可以在两问之间[交给同事续查](REFUND_DESK.md#把现场交给另一个人)，或提前[准备第一问](REFUND_DESK.md#开始前准备好第一问)。
 
 **顾客收到了吗？** 换成第 1 笔、两份都在，依次选「入账了？」和「已到账？」。可核实退款账增加 25 元，到账仍要找支付方。把[双语核对单](REFUND_DESK.md#能告诉顾客钱到了吗)和完整交接交给同事复算。单据相符、说法有据、是否仍要人工处理分别给出。
 
@@ -68,9 +68,9 @@
 
 ## 验收与交付
 
-[首问准备与验收](https://github.com/MyKr-YSteinsK/runproof/issues/540) · [原件与复算](../项目源文件/HANDOFF_INDEX.md#从已保存的第一问接手) · [上轮引用实验与交付](https://github.com/MyKr-YSteinsK/runproof/issues/539#issuecomment-8168813591) · [产品测试 2,235 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52412308161/job/162127124477) · [Canonical 同一提交第二次通过，两类缺口均为 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52412308061/job/162130812315)。第一次因依赖下载限流中止。未发布。
+[两问取件与验收](https://github.com/MyKr-YSteinsK/runproof/issues/541) · [原件和逐项复算](../项目源文件/HANDOFF_INDEX.md#按申请人答复找回原件) · [上一轮准备与配置收件修复](https://github.com/MyKr-YSteinsK/runproof/issues/540#issuecomment-8171228493) · [上一提交产品测试 2,249 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52428687886/job/162182459702) · [Canonical 两类缺口均为 0](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52428687948/job/162182462930)。未发布。
 
-[一次取件](STAGE_CLOSEOUT.md#模型能帮助保管人找对原件吗)先复算 40 次换序选择，再核对 8 次固定文件的请求。新题中模型比关键词多取对 1 份，也多取错 1 份，核验拦下错件。浏览器中英文各下载 248 份，两种语言得到相同的 248 份记录，另一目录逐份复算通过。[六笔退款分别从两种起点补件](STAGE_CLOSEOUT.md#补齐后还要看什么)，12 条路径中 8 条仍需人工复核。[RPF-639 受检提交与结果](https://github.com/MyKr-YSteinsK/runproof/issues/528#issuecomment-8146637770) · [本机原件与日志](../项目源文件/HANDOFF_INDEX.md#一次取件和交接)
+[同一批原件两问能找对几份](STAGE_CLOSEOUT.md#两问能找对哪份原件)取决于标签和申请人答复。六份同名样本，固定两项最多定位四份，按答复选下一问定位六份。三份时两种都能找全。另见[模型取件](STAGE_CLOSEOUT.md#模型能帮助保管人找对原件吗)和[补齐后的人工待办](STAGE_CLOSEOUT.md#补齐后还要看什么)。
 
 [六格固定回复](STAGE_CLOSEOUT.md#从干净源码核对六格退款)每场拦下两次错误配置提议，退款重试为 0。[真实模型的历史提议](INVESTIGATION.md#如何判断-agent-的价值)与离线策略分开统计。[配置保存](SHIFT_HANDOFF.md#查漏单和跨包冲突)与[库存补查](STOCK_SITE_ACCEPTANCE.md)分别有离线对照。详细复查入口见[交接索引](../项目源文件/HANDOFF_INDEX.md)。
 

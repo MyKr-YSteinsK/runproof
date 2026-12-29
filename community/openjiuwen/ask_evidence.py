@@ -10,13 +10,8 @@ else:
 desk = pick_evidence.desk
 
 
-def resolve(scope, notes, catalog, respond, fetch, *, chooser=clarify.decide):
-    """Take an immutable snapshot before asking. Return bytes to the custodian only after a verified match.
-
-    scope = (checked Register, raw request, owner, independent reference)
-    catalog = {session, fields, rows, limit}. Supply a new session for each frozen inventory.
-    The host must keep the order and the index-to-file mapping private and fixed.
-    """
+def start(scope, notes, catalog):
+    """Bind a public table to one verified request without reading a candidate."""
     offered = pick_evidence.offer(*scope, notes)
     desk.need(type(catalog) is dict and set(catalog) == {"session", "fields", "rows", "limit"}
               and type(catalog["rows"]) is list and len(catalog["rows"]) == len(notes), "CATALOG")
@@ -26,6 +21,17 @@ def resolve(scope, notes, catalog, respond, fetch, *, chooser=clarify.decide):
     # Do not reveal a request digest to the worker, or accept a reply from another offer
     # even if the caller reused a nonce for two identical tables.
     public["session"] = desk.digest(desk.encode([clarify.SCHEMA, catalog["session"], offered]))[:32]
+    return offered, public, snapshot
+
+
+def resolve(scope, notes, catalog, respond, fetch, *, chooser=clarify.decide):
+    """Take an immutable snapshot before asking. Return bytes to the custodian only after a verified match.
+
+    scope = (checked Register, raw request, owner, independent reference)
+    catalog = {session, fields, rows, limit}. Supply a new session for each frozen inventory.
+    The host must keep the order and the index-to-file mapping private and fixed.
+    """
+    offered, public, snapshot = start(scope, notes, catalog)
     steps, held = [], []
 
     def unchanged():

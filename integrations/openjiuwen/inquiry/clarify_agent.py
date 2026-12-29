@@ -8,6 +8,12 @@ COMPARE = "rp_evi_compare"
 ASK = "rp_evi_ask"
 
 
+def frame(public, step):
+    asking = step["action"] == "ask"
+    return {"op": "asking" if asking else "finished", "view": digest(public), "step": step,
+            "tools": [COMPARE, ASK] if asking else [COMPARE]}
+
+
 def chooser(channel, calls):
     """Custodian side. Advance the worker by exactly the new answer, never a future answer."""
     if not channel:
@@ -30,23 +36,23 @@ def chooser(channel, calls):
         observed = channel.get()
         fields(observed, "op", "view", "step", "tools")
         complete = expected["action"] != "ask"
-        tools = [COMPARE] if complete else [COMPARE, ASK]
-        need(observed["view"] == previous and observed["op"] == ("finished" if complete else "asking")
-             and observed["tools"] == tools and canonical(observed["step"]) == canonical(expected), "SDK_QUESTION")
-        calls.extend(tools)
+        need(canonical(observed) == canonical(frame(public, expected)), "SDK_QUESTION")
+        calls.extend(observed["tools"])
         return observed["step"]
 
     return choose
 
 
 async def investigate(catalog, emit, receive):
-    """SDK side. A comparison may request a single answer. It cannot open a candidate."""
+    """With no receiver, yield the question after tool completion. Never block on a browser user."""
     from openjiuwen.core.foundation.llm import AssistantMessage, ToolCall
     from openjiuwen.core.foundation.tool import tool
     from openjiuwen.core.single_agent import AgentCard, ReActAgent, ReActAgentConfig
     from runtime.runproof_runtime.effectwitness.timeout_jiuwen import ACK
 
-    need(catalog.get("answers") == [], "ANSWER_BEFORE_QUESTION")
+    single = receive is None
+    if not single:
+        need(catalog.get("answers") == [], "ANSWER_BEFORE_QUESTION")
     history = []
     pending = None
     view = catalog
@@ -67,14 +73,16 @@ async def investigate(catalog, emit, receive):
         need(view_id == digest(view), "STALE_VIEW")
         return record(COMPARE, clarify.decide(view))
 
-    @tool(name=ASK, description="Ask one outstanding question and wait for the holder's bound reply.")
+    @tool(name=ASK, description="Ask the outstanding question about the current public table.")
     def ask(field: str, question_id: str) -> str:
         nonlocal view
         expect(ASK, {"field": field, "question_id": question_id})
         step = clarify.decide(view)
         need(step["action"] == "ask" and step["field"] == field and step["question_sha256"] == question_id,
              "STALE_QUESTION")
-        emit({"op": "asking", "view": digest(view), "step": step, "tools": [COMPARE, ASK]})
+        if single:
+            return record(ASK, {"question_sha256": question_id, "field": field})
+        emit(frame(view, step))
         frame = receive()
         fields(frame, "answer")
         view = {**view, "answers": [*view["answers"], frame["answer"]]}
@@ -90,6 +98,8 @@ async def investigate(catalog, emit, receive):
             need(len(feedback) == len(history), "MISSING_TOOL")
             for i, (msg, (_, raw)) in enumerate(zip(feedback, history), 1):
                 need(msg.tool_call_id == f"read{i}" and msg.content == raw, "SDK_FEEDBACK")
+            if single and history and history[-1][0] == ASK:
+                return AssistantMessage(content=ACK, finish_reason="stop")
             if history and history[-1][0] == COMPARE:
                 step = clarify.decide(view)
                 need(history[-1][1] == canonical(step).decode(), "SDK_DECISION")
@@ -112,6 +122,10 @@ async def investigate(catalog, emit, receive):
         need(agent.ability_manager.add_ability(item.card, item).added, "REGISTRATION")
     result = await agent.invoke({"query": canonical(catalog).decode(), "conversation_id": session})
     step = clarify.decide(view)
-    need(step["action"] != "ask" and result == {"output": ACK, "result_type": "answer"}
-         and history[-1] == (COMPARE, canonical(step).decode()), "SDK_ACK")
-    return {"op": "finished", "view": digest(view), "step": step, "tools": [COMPARE]}
+    answer = frame(view, step)
+    need(result == {"output": ACK, "result_type": "answer"} and pending is None, "SDK_ACK")
+    if single:
+        need([name for name, _ in history] == answer["tools"], "SDK_ACK")
+    else:
+        need(step["action"] != "ask" and history[-1] == (COMPARE, canonical(step).decode()), "SDK_ACK")
+    return answer

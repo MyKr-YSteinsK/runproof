@@ -117,11 +117,12 @@ def main():
                     need(not driver.blocked, "SDK_BOUNDARY")
                     emit(result)
                     continue
-                if command.get("op") == "clarification":
+                if command.get("op") in ("clarification", "clarification_step"):
                     from .clarify_agent import investigate as clarify
                     fields(command, "op", "catalog")
-                    run = clarify(command["catalog"], emit, receive)
-                    result = driver.runner.run(asyncio.wait_for(run, timeout=300))
+                    single = command["op"] == "clarification_step"
+                    run = clarify(command["catalog"], emit, None if single else receive)
+                    result = driver.runner.run(asyncio.wait_for(run, timeout=45 if single else 300))
                     need(not driver.blocked, "SDK_BOUNDARY")
                     emit(result)
                     continue
