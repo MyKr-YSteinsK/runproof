@@ -60,7 +60,7 @@ export async function checkRefundQuestion(t, env) {
   await page("Network.enable");
   await page("Network.setBlockedURLs", { urls: [web.origin + api + "/capability"] });
   await visit(web.origin + route);
-  await until("refund lookup button", () => evaluate("!!document.querySelector('.rq-launch')"));
+  await until("refund lookup button", () => evaluate("!!document.querySelector('.rq-launch:enabled')"));
   await evaluate("document.querySelector('.rq-launch').click(); true");
   await wait("Which refund");
   const note = await evaluate("document.querySelector('.rq-note').value");

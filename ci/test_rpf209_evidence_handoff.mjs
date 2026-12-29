@@ -1355,8 +1355,26 @@ test("recorded inquiry checks the exact request and preserves both decisions aft
   await page("Network.enable");
   // Only the real checkout verifier is needed. Do not contact a business gateway.
   await page("Network.setBlockedURLs", { urls: [web.origin + api + "/capability"] });
+  await page("Page.addScriptToEvaluateOnNewDocument", { source: `{
+    const load = window.fetch;
+    const gate = Promise.withResolvers();
+    window.finishStatus = gate.resolve;
+    window.fetch = async (input, init) => {
+      if (new URL(input.url ?? input, location.href).pathname === ${JSON.stringify(api + "/capability")}) {
+        await gate.promise;
+      }
+      return load(input, init);
+    };
+  }` });
   await visit(web.origin + route);
-  await until("checkout inquiry button", () => evaluate("!!document.querySelector('.iq-launch button')"));
+  const top = () => evaluate("document.querySelector('#ca-config-save > summary').getBoundingClientRect().top");
+  await until("inquiry actions reserved", () => evaluate("document.querySelectorAll('.iq-launch button:disabled').length === 4"));
+  const initial = await top();
+  await evaluate("document.querySelector('.iq-launch button').click(); true");
+  assert.equal(await evaluate("!!document.querySelector('#iq-desk')"), false);
+  await evaluate("finishStatus(); true");
+  await until("checkout inquiry button", () => evaluate("!!document.querySelector('.iq-launch button:enabled')"));
+  assert.ok(Math.abs(await top() - initial) <= 1, "read-only controls must keep the same place");
   await evaluate("document.querySelector('.iq-launch button').click(); true");
   const has = text => until(text, () => evaluate("document.querySelector('#iq-desk')?.innerText.includes("
     + JSON.stringify(text) + ")"));
@@ -1994,7 +2012,13 @@ test("ConfigCenter terminal requests guide file selection and independent replay
   assert.equal(save.exit, 2, save.stderr);
   assert.equal(save.stdout, "REQUEST_SAVED " + hash);
   assert.equal(rawList.toString("utf8"), request.stdout.replaceAll("\r\n", "\n") + "\n");
-  const server = await serveFixture(t, build, changingCapability());
+  const reply = changingCapability();
+  const held = Promise.withResolvers();
+  t.after(() => held.resolve());
+  const server = await serveFixture(t, build, { async get(path) {
+    await held.promise;
+    return reply.get(path);
+  } });
   const tab = await evidenceBrowser(t, executable("RPF209_BROWSER"), scratch, downloads, server);
   const { evaluate, visit, click, page } = tab;
   const wait = label => until(label, () => tab.hasText(label));
@@ -2002,9 +2026,26 @@ test("ConfigCenter terminal requests guide file selection and independent replay
     await evaluate("document.querySelector('[name=" + name + "]').select();true");
     await page("Input.insertText", { text: value });
   };
+  // Aim before the read finishes. Opening the adjacent evidence panel is a user-visible failure.
+  await page("Emulation.setDeviceMetricsOverride", { width: 1366, height: 768, deviceScaleFactor: 1, mobile: false });
   await visit(server.origin + route);
-  await until("config panel", () => evaluate("!!document.querySelector('#ca-config-save')"));
-  await click("#ca-config-save > summary", "Check a ConfigCenter save");
+  await wait("Looking up the session.");
+  const aim = await evaluate(`(() => {
+    const el = document.querySelector("#ca-config-save > summary");
+    el.scrollIntoView({ block: "center" });
+    const { x, y, width, height } = el.getBoundingClientRect();
+    return { label: el.innerText.trim(), x: x + width / 2, y: y + height / 2 };
+  })()`);
+  assert.equal(aim.label, "Check a ConfigCenter save");
+  held.resolve();
+  await wait("One local simulation available. Confirmation required.");
+  assert.equal(await evaluate(`document.elementFromPoint(${aim.x},${aim.y})?.closest("details")?.id`), "ca-config-save");
+  for (const type of ["mousePressed", "mouseReleased"]) {
+    await page("Input.dispatchMouseEvent", { type, x: aim.x, y: aim.y, button: "left", clickCount: 1 });
+  }
+  await until("targeted config panel opened", () => evaluate("document.querySelector('#ca-config-save').open"));
+  assert.equal(await evaluate("document.querySelector('#ca-saved-evidence').open"), false);
+  t.diagnostic("ConfigCenter kept the same pointer target when local status arrived");
   const selectFiles = async (name, files) => {
     const { root: dom } = await page("DOM.getDocument");
     const { nodeId } = await page("DOM.querySelector", { nodeId: dom.nodeId, selector: "[name=" + name + "]" });

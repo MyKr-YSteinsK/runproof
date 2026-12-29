@@ -8,6 +8,8 @@
 
 在本机 `.local/rpf-651/rev-1-20261229/` 下查 `README.md` 和 `menu.json`。源码和测试可以公开复现，以下是这一次保存的具体记录。
 
+[第一次产品检查的失败与修正](../project/STAGE_CLOSEOUT.md#查找会话时能否打开配置收件)分两处保留。上面目录的 `delivery.json` 记载收件测试超时。相邻的 `rev-1-config-20261229/` 下，`control01/session.out` 对照旧页面，`real01/session.out` 核对修正后的同一操作。`english02`、`chinese02` 分别记录工具栏加载时的坐标和按钮状态。修正后的提交与复查见后一个目录的 `delivery.json`。
+
 | 要核实什么 | 入口 |
 | --- | --- |
 | 旧准备命令为什么难恢复 | `.local/maintenance/2026-12-29-sdk-first-use/checked.json` 是改动前对照。本轮 `sdk01/interruptions.json` 对应十个出口，`fault-*` 是模拟回包，`look-*` 是两版解释器的实际复查。 |

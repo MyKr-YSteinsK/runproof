@@ -55,7 +55,7 @@ export async function checkConfigHistory({ t, scratch, python, web, tab, run, ro
   await page("Network.enable");
   await page("Network.setBlockedURLs", { urls: [web.origin + api + "/capability"] });
   await visit(web.origin + route);
-  await until("ticket desk", () => evaluate("!!document.querySelector('.iq-launch button')"));
+  await until("ticket desk", () => evaluate("!!document.querySelector('.iq-launch button:enabled')"));
   assert.ok(await evaluate("document.querySelector('.iq-launch button').innerText.includes('refund or save')"));
   await evaluate("document.querySelector('.iq-launch button').click(); true");
   await has("Other request, excluded");

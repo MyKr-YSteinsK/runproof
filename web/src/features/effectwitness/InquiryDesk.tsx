@@ -54,7 +54,7 @@ function problem(error: unknown, l: Label) {
   return l("核验未通过。请检查材料类型、原始文件和指纹。", "Check the input type, original file and digest.");
 }
 
-export function InquiryDesk({ label: l }: { label: Label }) {
+export function InquiryDesk({ label: l, pending }: { label: Label; pending: boolean }) {
   const [opened, setOpened] = useState(false);
   const [question, setQuestion] = useState(false);
   const questionEntry = useRef<HTMLButtonElement>(null);
@@ -179,18 +179,18 @@ export function InquiryDesk({ label: l }: { label: Label }) {
   }
 
   return <>
-    <div className="iq-launch">
-      <button type="button" ref={entry} onClick={launch} aria-expanded={opened} aria-controls="iq-desk">
+    <div className="iq-launch" aria-busy={pending}>
+      <button type="button" disabled={pending} ref={entry} onClick={launch} aria-expanded={opened} aria-controls="iq-desk">
         {opened ? l("关闭调查", "Close desk") : l("调查退款或配置保存", "Investigate a refund or save")} <span aria-hidden="true">{opened ? "×" : "→"}</span>
       </button>
-      <button type="button" ref={shiftEntry} className="sh-launch" onClick={launchShift} aria-expanded={shift} aria-controls="shift-desk">
+      <button type="button" disabled={pending} ref={shiftEntry} className="sh-launch" onClick={launchShift} aria-expanded={shift} aria-controls="shift-desk">
         {shift ? l("关闭交接", "Close handoff") : l("多笔交接", "Shift handoff")} <span aria-hidden="true">{shift ? "×" : "→"}</span>
       </button>
-      <button type="button" ref={questionEntry} className="sh-launch rq-launch" aria-expanded={question}
+      <button type="button" disabled={pending} ref={questionEntry} className="sh-launch rq-launch" aria-expanded={question}
         aria-controls="rq-desk" onClick={toggleQuestion}>
         {question ? l("关闭查单", "Close lookup") : l("只收到交班话", "Start with a note")} <span aria-hidden="true">{question ? "×" : "→"}</span>
       </button>
-      {!opened && !shift && !question && <button type="button" className="sh-independent" aria-haspopup="dialog"
+      {!opened && !shift && !question && <button type="button" disabled={pending} className="sh-independent" aria-haspopup="dialog"
         onClick={() => setWorksheet(true)}>{l("只填核对表", "Worksheet only")}</button>}
       {!question && <span>{l("openJiuwen × DeepSeek 实测回放 · 可查新文件 · 本机只读", "Recorded openJiuwen × DeepSeek · Check local files · Read-only")}</span>}
     </div>

@@ -1553,7 +1553,8 @@ export function CompetitionAgentPage({ search }: { search: string }) {
         }} />
       </div>
       {typeof __RPF_INQUIRY__ !== "undefined" && __RPF_INQUIRY__ && !submissionPhase && !recovery
-        && !lookingUp && (!session || !explicitLookup) && <InquiryDesk label={l} />}
+        && (!lookingUp || followsPending) && (!session || !explicitLookup)
+        && <InquiryDesk key={lookingUp ? "checking" : "ready"} label={l} pending={lookingUp} />}
       <nav className="ca-paths" aria-label={l("从这里开始", "Start here")}>
         {!submissionPhase && <a href={compareReplies} rel="noreferrer">
           <strong>{l("核对五份回复", "Check five replies")}</strong>
@@ -1614,10 +1615,11 @@ export function CompetitionAgentPage({ search }: { search: string }) {
         {lookupNotice === "HANDOFF_OWNER_MISMATCH" &&
           <p>{l("交接目录标识", "Handoff directory ID")} <code>{handoffOwner}</code></p>}
       </form>
-      <div className="ca-actions">
+      <div className="ca-actions ca-refresh">
         <button type="button" disabled={busy || reading} onClick={refreshReadback}>{l("刷新只读结果", "Refresh read-only results")}</button>
+        <span role="status">{lookingUp ? l("正在查找会话。", "Looking up the session.")
+          : l("下方可核对本机文件。", "Check local files below.")}</span>
       </div>
-      {lookingUp && <p role="status">{l("正在查找会话。", "Looking up the session.")}</p>}
       <ConfigSaveVerification key={`${linkKind}:${linkId ?? ""}:${handoffOwner ?? ""}`} label={l} />
       <SavedEvidenceVerification label={l} />
       {requested && handoffDigest && lookupNotice && lookupNotice !== "INVALID_HANDOFF" && lookupNotice !== "AMBIGUOUS_LOOKUP" &&

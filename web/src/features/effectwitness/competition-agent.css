@@ -12,7 +12,8 @@
 .ca-intro h1 span{display:inline-block}
 .ca-intro h1{font-size:clamp(24px,2.5vw,37px);text-wrap:balance;line-height:1.18;margin:9px 0;letter-spacing:-.025em}
 .ca-intro p{color:#cce0e6;line-height:1.55;margin:0;max-width:42em}
-.ca-guide{max-width:min(100%,20rem);font-size:15px;line-height:1.45;color:#d8e8eb}
+/* Reserve two status lines and the action while the local capability is pending. */
+.ca-guide{width:min(100%,20rem);min-height:calc(3lh + 12px);font-size:15px;line-height:1.45;color:#d8e8eb}
 .ca-guide button{border:0;background:none;color:#9ff1db;padding:6px 0;font:inherit;font-weight:650}
 .ca-guide button:focus-visible{outline-color:#ffc779}
 .ca-guide[data-step=ca-request-recovery-title]{color:#ffd4ab}
@@ -39,6 +40,10 @@
 .ca-panel details{padding:7px 9px;background:#eaf4f5;border-radius:6px;margin-top:6px;min-width:0}
 .ca-panel pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto}
 .ca-actions,.ca-panel nav{display:flex;gap:10px;flex-wrap:wrap;margin:8px 0}
+.ca-refresh{align-items:center}
+.ca-refresh [role=status]{flex:1 1 12rem;color:#48636a;font-size:14px;line-height:1.4}
+:is(#ca-config-save,#ca-saved-evidence)>summary{padding:9px;margin:-7px -9px}
+:is(#ca-config-save,#ca-saved-evidence)[open]>summary{margin-bottom:0}
 .ca-lookup-kind{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
 .ca-lookup-kind select{padding:6px 8px;border:1px solid #648f90;border-radius:6px;background:#fff;color:#122939;font:inherit}
 .ca-session-lookup input{flex:1 1 17rem;max-width:30rem;min-width:0;padding:7px 10px;border:1px solid #648f90;border-radius:6px;background:#fff;color:#122939;font:inherit}
