@@ -1,0 +1,105 @@
+/* Shares the lab's palette, record rail and responsive shell. */
+.reply-page .reply-main { grid-template-columns:minmax(248px,.92fr) minmax(0,2fr); align-items:start }
+.reply-page .reply-main:has(> :only-child) { grid-template-columns:minmax(0,1fr) }
+.reply-work { scroll-margin:12px }
+.reply-work:focus { outline:none }
+.reply-work > .mobile { margin:0 0 16px }
+.reply-page .reply-flag { display:flex; align-items:center; color:var(--danger) }
+.reply-page .reply-flag svg { color:currentColor; width:16px }
+.reply-page .reply-steps { padding:20px 0 0; background:var(--canvas); border-color:var(--line); box-shadow:none }
+.reply-steps > .line { padding:0 20px }
+.reply-steps > .line .mono { color:var(--muted) }
+.reply-path { list-style:none; margin:12px 0; padding:0 10px }
+.reply-path li { position:relative }
+.reply-path li + li { margin-top:6px }
+.reply-path li:not(:last-child)::before { content:""; position:absolute; width:1px; background:var(--line); left:24px; top:42px; bottom:-19px }
+.reply-path button { width:100%; padding:11px 10px; text-align:left; align-items:start; justify-content:start; gap:11px; border-color:transparent; background:none; position:relative }
+.reply-path button:hover { background:var(--surface); border-color:var(--line) }
+.reply-path button[aria-pressed=true] { border-color:var(--accent); background:var(--surface); box-shadow:0 2px 5px #142d8811 }
+.reply-path .ordinal { width:27px; height:27px; border-radius:50%; display:grid; place-items:center; flex:none; color:var(--strong); background:var(--tint); border:1px solid var(--edge,#d3dcfc); font:600 12px var(--mono) }
+.reply-path [aria-pressed=true] .ordinal { background:var(--accent); color:var(--surface); border-color:var(--accent) }
+.reply-path .future .ordinal { background:var(--canvas); border-color:var(--line); color:var(--muted) }
+.reply-path .future strong { color:var(--muted); font-weight:500 }
+.reply-path .step-text { display:grid; gap:4px; line-height:1.5; font-weight:400; padding-top:2px }
+.reply-path .reply-flag { margin-left:auto; align-self:center }
+.reply-foot { border-top:1px solid var(--line); padding:16px 20px }
+.reply-foot p { margin-top:3px; font-size:13px }
+.reply-heading { flex-wrap:wrap }
+.reply-heading button { min-height:35px; border-color:transparent; background:var(--tint); color:var(--strong); font-size:13px; padding-inline:10px }
+.reply-heading button:hover { border-color:var(--accent) }
+.reply-work > .hint { margin-top:6px }
+.reply-work:has(#inspect) button { margin-top:12px }
+.reply-grid, .reply-sheets { margin:18px 0 0; border-block:1px solid var(--line) }
+.reply-statement, .reply-sheets > div { display:grid; grid-template-columns:minmax(0,1fr) 102px minmax(100px,.53fr); align-items:center; gap:12px; padding:8px 10px }
+.reply-statement + .reply-statement, .reply-sheets > div + div { border-top:1px solid var(--line) }
+.reply-statement label { min-height:34px; display:flex; align-items:center; gap:10px; cursor:pointer; color:var(--text); line-height:1.5 }
+.reply-statement label:has(input:checked) { color:var(--ink); font-weight:550 }
+.reply-statement input { flex:none; width:24px; height:24px; margin:0; accent-color:var(--accent); cursor:pointer }
+.reply-statement select { min-height:34px; width:100%; padding:0 7px; font-size:13px }
+.reply-statement select:disabled { border-color:transparent; background:none; appearance:none; color:var(--muted); cursor:default }
+.reply-page .caption { background:var(--canvas); color:var(--muted); font-size:13px; font-weight:550 }
+.reply-status { display:flex; align-items:center; flex-wrap:wrap; gap:4px 7px }
+.reply-status .hint { font-size:12px }
+.reply-status .reply-link { padding:1px 3px; min-height:30px; font-size:13px; color:var(--strong); background:none; border:0; text-decoration:underline; text-underline-offset:3px }
+.reply-status .reply-link:hover { background:var(--tint) }
+.reply-counts { display:flex; align-items:center; gap:18px; flex-wrap:wrap; margin-block:14px; font-size:13px; color:var(--text); font-weight:550 }
+.reply-counts strong { color:var(--good); font-weight:600 }
+.reply-advice { padding:16px 18px; background:var(--tint); border-radius:10px; margin-top:16px }
+.reply-advice strong { color:var(--strong); display:flex; align-items:center; gap:8px; font-size:14px }
+.reply-advice p { color:var(--ink); font-size:15px; margin-top:6px }
+.reply-advice .hint { color:var(--text); font-size:13px }
+.reply-metrics { display:flex; gap:12px; margin:18px 0 10px; flex-wrap:wrap }
+.reply-metrics > div { border:1px solid var(--line); padding:14px; border-radius:10px; flex:1 1 217px }
+.reply-metrics > div + div { background:var(--canvas) }
+.reply-metrics .hint { display:inline-block; margin-left:12px }
+.reply-metrics dl { display:flex; gap:8px; align-items:end; margin-top:12px }
+.reply-metrics dl > div { flex:auto }
+.reply-metrics dt { font-size:12px; color:var(--muted) }
+.reply-metrics dd { font-size:21px; font-weight:600 }
+.reply-sheets { margin-top:10px }
+.reply-sheets > div { grid-template-columns:minmax(0,1.5fr) repeat(2,minmax(0,1fr)); padding-block:12px }
+.reply-sheets > div:has(> :nth-child(2):last-child) { grid-template-columns:1.5fr 1fr }
+.reply-sheets strong { font-weight:550 }
+.reply-sheets p { margin:12px }
+.reply-proof { border-top:1px solid var(--line); margin-top:20px; padding-top:12px }
+.reply-proof [data-state=matched] { color:var(--good) }
+.reply-proof [data-state=failed] { color:var(--danger) }
+.reply-work code, .reply-work pre { overflow-wrap:anywhere; word-break:break-all }
+@media (max-width:1150px) {
+  .reply-page .reply-main { grid-template-columns:minmax(218px, .85fr) minmax(0,2fr) }
+  .reply-work { padding:16px }
+  .reply-statement { grid-template-columns:minmax(0,1fr) 87px minmax(92px,.52fr); padding-inline:6px; gap:8px }
+}
+@media (max-width:800px) {
+  .reply-page .reply-main { grid-template-columns:minmax(0,1fr) }
+  .reply-page .reply-steps { padding-top:14px }
+  .reply-path { display:grid; grid-template-columns:repeat(auto-fit,minmax(144px,1fr)); gap:6px; margin:10px 0 }
+  .reply-path li + li { margin:0 }
+  .reply-path li:not(:last-child)::before { display:none }
+  .reply-path button { height:100%; padding:8px; gap:7px; background:var(--surface); border:1px solid var(--line) }
+  .reply-path .step-text { padding-top:0 }
+  .reply-foot { display:flex; align-items:baseline; gap:4px 12px; flex-wrap:wrap; font-size:13px; padding:10px 14px }
+  .reply-foot p { margin:0 }
+  .reply-statement label, .reply-heading button, .reply-statement select, .reply-status .reply-link { min-height:44px }
+}
+@media (max-width:580px) {
+  .reply-path { display:flex; flex-direction:column; gap:4px }
+  .reply-path button { min-height:44px; align-items:center; padding:7px 8px }
+  .reply-path .step-text { text-align:left; gap:2px 8px; display:flex; flex-wrap:wrap; font-size:13px }
+  .reply-path .hint { font-size:12px }
+  .reply-work { padding:14px }
+  .reply-statement { padding:8px 0; gap:0 12px; grid-template-columns:102px minmax(0,1fr) }
+  .reply-statement label { grid-column:1/-1 }
+  .reply-statement.caption { display:none }
+  .reply-statement:not(:has(input:checked)) select { display:none }
+  .reply-statement:not(:has(input:checked)) .reply-status { grid-column:1/-1; margin-left:34px }
+  .reply-statement:not(:has(input:checked)) .reply-status:has(> .hint:only-child) { display:none }
+  .reply-counts { gap:6px 12px }
+  .reply-advice { padding:13px }
+  .reply-sheets > div { grid-template-columns:1fr 1fr; gap:8px }
+  .reply-sheets > div > strong { grid-column:1/-1 }
+  .reply-sheets .caption span:first-child { display:none }
+  .reply-sheets > div:has(> :nth-child(2):last-child) { grid-template-columns:1fr }
+  .reply-status { align-self:start }
+  .reply-page nav { gap:4px }
+}

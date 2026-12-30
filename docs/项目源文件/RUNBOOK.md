@@ -6,6 +6,7 @@
 
 | 手里有什么 | 从哪里开始 | 核对什么 |
 | --- | --- | --- |
+| 要回复顾客，或收到一份答复目录 | [试答与程序对照](../project/REFUND_REPLY.md) · [收件索引](HANDOFF_INDEX.md#核对答复和引用步骤) | 调查中点「核对给顾客的答复」。独立练习用 `desk-reply --new`。已有交接用 `desk-reply --entry FILE PIN`。收到目录先用 `desk-reply --check FOLDER REPORT_SHA`，看答卷和原调查各自还缺什么。 |
 | 想用一次交件测试新程序 | [现场复测](../project/REFUND_RETEST.md) · [两版同题对照](../project/STAGE_CLOSEOUT.md#同一道风险题改版后怎么答) | 在调查台选「用这笔测试另一版 Agent」。完整交接用 `desk-retest FILE PIN`。逐步接程序用 `--question` 或 `--stdio`。复核用 `--check` 或 `--compare`。 |
 | 看两版如何分歧，单独补问漏掉的题 | [交互实验台](../project/REFUND_LAB.md) · [交接与答卷](HANDOFF_INDEX.md#复核漏测题和单独答卷) | 调查完成后点「对照这笔的两条路径」。独立练习用 `desk-lab --new`，有完整交接直接用 `desk-lab --entry FILE PIN`。只向程序提供匿名题和另传的指纹。 |
 | 收到完整实验目录 | [用已有材料](../project/REFUND_LAB.md#用已有材料) · [按版本找原件](HANDOFF_INDEX.md#核对当前界面和交接目录) | 同版可信源码先跑 `desk-lab --check FOLDER PIN`，再打开 `index.html`。页面样式也参与逐字节核对。原目录保持完整，只有网页时无法复核整套材料。 |

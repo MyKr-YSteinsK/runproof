@@ -135,13 +135,18 @@ def run(args, progress):
     entries = [(args.file, args.pin)]
     if args.also:
         entries.append(tuple(args.also))
-    if args.retest:
-        from demo import refund_retest_study as retest
-        report = retest.report(verified_groups(entries, progress, retest.exercise))
-        result = {"status": "RETEST_STUDY_CHECKED", "handoffs": [p for _, p in entries], "report": report,
+    if args.retest or args.statements:
+        if args.statements:
+            from demo import refund_reply_study as experiment
+            status = "STATEMENT_STUDY_CHECKED"
+        else:
+            from demo import refund_retest_study as experiment
+            status = "RETEST_STUDY_CHECKED"
+        report = experiment.report(verified_groups(entries, progress, experiment.exercise))
+        result = {"status": status, "handoffs": [p for _, p in entries], "report": report,
                   "report_sha256": digest(report), "new_refund_attempts": 0, "provider_requests": 0,
                   "writes_authorized": False}
-        display = retest.show
+        display = experiment.show
     else:
         result = compare(entries, progress, question_range=args.question_range)
         display = show_ranges if args.question_range else show

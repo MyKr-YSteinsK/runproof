@@ -1,5 +1,6 @@
 // One candidate path at a time. Only a rule name or the chosen action codes leave this dialog.
 import { labDigest, mountLab } from "./lab.js";
+import { mountReply, replyPins } from "./reply.js";
 
 export function createRetest({t, el, add, clear, send, labels, request, money, hexDigest, verifyBytes,
   downloadFile, copyable, deskCommand, handoffPanel}) {
@@ -15,12 +16,15 @@ export function createRetest({t, el, add, clear, send, labels, request, money, h
   };
   const test = selection => send({op:"retest", ...selection});
   const lab = el("labTray"), shadow = el("labMount").attachShadow({mode:"open"});
-  const link = add(shadow, "link");
-  link.rel = "stylesheet";
-  link.href = "./lab.css";
+  for (const name of ["lab", "reply"]) {
+    const link = add(shadow, "link");
+    link.rel = "stylesheet";
+    link.href = "./" + name + ".css";
+  }
   const area = add(shadow, "div");
   const launchLab = () => test({lab:true});
   el("openLab").onclick = launchLab;
+  el("openReply").onclick = () => test({reply:true});
   lab.onclose = () => area.replaceChildren();
   let current, desk, receipt, baseline, checking = false, reading = false;
   const stepName = n => t("第 " + n + " 步", "Step " + n);
@@ -44,6 +48,8 @@ export function createRetest({t, el, add, clear, send, labels, request, money, h
     el("tryAgent").hidden = stopped || !doc.result;
     el("openLab").hidden = stopped || !doc.route || !doc.result;
     set("openLab", t("对照这笔的两条路径", "Compare two paths on this refund"));
+    el("openReply").hidden = stopped || !doc.route;
+    set("openReply", t("核对给顾客的答复", "Check a customer reply"));
     el("tryPending").hidden = stopped || !doc.waiting;
     set("tryAgent", t("用这笔测试另一版 Agent →", "Test another agent on this refund →"));
     set("tryPending", t("试到现有记录为止", "Test up to this point"));
@@ -51,6 +57,21 @@ export function createRetest({t, el, add, clear, send, labels, request, money, h
   }
 
   async function receive(data, command) {
+    if (command.reply) {
+      const bytes = await verifyBytes(data.reply, data.sha256);
+      const info = JSON.parse(data.reply), report = info.report;
+      if (bytes.length > 512 * 1024 || report.schema !== "runproof-desk-reply/v1" ||
+          report.synthetic !== true || report.writes_authorized !== false || report.issuer_verified !== false ||
+          report.provider_requests !== 0 || report.refund_attempts !== 0 || report.settlement_verified !== false ||
+          report.received.length || report.rows.length !== 1 || report.rows[0].record_sha256 !== desk.pin ||
+          report.handoffs.length !== 1 || info.responses.length || report.at !== null) throw Error("retest");
+      await replyPins(info);
+      lab.setAttribute("aria-label", t("答复核对","Reply review"));
+      mountReply(area, info, t(false,true), () => lab.close());
+      lab.showModal();
+      lab.scrollTop = 0;
+      return;
+    }
     if (command.lab) {
       const contents = await verifyBytes(data.lab, data.sha256);
       const info = JSON.parse(data.lab);
@@ -313,6 +334,10 @@ export function createRetest({t, el, add, clear, send, labels, request, money, h
       "Use this handoff to build a portable comparison from saved evidence."));
     copyable(parent, "pre", command("desk-lab --entry " + pair),
       t("复制路径对照命令", "Copy lab command")).id = "rtLabCommand";
+    add(parent, "p", t("用原调查逐步核对顾客答复，追加 --at 1 步骤 可单独出题。",
+      "Review customer statements against these steps. Append --at 1 STEP to isolate a question."));
+    copyable(parent, "pre", command("desk-reply --entry " + pair),
+      t("复制答复核对命令", "Copy reply command")).id = "rtReplyCommand";
     if (!receipt || receipt.record !== desk.pin) return;
     add(parent, "p", t("让同事复算这次复测。请分别交付两份文件和独立指纹。",
       "Check the retest too. Share both files and their separate digests."));

@@ -469,6 +469,7 @@ export async function checkRefundDesk(t, context) {
   const expected = {
     check: prefix + "desk-check " + pair,
     lab: prefix + "desk-lab --entry " + pair,
+    reply: prefix + "desk-reply --entry " + pair,
     note: prefix + "desk-check " + pair + " --claim retry --note .local/" + noteName + " " + claim.note_sha256,
     reopen: prefix + "desk --handoff " + pair,
   };
@@ -476,6 +477,7 @@ export async function checkRefundDesk(t, context) {
   const zhNote = await copy("复制带核对单的命令", "#transferReceipt .copy");
   assert.equal(zhNote, expected.note);
   assert.equal(await copy("复制路径对照命令", "#transferReceipt .copy"), expected.lab);
+  assert.equal(await copy("复制答复核对命令", "#transferReceipt .copy"), expected.reply);
   const checkedBytes = await readFile(packet);
   const noteBytes = await readFile(note);
   await click("#recover", await label("#recover"));
@@ -494,11 +496,13 @@ export async function checkRefundDesk(t, context) {
   assert.equal(await copy("Copy handoff digest", "#transferReceipt .copy"), sent.sha256);
   assert.equal(await copy("Copy check command", "#transferReceipt .copy"), expected.check + " --en");
   assert.equal(await copy("Copy lab command", "#transferReceipt .copy"), expected.lab + " --en");
+  const replyCommand = await copy("Copy reply command", "#transferReceipt .copy");
+  assert.equal(replyCommand, expected.reply + " --en");
   const command = await copy("Copy check with note", "#transferReceipt .copy");
   assert.equal(command, await text("withNote"));
   assert.equal(command, expected.note + " --en");
   assert.equal(await copy("Copy reopen command", "#transferReceipt .copy"), expected.reopen + " --en");
-  // Both commands matched the exact allowed arguments above. Only relocate the downloaded files.
+  // Commands matched the exact allowed arguments above. Only relocate the downloaded files.
   const downloads = new Map([[".local/" + name, packet], [".local/" + noteName, note]]);
   const verify = line => ({
     code: 2, timeout: 30000,
@@ -563,6 +567,7 @@ export async function checkRefundDesk(t, context) {
   assert.equal(await text("handoffPin"), refusedPacket.sha256);
   assert.match(await text("transferReceipt"), /This pickup is closed/);
   assert.equal(await text("rtLabCommand"), prefix + "desk-lab --entry .local/" + refusedFull + " " + refusedPacket.sha256 + " --en");
+  assert.equal(await text("rtReplyCommand"), prefix + "desk-reply --entry .local/" + refusedFull + " " + refusedPacket.sha256 + " --en");
   assert.ok(!(await commands()).some(line => line.includes("desk --handoff")));
   const [check] = await smallCommands();
   assert.match(check, /desk-check .* --en$/);
@@ -579,6 +584,22 @@ export async function checkRefundDesk(t, context) {
   assert.match(zhCheck, /进度 SHA-256/);
   assert.match(enCheck, /Record SHA-256/);
   assert.ok(zhCheck.includes(afterWrong) && enCheck.includes(afterWrong));
+  // A later handoff must not replace the one captured by the copied command.
+  const review = verify(replyCommand);
+  const replyFolder = join(scratch, "reply-review");
+  review.args.push("--out", replyFolder);
+  const [reviewText] = await independentCommands(python, root, [review]);
+  assert.match(reviewText, /The original investigation still needs review\./);
+  assert.match(reviewText, /index\.html#en/);
+  const exercise = JSON.parse(await readFile(join(replyFolder, "report.json"), "utf8"));
+  assert.deepEqual(exercise.handoffs, [sent.sha256]);
+  assert.equal(exercise.rows[0].record_sha256, afterWrong);
+  assert.equal(exercise.counts.questions, partial.steps.length);
+  assert.equal(exercise.original_review, true);
+  assert.equal(exercise.refund_attempts, 0);
+  assert.equal(exercise.provider_requests, 0);
+  assert.deepEqual(await readFile(join(replyFolder, "handoff-01.json")), checkedBytes);
+  t.diagnostic("RPF-665 · copied reply command kept the original handoff after a later download");
   assert.deepEqual(await readFile(packet), checkedBytes);
   assert.deepEqual(await readFile(note), noteBytes);
   const checked = JSON.parse(checkedText);

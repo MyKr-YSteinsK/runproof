@@ -64,6 +64,8 @@ def arguments(modes):
                        help="compare applicant-approved sets offline, with the model trial marked incomplete")
     topic.add_argument("--retest", action="store_true",
                        help="compare fixed questions with each candidate's own path in 16 custody conditions")
+    topic.add_argument("--statements", action="store_true",
+                       help="compare guarded, overconfident and silent replies in the same 16 conditions")
     study.add_argument("--also", nargs=2, action=io.Once, metavar=("FILE", "SHA256"),
                        help="optionally add the other size, three or six requests")
     for name, help_text in (("desk-check", "replay a full handoff or a record with its original case"),
@@ -261,13 +263,15 @@ class Board:
         if op == "retest":
             self.check()
             try:
-                if "lab" in data:
-                    from demo import refund_desk_lab
-                    accept(set(data) == {"op", "expect", "lab"} and data["lab"] is True and self.doc["route"])
+                if "lab" in data or "reply" in data:
+                    from demo import refund_desk_lab, refund_desk_reply
+                    mode = "lab" if "lab" in data else "reply"
+                    accept(set(data) == {"op", "expect", mode} and data[mode] is True and self.doc["route"])
                     verified = desk.verify(self.case, self.doc)
                     request = self.case.row(verified["route"]["turn"])["request"]
                     packet = handoff.compose(self.pair, verified, self.check)
-                    result = refund_desk_lab.preview(verified, request, digest(packet))
+                    preview = refund_desk_lab.preview if mode == "lab" else refund_desk_reply.preview
+                    result = preview(verified, request, digest(packet))
                 else:
                     result = retest.browser(self.doc, data)
             except ValueError as exc:

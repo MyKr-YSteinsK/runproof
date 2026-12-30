@@ -5,7 +5,7 @@ import sys
 
 from community.openjiuwen import review_refunds as io
 from demo import prepare_openjiuwen as setup, refund_relay_files as files
-from .inquiry import refund_consult as consult, refund_sheet as sheet
+from .inquiry import refund_consult as consult, refund_sheet as sheet, refund_statements
 from .inquiry.sources import canonical, digest, need, strict
 
 BATCH = 128
@@ -31,17 +31,19 @@ def choose(view, rule):
     return action
 
 
-def handout(raw, pin):
+def handout(raw, pin, *, statements=False):
     need(sha256(raw).hexdigest() == pin, "WRONG_QUESTIONS")
     paper = strict(raw)
     need(canonical(paper) == raw, "QUESTION_BYTES")
-    sheet.check_questions(paper)
+    (refund_statements if statements else sheet).check_questions(paper)
     return paper
 
 
-def answer(paper, rule, workflow=None):
+def answer(paper, rule, workflow=None, *, statements=False):
     need(rule in RULES, "RULE")
-    questions = sheet.check_questions(paper)
+    need(not statements or rule == "by-evidence", "STATEMENT_RULE")
+    protocol = refund_statements if statements else sheet
+    questions = protocol.check_questions(paper)
     records, batches = [], []
     for start in range(0, len(questions), BATCH):
         block = questions[start:start + BATCH]
@@ -50,13 +52,15 @@ def answer(paper, rule, workflow=None):
 
         def read():
             need(not steps, "REPEATED_LOAD")
-            sheet.check_questions({"schema": sheet.PAPER, "questions": block})
+            protocol.check_questions({"schema": protocol.PAPER, "questions": block})
             steps.append("verify")
             return block
 
         def suggest(items):
             need(steps == ["verify"] and digest(items) == identity, "WORKFLOW_INPUT")
             steps.append("triage")
+            if statements:
+                return {"records": [refund_statements.propose(p) for p in items]}
             return {"records": [sheet.propose(p, choose(p["view"], rule)) for p in items]}
 
         output = workflow(read, suggest) if workflow else suggest(read())
@@ -64,11 +68,16 @@ def answer(paper, rule, workflow=None):
         if workflow:
             from runtime.runproof_runtime.effectwitness.timeout_jiuwen import VERSION
             need(output["engine"] == "openjiuwen" and output["sdk_version"] == VERSION, "ENGINE")
+            need(digest(block) == identity, "WORKFLOW_INPUT")
         records.extend(output["records"])
         batches.append({"first": start + 1, "count": len(block), "input_sha256": identity,
                         "output_sha256": digest(output["records"])})
-    response = sheet.replies(paper, records)
-    sheet.actions(paper, response)
+    if statements:
+        need(canonical(records) == canonical([refund_statements.propose(p) for p in questions]), "WORKFLOW_OUTPUT")
+        response = {"schema": refund_statements.ANSWERS, "questions_sha256": digest(paper), "answers": records}
+    else:
+        response = sheet.replies(paper, records)
+        sheet.actions(paper, response)
     return response, batches
 
 
@@ -82,21 +91,24 @@ def one_question(paper, rule, workflow=None):
 def execute(args):
     need((args.engine == "openjiuwen") == bool(args.audit_dir), "CHECK_AUDIT_DIR")
     path = files.destination(args.out, [])
-    raw = files.read(args.file, sheet.MAX_PAPER)
-    paper = handout(raw, args.sha256)
+    limit = refund_statements.SHEET_LIMIT if args.statements else sheet.MAX_PAPER
+    raw = files.read(args.file, limit)
+    paper = handout(raw, args.sha256, statements=args.statements)
+    need(not args.statements or args.rule == "by-evidence", "STATEMENT_RULE")
     if args.engine == "openjiuwen":
         need(Path(sys.executable) == setup.layout(setup.ROOT)["python"], "USE_PINNED_PROJECT_SDK")
         audit = files.destination(args.audit_dir, [])
         need(audit != path, "AUDIT_OVERLAP")
         from .review_batch import readonly_runner
         with readonly_runner(audit) as run:
-            response, batches = answer(paper, args.rule, run)
+            response, batches = answer(paper, args.rule, run, statements=args.statements)
     else:
-        response, batches = answer(paper, args.rule)
-    need(files.read(args.file, sheet.MAX_PAPER) == raw, "QUESTIONS_CHANGED")
+        response, batches = answer(paper, args.rule, statements=args.statements)
+    need(files.read(args.file, limit) == raw, "QUESTIONS_CHANGED")
     encoded = canonical(response)
     io.write_new(path, encoded)
-    need(files.read(path, sheet.MAX_ANSWERS) == encoded, "REPLIES_CHANGED")
+    need(files.read(path, refund_statements.SHEET_LIMIT if args.statements else sheet.MAX_ANSWERS) == encoded,
+         "REPLIES_CHANGED")
     return {"status": "REPLIES_SAVED", "engine": args.engine, "rule": args.rule,
             "questions": len(response["answers"]), "questions_sha256": args.sha256,
             "replies_sha256": digest(response), "workflows": batches if args.engine == "openjiuwen" else [],
@@ -110,6 +122,8 @@ def main(argv=None):
     parser.add_argument("--out", action=io.Once, required=True, type=Path, help="new file under .local")
     parser.add_argument("--engine", action=io.Once, choices=("python", "openjiuwen"))
     parser.add_argument("--rule", action=io.Once, choices=RULES)
+    parser.add_argument("--statements", action="store_true",
+                        help="answer a desk-reply handout with cited statements using the by-evidence rule")
     parser.add_argument("--audit-dir", action=io.Once, type=Path, help="fresh directory for openJiuwen only")
     args = parser.parse_args(argv)
     args.engine = args.engine or "python"

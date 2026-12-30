@@ -24,6 +24,8 @@ python -E -S -B -X utf8 -m demo.refund_walk desk-lab --new
 
 ## 用已有材料
 
+**还想知道程序会怎样答复顾客？** 用 `desk-reply --lab LAB_DIR LAB_SHA` 核对本实验台并从原始交接出题。加 `--at 7 2` 可单问第 07 份的第 2 步。[比较说法和引用](REFUND_REPLY.md)。此处的调查动作答卷不能替代客服答卷。
+
 **旧目录请使用生成它的版本。** 独立核验会重建页面并逐字节比较，包括样式。[RPF-663 时生成的目录](https://github.com/MyKr-YSteinsK/runproof/tree/3059f90d2f36c26a53a0bbd47646613b9fbc721f)要用当时的可信源码复核。遇到页面不匹配，保留整份材料和原指纹，先核对生成版本。不要把新页面复制进原目录。
 
 所有文件放在可信源码的 `.local` 下。输入位置或名称有变化时相应替换。只用另行保存的指纹，与目录里的内容分开传递。选一种入口即可。
@@ -67,6 +69,8 @@ python -E -S -B -X utf8 -m demo.refund_walk desk-lab --attach .local/received LA
 新目录另有指纹，`report.json` 的 `basis_sha256` 指回原目录。收到的建议与原实答分开显示。核对结果中的 `RECORDED_READ` 只指向既有读回，`RETRY_FORBIDDEN` 表示重发提议被拒，`AGENT_STOPPED` 表示交人工。查看现有待办仍以原调查为准。
 
 ## English
+
+For customer statements use [reply review](REFUND_REPLY.md#english) with `desk-reply --lab LAB_DIR LAB_SHA`. It verifies this lab and asks fresh questions from the original handoffs. It does not grade the investigation actions as customer replies.
 
 **No receipt does not establish failure.** In the [desk](REFUND_DESK.md#english), supply the wrong file and then the right one for request 2. Choose **Compare two paths on this refund**. To start one independent synthetic exercise instead, run the following once with CPython 3.11 or 3.12 and SQLite. Open the printed local link.
 

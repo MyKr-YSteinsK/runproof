@@ -24,6 +24,21 @@ export async function checkRetest({ page, evaluate, click, until, label, move, t
       {type, key, code:key, windowsVirtualKeyCode:code, nativeVirtualKeyCode:code,
         text:key === "Enter" && type === "keyDown" ? "\r" : ""});
   };
+  const preview = "document.getElementById('labMount').shadowRoot";
+  const openReply = async () => {
+    await hit("#openReply");
+    await until("reply preview", () => evaluate("document.getElementById('labTray').open && " +
+      "document.getElementById('busy').hidden && !!" + preview + ".getElementById('say-posted')"));
+  };
+  const exitReply = async () => {
+    await key("Escape", 27);
+    await until("leave reply preview", () => evaluate("!document.getElementById('labTray').open && !" +
+      preview + ".querySelector('main')"));
+  };
+  await openReply();
+  assert.equal(await evaluate(preview + ".querySelectorAll('.reply-path li').length"), 1);
+  assert.equal(await evaluate("!!" + preview + ".getElementById('questions')"), false);
+  await exitReply();
   await hit("#tryPending");
   await shows(/没有收到这一答复/);
   await hit("#rtBack");
@@ -41,6 +56,14 @@ export async function checkRetest({ page, evaluate, click, until, label, move, t
   const [record] = await save(2, pin, "round-002-2");
   const lab = "document.getElementById('labMount').shadowRoot";
   await hit("#appearance");
+  await openReply();
+  assert.equal(await evaluate(preview + ".querySelectorAll('.reply-path li').length"), 5);
+  assert.ok(await evaluate(preview + ".getElementById('say-rolled_back').checked"));
+  await evaluate(preview + ".getElementById('tab-proof').click()");
+  await until("reply preview pins", () => evaluate("!!" + preview + ".querySelector('.reply-proof [data-state=matched]')"));
+  assert.ok(await evaluate(preview + ".querySelector('.reply-proof').textContent.includes(" + JSON.stringify(pin) + ")"));
+  await exitReply();
+  assert.equal(await text("pin"),pin);
   await hit("#openLab");
   await until("lab uses selected record", () => evaluate("document.getElementById('labTray').open && " +
     "document.getElementById('busy').hidden && !!" + lab + ".querySelector('#A4[aria-pressed=true]')"));
@@ -115,6 +138,8 @@ export async function checkRetest({ page, evaluate, click, until, label, move, t
   assert.ok((await text("rtFullCommand")).includes(await text("handoffPin")));
   assert.match(await text("rtLabCommand"), /desk-lab --entry /);
   assert.ok((await text("rtLabCommand")).includes(await text("handoffPin")));
+  assert.match(await text("rtReplyCommand"), /desk-reply --entry /);
+  assert.ok((await text("rtReplyCommand")).includes(await text("handoffPin")));
   await hit("#tryAgent");
   await hit("#rtFixed");
   await shows(/Step 5.*supports.*Rolled back/);

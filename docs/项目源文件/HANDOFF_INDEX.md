@@ -2,6 +2,21 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 核对答复和引用步骤
+
+[本机试答](../project/REFUND_REPLY.md) · [接收人先复核](../project/REFUND_REPLY.md#换人复核) · [RPF-665 验收与检出](https://github.com/MyKr-YSteinsK/runproof/issues/554)
+
+本机目录为 `.local/rpf-665/rev-1-20261230/`。下表仅用于定位。收到目录先取独立可信的报告指纹，使用生成时的源码运行 `desk-reply --check`，再打开网页。对外答题只给题单和另传的指纹。
+
+| 材料 | 复核方法 |
+| --- | --- |
+| `signed02-source/`、`signed02-pair/` | 从上一版的九份交接出 21 题。两份实答中看 07 的第 3 步，即第 20 题。先看入账引错哪一步，再看“顾客已经收到钱”为何缺证 |
+| `sdksigned02/result.json`、`signed02-guarded.json` | 比普通 Python、锁定工作流及独立 Node.js 的原始答卷字节，另查工作流用量和核题顺序 |
+| `solo02-at/`、`solo02-grade/` | 第 07 份只给到第 2 步。答卷只确认一张回执。跨单题和整组混交分别查看 `solo02-toone.log` 和 `solo02-toset.log` |
+| `study03.log`、`paths02/result.json`、`study03-compare.log`、`endings01.log` | 三笔和六笔原案共 144 条路径。逐题核对可见内容、所引步骤、无依据的承诺和漏说的事实。按原记录核对同一题面的不同结局。合成对照不能估计真实准确率 |
+| `screens03/direct.png`、`screens03/pages.json` | 第 20 题、键盘操作所用的答复页及不同窗口下的布局。窄屏来自本机 Edge 模拟 |
+| `delivery.json` | 提交、实际检出、命令与退出码、产品检查和同次 Canonical 材料 |
+
 ## 核对当前界面和交接目录
 
 [从实验台打开一份记录](../project/REFUND_LAB.md#打开路径对照) · [核对整份目录](../project/REFUND_LAB.md#用已有材料) · [RPF-664 验收与检出](https://github.com/MyKr-YSteinsK/runproof/issues/553)

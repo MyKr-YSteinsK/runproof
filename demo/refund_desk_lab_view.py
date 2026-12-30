@@ -93,17 +93,22 @@ def script():
 
 
 def page(data, report, paper, response):
-    def pin(text):
-        return b64encode(sha256(text.encode("utf8")).digest()).decode("ascii")
-
     css = Path(__file__).with_name("refund_desk_lab.css").read_text(encoding="utf-8")
     js = script() + ('\nmountLab(document.getElementById("lab"), JSON.parse(document.getElementById("trace").textContent),'
                      ' location.hash === "#en");')
-    raw = canonical(detail(data, report, paper, response)).decode().replace("<", r"\u003c")
+    return document("退款风险实验台", "lab", css, js, detail(data, report, paper, response))
+
+
+def document(title, root, css, js, model):
+    """Only model varies with the input. Both offline views use the same restrictive policy."""
+    def pin(text):
+        return b64encode(sha256(text.encode("utf8")).digest()).decode("ascii")
+
+    raw = canonical(model).decode().replace("<", r"\u003c")
     return f"""<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-{pin(js)}'; style-src 'sha256-{pin(css)}'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>RunProof · 退款风险实验台</title><style>{css}</style></head>
-<body><div id="lab"></div><noscript>请用终端核对原件。Use the terminal to check this folder.</noscript>
+<title>RunProof · {title}</title><style>{css}</style></head>
+<body><div id="{root}"></div><noscript>请用终端核对原件。Use the terminal to check this folder.</noscript>
 <script type="application/json" id="trace">{raw}</script><script>{js}</script></body></html>""".encode("utf8")

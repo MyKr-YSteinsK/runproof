@@ -95,9 +95,14 @@ def exact(folder, entries, pages, progress):
     for path in files.directory(folder).iterdir():
         need(path.name in expected, "UNEXPECTED_FILE")
         expected.remove(path.name)
-    need(not expected, "MISSING_FILE")
+    if expected:
+        progress["component"] = min(expected)
+        raise ValueError("MISSING_FILE")
     for key, content in pages.items():
+        # Use names chosen by the host. Never echo an unexpected directory entry.
+        progress["component"] = key
         need(files.read(folder / key, len(content)) == content, "REVIEW_CHANGED")
+    progress.pop("component", None)
     unchanged(entries, progress)
 
 

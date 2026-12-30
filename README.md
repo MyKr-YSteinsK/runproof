@@ -21,6 +21,8 @@ Open the full localhost URL from the terminal, including the part after `#`. Kee
 3. Choose **Compare two paths on this refund**. Select both sides of the split at step 3. A looks for a receipt while B checks the transaction. Select A at step 4 to see what it still lacked when it proposed a retry. Choose **Follow-up** to see two programs that agreed on every step give different answers to the missed question.
 4. Choose **Verify → Try A’s old reply**. See why a reply to the earlier question is rejected. [Test your program or hand off a portable folder](docs/project/REFUND_LAB.md#english).
 
+**Can we tell the customer the money arrived?** Return to the desk, select request 1 with both originals and choose **Check a customer reply**. A matching receipt appears at step 2. Posting is verified at step 3. Neither establishes customer settlement. [Check which statements a program would make and which steps it cites](docs/project/REFUND_REPLY.md#english).
+
 To see a direct answer to step 4, return to the desk and choose **Test another agent on this refund → Receipts then state**. [Compare both replies to the same question](docs/project/REFUND_RETEST.md#english). Switch to request 3 with both originals. What if another agent asks for a read that the investigation never made?
 
 **The register is genuine. Is it for the right refund?** Choose **Start from a note** and **Sample 2**. Keep the customer copy separately. Supply registration 1 first. The agent waits without reading the ledger. Supply registration 2 and both files for request 2. [Check the same request at handoff](docs/project/REFUND_DESK.md#english).
