@@ -7,10 +7,59 @@
   background: var(--line-soft);
 }
 
+/* Same probability axis for both recorded Wilson intervals. */
+.rate-comparison {
+  --band-layout: minmax(8.2rem, 1fr) 5rem minmax(9rem, 3fr) 9.7rem;
+  margin:24px 0; padding:20px 24px 12px; border:1px solid var(--rp-line);
+  border-radius:12px; background:var(--rp-surface); font-variant-numeric:tabular-nums;
+  container: intervals / inline-size;
+}
+.rate-comparison figcaption { display:flex; gap:6px 20px; align-items:baseline; justify-content:space-between; flex-wrap:wrap }
+.rate-comparison figcaption strong { color:var(--rp-ink); font-size:17px }
+.rate-comparison figcaption span, .rate-sample small, .rate-axis, .rate-missing {
+  color:var(--rp-muted); font-size:13px; line-height:1.6;
+}
+.rate-band, .rate-axis { display:grid; grid-template-columns:var(--band-layout); align-items:center; gap:10px 22px }
+.rate-axis { margin-top:16px; text-align:center; font:12px var(--rp-mono) }
+.rate-axis > div { grid-column:3; position:relative; height:22px }
+.rate-axis span { position:absolute; width:max-content; white-space:nowrap; transform:translateX(-50%) }
+.rate-band { --series:var(--rp-purple); border-top:1px solid var(--rp-line); padding-block:14px }
+.rate-band.candidate { --series:var(--rp-accent) }
+.rate-sample, .rate-band strong { color:var(--rp-ink) }
+.rate-sample b { font-size:15px; font-weight:620 }
+.rate-sample small { display:block; margin-top:3px }
+.rate-band strong { font-size:19px; letter-spacing:-.025em; text-align:right }
+.rate-missing { grid-column:2/-1; text-align:right }
+.rate-plot {
+  position:relative; height:36px;
+  background:linear-gradient(to right,var(--rp-line) 1px,transparent 1px) 0 0 / 25% 100%;
+  border-right:1px solid var(--rp-line);
+}
+.rate-plot::before, .rate-range, .rate-plot i { position:absolute; top:50%; transform:translateY(-50%) }
+.rate-plot::before { content:""; left:0; right:0; height:1px; background:var(--rp-edge) }
+.rate-range { height:6px; border-radius:3px; background:var(--series) }
+.rate-plot i {
+  width:13px; height:13px; transform:translate(-50%,-50%);
+  border-radius:50%; border:2px solid var(--rp-surface); background:var(--series); box-shadow:0 0 0 1px var(--series);
+}
+.rate-extent { color:var(--rp-text); text-align:right; font:13px var(--rp-mono) }
+@container intervals (max-width:675px) {
+  .rate-band { grid-template-columns:minmax(0,1fr) auto; gap:10px 8px }
+  .rate-axis { display:block; margin:16px 16px 0 }
+  .rate-plot { grid-column:1/-1; margin:0 16px; height:30px }
+  .rate-sample { display:flex; align-items:baseline; flex-wrap:wrap; gap:2px 10px }
+  .rate-extent, .rate-missing { grid-column:1/-1; text-align:left }
+}
+@media (max-width:600px) { .rate-comparison { padding:16px 14px 4px } }
+@media (forced-colors:active) {
+  .rate-range { border:2px solid CanvasText }
+  .rate-plot i { border-color:Highlight }
+}
+
 .trial-coverage-summary > div {
   min-width: 0;
   padding: 11px 12px;
-  background: #12191b;
+  background: var(--rp-canvas);
 }
 
 .trial-coverage-summary span,
@@ -20,14 +69,14 @@
 
 .trial-coverage-summary span {
   color: var(--dim);
-  font-size: 8px;
+  font-size: 12px;
   letter-spacing: .08em;
   text-transform: uppercase;
 }
 
 .trial-coverage-summary strong {
   margin-top: 7px;
-  color: #d8e6df;
+  color: var(--rp-ink);
   font-family: var(--mono);
   font-size: 15px;
 }
@@ -37,8 +86,8 @@
   margin: 0;
   padding: 10px 12px;
   color: var(--muted);
-  background: #11181a;
-  font-size: 9px;
+  background: var(--rp-canvas);
+  font-size: 12px;
   line-height: 1.5;
 }
 

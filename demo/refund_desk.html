@@ -10,8 +10,11 @@
 </head>
 <body>
 <header><div class="wrap top">
-  <div class="logo"><svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="currentColor"/><path d="M9 8h9a5 5 0 0 1 0 10h-5l8 7M9 23V12" fill="none" stroke="var(--back)" stroke-width="3" stroke-linejoin="round"/><path d="m17 13 3 3 7-8" fill="none" stroke="var(--lime)" stroke-width="3"/></svg>RunProof</div>
+  <div class="logo"><svg width="31" height="31" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M2 2.5H14.25C18.63 2.5 22 5.36 22 9.4C22 12.66 19.91 15.1 16.7 15.96L21.6 21.5H15.65L7.74 12.24H14.08C16.12 12.24 17.46 11.13 17.46 9.43C17.46 7.8 16.14 6.7 14.08 6.7H5.56ZM2 8.45L6.52 13.74V21.5H2Z"/></svg>RunProof</div>
   <span id="mode"></span>
+  <button id="appearance" type="button" aria-pressed="false" aria-label="深色模式">
+    <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M21.5 13.5a9.5 9.5 0 1 1-11-11 8 8 0 0 0 11 11Z"/></svg>
+  </button>
   <button id="lang" class="plain" lang="en">English</button>
   <button id="stop" class="plain" hidden></button>
 </div></header>
@@ -31,7 +34,7 @@
         <p id="resumed" hidden></p>
       </div>
       <div class="actions">
-        <button id="fromNote"></button><button id="repeat"></button><button id="switch" class="primary"></button>
+        <button id="fromNote"></button><button id="repeat"></button><button id="switch"></button>
       </div>
     </div>
     <div class="workspace">
@@ -52,15 +55,17 @@
       <article tabindex="-1" id="focus">
         <div id="intake" aria-live="polite" hidden></div>
         <div id="stage" aria-live="polite"></div>
-        <button type="button" id="tryAgent" hidden></button>
-        <button type="button" id="openLab" hidden></button>
+        <div class="review-tools">
+          <button type="button" id="openLab" class="primary" hidden></button>
+          <button type="button" id="tryAgent" hidden></button>
+        </div>
         <div id="clueBox" hidden></div>
         <div id="handover">
-          <div id="clueRoute" hidden></div>
           <div class="bar"><h3 id="holder"></h3><span id="askCount" class="small"></span></div>
           <div class="cards" id="choices"></div>
           <div class="negative"><button id="unavailable"></button><button id="declined"></button></div>
           <div class="small" id="tip"></div>
+          <div id="clueRoute" hidden></div>
         </div>
         <section id="clueLog" hidden></section>
         <section id="claimPanel" aria-labelledby="claimHeading">

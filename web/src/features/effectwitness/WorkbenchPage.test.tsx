@@ -6,6 +6,19 @@ import { WorkbenchEvidence, WorkbenchPage } from "./WorkbenchPage";
 import { embeddedRecordedPayload, validateRecordedPayload } from "./recordedEvidence";
 
 describe("read-only workbench", () => {
+  it("identifies one current destination for each workspace, including nested reviews", () => {
+    for (const [view, href] of [
+      [<AppShell recorded="series">series</AppShell>, "/effectwitness/workbench"],
+      [<AppShell lab crossDomain>cross</AppShell>, "/effectwitness/cross-domain"],
+      [<AppShell detail comparison statistical>intervals</AppShell>, "/statistical-evaluations"],
+      [<AppShell detail>run</AppShell>, "/runs"],
+      [<AppShell regression detail>regression</AppShell>, "/regressions"],
+    ] as const) {
+      const html = renderToStaticMarkup(<I18nProvider>{view}</I18nProvider>);
+      expect(html.match(/aria-current="page"/g)).toHaveLength(1);
+      expect(html).toContain(`href="${href}" aria-current="page"`);
+    }
+  });
   it("keeps received files separate from the tracked historical surface", () => {
     for (const search of ["", "?view=series"]) {
       const html = renderToStaticMarkup(<I18nProvider><WorkbenchPage search={search} /></I18nProvider>);
@@ -81,6 +94,7 @@ describe("read-only workbench", () => {
       expect(html).toContain("UNAVAILABLE");
       expect(html).not.toContain('href="/effectwitness/explorations"');
       expect(html).not.toContain('href="/effectwitness/cross-domain"');
+      expect(html).not.toContain('href="/executions"');
       expect(html).not.toContain('href="/effectwitness/live-local"');
       expect(html).toContain("RECORDED · READ ONLY");
       expect(html).toContain("SEPARATE SAMPLE");
@@ -92,7 +106,8 @@ describe("read-only workbench", () => {
       const html = renderToStaticMarkup(<I18nProvider><WorkbenchPage search="" /></I18nProvider>);
       expect(html).toContain('href="/effectwitness/agent"');
       expect(html).toContain('href="/effectwitness/recorded"');
-      for (const route of ["/effectwitness", "/effectwitness/live-local", "/effectwitness/explorations"]) {
+      for (const route of ["/effectwitness", "/effectwitness/live-local", "/effectwitness/explorations",
+        "/effectwitness/cross-domain", "/executions"]) {
         expect(html).not.toContain('href="' + route + '"');
       }
     } finally { vi.unstubAllEnvs(); }

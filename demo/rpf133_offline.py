@@ -17,7 +17,7 @@ PAGE = Path(__file__).with_name("rpf-133") / "index.html"
 OPEN_JSON = '<script id="runproof-evidence" type="application/json">\n'
 CLOSE_JSON = "\n</script>"
 # Anchors from the checked-in presentation and the original sealed RPF-132 run.
-PAGE_TEMPLATE_SHA256 = "8339e652a0d31464711d92f025841ce58ad96156ffea1404061f8fff6625f3ef"
+PAGE_TEMPLATE_SHA256 = "2afb880fba3951e6d6dc07d4902173f2cae447c17000c2adc6d8401ca0b44968"
 REPLAY_SHA256 = "165f2a38fb068cbb57e2e45d19fabd01f055ee0c2d9ccf2732cd467c43e7dc27"
 REPLAY_RUN = "251ad99198c9446da9d111032de78b75"
 REPLAY_SOURCE = "4c1509204b44590afefff12839feac6d45139c26"

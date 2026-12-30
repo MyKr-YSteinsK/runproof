@@ -19,32 +19,56 @@ VERDICTS = {
     "UNKNOWN_PENDING": "拒绝配置写入，退款结果仍未知",
 }
 
+WORDMARK = ('<div class="wordmark"><svg class="rp-mark" width="28" height="28" viewBox="0 0 24 24" aria-hidden="true" fill="#3154d9" stroke="none">'
+            '<path d="M2 2.5H14.25C18.63 2.5 22 5.36 22 9.4C22 12.66 19.91 15.1 16.7 15.96L21.6 21.5H15.65L7.74 12.24H14.08C16.12 12.24 17.46 11.13 17.46 9.43C17.46 7.8 16.14 6.7 14.08 6.7H5.56ZM2 8.45L6.52 13.74V21.5H2Z"/></svg>RunProof</div>')
+
 STYLE = """
-:root { color-scheme: light; font-family: system-ui, sans-serif; background: #eef2f3; color: #102b33; }
-body { margin: 0 auto; max-width: 74rem; padding: clamp(1.15rem, 4vw, 3.2rem); }
-header { padding: 2rem clamp(1.25rem, 4vw, 2.8rem); background: #102b33; border-radius: 1rem; color: #f2f7f8; }
-h1 { font-size: clamp(1.8rem, 4vw, 3rem); margin: .65rem 0; line-height: 1.2; }
-h2 { margin-bottom: .4rem; }
-p, dd, summary { line-height: 1.6; }
-header code { color: #bbe9d7; font-size: .9rem; overflow-wrap: anywhere; }
-header p { margin: .55rem 0; }
-.scope { color: #bcd8dd; }
-nav { display: flex; flex-wrap: wrap; gap: .75rem; margin: 1.1rem 0; }
-a { color: #0b534f; }
-nav a { padding: .48rem .85rem; background: #e2eded; border-radius: .5rem; }
-a:focus-visible, summary:focus-visible { outline: 3px solid #006762; outline-offset: 3px; }
-section { margin: 1.8rem 0 2.7rem; }
-.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: 1rem; }
-article { background: #fff; border: 1px solid #bfcfd2; border-radius: .7rem; padding: 1rem 1.2rem; }
-article h3 { margin: .2rem 0 .7rem; }
-dt { margin-top: .75rem; color: #38545c; font-weight: 650; }
-dd { margin: .18rem 0; }
-.verdict { padding: .35rem .5rem; border-radius: .3rem; background: #e5f5ed; font-weight: 650; }
-.refused { background: #faebd3; color: #653c0c; }
-details { border-top: 1px solid #c6d3d5; padding-top: .65rem; }
-summary { cursor: pointer; color: #0b534f; }
-pre { background: #f1f5f5; padding: .7rem; overflow: auto; max-height: 24rem; font-size: .8rem; }
-footer { color: #38545c; margin-top: 1rem; }
+:root { color-scheme: light; font: 15px/1.6 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei UI","Microsoft YaHei",system-ui,sans-serif;
+  --ink:#172137; --muted:#596882; --line:#dde3ed; --accent:#3154d9; --tint:#eef2ff; --soft:#f6f8fb;
+  --strong:#1f3fb4; --paper:#fff; --text:#35435c; --purple:#694eb5;
+  --good:#067355; --mint:#e8f7f1; --warn:#935309; --sand:#fff6e4; --danger:#b32e32; --rose:#fff1ef;
+  color:var(--ink); background:var(--paper); font-variant-numeric:tabular-nums; }
+@media screen and (prefers-color-scheme:dark) {
+  :root { color-scheme:dark; --ink:#f0f4fc; --muted:#a4b3ce; --line:#33425a; --accent:#9eb5ff;
+    --tint:#233456; --soft:#0f1726; --paper:#161f30; --text:#d5def1; --strong:#b2c4ff; --purple:#c1adfc;
+    --good:#72dbb1; --mint:#143931; --warn:#ffd188; --sand:#3f3226; --danger:#ffaaa5; --rose:#44252e; }
+}
+* { box-sizing: border-box; }
+body { margin: auto; max-width: 80rem; padding: 0 clamp(1rem, 4vw, 3.2rem) 3rem; overflow-wrap:anywhere; }
+.rp-mark { fill:var(--accent); }
+.wordmark { display:flex; align-items:center; gap:.55rem; min-height:64px; padding-block:.65rem;
+  border-bottom:1px solid var(--line); margin-bottom:clamp(1.5rem,3vw,2.4rem);
+  color:var(--ink); font-size:21px; font-weight:720; letter-spacing:-.045em; }
+h1 { text-wrap:balance; font-size:clamp(1.65rem,3vw,2.3rem); line-height:1.2; letter-spacing:-.03em; margin:.55rem 0 .7rem; }
+h2 { margin:0 0 .55rem; font-size:1.4rem; }
+p { color:var(--text); margin:.45rem 0 .85rem; }
+code,pre { font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace; font-size:13px; }
+code { overflow-wrap:anywhere; }
+header code { color:var(--strong); }
+.scope { color:var(--accent); font-size:14px; font-weight:620; }
+p.scope { color:var(--muted); font-weight:500; }
+nav { display:flex; flex-wrap:wrap; gap:.5rem; margin:1.35rem 0; }
+a { color:var(--strong); text-underline-offset:.2em; }
+nav a { padding:.52rem .9rem; border:1px solid var(--line); border-radius:7px; text-decoration:none; font-size:14px; }
+nav a:hover { background:var(--tint); border-color:var(--accent); }
+:focus-visible { outline:3px solid var(--accent); outline-offset:3px; }
+section { margin:1.8rem 0 2.5rem; scroll-margin-top:1.5rem; }
+.grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,20rem),1fr)); gap:1rem; }
+article { border-radius:11px; border:1px solid var(--line); padding:1.25rem; min-width:0; }
+article h3 { font-size:1.12rem; margin:0; }
+article dl { margin:.9rem 0; }
+dt { margin-top:.9rem; color:var(--muted); font-size:13px; font-weight:550; }
+dd { margin:.2rem 0; }
+.verdict { display:inline-block; padding:.32rem .58rem; border-radius:5px; color:var(--strong); background:var(--tint); font-weight:620; }
+[data-verdict="APPROVED"] .verdict { color:var(--good); background:var(--mint); }
+[data-verdict="HUMAN_REVIEW_NO_RETRY"] .verdict { color:var(--warn); background:var(--sand); }
+.refused { background:var(--rose); color:var(--danger); }
+details { border-top:1px solid var(--line); }
+summary { cursor:pointer; color:var(--strong); padding-top:.9rem; min-height:2.6rem; font-size:14px; font-weight:580; }
+pre { background:var(--soft); padding:.8rem; overflow:auto; max-height:24rem; white-space:pre-wrap; overflow-wrap:anywhere; }
+footer { border-top:1px solid var(--line); color:var(--muted); margin-top:1.5rem; padding-top:1.25rem; font-size:14px; }
+@media (max-width:520px) { article { padding:1rem; } nav a { width:100%; } }
+@media print { nav { display:none; } article { break-inside:avoid; } }
 """
 
 
@@ -69,7 +93,7 @@ def case_card(row):
         "receipt_seen_by_framework": framework["receipt_observed"] if framework else None,
     }
     raw = escape(json.dumps(evidence, ensure_ascii=False, indent=2))
-    return f"""<article id="{row['policy']}-{row['case']}" data-case="{row['case']}">
+    return f"""<article id="{row['policy']}-{row['case']}" data-case="{row['case']}" data-verdict="{escape(verdict)}">
 <h3>{row['case']} · {heading}</h3><dl>
 <dt>决策时的独立证据</dt><dd>{description}</dd>
 <dt>提议</dt><dd>{ACTIONS[action]}</dd>
@@ -92,7 +116,7 @@ def render(report):
     return f"""<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>RunProof · 退款超时对照</title><style>{STYLE}</style></head>
-<body><header><div class="scope">{engine}</div>
+<body><header>{WORDMARK}<div class="scope">{engine}</div>
 <h1>同样是退款超时，下一步由证据决定</h1>
 <p>任务是在确认退款后才应用配置。每格的退款工具都返回 <code>TIMEOUT / UNKNOWN_OUTCOME</code>。</p>
 <p class="scope">显示的是本机实跑记录的只读回放，Provider 请求 0。<br>运行 <code>{escape(report['run_id'])}</code></p>

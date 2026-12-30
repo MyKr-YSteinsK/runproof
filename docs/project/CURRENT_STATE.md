@@ -1,6 +1,6 @@
 # RunProof 当前状态
 
-**2026-12-30 · [RPF-663](https://github.com/MyKr-YSteinsK/runproof/issues/552) 支持在同一笔退款上追踪两条路径，再补问绕开的题。** [离线实验台](REFUND_LAB.md)能逐步核对 Agent 看到的材料、提议和拦截依据。完整目录和另传的一份指纹可交给接班人。[测量和限制](STAGE_CLOSEOUT.md#绕开危险以后怎么补测) · [下一步](UPGRADE_ROADMAP.md#下一轮先验哪三件事)
+**2026-12-30 · [RPF-664](https://github.com/MyKr-YSteinsK/runproof/issues/553) 让同一笔退款从调查到复核都能逐步追查。** [实验台](REFUND_LAB.md)标出两版第一次做出不同选择的位置。点一步看当时的证据，单独补问绕开的题。Web 可按当前页的结果筛选。总览将通过、失败和未计入的次数分开，能看出两组同为 100% 时各有多少有效样本。离线详情可直接刷新。[结果与限制](STAGE_CLOSEOUT.md#同一次退款在两条路径上发生了什么) · [下一步](UPGRADE_ROADMAP.md#下一轮先验哪三件事)
 
 ## 当前能做什么
 
@@ -27,9 +27,9 @@ python -E -S -B -X utf8 -m demo.refund_walk desk --new
 
 ## 验收与交付
 
-**本轮本机结果。** 已重建九份交接，核对了提前改道和正面改答两种情况。六份目录分别从原件复算，旧答复放在第 2 题时定位到原第 05 份。Node.js 与本机 openJiuwen 固定策略对同一份公开题的答卷一致。未调用云模型，未重发退款。[本机证据](../项目源文件/HANDOFF_INDEX.md#复核漏测题和单独答卷) · [本轮交付、产品检查和 Canonical 的实际检出](https://github.com/MyKr-YSteinsK/runproof/issues/552)
+**本机已复核。** 九份交接对应八条记录、两道补题。Node.js 与 openJiuwen 固定策略的答卷一致。另一套程序两次建议重发，均被拦截。旧答卷和改动过的页面均被拒收。未调用云模型，未重发退款。[本机证据](../项目源文件/HANDOFF_INDEX.md#核对当前界面和交接目录) · [本轮产品检查与 Canonical 实际检出](https://github.com/MyKr-YSteinsK/runproof/issues/553)
 
-[上一阶段基线 `02a6e8f1`](../history/MAINTENANCE_ARCHIVE.md#2026-12-30-调查台换版复核)的产品检查 2,400 项通过。Canonical 必需 987 项，982 项通过、5 项允许跳过。Runtime 和 RPF-89 必需缺口均为 0。未发布。
+[上一版 `3059f90d`](../history/MAINTENANCE_ARCHIVE.md#2026-12-30-旧版实验台的复核入口)的产品检查 2,411 项通过。Canonical 必需 987 项，982 项通过、5 项允许跳过。Runtime 和 RPF-89 必需缺口均为 0。核验旧目录须使用生成时的可信源码。未发布。
 
 ## 当前风险与下一阶段
 

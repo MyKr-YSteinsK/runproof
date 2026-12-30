@@ -3,7 +3,7 @@ import { readPinnedBytes } from "./decisionFiles";
 import { evidenceSha256, maxEvidenceBytes } from "./productLocalApi";
 import { compareTrial, strategies, type Practice, type Strategy, type Trial } from "./paperTrialModel";
 
-const templatePin = "7c17b20c51acbb2a1aab45878c9db92a08ff18aeeb93b4e0b8b51297df2348b0";
+const templatePin = "f953ae2a0b7f94ad30b167eb1f9a925f6419ba60e26361297fb5e291901e0bd8";
 const slot = "<!--comparison-->";
 export type TrialFile = { name: string; file: Blob; pin: string; option: "--check-page" | "--check-data" };
 export type TrialFiles = { page: TrialFile; data: TrialFile };

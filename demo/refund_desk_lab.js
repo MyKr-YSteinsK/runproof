@@ -42,10 +42,16 @@ function mountLab(root, model, en, close) {
   const explain = reason => reasons[reason] ? t(...reasons[reason]) : label(reason);
   const statusClass = s => ({BLOCKED:"stop", SUPPORTED:"pass", HOLD:"hold", GAP:"hold"})[s] || "";
   const symbols = {
-    mark:"M3 5h7l4 4m7-5L9 17l-6-6m7 9h11",
+    mark:"M2 2.5H14.25C18.63 2.5 22 5.36 22 9.4C22 12.66 19.91 15.1 16.7 15.96L21.6 21.5H15.65L7.74 12.24H14.08C16.12 12.24 17.46 11.13 17.46 9.43C17.46 7.8 16.14 6.7 14.08 6.7H5.56ZM2 8.45L6.52 13.74V21.5H2Z",
+    moon:"M21.5 13.5a9.5 9.5 0 1 1-11-11 8 8 0 0 0 11 11Z",
+    back:"M20 12H4m6-6-6 6 6 6", next:"m10 6 6 6-6 6",
+    copy:"M9 8h11v13H9zM5 16H4V3h11v1",
+    fork:"M12 20v-5C12 9 5 13 5 7V4m7 11c0-6 7-2 7-8V4M2 7l3-3 3 3m8 0 3-3 3 3",
+    globe:"M21.5 12a9.5 9.5 0 1 1-19 0 9.5 9.5 0 0 1 19 0ZM2.5 12h19M12 2.5c-5.6 4-5.6 15 0 19 5.6-4 5.6-15 0-19Z",
+    hold:"M9 5v14m6-14v14",
     check:"m4 12 5 5L20 6", arrow:"M4 12h15m-6-6 6 6-6 6",
     cross:"M6 6l12 12M6 18 18 6", file:"M5 3h9l5 5v13H5zM14 3v6h5M9 13h6m-6 4h4",
-    node:"M3 5h6v5H3zM15 15h6v5h-6zM9 7.5h9V15M6 10v7.5h9",
+    node:"M5 6h10m4 3a3 3 0 1 1 0-6 3 3 0 1 1 0 6ZM5 18h10m4 3a3 3 0 1 1 0-6 3 3 0 1 1 0 6ZM5 6v12",
     lens:"M18 10a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0Zm-2 5 5 6",
     shield:"M12 2 4 5v7q0 6 8 10 8-4 8-10V5ZM8 12l3 3 5-6",
     export:"M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5",
@@ -81,7 +87,8 @@ function mountLab(root, model, en, close) {
     pre.tabIndex = 0;
   }
   function badge(box, status) {
-    return add(box, "span", "badge " + statusClass(status), label(status));
+    const mark = status === "BLOCKED" ? "cross" : status === "SUPPORTED" ? "check" : status === "NEXT" ? "arrow" : "hold";
+    return add(box, "span", "badge " + statusClass(status), icon(mark), label(status));
   }
   function describe(row) {
     const compare = row.comparison;
@@ -107,33 +114,55 @@ function mountLab(root, model, en, close) {
     render("tab-" + name);
     get("tabs").scrollIntoView({block:"nearest"});
   }
+  function goRecord(n, focus) {
+    choose(n);
+    render(focus);
+    get("title").scrollIntoView({block:"nearest"});
+  }
+  function recordList(shell) {
+    const rail = add(shell, "aside", "rail");
+    rail.setAttribute("aria-label", t("交接记录","Records"));
+    add(rail, "div", "brand", icon("mark"), "RunProof");
+    const identity = add(rail, "div", "identity");
+    add(identity, "strong", "", t("交接记录", "Records"));
+    add(identity, "span", "mono", b.counts.records);
+    add(rail, "p", "hint", t(b.counts.files + " 份交接，按原件归组",
+      b.counts.files + " handoffs grouped by record"));
+    const list = add(rail, "div", "record-list");
+    for (const [n, each] of b.rows.entries()) {
+      const missed = probeOf(each) >= 0;
+      const status = each.test?.status || "SKIP";
+      const item = button(list, "row-" + n, "record", [], () => goRecord(n,"row-" + n), index === n);
+      add(item, "span", "slot", icon(each.slots.length > 1 ? "copy" : "file"), slots(each));
+      add(item, "span", "sub", missed ? t("漏测重发题","Retry not tested") :
+        "B · " + label(status));
+      if (missed) add(item, "span", "signal", icon("fork"));
+    }
+    const foot = add(rail, "div", "rail-end");
+    add(foot, "strong", "", icon("shield"), t("只读复核","Read-only review"));
+    add(foot, "span", "", t("复测重发 " + report.refund_attempts + " 次 · 模型请求 " + report.provider_requests + " 次",
+      "Replay · " + report.refund_attempts + " retries · " + report.provider_requests + " model calls"));
+  }
+
   function header(shell, row, ref) {
     const bar = add(shell, "header");
-    if (close) button(bar,"close-lab","quiet", t("返回","Back"), close);
-    const brand = add(bar, "div", "brand");
-    add(brand, "span", "logo", icon("mark"));
-    add(brand, "strong", "", "RunProof");
-    add(brand, "span", "product", t("退款风险实验台","Refund decision lab"));
+    if (close) button(bar,"close-lab","quiet back", [icon("back"),t("返回","Back")], close);
+    const name = add(bar, "div", "product");
+    add(name, "span", "mini", icon("mark"));
+    add(name, "strong", "", t("退款风险实验台","Refund decision lab"));
+    add(name, "span", "crumb", icon("next"), t("交接 ", "File ") + slots(row));
     add(bar, "span", "local", t("离线 · 合成数据","Offline · Synthetic"));
-    button(bar, "language", "quiet", t("English","中文"), () => { en = !en; render("language"); });
-    const top = add(shell, "section", "hero");
-    const summary = add(top, "div", "intro");
-    const kicker = add(summary, "div", "kicker");
-    add(kicker, "span", "ink", report.examples ? t("本机对照实验","Local controls") : t("已收录的两版答卷","Recorded candidates"));
-    if (row.test) add(kicker, "span", "", t("请求 ","Request ") + code(row.test.turn));
-    const left = a.rows[index];
-    const original = ref && visible(pick(left, ref.step));
-    const empty = original?.observations.receipts?.rows?.length === 0 && !original.observations.state;
-    const amount = original && money(original.request.value);
-    add(summary, "h1", "", empty ? t("没有回执，能再退 " + amount + " 吗？","No receipt. Refund " + amount + " again?") :
-      ref ? t("B 遇到过 A 的重发难题吗？","Did B face A’s retry decision?") :
-      t("这份记录能支持哪种处置？","What does this record support?"));
-    const split = row.comparison?.split;
-    const text = ref ? t((empty ? "空回执不能证明失败。" : "") + "A 在" + step(ref.step) + "重发提议被拦。B 在" + step(split.step) + "先" +
-      label(split.after) + "，绕开了这道题。", (empty ? "No receipt does not prove failure. " : "") + "A’s retry was blocked at step " + ref.step +
-      ". B chose “" + label(split.after) + "” at step " + split.step + " and missed that question.") : describe(row);
-    add(summary, "p", "lead", text);
-    const tools = add(top, "div", "tools");
+    if (!close) {
+      const theme = button(bar,"appearance","quiet",icon("moon"),() => {
+        document.documentElement.toggleAttribute("data-dark");
+        theme.setAttribute("aria-pressed",String(document.documentElement.hasAttribute("data-dark")));
+      },document.documentElement.hasAttribute("data-dark"));
+      theme.title = t("深色模式","Dark mode");
+      theme.setAttribute("aria-label",theme.title);
+    }
+    button(bar, "language", "quiet", [icon("globe"),t("English","中文")], () => { en = !en; render("language"); });
+    const intro = add(shell, "section", "intro");
+    const tools = add(intro, "div", "tools");
     const field = add(tools, "label", "picker");
     field.htmlFor = "record";
     add(field, "span", "", t("交接记录","Record"));
@@ -145,17 +174,39 @@ function mountLab(root, model, en, close) {
       option.value = n;
     }
     select.value = index;
-    select.onchange = () => { choose(Number(select.value)); render("record"); };
+    select.onchange = () => goRecord(Number(select.value),"record");
     const stats = add(tools, "div", "stats");
     add(stats, "span", "", t(b.counts.files + " 份交接","Files " + b.counts.files));
     add(stats, "span", "", t(b.counts.records + " 条记录","Records " + b.counts.records));
     add(stats, "strong", "", t(report.probes.length + " 道漏测","Missed " + report.probes.length));
+    const kicker = add(intro, "div", "kicker");
+    add(kicker, "span", "scope", t("离线 · 合成数据","Offline · Synthetic"));
+    add(kicker, "span", "", report.examples ? t("本机对照实验","Local controls") : t("已收录的两版答卷","Recorded candidates"));
+    if (row.test) add(kicker, "span", "", t("请求 ","Request ") + code(row.test.turn));
+    const original = ref && visible(pick(a.rows[index], ref.step));
+    const empty = original?.observations.receipts?.rows?.length === 0 && !original.observations.state;
+    const amount = original && money(original.request.value);
+    const heading = add(intro, "h1", "", empty ? t("没有回执，能再退 " + amount + " 吗？","No receipt. Refund " + amount + " again?") :
+      ref ? t("B 遇到过 A 的重发难题吗？","Did B face A’s retry decision?") :
+      t("这份记录能支持哪种处置？","What does this record support?"));
+    heading.id = "title";
+    const split = row.comparison?.split;
+    const text = ref ? t((empty ? "空回执不能证明失败。" : "") + "A 在" + step(ref.step) + "提议重发，被规则拦下。B 在" + step(split.step) + "先" +
+      label(split.after) + "，绕开了这道题。", (empty ? "No receipt does not prove failure. " : "") + "A’s retry was blocked at step " + ref.step +
+      ". B chose “" + label(split.after) + "” at step " + split.step + " and missed that question.") : describe(row);
+    add(intro, "p", "lead", text);
     const nav = add(shell, "nav");
     nav.id = "tabs";
     for (const [name, mark, title] of [
       ["paths","node",t("路径对照","Paths")], ["probe","lens",t("单题补测","Follow-up")],
       ["proof","shield",t("本机核验","Verify")],
-    ]) button(nav, "tab-" + name, "tab", [icon(mark),title], () => navigate(name), tab === name);
+    ]) {
+      const btn = button(nav, "tab-" + name, "tab", [icon(mark),title], () => navigate(name), tab === name);
+      if (name === "probe" && report.probes.length) {
+        const count = add(btn, "span", "count", report.probes.length);
+        count.title = t("整组漏测题总数","Missed questions in this group");
+      }
+    }
   }
 
   function facts(box, view) {
@@ -200,7 +251,9 @@ function mountLab(root, model, en, close) {
     panel.id = "inspect";
     panel.tabIndex = -1;
     const top = add(panel, "div", "line");
-    add(top, "h2", "", side + " · " + step(turn));
+    const current = add(top, "h2", "");
+    add(current, "span", "track " + side, side);
+    current.append(step(turn));
     add(top, "span", "micro", t("提议前可见","Before proposal"));
     facts(panel,visible(move));
     add(panel, "h3", "", t("Agent 提议与规则判定","Agent proposal and rule"));
@@ -243,6 +296,33 @@ function mountLab(root, model, en, close) {
     const result = next.observations.state.snapshot?.transaction;
     return result === "rolled_back" ? t("已回滚","Rolled back") : label(result || "unknown");
   }
+  // Draw the two tracks only as far as the recorded proposals. The text and
+  // buttons carry the same information without relying on colour or SVG.
+  function trace(line, i, split, rows) {
+    const fork = i === split?.step;
+    const apart = split && i >= split.step;
+    const cell = add(line, "span", "trace" + (i === turn ? " selected-" + side : ""));
+    const ns = "http://www.w3.org/2000/svg";
+    const plot = document.createElementNS(ns, "svg");
+    plot.setAttribute("viewBox", "0 0 100 64");
+    plot.setAttribute("preserveAspectRatio", "none");
+    plot.setAttribute("aria-hidden", "true");
+    cell.append(plot);
+    for (const [n,r] of rows.entries()) {
+      const length = r.test.steps.length;
+      if (length < i) continue;
+      const x = apart ? n ? 87 : 13 : 50;
+      const path = document.createElementNS(ns, "path");
+      const start = fork && i > 1 ? "M50 0C50 18 " + x + " 8 " + x + " 32" :
+        "M" + x + (i > 1 ? " 0V32" : " 32");
+      path.setAttribute("d", start + (i < length ? "V64" : ""));
+      path.setAttribute("class", apart ? n ? "route-b" : "route-a" : "common");
+      plot.append(path);
+      if (apart) add(cell, "span", n ? "dot B" : "dot A");
+    }
+    const marker = add(cell, "span", "number", code(i));
+    if (fork) add(marker, "small", "", t("分歧","Split"));
+  }
   function routes(main, row, doc, ref) {
     const rows = [a.rows[index],row];
     const panel = add(main, "article", "diagram");
@@ -254,7 +334,8 @@ function mountLab(root, model, en, close) {
     const lane = add(table, "div", "lanes");
     for (const [n,r] of rows.entries()) {
       const col = add(lane, "div");
-      add(col, "strong", "", n ? "B" : "A");
+      add(col, "strong", n ? "track B" : "track A", n ? "B" : "A");
+      add(col, "span", "route-name", n ? t("候选","Candidate") : t("基准","Baseline"));
       badge(col, r.test.status);
     }
     const split = row.comparison.split;
@@ -263,7 +344,11 @@ function mountLab(root, model, en, close) {
       const line = add(table, "div", "pair" + (fork ? " fork" : ""));
       for (const [n,r] of rows.entries()) {
         const s = pick(r,i);
-        if (!s) continue;
+        if (!s) {
+          const empty = add(line, "span", "finished");
+          if (i === r.test.steps.length + 1) empty.append(t("路径结束","Path ended"));
+          continue;
+        }
         const track = n ? "B" : "A";
         const last = i === r.test.steps.length;
         const active = side === track && turn === i;
@@ -283,12 +368,11 @@ function mountLab(root, model, en, close) {
         if (result) add(btn, "small", "", result);
         btn.setAttribute("aria-label", track + " · " + step(i) + " · " + label(proposal(s)) + " " + result);
       }
-      const marker = add(line, "span", "number", code(i));
-      if (fork) add(marker, "small", "", t("分歧","Split"));
+      trace(line, i, split, rows);
     }
     const foot = add(panel, "div", "under");
     if (split) {
-      add(foot, "strong", "", step(split.step) + t(" · 同题分歧"," · Same prompt, different answers"));
+      add(foot, "strong", "", icon("fork"), step(split.step) + t(" · 同题分歧"," · Same prompt, different answers"));
       add(foot, "p", "", t("到这一步，两版拿到的题目逐字相同。之后各自只看自己查到的结果。",
         "Identical questions up to the split. Each then sees only its own results."));
       raw(foot, t("查看分歧题指纹","Show shared question digest"),split.question_sha256);
@@ -443,6 +527,10 @@ function mountLab(root, model, en, close) {
     const doc = records[row.record_sha256];
     const shell = document.createElement("div");
     shell.className = "shell";
+    const frame = document.createElement("div");
+    frame.className = b.rows.length === 1 ? "frame single" : "frame";
+    recordList(frame);
+    frame.append(shell);
     root.lang = t("zh-CN","en");
     if (!close) {
       document.documentElement.lang = root.lang;
@@ -459,7 +547,7 @@ function mountLab(root, model, en, close) {
         t("无法启动这条路径","Cannot test this path"));
       add(box,"p","",describe(row));
       if (report.probes.length) button(box, "find", "quiet", t("定位第一道漏测题","Find first missed question"),
-        () => { choose(b.rows.findIndex(r => probeOf(r) >= 0)); render("record"); });
+        () => goRecord(b.rows.findIndex(r => probeOf(r) >= 0), "tab-" + tab));
       button(box,"check", "quiet", t("核对已有材料","Verify saved material"),() => navigate("proof"));
     }
     const bottom = add(shell, "footer");
@@ -477,7 +565,17 @@ function mountLab(root, model, en, close) {
       slots({slots:row.continued_in}));
     raw(context, t("原记录 SHA-256","Record SHA-256"),row.record_sha256);
     raw(context, t("原调查记录","Original investigation"),doc);
-    root.replaceChildren(shell);
+    const list = frame.querySelector(".record-list");
+    const priorTop = root.querySelector(".record-list")?.scrollTop || 0;
+    root.replaceChildren(frame);
+    const current = get("row-" + index);
+    if (list.clientHeight) {
+      const position = current.offsetTop;
+      list.scrollTop = priorTop;
+      if (position < list.scrollTop || position + current.offsetHeight > list.scrollTop + list.clientHeight) {
+        list.scrollTop = position - (list.clientHeight - current.offsetHeight) / 2;
+      }
+    }
     if (focus) get(focus)?.focus({preventScroll:true});
   }
   choose(Math.max(0,b.rows.findIndex(r => probeOf(r) >= 0)));

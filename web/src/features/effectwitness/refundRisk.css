@@ -1,43 +1,43 @@
-.rr-panel { padding: clamp(12px,2vw,20px); border: 1px solid #b5d1cd; border-radius: 12px; color: #163e42; background: #f8fbfa; min-width: 0; overflow-wrap: anywhere; }
+.rr-panel { padding: clamp(12px,2vw,20px); border: 1px solid var(--rp-line); border-radius: 12px; color: var(--rp-strong); background: var(--rp-surface); min-width: 0; overflow-wrap: anywhere; }
 .rr-panel p { margin: 6px 0; }
 .rr-trend, .rr-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(160px,100%),1fr)); gap: 10px; margin: 14px 0; }
-.rr-panel .rr-trend button { display: grid; align-content: start; gap: 10px; text-align: left; font-weight: 500; color: #1c4c50; background: white; padding: 12px; border: 1px solid #b9cfca; min-width: 0; white-space: normal; }
-.rr-panel .rr-trend button[aria-pressed=true] { border-color: #007267; box-shadow: inset 0 0 0 1px #007267; background: #eaf7f4; }
+.rr-panel .rr-trend button { display: grid; align-content: start; gap: 10px; text-align: left; font-weight: 500; color: var(--rp-strong); background: var(--rp-surface); padding: 12px; border: 1px solid var(--rp-line); min-width: 0; white-space: normal; }
+.rr-panel .rr-trend button[aria-pressed=true] { border-color: var(--rp-accent); box-shadow: inset 0 0 0 1px var(--rp-edge); background: var(--rp-selected); }
 .rr-number { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 6px; font-size: 13px; }
 .rr-number b { font-variant-numeric: tabular-nums; margin-left: auto; }
-.rr-bar { flex: 0 0 100%; height: 5px; background: #d7e4e1; border-radius: 8px; margin-top: 6px; }
-.rr-bar i { display: block; height: 100%; border-radius: inherit; background: #007468; }
-.rr-labels summary { cursor: pointer; color: #165550; }
+.rr-bar { flex: 0 0 100%; height: 5px; background: var(--rp-canvas); border-radius: 8px; margin-top: 6px; }
+.rr-bar i { display: block; height: 100%; border-radius: inherit; background: var(--rp-accent); }
+.rr-labels summary { cursor: pointer; color: var(--rp-strong); }
 .rr-labels label { display: inline-grid; max-width: 100%; margin: 8px 12px 0 0; gap: 4px; }
-.rr-labels input { padding: 7px; width: 100%; min-width: 0; background: white; border: 1px solid #99bbb4; border-radius: 6px; }
+.rr-labels input { padding: 7px; width: 100%; min-width: 0; background: var(--rp-surface); border: 1px solid var(--rp-line); border-radius: 6px; }
 .rr-panel button strong { min-width: 0; overflow-wrap: anywhere; }
 #risk-peers { margin-block: 16px; }
-#risk-peers .rr-number:nth-child(3) .rr-bar i { background: #596c8b; }
-.rr-number:last-child { color: #873913; }
-.rr-number:last-child .rr-bar i { background: #bf501d; }
-.rr-detail { border-top: 1px solid #cedfdd; padding-top: 14px; }
-.rr-warn { font-weight: 650; color: #873913; }
-.rr-groups > div { background: white; padding: 12px; border-radius: 8px; min-width: 0; }
+#risk-peers .rr-number:nth-child(3) .rr-bar i { background: var(--rp-purple); }
+.rr-number:last-child { color: var(--rp-warn); }
+.rr-number:last-child .rr-bar i { background: var(--rp-warn); }
+.rr-detail { border-top: 1px solid var(--rp-line); padding-top: 14px; }
+.rr-warn { font-weight: 650; color: var(--rp-warn); }
+.rr-groups > div { background: var(--rp-surface); padding: 12px; border-radius: 8px; min-width: 0; }
 .rr-groups p { font-size: 13px; line-height: 1.6; }
 .rr-file code { display: block; white-space: normal; margin: 8px 0; }
 .rr-file summary { cursor: pointer; font-weight: 650; }
 .rr-file .dq-input { margin: 12px 0; }
-.rt-box { border-top: 1px solid #cedfdd; padding-top: 14px; margin-top: 14px; }
-#rt-risk { margin-bottom: 12px; padding: 14px; background: #fff5e8; border-inline-start: 4px solid #b94b18; border-radius: 8px; }
+.rt-box { border-top: 1px solid var(--rp-line); padding-top: 14px; margin-top: 14px; }
+#rt-risk { margin-bottom: 12px; padding: 14px; background: var(--rp-sand); border-inline-start: 4px solid var(--rp-warn); border-radius: 8px; }
 #rt-risk p { margin: 7px 0; line-height: 1.55; }
 .rt-box code { display: block; white-space: normal; font-size: 12px; margin-top: 8px; }
-.rt-box select { display: block; max-width: 100%; padding: 8px; border: 1px solid #99bbb4; border-radius: 6px; }
-#rt-result { padding: 14px; margin-top: 14px; border-radius: 10px; background: #e8f3f0; }
+.rt-box select { display: block; max-width: 100%; padding: 8px; border: 1px solid var(--rp-line); border-radius: 6px; }
+#rt-result { padding: 14px; margin-top: 14px; border-radius: 10px; background: var(--rp-canvas); }
 .pair-work details { margin: 12px 0; }
-.pair-work summary { cursor: pointer; color: #15534c; font-weight: 650; }
+.pair-work summary { cursor: pointer; color: var(--rp-strong); font-weight: 650; }
 .pair-work .dq-input { margin: 16px 0 10px; }
-.pair-work pre { white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px; border-radius: 8px; background: #14373d; color: #f0fbfb; }
+.pair-work pre { white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px; border-radius: 8px; background: var(--rp-canvas); color: var(--rp-ink); }
 .pair-options { display: flex; flex-wrap: wrap; gap: 12px; margin: 12px 0; }
 .pair-options label { min-width: 0; flex: 1 1 155px; }
 .pair-options select { width: 100%; }
 #pair-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 185px), 1fr)); gap: 10px; }
-#pair-list button { display: grid; align-content: start; text-align: left; gap: 5px; padding: 12px; font-size: 13px; line-height: 1.5; color: #17383d; background: #fff; border: 2px solid #cedfdd; border-radius: 10px; }
-#pair-list button[aria-pressed=true] { border-color: #007468; background: #e8f3f0; }
+#pair-list button { display: grid; align-content: start; text-align: left; gap: 5px; padding: 12px; font-size: 13px; line-height: 1.5; color: var(--rp-ink); background: var(--rp-surface); border: 2px solid var(--rp-line); border-radius: 10px; }
+#pair-list button[aria-pressed=true] { border-color: var(--rp-accent); background: var(--rp-selected); }
 #pair-list strong { font-size: 15px; }
 #pair-list b { font-variant-numeric: tabular-nums; }
-#pair-details { border-bottom: 1px solid #a4cbc5; padding-bottom: 6px; margin-bottom: 14px; }
+#pair-details { border-bottom: 1px solid var(--rp-line); padding-bottom: 6px; margin-bottom: 14px; }

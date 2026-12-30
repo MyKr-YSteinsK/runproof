@@ -1,0 +1,77 @@
+/* Keep evidence and its outcome together when the available column gets narrow.
+   The old scrollable grid is the fallback in browsers without container queries. */
+:is(.regression-list, .regression-ref-list, .regression-rerun-list, .evaluation-list, .evaluation-matrix,
+    .comparison-member-list, .release-decision-list, .release-rule-matrix, .execution-list,
+    .fi-table, .fi-bisect-table, .statistical-trial-table) {
+  container: records / inline-size;
+  min-width: 0;
+}
+.compact-key { display:none }
+:is(.regression-row, .evaluation-row, .release-decision-row, .execution-row, .fi-table-row,
+    .evaluation-matrix-row, .regression-rerun-row, .comparison-member-row, .release-rule-row,
+    .statistical-trial-row > summary) .status-tag .status-tag-raw {
+  margin:0; color:inherit; font:inherit; letter-spacing:inherit; white-space:normal;
+}
+@container records (max-width:1040px) {
+  :is(.regression-list-head, .evaluation-list-head, .evaluation-matrix-head, .execution-list-head,
+      .release-decision-list-head, .release-rule-head, .fi-table-head, .statistical-trial-head) {
+    position:absolute; width:1px; min-width:0; min-height:0; height:1px; padding:0; overflow:hidden;
+    clip-path:inset(50%); white-space:nowrap; grid-auto-flow:column; grid-template-columns:none; grid-auto-columns:max-content;
+  }
+  :is(.regression-row, .regression-rerun-row, .evaluation-row, .evaluation-matrix-row, .comparison-member-row,
+      .release-decision-row, .release-rule-row, .execution-row, .fi-table .fi-table-row,
+      .fi-bisect-table .fi-table-row, .statistical-trial-row > summary) {
+    grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; min-width:0; min-height:0;
+    padding:17px clamp(10px, 2cqi, 18px); gap:13px 20px; position:relative;
+    overflow-wrap:anywhere; border-bottom:1px solid var(--rp-line);
+  }
+  :is(.regression-row, .regression-rerun-row, .evaluation-row, .evaluation-matrix-row, .comparison-member-row,
+      .release-decision-row, .release-rule-row, .execution-row, .fi-table-row, .statistical-trial-row > summary)
+  :is(strong, small, a, span:not(.status-tag)) {
+    min-width:0; max-width:100%; white-space:normal; overflow-wrap:anywhere;
+  }
+  :is(.regression-row, .evaluation-row, .release-decision-row, .execution-row) .row-arrow {
+    position:absolute; top:15px; right:10px; margin-top:0; color:var(--rp-accent);
+  }
+  :is(.regression-row, .evaluation-row, .execution-row) > div:nth-child(2),
+  .release-row-identity { padding-right:22px }
+  .compact-key { display:block; font:550 12px/1.5 var(--rp-sans); color:var(--rp-muted); margin-bottom:5px }
+  .regression-result-cell { background:var(--rp-canvas); padding:10px; border-radius:6px }
+  .regression-rerun-row > div:first-child, .release-row-identity, .fi-table-row > div:first-child,
+  .evaluation-matrix-row .matrix-member, .comparison-member-name, .comparison-member-links,
+  .comparison-delta, .release-rule-row .release-rule-reason, .release-rule-row > :last-child {
+    grid-column:1/-1;
+  }
+  .evaluation-matrix-row .matrix-links, .comparison-member-links {
+    display:flex; flex-direction:row; flex-wrap:wrap; align-items:center; gap:8px 18px;
+  }
+  .comparison-side, .comparison-delta { padding:12px; background:var(--rp-canvas); border-radius:8px }
+  .comparison-side { align-self:stretch; grid-row:2; background:var(--rp-lilac) }
+  .comparison-side.candidate-side { background:var(--rp-tint) }
+  .comparison-delta { display:flex; align-items:center; gap:12px; flex-wrap:wrap }
+  .comparison-member-row .comparison-delta > small { margin:0 }
+  .fi-bisect-table .fi-table-row > div:last-child { text-align:left }
+  .release-rule-row { grid-template-columns:minmax(0,1fr) minmax(82px,auto); gap:10px }
+  .release-rule-row > .status-tag { justify-self:end }
+  .statistical-trial-row > summary > span:last-child { grid-column:1/-1 }
+  .statistical-trial-row > summary > span:first-child { padding-left:18px }
+  .statistical-trial-row > summary::before {
+    content:""; position:absolute; inset:21px auto auto 10px; width:7px; height:7px;
+    border:solid var(--rp-accent); border-width:0 2px 2px 0; transform:rotate(-45deg);
+  }
+  .statistical-trial-row[open] > summary::before { transform:rotate(45deg) }
+}
+@container records (max-width:620px) {
+  .regression-ref-row { min-width:0; grid-template-columns:minmax(0,1fr); gap:5px; padding:14px 12px }
+  .regression-ref-row > strong { white-space:normal; overflow-wrap:anywhere }
+  :is(.regression-rerun-row, .release-decision-row, .execution-row, .fi-table .fi-table-row, .fi-bisect-table .fi-table-row) {
+    grid-template-columns:minmax(0,1fr);
+  }
+  :is(.regression-row, .evaluation-row, .evaluation-matrix-row, .comparison-member-row, .statistical-trial-row > summary) {
+    gap:12px 10px;
+  }
+  :is(.regression-row, .evaluation-row, .execution-row) > div:first-child { grid-column:1/-1; padding-right:22px }
+  :is(.regression-row, .evaluation-row, .evaluation-matrix-row) > div:nth-child(2) { grid-column:1/-1; padding-right:0 }
+  .evaluation-matrix-row .matrix-links { grid-column:1/-1 }
+  .comparison-side { padding:10px }
+}

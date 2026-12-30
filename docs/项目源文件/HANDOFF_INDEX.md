@@ -2,6 +2,25 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 核对当前界面和交接目录
+
+[从实验台打开一份记录](../project/REFUND_LAB.md#打开路径对照) · [核对整份目录](../project/REFUND_LAB.md#用已有材料) · [RPF-664 验收与检出](https://github.com/MyKr-YSteinsK/runproof/issues/553)
+
+本机材料位于 `.local/rpf-664/rev-1-20261230/`。下表是定位线索。独立核验仍要从可信渠道另取报告指纹。收到旧版实验目录请查[旧版源码与指纹入口](../history/MAINTENANCE_ARCHIVE.md#2026-12-30-旧版实验台的复核入口)。
+
+| 文件或目录 | 用来查什么 |
+| --- | --- |
+| `lab/index.html`、`lab/report.json` | 九份交接中的第 02、09 份对应同一记录。打开 A 的第 4 步及第 05 份的第 2 步，两处都要拦截重发 |
+| `collected/`、`peerlive/result.json` | 从原组、A、B 复算漏测题。核对匿名题、Node.js 与 openJiuwen 的独立作答和用量 |
+| `respond-sdk/`、`respond-latent/` | 对照查交易和重发两种提议。收到答卷后的核对记录见 `check-sdk.log` 和 `check-latent.log` |
+| `oldAnswer01.log`、`tamperLab01.log` | 旧答卷和页面多一个空格的反例，均退出 3。请勿用反例目录替代原件 |
+| `before/lab.png`、`liveLab664a/paths1366.png`、`labJourney01/pages.json` | 对照第 02 份的旧画面、分岔位置和键盘逐步核对记录 |
+| `samplebefore01.log`、`samplesview03/pages.json` | 核对四组样本的有效次数、通过率和未计入的次数，区分缺失和零 |
+| `previewlinks01.log`、`previewlinks04.log`、`drilledrecorded/pages.json`、`drilledcomplete/pages.json` | 两种预览服务修复前后的地址检查。对照同一构建中 15 个地址直接打开与刷新后的正文和链接 |
+| `focusedrecorded/pages.json`、`focusedcomplete/pages.json` | 第 14 步的事实和键盘焦点、返回订单或运维后的选中位置、不存在的事件 |
+| `nextrecorded/pages.json`、`nextcomplete/pages.json` | 从总览的 15 个落点再走一步。各自检查 34 个其他地址，含带事件编号的运行记录 |
+| `templates02/results.json`、`delivery.json` | 页面与旧版内嵌数据对照、浏览器检查、提交、实际检出和同次制品 |
+
 ## 复核漏测题和单独答卷
 
 [实验台与复算命令](../project/REFUND_LAB.md) · [144 条路径与 24 道单题](../project/STAGE_CLOSEOUT.md#绕开危险以后怎么补测) · [RPF-663 核对记录](https://github.com/MyKr-YSteinsK/runproof/issues/552)

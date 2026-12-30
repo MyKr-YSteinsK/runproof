@@ -15,7 +15,7 @@ const inquiryLimit = 540000;
 const pages = new Set(["/", "/effectwitness/workbench", "/effectwitness/recorded", "/effectwitness/live-local",
   "/effectwitness/agent", "/overview", "/agents", "/runs", "/evaluations", "/failures", "/regressions",
   "/release-decisions", "/failure-intelligence", "/statistical-evaluations", "/statistical-comparisons", "/comparisons"]);
-const fixtureDetails = /^\/(?:agents|runs|evaluations|failures|regressions|release-decisions|comparisons)\/[A-Za-z0-9_.-]{1,128}$/;
+const fixtureDetails = /^\/(?:agents|runs|evaluations|failures|regressions|release-decisions|comparisons|statistical-evaluations|statistical-comparisons|failure-intelligence\/clusters|version-bisects)\/[A-Za-z0-9_.-]{1,128}$/;
 const asset = /^assets\/[A-Za-z0-9_-]+\.(?:js|css|svg|png|webp|jpg|woff2)$/;
 const types = {
   html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8",

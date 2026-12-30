@@ -1,5 +1,11 @@
 # RunProof 维护归档
 
+## 2026-12-30 旧版实验台的复核入口
+
+[RPF-663 交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/552#issuecomment-8209564634)对应 [`3059f90d`](https://github.com/MyKr-YSteinsK/runproof/tree/3059f90d2f36c26a53a0bbd47646613b9fbc721f)。[产品检查 2,411 项通过](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52675064375/job/163015280488)。[Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52675064676/job/163015282399) 必需 987 项，982 项通过、5 项允许跳过，Runtime 和 RPF-89 必需缺口均为 0。
+
+当时的 `demo03` 目录和 [144 条路径的测量](../project/STAGE_CLOSEOUT.md#绕开危险以后怎么补测)保留在[原始索引](../项目源文件/HANDOFF_INDEX.md#复核漏测题和单独答卷)。[新版](https://github.com/MyKr-YSteinsK/runproof/issues/553)改过页面模板。页内数据相同，页面字节也可能不同。先确认收到哪一版，再用同版可信源码和另取的指纹核验整份材料。
+
 ## 2026-12-30 调查台换版复核
 
 三轮合并收口后以 [`02a6e8f1`](https://github.com/MyKr-YSteinsK/runproof/commit/02a6e8f12add37cd587266c2505f1d78e1472d28) 为下一阶段基线。[产品检查 2,400 项通过](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52581116845/job/162697990074) · [Canonical 必需缺口为零](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52581116971/job/162697991344) · [本机阶段收口与清理记录](../项目源文件/HANDOFF_INDEX.md#用接入方的实际回答复核)。

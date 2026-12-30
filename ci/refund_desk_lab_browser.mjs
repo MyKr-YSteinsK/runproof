@@ -31,6 +31,23 @@ export async function checkDeskLab(t, context) {
   await until("risk on entry", () => evaluate("!!document.querySelector('#A4[aria-pressed=true]')"));
   assert.match(await text("inspect"), /0 张[\s\S]*还没查[\s\S]*RETRY_FORBIDDEN/);
   assert.match(await text("timeline"), /问发起人[\s\S]*原件匹配[\s\S]*问操作员[\s\S]*原件匹配[\s\S]*分歧/);
+  const selection = () => evaluate(`(() => {
+    const list = document.querySelector(".record-list");
+    const entries = list.querySelectorAll("button");
+    const selected = list.querySelector("[aria-pressed=true]");
+    return [!!list.clientWidth, entries.length, selected.querySelector(".slot").innerText,
+      document.querySelectorAll(".record .signal").length, document.activeElement.id];
+  })()`);
+  assert.deepEqual((await selection()).slice(0,4), [true, data.counts.b.records, "#02 / #07", 1]);
+  assert.ok(await evaluate(`document.querySelectorAll(".fork").length===1 &&
+    document.querySelectorAll(".trace.selected-A .dot.A").length===1`));
+  await key("#row-0");
+  assert.equal((await selection())[4], "row-0");
+  assert.equal(await evaluate("!!document.getElementById('follow')"), false);
+  await key("#row-1");
+  assert.equal((await selection())[2], "#02 / #07");
+  await key("#appearance");
+  assert.ok(await evaluate("document.documentElement.hasAttribute('data-dark')"));
   await key("#B3");
   assert.match(await text("inspect"), /还没查[\s\S]*还没查[\s\S]*原调查第 3 步/);
   await key("#B4");
@@ -62,13 +79,18 @@ export async function checkDeskLab(t, context) {
   await status("trial");
   assert.match(await text("result"), /Old reply rejected/);
   await fits();
+  assert.ok(await evaluate("document.getElementById('appearance').getAttribute('aria-pressed')==='true'"));
+  await key("#appearance");
   await key("#stale");
   await status("matched");
   await key("#tab-paths");
   await fits();
+  assert.ok(await evaluate("document.getElementById('record').clientWidth>0 && !document.querySelector('.rail').clientWidth"));
   await key("#B5");
+  assert.equal(await evaluate("document.activeElement.id"),"inspect");
   assert.match(await text("inspect"), /EVIDENCE_MATCHED/);
   await key("#back-path");
+  assert.equal(await evaluate("document.activeElement.id"),"B5");
   await key("#tab-probe");
   await fits();
   await evaluate("const field=document.getElementById('record'); field.value='0'; field.dispatchEvent(new Event('change'))");

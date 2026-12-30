@@ -259,7 +259,7 @@ export function ProductLocalPage({ search }: { search: string }) {
     }
   }
 
-  return <AppShell lab><div className="product-local">
+  return <AppShell lab surfaceName={label("Local controlled session", "本机受控会话")}><div className="product-local">
     <header className="pl-hero"><div><span className="pl-caption">EFFECTWITNESS / RPF-100</span>
       <h1>{label("From effect to verified feedback", "从实际效果到已验证反馈")}</h1>
       <p>{label("A deterministic policy explores fictional order and configuration targets. SQLite effects are read back independently. Paid Real Explorer is disabled.", "确定性策略探索虚构订单与配置目标，SQLite 效果由独立读回验证。付费真实 Explorer 已禁用。")}</p>

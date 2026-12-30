@@ -2,5 +2,5 @@
 .failure-evidence-unavailable {
   color: var(--amber);
   font-family: var(--mono);
-  font-size: 9px;
+  font-size: 12px;
 }

@@ -807,7 +807,7 @@ export async function checkDecisions(t, { root, scratch, tab, server, until, run
   await hit("#dv-count-2");
   await hit("#dv-check");
   await visible(risk);
-  const pairPin = "3a62734047515e8af772a1eb56dad254678ceb73f4ac40f1810c6a38905eb4c0";
+  const pairPin = "f5df1e1c834663f8e0fd1900d48622ef80ae648f375ec3f92dee6d308822fe46";
   const pair = await saveVersions(pairPin);
   await hit("#dv-page");
   await visible("#dq-document");
@@ -831,7 +831,7 @@ export async function checkDecisions(t, { root, scratch, tab, server, until, run
   await visible("#dv-step-retest[aria-pressed=true]");
   assert.deepEqual(await supported(), ["4/6", "5/6", "6/6"]);
   await width(320);
-  const trialPin = "8a08333a60df021f2216b57848f120b44ca3d3759b293df94e3e3e7c39836674";
+  const trialPin = "3f20a69e2dc17670b987198f6ca9a3147ede0a86e3aabf0bcdb6ef1c0dc57415";
   const trial = await saveVersions(trialPin);
   await select(trial, trialPin);
   await visible(risk);

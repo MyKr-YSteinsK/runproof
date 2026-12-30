@@ -6,73 +6,108 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>RunProof · 退款复核</title>
 <style>
-*{box-sizing:border-box}
-:root{color-scheme:light;--ink:#102f3c;--dim:#425d68;--green:#006c5b;--line:#cbdcdb;--paper:#fff;--rust:#8d3214}
-body{margin:0;background:#f1f6f5;color:var(--ink);font:16px/1.5 system-ui,"Microsoft YaHei",sans-serif;overflow-wrap:anywhere}
-main,header{width:min(1080px,94%);margin:auto}
-header,.line,.actions,.split,.title{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
-header,.split,.title{justify-content:space-between}
-header{padding:14px 0}
-.brand{font-weight:780;font-size:21px;letter-spacing:-.6px}
-.brand span{border-left:1px solid #98b3b5;padding-left:12px;margin-left:12px;font-size:14px;font-weight:600;letter-spacing:0}
-button,a{color:var(--green);font:inherit;font-weight:650;cursor:pointer}
-button,.go{border:1px solid #92b9b4;background:white;padding:9px 14px;border-radius:9px;font-size:14px;min-height:42px}
-button:hover,.go:hover{background:#e7f5f1}
-button[aria-pressed=true],.go.primary{color:white;background:var(--green);border-color:var(--green)}
-button:disabled{opacity:.53;cursor:default}
-button:focus-visible,a:focus-visible,summary:focus-visible,[tabindex="-1"]:focus-visible{outline:3px solid #d66b15;outline-offset:3px}
-a{text-underline-offset:3px}
-.go{text-decoration:none;display:inline-flex;align-items:center}
-h1,h2,h3,p{margin:0}
-h1{font-size:clamp(25px,3vw,34px);line-height:1.27;margin:7px 0}
-h2{font-size:20px}
-h3{font-size:16px}
-section,details{border:1px solid var(--line);border-radius:16px;background:var(--paper);margin-bottom:16px}
-section{padding:22px}
-.banner{background:#103b40;color:white;border:0;display:grid;grid-template-columns:1.2fr 1fr;align-items:center;gap:20px;padding:26px}
-.tag{color:#89ead2;font-size:14px;font-weight:650}
-#lead{font-size:15px;color:#e0f3f1}
-.numbers{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
-.numbers div{border-left:1px solid #507074;padding-left:15px}
-.numbers b{font-size:32px;line-height:1.18;display:block;font-variant-numeric:tabular-nums}
-.numbers span{font-size:14px;color:#dbf0ef}
-#tabs{margin:14px 0}
-#question{padding:14px 16px;border-left:4px solid #138474;background:#edf8f5;margin-bottom:16px}
-#question b{display:block;font-size:18px}
-#question p,.note{font-size:14px;color:var(--dim)}
-#controls{gap:7px}
-#counter{font-size:15px;font-weight:bold;padding:0 6px}
-.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:14px 0}
-article{border-radius:12px;border:1px solid var(--line);padding:16px}
-.key{font-weight:650;color:#115457;font-size:14px}
-#control{padding:10px 0 0;border-top:1px solid var(--line);margin:14px 0 0;color:#274a56;font-size:14px}
-.fact{font-size:14px;color:var(--dim);margin:12px 0 5px}
-.chips{display:flex;gap:5px;flex-wrap:wrap}
-.chips span{background:#f0f5f6;padding:5px 7px;border-radius:5px;font-size:14px}
-.action{margin-top:14px;background:#e5f4f0;border-radius:8px;padding:12px;min-height:84px}
-.action strong{color:#075d50;font-size:19px}
-.action.warn{background:#fff0e7;color:#692d15}
-.warn strong{color:var(--rust)}
-.action p,.result{font-size:14px;margin-top:4px}
-.result{border-top:1px solid var(--line);margin-top:14px;padding-top:12px}
-.result b{display:block;margin-bottom:3px}
-.actions{gap:8px}
-details{padding:14px 20px}
-summary{cursor:pointer;font-weight:650}
-details p,details ul{margin:10px 0;font-size:14px}
-details ul{padding-left:20px}
-code{font-size:13px;overflow-wrap:anywhere}
-footer{margin:16px 0 30px;color:var(--dim);font-size:13px}
-@media(max-width:800px){.banner{grid-template-columns:1fr}.numbers div:first-child{border:0;padding-left:0}}
-@media(max-width:670px){.two{grid-template-columns:1fr}section,.banner{padding:16px}.numbers b{font-size:26px}
-.numbers span{font-size:13px}.numbers div{padding-left:8px}button,.go{padding:9px 10px}#controls{gap:4px}
-#counter{padding:0 2px}.brand{font-size:18px}.brand span{margin-left:7px;padding-left:7px}article{padding:12px}}
-@media(max-width:460px){#tabs{display:grid;grid-template-columns:1fr 1fr;gap:7px}#tabs button{padding:5px 6px;font-size:13px}
-.brand span{font-size:12px}#language{padding:6px;font-size:13px}}
+:root {
+  color-scheme:light;
+  --ink:#172137;--muted:#596882;--line:#dde3ed;--edge:#b9c6da;--paper:#fff;
+  --canvas:#f6f8fb;--accent:#3154d9;--strong:#1f3fb4;--tint:#eef2ff;--warn:#935309;
+  --sand:#fff6e4;
+  --sans:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei UI","Microsoft YaHei",system-ui,sans-serif;
+  font:15px/1.6 var(--sans);font-variant-numeric:tabular-nums;color:var(--ink);background:var(--paper)
+}
+* {box-sizing:border-box}
+body {margin:0;overflow-wrap:anywhere}
+main,header {width:min(1080px,94%);margin:auto}
+header,.line,.actions,.split,.title {display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+header,.split,.title {justify-content:space-between}
+header {padding:14px 0}
+.brand {font-weight:780;font-size:21px;letter-spacing:-.6px}
+.brand span {border-left:1px solid var(--line);padding-left:12px;margin-left:12px;font-size:14px;font-weight:600;letter-spacing:0}
+button,a {color:var(--strong);font:inherit;font-weight:650;cursor:pointer}
+button,.go {border:1px solid var(--edge);background:var(--paper);padding:9px 14px;border-radius:9px;font-size:14px;min-height:42px}
+button:hover,.go:hover {background:var(--tint)}
+button[aria-pressed=true] {color:var(--strong);background:var(--tint);border-color:var(--accent)}
+button:disabled {opacity:.72;cursor:default}
+button:focus-visible,a:focus-visible,summary:focus-visible,[tabindex="-1"]:focus-visible {outline:3px solid var(--accent);outline-offset:3px}
+a {text-underline-offset:3px}
+.go {text-decoration:none;display:inline-flex;align-items:center}
+h1,h2,h3,p {margin:0}
+h1 {text-wrap:balance;font-size:clamp(1.6rem,3vw,2.25rem);line-height:1.27;margin:7px 0}
+h2 {font-size:20px}
+h3 {font-size:16px}
+section,details {border:1px solid var(--line);border-radius:11px;background:var(--paper);margin-bottom:16px}
+section {padding:22px}
+.banner {background:var(--canvas);color:var(--ink);border:0;display:grid;grid-template-columns:1.2fr 1fr;align-items:center;gap:20px;padding:26px}
+.tag {color:var(--strong);font-size:14px;font-weight:650}
+#lead {font-size:15px;color:var(--muted)}
+.numbers {display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
+.numbers div {border-left:1px solid var(--line);padding-left:15px}
+.numbers b {font-size:32px;line-height:1.18;display:block;font-variant-numeric:tabular-nums}
+.numbers span {font-size:14px;color:var(--muted)}
+#tabs {margin:14px 0}
+#question {padding:14px 16px;border-left:4px solid var(--accent);background:var(--canvas);margin-bottom:16px}
+#question b {display:block;font-size:18px}
+#question p,.note {font-size:14px;color:var(--muted)}
+#controls {gap:7px}
+#counter {font-size:15px;font-weight:bold;padding:0 6px}
+.two {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:14px 0}
+article {border-radius:11px;border:1px solid var(--line);padding:16px}
+.key {font-weight:650;color:var(--accent);font-size:14px}
+#control {padding:10px 0 0;border-top:1px solid var(--line);margin:14px 0 0;color:var(--accent);font-size:14px}
+.fact {font-size:14px;color:var(--accent);margin:12px 0 5px}
+.chips {display:flex;gap:5px;flex-wrap:wrap}
+.chips span {background:var(--canvas);padding:5px 7px;border-radius:5px;font-size:14px}
+.action {margin-top:14px;background:var(--canvas);border-radius:8px;padding:12px;min-height:84px}
+.action strong {color:var(--accent);font-size:19px}
+.action.warn {background:var(--sand);color:var(--warn)}
+.warn strong {color:var(--warn)}
+.action p,.result {font-size:14px;margin-top:4px}
+.result {border-top:1px solid var(--line);margin-top:14px;padding-top:12px}
+.result b {display:block;margin-bottom:3px}
+.actions {gap:8px}
+details {padding:14px 20px}
+summary {cursor:pointer;font-weight:650}
+details p,details ul {margin:10px 0;font-size:14px}
+details ul {padding-left:20px}
+code {font-size:13px;overflow-wrap:anywhere}
+footer {margin:16px 0 30px;color:var(--muted);font-size:13px}
+.brand {color:var(--ink);font-size:21px;line-height:1.2;font-weight:720;letter-spacing:-.045em}
+.rp-mark {width:28px;height:28px;flex:none;fill:var(--accent);margin-right:8px;vertical-align:-.28em}
+header {border-bottom:1px solid var(--line);margin-bottom:1.35rem}
+.banner {background:var(--canvas);border:1px solid var(--line);border-radius:11px;color:var(--ink)}
+#language {min-height:36px;border-radius:7px;border:1px solid var(--line);padding:5px 12px;color:var(--ink);background:var(--paper);font-size:14px;font-weight:550}
+:focus-visible {outline:3px solid var(--accent);outline-offset:3px}
+summary {min-height:1.75rem;cursor:pointer}
+@media(max-width:800px){
+.banner {grid-template-columns:1fr}
+.numbers div:first-child {border:0;padding-left:0}}
+@media(max-width:670px){
+.two {grid-template-columns:1fr}
+section,.banner {padding:16px}
+.numbers b {font-size:26px}
+.numbers span {font-size:13px}
+.numbers div {padding-left:8px}
+button,.go {padding:9px 10px}
+#controls {gap:4px}
+#counter {padding:0 2px}
+.brand {font-size:18px}
+.brand span {margin-left:7px;padding-left:7px}
+article {padding:12px}}
+@media(max-width:460px){
+#tabs {display:grid;grid-template-columns:1fr 1fr;gap:7px}
+#tabs button {padding:5px 6px;font-size:13px}
+.brand span {font-size:12px}
+#language {padding:6px;font-size:13px}}
+.go.primary:not(:disabled) {background:var(--accent);color:var(--paper);border-color:var(--accent)}
+.go.primary:hover {background:var(--strong);color:var(--paper)}
+@media screen and (prefers-color-scheme:dark) {
+  :root {color-scheme:dark;--ink:#f0f4fc;--muted:#a4b3ce;--line:#33425a;--edge:#4d617e;--paper:#161f30;
+  --canvas:#0f1726;--accent:#9eb5ff;--strong:#b2c4ff;--tint:#233456;--warn:#ffd188;
+  --sand:#3f3226;}
+}
 </style>
 </head>
 <body>
-<header><div class="brand">RunProof<span id="name"></span></div><button id="language"></button></header>
+<header><div class="brand"><svg class="rp-mark" width="28" height="28" viewBox="0 0 24 24" aria-hidden="true" fill="#3154d9" stroke="none"><path d="M2 2.5H14.25C18.63 2.5 22 5.36 22 9.4C22 12.66 19.91 15.1 16.7 15.96L21.6 21.5H15.65L7.74 12.24H14.08C16.12 12.24 17.46 11.13 17.46 9.43C17.46 7.8 16.14 6.7 14.08 6.7H5.56ZM2 8.45L6.52 13.74V21.5H2Z"/></svg>RunProof<span id="name"></span></div><button id="language"></button></header>
 <main>
 <noscript>请启用本机脚本，或在终端核对交接目录。Enable JavaScript locally or verify the folder in the terminal.</noscript>
 <section class="banner">

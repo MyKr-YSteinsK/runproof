@@ -7,8 +7,8 @@ describe("portable decisions", () => {
   it("matches the standalone Python worksheet exactly without a key, record or dependencies", async () => {
     const input = await openHandout();
     const sheet = await prepareSheet(input);
-    expect(sheet.pin).toBe("90a8b8b45d847e9210ec6b3fbdb7e4847ec0931b866307427ee413064bc7f673");
-    expect(sheet.file.size).toBe(15881);
+    expect(sheet.pin).toBe("c29ef580614a58b7402d448b781e57e49402c1d11a077cb9d643a42fbcaa5209");
+    expect(sheet.file.size).toBe(17587);
     const text = await sheet.file.text();
     expect(text).toContain(await input.file.text());
     expect(text).toContain(practicePin);

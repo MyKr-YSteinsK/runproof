@@ -4,46 +4,46 @@
 .rq-layout>*,.rq-layout fieldset,.rq-layout label{min-width:0}
 .rq-layout label{display:grid;gap:6px;font-weight:650}
 .rq-layout .rq-receive{display:flex;align-items:center;gap:10px;min-height:44px;margin:4px 0 12px;cursor:pointer}
-.rq-layout .rq-receive input{width:19px;height:19px;min-height:0;accent-color:#0d514d;flex-shrink:0}
-.rq-panel .rq-compared{color:#0d514d;font-weight:650;margin-bottom:8px}
-.rq-layout .rq-caution{color:#75400d;background:#fff3d9;padding:8px 10px}
+.rq-layout .rq-receive input{width:19px;height:19px;min-height:0;accent-color:var(--rp-accent);flex-shrink:0}
+.rq-panel .rq-compared{color:var(--rp-strong);font-weight:650;margin-bottom:8px}
+.rq-layout .rq-caution{color:var(--rp-warn);background:var(--rp-sand);padding:8px 10px}
 .rq-layout .rq-attach{margin-bottom:0}
-.rq-layout fieldset{margin:0 0 14px;border:1px solid #86aaa6;padding:8px 14px 16px;border-radius:6px}
+.rq-layout fieldset{margin:0 0 14px;border:1px solid var(--rp-line);padding:8px 14px 16px;border-radius:6px}
 .rq-layout fieldset p,.rq-layout fieldset label,.rq-proof p{font-size:15px;margin-bottom:10px}
 .rq-layout fieldset label:last-child{margin-bottom:0}
-.rq-layout textarea{width:100%;font:inherit;font-weight:400;color:#112e34;border:1px solid #829c9f;
-  padding:10px 12px;border-radius:6px;resize:vertical;min-height:72px;background:#fff}
+.rq-layout textarea{width:100%;font:inherit;font-weight:400;color:var(--rp-ink);border:1px solid var(--rp-line);
+  padding:10px 12px;border-radius:6px;resize:vertical;min-height:72px;background:var(--rp-surface)}
 .rq-layout small,.rq-outcome code{display:block;margin:6px 0 14px}
 .rq-layout .rq-original,.rq-layout code,.rq-layout .rq-pin{font-family:ui-monospace,Consolas,monospace}
-.rq-desk button[type=submit],.rq-ticket{background:#0d514d;color:#fff}
-.rq-panel:focus-visible{outline:2px solid #0d514d;outline-offset:4px}
-.rq-desk .rq-empty,.rq-hold,.rq-found{padding:16px 18px;border-radius:0 8px 8px 0;border-inline-start:5px solid #187468;background:#ebf6f2}
-.rq-desk .rq-empty{background:#f1f6f7;border-color:#6a9296}
-.rq-hold{background:#fff3d9;border-color:#a65c08}
+.rq-desk button[type=submit],.rq-ticket{background:var(--rp-accent);color:var(--rp-surface)}
+.rq-panel:focus-visible{outline:2px solid var(--rp-accent);outline-offset:4px}
+.rq-desk .rq-empty,.rq-hold,.rq-found{padding:16px 18px;border-radius:0 8px 8px 0;border-inline-start:5px solid var(--rp-edge);background:var(--rp-sand)}
+.rq-desk .rq-empty{background:var(--rp-canvas);border-color:var(--rp-edge)}
+.rq-hold{background:var(--rp-sand);border-color:var(--rp-warn)}
 .rq-outcome :is(.rq-hold,.rq-found) small{margin:0;color:inherit}
 .rq-outcome h3{font-size:clamp(20px,2vw,25px);line-height:1.35;margin-bottom:8px}
 .rq-outcome p+p,.rq-outcome ul{margin-top:6px}
 .rq-outcome ul{padding-inline-start:20px;margin-bottom:0}
 .rq-outcome dl{margin:14px 0 0}
-.rq-outcome dl div{padding:8px 0;border-bottom:1px solid #ccdeda}
+.rq-outcome dl div{padding:8px 0;border-bottom:1px solid var(--rp-line)}
 .rq-outcome dt{font-weight:650}
 .rq-outcome dd{margin:0}
 .rq-outcome .iq-grid{grid-template-columns:1fr}
 .rq-outcome .rq-ticket{margin-top:6px}
-.rq-outcome code{font-size:14px;color:#103941}
+.rq-outcome code{font-size:14px;color:var(--rp-strong)}
 .rq-outcome button+small{margin-bottom:0}
-.rq-files{border:1px solid #a8c4c1;border-radius:8px;padding:0 14px;margin-bottom:10px;background:#fff}
-.rq-files summary{cursor:pointer;padding:12px 0;font-weight:650;color:#0d514d}
+.rq-files{border:1px solid var(--rp-line);border-radius:8px;padding:0 14px;margin-bottom:10px;background:var(--rp-surface)}
+.rq-files summary{cursor:pointer;padding:12px 0;font-weight:650;color:var(--rp-strong)}
 .rq-files label{margin-top:12px}
 .rq-files input[type=file]{max-width:100%;min-width:0}
-.rq-files .rq-arrival{padding:10px 0;color:#0d514d}
-.rq-files .rq-file-role{border-top:1px solid #ccdfdb;padding-top:10px}
+.rq-files .rq-arrival{padding:10px 0;color:var(--rp-strong)}
+.rq-files .rq-file-role{border-top:1px solid var(--rp-line);padding-top:10px}
 .rq-files .rq-file-role code{font-size:13px;user-select:all}
 .rq-files ol{padding-inline-start:1.4em;margin:0 0 14px}
 .rq-files li{padding:5px 0;overflow-wrap:anywhere}
 .rq-files .rq-caution{margin-top:4px;padding:6px}
 .rq-files .rq-clear{margin-bottom:14px}
-.rq-practice{border-top:1px solid #ccdfdb;padding-top:16px}
+.rq-practice{border-top:1px solid var(--rp-line);padding-top:16px}
 .rq-practice h4{flex-basis:100%}
 .rq-practice button{font-size:15px;padding:8px 10px}
 @media(max-width:820px){

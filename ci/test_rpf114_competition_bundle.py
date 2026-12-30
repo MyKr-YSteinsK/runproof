@@ -63,7 +63,7 @@ PRACTICE_TRIAL = "source/web/src/features/effectwitness/paperPractice.json"
 TRIAL_READER = "source/web/src/features/effectwitness/paperTrialModel.ts"
 TRIAL_VIEW = "source/web/src/features/effectwitness/PaperTrial.tsx"
 TRIAL_EXPORT = "source/web/src/features/effectwitness/paperTrialFiles.ts"
-TRIAL_TEMPLATE_PIN = "7c17b20c51acbb2a1aab45878c9db92a08ff18aeeb93b4e0b8b51297df2348b0"
+TRIAL_TEMPLATE_PIN = "f953ae2a0b7f94ad30b167eb1f9a925f6419ba60e26361297fb5e291901e0bd8"
 PRACTICE_TRIAL_PIN = "02bf3a236b70b7fd923fd325d30aaf0ea6f93c161b1834f2ba70a7b23cb9a5b0"
 HISTORY_FILE = "integrations/openjiuwen/request_history.py"
 HISTORY_MEMBERS = {"app/" + HISTORY_FILE, "source/" + HISTORY_FILE}
@@ -246,9 +246,9 @@ TRACE_SHA256 = "94ba99117c9aa50ffc539034ed03d56bd5f966779715e4e2ef5dcf3765c86923
 REVIEW_TEMPLATE = "source/demo/decision_review.html"
 VERSION_TEMPLATE = "source/demo/decision_versions.html"
 PEER_TEMPLATE = "source/demo/decision_peers.html"
-PEER_TEMPLATE_DIGEST = "84ae8bf613248d09174815ad655b376093294e7c71c604a71f5fd06dd1e6d24e"
-VERSION_TEMPLATE_DIGEST = "6b7f975229b4d1ec5033005381d373b14c666ee79b59487ad953f824043eb682"
-REVIEW_TEMPLATE_DIGEST = "90a986fe33d3471445712c473cfb75ed7e42f8f066e15e749507690cce7a3f2c"
+PEER_TEMPLATE_DIGEST = "aa53830ebf0a97eec4f9704214996471140e7d6156d1e98c91d8c587b747662e"
+VERSION_TEMPLATE_DIGEST = "6e8e7e3fd13bd636db24b7147a0fc6f5c848aed452970560c2c48cce6425b498"
+REVIEW_TEMPLATE_DIGEST = "085542019c2b53b8cbaba54e2a106ffb6a19746b0d659b724da4de964bfc4278"
 
 
 def check_refund_members(files):
@@ -762,7 +762,7 @@ class AdmissionTests(unittest.TestCase):
         self.assertEqual(raw, fixture())
         self.assertEqual(digest(raw), PRACTICE_TRIAL_PIN)
         self.assertEqual(comparison_digest(), "b0cbd0feb32a742c4a5d30670d97e902ad6243c8c20519e1dd42162fae6c9290")
-        self.assertEqual(comparison_digest("compare.html"), "576dd6aaa80d38147ff282747467b19124ac0ef3dbdcfe71232d5050a46b5dfe")
+        self.assertEqual(comparison_digest("compare.html"), "a1942cb52c6d28f9341deb0a37151be8bfde866de2a293db2e2fb1efaf9439e2")
 
     def test_web_export_requires_its_trusted_template_and_reader_even_when_both_copies_match(self):
         root = Path(__file__).resolve().parents[1]

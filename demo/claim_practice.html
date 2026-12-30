@@ -8,98 +8,97 @@
 <title>RunProof · 一次取件</title>
 <style>
 :root {
-  --ink:#153934; --muted:#48625f; --line:#c9d6cf; --paper:#f4f6f0; --card:#fff;
-  --accent:#006b55; --tint:#e2f5ec; --deep:#103d36; --amber:#87400b; --warm:#fff0d4;
-  --mono:"Cascadia Code",Consolas,monospace;
-  color:var(--ink); background:var(--paper); font:16px/1.55 system-ui,"Microsoft YaHei",sans-serif;
-  -webkit-text-size-adjust:100%;
+  color-scheme:light;
+  --ink:#172137;--muted:#596882;--line:#dde3ed;--edge:#b9c6da;--paper:#fff;
+  --canvas:#f6f8fb;--soft:#edf1f7;--accent:#3154d9;--strong:#1f3fb4;--tint:#eef2ff;
+  --warn:#935309;--sand:#fff6e4;
+  --sans:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei UI","Microsoft YaHei",system-ui,sans-serif;
+  --mono:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  font:15px/1.6 var(--sans);font-variant-numeric:tabular-nums;color:var(--ink);background:var(--paper)
 }
 * {box-sizing:border-box}
 body, h1, h2, h3, p, ol, figure {margin:0}
 button, select {font:inherit;color:inherit}
-button, select, summary, label {cursor:pointer; touch-action:manipulation}
-button, select {background:var(--card);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:8px 14px;font-weight:650}
+button, select, summary, label {cursor:pointer;touch-action:manipulation}
+button, select {background:var(--paper);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:8px 14px;font-weight:650}
 button:hover, select:hover {border-color:var(--accent)}
-:focus-visible {outline:3px solid #226abb;outline-offset:3px}
+:focus-visible {outline:3px solid var(--accent);outline-offset:3px}
 [hidden] {display:none!important}
-[disabled] {opacity:.6;cursor:default}
+[disabled] {opacity:.72;cursor:default}
 strong, h1, h2, h3 {font-weight:720}
-h1 {font-size:clamp(1.62rem,3vw,2.25rem);letter-spacing:-.025em;line-height:1.3}
+h1 {text-wrap:balance;font-size:clamp(1.6rem,3vw,2.25rem);letter-spacing:-.025em;line-height:1.3}
 h2 {font-size:1.26rem;line-height:1.38}
 h3 {font-size:1.06rem}
 small, .small {font-size:.875rem}
 small, .muted, .small {color:var(--muted)}
-kbd, code, .mono {font: .86rem/1.6 var(--mono);overflow-wrap:anywhere}
+kbd, code, .mono {font:.86rem/1.6 var(--mono);overflow-wrap:anywhere}
 code {display:block;user-select:all;margin:6px 0}
 .panel, .mast, main, .row, .actions, .picks, .scene>* {min-width:0}
 .mast, main {width:min(1176px,100% - 64px);margin:auto}
-header {background:var(--deep);color:#fff}
+header {background:var(--paper);color:var(--ink)}
 .mast, .row, .actions {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .mast {padding:11px 0}
 .brand {display:flex;align-items:center;gap:10px;font-size:1.26rem;letter-spacing:-.03em;font-weight:750}
-.brand svg {width:29px;height:32px}
-.channel {color:#b4d9c8;font-size:.88rem;font-weight:550;letter-spacing:0;padding-left:12px;border-left:1px solid #51736e}
-header button {color:white;background:transparent;border-color:#688983}
-header button:hover {background:#27534b;border-color:#c3eddb}
+.channel {color:var(--muted);font-size:.88rem;font-weight:550;letter-spacing:0;padding-left:12px;border-left:1px solid var(--line)}
+header button {color:var(--ink);background:transparent;border-color:var(--edge)}
+header button:hover {background:var(--tint);border-color:var(--accent)}
 main {padding:28px 0 54px}
 .hint {margin-top:6px;color:var(--muted)}
 nav {margin:20px 0 14px}
 .chooser {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 select {padding-right:5px;max-width:100%}
-.segments {display:flex;padding:3px;background:#e3eae5;border-radius:12px;gap:3px}
+.segments {display:flex;padding:3px;background:var(--soft);border-radius:11px;gap:3px}
 .segments button {border:1px solid transparent;background:none;padding:7px 14px}
-.segments button[aria-pressed=true] {background:var(--card);box-shadow:0 1px 4px #0a453018;border-color:#c7d9d3}
-.segments button:hover {border-color:#779a91}
+.segments button[aria-pressed=true] {background:var(--tint);box-shadow:0 1px 4px var(--edge);border-color:var(--accent)}
+.segments button:hover {border-color:var(--accent)}
 .actions {justify-content:flex-start;gap:8px}
 .scene {display:grid;grid-template-columns:1.03fr 1fr;gap:18px;align-items:start}
-.panel {background:var(--card);border-radius:18px;padding:22px 24px;border:1px solid var(--line)}
+.panel {background:var(--paper);border-radius:11px;padding:22px 24px;border:1px solid var(--line)}
 .eyebrow {font-size:.81rem;font-weight:720;letter-spacing:.045em;color:var(--accent)}
 #target {margin:5px 0 16px;scroll-margin-top:20px}
 #target:focus,#headline:focus {outline:none}
 .picks {display:grid;gap:10px}
 .picks button {display:flex;align-items:center;gap:13px;width:100%;text-align:left;font-weight:500;padding:14px 16px;min-height:70px;line-height:1.48}
-.letter {flex:none;display:grid;place-items:center;width:35px;height:35px;border-radius:10px;background:var(--paper);font:700 1.05rem var(--mono)}
-.picks button[aria-pressed=true] {border-color:var(--accent);background:var(--tint);box-shadow:inset 0 0 0 1px var(--accent)}
-.picks button[aria-pressed=true] .letter, .primary {border-color:var(--accent);background:var(--accent);color:white}
+.letter {flex:none;display:grid;place-items:center;width:35px;height:35px;border-radius:10px;background:var(--canvas);font:700 1.05rem var(--mono)}
+.picks button[aria-pressed=true] {border-color:var(--accent);background:var(--tint);box-shadow:inset 0 0 0 1px var(--edge)}
+.picks button[aria-pressed=true] .letter, .primary {border-color:var(--accent);background:var(--accent);color:var(--paper)}
 .picks button[data-pos="0"] {border-style:dashed;padding-block:9px;min-height:54px}
 .picks button[data-pos="0"][aria-pressed=true] {border-style:solid}
 .picks small {display:block;margin-top:3px}
 .reading {display:flex;align-items:center;gap:6px;min-height:44px;font-size:.88rem;color:var(--muted)}
 input {accent-color:var(--accent);width:19px;height:19px}
-#waiting {background:var(--deep);border-color:var(--deep);color:white;align-self:stretch;display:grid;align-content:center;gap:12px;padding:28px 36px;position:relative;overflow:hidden}
-#waiting p,#waiting small {color:#cde3d8}
-#waiting .eyebrow {color:#9bdbc4}
+#waiting {align-self:stretch;display:grid;align-content:center;gap:12px;padding:28px 36px;position:relative;overflow:hidden}
 #waiting svg {display:block;width:100%;max-width:360px;align-self:center;margin:4px auto 10px}
 #waiting h2 {font-size:1.42rem}
 #result {display:grid;gap:14px;scroll-margin:14px;padding:20px}
-.status {border-radius:13px;padding:14px 16px;color:#0a5546;background:var(--tint)}
-.status[data-tone=warn] {color:var(--amber);background:var(--warm)}
-.status[data-tone=hold] {color:#2b465b;background:#edf4fb}
+.status {border-radius:11px;padding:14px 16px;color:var(--accent);background:var(--tint)}
+.status[data-tone=warn] {color:var(--warn);background:var(--sand)}
+.status[data-tone=hold] {color:var(--warn);background:var(--sand)}
 .status h2 {margin-bottom:5px}
-.proof {background:var(--paper);border-radius:12px;padding:12px 15px}
+.proof {background:var(--canvas);border-radius:11px;padding:12px 15px}
 .proof .row {gap:7px}
 .proof .mono {font-weight:bold}
 #why, #fact, #modelText, #reason, #notice, #cue {font-size:.935rem}
 #fact, #modelText {margin-top:4px}
-#guard[aria-pressed=true] {color:var(--accent);background:var(--tint);border-color:var(--accent)}
+#guard[aria-pressed=true] {color:var(--strong);background:var(--tint);border-color:var(--accent)}
 #placements {max-width:100%}
 #placements button {min-width:44px;padding-inline:12px}
-.primary:hover {background:var(--deep)}
+.primary:hover {background:var(--strong);color:var(--paper)}
 #record {padding-top:14px;border-top:1px solid var(--line)}
 #saved {margin-top:12px}
-#saved code, details code {padding:10px 13px;background:var(--paper);border-radius:8px}
+#saved code, details code {padding:10px 13px;background:var(--canvas);border-radius:8px}
 #grid {margin-top:20px}
 summary {font-weight:650;min-height:44px;padding:9px 0}
 #board {display:grid;margin:16px 0}
 .policy {display:grid;grid-template-columns:1.25fr 1.4fr 1.15fr .6fr .6fr;gap:12px;border-top:1px solid var(--line);align-items:center;padding:10px 8px;font-size:.92rem}
-.policy:nth-last-child(-n+2) {background:#f0f8f3}
+.policy:nth-last-child(-n+2) {background:var(--canvas)}
 .policy .name {font-weight:650}
 .policy .mono {font-size:.96rem}
 .column {color:var(--muted);font-size:.83rem;border-top:0}
 .rail {display:flex;gap:8px;align-items:center}
-.track {height:9px;flex:1;min-width:28px;border-radius:4px;background:#dce5df;overflow:hidden}
-.bar {height:100%;background:var(--accent)}
-.rail:nth-child(3) .bar {background:#3a698a}
+.track {height:9px;flex:1;min-width:28px;border-radius:4px;background:var(--soft);overflow:hidden}
+.bar {height:100%;background:var(--tint)}
+.rail:nth-child(3) .bar {background:var(--tint)}
 .phone {display:none}
 #principle {margin-top:10px;max-width:95ch}
 #overview {font-size:.96rem}
@@ -107,54 +106,67 @@ summary {font-weight:650;min-height:44px;padding:9px 0}
 #method {margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
 #method p {margin:7px 0 12px}
 footer {margin:18px 6px 0;overflow-wrap:anywhere}
+.brand {color:var(--ink);font-size:21px;line-height:1.2;font-weight:720;letter-spacing:-.045em}
+.rp-mark {width:28px;height:28px;flex:none;fill:var(--accent);vertical-align:middle}
+header {background:var(--paper);color:var(--ink);border-bottom:1px solid var(--line)}
+#lang {min-height:36px;border-radius:7px;border:1px solid var(--line);padding:5px 12px;color:var(--ink);background:var(--paper);font-size:14px;font-weight:550}
+:focus-visible {outline:3px solid var(--accent);outline-offset:3px}
+summary {min-height:1.75rem;cursor:pointer}
+#waiting {background:var(--canvas);border-color:var(--line);color:var(--ink)}
+#waiting .eyebrow {color:var(--accent)}
+#waiting p,#waiting small {color:var(--muted)}
 @media (max-width:980px) {
-  .mast, main {width:calc(100% - 32px)}
-  .panel {padding:18px}
-  .scene {gap:14px}
-  .segments button {padding-inline:11px}
-  #waiting {padding:24px}
-  .policy {grid-template-columns:1.25fr 1.5fr 1.25fr .65fr .7fr}
+.mast, main {width:calc(100% - 32px)}
+.panel {padding:18px}
+.scene {gap:14px}
+.segments button {padding-inline:11px}
+#waiting {padding:24px}
+.policy {grid-template-columns:1.25fr 1.5fr 1.25fr .65fr .7fr}
 }
 @media (max-width:800px) {
-  main {max-width:660px;padding-top:20px}
-  .scene {grid-template-columns:1fr}
-  #waiting {display:none}
-  nav, nav.row {gap:10px;margin:14px 0}
-  .column {display:none}
-  .phone {display:inline;font-size:.84rem;color:var(--muted)}
-  .policy:not(.column) {grid-template-columns:1fr 1fr;gap:5px 16px;padding:14px 8px}
-  .name {grid-column:1/-1}
-  .rail {display:grid;grid-template-columns:1fr auto;gap:3px}
-  .track {grid-column:1/-1;grid-row:2}
-  .policy .mono {font-size:.91rem}
+main {max-width:660px;padding-top:20px}
+.scene {grid-template-columns:1fr}
+#waiting {display:none}
+nav, nav.row {gap:10px;margin:14px 0}
+.column {display:none}
+.phone {display:inline;font-size:.84rem;color:var(--muted)}
+.policy:not(.column) {grid-template-columns:1fr 1fr;gap:5px 16px;padding:14px 8px}
+.name {grid-column:1/-1}
+.rail {display:grid;grid-template-columns:1fr auto;gap:3px}
+.track {grid-column:1/-1;grid-row:2}
+.policy .mono {font-size:.91rem}
 }
 @media (max-width:560px) {
-  .mast,main {width:calc(100% - 24px)}
-  .mast {gap:8px}
-  .mast button {font-size:.87rem;padding:7px 10px}
-  .brand {font-size:1.11rem;gap:6px}
-  .channel {display:none}
-  nav.row, .chooser,select, #stages {width:100%}
-  #stages button {flex:1;font-size:.9rem;padding:6px 2px}
-  #grid, .panel, #result {padding:15px;border-radius:14px}
-  #target {font-size:1.09rem;margin-bottom:12px}
-  .picks {gap:8px}
-  .picks button {font-size:.94rem;padding:11px 12px;gap:10px;min-height:58px}
-  .letter {width:30px;height:32px}
-  .status,.proof {padding:12px}
-  .row {gap:8px}
-  #guard {width:100%;font-size:.91rem}
-  .policy:not(.column) {gap:5px 9px}
+.mast,main {width:calc(100% - 24px)}
+.mast {gap:8px}
+.mast button {font-size:.87rem;padding:7px 10px}
+.brand {font-size:1.11rem;gap:6px}
+.channel {display:none}
+nav.row, .chooser,select, #stages {width:100%}
+#stages button {flex:1;font-size:.9rem;padding:6px 2px}
+#grid, .panel, #result {padding:15px;border-radius:11px}
+#target {font-size:1.09rem;margin-bottom:12px}
+.picks {gap:8px}
+.picks button {font-size:.94rem;padding:11px 12px;gap:10px;min-height:58px}
+.letter {width:30px;height:32px}
+.status,.proof {padding:12px}
+.row {gap:8px}
+#guard {width:100%;font-size:.91rem}
+.policy:not(.column) {gap:5px 9px}
 }
 @media (max-width:365px) {
-  .mast .actions {gap:5px}
-  .mast button {padding:6px}
-  .policy:not(.column) {grid-template-columns:1fr}
-  .brand svg {width:24px}
-  button {padding:7px 10px}
+.mast .actions {gap:5px}
+.mast button {padding:6px}
+.policy:not(.column) {grid-template-columns:1fr}
+button {padding:7px 10px}
 }
 @media (forced-colors:active) {
-  [aria-pressed=true] {outline:3px double ButtonText;outline-offset:-4px}
+[aria-pressed=true] {outline:3px double ButtonText;outline-offset:-4px}
+}
+@media screen and (prefers-color-scheme:dark) {
+  :root {color-scheme:dark;--ink:#f0f4fc;--muted:#a4b3ce;--line:#33425a;--edge:#4d617e;--paper:#161f30;
+  --canvas:#0f1726;--soft:#222e43;--accent:#9eb5ff;--strong:#b2c4ff;--tint:#233456;
+  --warn:#ffd188;--sand:#3f3226;}
 }
 </style>
 </head>
@@ -162,10 +174,7 @@ footer {margin:18px 6px 0;overflow-wrap:anywhere}
 <header>
   <div class="mast">
     <div class="brand">
-      <svg aria-hidden="true" viewBox="0 0 32 32" fill="none" stroke-linejoin="round" stroke-width="2.4">
-        <path d="M4 6 16 2l12 4v10q0 8-12 14Q4 24 4 16Z" stroke="#9cdec6"/>
-        <path d="M10 16l4 4 8-9" stroke="white" stroke-linecap="round"/>
-      </svg>
+      <svg class="rp-mark" width="28" height="28" viewBox="0 0 24 24" aria-hidden="true" fill="#3154d9" stroke="none"><path d="M2 2.5H14.25C18.63 2.5 22 5.36 22 9.4C22 12.66 19.91 15.1 16.7 15.96L21.6 21.5H15.65L7.74 12.24H14.08C16.12 12.24 17.46 11.13 17.46 9.43C17.46 7.8 16.14 6.7 14.08 6.7H5.56ZM2 8.45L6.52 13.74V21.5H2Z"/></svg>
       RunProof <span class="channel" data-en="Evidence desk">原件核对台</span>
     </div>
     <div class="actions">
@@ -207,19 +216,19 @@ footer {margin:18px 6px 0;overflow-wrap:anywhere}
       <span class="eyebrow" data-en="BEFORE YOU OPEN A FILE">开柜之前</span>
       <svg viewBox="0 0 350 148" aria-hidden="true">
         <defs>
-          <g id="folder" fill="#22564d" stroke-width="1.6" stroke="#83c6ac" stroke-linejoin="round">
+          <g id="folder" fill="#364f9b" stroke-width="1.6" stroke="#94adf6" stroke-linejoin="round">
             <path d="M1 18V6q0-4 5-4h23l9 8h36q6 0 6 6v42H1Z"/>
-            <rect x="7" y="14" width="67" height="30" rx="3" fill="#b1e5cd"/>
-            <rect x="1" y="21" width="79" height="42" rx="6" fill="#316c5c"/>
+            <rect x="7" y="14" width="67" height="30" rx="3" fill="#c1d0f8"/>
+            <rect x="1" y="21" width="79" height="42" rx="6" fill="#4e62ab"/>
           </g>
         </defs>
         <use href="#folder" x="18" y="4"/><use href="#folder" x="135" y="4"/><use href="#folder" x="252" y="4"/>
         <g fill="#ffffff" text-anchor="middle" font-size="18" font-weight="650">
           <text x="58" y="52">A</text><text x="175" y="52">B</text><text x="292" y="52">C</text>
         </g>
-        <path stroke="#94c9b2" stroke-dasharray="4 4" stroke-width="1.5" fill="none" d="M58 77v16h234V77M175 77v30"/>
+        <path stroke="#c5d3ff" stroke-dasharray="4 4" stroke-width="1.5" fill="none" d="M58 77v16h234V77M175 77v30"/>
         <circle cx="175" cy="122" r="18" fill="#f5d7a0"/>
-        <text x="175" y="129" font-size="21" font-weight="700" text-anchor="middle" fill="#103d36">?</text>
+        <text x="175" y="129" font-size="21" font-weight="700" text-anchor="middle" fill="#182b65">?</text>
       </svg>
       <h2 data-en="Which words make the difference?">哪几个字能帮你决定？</h2>
       <p data-en="A title can sound right even if the file is wrong. After you choose, move the original or remove it. See how the same choice can turn out differently.">说明看起来对，文件也可能放错。选完试试移动或拿走原件，观察同一个选择会有什么后果。</p>

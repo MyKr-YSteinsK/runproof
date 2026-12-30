@@ -99,10 +99,22 @@ test("static routing and API admission reject unexpected inputs without a Gatewa
   try {
     for (const [path, status] of [
       ["/effectwitness/live-local?session=" + "a".repeat(32), 200], ["/assets/main-A1.js", 200],
+      ["/executions", 404], ["/version-bisects", 404], ["/failure-intelligence/clusters", 404],
+      ["/statistical-evaluations/" + "x".repeat(129), 404], ["/statistical-comparisons/one/nested", 404],
       ["/api", 404], ["/runtime/runproof_runtime/__init__.py", 404], ["/.local/ledger.sqlite", 404],
       ["/start.ps1", 404], ["/assets/../start.ps1", 400], ["/assets/%2e%2e/start.ps1", 400],
       ["/assets/%256d.js", 400], ["/effectwitness-product-api/not-routed", 404],
     ]) assert.equal((await request(path)).status, status, path);
+    for (const path of [
+      "/statistical-evaluations/statistical-evaluation-rpf18-evidence-poor",
+      "/statistical-comparisons/statistical-comparison-rpf18-baseline-vs-stable",
+      "/failure-intelligence/clusters/failure-cluster-123", "/version-bisects/version-bisect-123",
+    ]) {
+      const response = await request(path);
+      assert.equal(response.status, 200, path);
+      assert.equal(response.text, "<html>public</html>");
+      assert.equal((await request(path, { method: "POST" })).status, 405);
+    }
     assert.equal((await request("/", { headers: { Host: "localhost:4187" } })).status, 403);
     assert.equal((await request("/", { method: "POST" })).status, 405);
     assert.equal((await request("/", { method: "PUT" })).status, 405);

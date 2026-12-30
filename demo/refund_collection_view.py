@@ -30,11 +30,11 @@ RESULTS = {
     "rolled_back": ("已核实回滚，没有产生退款。", "Rollback verified. No refund."),
 }
 STYLE = """
-a{color:#065e6f;text-underline-offset:.2em}
+a{color:var(--accent);text-underline-offset:.2em}
 .pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:.9rem;margin-top:1rem}
-.pair>div{padding:1rem;border-radius:.6rem;background:#eff7f5;min-width:0}
+.pair>div{padding:1rem;border-radius:.6rem;background:var(--canvas);min-width:0}
 .pair .absent{background:var(--tint)}
-.pair code,summary+code{display:block;font-size:.8rem;color:#3e5961;margin-top:.5rem;user-select:all}
+.pair code,summary+code{display:block;font-size:.8rem;color:var(--muted);margin-top:.5rem;user-select:all}
 .pair strong{display:block;font-size:1.06rem;margin-top:.35rem}
 li b{font-weight:620}li>*{min-width:0}
 """

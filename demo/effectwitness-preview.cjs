@@ -9,7 +9,11 @@ const manifestName = "manifest.json";
 const schema = "effectwitness-delivery-v1";
 const mode = "RECORDED_NO_PROVIDER_NO_LOCAL_BUSINESS_WRITE";
 const routes = new Set(["/", "/overview", "/effectwitness/workbench", "/effectwitness/recorded",
-  "/effectwitness", "/effectwitness/explorations", "/effectwitness/cross-domain"]);
+  "/effectwitness", "/effectwitness/explorations", "/effectwitness/cross-domain",
+  "/agents", "/runs", "/evaluations", "/failures", "/regressions", "/release-decisions",
+  "/failure-intelligence", "/statistical-evaluations", "/statistical-comparisons", "/comparisons"]);
+// Detail links reload the same verified entry page. A record id never selects a file.
+const fixtureDetails = /^\/(?:agents|runs|evaluations|failures|regressions|release-decisions|comparisons|statistical-evaluations|statistical-comparisons|failure-intelligence\/clusters|version-bisects)\/[A-Za-z0-9_.-]{1,128}$/;
 const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png",
   ".ico": "image/x-icon", ".woff2": "font/woff2", ".json": "application/json" };
@@ -116,7 +120,7 @@ function createServer(bundle, port) {
     if (/^\/(api|effectwitness-api)(\/|$)/i.test(target)) {
       return reply(503, '{"schema_version":"rpf-lab-v1","error_code":"LAB_DISABLED"}', "application/json");
     }
-    const name = routes.has(target) ? "/index.html" : target;
+    const name = routes.has(target) || fixtureDetails.test(target) ? "/index.html" : target;
     const bytes = bundle.files.get("site" + name);
     const type = types[path.extname(name)];
     if (!bytes || !type) return reply(404, "NOT_FOUND");

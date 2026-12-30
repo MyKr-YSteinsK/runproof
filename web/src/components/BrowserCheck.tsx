@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { checkDigests, onDigestFailure } from "../app/browserChecks";
 import { useI18n } from "../i18n";
-import { LocaleSwitcher } from "./LocaleSwitcher";
+import { EntryHeader, WaitingPage } from "./DataSourceState";
 
 export function BrowserCheck({ children }: { children: ReactNode }) {
   const zh = useI18n().locale === "zh-CN";
@@ -16,10 +16,11 @@ export function BrowserCheck({ children }: { children: ReactNode }) {
 
   useEffect(() => onDigestFailure(() => setState("blocked")), []);
   if (state === "ready") return <>{children}</>;
-  if (state === "checking") return <p role="status">{zh ? "正在检查浏览器能否核对文件…" : "Checking browser support for file verification…"}</p>;
+  if (state === "checking") return <WaitingPage
+    message={zh ? "正在检查浏览器能否核对文件…" : "Checking browser support for file verification…"} />;
   return <main className="data-source-state">
     <section className="data-source-state-card entry-help">
-      <div className="entry-meta"><span>RunProof</span><LocaleSwitcher /></div>
+      <EntryHeader />
       <div role="alert">
         <h1>{zh ? "此浏览器暂时无法核对文件" : "This browser can’t check the files"}</h1>
         <p>{zh ? "页面算不出文件指纹，无法判断原件是否相符。请保留原件和单独收到的指纹。"

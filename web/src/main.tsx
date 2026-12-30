@@ -4,11 +4,12 @@ import App from "./App";
 import "./styles/index.css";
 import { I18nProvider, useI18n } from "./i18n";
 import { localizeLegacyText } from "./i18n/legacyCopy";
-import { LocaleSwitcher } from "./components/LocaleSwitcher";
+import { EntryNotice } from "./components/DataSourceState";
 
 function RenderErrorFallback({ error }: { error: Error }) {
   const { t } = useI18n();
-  return <main className="data-source-state" aria-live="polite"><div className="data-source-state-card error"><LocaleSwitcher /><span className="eyebrow">CONTROL PLANE UI · RPF-19</span><h1>{t("app.renderError.title")}</h1><p>{t("app.renderError.description")}</p><code>{error.message}</code></div></main>;
+  return <EntryNotice label="Control Plane" title={t("app.renderError.title")}
+    description={t("app.renderError.description")} detail={error.message} />;
 }
 
 class AppErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
@@ -70,6 +71,7 @@ function LegacyCopyBridge() {
   return null;
 }
 
+// Keep the standalone viewer identifiable even before its lazy-loaded page is ready.
 if (import.meta.env.VITE_RPF_COMPLETE_DELIVERY === "1") {
   document.documentElement.dataset.runproofDelivery = "reference";
 }

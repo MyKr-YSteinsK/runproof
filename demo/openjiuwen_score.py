@@ -13,7 +13,7 @@ from runtime.runproof_runtime.effectwitness import timeout_experiment as experim
 from runtime.runproof_runtime.effectwitness import timeout_jiuwen
 from runtime.runproof_runtime.effectwitness.policy_evaluation import _plain, _read, _write
 from runtime.runproof_runtime.effectwitness.product_local_contracts import canonical
-from runtime.runproof_runtime.effectwitness.timeout_demo import ACTIONS, FINDINGS, STYLE, VERDICTS, render
+from runtime.runproof_runtime.effectwitness.timeout_demo import ACTIONS, FINDINGS, STYLE, VERDICTS, WORDMARK, render
 
 
 POLICIES = {"follow": "按证据提议", "sequence": "固定顺序提议"}
@@ -23,7 +23,34 @@ REFUND_SUMMARY = {
              "{refund_retries} refund retries.",
 }
 REHEARSAL_ROOT = Path(__file__).resolve().parents[1] / ".local" / experiment.SCOPE
-SCORE_STYLE = """
+# A supported historical six-cell card predates the guided version. Its bytes stay fixed.
+LEGACY_STYLE = """
+:root { color-scheme: light; font-family: system-ui, sans-serif; background: #eef2f3; color: #102b33; }
+body { margin: 0 auto; max-width: 74rem; padding: clamp(1.15rem, 4vw, 3.2rem); }
+header { padding: 2rem clamp(1.25rem, 4vw, 2.8rem); background: #102b33; border-radius: 1rem; color: #f2f7f8; }
+h1 { font-size: clamp(1.8rem, 4vw, 3rem); margin: .65rem 0; line-height: 1.2; }
+h2 { margin-bottom: .4rem; }
+p, dd, summary { line-height: 1.6; }
+header code { color: #bbe9d7; font-size: .9rem; overflow-wrap: anywhere; }
+header p { margin: .55rem 0; }
+.scope { color: #bcd8dd; }
+nav { display: flex; flex-wrap: wrap; gap: .75rem; margin: 1.1rem 0; }
+a { color: #0b534f; }
+nav a { padding: .48rem .85rem; background: #e2eded; border-radius: .5rem; }
+a:focus-visible, summary:focus-visible { outline: 3px solid #006762; outline-offset: 3px; }
+section { margin: 1.8rem 0 2.7rem; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: 1rem; }
+article { background: #fff; border: 1px solid #bfcfd2; border-radius: .7rem; padding: 1rem 1.2rem; }
+article h3 { margin: .2rem 0 .7rem; }
+dt { margin-top: .75rem; color: #38545c; font-weight: 650; }
+dd { margin: .18rem 0; }
+.verdict { padding: .35rem .5rem; border-radius: .3rem; background: #e5f5ed; font-weight: 650; }
+.refused { background: #faebd3; color: #653c0c; }
+details { border-top: 1px solid #c6d3d5; padding-top: .65rem; }
+summary { cursor: pointer; color: #0b534f; }
+pre { background: #f1f5f5; padding: .7rem; overflow: auto; max-height: 24rem; font-size: .8rem; }
+footer { color: #38545c; margin-top: 1rem; }
+
 .totals { display: flex; flex-wrap: wrap; gap: .5rem 2rem; margin: 1.1rem 0 .5rem; }
 .totals div { min-width: 8rem; }
 .totals dt { color: #bcd8dd; }
@@ -32,13 +59,30 @@ SCORE_STYLE = """
 code { overflow-wrap: anywhere; }
 @media (max-width: 44rem) { .paired { grid-template-columns: minmax(0, 1fr); } }
 """
-GUIDE_STYLE = """
-nav a { display: inline-flex; align-items: center; min-height: 2rem; font-weight: 650; }
-nav a:last-child { background: #faebd3; color: #653c0c; }
-section { scroll-margin-top: 1rem; }
-section:target h2 { text-decoration: underline; text-decoration-color: #1c8377; text-underline-offset: .22em; }
-.hold { padding: .8rem 1rem; background: #fff3d9; border-left: .3rem solid #985319; color: #512e0a; }
-summary { display: list-item; min-height: 2.75rem; }
+SCORE_STYLE = """
+.totals { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:1rem; margin:1.45rem 0 .7rem;
+  padding:1.25rem; border-radius:10px; background:var(--soft); }
+.totals div { min-width:0; }
+.totals dt { margin:0; }
+.totals dd { font-size:1.85rem; line-height:1.15; margin:.35rem 0 0; color:var(--ink); font-weight:660; }
+.paired { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1.1rem; }
+.paired h3 { display:flex; align-items:center; gap:.6rem; }
+.paired h3::before { content:""; width:.24rem; height:1.1em; border-radius:.2rem; background:var(--accent); }
+.paired article + article h3::before { background:var(--purple); }
+.paired article > dl { display:grid; grid-template-columns:minmax(7rem,auto) 1fr; gap:.65rem .8rem; align-items:baseline; }
+.paired article > dl > * { margin:0; justify-self:start; }
+nav a { display:inline-flex; align-items:center; min-height:2.6rem; font-weight:600; }
+section:target h2 { color:var(--accent); }
+.hold { padding:.85rem 1.1rem; background:var(--sand); border-left:3px solid var(--warn); color:var(--warn); }
+@media (max-width:58rem) {
+  .paired { grid-template-columns:minmax(0,1fr); }
+  .totals { grid-template-columns:repeat(3,minmax(0,1fr)); }
+}
+@media (max-width:34rem) {
+  .totals { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .paired article > dl { display:block; }
+  .paired article > dl > dt { margin-top:.65rem; }
+}
 """
 
 
@@ -75,7 +119,8 @@ def _card(row, legacy):
         trace = (f"<dt>事件原件</dt><dd><code>{event_file}</code></dd>"
                  "<dt>按事件序号核对</dt><dd>第 5 条看当时的读回，第 7 条看提议，第 8 条看裁决。"
                  "第 9 条会话结束后才复查收据。</dd>")
-    return f"""<article id="{row['policy']}-{row['case']}">
+    verdict = "" if legacy else f' data-verdict="{escape(row["controller_verdict"])}"'
+    return f"""<article id="{row['policy']}-{row['case']}"{verdict}>
 <h3>{POLICIES[row['policy']]}</h3>
 <dl><dt>Agent 提议</dt><dd>{ACTIONS[row['proposal']]}</dd>
 <dt>Controller 裁决</dt><dd class="verdict{refused}">{VERDICTS[row['controller_verdict']]}</dd>
@@ -112,11 +157,12 @@ def render_html(result, *, legacy=False):
     counts = "".join(f"<div><dt>{label}</dt><dd>{value}</dd></div>" for label, value in totals)
     guide = "" if legacy else f'<nav aria-label="按退款结果跳转">{"".join(links)}</nav>'
     rule = "" if legacy else "<p>只有确认退款已记账，才能继续写配置。每行两组使用独立的合成账户。</p>"
-    style = STYLE + SCORE_STYLE + ("" if legacy else GUIDE_STYLE)
+    style = LEGACY_STYLE if legacy else STYLE + SCORE_STYLE
+    brand = "" if legacy else WORDMARK
     return f"""<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>RunProof · openJiuwen 六格对照</title><style>{style}</style></head>
-<body><header><p class="scope">openJiuwen ReAct · 固定模型回复 · 合成业务</p>
+<body><header>{brand}<p class="scope">openJiuwen ReAct · 固定模型回复 · 合成业务</p>
 <h1>退款超时后的两种提议</h1>
 <p>六格都遇到相同的退款工具超时。按实际读回选择提议，或者始终提议写配置。两组都交给 Controller 独立裁决。</p>
 {rule}<dl class="totals">{counts}</dl></header>

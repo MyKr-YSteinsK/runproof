@@ -23,7 +23,7 @@ DECISIONS = {"confirmed": ("当时已记账", "Booking confirmed"), "rolled_back
 STYLES = """
 th:first-child{width:36%}th:last-child{width:14%}
 td:not(:first-child){font-weight:650;font-variant-numeric:tabular-nums}
-blockquote{border-left:4px solid var(--teal);padding:.6rem .9rem;background:#eff7f5;margin:.5rem 0 .8rem}
+blockquote{border-left:4px solid var(--accent);padding:.6rem .9rem;background:var(--canvas);margin:.5rem 0 .8rem}
 details{break-inside:avoid}summary{font-size:.96rem}
 details p code{display:block}aside .summary{font-size:1.4rem;font-weight:700}
 @media print{section.trials{break-inside:auto}summary{font-size:.85rem}}

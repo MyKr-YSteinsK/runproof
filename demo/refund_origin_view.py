@@ -25,14 +25,14 @@ HOLDS = {"request": ("待补原件", "Missing original"), "match": ("请求不�
          "limits": ("订单合计待核对", "Order total needs review"), "revisions": ("两版有差异", "Exports differ")}
 
 STYLES = """
-a{color:var(--teal);font-weight:620;text-underline-offset:.2rem}
+a{color:var(--accent);font-weight:620;text-underline-offset:.2rem}
 .place{display:inline-block}
 .where{display:flex;flex-wrap:wrap;gap:.1rem 1rem}
 .notice .compare{display:grid;grid-template-columns:1fr 1fr;gap:.65rem;margin-top:.4rem}
 .notice .compare div{min-width:0}
 .notice .compare code{font-size:.93rem}
-.compare div+div{border-left:1px solid #ddc8a9;padding-left:.8rem}
-.matched{color:var(--teal)}
+.compare div+div{border-left:1px solid var(--line);padding-left:.8rem}
+.matched{color:var(--good)}
 @media(max-width:45rem){.notice .compare{grid-template-columns:1fr}
 .compare div+div{border:none;padding:0}}
 """

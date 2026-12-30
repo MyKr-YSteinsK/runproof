@@ -216,7 +216,7 @@ def page(source, report, before, en, css):
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>{title} · RunProof</title><style>{css}</style></head>
-<body><header><nav aria-label="{say("导航", "Navigation")}"><b>RunProof</b>
+<body><header><nav aria-label="{say("导航", "Navigation")}">{review.WORDMARK}
 <a href="#proof">{say("怎么复核", "Verify")}</a>
 <a class="lang" href="{other}" lang="{say("en", "zh-CN")}">{say("English", "中文")}</a></nav></header>
 <main><div class="kicker">{title}<span>{say("合成退款 · 离线", "Synthetic · Offline")}</span></div>

@@ -12,7 +12,7 @@ NAMES = {"matched": ("原回执", "Original receipt"),
          "short": ("只减审批上限", "Only the approval changes"),
          "received": ("收到的整份交接", "Received handoff")}
 STYLE = """
-a{color:#075e72;font-weight:620;text-underline-offset:.22em}
+a{color:var(--accent);font-weight:620;text-underline-offset:.22em}
 nav,.casehead{display:flex;flex-wrap:wrap;gap:.45rem 1.25rem;align-items:baseline}
 .casehead{justify-content:space-between}
 nav{margin-top:.65rem;font-size:.92rem}
@@ -20,15 +20,15 @@ nav{margin-top:.65rem;font-size:.92rem}
 section p{margin-top:.5rem}
 section b{color:var(--ink)}
 .casehead small{margin-right:.5rem;letter-spacing:.04em}
-.steps{border-left:2px solid #c5dedc;margin:.75rem 0 .25rem .35rem;padding-left:1rem}
+.steps{border-left:2px solid var(--line);margin:.75rem 0 .25rem .35rem;padding-left:1rem}
 .steps h3{margin:.95rem 0 .18rem}
-.steps h3::before{display:inline-block;content:"";width:.65rem;height:.65rem;border-radius:50%;background:var(--teal);
-margin:0 .7rem .1rem -1.4rem;box-shadow:0 0 0 4px white}
+.steps h3::before{display:inline-block;content:"";width:.65rem;height:.65rem;border-radius:50%;background:var(--accent);
+margin:0 .7rem .1rem -1.4rem;box-shadow:0 0 0 4px var(--paper)}
 .steps p{margin-top:0}
-.stamp{background:#eaf3f2;padding:.6rem .8rem;border-radius:.45rem;margin-top:.65rem}
+.stamp{background:var(--canvas);padding:.6rem .8rem;border-radius:.45rem;margin-top:.65rem}
 .notice{margin-top:.6rem;padding:.55rem .85rem}
 .notice p{margin-top:.2rem}
-.detail{font-size:.9rem;color:var(--quiet)}
+.detail{font-size:.9rem;color:var(--muted)}
 .compare{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:.25rem 1.2rem;margin-top:.4rem}
 .compare code{font-size:.94rem;font-weight:650;margin:0}
 .compare div{min-width:0}

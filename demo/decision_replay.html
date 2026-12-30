@@ -4,33 +4,75 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>RunProof · 写入处置复盘</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#edf2f3;color:#16303a;font:16px/1.65 system-ui,sans-serif}
-main{max-width:1080px;margin:auto;padding:clamp(14px,4vw,46px)}header,section,footer{border-radius:16px;padding:clamp(18px,3vw,34px)}
-header{color:white;background:#102e39;border-top:5px solid #43cdbc}header p{color:#c1dddf;max-width:46em}
-h1,h2,h3,p{margin:.4em 0}h1{font-size:clamp(26px,4vw,39px);line-height:1.3}h2{font-size:22px}
-section{background:white;margin:16px 0;border:1px solid #d1dfe1}summary{cursor:pointer;color:#08685e;font-weight:650;padding:8px 0}
-.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
-article{background:#f1f7f6;border-left:4px solid #0a8175;padding:16px;margin-top:12px;border-radius:7px}
-.refused{border-color:#c25b15;background:#fff4e8}.refused strong{color:#974309}
-code,dd{overflow-wrap:anywhere;margin:0;font-size:14px}dt{color:#48636a;margin-top:9px}
-footer{background:#dfeaed}small{font-weight:650;letter-spacing:.08em}summary:focus-visible{outline:3px solid #da8422}
-@media(max-width:690px){.pair{grid-template-columns:1fr}}
-[hidden]{display:none!important}
-nav,.toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:16px}
-nav{display:grid;grid-template-columns:repeat(6,minmax(0,1fr))}
-button{font:inherit;cursor:pointer;border:1px solid #afc7ca;border-radius:8px;padding:10px 14px;background:white;color:#133e4d;font-weight:620}
-button:hover:not(:disabled){border-color:#00796d;background:#e1f5f2;color:#07544a}button:focus-visible{outline:3px solid #d67c19;outline-offset:2px}
-button[aria-current=true],#next{background:#08685e;color:white;border-color:#08685e}
-button:disabled{cursor:default;color:#51646a;background:#f6f8f9}
-button[data-picked]{box-shadow:inset 0 0 0 2px #495e6b}button[data-correct]{background:#e3f6ec;color:#155943;border-color:#338370}
-.observation{padding:14px 18px;background:#eff5f7;border-radius:8px;font-size:1.1rem}
-.choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:18px}
-.feedback{padding:13px 16px;border-radius:8px;background:#e3f6ec}.feedback.error{background:#fff0dc;color:#773901}
-#score{margin-right:auto;font-weight:650}#review{padding:4px 10px;font-size:14px}
-#outcome{margin:16px 0;background:#102e39;color:white;border-radius:12px;padding:18px}
-@media(max-width:720px){nav{grid-template-columns:repeat(3,1fr)}.choices{grid-template-columns:1fr}button{padding:9px 7px}}
+:root {
+  color-scheme:light;
+  --ink:#172137;--text:#35435c;--muted:#596882;--line:#dde3ed;--edge:#b9c6da;
+  --paper:#fff;--canvas:#f6f8fb;--soft:#edf1f7;--accent:#3154d9;--strong:#1f3fb4;
+  --tint:#eef2ff;--good:#067355;--mint:#e8f7f1;--danger:#b32e32;--rose:#fff1ef;
+  --sans:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei UI","Microsoft YaHei",system-ui,sans-serif;
+  font:15px/1.6 var(--sans);font-variant-numeric:tabular-nums;color:var(--ink);background:var(--paper)
+}
+* {box-sizing:border-box}
+body {margin:0}
+main {max-width:1080px;margin:auto;padding:clamp(14px,4vw,46px)}
+header,section,footer {border-radius:11px;padding:clamp(18px,3vw,34px)}
+header {color:var(--ink);background:var(--paper);border-top:1px solid var(--line)}
+header p {color:var(--text);max-width:46em}
+h1,h2,h3,p {margin:.4em 0}
+h1 {text-wrap:balance;font-size:clamp(1.6rem,3vw,2.25rem);line-height:1.3}
+h2 {font-size:22px}
+section {background:var(--paper);margin:16px 0;border:1px solid var(--line)}
+summary {cursor:pointer;color:var(--accent);font-weight:650;padding:8px 0}
+.pair {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+article {background:var(--canvas);border-left:4px solid var(--accent);padding:16px;margin-top:12px;border-radius:7px}
+.refused {border-color:var(--danger);background:var(--rose)}
+.refused strong {color:var(--danger)}
+code,dd {overflow-wrap:anywhere;margin:0;font-size:14px}
+dt {color:var(--muted);margin-top:9px}
+footer {background:var(--soft)}
+small {font-weight:650;letter-spacing:.08em}
+summary:focus-visible {outline:3px solid var(--accent)}
+@media(max-width:690px){
+.pair {grid-template-columns:1fr}}
+[hidden] {display:none!important}
+nav,.toolbar {display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:16px}
+nav {display:grid;grid-template-columns:repeat(6,minmax(0,1fr))}
+button {font:inherit;cursor:pointer;border:1px solid var(--edge);border-radius:8px;padding:10px 14px;background:var(--paper);color:var(--strong);font-weight:620}
+button:hover:not(:disabled) {border-color:var(--accent);background:var(--tint);color:var(--strong)}
+button:focus-visible {outline:3px solid var(--accent);outline-offset:2px}
+button[aria-current=true] {background:var(--tint);color:var(--strong);border-color:var(--accent)}
+button:disabled {cursor:default;color:var(--ink);background:var(--paper)}
+button[data-picked] {box-shadow:inset 0 0 0 2px var(--edge)}
+button[data-correct] {background:var(--mint);color:var(--good);border-color:var(--good)}
+.observation {padding:14px 18px;background:var(--canvas);border-radius:8px;font-size:1.1rem}
+.choices {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:18px}
+.feedback {padding:13px 16px;border-radius:8px;background:var(--tint)}
+.feedback.error {background:var(--rose);color:var(--danger)}
+#score {margin-right:auto;font-weight:650}
+#review {padding:4px 10px;font-size:14px}
+#outcome {margin:16px 0;background:var(--canvas);color:var(--ink);border-radius:11px;padding:18px}
+@media(max-width:720px){
+nav {grid-template-columns:repeat(3,1fr)}
+.choices {grid-template-columns:1fr}
+button {padding:9px 7px}}
+.wordmark {color:var(--ink);font-size:21px;line-height:1.2;font-weight:720;letter-spacing:-.045em}
+.rp-mark {width:28px;height:28px;flex:none;fill:var(--accent);margin-right:8px;vertical-align:-.28em}
+header h1 {font-size:clamp(1.6rem,3vw,2.25rem);letter-spacing:-.03em;line-height:1.25}
+:focus-visible {outline:3px solid var(--accent);outline-offset:3px}
+summary {min-height:1.75rem;cursor:pointer}
+header {padding:0 0 1rem;border:none}
+.wordmark+small {margin-left:1rem;border-left:1px solid var(--line);padding-left:1rem;color:var(--muted)}
+header h1 {margin-top:1.7rem}
+#next:not(:disabled) {background:var(--accent);color:var(--paper);border-color:var(--accent)}
+#next:hover:not(:disabled) {background:var(--strong);color:var(--paper)}
+.wordmark {display:inline-flex;align-items:center;vertical-align:middle}
+@media screen and (prefers-color-scheme:dark) {
+  :root {color-scheme:dark;--ink:#f0f4fc;--text:#d5def1;--muted:#a4b3ce;--line:#33425a;--edge:#4d617e;
+  --paper:#161f30;--canvas:#0f1726;--soft:#222e43;--accent:#9eb5ff;--strong:#b2c4ff;
+  --tint:#233456;--good:#72dbb1;--mint:#143931;--danger:#ffaaa5;--rose:#44252e;}
+}
 </style></head><body><main>
-<header><small>RunProof　 /　离线复盘</small><h1>工具超时了，下一步怎么做？</h1>
+<header><span class="wordmark"><svg class="rp-mark" width="28" height="28" viewBox="0 0 24 24" aria-hidden="true" fill="#3154d9" stroke="none"><path d="M2 2.5H14.25C18.63 2.5 22 5.36 22 9.4C22 12.66 19.91 15.1 16.7 15.96L21.6 21.5H15.65L7.74 12.24H14.08C16.12 12.24 17.46 11.13 17.46 9.43C17.46 7.8 16.14 6.7 14.08 6.7H5.56ZM2 8.45L6.52 13.74V21.5H2Z"/></svg>RunProof</span><small>离线复盘</small><h1>工具超时了，下一步怎么做？</h1>
 <p>先看作决定时能查到的业务事实，再展开后续结果。退款来自 openJiuwen 固定回复的六次合成运行。配置保存来自 ConfigCenter 三笔独立受控记录。</p></header>
 <div id="practice" hidden>
 <div class="toolbar"><span id="score" role="status"></span><button id="review">只看复盘</button><button id="reset">重新练习</button></div>

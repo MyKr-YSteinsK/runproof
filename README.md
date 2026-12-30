@@ -18,7 +18,7 @@ Open the full localhost URL from the terminal, including the part after `#`. Kee
 
 1. **Supply file 1.** Same ¥25 amount, different registered digest. The agent asks again before reading the ledger.
 2. **Supply file 2.** The transaction rolled back. A human still needs to trace the stray file.
-3. Choose **Compare two paths on this refund**. A proposes a retry at step 4. B checks state first at step 3 and misses that question. Select **Follow-up** to see two programs that agreed on every step give different answers to the missed question.
+3. Choose **Compare two paths on this refund**. Select both sides of the split at step 3. A looks for a receipt while B checks the transaction. Select A at step 4 to see what it still lacked when it proposed a retry. Choose **Follow-up** to see two programs that agreed on every step give different answers to the missed question.
 4. Choose **Verify → Try A’s old reply**. See why a reply to the earlier question is rejected. [Test your program or hand off a portable folder](docs/project/REFUND_LAB.md#english).
 
 To see a direct answer to step 4, return to the desk and choose **Test another agent on this refund → Receipts then state**. [Compare both replies to the same question](docs/project/REFUND_RETEST.md#english). Switch to request 3 with both originals. What if another agent asks for a read that the investigation never made?

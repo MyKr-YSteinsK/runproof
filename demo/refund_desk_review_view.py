@@ -6,6 +6,10 @@ from demo import refund_desk_change as change, refund_desk_note as notes, refund
 from integrations.openjiuwen.inquiry import desk_intake as intake, desk_review as review
 
 
+WORDMARK = ('<b><svg class="rp-mark" width="28" height="28" viewBox="0 0 24 24" aria-hidden="true" fill="#3154d9" stroke="none">'
+            '<path d="M2 2.5H14.25C18.63 2.5 22 5.36 22 9.4C22 12.66 19.91 15.1 16.7 15.96L21.6 21.5H15.65L7.74 12.24H14.08C16.12 12.24 17.46 11.13 17.46 9.43C17.46 7.8 16.14 6.7 14.08 6.7H5.56ZM2 8.45L6.52 13.74V21.5H2Z"/></svg>RunProof</b>')
+
+
 def selected(report, slot, entry):
     row = report["paths"][report["entries"][slot - 1]["path"]]
     commands = recovery.handoff(entry)
@@ -402,7 +406,7 @@ def page(report, en, css):
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>{title} · RunProof</title><style>{css}</style></head>
-<body><header><nav aria-label="{say("导航", "Navigation")}"><b>RunProof</b>
+<body><header><nav aria-label="{say("导航", "Navigation")}">{WORDMARK}
 <a href="#records">{say("逐份核对", "Files")}</a><a href="#how">{say("如何接班", "Resume")}</a>
 <a class="lang" href="{other}" lang="{say("en", "zh-CN")}">{say("English", "中文")}</a></nav></header>
 <main><div class="kicker">{title} <span>{status}</span></div>

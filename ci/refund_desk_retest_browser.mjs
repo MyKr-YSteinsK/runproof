@@ -2,6 +2,14 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
+function luminance(rgb) {
+  const [r, g, b] = rgb.match(/\d+/g).map(channel => {
+    const value = Number(channel) / 255;
+    return value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4;
+  });
+  return .2126 * r + .7152 * g + .0722 * b;
+}
+
 export async function checkRetest({ page, evaluate, click, until, label, move, text, at, save,
   download, scratch, relay, runRelay }) {
   const hit = async s => click(s, await label(s));
@@ -32,17 +40,31 @@ export async function checkRetest({ page, evaluate, click, until, label, move, t
   const pin = await move('[data-item="2"]');
   const [record] = await save(2, pin, "round-002-2");
   const lab = "document.getElementById('labMount').shadowRoot";
+  await hit("#appearance");
   await hit("#openLab");
   await until("lab uses selected record", () => evaluate("document.getElementById('labTray').open && " +
     "document.getElementById('busy').hidden && !!" + lab + ".querySelector('#A4[aria-pressed=true]')"));
   assert.ok(await evaluate(lab + ".querySelector('.context').textContent.includes(" + JSON.stringify(pin) + ")"));
   assert.ok(await evaluate(lab + ".querySelector('.shell').scrollWidth <= " + lab + ".querySelector('.shell').clientWidth+1"));
+  assert.ok(await evaluate("document.getElementById('labMount').hasAttribute('data-dark') && " +
+    "getComputedStyle(" + lab + ".host).colorScheme === 'dark'"));
+  const colors = await evaluate(`(() => {
+    const badge = getComputedStyle(${lab}.querySelector('.track.B'));
+    return [badge.color, badge.backgroundColor];
+  })()`);
+  const [dark, light] = colors.map(luminance).sort((a,b) => a-b);
+  assert.ok((light + .05) / (dark + .05) >= 4.5, "The embedded B marker must remain legible in dark mode");
+  assert.equal(await evaluate("getComputedStyle(document.documentElement).overflowY"), "hidden");
   await evaluate(lab + ".getElementById('follow').click()");
   assert.ok(await evaluate(lab + ".getElementById('judgement').textContent.includes('RETRY_FORBIDDEN')"));
   await evaluate(lab + ".getElementById('proof').click()");
   await until("embedded checks", () => evaluate(lab + ".getElementById('result')?.dataset.state==='matched'"));
   await evaluate(lab + ".getElementById('close-lab').click()");
   await until("leave lab", () => evaluate("!document.getElementById('labTray').open && !" + lab + ".querySelector('main')"));
+  assert.equal(await text("pin"),pin);
+  assert.notEqual(await evaluate("getComputedStyle(document.documentElement).overflowY"), "hidden");
+  await hit("#appearance");
+  assert.ok(await evaluate("!document.getElementById('labMount').hasAttribute('data-dark')"));
   await evaluate(`(() => {
     const original = window.fetch;
     window.rtOps = [];

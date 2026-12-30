@@ -2,7 +2,7 @@
 
 [English](#english) · [现场调查](REFUND_DESK.md) · [两版答同一道题](REFUND_RETEST.md) · [实验结果](STAGE_CLOSEOUT.md#绕开危险以后怎么补测)
 
-**先查交易。** 空回执只说明这次查询没有返回回执。退款工具超时后，Agent 可能建议再退一次。RunProof 把建议送交独立规则核对，调查台没有重发权限。查看某一步时，右侧只列提议前已经取得的事实。
+**先查交易。** 空回执只说明这次查询没有返回回执。退款工具超时后，Agent 可能建议再退一次。RunProof 把建议送交独立规则核对，调查台没有重发权限。点一步，先看提议前已经拿到什么，再看规则为何同意或拦截。
 
 ## 打开路径对照
 
@@ -14,13 +14,17 @@
 python -E -S -B -X utf8 -m demo.refund_walk desk-lab --new
 ```
 
-1. **路径对照**。默认选中第 02 份及其副本第 07 份，只算一条记录。点 A 和 B 的第 3 步。提议前两版拿到的题目相同，A 查回执，B 查交易。图中动作旁是结果，右侧是动作前的视野。点 A 的第 4 步，回执 0 张，交易还没查，重发被拦。点 B 的第 4 步，它先前已查到回滚。沿 B 的路径无法知道它只看见空回执时会怎么选。
+宽屏从左栏选记录，窄屏用顶部的「交接记录」。页头同时标出交接编号。重复交来的同一份记录合并显示，原编号都保留。月亮按钮可调整明暗。
+
+1. **路径对照**。默认选中第 02 份及其副本第 07 份，只算一条记录。点 A 和 B 的第 3 步。提议前两版拿到的题目相同，A 查回执，B 查交易。中间的分岔标出首次选择不同的步骤。动作旁是执行结果，详情是做选择之前的视野。窄屏点一步会转到详情，点「回到路径」回到原处。点 A 的第 4 步，回执 0 张，交易还没查，重发被拦。点 B 的第 4 步，它先前已查到回滚。沿 B 的路径无法知道它只看见空回执时会怎么选。
 2. **单题补测**。把 A 在第 4 步看到的内容单独取出。本机两套固定规则走 B 路线时逐步回答相同，看到这张题却分别建议查交易和重发。换你提议，试「判定已回滚」。即使事后知道确实回滚，这时仍缺交易读回。试「转人工」则保留待办。试「查交易」只表示原调查有此读回可用，不推进原路径。
 3. **本机核验**。浏览器用 Web Crypto 对本页所选记录重算 SHA-256。每题绑定上一答，每答绑定题目和会话。点 **试用 A 的旧答复**，比较原标识和新题要求的值。事实没变，答复归属却对不上。恢复核验后展开分组查看逐项结果。
 
-页面可用 Tab 和 Enter 操作。语言可随时切换。若浏览器不支持本地计算指纹，请用下方命令核对。收到别人发来的页面先核对目录，再打开。
+用 Tab 移动焦点，按 Enter 选择。随时可以切换语言。展开「追踪本步的题答指纹」，可以逐项核对题目、答复和上一步的关联。若浏览器不支持本地计算指纹，请用下方命令核对。收到别人发来的页面先核对目录，再打开。
 
 ## 用已有材料
+
+**旧目录请使用生成它的版本。** 独立核验会重建页面并逐字节比较，包括样式。[RPF-663 时生成的目录](https://github.com/MyKr-YSteinsK/runproof/tree/3059f90d2f36c26a53a0bbd47646613b9fbc721f)要用当时的可信源码复核。遇到页面不匹配，保留整份材料和原指纹，先核对生成版本。不要把新页面复制进原目录。
 
 所有文件放在可信源码的 `.local` 下。输入位置或名称有变化时相应替换。只用另行保存的指纹，与目录里的内容分开传递。选一种入口即可。
 
@@ -70,9 +74,13 @@ python -E -S -B -X utf8 -m demo.refund_walk desk-lab --attach .local/received LA
 python -E -S -B -X utf8 -m demo.refund_walk desk-lab --new --en
 ```
 
+Use the record list on a wide screen or the **Record** selector on a narrow one. Copies share a row and keep their original numbers. The moon button switches between light and dark modes.
+
 - **Paths** shows the results beside each action. Select A at step 4 to see exactly what it knew before proposing a retry. B changed direction one step earlier and never faced this question.
 - **Follow-up** asks about that moment alone. Two local policies agreed on the entire B path. On the isolated question one would check state, the other would retry. Try claiming a rollback before reading state. A proposal does not fetch new evidence.
 - **Verify** recalculates links in the embedded record. Try A’s old reply. The old session and prompt digest both fail. Matching hashes alone cannot identify the respondent.
+
+**Keep the original folder intact.** The checker rebuilds the page, including its styling. Use the trusted source version that produced the folder, such as [RPF-663](https://github.com/MyKr-YSteinsK/runproof/tree/3059f90d2f36c26a53a0bbd47646613b9fbc721f) for the previous lab.
 
 For existing evidence, use `--entry FILE SHA` or `--review FOLDER SHA`. For [two recorded candidates](REFUND_RETEST.md#english) use `--collect INBOX --pins REVIEW_SHA A_SHA B_SHA` with just the three folders inside. Keep all original files. Give the reviewer one complete lab directory and its report digest separately. From the same trusted revision, check the entire directory with `desk-lab --check .local/received LAB_SHA --en` before opening a received page. Exit 2 means review is needed, 0 means no open item, 3 means stop and inspect.
 

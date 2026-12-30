@@ -1,12 +1,15 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { DATA_SOURCE_MODE } from "../app/dataSource";
-import { navigate } from "../app/navigation";
+import { DATA_SOURCE_MODE, isReviewPackage } from "../app/dataSource";
+import { followEvidenceLink } from "../app/navigation";
 import { useI18n } from "../i18n";
+import { Appearance, Icon, Wordmark, type IconName } from "./RunProofIcon";
 import { LocaleSwitcher } from "./LocaleSwitcher";
 
 export interface AppShellProps {
   children: ReactNode;
   version?: string;
+  surfaceName?: string;
+  crossDomain?: boolean;
   detail?: boolean;
   overview?: boolean;
   agent?: boolean;
@@ -19,10 +22,11 @@ export interface AppShellProps {
   execution?: boolean;
   intelligence?: boolean;
   lab?: boolean;
+  providerScope?: boolean;
   recorded?: boolean | "workbench" | "series";
 }
 
-export const AppShell = ({ children, version, detail = false, overview = false, agent = false, failure = false, regression = false, evaluation = false, comparison = false, statistical = false, release = false, execution = false, intelligence = false, lab = false, recorded = false }: AppShellProps) => {
+export const AppShell = ({ children, version, surfaceName, crossDomain, detail = false, overview = false, agent = false, failure = false, regression = false, evaluation = false, comparison = false, statistical = false, release = false, execution = false, intelligence = false, lab = false, providerScope = false, recorded = false }: AppShellProps) => {
   const { t, locale } = useI18n();
   const offline = import.meta.env.VITE_RPF_RECORDED_DELIVERY === "1";
   const labLabel = locale === "zh-CN" ? "EffectWitness 工作台" : "EffectWitness Workbench";
@@ -44,10 +48,14 @@ export const AppShell = ({ children, version, detail = false, overview = false, 
     : zh ? "只读 Git 证据。不会连接 Gateway、发起模型请求或实验。"
       : "Read-only Git evidence. No Gateway, model request or experiment.";
   const inEffectWitness = lab || recorded;
-  const dataSourceLabel = localReview ? (zh ? "本机只读核对" : "LOCAL · READ ONLY")
-    : recorded ? "RECORDED · TRACKED SOURCES" : lab ? "LOCAL SIMULATION GATEWAY"
+  const rawScope = localReview ? "LOCAL · READ ONLY"
+    : recorded ? "RECORDED · TRACKED SOURCES"
+    : providerScope ? "LIVE PROVIDER · AUTHORIZATION REQUIRED" : "LOCAL SIMULATION GATEWAY";
+  const dataSourceLabel = localReview ? (zh ? "本机只读核对" : rawScope)
+    : recorded ? (zh ? "已收录的原始材料" : rawScope)
+    : providerScope ? (zh ? "模型请求需授权" : "Provider authorization required")
+    : lab ? (zh ? "本机模拟网关" : rawScope)
       : DATA_SOURCE_MODE === "api" ? t("common.controlPlaneApi") : t("common.reviewedFixtureCorpus");
-  const comparisonHref = "/comparisons";
   const topContext = recorded ? recordedLabel : lab ? labLabel : overview ? t("nav.top.goldenDemo")
     : execution ? (detail ? t("nav.top.durableDetail") : t("nav.top.durableList"))
       : intelligence ? (detail ? t("nav.top.failureIntelligenceDetail") : t("nav.top.failureIntelligence"))
@@ -59,6 +67,14 @@ export const AppShell = ({ children, version, detail = false, overview = false, 
                   : regression ? t("nav.top.regression")
                     : failure ? t("nav.top.failure")
                       : detail ? t("nav.top.runDetail") : t("nav.top.run");
+  const runs = !inEffectWitness && !overview && !agent && !failure && !regression && !evaluation && !comparison &&
+    !statistical && !release && !execution && !intelligence;
+
+  function entry(href: string, name: string, icon: IconName, active = false) {
+    return <a href={href} aria-current={active ? "page" : undefined} className={active ? "active" : undefined}
+      onClick={followEvidenceLink}><Icon name={icon} /><span>{name}</span></a>;
+  }
+
   return (
     <div className="app-frame">
       <aside className="rail" aria-label={t("nav.primary")} onKeyDown={event => {
@@ -67,46 +83,65 @@ export const AppShell = ({ children, version, detail = false, overview = false, 
           menu.current.focus();
         }
       }}>
-        <a className="brand" href="/overview" onClick={(event) => { event.preventDefault(); navigate("/overview"); }}>
-          <span className="brand-mark">R</span>
-          <span><strong>RunProof</strong><small>{t("nav.brandDescriptor")}</small></span>
-        </a>
-        <div className="workspace-switcher">
-          <span className="section-label">{t("nav.workspace")}</span>
-          <span className="workspace-name">{t("nav.workspaceName")}</span>
-          <span className="workspace-status"><i aria-hidden="true" /> {dataSourceLabel}</span>
-        </div>
-        {inEffectWitness && <button type="button" className="review-menu" ref={menu} aria-controls="review-navigation"
+        <a className="brand" href="/overview" onClick={followEvidenceLink}><Wordmark /></a>
+        <button type="button" className="review-menu" ref={menu} aria-controls="review-navigation"
           aria-expanded={showLinks} onClick={() => setShowLinks(value => !value)}>
-          <span aria-hidden="true">{showLinks ? "−" : "☰"}</span>{zh ? "菜单" : "Menu"}
-        </button>}
-        <nav id={inEffectWitness ? "review-navigation" : undefined} className="primary-nav" aria-label={t("nav.primary")}>
-          <a className={overview ? "active" : ""} href="/overview" onClick={(event) => { event.preventDefault(); navigate("/overview"); }}><span className="nav-glyph">⌂</span><span>{t("nav.overview")}</span><span className="nav-count">RPF-19</span></a>
-          {!offline && <><a className={agent ? "active" : ""} href="/agents" onClick={(event) => { event.preventDefault(); navigate("/agents"); }}><span className="nav-glyph">◇</span><span>{t("nav.agents")}</span></a>
-          <a className={!inEffectWitness && !overview && !detail && !agent && !failure && !regression && !evaluation && !comparison && !statistical && !release && !execution && !intelligence ? "active" : ""} href="/runs" onClick={(event) => { event.preventDefault(); navigate("/runs"); }}><span className="nav-glyph">▤</span><span>{t("nav.runEvidence")}</span></a>
-          <a className={failure ? "active" : ""} href="/failures" onClick={(event) => { event.preventDefault(); navigate("/failures"); }}><span className="nav-glyph">!</span><span>{t("nav.failureCases")}</span></a>
-          <a className={intelligence ? "active" : ""} href="/failure-intelligence" onClick={(event) => { event.preventDefault(); navigate("/failure-intelligence"); }}><span className="nav-glyph">⌁</span><span>{t("nav.failureIntelligence")}</span></a>
-          <a className={regression ? "active" : ""} href="/regressions" onClick={(event) => { event.preventDefault(); navigate("/regressions"); }}><span className="nav-glyph">↗</span><span>{t("nav.regressions")}</span></a>
-          <a className={evaluation ? "active" : ""} href="/evaluations" onClick={(event) => { event.preventDefault(); navigate("/evaluations"); }}><span className="nav-glyph">◎</span><span>{t("nav.evaluations")}</span></a>
-          <a className={statistical ? "active" : ""} href="/statistical-evaluations" onClick={(event) => { event.preventDefault(); navigate("/statistical-evaluations"); }}><span className="nav-glyph">∿</span><span>{t("nav.statistical")}</span></a>
-          <a className={comparison ? "active" : ""} href={comparisonHref} onClick={(event) => { event.preventDefault(); navigate(comparisonHref); }}><span className="nav-glyph">⇄</span><span>{t("nav.comparisons")}</span></a>
-          <a className={release ? "active" : ""} href="/release-decisions" onClick={(event) => { event.preventDefault(); navigate("/release-decisions"); }}><span className="nav-glyph">✓</span><span>{t("nav.releaseDecisions")}</span></a>
-          <a className={execution ? "active" : ""} href="/executions" onClick={(event) => { event.preventDefault(); navigate("/executions"); }}><span className="nav-glyph">◇</span><span>{t("nav.executions")}</span><span className="nav-count">API</span></a></>}
-          <a className={inEffectWitness ? "active" : ""} href="/effectwitness/workbench" onClick={(event) => { event.preventDefault(); navigate("/effectwitness/workbench"); }}><span className="nav-glyph">↗</span><span>{labLabel}</span><span className="nav-count">{recorded ? "READ ONLY" : "LOCAL"}</span></a>
-          {!offline && <a href="/effectwitness/cross-domain" onClick={e=>{e.preventDefault();navigate("/effectwitness/cross-domain");}}><span className="nav-glyph">↗</span><span>{locale === "zh-CN" ? "跨域真实 Lab" : "Cross-domain live Lab"}</span><span className="nav-count">LOCAL</span></a>}
+          <Icon name={showLinks ? "close" : "menu"} />{zh ? "菜单" : "Menu"}
+        </button>
+        <nav id="review-navigation" className="primary-nav" aria-label={t("nav.primary")}>
+          <div className="nav-group">
+            <span className="nav-title">{zh ? "调查" : "Investigate"}</span>
+            {entry("/effectwitness/workbench",labLabel,"tools",!!inEffectWitness && !crossDomain)}
+            {!isReviewPackage() && entry("/effectwitness/cross-domain",zh ? "跨域真实 Lab" : "Cross-domain live Lab","branch",crossDomain)}
+          </div>
+          <div className="nav-group">
+            <span className="nav-title">{zh ? "运行记录" : "Operations"}</span>
+            {entry("/overview",t("nav.overview"),"overview",overview)}
+            {!offline && <>
+              {entry("/agents",t("nav.agents"),"agent",agent)}
+              {entry("/runs",t("nav.runEvidence"),"list",runs)}
+              {!isReviewPackage() && entry("/executions",t("nav.executions"),"play",execution)}
+              {entry("/failures",t("nav.failureCases"),"issue",failure)}
+              {entry("/failure-intelligence",t("nav.failureIntelligence"),"trace",intelligence)}
+            </>}
+          </div>
+          {!offline && <div className="nav-group">
+            <span className="nav-title">{zh ? "评估与决策" : "Evaluate"}</span>
+            {entry("/regressions",t("nav.regressions"),"history",regression)}
+            {entry("/evaluations",t("nav.evaluations"),"target",evaluation)}
+            {entry("/statistical-evaluations",t("nav.statistical"),"stats",statistical)}
+            {entry("/comparisons",t("nav.comparisons"),"compare",comparison && !statistical)}
+            {entry("/release-decisions",t("nav.releaseDecisions"),"check",release)}
+          </div>}
         </nav>
-        <div className="rail-note"><span className="section-label">{t("nav.currentSurface")}</span>
-          <p>{recorded ? recordedNote : lab ? (zh ? "独立本机 Gateway，仅允许虚构订单与配置变更。"
+        <details className="rail-note">
+          <summary>{t("nav.currentSurface")}</summary>
+          <p>{recorded ? recordedNote : providerScope ? (zh ? "本机网关。调用外部模型需授权，可能计费。"
+            : "Local gateway. Calling a Provider requires authorization and may incur charges.") : lab ? (zh ? "独立本机 Gateway，仅允许虚构订单与配置变更。"
             : "Independent local Gateway for simulated orders and config changes only.") : t("nav.currentSurfaceNote")}</p>
+          {zh && inEffectWitness && <div className="rail-scope" lang="en">
+            {rawScope}{recorded && <div>NO PROVIDER · NO WRITE</div>}
+          </div>}
           <span className="schema-chip">{localReview ? "LOCAL REVIEW" : recorded ? "RPF-47 · RECORDED"
             : lab ? version ?? "Lab v1 · Witness v2" : "v2 evidence · v1 evals · v1 gates"}</span>
+        </details>
+        <div className="rail-footer"><Icon name="check" />
+          {recorded ? (zh ? "无模型调用 · 只读" : "NO PROVIDER · NO WRITE") : lab ? (zh ? "无生产环境权限" : "NO PRODUCTION ACCESS")
+            : DATA_SOURCE_MODE === "api" ? t("common.canonicalReadModel") : t("common.fixtureMode")}
         </div>
-        <div className="rail-footer"><span>{localReview ? "OFFLINE CHECK" : recorded ? "RECORDED EVIDENCE" : lab ? "CONTROLLED SIMULATION" : t("nav.stabilization")}</span><span className="footer-dot" aria-hidden="true" /><span>{recorded ? "NO PROVIDER · NO WRITE" : lab ? "NO PRODUCTION ACCESS" : DATA_SOURCE_MODE === "api" ? t("common.canonicalReadModel") : t("common.fixtureMode")}</span></div>
       </aside>
       <main className="app-main">
         <header className="topbar">
-          <div className="topbar-context"><span className="topbar-kicker">{localReview ? "LOCAL REVIEW" : recorded ? "RECORDED REVIEW" : lab ? "LOCAL LAB" : t("nav.top.controlPlane")}</span><span className="topbar-divider" aria-hidden="true">/</span><span>{topContext}</span></div>
-          <div className="topbar-meta"><span className="live-indicator"><i aria-hidden="true" /> {dataSourceLabel}</span><span className="topbar-revision">{localReview ? "READ ONLY" : recorded ? "RPF-47" : lab ? version ?? "RPF-45 / RPF-46" : "RPF-19"}</span><LocaleSwitcher /></div>
+          <div className="topbar-context">
+            <span className="topbar-kicker">{localReview ? (zh ? "本机复核" : "Local review") :
+              recorded ? (zh ? "历史复核" : "Recorded review") : lab ? (zh ? "本机实验" : "Local lab") : t("nav.top.controlPlane")}</span>
+            <Icon name="next" /><strong>{surfaceName ?? topContext}</strong>
+          </div>
+          <div className="topbar-meta">
+            <span className="live-indicator">{dataSourceLabel}</span>
+            <Appearance />
+            <LocaleSwitcher />
+          </div>
         </header>
         <div className="page-content">{children}</div>
       </main>

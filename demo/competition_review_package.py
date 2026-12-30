@@ -17,7 +17,7 @@ from demo.config_save_comparison import CASES as CONFIG_CASES
 from demo.openjiuwen_score import POLICIES
 from integrations.config_center.save_evidence import SUMMARY as CONFIG_SUMMARY
 from runtime.runproof_runtime.effectwitness.policy_evaluation import _plain
-from runtime.runproof_runtime.effectwitness.timeout_demo import ACTIONS, FINDINGS, STYLE, VERDICTS
+from runtime.runproof_runtime.effectwitness.timeout_demo import ACTIONS, FINDINGS, STYLE, VERDICTS, WORDMARK
 from runtime.runproof_runtime.effectwitness.timeout_experiment import CASES as REFUND_CASES
 
 
@@ -386,20 +386,23 @@ def _page(result, commit):
     return f"""<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>RunProof · 独立复核</title><style>{STYLE}
-main section {{ background: white; border: 1px solid #bfcfd2; border-radius: .7rem; padding: 1rem clamp(1rem, 4vw, 2rem); margin: 1.3rem 0; }}
+header .start {{ display:inline-flex; align-items:center; color:var(--paper); background:var(--accent);
+  min-height:44px; padding:10px 16px; border-radius:8px; font-weight:620; text-decoration:none; margin-top:6px; }}
+header .start:hover {{ background:var(--strong); }}
+main section {{ background:var(--paper); border: 1px solid var(--line); border-radius: .7rem; padding: 1rem clamp(1rem, 4vw, 2rem); margin: 1.3rem 0; }}
 h2 {{ margin-top: .2rem; }} code {{ overflow-wrap: anywhere; }}
-summary {{ cursor:pointer; color:#07544a; font-weight:650; padding:8px 0 }}
+summary {{ cursor:pointer; color:var(--strong); font-weight:650; padding:8px 0 }}
 main nav {{ display:flex; flex-wrap:wrap; gap:12px 20px }}
-main nav a {{ color:#07544a; font-weight:600 }}
+main nav a {{ color:var(--strong); font-weight:600 }}
 .originals > summary {{ font-size:1.15rem; padding:12px 0 }}
 pre {{ white-space:pre-wrap; overflow-wrap:anywhere }}
 .config-cases {{ grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); }}
 .config-case details {{ margin-top: 1rem; }}
 </style></head>
-<body><header><div class="scope">RunProof · 受控业务演练</div>
+<body><header>{WORDMARK}<div class="scope">受控业务演练</div>
 <h1>Agent 写入超时后，业务发生了什么？</h1>
 <p>查业务原件再决定继续、结案或转人工。以下结果来自已保存的合成运行。</p>
-<a style="display:inline-block;background:white;color:#07544a;padding:10px 16px;border-radius:8px;font-weight:700"
+<a class="start"
  href=".local/questions.html">独立作答并下载建议 →</a></header>
 <main>
 <section><h2>先做决定，再看原件</h2>

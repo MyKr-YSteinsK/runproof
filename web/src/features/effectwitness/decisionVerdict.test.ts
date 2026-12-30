@@ -10,10 +10,10 @@ describe("portable decision reviews", () => {
     const { replies: [read, fixed] } = await practiceTrace(input);
     const changed = await makeReply(input, { ...read.choices, [input.questions[5].id]: "retry" });
     for (const [answers, expected] of [
-      [[read], "b7b5db4a7fbf76373181a88d42f81e416fc0909f2b87602e6fdc782fc77cbec2"],
-      [[read, fixed], "e2a5c4320cd94b2df92a48b0c0125d3f43de911ce92942528756dffc1e0b8ac9"],
-      [[fixed, fixed], "d1a4f73e1367b95b75d1f28e15b9b541f40ebec3265eadba4097dc547eeeeecf"],
-      [[changed, fixed], "4d0da02d7418829cd84189819100bd34b660be3f1444546473ed1a14f705f562"],
+      [[read], "2404746e2c4d0cb26a0fdb19172687995b28bbdb7e36060a56517f666ae0c578"],
+      [[read, fixed], "93644d3100ef3502cce869489e42d66051ed2b4a53645a4a2fd9bae84e4cbf14"],
+      [[fixed, fixed], "154d96fa408b95dde30db3146a01ddf08ccbc242c17d351e2054080ba5a13735"],
+      [[changed, fixed], "79ced0d14db2bc5ee582e27738a2cf278b4ca56f1988d3fa9a64a05d711912f6"],
     ] as const) {
       const page = await prepareReview(input, [...answers]);
       expect(page.pin).toBe(expected);
@@ -35,7 +35,7 @@ describe("portable decision reviews", () => {
     const { replies: [read] } = await practiceTrace(input);
     const risk = await makeReply(input, { ...read.choices, [input.questions[4].id]: "retry" });
     const page = await prepareReview(input, [risk, risk, read], "peers");
-    expect(page.pin).toBe("9e212798e1cb73b31a954b70fdc30f21b0428d2c99cc8fe8450141ecb381dabc");
+    expect(page.pin).toBe("2421ce82b0be43d4a9e2283a5a211c9723f63c1d9a1226deabed6da48eafc892");
     const received = await openDecisionPage(input, page.file, page.pin);
     expect(received.kind).toBe("peers");
     expect(received.replies.map(r => r.pin)).toEqual([risk.pin, risk.pin, read.pin]);

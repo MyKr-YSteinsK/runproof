@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
-import { navigate } from "../../app/navigation";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { focusEvidenceTarget, followEvidenceLink } from "../../app/navigation";
+import { isReviewPackage } from "../../app/dataSource";
 import { AppShell } from "../../components/AppShell";
 import { useI18n } from "../../i18n";
 import { validateRecordedPayload, type RecordedEvidence, type RecordedEvent } from "./recordedEvidence";
@@ -79,10 +80,16 @@ export function RecordedPage({ path, search }: { path: string; search: string })
   const returnDomain = params.get("domain") === "ops" ? "ops" : "order";
   const returnToWorkbench = `/effectwitness/workbench?domain=${returnDomain}${returnDomain === "order" && selectedEventId ? `&event=${encodeURIComponent(selectedEventId)}` : ""}`;
   const selectedEvent = evidence?.report.feedback_link_events.find((event) => event.event_id === selectedEventId);
-  const goToEvent = (event: RecordedEvent) => {
-    const target = `${path}?${fromWorkbench ? `from=workbench&domain=${returnDomain}&` : ""}event=${encodeURIComponent(event.event_id)}`;
-    navigate(target);
-  };
+  const timelineStep = useRef<HTMLAnchorElement>(null);
+  const eventDetails = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (validPath && status === "VERIFIED" && selectedEventId) focusEvidenceTarget(eventDetails.current);
+  }, [validPath, status, selectedEventId]);
+  const eventSource = fromWorkbench ? `from=workbench&domain=${returnDomain}&`
+    : returnDomain === "ops" ? "domain=ops&" : "";
+  const backToWorkbench = (fromWorkbench || isReviewPackage()) && (
+    <a href={returnToWorkbench} onClick={followEvidenceLink}>{locale === "zh-CN" ? "返回工作台" : "Return to workbench"}</a>
+  );
   if (!validPath) return <AppShell recorded><section className="ew-lab ew-recorded"><div className="ew-recorded-error" role="alert">INVALID_RECORDED_ROUTE</div></section></AppShell>;
 
   return <AppShell recorded><section className="ew-lab ew-recorded">
@@ -90,10 +97,8 @@ export function RecordedPage({ path, search }: { path: string; search: string })
       <span className="ew-source ew-recorded-badge">{c.badge}</span>
       <h1>{c.title}</h1>
       <p>{c.subtitle}</p>
-      {import.meta.env.VITE_RPF_COMPLETE_DELIVERY !== "1" &&
-        <p><a href="/effectwitness" onClick={(event) => { event.preventDefault(); navigate("/effectwitness"); }}>{c.link}</a></p>}
-      {(fromWorkbench || import.meta.env.VITE_RPF_COMPLETE_DELIVERY === "1") &&
-        <p><a href={returnToWorkbench} onClick={(event) => { event.preventDefault(); navigate(returnToWorkbench); }}>{locale === "zh-CN" ? "返回工作台" : "Return to workbench"}</a></p>}
+      {!isReviewPackage() && <p><a href="/effectwitness" onClick={followEvidenceLink}>{c.link}</a></p>}
+      {backToWorkbench && <p>{backToWorkbench}</p>}
     </header>
     {status === "CHECKING" && <p className="ew-recorded-status" role="status" aria-live="polite">{c.checking}</p>}
     {(status === "UNAVAILABLE" || !evidence) && status !== "CHECKING" && <div className="ew-recorded-error" role="alert"><strong>UNAVAILABLE / INCONCLUSIVE</strong><p>{c.unavailable}</p></div>}
@@ -117,7 +122,13 @@ export function RecordedPage({ path, search }: { path: string; search: string })
           <h2>{c.timeline}</h2>
           <ol className="ew-recorded-events">
             {evidence.report.feedback_link_events.map((event) => <li key={event.event_id}>
-              <a aria-current={selectedEventId === event.event_id ? "step" : undefined} href={`${path}?event=${encodeURIComponent(event.event_id)}`} onClick={(e) => { e.preventDefault(); goToEvent(event); }}>
+              <a aria-current={selectedEventId === event.event_id ? "step" : undefined}
+                ref={selectedEventId === event.event_id ? timelineStep : undefined}
+                href={`${path}?${eventSource}event=${encodeURIComponent(event.event_id)}`}
+                onClick={click => {
+                  followEvidenceLink(click);
+                  if (click.defaultPrevented && selectedEventId === event.event_id) focusEvidenceTarget(eventDetails.current);
+                }}>
                 <span>{String(event.seq).padStart(2, "0")}</span><strong>{eventTitle(event, locale, c)}</strong><small>{event.type} · {event.observed_at}</small>
               </a>
             </li>)}
@@ -138,8 +149,15 @@ export function RecordedPage({ path, search }: { path: string; search: string })
           </table>
         </section>
       </div>
-      {selectedEventId && <section className="ew-panel ew-recorded-event-detail" aria-live="polite">
-        <h2>{c.viewEvent}</h2>
+      {selectedEventId && <section key={selectedEventId} className="ew-panel ew-recorded-event-detail"
+        tabIndex={-1} aria-labelledby="recorded-detail-title" ref={eventDetails}>
+        <div className="recorded-detail-head">
+          <h2 id="recorded-detail-title">{c.viewEvent}</h2>
+          {selectedEvent && <button type="button" onClick={() => focusEvidenceTarget(timelineStep.current)}>
+            {locale === "zh-CN" ? `回到时间线第 ${selectedEvent.seq} 步` : `Back to step ${selectedEvent.seq}`}
+          </button>}
+          {backToWorkbench}
+        </div>
         {selectedEvent ? <><strong>{selectedEvent.seq} · {selectedEvent.type}</strong><p>{eventTitle(selectedEvent, locale, c)}</p><h3>{c.facts}</h3><pre>{JSON.stringify(selectedEvent.facts, null, 2)}</pre></> : <p role="alert">{c.selectedMissing}</p>}
       </section>}
       {!selectedEventId && <p className="ew-recorded-hint">{c.choose}</p>}

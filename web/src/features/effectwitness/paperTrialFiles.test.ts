@@ -20,7 +20,7 @@ describe("portable trial comparison", () => {
       pages.push(page.file);
     }
     expect(pages.length).toBe(100);
-    expect(await evidenceSha256(await new Blob(pages).arrayBuffer())).toBe("576dd6aaa80d38147ff282747467b19124ac0ef3dbdcfe71232d5050a46b5dfe");
+    expect(await evidenceSha256(await new Blob(pages).arrayBuffer())).toBe("a1942cb52c6d28f9341deb0a37151be8bfde866de2a293db2e2fb1efaf9439e2");
   });
 
   it("normalizes the checkout line endings and rejects edited templates", async () => {

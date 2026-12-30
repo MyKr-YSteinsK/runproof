@@ -1,15 +1,37 @@
 import { useEffect, useState } from "react";
-import { navigate } from "../app/navigation";
+import { followEvidenceLink } from "../app/navigation";
 import type { ControlPlaneApiError } from "../data/controlPlaneApi";
 import { useI18n } from "../i18n";
+import { Appearance, Wordmark } from "./RunProofIcon";
 import { LocaleSwitcher } from "./LocaleSwitcher";
 
+export function EntryHeader() {
+  return <div className="entry-meta"><Wordmark /><Appearance /><LocaleSwitcher /></div>;
+}
+
+export function WaitingPage({ message }: { message: string }) {
+  return <main className="entry-wait">
+    <Wordmark />
+    <p role="status">{message}</p>
+  </main>;
+}
+
+export function EntryNotice({ label, title, description, detail }: {
+  label: string; title: string; description: string; detail?: string;
+}) {
+  return <main className="data-source-state" aria-live="polite">
+    <section className="data-source-state-card entry-help">
+      <EntryHeader />
+      <div className="entry-brand">{label}</div>
+      <h1>{title}</h1>
+      <p>{description}</p>
+      {detail && <code>{detail}</code>}
+    </section>
+  </main>;
+}
+
 function OpenExercise({ href, title, detail }: { href: string; title: string; detail: string }) {
-  return <a href={href} referrerPolicy="no-referrer" onClick={event => {
-    if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    event.preventDefault();
-    navigate(href);
-  }}>
+  return <a href={href} referrerPolicy="no-referrer" onClick={followEvidenceLink}>
     <strong>{title}<span aria-hidden="true"> →</span></strong><span>{detail}</span>
   </a>;
 }
@@ -43,7 +65,8 @@ export const DataSourceState = ({ status, error }: { status: "loading" | "error"
   return (
     <main className="data-source-state">
       <div className="data-source-state-card entry-help">
-        <div className="entry-meta"><span>{t("state.apiEyebrow")}</span><LocaleSwitcher /></div>
+        <EntryHeader />
+        <div className="entry-brand">{t("state.apiEyebrow")}</div>
         <div role="status">
           <h1>{unavailable ? t("state.unavailableTitle") : t("state.loadingTitle")}</h1>
           <p>{unavailable ? t("state.unavailableDescription") : t("state.loadingDescription")}</p>
@@ -62,15 +85,6 @@ export const DataSourceState = ({ status, error }: { status: "loading" | "error"
 
 export const NotFoundState = ({ path }: { path: string }) => {
   const { t } = useI18n();
-  return (
-    <main className="data-source-state" aria-live="polite">
-      <div className="data-source-state-card error">
-        <LocaleSwitcher />
-        <span className="eyebrow">{t("state.notFoundEyebrow")}</span>
-        <h1>{t("state.notFoundTitle")}</h1>
-        <p>{t("state.notFoundDescription")}</p>
-        <code>{path}</code>
-      </div>
-    </main>
-  );
+  return <EntryNotice label={t("state.notFoundEyebrow")} title={t("state.notFoundTitle")}
+    description={t("state.notFoundDescription")} detail={path} />;
 };

@@ -20,18 +20,18 @@ RELATIONS = {
 }
 COLUMNS = (("回执", "Receipt"), ("导出原行", "Export row"), ("流水原行", "Journal rows"), ("不同字段", "Differences"))
 STYLE = """
-a{color:#075e72;text-underline-offset:.2em}
+a{color:var(--accent);text-underline-offset:.2em}
 .sources{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:.8rem;margin:.8rem 0}
-.sources>div{background:#edf5f5;padding:.9rem 1rem;border-radius:.6rem;border-top:3px solid var(--teal)}
-.sources>div+div{background:#f1f3fa;border-top-color:#47629a}
+.sources>div{background:var(--tint);padding:.9rem 1rem;border-radius:.6rem;border-top:3px solid var(--accent)}
+.sources>div+div{background:var(--lilac);border-top-color:var(--purple)}
 .sources p{margin-top:.4rem}
 .sources a{font-weight:700}
 .sources small{display:block}
-td code{font-weight:700;padding:.1rem .33rem;background:#edf5f5;border-radius:.3rem;margin-inline-start:.35rem}
-td:nth-child(3) code{background:#f1f3fa}
+td code{font-weight:700;padding:.1rem .33rem;background:var(--tint);border-radius:.3rem;margin-inline-start:.35rem}
+td:nth-child(3) code{background:var(--lilac)}
 tr td:last-child{color:var(--warn);font-size:.93rem}
 tr td:first-child{font-weight:700}
-tr.new td:first-child{border-left:3px solid #bf6713}
+tr.new td:first-child{border-left:3px solid var(--warn)}
 section>a{display:inline-block;margin-top:.75rem}
 @media (max-width:36rem){tr td:last-child{grid-column:1/-1}td code{margin:0;display:block;width:fit-content}}
 """

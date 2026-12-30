@@ -5,26 +5,56 @@ from .product_local_contracts import digest
 
 UNRECORDED = "无记录"
 
+WORDMARK = ('<div class="wordmark"><svg class="rp-mark" width="28" height="28" viewBox="0 0 24 24" aria-hidden="true" fill="#3154d9" stroke="none">'
+            '<path d="M2 2.5H14.25C18.63 2.5 22 5.36 22 9.4C22 12.66 19.91 15.1 16.7 15.96L21.6 21.5H15.65L7.74 12.24H14.08C16.12 12.24 17.46 11.13 17.46 9.43C17.46 7.8 16.14 6.7 14.08 6.7H5.56ZM2 8.45L6.52 13.74V21.5H2Z"/></svg>RunProof</div>')
+
 STYLE = """
-  :root { color-scheme: light; font: 16px/1.55 system-ui, sans-serif; color: #152631; background: #edf1f1; }
-  body { margin: 0; }
-  main { max-width: 1160px; margin: 0 auto; padding: clamp(16px, 4vw, 48px); }
-  h1 { margin: 0; font-size: clamp(1.7rem, 4vw, 2.5rem); line-height: 1.2; }
-  p { margin: .7rem 0; }
-  header { padding-bottom: 1rem; }
-  code { font-size: .9em; overflow-wrap: anywhere; }
-  .evidence { overflow-x: auto; background: white; border: 1px solid #b5c7c9; border-radius: 10px; }
-  table { table-layout: fixed; min-width: 690px; width: 100%; border-collapse: collapse; text-align: left; }
-  th, td { padding: .72rem 1rem; vertical-align: top; border-bottom: 1px solid #d6e0e0; }
-  thead { background: #143a41; color: white; }
-  thead th:first-child { width: 20%; }
-  thead th { width: 40%; }
-  tbody + tbody th[colspan] { background: #dceae8; padding: .45rem 1rem; color: #164046; }
-  th[scope=row] { background: #f3f7f7; }
-  td + td { border-left: 1px solid #d6e0e0; }
-  td div + div { margin-top: .25rem; }
-  td div:first-child { font-weight: 650; }
-  footer { color: #334e57; font-size: .9rem; }
+  :root { color-scheme:light; font:15px/1.6 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei UI","Microsoft YaHei",system-ui,sans-serif;
+    --line:#dde3ed; --accent:#3154d9; --muted:#596882; --soft:#f6f8fb; --text:#35435c;
+    --purple:#694eb5; --lilac:#f1edff; --strong:#1f3fb4; --tint:#eef2ff;
+    font-variant-numeric:tabular-nums; color:#172137; background:white; }
+  @media screen and (prefers-color-scheme:dark) {
+    :root { color-scheme:dark; --line:#33425a; --accent:#9eb5ff; --muted:#a4b3ce; --soft:#0f1726; --text:#d5def1;
+      --purple:#c1adfc; --lilac:#30294e; --strong:#b2c4ff; --tint:#233456; color:#f0f4fc; background:#161f30; }
+  }
+  .rp-mark { fill:var(--accent); }
+  * { box-sizing:border-box; }
+  body { margin:0; overflow-wrap:anywhere; }
+  main { max-width:1200px; margin:auto; padding:0 clamp(14px,4vw,44px) 40px; }
+  .wordmark { display:flex; align-items:center; gap:8px; min-height:64px; font-size:21px;
+    font-weight:720; letter-spacing:-.045em; border-bottom:1px solid var(--line); margin-bottom:2rem; }
+  h1 { margin:0; font-size:clamp(1.7rem,3vw,2.2rem); letter-spacing:-.03em; line-height:1.2; }
+  p { margin:.7rem 0; color:var(--text); }
+  header { padding-bottom:1rem; }
+  code { font:13px/1.6 "SFMono-Regular",Consolas,"Liberation Mono",monospace; }
+  .evidence { border:1px solid var(--line); border-radius:10px; }
+  :focus-visible { outline:3px solid var(--accent); outline-offset:3px; }
+  table { table-layout:fixed; width:100%; border-collapse:collapse; text-align:left; }
+  th, td { padding:.85rem 1.15rem; vertical-align:top; border-bottom:1px solid var(--line); }
+  thead { background:var(--soft); color:var(--muted); font-size:14px; }
+  thead th { position:sticky; top:0; z-index:1; background:var(--soft); }
+  thead th:first-child { width:20%; }
+  thead th { width:40%; }
+  thead th:nth-child(2) { color:var(--purple); background:var(--lilac); }
+  thead th:nth-child(3) { color:var(--strong); background:var(--tint); }
+  tbody + tbody th[colspan] { background:var(--soft); padding:.62rem 1rem; color:var(--text); }
+  th[scope=row] { font-size:14px; color:var(--text); }
+  td + td { border-left:1px solid var(--line); }
+  td div + div { margin-top:.25rem; }
+  td div:first-child { font-weight:650; }
+  footer { color:var(--muted); font-size:14px; }
+  @media (max-width:690px) {
+    header { padding-bottom:.4rem; }
+    th, td { padding:.7rem .55rem; font-size:13px; }
+    th[scope=row], thead th:first-child { background:var(--soft); }
+    thead th:first-child { width:24%; }
+    thead th { width:38%; }
+  }
+  @media (max-width:420px) {
+    th, td { padding:.55rem .36rem; }
+    thead th, th[scope=row] { font-size:12px; }
+    code { font-size:12px; }
+  }
 """
 
 
@@ -145,13 +175,14 @@ def render_report(run_id, case, evidence):
 <body>
 <main>
 <header>
+  {WORDMARK}
   <h1>同一场景的策略对照</h1>
   <p>场景 <code>{escape(case)}</code> · Run <code>{escape(run_id)}</code></p>
   <p><code>CONTENT_CHECKED_LOCAL</code> · 外部签发者 <code>NOT_ESTABLISHED</code> · 发行资格未评定</p>
 </header>
 <div class="evidence" tabindex="0" role="region" aria-label="双策略对照">
 <table>
-<thead><tr><th scope="col">证据</th><th scope="col">REFERENCE</th><th scope="col">SEQUENCE_CONTROL</th></tr></thead>
+<thead><tr><th scope="col">证据</th><th scope="col">REFERENCE</th><th scope="col">SEQUENCE_<wbr>CONTROL</th></tr></thead>
 {summary}
 {step}
 {effects}

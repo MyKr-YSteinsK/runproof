@@ -27,7 +27,7 @@ describe("Recorded EffectWitness evidence view", () => {
   it("renders a bilingual recorded path with no experiment start action", () => {
     const html = renderToStaticMarkup(<I18nProvider><RecordedPage path="/effectwitness/recorded" search="" /></I18nProvider>);
     expect(html).toContain("RECORDED");
-    expect(html).toContain("/effectwitness");
+    expect(html).toContain('href="/effectwitness"');
     expect(html).not.toContain("startLive(");
     expect(html).not.toContain("Start one paid PGE session");
   });
@@ -35,5 +35,22 @@ describe("Recorded EffectWitness evidence view", () => {
   it("offers a workbench return that preserves the recorded event", () => {
     const html = renderToStaticMarkup(<I18nProvider><RecordedPage path="/effectwitness/recorded" search="?from=workbench&domain=order&event=pge-event-14" /></I18nProvider>);
     expect(html).toContain("/effectwitness/workbench?domain=order&amp;event=pge-event-14");
+  });
+
+  it("returns directly opened recordings to an available workbench in either review package", () => {
+    for (const flag of ["VITE_RPF_RECORDED_DELIVERY", "VITE_RPF_COMPLETE_DELIVERY"]) {
+      vi.stubEnv(flag, "1");
+      try {
+        const view = (search: string) => renderToStaticMarkup(
+          <I18nProvider><RecordedPage path="/effectwitness/recorded" search={search} /></I18nProvider>
+        );
+        const order = view("?event=pge-event-14");
+        expect(order).not.toContain('href="/effectwitness"');
+        expect(order).toContain('href="/effectwitness/workbench?domain=order&amp;event=pge-event-14"');
+        const ops = view("?domain=ops&event=pge-event-14");
+        expect(ops).toContain('href="/effectwitness/workbench?domain=ops"');
+        expect(ops).not.toContain('href="/effectwitness/workbench?domain=ops&amp;event=');
+      } finally { vi.unstubAllEnvs(); }
+    }
   });
 });

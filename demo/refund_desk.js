@@ -47,6 +47,7 @@ function inventory() {
   text("timeout", t("工具超时", "Timed out"));
   text("target", t("退款单尾号 ", "Reference …") + saved.target);
   text("inventory", t("已核对的原件", "Matched originals"));
+  el("total").dataset.files = 2 - doc.missing.length;
   text("total", (2 - doc.missing.length) + " / 2");
   const list = clear("files");
   for (const slot of ["ticket", "events"]) {
@@ -136,6 +137,7 @@ function ask(stage) {
     t("这是最后一次补问。没有匹配的原件，调查就停在这里。", " Last request. Without a match, the investigation stops here.") :
     t("查账前要对齐工单和事件文件。金额相同，可能属于不同订单。", " Match the ticket and events before checking the ledger. Several orders have the same amount.")));
   text("holder", t("你来当" + role + "，交哪一份？", role + " · Which file will you send?"));
+  el("askCount").dataset.attempt = index;
   text("askCount", t("询问次数 ", "Ask ") + index + " / 2");
   const list = clear("choices");
   text("declined", t("拒绝提供", "Decline"));
@@ -149,7 +151,7 @@ function ask(stage) {
     button.onclick = () => send({op:"deliver", item:item.turn});
   }
   text("tip", index === 2 ?
-    t("核对左侧请求号的末六位。只交对应原件，不确定时可以拒绝提供。",
+    t("核对退款单尾号的末六位。只交对应原件，不确定时可以拒绝提供。",
       "Match the last six characters of the request ID. If unsure, decline.") :
     t("可选另一笔试试错件如何被拦截。只交所选请求的" + kind + "，不会操作退款。",
       "Try another request to see how mismatched files are handled. This sends only its " + kind + ", never a refund."));
@@ -486,6 +488,8 @@ function render(reset = false) {
   el("lang").lang = english ? "zh-Hans" : "en";
   text("lang", t("English","中文"));
   text("mode", t("本机调查台", "Local desk"));
+  el("appearance").title = t("深色模式","Dark mode");
+  el("appearance").setAttribute("aria-label", el("appearance").title);
   showNotice(notice);
   el("lost").hidden = !unconfirmed;
   if (unconfirmed) {
@@ -523,7 +527,6 @@ function render(reset = false) {
     doc.intake ? t("重新核对原话", "Recheck note") : t("同一笔重查", "Recheck case"));
   text("switch", bound ? t("另开不带顾客联的调查", "Start without a customer copy") :
     doc.intake ? t("另按序号开一轮", "Start separately by number") : t("换一笔或换材料", "Change case or files"));
-  el("switch").classList.toggle("primary", !!doc.route);
   text("stop", t("结束", "End"));
   text("title", t("换一种开局", "Change the opening"));
   text("selectTurn", t("选择一笔 25 元退款", "Select a ¥25 refund"));
@@ -563,7 +566,7 @@ function render(reset = false) {
 
 function toggle() {
   document.querySelectorAll("button,select").forEach(item => {
-    const control = !["lang","download","readback"].includes(item.id);
+    const control = !["lang","appearance","download","readback"].includes(item.id);
     const full = saved?.round >= saved?.limit && ["fromNote","askForRegister","repeat","switch","begin"].includes(item.id);
     item.disabled = pending || (unconfirmed && !["lang","readback"].includes(item.id)) || (control && (stopped || full));
   });
@@ -811,6 +814,11 @@ async function send(command) {
 
 const retest = createRetest({t, el, add, clear, send, labels, request, money, hexDigest, verifyBytes,
   downloadFile, copyable, deskCommand, handoffPanel});
+el("appearance").onclick = () => {
+  const dark = document.documentElement.toggleAttribute("data-dark");
+  el("labMount").toggleAttribute("data-dark",dark);
+  el("appearance").setAttribute("aria-pressed",String(dark));
+};
 el("lang").onclick = () => {
   english = !english;
   if (saved || unconfirmed) { render(); toggle(); }

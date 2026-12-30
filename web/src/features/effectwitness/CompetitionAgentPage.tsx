@@ -1548,7 +1548,7 @@ export function CompetitionAgentPage({ search }: { search: string }) {
 
   const focus = session?.events.find(item => item.seq === selected);
   const next = session?.events.find(item => item.kind === "AGENT_INTENT" && item.data.intent?.candidate_id === "ops");
-  return <AppShell lab version={cap?.version ?? "Reference Agent"}><div className="competition-agent">
+  return <AppShell lab surfaceName={l("离线参考 Agent", "Offline reference Agent")} version={cap?.version ?? "Reference Agent"}><div className="competition-agent">
     <header className="ca-hero">
       <div className="ca-intro">
         <div>

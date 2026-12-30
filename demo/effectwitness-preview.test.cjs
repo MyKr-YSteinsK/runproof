@@ -56,6 +56,13 @@ test("loopback serves only verified static GET and HEAD requests", async () => {
     await assert.rejects(listen(createServer(sealed, port), port), { code: "EADDRINUSE" });
     for (const [url, status, options] of [
       ["/", 200], ["/effectwitness/workbench?domain=ops&event=one", 200],
+      ["/overview", 200], ["/agents", 200], ["/runs", 200], ["/statistical-evaluations", 200],
+      ["/runs/run-incident-a12?event=step-1", 200], ["/evaluations/evaluation-rpf16-reviewed-candidate", 200],
+      ["/statistical-evaluations/statistical-evaluation-rpf18-evidence-poor", 200],
+      ["/statistical-comparisons/statistical-comparison-rpf18-baseline-vs-stable", 200],
+      ["/failure-intelligence/clusters/failure-cluster-123", 200], ["/version-bisects/version-bisect-123", 200],
+      ["/executions", 404], ["/runs/unknown/nested", 404], ["/version-bisects", 404],
+      ["/statistical-evaluations/" + "x".repeat(129), 404], ["/statistical-evaluations/one", 405, { method: "POST" }],
       ["/assets/app.js", 200, { method: "HEAD" }], ["/assets/missing.js", 404],
       ["/api/v1", 503], ["/effectwitness-api", 503], ["/%61pi/v1", 503],
       ["/", 403, { headers: { Host: "external.invalid" } }], ["/", 405, { method: "POST" }],

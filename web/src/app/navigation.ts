@@ -1,3 +1,5 @@
+import type { MouseEvent } from "react";
+
 export type LocationState = {
   pathname: string;
   search: string;
@@ -53,3 +55,19 @@ export const navigate = (to: string): void => {
   window.history.pushState({}, "", to);
   window.dispatchEvent(new PopStateEvent("popstate"));
 };
+
+// The same href must work for a normal click, a copied link and a separate tab.
+export function followEvidenceLink(event: MouseEvent<HTMLAnchorElement>) {
+  if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  const link = event.currentTarget;
+  if (link.target || link.hasAttribute("download") || link.origin !== window.location.origin) return;
+  event.preventDefault();
+  navigate(link.pathname + link.search + link.hash);
+}
+
+// Use a stable ref so language changes and unrelated renders do not move the reader.
+export function focusEvidenceTarget(node: HTMLElement | null) {
+  if (!node) return;
+  node.focus({ preventScroll: true });
+  node.scrollIntoView({ block: node.offsetHeight > window.innerHeight * 0.8 ? "start" : "center", behavior: "instant" });
+}

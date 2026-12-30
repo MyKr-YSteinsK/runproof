@@ -40,7 +40,7 @@ export function CrossDomainPage({path,search}:{path:string;search:string}){
  }
  const selected=s?.events.find(e=>e.event_id===new URLSearchParams(search).get('event'));
  const status=(x:string)=>x+' · '+(c.states[x as keyof typeof c.states]||x);
- return <AppShell lab><section className="ew-lab ew-cross"><header className="ew-heading"><span className="ew-source">{isReviewed?'REVIEWED · RPF-59':sid?'LIVE · RPF-60':'LOCAL GATEWAY'}</span><h1>{c.title}</h1><p>{c.subtitle}</p><nav className="ew-cross-links"><a href={BASE}>{c.back}</a><a href={BASE+'/reviewed'}>{c.reviewed}</a><a href="/effectwitness">{locale==='zh-CN'?'订单 / 运维 Lab':'Order / ops Lab'}</a><a href="/effectwitness/recorded">RPF-46 RECORDED</a><a href="/effectwitness/explorations">{locale==='zh-CN'?'订单 PGE':'Order PGE'}</a></nav></header>
+ return <AppShell lab crossDomain surfaceName={locale === "zh-CN" ? "跨域实验" : "Cross-domain lab"}><section className="ew-lab ew-cross"><header className="ew-heading"><span className="ew-source">{isReviewed?'REVIEWED · RPF-59':sid?'LIVE · RPF-60':'LOCAL GATEWAY'}</span><h1>{c.title}</h1><p>{c.subtitle}</p><nav className="ew-cross-links"><a href={BASE}>{c.back}</a><a href={BASE+'/reviewed'}>{c.reviewed}</a><a href="/effectwitness">{locale==='zh-CN'?'订单 / 运维 Lab':'Order / ops Lab'}</a><a href="/effectwitness/recorded">RPF-46 RECORDED</a><a href="/effectwitness/explorations">{locale==='zh-CN'?'订单 PGE':'Order PGE'}</a></nav></header>
  {(!valid||error)&&<div className="ew-error" role="alert"><strong>{valid?error:'INVALID_LAB_ROUTE'}</strong>
   <p>{error === "INVALID_CROSS_CAPABILITIES"
     ? locale === "zh-CN"

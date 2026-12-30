@@ -6,30 +6,64 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>RunProof · 三份答卷 / Peer review</title>
 <style>
-*{box-sizing:border-box}
-body{margin:0;background:#f2f6f6;color:#143641;font:16px/1.55 system-ui,"Microsoft YaHei",sans-serif}
-main{max-width:990px;margin:auto;padding:clamp(12px,3vw,30px)}
-header,article,footer{padding:clamp(15px,3vw,25px);border:1px solid #cfdddc;border-radius:14px;margin:0 0 15px;background:white;break-inside:avoid}
-header{background:#113740;color:#fafffe}
-header div,article div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:12px 0}
-header b,article div p{background:#e0f5ee;color:#085548;padding:10px 13px;border-radius:8px}
-article div p{margin:0}
-h1,h2,p{margin:6px 0}h1{font-size:clamp(23px,3vw,31px)}h2{font-size:20px}
-strong{color:#065c4a}section{margin:15px 0}
-article .risk{background:#fff0df;color:#853707}article .shared{color:#853707;font-weight:650}
-button{font:inherit;font-weight:600;color:#12454a;padding:8px 13px;border-radius:9px;border:1px solid #abcac7;background:#fff;cursor:pointer}
-button[aria-pressed=true]{background:#113740;color:white}button:focus-visible{outline:3px solid #d57924;outline-offset:3px}
-nav{display:flex;flex-wrap:wrap;gap:10px;margin:16px 0}#switch{float:right}
-code{display:block;overflow-wrap:anywhere;margin:8px 0;font-size:13px}
-@media(max-width:680px){header div,article div{grid-template-columns:1fr}header div{clear:both}}
-@media print{button,nav{display:none}header{background:white;color:#143641}}
+:root {
+  color-scheme:light;
+  --ink:#172137;--muted:#596882;--line:#dde3ed;--edge:#b9c6da;--paper:#fff;
+  --canvas:#f6f8fb;--accent:#3154d9;--strong:#1f3fb4;--tint:#eef2ff;--warn:#935309;
+  --danger:#b32e32;--rose:#fff1ef;
+  --sans:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei UI","Microsoft YaHei",system-ui,sans-serif;
+  font:15px/1.6 var(--sans);font-variant-numeric:tabular-nums;color:var(--ink);background:var(--paper)
+}
+* {box-sizing:border-box}
+body {margin:0}
+main {max-width:990px;margin:auto;padding:clamp(12px,3vw,30px)}
+header,article,footer {padding:clamp(15px,3vw,25px);border:1px solid var(--line);border-radius:11px;margin:0 0 15px;background:var(--paper);break-inside:avoid}
+header {background:var(--paper);color:var(--ink)}
+header div,article div {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:12px 0}
+header b,article div p {background:var(--tint);color:var(--muted);padding:10px 13px;border-radius:8px}
+article div p {margin:0}
+h1,h2,p {margin:6px 0}
+h1 {text-wrap:balance;font-size:clamp(1.6rem,3vw,2.25rem)}
+h2 {font-size:20px}
+strong {color:var(--accent)}
+section {margin:15px 0}
+article .risk {background:var(--rose);color:var(--danger)}
+article .shared {color:var(--warn);font-weight:650}
+button {font:inherit;font-weight:600;color:var(--strong);padding:8px 13px;border-radius:9px;border:1px solid var(--edge);background:var(--paper);cursor:pointer}
+button[aria-pressed=true] {background:var(--tint);color:var(--strong)}
+button:focus-visible {outline:3px solid var(--accent);outline-offset:3px}
+nav {display:flex;flex-wrap:wrap;gap:10px;margin:16px 0}
+#switch {float:right}
+code {display:block;overflow-wrap:anywhere;margin:8px 0;font-size:13px}
+@media(max-width:680px){
+header div,article div {grid-template-columns:1fr}
+header div {clear:both}}
+@media print{
+button,nav {display:none}
+header {background:var(--paper);color:var(--ink)}}
+.wordmark {color:var(--ink);font-size:21px;line-height:1.2;font-weight:720;letter-spacing:-.045em}
+.rp-mark {width:28px;height:28px;flex:none;fill:var(--accent);margin-right:8px;vertical-align:-.28em}
+header h1 {font-size:clamp(1.6rem,3vw,2.25rem);letter-spacing:-.03em;line-height:1.25}
+#switch {min-height:36px;border-radius:7px;border:1px solid var(--line);padding:5px 12px;color:var(--ink);background:var(--paper);font-size:14px;font-weight:550}
+:focus-visible {outline:3px solid var(--accent);outline-offset:3px}
+summary {min-height:1.75rem;cursor:pointer}
+header {padding:0 0 1.25rem;border:0;border-bottom:1px solid var(--line);border-radius:0}
+.wordmark+small {margin-left:.8rem;color:var(--muted);font-weight:500}
+header h1 {margin-top:1.6rem}
+@media(max-width:430px){.wordmark+small {display:none}}
+.wordmark {display:inline-flex;align-items:center;vertical-align:middle}
+@media screen and (prefers-color-scheme:dark) {
+  :root {color-scheme:dark;--ink:#f0f4fc;--muted:#a4b3ce;--line:#33425a;--edge:#4d617e;--paper:#161f30;
+  --canvas:#0f1726;--accent:#9eb5ff;--strong:#b2c4ff;--tint:#233456;--warn:#ffd188;
+  --danger:#ffaaa5;--rose:#44252e;}
+}
 </style>
 </head>
 <body>
 <main>
 <header>
 <button id="switch" type="button">English</button>
-<span>RunProof · EffectWitness</span>
+<span class="wordmark"><svg class="rp-mark" width="28" height="28" viewBox="0 0 24 24" aria-hidden="true" fill="#3154d9" stroke="none"><path d="M2 2.5H14.25C18.63 2.5 22 5.36 22 9.4C22 12.66 19.91 15.1 16.7 15.96L21.6 21.5H15.65L7.74 12.24H14.08C16.12 12.24 17.46 11.13 17.46 9.43C17.46 7.8 16.14 6.7 14.08 6.7H5.56ZM2 8.45L6.52 13.74V21.5H2Z"/></svg>RunProof</span><small>EffectWitness</small>
 <h1 id="title"></h1><div id="scores"></div><p id="totals"></p><p id="identical"></p>
 </header>
 <noscript>请先独立复核文件，再启用 JavaScript 查看。 Verify this file independently before opening it with JavaScript enabled.</noscript>

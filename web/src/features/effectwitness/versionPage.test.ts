@@ -4,8 +4,8 @@ import { versionSample } from "./decisionVersions";
 import { evidenceSha256, maxEvidenceBytes } from "./productLocalApi";
 import { maxReviewBytes, maxVersionBytes, openDecisionPage, openReview, prepareReview } from "./decisionVerdict";
 
-const pair = "3a62734047515e8af772a1eb56dad254678ceb73f4ac40f1810c6a38905eb4c0";
-const trial = "8a08333a60df021f2216b57848f120b44ca3d3759b293df94e3e3e7c39836674";
+const pair = "f5df1e1c834663f8e0fd1900d48622ef80ae648f375ec3f92dee6d308822fe46";
+const trial = "3f20a69e2dc17670b987198f6ca9a3147ede0a86e3aabf0bcdb6ef1c0dc57415";
 const marker = "<!--runproof-version-advice-v1:";
 const sha = async (file: Blob) => evidenceSha256(await file.arrayBuffer());
 

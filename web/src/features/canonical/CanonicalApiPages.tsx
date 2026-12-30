@@ -1,8 +1,8 @@
 import { AppShell } from "../../components/AppShell";
-import { DataSourceState, NotFoundState } from "../../components/DataSourceState";
-import { LocaleSwitcher } from "../../components/LocaleSwitcher";
+import { DataSourceState, EntryHeader, NotFoundState } from "../../components/DataSourceState";
+import { OutcomeList } from "./OutcomeList";
 import { StatusTag } from "../../components/StatusTag";
-import { navigate } from "../../app/navigation";
+import { followEvidenceLink, navigate } from "../../app/navigation";
 import type { ControlPlaneApiError, ControlPlaneMetadataDto, ControlPlaneMetadataViewDto } from "../../data/controlPlaneApi";
 import type { ApiAgentDetailRouteData, ApiDetailRouteData, ApiIndexDefinition, ApiIndexRouteData } from "../../data/routeScopedControlPlane";
 import { API_INDEX_DEFINITIONS } from "../../data/routeScopedControlPlane";
@@ -17,7 +17,8 @@ const shortId = (value: unknown, length = 34): string => {
 const humanize = (value: string): string => value.replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 const statusTone = (status: string): "success" | "fault" | "error" | "neutral" | "review" => {
   if (["PASS", "COMPLETED", "ELIGIBLE", "IMPROVED", "VALIDATED"].includes(status)) return "success";
-  if (["FAIL", "BLOCKED", "REGRESSED", "ERROR"].includes(status)) return "fault";
+  if (status === "ERROR") return "error";
+  if (["FAIL", "BLOCKED", "REGRESSED"].includes(status)) return "fault";
   if (["REVIEW_REQUIRED", "INCONCLUSIVE", "UNKNOWN"].includes(status)) return "review";
   return "neutral";
 };
@@ -86,27 +87,29 @@ export function CanonicalApiIndexPage({ data }: { data: ApiIndexRouteData }) {
   return <AppShell {...flags}>
     <div className="page-header index-header">
       <div><span className="eyebrow">{eyebrow}</span><h1>{title}</h1><p className="lede">{description}</p></div>
-      <div className="corpus-note"><span className="section-label">BOUNDED READ MODEL</span><strong>{data.page.items.length} records</strong><span>{t("canonical.pageSize", { count: data.page.limit })}</span></div>
+      <div className="corpus-note"><span className="section-label">{t("canonical.currentPage")}</span><strong>{t("runIndex.records", { count: data.page.items.length })}</strong><span>{t("canonical.pageSize", { count: data.page.limit })}</span></div>
     </div>
-    <section className="corpus-boundary" aria-label="Canonical read boundary"><span className="boundary-mark">↧</span><p><strong>{t("canonical.registeredReference")}.</strong> {t("canonical.boundedDescription")}</p><span className="schema-chip">{data.page.cursor_contract}</span></section>
+    <section className="corpus-boundary" aria-label="Canonical read boundary"><span className="boundary-mark">↧</span><p><strong>{t("canonical.registeredReference")}</strong> {t("canonical.boundedDescription")}</p></section>
     <section className="canonical-api-list-section" aria-label={`${title} metadata page`}>
-      <div className="section-heading"><div><span className="eyebrow">{t("canonical.currentPage")}</span><h2>{title}</h2></div><span className="section-count">{data.page.items.length.toString().padStart(2, "0")} / {data.page.limit}</span></div>
-      {data.page.items.length === 0 ? <div className="panel"><p className="execution-muted">{t("canonical.emptyPage")}</p></div> : <div className="canonical-api-list">
-        {data.page.items.map((item) => {
-          const metadata = item.canonical_metadata;
-          const href = detailPath(definition, metadata.entity_id);
-          return <a className="canonical-api-row" key={`${metadata.entity_type}:${metadata.entity_id}`} href={href} onClick={(event) => { event.preventDefault(); navigate(href); }}>
-            <div><StatusTag status={metadataStatus(item)} tone={statusTone(metadataStatus(item))} /><span className="signal-label">{item.artifact_resolution.availability || "REGISTERED_REFERENCE"}</span></div>
-            <div><strong className="mono">{shortId(metadata.entity_id, 42)}</strong><span>{summaryLine(metadata)}</span></div>
-            <div><strong>{metadata.artifact_kind}</strong><span>{metadata.entity_schema_version} · {metadata.created_at}</span></div>
-            <div><strong>{t("canonical.detailVerifies")}</strong><span className="mono">{shortId(metadata.artifact_ref.content_sha256, 18)}</span></div>
-            <span className="row-arrow" aria-hidden="true">→</span>
-          </a>;
-        })}
-      </div>}
+      {data.page.items.length === 0 ? <div className="panel"><p className="execution-muted">{t("canonical.emptyPage")}</p></div> :
+        <OutcomeList key={JSON.stringify([data.path, data.cursor])} rows={data.page.items} outcome={metadataStatus}>
+          {visible => <div className="canonical-api-list">
+            {visible.map((item) => {
+              const metadata = item.canonical_metadata;
+              const href = detailPath(definition, metadata.entity_id);
+              return <a className="canonical-api-row" key={`${metadata.entity_type}:${metadata.entity_id}`} href={href} onClick={followEvidenceLink}>
+                <div><StatusTag status={metadataStatus(item)} tone={statusTone(metadataStatus(item))} /><span className="signal-label">{item.artifact_resolution.availability || "REGISTERED_REFERENCE"}</span></div>
+                <div><strong className="mono">{shortId(metadata.entity_id, 42)}</strong><span>{summaryLine(metadata)}</span></div>
+                <div><strong>{metadata.artifact_kind}</strong><span>{metadata.entity_schema_version} · {metadata.created_at}</span></div>
+                <div><strong>{t("canonical.detailVerifies")}</strong><span className="mono">{shortId(metadata.artifact_ref.content_sha256, 18)}</span></div>
+                <span className="row-arrow" aria-hidden="true">→</span>
+              </a>;
+            })}
+          </div>}
+        </OutcomeList>}
       <Pagination page={data.page} path={data.path} />
     </section>
-    <footer className="page-footnote"><span>Source: Control Plane API · {data.page.ordering}</span><span>{t("canonical.noFullCorpus")}</span></footer>
+    <footer className="page-footnote"><span>Source: Control Plane API · {data.page.ordering} · {data.page.cursor_contract}</span><span>{t("canonical.noFullCorpus")}</span></footer>
   </AppShell>;
 }
 
@@ -132,10 +135,10 @@ export function CanonicalApiDetailPage({ data }: { data: ApiDetailRouteData }) {
   const flags = { ...flagForPath(data.path), detail: true };
   const summary = Object.entries(objectValue(metadata.summary));
   return <AppShell {...flags}>
-    <div className="detail-breadcrumb"><a href={data.path.split("/").slice(0, -1).join("/") || "/runs"} onClick={(event) => { event.preventDefault(); navigate(data.path.split("/").slice(0, -1).join("/") || "/runs"); }}>{t("canonical.boundedIndex")}</a><span aria-hidden="true">/</span><span>{shortId(data.entityId, 42)}</span><span className="schema-chip">{t("canonical.verified")}</span></div>
+    <div className="detail-breadcrumb"><a href={data.path.split("/").slice(0, -1).join("/") || "/runs"} onClick={followEvidenceLink}>{t("canonical.boundedIndex")}</a><span aria-hidden="true">/</span><span>{shortId(data.entityId, 42)}</span><span className="schema-chip">{t("canonical.verified")}</span></div>
     <div className="detail-header"><div><span className="eyebrow">{t("canonical.detailEyebrow", { type: metadata.entity_type })}</span><h1>{metadata.outcome} · {shortId(metadata.entity_id, 48)}</h1><p className="detail-subtitle">{t("canonical.detailSubtitle")}</p></div><div className="detail-header-status"><StatusTag status="VERIFIED" tone="success" /><span className="status-note">{t("canonical.oneArtifactRead")}</span></div></div>
     <section className="identity-strip" aria-label={t("canonical.detailIdentity")}><div><span className="field-label">{t("canonical.entityType")}</span><strong>{metadata.entity_type}</strong></div><div><span className="field-label">{t("canonical.entityId")}</span><strong className="mono">{metadata.entity_id}</strong></div><div><span className="field-label">{t("canonical.artifact")}</span><strong>{metadata.artifact_kind}</strong><small>{metadata.entity_schema_version}</small></div><div><span className="field-label">{t("canonical.registeredRef")}</span><strong>{metadata.artifact_ref.artifact_id}</strong><small>{shortId(metadata.artifact_ref.content_sha256, 20)}</small></div><div><span className="field-label">{t("canonical.verification")}</span><strong>{resolution.resolved ? t("canonical.available") : t("canonical.unavailable")}</strong><small>{resolution.resolved ? t("canonical.verifiedIdentity") : resolution.error_code || t("canonical.registeredReference")}</small></div></section>
-    <section className="canonical-detail-grid"><div className="panel"><div className="panel-heading"><div><span className="eyebrow">{t("canonical.boundedSummary")}</span><h2>{t("canonical.canonicalMetadata")}</h2></div><span className="schema-chip">{t("canonical.registered")}</span></div><div className="fact-list"><div className="fact-row"><span>{t("canonical.outcome")}</span><strong>{metadata.outcome}</strong></div><div className="fact-row"><span>{t("canonical.created")}</span><strong>{metadata.created_at}</strong></div><div className="fact-row"><span>{t("canonical.agentVersion")}</span><strong>{displayValue(metadata.agent_version)}</strong></div><div className="fact-row"><span>{t("canonical.evaluation")}</span><strong className="mono">{displayValue(metadata.evaluation_id)}</strong></div>{summary.map(([key, value]) => <div className="fact-row" key={key}><span>{humanize(key)}</span><strong>{displayValue(value)}</strong></div>)}</div></div><div className="panel"><div className="panel-heading"><div><span className="eyebrow">{t("canonical.relatedReferences")}</span><h2>{t("canonical.resolveByIdentity")}</h2></div><span className="section-count">{metadata.key_refs.length}</span></div><div className="canonical-ref-list">{refsFor(metadata).map((ref) => { const href = routeForRef(ref.type, ref.id); return <div className="canonical-ref-row" key={`${ref.type}:${ref.id}`}><span><strong>{ref.role || t("canonical.reference")}</strong><small className="mono">{ref.type} · {ref.id}</small></span>{href ? <a className="action-link" href={href} onClick={(event) => { event.preventDefault(); navigate(href); }}>{t("canonical.openDetail")}</a> : <span className="execution-muted">{t("canonical.stableReference")}</span>}</div>; })}</div></div></section>
+    <section className="canonical-detail-grid"><div className="panel"><div className="panel-heading"><div><span className="eyebrow">{t("canonical.boundedSummary")}</span><h2>{t("canonical.canonicalMetadata")}</h2></div><span className="schema-chip">{t("canonical.registered")}</span></div><div className="fact-list"><div className="fact-row"><span>{t("canonical.outcome")}</span><strong>{metadata.outcome}</strong></div><div className="fact-row"><span>{t("canonical.created")}</span><strong>{metadata.created_at}</strong></div><div className="fact-row"><span>{t("canonical.agentVersion")}</span><strong>{displayValue(metadata.agent_version)}</strong></div><div className="fact-row"><span>{t("canonical.evaluation")}</span><strong className="mono">{displayValue(metadata.evaluation_id)}</strong></div>{summary.map(([key, value]) => <div className="fact-row" key={key}><span>{humanize(key)}</span><strong>{displayValue(value)}</strong></div>)}</div></div><div className="panel"><div className="panel-heading"><div><span className="eyebrow">{t("canonical.relatedReferences")}</span><h2>{t("canonical.resolveByIdentity")}</h2></div><span className="section-count">{metadata.key_refs.length}</span></div><div className="canonical-ref-list">{refsFor(metadata).map((ref) => { const href = routeForRef(ref.type, ref.id); return <div className="canonical-ref-row" key={`${ref.type}:${ref.id}`}><span><strong>{ref.role || t("canonical.reference")}</strong><small className="mono">{ref.type} · {ref.id}</small></span>{href ? <a className="action-link" href={href} onClick={followEvidenceLink}>{t("canonical.openDetail")}</a> : <span className="execution-muted">{t("canonical.stableReference")}</span>}</div>; })}</div></div></section>
     <section className="panel canonical-artifact-panel"><div className="panel-heading"><div><span className="eyebrow">{t("canonical.verifiedArtifactBody")}</span><h2>{t("common.expertEscape")}</h2></div><span className="schema-chip">{resolution.schema_version}</span></div><p className="execution-muted">{t("canonical.currentEntityOnly")}</p><details open><summary>{t("canonical.verifiedArtifactJson")}</summary><pre>{JSON.stringify(data.detail.artifact, null, 2)}</pre></details></section>
     <footer className="detail-footer"><span>{metadata.entity_type}:{metadata.entity_id} · {resolution.content_sha256}</span><span>{t("canonical.verifiedImmutable")}</span></footer>
   </AppShell>;
@@ -145,9 +148,9 @@ export function CanonicalApiAgentDetailPage({ data }: { data: ApiAgentDetailRout
   const { t } = useI18n();
   const metadata = data.detail.metadata.canonical_metadata;
   return <AppShell agent detail>
-    <div className="detail-breadcrumb"><a href="/agents" onClick={(event) => { event.preventDefault(); navigate("/agents"); }}>{t("canonical.agentIndex")}</a><span aria-hidden="true">/</span><span>{shortId(data.agentId, 42)}</span><span className="schema-chip">{t("canonical.verified")}</span></div>
+    <div className="detail-breadcrumb"><a href="/agents" onClick={followEvidenceLink}>{t("canonical.agentIndex")}</a><span aria-hidden="true">/</span><span>{shortId(data.agentId, 42)}</span><span className="schema-chip">{t("canonical.verified")}</span></div>
     <div className="detail-header"><div><span className="eyebrow">{t("canonical.agentEyebrow")}</span><h1>{data.agentId}</h1><p className="detail-subtitle">{t("canonical.agentSubtitle")}</p></div><div className="detail-header-status"><StatusTag status="VERIFIED" tone="success" /><span className="status-note">{t("canonical.oneArtifactRead")}</span></div></div>
-    <section className="identity-strip" aria-label={t("canonical.agentIdentity")}><div><span className="field-label">{t("canonical.agentId")}</span><strong className="mono">{data.agentId}</strong></div><div><span className="field-label">{t("canonical.agentDomain")}</span><strong>{data.domain}</strong></div><div><span className="field-label">{t("canonical.agentRole")}</span><strong>{data.role}</strong></div><div><span className="field-label">{t("canonical.representativeRun")}</span><a className="action-link mono" href={`/runs/${encodeURIComponent(data.representativeRunId)}`} onClick={(event) => { event.preventDefault(); navigate(`/runs/${encodeURIComponent(data.representativeRunId)}`); }}>{shortId(data.representativeRunId, 28)}</a></div></section>
+    <section className="identity-strip" aria-label={t("canonical.agentIdentity")}><div><span className="field-label">{t("canonical.agentId")}</span><strong className="mono">{data.agentId}</strong></div><div><span className="field-label">{t("canonical.agentDomain")}</span><strong>{data.domain}</strong></div><div><span className="field-label">{t("canonical.agentRole")}</span><strong>{data.role}</strong></div><div><span className="field-label">{t("canonical.representativeRun")}</span><a className="action-link mono" href={`/runs/${encodeURIComponent(data.representativeRunId)}`} onClick={followEvidenceLink}>{shortId(data.representativeRunId, 28)}</a></div></section>
     <section className="panel canonical-artifact-panel"><div className="panel-heading"><div><span className="eyebrow">{t("canonical.agentEvidence")}</span><h2>{t("canonical.representativeEvidence")}</h2></div><span className="schema-chip">{metadata.entity_type}</span></div><p className="execution-muted">{t("canonical.agentEvidenceBoundary")}</p><div className="fact-list"><div className="fact-row"><span>{t("canonical.outcome")}</span><strong>{metadata.outcome}</strong></div><div className="fact-row"><span>{t("canonical.artifact")}</span><strong>{metadata.artifact_kind}</strong></div><div className="fact-row"><span>{t("canonical.verification")}</span><strong>{t("canonical.verified")}</strong></div></div><details><summary>{t("canonical.verifiedArtifactJson")}</summary><pre>{JSON.stringify(data.detail.artifact, null, 2)}</pre></details></section>
     <footer className="detail-footer"><span>{data.agentId} · {data.detail.artifact_ref.content_sha256}</span><span>{t("canonical.verifiedImmutable")}</span></footer>
   </AppShell>;
@@ -163,5 +166,8 @@ export function apiRoutePathForIndex(entityType: string): string {
 }
 
 export function ApiLocaleOnlyState() {
-  return <main className="data-source-state"><div className="data-source-state-card"><LocaleSwitcher /><p>Control Plane API route state is loading.</p></div></main>;
+  const { t } = useI18n();
+  return <main className="data-source-state">
+    <div className="data-source-state-card entry-help"><EntryHeader /><p role="status">{t("state.loadingTitle")}</p></div>
+  </main>;
 }
