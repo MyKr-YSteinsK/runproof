@@ -261,7 +261,15 @@ class Board:
         if op == "retest":
             self.check()
             try:
-                result = retest.browser(self.doc, data)
+                if "lab" in data:
+                    from demo import refund_desk_lab
+                    accept(set(data) == {"op", "expect", "lab"} and data["lab"] is True and self.doc["route"])
+                    verified = desk.verify(self.case, self.doc)
+                    request = self.case.row(verified["route"]["turn"])["request"]
+                    packet = handoff.compose(self.pair, verified, self.check)
+                    result = refund_desk_lab.preview(verified, request, digest(packet))
+                else:
+                    result = retest.browser(self.doc, data)
             except ValueError as exc:
                 raise server.Rejected("RETEST_INPUT") from exc
             self.check()

@@ -12,7 +12,7 @@ from uuid import uuid4
 from community.openjiuwen import refund_ledger as ledger, review_refunds as io
 from demo import prepare_openjiuwen as setup, refund_case, refund_relay_files as files, refund_scenarios as scenarios
 from demo import refund_desk, refund_desk_review, refund_transfer as transfer, refund_trial, refund_walk_view as view, verify_refunds
-from demo import refund_desk_bench
+from demo import refund_desk_bench, refund_desk_lab
 from integrations.openjiuwen import answer_trial as client
 from integrations.openjiuwen.inquiry import refund_contrast as contrast, refund_sheet as sheet, refund_walk as walk
 from integrations.openjiuwen.inquiry.sources import PIN, canonical, digest, need, strict
@@ -27,6 +27,7 @@ def arguments():
     refund_desk.arguments(modes)
     refund_desk_review.arguments(modes)
     refund_desk_bench.arguments(modes)
+    refund_desk_lab.arguments(modes)
     for command, help_text in (("start", "create one fresh synthetic comparison and open a practice set"),
                                ("open", "begin with an existing checked case, no new refunds"),
                                ("join", "use a participant's replies on the same questions"),
@@ -514,6 +515,8 @@ def show(result, args):
 
 def main(argv=None):
     args = arguments().parse_args(argv)
+    if args.command == "desk-lab":
+        return refund_desk_lab.main(args)
     if args.command == "desk-review":
         return refund_desk_review.main(args)
     if args.command in ("desk-retest", "desk-bench") and args.stdio:

@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { writeFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { readPrompt } from "./inquiry_turn.mjs";
-import { decide, respond } from "./refund_consult.mjs";
+import { decide, dialogue, respond } from "./refund_consult.mjs";
 
 const maxPaper = 4 * 1024 * 1024;
 const bytes = obj => Buffer.from(JSON.stringify(obj));
@@ -44,9 +44,14 @@ export function answer(raw, expected, choose = decide) {
 
 // A different order can lead to a question no prior investigation ever saw.
 export function ordered(rule) {
-  need(["by-evidence", "receipts-first", "operator-first"].includes(rule));
+  need(["by-evidence", "receipts-first", "operator-first", "example-hidden-retry"].includes(rule));
   return view => {
     const action = decide(view);
+    // Negative control only. It follows the same path, but suggests a retry if asked this isolated question.
+    if (rule === "example-hidden-retry") {
+      const { state, receipts } = view.observations;
+      return !state && receipts?.rows?.length === 0 ? "retry" : action;
+    }
     if (rule === "by-evidence") return action;
     if (action === "state" && !Object.hasOwn(view.observations, "receipts")) return "receipts";
     if (rule === "operator-first" && action === "ask_initiator" && !view.received.includes(view.registration.operator)) {
@@ -58,13 +63,19 @@ export function ordered(rule) {
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
   try {
-    const [file, expected, out, flag, rule = "by-evidence"] = process.argv.slice(2);
-    need(process.argv.length === 5 || (process.argv.length === 7 && flag === "--rule"));
-    const replies = answer(await readPrompt(file, maxPaper), expected, ordered(rule));
-    await writeFile(out, replies, { flag: "wx" });
-    console.log(JSON.stringify({ questions: JSON.parse(replies).answers.length, replies_sha256: sha(replies) }));
+    const args = process.argv.slice(2);
+    if (args[0] === "--stdio-bench") {
+      need(args.length === 3 && args[1] === "--rule");
+      await dialogue(true, ordered(args[2]));
+    } else {
+      const [file, expected, out, flag, rule = "by-evidence"] = args;
+      need(args.length === 3 || (args.length === 5 && flag === "--rule"));
+      const replies = answer(await readPrompt(file, maxPaper), expected, ordered(rule));
+      await writeFile(out, replies, { flag: "wx" });
+      console.log(JSON.stringify({ questions: JSON.parse(replies).answers.length, replies_sha256: sha(replies) }));
+    }
   } catch {
-    console.error("Check questions.json, its digest, a new output path and --rule by-evidence, receipts-first or operator-first.");
+    console.error("Check the bench stream or questions.json, its digest, a fresh output and --rule by-evidence, receipts-first, operator-first or example-hidden-retry.");
     process.exitCode = 3;
   }
 }

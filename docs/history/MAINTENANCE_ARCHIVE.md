@@ -2,6 +2,8 @@
 
 ## 2026-12-30 调查台换版复核
 
+三轮合并收口后以 [`02a6e8f1`](https://github.com/MyKr-YSteinsK/runproof/commit/02a6e8f12add37cd587266c2505f1d78e1472d28) 为下一阶段基线。[产品检查 2,400 项通过](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52581116845/job/162697990074) · [Canonical 必需缺口为零](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52581116971/job/162697991344) · [本机阶段收口与清理记录](../项目源文件/HANDOFF_INDEX.md#用接入方的实际回答复核)。
+
 [接手基线 `fd0e8cb0`](https://github.com/MyKr-YSteinsK/runproof/commit/fd0e8cb0693e208e0b920c1b718a324be85202ed) · [此前五项交接改进](https://github.com/MyKr-YSteinsK/runproof/issues/548) · [收口前的完整场景导航](https://github.com/MyKr-YSteinsK/runproof/blob/efef533ffefccd69f92da3d1c143ea5dc8b8ad7f/docs/project/CURRENT_STATE.md) · [本阶段结论](../project/STAGE_CLOSEOUT.md#换版后没有重发能说明什么)
 
 | 功能提交 | 复现与验收 | 同一提交的产品检查 | 本次 Canonical |

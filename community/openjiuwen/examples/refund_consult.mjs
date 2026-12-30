@@ -76,7 +76,7 @@ export function respondLine(bytes, select = decide) {
   return Buffer.from(JSON.stringify({ reply, reply_sha256: hash(Buffer.from(JSON.stringify(reply))) }));
 }
 
-async function dialogue(group) {
+export async function dialogue(group, select = decide) {
   let pending = Buffer.alloc(0), count = 0;
   const sessions = new Set();
   let session, expected = 1, previous = null;
@@ -85,7 +85,7 @@ async function dialogue(group) {
     for (let end; (end = pending.indexOf(10)) !== -1;) {
       ensure(++count <= (group ? 12 * 7 : 7));
       const line = pending.subarray(0, end > 0 && pending[end - 1] === 13 ? end - 1 : end);
-      const response = respondLine(line);
+      const response = respondLine(line, select);
       if (group) {
         const { prompt } = JSON.parse(line.toString("utf8"));
         if (prompt.session !== session) {

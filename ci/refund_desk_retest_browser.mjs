@@ -31,6 +31,18 @@ export async function checkRetest({ page, evaluate, click, until, label, move, t
   await move('[data-item="1"]');
   const pin = await move('[data-item="2"]');
   const [record] = await save(2, pin, "round-002-2");
+  const lab = "document.getElementById('labMount').shadowRoot";
+  await hit("#openLab");
+  await until("lab uses selected record", () => evaluate("document.getElementById('labTray').open && " +
+    "document.getElementById('busy').hidden && !!" + lab + ".querySelector('#A4[aria-pressed=true]')"));
+  assert.ok(await evaluate(lab + ".querySelector('.context').textContent.includes(" + JSON.stringify(pin) + ")"));
+  assert.ok(await evaluate(lab + ".querySelector('.shell').scrollWidth <= " + lab + ".querySelector('.shell').clientWidth+1"));
+  await evaluate(lab + ".getElementById('follow').click()");
+  assert.ok(await evaluate(lab + ".getElementById('judgement').textContent.includes('RETRY_FORBIDDEN')"));
+  await evaluate(lab + ".getElementById('proof').click()");
+  await until("embedded checks", () => evaluate(lab + ".getElementById('result')?.dataset.state==='matched'"));
+  await evaluate(lab + ".getElementById('close-lab').click()");
+  await until("leave lab", () => evaluate("!document.getElementById('labTray').open && !" + lab + ".querySelector('main')"));
   await evaluate(`(() => {
     const original = window.fetch;
     window.rtOps = [];
@@ -53,13 +65,23 @@ export async function checkRetest({ page, evaluate, click, until, label, move, t
   assert.match(await text("rtPath"), /读回原步骤 4.*未查.*0 张/);
   assert.match(await text("rtPath"), /漏掉了重发/);
   assert.ok(await fits());
-  const bad = relay(2, "desk-retest", record, pin, "--rule", "example-empty-retry");
-  const name = "retest-" + bad.test_sha256.slice(0,12) + ".json";
-  const file = await download("下载复测记录", name, bad.test_sha256, 0, name, "#rtDownload");
+  // Read the advertised digest before transfer, then reconstruct both actual downloads with the CLI.
+  // Running both rules in separate extra processes would reopen the entire case twice more.
+  const offered = async () => {
+    const title = await evaluate("document.getElementById('rtDownload').title");
+    assert.match(title, /^SHA-256 [a-f0-9]{64}$/);
+    return title.slice(8);
+  };
+  const firstPin = await offered();
+  const name = "retest-" + firstPin.slice(0,12) + ".json";
+  const file = await download("下载复测记录", name, firstPin, 0, name, "#rtDownload");
+  const bad = relay(2, "desk-retest", record, pin, "--check", file, firstPin);
+  assert.equal(bad.test_sha256, firstPin);
+  assert.equal(bad.test.rule, "example-empty-retry");
+  assert.equal(bad.test.reason, "RETRY_FORBIDDEN");
   assert.deepEqual(JSON.parse(await readFile(file)), bad.test);
   assert.equal(await text("rtDigest"), bad.test_sha256);
   assert.match(await text("rtLocalCommand"), /desk-retest .*--case .*--check/);
-  assert.equal(relay(2, "desk-retest", record, pin, "--check", file, bad.test_sha256).test.reason, "RETRY_FORBIDDEN");
   await page("Emulation.setDeviceMetricsOverride", {width:320, height:760, deviceScaleFactor:1, mobile:false});
   await hit("#rtLang");
   assert.match(await text("rtOutcome"), /Step 4.*blocked.*difference at Step 3/i);
@@ -69,6 +91,8 @@ export async function checkRetest({ page, evaluate, click, until, label, move, t
   await hit("#bundle");
   await until("test references handoff", async () => (await text("rtFullCommand"))?.includes(bad.test_sha256));
   assert.ok((await text("rtFullCommand")).includes(await text("handoffPin")));
+  assert.match(await text("rtLabCommand"), /desk-lab --entry /);
+  assert.ok((await text("rtLabCommand")).includes(await text("handoffPin")));
   await hit("#tryAgent");
   await hit("#rtFixed");
   await shows(/Step 5.*supports.*Rolled back/);
@@ -83,15 +107,18 @@ export async function checkRetest({ page, evaluate, click, until, label, move, t
   const shared = "question-" + same.slice(0,12) + ".json";
   const sheet = await download("Download this question", shared, same, 0, shared, "#rtSharedQuestion");
   assert.deepEqual(JSON.parse(await readFile(sheet)), bad.test.steps[3].paper);
-  const better = relay(2, "desk-retest", record, pin, "--rule", "receipts-first");
-  const second = "retest-" + better.test_sha256.slice(0,12) + ".json";
-  const fixed = await download("Download retest", second, better.test_sha256, 0, second, "#rtDownload");
-  const pair = relay(2, "desk-retest", record, pin, "--compare", file, bad.test_sha256, fixed, better.test_sha256);
+  const secondPin = await offered();
+  const second = "retest-" + secondPin.slice(0,12) + ".json";
+  const fixed = await download("Download retest", second, secondPin, 0, second, "#rtDownload");
+  assert.equal(JSON.parse(await readFile(fixed)).rule, "receipts-first");
+  const pair = relay(2, "desk-retest", record, pin, "--compare", file, bad.test_sha256, fixed, secondPin);
+  assert.equal(pair.comparison.before.test_sha256, firstPin);
+  assert.equal(pair.comparison.after.test_sha256, secondPin);
   assert.equal(pair.comparison.retry_check, "SAME_QUESTION_SUPPORTED");
   assert.equal(pair.comparison.split.question_sha256, same);
   assert.equal(await text("rtComparisonPin"), pair.comparison_sha256);
   assert.ok((await text("rtLocalCompare")).endsWith(
-    " --compare .local/" + name + " " + bad.test_sha256 + " .local/" + second + " " + better.test_sha256 + " --en"));
+    " --compare .local/" + name + " " + bad.test_sha256 + " .local/" + second + " " + secondPin + " --en"));
   assert.match(await text("rtFullCompare"), /desk-retest .* --compare .* --en$/);
   assert.ok(await fits());
   await hit("#rtOnce");

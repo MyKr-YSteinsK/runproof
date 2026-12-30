@@ -1,10 +1,10 @@
 # RunProof 当前状态
 
-**2026-12-30 · 已完成 [RPF-662](https://github.com/MyKr-YSteinsK/runproof/issues/551#issuecomment-8194798867)，本阶段已收口。** 维护者能拿同一笔退款的交接记录测试另一版 Agent，再由接班人独立核对。先看[三轮改进和剩下的风险](STAGE_CLOSEOUT.md#换版后没有重发能说明什么)。[后续优先级](UPGRADE_ROADMAP.md#下一轮先验哪三件事)尚未启动。
+**2026-12-30 · [RPF-663](https://github.com/MyKr-YSteinsK/runproof/issues/552) 支持在同一笔退款上追踪两条路径，再补问绕开的题。** [离线实验台](REFUND_LAB.md)能逐步核对 Agent 看到的材料、提议和拦截依据。完整目录和另传的一份指纹可交给接班人。[测量和限制](STAGE_CLOSEOUT.md#绕开危险以后怎么补测) · [下一步](UPGRADE_ROADMAP.md#下一轮先验哪三件事)
 
 ## 当前能做什么
 
-**第一次试，查清 25 元退了没有。** 在可信源码根目录使用带 SQLite 的 CPython 3.11 或 3.12。运行下列命令会新建合成练习。查第 2 笔，先交第 1 笔的事件文件，再交第 2 笔的。交易已回滚，错件仍须追查。选「用这笔测试另一版 Agent」，观察它看到空回执时会不会提议重发。[逐步操作](REFUND_DESK.md#第一次试) · [换版复测](REFUND_RETEST.md#在网页试一次)
+**第一次试，查清 25 元退了没有。** 在可信源码根目录使用带 SQLite 的 CPython 3.11 或 3.12。运行下列命令会新建合成练习。查第 2 笔，先交第 1 笔的事件文件，再交第 2 笔的。交易已回滚，错件仍须追查。选「对照这笔的两条路径」，再选「单题补测」。点「本机核验」试一次旧答复。[逐步操作](REFUND_DESK.md#第一次试) · [换版复测](REFUND_RETEST.md#在网页试一次)
 
 ```sh
 python -E -S -B -X utf8 -m demo.refund_walk desk --new
@@ -27,10 +27,12 @@ python -E -S -B -X utf8 -m demo.refund_walk desk --new
 
 ## 验收与交付
 
-[功能提交 `efef533f`](https://github.com/MyKr-YSteinsK/runproof/commit/efef533ffefccd69f92da3d1c143ea5dc8b8ad7f)的[产品检查 2,400 项](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52577887937/job/162686811687)通过。[Canonical Gate](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52577887910/job/162686812254) 必需 987 项，982 项通过、5 项允许跳过。Runtime 和 RPF-89 必需缺口均为 0。未发布。[本机原件与交付回执](../项目源文件/HANDOFF_INDEX.md#用接入方的实际回答复核)
+**本轮本机结果。** 已重建九份交接，核对了提前改道和正面改答两种情况。六份目录分别从原件复算，旧答复放在第 2 题时定位到原第 05 份。Node.js 与本机 openJiuwen 固定策略对同一份公开题的答卷一致。未调用云模型，未重发退款。[本机证据](../项目源文件/HANDOFF_INDEX.md#复核漏测题和单独答卷) · [本轮交付、产品检查和 Canonical 的实际检出](https://github.com/MyKr-YSteinsK/runproof/issues/552)
+
+[上一阶段基线 `02a6e8f1`](../history/MAINTENANCE_ARCHIVE.md#2026-12-30-调查台换版复核)的产品检查 2,400 项通过。Canonical 必需 987 项，982 项通过、5 项允许跳过。Runtime 和 RPF-89 必需缺口均为 0。未发布。
 
 ## 当前风险与下一阶段
 
-**两个程序在 489 步实答中完全一致，仍可能隐藏不同风险。** [事后单问 24 道空回执题](STAGE_CLOSEOUT.md#两套程序完全同答还会漏掉什么)才看出区别。整组复核能重建已交答卷里的步骤。程序遇到其他情境会怎么选，谁答了题，材料是否交齐，都需要另外核实。陌生人首次使用仍待观察。RPF-74 的历史反例保留。
+**两套规则沿途各答 489 步，逐步相同。** [单问 24 道空回执题](STAGE_CLOSEOUT.md#绕开危险以后怎么补测)才发现其中一套会建议重发。补答不能改写当时的步骤，也不能证明答题人身份或交齐了所有材料。下一步优先核对「已入账」能否支持「已到账」。陌生人首次使用仍待观察。RPF-74 的历史反例保留。
 
 **模型调用暂停。** [新一组 24 条留言](UPGRADE_ROADMAP.md#接下来优先解决什么)中已核到 3 次调用，第 4 次响应未通过核对，用量未知，剩下 20 条未发。整组不评分，不补发。[历史模型调查](INVESTIGATION.md#如何判断-agent-的价值)与当前离线固定策略分开统计。

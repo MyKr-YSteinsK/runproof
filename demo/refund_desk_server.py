@@ -15,6 +15,7 @@ ASSETS = {"/": ("refund_desk.html", "text/html"), "/desk.js": ("refund_desk.js",
           "/one.js": ("refund_desk_one.js", "text/javascript"),
           "/range.js": ("refund_desk_range.js", "text/javascript"),
           "/retest.js": ("refund_desk_retest.js", "text/javascript"),
+          "/lab.css": ("refund_desk_lab.css", "text/css"),
           "/clues.js": ("refund_desk_clues.js", "text/javascript"), "/desk.css": ("refund_desk.css", "text/css")}
 POLICY = ("default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src data:; "
           "object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
@@ -25,7 +26,10 @@ class Rejected(ValueError):
 
 
 def assets():
-    return {url: (mime, Path(__file__).with_name(name).read_bytes()) for url, (name, mime) in ASSETS.items()}
+    from demo import refund_desk_lab_view
+    pages = {url: (mime, Path(__file__).with_name(name).read_bytes()) for url, (name, mime) in ASSETS.items()}
+    pages["/lab.js"] = ("text/javascript", (refund_desk_lab_view.script() + "\nexport {labDigest, mountLab};").encode())
+    return pages
 
 
 class Handler(BaseHTTPRequestHandler):

@@ -117,6 +117,7 @@ article:focus{outline:none}
 .resultRow.blocked{background:var(--rose);color:var(--red)}
 #difference{font-size:.94rem}
 #tryAgent,#tryPending{margin-top:.85rem;color:var(--green);border-color:var(--green)}
+#labTray{width:min(76rem,100%);max-width:100%;max-height:98dvh;padding:0;background:#f3f7f6;overscroll-behavior:contain}
 #retest{width:min(52rem,100% - 1.6rem);max-width:none;max-height:90dvh;padding:0;overscroll-behavior:contain;scroll-padding-top:6rem}
 #retest .rtTop{position:sticky;top:0;z-index:1;background:var(--back);border-bottom:1px solid var(--line);padding:1rem 1.4rem}
 .rtTop h2{font-size:1.2rem}

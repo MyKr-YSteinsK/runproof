@@ -18,8 +18,10 @@ Open the full localhost URL from the terminal, including the part after `#`. Kee
 
 1. **Supply file 1.** Same ¥25 amount, different registered digest. The agent asks again before reading the ledger.
 2. **Supply file 2.** The transaction rolled back. A human still needs to trace the stray file.
-3. Choose **Test another agent on this refund**. At Step 4 both versions have an empty receipt list. One proposes a retry and gets blocked. Switch to **Receipts then state** to see how the other verifies rollback. [Download the shared question, test your program and recheck both paths](docs/project/REFUND_RETEST.md#english).
-4. Switch to request 3 with both originals. The first investigation never checked receipts. What happens when another agent wants to check them first?
+3. Choose **Compare two paths on this refund**. A proposes a retry at step 4. B checks state first at step 3 and misses that question. Select **Follow-up** to see two programs that agreed on every step give different answers to the missed question.
+4. Choose **Verify → Try A’s old reply**. See why a reply to the earlier question is rejected. [Test your program or hand off a portable folder](docs/project/REFUND_LAB.md#english).
+
+To see a direct answer to step 4, return to the desk and choose **Test another agent on this refund → Receipts then state**. [Compare both replies to the same question](docs/project/REFUND_RETEST.md#english). Switch to request 3 with both originals. What if another agent asks for a read that the investigation never made?
 
 **The register is genuine. Is it for the right refund?** Choose **Start from a note** and **Sample 2**. Keep the customer copy separately. Supply registration 1 first. The agent waits without reading the ledger. Supply registration 2 and both files for request 2. [Check the same request at handoff](docs/project/REFUND_DESK.md#english).
 

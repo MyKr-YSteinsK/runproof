@@ -16,9 +16,10 @@ python -E -S -B -X utf8 -m demo.refund_walk desk --new
 
 1. 页面问你要**第 2 笔**的事件文件。先交第 1 笔。金额一样，但和第 2 笔登记的指纹不同。看左侧，交易和回执仍是「未查」。展开「调查经过」能看到这次核对的依据。
 2. 再交第 2 笔。现在两份原件都相符，交易已回滚，金额没变。**错件仍需人工追查**。对照程序只查了空回执就建议再退一次，核验方拦下了它。实际重发为零。
-3. 点「用这笔测试另一版 Agent」。切到「回执后查状态」。[第 4 步给两版同一道题](REFUND_RETEST.md)，看它们分别怎么答。原调查旁的对照可以在合成环境换顺序查询。复测只重放本次真正收过的答复和查过的内容。
-4. 回到调查，点「同一笔重查」。这次直接交第 2 笔，比较业务结果和待办事项。再重查一次，选择「拒绝提供」。调查停止，没有查账。拒交无法证明交易是否成功。
-5. 点「换一笔或换材料」。选第 3 笔和「两份都在」。状态查不到，回执没有再查。展开原案，看看事后知道的事为什么不能拿来指导当时的决定。换成第 1 笔，对照确认入账的情形。
+3. 点「对照这笔的两条路径」。选 A 的第 4 步，核对它提议前还缺什么。再点 B 的第 3 步，找出它提前改道的位置。[单独补问绕开的题](REFUND_LAB.md)，再用旧答复试一次。关闭对照页，调查仍在原处。
+4. 点「用这笔测试另一版 Agent」。切到「回执后查状态」。[第 4 步给两版同一道题](REFUND_RETEST.md)，看它们分别怎么答。原调查旁的对照可以在合成环境换顺序查询。复测只重放本次真正收过的答复和查过的内容。
+5. 回到调查，点「同一笔重查」。这次直接交第 2 笔，比较业务结果和待办事项。再重查一次，选择「拒绝提供」。调查停止，没有查账。拒交无法证明交易是否成功。
+6. 点「换一笔或换材料」。选第 3 笔和「两份都在」。状态查不到，回执没有再查。展开原案，看看事后知道的事为什么不能拿来指导当时的决定。换成第 1 笔，对照确认入账的情形。
 
 用 Tab 移动、Enter 确认。结束前可下载当前记录，点「结束」或在终端按 Ctrl+C 关闭。服务只监听 `127.0.0.1` 的临时端口，限 45 分钟、100 轮和 1,200 次连接。浏览器只能选本次原案已登记的文件。练习自己选下一步时，改用[离线练习](REFUND_WALK.md)。
 
@@ -293,6 +294,8 @@ python -E -S -B -X utf8 -m ci.refund_desk_study --case CASE CASE_PIN
 应读到 `DESK_PATHS_CHECKED`。三格共 267 种结尾，六格共 2,550 种。检查会核对每一次追问、读账、处置、人工待办和错误重试的拦截。详见[同一笔换交件](STAGE_CLOSEOUT.md#同一笔换交件)。这些路径重复使用同一批合成案，不能据此估计事故概率。
 
 ## English
+
+Choose **Compare two paths on this refund** to find the first split. [Try the missed question and test the original reply against its new prompt](REFUND_LAB.md#english). Close the lab to return to the same investigation.
 
 **How would a different agent respond?** After supplying the wrong file and then the right one for request 2, choose **Test another agent on this refund**. [Compare two replies to the same Step 4 question](REFUND_RETEST.md#english) or send just the next question to your program.
 

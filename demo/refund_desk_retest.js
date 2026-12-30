@@ -1,4 +1,6 @@
 // One candidate path at a time. Only a rule name or the chosen action codes leave this dialog.
+import { labDigest, mountLab } from "./lab.js";
+
 export function createRetest({t, el, add, clear, send, labels, request, money, hexDigest, verifyBytes,
   downloadFile, copyable, deskCommand, handoffPanel}) {
   const dialog = el("retest");
@@ -12,6 +14,14 @@ export function createRetest({t, el, add, clear, send, labels, request, money, h
     return item;
   };
   const test = selection => send({op:"retest", ...selection});
+  const lab = el("labTray"), shadow = el("labMount").attachShadow({mode:"open"});
+  const link = add(shadow, "link");
+  link.rel = "stylesheet";
+  link.href = "./lab.css";
+  const area = add(shadow, "div");
+  const launchLab = () => test({lab:true});
+  el("openLab").onclick = launchLab;
+  lab.onclose = () => area.replaceChildren();
   let current, desk, receipt, baseline, checking = false, reading = false;
   const stepName = n => t("第 " + n + " 步", "Step " + n);
   const launch = () => {
@@ -23,6 +33,7 @@ export function createRetest({t, el, add, clear, send, labels, request, money, h
   el("rtLang").onclick = () => el("lang").click();
   dialog.oncancel = e => { if (checking) e.preventDefault(); };
   function reset() {
+    if (lab.open) lab.close();
     if (dialog.open) dialog.close();
     current = receipt = baseline = null;
     for (const id of ["rtModes","rtOutcome","rtPlay","rtPath","rtSave"]) clear(id);
@@ -31,6 +42,8 @@ export function createRetest({t, el, add, clear, send, labels, request, money, h
     if (changed || stopped || !doc.route || current?.record !== saved.pin) reset();
     desk = saved;
     el("tryAgent").hidden = stopped || !doc.result;
+    el("openLab").hidden = stopped || !doc.route || !doc.result;
+    set("openLab", t("对照这笔的两条路径", "Compare two paths on this refund"));
     el("tryPending").hidden = stopped || !doc.waiting;
     set("tryAgent", t("用这笔测试另一版 Agent →", "Test another agent on this refund →"));
     set("tryPending", t("试到现有记录为止", "Test up to this point"));
@@ -38,6 +51,21 @@ export function createRetest({t, el, add, clear, send, labels, request, money, h
   }
 
   async function receive(data, command) {
+    if (command.lab) {
+      const contents = await verifyBytes(data.lab, data.sha256);
+      const info = JSON.parse(data.lab);
+      if (contents.length > 4 * 1024 * 1024 || info.report.schema !== "runproof-desk-lab/v1" ||
+          info.report.examples !== true || info.report.synthetic !== true || info.report.writes_authorized !== false ||
+          info.report.provider_requests !== 0 || info.report.refund_attempts !== 0 || info.report.received ||
+          info.review.entries.length !== 1 || info.review.entries[0].record_sha256 !== desk.pin ||
+          info.a.rows[0].record_sha256 !== desk.pin || info.b.rows[0].record_sha256 !== desk.pin) throw Error("retest");
+      if (await labDigest(info.records[desk.pin]) !== desk.pin) throw Error("retest");
+      lab.setAttribute("aria-label", t("退款风险实验台","Refund decision lab"));
+      mountLab(area, info, t(false,true), () => lab.close());
+      lab.showModal();
+      lab.scrollTop = 0;
+      return;
+    }
     const bytes = await verifyBytes(data.report, data.sha256);
     const report = JSON.parse(data.report);
     if (bytes.length > 65536 || report.schema !== "runproof-desk-retest/v1" ||
@@ -281,6 +309,10 @@ export function createRetest({t, el, add, clear, send, labels, request, money, h
   }
 
   function attach(parent, command, pair) {
+    add(parent, "p", t("用这份交接生成两条路径和独立核对页。只使用已有记录。",
+      "Use this handoff to build a portable comparison from saved evidence."));
+    copyable(parent, "pre", command("desk-lab --entry " + pair),
+      t("复制路径对照命令", "Copy lab command")).id = "rtLabCommand";
     if (!receipt || receipt.record !== desk.pin) return;
     add(parent, "p", t("让同事复算这次复测。请分别交付两份文件和独立指纹。",
       "Check the retest too. Share both files and their separate digests."));
@@ -307,7 +339,7 @@ export function createRetest({t, el, add, clear, send, labels, request, money, h
       handoffPanel();
       save();
       el("rtDigest").focus();
-    });
+    }).title = "SHA-256 " + current.pin;
     if (receipt) button(controls, "rtTransfer", t("去交接原调查", "Hand off the desk record"), () => {
       dialog.close();
       el("bundle").focus();
@@ -340,6 +372,7 @@ export function createRetest({t, el, add, clear, send, labels, request, money, h
     el("rtLang").lang = el("lang").lang;
     set("rtBack", t("回到调查", "Back to desk"));
     const modes = clear("rtModes");
+    button(modes, "rtLab", t("对照两条路径", "Compare paths"), launchLab, "primary");
     add(modes, "span", t("本机规则或手动答题", "Local rules or manual replies"), "small");
     for (const [id, rule, label] of [
       ["rtBad", "example-empty-retry", t("空回执就重发", "Retry on empty")],

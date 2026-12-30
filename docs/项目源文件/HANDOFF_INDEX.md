@@ -2,6 +2,21 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 复核漏测题和单独答卷
+
+[实验台与复算命令](../project/REFUND_LAB.md) · [144 条路径与 24 道单题](../project/STAGE_CLOSEOUT.md#绕开危险以后怎么补测) · [RPF-663 核对记录](https://github.com/MyKr-YSteinsK/runproof/issues/552)
+
+收到完整目录时，在同版可信源码下用 `desk-lab --check FOLDER PIN` 和另存的报告指纹核对。只给答题人 `questions.json` 和单独取得的题目指纹。`index.html`、`report.json` 和子目录均含私有对照信息。
+
+本机原始记录在 `.local/rpf-663/rev-1-20261230/`。`candidates.json` 列出六份已核对目录、输入指纹和答卷指纹。`delivery.json` 索引版本、独立源码复核和远端验收。
+
+| 要检查的问题 | 本机证据 |
+| --- | --- |
+| 从哪一步开始分歧 | `demo03/index.html` 为本机练习。`node03`、`sdk03` 为前一轮已收两种实答的独立复核。看第 02、05 份，第 09 份是第 02 份的副本。 |
+| 三种事后建议 | `returned03` 收到查交易，`latent03` 收到重发，`hold03` 收到转人工。三者的 `basis_sha256` 都指回 `node03`。`old-last.log` 是第二题被换成旧答复，`other.log` 是另一轮答卷，`audit01.log` 记录原件和复算结果。 |
+| 由谁跑了什么 | `peer01/sent.json` 列出三份 Node.js 示例和匿名题。`peer01/workflow.err` 保留 SDK 开始和结束记录，`peer01/openjiuwen/audit/audit.json` 保留离线限制检查。只核本机调用，不计为第三方采用。 |
+| 为什么要单独补问 | `variants.py`、`variants01/result.json` 和同目录的逐组答卷可对照 12 组各 12 条路径。`baseline.json` 对应改造前的复现。 |
+
 ## 用接入方的实际回答复核
 
 [整组输入与换人复核](../project/REFUND_RETEST.md#用自己的程序跑完整组) · [489 步与 24 道单题](../project/STAGE_CLOSEOUT.md#两套程序完全同答还会漏掉什么) · [RPF-662 验收](https://github.com/MyKr-YSteinsK/runproof/issues/551#issuecomment-8194798867) · [逐轮检出和检查](../history/MAINTENANCE_ARCHIVE.md#2026-12-30-调查台换版复核)
