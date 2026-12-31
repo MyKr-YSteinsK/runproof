@@ -24,6 +24,8 @@ python -E -S -B -X utf8 -m demo.refund_walk desk-lab --new
 
 ## 用已有材料
 
+**想检查单问答对后，连续调查还会不会犯错？** 直接把本目录和报告指纹交给 [整场复测与接手](REFUND_COACH.md)。用同一份实验台分别接入两版程序，可以查出哪版绕开了风险题，哪版在下一步才犯错。
+
 **还想知道程序会怎样答复顾客？** 用 `desk-reply --lab LAB_DIR LAB_SHA` 核对本实验台并从原始交接出题。加 `--at 7 2` 可单问第 07 份的第 2 步。[比较说法和引用](REFUND_REPLY.md)。此处的调查动作答卷不能替代客服答卷。
 
 **旧目录请使用生成它的版本。** 独立核验会重建页面并逐字节比较，包括样式。[RPF-663 时生成的目录](https://github.com/MyKr-YSteinsK/runproof/tree/3059f90d2f36c26a53a0bbd47646613b9fbc721f)要用当时的可信源码复核。遇到页面不匹配，保留整份材料和原指纹，先核对生成版本。不要把新页面复制进原目录。
@@ -69,6 +71,8 @@ python -E -S -B -X utf8 -m demo.refund_walk desk-lab --attach .local/received LA
 新目录另有指纹，`report.json` 的 `basis_sha256` 指回原目录。收到的建议与原实答分开显示。核对结果中的 `RECORDED_READ` 只指向既有读回，`RETRY_FORBIDDEN` 表示重发提议被拒，`AGENT_STOPPED` 表示交人工。查看现有待办仍以原调查为准。
 
 ## English
+
+Use [full replay and handover](REFUND_COACH.md#english) with this lab and its digest to compare isolated replies with a complete conversation, then review blocked proposals independently.
 
 For customer statements use [reply review](REFUND_REPLY.md#english) with `desk-reply --lab LAB_DIR LAB_SHA`. It verifies this lab and asks fresh questions from the original handoffs. It does not grade the investigation actions as customer replies.
 

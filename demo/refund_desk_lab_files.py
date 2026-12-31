@@ -169,18 +169,24 @@ def package(folder, data, payload, progress, checkpoints, command):
     checkpoints.pending = None
 
 
+def restore(folder, inputs, examples, progress):
+    """Resolve fixed role names only. A coach and a lab check the same three sources."""
+    fields(inputs, *ROLES)
+    pairs = {k: (folder / k, inputs[k]) for k in ROLES}
+    data = receive(pairs, progress)
+    progress["stage"] = "replay"
+    if examples:
+        need(data.a["rule"] == trial.FAULTY and
+             canonical(controls(data.source, data.items, data.a, progress)) == canonical(data.b), "LAB_EXAMPLE")
+    return data
+
+
 def read(pair, progress, render):
     folder = files.directory(pair[0])
     progress.update(stage="bundle", side="bundle")
     saved = single.received((folder / "report.json", pair[1]), probe.LIMIT)
     need(saved["schema"] == probe.SCHEMA, "LAB_SCHEMA")
-    fields(saved["inputs"], *ROLES)
-    pairs = {k: (folder / k, saved["inputs"][k]) for k in ROLES}
-    data = receive(pairs, progress)
-    progress["stage"] = "replay"
-    if saved["examples"]:
-        need(data.a["rule"] == trial.FAULTY and
-             canonical(controls(data.source, data.items, data.a, progress)) == canonical(data.b), "LAB_EXAMPLE")
+    data = restore(folder, saved["inputs"], saved["examples"], progress)
     response = None
     if saved["received"] is not None:
         progress["side"] = "answers"

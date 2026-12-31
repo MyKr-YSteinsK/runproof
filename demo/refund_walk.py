@@ -12,7 +12,7 @@ from uuid import uuid4
 from community.openjiuwen import refund_ledger as ledger, review_refunds as io
 from demo import prepare_openjiuwen as setup, refund_case, refund_relay_files as files, refund_scenarios as scenarios
 from demo import refund_desk, refund_desk_review, refund_transfer as transfer, refund_trial, refund_walk_view as view, verify_refunds
-from demo import refund_desk_bench, refund_desk_lab, refund_desk_reply
+from demo import refund_desk_bench, refund_desk_coach, refund_desk_lab, refund_desk_reply
 from integrations.openjiuwen import answer_trial as client
 from integrations.openjiuwen.inquiry import refund_contrast as contrast, refund_sheet as sheet, refund_walk as walk
 from integrations.openjiuwen.inquiry.sources import PIN, canonical, digest, need, strict
@@ -27,6 +27,7 @@ def arguments():
     refund_desk.arguments(modes)
     refund_desk_review.arguments(modes)
     refund_desk_bench.arguments(modes)
+    refund_desk_coach.arguments(modes)
     refund_desk_lab.arguments(modes)
     refund_desk_reply.arguments(modes)
     for command, help_text in (("start", "create one fresh synthetic comparison and open a practice set"),
@@ -522,11 +523,15 @@ def main(argv=None):
         return refund_desk_reply.main(args)
     if args.command == "desk-review":
         return refund_desk_review.main(args)
-    if args.command in ("desk-retest", "desk-bench") and args.stdio:
+    if args.command in ("desk-retest", "desk-bench", "desk-coach") and args.stdio:
         # Only public prompts go to the participant. Even failures belong to the host.
         args.streams = (sys.stdin.buffer, sys.stdout.buffer)
         with redirect_stdout(sys.stderr):
+            if args.command == "desk-coach":
+                return refund_desk_coach.main(args)
             return refund_desk_bench.main(args) if args.command == "desk-bench" else refund_desk.main(args)
+    if args.command == "desk-coach":
+        return refund_desk_coach.main(args)
     if args.command == "desk-bench":
         return refund_desk_bench.main(args)
     if args.command in ("desk", "desk-prepare", "desk-check", "desk-send", "desk-study", "desk-retest"):

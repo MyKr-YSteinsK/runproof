@@ -2,6 +2,24 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 单问与整场复测
+
+[上手和两版比较](../project/REFUND_COACH.md) · [结果与限制](../project/STAGE_CLOSEOUT.md#单问答对后整场还会错吗) · [RPF-666 验收与检出](https://github.com/MyKr-YSteinsK/runproof/issues/555)
+
+本机目录为 `.local/rpf-666/rev-1-20261231/`。接收人使用生成时的可信源码和独立取得的报告指纹运行 `desk-coach --check FOLDER SHA`。先核对完整目录再开页面。程序只收逐题消息。
+
+| 材料 | 核对什么 |
+| --- | --- |
+| `before-01.json`、`dispatch03/ordinary/` | 原实验台两道单题答案相同，整场分别在原处出错、下一步出错、查清或绕开。看 02/09 和 05 |
+| `dispatch03/always-stop/`、`dispatch03/verified.json`、同级两份 `.react/` 审计 | 第一题就拦下的八条记录。逐次调度、读回和接手结论。审计与便携报告分开保存，离线复算不重跑 SDK |
+| `signed02-pair-*` 五份目录 | 相同实验台的六次独立 Node.js 对话测试，分别对照推迟出错、按证据查清、改道、转人工与仅单问暴露的重发 |
+| `contexts01/receipt.json` 和同目录的输入与答复 | 另取同一条原始消息重开进程，核对去掉前文、调换案例顺序与只换会话的差别。仅作实验，不把这些答复交回原调查 |
+| `matrix02/receipt.json`、`matrix02/conditions.json`、`matrix02/early-claims.json` | 三笔和六笔共 144 条记录、3,744 个回答。另以三种相反结局核对 13 组早期题面 |
+| `raw-01.py`、`raw-check01.json` | 独立按 JSON 复核会话、原始步骤、读回、单题、接手调用和八项改动反例。核对回执来源步骤与程序实走步骤的差别 |
+| `config01/result.json` | 只读核对八份原收据与当前值，记录使用的原案指纹和退出码 |
+| `screens02/first.png`、`screens02/pages.json` | 中英文、明暗、接手、键盘与布局。窄屏来自本机 Edge 模拟 |
+| `delivery.json` | 交付提交、命令和退出码、产品检查以及同一次 Canonical 运行的材料 |
+
 ## 核对答复和引用步骤
 
 [本机试答](../project/REFUND_REPLY.md) · [接收人先复核](../project/REFUND_REPLY.md#换人复核) · [RPF-665 验收与检出](https://github.com/MyKr-YSteinsK/runproof/issues/554)

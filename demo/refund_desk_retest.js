@@ -1,6 +1,7 @@
 // One candidate path at a time. Only a rule name or the chosen action codes leave this dialog.
 import { labDigest, mountLab } from "./lab.js";
 import { mountReply, replyPins } from "./reply.js";
+import { mountCoach, coachPins } from "./coach.js";
 
 export function createRetest({t, el, add, clear, send, labels, request, money, hexDigest, verifyBytes,
   downloadFile, copyable, deskCommand, handoffPanel}) {
@@ -16,7 +17,7 @@ export function createRetest({t, el, add, clear, send, labels, request, money, h
   };
   const test = selection => send({op:"retest", ...selection});
   const lab = el("labTray"), shadow = el("labMount").attachShadow({mode:"open"});
-  for (const name of ["lab", "reply"]) {
+  for (const name of ["lab", "reply", "coach"]) {
     const link = add(shadow, "link");
     link.rel = "stylesheet";
     link.href = "./" + name + ".css";
@@ -24,6 +25,7 @@ export function createRetest({t, el, add, clear, send, labels, request, money, h
   const area = add(shadow, "div");
   const launchLab = () => test({lab:true});
   el("openLab").onclick = launchLab;
+  el("openCoach").onclick = () => test({coach:true});
   el("openReply").onclick = () => test({reply:true});
   lab.onclose = () => area.replaceChildren();
   let current, desk, receipt, baseline, checking = false, reading = false;
@@ -48,6 +50,8 @@ export function createRetest({t, el, add, clear, send, labels, request, money, h
     el("tryAgent").hidden = stopped || !doc.result;
     el("openLab").hidden = stopped || !doc.route || !doc.result;
     set("openLab", t("对照这笔的两条路径", "Compare two paths on this refund"));
+    el("openCoach").hidden = stopped || !doc.route;
+    set("openCoach", t("整场复测与接手", "Full replay and handover"));
     el("openReply").hidden = stopped || !doc.route;
     set("openReply", t("核对给顾客的答复", "Check a customer reply"));
     el("tryPending").hidden = stopped || !doc.waiting;
@@ -57,6 +61,17 @@ export function createRetest({t, el, add, clear, send, labels, request, money, h
   }
 
   async function receive(data, command) {
+    if (command.coach) {
+      const bytes = await verifyBytes(data.coach, data.sha256);
+      if (bytes.length > 1024 * 1024) throw Error("retest");
+      const info = JSON.parse(data.coach);
+      await coachPins(info, desk.pin);
+      lab.setAttribute("aria-label", t("整场复测与接手","Full replay and handover"));
+      mountCoach(area, info, t(false,true), () => lab.close());
+      lab.showModal();
+      lab.scrollTop = 0;
+      return;
+    }
     if (command.reply) {
       const bytes = await verifyBytes(data.reply, data.sha256);
       const info = JSON.parse(data.reply), report = info.report;
@@ -334,6 +349,10 @@ export function createRetest({t, el, add, clear, send, labels, request, money, h
       "Use this handoff to build a portable comparison from saved evidence."));
     copyable(parent, "pre", command("desk-lab --entry " + pair),
       t("复制路径对照命令", "Copy lab command")).id = "rtLabCommand";
+    add(parent, "p", t("比较单问和整场调查。从被拦下的那一步，另试只读接手。",
+      "Compare isolated answers with a full run. Review blocked decisions separately."));
+    copyable(parent, "pre", command("desk-coach --entry " + pair),
+      t("复制整场复测命令", "Copy full replay command")).id = "rtCoachCommand";
     add(parent, "p", t("用原调查逐步核对顾客答复，追加 --at 1 步骤 可单独出题。",
       "Review customer statements against these steps. Append --at 1 STEP to isolate a question."));
     copyable(parent, "pre", command("desk-reply --entry " + pair),

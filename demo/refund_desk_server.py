@@ -16,6 +16,7 @@ ASSETS = {"/": ("refund_desk.html", "text/html"), "/desk.js": ("refund_desk.js",
           "/range.js": ("refund_desk_range.js", "text/javascript"),
           "/retest.js": ("refund_desk_retest.js", "text/javascript"),
           "/lab.css": ("refund_desk_lab.css", "text/css"),
+          "/coach.css": ("refund_desk_coach.css", "text/css"),
           "/reply.css": ("refund_desk_reply.css", "text/css"),
           "/clues.js": ("refund_desk_clues.js", "text/javascript"), "/desk.css": ("refund_desk.css", "text/css")}
 POLICY = ("default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src data:; "
@@ -32,6 +33,8 @@ def assets():
     pages["/lab.js"] = ("text/javascript", (refund_desk_lab_view.script() + "\nexport {labDigest, mountLab};").encode())
     reply = Path(__file__).with_name("refund_desk_reply.js").read_text(encoding="utf-8")
     pages["/reply.js"] = ("text/javascript", (reply + "\nexport {mountReply, replyPins};").encode())
+    coach = Path(__file__).with_name("refund_desk_coach.js").read_text(encoding="utf-8")
+    pages["/coach.js"] = ("text/javascript", (coach + "\nexport {mountCoach, coachPins};").encode())
     return pages
 
 

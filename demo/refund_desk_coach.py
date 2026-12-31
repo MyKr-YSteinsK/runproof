@@ -1,0 +1,195 @@
+"""Run a candidate, isolate each decision, then resume only blocked paths with a read-only agent."""
+from dataclasses import replace
+from pathlib import Path
+import re
+import subprocess
+from tempfile import TemporaryDirectory
+from uuid import uuid4
+
+from community.openjiuwen import refund_ledger as ledger, review_refunds as io
+from demo import prepare_openjiuwen as setup, refund_case, refund_desk_lab as lab, refund_desk_lab_files as bundle
+from demo import refund_desk_coach_sdk as sdk, refund_desk_coach_view as view, refund_desk_recovery as recovery
+from demo import refund_desk_reply as reply, refund_desk_retest as single, refund_desk_review as group
+from demo import refund_relay_files as files, refund_transfer as transfer, verify_refunds
+from integrations.openjiuwen.inquiry import desk_coach as coach, desk_probe as probe, desk_review, refund_sheet as sheet
+from integrations.openjiuwen.inquiry import desk_coach_compare as comparison
+from integrations.openjiuwen.inquiry.sources import canonical, digest, need
+
+
+def arguments(modes):
+    cmd = modes.add_parser("desk-coach", allow_abbrev=False,
+                           help="compare single answers with full paths and review blocked decisions")
+    refund_case.display_options(cmd)
+    source = cmd.add_mutually_exclusive_group(required=True)
+    source.add_argument("--new", action="store_true", help="create three synthetic requests once")
+    source.add_argument("--compare", action=io.Once, nargs=4, metavar=("BEFORE", "SHA256", "AFTER", "SHA256"),
+                        help="compare two separately checked single-program runs from one desk-lab")
+    source.add_argument("--entry", action="append", nargs=2, metavar=("HANDOFF", "SHA256"),
+                        help="complete desk handoff and digest, repeat up to 12 times")
+    for flag, label, help_text in (
+        ("example-case", "CASE", "reuse three or six saved synthetic requests"),
+        ("review", "REVIEW", "use a checked group of handoffs"),
+        ("lab", "LAB", "rebuild a desk-lab and keep its original missed questions"),
+        ("check", "FOLDER", "replay a complete folder without asking a participant or running the SDK"),
+    ):
+        source.add_argument("--" + flag, action=io.Once, nargs=2, metavar=(label, "SHA256"), help=help_text)
+    mode = cmd.add_mutually_exclusive_group()
+    mode.add_argument("--rule", action=io.Once, choices=coach.RULES, help="one local control instead of the four examples")
+    mode.add_argument("--stdio", action="store_true", help="send only public questions, one at a time")
+    cmd.add_argument("--sdk-python", type=Path, action=io.Once, dest="reviewer",
+                     help="run replayable continuations through the pinned local openJiuwen ReActAgent")
+    cmd.add_argument("--out", type=Path, action=io.Once, help="new private output folder under .local")
+    cmd.set_defaults(sdk_python=None)
+
+
+def preview(record, request, handoff_sha256):
+    item = desk_review.Checked(handoff_sha256, request, record)
+    source = desk_review.compare([item])
+    data = bundle.examples(source, [item], [], lambda: None, {})
+    original, paper = probe.build(source, [item], data.a, data.b, uuid4().hex, examples=True)
+    report = coach.build(source, [item], original, paper, None, uuid4().hex, list(coach.EXAMPLES), {})
+    detail = view.detail(data, report)
+    return {"coach": canonical(detail).decode(), "sha256": digest(detail)}
+
+
+def inputs(args, folder, scratch, progress, checkpoints):
+    if args.lab:
+        origin, data, original, paper, guard = bundle.read(args.lab, progress, lab.render)
+        files.destination(folder, [origin])
+        answers = None
+        if received := original["received"]:
+            answers = single.received((origin / "answers.json", received["reply_sha256"]), sheet.MAX_ANSWERS)
+        return replace(data, guards=(guard,)), original, paper, answers
+    if args.review:
+        origin, entries, items, _, source, guard = group.verify_saved(args.review, progress)
+        files.destination(folder, [origin])
+    else:
+        entries, items, guard = reply.originals(args, scratch, progress, checkpoints)
+        source = desk_review.compare(items)
+    data = bundle.examples(source, items, entries, guard, progress)
+    original, paper = probe.build(source, items, data.a, data.b, uuid4().hex, examples=True)
+    return data, original, paper, None
+
+
+def render(data, report):
+    return {"report.json": canonical(report), "index.html": view.page(data, report)}
+
+
+def receive(pair, progress):
+    """Verify original material, full conversations, independent replies and alternate branches."""
+    folder = files.directory(pair[0])
+    progress.update(stage="bundle")
+    saved = single.received((folder / "report.json", pair[1]), coach.LIMIT)
+    need(saved["schema"] == coach.SCHEMA, "COACH_SCHEMA")
+    origin = saved["origin"]
+    data = bundle.restore(folder, origin["inputs"], origin["examples"], progress)
+    original, paper = probe.build(data.source, data.items, data.a, data.b, origin["round"],
+                                  examples=origin["examples"], response=origin["answers"])
+    need(origin["sha256"] == digest(original), "COACH_ORIGIN")
+
+    def replay(record):
+        return coach.build(data.source, data.items, original, paper, origin["answers"], record["round"],
+                           record["rules"], progress, saved=record)
+
+    if "comparison" in saved:
+        report = comparison.combine(*(replay(r) for r in comparison.reconstruct(saved)))
+        need(canonical(report) == canonical(saved), "COACH_PAIR_CHANGED")
+    else:
+        report = replay(saved)
+    payload = render(data, report)
+
+    def guard():
+        bundle.exact(folder, payload, progress)
+        data.check()
+
+    guard()
+    return folder, report, replace(data, guards=(guard,))
+
+
+def command(folder, pin):
+    return recovery.WALK + "desk-coach --check " + recovery.identity((folder, pin))
+
+
+def save(args, folder, scratch, progress, checkpoints):
+    data, original, paper, answers = inputs(args, folder, scratch, progress, checkpoints)
+
+    def respond(prompt):
+        # The host never launches a participant. Recheck the original around each exchange.
+        position = {k: progress[k] for k in ("slot", "turn", "stage")}
+        data.check()
+        progress.update(position)
+        result = single.stream_answer(*args.streams, prompt)
+        data.check()
+        progress.update(position)
+        return result
+
+    rules = [coach.EXTERNAL] if args.stdio else [args.rule] if args.rule else list(coach.EXAMPLES)
+    data.check()
+    report = coach.build(data.source, data.items, original, paper, answers, uuid4().hex, rules, progress,
+                         respond=respond if args.stdio else None)
+    data.check()
+    dispatched = sdk.run(args.reviewer, folder, data, report, progress, checkpoints) if args.reviewer else None
+    bundle.package(folder, data, render(data, report), progress, checkpoints, command(folder, digest(report)))
+    return report, dispatched
+
+
+def compare(pairs, folder, progress, checkpoints):
+    _, first, before = receive(pairs[:2], progress)
+    _, second, after = receive(pairs[2:], progress)
+    report = comparison.combine(first, second)
+    data = replace(before, guards=(before.check, after.check))
+    bundle.package(folder, data, render(data, report), progress, checkpoints, command(folder, digest(report)))
+    return report
+
+
+def run(args, progress, checkpoints):
+    need(not (args.check and args.out), "CHECK_READ_ONLY")
+    need(not ((args.check or args.compare) and (args.stdio or args.rule or args.reviewer)), "CHECK_READ_ONLY")
+    if args.reviewer:
+        need(args.reviewer == setup.layout(setup.ROOT)["python"], "USE_PINNED_PROJECT_SDK")
+    if args.check:
+        folder, report, _ = receive(args.check, progress)
+        dispatched = None
+    else:
+        local = files.ROOT / ".local"
+        local.mkdir(exist_ok=True)
+        folder = files.destination(args.out or local / ("desk-coach-" + uuid4().hex), [])
+        recovery.argument(folder)
+        if args.reviewer:
+            files.destination(folder.with_name(folder.name + ".react"), [])
+        if args.compare:
+            report = compare(args.compare, folder, progress, checkpoints)
+            dispatched = None
+        else:
+            with TemporaryDirectory(prefix=".coach-", dir=transfer.output_folder(None).parent) as scratch:
+                report, dispatched = save(args, folder, Path(scratch), progress, checkpoints)
+    pin = digest(report)
+    result = {"status": "COACH_CHECKED" if args.check else "COACH_SAVED", "folder": str(folder),
+              "page": str(folder / "index.html"), "report_sha256": pin, "report": report,
+              "check": command(folder, pin), "sdk_this_command": dispatched, "provider_requests": 0,
+              "new_refund_attempts": progress.get("attempts", 0), "writes_authorized": False}
+    if "case" in progress:
+        result.update(case=progress["case"], case_sha256=progress["case_sha256"])
+    return result
+
+
+def main(args):
+    progress = {"stage": "input"}
+    checkpoints = recovery.Checkpoints(args)
+    try:
+        with ledger.verified_batch(fresh=args.fresh_tools):
+            result = run(args, progress, checkpoints)
+    except (*verify_refunds.ERRORS, subprocess.SubprocessError, KeyboardInterrupt) as exc:
+        reason = str(exc) if type(exc) is ValueError and re.fullmatch("[A-Z_0-9]{2,80}", str(exc)) else "CHECK_INPUT"
+        result = {"status": "COACH_STOPPED", "reason": "INTERRUPTED" if isinstance(exc, KeyboardInterrupt) else reason,
+                  "slot": progress.get("slot"), "turn": progress.get("turn"), "side": progress.get("side"),
+                  "writes_authorized": False, **checkpoints.stopped(progress)}
+    if args.json:
+        print(canonical(result).decode())
+    elif result["status"] == "COACH_STOPPED":
+        view.stopped(result, args.en)
+    else:
+        view.show(result, args.en)
+    if result["status"] == "COACH_STOPPED":
+        return 3
+    return 2 if result["report"]["review"] else 0

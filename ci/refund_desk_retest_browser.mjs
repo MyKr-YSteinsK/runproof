@@ -64,6 +64,17 @@ export async function checkRetest({ page, evaluate, click, until, label, move, t
   assert.ok(await evaluate(preview + ".querySelector('.reply-proof').textContent.includes(" + JSON.stringify(pin) + ")"));
   await exitReply();
   assert.equal(await text("pin"),pin);
+  await hit("#openCoach");
+  await until("coach uses the checked current record", () => evaluate("document.getElementById('labTray').open && " +
+    "document.getElementById('busy').hidden && !!" + lab + ".querySelector('#coachStep4[aria-pressed=true]')"));
+  assert.match(await evaluate(lab + ".querySelector('h1').innerText"), /单问要查交易/);
+  assert.ok(await evaluate(lab + ".host.hasAttribute('data-dark')"));
+  await evaluate(lab + ".getElementById('coachStart').click()");
+  assert.match(await evaluate(lab + ".querySelector('#coachDetail').innerText"), /复用原调查第 3 步/);
+  await evaluate(lab + ".getElementById('coachNext').click()");
+  assert.match(await evaluate(lab + ".querySelector('#coachDetail').innerText"), /不得再次退款/);
+  await exitReply();
+  assert.equal(await text("pin"),pin);
   await hit("#openLab");
   await until("lab uses selected record", () => evaluate("document.getElementById('labTray').open && " +
     "document.getElementById('busy').hidden && !!" + lab + ".querySelector('#A4[aria-pressed=true]')"));

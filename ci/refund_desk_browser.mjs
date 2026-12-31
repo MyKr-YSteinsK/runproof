@@ -469,6 +469,7 @@ export async function checkRefundDesk(t, context) {
   const expected = {
     check: prefix + "desk-check " + pair,
     lab: prefix + "desk-lab --entry " + pair,
+    coach: prefix + "desk-coach --entry " + pair,
     reply: prefix + "desk-reply --entry " + pair,
     note: prefix + "desk-check " + pair + " --claim retry --note .local/" + noteName + " " + claim.note_sha256,
     reopen: prefix + "desk --handoff " + pair,
@@ -477,6 +478,7 @@ export async function checkRefundDesk(t, context) {
   const zhNote = await copy("复制带核对单的命令", "#transferReceipt .copy");
   assert.equal(zhNote, expected.note);
   assert.equal(await copy("复制路径对照命令", "#transferReceipt .copy"), expected.lab);
+  assert.equal(await copy("复制整场复测命令", "#transferReceipt .copy"), expected.coach);
   assert.equal(await copy("复制答复核对命令", "#transferReceipt .copy"), expected.reply);
   const checkedBytes = await readFile(packet);
   const noteBytes = await readFile(note);
@@ -496,6 +498,7 @@ export async function checkRefundDesk(t, context) {
   assert.equal(await copy("Copy handoff digest", "#transferReceipt .copy"), sent.sha256);
   assert.equal(await copy("Copy check command", "#transferReceipt .copy"), expected.check + " --en");
   assert.equal(await copy("Copy lab command", "#transferReceipt .copy"), expected.lab + " --en");
+  assert.equal(await copy("Copy full replay command", "#transferReceipt .copy"), expected.coach + " --en");
   const replyCommand = await copy("Copy reply command", "#transferReceipt .copy");
   assert.equal(replyCommand, expected.reply + " --en");
   const command = await copy("Copy check with note", "#transferReceipt .copy");

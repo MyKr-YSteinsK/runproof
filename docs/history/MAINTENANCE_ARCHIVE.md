@@ -1,5 +1,11 @@
 # RunProof 维护归档
 
+## 2026-12-31 从答复核对到整场复测
+
+[RPF-665 的交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/554#issuecomment-8231732376)对应 [`fa7afb0f`](https://github.com/MyKr-YSteinsK/runproof/tree/fa7afb0f17aec661cd9ee4c3d62cef69b265ad77)。[产品检查 2,431 项通过](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52795302596/job/163418755446)。[Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52795302760/job/163418753742) 必需 987 项，982 项通过、5 项允许跳过，Runtime 和 RPF-89 必需缺口均为 0。
+
+保留[九份交接、21 题和三笔及六笔的原始记录](../项目源文件/HANDOFF_INDEX.md#核对答复和引用步骤)。RPF-666 复用这些调查核对提议发生时可见的证据。旧答卷、整场实答和单题不能互换。收到旧版目录请用生成时的可信源码核对。
+
 ## 2026-12-30 路径实验台与答复核对
 
 [RPF-664 的交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/553#issuecomment-8219896302)对应 [`42271461`](https://github.com/MyKr-YSteinsK/runproof/tree/42271461b0ac6f6f3d6206f03c5a53fc7305fddf)。[产品检查 2,419 项通过](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52742052233/job/163237454418)。[Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52742052392/job/163237455282) 必需 987 项，982 项通过、5 项允许跳过。Runtime 和 RPF-89 必需缺口均为 0。
