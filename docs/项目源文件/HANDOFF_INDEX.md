@@ -2,6 +2,25 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 断线后谁查清了退款
+
+[跟着做](../project/REFUND_RESCUE.md) · [结果和限制](../project/STAGE_CLOSEOUT.md#断线后谁查清了退款) · [RPF-669 的回执与实际检出](https://github.com/MyKr-YSteinsK/runproof/issues/558)
+
+本机证据位于 `.local/rpf-669/rev-1-20270101/`。收到中断或接手目录，先在生成时同版可信源码运行 `desk-rescue --check 目录 另存的报告指纹`。复算通过仍退出 2，表示原程序未答。只持网页无法接手。复核不启动原答题程序或 SDK。
+
+| 从哪里看 | 核对什么 |
+| --- | --- |
+| `probe01/results.json`、`probe04/`、`raw01/` | 旧版五个接口会接受多余答复。修改后看正常、重复、尾字节和提前结束的两方日志。另测 CPython 无缓冲收发 |
+| `cohort04/`、`special04/`、`fault04/` | 与 probe04 一起核对 62 组真实收发。含第 1 问、前一笔结束、重复交接、此前已拦重发、单问、半行、错轮、空行和过长答复 |
+| `travel02/records.json`、`calls.json` | 从 23 个另存目录逐份复核。两组 coach-clean-4 来源不同，名称带各自的试验组。每份的「异地 原交接」保留空题，review 保存接手结果。逐次附命令、退出码及输出指纹 |
+| `travel02/retest-clean-4/` | 单笔第 4 问。看 review/index.html 和两份报告的父子指纹。第 3 步拿到零张回执，接手后第 4 步查到原调查第 3 步的状态 |
+| `verify-new02/src/.local/` | 新建练习的「交接 01」「单独收件」「接手复核」。第 04 份断开，01、07 共用一次调查。与上面的单笔练习分别编号 |
+| `sdk01/` 至 `sdk05/` | 锁定的 openJiuwen 分别接手 5 次。receipt.json 记下命令结果，review.react 单独留存审计。后四组附 wire.json，逐题核对真实调度输入和反馈 |
+| `matrix01/receipt.json`、`positions.json` | 另在内存重建 576 条路径，逐个断点核对问题、原答和接手行动。按原记录去重后共 144 条 |
+| `local-acceptance.json`、`delivery.json` | 最终源码、界面和测试记录，对照实际检出、作业日志与同次制品 |
+
+接手报告中的 `parent_sha256` 对应原中断报告。SDK 只读调度和单纯复算可以产生相同内容。请另核本次命令回执和调度审计。
+
 ## 同一题去掉前文后怎么选
 
 [三种问法](../project/REFUND_CONTEXT.md) · [结果与限制](../project/STAGE_CLOSEOUT.md#去掉前文和换号分别改变了什么) · [RPF-668 验收与检出](https://github.com/MyKr-YSteinsK/runproof/issues/557)

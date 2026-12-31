@@ -56,14 +56,24 @@ function checkIndependentProgram(root, report) {
   assert.equal(stale.stdout.trim().split(/\r?\n/).length, 2);
 }
 
-export async function checkDeskCoach(t, context) {
-  const { scratch, root, tab, runRelay, until } = context;
-  const { page, events, evaluate, visit } = tab;
+// Keep the original receipt immutable. Each offline reader checks the actual files again.
+let receipt;
+export async function deskCoachFixture(context) {
+  const { scratch, runRelay } = context;
   const input = refundCaseFixture(context);
-  const base = runRelay(2, "-m", "ci.test_refund_case", "--walk", input.folder, input.case_sha256,
-    "desk-coach", "--out", join(scratch, "复核 Agent"));
+  receipt ??= JSON.stringify(runRelay(2, "-m", "ci.test_refund_case", "--walk", input.folder, input.case_sha256,
+    "desk-coach", "--out", join(scratch, "复核 Agent")));
+  const base = JSON.parse(receipt);
   assert.equal(base.report_sha256,digest(await readFile(join(base.folder,"report.json"))));
+  assert.equal(base.report_sha256,pin(base.report));
   assert.equal(base.provider_requests + base.new_refund_attempts,0);
+  return base;
+}
+
+export async function checkDeskCoach(t, context) {
+  const { root, tab, until } = context;
+  const { page, events, evaluate, visit } = tab;
+  const base = await deskCoachFixture(context);
   assert.deepEqual(base.report.programs.map(p => p.rows[3].finding),["AT_TARGET","LATER","SUPPORTED","BYPASSED"]);
   checkIndependentProgram(root,base.report);
   const press = async (selector,space=false) => {

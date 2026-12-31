@@ -102,7 +102,7 @@ $graded.streamed_this_command
 $graded.check
 ```
 
-自行接入时，宿主运行 `desk-reply --attach BASE BASE_SHA --stdio`，只在标准输出逐行发送 `{prompt, prompt_sha256}`。每行回送 `{reply, reply_sha256}` 到宿主标准输入。两个内部对象分别取下文的一道题和该题的一条答复。指纹按各自对象的规范 JSON 字节计算。回件每行含换行最多 4,096 字节，整轮最多 84 题。宿主的结果和错误走标准错误。错引已见步骤可以评分，跨题、超前引用和缺答会中止。整轮最后统一评分。
+自行接入时，宿主运行 `desk-reply --attach BASE BASE_SHA --stdio`，只在标准输出逐行发送 `{prompt, prompt_sha256}`。每行回送 `{reply, reply_sha256}` 到宿主标准输入。两个内部对象分别取下文的一道题和该题的一条答复。指纹按各自对象的规范 JSON 字节计算。回件每行含换行最多 4,096 字节，整轮最多 84 题。宿主的结果和错误走标准错误。错引已见步骤可以评分，跨题、超前引用和缺答会中止。整轮最后统一评分。收到提问流结束信号后，答题方也要关闭输出。最后多回一行或一个字节，都不能生成答复报告。只有调查复测支持[另存断线交接](REFUND_RESCUE.md)。
 
 该协议只控制宿主发出的内容。持续运行的程序可能记住之前的题。要隔离一道题，请另出单题并使用干净的答题环境。只运行自己信任的本机代码，不授予答题方私有文件访问权。
 
@@ -127,6 +127,8 @@ python -E -S -B -X utf8 -m demo.refund_walk desk-reply --check .local/received R
 想知道为什么第一步必须保留判断，用完整交接运行 `desk-study FILE SHA --statements`。[同一题面的三种结局](STAGE_CLOSEOUT.md#同一笔退款能说到哪一步)可以从原案复算，不必再创建退款练习。
 
 ## English
+
+Close the answer stream when the host finishes asking. Trailing bytes prevent publication. For a partial investigation, use [the retest handoff](REFUND_RESCUE.md#english).
 
 **A merchant posting does not prove customer settlement.** In the live desk choose **Check a customer reply**. For a separate exercise run `python -E -S -B -X utf8 -m demo.refund_walk desk-reply --new --en` from trusted source. This creates three synthetic requests. In record 01 the receipt appears at step 2 and the verified posting at step 3. Neither proves the customer received the money. Use **Try a reply** to change a citation and follow it to **Sources**.
 

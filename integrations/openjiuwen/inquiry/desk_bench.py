@@ -27,7 +27,7 @@ def roster(source, items):
                                     "continued_in": [e["slot"] for e in source["entries"] if e["path"] in later]}
 
 
-def assemble(source, items, *, rule, progress, before=None, collect=None, saved=None):
+def assemble(source, items, *, rule, progress, before=None, collect=None, saved=None, round_id=None):
     """Use verified inputs only. Replay saved answers without consulting a participant or SDK."""
     need((saved is None) != (collect is None), "BENCH_MODE")
     need(rule is None or rule in answer_trial.RULES, "RETEST_RULE")
@@ -35,7 +35,13 @@ def assemble(source, items, *, rule, progress, before=None, collect=None, saved=
     if before is not None:
         need(before["review_sha256"] == anchor and before["before_sha256"] is None, "BENCH_BASELINE")
     base = digest(before) if before is not None else None
-    nonce = before["round"] if before else saved["round"] if saved is not None else uuid4().hex
+    # Only a live exchange or its interrupted prefix can supply a round.
+    # For saved reports diagnose the source and baseline before the round.
+    if round_id is not None:
+        need(saved is None and (before is None or round_id == before["round"]), "BENCH_ROUND")
+        nonce = round_id
+    else:
+        nonce = before["round"] if before else saved["round"] if saved is not None else uuid4().hex
     need(type(nonce) is str and re.fullmatch("[0-9a-f]{32}", nonce), "BENCH_ROUND")
     scope = digest([SCHEMA, anchor, nonce])
     if saved is not None:

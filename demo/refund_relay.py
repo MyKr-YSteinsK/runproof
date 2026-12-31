@@ -227,6 +227,9 @@ def show(result, args):
     print(result["status"])
     if result["status"] == "RELAY_STOPPED":
         print(result["reason"])
+        if result["reason"] == "EXTRA_REPLY":
+            say(*refund_consult.EXTRA_ANSWER)
+            return
         say("保留原目录。请检查原件、另存的指纹和各批次的顺序。不要重发退款。",
             "Keep the originals. Check the independent digests and batch order. Do not retry the refund.")
         return

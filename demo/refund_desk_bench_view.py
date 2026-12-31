@@ -2,7 +2,8 @@
 from html import escape
 from pathlib import Path
 
-from demo import refund_desk_change as words, refund_desk_retest as single, refund_desk_review_view as review
+from demo import refund_desk_change as words, refund_desk_recovery as recovery
+from demo import refund_desk_retest as single, refund_desk_review_view as review
 from integrations.openjiuwen.inquiry import desk_change as change, desk_intake
 from integrations.openjiuwen.inquiry.sources import digest
 
@@ -141,6 +142,9 @@ def show(source, result, before, en):
 
 
 def stopped(error, en):
+    if recovery.show_interruption(error, en):
+        return
+
     def say(zh, english):
         return english if en else zh
 

@@ -29,6 +29,25 @@ def frame(step):
     return canonical({"reply": reply, "reply_sha256": digest(reply)}) + b"\n"
 
 
+def stream(test, expected, data, *args):
+    """Keep the public bytes that a real peer sees before the question pipe closes."""
+    class Pipe(BytesIO):
+        def close(self):
+            if not self.closed:
+                self.sent = self.getvalue()
+            super().close()
+
+    public, private = Pipe(), StringIO()
+    streams = SimpleNamespace(stdin=SimpleNamespace(buffer=BytesIO(data)),
+                              stdout=SimpleNamespace(buffer=public), stderr=private)
+    with patch.object(cli, "sys", streams):
+        test.assertEqual(cli.main([*map(str, args), "--stdio", "--json"]), expected, private.getvalue())
+    if expected in (0, 2):
+        test.assertTrue(public.closed)
+    raw = public.sent if public.closed else public.getvalue()
+    return strict(private.getvalue().encode()), [strict(line) for line in raw.splitlines()]
+
+
 class DeskRetestChecks:
     def test_desk_retest_sdk_pins_one_worker_with_a_fresh_one_question_workflow_per_answer(self):
         b = self.desk_board()
@@ -112,13 +131,7 @@ class DeskRetestChecks:
         path = b.folder.parent / "host.json"
 
         def run(code, data, *options):
-            public, private = BytesIO(), StringIO()
-            streams = SimpleNamespace(stdin=SimpleNamespace(buffer=BytesIO(data)),
-                                      stdout=SimpleNamespace(buffer=public), stderr=private)
-            with patch.object(cli, "sys", streams):
-                args = ("desk-retest", b.path, b.pin, "--case", *b.pair, "--stdio", "--json", *options)
-                self.assertEqual(cli.main(list(map(str, args))), code)
-            return strict(private.getvalue().encode()), [strict(line) for line in public.getvalue().splitlines()]
+            return stream(self, code, data, "desk-retest", b.path, b.pin, "--case", *b.pair, *options)
 
         partial, sent = run(3, answers[:-1], "--out", path)
         self.assertEqual(partial["reason"], "CHECK_REPLY_LINE")

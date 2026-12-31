@@ -1,5 +1,11 @@
 # RunProof 维护归档
 
+## 2027-01-01 从前文复测到断线交接
+
+[RPF-668 交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/557#issuecomment-8262639027)对应 [`972545cf`](https://github.com/MyKr-YSteinsK/runproof/tree/972545cf4da5c581bbae5e6fe57d8655965ee813)。[首次产品检查](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52938636209/job/163898976336)发现复制命令的预期缺一项。修正后[产品 2,467 项通过](https://github.com/MyKr-YSteinsK/runproof/actions/runs/53017528105/job/164162298593)。[Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/53017528300/job/164162299501) 必需 987 项，982 项通过、5 项允许跳过，Runtime 和 RPF-89 必需缺口均为 0。
+
+[前文、编号和原题的记录](../项目源文件/HANDOFF_INDEX.md#同一题去掉前文后怎么选)按原版本复核。旧版外接程序最终多答一行时仍能生成完整报告。仅凭那份报告无法区分两种收发情况。
+
 ## 2026-12-31 从答复核对到前文复测
 
 [RPF-667 交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/556#issuecomment-8247794805)对应 [`e02f0199`](https://github.com/MyKr-YSteinsK/runproof/tree/e02f019952aedf4877be88718d53cdb9e0a6da3b)。[产品检查 2,455 项通过](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52922914580/job/163847079224)。[Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52922914740/job/163847079571) 必需 987 项，982 项通过、5 项允许跳过，Runtime 和 RPF-89 必需缺口均为 0。

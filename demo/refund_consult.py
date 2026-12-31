@@ -103,16 +103,38 @@ def next_turn(problem, resume, reply):
     return run
 
 
-def stream_answer(reader, writer, prompt):
+def stream_answer(reader, writer, prompt, *, on_disconnect=None):
     """One bounded JSON line in each direction. The host never starts a participant program."""
-    writer.write(canonical({"prompt": prompt, "prompt_sha256": digest(prompt)}) + b"\n")
+    line = canonical({"prompt": prompt, "prompt_sha256": digest(prompt)}) + b"\n"
+    need(writer.write(line) == len(line), "CHECK_PROMPT_WRITE")
     writer.flush()
     raw = reader.readline(4097)
+    # An incomplete or invalid frame must never be treated as a missing answer.
+    if raw == b"" and on_disconnect is not None:
+        on_disconnect(prompt)
+        raise ValueError("ANSWER_STREAM_ENDED")
     need(len(raw) <= 4096 and raw.endswith(b"\n"), "CHECK_REPLY_LINE")
     frame = strict(raw)
     fields(frame, "reply", "reply_sha256")
     need(digest(frame["reply"]) == frame["reply_sha256"], "WRONG_REPLY")
     return frame["reply"]
+
+
+def finish_stream(streams, reason="EXTRA_REPLY"):
+    """Close questions once per exchange, then require EOF before publishing anything."""
+    reader, writer = streams
+    # CPython otherwise leaves the inherited stdout descriptor open. A peer
+    # waiting for the last question would never close its own answer stream.
+    raw = getattr(writer, "raw", writer)  # -u exposes the underlying FileIO directly.
+    fd = raw.fileno() if getattr(raw, "closefd", True) is False else None
+    writer.close()
+    if fd is not None:
+        os.close(fd)
+    need(reader.read(1) == b"", reason)
+
+
+EXTRA_ANSWER = ("最后一答后还有额外内容。没有保存完整报告，请核对答题程序和收发记录。勿重发退款。",
+                "Extra bytes after the last answer. No complete report saved. Check the participant and streams. Do not retry.")
 
 
 def exchange(args, problem, snapshot):
@@ -123,6 +145,7 @@ def exchange(args, problem, snapshot):
                 check_selected(args, run)
                 need(snapshot == files.case_files(args.case), "SOURCE_CHANGED")
             run.answer(stream_answer(*args.streams, run.prompt()))
+        finish_stream(args.streams)
         return run
     if args.command == "turn":
         return next_turn(problem, args.resume, args.reply)

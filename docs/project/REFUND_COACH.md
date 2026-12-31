@@ -46,6 +46,8 @@ node community/openjiuwen/examples/refund_consult_pair.mjs --coach PYTHON .local
 
 自行接入用 `desk-coach --lab LAB LAB_SHA --stdio`。宿主只经标准输出逐行发送 `{prompt, prompt_sha256}`，程序用标准输入逐行交回 `{reply, reply_sha256}`。字段和原始字节规则见[逐题示例](../../community/openjiuwen/examples/refund_consult.mjs)。每行一个 UTF-8 JSON 对象，回件含换行最多 4,096 字节。最终报告走标准错误。会话变更时清空程序状态。单题可以直接从第 4 步开始。勿把私有目录、原案、其他题或后续答案交给程序。只运行已核对的本机代码。这个接口不会沙箱化外部程序。
 
+要保留断线前的实答，加 `--on-disconnect 新目录`。最后一答后，宿主结束发题，答题方随即关闭输出。多回一个字节也不能出完整报告。查看[第 4 步断线练习](REFUND_RESCUE.md)可区分三种情况，整场中断、单独补问缺答和最后多答。
+
 需要核对真实框架调度时，用[已准备好的本机 openJiuwen](REFUND_DESK.md#用-openjiuwen-现场调查)，生成复测时加 `--sdk-python SDK_PYTHON`，填项目固定的解释器路径。只重走被拦截后的可复算路径。固定策略驱动 ReActAgent，向保管人要原件、查交易、查回执、提交建议。每次反馈和本机复算逐项核对。没有记录的读回不能用空结果补齐，这类分支不送进 SDK。审计另存到输出目录同级的 `.react` 目录。普通网页和默认命令只用本机固定规则。以上均无需云模型。
 
 ## 接收人先核对目录
@@ -65,6 +67,8 @@ python -E -S -B -X utf8 -m demo.refund_walk desk-coach --check .local/received R
 **同一道题改答，和前文有关吗？** 保留本轮的整场目录和报告指纹，运行 `desk-context --coach FOLDER SHA --program 1 --at 4 4`。这里选独立练习中的交接 04 第 4 步。各自测试[去掉前文和更换编号](REFUND_CONTEXT.md#让另一个程序答同一题)。如果候选程序提前改道，先回到第一次选择不同的位置。
 
 ## English
+
+With `--stdio`, close the answer pipe when the host ends the question stream. To preserve a verified prefix after a clean disconnect, use [a separate handoff folder](REFUND_RESCUE.md#english).
 
 To separate a changed session ID from a missing history, [repeat a single decision](REFUND_CONTEXT.md#english) with the checked coach folder, its digest, the program number, handoff number and actual step.
 

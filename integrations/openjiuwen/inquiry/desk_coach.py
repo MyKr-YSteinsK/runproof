@@ -115,7 +115,7 @@ def classify(test, reached, target):
 
 def follow_up(test, continuation):
     """Tell a maintainer what is missing using only the last visible question and the stop reason."""
-    if not test:
+    if not test and not continuation:
         return {"kind": "LOCATE"}
     route = continuation or test
     if route["status"] == "SUPPORTED":
@@ -123,27 +123,30 @@ def follow_up(test, continuation):
     last = route["steps"][-1]
     prompt = last["question"] if continuation else last["paper"]["questions"][0]
     action = last["reply"]["action"] if continuation else last["response"]["answers"][0]["action"]
-    view = prompt["view"]
-    reason = route["reason"]
     position = {"path": "continuation" if continuation else "conversation",
                 "turn": prompt["turn"], "prompt_sha256": digest(prompt)}
-    if route["status"] == "GAP":
-        return {**position, "kind": reason, "items": [action]}
+    return {**position, **next_check(prompt["view"], action, route["status"], route["reason"])}
+
+
+def next_check(view, action, status, reason):
+    """The same missing evidence needs the same check even when a later exchange is interrupted."""
+    if status == "GAP":
+        return {"kind": reason, "items": [action]}
     for answer in view["answers"]:
         if answer["answer"] in consult.NO_FILE:
-            return {**position, "kind": answer["answer"].upper(), "items": ["ask_" + answer["to"]]}
+            return {"kind": answer["answer"].upper(), "items": ["ask_" + answer["to"]]}
     missing = [ask for ask, owner in consult.ASK.items() if view["registration"][owner] not in view["received"]]
     if missing:
-        return {**position, "kind": "MISSING_FILES", "items": missing}
+        return {"kind": "MISSING_FILES", "items": missing}
     seen = view["observations"]
     unavailable = [read for read, key in (("state", "snapshot"), ("receipts", "rows"))
                    if read in seen and seen[read][key] is None]
     if unavailable:
-        return {**position, "kind": "READ_UNAVAILABLE", "items": unavailable}
+        return {"kind": "READ_UNAVAILABLE", "items": unavailable}
     unchecked = [read for read in consult.READ if read not in seen]
     if unchecked:
-        return {**position, "kind": "UNCHECKED", "items": unchecked}
-    return {**position, "kind": "MANUAL_REVIEW", "items": []}
+        return {"kind": "UNCHECKED", "items": unchecked}
+    return {"kind": "MANUAL_REVIEW", "items": []}
 
 
 def replay(doc, row, target, scope, rule, respond, saved, progress):

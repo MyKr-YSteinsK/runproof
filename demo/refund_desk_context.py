@@ -1,6 +1,5 @@
 """Replay one real decision with its history, on its own and under the saved alternate session."""
 from dataclasses import replace
-import os
 from pathlib import Path
 import re
 import subprocess
@@ -143,13 +142,7 @@ def exchange(streams, packet, guard):
 
 
 def finish(streams):
-    """Signal end of questions. CPython leaves the inherited stdout descriptor open on close()."""
-    reader, writer = streams
-    fd = writer.fileno() if getattr(getattr(writer, "raw", None), "closefd", True) is False else None
-    writer.close()
-    if fd is not None:
-        os.close(fd)
-    need(reader.read(1) == b"", "CONTEXT_EXTRA_REPLY")
+    single.finish_stream(streams, "CONTEXT_EXTRA_REPLY")
 
 
 def create(args, folder, scratch, progress, checkpoints):

@@ -198,6 +198,7 @@ def exchange(streams, source, parent, handout, progress):
         answers.append(answer)
         for key in ("answer", "slot", "step", "side"):
             progress.pop(key)
+    single.finish_stream(streams)
     source.guard()
     return [{"schema": reply.ANSWERS, "questions_sha256": digest(handout), "answers": answers}]
 

@@ -71,6 +71,8 @@ node community/openjiuwen/examples/refund_consult_pair.mjs --desk PYTHON .local/
 
 自有工具可接 `desk-retest FILE PIN --stdio --out FILE`。使用现有 [逐问协议](REFUND_CONSULT.md)。每轮标准输出一行 `prompt` 和 `prompt_sha256`，标准输入一行 `reply` 和 `reply_sha256`。每行 UTF-8，以 LF 结束，答复含换行至多 4,096 字节。主机报告单独发到标准错误流。这个接口传单条提问和答复，文件方式外面另有一层试卷。最多 7 步。旧答卷、换记录或答错步骤均不能继续。复测期间没有真实业务调用。
 
+**中断前想留下已核对的答复**，给 `desk-retest` 或 `desk-bench` 的 `--stdio` 命令加 `--on-disconnect 新目录`。收到一整题但答复尚无字节就断开，才会保存[可复算的交接目录](REFUND_RESCUE.md)。收完最后一答后，主机会关闭提问流，答题方应读到结束并关闭输出。尾随空行和重复答复都会阻止完整报告生成。
+
 ## 用自己的程序跑完整组
 
 **两版都查明了回滚，为什么只有一版能说明改对了那一题？** 先看第 #02 份。A 只看到空回执就提议重发。内置 B 在同一题先查交易。另接的 Node.js 示例更早就查了交易，看到空回执时已经知道交易回滚。它在只看到空回执时会怎么选，这次还没有测到。[两套程序在 489 步上给出相同答案的反例](STAGE_CLOSEOUT.md#两套程序完全同答还会漏掉什么)。
@@ -95,12 +97,14 @@ node community/openjiuwen/examples/refund_consult_pair.mjs --bench PYTHON .local
 python -E -S -B -X utf8 -m demo.refund_walk desk-bench .local/desk-set REVIEW_PIN --against .local/desk-a A_PIN --check .local/desk-node NODE_PIN
 ```
 
-- 这组练习退出 **2**。任一版有被拦、缺记录或转人工的步骤，申请未定位，或原调查有待办，都需要查看。若有对应后续，先读后续，不重复催交。**0** 表示本组都已查清且无原调查待办。两种结果都不授权写入。**3** 表示核对中止。保留输入和残留输出。已有检查命令先照它只读核对。收答中断时用新目录重测这一版，不拿旧回复补空缺。
+- 这组练习退出 **2**。任一版有被拦、缺记录或转人工的步骤，申请未定位，或原调查有待办，都需要查看。若有对应后续，先读后续，不重复催交。**0** 表示本组都已查清且无原调查待办。两种结果都不授权写入。**3** 表示核对中止。保留输入和残留输出。已有检查命令先照它只读核对。收到中断目录，先用 `desk-rescue --check` 复核。要测完整程序时另用新目录，不把接手人的结论填进原答。
 - 用本机 openJiuwen 时，给 `--rule` 命令加 `--sdk-python $sdkPy`，见[环境准备](../项目源文件/RUNBOOK.md#准备-openjiuwen)。每道题使用独立工作流。`目录名.workflows` 是本机调用记录，另行保管。重算结果相同不能证明用过某个引擎。
 - 接入自己的程序时，将 `--rule` 和策略名换成 `--stdio`。复用[逐问协议](#接入自己的程序)和[无依赖答题示例](../../community/openjiuwen/examples/refund_consult.mjs)。只收当前单题，先回一行再读下一题。切换 `session` 时从第 1 题开始，单条最多 7 步，整组最多 12 份。只把公开标准输出接到答题进程。原组、两版目录、指纹、主机的标准错误输出和工作流留在调查方。不要运行来件指定的程序。
 - 每个新 A 开一轮。同轮同一记录在选择分开前，题目字节完全相同。换轮、调换进度或换组，原答卷不能直接套用。相同记录副本只列出位置。相同经过但记录不同，分别测试。报告不能证明谁作答、谁更新、是否独立或是否还有未交材料。
 
 ## English
+
+Close the answer stream when the host finishes asking. For a single retest or an entire bench, [save a verified interruption](REFUND_RESCUE.md#english) with `--on-disconnect`. Extra bytes after a final answer invalidate the exchange.
 
 ### Run a candidate across a saved review
 

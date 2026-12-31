@@ -23,6 +23,7 @@ def arguments(modes):
     mode = cmd.add_mutually_exclusive_group(required=True)
     mode.add_argument("--rule", action=io.Once, choices=answer_trial.RULES, help="use this local fixed policy")
     mode.add_argument("--stdio", action="store_true", help="exchange public questions over JSON lines, one at a time")
+    single.disconnect_option(cmd)
     mode.add_argument("--check", action=io.Once, nargs=2, metavar=("FOLDER", "SHA256"),
                       help="verify a saved answer set and both pages without a participant")
     cmd.add_argument("--sdk-python", type=Path, action=io.Once, help="with --rule, run a pinned workflow per question")
@@ -49,9 +50,10 @@ def receive(pair, source, items, before, css, progress):
 
 def run(args, progress, checkpoints):
     need(not (args.check and args.out), "BENCH_OUTPUT")
+    need(not getattr(args, "on_disconnect", None) or args.stdio, "RESCUE_STDIO_REQUIRED")
     need(not args.sdk_python or args.rule, "RETEST_SDK_INPUT")
     css = group.view.style() + group.view.style("refund_desk_bench.css")
-    folder, _, items, _, source, check_source = group.verify_saved((args.folder, args.pin), progress)
+    folder, entries, items, _, source, check_source = group.verify_saved((args.folder, args.pin), progress)
     start = recovery.WALK + "desk-bench " + recovery.identity((folder, args.pin))
     inputs = [folder]
     before = None
@@ -81,10 +83,15 @@ def run(args, progress, checkpoints):
     else:
         target = files.destination(args.out or files.ROOT / ".local" / ("desk-bench-" + uuid4().hex), inputs)
         recovery.argument(target)
+        pause = single.disconnect_path(args, target)
+        nonce = (before["round"] if before else uuid4().hex) if pause else None
+        if args.stdio:
+            respond = single.receiver(args, pause, unchanged, checkpoints, entries=entries, items=items,
+                                      review=source, first=before, nonce=nonce)
 
         def collect(doc, scope, slot):
             if args.stdio:
-                return single.exchange(doc, args.streams, unchanged, scope=scope)
+                return single.exchange(doc, args.streams, unchanged, scope=scope, respond=respond)
             return trial.run(doc, rule=args.rule, scope=scope)
 
         active = any(item.record["route"] for item in items)
@@ -92,7 +99,11 @@ def run(args, progress, checkpoints):
         runner = (single.sdk_candidates(args, target, unchanged, progress, checkpoints)
                   if use_sdk else nullcontext(collect))
         with runner as candidate:
-            outcome = bench.assemble(source, items, rule=args.rule, progress=progress, before=before, collect=candidate)
+            outcome = bench.assemble(source, items, rule=args.rule, progress=progress, before=before,
+                                     collect=candidate, round_id=nonce)
+        if args.stdio:
+            # A change of record does not end the participant's stream.
+            single.finish_stream(args.streams)
         if use_sdk:
             calls = outcome["counts"]["questions"]
         pages = render(source, outcome, before, css)

@@ -51,7 +51,7 @@ jobs:
       - name: Precompile shared modules with source checks
         run: >-
           python -I -S -m compileall -q --invalidation-mode checked-hash
-          runtime/runproof_runtime integrations/config_center integrations/openjiuwen integrations/jiuwenswarm
+          runtime/runproof_runtime integrations/config_center integrations/openjiuwen integrations/jiuwenswarm demo
       - name: Check pinned community plugins and combined decisions
         run: |
           python -I -S -B -X utf8 community/openjiuwen/verify.py --plugins

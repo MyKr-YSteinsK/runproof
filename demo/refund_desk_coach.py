@@ -36,6 +36,7 @@ def arguments(modes):
     mode = cmd.add_mutually_exclusive_group()
     mode.add_argument("--rule", action=io.Once, choices=coach.RULES, help="one local control instead of the four examples")
     mode.add_argument("--stdio", action="store_true", help="send only public questions, one at a time")
+    single.disconnect_option(cmd)
     cmd.add_argument("--sdk-python", type=Path, action=io.Once, dest="reviewer",
                      help="run replayable continuations through the pinned local openJiuwen ReActAgent")
     cmd.add_argument("--out", type=Path, action=io.Once, help="new private output folder under .local")
@@ -128,22 +129,31 @@ def command(folder, pin):
 
 
 def save(args, folder, scratch, progress, checkpoints):
+    pause = single.disconnect_path(args, folder, folder.with_name(folder.name + ".react"))
     data, original, paper, answers = inputs(args, folder, scratch, progress, checkpoints)
+    nonce = uuid4().hex
+    if args.stdio:
+        origin = {"round": original["round"], "examples": original["examples"], "answers": answers,
+                  "sha256": digest(original)}
+        peer = single.receiver(args, pause, data.check, checkpoints, entries=data.entries, items=data.items,
+                               review=data.source, first=data.a, second=data.b, nonce=nonce, lab=origin)
 
     def respond(prompt):
         # The host never launches a participant. Recheck the original around each exchange.
         position = {k: progress[k] for k in ("slot", "turn", "stage")}
         data.check()
         progress.update(position)
-        result = single.stream_answer(*args.streams, prompt)
+        result = peer(prompt)
         data.check()
         progress.update(position)
         return result
 
     rules = [coach.EXTERNAL] if args.stdio else [args.rule] if args.rule else list(coach.EXAMPLES)
     data.check()
-    report = coach.build(data.source, data.items, original, paper, answers, uuid4().hex, rules, progress,
+    report = coach.build(data.source, data.items, original, paper, answers, nonce, rules, progress,
                          respond=respond if args.stdio else None)
+    if args.stdio:
+        single.finish_stream(args.streams)
     data.check()
     dispatched = sdk.run(args.reviewer, folder, data, report, progress, checkpoints) if args.reviewer else None
     bundle.package(folder, data, render(data, report), progress, checkpoints, command(folder, digest(report)))
@@ -161,6 +171,7 @@ def compare(pairs, folder, progress, checkpoints):
 
 def run(args, progress, checkpoints):
     need(not (args.check and args.out), "CHECK_READ_ONLY")
+    need(not getattr(args, "on_disconnect", None) or args.stdio, "RESCUE_STDIO_REQUIRED")
     need(not ((args.check or args.compare) and (args.stdio or args.rule or args.reviewer)), "CHECK_READ_ONLY")
     if args.reviewer:
         need(args.reviewer == setup.layout(setup.ROOT)["python"], "USE_PINNED_PROJECT_SDK")

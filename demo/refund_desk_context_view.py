@@ -86,6 +86,8 @@ def show(result, en):
 
 
 def stopped(result, en):
+    if recovery.show_interruption(result, en):
+        return
     print("Context replay stopped" if en else "前文复测已中止", result["reason"])
     if result["component"]:
         print("Check this component" if en else "请核对这一项", result["component"])

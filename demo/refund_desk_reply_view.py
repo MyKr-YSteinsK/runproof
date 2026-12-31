@@ -109,6 +109,8 @@ def show(result, en):
 
 
 def stopped(outcome, en):
+    if recovery.show_interruption(outcome, en):
+        return
     print("Check stopped" if en else "核对中止", outcome["reason"])
     for key, zh in (("file", "文件"), ("side", "答卷序号"), ("answer", "题号"), ("slot", "交接位置"), ("step", "步骤")):
         if outcome[key]:

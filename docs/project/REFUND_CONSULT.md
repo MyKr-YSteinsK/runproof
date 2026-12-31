@@ -75,7 +75,7 @@ if ($turn.status -ne 'CONSULT_SAVED' -or !$turn.review -or $turn.result.decision
 $turn | Select-Object actions, result, html, folder, consult_sha256
 ```
 
-每一步都重新打开原调查，适合换人复核。连续运行时用上面的[双程序入口](../../community/openjiuwen/examples/refund_consult_pair.mjs)，将宿主 `turn --stdio` 的标准输出交给答题程序，答复送回宿主标准输入。每行一个 UTF-8 JSON 对象。问题行含 `prompt` 和 `prompt_sha256`，回复行含 `reply` 和 `reply_sha256`。摘要针对字段内按键排序、无额外空白的 JSON 字节。回复对象只含 `session`、`prompt_sha256` 和 `action`。宿主将终局报告写到自己的标准错误流，不能把两个流合并转发。中断时须重开该练习。答题端只看临时代号和已取得的事实，无法通过回复指定文件或程序。
+每一步都重新打开原调查，适合换人复核。连续运行时用上面的[双程序入口](../../community/openjiuwen/examples/refund_consult_pair.mjs)，将宿主 `turn --stdio` 的标准输出交给答题程序，答复送回宿主标准输入。每行一个 UTF-8 JSON 对象。问题行含 `prompt` 和 `prompt_sha256`，回复行含 `reply` 和 `reply_sha256`。摘要针对字段内按键排序、无额外空白的 JSON 字节。回复对象只含 `session`、`prompt_sha256` 和 `action`。宿主将终局报告写到自己的标准错误流，不能把两个流合并转发。收到提问流结束信号后关闭答复流。最后多回一行也会中止。此接口断线后须重开练习。要单独保存复测中断前的经过，用[调查复测的断线交接](REFUND_RESCUE.md)。答题端只看临时代号和已取得的事实，无法通过回复指定文件或程序。
 
 ## 自带合成来件
 
@@ -101,4 +101,4 @@ python -E -S -B -X utf8 -m ci.refund_consult_study --source THREE PROJECTION_PIN
 
 Use an existing synthetic [case and its separate digest](REFUND_CASE.md#第一次运行). Run `node community/openjiuwen/examples/refund_consult_pair.mjs PYTHON CASE PIN --en` from the repository root using the absolute path to a trusted Python executable. Choose **English** on the local page. The agent asks twice for the event log, then reads the state. A missing readback keeps C on hold even after both originals match. Only the per-step downloads are for the participant.
 
-Keep the whole consultation folder and retain the two digests separately. On another machine, use `python -E -S -B -X utf8 -m demo.refund_relay recheck --case CASE PIN --prior CONSULTATION CONSULT_PIN --en`. Exit 2 requires manual review even after successful verification. Use `turn` without `--stdio` for resumable handoffs. No credentials, model calls or new refunds are needed.
+Keep the whole consultation folder and retain the two digests separately. On another machine, use `python -E -S -B -X utf8 -m demo.refund_relay recheck --case CASE PIN --prior CONSULTATION CONSULT_PIN --en`. Exit 2 requires manual review even after successful verification. Use `turn` without `--stdio` for resumable handoffs. No credentials, model calls or new refunds are needed. For `--stdio`, close the answer pipe after the last question. Extra bytes invalidate the exchange. [Interruption receipts](REFUND_RESCUE.md#english) are available in the desk retest modes.

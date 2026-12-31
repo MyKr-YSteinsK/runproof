@@ -70,7 +70,7 @@ function openSession(rule) {
   };
 }
 
-async function run(rule) {
+async function run(rule, stopBefore) {
   check(allowed.includes(rule));
   const seen = new Set();
   let worker, last, turn, prior, isolated, count = 0;
@@ -80,6 +80,8 @@ async function run(rule) {
       // Check the frame before letting it start a new conversation.
       respondLine(line, () => "hold");
       const { prompt } = JSON.parse(line.toString("utf8"));
+      // The exercise closes the answer pipe before sending any bytes for this turn.
+      if (prompt.turn === stopBefore) return;
       if (last !== prompt.session) {
         check(!seen.has(prompt.session));
         if (worker) {
@@ -108,8 +110,11 @@ async function run(rule) {
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
   try {
     const [mode, rule] = process.argv.slice(2);
-    check(process.argv.length === 4 && ["--stdio", "--session"].includes(mode));
-    if (mode === "--session") await dialogue(false, participant(rule));
+    check(process.argv.length === 4 && ["--stdio", "--session", "--stop-before"].includes(mode));
+    if (mode === "--stop-before") {
+      check(/^[1-7]$/u.test(rule));
+      await run("receipts-first", Number(rule));
+    } else if (mode === "--session") await dialogue(false, participant(rule));
     else await run(rule);
   } catch {
     console.error("Check the public prompt, session, predecessor and local rule.");

@@ -8,6 +8,7 @@
 | --- | --- | --- |
 | 想查程序单问答对后还会不会重发 | [整场复测与接手](../project/REFUND_COACH.md) · [证据索引](HANDOFF_INDEX.md#单问与整场复测) | 在调查台点「整场复测与接手」。独立练习用 `desk-coach --new`。对照两版时都用同一 `--lab LAB SHA`。收到目录先用 `desk-coach --check FOLDER SHA`，分开看原错误和接手结论。 |
 | 少了前文和换了编号，哪种情况下改答 | [同一题的三种问法](../project/REFUND_CONTEXT.md) · [复算记录](HANDOFF_INDEX.md#同一题去掉前文后怎么选) | 单独练习用 `desk-context --new`。网页保存的题和完整交接用 `desk-context --entry HANDOFF SHA --snapshot TEST TEST_SHA`。收到目录先用 `desk-context --check FOLDER REPORT_SHA`。 |
+| 外接程序断线，没收到最后一答 | [断线交接](../project/REFUND_RESCUE.md) · [证据索引](HANDOFF_INDEX.md#断线后谁查清了退款) | 先用 `desk-rescue --check DIR SHA` 核对原件，退出 2 再决定是否 `--take-over`。原程序的缺答与另一人接手后的结论分开看。 |
 | 程序换了查询顺序，原来的引用还对吗 | [按本次步骤核对](../project/REFUND_REPLY.md#程序先查回执时) · [路径答复证据](HANDOFF_INDEX.md#程序和接手者分别能说什么) | 有整场复测或两版对照目录，用 `desk-reply --coach FOLDER SHA --program 1`。接手者另加 `--reviewer`。仅当有题时才可交卷，逐题模式用 `--attach BASE SHA --stdio`。 |
 | 要回复顾客，或收到一份答复目录 | [试答与程序对照](../project/REFUND_REPLY.md) · [收件索引](HANDOFF_INDEX.md#核对答复和引用步骤) | 调查中点「核对给顾客的答复」。独立练习用 `desk-reply --new`。已有交接用 `desk-reply --entry FILE PIN`。收到目录先用 `desk-reply --check FOLDER REPORT_SHA`，看答卷和原调查各自还缺什么。 |
 | 想用一次交件测试新程序 | [现场复测](../project/REFUND_RETEST.md) · [两版同题对照](../project/STAGE_CLOSEOUT.md#同一道风险题改版后怎么答) | 在调查台选「用这笔测试另一版 Agent」。完整交接用 `desk-retest FILE PIN`。逐步接程序用 `--question` 或 `--stdio`。复核用 `--check` 或 `--compare`。 |

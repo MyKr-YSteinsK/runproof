@@ -11,9 +11,12 @@ const bench = process.argv[2] === "--bench";
 const coach = process.argv[2] === "--coach";
 const context = process.argv[2] === "--context";
 const statements = process.argv[2] === "--statements";
-const desk = bench || coach || context || statements || process.argv[2] === "--desk";
+const disconnect = process.argv[2] === "--disconnect";
+const desk = bench || coach || context || statements || disconnect || process.argv[2] === "--desk";
 const [python, source, pin, ...options] = process.argv.slice(desk ? 3 : 2);
-const receipt = desk ? options.shift() : null;
+const practice = disconnect && source === "--new";
+const receipt = practice ? pin : desk ? options.shift() : null;
+const stop = disconnect && !practice && options[0] === "--before" ? options.splice(0,2)[1] : "4";
 const reference = bench && options[0] === "--against" ? options.splice(0, 3) : [];
 const policy = coach || context || statements ? options.shift() : null;
 const engine = context && options[0] === "--engine" ? options.splice(0,2)[1] : "node";
@@ -27,7 +30,8 @@ const start = (exe, args, cwd, report) => spawn(exe, args, {
 });
 
 async function run() {
-  if (!python || !isAbsolute(python) || !existsSync(python) || !source || !/^[a-f0-9]{64}$/u.test(pin ?? "") ||
+  if (!python || !isAbsolute(python) || !existsSync(python) || !source || (!practice && !/^[a-f0-9]{64}$/u.test(pin ?? "")) ||
+      (disconnect && !/^[1-7]$/u.test(stop ?? "")) ||
       (desk && (!receipt || receipt.startsWith("-"))) ||
       (coach && !(await import("./refund_coach.mjs")).allowed.includes(policy)) ||
       (context && (!(await import("./refund_context.mjs")).rules.includes(policy) ||
@@ -38,7 +42,10 @@ async function run() {
     throw new Error("Expected an absolute Python path, input and digest. In desk mode add a new receipt file.");
   }
   // Neither child takes a program name, a filename or a command-line option from a message.
-  const command = context
+  const command = disconnect
+    ? ["demo.refund_walk", ...(practice ? ["desk-coach", "--new"] : ["desk-retest", resolve(source), pin]),
+       "--on-disconnect", resolve(receipt), "--out", resolve(receipt) + (practice ? ".complete" : ".complete.json")]
+    : context
     ? ["demo.refund_walk", "desk-context", "--reuse", resolve(source), pin, "--out", resolve(receipt)]
     : statements
     ? ["demo.refund_walk", "desk-reply", "--attach", resolve(source), pin, "--out", resolve(receipt)]
@@ -56,6 +63,7 @@ async function run() {
     "integrations.openjiuwen.answer_context", "--engine", engine, "--rule", policy] :
     context ? ["refund_context.mjs", "--stdio", policy] :
     statements ? ["refund_reply.mjs", "--stdio", policy] :
+    disconnect ? ["refund_coach.mjs", "--stop-before", stop] :
     coach ? ["refund_coach.mjs", "--stdio", policy] :
     ["refund_consult.mjs", bench ? "--stdio-bench" : "--stdio"];
   if (engine === "openjiuwen") clientArgs.push("--audit-dir", resolve(receipt) + ".workflow");
@@ -87,6 +95,7 @@ try {
   console.error(context ? "Expected --context PYTHON BASE PIN NEW_DIR RULE [--engine node|python|SDK [SDK_PYTHON]] [--en|--json]."
     : statements ? "Expected --statements PYTHON BASE PIN NEW_DIR guarded|hasty|silent [--en|--json]."
     : coach ? "Expected --coach PYTHON LAB PIN NEW_DIR RULE [--en|--json]."
+    : disconnect ? "Expected --disconnect PYTHON --new NEW_DIR or --disconnect PYTHON HANDOFF PIN NEW_DIR [--before 1..7] [--en|--json]."
     : bench ? "Expected --bench PYTHON REVIEW PIN NEW_DIR [--against A_DIR A_PIN] [--en|--json]."
     : desk ? "Expected --desk PYTHON HANDOFF SHA256 NEW_RECEIPT [--en|--json]. Keep existing files."
     : "Check the trusted Python executable, case and digest. Keep the existing files for review.");

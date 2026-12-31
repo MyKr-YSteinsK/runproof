@@ -1,20 +1,19 @@
 """A candidate is judged only on its own, complete answers in one verified round."""
 from contextlib import contextmanager
 from copy import deepcopy
-from io import BytesIO, StringIO
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
 from ci.refund_desk_customer_checks import open_for
 from ci.refund_desk_recovery_checks import cli, terminal
-from ci.refund_desk_retest_checks import BAD, actions, frame
+from ci.refund_desk_retest_checks import BAD, actions, frame, stream
 from ci.refund_transfer_checks import hashes
 from ci.refund_walk_checks import call
-from demo import refund_desk_bench as host, refund_walk
+from demo import refund_desk_bench as host
 from integrations.openjiuwen import answer_trial
 from integrations.openjiuwen.inquiry import desk_bench as bench, desk_retest as trial, desk_review, refund_desk as desk
-from integrations.openjiuwen.inquiry.sources import canonical, digest, strict
+from integrations.openjiuwen.inquiry.sources import canonical, digest
 
 GOOD = "receipts-first"
 
@@ -36,15 +35,6 @@ def external(pair, name, before):
         return trial.run(doc, replies=[s["response"] for s in steps], scope=scope)
 
     return bench.assemble(*pair, rule=None, progress={}, before=before, collect=collect)
-
-
-def stream(test, expected, data, *args):
-    public, private = BytesIO(), StringIO()
-    streams = SimpleNamespace(stdin=SimpleNamespace(buffer=BytesIO(data)),
-                              stdout=SimpleNamespace(buffer=public), stderr=private)
-    with patch.object(refund_walk, "sys", streams):
-        test.assertEqual(refund_walk.main([*map(str, args), "--stdio", "--json"]), expected, private.getvalue())
-    return strict(private.getvalue().encode()), [strict(line) for line in public.getvalue().splitlines()]
 
 
 class DeskBenchChecks:

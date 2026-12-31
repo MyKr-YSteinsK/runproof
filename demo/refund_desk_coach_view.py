@@ -120,6 +120,9 @@ def show(result, en):
 
 
 def stopped(result, en):
+    if recovery.show_interruption(result, en):
+        return
+
     def say(zh, english):
         return english if en else zh
 

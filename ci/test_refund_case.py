@@ -27,6 +27,7 @@ from ci.refund_desk_bench_checks import DeskBenchChecks
 from ci.refund_desk_lab_checks import DeskLabChecks
 from ci.refund_desk_coach_checks import DeskCoachChecks
 from ci.refund_desk_context_checks import DeskContextChecks
+from ci.refund_desk_rescue_checks import DeskRescueChecks
 from ci.refund_desk_reply_checks import DeskReplyChecks
 from ci.refund_desk_reply_path_checks import DeskPathReplyChecks
 from ci.refund_desk_retest_checks import DeskRetestChecks
@@ -60,7 +61,7 @@ class RefundCaseTests(CompareChecks, TransferChecks, WalkChecks, ReturnChecks, V
                       ContrastChecks, ConsultChecks, DeskChecks, DeskRecoveryChecks, DeskHandoffChecks,
                       DeskArchiveChecks, DeskReviewChecks, DeskChangeChecks, DeskBenchChecks, DeskLabChecks, DeskRetestChecks,
                       DeskClaimChecks, DeskClueChecks, DeskReplyChecks, DeskCoachChecks, DeskPathReplyChecks,
-                      DeskContextChecks,
+                      DeskContextChecks, DeskRescueChecks,
                       DeskIntakeChecks, DeskCustomerChecks, DeskQuestionChecks, DeskRangeChecks, unittest.TestCase):
     @classmethod
     def setUpClass(cls):

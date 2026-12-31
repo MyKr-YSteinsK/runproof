@@ -55,6 +55,7 @@ class Checkpoints:
         self.args = args
         self.started = monotonic()
         self.guard = self.latest = self.pending = None
+        self.interruption = None
         self.done = Event()
         self.activity = ("正在准备本机调查。", "Preparing the local desk.", self.started)
 
@@ -128,6 +129,11 @@ class Checkpoints:
     def stopped(self, progress):
         # A rejected input must never be copied into a suggested command.
         info = {k: progress[k] for k in ("stage", "records", "original", "attempts") if k in progress}
+        if self.interruption:
+            saved = self.interruption
+            return {**info, "stage": saved["stage"], "slot": saved["slot"], "turn": saved["turn"],
+                    "next": "REVIEW_INTERRUPTION", "interruption": saved, "provider_requests": 0,
+                    "new_refund_attempts": progress.get("attempts", 0)}
         if self.pending:
             info.update(next="CHECK_LAST_SAVE", inspect=self.pending)
         elif self.guard:
@@ -360,7 +366,29 @@ def show_record(doc, pin, en, full):
     print(say("进度 SHA-256", "Record SHA-256"), pin)
 
 
+def show_interruption(data, en):
+    if saved := data.get("interruption"):
+        from demo.refund_desk_rescue_view import show
+        if count := data.get("new_refund_attempts"):
+            print(("New synthetic requests" if en else "本次新建合成退款"), count)
+        show(saved, en)
+        return True
+    if data.get("reason") in ("EXTRA_REPLY", "CONTEXT_EXTRA_REPLY"):
+        from demo.refund_consult import EXTRA_ANSWER
+        print(EXTRA_ANSWER[en])
+        if data.get("inspect") or data.get("recovery"):
+            show_saved(data, en)
+        return True
+    if data.get("reason") in ("RESCUE_OUTPUT_COLLISION", "RESCUE_STDIO_REQUIRED"):
+        print("Use --on-disconnect only with --stdio. Choose separate new paths for the report and handoff."
+              if en else "--on-disconnect 只能配合 --stdio 使用。完整报告与交接目录须指定不同的新路径。")
+        return True
+    return False
+
+
 def explain(data, en):
+    if show_interruption(data, en):
+        return
     print(data["status"], data["stage"], data["reason"])
     if data["reason"] == "REPEATED_SIZE":
         print("Omit --also to check one group. To compare two groups, use a three-request handoff and a six-request handoff."
@@ -422,6 +450,10 @@ def explain(data, en):
         print("This is a small record. Supply --case CASE SHA256, or ask for a full handoff."
               if en else "这是单条进度。请加上 --case 原案目录 原案指纹，或请对方提供完整交接文件。")
         return
+    show_saved(data, en)
+
+
+def show_saved(data, en):
     if recovery := data.get("recovery"):
         print("Use the last checked files. Verify first if a record exists. These commands use plain Python."
               if en else "只接手已核对的材料。有进度时先复算，再继续。以下命令用普通 Python，不会再发起退款。")

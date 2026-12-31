@@ -6,7 +6,7 @@ from pathlib import Path
 from community.openjiuwen import review_refunds as io
 from demo import prepare_openjiuwen as setup, refund_case, refund_desk_recovery as recovery
 from demo import refund_relay_files as files
-from demo.refund_consult import stream_answer
+from demo.refund_consult import finish_stream, stream_answer
 from integrations.openjiuwen import answer_trial, refund_ledger as native
 from integrations.openjiuwen.inquiry import desk_retest as trial
 from integrations.openjiuwen.inquiry import refund_sheet as sheet
@@ -32,6 +32,7 @@ def arguments(modes):
                          help="continue a verified unanswered test, with no new desk actions")
     variant.add_argument("--stdio", action="store_true",
                          help="exchange one public JSON line per step, send the private report to stderr")
+    disconnect_option(cmd)
     cmd.add_argument("--reply", action="append", nargs=2, metavar=("ANSWER", "SHA256"),
                      help="one reply to the next question, repeat in order")
     cmd.add_argument("--sdk-python", type=Path, action=io.Once,
@@ -39,6 +40,30 @@ def arguments(modes):
     output = cmd.add_mutually_exclusive_group()
     output.add_argument("--out", action=io.Once, type=Path, help="new private test record under .local")
     output.add_argument("--question", action=io.Once, type=Path, help="save only the next public question if present")
+
+
+def disconnect_option(cmd):
+    cmd.add_argument("--on-disconnect", type=Path, action=io.Once, metavar="DIR",
+                     help="with --stdio, save a private handoff in a new .local folder on clean EOF mid-question")
+
+
+def disconnect_path(args, target, *reserved):
+    path = getattr(args, "on_disconnect", None)
+    if path is None:
+        return None
+    need(args.stdio, "RESCUE_STDIO_REQUIRED")
+    folder = files.destination(path, [])
+    recovery.argument(folder)
+    need(folder not in (target, *reserved), "RESCUE_OUTPUT_COLLISION")
+    return folder
+
+
+def receiver(args, folder, unchanged, checkpoints, **source):
+    """One reply stream spans every record. Only an opted-in host retains the prefix."""
+    if folder is None:
+        return lambda prompt: stream_answer(*args.streams, prompt)
+    from demo import refund_desk_rescue
+    return refund_desk_rescue.capture(args, folder, unchanged, checkpoints, **source)
 
 
 def browser(doc, data):
@@ -91,10 +116,11 @@ def participate(doc, answer, unchanged, *, scope=None):
     return report
 
 
-def exchange(doc, streams, unchanged, *, scope=None):
+def exchange(doc, streams, unchanged, *, scope=None, respond=None):
     def reply(paper):
         prompt, = paper["questions"]
-        return sheet.replies(paper, [stream_answer(*streams, prompt)])
+        answer = respond(prompt) if respond else stream_answer(*streams, prompt)
+        return sheet.replies(paper, [answer])
 
     return participate(doc, reply, unchanged, scope=scope)
 
@@ -151,7 +177,7 @@ def sdk_test(doc, args, path, unchanged, progress, checkpoints):
         return test(doc)
 
 
-def evaluate(doc, args, unchanged):
+def evaluate(doc, args, unchanged, checkpoints, target):
     if args.check:
         need(not (args.out or args.reply or args.question), "RETEST_CHECK_ONLY")
         return trial.verify(doc, received(args.check, trial.LIMIT))
@@ -160,7 +186,10 @@ def evaluate(doc, args, unchanged):
     if args.stdio or args.rule:
         need(not (items or args.question), "RETEST_INPUT")
     if args.stdio:
-        return exchange(doc, args.streams, unchanged)
+        peer = receiver(args, disconnect_path(args, target), unchanged, checkpoints, record=doc)
+        report = exchange(doc, args.streams, unchanged, respond=peer)
+        finish_stream(args.streams)
+        return report
     replies = []
     if args.resume:
         prior = trial.verify(doc, received(args.resume, trial.LIMIT))
@@ -186,7 +215,12 @@ def observation(report, number, action, say):
     # Step numbers are one-based. The following question contains exactly this step's result.
     steps = report["steps"]
     paper = steps[number]["paper"] if number < len(steps) else report["next"]
-    view = paper["questions"][0]["view"]
+    # v1 bench pages are compared byte-for-byte, including the original count label.
+    return describe_observation(paper["questions"][0]["view"], action, say, bench_v1=True)
+
+
+def describe_observation(view, action, say, *, bench_v1=False):
+    """Read only a fact already visible at this question."""
     if action in trial.consult.ASK:
         last = view["answers"][-1]
         if last["answer"] == "file":
@@ -197,7 +231,9 @@ def observation(report, number, action, say):
     seen = view["observations"][action]
     if action == "receipts":
         rows = seen["rows"]
-        return say("查不到", "Unavailable") if rows is None else say("%d 张", "%d receipts") % len(rows)
+        if rows is None:
+            return say("查不到", "Unavailable")
+        return say("%d 张", "%d receipts" if bench_v1 or len(rows) != 1 else "%d receipt") % len(rows)
     state = seen["snapshot"]
     if state is None:
         return say("查不到", "Unavailable")
@@ -289,6 +325,7 @@ def show_comparison(result, en):
 
 def run(doc, args, unchanged, progress, checkpoints):
     progress["stage"] = "retest"
+    need(not getattr(args, "on_disconnect", None) or args.stdio, "RESCUE_STDIO_REQUIRED")
     if args.sdk_python:
         need(args.rule and args.out and not args.reply, "RETEST_SDK_INPUT")
     if args.compare:
@@ -303,9 +340,8 @@ def run(doc, args, unchanged, progress, checkpoints):
         report = sdk_test(doc, args, destination(), unchanged, progress, checkpoints)
     else:
         # Fail before sharing a prompt if there is nowhere to write. Recheck after the exchange too.
-        if args.stdio and args.out:
-            destination()
-        report = evaluate(doc, args, unchanged)
+        target = destination() if args.stdio and args.out else None
+        report = evaluate(doc, args, unchanged, checkpoints, target)
     pin = digest(report)
     inputs = [x for x in (args.check, args.resume, *(args.reply or [])) if x]
 

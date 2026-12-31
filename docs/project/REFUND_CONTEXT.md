@@ -58,7 +58,7 @@ python -E -S -B -X utf8 -m demo.refund_walk desk-context --compare .local/before
 
 参考[独立示例](../../community/openjiuwen/examples/refund_context.mjs)、[工作流入口](../../integrations/openjiuwen/answer_context.py)和[消息校验](../../integrations/openjiuwen/inquiry/refund_context.py)。只连接核对过的本机程序，进程之间没有沙箱。不要交出私有目录或将原件放入题面。
 
-- 主机运行 `desk-context --reuse FOLDER SHA --stdio`。也可选择已有 `--coach` 的题。标准输出逐行发题，标准输入逐行收答，最终报告走标准错误。先等一题、回一答并立即刷新。主机关闭发题流后，答题程序结束输出。
+- 主机运行 `desk-context --reuse FOLDER SHA --stdio`。也可选择已有 `--coach` 的题。标准输出逐行发题，标准输入逐行收答，最终报告走标准错误。先等一题、回一答并立即刷新。主机关闭发题流后，答题程序结束输出。末尾多余内容会中止整场。需要保存外接程序断线前的实答时，请用[单笔、整组或整场接口](REFUND_RESCUE.md#让自己的程序参加)。
 - 题为 `{prompt, prompt_sha256}`。只把 `prompt.messages` 交给策略。其中 `history` 是空数组或完整前文，每项有 `prompt` 和 `reply`。`current` 是当步消息。`ticket` 只用于把回件和本轮题目对应。单问可以直接从第 4 步开始。
 - 答为 `{reply, reply_sha256}`。自有程序用 `engine="external"`，`version` 和 `rule` 都为 `null`。用当前题允许的动作和 `refund_sheet.propose` 构造 `answer`，用 `refund_context.receipt` 绑定整题及消息的两个指纹。每题只能回答一次。
 - 采用仓库的 `canonical` JSON 字节，帧尾加一个 LF。指纹按对应对象计算，不含换行。题含换行至多 128 KiB，答含换行至多 4,096 字节。每条路径至多 7 步，每套程序最多收 18 题。外接程序应只使用本次给出的上下文，不能向后面的测试抄答案。
