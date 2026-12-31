@@ -28,11 +28,11 @@ class Rejected(ValueError):
 
 
 def assets():
-    from demo import refund_desk_lab_view
+    from demo import refund_desk_lab_view, refund_desk_reply_view
     pages = {url: (mime, Path(__file__).with_name(name).read_bytes()) for url, (name, mime) in ASSETS.items()}
     pages["/lab.js"] = ("text/javascript", (refund_desk_lab_view.script() + "\nexport {labDigest, mountLab};").encode())
-    reply = Path(__file__).with_name("refund_desk_reply.js").read_text(encoding="utf-8")
-    pages["/reply.js"] = ("text/javascript", (reply + "\nexport {mountReply, replyPins};").encode())
+    reply = refund_desk_reply_view.script()
+    pages["/reply.js"] = ("text/javascript", (reply + "\nexport {mountReply, replyPins, replyExamples};").encode())
     coach = Path(__file__).with_name("refund_desk_coach.js").read_text(encoding="utf-8")
     pages["/coach.js"] = ("text/javascript", (coach + "\nexport {mountCoach, coachPins};").encode())
     return pages

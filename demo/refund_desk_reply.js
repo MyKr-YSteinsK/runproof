@@ -7,24 +7,43 @@ async function replyDigest(value) {
   return Array.from(new Uint8Array(hash), x => x.toString(16).padStart(2,"0")).join("");
 }
 
-async function replyPins({report, report_sha256, records, paper, responses}) {
+async function replyPins({report, report_sha256, records, paper, responses, program}) {
   const check = async (value, pin) => {
     if (await replyDigest(value) !== pin) throw Error("digest");
   };
   await check(report, report_sha256);
   if (report.questions_sha256) await check(paper, report.questions_sha256);
-  for (const row of report.rows) {
+  if (report.route) {
+    await check(program, report.route.program_sha256);
+    if (program.rule !== report.route.rule || program.rows.length !== report.rows.length) throw Error("program");
+  }
+  for (const [i, row] of report.rows.entries()) {
     const doc = records[row.record_sha256];
     await check(doc, row.record_sha256);
+    const activity = program?.rows[i];
+    if (report.route && activity.record_sha256 !== row.record_sha256) throw Error("record");
+    for (const stop of [row.route?.interception,row.route?.stopped]) {
+      if (!stop) continue;
+      const actor = stop === row.route.interception || !report.route.reviewer ? "program" : "reviewer";
+      const turn = replyTurn(row,activity,{...stop,actor});
+      await check(turn.question,stop.prompt_sha256);
+      if (turn.reply.prompt_sha256 !== stop.prompt_sha256 || turn.reply.action !== stop.action) throw Error("stop");
+    }
     for (const {event, number, question_sha256} of row.points) {
-      await check(doc.steps[event.step - 1].question, event.prompt_sha256);
+      if (report.route) {
+        const turn = replyTurn(row,activity,event);
+        await check(turn.question,event.prompt_sha256);
+        if (turn.question.turn !== event.step || turn.reply.prompt_sha256 !== event.prompt_sha256 ||
+            turn.reply.action !== event.action || turn.source !== event.source_step ||
+            (turn.source && doc.steps[turn.source-1].reply.action !== event.action)) throw Error("turn");
+      } else await check(doc.steps[event.step - 1].question, event.prompt_sha256);
       if (number) await check(paper.questions[number - 1], question_sha256);
     }
   }
   for (const [i, sheet] of report.received.entries()) await check(responses[i], sheet.sha256);
 }
 
-function mountReply(root, model, en, close) {
+function mountReply(root, model, en, close, change) {
   const {report, records, responses, paper} = model;
   const {rows, received, comparison, counts} = report;
   const claims = ["posted", "rolled_back", "receipt", "settled", "not_settled", "retry"];
@@ -79,10 +98,13 @@ function mountReply(root, model, en, close) {
     add(box,"pre","",JSON.stringify(data,null,2)).tabIndex = 0;
     return box;
   }
+  const path = replyPath(model,{add,button,icon,t,step,title,slots,label});
   const flagged = n => received.some(s => s.flagged.includes(n));
   const changed = n => comparison?.changed.includes(n);
   const issued = rows.flatMap((row, i) => row.points.filter(p => p.number).map(p => ({i, p})));
-  const first = issued.find(({p}) => changed(p.number)) ?? issued.find(({p}) => flagged(p.number));
+  const first = issued.find(({p}) => changed(p.number)) ?? issued.find(({p}) => flagged(p.number))
+    ?? issued.find(({p}) => p.event.action === "confirmed" && path.flags(p).length)
+    ?? issued.find(({p}) => path.flags(p).length);
   const defaultTab = received.length ? "sheets" : "try";
   let record, cursor, draft, origin, missingQuestion = false, tab = defaultTab;
 
@@ -98,6 +120,10 @@ function mountReply(root, model, en, close) {
     cursor = picked?.event.step || 0;
     draft = {};
     if (!picked) return;
+    if (report.route) {
+      for (const f of picked.copy ?? []) if (f.cited) draft[f.claim] = f.cited;
+      return;
+    }
     // Deliberately include one unsupported assertion. An illustration is never a received answer.
     for (const key of claims) {
       if (picked.checks[key].verdict === "SUPPORTED") draft[key] = picked.checks[key].step;
@@ -120,10 +146,12 @@ function mountReply(root, model, en, close) {
       result.scrollIntoView({block:"start"});
     }
   }
-  function rowName(row) {
+  function rowName(row, position) {
     const turn = records[row.record_sha256].route?.turn;
-    return turn ? t("申请 ","Request ") + pair(turn) + " · " + t(row.points.length+" 步",row.points.length+" steps")
-      : t("尚未定位","Unlocated");
+    if (!turn) return t("尚未定位","Unlocated");
+    const summary = report.route ? (position ? step(position) : path.status(row))
+      : t(row.points.length+" 步",row.points.length+" steps");
+    return t("申请 ","Request ") + pair(turn) + " · " + summary;
   }
   function layout(parent, row) {
     const rail = add(parent,"aside","rail");
@@ -137,9 +165,11 @@ function mountReply(root, model, en, close) {
       const node = button(list,"record-"+i,"record",[],() => select(i,null,"record-"+i),i === record);
       add(node,"span","slot",icon(item.slots.length > 1 ? "copy":"file"),slots(item));
       add(node,"span","sub",rowName(item));
-      if (item.points.some(p => flagged(p.number))) {
-        const alert = add(node,"span","signal reply-flag",icon("alert"));
-        alert.title = t("答卷有待核对的说法","Statement needs attention");
+      const issue = item.points.some(p => flagged(p.number));
+      if (issue || item.points.some(p => p.number && path.flags(p).length)) {
+        const alert = add(node,"span",issue ? "signal reply-flag" : "signal reply-warning",icon(issue ? "alert":"edit"));
+        alert.title = issue ? t("答卷有待核对的说法","Statement needs attention")
+          : t("照搬原稿会出错","Reusing original wording would introduce an error");
         node.setAttribute("aria-label",node.innerText + " · " + alert.title);
       }
     }
@@ -171,9 +201,10 @@ function mountReply(root, model, en, close) {
     for (const [i, item] of rows.entries()) add(selectRow,"option","",slots(item)+" · "+rowName(item)).value = i;
     selectRow.value = record;
     selectRow.onchange = () => select(Number(selectRow.value),null,"record");
+    if (change || report.route) path.picker(intro,change && ((p,r) => change(p,r,en)));
     const kicker = add(intro,"div","kicker");
     add(kicker,"span","scope",t("合成数据","Synthetic"));
-    add(kicker,"span","",rowName(row));
+    add(kicker,"span","",rowName(row,cursor));
     if (row.opening) add(kicker,"span","","¥"+(row.opening.amount_fen/100).toFixed(2));
     const seen = row.points.slice(0,cursor).map(p => p.event);
     const heading = !cursor ? t("先确认顾客问的是哪一笔","Identify the refund first")
@@ -182,12 +213,13 @@ function mountReply(root, model, en, close) {
       : unresolvedFile(seen)
         ? t("金额相同，能证明是这笔退款吗？","Does the same amount prove it’s this refund?")
         : t("这笔退款，能告诉顾客钱到了吗？","Can we tell the customer the refund arrived?");
-    add(intro,"h1","",heading);
+    const special = report.route && path.headline(row,row.points[cursor-1],tab);
+    add(intro,"h1","",special?.[0] ?? heading);
     const sub = !cursor ? t("请核对原工单和批次。这条记录没有进入查账，也没有出题。","Check the ticket and batch. No ledger check or question for this record.")
       : seen.at(-1).action === "rolled_back" ? t("回滚说明商家账上没有变化。再次付款需要另行审批。","The merchant ledger did not change. A new payment needs separate approval.")
       : seen.some(e => e.action === "state") ? t("商家的退款账和顾客的收款记录是两份证据。选一步，看看当时能说到哪。","The merchant ledger and customer settlement are separate. Pick a step to see what it supports.")
       : t("核对原工单和事件文件。金额相同的另一笔退款不能替本单作证。","Check the ticket and events. Another refund of the same amount cannot establish this one.");
-    add(intro,"p","lead",sub);
+    add(intro,"p","lead",special?.[1] ?? sub);
     const nav = add(shell,"nav");
     nav.setAttribute("aria-label",t("查看方式","Review mode"));
     for (const [key, sign, text] of [["try","edit",t("逐句试答","Try a reply")],["sheets","table",t("程序答卷","Submissions")],
@@ -217,6 +249,13 @@ function mountReply(root, model, en, close) {
       const text = add(node,"span","step-text");
       add(text,"strong","",later ? t("查看下一段","View later step") : label(event));
       add(text,"span","hint",later ? t("暂不计入","Not used yet") : t(...model.events[record][i]));
+      if (!later && report.route) {
+        const who = report.route.reviewer ? (event.actor === "program" ? t("接手前","Inherited") : t("接手后","Reviewer"))
+          : t("程序","Program");
+        const from = event.source_step ? t(" · 原调查"," · Original ")+step(event.source_step)
+          : event.action === "hold" ? t(" · 主动停手"," · Voluntary hold") : t(" · 经核实"," · Verified");
+        add(text,"span","route-owner",who+from);
+      }
       if (tab === "sheets" && flagged(number)) add(node,"span","reply-flag",icon("alert"));
     }
     const foot = add(box,"div","reply-foot");
@@ -230,8 +269,12 @@ function mountReply(root, model, en, close) {
     add(foot,"p","hint",held.has("ticket") ? t("已有工单","Ticket received") : t("缺原工单","Missing ticket"),
       " · ",held.has("events") ? t("已有事件文件","Events received"):t("缺事件文件","Missing events"));
     if (excluded) add(foot,"p","reply-flag",t("已隔离 "+excluded+" 份错件","Mismatched files excluded · "+excluded));
-    if (row.continued_in.length) add(foot,"p","hint",t("后续材料另存于 ","Continuation saved in "),
+    if (row.continued_in.length && !row.supplements?.length) add(foot,"p","hint",t("后续材料另存于 ","Continuation saved in "),
       row.continued_in.map(n=>"#"+pair(n)).join(" / "));
+    if (report.route && cursor === row.points.length) {
+      path.stopNote(box,row);
+      path.forks(box,row,(i,n) => select(i,rows[i].points[n-1],"record-"+i));
+    }
   }
 
   function guidance(box, row, current) {
@@ -250,13 +293,17 @@ function mountReply(root, model, en, close) {
     } else if (events.some(e => e.outcome === "state_unavailable")) {
       statement = t("暂时查不到交易状态，无法确认退款是否入账。","The transaction state was unavailable. We cannot confirm posting.");
       next = t("请维护者按原申请号核查交易。查不到不代表没到账。","Have the operator trace the original transaction. Unavailable does not mean unpaid.");
+    } else if (last.action === "hold") {
+      statement = got("receipt") ? t("已查到一张匹配的退款回执，仍不能确认最终结果。","One receipt matches. The outcome remains unconfirmed.")
+        : t("目前还不能确认退款结果。","We cannot confirm the refund outcome.");
+      next = t("已转人工复核，请保留已取得的材料。","Keep the evidence for manual review.");
     } else if (last.action === "receipts" || last.action === "state") {
       statement = got("receipt") ? t("已查到一张匹配的退款回执，仍在核对交易结论。","We found one matching receipt. The finding is still pending.")
         : t("我们还在核对这笔退款，暂时无法确认结果。","We are checking the refund. The outcome is still unconfirmed.");
       next = t("以核验方的决定为准，单次读回不足以下结论。","Wait for the verifier’s decision before stating an outcome.");
     } else {
       statement = t("我们还在核对这笔退款的原始材料，暂时无法确认结果。","We are checking the original documents. The outcome is still unconfirmed.");
-      next = last.action === "hold" || ["declined","unavailable","pickup_stopped","copy"].includes(last.outcome)
+      next = ["declined","unavailable","pickup_stopped","copy"].includes(last.outcome)
         ? t("请负责人核对归档和登记，停止催交。","Escalate to check the archive and register. Stop requesting files.")
         : last.outcome === "applicant" ? t("先核对申请人提供的线索。","Check the applicant’s information.")
         : last.outcome === "match" ? t("按登记核对已收齐的原件，再查账。","Check that both registered originals are present before reading the ledger.")
@@ -293,6 +340,10 @@ function mountReply(root, model, en, close) {
     if (key === "retry") add(parent,"span","hint",t("只读调查","Read-only"));
   }
   function trial(box, row, current) {
+    if (report.route) {
+      guidance(box,row,current);
+      path.copied(box,current);
+    }
     const head = add(box,"div","line reply-heading");
     add(head,"h2","",t("试着组织答复","Draft a reply"));
     button(head,"supported","quiet",[icon("check"),t("只选有据的说法","Use supported facts")],() => {
@@ -300,7 +351,9 @@ function mountReply(root, model, en, close) {
       for (const [key,c] of Object.entries(current.checks)) if (c.verdict === "SUPPORTED") draft[key] = c.step;
       render("supported");
     });
-    add(box,"p","hint",t("勾选想说的话，再选依据来自哪一步。初始示例故意留了一处错误。","Select statements and cite a step. The initial example includes a deliberate error."));
+    add(box,"p","hint",report.route
+      ? t("按本次步骤修改试答。这里的改动不会计入程序答卷。","Cite steps from this path. Edits here never count as submitted answers.")
+      : t("勾选想说的话，再选依据来自哪一步。初始示例故意留了一处错误。","Select statements and cite a step. The initial example includes a deliberate error."));
     const table = add(box,"div","reply-grid");
     const header = add(table,"div","reply-statement caption");
     for (const text of [t("准备说的话","Statement"),t("引用步骤","Cited step"),t("核对结果","Finding")]) add(header,"span","",text);
@@ -347,12 +400,13 @@ function mountReply(root, model, en, close) {
     add(feedback,"strong","",t("有据 "+backed+" 句",backed+" supported"));
     add(feedback,"span",problems ? "reply-flag":"",t("需改 "+problems+" 句",problems+" to revise"));
     add(feedback,"span","",t("漏说 "+omitted+" 句",omitted+" omitted"));
-    guidance(box,row,current);
+    if (!report.route) guidance(box,row,current);
   }
 
   function handout(box, current) {
     if (!paper) {
-      add(box,"p","",t("还没有已定位的记录。","No located record yet."));
+      add(box,"p","",report.route ? t("本方没有可出题的步骤。","No eligible steps on this path.")
+        : t("还没有已定位的记录。","No located record yet."));
       return;
     }
     if (close) {
@@ -442,7 +496,7 @@ function mountReply(root, model, en, close) {
     const head = add(box,"div","line reply-heading");
     add(head,"h2","",t("追到原始步骤","Trace to the original"));
     if (origin) button(head,"return-reply","quiet",[icon("back"),
-      origin.tab === "try" ? t("返回试答","Back to draft") : t("返回答卷","Back to sheet"),step(origin.cursor)],() => {
+      origin.tab === "try" ? t("返回试答 · ","Back to draft · ") : t("返回答卷 · ","Back to sheet · "),step(origin.cursor)],() => {
       const {id} = origin;
       ({tab, cursor, draft} = origin);
       origin = null;
@@ -451,20 +505,32 @@ function mountReply(root, model, en, close) {
     });
     if (current) {
       const {event,number} = current;
-      const item = doc.steps[cursor-1];
+      const item = report.route ? replyTurn(row,model.program.rows[record],event) : doc.steps[cursor-1];
+      const source = report.route ? event.source_step : cursor;
       add(box,"p","",step(cursor)," · ",t(...model.events[record][cursor-1]));
+      if (report.route && source) add(box,"p","route-owner",t("来自原调查","From original ")+step(source));
       const action = event.action;
-      const result = ["state","receipts"].includes(action) ? doc.steps[cursor].question.view.observations[action]
-        : action.startsWith("ask_") ? doc.deliveries.find(d => d.step === cursor)?.contact ?? {outcome:event.outcome}
-        : doc.result;
+      const result = ["state","receipts"].includes(action) ? doc.steps[source].question.view.observations[action]
+        : action.startsWith("ask_") ? doc.deliveries.find(d => d.step === source)?.contact ?? {outcome:event.outcome}
+        : report.route ? {decision:action,reason:item.reason} : doc.result;
       raw(box,t("当步返回","Observed at this step"), result).open = true;
-      raw(box,t("原提问和选择","Original prompt and choice"),item);
-      add(box,"p","hint",t("原提问指纹","Original prompt SHA-256"));
+      raw(box,t("当步提问和选择","Prompt and choice at this step"),item);
+      if (report.route && source)
+        raw(box,t("原调查的提问和选择","Original investigation prompt and choice"),doc.steps[source-1]);
+      add(box,"p","hint",t("当步提问指纹","Prompt SHA-256"));
       add(box,"code","hash",event.prompt_sha256);
       if (number) {
         raw(box,t("事后补问 · 匿名题","Separate public question"),paper.questions[number-1]);
         for (const [i, sheet] of responses.entries())
           raw(box,t("答卷 ","Sheet ")+(i+1)+" · "+t("该题原答","Original answer"),sheet.answers[number-1]);
+      }
+    }
+    if (report.route && cursor === row.points.length) {
+      const notes = [row.route.interception, row.route.status === "GAP" && row.route.stopped];
+      for (const stop of notes.filter(Boolean)) {
+        const actor = stop === row.route.interception || !report.route.reviewer ? "program" : "reviewer";
+        const heading = stop === row.route.interception ? t("被拦提议","Blocked proposal") : t("缺记录的提问","Unrecorded observation");
+        raw(box,heading+" · "+step(stop.step),replyTurn(row,model.program.rows[record],{...stop,actor}));
       }
     }
     const check = add(box,"div","reply-proof");
@@ -478,6 +544,8 @@ function mountReply(root, model, en, close) {
       outcome.textContent = t("页内指纹核对失败。停止使用，保留原件。","Digest check failed. Stop and keep the originals.");
     });
     const entries = [[t("报告","Report"),model.report_sha256],[t("调查记录","Desk record"),row.record_sha256],
+      [t("整场复测","Full replay"),report.route?.coach_sha256],
+      [t("所选程序的复测结果","Selected program's run"),report.route?.program_sha256],
       ...row.slots.map(n=>[t("交接 ","Handoff ")+"#"+pair(n),report.handoffs[n-1]]),
       [t("原题目录","Unanswered exercise"),report.basis_sha256],[t("题单","Handout"),report.questions_sha256],
       ...received.map((s,i) => [t("答卷 ","Sheet ")+(i+1),s.sha256])];
@@ -521,7 +589,16 @@ function mountReply(root, model, en, close) {
         source.scrollIntoView({block:"center"});
       });
     }
+    if (!point && report.route) {
+      path.stopNote(box,row);
+      path.forks(box,row,(i,n) => select(i,rows[i].points[n-1],"record-"+i));
+    }
     if (tab === "proof") proof(box,row,point,doc);
+    else if (path.shared(point)) {
+      add(box,"h2","",t("原程序取得的依据","Evidence gathered by the program"));
+      add(box,"p","",t(...model.events[record][cursor-1]));
+      button(box,"inspect","quiet",[t("追到原件","Trace to source")],() => {tab="proof"; render("tab-proof");});
+    }
     else if (tab === "sheets") sheets(box,point);
     else if (point) trial(box,row,point);
     else {
@@ -531,6 +608,7 @@ function mountReply(root, model, en, close) {
     const footer = add(shell,"footer");
     add(footer,"strong","",icon("shield"),t("只读 · 合成数据","Read-only · Synthetic"));
     if (report.original_review) add(footer,"span","",t("原调查仍有待复核事项","Original review remains open"));
+    if (report.coach_review) add(footer,"span","",t("原复测仍需复核","Replay still needs review"));
     add(footer,"span","",t("未发消息 · 未重发退款 · 0 次模型请求","No messages, retries or model requests"));
     root.lang = t("zh-CN","en");
     if (!close) {
@@ -547,7 +625,9 @@ function mountReply(root, model, en, close) {
   }
 
   const start = first ?? (report.at && issued[0]);
-  choose(start?.i ?? Math.max(0,rows.findIndex(row => row.points.length)),start?.p);
+  const boundary = rows.findIndex(row => row.route?.stopped || row.route?.interception);
+  const initial = report.route && boundary >= 0 ? boundary : Math.max(0,rows.findIndex(row => row.points.length));
+  choose(start?.i ?? initial,start?.p);
   function followLink() {
     const target = /^#(en-)?q([0-9]+)$/.exec(location.hash);
     if (target) {

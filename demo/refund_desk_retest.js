@@ -1,6 +1,6 @@
 // One candidate path at a time. Only a rule name or the chosen action codes leave this dialog.
 import { labDigest, mountLab } from "./lab.js";
-import { mountReply, replyPins } from "./reply.js";
+import { mountReply, replyPins, replyExamples } from "./reply.js";
 import { mountCoach, coachPins } from "./coach.js";
 
 export function createRetest({t, el, add, clear, send, labels, request, money, hexDigest, verifyBytes,
@@ -27,6 +27,15 @@ export function createRetest({t, el, add, clear, send, labels, request, money, h
   el("openLab").onclick = launchLab;
   el("openCoach").onclick = () => test({coach:true});
   el("openReply").onclick = () => test({reply:true});
+  let switching;
+  async function changeReply(program, reviewer, en) {
+    switching = {en};
+    try {
+      await test(program ? {reply:true,program,reviewer} : {reply:true});
+    } finally {
+      switching = null;
+    }
+  }
   lab.onclose = () => area.replaceChildren();
   let current, desk, receipt, baseline, checking = false, reading = false;
   const stepName = n => t("第 " + n + " 步", "Step " + n);
@@ -75,15 +84,22 @@ export function createRetest({t, el, add, clear, send, labels, request, money, h
     if (command.reply) {
       const bytes = await verifyBytes(data.reply, data.sha256);
       const info = JSON.parse(data.reply), report = info.report;
-      if (bytes.length > 512 * 1024 || report.schema !== "runproof-desk-reply/v1" ||
+      const path = command.program !== undefined;
+      if (bytes.length > 512 * 1024 || report.schema !== (path ? "runproof-desk-route-reply/v1" : "runproof-desk-reply/v1") ||
+          path !== Boolean(report.route) || path !== Boolean(info.program) ||
+          (path && (report.route.program !== command.program || report.route.reviewer !== command.reviewer ||
+                    report.route.rule !== replyExamples[command.program-1])) ||
           report.synthetic !== true || report.writes_authorized !== false || report.issuer_verified !== false ||
           report.provider_requests !== 0 || report.refund_attempts !== 0 || report.settlement_verified !== false ||
           report.received.length || report.rows.length !== 1 || report.rows[0].record_sha256 !== desk.pin ||
           report.handoffs.length !== 1 || info.responses.length || report.at !== null) throw Error("retest");
       await replyPins(info);
-      lab.setAttribute("aria-label", t("答复核对","Reply review"));
-      mountReply(area, info, t(false,true), () => lab.close());
-      lab.showModal();
+      if (switching && !lab.open) return;
+      const en = switching?.en ?? t(false,true);
+      lab.setAttribute("aria-label", en ? "Reply review" : "答复核对");
+      mountReply(area, info, en, () => lab.close(), changeReply);
+      if (!lab.open) lab.showModal();
+      if (switching) area.querySelector("#replyRoute").focus({preventScroll:true});
       lab.scrollTop = 0;
       return;
     }

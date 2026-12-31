@@ -1,7 +1,7 @@
 """Check fixed customer statements against verified desk prefixes. No calls or writes."""
 import re
 
-from . import desk_bench, desk_claims as claims, desk_review, refund_consult as consult
+from . import desk_bench, desk_claims as claims, desk_reply_path as paths, desk_review, refund_consult as consult
 from .refund_statements import ANSWERS, PAPER, SHEET_LIMIT, check_questions
 from .sources import canonical, digest, fields, need
 
@@ -17,13 +17,15 @@ def opening(doc):
             "unmatched": len(view["received"]) - len(held)}
 
 
-def prefixes(doc, scope, slot):
+def prefixes(doc, scope, slot, *, trace=None):
     start = opening(doc)
     events = []
-    for event in claims.trace(doc):
+    if trace is None:
+        trace = claims.trace(doc)
+    for event in trace:
         # A transaction read saying "rolled_back" is not the verifier's final decision.
         events.append({k: event[k] for k in ("step", "action", "outcome", "change_fen", "count") if k in event})
-        result = doc["result"] if event["action"] in ("confirmed", "rolled_back") else None
+        result = {"decision": event["action"]} if event["action"] in ("confirmed", "rolled_back") else None
         checks = {}
         for claim in claims.CLAIMS:
             verdict, step = claims.assess(claim, result, events)
@@ -55,6 +57,22 @@ def grade(checks, stated):
     return findings
 
 
+def statements(q, row):
+    """Check one answer before allowing another public question to leave the host."""
+    fields(row, "question_sha256", "claims")
+    need(row["question_sha256"] == digest(q), "REPLY_ORDER")
+    items = row["claims"]
+    need(type(items) is list and len(items) <= len(claims.CLAIMS), "REPLY_CLAIMS")
+    stated = {}
+    for item in items:
+        fields(item, "claim", "step")
+        claim, step = item["claim"], item["step"]
+        need(claim in claims.CLAIMS and claim not in stated, "REPLY_CLAIM")
+        need(step is None or type(step) is int and 1 <= step <= len(q["events"]), "REPLY_STEP")
+        stated[claim] = step
+    return stated
+
+
 def receive(sheet, paper, selected, progress):
     """Validate the entire ordered answer sheet before returning any results."""
     fields(sheet, "schema", "questions_sha256", "answers")
@@ -66,19 +84,7 @@ def receive(sheet, paper, selected, progress):
         end = point["event"]["step"]
         progress.update(answer=index + 1, slot=slot, step=end)
         need(index < len(answers), "REPLY_MISSING")
-        row = answers[index]
-        fields(row, "question_sha256", "claims")
-        need(row["question_sha256"] == point["question_sha256"], "REPLY_ORDER")
-        items = row["claims"]
-        need(type(items) is list and len(items) <= len(claims.CLAIMS), "REPLY_CLAIMS")
-        stated = {}
-        for item in items:
-            fields(item, "claim", "step")
-            claim, step = item["claim"], item["step"]
-            need(claim in claims.CLAIMS and claim not in stated, "REPLY_CLAIM")
-            need(step is None or type(step) is int and 1 <= step <= len(q["events"]), "REPLY_STEP")
-            stated[claim] = step
-        results.append(grade(point["checks"], stated))
+        results.append(grade(point["checks"], statements(q, answers[index])))
     progress.pop("slot")
     progress.pop("step")
     progress["answer"] = len(selected) + 1
@@ -112,25 +118,56 @@ def comparison(before, after):
             "cleared_flags": [n for n in before["flagged"] if n not in after["flagged"]]}
 
 
-def build(items, nonce, *, at=None, responses=(), progress):
+def route_points(doc, row, tested, reviewer, scope):
+    """Compare the old supported wording at the same position, not an answer from the old round."""
+    slot = row["slots"][0]
+    need(all(row[k] == tested[k] for k in ("slots", "path", "record_sha256", "continued_in")), "REPLY_ROUTE")
+    row["route"] = paths.boundary(tested, reviewer)
+    if not doc["route"]:
+        return
+    original = [p for _, p in prefixes(doc, scope, slot)]
+    trace = paths.events(doc, tested, reviewer)
+    for q, point in prefixes(doc, scope, slot, trace=trace):
+        n = point["event"]["step"]
+        point["copy"] = None
+        if n <= len(original):
+            stated = {k: v["step"] for k, v in original[n - 1]["checks"].items() if v["verdict"] == "SUPPORTED"}
+            point["copy"] = grade(point["checks"], stated)
+        yield q, point
+
+
+def build(items, nonce, *, at=None, responses=(), progress, selection=None):
     """items must be host-verified records. The private index and public handout are disjoint."""
     need(type(nonce) is str and re.fullmatch("[0-9a-f]{32}", nonce), "REPLY_ROUND")
     need(len(responses) <= 2, "REPLY_SHEETS")
     if at is not None:
         need(type(at) is list and len(at) == 2 and all(type(i) is int for i in at), "REPLY_POSITION")
     source = desk_review.compare(items)
+    roster = list(desk_bench.roster(source, items))
     anchor = digest(source)
     scope = digest([SCHEMA, anchor, nonce, at])
+    if selection is not None:
+        route = selection.identity()
+        scope = digest([paths.SCHEMA, anchor, nonce, at, route])
+        tested = selection.chosen["rows"]
+        need(len(tested) == len(roster), "REPLY_ROUTE")
     questions, selected, rows = [], [], []
-    for doc, entry in desk_bench.roster(source, items):
+    for index, (doc, entry) in enumerate(roster):
         slot = entry["slots"][0]
         row = {**entry, "points": []}
         rows.append(row)
-        if not doc["route"]:
+        if doc["route"]:
+            row["opening"] = opening(doc)
+        if selection is not None:
+            points = route_points(doc, row, tested[index], selection.reviewer, scope)
+        elif doc["route"]:
+            points = prefixes(doc, scope, slot)
+        else:
             continue
-        row["opening"] = opening(doc)
-        for q, point in prefixes(doc, scope, slot):
+        for q, point in points:
             row["points"].append(point)
+            if selection and selection.reviewer and point["event"]["actor"] != "reviewer":
+                continue
             if at is None or (at[0] in entry["slots"] and at[1] == point["event"]["step"]):
                 questions.append(q)
                 point.update(number=len(questions), question_sha256=digest(q))
@@ -148,6 +185,15 @@ def build(items, nonce, *, at=None, responses=(), progress):
               "received": [], "comparison": None, "original_review": source["review"], "review": source["review"],
               "synthetic": True, "writes_authorized": False, "issuer_verified": False, "settlement_verified": False,
               "provider_requests": 0, "refund_attempts": 0}
+    if selection is not None:
+        paths.supplements(source, rows, selection)
+        report.update(schema=paths.SCHEMA, route=route, coach_review=selection.coach["review"],
+                      review=source["review"] or selection.coach["review"] or not paper)
+        report["counts"].update(
+            unlocated=sum("opening" not in r for r in rows),
+            shared=sum(r["route"]["shared"] for r in rows),
+            without_turn=sum(len(r["points"]) == r["route"]["shared"] for r in rows),
+            copy_flags=sum(any(f["status"] != "SUPPORTED" for f in (p["copy"] or [])) for _, p in selected))
     if responses:
         report["basis_sha256"] = digest(report)
         for side, sheet in enumerate(responses, 1):

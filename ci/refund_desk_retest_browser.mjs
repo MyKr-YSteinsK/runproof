@@ -35,9 +35,21 @@ export async function checkRetest({ page, evaluate, click, until, label, move, t
     await until("leave reply preview", () => evaluate("!document.getElementById('labTray').open && !" +
       preview + ".querySelector('main')"));
   };
+  const changePath = async value => {
+    await evaluate("{const menu=" + preview + ".getElementById('replyRoute');menu.value=" +
+      JSON.stringify(value) + ";menu.dispatchEvent(new Event('change'))}");
+    await until("verified path " + value, () => evaluate("document.getElementById('labTray').open && " +
+      "document.getElementById('busy').hidden && " + preview + ".activeElement?.id==='replyRoute' && " +
+      preview + ".activeElement.value===" + JSON.stringify(value)));
+  };
   await openReply();
   assert.equal(await evaluate(preview + ".querySelectorAll('.reply-path li').length"), 1);
   assert.equal(await evaluate("!!" + preview + ".getElementById('questions')"), false);
+  await changePath("3");
+  assert.match(await evaluate(preview + ".querySelector('.reply-boundary').innerText"), /没有收到这次答复/);
+  assert.equal(await evaluate("!!" + preview + ".getElementById('say-posted')"), false);
+  await changePath("0");
+  assert.equal(await evaluate(preview + ".querySelectorAll('.reply-path li').length"), 1);
   await exitReply();
   await hit("#tryPending");
   await shows(/没有收到这一答复/);
@@ -62,6 +74,26 @@ export async function checkRetest({ page, evaluate, click, until, label, move, t
   await evaluate(preview + ".getElementById('tab-proof').click()");
   await until("reply preview pins", () => evaluate("!!" + preview + ".querySelector('.reply-proof [data-state=matched]')"));
   assert.ok(await evaluate(preview + ".querySelector('.reply-proof').textContent.includes(" + JSON.stringify(pin) + ")"));
+  await changePath("1");
+  assert.match(await evaluate(preview + ".querySelector('.reply-boundary').innerText"), /第 4 步.*再退一次[\s\S]*提议已拦截/);
+  assert.equal(await evaluate(preview + ".querySelectorAll('.reply-path li').length"), 3);
+  await evaluate(preview + ".getElementById('language').click()");
+  await changePath("r1");
+  assert.equal(await evaluate(preview + ".querySelectorAll('.reply-path li').length"), 5);
+  assert.match(await evaluate(preview + ".querySelector('.lead').innerText"), /Read-only review begins at Step 4/);
+  assert.ok(await evaluate(preview + ".getElementById('say-rolled_back').checked"));
+  await evaluate(preview + ".getElementById('step-3').click()");
+  assert.match(await evaluate(preview + ".querySelector('h1').innerText"), /Available before handover/);
+  assert.equal(await evaluate("!!" + preview + ".getElementById('say-rolled_back')"), false);
+  await evaluate(preview + ".getElementById('tab-proof').click()");
+  await until("inherited reply pins", () => evaluate("!!" + preview + ".querySelector('.reply-proof [data-state=matched]')"));
+  await changePath("3");
+  assert.match(await evaluate(preview + ".querySelector('.reply-path').innerText"), /Original Step 4[\s\S]*Original Step 3/);
+  assert.ok(await evaluate(preview + ".host.hasAttribute('data-dark')"));
+  await changePath("r2");
+  assert.match(await evaluate(preview + ".querySelector('.lead').innerText"), /Read-only review begins at Step 5/);
+  await changePath("0");
+  assert.equal(await evaluate(preview + ".querySelectorAll('.reply-path li').length"), 5);
   await exitReply();
   assert.equal(await text("pin"),pin);
   await hit("#openCoach");

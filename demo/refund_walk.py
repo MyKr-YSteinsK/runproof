@@ -519,17 +519,19 @@ def main(argv=None):
     args = arguments().parse_args(argv)
     if args.command == "desk-lab":
         return refund_desk_lab.main(args)
-    if args.command == "desk-reply":
-        return refund_desk_reply.main(args)
     if args.command == "desk-review":
         return refund_desk_review.main(args)
-    if args.command in ("desk-retest", "desk-bench", "desk-coach") and args.stdio:
+    if args.command in ("desk-retest", "desk-bench", "desk-coach", "desk-reply") and args.stdio:
         # Only public prompts go to the participant. Even failures belong to the host.
         args.streams = (sys.stdin.buffer, sys.stdout.buffer)
         with redirect_stdout(sys.stderr):
+            if args.command == "desk-reply":
+                return refund_desk_reply.main(args)
             if args.command == "desk-coach":
                 return refund_desk_coach.main(args)
             return refund_desk_bench.main(args) if args.command == "desk-bench" else refund_desk.main(args)
+    if args.command == "desk-reply":
+        return refund_desk_reply.main(args)
     if args.command == "desk-coach":
         return refund_desk_coach.main(args)
     if args.command == "desk-bench":

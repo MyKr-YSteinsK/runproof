@@ -110,6 +110,10 @@ def show(result, en):
     print(say("另存核对命令与指纹。收到私有目录先核对，再打开页面。",
               "Keep the check command and digest separately. Verify before opening a received folder."))
     print(recovery.desk_command(result["check"], en))
+    print(say("核对程序 1 当时能对顾客说什么。可更换序号，接手者另加 --reviewer。",
+              "Check what program 1 could say at each step. Change the number or add --reviewer for the handover."))
+    source = recovery.identity((result["folder"], result["report_sha256"]))
+    print(recovery.desk_command(recovery.WALK + "desk-reply --coach " + source + " --program 1", en))
     if report["review"]:
         print(say("仍须复核。接手结果不改变原调查或实答。", "Review remains open. A continuation leaves the original intact."))
     print(say("复测重发 0 次，模型请求 0 次。", "No refunds retried or model requests during replay."))

@@ -110,7 +110,7 @@ python -E -S -B -X utf8 -m demo.refund_walk desk-study .local/three.json THREE_S
 
 ## 能告诉顾客钱到了吗
 
-要检查一整段固定答复，点「核对给顾客的答复」。在「逐句试答」里勾选想说的话，点有争议的依据，查看当时的原始返回。要让两版程序回答同一批题，先下载完整交接，再用[答复核对命令](REFUND_REPLY.md#交给程序核对)。试答不会推进现场调查。
+要检查一整段固定答复，点「核对给顾客的答复」。在「逐句试答」里勾选想说的话，点有争议的依据，看当时的原始返回。「按哪条路径核对」可以切到[先查回执的程序](REFUND_REPLY.md#程序先查回执时)，也能选第 1 或第 2 套程序被拦后的接手者。切换会清空本页试填，保留原调查。要让两版程序回答同一批题，先下载完整交接，再用[答复核对命令](REFUND_REPLY.md#交给程序核对)。
 
 第 1 笔选「两份都在」。依次点「有回执？」「入账了？」「已到账？」。展开「逐步看依据，下载核对单」。**第 2 步**查到一张匹配的退款回执。**第 3 步**核验方结合交易状态、金额和回执确认退款账增加 25 元。顾客是否收到钱，仍须支付方按原请求查收款记录。换成「未到账？」也缺证据。
 
@@ -302,7 +302,7 @@ After supplying file 1 then file 2 for request 2, try [Full replay and handover]
 
 Choose **Compare two paths on this refund** to find the first split. [Try the missed question and test the original reply against its new prompt](REFUND_LAB.md#english). Choose **Back** to return to the same investigation.
 
-Choose **Check a customer reply** to cite the step behind each statement. [Test one or two programs against the same questions](REFUND_REPLY.md#english). A merchant ledger posting cannot establish customer settlement.
+Choose **Check a customer reply** and switch **Review path** to cite the step that actually returned each observation. Try **Receipts first** or follow a reviewer after a blocked proposal. Switching clears the trial draft and keeps the investigation intact. [Test one or two programs against the same questions](REFUND_REPLY.md#english). A merchant ledger posting cannot establish customer settlement.
 
 **How would a different agent respond?** After supplying the wrong file and then the right one for request 2, choose **Test another agent on this refund**. [Compare two replies to the same Step 4 question](REFUND_RETEST.md#english) or send just the next question to your program.
 

@@ -60,7 +60,11 @@ python -E -S -B -X utf8 -m demo.refund_walk desk-coach --check .local/received R
 
 复算会从原始交接重建实验台、逐步验证实答和单题，再算接手及两版差异，核对完整目录。它不会再次询问程序、启动 SDK 或创建退款。报告不能证明答题者身份、外部程序真的清空了记忆或曾用过某个 SDK。原因需要单独对照，随机性和会话标识也可能影响答案。
 
+**程序改道后，该怎么回复顾客？** 用刚核对的整场目录和同一报告指纹接着[检查答复](REFUND_REPLY.md#程序先查回执时)。用 `--program 1` 选列表里的第一套程序，另加 `--reviewer` 只问它被拦后接手的步骤。没有接手的记录不会出题。两版对照目录按对照顺序选 1 或 2。
+
 ## English
+
+After checking the replay, use [reply review](REFUND_REPLY.md#english) with `--coach FOLDER REPORT_SHA --program 1` to test statements against the first program's actual path. Add `--reviewer` for the separate handover. Program numbers follow the order in this replay or comparison.
 
 On the [desk](REFUND_DESK.md#english), supply the wrong event file and then the right one for request 2. Choose **Full replay and handover**. For a standalone local exercise on trusted source with CPython 3.11 or 3.12 and SQLite, run this once.
 

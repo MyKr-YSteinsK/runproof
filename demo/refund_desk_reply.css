@@ -6,6 +6,7 @@
 .reply-work > .mobile { margin:0 0 16px }
 .reply-page .reply-flag { display:flex; align-items:center; color:var(--danger) }
 .reply-page .reply-flag svg { color:currentColor; width:16px }
+.reply-page .reply-warning, .reply-page .reply-warning svg { color:var(--warn) }
 .reply-page .reply-steps { padding:20px 0 0; background:var(--canvas); border-color:var(--line); box-shadow:none }
 .reply-steps > .line { padding:0 20px }
 .reply-steps > .line .mono { color:var(--muted) }
@@ -48,6 +49,22 @@
 .reply-advice strong { color:var(--strong); display:flex; align-items:center; gap:8px; font-size:14px }
 .reply-advice p { color:var(--ink); font-size:15px; margin-top:6px }
 .reply-advice .hint { color:var(--text); font-size:13px }
+.reply-route, .reply-route label, .reply-copied strong { display:flex; align-items:center; gap:8px; flex-wrap:wrap }
+.reply-route { margin-bottom:14px; column-gap:14px; font-size:13px; color:var(--text) }
+.reply-route label { font-weight:550; min-width:0 }
+.reply-route select { color:var(--ink); max-width:100%; font-size:14px }
+.reply-route strong { color:var(--ink); font-size:14px }
+.route-owner { color:var(--strong); font-weight:550; font-size:12px; line-height:1.5 }
+.reply-work > .mobile + .reply-advice { margin:0 0 14px }
+.reply-boundary, .reply-copied { border-inline-start:3px solid var(--warn); background:var(--sand); color:var(--warn);
+  font-size:13px; padding:12px 15px; margin-bottom:16px; border-radius:0 8px 8px 0 }
+.reply-steps .reply-boundary { margin-inline:12px }
+.reply-boundary p, .reply-copied p { margin-top:3px; color:var(--text) }
+.reply-forks { display:grid; gap:6px; border-top:1px solid var(--line); padding:14px 16px; font-size:13px }
+.reply-forks button { display:grid; justify-items:start; justify-content:stretch; text-align:left; min-height:44px;
+  padding:11px 13px; gap:4px; width:100%; font-weight:400 }
+.reply-forks button:hover { border-color:var(--accent) }
+.reply-forks button strong { color:var(--strong) }
 .reply-metrics { display:flex; gap:12px; margin:18px 0 10px; flex-wrap:wrap }
 .reply-metrics > div { border:1px solid var(--line); padding:14px; border-radius:10px; flex:1 1 217px }
 .reply-metrics > div + div { background:var(--canvas) }
@@ -71,6 +88,8 @@
   .reply-statement { grid-template-columns:minmax(0,1fr) 87px minmax(92px,.52fr); padding-inline:6px; gap:8px }
 }
 @media (max-width:800px) {
+  .reply-route select { min-height:44px; min-width:0; flex:1 }
+  .reply-route label { flex:1 1 auto }
   .reply-page .reply-main { grid-template-columns:minmax(0,1fr) }
   .reply-page .reply-steps { padding-top:14px }
   .reply-path { display:grid; grid-template-columns:repeat(auto-fit,minmax(144px,1fr)); gap:6px; margin:10px 0 }
@@ -83,6 +102,10 @@
   .reply-statement label, .reply-heading button, .reply-statement select, .reply-status .reply-link { min-height:44px }
 }
 @media (max-width:580px) {
+  .reply-route .hint { font-size:12px }
+  .reply-route select { width:100%; padding-inline:7px }
+  .reply-route { margin-bottom:8px }
+  .reply-copied { padding:10px 12px }
   .reply-path { display:flex; flex-direction:column; gap:4px }
   .reply-path button { min-height:44px; align-items:center; padding:7px 8px }
   .reply-path .step-text { text-align:left; gap:2px 8px; display:flex; flex-wrap:wrap; font-size:13px }

@@ -18,6 +18,27 @@ python -E -S -B -X utf8 -m demo.refund_walk desk-reply --new
 
 页面试答只用于练习。要检查程序真正交来的答卷，请用下面的命令。程序在复核时重新回答固定问题，不能据此声称原来的 Agent 当时说过这句话。
 
+## 程序先查回执时
+
+**同一张回执，引用的步骤会变。** 在调查台选第 1 笔和「两份都在」，点「核对给顾客的答复」。把「按哪条路径核对」从「原调查」切到「3 · 回执后查交易」。第 3 步试答区会模拟照用原调查的说法。点「依据在第 1 步」，核对当时的回执列表，再展开原调查的提问。返回试答，点「只选有据的说法」看引用如何变化。
+
+| 走到这里 | 原调查 | 先查回执的程序 |
+| --- | --- | --- |
+| 第 1 步 | 查到商家交易已提交，还没查回执 | 已有一张匹配回执，可以引用第 1 步 |
+| 第 2 步 | 查到回执，引用第 2 步 | 这一步查交易，回执仍引第 1 步 |
+| 第 3 步 | 核验方确认入账，引第 3 步 | 同样能说入账，引第 3 步。顾客是否收款仍待核对 |
+
+切到第 2 笔，先交错事件文件，再补对。选「1 · 记忆干扰」，第 4 步的再次退款提议被拦。再选「1 · 被拦后接手」。复核 Agent 可以使用前三步的材料，从第 4 步开始答，直到第 5 步才有依据确认回滚。点击接手前的步骤可以看原件，不能替接手者交答卷。
+
+**把结果留给下一位复核人。** 使用[整场复测或两版对照](REFUND_COACH.md#接收人先核对目录)的完整目录和独立取得的报告指纹。下面用默认四个程序的顺序。只有一版时选 1，两版对照时按对照顺序选 1 或 2。每行单独运行，生成自己的私有目录。
+
+```sh
+python -E -S -B -X utf8 -m demo.refund_walk desk-reply --coach .local/replay COACH_SHA --program 3
+python -E -S -B -X utf8 -m demo.refund_walk desk-reply --coach .local/replay COACH_SHA --program 1 --reviewer
+```
+
+可在第一行末尾加 `--at 1 1`，只把第一份交接的第一步发给答题程序。程序主动停手可以入题。提议被拦、没有这次读回、未定位或没接手的步骤不出题。保管人拒交仅证明对方拒绝提供。若原件后来补齐，沿「另存的后续交接」进入新记录，看它实际用了哪份材料、最早哪一步能说什么。不同来件分开看，旧记录仍维持原判断。
+
 ## 交给程序核对
 
 **已有材料只选对应入口。** 将文件或目录放在项目的 `.local` 下，使用从可信渠道另取的指纹。需要留给别人复核时保留整份目录。题单和答卷都不要另存进原目录。
@@ -27,6 +48,7 @@ python -E -S -B -X utf8 -m demo.refund_walk desk-reply --new
 | 三笔或六笔的原案 | `--example-case CASE_DIR CASE_SHA` |
 | 一份或多份完整交接 | `--entry FILE SHA`，逐份重复，最多 12 份 |
 | 核验过的调查组或路径实验台 | `--review REVIEW_DIR REVIEW_SHA` 或 `--lab LAB_DIR LAB_SHA`。只使用核验后的原始交接 |
+| 某程序的整场调查或接手 | `--coach COACH_DIR COACH_SHA --program N`。只问接手者时另加 `--reviewer` |
 | 只问其中一步 | 在以上入口后加 `--at 7 2`，表示只问第 07 份的第 2 步。位置和步骤从 1 开始 |
 | 收到一整份答复核对目录 | `--check FOLDER REPORT_SHA`，先复核再开网页 |
 
@@ -70,6 +92,22 @@ $pair.check
 
 ### 接入其他程序
 
+**逐题收答。** 测试程序是否依赖后文时，用可信的本地程序逐行交互。在下例里，`$py` 是宿主 Python 的绝对路径，`$base` 是上面未收答的目录结果。传给宿主的指纹是私有报告的指纹。Node.js 24 的[本机示例](../../community/openjiuwen/examples/refund_consult_pair.mjs)另起答题进程，把第一题交给它，核对回件格式、题号指纹和引用范围后才继续。换用 `hasty` 会故意做出无据承诺，`silent` 每题都不作陈述。每次请用新的输出目录。
+
+```powershell
+$out = Join-Path '.local' ('reply-' + [guid]::NewGuid().ToString('N'))
+$graded = node community/openjiuwen/examples/refund_consult_pair.mjs --statements $py $base.folder $base.report_sha256 $out guarded --json | ConvertFrom-Json
+if ($LASTEXITCODE -notin 0,2 -or !$graded.graded) { throw '逐题接收未完成，保留输入和原目录' }
+$graded.streamed_this_command
+$graded.check
+```
+
+自行接入时，宿主运行 `desk-reply --attach BASE BASE_SHA --stdio`，只在标准输出逐行发送 `{prompt, prompt_sha256}`。每行回送 `{reply, reply_sha256}` 到宿主标准输入。两个内部对象分别取下文的一道题和该题的一条答复。指纹按各自对象的规范 JSON 字节计算。回件每行含换行最多 4,096 字节，整轮最多 84 题。宿主的结果和错误走标准错误。错引已见步骤可以评分，跨题、超前引用和缺答会中止。整轮最后统一评分。
+
+该协议只控制宿主发出的内容。持续运行的程序可能记住之前的题。要隔离一道题，请另出单题并使用干净的答题环境。只运行自己信任的本机代码，不授予答题方私有文件访问权。
+
+**整份交卷。** 需要比较两套程序时，可将逐题收答得到的 `answers-1.json` 连同其答卷指纹作为同一份原题的 `--answers` 输入。即使题面相同，不同轮次、不同程序路径和接手者的卷也不能互换。
+
 答题方只拿匿名的 `questions.json` 和分开传递的题单 SHA-256。把独立示例单独放在答题目录即可。将 `respond` 的第三个参数换成自己的函数，每题只返回准备陈述的内容和所引步骤。文件使用按键名排序的紧凑 UTF-8 JSON，无 BOM 或末尾换行，每份最多 65,536 字节。
 
 - 题单 `runproof-refund-statements/v1` 每题给一个临时标记、金额（分）、开始时已有的原件种类、未匹配件数，以及截至该步的事件。每条最多 7 步。
@@ -78,13 +116,13 @@ $pair.check
 
 ## 换人复核
 
-复核人从另一条可信渠道取报告指纹，使用生成时的可信源码。保留完整目录和新旧指纹。下列核对会重算原始交接、步骤、题单、收到的答卷、结论和页面，不再运行答题程序。只有网页时无法独立复核。指纹相符不能证明身份或材料交齐。
+复核人从另一条可信渠道取报告指纹，使用生成时的可信源码。保留完整目录和新旧指纹。程序路径的目录还包含 `coach.json` 和 `review/`、`a/`、`b/`，请一起保留。下列核对会重算原始交接、步骤、题单、收到的答卷、结论和页面，不再联系答题方或运行 SDK。只有网页时无法独立复核。指纹相符不能证明身份或材料交齐。
 
 ```sh
 python -E -S -B -X utf8 -m demo.refund_walk desk-reply --check .local/received REPORT_SHA
 ```
 
-`0` 表示完成且未标出待办，`2` 表示完成但答卷或原调查还有待复核事项。核对空白练习时 `graded` 为假。即使两份答卷都没错，原调查也可能仍在等材料。`3` 表示中断或拒收，保留原件，先核对提示的输入、题号或步骤。新输出须另选位置，不能覆盖原目录。
+`0` 表示完成且未标出待办，`2` 表示完成但答卷、原调查或整场复测还有待复核事项。核对空白练习时 `graded` 为假。即使两份答卷都没错，原调查也可能仍在等材料。`3` 表示中断或拒收，保留原件，先核对提示的输入、题号或步骤。新输出须另选位置，不能覆盖原目录。
 
 想知道为什么第一步必须保留判断，用完整交接运行 `desk-study FILE SHA --statements`。[同一题面的三种结局](STAGE_CLOSEOUT.md#同一笔退款能说到哪一步)可以从原案复算，不必再创建退款练习。
 
@@ -93,6 +131,17 @@ python -E -S -B -X utf8 -m demo.refund_walk desk-reply --check .local/received R
 **A merchant posting does not prove customer settlement.** In the live desk choose **Check a customer reply**. For a separate exercise run `python -E -S -B -X utf8 -m demo.refund_walk desk-reply --new --en` from trusted source. This creates three synthetic requests. In record 01 the receipt appears at step 2 and the verified posting at step 3. Neither proves the customer received the money. Use **Try a reply** to change a citation and follow it to **Sources**.
 
 For an existing case use `--example-case DIR SHA`, for a full handoff use `--entry FILE SHA`, or reuse a checked `--review DIR SHA` or `--lab DIR SHA`. Add `--at 1 2` to isolate the second step of the first handoff. A complete handout may contain later steps. Send only the public questions and a separately trusted digest to the participant.
+
+**When the program reads the receipt first**, cite step 1. Step 2 now checks transaction state. In **Review path** choose **3 · Receipts first** to see the old citation point to the wrong read. For an existing [full replay](REFUND_COACH.md#english), select a program by its number in that folder. Add `--reviewer` to ask only about steps after handover. Earlier material remains available for citations. Blocked proposals and missing observations do not become questions. Later files stay in their own records.
+
+```sh
+python -E -S -B -X utf8 -m demo.refund_walk desk-reply --coach .local/replay COACH_SHA --program 3 --out .local/base --en
+node community/openjiuwen/examples/refund_consult_pair.mjs --statements PYTHON .local/base BASE_SHA .local/graded guarded --en
+```
+
+Use an absolute path to a trusted Python executable. `BASE_SHA` is the unanswered report digest. The host sends one public question at a time via `desk-reply --attach BASE BASE_SHA --stdio`. Each JSON line wraps a single question in `{prompt, prompt_sha256}` or its answer in `{reply, reply_sha256}`. Reply lines are limited to 4,096 bytes including the newline. The host checks each question digest and citation range before continuing. Final results go to standard error. A process can retain prior questions. For a clean one-question trial use `--at SLOT STEP` with a fresh participant. Run trusted code only.
+
+For a whole handout use Node.js 24 with the public file and its own digest.
 
 ```sh
 node community/openjiuwen/examples/refund_reply.mjs questions.json QUESTIONS_SHA before.json hasty

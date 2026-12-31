@@ -267,11 +267,16 @@ class Board:
                     from demo import refund_desk_coach, refund_desk_lab, refund_desk_reply
                     views = {"lab": refund_desk_lab, "reply": refund_desk_reply, "coach": refund_desk_coach}
                     mode = next(k for k in views if k in data)
-                    accept(set(data) == {"op", "expect", mode} and data[mode] is True and self.doc["route"])
+                    options = {}
+                    if mode == "reply" and "program" in data:
+                        accept(type(data["program"]) is int and 1 <= data["program"] <= len(refund_desk_coach.coach.EXAMPLES)
+                               and type(data.get("reviewer")) is bool)
+                        options = {"program": data["program"], "reviewer": data["reviewer"]}
+                    accept(set(data) == {"op", "expect", mode, *options} and data[mode] is True and self.doc["route"])
                     verified = desk.verify(self.case, self.doc)
                     request = self.case.row(verified["route"]["turn"])["request"]
                     packet = handoff.compose(self.pair, verified, self.check)
-                    result = views[mode].preview(verified, request, digest(packet))
+                    result = views[mode].preview(verified, request, digest(packet), **options)
                 else:
                     result = retest.browser(self.doc, data)
             except ValueError as exc:

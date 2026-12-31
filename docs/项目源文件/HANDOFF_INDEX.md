@@ -2,6 +2,23 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 程序和接手者分别能说什么
+
+[换查询顺序](../project/REFUND_REPLY.md#程序先查回执时) · [结果与限制](../project/STAGE_CLOSEOUT.md#换了查询顺序还能照用原答复吗) · [RPF-667 的验收与检出](https://github.com/MyKr-YSteinsK/runproof/issues/556)
+
+本机目录为 `.local/rpf-667/rev-1-20261231/`。交接时保留完整目录和从可信渠道另取的报告指纹。用生成时的可信源码运行 `desk-reply --check FOLDER SHA`。下表中的 `proof02/` 只在本机，答题程序只能收到题目。
+
+| 材料 | 核对什么 |
+| --- | --- |
+| `before-01.json` 的 `sample`、上一版 RPF-666 的 `same-citation.json` | 按原顺序和先查回执两种情况下，第 07 份交接的同一张回执要分别引哪一步 |
+| `proof02/receipts-first/` 和 `proof02/original-order/` | 换序后沿「依据在第 1 步」追到原调查第 2 步。照用旧稿有三处差异，原顺序没有这三处差异 |
+| `proof02/intercepted/`、`shared/`、`handover/`、`single/` | 同在 proof02 下。依次查被拦后无题、接手前的共同材料、补件后的分支和单独一题。对照第 01、02、03、09 份 |
+| `proof02/compare/`、`proof02/compare-review/` | 两份真实答卷，先看同一道题各自说了什么，再看原始引用。两次评估分别用于程序和接手者 |
+| `proof02/sdk-audit/audit.json`、`proof02/sdk.json`、`proof02/python.json`、`proof02/guarded/answers-1.json` | openJiuwen 工作流、本机规则与独立程序回答同一组 17 题。复核旧答卷不再运行 SDK |
+| `matrix02/summary.json`、`checks.json`、`commands.json` 和同目录各批答卷 | 576 条路径，逐题对照 60 组匿名题和两种策略。照用旧稿单独计数 |
+| `raw-01.py`、`checked01.json`、`screens04/pages.json` | 从文件复算出处与评分，核对原始答卷及报告。深浅色、键盘、中英文和宽度检查使用桌面 Edge |
+| `delivery.json` | 本机命令与退出码、提交、产品检查以及同次 Canonical 的制品 |
+
 ## 单问与整场复测
 
 [上手和两版比较](../project/REFUND_COACH.md) · [结果与限制](../project/STAGE_CLOSEOUT.md#单问答对后整场还会错吗) · [RPF-666 验收与检出](https://github.com/MyKr-YSteinsK/runproof/issues/555)

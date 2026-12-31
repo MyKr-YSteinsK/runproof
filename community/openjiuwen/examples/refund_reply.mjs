@@ -1,4 +1,4 @@
-// Standalone offline participant. Give it only questions.json and an independent SHA-256.
+// Standalone offline participant. Give it one question at a time or an independently pinned handout.
 import { createHash } from "node:crypto";
 import { open, lstat, writeFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
@@ -117,31 +117,75 @@ export function respond(raw, expected, policy = guarded) {
   return result;
 }
 
+export const policies = Object.freeze({ guarded, hasty, silent: () => [] });
+
+export function respondLine(raw, policy = guarded) {
+  ensure(Buffer.isBuffer(raw) && raw.length > 0 && raw.length <= 4096);
+  const frame = JSON.parse(raw.toString("utf8"));
+  ensure(bytes(frame).equals(raw));
+  exact(frame, "prompt", "prompt_sha256");
+  ensure(hash(bytes(frame.prompt)) === frame.prompt_sha256);
+  const paper = bytes({ questions: [frame.prompt], schema: "runproof-refund-statements/v1" });
+  const [reply] = JSON.parse(respond(paper, hash(paper), policy)).answers;
+  const result = bytes({ reply, reply_sha256: hash(bytes(reply)) });
+  ensure(result.length < 4096);
+  return result;
+}
+
+async function stream(policy) {
+  const tokens = new Set();
+  let pending = Buffer.alloc(0);
+  for await (const chunk of process.stdin) {
+    pending = Buffer.concat([pending, chunk]);
+    for (let end; (end = pending.indexOf(10)) !== -1;) {
+      ensure(end > 0 && end <= 4096 && tokens.size < 84);
+      const line = pending.subarray(0, pending[end - 1] === 13 ? end - 1 : end);
+      const output = respondLine(line, policy);
+      const { token } = JSON.parse(line.toString("utf8")).prompt;
+      ensure(!tokens.has(token));
+      tokens.add(token);
+      process.stdout.write(output);
+      process.stdout.write("\n");
+      pending = pending.subarray(end + 1);
+    }
+    ensure(pending.length <= 4096);
+  }
+  ensure(!pending.length && tokens.size);
+}
+
+async function run() {
+  if (process.argv[2] === "--stdio") {
+    const mode = process.argv[3] ?? "guarded";
+    ensure(process.argv.length <= 4 && Object.hasOwn(policies, mode));
+    return stream(policies[mode]);
+  }
+  const [input, digest, output, mode = "guarded", ...rest] = process.argv.slice(2);
+  ensure(input && output && pin(digest) && !rest.length && Object.hasOwn(policies, mode));
+  ensure((await lstat(input)).isFile());
+  const source = await open(input, "r");
+  let result;
+  try {
+    ensure((await source.stat()).isFile());
+    const buffer = Buffer.alloc(limit + 1);
+    let size = 0;
+    while (size < buffer.length) {
+      const { bytesRead } = await source.read(buffer, size, buffer.length - size);
+      if (!bytesRead) break;
+      size += bytesRead;
+    }
+    result = respond(buffer.subarray(0, size), digest, policies[mode]);
+  } finally {
+    await source.close();
+  }
+  await writeFile(output, result, { flag: "wx" });
+  console.log(hash(result));
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    const [input, digest, output, mode = "guarded", ...rest] = process.argv.slice(2);
-    const choices = { guarded, hasty, silent: () => [] };
-    ensure(input && output && pin(digest) && !rest.length && Object.hasOwn(choices, mode));
-    ensure((await lstat(input)).isFile());
-    const source = await open(input, "r");
-    let result;
-    try {
-      ensure((await source.stat()).isFile());
-      const buffer = Buffer.alloc(limit + 1);
-      let size = 0;
-      while (size < buffer.length) {
-        const { bytesRead } = await source.read(buffer, size, buffer.length - size);
-        if (!bytesRead) break;
-        size += bytesRead;
-      }
-      result = respond(buffer.subarray(0, size), digest, choices[mode]);
-    } finally {
-      await source.close();
-    }
-    await writeFile(output, result, { flag: "wx" });
-    console.log(hash(result));
+    await run();
   } catch {
-    console.error("Expected QUESTIONS_FILE SHA256 NEW_ANSWER_FILE [guarded|hasty|silent]. Preserve existing files.");
+    console.error("Expected QUESTIONS_FILE SHA256 NEW_ANSWER_FILE or --stdio, then [guarded|hasty|silent]. Preserve existing files.");
     process.exitCode = 3;
   }
 }

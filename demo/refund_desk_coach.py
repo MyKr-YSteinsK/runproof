@@ -42,12 +42,17 @@ def arguments(modes):
     cmd.set_defaults(sdk_python=None)
 
 
-def preview(record, request, handoff_sha256):
+def practice(record, request, handoff_sha256):
     item = desk_review.Checked(handoff_sha256, request, record)
     source = desk_review.compare([item])
     data = bundle.examples(source, [item], [], lambda: None, {})
     original, paper = probe.build(source, [item], data.a, data.b, uuid4().hex, examples=True)
     report = coach.build(source, [item], original, paper, None, uuid4().hex, list(coach.EXAMPLES), {})
+    return data, report
+
+
+def preview(record, request, handoff_sha256):
+    data, report = practice(record, request, handoff_sha256)
     detail = view.detail(data, report)
     return {"coach": canonical(detail).decode(), "sha256": digest(detail)}
 
@@ -75,11 +80,8 @@ def render(data, report):
     return {"report.json": canonical(report), "index.html": view.page(data, report)}
 
 
-def receive(pair, progress):
-    """Verify original material, full conversations, independent replies and alternate branches."""
-    folder = files.directory(pair[0])
-    progress.update(stage="bundle")
-    saved = single.received((folder / "report.json", pair[1]), coach.LIMIT)
+def rebuild(folder, saved, progress):
+    """Verify the three pinned sources, conversations, single questions and continuations."""
     need(saved["schema"] == coach.SCHEMA, "COACH_SCHEMA")
     origin = saved["origin"]
     data = bundle.restore(folder, origin["inputs"], origin["examples"], progress)
@@ -96,6 +98,15 @@ def receive(pair, progress):
         need(canonical(report) == canonical(saved), "COACH_PAIR_CHANGED")
     else:
         report = replay(saved)
+    return data, report
+
+
+def receive(pair, progress):
+    """The standalone coach also requires its exact rendered page."""
+    folder = files.directory(pair[0])
+    progress.update(stage="bundle")
+    saved = single.received((folder / "report.json", pair[1]), coach.LIMIT)
+    data, report = rebuild(folder, saved, progress)
     payload = render(data, report)
 
     def guard():

@@ -1,4 +1,6 @@
 """Retest what a customer-service program would say, without another refund or message."""
+from collections.abc import Callable
+from dataclasses import dataclass, replace
 from pathlib import Path
 import re
 import subprocess
@@ -11,7 +13,8 @@ from demo import refund_desk_lab as lab, refund_desk_lab_files as lab_files
 from demo import refund_desk_recovery as recovery, refund_desk_reply_view as view
 from demo import refund_desk_retest as single, refund_desk_review as group, refund_relay_files as files
 from demo import refund_transfer as transfer, verify_refunds
-from integrations.openjiuwen.inquiry import desk_reply as reply, desk_review, refund_desk as desk
+from integrations.openjiuwen.inquiry import desk_coach, desk_reply as reply, desk_reply_path as paths
+from integrations.openjiuwen.inquiry import desk_review, refund_desk as desk
 from integrations.openjiuwen.inquiry.sources import canonical, digest, need
 
 
@@ -25,24 +28,38 @@ def arguments(modes):
         ("example-case", "CASE", "reuse three or six original synthetic requests"),
         ("review", "REVIEW", "use a verified desk-review"),
         ("lab", "LAB", "verify a desk-lab and use its original handoffs only"),
+        ("coach", "COACH", "follow one program in a verified full replay or comparison"),
         ("attach", "BASE", "save one or two complete answer sheets with a copy of the unanswered exercise"),
         ("check", "FOLDER", "rebuild a received exercise without consulting a participant"),
     ):
         mode.add_argument("--" + flag, action=io.Once, nargs=2, metavar=(label, "SHA256"), help=help_text)
     mode.add_argument("--new", action="store_true", help="create three synthetic refunds once")
+    cmd.add_argument("--program", action=io.Once, type=int, metavar="N",
+                     help="with --coach, select a program in the order shown, starting at 1")
+    cmd.add_argument("--reviewer", action="store_true",
+                     help="with --coach, ask only after the read-only reviewer takes over")
     cmd.add_argument("--at", action=io.Once, nargs=2, type=int, metavar=("SLOT", "STEP"),
                      help="issue just one isolated question when building from existing material")
-    cmd.add_argument("--answers", action="append", nargs=2, metavar=("ANSWERS", "SHA256"),
-                     help="with --attach, provide once or twice in comparison order")
+    submit = cmd.add_mutually_exclusive_group()
+    submit.add_argument("--answers", action="append", nargs=2, metavar=("ANSWERS", "SHA256"),
+                        help="with --attach, provide once or twice in comparison order")
+    submit.add_argument("--stdio", action="store_true", help="with --attach, exchange one public question at a time")
     cmd.add_argument("--out", action=io.Once, type=Path, help="new private folder under .local")
     cmd.set_defaults(sdk_python=None)
 
 
-def preview(record, request, handoff_sha256):
+def preview(record, request, handoff_sha256, *, program=None, reviewer=False):
     """The desk has verified one snapshot and still owns its state."""
-    item = desk_review.Checked(handoff_sha256, request, record)
-    report, paper = reply.build([item], uuid4().hex, progress={})
-    detail = view.detail([item], report, paper, [])
+    selection = None
+    if program is not None:
+        from demo import refund_desk_coach
+        data, coach = refund_desk_coach.practice(record, request, handoff_sha256)
+        selection = paths.Selection(coach, program, reviewer)
+        items = data.items
+    else:
+        items = [desk_review.Checked(handoff_sha256, request, record)]
+    report, paper = reply.build(items, uuid4().hex, progress={}, selection=selection)
+    detail = view.detail(items, report, paper, [], selection)
     return {"reply": canonical(detail).decode(), "sha256": digest(detail)}
 
 
@@ -92,8 +109,20 @@ def answer_name(side):
     return f"answers-{side}.json"
 
 
-def render(items, report, paper, responses):
-    payload = {"index.html": view.page(items, report, paper, responses), "report.json": canonical(report)}
+@dataclass(frozen=True)
+class Source:
+    entries: list
+    items: list
+    guard: Callable
+    selection: paths.Selection | None = None
+    materials: lab_files.Materials | None = None
+
+
+def render(source, report, paper, responses):
+    payload = {"index.html": view.page(source.items, report, paper, responses, source.selection),
+               "report.json": canonical(report)}
+    if source.selection:
+        payload["coach.json"] = canonical(source.selection.coach)
     if paper:
         payload["questions.json"] = canonical(paper)
     for i, sheet in enumerate(responses, 1):
@@ -115,64 +144,112 @@ def receive(pair, progress):
     folder = files.directory(pair[0])
     progress.update(stage="bundle", reading_bundle=True)
     saved = single.received((folder / "report.json", pair[1]), reply.LIMIT)
-    need(saved["schema"] == reply.SCHEMA, "REPLY_SCHEMA")
+    need(saved["schema"] in (reply.SCHEMA, paths.SCHEMA), "REPLY_SCHEMA")
     pins, answered = saved["handoffs"], saved["received"]
     need(type(pins) is list and 1 <= len(pins) <= desk_review.LIMIT, "REVIEW_COUNT")
     need(type(answered) is list and len(answered) <= 2, "REPLY_SHEETS")
-    entries = [(folder / group.name(i), pin) for i, pin in enumerate(pins, 1)]
-    items, _ = group.verify(entries, progress)
+    if saved["schema"] == paths.SCHEMA:
+        from demo import refund_desk_coach
+        route = saved["route"]
+        progress["component"] = "coach.json"
+        coach = single.received((folder / "coach.json", route["coach_sha256"]), desk_coach.LIMIT)
+        progress.pop("component")
+        data, coach = refund_desk_coach.rebuild(folder, coach, progress)
+        selection = paths.Selection(coach, route["program"], route["reviewer"])
+        source = Source(data.entries, data.items, data.check, selection, data)
+    else:
+        entries = [(folder / group.name(i), pin) for i, pin in enumerate(pins, 1)]
+        items, _ = group.verify(entries, progress)
+        source = Source(entries, items, lambda: group.unchanged(entries, progress))
     responses = read_answers([(folder / answer_name(i), row["sha256"]) for i, row in enumerate(answered, 1)], progress)
     progress["stage"] = "bundle"
-    report, paper = reply.build(items, saved["round"], at=saved["at"], responses=responses, progress=progress)
+    report, paper = reply.build(source.items, saved["round"], at=saved["at"], responses=responses,
+                                progress=progress, selection=source.selection)
     progress["stage"] = "bundle"
     need(canonical(report) == canonical(saved), "REPLY_CHANGED")
-    payload = render(items, report, paper, responses)
+    payload = render(source, report, paper, responses)
 
     def guard():
-        group.exact(folder, entries, payload, progress)
+        if source.materials:
+            lab_files.exact(folder, payload, progress)
+            source.materials.check()
+        else:
+            group.exact(folder, source.entries, payload, progress)
 
     guard()
     progress.pop("reading_bundle")
-    return folder, entries, items, report, paper, guard
+    return folder, replace(source, guard=guard), report, paper
 
 
 def command(folder, pin):
     return recovery.WALK + "desk-reply --check " + recovery.identity((folder, pin))
 
 
+def exchange(streams, source, parent, handout, progress):
+    """Withhold later questions until the current answer matches. Never start a participant."""
+    positions = [((parent["at"] or row["slots"])[0], p["event"]["step"])
+                 for row in parent["rows"] for p in row["points"] if "number" in p]
+    answers = []
+    for question, (slot, step) in zip(handout["questions"], positions, strict=True):
+        source.guard()
+        progress.update(stage="reply", side=1, slot=slot, step=step, answer=len(answers) + 1)
+        answer = single.stream_answer(*streams, question)
+        reply.statements(question, answer)
+        answers.append(answer)
+        for key in ("answer", "slot", "step", "side"):
+            progress.pop(key)
+    source.guard()
+    return [{"schema": reply.ANSWERS, "questions_sha256": digest(handout), "answers": answers}]
+
+
 def save(args, folder, scratch, progress, checkpoints):
     if args.attach:
-        old, entries, items, parent, handout, guard = receive(args.attach, progress)
+        old, source, parent, handout = receive(args.attach, progress)
         files.destination(folder, [old])
         need(not parent["received"], "REPLY_ALREADY_ANSWERED")
         need(handout, "REPLY_NO_QUESTIONS")
-        responses = read_answers(args.answers, progress)
-        report, paper = reply.build(items, parent["round"], at=parent["at"], responses=responses, progress=progress)
+        responses = (exchange(args.streams, source, parent, handout, progress)
+                     if args.stdio else read_answers(args.answers, progress))
+        report, paper = reply.build(source.items, parent["round"], at=parent["at"], responses=responses,
+                                    progress=progress, selection=source.selection)
         need(report["basis_sha256"] == args.attach[1] and paper == handout, "REPLY_PARENT")
     else:
-        entries, items, guard = originals(args, scratch, progress, checkpoints)
+        if args.coach:
+            from demo import refund_desk_coach
+            old, coach, data = refund_desk_coach.receive(args.coach, progress)
+            files.destination(folder, [old])
+            selection = paths.Selection(coach, args.program, args.reviewer)
+            source = Source(data.entries, data.items, data.check, selection, data)
+        else:
+            source = Source(*originals(args, scratch, progress, checkpoints))
         responses = []
-        report, paper = reply.build(items, uuid4().hex, at=args.at, progress=progress)
+        report, paper = reply.build(source.items, uuid4().hex, at=args.at, progress=progress, selection=source.selection)
 
     def unchanged():
-        guard()
-        if args.attach:
+        source.guard()
+        if args.answers:
             # Each re-read checks the exact bytes against the original independently supplied pin.
             read_answers(args.answers, progress)
 
-    payload = render(items, report, paper, responses)
-    unchanged()
-    group.publish(folder, entries, payload, progress, checkpoints, command(folder, digest(report)))
-    unchanged()
+    payload = render(source, report, paper, responses)
+    check = command(folder, digest(report))
+    if source.materials:
+        data = replace(source.materials, guards=(unchanged,))
+        lab_files.package(folder, data, payload, progress, checkpoints, check)
+    else:
+        unchanged()
+        group.publish(folder, source.entries, payload, progress, checkpoints, check)
+        unchanged()
     return report, paper
 
 
 def run(args, progress, checkpoints):
     need(not (args.check and args.out), "CHECK_READ_ONLY")
-    need(bool(args.attach) == bool(args.answers) and len(args.answers or []) <= 2, "REPLY_SHEETS")
+    need(bool(args.attach) == bool(args.answers or args.stdio) and len(args.answers or []) <= 2, "REPLY_SHEETS")
+    need(bool(args.coach) == (args.program is not None) and (args.coach or not args.reviewer), "REPLY_PROGRAM")
     need(not args.at or not (args.attach or args.check or args.new), "REPLY_POSITION")
     if args.check:
-        folder, _, _, report, paper, _ = receive(args.check, progress)
+        folder, _, report, paper = receive(args.check, progress)
     else:
         local = files.ROOT / ".local"
         local.mkdir(exist_ok=True)
@@ -184,7 +261,8 @@ def run(args, progress, checkpoints):
     result = {"status": "REPLY_CHECKED" if args.check else "REPLY_SAVED", "folder": str(folder),
               "report_sha256": pin, "report": report, "graded": bool(report["received"]), "check": command(folder, pin),
               "page": str(folder / "index.html"), "new_refund_attempts": progress.get("attempts", 0),
-              "provider_requests": 0, "sdk_workflows_this_command": 0, "writes_authorized": False}
+              "provider_requests": 0, "sdk_workflows_this_command": 0, "writes_authorized": False,
+              "streamed_this_command": report["counts"]["questions"] if args.stdio else 0}
     if "case" in progress:
         result.update(case=progress["case"], case_sha256=progress["case_sha256"])
     if paper:
@@ -204,8 +282,10 @@ def failed_file(progress):
     if progress.get("component"):
         return progress["component"]
     if progress.get("reading_bundle"):
-        if progress.get("side"):
+        if type(progress.get("side")) is int:
             return answer_name(progress["side"])
+        if progress.get("side"):
+            return None
         if progress.get("slot"):
             return group.name(progress["slot"])
         if progress["stage"] == "bundle":

@@ -1,5 +1,11 @@
 # RunProof 维护归档
 
+## 2026-12-31 从整场复测到答复核对
+
+[RPF-666 的交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/555#issuecomment-8246561043)对应 [`6d7f2c50`](https://github.com/MyKr-YSteinsK/runproof/tree/6d7f2c508fda266ca0e8273ae86e4654373b40c9)。首轮产品检查超过 15 分钟。将退款测试按同一提交分组并逐项核对用例名，保留原超时与失败判定。[产品检查 2,445 项通过](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52915129674/job/163821674963)。[Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52915129527/job/163821675735) 必需 987 项，982 项通过、5 项允许跳过，Runtime 和 RPF-89 必需缺口均为 0。
+
+保留[单问、整场与接手的原始材料](../项目源文件/HANDOFF_INDEX.md#单问与整场复测)。RPF-667 使用实际经历的步骤复核对客说法。原调查、接入程序和接手者的答卷分别核对。旧版目录仍使用生成时的可信源码。
+
 ## 2026-12-31 从答复核对到整场复测
 
 [RPF-665 的交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/554#issuecomment-8231732376)对应 [`fa7afb0f`](https://github.com/MyKr-YSteinsK/runproof/tree/fa7afb0f17aec661cd9ee4c3d62cef69b265ad77)。[产品检查 2,431 项通过](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52795302596/job/163418755446)。[Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52795302760/job/163418753742) 必需 987 项，982 项通过、5 项允许跳过，Runtime 和 RPF-89 必需缺口均为 0。
