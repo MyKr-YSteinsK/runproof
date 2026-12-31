@@ -25,6 +25,36 @@ class ProductRunnerTests(unittest.TestCase):
         for modules in ([refund], [refund + ".Example", "b"], ["a", refund, refund], ["c"]):
             self.assertEqual(split_modules(modules), (modules, []))
 
+    def test_refund_workers_cover_the_original_discovery_once_in_order(self):
+        from ci.run_product_checks import refund_commands, refund_groups
+        from ci.test_refund_case import RefundCaseTests
+
+        prefix = [sys.executable, "-B", "-m", "unittest", "-v"]
+        original = [RefundCaseTests(name).id() for name in unittest.TestLoader().getTestCaseNames(RefundCaseTests)]
+        before = sys.path[:]
+        commands = refund_commands(prefix, ["ci.test_refund_case"])
+        self.assertEqual(sys.path, before)
+        self.assertEqual(refund_commands(prefix, []), (None, None))
+        groups = [cmd[len(prefix):] for cmd in commands]
+        self.assertEqual(len(groups), 2)
+        self.assertCountEqual(groups[0] + groups[1], original)
+        self.assertFalse(set(groups[0]).intersection(groups[1]))
+        for i, group in enumerate(groups):
+            self.assertTrue(group)
+            self.assertEqual(commands[i][:len(prefix)], prefix)
+            self.assertEqual(group, [name for name in original if name in group])
+            self.assertEqual(list(reversed(group)), refund_groups(reversed(original))[i])
+
+    def test_refund_workers_reject_missing_duplicate_or_unexpected_tests(self):
+        from ci.run_product_checks import refund_commands, refund_groups
+
+        name = "ci.test_refund_case.RefundCaseTests.test_example"
+        for items in ([], [name], [name, name], [name, "elsewhere.test_example"]):
+            with self.subTest(items=items), self.assertRaises(ValueError):
+                refund_groups(items)
+        with self.assertRaises(RuntimeError):
+            refund_commands([], ["ci.test_refund_case.DoesNotExist"])
+
     def test_product_waits_for_each_suite_and_a_single_failure_still_fails(self):
         program = """import sys
 from ci.run_product_checks import run_suites
@@ -33,16 +63,20 @@ def part(name, code):
     return [sys.executable, "-I", "-S", "-B", "-c",
             "import sys; print('completed-' + sys.argv[1]); sys.exit(int(sys.argv[2]))", name, code]
 
-a, b, c = sys.argv[1:]
-sys.exit(run_suites(part("other", a), part("page", b), None, part("case", c)))
+a, b, c, *extra = sys.argv[1:]
+sys.exit(run_suites(part("other", a), part("page", b), None, part("case", c),
+                    *(part("second", code) for code in extra)))
 """
-        for a, b, c in [(0, 0, 0), (2, 0, 0), (0, 3, 0), (0, 0, 5), (2, 3, 5)]:
-            with self.subTest(other=a, page=b, refunds=c):
-                done = subprocess.run([sys.executable, "-E", "-S", "-B", "-c", program, str(a), str(b), str(c)],
+        for codes in [(0, 0, 0), (2, 0, 0), (0, 3, 0), (0, 0, 5), (2, 3, 5),
+                      (0, 0, 0, 0), (0, 0, 0, 7), (0, 0, 5, 0), (2, 3, 5, 7)]:
+            with self.subTest(codes=codes):
+                done = subprocess.run([sys.executable, "-E", "-S", "-B", "-c", program, *map(str, codes)],
                                       capture_output=True, text=True, timeout=30)
-                self.assertEqual(done.returncode, int(bool(a or b or c)), done.stderr)
-                self.assertIn(f"python={a} browser={b} refunds={c}", done.stdout)
-                for label in ("other", "page", "case"):
+                self.assertEqual(done.returncode, int(any(codes)), done.stderr)
+                groups = ("python", "browser", "refunds", "refunds_b")[:len(codes)]
+                summary = " ".join(f"{k}={n}" for k, n in zip(groups, codes, strict=True))
+                self.assertIn("Product exit codes: " + summary, done.stdout.splitlines())
+                for label in ("other", "page", "case", "second")[:len(codes)]:
                     self.assertEqual(done.stdout.splitlines().count("completed-" + label), 1)
 
 
