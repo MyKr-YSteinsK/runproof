@@ -114,6 +114,10 @@ def show(result, en):
               "Check what program 1 could say at each step. Change the number or add --reviewer for the handover."))
     source = recovery.identity((result["folder"], result["report_sha256"]))
     print(recovery.desk_command(recovery.WALK + "desk-reply --coach " + source + " --program 1", en))
+    review = recovery.identity((Path(result["folder"]) / "review", report["origin"]["inputs"]["review"]))
+    print(say("回到这批原始交接，按申请查看商家账和待办。",
+              "Group the original handoffs by request to see merchant findings and remaining work."))
+    print(recovery.desk_command(recovery.WALK + "desk-shift --review " + review, en))
     if report["review"]:
         print(say("仍须复核。接手结果不改变原调查或实答。", "Review remains open. A continuation leaves the original intact."))
     print(say("复测重发 0 次，模型请求 0 次。", "No refunds retried or model requests during replay."))

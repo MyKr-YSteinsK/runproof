@@ -226,6 +226,9 @@ def show(data, en):
         print(data["check"] + (" --en" if en else ""))
         print(say("在核对命令末尾加 --select 和位置数字，可查看单份复算或接手命令。",
                   "Append --select and a position number to see commands for that file."))
+        pair = recovery.identity((Path(data["folder"]), data["review_sha256"]))
+        print(say("按申请查看未查清的交易、错件和分歧", "See unresolved transactions and anomalies by request"))
+        print(recovery.desk_command(recovery.WALK + "desk-shift --review " + pair, en))
         print(say("更换策略时，把 --check 换成 --from-review，末尾加 --retest 和两个策略名。",
                   "To change policies replace --check with --from-review and append --retest and two rule names."))
     if "selected" in data:

@@ -148,11 +148,15 @@ def render(report, css):
 def verify_saved(pair, progress):
     """Reconstruct every input before using it. A changed page must also block a new comparison."""
     folder, expected = files.directory(pair[0]), pair[1]
+    progress["component"] = "review.json"
     schema, entries, policies = load(folder, expected)
+    progress.pop("component")
     css = view.style() + (view.style("refund_desk_change.css") if policies else "")
     items, rebuilt = verify(entries, progress)
+    progress["component"] = "review.json"
     report = desk_report(items, schema, policies)
     need(digest(report) == expected, "REVIEW_MISMATCH")
+    progress.pop("component")
     pages = render(report, css)
 
     def unchanged_source():

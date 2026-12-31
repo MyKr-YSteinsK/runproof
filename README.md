@@ -29,6 +29,8 @@ Open the full localhost URL from the terminal, including the part after `#`. Kee
 
 **What can we say when an agent disconnects?** [Stop after finding zero receipts](docs/project/REFUND_RESCUE.md#english). The agent leaves step 4 unanswered. A reviewer checks the transaction, then reports rollback at step 5. [Compare the drafts and their sources](docs/project/REFUND_REPLY.md#english).
 
+**What about the requests the agent never reached?** [Hand over all seven files](docs/project/REFUND_SHIFT.md#english). Follow three requests for the same amount. One still needs a transaction check. Another has proof of rollback, but a file owner declined a request for evidence. See which steps a second agent can complete without retrying a refund.
+
 **Can we tell the customer the money arrived?** Return to the desk, select request 1 with both originals and choose **Check a customer reply**. The receipt first appears at step 2. Set **Review path** to **3 · Receipts first**. The same receipt is now at step 1. Reusing the old citation would point to a different read. Both paths verify posting at step 3. Neither establishes customer settlement. [Test a participant one question at a time and trace each citation](docs/project/REFUND_REPLY.md#english).
 
 To see a direct answer to step 4, return to the desk and choose **Test another agent on this refund → Receipts then state**. [Compare both replies to the same question](docs/project/REFUND_RETEST.md#english). Switch to request 3 with both originals. What if another agent asks for a read that the investigation never made?

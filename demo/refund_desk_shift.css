@@ -1,0 +1,152 @@
+.sh-page { margin:auto; max-width:1256px; padding:0 clamp(20px,4vw,52px) 44px; overflow-wrap:anywhere }
+.sh-top, .sh-row, .sh-stamp, .sh-navhead, .sh-casehead, .sh-anchors, .sh-links, .sh-proof, .sh-controls, .sh-tabs,
+.sh-segments, .sh-note, .sh-answer, .sh-disposition, .sh-logo { display:flex; align-items:center; gap:10px; flex-wrap:wrap }
+.sh-top { height:65px; flex-wrap:nowrap; gap:10px; border-bottom:1px solid var(--line) }
+.sh-logo { font-size:20px; font-weight:740; letter-spacing:-.05em; gap:7px; flex-wrap:nowrap; margin-right:4px }
+.sh-logo svg { width:28px; height:28px; fill:var(--accent); stroke:none }
+.sh-name { border-left:1px solid var(--line); padding-left:16px; color:var(--text); font-weight:600 }
+.sh-top button { font-size:13px; min-height:35px; padding:4px 11px }
+.sh-top button:first-of-type { margin-left:auto }
+.sh-lead { display:grid; grid-template-columns:1fr minmax(296px,29%); gap:24px; padding:31px 0 28px; align-items:center }
+.sh-crumb, .sh-mono { color:var(--strong); font-size:13px; font-weight:650; white-space:pre-line }
+.sh-lead h1 { font-weight:710; font-size:clamp(24px,2.3vw,32px); margin:9px 0 }
+.sh-lead p { margin:0; font-size:15px }
+.sh-load { border-left:1px solid var(--line); padding:2px 0 2px 24px }
+.sh-load p { font-size:13px; color:var(--muted); margin:6px 0 }
+.sh-load > strong { font-size:14px; color:var(--text) }
+.sh-stamp { gap:12px; font-size:13px }
+.sh-stamp strong { color:var(--warn); display:flex; align-items:center; gap:7px }
+.sh-stamp strong::before { content:""; width:6px; height:10px; border-inline:2px solid currentColor }
+.sh-stamp span { color:var(--muted); font-variant-numeric:tabular-nums }
+.sh-layout { display:grid; grid-template-columns:minmax(254px,26%) minmax(0,1fr); gap:clamp(20px,2.1vw,36px); align-items:start }
+.sh-rail { background:var(--canvas); border:1px solid var(--line); border-radius:14px; padding:0 12px }
+.sh-navhead { padding:13px 7px 11px; justify-content:space-between }
+.sh-navhead h2 { font-size:16px }
+.sh-navhead button, .sh-caution button, .sh-ref, .sh-tabs button, .sh-segments button { color:var(--strong); font-size:13px; min-height:34px; padding:5px 10px }
+.sh-navhead button[aria-pressed=true] { color:var(--surface); background:var(--strong); border-color:transparent }
+.sh-navhead button:disabled { color:var(--muted) }
+.sh-list { display:grid; gap:4px }
+.sh-pick { flex-direction:column; align-items:stretch; text-align:left; gap:7px; width:100%; min-height:103px; padding:14px; background:transparent; border:1px solid transparent; border-radius:10px }
+.sh-pick:hover { background:var(--surface) }
+.sh-pick[aria-pressed=true] { background:var(--surface); border-color:var(--line); box-shadow:inset 3px 0 var(--accent),0 2px 5px #1d37630c }
+.sh-pick[aria-pressed=true] .sh-row > strong { color:var(--strong) }
+.sh-row { justify-content:space-between; font-size:15px }
+.sh-label { display:inline-flex; font-size:12px; line-height:1.5; padding:3px 9px; border-radius:6px; font-weight:650; color:var(--text); background:var(--canvas) }
+.sh-CHECK { color:var(--danger); background:var(--rose) }
+.sh-TRACE, .sh-LOCATE { color:var(--warn); background:var(--sand) }
+.sh-KNOWN { color:var(--good); background:var(--mint) }
+.sh-files, .sh-oneline, .sh-small, .sh-casehead code, .sh-anchors { color:var(--muted); font-weight:450; font-size:13px }
+.sh-casehead code { padding-left:6px; border-left:1px solid var(--line) }
+.sh-oneline, .sh-casehead code, .sh-files, .sh-count, .sh-ref, .sh-tabs button, .sh-bottom code { font-family:var(--mono) }
+.sh-caution { color:var(--text); font-size:13px; border-top:1px solid var(--line); padding:16px 5px 18px; margin:12px 4px 0 }
+.sh-caution p { margin-top:5px; color:var(--muted) }
+.sh-caution button { margin-top:12px }
+.sh-body, .sh-rail { display:block; margin:0 }
+.sh-body, .sh-rail, .sh-body > *, .sh-point .sh-extra, .sh-seq, .sh-list, .sh-casehead > * { min-width:0 }
+.sh-body { border:1px solid var(--line); border-radius:14px; padding:0 clamp(20px,2.3vw,32px) }
+.sh-overview, .sh-examine { padding:24px 0 }
+.sh-examine { border-top:1px solid var(--line) }
+.sh-casehead h2, .sh-casehead > strong { scroll-margin-top:20px }
+.sh-verdict { margin-top:12px; font-size:clamp(21px,1.6vw,25px); font-weight:700 }
+.sh-anchors { margin-top:10px; column-gap:16px }
+.sh-proof, .sh-links { gap:6px }
+.sh-ref { font-size:13px; min-height:32px; padding:3px 8px; border-radius:6px; font-weight:600 }
+.sh-ref:hover, .sh-tabs button:hover { background:var(--tint) }
+.sh-tasks { margin-top:16px; padding:0 16px; background:var(--canvas); border-radius:9px }
+.sh-task { padding:14px 0; display:grid; grid-template-columns:minmax(8em,18%) 1fr auto; gap:12px; align-items:start; line-height:1.6 }
+.sh-task > span:not(.sh-links) { color:var(--text) }
+.sh-task .sh-links { max-width:154px; justify-content:end }
+.sh-task + .sh-task { border-top:1px solid var(--line) }
+.sh-answer { margin:10px 0; color:var(--text); font-size:13px }
+.sh-extra { margin-top:12px }
+.sh-extra summary { width:fit-content; padding:6px 0 }
+.sh-extra pre { margin-bottom:4px }
+.sh-controls { justify-content:space-between; gap:12px; margin:13px 0 16px }
+.sh-tabs { gap:5px }
+.sh-tabs button { border-radius:7px; color:var(--text); font-weight:600 }
+.sh-tabs button[aria-pressed=true] { background:var(--tint); color:var(--strong); border-color:var(--accent) }
+.sh-segments { padding:3px; gap:3px; background:var(--canvas); border-radius:9px }
+.sh-segments button { gap:4px; border:1px solid transparent; color:var(--muted); border-radius:7px; padding:4px 11px; background:transparent }
+.sh-segments button[aria-pressed=true] { background:var(--surface); border-color:var(--line); color:var(--ink); box-shadow:0 1px 3px #0a1c3b0a }
+.sh-note { margin:10px 0; font-size:13px; color:var(--text) }
+.sh-point { display:grid; grid-template-columns:29px minmax(184px,1fr) minmax(134px,1fr) minmax(56px,auto); align-items:center; gap:12px; padding:9px 2px; position:relative }
+.sh-point + .sh-point { border-top:1px solid var(--line) }
+.sh-count { display:flex; align-items:center; justify-content:center; width:28px; height:28px; border:1px solid var(--line); border-radius:50%; color:var(--text); background:var(--canvas); font-size:13px; font-weight:600 }
+.sh-current .sh-count { color:var(--strong); background:var(--tint); border-color:transparent }
+.sh-who { display:grid; grid-template-columns:7em 1fr; gap:7px; align-items:center }
+.sh-who > span { color:var(--muted); font-size:13px }
+.sh-who strong { font-size:14px; font-weight:600 }
+.sh-return { color:var(--text); font-size:14px }
+.sh-pause .sh-count, .sh-warn .sh-count { background:var(--sand); color:var(--warn); border-color:transparent }
+.sh-warn .sh-return, .sh-pause .sh-return { color:var(--warn); font-weight:560 }
+.sh-point .sh-extra { margin:0; text-align:right }
+.sh-point .sh-extra summary { margin-left:auto; text-align:left }
+.sh-point .sh-extra[open] { grid-column:2/-1; text-align:left }
+.sh-point:has([open]) .sh-return { grid-column:3/-1 }
+.sh-disposition { margin:14px 0 3px; color:var(--strong); background:var(--tint); padding:10px 13px; border-radius:7px; justify-content:space-between }
+.sh-disposition span { font-size:13px }
+.sh-guidance { padding-left:13px; border-left:3px solid var(--line); font-size:14px; margin-top:14px }
+.sh-bottom { padding:22px 0 2px; margin-top:24px; border-top:1px solid var(--line); color:var(--text) }
+.sh-bottom p { font-size:13px; margin-top:4px }
+.sh-bottom code { margin-top:8px; display:block; color:var(--muted); font-size:13px }
+.sh-bottom .sh-extra { margin-top:6px }
+@media(max-width:1080px) {
+  .sh-page { padding-inline:24px }
+  .sh-task { grid-template-columns:1fr auto; gap:6px 12px }
+  .sh-task > strong { grid-column:1/-1 }
+  .sh-who { grid-template-columns:1fr; gap:1px }
+  .sh-point { grid-template-columns:29px minmax(98px,1fr) minmax(110px,1.3fr) auto; gap:10px }
+}
+@media(max-width:780px) {
+  .sh-top { height:58px }
+  .sh-lead { grid-template-columns:1fr; gap:13px; padding-block:23px }
+  .sh-layout { display:flex; flex-direction:column; align-items:stretch; gap:16px }
+  .sh-load { padding:0; border:none; display:flex; align-items:center; gap:6px 12px; flex-wrap:wrap }
+  .sh-load p { margin:0 }
+  .sh-rail { padding:0 0 10px; border:none; background:none; border-radius:0; border-block:1px solid var(--line) }
+  .sh-navhead { padding:9px 0 }
+  .sh-list { grid-template-columns:repeat(auto-fit,minmax(195px,1fr)); gap:7px }
+  .sh-pick { min-height:auto; padding:10px 12px; background:var(--canvas); gap:4px }
+  .sh-caution { display:flex; align-items:center; flex-wrap:wrap; gap:5px 12px; padding:11px 0 0; margin:0; border:0 }
+  .sh-caution button { margin:0; min-height:32px }
+  .sh-caution p { display:none }
+  .sh-controls button, .sh-ref { min-height:40px }
+}
+@media(max-width:560px) {
+  .sh-page { padding-inline:16px }
+  .sh-name { font-size:13px; padding-left:9px }
+  .sh-top { gap:6px }
+  .sh-logo { font-size:18px; gap:4px }
+  .sh-logo svg { width:24px; height:24px }
+  .sh-list { grid-template-columns:1fr }
+  .sh-pick { display:grid; grid-template-columns:minmax(130px,1.25fr) 1fr; align-items:center; padding:10px; gap:8px }
+  .sh-pick .sh-row { flex-wrap:wrap; justify-content:flex-start; gap:6px }
+  .sh-pick .sh-files { text-align:right }
+  .sh-pick .sh-oneline { display:none }
+  .sh-pick .sh-many { display:block; grid-row:2; grid-column:1/-1 }
+  .sh-body { padding-inline:15px; border-radius:12px }
+  .sh-overview, .sh-examine { padding:18px 0 }
+  .sh-task { grid-template-columns:1fr; gap:7px }
+  .sh-task .sh-links { max-width:none; justify-content:start }
+  .sh-lead p { font-size:14px }
+  .sh-lead .sh-load p { font-size:13px }
+  .sh-tasks { padding:0 12px }
+  .sh-casehead { gap:8px }
+  .sh-casehead code { padding:0; border:none }
+  .sh-point { grid-template-columns:28px 1fr auto; gap:6px 10px; padding:11px 0 }
+  .sh-point .sh-return, .sh-point:has([open]) .sh-return { grid-row:2; grid-column:2/-1; font-size:13px }
+  .sh-point .sh-extra[open] { grid-column:1/-1 }
+  .sh-who { display:flex; flex-wrap:wrap; gap:2px 10px }
+  .sh-count { font-size:12px }
+}
+@media(max-width:410px) {
+  .sh-name { display:none }
+  .sh-top button { padding:4px 9px }
+  .sh-label { font-size:12px }
+  .sh-logo { margin-right:0 }
+  .sh-body { padding-inline:13px }
+  .sh-crumb { font-size:12px }
+}
+@media(forced-colors:active) {
+  .sh-page button[aria-pressed=true] { outline:2px solid Highlight; outline-offset:-3px }
+}

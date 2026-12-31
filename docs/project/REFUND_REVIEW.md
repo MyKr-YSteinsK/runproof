@@ -4,6 +4,8 @@
 
 上一班留下七份文件。最后保存的那份说退款已回滚。能不能据此关掉所有待办？先找出谁回答了同一个问题，再看另一场调查还缺什么。
 
+想知道先找谁办哪一笔，在核对通过的终端输出里找 `desk-shift --review`。这条命令会[按申请归拢证据和待办](REFUND_SHIFT.md#接收材料)。下文的单笔练习能看到同一笔的分歧。另有[三笔同额练习](REFUND_SHIFT.md#第一次接班)，可以看出哪笔商家账还没查清。
+
 想看程序改版的效果，直接[补件前后各试两版](#补件前后各试两版)。已经保存整组目录时可以直接复用。
 
 接入方能逐题作答时，把这份整组目录和另存的指纹交给[实答复核](REFUND_RETEST.md#用自己的程序跑完整组)。调查方保管原件，答题方每次只收一个公开问题。
@@ -106,6 +108,8 @@ python -E -S -B -X utf8 -m demo.refund_walk desk-review --check .local/received-
 ## English
 
 A ¥25 refund timed out. A saved answer says it rolled back. Which two issues still need attention? Run once from trusted source with Python 3.11 or 3.12 and SQLite.
+
+After checking the directory, follow the printed `desk-shift --review` command to see the tasks for each request. [Compare three requests for the same amount](REFUND_SHIFT.md#english) in a separate exercise.
 
 ```sh
 python -E -S -B -X utf8 -m demo.refund_walk desk-review --new --en

@@ -2,6 +2,24 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 七份交接还有几笔要查
+
+[首次操作](../project/REFUND_SHIFT.md) · [对照结果与限制](../project/STAGE_CLOSEOUT.md#七份交接还有几笔要查) · [RPF-672 交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/561)
+
+本机 `.local/rpf-672/rev-1-20270101/` 下的 `proof03/received` 保留七份合成原件、已接手的中断记录和新的交接清单。用生成时的可信源码和独立保管的清单指纹核对。退出 2 且显示已复核时，再打开该目录的 `index.html`。只拿到网页、指纹不符或退出 3 时保留材料，不据此判断退款。
+
+```sh
+python -E -S -B -X utf8 -m demo.refund_walk desk-shift --check .local/rpf-672/rev-1-20270101/proof03/received 1894ba9fffcc0a542cb0e2cb923d350a877465f12a81a56765bf9d2df046ccc6
+```
+
+| 要复查的判断 | 本机相对路径 |
+| --- | --- |
+| 七份来件为什么只有三笔申请，程序断在哪一题 | `probe01/evidence.json`、`probe01/unasked.json`、`proof03/proof.json`。后者列出中断时、接手后、只有原件三组指纹。 |
+| 是否重做了先前的工作，哪份原件支持判断 | `core02/before.json`、`core02/after.json`、`series02/series.json`。按每次收件和每个来件位置回查。 |
+| 重排、抽件、同额不同案会不会串单 | `order02/stable.json`、`withdraw02/subsets.json`、`matrix02/matrix.json`。 |
+| 哪些路径确实经过框架调度 | `sdk01/verified.json` 及对应 `.react` 审计，独立于清单复核。 |
+| 第一次试、换目录、拒收错件和离线页面 | `fresh01/result.json`、`travel02/result.json`、`screens04/pages.json`。保留命令、退出码、原件指纹和页面检查。 |
+
 ## 接手能少走几步
 
 [跟着做](../project/REFUND_COACH.md#从第四问接手) · [统计与限制](../project/STAGE_CLOSEOUT.md#接手能少走几步) · [RPF-671 的验收与实际检出](https://github.com/MyKr-YSteinsK/runproof/issues/560)

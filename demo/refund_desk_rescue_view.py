@@ -121,6 +121,9 @@ def show(info, en):
         print(say("另开会话接手，保留原题未答", "Review separately, leaving the original question unanswered"))
         print(recovery.desk_command(info["take_over"], en))
     pair = recovery.identity((Path(info["folder"]), info["report_sha256"]))
+    print(say("按申请列出待办，让另一个 Agent 只读补查未完成的调查",
+              "Group by request and let a separate agent check unfinished paths read-only"))
+    print(recovery.desk_command(recovery.WALK + "desk-shift --rescue " + pair, en))
     answer = recovery.WALK + "desk-reply --rescue " + pair
     print(say("原程序当时能向顾客说明什么", "What the original program could tell the customer"))
     print(recovery.desk_command(answer, en))

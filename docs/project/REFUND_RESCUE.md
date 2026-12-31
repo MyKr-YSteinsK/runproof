@@ -51,6 +51,8 @@ $pin = (Read-Host '另存的中断报告 SHA-256').Trim()
 
 在接手命令的输出中找到 `desk-reply --rescue`，保留**接手报告**的指纹。默认核对原程序，另加 `--reviewer` 单独核对接手人。按[三个时点查看草稿和引用](REFUND_REPLY.md#断线前后分别能说什么)。即使接手人把问题查清，原程序的第 4 问仍留空。
 
+第 05、06 份还没轮到。用终端给出的 `desk-shift --rescue` [补查其余路径](REFUND_SHIFT.md)。交原中断目录时会从第 04 份的第 4 问接起。交已接手的目录时保留那两步，补查另外三条路径。两个入口都不会联系原答题程序。
+
 ## 让自己的程序参加
 
 有一份已核对的[完整交接](REFUND_DESK.md#把现场交给另一个人)时，可把练习命令里的 `--new .local/stop-01` 换成 `交接文件 另存的指纹 .local/stop-02 --before 4`。步数可选 1 到 7。若提前结束，只会生成正常的 `.local/stop-02.complete.json`。没有发出的问题不能算漏答。
@@ -65,6 +67,8 @@ $pin = (Read-Host '另存的中断报告 SHA-256').Trim()
 需要观察实际的框架调度时，在备好[锁定的 openJiuwen](../项目源文件/RUNBOOK.md#准备-openjiuwen)后，给接手命令加 `--sdk-python $sdkPy` 并换新的输出位置。ReActAgent 用本地固定策略调度只读工具，逐次与宿主预期核对。单独补问、缺少原始查询或 SDK 环境未通过核对时，不会用其他程序代答。相邻的 `.react` 目录是这次运行的独立审计。普通复算不启动 SDK，也没有云模型调用。
 
 ## English
+
+To include the files that the original program never reached, follow the printed [`desk-shift --rescue` command](REFUND_SHIFT.md#english). A previously reviewed interruption retains that reviewer's work.
 
 A program investigating a ¥25 refund got the wrong file, obtained the right one and found zero receipts. It disconnected at step 4. An empty receipt list alone cannot establish rollback.
 

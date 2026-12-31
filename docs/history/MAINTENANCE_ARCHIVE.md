@@ -1,5 +1,11 @@
 # RunProof 维护归档
 
+## 2027-01-01 从中断演练到按申请接班
+
+[RPF-671 交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/560#issuecomment-8267306860)对应 [`9e33ba3f`](https://github.com/MyKr-YSteinsK/runproof/tree/9e33ba3f54e6ddba6b3a1ca129f6a627fb720998)。[产品 2,499 项通过](https://github.com/MyKr-YSteinsK/runproof/actions/runs/53049365450/job/164267669262)。[Canonical 同次核对](https://github.com/MyKr-YSteinsK/runproof/actions/runs/53049365351/job/164267669307)必需 987 项，982 项通过，5 项允许跳过。Runtime 与 RPF-89 必需缺口均为 0。
+
+[接手演练](../项目源文件/HANDOFF_INDEX.md#接手能少走几步)只在已经到达的题目前模拟断线。本机 `.local/rpf-671/rev-1-20270101/delivery.json` 索引 2,106 份文件，SHA-256 为 `6743e583076293aa6ba603aa68848fc5958bdcccf25cf40e24d88a55e6188b42`。[按申请接班](../project/REFUND_SHIFT.md)另用完整交接和已保存的中断，演练文件不能代替中断原件。旧目录用生成时的可信源码复算。
+
 ## 2027-01-01 从客服答复到中断演练
 
 [RPF-670 交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/559#issuecomment-8266316107)对应 [`3ccaa7cc`](https://github.com/MyKr-YSteinsK/runproof/tree/3ccaa7cc4cd3e70c99b625479f1418ebbb9e168a)。[产品 2,490 项通过](https://github.com/MyKr-YSteinsK/runproof/actions/runs/53042701215/job/164245750245)。[Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/53042701155/job/164245750424) 必需 987 项，982 项通过、5 项允许跳过。Runtime 和 RPF-89 必需缺口均为 0。

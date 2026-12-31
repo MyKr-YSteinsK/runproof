@@ -136,10 +136,14 @@ def restore(folder, saved, progress):
 
 def receive(pair, progress):
     folder = files.directory(pair[0])
+    progress["component"] = "report.json"
     saved = single.received((folder / "report.json", pair[1]), rescue.LIMIT)
     need(saved["schema"] == rescue.SCHEMA, "RESCUE_SCHEMA")
+    progress.pop("component")
     entries, inputs = restore(folder, saved, progress)
+    progress["component"] = "report.json"
     report = rescue.verify(inputs, saved)
+    progress.pop("component")
     payload = pages(inputs, report)
 
     def check():

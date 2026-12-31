@@ -22,6 +22,8 @@ python -E -S -B -X utf8 -m demo.refund_walk desk --new
    想查它在哪种输入下改答，点「[去掉前文还会这样选吗？](REFUND_CONTEXT.md)」。选第 4 步，先只去掉前文，再只改会话编号。可保存本题，返回后立即下载同一进度的完整交接。
 
    要看外接程序在第 4 步断线后，谁能接着查，另做一次[断线交接练习](REFUND_RESCUE.md)。用这份完整交接可以直接试，无需再发起请求。
+
+   一次收到多份时，用[按申请接班](REFUND_SHIFT.md#接收材料)查剩下的待办。已有中断目录可让 Agent 逐份补查。只拿到原始交接时先按申请追到证据。
 3. 点「对照这笔的两条路径」。选 A 的第 4 步，核对它提议前还缺什么。再点 B 的第 3 步，找出它提前改道的位置。[单独补问绕开的题](REFUND_LAB.md)，再用旧答复试一次。在实验台点「返回」，原调查的进度和当前选择仍保留。
 4. 点「用这笔测试另一版 Agent」。切到「回执后查状态」。[第 4 步给两版同一道题](REFUND_RETEST.md)，看它们分别怎么答。原调查旁的对照可以在合成环境换顺序查询。复测只重放本次真正收过的答复和查过的内容。
 5. 回到调查，点「同一笔重查」。这次直接交第 2 笔，比较业务结果和待办事项。再重查一次，选择「拒绝提供」。调查停止，没有查账。拒交无法证明交易是否成功。
@@ -304,6 +306,8 @@ python -E -S -B -X utf8 -m ci.refund_desk_study --case CASE CASE_PIN
 ## English
 
 After supplying file 1 then file 2 for request 2, try [Full replay and handover](REFUND_COACH.md#english). Follow the separate reviewer from the blocked proposal at step 4, then return to the original investigation.
+
+[Group the handoffs by request](REFUND_SHIFT.md#english) to check the remaining work. A saved interruption can also show which paths an agent never reached.
 
 To interrupt a normally successful route, select **Receipts then state** and step 4. Choose **Simulate a pause before step 4**. Compare the customer draft before the transaction check, after the read and after verification.
 

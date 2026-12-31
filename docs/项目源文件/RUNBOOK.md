@@ -6,6 +6,7 @@
 
 | 手里有什么 | 从哪里开始 | 核对什么 |
 | --- | --- | --- |
+| 一批交接，想知道哪笔先查、哪份还没人看 | [按申请接班](../project/REFUND_SHIFT.md) · [本机样例](HANDOFF_INDEX.md#七份交接还有几笔要查) | 中断目录用 `desk-shift --rescue DIR PIN`，整组原件用 `desk-shift --review DIR PIN`，逐份用 `--entry FILE PIN`。收到接班结果先用 `desk-shift --check DIR PIN`。各用各自的独立指纹。 |
 | 想知道换人后能沿用哪几步 | [从第四问接手](../project/REFUND_COACH.md#从第四问接手) · [复算例子](HANDOFF_INDEX.md#接手能少走几步) | 调查台选「整场复测与接手」的某一步，模拟答复前断线。已有整场目录用 `desk-drill --coach DIR SHA --program 3 --at 4 4`。保存过单题时用 `desk-drill --entry FILE SHA --snapshot FILE SHA`。收到演练目录先用 `desk-drill --check DIR SHA`。每份材料使用各自独立核对的指纹。 |
 | 想查程序单问答对后还会不会重发 | [整场复测与接手](../project/REFUND_COACH.md) · [证据索引](HANDOFF_INDEX.md#单问与整场复测) | 在调查台点「整场复测与接手」。独立练习用 `desk-coach --new`。对照两版时都用同一 `--lab LAB SHA`。收到目录先用 `desk-coach --check FOLDER SHA`，分开看原错误和接手结论。 |
 | 少了前文和换了编号，哪种情况下改答 | [同一题的三种问法](../project/REFUND_CONTEXT.md) · [复算记录](HANDOFF_INDEX.md#同一题去掉前文后怎么选) | 单独练习用 `desk-context --new`。网页保存的题和完整交接用 `desk-context --entry HANDOFF SHA --snapshot TEST TEST_SHA`。收到目录先用 `desk-context --check FOLDER REPORT_SHA`。 |
