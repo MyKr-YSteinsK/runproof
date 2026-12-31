@@ -1,10 +1,10 @@
 # RunProof 当前状态
 
-**2027-01-01 · [RPF-670](https://github.com/MyKr-YSteinsK/runproof/issues/559) 断线后能按原程序和接手人的实际进度核对顾客答复。** 查到零张回执时，结果仍未知。接手人第 4 步查到交易，第 5 步才有依据报告回滚。原程序的空题仍留着。[亲手试一次](REFUND_RESCUE.md) · [草稿与引用](REFUND_REPLY.md#断线前后分别能说什么) · [结果与限制](STAGE_CLOSEOUT.md#断线前后分别能说什么)
+**2027-01-01 · [RPF-671](https://github.com/MyKr-YSteinsK/runproof/issues/560) 现在可以模拟任一步答复前断线。** 第 4 问接手，查交易、提交判断共 2 步，与从头查 5 步的结论和来源相同。草稿逐步显示何时可以说交易回滚。[亲手试一次](REFUND_COACH.md#从第四问接手) · [实际断线](REFUND_RESCUE.md) · [结果与限制](STAGE_CLOSEOUT.md#接手能少走几步)
 
 ## 当前能做什么
 
-**第一次试，查清 25 元退了没有。** 在可信源码根目录使用带 SQLite 的 CPython 3.11 或 3.12。下列命令新建合成练习。查第 2 笔，先交第 1 笔的事件文件，再交第 2 笔。点「去掉前文还会这样选吗？」。第 4 步核对程序为何要停，回到整场看有没有把错误推迟到第 5 步。[逐步操作](REFUND_DESK.md#第一次试) · [整场复测与接手](REFUND_COACH.md) · [换版复测](REFUND_RETEST.md#在网页试一次)
+**第一次试，查清 25 元退了没有。** 在可信源码根目录使用带 SQLite 的 CPython 3.11 或 3.12。下列命令新建合成练习。查第 2 笔，先交第 1 笔的事件文件，再交第 2 笔。点「整场复测与接手」→「回执后查交易」→ 第 4 步，模拟答复前断线。再换「记忆干扰」，看同一处的错误提议。[逐步操作](REFUND_DESK.md#第一次试) · [去掉前文再问](REFUND_CONTEXT.md) · [换版复测](REFUND_RETEST.md#在网页试一次)
 
 ```sh
 python -E -S -B -X utf8 -m demo.refund_walk desk --new
@@ -28,9 +28,9 @@ python -E -S -B -X utf8 -m demo.refund_walk desk --new
 
 ## 验收与交付
 
-**本机已复核。** 用 23 份合成中断交接核对了原程序的 70 题和接手人的 40 题。5 份答复目录在另一版 Python 上复算成功，15 份错误输入被拒收。openJiuwen 离线固定策略在 7 题与 2 题两组练习里和 Python、Node 逐字节一致。未调用云模型、发消息或重发退款。[本机证据](../项目源文件/HANDOFF_INDEX.md#断线前后分别能说什么) · [本轮产品检查与 Canonical 实际检出](https://github.com/MyKr-YSteinsK/runproof/issues/559)
+**本机已复核。** 144 条合成记录的 1,860 个模拟交班位置里，888 个可核对到相同结论和依据，另外 972 个保留人工复核。4 份外接答卷选题换目录复算通过，16 组错误输入被拒收。openJiuwen 固定策略离线调用 11 次工具。未调用云模型、发消息或重发退款。[本机证据](../项目源文件/HANDOFF_INDEX.md#接手能少走几步) · [本轮产品检查与 Canonical 实际检出](https://github.com/MyKr-YSteinsK/runproof/issues/560)
 
-[上一版 `12a95936`](../history/MAINTENANCE_ARCHIVE.md#2027-01-01-从断线交接到客服答复)的产品检查 2,481 项通过。Canonical 必需 987 项，982 项通过、5 项允许跳过。Runtime 和 RPF-89 必需缺口均为 0。核验旧目录须使用生成时的可信源码。未发布。
+[上一版 `3ccaa7cc`](../history/MAINTENANCE_ARCHIVE.md#2027-01-01-从客服答复到中断演练)的产品检查 2,490 项通过。Canonical 必需 987 项，982 项通过、5 项允许跳过。Runtime 和 RPF-89 必需缺口均为 0。核验旧目录须使用生成时的可信源码。未发布。
 
 ## 当前风险与下一阶段
 

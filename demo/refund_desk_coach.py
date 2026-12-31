@@ -53,9 +53,34 @@ def practice(record, request, handoff_sha256):
 
 
 def preview(record, request, handoff_sha256):
+    from demo import refund_desk_drill
+
     data, report = practice(record, request, handoff_sha256)
     detail = view.detail(data, report)
-    return {"coach": canonical(detail).decode(), "sha256": digest(detail)}
+    detail["drill"] = refund_desk_drill.options(data, report)
+    raw = canonical(detail)
+    need(len(raw) <= 1 << 20, "COACH_PREVIEW_LIMIT")
+    return {"coach": raw.decode(), "sha256": digest(detail)}
+
+
+def restore_preview(args, scratch, progress, checkpoints, saved, limit, error):
+    """Rebuild a browser round using a separately verified handoff and its saved controls."""
+    from integrations.openjiuwen.inquiry import desk_bench, desk_retest
+
+    entries, items, guard = reply.originals(args, scratch, progress, checkpoints)
+    review = desk_review.compare(items)
+    a = desk_bench.assemble(review, items, rule=desk_retest.FAULTY, progress=progress, saved=saved["a"])
+    b = bundle.controls(review, items, a, progress)
+
+    def unchanged():
+        single.received(args.snapshot, limit)
+
+    data = bundle.Materials(review, items, entries, a, b, (guard, unchanged))
+    source = saved["coach"]
+    need(source["schema"] == coach.SCHEMA and source["rules"] == list(coach.EXAMPLES)
+         and source["origin"]["examples"] is True and source["origin"]["answers"] is None
+         and "comparison" not in source, error)
+    return data, replay_checked(data, source, progress)
 
 
 def inputs(args, folder, scratch, progress, checkpoints):
@@ -122,6 +147,20 @@ def receive(pair, progress):
 
     guard()
     return folder, report, replace(data, guards=(guard,))
+
+
+def read_round(pair, progress, schema, limit, error):
+    """Read the common source of a portable single-position experiment, never its HTML as data."""
+    folder = files.directory(pair[0])
+    bundle.inventory(folder, ("report.json", "coach.json", "index.html"), progress)
+    progress.update(component="report.json")
+    saved = single.received((folder / "report.json", pair[1]), limit)
+    need(saved["schema"] == schema, error)
+    progress.update(component="coach.json")
+    source = single.received((folder / "coach.json", saved["target"]["coach_sha256"]), coach.LIMIT)
+    progress.pop("component")
+    data, source = rebuild(folder, source, progress)
+    return folder, data, source, saved
 
 
 def command(folder, pin):

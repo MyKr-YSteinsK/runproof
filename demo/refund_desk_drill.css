@@ -1,0 +1,98 @@
+.drill { max-width:1192px; margin:0 auto; padding:0 clamp(22px,4vw,56px) 48px; overflow-wrap:anywhere }
+.dr-top { gap:10px }
+.dr-brand { display:inline-flex; align-items:center; gap:9px; letter-spacing:-.055em; font-size:20px }
+.dr-brand svg { fill:var(--accent); stroke:none; width:24px; height:24px }
+.dr-subtitle { font-weight:600; font-size:14px; margin-left:6px; padding-left:16px; border-left:1px solid var(--line) }
+.dr-top #drillTheme { margin-left:auto }
+.dr-intro { padding:29px 0 26px }
+.dr-intro p { margin:0; font-size:15px; text-wrap:pretty }
+.dr-meta, .dr-label { color:var(--strong); font-weight:650; font-size:13px }
+.dr-main { display:grid; grid-template-columns:minmax(248px,30%) minmax(0,1fr); align-items:start; gap:24px }
+.dr-main > * { min-width:0; border:1px solid var(--line); border-radius:14px; padding:clamp(18px,2.35vw,30px) }
+.dr-rail { background:var(--canvas); padding:21px }
+.dr-track-head, .dr-links, .dr-controls, .dr-prior, .dr-math { display:flex; align-items:center; gap:8px; flex-wrap:wrap }
+.dr-track-head { justify-content:space-between; margin-bottom:17px }
+.dr-muted, .dr-caption, .dr-origin, .dr-cut span { font-size:13px; color:var(--muted) }
+.dr-events { padding:0; list-style:none; margin:0 }
+.dr-event { position:relative; display:flex; align-items:start; gap:13px; padding:6px 0 12px; border-radius:4px }
+.dr-event:not(:last-child)::before { content:""; position:absolute; top:34px; left:13px; bottom:-4px; border-left:1px solid var(--line) }
+.dr-event:last-child { padding-bottom:0 }
+.dr-event:focus { outline:2px solid var(--accent); outline-offset:4px }
+.dr-number { flex:none; display:grid; place-items:center; background:var(--surface); border:1px solid var(--line); border-radius:50%; width:27px; height:27px; font:600 12px var(--mono); color:var(--strong) }
+.dr-new .dr-number { color:var(--surface); background:var(--good); border-color:var(--good) }
+.dr-reading { font-size:13px; color:var(--text); margin-top:2px }
+.dr-cut { display:grid; gap:3px; font-size:13px; padding:12px 14px; margin:6px -5px 0; border-radius:3px 9px 9px 3px; background:var(--sand); border-left:3px solid var(--warn); color:var(--warn) }
+.dr-cut span { color:inherit }
+.dr-owner { font-size:13px; margin:20px 0 8px; color:var(--good); font-weight:650 }
+.dr-state .dr-title { font-size:clamp(19px,1.65vw,24px); margin:6px 0 17px; line-height:1.38; text-wrap:balance }
+.dr-draft { padding:18px 20px; background:var(--tint); border-radius:10px }
+.dr-draft strong { color:var(--strong); font-size:13px }
+.dr-draft p { color:var(--ink); font-size:16px; line-height:1.72; margin-top:6px }
+.dr-links { color:var(--text); font-size:13px; gap:7px }
+.dr-links:not(:empty) { margin-top:12px }
+.dr-links button { font-size:13px; min-height:34px; padding:4px 9px; color:var(--strong) }
+.dr-unresolved { color:var(--warn); display:block; margin-top:10px }
+.dr-why { margin:15px 0 }
+.dr-controls { gap:12px; margin-top:20px }
+.dr-go, .dr-trigger { padding:8px 15px; gap:8px; background:var(--accent); border:1px solid var(--accent); color:var(--surface); min-height:42px }
+.dr-go:not(:disabled):hover, .dr-trigger:hover { background:var(--strong); border-color:var(--strong) }
+.dr-result { margin-top:24px; padding-top:21px; border-top:1px solid var(--line) }
+.dr-result h2 { font-size:19px; scroll-margin:16px }
+.dr-result h2:focus { outline:none; box-shadow:inset 3px 0 var(--accent); padding-left:10px }
+.dr-tracks { margin:16px 0 10px; display:grid; grid-template-columns:auto minmax(0,1fr) auto; row-gap:7px; column-gap:12px; font-size:13px }
+.dr-track { display:grid; grid-template-columns:subgrid; grid-column:1/-1; align-items:center }
+.dr-ticks { display:flex; gap:4px; min-width:0; align-items:stretch }
+.dr-tick { border-radius:5px; text-align:center; font-size:12px; line-height:1.35; font-weight:550; padding:6px 4px; display:grid; place-items:center; min-width:0; flex:0 1 24% }
+.dr-ask { background:var(--canvas); color:var(--text); border:1px solid var(--line) }
+.dr-ask small { display:block; font-size:12px; font-weight:400; margin-top:3px }
+.dr-read { background:var(--tint); color:var(--strong) }
+.dr-decision { background:var(--mint); color:var(--good) }
+.dr-math { gap:6px 20px; color:var(--text); margin:12px 0 0; font-size:13px; font-weight:600 }
+.dr-prior { margin:16px 0 0; padding:12px 14px; border-radius:8px; background:var(--canvas); color:var(--text); font-size:13px; gap:4px 14px }
+.dr-block { color:var(--danger); background:var(--rose) }
+.dr-export { display:flex; align-items:center; margin-top:20px; gap:10px; flex-wrap:wrap }
+.dr-export .dr-caption { flex:1 1 190px }
+.dr-export code { flex-basis:100%; font-size:12px; color:var(--muted) }
+.dr-proof { border-top:1px solid var(--line); margin-top:28px; padding:22px 0 }
+.dr-proof h2 { margin-bottom:9px }
+.dr-source summary { min-height:38px; padding:9px 0 }
+.dr-source pre { font:13px/1.6 var(--mono) }
+.dr-trigger { width:100%; justify-content:space-between; margin:14px 0 0; font-size:14px; padding:9px 13px }
+.dr-trigger::after, .dr-go#drillNext::after { content:"→"; font-size:17px; line-height:1 }
+@media(max-width:960px) {
+  .dr-main { gap:14px }
+  .dr-tracks { gap:10px }
+  .dr-track { grid-template-columns:1fr auto; row-gap:4px }
+  .dr-ticks { grid-column:1/-1; grid-row:2; flex-wrap:wrap }
+  .dr-tick { flex:0 1 auto; padding:7px 9px }
+}
+@media(max-width:760px) {
+  .drill { padding:0 15px 22px }
+  .dr-top { gap:6px; flex-wrap:wrap; padding:9px 0; min-height:0 }
+  .dr-top .quiet { min-height:42px; padding:0 9px }
+  .dr-subtitle { display:none }
+  .dr-brand { font-size:18px; gap:6px }
+  .dr-brand svg { width:21px }
+  .dr-intro { padding:19px 0 16px }
+  .dr-intro h1 { font-size:23px }
+  .dr-intro p { font-size:14px }
+  .dr-main { display:flex; flex-direction:column; align-items:stretch }
+  .dr-panel { order:-1; padding:17px }
+  .dr-draft { padding:14px }
+  .dr-draft p { font-size:15px }
+  .dr-controls, .dr-export { align-items:stretch; gap:8px }
+  .dr-controls button, .dr-export button { min-height:44px; width:100% }
+  .dr-links button { min-height:40px }
+  .dr-export .dr-caption { flex-basis:100% }
+  .dr-source summary { min-height:44px }
+  .dr-rail { padding:17px 21px }
+}
+@media(max-width:384px) {
+  .dr-brand { font-size:16px }
+  .dr-brand svg { width:18px }
+  .dr-top .quiet { padding:0 6px }
+  .dr-main > * { padding:14px }
+}
+@media(forced-colors:active) {
+  .dr-tick,.dr-draft,.dr-cut { border:1px solid CanvasText }
+}

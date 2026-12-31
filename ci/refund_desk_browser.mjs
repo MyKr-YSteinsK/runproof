@@ -8,6 +8,7 @@ import { checkDeskSupport } from "./first_use_browser.mjs";
 import { checkCustomer } from "./refund_desk_customer_browser.mjs";
 import { checkRange } from "./refund_desk_range_browser.mjs";
 import { checkRetest } from "./refund_desk_retest_browser.mjs";
+import { checkDrill } from "./refund_desk_drill_browser.mjs";
 
 // Separate CLI processes check immutable downloads. Wait for all of them, even if one fails.
 async function independentCommands(python, cwd, jobs) {
@@ -86,16 +87,17 @@ export async function checkRefundDesk(t, context) {
     console.log("RPF-656 · browser check before and after one delivery, same record after readback");
     return;
   }
-  if (context.retest) {
+  if (context.retest || context.drill) {
     const relay = (code, ...args) => runRelay(code, ...fixture, ...args);
-    const pin = await checkRetest({ page, evaluate, click, until, label, move, text, at, save, download, scratch, relay, runRelay });
+    const check = context.drill ? checkDrill : checkRetest;
+    const pin = await check({ page, evaluate, click, until, label, move, text, at, save, download, scratch, relay, runRelay, visit });
     assert.equal(await exit, 0, errors);
     const end = JSON.parse(replies[1]);
     assert.equal(end.record_sha256, pin);
     assert.equal(end.refund_retries, 0);
     assert.equal(end.provider_requests, 0);
     assert.ok(!events.some(e => e.method === "ExternalRequest" || e.method === "Runtime.exceptionThrown"));
-    console.log("RPF-660 · retest split at 3, retry at 4, two downloads rechecked, no live delivery");
+    if (!context.drill) console.log("RPF-660 · retest split at 3, retry at 4, two downloads rechecked, no live delivery");
     return;
   }
   if (context.range) {

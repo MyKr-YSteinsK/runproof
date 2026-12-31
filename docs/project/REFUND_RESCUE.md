@@ -4,6 +4,8 @@
 
 [English](#english) · [接入自己的程序](#让自己的程序参加) · [核对记录](../项目源文件/HANDOFF_INDEX.md#断线后谁查清了退款)
 
+只想预演中途换人，可以直接[从第四问接手](REFUND_COACH.md#从第四问接手)。那份演练文件不能证明发生过断线。下面的步骤会实际关闭合成答题程序的回复通道，留下未答问题。
+
 ## 在本机试一次
 
 需要带 SQLite 的 CPython 3.11 或 3.12 和 Node.js 22 或 24。在可信源码根目录按[运行手册](../项目源文件/RUNBOOK.md#环境)选好 `$py`。只用合成资料。下面第一条命令会新建三笔合成请求。已有中断目录，直接去[复核](#复核和接手)。
@@ -65,6 +67,8 @@ $pin = (Read-Host '另存的中断报告 SHA-256').Trim()
 ## English
 
 A program investigating a ¥25 refund got the wrong file, obtained the right one and found zero receipts. It disconnected at step 4. An empty receipt list alone cannot establish rollback.
+
+You can also [simulate a pause at a reached question](REFUND_COACH.md#english). Keep that exercise separate from the interrupted program's actual record.
 
 From trusted source, replace `PYTHON` with the absolute path of CPython 3.11 or 3.12 with SQLite. Use Node.js 22 or 24. Only the first command creates three synthetic requests. Skip it if you already have the private folder.
 

@@ -17,6 +17,7 @@ ASSETS = {"/": ("refund_desk.html", "text/html"), "/desk.js": ("refund_desk.js",
           "/retest.js": ("refund_desk_retest.js", "text/javascript"),
           "/lab.css": ("refund_desk_lab.css", "text/css"),
           "/coach.css": ("refund_desk_coach.css", "text/css"),
+          "/drill.css": ("refund_desk_drill.css", "text/css"),
           "/context.css": ("refund_desk_context.css", "text/css"),
           "/reply.css": ("refund_desk_reply.css", "text/css"),
           "/clues.js": ("refund_desk_clues.js", "text/javascript"), "/desk.css": ("refund_desk.css", "text/css")}
@@ -36,6 +37,8 @@ def assets():
     pages["/reply.js"] = ("text/javascript", (reply + "\nexport {mountReply, replyPins, replyExamples};").encode())
     coach = Path(__file__).with_name("refund_desk_coach.js").read_text(encoding="utf-8")
     pages["/coach.js"] = ("text/javascript", (coach + "\nexport {mountCoach, coachPins};").encode())
+    drill = Path(__file__).with_name("refund_desk_drill.js").read_text(encoding="utf-8")
+    pages["/drill.js"] = ("text/javascript", (drill + "\nexport {mountDrill, drillFile, drillPins};").encode())
     from demo import refund_desk_context_view
     script = refund_desk_context_view.script()
     pages["/context.js"] = ("text/javascript", (script + "\nexport {contextPins, mountContext};").encode())

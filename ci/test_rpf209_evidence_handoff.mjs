@@ -706,7 +706,7 @@ async function refundDeskScenario(t, mode) {
     { origin, requests: [] });
   await checkRefundDesk(t, { filed: mode === "filed", prepare: mode === "prepare", clues: mode === "clues",
     intake: mode === "intake", one: mode === "one", diagnostics: mode === "diagnostics",
-    customer: mode === "customer", range: mode === "range", retest: mode === "retest",
+    customer: mode === "customer", range: mode === "range", retest: mode === "retest", drill: mode === "drill",
     root, scratch, python, open, until, runPython: paperRunner(scratch),
     runRelay: paperRunner(scratch, 45000) });
 }
@@ -758,6 +758,9 @@ test("refund interruption preserves the original gap and a separate evidence-led
 
 test("refund answers after a disconnect cite the right actor and never display an altered draft",
   { timeout: 90000 }, t => offlinePaperBrowser(t, "rpf-670", checkRescueReplies));
+
+test("refund handover drill forks before an answer and verifies the same decision with fewer repeated steps",
+  { timeout: 80000 }, t => refundDeskScenario(t, "drill"));
 
 test("a refund desk catches a retry missed by the original questions and checks a detached response",
   { timeout: 80000 }, t => refundDeskScenario(t, "retest"));

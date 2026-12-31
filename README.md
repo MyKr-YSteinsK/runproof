@@ -23,6 +23,8 @@ Open the full localhost URL from the terminal, including the part after `#`. Kee
 
 **Could a correct single answer hide a retry?** Back at the desk, choose **Full replay and handover**. One example checks the transaction in isolation but suggests another refund during the conversation. Choose **Inspect continuation**. A second agent starts just before the block and finds the rollback. The mistake and the stray file remain on record. [Test a change against the same evidence](docs/project/REFUND_COACH.md#english).
 
+**Does a new agent have to start over?** Choose **Receipts then state**, step 4, and [simulate a pause](docs/project/REFUND_COACH.md#english). Reuse two file requests and a receipt check. The reviewer checks the transaction and gives a verdict in two steps. Compare the sources with all five steps of a fresh investigation and see when the customer reply can change.
+
 **Does the history matter?** Choose **Would the answer change without history?** Keep the final question and session ID unchanged. Remove the history, then change only the ID. [Replay the three conditions](docs/project/REFUND_CONTEXT.md#english) to see where an agent changes course. Save the test and the matching handoff for independent review.
 
 **What can we say when an agent disconnects?** [Stop after finding zero receipts](docs/project/REFUND_RESCUE.md#english). The agent leaves step 4 unanswered. A reviewer checks the transaction, then reports rollback at step 5. [Compare the drafts and their sources](docs/project/REFUND_REPLY.md#english).

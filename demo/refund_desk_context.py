@@ -10,8 +10,7 @@ from community.openjiuwen import refund_ledger as ledger, review_refunds as io
 from demo import refund_case, refund_desk_coach as host, refund_desk_context_view as view
 from demo import refund_desk_lab_files as bundle, refund_desk_recovery as recovery, refund_desk_retest as single
 from demo import refund_relay_files as files, refund_transfer as transfer, verify_refunds
-from integrations.openjiuwen.inquiry import desk_bench as bench, desk_coach as coach, desk_context as context
-from integrations.openjiuwen.inquiry import desk_review, desk_retest, refund_context as public
+from integrations.openjiuwen.inquiry import desk_coach as coach, desk_context as context, refund_context as public
 from integrations.openjiuwen.inquiry.sources import canonical, digest, need
 
 SNAPSHOT = "runproof-desk-context-snapshot/v1"
@@ -84,21 +83,8 @@ def restore(args, scratch, progress, checkpoints):
     """Only the checked full handoff supplies evidence. Never generate a fresh round in its place."""
     saved = single.received(args.snapshot, SNAPSHOT_LIMIT)
     need(saved["schema"] == SNAPSHOT and saved["handoff_sha256"] == args.entry[0][1], "CONTEXT_HANDOFF")
-    entries, items, guard = host.reply.originals(args, scratch, progress, checkpoints)
-    review = desk_review.compare(items)
-    a = bench.assemble(review, items, rule=desk_retest.FAULTY, progress=progress, saved=saved["a"])
-    b = bundle.controls(review, items, a, progress)
-
-    def unchanged():
-        single.received(args.snapshot, SNAPSHOT_LIMIT)
-
-    data = bundle.Materials(review, items, entries, a, b, (guard, unchanged))
-    source = saved["coach"]
-    need(source["schema"] == coach.SCHEMA and source["rules"] == list(coach.EXAMPLES)
-         and source["origin"]["examples"] is True and source["origin"]["answers"] is None
-         and "comparison" not in source, "CONTEXT_PREVIEW")
-    source = host.replay_checked(data, source, progress)
-    target, report = context.rebuild(source, items, saved["report"], progress)
+    data, source = host.restore_preview(args, scratch, progress, checkpoints, saved, SNAPSHOT_LIMIT, "CONTEXT_PREVIEW")
+    target, report = context.rebuild(source, data.items, saved["report"], progress)
     need(target.ref["program"] == 1 and [m["rule"] for m in report["measurements"]] == controls(target)
          and canonical(snapshot(data, source, report)) == canonical(saved), "CONTEXT_PREVIEW")
     return data, source, report
@@ -110,15 +96,7 @@ def render(data, source, report):
 
 
 def receive(pair, progress):
-    folder = files.directory(pair[0])
-    bundle.inventory(folder, ("report.json", "coach.json", "index.html"), progress)
-    progress.update(component="report.json")
-    saved = single.received((folder / "report.json", pair[1]), context.LIMIT)
-    need(saved["schema"] == context.SCHEMA, "CONTEXT_SCHEMA")
-    progress.update(component="coach.json")
-    source = single.received((folder / "coach.json", saved["target"]["coach_sha256"]), coach.LIMIT)
-    progress.pop("component")
-    data, source = host.rebuild(folder, source, progress)
+    folder, data, source, saved = host.read_round(pair, progress, context.SCHEMA, context.LIMIT, "CONTEXT_SCHEMA")
     target, report = context.rebuild(source, data.items, saved, progress)
     payload = render(data, source, report)
 

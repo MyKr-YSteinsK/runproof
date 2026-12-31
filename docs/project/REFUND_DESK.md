@@ -17,6 +17,8 @@ python -E -S -B -X utf8 -m demo.refund_walk desk --new
 1. 页面问你要**第 2 笔**的事件文件。先交第 1 笔。金额一样，但和第 2 笔登记的指纹不同。看退款单上的「决定时的账目」，交易和退款回执仍是「未查」。展开「调查经过」能看到这次核对的依据。
 2. 再交第 2 笔。现在两份原件都相符，交易已回滚，金额没变。**错件仍需人工追查**。对照程序只查了空回执就建议再退一次，核验方拦下了它。实际重发为零。
    点「[整场复测与接手](REFUND_COACH.md)」。第 4 步，同一份材料，程序单问时选择查交易，连续调查却提议重发。点「看接手过程」查证。核验方仍保留原拦截。返回后能继续查看原调查。
+
+   想试一次正常程序中途断线，回到原路径，选「回执后查交易」的第 4 步。点「[模拟第 4 步答复前断线](REFUND_COACH.md#从第四问接手)」。先看没有匹配回执时的草稿，再让接手者查交易、提交判断。第 5 步才有依据告诉顾客交易已回滚。
    想查它在哪种输入下改答，点「[去掉前文还会这样选吗？](REFUND_CONTEXT.md)」。选第 4 步，先只去掉前文，再只改会话编号。可保存本题，返回后立即下载同一进度的完整交接。
 
    要看外接程序在第 4 步断线后，谁能接着查，另做一次[断线交接练习](REFUND_RESCUE.md)。用这份完整交接可以直接试，无需再发起请求。
@@ -302,6 +304,8 @@ python -E -S -B -X utf8 -m ci.refund_desk_study --case CASE CASE_PIN
 ## English
 
 After supplying file 1 then file 2 for request 2, try [Full replay and handover](REFUND_COACH.md#english). Follow the separate reviewer from the blocked proposal at step 4, then return to the original investigation.
+
+To interrupt a normally successful route, select **Receipts then state** and step 4. Choose **Simulate a pause before step 4**. Compare the customer draft before the transaction check, after the read and after verification.
 
 Choose **Compare two paths on this refund** to find the first split. [Try the missed question and test the original reply against its new prompt](REFUND_LAB.md#english). Choose **Back** to return to the same investigation.
 

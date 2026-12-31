@@ -21,6 +21,32 @@ python -E -S -B -X utf8 -m demo.refund_walk desk-coach --new
 
 宽屏从左栏选交接，窄屏用顶部选择框。Tab 移动，Enter 确认。点步骤可看提议前的事实、当步取得的结果和来源。展开「本组结果与核对依据」可在本机检查题答指纹。收到他人提供的目录，请先做下面的完整核对。
 
+## 从第四问接手
+
+**调查做了一半，换人后要不要从头重查？** 用同一份记录做两次只读推演。一次从待答问题开始，另一次回到第一问。两边采用同一套复核规则，使用各自的会话。原程序最后怎么答，单独留作对照。
+
+1. 在[调查台](REFUND_DESK.md#第一次试)给第 2 笔先交错件再交对件。选「整场复测与接手」→「回执后查交易」→ 第 4 步 →「模拟第 4 步答复前断线」。如果正在看被拦后的接手过程，先回到原程序。演练可用键盘操作，Tab 移动，Enter 确认。
+2. **先读给顾客的草稿。** 前三步已经取过两次文件、查过一次回执。匹配回执为零，交易还没查。点「交给复核 Agent」查到回滚记录，再点「看下一步」核验判断。现在草稿才能报告商家交易已回滚。点引用回看证据，第 4 步的交易来自原调查第 3 步。
+3. **看两条路径。** 接手需要查交易和提交判断，共 2 步。从头查需要 5 步。按每次取件和查账的动作、原始步骤和次数逐项核对，允许调换查询顺序。结论相同、依据相同才计算少做的步骤。找不到记录、查不到结果或有人拒交时，保留原因。步数不能换算成耗时或费用。
+4. 「回到断线时」能再看一次。「返回整场」可以换程序，或改为从第一问开始。逐步查看只切换本地内容。选用「记忆干扰」还可以看到原重发提议和拦截结果。演练不能证明发生过[实际断线](REFUND_RESCUE.md)，也不能确认顾客到账。
+
+**保留这道题。** 在结果区点「保存本轮演练」，确认浏览器已下载文件。点「去取完整交接」，下载同一笔的完整交接，把两个文件放入可信源码下的 `.local`。复制页面给出的「中断演练命令」。交接是原始材料，演练文件记录程序、步号和当次题答，各自需要独立核对的指纹。两份文件都只交给可信复核人。
+
+**已有整场目录或外接程序答卷。** 直接用第一行选题，无须运行该程序。示例取上面七份交接中的第 04 份，第 3 套程序的第 4 步。网页只交接一份时编号为 1。用实际目录、自己的 64 位指纹替换占位符。第二行是收到浏览器两个文件时的另一种入口。两行任选其一，目标目录必须尚未创建。
+
+```sh
+python -E -S -B -X utf8 -m demo.refund_walk desk-drill --coach COACH_DIR COACH_SHA --program 3 --at 4 4 --out .local/drill
+python -E -S -B -X utf8 -m demo.refund_walk desk-drill --entry HANDOFF HANDOFF_SHA --snapshot SNAPSHOT SNAPSHOT_SHA --out .local/drill
+```
+
+**收到完整演练目录。** 用生成时的可信源码和演练报告自己的指纹核对原件、两条路径、答复与页面。成功后再打开 `index.html`。退出 0 表示核对完成，2 表示核对完成但原复测或演练仍有待复核事项，3 表示未能完成。写入中断时保留原件，按提示只读核对，勿覆盖。
+
+```sh
+python -E -S -B -X utf8 -m demo.refund_walk desk-drill --check .local/drill DRILL_SHA
+```
+
+在 Windows 上按[运行手册](../项目源文件/RUNBOOK.md#准备-openjiuwen)取得锁定解释器的绝对路径 `$sdkPy` 后，可在**生成时**另加 `--sdk-python $sdkPy`。openJiuwen 的 ReActAgent 使用离线固定策略逐步调用工具。只接收当步问题，取件后才给下一问。缺必要记录的路径跳过，调用次数另看本次输出和旁边的 `.react` 记录。`--check` 不启动 SDK，也不能证明原程序的身份或历史上用过什么模型。
+
 ## 用同一份材料换版
 
 只跑一版时，`desk-coach` 可接 `--entry FILE SHA`（完整交接，可重复至 12 份）、`--review FOLDER SHA`（整组）、`--example-case CASE SHA`（已保存的三笔或六笔原案）或 `--lab LAB SHA`（已核验的路径实验台）。不指定程序会跑上面四个对照。每条最多 7 步。每个输出目录须在 `.local` 下，父目录存在且目标尚未创建。
@@ -67,6 +93,12 @@ python -E -S -B -X utf8 -m demo.refund_walk desk-coach --check .local/received R
 **同一道题改答，和前文有关吗？** 保留本轮的整场目录和报告指纹，运行 `desk-context --coach FOLDER SHA --program 1 --at 4 4`。这里选独立练习中的交接 04 第 4 步。各自测试[去掉前文和更换编号](REFUND_CONTEXT.md#让另一个程序答同一题)。如果候选程序提前改道，先回到第一次选择不同的位置。
 
 ## English
+
+**Try a handover before the fourth answer.** In the live desk, supply file 1 then file 2 for request 2. Open **Full replay and handover → Receipts then state → step 4 → Simulate a pause before step 4**. Read the draft, hand over to the reviewer and advance once more. A zero receipt count leaves the outcome open. A transaction check followed by a verified decision supports a merchant rollback. Customer settlement remains unknown.
+
+The reviewer takes two steps from that point and five from the beginning. Only count a difference if both paths reach the same verified finding using the same original observations, including repetitions. A missing read or a refusal earns no saving. The original participant's choice remains on record.
+
+Choose **Save this drill**, then **Go to full handoff**. Download the matching handoff and copy the command for the two files. Alternatively, use a verified full replay and pick a reached position with `desk-drill --coach FOLDER SHA --program 3 --at 4 4`. The first 4 is the handoff number, the second the step. Verify a complete drill directory with the matching trusted source and a separately received digest using `desk-drill --check FOLDER DRILL_SHA` before opening the page. [Commands and offline SDK option](#从第四问接手). This exercise does not establish an actual disconnect, SDK run, payment or authority to retry.
 
 With `--stdio`, close the answer pipe when the host ends the question stream. To preserve a verified prefix after a clean disconnect, use [a separate handoff folder](REFUND_RESCUE.md#english).
 

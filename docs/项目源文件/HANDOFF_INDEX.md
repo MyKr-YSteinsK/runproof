@@ -2,6 +2,25 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 接手能少走几步
+
+[跟着做](../project/REFUND_COACH.md#从第四问接手) · [统计与限制](../project/STAGE_CLOSEOUT.md#接手能少走几步) · [RPF-671 的验收与实际检出](https://github.com/MyKr-YSteinsK/runproof/issues/560)
+
+本机证据在 `.local/rpf-671/rev-1-20270101/`。以下用上一批第 04 份完整交接生成一份单件演练，所以演练内是交接 01、申请 02、程序 03。先核对可信源码与独立保管的报告指纹。成功退出 2，保留整场复测中的问题。打开同目录 `index.html`，按第 3、4、5 步分别读答复。
+
+```sh
+python -E -S -B -X utf8 -m demo.refund_walk desk-drill --check .local/rpf-671/rev-1-20270101/proof03/drill-4 4c9db2435c009cfe0fca863b794fe062ef7941e359ca0d9f854c5a429b628a6b
+```
+
+| 材料 | 核对什么 |
+| --- | --- |
+| `baseline02/result.json`、`preview02/`、`proof03/checks.json` | 原来不能在成功程序答复前指定交班。现可从六份不同进度的交接选题，复算入账、交易不可用、缺答、回滚与拒交 |
+| `matrix03/receipt.json`、`matrix03/positions.json`、`matrix04/outcomes.json` | 1,860 次中断推演、逐步依据与原答复对照、网页各份预览的实际大小 |
+| `sdk02/receipt.json`、`travel02/result.json` | 本次离线工具调用与跳过项。外接程序实答在另一目录和另一版 Python 下复查，换位置、提前引用、漏交原件等被拒收 |
+| `screens02/pages.json`、`local-acceptance.json`、`delivery.json` | 28 个浏览器状态、本机复核、主线实际检出及同次 Canonical 制品 |
+
+页面保存的单题文件须和同一笔完整交接配对。不要把它用作实际断线交接。要判断原程序是否答过第 4 问，须另看[实际提问记录](#断线后谁查清了退款)。
+
 ## 断线前后分别能说什么
 
 [跟着做](../project/REFUND_REPLY.md#断线前后分别能说什么) · [结果和限制](../project/STAGE_CLOSEOUT.md#断线前后分别能说什么) · [RPF-670 的回执与实际检出](https://github.com/MyKr-YSteinsK/runproof/issues/559)

@@ -2,6 +2,7 @@
 import { labDigest, mountLab } from "./lab.js";
 import { mountReply, replyPins, replyExamples } from "./reply.js";
 import { mountCoach, coachPins } from "./coach.js";
+import { mountDrill, drillFile, drillPins } from "./drill.js";
 import { contextPins, mountContext } from "./context.js";
 
 export function createRetest({t, el, add, clear, send, labels, request, money, hexDigest, verifyBytes,
@@ -18,7 +19,7 @@ export function createRetest({t, el, add, clear, send, labels, request, money, h
   };
   const test = selection => send({op:"retest", ...selection});
   const lab = el("labTray"), shadow = el("labMount").attachShadow({mode:"open"});
-  for (const name of ["lab", "reply", "coach", "context"]) {
+  for (const name of ["lab", "reply", "coach", "context", "drill"]) {
     const link = add(shadow, "link");
     link.rel = "stylesheet";
     link.href = "./" + name + ".css";
@@ -39,7 +40,7 @@ export function createRetest({t, el, add, clear, send, labels, request, money, h
     }
   }
   lab.onclose = () => area.replaceChildren();
-  let current, desk, receipt, contextReceipt, baseline, checking = false, reading = false;
+  let current, desk, receipt, contextReceipt, drillReceipt, baseline, checking = false, reading = false;
   const stepName = n => t("第 " + n + " 步", "Step " + n);
   const launch = () => {
     if (current) dialog.showModal();
@@ -54,11 +55,13 @@ export function createRetest({t, el, add, clear, send, labels, request, money, h
     if (dialog.open) dialog.close();
     current = receipt = baseline = null;
     contextReceipt = null;
+    drillReceipt = null;
     for (const id of ["rtModes","rtOutcome","rtPlay","rtPath","rtSave"]) clear(id);
   }
   function update(doc, saved, stopped, changed) {
     if (changed || stopped || !doc.route || (current && current.record !== saved.pin) ||
-        (contextReceipt && contextReceipt.record !== saved.pin)) reset();
+        (contextReceipt && contextReceipt.record !== saved.pin) ||
+        (drillReceipt && drillReceipt.record !== saved.pin)) reset();
     desk = saved;
     el("tryAgent").hidden = stopped || !doc.result;
     el("openLab").hidden = stopped || !doc.route || !doc.result;
@@ -73,6 +76,83 @@ export function createRetest({t, el, add, clear, send, labels, request, money, h
     set("tryAgent", t("用这笔测试另一版 Agent →", "Test another agent on this refund →"));
     set("tryPending", t("试到现有记录为止", "Test up to this point"));
     if (current) render();
+  }
+
+  function coachDesk(info) {
+    // Keep the standalone coach and its historical page bytes independent of this live control.
+    const record = desk.pin, en = t(false,true);
+    area.replaceChildren();
+    const page = add(area,"div"), exercise = add(area,"div");
+    exercise.hidden = true;
+    const active = () => desk.pin === record && page.isConnected && lab.open;
+    const english = () => page.querySelector(".coach").lang === "en";
+    const title = () => lab.setAttribute("aria-label",english() ? "Full replay and handover" : "整场复测与接手");
+    function offer() {
+      title();
+      const selected = page.querySelector(".coach-point[aria-pressed=true]");
+      if (!selected?.id.startsWith("coachStep") || page.querySelector("#drillTry")) return;
+      const n = Number(selected.id.slice("coachStep".length));
+      const index = info.report.programs.findIndex((_,i) =>
+        page.querySelector("#coachVersion" + i)?.getAttribute("aria-pressed") === "true");
+      const choice = info.drill.choices[index]?.[n-1];
+      const label = english() ? "Simulate a pause before step " + n : "模拟第 " + n + " 步答复前断线";
+      const trigger = button(selected.parentNode.parentNode,"drillTry",label,async () => {
+        const scroll = lab.scrollTop;
+        trigger.disabled = true;
+        try {
+          const target = choice.data.report.target;
+          if (target.program !== index+1 || target.at[1] !== n) throw Error("retest");
+          await drillPins(choice,info);
+          if (!active() || !trigger.isConnected) return;
+          const en = english();
+          lab.setAttribute("aria-label",en ? "Handover drill" : "中断演练");
+          exercise.hidden = false;
+          page.hidden = true;
+          // A late digest must not redraw or download a different exercise after Back.
+          const mount = add(exercise,"div");
+          mountDrill(mount,choice.data,en,{
+            pin:choice.snapshot_sha256,
+            back(lang) {
+              exercise.hidden = true;
+              exercise.replaceChildren();
+              page.hidden = false;
+              if (lang !== english()) page.querySelector("#coachLanguage").click();
+              title();
+              lab.scrollTop = scroll;
+              page.querySelector("#drillTry")?.focus({preventScroll:true});
+            },
+            transfer() {
+              if (!active() || !mount.isConnected) return;
+              lab.close();
+              el("toHandoff").click();
+            },
+            async save() {
+              const pin = choice.snapshot_sha256;
+              const bytes = await verifyBytes(drillFile(info,choice),pin);
+              if (!active() || !mount.isConnected || bytes.length > 1024*1024) throw Error("retest");
+              const name = "refund-drill-" + pin.slice(0,12) + ".json";
+              downloadFile(bytes,name);
+              drillReceipt = {record,name,pin,handoff:info.drill.handoff_sha256,program:index+1,step:n};
+              handoffPanel();
+              return name;
+            },
+          });
+          lab.scrollTop = 0;
+        } catch {
+          if (!active() || !trigger.isConnected) return;
+          exercise.replaceChildren();
+          exercise.hidden = true;
+          page.hidden = false;
+          title();
+          trigger.textContent = english() ? "Cannot verify. Reopen full replay." : "核对未通过，请重开整场复测";
+        } finally { trigger.disabled = false; }
+      },"dr-trigger");
+      selected.parentNode.after(trigger);
+    }
+    mountCoach(page, info, en, () => lab.close());
+    page.addEventListener("click",offer);
+    page.addEventListener("change",offer);
+    offer();
   }
 
   async function receive(data, command) {
@@ -102,8 +182,7 @@ export function createRetest({t, el, add, clear, send, labels, request, money, h
       if (bytes.length > 1024 * 1024) throw Error("retest");
       const info = JSON.parse(data.coach);
       await coachPins(info, desk.pin);
-      lab.setAttribute("aria-label", t("整场复测与接手","Full replay and handover"));
-      mountCoach(area, info, t(false,true), () => lab.close());
+      coachDesk(info);
       lab.showModal();
       lab.scrollTop = 0;
       return;
@@ -396,6 +475,13 @@ export function createRetest({t, el, add, clear, send, labels, request, money, h
       "Compare isolated answers with a full run. Review blocked decisions separately."));
     copyable(parent, "pre", command("desk-coach --entry " + pair),
       t("复制整场复测命令", "Copy full replay command")).id = "rtCoachCommand";
+    const drill = drillReceipt;
+    if (drill?.record === desk.pin && pair.endsWith(" " + drill.handoff)) {
+      add(parent,"p",t("一并放入 .local。复算程序 " + drill.program + " 的第 " + drill.step + " 问答复前中断演练。",
+        "Keep the drill file in .local too. Restore program " + drill.program + " before answer " + drill.step + "."));
+      copyable(parent,"pre",command("desk-drill --entry " + pair + " --snapshot .local/" + drill.name + " " + drill.pin),
+        t("复制中断演练命令","Copy handover drill command")).id = "rtDrillCommand";
+    }
     const match = contextReceipt?.record === desk.pin && pair.endsWith(" " + contextReceipt.handoff);
     const snapshot = match ? " --snapshot .local/" + contextReceipt.name + " " + contextReceipt.pin : "";
     add(parent, "p", match
