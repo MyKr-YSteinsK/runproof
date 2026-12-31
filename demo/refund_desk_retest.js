@@ -2,6 +2,7 @@
 import { labDigest, mountLab } from "./lab.js";
 import { mountReply, replyPins, replyExamples } from "./reply.js";
 import { mountCoach, coachPins } from "./coach.js";
+import { contextPins, mountContext } from "./context.js";
 
 export function createRetest({t, el, add, clear, send, labels, request, money, hexDigest, verifyBytes,
   downloadFile, copyable, deskCommand, handoffPanel}) {
@@ -17,7 +18,7 @@ export function createRetest({t, el, add, clear, send, labels, request, money, h
   };
   const test = selection => send({op:"retest", ...selection});
   const lab = el("labTray"), shadow = el("labMount").attachShadow({mode:"open"});
-  for (const name of ["lab", "reply", "coach"]) {
+  for (const name of ["lab", "reply", "coach", "context"]) {
     const link = add(shadow, "link");
     link.rel = "stylesheet";
     link.href = "./" + name + ".css";
@@ -26,6 +27,7 @@ export function createRetest({t, el, add, clear, send, labels, request, money, h
   const launchLab = () => test({lab:true});
   el("openLab").onclick = launchLab;
   el("openCoach").onclick = () => test({coach:true});
+  el("openContext").onclick = () => test({context:true});
   el("openReply").onclick = () => test({reply:true});
   let switching;
   async function changeReply(program, reviewer, en) {
@@ -37,7 +39,7 @@ export function createRetest({t, el, add, clear, send, labels, request, money, h
     }
   }
   lab.onclose = () => area.replaceChildren();
-  let current, desk, receipt, baseline, checking = false, reading = false;
+  let current, desk, receipt, contextReceipt, baseline, checking = false, reading = false;
   const stepName = n => t("第 " + n + " 步", "Step " + n);
   const launch = () => {
     if (current) dialog.showModal();
@@ -51,16 +53,20 @@ export function createRetest({t, el, add, clear, send, labels, request, money, h
     if (lab.open) lab.close();
     if (dialog.open) dialog.close();
     current = receipt = baseline = null;
+    contextReceipt = null;
     for (const id of ["rtModes","rtOutcome","rtPlay","rtPath","rtSave"]) clear(id);
   }
   function update(doc, saved, stopped, changed) {
-    if (changed || stopped || !doc.route || current?.record !== saved.pin) reset();
+    if (changed || stopped || !doc.route || (current && current.record !== saved.pin) ||
+        (contextReceipt && contextReceipt.record !== saved.pin)) reset();
     desk = saved;
     el("tryAgent").hidden = stopped || !doc.result;
     el("openLab").hidden = stopped || !doc.route || !doc.result;
     set("openLab", t("对照这笔的两条路径", "Compare two paths on this refund"));
     el("openCoach").hidden = stopped || !doc.route;
     set("openCoach", t("整场复测与接手", "Full replay and handover"));
+    el("openContext").hidden = stopped || !doc.route;
+    set("openContext", t("去掉前文还会这样选吗？", "Would the answer change without history?"));
     el("openReply").hidden = stopped || !doc.route;
     set("openReply", t("核对给顾客的答复", "Check a customer reply"));
     el("tryPending").hidden = stopped || !doc.waiting;
@@ -70,6 +76,27 @@ export function createRetest({t, el, add, clear, send, labels, request, money, h
   }
 
   async function receive(data, command) {
+    if (command.context) {
+      const bytes = await verifyBytes(data.context, data.sha256);
+      if (bytes.length > 2 * 1024 * 1024) throw Error("retest");
+      const info = JSON.parse(data.context);
+      const record = desk.pin;
+      await coachPins(info.parent, record);
+      await contextPins(info, labDigest, true);
+      lab.setAttribute("aria-label", t("前文复测", "Context replay"));
+      mountContext(area, info, t(false,true), () => lab.close(), async (snapshot,pin) => {
+        const body = await verifyBytes(JSON.stringify(snapshot),pin);
+        if (desk.pin !== record || !lab.open || body.length > 2 * 1024 * 1024) throw Error("retest");
+        const name = "refund-context-" + pin.slice(0,12) + ".json";
+        downloadFile(body,name);
+        contextReceipt = {record,name,pin,handoff:snapshot.handoff_sha256};
+        handoffPanel();
+        return name;
+      });
+      lab.showModal();
+      lab.scrollTop = 0;
+      return;
+    }
     if (command.coach) {
       const bytes = await verifyBytes(data.coach, data.sha256);
       if (bytes.length > 1024 * 1024) throw Error("retest");
@@ -369,6 +396,13 @@ export function createRetest({t, el, add, clear, send, labels, request, money, h
       "Compare isolated answers with a full run. Review blocked decisions separately."));
     copyable(parent, "pre", command("desk-coach --entry " + pair),
       t("复制整场复测命令", "Copy full replay command")).id = "rtCoachCommand";
+    const match = contextReceipt?.record === desk.pin && pair.endsWith(" " + contextReceipt.handoff);
+    const snapshot = match ? " --snapshot .local/" + contextReceipt.name + " " + contextReceipt.pin : "";
+    add(parent, "p", match
+      ? t("把刚保存的本题文件也放进 .local。两份文件一起还原这一轮。", "Place the saved test in .local too. Restore this round with both files.")
+      : t("用这份交接另做一轮前文复测。", "Start a new context test with this handoff."));
+    copyable(parent, "pre", command("desk-context --entry " + pair + snapshot),
+      t("复制前文复测命令", "Copy context test command")).id = "rtContextCommand";
     add(parent, "p", t("用原调查逐步核对顾客答复，追加 --at 1 步骤 可单独出题。",
       "Review customer statements against these steps. Append --at 1 STEP to isolate a question."));
     copyable(parent, "pre", command("desk-reply --entry " + pair),

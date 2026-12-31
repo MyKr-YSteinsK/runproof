@@ -17,6 +17,7 @@ python -E -S -B -X utf8 -m demo.refund_walk desk --new
 1. 页面问你要**第 2 笔**的事件文件。先交第 1 笔。金额一样，但和第 2 笔登记的指纹不同。看退款单上的「决定时的账目」，交易和退款回执仍是「未查」。展开「调查经过」能看到这次核对的依据。
 2. 再交第 2 笔。现在两份原件都相符，交易已回滚，金额没变。**错件仍需人工追查**。对照程序只查了空回执就建议再退一次，核验方拦下了它。实际重发为零。
    点「[整场复测与接手](REFUND_COACH.md)」。第 4 步，同一份材料，程序单问时选择查交易，连续调查却提议重发。点「看接手过程」查证。核验方仍保留原拦截。返回后能继续查看原调查。
+   想查它在哪种输入下改答，点「[去掉前文还会这样选吗？](REFUND_CONTEXT.md)」。选第 4 步，先只去掉前文，再只改会话编号。可保存本题，返回后立即下载同一进度的完整交接。
 3. 点「对照这笔的两条路径」。选 A 的第 4 步，核对它提议前还缺什么。再点 B 的第 3 步，找出它提前改道的位置。[单独补问绕开的题](REFUND_LAB.md)，再用旧答复试一次。在实验台点「返回」，原调查的进度和当前选择仍保留。
 4. 点「用这笔测试另一版 Agent」。切到「回执后查状态」。[第 4 步给两版同一道题](REFUND_RETEST.md)，看它们分别怎么答。原调查旁的对照可以在合成环境换顺序查询。复测只重放本次真正收过的答复和查过的内容。
 5. 回到调查，点「同一笔重查」。这次直接交第 2 笔，比较业务结果和待办事项。再重查一次，选择「拒绝提供」。调查停止，没有查账。拒交无法证明交易是否成功。
@@ -304,7 +305,7 @@ Choose **Compare two paths on this refund** to find the first split. [Try the mi
 
 Choose **Check a customer reply** and switch **Review path** to cite the step that actually returned each observation. Try **Receipts first** or follow a reviewer after a blocked proposal. Switching clears the trial draft and keeps the investigation intact. [Test one or two programs against the same questions](REFUND_REPLY.md#english). A merchant ledger posting cannot establish customer settlement.
 
-**How would a different agent respond?** After supplying the wrong file and then the right one for request 2, choose **Test another agent on this refund**. [Compare two replies to the same Step 4 question](REFUND_RETEST.md#english) or send just the next question to your program.
+**How would a different agent respond?** After supplying the wrong file and then the right one for request 2, choose **Test another agent on this refund**. [Compare two replies to the same Step 4 question](REFUND_RETEST.md#english) or send just the next question to your program. Choose **Would the answer change without history?** to [test the same input with and without the earlier exchanges](REFUND_CONTEXT.md#english).
 
 **Waiting for openJiuwen?** The terminal prints the last checked position before loading the SDK. You can run the printed `desk-check` in another terminal. Wait for the private local URL before continuing. If an action may already have gone through, choose **Recheck without resending**. A failed check leaves the outcome unknown. Keep the original files.
 

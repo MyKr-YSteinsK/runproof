@@ -11,7 +11,7 @@ const sha = raw => createHash("sha256").update(raw).digest("hex");
 const need = ok => { if (!ok) throw new Error("Invalid refund questions"); };
 
 // The shared single-step protocol also accepts non-anonymized observations. This handout does not.
-function anonymous({ received, request, observations }) {
+export function anonymous({ received, request, observations }) {
   need(new Set(received).size === received.length && request.value <= 99999999);
   const state = observations.state?.snapshot, receipts = observations.receipts;
   if (receipts) need(receipts.original_required === false);

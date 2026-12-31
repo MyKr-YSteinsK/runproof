@@ -263,9 +263,10 @@ class Board:
         if op == "retest":
             self.check()
             try:
-                if {"lab", "reply", "coach"}.intersection(data):
-                    from demo import refund_desk_coach, refund_desk_lab, refund_desk_reply
-                    views = {"lab": refund_desk_lab, "reply": refund_desk_reply, "coach": refund_desk_coach}
+                if {"lab", "reply", "coach", "context"}.intersection(data):
+                    from demo import refund_desk_coach, refund_desk_context, refund_desk_lab, refund_desk_reply
+                    views = {"lab": refund_desk_lab, "reply": refund_desk_reply, "coach": refund_desk_coach,
+                             "context": refund_desk_context}
                     mode = next(k for k in views if k in data)
                     options = {}
                     if mode == "reply" and "program" in data:

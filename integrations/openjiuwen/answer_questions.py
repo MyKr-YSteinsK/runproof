@@ -109,10 +109,15 @@ def answer(raw, strategy, run=None, *, engine=None, paper=None):
     pin = sha256(raw).hexdigest()
     if engine is None:
         engine = "openjiuwen" if run is not None else "python"
+    return dispatch(data, raw, lambda payload: propose(payload, strategy, pin), engine, run)
+
+
+def dispatch(data, raw, decide, engine, run=None):
+    """Relay a validated public input through exactly one read and one suggestion."""
     if (run is not None) != (engine == "openjiuwen"):
         raise ValueError("WORKFLOW_ENGINE_MISMATCH")
     if engine == "python":
-        return canonical(propose(data, strategy, pin)), None
+        return canonical(decide(data)), None
 
     calls = []
     replies = []
@@ -127,7 +132,7 @@ def answer(raw, strategy, run=None, *, engine=None, paper=None):
         calls.append("suggest")
         if calls != ["read", "suggest"] or canonical(payload) != raw:
             raise ValueError("WORKFLOW_INPUT_MISMATCH")
-        response = propose(payload, strategy, pin)
+        response = decide(payload)
         replies.append(canonical(response))
         return {"advice": response}
 
@@ -141,7 +146,7 @@ def answer(raw, strategy, run=None, *, engine=None, paper=None):
                 and error.name == module and find_spec(module) is None):
             raise ValueError(module.upper() + "_SDK_NOT_FOUND") from None
         raise
-    if calls != ["read", "suggest"] or len(replies) != 1:
+    if calls != ["read", "suggest"] or len(replies) != 1 or canonical(data) != raw:
         raise ValueError("WORKFLOW_REPLY_MISMATCH")
     return _checked_reply(output, engine, replies[0])
 

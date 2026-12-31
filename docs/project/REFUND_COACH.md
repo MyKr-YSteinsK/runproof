@@ -62,7 +62,11 @@ python -E -S -B -X utf8 -m demo.refund_walk desk-coach --check .local/received R
 
 **程序改道后，该怎么回复顾客？** 用刚核对的整场目录和同一报告指纹接着[检查答复](REFUND_REPLY.md#程序先查回执时)。用 `--program 1` 选列表里的第一套程序，另加 `--reviewer` 只问它被拦后接手的步骤。没有接手的记录不会出题。两版对照目录按对照顺序选 1 或 2。
 
+**同一道题改答，和前文有关吗？** 保留本轮的整场目录和报告指纹，运行 `desk-context --coach FOLDER SHA --program 1 --at 4 4`。这里选独立练习中的交接 04 第 4 步。各自测试[去掉前文和更换编号](REFUND_CONTEXT.md#让另一个程序答同一题)。如果候选程序提前改道，先回到第一次选择不同的位置。
+
 ## English
+
+To separate a changed session ID from a missing history, [repeat a single decision](REFUND_CONTEXT.md#english) with the checked coach folder, its digest, the program number, handoff number and actual step.
 
 After checking the replay, use [reply review](REFUND_REPLY.md#english) with `--coach FOLDER REPORT_SHA --program 1` to test statements against the first program's actual path. Add `--reviewer` for the separate handover. Program numbers follow the order in this replay or comparison.
 

@@ -26,6 +26,7 @@ from ci.refund_desk_change_checks import DeskChangeChecks
 from ci.refund_desk_bench_checks import DeskBenchChecks
 from ci.refund_desk_lab_checks import DeskLabChecks
 from ci.refund_desk_coach_checks import DeskCoachChecks
+from ci.refund_desk_context_checks import DeskContextChecks
 from ci.refund_desk_reply_checks import DeskReplyChecks
 from ci.refund_desk_reply_path_checks import DeskPathReplyChecks
 from ci.refund_desk_retest_checks import DeskRetestChecks
@@ -59,6 +60,7 @@ class RefundCaseTests(CompareChecks, TransferChecks, WalkChecks, ReturnChecks, V
                       ContrastChecks, ConsultChecks, DeskChecks, DeskRecoveryChecks, DeskHandoffChecks,
                       DeskArchiveChecks, DeskReviewChecks, DeskChangeChecks, DeskBenchChecks, DeskLabChecks, DeskRetestChecks,
                       DeskClaimChecks, DeskClueChecks, DeskReplyChecks, DeskCoachChecks, DeskPathReplyChecks,
+                      DeskContextChecks,
                       DeskIntakeChecks, DeskCustomerChecks, DeskQuestionChecks, DeskRangeChecks, unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -372,7 +374,8 @@ def browser_relay(folder, pin, command, more=()):
                 return cli.main(["compare", "--case", str(folder), pin, "--versions", *more, "--json"])
         if command == "--walk":
             from demo import refund_walk
-            flag = "--example-case" if more[0] in ("desk-review", "desk-lab", "desk-reply", "desk-coach") else "--case"
+            examples = ("desk-review", "desk-lab", "desk-reply", "desk-coach", "desk-context")
+            flag = "--example-case" if more[0] in examples else "--case"
             standalone = more[0] == "receive" or (more[0] == "desk" and "--handoff" in more[1:])
             origin = [] if standalone else [flag, str(folder), pin]
             with patch.object(source.six, "REHEARSAL_ROOT", root / sessions.experiment.SCOPE):
@@ -396,7 +399,7 @@ if __name__ == "__main__":
         raise SystemExit(browser_relay(Path(sys.argv[2]), sys.argv[3], sys.argv[1], sys.argv[4:]))
     elif len(sys.argv) >= 5 and sys.argv[1] == "--walk" and sys.argv[4] in (
             "open", "check", "send", "receive", "desk", "desk-prepare", "desk-check", "desk-send", "desk-review",
-            "desk-retest", "desk-lab", "desk-reply", "desk-coach"):
+            "desk-retest", "desk-lab", "desk-reply", "desk-coach", "desk-context"):
         raise SystemExit(browser_relay(Path(sys.argv[2]), sys.argv[3], sys.argv[1], sys.argv[4:]))
     elif len(sys.argv) >= 5 and sys.argv[1] == "--continue-trial" and sys.argv[4] in (
             "trial", "supplement", "compare-versions", "review-positions"):

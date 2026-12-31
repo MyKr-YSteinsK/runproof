@@ -135,8 +135,8 @@ def staged(args, target, scratch, progress, checkpoints):
     return examples(source, items, entries, guard, progress)
 
 
-def exact(folder, payload, progress):
-    """Compare all bytes, including the view. Do not trust a page or a path from a received file."""
+def inventory(folder, payload, progress):
+    """Name only missing host components, never a name supplied by the received folder."""
     progress["stage"] = "inventory"
     names = set(payload) | set(ROLES)
     for child in files.directory(folder).iterdir():
@@ -146,8 +146,12 @@ def exact(folder, payload, progress):
         progress["component"] = min(names)
         raise ValueError("MISSING_FILE")
     progress["stage"] = "bundle"
+
+
+def exact(folder, payload, progress):
+    """Compare all bytes, including the view. Do not trust a page or a path from a received file."""
+    inventory(folder, payload, progress)
     for name, content in payload.items():
-        # Name only the host-generated component, never a name supplied by the received folder.
         progress["component"] = name
         need(files.read(folder / name, len(content)) == content, "LAB_CHANGED")
     progress.pop("component", None)

@@ -85,6 +85,12 @@ def rebuild(folder, saved, progress):
     need(saved["schema"] == coach.SCHEMA, "COACH_SCHEMA")
     origin = saved["origin"]
     data = bundle.restore(folder, origin["inputs"], origin["examples"], progress)
+    return data, replay_checked(data, saved, progress)
+
+
+def replay_checked(data, saved, progress):
+    """Reconstruct one full replay from already checked review and bench inputs."""
+    origin = saved["origin"]
     original, paper = probe.build(data.source, data.items, data.a, data.b, origin["round"],
                                   examples=origin["examples"], response=origin["answers"])
     need(origin["sha256"] == digest(original), "COACH_ORIGIN")
@@ -98,7 +104,7 @@ def rebuild(folder, saved, progress):
         need(canonical(report) == canonical(saved), "COACH_PAIR_CHANGED")
     else:
         report = replay(saved)
-    return data, report
+    return report
 
 
 def receive(pair, progress):

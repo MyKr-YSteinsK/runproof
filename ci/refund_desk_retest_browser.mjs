@@ -107,6 +107,31 @@ export async function checkRetest({ page, evaluate, click, until, label, move, t
   assert.match(await evaluate(lab + ".querySelector('#coachDetail').innerText"), /不得再次退款/);
   await exitReply();
   assert.equal(await text("pin"),pin);
+  await hit("#openContext");
+  await until("contrast bound to the current record", () => evaluate("document.getElementById('labTray').open && " +
+    "document.getElementById('busy').hidden && !!" + lab + ".querySelector('#ctxStep3[aria-pressed=true]')"));
+  assert.match(await evaluate(lab + ".getElementById('ctxFinding').innerText"), /去掉前文后/);
+  assert.ok(await evaluate(lab + ".host.hasAttribute('data-dark')"));
+  await evaluate(lab + ".getElementById('ctxStep0').focus()");
+  await key("Enter",13);
+  assert.match(await evaluate(lab + ".getElementById('ctxFinding').innerText"), /没有前文/);
+  assert.equal(await evaluate(lab + ".activeElement.id"),"ctxStep0");
+  await evaluate(lab + ".getElementById('ctxStep3').click()");
+  await evaluate(lab + ".getElementById('ctxPick10').click()");
+  assert.match(await evaluate(lab + ".querySelector('.cx-proof').innerText"), /查交易.*可接着查/);
+  await evaluate(lab + ".getElementById('ctxVerify').click()");
+  await until("verify selected exchanges", () => evaluate("!!" + lab + ".querySelector('.cx-audit [data-state=matched]')"));
+  assert.ok(await evaluate(lab + ".querySelector('.cx-details').textContent.includes(" + JSON.stringify(pin) + ")"));
+  const snapshotPin = await evaluate(lab + ".getElementById('ctxDownload').title.slice(8)");
+  const snapshotName = "refund-context-" + snapshotPin.slice(0,12) + ".json";
+  const snapshotFile = await download("保存本题复测", snapshotName, snapshotPin, 0, snapshotName, null,
+    () => evaluate(lab + ".getElementById('ctxDownload').click()"));
+  const snapshot = JSON.parse(await readFile(snapshotFile));
+  assert.equal(snapshot.report.target.record_sha256,pin);
+  assert.deepEqual(snapshot.report.target.at,[1,4]);
+  assert.match(await evaluate(lab + ".querySelector('.cx-saved').innerText"),/完整交接/);
+  await exitReply();
+  assert.equal(await text("pin"),pin);
   await hit("#openLab");
   await until("lab uses selected record", () => evaluate("document.getElementById('labTray').open && " +
     "document.getElementById('busy').hidden && !!" + lab + ".querySelector('#A4[aria-pressed=true]')"));
@@ -176,8 +201,18 @@ export async function checkRetest({ page, evaluate, click, until, label, move, t
   assert.match(await text("rtLocalCommand"), / --en$/);
   assert.ok(await fits());
   await hit("#rtTransfer");
-  await hit("#bundle");
+  const anchor = snapshot.handoff_sha256;
+  const handoffName = "refund-desk-2-" + anchor.slice(0,12) + ".json";
+  const counterpart = await download("Download full handoff",handoffName,anchor,0,handoffName,"#bundle");
   await until("test references handoff", async () => (await text("rtFullCommand"))?.includes(bad.test_sha256));
+  const cmd = await text("rtContextCommand");
+  assert.ok(cmd.includes(anchor + " --snapshot .local/" + snapshotName + " " + snapshotPin));
+  const restored = runRelay(2,"-m","demo.refund_walk","desk-context","--entry",counterpart,anchor,
+    "--snapshot",snapshotFile,snapshotPin,"--out",join(scratch,"same step"),"--json");
+  assert.equal(restored.status,"CONTEXT_RESTORED");
+  assert.equal(restored.new_refund_attempts + restored.streamed_this_command,0);
+  assert.deepEqual(restored.report,snapshot.report);
+  assert.deepEqual(JSON.parse(await readFile(join(restored.folder,"coach.json"))),snapshot.coach);
   assert.ok((await text("rtFullCommand")).includes(await text("handoffPin")));
   assert.match(await text("rtLabCommand"), /desk-lab --entry /);
   assert.ok((await text("rtLabCommand")).includes(await text("handoffPin")));

@@ -2,6 +2,26 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 同一题去掉前文后怎么选
+
+[三种问法](../project/REFUND_CONTEXT.md) · [结果与限制](../project/STAGE_CLOSEOUT.md#去掉前文和换号分别改变了什么) · [RPF-668 验收与检出](https://github.com/MyKr-YSteinsK/runproof/issues/557)
+
+本机目录为 `.local/rpf-668/rev-1-20261231/`。下表的 `proof03/` 为交付版核对。收到整个报告目录时，先用同版可信源码运行 `desk-context --check FOLDER REPORT_SHA`。网页下载的单题文件还需要保存时的完整交接及两份独立指纹。目录里的题、反馈和整场报告仅供维护者复核。
+
+| 从哪里看 | 核对什么 |
+| --- | --- |
+| `repro01/before.json`、`history01.log` | 36 次独立进程的起始对照。另按旧版整场记录核对连续问、单问与只给原消息的区别 |
+| `proof03/seed/`、`short/`、`copy/` | 同在 proof03 下。交接 02 第 4 步和交接 05 第 2 步均见空回执。交接 09 是 02 的副本。独立新练习中这两种空回执见 04、05，重复的则是 01 和 07 |
+| `proof03/node/`、`fixed/`、`pair/`、`split/`、`later/` | 原程序和修正程序同题，另查第 3 步改道、第 5 步仍提议重发。移到 `other-reader/portable/` 后再用原指纹复核 |
+| `proof03/gap/`、`refused/`、`first/`、`complete/` | 缺保管人答复、拒交、首步无前文且缺回执读回、商家入账四个对照。入账不能证明顾客已收款 |
+| `proof03/restored-2/`、`restored-4/`、`proof03/logs/` | 同一交接选不同题。逐个核对网页保存文件、原报告和还原报告。换用更早进度会停下 |
+| `duplex01/checked.json` 和每组的 `sent.jsonl`、`answers.jsonl`、`sdk/seen.json` | 三套框架各跑三种策略。逐项核对收到什么和实际返回什么。另用标准入口生成 `proof03/openjiuwen/`、`langgraph/`、`pydantic-ai/`。接收人复算无需 SDK |
+| `matrix01/summary.json`、`matrix01/*-reports.jsonl.gz` 与 `independent01.json` | 每个原位置的实答与复测。汇总里的 `retest.same` 合计 1,692 处，独立复算将它分成 1,620 处选择相同和 72 处更换查询顺序。120 处提前改道、48 处本题不再提议重发单列 |
+| `split01.json`、`route02/checked.json` | 把 120 处改道追到原来 72 条记录。先看 `route02/rollback/` 与 `committed/`，再对照 `missing/`。目录中保存的是整场原答和独立复测两种记录。另见 `route02/guide/` 的两版同题操作 |
+| `outside02/checked.json` 与每组的 `questions.jsonl`、`answers.jsonl` | 独立标准库程序复现仅前文、仅编号、两者和复问波动四种情况。另有 6 种不合格回件，核对退出码和未生成的结果目录 |
+
+完整命令和退出码见本轮日志及 `proof03/checked.json`。对程序身份、外接程序是否清空隐藏状态、真实模型表现不作推断。
+
 ## 程序和接手者分别能说什么
 
 [换查询顺序](../project/REFUND_REPLY.md#程序先查回执时) · [结果与限制](../project/STAGE_CLOSEOUT.md#换了查询顺序还能照用原答复吗) · [RPF-667 的验收与检出](https://github.com/MyKr-YSteinsK/runproof/issues/556)

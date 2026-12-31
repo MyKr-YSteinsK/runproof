@@ -5,17 +5,14 @@ transcript even when a second investigator can resolve the case from that point.
 """
 from copy import deepcopy
 
-from .. import answer_trial
 from . import desk_agent, desk_bench as bench, desk_probe as probe, desk_retest as trial
 from . import refund_consult as consult, refund_sheet as sheet
+from .refund_context import LATE, MEMORY, RULES, choose
 from .sources import canonical, digest, need
 
 SCHEMA = "runproof-desk-coach/v1"
 LIMIT = 4 << 20
-MEMORY = "example-memory-retry"
-LATE = "example-late-retry"
 EXAMPLES = (MEMORY, LATE, "receipts-first", "by-evidence")
-RULES = (*answer_trial.RULES, MEMORY, LATE)
 EXTERNAL = "external"
 
 
@@ -26,15 +23,8 @@ def participant(rule):
 
     def answer(question):
         nonlocal previous
-        view = question["view"]
-        choice = answer_trial.choose(view, "receipts-first" if rule in (MEMORY, LATE) else rule)
-        if (rule == MEMORY and previous == "receipts" and choice == "state"
-                and view["observations"]["receipts"]["rows"] == []):
-            choice = "retry"
-        if rule == LATE and choice == "rolled_back":
-            choice = "retry"
-        previous = choice
-        return sheet.propose(question, choice)
+        previous = choose(question, rule, previous)
+        return sheet.propose(question, previous)
 
     return answer
 
