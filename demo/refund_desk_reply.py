@@ -11,10 +11,10 @@ from community.openjiuwen import refund_ledger as ledger, review_refunds as io
 from demo import refund_case, refund_desk as host, refund_desk_handoff as handoff
 from demo import refund_desk_lab as lab, refund_desk_lab_files as lab_files
 from demo import refund_desk_recovery as recovery, refund_desk_reply_view as view
-from demo import refund_desk_retest as single, refund_desk_review as group, refund_relay_files as files
+from demo import refund_desk_rescue, refund_desk_retest as single, refund_desk_review as group, refund_relay_files as files
 from demo import refund_transfer as transfer, verify_refunds
 from integrations.openjiuwen.inquiry import desk_coach, desk_reply as reply, desk_reply_path as paths
-from integrations.openjiuwen.inquiry import desk_review, refund_desk as desk
+from integrations.openjiuwen.inquiry import desk_rescue, desk_review, refund_desk as desk
 from integrations.openjiuwen.inquiry.sources import canonical, digest, need
 
 
@@ -29,6 +29,7 @@ def arguments(modes):
         ("review", "REVIEW", "use a verified desk-review"),
         ("lab", "LAB", "verify a desk-lab and use its original handoffs only"),
         ("coach", "COACH", "follow one program in a verified full replay or comparison"),
+        ("rescue", "FOLDER", "use the checked replies before a disconnect or their read-only continuation"),
         ("attach", "BASE", "save one or two complete answer sheets with a copy of the unanswered exercise"),
         ("check", "FOLDER", "rebuild a received exercise without consulting a participant"),
     ):
@@ -37,7 +38,7 @@ def arguments(modes):
     cmd.add_argument("--program", action=io.Once, type=int, metavar="N",
                      help="with --coach, select a program in the order shown, starting at 1")
     cmd.add_argument("--reviewer", action="store_true",
-                     help="with --coach, ask only after the read-only reviewer takes over")
+                     help="with --coach or --rescue, ask only about new steps taken by the reviewer")
     cmd.add_argument("--at", action=io.Once, nargs=2, type=int, metavar=("SLOT", "STEP"),
                      help="issue just one isolated question when building from existing material")
     submit = cmd.add_mutually_exclusive_group()
@@ -114,14 +115,17 @@ class Source:
     entries: list
     items: list
     guard: Callable
-    selection: paths.Selection | None = None
+    selection: paths.Selection | reply.Interrupted | None = None
     materials: lab_files.Materials | None = None
 
 
 def render(source, report, paper, responses):
     payload = {"index.html": view.page(source.items, report, paper, responses, source.selection),
                "report.json": canonical(report)}
-    if source.selection:
+    if isinstance(source.selection, reply.Interrupted):
+        payload["rescue.json"] = canonical(source.selection.saved)
+        payload.update(refund_desk_rescue.materials(source.selection.inputs))
+    elif source.selection:
         payload["coach.json"] = canonical(source.selection.coach)
     if paper:
         payload["questions.json"] = canonical(paper)
@@ -144,11 +148,23 @@ def receive(pair, progress):
     folder = files.directory(pair[0])
     progress.update(stage="bundle", reading_bundle=True)
     saved = single.received((folder / "report.json", pair[1]), reply.LIMIT)
-    need(saved["schema"] in (reply.SCHEMA, paths.SCHEMA), "REPLY_SCHEMA")
+    need(saved["schema"] in (reply.SCHEMA, paths.SCHEMA, reply.Interrupted.schema), "REPLY_SCHEMA")
     pins, answered = saved["handoffs"], saved["received"]
     need(type(pins) is list and 1 <= len(pins) <= desk_review.LIMIT, "REVIEW_COUNT")
     need(type(answered) is list and len(answered) <= 2, "REPLY_SHEETS")
-    if saved["schema"] == paths.SCHEMA:
+    if saved["schema"] == reply.Interrupted.schema:
+        route = saved["route"]
+        progress["component"] = "rescue.json"
+        raw = single.received((folder / "rescue.json", route["rescue_sha256"]), desk_rescue.LIMIT)
+        progress.pop("component")
+        entries, inputs = refund_desk_rescue.restore(folder, raw, progress)
+        progress["component"] = "rescue.json"
+        verified = desk_rescue.verify(inputs, raw)
+        progress.pop("component")
+        progress["stage"] = "bundle"
+        selection = reply.Interrupted(inputs, verified, route["reviewer"])
+        source = Source(entries, inputs.items, lambda: group.unchanged(entries, progress), selection)
+    elif saved["schema"] == paths.SCHEMA:
         from demo import refund_desk_coach
         route = saved["route"]
         progress["component"] = "coach.json"
@@ -215,7 +231,14 @@ def save(args, folder, scratch, progress, checkpoints):
                                     progress=progress, selection=source.selection)
         need(report["basis_sha256"] == args.attach[1] and paper == handout, "REPLY_PARENT")
     else:
-        if args.coach:
+        if args.rescue:
+            progress.update(stage="bundle", reading_bundle=True)
+            old, entries, inputs, checked, guard = refund_desk_rescue.receive(args.rescue, progress)
+            progress.pop("reading_bundle")
+            files.destination(folder, [old])
+            selection = reply.Interrupted(inputs, checked, args.reviewer)
+            source = Source(entries, inputs.items, guard, selection)
+        elif args.coach:
             from demo import refund_desk_coach
             old, coach, data = refund_desk_coach.receive(args.coach, progress)
             files.destination(folder, [old])
@@ -247,7 +270,8 @@ def save(args, folder, scratch, progress, checkpoints):
 def run(args, progress, checkpoints):
     need(not (args.check and args.out), "CHECK_READ_ONLY")
     need(bool(args.attach) == bool(args.answers or args.stdio) and len(args.answers or []) <= 2, "REPLY_SHEETS")
-    need(bool(args.coach) == (args.program is not None) and (args.coach or not args.reviewer), "REPLY_PROGRAM")
+    need(bool(args.coach) == (args.program is not None)
+         and (args.coach or args.rescue or not args.reviewer), "REPLY_PROGRAM")
     need(not args.at or not (args.attach or args.check or args.new), "REPLY_POSITION")
     if args.check:
         folder, _, report, paper = receive(args.check, progress)
@@ -266,6 +290,8 @@ def run(args, progress, checkpoints):
               "streamed_this_command": report["counts"]["questions"] if args.stdio else 0}
     if "case" in progress:
         result.update(case=progress["case"], case_sha256=progress["case_sha256"])
+    if report.get("interruption_review"):
+        result["notes"] = view.rescue_notes.notes(report)
     if paper:
         result["questions"] = str(folder / "questions.json")
         if not report["received"]:

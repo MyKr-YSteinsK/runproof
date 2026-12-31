@@ -3,6 +3,28 @@
 .reply-page .reply-main:has(> :only-child) { grid-template-columns:minmax(0,1fr) }
 .reply-work { scroll-margin:12px }
 .reply-work:focus { outline:none }
+.reply-page .where-stopped:not([aria-pressed=true]) { border-inline-start:3px solid var(--warn) }
+.reply-page .reply-path .reply-break {
+  background:var(--sand); color:var(--warn); border-inline-start:3px solid currentColor;
+  position:relative; padding:9px 12px; margin:10px 0; font-weight:600; line-height:1.55; font-size:13px
+}
+.reply-path li.reply-break::before { display:none }
+.rescue-draft .draft-cites {
+  display:flex; align-items:center; gap:4px 8px; margin:10px 0; flex-wrap:wrap;
+  font-size:13px; font-weight:550; color:var(--strong)
+}
+.rescue-draft .draft-cites button { color:var(--strong); padding:5px 7px; font-size:13px; text-decoration:underline; text-underline-offset:3px }
+.rescue-draft .hint { padding-top:10px; border-top:1px solid var(--edge,var(--line)) }
+.reply-work .rescue-draft:first-child { margin:0 0 16px }
+.reply-work .rescue-draft + h2 { margin-top:14px }
+.reply-connection {
+  display:flex; align-items:center; flex-wrap:wrap; gap:4px 10px; margin-top:14px;
+  font-size:13px; color:var(--ink)
+}
+.reply-connection button { min-height:40px; color:var(--strong); background:var(--tint); font-size:13px }
+@media(max-width:800px) {
+  .rescue-draft .draft-cites button, .reply-connection button { min-height:44px }
+}
 .reply-work > .mobile { margin:0 0 16px }
 .reply-page .reply-flag { display:flex; align-items:center; color:var(--danger) }
 .reply-page .reply-flag svg { color:currentColor; width:16px }

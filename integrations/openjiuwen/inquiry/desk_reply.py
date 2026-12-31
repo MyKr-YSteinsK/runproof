@@ -2,6 +2,7 @@
 import re
 
 from . import desk_bench, desk_claims as claims, desk_reply_path as paths, desk_review, refund_consult as consult
+from .desk_reply_rescue import Interrupted
 from .refund_statements import ANSWERS, PAPER, SHEET_LIMIT, check_questions
 from .sources import canonical, digest, fields, need
 
@@ -125,7 +126,9 @@ def route_points(doc, row, tested, reviewer, scope):
     row["route"] = paths.boundary(tested, reviewer)
     if not doc["route"]:
         return
-    original = [p for _, p in prefixes(doc, scope, slot)]
+    # The sealed original may already know the outcome of a different read order.
+    # Never seed an interruption draft from that answer key.
+    original = [] if "boundary" in tested else [p for _, p in prefixes(doc, scope, slot)]
     trace = paths.events(doc, tested, reviewer)
     for q, point in prefixes(doc, scope, slot, trace=trace):
         n = point["event"]["step"]
@@ -148,7 +151,9 @@ def build(items, nonce, *, at=None, responses=(), progress, selection=None):
     scope = digest([SCHEMA, anchor, nonce, at])
     if selection is not None:
         route = selection.identity()
-        scope = digest([paths.SCHEMA, anchor, nonce, at, route])
+        scope = digest([selection.schema, anchor, nonce, at, route])
+        if isinstance(selection, Interrupted):
+            need([item.handoff_sha256 for item in items] == selection.saved["inputs"]["entries"], "REPLY_ROUTE")
         tested = selection.chosen["rows"]
         need(len(tested) == len(roster), "REPLY_ROUTE")
     questions, selected, rows = [], [], []
@@ -187,12 +192,18 @@ def build(items, nonce, *, at=None, responses=(), progress, selection=None):
               "provider_requests": 0, "refund_attempts": 0}
     if selection is not None:
         paths.supplements(source, rows, selection)
-        report.update(schema=paths.SCHEMA, route=route, coach_review=selection.coach["review"],
-                      review=source["review"] or selection.coach["review"] or not paper)
+        report.update(schema=selection.schema, route=route)
+        if isinstance(selection, Interrupted):
+            # A clean answer sheet can never fill the original program's missing turn.
+            report.update(review=True, original_complete=False, interruption_review=True)
+        else:
+            report.update(coach_review=selection.coach["review"],
+                          review=source["review"] or selection.coach["review"] or not paper)
+        actor = "reviewer" if selection.reviewer else "program"
         report["counts"].update(
             unlocated=sum("opening" not in r for r in rows),
             shared=sum(r["route"]["shared"] for r in rows),
-            without_turn=sum(len(r["points"]) == r["route"]["shared"] for r in rows),
+            without_turn=sum(not any(p["event"]["actor"] == actor for p in r["points"]) for r in rows),
             copy_flags=sum(any(f["status"] != "SUPPORTED" for f in (p["copy"] or [])) for _, p in selected))
     if responses:
         report["basis_sha256"] = digest(report)

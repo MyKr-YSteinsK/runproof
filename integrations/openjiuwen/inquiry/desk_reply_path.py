@@ -17,6 +17,7 @@ class Selection:
     coach: dict
     program: int
     reviewer: bool
+    schema = SCHEMA
 
     def __post_init__(self):
         need(self.coach["schema"] == desk_coach.SCHEMA and type(self.program) is int
@@ -34,6 +35,10 @@ class Selection:
 
 def turns(row, reviewer):
     """An intercepted proposal and its replacement share a position, never an answer."""
+    if "boundary" in row:
+        for step in row["steps"]:
+            yield step["question"], step["reply"], step["source_step"], step["status"], step["actor"]
+        return
     test = row["test"]
     if not test or (reviewer and not row["continuation"]):
         return
@@ -49,6 +54,8 @@ def turns(row, reviewer):
 
 
 def boundary(row, reviewer):
+    if "boundary" in row:
+        return row["boundary"]
     test = row["test"]
     if not test:
         return {"status": "UNLOCATED", "shared": 0}
@@ -100,7 +107,7 @@ def comparison_path(row, reviewer):
         data["actions"].append(reply["action"])
         data["views"].append(digest(prompt["view"]))
         data["sources"].append(origin)
-    if reviewer and row["continuation"]:
+    if reviewer and row.get("continuation"):
         stop = row["test"]["steps"][-1]
         data["interception"] = [len(row["test"]["steps"]), stop["response"]["answers"][0]["action"],
                                 digest(stop["paper"]["questions"][0]["view"])]

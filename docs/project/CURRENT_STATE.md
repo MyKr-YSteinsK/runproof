@@ -1,6 +1,6 @@
 # RunProof 当前状态
 
-**2027-01-01 · [RPF-669](https://github.com/MyKr-YSteinsK/runproof/issues/558) 外接 Agent 在第 4 问断开时，可以保留已核对的 3 答和未答问题。** 原程序只查到回执为空。接手人从同一题查到交易回滚，判断单独记名。原题不补写，退款不重发。[亲手试一次](REFUND_RESCUE.md) · [结果与限制](STAGE_CLOSEOUT.md#断线后谁查清了退款) · [下一步](UPGRADE_ROADMAP.md#程序提前改道后还缺哪项验证)
+**2027-01-01 · [RPF-670](https://github.com/MyKr-YSteinsK/runproof/issues/559) 断线后能按原程序和接手人的实际进度核对顾客答复。** 查到零张回执时，结果仍未知。接手人第 4 步查到交易，第 5 步才有依据报告回滚。原程序的空题仍留着。[亲手试一次](REFUND_RESCUE.md) · [草稿与引用](REFUND_REPLY.md#断线前后分别能说什么) · [结果与限制](STAGE_CLOSEOUT.md#断线前后分别能说什么)
 
 ## 当前能做什么
 
@@ -15,7 +15,7 @@ python -E -S -B -X utf8 -m demo.refund_walk desk --new
 | 手头的事 | 从哪里开始 |
 | --- | --- |
 | 上一班还没查完，或答复后断线 | [接手已保存的进度](REFUND_DESK.md#把现场交给另一个人) · [先核对再决定是否继续](REFUND_DESK.md#启动中断后从哪里继续) |
-| 外接程序断线，已有私有交接目录 | [先核对空题和已答，再单独接手](REFUND_RESCUE.md#复核和接手) · [对比整场与单问](REFUND_CONTEXT.md) |
+| 外接程序断线，已有私有交接目录 | [先核对空题和已答，再单独接手](REFUND_RESCUE.md#复核和接手) · [分别核对双方能说什么](REFUND_REPLY.md#断线前后分别能说什么) |
 | 同额错单或找不到原件 | [先核对顾客联](REFUND_DESK.md#顾客另存了申请号时) · [按登记取件](REFUND_DESK.md#按登记补齐原件) · [只能问一次时选问题](REFUND_DESK.md#只能答一次但能查好几项) |
 | 退款账有一笔，能告诉顾客到账吗 | [查六种说法](REFUND_DESK.md#能告诉顾客钱到了吗) · [试答与换人核对](REFUND_REPLY.md) · [三份材料可能用错同一张回执](REFUND_TRACE.md) |
 | 需要核对两版程序 | [看补件前后各自怎么选](REFUND_REVIEW.md#补件前后各试两版) · [接入自己的程序或核对整组答卷](REFUND_RETEST.md#用自己的程序跑完整组) |
@@ -28,12 +28,12 @@ python -E -S -B -X utf8 -m demo.refund_walk desk --new
 
 ## 验收与交付
 
-**本机已复核。** 62 组真实进程收发中，23 份中断交接共保留 92 条原答。20 组额外回话和 12 组坏答复均被拒收。openJiuwen 用固定策略接手 5 次，3 次有依据下结论，2 次仍缺证据。未调用云模型，未发消息或重发退款。[本机证据](../项目源文件/HANDOFF_INDEX.md#断线后谁查清了退款) · [本轮产品检查与 Canonical 实际检出](https://github.com/MyKr-YSteinsK/runproof/issues/558)
+**本机已复核。** 用 23 份合成中断交接核对了原程序的 70 题和接手人的 40 题。5 份答复目录在另一版 Python 上复算成功，15 份错误输入被拒收。openJiuwen 离线固定策略在 7 题与 2 题两组练习里和 Python、Node 逐字节一致。未调用云模型、发消息或重发退款。[本机证据](../项目源文件/HANDOFF_INDEX.md#断线前后分别能说什么) · [本轮产品检查与 Canonical 实际检出](https://github.com/MyKr-YSteinsK/runproof/issues/559)
 
-[上一版 `972545cf`](../history/MAINTENANCE_ARCHIVE.md#2027-01-01-从前文复测到断线交接)的产品检查 2,467 项通过。Canonical 必需 987 项，982 项通过、5 项允许跳过。Runtime 和 RPF-89 必需缺口均为 0。核验旧目录须使用生成时的可信源码。未发布。
+[上一版 `12a95936`](../history/MAINTENANCE_ARCHIVE.md#2027-01-01-从断线交接到客服答复)的产品检查 2,481 项通过。Canonical 必需 987 项，982 项通过、5 项允许跳过。Runtime 和 RPF-89 必需缺口均为 0。核验旧目录须使用生成时的可信源码。未发布。
 
 ## 当前风险与下一阶段
 
-**有些结论只有接手人能说。** 下一步核对[原程序和接手者各能向顾客说明什么](UPGRADE_ROADMAP.md#程序提前改道后还缺哪项验证)。中断保存只涵盖完整发题后、尚未收到回复字节就关闭的通道。单独补问不能算调查进度。陌生人首次使用仍待观察。RPF-74 的历史反例保留。
+**查清交易后仍有工作要交接。** 下一步核对[同一笔申请跨多份材料还有什么待办](UPGRADE_ROADMAP.md#先让接班人找到还没处理的事)。只在完整发题、未收到回复字节时保存中断。不能用事后资料替原程序补答。陌生人首次使用仍待观察。RPF-74 的历史反例保留。
 
 **模型调用暂停。** [新一组 24 条留言](UPGRADE_ROADMAP.md#接下来优先解决什么)中已核到 3 次调用，第 4 次响应未通过核对，用量未知，剩下 20 条未发。整组不评分，不补发。[历史模型调查](INVESTIGATION.md#如何判断-agent-的价值)与当前离线固定策略分开统计。

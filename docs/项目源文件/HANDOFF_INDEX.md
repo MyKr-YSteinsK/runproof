@@ -2,6 +2,25 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 断线前后分别能说什么
+
+[跟着做](../project/REFUND_REPLY.md#断线前后分别能说什么) · [结果和限制](../project/STAGE_CLOSEOUT.md#断线前后分别能说什么) · [RPF-670 的回执与实际检出](https://github.com/MyKr-YSteinsK/runproof/issues/559)
+
+本机证据在 `.local/rpf-670/rev-1-20270101/`。先用同版可信源码和独立保存的指纹复算。以下以本机生成的接手人题单为例。成功退出 2，原程序第 4 问仍未答。只把公开题单和它自己的指纹交给答题程序。原始交接、答卷、草稿和整份报告留给可信复核人。
+
+```sh
+python -E -S -B -X utf8 -m demo.refund_walk desk-reply --check .local/rpf-670/rev-1-20270101/proof03/review 288223c7e8ba4dd137bfe9eb2005eab8e90b7311ce58de82793199508233107c
+```
+
+| 从哪里看 | 核对什么 |
+| --- | --- |
+| `reproduced.json`、`proof03/early`、`proof03/program`、`proof03/review`、`proof03/step` | 从整份原调查出 17 题会带进后来的判断。按实际经过给原程序出 7 题、接手人 2 题。只问 #04 第 4 步时只有一题 |
+| `proof03/program-compare`、`proof03/review-compare`、`sdk01/calls.json` | 每题一收一答，保留故意提前承诺和按证据作答两份答卷。分别核对原程序和接手人，另用 Python 和 openJiuwen 核对整卷 |
+| `travel01/summary.json`、`travel01/pairs.json`、`travel01/cases.json` | 21 对同额材料逐对查原申请。另查 23 份中断材料在接手前后原程序的答题范围和草稿 |
+| `matrix01/replies.json`、`matrix01/projections.json` | 从已有 1,860 处模拟断线位置复算原程序和接手人，按原调查同一步照抄作对照 |
+| `cross01/result.json`、`verify-new01/verified-replies.json` | 异地复核、调换证据、错轮、改草稿、越过未答问题。空目录练习只在第一次创建三笔合成请求 |
+| `local-acceptance.json`、`delivery.json` | 本机核对清单、实际提交、同一检出上的产品检查及 Canonical 制品。未发布 |
+
 ## 断线后谁查清了退款
 
 [跟着做](../project/REFUND_RESCUE.md) · [结果和限制](../project/STAGE_CLOSEOUT.md#断线后谁查清了退款) · [RPF-669 的回执与实际检出](https://github.com/MyKr-YSteinsK/runproof/issues/558)

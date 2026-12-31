@@ -45,6 +45,10 @@ $pin = (Read-Host '另存的中断报告 SHA-256').Trim()
 
 另存新报告指纹，用 `desk-rescue --check .local/review-01 新指纹` 可从头复算两方经过。新报告的 `parent_sha256` 对应原中断报告。要重做一份独立复核，请仍从中断原件开始，另选新的输出目录。
 
+## 给顾客的答复
+
+在接手命令的输出中找到 `desk-reply --rescue`，保留**接手报告**的指纹。默认核对原程序，另加 `--reviewer` 单独核对接手人。按[三个时点查看草稿和引用](REFUND_REPLY.md#断线前后分别能说什么)。即使接手人把问题查清，原程序的第 4 问仍留空。
+
 ## 让自己的程序参加
 
 有一份已核对的[完整交接](REFUND_DESK.md#把现场交给另一个人)时，可把练习命令里的 `--new .local/stop-01` 换成 `交接文件 另存的指纹 .local/stop-02 --before 4`。步数可选 1 到 7。若提前结束，只会生成正常的 `.local/stop-02.complete.json`。没有发出的问题不能算漏答。
@@ -77,6 +81,6 @@ python -E -S -B -X utf8 -m demo.refund_walk desk-rescue --check .local/stop-01 P
 python -E -S -B -X utf8 -m demo.refund_walk desk-rescue --take-over .local/stop-01 PIN --out .local/review-01 --en
 ```
 
-The reviewer uses a separate session and archived evidence. Exit **2** keeps the original question open. Open the new `index.html`, choose English and inspect both rows for step 4. The original never answered. The reviewer found the rollback in archived step 3, then reported it at step 5. No retry was sent. Earlier missing evidence remains visible. Use `--check` with the new folder and its own digest to replay both sides offline.
+The reviewer uses a separate session and archived evidence. Exit **2** keeps the original question open. Open the new `index.html`, choose English and inspect both rows for step 4. The original never answered. The reviewer found the rollback in archived step 3, then reported it at step 5. No retry was sent. Earlier missing evidence remains visible. Use `--check` with the new folder and its own digest to replay both sides offline. [Compare customer drafts and sources at steps 3, 4 and 5](REFUND_REPLY.md#english) using the new handover digest.
 
 For an external participant add `--on-disconnect NEW_DIRECTORY` to `desk-retest`, `desk-bench` or `desk-coach` with `--stdio`. Keep host stderr private. Flush each answer. When the host closes questions, close the answer stream. Only EOF before the first byte of an expected reply can save an interruption. Torn frames or excess bytes invalidate the exchange. A separate answer to an isolated question never advances the case. A verified folder cannot establish authorship, prove an SDK ran or authorize payment.

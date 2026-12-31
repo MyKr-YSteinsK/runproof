@@ -7,6 +7,18 @@ async function replyDigest(value) {
   return Array.from(new Uint8Array(hash), x => x.toString(16).padStart(2,"0")).join("");
 }
 
+async function openRescueReply(pin) {
+  const root = document.getElementById("reply");
+  try {
+    const data = JSON.parse(document.getElementById("trace").textContent);
+    if (await replyDigest(data) !== pin) throw Error("page");
+    await replyPins(data);
+    mountReply(root, data, location.hash === "#en");
+  } catch {
+    root.textContent = "页面核对失败，未显示草稿。请用同版源码与另存指纹重新核对。 Page check failed. Verify the original folder before use.";
+  }
+}
+
 async function replyPins({report, report_sha256, records, paper, responses, program}) {
   const check = async (value, pin) => {
     if (await replyDigest(value) !== pin) throw Error("digest");
@@ -19,12 +31,13 @@ async function replyPins({report, report_sha256, records, paper, responses, prog
   }
   for (const [i, row] of report.rows.entries()) {
     const doc = records[row.record_sha256];
-    await check(doc, row.record_sha256);
+    if (!report.interruption_review) await check(doc, row.record_sha256);
     const activity = program?.rows[i];
     if (report.route && activity.record_sha256 !== row.record_sha256) throw Error("record");
+    if (row.route?.pending) await check(activity.pending, row.route.pending.prompt_sha256);
     for (const stop of [row.route?.interception,row.route?.stopped]) {
       if (!stop) continue;
-      const actor = stop === row.route.interception || !report.route.reviewer ? "program" : "reviewer";
+      const actor = stop.actor ?? (stop === row.route.interception || !report.route.reviewer ? "program" : "reviewer");
       const turn = replyTurn(row,activity,{...stop,actor});
       await check(turn.question,stop.prompt_sha256);
       if (turn.reply.prompt_sha256 !== stop.prompt_sha256 || turn.reply.action !== stop.action) throw Error("stop");
@@ -33,9 +46,10 @@ async function replyPins({report, report_sha256, records, paper, responses, prog
       if (report.route) {
         const turn = replyTurn(row,activity,event);
         await check(turn.question,event.prompt_sha256);
+        const observed = report.interruption_review ? turn.observed : turn.source && doc.steps[turn.source-1].reply;
         if (turn.question.turn !== event.step || turn.reply.prompt_sha256 !== event.prompt_sha256 ||
             turn.reply.action !== event.action || turn.source !== event.source_step ||
-            (turn.source && doc.steps[turn.source-1].reply.action !== event.action)) throw Error("turn");
+            (turn.source && observed.action !== event.action)) throw Error("turn");
       } else await check(doc.steps[event.step - 1].question, event.prompt_sha256);
       if (number) await check(paper.questions[number - 1], question_sha256);
     }
@@ -46,6 +60,7 @@ async function replyPins({report, report_sha256, records, paper, responses, prog
 function mountReply(root, model, en, close, change) {
   const {report, records, responses, paper} = model;
   const {rows, received, comparison, counts} = report;
+  const rescue = !!report.interruption_review;
   const claims = ["posted", "rolled_back", "receipt", "settled", "not_settled", "retry"];
   const t = (zh, english) => en ? english : zh;
   const title = key => t(...model.claims[key]);
@@ -120,6 +135,10 @@ function mountReply(root, model, en, close, change) {
     cursor = picked?.event.step || 0;
     draft = {};
     if (!picked) return;
+    if (rescue) {
+      for (const [key,c] of Object.entries(picked.checks)) if (c.verdict === "SUPPORTED") draft[key] = c.step;
+      return;
+    }
     if (report.route) {
       for (const f of picked.copy ?? []) if (f.cited) draft[f.claim] = f.cited;
       return;
@@ -147,7 +166,7 @@ function mountReply(root, model, en, close, change) {
     }
   }
   function rowName(row, position) {
-    const turn = records[row.record_sha256].route?.turn;
+    const turn = rescue ? model.program.rows[rows.indexOf(row)].turn : records[row.record_sha256].route?.turn;
     if (!turn) return t("尚未定位","Unlocated");
     const summary = report.route ? (position ? step(position) : path.status(row))
       : t(row.points.length+" 步",row.points.length+" steps");
@@ -165,6 +184,7 @@ function mountReply(root, model, en, close, change) {
       const node = button(list,"record-"+i,"record",[],() => select(i,null,"record-"+i),i === record);
       add(node,"span","slot",icon(item.slots.length > 1 ? "copy":"file"),slots(item));
       add(node,"span","sub",rowName(item));
+      if (rescue && item.route.pending) node.classList.add("where-stopped");
       const issue = item.points.some(p => flagged(p.number));
       if (issue || item.points.some(p => p.number && path.flags(p).length)) {
         const alert = add(node,"span",issue ? "signal reply-flag" : "signal reply-warning",icon(issue ? "alert":"edit"));
@@ -220,6 +240,10 @@ function mountReply(root, model, en, close, change) {
       : seen.some(e => e.action === "state") ? t("商家的退款账和顾客的收款记录是两份证据。选一步，看看当时能说到哪。","The merchant ledger and customer settlement are separate. Pick a step to see what it supports.")
       : t("核对原工单和事件文件。金额相同的另一笔退款不能替本单作证。","Check the ticket and events. Another refund of the same amount cannot establish this one.");
     add(intro,"p","lead",special?.[1] ?? sub);
+    path.connections(intro,row,cursor,(i,n) => {
+      tab = "try";
+      select(i,rows[i].points[n-1],n ? "step-"+n : "tab-try");
+    });
     const nav = add(shell,"nav");
     nav.setAttribute("aria-label",t("查看方式","Review mode"));
     for (const [key, sign, text] of [["try","edit",t("逐句试答","Try a reply")],["sheets","table",t("程序答卷","Submissions")],
@@ -243,6 +267,9 @@ function mountReply(root, model, en, close, change) {
     list.setAttribute("aria-label",t("截至所选步骤","Through selected step"));
     for (const [i, {event, number}] of row.points.entries()) {
       const n = i + 1, later = n > cursor;
+      if (event.actor === "reviewer" && row.route?.pending?.step === n) {
+        add(list,"li","reply-break",t("原程序"+step(n)+"未答 · 换人核对","Program left "+step(n)+" unanswered · Handover"));
+      }
       const item = add(list,"li",later ? "future":"");
       const node = button(item,"step-"+n,"",[],() => select(record,row.points[i],"step-"+n),n === cursor);
       add(node,"span","ordinal",pair(n));
@@ -250,7 +277,8 @@ function mountReply(root, model, en, close, change) {
       add(text,"strong","",later ? t("查看下一段","View later step") : label(event));
       add(text,"span","hint",later ? t("暂不计入","Not used yet") : t(...model.events[record][i]));
       if (!later && report.route) {
-        const who = report.route.reviewer ? (event.actor === "program" ? t("接手前","Inherited") : t("接手后","Reviewer"))
+        const who = rescue ? (event.actor === "program" ? t("原程序","Program") : t("接手人","Reviewer"))
+          : report.route.reviewer ? (event.actor === "program" ? t("接手前","Inherited") : t("接手后","Reviewer"))
           : t("程序","Program");
         const from = event.source_step ? t(" · 原调查"," · Original ")+step(event.source_step)
           : event.action === "hold" ? t(" · 主动停手"," · Voluntary hold") : t(" · 经核实"," · Verified");
@@ -278,6 +306,23 @@ function mountReply(root, model, en, close, change) {
   }
 
   function guidance(box, row, current) {
+    if (rescue) {
+      const wording = model.notes[record].drafts[cursor-1];
+      const owner = current.event.actor === "reviewer" ? t("接手人","Reviewer") : t("原程序","Program");
+      const advice = add(box,"div","reply-advice rescue-draft");
+      add(advice,"strong","",icon("chat"),t("给顾客的草稿","Customer draft"));
+      add(advice,"p","",t(...wording.text)).id = "wording";
+      const line = add(advice,"div","draft-cites");
+      add(line,"span","",owner+" · "+step(cursor));
+      for (const n of wording.steps) {
+        const source = row.points[n-1].event;
+        const who = source.actor === "program" ? t("原程序","Program") : t("接手人","Reviewer");
+        const link = trace(line,"draft-source-"+n,"quiet",[label(source)+" · "+step(n)],n);
+        link.setAttribute("aria-label",who+" · "+link.textContent);
+      }
+      add(advice,"p","hint",t("给复核人 · ","For review · "),t(...wording.next));
+      return;
+    }
     const checks = current.checks, amount = "¥" + (row.opening.amount_fen/100).toFixed(2);
     const events = row.points.slice(0,cursor).map(p => p.event);
     const last = current.event;
@@ -320,8 +365,8 @@ function mountReply(root, model, en, close, change) {
     add(advice,"p","hint",t("给复核人 · ","For the reviewer · "),next);
   }
 
-  function citation(parent, id, key, label, n) {
-    const link = button(parent,id,"reply-link",[label+step(n)],() => {
+  function trace(parent, id, style, parts, n) {
+    return button(parent,id,style,parts,() => {
       const saved = {tab, cursor, draft, id};
       choose(record,rows[record].points[n-1]);
       origin = saved;
@@ -329,6 +374,9 @@ function mountReply(root, model, en, close, change) {
       render("return-reply");
       root.querySelector(".reply-work").scrollIntoView({block:"start"});
     });
+  }
+  function citation(parent, id, key, label, n) {
+    const link = trace(parent,id,"reply-link",[label+step(n)],n);
     link.setAttribute("aria-label",label+step(n)+" · "+title(key));
   }
   function verdict(parent, key, status, check, suffix = "") {
@@ -510,12 +558,13 @@ function mountReply(root, model, en, close, change) {
       add(box,"p","",step(cursor)," · ",t(...model.events[record][cursor-1]));
       if (report.route && source) add(box,"p","route-owner",t("来自原调查","From original ")+step(source));
       const action = event.action;
-      const result = ["state","receipts"].includes(action) ? doc.steps[source].question.view.observations[action]
+      const result = rescue ? item.observed?.value ?? {decision:action,reason:item.reason}
+        : ["state","receipts"].includes(action) ? doc.steps[source].question.view.observations[action]
         : action.startsWith("ask_") ? doc.deliveries.find(d => d.step === source)?.contact ?? {outcome:event.outcome}
         : report.route ? {decision:action,reason:item.reason} : doc.result;
       raw(box,t("当步返回","Observed at this step"), result).open = true;
       raw(box,t("当步提问和选择","Prompt and choice at this step"),item);
-      if (report.route && source)
+      if (report.route && source && !rescue)
         raw(box,t("原调查的提问和选择","Original investigation prompt and choice"),doc.steps[source-1]);
       add(box,"p","hint",t("当步提问指纹","Prompt SHA-256"));
       add(box,"code","hash",event.prompt_sha256);
@@ -528,10 +577,15 @@ function mountReply(root, model, en, close, change) {
     if (report.route && cursor === row.points.length) {
       const notes = [row.route.interception, row.route.status === "GAP" && row.route.stopped];
       for (const stop of notes.filter(Boolean)) {
-        const actor = stop === row.route.interception || !report.route.reviewer ? "program" : "reviewer";
+        const actor = stop.actor ?? (stop === row.route.interception || !report.route.reviewer ? "program" : "reviewer");
         const heading = stop === row.route.interception ? t("被拦提议","Blocked proposal") : t("缺记录的提问","Unrecorded observation");
         raw(box,heading+" · "+step(stop.step),replyTurn(row,model.program.rows[record],{...stop,actor}));
       }
+    }
+    const pending = row.route?.pending;
+    if (pending && (pending.stage === "single" || cursor >= pending.step - 1)) {
+      const where = pending.stage === "single" ? t("单独补问","Isolated probe") : t("原程序","Program");
+      raw(box,where+" · "+step(pending.step)+t("未答"," unanswered"),model.program.rows[record].pending);
     }
     const check = add(box,"div","reply-proof");
     const outcome = add(check,"p","hint",t("核对内嵌记录、题单和答卷的指纹…","Checking embedded records, questions and responses…"));
@@ -545,7 +599,9 @@ function mountReply(root, model, en, close, change) {
     });
     const entries = [[t("报告","Report"),model.report_sha256],[t("调查记录","Desk record"),row.record_sha256],
       [t("整场复测","Full replay"),report.route?.coach_sha256],
-      [t("所选程序的复测结果","Selected program's run"),report.route?.program_sha256],
+      [t("断线交接","Interruption handoff"),report.route?.rescue_sha256],
+      [t("接手前","Before review"),report.route?.parent_sha256],
+      [rescue ? t("已走过的步骤","Observed steps") : t("所选程序的复测结果","Selected program's run"),report.route?.program_sha256],
       ...row.slots.map(n=>[t("交接 ","Handoff ")+"#"+pair(n),report.handoffs[n-1]]),
       [t("原题目录","Unanswered exercise"),report.basis_sha256],[t("题单","Handout"),report.questions_sha256],
       ...received.map((s,i) => [t("答卷 ","Sheet ")+(i+1),s.sha256])];
@@ -595,6 +651,7 @@ function mountReply(root, model, en, close, change) {
     }
     if (tab === "proof") proof(box,row,point,doc);
     else if (path.shared(point)) {
+      if (rescue) guidance(box,row,point);
       add(box,"h2","",t("原程序取得的依据","Evidence gathered by the program"));
       add(box,"p","",t(...model.events[record][cursor-1]));
       button(box,"inspect","quiet",[t("追到原件","Trace to source")],() => {tab="proof"; render("tab-proof");});
@@ -609,6 +666,7 @@ function mountReply(root, model, en, close, change) {
     add(footer,"strong","",icon("shield"),t("只读 · 合成数据","Read-only · Synthetic"));
     if (report.original_review) add(footer,"span","",t("原调查仍有待复核事项","Original review remains open"));
     if (report.coach_review) add(footer,"span","",t("原复测仍需复核","Replay still needs review"));
+    if (rescue) add(footer,"span","",t("原程序未答，保留待办","Original question remains open"));
     add(footer,"span","",t("未发消息 · 未重发退款 · 0 次模型请求","No messages, retries or model requests"));
     root.lang = t("zh-CN","en");
     if (!close) {
@@ -625,7 +683,7 @@ function mountReply(root, model, en, close, change) {
   }
 
   const start = first ?? (report.at && issued[0]);
-  const boundary = rows.findIndex(row => row.route?.stopped || row.route?.interception);
+  const boundary = rows.findIndex(row => rescue ? row.route.pending : row.route?.stopped || row.route?.interception);
   const initial = report.route && boundary >= 0 ? boundary : Math.max(0,rows.findIndex(row => row.points.length));
   choose(start?.i ?? initial,start?.p);
   function followLink() {

@@ -2,6 +2,7 @@
 from pathlib import Path
 
 from demo import refund_desk_lab_view, refund_desk_note as note, refund_desk_recovery as recovery
+from demo import refund_desk_reply_notes as rescue_notes
 from integrations.openjiuwen.inquiry.sources import digest
 
 STATUS = {**note.LABELS, "MISSING_STEP": ("未引步骤", "No citation"),
@@ -10,8 +11,16 @@ CLAIMS = {**note.QUESTIONS, "receipt": ("当时查到一张本单退款回执", 
 
 
 def detail(items, report, paper, responses, selection=None):
-    records = {digest(item.record): item.record for item in items}
+    # An original may already include a later ruling or a different read order.
+    # For interrupted runs embed only the observed steps in selection.chosen.
+    private = {}
+    if report.get("interruption_review"):
+        records = {}
+        private = {"notes": rescue_notes.notes(report)}
+    else:
+        records = {digest(item.record): item.record for item in items}
     return {"report": report, "report_sha256": digest(report), "records": records,
+            **private,
             **({"program": selection.chosen} if selection else {}),
             "paper": paper, "responses": responses, "status": STATUS, "claims": CLAIMS,
             "events": [[tuple(note.describe(p["event"], i) for i in range(2)) for p in row["points"]]
@@ -28,11 +37,14 @@ def script():
 
 def page(items, report, paper, responses, selection=None):
     css = source("lab.css") + "\n" + source("reply.css")
-    launch = script() + (
-        '\nmountReply(document.getElementById("reply"), JSON.parse(document.getElementById("trace").textContent),'
-        ' location.hash === "#en");')
-    return refund_desk_lab_view.document("答复核对", "reply", css, launch,
-                                         detail(items, report, paper, responses, selection))
+    data = detail(items, report, paper, responses, selection)
+    if report.get("interruption_review"):
+        launch = script() + f'\nopenRescueReply("{digest(data)}");'
+    else:
+        launch = script() + (
+            '\nmountReply(document.getElementById("reply"), JSON.parse(document.getElementById("trace").textContent),'
+            ' location.hash === "#en");')
+    return refund_desk_lab_view.document("答复核对", "reply", css, launch, data)
 
 
 def show(result, en):
@@ -46,7 +58,9 @@ def show(result, en):
           else say("已生成答复核对页", "Reply review created"))
     print(Path(result["page"]).as_uri() + ("#en" if en else ""))
     route = report.get("route")
-    if route:
+    if report.get("interruption_review"):
+        rescue_notes.show(report, en)
+    elif route:
         owner = say("接手的复核 Agent", "Reviewer after intervention") if route["reviewer"] else say("原程序", "Program")
         print(say("程序 %d · %s · 只核对%s的步骤。", "Program %d · %s · Reviewing only this path · %s")
               % (route["program"], route["rule"], owner))
@@ -117,9 +131,12 @@ def stopped(outcome, en):
             print(key if en else zh, outcome[key])
     if outcome.get("inspect") or outcome.get("recovery"):
         recovery.explain(outcome, en)
+    elif outcome["reason"] == "REPLY_NO_REVIEWER":
+        print("No reviewer result here. Omit --reviewer or use the separately saved review and its digest." if en else
+              "这份记录还没有接手结果。去掉 --reviewer，或使用另存的接手目录及其指纹。")
     elif outcome["reason"] == "REPLY_PROGRAM":
-        print("Use --coach FOLDER SHA256 with --program N, counting from 1. Add --reviewer for the handover." if en else
-              "使用 --coach 目录 指纹 并加 --program 程序序号，从 1 开始。接手路径另加 --reviewer。")
+        print("Use --coach with --program N, starting at 1. Omit --program with --rescue. Add --reviewer for the handover." if en else
+              "--coach 须加 --program 程序序号，从 1 开始。--rescue 不加序号。接手路径另加 --reviewer。")
     elif outcome["reason"] == "REPLY_POSITION":
         print("Use --at SLOT STEP on an existing source. Count from 1. Choose an observed step by this actor." if en else
               "从已有材料出题时使用 --at 位置 步骤。两者都从 1 开始。请选择本方已经走过且有记录的一步。")

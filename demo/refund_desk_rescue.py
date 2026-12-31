@@ -46,12 +46,13 @@ def receipt(folder, report):
     return result
 
 
+def materials(inputs):
+    return {name + ".json": canonical(source) for name, source in
+            (("review", inputs.source), ("a", inputs.a), ("b", inputs.b)) if source is not None}
+
+
 def pages(inputs, report):
-    payload = {"report.json": canonical(report), "index.html": view.page(inputs, report)}
-    for name, source in (("review", inputs.source), ("a", inputs.a), ("b", inputs.b)):
-        if source is not None:
-            payload[name + ".json"] = canonical(source)
-    return payload
+    return {"report.json": canonical(report), "index.html": view.page(inputs, report), **materials(inputs)}
 
 
 def save(folder, entries, inputs, report, check, checkpoints):
@@ -106,14 +107,21 @@ def restore(folder, saved, progress):
         entries = [(folder / group.name(1), pin)]
         items, _ = group.verify(entries, progress)
         return entries, rescue.Inputs(items)
+    progress["component"] = "review.json"
     schema, entries, policies = group.load(folder, pins["review"])
+    progress.pop("component")
     items, _ = group.verify(entries, progress)
+    progress["component"] = "review.json"
     source = group.desk_report(items, schema, policies)
     need(digest(source) == pins["review"], "REVIEW_MISMATCH")
+    progress.pop("component")
 
     def candidate(side, before):
+        progress["component"] = side + ".json"
         raw = single.received((folder / (side + ".json"), pins[side]), bench.LIMIT)
-        return bench.assemble(source, items, rule=raw["rule"], progress=progress, before=before, saved=raw)
+        result = bench.assemble(source, items, rule=raw["rule"], progress=progress, before=before, saved=raw)
+        progress.pop("component")
+        return result
 
     a = candidate("a", None) if pins["a"] is not None else None
     b = None
@@ -135,7 +143,7 @@ def receive(pair, progress):
     payload = pages(inputs, report)
 
     def check():
-        group.exact(folder, entries, payload, {})
+        group.exact(folder, entries, payload, progress)
 
     check()
     return folder, entries, inputs, report, check

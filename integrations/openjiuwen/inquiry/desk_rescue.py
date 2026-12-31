@@ -35,6 +35,14 @@ class Pending(Exception):
     """Internal stop at the first prompt for which no answer was received."""
 
 
+def observation(record, number):
+    """The return from one reached read, without other facts in the original session."""
+    action = record["steps"][number - 1]["reply"]["action"]
+    after = record["steps"][number]["question"]["view"]
+    value = after["answers"][-1] if action.startswith("ask_") else after["observations"][action]
+    return {"action": action, "value": value}
+
+
 def replay(inputs, nonce, lab, respond, progress):
     """Use the original programs to determine which question could actually come next."""
     if inputs.kind == "coach":

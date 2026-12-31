@@ -3,6 +3,7 @@ from pathlib import Path
 
 from demo import refund_desk_coach_view as coach, refund_desk_lab_view as lab
 from demo import refund_desk_recovery as recovery, refund_desk_retest as single
+from integrations.openjiuwen.inquiry import desk_rescue
 from integrations.openjiuwen.inquiry.sources import digest
 
 
@@ -13,12 +14,7 @@ def observations(inputs, report):
     def returned(entry, step):
         if entry["stage"] == "single" or step["source_step"] is None:
             return None
-        record = records[entry["record_sha256"]]
-        number = step["source_step"]
-        action = record["steps"][number - 1]["reply"]["action"]
-        after = record["steps"][number]["question"]["view"]
-        value = after["answers"][-1] if action.startswith("ask_") else after["observations"][action]
-        return {"action": action, "value": value}
+        return desk_rescue.observation(records[entry["record_sha256"]], step["source_step"])
 
     results = [returned(event, event["result"]) for event in report["accepted"]]
     if review := report["reviewer"]:
@@ -124,3 +120,10 @@ def show(info, en):
     if info.get("take_over"):
         print(say("另开会话接手，保留原题未答", "Review separately, leaving the original question unanswered"))
         print(recovery.desk_command(info["take_over"], en))
+    pair = recovery.identity((Path(info["folder"]), info["report_sha256"]))
+    answer = recovery.WALK + "desk-reply --rescue " + pair
+    print(say("原程序当时能向顾客说明什么", "What the original program could tell the customer"))
+    print(recovery.desk_command(answer, en))
+    if reviewer and reviewer["mode"] == "conversation":
+        print(say("另查接手后能补充的说明", "Check the reviewer's new evidence separately"))
+        print(recovery.desk_command(answer + " --reviewer", en))

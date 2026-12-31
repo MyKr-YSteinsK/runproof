@@ -39,6 +39,30 @@ python -E -S -B -X utf8 -m demo.refund_walk desk-reply --coach .local/replay COA
 
 可在第一行末尾加 `--at 1 1`，只把第一份交接的第一步发给答题程序。程序主动停手可以入题。提议被拦、没有这次读回、未定位或没接手的步骤不出题。保管人拒交仅证明对方拒绝提供。若原件后来补齐，沿「另存的后续交接」进入新记录，看它实际用了哪份材料、最早哪一步能说什么。不同来件分开看，旧记录仍维持原判断。
 
+## 断线前后分别能说什么
+
+先完成[第 4 问断线练习](REFUND_RESCUE.md#复核和接手)。在可信源码目录里使用核对过的接手目录和另存的**接手报告指纹**。下面两条命令只读已有记录，各自生成一份私有答复核对目录。
+
+```powershell
+$reviewPin = (Read-Host '另存的接手报告 SHA-256').Trim()
+& $py -E -S -B -X utf8 -m demo.refund_walk desk-reply --rescue .local/review-01 $reviewPin --out .local/program-01
+& $py -E -S -B -X utf8 -m demo.refund_walk desk-reply --rescue .local/review-01 $reviewPin --reviewer --out .local/reviewer-01
+```
+
+两次成功都退出 **2**。七份交接里 #01 和 #07 是同一份，原程序共 7 题，接手人只有 2 题。尚未接手时也能用中断目录和它自己的指纹运行第一条命令。只问接手人第 4 步时，在第二条命令加 `--at 4 4`，并改用新输出目录。只将这一题的 `questions.json` 和它的指纹交给程序。私有目录保留整场资料。
+
+在自己刚生成的 `.local/reviewer-01/index.html` 选 #04。先读「给顾客的草稿」，再点草稿下的步骤核对证据，返回原处。草稿只供人复核，系统不发消息。
+
+| 选哪一步 | 这时候能告诉顾客什么 |
+| --- | --- |
+| 原程序第 3 步 | 本次没找到匹配回执，退款结果还不确定。原调查是在第 4 步查回执的 |
+| 接手人第 4 步 | 已找到交易记录，还需要核实退款结果。原程序的第 4 问始终未答 |
+| 接手人第 5 步 | 商家退款交易已回滚，退款账金额未变。顾客收款情况仍要向支付方核实 |
+
+**为什么 #03 还挂着？** 从 #04 点「回看缺答」，跟着「查看补件」返回。两份记录到第二次取件时经历相同。#03 没收到答复，#04 收到了匹配原件，后来的结论只属于 #04。#02 没保存这次回执查询，和 #04 查到零张是两回事。#05、#06 还没走到。单独补问、被拦下的提议和没有结果的查询都不能补出一步。
+
+要比较程序是否说过头，选上面任意一份新目录，按[对照两份答卷](#用-powershell-对照两份答卷)继续。复算请用答复目录自己的 `desk-reply --check` 命令和另存的报告指纹。原程序与接手人、不同轮次的答卷不能交换。两份都答对，仍要保留断线处的空白。
+
 ## 交给程序核对
 
 **已有材料只选对应入口。** 将文件或目录放在项目的 `.local` 下，使用从可信渠道另取的指纹。需要留给别人复核时保留整份目录。题单和答卷都不要另存进原目录。
@@ -49,6 +73,7 @@ python -E -S -B -X utf8 -m demo.refund_walk desk-reply --coach .local/replay COA
 | 一份或多份完整交接 | `--entry FILE SHA`，逐份重复，最多 12 份 |
 | 核验过的调查组或路径实验台 | `--review REVIEW_DIR REVIEW_SHA` 或 `--lab LAB_DIR LAB_SHA`。只使用核验后的原始交接 |
 | 某程序的整场调查或接手 | `--coach COACH_DIR COACH_SHA --program N`。只问接手者时另加 `--reviewer` |
+| 外接程序断线时或接手后的交接 | `--rescue DIR SHA`。仅在已接手的目录上可加 `--reviewer`，只问接手人新增的步骤 |
 | 只问其中一步 | 在以上入口后加 `--at 7 2`，表示只问第 07 份的第 2 步。位置和步骤从 1 开始 |
 | 收到一整份答复核对目录 | `--check FOLDER REPORT_SHA`，先复核再开网页 |
 
@@ -128,7 +153,16 @@ python -E -S -B -X utf8 -m demo.refund_walk desk-reply --check .local/received R
 
 ## English
 
-Close the answer stream when the host finishes asking. Trailing bytes prevent publication. For a partial investigation, use [the retest handoff](REFUND_RESCUE.md#english).
+Close the answer stream when the host finishes asking. Trailing bytes prevent publication. For an interrupted investigation, keep the [private handover](REFUND_RESCUE.md#english).
+
+**Compare what each person could say.** Replace `REVIEW_SHA` with the separately saved digest of the reviewer's report. Each command uses the same reviewed handover and saves a separate private folder. Both exit **2** because the program's unanswered turn stays open.
+
+```sh
+python -E -S -B -X utf8 -m demo.refund_walk desk-reply --rescue .local/review-01 REVIEW_SHA --out .local/program-01 --en
+python -E -S -B -X utf8 -m demo.refund_walk desk-reply --rescue .local/review-01 REVIEW_SHA --reviewer --out .local/reviewer-01 --en
+```
+
+In record 04 the program found zero receipts at step 3. The reviewer checked the transaction at step 4. Only at step 5 can the reviewer report the rollback. Follow the draft citations back to the reads. Follow **See missing reply** to 03. The file delivered in 04 leaves the original gap in 03 open. Records 01 and 07 are copies. The program has seven questions across all records, the reviewer has two. To ask only about step 4, add `--at 4 4` to the reviewer command and use a new folder. Drafts stay private. No message or refund is sent.
 
 **A merchant posting does not prove customer settlement.** In the live desk choose **Check a customer reply**. For a separate exercise run `python -E -S -B -X utf8 -m demo.refund_walk desk-reply --new --en` from trusted source. This creates three synthetic requests. In record 01 the receipt appears at step 2 and the verified posting at step 3. Neither proves the customer received the money. Use **Try a reply** to change a citation and follow it to **Sources**.
 

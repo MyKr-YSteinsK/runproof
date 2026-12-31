@@ -1,5 +1,11 @@
 # RunProof 维护归档
 
+## 2027-01-01 从断线交接到客服答复
+
+[RPF-669 交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/558#issuecomment-8265006124)对应 [`12a95936`](https://github.com/MyKr-YSteinsK/runproof/tree/12a95936cd4147ec1bb65bfe387db58431caf780)。[产品 2,481 项通过](https://github.com/MyKr-YSteinsK/runproof/actions/runs/53033499968/job/164215472067)。[Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/53033499913/job/164215472214) 必需 987 项，982 项通过、5 项允许跳过。Runtime 和 RPF-89 必需缺口均为 0。
+
+[原版交接](../项目源文件/HANDOFF_INDEX.md#断线后谁查清了退款)保留已答、空题和接手人另开的会话。本机 `.local/rpf-669/rev-1-20270101/delivery.json` 索引 2,626 份文件，SHA-256 为 `67a42ad645e8aecb527b059b6b33b209703c3e54c6eb052a01fc7cf8433b655c`。保留旧目录，用生成时的可信源码核对。后续[答复核对](../project/REFUND_REPLY.md#断线前后分别能说什么)只在另一个目录出题，没有重做原退款。
+
 ## 2027-01-01 从前文复测到断线交接
 
 [RPF-668 交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/557#issuecomment-8262639027)对应 [`972545cf`](https://github.com/MyKr-YSteinsK/runproof/tree/972545cf4da5c581bbae5e6fe57d8655965ee813)。[首次产品检查](https://github.com/MyKr-YSteinsK/runproof/actions/runs/52938636209/job/163898976336)发现复制命令的预期缺一项。修正后[产品 2,467 项通过](https://github.com/MyKr-YSteinsK/runproof/actions/runs/53017528105/job/164162298593)。[Canonical](https://github.com/MyKr-YSteinsK/runproof/actions/runs/53017528300/job/164162299501) 必需 987 项，982 项通过、5 项允许跳过，Runtime 和 RPF-89 必需缺口均为 0。

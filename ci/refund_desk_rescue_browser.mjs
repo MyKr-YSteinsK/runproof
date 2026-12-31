@@ -8,9 +8,18 @@ import { deskCoachFixture } from "./refund_desk_coach_browser.mjs";
 
 const digest = bytes => createHash("sha256").update(bytes).digest("hex");
 
-export async function checkDeskRescue(t, fixture) {
-  const { scratch, root, runRelay, until, tab } = fixture;
-  const { page, evaluate, visit, events } = tab;
+let receipt;
+export async function deskRescueFixture(fixture) {
+  if (!receipt) receipt = JSON.stringify(await prepareInterruption(fixture));
+  const result = JSON.parse(receipt);
+  for (const source of [result.before, result.after]) {
+    assert.equal(digest(await readFile(join(source.folder, "report.json"))),source.report_sha256);
+  }
+  return result;
+}
+
+async function prepareInterruption(fixture) {
+  const { scratch, root, runRelay } = fixture;
   const original = await deskCoachFixture(fixture);
   const folder = join(original.folder,"review");
   const review = await readFile(join(folder,"review.json"));
@@ -48,6 +57,13 @@ export async function checkDeskRescue(t, fixture) {
   assert.notEqual(steps[0].question.session,before.pending.question.session);
   assert.deepEqual(steps[0].question.view,before.pending.question.view);
   assert.deepEqual(steps.map(step=>step.reply.action),["state","rolled_back"]);
+  return {before:saved.interruption, after};
+}
+
+export async function checkDeskRescue(t, fixture) {
+  const { scratch, until, tab } = fixture;
+  const { page, evaluate, visit, events } = tab;
+  const {before, after} = await deskRescueFixture(fixture);
   const text = selector => evaluate("document.querySelector(" + JSON.stringify(selector) + ").innerText");
   const size = width => page("Emulation.setDeviceMetricsOverride",{width,height:820,deviceScaleFactor:1,mobile:false});
   const press = async (id, key="Enter", num=13) => {
@@ -60,7 +76,7 @@ export async function checkDeskRescue(t, fixture) {
     Array.from(document.querySelectorAll('.facts dd,.item')).every(el=>el.scrollWidth<=el.clientWidth+1) &&
     document.querySelector('.facts dd').getBoundingClientRect().height < 48`);
   await size(1280);
-  await visit(pathToFileURL(saved.interruption.page).href);
+  await visit(pathToFileURL(before.page).href);
   await until("pending prompt",() => evaluate("!!document.querySelector('.item.pending')"));
   assert.equal(await evaluate("document.querySelectorAll('[data-role=review]').length"),0);
   assert.match(await text("#known"),/0 张回执[\s\S]*未查[\s\S]*未收到答复字节/);
