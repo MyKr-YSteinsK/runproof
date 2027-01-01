@@ -54,6 +54,7 @@ def validate_step(latest, doc):
 class Worklist:
     def __init__(self, root, pin, sdk):
         self.root, self.pin, self.sdk = root, pin, sdk
+        self.limit = MAX_RECORDS
         self.opening = root / "opening.json"
         self.state = root / "worklist.json"
         self.pending = root / "worklist.pending"
@@ -73,7 +74,7 @@ class Worklist:
         need(canonical(packet) == raw and digest(data) == packet["sha256"] and data["schema"] == SCHEMA
              and data["opening"] == self.pin, "WORKLIST_CHANGED")
         records, active, revision = data["records"], data["active"], data["revision"]
-        need(type(records) is list and 1 <= len(records) <= MAX_RECORDS and type(active) is int
+        need(type(records) is list and 1 <= len(records) <= self.limit and type(active) is int
              and type(revision) is int and revision >= len(records)
              and canonical(records[0]) == canonical(opening), "WORKLIST_POSITION")
         latest = {}
@@ -100,7 +101,7 @@ class Worklist:
             self.pin = digest(packet)
         handoff.unchanged((self.opening, self.pin))
         records = self.records if switch else [*self.records, doc]
-        need(len(records) <= MAX_RECORDS, "WORKLIST_FULL")
+        need(len(records) <= self.limit, "WORKLIST_FULL")
         snapshot = dict(schema=SCHEMA, opening=self.pin, revision=self.revision + 1,
                         active=doc["route"]["turn"], records=records)
         raw = canonical(dict(snapshot=snapshot, sha256=digest(snapshot)))
@@ -134,4 +135,4 @@ class Worklist:
                 history.append(dict(pin=digest(doc), deliveries=len(doc["deliveries"]),
                                     reads=len(doc["observed"]["reads"]), excluded=len(doc["excluded"]),
                                     decision=doc["result"] and doc["result"]["decision"]))
-        return dict(resume=self.command(), history=history, remaining=MAX_RECORDS - len(self.records))
+        return dict(resume=self.command(), history=history, remaining=self.limit - len(self.records))

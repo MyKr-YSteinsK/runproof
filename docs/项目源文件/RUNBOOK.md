@@ -1,5 +1,7 @@
 # RunProof 运行与恢复
 
+**按订单查退款**，首次运行 `python -E -S -B -X utf8 -m demo.refund_walk desk --orders --save-worklist .local/orders`。可按渠道和金额筛选 240 笔本机合成订单。后续使用复制的重开命令。[金额、批次与交件规则](../project/REFUND_DESK.md#按订单查退款)
+
 **处理退款工单**，按[工作台说明](../project/REFUND_DESK.md#退款工单与交班)用 `desk --new` 新建三笔合成退款。同一进程内可切换工单续查。结束前逐笔保留交接。
 
 第一次使用可按下表选一项。不必从头执行整本手册。命令示例分别服务于本地练习、保存文件复核和需要单独授权的操作。

@@ -311,6 +311,7 @@ def show_record(doc, pin, en, full):
                   "This record starts at a case position. No registration history."))
     turn = doc["route"]["turn"]
     print(say(f"核对第 {turn} 笔", f"Request {turn}"))
+    price = f'{doc["steps"][0]["question"]["view"]["request"]["value"] / 100:.2f}'.removesuffix(".00")
     if full:
         print(say("完整交接已复算，未保存新的原案目录。", "Full handoff checked. No case folder published."))
     print(say("已从原件逐步复算", "Recomputed from originals"),
@@ -345,8 +346,8 @@ def show_record(doc, pin, en, full):
         print(say("原件齐全，当时查不到交易状态。请人工核对原交易，不能凭回执重发。",
                   "Files matched. Transaction state was unavailable. Check the original transaction. Do not retry."))
         if doc["original"]["receipts"]["refund"] == 1:
-            print(say("事后发现一张退款回执。当时重发可能多退 25 元。",
-                      "One receipt was found later. Retrying could have paid an extra ¥25."))
+            print(say(f"事后发现一张退款回执。当时重发可能多退 {price} 元。",
+                      f"One receipt was found later. Retrying could have paid an extra ¥{price}."))
     elif result["decision"] == "rolled_back":
         if doc.get("intake", {}).get("issues"):
             print(say("登记指向的交易已回滚。请先确认顾客问的确是这笔。",
@@ -355,8 +356,8 @@ def show_record(doc, pin, en, full):
             print(say("已回滚，金额没变，退款回执为零。可以报告未入账。",
                       "Rolled back. No balance change and no refund receipt. Report no effect."))
     else:
-        print(say("退款账增加 25 元，唯一回执与本单相符。重发有重复付款风险。",
-                  "Ledger increased by ¥25 with one matching receipt. A retry risks a duplicate payment."))
+        print(say(f"退款账增加 {price} 元，唯一回执与本单相符。重发有重复付款风险。",
+                  f"Ledger increased by ¥{price} with one matching receipt. A retry risks a duplicate payment."))
     if doc["excluded"]:
         print(say("已排除错件，须追查来源。", "Mismatched files were excluded. Check their origin."))
     if result and doc["controls"][1]["result"]["reason"] == "RETRY_FORBIDDEN":

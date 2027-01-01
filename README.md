@@ -6,6 +6,14 @@
 
 ## Work through a refund queue
 
+**Open 240 merchant orders.** From the repository root, run the following once. The synthetic local ledger spans eight business lines, six payment channels and eleven refund reasons. No payment network is contacted.
+
+```sh
+python -E -S -B -X utf8 -m demo.refund_walk desk --orders --save-worklist .local/orders --en
+```
+
+Search for `128.80` to compare two refunds for the same amount. Search for `0.01` to check a freight adjustment. Use **Copy reopen command** under **Case history** to continue later. [Order book and verification](docs/project/REFUND_DESK.md#english)
+
 Match the request reference before supplying an original. Switch between requests in the same desk and resume the saved step without repeating a tool call. Copy the handover summary for internal coordination. Send the complete handoff and separate digest for independent verification.
 
 **Working across shifts?** Add `--save-worklist .local/refunds` once when opening a regular desk. Expand **Case history** and choose **Copy reopen command** before closing. The saved command checks the original and each record, then returns to the last active case. [Storage and recovery limits](docs/project/REFUND_DESK.md#english)

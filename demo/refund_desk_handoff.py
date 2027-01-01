@@ -6,7 +6,7 @@ from uuid import uuid4
 
 from community.openjiuwen import review_refunds as io
 from demo import refund_case, refund_desk_recovery as recovery, refund_relay_files as files
-from demo import refund_scenarios, refund_transfer as transfer, refund_trial
+from demo import refund_orders as orders, refund_scenarios, refund_transfer as transfer, refund_trial
 from integrations.openjiuwen.inquiry import refund_desk as desk
 from integrations.openjiuwen.inquiry.sources import PIN, canonical, digest, fields, need
 
@@ -16,6 +16,9 @@ SCHEMA = "runproof-refund-desk-transfer/v1"
 def open_case(pair, progress):
     folder, pin = pair
     progress["stage"] = "case"
+    raw = files.pinned(pair, "case.json")
+    if refund_trial.read_json(raw).get("schema") == orders.SCHEMA:
+        return orders.open_book(pair, raw)
     before = files.case_files(pair)
     _, saved, primary, source = refund_case.verified_original(folder, pin, progress)
 
@@ -35,6 +38,9 @@ def compose(pair, record, unchanged):
     unchanged()
     saved = refund_trial.read_json(files.pinned(pair, "case.json"))
     need(saved["synthetic"] is True and record["case_sha256"] == pair[1] and record["synthetic"] is True, "DESK_CASE")
+    if saved["schema"] == orders.SCHEMA:
+        unchanged()
+        return dict(schema=orders.TRANSFER, case=saved, record=record, record_sha256=digest(record))
     snapshot = files.case_files(pair)
     packet = {"schema": SCHEMA, "case": saved, "originals": transfer.encode_originals(pair[0], saved),
               "record": record, "record_sha256": digest(record),
@@ -66,10 +72,15 @@ def read(entry):
     need(transfer.sha(raw) == pin, "WRONG_TRANSFER")
     packet = refund_trial.read_json(raw)
     need(packet.get("schema") not in desk.VERSIONS, "RECORD_NEEDS_CASE")
-    fields(packet, "schema", "case", "originals", "record", "record_sha256", "inventory_sha256")
+    if packet.get("schema") == orders.TRANSFER:
+        fields(packet, "schema", "case", "record", "record_sha256")
+        need(packet["case"]["schema"] == orders.SCHEMA and packet["record"]["schema"] == desk.VERSION,
+             "ORDER_FORMAT")
+    else:
+        fields(packet, "schema", "case", "originals", "record", "record_sha256", "inventory_sha256")
+        need(packet["schema"] == SCHEMA and packet["case"]["schema"] == refund_case.SCHEMA, "TRANSFER_FORMAT")
     case, record = packet["case"], packet["record"]
-    need(packet["schema"] == SCHEMA and case["schema"] == refund_case.SCHEMA and
-         record["schema"] in desk.VERSIONS and case["synthetic"] is True and record["synthetic"] is True,
+    need(record["schema"] in desk.VERSIONS and case["synthetic"] is True and record["synthetic"] is True,
          "TRANSFER_FORMAT")
     need(len(canonical(record)) <= desk.LIMIT and digest(record) == packet["record_sha256"] and
          record["case_sha256"] == digest(case), "RECORD_BINDING")
@@ -82,6 +93,8 @@ def unchanged(entry):
 
 def rebuild(packet, scratch, ready, progress):
     """Restore one complete inventory. Call the guard after checking its records."""
+    if packet["schema"] == orders.TRANSFER:
+        return orders.restore(packet, ready)
     progress["stage"] = "originals"
     source, pair = transfer.restore(packet, scratch, ready)
     snapshot = files.case_files(pair)

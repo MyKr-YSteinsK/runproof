@@ -206,6 +206,34 @@ class DeskChecks:
             with patch.object(host.refund_case, "run", side_effect=AssertionError("no fresh case")):
                 failure = walk.call(self, 3, "desk", "--new", "--resume", board.path, board.pin)
             self.assertEqual(failure["reason"], "RESUME_NEEDS_CASE")
+        with self.subTest("merchant book binds amounts, order numbers and event batches"):
+            self.check_order_book()
+
+    def check_order_book(self):
+        data = host.orders.catalogue()
+        rows = data["orders"]
+        self.assertEqual(len(rows), 240)
+        self.assertEqual(len({r["request"] for r in rows}), 240)
+        self.assertEqual(len({r["order"]["number"] for r in rows}), 240)
+        self.assertGreater(len({r["order"]["minor"] for r in rows}), 220)
+        for row in rows:
+            amount = row["order"]["minor"]
+            self.assertTrue(0 < amount <= row["order"]["paid"] - row["before"])
+            self.assertEqual(row["after"] - row["before"], amount if row["receipt"] else 0)
+        book = host.orders.Orders(data)
+        pending = desk.begin(book, 240, "ticket")
+        with self.assertRaisesRegex(ValueError, "ORDER_BATCH"):
+            desk.deliver(book, pending, 12)
+        record = desk.deliver(book, pending, 240)
+        self.assertEqual(desk.verify(book, record)["result"]["decision"], "confirmed")
+        self.assertEqual(record["original"]["order"]["minor"], 1)
+        rollback = desk.deliver(book, desk.begin(book, 2, "ticket"), 2)
+        self.assertEqual(rollback["controls"][1]["result"]["reason"], "RETRY_FORBIDDEN")
+        self.assertEqual(rollback["refund_attempts"], 0)
+        changed = deepcopy(data)
+        changed["orders"][-1]["order"]["minor"] += 1
+        with self.assertRaisesRegex(ValueError, "ORDER_EVIDENCE"):
+            host.orders.Orders(changed)
 
     def test_desk_printed_relative_paths_reopen_the_saved_question_without_another_refund(self):
         board = self.desk_board()

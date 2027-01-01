@@ -1,5 +1,7 @@
 # RunProof 接手与证据索引
 
+[240 笔订单操作](../project/REFUND_DESK.md#按订单查退款) · [同金额错件和一分钱退款](../project/STAGE_CLOSEOUT.md#两笔同额退款) · [RPF-683 逐笔验收](https://github.com/MyKr-YSteinsK/runproof/issues/572)。订单交接使用 `runproof-order-handoff/v1`，复核仍用 `desk-check`，与三笔、六笔对照分开。
+
 [重开整组工单](../project/REFUND_DESK.md#保存与恢复整组工单) · [RPF-682 重启与续查验收](https://github.com/MyKr-YSteinsK/runproof/issues/571)。本机目录保留开场交接和历次记录，重开指纹只绑定开场交接。转交单笔时仍需导出完整交接。
 
 [退款工单与交班](../project/REFUND_DESK.md#退款工单与交班) · [三笔结果与处置](../project/STAGE_CLOSEOUT.md#同样超时哪一笔能下结论) · [RPF-681 检出与验收](https://github.com/MyKr-YSteinsK/runproof/issues/570)。摘要只能辅助交班。接手人用完整交接与另取的交接指纹运行 `desk-check`。

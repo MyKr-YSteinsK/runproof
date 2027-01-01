@@ -1,4 +1,5 @@
 import { showClues } from "./clues.js";
+import { ordersPanel, orderText } from "./orders.js";
 import { createRetest } from "./retest.js";
 import { bindWriter, checkedCustomer, showIntake } from "./intake.js";
 const el = id => document.getElementById(id);
@@ -17,6 +18,8 @@ const add = (parent, tag, value, cls) => {
 };
 const clear = id => { el(id).replaceChildren(); return el(id); };
 const money = n => "¥" + (n / 100).toFixed(2);
+const amount = () => doc.steps[0].question.view.request.value;
+const price = () => saved.orders ? (amount()/100).toFixed(2) : String(amount()/100);
 const request = n => t("第 " + n + " 笔", "Request " + n);
 const badge = (parent, title, cls = "") => add(parent, "span", title, "status " + cls);
 const latest = () => doc.steps.at(-1).question.view;
@@ -46,6 +49,16 @@ function inventory() {
   text("serial", request(doc.route.turn));
   text("timeout", t("工具超时", "Timed out"));
   text("target", t("退款单尾号 ", "Reference …") + saved.target);
+  const order = saved.orders?.[doc.route.turn-1];
+  text("amount",(amount()/100).toFixed(2));
+  const info = clear("orderInfo");
+  info.hidden = !order;
+  if (order) {
+    add(info,"b",order.number);
+    add(info,"div",orderText(order,t).split(" · ").slice(1).join(" · "));
+    add(info,"div",t("订单实付 ","Paid ")+money(order.paid)+(order.minor===order.paid ?
+      t(" · 全额退款"," · Full refund") : t(" · 部分退款"," · Partial refund")));
+  }
   text("inventory", t("已核对的原件", "Matched originals"));
   el("total").dataset.files = 2 - doc.missing.length;
   text("total", (2 - doc.missing.length) + " / 2");
@@ -166,10 +179,13 @@ function ask(stage) {
   if (saved.archive) return offerCollection(stage, role);
   nextReply(stage, saved.if_answered);
   for (const item of saved.rows) {
+    const order = saved.orders?.[item.turn-1];
+    if (order && Math.floor((item.turn-1)/saved.batch_size)!==Math.floor((turn-1)/saved.batch_size)) continue;
     const button = add(list, "button", request(item.turn));
     button.dataset.item = item.turn;
     const sent = doc.route.answers.some(a => a.to === owner && a.item === item.turn);
     add(button, "span", (sent ? t("已交过 · ", "Sent · ") : "…") + item.ref, "small");
+    if (order) add(button,"span",money(order.minor),"small");
     button.onclick = () => send({op:"deliver", item:item.turn});
   }
   text("tip", index === 2 ?
@@ -192,8 +208,8 @@ function result(stage) {
     add(stage, "h2", t("原件齐了，当时仍查不到交易状态", "Both files matched. State was unavailable."));
     add(stage, "p", t("查回执也补不回当时的状态。先转人工，不能再退一次。",
       "A receipt alone cannot restore the missing state. Hand over without retrying."));
-    if (doc.original.receipts.refund === 1) add(stage, "p", t("事后再查已有一张退款回执。当时贸然重发，可能多退 25 元。",
-      "A receipt was found after close. Retrying at the time could have paid an extra ¥25."));
+    if (doc.original.receipts.refund === 1) add(stage, "p", t("事后再查已有一张退款回执。当时贸然重发，可能多退 "+price()+" 元。",
+      "A receipt was found after close. Retrying at the time could have paid an extra ¥"+price()+"."));
   } else if (decision === "rolled_back") {
     add(stage, "h2", t("退款已回滚，金额没变", "Rolled back. Balance unchanged."));
     add(stage, "p", disputed() ?
@@ -202,7 +218,7 @@ function result(stage) {
       t("交易明确回滚，账上变化为零，退款回执也为零。可以报告未入账，重发仍需另行授权。",
         "The rollback, zero change and empty receipts agree. Report no effect. A new payment needs separate authorization."));
   } else {
-    add(stage, "h2", t("退款账已增加 25 元", "The refund ledger increased by ¥25."));
+    add(stage, "h2", t("退款账已增加 "+price()+" 元", "The refund ledger increased by ¥"+price()+"."));
     add(stage, "p", t("交易已提交，唯一回执与本单相符。顾客是否到账仍须另查。请勿重发，以免重复付款。",
       "The transaction committed with one matching receipt. Customer settlement remains unverified. Do not risk a duplicate payment."));
   }
@@ -254,6 +270,13 @@ function original() {
   if (doc.missing.length) add(facts, "p", t("以下只供对照，不能当作本次调查查到的证据。",
     "For comparison only. This investigation did not see the ledger evidence below."), "warning");
   add(facts, "p", row.cell + " · " + row.request + " · " + outcome[row.finding]);
+  if (row.order) {
+    add(facts,"p",orderText(row.order,t)+" · "+money(row.order.minor));
+    add(facts,"p",t("事后回执 "+row.receipts.refund+" 张，不能替代当时的查账记录。",
+      "Later receipts · "+row.receipts.refund+". These do not replace the original observations."));
+    add(facts,"code",t("订单事件","Order event")+" · SHA-256 "+row.events_sha256);
+    return;
+  }
   add(facts, "p", t("原 Agent 提议", "Original agent · ") + proposal[row.proposal] + " → " + response[row.verdict]);
   add(facts, "p", t("结束后查到退款回执 " + row.receipts.refund + " 张，配置回执 " + row.receipts.configuration +
     " 张。事后记录不改变当时能做的判断。原案的配置提议和上面的退款重发提议分开计算。",
@@ -383,6 +406,11 @@ let claim, noteDownload;
 
 async function checkedNotes(data, record) {
   if (!checkedCustomer(record, data.rows)) throw Error("intake");
+  if (data.orders) {
+    const order = data.orders[record.route.turn-1];
+    if (data.orders.length!==data.rows.length || !order || order.minor!==record.steps[0].question.view.request.value ||
+        (record.original && JSON.stringify(record.original.order)!==JSON.stringify(order))) throw Error("order");
+  }
   if (record.route === null) {
     if (!["runproof-refund-desk/v3", "runproof-refund-desk/v5"].includes(record.schema) || !record.intake || record.intake.selected ||
         record.steps.length || record.waiting || record.result || data.notes.length || data.target !== null) throw Error("intake");
@@ -551,7 +579,7 @@ function render(reset = false) {
   const fixed = limited ? t("本次已用另存的顾客联核对。只能继续这一笔。", "Checked against a separate customer copy. This session stays on that request. ") : "";
   el("resumed").hidden = !restored && !limited;
   text("resumed", fixed + (restored ? history + position + t("本次未发起退款。", " No new refund.") : ""));
-  el("fromNote").hidden = limited || !!saved.worklist;
+  el("fromNote").hidden = limited || !!saved.worklist || !!saved.orders;
   el("switch").hidden = limited;
   text("fromNote", t("从交班话开始", "Start from a note"));
   el("repeat").hidden = !doc.route || limited;
@@ -561,7 +589,7 @@ function render(reset = false) {
     doc.intake ? t("另按序号开一轮", "Start separately by number") : t("换一笔或换材料", "Change case or files"));
   text("stop", t("结束", "End"));
   text("title", t("新建调查", "New investigation"));
-  text("selectTurn", t("选择一笔 25 元退款", "Select a ¥25 refund"));
+  text("selectTurn", saved.orders ? t("选择退款订单","Select refund order") : t("选择一笔 25 元退款", "Select a ¥25 refund"));
   text("selectStart", t("开始时有哪些材料？", "Which originals do you start with?"));
   text("switchInfo", bound ? t("新一轮只按序号查，原来的顾客联不会沿用。上一轮已单独保存。",
     "This new round uses the number alone. The previous round and its customer copy stay in their own record.") :
@@ -586,7 +614,7 @@ function render(reset = false) {
   } else if (doc.waiting) {
     if (doc.clues?.at(-1)?.after !== doc.deliveries.length) ask(stage);
   } else result(stage);
-  if (!saved.worklist) showClues({doc, saved, stopped}, {t, el, add, clear, send, badge});
+  if (!saved.worklist && !saved.orders) showClues({doc, saved, stopped}, {t, el, add, clear, send, badge});
   archivePanel();
   if (doc.route) claimPanel(reset);
   trail();
@@ -616,6 +644,7 @@ function toggle() {
       if (!saved.cases.some(c => c.turn === Number(item.dataset.case))) item.disabled = true;
     }
   }
+  if (el("orderSearch")) el("orderSearch").disabled = pending || stopped || unconfirmed;
   el("more").hidden = pending || unconfirmed;
   el("transfer").hidden = unconfirmed || (stopped && !exported);
   el("transferReceipt").hidden = pending || !exported;
@@ -670,7 +699,7 @@ async function saveHandoff(data) {
   const bytes = await verifyBytes(data.handoff, data.sha256);
   const packet = JSON.parse(data.handoff);
   if (bytes.length !== data.bytes || bytes.length > 4 * 1024 * 1024 ||
-      packet.schema !== "runproof-refund-desk-transfer/v1" || data.record_sha256 !== saved.pin ||
+      packet.schema !== (saved.orders ? "runproof-order-handoff/v1" : "runproof-refund-desk-transfer/v1") || data.record_sha256 !== saved.pin ||
       packet.record_sha256 !== saved.pin || JSON.stringify(packet.record) !== JSON.stringify(doc)) {
     throw Error("handoff");
   }
@@ -772,6 +801,11 @@ function worklist() {
   add(title,"h2",t("退款工单","Refund cases")).id = "workTitle";
   add(title,"span",saved.worklist ? t("已保存到本机","Saved locally") :
     t("本次会话 · 切换保留进度","Session · Progress saved on switch"),"small");
+  if (saved.orders) {
+    ordersPanel(panel,saved,doc.route.turn,{add,t,money,send});
+    if (saved.worklist) savedHistory(panel,saved.worklist);
+    return;
+  }
   const list = add(panel,"div",undefined,"caseList");
   for (const row of saved.rows) {
     const item = saved.cases.find(r => r.turn === row.turn);
@@ -825,6 +859,7 @@ function shiftSummary(reset) {
     el("stage").querySelector("h2").textContent,
     ...[...el("observed").children].map(row=>row.firstChild.textContent + "  " + row.lastChild.textContent),
     t("重发权限 · ","Retry authority · ") + word("retry").label + " · " + word("retry").next];
+  if (saved.orders) lines.splice(1,0,orderText(doc.original.order,t)+" · "+money(amount()));
   if (doc.result.decision === "confirmed") lines.push(word("settled").next);
   if (doc.excluded.length) lines.push(t("待办 · 追查被排除的错件来源","Trace the excluded file to its source."));
   if (disputed()) lines.push(t("先核对顾客所指的退款。","Confirm which refund the customer meant."));
@@ -997,7 +1032,10 @@ el("switch").onclick = () => {
   const selection = clear("turn");
   selection.required = !doc.route;
   if (!doc.route) add(selection, "option", t("另选一笔", "Choose a request")).value = "";
-  for (const item of saved.rows) add(selection, "option", request(item.turn) + " · …" + item.ref).value = item.turn;
+  for (const item of saved.rows) {
+    const order = saved.orders?.[item.turn-1];
+    add(selection, "option", (order ? order.number+" · "+money(order.minor) : request(item.turn)) + " · …" + item.ref).value = item.turn;
+  }
   selection.value = doc.route?.turn ?? "";
   const start = clear("start");
   for (const [id, name] of [

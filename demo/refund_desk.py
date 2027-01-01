@@ -11,7 +11,7 @@ from community.openjiuwen import refund_ledger as ledger, review_refunds as io
 from demo import prepare_openjiuwen as setup, refund_case, refund_relay_files as files
 from demo import refund_desk_handoff as handoff, refund_desk_recovery as recovery, refund_desk_server as server
 from demo import refund_desk_archive as archive, refund_desk_note as notes, verify_refunds
-from demo import refund_desk_retest as retest, refund_worklist
+from demo import refund_desk_retest as retest, refund_orders as orders, refund_worklist
 from demo.refund_desk_handoff import open_case
 from integrations.openjiuwen import refund_ledger as native
 from integrations.openjiuwen.inquiry import desk_branches, refund_consult as consult, refund_desk as desk
@@ -30,7 +30,8 @@ def arguments(modes):
     serve = modes.add_parser("desk", allow_abbrev=False, help="investigate as each original arrives on localhost")
     prep = modes.add_parser("desk-prepare", allow_abbrev=False,
                             help="save a checked handoff at the first question without starting a server")
-    prep.set_defaults(handoff=None, resume=None, archive=None, sample_archive=False, worklist=None, save_worklist=None)
+    prep.set_defaults(handoff=None, resume=None, archive=None, sample_archive=False, worklist=None, save_worklist=None,
+                      orders=False)
     for cmd in (prep, serve):
         refund_case.display_options(cmd)
         cmd.add_argument("--intake", action="store_true",
@@ -44,6 +45,7 @@ def arguments(modes):
                             help="investigate an existing three- or six-cell comparison without new refunds")
         source.add_argument("--case", action=io.Once, nargs=2, metavar=("CASE", "SHA256"))
         if cmd is serve:
+            source.add_argument("--orders", action="store_true", help="open a new book of 240 local merchant orders")
             source.add_argument("--worklist", action=io.Once, nargs=2, metavar=("DIR", "OPENING_SHA256"),
                                 help="verify and reopen the saved refund queue")
             cmd.add_argument("--save-worklist", action=io.Once, type=Path, metavar="DIR",
@@ -122,6 +124,7 @@ class Board:
         self.replayed_steps = self.replayed_calls = 0
         self.cases = {}  # Only this desk's own latest ordinary record for each refund.
         self.worklist = None
+        self.orders = isinstance(case, orders.Orders)
         self.resumed_pin = None
         self.pair, self.checkpoints = pair, checkpoints or recovery.Checkpoints(args)
 
@@ -169,6 +172,9 @@ class Board:
     def snapshot(self):
         route = self.doc["route"]
         cue = {"request_checked": True} if self.for_request else {}
+        if self.orders:
+            cue["orders"] = [row["order"] for row in self.case.rows]
+            cue["batch_size"] = orders.BATCH
         if self.worklist:
             cue["worklist"] = self.worklist.view(route["turn"])
         if self.ordinary():
@@ -177,7 +183,7 @@ class Board:
                             for turn, (_, pin, result, excluded) in sorted(self.cases.items())]
         active = desk.clues.pending(self.doc)
         if self.doc["waiting"] and not self.archive and not self.doc.get("clues"):
-            if not self.worklist:
+            if not self.worklist and not self.orders:
                 cue["question_options"] = desk.clues.options(self.case, self.doc)
             if route:
                 cue["if_answered"] = desk_branches.at_desk(self.doc)
@@ -289,9 +295,9 @@ class Board:
         accept(op in ("begin", "resume", "deliver", "stop", "handoff", "collect", "clues", "answer", "reuse",
                       "one", "range", "intake", "register", "retest"))
         accept(data.get("expect") == self.action_pin(), "STALE_RECORD")
-        if self.worklist:
+        if self.worklist or self.orders:
             accept(op in ("begin", "resume", "deliver", "stop", "handoff", "retest"), "WORKLIST_MODE")
-            accept(op not in ("begin", "deliver") or len(self.worklist.records) < refund_worklist.MAX_RECORDS,
+            accept(not self.worklist or op not in ("begin", "deliver") or len(self.worklist.records) < self.worklist.limit,
                    "WORKLIST_FULL")
         if op == "retest":
             self.check()
@@ -408,6 +414,8 @@ class Board:
         item = data["item"]
         accept(item in consult.NO_FILE or
                (self.archive is None and type(item) is int and 1 <= item <= len(self.case.rows)))
+        if self.orders and type(item) is int:
+            accept((item - 1) // orders.BATCH == (self.doc["route"]["turn"] - 1) // orders.BATCH, "ORDER_BATCH")
         self.check()
         return self.publish(desk.deliver(self.case, self.doc, item, self.agent, progress=progress))
 
@@ -644,7 +652,7 @@ def execute(args, progress, checkpoints):
             progress["stage"] = "desk_assets"
             raise ValueError("DESK_ASSETS_UNAVAILABLE") from None
     setup.local(setup.ROOT, ".local").mkdir(exist_ok=True)
-    inputs = [] if args.new or args.handoff or args.worklist else [(args.case or args.source)[0]]
+    inputs = [] if args.new or args.handoff or args.worklist or args.orders else [(args.case or args.source)[0]]
     if deposit:
         deposit.require_separate(inputs, args.handoff or resume)
         inputs.append(deposit.root)
@@ -662,6 +670,10 @@ def execute(args, progress, checkpoints):
         received, ready = handoff.receive(args.handoff, progress, publish=True, for_request=args.for_request)
         pair = (ready / "case", received["case_sha256"])
         resume = (ready / "record.json", digest(received))
+    elif args.orders:
+        need(not (intake or deposit or args.sample_archive), "ORDER_MODE")
+        folder.mkdir()
+        pair = orders.create(folder / "case")
     elif args.case:
         pair = (files.directory(args.case[0]), args.case[1])
     else:
@@ -688,15 +700,20 @@ def execute(args, progress, checkpoints):
                             recovery.desk_command(checkpoints.latest["verify"], args.en))
     else:
         case, turn, guard = open_case(pair, progress)
+        need(not isinstance(case, orders.Orders) or not intake, "ORDER_MODE")
         value = args.customer if args.customer is not None else args.for_request
         customer = desk.intake.customer_copy(case, value) if value is not None else None
         checkpoints.case(pair, guard)
-    if sdk and (args.case or args.handoff):
+    if isinstance(case, orders.Orders):
+        need(not (preparing or deposit or args.sample_archive or intake), "ORDER_MODE")
+        if worklist:
+            worklist.limit = orders.COUNT * 4
+    if sdk and (args.case or args.handoff or args.orders):
         progress["stage"] = "environment"
         checkpoints.stage("正在核对本机 openJiuwen 版本与依赖。", "Checking the local openJiuwen version and dependencies.")
         refund_case.source.check_sdk(sdk)
     progress["stage"] = "destination"
-    if not preparing:
+    if not preparing and not args.orders:
         folder.mkdir()
     files.directory(folder)
     progress["records"] = str(folder)

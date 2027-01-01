@@ -1,5 +1,20 @@
 # 你交哪份原件，Agent 接着查什么
 
+## 按订单查退款
+
+在项目根目录首次运行以下命令，系统会在本机保存一份包含 240 笔合成订单的账本和独立工单簿。已有工单簿请使用之前复制的重开命令。
+
+```sh
+python -E -S -B -X utf8 -m demo.refund_walk desk --orders --save-worklist .local/orders
+```
+
+1. 按订单号、退款尾号、日期、金额或原因搜索。可叠加渠道、优先级、调查进度，按时间、金额或优先级排序。日期为北京时间。列表合计的是筛选结果的**申请退款金额**，包含尚未查明的订单。
+2. 输入 `128.80`，两笔合计 257.60 元。第一笔微信支付，第二笔支付宝。点选后按尾号提交本批次的事件文件。若给第一笔交第二笔的文件，Agent 暂不查账。补齐后仍要追查错件来源。
+3. 输入 `128.81`，第三笔的交易状态在决定时不可读，必须转人工。事后回执不能授权重新付款。输入 `0.01`，最后一笔只退一分钱，订单实付 250.01 元。用「定位本单」清空筛选、回到当前工单。
+4. 结束前展开「本单处理记录」复制重开命令。订单簿按 20 批各 12 笔登记原件，只能交当前批次的文件。每次服务最多 100 轮，可重开续查。订单簿最多保存 960 份进度，另有约 16 MiB 的快照上限。导出完整交接包含全部订单原案和当前一笔调查，须妥善保管。
+
+金额以分保存。每张订单有独立的退款请求和事件记录。紧急优先处理 5,000 元及以上退款和 1,500 元及以上重复扣款，其余 500 元及以上或押金退回列为优先。优先级只影响排队。Agent 只接收匿名问题和允许读取的证据。核对结果基于本地生成的交易和回执记录，不能证明顾客已经到账。原三笔、六笔对照仍可按下节使用。
+
 ## 退款工单与交班
 
 用带 SQLite 的 CPython 3.11 或 3.12 从可信源码根目录运行 `python -E -S -B -X utf8 -m demo.refund_walk desk --new`。初次启动建立三笔合成退款，金额均为 25 元。程序真实保存调查进度并读取本机记录。不连接支付系统。已有调查请沿用原案或完整交接。
@@ -333,6 +348,8 @@ python -E -S -B -X utf8 -m ci.refund_desk_study --case CASE CASE_PIN
 应读到 `DESK_PATHS_CHECKED`。三格共 267 种结尾，六格共 2,550 种。检查会核对每一次追问、读账、处置、人工待办和错误重试的拦截。详见[同一笔换交件](STAGE_CLOSEOUT.md#同一笔换交件)。这些路径重复使用同一批合成案，不能据此估计事故概率。
 
 ## English
+
+For 240 synthetic merchant refunds, run `python -E -S -B -X utf8 -m demo.refund_walk desk --orders --save-worklist .local/orders --en` once. Search by order, request suffix, date, decimal amount or reason. Filter by payment channel, priority and status. Times use China Standard Time. Totals show requested amounts across all matching orders. Match the reference within the current group of twelve. Try the two requests for 128.80 and the one for 128.81. A one-fen freight adjustment is on order SO2612030240. Priority only affects the queue. A full handoff includes the entire order book and one investigation. Protect it accordingly. Order worklists hold up to 960 positions within the snapshot size limit of about 16 MiB.
 
 **Keep the queue after shutdown.** Append `--save-worklist .local/refunds` once to a regular desk command with a new directory. Expand **Case history** and choose **Copy reopen command**. Run it from the repository root after closing. It checks the opening handoff and replays all saved records offline. The last selected case opens with its latest progress. A switch adds no investigation step. Use one desk per directory. At 256 records, export a case handoff to continue in a new directory. Intake, applicant questions and archive collection stay in their original single-case workflows.
 

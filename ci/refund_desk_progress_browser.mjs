@@ -1,5 +1,40 @@
 import assert from "node:assert/strict";
 
+export async function checkOrders({ page, evaluate, click, until, label, text, move }) {
+  const hit = async selector => click(selector,await label(selector));
+  const search = value => evaluate("(()=>{const n=document.getElementById('orderSearch');n.value="+
+    JSON.stringify(value)+";n.dispatchEvent(new Event('input'));return document.querySelectorAll('[data-case]').length})()");
+  assert.match(await text("orderCount"),/^240 \/ 240/);
+  assert.equal(await search("128.80"),2);
+  assert.match(await text("orderCount"),/¥257\.60/);
+  assert.equal(await search("128.81"),1);
+  await move('[data-case="3"]');
+  await move('[data-item="3"]');
+  assert.match(await text("stage"),/多退 128\.81 元/);
+  await hit("#orderLocate");
+  await move('[data-case="1"]');
+  await move('[data-item="2"]');
+  assert.match(await text("engine"),/查账 0 次/);
+  await move('[data-item="1"]');
+  assert.match(await text("stage"),/增加 128\.80 元/);
+  assert.match(await text("shiftText"),/SO2612310001.*微信支付.*128\.80/);
+  assert.equal(await search("SO2612030240"),1);
+  await move('[data-case="240"]');
+  assert.equal(await text("amount"),"0.01");
+  assert.equal(await evaluate("document.querySelectorAll('[data-item]').length"),12);
+  await move('[data-item="240"]');
+  assert.match(await text("stage"),/增加 0\.01 元/);
+  await hit("#bundle");
+  await until("order handoff",async ()=>(await text("transferReceipt")).includes("desk-check"));
+  await hit("#lang");
+  await page("Emulation.setDeviceMetricsOverride",{width:320,height:850,deviceScaleFactor:1,mobile:false});
+  assert.match(await text("stage"),/increased by ¥0\.01/);
+  assert.ok(await evaluate("document.documentElement.scrollWidth<=321"));
+  const pin=await text("pin");
+  await hit("#stop");
+  return pin;
+}
+
 export async function checkWorklist({ page, evaluate, click, until, at, label, text, move }) {
   const hit = async id => click("#"+id,await label("#"+id));
   const shows = async (id, value) => until(id, async () => (await text(id))?.includes(value));

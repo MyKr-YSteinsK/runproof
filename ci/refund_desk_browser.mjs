@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { refundCaseFixture } from "./refund_case_browser.mjs";
-import { checkWorklist } from "./refund_desk_progress_browser.mjs";
+import { checkOrders, checkWorklist } from "./refund_desk_progress_browser.mjs";
 import { checkDeskSupport } from "./first_use_browser.mjs";
 import { checkCustomer } from "./refund_desk_customer_browser.mjs";
 import { checkRange } from "./refund_desk_range_browser.mjs";
@@ -29,7 +29,9 @@ export async function checkRefundDesk(t, context) {
   const original = [entry.folder, entry.case_sha256];
   const fixture = ["-m", "ci.test_refund_case", "--walk", ...original];
   const first = context.prepare && runRelay(0, ...fixture, "desk-prepare", "--out", join(scratch, "准备首问"));
-  const args = ["-E", "-S", "-B", "-X", "utf8", ...fixture, "desk", "--out", join(scratch, "交件记录")];
+  const deskModule = context.orders ? ["-m", "demo.refund_walk"] : fixture;
+  const args = ["-E", "-S", "-B", "-X", "utf8", ...deskModule, "desk", "--out", join(scratch, "交件记录")];
+  if (context.orders) args.push("--orders", "--save-worklist", join(scratch, "订单"), "--json");
   if (first) args.push("--handoff", first.file, first.sha256);
   if (context.worklist) args.push("--save-worklist", join(scratch, "退款工单"));
   if (filed) args.push("--sample-archive");
@@ -52,7 +54,7 @@ export async function checkRefundDesk(t, context) {
   assert.ok(replies.length, errors);
   const ready = JSON.parse(replies[0]);
   assert.equal(ready.status, "DESK_READY");
-  assert.equal(ready.case_sha256, entry.case_sha256);
+  if (!context.orders) assert.equal(ready.case_sha256, entry.case_sha256);
   assert.equal(ready.attempts, 0);
   const { origin, hostname } = new URL(ready.url);
   assert.equal(hostname, "127.0.0.1");
@@ -77,6 +79,17 @@ export async function checkRefundDesk(t, context) {
   };
   await visit(ready.url);
   assert.equal(await at(null), ready.record_sha256);
+  if (context.orders) {
+    const pin = await checkOrders({ page, evaluate, click, until, at, label, text, move });
+    assert.equal(await exit, 0, errors);
+    const end = JSON.parse(replies[1]);
+    assert.equal(end.record_sha256, pin);
+    assert.equal(end.refund_retries, 0);
+    assert.equal(end.provider_requests, 0);
+    assert.ok(!events.some(e => e.method === "ExternalRequest" || e.method === "Runtime.exceptionThrown"));
+    console.log("RPF-683 order search, equal amount mismatch, one fen, verified handoff");
+    return;
+  }
   assert.match(await text("stage"), /第 3 笔/);
   if (context.worklist) {
     const pin = await checkWorklist({ page, evaluate, click, until, at, label, text, move });

@@ -115,6 +115,46 @@ aside,article,.record,dialog{background:var(--surface);border:1px solid var(--li
 #total[data-files="2"],#askCount[data-attempt="2"]{--second:var(--accent)}
 .amount{font-size:2.4rem;font-weight:620;letter-spacing:-.04em;margin:.3rem 0}
 .amount span{font-size:1.38rem;padding-right:.22rem}
+.amount b{font-weight:inherit}
+#orderInfo{margin-top:.6rem;line-height:1.65;font-size:.84rem;overflow-wrap:anywhere}
+#orderInfo b{font:600 .87rem var(--mono);color:var(--ink)}
+.orderFilters{display:flex;gap:.55rem;flex-wrap:wrap;margin:.65rem 0}
+.orderFilters input,.orderFilters select,.orderFilters button,.orderPages button{font:inherit;font-size:.84rem;min-width:0;min-height:2.2rem;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:.5rem;padding:.45rem .7rem}
+.orderFilters input{flex:1 1 16rem}
+.orderFilters input::placeholder{color:var(--muted)}
+.orderFilters button{color:var(--accent)}
+.orderTable{background:var(--surface);border:1px solid var(--line);border-radius:.7rem;overflow:hidden;box-shadow:var(--shadow)}
+.orderTable p{padding:.5rem 1rem}
+.orderTable button,.orderHeader{display:grid;grid-template-columns:1fr 1.8fr 1.45fr 1fr .9fr .55fr .85fr;align-items:center;gap:.55rem;width:100%;font-size:.83rem;border:none;border-radius:0;text-align:left;padding:.64rem .9rem;color:var(--text)}
+.orderHeader{background:var(--canvas);color:var(--muted);font-size:.77rem;padding-block:.4rem}
+.orderHeader span:nth-last-child(-n+3){text-align:right}
+.orderTable button+button{border-top:1px solid var(--line)}
+.orderTable button[aria-current=true]{color:var(--ink);background:var(--tint);box-shadow:inset 3px 0 var(--accent);opacity:1}
+.orderTable small,.orderTable code{font: .79rem var(--mono);color:var(--muted);overflow-wrap:anywhere}
+.orderTable b{text-align:right;font-variant-numeric:tabular-nums;color:var(--ink)}
+.orderTable [data-rank],.orderTable [data-state]{justify-self:end}
+.orderTable [data-rank=urgent]{color:var(--danger)}
+.orderTable [data-rank=high],.orderTable [data-state=waiting],.orderTable [data-state=hold],.orderTable [data-state=excluded]{color:var(--warn)}
+.orderTable [data-state=confirmed],.orderTable [data-state=rolled_back]{color:var(--good)}
+.orderPages{font-size:.83rem;color:var(--muted);margin-top:.55rem}
+.orderPages>div{display:flex;align-items:center;gap:.7rem}
+@media(max-width:65rem){
+ .orderHeader{display:none}
+ .orderTable button{grid-template-columns:1.4fr 1fr 1fr;gap:.25rem .65rem}
+ .orderTable small{display:none}
+ .orderTable code{grid-column:span 2}
+ .orderTable b{grid-column:3;grid-row:1}
+ .orderTable [data-rank]{display:none}
+ .orderTable span:nth-child(4){text-align:right}
+}
+@media(max-width:36rem){
+ .orderFilters input{flex-basis:100%}
+ .orderFilters select{flex:1 1 40%}
+ .orderTable button{padding:.52rem .65rem;font-size:.78rem}
+ .orderTable code{font-size:.73rem}
+ .orderTable button span:nth-child(3){grid-column:span 2}
+ .orderTable button span:nth-child(4){display:none}
+}
 .status{font-size:.82rem;font-weight:650;padding:.2rem .55rem;border-radius:.33rem;background:var(--mint);color:var(--good);display:inline-block}
 .warn{background:var(--sand);color:var(--warn)}
 .bad{background:var(--rose);color:var(--danger)}
