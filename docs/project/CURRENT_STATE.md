@@ -1,5 +1,7 @@
 # RunProof 当前状态
 
+**2027-01-01 · [RPF-682](https://github.com/MyKr-YSteinsK/runproof/issues/571) [整组工单可跨次续查](REFUND_DESK.md#保存与恢复整组工单)** 普通调查首次加 `--save-worklist .local/refunds`，以后使用页面或终端给出的重开命令。openJiuwen 本机连续两次重启均找回六笔原进度。第 2 笔补齐后核实回滚，仍需人工追查错件。下一步优先区分不同订单的金额、渠道与待办原因。
+
 **2027-01-01 · [RPF-681 rev-2](https://github.com/MyKr-YSteinsK/runproof/issues/570#issuecomment-8280590003) [退款工单与交班](REFUND_DESK.md#退款工单与交班)** 普通调查台按退款单保留进度。切换后从已核对的位置续查，结论下可复制交班摘要。实际操作用本机合成原案，独立核验仍使用交接原件。
 
 **2027-01-01 · [RPF-680](https://github.com/MyKr-YSteinsK/runproof/issues/569) 能查出只修第一处还会漏掉的错误。** 空回执时两版程序都想重发，改成先查交易再交还给它们。一版能报告回滚，另一版又想再退一次。两次提议都被拦下。[第一次试](REFUND_INTERVENTION.md) · [核对工作流的实际作答](STAGE_CLOSEOUT.md#改对一步后谁来查)

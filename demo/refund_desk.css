@@ -91,6 +91,13 @@ p{color:var(--muted);margin-top:.48rem}
 .caseList span{grid-column:1/-1;font-size:.83rem;color:var(--muted)}
 .caseList [data-state=review]{color:var(--warn)}
 .caseList [data-state=ready]{color:var(--good)}
+.caseHistory{margin-top:.65rem;font-size:.86rem;color:var(--muted)}
+.caseHistory summary{cursor:pointer;color:var(--accent);font-weight:600}
+.caseHistory ol{margin:.65rem 0;padding:0;max-height:13rem;overflow:auto}
+.caseHistory li{display:flex;align-items:center;flex-wrap:wrap;gap:.35rem 1rem;padding:.55rem 0;border-bottom:1px solid var(--line)}
+.caseHistory b{color:var(--ink)}
+.caseHistory code{margin-left:auto;font: .8rem var(--mono)}
+.caseHistory pre{white-space:pre-wrap;overflow-wrap:anywhere}
 #shiftSummary{border-top:1px solid var(--line);margin-top:1rem;padding:.8rem 0}
 #shiftBody p{overflow-wrap:anywhere;white-space:pre-line;font-size:.9rem;line-height:1.65}
 #busy span:last-child{display:block}

@@ -1,5 +1,7 @@
 # RunProof 接手与证据索引
 
+[重开整组工单](../project/REFUND_DESK.md#保存与恢复整组工单) · [RPF-682 重启与续查验收](https://github.com/MyKr-YSteinsK/runproof/issues/571)。本机目录保留开场交接和历次记录，重开指纹只绑定开场交接。转交单笔时仍需导出完整交接。
+
 [退款工单与交班](../project/REFUND_DESK.md#退款工单与交班) · [三笔结果与处置](../project/STAGE_CLOSEOUT.md#同样超时哪一笔能下结论) · [RPF-681 检出与验收](https://github.com/MyKr-YSteinsK/runproof/issues/570)。摘要只能辅助交班。接手人用完整交接与另取的交接指纹运行 `desk-check`。
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)

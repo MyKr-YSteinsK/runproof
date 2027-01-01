@@ -223,6 +223,73 @@ class DeskChecks:
         self.assertEqual(ready["record_sha256"], board.pin)
         self.assertEqual(final["record_sha256"], board.pin)
         self.assertIn(" --case '.local/", final["commands"]["resume"])
+        with self.subTest("reopen all cases after a service restart"):
+            self.check_saved_worklist(board, argv)
+
+    def check_saved_worklist(self, original, argv):
+        folder = original.folder.parent / "shift one"
+        self.enterContext(patch.object(host.refund_case.source.six, "REHEARSAL_ROOT", original.pair[0].parent))
+        self.enterContext(chdir(original.folder.parent.parent))
+        self.enterContext(patch.object(host.refund_case, "run", side_effect=AssertionError("no new refund")))
+
+        def start(args, act):
+            messages = []
+            with patch.object(host.server, "LocalDesk") as factory, \
+                    patch.object(host, "emit", side_effect=lambda data, _: messages.append(data)):
+                def listen():
+                    act(factory.call_args.args[0])
+                    return "CLOSED"
+
+                factory.return_value.__enter__.return_value.listen.side_effect = listen
+                self.assertEqual(walk.cli.main([*args, "--json"]), 0, messages)
+            ready, end = messages
+            self.assertEqual((ready["attempts"], end["refund_retries"], end["provider_requests"]), (0, 0, 0))
+            self.assertEqual(ready["worklist"], end["worklist"])
+            return shlex.split(end["worklist"])[8:]
+
+        saved = {}
+
+        def first(board):
+            saved["turn"] = board.doc["route"]["turn"]
+            saved["wrong"] = board.command(dict(op="deliver", item=1, expect=board.pin))["pin"]
+            saved["second"] = board.command(dict(op="begin", start="ticket", turn=2, expect=board.pin))["pin"]
+            with self.assertRaisesRegex(host.server.Rejected, "WORKLIST_MODE"):
+                board.command(dict(op="intake", expect=board.pin))
+            saved["prior"] = board
+
+        def second(board):
+            self.assertEqual(board.pin, saved["second"])
+            current = board.command(dict(op="resume", turn=saved["turn"], pin=saved["wrong"], expect=board.pin))
+            self.assertEqual(current["pin"], saved["wrong"])
+            self.assertEqual(len(current["worklist"]["history"]), 2)
+            self.assertEqual(current["worklist"]["history"][-1]["excluded"], 1)
+            updated = board.command(dict(op="deliver", item=saved["turn"], expect=board.pin))
+            self.assertEqual(len(updated["worklist"]["history"]), 3)
+            self.assertEqual(desk.verify(board.case, board.doc), board.doc)
+            with self.assertRaisesRegex(ValueError, "WORKLIST_CHANGED"):
+                saved["prior"].check()
+
+        reopen = start([*argv[:4], "--save-worklist", str(folder)], first)
+        self.assertEqual(reopen[:2], ["desk", "--worklist"])
+        self.assertEqual(start(reopen, second), reopen)
+        self.assertEqual(walk.call(self, 3, *reopen[:-1], "0" * 64)["reason"], "TRANSFER_CHANGED")
+        state = folder / "worklist.json"
+        before = state.read_bytes()
+        pending = folder / "worklist.pending"
+        pending.write_bytes(b"interrupted")
+        with self.assertRaisesRegex(ValueError, "WORKLIST_PENDING"):
+            saved["prior"].check()
+        self.assertEqual(pending.read_bytes(), b"interrupted")
+        pending.unlink()
+        self.assertEqual(walk.call(self, 3, *argv[:4], "--save-worklist", folder)["reason"], "OUTPUT_EXISTS")
+        self.assertEqual(state.read_bytes(), before)
+        data = host.strict(state.read_bytes())
+        data["snapshot"]["records"][1]["excluded"] = []
+        state.write_bytes(canonical(data))
+        self.assertEqual(walk.call(self, 3, *reopen)["reason"], "WORKLIST_CHANGED")
+        data["sha256"] = digest(data["snapshot"])
+        state.write_bytes(canonical(data))
+        self.assertEqual(walk.call(self, 3, *reopen)["reason"], "DESK_MISMATCH")
 
     def test_desk_repeat_delivery_and_old_tab_do_not_change_saved_files(self):
         board = self.desk_board()

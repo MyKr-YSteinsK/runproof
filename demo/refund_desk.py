@@ -11,7 +11,7 @@ from community.openjiuwen import refund_ledger as ledger, review_refunds as io
 from demo import prepare_openjiuwen as setup, refund_case, refund_relay_files as files
 from demo import refund_desk_handoff as handoff, refund_desk_recovery as recovery, refund_desk_server as server
 from demo import refund_desk_archive as archive, refund_desk_note as notes, verify_refunds
-from demo import refund_desk_retest as retest
+from demo import refund_desk_retest as retest, refund_worklist
 from demo.refund_desk_handoff import open_case
 from integrations.openjiuwen import refund_ledger as native
 from integrations.openjiuwen.inquiry import desk_branches, refund_consult as consult, refund_desk as desk
@@ -30,7 +30,7 @@ def arguments(modes):
     serve = modes.add_parser("desk", allow_abbrev=False, help="investigate as each original arrives on localhost")
     prep = modes.add_parser("desk-prepare", allow_abbrev=False,
                             help="save a checked handoff at the first question without starting a server")
-    prep.set_defaults(handoff=None, resume=None, archive=None, sample_archive=False)
+    prep.set_defaults(handoff=None, resume=None, archive=None, sample_archive=False, worklist=None, save_worklist=None)
     for cmd in (prep, serve):
         refund_case.display_options(cmd)
         cmd.add_argument("--intake", action="store_true",
@@ -44,6 +44,10 @@ def arguments(modes):
                             help="investigate an existing three- or six-cell comparison without new refunds")
         source.add_argument("--case", action=io.Once, nargs=2, metavar=("CASE", "SHA256"))
         if cmd is serve:
+            source.add_argument("--worklist", action=io.Once, nargs=2, metavar=("DIR", "OPENING_SHA256"),
+                                help="verify and reopen the saved refund queue")
+            cmd.add_argument("--save-worklist", action=io.Once, type=Path, metavar="DIR",
+                             help="keep ordinary refund cases in a new local directory")
             source.add_argument("--handoff", action=io.Once, nargs=2, metavar=("FILE", "SHA256"),
                                 help="reconstruct and continue one verified desk handoff")
         cmd.add_argument("--sdk-python", action=io.Once, type=Path, help="verified local openJiuwen only")
@@ -117,10 +121,11 @@ class Board:
         self.path = self.doc = self.pin = None
         self.replayed_steps = self.replayed_calls = 0
         self.cases = {}  # Only this desk's own latest ordinary record for each refund.
+        self.worklist = None
         self.resumed_pin = None
         self.pair, self.checkpoints = pair, checkpoints or recovery.Checkpoints(args)
 
-    def publish(self, doc, new=False, *, resumed=False):
+    def publish(self, doc, new=False, *, resumed=False, restored=False):
         self.guard()
         if new:
             self.rounds += 1
@@ -143,6 +148,8 @@ class Board:
         self.doc, self.path, self.pin = doc, file, pin
         if self.ordinary():
             turn = doc["route"]["turn"]
+            if self.worklist and not restored:
+                self.worklist.save(self, switch=resumed and bool(self.cases))
             self.cases[turn] = (file, pin, doc["result"], len(doc["excluded"]))
         elif doc["route"] and doc.get("clues") and "intake" not in doc:
             # Never resume the point before an applicant was contacted.
@@ -162,13 +169,16 @@ class Board:
     def snapshot(self):
         route = self.doc["route"]
         cue = {"request_checked": True} if self.for_request else {}
+        if self.worklist:
+            cue["worklist"] = self.worklist.view(route["turn"])
         if self.ordinary():
             cue["cases"] = [{"turn": turn, "pin": pin, "decision": result and result["decision"],
                              "review": bool(result and result["review"]), "excluded": excluded}
                             for turn, (_, pin, result, excluded) in sorted(self.cases.items())]
         active = desk.clues.pending(self.doc)
         if self.doc["waiting"] and not self.archive and not self.doc.get("clues"):
-            cue["question_options"] = desk.clues.options(self.case, self.doc)
+            if not self.worklist:
+                cue["question_options"] = desk.clues.options(self.case, self.doc)
             if route:
                 cue["if_answered"] = desk_branches.at_desk(self.doc)
         if active and active["selection"] is None:
@@ -194,6 +204,8 @@ class Board:
 
     def check(self):
         self.guard()
+        if self.worklist:
+            self.worklist.check()
         need(files.read(self.path, desk.LIMIT) == canonical(self.doc), "RECORD_CHANGED")
         for path, raw in self.collections.items():
             need(files.read(path, desk.LIMIT) == raw, "COLLECTION_CHANGED")
@@ -277,6 +289,10 @@ class Board:
         accept(op in ("begin", "resume", "deliver", "stop", "handoff", "collect", "clues", "answer", "reuse",
                       "one", "range", "intake", "register", "retest"))
         accept(data.get("expect") == self.action_pin(), "STALE_RECORD")
+        if self.worklist:
+            accept(op in ("begin", "resume", "deliver", "stop", "handoff", "retest"), "WORKLIST_MODE")
+            accept(op not in ("begin", "deliver") or len(self.worklist.records) < refund_worklist.MAX_RECORDS,
+                   "WORKLIST_FULL")
         if op == "retest":
             self.check()
             try:
@@ -405,6 +421,9 @@ def emit(data, args):
     if args.json:
         print(canonical(data).decode(), flush=True)
         return
+    if "worklist" in data:
+        print("Reopen all saved cases" if args.en else "下次打开全部工单",
+              recovery.desk_command(data["worklist"], args.en), sep="\n", flush=True)
     if customer := data.get("customer_copy"):
         print("Keep this synthetic request and batch separately, before registration." if args.en else
               "登记前请另存下面的合成申请号和原批次指纹，供接班人核对。")
@@ -449,7 +468,7 @@ def emit(data, args):
             print(verify, resume, sep="\n")
     elif data["status"] == "DESK_ENDED":
         print(data["reason"])
-        print("Recheck / reopen" if args.en else "复算 / 重开")
+        print("Recheck / reopen this case" if args.en else "复算 / 单独重开这一笔")
         for key in ("verify", "resume"):
             print(recovery.desk_command(data["commands"][key], args.en))
     else:
@@ -497,6 +516,7 @@ def serve(board, pages, args, pair, progress):
         emit({"status": "DESK_READY", "url": host.origin + "/#" + host.key, "case": str(pair[0]),
               "case_sha256": pair[1], "attempts": board.attempts, "records": str(board.folder),
               "record_sha256": board.pin, "commands": board.commands(), "engine": desk.engine(board.agent),
+              **({"worklist": board.worklist.command()} if board.worklist else {}),
               **(opening_copy(board.doc) if not board.resumed_pin else {}),
               **({"archive": board.archive.terminal()} if board.archive else {}),
               "provider_requests": 0, "writes_authorized": False}, args)
@@ -613,6 +633,8 @@ def execute(args, progress, checkpoints):
     need(not args.archive or not args.new, "ARCHIVE_NEEDS_CASE")
     deposit = archive.Archive.existing(*args.archive) if args.archive else None
     if sdk:
+        if args.worklist and not sdk.is_absolute():
+            sdk = args.sdk_python = Path.cwd() / sdk
         need(sdk == setup.layout(setup.ROOT)["python"], "USE_PINNED_PROJECT_SDK")
     pages = None
     if not preparing:
@@ -622,11 +644,12 @@ def execute(args, progress, checkpoints):
             progress["stage"] = "desk_assets"
             raise ValueError("DESK_ASSETS_UNAVAILABLE") from None
     setup.local(setup.ROOT, ".local").mkdir(exist_ok=True)
-    inputs = [] if args.new or args.handoff else [(args.case or args.source)[0]]
+    inputs = [] if args.new or args.handoff or args.worklist else [(args.case or args.source)[0]]
     if deposit:
         deposit.require_separate(inputs, args.handoff or resume)
         inputs.append(deposit.root)
     folder = files.destination(args.out or setup.ROOT / ".local" / ("refund-desk-" + uuid4().hex), inputs)
+    worklist = refund_worklist.prepare(args, inputs, folder)
     if preparing:
         # Claim the requested folder before any synthetic refund, even if preparation is interrupted.
         progress["stage"] = "destination"
@@ -649,12 +672,14 @@ def execute(args, progress, checkpoints):
     checkpoints.stage("正在核对原案和进度。", "Checking case and progress.")
     if resume:
         case, guard, replayed, checked_record = recheck(pair, resume, progress, args.handoff)
+        if worklist:
+            refund_worklist.ordinary(replayed)
         if args.for_request is not None:
             desk.intake.check_request(case, replayed, args.for_request)
             checked_record()
         checkpoints.case(pair, checked_record, (Path(resume[0]).absolute(), resume[1]))
         need(not ((deposit or args.sample_archive) and replayed.get("clues")), "CLUE_ARCHIVE")
-        if sdk and not args.json:
+        if sdk and not args.json and not args.worklist:
             # Show only the independently checked history. Read it again after the SDK loads.
             checkpoints.say("交接时的进度，尚未执行新步骤。", "Saved position before any new steps.")
             recovery.show_record(replayed, resume[1], args.en, False)
@@ -707,7 +732,11 @@ def execute(args, progress, checkpoints):
         if preparing:
             guard()
         else:
-            board.publish(opening, new=True, resumed=bool(resume))
+            board.worklist = worklist
+            if args.worklist:
+                progress["stage"] = "worklist"
+                opening = worklist.restore(board, opening)
+            board.publish(opening, new=True, resumed=bool(resume), restored=bool(args.worklist))
             progress["stage"] = "open"
             reason = serve(board, pages, args, pair, progress)
             board.check()
@@ -719,6 +748,7 @@ def execute(args, progress, checkpoints):
         progress["stage"] = "open"
         raise ValueError("DESK_OPEN_FAILED")
     emit({"status": "DESK_ENDED", "reason": reason, "records": str(folder),
+          **({"worklist": worklist.command()} if worklist else {}),
           "record_sha256": board.pin, "rounds": board.rounds, "commands": board.commands(),
           "provider_requests": 0, "writes_authorized": False, "refund_retries": 0}, args)
     return 0

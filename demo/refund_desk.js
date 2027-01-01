@@ -551,7 +551,8 @@ function render(reset = false) {
   const fixed = limited ? t("本次已用另存的顾客联核对。只能继续这一笔。", "Checked against a separate customer copy. This session stays on that request. ") : "";
   el("resumed").hidden = !restored && !limited;
   text("resumed", fixed + (restored ? history + position + t("本次未发起退款。", " No new refund.") : ""));
-  el("fromNote").hidden = el("switch").hidden = limited;
+  el("fromNote").hidden = limited || !!saved.worklist;
+  el("switch").hidden = limited;
   text("fromNote", t("从交班话开始", "Start from a note"));
   el("repeat").hidden = !doc.route || limited;
   text("repeat", bound ? t("同一顾客联另开一轮", "Reopen with this copy") :
@@ -585,7 +586,7 @@ function render(reset = false) {
   } else if (doc.waiting) {
     if (doc.clues?.at(-1)?.after !== doc.deliveries.length) ask(stage);
   } else result(stage);
-  showClues({doc, saved, stopped}, {t, el, add, clear, send, badge});
+  if (!saved.worklist) showClues({doc, saved, stopped}, {t, el, add, clear, send, badge});
   archivePanel();
   if (doc.route) claimPanel(reset);
   trail();
@@ -608,8 +609,13 @@ function toggle() {
   el("claimPanel").hidden = pending || unconfirmed || !doc?.route;
   el("busy").hidden = !pending;
   retest.busy(pending);
-  for (const item of el("worklist").querySelectorAll("button"))
+  for (const item of el("worklist").querySelectorAll("[data-case]"))
     item.disabled = pending || stopped || unconfirmed || item.getAttribute("aria-current") === "true" || saved.round >= saved.limit;
+  if (saved?.worklist?.remaining === 0) {
+    for (const item of document.querySelectorAll("#repeat,#switch,#begin,#handover button,[data-case]")) {
+      if (!saved.cases.some(c => c.turn === Number(item.dataset.case))) item.disabled = true;
+    }
+  }
   el("more").hidden = pending || unconfirmed;
   el("transfer").hidden = unconfirmed || (stopped && !exported);
   el("transferReceipt").hidden = pending || !exported;
@@ -764,7 +770,8 @@ function worklist() {
   if (panel.hidden) return;
   const title = add(panel,"div",undefined,"bar");
   add(title,"h2",t("退款工单","Refund cases")).id = "workTitle";
-  add(title,"span",t("本次会话 · 切换保留进度","Session · Progress saved on switch"),"small");
+  add(title,"span",saved.worklist ? t("已保存到本机","Saved locally") :
+    t("本次会话 · 切换保留进度","Session · Progress saved on switch"),"small");
   const list = add(panel,"div",undefined,"caseList");
   for (const row of saved.rows) {
     const item = saved.cases.find(r => r.turn === row.turn);
@@ -783,6 +790,28 @@ function worklist() {
     if (!current) b.onclick = () => send(item ? {op:"resume",turn:row.turn,pin:item.pin} :
       {op:"begin",turn:row.turn,start:"ticket"});
   }
+  if (saved.worklist) savedHistory(panel, saved.worklist);
+}
+
+function savedHistory(panel, {history, resume, remaining}) {
+  if (!remaining) add(panel,"p",t("工单簿已满。可切换查看或导出交接文件，在新工单簿继续。",
+    "Worklist full. Review cases or export a handoff to continue in a new worklist."),"status warn");
+  const details = add(panel,"details",undefined,"caseHistory");
+  const count = history.length;
+  add(details,"summary",t("本单处理记录 · " + count + "  /  下次打开全部工单",
+    "Case history · " + count + "  /  Reopen all cases"));
+  const log = add(details,"ol");
+  for (const item of history.slice().reverse()) {
+    const row = add(log,"li");
+    add(row,"b",item.decision ? labels()[item.decision] : t("待补件","Waiting for files"));
+    add(row,"span",t("交件 " + item.deliveries + " · 排除 " + item.excluded + " · 查账 " + item.reads,
+      "Submitted " + item.deliveries + " · Excluded " + item.excluded + " · Reads " + item.reads));
+    const pin = add(row,"code",item.pin.slice(0,12));
+    pin.title = item.pin;
+  }
+  add(details,"p",t("结束后，在项目目录运行以下命令即可回到最后处理的工单。单笔交接文件只包含一笔调查进度。",
+    "After closing, run this from the project folder to return to the last case. A handoff carries one case’s progress."));
+  copyable(details,"pre",deskCommand(resume),t("复制重开命令","Copy reopen command")).id = "workResume";
 }
 
 function shiftSummary(reset) {

@@ -31,6 +31,7 @@ export async function checkRefundDesk(t, context) {
   const first = context.prepare && runRelay(0, ...fixture, "desk-prepare", "--out", join(scratch, "准备首问"));
   const args = ["-E", "-S", "-B", "-X", "utf8", ...fixture, "desk", "--out", join(scratch, "交件记录")];
   if (first) args.push("--handoff", first.file, first.sha256);
+  if (context.worklist) args.push("--save-worklist", join(scratch, "退款工单"));
   if (filed) args.push("--sample-archive");
   const child = spawn(python, args, { cwd: root, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
   const replies = [];
@@ -82,10 +83,13 @@ export async function checkRefundDesk(t, context) {
     assert.equal(await exit, 0, errors);
     const end = JSON.parse(replies[1]);
     assert.equal(end.record_sha256, pin);
+    assert.equal(end.worklist, ready.worklist);
+    assert.match(end.worklist, /desk --worklist .*退款工单' [a-f0-9]{64}$/);
     assert.equal(end.refund_retries, 0);
     assert.equal(end.provider_requests, 0);
     assert.ok(!events.some(e => e.method === "ExternalRequest" || e.method === "Runtime.exceptionThrown"));
     console.log("RPF-681 worklist, wrong file, reload, verified continuation and handover copy");
+    console.log("RPF-682 saved case history and reopen command");
     return;
   }
   if (context.diagnostics) {

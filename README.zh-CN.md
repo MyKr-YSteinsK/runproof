@@ -8,6 +8,8 @@
 
 先核对退款单尾号和原件，再看交易与回执。普通调查台可以同时保留多笔进度。切换工单、刷新页面再回来，继续补件，不必重复询问。结论下的「交班摘要」可复制到内部工单。[工作台用法和权限](docs/project/REFUND_DESK.md#退款工单与交班)
 
+**明天还要接着查？** 首次打开普通调查台时，在命令末尾加 `--save-worklist .local/refunds`。展开「本单处理记录」，点「复制重开命令」。下次用这条命令回到最后处理的工单，其余各单也会恢复。[保存与恢复整组工单](docs/project/REFUND_DESK.md#保存与恢复整组工单)
+
 已经跑过 [openJiuwen 六格](docs/project/REFUND_DESK.md#用-openjiuwen-现场调查)，用 [`--source` 接手原场](docs/project/REFUND_DESK.md#启动中断后从哪里继续)。已有调查原案用 `--case`。 若要稍后换人交件，可[先准备好第一问](docs/project/REFUND_DESK.md#开始前准备好第一问)，准备完就能关掉终端。
 
 从可信源码根目录用带 SQLite 的 CPython 3.11 或 3.12 运行一次。它会生成三笔合成退款，启动本机调查台。无需密钥。

@@ -7,7 +7,17 @@
 - 按退款单尾号选择工单。新工单从原工单开始，等待匹配的事件文件。提交原件前核对来源。错件仍需追查。
 - 同一服务内刷新或切换后，普通工单保留各自最后一份进度。点已有工单会核对文件指纹并在新一轮延续原记录，原文件不改。若要从头查，请明确点「同一笔重查」。登记、授权取件和按指定申请接手仍受原范围限制。
 - 展开调查经过可查看当时的问题、提议、工具与读回。进度中的提议尚未核实。回复中断时先「只读核对进度」，切勿重复交件。
-- 结论下展开「交班摘要」，复制到内部工单。摘要内的指纹属于调查记录。关闭服务前，逐笔下载完整交接并另存各自的交接指纹。下次启动时通过交接恢复单笔，工单列表只在服务运行期间保留。
+- 结论下展开「交班摘要」，复制到内部工单。摘要内的指纹属于调查记录。需要独立复核时，逐笔下载完整交接并另存各自的交接指纹。默认列表随服务关闭，单笔记录仍在。
+
+## 保存与恢复整组工单
+
+1. 首次用普通调查台时，在 `desk --new`、`desk --source`、`desk --case` 或普通 `desk --handoff` 命令末尾加 `--save-worklist .local/refunds`。目录须为新目录。已有原案或交接就沿用它，避免再次创建退款。
+2. 确认工单栏显示「已保存到本机」。展开「本单处理记录」，从新到旧看每次保存时累计的交件、排除和查账次数。切换只改变选中项。点击「复制重开命令」，将命令与工单目录分开保管。
+3. 结束服务，在项目根目录运行复制的 `desk --worklist` 命令。命令中的指纹核对开场交接。程序重建原案，逐份复算已保存的调查，回到最后处理的一笔。已做步骤不会再次调用 SDK。先核对尾号和进度，再继续交件。
+
+同一目录一次只开一个服务。每个工单簿最多保存 256 份进度，满后可查看或导出单笔完整交接，换新目录继续。登记、顾客联、询问申请人和授权取件请用原有单笔流程。工单簿只收直接交件的普通调查。
+
+保留 `opening.json`、`worklist.json` 和各次启动生成的独立记录。指纹与复算无法证明签发人或排除整目录被换回旧版本。若发现 `worklist.pending`、文件变化或保存结果不明，保留现场，先用终端给出的单笔复算命令核对最新记录。不要删掉待写文件、重复交件或从头创建退款。
 
 ## 完整调查台
 
@@ -323,6 +333,10 @@ python -E -S -B -X utf8 -m ci.refund_desk_study --case CASE CASE_PIN
 应读到 `DESK_PATHS_CHECKED`。三格共 267 种结尾，六格共 2,550 种。检查会核对每一次追问、读账、处置、人工待办和错误重试的拦截。详见[同一笔换交件](STAGE_CLOSEOUT.md#同一笔换交件)。这些路径重复使用同一批合成案，不能据此估计事故概率。
 
 ## English
+
+**Keep the queue after shutdown.** Append `--save-worklist .local/refunds` once to a regular desk command with a new directory. Expand **Case history** and choose **Copy reopen command**. Run it from the repository root after closing. It checks the opening handoff and replays all saved records offline. The last selected case opens with its latest progress. A switch adds no investigation step. Use one desk per directory. At 256 records, export a case handoff to continue in a new directory. Intake, applicant questions and archive collection stay in their original single-case workflows.
+
+Keep the command separate. Its digest pins the opening only. Local checks cannot establish the issuer or detect a complete rollback to an older snapshot. Preserve pending writes and individual records. If saving was interrupted, check the latest record independently before continuing.
 
 After supplying file 1 then file 2 for request 2, try [Full replay and handover](REFUND_COACH.md#english). Follow the separate reviewer from the blocked proposal at step 4, then return to the original investigation.
 

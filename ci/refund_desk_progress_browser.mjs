@@ -37,6 +37,10 @@ export async function checkWorklist({ page, evaluate, click, until, at, label, t
   const pick = n => move('[data-case="'+n+'"]');
   const deliver = n => move('[data-item="'+n+'"]');
   const wrong = await deliver(1);
+  await shows("worklist","已保存到本机");
+  assert.ok(await evaluate("document.getElementById('fromNote').hidden"));
+  assert.equal(await evaluate("document.querySelector('.caseHistory li code').title"),wrong);
+  assert.match(await text("workResume"),/desk --worklist .*退款工单' [a-f0-9]{64}$/);
   assert.match(await text("worklist"),/错件待查/);
   assert.match(await text("engine"),/查账 0 次/);
   assert.deepEqual(await evaluate("window.bursts.at(-1)"),[{step:2,action:"ask_operator"}]);
@@ -72,6 +76,8 @@ export async function checkWorklist({ page, evaluate, click, until, at, label, t
   assert.equal(await at(null),rollback);
   await shows("worklist","错件待查");
   assert.equal(await pick(3),wrong);
+  assert.equal(await evaluate("document.querySelectorAll('.caseHistory li code').length"),2);
+  assert.match(await text("worklist"),/排除 1 · 查账 0/);
   assert.equal(await text("shiftBody"),"");
   assert.match(await text("activity"),/复算了前 2 步/);
   const held = await deliver(3);
@@ -79,6 +85,9 @@ export async function checkWorklist({ page, evaluate, click, until, at, label, t
   assert.match(await text("shiftText"),/错件来源/);
   await size(320);
   await hit("lang");
+  await evaluate("document.querySelector('.caseHistory').open=true");
+  assert.match(await text("workResume"),/ --en$/);
+  assert.equal(await evaluate("document.querySelector('.caseHistory li code').title"),held);
   assert.ok(await fit());
   await hit("lang");
   await size(1360);

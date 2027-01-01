@@ -8,6 +8,8 @@
 
 Match the request reference before supplying an original. Switch between requests in the same desk and resume the saved step without repeating a tool call. Copy the handover summary for internal coordination. Send the complete handoff and separate digest for independent verification.
 
+**Working across shifts?** Add `--save-worklist .local/refunds` once when opening a regular desk. Expand **Case history** and choose **Copy reopen command** before closing. The saved command checks the original and each record, then returns to the last active case. [Storage and recovery limits](docs/project/REFUND_DESK.md#english)
+
 Already ran the [six openJiuwen requests](docs/project/REFUND_DESK.md#用-openjiuwen-现场调查)? Reuse that run with [`--source`](docs/project/REFUND_DESK.md#english). If you have a saved investigation, use `--case`. To let someone else take the first question later, [prepare a checked handoff](docs/project/REFUND_DESK.md#english) without leaving a server running.
 
 Run once from trusted source with CPython 3.11 or 3.12 and SQLite. This creates three synthetic refunds and starts a desk on localhost. No keys required.
