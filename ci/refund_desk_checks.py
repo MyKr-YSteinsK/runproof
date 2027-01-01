@@ -326,6 +326,12 @@ class DeskChecks:
             return board.command({**data, **edits})["worklist"]["batch"]
 
         def begin_batch(board):
+            old = board.snapshot()["cases"]
+            self.assertEqual(len(old), 1)
+            self.assertTrue(old[0]["needs_events"])
+            self.assertFalse(old[0]["needs_ticket"])
+            old[0]["pin"] = "0" * 64
+            self.assertEqual(board.snapshot()["cases"][0]["pin"], board.pin)
             for invalid in ([], [1], [2, 2], [True], [0], [241], list(range(2, 15))):
                 with self.assertRaises(host.server.Rejected):
                     step(board, 0, turns=invalid)
@@ -343,17 +349,29 @@ class DeskChecks:
 
         def complete_batch(board):
             self.assertEqual(board.snapshot()["worklist"]["batch"], saved["batch"])
+            self.assertTrue(board.snapshot()["cases"][0]["needs_events"])
             with self.assertRaises(host.server.Rejected):
                 step(board, 0)
             step(board, 1)
             reports = step(board, 2)["reports"]
             self.assertEqual([r["decision"] for r in reports], ["rolled_back", "hold", "confirmed"])
             self.assertEqual(reports[-1]["pin"], board.pin)
+            items = board.snapshot()["cases"]
+            self.assertEqual([r["turn"] for r in items], [1, 2, 3, 240])
+            self.assertTrue(items[2]["review"])
+            self.assertFalse(any(r["needs_ticket"] or r["needs_events"] for r in items[1:]))
             for r, doc in zip(reports, board.worklist.records[1:], strict=True):
                 self.assertEqual(r["pin"], digest(desk.verify(board.case, doc)))
                 self.assertEqual(doc["refund_attempts"], 0)
             with self.assertRaises(host.server.Rejected):
                 step(board, 0)
+            board.command(dict(op="begin", start="events", turn=240, expect=board.pin))
+            self.assertTrue(board.snapshot()["cases"][-1]["needs_ticket"])
+            last = board.command(dict(op="deliver", item="declined", expect=board.pin))["cases"]
+            self.assertEqual(len(last), 4)
+            self.assertEqual(last[-1]["decision"], "hold")
+            self.assertTrue(last[-1]["needs_ticket"])
+            self.assertFalse(last[-1]["needs_events"])
 
         batch_dir = folder.parent / "batch"
         resume = start(["desk", "--orders", "--save-worklist", str(batch_dir)], begin_batch)

@@ -124,7 +124,7 @@ class Worklist:
                 file = board.folder / f"restored-{turn}.json"
                 io.write_new(file, canonical(doc))
                 need(files.read(file, desk.LIMIT) == canonical(doc), "RECORD_CHANGED")
-                board.cases[turn] = (file, digest(doc), doc["result"], len(doc["excluded"]))
+                board.remember_case(file, digest(doc), doc)
         return latest[active]
 
     def save(self, board, switch, batch=None):

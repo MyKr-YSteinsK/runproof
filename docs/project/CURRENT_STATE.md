@@ -1,6 +1,8 @@
 # RunProof 当前状态
 
-**2027-01-02 · [RPF-684](https://github.com/MyKr-YSteinsK/runproof/issues/573) [批量核对订单](REFUND_DESK.md#一次查一组订单)** 预览筛选后最多 12 笔未开始订单，逐笔保存，可暂停、续查和单笔交接。本机 openJiuwen 核对 7 笔紧急微信订单，3 笔入账、2 笔回滚、2 笔转人工。另测丢失第二笔响应，只读核对后从第三笔继续。[验证与限制](STAGE_CLOSEOUT.md#七笔紧急退款) · 下一步可把跨批次的待补件、错件和无法确认订单汇成待办，按原因定位原件。
+**2027-01-02 · [RPF-685](https://github.com/MyKr-YSteinsK/runproof/issues/574) [全簿看板和待办](REFUND_DESK.md#查看全簿和待办)** 跨批次按最新位置去重，可查错件、待补件和转人工原因。重开 21 笔已接手的本机合成工单，找回 9 笔待跟进，筛「转人工 超过5000元」定位第 31 笔。[数据和限制](STAGE_CLOSEOUT.md#跨批次找回待办) · 下一步可为交班人生成可核对的多笔待办清单，标出交班后已变化的订单。
+
+**2027-01-02 · [RPF-684](https://github.com/MyKr-YSteinsK/runproof/issues/573) [批量核对订单](REFUND_DESK.md#一次查一组订单)** 预览筛选后最多 12 笔未开始订单，逐笔保存，可暂停、续查和单笔交接。本机 openJiuwen 核对 7 笔紧急微信订单，3 笔入账、2 笔回滚、2 笔转人工。另测丢失第二笔响应，只读核对后从第三笔继续。[验证与限制](STAGE_CLOSEOUT.md#七笔紧急退款)
 
 **2027-01-01 · [RPF-683](https://github.com/MyKr-YSteinsK/runproof/issues/572) [240 笔订单](REFUND_DESK.md#按订单查退款)** 8 类业务、6 个渠道、11 种原因，可搜索、筛选、续查。240 笔逐一提交匹配原件并复算，86 笔入账、88 笔回滚、66 笔转人工。系统使用本机合成原案。
 

@@ -15,6 +15,23 @@ python -E -S -B -X utf8 -m demo.refund_walk desk --orders --save-worklist .local
 
 金额以分保存。每张订单有独立的退款请求和事件记录。紧急优先处理 5,000 元及以上退款和 1,500 元及以上重复扣款，其余 500 元及以上或押金退回列为优先。优先级只影响排队。Agent 只接收匿名问题和允许读取的证据。核对结果基于本地生成的交易和回执记录，不能证明顾客已经到账。原三笔、六笔对照仍可按下节使用。
 
+### 查看全簿和待办
+
+看板按每个订单最近一次调查的位置统计。待调查、待补件、转人工、已入账和已回滚加起来正好是 240 笔。金额均为申请退款金额。切换筛选或翻页只改列表，顶部仍统计整本订单。点看板上的分类会替换当前筛选，点「清空筛选」恢复默认列表。
+
+**待跟进**只收已接手且还要处理的订单，默认申请金额从高到低。已入账但交过错件，仍须追查错件来源，既列在「已入账」也列在「待跟进」。同一笔即使有两个原因也只算一次。重查时按新位置统计，旧调查仍留在本单处理记录里。最近一批保留当时的汇总，筛选后点标题可以重新展开。
+
+| 看到的提示 | 下一步 |
+| --- | --- |
+| 补交事件文件或原工单 | 打开订单，按当前缺件匹配原件 |
+| 已停止，人工核对 | 缺件已导致调查结束。交给人工，保留拒绝或缺失记录 |
+| 交易状态不明 | 查看调查过程，把原件和决定时的缺口交给人工，不能重发退款 |
+| 追查错件来源 | 查看被排除的文件和单号，单独核对错件来源 |
+
+**本机条件查询**支持渠道、优先级、进度和一个金额条件，按交集筛选。可以输入 `微信支付 转人工 超过5000元`、`帮我查一下金额超过五千元的退款` 或 `待跟进 >=128.80`。支持 `>`、`>=`、`=`、`<=`、`<`，小数最多两位。单独输入 `128.80` 按金额精确查找，整数金额用 `=128`。也可以直接搜单号、尾号、日期或原因。下拉框会继续缩小搜索范围。
+
+「未查明」包含待调查、待补件和转人工。查询顾客是否到账时，系统提示另查。若出现「改查未查明订单」，点它才会改用内部调查进度筛选。搜索不会发起调查，批量核对仍要预览并确认。
+
 ### 一次查一组订单
 
 1. 在新订单簿选「微信支付」和「紧急」。展开「批量核对筛选结果」，确认 7 个订单号和合计 37,661.02 元。系统按当前排序从第一页起跨页选最多 12 笔，受本次剩余轮数与可保存位置限制。已有进度的一律跳过，含首次打开时已接手的第 1 笔。没有可选订单时入口收起。
@@ -356,6 +373,8 @@ python -E -S -B -X utf8 -m ci.refund_desk_study --case CASE CASE_PIN
 应读到 `DESK_PATHS_CHECKED`。三格共 267 种结尾，六格共 2,550 种。检查会核对每一次追问、读账、处置、人工待办和错误重试的拦截。详见[同一笔换交件](STAGE_CLOSEOUT.md#同一笔换交件)。这些路径重复使用同一批合成案，不能据此估计事故概率。
 
 ## English
+
+**All orders** counts the latest position per order across batches. **Follow-up** lists waiting, escalated and flagged cases once each, including a posted refund with a mismatch. Select a category to replace the filters. Use **Clear filters** before entering a new query. Try `WeChat Pay Escalate over 5000`, `Follow-up >=128.80` or `Unresolved under 100`. Unresolved covers open, waiting and escalated orders. Amounts refer to requests. Search applies locally and cannot establish customer receipt. The last batch retains its own historical summary.
 
 **Review filtered orders** takes up to 12 unopened requests in sort order across pages, subject to the remaining session and worklist limits. The initial order already has a ticket. Confirm the list before starting. Each order uses its own registered originals. A pause finishes the current order. After a lost reply, recheck without resending. Reopening never restarts a batch automatically. Continue or end the batch to return to individual work. The last batch shows requested amounts independent of filters until the next batch starts. Open an order to export its own handoff for independent checks.
 

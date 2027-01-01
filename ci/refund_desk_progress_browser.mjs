@@ -5,6 +5,9 @@ export async function checkOrders({ page, evaluate, click, until, label, text, m
   const search = value => evaluate("(()=>{const n=document.getElementById('orderSearch');n.value="+
     JSON.stringify(value)+";n.dispatchEvent(new Event('input'));return document.querySelectorAll('[data-case]').length})()");
   assert.match(await text("orderCount"),/^240 \/ 240/);
+  const counts=()=>evaluate("Array.from(document.querySelectorAll('.queueStats strong'),n=>Number(n.textContent))");
+  assert.deepEqual(await counts(),[239,1,0,0,0]);
+  assert.match(await label('[data-case="1"]'),/补交事件文件/);
   assert.equal(await search("128.80"),2);
   assert.match(await text("orderCount"),/¥257\.60/);
   assert.equal(await search("128.81"),1);
@@ -15,6 +18,7 @@ export async function checkOrders({ page, evaluate, click, until, label, text, m
   await move('[data-case="1"]');
   await move('[data-item="2"]');
   assert.match(await text("engine"),/查账 0 次/);
+  assert.match(await label('[data-case="1"]'),/追查错件来源.*补交事件文件/);
   await move('[data-item="1"]');
   assert.match(await text("stage"),/增加 128\.80 元/);
   assert.match(await text("shiftText"),/SO2612310001.*微信支付.*128\.80/);
@@ -62,6 +66,35 @@ export async function checkOrders({ page, evaluate, click, until, label, text, m
     ["¥9716.20","¥19074.69","¥8870.13"]);
   await move('[data-report="20"]');
   assert.equal(await text("amount"),"3622.10");
+  assert.deepEqual(await counts(),[230,0,3,5,2]);
+  const beforeQueue=await text("pin");
+  await hit('[data-queue="follow"]');
+  assert.ok(await evaluate("!document.querySelector('.batchHistory').open"));
+  assert.match(await text("orderCount"),/^4 \/ 240.*9973\.81/);
+  assert.match(await label('[data-case="1"]'),/已入账[\s\S]*追查错件来源/);
+  assert.match(await label('[data-case="20"]'),/交易状态不明/);
+  await hit('[data-queue="excluded"]');
+  assert.match(await text("orderCount"),/^1 \/ 240.*128\.80/);
+  await hit("#clearOrders");
+  for (const q of ["帮我查一下金额超过五千元、转人工的退款","微信支付 转人工 >5000","WeChat Pay Escalate over 5000"]) {
+    assert.equal(await search(q),1);
+    assert.match(await text("orderCount"),/6094\.10/);
+    assert.ok(await evaluate("!!document.querySelector('[data-case=\"31\"]')"));
+  }
+  assert.equal(await search("转人工 >6094.10"),0);
+  assert.equal(await search("转人工 >=6094.10"),1);
+  assert.equal(await search("已入账 <=0.01"),1);
+  for (const q of ["未确认到账","转人工 或 已入账","超过5000.001元","待调查 >0 昨天","转人工 已入账"]) {
+    assert.equal(await search(q),0);
+    assert.equal(await evaluate("document.getElementById('orderSearch').getAttribute('aria-invalid')"),"true");
+    assert.equal(await evaluate("!!document.getElementById('batchStart')"),false);
+  }
+  assert.equal(await search("帮我查一下金额超过五千元、还没确认到账的退款"),0);
+  await hit("#orderHint button");
+  assert.match(await text("orderHint"),/未查明.*> ¥5000\.00/);
+  assert.ok(await evaluate("Array.from(document.querySelectorAll('[data-case] b')).every(n=>Number(n.textContent.slice(1))>5000)"));
+  assert.equal(await text("pin"),beforeQueue);
+  console.log("RPF-685 whole-book totals, overlapping reviews, precise amounts and ambiguous queries");
   await hit("#orderLocate");
   await search("SO2612030240");
   assert.match(await text("batchStatus"),/最近一批.*7 \/ 7/);

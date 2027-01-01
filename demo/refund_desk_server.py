@@ -12,6 +12,7 @@ MAX_REQUESTS = 1200
 MAX_COMMAND = 2048
 ASSETS = {"/": ("refund_desk.html", "text/html"), "/desk.js": ("refund_desk.js", "text/javascript"),
           "/orders.js": ("refund_orders.js", "text/javascript"),
+          "/order-queue.js": ("refund_order_queue.js", "text/javascript"),
           "/intake.js": ("refund_desk_intake.js", "text/javascript"),
           "/one.js": ("refund_desk_one.js", "text/javascript"),
           "/range.js": ("refund_desk_range.js", "text/javascript"),

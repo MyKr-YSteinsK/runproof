@@ -1,3 +1,5 @@
+import {matchesState, nextSteps, orderQuery, overview} from "./order-queue.js";
+
 // Public order metadata only. A channel, amount or priority never supplies a finding.
 const words = {
   wechat:["微信支付","WeChat Pay"], alipay:["支付宝","Alipay"], unionpay:["银联","UnionPay"],
@@ -10,11 +12,13 @@ const words = {
   deposit:["押金退回","Deposit"], freight:["运费调整","Freight"], urgent:["紧急","Urgent"], high:["优先","High"],
   normal:["常规","Normal"], open:["待调查","Open"], waiting:["待补件","Waiting"], hold:["转人工","Escalate"],
   confirmed:["已入账","Posted"], rolled_back:["已回滚","Rolled back"], excluded:["错件待查","Trace mismatch"],
+  follow:["待跟进","Follow-up"], unknown:["未查明","Unresolved"],
   recent:["时间从新到旧","Newest first"], value:["金额从高到低","Largest first"], rank:["紧急优先","Priority first"],
 };
 const label = (key,t) => t(...words[key]);
 const defaults = {query:"",channel:"",state:"",priority:"",sort:"recent",page:0};
 let filter = {...defaults};
+let compactBatch = true;
 const size = 5;
 
 export function orderText(o,t) {
@@ -53,6 +57,7 @@ function batchPanel(panel, saved, rows, hits, active, {add,t,money,send,investig
     });
   };
   if (runner) {
+    compactBatch=false;
     const bar=add(panel,"div",undefined,"bar");
     const n=pending ? done : 0;
     add(bar,"strong",t("正在核对第 ","Checking order ")+(n+1)+t(" 笔",""));
@@ -64,12 +69,17 @@ function batchPanel(panel, saved, rows, hits, active, {add,t,money,send,investig
   }
   if (batch && (!runner || pending)) {
     const items=batch.turns.map(n=>rows[n-1]);
-    const bar=add(panel,"div",undefined,"bar");
+    const container=pending ? panel : add(panel,"details",undefined,"batchHistory");
+    if (!pending) {
+      container.open=!compactBatch;
+      container.ontoggle=()=>{if (container.isConnected) compactBatch=!container.open;};
+    }
+    const bar=pending ? add(container,"div",undefined,"bar") : add(container,"summary");
     const state=batch.cancelled ? t("已结束","Ended") : pending ?
       t("批量核对","Batch review") : t("核对完成","Complete");
     add(bar,"strong",(pending ? "" : t("最近一批 · ","Last batch · "))+state+" · "+done+" / "+items.length).id="batchStatus";
     add(bar,"span",t("已查申请额 ","Reviewed requests ")+sum(items.slice(0,done)));
-    const groups=add(panel,"div",undefined,"batchTotals");
+    const groups=add(container,"div",undefined,"batchTotals");
     for (const id of ["hold","confirmed","rolled_back"]) {
       const subset=items.filter((_,i)=>batch.reports[i]?.decision===id);
       const section=add(groups,"div");
@@ -77,9 +87,9 @@ function batchPanel(panel, saved, rows, hits, active, {add,t,money,send,investig
       add(section,"span",label(id,t)+" · "+subset.length);
       add(section,"b",sum(subset));
     }
-    const details=add(panel,"details");
-    details.open=!runner;
-    add(details,"summary",t("本批明细 · 不随筛选变化 · 金额均为申请额",
+    const details=add(container,"div");
+    details.hidden=!!runner;
+    add(details,"small",t("本批明细 · 不随筛选变化 · 金额均为申请额",
       "Batch details · Independent of filters · Requested amounts"));
     showRows(details,items.slice(0,done),batch.reports);
     if (pending && !runner) {
@@ -113,14 +123,16 @@ export function ordersPanel(panel, saved, active, api) {
     const item = progress.get(turn);
     return {...saved.orders[i],turn,ref,item,state:!item ? "open" : item.decision || "waiting"};
   });
+  const mark=overview(panel,rows,key=>label(key,t),choose,api);
   const controls = add(panel,"div",undefined,"orderFilters");
   const input = add(controls,"input");
   input.type = "search";
-  input.placeholder = t("订单号、尾号、金额、日期或原因","Order, reference, amount, date or reason");
+  input.placeholder = t("订单号、原因或条件，如「转人工 超过5000元」","Order, reason or “Escalate over 5000”");
+  input.maxLength=120;
   input.setAttribute("aria-label",input.placeholder);
   input.value = filter.query;
   input.id = "orderSearch";
-  input.oninput = () => {filter.query=input.value; filter.page=0; draw();};
+  input.oninput = () => {filter.query=input.value; filter.page=0; compactBatch=true; draw();};
   function select(key, title, options) {
     const field = add(controls,"select");
     field.setAttribute("aria-label",title);
@@ -128,21 +140,28 @@ export function ordersPanel(panel, saved, active, api) {
     if (key !== "sort") add(field,"option",title).value = "";
     for (const id of options) add(field,"option",label(id,t)).value = id;
     field.value = filter[key];
-    field.onchange = () => {filter[key]=field.value; filter.page=0; draw();};
+    field.onchange = () => {filter[key]=field.value; filter.page=0; compactBatch=true; draw();};
     return field;
   }
-  select("channel",t("全部渠道","All channels"),new Set(rows.map(r=>r.channel)));
+  const channels=new Set(rows.map(r=>r.channel));
+  select("channel",t("全部渠道","All channels"),channels);
   select("priority",t("优先级","Priority"),["urgent","high","normal"]);
-  select("state",t("全部进度","All statuses"),["open","waiting","excluded","hold","confirmed","rolled_back"]);
+  select("state",t("全部进度","All statuses"),["follow","unknown","open","waiting","excluded","hold","confirmed","rolled_back"]);
   select("sort",t("排序","Sort"),["recent","value","rank"]);
   const locate = add(controls,"button",t("定位本单","Find current"));
   locate.id = "orderLocate";
-  locate.onclick = () => {
-    filter={...defaults,page:Math.floor((active-1)/size)};
+  locate.onclick = () => choose("",Math.floor((active-1)/size));
+  function choose(state, pageNumber=0) {
+    compactBatch=true;
+    filter={...defaults,state,page:pageNumber,sort:state==="follow" || state==="hold" ? "value" : defaults.sort};
     input.value="";
-    for (const field of controls.querySelectorAll("select")) field.selectedIndex=0;
+    for (const field of controls.querySelectorAll("select")) field.value=filter[field.id.slice(6)];
     draw();
-  };
+  }
+  const hint=add(panel,"div",undefined,"orderHint");
+  hint.id="orderHint";
+  hint.setAttribute("role","status");
+  input.setAttribute("aria-describedby",hint.id);
   const batchBox = add(panel,"div",undefined,"orderBatch");
   const list = add(panel,"div",undefined,"orderTable");
   const footer = add(panel,"div",undefined,"bar orderPages");
@@ -156,17 +175,30 @@ export function ordersPanel(panel, saved, active, api) {
   back.onclick = () => {filter.page--; draw();};
   next.onclick = () => {filter.page++; draw();};
   function draw() {
-    const key = filter.query.trim().toLowerCase().replace(/^¥/,"");
+    mark(filter.state);
+    const query=orderQuery(filter.query,words,channels,api);
+    const key=query.literal;
+    input.setAttribute("aria-invalid",String(!!query.error));
+    hint.hidden=!query.error && !query.summary;
+    hint.replaceChildren();
+    if (query.error) {
+      add(hint,"span",query.error);
+      if (query.suggestion) {
+        const option=add(hint,"button",t("改查未查明订单","Show unresolved orders"),"plain");
+        option.onclick=()=>{input.value=query.suggestion;input.oninput();input.focus();};
+      }
+    }
     const hits = rows.filter(r=>{
       if (filter.channel && r.channel!==filter.channel || filter.priority && r.priority!==filter.priority) return false;
-      if (filter.state==="excluded" ? !r.item?.excluded : filter.state && r.state!==filter.state) return false;
-      if (!key) return true;
-      if (/^\d+\.\d{1,2}$/.test(key)) return r.minor===Math.round(Number(key)*100);
+      if (!matchesState(r,filter.state) || query.error) return false;
+      if (!key) return query.test(r);
       return [r.number,r.ref,r.at,money(r.minor),...words[r.line],...words[r.reason]].join(" ").toLowerCase().includes(key);
     });
     const ranks = ["urgent","high","normal"];
     if (filter.sort==="rank") hits.sort((a,b)=>ranks.indexOf(a.priority)-ranks.indexOf(b.priority));
     if (filter.sort==="value") hits.sort((a,b)=>b.minor-a.minor);
+    if (query.summary) hint.textContent=t("查询条件 · ","Query · ")+query.summary+
+      t(" · 匹配 "+hits.length+" 笔"," · "+hits.length+" matches");
     batchPanel(batchBox,saved,rows,hits,active,api);
     const pages = Math.max(1,Math.ceil(hits.length/size));
     filter.page=Math.max(0,Math.min(filter.page,pages-1));
@@ -196,8 +228,9 @@ export function ordersPanel(panel, saved, active, api) {
       add(button,"span",label(o.channel,t));
       add(button,"b",money(o.minor));
       add(button,"span",label(o.priority,t)).dataset.rank=o.priority;
-      const status = o.item?.excluded ? "excluded" : o.state;
-      add(button,"span",label(status,t)).dataset.state=status;
+      add(button,"span",label(o.state,t)).dataset.state=o.state;
+      const steps=nextSteps(o,t);
+      if (steps.length) add(button,"span",steps.join(" · "),"orderNext");
       button.onclick = () => send(o.item ? {op:"resume",turn:o.turn,pin:o.item.pin} : {op:"begin",turn:o.turn,start:"ticket"});
     }
   }

@@ -1,6 +1,6 @@
 # RunProof 运行与恢复
 
-**按订单查退款**，首次运行 `python -E -S -B -X utf8 -m demo.refund_walk desk --orders --save-worklist .local/orders`。可按渠道和金额筛选 240 笔本机合成订单。选「微信支付、紧急」预览并核对前 7 笔。响应不明先只读核对进度，重开后手动继续。[批量核对与恢复](../project/REFUND_DESK.md#一次查一组订单) · [金额、批次与交件规则](../project/REFUND_DESK.md#按订单查退款)
+**按订单查退款**，首次运行 `python -E -S -B -X utf8 -m demo.refund_walk desk --orders --save-worklist .local/orders`。选「微信支付、紧急」预览并核对 7 笔本机合成订单。响应不明先只读核对进度，重开后手动继续。点「待跟进」看跨批次遗留事项。清空筛选后搜 `转人工 超过5000元`。[全簿和待办](../project/REFUND_DESK.md#查看全簿和待办) · [批量核对与恢复](../project/REFUND_DESK.md#一次查一组订单)
 
 **处理退款工单**，按[工作台说明](../project/REFUND_DESK.md#退款工单与交班)用 `desk --new` 新建三笔合成退款。同一进程内可切换工单续查。结束前逐笔保留交接。
 

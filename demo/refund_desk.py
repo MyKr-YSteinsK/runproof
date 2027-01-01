@@ -128,6 +128,16 @@ class Board:
         self.resumed_pin = None
         self.pair, self.checkpoints = pair, checkpoints or recovery.Checkpoints(args)
 
+    def remember_case(self, file, pin, doc):
+        # Keep only the current position. The order book also holds the original
+        # outcomes, which must not supply findings for unopened cases.
+        turn, result = doc["route"]["turn"], doc["result"]
+        summary = dict(turn=turn, pin=pin, decision=result and result["decision"],
+                       review=bool(result and result["review"]), excluded=len(doc["excluded"]))
+        if self.orders:
+            summary.update(needs_ticket="ticket" in doc["missing"], needs_events="events" in doc["missing"])
+        self.cases[turn] = (file, summary)
+
     def publish(self, doc, new=False, *, resumed=False, restored=False, batch=None):
         self.guard()
         if new:
@@ -150,10 +160,9 @@ class Board:
         need(files.read(file, desk.LIMIT) == raw, "RECORD_CHANGED")
         self.doc, self.path, self.pin = doc, file, pin
         if self.ordinary():
-            turn = doc["route"]["turn"]
             if self.worklist and not restored:
                 self.worklist.save(self, switch=resumed and bool(self.cases), batch=batch)
-            self.cases[turn] = (file, pin, doc["result"], len(doc["excluded"]))
+            self.remember_case(file, pin, doc)
         elif doc["route"] and doc.get("clues") and "intake" not in doc:
             # Never resume the point before an applicant was contacted.
             self.cases.pop(doc["route"]["turn"], None)
@@ -180,9 +189,7 @@ class Board:
         if self.worklist:
             cue["worklist"] = self.worklist.view(route["turn"])
         if self.ordinary():
-            cue["cases"] = [{"turn": turn, "pin": pin, "decision": result and result["decision"],
-                             "review": bool(result and result["review"]), "excluded": excluded}
-                            for turn, (_, pin, result, excluded) in sorted(self.cases.items())]
+            cue["cases"] = [summary.copy() for _, (_, summary) in sorted(self.cases.items())]
         active = desk.clues.pending(self.doc)
         if self.doc["waiting"] and not self.archive and not self.doc.get("clues"):
             if not self.worklist and not self.orders:
@@ -390,7 +397,8 @@ class Board:
             turn = data["turn"]
             accept(type(turn) is int and turn != self.doc["route"]["turn"] and turn in self.cases)
             accept(self.rounds < MAX_ROUNDS, "ROUND_LIMIT")
-            path, pin, _, _ = self.cases[turn]
+            path, summary = self.cases[turn]
+            pin = summary["pin"]
             accept(data["pin"] == pin, "STALE_RECORD")
             self.check()
             try:

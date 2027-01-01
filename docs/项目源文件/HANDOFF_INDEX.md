@@ -1,5 +1,7 @@
 # RunProof 接手与证据索引
 
+[RPF-685 全簿待办](https://github.com/MyKr-YSteinsK/runproof/issues/574) · [核对数字和限制](../project/STAGE_CLOSEOUT.md#跨批次找回待办) · [条件查询](../project/REFUND_DESK.md#查看全簿和待办)。本机 `.local/rpf-685/rev-1-20270102/` 下，`baseline.log` 给出上轮跨批差异，`agent02/follow.png`、`agent02/calls.json`、`ind02/results.json` 分别记录看板、操作顺序和交接复核。`delivery.json` 汇集命令和主线检查。
+
 [RPF-684 批量核对](https://github.com/MyKr-YSteinsK/runproof/issues/573) · [七笔结果与边界](../project/STAGE_CLOSEOUT.md#七笔紧急退款) · [续查方法](../project/REFUND_DESK.md#一次查一组订单)。本机 `.local/rpf-684/rev-1-20270102/` 下，`agent01/result.json` 是逐笔工具与下载摘要，`ind01/results.json` 为七份复核及篡改对照，`delivery.json` 汇集命令、实际检出和门禁证据。
 
 [240 笔订单操作](../project/REFUND_DESK.md#按订单查退款) · [同金额错件和一分钱退款](../project/STAGE_CLOSEOUT.md#两笔同额退款) · [RPF-683 逐笔验收](https://github.com/MyKr-YSteinsK/runproof/issues/572)。订单交接使用 `runproof-order-handoff/v1`，复核仍用 `desk-check`，与三笔、六笔对照分开。

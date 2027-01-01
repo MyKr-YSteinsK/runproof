@@ -118,6 +118,27 @@ aside,article,.record,dialog{background:var(--surface);border:1px solid var(--li
 .amount b{font-weight:inherit}
 #orderInfo{margin-top:.6rem;line-height:1.65;font-size:.84rem;overflow-wrap:anywhere}
 #orderInfo b{font:600 .87rem var(--mono);color:var(--ink)}
+.queueOverview{border:1px solid var(--line);border-radius:.8rem;overflow:hidden;font-size:.85rem}
+.queueHead,.queueFollow,.queueFollow button{display:flex;align-items:center;flex-wrap:wrap;gap:.45rem .8rem}
+.queueHead{padding:.22rem .95rem;color:var(--muted)}
+.queueHead strong{color:var(--ink)}
+.queueHead button{margin-inline-start:auto;color:var(--accent);padding:.22rem;min-height:2rem}
+.queueStats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:1px;background:var(--line);
+ border-block:1px solid var(--line)}
+.queueStats button{display:grid;text-align:left;grid-template-columns:1fr auto;align-items:baseline;
+ padding:.6rem .95rem;border-radius:0;border:0;gap:.15rem .3rem;color:var(--text)}
+.queueStats strong{font-size:1.35rem;font-weight:630;line-height:1.25;color:var(--ink)}
+.queueStats small{grid-column:1/-1;font:500 .82rem var(--mono);color:var(--muted)}
+.queueStats [data-queue=hold] strong{color:var(--warn)}
+.queueStats [data-queue=confirmed] strong{color:var(--good)}
+.queueOverview button[aria-pressed=true]{background:var(--tint);box-shadow:inset 0 -3px var(--accent)}
+.queueOverview button:focus-visible{outline-offset:-4px}
+.queueFollow{background:var(--canvas);padding:.4rem .6rem;gap:.4rem}
+.queueFollow button{font-size:.84rem;min-height:2rem;padding:.36rem .55rem;gap:.5rem;color:var(--accent)}
+.queueFollow small{font-size:.8rem}
+.queueFollow>span{color:var(--muted);font-size:.8rem;margin-inline:.4rem;flex:1 1 16rem}
+.orderHint{font-size:.85rem;color:var(--accent);margin:.55rem 0}
+.orderFilters:has([aria-invalid=true])+.orderHint{color:var(--warn)}
 .orderFilters{display:flex;gap:.55rem;flex-wrap:wrap;margin:.65rem 0}
 .orderFilters input,.orderFilters select,.orderFilters button,.orderPages button{font:inherit;font-size:.84rem;min-width:0;min-height:2.2rem;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:.5rem;padding:.45rem .7rem}
 .orderFilters input{flex:1 1 16rem}
@@ -128,6 +149,8 @@ aside,article,.record,dialog{background:var(--surface);border:1px solid var(--li
 .orderBatch .bar,.orderBatch .actions{display:flex;gap:.55rem;flex-wrap:wrap;align-items:center}
 .orderBatch button{font-size:inherit;white-space:normal}
 .orderBatch summary{cursor:pointer;color:var(--accent);font-weight:600}
+.batchHistory summary span{display:inline-block;margin-inline-start:.8rem;color:var(--muted);font-weight:450}
+.batchHistory small{color:var(--muted)}
 .orderBatch details+.batchPreview{border-top:1px solid var(--line);margin-top:.7rem;padding-top:.7rem}
 .batchTotals,.batchRows{display:grid;gap:.4rem;margin:.6rem 0}
 .batchTotals{grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr))}
@@ -152,6 +175,19 @@ aside,article,.record,dialog{background:var(--surface);border:1px solid var(--li
 .orderTable [data-rank=urgent]{color:var(--danger)}
 .orderTable [data-rank=high],.orderTable [data-state=waiting],.orderTable [data-state=hold],.orderTable [data-state=excluded]{color:var(--warn)}
 .orderTable [data-state=confirmed],.orderTable [data-state=rolled_back]{color:var(--good)}
+.orderTable .orderNext{grid-column:2/-1;color:var(--warn);font-size:.8rem}
+@media(max-width:58rem){
+ .queueStats button{grid-template-columns:1fr;padding:.5rem .55rem}
+ .orderTable .orderNext{grid-column:1/-1}
+}
+@media(max-width:40rem){
+ .queueStats{grid-template-columns:repeat(6,minmax(0,1fr))}
+ .queueStats button{grid-column:span 2;font-size:.78rem;padding:.5rem .35rem}
+ .queueStats button:nth-last-child(-n+2){grid-column:span 3;grid-template-columns:1fr auto}
+ .queueStats small{font-size:clamp(.65rem,3vw,.77rem)}
+ .queueHead{padding-inline:.45rem;gap:.25rem .55rem}
+ .queueFollow>span{font-size:.75rem}
+}
 .orderPages{font-size:.83rem;color:var(--muted);margin-top:.55rem}
 .orderPages>div{display:flex;align-items:center;gap:.7rem}
 @media(max-width:65rem){
