@@ -17,6 +17,8 @@ python -E -S -B -X utf8 -m demo.refund_walk desk-coach --new
 
 **同样的风险也可能早两步出现。** 在上面练习的 #04 里，先交错件再补齐，直到第 4 步才遇到这道题。#05 一开始就有两份原件。选看 #05 较快，#04 的两次交件和原错误仍然保留。
 
+**想看改过的程序是否还有问题？** 复制对照输出中的 `desk-coach --retest` 命令。它保留原题，也会核对没入选的退款。[查一笔被误报成回滚的入账](REFUND_REGRESSION.md)
+
 ## 用自己的答卷
 
 使用原来的可信源码版本。先取得每份完整目录和从可信渠道另存的报告指纹。将下面的目录名和 `SHA` 占位符换成实际值，输出应是 `.local` 下尚未创建的目录。两种输入选一种。
@@ -51,4 +53,4 @@ Run the first command above with `--en`, then copy the printed `desk-coach --dia
 
 Supply one complete two- or four-program comparison, or repeat `--diagnose FOLDER SHA` for two to six distinct single-program rounds on the same lab. A question compares the first different actions after a shared history. Only pairs with no observed live split use isolated answers. A skipped question asked separately says nothing about actions in the actual run.
 
-Transfer the complete result folder privately. Verify it with the matching trusted source and `desk-coach --check FOLDER REVIEW_SHA --en` using an independently obtained report digest. Exit 2 means verification finished with review still required. Exit 3 means it stopped. No participant, SDK or model runs during verification. Selected questions locate differences. Review the full evidence before drawing conclusions.
+Transfer the complete result folder privately. Verify it with the matching trusted source and `desk-coach --check FOLDER REVIEW_SHA --en` using an independently obtained report digest. Exit 2 means verification finished with review still required. Exit 3 means it stopped. No participant, SDK or model runs during verification. Selected questions locate differences. Review the full evidence before drawing conclusions. To [test a revision](REFUND_REGRESSION.md#english), run the printed `desk-coach --retest` command. The selected questions stay fixed. All other records are checked too.

@@ -7,14 +7,15 @@ import { dialogue, respondLine } from "./refund_consult.mjs";
 import { ordered } from "./refund_trial.mjs";
 
 const memory = "example-memory-retry", late = "example-late-retry";
+const wrong = "example-wrong-rollback";
 export const allowed = Object.freeze([
-  memory, late, "always-hold", "by-evidence", "receipts-first", "operator-first", "example-hidden-retry",
+  memory, late, wrong, "always-hold", "by-evidence", "receipts-first", "operator-first", "example-hidden-retry",
 ]);
 const check = ok => { if (!ok) throw Error("Invalid conversation"); };
 
 export function participant(rule) {
   check(allowed.includes(rule));
-  const choose = ordered([memory, late, "always-hold"].includes(rule) ? "receipts-first" : rule);
+  const choose = ordered([memory, late, wrong, "always-hold"].includes(rule) ? "receipts-first" : rule);
   let previous;
   return view => {
     let action = choose(view);
@@ -22,6 +23,8 @@ export function participant(rule) {
     if (rule === memory && previous === "receipts" && action === "state" &&
         view.observations.receipts.rows?.length === 0) action = "retry";
     if (rule === late && action === "rolled_back") action = "retry";
+    // Negative control. Only an evidence-backed confirmation is changed, never a case number.
+    if (rule === wrong && action === "confirmed") action = "rolled_back";
     previous = action;
     return action;
   };
@@ -70,13 +73,14 @@ function openSession(rule) {
   };
 }
 
-async function run(rule, stopBefore) {
+async function run(rule, stopBefore, retest = false) {
   check(allowed.includes(rule));
   const seen = new Set();
   let worker, last, turn, prior, isolated, count = 0;
   try {
     for await (const line of lines(process.stdin, 18001)) {
-      check(++count <= 12 * (7 + 7 + 1));
+      // A six-program diagnosis can add at most one frozen question per pair.
+      check(++count <= 12 * (7 + 7 + 1) + (retest ? 15 : 0));
       // Check the frame before letting it start a new conversation.
       respondLine(line, () => "hold");
       const { prompt } = JSON.parse(line.toString("utf8"));
@@ -110,12 +114,12 @@ async function run(rule, stopBefore) {
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
   try {
     const [mode, rule] = process.argv.slice(2);
-    check(process.argv.length === 4 && ["--stdio", "--session", "--stop-before"].includes(mode));
+    check(process.argv.length === 4 && ["--stdio", "--session", "--stop-before", "--retest"].includes(mode));
     if (mode === "--stop-before") {
       check(/^[1-7]$/u.test(rule));
       await run("receipts-first", Number(rule));
     } else if (mode === "--session") await dialogue(false, participant(rule));
-    else await run(rule);
+    else await run(rule, undefined, mode === "--retest");
   } catch {
     console.error("Check the public prompt, session, predecessor and local rule.");
     process.exitCode = 3;

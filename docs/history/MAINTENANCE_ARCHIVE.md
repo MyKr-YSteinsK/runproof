@@ -1,5 +1,11 @@
 # RunProof 维护归档
 
+## 2027-01-01 从程序分歧到复测新版
+
+[RPF-678 交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/567#issuecomment-8275669756)对应 [`9be32c45`](https://github.com/MyKr-YSteinsK/runproof/tree/9be32c45b93644728a94d0dd8d24c04d6d65471c)。[产品 2,570 项通过](https://github.com/MyKr-YSteinsK/runproof/actions/runs/53104268227/job/164446578529)，五个作业检出一致。[Canonical 同次核对](https://github.com/MyKr-YSteinsK/runproof/actions/runs/53104268175/job/164443815090)必需 987 项，982 通过、5 项允许跳过，两项必需缺口均为 0。
+
+[六套程序的 15 对分歧](../project/STAGE_CLOSEOUT.md#哪几步能分清六套程序)可用 4 道题区分，1 对须另行单问。[复查原结果](../项目源文件/HANDOFF_INDEX.md#哪几步能分清六套程序)使用原版本。`.local/rpf-678/rev-1-20270101/delivery.json` 收录 2,185 项，SHA-256 为 `a899f84b064e640e1eb8e5392fb0e6f6c7e77f8c8cce7a4ae8ea9ae5bdf5b913`。
+
 ## 2027-01-01 从交件影响到程序分歧
 
 [RPF-677 交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/566#issuecomment-8274620581)对应 [`6951d30b`](https://github.com/MyKr-YSteinsK/runproof/tree/6951d30b79955b157a2a727aef438aff493c3505)。[产品 2,560 项通过](https://github.com/MyKr-YSteinsK/runproof/actions/runs/53097968852/job/164426636310)，五个作业检出一致。[Canonical 同次核对](https://github.com/MyKr-YSteinsK/runproof/actions/runs/53097968775/job/164424166313)必需 987 项，982 通过、5 项允许跳过，两项必需缺口均为 0。

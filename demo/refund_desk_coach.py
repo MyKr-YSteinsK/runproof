@@ -12,7 +12,7 @@ from demo import refund_desk_coach_sdk as sdk, refund_desk_coach_view as view, r
 from demo import refund_desk_reply as reply, refund_desk_retest as single, refund_desk_review as group
 from demo import refund_relay_files as files, refund_transfer as transfer, verify_refunds
 from integrations.openjiuwen.inquiry import desk_coach as coach, desk_probe as probe, desk_review, refund_sheet as sheet
-from integrations.openjiuwen.inquiry import desk_coach_compare as comparison, desk_diagnosis as diagnosis
+from integrations.openjiuwen.inquiry import desk_coach_compare as comparison, desk_diagnosis as diagnosis, desk_regression
 from integrations.openjiuwen.inquiry.sources import canonical, digest, need
 
 
@@ -27,6 +27,10 @@ def arguments(modes):
     source.add_argument("--diagnose", action="append", nargs=2, metavar=("FOLDER", "SHA256"),
                         help="find the fewest distinguishing questions in a comparison, the four examples, "
                              "or 2 to 6 independent single-program runs from one lab")
+    source.add_argument("--retest", action=io.Once, nargs=2, metavar=("DIAGNOSIS", "SHA256"),
+                        help="keep the original questions and check a revision against every record")
+    cmd.add_argument("--program", action=io.Once, type=int, metavar="N",
+                     help="baseline number in the diagnosis, starting at 1 (required for --retest)")
     source.add_argument("--entry", action="append", nargs=2, metavar=("HANDOFF", "SHA256"),
                         help="complete desk handoff and digest, repeat up to 12 times")
     for flag, label, help_text in (
@@ -39,6 +43,8 @@ def arguments(modes):
     mode = cmd.add_mutually_exclusive_group()
     mode.add_argument("--rule", action=io.Once, choices=coach.RULES, help="one local control instead of the four examples")
     mode.add_argument("--stdio", action="store_true", help="send only public questions, one at a time")
+    mode.add_argument("--candidate", action=io.Once, nargs=2, metavar=("RUN", "SHA256"),
+                      help="for --retest, import an independent single-program coach run without asking new questions")
     single.disconnect_option(cmd)
     cmd.add_argument("--sdk-python", type=Path, action=io.Once, dest="reviewer",
                      help="run replayable continuations through the pinned local openJiuwen ReActAgent")
@@ -117,12 +123,17 @@ def rebuild(folder, saved, progress):
     return data, replay_checked(data, saved, progress)
 
 
-def replay_checked(data, saved, progress):
-    """Reconstruct one full replay from already checked review and bench inputs."""
-    origin = saved["origin"]
+def original_lab(data, origin):
     original, paper = probe.build(data.source, data.items, data.a, data.b, origin["round"],
                                   examples=origin["examples"], response=origin["answers"])
     need(origin["sha256"] == digest(original), "COACH_ORIGIN")
+    return original, paper
+
+
+def replay_checked(data, saved, progress):
+    """Reconstruct one full replay from already checked review and bench inputs."""
+    origin = saved["origin"]
+    original, paper = original_lab(data, origin)
 
     def replay(record):
         return coach.build(data.source, data.items, original, paper, origin["answers"], record["round"],
@@ -177,10 +188,8 @@ def command(folder, pin):
     return recovery.WALK + "desk-coach --check " + recovery.identity((folder, pin))
 
 
-def save(args, folder, scratch, progress, checkpoints):
-    pause = single.disconnect_path(args, folder, folder.with_name(folder.name + ".react"))
-    data, original, paper, answers = inputs(args, folder, scratch, progress, checkpoints)
-    nonce = uuid4().hex
+def collect(args, data, original, paper, answers, nonce, progress, checkpoints, pause=None):
+    """The caller closes the stream after the last question, including optional isolated probes."""
     if args.stdio:
         origin = {"round": original["round"], "examples": original["examples"], "answers": answers,
                   "sha256": digest(original)}
@@ -201,6 +210,13 @@ def save(args, folder, scratch, progress, checkpoints):
     data.check()
     report = coach.build(data.source, data.items, original, paper, answers, nonce, rules, progress,
                          respond=respond if args.stdio else None)
+    return report, respond if args.stdio else None
+
+
+def save(args, folder, scratch, progress, checkpoints):
+    pause = single.disconnect_path(args, folder, folder.with_name(folder.name + ".react"))
+    data, original, paper, answers = inputs(args, folder, scratch, progress, checkpoints)
+    report, _ = collect(args, data, original, paper, answers, uuid4().hex, progress, checkpoints, pause)
     if args.stdio:
         single.finish_stream(args.streams)
     data.check()
@@ -219,9 +235,15 @@ def compare(pairs, folder, progress, checkpoints):
 
 
 def run(args, progress, checkpoints):
-    from demo import refund_desk_diagnosis
+    from demo import refund_desk_diagnosis, refund_desk_regression
 
     need(not (args.check and args.out), "CHECK_READ_ONLY")
+    if args.retest:
+        need(args.program is not None, "REGRESSION_PROGRAM")
+        need((args.stdio or args.rule or args.candidate) and not (args.reviewer or args.on_disconnect),
+             "REGRESSION_MODE")
+    else:
+        need(args.program is None and not args.candidate, "REGRESSION_MODE")
     need(not getattr(args, "on_disconnect", None) or args.stdio, "RESCUE_STDIO_REQUIRED")
     need(not ((args.check or args.compare or args.diagnose) and (args.stdio or args.rule or args.reviewer)),
          "CHECK_READ_ONLY")
@@ -231,6 +253,8 @@ def run(args, progress, checkpoints):
         folder, saved = _read(args.check, progress)
         if saved["schema"] == diagnosis.SCHEMA:
             return refund_desk_diagnosis.receive(folder, saved, progress)
+        if saved["schema"] == desk_regression.SCHEMA:
+            return refund_desk_regression.receive(folder, saved, progress)
         folder, report, _ = _verify(folder, saved, progress)
         dispatched = None
     else:
@@ -240,6 +264,8 @@ def run(args, progress, checkpoints):
         recovery.argument(folder)
         if args.diagnose:
             return refund_desk_diagnosis.save(args.diagnose, folder, progress, checkpoints)
+        if args.retest:
+            return refund_desk_regression.save(args, folder, progress, checkpoints)
         if args.reviewer:
             files.destination(folder.with_name(folder.name + ".react"), [])
         if args.compare:
@@ -278,6 +304,10 @@ def main(args):
         from demo import refund_desk_diagnosis_view
 
         refund_desk_diagnosis_view.show(result, args.en)
+    elif result["report"]["schema"] == desk_regression.SCHEMA:
+        from demo import refund_desk_regression_view
+
+        refund_desk_regression_view.show(result, args.en)
     else:
         view.show(result, args.en)
     if result["status"] == "COACH_STOPPED":

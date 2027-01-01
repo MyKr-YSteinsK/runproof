@@ -1,0 +1,96 @@
+/* Keep record order, the two paths and the decision under review visually distinct. */
+#regression { min-height:100vh }
+#regression > .sh-page { max-width:1300px }
+.rg-lead { padding:32px 0 24px; grid-template-columns:minmax(0,1fr) minmax(246px,26%) }
+.rg-lead h1 { letter-spacing:-.025em }
+.rg-count > div, .rg-fixed, .rg-actions, .rg-title, .rg-back { display:flex; align-items:center; gap:12px; flex-wrap:wrap }
+.rg-count > div { line-height:1.2; margin-top:5px; gap:10px }
+.rg-count strong { font-size:30px; letter-spacing:-.04em }
+.rg-count > div span, .rg-count small { font-size:18px; color:var(--muted) }
+.rg-count p { margin-bottom:0 }
+.rg-fixed { gap:8px; border-block:1px solid var(--line); padding:14px 0 }
+.rg-fixed > strong { margin-right:10px }
+.rg-fixed button, .rg-actions button, .rg-title button { font-size:13px; min-height:36px; padding:7px 12px }
+.rg-fixed button span { font-size:12px; color:var(--muted); font-weight:500 }
+.rg-fixed button[aria-pressed=true] { background:var(--tint); color:var(--strong); border-color:var(--accent) }
+.rg-layout { display:grid; grid-template-columns:clamp(255px,26%,318px) minmax(0,1fr); margin-top:23px;
+  border:1px solid var(--line); border-radius:14px; overflow:hidden }
+.rg-rail { border-right:1px solid var(--line); background:var(--canvas); min-width:0; padding:22px 12px }
+.rg-rail h2 { font-size:15px; padding:0 9px 14px }
+.rg-list { display:grid; gap:5px }
+.rg-list button { min-width:0; align-items:stretch; flex-direction:column; gap:5px; text-align:left;
+  padding:11px 12px; border-color:transparent; background:transparent; font-size:13px; line-height:1.55; color:var(--text) }
+.rg-list button:hover, .rg-list button[aria-pressed=true] { background:var(--surface); border-color:var(--line) }
+.rg-list button[aria-pressed=true] { box-shadow:inset 3px 0 var(--accent),0 2px 5px #17213708; color:var(--strong) }
+.rg-list button > span:first-child { display:flex; gap:8px; justify-content:space-between; align-items:center; flex-wrap:wrap }
+.rg-list b { color:var(--ink); font:650 14px/1.4 var(--mono) }
+.rg-list small { color:var(--muted); font-size:12px; font-weight:500 }
+.rg-list button[data-priority=CHECK_CHANGE] > span:last-child, .rg-bad, .rg-list .rg-bad { color:var(--danger) }
+.rg-detail { padding:clamp(20px,2.3vw,34px); min-width:0; scroll-margin:10px }
+.rg-detail:focus-visible { outline-offset:-4px }
+.rg-title { justify-content:space-between }
+.rg-detail h2 { margin:7px 0 17px; font-size:clamp(20px,1.6vw,24px) }
+.rg-facts { background:var(--canvas); padding:15px 18px; border-radius:10px }
+.rg-facts h3 { font-weight:600; margin:0 0 12px; font-size:13px; color:var(--text) }
+.rg-facts dl { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px }
+.rg-facts dt,.rg-history,.rg-path small,.rg-note,.rg-pair span,.rg-pair p,.rg-isolated p,.rg-facts p {
+  color:var(--muted); font-size:13px }
+.rg-facts dd { margin-top:3px; font-weight:650; font-size:16px }
+.rg-pair { display:grid; grid-template-columns:1fr 1fr; gap:22px; margin-top:18px }
+.rg-pair > div { padding:0 12px; border-left:2px solid var(--accent) }
+.rg-pair strong { display:block; font-size:16px; margin-top:3px }
+.rg-pair p { margin-top:4px }
+.rg-pair .rg-bad,.rg-line .rg-bad { color:var(--danger) }
+.rg-good,.rg-line .rg-good { color:var(--good) }
+.rg-path { margin-top:18px }
+.rg-line { display:grid; grid-template-columns:64px repeat(2,minmax(0,1fr)); align-items:center;
+  padding:11px 14px; gap:11px; border-bottom:1px solid var(--line); line-height:1.5 }
+.rg-line div { display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 12px }
+.rg-line > span { font:500 13px var(--mono); color:var(--muted) }
+.rg-labels { font-size:13px; color:var(--muted) }
+.rg-line strong { font-weight:600 }
+.rg-split { background:var(--tint); box-shadow:inset 3px 0 var(--accent) }
+.rg-split > span { color:var(--strong) }
+.rg-actions { gap:8px; margin-top:16px }
+.rg-actions button,.rg-back button,.rg-title button { color:var(--strong) }
+.rg-alert,.rg-next { background:var(--sand); color:var(--warn); padding:10px 14px; margin-top:16px; border-radius:8px }
+.rg-isolated { padding:11px 0; border-top:1px solid var(--line) }
+.rg-isolated p { margin-top:3px }
+.rg-fold { margin-top:13px; font-size:13px }
+.rg-fold summary { cursor:pointer; color:var(--strong); padding-block:5px; width:fit-content; font-weight:570 }
+.rg-fold pre { margin-top:8px; padding:14px; background:var(--canvas); font:12px/1.6 var(--mono); border-radius:9px;
+  white-space:pre-wrap; max-height:325px; overflow:auto }
+.rg-notes { margin-top:20px }
+.rg-notes p { color:var(--muted); margin-top:3px; font-size:13px }
+.rg-back { padding:13px clamp(16px,3vw,48px); background:var(--canvas); border-bottom:1px solid var(--line) }
+.rg-compact { display:none }
+@media(max-width:940px) {
+  .rg-lead { grid-template-columns:1fr auto }
+  .rg-fixed > strong { flex-basis:100% }
+}
+@media(max-width:840px) {
+  .rg-layout { grid-template-columns:1fr; margin-top:15px }
+  .rg-rail,.rg-fixed { display:none }
+  .rg-compact { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,252px),1fr)); gap:10px 14px;
+    border-top:1px solid var(--line); padding-top:15px }
+  .rg-compact label { min-width:0; color:var(--muted); font-weight:600; font-size:13px }
+  .rg-compact select { color:var(--ink); width:100%; margin-top:5px; padding-inline:8px;
+    min-height:42px; display:block; font-size:14px; text-overflow:ellipsis }
+}
+@media(max-width:680px) {
+  .rg-lead { grid-template-columns:1fr; gap:15px; padding:22px 0 16px }
+  .rg-lead p { font-size:14px }
+  .rg-count { padding:0; border:none; display:flex; gap:4px 13px; flex-wrap:wrap; align-items:center; font-size:13px }
+  .rg-count > div,.rg-count p { margin:0 }
+  .rg-count strong { font-size:21px }
+  .rg-lead h1 { font-size:clamp(21px,5.2vw,25px) }
+  .rg-detail { padding:17px 14px }
+  .rg-line { gap:8px; padding:10px 7px; grid-template-columns:32px repeat(2,minmax(0,1fr)) }
+  .rg-line small,.rg-labels,.rg-line > span { font-size:12px }
+  .rg-line div { flex-direction:column; gap:1px }
+  .rg-facts { padding:12px 14px }
+  .rg-facts dl { grid-template-columns:1fr 1fr }
+  .rg-pair { gap:10px }
+  .rg-pair > div { padding:0 5px 0 10px }
+  .rg-pair strong { font-size:14px }
+}

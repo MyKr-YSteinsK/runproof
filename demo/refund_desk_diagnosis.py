@@ -64,11 +64,12 @@ def save(pairs, folder, progress, checkpoints):
     return result
 
 
-def receive(folder, saved, progress):
+def rebuild(folder, saved, progress, *, expected=("report.json", "index.html")):
     """Recheck the shared lab, then each program, including isolated and skipped questions."""
+    need(saved["schema"] == diagnosis.SCHEMA, "DIAGNOSIS_SCHEMA")
     pins = saved["sources"]
     need(type(pins) is list and 1 <= len(pins) <= diagnosis.MAX_PROGRAMS, "DIAGNOSIS_COUNT")
-    expected = ["report.json", "index.html", *(name(i + 1) for i in range(len(pins)))]
+    expected = [*expected, *(name(i + 1) for i in range(len(pins)))]
     progress.pop("component", None)
     bundle.inventory(folder, expected, progress)
     sources = []
@@ -86,9 +87,24 @@ def receive(folder, saved, progress):
             need(len(source["programs"]) == 1, "DIAGNOSIS_COUNT")
         sources.append(source)
     _input(progress, None)
-    progress.update(stage="diagnosis", component="report.json")
+    progress.update(stage="diagnosis", component=expected[0])
     report = diagnosis.build(sources)
     need(canonical(saved) == canonical(report), "DIAGNOSIS_CHANGED")
-    bundle.exact(folder, render(data, sources, report), progress)
-    data.check()
+    return data, sources, report
+
+
+def verify(folder, saved, progress):
+    data, sources, report = rebuild(folder, saved, progress)
+    payload = render(data, sources, report)
+
+    def guard():
+        bundle.exact(folder, payload, progress)
+        data.check()
+
+    guard()
+    return replace(data, guards=(guard,)), sources, report
+
+
+def receive(folder, saved, progress):
+    _, _, report = verify(folder, saved, progress)
     return _result(folder, report, True)

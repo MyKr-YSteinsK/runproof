@@ -8,7 +8,8 @@ import { once } from "node:events";
 const examples = dirname(fileURLToPath(import.meta.url));
 const root = resolve(examples, "../../..");
 const bench = process.argv[2] === "--bench";
-const coach = process.argv[2] === "--coach";
+const retest = process.argv[2] === "--retest";
+const coach = retest || process.argv[2] === "--coach";
 const context = process.argv[2] === "--context";
 const statements = process.argv[2] === "--statements";
 const disconnect = process.argv[2] === "--disconnect";
@@ -18,6 +19,7 @@ const practice = disconnect && source === "--new";
 const receipt = practice ? pin : desk ? options.shift() : null;
 const stop = disconnect && !practice && options[0] === "--before" ? options.splice(0,2)[1] : "4";
 const reference = bench && options[0] === "--against" ? options.splice(0, 3) : [];
+const program = retest ? options.shift() : null;
 const policy = coach || context || statements ? options.shift() : null;
 const engine = context && options[0] === "--engine" ? options.splice(0,2)[1] : "node";
 const sdk = ["openjiuwen","langgraph","pydantic-ai"].includes(engine);
@@ -26,13 +28,14 @@ const accepts = ["--en", "--json"];
 const env = Object.fromEntries(["SystemRoot", "WINDIR", "TEMP", "TMP", "LANG"].flatMap(
   k => process.env[k] ? [[k, process.env[k]]] : []));
 const start = (exe, args, cwd, report) => spawn(exe, args, {
-  cwd, env, windowsHide: true, stdio: ["pipe", "pipe", report], timeout: context ? 240000 : 150000,
+  cwd, env, windowsHide: true, stdio: ["pipe", "pipe", report], timeout: context || retest ? 240000 : 150000,
 });
 
 async function run() {
   if (!python || !isAbsolute(python) || !existsSync(python) || !source || (!practice && !/^[a-f0-9]{64}$/u.test(pin ?? "")) ||
       (disconnect && !/^[1-7]$/u.test(stop ?? "")) ||
       (desk && (!receipt || receipt.startsWith("-"))) ||
+      (retest && !/^[1-6]$/u.test(program ?? "")) ||
       (coach && !(await import("./refund_coach.mjs")).allowed.includes(policy)) ||
       (context && (!(await import("./refund_context.mjs")).rules.includes(policy) ||
         (!sdk && !["node","python"].includes(engine)) || !runtime || !isAbsolute(runtime) || !existsSync(runtime))) ||
@@ -49,6 +52,8 @@ async function run() {
     ? ["demo.refund_walk", "desk-context", "--reuse", resolve(source), pin, "--out", resolve(receipt)]
     : statements
     ? ["demo.refund_walk", "desk-reply", "--attach", resolve(source), pin, "--out", resolve(receipt)]
+    : retest
+    ? ["demo.refund_walk", "desk-coach", "--retest", resolve(source), pin, "--program", program, "--out", resolve(receipt)]
     : coach
     ? ["demo.refund_walk", "desk-coach", "--lab", resolve(source), pin, "--out", resolve(receipt)]
     : desk
@@ -64,7 +69,7 @@ async function run() {
     context ? ["refund_context.mjs", "--stdio", policy] :
     statements ? ["refund_reply.mjs", "--stdio", policy] :
     disconnect ? ["refund_coach.mjs", "--stop-before", stop] :
-    coach ? ["refund_coach.mjs", "--stdio", policy] :
+    coach ? ["refund_coach.mjs", retest ? "--retest" : "--stdio", policy] :
     ["refund_consult.mjs", bench ? "--stdio-bench" : "--stdio"];
   if (engine === "openjiuwen") clientArgs.push("--audit-dir", resolve(receipt) + ".workflow");
   const participant = start(worker ? runtime : process.execPath, clientArgs, worker ? root : examples, "inherit");
@@ -94,6 +99,7 @@ try {
 } catch {
   console.error(context ? "Expected --context PYTHON BASE PIN NEW_DIR RULE [--engine node|python|SDK [SDK_PYTHON]] [--en|--json]."
     : statements ? "Expected --statements PYTHON BASE PIN NEW_DIR guarded|hasty|silent [--en|--json]."
+    : retest ? "Expected --retest PYTHON DIAGNOSIS PIN NEW_DIR PROGRAM RULE [--en|--json]."
     : coach ? "Expected --coach PYTHON LAB PIN NEW_DIR RULE [--en|--json]."
     : disconnect ? "Expected --disconnect PYTHON --new NEW_DIR or --disconnect PYTHON HANDOFF PIN NEW_DIR [--before 1..7] [--en|--json]."
     : bench ? "Expected --bench PYTHON REVIEW PIN NEW_DIR [--against A_DIR A_PIN] [--en|--json]."

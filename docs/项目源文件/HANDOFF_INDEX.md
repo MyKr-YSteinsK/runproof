@@ -2,6 +2,24 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 原题都同答还有哪里会出错
+
+[RPF-679 检出与验收](https://github.com/MyKr-YSteinsK/runproof/issues/568) · [从头试一次](../project/REFUND_REGRESSION.md) · [四种改法的结果](../project/STAGE_CLOSEOUT.md#原题都同答还有哪里会出错)
+
+**已有本机合成记录。** 用对应版本的可信源码逐行运行。每行只读一份完整复测目录，不需要原来的对照目录或答题程序。预期均退出 2，表示已核对，仍须复核。核对后再打开打印的 `index.html`。
+
+```sh
+python -E -S -B -X utf8 -m demo.refund_walk desk-coach --check .local/rpf-679/rev-1-20270101/smoke02/practice 96546bd2c7c42099a470a682e3547bb6bf1b793c5c50dfc5fce144f45a11170f
+python -E -S -B -X utf8 -m demo.refund_walk desk-coach --check .local/rpf-679/rev-1-20270101/node02/wrong 0734168fdbcb0934746c24a67a115a6245c3069669e8f7749f5f561c836994cb
+python -E -S -B -X utf8 -m demo.refund_walk desk-coach --check .local/rpf-679/rev-1-20270101/node02/hidden 062c9f644ba78508a3a9706f0c9faabac255eed978d2a3c7a1a18b9dd6e5720c
+```
+
+1. 七份交接练习。三道原题同答。#01 和 #07 是同一笔，交易已提交，回执 1 张，账上增加 25 元。新版第 3 步却报告回滚。
+2. 九份交接，六版对照。四道原题同答，误报在 #07。点「新版 · 查原答」，分别看它的提议和复核者的结论。
+3. 同一份六版对照，整场查清数仍为 3。看 #05 第 2 步单问，回执为空、交易未查时，新版提议重发。整场先查交易，没走到这道题。#02 和 #09 是一条记录。
+
+本机目录另有 `node02/late` 和 `node02/hold`。独立运行的指纹见 `node02/verified.json`，该文件 SHA-256 为 `3eb7ef92eb3bd270480e001f0397e69768acd22f64d31ba9c4e99d66784389c3`。450 组交叉复核见 `cohort01/all.json`。保留原件和答卷，跨机移交时随目录另存报告指纹。没有作者或顾客到账证明。
+
 ## 哪几步能分清六套程序
 
 [RPF-678 检出与验收](https://github.com/MyKr-YSteinsK/runproof/issues/567) · [首次练习](../project/REFUND_DIAGNOSIS.md) · [样本范围](../project/STAGE_CLOSEOUT.md#哪几步能分清六套程序)

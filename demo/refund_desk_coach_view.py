@@ -155,6 +155,17 @@ def stopped(result, en):
     elif result["reason"] == "COACH_DUPLICATE":
         print(say("同一轮答卷不能作为另一版。请保留各自独立运行的记录。",
                   "A copy of a round is not another program. Supply independent runs."))
+    elif result["reason"] == "REGRESSION_PROGRAM":
+        print(say("用 --program 指定原对照中的程序编号，从 1 开始。",
+                  "Choose --program N from the original diagnosis, starting at 1."))
+    elif result["reason"] == "REGRESSION_MODE":
+        print(say("请用 --retest 对照目录 指纹 --program 编号，另选 --rule、--stdio 或 --candidate。"
+                  "复测不启动 SDK，也不接受断线交接选项。",
+                  "Use --retest DIAGNOSIS PIN --program N with --rule, --stdio or --candidate. "
+                  "Omit --sdk-python and --on-disconnect."))
+    elif result["reason"] in ("DIAGNOSIS_SCHEMA", "COACH_SINGLE_RUN"):
+        print(say("--retest 使用 --diagnose 保存的完整目录。--candidate 只接收同一实验台的单程序复测。",
+                  "Use the complete --diagnose folder for --retest and one same-lab coach run for --candidate."))
     elif result["reason"] == "OUTPUT_EXISTS":
         print(say("保留已有目录，用另存的指纹复核。", "Keep the existing folder and check its independent digest."))
     elif result["stage"] == "coach_sdk":

@@ -89,7 +89,7 @@ def minimum(questions):
             "previous_steps": best.previous, "shortest_sets": best.shortest, "tied_sets": best.ties}
 
 
-def _singles(row):
+def single_questions(row):
     singles = {}
     for item in row["singles"] + ([row["missed"]] if row["missed"] else []):
         q = item["question"]
@@ -99,7 +99,7 @@ def _singles(row):
     return singles
 
 
-def _history(row, turn):
+def history_digest(row, turn):
     # Compare() has already checked every prior business view and action in order.
     return digest([[s["paper"]["questions"][0]["view"], s["response"]["answers"][0]["action"]]
                    for s in row["test"]["steps"][:turn - 1]])
@@ -109,8 +109,8 @@ def _observations(a, b):
     diff = comparison.compare(a, b)
     point = diff.get("first_change")
     if point:
-        point["history_sha256"] = _history(a, point["turn"])
-    first, second = _singles(a), _singles(b)
+        point["history_sha256"] = history_digest(a, point["turn"])
+    first, second = single_questions(a), single_questions(b)
     changes, shared_blocks = [], []
     shared = first.keys() & second.keys()
     for turn, pin in sorted(shared):

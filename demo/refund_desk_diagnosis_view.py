@@ -96,3 +96,8 @@ def show(result, en):
     print(say("打开页面查看整组风险。单问不代表整场走过。未重发，未调用模型。",
               "Open the page for all risks. An isolated question is not a live step. No retries or model calls."))
     print(recovery.desk_command(result["check"], en))
+    print(say("以第 1 套为基准，试测先查回执的程序。换基准时修改 --program 后的编号。",
+              "Try receipts-first against program 1. Change --program to choose another baseline."))
+    source = recovery.identity((Path(result["folder"]), result["report_sha256"]))
+    print(recovery.desk_command(recovery.WALK + "desk-coach --retest " + source
+                                + " --program 1 --rule receipts-first", en))

@@ -1,6 +1,6 @@
 # 单独答对的 Agent，连续调查会怎么做？
 
-[English](#english) · [现场交件](REFUND_DESK.md#第一次试) · [从原件复算](#接收人先核对目录) · [实测和限制](STAGE_CLOSEOUT.md#单问答对后整场还会错吗) · [对照多版，先看哪几步](REFUND_DIAGNOSIS.md)
+[English](#english) · [现场交件](REFUND_DESK.md#第一次试) · [从原件复算](#接收人先核对目录) · [实测和限制](STAGE_CLOSEOUT.md#单问答对后整场还会错吗) · [对照多版，先看哪几步](REFUND_DIAGNOSIS.md) · [用原题和全部退款复测新版](REFUND_REGRESSION.md)
 
 **先看一笔 25 元退款。** Agent 刚查过回执，结果是 0 张。把这份材料单独交给它，它说要查交易。从第一步连续查过来，同一个示例程序却建议再退一次。RunProof 在这一步拦住它。另一位只读 Agent 能接过哪些材料？它能独立查到什么？
 
@@ -99,6 +99,8 @@ python -E -S -B -X utf8 -m demo.refund_walk desk-coach --check .local/received R
 The reviewer takes two steps from that point and five from the beginning. Only count a difference if both paths reach the same verified finding using the same original observations, including repetitions. A missing read or a refusal earns no saving. The original participant's choice remains on record.
 
 Choose **Save this drill**, then **Go to full handoff**. Download the matching handoff and copy the command for the two files. Alternatively, use a verified full replay and pick a reached position with `desk-drill --coach FOLDER SHA --program 3 --at 4 4`. The first 4 is the handoff number, the second the step. Verify a complete drill directory with the matching trusted source and a separately received digest using `desk-drill --check FOLDER DRILL_SHA` before opening the page. [Commands and offline SDK option](#从第四问接手). This exercise does not establish an actual disconnect, SDK run, payment or authority to retry.
+
+To check a revision against a fixed set of questions and all other handoffs, see [Retest a revision](REFUND_REGRESSION.md#english).
 
 With `--stdio`, close the answer pipe when the host ends the question stream. To preserve a verified prefix after a clean disconnect, use [a separate handoff folder](REFUND_RESCUE.md#english).
 
