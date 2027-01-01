@@ -575,7 +575,13 @@ def execute(args, progress, checkpoints):
     deposit = archive.Archive.existing(*args.archive) if args.archive else None
     if sdk:
         need(sdk == setup.layout(setup.ROOT)["python"], "USE_PINNED_PROJECT_SDK")
-    pages = None if preparing else server.assets()
+    pages = None
+    if not preparing:
+        try:
+            pages = server.assets()
+        except (OSError, UnicodeError):
+            progress["stage"] = "desk_assets"
+            raise ValueError("DESK_ASSETS_UNAVAILABLE") from None
     setup.local(setup.ROOT, ".local").mkdir(exist_ok=True)
     inputs = [] if args.new or args.handoff else [(args.case or args.source)[0]]
     if deposit:

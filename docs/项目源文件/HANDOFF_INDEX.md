@@ -2,6 +2,21 @@
 
 收到材料先保存原件。文件指纹应从独立可信的渠道取得，核对后才能把它当作预期值。证据支持的处置、文件是否齐全、谁签发了材料是三个不同的问题。[当前可用能力](../project/CURRENT_STATE.md) · [首次设置环境](RUNBOOK.md#环境)
 
+## 同一份报告能证明取件经过吗
+
+[保管人操作](../project/REFUND_PICKUP.md#上一班尝试过取件吗) · [结论和限制](../project/STAGE_CLOSEOUT.md#同一份报告能证明取件经过吗) · [RPF-674 验收与检出](https://github.com/MyKr-YSteinsK/runproof/issues/563)
+
+本机材料在 `.local/rpf-674/rev-1-20270101/`。原合成演练的保管命令和结果指纹仅留在保管端，勿转发。使用已核对的源码和当时独立保存的指纹。复查用 `desk-shift --check DIR REPORT_PIN --holder-log LOG RESULT_PIN`，退出 2 仍有待办。缺少独立指纹时用 `desk-shift --holder-files LOG` 只查文件名。不要重新取件。
+
+| 想查清的事 | 相对任务目录的文件 |
+| --- | --- |
+| 普通交接会隐去哪些差异 | `repro01/comparison.json` 比较两份报告、十一份能够对上的回单和一份关联已损坏的中断记录。 |
+| 两种语言的终端各给了什么命令 | `fresh01/practice.json` 保存 12 条实际命令与返回值。`fresh01/private-zh.out` 和 `fresh01/private-en.out` 分别核对回滚和仍缺事件文件。 |
+| 同一报告的记录不一致，或者换电脑只带三份记录 | `existing01/review.json` 保留首次对照，`move01/moved.json` 核对九组换目录输入和最终申请。 |
+| 程序断线或记录在检查间变化 | `stop01/stages.json` 与同目录的 `*.call.json` 保存断点和复核命令。`controls01/controls.json` 核对输入顺序、副本、计数与异常文件。 |
+| 为什么问这一项，答复丢失后有没有重取 | `verify-web02/browser.log` 与 `verify-shots02/screens/` 对应合成演练，后者为 Chromium 视口模拟。`check-pages-pre/result.json` 和 `check-pages-post/result.json` 比较缺页时的启动提示。 |
+| 检查范围、早期失败和最终版本 | `local-acceptance.json`、`review-index.json`、`delivery.json`。完整资源的回归见 `verify-unit03/unit.err`、`verify-unit04/unit.err`。早期缺资源的局部环境结果单列。 |
+
 ## 只能补一件时能多查清几笔
 
 [第一次试](../project/REFUND_PICKUP.md) · [统计与限制](../project/STAGE_CLOSEOUT.md#只能补一件时能多查清几笔) · [RPF-673 实际交付](https://github.com/MyKr-YSteinsK/runproof/issues/562)

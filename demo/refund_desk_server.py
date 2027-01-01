@@ -20,7 +20,7 @@ ASSETS = {"/": ("refund_desk.html", "text/html"), "/desk.js": ("refund_desk.js",
           "/drill.css": ("refund_desk_drill.css", "text/css"),
           "/context.css": ("refund_desk_context.css", "text/css"),
           "/reply.css": ("refund_desk_reply.css", "text/css"),
-          "/clues.js": ("refund_desk_clues.js", "text/javascript"), "/desk.css": ("refund_desk.css", "text/css")}
+          "/clues.js": ("refund_desk_questions.js", "text/javascript"), "/desk.css": ("refund_desk.css", "text/css")}
 POLICY = ("default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src data:; "
           "object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
 
@@ -32,6 +32,8 @@ class Rejected(ValueError):
 def assets():
     from demo import refund_desk_lab_view, refund_desk_reply_view
     pages = {url: (mime, Path(__file__).with_name(name).read_bytes()) for url, (name, mime) in ASSETS.items()}
+    if any(not body.decode("utf-8").strip() for _, body in pages.values()):
+        raise OSError("empty desk resource")
     pages["/lab.js"] = ("text/javascript", (refund_desk_lab_view.script() + "\nexport {labDigest, mountLab};").encode())
     reply = refund_desk_reply_view.script()
     pages["/reply.js"] = ("text/javascript", (reply + "\nexport {mountReply, replyPins, replyExamples};").encode())

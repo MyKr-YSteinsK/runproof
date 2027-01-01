@@ -37,6 +37,29 @@ class DeskRecoveryChecks:
     def forbid_new_refunds(self):
         self.enterContext(patch.object(host.refund_case.source, "start", side_effect=AssertionError("new refund")))
 
+    def test_desk_missing_page_stops_before_setup_without_blame_on_the_case(self):
+        folder = self.root / self._testMethodName
+        folder.mkdir()
+        page = folder / "stub.js"
+        out = folder / "never"
+        args = ("desk", "--new", "--out", out)
+        with (patch.object(host.server, "__file__", str(folder / "server.py")),
+              patch.dict(host.server.ASSETS, {"/clues.js": (page.name, "text/javascript")}, clear=True),
+              patch.object(host, "prepare", side_effect=AssertionError("no new case")),
+              patch.object(host.archive.Archive, "take", side_effect=AssertionError("no pickup")),
+              patch.object(host.server, "LocalDesk", side_effect=AssertionError("no listener"))):
+            for raw in (None, b"  ", b"\xff"):
+                if raw is not None:
+                    page.write_bytes(raw)
+                stopped = walk.call(self, 3, *args)
+                self.assertEqual((stopped["stage"], stopped["reason"], stopped["next"]),
+                                 ("desk_assets", "DESK_ASSETS_UNAVAILABLE", "RECHECK_DESK_FILES"))
+                self.assertEqual((stopped["new_refund_attempts"], stopped["provider_requests"]), (0, 0))
+                self.assertNotIn("records", stopped)
+            self.assertIn("调查台的页面文件", terminal(self, *args))
+            self.assertIn("Check your copy of RunProof", terminal(self, *args, "--en"))
+        self.assertFalse(out.exists())
+
     def restored_sdk_args(self):
         self.forbid_new_refunds()
         board = self.desk_board()

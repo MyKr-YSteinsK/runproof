@@ -255,6 +255,9 @@ class DeskPickupChecks:
         self.assertNotIn("recovery", stopped)
         self.assertIn("desk-shift --check ", stopped["inspect"])
         self.assertNotIn("--sample-archive", stopped["inspect"])
+        self.assertIn("--holder-files", stopped["holder_files"])
+        self.assertIn("--holder-log", stopped["holder_check"])
+        self.assertNotIn("--sample-archive", stopped["holder_check"])
         pin = load(log / "result.json")["report_sha256"]
         self.assertIn(pin, stopped["inspect"])
         with patch.object(archive.Archive, "take", side_effect=AssertionError("second pickup")):

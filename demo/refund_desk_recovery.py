@@ -129,6 +129,8 @@ class Checkpoints:
     def stopped(self, progress):
         # A rejected input must never be copied into a suggested command.
         info = {k: progress[k] for k in ("stage", "records", "original", "attempts") if k in progress}
+        if info["stage"] == "desk_assets":
+            return {**info, "next": "RECHECK_DESK_FILES", "new_refund_attempts": 0, "provider_requests": 0}
         if self.interruption:
             saved = self.interruption
             return {**info, "stage": saved["stage"], "slot": saved["slot"], "turn": saved["turn"],
@@ -390,6 +392,12 @@ def explain(data, en):
     if show_interruption(data, en):
         return
     print(data["status"], data["stage"], data["reason"])
+    if data["reason"] == "DESK_ASSETS_UNAVAILABLE":
+        print("The desk could not load its page files. Check your copy of RunProof. "
+              "No new refund or pickup started. Keep the originals and their digests." if en else
+              "调查台的页面文件缺失或无法读取。请核对 RunProof 程序是否完整。"
+              "本次没有新建退款或取件，请保留原件和原指纹。")
+        return
     if data["reason"] == "REPEATED_SIZE":
         print("Omit --also to check one group. To compare two groups, use a three-request handoff and a six-request handoff."
               if en else "单看一组请去掉 --also。合并比较请使用一组三笔和一组六笔的完整交接。")

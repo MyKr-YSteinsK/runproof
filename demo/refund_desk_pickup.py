@@ -7,6 +7,7 @@ from uuid import uuid4
 from community.openjiuwen import review_refunds as io
 from demo import prepare_openjiuwen as setup, refund_case, refund_desk_archive as archive
 from demo import refund_desk_handoff as handoff, refund_desk_pickup_view as view, refund_desk_recovery as recovery
+from demo import refund_desk_holder as private
 from demo import refund_desk_review as group, refund_relay_files as files, refund_transfer as transfer
 from demo import refund_desk_shift_files as shift
 from integrations.openjiuwen import refund_ledger as native
@@ -220,14 +221,22 @@ def _rebuild(batch, folder, saved, progress):
     return pickup.report(batch.report, items, choice, updated), updated
 
 
-def receive(folder, saved, progress):
+def receive(folder, saved, progress, holder_logs=None):
     """Recompute the admissible choice before interpreting any claimed delivery."""
     batch = shift.receive((folder / "before", saved["before_sha256"]), progress)
     report, updated = _rebuild(batch, folder, saved, progress)
     progress["component"] = "report.json"
     need(canonical(report) == canonical(saved), "PICKUP_REPORT")
-    _exact(folder, _payload(batch.report, report, updated), batch.check, progress)
-    return _receipt(folder, batch, report, checked=True)
+    payload = _payload(batch.report, report, updated)
+
+    def check():
+        _exact(folder, payload, batch.check, progress)
+
+    check()
+    result = _receipt(folder, batch, report, checked=True)
+    if holder_logs:
+        result["holder_review"] = private.review(holder_logs, batch, report, check, progress)
+    return result
 
 
 def _execute(args, folder, batch, holder, log, audit, progress, checkpoints):
@@ -253,10 +262,12 @@ def _execute(args, folder, batch, holder, log, audit, progress, checkpoints):
         link = {**bound, "report_sha256": digest(report)}
         _write(log, "result.json", link)
         access["result_sha256"] = digest(link)
+        access["check"] = private.command(receipt["check"], log, access["result_sha256"])
         receipt["holder_this_command"] = access
         _check_log(log, access)
     _publish(folder, batch, _payload(batch.report, report, updated), progress, checkpoints)
     if access:
+        progress["holder_check"] = access["check"]
         _check_log(log, access)
     checkpoints.pending = None
     return receipt

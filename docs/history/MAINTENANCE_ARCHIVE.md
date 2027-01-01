@@ -1,5 +1,11 @@
 # RunProof 维护归档
 
+## 2027-01-01 从选件建议到保管记录复核
+
+[RPF-673 交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/562#issuecomment-8270119038)对应 [`dda2b155`](https://github.com/MyKr-YSteinsK/runproof/tree/dda2b155272c1452feb4335079286a2f154c891a)。[产品 2,520 项通过](https://github.com/MyKr-YSteinsK/runproof/actions/runs/53064824817/job/164318211326)。[Canonical 同次核对](https://github.com/MyKr-YSteinsK/runproof/actions/runs/53064824794/job/164318211565)必需 987 项，982 项通过，5 项允许跳过。Runtime 和 RPF-89 必需缺口均为 0。
+
+[先补哪件](../项目源文件/HANDOFF_INDEX.md#只能补一件时能多查清几笔)的本机交付索引 `.local/rpf-673/rev-1-20270101/delivery.json` 覆盖 4,154 份文件，SHA-256 为 `49774c1b43d4c218e1f9e6d1a5a9068f7207a0fe9d6342f23aec075dd3b8e57d`。以 `edition01/` 复核最终页面。保管端的取件记录另存，复核它们不改变原报告、历史依据或商家结论。
+
 ## 2027-01-01 从按申请接班到补一件原件
 
 [RPF-672 交付记录](https://github.com/MyKr-YSteinsK/runproof/issues/561#issuecomment-8268384580)对应 [`a2461023`](https://github.com/MyKr-YSteinsK/runproof/tree/a24610231ee2cca0ee5307a29b8567bc97d84c0a)。[产品 2,510 项通过](https://github.com/MyKr-YSteinsK/runproof/actions/runs/53056085859/job/164289621435)。[Canonical 同次核对](https://github.com/MyKr-YSteinsK/runproof/actions/runs/53056085885/job/164289621716)必需 987 项，982 项通过，5 项允许跳过。Runtime 和 RPF-89 必需缺口均为 0。

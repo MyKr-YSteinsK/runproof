@@ -6,11 +6,11 @@ import stat
 
 from community.openjiuwen import evidence, lookup_evidence as lookup, review_refunds as io
 from demo import refund_relay_files as files
+from integrations.openjiuwen.inquiry.desk_holder import COLLECTION as RECEIPT
 from integrations.openjiuwen.inquiry import refund_consult as consult, refund_desk as desk
 from integrations.openjiuwen.inquiry.sources import PIN, canonical, digest, fields, need, strict
 
 SCHEMA = "runproof-local-deposit/v1"
-RECEIPT = "runproof-local-collection/v1"
 BOXES = tuple(f"box-{n:02d}" for n in range(1, 17))
 LIMIT = 256 * 1024
 ERRORS = (OSError, TypeError, KeyError, ValueError, OverflowError, RecursionError)

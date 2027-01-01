@@ -6,6 +6,7 @@ from uuid import uuid4
 
 from community.openjiuwen import refund_ledger as ledger, review_refunds as io
 from demo import refund_case, refund_desk_coach_sdk as sdk, refund_desk_pickup as pickup
+from demo import refund_desk_holder as private, refund_desk_holder_view as private_view
 from demo import refund_desk_recovery as recovery, refund_desk_rescue as rescue, refund_desk_retest as single
 from demo import refund_desk_review as group, refund_desk_shift_view as view, refund_relay_files as files, verify_refunds
 from demo.refund_desk_shift_files import command, pages, restore
@@ -25,6 +26,7 @@ def arguments(modes):
                             ("check", "rebuild a desk-shift directory, never start an SDK or participant")):
         source.add_argument("--" + name, action=io.Once, nargs=2, metavar=("FOLDER", "SHA256"), help=help_text)
     pickup.arguments(cmd, source)
+    private.arguments(cmd, source)
     cmd.add_argument("--sdk-python", type=Path, action=io.Once,
                      help="use local openJiuwen for a rescue or one-file decision")
     cmd.add_argument("--out", type=Path, action=io.Once, help="new private directory under .local")
@@ -48,6 +50,9 @@ def collect(args, progress):
 
 
 def run(args, progress, checkpoints):
+    private.validate(args)
+    if args.holder_files is not None:
+        return private.inventory(args.holder_files, progress)
     practice = args.new or args.example_case
     if args.next or practice:
         return pickup.run(args, progress, checkpoints)
@@ -59,7 +64,8 @@ def run(args, progress, checkpoints):
         progress["component"] = "report.json"
         saved = single.received((folder / "report.json", args.check[1]), shift.LIMIT)
         if saved["schema"] == pickup.SCHEMA:
-            return pickup.receive(folder, saved, progress)
+            return pickup.receive(folder, saved, progress, args.holder_log)
+        need(not args.holder_log, "HOLDER_NEEDS_PICKUP")
         report = restore(folder, saved, progress).report
     else:
         pair = args.review or args.rescue
@@ -107,12 +113,25 @@ def main(args):
         if "holder" in progress:
             result.pop("recovery", None)
             result.update(holder=progress["holder"], next="CHECK_HOLDER_BEFORE_RETRY")
+            result["holder_files"] = private.inspect_command(progress["holder"])
+            if "holder_check" in progress:
+                result["holder_check"] = progress["holder_check"]
+        if "holder_number" in progress:
+            result["holder_number"] = progress["holder_number"]
+        if args.holder_log or args.holder_files is not None:
+            result.update(next="RECONCILE_HOLDER_LOG", pickup_authorized=False)
     if args.json:
         print(canonical(result).decode())
     elif result["status"] in ("PICKUP_CHECKED", "PICKUP_SAVED"):
         pickup.view.show(result, args.en)
+    elif result["status"] == "HOLDER_UNVERIFIED":
+        private_view.inventory(result, args.en)
     else:
         view.show(result, args.en)
+        if result["status"] == "SHIFT_STOPPED":
+            private_view.stopped(result, args.en)
     if result["status"] == "SHIFT_STOPPED":
         return 3
+    if result["status"] == "HOLDER_UNVERIFIED":
+        return 2
     return 2 if result["report"]["review"] else 0

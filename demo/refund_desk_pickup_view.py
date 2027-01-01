@@ -1,7 +1,8 @@
 """One-file choices and their limits, shared by the terminal and the self-contained page."""
 from pathlib import Path
 
-from demo import refund_desk_lab_view, refund_desk_recovery as recovery, refund_desk_shift_view as shift
+from demo import refund_desk_holder_view as private, refund_desk_lab_view
+from demo import refund_desk_recovery as recovery, refund_desk_shift_view as shift
 from integrations.openjiuwen.inquiry.sources import digest
 
 CHOICES = {
@@ -21,17 +22,6 @@ ARRIVALS = {
     "SEPARATE": ("同一申请的独立调查", "Separate investigation of the same request"),
 }
 WORDS = {**shift.LEDGER, **shift.TASKS, **shift.OWNERS, **shift.STATES, **CHOICES, **ARRIVALS}
-STOPS = {
-    "NO_GRANT": ("没有取件许可", "No grant"),
-    "OUTSIDE_GRANT": ("登记位置不在许可内", "Outside the grant"),
-    "NO_ENTRY": ("没有相符登记", "No matching entry"),
-    "MULTIPLE_COPIES": ("多个位置都匹配", "Several matching locations"),
-    "INCOMPLETE_INDEX": ("登记不全", "Incomplete index"),
-    "INDEX_INVALID": ("归档登记未通过核对", "Invalid archive index"),
-    "WRONG_FILE": ("原件不符", "Wrong file"),
-    "FILE_UNAVAILABLE": ("原件无法读取", "File unavailable"),
-    "INPUT_CHANGED": ("取件时输入发生变化", "Input changed during pickup"),
-}
 
 
 def page(before, report):
@@ -51,17 +41,20 @@ def show(result, en):
     report = result["report"]
     choice, after = report["choice"], report["after"]
     arrival = report.get("arrival")
-    if arrival:
+    review = result.get("holder_review")
+    if review:
+        private.review(review, WORDS[review["owner"]][en], en)
+    elif arrival:
         print(say("收到完整交接", "Received handoff"), "·", ARRIVALS[arrival["relation"]][en])
     else:
         print(say("单次补件", "One original"), "·", CHOICES[choice["priority"]["proposal"]][en])
     if result["new_refund_attempts"]:
         print(say("已新建三笔合成退款。", "Created three synthetic refunds."))
-    if choice["suggested"] and not arrival:
+    if choice["suggested"] and not (arrival or review):
         print(say("Agent 建议", "Agent suggestion"), f'#{choice["suggested"]:02}')
-    if choice["explicit"]:
+    if choice["explicit"] and not review:
         print(say("本次明确指定", "Explicit choice"), f'#{choice["explicit"]:02}')
-    for row in ([] if arrival else choice["options"]):
+    for row in ([] if arrival or review else choice["options"]):
         if question := row["question"]:
             print(shift.view.numbers(question["slots"]), WORDS[question["owner"]][en],
                   say("仍缺", "Missing"), len(question["missing"]))
@@ -69,12 +62,15 @@ def show(result, en):
         log = access["collection"]
         print(say("样例建档读取", "Sample setup reads"), access["archive"]["setup_reads"],
               say("登记读取", "Index reads"), log["metadata_reads"],
-              say("尝试打开", "Open attempts"), log["attempts"], say("实际读到", "Files read"), log["reads"])
+              say("尝试打开", "Open attempts"), log["attempts"], say("完整读回", "Complete reads"), log["reads"])
         if log["reason"] != "MATCH":
-            print(STOPS[log["reason"]][en], say("已停手，先核对保管记录。", "Stopped. Check the holder log first."))
+            print(private.FINDING[log["reason"]][en], say("已停手，先核对保管记录。", "Stopped. Check the holder log first."))
         print(say("另存保管记录，勿交出", "Keep private holder log separately"), access["folder"])
-    else:
+    elif not review:
         print(say("本次未从保管目录取件。", "No archive pickup on this command."))
+        if result["status"] == "PICKUP_CHECKED" and not arrival and choice["selected"]:
+            print(say("单看报告无法核实此前取件经过。保管人可另用 --holder-log 和独立指纹核对。",
+                      "This report alone cannot verify earlier access. Holders can add --holder-log with an independent digest."))
     if arrival:
         group, = [g for g in arrival["queue"] if arrival["slot"] in g["slots"]]
         print(say("归入原申请", "Matched original request"), shift.view.numbers(arrival["before_slots"]),
@@ -107,6 +103,10 @@ def show(result, en):
               "Synthetic. No proof of customer settlement or permission to retry. Keep the folder private and pin separately."))
     print(Path(result["page"]).as_uri() + ("#en" if en else ""))
     print(recovery.desk_command(result["check"], en))
+    if access:
+        print(say("保管人私存结果指纹", "Privately save the holder result digest"), access["result_sha256"])
+        print(say("仅供保管人复核，勿转发下条命令。", "Private holder check. Do not forward the next command."))
+        print(recovery.desk_command(access["check"], en))
     if "practice" in result:
         print(say("用同批合成材料另建练习归档，最多取一件", "Same batch, separate sample deposit, at most one pickup"))
         print(recovery.desk_command(result["practice"], en))

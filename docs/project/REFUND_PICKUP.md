@@ -49,8 +49,36 @@ python -E -S -B -X utf8 -m demo.refund_walk desk-shift --next SHIFT PIN
 
 - 整套结果目录只交可信接收人。`before/` 是完整的原接班清单。新目录另有 `report.json`、`index.html`，收到完整交接或成功补件后才有 `after.json`。保管人把同级 `.holder` 目录留在本地，运行人另存 `.react` 审计。不要把这些私有目录塞进交接目录。
 - **先验再打开页面。** 用接收目录和另外取得的**本次报告指纹**运行 `python -E -S -B -X utf8 -m demo.refund_walk desk-shift --check DIR REPORT_PIN`。有新交接时还可按终端的 `desk-check` 命令单独复算它。两次检查都不会再次取件或运行 SDK。复算覆盖材料和判断，不能证明签发人、材料齐全、最新状态或保管端访问。
-- **没有新进度时，先查保管端。** 查看终端给出的目录，依次核对取件意图 `intent.json`、实际尝试和读数 `collection.json`、关联报告指纹的 `result.json`。仅有预览和取件失败可能留下完全相同的可交接报告。记录不全、发生变化或结果不明时保留原件，先按给出的只读命令核对已写结果，转人工处理。不要换位置再取。
+- **没有新进度时，先查保管端。** 只看建议、没获准、没读到和读到错件都可能留下完全相同的报告。[用单独保留的指纹核对取件经过](#上一班尝试过取件吗)。记录不全或结果不明时保留原件，转人工处理。不要换位置再取。
 - 退出 **0** 表示材料没有复核标记，**2** 表示有待办或保留了早先的复核标记，**3** 表示核对停止。先核对状态和指纹。任何结果都不授权重发退款或通知顾客。
+
+## 上一班尝试过取件吗
+
+申请 02 的事件文件仍未补齐。只看交接报告，你不知道上一班有没有试过打开它。**先找当时的保管人。** 取件有完整回单时，终端最后一条带 `--holder-log` 的命令供保管人自己复核。保管记录和这条命令都留在本地。普通收件人只用上方不带它的 `--check`。
+
+1. 在可信源码的 `.local/` 下分别保留交接目录和保管记录目录。保管记录只需 `intent.json`、`collection.json`、`result.json` 三个文件，勿补写缺页。核对时不需要原归档或 SDK。
+2. 找出当时在独立可信位置保存的两枚指纹。第一枚来自交接报告，第二枚来自终端的「保管人私存结果指纹」或当时 JSON 的 `holder_this_command.result_sha256`。如果今天才从待查的文件算出一枚，不能用它证明文件从未改过。
+3. 复制原保管命令，或在下方替换两个目录和两枚指纹。换目录只改路径。原始接班清单、主动来件和没有选中问题的报告都不能代替取件报告。
+
+```sh
+python -E -S -B -X utf8 -m demo.refund_walk desk-shift --check DIR REPORT_PIN --holder-log LOG RESULT_PIN
+```
+
+| 保管记录写了什么 | 接班人可以确认到哪一步 |
+| --- | --- |
+| 尝试 0，完整读回 0 | 这份记录停在候选文件之前。看原因，可能是没有许可、登记不全或出现多个位置。 |
+| 尝试 1，完整读回 0 | 已开始检查候选，未拿到完整文件。不能据此断定读了零字节。 |
+| 尝试 1，完整读回 1 | 先看相符、错件还是输入版本无法确认。只有相符且能从原调查重建新进度，才看后续查账结果。 |
+
+样例建档、检查登记和读取候选分开计数。**同一报告有几份回单时**，在同一命令末尾重复 `--holder-log LOG RESULT_PIN`，最多 12 组。相同回单的副本列在一起。不同回单逐份显示，无法排出先后或加总成实际访问次数。任何一组未通过都停止，保留输入序号和出错文件名。只核对记录和报告的对应关系，不能证明实际访问、许可来源或记录齐全。
+
+**断线，没留下可信结果指纹。** 只用下方命令查三个文件是否在场，不打开内容。即使三个都在，仍显示经过未知，退出 2。保留现场，请保管人找原始记录。不要重新取件、补签或重发退款。
+
+```sh
+python -E -S -B -X utf8 -m demo.refund_walk desk-shift --holder-files LOG
+```
+
+[同一份报告，九种停手记录](STAGE_CLOSEOUT.md#同一份报告能证明取件经过吗) · [本机复核样本](../项目源文件/HANDOFF_INDEX.md#同一份报告能证明取件经过吗)
 
 ## English
 
@@ -69,3 +97,15 @@ With an existing shift use `desk-shift --next SHIFT PIN` for a preview. Add `--a
 Already received a complete handoff? Use `--received FILE FILE_PIN` with `--next` alone. A separate investigation can establish the merchant outcome while leaving an earlier question unanswered. Preserve all refusals and gaps. Never infer customer settlement or retry permission.
 
 Keep the whole output private. Verify the directory with a separately trusted report digest using `python -E -S -B -X utf8 -m demo.refund_walk desk-shift --check DIR REPORT_PIN --en` before opening the page. This needs no SDK or archive. Exit 2 keeps earlier flags or outstanding work. Exit 3 stops the check. The report cannot establish private access, issuer, completeness or freshness. Preserve the separate holder logs and reconcile any uncertain result before further action.
+
+### Did the previous shift try to collect a file?
+
+The same report can accompany a preview, a refusal of access, an incomplete read or a wrong file. Holders should privately save the last command containing `--holder-log` and the independent result digest printed with it. Keep this command and the log out of the handoff. The result digest is also in the original JSON output under `holder_this_command.result_sha256`.
+
+```sh
+python -E -S -B -X utf8 -m demo.refund_walk desk-shift --check DIR REPORT_PIN --holder-log LOG RESULT_PIN --en
+```
+
+Use separate directories under `.local/`. Bring only the complete report directory and three private files in LOG, named `intent.json`, `collection.json` and `result.json`. The check never opens the archive. An attempt starts before the candidate is inspected. Zero complete reads cannot establish that zero bytes were read. A complete read can still be the wrong file. Check the reason and the verified follow-up.
+
+Repeat `--holder-log LOG RESULT_PIN` for up to 12 receipts for the same report. Every copy must pass. Different receipts show separate accounts, without establishing chronology or a count of real accesses. If the saved digest is missing, use `desk-shift --holder-files LOG --en` to check file presence only. Even three present files leave the history unknown. Preserve them and consult the holder. No result grants another pickup or refund.

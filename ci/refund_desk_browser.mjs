@@ -272,10 +272,24 @@ export async function checkRefundDesk(t, context) {
     await move("#clueStart");
     assert.match(await text("clueCue"), /线上.*下午/);
     assert.equal(await evaluate("document.getElementById('handover').hidden"), true);
+    const questionPin = await text("pin");
+    const scores = () => evaluate(`Array.from(document.querySelectorAll('#clueWhy meter'), m =>
+      [m.getAttribute("aria-label"), m.value, m.max, m.parentElement.classList.contains("chosen")])`);
+    await click("#clueWhy summary", await label("#clueWhy summary"));
+    assert.deepEqual(await scores(), [["办理渠道能分清的份数", 3, 3, true], ["办理时段能分清的份数", 3, 3, false]]);
+    assert.match(await text("clueWhy"), /合计 5 问.*合计 5 问.*三项都相同，按目录顺序先问办理渠道/);
+    assert.match(await text("clueWhy"), /线上.*2 份.*再问办理时段/);
+    assert.match(await text("clueWhy"), /门店.*1 份.*核对唯一候选/);
+    await page("Emulation.setDeviceMetricsOverride", { width: 320, height: 810, deviceScaleFactor: 1, mobile: false });
+    assert.ok(await evaluate("document.documentElement.scrollWidth <= innerWidth"));
+    assert.equal(await text("pin"), questionPin);
     const mid = await move('[data-clue="web"]');
     assert.match(await text("stage"), /什么时候办.*还剩 2 份/);
     await click("#clueWhy summary", await label("#clueWhy summary"));
     assert.equal(await evaluate("document.querySelectorAll('#clueWhy .possible').length"), 2);
+    assert.deepEqual(await scores(), [["办理时段能分清的份数", 2, 2, true]]);
+    assert.match(await text("clueWhy"), /最多剩 1 份 · 合计 2 问/);
+    assert.doesNotMatch(await text("clueWhy"), /三项都相同/);
     const [record] = await save(2, mid, "round-002-0-clue-" + mid.slice(0, 16));
     const replay = (code, file, pin) => runRelay(code, ...fixture, "desk-check", file, pin);
     const before = replay(2, record, mid);
@@ -312,6 +326,7 @@ export async function checkRefundDesk(t, context) {
     const [complete] = await save(2, matched, "round-002-2-clue-" + matched.slice(0, 16));
     const after = replay(0, complete, matched);
     assert.deepEqual(after.clues.map(c => [c.questions, c.position, c.reads]), [[2, 3, 1], [0, 1, 1]]);
+    assert.equal(await evaluate("document.querySelectorAll('#clueLog .clueReceipt').length"), 2);
     assert.equal(after.controls[1].result.reason, "RETRY_FORBIDDEN");
     await move("#repeat");
     await move("#clueStart");
@@ -321,7 +336,7 @@ export async function checkRefundDesk(t, context) {
     assert.equal(await evaluate("document.querySelectorAll('[data-clue], #clueReuse, [data-item]').length"), 0);
     await page("Emulation.setDeviceMetricsOverride", { width: 320, height: 810, deviceScaleFactor: 1, mobile: false });
     await click("#lang", "English");
-    assert.match(await text("clueLog"), /Files opened · 0/);
+    assert.match(await text("clueLog"), /No pickup · Files opened · 0/);
     assert.match(await text("answer"), /manually/);
     assert.ok(await evaluate("document.documentElement.scrollWidth <= innerWidth"));
     await click("#stop", "End");
@@ -331,6 +346,7 @@ export async function checkRefundDesk(t, context) {
     assert.equal(end.refund_retries, 0);
     assert.equal(events.filter(e => e.method === "ExternalRequest").length, 0);
     console.log("RPF-652 live clues · separate holders, one lost reply, no repeated pickup");
+    console.log("RPF-674 · two questions, alternative splits, stable pin, two verified originals, no extra pickup");
     return;
   }
   if (first) {
